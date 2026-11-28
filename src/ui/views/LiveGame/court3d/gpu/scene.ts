@@ -346,13 +346,14 @@ export const drawGpu = (
 		sc.waited += done - from;
 		return done;
 	};
-	const lap = (part: string) => {
+	// (`cardPart`: the card's time on it told apart more finely.)
+	const lap = (part: string, cardPart = part) => {
 		const now = performance.now();
 		ms[part] = (ms[part] ?? 0) + now - from;
 		from = now;
 		if (probe) {
 			const done = waitCard();
-			card[part] = (card[part] ?? 0) + done - now;
+			card[cardPart] = (card[cardPart] ?? 0) + done - now;
 			from = done;
 		}
 	};
@@ -501,6 +502,7 @@ export const drawGpu = (
 		menUnknown(g, true);
 		menRows(gl, g, men);
 		menSkin(gl, g, men);
+		lap("under", "skin");
 		menCamera(gl, g, m);
 		// What is laid over the floor under them - their reflections in it,
 		// soft pools of shadow round their feet, the shadows they cast - each
@@ -532,6 +534,7 @@ export const drawGpu = (
 			once();
 			drawMan(gl, g, man, i, { mode: 3, shine: SHINE }, W, H);
 		}
+		lap("under", "shine");
 		gl.disable(gl.CULL_FACE);
 		gl.depthFunc(gl.LEQUAL);
 		gl.disable(gl.STENCIL_TEST);
@@ -544,6 +547,7 @@ export const drawGpu = (
 				m,
 			);
 		}
+		lap("under", "pools");
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		gl.depthMask(false);
@@ -601,7 +605,7 @@ export const drawGpu = (
 		}
 		gl.disable(gl.BLEND);
 		gl.depthMask(true);
-		lap("under");
+		lap("under", "casts");
 		// Each man: the dark edge round him, then him.
 		gl.enable(gl.CULL_FACE);
 		for (const [i, man] of men.entries()) {
@@ -610,23 +614,26 @@ export const drawGpu = (
 			gl.cullFace(BODY_CULL);
 			drawMan(gl, g, man, i, { mode: 0 }, W, H);
 		}
+		lap("bodies");
 		gl.disable(gl.CULL_FACE);
 		// Their hands, over them (blended in at their soft edges).
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		drawAllHands(gl, g, men, W, H);
 		gl.disable(gl.BLEND);
-		lap("bodies");
+		lap("bodies", "hands");
 	}
 	if (fl) {
 		itemsDraw(gl, fl, m, cam, sheet, hoops);
 	}
+	lap("items", "hoops");
 	headsDraw(sc, f, hd.cells, m, W, H);
+	lap("items", "heads");
 	if (fl) {
 		itemsDraw(gl, fl, m, cam, sheet, over);
 	}
 	gl.bindVertexArray(null);
-	lap("items");
+	lap("items", "over");
 	if (probe) {
 		sc.cardAt = from;
 		sc.card = card;

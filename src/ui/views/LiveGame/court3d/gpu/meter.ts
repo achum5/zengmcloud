@@ -101,13 +101,12 @@ export const meterTick = (
 	].join(" · ");
 };
 
-// The card's time on a frame, and on the parts that took it longest.
+// The card's time on a frame, and on each part that took it any.
 const cardText = (card: Record<string, number>) => {
 	const all = Object.values(card).reduce((a, b) => a + b, 0);
 	const most = Object.entries(card)
 		.filter(([, ms]) => ms >= 0.5)
 		.sort((a, b) => b[1] - a[1])
-		.slice(0, 3)
 		.map(([k, ms]) => `${k} ${ms.toFixed(1)}`);
 	return `card ${all.toFixed(1)}${most.length > 0 ? ` (${most.join(", ")})` : ""}`;
 };
