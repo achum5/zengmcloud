@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 686,
+		date: "2026-11-28",
+		text: "Game notifications show the date without leading zeros: 3/31/25 instead of 03/31/25.",
+	},
+	{
 		n: 685,
 		date: "2026-11-28",
 		text: "3D game, GPU drawing (in progress): should run smoother on phones. The players were handed to the graphics card a piece at a time, about 2,300 separate steps a frame; all their outlines and shadows now go at once and each player's numbers are sent once, about 800 steps a frame.",

@@ -7,17 +7,22 @@ import {
 	formatSeasonSpan,
 } from "./calendarDates.ts";
 
-test("mm/dd/yy", () => {
+test("m/d/yy", () => {
 	assert.strictEqual(formatNumericDate("2025-11-12"), "11/12/25");
-	assert.strictEqual(formatNumericDate("2027-01-05"), "01/05/27");
-	assert.strictEqual(formatNumericDate("2000-03-09"), "03/09/00");
+	assert.strictEqual(formatNumericDate("2027-01-05"), "1/5/27");
+	assert.strictEqual(formatNumericDate("2000-03-09"), "3/9/00");
+	assert.strictEqual(formatNumericDate("2025-03-31"), "3/31/25");
 	assert.strictEqual(
 		formatNumericDateRange("2025-11-28", "2025-12-02"),
-		"11/28–12/02/25",
+		"11/28–12/2/25",
 	);
 	assert.strictEqual(
 		formatNumericDateRange("2025-12-29", "2026-01-02"),
-		"12/29/25–01/02/26",
+		"12/29/25–1/2/26",
+	);
+	assert.strictEqual(
+		formatNumericDateRange("2026-03-01", "2026-03-07"),
+		"3/1–3/7/26",
 	);
 	assert.strictEqual(
 		formatNumericDateRange("2025-11-12", "2025-11-12"),

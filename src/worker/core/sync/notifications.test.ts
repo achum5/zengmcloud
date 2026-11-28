@@ -238,7 +238,7 @@ describe("buildNotifications", () => {
 			opts,
 		);
 		assert.ok(
-			week[0]!.title.startsWith("11/28–12/02/25 - Your LA Lakers went 1-1"),
+			week[0]!.title.startsWith("11/28–12/2/25 - Your LA Lakers went 1-1"),
 			week[0]!.title,
 		);
 		assert.ok(week[0]!.body.startsWith("W vs BOS 110-105"), week[0]!.body);
