@@ -341,13 +341,18 @@ const courtPic = (sc: Scene, pic: HTMLCanvasElement) => {
 };
 
 // THE FRAME, as scene.ts drawFrame has it - onto the card's canvas, `W` x
-// `H`. False if it can't be (the card lost): today's drawing, then.
-export const drawGpu = (
+// `H`: all the page's own work on it now (the men's poses, what the card
+// is to draw for the baskets, the heads on the page's sheet), the card's
+// drawing of it when what this gives back is called - in the frame itself,
+// the page's part perhaps worked out ahead, just after the frame before
+// (see Court3D.tsx), while the card draws that. False from that if it
+// can't be (the card lost): today's drawing, then.
+export const prepGpu = (
 	sc: GpuScene,
 	f: Frame,
 	fullW: number,
 	fullH: number,
-): boolean => {
+): (() => boolean) => {
 	const { gl } = sc;
 	// (Put to the test, a part of it left out - see bench.ts. A quarter of
 	// the pixels: all of it squeezed into a corner.)
@@ -357,7 +362,7 @@ export const drawGpu = (
 	const W = cut === "pixels" ? Math.ceil(fullW / 2) : fullW;
 	const H = cut === "pixels" ? Math.ceil(fullH / 2) : fullH;
 	if (sc.lost || gl.isContextLost()) {
-		return false;
+		return () => false;
 	}
 	const { cam } = f;
 	const ms: Record<string, number> = {};
@@ -386,19 +391,15 @@ export const drawGpu = (
 		}
 	};
 	if (f.black) {
-		gl.viewport(0, 0, W, H);
-		gl.clearColor(0.027, 0.024, 0.039, 1);
-		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-		return true;
+		return () => {
+			gl.viewport(0, 0, W, H);
+			gl.clearColor(0.027, 0.024, 0.039, 1);
+			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+			return true;
+		};
 	}
-	const start = from;
 	if (step?.busy === "in") {
 		busyFor(BUSY_MS);
-	}
-	if (!step && from - sc.cardAt > CARD_EVERY) {
-		// (The frame before finished first.)
-		probe = true;
-		from = waitCard();
 	}
 	// (Under test: the frame before finished first, and this one waited
 	// for - all of it.)
@@ -501,238 +502,249 @@ export const drawGpu = (
 	);
 	sheetPaint(sheet);
 	lap("paint");
-	sheetSend(gl, sheet);
-	// (Which way it went - see floor.ts sheetWay.)
-	lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
-	headsKept(sc, hd);
-	if (pen.n > 0) {
-		sc.penGl ??= penOnto(gl) ?? null;
-		if (sc.penGl) {
-			penSend(gl, sc.penGl, pen);
-		}
-	}
-	lap("keep");
-	const look = bowlLookOf(f);
-	const bowl =
-		look !== undefined && paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
-	if (!bowl) {
-		gl.viewport(0, 0, W, H);
-		gl.clearColor(0.027, 0.024, 0.039, 1);
-		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-	}
-	gl.disable(gl.BLEND);
-	gl.disable(gl.CULL_FACE);
-	gl.enable(gl.DEPTH_TEST);
-	gl.depthMask(true);
 
-	// The floor round the court and the court: over the bowl's own floor,
-	// whatever it is (as the page's drawing lays them over it).
-	gl.depthFunc(gl.ALWAYS);
-	gl.useProgram(sc.flat.p);
-	gl.uniformMatrix4fv(sc.flat.u("uM"), false, m);
-	gl.uniform1i(sc.flat.u("uPic"), 0);
-	gl.bindVertexArray(sc.flatVao);
-	const E = FLOOR_EDGE;
-	flatQuad(sc, E.x0, E.y0, E.x1, E.y1, rgb(f.apron ?? f.padColor, "#3a2a1a"));
-	const court = f.arena.court;
-	if (court) {
-		courtPic(sc, court.canvas);
-		flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
-	}
-	gl.depthFunc(gl.LEQUAL);
-	// (All of that behind everything on it, as the page lays it down first:
-	// what is in front of what is only among the men, the baskets and the
-	// table they stand in front of - not, say, the floor in front of the
-	// basket's stand, nearer than its rim, hiding the foot of it.)
-	gl.clear(gl.DEPTH_BUFFER_BIT);
-	lap("bowl");
-	// Round it: the table, the seats on the floor, the benches, the boards'
-	// shine (as the page's drawing has them - see scene.ts dressFloor); the
-	// court's lines; the lights' glints in the floor.
-	if (fl && !f.venue) {
-		const painter = floorPainter(gl, fl, cam);
-		dressFloor(f, painter, boardAt(f.tl, f.moment.t), () => {});
-		floorDraw(gl, fl, m);
-		if (f.lineColor) {
-			linesDraw(gl, fl, m, f.lineColor);
+	// THE CARD'S OWN PART.
+	return () => {
+		if (sc.lost || gl.isContextLost()) {
+			return false;
 		}
-		drawGlints(painter, cam);
-		floorDraw(gl, fl, m);
-	}
-	lap("floor");
-
-	if (sc.men && cut !== "men") {
-		const g = sc.men;
-		g.full = cut === "full";
-		g.coarse = cut === "coarse" ? 1 : 0;
-		// (The bowl and the floor have had the card's texture units.)
-		menUnknown(g, true);
-		// Each man's shadows: so far across the floor and toward the camera
-		// for each foot up, and so dark - none for a man sat down, nor one
-		// all of his height off the floor.
-		for (const man of men) {
-			const lift = Math.max(0, man.st.z) / (man.body.H * 1.05);
-			man.castA = shines.has(man) && lift < 1 ? CAST_ALPHA * (1 - lift) : 0;
-			for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
-				man.cast.set(castOf(cam, man.st, lean, run), k * 2);
+		from = performance.now();
+		// Now and then (see cardMs), the frame before finished first - and the
+		// card waited for after each part of this one as well.
+		if (!step && from - sc.cardAt > CARD_EVERY) {
+			probe = true;
+			from = waitCard();
+		}
+		sheetSend(gl, sheet);
+		// (Which way it went - see floor.ts sheetWay.)
+		lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
+		headsKept(sc, hd);
+		if (pen.n > 0) {
+			sc.penGl ??= penOnto(gl) ?? null;
+			if (sc.penGl) {
+				penSend(gl, sc.penGl, pen);
 			}
 		}
-		const batches = menRows(gl, g, men);
-		lap("under", "rows");
-		menCamera(gl, g, m);
-		// What is laid over the floor under them - their reflections in it,
-		// soft pools of shadow round their feet, the shadows they cast - each
-		// over each pixel once (see once), blended in, behind all of them.
-		gl.enable(gl.STENCIL_TEST);
-		gl.clearStencil(0);
-		gl.clear(gl.STENCIL_BUFFER_BIT);
-		let ref = 0;
-		const once = () => {
-			ref += 1;
-			if (ref > 255) {
-				gl.clear(gl.STENCIL_BUFFER_BIT);
-				ref = 1;
-			}
-			gl.stencilFunc(gl.NOTEQUAL, ref, 0xff);
-		};
-		gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-		gl.enable(gl.BLEND);
-		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		gl.depthMask(false);
-		gl.depthFunc(gl.ALWAYS);
-		gl.enable(gl.CULL_FACE);
-		gl.cullFace(MIRRORED_CULL);
-		menPaint(gl, g, 3, SHINE, cut === "plain");
-		for (let i = men.length - 1; i >= 0; i--) {
-			const man = men[i]!;
-			if (!shines.has(man) || cut === "shine") {
-				continue;
-			}
-			once();
-			drawMan(gl, g, man, true);
-		}
-		lap("under", "shine");
-		gl.disable(gl.CULL_FACE);
-		gl.depthFunc(gl.LEQUAL);
-		gl.disable(gl.STENCIL_TEST);
-		if (fl) {
-			pools(
-				sc,
-				fl,
-				f,
-				men.filter((man) => pooled.has(man)),
-				m,
-			);
-		}
-		lap("under", "pools");
-		gl.enable(gl.BLEND);
-		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		gl.depthMask(false);
-		menUnknown(g, false);
-		// (Drawn a third the size and laid over the floor drawn back up,
-		// soft-edged, as a shadow is - see softOf - all at once. Sharp, if
-		// that can't be: one at a time.)
-		const soft = cut === "casts" ? undefined : softOf(sc, W, H);
-		if (cut === "casts") {
-			// (Under test, none.)
-		} else if (soft) {
-			gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
-			gl.viewport(0, 0, soft.w, soft.h);
-			gl.clearColor(0, 0, 0, 0);
-			gl.clearDepth(1);
-			// (Cleared only where the depth may be written.)
-			gl.depthMask(true);
+		lap("keep");
+		const look = bowlLookOf(f);
+		const bowl =
+			look !== undefined &&
+			paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
+		if (!bowl) {
+			gl.viewport(0, 0, W, H);
+			gl.clearColor(0.027, 0.024, 0.039, 1);
 			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-			gl.depthFunc(gl.NOTEQUAL);
-			drawCasts(gl, g, batches);
-			gl.depthMask(false);
-			gl.depthFunc(gl.LEQUAL);
-		} else {
-			gl.enable(gl.STENCIL_TEST);
+		}
+		gl.disable(gl.BLEND);
+		gl.disable(gl.CULL_FACE);
+		gl.enable(gl.DEPTH_TEST);
+		gl.depthMask(true);
+
+		// The floor round the court and the court: over the bowl's own floor,
+		// whatever it is (as the page's drawing lays them over it).
+		gl.depthFunc(gl.ALWAYS);
+		gl.useProgram(sc.flat.p);
+		gl.uniformMatrix4fv(sc.flat.u("uM"), false, m);
+		gl.uniform1i(sc.flat.u("uPic"), 0);
+		gl.bindVertexArray(sc.flatVao);
+		const E = FLOOR_EDGE;
+		flatQuad(sc, E.x0, E.y0, E.x1, E.y1, rgb(f.apron ?? f.padColor, "#3a2a1a"));
+		const court = f.arena.court;
+		if (court) {
+			courtPic(sc, court.canvas);
+			flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
+		}
+		gl.depthFunc(gl.LEQUAL);
+		// (All of that behind everything on it, as the page lays it down first:
+		// what is in front of what is only among the men, the baskets and the
+		// table they stand in front of - not, say, the floor in front of the
+		// basket's stand, nearer than its rim, hiding the foot of it.)
+		gl.clear(gl.DEPTH_BUFFER_BIT);
+		lap("bowl");
+		// Round it: the table, the seats on the floor, the benches, the boards'
+		// shine (as the page's drawing has them - see scene.ts dressFloor); the
+		// court's lines; the lights' glints in the floor.
+		if (fl && !f.venue) {
+			const painter = floorPainter(gl, fl, cam);
+			dressFloor(f, painter, boardAt(f.tl, f.moment.t), () => {});
+			floorDraw(gl, fl, m);
+			if (f.lineColor) {
+				linesDraw(gl, fl, m, f.lineColor);
+			}
+			drawGlints(painter, cam);
+			floorDraw(gl, fl, m);
+		}
+		lap("floor");
+
+		if (sc.men && cut !== "men") {
+			const g = sc.men;
+			g.full = cut === "full";
+			g.coarse = cut === "coarse" ? 1 : 0;
+			// (The bowl and the floor have had the card's texture units.)
+			menUnknown(g, true);
+			// Each man's shadows: so far across the floor and toward the camera
+			// for each foot up, and so dark - none for a man sat down, nor one
+			// all of his height off the floor.
 			for (const man of men) {
-				if (man.castA <= 0) {
+				const lift = Math.max(0, man.st.z) / (man.body.H * 1.05);
+				man.castA = shines.has(man) && lift < 1 ? CAST_ALPHA * (1 - lift) : 0;
+				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
+					man.cast.set(castOf(cam, man.st, lean, run), k * 2);
+				}
+			}
+			const batches = menRows(gl, g, men);
+			lap("under", "rows");
+			menCamera(gl, g, m);
+			// What is laid over the floor under them - their reflections in it,
+			// soft pools of shadow round their feet, the shadows they cast - each
+			// over each pixel once (see once), blended in, behind all of them.
+			gl.enable(gl.STENCIL_TEST);
+			gl.clearStencil(0);
+			gl.clear(gl.STENCIL_BUFFER_BIT);
+			let ref = 0;
+			const once = () => {
+				ref += 1;
+				if (ref > 255) {
+					gl.clear(gl.STENCIL_BUFFER_BIT);
+					ref = 1;
+				}
+				gl.stencilFunc(gl.NOTEQUAL, ref, 0xff);
+			};
+			gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+			gl.depthMask(false);
+			gl.depthFunc(gl.ALWAYS);
+			gl.enable(gl.CULL_FACE);
+			gl.cullFace(MIRRORED_CULL);
+			menPaint(gl, g, 3, SHINE, cut === "plain");
+			for (let i = men.length - 1; i >= 0; i--) {
+				const man = men[i]!;
+				if (!shines.has(man) || cut === "shine") {
 					continue;
 				}
-				for (const k of [0, 1]) {
-					once();
-					drawCast(gl, g, man, k);
-				}
+				once();
+				drawMan(gl, g, man, true);
 			}
-			gl.disable(gl.STENCIL_TEST);
-		}
-		if (soft) {
-			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-			gl.viewport(0, 0, W, H);
-			gl.depthFunc(gl.ALWAYS);
-			gl.useProgram(sc.flat.p);
-			gl.uniformMatrix4fv(sc.flat.u("uM"), false, WHOLE);
-			gl.bindVertexArray(sc.flatVao);
-			gl.activeTexture(gl.TEXTURE0);
-			gl.bindTexture(gl.TEXTURE_2D, soft.tex);
-			flatQuad(sc, -1, -1, 1, 1);
+			lap("under", "shine");
+			gl.disable(gl.CULL_FACE);
 			gl.depthFunc(gl.LEQUAL);
+			gl.disable(gl.STENCIL_TEST);
+			if (fl) {
+				pools(
+					sc,
+					fl,
+					f,
+					men.filter((man) => pooled.has(man)),
+					m,
+				);
+			}
+			lap("under", "pools");
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+			gl.depthMask(false);
+			menUnknown(g, false);
+			// (Drawn a third the size and laid over the floor drawn back up,
+			// soft-edged, as a shadow is - see softOf - all at once. Sharp, if
+			// that can't be: one at a time.)
+			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
+			if (cut === "casts") {
+				// (Under test, none.)
+			} else if (soft) {
+				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+				gl.viewport(0, 0, soft.w, soft.h);
+				gl.clearColor(0, 0, 0, 0);
+				gl.clearDepth(1);
+				// (Cleared only where the depth may be written.)
+				gl.depthMask(true);
+				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				gl.depthFunc(gl.NOTEQUAL);
+				drawCasts(gl, g, batches);
+				gl.depthMask(false);
+				gl.depthFunc(gl.LEQUAL);
+			} else {
+				gl.enable(gl.STENCIL_TEST);
+				for (const man of men) {
+					if (man.castA <= 0) {
+						continue;
+					}
+					for (const k of [0, 1]) {
+						once();
+						drawCast(gl, g, man, k);
+					}
+				}
+				gl.disable(gl.STENCIL_TEST);
+			}
+			if (soft) {
+				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+				gl.viewport(0, 0, W, H);
+				gl.depthFunc(gl.ALWAYS);
+				gl.useProgram(sc.flat.p);
+				gl.uniformMatrix4fv(sc.flat.u("uM"), false, WHOLE);
+				gl.bindVertexArray(sc.flatVao);
+				gl.activeTexture(gl.TEXTURE0);
+				gl.bindTexture(gl.TEXTURE_2D, soft.tex);
+				flatQuad(sc, -1, -1, 1, 1);
+				gl.depthFunc(gl.LEQUAL);
+				menUnknown(g, false);
+			}
+			gl.disable(gl.BLEND);
+			gl.depthMask(true);
+			lap("under", "casts");
+			// Each man's dark edge round him, then him.
+			gl.enable(gl.CULL_FACE);
+			gl.cullFace(EDGE_CULL);
+			if (cut !== "edges") {
+				drawEdges(gl, g, batches, W, H);
+			}
+			gl.cullFace(BODY_CULL);
+			menPaint(gl, g, 0, 0, cut === "plain");
+			for (const man of men) {
+				drawMan(gl, g, man);
+			}
+			lap("bodies");
+			gl.disable(gl.CULL_FACE);
+			// Their hands, over them (blended in at their soft edges).
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+			drawAllHands(gl, g, men, W, H);
+			gl.disable(gl.BLEND);
+			lap("bodies", "hands");
+			// (Unbound, so nothing after can touch it.)
+			gl.bindVertexArray(null);
 			menUnknown(g, false);
 		}
-		gl.disable(gl.BLEND);
-		gl.depthMask(true);
-		lap("under", "casts");
-		// Each man's dark edge round him, then him.
-		gl.enable(gl.CULL_FACE);
-		gl.cullFace(EDGE_CULL);
-		if (cut !== "edges") {
-			drawEdges(gl, g, batches, W, H);
+		if (fl) {
+			itemsDraw(gl, fl, m, cam, sheet, hoops);
 		}
-		gl.cullFace(BODY_CULL);
-		menPaint(gl, g, 0, 0, cut === "plain");
-		for (const man of men) {
-			drawMan(gl, g, man);
+		if (sc.penGl) {
+			penDraw(gl, sc.penGl, pen, cam, W, H, 0, penUnder);
 		}
-		lap("bodies");
-		gl.disable(gl.CULL_FACE);
-		// Their hands, over them (blended in at their soft edges).
-		gl.enable(gl.BLEND);
-		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		drawAllHands(gl, g, men, W, H);
-		gl.disable(gl.BLEND);
-		lap("bodies", "hands");
-		// (Unbound, so nothing after can touch it.)
+		lap("items", "hoops");
+		headsDraw(sc, f, hd.cells, m, W, H);
+		lap("items", "heads");
+		// (What the page draws over it all, then what the card does: the
+		// flashes and the name tag, last of it all - see scene.ts overlays.)
+		if (fl) {
+			itemsDraw(gl, fl, m, cam, sheet, over);
+		}
+		if (sc.penGl) {
+			penDraw(gl, sc.penGl, pen, cam, W, H, penUnder);
+		}
 		gl.bindVertexArray(null);
-		menUnknown(g, false);
-	}
-	if (fl) {
-		itemsDraw(gl, fl, m, cam, sheet, hoops);
-	}
-	if (sc.penGl) {
-		penDraw(gl, sc.penGl, pen, cam, W, H, 0, penUnder);
-	}
-	lap("items", "hoops");
-	headsDraw(sc, f, hd.cells, m, W, H);
-	lap("items", "heads");
-	// (What the page draws over it all, then what the card does: the
-	// flashes and the name tag, last of it all - see scene.ts overlays.)
-	if (fl) {
-		itemsDraw(gl, fl, m, cam, sheet, over);
-	}
-	if (sc.penGl) {
-		penDraw(gl, sc.penGl, pen, cam, W, H, penUnder);
-	}
-	gl.bindVertexArray(null);
-	lap("items", "over");
-	if (probe) {
-		sc.cardAt = from;
-		sc.card = card;
-	}
-	if (timing) {
-		const done = waitCard();
-		benchTick(done, done - began);
-	} else if (step) {
-		const done = performance.now();
-		benchTick(done, done - start);
-		if (step.busy === "after") {
+		lap("items", "over");
+		if (probe) {
+			sc.cardAt = from;
+			sc.card = card;
+		}
+		if (timing) {
+			const done = waitCard();
+			benchTick(done, done - began);
+		} else if (step?.busy === "after") {
 			setTimeout(() => busyFor(BUSY_MS), 0);
 		}
-	}
-	return true;
+		return true;
+	};
 };
 const ONE_PIXEL = new Uint8Array(4);
 

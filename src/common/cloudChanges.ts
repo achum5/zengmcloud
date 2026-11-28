@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 689,
+		date: "2026-11-28",
+		text: "3D game, GPU drawing (in progress): should run smoother on phones. Each frame's game work (where everyone is, their poses) is now done just after the frame before, while the graphics card is still drawing it, instead of both taking turns.",
+	},
+	{
 		n: 688,
 		date: "2026-11-28",
 		text: "3D game, GPU drawing (in progress): should run smoother on phones. The baskets, the loose ball, the name tag and the photographers' flashes are drawn by the graphics card itself now, and players' faces are refreshed every few frames instead of every frame, which saves phones a few ms a frame.",

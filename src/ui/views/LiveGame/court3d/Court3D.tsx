@@ -87,8 +87,8 @@ import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { bowlHere } from "./bowlSetting.ts";
-import { drawGpu, gpuScene } from "./gpu/scene.ts";
-import { benchStart } from "./gpu/bench.ts";
+import { gpuScene, prepGpu } from "./gpu/scene.ts";
+import { benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuMode } from "./gpu/setting.ts";
 import { gearFor, kitsFor, shade, streetClothes, type Look } from "./figure.ts";
@@ -294,6 +294,10 @@ const SILHOUETTE = "#101012";
 // before.)
 const CUT_JUMP = 6000;
 const CUT_FRAMES = 3;
+// A frame worked out ahead (see tick): for the next, about this long on
+// (ms) - and not drawn if it comes this much later than that.
+const FRAME_MS = 1000 / 60;
+const AHEAD_STALE_MS = 250;
 
 // What goes across the back of his jersey: everything after his first name.
 const lastNameOf = (name: string | undefined): string => {
@@ -1686,7 +1690,23 @@ const Court3D = ({
 		const lookOf = (pid: number) => looks.current.get(pid)!;
 		const bodyOfPid = (pid: number) => bodies.current.get(pid) ?? bodyOf();
 
-		const tick = (now: number, draw: boolean, still: boolean) => {
+		// THE NEXT FRAME WORKED OUT AHEAD, on the card: just after one frame
+		// is drawn, while the card draws it, everything of the next but the
+		// card's own drawing of it (see gpu/scene.ts prepGpu) - on a phone the
+		// card's work on a frame and the page's after it go on side by side,
+		// one before the other in the frame itself. Then in that frame only
+		// the card's part (drawn, the moment it was worked out for a frame
+		// ahead of this one: about as long as a frame is).
+		let ahead: { at: number; draw?: (now: number) => void } | undefined;
+		let aheadNext: ReturnType<typeof setTimeout> | undefined;
+
+		// (`early`: worked out ahead - drawn when `ahead` says.)
+		const tick = (
+			now: number,
+			draw: boolean,
+			still: boolean,
+			early = false,
+		) => {
 			const began = performance.now();
 			const p = live.current;
 			// (Whole possessions, or on to the action - see pacing.ts.)
@@ -2164,40 +2184,57 @@ const Court3D = ({
 				teamColors: p.teamColors,
 				black: o >= 0.999 || flash >= 0.999 || s.wipe.hold === now,
 			};
-			if (card && !drawGpu(card, frame, fw, fh)) {
-				// (The card lost: today's drawing from the next frame.)
-				gpu = undefined;
-				pacing.fixed = false;
-			} else if (!card) {
-				drawFrame(frame);
-			}
-			if (meter) {
+			const go = card ? prepGpu(card, frame, fw, fh) : undefined;
+			const prepped = performance.now();
+			const show = (shownAt: number) => {
+				const from = performance.now();
+				if (card && !go?.()) {
+					// (The card lost: today's drawing from the next frame.)
+					gpu = undefined;
+					pacing.fixed = false;
+				} else if (!card) {
+					drawFrame(frame);
+				}
 				const done = performance.now();
-				const game = drawStart - began;
-				meterTick(
-					meter,
-					meterRef.current,
-					now,
-					done - began - (card?.waited ?? 0),
-					card
-						? {
-								// (The game's part: the moment, the way the ball faces
-								// worked out ahead, the rest.)
-								eval: evalMs,
-								warm: warmMs,
-								game: game - evalMs - warmMs,
-								...card.ms,
-							}
-						: { game, draw: done - drawStart },
-					{
-						gpu: drawn !== "test" || (gpu && !card) ? undefined : !!card,
-						fps: pacing.fps,
-						w: fw,
-						h: fh,
-						sheet: card?.sheet,
-						card: card?.card,
-					},
-				);
+				// (The page's work in the frame itself.)
+				const work = done - (early ? from : began) - (card?.waited ?? 0);
+				if (benchStep()?.free) {
+					benchTick(shownAt, work);
+				}
+				if (meter) {
+					const game = drawStart - began;
+					meterTick(
+						meter,
+						meterRef.current,
+						shownAt,
+						work,
+						card
+							? {
+									// (Worked out ahead, all of it; the game's part: the
+									// moment, the way the ball faces worked out ahead, the
+									// rest.)
+									...(early ? { ahead: prepped - began } : {}),
+									eval: evalMs,
+									warm: warmMs,
+									game: game - evalMs - warmMs,
+									...card.ms,
+								}
+							: { game, draw: done - drawStart },
+						{
+							gpu: drawn !== "test" || (gpu && !card) ? undefined : !!card,
+							fps: pacing.fps,
+							w: fw,
+							h: fh,
+							sheet: card?.sheet,
+							card: card?.card,
+						},
+					);
+				}
+			};
+			if (early && ahead) {
+				ahead.draw = show;
+			} else {
+				show(now);
 			}
 			if (
 				!still &&
@@ -2266,9 +2303,31 @@ const Court3D = ({
 				const s = play.current;
 				return live.current.paused && !s.stepping && !s.replay;
 			},
-			tick,
+			tick: (now, draw, still) => {
+				const a = ahead;
+				ahead = undefined;
+				clearTimeout(aheadNext);
+				const step = benchStep();
+				if (!draw || !gpu || (step && !step.ahead)) {
+					tick(now, draw, still);
+					return;
+				}
+				// (Worked out ahead for a frame long gone - the page hidden a
+				// while, say: this one worked out now.)
+				if (a && now - a.at < AHEAD_STALE_MS) {
+					a.draw?.(now);
+				} else {
+					tick(now, draw, still);
+				}
+				const next = now + FRAME_MS;
+				aheadNext = setTimeout(() => {
+					ahead = { at: next };
+					tick(next, true, still, true);
+				}, 0);
+			},
 		});
 		return () => {
+			clearTimeout(aheadNext);
 			stop();
 			releaseSprites(sprites);
 			farm?.stop();
