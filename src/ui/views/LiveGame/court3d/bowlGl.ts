@@ -273,7 +273,15 @@ type Prog = {
 	p: WebGLProgram;
 	u: (name: string) => WebGLUniformLocation | null;
 };
-type Slot = { canvas?: HTMLCanvasElement; tex: WebGLTexture };
+// (`kept`: each of its pictures kept on the card once it is up, the last
+// KEPT_MOST of them - the boards' screens, changed over every few tenths of a
+// second, each sent only once, not each time it comes round again.)
+type Slot = {
+	canvas?: HTMLCanvasElement;
+	tex: WebGLTexture;
+	kept?: Map<HTMLCanvasElement, WebGLTexture>;
+};
+const KEPT_MOST = 16;
 type Card = {
 	gl: WebGL2RenderingContext;
 	canvas: HTMLCanvasElement;
@@ -400,11 +408,28 @@ const upload = (
 	maxLevel = 1000,
 	sharp = false,
 ) => {
+	const kept = slot.kept?.get(canvas);
+	if (kept) {
+		// (The last used kept last.)
+		slot.kept!.delete(canvas);
+		slot.kept!.set(canvas, kept);
+		slot.canvas = canvas;
+		slot.tex = kept;
+	}
 	gl.bindTexture(gl.TEXTURE_2D, slot.tex);
 	if (slot.canvas === canvas) {
 		return;
 	}
 	slot.canvas = canvas;
+	if (slot.kept) {
+		if (slot.kept.size >= KEPT_MOST) {
+			const [old, tex] = slot.kept.entries().next().value!;
+			slot.kept.delete(old);
+			gl.deleteTexture(tex);
+		}
+		slot.tex = texture2d(gl);
+		slot.kept.set(canvas, slot.tex);
+	}
 	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 	gl.texImage2D(
 		gl.TEXTURE_2D,
@@ -614,8 +639,8 @@ const onto = (
 		cardBuf,
 		fanBuf,
 		slots: {
-			wall: { tex: texture2d(gl) },
-			ribbon: { tex: texture2d(gl) },
+			wall: { tex: texture2d(gl), kept: new Map() },
+			ribbon: { tex: texture2d(gl), kept: new Map() },
 			atlas: { tex: texture2d(gl) },
 			score: { tex: texture2d(gl) },
 			rafters: { tex: texture2d(gl) },
@@ -711,19 +736,60 @@ export type BowlLook = {
 	stands: [BowlStand, BowlStand, BowlStand];
 	wall: HTMLCanvasElement;
 	ribbon: HTMLCanvasElement;
-	// The score along the middle of the lower ribbon, this many feet of it.
-	score?: { pic: HTMLCanvasElement; ft: number };
+	// The score along the middle of the lower ribbon, this many feet of it
+	// (its picture made only when it is in sight).
+	score?: { pic: () => HTMLCanvasElement; ft: number };
 	rafters?: HTMLCanvasElement;
+};
+
+// Whether a flat piece of the bowl is out of sight through `m` (see
+// bowlMatrix): all of it off past one edge of the picture, or behind the
+// camera.
+export const outOfSight = (
+	m: Float32Array,
+	corners: readonly (readonly [number, number, number])[],
+): boolean => {
+	const clip = corners.map(([x, y, z]) => [
+		m[0]! * x + m[4]! * y + m[8]! * z + m[12]!,
+		m[1]! * x + m[5]! * y + m[9]! * z + m[13]!,
+		m[2]! * x + m[6]! * y + m[10]! * z + m[14]!,
+		m[3]! * x + m[7]! * y + m[11]! * z + m[15]!,
+	]);
+	return [0, 1, 2].some((k) =>
+		[1, -1].some((sign) => clip.every((q) => sign * q[k]! > q[3]!)),
+	);
+};
+// Where the score goes on the lower ribbon, `ft` feet of it, across from
+// the benches.
+export const scoreCorners = (
+	bowl: Bowl,
+	ft: number,
+): [number, number, number][] => {
+	const a = bowl.anchors;
+	const y = a.y0 - a.balcony + 0.08;
+	const x0 = COURT_W / 2 - ft / 2;
+	const x1 = COURT_W / 2 + ft / 2;
+	return [
+		[x0, y, a.ribbon1Bottom],
+		[x1, y, a.ribbon1Bottom],
+		[x1, y, a.ribbon1Top],
+		[x0, y, a.ribbon1Top],
+	];
 };
 
 const quad = (
 	c: Card,
+	m: Float32Array,
 	corners: [number, number, number][],
-	pic: HTMLCanvasElement,
+	pic: HTMLCanvasElement | (() => HTMLCanvasElement),
 	slot: Slot,
 	gain: number,
 ) => {
 	const { gl } = c;
+	// (Out of sight: nothing sent to the card for it.)
+	if (outOfSight(m, corners)) {
+		return;
+	}
 	const uv = [
 		[0, 1],
 		[1, 1],
@@ -735,7 +801,7 @@ const quad = (
 	gl.bindBuffer(gl.ARRAY_BUFFER, c.cardBuf);
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
 	gl.activeTexture(gl.TEXTURE4);
-	upload(gl, slot, pic);
+	upload(gl, slot, typeof pic === "function" ? pic() : pic);
 	gl.uniform1f(c.card.u("uGain"), gain);
 	gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 };
@@ -879,17 +945,10 @@ const paint = (
 	gl.bindVertexArray(c.cardVao);
 	const a = bowl.anchors;
 	if (look.score) {
-		const y = a.y0 - a.balcony + 0.08;
-		const x0 = COURT_W / 2 - look.score.ft / 2;
-		const x1 = COURT_W / 2 + look.score.ft / 2;
 		quad(
 			c,
-			[
-				[x0, y, a.ribbon1Bottom],
-				[x1, y, a.ribbon1Bottom],
-				[x1, y, a.ribbon1Top],
-				[x0, y, a.ribbon1Top],
-			],
+			m,
+			scoreCorners(bowl, look.score.ft),
 			look.score.pic,
 			c.slots.score,
 			BOARD_GLOW,
@@ -903,6 +962,7 @@ const paint = (
 		const h = ((x1 - x0) * look.rafters.height) / look.rafters.width;
 		quad(
 			c,
+			m,
 			[
 				[x0, y, top - h],
 				[x1, y, top - h],

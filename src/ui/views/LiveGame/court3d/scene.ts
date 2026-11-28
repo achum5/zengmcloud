@@ -2076,11 +2076,12 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		...(arena.jumbotron && f.score
 			? {
 					score: {
-						pic: ribbonScore(arena.jumbotron, RIBBON_SCORE.w, RIBBON_SCORE.h, {
-							score: f.score,
-							clock: f.clock ?? "",
-							period: f.period ?? "",
-						}),
+						pic: () =>
+							ribbonScore(arena.jumbotron!, RIBBON_SCORE.w, RIBBON_SCORE.h, {
+								score: f.score!,
+								clock: f.clock ?? "",
+								period: f.period ?? "",
+							}),
 						ft: RIBBON_SCORE_FT,
 					},
 				}
