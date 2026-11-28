@@ -503,6 +503,8 @@ export type PageSheet = {
 	way?: SendWay;
 	tried: Record<SendWay, { ms: number; px: number; n: number }>;
 	sends: number;
+	// (Frames in a row it has been far bigger than it need be.)
+	roomy: number;
 };
 // A piece of the picture `w` x `h` from (`x0`, `y0`), at (`sx`, `sy`) on the
 // sheet once laid out (-1: no room): `draw` draws it, as on the picture.
@@ -522,6 +524,10 @@ const SEND_WAYS: readonly SendWay[] = ["canvas", "pixels"];
 // (So many sends of each, tried, before one is kept.)
 const SEND_TRIES = 30;
 const GAP = 2;
+// (Made a quarter bigger than it need be, so as not to be made again each
+// frame; and smaller only after so many frames too big.)
+const SHEET_ROOM = 1.25;
+const SHEET_SHRINK = 30;
 // (Kept off the graphics card by the browser - drawn by the page, read back
 // each frame to go on the card, it would only have to be fetched back.)
 export const sheetOnto = (gl: WebGL2RenderingContext): PageSheet => ({
@@ -544,6 +550,7 @@ export const sheetOnto = (gl: WebGL2RenderingContext): PageSheet => ({
 		pixels: { ms: 0, px: 0, n: 0 },
 	},
 	sends: 0,
+	roomy: 0,
 });
 export const sheetBegin = (s: PageSheet) => {
 	s.puts = [];
@@ -612,9 +619,25 @@ export const sheetPaint = (s: PageSheet) => {
 	}
 	sheetLay(s);
 	const cv = ctx.canvas;
+	// (Made bigger when it must be; smaller again once it has been more than
+	// twice as big as it need be for a while - the lights down for the
+	// lineups take all of the picture, a frame of play a corner of it; and
+	// sent from, all of it may be read, not only the part drawn on.)
+	const w = Math.ceil((s.wide * SHEET_ROOM) / 64) * 64;
+	const h = Math.ceil((s.tall * SHEET_ROOM) / 64) * 64;
 	if (cv.width < s.wide || cv.height < s.tall) {
-		cv.width = Math.max(cv.width, Math.ceil(s.wide / 64) * 64);
-		cv.height = Math.max(cv.height, Math.ceil(s.tall / 64) * 64);
+		cv.width = Math.max(cv.width, w);
+		cv.height = Math.max(cv.height, h);
+		s.roomy = 0;
+	} else if (cv.width * cv.height > 2 * w * h) {
+		s.roomy += 1;
+		if (s.roomy > SHEET_SHRINK) {
+			cv.width = w;
+			cv.height = h;
+			s.roomy = 0;
+		}
+	} else {
+		s.roomy = 0;
 	}
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.clearRect(0, 0, s.wide, s.tall);
@@ -719,8 +742,10 @@ export const sheetSend = (gl: WebGL2RenderingContext, s: PageSheet) => {
 // its pixels (0: still trying both).
 export const sheetWay = (s: PageSheet): number =>
 	s.way === undefined ? 0 : SEND_WAYS.indexOf(s.way) + 1;
-// Pieces of the sheet, once it is on the card, copied each into a picture
-// of its own (made `w` x `h` if it is not), there for frames after.
+// Pieces of the sheet, once it is on the card, copied each into the corner
+// of a picture of its own (made `w` x `h` if it is not), there for frames
+// after - with the clear pixels after it each way on the sheet (see GAP),
+// so its edges are soft into nothing, not into an old piece.
 export const sheetCopy = (
 	gl: WebGL2RenderingContext,
 	s: PageSheet,
@@ -728,6 +753,8 @@ export const sheetCopy = (
 		put: Put;
 		tex: WebGLTexture;
 		made: boolean;
+		w: number;
+		h: number;
 		filter: number;
 	}[],
 ) => {
@@ -736,7 +763,7 @@ export const sheetCopy = (
 	}
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fbo);
-	for (const { put, tex, made, filter } of into) {
+	for (const { put, tex, made, w, h, filter } of into) {
 		if (put.sx < 0) {
 			continue;
 		}
@@ -746,8 +773,8 @@ export const sheetCopy = (
 				gl.TEXTURE_2D,
 				0,
 				gl.RGBA8,
-				put.w,
-				put.h,
+				w,
+				h,
 				0,
 				gl.RGBA,
 				gl.UNSIGNED_BYTE,
@@ -758,7 +785,16 @@ export const sheetCopy = (
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		}
-		gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, put.sx, put.sy, put.w, put.h);
+		gl.copyTexSubImage2D(
+			gl.TEXTURE_2D,
+			0,
+			0,
+			0,
+			put.sx,
+			put.sy,
+			Math.min(put.w + GAP, w, s.w - put.sx),
+			Math.min(put.h + GAP, h, s.h - put.sy),
+		);
 	}
 	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
 };

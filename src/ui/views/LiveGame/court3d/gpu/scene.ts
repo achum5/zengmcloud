@@ -458,9 +458,10 @@ export const drawGpu = (
 	sheetPaint(sheet);
 	lap("paint");
 	sheetSend(gl, sheet);
-	headsKept(sc, hd);
 	// (Which way it went - see floor.ts sheetWay.)
 	lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
+	headsKept(sc, hd);
+	lap("keep");
 	const look = bowlLookOf(f);
 	const bowl =
 		look !== undefined && paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
@@ -842,12 +843,15 @@ type HeadPic = {
 	key: number[];
 	look: ManReady["look"];
 	// Its corner from the middle of his face (px), its size, and his head's
-	// radius on it: stretched to his size now (see figure.ts headKey).
+	// radius on it: stretched to his size now (see figure.ts headKey). And
+	// the size of the picture it is in the corner of (see HEAD_ROOM).
 	dx: number;
 	dy: number;
 	w: number;
 	h: number;
 	r: number;
+	tw: number;
+	th: number;
 	// The frame it was last wanted, and drawn.
 	seen: number;
 	drawn: number;
@@ -860,6 +864,14 @@ const HEAD_KEPT = 120;
 // drawn whatever: further off than this, a quarter of a px each.)
 const HEAD_REDRAWS = 5;
 const HEAD_FAR = 4;
+// (Each head's picture made a little bigger than it, in steps of so many
+// px - a new one only when he has grown past it, or shrunk to a quarter of
+// it: each new picture on the card costs a phone more than drawing in an
+// old one.)
+const HEAD_STEP = 16;
+const HEAD_ROOM = 1.25;
+const roomFor = (n: number) =>
+	Math.ceil(((n + 2) * HEAD_ROOM) / HEAD_STEP) * HEAD_STEP;
 const keyOff = (a: readonly number[], b: readonly number[]) => {
 	if (a.length !== b.length) {
 		return Infinity;
@@ -944,7 +956,11 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 	const into = hd.redrawn
 		.filter(({ put }) => put.sx >= 0)
 		.map(({ cell: c, put }) => {
-			const made = !!c.pic && c.pic.w === put.w && c.pic.h === put.h;
+			const made =
+				!!c.pic &&
+				c.pic.tw >= put.w + 2 &&
+				c.pic.th >= put.h + 2 &&
+				c.pic.tw * c.pic.th <= 4 * roomFor(put.w) * roomFor(put.h);
 			const pic = c.pic ?? {
 				tex: gl.createTexture(),
 				key: c.key,
@@ -954,6 +970,8 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 				w: 0,
 				h: 0,
 				r: 1,
+				tw: 0,
+				th: 0,
 				seen: sc.frame,
 				drawn: 0,
 			};
@@ -965,9 +983,20 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 			pic.h = put.h;
 			pic.r = c.r;
 			pic.drawn = sc.frame;
+			if (!made) {
+				pic.tw = roomFor(put.w);
+				pic.th = roomFor(put.h);
+			}
 			sc.headPics.set(c.man.st.pid, pic);
 			c.pic = pic;
-			return { put, tex: pic.tex, made, filter: gl.LINEAR };
+			return {
+				put,
+				tex: pic.tex,
+				made,
+				w: pic.tw,
+				h: pic.th,
+				filter: gl.LINEAR,
+			};
 		});
 	sheetCopy(gl, sc.sheet, into);
 	for (const [pid, pic] of sc.headPics) {
@@ -1024,7 +1053,7 @@ const headsDraw = (
 		const y0 = c.y + pic.dy * k;
 		gl.bindTexture(gl.TEXTURE_2D, pic.tex);
 		gl.uniform4f(head.u("uBox"), x0, y0, x0 + pic.w * k, y0 + pic.h * k);
-		gl.uniform4f(head.u("uUv"), 0, 0, 1, 1);
+		gl.uniform4f(head.u("uUv"), 0, 0, pic.w / pic.tw, pic.h / pic.th);
 		gl.uniform3f(head.u("uC"), c.x, c.y, c.r);
 		gl.uniform2f(head.u("uZ"), zc, zf);
 		gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
