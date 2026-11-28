@@ -41,14 +41,17 @@ import {
 import { attrib, buffer, compile, type Prog, rgb } from "./gl.ts";
 import {
 	drawAllHands,
+	drawCast,
+	drawCasts,
+	drawEdges,
 	drawMan,
 	type ManReady,
 	menCamera,
 	menOnto,
 	type MenGl,
+	menPaint,
 	MEN_ROWS,
 	menRows,
-	menSkin,
 	menUnknown,
 	readyMan,
 } from "./men.ts";
@@ -500,9 +503,18 @@ export const drawGpu = (
 		const g = sc.men;
 		// (The bowl and the floor have had the card's texture units.)
 		menUnknown(g, true);
-		menRows(gl, g, men);
-		menSkin(gl, g, men);
-		lap("under", "skin");
+		// Each man's shadows: so far across the floor and toward the camera
+		// for each foot up, and so dark - none for a man sat down, nor one
+		// all of his height off the floor.
+		for (const man of men) {
+			const lift = Math.max(0, man.st.z) / (man.body.H * 1.05);
+			man.castA = shines.has(man) && lift < 1 ? CAST_ALPHA * (1 - lift) : 0;
+			for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
+				man.cast.set(castOf(cam, man.st, lean, run), k * 2);
+			}
+		}
+		const batches = menRows(gl, g, men);
+		lap("under", "rows");
 		menCamera(gl, g, m);
 		// What is laid over the floor under them - their reflections in it,
 		// soft pools of shadow round their feet, the shadows they cast - each
@@ -518,21 +530,22 @@ export const drawGpu = (
 				ref = 1;
 			}
 			gl.stencilFunc(gl.NOTEQUAL, ref, 0xff);
-			gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
 		};
+		gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		gl.depthMask(false);
 		gl.depthFunc(gl.ALWAYS);
 		gl.enable(gl.CULL_FACE);
 		gl.cullFace(MIRRORED_CULL);
+		menPaint(gl, g, 3, SHINE);
 		for (let i = men.length - 1; i >= 0; i--) {
 			const man = men[i]!;
 			if (!shines.has(man)) {
 				continue;
 			}
 			once();
-			drawMan(gl, g, man, i, { mode: 3, shine: SHINE }, W, H);
+			drawMan(gl, g, man);
 		}
 		lap("under", "shine");
 		gl.disable(gl.CULL_FACE);
@@ -551,47 +564,39 @@ export const drawGpu = (
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		gl.depthMask(false);
-		gl.useProgram(g.prog.p);
 		menUnknown(g, false);
 		// (Drawn a third the size and laid over the floor drawn back up,
-		// soft-edged, as a shadow is - see softOf. Sharp, if that can't be.)
+		// soft-edged, as a shadow is - see softOf - all at once. Sharp, if
+		// that can't be: one at a time.)
 		const soft = softOf(sc, W, H);
 		if (soft) {
 			gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
 			gl.viewport(0, 0, soft.w, soft.h);
 			gl.clearColor(0, 0, 0, 0);
-			gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-			ref = 0;
-			gl.disable(gl.DEPTH_TEST);
-		}
-		gl.enable(gl.STENCIL_TEST);
-		for (const [i, man] of men.entries()) {
-			const lift = Math.max(0, man.st.z) / (man.body.H * 1.05);
-			if (lift >= 1 || !shines.has(man)) {
-				continue;
+			gl.clearDepth(1);
+			// (Cleared only where the depth may be written.)
+			gl.depthMask(true);
+			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+			gl.depthFunc(gl.NOTEQUAL);
+			drawCasts(gl, g, batches);
+			gl.depthMask(false);
+			gl.depthFunc(gl.LEQUAL);
+		} else {
+			gl.enable(gl.STENCIL_TEST);
+			for (const man of men) {
+				if (man.castA <= 0) {
+					continue;
+				}
+				for (const k of [0, 1]) {
+					once();
+					drawCast(gl, g, man, k);
+				}
 			}
-			for (const [lean, run] of CASTS) {
-				once();
-				drawMan(
-					gl,
-					g,
-					man,
-					i,
-					{
-						mode: 2,
-						cast: castOf(cam, man.st, lean, run),
-						alpha: CAST_ALPHA * (1 - lift),
-					},
-					W,
-					H,
-				);
-			}
+			gl.disable(gl.STENCIL_TEST);
 		}
-		gl.disable(gl.STENCIL_TEST);
 		if (soft) {
 			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 			gl.viewport(0, 0, W, H);
-			gl.enable(gl.DEPTH_TEST);
 			gl.depthFunc(gl.ALWAYS);
 			gl.useProgram(sc.flat.p);
 			gl.uniformMatrix4fv(sc.flat.u("uM"), false, WHOLE);
@@ -600,19 +605,19 @@ export const drawGpu = (
 			gl.bindTexture(gl.TEXTURE_2D, soft.tex);
 			flatQuad(sc, -1, -1, 1, 1);
 			gl.depthFunc(gl.LEQUAL);
-			gl.useProgram(g.prog.p);
 			menUnknown(g, false);
 		}
 		gl.disable(gl.BLEND);
 		gl.depthMask(true);
 		lap("under", "casts");
-		// Each man: the dark edge round him, then him.
+		// Each man's dark edge round him, then him.
 		gl.enable(gl.CULL_FACE);
-		for (const [i, man] of men.entries()) {
-			gl.cullFace(EDGE_CULL);
-			drawMan(gl, g, man, i, { mode: 1 }, W, H);
-			gl.cullFace(BODY_CULL);
-			drawMan(gl, g, man, i, { mode: 0 }, W, H);
+		gl.cullFace(EDGE_CULL);
+		drawEdges(gl, g, batches, W, H);
+		gl.cullFace(BODY_CULL);
+		menPaint(gl, g, 0);
+		for (const man of men) {
+			drawMan(gl, g, man);
 		}
 		lap("bodies");
 		gl.disable(gl.CULL_FACE);
@@ -622,6 +627,9 @@ export const drawGpu = (
 		drawAllHands(gl, g, men, W, H);
 		gl.disable(gl.BLEND);
 		lap("bodies", "hands");
+		// (Unbound, so nothing after can touch it.)
+		gl.bindVertexArray(null);
+		menUnknown(g, false);
 	}
 	if (fl) {
 		itemsDraw(gl, fl, m, cam, sheet, hoops);

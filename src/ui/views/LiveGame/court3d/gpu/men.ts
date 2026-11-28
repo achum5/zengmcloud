@@ -46,17 +46,47 @@ const B = BODY_META.bones.length;
 // where it starts and how far it is stretched along, which way along it,
 // forward, his left (and how far it is stretched round).
 const BONE = 6;
+// After his pieces' numbers, his own, in texels: where he stands and which
+// way he faces; his height, how far each arm is raised (see meshRaised) and
+// how dark his shadows are (0: none); the lean of each of his two shadows
+// (see scene.ts castOf).
+const OWN = 3;
+const ROW_W = B * BONE + OWN;
 // (Men drawn at most in a frame: rows of numbers on the card.)
 const ROWS = 64;
 export const MEN_ROWS = ROWS;
+// What each point of him is held by, in the same places in every program
+// that draws him (one vertex array serves them all - see gl.ts compile).
+const LOCS = [
+	"aBone",
+	"aW",
+	"aN",
+	"aFace",
+	"aMisc",
+	"aL0",
+	"aL1",
+	"aL2",
+	"aL3",
+	"aC0",
+	"aC1",
+	"aC2",
+	"aC3",
+	"aCB",
+] as const;
 
-const SKIN_VERT = `#version 300 es
+// EACH DRAWING OF HIM, his points bent as posed on the way (as meshBody.ts
+// skinned does) - and of a batch of men at once, his row and theirs after
+// it (see uFirst): every man on the floor's dark edge in one go, every
+// shadow they cast in another. (Bent for each drawing: the bending is
+// nothing to a card, where each drawing handed it is a wait on a phone.)
+const VERT = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 in vec4 aBone;
 in vec4 aW;
 in vec3 aN;
+in vec4 aFace;
 // The kind of face it is in, how much it goes with his arm, how much it is
 // kept to his trunk under a raised arm, and which arm.
 in vec4 aMisc;
@@ -71,19 +101,38 @@ in vec3 aC1;
 in vec3 aC2;
 in vec3 aC3;
 in vec4 aCB;
+uniform mat4 uView;
 // Each piece at rest: where it starts, along it, forward, his left.
 uniform vec4 uRest[${B * 3}];
 uniform sampler2D uBones;
-uniform int uRow;
-uniform float uH;
-uniform vec2 uRaised;
-// Where it is in his frame, where his trunk alone carries it, which way
-// its face looks (for each drawing of him - see VERT).
-out vec3 xP;
-out vec3 xT;
-out vec3 xN;
+// His row (and each of a batch drawn at once, the next row on).
+uniform int uFirst;
+// Drawn as: 0 himself, 1 the dark edge round him (his back faces, a pixel
+// out), 2 his shadows cast over the floor - both of them, each a man of
+// the batch twice over, or only the one uCast (0 or 1) - 3 his reflection
+// in it.
+uniform int uMode;
+uniform int uCast;
+// A pixel, in the picture's -1 to 1.
+uniform vec2 uPx;
+// How far up him a point is (off the floor under him, feet).
+out float vUp;
+out vec3 vP;
+out vec3 vT;
+out vec3 vN;
+out vec4 vFace;
+out float vArm;
+flat out int vKind;
+// His height; how dark his shadow; a depth his and this shadow's alone (see
+// PLAIN_FRAG).
+flat out vec3 vMan;
+int row;
+float H;
 vec4 bt(int b, int j) {
-	return texelFetch(uBones, ivec2(b * ${BONE} + j, uRow), 0);
+	return texelFetch(uBones, ivec2(b * ${BONE} + j, row), 0);
+}
+vec4 own(int j) {
+	return texelFetch(uBones, ivec2(${B * BONE} + j, row), 0);
 }
 vec3 restAt(int b, vec3 l) {
 	vec4 r0 = uRest[b * 3];
@@ -91,15 +140,27 @@ vec3 restAt(int b, vec3 l) {
 	vec4 r2 = uRest[b * 3 + 2];
 	vec2 st = vec2(bt(b, 2).w, bt(b, 3).w);
 	return (r0.xyz + vec3(r0.w, r1.xy) * (l.x * st.x) +
-		vec3(r1.zw, r2.x) * (l.y * st.y) + r2.yzw * (l.z * st.y)) * uH;
+		vec3(r1.zw, r2.x) * (l.y * st.y) + r2.yzw * (l.z * st.y)) * H;
 }
 vec3 frameAt(int b, vec3 l) {
 	vec4 h = bt(b, 2);
 	vec4 a = bt(b, 3);
-	return h.xyz + a.xyz * (l.x * h.w * uH) + bt(b, 4).xyz * (l.y * a.w * uH) +
-		bt(b, 5).xyz * (l.z * a.w * uH);
+	return h.xyz + a.xyz * (l.x * h.w * H) + bt(b, 4).xyz * (l.y * a.w * H) +
+		bt(b, 5).xyz * (l.z * a.w * H);
 }
 void main() {
+	bool both = uMode == 2 && uCast < 0;
+	int which = both ? gl_InstanceID % 2 : max(uCast, 0);
+	row = uFirst + (both ? gl_InstanceID / 2 : gl_InstanceID);
+	vec4 at = own(0);
+	vec4 mi = own(1);
+	H = mi.x;
+	vMan = vec3(H, mi.w, float(row * 2 + which + 1) / 256.0);
+	if (uMode == 2 && mi.w <= 0.0) {
+		// (No shadow of him: off the picture.)
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		return;
+	}
 	vec3 y = vec3(0.0);
 	vec4 R = vec4(0.0);
 	vec4 D = vec4(0.0);
@@ -132,84 +193,62 @@ void main() {
 		2.0 * (R.x * D.yzw - D.x * qv + cross(qv, D.yzw));
 	T /= tw;
 	// (Under a raised arm, his ribs where his trunk has them.)
-	float kept = aMisc.z * (aMisc.w > 0.5 ? uRaised.y : uRaised.x);
+	float kept = aMisc.z * (aMisc.w > 0.5 ? mi.z : mi.y);
 	p += (T - p) * kept;
 	vec3 tn = 2.0 * cross(qv, aN);
 	vec3 nn = aN + R.x * tn + cross(qv, tn);
-	xP = p;
-	xT = T;
-	xN = nn;
-	gl_Position = vec4(0.0);
-	gl_PointSize = 1.0;
-}`;
-// (Bent, not drawn: no pixels.)
-const SKIN_FRAG = `#version 300 es
-precision mediump float;
-out vec4 oCol;
-void main() {
-	oCol = vec4(0.0);
-}`;
-
-// Each drawing of him, from the points as bent this frame (see SKIN_VERT).
-const VERT = `#version 300 es
-precision highp float;
-precision highp int;
-in vec3 aP;
-in vec3 aT;
-in vec3 aN;
-in vec4 aFace;
-// The kind of face it is in, how much it goes with his arm (and, for
-// SKIN_VERT, how much it is kept to his trunk, and which arm).
-in vec4 aMisc;
-uniform mat4 uView;
-uniform vec4 uAt;
-// Drawn as: 0 himself, 1 the dark edge round him (his back faces, a pixel
-// out), 2 his shadow cast over the floor, 3 his reflection in it.
-uniform int uMode;
-// His shadow: so far across the floor and toward the camera for each foot
-// up he is.
-uniform vec2 uCast;
-// A pixel, in the picture's -1 to 1.
-uniform vec2 uPx;
-// How far up him a point is (off the floor under him, feet).
-out float vUp;
-out vec3 vP;
-out vec3 vT;
-out vec3 vN;
-out vec4 vFace;
-out float vArm;
-flat out int vKind;
-void main() {
-	vec3 p = aP;
-	vec3 nn = aN;
 	vP = p;
-	vT = aT;
+	vT = T;
 	vN = nn;
 	vFace = aFace;
 	vArm = aMisc.y;
 	vKind = int(aMisc.x + 0.5);
 	vUp = p.z;
 	// His frame on the floor: forward, his left, up.
-	float c = cos(uAt.w);
-	float s = sin(uAt.w);
-	vec3 w = vec3(uAt.x + p.x * c + p.y * s, uAt.y + p.x * s - p.y * c, uAt.z + p.z);
+	float c = cos(at.w);
+	float s = sin(at.w);
+	vec3 w = vec3(at.x + p.x * c + p.y * s, at.y + p.x * s - p.y * c, at.z + p.z);
 	if (uMode == 2) {
-		w = vec3(w.xy + uCast * w.z, 0.01);
+		// (So far across the floor and toward the camera for each foot up.)
+		vec4 cs = own(2);
+		w = vec3(w.xy + (which == 0 ? cs.xy : cs.zw) * w.z, 0.01);
 	} else if (uMode == 3) {
 		w.z = -w.z;
 	}
-	vec4 at = uView * vec4(w, 1.0);
+	vec4 o = uView * vec4(w, 1.0);
 	if (uMode == 1) {
 		vec3 wn = vec3(nn.x * c + nn.y * s, nn.x * s - nn.y * c, nn.z);
 		vec4 out1 = uView * vec4(w + wn * 0.05, 1.0);
-		vec2 d = out1.xy / out1.w - at.xy / at.w;
+		vec2 d = out1.xy / out1.w - o.xy / o.w;
 		float l = length(d / uPx);
 		if (l > 0.0) {
-			at.xy += d / l * at.w;
+			o.xy += d / l * o.w;
 		}
 	}
-	gl_Position = at;
+	gl_Position = o;
 }`;
+// His dark edge, and his shadows: one color each. (A shadow drawn soft -
+// see scene.ts softOf - has a depth his and that shadow's alone, so each
+// of his shadows darkens a pixel once however many of its faces cover it,
+// and those of a batch drawn at once each still darken it: see drawCasts.)
+const PLAIN_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+uniform int uMode;
+// His edge's color.
+uniform vec4 uInk;
+uniform int uOnce;
+flat in vec3 vMan;
+out vec4 oCol;
+void main() {
+	gl_FragDepth = uOnce == 1 ? vMan.z : gl_FragCoord.z;
+	if (uMode == 1) {
+		oCol = vec4(uInk.rgb, 1.0);
+		return;
+	}
+	oCol = vec4(0.0, 0.0, 0.0, vMan.y);
+}`;
+// Him, and his reflection.
 const FRAG = `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}
 in vec3 vP;
 in vec3 vT;
@@ -218,29 +257,21 @@ in vec4 vFace;
 in float vArm;
 flat in int vKind;
 in float vUp;
+flat in vec3 vMan;
 // The camera's right, down and toward it, in his frame.
 uniform mat3 uSee;
 uniform int uMode;
-// His edge's color (1); how dark his shadow (2, its a).
-uniform vec4 uInk;
-// His reflection: how strong, and how tall his picture is (feet).
-uniform vec2 uShine;
+// His reflection: how strong.
+uniform float uShine;
 out vec4 oCol;
 void main() {
-	if (uMode == 1) {
-		oCol = vec4(uInk.rgb, 1.0);
-		return;
-	}
-	if (uMode == 2) {
-		oCol = vec4(0.0, 0.0, 0.0, uInk.a);
-		return;
-	}
 	// (Upside down under him, his feet plain in it, his head hardly: in
-	// steps, as today's picture of him is - see sprite.ts stamp.)
+	// steps, as today's picture of him is - see sprite.ts stamp. His
+	// picture today is as tall as all of him drawn.)
 	float a = 1.0;
 	if (uMode == 3) {
-		float h = vUp / uShine.y;
-		a = uShine.x * (h < ${SHINE_BANDS[0]![0]} ? 1.0 : h < ${SHINE_BANDS[0]![0] + SHINE_BANDS[1]![0]} ? ${SHINE_BANDS[1]![1]} : 0.0);
+		float h = vUp / (vMan.x * 1.05);
+		a = uShine * (h < ${SHINE_BANDS[0]![0]} ? 1.0 : h < ${SHINE_BANDS[0]![0] + SHINE_BANDS[1]![0]} ? ${SHINE_BANDS[1]![1]} : 0.0);
 		if (a <= 0.0) {
 			discard;
 		}
@@ -252,7 +283,9 @@ void main() {
 
 // HIS HANDS, and what is in them, as the sprite's sculptor makes them (see
 // sculptGl.ts SCULPT_AT): over a box of the picture round them, at its own
-// pixels - each as near the camera as the sculptor has it there.
+// pixels - each as near the camera as the sculptor has it there. (His
+// masses read from his own layer of the one table all the men's are on:
+// see menRows, rowed.)
 const HANDS_VERT = `#version 300 es
 uniform vec4 uBox;
 uniform vec2 uSize;
@@ -268,6 +301,8 @@ const HANDS_FRAG = `${PAINT_HEAD}
 // The picture's size; how far from the camera a depth of 1 is, and a depth
 // of 0 (see bowlMatrix).
 uniform vec2 uSize;
+uniform highp sampler2DArray uMA;
+uniform int uMRow;
 out vec4 oCol;
 ${PAINT_COMMON}${SCULPT_AT}
 void main() {
@@ -285,6 +320,93 @@ void main() {
 		+ ${(-2 * BOWL_FAR * BOWL_NEAR) / (BOWL_FAR - BOWL_NEAR)} / max(near, 0.5)) + 0.5;
 }`;
 
+// The sculptor's table of his masses read from his own layer of the one
+// all the men's are on (see menRows): each texelFetch(uM, at, lod) of the
+// shared paint made a texelFetch(uMA, ivec3(at, uMRow), lod).
+export const rowed = (src: string): string => {
+	const OPEN = "texelFetch(";
+	let out = "";
+	let i = 0;
+	for (;;) {
+		const at = src.indexOf(OPEN, i);
+		if (at < 0) {
+			return out + src.slice(i);
+		}
+		const args: string[] = [];
+		let depth = 0;
+		let from = at + OPEN.length;
+		let end = -1;
+		for (let j = from; j < src.length; j++) {
+			const ch = src[j];
+			if (ch === "(") {
+				depth += 1;
+			} else if (ch === ")") {
+				if (depth === 0) {
+					end = j;
+					break;
+				}
+				depth -= 1;
+			} else if (ch === "," && depth === 0) {
+				args.push(src.slice(from, j));
+				from = j + 1;
+			}
+		}
+		if (end < 0) {
+			return out + src.slice(i);
+		}
+		args.push(src.slice(from, end));
+		out += src.slice(i, at);
+		out +=
+			args.length === 3 && args[0]!.trim() === "uM"
+				? `texelFetch(uMA, ivec3(${rowed(args[1]!.trim())}, uMRow), ${args[2]!.trim()})`
+				: `${OPEN}${args.map(rowed).join(",")})`;
+		i = end + 1;
+	}
+};
+
+// WHAT IS HIS ALONE OF WHAT HE IS PAINTED BY (see PAINT_HEAD, MESH_PAINT):
+// on the card for all the men at once, a block each (see menRows) - not
+// told over again each time he is drawn. The same block in each program
+// that paints him (so laid out alike).
+const OWN_PAINT = [
+	"uP",
+	"uT",
+	"uN",
+	"uMK",
+	"uFoot",
+	"uTex0",
+	"uTex1",
+	"uHair",
+	"uOpt",
+	"uSee",
+];
+const DECL = /^uniform\s+(\w+)\s+(\w+)(\[\d+])?;[\t ]*$/gm;
+const ownDecls = (src: string) =>
+	[...src.matchAll(DECL)].filter((m) => OWN_PAINT.includes(m[2]!));
+const OWN_BLOCK = `layout(std140) uniform Own {
+${OWN_PAINT.map((name) => {
+	const m = ownDecls(`${PAINT_HEAD}${MESH_PAINT}${FRAG}`).find(
+		(d) => d[2] === name,
+	);
+	return m ? `\t${m[1]} ${m[2]}${m[3] ?? ""};` : "";
+})
+	.filter(Boolean)
+	.join("\n")}
+};
+`;
+// (The block where the first of them was told, the rest not told at all.)
+export const owned = (src: string): string => {
+	let first = true;
+	return src.replace(DECL, (all, _type: string, name: string) => {
+		if (!OWN_PAINT.includes(name)) {
+			return all;
+		}
+		const was = first;
+		first = false;
+		return was ? OWN_BLOCK : "";
+	});
+};
+
 // The texture units the men read (the court's picture is on 0).
 const UNITS = {
 	uSheet: 1,
@@ -295,22 +417,15 @@ const UNITS = {
 	uBones: 6,
 	uM: 7,
 } as const;
+// (And every man's masses' table: see menRows.)
+const TABLES_UNIT = 8;
 
 export type MenGl = {
-	// Each man's points bent as posed, once a frame (see menSkin)...
-	skin: Prog;
-	// ... and him drawn from them, each way he is drawn (see drawMan).
+	// Him drawn as himself and his reflection (painted: see FRAG); his edge
+	// and his shadows (see PLAIN_FRAG); his hands.
 	prog: Prog;
+	plain: Prog;
 	hands: Prog;
-	// The points as bent, each man's in turn (rows of them for so many men,
-	// made more of as wanted), and what writes them; for each man's place in
-	// it, a vertex array that reads them.
-	bent: WebGLBuffer;
-	bentRows: number;
-	feedback: WebGLTransformFeedback;
-	drawn: WebGLVertexArrayObject[];
-	// Each man's masses, a picture of numbers each (see massTable).
-	tables: WebGLTexture[];
 	// What is the same of every point whatever the length of his shorts...
 	fixed: WebGLBuffer;
 	index: WebGLBuffer;
@@ -320,13 +435,29 @@ export type MenGl = {
 	byHem: WeakMap<Float32Array, WebGLVertexArrayObject>;
 	// Each point of the mesh once for each kind of face it is in: which.
 	from: Uint32Array;
+	// Each man's row of numbers (see ROW_W), all of them sent at once.
 	bones: WebGLTexture;
 	rows: Float32Array;
+	// What is his alone of what he is painted by (see OWN_PAINT): a block
+	// each, all of them sent at once - where each of it goes in a block
+	// (bytes), and a block's size (and the room for one, as the card has
+	// them lined up).
+	own: WebGLBuffer;
+	ownF: Float32Array;
+	ownI: Int32Array;
+	ownAt: Record<string, { at: number; step: number }>;
+	ownSize: number;
+	ownStep: number;
+	// Each man's masses (see massTable): a layer each.
+	tables: WebGLTexture;
+	tableData: Float32Array;
 	blank: WebGLTexture;
 	sheets: WeakMap<object, WebGLTexture>;
 	arts: WeakMap<KitArt, WebGLTexture>;
 	prints: WeakMap<PrintLevel, WebGLTexture>;
 	faces: WeakMap<FaceTex, { feat: WebGLTexture; hair: WebGLTexture }>;
+	// The vertex array bound, as far as is known (see menUnknown).
+	vao?: WebGLVertexArrayObject;
 	// What is on each of the men's texture units, and the unit last made
 	// active, as far as is known (see bind, menUnknown) - so nothing is sent
 	// to the card twice.
@@ -338,6 +469,7 @@ export type MenGl = {
 // (its texture units may be anything; the active one is).
 export const menUnknown = (g: MenGl, units: boolean) => {
 	g.active = -1;
+	g.vao = undefined;
 	if (units) {
 		g.bound.fill(null);
 	}
@@ -359,16 +491,22 @@ const tex = (
 	return t;
 };
 
+// (A card his programs won't go onto: not tried again each frame.)
+const unable = new WeakSet<WebGL2RenderingContext>();
 // The body onto the card: once, when the mesh is in (undefined till then).
 export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	const m = meshData();
 	if (!m) {
 		return undefined;
 	}
-	const skin = compile(gl, SKIN_VERT, SKIN_FRAG, ["xP", "xT", "xN"]);
-	const prog = compile(gl, VERT, FRAG);
-	const hands = compile(gl, HANDS_VERT, HANDS_FRAG);
-	if (!skin || !prog || !hands) {
+	if (unable.has(gl)) {
+		return undefined;
+	}
+	const prog = compile(gl, VERT, owned(FRAG), LOCS);
+	const plain = compile(gl, VERT, PLAIN_FRAG, LOCS);
+	const hands = compile(gl, HANDS_VERT, owned(rowed(HANDS_FRAG)));
+	if (!prog || !plain || !hands) {
+		unable.add(gl);
 		return undefined;
 	}
 	// Each point at rest (a man 1 foot tall), for its normal.
@@ -473,7 +611,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		gl.ELEMENT_ARRAY_BUFFER,
 	);
 	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
-	for (const pr of [skin, prog]) {
+	for (const pr of [prog, plain]) {
 		gl.useProgram(pr.p);
 		gl.uniform4fv(pr.u("uRest"), new Float32Array(R));
 		for (const [name, unit] of Object.entries(UNITS)) {
@@ -484,6 +622,24 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	for (const [name, unit] of Object.entries(UNITS)) {
 		gl.uniform1i(hands.u(name), unit);
 	}
+	gl.uniform1i(hands.u("uMA"), TABLES_UNIT);
+	// What is his alone of his paint, a block each (see OWN_PAINT).
+	const lay = ownLayout(gl, prog);
+	if (!lay) {
+		return undefined;
+	}
+	for (const pr of [prog, hands]) {
+		const k = gl.getUniformBlockIndex(pr.p, "Own");
+		if (k === gl.INVALID_INDEX) {
+			return undefined;
+		}
+		gl.uniformBlockBinding(pr.p, k, 0);
+	}
+	const own = gl.createBuffer();
+	gl.bindBuffer(gl.UNIFORM_BUFFER, own);
+	gl.bufferData(gl.UNIFORM_BUFFER, lay.step * ROWS, gl.DYNAMIC_DRAW);
+	gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+	const ownData = new ArrayBuffer(lay.step * ROWS);
 	// (Nothing known on the units yet.)
 	const known = { bound: [] as (WebGLTexture | null)[], active: -1 };
 	const bones = tex(gl, known, UNITS.uBones, gl.NEAREST);
@@ -491,7 +647,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		gl.TEXTURE_2D,
 		0,
 		gl.RGBA32F,
-		B * BONE,
+		ROW_W,
 		ROWS,
 		0,
 		gl.RGBA,
@@ -510,16 +666,25 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		gl.UNSIGNED_BYTE,
 		new Uint8Array(4),
 	);
-	const bent = gl.createBuffer();
+	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
+	const tables = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D_ARRAY, tables);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.texStorage3D(
+		gl.TEXTURE_2D_ARRAY,
+		1,
+		gl.RGBA32F,
+		MASS_TABLE.w,
+		MASS_TABLE.h,
+		ROWS,
+	);
 	return {
-		skin,
 		prog,
+		plain,
 		hands,
-		bent,
-		bentRows: 0,
-		feedback: gl.createTransformFeedback(),
-		drawn: [],
-		tables: [],
 		fixed,
 		index: ix,
 		count: index.length,
@@ -527,7 +692,15 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		byHem: new WeakMap(),
 		from: new Uint32Array(from),
 		bones,
-		rows: new Float32Array(B * BONE * ROWS * 4),
+		rows: new Float32Array(ROW_W * ROWS * 4),
+		own,
+		ownF: new Float32Array(ownData),
+		ownI: new Int32Array(ownData),
+		ownAt: lay.at,
+		ownSize: lay.size,
+		ownStep: lay.step,
+		tables,
+		tableData: new Float32Array(MASS_TABLE.w * MASS_TABLE.h * 4 * ROWS),
 		blank,
 		sheets: new WeakMap(),
 		arts: new WeakMap(),
@@ -538,6 +711,56 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 			.concat([null]),
 		active: -1,
 	};
+};
+
+// Where each of what is his alone goes in his block (bytes; and from one
+// of an array, or a matrix's column, to the next), as the card lays it out;
+// the block's size, and the room for one in a line of them.
+const ownLayout = (gl: WebGL2RenderingContext, pr: Prog) => {
+	const k = gl.getUniformBlockIndex(pr.p, "Own");
+	if (k === gl.INVALID_INDEX) {
+		return undefined;
+	}
+	const size = gl.getActiveUniformBlockParameter(
+		pr.p,
+		k,
+		gl.UNIFORM_BLOCK_DATA_SIZE,
+	) as number;
+	const names = OWN_PAINT.map((n) =>
+		OWN_BLOCK.includes(` ${n}[`) ? `${n}[0]` : n,
+	);
+	const ix = (gl.getUniformIndices(pr.p, names) ?? []) as number[];
+	const found = ix
+		.map((i, j) => ({ i, name: OWN_PAINT[j]! }))
+		.filter(({ i }) => i !== gl.INVALID_INDEX);
+	const list = found.map(({ i }) => i);
+	const offsets = gl.getActiveUniforms(
+		pr.p,
+		list,
+		gl.UNIFORM_OFFSET,
+	) as number[];
+	const arrays = gl.getActiveUniforms(
+		pr.p,
+		list,
+		gl.UNIFORM_ARRAY_STRIDE,
+	) as number[];
+	const columns = gl.getActiveUniforms(
+		pr.p,
+		list,
+		gl.UNIFORM_MATRIX_STRIDE,
+	) as number[];
+	const at: MenGl["ownAt"] = {};
+	for (const [j, { name }] of found.entries()) {
+		at[name] = {
+			at: offsets[j]!,
+			step: arrays[j]! || columns[j]! || 16,
+		};
+	}
+	const align = Math.max(
+		16,
+		gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number,
+	);
+	return { at, size, step: Math.ceil(size / align) * align };
 };
 
 // The vertex array for shorts this long (made the first time).
@@ -568,7 +791,8 @@ const arrayFor = (
 	}
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
-	const prog = g.skin;
+	// (Every program that draws him has them in the same places: see LOCS.)
+	const prog = g.prog;
 	const S = 19 * 4;
 	attrib(gl, prog, "aBone", g.fixed, 4, S, 0);
 	attrib(gl, prog, "aW", g.fixed, 4, S, 16);
@@ -584,92 +808,17 @@ const arrayFor = (
 	attrib(gl, prog, "aCB", held, 4, S2, 96);
 	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.index);
 	gl.bindVertexArray(null);
+	gl.bindBuffer(gl.ARRAY_BUFFER, null);
 	g.byHem.set(LOCAL, vao);
 	return vao;
 };
-
-// THE MEN'S POINTS BENT AS POSED, ONCE A FRAME (see SKIN_VERT): each the
-// sum of his pieces' turns and moves, a few texture reads each, worked out
-// once and kept on the card for every drawing of him after (his
-// reflection, his two shadows, his edge, him) - not again for each. After
-// menRows; the `i`th of `men` into the `i`th place.
-const BENT = 9 * 4;
-export const menSkin = (
-	gl: WebGL2RenderingContext,
-	g: MenGl,
-	men: readonly ManReady[],
-) => {
-	const n = Math.min(ROWS, men.length);
-	if (n === 0) {
-		return;
-	}
-	const V = g.from.length;
-	if (n > g.bentRows) {
-		// (Room for more of them: a new place, so new vertex arrays for it.)
-		g.bentRows = Math.min(ROWS, Math.max(n, 2 * g.bentRows, 16));
-		gl.bindBuffer(gl.ARRAY_BUFFER, g.bent);
-		gl.bufferData(gl.ARRAY_BUFFER, g.bentRows * V * BENT, gl.DYNAMIC_COPY);
-		gl.bindBuffer(gl.ARRAY_BUFFER, null);
-		for (const vao of g.drawn) {
-			gl.deleteVertexArray(vao);
-		}
-		g.drawn = [];
-	}
-	gl.useProgram(g.skin.p);
-	const { u } = g.skin;
-	bind(gl, g, UNITS.uBones, g.bones, g.blank);
-	gl.enable(gl.RASTERIZER_DISCARD);
-	gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, g.feedback);
-	for (let i = 0; i < n; i++) {
-		const man = men[i]!;
-		gl.bindVertexArray(arrayFor(gl, g, man.local));
-		gl.uniform1i(u("uRow"), i);
-		gl.uniform1f(u("uH"), man.body.H);
-		gl.uniform2f(u("uRaised"), man.raised[0], man.raised[1]);
-		gl.bindBufferRange(
-			gl.TRANSFORM_FEEDBACK_BUFFER,
-			0,
-			g.bent,
-			i * V * BENT,
-			V * BENT,
-		);
-		gl.beginTransformFeedback(gl.POINTS);
-		gl.drawArrays(gl.POINTS, 0, V);
-		gl.endTransformFeedback();
-	}
-	gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
-	gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
-	gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, null);
-	gl.disable(gl.RASTERIZER_DISCARD);
-	gl.bindVertexArray(null);
-};
-
-// The vertex array for the `i`th man's place among the points as bent
-// (made the first time).
-const drawnAt = (
-	gl: WebGL2RenderingContext,
-	g: MenGl,
-	i: number,
-): WebGLVertexArrayObject => {
-	let vao = g.drawn[i];
-	if (!vao) {
-		vao = gl.createVertexArray();
+// (Bound, if not already.)
+const vaoFor = (gl: WebGL2RenderingContext, g: MenGl, LOCAL: Float32Array) => {
+	const vao = arrayFor(gl, g, LOCAL);
+	if (g.vao !== vao) {
 		gl.bindVertexArray(vao);
-		const { prog } = g;
-		const S = 19 * 4;
-		attrib(gl, prog, "aFace", g.fixed, 4, S, 44);
-		attrib(gl, prog, "aMisc", g.fixed, 4, S, 60);
-		const at = i * g.from.length * BENT;
-		attrib(gl, prog, "aP", g.bent, 3, BENT, at);
-		attrib(gl, prog, "aT", g.bent, 3, BENT, at + 12);
-		attrib(gl, prog, "aN", g.bent, 3, BENT, at + 24);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.index);
-		gl.bindVertexArray(null);
-		// (Not left bound where the bending would find it.)
-		gl.bindBuffer(gl.ARRAY_BUFFER, null);
-		g.drawn[i] = vao;
+		g.vao = vao;
 	}
-	return vao;
 };
 
 // Each man, ready for the card: worked out for all of them before any is
@@ -699,6 +848,12 @@ export type ManReady = {
 	ball: number;
 	// How far from the camera he is (for the nearest first).
 	depth: number;
+	// His row of numbers on the card this frame (see menRows; -1 none).
+	row: number;
+	// His two shadows: so far across the floor and toward the camera for
+	// each foot up, each (see scene.ts castOf); how dark (0: none).
+	cast: Float32Array;
+	castA: number;
 };
 export const readyMan = (
 	cam: Camera,
@@ -742,6 +897,9 @@ export const readyMan = (
 		box: { x0: 0, y0: 0, x1: -1, y1: -1 },
 		ball: 0,
 		depth: 0,
+		row: -1,
+		cast: new Float32Array(4),
+		castA: 0,
 	};
 	r.st = st;
 	r.body = body;
@@ -803,35 +961,121 @@ const rowOf = (
 	}
 };
 
-// All the men's pieces onto the card, a row each (the order they are in).
+// All the men's numbers onto the card, each man a row (and a block of what
+// is his alone of his paint, and a layer of his masses' table): the men in
+// batches by the length of their shorts (each its own vertex array), the
+// nearest first in each - so a batch is drawn at once (see drawEdges,
+// drawCasts). Each man's row set on him.
+export type MenBatch = { local: Float32Array; first: number; n: number };
 export const menRows = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	men: readonly ManReady[],
-) => {
+): MenBatch[] => {
 	const n = Math.min(ROWS, men.length);
-	const W = B * BONE * 4;
+	const batches: MenBatch[] = [];
 	for (let i = 0; i < n; i++) {
-		const o = rowsOf.get(men[i]!);
-		if (o) {
-			g.rows.set(o, i * W);
+		const { local } = men[i]!;
+		if (!batches.some((b) => b.local === local)) {
+			batches.push({ local, first: 0, n: 0 });
 		}
 	}
+	let row = 0;
+	for (const b of batches) {
+		b.first = row;
+		for (let i = 0; i < n; i++) {
+			if (men[i]!.local === b.local) {
+				men[i]!.row = row;
+				row += 1;
+				b.n += 1;
+			}
+		}
+	}
+	for (let i = n; i < men.length; i++) {
+		men[i]!.row = -1;
+	}
 	if (n === 0) {
-		return;
+		return batches;
+	}
+	const T = MASS_TABLE.w * MASS_TABLE.h * 4;
+	let tables = 0;
+	for (let i = 0; i < n; i++) {
+		const man = men[i]!;
+		const k = man.row;
+		const o = k * ROW_W * 4;
+		const bones = rowsOf.get(man);
+		if (bones) {
+			g.rows.set(bones, o);
+		}
+		const { st, body, raised, cast } = man;
+		const own = o + B * BONE * 4;
+		g.rows.set([st.x, st.y, st.z, st.yaw], own);
+		g.rows.set([body.H, raised[0], raised[1], man.castA], own + 4);
+		g.rows.set(cast, own + 8);
+		ownPut(g, k, man);
+		if (man.masses > 0) {
+			g.tableData.set(man.table, k * T);
+			tables = Math.max(tables, k + 1);
+		}
 	}
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
-	gl.texSubImage2D(
-		gl.TEXTURE_2D,
-		0,
-		0,
-		0,
-		B * BONE,
-		n,
-		gl.RGBA,
-		gl.FLOAT,
-		g.rows,
-	);
+	gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW_W, n, gl.RGBA, gl.FLOAT, g.rows);
+	gl.bindBuffer(gl.UNIFORM_BUFFER, g.own);
+	gl.bufferSubData(gl.UNIFORM_BUFFER, 0, g.ownF, 0, (n * g.ownStep) / 4);
+	gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+	if (tables > 0) {
+		gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
+		g.active = TABLES_UNIT;
+		gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
+		gl.texSubImage3D(
+			gl.TEXTURE_2D_ARRAY,
+			0,
+			0,
+			0,
+			0,
+			MASS_TABLE.w,
+			MASS_TABLE.h,
+			tables,
+			gl.RGBA,
+			gl.FLOAT,
+			g.tableData,
+		);
+	}
+	return batches;
+};
+// His block of what is his alone of his paint (see OWN_PAINT): the `k`th.
+const ownPut = (g: MenGl, k: number, man: ManReady) => {
+	const f = g.ownF;
+	const base = k * g.ownStep;
+	const put = (name: string, src: ArrayLike<number>, w = 4) => {
+		const o = g.ownAt[name];
+		if (!o) {
+			return;
+		}
+		const at = (base + o.at) / 4;
+		const step = o.step / 4;
+		const n = Math.floor(src.length / w);
+		for (let e = 0; e < n; e++) {
+			for (let c = 0; c < w; c++) {
+				f[at + e * step + c] = src[e * w + c]!;
+			}
+		}
+	};
+	put("uP", man.params);
+	put("uT", man.twists, 3);
+	put("uMK", man.mk);
+	put("uFoot", man.foot);
+	const { look } = man;
+	const face = meshFaceOf(look, (look.faceTex ?? look.head?.tex) !== undefined);
+	put("uTex0", face.tex0);
+	put("uTex1", face.tex1);
+	put("uHair", face.hair);
+	put("uOpt", face.opt);
+	put("uSee", man.see, 3);
+	const masses = g.ownAt.uN;
+	if (masses) {
+		g.ownI[(base + masses.at) / 4] = man.masses;
+	}
 };
 
 // Before the men: the camera, the same for all of them.
@@ -840,8 +1084,10 @@ export const menCamera = (
 	g: MenGl,
 	m: Float32Array,
 ) => {
-	gl.useProgram(g.prog.p);
-	gl.uniformMatrix4fv(g.prog.u("uView"), false, m);
+	for (const pr of [g.plain, g.prog]) {
+		gl.useProgram(pr.p);
+		gl.uniformMatrix4fv(pr.u("uView"), false, m);
+	}
 };
 
 // What he is painted from, onto the card (each the first time).
@@ -966,69 +1212,114 @@ function bind(
 	g.bound[unit] = want;
 }
 
-// How one of him is drawn (see VERT uMode): himself, the dark edge round
-// him, a shadow he casts (so far across the floor and toward the camera
-// for each foot up, so dark), his reflection in the floor (so strong).
-export type Pass =
-	| { mode: 0 }
-	| { mode: 1 }
-	| { mode: 2; cast: [number, number]; alpha: number }
-	| { mode: 3; shine: number };
 const EDGE = OUTLINE.map((c) => c / 255);
 
-// One man: the `i`th of those given menRows (`W` x `H` the picture).
+// The dark edge round each man (see VERT uMode 1): a batch at once.
+export const drawEdges = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	batches: readonly MenBatch[],
+	W: number,
+	H: number,
+) => {
+	const { u } = g.plain;
+	gl.useProgram(g.plain.p);
+	gl.uniform1i(u("uMode"), 1);
+	gl.uniform1i(u("uCast"), -1);
+	gl.uniform1i(u("uOnce"), 0);
+	gl.uniform2f(u("uPx"), 2 / W, 2 / H);
+	gl.uniform4f(u("uInk"), EDGE[0]!, EDGE[1]!, EDGE[2]!, 1);
+	for (const b of batches) {
+		vaoFor(gl, g, b.local);
+		gl.uniform1i(u("uFirst"), b.first);
+		gl.drawElementsInstanced(gl.TRIANGLES, g.count, g.type, 0, b.n);
+	}
+};
+// The shadows the men cast (see VERT uMode 2), both of each man's, so dark
+// (see menRows): a batch at once - `once`, each over each pixel once (see
+// PLAIN_FRAG), the depth cleared first and tested not equal.
+export const drawCasts = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	batches: readonly MenBatch[],
+) => {
+	const { u } = g.plain;
+	gl.useProgram(g.plain.p);
+	gl.uniform1i(u("uMode"), 2);
+	gl.uniform1i(u("uCast"), -1);
+	gl.uniform1i(u("uOnce"), 1);
+	for (const b of batches) {
+		vaoFor(gl, g, b.local);
+		gl.uniform1i(u("uFirst"), b.first);
+		gl.drawElementsInstanced(gl.TRIANGLES, g.count, g.type, 0, b.n * 2);
+	}
+};
+// One shadow of one man (the `cast`th), where they can't be drawn a batch
+// at once (each over each pixel once some other way).
+export const drawCast = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	man: ManReady,
+	cast: number,
+) => {
+	if (man.row < 0) {
+		return;
+	}
+	const { u } = g.plain;
+	gl.useProgram(g.plain.p);
+	gl.uniform1i(u("uMode"), 2);
+	gl.uniform1i(u("uCast"), cast);
+	gl.uniform1i(u("uOnce"), 0);
+	vaoFor(gl, g, man.local);
+	gl.uniform1i(u("uFirst"), man.row);
+	gl.drawElements(gl.TRIANGLES, g.count, g.type, 0);
+};
+
+// Him painted (see FRAG): before them, each drawn as himself (0) or his
+// reflection in the floor (3, so strong); then each.
+export const menPaint = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	mode: 0 | 3,
+	shine = 0,
+) => {
+	const { u } = g.prog;
+	gl.useProgram(g.prog.p);
+	gl.uniform1i(u("uMode"), mode);
+	gl.uniform1i(u("uCast"), -1);
+	gl.uniform1f(u("uShine"), shine);
+	bind(gl, g, UNITS.uM, g.blank, g.blank);
+};
 export const drawMan = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	man: ManReady,
-	i: number,
-	pass: Pass,
-	W: number,
-	H: number,
 ) => {
-	if (i >= ROWS) {
+	if (man.row < 0) {
 		return;
 	}
-	const { st, body, look } = man;
-	const { u } = g.prog;
-	gl.bindVertexArray(drawnAt(gl, g, i));
-	gl.uniform4f(u("uAt"), st.x, st.y, st.z, st.yaw);
-	gl.uniform1i(u("uMode"), pass.mode);
-	if (pass.mode === 1) {
-		gl.uniform2f(u("uPx"), 2 / W, 2 / H);
-		gl.uniform4f(u("uInk"), EDGE[0]!, EDGE[1]!, EDGE[2]!, 1);
-	} else if (pass.mode === 2) {
-		gl.uniform2f(u("uCast"), pass.cast[0], pass.cast[1]);
-		gl.uniform4f(u("uInk"), 0, 0, 0, pass.alpha);
-	} else {
-		if (pass.mode === 3) {
-			// (His picture today is as tall as all of him drawn.)
-			gl.uniform2f(u("uShine"), pass.shine, body.H * 1.05);
-		}
-		const ft = look.faceTex ?? look.head?.tex;
-		const face = ft ? faceTex(gl, g, ft) : undefined;
-		bind(gl, g, UNITS.uSheet, man.sheet && sheetTex(gl, g, man.sheet), g.blank);
-		bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
-		bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
-		bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
-		bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
-		bind(gl, g, UNITS.uM, g.blank, g.blank);
-		gl.uniformMatrix3fv(u("uSee"), false, man.see);
-		gl.uniform4fv(u("uP"), man.params);
-		gl.uniform3fv(u("uT"), man.twists);
-		gl.uniform4fv(u("uMK"), man.mk);
-		gl.uniform4fv(u("uFoot"), man.foot);
-		const f = meshFaceOf(look, face !== undefined);
-		gl.uniform4fv(u("uTex0"), f.tex0);
-		gl.uniform4fv(u("uTex1"), f.tex1);
-		gl.uniform4fv(u("uHair"), f.hair);
-		gl.uniform4fv(u("uOpt"), f.opt);
-	}
+	const { look } = man;
+	vaoFor(gl, g, man.local);
+	gl.uniform1i(g.prog.u("uFirst"), man.row);
+	gl.bindBufferRange(
+		gl.UNIFORM_BUFFER,
+		0,
+		g.own,
+		man.row * g.ownStep,
+		g.ownSize,
+	);
+	const ft = look.faceTex ?? look.head?.tex;
+	const face = ft ? faceTex(gl, g, ft) : undefined;
+	bind(gl, g, UNITS.uSheet, man.sheet && sheetTex(gl, g, man.sheet), g.blank);
+	bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
+	bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
+	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
+	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
 	gl.drawElements(gl.TRIANGLES, g.count, g.type, 0);
 };
 
-// His hands, and what is in them: after all the men's bodies, the `i`th's
-// All their hands, over all of them (blended in at their soft edges).
+// All their hands, and what is in them, over all of them (blended in at
+// their soft edges). `W` x `H`: the picture.
 export const drawAllHands = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
@@ -1036,57 +1327,27 @@ export const drawAllHands = (
 	W: number,
 	H: number,
 ) => {
-	gl.useProgram(g.hands.p);
-	men.forEach((man, i) => drawHands(gl, g, man, i, W, H));
-};
-
-// (blended in at their soft edges). `W` x `H`: the picture.
-const drawHands = (
-	gl: WebGL2RenderingContext,
-	g: MenGl,
-	man: ManReady,
-	i: number,
-	W: number,
-	H: number,
-) => {
-	const { box } = man;
-	if (man.masses <= 0 || box.x1 < box.x0 || box.y1 < box.y0) {
-		return;
-	}
-	let t = g.tables[i];
-	if (!t) {
-		t = tex(gl, g, UNITS.uM, gl.NEAREST);
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.RGBA32F,
-			MASS_TABLE.w,
-			MASS_TABLE.h,
-			0,
-			gl.RGBA,
-			gl.FLOAT,
-			null,
-		);
-		g.tables[i] = t;
-	}
-	bind(gl, g, UNITS.uM, t, t);
-	gl.texSubImage2D(
-		gl.TEXTURE_2D,
-		0,
-		0,
-		0,
-		MASS_TABLE.w,
-		MASS_TABLE.h,
-		gl.RGBA,
-		gl.FLOAT,
-		man.table,
-	);
-	bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
 	const { u } = g.hands;
-	gl.uniform4f(u("uBox"), box.x0, box.y0, box.x1 + 1, box.y1 + 1);
+	gl.useProgram(g.hands.p);
 	gl.uniform2f(u("uSize"), W, H);
-	gl.uniform4fv(u("uP"), man.params);
-	gl.uniform3fv(u("uT"), man.twists);
-	gl.uniform1i(u("uN"), man.masses);
-	gl.drawArrays(gl.TRIANGLES, 0, 6);
+	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
+	g.active = TABLES_UNIT;
+	gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
+	for (const man of men) {
+		const { box } = man;
+		if (man.row < 0 || man.masses <= 0 || box.x1 < box.x0 || box.y1 < box.y0) {
+			continue;
+		}
+		gl.bindBufferRange(
+			gl.UNIFORM_BUFFER,
+			0,
+			g.own,
+			man.row * g.ownStep,
+			g.ownSize,
+		);
+		bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
+		gl.uniform4f(u("uBox"), box.x0, box.y0, box.x1 + 1, box.y1 + 1);
+		gl.uniform1i(u("uMRow"), man.row);
+		gl.drawArrays(gl.TRIANGLES, 0, 6);
+	}
 };
