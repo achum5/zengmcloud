@@ -500,6 +500,17 @@ const drawFlatRows = (
 	return true;
 };
 
+// (Onto the graphics card instead, laid there as it is - see gpu/pen.ts.)
+export type PlaneTaker = {
+	texturedPlane: (
+		cam: Camera,
+		plane: TexturedPlane,
+		img: HTMLCanvasElement,
+		cols: number,
+		rows: number,
+		alpha: number,
+	) => void;
+};
 export const drawTexturedPlane = (
 	ctx: CanvasRenderingContext2D,
 	cam: Camera,
@@ -509,6 +520,11 @@ export const drawTexturedPlane = (
 	rows: number,
 	alpha = 1,
 ) => {
+	const taker = (ctx as Partial<PlaneTaker>).texturedPlane;
+	if (taker) {
+		taker.call(ctx, cam, plane, img, cols, rows, alpha);
+		return;
+	}
 	drawTexturedLayers(ctx, cam, plane, [{ img, alpha }], cols, rows);
 };
 

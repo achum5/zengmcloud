@@ -219,6 +219,76 @@ void main() {
 	gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+// The game ball (see gameBall.ts ballSurface): what the paint below has of
+// it, and the loose ball's own (see gpu/pen.ts) - given uP[HELD0], uP[HELD1],
+// uPrint and atan2s.
+export const BALL_GLSL = `// ---- the game ball in his hands (see gameBall.ts ballSurface) -----------------
+
+float channelDistance(vec3 p) {
+	float ax = abs(p.x);
+	float rho = acos(min(1.0, ax));
+	float phi = atan2s(abs(p.y), abs(p.z));
+	float c = cos(phi);
+	float want = ${f1(CURVE_NEAR)} + ${f1(CURVE_OUT)} * c * c;
+	float slope = (${f1(CURVE_OUT)} * sin(2.0 * phi)) / max(0.2, sin(rho));
+	float curved = abs(rho - want) / sqrt(1.0 + slope * slope);
+	return min(abs(p.y), min(ax, curved));
+}
+float grainAt(vec3 p, float k) {
+	uint h = (uint(int(floor(p.x * k))) * 0x27d4eb2du)
+		^ (uint(int(floor(p.y * k))) * 0x165667b1u)
+		^ (uint(int(floor(p.z * k))) * 0x5bd1e995u);
+	h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+	h ^= h >> 13;
+	return float(h & 0xffu) / 127.5 - 1.0;
+}
+vec2 printAt(float u, float v) {
+	float n = uP[HELD1].w;
+	float fx = ((u + 1.0) / 2.0) * n - 0.5;
+	float fy = ((1.0 - v) / 2.0) * n - 0.5;
+	float x0 = floor(fx);
+	float y0 = floor(fy);
+	if (x0 < 0.0 || y0 < 0.0 || x0 >= n - 1.0 || y0 >= n - 1.0) {
+		return vec2(0.0);
+	}
+	float tx = fx - x0;
+	float ty = fy - y0;
+	ivec2 at = ivec2(int(x0), int(y0));
+	return texelFetch(uPrint, at, 0).rg * (1.0 - tx) * (1.0 - ty)
+		+ texelFetch(uPrint, at + ivec2(1, 0), 0).rg * tx * (1.0 - ty)
+		+ texelFetch(uPrint, at + ivec2(0, 1), 0).rg * (1.0 - tx) * ty
+		+ texelFetch(uPrint, at + ivec2(1, 1), 0).rg * tx * ty;
+}
+vec3 ballSurface(vec3 p, float pixel) {
+	vec3 c = ${v3(LEATHER)};
+	float printK = uP[HELD0].z;
+	if (uP[HELD1].w > 0.0 && printK > 0.0 && (p.x > 0.12 || p.x < -0.12)) {
+		bool front = p.x > 0.0;
+		float u = front ? -p.z : p.z;
+		if (front || p.y > 0.08) {
+			vec2 cov = printAt(u, p.y);
+			float all = cov.x * printK;
+			if (all > 0.001) {
+				float ink = cov.y * printK;
+				float edge = max(0.0, all - ink);
+				c = c * (1.0 - all) + ${v3(PRINT_INK)} * ink + ${v3(PRINT_EDGE)} * edge;
+			}
+		}
+	}
+	if (uP[HELD1].x > 0.0) {
+		c *= 1.0 + grainAt(p, uP[HELD0].w) * uP[HELD1].x;
+	}
+	float d = channelDistance(p);
+	float reach = uP[HELD1].y + pixel * 0.5;
+	if (d < reach) {
+		float e = min(1.0, (reach - d) / max(pixel, 1e-3)) * uP[HELD1].z;
+		c += (${v3(CHANNEL)} - c) * e;
+	}
+	return c;
+}
+
+`;
+
 // (What both of the card's sculptors are told - his masses' table, the
 // sheets he is painted from, the numbers above - and the paint they share:
 // see meshGl.ts for the other, and gpu/men.ts for the game drawn all in one
@@ -359,72 +429,7 @@ vec3 artOver(int w, float U_, float S, float F, bool notSide, vec3 c) {
 	return a.a <= 0.0 ? c : c + (a.rgb - c) * a.a;
 }
 
-// ---- the game ball in his hands (see gameBall.ts ballSurface) -----------------
-
-float channelDistance(vec3 p) {
-	float ax = abs(p.x);
-	float rho = acos(min(1.0, ax));
-	float phi = atan2s(abs(p.y), abs(p.z));
-	float c = cos(phi);
-	float want = ${f1(CURVE_NEAR)} + ${f1(CURVE_OUT)} * c * c;
-	float slope = (${f1(CURVE_OUT)} * sin(2.0 * phi)) / max(0.2, sin(rho));
-	float curved = abs(rho - want) / sqrt(1.0 + slope * slope);
-	return min(abs(p.y), min(ax, curved));
-}
-float grainAt(vec3 p, float k) {
-	uint h = (uint(int(floor(p.x * k))) * 0x27d4eb2du)
-		^ (uint(int(floor(p.y * k))) * 0x165667b1u)
-		^ (uint(int(floor(p.z * k))) * 0x5bd1e995u);
-	h = (h ^ (h >> 15)) * 0x2c1b3c6du;
-	h ^= h >> 13;
-	return float(h & 0xffu) / 127.5 - 1.0;
-}
-vec2 printAt(float u, float v) {
-	float n = uP[HELD1].w;
-	float fx = ((u + 1.0) / 2.0) * n - 0.5;
-	float fy = ((1.0 - v) / 2.0) * n - 0.5;
-	float x0 = floor(fx);
-	float y0 = floor(fy);
-	if (x0 < 0.0 || y0 < 0.0 || x0 >= n - 1.0 || y0 >= n - 1.0) {
-		return vec2(0.0);
-	}
-	float tx = fx - x0;
-	float ty = fy - y0;
-	ivec2 at = ivec2(int(x0), int(y0));
-	return texelFetch(uPrint, at, 0).rg * (1.0 - tx) * (1.0 - ty)
-		+ texelFetch(uPrint, at + ivec2(1, 0), 0).rg * tx * (1.0 - ty)
-		+ texelFetch(uPrint, at + ivec2(0, 1), 0).rg * (1.0 - tx) * ty
-		+ texelFetch(uPrint, at + ivec2(1, 1), 0).rg * tx * ty;
-}
-vec3 ballSurface(vec3 p, float pixel) {
-	vec3 c = ${v3(LEATHER)};
-	float printK = uP[HELD0].z;
-	if (uP[HELD1].w > 0.0 && printK > 0.0 && (p.x > 0.12 || p.x < -0.12)) {
-		bool front = p.x > 0.0;
-		float u = front ? -p.z : p.z;
-		if (front || p.y > 0.08) {
-			vec2 cov = printAt(u, p.y);
-			float all = cov.x * printK;
-			if (all > 0.001) {
-				float ink = cov.y * printK;
-				float edge = max(0.0, all - ink);
-				c = c * (1.0 - all) + ${v3(PRINT_INK)} * ink + ${v3(PRINT_EDGE)} * edge;
-			}
-		}
-	}
-	if (uP[HELD1].x > 0.0) {
-		c *= 1.0 + grainAt(p, uP[HELD0].w) * uP[HELD1].x;
-	}
-	float d = channelDistance(p);
-	float reach = uP[HELD1].y + pixel * 0.5;
-	if (d < reach) {
-		float e = min(1.0, (reach - d) / max(pixel, 1e-3)) * uP[HELD1].z;
-		c += (${v3(CHANNEL)} - c) * e;
-	}
-	return c;
-}
-
-// ---- what he wears ------------------------------------------------------------
+${BALL_GLSL}// ---- what he wears ------------------------------------------------------------
 
 vec3 ink;
 bool cloth;

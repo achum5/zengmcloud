@@ -2169,6 +2169,9 @@ export type FrameItem = {
 	// so much of the picture (px: x0, y0, x1, y1).
 	box?: Pt3[];
 	rect?: [number, number, number, number];
+	// Drawn with nothing but shapes, pictures laid on planes and the ball -
+	// so the graphics card can draw it itself (see gpu/pen.ts).
+	pen?: true;
 };
 export const hoopsAndBalls = (f: Frame, screen: BoardScreen): FrameItem[] => {
 	const { cam, tl } = f;
@@ -2200,6 +2203,7 @@ export const hoopsAndBalls = (f: Frame, screen: BoardScreen): FrameItem[] => {
 		const X = (d: number) => (side === 0 ? d : COURT_W - d);
 		items.push({
 			depth: depthOf(cam, { x: rx, y: 25, z: RIM_Z }),
+			pen: true,
 			// (The stanchion from its base back behind the baseline, the board,
 			// the clock on it, the net swinging under the rim.)
 			box: [-12, 6.6].flatMap((d) =>
@@ -2244,6 +2248,7 @@ export const hoopsAndBalls = (f: Frame, screen: BoardScreen): FrameItem[] => {
 			const r = BALL_R * 1.6;
 			items.push({
 				depth: depthOf(cam, b) - 0.3,
+				pen: true,
 				box: [b.z, -b.z].flatMap((z) =>
 					[-r, r].flatMap((dx) =>
 						[-r, r].flatMap((dy) =>
@@ -2363,6 +2368,7 @@ export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
 		const r = Math.min(W * 0.08, Math.max(3, p.k * 1.1));
 		out.push({
 			depth: 0,
+			pen: true,
 			rect: [p.x - r, p.y - r, p.x + r, p.y + r],
 			draw: (ctx) => {
 				const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
@@ -2388,6 +2394,7 @@ export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
 		if (tag) {
 			out.push({
 				depth: 0,
+				pen: true,
 				rect: [
 					tag.x,
 					Math.min(tag.y - 3 * f.textScale, tag.y),

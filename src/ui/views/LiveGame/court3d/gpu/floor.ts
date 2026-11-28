@@ -505,10 +505,6 @@ export type PageSheet = {
 	sends: number;
 	// (Frames in a row it has been far bigger than it need be.)
 	roomy: number;
-	// (Under test - see bench.ts - sent one way, or from a canvas the
-	// browser keeps on the card, made when first wanted.)
-	test?: SendWay | "card";
-	card?: CanvasRenderingContext2D | null;
 };
 // A piece of the picture `w` x `h` from (`x0`, `y0`), at (`sx`, `sy`) on the
 // sheet once laid out (-1: no room): `draw` draws it, as on the picture.
@@ -532,17 +528,15 @@ const GAP = 2;
 // frame; and smaller only after so many frames too big.)
 const SHEET_ROOM = 1.25;
 const SHEET_SHRINK = 30;
-// Its canvas - kept off the graphics card by the browser (`off`): drawn by
-// the page, read back each frame to go on the card, it would only have to
-// be fetched back.
-const sheetCanvas = (off: boolean) =>
-	typeof document === "undefined"
-		? null
-		: document
-				.createElement("canvas")
-				.getContext("2d", { willReadFrequently: off });
+// (Kept off the graphics card by the browser - drawn by the page, read back
+// each frame to go on the card, it would only have to be fetched back.)
 export const sheetOnto = (gl: WebGL2RenderingContext): PageSheet => ({
-	ctx: sheetCanvas(true),
+	ctx:
+		typeof document === "undefined"
+			? null
+			: document
+					.createElement("canvas")
+					.getContext("2d", { willReadFrequently: true }),
 	tex: gl.createTexture(),
 	fbo: gl.createFramebuffer(),
 	w: 0,
@@ -618,11 +612,8 @@ const sheetLay = (s: PageSheet) => {
 		s.tall = Math.max(s.tall, top + row + GAP);
 	}
 };
-// (The canvas it is painted on this frame.)
-const ctxOf = (s: PageSheet) =>
-	s.test === "card" ? (s.card ??= sheetCanvas(false)) : s.ctx;
 export const sheetPaint = (s: PageSheet) => {
-	const ctx = ctxOf(s);
+	const ctx = s.ctx;
 	if (!ctx || s.puts.length === 0) {
 		return;
 	}
@@ -663,14 +654,11 @@ export const sheetPaint = (s: PageSheet) => {
 		ctx.restore();
 	}
 };
-// (The way it is sent this time: the one under test, the one kept, or the
-// next to try.)
+// (The way it is sent this time: the one kept, or the next to try.)
 const wayOf = (s: PageSheet): SendWay =>
-	s.test === "card"
-		? "canvas"
-		: (s.test ?? s.way ?? SEND_WAYS[s.sends % SEND_WAYS.length]!);
+	s.way ?? SEND_WAYS[s.sends % SEND_WAYS.length]!;
 export const sheetSend = (gl: WebGL2RenderingContext, s: PageSheet) => {
-	const ctx = ctxOf(s);
+	const ctx = s.ctx;
 	if (!ctx || s.puts.length === 0 || s.wide === 0) {
 		return;
 	}
@@ -738,7 +726,7 @@ export const sheetSend = (gl: WebGL2RenderingContext, s: PageSheet) => {
 		);
 	}
 	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-	if (!s.way && !s.test) {
+	if (!s.way) {
 		const t = s.tried[way];
 		t.ms += performance.now() - t0;
 		t.px += w * h;
@@ -753,7 +741,7 @@ export const sheetSend = (gl: WebGL2RenderingContext, s: PageSheet) => {
 // Which way it is sent, for the frame rate meter: 1 the canvas itself, 2
 // its pixels (0: still trying both).
 export const sheetWay = (s: PageSheet): number =>
-	s.way === undefined && !s.test ? 0 : SEND_WAYS.indexOf(wayOf(s)) + 1;
+	s.way === undefined ? 0 : SEND_WAYS.indexOf(s.way) + 1;
 // Pieces of the sheet, once it is on the card, copied each into the corner
 // of a picture of its own (made `w` x `h` if it is not), there for frames
 // after - with the clear pixels after it each way on the sheet (see GAP),
@@ -857,26 +845,35 @@ const boxOn = (
 	}
 	return [x0, y0, x1, y1];
 };
-// Each on the sheet (all of the picture, if neither its box nor its part of
-// the picture is said).
+// The part of the picture it is drawn in (all of it, if neither its box nor
+// its part of the picture is said).
+export const itemRect = (
+	cam: Camera,
+	it: FrameItem,
+): [number, number, number, number] => {
+	const W = cam.viewW;
+	const H = cam.viewH;
+	let [x0, y0, x1, y1] = it.rect ?? [0, 0, W, H];
+	if (it.box) {
+		[x0, y0, x1, y1] = boxOn(cam, it.box);
+	}
+	return [
+		Math.max(0, Math.floor(x0) - 4),
+		Math.max(0, Math.floor(y0) - 4),
+		Math.min(W, Math.ceil(x1) + 4),
+		Math.min(H, Math.ceil(y1) + 4),
+	];
+};
+// Each on the sheet.
 export type ItemPut = { it: FrameItem; put: Put };
 export const itemsPut = (
 	s: PageSheet,
 	cam: Camera,
 	items: readonly FrameItem[],
 ): ItemPut[] => {
-	const W = cam.viewW;
-	const H = cam.viewH;
 	const out: ItemPut[] = [];
 	for (const it of items) {
-		let [x0, y0, x1, y1] = it.rect ?? [0, 0, W, H];
-		if (it.box) {
-			[x0, y0, x1, y1] = boxOn(cam, it.box);
-		}
-		x0 = Math.max(0, Math.floor(x0) - 4);
-		y0 = Math.max(0, Math.floor(y0) - 4);
-		x1 = Math.min(W, Math.ceil(x1) + 4);
-		y1 = Math.min(H, Math.ceil(y1) + 4);
+		const [x0, y0, x1, y1] = itemRect(cam, it);
 		const put = sheetPut(s, x0, y0, x1 - x0, y1 - y0, it.draw);
 		if (put) {
 			out.push({ it, put });

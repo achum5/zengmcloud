@@ -540,12 +540,12 @@ export const floorMirror = (frame: [V3, V3, V3]): [V3, V3, V3] =>
 // kept for each size) and laid into the picture: lit from up and to the left
 // like everybody, darker toward its edge, with a soft shine off the leather.
 
-const LIGHT: V3 = (() => {
+export const LIGHT: V3 = (() => {
 	const l: V3 = [-0.45, 0.7, 0.55];
 	const n = Math.hypot(l[0], l[1], l[2]);
 	return [l[0] / n, l[1] / n, l[2] / n];
 })();
-const SHINE: V3 = (() => {
+export const SHINE: V3 = (() => {
 	const h: V3 = [LIGHT[0], LIGHT[1], LIGHT[2] + 1];
 	const n = Math.hypot(h[0], h[1], h[2]);
 	return [h[0] / n, h[1] / n, h[2] / n];

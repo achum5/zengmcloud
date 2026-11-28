@@ -39,6 +39,15 @@ import {
 	sheetWay,
 } from "./floor.ts";
 import { benchCut, benchOn, benchTick } from "./bench.ts";
+import {
+	Pen,
+	penBegin,
+	penDraw,
+	type PenGl,
+	penOnto,
+	penPut,
+	penSend,
+} from "./pen.ts";
 import { attrib, buffer, compile, type Prog, rgb } from "./gl.ts";
 import {
 	drawAllHands,
@@ -173,8 +182,14 @@ type Scene = {
 	// PageSheet), and each man's head on the card (see headsPut), by pid.
 	sheet: PageSheet;
 	headPics: Map<number, HeadPic>;
-	// Frames drawn.
+	// Frames drawn, and the last the heads were drawn again in (see
+	// headsPut).
 	frame: number;
+	headsAt: number;
+	// What the card draws of what the page would (see pen.ts) - undefined
+	// until wanted, null if the card can't.
+	pen: Pen;
+	penGl?: PenGl | null;
 	// The shadows the men cast, drawn small (see softOf).
 	soft?: Soft;
 	ready: ManReady[];
@@ -249,6 +264,8 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		sheet: sheetOnto(gl),
 		headPics: new Map(),
 		frame: 0,
+		headsAt: -Infinity,
+		pen: new Pen(),
 		ready: [],
 		ms: {},
 		cardAt: -Infinity,
@@ -441,40 +458,55 @@ export const drawGpu = (
 		men.length = Math.min(men.length, MEN_MAX);
 	}
 	lap("men");
-	// What the page draws, all on its sheet, sent to the card once (see
-	// floor.ts PageSheet): the baskets, and the ball where nobody has it (in
-	// a man's hands, his: see drawHands); the heads wanting drawing again;
-	// over all of it, the board over center court, the name tag, the lights
-	// down for the lineups, the confetti... (Painted and sent before anything
-	// is drawn this frame: sent after the drawing had begun, it took a phone
-	// about 2.5 ms however little of it there was - waiting, it seems, on
-	// what had been drawn so far.)
-	// (Under test, sent one way or another, or none of it - the heads as
-	// they were, no baskets, nothing over it all.)
+	// What the page would draw over it all: the baskets, and the ball where
+	// nobody has it (in a man's hands, his: see drawHands); over all of it,
+	// the board over center court, the flashes, the name tag, the lights
+	// down for the lineups, the confetti... Drawn by the card itself, what
+	// it can (see pen.ts); the rest, and the heads wanting drawing again,
+	// painted by the page on its sheet, sent to the card once (see floor.ts
+	// PageSheet) - not every frame, on a phone 2 ms however little of it
+	// there is. (Sent before anything is drawn this frame: after the drawing
+	// had begun, it took longer still - waiting, it seems, on what had been
+	// drawn so far.) Under test (see bench.ts): none of it; or all of it on
+	// the sheet, the heads every frame, as it was.
 	const sheet = sc.sheet;
-	sheet.test =
-		cut === "sendCanvas"
-			? "canvas"
-			: cut === "sendPixels"
-				? "pixels"
-				: cut === "cardSheet"
-					? "card"
-					: undefined;
-	const sheetOn = !!fl && cut !== "sheet";
+	const pen = sc.pen;
+	const shown = !!fl && cut !== "sheet";
+	const penned = cut !== "oldSheet" && sc.penGl !== null;
 	const screen = boardAt(f.tl, f.moment.t);
 	sheetBegin(sheet);
-	const hoops = sheetOn ? itemsPut(sheet, cam, hoopsAndBalls(f, screen)) : [];
-	const hd = headsPut(sc, f, men);
-	const over = sheetOn ? itemsPut(sheet, cam, overlays(f, screen)) : [];
-	if (cut !== "sheet") {
-		sheetPaint(sheet);
-		lap("paint");
-		sheetSend(gl, sheet);
-		// (Which way it went - see floor.ts sheetWay.)
-		lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
-		headsKept(sc, hd);
-		lap("keep");
+	penBegin(pen);
+	const under = shown ? hoopsAndBalls(f, screen) : [];
+	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
+	const penUnder = pen.ops.length;
+	const above = shown ? overlays(f, screen) : [];
+	const over = itemsPut(sheet, cam, penned ? penPut(pen, cam, above) : above);
+	lap("pen");
+	const hd = headsPut(
+		sc,
+		f,
+		men,
+		cut === "sheet"
+			? "none"
+			: cut === "oldSheet"
+				? "old"
+				: hoops.length + over.length > 0
+					? "sent"
+					: "due",
+	);
+	sheetPaint(sheet);
+	lap("paint");
+	sheetSend(gl, sheet);
+	// (Which way it went - see floor.ts sheetWay.)
+	lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
+	headsKept(sc, hd);
+	if (pen.n > 0) {
+		sc.penGl ??= penOnto(gl) ?? null;
+		if (sc.penGl) {
+			penSend(gl, sc.penGl, pen);
+		}
 	}
+	lap("keep");
 	const look = bowlLookOf(f);
 	const bowl =
 		look !== undefined && paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
@@ -664,11 +696,19 @@ export const drawGpu = (
 	if (fl) {
 		itemsDraw(gl, fl, m, cam, sheet, hoops);
 	}
+	if (sc.penGl) {
+		penDraw(gl, sc.penGl, pen, cam, W, H, 0, penUnder);
+	}
 	lap("items", "hoops");
 	headsDraw(sc, f, hd.cells, m, W, H);
 	lap("items", "heads");
+	// (What the page draws over it all, then what the card does: the
+	// flashes and the name tag, last of it all - see scene.ts overlays.)
 	if (fl) {
 		itemsDraw(gl, fl, m, cam, sheet, over);
+	}
+	if (sc.penGl) {
+		penDraw(gl, sc.penGl, pen, cam, W, H, penUnder);
 	}
 	gl.bindVertexArray(null);
 	lap("items", "over");
@@ -871,12 +911,17 @@ type HeadPic = {
 };
 // (One not wanted for so many frames is let go.)
 const HEAD_KEPT = 120;
-// (So many drawn again in a frame, at most, of those only a little off their
-// pictures - the one kept waiting longest first, the rest a frame or two
-// later. One with no picture yet, or far off it - a cut to another camera -
-// drawn whatever: further off than this, a quarter of a px each.)
-const HEAD_REDRAWS = 5;
-const HEAD_FAR = 4;
+// (Drawn again only every so many frames - each time the page's sheet is
+// sent - and so many then, at most, of those only a little off their
+// pictures, the one kept waiting longest first, the rest the next time. One
+// with no picture yet, or far off it - a cut to another camera - drawn
+// whatever: further off than this, a quarter of a px each. Whenever the
+// sheet goes anyway, all that want it, up to so many. As it was: so many
+// every frame.)
+const HEAD_EVERY = 3;
+const HEAD_REDRAWS = 8;
+const HEAD_FAR = 8;
+const HEAD_OLD = 5;
 // (Each head's picture made a little bigger than it, in steps of so many
 // px - a new one only when he has grown past it, or shrunk to a quarter of
 // it: each new picture on the card costs a phone more than drawing in an
@@ -914,7 +959,16 @@ type HeadsPut = {
 	cells: HeadCell[];
 	redrawn: { cell: HeadCell; put: Put }[];
 };
-const headsPut = (sc: Scene, f: Frame, men: readonly ManReady[]): HeadsPut => {
+// (Whether the sheet goes this frame: for something else on it already -
+// "sent"; only if the heads want it - "due"; never - "none"; every frame, as
+// it was - "old".)
+type HeadsWhen = "sent" | "due" | "none" | "old";
+const headsPut = (
+	sc: Scene,
+	f: Frame,
+	men: readonly ManReady[],
+	when: HeadsWhen,
+): HeadsPut => {
 	const { cam } = f;
 	sc.frame += 1;
 	const cells = men.map((man): HeadCell => {
@@ -938,8 +992,19 @@ const headsPut = (sc: Scene, f: Frame, men: readonly ManReady[]): HeadsPut => {
 				(a.pic?.drawn ?? 0) - (b.pic?.drawn ?? 0),
 		);
 	const redrawn: HeadsPut["redrawn"] = [];
-	for (const [n, c] of due.entries()) {
-		if (n >= HEAD_REDRAWS && c.off <= HEAD_FAR) {
+	const far = due.some((c) => c.off > HEAD_FAR);
+	const go =
+		when === "old" ||
+		when === "sent" ||
+		(when === "due" &&
+			due.length > 0 &&
+			(far || sc.frame - sc.headsAt >= HEAD_EVERY));
+	const most = when === "old" ? HEAD_OLD : HEAD_REDRAWS;
+	if (go && due.length > 0) {
+		sc.headsAt = sc.frame;
+	}
+	for (const [n, c] of (go ? due : []).entries()) {
+		if (n >= most && c.off <= HEAD_FAR) {
 			break;
 		}
 		const { st, body, look } = c.man;

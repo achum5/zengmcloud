@@ -2372,7 +2372,7 @@ const line = (
 };
 
 // The same, inked: a dark edge drawn first, the color down its middle.
-const INK = "rgba(22, 15, 13, 0.92)";
+export const INK = "rgba(22, 15, 13, 0.92)";
 const inkLine = (
 	ctx: CanvasRenderingContext2D,
 	cam: Camera,
@@ -2596,7 +2596,7 @@ const gameCells = (clock: string): { text: string; cells: string } => {
 };
 
 // The face, painted again whenever what it shows changes (both ends show
-// the same).
+// the same): the face itself, then its digits.
 let clockPicture: { key: string; canvas: HTMLCanvasElement } | undefined;
 const paintClockFace = (game: string, shot: string): HTMLCanvasElement => {
 	const key = `${game}|${shot}`;
@@ -2607,6 +2607,23 @@ const paintClockFace = (game: string, shot: string): HTMLCanvasElement => {
 	canvas.width = CLOCK_PX;
 	canvas.height = CLOCK_PX;
 	const ctx = canvas.getContext("2d")!;
+	paintClockBack(ctx);
+	paintClockDigits(ctx, game, shot);
+	clockPicture = { key, canvas };
+	return canvas;
+};
+// (The face alone, painted once - see gpu/pen.ts.)
+let clockBack: HTMLCanvasElement | undefined;
+export const clockBackPicture = (): HTMLCanvasElement => {
+	if (!clockBack) {
+		clockBack = document.createElement("canvas");
+		clockBack.width = CLOCK_PX;
+		clockBack.height = CLOCK_PX;
+		paintClockBack(clockBack.getContext("2d")!);
+	}
+	return clockBack;
+};
+const paintClockBack = (ctx: CanvasRenderingContext2D) => {
 	const m = CLOCK_PX / 2;
 	ctx.beginPath();
 	ctx.arc(m, m, m - 0.5, 0, Math.PI * 2);
@@ -2619,6 +2636,13 @@ const paintClockFace = (game: string, shot: string): HTMLCanvasElement => {
 	g.addColorStop(1, "#060608");
 	ctx.fillStyle = g;
 	ctx.fill();
+};
+export const paintClockDigits = (
+	ctx: CanvasRenderingContext2D,
+	game: string,
+	shot: string,
+) => {
+	const m = CLOCK_PX / 2;
 	const gc = gameCells(game);
 	drawLed(
 		ctx,
@@ -2638,8 +2662,15 @@ const paintClockFace = (game: string, shot: string): HTMLCanvasElement => {
 		CLOCK_PX * 0.36,
 		CLOCK_RED,
 	);
-	clockPicture = { key, canvas };
-	return canvas;
+};
+// (Onto the graphics card instead, its face as it is - see gpu/pen.ts.)
+export type ClockTaker = {
+	clockFace: (
+		cam: Camera,
+		plane: TexturedPlane,
+		game: string,
+		shot: string,
+	) => void;
 };
 
 const drawShotClock = (
@@ -2804,7 +2835,10 @@ const drawShotClock = (
 	poly(ctx, cam, near);
 	ctx.fill();
 	const face = shotClockFace(cam, side, rock, bz);
-	if (face && typeof document !== "undefined") {
+	const taker = (ctx as Partial<ClockTaker>).clockFace;
+	if (face && taker) {
+		taker.call(ctx, cam, face, gameClock, shotClock);
+	} else if (face && typeof document !== "undefined") {
 		drawTexturedPlane(
 			ctx,
 			cam,
@@ -3266,12 +3300,24 @@ export const ballAtRim = (ball: Pt3): Side | undefined => {
 	return undefined;
 };
 
+// (Onto the graphics card instead, painted there - see gpu/pen.ts.)
+export type BallTaker = {
+	ball: (
+		cam: Camera,
+		ball: Pt3,
+		spin: number,
+		mirrored: boolean,
+		way: number,
+		face: number | undefined,
+		squash: number,
+	) => void;
+};
 // The ball (see gameBall.ts): painted a pixel at a time, its print and its
 // channels turning with its spin; where there is nothing to paint on, its
 // (How much wider, and how much flatter, it is at the most against the
 // floor.)
-const BALL_SQUASH_WIDE = 0.08;
-const BALL_SQUASH_FLAT = 0.14;
+export const BALL_SQUASH_WIDE = 0.08;
+export const BALL_SQUASH_FLAT = 0.14;
 // leather shaded and its channels drawn as lines. mirrored: its reflection
 // in the floor (drawn at its mirror image's place).
 export const drawBall = (
@@ -3287,6 +3333,11 @@ export const drawBall = (
 	// flatter on its bottom.
 	squash = 0,
 ) => {
+	const taker = (ctx as Partial<BallTaker>).ball;
+	if (taker) {
+		taker.call(ctx, cam, ball, spin, mirrored, way, face, squash);
+		return;
+	}
 	const c = project(cam, ball);
 	const r = Math.max(1.6, BALL_R * c.k);
 	// (Off the picture - or nowhere the cameras look, a show with no ball in
