@@ -38,7 +38,7 @@ import {
 	sheetSend,
 	sheetWay,
 } from "./floor.ts";
-import { benchCut, benchOn, benchTick } from "./bench.ts";
+import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
 import {
 	Pen,
 	penBegin,
@@ -351,8 +351,9 @@ export const drawGpu = (
 	const { gl } = sc;
 	// (Put to the test, a part of it left out - see bench.ts. A quarter of
 	// the pixels: all of it squeezed into a corner.)
-	const timing = benchOn();
-	const cut = benchCut();
+	const step = benchStep();
+	const timing = !!step && !step.free;
+	const cut = step?.cut;
 	const W = cut === "pixels" ? Math.ceil(fullW / 2) : fullW;
 	const H = cut === "pixels" ? Math.ceil(fullH / 2) : fullH;
 	if (sc.lost || gl.isContextLost()) {
@@ -390,7 +391,11 @@ export const drawGpu = (
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 		return true;
 	}
-	if (!timing && from - sc.cardAt > CARD_EVERY) {
+	const start = from;
+	if (step?.busy === "in") {
+		busyFor(BUSY_MS);
+	}
+	if (!step && from - sc.cardAt > CARD_EVERY) {
 		// (The frame before finished first.)
 		probe = true;
 		from = waitCard();
@@ -559,6 +564,7 @@ export const drawGpu = (
 	if (sc.men && cut !== "men") {
 		const g = sc.men;
 		g.full = cut === "full";
+		g.coarse = cut === "coarse" ? 1 : 0;
 		// (The bowl and the floor have had the card's texture units.)
 		menUnknown(g, true);
 		// Each man's shadows: so far across the floor and toward the camera
@@ -719,6 +725,12 @@ export const drawGpu = (
 	if (timing) {
 		const done = waitCard();
 		benchTick(done, done - began);
+	} else if (step) {
+		const done = performance.now();
+		benchTick(done, done - start);
+		if (step.busy === "after") {
+			setTimeout(() => busyFor(BUSY_MS), 0);
+		}
 	}
 	return true;
 };

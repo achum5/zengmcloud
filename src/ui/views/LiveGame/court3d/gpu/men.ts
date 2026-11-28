@@ -440,9 +440,10 @@ export type MenGl = {
 	// The body's faces, then each coarser body's (see lod.ts, lodFor):
 	// where each list starts in `index` (bytes), and how long it is.
 	lods: { at: number; count: number }[];
-	// (The whole body drawn for each man, under a test of the card - see
-	// bench.ts.)
+	// (The whole body drawn for each man, or each a body coarser than he
+	// would be, under a test of the card - see bench.ts.)
 	full: boolean;
+	coarse: number;
 	type: number;
 	// ... and a vertex array for each length (see meshLocals).
 	byHem: WeakMap<Float32Array, WebGLVertexArrayObject>;
@@ -529,9 +530,9 @@ const lodFor = (tall: number, was: number) => {
 		: Math.max(was, levelAt(tall * LOD_HOLD));
 };
 const fainter = (g: MenGl, lod: number) =>
-	g.full ? 0 : Math.min(g.lods.length - 1, lod + 1);
+	g.full ? 0 : Math.min(g.lods.length - 1, lod + g.coarse + 1);
 const lodOf = (g: MenGl, lod: number) =>
-	g.lods[g.full ? 0 : Math.min(g.lods.length - 1, lod)]!;
+	g.lods[g.full ? 0 : Math.min(g.lods.length - 1, lod + g.coarse)]!;
 // What else it costs for a point to go onto another (see lod.ts): unlike
 // bones moving them (so he bends where he did), unlike in how much they go
 // with his arm (where his jersey is cut) or his chest as it goes up.
@@ -790,6 +791,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		index: ix,
 		lods,
 		full: false,
+		coarse: 0,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new WeakMap(),
 		from: new Uint32Array(from),

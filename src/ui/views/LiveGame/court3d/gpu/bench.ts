@@ -1,12 +1,15 @@
 // THE CARD PUT TO THE TEST, a tap on the frame rate meter away (see
-// meter.ts): the picture drawn a few seconds each way - all of it, with the
-// page drawing the baskets and the ball and sending the heads every frame
-// as it did (see scene.ts headsPut), with none of that, a quarter of its
-// pixels, no men - and each frame waited for, the card's time on a whole
-// frame (the middle one of each way) and frames a second told. What costs
-// the card what, on the device in hand. (The other ways - without the
-// men's shadows, their reflections, their edges, with plain paint on them,
-// each man's whole body - there for when they are wanted again.)
+// meter.ts): the picture drawn a few seconds each way - all of it, the men
+// each a coarser body than he would be (see men.ts lodFor), then with the
+// frames not waited for: as they come, with the page kept busy a few ms in
+// each frame, and just after each - and the card's time on a whole frame
+// (the middle one of each way; not waited for, the page's own) and frames a
+// second told. What costs the card what, on the device in hand; and whether
+// the page's work after a frame is done alongside the card's on it. (The
+// other ways - a quarter of its pixels, no men, without the men's shadows,
+// their reflections, their edges, with plain paint on them, each man's
+// whole body, the page drawing the baskets as it did - there for when they
+// are wanted again.)
 
 // What is left out (or cut down) of the picture, each way.
 export type BenchCut =
@@ -18,13 +21,22 @@ export type BenchCut =
 	| "full"
 	| "men"
 	| "sheet"
-	| "oldSheet";
-export const BENCH_STEPS: readonly { name: string; cut?: BenchCut }[] = [
+	| "oldSheet"
+	| "coarse";
+// (`free`: the frames not waited for. `busy`: the page kept busy BUSY_MS
+// in each frame, or just after it.)
+type BenchStep = {
+	name: string;
+	cut?: BenchCut;
+	free?: true;
+	busy?: "in" | "after";
+};
+export const BENCH_STEPS: readonly BenchStep[] = [
 	{ name: "all" },
-	{ name: "as it was", cut: "oldSheet" },
-	{ name: "no sheet", cut: "sheet" },
-	{ name: "1/4 px", cut: "pixels" },
-	{ name: "no men", cut: "men" },
+	{ name: "coarser men", cut: "coarse" },
+	{ name: "unwaited", free: true },
+	{ name: "+5 ms in it", free: true, busy: "in" },
+	{ name: "+5 ms after", free: true, busy: "after" },
 	{ name: "all", cut: undefined },
 ];
 // (Each way so long, ms, the first of it let go by.)
@@ -50,9 +62,16 @@ export const benchStart = (now: number) => {
 	bench.at = BENCH_STEPS.map(() => []);
 	bench.result = "";
 };
-export const benchOn = () => bench.step >= 0;
-export const benchCut = (): BenchCut | undefined =>
-	bench.step >= 0 ? BENCH_STEPS[bench.step]?.cut : undefined;
+export const benchStep = (): BenchStep | undefined =>
+	bench.step >= 0 ? BENCH_STEPS[bench.step] : undefined;
+export const BUSY_MS = 5;
+// Nothing but work for the page, so long.
+export const busyFor = (ms: number) => {
+	const t0 = performance.now();
+	while (performance.now() - t0 < ms) {
+		// (Waiting.)
+	}
+};
 
 const middle = (xs: readonly number[]) => {
 	const s = [...xs].sort((a, b) => a - b);
