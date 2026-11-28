@@ -1,7 +1,7 @@
 // THE CARD PUT TO THE TEST, a tap on the frame rate meter away (see
 // meter.ts): the picture drawn a few seconds each way - all of it, a
 // quarter of its pixels, without the men's shadows, their reflections,
-// their edges, with plain paint on them, half of each man's faces, no men -
+// their edges, with plain paint on them, each man's whole body, no men -
 // and each frame waited for, the card's time on a whole frame (the middle
 // one of each way) and frames a second told. What costs the card what, on
 // the device in hand.
@@ -13,7 +13,7 @@ export type BenchCut =
 	| "shine"
 	| "edges"
 	| "plain"
-	| "half"
+	| "full"
 	| "men";
 export const BENCH_STEPS: readonly { name: string; cut?: BenchCut }[] = [
 	{ name: "all" },
@@ -22,7 +22,7 @@ export const BENCH_STEPS: readonly { name: string; cut?: BenchCut }[] = [
 	{ name: "no shine", cut: "shine" },
 	{ name: "no edges", cut: "edges" },
 	{ name: "plain", cut: "plain" },
-	{ name: "half mesh", cut: "half" },
+	{ name: "full mesh", cut: "full" },
 	{ name: "no men", cut: "men" },
 	{ name: "all", cut: undefined },
 ];

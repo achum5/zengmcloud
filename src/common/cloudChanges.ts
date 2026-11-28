@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 687,
+		date: "2026-11-28",
+		text: "3D game, GPU drawing (in progress): should run smoother on phones. Players are drawn with fewer triangles the smaller they are on screen (as few as an eighth of them for the farthest), which looks the same at that size and takes the graphics card about a quarter of the work.",
+	},
+	{
 		n: 686,
 		date: "2026-11-28",
 		text: "Game notifications show the date without leading zeros: 3/31/25 instead of 03/31/25.",

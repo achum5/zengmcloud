@@ -512,7 +512,7 @@ export const drawGpu = (
 
 	if (sc.men && cut !== "men") {
 		const g = sc.men;
-		g.drawCount = cut === "half" ? Math.floor(g.count / 6) * 3 : g.count;
+		g.full = cut === "full";
 		// (The bowl and the floor have had the card's texture units.)
 		menUnknown(g, true);
 		// Each man's shadows: so far across the floor and toward the camera
@@ -557,7 +557,7 @@ export const drawGpu = (
 				continue;
 			}
 			once();
-			drawMan(gl, g, man);
+			drawMan(gl, g, man, true);
 		}
 		lap("under", "shine");
 		gl.disable(gl.CULL_FACE);

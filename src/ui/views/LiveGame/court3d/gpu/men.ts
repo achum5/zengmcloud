@@ -6,6 +6,7 @@ import type { Look } from "../figure.ts";
 import type { PrintLevel } from "../gameBall.ts";
 import { ART_W, type KitArt } from "../kitArt.ts";
 import {
+	type Mesh,
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
@@ -29,6 +30,7 @@ import {
 import { shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { attrib, buffer, compile, type Prog } from "./gl.ts";
+import { coarserBodies } from "./lod.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -435,10 +437,12 @@ export type MenGl = {
 	// What is the same of every point whatever the length of his shorts...
 	fixed: WebGLBuffer;
 	index: WebGLBuffer;
-	count: number;
-	// (So many of them drawn: all, but for a test of the card - see
+	// The body's faces, then each coarser body's (see lod.ts, lodFor):
+	// where each list starts in `index` (bytes), and how long it is.
+	lods: { at: number; count: number }[];
+	// (The whole body drawn for each man, under a test of the card - see
 	// bench.ts.)
-	drawCount: number;
+	full: boolean;
 	type: number;
 	// ... and a vertex array for each length (see meshLocals).
 	byHem: WeakMap<Float32Array, WebGLVertexArrayObject>;
@@ -498,6 +502,75 @@ const tex = (
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	return t;
+};
+
+// HOW COARSE A BODY HE IS DRAWN WITH: the whole body's faces, half of
+// them, a quarter, an eighth (see lod.ts) - by how tall he is on the
+// picture, so many pixels for each step. His reflection and his shadows a
+// step coarser than him (faint, soft, a third the size: see scene.ts).
+const COARSER = [1 / 2, 1 / 4, 1 / 8];
+const LOD_TALL = [200, 120, 65];
+// (Held till he is a tenth past a step, so as not to flick between two.)
+const LOD_HOLD = 1.1;
+const levelAt = (tall: number) => {
+	let k = 0;
+	while (k < LOD_TALL.length && tall < LOD_TALL[k]!) {
+		k += 1;
+	}
+	return k;
+};
+const lodFor = (tall: number, was: number) => {
+	const now = levelAt(tall);
+	if (was < 0 || now === was) {
+		return now;
+	}
+	return now < was
+		? Math.min(was, levelAt(tall / LOD_HOLD))
+		: Math.max(was, levelAt(tall * LOD_HOLD));
+};
+const fainter = (g: MenGl, lod: number) =>
+	g.full ? 0 : Math.min(g.lods.length - 1, lod + 1);
+const lodOf = (g: MenGl, lod: number) =>
+	g.lods[g.full ? 0 : Math.min(g.lods.length - 1, lod)]!;
+// What else it costs for a point to go onto another (see lod.ts): unlike
+// bones moving them (so he bends where he did), unlike in how much they go
+// with his arm (where his jersey is cut) or his chest as it goes up.
+const UNLIKE = 2e-4;
+// (Made once for the mesh.)
+const coarser = new WeakMap<Mesh, ReturnType<typeof coarserBodies>>();
+const coarserOf = (m: Mesh, rest: Float32Array) => {
+	const had = coarser.get(m);
+	if (had) {
+		return had;
+	}
+	const w = new Float32Array(m.n * B);
+	for (let i = 0; i < m.n; i++) {
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			w[i * B + m.bone[j]!]! += m.weight[j]!;
+		}
+	}
+	const unlike = (i: number, j: number) => {
+		let d = 0;
+		for (let b = 0; b < B; b++) {
+			d += Math.abs(w[i * B + b]! - w[j * B + b]!);
+		}
+		const arm = (m.arm[i]! - m.arm[j]!) / 255;
+		const pit =
+			m.pitSide[i] === m.pitSide[j]
+				? m.pit[i]! - m.pit[j]!
+				: m.pit[i]! + m.pit[j]!;
+		return UNLIKE * (d * d + arm * arm + pit * pit);
+	};
+	const T = m.tris.length / 3;
+	const made = coarserBodies(
+		rest,
+		m.tris,
+		m.kind,
+		unlike,
+		COARSER.map((f) => Math.round(T * f)),
+	);
+	coarser.set(m, made);
+	return made;
 };
 
 // (A card his programs won't go onto: not tried again each frame.)
@@ -610,10 +683,29 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 			index.push(v);
 		}
 	}
+	// And the coarser bodies' faces after them (see lod.ts): the same
+	// points, each face's as the kind it is.
+	const lods = [{ at: 0, count: index.length }];
+	const wide = at.size > 65535;
+	// (None from one with a point not in its kind - it can't be: the
+	// whole body drawn instead.)
+	coarse: for (const c of coarserOf(m, rest)) {
+		const list: number[] = [];
+		for (let t = 0; t < c.kind.length; t++) {
+			for (let k = 0; k < 3; k++) {
+				const v = at.get(c.tris[t * 3 + k]! * K + c.kind[t]!);
+				if (v === undefined) {
+					break coarse;
+				}
+				list.push(v);
+			}
+		}
+		lods.push({ at: index.length * (wide ? 4 : 2), count: list.length });
+		index.push(...list);
+	}
 	// (Its faces held by no vertex array till one is made - see arrayFor.)
 	gl.bindVertexArray(null);
 	const fixed = buffer(gl, new Float32Array(rows));
-	const wide = at.size > 65535;
 	const ix = buffer(
 		gl,
 		wide ? new Uint32Array(index) : new Uint16Array(index),
@@ -696,8 +788,8 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		hands,
 		fixed,
 		index: ix,
-		count: index.length,
-		drawCount: index.length,
+		lods,
+		full: false,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new WeakMap(),
 		from: new Uint32Array(from),
@@ -860,6 +952,8 @@ export type ManReady = {
 	depth: number;
 	// His row of numbers on the card this frame (see menRows; -1 none).
 	row: number;
+	// How coarse a body he is drawn with (see lodFor; -1 not yet).
+	lod: number;
 	// His two shadows: so far across the floor and toward the camera for
 	// each foot up, each (see scene.ts castOf); how dark (0: none).
 	cast: Float32Array;
@@ -908,6 +1002,7 @@ export const readyMan = (
 		ball: 0,
 		depth: 0,
 		row: -1,
+		lod: -1,
 		cast: new Float32Array(4),
 		castA: 0,
 	};
@@ -941,6 +1036,7 @@ export const readyMan = (
 		r.box = { x0: 0, y0: 0, x1: -1, y1: -1 };
 	}
 	r.depth = b.headDepth;
+	r.lod = lodFor(b.k * body.H, r.lod);
 	// His pieces as posed, a row of numbers (see BONE): `bones`, on the card
 	// with the rest of the men's (see menRows).
 	rowOf(r, meshTurns(rig.posed, body.H), rig.posed);
@@ -976,7 +1072,12 @@ const rowOf = (
 // batches by the length of their shorts (each its own vertex array), the
 // nearest first in each - so a batch is drawn at once (see drawEdges,
 // drawCasts). Each man's row set on him.
-export type MenBatch = { local: Float32Array; first: number; n: number };
+export type MenBatch = {
+	local: Float32Array;
+	lod: number;
+	first: number;
+	n: number;
+};
 export const menRows = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
@@ -985,16 +1086,16 @@ export const menRows = (
 	const n = Math.min(ROWS, men.length);
 	const batches: MenBatch[] = [];
 	for (let i = 0; i < n; i++) {
-		const { local } = men[i]!;
-		if (!batches.some((b) => b.local === local)) {
-			batches.push({ local, first: 0, n: 0 });
+		const { local, lod } = men[i]!;
+		if (!batches.some((b) => b.local === local && b.lod === lod)) {
+			batches.push({ local, lod, first: 0, n: 0 });
 		}
 	}
 	let row = 0;
 	for (const b of batches) {
 		b.first = row;
 		for (let i = 0; i < n; i++) {
-			if (men[i]!.local === b.local) {
+			if (men[i]!.local === b.local && men[i]!.lod === b.lod) {
 				men[i]!.row = row;
 				row += 1;
 				b.n += 1;
@@ -1240,9 +1341,10 @@ export const drawEdges = (
 	gl.uniform2f(u("uPx"), 2 / W, 2 / H);
 	gl.uniform4f(u("uInk"), EDGE[0]!, EDGE[1]!, EDGE[2]!, 1);
 	for (const b of batches) {
+		const l = lodOf(g, b.lod);
 		vaoFor(gl, g, b.local);
 		gl.uniform1i(u("uFirst"), b.first);
-		gl.drawElementsInstanced(gl.TRIANGLES, g.drawCount, g.type, 0, b.n);
+		gl.drawElementsInstanced(gl.TRIANGLES, l.count, g.type, l.at, b.n);
 	}
 };
 // The shadows the men cast (see VERT uMode 2), both of each man's, so dark
@@ -1259,9 +1361,10 @@ export const drawCasts = (
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1i(u("uOnce"), 1);
 	for (const b of batches) {
+		const l = g.lods[fainter(g, b.lod)]!;
 		vaoFor(gl, g, b.local);
 		gl.uniform1i(u("uFirst"), b.first);
-		gl.drawElementsInstanced(gl.TRIANGLES, g.drawCount, g.type, 0, b.n * 2);
+		gl.drawElementsInstanced(gl.TRIANGLES, l.count, g.type, l.at, b.n * 2);
 	}
 };
 // One shadow of one man (the `cast`th), where they can't be drawn a batch
@@ -1280,9 +1383,10 @@ export const drawCast = (
 	gl.uniform1i(u("uMode"), 2);
 	gl.uniform1i(u("uCast"), cast);
 	gl.uniform1i(u("uOnce"), 0);
+	const l = g.lods[fainter(g, man.lod)]!;
 	vaoFor(gl, g, man.local);
 	gl.uniform1i(u("uFirst"), man.row);
-	gl.drawElements(gl.TRIANGLES, g.drawCount, g.type, 0);
+	gl.drawElements(gl.TRIANGLES, l.count, g.type, l.at);
 };
 
 // Him painted (see FRAG): before them, each drawn as himself (0) or his
@@ -1302,10 +1406,12 @@ export const menPaint = (
 	gl.uniform1f(u("uShine"), shine);
 	bind(gl, g, UNITS.uM, g.blank, g.blank);
 };
+// (`faint`: his reflection - see fainter.)
 export const drawMan = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	man: ManReady,
+	faint = false,
 ) => {
 	if (man.row < 0) {
 		return;
@@ -1327,7 +1433,8 @@ export const drawMan = (
 	bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
 	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
 	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
-	gl.drawElements(gl.TRIANGLES, g.drawCount, g.type, 0);
+	const l = faint ? g.lods[fainter(g, man.lod)]! : lodOf(g, man.lod);
+	gl.drawElements(gl.TRIANGLES, l.count, g.type, l.at);
 };
 
 // All their hands, and what is in them, over all of them (blended in at
