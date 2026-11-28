@@ -449,19 +449,32 @@ export const drawGpu = (
 	// is drawn this frame: sent after the drawing had begun, it took a phone
 	// about 2.5 ms however little of it there was - waiting, it seems, on
 	// what had been drawn so far.)
+	// (Under test, sent one way or another, or none of it - the heads as
+	// they were, no baskets, nothing over it all.)
 	const sheet = sc.sheet;
+	sheet.test =
+		cut === "sendCanvas"
+			? "canvas"
+			: cut === "sendPixels"
+				? "pixels"
+				: cut === "cardSheet"
+					? "card"
+					: undefined;
+	const sheetOn = !!fl && cut !== "sheet";
 	const screen = boardAt(f.tl, f.moment.t);
 	sheetBegin(sheet);
-	const hoops = fl ? itemsPut(sheet, cam, hoopsAndBalls(f, screen)) : [];
+	const hoops = sheetOn ? itemsPut(sheet, cam, hoopsAndBalls(f, screen)) : [];
 	const hd = headsPut(sc, f, men);
-	const over = fl ? itemsPut(sheet, cam, overlays(f, screen)) : [];
-	sheetPaint(sheet);
-	lap("paint");
-	sheetSend(gl, sheet);
-	// (Which way it went - see floor.ts sheetWay.)
-	lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
-	headsKept(sc, hd);
-	lap("keep");
+	const over = sheetOn ? itemsPut(sheet, cam, overlays(f, screen)) : [];
+	if (cut !== "sheet") {
+		sheetPaint(sheet);
+		lap("paint");
+		sheetSend(gl, sheet);
+		// (Which way it went - see floor.ts sheetWay.)
+		lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
+		headsKept(sc, hd);
+		lap("keep");
+	}
 	const look = bowlLookOf(f);
 	const bowl =
 		look !== undefined && paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);

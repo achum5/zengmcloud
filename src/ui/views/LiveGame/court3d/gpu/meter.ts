@@ -5,8 +5,8 @@
 // clocks - then the men's poses and the drawing, or today's drawing), the
 // time between frames off the page's own (the card, the browser), how long
 // the card itself took over a frame now and then, the slowest frame and the
-// part of it that took longest, the picture's size and - where the browser
-// tells - the page's memory.
+// part of it that took longest, the picture's size (and the page's sheet's -
+// see floor.ts PageSheet) and - where the browser tells - the page's memory.
 
 import { benchText } from "./bench.ts";
 
@@ -38,12 +38,14 @@ export const meterTick = (
 		fps,
 		w,
 		h,
+		sheet,
 		card,
 	}: {
 		gpu: boolean | undefined;
 		fps: number;
 		w: number;
 		h: number;
+		sheet?: { wide: number; tall: number };
 		// The card's own time on each part of a frame, now and then (see
 		// GpuScene card).
 		card?: Record<string, number>;
@@ -98,7 +100,7 @@ export const meterTick = (
 		...each,
 		...(card === undefined ? [] : [cardText(card)]),
 		`worst ${Math.round(m.work[worst]!)}${wp ? ` (${wp[0]} ${Math.round(wp[1])})` : ""}`,
-		`${w}×${h}`,
+		`${w}×${h}${sheet ? ` (sheet ${sheet.wide}×${sheet.tall})` : ""}`,
 		...(mem ? [`${Math.round(mem.usedJSHeapSize / 2 ** 20)} MB`] : []),
 		// (The card put to the test, a tap away: see bench.ts.)
 		...(gpu ? [benchText() || "tap to test the card"] : []),

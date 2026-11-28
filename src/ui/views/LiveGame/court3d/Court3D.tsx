@@ -2194,6 +2194,7 @@ const Court3D = ({
 						fps: pacing.fps,
 						w: fw,
 						h: fh,
+						sheet: card?.sheet,
 						card: card?.card,
 					},
 				);

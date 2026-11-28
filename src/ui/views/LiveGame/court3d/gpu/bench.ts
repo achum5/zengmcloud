@@ -1,10 +1,12 @@
 // THE CARD PUT TO THE TEST, a tap on the frame rate meter away (see
-// meter.ts): the picture drawn a few seconds each way - all of it, a
-// quarter of its pixels, without the men's shadows, their reflections,
-// their edges, with plain paint on them, each man's whole body, no men -
-// and each frame waited for, the card's time on a whole frame (the middle
-// one of each way) and frames a second told. What costs the card what, on
-// the device in hand.
+// meter.ts): the picture drawn a few seconds each way - all of it, without
+// the page's sheet, the sheet sent each way, sent from a canvas the browser
+// keeps on the card, a quarter of its pixels, no men - and each frame
+// waited for, the card's time on a whole frame (the middle one of each way)
+// and frames a second told. What costs the card what, on the device in
+// hand. (The other ways - without the men's shadows, their reflections,
+// their edges, with plain paint on them, each man's whole body - there for
+// when they are wanted again.)
 
 // What is left out (or cut down) of the picture, each way.
 export type BenchCut =
@@ -14,15 +16,18 @@ export type BenchCut =
 	| "edges"
 	| "plain"
 	| "full"
-	| "men";
+	| "men"
+	| "sheet"
+	| "sendCanvas"
+	| "sendPixels"
+	| "cardSheet";
 export const BENCH_STEPS: readonly { name: string; cut?: BenchCut }[] = [
 	{ name: "all" },
+	{ name: "no sheet", cut: "sheet" },
+	{ name: "send canvas", cut: "sendCanvas" },
+	{ name: "send pixels", cut: "sendPixels" },
+	{ name: "card sheet", cut: "cardSheet" },
 	{ name: "1/4 px", cut: "pixels" },
-	{ name: "no shadows", cut: "casts" },
-	{ name: "no shine", cut: "shine" },
-	{ name: "no edges", cut: "edges" },
-	{ name: "plain", cut: "plain" },
-	{ name: "full mesh", cut: "full" },
 	{ name: "no men", cut: "men" },
 	{ name: "all", cut: undefined },
 ];
