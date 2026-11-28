@@ -38,6 +38,7 @@ import {
 	sheetSend,
 	sheetWay,
 } from "./floor.ts";
+import { benchCut, benchOn, benchTick } from "./bench.ts";
 import { attrib, buffer, compile, type Prog, rgb } from "./gl.ts";
 import {
 	drawAllHands,
@@ -327,10 +328,16 @@ const courtPic = (sc: Scene, pic: HTMLCanvasElement) => {
 export const drawGpu = (
 	sc: GpuScene,
 	f: Frame,
-	W: number,
-	H: number,
+	fullW: number,
+	fullH: number,
 ): boolean => {
 	const { gl } = sc;
+	// (Put to the test, a part of it left out - see bench.ts. A quarter of
+	// the pixels: all of it squeezed into a corner.)
+	const timing = benchOn();
+	const cut = benchCut();
+	const W = cut === "pixels" ? Math.ceil(fullW / 2) : fullW;
+	const H = cut === "pixels" ? Math.ceil(fullH / 2) : fullH;
 	if (sc.lost || gl.isContextLost()) {
 		return false;
 	}
@@ -366,11 +373,15 @@ export const drawGpu = (
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 		return true;
 	}
-	if (from - sc.cardAt > CARD_EVERY) {
+	if (!timing && from - sc.cardAt > CARD_EVERY) {
 		// (The frame before finished first.)
 		probe = true;
 		from = waitCard();
 	}
+	// (Under test: the frame before finished first, and this one waited
+	// for - all of it.)
+	const began = timing ? waitCard() : 0;
+	from = timing ? began : from;
 	const m = bowlMatrix(cam);
 	if (sc.floor === undefined) {
 		sc.floor = floorOnto(gl) ?? null;
@@ -499,8 +510,9 @@ export const drawGpu = (
 	}
 	lap("floor");
 
-	if (sc.men) {
+	if (sc.men && cut !== "men") {
 		const g = sc.men;
+		g.drawCount = cut === "half" ? Math.floor(g.count / 6) * 3 : g.count;
 		// (The bowl and the floor have had the card's texture units.)
 		menUnknown(g, true);
 		// Each man's shadows: so far across the floor and toward the camera
@@ -538,10 +550,10 @@ export const drawGpu = (
 		gl.depthFunc(gl.ALWAYS);
 		gl.enable(gl.CULL_FACE);
 		gl.cullFace(MIRRORED_CULL);
-		menPaint(gl, g, 3, SHINE);
+		menPaint(gl, g, 3, SHINE, cut === "plain");
 		for (let i = men.length - 1; i >= 0; i--) {
 			const man = men[i]!;
-			if (!shines.has(man)) {
+			if (!shines.has(man) || cut === "shine") {
 				continue;
 			}
 			once();
@@ -568,8 +580,10 @@ export const drawGpu = (
 		// (Drawn a third the size and laid over the floor drawn back up,
 		// soft-edged, as a shadow is - see softOf - all at once. Sharp, if
 		// that can't be: one at a time.)
-		const soft = softOf(sc, W, H);
-		if (soft) {
+		const soft = cut === "casts" ? undefined : softOf(sc, W, H);
+		if (cut === "casts") {
+			// (Under test, none.)
+		} else if (soft) {
 			gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
 			gl.viewport(0, 0, soft.w, soft.h);
 			gl.clearColor(0, 0, 0, 0);
@@ -613,9 +627,11 @@ export const drawGpu = (
 		// Each man's dark edge round him, then him.
 		gl.enable(gl.CULL_FACE);
 		gl.cullFace(EDGE_CULL);
-		drawEdges(gl, g, batches, W, H);
+		if (cut !== "edges") {
+			drawEdges(gl, g, batches, W, H);
+		}
 		gl.cullFace(BODY_CULL);
-		menPaint(gl, g, 0);
+		menPaint(gl, g, 0, 0, cut === "plain");
 		for (const man of men) {
 			drawMan(gl, g, man);
 		}
@@ -645,6 +661,10 @@ export const drawGpu = (
 	if (probe) {
 		sc.cardAt = from;
 		sc.card = card;
+	}
+	if (timing) {
+		const done = waitCard();
+		benchTick(done, done - began);
 	}
 	return true;
 };

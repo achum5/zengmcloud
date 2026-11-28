@@ -88,6 +88,7 @@ import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { bowlHere } from "./bowlSetting.ts";
 import { drawGpu, gpuScene } from "./gpu/scene.ts";
+import { benchStart } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuMode } from "./gpu/setting.ts";
 import { gearFor, kitsFor, shade, streetClothes, type Look } from "./figure.ts";
@@ -2422,8 +2423,17 @@ const Court3D = ({
 						background: "rgba(0,0,0,0.6)",
 						borderRadius: 3,
 						maxWidth: "calc(100% - 8px)",
-						pointerEvents: "none",
+						pointerEvents: drawing === "test" ? "auto" : "none",
+						cursor: drawing === "test" ? "pointer" : undefined,
 					}}
+					onClick={
+						drawing === "test"
+							? (e) => {
+									e.stopPropagation();
+									benchStart(performance.now());
+								}
+							: undefined
+					}
 				/>
 			) : null}
 			<Overlays

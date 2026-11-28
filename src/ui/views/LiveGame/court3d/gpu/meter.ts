@@ -8,6 +8,8 @@
 // part of it that took longest, the picture's size and - where the browser
 // tells - the page's memory.
 
+import { benchText } from "./bench.ts";
+
 const SPAN_MS = 2000;
 const EVERY_MS = 500;
 
@@ -98,6 +100,8 @@ export const meterTick = (
 		`worst ${Math.round(m.work[worst]!)}${wp ? ` (${wp[0]} ${Math.round(wp[1])})` : ""}`,
 		`${w}×${h}`,
 		...(mem ? [`${Math.round(mem.usedJSHeapSize / 2 ** 20)} MB`] : []),
+		// (The card put to the test, a tap away: see bench.ts.)
+		...(gpu ? [benchText() || "tap to test the card"] : []),
 	].join(" · ");
 };
 

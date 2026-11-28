@@ -263,6 +263,8 @@ uniform mat3 uSee;
 uniform int uMode;
 // His reflection: how strong.
 uniform float uShine;
+// (Plain, for a test of the card: see bench.ts.)
+uniform int uPlain;
 out vec4 oCol;
 void main() {
 	// (Upside down under him, his feet plain in it, his head hardly: in
@@ -275,6 +277,10 @@ void main() {
 		if (a <= 0.0) {
 			discard;
 		}
+	}
+	if (uPlain == 1) {
+		oCol = vec4(vec3(0.5) * a, a);
+		return;
 	}
 	meshPaint(vKind, vP, vT, vArm, vFace);
 	vec3 col = meshLit(normalize(vN) * uSee);
@@ -430,6 +436,9 @@ export type MenGl = {
 	fixed: WebGLBuffer;
 	index: WebGLBuffer;
 	count: number;
+	// (So many of them drawn: all, but for a test of the card - see
+	// bench.ts.)
+	drawCount: number;
 	type: number;
 	// ... and a vertex array for each length (see meshLocals).
 	byHem: WeakMap<Float32Array, WebGLVertexArrayObject>;
@@ -688,6 +697,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		fixed,
 		index: ix,
 		count: index.length,
+		drawCount: index.length,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new WeakMap(),
 		from: new Uint32Array(from),
@@ -1232,7 +1242,7 @@ export const drawEdges = (
 	for (const b of batches) {
 		vaoFor(gl, g, b.local);
 		gl.uniform1i(u("uFirst"), b.first);
-		gl.drawElementsInstanced(gl.TRIANGLES, g.count, g.type, 0, b.n);
+		gl.drawElementsInstanced(gl.TRIANGLES, g.drawCount, g.type, 0, b.n);
 	}
 };
 // The shadows the men cast (see VERT uMode 2), both of each man's, so dark
@@ -1251,7 +1261,7 @@ export const drawCasts = (
 	for (const b of batches) {
 		vaoFor(gl, g, b.local);
 		gl.uniform1i(u("uFirst"), b.first);
-		gl.drawElementsInstanced(gl.TRIANGLES, g.count, g.type, 0, b.n * 2);
+		gl.drawElementsInstanced(gl.TRIANGLES, g.drawCount, g.type, 0, b.n * 2);
 	}
 };
 // One shadow of one man (the `cast`th), where they can't be drawn a batch
@@ -1272,7 +1282,7 @@ export const drawCast = (
 	gl.uniform1i(u("uOnce"), 0);
 	vaoFor(gl, g, man.local);
 	gl.uniform1i(u("uFirst"), man.row);
-	gl.drawElements(gl.TRIANGLES, g.count, g.type, 0);
+	gl.drawElements(gl.TRIANGLES, g.drawCount, g.type, 0);
 };
 
 // Him painted (see FRAG): before them, each drawn as himself (0) or his
@@ -1282,10 +1292,12 @@ export const menPaint = (
 	g: MenGl,
 	mode: 0 | 3,
 	shine = 0,
+	plain = false,
 ) => {
 	const { u } = g.prog;
 	gl.useProgram(g.prog.p);
 	gl.uniform1i(u("uMode"), mode);
+	gl.uniform1i(u("uPlain"), plain ? 1 : 0);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1f(u("uShine"), shine);
 	bind(gl, g, UNITS.uM, g.blank, g.blank);
@@ -1315,7 +1327,7 @@ export const drawMan = (
 	bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
 	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
 	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
-	gl.drawElements(gl.TRIANGLES, g.count, g.type, 0);
+	gl.drawElements(gl.TRIANGLES, g.drawCount, g.type, 0);
 };
 
 // All their hands, and what is in them, over all of them (blended in at
