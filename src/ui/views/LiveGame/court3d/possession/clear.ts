@@ -1,14 +1,14 @@
 // UP THE FLOOR CLEAR OF THE BALL (see README.md, "Clear of the ball").
 //
-// Real men give the man bringing it up the floor to himself: on the move
-// in his own half, the nearest of his teammates is 16 ft off him, median,
-// over 4 games of tracking - under 8 ft one time in eight, under 5 about
-// one in forty. The play lays each man's run up the floor on its own, to
-// his lane and his spot, and a man who sets off behind the ball (the man
-// who threw it in, the rebounder who threw the outlet) or level with it,
-// faster than it is dribbled, went by the man with it at his shoulder, or
-// up the floor at his heels a few strides: 8 ft off him, median, under 5
-// one time in six.
+// Real men give the man bringing it up room: with him more than 32 ft
+// from the rim he goes at, a teammate is within 5 ft of him 7.6% of the
+// time over 4 games of tracking, and right alongside him for a second or
+// more about once in fifteen minutes with the ball. The play lays each
+// man's run up the floor on its own, to his lane and his spot, and a man
+// who sets off behind the ball (the man who threw it in, the rebounder
+// who threw the outlet) or level with it, faster than it is dribbled, went
+// by the man with it at his shoulder, or up the floor at his heels: within
+// 5 ft 10.5% of the time, alongside him six times as often as real.
 //
 // So each such run is bent round him: out wide of the man with it as he
 // goes by (CLEAR off him, as far as a bend no sharper than TURN_MOST

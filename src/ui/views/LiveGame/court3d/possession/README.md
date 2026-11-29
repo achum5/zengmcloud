@@ -1374,13 +1374,14 @@ plays the games run, none of it near a blitz.
 
 Watching the game, the man bringing it up the floor kept having a teammate
 at his elbow: running up beside him, or coming up from behind and by him
-at his shoulder. Over 4 real games, on the move in his own half, the
-nearest of his teammates is 16 ft off him, median - under 8 ft one time
-in eight, under 5 about one in forty. Ours: 8 ft, median; under 5 one
-time in six. Most of those were the play's runs up the floor laid without
-the ball's in mind - the lanes (`fillLanes` in `director.ts`, three
-quarters of them), and the man who threw it in or threw the outlet going
-straight to his spot behind it, faster than it is dribbled.
+at his shoulder. Over 4 real games, with him more than 32 ft from the rim
+he goes at, a teammate is within 5 ft of him 7.6% of the time, and runs
+right alongside him (within 6 ft, his way, his pace) for a second or more
+0.06 times a minute he has it; ours 10.5% and 0.34. Most of those were
+the play's runs up the floor laid without the ball's in mind - the lanes
+(`fillLanes` in `director.ts`, three quarters of them), and the man who
+threw it in or threw the outlet going straight to his spot behind it,
+faster than it is dribbled.
 
 `clear.ts`, last of the passes over the play's runs before they are
 stepped: a run of a teammate's that comes nearer the man bringing it up
@@ -1390,18 +1391,18 @@ to `CLEAR` (12 ft) off him as far as a turn of no more than 45 degrees
 takes him, on the side he is on; the same time to get there. Not out into
 another teammate's way, and not a man the ball is going to.
 
-| Measure (real_11 + real_22, whole games; holder on the move 47+ ft from his rim) | Before        | Now           | Real (4 games) |
-| -------------------------------------------------------------------------------- | ------------- | ------------- | -------------- |
-| Nearest teammate, median (ft)                                                    | 8.2           | 9.2           | 15.7           |
-| ... under 5 ft / under 8 ft, share of the time                                   | 16.9% / 47.7% | 10.4% / 37.1% | 2.7% / 12.4%   |
-| A teammate within 5 ft for a second or more, dribbling up (real_11)              | 60            | 41            |                |
-| Tape flags, both games: lurch, sharp turns, teleport                             | 120, 17, 21   | 119, 13, 22   |                |
+| Measure (real_11 + real_22 whole games; the man with it 32+ ft from his rim) | Before        | Now          | Real (4 games) |
+| ---------------------------------------------------------------------------- | ------------- | ------------ | -------------- |
+| A teammate within 5 ft / 8 ft of him, share of the time                      | 10.5% / 29.0% | 7.5% / 21.1% | 7.6% / 21.2%   |
+| Alongside him a second or more, a minute with it (times; seconds)            | 0.34; 0.60    | 0.17; 0.29   | 0.06; 0.10     |
+| Tape flags, both games: lurch, sharp turns, teleport                         | 120, 17, 21   | 119, 13, 22  |                |
 
-What is left is the shape of the break itself: real teammates are mostly
-already ahead, spread across the floor, by the time the ball is brought
-up; ours run up level with it in lanes nearer the ball's, and the man
-with it often dribbles slower than his laid run (the bend reads where the
-play has him, not where he ends up).
+(Measures in the session scratch: `mate`, `moving`. Two traps on the way:
+`frames.py` `from_sportvu` takes the rim the offense attacks to be the end
+of the floor its five stand in, which on the way up the floor is the
+wrong one - fixed per team and half from the frames with the five well
+inside one end; and `from_tape` counts nothing of a possession before its
+first beat, which leaves out every walk up the floor after a basket.)
 
 ## Natural and smooth (before step 8)
 
