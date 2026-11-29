@@ -8718,7 +8718,8 @@ export const joltAt = (
 	}
 	const fx = Math.cos(yaw);
 	const fy = Math.sin(yaw);
-	return [wx * fx + wy * fy, -wx * fy + wy * fx];
+	// (Over to his left: (sin, -cos) of the way he faces - see toBody.)
+	return [wx * fx + wy * fy, wx * fy - wy * fx];
 };
 
 // ALL OF HIM OVER HIS FEET (see overFeet in poses.ts). Speeding up, a
@@ -8861,7 +8862,8 @@ const tipAt = (
 	const wy = (a?.[1] ?? 0) * (1 - u) + (b?.[1] ?? 0) * u;
 	const fx = Math.cos(yaw);
 	const fy = Math.sin(yaw);
-	return [wx * fx + wy * fy, -wx * fy + wy * fx];
+	// (Over to his left: (sin, -cos) of the way he faces - see toBody.)
+	return [wx * fx + wy * fy, wx * fy - wy * fx];
 };
 // Acts with his hands on the ball, or at it - or on a man's, a dap, a high
 // five - and how long (ms) the lean eases out before one and back in
