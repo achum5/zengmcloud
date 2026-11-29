@@ -21,6 +21,17 @@ Every tenth of a second, each man on his own beat:
    limits on speeding up, slowing down, turning and sliding. He steps round
    men in his way, and nobody passes through anybody.
 
+**The coach** (`coach.ts`) takes the engine's word on how the possession
+ends: who shoots, what kind of shot, when, whether it goes in, and who
+passed it to him. It turns that into each man's part. The man with the ball
+looks for the pull-up or the drive, or for the pass to the roller, the
+popper, a shooter or a cutter. The screener rolls or pops. A man cuts. The
+coach then picks the tempo (when the screener sets off) by playing the
+possession through dry a few times. The shot then comes on the engine's
+tick, from a spot that is plainly that shot: a 2 inside the line, a 3 behind
+it. A shot asked sooner than the play can get there is reported (`soonest`),
+so the possession can be started earlier.
+
 The numbers come from real tracking (four 2015-16 games, half court). The
 comments next to each constant say what it was measured from.
 
@@ -34,13 +45,15 @@ FLOOR_START=/dir/start.json FLOOR_OUT=/dir/floor.json [FLOOR_SEED=1] \
   npx vitest run --project basketball tools/court3d-tape/floor.test.ts
 ```
 
-This writes a game tape. `tools/court3d-tape/nba/draw.py video tape …` draws
-it top-down the same way as a real possession.
+Add `FLOOR_RESULT='{"t":6,"shooter":101145,"kind":"mid","made":true}'` to
+have the coach play it to that result. This writes a game tape.
+`tools/court3d-tape/nba/draw.py video tape …` draws it top-down the same way
+as a real possession.
 
 ## Next
 
-1. Alex judges it on film.
-2. The engine's results become deadlines (the shot, the pass and the make or
-   miss come from the sim; the men get there on their own).
-3. The rest of the playbook, then transition.
-4. Into the game behind a switch, and the script and its patches go.
+Alex judged the free floor on film (2026-11-29: it looks like basketball).
+
+1. The rest of the playbook (post-ups, off-ball screens, turnovers, fouls,
+   rebounds), then transition.
+2. Into the game behind a switch, and the script and its patches go.

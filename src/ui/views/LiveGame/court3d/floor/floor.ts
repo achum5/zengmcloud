@@ -3,9 +3,10 @@
 // NBA possession's, to set beside it. Written out as a game tape (see
 // tools/court3d-tape) for the same top-down drawing and measures.
 
+import { RIM_Z } from "../geometry.ts";
 import { moveAll } from "./body.ts";
 import { boxOut, defend } from "./defense.ts";
-import { crash, handler, screener, spacer } from "./offense.ts";
+import { carrier, crash, handler, screener, spacer } from "./offense.ts";
 import {
 	add,
 	cross,
@@ -18,6 +19,7 @@ import {
 	type Man,
 	man,
 	mul,
+	onFloor,
 	remember,
 	sub,
 	toward,
@@ -163,9 +165,9 @@ export const setUp = (st: Start, seed = 1): World => {
 	return w;
 };
 
-// Where men space the floor round a rim (feet): the corners (behind the
-// line, as they stand), the wings, the slots up top, and the dunker spots
-// down low.
+// Where men space the floor round a rim (feet): the corners, the wings and
+// the slots up top a step behind the line, as they stand, and the dunker
+// spots down low.
 const spotsOf = (rim: V): { p: V; kind: string }[] => {
 	const out = rim.x < 47 ? 1 : -1;
 	const at = (d: number, y: number, kind: string) => ({
@@ -173,12 +175,12 @@ const spotsOf = (rim: V): { p: V; kind: string }[] => {
 		kind,
 	});
 	return [
-		at(0.5, -22.8, "corner"),
-		at(0.5, 22.8, "corner"),
-		at(16.5, -17, "wing"),
-		at(16.5, 17, "wing"),
-		at(22.5, -9.5, "slot"),
-		at(22.5, 9.5, "slot"),
+		at(1, -23.2, "corner"),
+		at(1, 23.2, "corner"),
+		at(17.5, -18.2, "wing"),
+		at(17.5, 18.2, "wing"),
+		at(23.5, -10, "slot"),
+		at(23.5, 10, "slot"),
 		at(1.5, -8.5, "dunker"),
 		at(1.5, 8.5, "dunker"),
 	];
@@ -211,6 +213,8 @@ const think = (w: World, m: Man) => {
 	} else if (m.pid === w.holder) {
 		if (m.role === "handler") {
 			handler(w, m);
+		} else {
+			carrier(w, m);
 		}
 	} else if (m.role === "handler") {
 		// (It gone from his hands: he holds there, watching it.)
@@ -223,13 +227,27 @@ const think = (w: World, m: Man) => {
 	}
 };
 
-// The ball: in his hands, bounced at his side; or in the air.
+// The ball: in his hands, bounced at his side; or in the air - a shot let
+// go above his head and up over the rim, a pass chest high; then a make
+// down through the net, a miss off the iron and away.
 const ballAt = (w: World): { at: V; z: number } => {
 	if (w.flight) {
 		const f = w.flight;
 		const k = Math.min(1, Math.max(0, (w.t - f.t0) / (f.t1 - f.t0)));
 		const at = lerp(f.from, f.to, k);
-		return { at, z: 4 + 4 * k * (1 - k) * f.peak };
+		const [z0, z1, up] = f.shot ? [8, RIM_Z, f.peak] : [4, 4, 1.5];
+		return { at, z: z0 + (z1 - z0) * k + 4 * k * (1 - k) * up };
+	}
+	const s = w.shotUp;
+	if (w.holder === undefined && s?.made !== undefined && w.t >= s.t1) {
+		const k = Math.min(1, (w.t - s.t1) / 0.6);
+		if (s.made) {
+			return { at: s.to, z: Math.max(0.5, RIM_Z - 16 * k) };
+		}
+		return {
+			at: onFloor(add(s.to, mul(s.off ?? toward(s.to, s.from), 8 * k))),
+			z: Math.max(0.5, RIM_Z + 5 * k - 13 * k * k),
+		};
 	}
 	if (w.holder !== undefined) {
 		const H = man(w, w.holder);
@@ -252,7 +270,13 @@ export type TapeFrame = {
 export const play = (w: World, most = 10): TapeFrame[] => {
 	const frames: TapeFrame[] = [];
 	let nextFrame = 0;
-	while (w.t < most && !(w.over && w.t > w.over.t + 1.6)) {
+	// (On a little past the end: a shot to where it is in or out, else a
+	// second and a half.)
+	const done = () =>
+		w.shotUp
+			? w.t > w.shotUp.t1 + 0.8
+			: w.over !== undefined && w.t > w.over.t + 1.6;
+	while (w.t < most && !done()) {
 		for (const m of w.men) {
 			if (w.t >= m.next) {
 				m.next += THINK;
@@ -270,7 +294,12 @@ export const play = (w: World, most = 10): TapeFrame[] => {
 			w.ball = { ...f.to };
 			if (f.toPid !== undefined) {
 				w.holder = f.toPid;
-				w.over ??= { t: w.t, why: `caught by ${man(w, f.toPid).name}` };
+				man(w, f.toPid).mind.caughtAt = w.t;
+				w.notes.push(`${w.t.toFixed(1)} ${man(w, f.toPid).name} catches`);
+				// (With no word from the engine, the catch is where it ends.)
+				if (!w.plan) {
+					w.over ??= { t: w.t, why: `caught by ${man(w, f.toPid).name}` };
+				}
 			}
 		}
 		const b = ballAt(w);
@@ -320,5 +349,11 @@ export const tape = (w: World, frames: TapeFrame[], name: string) => {
 		],
 		notes: w.notes,
 		over: w.over,
+		shot: w.shotUp && {
+			by: w.shotUp.by,
+			t: +w.shotUp.t0.toFixed(3),
+			at: [+w.shotUp.from.x.toFixed(2), +w.shotUp.from.y.toFixed(2)],
+			made: w.shotUp.made,
+		},
 	};
 };

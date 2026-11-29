@@ -86,9 +86,42 @@ export type Flight = {
 	t1: number;
 	toPid?: number;
 	shot?: boolean;
+	// A shot: in, or off the rim - and which way off it.
+	made?: boolean;
+	off?: V;
 	// Who let it go.
 	by: number;
 	peak: number;
+};
+
+// THE ENGINE'S WORD on the possession (the play-by-play): who shoots, what
+// kind of shot, when it goes up (s from the start), whether it goes in,
+// and who gave him the ball for it. Nothing on the floor changes it.
+export type Kind = "rim" | "post" | "mid" | "three";
+export type Result = {
+	t: number;
+	shooter: number;
+	kind: Kind;
+	made: boolean;
+	ast?: number;
+};
+
+// How the coach has the play end in that result (see coach.ts).
+export type Plan = {
+	result: Result;
+	// What the man with the ball looks to do coming off the screen.
+	read: "pull" | "pull3" | "drive" | "float" | "pass";
+	// What the screener does once it is used: rolls to the rim or pops out.
+	screen: "roll" | "pop";
+	// A man off the ball cutting to the rim for it.
+	cutter?: number;
+	// The ball's way to the shooter, man to man (the man with it first).
+	chain: number[];
+	// When the screener sets off for the screen: the tempo, chosen so the
+	// shot comes when it has to.
+	goAt: number;
+	// A dry run (the coach timing it): nobody waits on the clock.
+	dry?: boolean;
 };
 
 export type Snap = { t: number; pos: V[]; vel: V[] };
@@ -108,6 +141,7 @@ export type World = {
 	// Every tick of the last second and a half, for what men saw a beat ago.
 	hist: Snap[];
 	coverage: string;
+	plan?: Plan;
 	over?: { t: number; why: string };
 	notes: string[];
 	rand: () => number;
@@ -124,6 +158,36 @@ const FELT = 6;
 const GUESS_MOST = 0.6;
 
 export const man = (w: World, pid: number): Man => w.byPid.get(pid)!;
+
+// How far outside the three-point line a spot is (feet; inside, less than
+// nothing): 23.75 ft round the rim, 22 straight along the corners.
+export const ARC = 23.75;
+const CORNER_LINE = 22;
+export const outsideArc = (rim: V, p: V): number => {
+	const lat = Math.abs(p.y - rim.y);
+	// (Out from the rim toward half court; the straight part of the line
+	// runs this far out, where it meets the arc.)
+	const out = (p.x - rim.x) * (rim.x < 47 ? 1 : -1);
+	const straight = Math.sqrt(ARC * ARC - CORNER_LINE * CORNER_LINE);
+	return out < straight ? lat - CORNER_LINE : dist(p, rim) - ARC;
+};
+
+// Is a shot from here plainly the kind the engine says? At the rim within
+// 5.5 ft; a short one 4 to 10; a jumper inside the line from 10 ft and a
+// foot and a half in from it; a three a step behind it.
+export const fits = (kind: Kind, rim: V, p: V): boolean => {
+	const d = dist(p, rim);
+	if (kind === "rim") {
+		return d <= 5.5;
+	}
+	if (kind === "post") {
+		return d >= 4 && d <= 10;
+	}
+	if (kind === "mid") {
+		return d >= 10 && outsideArc(rim, p) <= -1.5;
+	}
+	return outsideArc(rim, p) >= 0.5;
+};
 
 export const remember = (w: World) => {
 	w.hist.push({

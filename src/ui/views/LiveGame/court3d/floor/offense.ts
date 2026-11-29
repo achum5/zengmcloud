@@ -3,6 +3,7 @@
 // does it is his own read of the floor.
 
 import {
+	ARC,
 	add,
 	cross,
 	dist,
@@ -12,11 +13,15 @@ import {
 	man,
 	mul,
 	onFloor,
+	outsideArc,
 	sees,
 	seesBall,
 	sub,
 	toward,
 	unit,
+	fits,
+	type Kind,
+	type Plan,
 	type V,
 	type World,
 } from "./world.ts";
@@ -56,7 +61,7 @@ export const handler = (w: World, m: Man) => {
 	const d = D ? sees(w, m, D) : undefined;
 	const phase = m.mind.phase ?? "wait";
 	// (It is gone from his hands, or going: he lets it.)
-	if (phase === "shot" || phase === "passed") {
+	if (phase === "shot" || phase === "passed" || onTheClock(w, m)) {
 		return;
 	}
 	// Where the screen will be (behind his man, toward the side he is
@@ -131,7 +136,8 @@ export const handler = (w: World, m: Man) => {
 			m.mind.attack = onFloor(
 				add(add(rim, mul(toward(rim, m.pos), 14)), mul(left(u), side * 8)),
 			);
-			m.mind.rise = 16.5 + r01(w) * 4;
+			m.mind.rise =
+				w.plan?.read === "pull" ? 13 + r01(w) * 5.5 : 16.5 + r01(w) * 4;
 		} else {
 			// (Real ones go by a step off him, three feet or so, the line
 			// running on past him toward the rim.)
@@ -160,6 +166,11 @@ export const handler = (w: World, m: Man) => {
 		}
 	}
 	const beaten = d ? dot(sub(d.pos, m.pos), u) < 0.5 : true;
+	const laneOpen = inLane > toRim - 3 || (beaten && inLane > 8);
+	if (m.mind.phase === "read" && w.plan) {
+		planned(w, m, w.plan, { toRim, lane, laneOpen, ahead });
+		return;
+	}
 	if (m.mind.phase === "read") {
 		if (toRim < 7) {
 			shoot(w, m, "layup");
@@ -190,6 +201,17 @@ export const handler = (w: World, m: Man) => {
 		}
 	}
 	if (m.mind.phase === "pullup") {
+		// (A three that drifted in on the stop: a step back out first.)
+		if (w.plan?.read === "pull3" && outsideArc(rim, m.pos) < 0.5) {
+			m.intent = {
+				to: onFloor(add(rim, mul(toward(rim, m.pos), ARC + 2))),
+				pace: 8,
+				arrive: true,
+				face: rim,
+				anim: "dribble",
+			};
+			return;
+		}
 		m.intent = {
 			to: add(m.pos, mul(unit(m.vel), 1)),
 			pace: 4,
@@ -198,8 +220,233 @@ export const handler = (w: World, m: Man) => {
 			anim: "dribble",
 		};
 		if (Math.hypot(m.vel.x, m.vel.y) < 5) {
-			shoot(w, m, "pullup");
+			rise(w, m, "pullup");
 		}
+	}
+};
+
+// Coming off the screen with the play's end in mind: still his own read of
+// when, but what he is looking for is the coach's.
+const planned = (
+	w: World,
+	m: Man,
+	plan: Plan,
+	at: { toRim: number; lane: V; laneOpen: boolean; ahead: V },
+) => {
+	const rim = w.rim;
+	const { toRim, lane, laneOpen } = at;
+	const attack = m.mind.attack as V;
+	const goAttack = (pace: number) => {
+		m.intent = {
+			to: dist(m.pos, attack) > 3 ? attack : add(m.pos, mul(at.ahead, 6)),
+			pace,
+			arrive: false,
+			anim: "dribble",
+		};
+	};
+	const goLane = (pace: number) => {
+		m.intent = { to: lane, pace, arrive: false, anim: "dribble" };
+	};
+	switch (plan.read) {
+		case "pull":
+			if (toRim < Number(m.mind.rise) || toRim < 11.5) {
+				m.mind.phase = "pullup";
+			} else {
+				goAttack(USE - 1);
+			}
+			return;
+		case "pull3":
+			if (outsideArc(rim, m.pos) >= 0.8) {
+				m.mind.phase = "pullup";
+			} else {
+				m.intent = {
+					to: onFloor(add(rim, mul(toward(rim, m.pos), ARC + 2.5))),
+					pace: USE,
+					arrive: true,
+					face: rim,
+					anim: "dribble",
+				};
+			}
+			return;
+		case "drive":
+			if (toRim < 5) {
+				rise(w, m, "layup");
+			} else {
+				goLane(laneOpen ? DRIVE : USE + 1);
+			}
+			return;
+		case "float":
+			if (toRim < 8.5 && toRim > 4.5) {
+				rise(w, m, "floater");
+			} else {
+				goLane(laneOpen ? DRIVE : USE + 1);
+			}
+			return;
+		case "pass": {
+			const R = man(w, plan.chain[1]!);
+			if (ready(w, m, R, plan) || toRim < 6) {
+				pass(w, m, R);
+			} else if (R.role === "screener") {
+				goAttack(USE - 1);
+			} else {
+				goLane(USE);
+			}
+		}
+	}
+};
+
+// Is the man he means to give it to there for it, as he sees him: in his
+// spot for it (rolled in, popped out, cut in, or - kicking out - once the
+// drive has gone at the rim), nobody of theirs right on him, nothing of
+// theirs on the line?
+const ready = (w: World, m: Man, R: Man, plan: Plan): boolean => {
+	const rim = w.rim;
+	const r = sees(w, m, R).pos;
+	if (R.role === "screener") {
+		const there =
+			plan.screen === "roll"
+				? R.mind.phase === "roll" && dist(r, rim) < 15
+				: R.mind.phase === "pop" && dist(r, R.mind.popTo as V) < 2.5;
+		if (!there) {
+			return false;
+		}
+	} else if (R.pid === plan.cutter) {
+		if (dist(r, rim) > 10) {
+			return false;
+		}
+	} else if (dist(m.pos, rim) > 19) {
+		return false;
+	}
+	const line = sub(r, m.pos);
+	const L = Math.hypot(line.x, line.y);
+	for (const o of w.men) {
+		if (o.off) {
+			continue;
+		}
+		const q = sees(w, m, o).pos;
+		if (dist(q, r) < 3.5) {
+			return false;
+		}
+		const along = dot(sub(q, m.pos), unit(line));
+		if (
+			along > 2 &&
+			along < L - 2 &&
+			Math.abs(cross(unit(line), sub(q, m.pos))) < 2.2
+		) {
+			return false;
+		}
+	}
+	return true;
+};
+
+// From the catch to the shot (s), by the shot he is getting it for: a
+// three or a jumper from where he stands, a dribble or two in to a pull-up,
+// a step in to the rim, or a move down low.
+const CATCH: Record<Kind, number> = {
+	three: 0.45,
+	mid: 0.9,
+	rim: 0.55,
+	post: 0.7,
+};
+// Each pass on the way: in the air, and handled.
+const LINK = 0.7;
+// From the gather to the ball let go (s).
+const GATHER = 0.35;
+
+// THE CLOCK, for the man with the ball when the engine's shot is near: the
+// shooter goes up when it is time, wherever he is; a man who has to give it
+// on gives it now, if waiting would make the shot late. True when he did.
+export const onTheClock = (w: World, m: Man): boolean => {
+	const plan = w.plan;
+	if (!plan || plan.dry || w.holder !== m.pid) {
+		return false;
+	}
+	const r = plan.result;
+	if (m.pid === r.shooter) {
+		if (w.t >= r.t - GATHER) {
+			shoot(w, m, "on the clock", r.t);
+			return true;
+		}
+		return false;
+	}
+	const i = plan.chain.indexOf(m.pid);
+	if (i < 0 || i === plan.chain.length - 1) {
+		return false;
+	}
+	const passes = plan.chain.length - 1 - i;
+	if (w.t >= r.t - GATHER - CATCH[r.kind] - passes * LINK) {
+		pass(w, m, man(w, plan.chain[i + 1]!));
+		return true;
+	}
+	return false;
+};
+
+// He goes up - when the clock says. Early, he holds it a beat, ball up,
+// eyes on the rim, and lets it go on the engine's tick.
+export const rise = (w: World, m: Man, why: string) => {
+	const p = w.plan;
+	const T = p && !p.dry && p.result.shooter === m.pid ? p.result.t : undefined;
+	if (T !== undefined && T - w.t > GATHER + 0.02) {
+		m.intent = { to: m.pos, pace: 0, arrive: true, face: w.rim, anim: "hold" };
+		return;
+	}
+	shoot(w, m, why, T);
+};
+
+// THE MAN WHO HAS CAUGHT IT (not the man who brought it up): his shot, if
+// it is his - from where he caught it if it is that shot, or a dribble or
+// two to where it is (in to a jumper, out behind the line, in at the rim);
+// or, a beat after the catch, on to the next man.
+export const carrier = (w: World, m: Man) => {
+	const plan = w.plan;
+	const done = m.mind.phase === "shot" || m.mind.phase === "passed";
+	if (!plan || done || onTheClock(w, m)) {
+		return;
+	}
+	const rim = w.rim;
+	const r = plan.result;
+	const toRim = dist(m.pos, rim);
+	if (m.pid !== r.shooter) {
+		const i = plan.chain.indexOf(m.pid);
+		const next = plan.chain[i + 1];
+		if (next !== undefined && w.t - Number(m.mind.caughtAt ?? w.t) > 0.35) {
+			pass(w, m, man(w, next));
+		} else {
+			m.intent = {
+				to: m.pos,
+				pace: 0,
+				arrive: true,
+				face: next !== undefined ? man(w, next).pos : rim,
+				anim: "hold",
+			};
+		}
+		return;
+	}
+	const there = fits(r.kind, rim, m.pos);
+	// (A spot where that shot is, toward or away from the rim.)
+	const want =
+		r.kind === "three"
+			? ARC + 2
+			: r.kind === "mid"
+				? toRim < 11
+					? 13
+					: 16
+				: r.kind === "post"
+					? 7
+					: 3;
+	if (there && (r.kind !== "rim" || toRim < 4.5)) {
+		rise(w, m, r.kind === "rim" ? "finish" : "catch and shoot");
+		return;
+	}
+	m.intent = {
+		to: onFloor(add(rim, mul(toward(rim, m.pos), want))),
+		pace: r.kind === "rim" || r.kind === "post" ? 14 : 10,
+		arrive: r.kind !== "rim",
+		face: rim,
+		anim: "dribble",
+	};
+	if (there) {
+		rise(w, m, "finish");
 	}
 };
 
@@ -247,14 +494,28 @@ const openMan = (w: World, m: Man): Man | undefined => {
 	return best?.o;
 };
 
-export const shoot = (w: World, m: Man, why: string) => {
+// It goes up: let go at `at` (the engine's tick) or a gather from now; in
+// the air longer the farther out (a layup half a second, a three over a
+// second); in or out as the engine has it - a miss off the iron back out
+// over the floor, one way or the other.
+export const shoot = (w: World, m: Man, why: string, at?: number) => {
+	const t0 = at !== undefined ? Math.max(at, w.t + 0.12) : w.t + GATHER;
+	const r = w.plan?.result;
+	const d = dist(m.pos, w.rim);
+	const back = toward(w.rim, m.pos);
+	const turn = (w.rand() - 0.5) * 2.2;
 	w.flight = w.shotUp = {
 		from: { ...m.pos },
 		to: { ...w.rim },
-		t0: w.t + 0.35,
-		t1: w.t + 1.35,
+		t0,
+		t1: t0 + 0.45 + d / 30,
 		shot: true,
-		peak: 16,
+		made: r && r.shooter === m.pid ? r.made : undefined,
+		off: {
+			x: back.x * Math.cos(turn) - back.y * Math.sin(turn),
+			y: back.x * Math.sin(turn) + back.y * Math.cos(turn),
+		},
+		peak: 2 + d * 0.18,
 		by: m.pid,
 	};
 	w.over ??= { t: w.t, why: `${m.name}: ${why}` };
@@ -298,6 +559,13 @@ export const screener = (w: World, m: Man) => {
 	const side = Number(m.mind.side);
 	const phase = m.mind.phase ?? "go";
 	const D = guardOf(w, H.pid);
+	const plan = w.plan;
+	// (Not yet: the tempo is the coach's. He keeps his spot till then.)
+	if (phase === "go" && plan && w.t < plan.goAt) {
+		m.mind.home ??= { ...m.pos };
+		spacer(w, m);
+		return;
+	}
 	if (phase === "go") {
 		if (!D) {
 			m.mind.phase = "roll";
@@ -323,7 +591,16 @@ export const screener = (w: World, m: Man) => {
 	if (m.mind.phase === "set") {
 		const by = dot(sub(h.pos, m.pos), toward(m.pos, rim)) > 0.5;
 		if (by || w.t - Number(m.mind.setAt) > 1.8) {
-			m.mind.phase = "roll";
+			m.mind.phase = plan?.screen === "pop" ? "pop" : "roll";
+			if (m.mind.phase === "pop") {
+				// Out to his shot, away from the way the ball went: behind the
+				// line for a three, the elbow for a jumper.
+				const out = toward(rim, m.pos);
+				const far = plan?.result.kind === "three" ? ARC + 1.8 : 16;
+				m.mind.popTo = onFloor(
+					add(add(rim, mul(out, far)), mul(left(out), side * 4)),
+				);
+			}
 		} else {
 			m.intent = {
 				to: m.pos,
@@ -335,6 +612,16 @@ export const screener = (w: World, m: Man) => {
 			};
 			return;
 		}
+	}
+	if (m.mind.phase === "pop") {
+		m.intent = {
+			to: m.mind.popTo as V,
+			pace: 11,
+			arrive: true,
+			face: seesBall(w, m),
+			anim: "run",
+		};
+		return;
 	}
 	// Rolling: to the front of the rim, eyes on the ball.
 	const spot = onFloor(add(rim, mul(toward(rim, m.pos), 4)));
@@ -353,6 +640,24 @@ export const screener = (w: World, m: Man) => {
 export const spacer = (w: World, m: Man) => {
 	const ball = seesBall(w, m);
 	const home = m.mind.home as V;
+	// The coach's cutter: once the ball is coming off the screen at the
+	// rim, in behind his man for it.
+	const plan = w.plan;
+	if (plan?.cutter === m.pid) {
+		const H = man(w, plan.chain[0]!);
+		const ph = H.mind.phase;
+		if (m.mind.cut || ph === "read" || ph === "passed") {
+			m.mind.cut = true;
+			m.intent = {
+				to: onFloor(add(w.rim, mul(toward(w.rim, m.pos), 3))),
+				pace: 15,
+				arrive: true,
+				face: ball,
+				anim: "run",
+			};
+			return;
+		}
+	}
 	const D = guardOf(w, m.pid);
 	let spot = home;
 	// (In the corner he is as far from it as he gets: he stays.)
