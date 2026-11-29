@@ -37,6 +37,8 @@ const OVER_FAR = 2;
 // (How far a help man's shade moves a think, ft: 2.5 ft/s - real help men
 // are on the move most of the time, 3.7 ft/s on average, still a fifth.)
 const SHADE_EASE = 0.25;
+// (How far where he has the ball moves a think, ft: 20 ft/s.)
+const BALL_EASE = 2;
 // A man who steps in to help stays in it at least this long (s).
 const HELP_COMMIT = 0.8;
 // A big sat back in a drop (real ball screens, 4 games): about 10 ft back
@@ -119,7 +121,7 @@ export const onBall = (w: World, m: Man, H: Man) => {
 // sits back between the ball and the rim (a drop).
 export const offBall = (w: World, m: Man, M: Man) => {
 	const rim = w.rim;
-	const ball = seesBall(w, m);
+	let ball = seesBall(w, m);
 	const mm = sees(w, m, M);
 	// Closing out, the ball on its way to his man (once he has seen it go)
 	// or just caught: to where he gets it, a few feet off, chest to him.
@@ -184,6 +186,14 @@ export const offBall = (w: World, m: Man, M: Man) => {
 		};
 		return;
 	}
+	// (The ball followed with his eyes, not jumped to: gone across the floor
+	// on a pass, he comes round to it over a beat or two.)
+	const had = (m.mind.ballAt as V | undefined) ?? ball;
+	const db = sub(ball, had);
+	const Lb = len(db);
+	const seen = Lb > BALL_EASE ? add(had, mul(db, BALL_EASE / Lb)) : { ...ball };
+	m.mind.ballAt = seen;
+	ball = seen;
 	const far = dist(mm.pos, ball);
 	const k = Math.min(1, Math.max(0, (far - 15) / 20));
 	const share = HELP_NEAR + (HELP_FAR - HELP_NEAR) * k;

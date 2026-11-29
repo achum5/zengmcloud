@@ -50,6 +50,12 @@ const r01 = (w: World) => w.rand();
 // comes off it at USE (real ball screens: about 11 the first second, 14 at
 // most), a little less on downhill at a big sat back; at an open lane, DRIVE.
 const APPROACH = 8;
+// At the top waiting on it (real men with it out there: still a fifth of the
+// time, over 8 ft/s a quarter): how often a beat on the spot after a move,
+// how often the move is a shuffle, how often a hard dribble at the paint.
+const PROBE_STOP = 0.5;
+const PROBE_SHUFFLE = 0.4;
+const PROBE_ATTACK = 0.25;
 const USE = 12;
 const DRIVE = 16;
 
@@ -112,53 +118,84 @@ export const handler = (w: World, m: Man) => {
 	if (phase === "wait" && iso && w.t >= w.plan!.goAt) {
 		toRead(w, m, u, side);
 	} else if (phase === "wait") {
-		const atSpot = dist(m.pos, m.mind.spot as V) < 5;
+		const atSpot = dist(m.pos, m.mind.spot as V) < (m.mind.there ? 9 : 5);
 		if (!iso && atSpot && (eta < mine + 0.3 || settled)) {
 			m.mind.phase = "approach";
 		} else {
 			// (In to where he waits for it, unhurried; there, working his
 			// man a step either way.)
 			const spot = m.mind.spot as V;
-			if (dist(m.pos, spot) > 2.5) {
+			const off = dist(m.pos, spot);
+			// (Once there, his moves round it are his own - only well off it
+			// is he brought back in.)
+			if (off <= 2.5) {
+				m.mind.there = true;
+			}
+			if (off > (m.mind.there ? 10 : 2.5)) {
+				// (Coming up into it at the pace he was going - real men with
+				// it out there are over 8 ft/s a quarter of the time - and a
+				// step or two off it, eased in.)
+				const sp = Math.hypot(m.vel.x, m.vel.y);
 				m.intent = {
 					to: spot,
-					pace: 3,
+					pace:
+						off > 6 ? Math.max(5.5, Math.min(11, sp + 1.5)) : Math.max(3, sp),
 					arrive: true,
 					face: rim,
 					anim: "dribble",
 				};
 				return;
 			}
-			// (Real men with it at the top keep it moving - side to side a
-			// few feet at a time, in a step and back, now and then a beat on
-			// the spot: still about a sixth of the time, near 6 ft/s.)
+			// (Real men with it at the top - 4 NBA games - go from a stop to
+			// a stop: a shuffle of a foot or two, a shift of a few feet side
+			// to side, now and then a hard dribble at the paint and back out
+			// - 3 ft the middle one, 12 the longest in ten, 11 ft/s the
+			// quickest in ten; stood a fifth of the time.)
 			const probe = m.mind.probe as V | undefined;
-			const near = probe !== undefined && dist(m.pos, probe) < 1.5;
+			const near = probe !== undefined && dist(m.pos, probe) < 0.8;
 			if (
 				!probe ||
 				w.t > Number(m.mind.probeTill) ||
 				(near && !m.mind.probeStop)
 			) {
-				if (near && !m.mind.probeStop && r01(w) < 0.12) {
+				if (probe && !m.mind.probeStop && r01(w) < PROBE_STOP) {
 					m.mind.probeStop = true;
-					m.mind.probeTill = w.t + 0.2 + r01(w) * 0.5;
+					m.mind.probeTill = w.t + 0.3 + r01(w) * 0.9;
 				} else {
 					m.mind.probeStop = false;
 					// (The other way from the last, mostly.)
 					const was = Number(m.mind.probeWay ?? (r01(w) < 0.5 ? 1 : -1));
 					const way = r01(w) < 0.75 ? -was : was;
 					m.mind.probeWay = way;
-					m.mind.probe = onFloor(
-						add(
-							add(spot, mul(left(u), way * (2 + r01(w) * 4))),
-							mul(u, (r01(w) - 0.5) * 5),
-						),
+					const k = r01(w);
+					// (Drifted off where he waits: back to it.)
+					const home = dist(m.pos, spot) > 6;
+					const attack = !home && k >= 1 - PROBE_ATTACK;
+					const shuffle = !home && k < PROBE_SHUFFLE;
+					const L = shuffle
+						? 1 + r01(w) * 2
+						: attack
+							? 8 + r01(w) * 6
+							: 3 + r01(w) * 4;
+					// (How much of it toward the rim: an attack mostly in, the
+					// rest side to side, a little in or out.)
+					const inward = attack ? 0.55 + r01(w) * 0.3 : (r01(w) - 0.5) * 0.6;
+					const dir = add(
+						mul(left(u), way * Math.sqrt(1 - inward * inward)),
+						mul(u, inward),
 					);
-					// (Off a stop, a walk into it first.)
-					m.mind.probePace =
-						near && Math.hypot(m.vel.x, m.vel.y) < 1.5
-							? 3 + r01(w) * 1.5
-							: 6 + r01(w) * 4;
+					m.mind.probe = onFloor(
+						home
+							? add(spot, mul(left(u), way * r01(w) * 3))
+							: add(m.pos, mul(dir, L)),
+					);
+					m.mind.probePace = home
+						? 6 + r01(w) * 4
+						: shuffle
+							? 3 + r01(w) * 2
+							: attack
+								? 10 + r01(w) * 4
+								: 6 + r01(w) * 3;
 					m.mind.probeTill = w.t + 2.5;
 				}
 			}
@@ -568,24 +605,22 @@ const early = (w: World, m: Man): boolean => {
 	const r = plan.result;
 	return w.t < r.t - GATHER - catchFor(w) - linksFrom(w, m) - EARLY;
 };
-// The passes still to come from him to the shooter (s): the first as far as
-// it has to go - a skip across the floor longer in the air - the rest a
-// LINK each.
+// The passes still to come from him to the shooter (s): each as far as it
+// has to go, from where they are now - a skip across the floor longer in
+// the air - and a LINK at the least.
 const linksFrom = (w: World, m: Man): number => {
 	const chain = w.plan!.chain;
-	const i = chain.indexOf(m.pid);
-	const passes = chain.length - 1 - i;
-	if (passes <= 0) {
-		return 0;
+	let t = 0;
+	for (let i = chain.indexOf(m.pid); i >= 0 && i < chain.length - 1; i++) {
+		const d = dist(man(w, chain[i]!).pos, man(w, chain[i + 1]!).pos);
+		t += Math.max(LINK, 0.2 + d / passPace(d));
 	}
-	const next = man(w, chain[i + 1]!);
-	return (
-		Math.max(LINK, 0.2 + dist(m.pos, next.pos) / PASS_PACE) +
-		(passes - 1) * LINK
-	);
+	return t;
 };
-// (How quick a pass goes, ft/s - see pass.)
-const PASS_PACE = 40;
+// How quick a pass goes, ft/s (see pass): real ones (4 NBA games, hand to
+// hand) about 28 ft/s over 14 ft, 33 over 21, 37 over 28 - a short one
+// softer, a long one zipped.
+const passPace = (d: number) => Math.min(38, Math.max(22, 20.5 + 0.58 * d));
 // Where he would come to a stop, pulling up from the pace he's going.
 const stopAt = (m: Man): V => {
 	const sp = Math.hypot(m.vel.x, m.vel.y);
@@ -673,8 +708,9 @@ export const onTheClock = (w: World, m: Man): boolean => {
 	}
 	const r = plan.result;
 	if (m.pid === r.shooter) {
-		// (A stride off his spot, coming: a quicker gather, from it.)
-		const coming = r.at !== undefined && dist(m.pos, r.at) > 1.8;
+		// (A stride off his spot - or, with none, not yet where that shot is
+		// - coming: a quicker gather, from it.)
+		const coming = r.at ? dist(m.pos, r.at) > 1.8 : !fits(r.kind, w.rim, m.pos);
 		if (w.t >= r.t - (coming ? LAST_GATHER : GATHER)) {
 			shoot(w, m, "on the clock", r.t);
 			return true;
@@ -900,7 +936,7 @@ export const shoot = (w: World, m: Man, why: string, at?: number) => {
 export const pass = (w: World, m: Man, to: Man) => {
 	// (Thrown to where he will be, the way he is going.)
 	const r = sees(w, m, to);
-	const T = dist(m.pos, r.pos) / PASS_PACE;
+	const T = dist(m.pos, r.pos) / passPace(dist(m.pos, r.pos));
 	w.flight = {
 		from: { ...m.pos },
 		to: onFloor(add(r.pos, mul(r.vel, T + 0.15))),
@@ -1159,12 +1195,18 @@ export const spacer = (w: World, m: Man) => {
 	}
 	if (cue && m.mind.cue !== cue) {
 		m.mind.cue = cue;
-		if (w.rand() < (driving ? 0.8 : 0.45)) {
-			m.mind.paused = false;
-			m.mind.wTo = wander(w, m, base, ball);
-			m.mind.wPace = 6 + w.rand() * 5;
-			m.mind.wTill = w.t + 3;
-		}
+		// (Each in his own time: a tenth to half a second on.)
+		m.mind.cueGo =
+			w.rand() < (driving ? 0.8 : 0.45)
+				? w.t + 0.1 + w.rand() * 0.4
+				: undefined;
+	}
+	if (m.mind.cueGo !== undefined && w.t >= Number(m.mind.cueGo)) {
+		m.mind.cueGo = undefined;
+		m.mind.paused = false;
+		m.mind.wTo = wander(w, m, base, ball);
+		m.mind.wPace = 6 + w.rand() * 5;
+		m.mind.wTill = w.t + 3;
 	}
 	if (
 		to === undefined ||
