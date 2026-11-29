@@ -14,13 +14,15 @@ import {
 	useBrand,
 	type PhonePlayer,
 } from "./GameCard.tsx";
+import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
 
 // A GAME STILL TO BE PLAYED, on the played game's card (GameCard): each
 // team's colors at its end, its city and name - and where a played game has
 // its score, its record, with its overall beside it; each end, and its words,
 // a link to that team's page. Between them, the line (under its network, if
-// it's on one); hung from the foot, watch it or sim it; beside it all (on a
+// it's on one); hung from the top, a playoff game's number and its series
+// going in; hung from the foot, watch it or sim it; beside it all (on a
 // phone, under it), each team's best player.
 
 export type UpcomingCardTeam = {
@@ -30,7 +32,8 @@ export type UpcomingCardTeam = {
 	lost?: number;
 	tied?: number;
 	otl?: number;
-	playoffs?: { seed: number };
+	// (Its wins in the series, going in.)
+	playoffs?: { seed: number; won?: number };
 };
 
 export type UpcomingCardGame = {
@@ -40,6 +43,8 @@ export type UpcomingCardGame = {
 	spread?: number;
 	total?: number;
 	national?: NationalTagType;
+	// A playoff game's: the wins its series takes.
+	numGamesToWinSeries?: number;
 	teams: [UpcomingCardTeam, UpcomingCardTeam];
 };
 
@@ -217,6 +222,15 @@ export const UpcomingCard = ({
 	const homeBrand = useBrand(home);
 	const awayBrand = useBrand(away);
 	const line = spreadLine(game.spread, homeBrand.abbrev, awayBrand.abbrev);
+	const series =
+		home.playoffs?.won !== undefined && away.playoffs?.won !== undefined
+			? seriesLine({
+					won: [home.playoffs.won, away.playoffs.won],
+					abbrevs: [homeBrand.abbrev, awayBrand.abbrev],
+					toWin: game.numGamesToWinSeries,
+					upcoming: true,
+				})
+			: undefined;
 	const hasTotal = game.total !== undefined;
 	// Over the line, its network; with no line at all, when it is.
 	const heading = game.national ? (
@@ -239,7 +253,11 @@ export const UpcomingCard = ({
 			<div className="lh-gc-row">
 				<div className="lh-gc-main">
 					<div
-						className={clsx("lh-gc-card", actions && "lh-gc-has-acts")}
+						className={clsx(
+							"lh-gc-card",
+							actions && "lh-gc-has-acts",
+							series && "lh-gc-has-series",
+						)}
 						style={halves}
 					>
 						<Side
@@ -256,6 +274,13 @@ export const UpcomingCard = ({
 							showOvr={showOvr}
 							season={season}
 						/>
+						{/* Its number and the series, on a tag hung from the top over
+						the seam, as on a played game's card. */}
+						{series ? (
+							<div className="lh-gc-series">
+								{series[1] ? `${series[0]} · ${series[1]}` : series[0]}
+							</div>
+						) : null}
 						<div className={clsx("lh-gc-mid", !heading && "lh-gc-mid-lines")}>
 							{heading ? (
 								<div className="lh-gc-final lh-gc-when">{heading}</div>

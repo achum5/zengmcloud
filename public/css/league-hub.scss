@@ -1221,6 +1221,14 @@ a.lh-gc-card:hover {
 .lh-gc-card > .lh-gc-acts-own {
 	background: rgb(25 135 84 / 0.92);
 }
+// (A playoff game: the line clear of the series' tag above it and of the
+// tab under it.)
+.lh-gc-upcoming .lh-gc-has-series > .lh-gc-mid {
+	margin-top: 1.4rem;
+}
+.lh-gc-upcoming .lh-gc-has-series.lh-gc-has-acts > .lh-gc-mid {
+	margin-bottom: 1.65rem;
+}
 
 // ON A PHONE, the same card made small: the colored ends with their
 // stripes and logos, each side's city, name, score and record, how it ended
@@ -1326,6 +1334,12 @@ a.lh-gc-card:hover {
 	}
 	.lh-gc-has-series .lh-gc-mid:has(.lh-gc-net) {
 		margin-top: 1.05rem;
+	}
+	.lh-gc-upcoming .lh-gc-has-series > .lh-gc-mid {
+		margin-top: 1.15rem;
+	}
+	.lh-gc-upcoming .lh-gc-has-series.lh-gc-has-acts > .lh-gc-mid {
+		margin-bottom: 1.35rem;
 	}
 	.lh-gc-line {
 		margin-top: 0.1rem;

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 721,
+		date: "2026-11-29",
+		text: 'Daily Schedule: playoff games still to be played show where their series stands on the tag at the top of the card, like finished games do: "Game 3 · CLE leads 2-0", "Game 5 · Series tied 2-2", or just "Game 1".',
+	},
+	{
 		n: 720,
 		date: "2026-11-29",
 		text: "Players: the Face Aging choice reads in full on a phone (All players, Fictional only, Real only). Sons and brothers of players who show up in a draft class now look their age on draft day, like the rest of the class, instead of three or four years younger.",

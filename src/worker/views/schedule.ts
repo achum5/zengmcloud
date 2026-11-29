@@ -51,6 +51,7 @@ import {
 	getLiveGate,
 	liveScheduleRow,
 	recordDeltas,
+	unplaySeries,
 } from "../util/liveGameGate.ts";
 
 const processInputs = (params: RouteParams<"schedule">) => {
@@ -186,10 +187,18 @@ export const getUpcoming = async ({
 	const playersRawByTid = Map.groupBy(playersRaw, (p) => p.tid);
 
 	const playoffSeries = await idb.cache.playoffSeries.get(g.get("season"));
+	// (Each series as it stands on screen: a game still being played live
+	// hasn't been won yet.)
 	const roundSeries = playoffSeries
 		? playoffSeries.currentRound === -1 && playoffSeries.playIns
 			? playoffSeries.playIns.flat()
-			: playoffSeries.series[playoffSeries.currentRound]
+			: unplaySeries(playoffSeries.series, liveGate.games.values())[
+					playoffSeries.currentRound
+				]
+		: undefined;
+	// The wins a series in this round takes (a play-in game is one).
+	const numGamesToWinSeries = playoffSeries
+		? helpers.numGamesToWinRound(playoffSeries.currentRound)
 		: undefined;
 
 	// How a team's hurt players stand for a game (see injuryAtGame).
@@ -386,6 +395,8 @@ export const getUpcoming = async ({
 		forceWin?: number | "tie";
 		gid: number;
 		national?: NationalTag;
+		// A playoff game's: the wins its series takes.
+		numGamesToWinSeries?: number;
 		season: number;
 		spread?: number;
 		total?: number;
@@ -404,6 +415,11 @@ export const getUpcoming = async ({
 				forceWin,
 				gid,
 				...(tag ? { national: tag } : {}),
+				...(numGamesToWinSeries !== undefined &&
+				teams[0].playoffs &&
+				teams[1].playoffs
+					? { numGamesToWinSeries }
+					: {}),
 				season: g.get("season"),
 				spread:
 					homeTid >= 0 && awayTid >= 0

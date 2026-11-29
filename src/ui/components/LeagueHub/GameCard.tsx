@@ -10,6 +10,7 @@ import { usePlayerFace } from "../../util/playerFaces.ts";
 import { NationalTag } from "../NationalTag.tsx";
 import { PlayerPicture } from "../PlayerPicture.tsx";
 import { bannerColors, useAllTeamColors } from "../TeamBanner.tsx";
+import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
 
 // A NIGHT'S GAME IN THE HUB, as NBA.com's scoreboard shows one: a card with
@@ -87,24 +88,17 @@ export const Logo = ({
 		/>
 	) : null;
 
-// "SAS leads 3-2", after the game.
-const seriesLine = (game: GameCardGame, abbrevs: [string, string]) => {
+// "Game 5", "SAS leads 3-2": the series after the game.
+const seriesAfter = (game: GameCardGame, abbrevs: [string, string]) => {
 	const [home, away] = game.teams;
-	const toWin = game.numGamesToWinSeries;
-	if (!game.playoffs || !home.playoffs || !away.playoffs || !toWin) {
+	if (!game.playoffs || !home.playoffs || !away.playoffs) {
 		return undefined;
 	}
-	if (toWin <= 1) {
-		return undefined;
-	}
-	const h = home.playoffs.won;
-	const a = away.playoffs.won;
-	const number = `Game ${h + a}`;
-	if (h === a) {
-		return [number, `Series tied ${h}-${a}`];
-	}
-	const [lead, hi, lo] = h > a ? [abbrevs[0], h, a] : [abbrevs[1], a, h];
-	return [number, `${lead} ${hi === toWin ? "wins" : "leads"} ${hi}-${lo}`];
+	return seriesLine({
+		won: [home.playoffs.won, away.playoffs.won],
+		abbrevs,
+		toWin: game.numGamesToWinSeries,
+	});
 };
 
 // A box score line's columns: points, rebounds, assists, then what stood
@@ -400,7 +394,7 @@ export const GameCard = ({
 	const awayBrand = useBrand(away);
 	const winner = getWinner(game.teams);
 	const ot = helpers.overtimeText(game.overtimes, game.numPeriods);
-	const series = seriesLine(game, [homeBrand.abbrev, awayBrand.abbrev]);
+	const series = seriesAfter(game, [homeBrand.abbrev, awayBrand.abbrev]);
 	const line = spreadLine(game.spread, homeBrand.abbrev, awayBrand.abbrev);
 	const boxScore = helpers.leagueUrl([
 		"game_log",
@@ -440,7 +434,7 @@ export const GameCard = ({
 						{/* The series, on a tag hung from the top over the seam. */}
 						{series ? (
 							<div className="lh-gc-series">
-								{series[0]} · {series[1]}
+								{series[1] ? `${series[0]} · ${series[1]}` : series[0]}
 							</div>
 						) : null}
 						<div className="lh-gc-mid">
