@@ -6042,7 +6042,7 @@ describe("a one-game playoff day", () => {
 					games: [finalsGame(h, a, 7700 + h * 10 + a)],
 				});
 				if (
-					/need (?:one|two|three|four)|Game \d+ (?:can end it|is for the title)|finish it in Game \d+|have no more room|win out from here|series to close out|wins from the title/.test(
+					/need (?:one|two|three|four)|Game \d+ (?:can end it|is for the title)|finish it in Game \d+|have no more room|win out from here|series to close out|wins from the title|must win Game \d+ to stay alive|face elimination|one loss from elimination|ends \w+ season/.test(
 						recap,
 					)
 				) {

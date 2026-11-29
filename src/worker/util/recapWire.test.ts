@@ -378,4 +378,22 @@ describe("the wire format", () => {
 		);
 		assert.include(recap, "Knicks: New York faces elimination in Game 6.");
 	});
+
+	test("the side behind in a series has that, not its season record", () => {
+		const g = gameOf(nuggets(), knicks(), {
+			playoffs: true,
+			series: {
+				round: 1,
+				numRounds: 4,
+				bestOf: 7,
+				homeAbbrev: "DEN",
+				awayAbbrev: "NYK",
+				homeWon: 0,
+				awayWon: 0,
+			},
+		});
+		const recap = getAutoRecap(g, { wire: true });
+		assert.include(recap, "Knicks: New York trails the series 1-0.");
+		assert.notMatch(recap, /fell to 6-5|improved to 9-2/);
+	});
 });

@@ -2043,6 +2043,52 @@ export const verifyNight = (
 		}
 	}
 	const blocks = written.split("\n\n");
+	// The top stories: a paragraph of plain prose whose first sentence names
+	// a game's two clubs and its score is about that game, and is held to
+	// its box score as an item is. (The headline and the deck are bold and
+	// italic; the closing sections have titles; "Up next" has no score.)
+	const twoClubs = (g: RecapGame) => [
+		...g.teams.map((t) => t.name),
+		`${Math.max(g.teams[0].pts, g.teams[1].pts)}-${Math.min(g.teams[0].pts, g.teams[1].pts)}`,
+	];
+	// A story's second paragraph (how a one- or two-game night went) names
+	// no score; it is read with the paragraph before it.
+	let story: { game: RecapGame; text: string } | undefined;
+	const flush = () => {
+		if (story) {
+			for (const v of verifyRecap(
+				`**${headerOf(story.game)}**\n\n${story.text}`,
+				story.game,
+			)) {
+				out.push(v);
+			}
+		}
+		story = undefined;
+	};
+	for (const block of blocks) {
+		if (/^(?:### |\*|- )/.test(block)) {
+			flush();
+			continue;
+		}
+		const first = splitSentences(block)[0] ?? "";
+		const game = games.find((g) =>
+			twoClubs(g).every((n) => n !== "" && first.includes(n)),
+		);
+		if (game) {
+			flush();
+			story = { game, text: block };
+		} else if (
+			story &&
+			!/^(?:Up next|Looking ahead|What it sets up|Next time out|The bracket now)\b/.test(
+				block,
+			)
+		) {
+			story.text += `\n\n${block}`;
+		} else {
+			flush();
+		}
+	}
+	flush();
 	for (const block of blocks) {
 		const title = /^### (.+)/.exec(block)?.[1];
 		const lines = block.split("\n").slice(title ? 1 : 0);

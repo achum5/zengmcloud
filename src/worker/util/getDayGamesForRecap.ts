@@ -550,13 +550,15 @@ export const nextSlateAfter = (
 	day: number,
 	games: RecapGameRow[],
 	schedule: readonly ContextScheduleRow[],
+	// The next playoff day instead of the next regular-season one.
+	playoffs = false,
 ): RecapNextSlate | undefined => {
 	const later: { day: number; homeTid: number; awayTid: number }[] = [];
 	for (const g of games) {
 		const home = g.teams[0]?.tid;
 		const away = g.teams[1]?.tid;
 		if (
-			!g.playoffs &&
+			!!g.playoffs === playoffs &&
 			(g.day ?? 0) > day &&
 			home !== undefined &&
 			away !== undefined &&
@@ -881,6 +883,9 @@ export type RecapDayStandings = {
 export type RecapNextSlate = {
 	day: number;
 	games: { homeTid: number; awayTid: number }[];
+	// The clubs by name, for a playoff slate that can hold a club that did
+	// not play tonight (a series won early, waiting on the next round).
+	names?: Record<number, { region: string; name: string }>;
 };
 
 // Which completed games one recap run covers: every completed game this season
@@ -2412,13 +2417,26 @@ export const getAutoRecapsForDay = async ({
 	const standings = playoffs
 		? undefined
 		: await nightStandings(season, day, ctx.allGames);
-	const next = playoffs
-		? undefined
-		: nextSlateAfter(
-				day,
-				ctx.allGames,
-				g.get("phase") === PHASE.REGULAR_SEASON ? ctx.scheduleRows : [],
-			);
+	const phase = g.get("phase");
+	const next = nextSlateAfter(
+		day,
+		ctx.allGames,
+		phase === (playoffs ? PHASE.PLAYOFFS : PHASE.REGULAR_SEASON)
+			? ctx.scheduleRows
+			: [],
+		playoffs,
+	);
+	if (next && playoffs) {
+		next.names = {};
+		for (const x of next.games) {
+			for (const tid of [x.homeTid, x.awayTid]) {
+				const info = await getTeamInfoBySeason(tid, season);
+				if (info) {
+					next.names[tid] = { region: info.region, name: info.name };
+				}
+			}
+		}
+	}
 	const dayRecap = getAutoDayRecap({
 		season,
 		day,

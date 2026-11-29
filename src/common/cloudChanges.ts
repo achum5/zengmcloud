@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 690,
+		date: "2026-11-29",
+		text: "Playoff night recaps are fuller. On a night of four or fewer games every series gets its own paragraph, one- and two-game nights also tell how each game was won, and a new Up next list shows the next games with where each series stands. Title nights give the Finals result and the franchise's title history, and playoff game takeaways give the series instead of the regular-season record.",
+	},
+	{
 		n: 689,
 		date: "2026-11-28",
 		text: "3D game, GPU drawing (in progress): should run smoother on phones. Each frame's game work (where everyone is, their poses) is now done just after the frame before, while the graphics card is still drawing it, instead of both taking turns.",

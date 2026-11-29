@@ -317,6 +317,11 @@ const seriesLines = (
 			`${x.S} still ${vb(x, "leads", "lead")} the series ${mine}-${theirs}.`,
 		);
 	}
+	if (theirs > mine) {
+		return line(
+			`${x.S} ${vb(x, "trails", "trail")} the series ${theirs}-${mine}.`,
+		);
+	}
 	return [];
 };
 
@@ -882,7 +887,8 @@ const recordLine = (
 	rng: Rng,
 ): Line[] => {
 	const r = t.record;
-	if (!r) {
+	// A playoff side's record is its series, and the line above has it.
+	if (!r || game.playoffs) {
 		return [];
 	}
 	if (r.won + r.lost === 1) {

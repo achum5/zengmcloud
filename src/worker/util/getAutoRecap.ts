@@ -1091,8 +1091,10 @@ export const lateGoAhead = (
 	game: RecapGame,
 	shape: Shape,
 	shot: ReturnType<typeof clutchShot>,
+	// A wider final is still decided by it, for a story with room to say so.
+	maxMargin = 3,
 ): { text: string; name: string; what: string; left: string } | undefined => {
-	if ((shot && !shot.tying) || shape.margin > 3 || shape.ot > 0) {
+	if ((shot && !shot.tying) || shape.margin > maxMargin || shape.ot > 0) {
 		return undefined;
 	}
 	const last = game.flow?.lastLead;
@@ -1377,7 +1379,7 @@ export const postseasonContext = (
 							? `${cap(w)} are champions, sweeping the title series ${wAfter}-0.`
 							: `${cap(w)} are champions, taking the title series ${wAfter}-${lBefore}.`,
 						isDecider
-							? `It came down to the last night of the season, and ${theNick(shape.loser)} finish as runners-up.`
+							? `It took all ${wAfter + lBefore} games, and ${theNick(shape.loser)} finish as runners-up.`
 							: seedUpset
 								? `The ${seeded(lSeed)} ${nick(shape.loser)} finish as runners-up to the No. ${wSeed} seed.`
 								: `${cap(theNick(shape.loser))} finish as runners-up.`,

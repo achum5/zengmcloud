@@ -1419,7 +1419,9 @@ export const seriesShapeBeat = (
 		options.push(
 			wWins === lWins
 				? `The series is even, but ${ahead} have outscored ${behind} by ${diff} in it.`
-				: `${cap(ahead)} have outscored ${behind} by ${diff} across the series and still trail it.`,
+				: over
+					? `${cap(ahead)} outscored ${behind} by ${diff} across the series and still lost it.`
+					: `${cap(ahead)} have outscored ${behind} by ${diff} across the series and still trail it.`,
 		);
 	}
 

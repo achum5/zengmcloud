@@ -11,6 +11,7 @@ import {
 	byTheNumbers,
 	milestonesSection,
 	movesSection,
+	playoffUpNext,
 	raceSection,
 	streaksSection,
 	worthWatching,
@@ -808,5 +809,74 @@ describe("the night", () => {
 		assert.isNotEmpty(
 			verifyNight(recap.replace("Nuggets 5", "Nuggets 7"), games, standings),
 		);
+	});
+});
+
+describe("up next in the playoffs", () => {
+	const series = (
+		home: RecapTeam,
+		away: RecapTeam,
+		homeWon: number,
+		awayWon: number,
+		round = 4,
+	) => ({
+		round,
+		numRounds: 4,
+		bestOf: 7,
+		homeAbbrev: home.abbrev,
+		awayAbbrev: away.abbrev,
+		homeWon,
+		awayWon,
+	});
+	const mav = team(
+		1,
+		"Dallas",
+		"Mavericks",
+		110,
+		[],
+		[player({ name: "A B" })],
+	);
+	const heat = team(2, "Miami", "Heat", 100, [], [player({ name: "C D" })]);
+
+	test("where each series stands after tonight, and its next game", () => {
+		// Up 2-1 before tonight, the Mavericks win at home: 3-1, Game 5 next.
+		const g = game(1, mav, heat, {
+			playoffs: true,
+			series: series(mav, heat, 2, 1),
+		});
+		assert.strictEqual(
+			playoffUpNext({ day: 41, games: [{ homeTid: 1, awayTid: 2 }] }, [g]),
+			"### Up next\n- **Heat at Mavericks, Game 5:** The Mavericks lead 3-1 and can win the title.",
+		);
+		// 3-3 after tonight: the winner takes it.
+		const g7 = game(1, mav, heat, {
+			playoffs: true,
+			series: series(mav, heat, 2, 3),
+		});
+		assert.include(
+			playoffUpNext({ day: 41, games: [{ homeTid: 1, awayTid: 2 }] }, [g7])!,
+			"Game 7:** The winner takes the title.",
+		);
+	});
+
+	test("a new round, and nothing after the last game", () => {
+		// The Mavericks close out a Conference Final; the Finals start with a
+		// club that did not play tonight.
+		const g = game(1, mav, heat, {
+			playoffs: true,
+			series: series(mav, heat, 3, 2, 3),
+		});
+		assert.strictEqual(
+			playoffUpNext(
+				{
+					day: 41,
+					games: [{ homeTid: 9, awayTid: 1 }],
+					names: { 9: { region: "Boston", name: "Celtics" } },
+				},
+				[g],
+			),
+			"### Up next\n- **Mavericks at Celtics, Game 1:** The Finals begin.",
+		);
+		assert.isUndefined(playoffUpNext(undefined, [g]));
 	});
 });

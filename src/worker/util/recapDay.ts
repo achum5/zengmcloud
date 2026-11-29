@@ -75,6 +75,7 @@ import {
 	movesSection,
 	raceSection,
 	streaksSection,
+	playoffUpNext,
 	worthWatching,
 } from "./recapNight.ts";
 import { careerNote, raceNote, stretchNote } from "./recapPeople.ts";
@@ -1542,7 +1543,9 @@ const ledeSentence = (s: Story, rng: Rng, night = ""): string => {
 			if (night.includes(sr.round)) {
 				const tail =
 					sr.state === "opener"
-						? ""
+						? /Game 1\b|opener/.test(night)
+							? ""
+							: " in Game 1"
 						: sr.state === "force"
 							? ` to force a Game ${sr.bestOf}`
 							: sr.state === "even"
@@ -2059,6 +2062,31 @@ const contextParts = (
 			if (!/champion/.test(told)) {
 				push(`${W} are champions.`);
 			}
+			const c = s.post?.clinch;
+			if (c && !/\b\d-\d\b|sweep|in \w+ games/.test(told)) {
+				tag = "result";
+				push(
+					c.sweep
+						? `${W} swept the Finals ${c.wAfter}-0.`
+						: `${W} took the Finals ${c.wAfter}-${c.lBefore}.`,
+				);
+			}
+			const th = s.W.titleHistory;
+			if (th && !/franchise history|back-to-back|first since/.test(told)) {
+				tag = "history";
+				if (th.titles.length === 0) {
+					if (th.seasons >= 3) {
+						push("It is the first championship in franchise history.");
+					}
+				} else if (th.titles.at(-1) === th.season - 1) {
+					push("That makes it back-to-back championships.");
+				} else {
+					push(
+						`It is the ${ordinal(th.titles.length + 1)} championship in franchise history, and the first since ${th.titles.at(-1)}.`,
+					);
+				}
+			}
+			tag = "series";
 		} else if (s.kind === "clinch") {
 			const next = s.post!.clinch!.nextRound;
 			const over = `${cap(poss(l))} season is over.`;
@@ -2112,6 +2140,7 @@ const contextParts = (
 	}
 	// What the series needs now, on a night with room to say it.
 	if (sr && s.kind === "series" && stakes) {
+		tag = "stakes";
 		const finals = sr.round === "the Finals";
 		const wNeed = sr.need - sr.wAfter;
 		const lNeed = sr.need - sr.lAfter;
@@ -2125,7 +2154,10 @@ const contextParts = (
 				`${W} are ${numWord(wNeed)} wins from ${finals ? "the title" : "the next round"}; ${l} need ${numWord(lNeed)}.`,
 			);
 		} else if (sr.state === "brink") {
-			push(`${W} can finish it in Game ${sr.gameNo + 1}.`);
+			// (Not after "The Heat must win Game 5 to stay alive": one fact.)
+			if (out.length === 0) {
+				push(`${W} can finish it in Game ${sr.gameNo + 1}.`);
+			}
 		} else if (sr.state === "alive" || sr.state === "cut") {
 			push(`${L} still need ${wins(lNeed)} ${to}.`);
 		}
@@ -2224,14 +2256,6 @@ const contextParts = (
 	}
 	return out;
 };
-
-const contextOf = (
-	s: Story,
-	told: string,
-	rng: Rng,
-	stakes = false,
-	night = "",
-): string[] => contextParts(s, told, rng, stakes, night).map((x) => x.text);
 
 // Who got hurt, the way the wire tells it: one man in a sentence of his own,
 // two of a club's men together. "The Rockets lost two players to injuries:
@@ -2542,6 +2566,29 @@ const groupKey = (s: Story): string =>
 							? "unbeaten"
 							: s.kind;
 
+// Series that stand alike after tonight, as one clause: "Nets, Heat win
+// series openers".
+const seriesClause = (
+	names: string,
+	sr: NonNullable<Story["series"]>,
+	k: string,
+): string | undefined => {
+	const { wAfter: a, lAfter: b } = sr;
+	return k === "opener"
+		? `${names} win series openers`
+		: k === "force"
+			? `${names} force Game ${sr.bestOf}s`
+			: k === "alive"
+				? `${names} stay alive`
+				: k.startsWith("lead")
+					? `${names} take ${a}-${b} series leads`
+					: k.startsWith("even")
+						? `${names} even series at ${a}-${b}`
+						: k.startsWith("cut")
+							? `${names} cut series deficits to ${b}-${a}`
+							: undefined;
+};
+
 // Two or three stories of one kind are one clause: "Kings, Rockets extend
 // win streaks", "Mathis, Murray hit game-winners".
 const groupClause = (ss: Story[]): string | undefined => {
@@ -2555,22 +2602,7 @@ const groupClause = (ss: Story[]): string | undefined => {
 			: `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 	const names = list(ss.map((s) => s.wn));
 	if (key.startsWith("series ")) {
-		const sr = ss[0]!.series!;
-		const { wAfter: a, lAfter: b } = sr;
-		const k = key.slice("series ".length);
-		return k === "opener"
-			? `${names} win series openers`
-			: k === "force"
-				? `${names} force Game ${sr.bestOf}s`
-				: k === "alive"
-					? `${names} stay alive`
-					: k.startsWith("lead")
-						? `${names} take ${a}-${b} series leads`
-						: k.startsWith("even")
-							? `${names} even series at ${a}-${b}`
-							: k.startsWith("cut")
-								? `${names} cut series deficits to ${b}-${a}`
-								: undefined;
+		return seriesClause(names, ss[0]!.series!, key.slice("series ".length));
 	}
 	switch (key) {
 		case "clinch decider":
@@ -2670,6 +2702,23 @@ const nightHeadline = (units: Story[][], themes: Theme[], rng: Rng): string => {
 			return cap(head);
 		}
 	}
+	// Every story the same series news, its stars aside: "Mavericks,
+	// Timberwolves, Nets and Heat win series openers".
+	const k0 = stateKey(lede);
+	if (
+		top.length >= 3 &&
+		k0 !== undefined &&
+		top.every((s) => s.kind === "series" && !s.shot && stateKey(s) === k0)
+	) {
+		const names = `${top
+			.slice(0, -1)
+			.map((s) => s.wn)
+			.join(", ")} and ${top.at(-1)!.wn}`;
+		const head = seriesClause(names, lede.series!, k0);
+		if (head && head.length <= NIGHT_HEAD_MAX) {
+			return cap(head);
+		}
+	}
 	// One story told in full, when a second will not fit beside it.
 	if (units[0]!.length > 1) {
 		const head = unitClause(units[0]!, {});
@@ -2688,6 +2737,8 @@ const storyParagraph = (
 	first: boolean,
 	alone: boolean,
 	night: string,
+	// A night of one or two games: room for what each one meant.
+	big = false,
 ): string => {
 	// Told as the headline has it.
 	if (
@@ -2702,8 +2753,20 @@ const storyParagraph = (
 	if (detail) {
 		para.push(detail);
 	}
-	const ctx = contextOf(s, para.join(" "), rng, alone, night);
-	para.push(...ctx.slice(0, detail ? 1 : first ? 2 : 1));
+	const ctx = contextParts(s, para.join(" "), rng, alone, night);
+	if (big) {
+		// Two things it meant, not one thing twice: "The Heat must win Game
+		// 5 to stay alive. The Mavericks can finish it in Game 5."
+		const tags = new Set<string>();
+		for (const x of ctx) {
+			if (tags.size < 2 && !tags.has(x.tag)) {
+				tags.add(x.tag);
+				para.push(x.text);
+			}
+		}
+	} else {
+		para.push(...ctx.slice(0, first && !detail ? 2 : 1).map((x) => x.text));
+	}
 	// What it settled in the race, and what it was in his career.
 	const race = raceOf(s);
 	if (race && !/clinch|eliminated|first team to/.test(para.join(" "))) {
@@ -2722,6 +2785,55 @@ const storyParagraph = (
 		}
 	}
 	return theyNext(para, [s.w, s.l]);
+};
+
+// How a game went, for a night of one or two games where it is the whole
+// night: the deficit the winners came back from, the run that decided it,
+// the basket that won it, the other side's best and the winners' next man.
+// Each only when the paragraph above did not say it; three at most.
+const turnParagraph = (
+	s: Story,
+	rng: Rng,
+	said: string,
+): string | undefined => {
+	const out: string[] = [];
+	const told = (re: RegExp) => re.test(said) || re.test(out.join(" "));
+	if (
+		s.comeback >= 10 &&
+		!told(/came back|rall(?:y|ied)|points? down|deficit|trailed|from \d+ down/)
+	) {
+		out.push(`${cap(s.w)} came back from ${s.comeback} points down.`);
+	}
+	const how = howWon(s, rng);
+	if (how && !told(/\brun\b|quarter|scored the last|of the last/)) {
+		out.push(`${cap(s.w)} ${how}.`);
+	}
+	if (s.shot && !told(/won it|buzzer|go-ahead|seconds? left/)) {
+		out.push(`${s.shot.name} won it with ${shotWhat(s.shot)}.`);
+	} else if (s.late && !told(/go-ahead/)) {
+		out.push(
+			`${s.late.name} ${shotVerb(s.late.what)} the go-ahead ${s.late.what} with ${s.late.left} left.`,
+		);
+	} else if (!s.shot && !s.late) {
+		const lead = lateGoAhead(s.game, s.shape, undefined, 10);
+		if (lead && !told(/for good|go-ahead/)) {
+			out.push(
+				`${cap(poss(lead.name))} ${lead.what} with ${lead.left} left put ${s.w} ahead for good.`,
+			);
+		}
+	}
+	// The winners' next man, then the other side's best: a "Reggie Crowder
+	// also scored 23" after a line about the losers read as theirs.
+	const second =
+		out.length < 2 ? secondMan(s, `${said} ${out.join(" ")}`, rng) : undefined;
+	if (second) {
+		out.push(second);
+	}
+	const lTop = [...s.L.players].sort((a, b) => b.pts - a.pts)[0];
+	if (lTop && lTop.pts >= 15 && !said.includes(lTop.name) && out.length < 4) {
+		out.push(`${lTop.name} led ${s.l} with ${lineOf(lTop)}.`);
+	}
+	return out.length > 0 ? theyNext(out, [s.w, s.l]) : undefined;
 };
 
 // What a result settled in the race - the winners' clinch, or the losers'
@@ -2787,7 +2899,11 @@ export const writeDayRecap = (input: AutoDayRecapInput, rng: Rng): string => {
 	// The night's top stories: its biggest that are stories of their own -
 	// or, on a night with none, its biggest game. They head it and get a
 	// paragraph each, in the headline's order.
-	let top = stories.filter(isStory).slice(0, MAX_TOP);
+	// A night of one or two games is told in full; a playoff night of four
+	// or fewer gives every series a paragraph.
+	const big = stories.length <= 2;
+	const maxTop = playoffs && stories.length <= 4 ? 4 : MAX_TOP;
+	let top = stories.filter(isStory).slice(0, maxTop);
 	if (top.length === 0) {
 		top = [stories[0]!];
 	}
@@ -2818,12 +2934,24 @@ export const writeDayRecap = (input: AutoDayRecapInput, rng: Rng): string => {
 	const paragraphs: string[] = [];
 	let night = "";
 	for (const [i, s] of top.entries()) {
-		let text = storyParagraph(s, rng, i === 0, stories.length === 1, night);
+		let text = storyParagraph(
+			s,
+			rng,
+			i === 0,
+			stories.length === 1,
+			night,
+			big,
+		);
 		if (i === 0 && themeText && (themeInLede || rest.length === 0)) {
 			text += ` ${themeText}`;
 		}
 		night += ` ${text}`;
 		paragraphs.push(text);
+		const turn = big ? turnParagraph(s, rng, `${headline} ${text}`) : undefined;
+		if (turn) {
+			night += ` ${turn}`;
+			paragraphs.push(turn);
+		}
 	}
 
 	// Every other game, a line in a list, biggest story first.
@@ -2887,10 +3015,7 @@ export const writeDayRecap = (input: AutoDayRecapInput, rng: Rng): string => {
 		items.push(`- ${cap(`${naturalList(clauses)}.`)}`);
 	}
 	const intro = themeText && !themeInLede ? themeText : undefined;
-	if (items.length === 1 && !intro) {
-		// (One game left: a paragraph of its own, not a list of one.)
-		paragraphs.push(items[0]!.replace(/^- /, ""));
-	} else if (items.length > 0) {
+	if (items.length > 0) {
 		paragraphs.push(
 			[`### Around the league`, ...(intro ? [intro] : []), ...items].join("\n"),
 		);
@@ -2931,7 +3056,10 @@ export const writeDayRecap = (input: AutoDayRecapInput, rng: Rng): string => {
 		saidTids: new Set(),
 		saidPlayers: new Set(),
 	};
-	if (playoffs) {
+	const upNext = playoffs ? playoffUpNext(input.next, games) : undefined;
+	if (upNext) {
+		paragraphs.push(upNext);
+	} else if (playoffs) {
 		const bracket = dayBracketWatch(dayCtx, rng);
 		if (
 			bracket &&

@@ -1009,3 +1009,95 @@ export const worthWatching = (
 		best.text ? `- **${best.head}:** ${best.text}` : `- **${best.head}**`,
 	]);
 };
+
+// ------------------------------------------------------- UP NEXT (PLAYOFFS)
+
+const roundTitle = (round: number, numRounds: number): string =>
+	round === numRounds
+		? "the Finals"
+		: round === numRounds - 1
+			? "the Conference Finals"
+			: round === numRounds - 2
+				? "the Conference Semifinals"
+				: round === 1
+					? "the First Round"
+					: `Round ${round}`;
+
+// The next playoff day's games, each with where its series stands after
+// tonight: "Heat at Mavericks, Game 5: The Mavericks lead 3-1 and can win
+// the title." A series that did not play tonight is a new one, a round on.
+export const playoffUpNext = (
+	next: RecapNextSlate | undefined,
+	games: RecapGame[],
+): string | undefined => {
+	if (!next || next.games.length === 0) {
+		return undefined;
+	}
+	const played = games.filter((g) => g.series && !g.allStar);
+	if (played.length === 0 || played.length !== games.length) {
+		return undefined;
+	}
+	const nameOf = (tid: number): string | undefined => {
+		for (const g of played) {
+			for (const t of g.teams) {
+				if (t.tid === tid && t.name) {
+					return t.name;
+				}
+			}
+		}
+		return next.names?.[tid]?.name || undefined;
+	};
+	const lastRound = Math.max(...played.map((g) => g.series!.round));
+	const lines: string[] = [];
+	for (const x of next.games) {
+		const home = nameOf(x.homeTid);
+		const away = nameOf(x.awayTid);
+		if (!home || !away) {
+			return undefined;
+		}
+		const g = played.find((y) =>
+			[x.homeTid, x.awayTid].every((tid) => y.teams.some((t) => t.tid === tid)),
+		);
+		if (!g) {
+			// A new series: the round after tonight's.
+			const s0 = played[0]!.series!;
+			if (lastRound >= s0.numRounds) {
+				return undefined;
+			}
+			lines.push(
+				`- **${away} at ${home}, Game 1:** ${cap(roundTitle(lastRound + 1, s0.numRounds))} begin.`,
+			);
+			continue;
+		}
+		const s = g.series!;
+		const wins = (tid: number) => {
+			const t = g.teams.find((y) => y.tid === tid)!;
+			const before = t.abbrev === s.homeAbbrev ? s.homeWon : s.awayWon;
+			return before + (g.winnerTid === tid ? 1 : 0);
+		};
+		const h = wins(x.homeTid);
+		const a = wins(x.awayTid);
+		const need = Math.floor((s.bestOf ?? 7) / 2) + 1;
+		if (h >= need || a >= need) {
+			continue;
+		}
+		const finals = s.round === s.numRounds;
+		const gameNo = h + a + 1;
+		const [lead, trail, leader] = h >= a ? [h, a, home] : [a, h, away];
+		const text =
+			lead === trail
+				? lead === need - 1
+					? finals
+						? "The winner takes the title."
+						: `The winner reaches ${roundTitle(s.round + 1, s.numRounds)}.`
+					: `The series is tied ${lead}-${trail}.`
+				: lead === need - 1
+					? `The ${leader} lead ${lead}-${trail} and can ${finals ? "win the title" : "close it out"}.`
+					: `The ${leader} lead ${lead}-${trail}.`;
+		lines.push(`- **${away} at ${home}, Game ${gameNo}:** ${text}`);
+	}
+	if (lines.length === 0) {
+		return undefined;
+	}
+	return section("Up next", lines);
+};
