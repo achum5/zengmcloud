@@ -15,6 +15,18 @@ import {
 } from "../../util/romanNumerals.ts";
 import { generateFace } from "../../util/face.ts";
 import { randInt, choice } from "../../../common/random.ts";
+import { PLAYER } from "../../../common/constants.ts";
+
+// The age a relative's new face is drawn at. A son or brother is usually made
+// as a draft prospect, in a class drawn up to three years ahead, and a face
+// does not age while it waits in the pool (see catchUpFace) - so it is drawn
+// at his age on draft day, like the rest of his class, not his age today.
+export const relativeFaceAge = (p: {
+	tid: number;
+	born: { year: number };
+	draft: { year: number };
+}) =>
+	(p.tid === PLAYER.UNDRAFTED ? p.draft.year : g.get("season")) - p.born.year;
 
 const parseLastName = (lastName: string): [string, number | undefined] => {
 	const parts = lastName.split(" ");
@@ -149,7 +161,7 @@ const makeSimilar = async (existingRelative: Player, newRelative: Player) => {
 		// age-aware faces are for.
 		newRelative.face = generateFace({
 			relative,
-			age: g.get("season") - newRelative.born.year,
+			age: relativeFaceAge(newRelative),
 			pid: newRelative.pid,
 		});
 	}
@@ -168,7 +180,7 @@ const applyNewCountry = async (p: Player, relative: Player) => {
 		// Generate new name and face
 		p.face = generateFace({
 			race,
-			age: g.get("season") - p.born.year,
+			age: relativeFaceAge(p),
 			pid: p.pid,
 		});
 	}

@@ -322,8 +322,8 @@ export const DangerZone = ({ autoSave, smartCpu }: View<"dangerZone">) => {
 							value={faceAgingScope}
 						>
 							<option value="all">All players</option>
-							<option value="fictional">Fictional players only</option>
-							<option value="real">Real players only</option>
+							<option value="fictional">Fictional only</option>
+							<option value="real">Real only</option>
 						</select>
 						<button
 							type="button"

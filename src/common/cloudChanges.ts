@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 720,
+		date: "2026-11-29",
+		text: "Players: the Face Aging choice reads in full on a phone (All players, Fictional only, Real only). Sons and brothers of players who show up in a draft class now look their age on draft day, like the rest of the class, instead of three or four years younger.",
+	},
+	{
 		n: 719,
 		date: "2026-11-29",
 		text: "NBA calendar: back to going from one night of games to the next. Dates with no games (Thanksgiving, Christmas Eve, the All-Star break, days off in the playoffs) are skipped again instead of being days of their own, and injuries still go down by every day in between, so the 23rd to the 25th takes two days off.",

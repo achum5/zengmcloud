@@ -2,8 +2,9 @@ import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
 import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import { player } from "../index.ts";
-import { makeBrother, makeSon } from "./addRelatives.ts";
+import { makeBrother, makeSon, relativeFaceAge } from "./addRelatives.ts";
 import { idb } from "../../db/index.ts";
+import { g } from "../../util/index.ts";
 import type { Relative } from "../../../common/types.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { range } from "../../../common/utils.ts";
@@ -455,6 +456,35 @@ describe("makeSon", () => {
 		assert.deepStrictEqual(
 			father.relatives.map((relative) => relative.pid).sort(),
 			[son2.pid, otherSon.pid],
+		);
+	});
+});
+
+describe("relativeFaceAge", () => {
+	// A class is drawn up to three years ahead and its faces are built for
+	// draft day; a son or brother added to it has to match.
+	test("a draft prospect's face is drawn at his age on draft day", () => {
+		resetG();
+		const draftYear = g.get("season") + 3;
+		assert.strictEqual(
+			relativeFaceAge({
+				tid: PLAYER.UNDRAFTED,
+				born: { year: draftYear - 20 },
+				draft: { year: draftYear },
+			}),
+			20,
+		);
+	});
+
+	test("anyone else's is drawn at his age now", () => {
+		resetG();
+		assert.strictEqual(
+			relativeFaceAge({
+				tid: 0,
+				born: { year: g.get("season") - 27 },
+				draft: { year: g.get("season") - 6 },
+			}),
+			27,
 		);
 	});
 });

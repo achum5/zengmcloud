@@ -1500,7 +1500,9 @@ export const settings: Setting[] = (
 			customForm: ({ disabled, handleChange, id, inputStyle, state }) => {
 				const on = state.faceAging === "true";
 				return (
-					<div style={inputStyle}>
+					// A little wider than the usual 150px, so the choice reads in
+					// full on a phone.
+					<div style={{ ...inputStyle, maxWidth: 170 }}>
 						<div
 							className="form-check form-switch"
 							title={on ? "Enabled" : "Disabled"}
@@ -1524,8 +1526,8 @@ export const settings: Setting[] = (
 							value={state.faceAgingPlayers}
 						>
 							<option value="all">All players</option>
-							<option value="fictional">Fictional players only</option>
-							<option value="real">Real players only</option>
+							<option value="fictional">Fictional only</option>
+							<option value="real">Real only</option>
 						</select>
 					</div>
 				);
