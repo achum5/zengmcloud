@@ -5424,6 +5424,10 @@ const RUN_GAITS = new Set<AnimName>(["jog", "run", "sprint", "dribble"]);
 // before as he eases out of it (as much as each is a stride: none of a
 // move that is not), and as his steps take over his legs from his move's
 // and give them back (`ease`).
+//
+// And down in his legs as hard as he gets going, pulls up or cuts - his
+// knees bent under him over the feet he plants (see sunk): not stopped dead
+// from a run, or set off, at the height he runs at.
 const ridingOf = (
 	st: PlayerState,
 	ease: number,
@@ -5438,8 +5442,33 @@ const ridingOf = (
 	if (a + b <= 0 || ease <= 0) {
 		return undefined;
 	}
-	return [((now ?? 0) * a + (was ?? 0) * b) / (a + b), (a + b) * ease];
+	return [
+		((now ?? 0) * a + (was ?? 0) * b) / (a + b) - sunk(st.over),
+		(a + b) * ease,
+	];
 };
+// HOW FAR DOWN IN HIS LEGS (feet, a typical man's) for all of him tipped
+// over his feet (see tipAt) - pulling up, SINK_BRAKE a degree he is tipped
+// back; getting going, SINK_GO a degree tipped on; cutting, SINK_TURN a
+// degree tipped in - SINK_MOST at the most. As men do: braking hard, their
+// hips come down a third to half a foot over the last steps, knees bent
+// 60 to 90 degrees; setting off, low over the first; planting to cut, down
+// over the plant. (Dos'Santos et al. 2018, Harper et al. 2022.)
+const SINK_BRAKE = 0.045;
+const SINK_GO = 0.02;
+const SINK_TURN = 0.025;
+const SINK_MOST = 0.5;
+// (And his chest on out over his knees so many degrees a foot he is down.)
+const SINK_LEAN = 25;
+export const sunk = (over: readonly [number, number] | undefined): number =>
+	over
+		? Math.min(
+				SINK_MOST,
+				SINK_BRAKE * Math.max(0, -over[0]) +
+					SINK_GO * Math.max(0, over[0]) +
+					SINK_TURN * Math.abs(over[1]),
+			)
+		: 0;
 // (And how much lower than now his hips ride as each foot swinging through
 // comes down, and as it came up - on his stride's beat, `beat` (its right
 // foot down at the first, a stride the second long, ms): his legs reach for
@@ -9010,12 +9039,16 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			...(p.lifted ? { lifted: bodySpot(st, p.lifted) } : {}),
 		};
 	}) as [FootAt, FootAt];
+	const h = hipsOver(
+		q,
+		feetAt,
+		st.ride ? (HIPS_RUN[st.anim] ?? 0) * clamp01(st.ride[1]) : 0,
+	);
+	// (Down in his legs, his chest on out over his knees - see sunk.)
+	const sink = st.ride ? sunk(st.over) * clamp01(st.ride[1]) : 0;
 	return {
-		...hipsOver(
-			q,
-			feetAt,
-			st.ride ? (HIPS_RUN[st.anim] ?? 0) * clamp01(st.ride[1]) : 0,
-		),
+		...h,
+		...(sink > 0 ? { lean: h.lean + SINK_LEAN * sink } : {}),
 		feetAt,
 		...(st.ride ? { hips: st.ride } : {}),
 	};

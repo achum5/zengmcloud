@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { hipsOver } from "./evaluate.ts";
+import { hipsOver, sunk } from "./evaluate.ts";
 import { type FootAt, poseAt } from "./poses.ts";
 
 // Running on steps of his own, his hips turn with his legs (see hipsOver):
@@ -39,4 +39,21 @@ test("never turned past how far a body turns", () => {
 		const legs = hipsOver(q, [foot(far, swing), foot(far)], 9).legs;
 		assert.isBelow(Math.abs(legs), 55);
 	}
+});
+
+// Pulling up hard he sits down into his legs - more than setting off, and
+// planting to cut, down over the plant - never more than half a foot.
+test("down in his legs as hard as he brakes, sets off or cuts", () => {
+	assert.strictEqual(sunk(undefined), 0);
+	assert.strictEqual(sunk([0, 0]), 0);
+	const brake = sunk([-8, 0]);
+	const go = sunk([8, 0]);
+	const cut = sunk([0, 8]);
+	assert.isAbove(brake, 0.3);
+	assert.isBelow(brake, 0.5);
+	assert.isAbove(go, 0.1);
+	assert.isBelow(go, brake);
+	assert.closeTo(sunk([0, -8]), cut, 1e-9);
+	assert.isAbove(cut, 0.1);
+	assert.isAtMost(sunk([-30, 30]), 0.5);
 });
