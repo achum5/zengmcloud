@@ -26,6 +26,7 @@ import {
 	noticeLiveResult,
 } from "./liveWatchGate.ts";
 import { PHASE } from "../../../common/constants.ts";
+import { isOffDay } from "../../../common/specialGames.ts";
 import { initUILocalGames } from "../../util/initUILocalGames.ts";
 import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts";
 import {
@@ -679,6 +680,11 @@ export const guardDayContiguity = async (
 	const missingDays = new Set<number>();
 	for (const row of scheduleRows) {
 		if (typeof row.day !== "number" || row.day >= minDay) {
+			continue;
+		}
+		// A row left for a date with no games (season/offDays.ts) has nothing
+		// to arrive: the sim skips it.
+		if (isOffDay(row.homeTid, row.awayTid)) {
 			continue;
 		}
 		// Satisfied by this very changeset (a multi-day sim ships several days

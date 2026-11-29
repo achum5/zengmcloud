@@ -325,19 +325,17 @@ const DatedStrip = ({
 									<Mine night={night} />
 								</>
 							);
-							// (A day still to come with no games is a day to open too.)
-							const simTime = night ? simTimes.date(d) : undefined;
-							return night ? (
+							const simTime =
+								night && night.numGames > 0 ? simTimes.date(d) : undefined;
+							return night && night.numGames > 0 ? (
 								<a
 									key={d}
-									className={clsx(
-										"lh-week-day",
-										night.numGames === 0 && "lh-week-off",
-										simTime && "sim-time-day",
-										{ selected, today },
-									)}
+									className={clsx("lh-week-day", simTime && "sim-time-day", {
+										selected,
+										today,
+									})}
 									href={dayUrl(season, night.day)}
-									title={night.numGames > 0 ? nightTitle(night) : "No games"}
+									title={nightTitle(night)}
 									data-sim-time={simTime}
 								>
 									{inner}

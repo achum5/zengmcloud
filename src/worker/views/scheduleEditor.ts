@@ -43,8 +43,8 @@ export const formatScheduleForEditor = (
 						winner === 0 ? homeTid : winner === 1 ? awayTid : undefined,
 				};
 			}),
-		// (Days with no games - season/offDays.ts - aren't edited. Saving an
-		// edited schedule leaves them out.)
+		// (Rows left for dates with no games - season/offDays.ts - aren't
+		// edited. Saving an edited schedule leaves them out.)
 		...scheduleRaw
 			.filter((game) => !isOffDay(game.homeTid, game.awayTid))
 			.map((game) => {

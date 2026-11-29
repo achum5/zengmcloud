@@ -24,7 +24,8 @@ export const storedClassicDays = () => {
 };
 
 // The date of this season's last day whose end of day was counted: a night
-// with games, or a day without (season/offDays.ts).
+// with games, or a day without lived in a season built with those
+// (season/offDays.ts).
 export const countedThrough = () => {
 	const last = g.get("lastDailyCountdownDay");
 	return last?.season === g.get("season") ? last.date : undefined;

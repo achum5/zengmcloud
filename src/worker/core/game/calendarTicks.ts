@@ -234,8 +234,9 @@ export const ticksBetween = (
 ) => Math.max(0, ticksAt(clock, to) - ticksAt(clock, from));
 
 // The latest day before this one whose end of day has been counted this
-// season: its last night with games, or a later day with none
-// (season/offDays.ts) - `countedThrough`, the date of the last day counted.
+// season: its last night with games, or a later day with none lived in a
+// season built with those (season/offDays.ts) - `countedThrough`, the date
+// of the last day counted.
 const nightBefore = (
 	games: readonly ClockGame[],
 	season: number,
@@ -284,7 +285,7 @@ export const nightTick = ({
 	phase: number;
 	// The season's classic days (see countClassicDays), if known.
 	classicDays: number | undefined;
-	// A day with no games (season/offDays.ts): its date.
+	// A day with no games lived on its own (season/offDays.ts): its date.
 	date?: string;
 	// The date of the last day counted this season (see nightBefore).
 	countedThrough?: string;

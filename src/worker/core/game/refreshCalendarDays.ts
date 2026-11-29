@@ -1,6 +1,7 @@
 import { PLAYER } from "../../../common/constants.ts";
 import { addDays, daysBetween } from "../../../common/calendarDates.ts";
 import { sameGamesOut } from "../../../common/gamesOut.ts";
+import { isOffDay } from "../../../common/specialGames.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { type CalendarClock, daysOut } from "./calendarTicks.ts";
@@ -19,12 +20,12 @@ import { type GamesOutCounter, loadGamesOut } from "./injuryGamesOut.ts";
 // clock starts; cleared when a season has no calendar.
 //
 // The days count from the day before the next night the game will play - the
-// day it shows as today. That's the night just played, except in a season
-// made before every date was a day (season/offDays.ts), which skips a date
-// with no games (Christmas Eve, the All-Star break, a rest day in the
-// playoffs): after the 23rd the game shows the 25th, so the days count from
-// the 24th. The skipped days are counted when the next night's countdown
-// runs, so the night he's back is the same either way.
+// day it shows as today. That's the night just played, except across a date
+// with no games, which the game skips (Christmas Eve, the All-Star break, a
+// rest day in the playoffs - season/offDays.ts): after the 23rd the game
+// shows the 25th, so the days count from the 24th. The skipped days are
+// counted when the next night's countdown runs, so the night he's back is
+// the same either way.
 
 // What a player's days left are counted on.
 export type DayCount = {
@@ -38,18 +39,24 @@ export type DayCount = {
 };
 
 // The day before the next night with anything on it, when that's after
-// tonight; else tonight.
+// tonight; else tonight. (A row left for a date with no games - offDays.ts -
+// isn't a night.)
 export const countFrom = (
 	tonight: string,
-	schedule: readonly { date?: string }[],
+	schedule: readonly { date?: string; homeTid?: number; awayTid?: number }[],
 ) => {
 	if (tonight === "") {
 		return tonight;
 	}
 	let next: string | undefined;
-	for (const { date } of schedule) {
+	for (const { date, homeTid, awayTid } of schedule) {
 		if (
 			date !== undefined &&
+			!(
+				homeTid !== undefined &&
+				awayTid !== undefined &&
+				isOffDay(homeTid, awayTid)
+			) &&
 			date > tonight &&
 			(next === undefined || date < next)
 		) {
@@ -65,12 +72,24 @@ export const countFrom = (
 // day before it). A hurt player's days left that night are his days left now
 // less these (see injuryAtGame). `lastNight`: getInjuryClock's.
 export const calendarDaysUntil = (
-	schedule: readonly { gid: number; date?: string }[],
+	schedule: readonly {
+		gid: number;
+		date?: string;
+		homeTid?: number;
+		awayTid?: number;
+	}[],
 	lastNight: string | undefined,
 ) => {
 	let from: string | undefined;
 	if (lastNight === undefined) {
-		for (const { date } of schedule) {
+		for (const { date, homeTid, awayTid } of schedule) {
+			if (
+				homeTid !== undefined &&
+				awayTid !== undefined &&
+				isOffDay(homeTid, awayTid)
+			) {
+				continue;
+			}
 			if (date !== undefined && (from === undefined || date < from)) {
 				from = date;
 			}

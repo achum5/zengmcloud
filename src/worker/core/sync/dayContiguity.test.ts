@@ -87,8 +87,8 @@ describe("guardDayContiguity", () => {
 		assert.strictEqual(resyncMarks, 0);
 	});
 
-	// A day with no game on it (season/offDays.ts, the trade deadline) is
-	// lived by deleting its row - shipped in the same changeset as the next
+	// A day with no game on it (the trade deadline, a date with no games
+	// left over - season/offDays.ts) is lived by deleting its row - shipped in the same changeset as the next
 	// day's games by a multi-day sim.
 	test("a no-game day deleted by the same changeset is not missing", async () => {
 		await resetCache({});
@@ -108,13 +108,13 @@ describe("guardDayContiguity", () => {
 		assert.strictEqual(resyncMarks, 0);
 	});
 
-	test("a no-game day not lived yet still refuses the next day's games", async () => {
+	test("a trade deadline not lived yet still refuses the next day's games", async () => {
 		await resetCache({});
 		await idb.cache.schedule.add({
 			gid: 115,
 			day: 11,
-			homeTid: -4,
-			awayTid: -4,
+			homeTid: -3,
+			awayTid: -3,
 		} as any);
 		let refused = false;
 		try {
@@ -123,6 +123,21 @@ describe("guardDayContiguity", () => {
 			refused = true;
 		}
 		assert.isTrue(refused);
+	});
+
+	// The sim skips dates with no games again: a row left for one has
+	// nothing to wait for.
+	test("a date with no games left on the schedule is not missing", async () => {
+		await resetCache({});
+		await idb.cache.schedule.add({
+			gid: 115,
+			day: 11,
+			homeTid: -4,
+			awayTid: -4,
+		} as any);
+		await idb.cache.schedule.add(scheduleRow(120, 12) as any);
+		await guardDayContiguity({ changes: [gameFor(120, 12)] });
+		assert.strictEqual(resyncMarks, 0);
 	});
 
 	// A schedule row whose game this device already HAS is a phantom row (the

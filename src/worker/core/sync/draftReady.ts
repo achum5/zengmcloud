@@ -132,9 +132,8 @@ export const stopStep = (stop: SimStopPoint): number => {
 // other day of the season is. So a stop is left to the room's ordinary sim
 // when:
 //
-//   - it is a day stop with games on it. The trade deadline and an empty day
-//     on the calendar play no games, so there is nothing to wait for: those
-//     are crossed here, at once, as before.
+//   - it is a day stop. The trade deadline plays no games, so there is
+//     nothing to wait for: it is crossed here, at once, as before.
 //   - the room's timer is running: a next sim time is published and not long
 //     overdue (the same grace the header countdown gets before it hides - see
 //     ui/util/autoPlayCountdownVisible.ts). With no timer there is no
@@ -151,7 +150,6 @@ export const timerCrossesStop = (
 	now: number = Date.now(),
 ): boolean =>
 	stop.kind === "day" &&
-	!stop.noGames &&
 	nextRunAt !== undefined &&
 	now < nextRunAt + TIMER_OVERDUE_GRACE_MS;
 

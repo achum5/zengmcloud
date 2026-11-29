@@ -54,8 +54,10 @@ export const isTradeDeadlineGame = (game: ScheduleGame | undefined) =>
 export const getTradeDeadlineGame = async (): Promise<
 	ScheduleGame | undefined
 > => {
-	const schedule = await idb.cache.schedule.getAll();
-	const first = schedule[0];
+	// (Not a row left for a date with no games - season/offDays.ts.)
+	const first = (await idb.cache.schedule.getAll()).find(
+		(game) => !isOffDay(game.homeTid, game.awayTid),
+	);
 	return isTradeDeadlineGame(first) ? first : undefined;
 };
 
@@ -71,13 +73,10 @@ export const getTradeDeadlineGame = async (): Promise<
 // that increases through the season - see stopStep in draftReady.ts. Without
 // it every stop in a season shared one step, and readying up for the first one
 // counted as readying up for all of them.
-//
-// noGames: the day has no games on it (an empty date on the NBA calendar), so
-// crossing it plays nothing - like the deadline, which never has any.
 export type SimStopPoint =
 	| { kind: "deadline"; gid: number; day: number | undefined }
 	// date: its night, on the NBA calendar.
-	| { kind: "day"; day: number; date?: string; noGames?: boolean };
+	| { kind: "day"; day: number; date?: string };
 
 // How a stop is named to people: "Trade deadline", "Dec 15", "Day 15".
 export const simStopLabel = (stop: SimStopPoint) =>
@@ -89,7 +88,7 @@ export const simStopLabel = (stop: SimStopPoint) =>
 
 // The last night played this season, on the NBA calendar (where a date stop
 // stands: common/simStopDays.ts) - or a later day with no games already
-// lived (season/offDays.ts).
+// lived, in a season built with those (season/offDays.ts).
 export const lastNightPlayed = async () => {
 	const season = g.get("season");
 	let last: string | undefined = countedThrough();
@@ -113,7 +112,10 @@ export const getPendingSimStop = async (): Promise<
 		return undefined;
 	}
 
-	const schedule = await idb.cache.schedule.getAll();
+	// (Not a row left for a date with no games - season/offDays.ts.)
+	const schedule = (await idb.cache.schedule.getAll()).filter(
+		(game) => !isOffDay(game.homeTid, game.awayTid),
+	);
 	const first = schedule[0];
 	if (!first) {
 		return undefined;
@@ -135,24 +137,10 @@ export const getPendingSimStop = async (): Promise<
 		return undefined;
 	}
 
-	// A day's rows sit together at the head of the schedule (it is read back in
-	// the order it is played), so the first row of another day ends the look.
-	let noGames = true;
-	for (const game of schedule) {
-		if (game.day !== first.day) {
-			break;
-		}
-		if (!isOffDay(game.homeTid, game.awayTid)) {
-			noGames = false;
-			break;
-		}
-	}
-
 	return {
 		kind: "day",
 		day: first.day!,
 		...(first.date !== undefined ? { date: first.date } : {}),
-		...(noGames ? { noGames: true } : {}),
 	};
 };
 

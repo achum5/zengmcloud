@@ -1,4 +1,4 @@
-import { league, season, team } from "../index.ts";
+import { season, team } from "../index.ts";
 import { saveClassicDays } from "../game/saveClassicDays.ts";
 import { refreshCalendarDaysForNewSeason } from "../game/refreshCalendarDays.ts";
 import { tradableOnForNewSeason } from "../game/tradableOn.ts";
@@ -27,7 +27,6 @@ import { smartBrainOn } from "../realisticFrontOffice/isOn.ts";
 import { calendarOn } from "../season/newCalendarSchedule.ts";
 import { marqueeDraw } from "../season/marqueeDraw.ts";
 import { saveRivals } from "../season/rivalries.ts";
-import { withOffDays } from "../season/offDays.ts";
 
 class GameHasYourTeamCache {
 	cache: Record<number, boolean> = {};
@@ -197,15 +196,13 @@ const newPhaseRegularSeason = async (
 			console.error("Could not rate the teams' draw", error);
 		}
 	}
-	const built = season.newCalendarSchedule(teams, undefined, marquee);
-	const { classicDays, rivals } = built;
-	let { tids, dates } = built;
-	if (dates !== undefined) {
-		// Every date from opening night to the last night is a day
-		// (offDays.ts).
-		({ tids, dates } = withOffDays(tids, dates));
-		await league.setGameAttributes({ calendarOffDays: g.get("season") });
-	}
+	// (A sim day is a night with games: a date with none is skipped, its
+	// days counted at the next night - calendarTicks.ts.)
+	const { tids, dates, classicDays, rivals } = season.newCalendarSchedule(
+		teams,
+		undefined,
+		marquee,
+	);
 	await season.setSchedule(tids, dates);
 	if (classicDays !== undefined) {
 		await saveClassicDays(classicDays);

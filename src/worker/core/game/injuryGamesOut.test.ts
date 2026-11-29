@@ -199,6 +199,15 @@ describe("days left after a skipped date", () => {
 			countFrom("2025-12-23", [row(0, 1, "2025-12-25")]),
 			"2025-12-24",
 		);
+		// A row left for Christmas Eve, from a season built with one, isn't a
+		// night: the 25th is still next.
+		assert.strictEqual(
+			countFrom("2025-12-23", [
+				row(-4, -4, "2025-12-24"),
+				row(0, 1, "2025-12-25"),
+			]),
+			"2025-12-24",
+		);
 		assert.strictEqual(
 			countFrom("2025-12-23", [row(-4, -4, "2025-12-24")]),
 			"2025-12-23",

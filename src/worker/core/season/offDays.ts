@@ -1,73 +1,29 @@
-import { addDays, daysBetween } from "../../../common/calendarDates.ts";
-import { OFF_DAY_TIDS } from "../../../common/specialGames.ts";
-import { g } from "../../util/index.ts";
+import { isOffDay } from "../../../common/specialGames.ts";
+import { idb } from "../../db/index.ts";
 
-// EVERY DATE IS A DAY. On the NBA calendar a sim day used to be a night with
-// games, so a date with none anywhere - Election Day, Christmas Eve, the
-// All-Star break, the nights between playoff games - never happened: the
-// league went from Monday straight to Wednesday. Now each such date is a row
-// of the schedule of its own (OFF_DAY_TIDS, like the trade deadline's), so
-// the sim lands on it like any other day: it's today on every page, its end
-// of day counts (injuries heal, front offices deal), and the next day is the
-// day after.
+// DATES WITH NO GAMES ARE SKIPPED. On the NBA calendar a sim day is a night
+// with games: the league goes from Monday's games straight to Wednesday's,
+// and Tuesday's days are counted at Wednesday's countdown (calendarTicks.ts),
+// so an injury heals by every date passed all the same.
 //
-// A season gets them from its schedule's first build (calendarOffDays): one
-// started before there were any keeps skipping empty dates to its end.
+// For a few days (from change 561, Nov 24 2026) a season was built with a
+// schedule row for each empty date (OFF_DAY_TIDS), lived as a day of its
+// own. A season built then still has them: they're left out of every read
+// of the schedule (getSchedule, the date the league is on, the days left),
+// and the sim deletes them before it plays a night, riding that night's
+// changeset to every device in a shared league.
 
-// This season was built with its empty dates in it.
-export const offDaysThisSeason = () =>
-	g.get("calendarOffDays") === g.get("season");
+// The rows of the schedule that are a date with no games.
+export const leftoverOffDays = async () =>
+	(await idb.cache.schedule.getAll()).filter((game) =>
+		isOffDay(game.homeTid, game.awayTid),
+	);
 
-// A dated schedule (in date order) with a row for each date between its
-// first and last with nothing on it.
-export const withOffDays = (
-	tids: [number, number][],
-	dates: string[],
-): { tids: [number, number][]; dates: string[] } => {
-	const outTids: [number, number][] = [];
-	const outDates: string[] = [];
-	let prev: string | undefined;
-	for (const [i, date] of dates.entries()) {
-		if (prev !== undefined && date > prev) {
-			for (let n = 1; n < daysBetween(prev, date); n++) {
-				outTids.push([...OFF_DAY_TIDS]);
-				outDates.push(addDays(prev, n));
-			}
-		}
-		outTids.push(tids[i]!);
-		outDates.push(date);
-		if (prev === undefined || date > prev) {
-			prev = date;
-		}
+// Deletes them. The gids deleted.
+export const sweepOffDays = async () => {
+	const gids = (await leftoverOffDays()).map((game) => game.gid);
+	for (const gid of gids) {
+		await idb.cache.schedule.delete(gid);
 	}
-	return { tids: outTids, dates: outDates };
-};
-
-// In the playoffs, one night is scheduled at a time. The dates before it not
-// yet lived - from the day after the last night played (or the first row
-// still on the schedule, if the league is on one of them) - are its off days.
-export const playoffOffDates = ({
-	lastPlayed,
-	firstLeft,
-	firstNew,
-}: {
-	// The night of the season's last game played.
-	lastPlayed: string | undefined;
-	// The earliest date still on the schedule, before this one replaces it.
-	firstLeft: string | undefined;
-	// The earliest night of the new schedule.
-	firstNew: string;
-}) => {
-	if (lastPlayed === undefined) {
-		return [];
-	}
-	let from = addDays(lastPlayed, 1);
-	if (firstLeft !== undefined && firstLeft > from) {
-		from = firstLeft;
-	}
-	const out: string[] = [];
-	for (let date = from; date < firstNew; date = addDays(date, 1)) {
-		out.push(date);
-	}
-	return out;
+	return gids;
 };

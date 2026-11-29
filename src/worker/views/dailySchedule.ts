@@ -20,7 +20,6 @@ import { validateSeason } from "../util/processInputs.ts";
 import {
 	isAllStarGame,
 	isNoGameDay,
-	isOffDay,
 	isTradeDeadline,
 } from "../../common/specialGames.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
@@ -211,8 +210,9 @@ export default defineView({
 					}
 
 					if (inputs.yesterday) {
-						// The last day played (a day with no games before today has
-						// nothing to show - season/offDays.ts).
+						// The last day played (a day number before today can have
+						// nothing on it: the trade deadline's, or a date with no games
+						// left over - season/offDays.ts).
 						const today = schedule[0]?.day;
 						let lastPlayedDay: number | undefined;
 						await idb.merged.games.forEach(
@@ -577,12 +577,6 @@ export default defineView({
 					completed,
 					hub: buildHub({ games: recapGames, standings }),
 					nights,
-					// A day with no games (season/offDays.ts), still to come.
-					offDay:
-						schedule?.some(
-							(game) =>
-								game.day === day && isOffDay(game.homeTid, game.awayTid),
-						) ?? false,
 					// The night the league is on, for the strip's "today" (at the
 					// deadline, its night's).
 					todayDay:
@@ -611,7 +605,6 @@ export default defineView({
 			if (
 				info.completed.length === 0 &&
 				info.upcoming.length === 0 &&
-				!info.offDay &&
 				info.days.length > 0
 			) {
 				const dayAbove = info.days.find(({ key }) => key > info.day);

@@ -149,10 +149,10 @@ describe("which stop the sim is standing in front of", () => {
 		assert.deepStrictEqual(await getPendingSimStop(), { kind: "day", day: 41 });
 	});
 
-	// An empty date on the NBA calendar plays nothing, so the room has nothing
-	// to wait for once it is ready (see timerCrossesStop in draftReady.ts).
-	test("a day with no games on it says so", async () => {
-		g.setWithoutSavingToDB("simStopDays", "41");
+	// A row left for a date with no games (season/offDays.ts) isn't a day:
+	// the sim skips it, so the next night is what it stands in front of.
+	test("a date with no games left on the schedule is skipped", async () => {
+		g.setWithoutSavingToDB("simStopDays", "41, 42");
 		await idb.cache.schedule.add({
 			gid: 600,
 			day: 41,
@@ -162,8 +162,7 @@ describe("which stop the sim is standing in front of", () => {
 		await idb.cache.schedule.add({ ...realGame(601), day: 42 } as any);
 		assert.deepStrictEqual(await getPendingSimStop(), {
 			kind: "day",
-			day: 41,
-			noGames: true,
+			day: 42,
 		});
 	});
 

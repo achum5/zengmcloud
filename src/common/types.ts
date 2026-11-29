@@ -1262,8 +1262,9 @@ export type GameAttributesLeague = {
 	// so its end-of-day rules tick as often as classic days' would. See
 	// game/calendarTicks.ts.
 	calendarClassicDays?: { season: number; days: number };
-	// On an NBA calendar, the season whose schedule has a day for each date
-	// with no games (season/offDays.ts). Seasons before it skip those dates.
+	// On an NBA calendar, a season built with a day for each date with no
+	// games (Nov 24-29, 2026). No longer read: those dates are skipped again
+	// (season/offDays.ts).
 	calendarOffDays?: number;
 	// Vanilla+ front offices' market (worker/core/vanillaPlus/market.ts): its
 	// day this season, and the day each team last traded, kept with the league

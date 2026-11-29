@@ -1,5 +1,6 @@
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { isOffDay } from "../../../common/specialGames.ts";
 
 // TODAY ON THE LEAGUE'S CALENDAR: the night of the next games, or undefined
 // on classic numbered days and between seasons.
@@ -7,6 +8,10 @@ const getCalendarDate = async () => {
 	let day = Infinity;
 	let date: string | undefined;
 	for (const game of await idb.cache.schedule.getAll()) {
+		// (A date with no games is skipped - offDays.ts.)
+		if (isOffDay(game.homeTid, game.awayTid)) {
+			continue;
+		}
 		if (game.day < day) {
 			day = game.day;
 			date = game.date;

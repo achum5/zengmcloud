@@ -1,9 +1,9 @@
 // The All-Star Game and the trade deadline are stored in the schedule as games between these placeholder tids, as [homeTid, awayTid]
 export const ALL_STAR_GAME_TIDS = [-1, -2] as const;
 export const TRADE_DEADLINE_TIDS = [-3, -3] as const;
-// On the NBA calendar, a date with no games at all (Election Day, Christmas
-// Eve, the All-Star break, the gaps in the playoffs) still is a day the
-// league passes through: it's a schedule row of its own, like the deadline.
+// A date with no games at all, as a schedule row of its own - only in a
+// season built while the NBA calendar made those dates days (Nov 24-29,
+// 2026). None are made now: the sim skips them (season/offDays.ts).
 export const OFF_DAY_TIDS = [-4, -4] as const;
 
 export const isAllStarGame = (homeTid: number, awayTid: number) =>

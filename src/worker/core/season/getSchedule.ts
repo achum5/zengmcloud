@@ -1,5 +1,6 @@
 import { idb } from "../../db/index.ts";
 import type { ScheduleGame } from "../../../common/types.ts";
+import { isOffDay } from "../../../common/specialGames.ts";
 
 /**
  * Get an array of games from the schedule.
@@ -11,7 +12,11 @@ import type { ScheduleGame } from "../../../common/types.ts";
 const getSchedule = async (
 	oneDay: boolean = false,
 ): Promise<ScheduleGame[]> => {
-	const schedule = await idb.cache.schedule.getAll();
+	// (Not a date with no games left in a season built with them - see
+	// offDays.ts.)
+	const schedule = (await idb.cache.schedule.getAll()).filter(
+		(game) => !isOffDay(game.homeTid, game.awayTid),
+	);
 
 	if (oneDay && schedule[0]) {
 		const partialSchedule = [];

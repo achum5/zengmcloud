@@ -118,12 +118,7 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import { advStats } from "../../util/advStats.ts";
 import { isAllStarGame, isOffDay } from "../../../common/specialGames.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
-
-// Today's slate is a day with no games (season/offDays.ts).
-const offDayAhead = (schedule: { homeTid: number; awayTid: number }[]) =>
-	schedule.length === 0
-		? false
-		: isOffDay(schedule[0]!.homeTid, schedule[0]!.awayTid);
+import { sweepOffDays } from "../season/offDays.ts";
 
 // Plays one day, then calls itself for the next day, until run is finished
 const playDays = async (
@@ -323,8 +318,9 @@ const playDays = async (
 	};
 
 	// THE END OF A DAY: injuries heal, trade waits run down, front offices
-	// deal and sign - once a day, after its games or on a day without any
-	// (season/offDays.ts).
+	// deal and sign - once a day, after its games. (On the NBA calendar, the
+	// dates since the last night with games, those with none included - see
+	// calendarTicks.ts.)
 	//
 	// See dailyCountdownGate.ts: everything in here has per-day semantics, a
 	// shared league can end up deciding "the day is over" on more than one
@@ -335,13 +331,10 @@ const playDays = async (
 	// counted again anywhere.
 	const countDownDay = async ({
 		simmedDay,
-		offDate,
 		pidsInjuredOneGameOrLess,
 		updateEvents,
 	}: {
 		simmedDay: number | undefined;
-		// A day with no games: its date.
-		offDate?: string;
 		pidsInjuredOneGameOrLess: Set<number>;
 		updateEvents: UpdateEvents;
 	}) => {
@@ -365,7 +358,10 @@ const playDays = async (
 
 		// On a calendar, the night counts the calendar's days at the classic
 		// rate - see calendarTicks.ts.
-		const scheduleLeft = await idb.cache.schedule.getAll();
+		// (Not a row left for a date with no games - season/offDays.ts.)
+		const scheduleLeft = (await idb.cache.schedule.getAll()).filter(
+			(game) => !isOffDay(game.homeTid, game.awayTid),
+		);
 		// The next night with games (a wait to a date over by then is over
 		// now, tradableOn.ts).
 		let nextNight: string | undefined;
@@ -387,7 +383,6 @@ const playDays = async (
 				g.get("phase") === PHASE.PLAYOFFS
 					? undefined
 					: await ensureClassicDays(),
-			date: offDate,
 			countedThrough: countedThrough(),
 		});
 
@@ -1139,6 +1134,16 @@ const playDays = async (
 	const cbPlayGames = async () => {
 		await updateStatus(`Playing (${helpers.daysLeft(false, numDays)})`);
 
+		// ROWS LEFT FOR DATES WITH NO GAMES, in a season built while those
+		// were days (season/offDays.ts): the sim skips them now. Off the
+		// schedule before the night is read, riding this sim's changeset so
+		// the whole room drops them together. Their days are counted at the
+		// next night's countdown (calendarTicks.ts nightTick).
+		const sweptOffDays = await sweepOffDays();
+		if (sweptOffDays.length > 0) {
+			syncDebugLog("schedule:off-days-swept", { gids: sweptOffDays });
+		}
+
 		let schedule = await season.getSchedule(true);
 
 		// Which of the scheduled games already have a final result saved. The
@@ -1187,7 +1192,6 @@ const playDays = async (
 
 		// If live game sim, only do that one game, not the whole day.
 		const plan = scheduleForSim(schedule, gidOneGame);
-		const todayOff = offDayAhead(schedule);
 		schedule = plan.games;
 		const dayOver = plan.dayOver;
 
@@ -1203,19 +1207,6 @@ const playDays = async (
 		// playoffs runs behind you: exactly the "I live-simmed game 5, and when I
 		// left, game 6 had already been played" report. A request to play one
 		// game must never be able to advance the timeline.
-		if (plan.requestedGameMissing && todayOff) {
-			// Today has no games (season/offDays.ts): the game asked for is a
-			// day or more away.
-			logEvent(
-				{
-					type: "error",
-					text: "There are no games today.",
-					saveToDb: false,
-				},
-				conditions,
-			);
-			return cbNoGames();
-		}
 		if (plan.requestedGameMissing) {
 			syncDebugLog("sim:live-game-already-played", { gid: gidOneGame });
 			// Say so. This is the ordinary way a Watch click fails now that auto
@@ -1336,38 +1327,6 @@ const playDays = async (
 			await season.deleteScheduledTradeDeadline(schedule[0]!.gid);
 			await phase.newPhase(PHASE.AFTER_TRADE_DEADLINE, conditions);
 			await playDays(run, numDays - 1, conditions, false);
-		} else if (
-			schedule[0] !== undefined &&
-			isOffDay(schedule[0].homeTid, schedule[0].awayTid)
-		) {
-			// A day with no games (season/offDays.ts): nothing to sim, but a
-			// day all the same - claimed like one, off the schedule, and its
-			// end of day counted.
-			const offDay = schedule[0];
-			if (!(await claimDayOrBail([offDay]))) {
-				return cbNoGames();
-			}
-			await idb.cache.schedule.delete(offDay.gid);
-			const updateEvents: UpdateEvents = ["gameSim"];
-			await countDownDay({
-				simmedDay: offDay.day,
-				offDate: offDay.date,
-				pidsInjuredOneGameOrLess: new Set(),
-				updateEvents,
-			});
-			// The top bar's day and next games.
-			await recomputeLocalUITeamOvrs();
-			try {
-				await updateTickerItems();
-			} catch (error) {
-				console.error("Ticker refresh after sim failed", error);
-			}
-			await toUI("realtimeUpdate", [updateEvents]);
-			if (numDays - 1 <= 0) {
-				await cbNoGames();
-			} else {
-				await playDays(run, numDays - 1, conditions, false);
-			}
 		} else {
 			// This should also call cbNoGames after the playoffs end, because g.get("phase") will have been incremented by season.newSchedulePlayoffsDay after the previous day's games
 			// College: when the regular season runs out, the conference

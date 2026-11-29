@@ -131,29 +131,6 @@ describe("a regular-season stop the room has readied up for", () => {
 		assert.strictEqual(shouldStopAtSimStop(true, stop), true);
 	});
 
-	test("an empty day plays no games, so it is crossed at once too", async () => {
-		await idb.cache.schedule.add({
-			gid: 600,
-			day: STOP_DAY,
-			homeTid: -4,
-			awayTid: -4,
-		} as any);
-		setRoomAutoPlayNextRunAt(Date.now() + 15 * 60_000);
-		const room = makeRoom();
-		setupDraftReady(room.transport as any);
-
-		const stop = await getPendingSimStop();
-		assert.deepStrictEqual(stop, {
-			kind: "day",
-			day: STOP_DAY,
-			noGames: true,
-		});
-		room.say(ready(STOP_DAY, 0, 1, 2));
-		await vi.advanceTimersByTimeAsync(10);
-		assert.strictEqual(shownPhaseReady()?.readyTeams, 3);
-		assert.strictEqual(roomLeftStopToSim(stop), false);
-	});
-
 	test("the trade deadline is crossed at once, timer or no timer", async () => {
 		await idb.cache.schedule.add({
 			gid: 600,
@@ -199,11 +176,7 @@ describe("timerCrossesStop", () => {
 		assert.strictEqual(timerCrossesStop(day, now - 5 * 60_000, now), false);
 	});
 
-	test("never a day with no games, or the deadline", () => {
-		assert.strictEqual(
-			timerCrossesStop({ ...day, noGames: true }, now + 60_000, now),
-			false,
-		);
+	test("never the deadline", () => {
 		assert.strictEqual(
 			timerCrossesStop(
 				{ kind: "deadline", gid: 1, day: 40 },

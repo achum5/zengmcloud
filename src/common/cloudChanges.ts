@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 719,
+		date: "2026-11-29",
+		text: "NBA calendar: back to going from one night of games to the next. Dates with no games (Thanksgiving, Christmas Eve, the All-Star break, days off in the playoffs) are skipped again instead of being days of their own, and injuries still go down by every day in between, so the 23rd to the 25th takes two days off.",
+	},
+	{
 		n: 718,
 		date: "2026-11-29",
 		text: "3D game: watching your own game no longer uploads it to the league again at every quarter. Its shot chart is saved once, when the game is over.",
