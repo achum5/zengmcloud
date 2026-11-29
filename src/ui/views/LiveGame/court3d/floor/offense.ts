@@ -1269,8 +1269,26 @@ export const spacer = (w: World, m: Man) => {
 		if (there && !m.mind.paused && w.rand() < 0.35) {
 			m.mind.paused = true;
 			m.mind.wTill = w.t + 1 + w.rand() * 2.5;
+		} else if (m.mind.cutting && there) {
+			// (Through it and out: to a spot nobody of his has.)
+			m.mind.cutting = false;
+			m.mind.paused = false;
+			home = m.mind.home = clearTo(w, m);
+			m.mind.wTo = home;
+			m.mind.wPace = 7 + w.rand() * 3;
+			m.mind.wTill = w.t + 4;
+		} else if (
+			!m.mind.cutting &&
+			(m.mind.cutTo = cutFor(w, m, ball)) !== undefined
+		) {
+			m.mind.cutting = true;
+			m.mind.paused = false;
+			m.mind.wTo = m.mind.cutTo as V;
+			m.mind.wPace = 10 + w.rand() * 4;
+			m.mind.wTill = w.t + 3;
 		} else {
 			m.mind.paused = false;
+			m.mind.cutting = false;
 			const next = wander(w, m, base, ball);
 			m.mind.wTo = next;
 			// (Off a stand, a walk; on the move, as paceOf has it.)
@@ -1302,9 +1320,11 @@ const paceOf = (u: number, far: number) =>
 			? 4.5 + (u - 0.4) * 5.5
 			: 8 + (u - 0.85) * 27;
 
-// How far he goes from his spot (ft), and how much room he wants from a
-// teammate.
-const WANDER = 9;
+// How far he goes from his spot (ft), how far at the least a move takes
+// him (real men off the ball, once going, keep on about 1.2 s), and how
+// much room he wants from a teammate.
+const WANDER = 12;
+const WANDER_LEAST = 6;
 const ROOM = 15;
 
 // A few steps from his spot: along the line or in and out, a man behind
@@ -1342,7 +1362,7 @@ const wander = (w: World, m: Man, home: V, ball: V): V => {
 			room -
 			Math.max(0, 12 - dist(p, ball)) -
 			0.35 * dist(p, home) -
-			1.5 * Math.max(0, 4 - dist(p, m.pos)) -
+			1.5 * Math.max(0, WANDER_LEAST - dist(p, m.pos)) -
 			turnCost(m, p) +
 			w.rand() * 2;
 		if (s > score) {
@@ -1368,6 +1388,40 @@ const turnCost = (m: Man, p: V): number => {
 		((WANDER_TURN * Math.max(0, a - WANDER_BEND)) / (Math.PI - WANDER_BEND)) *
 		Math.min(1, sp / 5)
 	);
+};
+
+// A CUT, now and then, off the ball (real men off it are heading in at the
+// rim a quarter of the time before a shot, out a fifth): from the wing or
+// the top in to the block on his side, hard, then out to a spot nobody has -
+// with the lane empty, the ball out on the floor and not his to catch on
+// the play, and not too near the shot.
+const CUT_P = 0.25;
+const cutFor = (w: World, m: Man, ball: V): V | undefined => {
+	const plan = w.plan;
+	const rim = w.rim;
+	if (
+		!plan ||
+		m.role !== "spacer" ||
+		m.mind.spot === "dunker" ||
+		m.mind.spot === "corner" ||
+		plan.chain.includes(m.pid) ||
+		plan.swing?.to === m.pid ||
+		plan.cutter === m.pid ||
+		w.holder === undefined ||
+		w.flight ||
+		inPaint(rim, ball) ||
+		dist(m.pos, rim) < 15 ||
+		plan.result.t - w.t < 1.5 ||
+		w.rand() >= CUT_P
+	) {
+		return undefined;
+	}
+	for (const o of w.men) {
+		if (o.off && o !== m && inPaint(rim, sees(w, m, o).pos)) {
+			return undefined;
+		}
+	}
+	return onFloor(add(rim, mul(toward(rim, m.pos), 5)));
 };
 
 // The nearest of the floor's spots that nobody of his has (no teammate
