@@ -13,6 +13,10 @@
 # environment: COURT_POWER, HOUSE_POWER, EXPOSURE, CONCOURSE, TUNNEL,
 # STEP, TWALL.)
 #
+# STYLE=old: an old building instead (see the old bowl below) - no suites,
+# no LED anywhere, two steep balconies hung out over the seats under them,
+# the house lights up.
+#
 # Feet. Built in the game's frame (x along the court from the left
 # baseline, y across it from the far sideline, z up) and written into
 # Blender's with y turned round (the game's frame is left-handed).
@@ -35,6 +39,7 @@ SAMPLES = int(argv[4]) if len(argv) > 4 else 64
 # EXPORT=<file>: no pictures - the bowl's shell, its light baked into it
 # and the seats, written for the game (see export_bowl and bowlGl.ts).
 EXPORT = os.environ.get("EXPORT")
+OLD = os.environ.get("STYLE", "modern") == "old"
 os.makedirs(OUT, exist_ok=True)
 _info = os.path.join(ASSETS, "info.json")
 INFO = json.load(open(_info)) if os.path.exists(_info) else {"apron": "#1d2a44"}
@@ -175,6 +180,45 @@ for r in range(1, UR):
     UZ.append(UZ[-1] + 1.75 + 0.02 * r)
 ZROOF = UZ[-1] + 36
 
+if OLD:
+    # THE OLD LOWER BOWL: a painted wall round the floor, then more rows
+    # than today's, a little steeper, right up under the balcony.
+    WALL_H = 3.4
+    LR = 22
+    RD = 2.7
+    D = [CAP + r * RD for r in range(LR + 1)]
+    Z = [1.8]
+    for r in range(1, LR):
+        Z.append(Z[-1] + 1.18 + 0.03 * r)
+    T_ROW0, T_ROW1 = 6, 10
+
+    # THE BALCONIES, each hung out over the rows under it (Boston Garden's,
+    # from Alex's shots of it): its front a parapet with the signs on it,
+    # this far back from the front of the stands; the ceiling under it this
+    # high; its rows, steep.
+    def balcony_level(d_front, z_under, rows, rd, rise):
+        z0 = z_under + 2.9
+        return {
+            "d": d_front,
+            "zu": z_under,
+            "zp": z_under + 4.2,
+            "z0": z0,
+            "rows": rows,
+            "D": [d_front + 0.6 + r * rd for r in range(rows + 1)],
+            "Z": [z0 + r * rise for r in range(rows)],
+        }
+
+    # (Over the lower bowl's 14th row on: its back rows a man's height and
+    # more under the ceiling.)
+    BAL1 = balcony_level(D[13], Z[-1] + 8.0, 15, 2.6, 1.85)
+    # (Over the first balcony's 10th row on.)
+    BAL2 = balcony_level(BAL1["D"][9], BAL1["Z"][-1] + 7.6, 8, 2.6, 1.95)
+    DB = BAL1["d"]
+    DTOP = BAL2["D"][-1]
+    ZROOF = BAL2["Z"][-1] + 13
+
+if OLD:
+    print("old: lower top", round(Z[-1], 1), "balconies", round(BAL1["zu"], 1), round(BAL1["Z"][-1], 1), round(BAL2["zu"], 1), round(BAL2["Z"][-1], 1), "roof", round(ZROOF, 1))
 print("lower top", round(Z[-1], 1), "suites", round(SL1["zb"], 1), round(SL2["zb"], 1), "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
 
 
@@ -330,6 +374,9 @@ MATS = {
     "portal": mat_emit("portal", (1.0, 0.82, 0.62, 1), float(os.environ.get("PORTAL", "0.8"))),
     "banner0": mat_diffuse("banner0", hexrgb("#1f2a44")),
     "banner1": mat_diffuse("banner1", hexrgb("#1aa39a")),
+    # (An old building's painted wall round the floor: in the game, the home
+    # team's color.)
+    "paint": mat_diffuse("paint", hexrgb("#2a4a34")),
 }
 for k in ("ribbon", "wall", "end", "court"):
     p = os.path.join(ASSETS, k + ".png")
@@ -420,9 +467,14 @@ def cut(us, holes):
 
 
 # ---- The lower bowl ----
-# The LED wall and its cap.
-band("wall", WALL_ALL, 0, 0.0, 0, WALL_H, period=BOARD_P)
-band("black", ALL, 0, WALL_H, CAP, WALL_H)
+# The LED wall and its cap (in an old building, a painted wall - the
+# home team's color, see bowlGl.ts).
+if OLD:
+    band("paint", ALL, 0, 0.0, 0, WALL_H)
+    band("fascia", ALL, 0, WALL_H, CAP, WALL_H)
+else:
+    band("wall", WALL_ALL, 0, 0.0, 0, WALL_H, period=BOARD_P)
+    band("black", ALL, 0, WALL_H, CAP, WALL_H)
 band("riser", ALL, CAP, WALL_H, CAP, Z[0])
 tunnel_holes = [(t, TW / 2) for t in TUNNELS]
 for r in range(LR):
@@ -432,10 +484,14 @@ for r in range(LR):
         band("tread", run, D[r], Z[r], D[r + 1], Z[r])
         if r + 1 < LR:
             band("riser", run, D[r + 1], Z[r], D[r + 1], Z[r + 1])
-# The riser up to the walkway, its glass rail, the walkway.
-band("riser", ALL, D[LR], Z[-1], D[LR], ZW)
-band("rail", ALL, D[LR], ZW, D[LR], ZW + 3.0)
-band("concrete", ALL, D[LR], ZW, DB, ZW)
+# The riser up to the walkway, its glass rail, the walkway (in an old
+# building: the back wall, dark, up to the ceiling under the balcony).
+if OLD:
+    band("black", ALL, D[LR], Z[-1], D[LR], BAL1["zu"])
+else:
+    band("riser", ALL, D[LR], Z[-1], D[LR], ZW)
+    band("rail", ALL, D[LR], ZW, D[LR], ZW + 3.0)
+    band("concrete", ALL, D[LR], ZW, DB, ZW)
 
 
 # The tunnels: a trench up through rows 8-12, under the rows over it to
@@ -483,6 +539,8 @@ for a in AISLES:
         us = arc_us(a, AW / 2)
         band("concrete", us, dm, Z[r] + rise / 2, D[r + 1], Z[r] + rise / 2)
         band("riser", us, dm, Z[r], dm, Z[r] + rise / 2)
+        if OLD:
+            continue
         band("stepLight", [a - 0.2, a + 0.2], dm - 0.02, Z[r] + 0.05, dm - 0.02, Z[r] + 0.25)
         band("stepLight", [a - 0.2, a + 0.2], D[r + 1] - 0.02, Z[r] + rise / 2 + 0.05, D[r + 1] - 0.02, Z[r] + rise / 2 + 0.25)
 
@@ -521,32 +579,100 @@ def suites(sl, ribbon_mat):
     return [(DB + 3.0, za, "balA"), (dg, zb2, "balB")]
 
 
-bal1 = suites(SL1, "ribbon")
-bal2 = suites(SL2, "ribbon")
+if not OLD:
+    bal1 = suites(SL1, "ribbon")
+    bal2 = suites(SL2, "ribbon")
 
-# ---- The upper deck ----
-band("fascia", ALL, DB, ZU, DB, ZU + 1.6)
-band("rail", ALL, DB, ZU + 1.6, DB, ZU + 4.2)
-band("tread", ALL, DB, ZU, UD[0], ZU)
-band("riser", ALL, UD[0], ZU, UD[0], UZ[0])
-for r in range(UR):
-    band("tread", ALL, UD[r], UZ[r], UD[r + 1], UZ[r])
-    if r + 1 < UR:
-        band("riser", ALL, UD[r + 1], UZ[r], UD[r + 1], UZ[r + 1])
-# The back wall, lit doorways at the top of each aisle out to the concourse.
-DTOP = UD[UR]
-band("black", ALL, DTOP, UZ[-1], DTOP, UZ[-1] + 14)
-band("black", ALL, DTOP, UZ[-1] + 14, DTOP + 30, ZROOF)
-for a in AISLES:
-    band("portal", [a - 2.5, a + 2.5], DTOP - 0.05, UZ[-1], DTOP - 0.05, UZ[-1] + 7.5)
-for a in AISLES:
-    for r in range(UR - 1):
-        rise = UZ[r + 1] - UZ[r]
-        dm = UD[r] + URD * 0.5 + 0.2
-        us = arc_us(a, AW / 2)
-        band("concrete", us, dm, UZ[r] + rise / 2, UD[r + 1], UZ[r] + rise / 2)
-        band("riser", us, dm, UZ[r], dm, UZ[r] + rise / 2)
-        band("stepLight", [a - 0.2, a + 0.2], dm - 0.02, UZ[r] + 0.05, dm - 0.02, UZ[r] + 0.25)
+    # ---- The upper deck ----
+    band("fascia", ALL, DB, ZU, DB, ZU + 1.6)
+    band("rail", ALL, DB, ZU + 1.6, DB, ZU + 4.2)
+    band("tread", ALL, DB, ZU, UD[0], ZU)
+    band("riser", ALL, UD[0], ZU, UD[0], UZ[0])
+    for r in range(UR):
+        band("tread", ALL, UD[r], UZ[r], UD[r + 1], UZ[r])
+        if r + 1 < UR:
+            band("riser", ALL, UD[r + 1], UZ[r], UD[r + 1], UZ[r + 1])
+    # The back wall, lit doorways at the top of each aisle out to the concourse.
+    DTOP = UD[UR]
+    band("black", ALL, DTOP, UZ[-1], DTOP, UZ[-1] + 14)
+    band("black", ALL, DTOP, UZ[-1] + 14, DTOP + 30, ZROOF)
+    for a in AISLES:
+        band("portal", [a - 2.5, a + 2.5], DTOP - 0.05, UZ[-1], DTOP - 0.05, UZ[-1] + 7.5)
+    for a in AISLES:
+        for r in range(UR - 1):
+            rise = UZ[r + 1] - UZ[r]
+            dm = UD[r] + URD * 0.5 + 0.2
+            us = arc_us(a, AW / 2)
+            band("concrete", us, dm, UZ[r] + rise / 2, UD[r + 1], UZ[r] + rise / 2)
+            band("riser", us, dm, UZ[r], dm, UZ[r] + rise / 2)
+            band("stepLight", [a - 0.2, a + 0.2], dm - 0.02, UZ[r] + 0.05, dm - 0.02, UZ[r] + 0.25)
+
+
+# ---- The old balconies ----
+# Each: the ceiling under it back to the wall behind the rows below; its
+# front, a parapet - the signs along it, see SIGNS; its rows; the wall
+# behind them, a dark doorway at the top of each aisle.
+SIGN_CELLS = 8
+SIGNS = []  # (u, width, deck)
+
+
+def old_balcony(b, wall_d, top_d, top_z, deck):
+    d, zu, zp = b["d"], b["zu"], b["zp"]
+    band("black", ALL, d, zu, wall_d, zu)
+    band("fascia", ALL, d, zu, d, zp)
+    band("fascia", ALL, d, zp, d + 0.9, zp)
+    band("tread", ALL, d + 0.9, b["z0"], b["D"][0], b["z0"])
+    band("riser", ALL, d + 0.9, zp, d + 0.9, b["z0"])
+    band("riser", ALL, b["D"][0], b["z0"], b["D"][0], b["Z"][0])
+    n = b["rows"]
+    for r in range(n):
+        band("tread", ALL, b["D"][r], b["Z"][r], b["D"][r + 1], b["Z"][r])
+        if r + 1 < n:
+            band("riser", ALL, b["D"][r + 1], b["Z"][r], b["D"][r + 1], b["Z"][r + 1])
+    for a in AISLES:
+        for r in range(n - 1):
+            rise = b["Z"][r + 1] - b["Z"][r]
+            rd = b["D"][r + 1] - b["D"][r]
+            dm = b["D"][r] + rd * 0.5 + 0.2
+            us = arc_us(a, AW / 2)
+            band("concrete", us, dm, b["Z"][r] + rise / 2, b["D"][r + 1], b["Z"][r] + rise / 2)
+            band("riser", us, dm, b["Z"][r], dm, b["Z"][r] + rise / 2)
+    # The wall behind the back row, up to what is over it.
+    D1 = b["D"][-1]
+    band("black", ALL, D1, b["Z"][-1], D1, top_z)
+    if top_d > D1:
+        band("black", ALL, D1, top_z, top_d, top_z)
+    for a in AISLES[::2]:
+        band("portal", [a - 2.0, a + 2.0], D1 - 0.05, b["Z"][-1], D1 - 0.05, b["Z"][-1] + 7.0)
+
+
+def sign_runs(deck, width, gap, phase):
+    # Signs along a balcony's front, `width` feet each with `gap` between,
+    # along the far side and the ends - none on the near side (unseen), and
+    # none round a corner (flat, it would stretch across it).
+    u = phase
+    while u < L:
+        ends = [base(u + k * width / 2) for k in (-1, 0, 1)]
+        if all(not arc and py < Y1 - 1 for (_, py), _, arc in ends):
+            SIGNS.append((u, width, deck))
+        u += width + gap
+
+
+if OLD:
+    old_balcony(BAL1, D[LR], BAL1["D"][-1], BAL2["zu"], "bal")
+    old_balcony(BAL2, BAL1["D"][-1], BAL2["D"][-1] + 30, ZROOF, "upper")
+    sign_runs(BAL1, 12.0, 15.0, 4.0)
+    sign_runs(BAL2, 10.0, 26.0, 18.0)
+    for k, (u, w, b) in enumerate(SIGNS):
+        # Each its own picture: one of the cells across the game's (see
+        # arena.ts paintOldSigns), a little out in front of the parapet.
+        c = k % SIGN_CELLS
+        d = b["d"] - 0.08
+        z0, z1 = b["zu"] + 0.7, b["zp"] - 0.6
+        acc("ribbon").poly(
+            [P(u - w / 2, d, z0), P(u + w / 2, d, z0), P(u + w / 2, d, z1), P(u - w / 2, d, z1)],
+            [(c / SIGN_CELLS, 0), ((c + 1) / SIGN_CELLS, 0), ((c + 1) / SIGN_CELLS, 1), (c / SIGN_CELLS, 1)],
+        )
 
 # ---- The floor ----
 # (Not for the game, which has its own.)
@@ -588,21 +714,33 @@ def beam(name, a, b, w, h):
 
 for x in np.arange(-110, 210, 34):
     top, bot = ZROOF - 2, ZROOF - 14
-    beam("steel", (x, BY0 + 10, top), (x, BY1 - 10, top), 1.4, 1.4)
-    beam("steel", (x, BY0 + 10, bot), (x, BY1 - 10, bot), 1.4, 1.4)
     ys = np.arange(BY0 + 10, BY1 - 10, 12)
+    if OLD:
+        # (Low over the seats, each chord in pieces a bay long: one long
+        # beam's light, baked at its two ends only, ran lit right across
+        # the dark.)
+        for i, y in enumerate(ys[:-1]):
+            for z in (top, bot):
+                beam("steel", (x, y, z), (x, ys[i + 1], z), 1.4, 1.4)
+    else:
+        beam("steel", (x, BY0 + 10, top), (x, BY1 - 10, top), 1.4, 1.4)
+        beam("steel", (x, BY0 + 10, bot), (x, BY1 - 10, bot), 1.4, 1.4)
     for i, y in enumerate(ys[:-1]):
         z0, z1 = (top, bot) if i % 2 else (bot, top)
         beam("steel", (x, y, z0), (x, ys[i + 1], z1), 0.6, 0.6)
 # The catwalk: a ring of grating over the floor, the court lights under it.
-CZ = 98.0
-CW_X0, CW_X1, CW_Y0, CW_Y1 = -22.0, COURT_W + 22.0, -26.0, 76.0
+# (In an old building, no catwalk: the lights hung from the roof on rods,
+# lower and in close over the floor.)
+CZ = ZROOF - 18 if OLD else 98.0
+CW_X0, CW_X1, CW_Y0, CW_Y1 = (-10.0, COURT_W + 10.0, -12.0, 62.0) if OLD else (-22.0, COURT_W + 22.0, -26.0, 76.0)
 for (xa, ya), (xb, yb) in [
     ((CW_X0, CW_Y0), (CW_X1, CW_Y0)),
     ((CW_X1, CW_Y0), (CW_X1, CW_Y1)),
     ((CW_X1, CW_Y1), (CW_X0, CW_Y1)),
     ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
 ]:
+    if OLD:
+        continue
     beam("steel", (xa, ya, CZ), (xb, yb, CZ), 4.0, 0.5)
     beam("steel", (xa, ya, CZ + 3.5), (xb, yb, CZ + 3.5), 0.3, 0.3)
 LIGHTS = []
@@ -620,6 +758,8 @@ for (xa, ya), (xb, yb) in [
         A = acc("fixture")
         A.poly([(x - 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y + 0.7, CZ - 1.6), (x - 0.7, y + 0.7, CZ - 1.6)])
         beam("steel", (x, y, CZ - 1.4), (x, y, CZ), 1.6, 1.6)
+        if OLD:
+            beam("steel", (x, y, CZ), (x, y, ZROOF - 2), 0.25, 0.25)
 # Hanging from the trusses up the other end of the court from the board:
 # the banners.
 for i, y in enumerate(np.arange(-4, 56, 7.5)):
@@ -672,11 +812,16 @@ for r in range(LR):
     if T_ROW0 <= r < T_ROW1:
         holes += [(t, TW / 2 + 0.8) for t in TUNNELS]
     row_seats(D[r + 1] - 1.1, Z[r], holes, "lower")
-for sl in (SL1, SL2):
-    for d, z, kind in ((DB + 3.0 - 1.1, sl["za"], "bal"), (sl["dg"] - 1.1, sl["zb2"], "bal")):
-        row_seats(d, z, aisle_holes, kind)
-for r in range(UR):
-    row_seats(UD[r + 1] - 1.1, UZ[r], aisle_holes, "upper")
+if OLD:
+    for b, kind in ((BAL1, "bal"), (BAL2, "upper")):
+        for r in range(b["rows"]):
+            row_seats(b["D"][r + 1] - 1.1, b["Z"][r], aisle_holes, kind)
+else:
+    for sl in (SL1, SL2):
+        for d, z, kind in ((DB + 3.0 - 1.1, sl["za"], "bal"), (sl["dg"] - 1.1, sl["zb2"], "bal")):
+            row_seats(d, z, aisle_holes, kind)
+    for r in range(UR):
+        row_seats(UD[r + 1] - 1.1, UZ[r], aisle_holes, "upper")
 print("seats", len(SEATS))
 
 # Seat: a pan and a back, each a thin box (as quads) - in the game, drawn
@@ -698,7 +843,7 @@ for i, (x, y, z, fx, fy, kind) in enumerate(SEATS):
     if rng.random() < FILL[kind]:
         FANS.append((x + fx * 0.15 + (rng.random() - 0.5) * 0.3, y + fy * 0.15, z, rng.randrange(CELL["n"])))
 # A few up in the suites, stood about behind the glass.
-for sl in (SL1, SL2):
+for sl in () if OLD else (SL1, SL2):
     u = 0.0
     while u < L and not EXPORT:
         if rng.random() < 0.6:
@@ -810,7 +955,11 @@ for i, (x, y, z) in enumerate(LIGHTS):
     ax = min(COURT_W - 6, max(6, x)) * 0.6 + COURT_W / 2 * 0.4
     ay = min(44, max(6, y)) * 0.6 + 25 * 0.4
     add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER, 62, 0.55)
-HOUSE = float(os.environ.get("HOUSE_POWER", "0.3"))
+# (In an old building, up: the seats lit nearly as the floor is.)
+HOUSE = float(os.environ.get("HOUSE_POWER", "5.0" if OLD else "0.3"))
+# (In an old building, hung under the roof's trusses, not up among them.)
+HOUSE_Z = CZ - 2 if OLD else CZ + 10
+HOUSE_UP_Z = ZROOF - 20 if OLD else ZROOF - 8
 # House lights over the seats, turned down for the game: brighter over the
 # lower bowl, dim up top.
 for (cx, cy, sx, sy) in [
@@ -819,14 +968,20 @@ for (cx, cy, sx, sy) in [
     (X0 - 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
     (X1 + 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
 ]:
-    add_area("house", (cx, cy, CZ + 10), (sx, sy), 260000 * HOUSE)
+    # (In an old building, none over the near side: it has no seats there
+    # to light, and at that power the wall round the floor would glow.)
+    if OLD and cy > Y1:
+        continue
+    add_area("house", (cx, cy, HOUSE_Z), (sx, sy), 260000 * HOUSE)
 for (cx, cy, sx, sy) in [
     ((X0 + X1) / 2, Y0 - 95, X1 - X0 + 150, 40),
     ((X0 + X1) / 2, Y1 + 95, X1 - X0 + 150, 40),
     (X0 - 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
     (X1 + 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
 ]:
-    add_area("houseUp", (cx, cy, ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    if OLD and cy > Y1:
+        continue
+    add_area("houseUp", (cx, cy, HOUSE_UP_Z), (sx, sy), 160000 * HOUSE)
 
 world = bpy.data.worlds.new("world")
 world.use_nodes = True
@@ -854,7 +1009,7 @@ GAME_MATS = [
     "suiteFloor", "suiteCeil", "suiteLight", "mullion", "glass", "rail",
     "floor", "apron", "stepLight", "tunnelLight", "concourse", "tunnelWall",
     "roof", "steel", "fixture", "portal", "banner0", "banner1", "ribbon",
-    "wall", "tunnelFloor",
+    "wall", "tunnelFloor", "paint",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2}
@@ -991,7 +1146,12 @@ def export_bowl(path):
         f.write(struct.pack("<4sIIIIIfffI", b"BOWL", 1, nv, len(opaque), len(clear), len(seats), 1 / POS, 1 / 65535, lmax, 4 if wide else 2))
         # Where things are, for what the game lays on it (see bowlGl.ts
         # ANCHORS - in the same order).
-        anchors = [X0, X1, Y0, Y1, RC, DB, SL1["zc"] + 0.4, SL1["zc"] + 3.8, SL2["zc"] + 0.4, SL2["zc"] + 3.8, ZU, UZ[-1], DTOP, ZROOF, CZ]
+        if OLD:
+            # (The balconies' fronts for the ribbons: no score is laid on
+            # them - see bowlGl.ts.)
+            anchors = [X0, X1, Y0, Y1, RC, DB, BAL1["zu"] + 0.7, BAL1["zp"] - 0.6, BAL2["zu"] + 0.7, BAL2["zp"] - 0.6, BAL2["z0"], BAL2["Z"][-1], DTOP, ZROOF, CZ]
+        else:
+            anchors = [X0, X1, Y0, Y1, RC, DB, SL1["zc"] + 0.4, SL1["zc"] + 3.8, SL2["zc"] + 0.4, SL2["zc"] + 3.8, ZU, UZ[-1], DTOP, ZROOF, CZ]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         f.write(np.array(pos, dtype=np.float64).__mul__(POS).round().astype("<i2").tobytes())
         if (nv * 6) % 4:

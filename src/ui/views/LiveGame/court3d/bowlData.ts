@@ -1,3 +1,4 @@
+import type { ArenaEra } from "./arenaEra.ts";
 import type { Camera } from "./camera.ts";
 
 // THE BOWL OF THE BUILDING, BUILT IN BLENDER (see tools/court3d-arena/
@@ -53,6 +54,9 @@ export const BOWL_MATERIALS = [
 	"ribbon",
 	"wall",
 	"tunnelFloor",
+	// An old building's painted wall round the floor (the home team's color:
+	// see bowlGl.ts).
+	"paint",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -84,6 +88,8 @@ const ANCHORS = [
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
 export type Bowl = {
+	// Which building it is (see arenaEra.ts): set by whoever loads it.
+	era: ArenaEra;
 	points: number;
 	// Feet a unit of position.
 	unit: number;
@@ -104,7 +110,7 @@ export type Bowl = {
 	anchors: BowlAnchors;
 };
 
-export const parseBowl = (buf: ArrayBuffer): Bowl => {
+export const parseBowl = (buf: ArrayBuffer, era: ArenaEra = "modern"): Bowl => {
 	const dv = new DataView(buf);
 	const magic = String.fromCharCode(
 		dv.getUint8(0),
@@ -149,6 +155,7 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 	at += seats * 8;
 	const seatLight = new Uint8Array(buf.slice(at, at + seats * 4));
 	return {
+		era,
 		points,
 		unit,
 		pos,
@@ -165,18 +172,23 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 	};
 };
 
-// Fetched once a visit (bump the v when bowl.py's export is run again: the
-// browser keeps the old one otherwise).
-const URL = "/img/arena/bowl.bin?v=1";
+// Each building fetched once a visit, and only when a game in it is shown
+// (bump its v when bowl.py's export is run again: the browser keeps the old
+// one otherwise) - the old one is bowl.py's STYLE=old.
+const URLS: Record<ArenaEra, string> = {
+	modern: "/img/arena/bowl.bin?v=1",
+	old: "/img/arena/bowl-old.bin?v=1",
+};
 export const TONE_URL = "/img/arena/bowl-tone.png?v=1";
-let loading: Promise<Bowl | undefined> | undefined;
-let loaded: Bowl | undefined;
-export const loadBowl = (): Promise<Bowl | undefined> =>
-	(loading ??= fetch(URL)
+const loading: Partial<Record<ArenaEra, Promise<Bowl | undefined>>> = {};
+const loaded: Partial<Record<ArenaEra, Bowl>> = {};
+export const loadBowl = (era: ArenaEra = "modern"): Promise<Bowl | undefined> =>
+	(loading[era] ??= fetch(URLS[era])
 		.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
-		.then((buf) => (loaded = parseBowl(buf)))
+		.then((buf) => (loaded[era] = parseBowl(buf, era)))
 		.catch(() => undefined));
-export const bowlLoaded = (): Bowl | undefined => loaded;
+export const bowlLoaded = (era: ArenaEra = "modern"): Bowl | undefined =>
+	loaded[era];
 
 // THE CAMERA AS THE CARD TAKES IT: a 4 x 4 matrix (column by column) from
 // the world's feet to the card's clip space, the same picture project

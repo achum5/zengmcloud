@@ -1999,6 +1999,127 @@ export const paintBoards = (
 	return out;
 };
 
+// THE SIGNS ALONG AN OLD BUILDING'S BALCONIES (see arenaEra.ts): no LED -
+// a lit panel each, a sponsor's name (or the home team's) dark on cream in
+// a dark frame. `atlas`: OLD_SIGN_CELLS of them side by side, each laid on
+// one of the old bowl's signs (see bowl.py SIGNS); `strip`: the same spaced
+// along the ribbon's plane, for the stands drawn without the bowl.
+export const OLD_SIGN_CELLS = 8;
+const OLD_SIGN_W = 160;
+const OLD_SIGN_H = 40;
+const OLD_SIGN_FRAME = "#1b1916";
+const OLD_SIGN_FACE = "#ece5d2";
+const paintOldSign = (
+	ctx: CanvasRenderingContext2D,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	ad: ArenaAd | undefined,
+	home: ArenaTeam | undefined,
+) => {
+	ctx.fillStyle = OLD_SIGN_FRAME;
+	ctx.fillRect(x, y, w, h);
+	const m = Math.max(1, Math.round(h * 0.1));
+	ctx.fillStyle = OLD_SIGN_FACE;
+	ctx.fillRect(x + m, y + m, w - 2 * m, h - 2 * m);
+	const ink = ad
+		? luminance(ad.bg) < 0.6
+			? ad.bg
+			: ad.fg
+		: teamColor(home, 0, "#8c1d40");
+	const inkSafe = luminance(ink) > 0.6 ? "#1b1916" : ink;
+	if (ad?.picture) {
+		const pic = ad.picture;
+		const k = Math.min((w - 4 * m) / pic.width, (h - 4 * m) / pic.height);
+		ctx.drawImage(
+			pic,
+			x + (w - pic.width * k) / 2,
+			y + (h - pic.height * k) / 2,
+			pic.width * k,
+			pic.height * k,
+		);
+		return;
+	}
+	const text = ad ? ad.text : (home?.name || home?.abbrev || "").toUpperCase();
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	const fit = (t: string, size: number, cy: number) => {
+		let px = Math.round(size);
+		ctx.font = `800 ${px}px Georgia, 'Times New Roman', serif`;
+		const tw = ctx.measureText(t).width;
+		if (tw > w - 6 * m) {
+			px = Math.max(4, Math.floor((px * (w - 6 * m)) / tw));
+			ctx.font = `800 ${px}px Georgia, 'Times New Roman', serif`;
+		}
+		ctx.fillText(t, x + w / 2, cy);
+	};
+	ctx.fillStyle = inkSafe;
+	if (ad?.sub) {
+		fit(text, h * 0.42, y + h * 0.4);
+		fit(ad.sub, h * 0.2, y + h * 0.74);
+	} else {
+		fit(text, h * 0.5, y + h * 0.52);
+	}
+};
+export const paintOldSigns = (
+	home: ArenaTeam | undefined,
+	ads: ArenaAd[],
+): { atlas: HTMLCanvasElement; strip: HTMLCanvasElement } => {
+	// (Which sign in each cell: the sponsors in turn, the team's own name
+	// twice among them.)
+	const order: (ArenaAd | undefined)[] = [];
+	for (let i = 0; order.length < OLD_SIGN_CELLS; i++) {
+		order.push(i % 4 === 2 ? undefined : ads[i % Math.max(1, ads.length)]);
+	}
+	const atlas = document.createElement("canvas");
+	atlas.width = OLD_SIGN_W * OLD_SIGN_CELLS;
+	atlas.height = OLD_SIGN_H;
+	const actx = atlas.getContext("2d")!;
+	order.forEach((ad, i) =>
+		paintOldSign(actx, i * OLD_SIGN_W, 0, OLD_SIGN_W, OLD_SIGN_H, ad, home),
+	);
+	// The strip: the parapet's dark paint, a sign 12 feet across every 27.
+	const strip = document.createElement("canvas");
+	strip.width = RIBBON.w;
+	strip.height = RIBBON.h;
+	const sctx = strip.getContext("2d")!;
+	sctx.fillStyle = "#2b2622";
+	sctx.fillRect(0, 0, strip.width, strip.height);
+	const pxFt = RIBBON.w / (X1 - X0);
+	for (let i = 0, ft = 4; ft + 12 <= X1 - X0; i++, ft += 27) {
+		paintOldSign(
+			sctx,
+			Math.round(ft * pxFt),
+			0,
+			Math.round(12 * pxFt),
+			strip.height,
+			order[i % OLD_SIGN_CELLS],
+			home,
+		);
+	}
+	return { atlas, strip };
+};
+
+// An old building's wall round the floor: the home team's color, darkened,
+// as it is painted (see bowlGl.ts BowlLook.paint) - and the same for the
+// stands drawn without the bowl.
+export const oldWallPaint = (home: ArenaTeam | undefined): string =>
+	shade(teamColor(home, 0, "#2a4a34"), -0.45);
+export const paintOldWall = (
+	home: ArenaTeam | undefined,
+): HTMLCanvasElement => {
+	const c = document.createElement("canvas");
+	c.width = LED_WALL.w;
+	c.height = LED_WALL.h;
+	const ctx = c.getContext("2d")!;
+	// (Not lit: drawn as bright as a board, it is as dark as the paint is in
+	// the light.)
+	ctx.fillStyle = shade(oldWallPaint(home), -0.4);
+	ctx.fillRect(0, 0, c.width, c.height);
+	return c;
+};
+
 // ---- the rafters -------------------------------------------------------------
 
 // What hangs there: the championships won, each year its own banner (or,

@@ -1,4 +1,5 @@
 import { makeCourtRng } from "../courtRng.ts";
+import type { ArenaEra } from "./arenaEra.ts";
 
 // THE ADS ROUND THE FLOOR: on the scorer's table, the boards along the
 // stands and behind the baskets, the board over center court - in turn with
@@ -233,6 +234,19 @@ const SPONSORS: ArenaAd[] = [
 // How many sponsors a building has up (see BOARD_SCREENS' ad screens).
 export const ADS_SHOWN = 4;
 
+// The made-up sponsors an old building never had up (see arenaEra.ts):
+// what they sell came later.
+const MODERN_ONLY = new Set([
+	"SPORTSBOOK",
+	"STREAMING",
+	"WIRELESS",
+	"GAMES",
+	"SOLAR",
+	"DELIVERY",
+	"SPORTS DRINK",
+	"FITNESS",
+]);
+
 // A team's own ad, as set on its court: words, colors, a picture - any of
 // them left out filled in from the team's colors.
 export type ArenaAdStyle = {
@@ -261,6 +275,7 @@ export const adsFor = (
 	colors: [string, string, string] | undefined,
 	own: ArenaAdStyle[] | undefined,
 	pictures?: (url: string) => ArenaAd["picture"],
+	era: ArenaEra = "modern",
 ): ArenaAd[] => {
 	const c0 = colors?.[0] && HEX.test(colors[0]) ? colors[0] : "#8c1d40";
 	const c1 = colors?.[1] && HEX.test(colors[1]) ? colors[1] : "#ffffff";
@@ -287,7 +302,10 @@ export const adsFor = (
 		});
 	}
 	const r = makeCourtRng(`ads|${key}`);
-	const pool = SPONSORS.slice();
+	const pool =
+		era === "old"
+			? SPONSORS.filter((s) => !MODERN_ONLY.has(s.sub ?? ""))
+			: SPONSORS.slice();
 	while (out.length < ADS_SHOWN && pool.length > 0) {
 		out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]!);
 	}

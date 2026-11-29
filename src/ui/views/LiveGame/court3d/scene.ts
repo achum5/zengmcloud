@@ -661,13 +661,22 @@ export type ArenaPaint = {
 	// The board over center court (see jumbotron.ts).
 	jumbotron?: Jumbotron;
 	rafters: HTMLCanvasElement;
+	// An old building's signs along its balconies, side by side, for the
+	// bowl's (see arena.ts paintOldSigns).
+	signs?: HTMLCanvasElement;
 	tableTop: HTMLCanvasElement;
 	tableFront: HTMLCanvasElement;
 	bench: [HTMLCanvasElement, HTMLCanvasElement];
 	// The bowl built in Blender, drawn on the graphics card in place of the
 	// stands' pictures (see bowlGl.ts) - and the crowd in its seats, the
 	// seats' color.
-	bowl?: { data: Bowl; crowd: SeatedCrowd; seatColor: string };
+	bowl?: {
+		data: Bowl;
+		crowd: SeatedCrowd;
+		seatColor: string;
+		// An old building's wall round the floor (see BowlLook.paint).
+		paint?: string;
+	};
 };
 
 // The court picture's plane: where the picture lies, in feet - the 2D
@@ -2069,10 +2078,11 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 	return {
 		crowd: arena.bowl.crowd,
 		seatColor: arena.bowl.seatColor,
+		paint: arena.bowl.paint,
 		full: seatsAt(tl, t),
 		stands: [f.crowd, endCrowd(0), endCrowd(1)],
 		wall: arena.boards.wall[screen],
-		ribbon: arena.boards.ribbon[screen],
+		ribbon: arena.signs ?? arena.boards.ribbon[screen],
 		...(arena.jumbotron && f.score
 			? {
 					score: {

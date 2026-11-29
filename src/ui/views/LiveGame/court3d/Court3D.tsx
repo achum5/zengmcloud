@@ -15,6 +15,10 @@ import LiveCourt from "../LiveCourt.tsx";
 import {
 	paintBench,
 	paintBoards,
+	paintOldSigns,
+	paintOldWall,
+	oldWallPaint,
+	BOARD_SCREENS,
 	courtsideFor,
 	paintStanchionAd,
 	paintStanchionPanel,
@@ -82,6 +86,7 @@ const MESH_HEAD = MESH_KINDS.includes("head");
 // (see resolution.ts adjust): his points, skinned and set on the screen.
 const MESH_FIXED = 0.6;
 import { arenaSpecFor } from "./arenaSpec.ts";
+import { arenaEraOf } from "./arenaEra.ts";
 import { makeJumbotron } from "./jumbotron.ts";
 import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
@@ -426,6 +431,8 @@ const Court3D = ({
 	const { lid, gender } = useLocal(["lid", "gender"]);
 	const gid: number | undefined = boxScore?.gid;
 	const season: number | undefined = boxScore?.season;
+	// The building as it was that season (see arenaEra.ts).
+	const era = arenaEraOf(season);
 	// A saved replay remembers how everyone looked that night.
 	const looksThen: ReplayLooks | undefined = boxScore?.replayLooks;
 	const teamsNow: unknown = boxScore?.teams;
@@ -763,7 +770,19 @@ const Court3D = ({
 			home?.colors,
 			ownAds,
 			(url) => adPictures.get(url),
+			era,
 		);
+		// (An old building's: no LED - signs along its balconies, a painted
+		// wall round the floor.)
+		const boards = paintBoards(h, a, ads);
+		const signs = era === "old" ? paintOldSigns(h, ads) : undefined;
+		if (signs) {
+			const wall = paintOldWall(h);
+			for (const screen of BOARD_SCREENS) {
+				boards.ribbon[screen] = signs.strip;
+				boards.wall[screen] = wall;
+			}
+		}
 		// The home building that night: as full as the gate says, its banners
 		// in the rafters.
 		const building: ArenaLooks | undefined = boxScore?.arena;
@@ -807,7 +826,8 @@ const Court3D = ({
 						stands(up as 0 | 1 | 2, crowd, 0),
 					) as [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement],
 				}),
-			boards: paintBoards(h, a, ads),
+			boards,
+			...(signs ? { signs: signs.atlas } : {}),
 			stanchionAds: ads.map((ad) => paintStanchionAd(ad)),
 			tableTop: table.top,
 			tableFront: table.front,
@@ -815,7 +835,7 @@ const Court3D = ({
 			bench1: paintBench(h),
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [gid, fans, adPictures]);
+	}, [gid, fans, adPictures, era]);
 
 	// The banners in the rafters - each title's in the team's colors and logo
 	// that season - painted again once the logos are in.
@@ -871,6 +891,10 @@ const Court3D = ({
 	// again once the logos are in.
 	const jumbotron = useMemo(
 		() => {
+			// (None in an old building: see arenaEra.ts.)
+			if (era === "old") {
+				return undefined;
+			}
 			const h = {
 				abbrev: home?.abbrev,
 				name: home?.name,
@@ -896,20 +920,21 @@ const Court3D = ({
 			});
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid, crests, adPictures],
+		[gid, crests, adPictures, era],
 	);
 	// The bowl built in Blender (see bowlGl.ts), for the game drawn on the
 	// graphics card (see gpu/setting.ts), fetched once a visit - and the
 	// crowd sat in it once a game, with faces once there are.
+	// (Its own building that season: see arenaEra.ts.)
 	const [bowlData, setBowlData] = useState<Bowl | undefined>(() =>
-		gpuHere() ? bowlLoaded() : undefined,
+		gpuHere() ? bowlLoaded(era) : undefined,
 	);
 	useEffect(() => {
 		if (!gpuHere()) {
 			return;
 		}
 		let alive = true;
-		void loadBowl().then((b) => {
+		void loadBowl(era).then((b) => {
 			if (alive && b) {
 				setBowlData(b);
 			}
@@ -917,7 +942,7 @@ const Court3D = ({
 		return () => {
 			alive = false;
 		};
-	}, []);
+	}, [era]);
 	const bowl = useMemo(
 		() => {
 			if (!bowlData) {
@@ -946,6 +971,7 @@ const Court3D = ({
 					capacity: building?.capacity,
 				}),
 				seatColor: arenaSpecFor(h).stands.seat,
+				...(bowlData.era === "old" ? { paint: oldWallPaint(h) } : {}),
 			};
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps

@@ -56,6 +56,20 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	banner1: "#1aa39a",
 	tunnelFloor: "#3a3b40",
 };
+// (An old building's: painted, wood and worn concrete - lighter than
+// today's black - and its wall round the floor in the home team's color,
+// see BowlLook.paint.)
+const OLD_ALBEDO: Partial<Record<BowlMaterial, string>> = {
+	concrete: "#6e675c",
+	tread: "#5e574c",
+	riser: "#463f36",
+	fascia: "#4a3d30",
+	black: "#1a1714",
+	roof: "#1c1915",
+	steel: "#2e2a26",
+};
+const albedoOf = (bowl: Bowl) =>
+	bowl.era === "old" ? { ...ALBEDO, ...OLD_ALBEDO } : ALBEDO;
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	suiteLight: [1, 0.72, 0.45, 9],
 	stepLight: [1, 0.78, 0.5, 0.45],
@@ -92,6 +106,7 @@ const linear = (hex: string): [number, number, number] => {
 const M = BOWL_MATERIALS.length;
 const WALL = BOWL_MATERIALS.indexOf("wall");
 const RIBBON = BOWL_MATERIALS.indexOf("ribbon");
+const PAINT = BOWL_MATERIALS.indexOf("paint");
 
 const TONE = `
 uniform highp sampler3D uTone;
@@ -126,6 +141,7 @@ uniform vec3 uEmit[${M}];
 uniform float uGlass[${M}];
 uniform sampler2D uWall;
 uniform sampler2D uRibbon;
+uniform vec3 uPaint;
 uniform int uClear;
 out vec4 o;
 ${TONE}
@@ -136,6 +152,8 @@ void main() {
 		c = texture(uWall, vUv).rgb * ${BOARD_GLOW.toFixed(2)};
 	} else if (vMat == ${RIBBON}) {
 		c = texture(uRibbon, vUv).rgb * ${BOARD_GLOW.toFixed(2)};
+	} else if (vMat == ${PAINT}) {
+		c = uPaint * vLight;
 	} else {
 		c = uAlbedo[vMat] * vLight + uEmit[vMat];
 	}
@@ -599,8 +617,9 @@ const onto = (
 	const albedo = new Float32Array(M * 3);
 	const emit = new Float32Array(M * 3);
 	const glass = new Float32Array(M);
+	const albedos = albedoOf(bowl);
 	BOWL_MATERIALS.forEach((name, i) => {
-		const a = ALBEDO[name];
+		const a = albedos[name];
 		if (a) {
 			albedo.set(linear(a), i * 3);
 		}
@@ -736,6 +755,8 @@ export type BowlLook = {
 	stands: [BowlStand, BowlStand, BowlStand];
 	wall: HTMLCanvasElement;
 	ribbon: HTMLCanvasElement;
+	// An old building's wall round the floor: its paint.
+	paint?: string;
 	// The score along the middle of the lower ribbon, this many feet of it
 	// (its picture made only when it is in sight).
 	score?: { pic: () => HTMLCanvasElement; ft: number };
@@ -894,6 +915,7 @@ const paint = (
 	gl.uniformMatrix4fv(c.shell.u("uM"), false, m);
 	gl.uniform1f(c.shell.u("uUnit"), bowl.unit);
 	gl.uniform1f(c.shell.u("uBright"), bowl.brightest);
+	gl.uniform3fv(c.shell.u("uPaint"), linear(look.paint ?? "#2a4a34"));
 	gl.uniform1i(c.shell.u("uClear"), 0);
 	gl.activeTexture(gl.TEXTURE1);
 	upload(gl, c.slots.wall, look.wall);
