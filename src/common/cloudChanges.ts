@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 712,
+		date: "2026-11-29",
+		text: "3D game: the 3D Movement setting is gone, and with it the lab-captured way of moving. Everyone's 3D game uses its own animations again while a better way of moving is built.",
+	},
+	{
 		n: 711,
 		date: "2026-11-29",
 		text: "3D Plays (Global Settings, in progress): players catch passes on the move and carry on through the catch instead of stopping dead for it, shooters step into their shots still moving, and the man with the ball works harder at the top, with ball screens set out past the three-point line like real ones.",

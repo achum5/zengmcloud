@@ -5,9 +5,7 @@ import { possessionSimHere } from "./possession/setting.ts";
 import { logLine } from "./runLog.ts";
 import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
-import { realMovesHere } from "./moves/setting.ts";
 import { floorHere } from "./floor/setting.ts";
-import { getPacing } from "./pacing.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
@@ -264,13 +262,9 @@ export const stageCourt = (
 		step: input.step ?? stepHere(),
 		possession: input.possession ?? possessionSimHere(),
 		floor: input.floor ?? floorHere(),
-		moves:
-			input.moves ??
-			(realMovesHere()
-				? getPacing().whole
-					? ("whole" as const)
-					: true
-				: false),
+		// (The lab-captured bodies are gone from the game: only a test asks
+		// for them.)
+		moves: input.moves ?? false,
 	};
 	// (Read back on the page by it: see moves/read.ts.)
 	if (full.moves) {

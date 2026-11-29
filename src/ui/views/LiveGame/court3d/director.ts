@@ -32775,10 +32775,11 @@ export type CourtInput = {
 	// ... by his own body, the new possession sim's way (see possession/),
 	// as this device has it (see possession/setting.ts).
 	possession?: boolean;
-	// Each man on the floor in real movement (see moves/), as this device
-	// has it (see moves/setting.ts) - worked out once the game is staged,
-	// the Director none the wiser. Not where the picture runs through fast
-	// (see pacing.ts): the ball brought up, or ("whole") only the dead ball.
+	// Each man on the floor in lab-captured movement (see moves/) - worked
+	// out once the game is staged, the Director none the wiser. Not where the
+	// picture runs through fast (see pacing.ts): the ball brought up, or
+	// ("whole") only the dead ball. Off in the game (Alex 2026-11-29: it
+	// looked wrong); tests only.
 	moves?: boolean | "whole";
 	// The seconds before each shot played by the see-and-decide floor (see
 	// floor/inGame.ts), as this device has it.
