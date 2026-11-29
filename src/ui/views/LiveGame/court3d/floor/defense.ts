@@ -1,0 +1,258 @@
+// THE TEST FLOOR: the five without the ball, each playing what he sees - a
+// beat late, from where he faces.
+
+import { guardOf } from "./offense.ts";
+import {
+	add,
+	cross,
+	dist,
+	dot,
+	len,
+	type Man,
+	man,
+	mul,
+	onFloor,
+	sees,
+	seesBall,
+	sub,
+	toward,
+	unit,
+	type World,
+} from "./world.ts";
+
+// Real tracking (4 NBA games, half court): the man on the ball plays 5.4 ft
+// off him (median; 3.5 to 6.4 the middle half) and gets going 0.2 s after
+// he takes off. Off the ball, a share of the way from his man to the rim
+// and over toward the ball: a quarter of the way and half a foot over with
+// his man within 15 ft of the ball, almost half and two feet over past 35.
+const CUSHION = 5.4;
+const HELP_NEAR = 0.25;
+const HELP_FAR = 0.45;
+const OVER_NEAR = 0.5;
+const OVER_FAR = 2;
+// A man who steps in to help stays in it at least this long (s).
+const HELP_COMMIT = 0.8;
+// A big sat back in a drop (real ball screens, 4 games): about 10 ft back
+// of the ball with it 26+ ft out, about 5 back with it coming in at 18 -
+// never deeper than 8 ft off the rim, nor higher than 19.
+const DROP_DEEP = 8;
+const DROP_HIGH = 19;
+const DROP_BACK_FAR = 10;
+const DROP_LEAD = 0.4;
+const DROP_BACK_NEAR = 5;
+
+// THE MAN ON THE BALL. Between him and the rim, a cushion off him, his
+// chest to him, sliding with him; beaten, he turns and runs to cut him off.
+// A screen in his way he fights over the top of - he goes round the
+// screener on the ball's side, losing what that costs him.
+export const onBall = (w: World, m: Man, H: Man) => {
+	const rim = w.rim;
+	const h = sees(w, m, H);
+	const u = toward(h.pos, rim);
+	const far = dist(h.pos, rim);
+	const cushion = CUSHION + (far > 28 ? 1.2 : 0) - (far < 18 ? 1.5 : 0);
+	const spot = onFloor(add(h.pos, mul(u, cushion)));
+	// Level with him or behind: beaten.
+	const ahead = dot(sub(m.pos, h.pos), u);
+	if (ahead < 1.2 && len(h.vel) > 6) {
+		m.intent = {
+			to: onFloor(add(add(h.pos, mul(u, 2.5)), mul(h.vel, 0.35))),
+			pace: 20,
+			arrive: false,
+			anim: "run",
+		};
+		return;
+	}
+	// A screener between him and where he has to be: over the top of him.
+	for (const o of w.men) {
+		if (!o.off || o === H) {
+			continue;
+		}
+		const p = sees(w, m, o).pos;
+		const way = sub(spot, m.pos);
+		const L = len(way);
+		const along = dot(sub(p, m.pos), unit(way));
+		if (
+			L > 1.5 &&
+			along > 0 &&
+			along < L + 1 &&
+			Math.abs(cross(unit(way), sub(p, m.pos))) < 2.6
+		) {
+			// (The ball's side of him: toward the man with it.)
+			const top = onFloor(add(p, mul(toward(p, h.pos), 2.6)));
+			m.intent = {
+				to: top,
+				pace: 16,
+				arrive: false,
+				face: h.pos,
+				anim: "slide",
+			};
+			return;
+		}
+	}
+	m.intent = {
+		to: spot,
+		pace: 14,
+		arrive: true,
+		face: h.pos,
+		anim: dist(m.pos, spot) > 1 ? "slide" : "guard",
+	};
+};
+
+// OFF THE BALL. Toward the rim off his man and over toward the ball, more
+// the farther his man is from it, facing between the two. His man with it:
+// out to him. A drive coming that the man on the ball has lost: the man
+// nearest its way steps into it. The screener's man, a ball screen coming,
+// sits back between the ball and the rim (a drop).
+export const offBall = (w: World, m: Man, M: Man) => {
+	const rim = w.rim;
+	const ball = seesBall(w, m);
+	const mm = sees(w, m, M);
+	if (w.holder === M.pid) {
+		// Closing out: to him, a few feet off, chest to him.
+		m.intent = {
+			to: onFloor(add(mm.pos, mul(toward(mm.pos, rim), 4))),
+			pace: 18,
+			arrive: true,
+			face: mm.pos,
+			anim: "run",
+		};
+		return;
+	}
+	const H = w.holder !== undefined ? man(w, w.holder) : undefined;
+	const h = H ? sees(w, m, H) : undefined;
+	// The help: a drive into the lane past his man. Once he goes he is
+	// gone - committed for a beat, not in and out with every look.
+	if (H && h && (w.t < Number(m.mind.helpTill ?? 0) || helper(w, m, H))) {
+		if (w.t >= Number(m.mind.helpTill ?? 0)) {
+			m.mind.helpTill = w.t + HELP_COMMIT;
+		}
+		const into = onFloor(add(h.pos, mul(unit(h.vel), 4)));
+		m.intent = { to: into, pace: 17, arrive: false, face: h.pos, anim: "run" };
+		return;
+	}
+	// The big in a drop: his man screening for the ball - and, the screen
+	// used, till the man on the ball is back in front of it (holding the
+	// ball up meanwhile, a few feet in front of it).
+	if (
+		H &&
+		h &&
+		w.coverage === "drop" &&
+		M.role === "screener" &&
+		(dist(mm.pos, h.pos) < 12 || (lost(w, m, H) && dist(h.pos, rim) < 26))
+	) {
+		// (Where the ball will be in a moment: he gives ground ahead of it,
+		// not after it.)
+		const hp = add(h.pos, mul(h.vel, DROP_LEAD));
+		const hf = dist(hp, rim);
+		const k = Math.min(1, Math.max(0, (hf - 18) / 8));
+		const back = Math.min(
+			DROP_HIGH,
+			Math.max(
+				DROP_DEEP,
+				hf - (DROP_BACK_NEAR + (DROP_BACK_FAR - DROP_BACK_NEAR) * k),
+			),
+		);
+		m.intent = {
+			to: onFloor(add(rim, mul(toward(rim, hp), back))),
+			pace: 13,
+			arrive: true,
+			face: h.pos,
+			anim: "slide",
+		};
+		return;
+	}
+	const far = dist(mm.pos, ball);
+	const k = Math.min(1, Math.max(0, (far - 15) / 20));
+	const share = HELP_NEAR + (HELP_FAR - HELP_NEAR) * k;
+	const over = OVER_NEAR + (OVER_FAR - OVER_NEAR) * k;
+	const base = add(mm.pos, mul(sub(rim, mm.pos), share));
+	const spot = onFloor(add(base, mul(toward(base, ball), over)));
+	m.intent = {
+		to: spot,
+		pace: dist(m.pos, spot) > 4 ? 15 : 8,
+		arrive: true,
+		face: add(mul(mm.pos, 0.5), mul(ball, 0.5)),
+		anim: dist(m.pos, spot) > 4 ? "run" : "guard",
+	};
+};
+
+// The man on the ball not between it and the rim, as he sees it.
+const lost = (w: World, m: Man, H: Man): boolean => {
+	const D = guardOf(w, H.pid);
+	if (!D) {
+		return true;
+	}
+	const h = sees(w, m, H).pos;
+	return dot(sub(sees(w, m, D).pos, h), toward(h, w.rim)) < 1.5;
+};
+
+// Is he the one to step into this drive? It is a drive (in at the rim,
+// quick, within 18 ft of it), the man on the ball is behind it, and of the
+// men off the ball he is the nearest its way (as he sees it).
+const helper = (w: World, m: Man, H: Man): boolean => {
+	const h = sees(w, m, H);
+	const rim = w.rim;
+	if (dist(h.pos, rim) > 18 || dot(h.vel, toward(h.pos, rim)) < 8) {
+		return false;
+	}
+	const D = guardOf(w, H.pid);
+	if (D) {
+		const d = sees(w, m, D).pos;
+		if (dot(sub(d, h.pos), toward(h.pos, rim)) > 1) {
+			return false;
+		}
+	}
+	const at = add(h.pos, mul(unit(h.vel), 5));
+	let best: Man | undefined;
+	let bd = Infinity;
+	for (const o of w.men) {
+		if (o.off || o === D) {
+			continue;
+		}
+		const p = o === m ? m.pos : sees(w, m, o).pos;
+		const dd = dist(p, at);
+		if (dd < bd) {
+			bd = dd;
+			best = o;
+		}
+	}
+	return best === m && bd < 14;
+};
+
+// THE SHOT UP, his side: with his man near the rim, in between them, a
+// step off him, back to him (a box out); farther out, he turns and watches.
+export const boxOut = (w: World, m: Man) => {
+	const pid = w.guards.get(m.pid);
+	if (pid === undefined) {
+		return;
+	}
+	const M = sees(w, m, man(w, pid));
+	const rim = w.rim;
+	if (dist(M.pos, rim) < 16) {
+		m.intent = {
+			to: onFloor(add(M.pos, mul(toward(M.pos, rim), 2.6))),
+			pace: 12,
+			arrive: true,
+			face: rim,
+			on: pid,
+			anim: "slide",
+		};
+	} else {
+		m.intent = { to: m.pos, pace: 0, arrive: true, face: rim, anim: "guard" };
+	}
+};
+
+// Each of the five: whom he guards decides which of the two he plays.
+export const defend = (w: World, m: Man) => {
+	const pid = w.guards.get(m.pid);
+	if (pid === undefined) {
+		return;
+	}
+	const M = man(w, pid);
+	if (w.holder === pid) {
+		onBall(w, m, M);
+	} else {
+		offBall(w, m, M);
+	}
+};
