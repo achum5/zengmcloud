@@ -297,24 +297,26 @@ void main() {
 const HANDS_VERT = `#version 300 es
 uniform vec4 uBox;
 uniform vec2 uSize;
+uniform vec2 uShift;
 const vec2 C[6] = vec2[6](
 	vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0),
 	vec2(0.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0)
 );
 void main() {
-	vec2 px = mix(uBox.xy, uBox.zw, C[gl_VertexID]);
+	vec2 px = mix(uBox.xy, uBox.zw, C[gl_VertexID]) + uShift;
 	gl_Position = vec4(px.x / uSize.x * 2.0 - 1.0, 1.0 - px.y / uSize.y * 2.0, 0.0, 1.0);
 }`;
 const HANDS_FRAG = `${PAINT_HEAD}
 // The picture's size; how far from the camera a depth of 1 is, and a depth
 // of 0 (see bowlMatrix).
 uniform vec2 uSize;
+uniform vec2 uShift;
 uniform highp sampler2DArray uMA;
 uniform int uMRow;
 out vec4 oCol;
 ${PAINT_COMMON}${SCULPT_AT}
 void main() {
-	vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+	vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) - uShift;
 	vec3 c;
 	float near;
 	int g;
@@ -948,6 +950,9 @@ export type ManReady = {
 	table: Float32Array;
 	masses: number;
 	box: { x0: number; y0: number; x1: number; y1: number };
+	// How far the picture has gone, at his hands, since they were made (px:
+	// a man made ready only every few frames - see scene.ts readied).
+	shift: [number, number];
 	// The radius of the ball in his hands (0: none).
 	ball: number;
 	// How far from the camera he is (for the nearest first).
@@ -1001,6 +1006,7 @@ export const readyMan = (
 		table: new Float32Array(MASS_TABLE.w * MASS_TABLE.h * 4),
 		masses: 0,
 		box: { x0: 0, y0: 0, x1: -1, y1: -1 },
+		shift: [0, 0],
 		ball: 0,
 		depth: 0,
 		row: -1,
@@ -1468,6 +1474,7 @@ export const drawAllHands = (
 		);
 		bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
 		gl.uniform4f(u("uBox"), box.x0, box.y0, box.x1 + 1, box.y1 + 1);
+		gl.uniform2f(u("uShift"), man.shift[0], man.shift[1]);
 		gl.uniform1i(u("uMRow"), man.row);
 		gl.drawArrays(gl.TRIANGLES, 0, 6);
 	}

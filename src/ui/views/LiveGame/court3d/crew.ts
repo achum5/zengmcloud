@@ -176,6 +176,8 @@ export const TABLE_SEAT_Y = -8.1;
 // The people behind the scorer's table are drawn before it, which hides
 // them from the waist down.
 export const atTable = (pid: number): boolean => pid <= -41 && pid > -50;
+// (The officials: -1 on down, stopping short of the coaches'.)
+export const isOfficial = (pid: number): boolean => pid <= -1 && pid > -11;
 
 const teamKey = (t: TeamLike | undefined) =>
 	`${t?.region ?? ""}|${t?.name ?? t?.abbrev ?? ""}`;

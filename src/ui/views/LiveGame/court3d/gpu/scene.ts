@@ -2,10 +2,10 @@ import { drawGlints, FLOOR_EDGE } from "../arena.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
 import { bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
-import { drawHeadAt, headKey, headOf } from "../figure.ts";
+import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
-import { atTable } from "../crew.ts";
+import { atTable, isOfficial } from "../crew.ts";
 import {
 	benchStates,
 	boardAt,
@@ -192,7 +192,8 @@ type Scene = {
 	penGl?: PenGl | null;
 	// The shadows the men cast, drawn small (see softOf).
 	soft?: Soft;
-	ready: ManReady[];
+	// Each man as last made ready, by pid (see readied).
+	ready: Map<number, Readied>;
 	// The time the last frame spent on each part of it (ms - for the frame
 	// rate meter: see meter.ts).
 	ms: Record<string, number>;
@@ -266,7 +267,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		frame: 0,
 		headsAt: -Infinity,
 		pen: new Pen(),
-		ready: [],
+		ready: new Map(),
 		ms: {},
 		cardAt: -Infinity,
 		waited: 0,
@@ -430,6 +431,7 @@ export const prepGpu = (
 					body: f.bodyFor(st.pid),
 					look: f.moment.warm ? warmupLook(look, f.warmups[st.team]) : look,
 					table: false,
+					slow: false,
 				};
 			}),
 			...(f.venue ? [] : benchStates(f, onFloor)).map(({ st, warm }) => {
@@ -439,18 +441,28 @@ export const prepGpu = (
 					body: f.bodyFor(st.pid),
 					look: warm ? warmupLook(look, f.warmups[st.team]) : look,
 					table: false,
+					slow: true,
 				};
 			}),
-			...(f.crew ?? []).map((c) => ({ ...c, table: atTable(c.st.pid) })),
+			...(f.crew ?? []).map((c) => ({
+				...c,
+				table: atTable(c.st.pid),
+				slow: !isOfficial(c.st.pid),
+			})),
 		];
-		let i = 0;
+		// (Under test - see bench.ts: every man every frame; or none of them
+		// once he is made ready.)
+		const every = cut === "every" ? 1 : SLOW_EVERY;
 		for (const one of all) {
 			if (!inSight(cam, one.st, one.body)) {
 				continue;
 			}
-			const r = readyMan(cam, one.st, one.body, one.look, sc.ready[i]);
-			sc.ready[i] = r;
-			i += 1;
+			const r = readied(
+				sc,
+				cam,
+				one,
+				cut === "held" ? Infinity : one.slow ? every : 1,
+			);
 			men.push(r);
 			if (!one.table) {
 				pooled.add(r);
@@ -459,7 +471,12 @@ export const prepGpu = (
 				}
 			}
 		}
-		sc.ready.length = i;
+		// (Those out of sight forgotten.)
+		for (const [pid, k] of sc.ready) {
+			if (k.seen !== sc.frame) {
+				sc.ready.delete(pid);
+			}
+		}
 		men.sort((a, b) => a.depth - b.depth);
 		men.length = Math.min(men.length, MEN_MAX);
 	}
@@ -819,6 +836,107 @@ const softOf = (sc: Scene, W: number, H: number): Soft | undefined => {
 const WHOLE = new Float32Array([
 	1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
 ]);
+
+// A MAN WHO BARELY MOVES - sat on the bench or at the table, a
+// photographer knelt at the baseline, a coach stood with his arms crossed:
+// his pose worked out again only every `every` frames (each on a frame of
+// his own, so not all of them on the same one), his body as he was in
+// between (on the card as it is now - see men.ts), his hands moved with
+// the picture (see ManReady shift). Each of them the page's work, and there
+// are more of them than of players: on a phone, ms a frame. Any other man,
+// or one of them getting up, on his way, turning, changing what he is
+// doing: every frame.
+type Readied = {
+	r: ManReady;
+	frame: number;
+	seen: number;
+	x: number;
+	y: number;
+	z: number;
+	yaw: number;
+	anim: string;
+	// (Where his hands' picture was, as it was made: see shiftOf.)
+	at: { x: number; y: number };
+	viewW: number;
+	viewH: number;
+};
+const SLOW_EVERY = 3;
+const SLOW_ANIMS: ReadonlySet<string> = new Set([
+	"sit",
+	"kneel",
+	"kneelShoot",
+	"shootStand",
+	"crossed",
+	"mic",
+]);
+// (So far on the floor, ft, or round, radians, since: made ready again.)
+const SLOW_MOVE = 0.05;
+const SLOW_TURN = 0.02;
+const readied = (
+	sc: Scene,
+	cam: Camera,
+	one: { st: PlayerState; body: Body; look: Look },
+	every: number,
+): ManReady => {
+	const { st, body, look } = one;
+	const k = sc.ready.get(st.pid);
+	const view = !!k && k.viewW === cam.viewW && k.viewH === cam.viewH;
+	const due =
+		!k ||
+		!view ||
+		(every !== Infinity &&
+			(every <= 1 ||
+				k.r.look !== look ||
+				k.r.body !== body ||
+				k.anim !== st.anim ||
+				!SLOW_ANIMS.has(st.anim) ||
+				st.moving ||
+				!!st.from ||
+				Math.abs(st.x - k.x) > SLOW_MOVE ||
+				Math.abs(st.y - k.y) > SLOW_MOVE ||
+				Math.abs(st.z - k.z) > SLOW_MOVE ||
+				Math.abs(st.yaw - k.yaw) > SLOW_TURN ||
+				sc.frame - k.frame >= every * 2 ||
+				(sc.frame + Math.abs(st.pid)) % every === 0));
+	if (!due) {
+		k.seen = sc.frame;
+		k.r.shift = shiftOf(cam, k.r.st, k.r.body, k.at);
+		return k.r;
+	}
+	const r = readyMan(cam, st, body, look, k?.r);
+	r.shift = [0, 0];
+	const at = project(cam, handsAt(st, body));
+	sc.ready.set(st.pid, {
+		r,
+		frame: sc.frame,
+		seen: sc.frame,
+		x: st.x,
+		y: st.y,
+		z: st.z,
+		yaw: st.yaw,
+		anim: st.anim,
+		at: { x: at.x, y: at.y },
+		viewW: cam.viewW,
+		viewH: cam.viewH,
+	});
+	return r;
+};
+// (About where his hands are - on the picture, how far they have gone with
+// it since they were made.)
+const handsAt = (st: PlayerState, body: Body) => ({
+	x: st.x,
+	y: st.y,
+	z: Math.max(0, st.z) + body.H * 0.45,
+});
+const shiftOf = (
+	cam: Camera,
+	st: PlayerState,
+	body: Body,
+	at: { x: number; y: number },
+): [number, number] => {
+	const p = project(cam, handsAt(st, body));
+	return [p.x - at.x, p.y - at.y];
+};
 
 // Whether any of a man can be in the picture - all of him, arms out,
 // his reflection under him, his shadows either side - or he is right up

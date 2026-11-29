@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 693,
+		date: "2026-11-29",
+		text: "3D game, GPU drawing (in progress): should run smoother on phones. People who barely move (players sitting on the bench, the scorer's table, photographers kneeling on the baseline, a coach standing with his arms crossed) have their poses worked out every third frame instead of every frame. Anyone who gets up or moves still moves every frame.",
+	},
+	{
 		n: 692,
 		date: "2026-11-29",
 		text: "3D game sim: a player dribbling at his defender now stays down in his stance and leans into it, with his other arm up in front of him, instead of strolling half upright with that arm flared out.",
