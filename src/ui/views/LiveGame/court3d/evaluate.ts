@@ -98,6 +98,9 @@ import {
 	type FootStep,
 	footPlanner,
 } from "./possession/footsteps.ts";
+import { libraryNow } from "./moves/load.ts";
+import { type Moved, movedAt, type Moves } from "./moves/read.ts";
+import { trunkOf } from "./moves/retarget.ts";
 
 // WHERE EVERYTHING IS AT A MOMENT.
 //
@@ -302,6 +305,9 @@ export type PlayerState = {
 	// which, its angles (as a pose has them), and how far into them it is
 	// (0 to 1).
 	arm?: ArmPose;
+	// Real movement on him, as staged (see moves/): a captured man's, as
+	// much of him as it says.
+	moved?: Moved;
 };
 // His legs on a stride - its gait and how far through it - for so much of
 // them (0 to 1) under whatever his arms are doing.
@@ -5291,6 +5297,28 @@ export const evalPlayer = (
 				};
 			}
 		}
+		// (Real movement on him, as staged - see moves/: up and down as the
+		// captured man went, not as his stride's picture has him.)
+		const mv = st.shown
+			? movedAt(
+					(tl as CourtTimeline & { moves?: Moves }).moves,
+					libraryNow(),
+					pid,
+					t,
+				)
+			: undefined;
+		if (mv) {
+			st = {
+				...st,
+				// (Drawn where the captured man's steps take him - see
+				// moves/player.ts's HELD.)
+				x: st.x + mv.off.x,
+				y: st.y + mv.off.y,
+				yaw: st.yaw + mv.off.yaw,
+				moved: mv,
+				z: st.z * (1 - mv.w),
+			};
+		}
 		at.set(pid, st);
 	}
 	return st;
@@ -5918,6 +5946,93 @@ const ownStyleOf = (tl: CourtTimeline, pid: number): RunStyle | undefined => {
 		byPid.set(pid, style);
 	}
 	return style;
+};
+
+// WHERE THE COURT SENDS HIM, MOMENT BY MOMENT (see moves/stage.ts): from
+// t0, `n` moments `dt` apart, where he is on the floor and the way he
+// faces, as evalPlayer has him - and whether he is only on his feet then
+// (going somewhere, or stood: what he does `plain` says is that, and the
+// ball not in his hands) - or nothing, not shown. (Worked out a stretch at
+// a time, the way he faces once a beat for all of it; and on a run, only
+// which gait - not how far through a stride.)
+export type Course<P = boolean> = {
+	x: number;
+	y: number;
+	yaw: number;
+	plain: P;
+};
+export const courseOf = <P = boolean>(
+	tl: CourtTimeline,
+	pid: number,
+	t0: number,
+	n: number,
+	dt: number,
+	// What his move is (or undefined - the ball in his hands).
+	plain: (anim: AnimName) => P,
+	// (Only the moments wanted: the rest, nothing.)
+	want: (j: number) => boolean = () => true,
+	exactYaw = false,
+): (Course<P | undefined> | undefined)[] => {
+	const out: (Course<P | undefined> | undefined)[] = [];
+	const tr = tl.tracks.get(pid);
+	if (!tr) {
+		return Array.from({ length: n }, () => undefined);
+	}
+	// (The way he faces once every other moment, the beat nearest it - and
+	// between, halfway: near enough for where he is going.)
+	const facing = new Map<number, number>();
+	const yaw = (j: number) => {
+		const at = (i: number) => {
+			let y = facing.get(i);
+			if (y === undefined) {
+				y = yawOnBeat(
+					tl,
+					tr,
+					Math.round((t0 + i * dt) / TURN_STEP) * TURN_STEP,
+				);
+				facing.set(i, y);
+			}
+			return y;
+		};
+		if (j % 2 === 0 || j + 1 >= n) {
+			return at(j);
+		}
+		const a = at(j - 1);
+		return a + wrapAngle(at(j + 1) - a) / 2;
+	};
+	for (let j = 0; j < n; j++) {
+		const t = t0 + j * dt;
+		const si = lastFirst(tr.shown, t);
+		if (!want(j) || si < 0 || !tr.shown[si]![1]) {
+			out.push(undefined);
+			continue;
+		}
+		const here = spotAt(tr, t);
+		const seg = ballSegAt(tl, t);
+		let is: P | undefined;
+		if (!(seg?.kind === "hold" && seg.pid === pid)) {
+			// (As doingNow.)
+			const standing = actAt(tr, t);
+			const act =
+				standing &&
+				((STANDING.has(standing.anim) && here.moving && here.run) ||
+					(GRABS.has(standing.anim) && ballIsHis(tl, pid, t)))
+					? undefined
+					: standing;
+			is = act
+				? plain(actAnimOf(tl, pid, act))
+				: here.moving && here.run
+					? plain(stepsOf(tl, tr, here.run))
+					: plain(doingAt(tl, tr, t, here).anim);
+		}
+		out.push({
+			x: here.x,
+			y: here.y,
+			yaw: spinYawAt(tl, tr, t) ?? (exactYaw ? yawAt(tl, tr, t) : yaw(j)),
+			plain: is,
+		});
+	}
+	return out;
 };
 
 const playerAt = (
@@ -8757,6 +8872,30 @@ const bodySpot = (
 // His pose: his move's, eased in from the last one's just after a change -
 // and an arm in whatever it is saying.
 export const poseOf = (st: PlayerState): Posed => {
+	const m = st.moved;
+	if (!m) {
+		return ownPoseOf(st);
+	}
+	// (All of him the captured man's: his own feet not worked out.)
+	const q = ownPoseOf(m.w >= 1 ? { ...st, feet: undefined } : st);
+	// His trunk leant, tipped and turned as the captured man's - as the
+	// skeleton has it, so his body is drawn round it - and none of him
+	// tipped over his feet: the capture has that in it already.
+	const t = trunkOf(m.j);
+	const w = m.w;
+	const turn = (a: number, b: number) =>
+		a + (((((b - a + 180) % 360) + 360) % 360) - 180) * w;
+	return {
+		...q,
+		lean: q.lean + (t.lean - q.lean) * w,
+		twist: turn(q.twist, t.twist),
+		tilt: q.tilt + (t.tilt - q.tilt) * w,
+		pitch: q.pitch * (1 - w),
+		roll: q.roll * (1 - w),
+		moved: { ...m, x: st.x, y: st.y, yaw: st.yaw },
+	};
+};
+const ownPoseOf = (st: PlayerState): Posed => {
 	const p = hanging(leanRoom(poseFor(st), st.room), st.aloft ?? aloftAt(st.z));
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	if (!st.feet) {

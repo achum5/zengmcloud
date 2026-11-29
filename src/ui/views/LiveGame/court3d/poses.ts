@@ -10,6 +10,10 @@
 // Everything here is plain arithmetic, so the director and the tests can ask
 // where a hand is without a canvas.
 
+import { type OnFloor, plantedAt as heldFeet } from "./moves/plant.ts";
+import type { Moved } from "./moves/read.ts";
+import { carriedOn } from "./moves/retarget.ts";
+
 export type Pose = {
 	hipN: number;
 	kneeN: number;
@@ -14183,6 +14187,10 @@ export type FootAt = {
 export type Posed = Pose & {
 	feetAt?: readonly [FootAt, FootAt];
 	hips?: readonly [number, number];
+	// Real movement on him (see moves/): a captured man's, as much of him as
+	// `w` says, and where he is on the floor - his feet held where they come
+	// down (see plant.ts).
+	moved?: Moved & OnFloor;
 };
 // (Sunk at the hips no further than this, feet, to reach a foot planned
 // further out than his legs go.)
@@ -14444,7 +14452,62 @@ const reachFeet = (
 	return sink;
 };
 
+// HIM AS THE CAPTURED MAN MOVED (see moves/): his bones the captured man's
+// ways, his feet held where they came down - and, easing into it or out of
+// it, that much of him so, the rest his own pose's.
+const mixV = (a: V3, b: V3, w: number): V3 => ({
+	f: a.f + (b.f - a.f) * w,
+	s: a.s + (b.s - a.s) * w,
+	u: a.u + (b.u - a.u) * w,
+});
+const mixLimb = (a: Limb, b: Limb, w: number): Limb => {
+	const end = mixV(a.end, b.end, w);
+	// (A hand or a foot only one of them has: off the end where it was.)
+	const one = a.tip ? a : b.tip ? b : undefined;
+	const tip =
+		a.tip && b.tip
+			? mixV(a.tip, b.tip, w)
+			: one && {
+					f: end.f + one.tip!.f - one.end.f,
+					s: end.s + one.tip!.s - one.end.s,
+					u: end.u + one.tip!.u - one.end.u,
+				};
+	return {
+		root: mixV(a.root, b.root, w),
+		mid: mixV(a.mid, b.mid, w),
+		end,
+		...(tip ? { tip } : {}),
+	};
+};
+const movedSkeleton = (b: Body, q: Posed, m: Moved & OnFloor): Skeleton => {
+	const sk = heldFeet(
+		m.lib,
+		m.seg.keys,
+		b,
+		carriedOn(b, m.j).sk,
+		m,
+		m.seg.plants,
+		m.k,
+	);
+	if (m.w >= 1) {
+		return sk;
+	}
+	const own = skeleton(b, { ...q, moved: undefined });
+	return {
+		pelvis: mixV(own.pelvis, sk.pelvis, m.w),
+		chest: mixV(own.chest, sk.chest, m.w),
+		head: mixV(own.head, sk.head, m.w),
+		legR: mixLimb(own.legR, sk.legR, m.w),
+		legL: mixLimb(own.legL, sk.legL, m.w),
+		armR: mixLimb(own.armR, sk.armR, m.w),
+		armL: mixLimb(own.armL, sk.armL, m.w),
+	};
+};
+
 export const skeleton = (b: Body, q0: Posed): Skeleton => {
+	if (q0.moved) {
+		return movedSkeleton(b, q0, q0.moved);
+	}
 	const q = q0.hugHead > 0 && (q0.hugN > 0 || q0.hugF > 0) ? bentTo(b, q0) : q0;
 	const rad = Math.PI / 180;
 	// An angle in the facing plane: 0 straight down, 90 straight ahead.

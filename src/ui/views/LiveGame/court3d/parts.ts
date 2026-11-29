@@ -1,6 +1,7 @@
 import type { CheckIn, CourtTimeline, Track } from "./director.ts";
 import type { Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
+import { joinedMoves, type Moves } from "./moves/read.ts";
 
 // THE GAME A PERIOD AT A TIME. A whole game took a phone minutes to stage -
 // the new possession sim three and more - with the pregame show up all that
@@ -325,6 +326,8 @@ export type Staged = CourtTimeline & {
 	// Its shots and where each was let go from (see shotSpots.ts), worked
 	// out where it was staged - off the page.
 	spots?: ShotSpot[];
+	// Each man's real movement (see moves/stage.ts), worked out there too.
+	moves?: Moves;
 };
 
 // The same game staged, further on - or as far (see stageCourt.ts).
@@ -519,6 +522,16 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		out.spots = [...a.spots, ...b.spots.filter((x) => x.cursor > upTo)];
 	} else {
 		delete out.spots;
+	}
+	// (Each man's real movement: the game so far's, then the part's from when
+	// his is its own - as his track is joined.)
+	const moves = joinedMoves(a.moves, b.moves, (pid) =>
+		Math.min(b.ownFrom?.get(pid) ?? at, at),
+	);
+	if (moves) {
+		out.moves = moves;
+	} else {
+		delete out.moves;
 	}
 	out.seams = [...(a.seams ?? []), { at, since }];
 	delete out.ownFrom;

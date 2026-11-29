@@ -32774,6 +32774,11 @@ export type CourtInput = {
 	// ... by his own body, the new possession sim's way (see possession/),
 	// as this device has it (see possession/setting.ts).
 	possession?: boolean;
+	// Each man on the floor in real movement (see moves/), as this device
+	// has it (see moves/setting.ts) - worked out once the game is staged,
+	// the Director none the wiser. Not where the picture runs through fast
+	// (see pacing.ts): the ball brought up, or ("whole") only the dead ball.
+	moves?: boolean | "whole";
 };
 
 // (Staged to the bit the same on every device - see sameMath.)

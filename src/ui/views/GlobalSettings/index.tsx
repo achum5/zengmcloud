@@ -22,6 +22,10 @@ import {
 } from "../LiveGame/court3d/possession/setting.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import {
+	realMovesHere,
+	setRealMoves,
+} from "../LiveGame/court3d/moves/setting.ts";
+import {
 	SOUND_SHOWN,
 	setSound,
 	soundHere,
@@ -61,6 +65,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				? "show"
 				: ("hide" as const),
 			possessionSim: possessionSimHere() ? "show" : ("hide" as const),
+			realMoves: realMovesHere() ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
 			phaseChangeRedirects: props.phaseChangeRedirects,
@@ -126,6 +131,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		localActions.setNewInterface(state.newInterface === "show");
 		localActions.setRefreshedLook(state.refreshedLook === "show");
 		setPossessionSim(state.possessionSim === "show");
+		setRealMoves(state.realMoves === "show");
 		setMeter(state.frameRate === "show");
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");
@@ -206,6 +212,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							| "newInterface"
 							| "refreshedLook"
 							| "possessionSim"
+							| "realMoves"
 							| "frameRate"
 							| "gameSound"
 					]
@@ -335,6 +342,12 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					{__SPORT === "basketball"
 						? showHide("possessionSim", "3D Game Sim", "On this device", [
 								"New (in progress)",
+								"Current",
+							])
+						: null}
+					{__SPORT === "basketball"
+						? showHide("realMoves", "3D Movement", "On this device", [
+								"Real (in progress)",
 								"Current",
 							])
 						: null}

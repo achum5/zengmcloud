@@ -19,7 +19,7 @@ const QUIET_FIRST_MS = 240_000;
 
 type Waiting<I, T> = {
 	input: I;
-	resolve: (tl: T) => void;
+	resolve: (tl: T | Promise<T>) => void;
 	reject: (error: Error) => void;
 	// What the caller holds (see abandon).
 	promise?: Promise<T>;
@@ -31,7 +31,7 @@ export const makeStager = <I, T>({
 	spawn,
 	what,
 }: {
-	compile: (input: I) => T;
+	compile: (input: I) => T | Promise<T>;
 	spawn: () => Worker;
 	what: string;
 }): Stager<I, T> => {
@@ -234,9 +234,7 @@ export const serveStaging = <I, H>(
 		const { id, input } = event.data;
 		// (Still at it: see stagingTick.ts, and the page's side's QUIET_MS.)
 		setStagingTick(() => self.postMessage({ id, alive: true }));
-		try {
-			self.postMessage({ id, timeline: compile(input) });
-		} catch (error) {
+		const fail = (error: unknown) => {
 			self.postMessage({
 				id,
 				error:
@@ -244,8 +242,28 @@ export const serveStaging = <I, H>(
 						? (error.stack ?? error.message)
 						: String(error),
 			});
-		} finally {
+		};
+		let out: unknown;
+		try {
+			out = compile(input);
+		} catch (error) {
 			setStagingTick(undefined);
+			fail(error);
+			return;
+		}
+		// (Staged, and more to it once something it needs is in - see
+		// moves/stage.ts.)
+		if (out instanceof Promise) {
+			out
+				.then((timeline: unknown) => {
+					self.postMessage({ id, timeline });
+				}, fail)
+				.finally(() => {
+					setStagingTick(undefined);
+				});
+		} else {
+			setStagingTick(undefined);
+			self.postMessage({ id, timeline: out });
 		}
 	};
 };

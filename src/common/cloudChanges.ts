@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 699,
+		date: "2026-11-29",
+		text: "3D game: a first look at players moving like real people. Turn on Global Settings > 3D Movement > Real (in progress) and the men walking, jogging and guarding move the way captured people did, steps and all, with their feet staying put where they land. Still being worked on: the man with the ball, catching, passing and shooting look as before.",
+	},
+	{
 		n: 698,
 		date: "2026-11-29",
 		text: "Real players leagues: the Team Info file in Global Settings > Real Data can now carry the national TV networks and their score bugs for every era. A new real players league gets them automatically, and each new season picks them up again if the file's list has changed.",

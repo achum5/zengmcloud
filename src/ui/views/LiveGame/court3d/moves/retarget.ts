@@ -1,0 +1,247 @@
+// REAL MOVEMENT ON ONE OF OUR MEN. A captured frame (his joints in his own
+// frame, legs - see library.ts) put onto a Body: each bone pointing the way
+// the captured man's did, as long as ours is; his hips as high off the
+// floor, for his legs, as the captured man's were; his trunk leant, tipped
+// and turned as his was (see turnUpper).
+
+import {
+	type Body,
+	type Limb,
+	type Skeleton,
+	turnUpper,
+	type V3,
+} from "../poses.ts";
+import { AT, type JointName } from "./library.ts";
+
+export type Carried = {
+	sk: Skeleton;
+	// Degrees, as a Pose has them.
+	lean: number;
+	twist: number;
+	tilt: number;
+};
+
+const DEG = 180 / Math.PI;
+
+// His trunk as the captured man's (degrees, as a Pose has them): leant
+// forward, tipped to his side, his shoulders turned on his hips (see
+// turnUpper) - whatever his size. Up from between his hips to between his
+// shoulders: the capture's own spine bends most low down, so the bottom of
+// it alone leans him over far further than he is.
+const mid = (j: Float32Array, a: JointName, b: JointName): V3 => {
+	const p = AT[a] * 3;
+	const q = AT[b] * 3;
+	return {
+		f: (j[p + 2]! + j[q + 2]!) / 2,
+		s: (j[p]! + j[q]!) / 2,
+		u: (j[p + 1]! + j[q + 1]!) / 2,
+	};
+};
+export const trunkOf = (j: Float32Array) => {
+	const P = (n: JointName) => {
+		const o = AT[n] * 3;
+		return { f: j[o + 2]!, s: j[o]!, u: j[o + 1]! };
+	};
+	const lb = mid(j, "lhipjoint", "rhipjoint");
+	const th = mid(j, "lclavicle", "rclavicle");
+	const d = { f: th.f - lb.f, s: th.s - lb.s, u: th.u - lb.u };
+	const n = Math.hypot(d.f, d.s, d.u) || 1;
+	const spine = { f: d.f / n, s: d.s / n, u: d.u / n };
+	const lean = Math.asin(Math.max(-1, Math.min(1, spine.f))) * DEG;
+	const tilt = Math.atan2(spine.s, spine.u) * DEG;
+	const la = P("lclavicle");
+	const ra = P("rclavicle");
+	const sl = { f: la.f - ra.f, s: la.s - ra.s, u: la.u - ra.u };
+	// (Untipped, then square to his leant spine.)
+	const tr = -tilt / DEG;
+	const v = {
+		f: sl.f,
+		s: sl.s * Math.cos(tr) + sl.u * Math.sin(tr),
+		u: -sl.s * Math.sin(tr) + sl.u * Math.cos(tr),
+	};
+	const df = Math.sin(lean / DEG);
+	const du = Math.cos(lean / DEG);
+	const twist = Math.atan2(v.f * -du + v.u * df, v.s) * DEG;
+	return { lean, twist, tilt };
+};
+
+// His legs (right, left) into `r` and `l`: from his hips - where the
+// captured man's were in his frame, across them the way his were, as wide
+// as ours - each bone pointing the way the captured man's did, as long as
+// ours; then down on the floor, his lower ankle as high off it as the
+// captured man's was, his hips with it. Between his hips, into `pelvis`.
+const at3 = (j: Float32Array, n: JointName, L: number, up: number, o: V3) => {
+	const k = AT[n] * 3;
+	o.f = j[k + 2]! * L;
+	o.s = j[k]! * L;
+	o.u = up + j[k + 1]! * L;
+	return o;
+};
+const A = { f: 0, s: 0, u: 0 };
+const Z = { f: 0, s: 0, u: 0 };
+const wayOf = (j: Float32Array, from: JointName, to: JointName, o: V3) => {
+	at3(j, from, 1, 0, A);
+	at3(j, to, 1, 0, Z);
+	const f = Z.f - A.f;
+	const s = Z.s - A.s;
+	const u = Z.u - A.u;
+	const n = Math.hypot(f, s, u) || 1;
+	o.f = f / n;
+	o.s = s / n;
+	o.u = u / n;
+	return o;
+};
+const D1 = { f: 0, s: 0, u: 0 };
+const LH = { f: 0, s: 0, u: 0 };
+const RH = { f: 0, s: 0, u: 0 };
+export const legsInto = (
+	b: Body,
+	j: Float32Array,
+	r: Limb,
+	l: Limb,
+	pelvis: V3,
+) => {
+	const L = b.thigh + b.shin;
+	at3(j, "lhipjoint", L, b.ankleH, LH);
+	at3(j, "rhipjoint", L, b.ankleH, RH);
+	pelvis.f = (LH.f + RH.f) / 2;
+	pelvis.s = (LH.s + RH.s) / 2;
+	pelvis.u = (LH.u + RH.u) / 2;
+	// (Across his hips, to his left.)
+	wayOf(j, "rhipjoint", "lhipjoint", D1);
+	const af = D1.f;
+	const as = D1.s;
+	const au = D1.u;
+	const leg = (s: "l" | "r", side: 1 | -1, o: Limb) => {
+		const R = o.root;
+		R.f = pelvis.f + side * b.hipW * af;
+		R.s = pelvis.s + side * b.hipW * as;
+		R.u = pelvis.u + side * b.hipW * au;
+		wayOf(j, `${s}hipjoint`, `${s}femur`, D1);
+		o.mid.f = R.f + D1.f * b.thigh;
+		o.mid.s = R.s + D1.s * b.thigh;
+		o.mid.u = R.u + D1.u * b.thigh;
+		wayOf(j, `${s}femur`, `${s}tibia`, D1);
+		o.end.f = o.mid.f + D1.f * b.shin;
+		o.end.s = o.mid.s + D1.s * b.shin;
+		o.end.u = o.mid.u + D1.u * b.shin;
+		wayOf(j, `${s}tibia`, `${s}toes`, D1);
+		const t = o.tip!;
+		t.f = o.end.f + D1.f * b.foot * 0.72;
+		t.s = o.end.s + D1.s * b.foot * 0.72;
+		t.u = o.end.u + D1.u * b.foot * 0.72;
+	};
+	leg("r", -1, r);
+	leg("l", 1, l);
+	const k = Math.min(j[AT.ltibia * 3 + 1]!, j[AT.rtibia * 3 + 1]!);
+	const drop = b.ankleH + k * L - Math.min(r.end.u, l.end.u);
+	for (const o of [r, l]) {
+		o.root.u += drop;
+		o.mid.u += drop;
+		o.end.u += drop;
+		o.tip!.u += drop;
+	}
+	pelvis.u += drop;
+};
+const limb = (): Limb => ({
+	root: { f: 0, s: 0, u: 0 },
+	mid: { f: 0, s: 0, u: 0 },
+	end: { f: 0, s: 0, u: 0 },
+	tip: { f: 0, s: 0, u: 0 },
+});
+
+export const carriedOn = (b: Body, j: Float32Array): Carried => {
+	const way = (from: JointName, to: JointName): V3 =>
+		wayOf(j, from, to, { f: 0, s: 0, u: 0 });
+	const along = (p: V3, d: V3, l: number): V3 => ({
+		f: p.f + d.f * l,
+		s: p.s + d.s * l,
+		u: p.u + d.u * l,
+	});
+	const legR = limb();
+	const legL = limb();
+	const pelvis = { f: 0, s: 0, u: 0 };
+	legsInto(b, j, legR, legL, pelvis);
+	const { lean, twist, tilt } = trunkOf(j);
+	const df = Math.sin(lean / DEG);
+	const du = Math.cos(lean / DEG);
+	const turn = turnUpper(
+		{ lean, twist, tilt } as Parameters<typeof turnUpper>[0],
+		pelvis,
+	);
+	const chest0 = {
+		f: pelvis.f + df * b.torso,
+		s: pelvis.s,
+		u: pelvis.u + du * b.torso,
+	};
+	const chest = turn(chest0);
+	const armOf = (s: "l" | "r", side: 1 | -1): Limb => {
+		const root = turn({
+			f: chest0.f,
+			s: chest0.s + side * b.shoulderW,
+			u: chest0.u - b.shoulderDrop,
+		});
+		const elbow = along(root, way(`${s}clavicle`, `${s}humerus`), b.upper);
+		const wrist = along(elbow, way(`${s}humerus`, `${s}radius`), b.fore);
+		const tip = along(wrist, way(`${s}radius`, `${s}fingers`), b.handR * 2.2);
+		return { root, mid: elbow, end: wrist, tip };
+	};
+	// (His head the way it goes from between his shoulders.)
+	const sh = mid(j, "lclavicle", "rclavicle");
+	const hd = mid(j, "head", "head");
+	const hn = Math.hypot(hd.f - sh.f, hd.s - sh.s, hd.u - sh.u) || 1;
+	const head = along(
+		chest,
+		{ f: (hd.f - sh.f) / hn, s: (hd.s - sh.s) / hn, u: (hd.u - sh.u) / hn },
+		b.neck + b.headR,
+	);
+	return {
+		sk: {
+			pelvis,
+			chest,
+			head,
+			legR,
+			legL,
+			armR: armOf("r", -1),
+			armL: armOf("l", 1),
+		},
+		lean,
+		twist,
+		tilt,
+	};
+};
+
+// The leg reaching from its hip to `to` (his frame), its knee bent in the
+// plane it was in.
+export const reach = (l: Limb, to: V3, thigh: number, shin: number): Limb => {
+	const R = l.root;
+	const d0 = { f: to.f - R.f, s: to.s - R.s, u: to.u - R.u };
+	const n = Math.hypot(d0.f, d0.s, d0.u) || 1;
+	const d = Math.min(
+		thigh + shin - 1e-3,
+		Math.max(Math.abs(thigh - shin) + 1e-3, n),
+	);
+	const u = { f: d0.f / n, s: d0.s / n, u: d0.u / n };
+	const k = { f: l.mid.f - R.f, s: l.mid.s - R.s, u: l.mid.u - R.u };
+	const ku = k.f * u.f + k.s * u.s + k.u * u.u;
+	let v = { f: k.f - u.f * ku, s: k.s - u.s * ku, u: k.u - u.u * ku };
+	const vn = Math.hypot(v.f, v.s, v.u);
+	v =
+		vn > 1e-6
+			? { f: v.f / vn, s: v.s / vn, u: v.u / vn }
+			: { f: 1, s: 0, u: 0 };
+	const cosA = (thigh * thigh + d * d - shin * shin) / (2 * thigh * d);
+	const A = Math.acos(Math.max(-1, Math.min(1, cosA)));
+	const mid = {
+		f: R.f + thigh * (Math.cos(A) * u.f + Math.sin(A) * v.f),
+		s: R.s + thigh * (Math.cos(A) * u.s + Math.sin(A) * v.s),
+		u: R.u + thigh * (Math.cos(A) * u.u + Math.sin(A) * v.u),
+	};
+	const end = { f: R.f + u.f * d, s: R.s + u.s * d, u: R.u + u.u * d };
+	const tip = l.tip && {
+		f: l.tip.f + (end.f - l.end.f),
+		s: l.tip.s + (end.s - l.end.s),
+		u: l.tip.u + (end.u - l.end.u),
+	};
+	return { root: R, mid, end, ...(tip ? { tip } : {}) };
+};

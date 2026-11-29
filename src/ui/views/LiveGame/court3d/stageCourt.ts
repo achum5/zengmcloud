@@ -4,6 +4,10 @@ import { makeStager, type Stager } from "./stager.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { logLine } from "./runLog.ts";
 import { withSpots } from "./shotSpots.ts";
+import { loadLibrary } from "./moves/load.ts";
+import { realMovesHere } from "./moves/setting.ts";
+import { getPacing } from "./pacing.ts";
+import { withMovesAsked } from "./moves/stage.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -18,7 +22,7 @@ export const spawnCourtWorker = () =>
 	);
 
 const staged: Stager<StageInput, Staged> = makeStager({
-	compile: (input) => withSpots(compileStaged(input)),
+	compile: withMovesAsked((input) => withSpots(compileStaged(input))),
 	spawn: spawnCourtWorker,
 	what: "court",
 });
@@ -86,6 +90,8 @@ const keyOf = (input: CourtInput) =>
 		input.stakes ?? null,
 		input.step ?? null,
 		input.possession ?? null,
+		// (Not how it is paced: the same game kept, paced either way.)
+		input.moves ? 1 : 0,
 		input.players,
 		input.events.length,
 		input.events.at(-1) ?? null,
@@ -255,7 +261,18 @@ export const stageCourt = (
 		...input,
 		step: input.step ?? stepHere(),
 		possession: input.possession ?? possessionSimHere(),
+		moves:
+			input.moves ??
+			(realMovesHere()
+				? getPacing().whole
+					? ("whole" as const)
+					: true
+				: false),
 	};
+	// (Read back on the page by it: see moves/read.ts.)
+	if (full.moves) {
+		loadLibrary().catch(() => undefined);
+	}
 	let key: string | undefined;
 	try {
 		key = keyOf(full);
