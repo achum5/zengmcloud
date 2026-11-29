@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 695,
+		date: "2026-11-29",
+		text: "3D game, Key Plays: the reel starts as soon as the first quarter is ready instead of waiting for the whole game to be worked out, so the wait before the game comes on is much shorter. Each quarter's plays are picked as that quarter comes in, and every quarter still gets its share of the length.",
+	},
+	{
 		n: 694,
 		date: "2026-11-29",
 		text: "3D game sim: bringing the ball up the floor, the dribbler's teammates now run their lanes wide of him instead of jogging right beside him or brushing past his shoulder.",

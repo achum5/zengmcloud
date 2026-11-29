@@ -491,9 +491,10 @@ const Court3D = ({
 		},
 		shotsOf,
 	);
-	// Key plays, and a clip to a line, are cut from the whole game: not
-	// started till all of it is in.
-	const wholeWanted = !!keyPlays?.settings.on || until !== undefined;
+	// A clip to a line is cut from the whole game: not started till all of
+	// it is in. (Key plays start on the first part, each part's planned as
+	// it comes in - see planKeyPlays.)
+	const wholeWanted = until !== undefined;
 	const stagedTl =
 		latestTl && (!wholeWanted || latestTl.upTo === undefined)
 			? latestTl
@@ -1335,8 +1336,12 @@ const Court3D = ({
 	}, [stagedTl]);
 	useEffect(() => {
 		if (keyPlan) {
-			logLine(`key plays reel: ${keyPlan.length} stretches`);
+			const upTo = timeline?.upTo;
+			logLine(
+				`key plays reel: ${keyPlan.length} stretches${upTo === undefined ? "" : ` (to line ${upTo})`}`,
+			);
 		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [keyPlan]);
 	const [copied, setCopied] = useState<boolean | undefined>();
 	const size = useViewSize(wrapRef);
@@ -1416,10 +1421,12 @@ const Court3D = ({
 		readyFor: -1,
 		stepping: false,
 		// Key plays: the cursor the page is catching up to (-1 none), and when
-		// the picture last came up out of black onto the next one (ms).
+		// the picture last came up out of black onto the next one (ms) - and
+		// since when it has been held for the next part of the game.
 		jumpTo: -1,
 		keyDip: -Infinity,
 		keyHold: -Infinity,
+		keyWaitFrom: undefined as number | undefined,
 		// When the picture last went as good as black (a dip at a cut, into
 		// or out of a replay, onto the next key play), and the moment drawn
 		// last frame (timeline ms) - for how slowly poses come round.
@@ -1602,6 +1609,7 @@ const Court3D = ({
 		onJump,
 		onLost,
 		keyPlan,
+		keyMore: timeline?.upTo !== undefined,
 		fp: saidAs(fp, whole),
 		whole,
 		stopAt,
@@ -1642,6 +1650,7 @@ const Court3D = ({
 		onJump,
 		onLost,
 		keyPlan,
+		keyMore: timeline?.upTo !== undefined,
 		fp: saidAs(fp, whole),
 		whole,
 		stopAt,
@@ -1776,19 +1785,28 @@ const Court3D = ({
 			// On into the next part of the game, played up to where the part
 			// before ends (see onTl) - or, gone on past it, from the moment
 			// it is in. (Cut to where the page is, if that is further on: see
-			// onCursor.)
+			// onCursor.) The key plays: from the end of the last of them in
+			// the part before, black.
 			const more = nextTl.current;
 			const seam =
 				more && p.timeline
 					? more.seams?.find((x) => x.at >= p.timeline!.end - 1)
 					: undefined;
+			const keyEnd = p.keyPlan?.at(-1)?.t1;
+			const reelDone =
+				!!p.keyMore && !s.replay && keyEnd !== undefined && s.t >= keyEnd - 1;
+			if (reelDone && !more && s.keyWaitFrom === undefined) {
+				s.keyWaitFrom = now;
+				logLine("key plays: held for the next part");
+			}
 			if (
 				more &&
 				!staging &&
 				p.timeline &&
 				goesOn(p.timeline, more) &&
 				(s.t >= (seam?.since ?? p.timeline.end - 1) ||
-					p.cursor > (p.timeline.upTo ?? Infinity))
+					p.cursor > (p.timeline.upTo ?? Infinity) ||
+					reelDone)
 			) {
 				nextTl.current = undefined;
 				carryFaces(p.timeline, more, seam?.since ?? p.timeline.end);
@@ -1801,7 +1819,10 @@ const Court3D = ({
 					skips: s.prevSkips,
 					follower: p.follower,
 				});
-				logLine(`on into the next part at ${(s.t / 1000).toFixed(1)} s`);
+				logLine(
+					`on into the next part at ${(s.t / 1000).toFixed(1)} s${s.keyWaitFrom === undefined ? "" : `, held ${((now - s.keyWaitFrom) / 1000).toFixed(1)} s`}`,
+				);
+				s.keyWaitFrom = undefined;
 				setOnTl(more);
 				return;
 			}
@@ -2083,7 +2104,7 @@ const Court3D = ({
 				now,
 				keyOut:
 					p.keyPlan && !p.follower && !p.paused
-						? keyOutAt(p.keyPlan, s.t, s.pace)
+						? keyOutAt(p.keyPlan, s.t, s.pace, p.keyMore)
 						: 0,
 				also: clipDipAt(tl, s.t),
 			});

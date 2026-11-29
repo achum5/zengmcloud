@@ -3,7 +3,7 @@ import { takeHighlightsAsk } from "../../../util/highlightsAsk.ts";
 import type { Beat, CourtTimeline } from "./director.ts";
 import type { Beats } from "./timeline.ts";
 import { fastAtIn } from "./evaluate.ts";
-import { momentsOf } from "../winProb.ts";
+import { lengthsOf, momentsOf, type GameMoment } from "../winProb.ts";
 
 // KEY PLAYS. A game watched as its big moments: a reel of them - the dunks,
 // the threes, the blocks, the lead changing hands - in order, the score and
@@ -16,6 +16,12 @@ import { momentsOf } from "../winProb.ts";
 // 3D court), and what counts as close (Global Settings). The reel is made of
 // every kind of big play, your team's first. (Another device's, followed in
 // a multiplayer broadcast, is read just as it sent it.)
+//
+// The length is shared out over the periods, and each period's share is
+// filled from its own plays alone: a game staged a period at a time (see
+// parts.ts) starts on its reel as soon as the first is in, each period after
+// planned as it comes - and what was planned of the game so far stays just
+// as it was.
 
 export type KeyPlaySettings = {
 	on: boolean;
@@ -156,6 +162,10 @@ const TAIL_MS = 900;
 const NET_MS = 700;
 // The end of the game shown from this long (ms) before the horn.
 const FINAL_MS = 3600;
+// What the end of a game takes to watch at 1x (ms) - its last seconds, the
+// horn and the scene after it: set aside out of the length before it is
+// shared out over the periods (see planKeyPlays), the end staged last.
+const FINISH_MS = 26_000;
 // A play that moves the chance of winning by this much (0-1) makes the reel
 // on that alone, weighed at this much a whole game's worth.
 export const SWING_MIN = 0.04;
@@ -264,7 +274,9 @@ const costOf = (tl: CourtTimeline, t0: number, t1: number): number => {
 };
 
 export const planKeyPlays = (
-	tl: CourtTimeline,
+	// (Staged through `upTo` of the events, if not the whole game: see
+	// parts.ts.)
+	tl: CourtTimeline & { upTo?: number },
 	events: any[],
 	settings: KeyPlaySettings,
 	{
@@ -289,6 +301,8 @@ export const planKeyPlays = (
 	if (beats.length === 0) {
 		return [{ t0: 0, t1: tl.end, cursor: 0, close: false }];
 	}
+	// (The game staged so far: through this many of its events.)
+	const staged = Math.min(events.length, tl.upTo ?? Infinity);
 	const typeOf = (b: Beat): string => {
 		const e = events[b.i];
 		return typeof e?.type === "string" ? e.type : b.type;
@@ -336,31 +350,46 @@ export const planKeyPlays = (
 	// How it stands once the play and what it brings are done: just before
 	// the next line.
 	const after = (k: number) =>
-		before[beats[k + 1]?.i ?? events.length] ?? before[beats[k]!.i]!;
+		before[beats[k + 1]?.i ?? staged] ?? before[beats[k]!.i]!;
 	const lead = (s: [number, number]) => Math.sign(s[0] - s[1]);
 
-	const close = (b: Beat): boolean => {
-		const st = before[b.i];
-		return (
-			!!st &&
-			settings.closePoints > 0 &&
-			settings.closeMinutes > 0 &&
-			st.period >= numPeriods &&
-			st.clock <= settings.closeMinutes * 60 &&
-			Math.abs(st.score[0] - st.score[1]) <= settings.closePoints
-		);
-	};
-
-	const picked: { t0: number; t1: number; close: boolean }[] = [];
-	// The tip, and the end of the game.
+	const closeAt = (st: GameMoment | undefined): boolean =>
+		!!st &&
+		settings.closePoints > 0 &&
+		settings.closeMinutes > 0 &&
+		st.period >= numPeriods &&
+		st.clock <= settings.closeMinutes * 60 &&
+		Math.abs(st.score[0] - st.score[1]) <= settings.closePoints;
+	const close = (b: Beat): boolean => closeAt(before[b.i]);
+	const periodOf = (b: Beat) => before[b.i]?.period ?? 1;
+	const lastPeriod = before.at(-1)!.period;
+	// (`finish`: the end of the game, out of what is set aside for it.)
+	const picked: {
+		t0: number;
+		t1: number;
+		close: boolean;
+		period: number;
+		finish?: boolean;
+	}[] = [];
+	// The tip, and the end of the game (once it is in).
 	const first = beats[0]!;
-	picked.push({ t0: 0, t1: first.end + TAIL_MS, close: false });
-	const last = beats.at(-1)!;
 	picked.push({
-		t0: Math.max(last.preStart, last.actionStart - LEAD_MS),
-		t1: tl.end,
+		t0: 0,
+		t1: first.end + TAIL_MS,
 		close: false,
+		period: periodOf(first),
 	});
+	const last = beats.at(-1)!;
+	const whole = staged >= events.length;
+	if (whole) {
+		picked.push({
+			t0: Math.max(last.preStart, last.actionStart - LEAD_MS),
+			t1: tl.end,
+			close: false,
+			period: lastPeriod,
+			finish: true,
+		});
+	}
 	// And the last seconds of it before the horn, however it ends - dribbled
 	// out, or a look for a shot that never comes - not a cut from the last
 	// big play straight to the final. (The game's own horn only: a period
@@ -368,11 +397,13 @@ export const planKeyPlays = (
 	// play-by-play can be the third quarter's - and from there to the final
 	// is the whole fourth, every play of it, out of the length.)
 	const horn = beats.findLast((b) => typeOf(b) === "endOfPeriod");
-	if (horn && before[horn.i]?.period === before.at(-1)!.period) {
+	if (whole && horn && periodOf(horn) === lastPeriod) {
 		picked.push({
 			t0: Math.max(horn.preStart, horn.actionStart - FINAL_MS),
 			t1: tl.end,
 			close: false,
+			period: lastPeriod,
+			finish: true,
 		});
 	}
 	// Every shot at the end of a period - any period, overtime too - got up
@@ -385,7 +416,7 @@ export const planKeyPlays = (
 		}
 		const next = beats[k + 1];
 		const { t0, t1 } = clipOf(next && !isAttempt(typeOf(next)) ? k + 1 : k);
-		picked.push({ t0, t1, close: false });
+		picked.push({ t0, t1, close: false, period: st.period });
 	});
 	// Every play of a close finish: from the end of the play before it.
 	beats.forEach((b, k) => {
@@ -394,6 +425,7 @@ export const planKeyPlays = (
 				t0: Math.min(b.preStart, beats[k - 1]?.end ?? b.preStart),
 				t1: b.end + TAIL_MS,
 				close: true,
+				period: periodOf(b),
 			});
 		}
 	});
@@ -413,7 +445,13 @@ export const planKeyPlays = (
 	}[] = [];
 	// (And, should there be time for more than the big plays, the rest - the
 	// ones that matter most first.)
-	const rest: { k: number; w: number; t0: number; t1: number }[] = [];
+	const rest: {
+		k: number;
+		w: number;
+		t0: number;
+		t1: number;
+		period: number;
+	}[] = [];
 	beats.forEach((b, k) => {
 		if (close(b)) {
 			return;
@@ -468,7 +506,13 @@ export const planKeyPlays = (
 		}
 		const { t0, t1 } = clipOf(k);
 		if (w === 0) {
-			rest.push({ k, w: Math.abs(after(k).p0 - st.p0), t0, t1 });
+			rest.push({
+				k,
+				w: Math.abs(after(k).p0 - st.p0),
+				t0,
+				t1,
+				period: st.period,
+			});
 			return;
 		}
 		// Closer, more. (Not later as such: the end of a game still in it
@@ -492,17 +536,73 @@ export const planKeyPlays = (
 		candidates.push({ k, w, t0, t1, kind, period: st.period });
 	});
 
+	// Each period its share of the length, as long as it is on the clock
+	// (an overtime less than a quarter) - less any close finish in it, on
+	// top of the length - filled from its own plays. What the players
+	// called out before the tip take (see intro.ts), and the end of the
+	// game, set aside first. (All of it from the play-by-play, there whole
+	// from the start: the shares the same however much is staged.)
+	const { regS, otS } = lengthsOf(events, numPeriods);
+	const onTop = new Map<number, number>();
+	if (settings.closeOnTop) {
+		before.forEach((st, k) => {
+			const next = before[k + 1];
+			if (closeAt(st) && next && next.period === st.period) {
+				onTop.set(
+					st.period,
+					(onTop.get(st.period) ?? 0) + Math.max(0, st.clock - next.clock),
+				);
+			}
+		});
+	}
+	const secsOf = (q: number) =>
+		Math.max(0, (q <= numPeriods ? regS : otS) - (onTop.get(q) ?? 0));
+	let gameS = 0;
+	for (let q = 1; q <= lastPeriod; q++) {
+		gameS += secsOf(q);
+	}
+	gameS = Math.max(1, gameS);
+	const introEnd = tl.intro?.t1 ?? 0;
+	const length = Math.max(
+		0,
+		settings.minutes * 60_000 * Math.max(0.25, rate) -
+			costOf(tl, 0, introEnd) -
+			FINISH_MS,
+	);
+	const cost = (t0: number, t1: number) =>
+		t1 <= introEnd ? 0 : costOf(tl, Math.max(t0, introEnd), t1);
+	const shown: { t0: number; t1: number; close: boolean }[] = picked.filter(
+		(x) => x.finish,
+	);
+	// (In order: what one period leaves of its share, the next has - the
+	// periods before it planned already, as they were staged.)
+	const periods = [
+		...new Set([...picked, ...candidates, ...rest].map((x) => x.period)),
+	].sort((a, b) => a - b);
+	let left = 0;
+	for (const q of periods) {
+		const budget = (length * secsOf(q)) / gameS + left;
+		const reel = fillReel({
+			picked: picked.filter((x) => x.period === q && !x.finish),
+			candidates: candidates.filter((x) => x.period === q),
+			rest: rest.filter((x) => x.period === q),
+			costOf: cost,
+			budget,
+			closeOnTop: settings.closeOnTop,
+		});
+		left = budget;
+		for (const p of reel) {
+			if (!(p.close && settings.closeOnTop)) {
+				left -= cost(p.t0, p.t1);
+			}
+		}
+		left = Math.max(0, left);
+		shown.push(...reel);
+	}
 	return reelCursors(
 		merge(
 			// (Never left with the ball in the air: on till it comes down.)
-			fillReel({
-				picked,
-				candidates,
-				rest,
-				costOf: (t0, t1) => costOf(tl, t0, t1),
-				budget: settings.minutes * 60_000 * Math.max(0.25, rate),
-				closeOnTop: settings.closeOnTop,
-			}).map((p) => ({
+			merge(shown).map((p) => ({
 				...p,
 				t1: ball.inAir(p.t1) ? ball.settle(p.t1).t + 300 : p.t1,
 			})),
@@ -655,15 +755,17 @@ export const segmentAt = (
 // From one stretch shown on to the next, the picture dips to black - down
 // over the last KEY_OUT_MS of the one (screen ms; `pace` game ms to a
 // screen ms there), then up out of it into the next (see Court3D). How
-// dark it is at t; not at the end of the last stretch, the end of the game.
+// dark it is at t; not at the end of the last stretch, the end of the game -
+// unless there is `more` of the game still to come (see show.ts keyMore).
 export const KEY_OUT_MS = 240;
 export const keyOutAt = (
 	plan: KeySegment[],
 	t: number,
 	pace: number,
+	more = false,
 ): number => {
 	const { at } = segmentAt(plan, t);
-	if (!at || at === plan.at(-1)) {
+	if (!at || (at === plan.at(-1) && !more)) {
 		return 0;
 	}
 	const left = (at.t1 - t) / Math.max(1e-6, pace);

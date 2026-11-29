@@ -303,6 +303,10 @@ export type PlayInput = {
 	// Playing along with it instead (see follow.ts).
 	along: boolean;
 	keyPlan: KeySegment[] | undefined;
+	// The key plays of a game staged only so far (see parts.ts): the reel
+	// goes on in a part still to come - held black at the end of what there
+	// is of it till that is in, not run on into the plays it leaves out.
+	keyMore?: boolean;
 	eventsLength: number;
 	onReady: () => void;
 	onJump?: (cursor: number) => void;
@@ -523,6 +527,12 @@ export const stepShow = <R extends Replay>(
 		(!p.keyPlan || segmentAt(p.keyPlan, next.cue).at?.close === true);
 	const plan = p.keyPlan;
 	const keyOn = !!plan && !p.paused;
+	const keyWait = () =>
+		!!plan &&
+		keyOn &&
+		!!p.keyMore &&
+		plan.length > 0 &&
+		s.t >= plan.at(-1)!.t1 - 1;
 	// A replay holds the live clock while it plays.
 	const r = s.replay;
 	if (staging !== undefined) {
@@ -551,7 +561,7 @@ export const stepShow = <R extends Replay>(
 		let seg = keyOn ? segmentAt(plan, s.t).at : undefined;
 		if (seg && plan && p.follower) {
 			const after = plan[plan.indexOf(seg) + 1];
-			if (!after || p.cursor < after.cursor) {
+			if (after ? p.cursor < after.cursor : !p.keyMore) {
 				seg = undefined;
 			}
 		}
@@ -560,7 +570,11 @@ export const stepShow = <R extends Replay>(
 			show,
 			base,
 			ms,
-			Math.min(target, again ? next.cue : Infinity, seg ? seg.t1 : Infinity),
+			Math.min(
+				target,
+				again ? next.cue : Infinity,
+				seg ? seg.t1 : keyWait() ? s.t : Infinity,
+			),
 		);
 	}
 	// A play just over that is shown again: show it.
@@ -601,6 +615,11 @@ export const stepShow = <R extends Replay>(
 				p.onJump(on.cursor);
 			}
 		}
+	}
+	// (The next stretch in a part of the game still to come: black till it
+	// is in - see keyMore.)
+	if (!s.replay && keyWait()) {
+		s.keyHold = now;
 	}
 	if (s.jumpTo >= 0 && p.cursor >= s.jumpTo) {
 		s.jumpTo = -1;
