@@ -21,6 +21,19 @@ const price = (kinds: Partial<Record<(typeof KINDS)[number], number>>) =>
 	KINDS.map((k) => kinds[k] ?? Infinity);
 const STANCE = price({ defend: 1 });
 const MOVE = price({ move: 1 });
+// (Dribbling it: a dribbler's legs and trunk - his own hands, on the beat of
+// the ball. A move with it - a crossover, a hesitation - his own pose.)
+const DRIBBLE = price({ dribble: 1 });
+const DRIBBLING: Partial<Record<AnimName, readonly number[]>> = {
+	dribble: DRIBBLE,
+	dribbleWalk: DRIBBLE,
+	dribbleIdle: DRIBBLE,
+	back: DRIBBLE,
+	backWalk: DRIBBLE,
+	walk: DRIBBLE,
+	jog: DRIBBLE,
+	run: DRIBBLE,
+};
 
 // The moves of his own that are only his feet taking him somewhere, or
 // stood (or in a stance): played in captured movement. (Anything else - a
@@ -42,7 +55,8 @@ const PLAIN: Partial<Record<AnimName, readonly number[]>> = {
 	sideStep: STANCE,
 	stanceWide: STANCE,
 };
-const plainOf = (a: AnimName) => PLAIN[a];
+const plainOf = (a: AnimName, ball?: "dribble" | "hold") =>
+	ball === undefined ? PLAIN[a] : ball === "dribble" ? DRIBBLING[a] : undefined;
 // Not where the picture runs through faster than this (see pacing.ts):
 // there, his own pose - all but a blur, and worked out in a fraction of
 // the time.

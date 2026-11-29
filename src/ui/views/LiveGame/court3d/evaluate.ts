@@ -5967,8 +5967,9 @@ export const courseOf = <P = boolean>(
 	t0: number,
 	n: number,
 	dt: number,
-	// What his move is (or undefined - the ball in his hands).
-	plain: (anim: AnimName) => P,
+	// What his move is - and the ball in his hands, if it is: dribbling it
+	// or holding it.
+	plain: (anim: AnimName, ball?: "dribble" | "hold") => P,
 	// (Only the moments wanted: the rest, nothing.)
 	want: (j: number) => boolean = () => true,
 	exactYaw = false,
@@ -6009,22 +6010,25 @@ export const courseOf = <P = boolean>(
 		}
 		const here = spotAt(tr, t);
 		const seg = ballSegAt(tl, t);
-		let is: P | undefined;
-		if (!(seg?.kind === "hold" && seg.pid === pid)) {
-			// (As doingNow.)
-			const standing = actAt(tr, t);
-			const act =
-				standing &&
-				((STANDING.has(standing.anim) && here.moving && here.run) ||
-					(GRABS.has(standing.anim) && ballIsHis(tl, pid, t)))
-					? undefined
-					: standing;
-			is = act
-				? plain(actAnimOf(tl, pid, act))
-				: here.moving && here.run
-					? plain(stepsOf(tl, tr, here.run))
-					: plain(doingAt(tl, tr, t, here).anim);
-		}
+		const ball =
+			seg?.kind === "hold" && seg.pid === pid
+				? seg.style === "dribble"
+					? "dribble"
+					: "hold"
+				: undefined;
+		// (As doingNow.)
+		const standing = actAt(tr, t);
+		const act =
+			standing &&
+			((STANDING.has(standing.anim) && here.moving && here.run) ||
+				(GRABS.has(standing.anim) && ballIsHis(tl, pid, t)))
+				? undefined
+				: standing;
+		const is = act
+			? plain(actAnimOf(tl, pid, act), ball)
+			: here.moving && here.run
+				? plain(stepsOf(tl, tr, here.run), ball)
+				: plain(doingAt(tl, tr, t, here).anim, ball);
 		out.push({
 			x: here.x,
 			y: here.y,
@@ -8892,7 +8896,13 @@ export const poseOf = (st: PlayerState): Posed => {
 		tilt: q.tilt + (t.tilt - q.tilt) * w,
 		pitch: q.pitch * (1 - w),
 		roll: q.roll * (1 - w),
-		moved: { ...m, x: st.x, y: st.y, yaw: st.yaw },
+		moved: {
+			...m,
+			x: st.x,
+			y: st.y,
+			yaw: st.yaw,
+			arms: st.dribble !== undefined,
+		},
 	};
 };
 const ownPoseOf = (st: PlayerState): Posed => {

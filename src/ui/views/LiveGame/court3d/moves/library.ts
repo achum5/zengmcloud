@@ -65,7 +65,7 @@ export const KINDS = ["dribble", "defend", "move", "shot"] as const;
 type P3 = readonly [number, number, number];
 
 // A captured man's frames (each joint's place on the capture's floor, y
-// up, as amc_to_joints.py writes them; his legs `leg` long, his ankles
+// up, as bvh.py writes them; his legs `leg` long, his ankles
 // `floor` high with a foot down) as a Move.
 export const moveOf = (
 	name: string,

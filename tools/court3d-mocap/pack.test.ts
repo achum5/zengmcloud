@@ -1,7 +1,8 @@
 // A TOOL, not part of the game: the court's library of real movement
 // (public/img/moves/library.bin - see the game's moves/library.ts) packed
 // from the CMU trials in sets.ts, each read out of the capture as joints by
-// amc_to_joints.py (one JSON a trial, 30 frames a second). Skipped unless
+// bvh.py (one JSON a trial, 30 frames a second; the CMU BVH copy on
+// GitHub - see bvh.py). Skipped unless
 // asked for:
 //
 //   MOCAP_JOINTS=/dir/of/trial/json npx vitest run --project basketball \

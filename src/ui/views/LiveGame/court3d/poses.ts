@@ -14190,7 +14190,8 @@ export type Posed = Pose & {
 	// Real movement on him (see moves/): a captured man's, as much of him as
 	// `w` says, and where he is on the floor - his feet held where they come
 	// down (see plant.ts).
-	moved?: Moved & OnFloor;
+	// (And his own arms on it - dribbling, his hand on the beat of the ball.)
+	moved?: Moved & OnFloor & { arms?: boolean };
 };
 // (Sunk at the hips no further than this, feet, to reach a foot planned
 // further out than his legs go.)
@@ -14479,8 +14480,71 @@ const mixLimb = (a: Limb, b: Limb, w: number): Limb => {
 		...(tip ? { tip } : {}),
 	};
 };
-const movedSkeleton = (b: Body, q: Posed, m: Moved & OnFloor): Skeleton => {
-	const sk = heldFeet(
+// His trunk's frame: across his shoulders (to his left), up his spine, and
+// forward of both.
+const trunkFrame = (sk: Skeleton) => {
+	const n = (v: V3) => {
+		const l = Math.hypot(v.f, v.s, v.u) || 1;
+		return v3(v.f / l, v.s / l, v.u / l);
+	};
+	const up = n(
+		v3(
+			sk.chest.f - sk.pelvis.f,
+			sk.chest.s - sk.pelvis.s,
+			sk.chest.u - sk.pelvis.u,
+		),
+	);
+	const a = v3(
+		sk.armL.root.f - sk.armR.root.f,
+		sk.armL.root.s - sk.armR.root.s,
+		sk.armL.root.u - sk.armR.root.u,
+	);
+	const d = a.f * up.f + a.s * up.s + a.u * up.u;
+	const across = n(v3(a.f - up.f * d, a.s - up.s * d, a.u - up.u * d));
+	const fwd = v3(
+		across.s * up.u - across.u * up.s,
+		across.u * up.f - across.f * up.u,
+		across.f * up.s - across.s * up.f,
+	);
+	return { up, across, fwd };
+};
+// His own arms (`from`'s) hung off the captured man's shoulders (`to`'s),
+// as they hang off his own trunk: the dribbling hand his own, on the beat
+// of the ball.
+const armsOnto = (from: Skeleton, to: Skeleton): Skeleton => {
+	const F = trunkFrame(from);
+	const T = trunkFrame(to);
+	const arm = (a: Limb, root: V3): Limb => {
+		const on = (p: V3): V3 => {
+			const d = v3(p.f - a.root.f, p.s - a.root.s, p.u - a.root.u);
+			const x = d.f * F.across.f + d.s * F.across.s + d.u * F.across.u;
+			const y = d.f * F.up.f + d.s * F.up.s + d.u * F.up.u;
+			const z = d.f * F.fwd.f + d.s * F.fwd.s + d.u * F.fwd.u;
+			return v3(
+				root.f + x * T.across.f + y * T.up.f + z * T.fwd.f,
+				root.s + x * T.across.s + y * T.up.s + z * T.fwd.s,
+				root.u + x * T.across.u + y * T.up.u + z * T.fwd.u,
+			);
+		};
+		return {
+			root,
+			mid: on(a.mid),
+			end: on(a.end),
+			...(a.tip ? { tip: on(a.tip) } : {}),
+		};
+	};
+	return {
+		...to,
+		armR: arm(from.armR, to.armR.root),
+		armL: arm(from.armL, to.armL.root),
+	};
+};
+const movedSkeleton = (
+	b: Body,
+	q: Posed,
+	m: Moved & OnFloor & { arms?: boolean },
+): Skeleton => {
+	const held = heldFeet(
 		m.lib,
 		m.seg.keys,
 		b,
@@ -14489,10 +14553,12 @@ const movedSkeleton = (b: Body, q: Posed, m: Moved & OnFloor): Skeleton => {
 		m.seg.plants,
 		m.k,
 	);
-	if (m.w >= 1) {
+	const own =
+		m.w < 1 || m.arms ? skeleton(b, { ...q, moved: undefined }) : undefined;
+	const sk = m.arms ? armsOnto(own!, held) : held;
+	if (!own || m.w >= 1) {
 		return sk;
 	}
-	const own = skeleton(b, { ...q, moved: undefined });
 	return {
 		pelvis: mixV(own.pelvis, sk.pelvis, m.w),
 		chest: mixV(own.chest, sk.chest, m.w),
