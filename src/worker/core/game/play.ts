@@ -119,6 +119,7 @@ import { advStats } from "../../util/advStats.ts";
 import { isAllStarGame, isOffDay } from "../../../common/specialGames.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { sweepOffDays } from "../season/offDays.ts";
+import { pickShotSpots } from "../../../common/shotSpots.ts";
 
 // Plays one day, then calls itself for the next day, until run is finished
 const playDays = async (
@@ -604,6 +605,16 @@ const playDays = async (
 		dayOver: boolean,
 		simmedDay: number | undefined,
 	) => {
+		// Where every shot was taken from, on its line, before anything is
+		// saved, uploaded or shown (see shotSpots.ts).
+		if (__SPORT === "basketball") {
+			for (const result of results) {
+				if (result.playByPlay !== undefined) {
+					pickShotSpots(result.playByPlay, result.gid);
+				}
+			}
+		}
+
 		// Before writeGameStats, so LeagueTopBar can not update with game result
 		if (gidOneGame !== undefined && playByPlay) {
 			// Remember WHICH game the playback is for, so only that game's page can

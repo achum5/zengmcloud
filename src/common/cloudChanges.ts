@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 723,
+		date: "2026-11-29",
+		text: "Where every shot is taken from is now decided when the game is simmed and goes up to the league with the rest of the game, before anyone watches. The 3D court shoots from there, every game's shot chart is the same for everyone (even league mates who never watched it), and nothing is uploaded while you watch.",
+	},
+	{
 		n: 722,
 		date: "2026-11-29",
 		text: "3D game: leaving a game now frees the memory its picture used right away, instead of carrying it into the next game you watch.",

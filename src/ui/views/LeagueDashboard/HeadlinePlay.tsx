@@ -6,6 +6,7 @@ import {
 import { feedRows } from "../LiveGame/gamecast/playFeed.ts";
 import { feedFromEvents } from "../LiveGame/gamecast/replayFeed.ts";
 import { unpackShots } from "../LiveGame/gamecast/shots.ts";
+import { chartShots } from "../../../common/shotSpots.ts";
 import { useLocal } from "../../util/local.ts";
 import { toWorker } from "../../util/toWorker.ts";
 
@@ -70,7 +71,7 @@ const HeadlinePlay = ({
 					game: {
 						events: got.events,
 						initialBoxScore: got.initialBoxScore,
-						shots: unpackShots(got.shots),
+						shots: chartShots(got.events) ?? unpackShots(got.shots),
 					},
 					first: entries[row.key - 1]?.cursor ?? 0,
 					last: row.cursor!,

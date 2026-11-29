@@ -1,0 +1,110 @@
+import { describe, expect, test } from "vitest";
+import {
+	chartShots,
+	hasShotSpots,
+	pickShotSpots,
+	withShotsAt,
+} from "./shotSpots.ts";
+
+const game = () => [
+	{ type: "sub", t: 0, pids: [1], pidsOff: [], clock: 720 },
+	{ type: "fgaAtRim", t: 0, pid: 1, clock: 700 },
+	{ type: "fgAtRim", t: 0, pid: 1, pidDefense: 9, clock: 700 },
+	{ type: "stat", t: 0, pid: 1, s: "pts", amt: 2 },
+	{ type: "fgaTp", t: 1, pid: 7, clock: 680, desperation: false },
+	{ type: "missTp", t: 1, pid: 7, clock: 680 },
+	{ type: "orb", t: 1, pid: 8, clock: 678 },
+	{ type: "fgaPutBack", t: 1, pid: 8, clock: 677 },
+	{ type: "fgPutBack", t: 1, pid: 8, clock: 677 },
+	{ type: "fgaMidRange", t: 0, pid: 2, clock: 650 },
+	{ type: "blkMidRange", t: 1, pid: 6, clock: 650 },
+	{ type: "fgaTp", t: 0, pid: 3, clock: 0.4, desperation: true },
+	{ type: "missTp", t: 0, pid: 3, clock: 0 },
+];
+
+describe("shot spots picked at sim time", () => {
+	test("every jump shot and drive gets one in its zone; putbacks and heaves don't", () => {
+		const ev: any[] = game();
+		pickShotSpots(ev, 12);
+		const rim = ev[1].spot;
+		const three = ev[4].spot;
+		const mid = ev[9].spot;
+		expect(rim).toBeDefined();
+		expect(three).toBeDefined();
+		expect(mid).toBeDefined();
+		expect(ev[7].spot).toBeUndefined();
+		expect(ev[11].spot).toBeUndefined();
+		const fromRim = ([d, a]: [number, number]) => Math.hypot(d - 5.25, a - 25);
+		expect(fromRim(rim)).toBeLessThan(5);
+		expect(fromRim(mid)).toBeGreaterThan(10);
+		expect(fromRim(mid)).toBeLessThan(20);
+		// A three: past the arc, or in a corner.
+		expect(fromRim(three) > 23.75 || three[1] < 3 || three[1] > 47).toBe(
+			true,
+		);
+		for (const s of [rim, three, mid]) {
+			expect(s[0]).toBeGreaterThanOrEqual(1.5);
+			expect(s[0]).toBeLessThanOrEqual(44);
+			expect(s[1]).toBeGreaterThanOrEqual(1.5);
+			expect(s[1]).toBeLessThanOrEqual(48.5);
+			expect(Math.round(s[0] * 10) / 10).toBe(s[0]);
+		}
+	});
+
+	test("the same game draws the same spots, and none drawn twice", () => {
+		const a: any[] = game();
+		const b: any[] = game();
+		pickShotSpots(a, 33814);
+		pickShotSpots(b, 33814);
+		expect(a.map((e) => e.spot)).toEqual(b.map((e) => e.spot));
+		const before = a.map((e) => e.spot);
+		pickShotSpots(a, 1);
+		expect(a.map((e) => e.spot)).toEqual(before);
+		const c: any[] = game();
+		pickShotSpots(c, 33815);
+		expect(c[4].spot).not.toEqual(a[4].spot);
+	});
+
+	test("the chart: each shot on its side, its result the next line", () => {
+		const ev: any[] = game();
+		expect(chartShots(ev)).toBeUndefined();
+		pickShotSpots(ev, 5);
+		expect(hasShotSpots(ev)).toBe(true);
+		const shots = chartShots(ev)!;
+		expect(shots.map((s) => [s.pid, s.cursor, s.made, s.three])).toEqual([
+			[1, 3, true, false],
+			[7, 6, false, true],
+			[8, 9, true, false],
+			[2, 11, false, false],
+			[3, 13, false, true],
+		]);
+		// Home (the sim's team 0) shoots at the right basket, the visitors at
+		// the left.
+		const home = shots[0]!;
+		expect(home.side).toBe(1);
+		expect(home.x).toBeCloseTo(94 - ev[1].spot[0], 5);
+		expect(home.y).toBeCloseTo(50 - ev[1].spot[1], 5);
+		const away = shots[1]!;
+		expect(away.side).toBe(0);
+		expect(away.x).toBeCloseTo(ev[4].spot[0], 5);
+		expect(away.y).toBeCloseTo(ev[4].spot[1], 5);
+		// The putback by the visitors' rim; the heave well out.
+		expect(shots[2]!.x).toBeLessThan(10);
+		expect(94 - shots[4]!.x).toBeGreaterThan(26);
+		expect(chartShots(ev)).toEqual(shots);
+	});
+
+	test("handed to the 3D court where the chart has them", () => {
+		const ev: any[] = game();
+		expect(withShotsAt(ev)).toBe(ev);
+		pickShotSpots(ev, 9);
+		const at = withShotsAt(ev);
+		expect(at).not.toBe(ev);
+		expect(ev[1].at).toBeUndefined();
+		const shots = chartShots(ev)!;
+		expect(at[1].at).toEqual({ x: shots[0]!.x, y: shots[0]!.y });
+		expect(at[4].at).toEqual({ x: shots[1]!.x, y: shots[1]!.y });
+		expect(at[7]).toBe(ev[7]);
+		expect(at[11].at).toBeUndefined();
+	});
+});

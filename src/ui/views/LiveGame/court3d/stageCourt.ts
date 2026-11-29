@@ -7,6 +7,7 @@ import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
 import { floorHere } from "./floor/setting.ts";
 import { withMovesAsked } from "./moves/stage.ts";
+import { withShotsAt } from "../../../../common/shotSpots.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -259,6 +260,8 @@ export const stageCourt = (
 ): Promise<Staged> => {
 	const full = {
 		...input,
+		// (Each shot taken where the sim had it taken - see common/shotSpots.ts.)
+		events: withShotsAt(input.events),
 		step: input.step ?? stepHere(),
 		possession: input.possession ?? possessionSimHere(),
 		floor: input.floor ?? floorHere(),

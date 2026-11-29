@@ -57,6 +57,7 @@ import { playSentence } from "./sentence.ts";
 import { ShotChart } from "./ShotChart.tsx";
 import { HighlightClip } from "./HighlightClip.tsx";
 import { unpackShots, type ShotSpot } from "./shots.ts";
+import { chartShots } from "../../../../common/shotSpots.ts";
 import { GAME_S, winProb } from "../winProb.ts";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "../../../components/LeagueHub/spreadLine.ts";
@@ -1167,7 +1168,7 @@ export const GameRecap = ({
 				setReplay({
 					events: got.events,
 					initialBoxScore: got.initialBoxScore,
-					shots: unpackShots(got.shots),
+					shots: chartShots(got.events) ?? unpackShots(got.shots),
 					entries: f.entries,
 					rows: feedRows([...f.entries].reverse()),
 					ends: f.ends,

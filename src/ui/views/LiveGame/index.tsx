@@ -35,6 +35,7 @@ import { LiveGamecast, Switch } from "./gamecast/Gamecast.tsx";
 import { linesOf, periodBoxScore, type Lines } from "./gamecast/replayFeed.ts";
 import { periodLabel } from "./gamecast/playFeed.ts";
 import { packShots, type ShotSpot } from "./gamecast/shots.ts";
+import { chartShots } from "../../../common/shotSpots.ts";
 import { orderBoxScoreTeams } from "../../util/liveBoxScoreLayout.ts";
 import type { BoxPeriods } from "../../components/PeriodPicker.tsx";
 import type { View } from "../../../common/types.ts";
@@ -557,10 +558,15 @@ export const LiveGame = (props: View<"liveGame">) => {
 	// Each "next play" asked for: the 3D court cuts straight past the play
 	// shown rather than playing it out.
 	const [skips3d, setSkips3d] = useState(0);
-	// The game's shots where the 3D court staged them (see shotSpots), for
-	// the gamecast's shot chart - and kept with the saved replay, for its
-	// box score's.
-	const [shots, setShots] = useState<ShotSpot[] | undefined>();
+	// The game's shots, for the gamecast's shot chart: where the sim had each
+	// taken from (see common/shotSpots.ts) - or, for a game simmed before it
+	// picked them, where the 3D court staged them (see court3d/shotSpots).
+	const [courtShots, setShots] = useState<ShotSpot[] | undefined>();
+	const simShots = useMemo(
+		() => (__SPORT === "basketball" ? chartShots(props.events) : undefined),
+		[props.events],
+	);
+	const shots = simShots ?? courtShots;
 	// Each man's line as each period ended, for the box score a quarter at
 	// a time (see gamecast/replayFeed.ts).
 	const periodEnds = useRef<Lines[]>([]);
@@ -3212,6 +3218,10 @@ export const LiveGame = (props: View<"liveGame">) => {
 	const shotsGid = boxScore.current.gid;
 	const onShots = useCallback(
 		(spots: ShotSpot[]) => {
+			// (The sim's, where it picked them: nothing to keep.)
+			if (simShots) {
+				return;
+			}
 			setShots(spots);
 			// (Not on a court following another device's: that one keeps them.)
 			if (!isFollower && spots.length > 0) {
@@ -3224,7 +3234,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 				}).catch(() => {});
 			}
 		},
-		[isFollower, shotsGid, isReplay],
+		[isFollower, shotsGid, isReplay, simShots],
 	);
 
 	// A replay opened at a play (tapped on its box score - see GameRecap):
