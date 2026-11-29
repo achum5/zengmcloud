@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 715,
+		date: "2026-11-29",
+		text: "Nightly Recap: games played after the trade deadline get a recap video now. Until this update, every night from the deadline to the playoffs had none, and nights already played stay that way.",
+	},
+	{
 		n: 714,
 		date: "2026-11-29",
 		text: "3D game: no more stall for a second or so going into a new quarter while the rest of the game is still being set up.",

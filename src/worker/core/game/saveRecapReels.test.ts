@@ -37,6 +37,10 @@ describe("saveRecapReels", () => {
 		assert.isFalse(
 			wantsRecapReel(ALL_STAR_GAME_TIDS[0], ALL_STAR_GAME_TIDS[1]),
 		);
+		// (Past the trade deadline, its own phase: no night had a recap from
+		// the deadline to the playoffs.)
+		g.setWithoutSavingToDB("phase", PHASE.AFTER_TRADE_DEADLINE);
+		assert.isTrue(wantsRecapReel(3, 5));
 		g.setWithoutSavingToDB("phase", PHASE.PLAYOFFS);
 		assert.isTrue(wantsRecapReel(3, 5));
 		g.setWithoutSavingToDB("phase", PHASE.DRAFT);

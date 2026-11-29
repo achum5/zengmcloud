@@ -20,10 +20,12 @@ export const RECAP_REELS_ON = true;
 export const RECAP_NIGHTS = 7;
 
 // The games that get recap plays, and so are simmed with play-by-play: every
-// game of the regular season and playoffs but the All-Star Game.
+// game of the regular season (after the trade deadline too, its own phase)
+// and playoffs but the All-Star Game.
 export const wantsRecapReel = (homeTid: number, awayTid: number) =>
 	__SPORT === "basketball" &&
 	(g.get("phase") === PHASE.REGULAR_SEASON ||
+		g.get("phase") === PHASE.AFTER_TRADE_DEADLINE ||
 		g.get("phase") === PHASE.PLAYOFFS) &&
 	!isAllStarGame(homeTid, awayTid);
 
