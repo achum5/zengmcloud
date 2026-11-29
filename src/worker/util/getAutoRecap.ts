@@ -83,6 +83,7 @@ import {
 	cityReferences,
 	inWomensLeague,
 	secondReferences,
+	surnameOf,
 	type ReferenceTeam,
 } from "./recapNames.ts";
 
@@ -111,8 +112,20 @@ export const dedupeSubjects = (
 	// Blazers - was silently skipped, and their recaps read "The Blue Chips took
 	// over in the fourth. The Blue Chips turned 29 turnovers into offense."
 	knownNicks: readonly string[] = [],
+	// The men in the box score: a sentence naming one between moves the
+	// reader's eye to him ("That took Dunn past 1,000 points on the season.
+	// They opened a six-game trip.").
+	people: readonly string[] = [],
 ): string[] => {
 	const out = [...sentences];
+	const namesMan = (sentence: string) =>
+		people.some((name) => {
+			const last = surnameOf(name);
+			return (
+				sentence.includes(name) ||
+				(!!last && new RegExp(String.raw`\b${last}\b`).test(sentence))
+			);
+		});
 	// A sentence with two subjects leaves nothing for "They" to attach to (the
 	// two-team injury line "The Hawks were without X; the Timberwolves were
 	// without Y."). Merely naming the other team as the OBJECT ("The Celtics
@@ -196,6 +209,15 @@ export const dedupeSubjects = (
 		if (!cur) {
 			continue;
 		}
+		// "The Spurs bench outscored the Nets' 48-17" - the club as a word
+		// in front of a noun, which "They" cannot stand in for.
+		if (
+			/^(?:bench|starters|reserves|defense|offense|backcourt|frontcourt|front line|lead|streak|record)\b/.test(
+				out[i]!.slice(`The ${cur} `.length),
+			)
+		) {
+			continue;
+		}
 		// The immediately preceding sentence, or the one before it when what sits
 		// between is about a player rather than a team.
 		for (const back of [1, 2]) {
@@ -226,6 +248,7 @@ export const dedupeSubjects = (
 					ambiguous(between) ||
 					subjectOf(between) ||
 					loserTail.test(between) ||
+					namesMan(between) ||
 					(!!otherNick && between.includes(otherNick) && !carriesThey) ||
 					!(carriesThey || /^(?:It|That|There)\b/.test(between))
 				) {
@@ -2252,7 +2275,12 @@ const stakesSentence = (
 		const them = theNick(shape.winner);
 		const over = rec.won - rec.lost;
 		// A tenth win is not a milestone; a twentieth, fortieth or sixtieth is.
-		if (rec.won % 10 === 0 && rec.won >= 20) {
+		// The first club to it says so in the race note.
+		if (
+			rec.won % 10 === 0 &&
+			rec.won >= 20 &&
+			shape.winner.race?.firstTo !== rec.won
+		) {
 			options.push(
 				pick(
 					rng,
@@ -3897,7 +3925,7 @@ const buildGameRecap = (game: RecapGame, wire = false): string => {
 		joinShortPairs(
 			spareDoubleLabels(
 				dedupePlayerSubjects(
-					dedupeSubjects(spareForThe(para), otherNick, nicks),
+					dedupeSubjects(spareForThe(para), otherNick, nicks, playerNames),
 					playerNames,
 				),
 			),

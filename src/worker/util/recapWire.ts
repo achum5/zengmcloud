@@ -246,12 +246,22 @@ const aboutTeam = (story: string, t: RecapTeam): string =>
 		)
 		.join(" ");
 
-// ...and about a man: his whole name or his surname.
+// ...and about a man: his whole name or his surname, and the "He..."
+// sentences straight after one that named him.
 const aboutPlayer = (story: string, p: RecapPlayer): string => {
 	const surname = p.name.split(" ").at(-1) ?? p.name;
-	return sentencesOf(story)
-		.filter((s) => s.includes(p.name) || s.includes(surname))
-		.join(" ");
+	const out: string[] = [];
+	let his = false;
+	for (const s of sentencesOf(story)) {
+		his =
+			s.includes(p.name) ||
+			s.includes(surname) ||
+			(his && /^(?:He|His)\b/.test(s));
+		if (his) {
+			out.push(s);
+		}
+	}
+	return out.join(" ");
 };
 
 // Form and streaks, however the story put them.
@@ -638,6 +648,8 @@ const playerLines = (t: RecapTeam, story: string): Line[] => {
 			e.gp >= 8 &&
 			p.pts > e.high.pts &&
 			p.pts >= 20 &&
+			// A career high says it, and more.
+			careerHighOf(p)?.key !== "pts" &&
 			!/season high|season-high|career/.test(told)
 		) {
 			return line(`${n} scored a season-high ${p.pts} points.`);
@@ -650,8 +662,10 @@ const playerLines = (t: RecapTeam, story: string): Line[] => {
 			p.pts >= avg.pts + 12 &&
 			!/averag/.test(told)
 		) {
+			// Whole on its own: "Parker came in averaging 13 points a game"
+			// under a story that had his 27 said nothing by itself.
 			return line(
-				`${n} came in averaging ${Math.round(avg.pts * 10) / 10} points a game.`,
+				`${n} scored ${p.pts}; he came in averaging ${Math.round(avg.pts * 10) / 10} points a game.`,
 			);
 		}
 	}
@@ -814,7 +828,14 @@ const homeRoadLines = (
 		return [];
 	}
 	const where = home ? "at home" : "on the road";
-	if (new RegExp(String.raw`\b${r.won}-${r.lost}\b`).test(story)) {
+	// The story's own split, in figures or in words: "That is 11 home
+	// losses in 21 for Houston" above "Houston fell to 10-11 at home".
+	if (
+		new RegExp(String.raw`\b${r.won}-${r.lost}\b`).test(story) ||
+		/\bhome losses in\b|\bHome has been kind\b|\bwon (?:just )?\w+ of \w+ (?:at home|on the road)\b/.test(
+			story,
+		)
+	) {
 		return [];
 	}
 	const line = (text: string): Line[] => [{ kind: "split", text }];
@@ -838,7 +859,7 @@ const homeRoadLines = (
 				[
 					`${x.S} ${is} ${r.won}-${r.lost} ${where}.`,
 					`${x.S} improved to ${r.won}-${r.lost} ${where}.`,
-					`${x.S} ${is} ${r.won}-${r.lost} away from home.`,
+					`${x.S} ${is} ${r.won}-${r.lost} on the road this season.`,
 				],
 				"wire:roadWin",
 			),
@@ -1265,8 +1286,10 @@ const keyStatOf = (
 			`${W.S} went ${w.ft} for ${w.fta} at the free-throw line, ${L.s} ${l.ft} for ${l.fta}.`,
 			`${W.S} made ${w.ft} of ${w.fta} free throws, ${L.s} ${l.ft} of ${l.fta}.`,
 		]),
+		// "went to the line 49 times to the Heat's 12", "shot 35 free
+		// throws to Golden State's 8" are the same fact.
 		sig: new RegExp(
-			String.raw`\b(?:${w.ft}(?: of | for |-of-)${w.fta}|${l.ft}(?: of | for |-of-)${l.fta})\b`,
+			String.raw`\b(?:${w.ft}(?: of | for |-of-)${w.fta}|${l.ft}(?: of | for |-of-)${l.fta})\b|to the line|free throws to\b|\b${w.fta} free throws`,
 		),
 	});
 	const reb = w.reb - l.reb;
@@ -1298,6 +1321,21 @@ const keyStatOf = (
 			sig: new RegExp(String.raw`\b${w.orb} offensive`),
 		});
 	}
+	// The passing and the defense, as the box score keeps them.
+	for (const [key, value, min] of [
+		["assists", (w.ast - l.ast) * 0.7, 8],
+		["steals", (w.stl - l.stl) * 1.2, 6],
+		["blocks", (w.blk - l.blk) * 1.1, 6],
+	] as const) {
+		const mine = key === "assists" ? w.ast : key === "steals" ? w.stl : w.blk;
+		const theirs = key === "assists" ? l.ast : key === "steals" ? l.stl : l.blk;
+		cands.push({
+			value,
+			min,
+			text: `${W.S} had ${mine} ${key} to ${poss(L.s)} ${theirs}.`,
+			sig: new RegExp(String.raw`\b${mine} ${key}\b`),
+		});
+	}
 	if (w.starters && l.starters) {
 		const bench = w.bench - l.bench;
 		cands.push({
@@ -1315,14 +1353,16 @@ const keyStatOf = (
 		.filter((c) => c.value >= c.min)
 		.sort((a, b) => b.value - a.value);
 	const fresh = ok.find((c) => !c.sig.test(story));
-	if (fresh ?? ok[0]) {
-		return (fresh ?? ok[0])!.text;
+	if (fresh) {
+		return fresh.text;
 	}
-	// Nothing decisive: the edge the winners did have, if any was real.
+	// Nothing decisive the story left unsaid: the edge the winners did
+	// have, if any was real - and nothing the story already said, a
+	// paragraph up.
 	const small = open
 		.filter((c) => c.value >= c.min / 2)
 		.sort((a, b) => b.value - a.value);
-	return (small.find((c) => !c.sig.test(story)) ?? small[0])?.text;
+	return small.find((c) => !c.sig.test(story))?.text;
 };
 
 // ---------------------------------------------------------------- UP NEXT
@@ -1388,17 +1428,21 @@ export const wireOf = (game: RecapGame, story: string): Wire | undefined => {
 	const W = subjectOf(shape.winner, shape.loser);
 	const L = subjectOf(shape.loser, shape.winner);
 	const parts: string[] = [];
-	const takeaways = (
-		[
-			[shape.winner, shape.loser, true],
-			[shape.loser, shape.winner, false],
-		] as const
-	)
-		.map(([t, opp, won]) => {
-			const text = takeawayOf(game, t, opp, won, story, rng);
-			return text ? `${t.name}: ${text}` : undefined;
-		})
-		.filter((x): x is string => x !== undefined);
+	// In turn, each side's with the other's before it: "San Antonio split
+	// the season series 1-1" and then "The Warriors split the season series
+	// 1-1" was one fact twice.
+	let told = story;
+	const takeaways: string[] = [];
+	for (const [t, opp, won] of [
+		[shape.winner, shape.loser, true],
+		[shape.loser, shape.winner, false],
+	] as const) {
+		const text = takeawayOf(game, t, opp, won, told, rng);
+		if (text) {
+			takeaways.push(`${t.name}: ${text}`);
+			told += ` ${text}`;
+		}
+	}
 	if (takeaways.length > 0) {
 		parts.push(["### Takeaways", ...takeaways].join("\n\n"));
 	}

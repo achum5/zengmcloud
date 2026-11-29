@@ -157,6 +157,21 @@ describe("cityReferences", () => {
 		}
 	});
 
+	// "It had been a rough stretch for Detroit, 1-8 in their previous nine."
+	test("never where a plural pronoun follows in the sentence", () => {
+		const story =
+			"**Pacers win**\n\nThe Pacers beat the Lakers. Zeke Fields scored for the Pacers.\n\nIt had been a rough stretch for the Pacers, 1-8 in their previous nine.";
+		for (let seed = 0; seed < 100; seed++) {
+			const out = cityReferences(
+				story,
+				[PACERS, LAKERS],
+				["Zeke Fields"],
+				seed,
+			);
+			assert.include(out, "a rough stretch for the Pacers, 1-8 in their");
+		}
+	});
+
 	test("a city both teams share is never used", () => {
 		for (let seed = 0; seed < 50; seed++) {
 			const out = cityReferences(

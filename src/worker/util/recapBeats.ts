@@ -441,7 +441,7 @@ export const homeRoadBeat = (
 				[
 					`${L} dropped to ${la.won}-${la.lost} on the road.`,
 					`${L} have won just ${numWord(la.won)} of ${numWord(games(la))} on the road.`,
-					`${L} are ${la.won}-${la.lost} away from home.`,
+					`${L} are ${la.won}-${la.lost} on the road this season.`,
 				],
 				"roadStruggles",
 			),

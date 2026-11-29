@@ -295,6 +295,13 @@ export const simRecapLeague = async ({
 		n += 1;
 		await idb.cache.players.put(p);
 	}
+	// Starters by the depth chart every club keeps, best first. In creation
+	// order a 12-minute man started and a 31-minute one came off the bench,
+	// and the corpus said "the bench outscored" twice as often as a real
+	// league does.
+	for (let tid = 0; tid < NUM_TEAMS; tid++) {
+		await team.rosterAutoSort(tid);
+	}
 
 	const season = g.get("season");
 	const rng = rngFromSeed(SEED);

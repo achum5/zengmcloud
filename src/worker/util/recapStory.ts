@@ -1370,7 +1370,7 @@ const ledeOf = (given: StoryInput): { sentences: string[]; told: Told } => {
 							]
 						: [
 								`${star.name} had ${line}, and ${n} players reached double figures as ${W} ${p.text}${tailOf(p)}${late}.`,
-								`${cap(W)} put ${n} players in double figures and ${p.text}${tailOf(p)}, with ${star.name} finishing with ${line}.`,
+								`${cap(W)} put ${n} players in double figures and ${p.text}${tailOf(p)}, with ${star.name} posting ${line}.`,
 							]
 					).filter((_, i) => late === "" || i === 0),
 					"teamLedeBalance",
@@ -1555,6 +1555,17 @@ const quarterMan = (
 	}
 	const p = team.players.find((x) => x.pid === top.pid);
 	if (!p || p.pts < top.pts) {
+		return "";
+	}
+	// Not the first man the story names when his side had a far bigger
+	// night from someone else: the story gets to him first.
+	const best = team.players.reduce((a, b) => (b.pts > a.pts ? b : a), p);
+	if (
+		best !== p &&
+		best.pts >= 18 &&
+		best.pts >= p.pts + 8 &&
+		!told.lines.has(best.name)
+	) {
 		return "";
 	}
 	const known = told.lines.has(p.name);
@@ -2236,7 +2247,7 @@ const secondHalf = (f: Facts, half: Half, told: Told, rng: Rng): string[] => {
 				pick(
 					rng,
 					[
-						`${cap(W)} won the fourth quarter ${a4}-${b4} to pull level.`,
+						`${cap(W)} won the fourth quarter ${a4}-${b4} to force overtime.`,
 						`${cap(W)} took the fourth quarter ${a4}-${b4}, and regulation ended tied at ${tied}.`,
 					],
 					"sh:otRally",
@@ -2985,6 +2996,16 @@ export const composeStory = (input: StoryInput, told: Told): string[] => {
 	}
 	const seesaw = !!open && /lead change|changed hands/.test(open);
 	const half = firstHalf(f, told, rng);
+	// "They" after it means the side the sentence opened on, not the one a
+	// clause inside it was about: "The Spurs led by 10 before the Pelicans
+	// answered with a 24-7 run and led 62-59 at halftime. They were up five
+	// after three" read as the Spurs.
+	if (half.sentence && half.subject) {
+		const opener = cap(half.subject === "w" ? f.W : f.L);
+		if (!half.sentence.startsWith(`${opener} `)) {
+			half.subject = undefined;
+		}
+	}
 	const body = secondHalf(f, half, told, rng);
 	// Straight after a line about the losers, they are "they".
 	if (open && body[0] && open.includes(nick(shape.loser))) {
@@ -3407,10 +3428,10 @@ const didLine = (
 		const text = hadFree
 			? pick(
 					rng,
-					[`had a team-high ${line}`, `led the scoring with ${line}`],
+					[`had a team-high ${line}`, `led the way with ${line}`],
 					"cast:top",
 				)
-			: `led the scoring with ${line}`;
+			: `led the way with ${line}`;
 		if (text.startsWith("had ")) {
 			used.add("had");
 			claimVerb("had");
@@ -3500,12 +3521,20 @@ export const composeCast = (
 		!told.partial.has(p.name) &&
 		written.includes(p.name);
 	// A man the story gave part of ("9 of his 18 points in the quarter") is
-	// given the rest only when there is a rest worth giving.
+	// given the rest only when there is a rest worth giving. A run's share
+	// ("13 of the points from Amen Dunn") is not his night's points.
+	const totalTold = (p: RecapPlayer) =>
+		new RegExp(
+			String.raw`\bof his ${p.pts}\b|\ball ${p.pts} of his points`,
+		).test(written);
 	const partialDone = (p: RecapPlayer) =>
-		told.partial.has(p.name) && written.includes(p.name) && pointsOnly(p);
+		told.partial.has(p.name) &&
+		written.includes(p.name) &&
+		totalTold(p) &&
+		pointsOnly(p);
 	// ...and then only the rest: his points are on the page.
 	const isRest = (p: RecapPlayer) =>
-		told.partial.has(p.name) && written.includes(p.name);
+		told.partial.has(p.name) && written.includes(p.name) && totalTold(p);
 	// One "double-double" label across the two casts: they are often one
 	// paragraph, and a game full of them said it four times.
 	let ddSaid = false;
@@ -3547,7 +3576,8 @@ export const composeCast = (
 	if (
 		!told.starLine &&
 		told.partial.has(star.name) &&
-		written.slice(headline.text.length).includes(star.name)
+		written.slice(headline.text.length).includes(star.name) &&
+		totalTold(star)
 	) {
 		// "...with Oliver scoring 14 of his 36 points" has his points: only
 		// what else he did.

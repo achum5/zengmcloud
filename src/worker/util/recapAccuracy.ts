@@ -593,11 +593,29 @@ export const verifyRecap = (
 					hold(m[3]!, said1, said2);
 				}
 			}
-			// "outscored the Hawks 33-22 in the third quarter".
+			// "outscored the Hawks 33-22 in the third quarter" - and "16-7 in
+			// the second overtime", which is the overtime's.
 			for (const m of sentence.matchAll(
-				/(\d+)-(\d+) in the (first|second|third|fourth)\b/g,
+				/(\d+)-(\d+) in the (first|second|third|fourth)\b( overtime)?/g,
 			)) {
-				hold(m[3]!, m[1]!, m[2]!);
+				if (m[4] === undefined) {
+					hold(m[3]!, m[1]!, m[2]!);
+					continue;
+				}
+				const idx = lastIdx + 1 + IDX[m[3]!]!;
+				const said = new Set([Number(m[1]), Number(m[2])]);
+				if (
+					idx >= hq.length ||
+					idx >= aq.length ||
+					!said.has(hq[idx]!) ||
+					!said.has(aq[idx]!)
+				) {
+					add(
+						"quarter score",
+						`${m[3]} overtime said ${m[1]}-${m[2]}, real ${hq[idx]}-${aq[idx]}`,
+						sentence,
+					);
+				}
 			}
 			// "won the second 25-16", "took the final quarter 36-21".
 			for (const m of sentence.matchAll(
@@ -1751,9 +1769,12 @@ export const verifyRecap = (
 			)) {
 				const n = Number(m[1]);
 				const key = UNIT_KEY[m[2]!]!;
-				const owns = named
-					.map((nm) => byName.get(nm)!)
-					.some((p) => p[key] === n && !!p.past && p.past.high[key] < n);
+				// "He scored a career-high 23 points": the man the sentence
+				// before was about.
+				const who = named.length > 0 ? named : owner ? [owner] : [];
+				const owns = who
+					.map((nm) => byName.get(nm))
+					.some((p) => !!p && p[key] === n && !!p.past && p.past.high[key] < n);
 				if (!owns) {
 					add("career high", `no one named had ${n} ${m[2]} as one`, sentence);
 				}
@@ -1880,23 +1901,30 @@ export const verifyRecap = (
 		}
 	}
 
-	// --- the offensive glass -----------------------------------------------
+	// --- the offensive glass, and the team's passing and defense -----------
 	{
-		const sumOf = (t: RecapTeam, key: "orb") =>
+		type Key = "orb" | "ast" | "stl" | "blk";
+		const sumOf = (t: RecapTeam, key: Key) =>
 			t.players.every((p) => p[key] !== undefined)
 				? t.players.reduce((n, p) => n + (p[key] ?? 0), 0)
 				: undefined;
-		const pairOk = (key: "orb", a: number, b: number) => {
+		const pairOk = (key: Key, a: number, b: number) => {
 			const h = sumOf(home, key);
 			const v = sumOf(away, key);
 			return (h === a && v === b) || (h === b && v === a);
 		};
+		const KEYS: Record<string, Key> = {
+			"offensive rebounds": "orb",
+			assists: "ast",
+			steals: "stl",
+			blocks: "blk",
+		};
 		for (const sentence of splitSentences(recap)) {
 			for (const m of sentence.matchAll(
-				/(\d+) offensive rebounds to [^.]*?'s? (\d+)/g,
+				/(\d+) (offensive rebounds|assists|steals|blocks) to [^.]*?'s? (\d+)/g,
 			)) {
-				if (!pairOk("orb", Number(m[1]), Number(m[2]))) {
-					add("offensive rebounds", `said ${m[1]} to ${m[2]}`, sentence);
+				if (!pairOk(KEYS[m[2]!]!, Number(m[1]), Number(m[3]))) {
+					add(m[2]!, `said ${m[1]} to ${m[3]}`, sentence);
 				}
 			}
 		}

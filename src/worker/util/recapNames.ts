@@ -332,10 +332,19 @@ export const cityReferences = (
 			const to = out.slice(at).search(/[!.?](?:\s|$)/);
 			return out.slice(from, to < 0 ? undefined : at + to);
 		};
+		// The rest of its sentence: "a rough stretch for the Pistons, 1-8 in
+		// their previous nine" has a "their" that a city cannot take.
+		const restOf = (at: number) => {
+			const to = out.slice(at).search(/[!.?](?:\s|$)/);
+			return out.slice(at, to < 0 ? undefined : at + to);
+		};
 		const spots = [...out.matchAll(re)].filter(
 			(m) =>
 				m.index > ledeEnd &&
 				out.slice(0, m.index).includes(t.name) &&
+				!/\b(?:they|their|them|themselves)\b/i.test(
+					restOf(m.index + m[0].length),
+				) &&
 				// "15-of-28 for Utah, 5-of-25 for the Cavaliers" breaks a pair
 				// that was written to match.
 				!around(m.index)

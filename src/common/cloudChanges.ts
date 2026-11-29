@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 691,
+		date: "2026-11-29",
+		text: 'Game and night recaps read cleaner. "They" no longer points at the wrong team, the Key stat never repeats what the story already said (and can now be assists, steals or blocks), takeaways make sense on their own, and a night story about a late winner still names the top scorer. A "despite X\'s 28" headline now names the losing team\'s top scorer.',
+	},
+	{
 		n: 690,
 		date: "2026-11-29",
 		text: "Playoff night recaps are fuller. On a night of four or fewer games every series gets its own paragraph, one- and two-game nights also tell how each game was won, and a new Up next list shows the next games with where each series stands. Title nights give the Finals result and the franchise's title history, and playoff game takeaways give the series instead of the regular-season record.",

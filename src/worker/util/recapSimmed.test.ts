@@ -287,7 +287,8 @@ describe("simmed recaps", () => {
 	// A 10-0 run happens most games; "ran off 11 straight points in the
 	// second" was in most recaps. The winners' run is told when it is 15 or
 	// more, when it came in a quarter that turned the game or broke it open
-	// (12 or more), or in a last quarter the game was won in.
+	// (12 or more), when the log shows it took the lead, or in a last quarter
+	// the game was won in.
 	test("the winners' run is told only when it is news", () => {
 		let told = 0;
 		for (const { gid, recap, game } of pairs) {
@@ -310,8 +311,19 @@ describe("simmed recaps", () => {
 				wq.slice(0, n).reduce((a, b) => a + b, 0) -
 				lq.slice(0, n).reduce((a, b) => a + b, 0);
 			const reg = wq.length - game.overtimes;
+			// The score log shows a run of that size that took the lead.
+			const side = run.side;
+			const tookLead = (game.runs?.runs ?? []).some(
+				(r) =>
+					r.side === side &&
+					r.pts - r.opp >= 10 &&
+					r.pts >= run.pts &&
+					r.from.score[side] <= r.from.score[1 - side]! &&
+					r.to.score[side] > r.to.score[1 - side]!,
+			);
 			const news =
 				run.pts >= 15 ||
+				tookLead ||
 				(run.pts >= 12 &&
 					((after(run.period - 1) <= 4 && after(run.period) >= 6) ||
 						(after(run.period - 1) < 0 && after(run.period) > 0))) ||

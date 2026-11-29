@@ -149,7 +149,7 @@ export const careerNote = (
 					[
 						`It was a career high for ${n}, who had never scored more than ${high.prev}.`,
 						`${n} topped his career high of ${high.prev}.`,
-						`${poss(n)} previous career high was ${high.prev}.`,
+						`${n} went past his old career high of ${high.prev}.`,
 					],
 					"careerHighPts",
 				)

@@ -256,28 +256,35 @@ const storyOf = (game: RecapGame): Story => {
 			: undefined;
 	const lBest = bestOf(L.players);
 	const lTop = [...L.players].sort((a, b) => b.pts - a.pts)[0];
+	// A night told by its points goes to the man with the most of them:
+	// "Suns beat Hornets 130-120 despite Abbott's 28" had Coleman's 30 in
+	// the box score under it.
+	const byPts = lTop && lBest && lTop.pts > lBest.pts ? lTop : lBest;
+	const bigLine = (p: RecapPlayer) =>
+		doubleCategories(p).length >= 3 ||
+		(p.pts >= 18 &&
+			doubleCategories(p).length >= 2 &&
+			(p.reb >= 15 || p.ast >= 12));
+	const bigPts = (p: RecapPlayer) =>
+		p.pts >= 35 || (p.pts >= 28 && p.pts >= (star?.pts ?? 0) + 6);
 	const loserStar =
-		lBest &&
-		(lBest.pts >= 35 ||
-			doubleCategories(lBest).length >= 3 ||
-			(lBest.pts >= 28 && lBest.pts >= (star?.pts ?? 0) + 6) ||
-			(lBest.pts >= 18 &&
-				doubleCategories(lBest).length >= 2 &&
-				(lBest.reb >= 15 || lBest.ast >= 12)))
+		lBest && bigLine(lBest)
 			? lBest
-			: undefined;
+			: byPts && bigPts(byPts)
+				? byPts
+				: undefined;
 	const loserLead =
 		!loserStar && lTop && lTop.pts >= 25 && shape.margin <= 10
 			? lTop
 			: undefined;
 	// The best man on the floor lost, in a game close enough to be his.
 	const outplayed =
-		lBest &&
+		byPts &&
 		shape.margin <= 10 &&
-		lBest.pts >= 20 &&
-		lBest.pts >= (star?.pts ?? 0) + 6 &&
-		(lBest.pts >= 24 || doubleCategories(lBest).length >= 2)
-			? lBest
+		byPts.pts >= 20 &&
+		byPts.pts >= (star?.pts ?? 0) + 6 &&
+		(byPts.pts >= 24 || doubleCategories(byPts).length >= 2)
+			? byPts
 			: undefined;
 	const wStreak = W.streak?.won ? W.streak.count : undefined;
 	const lStreak = L.streak && !L.streak.won ? L.streak.count : undefined;
@@ -1711,7 +1718,18 @@ const ledeDetail = (
 			return `${star.name} led ${s.w} with ${lineOf(star)}.`;
 		}
 		if (lateHero && lateHero.pts >= 12) {
-			return `${he(lateHero)} finished with ${lineOf(lateHero)}.`;
+			// The man who won it, and the man who carried it when that was
+			// someone else: a 38-point night is not left out for a 26.
+			const top = s.W.players
+				.filter((p) => p !== lateHero && !written.includes(p.name))
+				.sort((a, b) => b.pts - a.pts)[0];
+			if (top && top.pts >= 20 && top.pts >= lateHero.pts + 5) {
+				return `${he(lateHero)} finished with ${lineOf(lateHero)}, and ${top.name} led ${s.w} with ${lineOf(top)}.`;
+			}
+			const second = secondMan(s, `${written} ${lateHero.name}`, rng);
+			return second
+				? `${he(lateHero)} finished with ${lineOf(lateHero)}. ${second}`
+				: `${he(lateHero)} finished with ${lineOf(lateHero)}.`;
 		}
 	}
 	if (star && !written.includes(star.name)) {

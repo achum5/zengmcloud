@@ -7734,7 +7734,7 @@ describe("the second man who outscored the first", () => {
 		);
 		assert.match(
 			recap,
-			/Lonnie Green[^.]*(?:led the scoring|led the [A-Z]\w+ with|leading scorer|a team-high)/,
+			/Lonnie Green[^.]*(?:led the scoring|led the way|led the [A-Z]\w+ with|leading scorer|a team-high)/,
 		);
 	});
 
@@ -7782,7 +7782,7 @@ describe("the second man who outscored the first", () => {
 		const recap = getAutoRecap(twoMen(28, 14));
 		assert.doesNotMatch(
 			recap,
-			/Lonnie Green[^.]*(?:led the scoring|led the [A-Z]\w+ with|leading scorer)/,
+			/Lonnie Green[^.]*(?:led the scoring|led the way|led the [A-Z]\w+ with|leading scorer)/,
 		);
 	});
 
@@ -7802,6 +7802,50 @@ describe("the second man who outscored the first", () => {
 			endRecapBatch();
 		}
 		assert.ok(shapes.size >= 3, [...shapes].join("\n"));
+	});
+});
+
+// "That took Dunn past 1,000 points on the season. They opened a six-game
+// trip." - the sentence between is about a man, and "They" read as his club
+// or nobody's. And "The Spurs bench" is the club in front of a noun: "They
+// bench outscored the Nets' 48-17".
+describe("what the pronoun reaches past", () => {
+	test("never past a sentence that names a man", () => {
+		const sentences = [
+			"The Warriors sit 1.5 games behind the Raptors in the Western Conference.",
+			"That took Dunn past 1,000 points on the season.",
+			"The Warriors opened a six-game trip.",
+		];
+		assert.deepEqual(
+			dedupeSubjects(
+				sentences,
+				"Celtics",
+				["Warriors", "Celtics"],
+				["Vince Dunn"],
+			),
+			sentences,
+		);
+		// With nobody named between, it still carries on.
+		assert.deepEqual(
+			dedupeSubjects(
+				[sentences[0]!, "That is 30 wins on the year.", sentences[2]!],
+				"Celtics",
+				["Warriors", "Celtics"],
+				["Vince Dunn"],
+			).at(-1),
+			"They opened a six-game trip.",
+		);
+	});
+
+	test("never the club in front of a noun", () => {
+		const sentences = [
+			"The Spurs held an offense averaging 104.6 points a game to 94.",
+			"The Spurs bench outscored the Nets' 48-17.",
+		];
+		assert.deepEqual(
+			dedupeSubjects(sentences, "Nets", ["Spurs", "Nets"]),
+			sentences,
+		);
 	});
 });
 
