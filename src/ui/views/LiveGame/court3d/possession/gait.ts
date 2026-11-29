@@ -5,14 +5,18 @@ import type { Signature } from "./signature.ts";
 // look like his - neither the patter of a man whose steps are too short
 // for how fast he goes, nor the slow loping of one whose are too long.
 //
-// Running, from real runners on a track (Dorn, Schache & Pandy 2012, J Exp
-// Biol 215, table 2: nine runners, legs 0.93 m long): at 11.5 ft/s their
-// steps went 2.62 a second, at 17 ft/s 2.94, at 22.8 3.50, at 29.5 4.36 -
-// each step longer as they went faster, and quicker only nearer flat out.
-// Jogging slower than that, a runner's steps hardly go round any slower:
-// about 2.5 a second. Walking (from the usual measures of men walking):
-// 1.25 steps a second at 1.6 ft/s, 1.9 at 4.6, 2.2 at 6.6.
-//
+// Running, as NBA men do on the floor - quicker than runners on a track at
+// the same pace, each step shorter. Off broadcast film (a 1080p60 game
+// recap, 376 side-on steps): steps of 2.6 a second as the thigh swings
+// about 57 degrees apart, 2.85 at 67, 3.15 at 71, 3.5 at 89 - and our men
+// step so to swing their legs as far, from a trot at 2.55 a second to 3.1
+// at 13.5 ft/s. (The film's own paces, read off a moving camera and off
+// the foot down, come out low: our men read the same way come out at about
+// half theirs.) Toward flat out, as runners on a track do (Dorn, Schache &
+// Pandy 2012, J Exp Biol 215, table 2, legs 0.93 m long: 2.62 a second at
+// 11.5 ft/s, 2.94 at 17, 3.50 at 22.8, 4.36 at 29.5). Each step longer as
+// he goes faster, and quicker too. Walking (from the usual measures of men
+// walking): 1.25 steps a second at 1.6 ft/s, 1.9 at 4.6, 2.2 at 6.6.
 // A bigger man's go round more slowly at the same pace, each step longer:
 // men of different sizes move alike at the same pace for their legs (as
 // v / sqrt(leg) - their Froude number), and then their steps go round as
@@ -22,11 +26,13 @@ const REF_INCHES = 69.3;
 // (So a real man's legs, floor to hip, are this share of his height.)
 export const LEG_SHARE = 0.93 / 0.0254 / REF_INCHES;
 const RUN: readonly [number, number][] = [
-	[0, 2.4],
-	[7, 2.5],
-	[11.45, 2.62],
-	[16.96, 2.94],
-	[22.83, 3.5],
+	[0, 2.5],
+	[4.5, 2.55],
+	[7.5, 2.68],
+	[10.5, 2.88],
+	[13.5, 3.1],
+	[17, 3.33],
+	[22.83, 3.6],
 	[29.49, 4.36],
 ];
 const WALK: readonly [number, number][] = [

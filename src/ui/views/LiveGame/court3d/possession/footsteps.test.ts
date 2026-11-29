@@ -170,8 +170,13 @@ describe("3D possession sim: where his feet come down", () => {
 			13 * Math.sin(turn(t)),
 		]);
 		const steps = run(at, 3000, turn);
-		// The one down through the middle of the turn.
-		const plant = steps.find((s) => s.t0 <= 1675 && s.t1 >= 1675)!;
+		// The one down through the middle of the turn - or, there in the air
+		// between steps, the one coming down nearest it.
+		const plant =
+			steps.find((s) => s.t0 <= 1675 && s.t1 >= 1675) ??
+			steps
+				.filter((s) => s.t0 >= 1500 && s.t0 <= 1850)
+				.sort((a, b) => Math.abs(a.t0 - 1675) - Math.abs(b.t0 - 1675))[0]!;
 		assert.isDefined(plant);
 		// (Outside the turn: away from where it turns to - south-east of him.)
 		const c = at((plant.t0 + plant.t1) / 2);

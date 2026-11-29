@@ -13311,19 +13311,23 @@ export const bounceAt = (anim: AnimName, phase: number): number =>
 // down running, highest over it walking (see hipsAt) - whichever of his
 // stride picture's legs is the lower just then.
 // (Longer strides than a full one, on toward the next gait up's.)
+// (Running on steps of his own, each foot down `duty` of his stride, not
+// his stride picture's share of it: lowest halfway through his own time on
+// each foot, highest halfway through his own time in the air between.)
 export const strideHips = (
 	anim: AnimName,
 	phase: number,
 	len?: readonly [number, number],
+	duty?: number,
 ): number | undefined => {
 	const mode = gaitModeOf(anim);
 	if (!mode || !isGait(mode)) {
 		return undefined;
 	}
 	const k = len ? (len[0] + len[1]) / 2 : 1;
-	const ph = frac(phase);
 	const g = ridden(GAITS[mode]);
-	const here = hipsAt({ ...g, bob: g.bob * Math.min(1, k) }, ph);
+	const ph = ownDuty(frac(phase), g.duty, duty);
+	const here = hipsAt({ ...g, bob: g.bob * bobFor(g, k) }, ph);
 	const up = RUNS_UP[mode];
 	return k > 1 && up
 		? here + (hipsAt(ridden(GAITS[up]), ph) - here) * towardUp(mode, up, k)
@@ -13338,9 +13342,37 @@ export const strideHips = (
 // than over it - not sat down in his legs, gliding along at one height.
 const RIDE_UP = 0.08;
 const RIDE_BOB = 1.5;
+// (A jog springs higher still for its stride: NBA men on film rise and fall
+// more trotting and jogging than running hard - see bobFor.)
+const RIDE_BOB_JOG = 1.9;
+// How much of his stride's rise and fall his hips keep on steps so much of
+// its whole length: walking, as much as his steps are long - running, most
+// of it, however short: a man trotting springs up off each step as high as
+// he does running, or higher (NBA men on film, fit a rise and fall a step:
+// 0.25 ft trotting and jogging, 0.2 running hard).
+const RUN_BOB_KEEP = 0.6;
+const bobFor = (g: Gait, k: number): number =>
+	k >= 1 ? 1 : g.duty < 0.5 ? RUN_BOB_KEEP + (1 - RUN_BOB_KEEP) * k : k;
+// A point through his stride on his own steps' beat, as far through his
+// stride picture's (each step: his time on the foot, then in the air).
+const ownDuty = (ph: number, pic: number, own?: number): number => {
+	if (own === undefined || pic >= 0.5 || own >= 0.5 || own <= 0.05) {
+		return ph;
+	}
+	const half = ph >= 0.5 ? 0.5 : 0;
+	const u = ph - half;
+	return (
+		half +
+		(u < own ? (u / own) * pic : pic + ((u - own) / (0.5 - own)) * (0.5 - pic))
+	);
+};
 const ridden = (g: Gait): Gait =>
 	g.duty < 0.5 && g.bob > 0
-		? { ...g, hips: g.hips + RIDE_UP, bob: g.bob * RIDE_BOB }
+		? {
+				...g,
+				hips: g.hips + RIDE_UP,
+				bob: g.bob * (g === GAITS.jog ? RIDE_BOB_JOG : RIDE_BOB),
+			}
 		: g;
 
 // The pose partway through an animation - an act from start (0) to finish
@@ -13611,11 +13643,48 @@ const SWING_ARMS: (keyof Pose)[] = [
 // (His arms swing with his stride only when they are free: not on the ball,
 // nor held in his stance.)
 const FREE_ARMS = new Set<AnimName>(["sprint", "run", "jog", "walk"]);
+// On steps of his own, his arms work harder than his stride pictures have
+// them (fit to men in motion capture running a track, arms held in): as NBA
+// men's do on film - the upper arm through some 60 degrees a step jogging,
+// 75 running, near 100 sprinting, the elbow a little more open - and on
+// short steps, a trot, still swinging most of that (ARMS_KEEP; walking,
+// only as much as his steps are long).
+const ARMS_UP: Partial<Record<GaitMode, number>> = {
+	walk: 1.35,
+	jog: 2.5,
+	run: 1.9,
+	sprint: 1,
+};
+const ARMS_KEEP = 0.5;
+const FULL: [number, number] = [1, 1];
+const ELBOW_OPEN: Partial<Record<GaitMode, number>> = { jog: 12, run: 12 };
+const ARM_KEYS: (keyof Pose)[] = ["shN", "elN", "abN", "shF", "elF", "abF"];
+// (How much of his stride picture's arm swing he swings, on steps so much
+// of its whole length.)
+const armsFor = (mode: GaitMode, k: number): number =>
+	(ARMS_UP[mode] ?? 1) *
+	(GAITS[mode].duty < 0.5 ? ARMS_KEEP + (1 - ARMS_KEEP) * k : k);
 // (A foot up still clears the floor, however short the step: through the
 // middle of its swing his knee keeps this much more of its lift, and his
 // hip a little of its drive.)
 const KNEE_KEEP = 0.6;
 const HIP_KEEP = 0.2;
+// On steps of his own, running, his knee driven up further through its
+// swing than his stride pictures have it (fit to men in motion capture on
+// a track), his heel folded in under it as far again: as NBA men's on film,
+// whose thighs part some 10 to 15 degrees further than the pictures' at the
+// same steps a second and the same step. Most of it where his thigh is out
+// furthest in front of him (DRIVE_AT through the swing), none as the foot
+// comes up off the floor or down onto it.
+const DRIVE: Partial<Record<GaitMode, number>> = {
+	jog: 10,
+	run: 10,
+	sprint: 6,
+};
+const DRIVE_AT = 0.7;
+const DRIVE_POW = Math.log(0.5) / Math.log(DRIVE_AT);
+const driveAt = (s: number): number =>
+	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * s ** DRIVE_POW);
 // Each leg through its swing, as a lift (0 with its foot down).
 const swingLift = (phi: number, duty: number, back: boolean): number =>
 	phi < duty
@@ -13627,12 +13696,17 @@ const swingLift = (phi: number, duty: number, back: boolean): number =>
 // by, with his feet together - and less, spread.)
 const REACH_SIT = 30;
 const REACH_STAND = 5;
+// (`own`: how far he is on steps of his own, 0 to 1 - the new possession
+// sim's men, as his legs go to his planned feet - his arms working as
+// ARMS_UP has them.)
 export const shortSteps = (
 	q: Pose,
 	anim: AnimName,
-	len: [number, number] | undefined,
+	len0: [number, number] | undefined,
 	ph: number,
+	own = 0,
 ): Pose => {
+	const len = len0 ?? (own > 0 && FREE_ARMS.has(anim) ? FULL : undefined);
 	// (A slide, quick: each push spreads his feet further - see reachOf - and
 	// he sits down lower into it, his knees bent the more as his feet come
 	// together and straightening as they spread, so his hips stay level.)
@@ -13651,7 +13725,7 @@ export const shortSteps = (
 	// (Strides longer than a full one, too - a man whose own beat makes them
 	// so: see possession/gait.ts - on toward the next gait up, or, on any
 	// other, his legs swinging a little further about his hips.)
-	if (!len || !mode || (len[0] === 1 && len[1] === 1)) {
+	if (!len || !mode) {
 		return q;
 	}
 	const legs = legPhases(anim, ph)!;
@@ -13673,14 +13747,30 @@ export const shortSteps = (
 			out[hip] = q[hip] + now.hip - was.hip;
 			out[knee] = Math.max(0, q[knee] + now.knee - was.knee);
 			out[toe] = Math.min(1, Math.max(0, q[toe] + now.toe - was.toe));
-			return;
+		} else {
+			const lift = swingLift(phi, legs.duty, legs.back);
+			const kh = k + (1 - k) * HIP_KEEP * lift;
+			const kk = k + (1 - k) * KNEE_KEEP * lift;
+			out[hip] = n.hip + (q[hip] - n.hip) * kh;
+			out[knee] = Math.max(0, n.knee + (q[knee] - n.knee) * kk);
+			out[toe] = Math.min(1, q[toe] * k);
 		}
-		const lift = swingLift(phi, legs.duty, legs.back);
-		const kh = k + (1 - k) * HIP_KEEP * lift;
-		const kk = k + (1 - k) * KNEE_KEEP * lift;
-		out[hip] = n.hip + (q[hip] - n.hip) * kh;
-		out[knee] = Math.max(0, n.knee + (q[knee] - n.knee) * kk);
-		out[toe] = Math.min(1, q[toe] * k);
+		// (Toward the next gait up as far as his stride is, the drive too -
+		// and its foot up when that gait's would be.)
+		const w = k > 1 && up ? towardUp(mode, up, k) : 0;
+		const drive =
+			own > 0 && !legs.back
+				? (DRIVE[mode] ?? 0) +
+					(up ? ((DRIVE[up] ?? 0) - (DRIVE[mode] ?? 0)) * w : 0)
+				: 0;
+		const duty = up
+			? GAITS[mode].duty + (GAITS[up].duty - GAITS[mode].duty) * w
+			: legs.duty;
+		if (drive > 0 && phi > duty) {
+			const d = drive * own * driveAt((phi - duty) / (1 - duty));
+			out[hip] += d;
+			out[knee] += d;
+		}
 	};
 	leg("hipN", "kneeN", "toeN", legs.r, len[0]);
 	leg("hipF", "kneeF", "toeF", legs.l, len[1]);
@@ -13693,11 +13783,31 @@ export const shortSteps = (
 		for (const k of UPPER) {
 			out[k] = q[k] + (now[k] - was[k]) * w;
 		}
+		if (FREE_ARMS.has(anim) && own > 0) {
+			const a = meanPose(anim);
+			const b = meanPose(up as AnimName);
+			const gain =
+				1 +
+				(armsFor(mode, 1) + (armsFor(up, 1) - armsFor(mode, 1)) * w - 1) * own;
+			for (const k of ARM_KEYS) {
+				const m = a[k] + (b[k] - a[k]) * w;
+				out[k] = m + (out[k] - m) * gain;
+			}
+			const open =
+				((ELBOW_OPEN[mode] ?? 0) +
+					((ELBOW_OPEN[up] ?? 0) - (ELBOW_OPEN[mode] ?? 0)) * w) *
+				own;
+			out.elN -= open;
+			out.elF -= open;
+		}
 	} else if (FREE_ARMS.has(anim)) {
 		const m = meanPose(anim);
+		const gain = both + (armsFor(mode, both) - both) * own;
 		for (const k of SWING_ARMS) {
-			out[k] = m[k] + (q[k] - m[k]) * both;
+			out[k] = m[k] + (q[k] - m[k]) * (k === "twist" ? both : gain);
 		}
+		out.elN -= (ELBOW_OPEN[mode] ?? 0) * own;
+		out.elF -= (ELBOW_OPEN[mode] ?? 0) * own;
 	}
 	return out;
 };
@@ -14173,10 +14283,11 @@ export type FootAt = {
 	// (Swinging through from one step to the next: how far through, 0 to 1 -
 	// and where it comes down and where it came up from, each from under
 	// him as he is then, in his own frame, and how much his leg goes there,
-	// as w for a foot down.)
+	// as w for a foot down - and how much lower his hips ride then than now,
+	// a typical man's feet.)
 	swing?: number;
-	land?: { f: number; s: number; w: number };
-	lifted?: { f: number; s: number; w: number };
+	land?: { f: number; s: number; w: number; drop?: number };
+	lifted?: { f: number; s: number; w: number; drop?: number };
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through.)
 	on?: number;
@@ -14338,10 +14449,16 @@ const reachFeet = (
 		return E;
 	});
 	// How far his hips come down for a leg to reach a foot at E (zero, if
-	// they need not - or if no letting down would get it there).
-	const needOf = (l: Limb, E: V3) => {
+	// they need not - or if no letting down would get it there) - riding
+	// `drop` lower by then (a typical man's feet), for a foot still to come
+	// down or just come up.
+	const needOf = (l: Limb, E: V3, drop = 0) => {
 		const h = Math.hypot(E.f - l.root.f, E.s - l.root.s);
-		return h < most ? l.root.u - (E.u + Math.sqrt(most * most - h * h)) : 0;
+		return h < most
+			? l.root.u -
+					(drop * b.hipH) / TYPICAL.hipH -
+					(E.u + Math.sqrt(most * most - h * h))
+			: 0;
 	};
 	const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 	let sink = 0;
@@ -14360,7 +14477,7 @@ const reachFeet = (
 		if (p.land && k > 0) {
 			const w = Math.min(1, Math.max(0, p.land.w));
 			const E = place(o, w, p.land.f, p.land.s, 0, p.yaw, 0);
-			sink = Math.max(sink, k * needOf(l, E));
+			sink = Math.max(sink, k * needOf(l, E, p.land.drop));
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
 		const j = 1 - ease(p.swing / SINK_OUT);
@@ -14373,7 +14490,7 @@ const reachFeet = (
 				(deg) => place(o, w, f, s, 0, p.yaw, deg),
 				POINT,
 			);
-			sink = Math.max(sink, j * needOf(l, E));
+			sink = Math.max(sink, j * needOf(l, E, p.lifted.drop));
 		}
 	});
 	sink = Math.min(SINK_MOST, Math.max(0, sink));

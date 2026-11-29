@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 724,
+		date: "2026-11-29",
+		text: "3D game (3D Game Sim set to New): players run more like real players. Quicker steps at a jog and a run, hips that rise and fall with each step instead of gliding, knees driven up through the stride, and arms that swing harder the faster a man goes, all measured against NBA game film.",
+	},
+	{
 		n: 723,
 		date: "2026-11-29",
 		text: "Where every shot is taken from is now decided when the game is simmed and goes up to the league with the rest of the game, before anyone watches. The 3D court shoots from there, every game's shot chart is the same for everyone (even league mates who never watched it), and nothing is uploaded while you watch.",

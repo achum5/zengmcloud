@@ -5283,9 +5283,15 @@ export const evalPlayer = (
 					phase: feet.phase ?? st.phase,
 				};
 			}
-			const ride = aloft ? undefined : ridingOf(st, feet.ease ?? 0);
+			const ride = aloft ? undefined : ridingOf(st, feet.ease ?? 0, feet.duty);
 			if (ride) {
-				st = { ...st, ride };
+				st = {
+					...st,
+					ride,
+					...(striding && feet.beat
+						? { feet: hipsThen(st, feet.beat, ride[1], feet.duty) }
+						: {}),
+				};
 			}
 			// (Up off the floor between steps only as his stride's picture has
 			// him, of what of his hips does not ride as it has them - less as
@@ -5366,14 +5372,18 @@ export type FootHere = {
 	// it came up from, from under him as he was then (each here from where
 	// he is now), and how much his legs go there (as w).
 	swing?: number;
-	land?: { x: number; y: number; w: number };
-	lifted?: { x: number; y: number; w: number };
+	land?: Swung;
+	lifted?: Swung;
 	// (And whether it is a stride - see STRIDE_LEAST.)
 	stride?: boolean;
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through - see hipsOver.)
 	on?: number;
 };
+// (Where a foot swinging through comes down or came up: when (ms), and how
+// much lower his hips ride then than now - a typical man's feet, see
+// hipsThen.)
+type Swung = { x: number; y: number; w: number; t: number; drop?: number };
 // (A stretch's edges: what his legs are doing on the other side - up in a
 // jump, so they go over to it once he is off the floor, and come down out
 // of it onto his steps; or in a move of their own on the floor (sat down,
@@ -5417,10 +5427,11 @@ const RUN_GAITS = new Set<AnimName>(["jog", "run", "sprint", "dribble"]);
 const ridingOf = (
 	st: PlayerState,
 	ease: number,
+	duty?: number,
 ): [number, number] | undefined => {
 	const f = st.from;
 	const fw = f ? clamp01(f.w) : 0;
-	const now = strideHips(st.anim, st.phase, st.stepLen);
+	const now = strideHips(st.anim, st.phase, st.stepLen, duty);
 	const was = f && fw > 0 ? strideHips(f.anim, f.phase, f.stepLen) : undefined;
 	const a = now === undefined ? 0 : 1 - fw;
 	const b = was === undefined ? 0 : fw;
@@ -5428,6 +5439,42 @@ const ridingOf = (
 		return undefined;
 	}
 	return [((now ?? 0) * a + (was ?? 0) * b) / (a + b), (a + b) * ease];
+};
+// (And how much lower than now his hips ride as each foot swinging through
+// comes down, and as it came up - on his stride's beat, `beat` (its right
+// foot down at the first, a stride the second long, ms): his legs reach for
+// a foot coming down from where his hips will be then, so a runner springs
+// up off one step and comes down onto the next, his hips not let down
+// through the air to get to it as though he were on the floor all along.)
+const hipsThen = (
+	st: PlayerState,
+	beat: readonly [number, number],
+	w: number,
+	duty?: number,
+): readonly [FootHere, FootHere] => {
+	const now = strideHips(st.anim, st.phase, st.stepLen, duty);
+	const feet = st.feet!;
+	if (now === undefined || beat[1] <= 0) {
+		return feet;
+	}
+	const at = (p: Swung): Swung => {
+		const then = strideHips(
+			st.anim,
+			frac((p.t - beat[0]) / beat[1]),
+			st.stepLen,
+			duty,
+		);
+		return then === undefined ? p : { ...p, drop: (now - then) * w };
+	};
+	return feet.map((f) =>
+		f.down || f.swing === undefined
+			? f
+			: {
+					...f,
+					...(f.land ? { land: at(f.land) } : {}),
+					...(f.lifted ? { lifted: at(f.lifted) } : {}),
+				},
+	) as [FootHere, FootHere];
 };
 // His legs over from his move's to his own steps, or back, over this long
 // (ms) - with his move on either side of the stretch.
@@ -5800,8 +5847,8 @@ const footOn = (
 		w: 1,
 		down: false,
 		swing: u,
-		land: { x: c.x + n.x - c1.x, y: c.y + n.y - c1.y, w: 1 },
-		lifted: { x: c.x + s.x - c0.x, y: c.y + s.y - c0.y, w: 1 },
+		land: { x: c.x + n.x - c1.x, y: c.y + n.y - c1.y, w: 1, t: n.t0 },
+		lifted: { x: c.x + s.x - c0.x, y: c.y + s.y - c0.y, w: 1, t: s.t1 },
 		stride,
 	};
 };
@@ -5837,7 +5884,14 @@ const feetAt = (
 	tr: Track,
 	t: number,
 ):
-	| { feet: [FootHere, FootHere]; phase?: number; pace: number; ease?: number }
+	| {
+			feet: [FootHere, FootHere];
+			phase?: number;
+			beat?: readonly [number, number];
+			duty?: number;
+			pace: number;
+			ease?: number;
+	  }
 	| undefined => {
 	const plan = footPlanOf(tl, tr);
 	if (!plan || plan.spans.length === 0) {
@@ -5896,6 +5950,14 @@ const feetAt = (
 	return {
 		feet: [eased(r), eased(l)],
 		phase,
+		...(phase === undefined
+			? {}
+			: {
+					beat: [s0!.t0, s1!.t0 - s0!.t0] as const,
+					duty: Number.isFinite(s0!.t1)
+						? clamp01((s0!.t1 - s0!.t0) / (s1!.t0 - s0!.t0))
+						: undefined,
+				}),
 		pace,
 		ease: w,
 	};
@@ -7980,7 +8042,8 @@ const strode = (q: Pose, s: Stride | undefined): Pose => {
 	return out;
 };
 // The pose a blend shows: its move's, itself easing out of the one before.
-const blendPose = (f: Blend, style?: RunStyle): Pose => {
+// (`ownW`: how far he is on steps of his own - see shortSteps.)
+const blendPose = (f: Blend, style?: RunStyle, ownW = 0): Pose => {
 	const as = posed(
 		f.anim,
 		f.phase,
@@ -7994,7 +8057,7 @@ const blendPose = (f: Blend, style?: RunStyle): Pose => {
 		f.flair,
 		f.ready,
 	);
-	const short = shortSteps(legsKept(as, f), f.anim, f.stepLen, f.phase);
+	const short = shortSteps(legsKept(as, f), f.anim, f.stepLen, f.phase, ownW);
 	const m0 = strode(f.mirror ? mirror(short) : short, f.stride);
 	const m = style ? styledRun(m0, f.anim, style) : m0;
 	const own0 = footDown(f.held ? carried(m, f.anim) : m, f.down ?? 0);
@@ -8007,7 +8070,7 @@ const blendPose = (f: Blend, style?: RunStyle): Pose => {
 	if (!g || (g.w <= 0 && (g.arms ?? 0) <= 0)) {
 		return own;
 	}
-	const eased = blendFrom(own, g, style);
+	const eased = blendFrom(own, g, style, ownW);
 	// (Itself still settling out of a run, his feet stepping into it, as he
 	// went on into something else: from there - as he was - not from the two
 	// eased together, both feet slid over to it in a frame. A foot still
@@ -8017,7 +8080,7 @@ const blendPose = (f: Blend, style?: RunStyle): Pose => {
 		g.w < 1 &&
 		(g.step === true || (!g.paced && stepsOver(g.anim, f.anim)))
 	) {
-		const was = blendPose(g, style);
+		const was = blendPose(g, style, ownW);
 		const ref = standRef(f);
 		const p = settleStep(eased, own, was, 1 - g.w, ref);
 		if (!f.slip) {
@@ -8045,8 +8108,8 @@ export const easedFrom = (
 	}
 	return p;
 };
-const blendFrom = (q: Pose, f: Blend, style?: RunStyle): Pose =>
-	easedFrom(q, blendPose(f, style), f.w, f.arms);
+const blendFrom = (q: Pose, f: Blend, style?: RunStyle, ownW = 0): Pose =>
+	easedFrom(q, blendPose(f, style, ownW), f.w, f.arms);
 
 // Where he stands, as it starts: its pose at the top of its cycle.
 const standRef = (x: {
@@ -8881,10 +8944,10 @@ const slipped = (
 // (A spot on the floor in his own frame - and how much his leg goes to it.)
 const bodySpot = (
 	st: PlayerState,
-	p: { x: number; y: number; w: number },
-): { f: number; s: number; w: number } => {
+	p: Swung,
+): { f: number; s: number; w: number; drop?: number } => {
 	const d = toBody(st, { x: p.x, y: p.y, z: 0 });
-	return { f: d.f, s: d.s, w: p.w };
+	return { f: d.f, s: d.s, w: p.w, ...(p.drop ? { drop: p.drop } : {}) };
 };
 
 // His pose: his move's, eased in from the last one's just after a change -
@@ -9082,11 +9145,14 @@ const poseFor = (st: PlayerState): Pose => {
 		st.phase,
 		st.pid,
 	);
+	// (On steps of his own as far as his hips ride them - see ridingOf.)
+	const ownW = st.ride ? clamp01(st.ride[1]) : 0;
 	const short = shortSteps(
 		st.z > 0 ? own : legsKept(own, st),
 		st.anim,
 		st.stepLen,
 		st.phase,
+		ownW,
 	);
 	const m = styledRun(
 		strode(st.mirror ? mirror(short) : short, st.stride),
@@ -9108,7 +9174,7 @@ const poseFor = (st: PlayerState): Pose => {
 	);
 	const f = st.from;
 	const eased =
-		f && (f.w > 0 || (f.arms ?? 0) > 0) ? blendFrom(q, f, style) : q;
+		f && (f.w > 0 || (f.arms ?? 0) > 0) ? blendFrom(q, f, style, ownW) : q;
 	const fw = f && f.w > 0 ? f.w : 0;
 	const ground = groundedAt(st.z);
 	const was =
@@ -9116,7 +9182,7 @@ const poseFor = (st: PlayerState): Pose => {
 		fw < 1 &&
 		ground > 0 &&
 		(f!.step === true || (!f!.paced && stepsOver(f!.anim, st.anim)))
-			? blendPose(f!, style)
+			? blendPose(f!, style, ownW)
 			: undefined;
 	const steps = was ? settleLegs(q, was, 1 - fw, standRef(st)) : undefined;
 	let p = steps ? settleStep(eased, q, was!, 1 - fw, standRef(st)) : eased;
