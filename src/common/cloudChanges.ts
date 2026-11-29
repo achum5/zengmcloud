@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 692,
+		date: "2026-11-29",
+		text: "3D game sim: a player dribbling at his defender now stays down in his stance and leans into it, with his other arm up in front of him, instead of strolling half upright with that arm flared out.",
+	},
+	{
 		n: 691,
 		date: "2026-11-29",
 		text: 'Game and night recaps read cleaner. "They" no longer points at the wrong team, the Key stat never repeats what the story already said (and can now be assists, steals or blocks), takeaways make sense on their own, and a night story about a late winner still names the top scorer. A "despite X\'s 28" headline now names the losing team\'s top scorer.',

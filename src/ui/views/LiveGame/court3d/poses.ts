@@ -16485,6 +16485,21 @@ const ARMS_EASY = [
 const DRIBBLE_OWN_UP = 0.24;
 // (Another draw off the same one, for how high.)
 const second = (f: number) => (f * 7.31) % 1;
+// WORKING HIS MAN (`ready`, 0 to 1: see frontAt in evaluate.ts): down in
+// his stance, leaning in that much more (degrees), his other arm up in
+// front of him between the ball and his man - each his own way of it: low
+// out in front of his hip, bent across in front of him, or between - not
+// out loose at his side. (Walking it, the arm still goes a little with his
+// stride: that much of the way to it.)
+const READY_LEAN = 9;
+const ARMS_READY = [
+	{ shF: 22, elF: 58, abF: 10 },
+	{ shF: 36, elF: 90, abF: 12 },
+	{ shF: 28, elF: 74, abF: 10 },
+];
+const READY_WALKING = 0.75;
+// (Another draw off the same one, for that arm.)
+const fourth = (f: number) => (f * 5.13 + 0.37) % 1;
 // (Walking it, what of him comes up out of his crouch into the walk.)
 const STROLL_KEYS = [
 	"hipN",
@@ -16505,13 +16520,15 @@ const easy = (
 	phase = 0,
 	// Which of the move's arms is his other arm (see OWN_SWING).
 	side: "N" | "F" = "F",
+	// Working his man (see READY_LEAN).
+	ready = 0,
 ): Pose => {
 	if (anim !== "dribbleIdle" && anim !== "dribbleWalk") {
 		return q;
 	}
-	const up = Math.max(calm, STANCE_UP * (1 - tight));
+	const up = Math.max(calm, STANCE_UP * (1 - Math.max(tight, ready)));
 	const own = flair - 0.5;
-	if (up <= 0 && calm <= 0 && own === 0) {
+	if (up <= 0 && calm <= 0 && own === 0 && ready <= 0) {
 		return q;
 	}
 	const out = { ...q };
@@ -16539,6 +16556,16 @@ const easy = (
 	}
 	for (const [k, v] of Object.entries(ARM_EASY)) {
 		toward((side === "N" ? k.replace(/F$/, "N") : k) as keyof Pose, v, calm);
+	}
+	if (ready > 0) {
+		out.lean += READY_LEAN * ready;
+		// (His man right up on him, the arm bar has it - see protect.)
+		const w =
+			ready * (1 - tight) * (anim === "dribbleWalk" ? READY_WALKING : 1);
+		const ARM_READY = ARMS_READY[Math.min(2, Math.floor(fourth(flair) * 3))]!;
+		for (const [k, v] of Object.entries(ARM_READY)) {
+			toward((side === "N" ? k.replace(/F$/, "N") : k) as keyof Pose, v, w);
+		}
 	}
 	return out;
 };
@@ -16601,6 +16628,30 @@ const protect = (
 	return out;
 };
 
+// ON AT HIM WITH IT, his man in front of him (`ready`, 0 to 1): leaning into
+// it as much more as working him stood or walking it (see READY_LEAN), and
+// his other arm that much of the way up in front of him rather than pumping
+// as a runner's does.
+const READY_GOING = 0.5;
+const attacking = (
+	q: Pose,
+	anim: AnimName,
+	ready: number,
+	flair: number,
+	side: "N" | "F",
+): Pose => {
+	if (anim !== "dribble" || ready <= 0) {
+		return q;
+	}
+	const out = { ...q, lean: q.lean + READY_LEAN * ready };
+	const ARM_READY = ARMS_READY[Math.min(2, Math.floor(fourth(flair) * 3))]!;
+	for (const [k, v] of Object.entries(ARM_READY)) {
+		const key = (side === "N" ? k.replace(/F$/, "N") : k) as keyof Pose;
+		(out[key] as number) += (v - (out[key] as number)) * ready * READY_GOING;
+	}
+	return out;
+};
+
 // On the move, each arm swinging its own way through his stride (or held
 // its own way, working it): the other arm, the ball in his left hand, is
 // his right as the move has it - not his left's swing on his right arm,
@@ -16647,6 +16698,8 @@ export const posed = (
 	calm = 0,
 	// His own way of dribbling it (0 to 1: see easy).
 	flair = 0.5,
+	// How much he is working his man in front of him (0 to 1: see easy).
+	ready = 0,
 ): Pose => {
 	const q = poseNow(anim === "dribbleIdle" ? idleWith(flair) : anim, phase);
 	if (dribble !== undefined && !MOVES.has(anim)) {
@@ -16654,7 +16707,13 @@ export const posed = (
 		const side = own && (hand ?? "R") === "L" ? "N" : "F";
 		return dribbleArm(
 			protect(
-				easy(q, anim, calm, tight, flair, phase, side),
+				attacking(
+					easy(q, anim, calm, tight, flair, phase, side, ready),
+					anim,
+					ready * (1 - tight),
+					flair,
+					side,
+				),
 				anim,
 				tight,
 				dribble,

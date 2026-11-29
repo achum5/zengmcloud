@@ -222,6 +222,9 @@ export type PlayerState = {
 	// How tight on him the nearest of theirs in front of him is (0 to 1):
 	// up on him, his dribble is kept in by his hip, not out in front.
 	tight?: number;
+	// How much he is working his man in front of him (0 to 1): down in his
+	// stance, his other arm up in front of him (see frontAt).
+	ready?: number;
 	// How much room there is in front of him (feet), with anybody that near
 	// the way he faces: he leans in no further than that leaves (see
 	// leanRoom).
@@ -320,6 +323,7 @@ export type Blend = {
 	dribbleHand?: Hand;
 	dribbleFrom?: Hand;
 	tight?: number;
+	ready?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -2910,6 +2914,7 @@ type Doing = {
 	dribbleHand?: Hand;
 	dribbleFrom?: Hand;
 	tight?: number;
+	ready?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -3432,23 +3437,38 @@ const stopsAbout = (
 // farther, he starts to keep the ball in; by the nearer, it is by his hip.
 const TIGHT_FAR = 3.4;
 const TIGHT_NEAR = 2.2;
-const tightAt = (
+// WORKING HIS MAN. His man in front of him this near (feet: from the
+// farther, more so; all of it by the nearer), he is down in his stance,
+// leaning in, his other arm up in front of him - not stood up strolling it
+// with that arm out loose. (Real handlers off broadcast film, attacking
+// their man: knees bent 50 to 65 degrees, leaning in 25 to 35 - ours stood
+// half up out of it, 16 to 19, with nobody right up on him; 28 now.)
+const READY_FAR = 9;
+const READY_NEAR = 5;
+// How tight on him his man is, and how much he is working him (0 to 1 each).
+const frontAt = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
 	here: Spot,
-): number => {
+): { tight: number; ready: number } => {
 	// In front of him: the way he is going, or standing, toward the rim.
-	let fx = rimX(tr.team) - here.x;
-	let fy = COURT_H / 2 - here.y;
+	// (Working him, either: his man between him and the rim, going across
+	// him, is as much in his way.)
+	const rx0 = rimX(tr.team) - here.x;
+	const ry0 = COURT_H / 2 - here.y;
+	const rn = Math.hypot(rx0, ry0) || 1;
+	const rx = rx0 / rn;
+	const ry = ry0 / rn;
+	let fx = rx;
+	let fy = ry;
 	if (here.moving && Math.hypot(here.hx, here.hy) > 1e-6) {
-		fx = here.hx;
-		fy = here.hy;
+		const n = Math.hypot(here.hx, here.hy);
+		fx = here.hx / n;
+		fy = here.hy / n;
 	}
-	const n = Math.hypot(fx, fy) || 1;
-	fx /= n;
-	fy /= n;
-	let most = 0;
+	let tight = 0;
+	let ready = 0;
 	for (const o of tl.tracks.values()) {
 		if (o.team === tr.team) {
 			continue;
@@ -3461,16 +3481,21 @@ const tightAt = (
 		const dx = p.x - here.x;
 		const dy = p.y - here.y;
 		const d = Math.hypot(dx, dy);
-		if (d >= TIGHT_FAR || d < 0.01) {
+		if (d >= READY_FAR || d < 0.01) {
 			continue;
 		}
 		const front = clamp01(((dx * fx + dy * fy) / d - 0.1) / 0.5);
-		most = Math.max(
-			most,
+		tight = Math.max(
+			tight,
 			clamp01((TIGHT_FAR - d) / (TIGHT_FAR - TIGHT_NEAR)) * front,
 		);
+		ready = Math.max(
+			ready,
+			clamp01((READY_FAR - d) / (READY_FAR - READY_NEAR)) *
+				Math.max(front, clamp01(((dx * rx + dy * ry) / d - 0.1) / 0.5)),
+		);
 	}
-	return most;
+	return { tight, ready };
 };
 // EASY ABOUT IT. Nobody of theirs near him (feet: from the farther in, less
 // so, and not at all by the nearer), way out from the rim (from the nearer
@@ -3797,9 +3822,17 @@ const doingNow = (
 			: has?.style === "dribble"
 				? bounceOf(tl, bi, t)
 				: undefined;
-	const tight = has?.style === "dribble" ? tightAt(tl, tr, t, here) : 0;
+	const front =
+		has?.style === "dribble"
+			? frontAt(tl, tr, t, here)
+			: { tight: 0, ready: 0 };
+	const tight = front.tight;
+	// (The new sim's men only: today's 3D as it was.)
+	const ready = tl.gaits?.has(pid) ? front.ready : 0;
 	const low = has?.style === "dribble" ? tl.dribbleLow?.get(tr.pid) : undefined;
-	const easy = has?.style === "dribble" ? calmAt(tl, tr, t, here) : 0;
+	// (Not easy about it, working his man.)
+	const easy =
+		has?.style === "dribble" ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
 	// Since it came into his hands - or went out of them.
 	let grip: number | undefined;
 	if (has?.style === "hold") {
@@ -3853,6 +3886,7 @@ const doingNow = (
 		dribbleHand: beat ? (beat.ph < DOWN ? beat.from : beat.to) : undefined,
 		...(beat && beat.from !== beat.to ? { dribbleFrom: beat.from } : {}),
 		...(tight > 0 ? { tight } : {}),
+		...(ready > 0 ? { ready } : {}),
 		...(easy > 0 ? { calm: easy } : {}),
 		...(has?.style === "dribble" ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
 		...(low ? { low } : {}),
@@ -4327,6 +4361,7 @@ const blendInto = (
 		dribbleHand: before.dribbleHand,
 		...(before.dribbleFrom ? { dribbleFrom: before.dribbleFrom } : {}),
 		...(before.tight ? { tight: before.tight } : {}),
+		...(before.ready ? { ready: before.ready } : {}),
 		...(before.low ? { low: before.low } : {}),
 		...(before.calm ? { calm: before.calm } : {}),
 		...(before.flair !== undefined ? { flair: before.flair } : {}),
@@ -7824,6 +7859,7 @@ const blendPose = (f: Blend, style?: RunStyle): Pose => {
 		f.low,
 		f.calm,
 		f.flair,
+		f.ready,
 	);
 	const short = shortSteps(legsKept(as, f), f.anim, f.stepLen, f.phase);
 	const m0 = strode(f.mirror ? mirror(short) : short, f.stride);
@@ -7887,6 +7923,7 @@ const standRef = (x: {
 	target?: number;
 	dribbleFrom?: Hand;
 	tight?: number;
+	ready?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -7903,6 +7940,7 @@ const standRef = (x: {
 		x.low,
 		x.calm,
 		x.flair,
+		x.ready,
 	);
 	return x.mirror ? mirror(q) : q;
 };
@@ -8114,6 +8152,7 @@ const legsKept = (
 		target?: number;
 		dribbleFrom?: Hand;
 		tight?: number;
+		ready?: number;
 		low?: number;
 		calm?: number;
 		flair?: number;
@@ -8138,6 +8177,7 @@ const legsKept = (
 		x.low,
 		x.calm,
 		x.flair,
+		x.ready,
 	);
 	const out = { ...q };
 	for (const k of LEG_KEYS) {
@@ -8870,6 +8910,7 @@ const poseFor = (st: PlayerState): Pose => {
 			st.low,
 			st.calm,
 			st.flair,
+			st.ready,
 		),
 		st.anim,
 		st.phase,
