@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 729,
+		date: "2026-11-29",
+		text: "3D game: leaning into a turn, a player's upper body now goes over with his legs instead of staying upright over hips swung out to the side.",
+	},
+	{
 		n: 728,
 		date: "2026-11-29",
 		text: "3D game: players lean into their turns and cuts the way runners do, instead of tipping out over the outside foot, and a bump from the side knocks a man away from whoever hit him.",

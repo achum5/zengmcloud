@@ -8733,6 +8733,11 @@ export const joltAt = (
 const TIP_HS = [200, 300, 400];
 const TIP_SHARE = 0.42;
 const TIP_MOST = 10;
+// (And over to his side, his trunk on over his hips as much again - a body
+// leaning into a turn is near enough one line from the foot he has down up
+// through his head, not upright on hips swung out over it: see the feet
+// put out wide to lean him, footsteps.ts.)
+const TIP_TRUNK = 1;
 // (Not under way - shuffling, stepping round - a little of it.)
 const TIP_STEP = 0.45;
 // (Faster than this, feet a second, he has not run there: he was put
@@ -9272,7 +9277,12 @@ const poseFor = (st: PlayerState): Pose => {
 		p = banked(p, st.bank);
 	}
 	if (st.over && !plain) {
-		p = { ...p, pitch: p.pitch + st.over[0], roll: p.roll + st.over[1] };
+		p = {
+			...p,
+			pitch: p.pitch + st.over[0],
+			roll: p.roll + st.over[1],
+			tilt: p.tilt + TIP_TRUNK * st.over[1],
+		};
 	}
 	// His legs turned under him - and turning on the spot, a leg each (see
 	// pivotOf). Easing out of the last move, each foot points where it
