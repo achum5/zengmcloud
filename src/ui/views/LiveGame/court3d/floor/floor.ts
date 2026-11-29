@@ -6,7 +6,14 @@
 import { RIM_Z } from "../geometry.ts";
 import { moveAll } from "./body.ts";
 import { boxOut, defend } from "./defense.ts";
-import { carrier, crash, handler, screener, spacer } from "./offense.ts";
+import {
+	carrier,
+	crash,
+	handler,
+	meetIntoShot,
+	screener,
+	spacer,
+} from "./offense.ts";
 import {
 	add,
 	cross,
@@ -182,7 +189,17 @@ const think = (w: World, m: Man) => {
 		}
 		return;
 	}
-	// A pass coming to him: he goes to meet it.
+	// A pass coming to him: he goes to meet it - the shooter on his way into
+	// his shot, still coming (real catch-and-shoot men are on the move as it
+	// comes); the rest pulled up there for it.
+	if (
+		w.flight?.toPid === m.pid &&
+		w.plan?.result.shooter === m.pid &&
+		w.plan.result.at
+	) {
+		meetIntoShot(w, m);
+		return;
+	}
 	if (w.flight?.toPid === m.pid) {
 		m.intent = {
 			to: w.flight.to,

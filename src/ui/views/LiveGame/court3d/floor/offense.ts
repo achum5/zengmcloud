@@ -8,7 +8,10 @@ import {
 	cross,
 	dist,
 	dot,
+	heading,
 	left,
+	len,
+	lerp,
 	type Man,
 	man,
 	mul,
@@ -18,6 +21,7 @@ import {
 	seesBall,
 	sub,
 	toward,
+	turnOf,
 	unit,
 	fits,
 	inPaint,
@@ -158,14 +162,22 @@ export const handler = (w: World, m: Man) => {
 				w.t > Number(m.mind.probeTill) ||
 				(near && !m.mind.probeStop)
 			) {
-				if (probe && !m.mind.probeStop && r01(w) < PROBE_STOP) {
+				// (Back out of a hard one, or in from well off: a stop first.)
+				if (
+					probe &&
+					!m.mind.probeStop &&
+					(m.mind.probeHard === true || r01(w) < PROBE_STOP)
+				) {
 					m.mind.probeStop = true;
 					m.mind.probeTill = w.t + 0.3 + r01(w) * 0.9;
 				} else {
+					// (The other way from the last, mostly - off a stop; still on
+					// the move, on the same way, not turned back on himself.)
+					const going =
+						probe !== undefined && !m.mind.probeStop && len(m.vel) > 3;
 					m.mind.probeStop = false;
-					// (The other way from the last, mostly.)
 					const was = Number(m.mind.probeWay ?? (r01(w) < 0.5 ? 1 : -1));
-					const way = r01(w) < 0.75 ? -was : was;
+					const way = !going && r01(w) < 0.75 ? -was : was;
 					m.mind.probeWay = way;
 					const k = r01(w);
 					// (Drifted off where he waits: back to it.)
@@ -197,6 +209,7 @@ export const handler = (w: World, m: Man) => {
 								? 10 + r01(w) * 4
 								: 6 + r01(w) * 3;
 					m.mind.probeTill = w.t + 2.5;
+					m.mind.probeHard = attack || home;
 				}
 			}
 			m.intent = {
@@ -666,14 +679,14 @@ const INTO: Record<Kind, { back: number; pace: number; easy: number }> = {
 // (Getting up to that pace, about this long - s. And early by no more than
 // its easy, he comes in easier rather than going off it first - at the rim
 // hardly: real finishers come in at 10-11 ft/s the last second.)
-const INTO_GO = 0.25;
+const INTO_GO = 0.4;
 const INTO_STAY = 1.2;
 // (On the spot this long before it goes, s - up into it, still coming, as
 // much as INTO_UP before the gather, from as far as INTO_REACH ft off it.)
 const INTO_AIM = 0.1;
 const INTO_UP = 0.3;
 const INTO_REACH = 4.5;
-const intoShot = (w: World, m: Man, spot: V, ball: boolean) => {
+const intoShot = (w: World, m: Man, spot: V, ball: boolean, go = false) => {
 	const r = w.plan!.result;
 	const rim = w.rim;
 	const { back, pace, easy } = INTO[r.kind];
@@ -686,7 +699,7 @@ const intoShot = (w: World, m: Man, spot: V, ball: boolean) => {
 	// (On it already, early by a beat or so: he stays on it - not off and
 	// back in again.)
 	const on = d < 3 && till < need + INTO_STAY;
-	if (w.plan!.dry || till < need + easy || on) {
+	if (w.plan!.dry || till < need + easy || on || go) {
 		m.intent = {
 			to: spot,
 			pace: Math.min(
@@ -724,6 +737,11 @@ const intoShot = (w: World, m: Man, spot: V, ball: boolean) => {
 		anim,
 	};
 };
+
+// The ball on its way to him for his shot: on in to it now, the pass thrown
+// to him on his way (see pass).
+export const meetIntoShot = (w: World, m: Man) =>
+	intoShot(w, m, w.plan!.result.at!, false, true);
 
 // THE CLOCK, for the man with the ball when the engine's shot is near: the
 // shooter goes up when it is time, wherever he is; a man who has to give it
@@ -964,9 +982,17 @@ export const pass = (w: World, m: Man, to: Man) => {
 	// (Thrown to where he will be, the way he is going.)
 	const r = sees(w, m, to);
 	const T = dist(m.pos, r.pos) / passPace(dist(m.pos, r.pos));
+	// (To the shooter, where he will be on his way into his shot: the play
+	// tells him that.)
+	const res = w.plan?.result;
+	let lead = onFloor(add(r.pos, mul(r.vel, T + 0.15)));
+	if (res && res.shooter === to.pid && res.at) {
+		const till = res.t - INTO_AIM - w.t - INTO_GO;
+		lead = lerp(r.pos, res.at, Math.min(1, (T + 0.15) / Math.max(0.2, till)));
+	}
 	w.flight = {
 		from: { ...m.pos },
-		to: onFloor(add(r.pos, mul(r.vel, T + 0.15))),
+		to: lead,
 		t0: w.t + 0.15,
 		t1: w.t + 0.15 + T,
 		toPid: to.pid,
@@ -1316,7 +1342,8 @@ const wander = (w: World, m: Man, home: V, ball: V): V => {
 			room -
 			Math.max(0, 12 - dist(p, ball)) -
 			0.35 * dist(p, home) -
-			1.5 * Math.max(0, 4 - dist(p, m.pos)) +
+			1.5 * Math.max(0, 4 - dist(p, m.pos)) -
+			turnCost(m, p) +
 			w.rand() * 2;
 		if (s > score) {
 			score = s;
@@ -1324,6 +1351,23 @@ const wander = (w: World, m: Man, home: V, ball: V): V => {
 		}
 	}
 	return best;
+};
+
+// (On the move, on in a curve rather than turned back: a next spot that
+// takes more than WANDER_BEND of a turn costs him, the more the quicker he
+// is going.)
+const WANDER_BEND = (50 * Math.PI) / 180;
+const WANDER_TURN = 6;
+const turnCost = (m: Man, p: V): number => {
+	const sp = len(m.vel);
+	if (sp < 2) {
+		return 0;
+	}
+	const a = Math.abs(turnOf(heading(m.vel), heading(sub(p, m.pos))));
+	return (
+		((WANDER_TURN * Math.max(0, a - WANDER_BEND)) / (Math.PI - WANDER_BEND)) *
+		Math.min(1, sp / 5)
+	);
 };
 
 // The nearest of the floor's spots that nobody of his has (no teammate

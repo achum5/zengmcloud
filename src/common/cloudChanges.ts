@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 708,
+		date: "2026-11-29",
+		text: "3D Plays (Global Settings, in progress): players now lean into turns and build up speed like real ones instead of snapping from one direction to the next, men off the ball drift on in a curve instead of turning back on themselves, and shooters catch the pass on their way into the shot, so more of each game's shots are played this way.",
+	},
+	{
 		n: 707,
 		date: "2026-11-29",
 		text: "3D Plays (Global Settings, in progress): defenders off the ball now step in at a drive coming past them and fly back out when it's kicked out, and the driver waits for the help to come before he kicks it.",

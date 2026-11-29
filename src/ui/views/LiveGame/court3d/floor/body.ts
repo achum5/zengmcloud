@@ -50,6 +50,18 @@ const SETTLE = 2.5;
 // How quick he turns his chest (radians a second), stood and at speed.
 const TURN_SLOW = 11;
 const TURN_FAST = 6;
+// His legs carry out what his head wants over about this long (s), not all
+// in one stride: bending his way and picking up pace a little behind it,
+// so he curves and builds speed rather than snapping from one to the next
+// (real tracking, the seconds before a shot: men going 4-8 ft/s turn under
+// 96 degrees a second nine moments in ten, and speed up under 9.5 ft/s a
+// second). Slowing is not held back.
+const TAU_TURN = 0.25;
+const TAU_UP = 0.3;
+// And all his feet have: slowing and bending his way together no more than
+// this (ft/s a second) - turning back, he brakes first and comes round as
+// he slows, not both at once.
+const GRIP = 17;
 
 // The way and pace his head wants, before anybody is in his way.
 const wanted = (m: Man): V => {
@@ -141,9 +153,10 @@ export const moveAll = (w: World) => {
 		const dvy = want.y - vy;
 		if (sp < 0.5) {
 			const L = Math.sqrt(dvx * dvx + dvy * dvy);
-			if (L > UP * DT) {
-				nx = vx + dvx * ((UP * DT) / L);
-				ny = vy + dvy * ((UP * DT) / L);
+			const step = Math.min(UP * DT, (L * DT) / TAU_UP);
+			if (L > step) {
+				nx = vx + dvx * (step / L);
+				ny = vy + dvy * (step / L);
 			} else {
 				nx = want.x;
 				ny = want.y;
@@ -164,22 +177,37 @@ export const moveAll = (w: World) => {
 				// (Going on at it with a way to turn: round, the way real men
 				// take a corner - his way bent as hard as his legs bend it,
 				// his pace kept but for what is left of the turn.)
+				// (Bent as hard as his legs bend it at the most - less, the
+				// less of a turn is left.)
 				const most = (SIDE * DT) / sp;
-				const d = Math.max(-most, Math.min(most, ang));
+				const d = Math.max(-most, Math.min(most, (ang * DT) / TAU_TURN));
 				const h = hv + d;
 				const keep = ws * Math.cos((ang - d) * ROUND_EASE);
-				const ns = sp + Math.max(-DOWN * DT, Math.min(up * DT, keep - sp));
+				const dk = keep - sp;
+				const ns =
+					sp +
+					(dk < 0
+						? Math.max(-DOWN * DT, dk)
+						: Math.min(up * DT, (dk * DT) / TAU_UP));
 				nx = Math.cos(h) * ns;
 				ny = Math.sin(h) * ns;
 			} else {
 				const du = dvx * ux + dvy * uy;
-				const along = Math.min(up * DT, Math.max(-DOWN * DT, du));
-				let ax = dvx - ux * du;
-				let ay = dvy - uy * du;
+				const along =
+					du < 0
+						? Math.max(-DOWN * DT, du)
+						: Math.min(up * DT, (du * DT) / TAU_UP);
+				let ax = (dvx - ux * du) * (DT / TAU_TURN);
+				let ay = (dvy - uy * du) * (DT / TAU_TURN);
 				const al = Math.sqrt(ax * ax + ay * ay);
-				if (al > SIDE * DT) {
-					ax *= (SIDE * DT) / al;
-					ay *= (SIDE * DT) / al;
+				const a = along / DT;
+				const side = Math.min(
+					SIDE,
+					Math.sqrt(Math.max(0, GRIP * GRIP - a * a)),
+				);
+				if (al > side * DT) {
+					ax *= (side * DT) / al;
+					ay *= (side * DT) / al;
 				}
 				nx = vx + ux * along + ax;
 				ny = vy + uy * along + ay;
