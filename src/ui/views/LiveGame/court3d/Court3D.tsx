@@ -86,11 +86,10 @@ import { makeJumbotron } from "./jumbotron.ts";
 import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
-import { bowlHere } from "./bowlSetting.ts";
 import { gpuScene, prepGpu } from "./gpu/scene.ts";
 import { benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
-import { gpuMode } from "./gpu/setting.ts";
+import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { gearFor, kitsFor, shade, streetClothes, type Look } from "./figure.ts";
 import { courtRosterOf, courtTeamsOf, introKindOf } from "./courtInput.ts";
 import { dressKit } from "./kitArt.ts";
@@ -899,15 +898,14 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, crests, adPictures],
 	);
-	// The bowl built in Blender (Global Settings, "3D Arena": see bowlGl.ts),
-	// fetched once a visit - and the crowd sat in it once a game, with
-	// faces once there are.
-	// (And for the game drawn on the graphics card: see gpu/setting.ts.)
+	// The bowl built in Blender (see bowlGl.ts), for the game drawn on the
+	// graphics card (see gpu/setting.ts), fetched once a visit - and the
+	// crowd sat in it once a game, with faces once there are.
 	const [bowlData, setBowlData] = useState<Bowl | undefined>(() =>
-		bowlHere() || gpuMode() === "test" ? bowlLoaded() : undefined,
+		gpuHere() ? bowlLoaded() : undefined,
 	);
 	useEffect(() => {
-		if (!bowlHere() && gpuMode() !== "test") {
+		if (!gpuHere()) {
 			return;
 		}
 		let alive = true;
@@ -1285,9 +1283,10 @@ const Court3D = ({
 	// The score bug's clocks, fouls and possession marker (see writeBug).
 	const bugRefs = useBugRefs();
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
-	// Drawn on the graphics card instead, or its frame rate shown (see
+	// Drawn on the graphics card, its frame rate shown or not (see
 	// gpu/setting.ts): its canvas, and the frame rate over it.
-	const [drawing] = useState(gpuMode);
+	const [gpuOn] = useState(gpuHere);
+	const [meterOn] = useState(meterHere);
 	const gpuRef = useRef<HTMLCanvasElement | null>(null);
 	const meterRef = useRef<HTMLDivElement | null>(null);
 	// THE LOG (see runLog.ts): a run each game shown, and how it comes up.
@@ -1299,7 +1298,7 @@ const Court3D = ({
 			[
 				`${away?.abbrev ?? "?"} @ ${home?.abbrev ?? "?"}`,
 				`game ${gid}`,
-				`drawing ${drawing}`,
+				`drawing ${gpuOn ? "gpu" : "off"}`,
 				keyPlays?.settings.on
 					? `key plays ${keyPlays.settings.minutes} min`
 					: "whole game",
@@ -1714,10 +1713,12 @@ const Court3D = ({
 		const scratch = makeScratch();
 		// All of it on the graphics card instead, if this device is to (see
 		// gpu/setting.ts) and has one - and the frame rate over it.
-		const drawn = gpuMode();
-		let gpu =
-			drawn === "test" && gpuRef.current ? gpuScene(gpuRef.current) : undefined;
-		const meter = drawn === "off" ? undefined : makeMeter();
+		const drawn = gpuHere();
+		let gpu = drawn && gpuRef.current ? gpuScene(gpuRef.current) : undefined;
+		if (drawn && !gpu) {
+			logLine("no graphics card fit to draw on: today's drawing");
+		}
+		const meter = meterHere() ? makeMeter() : undefined;
 		const gpuLaid = { w: 0, h: 0 };
 		// Hands off the page's own thread to make new pictures on, where the
 		// device has them (see farm.ts).
@@ -2304,7 +2305,7 @@ const Court3D = ({
 								}
 							: { game, draw: done - drawStart },
 						{
-							gpu: drawn !== "test" || (gpu && !card) ? undefined : !!card,
+							gpu: !drawn || (gpu && !card) ? undefined : !!card,
 							fps: pacing.fps,
 							w: fw,
 							h: fh,
@@ -2559,10 +2560,8 @@ const Court3D = ({
 				/>
 			</div>
 			<PictureCanvas canvasRef={canvasRef} label="Live court" />
-			{drawing === "test" ? (
-				<PictureCanvas canvasRef={gpuRef} label="Live court" />
-			) : null}
-			{drawing !== "off" ? (
+			{gpuOn ? <PictureCanvas canvasRef={gpuRef} label="Live court" /> : null}
+			{meterOn ? (
 				<div
 					style={{
 						position: "absolute",
@@ -2586,11 +2585,11 @@ const Court3D = ({
 							color: "#fff",
 							background: "rgba(0,0,0,0.6)",
 							borderRadius: 3,
-							pointerEvents: drawing === "test" ? "auto" : "none",
-							cursor: drawing === "test" ? "pointer" : undefined,
+							pointerEvents: gpuOn ? "auto" : "none",
+							cursor: gpuOn ? "pointer" : undefined,
 						}}
 						onClick={
-							drawing === "test"
+							gpuOn
 								? (e) => {
 										e.stopPropagation();
 										benchStart(performance.now());

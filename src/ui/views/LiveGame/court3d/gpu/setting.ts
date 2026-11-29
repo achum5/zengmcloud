@@ -1,28 +1,48 @@
-// HOW THE 3D GAME IS DRAWN ON THIS DEVICE (Global Settings, "3D Drawing"):
-// as today, as today with its frame rate shown over it, or on the graphics
-// card all in one picture (a test of that - see scene.ts), its frame rate
-// shown the same.
+// HOW THE 3D GAME IS DRAWN ON THIS DEVICE: on the graphics card, all in one
+// picture (see scene.ts) - today's drawing only where the device has no card
+// fit for it or loses it (see Court3D) - and its frame rate shown over it or
+// not (Global Settings, "3D Frame Rate"), with the log under it (see
+// runLog.ts) and, tapped, the card's test (see bench.ts).
 
-export type GpuMode = "off" | "fps" | "test";
-const KEY = "court3dGpu";
+const GPU_KEY = "court3dGpu";
+const METER_KEY = "court3dMeter";
 
-export const gpuMode = (): GpuMode => {
+// (Today's drawing, told by hand - court3dGpu "off", no setting - to
+// compare.)
+export const gpuHere = (): boolean => {
 	try {
-		const v = localStorage.getItem(KEY);
-		return v === "fps" || v === "test" ? v : "off";
+		return localStorage.getItem(GPU_KEY) !== "off";
 	} catch {
-		return "off";
+		return true;
 	}
 };
 
-export const setGpuMode = (mode: GpuMode) => {
+// (A device that tried the card, or today's drawing with its frame rate,
+// back when that was a setting - court3dGpu "test" or "fps" - keeps the
+// frame rate shown.)
+export const meterHere = (): boolean => {
 	try {
-		if (mode === "off") {
-			localStorage.removeItem(KEY);
+		const was = localStorage.getItem(GPU_KEY);
+		return (
+			localStorage.getItem(METER_KEY) === "1" || was === "test" || was === "fps"
+		);
+	} catch {
+		return false;
+	}
+};
+
+export const setMeter = (on: boolean) => {
+	try {
+		if (on) {
+			localStorage.setItem(METER_KEY, "1");
 		} else {
-			localStorage.setItem(KEY, mode);
+			localStorage.removeItem(METER_KEY);
+			const was = localStorage.getItem(GPU_KEY);
+			if (was === "test" || was === "fps") {
+				localStorage.removeItem(GPU_KEY);
+			}
 		}
 	} catch {
-		// (Nowhere to keep it: drawn as today.)
+		// (Nowhere to keep it: not shown.)
 	}
 };

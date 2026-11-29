@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 697,
+		date: "2026-11-29",
+		text: "3D game: everyone now gets the faster drawing on your device's graphics chip and the new arena, so the 3D Drawing and 3D Arena switches are gone from Global Settings. A device that can't draw it that way keeps the old look. To see the frame rate, turn on 3D Frame Rate there.",
+	},
+	{
 		n: 696,
 		date: "2026-11-29",
 		text: "3D game: no more brief freeze each time the next quarter finishes loading in the background (the shot chart's spots are now worked out along with it). With GPU drawing on, the pregame warm-ups behind the matchup board use it too, so they run smoother.",
