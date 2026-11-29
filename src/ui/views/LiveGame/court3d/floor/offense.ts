@@ -405,15 +405,17 @@ const planned = (
 		// (Where the game has his shot: at it - a pull-up from a stop, a
 		// drive or a floater from on the move - up.)
 		const near = dist(m.pos, spot);
-		if (plan.read === "pull" || plan.read === "pull3") {
+		const r = plan.result;
+		const sp = Math.hypot(m.vel.x, m.vel.y);
+		const reach = Math.max(1.8, Math.min(INTO_REACH, sp * (r.t - w.t)));
+		const pull = plan.read === "pull" || plan.read === "pull3";
+		if (pull) {
 			// (Into it off the dribble, timed - up from a stride or two off
 			// it, still coming.)
-			const r = plan.result;
-			const sp = Math.hypot(m.vel.x, m.vel.y);
-			const reach = plan.dry
-				? 3.5
-				: Math.max(1.8, Math.min(INTO_REACH, sp * (r.t - w.t)));
-			if (near < reach && (plan.dry || w.t >= r.t - GATHER - INTO_UP)) {
+			if (
+				near < (plan.dry ? 3.5 : reach) &&
+				(plan.dry || w.t >= r.t - GATHER - INTO_UP)
+			) {
 				m.mind.phase = "pullup";
 				if (!plan.dry) {
 					rise(w, m, "pullup");
@@ -423,10 +425,20 @@ const planned = (
 			} else {
 				intoShot(w, m, spot, true);
 			}
-		} else if (near < 1.5) {
+		} else if (plan.dry) {
+			// (The coach finding the tempo: in as fast as it goes.)
+			if (near < 1.5) {
+				rise(w, m, plan.read === "drive" ? "layup" : "floater");
+			} else {
+				goLane(laneOpen ? DRIVE : USE + 1);
+			}
+		} else if (near < reach && w.t >= r.t - GATHER - INTO_UP) {
 			rise(w, m, plan.read === "drive" ? "layup" : "floater");
-		} else {
+		} else if (dist(m.pos, rim) > 18) {
 			goLane(laneOpen ? DRIVE : USE + 1);
+		} else {
+			// (In close, timed into it - there as it goes, at speed.)
+			intoShot(w, m, spot, true);
 		}
 		return;
 	}
@@ -634,16 +646,17 @@ const STOP = 15;
 // the ball leaves his hands: at the rim about 11 ft/s a second out and 7 as
 // it goes; a jumper inside the arc 8.5 and 5; a three 6.3 and 3). How far
 // off it he waits (ft) and how quick he comes into it (ft/s).
-const INTO: Record<Kind, { back: number; pace: number }> = {
-	rim: { back: 10, pace: 11 },
-	post: { back: 6, pace: 7 },
-	mid: { back: 7, pace: 8 },
-	three: { back: 5, pace: 6.5 },
+const INTO: Record<Kind, { back: number; pace: number; easy: number }> = {
+	rim: { back: 14, pace: 12, easy: 0.3 },
+	post: { back: 6, pace: 7, easy: 0.8 },
+	mid: { back: 7, pace: 8, easy: 0.8 },
+	three: { back: 5, pace: 6.5, easy: 0.8 },
 };
 // (Getting up to that pace, about this long - s. And early by no more than
-// INTO_EASY, he comes in easier rather than going off it first.)
+// its easy, he comes in easier rather than going off it first - at the rim
+// hardly: real finishers come in at 10-11 ft/s the last second.)
 const INTO_GO = 0.25;
-const INTO_EASY = 0.8;
+const INTO_STAY = 1.2;
 // (On the spot this long before it goes, s - up into it, still coming, as
 // much as INTO_UP before the gather, from as far as INTO_REACH ft off it.)
 const INTO_AIM = 0.1;
@@ -652,14 +665,17 @@ const INTO_REACH = 4.5;
 const intoShot = (w: World, m: Man, spot: V, ball: boolean) => {
 	const r = w.plan!.result;
 	const rim = w.rim;
-	const { back, pace } = INTO[r.kind];
+	const { back, pace, easy } = INTO[r.kind];
 	const till = r.t - INTO_AIM - w.t;
 	const d = dist(m.pos, spot);
 	const anim = ball ? "dribble" : "walk";
 	const need = d / pace + INTO_GO;
 	// (A dry run - the coach finding the tempo - goes straight in. A beat
 	// early, he comes in a little easier.)
-	if (w.plan!.dry || till < need + INTO_EASY) {
+	// (On it already, early by a beat or so: he stays on it - not off and
+	// back in again.)
+	const on = d < 3 && till < need + INTO_STAY;
+	if (w.plan!.dry || till < need + easy || on) {
 		m.intent = {
 			to: spot,
 			pace: Math.min(
