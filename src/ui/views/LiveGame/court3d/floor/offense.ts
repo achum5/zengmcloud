@@ -943,6 +943,12 @@ const clear = (w: World, m: Man, p: V): boolean => {
 // second); in or out as the engine has it - a miss off the iron back out
 // over the floor, one way or the other.
 export const shoot = (w: World, m: Man, why: string, at?: number) => {
+	// (A turnover, not a shot: lost as he would have let it go.)
+	const lr = w.plan?.result;
+	if (lr?.lose && lr.shooter === m.pid && !w.plan!.dry) {
+		loseIt(w, m, at);
+		return;
+	}
 	const t0 = at !== undefined ? Math.max(at, w.t + 0.12) : w.t + GATHER;
 	const r = w.plan?.result;
 	// (Up into it still coming, from a stride or two off where the game has
@@ -988,6 +994,82 @@ export const shoot = (w: World, m: Man, why: string, at?: number) => {
 		face: w.rim,
 		anim: "shoot",
 	};
+};
+
+// A TURNOVER (see Result.lose), at the moment he would have shot: the pass
+// he lets go jumped in its lane and caught by the thief on the game's tick,
+// or the ball poked off him as he gathers - or, kept, held on the move till
+// the game's whistle or throw away takes it over.
+const loseIt = (w: World, m: Man, at?: number) => {
+	const lose = w.plan!.result.lose!;
+	const T = lose.thief === undefined ? undefined : man(w, lose.thief);
+	if (lose.how === "keep" || !T) {
+		m.intent = { ...glide(m), face: w.rim, anim: "hold" };
+		return;
+	}
+	// (Not yet: on as he was till it is time.)
+	const t0 = Math.max(at ?? w.t, w.t + 0.05);
+	if (t0 - w.t > 0.15) {
+		return;
+	}
+	if (lose.how === "strip") {
+		w.flight = {
+			from: { ...w.ball },
+			to: onFloor(add(T.pos, mul(toward(T.pos, m.pos), 0.9))),
+			t0,
+			t1: Math.max(t0 + 0.12, lose.by),
+			toPid: T.pid,
+			peak: 0.5,
+			by: m.pid,
+			strip: true,
+		};
+		w.notes.push(`${w.t.toFixed(1)} ${T.name} strips ${m.name}`);
+		m.intent = { ...glide(m, true), face: T.pos, anim: "hold" };
+	} else {
+		const s = w.steal ?? laneFor(w, m, T);
+		const R = man(w, s.to);
+		w.flight = {
+			from: { ...m.pos },
+			to: s.at,
+			t0,
+			t1: Math.max(t0 + 0.2, lose.by),
+			toPid: T.pid,
+			peak: 5,
+			by: m.pid,
+		};
+		w.notes.push(
+			`${w.t.toFixed(1)} ${m.name} passes to ${R.name}, jumped by ${T.name}`,
+		);
+		m.intent = { ...glide(m, true), face: R.pos, anim: "pass" };
+	}
+	w.over ??= { t: w.t, why: `${m.name}: turnover` };
+	m.mind.phase = "passed";
+};
+
+// The pass a thief jumps: to the man he is on, if that is not the man with
+// it - or to whichever teammate's lane he is nearest; and where along it he
+// gets to it (a third of the way out at the nearest, short of the man it is
+// meant for).
+export const laneFor = (w: World, m: Man, T: Man): { to: number; at: V } => {
+	const mine = w.guards.get(T.pid);
+	let best: { to: number; at: V; d: number } | undefined;
+	for (const o of w.men) {
+		if (!o.off || o === m) {
+			continue;
+		}
+		const L = dist(m.pos, o.pos);
+		if (L < 6) {
+			continue;
+		}
+		const u = toward(m.pos, o.pos);
+		const k = Math.min(0.88, Math.max(0.35, dot(sub(T.pos, m.pos), u) / L));
+		const at = onFloor(add(m.pos, mul(u, L * k)));
+		const d = dist(T.pos, at) - (o.pid === mine ? 4 : 0);
+		if (!best || d < best.d) {
+			best = { to: o.pid, at, d };
+		}
+	}
+	return best ? { to: best.to, at: best.at } : { to: m.pid, at: { ...T.pos } };
 };
 
 export const pass = (w: World, m: Man, to: Man) => {

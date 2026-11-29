@@ -98,6 +98,8 @@ export type Flight = {
 	// Who let it go.
 	by: number;
 	peak: number;
+	// Poked off him, not thrown.
+	strip?: boolean;
 };
 
 // THE ENGINE'S WORD on the possession (the play-by-play): who shoots, what
@@ -112,6 +114,19 @@ export type Result = {
 	ast?: number;
 	// Where he shoots it from, where the game has said (feet).
 	at?: V;
+	// Not a shot after all: a turnover, played up to like any other trip
+	// (see offense.ts loseIt). As he would have let it go, his pass is
+	// jumped by `thief` ("pick") or the ball poked off him ("strip"), caught
+	// by `by` (s) - or he keeps it ("keep") till `by`, when the game's
+	// whistle or throw away takes over - and `on`, a man of theirs who has
+	// to be there for it at `by` (the man who pokes it loose, the man who
+	// takes the charge), where the game has him.
+	lose?: {
+		how: "pick" | "strip" | "keep";
+		thief?: number;
+		by: number;
+		on?: { pid: number; at: V };
+	};
 };
 
 // How the coach has the play end in that result (see coach.ts).
@@ -155,6 +170,12 @@ export type World = {
 	hist: Snap[];
 	coverage: string;
 	plan?: Plan;
+	// A turnover (see Result.lose): the pass he means to throw and where it
+	// is jumped, once the thief has read it.
+	steal?: { to: number; at: V };
+	// The last pass caught: by whom, when, and how far he was from where it
+	// came (feet).
+	landed?: { pid: number; t: number; gap: number };
 	over?: { t: number; why: string };
 	notes: string[];
 	rand: () => number;

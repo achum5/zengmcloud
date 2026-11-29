@@ -1670,6 +1670,9 @@ const DRIBBLE_OWN = 0.08;
 // Lost with no set run: how far off him (feet) the man he means the pass
 // for most likely is (see loseItOwn).
 const PASS_MEANT = 18;
+// A thief this near the man who loses it (feet) is the man on him: he takes
+// it off the dribble, not off a pass (see loseIt).
+const ON_HIM = 6;
 // A poke at a man's dribble, from the start of the jab to the hand back:
 // the jabbing hand at the end of its reach, a typical player's (forward,
 // to his side, up), and how far through the poke that is.
@@ -2062,8 +2065,9 @@ const HANDOFF_PACE = 9;
 // not quite half off a steal (more would race the clock), one in sixteen off
 // a basket.
 const BREAK_GAP = { board: 9.6, steal: 11, make: 7.1 };
-// A trip ending in a turnover or a whistle sooner than this (seconds of the
-// sim's clock) has no time for the ball to be brought up and a set run.
+// A trip ending in a whistle sooner than this (seconds of the sim's clock)
+// (a foul on purpose) has no time for the ball to be brought up and a set
+// run - a turnover, though, comes as the set goes (see develop).
 const RUSH_GAP = 6;
 // A shot this soon (game clock seconds) after the ball is inbounded in the
 // frontcourt comes straight off the catch.
@@ -8348,11 +8352,21 @@ class Director {
 		}
 
 		const handlerPos = this.posOf(this.holder ?? this.slots(team)[0]!);
-		// A trip the sim ends in a turnover or a whistle only seconds in -
-		// lost on the way up, fouled at once (on purpose, late in a game) -
-		// is over before any set: it happens where the ball is.
+		// A trip the sim ends in a whistle only seconds in - fouled at once
+		// (on purpose, late in a game) - is over before any set: it happens
+		// where the ball is. Not one it ends in a turnover: the sim's are
+		// mostly only seconds in, and played that way none of them looks
+		// like a trip at all - nobody guarding anybody, the ball thrown to a
+		// man stood still (Alex 2026-11-29: "I want these possessions to look
+		// identical to all other possessions"). Brought up and run like any
+		// other, it is lost as the set goes (see loseIt).
 		const rushed =
-			heave || (!shot && !transition && gap !== undefined && gap < RUSH_GAP);
+			heave ||
+			(!shot &&
+				loser === undefined &&
+				!transition &&
+				gap !== undefined &&
+				gap < RUSH_GAP);
 		if (this.possession) {
 			this.turns.push({ t: from, def: other(team), brk: transition });
 		}
@@ -21333,14 +21347,19 @@ class Director {
 			!(this.track(q)?.moves ?? []).some(
 				(m) => this.marking.has(m) && m.t1 > t - 4000,
 			);
-		const kind =
-			risk.kind === "pass" &&
-			oob &&
+		// Picked off by the man on him, it is his dribble poked away - not a
+		// pass thrown into the hands of the man a step in front of him.
+		const onHim =
 			thief !== undefined &&
-			!run.roles.some(settled)
+			(this.defenderOf(victim) === thief ||
+				dist(this.posOf(thief), this.posOf(victim)) < ON_HIM);
+		let kind: TurnoverKind =
+			risk.kind === "pass" &&
+			thief !== undefined &&
+			(onHim || (oob && !run.roles.some(settled)))
 				? "lost"
 				: risk.kind;
-		if (kind === "pass") {
+		passing: if (kind === "pass") {
 			if (this.holder !== victim) {
 				t = this.passTo(this.holder ?? victim, victim, t);
 			}
@@ -21351,6 +21370,12 @@ class Director {
 			if (to === undefined || to === victim) {
 				to = run.roles.find((p) => p !== victim);
 			}
+			// The man he guards, first: a pass jumped is most often the one
+			// to his own man, him a step off it and in front.
+			const hisMan =
+				thief === undefined
+					? undefined
+					: run.roles.find((p) => p !== victim && this.defenderOf(p) === thief);
 			if (oob && thief !== undefined && !settled(to)) {
 				to = run.roles.find(settled);
 			}
@@ -21439,24 +21464,39 @@ class Director {
 			}
 			let receiver: number = to;
 			let thrown = throwTo(receiver);
-			// The pass he jumps is one he can get to: another outlet of the
-			// man with it, if not the one the set had him make - or one he
-			// has been sitting in the lane for.
-			for (const read of [400, 1500]) {
-				for (const q of [receiver, ...run.roles] as (number | undefined)[]) {
-					if (!thrown.lane?.late) {
-						break;
-					}
-					if (q === undefined || q === victim || (oob && !settled(q))) {
-						continue;
-					}
-					const alt = throwTo(q, read);
-					// (One he can throw now, not one he has to wait on.)
-					if (alt.lane && !alt.lane.late && alt.start <= thrown.start + 250) {
-						receiver = q;
-						thrown = alt;
-					}
+			// The pass he jumps is one he can get to from where he is
+			// guarding, reading the throw as it comes: to his own man, if he
+			// can, or another outlet of the man with it - never one he has
+			// gone and stood in the lane for, the ball thrown into his hands.
+			if (
+				hisMan !== undefined &&
+				hisMan !== receiver &&
+				!(oob && !settled(hisMan))
+			) {
+				const mine = throwTo(hisMan);
+				if (mine.lane && !mine.lane.late) {
+					receiver = hisMan;
+					thrown = mine;
 				}
+			}
+			for (const q of run.roles as (number | undefined)[]) {
+				if (!thrown.lane?.late) {
+					break;
+				}
+				if (q === undefined || q === victim || (oob && !settled(q))) {
+					continue;
+				}
+				const alt = throwTo(q);
+				// (One he can throw now, not one he has to wait on.)
+				if (alt.lane && !alt.lane.late && alt.start <= thrown.start + 250) {
+					receiver = q;
+					thrown = alt;
+				}
+			}
+			// No lane he can get to: it is off the dribble he takes it.
+			if (thrown.lane?.late && !oob) {
+				kind = "lost";
+				break passing;
 			}
 			// Still a step short of the lane, he gets there as it does: the
 			// pass is thrown a beat later, at its own pace - never floated

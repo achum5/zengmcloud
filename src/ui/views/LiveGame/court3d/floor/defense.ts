@@ -1,7 +1,7 @@
 // THE TEST FLOOR: the five without the ball, each playing what he sees - a
 // beat late, from where he faces.
 
-import { guardOf } from "./offense.ts";
+import { guardOf, laneFor } from "./offense.ts";
 import {
 	add,
 	cross,
@@ -330,7 +330,71 @@ export const boxOut = (w: World, m: Man) => {
 };
 
 // Each of the five: whom he guards decides which of the two he plays.
+// THE TURNOVER'S THIEF (see Result.lose): a beat before the man with it
+// lets it go he reads it - and jumps the lane of the pass, there as it
+// comes, or gets in on the ball as he gathers. (How long before, s.)
+// A man in on a turnover the ball is kept for (see Result.lose `on`) - the
+// thief poking it loose, the man taking the charge: from this long before
+// (s), he goes to be where the game has him at it.
+const READ = 0.45;
+const IN_AT = 0.9;
+const ON_GO = 1.8;
+const stealing = (w: World, m: Man): boolean => {
+	const p = w.plan;
+	const lose = p?.result.lose;
+	if (!p || p.dry || !lose) {
+		return false;
+	}
+	const V = man(w, p.result.shooter);
+	const on = lose.on;
+	if (on?.pid === m.pid && w.t >= lose.by - ON_GO && w.t <= lose.by) {
+		const till = Math.max(0.1, lose.by - w.t);
+		const d = dist(m.pos, on.at);
+		m.intent = {
+			to: on.at,
+			pace: Math.min(18, Math.max(3, (d / till) * 1.15)),
+			arrive: true,
+			face: V.pos,
+			on: V.pid,
+			anim: d < 8 ? "slide" : "run",
+		};
+		return true;
+	}
+	if (lose.thief !== m.pid || w.holder !== p.result.shooter || w.flight) {
+		return false;
+	}
+	if (lose.how === "strip" && w.t >= p.result.t - IN_AT) {
+		// (A step off him on the side he is on, going with him.)
+		const at = onFloor(add(V.pos, mul(toward(V.pos, m.pos), 1.7)));
+		m.intent = {
+			to: add(at, mul(V.vel, 0.2)),
+			pace: 16,
+			arrive: false,
+			face: V.pos,
+			anim: "slide",
+		};
+		return true;
+	}
+	if (lose.how === "pick" && w.t >= p.result.t - READ) {
+		w.steal ??= laneFor(w, V, m);
+		const at = w.steal.at;
+		const till = Math.max(0.1, lose.by - w.t);
+		m.intent = {
+			to: at,
+			pace: Math.min(20, Math.max(6, (dist(m.pos, at) / till) * 1.1)),
+			arrive: true,
+			face: V.pos,
+			anim: "run",
+		};
+		return true;
+	}
+	return false;
+};
+
 export const defend = (w: World, m: Man) => {
+	if (stealing(w, m)) {
+		return;
+	}
 	const pid = w.guards.get(m.pid);
 	if (pid === undefined) {
 		return;

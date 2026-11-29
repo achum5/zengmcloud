@@ -312,6 +312,11 @@ export const play = (w: World, most = 10, every = 0.1): TapeFrame[] => {
 			if (f.toPid !== undefined) {
 				w.holder = f.toPid;
 				man(w, f.toPid).mind.caughtAt = w.t;
+				w.landed = {
+					pid: f.toPid,
+					t: w.t,
+					gap: dist(man(w, f.toPid).pos, f.to),
+				};
 				w.notes.push(`${w.t.toFixed(1)} ${man(w, f.toPid).name} catches`);
 				// (With no word from the engine, the catch is where it ends.)
 				if (!w.plan) {

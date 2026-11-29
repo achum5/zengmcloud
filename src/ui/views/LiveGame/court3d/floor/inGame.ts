@@ -55,6 +55,17 @@ export type ShotWindow = {
 	at: Pt;
 	// From when the floor has it.
 	ta: number;
+	// A turnover, not a shot (see Result.lose): `shooter` the man with it
+	// as it is lost, `release` the moment it is - caught by the thief
+	// (`by`, the same), or the game's whistle or throw away; and a pass
+	// jumped is this long in the air (s).
+	lose?: {
+		how: "pick" | "strip" | "keep";
+		thief?: number;
+		by: number;
+		air?: number;
+		on?: { pid: number; at: Pt };
+	};
 };
 
 const lastT0 = (list: readonly { t0: number }[], t: number): number => {
@@ -226,6 +237,156 @@ export const shotWindows = (
 	return out;
 };
 
+// THE TURNOVERS the floor might play up to, as the director has each
+// happen: a pass of his into the thief's hands ("pick"), the ball poked off
+// him into them ("strip") - or, with no steal or the ball knocked out, the
+// moment the game's whistle or throw away takes it from the man with it
+// ("keep").
+export const lossWindows = (
+	tl: CourtTimeline,
+	events: readonly RawEvent[],
+): ShotWindow[] => {
+	const out: ShotWindow[] = [];
+	const beats = tl.beats;
+	for (let bi = 0; bi < beats.length; bi++) {
+		const b = beats[bi]!;
+		if (b.type !== "tov" && b.type !== "stl") {
+			continue;
+		}
+		const e = events[b.i];
+		const stl = b.type === "stl";
+		const victim = stl ? e?.pidTov : e?.pid;
+		const thief = stl && typeof e?.pid === "number" ? e.pid : undefined;
+		if (typeof victim !== "number") {
+			continue;
+		}
+		const fly =
+			thief === undefined
+				? undefined
+				: tl.ball.find(
+						(s) =>
+							s.kind === "fly" &&
+							"pid" in s.from &&
+							s.from.pid === victim &&
+							"pid" in s.to &&
+							s.to.pid === thief &&
+							Math.abs(s.t1 - b.actionStart) < 60,
+					);
+		let lose: NonNullable<ShotWindow["lose"]>;
+		let ender: number | undefined;
+		if (fly && fly.kind === "fly") {
+			// (Poked off him: the thief's hand at it as it goes - see the
+			// director's poke. Otherwise a pass he got to, short or long.)
+			const air = (fly.t1 - fly.t0) / 1000;
+			const poked = tl.tracks
+				.get(thief!)
+				?.acts.some(
+					(a) =>
+						a.anim === "poke" && a.t0 >= fly.t1 - 600 && a.t0 <= fly.t1 + 100,
+				);
+			lose = poked
+				? { how: "strip", thief, by: fly.t1 }
+				: { how: "pick", thief, by: fly.t1, air };
+			ender = victim;
+			if (holderAt(tl, fly.t0 - 1) !== victim) {
+				continue;
+			}
+		} else {
+			lose = { how: "keep", by: b.actionStart };
+			ender = holderAt(tl, b.actionStart - 1);
+		}
+		const L = lose.by;
+		const team = ender === undefined ? undefined : tl.tracks.get(ender)?.team;
+		if (ender === undefined || team === undefined) {
+			continue;
+		}
+		if (sideAt(tl, L - 1) !== team) {
+			continue;
+		}
+		const at = floorSpotOf(tl.tracks.get(ender)!, L);
+		if (!at) {
+			continue;
+		}
+		const call = tl.fx.find(
+			(x) => x.kind === "whistle" && Math.abs(x.t - L) < 1500,
+		)?.call;
+		// Kept, with a man of theirs in on it - the thief who pokes it loose
+		// (no pass, so no fly), the man who takes the charge: he has to be
+		// where the director has him at it. A moving screen, no: the floor
+		// has its own screens (the director plays that one).
+		if (lose.how === "keep") {
+			let on: number | undefined;
+			if (thief !== undefined) {
+				on = thief;
+			} else if (call === "offensive") {
+				on = [...tl.tracks.values()].find(
+					(tr) =>
+						tr.pid >= 0 &&
+						tr.team !== team &&
+						tr.acts.some(
+							(a) =>
+								(a.anim === "chargeDown" || a.anim === "takeCharge") &&
+								a.t0 >= L - 700 &&
+								a.t0 <= L + 100,
+						),
+				)?.pid;
+				if (on === undefined) {
+					continue;
+				}
+			}
+			const onAt =
+				on === undefined ? undefined : floorSpotOf(tl.tracks.get(on)!, L);
+			if (on !== undefined) {
+				if (!onAt) {
+					continue;
+				}
+				lose = { ...lose, on: { pid: on, at: onAt } };
+			}
+		}
+		const prev = beats[bi - 1];
+		let lo = Math.max(L - LEAD, prev ? prev.end : -Infinity);
+		for (const [t, sd] of tl.poss) {
+			if (t <= L && t > lo - 1 && sd === team) {
+				lo = Math.max(lo, t);
+			}
+		}
+		let ta: number | undefined;
+		for (let t = lo; t <= L - LEAST; t += START_STEP) {
+			if (canStart(tl, team, t)) {
+				ta = t;
+				break;
+			}
+		}
+		if (ta === undefined) {
+			continue;
+		}
+		// What he is about as he loses it, by where he is: in at the rim
+		// (charged into a man, stripped on the way in), a jumper's range, out
+		// on the line.
+		const d = Math.hypot(at.x - rimX(team), at.y - COURT_H / 2);
+		const kind: Kind =
+			d <= 9 ||
+			(lose.how === "strip" && d < 16) ||
+			(lose.how === "keep" && call === "offensive" && ender === victim)
+				? "rim"
+				: d < 21
+					? "mid"
+					: "three";
+		out.push({
+			beat: bi,
+			team,
+			shooter: ender,
+			kind,
+			made: false,
+			release: L,
+			at,
+			ta,
+			lose,
+		});
+	}
+	return out;
+};
+
 // The floor's word for where a man plays (see floor.ts setUp).
 const posOf = (pos: string | undefined): string => {
 	switch (pos) {
@@ -341,14 +502,42 @@ export const startOf = (
 };
 
 // The engine's word, as the floor takes it.
-export const resultOf = (win: ShotWindow): Result & { at: Pt } => ({
-	t: (win.release - win.ta) / 1000,
-	shooter: win.shooter,
-	kind: win.kind,
-	made: win.made,
-	...(win.ast !== undefined ? { ast: win.ast } : {}),
-	at: win.at,
-});
+export const resultOf = (win: ShotWindow): Result & { at: Pt } => {
+	const lose = win.lose;
+	if (lose) {
+		// (Lost as he would have let it go: a pass jumped thrown its time in
+		// the air before it is caught, a poke a beat before; kept, there
+		// where the director has him as the game takes it.)
+		const by = (lose.by - win.ta) / 1000;
+		const air = Math.min(0.6, Math.max(0.3, lose.air ?? 0.4));
+		return {
+			t:
+				lose.how === "pick"
+					? by - 0.15 - air
+					: lose.how === "strip"
+						? by - 0.18
+						: by,
+			shooter: win.shooter,
+			kind: win.kind,
+			made: false,
+			at: win.at,
+			lose: {
+				how: lose.how,
+				...(lose.thief !== undefined ? { thief: lose.thief } : {}),
+				by,
+				...(lose.on ? { on: lose.on } : {}),
+			},
+		};
+	}
+	return {
+		t: (win.release - win.ta) / 1000,
+		shooter: win.shooter,
+		kind: win.kind,
+		made: win.made,
+		...(win.ast !== undefined ? { ast: win.ast } : {}),
+		at: win.at,
+	};
+};
 
 // THE FLOOR'S PLAY PUT IN. Each man's runs from the window's start to the
 // shot are the floor's; after it he goes after where the director has him
@@ -366,6 +555,10 @@ const CHASE_ACC = 20;
 const CHASE_TOP = 23;
 const ON_IT = [0.2, 0.8] as const;
 const CHASE_MOST = 3000;
+// (In on a turnover: moved over at the least this long (ms), and eased back
+// over this long.)
+const HELD_LEAST = 600;
+const HELD_EASE = 900;
 const SETTLE = 300;
 const EVERY = 0.05;
 const STEP = EVERY * 1000;
@@ -397,9 +590,16 @@ const animOf = (floor: string, v: number, off: boolean): AnimName => {
 };
 
 // (What comes with the shot begins no sooner than this before it, ms: the
-// gather, a dunk's last strides.)
+// gather, a dunk's last strides. With a turnover, the thief's poke or
+// catch.)
 const SHOT_ACT = 1200;
-const before = (list: { t0: number; t1: number }[], A: number, B: number) =>
+const LOSE_ACT = 300;
+const before = (
+	list: { t0: number; t1: number }[],
+	A: number,
+	B: number,
+	lead = SHOT_ACT,
+) =>
 	list.flatMap((a) => {
 		// (Over before the window, not begun till it is over, or on past its
 		// end - the shot, a hand up at it: kept. Begun before it: cut back
@@ -407,7 +607,7 @@ const before = (list: { t0: number; t1: number }[], A: number, B: number) =>
 		if (
 			a.t1 <= A ||
 			a.t0 >= B ||
-			(a.t0 >= Math.max(A, B - SHOT_ACT) && a.t1 > B + 1)
+			(a.t0 >= Math.max(A, B - lead) && a.t1 > B + 1)
 		) {
 			return [a];
 		}
@@ -425,12 +625,26 @@ export const spliceFloor = (
 	const A = win.ta;
 	const R = win.release;
 	const at = (f: TapeFrame) => A + f.t;
-	const inWin = frames.filter((f) => at(f) <= R + 1);
+	// (A pass jumped is caught on the tick: the frame it is in his hands
+	// in, too.)
+	const inWin = frames.filter(
+		(f) => at(f) <= R + 1 + (win.lose?.thief !== undefined ? STEP : 0),
+	);
 	if (inWin.length < 2 || at(inWin.at(-1)!) < R - STEP) {
 		return;
 	}
 	const pids = inWin[0]!.p.map((q) => q[0]);
 	const times = inWin.map(at);
+	// (Kept as the game takes it: where the director had him then, for the
+	// ball dropped from his hands then - see below.)
+	const keepTr =
+		win.lose?.how === "keep" ? tl.tracks.get(win.shooter) : undefined;
+	const keptWas = keepTr ? floorSpotOf(keepTr, R) : undefined;
+	// (And the man in on it - the ball poked loose to him, scooped up where
+	// the floor has him.)
+	const onPid = win.lose?.how === "keep" ? win.lose.on?.pid : undefined;
+	const onTr = onPid === undefined ? undefined : tl.tracks.get(onPid);
+	const onWas = onTr ? floorSpotOf(onTr, R) : undefined;
 	// (The frame at or last before t.)
 	const frameAt = (t: number) => {
 		let lo = 0;
@@ -481,9 +695,28 @@ export const spliceFloor = (
 		}
 		// (The samples' times: every STEP from L. The first after the shot.)
 		const g0 = L + (Math.floor((R - L) / STEP) + 1) * STEP;
+		// In on a turnover the ball is kept for - the man who loses it, the
+		// man in on it (see Result.lose) - he goes through what the director
+		// has for him after it (the fall, the ball scooped up) from where the
+		// floor has him, not slid back over to where the director had him as
+		// he does it: the director's path moved over to him till that is
+		// done, then eased back onto it.
+		const heldTill = (() => {
+			if (pid !== keepTr?.pid && pid !== onPid) {
+				return undefined;
+			}
+			let u = R + HELD_LEAST;
+			for (const a of tr.acts) {
+				if (a.t0 >= R - 400 && a.t0 <= R + 2500) {
+					u = Math.max(u, a.t1);
+				}
+			}
+			return u;
+		})();
 		// After the shot: after the director's spot (his runs alone - the
 		// easing aside stays as it was), a sample at a time from g0.
 		const chase: Pt[] = [];
+		let chaseEnd = R + CHASE_MOST;
 		{
 			const o0 = offAt(R);
 			const f0 = floorAt(R);
@@ -496,10 +729,31 @@ export const spliceFloor = (
 			};
 			const kp = CHASE_W * CHASE_W;
 			const kd = 2 * CHASE_W;
-			for (let t = g0, was = R; t <= R + CHASE_MOST; was = t, t += STEP) {
-				const dt = (t - was) / 1000;
+			const gR = runSpotOf(tr, R);
+			const moved =
+				heldTill === undefined ? undefined : { x: p.x - gR.x, y: p.y - gR.y };
+			const movedBy = (t: number) =>
+				moved === undefined || heldTill === undefined
+					? 0
+					: t <= heldTill
+						? 1
+						: 1 - ease(Math.min(1, (t - heldTill) / HELD_EASE));
+			const spotAt = (t: number): Pt => {
 				const g = runSpotOf(tr, t);
-				const gb = runSpotOf(tr, t - STEP);
+				const k = movedBy(t);
+				return moved && k > 0
+					? { x: g.x + moved.x * k, y: g.y + moved.y * k }
+					: g;
+			};
+			const end =
+				heldTill === undefined
+					? R + CHASE_MOST
+					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500);
+			chaseEnd = end;
+			for (let t = g0, was = R; t <= end; was = t, t += STEP) {
+				const dt = (t - was) / 1000;
+				const g = spotAt(t);
+				const gb = spotAt(t - STEP);
 				const gv = {
 					x: (g.x - gb.x) / (STEP / 1000),
 					y: (g.y - gb.y) / (STEP / 1000),
@@ -507,6 +761,7 @@ export const spliceFloor = (
 				const e = { x: g.x - p.x, y: g.y - p.y };
 				const ev = { x: gv.x - v.x, y: gv.y - v.y };
 				if (
+					movedBy(t) === 0 &&
 					Math.hypot(e.x, e.y) < ON_IT[0] &&
 					Math.hypot(ev.x, ev.y) < ON_IT[1]
 				) {
@@ -527,7 +782,7 @@ export const spliceFloor = (
 			}
 		}
 		// (On it: handed back. Still off it at the most: eased onto it.)
-		const long = g0 + (chase.length - 1) * STEP >= R + CHASE_MOST - STEP;
+		const long = g0 + (chase.length - 1) * STEP >= chaseEnd - STEP;
 		const B = g0 + chase.length * STEP + (long ? SETTLE : 0);
 		let Rt = B;
 		for (const m of old) {
@@ -615,8 +870,11 @@ export const spliceFloor = (
 		// His acts, gestures, looks in the window are the director's no
 		// longer - only what comes with the shot (his own shot, a hand up at
 		// it, a box-out) carries on.
-		tr.acts = before(tr.acts, A, R - 1) as Act[];
-		tr.arms = before(tr.arms, A, R - 1) as typeof tr.arms;
+		// (A turnover's: only what comes with the ball lost - the thief's
+		// poke, his catch.)
+		const lead = win.lose ? LOSE_ACT : SHOT_ACT;
+		tr.acts = before(tr.acts, A, R - 1, lead) as Act[];
+		tr.arms = before(tr.arms, A, R - 1, lead) as typeof tr.arms;
 		tr.looks = tr.looks.filter(([t]) => t < A || t >= R);
 		tr.faces = tr.faces.filter(([t]) => t < A || t >= R);
 		// A screen held: planted, looking at the man coming off it.
@@ -669,8 +927,14 @@ export const spliceFloor = (
 				from: { pid: flyFrom.pid },
 				to: { pid: h },
 			});
-			const passer = tl.tracks.get(flyFrom.pid);
-			const catcher = tl.tracks.get(h);
+			// (Jumped by the thief: the passer's throw, the director's catch;
+			// poked off him: the director's poke alone.)
+			const stolen = win.lose !== undefined && h === win.lose.thief;
+			const passer =
+				stolen && win.lose!.how === "strip"
+					? undefined
+					: tl.tracks.get(flyFrom.pid);
+			const catcher = stolen ? undefined : tl.tracks.get(h);
 			const pf = f.p.find((q) => q[0] === flyFrom!.pid);
 			const pc = f.p.find((q) => q[0] === h);
 			passer?.acts.push({
@@ -702,6 +966,52 @@ export const spliceFloor = (
 		tl.ball.splice(keepBefore.length, 0, segs[0]);
 	}
 	tl.ball.sort((a, b) => a.t0 - b.t0);
+	// Kept till the game takes it: the ball dropped from his hands there and
+	// then (a travel's, say) from where the floor has him, not the director.
+	if (keepTr && keptWas) {
+		const f = inWin.at(-1)!.p.find((q) => q[0] === win.shooter);
+		const g =
+			onPid === undefined
+				? undefined
+				: inWin.at(-1)!.p.find((q) => q[0] === onPid);
+		if (f) {
+			const dx = f[1] - keptWas.x;
+			const dy = f[2] - keptWas.y;
+			// (Poked loose to the man in on it, it goes to where he is: the
+			// bounces, and where it lies, moved over with him.)
+			const pick = tl.ball.find(
+				(s) => s.kind === "hold" && s.t0 > R && s.t0 < R + 2500,
+			);
+			const toOn =
+				!!g && !!onWas && pick?.kind === "hold" && pick.pid === onPid;
+			const ex = toOn ? g![1] - onWas!.x : dx;
+			const ey = toOn ? g![2] - onWas!.y : dy;
+			let first = true;
+			tl.ball = tl.ball.map((s) => {
+				if (
+					s.t0 < R - 1 ||
+					s.t0 >= (pick?.t0 ?? R + 51) ||
+					(!toOn && s.t0 > R + 50)
+				) {
+					return s;
+				}
+				if (s.kind === "bounce") {
+					const fx = first ? dx : ex;
+					const fy = first ? dy : ey;
+					first = false;
+					return {
+						...s,
+						from: { ...s.from, x: s.from.x + fx, y: s.from.y + fy },
+						to: { x: s.to.x + ex, y: s.to.y + ey },
+					};
+				}
+				if (s.kind === "rest") {
+					return { ...s, at: { ...s.at, x: s.at.x + ex, y: s.at.y + ey } };
+				}
+				return s;
+			});
+		}
+	}
 	for (const tr of touched) {
 		tr.acts.sort((a, b) => a.t0 - b.t0);
 		tr.arms.sort((a, b) => a.t0 - b.t0);
@@ -718,9 +1028,9 @@ export const withFloor = (
 	seed: number,
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
-	const wins = shotWindows(tl, events).filter(
-		(w) => w.ta >= (tl.from ?? -Infinity),
-	);
+	const wins = [...shotWindows(tl, events), ...lossWindows(tl, events)]
+		.filter((w) => w.ta >= (tl.from ?? -Infinity))
+		.sort((a, b) => a.ta - b.ta);
 	for (const first of wins) {
 		const tryAt = (win: ShotWindow) => {
 			const st = startOf(tl, players, win);
@@ -754,7 +1064,11 @@ export const withFloor = (
 		}
 		const { win, r, s } = got;
 		const up = s.w.shotUp;
-		if (
+		if (win.lose) {
+			if (!lostRight(r, s.w, s.frames)) {
+				continue;
+			}
+		} else if (
 			!up ||
 			up.by !== r.shooter ||
 			Math.abs(up.t0 - r.t) > 0.1 ||
@@ -767,6 +1081,62 @@ export const withFloor = (
 	}
 	return { played, tried: wins.length };
 };
+// A turnover as the game has it: the thief with it on the tick, off a
+// pass he got to (not one flown on to him) - or, kept, still in the hands
+// of the man who loses it, nobody's shot up first.
+const lostRight = (
+	r: Result,
+	w: {
+		shotUp?: { t0: number };
+		landed?: { pid: number; t: number; gap: number };
+	},
+	frames: TapeFrame[],
+): boolean => {
+	const lose = r.lose!;
+	if (w.shotUp && w.shotUp.t0 <= lose.by) {
+		return false;
+	}
+	if (lose.how === "keep") {
+		// (In his hands there - and the man in on it there too - where the
+		// director takes it on from.)
+		const f = frames.findLast((q) => q.t <= lose.by * 1000 + 1);
+		const near = (pid: number, at: Pt | undefined, most: number) => {
+			const q = f?.p.find((x) => x[0] === pid);
+			return !!q && !!at && Math.hypot(q[1] - at.x, q[2] - at.y) <= most;
+		};
+		// (And as near him as the director has him: in on him, not a
+		// stride off.)
+		const q = f?.p.find((x) => x[0] === r.shooter);
+		const o = lose.on ? f?.p.find((x) => x[0] === lose.on!.pid) : undefined;
+		const apart =
+			!lose.on ||
+			(!!q &&
+				!!o &&
+				!!r.at &&
+				Math.abs(
+					Math.hypot(o[1] - q[1], o[2] - q[2]) -
+						Math.hypot(lose.on.at.x - r.at.x, lose.on.at.y - r.at.y),
+				) <= ON_APART);
+		return (
+			f?.b[3] === r.shooter &&
+			near(r.shooter, r.at, KEEP_OFF) &&
+			(!lose.on || near(lose.on.pid, lose.on.at, ON_OFF)) &&
+			apart
+		);
+	}
+	const c = w.landed;
+	return (
+		c !== undefined &&
+		c.pid === lose.thief &&
+		Math.abs(c.t - lose.by) <= LOSE_OFF &&
+		c.gap <= LOSE_GAP
+	);
+};
+const LOSE_OFF = 0.15;
+const LOSE_GAP = 2.5;
+const KEEP_OFF = 4;
+const ON_OFF = 3.5;
+const ON_APART = 2;
 // (Let go no farther than this from where the game has it, feet. A beat to
 // settle into it, s.)
 const SPOT_OFF = 2;

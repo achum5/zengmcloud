@@ -333,9 +333,9 @@ const film = (
 // THE WHOLE FLOOR (LAB_COURT=t0:t1[,t0:t1...]): all ten from up in the
 // stands on the near side, following the ball along the floor - to see how
 // they play together (the defense, the spacing), not one man's legs.
-const COURT_EYE = 24;
-const COURT_BACK = 30;
-const COURT_WIDTH = 50;
+const COURT_EYE = Number(process.env.LAB_EYE ?? 24);
+const COURT_BACK = Number(process.env.LAB_BACK ?? 30);
+const COURT_WIDTH = Number(process.env.LAB_CW ?? 50);
 const filmCourt = (
 	tl: CourtTimeline,
 	t0: number,
@@ -581,6 +581,7 @@ test.skipIf(!process.env.LAB_GAME)(
 			gid: 1,
 			step: true,
 			possession: !!process.env.LAB_POSSESSION,
+			floor: !!process.env.LAB_FLOOR,
 		});
 		if (process.env.LAB_PLAIN) {
 			delete tl.gaits;

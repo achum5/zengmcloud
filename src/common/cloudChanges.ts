@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 717,
+		date: "2026-11-29",
+		text: "3D game: trips that end in a turnover now play out like any other. The ball is brought up and a play is run, with every defender guarding his man the whole way, and it ends however the game decided: a pass jumped by the man guarding the receiver, the ball poked away, a charge, a travel or a ball thrown out of bounds. With 3D Plays on, most of them are played by it too.",
+	},
+	{
 		n: 716,
 		date: "2026-11-29",
 		text: "3D game: scores of 100 or more fit the score bug now, a little smaller like TV makes them, instead of filling the box edge to edge or crowding the team's name.",
