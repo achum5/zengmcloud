@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 726,
+		date: "2026-11-29",
+		text: "3D game (3D Game Sim set to New): running players' hips now turn with each stride the way a runner's do, more the harder they run, instead of staying square under them.",
+	},
+	{
 		n: 725,
 		date: "2026-11-29",
 		text: "3D game: every possession runs its play again on the way to the shot (since update 723 most just handed the ball to the shooter), and jump shots now go up right where the shot chart has them.",

@@ -9011,7 +9011,11 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		};
 	}) as [FootAt, FootAt];
 	return {
-		...hipsOver(q, feetAt),
+		...hipsOver(
+			q,
+			feetAt,
+			st.ride ? (HIPS_RUN[st.anim] ?? 0) * clamp01(st.ride[1]) : 0,
+		),
 		feetAt,
 		...(st.ride ? { hips: st.ride } : {}),
 	};
@@ -9030,7 +9034,22 @@ const LEGS_MOST = 55;
 const LEGS_SOFT = 15;
 const LEGS_TOE_OUT = 10;
 const LEGS_SWING = 0.85;
-const hipsOver = (q: Pose, feet: readonly [FootAt, FootAt]): Pose => {
+// And running on steps of his own, his hips turning with his legs: each hip
+// coming through with its own leg as it swings, round so far (degrees) as
+// it is halfway through - and his shoulders, turned the other way by his
+// arms, staying square. As runners' pelvises do (some 10 to 15 degrees
+// through a stride: Schache et al. 1999, Novacheck 1998).
+const HIPS_RUN: Partial<Record<AnimName, number>> = {
+	jog: 6,
+	run: 8,
+	sprint: 9,
+	dribble: 4,
+};
+export const hipsOver = (
+	q: Pose,
+	feet: readonly [FootAt, FootAt],
+	swingTurn = 0,
+): Pose => {
 	const [R, L] = feet;
 	// (As far as his legs go to his feet at all - not a foot swinging
 	// through as his stride's picture has it.)
@@ -9054,15 +9073,20 @@ const hipsOver = (q: Pose, feet: readonly [FootAt, FootAt]): Pose => {
 		) *
 			180) /
 		Math.PI;
+	// (His right hip round to his left as his right leg swings through -
+	// within how far a body turns, as the rest of it is.)
+	const swung = (p: FootAt) =>
+		p.swing === undefined || p.down ? 0 : Math.sin(Math.PI * p.swing);
+	const m = mid + swingTurn * (swung(R) - swung(L));
 	// (His feet pointing back behind him - round further than a body turns
 	// and steps round after - his hips come back square to him the further
 	// round they are: not round as far as they go one way, then the other,
 	// as his feet go past straight back.)
-	const a = Math.abs(mid);
+	const a = Math.abs(m);
 	const knee = LEGS_MOST - LEGS_SOFT;
 	const most =
 		a <= knee ? a : knee + LEGS_SOFT * (1 - Math.exp(-(a - knee) / LEGS_SOFT));
-	const turn = Math.sign(mid) * (a <= 90 ? most : (most * (180 - a)) / 90);
+	const turn = Math.sign(m) * (a <= 90 ? most : (most * (180 - a)) / 90);
 	return {
 		...q,
 		legs: q.legs + (turn - q.legs) * w,
