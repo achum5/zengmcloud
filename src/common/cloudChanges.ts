@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 718,
+		date: "2026-11-29",
+		text: "3D game: watching your own game no longer uploads it to the league again at every quarter. Its shot chart is saved once, when the game is over.",
+	},
+	{
 		n: 717,
 		date: "2026-11-29",
 		text: "3D game: trips that end in a turnover now play out like any other. The ball is brought up and a play is run, with every defender guarding his man the whole way, and it ends however the game decided: a pass jumped by the man guarding the receiver, the ball poked away, a charge, a travel or a ball thrown out of bounds. With 3D Plays on, most of them are played by it too.",

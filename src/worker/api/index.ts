@@ -5958,6 +5958,9 @@ export const readOverReport = (
 
 const onLiveSimOver = async (report?: LiveOverReport) => {
 	const { gid, final } = readOverReport(report);
+	// (Its shots, held while it played - see saveReplayShots. Whichever page
+	// reports, the game it played is over there.)
+	void writeHeldShots(gid);
 	// Only the page playing THE CURRENT live sim gets to declare it over. Every
 	// LiveGame page fires this - on unmount and on reaching its final play -
 	// including finished games parked in other tabs and REPLAYS of old games,
@@ -8990,6 +8993,31 @@ const saveReplayShots = async ({
 		}
 		return;
 	}
+	// (This device's own live sim, still playing: held till it is over.)
+	if (gid === local.liveSimGid) {
+		liveShotsHeld.set(gid, shots);
+		return;
+	}
+	await writeReplayShots(gid, shots);
+};
+// The court stages a game a part at a time (see court3d/parts.ts), and its
+// shots come with each part - so a live sim's are held here and written into
+// its replay once, when the game is over on this screen (see onLiveSimOver).
+// Written as each part came, the whole row went up again at every quarter.
+const liveShotsHeld = new Map<number, number[]>();
+const writeHeldShots = async (gid: number | undefined) => {
+	const shots = gid === undefined ? undefined : liveShotsHeld.get(gid);
+	if (gid === undefined || shots === undefined) {
+		return;
+	}
+	liveShotsHeld.delete(gid);
+	try {
+		await writeReplayShots(gid, shots);
+	} catch (error) {
+		console.error("Saving the game's shots failed", error);
+	}
+};
+const writeReplayShots = async (gid: number, shots: number[]) => {
 	let row = await idb.cache.liveGamePlayByPlay.get(gid);
 	if (!row) {
 		try {
