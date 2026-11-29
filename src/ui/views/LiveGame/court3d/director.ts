@@ -134,6 +134,7 @@ import {
 } from "./plays.ts";
 import { BREAK_SHARE } from "./nbaRates.ts";
 import { stepTimeline } from "./stepper.ts";
+import { clearOfTheBall } from "./possession/clear.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
 	type Defender,
@@ -29277,7 +29278,7 @@ class Director {
 				}
 				return soft;
 			};
-			for (let k = 0; k < at.length; ) {
+			for (let k = 0; k < at.length;) {
 				let e = k;
 				while (e + 1 < at.length && at[e + 1]! - at[e]! <= 2 * (AHEAD + R)) {
 					e++;
@@ -30587,7 +30588,7 @@ class Director {
 		}
 		const t0Of = (x: { tr: Track; k: number }) => x.tr.moves[x.k]!.t0;
 		starts.sort((a, b) => t0Of(a) - t0Of(b));
-		for (let i = 0; i < starts.length; ) {
+		for (let i = 0; i < starts.length;) {
 			let n = 1;
 			while (
 				i + n < starts.length &&
@@ -32489,6 +32490,7 @@ class Director {
 				throughReaches(this.tracks, this.ball, this.spacing);
 				throughStands(this.tracks);
 				throughDrives(this.tracks);
+				clearOfTheBall(this.tracks, this.ball, this.spacing);
 			}
 			stepTimeline(
 				{

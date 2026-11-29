@@ -219,16 +219,16 @@ of their steps; turning the steps into runs, 0.2 ft at the median.
 Where it starts (real_11 against 17 real games, half court, the ball in an
 attacker's hands, the four without it):
 
-| | 3D now | Real |
-|---|---|---|
-| Stood still (under 1.5 ft/s) | 52% | 19% |
-| Walking, jogging, running | 31%, 13%, 5% | 47%, 27%, 7% |
-| Feet covered a minute | 181 | 313 |
-| The passer, 2 s after his pass: stays, relocates, cuts | 48%, 43%, 9% | 10%, 60%, 30% |
-| Catching it on the move (median, ft/s) | 3.3 | 5.8 |
+|                                                              | 3D now          | Real           |
+| ------------------------------------------------------------ | --------------- | -------------- |
+| Stood still (under 1.5 ft/s)                                 | 52%             | 19%            |
+| Walking, jogging, running                                    | 31%, 13%, 5%    | 47%, 27%, 7%   |
+| Feet covered a minute                                        | 181             | 313            |
+| The passer, 2 s after his pass: stays, relocates, cuts       | 48%, 43%, 9%    | 10%, 60%, 30%  |
+| Catching it on the move (median, ft/s)                       | 3.3             | 5.8            |
 | A drive: of the four, how many move 3 ft in its first second | 1.3 (none, 28%) | 2.3 (none, 4%) |
-| Nearest teammate (median, ft) | 14.7 | 14.1 |
-| Cuts a minute, each man | 0.88 | 0.75 |
+| Nearest teammate (median, ft)                                | 14.7            | 14.1           |
+| Cuts a minute, each man                                      | 0.88            | 0.75           |
 
 Spacing and cutting are about right already; what is wrong is that a man
 off the ball stands on his spot until the play next moves him. Most of
@@ -304,17 +304,17 @@ are laid on those spots.
 Where it is now (real_11, the same measures as above; the defense's own
 measures are where step 5 left them):
 
-| | Before | Now | Real |
-|---|---|---|---|
-| Stood still (under 1.5 ft/s) | 52% | 32% | 19% |
-| Walking, jogging, running | 31%, 13%, 5% | 47%, 16%, 5% | 47%, 27%, 7% |
-| Feet covered a minute | 181 | 233 | 313 |
-| The passer, 2 s after his pass: stays, relocates, cuts | 48%, 43%, 9% | 33%, 53%, 14% | 10%, 60%, 30% |
-| Catching it on the move (median, ft/s) | 3.3 | 3.3 | 5.8 |
+|                                                              | Before          | Now             | Real           |
+| ------------------------------------------------------------ | --------------- | --------------- | -------------- |
+| Stood still (under 1.5 ft/s)                                 | 52%             | 32%             | 19%            |
+| Walking, jogging, running                                    | 31%, 13%, 5%    | 47%, 16%, 5%    | 47%, 27%, 7%   |
+| Feet covered a minute                                        | 181             | 233             | 313            |
+| The passer, 2 s after his pass: stays, relocates, cuts       | 48%, 43%, 9%    | 33%, 53%, 14%   | 10%, 60%, 30%  |
+| Catching it on the move (median, ft/s)                       | 3.3             | 3.3             | 5.8            |
 | A drive: of the four, how many move 3 ft in its first second | 1.3 (none, 28%) | 1.7 (none, 13%) | 2.3 (none, 4%) |
-| Nearest teammate (median, ft) | 14.7 | 15.0 | 14.1 |
-| Three or more out beyond the arc | 53% | 42% | 48% |
-| Help defense stood still | 39% | 33% | 18% |
+| Nearest teammate (median, ft)                                | 14.7            | 15.0            | 14.1           |
+| Three or more out beyond the arc                             | 53%             | 42%             | 48%            |
+| Help defense stood still                                     | 39%             | 33%             | 18%            |
 
 Still short:
 
@@ -386,17 +386,17 @@ man and how quick across; a big works it less and sizes his man up more.
 
 Where it is now (the same measures):
 
-| | Before | Now | Real |
-| --- | --- | --- | --- |
-| Stood still with it (under 1.5 ft/s) | 62% | 45% | 19% |
-| A long touch on the dribble, stood still | 59% | 34% | 18% |
-| On the dribble, pace (median, ft/s) | 0.8 | 2.3 | 5.5 |
-| How far about his spot he works it (median, ft) | 0.7 | 1.4 | 2.4 |
-| Ground covered in a touch (median, ft) | 1.1 | 4.4 | 4.3 |
-| Moving: across, in, back out | 56%, 34%, 10% | 56%, 30%, 14% | 55%, 33%, 12% |
-| Changes of direction a second | 0.05 | 0.20 | 0.16 |
-| First second after the catch (3 in 4 under, ft) | 0.6 | 1.8 | 5.2 |
-| The man guarding the ball stood still | 35% | 23% | 16% |
+|                                                 | Before        | Now           | Real          |
+| ----------------------------------------------- | ------------- | ------------- | ------------- |
+| Stood still with it (under 1.5 ft/s)            | 62%           | 45%           | 19%           |
+| A long touch on the dribble, stood still        | 59%           | 34%           | 18%           |
+| On the dribble, pace (median, ft/s)             | 0.8           | 2.3           | 5.5           |
+| How far about his spot he works it (median, ft) | 0.7           | 1.4           | 2.4           |
+| Ground covered in a touch (median, ft)          | 1.1           | 4.4           | 4.3           |
+| Moving: across, in, back out                    | 56%, 34%, 10% | 56%, 30%, 14% | 55%, 33%, 12% |
+| Changes of direction a second                   | 0.05          | 0.20          | 0.16          |
+| First second after the catch (3 in 4 under, ft) | 0.6           | 1.8           | 5.2           |
+| The man guarding the ball stood still           | 35%           | 23%           | 16%           |
 
 Still short:
 
@@ -446,15 +446,15 @@ Before, he stood from 0.7 s before it left his hands; now 2.9 ft/s 0.6 s
 before, 1.6 at 0.5, stopped by 0.4 (real: 5.7 at 0.6 s, 4.8 at 0.4, 2.7 as
 it leaves his hands).
 
-| Measure (real_11, whole possessions) | Before | Now | Real |
-| --- | --- | --- | --- |
-| Pace at the catch (median, ft/s) | 0.5 | 3.6 | 5.6 |
-| ... a catch-and-shoot, as it comes into his hands | 0.2 | 3.4 | 3.9 |
-| Stood for the catch (under 1.5 ft/s; passes in play, as staged) | 69% | 17% | about 10% |
-| The passer as it leaves his hands (median, ft/s) | 0.2 | 1.4 | 3.9 |
-| ... off the dribble (as staged) | 0.5 | 4.0 | |
-| Sudden starts and stops (lurch flags) | 185 | 162 | old sim 16 |
-| Jumps from one spot to another (teleport flags) | 14 | 10 | |
+| Measure (real_11, whole possessions)                            | Before | Now | Real       |
+| --------------------------------------------------------------- | ------ | --- | ---------- |
+| Pace at the catch (median, ft/s)                                | 0.5    | 3.6 | 5.6        |
+| ... a catch-and-shoot, as it comes into his hands               | 0.2    | 3.4 | 3.9        |
+| Stood for the catch (under 1.5 ft/s; passes in play, as staged) | 69%    | 17% | about 10%  |
+| The passer as it leaves his hands (median, ft/s)                | 0.2    | 1.4 | 3.9        |
+| ... off the dribble (as staged)                                 | 0.5    | 4.0 |            |
+| Sudden starts and stops (lurch flags)                           | 185    | 162 | old sim 16 |
+| Jumps from one spot to another (teleport flags)                 | 14     | 10  |            |
 
 Still short:
 
@@ -517,16 +517,16 @@ The new sim's defender, guarding his man, commits to the play's spot for
 the contest ahead of it (see `loop.ts`) and, the box-out or the boards
 coming straight after, is the play's through it.
 
-| Measure (real_11, whole possessions, jumpers 10-30 ft) | Before | First pass | Now | Real |
-| --- | --- | --- | --- | --- |
-| Nearest defender's pace as it leaves his hands (median, ft/s) | 2.6 | 3.4 | 4.6 | 6.5 |
-| ... the slowest quarter of them, at most | 0.1 | 1.7 | 2.9 | 4.0 |
-| ... off a catch he shot within a second | | 4.2 | 6.4 | 7.9 |
-| ... on a man who had it 2 s and more | 1.6 | 2.7 | 3.9 | 5.6 |
-| ... four tenths of a second later | | 2.3 | 4.7 | 5.8 |
-| How far off him then (median, ft) | 4.2 | 4.3 | 4.4 | 4.7 |
-| Sudden starts and stops (lurch flags) | 163 | 162 | 144 | |
-| Jumps from one spot to another (teleport flags) | 10 | 10 | 8 | |
+| Measure (real_11, whole possessions, jumpers 10-30 ft)        | Before | First pass | Now | Real |
+| ------------------------------------------------------------- | ------ | ---------- | --- | ---- |
+| Nearest defender's pace as it leaves his hands (median, ft/s) | 2.6    | 3.4        | 4.6 | 6.5  |
+| ... the slowest quarter of them, at most                      | 0.1    | 1.7        | 2.9 | 4.0  |
+| ... off a catch he shot within a second                       |        | 4.2        | 6.4 | 7.9  |
+| ... on a man who had it 2 s and more                          | 1.6    | 2.7        | 3.9 | 5.6  |
+| ... four tenths of a second later                             |        | 2.3        | 4.7 | 5.8  |
+| How far off him then (median, ft)                             | 4.2    | 4.3        | 4.4 | 4.7  |
+| Sudden starts and stops (lurch flags)                         | 163    | 162        | 144 |      |
+| Jumps from one spot to another (teleport flags)               | 10     | 10         | 8   |      |
 
 (First pass: the run in laid on through it at as fast as it allowed, 8
 ft/s at the most. The lurch and teleport flags since include the
@@ -541,12 +541,12 @@ a three's room from `ROOM_MADE_3_LIVE` / `ROOM_MISSED_3_LIVE` instead
 (`director.ts`): a step late far more often than left all alone, still
 leaning made or missed. Two whole games (real_11 and real_22):
 
-| Threes, nearest defender as it leaves his hands | Before | Now | Real |
-| --- | --- | --- | --- |
-| 6 ft and more off him (both games) | 38% | 32% | 32% |
-| How far off him (median, ft: real_11, real_22) | 5.5, 3.8 | 4.9, 4.7 | 5.1 |
-| Lurch flags (real_11, real_22) | 144, 192 | 186, 154 | |
-| Teleport flags (real_11, real_22) | 8, 24 | 13, 14 | |
+| Threes, nearest defender as it leaves his hands | Before   | Now      | Real |
+| ----------------------------------------------- | -------- | -------- | ---- |
+| 6 ft and more off him (both games)              | 38%      | 32%      | 32%  |
+| How far off him (median, ft: real_11, real_22)  | 5.5, 3.8 | 4.9, 4.7 | 5.1  |
+| Lurch flags (real_11, real_22)                  | 144, 192 | 186, 154 |      |
+| Teleport flags (real_11, real_22)               | 8, 24    | 13, 14   |      |
 
 (The lurch flags move with the whole game's timeline: a change to how a
 shot is staged shifts everything after it, and real_11's count is the
@@ -590,13 +590,13 @@ A man stepped by the new sim's loop lost the first beat of a stretch of
 his when it started on a rounding (at a change of possession, mostly): he
 stood a beat and jumped. That beat is his again (`ticksOf`, `stepInto`).
 
-| Measure (real_11, whole possessions) | Before | Now | Real |
-| --- | --- | --- | --- |
-| Pace as it comes into his hands, at his own end (median, ft/s) | 0.0 | 3.0 | 5.8 |
-| ... at the other end | 0.0 | 0.0 | 4.5 |
-| Stood half a second or more in the 1.5 s before | 57% | 36% | 8% |
-| Sudden starts and stops (lurch flags) | 162 | 147 | |
-| Jumps from one spot to another (teleport flags) | 10 | 8 | |
+| Measure (real_11, whole possessions)                           | Before | Now | Real |
+| -------------------------------------------------------------- | ------ | --- | ---- |
+| Pace as it comes into his hands, at his own end (median, ft/s) | 0.0    | 3.0 | 5.8  |
+| ... at the other end                                           | 0.0    | 0.0 | 4.5  |
+| Stood half a second or more in the 1.5 s before                | 57%    | 36% | 8%   |
+| Sudden starts and stops (lurch flags)                          | 162    | 147 |      |
+| Jumps from one spot to another (teleport flags)                | 10     | 8   |      |
 
 Still short: a miss comes down right on the man the line says gets it
 (the play aims it at him), so a defensive rebounder, often stood right
@@ -623,11 +623,11 @@ stepped:
   the other way. Not across anything else of his that has him stood.
 - A loose ball is taken on the move, as a catch is (`carryThrough`).
 
-| Measure (real_11 + real_22, whole possessions) | Before | Now |
-| --- | --- | --- |
-| Jolts going for a foul, steal, block or loose ball (moments) | 27 | 14 |
-| Sudden starts and stops (lurch flags) | 340 | 314 |
-| Jumps from one spot to another (teleport flags) | 27 | 18 |
+| Measure (real_11 + real_22, whole possessions)               | Before | Now |
+| ------------------------------------------------------------ | ------ | --- |
+| Jolts going for a foul, steal, block or loose ball (moments) | 27     | 14  |
+| Sudden starts and stops (lurch flags)                        | 340    | 314 |
+| Jumps from one spot to another (teleport flags)              | 27     | 18  |
 
 Still short: a man the play has guarding somebody else, a long way off,
 when the shot he blocks goes up (a three, say), or getting back flat out
@@ -654,12 +654,12 @@ step's worth of floor in a tenth of a second with no step taken.
 - Stepped aside no quicker than he gets going, from however quick he was
   going off the man already, his pace going with it.
 
-| Measure (real_11 + real_22, whole possessions) | Before | Now |
-| --- | --- | --- |
-| Jolts with nothing pinned (moments) | 46 | 10 |
-| Sudden starts and stops (lurch flags) | 314 | 278 |
-| Jumps from one spot to another (teleport flags) | 18 | 16 |
-| Stood still at the wrong time (statue, frozen) | 42 | 42 |
+| Measure (real_11 + real_22, whole possessions)  | Before | Now |
+| ----------------------------------------------- | ------ | --- |
+| Jolts with nothing pinned (moments)             | 46     | 10  |
+| Sudden starts and stops (lurch flags)           | 314    | 278 |
+| Jumps from one spot to another (teleport flags) | 18     | 16  |
+| Stood still at the wrong time (statue, frozen)  | 42     | 42  |
 
 A choice holding a moment. Counted over the first ten minutes of real_11
 (every man, every 50 ms - `zz_body`, not kept), a man's legs and body went
@@ -687,10 +687,10 @@ step - and a backpedal decided afresh on every few inches of run.
   it ends. (Without it, a man laid creeping for ten seconds stood those ten
   seconds stock still: real_22's stock-still count went 19 to 26.)
 
-| Measure (real_11, first 10 minutes) | Before | Now |
-| --- | --- | --- |
-| Flicks back inside 0.15 s | 760 | 438 |
-| ... a step, a stance or a backpedal between two of the same kind | 389 | 123 |
+| Measure (real_11, first 10 minutes)                              | Before | Now |
+| ---------------------------------------------------------------- | ------ | --- |
+| Flicks back inside 0.15 s                                        | 760    | 438 |
+| ... a step, a stance or a backpedal between two of the same kind | 389    | 123 |
 
 What is left of them is mostly the moment going into or out of something
 of his - a catch, a screen, a box-out - a beat early or late (8c). The
@@ -742,13 +742,13 @@ What changed:
    picture's lower foot puts them.
 5. A foot kept down while the other steps is down only till he is past it.
 
-| Hips (first 10 min, every man, every frame) | real_11 before | now | real_22 before | now |
-| --- | --- | --- | --- | --- |
-| Up or down over 1 in. in a frame (a man-minute) | 158 | 51 | 150 | 52 |
-| ... over 2.4 in. | 64 | 13 | 62 | 13 |
-| ... over 4.2 in. | 24 | 2.4 | 24 | 2.5 |
-| Running with a knee down under 14 in. | 8.6% | 0.3% | 8.8% | 0.3% |
-| Running, hips at their lowest (p10, of stood) | 0.86 | 0.91 | 0.86 | 0.90 |
+| Hips (first 10 min, every man, every frame)     | real_11 before | now  | real_22 before | now  |
+| ----------------------------------------------- | -------------- | ---- | -------------- | ---- |
+| Up or down over 1 in. in a frame (a man-minute) | 158            | 51   | 150            | 52   |
+| ... over 2.4 in.                                | 64             | 13   | 62             | 13   |
+| ... over 4.2 in.                                | 24             | 2.4  | 24             | 2.5  |
+| Running with a knee down under 14 in.           | 8.6%           | 0.3% | 8.8%           | 0.3% |
+| Running, hips at their lowest (p10, of stood)   | 0.86           | 0.91 | 0.86           | 0.90 |
 
 (A real runner's hips go up and down 3 inches or so a step - well under an
 inch a frame. Switch off unchanged: the same hash.)
@@ -793,12 +793,12 @@ it - is one spell, not a chance to go somewhere. (Taking it as the end of
 one, a man dribbled 7 ft off where the play has him throw it, and was
 pulled back the 7 ft in a fifth of a second to throw it.)
 
-| Measure (real_11 + real_22, whole games) | Real | Before | Now |
-| --- | --- | --- | --- |
-| Passes a live minute | 11.3 | 7.6 | 9.5 |
-| Ball held, median (s) | 1.4 | 2.5 | 2.2 |
-| The man with it stood | 15% | 34% | 32% |
-| Flags (lurch, teleport, corner, statue, frozen and the rest) | | 362 | 324 |
+| Measure (real_11 + real_22, whole games)                     | Real | Before | Now |
+| ------------------------------------------------------------ | ---- | ------ | --- |
+| Passes a live minute                                         | 11.3 | 7.6    | 9.5 |
+| Ball held, median (s)                                        | 1.4  | 2.5    | 2.2 |
+| The man with it stood                                        | 15%  | 34%    | 32% |
+| Flags (lurch, teleport, corner, statue, frozen and the rest) |      | 362    | 324 |
 
 Still short: a man has it 3 s on a set's step with a quarter of a pass
 between (the set's own moments, 8c-2); he stands twice as much as a real
@@ -832,13 +832,13 @@ times a game.
   has, not 0.8 (`OFF_EFFORT`): shifting with the ball, not bursting from
   spot to spot.
 
-| Measure (real_11 + real_22, whole games) | Real | Before | Now |
-| --- | --- | --- | --- |
-| Speeding up, 90th percentile (ft/s²) | 8.9 | 12.0 | 11.1 |
-| Slowing down, 90th percentile (ft/s²) | 8.3 | 12.5 | 11.3 |
-| Lurch flags | | 242 | 133 |
-| All flags (lurch, teleport, corner, statue, frozen and the rest) | | 324 | 210 |
-| Set off from a standstill, a live minute | 41.5 | 84 | 95 |
+| Measure (real_11 + real_22, whole games)                         | Real | Before | Now  |
+| ---------------------------------------------------------------- | ---- | ------ | ---- |
+| Speeding up, 90th percentile (ft/s²)                             | 8.9  | 12.0   | 11.1 |
+| Slowing down, 90th percentile (ft/s²)                            | 8.3  | 12.5   | 11.3 |
+| Lurch flags                                                      |      | 242    | 133  |
+| All flags (lurch, teleport, corner, statue, frozen and the rest) |      | 324    | 210  |
+| Set off from a standstill, a live minute                         | 41.5 | 84     | 95   |
 
 Set-offs went up because the old way of showing runs hid some of the
 stopping: counted on the sim's own steps, they come out the same as now.
@@ -877,11 +877,11 @@ second (`STANCE_MS`, 320 ms), not a sixth. `stepper.ts` (`heldStance`)
 does the same for the slides the sim itself asks for: a moment's slide
 between runs is run.
 
-| Measure (real_11, first 10 minutes) | Before | Now |
-| --- | --- | --- |
-| Down in his stance under 0.7 s between spells up, a man-minute | 1.22 | 0.71 |
-| Frames a hand flies past 10 ft/s against his chest, a man-minute | 26.8 | 21.6 |
-| His hips dropping or rising 0.35 ft in 0.1 s, a man-minute | 9.6 | 6.5 |
+| Measure (real_11, first 10 minutes)                              | Before | Now  |
+| ---------------------------------------------------------------- | ------ | ---- |
+| Down in his stance under 0.7 s between spells up, a man-minute   | 1.22   | 0.71 |
+| Frames a hand flies past 10 ft/s against his chest, a man-minute | 26.8   | 21.6 |
+| His hips dropping or rising 0.35 ft in 0.1 s, a man-minute       | 9.6    | 6.5  |
 
 Whole-game tape flags (real_11 + real_22) are the same as before (210):
 this changes how men look, not where they go. Still there: the slide's own
@@ -945,15 +945,15 @@ Now:
   median, not 2.3 ft and snatched onto it (the first try, without this,
   had 202 jolt flags).
 
-| Measure (both games) | Before | Now | Real |
-| --- | --- | --- | --- |
-| On the dribble, pace (median, ft/s) | 4.1 | 4.6 | 6.6 |
-| On the dribble, stood | 18% | 12% | 8% |
-| Stood with the ball, all the time he has it | 32% | 29% | 15% |
-| ... the middle of a touch (not its first 1 s or last 1.5 s) | 24% | 18% | |
-| In his hands after a catch, 0.2 / 0.4 / 0.6 s on (ft/s) | 2.3 / 0.7 / 0.8 | 2.5 / 1.4 / 0.6 | 3.5 / 2.7 / 2.1 |
-| A catch put on the floor: its first second (ft) | 3.2 | 3.5 | 7.1 |
-| Tape flags: lurches, teleports | 133, 16 | 138, 14 | |
+| Measure (both games)                                        | Before          | Now             | Real            |
+| ----------------------------------------------------------- | --------------- | --------------- | --------------- |
+| On the dribble, pace (median, ft/s)                         | 4.1             | 4.6             | 6.6             |
+| On the dribble, stood                                       | 18%             | 12%             | 8%              |
+| Stood with the ball, all the time he has it                 | 32%             | 29%             | 15%             |
+| ... the middle of a touch (not its first 1 s or last 1.5 s) | 24%             | 18%             |                 |
+| In his hands after a catch, 0.2 / 0.4 / 0.6 s on (ft/s)     | 2.3 / 0.7 / 0.8 | 2.5 / 1.4 / 0.6 | 3.5 / 2.7 / 2.1 |
+| A catch put on the floor: its first second (ft)             | 3.2             | 3.5             | 7.1             |
+| Tape flags: lurches, teleports                              | 133, 16         | 138, 14         |                 |
 
 Still short: in his hands after a catch he still stops too soon - most
 catches go straight into something the play lays where it has him (facing
@@ -997,17 +997,17 @@ Now, the new sim only:
   there as it does. A defender with nobody to box out goes in at an easy
   pace if he has the time, not a dash in and stood.
 
-| Measure (real_11 + real_22, whole games) | Real | Before | Now |
-| --- | --- | --- | --- |
-| A shot up: offense stood | 11% | 32% | 22% |
-| A shot up: defense stood | 13% | 41% | 32% |
+| Measure (real_11 + real_22, whole games)     | Real      | Before    | Now       |
+| -------------------------------------------- | --------- | --------- | --------- |
+| A shot up: offense stood                     | 11%       | 32%       | 22%       |
+| A shot up: defense stood                     | 13%       | 41%       | 32%       |
 | ... its first half second, offense / defense | 16% / 13% | 36% / 39% | 34% / 33% |
-| ... after it comes down, offense / defense | 8% / 12% | 34% / 43% | 17% / 32% |
-| Half court, off the ball on offense stood | 17.0% | 28.8% | 24.5% |
-| Half court, the man with the ball stood | 15.2% | 31.9% | 29.7% |
-| Half court, defense stood | 16.6% | 28.6% | 26.4% |
-| Set off from standing, a live minute | 41.5 | 93.7 | 95.4 |
-| Tape flags: lurch, teleport | | 138, 14 | 126, 20 |
+| ... after it comes down, offense / defense   | 8% / 12%  | 34% / 43% | 17% / 32% |
+| Half court, off the ball on offense stood    | 17.0%     | 28.8%     | 24.5%     |
+| Half court, the man with the ball stood      | 15.2%     | 31.9%     | 29.7%     |
+| Half court, defense stood                    | 16.6%     | 28.6%     | 26.4%     |
+| Set off from standing, a live minute         | 41.5      | 93.7      | 95.4      |
+| Tape flags: lurch, teleport                  |           | 138, 14   | 126, 20   |
 
 The teleport flags up from 14 to 20 are plays the director lays faster
 than a body goes (a loose ball picked up, a heave at the buzzer, a swipe
@@ -1049,11 +1049,11 @@ Now, the new sim only:
   other's (more than `SIDE_PAST`, 3 ft, through him): kept on his side
   that long, he would go 12 ft out of his way.
 
-| Measure (real_11 + real_22, whole games) | Before | Now |
-| --- | --- | --- |
-| Tape flags: sharp turns at a run | 12 | 6 |
-| Tape flags: lurch, teleport | 126, 20 | 124, 20 |
-| Kept off a man at over 10 ft/s, times | 28 | 24 |
+| Measure (real_11 + real_22, whole games) | Before  | Now     |
+| ---------------------------------------- | ------- | ------- |
+| Tape flags: sharp turns at a run         | 12      | 6       |
+| Tape flags: lurch, teleport              | 126, 20 | 124, 20 |
+| Kept off a man at over 10 ft/s, times    | 28      | 24      |
 
 Five of the 6 left are runs laid right across each other - a lane runner
 on the break through the man bringing it up, two lanes crossing, five
@@ -1098,15 +1098,15 @@ games' tracking does: the dead ball after a whistle - 8.5% of what was
 counted, everybody stood 56% of it - had made us look 3 to 4 points more
 stood than we were. Both columns are on the new count.
 
-| Measure (real_11 + real_22, whole games) | Before | Now | Real |
-| --- | --- | --- | --- |
-| Off a defensive board, held and passed: stood | 78% | 29% | 16% |
-| ... going as it leaves his hands (ft/s, median) | 0 | 2.5 | 2.9 |
-| Jumper off a catch, stood as it leaves his hands | 47% | 10% | 3% |
-| Jumper off the dribble, stood as it leaves his hands | 53% | 4% | 1% |
-| Man with the ball, half court, stood | 26.0% | 22.5% | 15.2% |
-| Off the ball, defense, stood | 20.6%, 22.3% | 20.2%, 22.3% | 17.0%, 16.6% |
-| Tape flags: lurch, sharp turns, teleport | 124, 6, 20 | 128, 6, 20 | |
+| Measure (real_11 + real_22, whole games)             | Before       | Now          | Real         |
+| ---------------------------------------------------- | ------------ | ------------ | ------------ |
+| Off a defensive board, held and passed: stood        | 78%          | 29%          | 16%          |
+| ... going as it leaves his hands (ft/s, median)      | 0            | 2.5          | 2.9          |
+| Jumper off a catch, stood as it leaves his hands     | 47%          | 10%          | 3%           |
+| Jumper off the dribble, stood as it leaves his hands | 53%          | 4%           | 1%           |
+| Man with the ball, half court, stood                 | 26.0%        | 22.5%        | 15.2%        |
+| Off the ball, defense, stood                         | 20.6%, 22.3% | 20.2%, 22.3% | 17.0%, 16.6% |
+| Tape flags: lurch, sharp turns, teleport             | 124, 6, 20   | 128, 6, 20   |              |
 
 (The lurches more are men off the ball and defenders whose own picks
 came out a little different, not a board or a jumper.)
@@ -1138,17 +1138,17 @@ Now, the new sim only:
   lane); square to the ball and stepping away from it, no quicker than a
   backpedal (3.5 ft/s).
 
-| Measure (real_11 + real_22, whole games) | Before | Now | Real |
-| --- | --- | --- | --- |
-| Everybody, live: stood | 18.9% | 16.0% | 13.1% |
-| Half court, stood: off the ball | 20.2% | 15.7% | 17.0% |
-| ... the man with the ball | 22.5% | 22.6% | 15.2% |
-| ... defense | 22.3% | 19.5% | 16.6% |
-| Set-offs (stood to 4 ft/s within 0.5 s), a live minute | 98.6 | 94.2 | 41.5 |
-| ... with another man's in the same 0.1 s (lockstep) | 44% | 42% | 26% |
-| Back the way he came through a stop, a man-minute | 3.24 | 3.29 | 1.14 |
-| Laid runs shoved apart over 3 ft (keepOff), real_11 / real_22 | 22 / 12 | 20 / 8 | |
-| Tape flags: lurch, sharp turns, teleport, moonwalk | 128, 6, 20, 4 | 128, 16, 25, 5 | |
+| Measure (real_11 + real_22, whole games)                      | Before        | Now            | Real  |
+| ------------------------------------------------------------- | ------------- | -------------- | ----- |
+| Everybody, live: stood                                        | 18.9%         | 16.0%          | 13.1% |
+| Half court, stood: off the ball                               | 20.2%         | 15.7%          | 17.0% |
+| ... the man with the ball                                     | 22.5%         | 22.6%          | 15.2% |
+| ... defense                                                   | 22.3%         | 19.5%          | 16.6% |
+| Set-offs (stood to 4 ft/s within 0.5 s), a live minute        | 98.6          | 94.2           | 41.5  |
+| ... with another man's in the same 0.1 s (lockstep)           | 44%           | 42%            | 26%   |
+| Back the way he came through a stop, a man-minute             | 3.24          | 3.29           | 1.14  |
+| Laid runs shoved apart over 3 ft (keepOff), real_11 / real_22 | 22 / 12       | 20 / 8         |       |
+| Tape flags: lurch, sharp turns, teleport, moonwalk            | 128, 6, 20, 4 | 128, 16, 25, 5 |       |
 
 Standing is where it moved: the off-ball men now stand about as much as
 real ones, and the defense with them. Set-offs and back-the-way-he-came
@@ -1183,15 +1183,15 @@ he is instead - braking gently, no more than 6 ft on - and stands
 any way. Real men off the ball stand long and set off seldom; ours stood
 short and often.
 
-| Measure (off the ball) | Before | Now | Real |
-| --- | --- | --- | --- |
-| Back through a short stop, a live minute: all / working his spot (real_11, whole game) | 12.3 / 6.0 | 10.1 / 3.8 | 6.4 |
-| Set-offs, a live minute (real_11, whole game) | 33.1 | 31.0 | 17.1 |
-| Stood (real_11, whole game) | 12.8% | 13.3% | 13.8% |
-| Stands of 0.2-0.5 s / 2-4 s, a live minute (real_11, whole game) | 22.0 / 1.0 | 17.1 / 1.3 | 16.2 / 2.5 |
-| Back through a short stop, a live minute (4 tapes, at real speed) | 21.6 | 20.7 | |
-| Set-offs, a live minute (4 tapes, at real speed) | 47.8 | 46.8 | |
-| Tape flags, 4 games: lurch, sharp turns, teleport | 199, 18, 32 | 205, 26, 31 | |
+| Measure (off the ball)                                                                 | Before      | Now         | Real       |
+| -------------------------------------------------------------------------------------- | ----------- | ----------- | ---------- |
+| Back through a short stop, a live minute: all / working his spot (real_11, whole game) | 12.3 / 6.0  | 10.1 / 3.8  | 6.4        |
+| Set-offs, a live minute (real_11, whole game)                                          | 33.1        | 31.0        | 17.1       |
+| Stood (real_11, whole game)                                                            | 12.8%       | 13.3%       | 13.8%      |
+| Stands of 0.2-0.5 s / 2-4 s, a live minute (real_11, whole game)                       | 22.0 / 1.0  | 17.1 / 1.3  | 16.2 / 2.5 |
+| Back through a short stop, a live minute (4 tapes, at real speed)                      | 21.6        | 20.7        |            |
+| Set-offs, a live minute (4 tapes, at real speed)                                       | 47.8        | 46.8        |            |
+| Tape flags, 4 games: lurch, sharp turns, teleport                                      | 199, 18, 32 | 205, 26, 31 |            |
 
 (Real: 6 SportVU games, the same measure on both - `dips2`/`standlen`
 style: a set-off is under 1.5 ft/s to over 4 within 0.5 s; "short" is a
@@ -1235,15 +1235,15 @@ Now, the new sim only:
   Before, every man stood 6-9 ft off his man all the way back, and sprinted
   back the other way once the ball came over.
 
-| Measure | Before | Now | Real |
-| --- | --- | --- | --- |
-| Walked into the man in front, within 4 / 3 ft, a minute with the ball (4 tapes) | 4.94 / 1.73 | 4.30 / 1.37 | 1.56 / 1.16 |
-| Moving at the man in front within 3-4 ft, share of moving (4 tapes) | 27% | 21% | 9% |
+| Measure                                                                                     | Before        | Now          | Real        |
+| ------------------------------------------------------------------------------------------- | ------------- | ------------ | ----------- |
+| Walked into the man in front, within 4 / 3 ft, a minute with the ball (4 tapes)             | 4.94 / 1.73   | 4.30 / 1.37  | 1.56 / 1.16 |
+| Moving at the man in front within 3-4 ft, share of moving (4 tapes)                         | 27%           | 21%          | 9%          |
 | Going at the rim with a man within 4 ft: square in front at 6-8 / 8-11 / 11+ ft/s (4 tapes) | 29 / 17 / 12% | 21 / 8 / 10% | 19 / 9 / 4% |
-| Going at the rim over 11 ft/s with a man within 4 ft, share of time with it (4 tapes) | 1.1% | 1.5% | 3.9% |
-| Defenders reversing at speed, a live minute (real_11, whole game) | 4.2 | 2.6 | |
-| Defenders reversing at speed, a live minute (4 tapes, at real speed) | 2.67 | 2.72 | 0.91 |
-| Tape flags, 4 games: lurch, sharp turns, teleport | 205, 26, 31 | 219, 21, 30 | |
+| Going at the rim over 11 ft/s with a man within 4 ft, share of time with it (4 tapes)       | 1.1%          | 1.5%         | 3.9%        |
+| Defenders reversing at speed, a live minute (real_11, whole game)                           | 4.2           | 2.6          |             |
+| Defenders reversing at speed, a live minute (4 tapes, at real speed)                        | 2.67          | 2.72         | 0.91        |
+| Tape flags, 4 games: lurch, sharp turns, teleport                                           | 205, 26, 31   | 219, 21, 30  |             |
 
 (Measures: `walkin`, `drives2`, `revrole` in the session scratch, real =
 the 17 SportVU games; the defender reversal is over 9 ft/s, then over 9
@@ -1279,14 +1279,14 @@ dribble runs, slow:
   toward its end to an 18 ft/s drive's time. He stands with it (his own
   time: sizing his man up) and then goes; he is where it ends when it did.
 
-| Measure | Before | Now | Real |
-| --- | --- | --- | --- |
+| Measure                                                                                                     | Before      | Now         | Real        |
+| ----------------------------------------------------------------------------------------------------------- | ----------- | ----------- | ----------- |
 | Walked into the man in front, not the last 0.7 s with it, within 3 / 4 ft, a minute with the ball (4 tapes) | 1.15 / 2.81 | 0.98 / 2.64 | 1.18 / 1.56 |
-| The same, all of it, within 4 / 5 ft (4 tapes) | 4.30 / 6.11 | 4.24 / 5.61 | 1.56 / |
-| Near shots, within 4 ft (real_11 whole game, raw sim) | 2.04 | 1.79 | |
-| Going at the rim over 11 ft/s with a man within 4 ft, share of time with it (4 tapes) | 1.5% | 1.9% | 3.9% |
-| Holder stood, share of held time (3 tapes) | 25.7% | 26.2% | 15.2% |
-| Tape flags, 4 games: lurch, sharp turns, teleport | 219, 21, 30 | 213, 21, 30 | |
+| The same, all of it, within 4 / 5 ft (4 tapes)                                                              | 4.30 / 6.11 | 4.24 / 5.61 | 1.56 /      |
+| Near shots, within 4 ft (real_11 whole game, raw sim)                                                       | 2.04        | 1.79        |             |
+| Going at the rim over 11 ft/s with a man within 4 ft, share of time with it (4 tapes)                       | 1.5%        | 1.9%        | 3.9%        |
+| Holder stood, share of held time (3 tapes)                                                                  | 25.7%       | 26.2%       | 15.2%       |
+| Tape flags, 4 games: lurch, sharp turns, teleport                                                           | 219, 21, 30 | 213, 21, 30 |             |
 
 (Measures: `walkin2` - `walkin` without the last 0.7 s of each hold -
 `walkinP` near shots, `drives2`, `hstood`, in the session scratch.) What is
@@ -1320,15 +1320,15 @@ Each defense leans a little its own way, drawn for the game: up to half
 as much switching again, or less, with dropping the other way. Nothing of
 the shot that follows goes into it.
 
-| Measure (8 real-sim games, 1,320 ball screens) | Before | Now |
-| --- | --- | --- |
-| After a drop, the handler takes the shot | 82% | 36% |
-| ... after a blitz | 0% | 47% |
-| ... after a hedge / a switch / over the top | 15 / 52 / 55% | 41 / 48 / 49% |
-| Made, by coverage: drop, switch, hedge, blitz, over the top | .38 .47 .49 .48 .68 | .42 .50 .51 .48 .46 |
-| A big on the screener, a smaller man on the ball: drop / switch | 46 / 21% | 64 / 6% |
-| Blitzed: star handlers (65+) / the rest | 16 / 14% | 15 / 6% |
-| All: drop, switch, hedge, blitz, over the top | 41 22 17 14 6% | 40 24 11 7 19% |
+| Measure (8 real-sim games, 1,320 ball screens)                  | Before              | Now                 |
+| --------------------------------------------------------------- | ------------------- | ------------------- |
+| After a drop, the handler takes the shot                        | 82%                 | 36%                 |
+| ... after a blitz                                               | 0%                  | 47%                 |
+| ... after a hedge / a switch / over the top                     | 15 / 52 / 55%       | 41 / 48 / 49%       |
+| Made, by coverage: drop, switch, hedge, blitz, over the top     | .38 .47 .49 .48 .68 | .42 .50 .51 .48 .46 |
+| A big on the screener, a smaller man on the ball: drop / switch | 46 / 21%            | 64 / 6%             |
+| Blitzed: star handlers (65+) / the rest                         | 16 / 14%            | 15 / 6%             |
+| All: drop, switch, hedge, blitz, over the top                   | 41 22 17 14 6%      | 40 24 11 7 19%      |
 
 The defenders already play what is called (the play lays the screener's
 man's runs for it): 4 ft or more deeper than the screen as the handler
@@ -1356,19 +1356,52 @@ the rim side, the man on the ball on his back hip - and ride with him, a
 spot every quarter second, without pulling up at each one, till he gets
 rid of it or 0.8 s is up; then back to their men.
 
-| Blitz, 8 real-sim games | Before | Now |
-| --- | --- | --- |
-| Both within 5.5 ft of him as he comes by the screen | 15% | 48% |
-| ... 0.3 s on / 0.7 s on | 22 / 27% | 53 / 40% |
-| Screener's man 4 ft or more deeper than the screen | 49% | 26% |
-| Two on him at all in the 1.5 s after (4 games) | 62% | 94% |
-| ... for how long, median (4 games) | 0.6 s | 0.9 s |
+| Blitz, 8 real-sim games                             | Before   | Now      |
+| --------------------------------------------------- | -------- | -------- |
+| Both within 5.5 ft of him as he comes by the screen | 15%      | 48%      |
+| ... 0.3 s on / 0.7 s on                             | 22 / 27% | 53 / 40% |
+| Screener's man 4 ft or more deeper than the screen  | 49%      | 26%      |
+| Two on him at all in the 1.5 s after (4 games)      | 62%      | 94%      |
+| ... for how long, median (4 games)                  | 0.6 s    | 0.9 s    |
 
 Tape, the same 4 games: on the four men in a blitz, through it, 2 flags
 in 35 blitzes (two quick turns riding him) against 1 in 37. Over the
 games, all flags 291 against 258 - jerky speed-ups 199 against 166, as
 master had them before 658 (199): the count swings that much with which
 plays the games run, none of it near a blitz.
+
+## Clear of the ball (bringing it up)
+
+Watching the game, the man bringing it up the floor kept having a teammate
+at his elbow: running up beside him, or coming up from behind and by him
+at his shoulder. Over 4 real games, on the move in his own half, the
+nearest of his teammates is 16 ft off him, median - under 8 ft one time
+in eight, under 5 about one in forty. Ours: 8 ft, median; under 5 one
+time in six. Most of those were the play's runs up the floor laid without
+the ball's in mind - the lanes (`fillLanes` in `director.ts`, three
+quarters of them), and the man who threw it in or threw the outlet going
+straight to his spot behind it, faster than it is dribbled.
+
+`clear.ts`, last of the passes over the play's runs before they are
+stepped: a run of a teammate's that comes nearer the man bringing it up
+(at least `UP_FROM`, 32 ft, from the rim) than it started, going the
+ball's way, is bent round him - one bend, out in the middle of the run,
+to `CLEAR` (12 ft) off him as far as a turn of no more than 45 degrees
+takes him, on the side he is on; the same time to get there. Not out into
+another teammate's way, and not a man the ball is going to.
+
+| Measure (real_11 + real_22, whole games; holder on the move 47+ ft from his rim) | Before        | Now           | Real (4 games) |
+| -------------------------------------------------------------------------------- | ------------- | ------------- | -------------- |
+| Nearest teammate, median (ft)                                                    | 8.2           | 9.2           | 15.7           |
+| ... under 5 ft / under 8 ft, share of the time                                   | 16.9% / 47.7% | 10.4% / 37.1% | 2.7% / 12.4%   |
+| A teammate within 5 ft for a second or more, dribbling up (real_11)              | 60            | 41            |                |
+| Tape flags, both games: lurch, sharp turns, teleport                             | 120, 17, 21   | 119, 13, 22   |                |
+
+What is left is the shape of the break itself: real teammates are mostly
+already ahead, spread across the floor, by the time the ball is brought
+up; ours run up level with it in lanes nearer the ball's, and the man
+with it often dribbles slower than his laid run (the bend reads where the
+play has him, not where he ends up).
 
 ## Natural and smooth (before step 8)
 
@@ -1414,16 +1447,16 @@ What changed:
 5. Walking, a foot down half a step out in front of him, as running.
 6. His steps kept 2.5 s ahead a step at a time, as the game plays.
 
-| Measure (whole game, new sim) | Before | Now | Old sim | Real |
-| --- | --- | --- | --- | --- |
-| Defender off the ball in his stance: stood | 81% | 10% | - | up on his feet |
-| ... moving slowly | 89% | 18% | - | |
-| ... moving | 43% | 12% | - | |
-| Thighs apart at most (p90, deg): walking 4-7 ft/s | 93 | 67 | 53 | 40-45 |
-| ... jogging 7-11 ft/s | 97 | 60 | 61 | 55-65 |
-| ... running 11-16 ft/s | 119 | 77 | 71 | 70-80 |
-| ... sprinting | 141 | 94 | 99 | 90-100 |
-| Hips at their lowest running (p10, of stood) | 0.56 | 0.65 | 0.74 | about 0.9 |
+| Measure (whole game, new sim)                     | Before | Now  | Old sim | Real           |
+| ------------------------------------------------- | ------ | ---- | ------- | -------------- |
+| Defender off the ball in his stance: stood        | 81%    | 10%  | -       | up on his feet |
+| ... moving slowly                                 | 89%    | 18%  | -       |                |
+| ... moving                                        | 43%    | 12%  | -       |                |
+| Thighs apart at most (p90, deg): walking 4-7 ft/s | 93     | 67   | 53      | 40-45          |
+| ... jogging 7-11 ft/s                             | 97     | 60   | 61      | 55-65          |
+| ... running 11-16 ft/s                            | 119    | 77   | 71      | 70-80          |
+| ... sprinting                                     | 141    | 94   | 99      | 90-100         |
+| Hips at their lowest running (p10, of stood)      | 0.56   | 0.65 | 0.74    | about 0.9      |
 
 A frame's work with the new sim on is the old one's: as many new player
 pictures a frame (0.80 a man, against 0.84), and its own part (his steps,
