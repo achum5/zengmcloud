@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 731,
+		date: "2026-11-29",
+		text: "3D game: a jogging or running player's knee no longer flicks forward the moment each foot leaves the floor; the push-off rolls off the toes smoothly.",
+	},
+	{
 		n: 730,
 		date: "2026-11-29",
 		text: "3D game: with 3D Frame Rate on, only the frame rate and the Copy log button show over the game. Everything else it measures goes into the copied log.",

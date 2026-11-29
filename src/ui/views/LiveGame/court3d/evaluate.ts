@@ -5277,17 +5277,16 @@ export const evalPlayer = (
 				const running = RUN_GAITS.has(st.anim);
 				st = {
 					...st,
-					// (A foot swinging through, mid-swing, his stride's own - and one
-					// down, running, up onto its toes only as far as a runner's.)
-					feet: st.feet!.map((f) =>
-						f.down
-							? running
-								? { ...f, roll: f.roll * RUN_ROLL }
-								: f
-							: f.swing === undefined || f.air || !f.stride
-								? f
-								: { ...f, w: f.w * (1 - ownSwing(f.swing)), on: f.w },
-					) as [FootHere, FootHere],
+					// (A foot swinging through, mid-swing, his stride's own - and,
+					// running, up onto its toes only as far as a runner's: down,
+					// and still as it comes up off the floor, not flicked on over
+					// its toes the moment it is up.)
+					feet: st.feet!.map((f) => {
+						const g = running ? { ...f, roll: f.roll * RUN_ROLL } : f;
+						return f.down || f.swing === undefined || f.air || !f.stride
+							? g
+							: { ...g, w: f.w * (1 - ownSwing(f.swing)), on: f.w };
+					}) as [FootHere, FootHere],
 					phase: feet.phase ?? st.phase,
 				};
 			}
