@@ -5308,6 +5308,13 @@ export const evalPlayer = (
 				)
 			: undefined;
 		if (mv) {
+			// (His eyes where they were, on the ball or the way he goes:
+			// his head turned back for his shoulders turned as the captured
+			// man's were, and for his hips drawn round off his path.)
+			const look =
+				(st.look ?? 0) -
+				(mv.off.yaw * 180) / Math.PI +
+				trunkOf(mv.j).twist * mv.w;
 			st = {
 				...st,
 				// (Drawn where the captured man's steps take him - see
@@ -5315,6 +5322,7 @@ export const evalPlayer = (
 				x: st.x + mv.off.x,
 				y: st.y + mv.off.y,
 				yaw: st.yaw + mv.off.yaw,
+				look: Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look)),
 				moved: mv,
 				z: st.z * (1 - mv.w),
 			};
@@ -8902,6 +8910,9 @@ export const poseOf = (st: PlayerState): Posed => {
 			y: st.y,
 			yaw: st.yaw,
 			arms: st.dribble !== undefined,
+			...(st.arm && st.arm.w > 0
+				? { arm: { hand: st.arm.hand, w: st.arm.w } }
+				: {}),
 		},
 	};
 };

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 701,
+		date: "2026-11-29",
+		text: "3D game, Real movement (Global Settings > 3D Movement): players moving the real way now keep their eyes on the ball as their shoulders turn, and their arms still do what the play says - a hand on the man they guard, pointing, calling for the ball.",
+	},
+	{
 		n: 700,
 		date: "2026-11-29",
 		text: "3D game, Real movement (Global Settings > 3D Movement): the man dribbling the ball now moves like a real ball handler too, low in his stance with real footwork, his hand still meeting the ball on every bounce.",

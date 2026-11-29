@@ -14190,8 +14190,9 @@ export type Posed = Pose & {
 	// Real movement on him (see moves/): a captured man's, as much of him as
 	// `w` says, and where he is on the floor - his feet held where they come
 	// down (see plant.ts).
-	// (And his own arms on it - dribbling, his hand on the beat of the ball.)
-	moved?: Moved & OnFloor & { arms?: boolean };
+	// (And his own arms on it - dribbling, his hand on the beat of the ball -
+	// or the one arm saying something, as far into it as it is.)
+	moved?: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } };
 };
 // (Sunk at the hips no further than this, feet, to reach a foot planned
 // further out than his legs go.)
@@ -14542,7 +14543,7 @@ const armsOnto = (from: Skeleton, to: Skeleton): Skeleton => {
 const movedSkeleton = (
 	b: Body,
 	q: Posed,
-	m: Moved & OnFloor & { arms?: boolean },
+	m: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } },
 ): Skeleton => {
 	const held = heldFeet(
 		m.lib,
@@ -14554,8 +14555,17 @@ const movedSkeleton = (
 		m.k,
 	);
 	const own =
-		m.w < 1 || m.arms ? skeleton(b, { ...q, moved: undefined }) : undefined;
-	const sk = m.arms ? armsOnto(own!, held) : held;
+		m.w < 1 || m.arms || m.arm
+			? skeleton(b, { ...q, moved: undefined })
+			: undefined;
+	let sk = m.arms ? armsOnto(own!, held) : held;
+	// (An arm saying something - on his man, pointing, calling for it - his
+	// own, as far into it as it is.)
+	if (m.arm && !m.arms) {
+		const side = m.arm.hand === "R" ? "armR" : "armL";
+		const on = armsOnto(own!, held);
+		sk = { ...sk, [side]: mixLimb(sk[side], on[side], m.arm.w) };
+	}
 	if (!own || m.w >= 1) {
 		return sk;
 	}
