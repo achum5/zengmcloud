@@ -79,6 +79,33 @@ def _holder(F, reach=3.0, keep=3):
     return hold
 
 
+def _attacked(F, offteam, mx):
+    # The rim each team goes at - one end for a half, not the end its five
+    # happen to stand in (on the way up the floor, that is the other one):
+    # from the frames with its five well inside one end, most of them within
+    # ten minutes either way (the ends change at half time).
+    side = (mx > 47).astype(int)
+    vote = np.where(np.abs(mx - 47) > 20, side, -1)
+    out = side.copy()
+    t = F["t"]
+    for tm in np.unique(offteam):
+        if tm <= 0:
+            continue
+        idx = np.nonzero(offteam == tm)[0]
+        vi = idx[vote[idx] >= 0]
+        if len(vi) == 0:
+            continue
+        order = np.argsort(t[vi])
+        vt = t[vi][order]
+        cs = np.concatenate([[0], np.cumsum(vote[vi][order])])
+        a = np.searchsorted(vt, t[idx] - 600)
+        b = np.searchsorted(vt, t[idx] + 600)
+        has = b > a
+        share = (cs[b] - cs[a]) / np.maximum(1, b - a)
+        out[idx[has]] = (share[has] > 0.5).astype(int)
+    return HOOPS[out]
+
+
 def from_sportvu(path):
     q, ms, gc, ball, team, pid, xy, names, label = _sportvu_moments(path)
     n = len(ms)
@@ -128,7 +155,8 @@ def from_sportvu(path):
     with warnings.catch_warnings():
         # (Nobody on offense yet: the left rim, as good as any.)
         warnings.simplefilter("ignore", RuntimeWarning)
-        F["hoop"] = HOOPS[(np.nanmean(ox, 1) > 47).astype(int)]
+        mx = np.nanmean(ox, 1)
+    F["hoop"] = _attacked(F, offteam, mx)
     F["live"] &= offteam > 0
     F["names"] = names
     F["game"] = label

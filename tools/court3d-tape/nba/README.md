@@ -36,6 +36,12 @@ Only live play counts: the clock running (real), or shown at real speed with
 the ball in play (3D). Both are taken to 10 frames a second and smoothed over
 three frames before speeds are worked out.
 
+The rim the offense goes at (real) is each team's end for the half, from the
+frames with its five well inside one end - not the end its five happen to
+stand in, which on the way up the floor is the wrong one (a quarter of the
+frames; fixed 2026-11-29, after `targets.json` was measured: its numbers away
+from the half court read the old way).
+
 What is measured:
 
 - **Moving.** Speed (average, standing still, over 15 ft/s, top), by role (the
