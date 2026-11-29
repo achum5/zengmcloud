@@ -1019,6 +1019,10 @@ export type GameAttributesLeague = {
 	// The national networks' score bugs: the night's biggest game is theirs
 	// (see NationalBroadcast).
 	nationalBroadcasts: NationalBroadcast[];
+	// Which list of them Real Team Info last put on (a fingerprint of it, ""
+	// none): a new season puts the file's on only when it has changed, so
+	// networks the league imported itself stay till then.
+	realNationalPutOn: string;
 	aiTradesFactor: number;
 	// CPU teams run by the new front office (docs/realistic-front-offices.md)
 	// instead of stock's. Basketball only.
@@ -2891,9 +2895,8 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	?
-			| Exclude<Options[Key], undefined>
-			| (undefined extends Options[Key] ? Default : never)
+	? | Exclude<Options[Key], undefined>
+		| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<

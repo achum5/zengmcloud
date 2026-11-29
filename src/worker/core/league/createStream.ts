@@ -84,7 +84,11 @@ import {
 import { getNumPlayersTradedAwayNormalized } from "../player/getNumPlayersTradedAwayNormalized.ts";
 import { applyRealTeamInfo } from "../../../common/applyRealTeamInfo.ts";
 import { realTeamLooks } from "../../../common/realTeamLooks.ts";
-import { applyRealTeamLooks } from "../../util/courtPictures.ts";
+import {
+	applyRealNational,
+	applyRealTeamLooks,
+} from "../../util/courtPictures.ts";
+import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { last } from "../../../common/utils.ts";
 import { newLeagueGodModeLimits } from "../../util/newLeagueGodModeLimits.ts";
 import { choice, shuffle } from "../../../common/random.ts";
@@ -2003,6 +2007,10 @@ const afterDBStream = async ({
 				realTeamLooks(realTeamInfo, t.srID, gameAttributes.season),
 			);
 		}
+		// And the national networks it lists (see applyRealNational).
+		await applyRealNational(await getMetaAttribute("realNational"), (x) =>
+			league.setGameAttributes(x),
+		);
 	}
 
 	await finalizeActivePlayers({

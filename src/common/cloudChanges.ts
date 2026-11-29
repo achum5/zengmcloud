@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 698,
+		date: "2026-11-29",
+		text: "Real players leagues: the Team Info file in Global Settings > Real Data can now carry the national TV networks and their score bugs for every era. A new real players league gets them automatically, and each new season picks them up again if the file's list has changed.",
+	},
+	{
 		n: 697,
 		date: "2026-11-29",
 		text: "3D game: everyone now gets the faster drawing on your device's graphics chip and the new arena, so the 3D Drawing and 3D Arena switches are gone from Global Settings. A device that can't draw it that way keeps the old look. To see the frame rate, turn on 3D Frame Rate there.",

@@ -6,6 +6,7 @@ import type {
 } from "@dumbmatter/idb";
 import type {
 	League,
+	NationalBroadcast,
 	Options,
 	RealPlayerPhotos,
 	RealTeamInfo,
@@ -25,6 +26,9 @@ export type MetaAttributes = {
 	options: Partial<Options>;
 	realPlayerPhotos: RealPlayerPhotos;
 	realTeamInfo: RealTeamInfo;
+	// The national networks the Real Team Info file listed (see
+	// realNationalSchema).
+	realNational: NationalBroadcast[];
 	// The newest "what's changed" entry this device has shown (see
 	// checkCloudChanges), and its name in a synced room.
 	lastCloudChange: number;

@@ -2,10 +2,12 @@ import * as z from "zod";
 import type {
 	CourtStyle,
 	JerseySkinIds,
+	NationalBroadcast,
 	RealTeamInfo,
 	ScoreBugStyle,
 } from "./types.ts";
 import { checkCourt, courtURLs } from "./courtFile.ts";
+import { parseNationalBroadcasts } from "./nationalBroadcasts.ts";
 import { parseScoreBug } from "./scoreBug.ts";
 
 // A TEAM'S LOOK FOR A SEASON, FROM REAL TEAM INFO: its 3D uniforms (the home
@@ -61,6 +63,22 @@ export const realCourtSchema = z
 		return court;
 	});
 
+// What is wrong with a score bug's pictures and fonts, if anything.
+const bugURLProblem = (bug: ScoreBugStyle) => {
+	const urls = [
+		...(bug.image === undefined ? [] : [{ url: bug.image, font: false }]),
+		...bug.pieces.flatMap((p) =>
+			p.image === undefined ? [] : [{ url: p.image, font: false }],
+		),
+		...(bug.fonts ?? []).map((f) => ({ url: f.src, font: true })),
+	];
+	for (const { url, font } of urls) {
+		if (!isPicture(url, font ? FONT : IMAGE)) {
+			return `a ${font ? "font" : "picture"} ${PICTURE_PROBLEM}.`;
+		}
+	}
+};
+
 export const realScoreBugSchema = z
 	.unknown()
 	.transform((value, ctx): ScoreBugStyle => {
@@ -69,24 +87,61 @@ export const realScoreBugSchema = z
 			ctx.addIssue({ code: "custom", message: `scoreBug: ${bug}` });
 			return z.NEVER;
 		}
-		const urls = [
-			...(bug.image === undefined ? [] : [{ url: bug.image, font: false }]),
-			...bug.pieces.flatMap((p) =>
-				p.image === undefined ? [] : [{ url: p.image, font: false }],
-			),
-			...(bug.fonts ?? []).map((f) => ({ url: f.src, font: true })),
-		];
-		for (const { url, font } of urls) {
-			if (!isPicture(url, font ? FONT : IMAGE)) {
+		const problem = bugURLProblem(bug);
+		if (problem !== undefined) {
+			ctx.addIssue({ code: "custom", message: `scoreBug: ${problem}` });
+			return z.NEVER;
+		}
+		return bug;
+	});
+
+// THE NATIONAL NETWORKS a Real Team Info file can list beside its teams, as
+// "national" (as in a team looks file - see NationalBroadcast): put on in
+// every real players league, each look's seasons (from/to) picking a year's
+// (see applyRealNational in worker/util/courtPictures.ts).
+export const realNationalSchema = z
+	.unknown()
+	.transform((value, ctx): NationalBroadcast[] => {
+		const networks = parseNationalBroadcasts(value);
+		if (typeof networks === "string") {
+			ctx.addIssue({ code: "custom", message: `national: ${networks}` });
+			return z.NEVER;
+		}
+		for (const n of networks) {
+			const problem =
+				bugURLProblem(n.scoreBug) ??
+				([n.logo, n.logoDark].some(
+					(logo) => logo !== undefined && !isPicture(logo, IMAGE),
+				)
+					? `a logo ${PICTURE_PROBLEM}.`
+					: undefined);
+			if (problem !== undefined) {
 				ctx.addIssue({
 					code: "custom",
-					message: `scoreBug: a ${font ? "font" : "picture"} ${PICTURE_PROBLEM}.`,
+					message: `national: ${n.network}: ${problem}`,
 				});
 				return z.NEVER;
 			}
 		}
-		return bug;
+		return networks;
 	});
+
+// A Real Team Info file's teams, and its national networks apart (or
+// undefined: none listed).
+export const splitRealTeamInfo = (
+	raw: unknown,
+): { teams: unknown; national: unknown } => {
+	if (
+		typeof raw !== "object" ||
+		raw === null ||
+		Array.isArray(raw) ||
+		!Object.hasOwn(raw, "national")
+	) {
+		return { teams: raw, national: undefined };
+	}
+	const { national, ...teams } = raw as Record<string, unknown>;
+	return { teams, national };
+};
 
 export type RealTeamLooks = {
 	jerseySkins?: JerseySkinIds;

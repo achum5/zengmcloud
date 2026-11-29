@@ -6,6 +6,7 @@ import type {
 	CourtStyle,
 	CourtVersionName,
 	JerseySkinIds,
+	NationalBroadcast,
 	ScoreBugStyle,
 	StadiumLook,
 	Team,
@@ -506,4 +507,60 @@ export const applyRealTeamLooks = async (
 		await prunePictures(before);
 	}
 	return changed;
+};
+
+// THE NATIONAL NETWORKS REAL TEAM INFO LISTS (see realNationalSchema) put on
+// in place of the league's, as applyRealTeamLooks does a team's look: the
+// pictures and fonts written into them kept in the league (a link is its own
+// picture), and those no longer used let go. Not when they are the very list
+// it last put on (realNationalPutOn), so networks the league imported itself
+// since stay until the file's list changes. A network whose pictures can't
+// be kept is left out. Whether anything changed.
+export const applyRealNational = async (
+	national: NationalBroadcast[] | undefined,
+	save: (attributes: {
+		nationalBroadcasts: NationalBroadcast[];
+		realNationalPutOn: string;
+	}) => Promise<unknown>,
+): Promise<boolean> => {
+	if (!national) {
+		return false;
+	}
+	const digest = await crypto.subtle.digest(
+		"SHA-256",
+		new TextEncoder().encode(JSON.stringify(national)),
+	);
+	const putOn = Array.from(new Uint8Array(digest).slice(0, 10), (b) =>
+		b.toString(16).padStart(2, "0"),
+	).join("");
+	if (putOn === g.get("realNationalPutOn")) {
+		return false;
+	}
+	const keep = async (url: string, types?: RegExp) =>
+		url.startsWith("data:") ? `${PIC}${await storePicture(url, types)}` : url;
+	const networks: NationalBroadcast[] = [];
+	for (const n of national) {
+		try {
+			const scoreBug = await mapScoreBugURLs(n.scoreBug, (url) =>
+				keep(url, url.startsWith("data:font/") ? FONT_TYPES : undefined),
+			);
+			const logo = n.logo === undefined ? undefined : await keep(n.logo);
+			const logoDark =
+				n.logoDark === undefined ? undefined : await keep(n.logoDark);
+			networks.push({
+				...n,
+				...(logo !== undefined ? { logo } : {}),
+				...(logoDark !== undefined ? { logoDark } : {}),
+				scoreBug,
+			});
+		} catch (error) {
+			console.error(error);
+		}
+	}
+	const before = (g.get("nationalBroadcasts") ?? []).flatMap(
+		nationalPictureIds,
+	);
+	await save({ nationalBroadcasts: networks, realNationalPutOn: putOn });
+	await prunePictures(before);
+	return true;
 };

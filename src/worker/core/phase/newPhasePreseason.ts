@@ -44,7 +44,10 @@ import { genCollegeRecruits } from "../college/offseason.ts";
 import { getTeamInfoCache } from "../team/getTeamInfoCache.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { realTeamLooks } from "../../../common/realTeamLooks.ts";
-import { applyRealTeamLooks } from "../../util/courtPictures.ts";
+import {
+	applyRealNational,
+	applyRealTeamLooks,
+} from "../../util/courtPictures.ts";
 import {
 	addContract,
 	createContract,
@@ -215,6 +218,14 @@ const newPhasePreseason = async (
 		"Golden State": "San Francisco",
 		Brooklyn: "New York",
 	};
+
+	// A real players league's national networks: those Real Team Info lists,
+	// if it lists a new set (see applyRealNational).
+	if (realTeamInfo && teams.some((t) => t.srID && realTeamInfo[t.srID])) {
+		await applyRealNational(await getMetaAttribute("realNational"), (x) =>
+			league.setGameAttributes(x),
+		);
+	}
 
 	let updatedTeams = false;
 	let scoutingLevel: number | undefined;

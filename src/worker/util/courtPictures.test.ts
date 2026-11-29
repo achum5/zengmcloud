@@ -6,6 +6,7 @@ import { team } from "../core/index.ts";
 import { changeTracker } from "../db/changeTracker.ts";
 import {
 	PIC,
+	applyRealNational,
 	applyRealTeamLooks,
 	courtPictureIds,
 	decalsForGame,
@@ -385,5 +386,70 @@ describe("court pictures", () => {
 		assert.deepStrictEqual(t.jerseySkins, {
 			home: "https://example.com/home.png",
 		});
+	});
+
+	test("real national networks put on: written-in pictures kept, links as they are, the same list not again", async () => {
+		await setup();
+		const old = await storePicture(PNG(9));
+		g.setWithoutSavingToDB("nationalBroadcasts", [
+			{
+				network: "Own",
+				scoreBug: {
+					width: 100,
+					height: 20,
+					image: `${PIC}${old}`,
+					pieces: [{ show: "clock", x: 0, y: 0, w: 5, h: 5 }],
+				},
+			},
+		]);
+		const font = `data:font/woff2;base64,${"E".repeat(40)}`;
+		const national = [
+			{
+				network: "CBS",
+				from: 1974,
+				to: 1977,
+				logo: PNG(10),
+				scoreBug: {
+					width: 100,
+					height: 20,
+					image: "https://example.com/cbs.png",
+					fonts: [{ name: "Russo One", src: font }],
+					pieces: [{ show: "clock" as const, x: 0, y: 0, w: 5, h: 5 }],
+				},
+			},
+		];
+		const saved: unknown[] = [];
+		const save = async (x: Record<string, unknown>) => {
+			saved.push(x);
+			for (const [key, value] of Object.entries(x)) {
+				g.setWithoutSavingToDB(key as any, value as any);
+			}
+		};
+		assert.isTrue(await applyRealNational(national, save));
+		const [n] = g.get("nationalBroadcasts");
+		assert.strictEqual(n?.network, "CBS");
+		assert.strictEqual(n?.to, 1977);
+		assert.strictEqual(n?.scoreBug.image, "https://example.com/cbs.png");
+		assert.ok(n?.scoreBug.fonts?.[0]?.src.startsWith(PIC));
+		assert.strictEqual(
+			(await resolveScoreBug(n!.scoreBug))?.fonts?.[0]?.src,
+			font,
+		);
+		assert.ok(n?.logo?.startsWith(PIC));
+		assert.notStrictEqual(g.get("realNationalPutOn"), "");
+		assert.strictEqual(await idb.cache.jerseySkins.get(old), undefined);
+
+		// The same list again: left alone, networks imported since kept.
+		g.setWithoutSavingToDB("nationalBroadcasts", []);
+		assert.isFalse(await applyRealNational(national, save));
+		assert.deepStrictEqual(g.get("nationalBroadcasts"), []);
+		assert.strictEqual(saved.length, 1);
+		// A changed one: put on.
+		assert.isTrue(
+			await applyRealNational([{ ...national[0]!, to: 1978 }], save),
+		);
+		assert.strictEqual(g.get("nationalBroadcasts")[0]?.to, 1978);
+		// None listed: nothing.
+		assert.isFalse(await applyRealNational(undefined, save));
 	});
 });

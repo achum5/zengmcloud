@@ -1,5 +1,9 @@
 import { assert, describe, test } from "vitest";
-import { realTeamLooks } from "./realTeamLooks.ts";
+import {
+	realNationalSchema,
+	realTeamLooks,
+	splitRealTeamInfo,
+} from "./realTeamLooks.ts";
 import { realTeamInfoSchema } from "./types.ts";
 
 // A team's real look, season by season, from Real Team Info: checked when
@@ -94,5 +98,49 @@ describe("Real Team Info looks", () => {
 		);
 		assert.strictEqual(realTeamLooks(info, "NYK", 1980), undefined);
 		assert.strictEqual(realTeamLooks(info, undefined, 1980), undefined);
+	});
+
+	test("national networks beside the teams: kept apart, their pictures links or written in", () => {
+		const raw = {
+			BOS: { region: "Boston" },
+			national: [
+				{
+					network: "CBS",
+					from: 1974,
+					to: 1977,
+					nights: ["Sun"],
+					scoreBug: {
+						...BUG,
+						fonts: [{ name: "Russo One", src: "https://example.com/r.woff2" }],
+					},
+				},
+			],
+		};
+		const { teams, national } = splitRealTeamInfo(raw);
+		assert.deepStrictEqual(teams, { BOS: { region: "Boston" } });
+		assert.isTrue(parse(teams).success);
+		const networks = realNationalSchema.safeParse(national);
+		assert.isTrue(networks.success);
+		assert.strictEqual(networks.data?.[0]?.to, 1977);
+		// (Not a team, so the whole file isn't one.)
+		assert.isFalse(parse(raw).success);
+
+		// No networks listed: the file as it was.
+		assert.deepStrictEqual(splitRealTeamInfo({ BOS: {} }), {
+			teams: { BOS: {} },
+			national: undefined,
+		});
+
+		const bad = realNationalSchema.safeParse([
+			{ network: "CBS", scoreBug: { ...BUG, image: "pic:abc" } },
+		]);
+		assert.isFalse(bad.success);
+		assert.include(bad.error?.issues[0]?.message, "CBS");
+		assert.isFalse(realNationalSchema.safeParse({ network: "CBS" }).success);
+		assert.isFalse(
+			realNationalSchema.safeParse([
+				{ network: "ABC", logo: "logo.png", scoreBug: BUG },
+			]).success,
+		);
 	});
 });

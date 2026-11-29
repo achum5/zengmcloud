@@ -14,6 +14,8 @@ export default defineView({
 			const realPlayerPhotos: unknown =
 				await attributesStore.get("realPlayerPhotos");
 			const realTeamInfo: unknown = await attributesStore.get("realTeamInfo");
+			// (The national networks it listed, back beside its teams.)
+			const realNational: unknown = await attributesStore.get("realNational");
 
 			return {
 				realPlayerPhotos:
@@ -23,7 +25,13 @@ export default defineView({
 				realTeamInfo:
 					realTeamInfo === undefined
 						? ""
-						: JSON.stringify(realTeamInfo, null, 2),
+						: JSON.stringify(
+								realNational === undefined
+									? realTeamInfo
+									: { ...(realTeamInfo as object), national: realNational },
+								null,
+								2,
+							),
 				units: options.units,
 				fullNames: !!options.fullNames,
 				phaseChangeRedirects: options.phaseChangeRedirects,
