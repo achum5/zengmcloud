@@ -279,6 +279,18 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 	return sc;
 };
 
+// The card let go of, the page done with it: everything on it - the men,
+// the floor, the bowl and its boards, every picture - freed now, not
+// whenever the browser gets round to collecting the canvas. A phone kept a
+// game's worth of it on into the next game watched.
+export const dropGpu = (sc: GpuScene) => {
+	try {
+		sc.gl.getExtension("WEBGL_lose_context")?.loseContext();
+	} catch {
+		// Let go of with the canvas, then.
+	}
+};
+
 const flatQuad = (
 	sc: Scene,
 	x0: number,

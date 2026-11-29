@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 722,
+		date: "2026-11-29",
+		text: "3D game: leaving a game now frees the memory its picture used right away, instead of carrying it into the next game you watch.",
+	},
+	{
 		n: 721,
 		date: "2026-11-29",
 		text: 'Daily Schedule: playoff games still to be played show where their series stands on the tag at the top of the card, like finished games do: "Game 3 · CLE leads 2-0", "Game 5 · Series tied 2-2", or just "Game 1".',

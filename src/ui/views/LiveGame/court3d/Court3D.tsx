@@ -87,7 +87,7 @@ import { makeJumbotron } from "./jumbotron.ts";
 import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
-import { gpuScene, prepGpu } from "./gpu/scene.ts";
+import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
 import { benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
@@ -435,7 +435,21 @@ const Court3D = ({
 	const cutSeen = useRef(-1);
 	const onStagedRef = useRef(onStaged);
 	onStagedRef.current = onStaged;
-	const { lid, gender } = useLocal(["lid", "gender"]);
+	const { lid, gender, mpSyncUpload } = useLocal([
+		"lid",
+		"gender",
+		"mpSyncUpload",
+	]);
+	// (Into the log: the device uploading to the league while the game is on
+	// - its work shares the phone with the court's.)
+	const uploading = mpSyncUpload !== undefined;
+	const wasUploading = useRef(false);
+	useEffect(() => {
+		if (uploading !== wasUploading.current) {
+			wasUploading.current = uploading;
+			logLine(uploading ? "uploading to the league" : "upload done");
+		}
+	}, [uploading]);
 	const gid: number | undefined = boxScore?.gid;
 	const season: number | undefined = boxScore?.season;
 	// A saved replay remembers how everyone looked that night.
@@ -1731,6 +1745,7 @@ const Court3D = ({
 		// gpu/setting.ts) and has one - and the frame rate over it.
 		const drawn = gpuHere();
 		let gpu = drawn && gpuRef.current ? gpuScene(gpuRef.current) : undefined;
+		const gpuMade = gpu;
 		if (drawn && !gpu) {
 			logLine("no graphics card fit to draw on: today's drawing");
 		}
@@ -2474,6 +2489,9 @@ const Court3D = ({
 			stop();
 			releaseSprites(sprites);
 			farm?.stop();
+			if (gpuMade) {
+				dropGpu(gpuMade);
+			}
 		};
 	}, [bugRefs]);
 
