@@ -2320,6 +2320,14 @@ const Court3D = ({
 					tick(now, draw, still);
 				}
 				const next = now + FRAME_MS;
+				// (Under test, in the frame itself: what the card is to draw
+				// sent on its way first.)
+				if (step?.flush) {
+					gpu?.gl.flush();
+					ahead = { at: next };
+					tick(next, true, still, true);
+					return;
+				}
 				aheadNext = setTimeout(() => {
 					ahead = { at: next };
 					tick(next, true, still, true);

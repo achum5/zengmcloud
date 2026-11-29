@@ -1,15 +1,16 @@
 // THE CARD PUT TO THE TEST, a tap on the frame rate meter away (see
-// meter.ts): the picture drawn a few seconds each way - all of it, each
-// frame waited for; then not waited for, the page's work on each frame in
-// the frame itself, and worked out ahead, just after the frame before (see
-// Court3D.tsx) - and the card's time on a whole frame (the middle one of
-// each way; not waited for, the page's own in the frame) and frames a
-// second told. What costs the card what, on the device in hand. (The other
-// ways - the men each a coarser body, the page kept busy a few ms in each
-// frame or just after it, a quarter of its pixels, no men, without the
-// men's shadows, their reflections, their edges, with plain paint on them,
-// each man's whole body, the page drawing the baskets as it did - there for
-// when they are wanted again.)
+// meter.ts): the picture drawn a few seconds each way, the frames not
+// waited for - the page's work on each in the frame itself, worked out
+// ahead just after the frame before (see Court3D.tsx), or ahead in the
+// frame itself once what the card is to draw is sent on its way; and so,
+// without the men, without the page's sheet and what is drawn over it, at
+// a quarter of the pixels - and the page's time in each frame (the middle
+// one of each way) and frames a second told. What holds the frames back,
+// on the device in hand. (The other ways - each frame waited for, the men
+// each a coarser body, the page kept busy a few ms in each frame or just
+// after it, without the men's shadows, their reflections, their edges,
+// with plain paint on them, each man's whole body, the page drawing the
+// baskets as it did - there for when they are wanted again.)
 
 // What is left out (or cut down) of the picture, each way.
 export type BenchCut =
@@ -24,20 +25,25 @@ export type BenchCut =
 	| "oldSheet"
 	| "coarse";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
-// worked out ahead. `busy`: the page kept busy BUSY_MS in each frame, or
-// just after it.)
+// worked out ahead - `flush`: in the frame itself, once what the card is
+// to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
+// each frame, or just after it.)
 type BenchStep = {
 	name: string;
 	cut?: BenchCut;
 	free?: true;
 	ahead?: true;
+	flush?: true;
 	busy?: "in" | "after";
 };
 export const BENCH_STEPS: readonly BenchStep[] = [
-	{ name: "all" },
 	{ name: "unwaited", free: true },
 	{ name: "ahead", free: true, ahead: true },
-	{ name: "all", cut: undefined },
+	{ name: "ahead in frame", free: true, ahead: true, flush: true },
+	{ name: "ahead, no men", free: true, ahead: true, cut: "men" },
+	{ name: "ahead, no sheet", free: true, ahead: true, cut: "sheet" },
+	{ name: "ahead, 1/4 px", free: true, ahead: true, cut: "pixels" },
+	{ name: "ahead", free: true, ahead: true },
 ];
 // (Each way so long, ms, the first of it let go by.)
 const STEP_MS = 3000;
