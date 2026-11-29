@@ -3000,8 +3000,9 @@ type Running = {
 	// When the step before this one got going.
 	stepAt?: number;
 	// Where its shot is to be taken from, known already (the game's own spot
-	// for it - see shotAtOf): the set's spot of that name, for it.
-	shotAt?: { name: string; pt: Pt };
+	// for it - see shotAtOf): the set's spot of that name, for it - or, at
+	// the rim, the side of it its shooter goes in on.
+	shotAt?: { name: string; pt: Pt; pid: number };
 	// The screen set in the step before, for the defense to play.
 	screen?: {
 		screeners: number[];
@@ -8479,7 +8480,7 @@ class Director {
 	}
 
 	private at(run: Running, name: string): Pt {
-		if (run.shotAt?.name === name) {
+		if (run.shotAt?.name === name && name !== "rim") {
 			return { ...run.shotAt.pt };
 		}
 		const p = this.spotFor(
@@ -8510,6 +8511,16 @@ class Director {
 			return { x: rim.x + u.x * r, y: rim.y + u.y * r };
 		}
 		return q;
+	}
+
+	// A set's man going to the rim: in on the side the game has his shot
+	// from, if it is his shot and it has (see Running.shotAt) - else the
+	// side he comes from.
+	private rimFor(run: Running, pid: number, from: Pt, k = 3.2): Pt {
+		const s = run.shotAt;
+		return s?.name === "rim" && s.pid === pid
+			? this.nearRim(run.team, s.pt, k)
+			: this.nearRim(run.team, from, k);
 	}
 
 	// "At the rim" means a step in front of it, on the side he comes from -
@@ -8778,9 +8789,9 @@ class Director {
 		}
 		const run = this.running(team, called, entry, { option: called.pick }, gap);
 		// (Its shot from the game's own spot: the set's spot for it, there -
-		// a shot at the rim worked in to it as any is.)
-		if (at && called.pick.at !== "rim") {
-			run.shotAt = { name: called.pick.at, pt: at };
+		// a shot at the rim, in on that side of it.)
+		if (at) {
+			run.shotAt = { name: called.pick.at, pt: at, pid: shooter };
 		}
 		run.help = [
 			plan.kind === "block" ? plan.blocker : undefined,
@@ -10400,7 +10411,7 @@ class Director {
 			}
 		}
 		let P =
-			to === "rim" ? this.nearRim(run.team, this.posOf(pid)) : this.at(run, to);
+			to === "rim" ? this.rimFor(run, pid, this.posOf(pid)) : this.at(run, to);
 		const start = Math.max(t0, this.free.get(pid) ?? 0);
 		if (this.holder !== pid) {
 			// The ball never got to him: he just goes.
@@ -10556,7 +10567,7 @@ class Director {
 	): number {
 		const rim = { x: rimX(run.team), y: COURT_H / 2 };
 		const from = this.posOf(pid);
-		let P = to === "rim" ? this.nearRim(run.team, from, 3.6) : this.at(run, to);
+		let P = to === "rim" ? this.rimFor(run, pid, from, 3.6) : this.at(run, to);
 		// Once the ball is over half court nobody goes back over it - not to
 		// trail the play, not for a pass.
 		const dir = attackDir(run.team);
