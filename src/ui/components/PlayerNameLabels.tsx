@@ -1,5 +1,6 @@
 import { RatingsStatsPopover } from "./RatingsStatsPopover/index.tsx";
 import { SkillsBlock } from "./SkillsBlock.tsx";
+import { TeamAbbrevLink } from "./TeamAbbrevLink.tsx";
 import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
 import type { Player, PlayerInjury } from "../../common/types.ts";
@@ -334,14 +335,12 @@ export const PlayerNameLabels = (props: Props) => {
 				/>
 			) : null}
 			{after}
-			{abbrev !== undefined && tid !== undefined ? (
-				<a
-					href={helpers.leagueUrl(["roster", `${abbrev}_${tid}`, season])}
-					className="ms-1"
-				>
-					{abbrev}
-				</a>
-			) : null}
+			<TeamAbbrevLink
+				tid={tid}
+				abbrev={abbrev}
+				season={season}
+				className="ms-1"
+			/>
 			{alwaysShowCountry && !neverShowCountry && pid !== undefined ? (
 				<CountryFlagPid pid={pid} className="ms-2" />
 			) : null}

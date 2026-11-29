@@ -14,6 +14,7 @@ import { PLAYER } from "../../common/constants.ts";
 import { wrappedAgeAtDeath } from "../components/AgeAtDeath.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import { PlayerFaceEditButton } from "../components/PlayerFaceEditButton.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { orderBy } from "../../common/utils.ts";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedDraftAbbrev } from "../components/DraftAbbrev.tsx";
@@ -516,14 +517,10 @@ const DraftHistory = ({
 				<span className="skills-alone">
 					<SkillsBlock skills={p.draft.skills} />
 				</span>,
-				<a
-					href={helpers.leagueUrl([
-						"roster",
-						`${p.currentAbbrev}_${p.currentTid}`,
-					])}
-				>
-					{p.currentAbbrev}
-				</a>,
+				wrappedTeamAbbrevLink({
+					tid: p.currentTid,
+					abbrev: p.currentAbbrev,
+				}),
 				wrappedAgeAtDeath(p.currentAge, p.ageAtDeath),
 				showRatings ? p.currentOvr : null,
 				showRatings ? p.currentPot : null,

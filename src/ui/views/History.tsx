@@ -3,6 +3,7 @@ import { RetiredPlayers } from "../components/RetiredPlayers.tsx";
 import { SeasonRecap } from "../components/SeasonRecap.tsx";
 import { PlayerRecaps } from "../components/PlayerRecaps.tsx";
 import { SeasonReviewButton } from "../components/SeasonReview.tsx";
+import { TeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { LeagueLogo } from "../components/LeagueLogo.tsx";
 import type { View } from "../../common/types.ts";
@@ -68,15 +69,11 @@ const Winner = ({
 						<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
 					</b>{" "}
 					(
-					<a
-						href={helpers.leagueUrl([
-							"roster",
-							`${p.stats.abbrev}_${p.stats.tid}`,
-							season,
-						])}
-					>
-						{p.stats.abbrev}
-					</a>
+					<TeamAbbrevLink
+						tid={p.stats.tid}
+						abbrev={p.stats.abbrev}
+						season={season}
+					/>
 					)
 				</span>
 			</div>

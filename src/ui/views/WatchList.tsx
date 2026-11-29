@@ -17,6 +17,7 @@ import {
 	wrappedContractExp,
 } from "../components/contract.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { Flag, WatchBlock } from "../components/WatchBlock.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import Note from "./Player/Note.tsx";
@@ -143,21 +144,10 @@ export const getWatchListColsAndRows = ({
 	const rows: DataTableRow<"player">[] = players.map((p) => {
 		let contract;
 		let exp = null;
-		let team = (
-			<a href={helpers.leagueUrl(["roster", `${p.abbrev}_${p.tid}`])}>
-				{p.abbrev}
-			</a>
-		);
+		let team = wrappedTeamAbbrevLink({ tid: p.tid, abbrev: p.abbrev });
 		if (college) {
 			const c = p.college;
-			team =
-				c?.tid === undefined ? (
-					<></>
-				) : (
-					<a href={helpers.leagueUrl(["roster", `${c.abbrev}_${c.tid}`])}>
-						{c.abbrev}
-					</a>
-				);
+			team = wrappedTeamAbbrevLink({ tid: c?.tid, abbrev: c?.abbrev });
 			contract =
 				c?.nil === undefined
 					? null
