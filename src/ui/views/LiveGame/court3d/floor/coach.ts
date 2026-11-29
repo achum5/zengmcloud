@@ -20,8 +20,10 @@ import {
 // there a beat early rather than late (a man a step short of his shot has
 // to take it from there); the last of it he takes in his own time.
 const LEAD = 0.3;
-// How many dry runs it takes to pin the tempo down.
+// How many dry runs at most to pin the tempo down, and how near the aim
+// is near enough (s).
 const TRIES = 5;
+const CLOSE = 0.2;
 // How often, with nothing in it for the screener, there is no screen: the
 // man with it takes his own man on (real teams run a ball screen on only a
 // part of their possessions).
@@ -186,14 +188,19 @@ export const stage = (
 	if (!swing) {
 		soonest = shotAt(0);
 	}
+	// (Halving - and done as soon as one is in time within CLOSE.)
 	let goAt = 0;
 	if (soonest < aim) {
 		let lo = 0;
 		let hi = r.t;
 		for (let i = 0; i < TRIES; i++) {
 			const mid = (lo + hi) / 2;
-			if (shotAt(mid) < aim) {
+			const s = shotAt(mid);
+			if (s < aim) {
 				lo = mid;
+				if (aim - s <= CLOSE) {
+					break;
+				}
 			} else {
 				hi = mid;
 			}

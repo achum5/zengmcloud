@@ -4,11 +4,8 @@
 
 import {
 	add,
-	cross,
 	DT,
 	dot,
-	heading,
-	left,
 	len,
 	type Man,
 	mul,
@@ -83,8 +80,11 @@ const around = (w: World, m: Man, want: V): V => {
 	if (speed < 0.5) {
 		return want;
 	}
-	const u = unit(want);
-	let bend = { x: 0, y: 0 };
+	// (In plain numbers: it runs for every man, every tick.)
+	const ux = want.x / speed;
+	const uy = want.y / speed;
+	let bx = 0;
+	let by = 0;
 	for (const o of w.men) {
 		if (o === m) {
 			continue;
@@ -94,75 +94,101 @@ const around = (w: World, m: Man, want: V): V => {
 		if (rx * rx + ry * ry > 100) {
 			continue;
 		}
-		const rp = { x: rx, y: ry };
 		const room = m.intent.on === o.pid ? ROOM_ON : ROOM;
-		const rv = sub(o.vel, want);
-		const rv2 = dot(rv, rv);
-		const tc = rv2 > 1e-6 ? Math.min(LOOK, Math.max(0, -dot(rp, rv) / rv2)) : 0;
-		const near = add(rp, mul(rv, tc));
-		const d = len(near);
+		const vx = o.vel.x - want.x;
+		const vy = o.vel.y - want.y;
+		const rv2 = vx * vx + vy * vy;
+		const tc =
+			rv2 > 1e-6 ? Math.min(LOOK, Math.max(0, -(rx * vx + ry * vy) / rv2)) : 0;
+		const nx = rx + vx * tc;
+		const ny = ry + vy * tc;
+		const d = Math.sqrt(nx * nx + ny * ny);
 		if (d >= room) {
 			continue;
 		}
 		// (Which side of his way he is on - straight ahead, the side the
 		// floor has more room.)
-		let side = Math.sign(cross(u, near));
-		if (Math.abs(cross(u, near)) < 0.2) {
-			side = cross(u, sub({ x: 47, y: 25 }, m.pos)) >= 0 ? -1 : 1;
+		const c = ux * ny - uy * nx;
+		let side = Math.sign(c);
+		if (Math.abs(c) < 0.2) {
+			side = ux * (25 - m.pos.y) - uy * (47 - m.pos.x) >= 0 ? -1 : 1;
 		}
 		const k = ((room - d) / room) * (1 - tc / LOOK);
 		// Away from him across his way - and, right on him, easing off too.
-		bend = add(bend, mul(left(u), -side * k * Math.max(speed, 5)));
-		if (tc < 0.25 && dot(u, rp) > 0) {
-			bend = add(bend, mul(u, -k * speed * 0.5));
+		const across = -side * k * Math.max(speed, 5);
+		bx += -uy * across;
+		by += ux * across;
+		if (tc < 0.25 && ux * rx + uy * ry > 0) {
+			bx += ux * (-k * speed * 0.5);
+			by += uy * (-k * speed * 0.5);
 		}
 	}
-	return add(want, bend);
+	return { x: want.x + bx, y: want.y + by };
 };
 
 // One tick of every man's body.
 export const moveAll = (w: World) => {
 	const wants = w.men.map((m) => around(w, m, wanted(m)));
+	// (In plain numbers: it runs for every man, every tick.)
 	w.men.forEach((m, i) => {
 		const want = wants[i]!;
-		const v = m.vel;
-		const sp = len(v);
-		let nv: V;
-		const dv = sub(want, v);
+		const vx = m.vel.x;
+		const vy = m.vel.y;
+		const sp = Math.sqrt(vx * vx + vy * vy);
+		let nx: number;
+		let ny: number;
+		const dvx = want.x - vx;
+		const dvy = want.y - vy;
 		if (sp < 0.5) {
-			const L = len(dv);
-			nv = L > UP * DT ? add(v, mul(dv, (UP * DT) / L)) : want;
+			const L = Math.sqrt(dvx * dvx + dvy * dvy);
+			if (L > UP * DT) {
+				nx = vx + dvx * ((UP * DT) / L);
+				ny = vy + dvy * ((UP * DT) / L);
+			} else {
+				nx = want.x;
+				ny = want.y;
+			}
 		} else {
-			const u = mul(v, 1 / sp);
+			const inv = 1 / sp;
+			const ux = vx * inv;
+			const uy = vy * inv;
 			const up =
 				sp < 10 ? UP : UP - (UP - UP_FAST) * Math.min(1, (sp - 10) / 8);
-			const ws = len(want);
-			const ang = ws > 1 ? turnOf(heading(v), heading(want)) : Math.PI;
-			const far = len(sub(m.intent.to, m.pos));
+			const ws = Math.sqrt(want.x * want.x + want.y * want.y);
+			const hv = Math.atan2(vy, vx);
+			const ang = ws > 1 ? turnOf(hv, Math.atan2(want.y, want.x)) : Math.PI;
+			const tx = m.intent.to.x - m.pos.x;
+			const ty = m.intent.to.y - m.pos.y;
+			const far = Math.sqrt(tx * tx + ty * ty);
 			if (Math.abs(ang) < ROUND && far > (ROUND_ROOM * sp * sp) / SIDE) {
 				// (Going on at it with a way to turn: round, the way real men
 				// take a corner - his way bent as hard as his legs bend it,
 				// his pace kept but for what is left of the turn.)
 				const most = (SIDE * DT) / sp;
 				const d = Math.max(-most, Math.min(most, ang));
-				const h = heading(v) + d;
+				const h = hv + d;
 				const keep = ws * Math.cos((ang - d) * ROUND_EASE);
 				const ns = sp + Math.max(-DOWN * DT, Math.min(up * DT, keep - sp));
-				nv = { x: Math.cos(h) * ns, y: Math.sin(h) * ns };
+				nx = Math.cos(h) * ns;
+				ny = Math.sin(h) * ns;
 			} else {
-				const along = Math.min(up * DT, Math.max(-DOWN * DT, dot(dv, u)));
-				let across = sub(dv, mul(u, dot(dv, u)));
-				const al = len(across);
+				const du = dvx * ux + dvy * uy;
+				const along = Math.min(up * DT, Math.max(-DOWN * DT, du));
+				let ax = dvx - ux * du;
+				let ay = dvy - uy * du;
+				const al = Math.sqrt(ax * ax + ay * ay);
 				if (al > SIDE * DT) {
-					across = mul(across, (SIDE * DT) / al);
+					ax *= (SIDE * DT) / al;
+					ay *= (SIDE * DT) / al;
 				}
-				nv = add(add(v, mul(u, along)), across);
+				nx = vx + ux * along + ax;
+				ny = vy + uy * along + ay;
 			}
 		}
 		// No faster than his legs go the way he faces.
-		const ns = len(nv);
+		const ns = Math.sqrt(nx * nx + ny * ny);
 		if (ns > 0.5) {
-			const off = Math.abs(turnOf(m.face, heading(nv)));
+			const off = Math.abs(turnOf(m.face, Math.atan2(ny, nx)));
 			let most =
 				(m.intent.anim.startsWith("dribble") ? DRIBBLE : SPRINT) * m.quick;
 			if (m.intent.face) {
@@ -173,19 +199,22 @@ export const moveAll = (w: World) => {
 				}
 			}
 			if (ns > most) {
-				nv = mul(nv, most / ns);
+				nx *= most / ns;
+				ny *= most / ns;
 			}
 		}
-		m.vel = nv;
-		m.pos = onFloor(add(m.pos, mul(nv, DT)), 0.5);
+		m.vel = { x: nx, y: ny };
+		m.pos = onFloor({ x: m.pos.x + nx * DT, y: m.pos.y + ny * DT }, 0.5);
 		// His chest round to what he faces - or, with nothing to face, the
 		// way he goes.
-		const f = m.intent.face
-			? heading(sub(m.intent.face, m.pos))
-			: len(nv) > 2
-				? heading(nv)
+		const nl = Math.sqrt(nx * nx + ny * ny);
+		const face = m.intent.face;
+		const f = face
+			? Math.atan2(face.y - m.pos.y, face.x - m.pos.x)
+			: nl > 2
+				? Math.atan2(ny, nx)
 				: m.face;
-		const rate = len(nv) < 6 ? TURN_SLOW : TURN_FAST;
+		const rate = nl < 6 ? TURN_SLOW : TURN_FAST;
 		const d = turnOf(m.face, f);
 		m.face += Math.max(-rate * DT, Math.min(rate * DT, d));
 	});

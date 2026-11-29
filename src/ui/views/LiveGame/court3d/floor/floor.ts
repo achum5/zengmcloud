@@ -250,6 +250,9 @@ export type TapeFrame = {
 	p: [number, number, number, number, string, number][];
 };
 
+// (To the hundredth.)
+const cents = (x: number) => Math.round(x * 100) / 100;
+
 // Plays it from the start for up to `most` seconds (and a second past the
 // shot or the pass that ends it). The frames, every `every` seconds.
 export const play = (w: World, most = 10, every = 0.1): TapeFrame[] => {
@@ -293,22 +296,18 @@ export const play = (w: World, most = 10, every = 0.1): TapeFrame[] => {
 			w.ball = b.at;
 		}
 		remember(w);
-		if (w.t >= nextFrame - 1e-9) {
+		// (A dry run's frames go nowhere: none kept.)
+		if (w.t >= nextFrame - 1e-9 && !w.plan?.dry) {
 			nextFrame += every;
 			frames.push({
 				t: Math.round(w.t * 1000),
 				f: 1,
-				b: [
-					+b.at.x.toFixed(2),
-					+b.at.y.toFixed(2),
-					+b.z.toFixed(2),
-					w.holder ?? -1,
-				],
+				b: [cents(b.at.x), cents(b.at.y), cents(b.z), w.holder ?? -1],
 				p: w.men.map((m) => [
 					m.pid,
-					+m.pos.x.toFixed(2),
-					+m.pos.y.toFixed(2),
-					+m.face.toFixed(2),
+					cents(m.pos.x),
+					cents(m.pos.y),
+					cents(m.face),
 					m.intent.anim,
 					1,
 				]),
