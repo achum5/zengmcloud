@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 696,
+		date: "2026-11-29",
+		text: "3D game: no more brief freeze each time the next quarter finishes loading in the background (the shot chart's spots are now worked out along with it). With GPU drawing on, the pregame warm-ups behind the matchup board use it too, so they run smoother.",
+	},
+	{
 		n: 695,
 		date: "2026-11-29",
 		text: "3D game, Key Plays: the reel starts as soon as the first quarter is ready instead of waiting for the whole game to be worked out, so the wait before the game comes on is much shorter. Each quarter's plays are picked as that quarter comes in, and every quarter still gets its share of the length.",

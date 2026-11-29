@@ -181,7 +181,7 @@ import {
 import { seriesLine } from "../gamecast/seriesLine.ts";
 import { bugShown, useBugRefs, writeBug } from "./bugWriter.ts";
 import { IntroCard, IntroTitle } from "./IntroCard.tsx";
-import type { Authored } from "./authored.ts";
+import { onCard, type Authored } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import {
 	planShow,
@@ -462,7 +462,7 @@ const Court3D = ({
 	// it as it comes (see `onTl`).
 	const shotsOf = (tl: Staged) => {
 		try {
-			onShotsRef.current?.(shotSpots(tl));
+			onShotsRef.current?.(tl.spots ?? shotSpots(tl));
 		} catch {
 			// The chart just doesn't show.
 		}
@@ -1915,9 +1915,10 @@ const Court3D = ({
 			if (w <= 0 || h <= 0) {
 				return;
 			}
-			// On the graphics card - the game itself only, not a scene of its
-			// own (draft night, a press conference: see authored.ts).
-			const card = !p.authored ? gpu : undefined;
+			// On the graphics card - the game itself, and a scene of its own
+			// with nothing of its own to draw (the pregame show), not draft
+			// night or a press conference (see onCard).
+			const card = !p.authored || onCard(p.authored) ? gpu : undefined;
 			const gpuCanvas = gpuRef.current;
 			if (gpuCanvas) {
 				const shown = card ? "visible" : "hidden";

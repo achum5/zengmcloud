@@ -6,6 +6,7 @@ import type { CourtTimeline } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
+import type { Staged } from "./parts.ts";
 
 export const shotSpots = (tl: CourtTimeline): ShotSpot[] => {
 	const out: ShotSpot[] = [];
@@ -63,4 +64,13 @@ export const shotSpots = (tl: CourtTimeline): ShotSpot[] => {
 		});
 	}
 	return out;
+};
+
+// A game (or a part of one) staged, with its shots worked out along with it:
+// where it is staged (see stageCourt.ts - a worker of its own), not on the
+// page as each part comes in, the whole game so far's again each time - a
+// tenth of a second and more, the picture stopped for it.
+export const withSpots = (tl: Staged): Staged => {
+	tl.spots = shotSpots(tl);
+	return tl;
 };

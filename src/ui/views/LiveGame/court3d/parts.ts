@@ -1,5 +1,6 @@
 import type { CheckIn, CourtTimeline, Track } from "./director.ts";
 import type { Beat } from "./timeline.ts";
+import type { ShotSpot } from "../gamecast/shots.ts";
 
 // THE GAME A PERIOD AT A TIME. A whole game took a phone minutes to stage -
 // the new possession sim three and more - with the pregame show up all that
@@ -321,6 +322,9 @@ export type Staged = CourtTimeline & {
 	// it brought differs from what was there before it (see Court3D's
 	// going on into the next part).
 	seams?: { at: number; since: number }[];
+	// Its shots and where each was let go from (see shotSpots.ts), worked
+	// out where it was staged - off the page.
+	spots?: ShotSpot[];
 };
 
 // The same game staged, further on - or as far (see stageCourt.ts).
@@ -508,6 +512,13 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 	};
 	if (b.interview) {
 		out.interview = b.interview;
+	}
+	// (The part's own shots: those whose line is past the game so far's.)
+	if (a.spots && b.spots) {
+		const upTo = a.upTo ?? Infinity;
+		out.spots = [...a.spots, ...b.spots.filter((x) => x.cursor > upTo)];
+	} else {
+		delete out.spots;
 	}
 	out.seams = [...(a.seams ?? []), { at, since }];
 	delete out.ownFrom;

@@ -4,6 +4,7 @@ import { evalPlayer } from "./evaluate.ts";
 import { stagedAs } from "./follow.ts";
 import { goesOn, mergeCourt, partsOf, unsorted, type Staged } from "./parts.ts";
 import { fakeGame, stepped } from "./testGame.ts";
+import { shotSpots, withSpots } from "./shotSpots.ts";
 
 // THE GAME A PERIOD AT A TIME (see parts.ts): staged a part at a time and
 // put together, it is the whole game's - the same lines at the same moments,
@@ -33,7 +34,9 @@ describe("3D: a game staged a period at a time", () => {
 		const staged: Staged[] = [];
 		let m: Staged | undefined;
 		for (let k = 0; k < parts.length; k++) {
-			const tl = compileCourtPart(input, parts[k]!, k === parts.length - 1);
+			const tl = withSpots(
+				compileCourtPart(input, parts[k]!, k === parts.length - 1),
+			);
 			tl.staging = 1;
 			staged.push(tl);
 			const was = m;
@@ -56,6 +59,10 @@ describe("3D: a game staged a period at a time", () => {
 		assert.isUndefined(all.from);
 		assert.strictEqual(all.end, whole.end);
 		assert.deepEqual(all.beats, whole.beats);
+		// The shots, worked out a part at a time where each was staged: the
+		// game's, each from where it was let go.
+		assert.isAbove(all.spots!.length, 0);
+		assert.deepEqual(all.spots, shotSpots(all));
 		// (Each part's picture says the game is the same one as the first's.)
 		const fp = stagedAs(staged[0]!);
 		assert.strictEqual(stagedAs(all), fp);

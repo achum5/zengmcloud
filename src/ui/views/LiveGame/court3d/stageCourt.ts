@@ -3,6 +3,7 @@ import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { makeStager, type Stager } from "./stager.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { logLine } from "./runLog.ts";
+import { withSpots } from "./shotSpots.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -17,7 +18,7 @@ export const spawnCourtWorker = () =>
 	);
 
 const staged: Stager<StageInput, Staged> = makeStager({
-	compile: compileStaged,
+	compile: (input) => withSpots(compileStaged(input)),
 	spawn: spawnCourtWorker,
 	what: "court",
 });
