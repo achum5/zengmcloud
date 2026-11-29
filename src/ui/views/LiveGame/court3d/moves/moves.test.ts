@@ -118,7 +118,7 @@ describe("played along a path", () => {
 			) as ArrayBuffer,
 		);
 	});
-	const price = [Infinity, Infinity, 1, Infinity];
+	const price = [Infinity, Infinity, 1, Infinity, Infinity];
 
 	test("a jog: captured, feet held where they land, bones his own length", () => {
 		const bank = bankFor(lib);

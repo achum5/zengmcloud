@@ -58,9 +58,10 @@ export type Move = {
 };
 
 // The kinds: with the ball, dribbling; guarding, in a stance; off the
-// ball, anything a man does on his feet; and the moves that are acts of
-// their own (a jumper, a layup).
-export const KINDS = ["dribble", "defend", "move", "shot"] as const;
+// ball, anything a man does on his feet; the moves that are acts of their
+// own (a jumper, a layup); and up on his feet ready, knees bent (a help man
+// sagging off).
+export const KINDS = ["dribble", "defend", "move", "shot", "ready"] as const;
 
 type P3 = readonly [number, number, number];
 
@@ -248,7 +249,7 @@ export const fitAt = (m: Move, i: number): boolean => {
 	}
 	// (A hand on his hip, stood about or walking - a lab's, not a court's: a
 	// guard's arms are out like it in his stance.)
-	if (m.kind === "move") {
+	if (m.kind === "move" || m.kind === "ready") {
 		const mx = (j[o + AT.lhipjoint * 3]! + j[o + AT.rhipjoint * 3]!) / 2;
 		for (const [w, e] of [
 			[AT.lradius, AT.lhumerus],

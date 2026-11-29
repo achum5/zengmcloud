@@ -389,6 +389,10 @@ const animOf = (floor: string, v: number, off: boolean): AnimName => {
 	if (!off && (floor === "guard" || floor === "slide")) {
 		return v < 1 ? "guard" : "shuffle";
 	}
+	// (Helping, sagging off: up on his feet, ready - see moves/stage.ts.)
+	if (!off && floor === "help") {
+		return v < 1 ? "help" : "shuffle";
+	}
 	return v < 4.5 ? "walk" : v < 9 ? "jog" : v < 15 ? "run" : "sprint";
 };
 

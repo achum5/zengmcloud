@@ -32,6 +32,11 @@ export const EASE = 3;
 // again. Not slid over the floor to it.
 export const STEP_FRAMES = 7;
 const STEP_UP = 0.28;
+// (Up for no more than this many frames and down again this near where it
+// was held - a flicker in the capture's foot, as where one clip is faded
+// into the next: held on all through, not let go and held again.)
+const FLICKER = 3;
+const FLICKER_NEAR = 0.25;
 // (Let go as the capture's foot comes up: lifted this much of how far it
 // goes to it, no higher than a step.)
 const EASE_UP = 0.35;
@@ -86,7 +91,7 @@ export const plantsOf = (
 	// enough: between his keys, part the way.
 	near: (k: number) => OnFloor,
 ): Float32Array => {
-	const out: number[] = [];
+	const out: number[][] = [];
 	const j = new Float32Array(J * 3);
 	const frames = (keys.length / K) * STEP;
 	const open: ({ k0: number; x: number; y: number } | undefined)[] = [
@@ -97,13 +102,21 @@ export const plantsOf = (
 	const free = [-1, -1];
 	// (Where each foot was the frame before, in his frame then.)
 	const last: ({ f: number; s: number } | undefined)[] = [undefined, undefined];
+	// (Each foot's last let go as the capture's came up, and where it was
+	// held.)
+	const shut: ({ p: number[]; x: number; y: number } | undefined)[] = [
+		undefined,
+		undefined,
+	];
 	const L = b.thigh + b.shin;
 	const close = (n: number, k: number, step = false) => {
 		const o = open[n];
 		if (o) {
 			const at = near(o.k0);
-			out.push(n, o.k0, k, at.x, at.y, at.yaw, step ? 1 : 0);
+			const p = [n, o.k0, k, at.x, at.y, at.yaw, step ? 1 : 0];
+			out.push(p);
 			open[n] = undefined;
+			shut[n] = step ? undefined : { p, x: o.x, y: o.y };
 			if (step) {
 				free[n] = k + STEP_FRAMES;
 			}
@@ -114,6 +127,7 @@ export const plantsOf = (
 			close(0, k - 1);
 			close(1, k - 1);
 			last[0] = last[1] = undefined;
+			shut[0] = shut[1] = undefined;
 			continue;
 		}
 		const a = anklesOf(b, j);
@@ -143,13 +157,24 @@ export const plantsOf = (
 				close(n, k - 1, true);
 			}
 			if (!open[n] && h < DOWN && v < STILL && k > free[n]!) {
-				open[n] = { k0: k, x: w.x, y: w.y };
+				const c = shut[n];
+				if (
+					c &&
+					k - c.p[2]! <= FLICKER &&
+					Math.hypot(w.x - c.x, w.y - c.y) < FLICKER_NEAR
+				) {
+					c.p[0] = -1;
+					open[n] = { k0: c.p[1]!, x: c.x, y: c.y };
+				} else {
+					open[n] = { k0: k, x: w.x, y: w.y };
+				}
+				shut[n] = undefined;
 			}
 		}
 	}
 	close(0, frames - 1);
 	close(1, frames - 1);
-	return Float32Array.from(out);
+	return Float32Array.from(out.filter((p) => p[0]! >= 0).flat());
 };
 
 // His skeleton with his feet held where they came down, at frame `k`.

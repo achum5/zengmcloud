@@ -199,6 +199,17 @@ def measures(F):
                 "mph": round(float(x.mean() * 0.6818), 2),
                 "still": round(float((x < 1.5).mean()), 3),
             }
+    # (And how fast, by role: the share of each one's time under 1.5 ft/s,
+    # 1.5 to 4, 4 to 8, 8 to 12, and over.)
+    R["speed_bins_by_role"] = {}
+    for r, nm in enumerate(("handler", "off_ball_O", "on_ball_D", "help_D")):
+        x = spd[role == r]
+        x = x[np.isfinite(x)]
+        if len(x):
+            R["speed_bins_by_role"][nm] = [
+                round(float(((x >= a) & (x < b)).mean()), 3)
+                for a, b in ((0, 1.5), (1.5, 4), (4, 8), (8, 12), (12, 99))
+            ]
     L = live[:, None] & np.ones((1, 10), bool)
     R["accel_up"] = pct(fwd[L & (fwd > 0)])
     R["accel_down"] = pct(-fwd[L & (fwd < 0)])

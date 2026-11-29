@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 703,
+		date: "2026-11-29",
+		text: "3D game, Real movement (Global Settings > 3D Movement): players now run in real captured strides all the way up to a full sprint instead of switching to the old run, defenders helping off the ball stand up ready instead of crouching in a guard's stance, and planted feet hold steadier.",
+	},
+	{
 		n: 702,
 		date: "2026-11-29",
 		text: "3D game: a first look at a new way of playing the seconds before each shot. Turn on Global Settings > 3D Plays (in progress) and every player reads the floor and decides for himself - the ball swung around, screens set and rolled off, shooters drifting to open spots, help defense shifting and closing out - while every shot and its result stay the game's own. With 3D Movement on Real, players also no longer move in step with each other.",

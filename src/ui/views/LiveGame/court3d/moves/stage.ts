@@ -21,6 +21,9 @@ const price = (kinds: Partial<Record<(typeof KINDS)[number], number>>) =>
 	KINDS.map((k) => kinds[k] ?? Infinity);
 const STANCE = price({ defend: 1 });
 const MOVE = price({ move: 1 });
+// (Helping, sagging off: up on his feet ready, knees bent - a slide or a
+// walk where he goes somewhere - not down in a guard's stance.)
+const HELP = price({ ready: 1, defend: 1.25, move: 1.5 });
 // (Dribbling it: a dribbler's legs and trunk - his own hands, on the beat of
 // the ball. A move with it - a crossover, a hesitation - his own pose.)
 const DRIBBLE = price({ dribble: 1 });
@@ -49,7 +52,7 @@ const PLAIN: Partial<Record<AnimName, readonly number[]>> = {
 	back: MOVE,
 	backWalk: MOVE,
 	guard: STANCE,
-	help: STANCE,
+	help: HELP,
 	slide: STANCE,
 	shuffle: STANCE,
 	sideStep: STANCE,
@@ -61,9 +64,10 @@ const plainOf = (a: AnimName, ball?: "dribble" | "hold") =>
 // there, his own pose - all but a blur, and worked out in a fraction of
 // the time.
 const FAST = 1.25;
-// Nor going faster than the captured men ran (feet a second, over half a
-// second): there, his own run.
-const FASTEST = 12;
+// Nor going faster than the captured men ran, played up to a third quicker
+// (feet a second, over half a second - see player.ts's RATE): there, his
+// own run.
+const FASTEST = 20;
 // Not within this many frames of what another man plays at the same time,
 // nor of it the other way round.
 const APART = 24;

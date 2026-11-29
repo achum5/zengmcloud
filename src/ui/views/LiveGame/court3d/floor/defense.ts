@@ -214,7 +214,7 @@ export const offBall = (w: World, m: Man, M: Man) => {
 		pace: gap > 6 ? 15 : Math.min(8, 1.5 + gap * 1.4),
 		arrive: true,
 		face: add(mul(mm.pos, 0.5), mul(ball, 0.5)),
-		anim: gap > 6 ? "run" : "guard",
+		anim: gap > 6 ? "run" : "help",
 	};
 };
 
