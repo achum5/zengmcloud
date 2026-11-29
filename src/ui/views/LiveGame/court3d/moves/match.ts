@@ -282,6 +282,9 @@ export const cost = (b: Bank, q: Float32Array, e: number): number => {
 	return s;
 };
 
+let marked = new Int32Array(512);
+let gen = 0;
+
 // The best frame for `q`, each move's cost times what `price` puts on its
 // kind (Infinity: not his to play; under 1, his own kind of move) - if any
 // costs less than `under` (none: -1). Whole blocks are passed over when even
@@ -300,6 +303,17 @@ export const best = (
 	let bestC = under;
 	const { lo, hi, scale, feats } = b;
 	const nb = b.blockAt.length;
+	// (The moves `not` names, marked.)
+	gen++;
+	for (let x = 0; x < not.length; x += 3) {
+		const c = not[x]!;
+		if (c >= marked.length) {
+			const grown = new Int32Array(Math.max(c + 1, marked.length * 2));
+			grown.set(marked);
+			marked = grown;
+		}
+		marked[c] = gen;
+	}
 	for (let k = 0; k < nb; k++) {
 		const m = price[b.blockKind[k]!]!;
 		if (m === Infinity) {
@@ -319,10 +333,7 @@ export const best = (
 			continue;
 		}
 		const e1 = b.blockAt[k]! + b.blockN[k]!;
-		let skip = false;
-		for (let x = 0; x < not.length; x += 3) {
-			skip ||= b.move[b.blockAt[k]!] === not[x];
-		}
+		const skip = marked[b.move[b.blockAt[k]!]!] === gen;
 		for (let e = b.blockAt[k]!; e < e1; e++) {
 			if (b.ok[e] === 0) {
 				continue;

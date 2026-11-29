@@ -9,7 +9,7 @@ import { type AnimName, type Body, bodyOf } from "../poses.ts";
 import { KINDS } from "./library.ts";
 import { bankFor, libraryNow, loadLibrary } from "./load.ts";
 import type { Bank } from "./match.ts";
-import { offAt, play, type Spot, STEP } from "./player.ts";
+import { K, offAt, play, type Spot, STEP } from "./player.ts";
 import { KEY_MS, type Moves } from "./read.ts";
 import { plantsOf } from "./plant.ts";
 import { stagingBeat } from "../stagingTick.ts";
@@ -64,6 +64,9 @@ const FAST = 1.25;
 // Nor going faster than the captured men ran (feet a second, over half a
 // second): there, his own run.
 const FASTEST = 12;
+// Not within this many frames of what another man plays at the same time,
+// nor of it the other way round.
+const APART = 24;
 
 // The moves of each man of a part of the game, from when it is his own (see
 // parts.ts's ownFrom) to its end.
@@ -78,6 +81,10 @@ export const movesOf = (
 	const fast = (whole ? tl.calm : tl.fast) ?? [];
 	const leg = body.thigh + body.shin;
 	const ahead = 6;
+	// (What each man staged so far plays, by when: each two a move and its
+	// frame.)
+	const played = new Map<number, number[]>();
+	const slotOf = (t: number) => Math.round(t / KEY_MS);
 	for (const tr of tl.tracks.values()) {
 		if (tr.pid < 0) {
 			continue;
@@ -159,7 +166,34 @@ export const movesOf = (
 			leg,
 			n,
 			(j) => spots[Math.min(j, spots.length - 1)]!,
+			(j) => {
+				const l = played.get(slotOf(t0 + j * KEY_MS));
+				if (!l) {
+					return [];
+				}
+				const out: number[] = [];
+				for (let x = 0; x < l.length; x += 2) {
+					const c = l[x]!;
+					const i = l[x + 1]!;
+					// (A move and its other way round are side by side in the
+					// library - see load.ts.)
+					out.push(c, i - APART, i + APART, c ^ 1, i - APART, i + APART);
+				}
+				return out;
+			},
 		);
+		for (let j = 0; j < n; j++) {
+			const c = keys[j * K]!;
+			if (c >= 0) {
+				const slot = slotOf(t0 + j * KEY_MS);
+				let l = played.get(slot);
+				if (!l) {
+					l = [];
+					played.set(slot, l);
+				}
+				l.push(c, keys[j * K + 1]!);
+			}
+		}
 		const near = (k: number) => {
 			const j = k / STEP;
 			const a = spots[Math.min(Math.floor(j), spots.length - 1)]!;

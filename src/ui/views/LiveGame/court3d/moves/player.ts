@@ -37,6 +37,16 @@ const LOOK = 2;
 // this many frames back.
 const BACK_OFF = 60;
 
+// Whether frame `i` of move `c` is among `not`'s (see best).
+const within = (not: readonly number[], c: number, i: number) => {
+	for (let x = 0; x < not.length; x += 3) {
+		if (not[x] === c && i >= not[x + 1]! && i <= not[x + 2]!) {
+			return true;
+		}
+	}
+	return false;
+};
+
 // Where the court has him at a key: on the floor (feet) and the way he
 // faces (radians: forward (cos, sin), his left (sin, -cos)) - and what of
 // the bank he may play there (its price on each kind, see best), or none:
@@ -74,6 +84,10 @@ export const play = (
 	leg: number,
 	n: number,
 	at: (j: number) => Spot,
+	// What others already play at key `j` (each three a move and from and
+	// to which of its frames): not his then too, or two men go about in
+	// step with each other like one.
+	taken?: (j: number) => readonly number[],
 ): Played => {
 	const out = new Float32Array(n * K).fill(-1);
 	const q = new Float32Array(D);
@@ -144,18 +158,23 @@ export const play = (
 		// reach the next key. Only something enough better is looked for.)
 		const e0 = c < 0 ? -1 : entryAt(bank, c, i);
 		const e1 = c < 0 ? -1 : entryAt(bank, c, i + STEP * RATE[1]);
+		const busy = taken?.(j) ?? [];
 		const carry =
-			e0 < 0 || e1 < 0 ? Infinity : cost(bank, q, e0) * price[bank.kind[c]!]!;
+			e0 < 0 || e1 < 0 || within(busy, c, i)
+				? Infinity
+				: cost(bank, q, e0) * price[bank.kind[c]!]!;
 		// (Looked for every other key, or whenever it must be.)
 		const look = carry === Infinity || j % LOOK === 0 || price !== was;
 		was = price;
 		// (Not back into what he has just played: the same few frames over.)
-		const not =
-			c < 0
+		const not = [
+			...busy,
+			...(c < 0
 				? []
 				: pc < 0 || pw <= 0
 					? [c, i - BACK_OFF, i + FADE]
-					: [c, i - BACK_OFF, i + FADE, pc, pi - BACK_OFF, pi + FADE];
+					: [c, i - BACK_OFF, i + FADE, pc, pi - BACK_OFF, pi + FADE]),
+		];
 		const found = look
 			? best(bank, q, price, carry * BETTER, not)
 			: { e: -1, cost: Infinity };
