@@ -200,6 +200,7 @@ import type {
 	GameLeader,
 	GamecastInfo,
 } from "../../../../worker/views/liveGameInfo.ts";
+import { copyLog, logLine, logRun } from "./runLog.ts";
 import {
 	aimFor,
 	arenaAim,
@@ -1288,6 +1289,56 @@ const Court3D = ({
 	const [drawing] = useState(gpuMode);
 	const gpuRef = useRef<HTMLCanvasElement | null>(null);
 	const meterRef = useRef<HTMLDivElement | null>(null);
+	// THE LOG (see runLog.ts): a run each game shown, and how it comes up.
+	useEffect(() => {
+		if (gid === undefined) {
+			return;
+		}
+		logRun(
+			[
+				`${away?.abbrev ?? "?"} @ ${home?.abbrev ?? "?"}`,
+				`game ${gid}`,
+				`drawing ${drawing}`,
+				keyPlays?.settings.on
+					? `key plays ${keyPlays.settings.minutes} min`
+					: "whole game",
+				`${rate}x`,
+				...(along ? ["along"] : follower ? ["follower"] : []),
+				introKind ? `intro ${introKind}` : "no intro",
+				...(cursor > 0 ? [`from line ${cursor}`] : []),
+			].join(" · "),
+		);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [gid]);
+	useEffect(() => {
+		logLine(`speed ${rate}x`);
+	}, [rate]);
+	useEffect(() => {
+		logLine(`players' body ${mesh}`);
+	}, [mesh]);
+	useEffect(() => {
+		if (showPlan) {
+			logLine("pregame show up");
+		}
+	}, [showPlan]);
+	useEffect(() => {
+		if (showOver && showWanted) {
+			logLine("pregame show over");
+		}
+	}, [showOver, showWanted]);
+	useEffect(() => {
+		if (stagedTl) {
+			logLine(
+				`ready to show: ${stagedTl.upTo === undefined ? "the whole game" : `to line ${stagedTl.upTo}`}`,
+			);
+		}
+	}, [stagedTl]);
+	useEffect(() => {
+		if (keyPlan) {
+			logLine(`key plays reel: ${keyPlan.length} stretches`);
+		}
+	}, [keyPlan]);
+	const [copied, setCopied] = useState<boolean | undefined>();
 	const size = useViewSize(wrapRef);
 	const narrow = size.w < NARROW_W;
 
@@ -1750,6 +1801,7 @@ const Court3D = ({
 					skips: s.prevSkips,
 					follower: p.follower,
 				});
+				logLine(`on into the next part at ${(s.t / 1000).toFixed(1)} s`);
 				setOnTl(more);
 				return;
 			}
@@ -1763,6 +1815,9 @@ const Court3D = ({
 				if (!same) {
 					s.keyDip = now;
 					s.keyHold = -Infinity;
+					logLine(
+						`on screen: ${staging ? (p.authored ? "the pregame show" : "warm-ups") : "the game"}`,
+					);
 				}
 			}
 			// A scene of its own (see authored.ts): from the top each run of
@@ -2191,6 +2246,7 @@ const Court3D = ({
 				if (card && !go?.()) {
 					// (The card lost: today's drawing from the next frame.)
 					gpu = undefined;
+					logLine("graphics card lost: today's drawing");
 					pacing.fixed = false;
 				} else if (!card) {
 					drawFrame(frame);
@@ -2227,6 +2283,9 @@ const Court3D = ({
 							h: fh,
 							sheet: card?.sheet,
 							card: card?.card,
+							where: staging
+								? "pregame"
+								: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s`,
 						},
 					);
 				}
@@ -2478,31 +2537,69 @@ const Court3D = ({
 			) : null}
 			{drawing !== "off" ? (
 				<div
-					ref={meterRef}
-					aria-hidden
 					style={{
 						position: "absolute",
 						left: 4,
 						top: 4,
 						zIndex: 5,
-						padding: "1px 5px",
-						font: "10px/1.4 monospace",
-						color: "#fff",
-						background: "rgba(0,0,0,0.6)",
-						borderRadius: 3,
 						maxWidth: "calc(100% - 8px)",
-						pointerEvents: drawing === "test" ? "auto" : "none",
-						cursor: drawing === "test" ? "pointer" : undefined,
+						display: "flex",
+						flexDirection: "column",
+						alignItems: "flex-start",
+						gap: 3,
+						pointerEvents: "none",
 					}}
-					onClick={
-						drawing === "test"
-							? (e) => {
-									e.stopPropagation();
-									benchStart(performance.now());
-								}
-							: undefined
-					}
-				/>
+				>
+					<div
+						ref={meterRef}
+						aria-hidden
+						style={{
+							padding: "1px 5px",
+							font: "10px/1.4 monospace",
+							color: "#fff",
+							background: "rgba(0,0,0,0.6)",
+							borderRadius: 3,
+							pointerEvents: drawing === "test" ? "auto" : "none",
+							cursor: drawing === "test" ? "pointer" : undefined,
+						}}
+						onClick={
+							drawing === "test"
+								? (e) => {
+										e.stopPropagation();
+										benchStart(performance.now());
+									}
+								: undefined
+						}
+					/>
+					<button
+						type="button"
+						title="Copy what the 3D game logged on this device, to paste"
+						style={{
+							padding: "2px 8px",
+							font: "11px/1.4 system-ui, -apple-system, sans-serif",
+							fontWeight: 600,
+							color: "#fff",
+							background: "rgba(0,0,0,0.6)",
+							border: "1px solid rgba(255,255,255,0.35)",
+							borderRadius: 3,
+							cursor: "pointer",
+							pointerEvents: "auto",
+						}}
+						onClick={(e) => {
+							e.stopPropagation();
+							void copyLog().then((ok) => {
+								setCopied(ok);
+								setTimeout(() => setCopied(undefined), 2000);
+							});
+						}}
+					>
+						{copied === undefined
+							? "Copy log"
+							: copied
+								? "Copied"
+								: "Couldn't copy"}
+					</button>
+				</div>
 			) : null}
 			<Overlays
 				dipRef={dipRef}

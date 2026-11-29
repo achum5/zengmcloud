@@ -2,6 +2,7 @@ import { compileStaged, type CourtInput, type StageInput } from "./director.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { makeStager, type Stager } from "./stager.ts";
 import { possessionSimHere } from "./possession/setting.ts";
+import { logLine } from "./runLog.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -151,6 +152,10 @@ const run = async (
 	const id = ++stagings;
 	const end = parts.at(-1)!.to;
 	let step = full.step;
+	const began = performance.now();
+	logLine(
+		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}, ${full.events.length} lines${staged.onPage() ? ", on the page" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
+	);
 	for (let k = 0; k < parts.length; k++) {
 		if (st.off) {
 			throw abandoned();
@@ -162,17 +167,24 @@ const run = async (
 		const ask = (stepped: boolean | undefined) =>
 			staged({ ...full, step: stepped, part, last });
 		let tl: Staged;
+		const asked = performance.now();
 		try {
 			st.now = ask(step);
 			tl = await st.now;
 		} catch (error) {
 			if (st.off || !step || !String(error).includes("worker died")) {
+				logLine(`staging part ${k + 1} failed: ${String(error).slice(0, 120)}`);
 				throw error;
 			}
+			logLine(`staging part ${k + 1}: worker died, again not stepped`);
 			step = false;
 			st.now = ask(false);
 			tl = await st.now;
 		}
+		const done = performance.now();
+		logLine(
+			`staged part ${k + 1}/${parts.length} (lines ${part.from}-${part.to}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all`,
+		);
 		st.now = undefined;
 		const sofar = st.sofar ? mergeCourt(st.sofar, tl) : tl;
 		sofar.staging = id;
@@ -250,6 +262,9 @@ export const stageCourt = (
 		key = undefined;
 	}
 	if (key !== undefined && kept?.key === key) {
+		logLine(
+			`staging game ${full.gid ?? "?"}: ${kept.sofar ? `kept, staged to line ${kept.sofar.upTo ?? "end"}` : "already under way"}`,
+		);
 		keepFor(kept);
 		watch(kept, w);
 		return kept.sofar ? Promise.resolve(kept.sofar) : kept.first;

@@ -14,6 +14,8 @@
 // each man's whole body, the page drawing the baskets as it did - there for
 // when they are wanted again.)
 
+import { logLine } from "../runLog.ts";
+
 // What is left out (or cut down) of the picture, each way.
 export type BenchCut =
 	| "pixels"
@@ -110,6 +112,7 @@ export const benchTick = (now: number, ms: number) => {
 			at.length > 1 ? (at.length - 1) / ((at.at(-1)! - at[0]!) / 1000) : 0;
 		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}`;
 	}).join(" · ");
+	logLine(`test (card ms/fps): ${bench.result}`);
 };
 // For the meter: what it is doing, or what it came to.
 export const benchText = (): string =>

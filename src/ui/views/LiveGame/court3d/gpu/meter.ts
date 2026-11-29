@@ -9,9 +9,16 @@
 // see floor.ts PageSheet) and - where the browser tells - the page's memory.
 
 import { benchText } from "./bench.ts";
+import { logLine } from "../runLog.ts";
 
 const SPAN_MS = 2000;
 const EVERY_MS = 500;
+// (Into the log - see runLog.ts: what the meter says, every so often; and
+// the frames that came this long after the one before, a line a second at
+// most - how many, and what took the slowest.)
+const LOG_EVERY_MS = 10_000;
+const SLOW_MS = 100;
+const SLOW_EVERY_MS = 1000;
 
 export type Parts = Record<string, number>;
 export type Meter = {
@@ -19,13 +26,30 @@ export type Meter = {
 	work: number[];
 	parts: Parts[];
 	shownAt: number;
+	loggedAt: number;
+	slow: { n: number; gap: number; text: string; at: number };
 };
 export const makeMeter = (): Meter => ({
 	at: [],
 	work: [],
 	parts: [],
 	shownAt: 0,
+	loggedAt: 0,
+	slow: { n: 0, gap: 0, text: "", at: 0 },
 });
+const slowOut = (m: Meter, now: number) => {
+	const { slow } = m;
+	if (slow.n > 0 && now - slow.at >= SLOW_EVERY_MS) {
+		logLine(
+			slow.n === 1
+				? `slow frame ${slow.text}`
+				: `${slow.n} slow frames, the slowest ${slow.text}`,
+		);
+		slow.n = 0;
+		slow.gap = 0;
+		slow.at = now;
+	}
+};
 
 export const meterTick = (
 	m: Meter,
@@ -40,6 +64,7 @@ export const meterTick = (
 		h,
 		sheet,
 		card,
+		where,
 	}: {
 		gpu: boolean | undefined;
 		fps: number;
@@ -49,8 +74,24 @@ export const meterTick = (
 		// The card's own time on each part of a frame, now and then (see
 		// GpuScene card).
 		card?: Record<string, number>;
+		// Where in the game the picture is, for the log.
+		where?: string;
 	},
 ) => {
+	const gap = now - (m.at.at(-1) ?? now);
+	if (gap > SLOW_MS) {
+		m.slow.n += 1;
+		if (gap > m.slow.gap) {
+			const most = Object.entries(parts)
+				.filter(([, ms]) => ms >= 1)
+				.sort((a, b) => b[1] - a[1])
+				.slice(0, 4)
+				.map(([k, ms]) => `${k} ${Math.round(ms)}`);
+			m.slow.gap = gap;
+			m.slow.text = `${Math.round(gap)} ms · work ${Math.round(workMs)}${most.length > 0 ? ` (${most.join(", ")})` : ""}${where ? ` · ${where}` : ""}`;
+		}
+	}
+	slowOut(m, now);
 	m.at.push(now);
 	m.work.push(workMs);
 	m.parts.push(parts);
@@ -59,7 +100,7 @@ export const meterTick = (
 		m.work.shift();
 		m.parts.shift();
 	}
-	if (!el || now - m.shownAt < EVERY_MS || m.at.length < 2) {
+	if (now - m.shownAt < EVERY_MS || m.at.length < 2) {
 		return;
 	}
 	m.shownAt = now;
@@ -90,7 +131,7 @@ export const meterTick = (
 		(a, b) => b[1] - a[1],
 	)[0];
 	const mem = (performance as { memory?: { usedJSHeapSize: number } }).memory;
-	el.textContent = [
+	const text = [
 		gpu === undefined ? "Today" : gpu ? "GPU" : "GPU: none, today's",
 		`${Math.round(rate)} fps${fps < 60 ? ` (held to ${fps})` : ""}`,
 		`${Math.round((late / (m.at.length - 1)) * 100)}% late`,
@@ -105,6 +146,15 @@ export const meterTick = (
 		// (The card put to the test, a tap away: see bench.ts.)
 		...(gpu ? [benchText() || "tap to test the card"] : []),
 	].join(" · ");
+	if (el) {
+		el.textContent = text;
+	}
+	if (now - m.loggedAt >= LOG_EVERY_MS) {
+		m.loggedAt = now;
+		logLine(
+			`${where ? `${where} · ` : ""}${text.replace(/ · (tap to test the card|test \(card.*)$/, "")}`,
+		);
+	}
 };
 
 // The card's time on a frame, and on each part that took it any.
