@@ -3,6 +3,7 @@ import { adsFor } from "./arenaAds.ts";
 import {
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -90,6 +91,8 @@ import { gpuScene, prepGpu } from "./gpu/scene.ts";
 import { benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
+import { possessionSimHere } from "./possession/setting.ts";
+import { floorHere } from "./floor/setting.ts";
 import { gearFor, kitsFor, shade, streetClothes, type Look } from "./figure.ts";
 import { courtRosterOf, courtTeamsOf, introKindOf } from "./courtInput.ts";
 import { dressKit } from "./kitArt.ts";
@@ -200,6 +203,7 @@ import type {
 	GamecastInfo,
 } from "../../../../worker/views/liveGameInfo.ts";
 import { copyLog, logLine, logRun } from "./runLog.ts";
+import { renderBegins, renderEnds } from "./renderTime.ts";
 import {
 	aimFor,
 	arenaAim,
@@ -415,6 +419,14 @@ const Court3D = ({
 	until,
 	onCut,
 }: Props) => {
+	// (Its own render timed for the frame rate meter - see renderTime.ts.)
+	const timed = useRef(false);
+	timed.current = renderBegins();
+	useLayoutEffect(() => {
+		if (timed.current) {
+			renderEnds();
+		}
+	});
 	const onShotsRef = useRef(onShots);
 	onShotsRef.current = onShots;
 	const onCutRef = useRef(onCut);
@@ -1305,6 +1317,10 @@ const Court3D = ({
 				`${rate}x`,
 				...(along ? ["along"] : follower ? ["follower"] : []),
 				introKind ? `intro ${introKind}` : "no intro",
+				// (Staged by the new possession sim or not, and its plays - see
+				// stageCourt.ts.)
+				possessionSimHere() ? "game sim new" : "game sim old",
+				floorHere() ? "3D plays on" : "3D plays off",
 				...(cursor > 0 ? [`from line ${cursor}`] : []),
 			].join(" · "),
 		);
@@ -1765,6 +1781,7 @@ const Court3D = ({
 		// ahead of this one: about as long as a frame is).
 		let ahead: { at: number; draw?: (now: number) => void } | undefined;
 		let aheadNext: ReturnType<typeof setTimeout> | undefined;
+		let aheadHeld = 0;
 
 		// (`early`: worked out ahead - drawn when `ahead` says.)
 		const tick = (
@@ -1814,6 +1831,7 @@ const Court3D = ({
 					p.cursor > (p.timeline.upTo ?? Infinity) ||
 					reelDone)
 			) {
+				const swapFrom = performance.now();
 				nextTl.current = undefined;
 				carryFaces(p.timeline, more, seam?.since ?? p.timeline.end);
 				s.prevCursor = Math.min(s.prevCursor, p.timeline.upTo ?? Infinity);
@@ -1825,8 +1843,15 @@ const Court3D = ({
 					skips: s.prevSkips,
 					follower: p.follower,
 				});
+				// The next few frames worked out as just cut to (see fromCut):
+				// nothing each man did is worked out yet on the new picture of
+				// the game, and carried on from where it was, every man's strides
+				// and steps since the tip would be worked out again in one frame
+				// (a second and more on a phone). Here, in the break or black
+				// between key plays, nothing to see of it.
+				s.cutLeft = CUT_FRAMES;
 				logLine(
-					`on into the next part at ${(s.t / 1000).toFixed(1)} s${s.keyWaitFrom === undefined ? "" : `, held ${((now - s.keyWaitFrom) / 1000).toFixed(1)} s`}`,
+					`on into the next part at ${(s.t / 1000).toFixed(1)} s${s.keyWaitFrom === undefined ? "" : `, held ${((now - s.keyWaitFrom) / 1000).toFixed(1)} s`} (${Math.round(performance.now() - swapFrom)} ms)`,
 				);
 				s.keyWaitFrom = undefined;
 				setOnTl(more);
@@ -2315,7 +2340,7 @@ const Court3D = ({
 									// (Worked out ahead, all of it; the game's part: the
 									// moment, the way the ball faces worked out ahead, the
 									// rest.)
-									...(early ? { ahead: prepped - began } : {}),
+									...(early ? { ahead: prepped - began, held: aheadHeld } : {}),
 									eval: evalMs,
 									warm: warmMs,
 									game: game - evalMs - warmMs,
@@ -2433,7 +2458,12 @@ const Court3D = ({
 					tick(next, true, still, true);
 					return;
 				}
+				const asked = performance.now();
 				aheadNext = setTimeout(() => {
+					// (How long the page's thread was kept on other things -
+					// the page's own drawing, a part of the game coming in, the
+					// browser cleaning up - before this frame could be begun.)
+					aheadHeld = performance.now() - asked;
 					ahead = { at: next };
 					tick(next, true, still, true);
 				}, 0);

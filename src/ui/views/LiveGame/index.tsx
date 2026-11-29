@@ -1,11 +1,13 @@
 import clsx from "clsx";
 import { Dropdown } from "react-bootstrap";
 import { clearCourtRng, seedCourtRng } from "./courtRng.ts";
+import { renderBegins, renderEnds } from "./court3d/renderTime.ts";
 import {
 	Component,
 	type ChangeEvent,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -512,6 +514,15 @@ const getNavigateWarning = (
 };
 
 export const LiveGame = (props: View<"liveGame">) => {
+	// (Its render timed for the 3D court's frame rate meter - see
+	// court3d/renderTime.ts.)
+	const timed = useRef(false);
+	timed.current = renderBegins();
+	useLayoutEffect(() => {
+		if (timed.current) {
+			renderEnds();
+		}
+	});
 	const [paused, setPaused] = useState(false);
 	const pausedRef = useRef(paused);
 	// This device's picture for basketball or football: the 3D one (see

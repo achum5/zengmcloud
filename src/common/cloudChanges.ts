@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 714,
+		date: "2026-11-29",
+		text: "3D game: no more stall for a second or so going into a new quarter while the rest of the game is still being set up.",
+	},
+	{
 		n: 713,
 		date: "2026-11-29",
 		text: "3D game: a team's own floor picture, like the real floors in a real players league, no longer shows up as a plain colored floor. Real players leagues: a team that moves takes its new city's floor, jerseys and score bug and leaves the old city's behind.",

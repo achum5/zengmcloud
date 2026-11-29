@@ -10,6 +10,7 @@
 
 import { benchText } from "./bench.ts";
 import { awayIn, logLine } from "../runLog.ts";
+import { renderTaken } from "../renderTime.ts";
 
 const SPAN_MS = 2000;
 const EVERY_MS = 500;
@@ -78,6 +79,8 @@ export const meterTick = (
 		where?: string;
 	},
 ) => {
+	// (And the page's own drawing since the frame before - see renderTime.ts.)
+	parts = { ...parts, page: renderTaken() };
 	const gap = now - (m.at.at(-1) ?? now);
 	if (gap > SLOW_MS && !awayIn(now - gap, now)) {
 		m.slow.n += 1;
