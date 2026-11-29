@@ -25,6 +25,7 @@ import {
 	toward,
 	type V,
 	type World,
+	spotsOf,
 } from "./world.ts";
 
 export type Start = {
@@ -54,6 +55,7 @@ const THINK = 0.1;
 // and the man with it waits for it no farther out than WAIT.
 const TOP = 26;
 const WAIT = 36;
+const NEAREST = 24;
 
 const rng = (seed: number) => {
 	let a = seed >>> 0;
@@ -86,7 +88,10 @@ export const setUp = (st: Start, seed = 1): World => {
 					: heading(sub(p.off ? rim : pos, p.off ? pos : rim)) +
 						(p.off ? 0 : Math.PI),
 			quick: big ? 0.92 : p.pos.startsWith("G") ? 1.03 : 0.98,
-			react: 0.2,
+			// (Some men quicker to it than others: a fifth of a second, give
+			// or take a tenth - men all going off together, as one, is not
+			// how men are.)
+			react: 0.1 + (((p.pid * 7919 + 13) % 101) / 101) * 0.22,
 			role: "",
 			intent: { to: pos, pace: 0, arrive: true, anim: "stand" },
 			next: rand() * THINK,
@@ -121,7 +126,8 @@ export const setUp = (st: Start, seed = 1): World => {
 		} else if (m === H) {
 			m.role = "handler";
 			// (Where he waits for it, on his line to the rim.)
-			const far = Math.min(WAIT, dist(H.pos, rim));
+			// (Caught in close, he takes it back out to where screens are set.)
+			const far = Math.max(NEAREST, Math.min(WAIT, dist(H.pos, rim)));
 			m.mind = {
 				screener: S.pid,
 				side,
@@ -163,27 +169,6 @@ export const setUp = (st: Start, seed = 1): World => {
 	const sdPos = st.men.find((p) => p.pid === sd)?.pos ?? "";
 	w.coverage = sd !== undefined && !sdPos.startsWith("G") ? "drop" : "over";
 	return w;
-};
-
-// Where men space the floor round a rim (feet): the corners, the wings and
-// the slots up top a step behind the line, as they stand, and the dunker
-// spots down low.
-const spotsOf = (rim: V): { p: V; kind: string }[] => {
-	const out = rim.x < 47 ? 1 : -1;
-	const at = (d: number, y: number, kind: string) => ({
-		p: { x: rim.x + out * d, y: rim.y + y },
-		kind,
-	});
-	return [
-		at(1, -23.2, "corner"),
-		at(1, 23.2, "corner"),
-		at(17.5, -18.2, "wing"),
-		at(17.5, 18.2, "wing"),
-		at(23.5, -10, "slot"),
-		at(23.5, 10, "slot"),
-		at(1.5, -8.5, "dunker"),
-		at(1.5, 8.5, "dunker"),
-	];
 };
 
 const think = (w: World, m: Man) => {
@@ -266,15 +251,16 @@ export type TapeFrame = {
 };
 
 // Plays it from the start for up to `most` seconds (and a second past the
-// shot or the pass that ends it). The frames, every tenth of a second.
-export const play = (w: World, most = 10): TapeFrame[] => {
+// shot or the pass that ends it). The frames, every `every` seconds.
+export const play = (w: World, most = 10, every = 0.1): TapeFrame[] => {
 	const frames: TapeFrame[] = [];
 	let nextFrame = 0;
 	// (On a little past the end: a shot to where it is in or out, else a
 	// second and a half.)
+	// (A dry run, only to when the shot goes.)
 	const done = () =>
 		w.shotUp
-			? w.t > w.shotUp.t1 + 0.8
+			? w.plan?.dry || w.t > w.shotUp.t1 + 0.8
 			: w.over !== undefined && w.t > w.over.t + 1.6;
 	while (w.t < most && !done()) {
 		for (const m of w.men) {
@@ -308,7 +294,7 @@ export const play = (w: World, most = 10): TapeFrame[] => {
 		}
 		remember(w);
 		if (w.t >= nextFrame - 1e-9) {
-			nextFrame += 0.1;
+			nextFrame += every;
 			frames.push({
 				t: Math.round(w.t * 1000),
 				f: 1,

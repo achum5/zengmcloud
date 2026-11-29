@@ -7,6 +7,7 @@ import {
 	cross,
 	dist,
 	dot,
+	left,
 	len,
 	type Man,
 	man,
@@ -17,19 +18,25 @@ import {
 	sub,
 	toward,
 	unit,
+	type V,
 	type World,
 } from "./world.ts";
 
 // Real tracking (4 NBA games, half court): the man on the ball plays 5.4 ft
 // off him (median; 3.5 to 6.4 the middle half) and gets going 0.2 s after
-// he takes off. Off the ball, a share of the way from his man to the rim
-// and over toward the ball: a quarter of the way and half a foot over with
+// he takes off. (Played from a little farther, 6.2: measured from the
+// middle of each man, and the floor's men are caught up on more.) Off the
+// ball, a share of the way from his man to the rim and over toward the
+// ball: a quarter of the way and half a foot over with
 // his man within 15 ft of the ball, almost half and two feet over past 35.
-const CUSHION = 5.4;
+const CUSHION = 6.2;
 const HELP_NEAR = 0.25;
 const HELP_FAR = 0.45;
 const OVER_NEAR = 0.5;
 const OVER_FAR = 2;
+// (How far a help man's shade moves a think, ft: 2.5 ft/s - real help men
+// are on the move most of the time, 3.7 ft/s on average, still a fifth.)
+const SHADE_EASE = 0.25;
 // A man who steps in to help stays in it at least this long (s).
 const HELP_COMMIT = 0.8;
 // A big sat back in a drop (real ball screens, 4 games): about 10 ft back
@@ -50,7 +57,10 @@ export const onBall = (w: World, m: Man, H: Man) => {
 	const h = sees(w, m, H);
 	const u = toward(h.pos, rim);
 	const far = dist(h.pos, rim);
-	const cushion = CUSHION + (far > 28 ? 1.2 : 0) - (far < 18 ? 1.5 : 0);
+	// (Each his own: some up on the ball, some sat back a step.)
+	const own = ((m.pid * 7919) % 100) / 100 - 0.5;
+	const cushion =
+		CUSHION + own * 1.6 + (far > 28 ? 1.2 : 0) - (far < 18 ? 1.5 : 0);
 	const spot = onFloor(add(h.pos, mul(u, cushion)));
 	// Level with him or behind: beaten.
 	const ahead = dot(sub(m.pos, h.pos), u);
@@ -63,7 +73,9 @@ export const onBall = (w: World, m: Man, H: Man) => {
 		};
 		return;
 	}
-	// A screener between him and where he has to be: over the top of him.
+	// A screener between him and where he has to be: over the top of him -
+	// caught on it, a step lost: he comes round the ball's side of it on
+	// the man's hip, trailing him, not through him.
 	for (const o of w.men) {
 		if (!o.off || o === H) {
 			continue;
@@ -78,11 +90,12 @@ export const onBall = (w: World, m: Man, H: Man) => {
 			along < L + 1 &&
 			Math.abs(cross(unit(way), sub(p, m.pos))) < 2.6
 		) {
-			// (The ball's side of him: toward the man with it.)
+			const hv = len(h.vel) > 3 ? unit(h.vel) : toward(h.pos, rim);
+			const hip = onFloor(add(h.pos, mul(hv, -2.6)));
 			const top = onFloor(add(p, mul(toward(p, h.pos), 2.6)));
 			m.intent = {
-				to: top,
-				pace: 16,
+				to: dist(m.pos, top) < dist(m.pos, hip) ? hip : top,
+				pace: 13,
 				arrive: false,
 				face: h.pos,
 				anim: "slide",
@@ -108,11 +121,19 @@ export const offBall = (w: World, m: Man, M: Man) => {
 	const rim = w.rim;
 	const ball = seesBall(w, m);
 	const mm = sees(w, m, M);
-	if (w.holder === M.pid) {
-		// Closing out: to him, a few feet off, chest to him.
+	// Closing out, the ball on its way to his man (once he has seen it go)
+	// or just caught: to where he gets it, a few feet off, chest to him.
+	const f = w.flight;
+	const to =
+		w.holder === M.pid
+			? mm.pos
+			: f && !f.shot && f.toPid === M.pid && w.t - f.t0 >= m.react
+				? f.to
+				: undefined;
+	if (to) {
 		m.intent = {
-			to: onFloor(add(mm.pos, mul(toward(mm.pos, rim), 4))),
-			pace: 18,
+			to: onFloor(add(to, mul(toward(to, rim), 4))),
+			pace: 16,
 			arrive: true,
 			face: mm.pos,
 			anim: "run",
@@ -139,6 +160,7 @@ export const offBall = (w: World, m: Man, M: Man) => {
 		h &&
 		w.coverage === "drop" &&
 		M.role === "screener" &&
+		w.plan?.screen !== "none" &&
 		(dist(mm.pos, h.pos) < 12 || (lost(w, m, H) && dist(h.pos, rim) < 26))
 	) {
 		// (Where the ball will be in a moment: he gives ground ahead of it,
@@ -167,13 +189,32 @@ export const offBall = (w: World, m: Man, M: Man) => {
 	const share = HELP_NEAR + (HELP_FAR - HELP_NEAR) * k;
 	const over = OVER_NEAR + (OVER_FAR - OVER_NEAR) * k;
 	const base = add(mm.pos, mul(sub(rim, mm.pos), share));
-	const spot = onFloor(add(base, mul(toward(base, ball), over)));
+	// (Never set dead on it: a step in toward the ball and back, a shade
+	// up the line or down it - a stunt, a show - the way real men off the
+	// ball keep moving: still only a fifth of the time.)
+	// (Eased from one to the next, not jumped to.)
+	if (m.mind.shadeTo === undefined || w.t > Number(m.mind.shadeTill)) {
+		const way = toward(base, ball);
+		const a = (w.rand() - 0.35) * 4;
+		const b = (w.rand() - 0.5) * 4;
+		m.mind.shadeTo = add(mul(way, a), mul(left(way), b));
+		m.mind.shadeTill = w.t + 0.5 + w.rand() * 1.1;
+	}
+	const was = (m.mind.shade as V | undefined) ?? (m.mind.shadeTo as V);
+	const d = sub(m.mind.shadeTo as V, was);
+	const L = Math.hypot(d.x, d.y);
+	m.mind.shade =
+		L > SHADE_EASE ? add(was, mul(d, SHADE_EASE / L)) : m.mind.shadeTo;
+	const spot = onFloor(
+		add(add(base, mul(toward(base, ball), over)), m.mind.shade as V),
+	);
+	const gap = dist(m.pos, spot);
 	m.intent = {
 		to: spot,
-		pace: dist(m.pos, spot) > 4 ? 15 : 8,
+		pace: gap > 6 ? 15 : Math.min(8, 1.5 + gap * 1.4),
 		arrive: true,
 		face: add(mul(mm.pos, 0.5), mul(ball, 0.5)),
-		anim: dist(m.pos, spot) > 4 ? "run" : "guard",
+		anim: gap > 6 ? "run" : "guard",
 	};
 };
 
@@ -250,7 +291,8 @@ export const defend = (w: World, m: Man) => {
 		return;
 	}
 	const M = man(w, pid);
-	if (w.holder === pid) {
+	// (His man's catch seen a beat after it: closing out till then.)
+	if (w.holder === pid && w.t - Number(M.mind.caughtAt ?? -9) >= m.react) {
 		onBall(w, m, M);
 	} else {
 		offBall(w, m, M);

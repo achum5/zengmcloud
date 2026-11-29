@@ -6,6 +6,7 @@ import { logLine } from "./runLog.ts";
 import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
 import { realMovesHere } from "./moves/setting.ts";
+import { floorHere } from "./floor/setting.ts";
 import { getPacing } from "./pacing.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 
@@ -90,6 +91,7 @@ const keyOf = (input: CourtInput) =>
 		input.stakes ?? null,
 		input.step ?? null,
 		input.possession ?? null,
+		input.floor ? 1 : 0,
 		// (Not how it is paced: the same game kept, paced either way.)
 		input.moves ? 1 : 0,
 		input.players,
@@ -261,6 +263,7 @@ export const stageCourt = (
 		...input,
 		step: input.step ?? stepHere(),
 		possession: input.possession ?? possessionSimHere(),
+		floor: input.floor ?? floorHere(),
 		moves:
 			input.moves ??
 			(realMovesHere()

@@ -9,8 +9,14 @@ export type V = { x: number; y: number };
 export const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
 export const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 export const mul = (a: V, k: number): V => ({ x: a.x * k, y: a.y * k });
-export const len = (a: V): number => Math.hypot(a.x, a.y);
-export const dist = (a: V, b: V): number => Math.hypot(a.x - b.x, a.y - b.y);
+// (Square roots, not Math.hypot: as exact, and the floor asks millions of
+// times a game.)
+export const len = (a: V): number => Math.sqrt(a.x * a.x + a.y * a.y);
+export const dist = (a: V, b: V): number => {
+	const x = a.x - b.x;
+	const y = a.y - b.y;
+	return Math.sqrt(x * x + y * y);
+};
 export const dot = (a: V, b: V): number => a.x * b.x + a.y * b.y;
 // (a across b: positive with b to a's left.)
 export const cross = (a: V, b: V): number => a.x * b.y - a.y * b.x;
@@ -104,6 +110,8 @@ export type Result = {
 	kind: Kind;
 	made: boolean;
 	ast?: number;
+	// Where he shoots it from, where the game has said (feet).
+	at?: V;
 };
 
 // How the coach has the play end in that result (see coach.ts).
@@ -111,8 +119,10 @@ export type Plan = {
 	result: Result;
 	// What the man with the ball looks to do coming off the screen.
 	read: "pull" | "pull3" | "drive" | "float" | "pass";
-	// What the screener does once it is used: rolls to the rim or pops out.
-	screen: "roll" | "pop";
+	// What the screener does once it is used: rolls to the rim or pops out
+	// - or no screen at all: the man with it takes his own man on, the
+	// screener spacing like the rest.
+	screen: "roll" | "pop" | "none";
 	// A man off the ball cutting to the rim for it.
 	cutter?: number;
 	// The ball's way to the shooter, man to man (the man with it first).
@@ -122,6 +132,9 @@ export type Plan = {
 	goAt: number;
 	// A dry run (the coach timing it): nobody waits on the clock.
 	dry?: boolean;
+	// Before the screen, the ball swung out to this man and back (time
+	// to spare): the man with it lets it go once it is this late.
+	swing?: { to: number; at: number };
 };
 
 export type Snap = { t: number; pos: V[]; vel: V[] };
@@ -147,7 +160,7 @@ export type World = {
 	rand: () => number;
 };
 
-export const DT = 1 / 60;
+export const DT = 1 / 30;
 const HIST_S = 1.5;
 // What he takes in out of the corner of his eye: men this far either side
 // of the way he faces (radians), and anybody this near (feet).
@@ -218,7 +231,8 @@ const was = (w: World, k: Man, t: number): { pos: V; vel: V } => {
 // on him) as they were his reaction time ago, carried on the way they were
 // going - so a man going steady is where he is, and one who changes is
 // seen to a beat late. A man out of his sight is where he was last seen,
-// carried on a little. (The man with the ball everybody watches.)
+// carried on a little. (The man with the ball everybody watches; and the
+// man with it keeps his eyes on the men he means to give it to.)
 export const sees = (w: World, m: Man, k: Man): { pos: V; vel: V } => {
 	if (k === m) {
 		return { pos: m.pos, vel: m.vel };
@@ -230,6 +244,8 @@ export const sees = (w: World, m: Man, k: Man): { pos: V; vel: V } => {
 		off <= SIGHT ||
 		dist(s.pos, m.pos) < FELT ||
 		k.pid === w.holder ||
+		(m.pid === w.holder &&
+			(w.plan?.chain.includes(k.pid) || w.plan?.swing?.to === k.pid)) ||
 		!m.seen.has(k.pid)
 	) {
 		m.seen.set(k.pid, { at, pos: s.pos, vel: s.vel });
@@ -239,10 +255,44 @@ export const sees = (w: World, m: Man, k: Man): { pos: V; vel: V } => {
 	return { pos: add(last.pos, mul(last.vel, ahead)), vel: last.vel };
 };
 
-// The ball as he sees it: everybody watches the ball.
+// The ball as he sees it: everybody watches the ball - a pass on its way
+// too, each man a beat behind it (his own: not everybody at once).
 export const seesBall = (w: World, m: Man): V => {
 	if (w.holder !== undefined) {
 		return sees(w, m, man(w, w.holder)).pos;
 	}
+	const f = w.flight;
+	if (f && !f.shot && f.t1 > f.t0) {
+		const k = Math.min(1, Math.max(0, (w.t - m.react - f.t0) / (f.t1 - f.t0)));
+		return {
+			x: f.from.x + (f.to.x - f.from.x) * k,
+			y: f.from.y + (f.to.y - f.from.y) * k,
+		};
+	}
 	return w.ball;
 };
+
+// Where men space the floor round a rim (feet): the corners, the wings and
+// the slots up top a step behind the line, as they stand, and the dunker
+// spots down low.
+export const spotsOf = (rim: V): { p: V; kind: string }[] => {
+	const out = rim.x < 47 ? 1 : -1;
+	const at = (d: number, y: number, kind: string) => ({
+		p: { x: rim.x + out * d, y: rim.y + y },
+		kind,
+	});
+	return [
+		at(1, -23.2, "corner"),
+		at(1, 23.2, "corner"),
+		at(17.5, -18.2, "wing"),
+		at(17.5, 18.2, "wing"),
+		at(23.5, -10, "slot"),
+		at(23.5, 10, "slot"),
+		at(1.5, -8.5, "dunker"),
+		at(1.5, 8.5, "dunker"),
+	];
+};
+
+// The lane (feet): 16 wide, 19 out from the baseline.
+export const inPaint = (rim: V, p: V): boolean =>
+	Math.abs(p.y - rim.y) < 8 && Math.abs(p.x - (rim.x < 47 ? 0 : 94)) < 19;

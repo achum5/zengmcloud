@@ -25,6 +25,7 @@ import {
 	realMovesHere,
 	setRealMoves,
 } from "../LiveGame/court3d/moves/setting.ts";
+import { floorHere, setFloor } from "../LiveGame/court3d/floor/setting.ts";
 import {
 	SOUND_SHOWN,
 	setSound,
@@ -66,6 +67,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				: ("hide" as const),
 			possessionSim: possessionSimHere() ? "show" : ("hide" as const),
 			realMoves: realMovesHere() ? "show" : ("hide" as const),
+			floorPlays: floorHere() ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
 			phaseChangeRedirects: props.phaseChangeRedirects,
@@ -132,6 +134,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		localActions.setRefreshedLook(state.refreshedLook === "show");
 		setPossessionSim(state.possessionSim === "show");
 		setRealMoves(state.realMoves === "show");
+		setFloor(state.floorPlays === "show");
 		setMeter(state.frameRate === "show");
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");
@@ -213,6 +216,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							| "refreshedLook"
 							| "possessionSim"
 							| "realMoves"
+							| "floorPlays"
 							| "frameRate"
 							| "gameSound"
 					]
@@ -348,6 +352,12 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					{__SPORT === "basketball"
 						? showHide("realMoves", "3D Movement", "On this device", [
 								"Real (in progress)",
+								"Current",
+							])
+						: null}
+					{__SPORT === "basketball"
+						? showHide("floorPlays", "3D Plays", "On this device", [
+								"See and decide (in progress)",
 								"Current",
 							])
 						: null}

@@ -181,6 +181,7 @@ import {
 } from "../../../util/liveGameWording.basketball.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { trimBefore, type CourtPart, type Staged } from "./parts.ts";
+import { withFloor } from "./floor/inGame.ts";
 
 // How far a point is from the segment a-b (feet).
 const toSegment = (p: Pt, a: Pt, b: Pt): number => {
@@ -32779,6 +32780,9 @@ export type CourtInput = {
 	// the Director none the wiser. Not where the picture runs through fast
 	// (see pacing.ts): the ball brought up, or ("whole") only the dead ball.
 	moves?: boolean | "whole";
+	// The seconds before each shot played by the see-and-decide floor (see
+	// floor/inGame.ts), as this device has it.
+	floor?: boolean;
 };
 
 // (Staged to the bit the same on every device - see sameMath.)
@@ -32807,6 +32811,7 @@ const compileHere = (
 		stakes,
 		step,
 		possession,
+		floor,
 	}: CourtInput,
 	part?: CourtPart,
 	last = true,
@@ -32848,6 +32853,9 @@ const compileHere = (
 	if (from !== undefined) {
 		tl.from = from;
 		tl.ownFrom = ownFrom;
+	}
+	if (floor) {
+		withFloor(tl, events, players, gid ?? 0);
 	}
 	if (!last) {
 		tl.upTo = to + 1;

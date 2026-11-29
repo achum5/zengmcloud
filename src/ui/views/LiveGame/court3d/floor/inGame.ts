@@ -1,0 +1,769 @@
+// THE FLOOR IN THE GAME (see README.md): the play before a shot - the seconds
+// shown at real speed - played by the floor's ten, each seeing and deciding
+// for himself, in place of the director's script. The engine's word stays
+// the truth: the same man shoots the same shot at the same moment from the
+// same spot, in or out, off the same man's pass. Everything before and after
+// is the director's, joined on where the floor leaves each man.
+
+import type {
+	Act,
+	BallSeg,
+	CourtPlayer,
+	CourtTimeline,
+	Move,
+	RawEvent,
+	Track,
+} from "../director.ts";
+import { floorSpotOf, forgetTurns, runSpotOf } from "../evaluate.ts";
+import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
+import type { AnimName } from "../poses.ts";
+import { type Sample, toMoves } from "../stepper.ts";
+import { stage } from "./coach.ts";
+import type { Start, TapeFrame } from "./floor.ts";
+import type { Kind, Result } from "./world.ts";
+
+const KIND: Record<string, Kind> = {
+	fgaAtRim: "rim",
+	fgaLowPost: "post",
+	fgaMidRange: "mid",
+	fgaTp: "three",
+	fgaTpFake: "three",
+};
+const RESULT =
+	/^(fg|miss|blk)(AtRim|LowPost|MidRange|Tp)(AndOne)?$|^tp(AndOne)?$/;
+
+// The floor plays this long before the shot goes up at most (ms), and no
+// less than LEAST: from the ball in a man's hands on the offense's end,
+// this near the rim (feet), all ten on the floor.
+const LEAD = 7000;
+const LEAST = 3500;
+const FRONT = 38;
+const HALF = 48;
+// Looked for a start this often (ms) on from the earliest.
+const START_STEP = 250;
+
+// A shot the floor might play up to.
+export type ShotWindow = {
+	beat: number;
+	team: Side;
+	shooter: number;
+	kind: Kind;
+	made: boolean;
+	ast?: number;
+	// When the director has it let go, and from where.
+	release: number;
+	at: Pt;
+	// From when the floor has it.
+	ta: number;
+};
+
+const lastT0 = (list: readonly { t0: number }[], t: number): number => {
+	let lo = 0;
+	let hi = list.length - 1;
+	let ans = -1;
+	while (lo <= hi) {
+		const mid = (lo + hi) >> 1;
+		if (list[mid]!.t0 <= t) {
+			ans = mid;
+			lo = mid + 1;
+		} else {
+			hi = mid - 1;
+		}
+	}
+	return ans;
+};
+
+// Who has the ball in his hands at t, if anybody.
+export const holderAt = (tl: CourtTimeline, t: number): number | undefined => {
+	const s = tl.ball[lastT0(tl.ball, t)];
+	return s?.kind === "hold" ? s.pid : undefined;
+};
+
+const sideAt = (tl: CourtTimeline, t: number): Side | undefined => {
+	let side: Side | undefined;
+	for (const [at, s] of tl.poss) {
+		if (at > t) {
+			break;
+		}
+		side = s;
+	}
+	return side;
+};
+
+const onCourt = (p: Pt) =>
+	p.x >= 0 && p.x <= COURT_W && p.y >= 0 && p.y <= COURT_H;
+
+// The ten on the floor at t, by team (none if not five a side).
+export const tenAt = (
+	tl: CourtTimeline,
+	t: number,
+): Map<number, { team: Side; at: Pt }> | undefined => {
+	const out = new Map<number, { team: Side; at: Pt }>();
+	const n = [0, 0];
+	for (const tr of tl.tracks.values()) {
+		if (tr.pid < 0) {
+			continue;
+		}
+		const p = floorSpotOf(tr, t);
+		if (p && onCourt(p)) {
+			out.set(tr.pid, { team: tr.team, at: p });
+			n[tr.team]! += 1;
+		}
+	}
+	return n[0] === 5 && n[1] === 5 ? out : undefined;
+};
+
+// Whether the floor can have the play from t: the ball in the hands of a
+// man of `team`, on their end, and all ten up on that end - none still
+// coming back.
+export const canStart = (tl: CourtTimeline, team: Side, t: number): boolean => {
+	const rim = { x: rimX(team), y: COURT_H / 2 };
+	const h = holderAt(tl, t);
+	const H = h === undefined ? undefined : tl.tracks.get(h);
+	if (!H || H.team !== team) {
+		return false;
+	}
+	const p = floorSpotOf(H, t);
+	if (!p || Math.hypot(p.x - rim.x, p.y - rim.y) > FRONT) {
+		return false;
+	}
+	const ten = tenAt(tl, t);
+	return (
+		!!ten && ![...ten.values()].some((m) => Math.abs(m.at.x - rim.x) > HALF)
+	);
+};
+
+// The shots the floor could play up to, each from the earliest moment it
+// can have it.
+export const shotWindows = (
+	tl: CourtTimeline,
+	events: readonly RawEvent[],
+): ShotWindow[] => {
+	const out: ShotWindow[] = [];
+	const beats = tl.beats;
+	for (let bi = 0; bi < beats.length; bi++) {
+		const b = beats[bi]!;
+		const kind = KIND[b.type];
+		const e = events[b.i];
+		if (!kind || !e || typeof e.pid !== "number") {
+			continue;
+		}
+		const shooter = e.pid;
+		// (The line that says how it went.)
+		let res: RawEvent | undefined;
+		for (let k = b.i + 1; k < events.length && k < b.i + 40; k++) {
+			const r = events[k]!;
+			if (typeof r.type === "string" && RESULT.test(r.type)) {
+				res = r;
+				break;
+			}
+		}
+		if (!res || res.pid !== shooter) {
+			continue;
+		}
+		// (Let go as the director has it: the ball off his hands to the rim.)
+		let release: number | undefined;
+		for (
+			let k = Math.max(0, lastT0(tl.ball, b.actionStart - 2500));
+			k < tl.ball.length;
+			k++
+		) {
+			const s = tl.ball[k]!;
+			if (s.t0 > b.actionStart + 800) {
+				break;
+			}
+			if (
+				s.kind === "fly" &&
+				"pid" in s.from &&
+				s.from.pid === shooter &&
+				!("pid" in s.to)
+			) {
+				release = s.t0;
+			}
+		}
+		const team = tl.tracks.get(shooter)?.team;
+		if (release === undefined || team === undefined) {
+			continue;
+		}
+		const shooterTr = tl.tracks.get(shooter)!;
+		const at = floorSpotOf(shooterTr, release);
+		if (!at) {
+			continue;
+		}
+		// (No other line in between: a foul, a timeout, a substitution.)
+		const prev = beats[bi - 1];
+		let lo = Math.max(release - LEAD, prev ? prev.end : -Infinity);
+		for (const [t, s] of tl.poss) {
+			if (t <= release && t > lo - 1 && s === team) {
+				lo = Math.max(lo, t);
+			}
+		}
+		if (sideAt(tl, release - 1) !== team) {
+			continue;
+		}
+		let ta: number | undefined;
+		for (let t = lo; t <= release - LEAST; t += START_STEP) {
+			if (canStart(tl, team, t)) {
+				ta = t;
+				break;
+			}
+		}
+		if (ta === undefined) {
+			continue;
+		}
+		out.push({
+			beat: bi,
+			team,
+			shooter,
+			kind,
+			made: /^(fg|tp)/.test(res.type),
+			...(typeof res.pidAst === "number" ? { ast: res.pidAst } : {}),
+			release,
+			at,
+			ta,
+		});
+	}
+	return out;
+};
+
+// The floor's word for where a man plays (see floor.ts setUp).
+const posOf = (pos: string | undefined): string => {
+	switch (pos) {
+		case "PG":
+		case "SG":
+		case "G":
+			return "G";
+		case "GF":
+			return "G-F";
+		case "FC":
+			return "F-C";
+		case "C":
+			return "C";
+		default:
+			return "F";
+	}
+};
+const bigness = (pos: string) =>
+	pos === "C" ? 3 : pos === "F-C" ? 2 : pos === "F" ? 1 : 0;
+
+// Every way of pairing five with five.
+const PERMS: number[][] = (() => {
+	const out: number[][] = [];
+	const go = (a: number[], rest: number[]) => {
+		if (rest.length === 0) {
+			out.push(a);
+		}
+		for (const r of rest) {
+			go(
+				[...a, r],
+				rest.filter((x) => x !== r),
+			);
+		}
+	};
+	go([], [0, 1, 2, 3, 4]);
+	return out;
+})();
+
+// The floor at the window's start, from where the director has each man: his
+// spot and how he is going, who has the ball, who comes to screen for him,
+// who guards whom (each defender the man nearest him, all five together).
+export const startOf = (
+	tl: CourtTimeline,
+	players: readonly CourtPlayer[],
+	win: ShotWindow,
+): Start | undefined => {
+	const ten = tenAt(tl, win.ta);
+	const holder = holderAt(tl, win.ta);
+	if (!ten || holder === undefined) {
+		return undefined;
+	}
+	const pos = new Map(players.map((p) => [p.pid, posOf(p.pos)]));
+	const men: Start["men"] = [];
+	for (const [pid, { team, at }] of ten) {
+		const tr = tl.tracks.get(pid)!;
+		const was = floorSpotOf(tr, win.ta - 100) ?? at;
+		men.push({
+			pid,
+			off: team === win.team,
+			x: at.x,
+			y: at.y,
+			vx: (at.x - was.x) / 0.1,
+			vy: (at.y - was.y) / 0.1,
+			name: String(pid),
+			pos: pos.get(pid) ?? "F",
+		});
+	}
+	const off = men.filter((m) => m.off);
+	const def = men.filter((m) => !m.off);
+	// (The shooter screens for it if it is a big's shot off the screen;
+	// else the biggest man near the ball.)
+	const H = off.find((m) => m.pid === holder)!;
+	const shooter = off.find((m) => m.pid === win.shooter);
+	let screener: number | undefined;
+	if (shooter && shooter.pid !== holder && bigness(shooter.pos) >= 2) {
+		screener = shooter.pid;
+	} else {
+		let best = -Infinity;
+		for (const m of off) {
+			if (m.pid === holder) {
+				continue;
+			}
+			const s = bigness(m.pos) * 10 - Math.hypot(m.x - H.x, m.y - H.y) * 0.4;
+			if (s > best) {
+				best = s;
+				screener = m.pid;
+			}
+		}
+	}
+	let pick: number[] = PERMS[0]!;
+	let cost = Infinity;
+	for (const p of PERMS) {
+		let c = 0;
+		for (let k = 0; k < 5; k++) {
+			c += Math.hypot(def[k]!.x - off[p[k]!]!.x, def[k]!.y - off[p[k]!]!.y);
+		}
+		if (c < cost) {
+			cost = c;
+			pick = p;
+		}
+	}
+	const guards: Record<string, number> = {};
+	for (let k = 0; k < 5; k++) {
+		guards[String(def[k]!.pid)] = off[pick[k]!]!.pid;
+	}
+	return {
+		hoop: [rimX(win.team), COURT_H / 2],
+		holder,
+		screener: screener!,
+		guards,
+		men,
+	};
+};
+
+// The engine's word, as the floor takes it.
+export const resultOf = (win: ShotWindow): Result & { at: Pt } => ({
+	t: (win.release - win.ta) / 1000,
+	shooter: win.shooter,
+	kind: win.kind,
+	made: win.made,
+	...(win.ast !== undefined ? { ast: win.ast } : {}),
+	at: win.at,
+});
+
+// THE FLOOR'S PLAY PUT IN. Each man's runs from the window's start to the
+// shot are the floor's; after it he goes after where the director has him
+// (the rebound, the run back) the way a body does - speeding up and
+// slowing no harder than a man can - till he is on it, and the ball goes as
+// the floor threw it. (Runs are rebuilt from the last of the director's
+// knots before the window to the first after the hand-back, so none is cut
+// in two.)
+// Going after it: how quick (a second and a bit to close most of a gap),
+// how hard at most (ft/s each second), how fast at most (ft/s); on it when
+// this near (feet) going this nearly its pace (ft/s); at the most this long
+// (ms), then eased onto it.
+const CHASE_W = (2 * Math.PI) / 1.3;
+const CHASE_ACC = 20;
+const CHASE_TOP = 23;
+const ON_IT = [0.2, 0.8] as const;
+const CHASE_MOST = 3000;
+const SETTLE = 300;
+const EVERY = 0.05;
+const STEP = EVERY * 1000;
+// (Laid down as runs no straighter than he went, feet: the floor's men
+// curve, the way real men do - see toMoves.)
+const CURVED = 0.03;
+// A pass let go this long (ms) after his arm goes, and the arm through this
+// long after; a catch in his hands this long either side of it.
+const WIND = 120;
+const FOLLOW = 180;
+const CATCH = [90, 110] as const;
+
+const ease = (u: number) => u * u * (3 - 2 * u);
+
+// What his legs are doing, in the court's words, from the floor's and how
+// fast he goes.
+const animOf = (floor: string, v: number, off: boolean): AnimName => {
+	if (floor === "dribble") {
+		return v < 4 ? "dribbleWalk" : "dribble";
+	}
+	if (!off && (floor === "guard" || floor === "slide")) {
+		return v < 1 ? "guard" : "shuffle";
+	}
+	return v < 4.5 ? "walk" : v < 9 ? "jog" : v < 15 ? "run" : "sprint";
+};
+
+// (What comes with the shot begins no sooner than this before it, ms: the
+// gather, a dunk's last strides.)
+const SHOT_ACT = 1200;
+const before = (list: { t0: number; t1: number }[], A: number, B: number) =>
+	list.flatMap((a) => {
+		// (Over before the window, not begun till it is over, or on past its
+		// end - the shot, a hand up at it: kept. Begun before it: cut back
+		// to its start.)
+		if (
+			a.t1 <= A ||
+			a.t0 >= B ||
+			(a.t0 >= Math.max(A, B - SHOT_ACT) && a.t1 > B + 1)
+		) {
+			return [a];
+		}
+		if (a.t0 < A && A - a.t0 >= 100) {
+			return [{ ...a, t1: A }];
+		}
+		return [];
+	});
+
+export const spliceFloor = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+	frames: TapeFrame[],
+): void => {
+	const A = win.ta;
+	const R = win.release;
+	const at = (f: TapeFrame) => A + f.t;
+	const inWin = frames.filter((f) => at(f) <= R + 1);
+	if (inWin.length < 2 || at(inWin.at(-1)!) < R - STEP) {
+		return;
+	}
+	const pids = inWin[0]!.p.map((q) => q[0]);
+	const times = inWin.map(at);
+	// (The frame at or last before t.)
+	const frameAt = (t: number) => {
+		let lo = 0;
+		let hi = times.length - 1;
+		while (lo < hi) {
+			const mid = (lo + hi + 1) >> 1;
+			if (times[mid]! <= t) {
+				lo = mid;
+			} else {
+				hi = mid - 1;
+			}
+		}
+		return lo;
+	};
+	const touched: Track[] = [];
+	for (const [k, pid] of pids.entries()) {
+		const tr = tl.tracks.get(pid);
+		if (!tr) {
+			continue;
+		}
+		touched.push(tr);
+		// (Eased aside as the director had him: kept, so where he is drawn is
+		// the floor's spot.)
+		const offAt = (t: number) => {
+			const e = floorSpotOf(tr, t);
+			const r = runSpotOf(tr, t);
+			return e ? { x: e.x - r.x, y: e.y - r.y } : { x: 0, y: 0 };
+		};
+		const floorAt = (t: number): Pt => {
+			const a = frameAt(t);
+			const b = Math.min(inWin.length - 1, a + 1);
+			const u =
+				b > a
+					? Math.max(0, Math.min(1, (t - times[a]!) / (times[b]! - times[a]!)))
+					: 0;
+			const pa = inWin[a]!.p[k]!;
+			const pb = inWin[b]!.p[k]!;
+			return { x: pa[1] + (pb[1] - pa[1]) * u, y: pa[2] + (pb[2] - pa[2]) * u };
+		};
+		// From the director's last knot before the window (to his first after
+		// the hand-back, below).
+		const old = tr.moves;
+		let L = A;
+		for (const m of old) {
+			if (m.t0 <= A - 200) {
+				L = m.t0;
+			}
+		}
+		// (The samples' times: every STEP from L. The first after the shot.)
+		const g0 = L + (Math.floor((R - L) / STEP) + 1) * STEP;
+		// After the shot: after the director's spot (his runs alone - the
+		// easing aside stays as it was), a sample at a time from g0.
+		const chase: Pt[] = [];
+		{
+			const o0 = offAt(R);
+			const f0 = floorAt(R);
+			const f1 = floorAt(R - 100);
+			const o1 = offAt(R - 100);
+			let p = { x: f0.x - o0.x, y: f0.y - o0.y };
+			let v = {
+				x: (f0.x - o0.x - (f1.x - o1.x)) / 0.1,
+				y: (f0.y - o0.y - (f1.y - o1.y)) / 0.1,
+			};
+			const kp = CHASE_W * CHASE_W;
+			const kd = 2 * CHASE_W;
+			for (let t = g0, was = R; t <= R + CHASE_MOST; was = t, t += STEP) {
+				const dt = (t - was) / 1000;
+				const g = runSpotOf(tr, t);
+				const gb = runSpotOf(tr, t - STEP);
+				const gv = {
+					x: (g.x - gb.x) / (STEP / 1000),
+					y: (g.y - gb.y) / (STEP / 1000),
+				};
+				const e = { x: g.x - p.x, y: g.y - p.y };
+				const ev = { x: gv.x - v.x, y: gv.y - v.y };
+				if (
+					Math.hypot(e.x, e.y) < ON_IT[0] &&
+					Math.hypot(ev.x, ev.y) < ON_IT[1]
+				) {
+					break;
+				}
+				let a = { x: kp * e.x + kd * ev.x, y: kp * e.y + kd * ev.y };
+				const al = Math.hypot(a.x, a.y);
+				if (al > CHASE_ACC) {
+					a = { x: (a.x * CHASE_ACC) / al, y: (a.y * CHASE_ACC) / al };
+				}
+				v = { x: v.x + a.x * dt, y: v.y + a.y * dt };
+				const vl = Math.hypot(v.x, v.y);
+				if (vl > CHASE_TOP) {
+					v = { x: (v.x * CHASE_TOP) / vl, y: (v.y * CHASE_TOP) / vl };
+				}
+				p = { x: p.x + v.x * dt, y: p.y + v.y * dt };
+				chase.push(p);
+			}
+		}
+		// (On it: handed back. Still off it at the most: eased onto it.)
+		const long = g0 + (chase.length - 1) * STEP >= R + CHASE_MOST - STEP;
+		const B = g0 + chase.length * STEP + (long ? SETTLE : 0);
+		let Rt = B;
+		for (const m of old) {
+			if (m.t0 >= B) {
+				Rt = m.t0;
+				break;
+			}
+			if (m.t1 >= B) {
+				Rt = m.t1;
+				break;
+			}
+		}
+		const raw: Pt[] = [];
+		const ts: number[] = [];
+		for (let t = L; t <= Rt + 1e-6; t += STEP) {
+			ts.push(t);
+			if (t < A) {
+				raw.push(runSpotOf(tr, t));
+			} else if (t <= R) {
+				const f = floorAt(t);
+				const o = offAt(t);
+				raw.push({ x: f.x - o.x, y: f.y - o.y });
+			} else if (t < B) {
+				const j = Math.round((t - g0) / STEP);
+				const d = runSpotOf(tr, t);
+				const c = chase[Math.max(0, Math.min(j, chase.length - 1))] ?? d;
+				// (Past the chase, still off it: eased the rest of the way.)
+				const over = j - (chase.length - 1);
+				const w = over > 0 ? ease(Math.min(1, (over * STEP) / SETTLE)) : 0;
+				raw.push({ x: c.x + (d.x - c.x) * w, y: c.y + (d.y - c.y) * w });
+			} else {
+				raw.push(runSpotOf(tr, t));
+			}
+		}
+		const samples: Sample[] = raw.map((p, i) => {
+			const a = raw[Math.max(0, i - 1)]!;
+			const b = raw[Math.min(raw.length - 1, i + 1)]!;
+			const dt =
+				((Math.min(raw.length - 1, i + 1) - Math.max(0, i - 1)) * STEP) / 1000;
+			return {
+				t: ts[i]!,
+				x: p.x,
+				y: p.y,
+				vx: dt > 0 ? (b.x - a.x) / dt : 0,
+				vy: dt > 0 ? (b.y - a.y) / dt : 0,
+			};
+		});
+		const team = tr.team;
+		const off = team === win.team;
+		const oldAt = (t: number) => {
+			let m: Move | undefined;
+			for (const x of old) {
+				if (x.t0 <= t) {
+					m = x;
+				} else {
+					break;
+				}
+			}
+			return m && t <= m.t1 + STEP ? m : undefined;
+		};
+		const animAt = (t: number): Pick<Move, "anim" | "face"> | undefined => {
+			if (t < A || t > R) {
+				const m = oldAt(t);
+				return m
+					? { anim: m.anim, ...(m.face ? { face: m.face } : {}) }
+					: undefined;
+			}
+			const j = frameAt(t);
+			const j1 = Math.min(inWin.length - 1, j + 1);
+			const q = inWin[j]!.p[k]!;
+			const n = inWin[j1]!.p[k]!;
+			const v =
+				j1 > j
+					? Math.hypot(n[1] - q[1], n[2] - q[2]) /
+						((times[j1]! - times[j]!) / 1000)
+					: 0;
+			return { anim: animOf(q[4], v, off) };
+		};
+		const fresh = toMoves(samples, animAt, undefined, true, CURVED);
+		tr.moves = [
+			...old.filter((m) => m.t1 <= L + 1e-6),
+			...fresh,
+			...old.filter((m) => m.t0 >= Rt - 1e-6),
+		].sort((a, b) => a.t0 - b.t0);
+		// His acts, gestures, looks in the window are the director's no
+		// longer - only what comes with the shot (his own shot, a hand up at
+		// it, a box-out) carries on.
+		tr.acts = before(tr.acts, A, R - 1) as Act[];
+		tr.arms = before(tr.arms, A, R - 1) as typeof tr.arms;
+		tr.looks = tr.looks.filter(([t]) => t < A || t >= R);
+		tr.faces = tr.faces.filter(([t]) => t < A || t >= R);
+		// A screen held: planted, looking at the man coming off it.
+		let set: number | undefined;
+		for (let j = 0; j < inWin.length; j++) {
+			const q = inWin[j]!.p[k]!;
+			const t = at(inWin[j]!);
+			if (q[4] === "screen" && set === undefined) {
+				set = t;
+			}
+			if ((q[4] !== "screen" || j === inWin.length - 1) && set !== undefined) {
+				if (t - set >= 200) {
+					tr.acts.push({ t0: set, t1: t, anim: "screen" });
+				}
+				set = undefined;
+			}
+		}
+	}
+	// The ball: as the floor has it from the window's start till the shot.
+	const segs: BallSeg[] = [];
+	let holder = inWin[0]!.b[3];
+	let style: "hold" | "dribble" | undefined;
+	let flyFrom: { pid: number; t: number } | undefined;
+	const styleOf = (pid: number, f: TapeFrame) =>
+		f.p.find((q) => q[0] === pid)?.[4] === "dribble" ? "dribble" : "hold";
+	for (const f of inWin) {
+		const t = at(f);
+		const h = f.b[3];
+		if (h >= 0 && h === holder) {
+			const s2 = styleOf(h, f);
+			if (s2 !== style && t < R - 50) {
+				segs.push({ kind: "hold", t0: t, pid: h, style: s2 });
+				style = s2;
+			}
+			continue;
+		}
+		if (h < 0 && holder >= 0) {
+			// (Let go.)
+			flyFrom = { pid: holder, t };
+			holder = -1;
+			continue;
+		}
+		if (h >= 0 && holder < 0 && flyFrom) {
+			const t0 = flyFrom.t;
+			const t1 = t;
+			segs.push({
+				kind: "fly",
+				t0,
+				t1,
+				from: { pid: flyFrom.pid },
+				to: { pid: h },
+			});
+			const passer = tl.tracks.get(flyFrom.pid);
+			const catcher = tl.tracks.get(h);
+			const pf = f.p.find((q) => q[0] === flyFrom!.pid);
+			const pc = f.p.find((q) => q[0] === h);
+			passer?.acts.push({
+				t0: t0 - WIND,
+				t1: t0 + FOLLOW,
+				anim: "pass",
+				...(pc ? { look: { x: pc[1], y: pc[2] } } : {}),
+			});
+			catcher?.acts.push({
+				t0: t1 - CATCH[0],
+				t1: t1 + CATCH[1],
+				anim: "catch",
+				...(pf ? { look: { x: pf[1], y: pf[2] } } : {}),
+			});
+			holder = h;
+			style = "hold";
+			segs.push({ kind: "hold", t0: t1, pid: h, style: "hold" });
+			flyFrom = undefined;
+		}
+	}
+	const keepBefore = tl.ball.filter((s) => s.t0 <= A);
+	const keepAfter = tl.ball.filter((s) => s.t0 >= R);
+	tl.ball = [
+		...keepBefore,
+		...segs.filter((s) => s.t0 > A && s.t0 < R),
+		...keepAfter,
+	];
+	if (segs[0]?.t0 === A) {
+		tl.ball.splice(keepBefore.length, 0, segs[0]);
+	}
+	tl.ball.sort((a, b) => a.t0 - b.t0);
+	for (const tr of touched) {
+		tr.acts.sort((a, b) => a.t0 - b.t0);
+		tr.arms.sort((a, b) => a.t0 - b.t0);
+	}
+	forgetTurns(touched);
+};
+
+// THE GAME'S SHOTS PLAYED ON THE FLOOR: each the floor can get to the
+// engine's word - the shooter there, on the tick - put in.
+export const withFloor = (
+	tl: CourtTimeline & { from?: number },
+	events: readonly RawEvent[],
+	players: readonly CourtPlayer[],
+	seed: number,
+): { played: [number, number][]; tried: number } => {
+	const played: [number, number][] = [];
+	const wins = shotWindows(tl, events).filter(
+		(w) => w.ta >= (tl.from ?? -Infinity),
+	);
+	for (const first of wins) {
+		const tryAt = (win: ShotWindow) => {
+			const st = startOf(tl, players, win);
+			return st
+				? {
+						win,
+						r: resultOf(win),
+						s: stage(st, seed * 1009 + win.beat, resultOf(win), EVERY),
+					}
+				: undefined;
+		};
+		let got = tryAt(first);
+		// (Over sooner than the shot by more than a beat to settle into it:
+		// the floor takes it up later - the man with it is not left bouncing
+		// it where he stands, waiting.)
+		const spare = got ? got.r.t - got.s.soonest - SLACK : 0;
+		if (got && spare > 0) {
+			for (
+				let t = first.ta + Math.floor((spare * 1000) / START_STEP) * START_STEP;
+				t <= first.release - LEAST && t > first.ta;
+				t += START_STEP
+			) {
+				if (canStart(tl, first.team, t)) {
+					got = tryAt({ ...first, ta: t }) ?? got;
+					break;
+				}
+			}
+		}
+		if (!got) {
+			continue;
+		}
+		const { win, r, s } = got;
+		const up = s.w.shotUp;
+		if (
+			!up ||
+			up.by !== r.shooter ||
+			Math.abs(up.t0 - r.t) > 0.1 ||
+			Math.hypot(up.from.x - r.at.x, up.from.y - r.at.y) > SPOT_OFF
+		) {
+			continue;
+		}
+		spliceFloor(tl, win, s.frames);
+		played.push([win.ta, win.release]);
+	}
+	return { played, tried: wins.length };
+};
+// (Let go no farther than this from where the game has it, feet. A beat to
+// settle into it, s.)
+const SPOT_OFF = 2;
+const SLACK = 1;

@@ -30,6 +30,14 @@ const DOWN = 15;
 const SIDE = 17;
 const SPRINT = 21.5;
 const DRIBBLE = 18.5;
+// Taking a corner (real tracking: men keep about 6 ft/s through a cut,
+// bending their way all through it): rounded, not stopped and turned, when
+// it bends no more than ROUND and he has room for it - the spot farther
+// than ROUND_ROOM turns of his circle at the pace he's going; slowing for
+// the turn still to come (half of it counted).
+const ROUND = (110 * Math.PI) / 180;
+const ROUND_ROOM = 1.5;
+const ROUND_EASE = 0.5;
 // Going sideways to the way he faces (a slide) or backward, no faster.
 const SLIDE = 12;
 const BACK = 9;
@@ -40,6 +48,8 @@ const ROOM = 2.7;
 const ROOM_ON = 2.25;
 // How far ahead (s) he sees himself running into somebody.
 const LOOK = 0.7;
+// Settling on a spot: no faster than this many times the feet left (/s).
+const SETTLE = 2.5;
 // How quick he turns his chest (radians a second), stood and at speed.
 const TURN_SLOW = 11;
 const TURN_FAST = 6;
@@ -54,7 +64,13 @@ const wanted = (m: Man): V => {
 	}
 	let pace = it.pace * m.quick;
 	if (it.arrive) {
-		pace = Math.min(pace, Math.sqrt(2 * DOWN * 0.6 * Math.max(0, L - 0.15)));
+		// (Easing in the last of it, the way a man settles on a spot rather
+		// than braking dead on it.)
+		pace = Math.min(
+			pace,
+			Math.sqrt(2 * DOWN * 0.6 * Math.max(0, L - 0.15)),
+			SETTLE * L,
+		);
 	}
 	return mul(unit(d), pace);
 };
@@ -73,10 +89,12 @@ const around = (w: World, m: Man, want: V): V => {
 		if (o === m) {
 			continue;
 		}
-		const rp = sub(o.pos, m.pos);
-		if (len(rp) > 10) {
+		const rx = o.pos.x - m.pos.x;
+		const ry = o.pos.y - m.pos.y;
+		if (rx * rx + ry * ry > 100) {
 			continue;
 		}
+		const rp = { x: rx, y: ry };
 		const room = m.intent.on === o.pid ? ROOM_ON : ROOM;
 		const rv = sub(o.vel, want);
 		const rv2 = dot(rv, rv);
@@ -118,13 +136,28 @@ export const moveAll = (w: World) => {
 			const u = mul(v, 1 / sp);
 			const up =
 				sp < 10 ? UP : UP - (UP - UP_FAST) * Math.min(1, (sp - 10) / 8);
-			const along = Math.min(up * DT, Math.max(-DOWN * DT, dot(dv, u)));
-			let across = sub(dv, mul(u, dot(dv, u)));
-			const al = len(across);
-			if (al > SIDE * DT) {
-				across = mul(across, (SIDE * DT) / al);
+			const ws = len(want);
+			const ang = ws > 1 ? turnOf(heading(v), heading(want)) : Math.PI;
+			const far = len(sub(m.intent.to, m.pos));
+			if (Math.abs(ang) < ROUND && far > (ROUND_ROOM * sp * sp) / SIDE) {
+				// (Going on at it with a way to turn: round, the way real men
+				// take a corner - his way bent as hard as his legs bend it,
+				// his pace kept but for what is left of the turn.)
+				const most = (SIDE * DT) / sp;
+				const d = Math.max(-most, Math.min(most, ang));
+				const h = heading(v) + d;
+				const keep = ws * Math.cos((ang - d) * ROUND_EASE);
+				const ns = sp + Math.max(-DOWN * DT, Math.min(up * DT, keep - sp));
+				nv = { x: Math.cos(h) * ns, y: Math.sin(h) * ns };
+			} else {
+				const along = Math.min(up * DT, Math.max(-DOWN * DT, dot(dv, u)));
+				let across = sub(dv, mul(u, dot(dv, u)));
+				const al = len(across);
+				if (al > SIDE * DT) {
+					across = mul(across, (SIDE * DT) / al);
+				}
+				nv = add(add(v, mul(u, along)), across);
 			}
-			nv = add(add(v, mul(u, along)), across);
 		}
 		// No faster than his legs go the way he faces.
 		const ns = len(nv);
@@ -162,11 +195,13 @@ export const moveAll = (w: World) => {
 		for (let j = i + 1; j < w.men.length; j++) {
 			const a = w.men[i]!;
 			const b = w.men[j]!;
-			const d = sub(b.pos, a.pos);
-			const L = len(d);
-			if (L >= 2 * BODY) {
+			const dx = b.pos.x - a.pos.x;
+			const dy = b.pos.y - a.pos.y;
+			if (dx * dx + dy * dy >= 4 * BODY * BODY) {
 				continue;
 			}
+			const d = { x: dx, y: dy };
+			const L = len(d);
 			const u = L > 1e-6 ? mul(d, 1 / L) : { x: 1, y: 0 };
 			const give = (m: Man) => (m.intent.planted ? 0.1 : 1);
 			const ga = give(a);

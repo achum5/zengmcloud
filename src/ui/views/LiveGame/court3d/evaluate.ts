@@ -1176,6 +1176,12 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	}
 	return out;
 };
+// Where his runs alone have him at t: not eased aside off anybody (see
+// nudgedAt, keptOff).
+export const runSpotOf = (tr: Track, t: number): Pt => {
+	const s = rawSpotAt(tr, t, false);
+	return { x: s.x, y: s.y };
+};
 // Where he is on the floor at t, as evalPlayer has him - only that, not
 // the rest of him: for whoever only follows where he goes (the officials
 // watching the ball, a step at a time - see crew.ts).

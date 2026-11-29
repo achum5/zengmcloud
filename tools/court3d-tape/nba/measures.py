@@ -230,6 +230,15 @@ def measures(F):
     )
     R["lockstep"] = round(lock / max(1, len(offs)), 3)
     R["setoffs_per_min"] = round(len(offs) / max(1e-9, live.sum() * DT / 60), 1)
+    # (And whose: by role, as above - with the ball, off it, on the ball,
+    # helping; or out of the half court.)
+    by = {}
+    for i, j in offs:
+        nm = ("handler", "off_ball_O", "on_ball_D", "help_D")[role[i, j]] if role[i, j] >= 0 else "other"
+        by[nm] = by.get(nm, 0) + 1
+    R["setoffs_by_role"] = {
+        k: round(v / max(1e-9, live.sum() * DT / 60), 1) for k, v in sorted(by.items())
+    }
     # Defense: each defender matched to a man for each second (least total
     # distance), then where he stands against that man, the ball and the rim.
     hf = np.nonzero(half)[0]

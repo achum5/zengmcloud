@@ -18,7 +18,7 @@
 // For each it writes /out/tape_<game>.json (the whole game) and
 // /out/tape_<game>.txt (what was flagged, where); view.py and sheet.py here draw
 // a possession, or a sheet of every flag of one kind, from the json.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { test } from "vitest";
 import {
@@ -26,6 +26,7 @@ import {
 	gameClockAt,
 } from "../../src/ui/views/LiveGame/court3d/clock.ts";
 import { compileCourt } from "../../src/ui/views/LiveGame/court3d/director.ts";
+import { withFloor } from "../../src/ui/views/LiveGame/court3d/floor/inGame.ts";
 import {
 	evalBall,
 	evalPlayer,
@@ -70,6 +71,21 @@ const load = (game: string) => {
 			step: true,
 			possession: !!process.env.TAPE_POSSESSION,
 		});
+		// (TAPE_FLOOR: the seconds before each shot by the see-and-decide
+		// floor - see floor/inGame.ts - put in as the staging does, and
+		// which stretches it played kept beside the tape.)
+		if (process.env.TAPE_FLOOR) {
+			const { played } = withFloor(tl, events, players, 1);
+			const name = game
+				.split("/")
+				.at(-1)!
+				.replace(/\.json$/, "");
+			mkdirSync(process.env.TAPE_DIR ?? ".", { recursive: true });
+			writeFileSync(
+				`${process.env.TAPE_DIR ?? "."}/floor_${name}.json`,
+				JSON.stringify(played),
+			);
+		}
 		return { tl, clocks: buildClocks(tl, events) };
 	}
 	return { tl: compileFake(game, 90).tl, clocks: undefined };

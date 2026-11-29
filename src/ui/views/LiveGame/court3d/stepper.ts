@@ -615,6 +615,10 @@ export const toMoves = (
 	pinned: Spans = spansAt([]),
 	// (The new possession sim's men: creeping laid as stood - see CREEP.)
 	calm = false,
+	// (How far off a straight run his steps may bend and it still be one,
+	// feet - see KNOT_TOL: the see-and-decide floor's men, whose ways curve,
+	// laid as they went.)
+	knotTol = KNOT_TOL,
 ): Move[] => {
 	const moves: Move[] = [];
 	const pace = (q: Sample) => Math.hypot(q.vx, q.vy);
@@ -757,7 +761,7 @@ export const toMoves = (
 				pace(b) >= STILL &&
 				Math.hypot(b.x - s[j]!.x, b.y - s[j]!.y) / ((b.t - s[j]!.t) / 1000) <=
 					TOP * 1.2;
-			const tol = pinned.hit(s[i]!.t, b.t) ? KNOT_PINNED : KNOT_TOL;
+			const tol = pinned.hit(s[i]!.t, b.t) ? KNOT_PINNED : knotTol;
 			// (Off the line, or along it ahead of or behind where a pace
 			// changing evenly from one end's to the other's would have him.)
 			const T = (b.t - a.t) / 1000;
@@ -1202,7 +1206,7 @@ const ballAway = (tl: Stepped) => {
 	// Each stretch of nothing but one man's plain dribble in the one hand,
 	// and something of the ball's after it.
 	const stretches: { pid: number; a: number; b: number; free: boolean }[] = [];
-	for (let k = 0; k < ball.length; ) {
+	for (let k = 0; k < ball.length;) {
 		const s = ball[k]!;
 		if (s.kind !== "hold" || s.style !== "dribble" || s.still) {
 			k += 1;
@@ -1291,7 +1295,7 @@ const ballAway = (tl: Stepped) => {
 			wants.push({ t, to, d: near, sp });
 		}
 		const cuts: Cut[] = [];
-		for (let i = 0; i < wants.length; ) {
+		for (let i = 0; i < wants.length;) {
 			const w = wants[i]!;
 			let j = i + 1;
 			let tight = w.d;

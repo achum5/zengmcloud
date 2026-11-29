@@ -21,13 +21,29 @@ import {
 // to take it from there); the last of it he takes in his own time.
 const LEAD = 0.3;
 // How many dry runs it takes to pin the tempo down.
-const TRIES = 8;
+const TRIES = 5;
+// How often, with nothing in it for the screener, there is no screen: the
+// man with it takes his own man on (real teams run a ball screen on only a
+// part of their possessions).
+const ISO = 0.45;
+const DEEP = 22;
+// A swing first only with this long to the shot (s), and this much to
+// spare with it.
+const SWING_LEAST = 4.5;
+const SWING_SPARE = 0.2;
 
-export const makePlan = (w: World, r: Result, goAt: number): Plan => {
+export const makePlan = (
+	w: World,
+	r: Result,
+	goAt: number,
+	swing?: Plan["swing"],
+): Plan => {
 	const H = w.men.find((m) => m.role === "handler")!;
 	const S = w.men.find((m) => m.role === "screener")!;
 	const sh = man(w, r.shooter);
 	const short = r.kind === "rim" || r.kind === "post";
+	// (The ball already in deep - inside 22 ft: no screen to come out for.)
+	const deep = Math.hypot(H.pos.x - w.rim.x, H.pos.y - w.rim.y) < DEEP;
 	// The ball's way to him: from the man with it, through the man who gives
 	// it to him when that is somebody else.
 	const chain =
@@ -46,15 +62,32 @@ export const makePlan = (w: World, r: Result, goAt: number): Plan => {
 					: r.kind === "rim"
 						? "drive"
 						: "float";
-	// A three for a man sat down low: he lifts to the corner first.
-	if (sh.role === "spacer" && r.kind === "three") {
+	// A man off the ball gets it where he shoots it: the game's spot his
+	// spot. (Else a three for a man sat down low: he lifts to the corner
+	// first.)
+	if (sh.role === "spacer" && r.at) {
+		sh.mind.home = { ...r.at };
+	} else if (sh.role === "spacer" && r.kind === "three") {
 		liftOut(w, sh);
 	}
 	return {
 		result: r,
 		read,
-		// (The screener rolls, unless it is his jumper.)
-		screen: sh === S && !short ? "pop" : "roll",
+		// (The screener rolls, unless it is his jumper; with nothing coming
+		// to him, he pops about half the time - out of the lane for the
+		// drive.)
+		screen:
+			sh === S
+				? short
+					? "roll"
+					: "pop"
+				: chain.includes(S.pid)
+					? "roll"
+					: w.rand() < ISO || deep
+						? "none"
+						: w.rand() < 0.45
+							? "pop"
+							: "roll",
 		// (A man off the ball who gets it at the rim, and is not already
 		// sat there, cuts for it.)
 		cutter:
@@ -63,7 +96,34 @@ export const makePlan = (w: World, r: Result, goAt: number): Plan => {
 				: undefined,
 		chain,
 		goAt,
+		swing,
 	};
+};
+
+// The man to swing it to before the screen: off the ball, nothing else to
+// do with the ball on its way (not in the chain, not cutting), out on the
+// line - the nearest such to the man with it, and not right on him.
+const swingTo = (w: World, r: Result): number | undefined => {
+	const H = w.men.find((m) => m.role === "handler")!;
+	let best: Man | undefined;
+	let bd = Infinity;
+	for (const m of w.men) {
+		if (
+			m.off &&
+			m.role === "spacer" &&
+			m.pid !== r.shooter &&
+			m.pid !== r.ast &&
+			m.mind.spot !== "dunker" &&
+			outsideArc(w.rim, m.pos) > -3
+		) {
+			const d = Math.hypot(m.pos.x - H.pos.x, m.pos.y - H.pos.y);
+			if (d > 10 && d < bd) {
+				bd = d;
+				best = m;
+			}
+		}
+	}
+	return best?.pid;
 };
 
 // Out to the corner on his side, a step behind the line.
@@ -91,12 +151,19 @@ export type Staged = {
 // The possession, played to the engine's result. The later the screener
 // sets off, the later the shot: the tempo is found by halving, a dry run a
 // try, and the possession played for good with it.
-export const stage = (st: Start, seed: number, r: Result): Staged => {
+export const stage = (
+	st: Start,
+	seed: number,
+	r: Result,
+	// (The frames this often, s.)
+	every = 0.1,
+): Staged => {
 	const tries: Staged["tries"] = [];
+	let swing: Plan["swing"];
 	const run = (goAt: number, dry: boolean) => {
 		const w = setUp(st, seed);
-		w.plan = { ...makePlan(w, r, goAt), dry };
-		const frames = play(w, r.t + 3);
+		w.plan = { ...makePlan(w, r, goAt, swing), dry };
+		const frames = play(w, r.t + 3, every);
 		if (dry) {
 			tries.push({ goAt, shot: w.shotUp?.t0 ?? Infinity });
 		}
@@ -104,7 +171,21 @@ export const stage = (st: Start, seed: number, r: Result): Staged => {
 	};
 	const shotAt = (goAt: number) => run(goAt, true).w.shotUp?.t0 ?? Infinity;
 	const aim = r.t - LEAD;
-	const soonest = shotAt(0);
+	// (Time to spare, the ball goes round first: swung out and back, the
+	// way real teams move it before the action - if the shot still comes
+	// in time with it.)
+	const to = swingTo(setUp(st, seed), r);
+	let soonest = Infinity;
+	if (to !== undefined && r.t > SWING_LEAST) {
+		swing = { to, at: 0.3 + ((seed % 7) / 7) * 0.5 };
+		soonest = shotAt(0);
+		if (soonest >= aim - SWING_SPARE) {
+			swing = undefined;
+		}
+	}
+	if (!swing) {
+		soonest = shotAt(0);
+	}
 	let goAt = 0;
 	if (soonest < aim) {
 		let lo = 0;
