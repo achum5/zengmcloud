@@ -2298,7 +2298,10 @@ const bodied = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 // moment it was worked out from.
 const beatYaws = new WeakMap<Track, Map<number, Turning>>();
 // (Forgotten when where they are is changed after the fact - see
-// clearTheBall in director.ts.)
+// clearTheBall in director.ts, and the floor's plays, floor/inGame.ts - his
+// planned steps and how he leans with the rest: steps planned along where
+// he went before, and kept, leave his feet behind on the floor as he goes
+// on, his legs stretched out after them.)
 export const forgetTurns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
 		beatYaws.delete(tr);
@@ -2308,6 +2311,11 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		footsAt.delete(tr);
 		pushLeads.delete(tr);
 		doings.delete(tr);
+		footPlans.delete(tr);
+		tips.delete(tr);
+		roomSteps.delete(tr);
+		bareSteps.delete(tr);
+		tuckSteps.delete(tr);
 	}
 };
 const yawOnBeat = (tl: CourtTimeline, tr: Track, g: number): number => {
