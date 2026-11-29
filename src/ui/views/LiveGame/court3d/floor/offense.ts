@@ -495,7 +495,11 @@ const planned = (
 			} else if (R.role === "screener" || R.pid === plan.cutter) {
 				goAttack(USE - 1);
 			} else {
-				const at10 = onFloor(add(rim, mul(toward(rim, m.pos), 10)));
+				// (In at the gap on his side, to bring his man off him.)
+				const way = unit(
+					add(toward(rim, m.pos), mul(toward(rim, sees(w, m, R).pos), 0.6)),
+				);
+				const at10 = onFloor(add(rim, mul(way, 10)));
 				if (dist(m.pos, at10) > 2.5) {
 					m.intent = {
 						to: at10,
@@ -521,6 +525,7 @@ const planned = (
 // There a while and still covered, it goes in to him anyway: real passers
 // fit it in there.
 const TIGHT = 0.8;
+const KICK_OFF = 8;
 const ready = (w: World, m: Man, R: Man, plan: Plan): boolean => {
 	const open = openFor(w, m, R, plan);
 	if (open !== "covered") {
@@ -554,6 +559,12 @@ const openFor = (
 		return "no";
 	}
 	const going = R.pid === plan.cutter || R.role === "screener";
+	// (Kicked out to a man on the line once his man has come off him to
+	// help - real catch-and-shoot threes are closed out on from 12 to 15 ft.)
+	const G = going ? undefined : guardOf(w, R.pid);
+	if (G && dist(sees(w, m, G).pos, r) < KICK_OFF) {
+		return "covered";
+	}
 	const line = sub(r, m.pos);
 	const L = Math.hypot(line.x, line.y);
 	for (const o of w.men) {

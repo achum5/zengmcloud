@@ -41,6 +41,11 @@ const SHADE_EASE = 0.25;
 const BALL_EASE = 2;
 // A man who steps in to help stays in it at least this long (s).
 const HELP_COMMIT = 0.8;
+// A stunt at a drive past his man: this share of the way from his man to the
+// ball (his man near it, or farther off), held this long once it stops.
+const STUNT_NEAR = 0.5;
+const STUNT_FAR = 0.65;
+const STUNT_HOLD = 0.8;
 // A big sat back in a drop (real ball screens, 4 games): about 10 ft back
 // of the ball with it 26+ ft out, about 5 back with it coming in at 18 -
 // never deeper than 8 ft off the rim, nor higher than 19.
@@ -186,6 +191,23 @@ export const offBall = (w: World, m: Man, M: Man) => {
 		};
 		return;
 	}
+	// THE GAP: the ball driven in past his man, near him - a step at it, the
+	// way real men off the ball stunt at a drive (and so close out from 10
+	// to 15 ft when it is kicked out to his man); back once it stops coming.
+	if (H && h && stunting(w, m, mm.pos, h)) {
+		m.mind.stuntTill = w.t + STUNT_HOLD;
+	}
+	if (H && h && w.t < Number(m.mind.stuntTill ?? 0)) {
+		const k = dist(mm.pos, h.pos) < 14 ? STUNT_NEAR : STUNT_FAR;
+		m.intent = {
+			to: onFloor(add(mm.pos, mul(sub(h.pos, mm.pos), k))),
+			pace: 13,
+			arrive: true,
+			face: h.pos,
+			anim: "slide",
+		};
+		return;
+	}
 	// (The ball followed with his eyes, not jumped to: gone across the floor
 	// on a pass, he comes round to it over a beat or two.)
 	const had = (m.mind.ballAt as V | undefined) ?? ball;
@@ -226,6 +248,19 @@ export const offBall = (w: World, m: Man, M: Man) => {
 		face: add(mul(mm.pos, 0.5), mul(ball, 0.5)),
 		anim: gap > 6 ? "run" : "help",
 	};
+};
+
+// Is the ball driven in at his gap - coming at the rim inside 22 ft, in
+// past his man's level, his man near it and he near it (as he sees it)?
+const stunting = (w: World, m: Man, mm: V, h: { pos: V; vel: V }): boolean => {
+	const toRim = dist(h.pos, w.rim);
+	return (
+		toRim < 22 &&
+		dot(h.vel, toward(h.pos, w.rim)) > 4 &&
+		toRim < dist(mm, w.rim) - 2 &&
+		dist(mm, h.pos) < 20 &&
+		dist(m.pos, h.pos) < 18
+	);
 };
 
 // The man on the ball not between it and the rim, as he sees it.
