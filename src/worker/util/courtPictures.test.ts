@@ -388,6 +388,23 @@ describe("court pictures", () => {
 		});
 	});
 
+	test("a moved team's whole real look: what the new one doesn't list comes off", async () => {
+		await setup();
+		const t0 = (await idb.cache.teams.get(0))!;
+		t0.court = { floorImageURL: "https://example.com/old-city.jpg" };
+		t0.jerseySkins = { home: "https://example.com/old-home.png" };
+		await idb.cache.teams.put(t0);
+		const looks = { jerseySkins: { home: "https://example.com/new-home.png" } };
+		assert.isTrue(await applyRealTeamLooks(t0, looks, { whole: true }));
+		const t = (await idb.cache.teams.get(0))!;
+		assert.strictEqual(t.court, undefined);
+		assert.strictEqual(t.jerseySkins?.home, "https://example.com/new-home.png");
+		// (Not whole: the rest stays.)
+		t.court = { floor: "#123456" };
+		await applyRealTeamLooks(t, looks);
+		assert.deepStrictEqual(t.court, { floor: "#123456" });
+	});
+
 	test("real national networks put on: written-in pictures kept, links as they are, the same list not again", async () => {
 		await setup();
 		const old = await storePicture(PNG(9));

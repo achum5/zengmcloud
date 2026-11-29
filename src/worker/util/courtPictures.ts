@@ -446,6 +446,9 @@ const JERSEY_PNG = /^data:image\/png;base64,[\w+/]+=*$/;
 export const applyRealTeamLooks = async (
 	t: Team,
 	looks: RealTeamLooks | undefined,
+	// (Its whole look: a part not listed comes off - a team moved to a new
+	// city doesn't keep the old one's floor till its own is listed.)
+	{ whole = false }: { whole?: boolean } = {},
 ): Promise<boolean> => {
 	if (!looks) {
 		return false;
@@ -499,6 +502,15 @@ export const applyRealTeamLooks = async (
 			changed = true;
 		} catch (error) {
 			console.error(error);
+		}
+	}
+
+	if (whole) {
+		for (const key of ["jerseySkins", "court", "scoreBug"] as const) {
+			if (looks[key] === undefined && t[key] !== undefined) {
+				delete t[key];
+				changed = true;
+			}
 		}
 	}
 

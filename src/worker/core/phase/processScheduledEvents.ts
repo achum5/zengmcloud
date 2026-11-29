@@ -91,9 +91,11 @@ const processTeamInfo = async (
 
 	// A team that has become another (a relocation) wears that one's real
 	// look, as last listed (see realTeamLooks) - the new season's own was put
-	// on before it was the other team.
+	// on before it was the other team - and none of the old one's.
 	if (realTeamInfo && info.srID !== undefined && info.srID !== old.srID) {
-		await applyRealTeamLooks(t, realTeamLooks(realTeamInfo, t.srID, season));
+		await applyRealTeamLooks(t, realTeamLooks(realTeamInfo, t.srID, season), {
+			whole: true,
+		});
 	}
 
 	const teamSeason = isSeasonCompleted(phase)

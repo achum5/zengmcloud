@@ -37,6 +37,29 @@ const load = (
 		img.src = src;
 	});
 
+// A picture from another site, so that it can be read back: fetched as
+// itself (with the site's leave) and loaded from that, not loaded as an
+// image asking for it - Safari can hand such a load the copy it already has
+// from showing it on the page without asking, which can't be read back, and
+// then the graphics card can't have the floor at all (see gpu/floor.ts). A
+// site that won't let it be fetched: loaded as before.
+const loadReadable = async (src: string): Promise<HTMLImageElement> => {
+	if (/^https?:\/\//.test(src) && typeof fetch === "function") {
+		try {
+			const res = await fetch(src, { mode: "cors", credentials: "omit" });
+			if (res.ok) {
+				const url = URL.createObjectURL(await res.blob());
+				try {
+					return await load(url, false);
+				} finally {
+					URL.revokeObjectURL(url);
+				}
+			}
+		} catch {}
+	}
+	return load(src);
+};
+
 type Pic = {
 	href: string;
 	m: DOMMatrix;
@@ -162,7 +185,7 @@ export const courtTexture = async (
 	const drawPic = async (pic: Pic) => {
 		let img: HTMLImageElement;
 		try {
-			img = await load(pic.href);
+			img = await loadReadable(pic.href);
 		} catch {
 			return;
 		}

@@ -2271,12 +2271,30 @@ const Court3D = ({
 			const prepped = performance.now();
 			const show = (shownAt: number) => {
 				const from = performance.now();
-				if (card && !go?.()) {
+				// (Something the card can't take - a floor picture from a site
+				// that won't let it be read back, which the card is never let
+				// have: today's drawing, from this frame on.)
+				let failed = false;
+				let drawnOn = false;
+				if (card) {
+					try {
+						drawnOn = !!go?.();
+					} catch (error) {
+						failed = true;
+						logLine(
+							`graphics card can't draw it (${String(error)}): today's drawing`,
+						);
+					}
+				}
+				if (card && !drawnOn) {
 					// (The card lost: today's drawing from the next frame.)
 					gpu = undefined;
-					logLine("graphics card lost: today's drawing");
+					if (!failed) {
+						logLine("graphics card lost: today's drawing");
+					}
 					pacing.fixed = false;
-				} else if (!card) {
+				}
+				if (!card || failed) {
 					drawFrame(frame);
 				}
 				const done = performance.now();
