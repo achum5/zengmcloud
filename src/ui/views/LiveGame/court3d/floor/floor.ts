@@ -59,10 +59,12 @@ export type Start = {
 // second, each on his own beat.
 const THINK = 0.1;
 // The ball screen is run about this far out (feet; real ones 25 to 31),
-// and the man with it waits for it no farther out than WAIT.
+// and the man with it waits for it no farther out than WAIT - nor in
+// nearer than NEAREST, out past the line (caught in close, he takes it back
+// out).
 const TOP = 26;
 const WAIT = 36;
-const NEAREST = 24;
+const NEAREST = 26;
 
 const rng = (seed: number) => {
 	let a = seed >>> 0;
@@ -201,11 +203,20 @@ const think = (w: World, m: Man) => {
 		return;
 	}
 	if (w.flight?.toPid === m.pid) {
+		// (There as it is, not there and stopped for it: on through where
+		// it is thrown, at the pace that gets him there with it - real men
+		// are going about 5 ft/s as they catch it.)
+		const f = w.flight;
+		const gap = dist(m.pos, f.to);
+		const need = gap / Math.max(0.05, f.t1 - w.t);
+		const through = gap > 0.6 && need > 2;
 		m.intent = {
-			to: w.flight.to,
-			pace: 14,
-			arrive: true,
-			face: w.flight.from,
+			to: through
+				? onFloor(add(f.to, mul(toward(m.pos, f.to), Math.min(4, need * 0.4))))
+				: f.to,
+			pace: through ? Math.min(14, need) : 14,
+			arrive: !through,
+			face: f.from,
 			anim: "run",
 		};
 		return;
