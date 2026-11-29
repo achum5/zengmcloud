@@ -119,7 +119,8 @@ export const handler = (w: World, m: Man) => {
 	const mine = Math.max(0, dist(m.pos, at) - 4.5) / APPROACH;
 	// No screen: when the coach says go, he takes his man on.
 	const iso = w.plan?.screen === "none";
-	if (phase === "wait" && iso && w.t >= w.plan!.goAt) {
+	// (A swing first, if there is one: then on him.)
+	if (phase === "wait" && iso && w.t >= w.plan!.goAt && (!sw || m.mind.swung)) {
 		toRead(w, m, u, side);
 	} else if (phase === "wait") {
 		const atSpot = dist(m.pos, m.mind.spot as V) < (m.mind.there ? 9 : 5);
