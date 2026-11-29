@@ -9,7 +9,7 @@
 // see floor.ts PageSheet) and - where the browser tells - the page's memory.
 
 import { benchText } from "./bench.ts";
-import { logLine } from "../runLog.ts";
+import { awayIn, logLine } from "../runLog.ts";
 
 const SPAN_MS = 2000;
 const EVERY_MS = 500;
@@ -79,7 +79,7 @@ export const meterTick = (
 	},
 ) => {
 	const gap = now - (m.at.at(-1) ?? now);
-	if (gap > SLOW_MS) {
+	if (gap > SLOW_MS && !awayIn(now - gap, now)) {
 		m.slow.n += 1;
 		if (gap > m.slow.gap) {
 			const most = Object.entries(parts)

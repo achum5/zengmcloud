@@ -24,6 +24,44 @@ let now: { run: Run; t0: number } | undefined;
 // prestage.ts).
 let pending: Pending[] = [];
 let saving: ReturnType<typeof setTimeout> | undefined;
+// AWAY: the page out of sight (another app, another tab - the phone doesn't
+// run it then): since when, and the spans it was, lately - so a frame that
+// came long after the one before over one isn't told as slow (see
+// gpu/meter.ts).
+const AWAY_KEPT = 8;
+let hiddenAt: number | undefined;
+let aways: { t0: number; t1: number }[] = [];
+let watching = false;
+const onSeen = () => {
+	const t = performance.now();
+	if (document.visibilityState === "hidden") {
+		hiddenAt ??= t;
+		if (now) {
+			logLine("page out of sight");
+		}
+		return;
+	}
+	if (hiddenAt !== undefined) {
+		aways.push({ t0: hiddenAt, t1: t });
+		aways = aways.slice(-AWAY_KEPT);
+		if (now) {
+			logLine(`page back after ${((t - hiddenAt) / 1000).toFixed(1)} s`);
+		}
+		hiddenAt = undefined;
+	}
+};
+const watch = () => {
+	if (!watching && typeof document !== "undefined") {
+		watching = true;
+		document.addEventListener("visibilitychange", onSeen);
+	}
+};
+
+// Whether the page was out of sight any time from t0 to t1
+// (performance.now()).
+export const awayIn = (t0: number, t1: number): boolean =>
+	(hiddenAt !== undefined && hiddenAt <= t1) ||
+	aways.some((a) => a.t0 <= t1 && a.t1 >= t0);
 
 const loaded = (): Run[] => {
 	if (!runs) {
@@ -78,6 +116,7 @@ export const logRun = (head: string) => {
 	all.push(run);
 	all.splice(0, Math.max(0, all.length - RUNS));
 	now = { run, t0 };
+	watch();
 	save();
 };
 

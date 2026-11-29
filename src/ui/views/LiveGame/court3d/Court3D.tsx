@@ -1317,6 +1317,11 @@ const Court3D = ({
 	useEffect(() => {
 		logLine(`players' body ${mesh}`);
 	}, [mesh]);
+	const keyOn = !!keyPlays?.settings.on;
+	const keyMinutes = keyPlays?.settings.minutes;
+	useEffect(() => {
+		logLine(keyOn ? `key plays on, ${keyMinutes} min` : "key plays off");
+	}, [keyOn, keyMinutes]);
 	useEffect(() => {
 		if (showPlan) {
 			logLine("pregame show up");
