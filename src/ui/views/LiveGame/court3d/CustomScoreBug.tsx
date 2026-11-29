@@ -2,6 +2,7 @@ import {
 	useEffect,
 	useLayoutEffect,
 	useRef,
+	useState,
 	type CSSProperties,
 	type ReactNode,
 } from "react";
@@ -71,24 +72,152 @@ const FONT = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 const family = (f: string | undefined) =>
 	f === undefined || /["',]/.test(f) ? f : `"${f}", ${FONT}`;
 
-// The fonts bugs bring, added to the page once each.
-const fontsAdded = new Set<string>();
+// The fonts bugs bring, added to the page once each - done when they're all
+// in (or given up on).
+const fontsAdded = new Map<string, Promise<void>>();
 const addFonts = (fonts: ScoreBugStyle["fonts"]) => {
+	const all: Promise<void>[] = [];
 	for (const { name, src } of fonts ?? []) {
 		const key = `${name}\n${src}`;
-		if (fontsAdded.has(key) || typeof FontFace === "undefined") {
+		if (typeof FontFace === "undefined") {
 			continue;
 		}
-		fontsAdded.add(key);
-		const face = new FontFace(name, `url("${src.replaceAll('"', "%22")}")`);
-		face
-			.load()
-			.then(() => {
-				document.fonts.add(face);
-			})
-			.catch(() => {
-				// The lettering falls back.
-			});
+		let added = fontsAdded.get(key);
+		if (!added) {
+			const face = new FontFace(name, `url("${src.replaceAll('"', "%22")}")`);
+			added = face
+				.load()
+				.then(() => {
+					document.fonts.add(face);
+				})
+				.catch(() => {
+					// The lettering falls back.
+				});
+			fontsAdded.set(key, added);
+		}
+		all.push(added);
+	}
+	return Promise.all(all);
+};
+
+// A score of three digits where the bug was drawn for two: made smaller, as
+// TV does, till it keeps at least half the room either side that two digits
+// had - to its box's edge, or to the lettering beside it (an abbreviation on
+// the same line) - and never less than this share of its box from an edge
+// two digits stood clear of.
+const SCORE_EDGE = 0.06;
+// What's written in a piece that stays put while a score changes.
+const STEADY_LETTERS = new Set<ScoreBugPiece["show"]>([
+	"awayAbbrev",
+	"homeAbbrev",
+	"awayName",
+	"homeName",
+	"awayRegion",
+	"homeRegion",
+	"awayRecord",
+	"homeRecord",
+	"awayScore",
+	"homeScore",
+	"period",
+	"series",
+	"text",
+]);
+// (Never smaller than this, whatever crowds it.)
+const LEAST_SCORE = 0.7;
+const fitScores = (stage: HTMLElement) => {
+	const scores = [...stage.querySelectorAll<HTMLElement>("[data-score]")];
+	for (const span of scores) {
+		span.style.fontSize = "";
+	}
+	// (Lettering that stays put: not the clocks, fouls or bonus marks the
+	// frame loop writes, shows and hides.)
+	const lettering = [...stage.querySelectorAll<HTMLElement>("[data-letters]")]
+		.filter(
+			(piece) =>
+				piece.textContent?.trim() &&
+				getComputedStyle(piece).visibility !== "hidden",
+		)
+		.map((piece) => {
+			const range = document.createRange();
+			range.selectNodeContents(piece);
+			return {
+				piece,
+				rects: [...range.getClientRects()].filter((r) => r.width >= 1),
+			};
+		});
+	// (Every three-digit score made the same size, the smallest any needs.)
+	let by = 1;
+	const fitting: HTMLElement[] = [];
+	for (const span of scores) {
+		const digits = span.textContent?.length ?? 0;
+		const box = span.closest<HTMLElement>("[data-piece]");
+		if (digits < 3 || !box) {
+			continue;
+		}
+		const b = box.getBoundingClientRect();
+		const t = span.getBoundingClientRect();
+		const wide = t.width;
+		if (b.width <= 0 || wide <= 0) {
+			continue;
+		}
+		// Two digits, where they stood.
+		const two = (wide * 2) / digits;
+		const how = getComputedStyle(box).justifyContent;
+		const at2 =
+			how === "flex-end"
+				? b.right - two
+				: how === "center"
+					? (b.left + b.right - two) / 2
+					: b.left;
+		// What bounds it on its line: its box, or lettering nearer in that
+		// two digits stood clear of (not lettering laid over the score).
+		let left = b.left;
+		let right = b.right;
+		for (const { piece, rects } of lettering) {
+			if (piece === box || piece.contains(box) || box.contains(piece)) {
+				continue;
+			}
+			for (const r of rects) {
+				if (Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top) <= 1) {
+					continue;
+				}
+				if (r.right <= at2 + 0.5) {
+					left = Math.max(left, r.right);
+				} else if (r.left >= at2 + two - 0.5) {
+					right = Math.min(right, r.left);
+				}
+			}
+		}
+		const edge = SCORE_EDGE * b.width;
+		const need = (gap: number) => Math.max(gap / 2, Math.min(gap, edge));
+		const needL = need(Math.max(0, at2 - left));
+		const needR = need(Math.max(0, right - (at2 + two)));
+		const most =
+			how === "flex-end"
+				? b.right - left - needL
+				: how === "center"
+					? 2 *
+						Math.min(
+							(b.left + b.right) / 2 - left - needL,
+							right - (b.left + b.right) / 2 - needR,
+						)
+					: right - b.left - needR;
+		fitting.push(span);
+		if (wide > most) {
+			by = Math.min(by, most / wide);
+		}
+	}
+	by = Math.max(LEAST_SCORE, by);
+	if (by < 1) {
+		for (const span of fitting) {
+			// (Letter spacing, in the bug's units, doesn't shrink with it: the
+			// size made a touch smaller again for what it adds.)
+			const wide = span.getBoundingClientRect().width;
+			span.style.fontSize = `${by}em`;
+			const now = span.getBoundingClientRect().width;
+			const over = now - wide * by;
+			span.style.fontSize = `${Math.max(LEAST_SCORE, by - over / wide)}em`;
+		}
 	}
 };
 
@@ -128,8 +257,18 @@ export const CustomScoreBug = ({
 		}
 	});
 
+	// (Its fonts in: scores measured again in them.)
+	const [fontsIn, setFontsIn] = useState(0);
 	useEffect(() => {
-		addFonts(style.fonts);
+		let live = true;
+		void addFonts(style.fonts).then(() => {
+			if (live) {
+				setFontsIn((n) => n + 1);
+			}
+		});
+		return () => {
+			live = false;
+		};
 	}, [style.fonts]);
 
 	const screen = useScreenPicture();
@@ -168,6 +307,11 @@ export const CustomScoreBug = ({
 			observer.disconnect();
 		};
 	}, [W, radius]);
+	useLayoutEffect(() => {
+		if (stage.current) {
+			fitScores(stage.current);
+		}
+	}, [away?.pts, home?.pts, style, hidden, fontsIn]);
 	// A length in the bug's units, as a share of its width.
 	const u = (n: number) => `${(n / W) * 100}cqw`;
 	const team = (side: "away" | "home") => (side === "away" ? away : home);
@@ -325,7 +469,8 @@ export const CustomScoreBug = ({
 				break;
 			case "awayScore":
 			case "homeScore":
-				inner = t?.pts ?? 0;
+				// (Made smaller to fit, three digits, by fitScores.)
+				inner = <span data-score="">{t?.pts ?? 0}</span>;
 				break;
 			case "awayRecord":
 			case "homeRecord": {
@@ -584,6 +729,10 @@ export const CustomScoreBug = ({
 		return (
 			<div
 				key={`${i}-${p.show}`}
+				data-piece=""
+				data-letters={
+					p.when === undefined && STEADY_LETTERS.has(p.show) ? "" : undefined
+				}
 				data-when={p.when}
 				data-shift={shiftSide && u(p.bonusShift!)}
 				data-side={shiftSide}
