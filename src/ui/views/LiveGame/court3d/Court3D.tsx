@@ -88,7 +88,7 @@ import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
-import { benchStart, benchStep, benchTick } from "./gpu/bench.ts";
+import { benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { possessionSimHere } from "./possession/setting.ts";
@@ -2651,17 +2651,7 @@ const Court3D = ({
 							color: "#fff",
 							background: "rgba(0,0,0,0.6)",
 							borderRadius: 3,
-							pointerEvents: gpuOn ? "auto" : "none",
-							cursor: gpuOn ? "pointer" : undefined,
 						}}
-						onClick={
-							gpuOn
-								? (e) => {
-										e.stopPropagation();
-										benchStart(performance.now());
-									}
-								: undefined
-						}
 					/>
 					<button
 						type="button"

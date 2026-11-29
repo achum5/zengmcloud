@@ -1,14 +1,14 @@
-// THE FRAME RATE OVER THE PICTURE (see setting.ts): over the last couple of
-// seconds, frames a second, how many came late, the time the page's own
-// thread spent on each (the mean, and the slowest twentieth) and on each
-// part of it (the game worked out - where everybody is, the camera, the
-// clocks - then the men's poses and the drawing, or today's drawing), the
+// THE FRAME RATE OVER THE PICTURE (see setting.ts) - and, into the log
+// (see runLog.ts) every so often: over the last couple of seconds, frames a
+// second, how many came late, the time the page's own thread spent on each
+// (the mean, and the slowest twentieth) and on each part of it (the game
+// worked out - where everybody is, the camera, the clocks - then the men's
+// poses and the drawing, or today's drawing), the
 // time between frames off the page's own (the card, the browser), how long
 // the card itself took over a frame now and then, the slowest frame and the
 // part of it that took longest, the picture's size (and the page's sheet's -
 // see floor.ts PageSheet) and - where the browser tells - the page's memory.
 
-import { benchText } from "./bench.ts";
 import { awayIn, logLine } from "../runLog.ts";
 import { renderTaken } from "../renderTime.ts";
 
@@ -146,17 +146,14 @@ export const meterTick = (
 		`worst ${Math.round(m.work[worst]!)}${wp ? ` (${wp[0]} ${Math.round(wp[1])})` : ""}`,
 		`${w}×${h}${sheet ? ` (sheet ${sheet.wide}×${sheet.tall})` : ""}`,
 		...(mem ? [`${Math.round(mem.usedJSHeapSize / 2 ** 20)} MB`] : []),
-		// (The card put to the test, a tap away: see bench.ts.)
-		...(gpu ? [benchText() || "tap to test the card"] : []),
 	].join(" · ");
+	// (Over the picture, only the frame rate: the rest is for the log.)
 	if (el) {
-		el.textContent = text;
+		el.textContent = `${Math.round(rate)} fps`;
 	}
 	if (now - m.loggedAt >= LOG_EVERY_MS) {
 		m.loggedAt = now;
-		logLine(
-			`${where ? `${where} · ` : ""}${text.replace(/ · (tap to test the card|test \(card.*)$/, "")}`,
-		);
+		logLine(`${where ? `${where} · ` : ""}${text}`);
 	}
 };
 

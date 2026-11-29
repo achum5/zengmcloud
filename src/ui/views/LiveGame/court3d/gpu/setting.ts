@@ -1,8 +1,8 @@
 // HOW THE 3D GAME IS DRAWN ON THIS DEVICE: on the graphics card, all in one
 // picture (see scene.ts) - today's drawing only where the device has no card
 // fit for it or loses it (see Court3D) - and its frame rate shown over it or
-// not (Global Settings, "3D Frame Rate"), with the log under it (see
-// runLog.ts) and, tapped, the card's test (see bench.ts).
+// not (Global Settings, "3D Frame Rate"), with the button that copies the
+// log under it (see runLog.ts).
 
 const GPU_KEY = "court3dGpu";
 const METER_KEY = "court3dMeter";
