@@ -1521,6 +1521,9 @@ const RETREAT_MOST = 6;
 // The furthest (feet) a shooter hops back to get behind the line for a
 // three: further in, he dribbles out to it.
 const STEP_BACK_MOST = 3.5;
+// (A jumper from a spot the game had already: further off it than this
+// (feet), he gets himself there first.)
+const SPOT_SNAP = 0.75;
 // A pull-up jumper from the elbow, at most this far out (feet).
 const MID_PULL_UP_IN = 20.5;
 // A roll to the rim with the man with the ball driving into the lane - to
@@ -2996,6 +2999,9 @@ type Running = {
 	help?: number[];
 	// When the step before this one got going.
 	stepAt?: number;
+	// Where its shot is to be taken from, known already (the game's own spot
+	// for it - see shotAtOf): the set's spot of that name, for it.
+	shotAt?: { name: string; pt: Pt };
 	// The screen set in the step before, for the defense to play.
 	screen?: {
 		screeners: number[];
@@ -8473,6 +8479,9 @@ class Director {
 	}
 
 	private at(run: Running, name: string): Pt {
+		if (run.shotAt?.name === name) {
+			return { ...run.shotAt.pt };
+		}
 		const p = this.spotFor(
 			run.team,
 			run.across?.has(name) ? (-run.mirror as 1 | -1) : run.mirror,
@@ -8593,7 +8602,9 @@ class Director {
 			...(gap === undefined ? {} : { gap }),
 			...end,
 		};
-		if (entry === "break" || entry === "flow") {
+		if (called.sided && entry !== "inbound") {
+			// (Run to the side its shot is to be taken from.)
+		} else if (entry === "break" || entry === "flow") {
 			run.mirror = this.nearestMirror(run);
 		} else if (entry === "inbound" && this.inboundAt) {
 			// The inbounder takes it out where the ball went out.
@@ -8697,6 +8708,8 @@ class Director {
 		plan: ShotPlan,
 		gap: number | undefined,
 		clock: number | undefined,
+		// Where it is to be taken from, if that is known already.
+		at?: Pt,
 	): Running | undefined {
 		const pz: PlayZone | undefined =
 			zone === "atRim"
@@ -8748,6 +8761,12 @@ class Director {
 					five,
 					iso: this.isoFor(shooter, clock),
 					make: this.level(shooter, "drb", "oiq", "pss"),
+					...(at
+						? {
+								spot: (name: string, m: 1 | -1) =>
+									dist(this.spotFor(team, m, name), at),
+							}
+						: {}),
 				},
 				sets,
 			);
@@ -8758,6 +8777,11 @@ class Director {
 			return undefined;
 		}
 		const run = this.running(team, called, entry, { option: called.pick }, gap);
+		// (Its shot from the game's own spot: the set's spot for it, there -
+		// a shot at the rim worked in to it as any is.)
+		if (at && called.pick.at !== "rim") {
+			run.shotAt = { name: called.pick.at, pt: at };
+		}
 		run.help = [
 			plan.kind === "block" ? plan.blocker : undefined,
 			plan.kind === "foul" ? plan.fouler : undefined,
@@ -14206,15 +14230,24 @@ class Director {
 		} else if (!putback || this.holder !== shooter) {
 			let run: Running | undefined;
 			if (!putback) {
-				// (Where it is to be taken from known already, no set of the
-				// playbook's, whose own spot it would be: the ball to him there.)
+				// (Where it is to be taken from known already, a set whose own
+				// shot is from near there - see callForShot.)
 				const dev = this.develop(
 					team,
 					t,
 					gap,
-					heaveSecs === undefined && !at
+					heaveSecs === undefined
 						? (entry) =>
-								this.callForShot(entry, team, shooter, zone, plan, gap, clock)
+								this.callForShot(
+									entry,
+									team,
+									shooter,
+									zone,
+									plan,
+									gap,
+									clock,
+									at,
+								)
 						: undefined,
 					zone,
 					false,
@@ -14445,6 +14478,36 @@ class Director {
 		if (drove && P) {
 			t = this.driveTo(shooter, P, t, dir, "plain");
 			t = Math.max(t, this.hold(shooter, t, "hold"));
+		}
+
+		// A jumper from a spot the game had already (see shotAtOf): from
+		// there, wherever the set left him - a hop over into it, a step or
+		// two, or a dribble or two further.
+		if (
+			at &&
+			P &&
+			heaveSecs === undefined &&
+			!putback &&
+			(zone === "three" || zone === "midRange") &&
+			this.holder === shooter &&
+			dist(this.posOf(shooter), P) > SPOT_SNAP
+		) {
+			t = Math.max(t, this.hold(shooter, t, "hold"));
+			const S = this.posOf(shooter);
+			if (dist(S, P) <= STEP_BACK_MOST) {
+				const hop = t;
+				t = this.go(shooter, P, t + 40, 9, "back", dir, {
+					effort: this.spring(shooter),
+				});
+				this.act(shooter, "stepBack", hop, t, {
+					face: dir,
+					jump: [0.25, 0.85, hopFor(t - hop, this.hopShare(shooter))],
+				});
+			} else {
+				this.hold(shooter, t, "dribble");
+				t = this.go(shooter, P, t, DRIBBLE * 0.7, "dribble", dir);
+				t = Math.max(t, this.hold(shooter, t, "hold"));
+			}
 		}
 
 		// A three goes up from behind the line: a man a step in front of it,

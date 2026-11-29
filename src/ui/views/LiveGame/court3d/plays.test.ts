@@ -151,6 +151,43 @@ describe("3D playbook", () => {
 		}
 	});
 
+	test("a shot whose spot the game has already is called from a set that shoots it from near there - run to that side", () => {
+		// (Spots in the playbook's own measure: across from the rim, out from
+		// it; mirrored, across the other way.)
+		const rng = makeCourtRng("spot");
+		for (const [zone, spot] of [
+			["three", [-22.6, 2]],
+			["three", [15, 20]],
+			["mid", [12, 9]],
+			["post", [-6, 4]],
+		] as [PlayZone, [number, number]][]) {
+			let near = 0;
+			let n = 0;
+			for (let k = 0; k < 60; k++) {
+				const call = callShot(rng, {
+					cats: { half: 1 },
+					zone,
+					shooter: FIVE[k % 5]!.pid,
+					five: FIVE,
+					spot: (name, m) => {
+						const [x, y] = SPOTS[name]!;
+						return Math.hypot(x * m - spot[0], y - spot[1]);
+					},
+				});
+				if (!call) {
+					continue;
+				}
+				n += 1;
+				const [x, y] = SPOTS[call.pick.at]!;
+				if (Math.hypot(x * call.mirror - spot[0], y - spot[1]) <= 8) {
+					near += 1;
+				}
+			}
+			assert.isAbove(n, 40, `${zone} ${spot}`);
+			assert.isAbove(near / n, 0.75, `${zone} ${spot}`);
+		}
+	});
+
 	test("a turnover call puts the man who loses it where the set goes wrong", () => {
 		const rng = makeCourtRng("tov");
 		for (const victim of FIVE) {

@@ -1,10 +1,15 @@
 import { assert, describe, test } from "vitest";
+import {
+	chartShots,
+	pickShotSpots,
+	withShotsAt,
+} from "../../../../common/shotSpots.ts";
 import { clipOfPlay, isLine } from "../../../util/filterPlayerHighlights.ts";
 import { withShotSpots } from "../gamecast/HighlightClip.tsx";
 import { compileCourt } from "./director.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import { shotSpots } from "./shotSpots.ts";
-import { compile } from "./testGame.ts";
+import { compile, fakeGame } from "./testGame.ts";
 
 describe("the shot chart's spots", () => {
 	test("every shot where the court had it let go from, at his own end", () => {
@@ -20,6 +25,34 @@ describe("the shot chart's spots", () => {
 		assert.isAbove(near.length, spots.length * 0.97);
 		assert.isTrue(spots.some((s) => s.made));
 		assert.isTrue(spots.some((s) => s.three));
+	}, 300_000);
+
+	// The game's own spot for each shot, picked when it was simmed (see
+	// common/shotSpots.ts): each jumper goes up from there, out of a set run
+	// for it as any other is - not the ball just handed to him there.
+	test("a game with its shots' spots: jumpers from them, its sets still run", () => {
+		const { events, players } = fakeGame("spots", 90);
+		const bare = compileCourt({ events, players, gid: 1 });
+		pickShotSpots(events, 1);
+		const chart = chartShots(events)!;
+		const tl = compileCourt({ events: withShotsAt(events), players, gid: 1 });
+		const court = new Map(shotSpots(tl).map((s) => [s.cursor, s]));
+		let jumpers = 0;
+		let off = 0;
+		for (const c of chart) {
+			const s = court.get(c.cursor);
+			const far = Math.hypot(c.x - rimX(c.side), c.y - COURT_H / 2) > 10;
+			if (!s || !far) {
+				continue;
+			}
+			jumpers += 1;
+			if (Math.hypot(s.x - c.x, s.y - c.y) > 2) {
+				off += 1;
+			}
+		}
+		assert.isAbove(jumpers, 20);
+		assert.isBelow(off / jumpers, 0.1);
+		assert.isAbove(tl.screens?.length ?? 0, (bare.screens?.length ?? 0) * 0.8);
 	}, 300_000);
 
 	// A shot on the chart opened on its own - its clip staged by itself -

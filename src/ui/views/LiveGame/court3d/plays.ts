@@ -321,26 +321,48 @@ export type Called<X> = {
 	roles: number[];
 	// 1 as drawn, -1 mirrored side to side.
 	mirror: 1 | -1;
+	// Run to that side for where its shot is to be taken from (see
+	// ShotCall.spot), not either way.
+	sided?: true;
 };
 
 const choose = <X>(
 	rng: () => number,
-	cands: { play: Play; pick: X; roles: number[]; w: number }[],
+	cands: {
+		play: Play;
+		pick: X;
+		roles: number[];
+		w: number;
+		mirror?: 1 | -1;
+	}[],
 ): Called<X> | undefined => {
 	const total = cands.reduce((s, c) => s + c.w, 0);
 	if (!(total > 0)) {
 		return undefined;
 	}
 	let r = rng() * total;
-	for (const c of cands) {
-		r -= c.w;
+	let c = cands.at(-1)!;
+	for (const x of cands) {
+		r -= x.w;
 		if (r <= 0) {
-			return { ...c, mirror: rng() < 0.5 ? 1 : -1 };
+			c = x;
+			break;
 		}
 	}
-	const c = cands.at(-1)!;
-	return { ...c, mirror: rng() < 0.5 ? 1 : -1 };
+	const either: 1 | -1 = rng() < 0.5 ? 1 : -1;
+	const { mirror, ...rest } = c;
+	return mirror === undefined
+		? { ...rest, mirror: either }
+		: { ...rest, mirror, sided: true };
 };
+
+// A shot whose spot is known already (see ShotCall.spot): the sets whose
+// own shot is taken nearest it, by far the likeliest - within about this
+// far (feet) of it - and either way round when it is as near one way as the
+// other (within so much).
+const SPOT_REACH = 5;
+const SPOT_FLOOR = 0.01;
+const SPOT_EVEN = 1;
 
 // Fit is worth a lot: a set that needs a stretch big is a poor choice for a
 // lineup without one.
@@ -368,6 +390,10 @@ export type ShotCall = {
 	// the man the offense runs through gets his shots off his own handle -
 	// the pick-and-roll, one-on-one - far more than off a catch.
 	make?: number;
+	// Where the shot is to be taken from, when that is known already (the
+	// game's own spot for it - see common/shotSpots.ts): how far (feet) a
+	// set's spot of that name is from it, run each way round.
+	spot?: (name: string, mirror: 1 | -1) => number;
 };
 
 // A shooter's play types, for how much of a creator he is: off the ball
@@ -400,6 +426,8 @@ export const callShot = (
 		pick: PlayOption;
 		roles: number[];
 		w: number;
+		mirror?: 1 | -1;
+		near: number;
 	}[] = [];
 	for (const play of plays) {
 		const catW = call.cats[play.cat] ?? 0;
@@ -443,11 +471,23 @@ export const callShot = (
 			if (!cast) {
 				continue;
 			}
+			let near = 1;
+			let mirror: 1 | -1 | undefined;
+			if (call.spot) {
+				const d1 = call.spot(o.at, 1);
+				const d2 = call.spot(o.at, -1);
+				near = SPOT_FLOOR + Math.exp(-((Math.min(d1, d2) / SPOT_REACH) ** 2));
+				if (Math.abs(d1 - d2) > SPOT_EVEN) {
+					mirror = d1 < d2 ? 1 : -1;
+				}
+			}
 			cands.push({
 				play,
 				pick: o,
 				roles: cast.roles,
-				w: catW * play.use * o.weight * fitWeight(cast.cost),
+				w: catW * play.use * o.weight * fitWeight(cast.cost) * near,
+				...(mirror === undefined ? {} : { mirror }),
+				near,
 			});
 		}
 	}
@@ -478,7 +518,16 @@ export const callShot = (
 					? 0
 					: playTypeOdds(k, call.zone, assisted, rank) *
 						(k === "Isolation" ? (call.iso ?? 1) : 1) *
-						creatorTilt(k, call.make),
+						creatorTilt(k, call.make) *
+						// (A way of scoring it with no set's shot near the spot, a
+						// poor one.)
+						(call.spot
+							? Math.max(
+									...cands
+										.filter((c) => c.pick.playType === k)
+										.map((c) => c.near),
+								)
+							: 1),
 		})),
 	)?.pick;
 	return choose(
