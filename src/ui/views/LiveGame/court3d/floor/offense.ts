@@ -369,10 +369,22 @@ const planned = (
 		// drive or a floater from on the move - up.)
 		const near = dist(m.pos, spot);
 		if (plan.read === "pull" || plan.read === "pull3") {
-			if (near < 3.5) {
+			// (Into it off the dribble, timed - up from a stride or two off
+			// it, still coming.)
+			const r = plan.result;
+			const sp = Math.hypot(m.vel.x, m.vel.y);
+			const reach = plan.dry
+				? 3.5
+				: Math.max(1.8, Math.min(INTO_REACH, sp * (r.t - w.t)));
+			if (near < reach && (plan.dry || w.t >= r.t - GATHER - INTO_UP)) {
 				m.mind.phase = "pullup";
-			} else {
+				if (!plan.dry) {
+					rise(w, m, "pullup");
+				}
+			} else if (plan.dry) {
 				goAttack(USE - 1);
+			} else {
+				intoShot(w, m, spot, true);
 			}
 		} else if (near < 1.5) {
 			rise(w, m, plan.read === "drive" ? "layup" : "floater");
@@ -540,8 +552,9 @@ const catchFor = (w: World): number => {
 };
 // Each pass on the way: in the air, and handled.
 const LINK = 0.7;
-// From the gather to the ball let go (s).
+// From the gather to the ball let go (s) - and at the quickest.
 const GATHER = 0.35;
+const LAST_GATHER = 0.15;
 
 // Too soon to give it on: it would get to the shooter more than a beat
 // before he has to let it go, and he would stand there holding it. (Not
@@ -580,6 +593,76 @@ const stopAt = (m: Man): V => {
 };
 const STOP = 15;
 
+// INTO HIS SHOT, the way real shooters come into it - not stood on the spot
+// waiting for the clock, but held off it a few strides and timed into it,
+// there as he goes up (real tracking, the shooter in the last second before
+// the ball leaves his hands: at the rim about 11 ft/s a second out and 7 as
+// it goes; a jumper inside the arc 8.5 and 5; a three 6.3 and 3). How far
+// off it he waits (ft) and how quick he comes into it (ft/s).
+const INTO: Record<Kind, { back: number; pace: number }> = {
+	rim: { back: 10, pace: 11 },
+	post: { back: 6, pace: 7 },
+	mid: { back: 7, pace: 8 },
+	three: { back: 5, pace: 6.5 },
+};
+// (Getting up to that pace, about this long - s. And early by no more than
+// INTO_EASY, he comes in easier rather than going off it first.)
+const INTO_GO = 0.25;
+const INTO_EASY = 0.8;
+// (On the spot this long before it goes, s - up into it, still coming, as
+// much as INTO_UP before the gather, from as far as INTO_REACH ft off it.)
+const INTO_AIM = 0.1;
+const INTO_UP = 0.3;
+const INTO_REACH = 4.5;
+const intoShot = (w: World, m: Man, spot: V, ball: boolean) => {
+	const r = w.plan!.result;
+	const rim = w.rim;
+	const { back, pace } = INTO[r.kind];
+	const till = r.t - INTO_AIM - w.t;
+	const d = dist(m.pos, spot);
+	const anim = ball ? "dribble" : "walk";
+	const need = d / pace + INTO_GO;
+	// (A dry run - the coach finding the tempo - goes straight in. A beat
+	// early, he comes in a little easier.)
+	if (w.plan!.dry || till < need + INTO_EASY) {
+		m.intent = {
+			to: spot,
+			pace: Math.min(
+				r.kind === "rim" ? 16 : 12,
+				w.plan!.dry
+					? pace
+					: Math.max(Math.min(pace, 3), d / Math.max(0.1, till - INTO_GO)),
+			),
+			// (The last few feet homed in on, not run by.)
+			arrive: d < 2.5,
+			face: rim,
+			anim,
+		};
+		return;
+	}
+	// (Early: off it to where he comes in from - back the way he is, or
+	// stood on it, out from the rim; a three along the line, away from the
+	// ball, so he comes back into it toward the pass.)
+	if (m.mind.intoFrom === undefined) {
+		const out = toward(rim, spot);
+		let u = d > 1.5 ? toward(spot, m.pos) : out;
+		if (r.kind === "three" && d <= 1.5) {
+			const b = seesBall(w, m);
+			u = mul(left(out), cross(out, sub(b, rim)) > 0 ? -1 : 1);
+		}
+		m.mind.intoFrom = onFloor(add(spot, mul(u, back)));
+	}
+	const from = m.mind.intoFrom as V;
+	const gap = dist(m.pos, from);
+	m.intent = {
+		to: from,
+		pace: gap > 4 ? 8 : 5,
+		arrive: true,
+		face: rim,
+		anim,
+	};
+};
+
 // THE CLOCK, for the man with the ball when the engine's shot is near: the
 // shooter goes up when it is time, wherever he is; a man who has to give it
 // on gives it now, if waiting would make the shot late. True when he did.
@@ -590,7 +673,9 @@ export const onTheClock = (w: World, m: Man): boolean => {
 	}
 	const r = plan.result;
 	if (m.pid === r.shooter) {
-		if (w.t >= r.t - GATHER) {
+		// (A stride off his spot, coming: a quicker gather, from it.)
+		const coming = r.at !== undefined && dist(m.pos, r.at) > 1.8;
+		if (w.t >= r.t - (coming ? LAST_GATHER : GATHER)) {
 			shoot(w, m, "on the clock", r.t);
 			return true;
 		}
@@ -612,7 +697,7 @@ export const onTheClock = (w: World, m: Man): boolean => {
 export const rise = (w: World, m: Man, why: string) => {
 	const p = w.plan;
 	const T = p && !p.dry && p.result.shooter === m.pid ? p.result.t : undefined;
-	if (T !== undefined && T - w.t > GATHER + 0.02) {
+	if (T !== undefined && T - w.t > GATHER + INTO_UP + 0.02) {
 		m.intent = { to: m.pos, pace: 0, arrive: true, face: w.rim, anim: "hold" };
 		return;
 	}
@@ -650,20 +735,20 @@ export const carrier = (w: World, m: Man) => {
 		}
 		return;
 	}
-	// (Where the game has it: there.)
+	// (Where the game has it: there - come into it, timed.)
 	if (r.at) {
 		const near = dist(m.pos, r.at);
-		if (near < 1.2) {
+		// (Up into it from a stride or two off it, still coming: there as it
+		// goes.)
+		const sp = Math.hypot(m.vel.x, m.vel.y);
+		const reach = plan.dry
+			? 1.8
+			: Math.max(1.8, Math.min(INTO_REACH, sp * (r.t - w.t)));
+		if (near < reach && (plan.dry || w.t >= r.t - GATHER - INTO_UP)) {
 			rise(w, m, r.kind === "rim" ? "finish" : "catch and shoot");
 			return;
 		}
-		m.intent = {
-			to: r.at,
-			pace: near < 4 ? 6 : r.kind === "rim" || r.kind === "post" ? 14 : 10,
-			arrive: true,
-			face: rim,
-			anim: "dribble",
-		};
+		intoShot(w, m, r.at, true);
 		return;
 	}
 	const there = fits(r.kind, rim, m.pos);
@@ -767,11 +852,23 @@ const clear = (w: World, m: Man, p: V): boolean => {
 export const shoot = (w: World, m: Man, why: string, at?: number) => {
 	const t0 = at !== undefined ? Math.max(at, w.t + 0.12) : w.t + GATHER;
 	const r = w.plan?.result;
-	const d = dist(m.pos, w.rim);
-	const back = toward(w.rim, m.pos);
+	// (Up into it still coming, from a stride or two off where the game has
+	// it, on his way to it: there as it goes.)
+	const sp = Math.hypot(m.vel.x, m.vel.y);
+	const spot = r && r.shooter === m.pid && !w.plan!.dry ? r.at : undefined;
+	const gap = spot ? dist(m.pos, spot) : 0;
+	const into =
+		spot !== undefined &&
+		gap > 0.5 &&
+		gap < INTO_REACH &&
+		gap / (t0 - w.t) < sp + 3 &&
+		dot(sub(spot, m.pos), m.vel) > 0;
+	const from = into ? spot! : m.pos;
+	const d = dist(from, w.rim);
+	const back = toward(w.rim, from);
 	const turn = (w.rand() - 0.5) * 2.2;
 	w.flight = w.shotUp = {
-		from: { ...m.pos },
+		from: { ...from },
 		to: { ...w.rim },
 		t0,
 		t1: t0 + 0.45 + d / 30,
@@ -786,7 +883,18 @@ export const shoot = (w: World, m: Man, why: string, at?: number) => {
 	};
 	w.over ??= { t: w.t, why: `${m.name}: ${why}` };
 	m.mind.phase = "shot";
-	m.intent = { to: m.pos, pace: 0, arrive: true, face: w.rim, anim: "shoot" };
+	// (Up out of his stride, not stopped dead and then up: on to the spot
+	// as it goes, and carried on a little past it - on through it at the
+	// rim.)
+	const pace = into ? gap / (t0 - w.t) : sp;
+	const on = into ? toward(m.pos, spot!) : unit(m.vel);
+	m.intent = {
+		to: onFloor(add(from, mul(on, pace * (d < 8 ? 0.4 : 0.2)))),
+		pace,
+		arrive: !into,
+		face: w.rim,
+		anim: "shoot",
+	};
 };
 
 export const pass = (w: World, m: Man, to: Man) => {
@@ -1011,13 +1119,7 @@ export const spacer = (w: World, m: Man) => {
 	// His shot: on the spot for it from the time the ball comes off the
 	// screen (or the last two and a half seconds).
 	if (shot && (coming || w.t > plan!.result.t - 2.5)) {
-		m.intent = {
-			to: home,
-			pace: dist(m.pos, home) > 3 ? 9 : 5,
-			arrive: true,
-			face: ball,
-			anim: "walk",
-		};
+		intoShot(w, m, shotSpot(w, m) ?? home, false);
 		return;
 	}
 	// (Left by his man for the ball, the spot he works round slides along
@@ -1034,32 +1136,56 @@ export const spacer = (w: World, m: Man) => {
 		}
 	}
 	// (Nearly there he goes on to the next, the way real men drift on in a
-	// curve - now and then he stops a beat first.)
+	// curve - now and then he stands there a while first: real men off the
+	// ball are stood a fifth of the time, a few times a minute.)
 	const to = m.mind.wTo as V | undefined;
 	const there = to !== undefined && dist(m.pos, to) < 2;
+	// (The ball driven at the rim, or just caught somewhere new: he moves
+	// with it, a beat after he sees it - into the space it leaves him, and
+	// briskly: the drift, the lift, the fill.)
+	const hs = H ? sees(w, m, H) : undefined;
+	const driving =
+		hs !== undefined &&
+		dist(hs.pos, w.rim) < 24 &&
+		dot(hs.vel, toward(hs.pos, w.rim)) > 8;
+	const since = H ? w.t - Number(H.mind.caughtAt ?? -9) : -1;
+	const cue = driving
+		? "drive"
+		: since > m.react && since < m.react + 0.15
+			? `catch ${H!.pid}`
+			: undefined;
+	if (!driving && m.mind.cue === "drive") {
+		m.mind.cue = undefined;
+	}
+	if (cue && m.mind.cue !== cue) {
+		m.mind.cue = cue;
+		if (w.rand() < (driving ? 0.8 : 0.45)) {
+			m.mind.paused = false;
+			m.mind.wTo = wander(w, m, base, ball);
+			m.mind.wPace = 6 + w.rand() * 5;
+			m.mind.wTill = w.t + 3;
+		}
+	}
 	if (
 		to === undefined ||
 		w.t >= Number(m.mind.wTill) ||
 		(there && !m.mind.paused)
 	) {
-		if (there && !m.mind.paused && w.rand() < 0.3) {
+		if (there && !m.mind.paused && w.rand() < 0.35) {
 			m.mind.paused = true;
-			m.mind.wTill = w.t + 0.2 + w.rand() * w.rand() * 1.2;
+			m.mind.wTill = w.t + 1 + w.rand() * 2.5;
 		} else {
 			m.mind.paused = false;
 			const next = wander(w, m, base, ball);
 			m.mind.wTo = next;
-			// (Mostly a drift, 2.5 to 4.5 ft/s; now and then brisker - on the
-			// move already and going a way, not straight off a stand.)
+			// (Off a stand, a walk; on the move, as paceOf has it.)
 			const fromStand = Math.hypot(m.vel.x, m.vel.y) < 1.5;
 			m.mind.wPace =
 				dist(m.pos, next) > WANDER + 3 || inPaint(w.rim, m.pos)
-					? 9
+					? 11
 					: fromStand
-						? 2.2 + w.rand() * 1.5
-						: w.rand() < 0.6 || dist(m.pos, next) < 6
-							? 2.6 + w.rand() * 2
-							: 6 + w.rand() * 4;
+						? 2.5 + w.rand() * 1.5
+						: paceOf(w.rand(), dist(m.pos, next));
 			m.mind.wTill = w.t + 5;
 		}
 	}
@@ -1072,9 +1198,18 @@ export const spacer = (w: World, m: Man) => {
 	};
 };
 
+// How quick he goes on to the next spot (ft/s; u from 0 to 1, his pick):
+// a drift, a walk on, now and then hard - not far, a drift.
+const paceOf = (u: number, far: number) =>
+	u < 0.4 || far < 6
+		? 2.8 + u * 3.5
+		: u < 0.85
+			? 4.5 + (u - 0.4) * 5.5
+			: 8 + (u - 0.85) * 27;
+
 // How far he goes from his spot (ft), and how much room he wants from a
 // teammate.
-const WANDER = 7;
+const WANDER = 9;
 const ROOM = 15;
 
 // A few steps from his spot: along the line or in and out, a man behind
@@ -1111,7 +1246,8 @@ const wander = (w: World, m: Man, home: V, ball: V): V => {
 		const s =
 			room -
 			Math.max(0, 12 - dist(p, ball)) -
-			0.35 * dist(p, home) +
+			0.35 * dist(p, home) -
+			1.5 * Math.max(0, 4 - dist(p, m.pos)) +
 			w.rand() * 2;
 		if (s > score) {
 			score = s;
