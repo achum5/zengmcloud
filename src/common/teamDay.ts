@@ -1,0 +1,250 @@
+import { PHASE } from "./constants.ts";
+import { fromDayNumber, weekdayName } from "./calendarDates.ts";
+import type { Phase } from "./types.ts";
+
+// WHAT A TEAM IS DOING TODAY, from its schedule and the phase alone: on its
+// plane, in its locker room, at shootaround, at practice, in the war room -
+// for the 3D picture over its pages (see TeamDay.tsx). "Today" is the night
+// to be played next, where the league always sits between sims, so it is
+// never after a game nobody has seen: nothing in it gives a result away. The
+// same team on the same day is the same thing on every device.
+
+// One of its games, on its night: the date's day number on the NBA calendar,
+// the schedule's day without it.
+export type TeamDayGame = {
+	gid: number;
+	at: number;
+	homeTid: number;
+	awayTid: number;
+	// Played, as the pages show it (a game still being played live isn't).
+	played: boolean;
+};
+
+export type TeamDayKind =
+	| "live"
+	| "shootaround"
+	| "lockerRoom"
+	| "plane"
+	| "practice"
+	| "allStarBreak"
+	| "tradeDeadline"
+	| "exitInterviews"
+	| "seasonOver"
+	| "champions"
+	| "draftLottery"
+	| "draft"
+	| "workouts"
+	| "freeAgency"
+	| "trainingCamp";
+
+export type TeamDay = {
+	kind: TeamDayKind;
+	tid: number;
+	// The game it's about: tonight's, or the next one.
+	game?: TeamDayGame;
+	// How many nights off that game is (0 tonight). With no NBA calendar a
+	// night is a day of the schedule.
+	inNights?: number;
+	// Its date, on the NBA calendar.
+	date?: string;
+	// The second of two nights running.
+	b2b?: boolean;
+};
+
+// As a team's pages have it (see worker/util/teamDay.ts).
+export type TeamDayShown = {
+	day: TeamDay;
+	caption: string;
+	// Its colors (main, trim, third), for the room.
+	colors: [string, string, string];
+};
+
+export type TeamDayInput = {
+	tid: number;
+	// As the pages show it (see liveGameGate.ts getPhaseShown).
+	phase: Phase;
+	// On the NBA calendar: `at` is a date's day number.
+	dated: boolean;
+	// Tonight: the night to be played next (none: the season's are all
+	// played).
+	today: number | undefined;
+	// The team's games this season, played and to come, by night.
+	games: TeamDayGame[];
+	// Its game being played live right now, if there is one.
+	liveGid?: number;
+	allStar?: number;
+	tradeDeadline?: number;
+	// In the playoffs: still in them, or waiting on its next series.
+	alive?: boolean;
+	champion?: boolean;
+	// The last night of the league's played, as shown.
+	lastNight?: number;
+	// Where a team plays (the same for two teams of one city).
+	cityOf: (tid: number) => string;
+};
+
+export const teamDayOf = (input: TeamDayInput): TeamDay => {
+	const { cityOf, phase, tid, today } = input;
+	if (
+		phase === PHASE.EXPANSION_DRAFT ||
+		phase === PHASE.FANTASY_DRAFT ||
+		phase === PHASE.DRAFT
+	) {
+		return { kind: "draft", tid };
+	}
+	if (phase === PHASE.PRESEASON) {
+		return { kind: "trainingCamp", tid };
+	}
+	if (phase === PHASE.DRAFT_LOTTERY) {
+		return { kind: input.champion ? "champions" : "draftLottery", tid };
+	}
+	if (phase === PHASE.AFTER_DRAFT || phase === PHASE.RESIGN_PLAYERS) {
+		return { kind: "workouts", tid };
+	}
+	if (phase === PHASE.FREE_AGENCY) {
+		return { kind: "freeAgency", tid };
+	}
+
+	// The season: the regular season or the playoffs.
+	const games = input.games.toSorted((a, b) => a.at - b.at);
+	const live =
+		input.liveGid === undefined
+			? undefined
+			: games.find((game) => game.gid === input.liveGid);
+	const about = (game: TeamDayGame | undefined, kind: TeamDayKind) => {
+		const day: TeamDay = { kind, tid };
+		if (game) {
+			day.game = game;
+			if (today !== undefined) {
+				day.inNights = Math.max(0, game.at - today);
+			}
+			if (input.dated) {
+				day.date = fromDayNumber(game.at);
+			}
+		}
+		return day;
+	};
+	if (live) {
+		return about(live, "live");
+	}
+
+	const last = games.findLast((game) => game.played);
+	if (phase === PHASE.PLAYOFFS && !input.alive) {
+		// Knocked out (or never in): the morning after its last game, its
+		// exit interviews; then nothing till the draft lottery.
+		return {
+			kind:
+				last !== undefined &&
+				input.lastNight !== undefined &&
+				last.at >= input.lastNight
+					? "exitInterviews"
+					: "seasonOver",
+			tid,
+		};
+	}
+
+	const next = games.find(
+		(game) => !game.played && (today === undefined || game.at >= today),
+	);
+	if (today === undefined) {
+		return about(next, "practice");
+	}
+	if (input.tradeDeadline === today) {
+		return about(next, "tradeDeadline");
+	}
+
+	// Where it is: where its last game was (home, before its first).
+	const here = cityOf(last ? last.homeTid : tid);
+	if (next && next.at === today) {
+		const home = next.homeTid === tid;
+		// Off the NBA calendar a night is the next game, not a day: no
+		// days between to travel on, so the plane is the day of a game away
+		// from where it last played (home, it flew back after that game).
+		if (!input.dated && !home && cityOf(next.homeTid) !== here) {
+			return about(next, "plane");
+		}
+		const b2b = input.dated && last !== undefined && last.at === today - 1;
+		const day = about(next, home && !b2b ? "shootaround" : "lockerRoom");
+		if (b2b) {
+			day.b2b = true;
+		}
+		return day;
+	}
+
+	// No game tonight.
+	if (
+		input.allStar !== undefined &&
+		next !== undefined &&
+		next.at > input.allStar &&
+		(last === undefined || last.at < input.allStar)
+	) {
+		return about(next, "allStarBreak");
+	}
+	// The day before a game somewhere else.
+	if (next && next.at === today + 1 && cityOf(next.homeTid) !== here) {
+		return about(next, "plane");
+	}
+	return about(next, "practice");
+};
+
+// Its line under the picture: "Flying to Denver · at Nuggets tomorrow".
+export const teamDayCaption = (
+	day: TeamDay,
+	teamOf: (tid: number) => { region: string; name: string } | undefined,
+): string => {
+	const game = day.game;
+	const home = game !== undefined && game.homeTid === day.tid;
+	const opp = game
+		? teamOf(home ? game.awayTid : game.homeTid)?.name
+		: undefined;
+	const vs = game && opp ? `${home ? "vs" : "at"} ${opp}` : undefined;
+	let when = "";
+	if (day.inNights === 0) {
+		when = " tonight";
+	} else if (day.inNights === 1) {
+		when = " tomorrow";
+	} else if (day.date !== undefined) {
+		when = ` ${weekdayName(day.date)}`;
+	}
+	const and = (text: string, rest: string | undefined) =>
+		rest ? `${text} · ${rest}` : text;
+
+	switch (day.kind) {
+		case "live":
+			return and("Live", vs);
+		case "shootaround":
+			return and("Shootaround", vs && `${vs}${when}`);
+		case "lockerRoom":
+			return and(
+				home ? "Locker room" : "Visitors' locker room",
+				vs && `${vs}${when}`,
+			);
+		case "plane": {
+			const to = game ? teamOf(game.homeTid)?.region : undefined;
+			const where = home ? "Flying home" : to ? `Flying to ${to}` : "Flying";
+			return and(where, vs && `${vs}${when}`);
+		}
+		case "practice":
+			return and("Practice", vs && `next: ${vs}${when}`);
+		case "allStarBreak":
+			return "All-Star break";
+		case "tradeDeadline":
+			return "Trade deadline day";
+		case "exitInterviews":
+			return "Exit interviews";
+		case "seasonOver":
+			return "Season over";
+		case "champions":
+			return "Champions";
+		case "draftLottery":
+			return "Draft lottery";
+		case "draft":
+			return "Draft night";
+		case "workouts":
+			return "Offseason workouts";
+		case "freeAgency":
+			return "Free agency";
+		case "trainingCamp":
+			return "Training camp";
+	}
+};

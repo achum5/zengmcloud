@@ -1,0 +1,202 @@
+import { PHASE } from "../../common/constants.ts";
+import { dayNumber } from "../../common/calendarDates.ts";
+import {
+	isAllStarGame,
+	isOffDay,
+	isTradeDeadline,
+} from "../../common/specialGames.ts";
+import { teamLocation } from "../../common/teamLocation.ts";
+import {
+	teamDayCaption,
+	teamDayOf,
+	type TeamDayGame,
+	type TeamDayShown,
+} from "../../common/teamDay.ts";
+import { idb } from "../db/index.ts";
+import g from "./g.ts";
+import helpers from "./helpers.ts";
+import { getLiveGate } from "./liveGameGate.ts";
+import { getPlannedPlayoffGames } from "./plannedPlayoffGames.ts";
+
+// WHAT A TEAM IS DOING TODAY (see common/teamDay.ts), read from the league as
+// its pages show it: the phase, and its games, a game still being played live
+// not played yet. One read of the season's games and schedule, kept in
+// memory already - nothing new for a sim or a sync.
+
+// Still in the playoffs: in this round and not knocked out of it (a series
+// won, waiting on the next round), or in the play-in with a game to come.
+const stillIn = async (
+	tid: number,
+	season: number,
+	toCome: boolean,
+): Promise<boolean> => {
+	if (toCome) {
+		return true;
+	}
+	const playoffSeries = await idb.cache.playoffSeries.get(season);
+	if (!playoffSeries) {
+		return false;
+	}
+	const rnd = playoffSeries.currentRound;
+	if (rnd === -1) {
+		// Waiting out the play-in on a first round spot of its own.
+		return (playoffSeries.series[0] ?? []).some(
+			({ home, away }) =>
+				(home.tid === tid && !home.pendingPlayIn) ||
+				(away?.tid === tid && !away.pendingPlayIn),
+		);
+	}
+	const toWin = helpers.numGamesToWinRound(rnd);
+	for (const { home, away } of playoffSeries.series[rnd] ?? []) {
+		if (home.tid === tid) {
+			return !away || away.won < toWin;
+		}
+		if (away?.tid === tid) {
+			return home.won < toWin;
+		}
+	}
+	return false;
+};
+
+export const getTeamDay = async (
+	tid: number,
+): Promise<TeamDayShown | undefined> => {
+	const season = g.get("season");
+	const t = await idb.cache.teams.get(tid);
+	if (!t || t.disabled) {
+		return;
+	}
+	const gate = await getLiveGate();
+	const phase = gate.phase ?? g.get("phase");
+
+	const played = (await idb.cache.games.getAll()).filter(
+		(game) => game.season === season,
+	);
+	const schedule = (await idb.cache.schedule.getAll()).filter(
+		(game) => !isOffDay(game.homeTid, game.awayTid),
+	);
+	const planned = await getPlannedPlayoffGames();
+
+	// On the NBA calendar each night is its date's day number; off it, the
+	// schedule's day (a season with some of each is read as days).
+	const dated =
+		played.every((game) => game.date !== undefined) &&
+		schedule.every((game) => game.date !== undefined) &&
+		played.length + schedule.length > 0;
+	const at = (game: { day?: number; date?: string }) =>
+		dated ? dayNumber(game.date!) : (game.day ?? 0);
+
+	const games: TeamDayGame[] = [];
+	let liveGid: number | undefined;
+	let allStar: number | undefined;
+	let tradeDeadline: number | undefined;
+	let lastNight: number | undefined;
+	for (const game of played) {
+		const [home, away] = game.teams;
+		if (isAllStarGame(home.tid, away.tid)) {
+			allStar = at(game);
+			continue;
+		}
+		const hidden = gate.hidden.has(game.gid);
+		if (!hidden) {
+			lastNight = Math.max(lastNight ?? -Infinity, at(game));
+		}
+		if (home.tid !== tid && away.tid !== tid) {
+			continue;
+		}
+		if (hidden) {
+			liveGid = game.gid;
+		}
+		games.push({
+			gid: game.gid,
+			at: at(game),
+			homeTid: home.tid,
+			awayTid: away.tid,
+			played: !hidden,
+		});
+	}
+	let today: number | undefined;
+	const listed = new Set<string>();
+	for (const game of schedule) {
+		today = Math.min(today ?? Infinity, at(game));
+		if (isAllStarGame(game.homeTid, game.awayTid)) {
+			allStar = at(game);
+		} else if (isTradeDeadline(game.homeTid, game.awayTid)) {
+			tradeDeadline = at(game);
+		} else if (game.homeTid === tid || game.awayTid === tid) {
+			listed.add(`${game.date}:${game.homeTid}:${game.awayTid}`);
+			games.push({
+				gid: game.gid,
+				at: at(game),
+				homeTid: game.homeTid,
+				awayTid: game.awayTid,
+				played: false,
+			});
+		}
+	}
+	if (dated) {
+		let gid = -1;
+		for (const game of planned) {
+			if (
+				(game.homeTid === tid || game.awayTid === tid) &&
+				!listed.has(`${game.date}:${game.homeTid}:${game.awayTid}`)
+			) {
+				games.push({
+					gid: gid--,
+					at: dayNumber(game.date),
+					homeTid: game.homeTid,
+					awayTid: game.awayTid,
+					played: false,
+				});
+			}
+		}
+	}
+
+	const teams = await idb.cache.teams.getAll();
+	const cities = new Map<number, string>();
+	for (const team of teams) {
+		cities.set(
+			team.tid,
+			teamLocation({ region: team.region, homeCity: team.homeCity })?.city ??
+				team.region,
+		);
+	}
+
+	let champion = false;
+	if (phase === PHASE.DRAFT_LOTTERY) {
+		const ts = await idb.cache.teamSeasons.indexGet("teamSeasonsBySeasonTid", [
+			season,
+			tid,
+		]);
+		const numRounds = g.get("numGamesPlayoffSeries", season).length;
+		champion = ts !== undefined && ts.playoffRoundsWon === numRounds;
+	}
+
+	const day = teamDayOf({
+		tid,
+		phase,
+		dated,
+		today,
+		games,
+		liveGid,
+		allStar,
+		tradeDeadline,
+		alive:
+			phase === PHASE.PLAYOFFS
+				? await stillIn(
+						tid,
+						season,
+						games.some((game) => !game.played),
+					)
+				: undefined,
+		champion,
+		lastNight,
+		cityOf: (tid2) => cities.get(tid2) ?? String(tid2),
+	});
+	const byTid = new Map(teams.map((team) => [team.tid, team]));
+	return {
+		day,
+		caption: teamDayCaption(day, (tid2) => byTid.get(tid2)),
+		colors: t.colors,
+	};
+};

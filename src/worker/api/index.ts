@@ -1,4 +1,5 @@
 import { playThroughCalendar } from "../core/game/classicDays.ts";
+import { getTeamDay } from "../util/teamDay.ts";
 import {
 	applyCalendarDays,
 	currentDayCount,
@@ -8964,6 +8965,7 @@ const api = {
 		getDraftClock,
 		getHeadlineScene,
 		getPressConference,
+		getTeamDay,
 		saveReplayShots,
 		liveSimBlocksDaySim,
 		getGoatBreakdown,

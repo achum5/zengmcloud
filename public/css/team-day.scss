@@ -1,0 +1,10 @@
+// THE TEAM'S DAY (see TeamDay.tsx), over each of its pages: its picture - a
+// wide strip on a phone, 16:9 beside the page on a wider screen - and its
+// line under it.
+.team-day {
+	max-width: 480px;
+	.team-day-caption {
+		font-size: 0.875rem;
+		color: var(--bs-secondary-color);
+	}
+}
