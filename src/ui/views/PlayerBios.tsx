@@ -19,6 +19,7 @@ import { CountryFlag } from "../components/CountryFlag.tsx";
 import { useLocal } from "../util/local.ts";
 import { exemptFromCoarseRatings } from "../../common/coarsenRating.ts";
 import { schoolTid } from "../../common/college.ts";
+import { wrappedLink } from "../components/wrappedLink.tsx";
 
 const PlayerBios = ({
 	college,
@@ -210,22 +211,15 @@ const PlayerBios = ({
 				: [
 						name,
 						p.ratings.pos,
-						{
-							value: (
-								<a
-									href={helpers.leagueUrl([
-										"frivolities",
-										"most",
-										"jersey_number",
-										p.stats.jerseyNumber,
-									])}
-								>
-									{p.stats.jerseyNumber}
-								</a>
-							),
-							searchValue: p.stats.jerseyNumber,
-							sortValue: p.stats.jerseyNumber,
-						},
+						wrappedLink(
+							helpers.leagueUrl([
+								"frivolities",
+								"most",
+								"jersey_number",
+								p.stats.jerseyNumber,
+							]),
+							p.stats.jerseyNumber,
+						),
 						teamLink,
 						p.age,
 						wrappedHeight(p.hgt),
@@ -243,22 +237,15 @@ const PlayerBios = ({
 							? wrappedContractExp(p)
 							: null,
 						country,
-						{
-							value: (
-								<a
-									href={helpers.leagueUrl([
-										"frivolities",
-										"most",
-										"college",
-										window.encodeURIComponent(collegeName),
-									])}
-								>
-									{collegeName}
-								</a>
-							),
-							searchValue: collegeName,
-							sortValue: collegeName,
-						},
+						wrappedLink(
+							helpers.leagueUrl([
+								"frivolities",
+								"most",
+								"college",
+								window.encodeURIComponent(collegeName),
+							]),
+							collegeName,
+						),
 						p.draft.year,
 						p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : null,
 						p.experience,

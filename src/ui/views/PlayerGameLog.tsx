@@ -22,7 +22,10 @@ import {
 	useGameLogSelection,
 } from "../util/gameLogAverages.tsx";
 import { isAllStarTid } from "../../common/specialGames.ts";
-import { TeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
+import {
+	TeamAbbrevLink,
+	wrappedTeamAbbrevLink,
+} from "../components/TeamAbbrevLink.tsx";
 
 type DecisionPlayer = {
 	w: number;
@@ -140,6 +143,23 @@ export const BaseballDecision = ({
 	}
 
 	return null;
+};
+
+const wrappedSeedAndTeamAbbrevLink = (
+	seed: number | string | undefined,
+	props: Parameters<typeof wrappedTeamAbbrevLink>[0],
+) => {
+	const cell = wrappedTeamAbbrevLink(props);
+
+	return {
+		...cell,
+		value: (
+			<>
+				{seed !== undefined ? `${seed}. ` : null}
+				{cell.value}
+			</>
+		),
+	};
 };
 
 const wrappedBaseballDecision = (p: DecisionPlayer, hideRecord: boolean) => {
@@ -274,25 +294,25 @@ const PlayerGameLog = ({
 			key: i,
 			data: [
 				i + 1,
-				{
-					value: (
-						<>
-							{game.seed !== undefined
-								? `${displaySeed(game.seed, local.getState().college)}. `
-								: null}
-							<TeamAbbrevLink
-								tid={game.tid}
-								abbrev={game.abbrev}
-								oppTid={game.oppTid}
-								season={season}
-							/>
-						</>
-					),
-					sortValue: game.abbrev,
-					searchValue: game.abbrev,
-				},
+				wrappedSeedAndTeamAbbrevLink(
+					game.seed !== undefined
+						? displaySeed(game.seed, local.getState().college)
+						: undefined,
+					{
+						tid: game.tid,
+						abbrev: game.abbrev,
+						oppTid: game.oppTid,
+						season,
+					},
+				),
 				game.away ? "@" : "",
 				{
+					...wrappedTeamAbbrevLink({
+						tid: game.oppTid,
+						abbrev: game.oppAbbrev,
+						oppTid: game.tid,
+						season,
+					}),
 					value: (
 						<>
 							{game.oppSeed !== undefined ? `${game.oppSeed}. ` : null}
@@ -305,8 +325,6 @@ const PlayerGameLog = ({
 							/>
 						</>
 					),
-					sortValue: game.oppAbbrev,
-					searchValue: game.oppAbbrev,
 				},
 				{
 					value: (

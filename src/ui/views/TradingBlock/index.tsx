@@ -417,7 +417,10 @@ const TradingBlock = ({
 					searchValue: undefined,
 					sortValue: undefined,
 				},
-				wrappedSafeHtml(pick.desc, { sortValue: i }),
+				{
+					...wrappedSafeHtml(pick.desc),
+					sortValue: i,
+				},
 			],
 		};
 	});

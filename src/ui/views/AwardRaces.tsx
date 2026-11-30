@@ -29,6 +29,7 @@ const roundAwardStat = (value: unknown, stat: string) =>
 	stat === "score" && typeof value === "number"
 		? value.toFixed(2)
 		: helpers.roundStat(value, stat);
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 const MARGIN = 14;
 
@@ -328,8 +329,8 @@ const getRows = ({
 				}),
 			);
 			if (!college) {
-				data.push({
-					value: (
+				data.push(
+					wrappedActionCell(
 						<a
 							href={helpers.leagueUrl([
 								"compare_players",
@@ -337,11 +338,9 @@ const getRows = ({
 							])}
 						>
 							Compare
-						</a>
+						</a>,
 					),
-					searchValue: undefined,
-					sortValue: undefined,
-				});
+				);
 			}
 		} else {
 			data.push(pr && showRatings ? pr.ovr : null);

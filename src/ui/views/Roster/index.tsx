@@ -46,6 +46,7 @@ import { showUndoNotification } from "../../components/UndoNotification.tsx";
 import { confirm } from "../../util/confirm.tsx";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { AsyncButton } from "../../components/AsyncButton.tsx";
+import { wrappedActionCell } from "../../components/wrappedActionCell.ts";
 
 const handleRelease = async (
 	p: View<"roster">["players"][number],
@@ -444,10 +445,12 @@ const Roster = ({
 				...stats.map((stat) => helpers.roundStat(p.stats[stat], stat)),
 				...(editable
 					? [
-							<PlayingTime
-								p={p}
-								userTid={collegeInfo?.lineup ? tid : userTid}
-							/>,
+							wrappedActionCell(
+								<PlayingTime
+									p={p}
+									userTid={collegeInfo?.lineup ? tid : userTid}
+								/>,
+							),
 						]
 					: []),
 				...(showMood
@@ -461,26 +464,32 @@ const Roster = ({
 					: []),
 				...(showRelease2
 					? [
-							<AsyncButton
-								className="btn btn-light-bordered btn-xs"
-								disabled={!p.canRelease}
-								onClick={() => handleRelease(p, phase, currentSeason, college)}
-							>
-								Release
-							</AsyncButton>,
+							wrappedActionCell(
+								<AsyncButton
+									className="btn btn-light-bordered btn-xs"
+									disabled={!p.canRelease}
+									onClick={() =>
+										handleRelease(p, phase, currentSeason, college)
+									}
+								>
+									Release
+								</AsyncButton>,
+							),
 						]
 					: []),
 				...(showTradeFor2
 					? [
-							<button
-								className="btn btn-light-bordered btn-xs"
-								disabled={p.untradable}
-								onClick={() => {
-									toWorker("actions", "tradeFor", { pid: p.pid });
-								}}
-							>
-								Trade for
-							</button>,
+							wrappedActionCell(
+								<button
+									className="btn btn-light-bordered btn-xs"
+									disabled={p.untradable}
+									onClick={() => {
+										toWorker("actions", "tradeFor", { pid: p.pid });
+									}}
+								>
+									Trade for
+								</button>,
+							),
 						]
 					: []),
 				...(showTradingBlock2

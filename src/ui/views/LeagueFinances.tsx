@@ -10,6 +10,7 @@ import { wrappedCurrency } from "../components/wrappedCurrency.ts";
 import { useLocal } from "../util/local.ts";
 import { SalaryCapInfo } from "../components/SalaryCapInfo.tsx";
 import { schoolTid } from "../../common/college.ts";
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 // The college level (views/leagueFinances.ts): schools, with NIL where a team has
 // its payroll and the NIL budget left where it has cap space.
@@ -158,8 +159,8 @@ const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 		}
 
 		if (!college) {
-			data.push({
-				value: (
+			data.push(
+				wrappedActionCell(
 					<button
 						className="btn btn-light-bordered btn-xs"
 						onClick={async () => {
@@ -167,11 +168,9 @@ const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 						}}
 					>
 						Trade With
-					</button>
+					</button>,
 				),
-				searchValue: undefined,
-				sortValue: undefined,
-			});
+			);
 		}
 		data.push(
 			t.seasonAttrs.expenseLevels.scouting,

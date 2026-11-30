@@ -7,6 +7,7 @@ import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { useLocal } from "../util/local.ts";
 import { schoolTid } from "../../common/college.ts";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 
 const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 	useTitleBar({ title: college ? "College Hall of Fame" : "Hall of Fame" });
@@ -82,15 +83,11 @@ const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 				p.countMvp,
 				p.countTitles,
 				p.bestStats.season,
-				<a
-					href={helpers.leagueUrl([
-						"roster",
-						`${p.bestStats.abbrev}_${p.bestStats.tid}`,
-						p.bestStats.season,
-					])}
-				>
-					{p.bestStats.abbrev}
-				</a>,
+				wrappedTeamAbbrevLink({
+					tid: p.bestStats.tid,
+					abbrev: p.bestStats.abbrev,
+					season: p.bestStats.season,
+				}),
 				...stats.map((stat) => helpers.roundStat(p.bestStats[stat], stat)),
 				...stats.map((stat) =>
 					helpers.roundStat(

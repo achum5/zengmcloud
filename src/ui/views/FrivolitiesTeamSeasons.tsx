@@ -13,6 +13,7 @@ import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import { useLocal } from "../util/local.ts";
 import { teamOvrDisplay } from "../../common/teamRatings.ts";
 import { schoolTid } from "../../common/college.ts";
+import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 const FrivolitiesTeamSeasons = ({
 	college,
@@ -126,21 +127,26 @@ const FrivolitiesTeamSeasons = ({
 					}
 					return value;
 				}),
-				college ? (
-					<>
-						<a href={helpers.leagueUrl(["standings", ts.season, "college"])}>
-							Standings
-						</a>{" "}
-						|{" "}
-						<a href={helpers.leagueUrl(["playoffs", ts.season, "college"])}>
-							Tournament
-						</a>
-					</>
-				) : (
-					<>
-						<a href={helpers.leagueUrl(["standings", ts.season])}>Standings</a>{" "}
-						| <a href={helpers.leagueUrl(["playoffs", ts.season])}>Playoffs</a>
-					</>
+				wrappedActionCell(
+					college ? (
+						<>
+							<a href={helpers.leagueUrl(["standings", ts.season, "college"])}>
+								Standings
+							</a>{" "}
+							|{" "}
+							<a href={helpers.leagueUrl(["playoffs", ts.season, "college"])}>
+								Tournament
+							</a>
+						</>
+					) : (
+						<>
+							<a href={helpers.leagueUrl(["standings", ts.season])}>
+								Standings
+							</a>{" "}
+							|{" "}
+							<a href={helpers.leagueUrl(["playoffs", ts.season])}>Playoffs</a>
+						</>
+					),
 				),
 			],
 			classNames: {
