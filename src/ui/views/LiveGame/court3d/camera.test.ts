@@ -396,8 +396,10 @@ describe("3D boards", () => {
 						screen,
 						`${seed} ${b.type} @${Math.round(t)}`,
 					);
+					// (The home team's name - or a home win up in lights, see
+					// crowdFollows.test.)
 					if (b.type === "gameOver") {
-						assert.strictEqual(screen, "name");
+						assert.include(["name", "win"], screen);
 					}
 					looked += 1;
 				}

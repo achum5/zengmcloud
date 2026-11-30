@@ -560,6 +560,10 @@ export type Fx = {
 };
 // A foul: a hit on the arm or the ball, holding, blocking, pushing.
 export type FoulHow = "hit" | "hold" | "block" | "push";
+// THE BUILDING ON ITS FEET for the play (see feet): this late (game
+// seconds left), this close.
+const FEET_CLOCK = 60;
+const FEET_MARGIN = 5;
 // A BLOCK SHOWN AGAIN, the way a broadcast does it: when the ball goes
 // dead straight off it - swatted out of bounds, a whistle - not one the
 // game goes on from, which would be stopped mid-play for it (a replay holds
@@ -660,6 +664,12 @@ export type CourtTimeline = {
 	// coming back from halftime, and as the home crowd heads for the exits
 	// in a blowout loss.
 	seats?: [number, number][];
+	// The building on its feet for the play, over time (0 or 1): the final
+	// possessions of a close one - from the footage, a crowd sits through
+	// most of the last two minutes and stands for the last minute or so of
+	// a one- or two-possession game. (Older saved games have none: see
+	// onFeetAt.)
+	feet?: [number, number][];
 	// Stretches the picture runs through fast rather than cutting past: the
 	// ball taken out and brought up the floor, the walk to the line.
 	fast: [number, number][];
@@ -3122,6 +3132,7 @@ class Director {
 	readonly clips: number[] = [];
 	readonly tension: [number, number][] = [];
 	readonly seats: [number, number][] = [];
+	readonly feet: [number, number][] = [];
 	// Each with how short it may be and still be run through (ms; see
 	// hurried).
 	readonly fast: [number, number, number?][] = [];
@@ -18555,6 +18566,20 @@ class Director {
 				: 0;
 	}
 
+	// On its feet for the play: the last minute of the fourth or of
+	// overtime with no more than five in it. (After tensionNow, which keeps
+	// the period.)
+	private feetNow(i: number): number {
+		if (!this.overtime && this.periodNo < 4) {
+			return 0;
+		}
+		const e = this.events[i];
+		const clock =
+			typeof e?.clock === "number" ? e.clock : (this.lastClock ?? 720);
+		const margin = Math.abs(this.score[0] - this.score[1]);
+		return clock <= FEET_CLOCK && margin <= FEET_MARGIN ? 1 : 0;
+	}
+
 	// The seats: half of them still empty as the third quarter starts,
 	// filling up over its first few minutes; and with the home team down big
 	// in the fourth, emptying as the clock runs.
@@ -18597,6 +18622,10 @@ class Director {
 		const full = this.seatsNow(i);
 		if (full !== (this.seats.at(-1)?.[1] ?? 1)) {
 			this.seats.push([preStart, full]);
+		}
+		const feet = this.feetNow(i);
+		if (feet !== (this.feet.at(-1)?.[1] ?? 0)) {
+			this.feet.push([preStart, feet]);
 		}
 		this.T = e;
 	}
@@ -32736,6 +32765,7 @@ class Director {
 			...(this.screens.length > 0 ? { screens: this.screens } : {}),
 			tension: this.tension,
 			seats: this.seats,
+			feet: this.feet,
 			fast,
 			calm,
 			checkIns: this.checkIns,

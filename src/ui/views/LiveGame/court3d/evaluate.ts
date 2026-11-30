@@ -1725,6 +1725,17 @@ export const tensionAt = (tl: CourtTimeline, t: number): number => {
 	return i >= 0 ? tl.tension[i]![1] : 0;
 };
 
+// The building on its feet for the play at t (0 or 1): the last possessions
+// of a close one. (A game staged before this was worked out has none: on its
+// feet all the way through crunch time, as it was then.)
+export const onFeetAt = (tl: CourtTimeline, t: number): number => {
+	if (!tl.feet) {
+		return tensionAt(tl, t) >= 1 ? 1 : 0;
+	}
+	const i = lastFirst(tl.feet, t);
+	return i >= 0 ? tl.feet[i]![1] : 0;
+};
+
 // The picture of an act: his own way of it, or the way the play has him do
 // it.
 const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
@@ -7532,6 +7543,19 @@ export const ballBearing = (
 		? undefined
 		: { yaw: Math.atan2(sy, sx), near: near / n };
 };
+// Where one end of the ball's flight is on the floor at `when`: the spot,
+// or where the man it leaves or goes to is.
+export const endSpotAt = (
+	tl: CourtTimeline,
+	e: BallEnd,
+	when: number,
+): Pt | undefined => {
+	if (!("pid" in e)) {
+		return e;
+	}
+	const tr = tl.tracks.get(e.pid);
+	return tr ? spotAt(tr, when) : undefined;
+};
 // Where the ball is on the floor at t, near enough to look at: with
 // whoever has it, along its way to wherever it is going.
 const ballSpot = (tl: CourtTimeline, t: number): Pt | undefined => {
@@ -7539,13 +7563,7 @@ const ballSpot = (tl: CourtTimeline, t: number): Pt | undefined => {
 	if (!seg) {
 		return undefined;
 	}
-	const endAt = (e: BallEnd, when: number): Pt | undefined => {
-		if (!("pid" in e)) {
-			return e;
-		}
-		const tr = tl.tracks.get(e.pid);
-		return tr ? spotAt(tr, when) : undefined;
-	};
+	const endAt = (e: BallEnd, when: number) => endSpotAt(tl, e, when);
 	if (seg.kind === "hold") {
 		const tr = tl.tracks.get(seg.pid);
 		return tr ? spotAt(tr, t) : undefined;

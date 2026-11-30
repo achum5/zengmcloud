@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { seatsAt } from "./evaluate.ts";
+import { onFeetAt, seatsAt } from "./evaluate.ts";
 import { crowdAt } from "./scene.ts";
 import { compile } from "./testGame.ts";
 
@@ -31,7 +31,8 @@ test("the crowd comes back from halftime", () => {
 }, 60_000);
 
 // At the final horn a home win brings the building up, arms going, and a
-// road win sits it down - whatever the tension of the finish had it doing.
+// road win sits it down - on its feet for the finish, after a few seconds
+// stood there still.
 test("the building at the final horn", () => {
 	const seen = new Set<number>();
 	for (const seed of ["seats-a", "seats-b", "a", "b", "c", "d"]) {
@@ -45,8 +46,13 @@ test("the building at the final horn", () => {
 		if (cheer.team === 1) {
 			assert.isAbove(at(1000).up, 0.95, seed);
 			assert.isAbove(at(8000).up, 0.5, seed);
+		} else if (onFeetAt(tl, over.actionStart - 1) >= 1) {
+			assert.isAtLeast(at(1000).up, 0.9, seed);
+			assert.isFalse(at(1000).wave, seed);
+			assert.isAbove(at(4000).up, 0, seed);
+			assert.strictEqual(at(7000).up, 0, seed);
 		} else {
-			assert.isAtMost(at(1000).up, 0.4, seed);
+			assert.strictEqual(at(1000).up, 0, seed);
 			assert.strictEqual(at(4000).up, 0, seed);
 		}
 	}

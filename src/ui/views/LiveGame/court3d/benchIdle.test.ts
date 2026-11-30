@@ -61,8 +61,8 @@ test("the bench gets up and sits back down over a moment, not in a frame", () =>
 	}
 }, 60_000);
 
-// A block brings the building up: the home crowd on its feet for a home
-// one (the road fans, for theirs, less so), and the blocker's bench up.
+// A block brings the building up for a home one - for one of theirs on a
+// home shot it stays sat - and the blocker's bench up either way.
 test("a block brings the crowd and the blocker's bench up", () => {
 	let blocks = 0;
 	for (const seed of ["a", "b"]) {
@@ -77,7 +77,18 @@ test("a block brings the crowd and the blocker's bench up", () => {
 			}
 			blocks += 1;
 			const up = crowdUp(tl, f.t + 800);
-			assert.isAtLeast(up, f.team === 1 ? 0.7 : 0.3, `${seed} ${f.t}`);
+			if (f.team === 1) {
+				assert.isAtLeast(up, 0.7, `${seed} ${f.t}`);
+			} else if (
+				!tl.fx.some(
+					(g) =>
+						g.team === 1 &&
+						(g.kind === "block" || g.kind === "cheer") &&
+						Math.abs(g.t - f.t) < 5000,
+				)
+			) {
+				assert.strictEqual(up, 0, `${seed} ${f.t}`);
+			}
 			assert.strictEqual(benchMoodAt(tl, f.t + 800, f.team).now, "up");
 		}
 	}

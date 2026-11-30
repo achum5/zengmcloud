@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 773,
+		date: "2026-11-30",
+		text: '3D game: the crowd follows the game like a real building. Fans sit through normal play and pop up for each basket of a home run, louder the longer it goes. They rise while a home 3 is in the air during a run, and the whole place stays up and roaring into a timeout called against a run. In a close game they stand for the last minute instead of all of crunch time, and a road basket at the end leaves them standing there, stunned and still. A home win lights up the boards ("HAWKS WIN"), and playoff color-outs look like the real ones: the whole building in one color, a whiteout, or sections in the team color and white.',
+	},
+	{
 		n: 772,
 		date: "2026-11-30",
 		text: "3D game, From NBA tracking plays: catch-and-shoot jumpers look like the real thing. The pass goes to where the shooter is about to shoot from and he is set as it arrives, instead of catching it on the move and stepping a few feet into his shot.",

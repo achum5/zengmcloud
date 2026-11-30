@@ -3,6 +3,8 @@ import {
 	type ArenaTeam,
 	CLAP_SHARE,
 	clothes,
+	COLOR_OUT_SHARE,
+	colorOutOf,
 	drawFan,
 	type Fan,
 	JACKETS,
@@ -76,8 +78,9 @@ export type FanLook = {
 
 // Who the fans are: as paintStands picks them - a good third of the house
 // in the home colors, a few in the visitors', the rest in what people wear;
-// at a playoff game the first half of them in the home team's first color
-// and the rest in its second.
+// at a playoff game the shirt left on the seat (see colorOutOf): the first
+// half of them in its one color and the rest in its other, if it has two -
+// but for the few in their own clothes.
 export const fanLooks = (
 	home: ArenaTeam | undefined,
 	away: ArenaTeam | undefined,
@@ -89,6 +92,9 @@ export const fanLooks = (
 	const rng = makeCourtRng(`bowl-fans|${seed}`);
 	const homeC = [teamColor(home, 0, "#8c1d40"), teamColor(home, 1, "#f2c14e")];
 	const awayC = [teamColor(away, 0, "#1d3461"), teamColor(away, 1, "#f28c28")];
+	const shirts = playoffs ? colorOutOf(home) : undefined;
+	// (Who came in his own clothes, decided apart from everything else.)
+	const outRng = makeCourtRng(`bowl-fans-out|${seed}`);
 	const out: FanLook[] = [];
 	for (let i = 0; i < n; i++) {
 		const r = rng();
@@ -100,8 +106,9 @@ export const fanLooks = (
 					: r < 0.41
 						? awayC[0]!
 						: clothes(rng());
-		const color = playoffs ? homeC[i < n / 2 ? 0 : 1]! : picked;
-		const homeFan = color === homeC[0] || color === homeC[1];
+		const inShirt = !!shirts && outRng() < COLOR_OUT_SHARE;
+		const color = inShirt ? shirts[i < n / 2 ? 0 : 1]! : picked;
+		const homeFan = inShirt || color === homeC[0] || color === homeC[1];
 		const kid = rng() < 0.05;
 		const face =
 			faces && faces.length > 0
@@ -225,8 +232,8 @@ export const seatCrowd = (
 		const z = bowl.seat[j * 4 + 2]! * u;
 		const a = (bowl.seat[j * 4 + 3]! / 32767) * Math.PI;
 		const stands = standsOf(x, Math.cos(a));
-		// PLAYOFF COLOR-OUT: every seat in a section in one of the home
-		// colors, the next section over in the other.
+		// PLAYOFF COLOR-OUT: every seat in a section in the shirt left on
+		// it, the next section over in its other (see fanLooks).
 		const section =
 			stands === 0 ? Math.floor((x + 13) / 26) : Math.floor((y + 12) / 25);
 		const who = playoffs

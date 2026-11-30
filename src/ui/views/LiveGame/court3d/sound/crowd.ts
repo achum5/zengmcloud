@@ -1,6 +1,6 @@
 import type { CourtTimeline, Fx } from "../director.ts";
-import { seatsAt, tensionAt } from "../evaluate.ts";
-import type { Side } from "../geometry.ts";
+import { endSpotAt, seatsAt, tensionAt } from "../evaluate.ts";
+import { rimPt, type Side } from "../geometry.ts";
 
 // THE CROWD: how loud the building is and what it lets out, from what the
 // game already knows - how tense it is late (the timeline's tension), how
@@ -45,7 +45,15 @@ const FOULS = new Set<Fx["call"]>([
 
 // A shot up in the air: from when he lets it go to when it is decided at
 // the rim, and whose. (A pass into a play at the rim - see physics.ts.)
-export type Flight = { t0: number; t1: number; team: Side; made: boolean };
+// (`three`: from out past where the arc is nearest the rim.)
+export type Flight = {
+	t0: number;
+	t1: number;
+	team: Side;
+	made: boolean;
+	three: boolean;
+};
+const THREE_FROM = 22;
 
 // Which side has the ball at t.
 export const possAt = (tl: CourtTimeline, t: number): Side | undefined => {
@@ -84,7 +92,11 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 		const made = cheers.some(
 			(c) => c.team === team && c.t >= a.t0 && c.t <= b.t1 + MADE_WITHIN,
 		);
-		out.push({ t0: a.t0, t1: b.t1, team, made });
+		const from = endSpotAt(tl, a.from, a.t0);
+		const rim = rimPt(team);
+		const three =
+			!!from && Math.hypot(from.x - rim.x, from.y - rim.y) >= THREE_FROM;
+		out.push({ t0: a.t0, t1: b.t1, team, made, three });
 	}
 	return out;
 };
@@ -303,6 +315,21 @@ const lastAt = <T>(list: T[], t: number, key: (x: T) => number): number => {
 		}
 	}
 	return k;
+};
+
+// The home side's baskets in a row as of t (none since the road team's
+// last).
+export const runAt = (tl: CourtTimeline, t: number): number => {
+	const c = crowdOf(tl);
+	const r = lastAt(c.run, t, (x) => x.t);
+	return r >= 0 ? c.run[r]!.n : 0;
+};
+
+// The last shot let go at or before t.
+export const flightAt = (tl: CourtTimeline, t: number): Flight | undefined => {
+	const c = crowdOf(tl);
+	const k = lastAt(c.flights, t, (x) => x.t0);
+	return k >= 0 ? c.flights[k] : undefined;
 };
 
 // A run of home baskets lifts the building a little more with each.

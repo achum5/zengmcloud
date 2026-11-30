@@ -74,6 +74,8 @@ import {
 	type Beat,
 	type CheckIn,
 	type CourtTimeline,
+	type Fx,
+	type FxKind,
 	type Huddle,
 } from "./director.ts";
 import {
@@ -85,6 +87,7 @@ import {
 	poseOf,
 	evalBall,
 	evalPlayer,
+	onFeetAt,
 	handWorld,
 	fromCut,
 	inOneFrame,
@@ -118,6 +121,7 @@ import {
 import { drawPixelText, pixelTextWidth } from "./pixelFont.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
 import type { Replay } from "./playback.ts";
+import { flightAt, runAt } from "./sound/crowd.ts";
 import {
 	drawTexturedLayers,
 	drawTexturedPlane,
@@ -876,22 +880,142 @@ const drawFlashes = (
 };
 
 // How much of the crowd is on its feet (0..1): the home crowd erupts at a
-// big play of its team's - a block, nearly as much - the road fans less so.
+// big play of its team's - a block, nearly as much. (The road team's big
+// plays it sits on its hands for: from the footage, a building goes quiet
+// and still for those, it doesn't get up.)
+// IN A RUN (from the footage: the Warriors' 11-0 in a minute against
+// Memphis) the building sits back down between baskets, but each one is a
+// bigger pop than the last: up longer for each, and from the third in a row
+// even an ordinary basket brings some of it up.
 const BLOCK_UP = 0.8;
+const RUN_FROM = 3;
+const RUN_HOLD_MS = 450;
+const RUN_HOLD_MOST = 3400;
+const RUN_UP = 0.35;
+const RUN_UP_STEP = 0.15;
+const RUN_UP_MOST = 0.75;
 export const crowdUp = (tl: CourtTimeline, t: number): number => {
-	const fx = recentFx(tl, t, ["roar", "block"], 2700);
-	if (!fx) {
+	const n = runAt(tl, t);
+	const hold = Math.min(
+		RUN_HOLD_MOST,
+		HOLD_MS + RUN_HOLD_MS * Math.max(0, n - 1),
+	);
+	let up = 0;
+	const fx = homeFx(tl, t, ["roar", "block"], hold + SIT_MS);
+	if (fx) {
+		up = crowdLevel(t - fx.t, hold) * (fx.kind === "block" ? BLOCK_UP : 1);
+	}
+	if (n >= RUN_FROM) {
+		const c = recentFx(tl, t, ["cheer"], hold + SIT_MS);
+		if (c?.team === 1) {
+			up = Math.max(
+				up,
+				crowdLevel(t - c.t, hold) *
+					Math.min(RUN_UP_MOST, RUN_UP + RUN_UP_STEP * (n - RUN_FROM)),
+			);
+		}
+	}
+	return up;
+};
+// The home side's last of these within the window.
+const homeFx = (
+	tl: CourtTimeline,
+	t: number,
+	kinds: FxKind[],
+	windowMs: number,
+): Fx | undefined => {
+	let at = t;
+	for (;;) {
+		const f = recentFx(tl, at, kinds, windowMs - (t - at));
+		if (!f || f.team === 1) {
+			return f;
+		}
+		at = f.t - 0.001;
+	}
+};
+// Up, a moment on its feet (`hold` ms from the start), and down: how much of
+// it, `e` ms after.
+const HOLD_MS = 1800;
+const SIT_MS = 900;
+const crowdLevel = (e: number, hold = HOLD_MS): number =>
+	e < 260 ? e / 260 : e < hold ? 1 : Math.max(0, 1 - (e - hold) / SIT_MS);
+
+// UP WITH THE SHOT: a home three with a run going, or any home three with
+// the game on the line - and with the building on its feet for the last
+// possessions, every home shot. From the footage, a beat after the ball
+// leaves his hand the seats come up, arms high, while it is still in the
+// air. The same whether it is going in or not, till it does or doesn't:
+// then a make is the building's roar, and a miss sits it back down.
+const RISE_AFTER = 350;
+const RISE_MS = 400;
+const RISE_HOLD = 250;
+const RISE_DOWN = 800;
+const RISE_RUN = 0.6;
+const RISE_LATE = 0.8;
+export const shotRiseAt = (tl: CourtTimeline, t: number): number => {
+	const f = flightAt(tl, t);
+	if (!f || f.team !== 1 || t > f.t1 + RISE_HOLD + RISE_DOWN) {
 		return 0;
 	}
-	return (
-		crowdLevel(t - fx.t) *
-		(fx.team === 1 ? 1 : 0.4) *
-		(fx.kind === "block" ? BLOCK_UP : 1)
-	);
+	const level =
+		onFeetAt(tl, f.t0) >= 1 || (f.three && tensionAt(tl, f.t0) >= 1)
+			? RISE_LATE
+			: f.three && runAt(tl, f.t0) >= 2
+				? RISE_RUN
+				: 0;
+	if (level === 0) {
+		return 0;
+	}
+	const e = t - f.t0 - RISE_AFTER;
+	const up = e <= 0 ? 0 : Math.min(1, e / RISE_MS);
+	const down =
+		t <= f.t1 + RISE_HOLD
+			? 1
+			: Math.max(0, 1 - (t - f.t1 - RISE_HOLD) / RISE_DOWN);
+	return level * Math.min(up, down);
 };
-// Up, a moment on its feet, and down: how much of it, `e` ms after.
-const crowdLevel = (e: number): number =>
-	e < 260 ? e / 260 : e < 1800 ? 1 : Math.max(0, 1 - (e - 1800) / 900);
+
+// A TIMEOUT INTO A RUN (the other side stopping it, as a rule): from the
+// footage, the building up and roaring into the break - and then sat for
+// it.
+const TIMEOUT_ROAR_MS = 5000;
+const TIMEOUT_SIT_MS = 2000;
+export const timeoutRoarAt = (tl: CourtTimeline, t: number): number => {
+	const beat = beatAt(tl, t);
+	if (beat?.type !== "timeout" || t < beat.actionStart) {
+		return 0;
+	}
+	if (runAt(tl, beat.actionStart) < RUN_FROM) {
+		return 0;
+	}
+	const e = t - beat.actionStart;
+	return e < 300
+		? e / 300
+		: e < TIMEOUT_ROAR_MS
+			? 1
+			: Math.max(0, 1 - (e - TIMEOUT_ROAR_MS) / TIMEOUT_SIT_MS);
+};
+
+// On its feet for the last possessions of a close one (see onFeetAt).
+const FEET_UP = 0.9;
+
+// STUNNED: a road basket with the building on its feet for the last
+// possessions. From the footage (Haliburton's winners in Oklahoma City and
+// at the Garden), it stays up - but still: no arms, no clapping - for a few
+// seconds, and if that put it away, then sits. (How long ago it went in,
+// ms.)
+const STUNNED_MS = 6000;
+const STILL_MS = 3500;
+const STILL_SIT_MS = 3000;
+export const stunnedAt = (tl: CourtTimeline, t: number): number | undefined => {
+	const c = recentFx(tl, t, ["cheer"], STUNNED_MS);
+	return c?.team === 0 && onFeetAt(tl, c.t) >= 1 ? t - c.t : undefined;
+};
+// Stood there still that long, then sat down over a few seconds.
+const stillUp = (since: number): number =>
+	since < STILL_MS
+		? FEET_UP
+		: FEET_UP * Math.max(0, 1 - (since - STILL_MS) / STILL_SIT_MS);
 
 // The final horn: who won, and how long ago (ms) - if it has gone.
 const finalHorn = (
@@ -989,8 +1113,11 @@ const buildingAt = (tl: CourtTimeline, t: number, now: number): Stand => {
 	if (horn) {
 		const e = horn.since;
 		if (horn.winner === 0) {
-			// (The road fans, a few seconds, the way they take a big play.)
-			return { up: crowdLevel(e) * 0.4, wave: false };
+			// A road win: the building sits down - but on its feet for the
+			// finish, it stays up a few seconds first, stunned and still (see
+			// STUNNED_MS).
+			const stood = onFeetAt(tl, t - e - 1) >= 1;
+			return { up: stood ? stillUp(e) : 0, wave: false };
 		}
 		const level =
 			e < HORN_UP_MS
@@ -1013,15 +1140,27 @@ const buildingAt = (tl: CourtTimeline, t: number, now: number): Stand => {
 		callAt(tl.intro, t)?.team === 1 ? 1 : 0,
 		// Up and going for the camera on them, over a break (see arenaAim).
 		crowdShotAt(tl, t),
+		timeoutRoarAt(tl, t),
 	);
+	// (Arms high, not waving, as the ball goes.)
+	const rise = shotRiseAt(tl, t);
+	const feet = onFeetAt(tl, t) >= 1;
+	const since = stunnedAt(tl, t);
+	const stunned = since !== undefined;
 	const tense = tensionAt(tl, t);
 	return {
-		up: Math.max(roar, tense >= 1 ? 0.9 : tense * 0.7, openingTip(tl, t)),
+		up: Math.max(
+			roar,
+			rise,
+			feet ? FEET_UP : 0,
+			stunned ? stillUp(since) : 0,
+			openingTip(tl, t),
+		),
 		wave:
 			roar > 0.3
 				? Math.sin(now / 130) > 0
-				: tense >= 1 && Math.sin(now / 520) > 0.55,
-		...(clapAt(tl, t, now, tense) ? { clap: true } : {}),
+				: feet && !stunned && rise < 0.3 && Math.sin(now / 520) > 0.55,
+		...(!stunned && clapAt(tl, t, now, tense) ? { clap: true } : {}),
 	};
 };
 // THE HOME CROWD CLAPPING, sat in its seats: a hand for each basket of its
@@ -3334,7 +3473,12 @@ export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 	}
 	const beat = beatAt(tl, t);
 	if (beat?.type === "gameOver") {
-		return "name";
+		// (A home win up in lights, the way the building puts it.)
+		return finalHorn(tl, t)?.winner === 1 ? "win" : "name";
+	}
+	// The building told to keep it up into a timeout in a run.
+	if (timeoutRoarAt(tl, t) > 0) {
+		return "noise";
 	}
 	// (Nobody on defense till the ball is tipped.)
 	const stopped =

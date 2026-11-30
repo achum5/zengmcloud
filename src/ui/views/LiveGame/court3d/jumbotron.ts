@@ -893,6 +893,23 @@ const paintMain = (
 			);
 			break;
 		}
+		case "win": {
+			streaks(ctx, w, h, home, 5);
+			if (logo) {
+				drawLogo(ctx, logo, w * 0.5, h * 0.32, h * 0.46);
+			}
+			fitText(
+				ctx,
+				`${name} WIN`,
+				w / 2,
+				h * (logo ? 0.77 : 0.5),
+				h * (logo ? 0.24 : 0.34),
+				w * 0.9,
+				inkOn(home.main),
+				{ italic: true },
+			);
+			break;
+		}
 		case "noise": {
 			ctx.fillStyle = "#07080c";
 			ctx.fillRect(0, 0, w, h);

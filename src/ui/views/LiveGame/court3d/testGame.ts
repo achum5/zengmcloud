@@ -7,7 +7,11 @@ import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 // shooting foul and its free throws; a putback with no attempt line;
 // turnovers, steals, fouls, subs, timeouts and period breaks). Raw team 0 is
 // home, as in the sim.
-export const fakeGame = (seed: string, possessions: number) => {
+//
+// (`late`: from the 4th on, a period's last `late` seconds only, played
+// down to the horn - the finishes of games, last minutes and all. Without
+// it, 22 trips a period and then the horn, wherever the clock is.)
+export const fakeGame = (seed: string, possessions: number, late?: number) => {
 	const rng = makeCourtRng(seed);
 	const pick = <T>(arr: T[]): T => arr[Math.floor(rng() * arr.length)]!;
 	const POS = ["PG", "SG", "SF", "PF", "C", "G", "F", "C"];
@@ -103,9 +107,13 @@ export const fakeGame = (seed: string, possessions: number) => {
 		}
 	};
 
+	let trips = 0;
 	for (let n = 0; n < possessions; n++) {
 		const d = (1 - o) as 0 | 1;
-		if (n > 0 && n % 22 === 0) {
+		if (
+			n > 0 &&
+			(late !== undefined && period >= 4 ? clock < 6 : trips === 22)
+		) {
 			events.push({ type: "endOfPeriod", t: o, reason: "noShot", clock: 0 });
 			period += 1;
 			clock = 720;
@@ -114,7 +122,12 @@ export const fakeGame = (seed: string, possessions: number) => {
 			const on = roster[0].filter((p) => !onCourt[0].includes(p)).slice(0, 2);
 			onCourt[0] = [...onCourt[0].filter((p) => !off.includes(p)), ...on];
 			events.push({ type: "sub", t: 0, pids: on, pidsOff: off, clock });
+			if (late !== undefined && period >= 4) {
+				clock = late;
+			}
+			trips = 0;
 		}
+		trips += 1;
 		if (rng() < 0.05) {
 			events.push({
 				type: "timeout",
@@ -293,8 +306,8 @@ export const compileLaid = (seed: string, possessions = 120) => {
 	return { events, players, tl };
 };
 
-export const compile = (seed: string, possessions = 120) => {
-	const { events, players } = fakeGame(seed, possessions);
+export const compile = (seed: string, possessions = 120, late?: number) => {
+	const { events, players } = fakeGame(seed, possessions, late);
 	const tl = compileCourt({ events, players, gid: gidOf(seed), step: stepped });
 	return { events, players, tl };
 };

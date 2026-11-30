@@ -1,4 +1,5 @@
 import { assert, describe, test } from "vitest";
+import { colorOutOf } from "./arena.ts";
 import { BOWL_MATERIALS, parseBowl, type Bowl } from "./bowlData.ts";
 import {
 	fanLooks,
@@ -72,26 +73,55 @@ describe("the crowd in its seats", () => {
 		assert.isBelow(home, 0.5);
 	});
 
-	test("a playoff color-out: everybody in the home colors, a section in each", async () => {
+	test("a playoff color-out: nearly everybody in the shirt, a section in each of its colors", async () => {
 		const looks = fanLooks(HOME, AWAY, "fans-b", undefined, true);
-		assert.isTrue(looks.every((l) => l.homeFan));
+		const shirts = colorOutOf(HOME);
+		const half = looks.length / 2;
+		const wearing = looks.filter(
+			(l, i) => l.color === shirts[i < half ? 0 : 1],
+		).length;
+		assert.isAbove(wearing / looks.length, 0.82);
+		assert.isBelow(wearing / looks.length, 0.97);
+		assert.isTrue(
+			looks.every((l, i) => l.color !== shirts[i < half ? 0 : 1] || l.homeFan),
+		);
 		const b = await bowl();
 		const c = seatCrowd(b, looks, pool(looks.length), "fans-b", true);
-		const half = looks.length / 2;
-		// (Along the far side, sections 26 ft wide from the corner.)
-		const colorOf = new Map<number, Set<number>>();
+		// (Along the far side, sections 26 ft wide from the corner: the
+		// colors of those in the shirt.)
+		const colorOf = new Map<number, Set<string>>();
 		for (let j = 0; j < b.seats; j++) {
 			if ((c.seat[j * 4 + 3]! & 3) !== 0) {
 				continue;
 			}
+			const who = c.seat[j * 4]!;
+			const color = looks[who]!.color;
+			if (color !== shirts[who < half ? 0 : 1]) {
+				continue;
+			}
 			const section = Math.floor((b.seat[j * 4]! * b.unit + 13) / 26);
 			const set = colorOf.get(section) ?? new Set();
-			set.add(c.seat[j * 4]! < half ? 0 : 1);
+			set.add(color);
 			colorOf.set(section, set);
 		}
+		assert.isAbove(colorOf.size, 2);
 		for (const [section, set] of colorOf) {
 			assert.strictEqual(set.size, 1, `section ${section}`);
 		}
+	});
+
+	test("a building's color-out: the same every round, one of three ways", () => {
+		const ways = new Set<string>();
+		for (const abbrev of ["BOS", "MIA", "OKC", "LAL", "CHI", "IND", "NYK"]) {
+			const team = { ...HOME, abbrev };
+			const [a, b] = colorOutOf(team);
+			assert.deepEqual(colorOutOf(team), [a, b]);
+			ways.add(a === b ? (a === "#f1f1ee" ? "white" : "one") : "split");
+			if (a !== b) {
+				assert.strictEqual(b, "#f1f1ee");
+			}
+		}
+		assert.isAbove(ways.size, 1);
 	});
 
 	test("behind each basket its own stands; most home fans get up, under half the rest", async () => {

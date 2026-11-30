@@ -240,6 +240,28 @@ export const teamColor = (
 	fallback: string,
 ) => team?.colors?.[i] || fallback;
 
+// A PLAYOFF COLOR-OUT: the shirt left on every seat. From the footage - the
+// Heat all in white, the Thunder all in blue (or a section in blue and the
+// next in white, by turns), the Lakers and the Pacers in gold, the Bulls in
+// red - a building goes all in its color, all in white, or a section in
+// each; the same way every round. Its color: its first, unless that is too
+// dark to make a show of and its second is brighter. (Some come in their
+// own clothes all the same: see COLOR_OUT_SHARE.)
+export const COLOR_OUT_SHARE = 0.9;
+const COLOR_OUT_WHITE = "#f1f1ee";
+export const colorOutOf = (home: ArenaTeam | undefined): [string, string] => {
+	const c0 = teamColor(home, 0, "#8c1d40");
+	const c1 = teamColor(home, 1, "#f2c14e");
+	const own =
+		luminance(c0) < 0.25 && luminance(c1) > luminance(c0) + 0.15 ? c1 : c0;
+	const r = makeCourtRng(`color-out|${home?.abbrev ?? home?.name ?? ""}`)();
+	return r < 0.45
+		? [own, own]
+		: r < 0.7
+			? [COLOR_OUT_WHITE, COLOR_OUT_WHITE]
+			: [own, COLOR_OUT_WHITE];
+};
+
 // A point on the stands: x along the court, `up` feet up the rake from the
 // front row.
 export const standsPoint = (x: number, up: number): Pt3 => ({
@@ -697,8 +719,7 @@ export const paintStands = (
 	// of skin for each.
 	faces?: CrowdFace[],
 	spec: ArenaSpec = arenaSpecFor(home),
-	// A playoff game: the home crowd's color-out - each section of seats in
-	// one of the home colors, the next in the other.
+	// A playoff game: the home crowd's color-out (see colorOutOf).
 	playoffs = false,
 	// Sat, the home crowd clapping - hands together, those of them that
 	// clap (the same people, the rest of them as they are).
@@ -729,6 +750,10 @@ export const paintStands = (
 
 	const homeC = [teamColor(home, 0, "#8c1d40"), teamColor(home, 1, "#f2c14e")];
 	const awayC = [teamColor(away, 0, "#1d3461"), teamColor(away, 1, "#f28c28")];
+	// (A playoff game's: see colorOutOf - and who came in his own clothes,
+	// decided apart from everything else.)
+	const out = playoffs ? colorOutOf(home) : undefined;
+	const outRng = makeCourtRng(`stands-out|${seed}${end ?? ""}`);
 	// A good third of the house in the home colors, a few in the visitors',
 	// the rest in what people wear.
 	const shirt = () => {
@@ -868,19 +893,18 @@ export const paintStands = (
 			const bodyW = (1.3 + rng() * 0.38) * fpx;
 			// (Picked either way, so the rest of the crowd is the same people.)
 			const picked = shirt();
-			// PLAYOFF COLOR-OUT: every seat in a section in one of the home
-			// colors, the next section over in the other - all the way round,
-			// no visitors' colors anywhere.
-			const color = playoffs
-				? homeC[Math.floor((xf - A0) / aisle) % 2]!
-				: picked;
+			// PLAYOFF COLOR-OUT (see colorOutOf): every seat in a section in the
+			// shirt left on it, the next section over in its other if it has
+			// one - but for the few in their own clothes.
+			const inShirt = !!out && outRng() < COLOR_OUT_SHARE;
+			const color = inShirt ? out[Math.floor((xf - A0) / aisle) % 2]! : picked;
 			const face =
 				faces && faces.length > 0
 					? faces[Math.floor(faceRng() * faces.length)]!
 					: undefined;
 			// (Drawn whether he has a face or not: the same crowd either way.)
 			const own = skins[Math.floor(rng() * skins.length)]!;
-			const homeFan = color === homeC[0] || color === homeC[1];
+			const homeFan = inShirt || color === homeC[0] || color === homeC[1];
 			const standing = up > 0 && rise() < (homeFan ? 0.88 : 0.45);
 			const jersey = homeFan && faceRng() < JERSEY_SHARE;
 			const pants = PANTS[Math.floor(faceRng() * PANTS.length)]!;
@@ -1742,6 +1766,8 @@ export const BOARD_SCREENS = [
 	"dunk",
 	"andOne",
 	"block",
+	// A home win.
+	"win",
 	// The building's sponsors (see arenaAds), ADS_SHOWN of them.
 	"ad0",
 	"ad1",
@@ -1916,6 +1942,15 @@ const paintScreen = (
 			});
 			break;
 		}
+		case "win":
+			// (From the footage: the ribbons round a building after a home
+			// win - CAVS WIN - all the way round.)
+			panels(26, (i, x, sw) => {
+				const bg = i % 2 ? "#0b0c10" : c0;
+				block(x, sw, bg);
+				text(`${name} WIN`, x + sw / 2, bg === c0 ? inkOn(c0) : accent, 0.5);
+			});
+			break;
 		case "three":
 		case "dunk":
 		case "andOne":

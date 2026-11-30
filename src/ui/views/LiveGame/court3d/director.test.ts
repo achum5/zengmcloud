@@ -1218,7 +1218,9 @@ describe("3D director", () => {
 					assert.isAtLeast(t, fourth.preStart, seed);
 				}
 			}
-			const close = tl.tension.find(([, level]) => level >= 1);
+			// (On its feet for the last possessions of a close one, not all of
+			// crunch time - see crowdFollows.test.)
+			const close = tl.feet?.find(([, level]) => level >= 1);
 			if (close) {
 				tense += 1;
 				const t = close[0] + 50;
