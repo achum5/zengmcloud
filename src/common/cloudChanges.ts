@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 767,
+		date: "2026-11-30",
+		text: "3D game: the man with the ball handles it more like a real ball handler. He stays squared up to the rim and his defender while he walks the ball, sizes his man up or backs it out, instead of turning to face every step of his dribble. He also keeps the ball away from his defender and switches hands as he changes direction: crossovers for everyone, between the legs and behind the back only for good ball handlers. Big men keep it simple.",
+	},
+	{
 		n: 766,
 		date: "2026-11-30",
 		text: "League Settings has a new Apply Team Info button. It puts the Team Info from Global Settings on the league you're in, one time: this season's team names, logos, colors, jerseys, floors and score bugs. A league you've already made otherwise keeps what it was made with.",

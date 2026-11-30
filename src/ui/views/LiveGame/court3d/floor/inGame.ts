@@ -17,7 +17,9 @@ import type {
 import { floorSpotOf, forgetTurns, runSpotOf } from "../evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
 import type { AnimName } from "../poses.ts";
-import { type Sample, toMoves } from "../stepper.ts";
+import { handsOnFloor, type Sample, toMoves } from "../stepper.ts";
+import { levelOf } from "../ratings.ts";
+import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
 import { learnedFrames, learnedTa } from "../learned/inGame.ts";
 import type { Nets } from "../learned/nets.ts";
@@ -591,8 +593,11 @@ const ease = (u: number) => u * u * (3 - 2 * u);
 // What his legs are doing, in the court's words, from the floor's and how
 // fast he goes.
 const animOf = (floor: string, v: number, off: boolean): AnimName => {
+	// (Walking it or going at it, the court's gait from his pace - see
+	// evaluate.ts runAnim: a dribble all the same, so he stays squared up
+	// to his man as a man walking it does - see plannedYaw.)
 	if (floor === "dribble") {
-		return v < 4 ? "dribbleWalk" : "dribble";
+		return "dribble";
 	}
 	if (!off && (floor === "guard" || floor === "slide")) {
 		return v < 1 ? "guard" : "shuffle";
@@ -608,6 +613,10 @@ const animOf = (floor: string, v: number, off: boolean): AnimName => {
 // gather, a dunk's last strides. With a turnover, the thief's poke or
 // catch.)
 const SHOT_ACT = 1200;
+// (The man with it going back out from the rim - more than this far round
+// from it, radians - at this pace and on (ft/s): turned and run.)
+const AWAY = (100 * Math.PI) / 180;
+const RUN_BACK = 8;
 const LOSE_ACT = 300;
 const before = (
 	list: { t0: number; t1: number }[],
@@ -889,7 +898,25 @@ export const spliceFloor = (
 					? Math.hypot(n[1] - q[1], n[2] - q[2]) /
 						((times[j1]! - times[j]!) / 1000)
 					: 0;
-			return { anim: animOf(q[4], v, off) };
+			const anim = animOf(q[4], v, off);
+			// The man with it keeps squared up to the rim he goes at as he
+			// walks it, sizes his man up, takes it back out - his eyes on his
+			// man and the rim, as an NBA handler's are - not turned to face
+			// every step of his dribble; only taking it back out at a run is
+			// he turned and run.
+			if (off && q[4] === "dribble") {
+				const rx = rimX(win.team);
+				const hx = n[1] - q[1];
+				const hy = n[2] - q[2];
+				const tx = rx - q[1];
+				const ty = COURT_H / 2 - q[2];
+				const away =
+					v >= RUN_BACK &&
+					hx * tx + hy * ty <
+						Math.cos(AWAY) * Math.hypot(hx, hy) * Math.hypot(tx, ty);
+				return away ? { anim } : { anim, face: rx > COURT_W / 2 ? 1 : -1 };
+			}
+			return { anim };
 		};
 		const fresh = toMoves(samples, animAt, undefined, true, CURVED);
 		tr.moves = [
@@ -1115,6 +1142,7 @@ export const withFloor = (
 	nets?: Nets,
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
+	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
 	const wins = (
 		nets
 			? shotWindows(tl, events, LEARNED_LEAD)
@@ -1141,6 +1169,13 @@ export const withFloor = (
 					: undefined;
 			if (frames) {
 				spliceFloor(tl, { ...first, ta }, frames);
+				handsOnFloor(
+					tl,
+					ta,
+					first.release,
+					(pid) => levelOf(rated.get(pid), ["drb"]),
+					isLefty,
+				);
 				played.push([ta, first.release]);
 			}
 			stagingBeat();

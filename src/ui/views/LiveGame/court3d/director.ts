@@ -182,6 +182,7 @@ import {
 import { stagingBeat } from "./stagingTick.ts";
 import { trimBefore, type CourtPart, type Staged } from "./parts.ts";
 import { withFloor } from "./floor/inGame.ts";
+import { isLefty } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
 
 // How far a point is from the segment a-b (feet).
@@ -2802,7 +2803,6 @@ const WIDE_OPEN = 8;
 // hand; a layup with the outside hand, the one on the side of the rim he
 // comes in on: a left-hander's own nearly always, a right-hander's left
 // as often as not on his left (see shootsLeft).
-const LEFTIES = 0.1;
 const OWN_HAND = new Set<AnimName>([
 	"tip",
 	"shoot",
@@ -5392,7 +5392,7 @@ class Director {
 	}
 
 	private lefty(pid: number): boolean {
-		return hash01(pid, 7211) < LEFTIES;
+		return isLefty(pid);
 	}
 
 	// The hand he goes to with it: his left, a left-hander.
@@ -5400,7 +5400,7 @@ class Director {
 		return this.lefty(pid) ? "L" : "R";
 	}
 
-	// Whether he goes up with his left (see LEFTIES): at the rim (`look`), on
+	// Whether he goes up with his left (see isLefty): at the rim (`look`), on
 	// the side of it he is on as he goes up.
 	private shootsLeft(
 		pid: number,
