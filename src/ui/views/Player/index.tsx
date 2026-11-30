@@ -28,7 +28,6 @@ import { useLocal } from "../../util/local.ts";
 import { splitPlayerNote } from "../../../common/seasonNote.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
 import { wrappedSeasonAwards } from "./SeasonAwards.tsx";
-import Impact from "./Impact.tsx";
 import Milestones from "./Milestones.tsx";
 import {
 	ContractHistory,
@@ -47,7 +46,6 @@ const Player2 = ({
 	customMenu,
 	events,
 	feats,
-	impact,
 	jerseyNumberInfos,
 	leaders,
 	noteTeammates,
@@ -215,8 +213,6 @@ const Player2 = ({
 					noteLinksBySeason={i === 0 ? noteLinksBySeason : undefined}
 				/>
 			))}
-
-			<Impact impact={impact} />
 
 			<HideableSection
 				title="Ratings"

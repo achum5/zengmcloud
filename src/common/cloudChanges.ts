@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 781,
+		date: "2026-11-30",
+		text: "Player pages no longer have the On The Floor With table (teammates' net per 100 possessions together and apart).",
+	},
+	{
 		n: 780,
 		date: "2026-11-30",
 		text: "The AI trading cards are gone: the Create Cards page, the card lists on Season History and Draft History, and the Cards section on player pages. A new card system the game draws itself, with packs, is on the way.",

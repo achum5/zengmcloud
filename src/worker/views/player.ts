@@ -50,7 +50,6 @@ import {
 } from "../util/contractValues.ts";
 import type { ContractValueBreakdown } from "../../common/contractValue.ts";
 import { getGroupPrefix } from "../core/awards/prefixes.ts";
-import { getPlayerImpact } from "../util/getPlayerImpact.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import type { LeagueUrlParts } from "../../ui/router/types.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -833,34 +832,6 @@ export default defineView({
 
 			const leaders = await player.getLeaders(topStuff.pRaw);
 
-			// Who he actually played beside this season, and what the game did while
-			// he did. Only for a player currently on a team, because the lineups it
-			// reads are this season's and live in the cache - any other season would
-			// mean reading the whole league's games to draw one table.
-			let impact;
-			if (__SPORT === "basketball" && p.tid >= 0) {
-				const raw = await getPlayerImpact(
-					p.pid,
-					p.tid,
-					g.get("season"),
-					liveShown?.hides,
-				);
-				if (raw) {
-					const partners = [];
-					for (const partner of raw.partners) {
-						const other = await idb.cache.players.get(partner.pid);
-						if (other) {
-							partners.push({
-								...partner,
-								firstName: other.firstName,
-								lastName: other.lastName,
-							});
-						}
-					}
-					impact = { ...raw, partners };
-				}
-			}
-
 			// The feed about him, when the league has it on: what he said and what
 			// was said about him this week.
 			let social;
@@ -882,7 +853,6 @@ export default defineView({
 				contractCard: contractCard(topStuff.pRaw, eventsAll),
 				events,
 				feats,
-				impact,
 				leaders,
 				ratings: RATINGS,
 				rumors,
