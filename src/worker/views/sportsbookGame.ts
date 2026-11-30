@@ -40,6 +40,7 @@ const updateSportsbookGame = async ({
 		const userTid = g.get("userTid");
 		const t = await idb.cache.teams.get(userTid);
 		const sb = t?.sportsbook;
+		const gate = await getLiveGate();
 		const wallet = {
 			tid: userTid,
 			// (Without what a game still shown live paid - see liveHold.ts.)
@@ -49,7 +50,10 @@ const updateSportsbookGame = async ({
 					bets: sb?.bets ?? [],
 					history: sb?.history ?? [],
 				},
-				(await getLiveGate()).hidden,
+				gate.hidden,
+				gate.phase === undefined
+					? undefined
+					: { phase: gate.phase, season: g.get("season") },
 			).balance,
 		};
 

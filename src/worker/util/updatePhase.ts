@@ -9,13 +9,18 @@ import local from "./local.ts";
 import { toUI, toUIWithoutWaiting } from "./toUI.ts";
 import type { Conditions } from "../../common/types.ts";
 import { league } from "../core/index.ts";
+import { getPhaseShown } from "./liveGameGate.ts";
 
 // Calculate phase text in worker rather than UI, because here we can easily cache it in the meta database
-function updatePhase(conditions?: Conditions) {
-	let text: string = PHASE_TEXT[g.get("phase")];
+//
+// The phase shown, which isn't the real one while a game whose tip-off moved it
+// on is still being played live (see util/liveGameGate.ts).
+async function updatePhase(conditions?: Conditions) {
+	const phase = await getPhaseShown();
+	let text: string = PHASE_TEXT[phase];
 
 	if (
-		g.get("phase") === PHASE.DRAFT_LOTTERY &&
+		phase === PHASE.DRAFT_LOTTERY &&
 		(g.get("repeatSeason") ||
 			g.get("forceHistoricalRosters") ||
 			NO_LOTTERY_DRAFT_TYPES.has(g.get("draftType")))
@@ -24,7 +29,7 @@ function updatePhase(conditions?: Conditions) {
 	}
 
 	if (g.get("college")) {
-		text = COLLEGE_PHASE_TEXT[g.get("phase")] ?? text;
+		text = COLLEGE_PHASE_TEXT[phase] ?? text;
 	}
 
 	const phaseText = `${g.get("season")} ${text}`;

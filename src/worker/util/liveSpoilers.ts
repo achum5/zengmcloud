@@ -115,6 +115,35 @@ export const hideLiveResults = (
 // A news story about one of these games: game stories link its box score.
 const GAME_LINK = /game_log\/[^"/]+\/\d+\/(\d+)/g;
 
+// A story about a game, whichever: it links one's box score.
+export const linksAGame = (text: string | undefined): boolean =>
+	!!text && /game_log\/[^"/]+\/\d+\/\d+/.test(text);
+
+// The newest news story on this device from before a live game's result was
+// here: the result came with everything its tip-off worked out - a clinch, a
+// series, the season's end - and every story after this one may be one of
+// those (see eventAfterLiveTipOff in liveGameGate.ts). Kept from the moment
+// the result arrives (sync/changeset.ts noticeLiveResults) or this device's
+// own live sim starts (game/play.ts); this device only, never synced.
+const eventMarks = new Map<number, number>();
+
+export const noteLiveEventMark = (gid: number, eid: number) => {
+	if (eventMarks.has(gid)) {
+		return;
+	}
+	eventMarks.set(gid, eid);
+	// (A season's worth of live games at the most.)
+	if (eventMarks.size > 200) {
+		const oldest = eventMarks.keys().next().value;
+		if (oldest !== undefined) {
+			eventMarks.delete(oldest);
+		}
+	}
+};
+
+export const liveEventMark = (gid: number): number | undefined =>
+	eventMarks.get(gid);
+
 export const mentionsHiddenGame = (
 	text: string | undefined,
 	hidden: ReadonlySet<number> = liveSpoilerGids(),

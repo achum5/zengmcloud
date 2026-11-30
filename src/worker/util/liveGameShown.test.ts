@@ -1,5 +1,10 @@
 import { assert, describe, test } from "vitest";
-import { buildLiveShown, playoffPlaceOf } from "./liveGameShown.ts";
+import {
+	beforeSeasonEnd,
+	buildLiveShown,
+	playoffPlaceOf,
+} from "./liveGameShown.ts";
+import { PLAYER } from "../../common/constants.ts";
 import type { Game } from "../../common/types.ts";
 
 const SEASON = 2025;
@@ -592,5 +597,57 @@ describe("playoffPlaceOf", () => {
 		assert.strictEqual(out.playoffRoundsWon, 0);
 		// And the regular season record is not touched by a playoff game.
 		assert.strictEqual(out.won, 15);
+	});
+});
+
+describe("beforeSeasonEnd", () => {
+	test("none of the season's end awards, nor the Hall of Fame", () => {
+		const p = {
+			pid: 1,
+			hof: 1,
+			awards: [
+				{ season: SEASON - 1, type: "Most Valuable Player" },
+				{ season: SEASON, type: "All-Star" },
+				{ season: SEASON, type: "Most Valuable Player" },
+				{ season: SEASON, type: "Inducted into the Hall of Fame" },
+			],
+		};
+		const out = beforeSeasonEnd(p, SEASON);
+		assert.deepStrictEqual(out.awards, [
+			{ season: SEASON - 1, type: "Most Valuable Player" },
+			{ season: SEASON, type: "All-Star" },
+		]);
+		assert.strictEqual(out.hof, 0);
+		// (A copy.)
+		assert.strictEqual(p.awards.length, 4);
+		assert.strictEqual(p.hof, 1);
+	});
+
+	test("retired at it: still with the team he finished with", () => {
+		const p = {
+			pid: 1,
+			tid: PLAYER.RETIRED,
+			retiredYear: SEASON,
+			stats: [
+				{ season: SEASON, tid: 3 },
+				{ season: SEASON, tid: 5 },
+			],
+		};
+		const out = beforeSeasonEnd(p, SEASON);
+		assert.strictEqual(out.tid, 5);
+		assert.strictEqual(out.retiredYear, Infinity);
+		assert.strictEqual(p.tid, PLAYER.RETIRED);
+	});
+
+	test("nothing from the season's end: the same player", () => {
+		const died = {
+			pid: 1,
+			tid: PLAYER.RETIRED,
+			retiredYear: SEASON,
+			diedYear: SEASON,
+			stats: [{ season: SEASON, tid: 3 }],
+			awards: [{ season: SEASON, type: "All-Star" }],
+		};
+		assert.strictEqual(beforeSeasonEnd(died, SEASON), died);
 	});
 });

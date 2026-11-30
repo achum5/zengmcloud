@@ -20,6 +20,8 @@ import {
 	orderTeams,
 } from "../util/orderTeams.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { getLiveGate } from "../util/liveGameGate.ts";
+import { getClinchedPlayoffsBeforeLive } from "../core/team/updateClinchedPlayoffs.ts";
 import { getNumericStat } from "../../common/statValue.ts";
 
 const updateInbox = async ({ updateEvents }: ViewArgs) => {
@@ -532,6 +534,17 @@ const updateStandings = async ({ updateEvents }: ViewArgs) => {
 			showNoStats: true,
 			liveShown,
 		});
+
+		// The clinch marks as they stood going in too.
+		const marks = await getClinchedPlayoffsBeforeLive(
+			teams,
+			(await getLiveGate()).games.values(),
+		);
+		if (marks) {
+			for (const [i, t] of teams.entries()) {
+				t.seasonAttrs.clinchedPlayoffs = marks[i];
+			}
+		}
 
 		// Find user's conference
 		const userTid = g.get("userTid");

@@ -83,9 +83,11 @@ import {
 	local,
 	logEvent,
 	toUI,
+	updatePhase,
 	updatePlayMenu,
 } from "../../util/index.ts";
 import { liveFlagShown } from "../../util/toUI.ts";
+import { getPhaseShown } from "../../util/liveGameGate.ts";
 import {
 	liveSpoilerGids,
 	setLiveSpoilerProvider,
@@ -740,6 +742,17 @@ setLiveSpoilerProvider(() => {
 // it (a result that landed before its broadcast was known here).
 let lastLiveSpoilers = "";
 
+// The phase the screen has (the header's phase, the UI's copy every page and
+// menu reads), as liveGameGate.ts says to show it now: the one a live game
+// tipped off in while it is on - its tip-off may have ended the season - and
+// the real one again at its final. Also when the result was here before the
+// game was known to be live (this device opened mid game).
+const repaintPhaseShown = async () => {
+	const phase = await getPhaseShown();
+	await toUI("setGameAttributes", [{ phase }, undefined]);
+	await updatePhase();
+};
+
 // Holding this device's pushes while it is in a live game (see
 // liveHoldLease.ts): its own live sim, from the click to the end of its
 // playback; a league mate's broadcast it is in, or being asked about, till it
@@ -777,6 +790,10 @@ export const recheckLiveSpoilers = (force = false) => {
 		// (And the header's date: a playoff game's night stays today till it
 		// is over - see nightShown.)
 		void updatePlayMenu().catch(() => {});
+		void repaintPhaseShown().catch(() => {});
+		// (A ready-up for a phase the game's tip-off moved on to comes back
+		// at its final - see draftReady.ts.)
+		nudgeDraftReady();
 		// Pages showing a game as in progress (or not) redo it, and a phase
 		// change held for a playoff game played live goes in at its final.
 		void toUI("realtimeUpdate", [["liveGames"]]).catch(() => {});

@@ -294,7 +294,8 @@ export const getUpcoming = async ({
 	const numPeriods = g.get("numPeriods");
 	const quarterLength = g.get("quarterLength");
 	const neutralSiteSetting = g.get("neutralSite");
-	const phase = g.get("phase");
+	// (The phase as shown - see util/liveGameGate.ts.)
+	const phase = (await getLiveGate()).phase ?? g.get("phase");
 	const spreadBiases = await getTeamSpreadBias(g.get("season"));
 
 	// Same availability window as the ovr above, so the two inputs describe the
@@ -570,7 +571,8 @@ export const getTopPlayers = async <T extends any[]>(
 			processedPlayersByTid[t.tid] = depthPlayersProcessed;
 		}
 
-		const playoffs = g.get("phase") === PHASE.PLAYOFFS;
+		const playoffs =
+			((await getLiveGate()).phase ?? g.get("phase")) === PHASE.PLAYOFFS;
 
 		// We need the whole schedule even if just displaying a single game on daily_schedule so we know how many games a team has played before a given game, so we can estimate fatigue
 		let upcoming = await season.getSchedule();

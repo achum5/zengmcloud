@@ -7,6 +7,7 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { PlayersCache } from "../db/PlayersCache.ts";
 import { defineView } from "../util/defineView.ts";
 import { team } from "../core/index.ts";
+import { getPhaseShown } from "../util/liveGameGate.ts";
 
 const getAbbrev = (
 	tid: number,
@@ -41,6 +42,7 @@ export default defineView({
 	load: async ({ updateEvents }) => {
 		if (
 			updateEvents.has("firstRun") ||
+			updateEvents.has("liveGames") ||
 			(updateEvents.has("newPhase") && g.get("phase") === PHASE.DRAFT_LOTTERY)
 		) {
 			const teams = await team.getFormattedAll({
@@ -124,8 +126,12 @@ export default defineView({
 			const awardsBySeason = groupByUnique(awards, "season");
 
 			// Start with the oldest season we have team or awards history for
+			// (Not this season while the game whose tip-off ended it is still
+			// being played live - see util/liveGameGate.ts.)
 			const maxSeason =
-				g.get("phase") > PHASE.PLAYOFFS ? g.get("season") : g.get("season") - 1;
+				(await getPhaseShown()) > PHASE.PLAYOFFS
+					? g.get("season")
+					: g.get("season") - 1;
 			let minSeason = Infinity;
 			for (const t of teams) {
 				if (t.seasonAttrs.length > 0 && t.seasonAttrs[0]!.season < minSeason) {

@@ -4,22 +4,30 @@ import type {
 	Conditions,
 	TeamStats,
 	ByConf,
+	Game,
 } from "../../../common/types.ts";
+import { PHASE } from "../../../common/constants.ts";
 import { g, helpers, logEvent } from "../../util/index.ts";
 import {
 	genPlayoffSeriesFromTeams,
 	getTidPlayIns,
 	InvalidPlayoffSettingsError,
 } from "../season/genPlayoffSeries.ts";
-import { getHypotheticalTeam } from "./getHypotheticalTeam.ts";
+import {
+	getHypotheticalTeam,
+	type TeamSeasonRecord,
+} from "./getHypotheticalTeam.ts";
 import { getGamesLeftSchedule } from "../season/getGamesLeftSchedule.ts";
 import { season } from "../index.ts";
 
 type ClinchedPlayoffs = TeamSeason["clinchedPlayoffs"];
 
+type TeamStatsRecord = Pick<TeamStats, "pts" | "oppPts" | "gp">;
+
 const getClinchedPlayoffs = async (
-	teamSeasons: TeamSeason[],
-	teamStats: Map<number, TeamStats>,
+	teamSeasons: TeamSeasonRecord[],
+	teamStats: Map<number, TeamStatsRecord>,
+	gamesLeft?: Map<number, number>,
 ) => {
 	if (g.get("numGamesPlayoffSeries").length === 0) {
 		return teamSeasons.map(() => undefined);
@@ -27,7 +35,7 @@ const getClinchedPlayoffs = async (
 
 	const usePts = g.get("pointsFormula", "current") !== "";
 
-	const gamesLeftByTid = await getGamesLeftSchedule();
+	const gamesLeftByTid = gamesLeft ?? (await getGamesLeftSchedule());
 	const getGamesLeft = (tid: number) => gamesLeftByTid.get(tid) ?? 0;
 
 	// We can skip tiebreakers because we add an extra 0.1 to the best/worst case win totals. Without skipping tiebreakers, it's way too slow. You could imagine using tiebreakers only on the last few games of the season... but really it doesn't even work. The bestCases check below isn't actually using the schedule, and it doesn't consider all permutations of game outcomes (which technically would be necessary for all possible tiebreakers) - that would be needed.
@@ -115,6 +123,63 @@ const getClinchedPlayoffs = async (
 	}
 
 	return output;
+};
+
+// The marks as they stood going into regular season games still being played
+// live (see liveGameGate.ts): from the records shown (a page's, those games
+// taken out), those games still to play. Undefined to keep the marks as they
+// are.
+export const getClinchedPlayoffsBeforeLive = async (
+	teams: {
+		tid: number;
+		seasonAttrs: Omit<TeamSeasonRecord, "tid">;
+		// Per game, as pages show them.
+		stats?: Partial<TeamStatsRecord>;
+	}[],
+	liveGames: Iterable<Pick<Game, "playoffs" | "teams">>,
+): Promise<ClinchedPlayoffs[] | undefined> => {
+	const gamesLeft =
+		g.get("phase") < PHASE.PLAYOFFS
+			? await getGamesLeftSchedule()
+			: new Map<number, number>();
+	let live = false;
+	for (const game of liveGames) {
+		if (game.playoffs) {
+			continue;
+		}
+		live = true;
+		for (const { tid } of game.teams) {
+			gamesLeft.set(tid, (gamesLeft.get(tid) ?? 0) + 1);
+		}
+	}
+	if (!live) {
+		return;
+	}
+	if (g.get("college")) {
+		return teams.map(() => undefined);
+	}
+
+	const teamStats = new Map<number, TeamStatsRecord>();
+	for (const t of teams) {
+		const gp = t.stats?.gp ?? 0;
+		teamStats.set(t.tid, {
+			gp,
+			pts: (t.stats?.pts ?? 0) * gp,
+			oppPts: (t.stats?.oppPts ?? 0) * gp,
+		});
+	}
+	try {
+		return await getClinchedPlayoffs(
+			teams.map((t) => ({ ...t.seasonAttrs, tid: t.tid })),
+			teamStats,
+			gamesLeft,
+		);
+	} catch (error) {
+		if (error instanceof InvalidPlayoffSettingsError) {
+			return;
+		}
+		throw error;
+	}
 };
 
 // We already know the playoff matchups, so just use those to derive the final clinched playoffs status. Much faster this way than running getClinchedPlayoffs with tiebreakers!

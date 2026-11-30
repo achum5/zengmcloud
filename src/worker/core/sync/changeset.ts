@@ -28,6 +28,7 @@ import {
 import { PHASE } from "../../../common/constants.ts";
 import { isOffDay } from "../../../common/specialGames.ts";
 import { initUILocalGames } from "../../util/initUILocalGames.ts";
+import { markLiveEvents } from "../../util/liveGameGate.ts";
 import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts";
 import {
 	describeRebuild,
@@ -1237,6 +1238,10 @@ export const noticeLiveResults = async (changeset: Changeset) => {
 				continue;
 			}
 		}
+		// (The newest story here before it lands: whatever comes with it - a
+		// clinch, the season's end - is from its tip-off. A read, kept on this
+		// device only, for the pages - see liveEventMark.)
+		await markLiveEvents(gid);
 		noticeLiveResult(gid, liveAt);
 	}
 };

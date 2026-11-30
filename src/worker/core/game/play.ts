@@ -62,7 +62,7 @@ import { settleBets } from "../sportsbook/bets.ts";
 import { idb } from "../../db/index.ts";
 import { updateTickerItems } from "../../util/updateTickerItems.ts";
 import { hideLiveResults } from "../../util/liveSpoilers.ts";
-import { getLiveGate } from "../../util/liveGameGate.ts";
+import { getLiveGate, markLiveEvents } from "../../util/liveGameGate.ts";
 import { nationalTagsPlayed } from "../../views/nationalBroadcast.ts";
 import {
 	g,
@@ -628,6 +628,9 @@ const playDays = async (
 			// hitting its final play - would clear the flag mid-playback and un-hide
 			// everything it exists to hide (phase text, ready-up, the score ticker).
 			local.liveSimGid = gidOneGame;
+			// (The newest story here before the result: what comes after it, the
+			// season's end among it, waits for the final - see liveEventMark.)
+			await markLiveEvents(gidOneGame);
 			await toUI("updateLocal", [
 				{ liveGameInProgress: true, ownLiveSim: true },
 			]);

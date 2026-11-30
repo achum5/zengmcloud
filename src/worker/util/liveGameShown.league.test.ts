@@ -4,7 +4,10 @@ import { makeSeededRandom } from "../../common/random.ts";
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
 import { createArenaLeague } from "../../test/arena/runLeague.ts";
-import { game, phase, season } from "../core/index.ts";
+import { game, phase, season, team } from "../core/index.ts";
+import { getClinchedPlayoffsBeforeLive } from "../core/team/updateClinchedPlayoffs.ts";
+import { getLiveGate } from "./liveGameGate.ts";
+import { ORDER_TEAMS_SEASON_ATTRS, ORDER_TEAMS_STATS } from "./orderTeams.ts";
 import playerStatsInfo from "../core/player/stats.ts";
 import { setLiveSpoilerProvider } from "./liveSpoilers.ts";
 import { getLiveShown } from "./liveGameShown.ts";
@@ -218,6 +221,40 @@ test("a regular season day held back: records, team and player stats, highs, inj
 		}
 	}
 	assert.isAbove(hurtSeen, 0, "someone was hurt on a held day");
+}, 600_000);
+
+test("the regular season's last days held back: the clinch marks as they stood", async () => {
+	const daysLeft = await season.getDaysLeftSchedule();
+	if (daysLeft > 8) {
+		await game.play(daysLeft - 8, conditions);
+	}
+	let marked = 0;
+	// (Short of the last day, whose marks come with the playoffs.)
+	while ((await season.getDaysLeftSchedule()) > 1) {
+		const { before } = await playDayHeld();
+		const teams = await team.getFormattedAll({
+			attrs: ["tid"],
+			seasonAttrs: [...ORDER_TEAMS_SEASON_ATTRS],
+			stats: ORDER_TEAMS_STATS,
+			season: g.get("season"),
+			showNoStats: true,
+			liveShown: await getLiveShown(),
+		});
+		const marks = await getClinchedPlayoffsBeforeLive(
+			teams,
+			(await getLiveGate()).games.values(),
+		);
+		assert.isDefined(marks);
+		for (const [i, t] of teams.entries()) {
+			const was = before.teamSeasons.find((x) => x.tid === t.tid)!;
+			assert.strictEqual(marks![i], was.clinchedPlayoffs, `tid ${t.tid}`);
+			if (was.clinchedPlayoffs) {
+				marked += 1;
+			}
+		}
+		setLiveSpoilerProvider(undefined);
+	}
+	assert.isAbove(marked, 0, "teams had clinched");
 }, 600_000);
 
 test("a playoff day held back: rounds won, playoff rows, the series", async () => {

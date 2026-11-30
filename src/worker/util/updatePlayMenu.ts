@@ -174,10 +174,18 @@ const updatePlayMenu = async () => {
 
 	let keys: (keyof typeof allOptions)[] = [];
 
+	// The phase as shown: while a game whose tip-off moved the phase on is
+	// still being played live (the Finals' last game won the title), the
+	// menu is the one it tipped off in - see util/liveGameGate.ts. A sim
+	// asked for from it waits for that game's final (worker/index.ts).
+	const gate = await getLiveGate();
+	const phase = gate.phase ?? g.get("phase");
+	const phaseHeld = gate.phase !== undefined;
+
 	if (
-		g.get("phase") === PHASE.DRAFT ||
-		g.get("phase") === PHASE.FANTASY_DRAFT ||
-		g.get("phase") === PHASE.EXPANSION_DRAFT
+		phase === PHASE.DRAFT ||
+		phase === PHASE.FANTASY_DRAFT ||
+		phase === PHASE.EXPANSION_DRAFT
 	) {
 		const draftPicks = await draft.getOrder();
 		const nextPick = draftPicks[0];
@@ -193,12 +201,12 @@ const updatePlayMenu = async () => {
 		} else {
 			keys = ["onePick", "untilEnd", "viewDraft"];
 		}
-	} else if (g.get("phase") === PHASE.PRESEASON) {
+	} else if (phase === PHASE.PRESEASON) {
 		// Preseason
 		keys = ["untilRegularSeason"];
 	} else if (
-		g.get("phase") === PHASE.REGULAR_SEASON ||
-		g.get("phase") === PHASE.AFTER_TRADE_DEADLINE
+		phase === PHASE.REGULAR_SEASON ||
+		phase === PHASE.AFTER_TRADE_DEADLINE
 	) {
 		const untilMore: typeof keys = [];
 
@@ -239,7 +247,7 @@ const updatePlayMenu = async () => {
 		if (allStarIndex === 0) {
 			keys.unshift("viewAllStar");
 		}
-	} else if (g.get("phase") === PHASE.PLAYOFFS) {
+	} else if (phase === PHASE.PLAYOFFS) {
 		// Playoffs
 		if (
 			bySport({
@@ -288,7 +296,7 @@ const updatePlayMenu = async () => {
 		if (allStarIndex === 0) {
 			keys.unshift("viewAllStar");
 		}
-	} else if (g.get("phase") === PHASE.DRAFT_LOTTERY) {
+	} else if (phase === PHASE.DRAFT_LOTTERY) {
 		const repeatSeasonType = g.get("repeatSeason")?.type;
 		if (
 			repeatSeasonType === "playersAndRosters" ||
@@ -314,28 +322,30 @@ const updatePlayMenu = async () => {
 				keys.push("newTeamGood");
 			}
 		}
-	} else if (g.get("phase") === PHASE.AFTER_DRAFT) {
+	} else if (phase === PHASE.AFTER_DRAFT) {
 		// Offseason - post draft
 		keys = ["untilResignPlayers"];
-	} else if (g.get("phase") === PHASE.RESIGN_PLAYERS) {
+	} else if (phase === PHASE.RESIGN_PLAYERS) {
 		// Offseason - re-sign players
 		keys = g.get("college")
 			? ["untilFreeAgency"]
 			: ["contractNegotiationList", "untilFreeAgency"];
-	} else if (g.get("phase") === PHASE.FREE_AGENCY) {
+	} else if (phase === PHASE.FREE_AGENCY) {
 		// Offseason - free agency (in stages, a week would skip stages)
 		keys = stages
 			? ["day", "untilPreseason"]
 			: ["day", "week", "untilPreseason"];
 	}
 
-	const unreadMessage = await lock.unreadMessage();
+	// (And nothing the season's end brought: the owner's message, a summary
+	// of the season, a new job, all made at the tip-off of its last game.)
+	const unreadMessage = !phaseHeld && (await lock.unreadMessage());
 
-	if (g.get("autoRelocate")) {
+	if (g.get("autoRelocate") && !phaseHeld) {
 		keys = ["autoRelocate"];
 	}
 
-	if (g.get("autoExpand")) {
+	if (g.get("autoExpand") && !phaseHeld) {
 		keys = ["autoExpand"];
 	}
 
@@ -347,7 +357,7 @@ const updatePlayMenu = async () => {
 		keys = ["message"];
 	}
 
-	if (local.unviewedSeasonSummary) {
+	if (local.unviewedSeasonSummary && !phaseHeld) {
 		keys = ["seasonSummary"];
 	}
 
@@ -364,7 +374,7 @@ const updatePlayMenu = async () => {
 	}
 
 	// If there is an unread message, it's from the owner saying the player is fired, so let the user see that first.
-	if (g.get("gameOver") && !unreadMessage) {
+	if (g.get("gameOver") && !unreadMessage && !phaseHeld) {
 		keys = ["newTeam", "newLeague"];
 	}
 
@@ -390,10 +400,7 @@ const updatePlayMenu = async () => {
 			// each day (simmed here or on a league mate's device), at each phase,
 			// on load, and when a live game ends - while a playoff game is still
 			// being played live, its night stays today (see nightShown).
-			calendarDate: nightShown(
-				await season.getCalendarDate(),
-				await getLiveGate(),
-			),
+			calendarDate: nightShown(await season.getCalendarDate(), gate),
 			calendarOpeningNight: await season.getOpeningNight(),
 			playMenuOptions: someOptions,
 		},

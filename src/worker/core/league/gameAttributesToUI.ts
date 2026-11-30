@@ -7,6 +7,7 @@ import type {
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
 import { gameAttributesSyncedToUi } from "../../../common/gameAttributesSyncedToUi.ts";
 import { stageSettings } from "../realisticFrontOffice/stages.ts";
+import { getLiveGate } from "../../util/liveGameGate.ts";
 
 const gameAttributesToUI = async (
 	gameAttributes: GameAttributesLeagueWithHistory,
@@ -17,6 +18,16 @@ const gameAttributesToUI = async (
 		if (Object.hasOwn(gameAttributes, key)) {
 			(update as any)[key] = unwrapGameAttribute(gameAttributes, key);
 			updated = true;
+		}
+	}
+
+	// The phase the screen has while a game whose tip-off moved it on is still
+	// being played live (util/liveGameGate.ts): every page and menu the UI
+	// builds from it would otherwise give the final away.
+	if (Object.hasOwn(update, "phase")) {
+		const shown = (await getLiveGate()).phase;
+		if (shown !== undefined) {
+			update.phase = shown;
 		}
 	}
 

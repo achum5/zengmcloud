@@ -1,11 +1,15 @@
 import { assert, describe, test } from "vitest";
+import { PHASE } from "../../common/constants.ts";
 import {
 	decideLiveGate,
+	eventAfterLiveTipOff,
 	eventGivesAwayLiveGame,
 	nightShown,
+	phaseAtTipOff,
 	recordDeltas,
 	streakAndLastTen,
 	teamGoingIn,
+	unplayPlayIns,
 	unplaySeries,
 } from "./liveGameGate.ts";
 
@@ -252,6 +256,226 @@ describe("eventGivesAwayLiveGame", () => {
 				{ type: "playoffs", tids: [2, 3], season: 2026, text: "won" },
 				gate,
 			),
+		);
+		// (A story about another of the series' games links that game.)
+		assert.isFalse(
+			eventGivesAwayLiveGame(
+				{
+					type: "playoffs",
+					tids: [1, 0],
+					season: 2026,
+					text: '<a href="/l/1/game_log/BOS_0/2026/5">took game 5</a>',
+				},
+				gate,
+			),
+		);
+	});
+});
+
+describe("phaseAtTipOff", () => {
+	test("the Finals' last game: still the playoffs", () => {
+		assert.strictEqual(
+			phaseAtTipOff(PHASE.DRAFT_LOTTERY, [{ playoffs: true }], true),
+			PHASE.PLAYOFFS,
+		);
+	});
+
+	test("the regular season's last game: still the regular season", () => {
+		assert.strictEqual(
+			phaseAtTipOff(PHASE.PLAYOFFS, [{ playoffs: false }], true),
+			PHASE.AFTER_TRADE_DEADLINE,
+		);
+		assert.strictEqual(
+			phaseAtTipOff(PHASE.PLAYOFFS, [{ playoffs: false }], false),
+			PHASE.REGULAR_SEASON,
+		);
+	});
+
+	test("a game that moved nothing on: no phase held", () => {
+		assert.isUndefined(
+			phaseAtTipOff(PHASE.PLAYOFFS, [{ playoffs: true }], true),
+		);
+		assert.isUndefined(
+			phaseAtTipOff(PHASE.REGULAR_SEASON, [{ playoffs: false }], false),
+		);
+		assert.isUndefined(phaseAtTipOff(PHASE.DRAFT_LOTTERY, [], true));
+	});
+
+	test("several games: the earliest", () => {
+		assert.strictEqual(
+			phaseAtTipOff(
+				PHASE.DRAFT_LOTTERY,
+				[{ playoffs: true }, { playoffs: false }],
+				false,
+			),
+			PHASE.REGULAR_SEASON,
+		);
+	});
+});
+
+describe("unplayPlayIns", () => {
+	type PlayInSide = {
+		tid: number;
+		seed: number;
+		won: number;
+		pts?: number;
+		sPts?: number;
+		pendingPlayIn?: true;
+	};
+	const side = (
+		tid: number,
+		seed: number,
+		won = 0,
+		pts?: number,
+	): PlayInSide => ({
+		tid,
+		seed,
+		won,
+		pts,
+	});
+	const game = (gid: number, home: number, away: number) => ({
+		gid,
+		teams: [
+			{ tid: home, pts: 110 },
+			{ tid: away, pts: 100 },
+		] as any,
+	});
+
+	test("the top two's game: its winner back out of the first round, the last game not set", () => {
+		const firstRound: { home: PlayInSide; away: PlayInSide }[] = [
+			{ home: side(2, 2), away: side(7, 7) },
+			{
+				home: side(1, 1),
+				away: { ...side(8, 8), pendingPlayIn: true as const },
+			},
+		];
+		const playIns = [
+			[
+				{ home: side(7, 7, 1, 110), away: side(8, 8, 0, 100), gids: [100] },
+				{ home: side(9, 9, 1, 105), away: side(10, 10, 0, 99), gids: [101] },
+				{ home: side(8, 8), away: side(9, 9) },
+			],
+		];
+		const out = unplayPlayIns(firstRound, playIns, [game(100, 7, 8)]);
+		assert.deepStrictEqual(out.firstRound![0]!.away, {
+			tid: 7,
+			seed: 7,
+			won: 0,
+			pts: undefined,
+			sPts: undefined,
+			pendingPlayIn: true,
+		});
+		assert.strictEqual(out.playIns![0]!.length, 2);
+		assert.strictEqual(out.playIns![0]![0]!.home.won, 0);
+		assert.isUndefined(out.playIns![0]![0]!.home.pts);
+		assert.deepStrictEqual(out.playIns![0]![0]!.gids, []);
+		// (The other game as it is.)
+		assert.strictEqual(out.playIns![0]![1]!.home.won, 1);
+		// (A copy: the stored bracket is left alone.)
+		assert.strictEqual(firstRound[0]!.away.tid, 7);
+		assert.isUndefined((firstRound[0]!.away as any).pendingPlayIn);
+		assert.strictEqual(playIns[0]!.length, 3);
+	});
+
+	test("the last game: the spot it was for waits on it again", () => {
+		const firstRound: { home: PlayInSide; away: PlayInSide }[] = [
+			{ home: side(2, 2), away: side(7, 7) },
+			{ home: side(1, 1), away: side(9, 8) },
+		];
+		const playIns = [
+			[
+				{ home: side(7, 7, 1, 110), away: side(8, 8, 0, 100), gids: [100] },
+				{ home: side(9, 9, 1, 105), away: side(10, 10, 0, 99), gids: [101] },
+				{ home: side(8, 8, 0, 95), away: side(9, 9, 1, 101), gids: [102] },
+			],
+		];
+		const out = unplayPlayIns(firstRound, playIns, [game(102, 9, 8)]);
+		assert.strictEqual(out.firstRound![1]!.away.tid, 8);
+		assert.strictEqual(out.firstRound![1]!.away.seed, 8);
+		assert.isTrue(out.firstRound![1]!.away.pendingPlayIn);
+		assert.strictEqual(out.firstRound![0]!.away.tid, 7);
+		assert.strictEqual(out.playIns![0]!.length, 3);
+		assert.strictEqual(out.playIns![0]![2]!.away.won, 0);
+		assert.deepStrictEqual(out.playIns![0]![2]!.gids, []);
+	});
+
+	test("no play-in game live: the same bracket", () => {
+		const firstRound = [{ home: side(1, 1), away: side(8, 8) }];
+		const playIns = [
+			[
+				{ home: side(7, 7, 1), away: side(8, 8), gids: [100] },
+				{ home: side(9, 9, 1), away: side(10, 10), gids: [101] },
+			],
+		];
+		const out = unplayPlayIns(firstRound, playIns, [game(5, 1, 2)]);
+		assert.strictEqual(out.firstRound, firstRound);
+		assert.strictEqual(out.playIns, playIns);
+	});
+});
+
+describe("eventAfterLiveTipOff", () => {
+	const games = new Map([
+		[
+			7,
+			{
+				season: 2026,
+				playoffs: true,
+				teams: [{ tid: 0 }, { tid: 1 }],
+			} as any,
+		],
+	]);
+	const cutoffs = new Map([[7, 50]]);
+
+	test("the season's end held: every later story", () => {
+		const gate = { games, phase: PHASE.PLAYOFFS };
+		assert.isTrue(
+			eventAfterLiveTipOff(
+				{ eid: 51, type: "award", tids: [5], season: 2026 },
+				gate,
+				cutoffs,
+			),
+		);
+		assert.isFalse(
+			eventAfterLiveTipOff(
+				{ eid: 50, type: "award", tids: [5], season: 2026 },
+				gate,
+				cutoffs,
+			),
+		);
+	});
+
+	test("otherwise: what's decided, and the two teams' game stories", () => {
+		const gate = { games };
+		assert.isTrue(
+			eventAfterLiveTipOff(
+				{ eid: 51, type: "playoffs", tids: [4], season: 2026 },
+				gate,
+				cutoffs,
+			),
+		);
+		assert.isTrue(
+			eventAfterLiveTipOff(
+				{ eid: 52, type: "playerFeat", tids: [1], season: 2026 },
+				gate,
+				cutoffs,
+			),
+		);
+		assert.isFalse(
+			eventAfterLiveTipOff(
+				{ eid: 52, type: "playerFeat", tids: [3], season: 2026 },
+				gate,
+				cutoffs,
+			),
+		);
+		assert.isFalse(
+			eventAfterLiveTipOff(
+				{ eid: 40, type: "playoffs", tids: [4], season: 2026 },
+				gate,
+				cutoffs,
+			),
+		);
+		assert.isFalse(
+			eventAfterLiveTipOff({ type: "playoffs", tids: [4] }, gate, cutoffs),
 		);
 	});
 });

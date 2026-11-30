@@ -19,6 +19,7 @@ import {
 	getTeamOver500Records,
 } from "../util/getTeamOver500Records.ts";
 import { getStrengthOfSchedule } from "../util/getStrengthOfSchedule.ts";
+import { getClinchedPlayoffsBeforeLive } from "../core/team/updateClinchedPlayoffs.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { validateSeason } from "../util/processInputs.ts";
@@ -232,6 +233,17 @@ export default defineView({
 					div: 0,
 				},
 			}));
+
+			// The clinch marks as they stood going in too.
+			const marks = await getClinchedPlayoffsBeforeLive(
+				teams,
+				liveRows.values(),
+			);
+			if (marks) {
+				for (const [i, t] of teams.entries()) {
+					t.seasonAttrs.clinchedPlayoffs = marks[i];
+				}
+			}
 
 			const orderTeamsOptions = {
 				addTiebreakersField: true,

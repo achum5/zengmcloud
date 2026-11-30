@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import type { SportsbookBet, SportsbookMarket } from "../../../common/types.ts";
 import { combinedDecimalOdds } from "../../../common/sportsbook.ts";
+import { PHASE } from "../../../common/constants.ts";
 import { offBoardWhileLive, walletBeforeLiveGames } from "./liveHold.ts";
 
 const ml = (gid: number, pickTid = 1): SportsbookMarket => ({
@@ -101,6 +102,60 @@ test("a parlay: back to open at its full price, unless a finished leg sank it", 
 		out.history[0]!.legs!.map((leg) => leg.result),
 		[undefined, "lost"],
 	);
+});
+
+test("futures the live game's tip-off settled by ending the season are open again", () => {
+	const champion = bet(3, {
+		market: { type: "champion", pickTid: 1, season: 2025 },
+		result: "won",
+		settledAt: 5,
+	});
+	const winTotal = bet(4, {
+		market: {
+			type: "winTotal",
+			pickTid: 1,
+			side: "over",
+			line: 40.5,
+			season: 2025,
+		},
+		result: "won",
+		settledAt: 4,
+	});
+	const lastYear = bet(5, {
+		market: { type: "champion", pickTid: 1, season: 2024 },
+		result: "won",
+		settledAt: 3,
+	});
+	const wallet = {
+		balance: 100,
+		bets: [] as SportsbookBet[],
+		history: [champion, winTotal, lastYear],
+	};
+
+	// The Finals' last game: the title's futures, not the regular season's.
+	const finals = walletBeforeLiveGames(wallet, new Set([7]), {
+		phase: PHASE.PLAYOFFS,
+		season: 2025,
+	});
+	assert.strictEqual(finals.balance, 80);
+	assert.deepStrictEqual(
+		finals.bets.map((b) => b.betID),
+		[3],
+	);
+
+	// The regular season's last game: both.
+	const last = walletBeforeLiveGames(wallet, new Set([7]), {
+		phase: PHASE.REGULAR_SEASON,
+		season: 2025,
+	});
+	assert.strictEqual(last.balance, 60);
+	assert.deepStrictEqual(
+		last.bets.map((b) => b.betID),
+		[3, 4],
+	);
+
+	// No phase held: as they are.
+	assert.strictEqual(walletBeforeLiveGames(wallet, new Set([7])).balance, 100);
 });
 
 test("nothing live, the wallet as stored", () => {

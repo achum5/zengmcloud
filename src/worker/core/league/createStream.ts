@@ -2044,7 +2044,7 @@ const afterDBStream = async ({
 	const realPlayers = !!getLeagueOptions;
 
 	if (!skipNewPhase || realPlayers) {
-		updatePhase();
+		await updatePhase();
 		await updateStatus();
 
 		// Auto sort rosters

@@ -18,6 +18,8 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { getSeasonState, validateSeason } from "../util/processInputs.ts";
 import { isCurrentSeasonComplete } from "../../common/seasons.ts";
 import { player, team } from "../core/index.ts";
+import { getPhaseShown } from "../util/liveGameGate.ts";
+import { PHASE } from "../../common/constants.ts";
 
 const processInputs = (params: RouteParams<"history">) => {
 	let season = validateSeason(params.season);
@@ -43,12 +45,24 @@ const viewedSeasonSummary = async () => {
 export default defineView({
 	id: "history",
 	processInputs,
-	load: async ({ inputs: { season }, updateEvents, prevInputs }) => {
-		if (local.unviewedSeasonSummary) {
+	load: async ({ inputs, updateEvents, prevInputs }) => {
+		// (Not this season while the game whose tip-off ended it is still being
+		// played live: its awards wait for that game's final - see
+		// util/liveGameGate.ts.)
+		const held =
+			inputs.season === g.get("season") &&
+			(await getPhaseShown()) <= PHASE.PLAYOFFS;
+		const season = held ? inputs.season - 1 : inputs.season;
+
+		if (local.unviewedSeasonSummary && !held) {
 			viewedSeasonSummary();
 		}
 
-		if (updateEvents.has("firstRun") || prevInputs?.season !== season) {
+		if (
+			updateEvents.has("firstRun") ||
+			updateEvents.has("liveGames") ||
+			prevInputs?.season !== inputs.season
+		) {
 			const awards = await idb.merged.awards.get(season);
 
 			if (!awards) {

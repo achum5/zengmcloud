@@ -58,6 +58,7 @@ import {
 import { syncDebugLog } from "./debugLog.ts";
 import { clearStepClaim, setStepClaim } from "./stepClaim.ts";
 import { stillSyncOwner } from "./instanceOwner.ts";
+import { getLiveGate } from "../../util/liveGameGate.ts";
 import {
 	allowCrossingNextSimStop,
 	clearCrossingNextSimStop,
@@ -990,6 +991,19 @@ const evaluate = async () => {
 	if (!stage) {
 		pushToUI(undefined);
 		return;
+	}
+
+	// A phase moved on at the tip-off of a game still being played live (the
+	// Finals' last game, which ended the season): the ready-up for it is the
+	// final score. Not shown, nudged or advanced here till that game is over on
+	// the screen playing it (see util/liveGameGate.ts).
+	try {
+		if ((await getLiveGate()).phase !== undefined) {
+			pushToUI(undefined);
+			return;
+		}
+	} catch {
+		// (getLiveGate never throws.)
 	}
 
 	void probeReady(transport);

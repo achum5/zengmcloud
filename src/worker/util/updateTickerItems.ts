@@ -17,6 +17,7 @@ import type { EventBBGM, Game } from "../../common/types.ts";
 import {
 	eventGivesAwayLiveGame,
 	getLiveGate,
+	liveEventCutoffs,
 	type LiveGate,
 } from "./liveGameGate.ts";
 
@@ -326,12 +327,14 @@ export const tightenNews = (text: string, type: string): string => {
 };
 
 const newsItems = async (gate: LiveGate): Promise<TickerItem[]> => {
+	// (Nor what its tip-off worked out: a clinch, the season's end.)
+	const cutoffs = await liveEventCutoffs(gate);
 	const qualifies = (event: EventBBGM) =>
 		!IGNORE_TYPES.has(event.type) &&
 		event.score !== undefined &&
 		event.score >= MIN_NEWS_SCORE &&
 		// (A story about a game still playing out live gives it away.)
-		!eventGivesAwayLiveGame(event, gate);
+		!eventGivesAwayLiveGame(event, gate, cutoffs);
 
 	const picked: EventBBGM[] = [];
 	const seen = new Set<number>();
@@ -393,10 +396,12 @@ let memo: { at: number; key: string; items: TickerItem[] } | undefined;
 
 const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
 	const now = Date.now();
-	const phase = g.get("phase");
 	// (In the playoffs, not the next day's games while a game of today's is
-	// still being played live - see liveGameGate.ts.)
-	const dayCutoff = (await getLiveGate()).dayCutoff;
+	// still being played live; nor, while its tip-off moved the phase on, the
+	// phase it moved to - see liveGameGate.ts.)
+	const gate = await getLiveGate();
+	const phase = gate.phase ?? g.get("phase");
+	const dayCutoff = gate.dayCutoff;
 	const key = `${g.get("lid")}|${g.get("season")}|${phase}|${dayCutoff}`;
 	if (!fresh && memo && memo.key === key && now - memo.at < MEMO_MS) {
 		return memo.items;

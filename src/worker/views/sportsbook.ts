@@ -104,7 +104,12 @@ const updateSportsbook = async ({
 
 		// Bets graded on a game still being played out live are shown open, and
 		// their payouts not in the balances yet.
-		const { hidden } = await getLiveGate();
+		// (And the futures a live game's tip-off settled by ending the season.)
+		const { hidden, phase: heldPhase } = await getLiveGate();
+		const held =
+			heldPhase === undefined
+				? undefined
+				: { phase: heldPhase, season: g.get("season") };
 		const sbOf = (t: (typeof teams)[number] | undefined) => {
 			const sb = t?.sportsbook;
 			return walletBeforeLiveGames(
@@ -114,6 +119,7 @@ const updateSportsbook = async ({
 					history: sb?.history ?? [],
 				},
 				hidden,
+				held,
 			);
 		};
 
@@ -203,7 +209,7 @@ const updateSportsbook = async ({
 			leagueBets,
 			gameLinks,
 			userTid,
-			phase: g.get("phase"),
+			phase: heldPhase ?? g.get("phase"),
 			season: g.get("season"),
 			// Which tab the URL asked for - each one is its own route.
 			tab: inputs.tab ?? "games",

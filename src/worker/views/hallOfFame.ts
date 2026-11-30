@@ -9,14 +9,20 @@ import {
 } from "../util/processPlayersHallOfFame.ts";
 import { defineView } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
+import { getPhaseShown } from "../util/liveGameGate.ts";
 
 export default defineView({
 	id: "hallOfFame",
 	load: async ({ updateEvents }) => {
 		if (
 			updateEvents.has("firstRun") ||
+			updateEvents.has("liveGames") ||
 			(updateEvents.has("newPhase") && g.get("phase") === PHASE.DRAFT_LOTTERY)
 		) {
+			// (Nobody inducted at the season's end while the game whose tip-off
+			// ended it is still being played live - see util/liveGameGate.ts.)
+			const season = g.get("season");
+			const seasonEndHeld = (await getPhaseShown()) === PHASE.PLAYOFFS;
 			const stats = bySport({
 				baseball: ["keyStats", "war"],
 				basketball: [
@@ -55,6 +61,16 @@ export default defineView({
 					{ hof: true },
 					{
 						map: (pRaw) => {
+							if (
+								seasonEndHeld &&
+								pRaw.awards.some(
+									(award) =>
+										award.season === season &&
+										award.type === "Inducted into the Hall of Fame",
+								)
+							) {
+								return;
+							}
 							const pFormatted = formatPlayer(pRaw);
 							if (!pFormatted) {
 								return;

@@ -217,7 +217,7 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 	if (loadingNewLid !== newLid) {
 		return;
 	}
-	updatePhase(conditions);
+	await updatePhase(conditions);
 	if (loadingNewLid !== newLid) {
 		return;
 	}

@@ -342,7 +342,8 @@ export default defineView({
 				}
 
 				if (schedule) {
-					const isPlayoffs = g.get("phase") === PHASE.PLAYOFFS;
+					// (The phase as shown - see util/liveGameGate.ts.)
+					const isPlayoffs = (gate?.phase ?? g.get("phase")) === PHASE.PLAYOFFS;
 
 					for (const game of schedule) {
 						if (game.day !== undefined) {
@@ -369,7 +370,7 @@ export default defineView({
 				// on the day it will be.
 				const ifNecessaryByDay = new Map<number, number>();
 				let plannedGames: PlannedPlayoffGame[] = [];
-				if (schedule && g.get("phase") === PHASE.PLAYOFFS) {
+				if (schedule && (gate?.phase ?? g.get("phase")) === PHASE.PLAYOFFS) {
 					const nights = plannedNights(
 						await getPlannedPlayoffGames(),
 						lastNight([...games, ...schedule]),

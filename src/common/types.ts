@@ -2603,6 +2603,10 @@ export type LiveShown = {
 	) => E[];
 	// A game counted in the rows above, still being played live.
 	hides: (gid: number | undefined) => boolean;
+	// One of them is the Finals' last game, whose tip-off ended the season:
+	// its awards, retirements and stories are not to be seen yet (player
+	// above takes them back out of a player).
+	seasonEnd: boolean;
 };
 
 export type CareerStatsScaledOptions = {

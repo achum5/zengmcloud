@@ -17,12 +17,24 @@
 //   past its day (a day sim doesn't wait for a live game, and the day after's
 //   results would give it away anyway). In the playoffs nothing is simmed past
 //   a live game (see liveGameHoldingDay in sync/connect.ts).
+//
+// And the phase: the regular season's last tip-off starts the playoffs, the
+// Finals' last one ends the season (the title, the awards, retirements, the
+// draft lottery), all at once. While that game is still on, the phase shown
+// is the one it tipped off in (`phase` below; getPhaseShown).
 
+import { PHASE } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
-import { liveSpoilerSets, mentionsHiddenGame } from "./liveSpoilers.ts";
+import {
+	linksAGame,
+	liveEventMark,
+	liveSpoilerSets,
+	mentionsHiddenGame,
+	noteLiveEventMark,
+} from "./liveSpoilers.ts";
 import getWinner from "../../common/getWinner.ts";
-import type { Game } from "../../common/types.ts";
+import type { EventBBGM, Game, Phase } from "../../common/types.ts";
 
 type GameTeam = Game["teams"][number];
 
@@ -34,12 +46,44 @@ export type LiveGate = {
 	dayCutoff: number | undefined;
 	// This season's rows of the hidden games played here.
 	games: ReadonlyMap<number, Game>;
+	// The phase a hidden game tipped off in, when its tip-off moved the
+	// league's on (phaseAtTipOff). Undefined: the phase shown is the real one.
+	phase: Phase | undefined;
 };
 
 const NO_GATE: LiveGate = {
 	hidden: new Set(),
 	dayCutoff: undefined,
 	games: new Map(),
+	phase: undefined,
+};
+
+// The phase to show while these hidden games are on, where it isn't the real
+// one: a playoff game with the league past the playoffs (the Finals' last game
+// won the title at its tip-off), a regular season game with the league in the
+// playoffs (the regular season's last game started them). Pure, for the tests.
+export const phaseAtTipOff = (
+	phase: Phase,
+	games: Iterable<Pick<Game, "playoffs">>,
+	hadTradeDeadline: boolean,
+): Phase | undefined => {
+	let shown: Phase | undefined;
+	for (const game of games) {
+		let atTipOff: Phase | undefined;
+		if (game.playoffs) {
+			if (phase > PHASE.PLAYOFFS) {
+				atTipOff = PHASE.PLAYOFFS;
+			}
+		} else if (phase >= PHASE.PLAYOFFS) {
+			atTipOff = hadTradeDeadline
+				? PHASE.AFTER_TRADE_DEADLINE
+				: PHASE.REGULAR_SEASON;
+		}
+		if (atTipOff !== undefined) {
+			shown = shown === undefined || atTipOff < shown ? atTipOff : shown;
+		}
+	}
+	return shown;
 };
 
 // The rule above, given the games' rows (where this device has them) and the
@@ -88,15 +132,42 @@ export const getLiveGate = async (): Promise<LiveGate> => {
 		return NO_GATE;
 	}
 	try {
-		return await readLiveGate(watching, room);
+		const gate = await readLiveGate(watching, room);
+		lastPhaseShown = { key: setsKey(watching, room), phase: gate.phase };
+		return gate;
 	} catch (error) {
 		console.error("Live game gate failed", error);
 		return {
 			hidden: new Set([...watching, ...room]),
 			dayCutoff: undefined,
 			games: new Map(),
+			phase: undefined,
 		};
 	}
+};
+
+// The phase as the screen should have it (see phaseAtTipOff). For pages and
+// the header only: anything that decides something reads g's.
+export const getPhaseShown = async (): Promise<Phase> =>
+	(await getLiveGate()).phase ?? g.get("phase");
+
+// The same, for code that can't wait (a page's processInputs): as the gate
+// last worked it out, while the same games are live; otherwise the real one.
+let lastPhaseShown: { key: string; phase: Phase | undefined } | undefined;
+const setsKey = (watching: ReadonlySet<number>, room: ReadonlySet<number>) =>
+	`${[...watching].sort((a, b) => a - b).join(",")}|${[...room]
+		.sort((a, b) => a - b)
+		.join(",")}`;
+export const phaseShownNow = (): Phase => {
+	const { watching, room } = liveSpoilerSets();
+	if (
+		(watching.size > 0 || room.size > 0) &&
+		lastPhaseShown?.phase !== undefined &&
+		lastPhaseShown.key === setsKey(watching, room)
+	) {
+		return lastPhaseShown.phase;
+	}
+	return g.get("phase");
 };
 
 const readLiveGate = async (
@@ -150,7 +221,22 @@ const readLiveGate = async (
 			rows.delete(gid);
 		}
 	}
-	return { hidden, dayCutoff, games: rows };
+	const phase = phaseAtTipOff(
+		g.get("phase"),
+		rows.values(),
+		g.get("tradeDeadline") < 1,
+	);
+	// (The regular season's last game, whose tip-off drew up the playoffs: the
+	// first night of them is a day the screen hasn't got to yet either.)
+	let cutoff = dayCutoff;
+	if (phase !== undefined && phase < PHASE.PLAYOFFS) {
+		for (const row of rows.values()) {
+			if (!row.playoffs && row.day !== undefined) {
+				cutoff = cutoff === undefined ? row.day : Math.min(cutoff, row.day);
+			}
+		}
+	}
+	return { hidden, dayCutoff: cutoff, games: rows, phase };
 };
 
 // Today on the calendar as the screen should have it: while a playoff game is
@@ -501,11 +587,111 @@ export const unplaySeries = <
 	return out;
 };
 
+// The play-in as it stood before the hidden games: each one's result out of
+// it, the last game of a play-in (drawn up from the first two's results) gone
+// again when one of those is hidden, and the first round spot a hidden game's
+// winner took waiting for it again. Copies; the stored rows are never
+// touched. Pure, for the tests.
+type PlayInSide = {
+	tid: number;
+	seed: number;
+	won: number;
+	pts?: number;
+	sPts?: number;
+	pendingPlayIn?: true;
+};
+export const unplayPlayIns = <
+	S extends { home: PlayInSide; away?: PlayInSide },
+	M extends { home: PlayInSide; away: PlayInSide; gids?: number[] },
+>(
+	firstRound: S[] | undefined,
+	playIns: M[][] | undefined,
+	games: Iterable<Pick<Game, "gid" | "teams">>,
+): { firstRound: S[] | undefined; playIns: M[][] | undefined } => {
+	if (!playIns) {
+		return { firstRound, playIns };
+	}
+	let outRound = firstRound;
+	let outPlayIns = playIns;
+	let copied = false;
+	for (const game of games) {
+		for (const [i, playIn] of outPlayIns.entries()) {
+			const j = playIn.findIndex((m) => m.gids?.includes(game.gid));
+			if (j < 0) {
+				continue;
+			}
+			if (!copied) {
+				outPlayIns = structuredClone(playIns);
+				outRound = firstRound ? structuredClone(firstRound) : undefined;
+				copied = true;
+			}
+			const tournament = outPlayIns[i]!;
+			const m = tournament[j]!;
+			const winner = getWinner(game.teams);
+			const winnerTid = winner === -1 ? undefined : game.teams[winner].tid;
+			for (const side of [m.home, m.away]) {
+				side.won = 0;
+				side.pts = undefined;
+				side.sPts = undefined;
+			}
+			m.gids = m.gids!.filter((gid) => gid !== game.gid);
+
+			// Its last game waits on both of the first two.
+			if (j < 2 && tournament.length > 2) {
+				tournament.length = 2;
+			}
+
+			// The first game sends its winner to the spot of the play-in's top
+			// team, the last game its winner to the spot of the second
+			// (getPlayInTargetTid).
+			const waiting =
+				j === 0
+					? tournament[0]!.home
+					: j === 2
+						? tournament[0]!.away
+						: undefined;
+			if (waiting && winnerTid !== undefined && outRound) {
+				for (const matchup of outRound) {
+					for (const type of ["home", "away"] as const) {
+						const t = matchup[type];
+						if (t && t.tid === winnerTid && !t.pendingPlayIn) {
+							matchup[type] = {
+								...t,
+								...structuredClone(waiting),
+								seed: t.seed,
+								won: 0,
+								pts: undefined,
+								sPts: undefined,
+								pendingPlayIn: true,
+							};
+						}
+					}
+				}
+			}
+			break;
+		}
+	}
+	return { firstRound: outRound, playIns: outPlayIns };
+};
+
 // A news story that gives away a game still being played live: one about the
-// game itself (game stories link its box score), or the series it ended.
+// game itself (game stories link its box score), or the series it ended (a
+// story with no game link naming both teams - the same two only ever meet
+// once in a postseason; a story about one of the series' other games links
+// that game, and is no secret).
+//
+// With `cutoffs` (liveEventCutoffs), also whatever came after its tip-off and
+// was worked out by it - see eventAfterLiveTipOff.
 export const eventGivesAwayLiveGame = (
-	event: { text?: string; type: string; tids?: number[]; season?: number },
-	gate: Pick<LiveGate, "hidden" | "games">,
+	event: {
+		eid?: number;
+		text?: string;
+		type: string;
+		tids?: number[];
+		season?: number;
+	},
+	gate: Pick<LiveGate, "hidden" | "games"> & { phase?: LiveGate["phase"] },
+	cutoffs?: ReadonlyMap<number, number>,
 ): boolean => {
 	if (gate.hidden.size === 0) {
 		return false;
@@ -513,7 +699,12 @@ export const eventGivesAwayLiveGame = (
 	if (mentionsHiddenGame(event.text, gate.hidden)) {
 		return true;
 	}
-	if (event.type === "playoffs" && event.tids && event.tids.length === 2) {
+	if (
+		event.type === "playoffs" &&
+		event.tids &&
+		event.tids.length === 2 &&
+		!linksAGame(event.text)
+	) {
 		for (const game of gate.games.values()) {
 			if (
 				game.playoffs &&
@@ -525,5 +716,122 @@ export const eventGivesAwayLiveGame = (
 			}
 		}
 	}
+	return cutoffs !== undefined && eventAfterLiveTipOff(event, gate, cutoffs);
+};
+
+// Stories a game makes about the teams in it, besides its own.
+const GAME_STORY_TYPES = new Set([
+	"gameLost",
+	"gameTied",
+	"gameWon",
+	"injured",
+	"playerFeat",
+]);
+
+// A news story from after a live game's tip-off (its eid past the game's
+// cutoff, liveEventCutoffs) that the game worked out: while the phase it moved
+// on is held (the Finals' last game - the title, the awards, retirements, the
+// Hall of Fame, the lottery; the regular season's last - who made the
+// playoffs), any story at all; otherwise a clinch, an elimination, a series or
+// a play-in decided (type "playoffs", any team - one team's result can settle
+// another's), and the stories a game makes about the two teams in it. Pure,
+// for the tests.
+export const eventAfterLiveTipOff = (
+	event: { eid?: number; type: string; tids?: number[]; season?: number },
+	gate: Pick<LiveGate, "games"> & { phase?: LiveGate["phase"] },
+	cutoffs: ReadonlyMap<number, number>,
+): boolean => {
+	if (event.eid === undefined) {
+		return false;
+	}
+	for (const [gid, cutoff] of cutoffs) {
+		if (event.eid <= cutoff) {
+			continue;
+		}
+		const game = gate.games.get(gid);
+		if (game && event.season !== undefined && event.season !== game.season) {
+			continue;
+		}
+		if (gate.phase !== undefined) {
+			return true;
+		}
+		if (event.type === "playoffs" || event.type === "madePlayoffs") {
+			return true;
+		}
+		if (
+			game &&
+			GAME_STORY_TYPES.has(event.type) &&
+			event.tids?.some(
+				(tid) => tid === game.teams[0].tid || tid === game.teams[1].tid,
+			)
+		) {
+			return true;
+		}
+	}
 	return false;
+};
+
+// The last news story from before each hidden game's result, by gid: the one
+// this device noted when the result arrived (liveEventMark), or else - a
+// device opened mid game - the one before the game's own first story (a
+// playoff game's, the series it ended). A game with neither has no cutoff.
+// Never throws.
+export const liveEventCutoffs = async (
+	gate: Pick<LiveGate, "hidden" | "games">,
+): Promise<Map<number, number>> => {
+	const cutoffs = new Map<number, number>();
+	if (gate.hidden.size === 0) {
+		return cutoffs;
+	}
+	try {
+		let events: EventBBGM[] | undefined;
+		for (const gid of gate.hidden) {
+			const mark = liveEventMark(gid);
+			if (mark !== undefined) {
+				cutoffs.set(gid, mark);
+				continue;
+			}
+			const game = gate.games.get(gid);
+			if (!game) {
+				continue;
+			}
+			events ??= await idb.cache.events.getAll();
+			const one = { hidden: new Set([gid]), games: new Map([[gid, game]]) };
+			let first: number | undefined;
+			for (const event of events) {
+				if (
+					event.season === game.season &&
+					(first === undefined || event.eid < first) &&
+					eventGivesAwayLiveGame(event, one)
+				) {
+					first = event.eid;
+				}
+			}
+			if (first !== undefined) {
+				cutoffs.set(gid, first - 1);
+			}
+		}
+	} catch (error) {
+		console.error("Live game news cutoff failed", error);
+	}
+	return cutoffs;
+};
+
+// Note the newest news story here, as a live game's result arrives or this
+// device's own live sim starts (see liveEventMark). Never throws.
+export const markLiveEvents = async (gid: number) => {
+	if (liveEventMark(gid) !== undefined) {
+		return;
+	}
+	try {
+		let max = 0;
+		for (const event of await idb.cache.events.getAll()) {
+			if (event.eid > max) {
+				max = event.eid;
+			}
+		}
+		noteLiveEventMark(gid, max);
+	} catch (error) {
+		console.error("Live game news mark failed", error);
+	}
 };

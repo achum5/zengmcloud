@@ -159,7 +159,8 @@ export const getCalendarData = async (
 		if (gate) {
 			today = nightShown(today, gate);
 		}
-		const playoffs = g.get("phase") === PHASE.PLAYOFFS;
+		// (The phase as shown - see util/liveGameGate.ts.)
+		const playoffs = (gate?.phase ?? g.get("phase")) === PHASE.PLAYOFFS;
 		const schedule = await seasonCore.getSchedule();
 		// (The last day there is, for the planned nights' days.)
 		const shownRows = [

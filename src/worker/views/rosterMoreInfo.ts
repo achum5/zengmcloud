@@ -3,6 +3,7 @@ import { idb } from "../db/index.ts";
 import { headToHead, team } from "../core/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { LiveShown } from "../../common/types.ts";
+import { getPhaseShown } from "../util/liveGameGate.ts";
 
 // THE TEAM PAGE'S "MORE TEAM INFO", after Basketball Reference's: a season's
 // scoring, ratings and attendance, each with where it ranks in the league,
@@ -285,8 +286,10 @@ export const getMoreTeamInfo = async (
 
 	const odds = teamSeason.preseasonOdds;
 	if (odds) {
+		// (The phase as shown: the last game of it may still be on - see
+		// util/liveGameGate.ts.)
 		const regularSeasonOver =
-			season < g.get("season") || g.get("phase") >= PHASE.PLAYOFFS;
+			season < g.get("season") || (await getPhaseShown()) >= PHASE.PLAYOFFS;
 		const won = teamSeason.won;
 		info.preseasonOdds = {
 			...odds,

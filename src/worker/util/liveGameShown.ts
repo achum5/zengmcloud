@@ -25,8 +25,10 @@ import g from "./g.ts";
 import {
 	eventGivesAwayLiveGame,
 	getLiveGate,
+	liveEventCutoffs,
 	recordDeltas,
 	unplaySeries,
+	type LiveGate,
 	type RecordDelta,
 } from "./liveGameGate.ts";
 import { processPlayerStats } from "./processPlayerStats.ts";
@@ -34,6 +36,7 @@ import playerStatsInfo from "../core/player/stats.ts";
 import teamStatsInfo from "../core/team/stats.ts";
 import getWinner from "../../common/getWinner.ts";
 import { bySport } from "../../common/sportFunctions.ts";
+import { PHASE, PLAYER } from "../../common/constants.ts";
 import type {
 	Game,
 	HeadToHead,
@@ -190,6 +193,60 @@ export const playoffPlaceOf = (
 	}
 };
 
+// Awards given during the season (the All-Star break's); every other award
+// of a season is given at its end.
+const IN_SEASON_AWARDS = new Set([
+	"All-Star",
+	"All-Star MVP",
+	"Slam Dunk Contest Winner",
+	"Three-Point Contest Winner",
+]);
+
+// A player as he was before his season's end: none of its awards (nor the
+// Hall of Fame), and, retired at it, still with the team of his last stats
+// row. A copy when anything changes. (A player who died this season is left
+// as he is: that can happen any day.) Pure, for the tests.
+export const beforeSeasonEnd = <P extends object>(p: P, season: number): P => {
+	const row = p as Record<string, any>;
+	let out: Record<string, any> | undefined;
+	if (Array.isArray(row.awards)) {
+		const awards = row.awards.filter(
+			(award: { season: number; type: string }) =>
+				award.season !== season || IN_SEASON_AWARDS.has(award.type),
+		);
+		if (awards.length !== row.awards.length) {
+			out = { ...row, awards };
+			if (
+				row.hof &&
+				row.awards.some(
+					(award: { season: number; type: string }) =>
+						award.season === season &&
+						award.type === "Inducted into the Hall of Fame",
+				)
+			) {
+				out.hof = 0;
+			}
+		}
+	}
+	if (
+		row.tid === PLAYER.RETIRED &&
+		row.retiredYear === season &&
+		row.diedYear === undefined &&
+		Array.isArray(row.stats)
+	) {
+		const last = row.stats.findLast(
+			(stats: { season: number; tid: number }) =>
+				stats.season === season && stats.tid >= 0,
+		);
+		if (last) {
+			out ??= { ...row };
+			out.tid = last.tid;
+			out.retiredYear = Infinity;
+		}
+	}
+	return (out ?? p) as P;
+};
+
 // Pure, for the tests: everything but the reads.
 export const buildLiveShown = ({
 	games,
@@ -199,6 +256,8 @@ export const buildLiveShown = ({
 	confByTid,
 	seasonGames,
 	playoffSeries,
+	phase,
+	eventCutoffs,
 }: {
 	// This season's rows of the hidden games.
 	games: readonly Game[];
@@ -210,6 +269,11 @@ export const buildLiveShown = ({
 	// or season high worked out again).
 	seasonGames: () => readonly Game[];
 	playoffSeries: Pick<PlayoffSeries, "series" | "playIns"> | undefined;
+	// The phase one of them tipped off in, when its tip-off moved the league's
+	// on (LiveGate's): the season's end is not to be seen yet.
+	phase?: LiveGate["phase"];
+	// The last news story from before each one's result (liveEventCutoffs).
+	eventCutoffs?: ReadonlyMap<number, number>;
 }): LiveShown => {
 	const hiddenGids = new Set(games.map((game) => game.gid));
 	const hides = (gid: number | undefined) =>
@@ -454,7 +518,7 @@ export const buildLiveShown = ({
 		return tipOffInjury(first.box);
 	};
 
-	const player: LiveShown["player"] = (p) => {
+	const playerFromGames: LiveShown["player"] = (p) => {
 		const sides = playerSides.get(p.pid);
 		if (!sides) {
 			return p;
@@ -664,6 +728,7 @@ export const buildLiveShown = ({
 	const gate = {
 		hidden: hiddenGids,
 		games: new Map(games.map((game) => [game.gid, game])),
+		phase,
 	};
 	const events: LiveShown["events"] = (list) => {
 		// The newest story of each injury picked up in one (its text names it;
@@ -690,11 +755,32 @@ export const buildLiveShown = ({
 		return list.filter(
 			(event) =>
 				!(event.eid !== undefined && injuryEids.has(event.eid)) &&
-				!eventGivesAwayLiveGame(event, gate),
+				!eventGivesAwayLiveGame(event, gate, eventCutoffs),
 		);
 	};
 
-	return { player, teamSeason, teamStats, headToHead, series, events, hides };
+	// The season's end, while it is held (see phase above): its awards not
+	// given yet, and a player who retired at it still on the team he finished
+	// the season with.
+	const seasonEnded = phase === PHASE.PLAYOFFS;
+	const player: LiveShown["player"] = (p) => {
+		const shown = playerFromGames(p);
+		if (!seasonEnded) {
+			return shown;
+		}
+		return beforeSeasonEnd(shown, season);
+	};
+
+	return {
+		player,
+		teamSeason,
+		teamStats,
+		headToHead,
+		series,
+		events,
+		hides,
+		seasonEnd: seasonEnded,
+	};
 };
 
 // undefined when no game is being held back here: pages pass it on as is.
@@ -720,6 +806,8 @@ export const getLiveShown = async (): Promise<LiveShown | undefined> => {
 			playoffSeries: [...gate.games.values()].some((game) => game.playoffs)
 				? await idb.cache.playoffSeries.get(season)
 				: undefined,
+			phase: gate.phase,
+			eventCutoffs: await liveEventCutoffs(gate),
 		});
 	} catch (error) {
 		console.error("Live game shown numbers failed", error);

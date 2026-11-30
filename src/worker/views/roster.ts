@@ -1,6 +1,6 @@
 import { teamCapStatus } from "../core/realisticFrontOffice/capSheet.ts";
 import { confByCid } from "../../common/confs.ts";
-import { PHASE, POSITIONS } from "../../common/constants.ts";
+import { PHASE, PLAYER, POSITIONS } from "../../common/constants.ts";
 import { finances, player, season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import {
@@ -34,6 +34,7 @@ import { posValue } from "../core/player/pos.basketball.ts";
 import { getMoreTeamInfo } from "./rosterMoreInfo.ts";
 import { canExtend } from "../core/realisticFrontOffice/extensions.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { LiveShown } from "../../common/types.ts";
 
 const processInputs = (params: RouteParams<"roster">) => {
@@ -192,6 +193,8 @@ export default defineView({
 			// A game still being played live on somebody's screen isn't in the
 			// record, stats or injuries shown yet.
 			const liveShown = await getLiveShown();
+			// (The phase as shown - see util/liveGameGate.ts.)
+			const phaseShown = await getPhaseShown();
 
 			const stats = bySport({
 				baseball: ["gp", "keyStats", "war"],
@@ -303,10 +306,25 @@ export default defineView({
 
 			if (inputs.season === g.get("season")) {
 				// Show players currently on the roster
-				const playersAll = await idb.cache.players.indexGetAll(
+				let playersAll = await idb.cache.players.indexGetAll(
 					"playersByTid",
 					inputs.tid,
 				);
+				// (And one who retired at the season's end, while the game whose
+				// tip-off ended it is still being played live: still here - see
+				// liveGameShown.ts.)
+				if (liveShown?.seasonEnd) {
+					const retired = (
+						await idb.merged.players.getAll({
+							activeSeason: inputs.season,
+							statsTid: inputs.tid,
+						})
+					)
+						.filter((p) => p.tid === PLAYER.RETIRED)
+						.map((p) => liveShown.player(p))
+						.filter((p) => p.tid === inputs.tid);
+					playersAll = [...playersAll, ...retired];
+				}
 				if (showRelease) {
 					extendable = playersAll.filter((p) => canExtend(p)).map((p) => p.pid);
 				}
@@ -351,13 +369,13 @@ export default defineView({
 					// Can always release player, even if below the minimum roster limit, cause why not. Except in the playoffs.
 					if (
 						inputs.tid === g.get("userTid") &&
-						(g.get("phase") !== PHASE.PLAYOFFS ||
-							(g.get("phase") === PHASE.PLAYOFFS &&
+						(phaseShown !== PHASE.PLAYOFFS ||
+							(phaseShown === PHASE.PLAYOFFS &&
 								players.length > g.get("minRosterSize"))) &&
 						!g.get("gameOver") &&
 						!g.get("otherTeamsWantToHire") &&
-						g.get("phase") !== PHASE.FANTASY_DRAFT &&
-						g.get("phase") !== PHASE.EXPANSION_DRAFT
+						phaseShown !== PHASE.FANTASY_DRAFT &&
+						phaseShown !== PHASE.EXPANSION_DRAFT
 					) {
 						p.canRelease = true;
 					} else {
@@ -412,8 +430,7 @@ export default defineView({
 			}
 
 			const playoffsOvr =
-				(g.get("phase") === PHASE.PLAYOFFS &&
-					g.get("season") === inputs.season) ||
+				(phaseShown === PHASE.PLAYOFFS && g.get("season") === inputs.season) ||
 				inputs.playoffs === "playoffs";
 
 			const { gb, playoffsByConf, rank, usePts } = await getStandingsInfo(

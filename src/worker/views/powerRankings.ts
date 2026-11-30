@@ -26,6 +26,7 @@ import { getTeamOvrOverride } from "../util/delayedTeamOvrs.ts";
 import { PHASE } from "../../common/constants.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validatePlayoffs, validateSeason } from "../util/processInputs.ts";
+import { phaseShownNow } from "../util/liveGameGate.ts";
 
 // How the ranking splits between what a team has DONE and what its roster
 // looks like. Performance reaches its full share after this many games, and
@@ -44,7 +45,8 @@ const processInputs = (params: RouteParams<"powerRankings">) => {
 	return {
 		playoffs: validatePlayoffs(
 			params.playoffs,
-			g.get("phase") === PHASE.PLAYOFFS ? "playoffs" : "regularSeason",
+			// (The phase as shown - see util/liveGameGate.ts.)
+			phaseShownNow() === PHASE.PLAYOFFS ? "playoffs" : "regularSeason",
 		),
 		season: validateSeason(params.season),
 	};

@@ -1,3 +1,4 @@
+import { PHASE } from "../../../common/constants.ts";
 import { combinedDecimalOdds, marketGid } from "../../../common/sportsbook.ts";
 import type { SportsbookBet } from "../../../common/types.ts";
 import type { LiveGate } from "../../util/liveGameGate.ts";
@@ -49,6 +50,39 @@ const onHiddenGame = (
 	return gid !== undefined && hidden.has(gid);
 };
 
+// Futures graded at the end of the regular season (its standings), and at the
+// end of the playoffs (the title, the conferences, the awards) - see
+// regularSeasonDone/playoffsDone in bets.ts.
+const REGULAR_SEASON_FUTURES = new Set(["winTotal", "div"]);
+const SEASON_END_FUTURES = new Set([
+	"champion",
+	"conf",
+	"award",
+	"allLeagueTeam",
+	"allDefensiveTeam",
+	"allRookieTeam",
+]);
+
+// A futures bet graded at the end the phase shown is held back from (LiveGate's
+// phase: a live game's tip-off ended the regular season, or the season).
+export type HeldPhase = { phase: number; season: number };
+const gradedByHeldEnd = (
+	market: SportsbookBet["market"],
+	held: HeldPhase | undefined,
+) => {
+	if (!held || !("season" in market) || market.season !== held.season) {
+		return false;
+	}
+	if (held.phase === PHASE.PLAYOFFS) {
+		return SEASON_END_FUTURES.has(market.type);
+	}
+	return (
+		held.phase < PHASE.PLAYOFFS &&
+		(REGULAR_SEASON_FUTURES.has(market.type) ||
+			SEASON_END_FUTURES.has(market.type))
+	);
+};
+
 // What a settled bet put back in the wallet (settleBets).
 const credited = (bet: SportsbookBet) =>
 	bet.result === "won"
@@ -74,21 +108,25 @@ const reopen = (bet: SportsbookBet): SportsbookBet => {
 // The wallet as it stood before the games still being played live: a bet
 // graded on one of them back among the open ones, and what it paid back off
 // the balance. A parlay already sunk by a leg in a game that is over stays
-// lost - only the live game's leg goes back to undecided.
+// lost - only the live game's leg goes back to undecided. And with `held`, the
+// futures its tip-off settled by ending the regular season or the season.
 export const walletBeforeLiveGames = <W extends Wallet>(
 	wallet: W,
 	hidden: ReadonlySet<number>,
+	held?: HeldPhase,
 ): W => {
 	if (hidden.size === 0) {
 		return wallet;
 	}
+	const onLive = (market: SportsbookBet["market"]) =>
+		onHiddenGame(market, hidden) || gradedByHeldEnd(market, held);
 	let balance = wallet.balance;
 	const reopened: SportsbookBet[] = [];
 	const history: SportsbookBet[] = [];
 	for (const bet of wallet.history) {
 		const legs = bet.legs && bet.legs.length > 0 ? bet.legs : undefined;
 		if (!legs) {
-			if (onHiddenGame(bet.market, hidden)) {
+			if (onLive(bet.market)) {
 				balance -= credited(bet);
 				reopened.push(reopen(bet));
 			} else {
@@ -96,7 +134,7 @@ export const walletBeforeLiveGames = <W extends Wallet>(
 			}
 			continue;
 		}
-		const live = legs.map((leg) => onHiddenGame(leg.market, hidden));
+		const live = legs.map((leg) => onLive(leg.market));
 		if (!live.includes(true)) {
 			history.push(bet);
 			continue;

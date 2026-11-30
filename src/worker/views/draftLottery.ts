@@ -1,3 +1,4 @@
+import { getPhaseShown } from "../util/liveGameGate.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { PHASE, NO_LOTTERY_DRAFT_TYPES } from "../../common/constants.ts";
 import { draft, team } from "../core/index.ts";
@@ -134,6 +135,9 @@ export default defineView({
 			// screen isn't in them yet.)
 			const liveShown =
 				season === g.get("season") ? await getLiveShown() : undefined;
+			// (The phase as shown: before the lottery while the game whose
+			// tip-off ended the season is still being played live.)
+			const phase = await getPhaseShown();
 
 			const seasonDraftPicks = await idb.cache.draftPicks.indexGetAll(
 				"draftPicksBySeason",
@@ -185,13 +189,13 @@ export default defineView({
 			// View completed draft lottery
 			if (
 				season < g.get("season") ||
-				(season === g.get("season") && g.get("phase") >= PHASE.DRAFT_LOTTERY)
+				(season === g.get("season") && phase >= PHASE.DRAFT_LOTTERY)
 			) {
 				const draftLotteryResult =
 					await idb.merged.draftLotteryResults.get(season);
 
 				let draftPicks;
-				if (season === g.get("season") && g.get("phase") === PHASE.DRAFT) {
+				if (season === g.get("season") && phase === PHASE.DRAFT) {
 					// Draft is in progress, so show upcoming picks as well as made picks
 					const drafted = (
 						await idb.cache.players.indexGetAll("playersByTid", [0, Infinity])
@@ -213,8 +217,8 @@ export default defineView({
 					);
 				}
 
-				// If season === g.get("season") && g.get("phase") === PHASE.DRAFT_LOTTERY, this will be undefined if the lottery is not done yet
-				if (draftLotteryResult || g.get("phase") > PHASE.DRAFT_LOTTERY) {
+				// If season === g.get("season") && phase === PHASE.DRAFT_LOTTERY, this will be undefined if the lottery is not done yet
+				if (draftLotteryResult || phase > PHASE.DRAFT_LOTTERY) {
 					let draftType: DraftLotteryResult["draftType"] | undefined;
 					let rigged: GameAttributesLeague["riggedLottery"];
 
@@ -309,7 +313,7 @@ export default defineView({
 			}
 
 			const type =
-				season === g.get("season") && g.get("phase") === PHASE.DRAFT_LOTTERY
+				season === g.get("season") && phase === PHASE.DRAFT_LOTTERY
 					? "readyToRun"
 					: "projected";
 

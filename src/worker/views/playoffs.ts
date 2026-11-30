@@ -1,3 +1,4 @@
+import { PHASE } from "../../common/constants.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { confByCid, type ConfIdentity } from "../../common/confs.ts";
 import { season, team } from "../core/index.ts";
@@ -12,7 +13,11 @@ import {
 	orderTeams,
 } from "../util/orderTeams.ts";
 import { validateSeasonOnly } from "../util/processInputs.ts";
-import { getLiveGate, unplaySeries } from "../util/liveGameGate.ts";
+import {
+	getLiveGate,
+	unplayPlayIns,
+	unplaySeries,
+} from "../util/liveGameGate.ts";
 
 type TeamToEdit = {
 	tid: number;
@@ -65,19 +70,28 @@ export default defineView({
 			let series: PlayoffSeries["series"];
 			let playIns: PlayoffSeries["playIns"];
 
-			const playoffSeries = await idb.merged.playoffSeries.get(inputs.season);
+			const gate =
+				inputs.season === g.get("season") ? await getLiveGate() : undefined;
+			// (Not drawn up yet while the regular season's last game, whose
+			// tip-off drew it up, is still being played live.)
+			const playoffSeries =
+				gate?.phase !== undefined && gate.phase < PHASE.PLAYOFFS
+					? undefined
+					: await idb.merged.playoffSeries.get(inputs.season);
 
 			if (playoffSeries) {
 				series = playoffSeries.series;
+				playIns = playoffSeries.playIns;
 				// (A game still being played live hasn't happened yet here -
 				// see liveGameGate.ts.)
-				if (inputs.season === g.get("season")) {
-					const gate = await getLiveGate();
-					if (gate.games.size > 0) {
-						series = unplaySeries(series, gate.games.values());
+				if (gate && gate.games.size > 0) {
+					series = unplaySeries(series, gate.games.values());
+					const before = unplayPlayIns(series[0], playIns, gate.games.values());
+					if (before.firstRound && before.firstRound !== series[0]) {
+						series = [before.firstRound, ...series.slice(1)];
 					}
+					playIns = before.playIns as typeof playIns;
 				}
-				playIns = playoffSeries.playIns;
 				finalMatchups = true;
 			} else {
 				let result;

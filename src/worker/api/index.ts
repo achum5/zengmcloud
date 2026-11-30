@@ -5850,7 +5850,7 @@ const cancelExpansionDraft = async () => {
 		phase: g.get("nextPhase"),
 		nextPhase: undefined,
 	});
-	updatePhase();
+	await updatePhase();
 	await updatePlayMenu();
 };
 
