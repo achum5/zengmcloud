@@ -3,5 +3,7 @@
 	"framework": null,
 	"buildCommand": "pnpm build",
 	"outputDirectory": "build",
-	"rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
+	"rewrites": [
+		{ "source": "/((?!api/|_vercel/).*)", "destination": "/index.html" }
+	]
 }

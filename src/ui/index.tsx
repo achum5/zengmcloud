@@ -27,6 +27,7 @@ import { unregisterServiceWorkers } from "./util/unregisterServiceWorkers.ts";
 import { safeLocalStorage } from "./util/safeLocalStorage.ts";
 import { showNotification } from "./util/showNotification.ts";
 import { toWorker } from "./util/toWorker.ts";
+import { trackVercelPageview } from "./util/vercelAnalytics.ts";
 import { installTranslationResilience } from "translation-resilience";
 
 // Browser translation (like Google Translate) modifies the DOM in ways that crash React or prevent text from updating, so this repairs the DOM when that happens. Breadcrumbs make it clear in Bugsnag when an error happened on a translated page. Only log each message once, since some can happen many times and would push other breadcrumbs out.
@@ -218,6 +219,10 @@ const setupRoutes = async () => {
 			} else if (!context.state.noTrack) {
 				// If this is not an error page, initialize ads. init() will do nothing if it's already initialized
 				void ads.init();
+			}
+
+			if (!context.state.noTrack) {
+				trackVercelPageview(context.path, context.params);
 			}
 
 			if (!context.state.noTrack && window.enableLogging) {
