@@ -5,7 +5,8 @@ import { possessionSimHere } from "./possession/setting.ts";
 import { logLine } from "./runLog.ts";
 import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
-import { floorHere } from "./floor/setting.ts";
+import { floorHere, learnedHere } from "./floor/setting.ts";
+import { withNetsAsked } from "./learned/load.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
 
@@ -22,7 +23,9 @@ export const spawnCourtWorker = () =>
 	);
 
 const staged: Stager<StageInput, Staged> = makeStager({
-	compile: withMovesAsked((input) => withSpots(compileStaged(input))),
+	compile: withNetsAsked(
+		withMovesAsked((input) => withSpots(compileStaged(input))),
+	),
 	spawn: spawnCourtWorker,
 	what: "court",
 });
@@ -91,6 +94,7 @@ const keyOf = (input: CourtInput) =>
 		input.step ?? null,
 		input.possession ?? null,
 		input.floor ? 1 : 0,
+		input.learned ? 1 : 0,
 		// (Not how it is paced: the same game kept, paced either way.)
 		input.moves ? 1 : 0,
 		input.players,
@@ -265,6 +269,7 @@ export const stageCourt = (
 		step: input.step ?? stepHere(),
 		possession: input.possession ?? possessionSimHere(),
 		floor: input.floor ?? floorHere(),
+		learned: input.learned ?? learnedHere(),
 		// (The lab-captured bodies are gone from the game: only a test asks
 		// for them.)
 		moves: input.moves ?? false,

@@ -1,0 +1,293 @@
+// THE LEARNED ENGINE IN THE GAME (see README.md): a shot's half-court
+// possession played by the engine from where the director has the ten as it
+// begins - the last 2 s of how each got there, who has it, the shot clock -
+// to the game's word: the same man lets it go on the tick, from the spot
+// the game has, off the same man's pass. Laid out as the floor lays its
+// frames (floor/floor.ts's TapeFrame), so the floor's splice puts it in.
+
+import type { CourtPlayer, CourtTimeline } from "../director.ts";
+import { floorSpotOf } from "../evaluate.ts";
+import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
+import type { TapeFrame } from "../floor/floor.ts";
+import type { ShotWindow } from "../floor/inGame.ts";
+import {
+	type LearnedFrame,
+	type LearnedResult,
+	type LearnedStart,
+	playLearned,
+} from "./engine.ts";
+import type { Nets } from "./nets.ts";
+
+// Tries at it (another draw each) before the director keeps his.
+const TRIES = 3;
+// Let go no farther than this from where the game has it (feet).
+const SPOT_OFF = 2;
+// The engine's frames are a tenth apart; the floor's half that.
+const FRAME = 100;
+const HALF = 50;
+
+// Where he plays, as the tracking had it (0 a guard, 2 a center).
+const poscOf = (pos: string | undefined): number => {
+	switch (pos) {
+		case "PG":
+		case "SG":
+		case "G":
+			return 0;
+		case "GF":
+			return 0.5;
+		case "PF":
+			return 1.25;
+		case "FC":
+			return 1.5;
+		case "C":
+			return 2;
+		default:
+			return 1;
+	}
+};
+
+// The engine plays toward the rim at x 5.25: the far end turned round.
+const framer = (team: Side) => {
+	const flip = rimX(team) > COURT_W / 2;
+	return (p: Pt): [number, number] =>
+		flip ? [COURT_W - p.x, COURT_H - p.y] : [p.x, p.y];
+};
+
+// The shot clock as it begins, as near as the timeline says: from when the
+// ball last came to this team - and never shorter than the time to the shot.
+const shotClockAt = (
+	tl: CourtTimeline,
+	team: Side,
+	t: number,
+	toShot: number,
+): number => {
+	let from = t;
+	let was: Side | undefined;
+	for (const [at, s] of tl.poss) {
+		if (at > t) {
+			break;
+		}
+		if (s === team && was !== team) {
+			from = at;
+		}
+		was = s;
+	}
+	return Math.max(toShot + 0.5, Math.min(24, 24 - (t - from) / 1000));
+};
+
+// What his legs and hands are doing, in the floor's words (see inGame.ts's
+// animOf): the man with it dribbling or holding it, a screen set, a
+// defender on his man or helping off him, anybody going flat out running.
+const wordsOf = (frames: LearnedFrame[], off: boolean[]): string[][] => {
+	const n = frames.length;
+	const pace = (f: number, m: number) => {
+		const a = frames[Math.max(0, f - 1)]!.xy;
+		const b = frames[Math.min(n - 1, f + 1)]!.xy;
+		const dt = (Math.min(n - 1, f + 1) - Math.max(0, f - 1)) / 10;
+		return dt > 0
+			? Math.hypot(b[2 * m]! - a[2 * m]!, b[2 * m + 1]! - a[2 * m + 1]!) / dt
+			: 0;
+	};
+	const dist = (f: number, a: number, b: number) => {
+		const xy = frames[f]!.xy;
+		return Math.hypot(xy[2 * a]! - xy[2 * b]!, xy[2 * a + 1]! - xy[2 * b + 1]!);
+	};
+	const O = off.flatMap((x, i) => (x ? [i] : []));
+	const D = off.flatMap((x, i) => (x ? [] : [i]));
+	// (A screen: stood within 3.5 ft of the man guarding a mate, that mate
+	// within 10 ft of him, for 0.3 s and on.)
+	const screening = frames.map(() => new Uint8Array(10));
+	const run = new Int16Array(10);
+	for (let f = 0; f < n; f++) {
+		for (const s of O) {
+			let on = false;
+			if (frames[f]!.holder !== s && pace(f, s) < 2) {
+				for (const u of O) {
+					if (u === s) {
+						continue;
+					}
+					let g = D[0]!;
+					for (const d of D) {
+						if (dist(f, u, d) < dist(f, u, g)) {
+							g = d;
+						}
+					}
+					if (
+						dist(f, u, g) <= 10 &&
+						dist(f, s, g) < 3.5 &&
+						dist(f, s, u) > 2.5
+					) {
+						on = true;
+						break;
+					}
+				}
+			}
+			run[s] = on ? run[s]! + 1 : 0;
+			if (run[s]! >= 3) {
+				for (let k = f - run[s]! + 1; k <= f; k++) {
+					screening[k]![s] = 1;
+				}
+			}
+		}
+	}
+	// (Caught and still: held, a beat; on the move, or after it, bounced
+	// till he lets it go. The man it starts with is already dribbling.)
+	let had = frames[0]?.holder ?? -1;
+	let since = 0;
+	let bounced = true;
+	return frames.map((fr, f) => {
+		if (fr.holder !== had) {
+			had = fr.holder;
+			since = f;
+			bounced = false;
+		}
+		return off.map((o, m) => {
+			const v = pace(f, m);
+			if (o) {
+				if (fr.holder === m) {
+					bounced ||= f - since >= 6 || v >= 3;
+					return bounced ? "dribble" : "hold";
+				}
+				return screening[f]![m] ? "screen" : v > 9 ? "run" : "walk";
+			}
+			if (v > 9) {
+				return "run";
+			}
+			const mu = fr.mu[m]!;
+			return dist(f, m, mu) < 8 ? "slide" : "help";
+		});
+	});
+};
+
+// The window's start put on the tenth before the shot, so the engine's
+// frames fall on it.
+export const learnedTa = (win: ShotWindow): number =>
+	win.release - Math.floor((win.release - win.ta) / FRAME) * FRAME;
+
+// The floor's frames for the window - from learnedTa(win) to the shot, t
+// from then - or none if the engine could not get there.
+export const learnedFrames = (
+	N: Nets,
+	tl: CourtTimeline,
+	players: readonly CourtPlayer[],
+	win: ShotWindow,
+	ten: Map<number, { team: Side; at: Pt }>,
+	holderPid: number,
+	seed: number,
+): TapeFrame[] | undefined => {
+	const ta = learnedTa(win);
+	const n = Math.round((win.release - ta) / FRAME);
+	const toE = framer(win.team);
+	const pids = [...ten.keys()];
+	const idx = new Map(pids.map((p, i) => [p, i]));
+	const pos = new Map(players.map((p) => [p.pid, p.pos]));
+	const holder = idx.get(holderPid);
+	const shooter = idx.get(win.shooter);
+	if (holder === undefined || shooter === undefined) {
+		return undefined;
+	}
+	const men: LearnedStart["men"] = pids.map((pid) => ({
+		pid,
+		off: ten.get(pid)!.team === win.team,
+		posc: poscOf(pos.get(pid)),
+	}));
+	if (!men[holder]!.off || !men[shooter]!.off) {
+		return undefined;
+	}
+	// (How each got there: where the director had him each tenth of the 2 s
+	// before - or, where he has none, the nearest he has.)
+	const hist: [number, number][][] = [];
+	for (let k = 0; k <= 20; k++) {
+		hist.push(
+			pids.map((pid, m) => {
+				const tr = tl.tracks.get(pid);
+				const p = tr ? floorSpotOf(tr, ta - k * FRAME) : undefined;
+				return p ? toE(p) : (hist[k - 1]?.[m] ?? toE(ten.get(pid)!.at));
+			}),
+		);
+	}
+	const start: LearnedStart = {
+		men,
+		hist,
+		holder,
+		sc: shotClockAt(tl, win.team, ta, n / 10),
+	};
+	const ast = win.ast === undefined ? -1 : (idx.get(win.ast) ?? -1);
+	const result: LearnedResult = {
+		shooter,
+		ast: ast >= 0 && men[ast]!.off ? ast : -1,
+		kind: win.kind,
+		t: n / 10,
+		spot: toE(win.at),
+	};
+	let got: LearnedFrame[] | undefined;
+	for (let k = 0; k < TRIES && !got; k++) {
+		const g = playLearned(N, start, result, seed * 7 + k);
+		if (
+			g.endHolder === shooter &&
+			g.shotMiss <= SPOT_OFF &&
+			g.frames.length === n + 1
+		) {
+			got = g.frames;
+		}
+	}
+	if (!got) {
+		return undefined;
+	}
+	// Back to the court, every half tenth: between two of the engine's
+	// frames, the curve through the four about them.
+	const sgn = rimX(win.team) > COURT_W / 2 ? -1 : 1;
+	const back = (x: number, y: number): [number, number] =>
+		sgn < 0 ? [COURT_W - x, COURT_H - y] : [x, y];
+	const words = wordsOf(
+		got,
+		men.map((m) => m.off),
+	);
+	const at = (f: number, m: number, c: 0 | 1) =>
+		got[Math.max(0, Math.min(n, f))]!.xy[2 * m + c]!;
+	const mid = (f: number, m: number, c: 0 | 1) =>
+		(-at(f - 1, m, c) +
+			9 * at(f, m, c) +
+			9 * at(f + 1, m, c) -
+			at(f + 2, m, c)) /
+		16;
+	const out: TapeFrame[] = [];
+	for (let f = 0; f <= n; f++) {
+		for (const h of f < n ? [0, 1] : [0]) {
+			const fr = got[f]!;
+			const p: TapeFrame["p"] = pids.map((pid, m) => {
+				const x = h ? mid(f, m, 0) : at(f, m, 0);
+				const y = h ? mid(f, m, 1) : at(f, m, 1);
+				const [gx, gy] = back(x, y);
+				const dx = at(f + 1, m, 0) - at(f - 1, m, 0);
+				const dy = at(f + 1, m, 1) - at(f - 1, m, 1);
+				return [
+					pid,
+					Math.round(gx * 100) / 100,
+					Math.round(gy * 100) / 100,
+					Math.round(Math.atan2(sgn * dy, sgn * dx) * 100) / 100,
+					words[f]![m]!,
+					1,
+				];
+			});
+			const b = fr.ball;
+			const nb = got[Math.min(n, f + 1)]!.ball;
+			const [bx, by] = back(
+				h ? (b[0] + nb[0]) / 2 : b[0],
+				h ? (b[1] + nb[1]) / 2 : b[1],
+			);
+			out.push({
+				t: f * FRAME + h * HALF,
+				f: 1,
+				b: [
+					Math.round(bx * 100) / 100,
+					Math.round(by * 100) / 100,
+					Math.round((h ? (b[2] + nb[2]) / 2 : b[2]) * 100) / 100,
+					fr.holder >= 0 ? pids[fr.holder]! : -1,
+				],
+				p,
+			});
+		}
+	}
+	return out;
+};

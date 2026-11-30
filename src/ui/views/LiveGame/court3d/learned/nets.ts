@@ -1,0 +1,475 @@
+// THE LEARNED POSSESSION ENGINE'S NETS (see README.md). Three small nets,
+// every number in them fitted to NBA tracking (2015-16, 631 games), none set
+// by hand:
+//
+// - the mover: every man, every few tenths of a second, picks his next 0.4 s
+//   of movement (one of 1024 real moves, in his own frame) from what he sees;
+// - the planner: when a man catches the ball, who catches it next, when and
+//   where (or nobody: he keeps it and shoots);
+// - the formation: where the other offensive men will be at that next catch.
+//
+// The weights come as one float16 blob (engine.bin): a u32 length, a JSON
+// manifest naming each array and its shape, then the arrays.
+
+import { LIN_WASM } from "./lin.wasm.ts";
+
+export type Mat = {
+	w: Float32Array;
+	b: Float32Array;
+	nin: number;
+	nout: number;
+	// The sums done by the SIMD kernel, where the browser has one: the
+	// weights in its memory (w and b views of it), at these byte addresses.
+	k?: Kernel;
+	wo: number;
+	bo: number;
+};
+
+// The kernel (lin.wat): its memory, the sum, and room for x, out and the
+// rows not 0.
+type Kernel = {
+	lin: (...a: number[]) => void;
+	x: Float32Array;
+	out: Float32Array;
+	xo: number;
+	oo: number;
+	nzo: number;
+};
+const SCRATCH = 1024;
+
+export type Settings = {
+	lags: number[];
+	ahead: number;
+	oper: number;
+	dper: number;
+	tempO: number;
+	tempD: number;
+	vmax: number;
+	gsig: number;
+	flightA: number;
+	flightB: number;
+	minLast: number;
+	kmPlanner: number;
+	nbPlanner: number;
+	formGrid: [number, number, number];
+	formKernBins: number;
+};
+
+export type Nets = {
+	settings: Settings;
+	// (Each move: 4 points a tenth apart, ft, in the mover's frame - x the way
+	// he faces.)
+	vocab: Float32Array;
+	nVocab: number;
+	mover: Record<"e1" | "e2" | "t1" | "t2" | "t3" | "t4" | "out", Mat>;
+	planner: Record<
+		"c1" | "c2" | "m1" | "m2" | "pick" | "none" | "dt" | "l1" | "loc",
+		Mat
+	>;
+	form: Record<"c1" | "c2" | "h1" | "h2" | "h3" | "o", Mat>;
+	// (The formation's pull apart: by kind of man already laid - the catcher
+	// or shooter, the passer, another - and feet off, 0 to 12.)
+	kern: Float32Array;
+};
+
+const half = (h: number): number => {
+	const s = h & 0x8000 ? -1 : 1;
+	const e = (h >> 10) & 0x1f;
+	const f = h & 0x3ff;
+	if (e === 0) {
+		return s * 2 ** -14 * (f / 1024);
+	}
+	if (e === 31) {
+		return f ? Number.NaN : s * Infinity;
+	}
+	return s * 2 ** (e - 15) * (1 + f / 1024);
+};
+
+// The kernel's module, if this browser can run it (SIMD: phones since 2021,
+// Safari since 16.4); else the plain sum below, to the same bits.
+let wasmMod: WebAssembly.Module | null | undefined;
+const kernelModule = (): WebAssembly.Module | undefined => {
+	if (wasmMod === undefined) {
+		wasmMod = null;
+		try {
+			const bin = Uint8Array.from(atob(LIN_WASM), (c) => c.charCodeAt(0));
+			if (typeof WebAssembly === "object" && WebAssembly.validate(bin)) {
+				wasmMod = new WebAssembly.Module(bin);
+			}
+		} catch {
+			wasmMod = null;
+		}
+	}
+	return wasmMod ?? undefined;
+};
+
+export const parseNets = (
+	buf: ArrayBuffer,
+	opts: { simd?: boolean } = {},
+): Nets => {
+	const dv = new DataView(buf);
+	const n = dv.getUint32(0, true);
+	const man = JSON.parse(
+		new TextDecoder().decode(new Uint8Array(buf, 4, n)),
+	) as {
+		settings: Settings;
+		arrays: Record<string, { shape: number[]; offset: number }>;
+	};
+	const base = 4 + n;
+	const sizeOf = (name: string) => {
+		const m = man.arrays[name];
+		if (!m) {
+			throw new Error(`engine.bin: no ${name}`);
+		}
+		return m.shape.reduce((x, y) => x * y, 1);
+	};
+	const fill = (name: string, a: Float32Array) => {
+		const m = man.arrays[name]!;
+		for (let k = 0; k < a.length; k++) {
+			a[k] = half(dv.getUint16(base + m.offset + 2 * k, true));
+		}
+		return a;
+	};
+	const arr = (name: string): { a: Float32Array; shape: number[] } => ({
+		a: fill(name, new Float32Array(sizeOf(name))),
+		shape: man.arrays[name]!.shape,
+	});
+	// The weights of every layer, in the kernel's memory if there is one
+	// (each 16-byte aligned), else on their own.
+	const layerNames = Object.keys(man.arrays).filter(
+		(k) => /^[fmp]\.[\da-z]+\.[bw]$/.test(k) && k !== "f.kern.w",
+	);
+	const mod = opts.simd === false ? undefined : kernelModule();
+	let k: Kernel | undefined;
+	let mem: WebAssembly.Memory | undefined;
+	const at = new Map<string, number>();
+	if (mod) {
+		let o = 0;
+		for (const name of layerNames) {
+			at.set(name, o);
+			o += Math.ceil((sizeOf(name) * 4) / 16) * 16;
+		}
+		const xo = o;
+		const oo = xo + SCRATCH * 4;
+		const nzo = oo + SCRATCH * 4;
+		const total = nzo + SCRATCH * 4;
+		const inst = new WebAssembly.Instance(mod);
+		mem = inst.exports.mem as WebAssembly.Memory;
+		mem.grow(Math.ceil(total / 65536));
+		k = {
+			lin: inst.exports.lin as Kernel["lin"],
+			x: new Float32Array(mem.buffer, xo, SCRATCH),
+			out: new Float32Array(mem.buffer, oo, SCRATCH),
+			xo,
+			oo,
+			nzo,
+		};
+	}
+	const layer = (name: string): Float32Array => {
+		const o = at.get(name);
+		return fill(
+			name,
+			mem && o !== undefined
+				? new Float32Array(mem.buffer, o, sizeOf(name))
+				: new Float32Array(sizeOf(name)),
+		);
+	};
+	const mat = (pre: string, name: string): Mat => {
+		const w = `${pre}.${name}.w`;
+		const b = `${pre}.${name}.b`;
+		const shape = man.arrays[w]!.shape;
+		return {
+			w: layer(w),
+			b: layer(b),
+			nin: shape[0]!,
+			nout: shape[1]!,
+			...(k ? { k } : {}),
+			wo: at.get(w) ?? -1,
+			bo: at.get(b) ?? -1,
+		};
+	};
+	const mats = <K extends string>(pre: string, names: readonly K[]) =>
+		Object.fromEntries(names.map((k) => [k, mat(pre, k)])) as Record<K, Mat>;
+	const vocab = arr("vocab");
+	return {
+		settings: man.settings,
+		vocab: vocab.a,
+		nVocab: vocab.shape[0]!,
+		mover: mats("m", ["e1", "e2", "t1", "t2", "t3", "t4", "out"] as const),
+		planner: mats("p", [
+			"c1",
+			"c2",
+			"m1",
+			"m2",
+			"pick",
+			"none",
+			"dt",
+			"l1",
+			"loc",
+		] as const),
+		form: mats("f", ["c1", "c2", "h1", "h2", "h3", "o"] as const),
+		kern: arr("f.kern.w").a,
+	};
+};
+
+// y = x W + b (relu'd), x of length m.nin: in float32, every product and
+// sum rounded to it, the kernel's way (lin.wat) - by the kernel where the
+// browser has one, else here to the same bits. (Only the rows of x that are
+// not 0 - after a relu, about half - four at a time.)
+const fr = Math.fround;
+const xs = new Float32Array(SCRATCH);
+const nz = new Int32Array(SCRATCH);
+export const lin = (
+	x: ArrayLike<number>,
+	m: Mat,
+	relu: boolean,
+	out = new Float32Array(m.nout),
+): Float32Array => {
+	const { w, b, nin, nout, k: K } = m;
+	if (K) {
+		K.x.set(x);
+		K.lin(m.wo, m.bo, nin, nout, K.xo, K.oo, K.nzo, relu ? 1 : 0);
+		out.set(K.out.subarray(0, nout));
+		return out;
+	}
+	for (let i = 0; i < nin; i++) {
+		xs[i] = x[i]!;
+	}
+	let k = 0;
+	for (let i = 0; i < nin; i++) {
+		if (xs[i] !== 0) {
+			nz[k++] = i;
+		}
+	}
+	out.set(b);
+	let q = 0;
+	for (; q + 3 < k; q += 4) {
+		const i0 = nz[q]!;
+		const i1 = nz[q + 1]!;
+		const i2 = nz[q + 2]!;
+		const i3 = nz[q + 3]!;
+		const x0 = xs[i0]!;
+		const x1 = xs[i1]!;
+		const x2 = xs[i2]!;
+		const x3 = xs[i3]!;
+		const r0 = i0 * nout;
+		const r1 = i1 * nout;
+		const r2 = i2 * nout;
+		const r3 = i3 * nout;
+		for (let j = 0; j < nout; j++) {
+			out[j]! += fr(
+				fr(
+					fr(fr(x0 * w[r0 + j]!) + fr(x1 * w[r1 + j]!)) + fr(x2 * w[r2 + j]!),
+				) + fr(x3 * w[r3 + j]!),
+			);
+		}
+	}
+	for (; q < k; q++) {
+		const i = nz[q]!;
+		const xi = xs[i]!;
+		const r = i * nout;
+		for (let j = 0; j < nout; j++) {
+			out[j]! += fr(xi * w[r + j]!);
+		}
+	}
+	if (relu) {
+		for (let j = 0; j < nout; j++) {
+			if (out[j]! < 0) {
+				out[j] = 0;
+			}
+		}
+	}
+	return out;
+};
+
+// x + relu(x W + b): the trunk's residual layers.
+const res = (x: Float32Array, m: Mat): Float32Array => {
+	const y = lin(x, m, true);
+	for (let j = 0; j < y.length; j++) {
+		y[j]! += x[j]!;
+	}
+	return y;
+};
+
+const cat = (...xs: ArrayLike<number>[]): Float32Array => {
+	const out = new Float32Array(xs.reduce((s, x) => s + x.length, 0));
+	let o = 0;
+	for (const x of xs) {
+		out.set(x, o);
+		o += x.length;
+	}
+	return out;
+};
+
+// The mover: his own features `me`, and the other nine (`ent`, nine rows of
+// `ne`; `same` 1 for a teammate) -> a score for each of the moves.
+export const moverLogits = (
+	N: Nets,
+	me: Float32Array,
+	ent: Float32Array,
+	same: ArrayLike<number>,
+): Float32Array => {
+	const P = N.mover;
+	const ne = P.e1.nin;
+	const we = P.e1.nout;
+	const pool = new Float32Array(4 * we);
+	// (Sums and maxes, mates and opponents apart.)
+	const mx = [new Float32Array(we).fill(-1e9), new Float32Array(we).fill(-1e9)];
+	const any = [false, false];
+	for (let k = 0; k < same.length; k++) {
+		const e1 = lin(ent.subarray(k * ne, (k + 1) * ne), P.e1, true);
+		const e2 = lin(e1, P.e2, true);
+		const g = same[k]! > 0.5 ? 0 : 1;
+		any[g] = true;
+		const off = g * 2 * we;
+		for (let j = 0; j < we; j++) {
+			pool[off + j]! += e2[j]!;
+			if (e2[j]! > mx[g]![j]!) {
+				mx[g]![j] = e2[j]!;
+			}
+		}
+	}
+	for (const g of [0, 1]) {
+		// (As the net was taught: the max over nobody is -1000, times 0 = 0
+		// for the others plus their own value; with nobody it reads -1000.)
+		pool.set(
+			any[g] ? mx[g]! : new Float32Array(we).fill(-1000),
+			g * 2 * we + we,
+		);
+	}
+	let x = lin(cat(me, pool), P.t1, true);
+	x = res(x, P.t2);
+	x = res(x, P.t3);
+	x = res(x, P.t4);
+	return lin(x, P.out, false);
+};
+
+// The planner: context (`ctx`) and the four mates (`per`, four rows) -> the
+// pick scores (four mates, then nobody), each mate's catch-time scores, and
+// each mate's state for the where-head.
+export const plannerApply = (
+	N: Nets,
+	ctx: Float32Array,
+	per: Float32Array,
+): { pick: Float32Array; dt: Float32Array[]; m: Float32Array[] } => {
+	const P = N.planner;
+	let c = lin(ctx, P.c1, true);
+	c = res(c, P.c2);
+	const F = P.m1.nin - c.length;
+	const pick = new Float32Array(5);
+	const dt: Float32Array[] = [];
+	const ms: Float32Array[] = [];
+	for (let k = 0; k < 4; k++) {
+		let m = lin(cat(per.subarray(k * F, (k + 1) * F), c), P.m1, true);
+		m = res(m, P.m2);
+		pick[k] = lin(m, P.pick, false)[0]!;
+		dt.push(lin(m, P.dt, false));
+		ms.push(m);
+	}
+	pick[4] = lin(c, P.none, false)[0]!;
+	return { pick, dt, m: ms };
+};
+
+// Where the picked mate catches it: a mixture (weights, means and log
+// spreads, of the move from where he is, in tens of feet).
+export const plannerWhere = (
+	N: Nets,
+	m: Float32Array,
+	dt: number,
+): { lw: Float32Array; mu: Float32Array; ls: Float32Array } => {
+	const P = N.planner;
+	const x = lin(cat(m, [dt / 5]), P.l1, true);
+	const o = lin(x, P.loc, false);
+	const K = N.settings.kmPlanner;
+	const lw = new Float32Array(K);
+	const mu = new Float32Array(2 * K);
+	const ls = new Float32Array(2 * K);
+	for (let k = 0; k < K; k++) {
+		lw[k] = o[5 * k]!;
+		mu[2 * k] = o[5 * k + 1]!;
+		mu[2 * k + 1] = o[5 * k + 2]!;
+		ls[2 * k] = Math.min(2, Math.max(-4, o[5 * k + 3]!));
+		ls[2 * k + 1] = Math.min(2, Math.max(-4, o[5 * k + 4]!));
+	}
+	return { lw, mu, ls };
+};
+
+// The formation: one more man laid (slot j: 0 the man with the ball, 1-4 his
+// mates in planner order), seeing the ones already laid -> a score for each
+// 2 ft cell of the half court (x then y).
+export const formLogits = (
+	N: Nets,
+	ctx: Float32Array,
+	per: Float32Array,
+	pos0: Float32Array,
+	vel0: Float32Array,
+	dt: number,
+	endk: Float32Array,
+	placed: ArrayLike<number>,
+	j: number,
+	pre: number,
+): Float32Array => {
+	const P = N.form;
+	let c = lin(ctx, P.c1, true);
+	c = res(c, P.c2);
+	const F = per.length / 4;
+	const nrmX = (x: number) => x / 47;
+	const nrmY = (y: number) => (y - 25) / 25;
+	const xin: number[] = [...c];
+	for (let s = 0; s < 5; s++) {
+		xin.push(s === j ? 1 : 0);
+	}
+	for (let f = 0; f < F; f++) {
+		xin.push(j > 0 ? per[(j - 1) * F + f]! : 0);
+	}
+	const mx = pos0[2 * j]!;
+	const my = pos0[2 * j + 1]!;
+	xin.push(
+		nrmX(mx),
+		nrmY(my),
+		vel0[2 * j]! / 20,
+		vel0[2 * j + 1]! / 20,
+		Math.min(dt, 24) / 5,
+	);
+	for (let s = 0; s < 5; s++) {
+		xin.push(nrmX(pos0[2 * s]!), nrmY(pos0[2 * s + 1]!));
+	}
+	for (let s = 0; s < 5; s++) {
+		xin.push(
+			nrmX(endk[2 * s]!) * placed[s]!,
+			nrmY(endk[2 * s + 1]!) * placed[s]!,
+		);
+	}
+	for (let s = 0; s < 5; s++) {
+		xin.push(placed[s]!);
+	}
+	for (let s = 0; s < 5; s++) {
+		xin.push(
+			((endk[2 * s]! - mx) / 30) * placed[s]!,
+			((endk[2 * s + 1]! - my) / 30) * placed[s]!,
+		);
+	}
+	let x = lin(xin, P.h1, true);
+	x = res(x, P.h2);
+	x = res(x, P.h3);
+	const lg = lin(x, P.o, false);
+	const [nx, ny, gw] = N.settings.formGrid;
+	const KB = N.settings.formKernBins;
+	for (let s = 0; s < 5; s++) {
+		if (!placed[s]) {
+			continue;
+		}
+		const kind = s === pre ? 0 : s === 0 ? 1 : 2;
+		const ex = endk[2 * s]!;
+		const ey = endk[2 * s + 1]!;
+		for (let cx = 0; cx < nx; cx++) {
+			const dx = (cx + 0.5) * gw - ex;
+			for (let cy = 0; cy < ny; cy++) {
+				const dy = (cy + 0.5) * gw - ey;
+				const d = Math.min(Math.hypot(dx, dy), KB);
+				lg[cx * ny + cy]! += N.kern[kind * (KB + 1) + Math.floor(d)]!;
+			}
+		}
+	}
+	return lg;
+};

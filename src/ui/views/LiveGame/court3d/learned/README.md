@@ -1,0 +1,42 @@
+# The learned possession engine
+
+A shot's half-court possession played by nets fitted to NBA player tracking
+(SportVU, 2015-16: 631 games, 76,645 half-court possessions ending in a shot),
+in place of the director's script. Global Settings, "3D Plays": "From NBA
+tracking". Nothing in it is set by hand: every number in `engine.bin` was
+fitted, and no tracking data ships, only the fitted weights.
+
+Three nets (`nets.ts`):
+
+- **The mover.** Every man picks his next 0.4 s from 1024 real moves (in his own
+  frame, x the way he is going), from what he sees: himself, the other nine,
+  the ball, the floor's lines, the shot clock. The offense also knows the
+  game's word - who shoots, from where, when, off whose pass - and where the
+  five will be at the next catch (a hint, not an order). The offense decides
+  every 0.4 s, the defense every 0.2 s (a real defender's reaction), each on
+  his own beat.
+- **The planner.** At each catch: who catches it next, when and where - or
+  nobody, he keeps it and shoots.
+- **The formation.** Where the other offensive men will be at that next catch,
+  laid one at a time on a 2 ft grid of the half court.
+
+The sim's word is kept as a constraint, not a rule (`engine.ts`): moves after
+which the shooter could no longer make his spot by the shot at a real top pace
+are dropped, and so are moves off the floor. Made or missed is never seen.
+
+In the game (`inGame.ts`, `../floor/inGame.ts`): each shot's window runs from
+as soon as the half court can be had (the ball in the offense's hands on its
+end, all ten up) to the release. The engine starts from where the director
+has the ten and how each got there (the last 2 s), and plays to the game's
+word; if it misses it (three tries), the director's play stays. Its frames go
+in by the floor's splice. Turnovers stay the director's.
+
+The same game on every device: the sums are float32, every product and sum
+rounded the same way, by the SIMD kernel (`lin.wat`) or the plain version
+beside it, which agree to the bit (see `nets.test.ts`, `../sameMath.ts`).
+
+The weights come as one float16 blob, `public/img/possessions/engine.bin`: a
+u32 length, a JSON manifest (each array's name, shape and offset, and the
+settings the engine plays with), then the arrays. `nets.fixture.json` holds
+each net's outputs on real held-out states, from where they were fitted, and
+`engine.fixture.json` real held-out starts and results.

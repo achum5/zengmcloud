@@ -1,0 +1,1022 @@
+// THE LEARNED POSSESSION ENGINE (see README.md): a half-court possession
+// played from where the ten are to the sim's result, every man moved by the
+// mover a few tenths of a second at a time, the ball by the planner a catch
+// at a time, the rest of the offense laid at each catch by the formation.
+// Nothing is scripted: each pick is drawn from what real NBA men did in the
+// same spot. The sim's word is kept as a constraint, not a rule - moves that
+// would leave the shooter unable to make his spot (or a catcher his catch)
+// in time at a real top pace are dropped, and so are moves off the floor.
+//
+// All in the engine's own frame: attacking the rim at (5.25, 25), ft, a
+// frame every tenth of a second.
+
+import {
+	type Nets,
+	formLogits,
+	moverLogits,
+	plannerApply,
+	plannerWhere,
+} from "./nets.ts";
+
+export const RIM_X = 5.25;
+export const RIM_Y = 25;
+const H = 20; // frames of history before the start (2 s)
+const COMMIT = 2;
+// Two bodies are not in one place: a move that takes him nearer another man
+// than this (feet, middle to middle - chest to chest in a screen) is all but
+// ruled out, the nearer the more (the tracking's own middles come within a
+// foot of each other a few frames in a hundred, which on our bodies is two
+// men inside each other).
+const BODY_GAP = 1.75;
+const BODY_SIG = 0.3;
+// (Another man's way on, past what he has decided: as he was going, this
+// many tenths at the most.)
+const ON_MOST = 4;
+
+export type Kind = "rim" | "post" | "mid" | "three";
+const KINDS: Kind[] = ["rim", "post", "mid", "three"];
+
+export type LearnedStart = {
+	// Ten men, offense first or not - `off` says. Position codes: 0 guard,
+	// 0.5 G-F, 1 forward, 1.5 F-C, 2 center.
+	men: { pid: number; off: boolean; posc: number }[];
+	// Where each was over the last 2 s and now: hist[k][m] is man m, k tenths
+	// before the start (k = 20 .. 0), engine frame.
+	hist: [number, number][][];
+	holder: number; // index into men
+	// Shot clock at the start (s).
+	sc: number;
+};
+
+export type LearnedResult = {
+	shooter: number; // index into men
+	ast: number; // index into men, or -1
+	kind: Kind;
+	t: number; // s from the start to the release
+	spot: [number, number];
+};
+
+export type LearnedFrame = {
+	t: number; // s from the start
+	xy: Float32Array; // 10 x (x, y)
+	ball: [number, number, number];
+	holder: number; // index, -1 in the air
+	// Whom each guards, or is guarded by (index).
+	mu: Int8Array;
+};
+
+// A small fast seeded generator (mulberry32).
+export const rngOf = (seed: number) => {
+	let a = seed >>> 0;
+	const next = () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+	const normal = () => {
+		const u = Math.max(next(), 1e-12);
+		return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * next());
+	};
+	return { next, normal };
+};
+type Rng = ReturnType<typeof rngOf>;
+
+// (Drawn by its score; a score more than 40 below the best never is - its
+// chance under 1e-17.)
+const pickFrom = (lg: ArrayLike<number>, rng: Rng): number => {
+	let mx = -Infinity;
+	for (let k = 0; k < lg.length; k++) {
+		mx = Math.max(mx, lg[k]!);
+	}
+	let s = 0;
+	const p = new Float64Array(lg.length);
+	for (let k = 0; k < lg.length; k++) {
+		const d = lg[k]! - mx;
+		if (d > -40) {
+			p[k] = Math.exp(d);
+			s += p[k]!;
+		}
+	}
+	let u = rng.next() * s;
+	for (let k = 0; k < lg.length; k++) {
+		u -= p[k]!;
+		if (u <= 0 && p[k]! > 0) {
+			return k;
+		}
+	}
+	for (let k = lg.length - 1; k >= 0; k--) {
+		if (p[k]! > 0) {
+			return k;
+		}
+	}
+	return lg.length - 1;
+};
+
+// Who guards whom from positions alone (after Franks et al.): each defender
+// to the offensive man whose guarding point (0.62 man + 0.11 ball + 0.27 rim)
+// he is nearest, one to one, kept unless another is clearly better for half
+// a second.
+const PERMS: number[][] = (() => {
+	const out: number[][] = [];
+	const go = (a: number[], rest: number[]) => {
+		if (!rest.length) {
+			out.push(a);
+			return;
+		}
+		for (const [k, x] of rest.entries()) {
+			go([...a, x], [...rest.slice(0, k), ...rest.slice(k + 1)]);
+		}
+	};
+	go([], [0, 1, 2, 3, 4]);
+	return out;
+})();
+
+class Match {
+	o: number[];
+	d: number[];
+	cur: number[] | undefined;
+	better = 0;
+	constructor(off: boolean[]) {
+		this.o = off.flatMap((x, i) => (x ? [i] : []));
+		this.d = off.flatMap((x, i) => (x ? [] : [i]));
+	}
+	step(xy: Float32Array, bx: number, by: number): Int8Array {
+		const C: number[][] = this.d.map((d) =>
+			this.o.map((o) => {
+				const gx = 0.62 * xy[2 * o]! + 0.11 * bx + 0.27 * RIM_X;
+				const gy = 0.62 * xy[2 * o + 1]! + 0.11 * by + 0.27 * RIM_Y;
+				return Math.hypot(xy[2 * d]! - gx, xy[2 * d + 1]! - gy);
+			}),
+		);
+		let best = PERMS[0]!;
+		let bc = Infinity;
+		for (const p of PERMS) {
+			let c = 0;
+			for (let k = 0; k < 5; k++) {
+				c += C[k]![p[k]!]!;
+			}
+			if (c < bc) {
+				bc = c;
+				best = p;
+			}
+		}
+		if (!this.cur) {
+			this.cur = best;
+		} else {
+			let cc = 0;
+			for (let k = 0; k < 5; k++) {
+				cc += C[k]![this.cur[k]!]!;
+			}
+			const same = best.every((x, k) => x === this.cur![k]);
+			if (!same && cc - bc > 3.0) {
+				this.better++;
+				if (this.better >= 5) {
+					this.cur = best;
+					this.better = 0;
+				}
+			} else {
+				this.better = 0;
+			}
+		}
+		const mu = new Int8Array(10);
+		for (let k = 0; k < 5; k++) {
+			mu[this.d[k]!] = this.o[this.cur[k]!]!;
+			mu[this.o[this.cur[k]!]!] = this.d[k]!;
+		}
+		return mu;
+	}
+}
+
+// (Pace needed to cover d in dt, at most 25 ft/s.)
+const need = (dx: number, dy: number, dt: number): [number, number] => {
+	const t = Math.max(dt, 0.3);
+	let vx = dx / t;
+	let vy = dy / t;
+	const n = Math.hypot(vx, vy);
+	if (n > 25) {
+		vx *= 25 / n;
+		vy *= 25 / n;
+	}
+	return [vx, vy];
+};
+
+// Everything the engine keeps a frame at a time.
+type State = {
+	n: number;
+	XY: Float32Array; // n x 10 x 2
+	V: Float32Array;
+	B: Float32Array; // n x 3
+	BV: Float32Array; // n x 2
+	HOLD: Int8Array;
+	NC: Float32Array; // n x 10 x 3
+	TTR: Float32Array;
+	SC: Float32Array;
+	TH: Float32Array; // n x 10
+	MU: Int8Array; // n x 10
+	TE: Int16Array;
+	KXY: Float32Array; // n x 10 x 2
+	off: boolean[];
+	posc: number[];
+	shooter: number;
+	kind: number;
+	spot: [number, number];
+	ast: number;
+};
+
+// What the mover sees: his own features and the other nine's (in his frame:
+// x the way he is going).
+export const moverFeats = (
+	S: State,
+	t: number,
+	i: number,
+	lags: number[],
+): { me: Float32Array; ent: Float32Array; same: Float32Array } => {
+	const th = S.TH[t * 10 + i]!;
+	const c = Math.cos(-th);
+	const s = Math.sin(-th);
+	const me: number[] = [];
+	const ego = (x: number, y: number, k: number, arr: number[] = me) => {
+		arr.push((x * c - y * s) / k, (x * s + y * c) / k);
+	};
+	const X = (f: number, m: number) => S.XY[(f * 10 + m) * 2]!;
+	const Y = (f: number, m: number) => S.XY[(f * 10 + m) * 2 + 1]!;
+	const VX = (f: number, m: number) => S.V[(f * 10 + m) * 2]!;
+	const VY = (f: number, m: number) => S.V[(f * 10 + m) * 2 + 1]!;
+	const px = X(t, i);
+	const py = Y(t, i);
+	const vx = VX(t, i);
+	const vy = VY(t, i);
+	const tp = Math.max(t - 5, 0);
+	const bx = S.B[t * 3]!;
+	const by = S.B[t * 3 + 1]!;
+	const bz = S.B[t * 3 + 2]!;
+	const hold = S.HOLD[t]!;
+	const o = S.off[i] ? 1 : 0;
+	const ttr = Math.min(24, Math.max(-1, S.TTR[t]!));
+	const sc = S.SC[t]!;
+	const nc = (m: number, k: number) => S.NC[(t * 10 + m) * 3 + k]!;
+	const hasNc = (m: number) => nc(m, 0) >= 0;
+	const hx = hold >= 0 ? X(t, hold) : bx;
+	const hy = hold >= 0 ? Y(t, hold) : by;
+	const rrx = RIM_X - px;
+	const rry = RIM_Y - py;
+	me.push(
+		px / 47,
+		(py - 25) / 25,
+		Math.cos(th),
+		Math.sin(th),
+		Math.hypot(vx, vy) / 20,
+	);
+	ego(vx, vy, 20);
+	ego(VX(tp, i), VY(tp, i), 20);
+	ego(rrx, rry, 30);
+	me.push(
+		Math.hypot(rrx, rry) / 30,
+		o,
+		S.posc[i]! / 2,
+		hold === i ? 1 : 0,
+		hold >= 0 && S.off[hold] === S.off[i] ? 1 : 0,
+		hold < 0 ? 1 : 0,
+	);
+	ego(bx - px, by - py, 30);
+	me.push(bz / 10);
+	ego(S.BV[t * 2]!, S.BV[t * 2 + 1]!, 30);
+	ego(hx - px, hy - py, 30);
+	me.push(sc / 24);
+	// (What only the offense knows: its next catch, the shot.)
+	const cond: number[] = [];
+	const mi = hasNc(i);
+	const isSh = S.shooter === i ? 1 : 0;
+	cond.push(mi ? 1 : 0, mi ? nc(i, 0) / 5 : 0);
+	if (mi) {
+		ego(nc(i, 1) - px, nc(i, 2) - py, 30, cond);
+	} else {
+		cond.push(0, 0);
+	}
+	cond.push(isSh, ttr / 10);
+	ego(S.spot[0] - px, S.spot[1] - py, 30, cond);
+	for (let k = 0; k < 4; k++) {
+		cond.push(S.kind === k ? 1 : 0);
+	}
+	{
+		const [nx, ny] = need(S.spot[0] - px, S.spot[1] - py, Math.max(ttr, 0));
+		ego(nx * isSh, ny * isSh, 20, cond);
+	}
+	if (mi) {
+		const [nx, ny] = need(nc(i, 1) - px, nc(i, 2) - py, Math.max(nc(i, 0), 0));
+		ego(nx, ny, 20, cond);
+	} else {
+		cond.push(0, 0);
+	}
+	for (const x of cond) {
+		me.push(x * o);
+	}
+	for (const L of lags) {
+		const f = Math.max(t - L, 0);
+		ego(X(f, i) - px, Y(f, i) - py, 10);
+	}
+	const mu = S.MU[t * 10 + i]!;
+	const mrx = X(t, mu) - px;
+	const mry = Y(t, mu) - py;
+	ego(mrx, mry, 30);
+	me.push(Math.hypot(mrx, mry) / 30);
+	ego(VX(t, mu), VY(t, mu), 20);
+	// Keyframes: where he will be at the next ball event (a hint).
+	const te = S.TE[t]!;
+	const kf = t + te;
+	const kdt = te * 0.1;
+	const kx = S.KXY[(kf * 10 + i) * 2]! - px;
+	const ky = S.KXY[(kf * 10 + i) * 2 + 1]! - py;
+	me.push((kdt / 5) * o);
+	ego(kx * o, ky * o, 30);
+	{
+		const [nx, ny] = need(kx, ky, kdt);
+		ego(nx * o, ny * o, 20);
+	}
+	// The floor's lines.
+	{
+		const side = Math.min(py, 50 - py);
+		const dy = Math.abs(py - 25);
+		const dr = Math.hypot(px - RIM_X, py - RIM_Y);
+		const corner = px < 14;
+		const arc = corner ? dy - 22 : dr - 23.75;
+		const sgn = py >= 25 ? 1 : -1;
+		me.push(
+			Math.min(15, Math.max(-15, arc)) / 5,
+			Math.min(25, Math.max(0, side)) / 5,
+			Math.min(50, Math.max(0, px)) / 5,
+			Math.min(17, Math.max(-8, dy - 8)) / 5,
+		);
+		ego(0, sgn, 1);
+		if (corner) {
+			ego(0, sgn, 1);
+		} else {
+			const dd = Math.max(dr, 1e-3);
+			ego((px - RIM_X) / dd, (py - RIM_Y) / dd, 1);
+		}
+	}
+	// The other nine.
+	const ent: number[] = [];
+	const same: number[] = [];
+	const tq = Math.max(t - 4, 0);
+	for (let j = 0; j < 10; j++) {
+		if (j === i) {
+			continue;
+		}
+		const ox = X(t, j);
+		const oy = Y(t, j);
+		const rx = ox - px;
+		const ry = oy - py;
+		const sm = S.off[j] === S.off[i] ? 1 : 0;
+		same.push(sm);
+		ego(rx, ry, 30, ent);
+		ent.push(Math.hypot(rx, ry) / 30);
+		ego(VX(t, j), VY(t, j), 20, ent);
+		ego(VX(tq, j), VY(tq, j), 20, ent);
+		ent.push(
+			sm,
+			hold === j ? 1 : 0,
+			S.posc[j]! / 2,
+			ox / 47,
+			(oy - 25) / 25,
+			(S.shooter === j ? 1 : 0) * o,
+			(hasNc(j) ? 1 : 0) * o,
+			(hasNc(j) ? nc(j, 0) / 5 : 0) * o,
+			j === mu ? 1 : 0,
+		);
+		const dth = S.TH[t * 10 + j]! - th;
+		ent.push(Math.cos(dth), Math.sin(dth));
+		const km = S.off[j] && o ? 1 : 0;
+		const kxo = S.KXY[(kf * 10 + j) * 2]!;
+		const kyo = S.KXY[(kf * 10 + j) * 2 + 1]!;
+		ego((kxo - px) * km, (kyo - py) * km, 30, ent);
+		ego((kxo - ox) * km, (kyo - oy) * km, 30, ent);
+		ent.push(km);
+	}
+	return {
+		me: new Float32Array(me),
+		ent: new Float32Array(ent),
+		same: new Float32Array(same),
+	};
+};
+
+// What the planner and the formation see at a catch (the man with the
+// ball's context, and each of his four mates).
+export const planFeats = (
+	xy: Float32Array,
+	v: Float32Array,
+	off: boolean[],
+	posc: number[],
+	holder: number,
+	shooter: number,
+	ast: number,
+	spot: [number, number],
+	kind: number,
+	ttr: number,
+	sc: number,
+	npass: number,
+	tin: number,
+): { ctx: Float32Array; per: Float32Array; mates: number[] } => {
+	const O = off.flatMap((x, i) => (x ? [i] : []));
+	const Dd = off.flatMap((x, i) => (x ? [] : [i]));
+	const px = xy[2 * holder]!;
+	const py = xy[2 * holder + 1]!;
+	const mates = O.filter((j) => j !== holder);
+	const dd = Dd.map((d) => Math.hypot(xy[2 * d]! - px, xy[2 * d + 1]! - py));
+	const order = [...Dd.keys()].sort((a, b) => dd[a]! - dd[b]!);
+	const ctx: number[] = [
+		px / 47,
+		(py - 25) / 25,
+		v[2 * holder]! / 20,
+		v[2 * holder + 1]! / 20,
+		Math.hypot(px - RIM_X, py - RIM_Y) / 30,
+		(spot[0] - px) / 30,
+		(spot[1] - py) / 30,
+		holder === shooter ? 1 : 0,
+		ast >= 0 ? 1 : 0,
+		posc[holder]! / 2,
+		Math.min(ttr, 24) / 10,
+		sc / 24,
+		npass / 4,
+		Math.min(tin, 24) / 10,
+		dd[order[0]!]! / 10,
+	];
+	for (let k = 0; k < 4; k++) {
+		ctx.push(kind === k ? 1 : 0);
+	}
+	for (const k of order) {
+		const d = Dd[k]!;
+		ctx.push(
+			(xy[2 * d]! - px) / 30,
+			(xy[2 * d + 1]! - py) / 30,
+			v[2 * d]! / 20,
+			v[2 * d + 1]! / 20,
+		);
+	}
+	const per: number[] = [];
+	for (const j of mates) {
+		const qx = xy[2 * j]!;
+		const qy = xy[2 * j + 1]!;
+		let k = 0;
+		let nk = Infinity;
+		let lane = Infinity;
+		const sx = qx - px;
+		const sy = qy - py;
+		const L2 = Math.max(sx * sx + sy * sy, 1e-6);
+		for (const [a, d] of Dd.entries()) {
+			const dx = xy[2 * d]!;
+			const dy = xy[2 * d + 1]!;
+			const nd = Math.hypot(dx - qx, dy - qy);
+			if (nd < nk) {
+				nk = nd;
+				k = a;
+			}
+			const u = Math.min(
+				1,
+				Math.max(0, ((dx - px) * sx + (dy - py) * sy) / L2),
+			);
+			lane = Math.min(lane, Math.hypot(dx - (px + u * sx), dy - (py + u * sy)));
+		}
+		const dk = Dd[k]!;
+		per.push(
+			sx / 30,
+			sy / 30,
+			qx / 47,
+			(qy - 25) / 25,
+			v[2 * j]! / 20,
+			v[2 * j + 1]! / 20,
+			j === shooter ? 1 : 0,
+			j === ast ? 1 : 0,
+			posc[j]! / 2,
+			nk / 10,
+			(xy[2 * dk]! - qx) / 10,
+			(xy[2 * dk + 1]! - qy) / 10,
+			lane / 10,
+			Math.hypot(qx - RIM_X, qy - RIM_Y) / 30,
+			Math.hypot(qx - spot[0], qy - spot[1]) / 30,
+			(spot[0] - qx) / 30,
+			(spot[1] - qy) / 30,
+		);
+	}
+	return { ctx: new Float32Array(ctx), per: new Float32Array(per), mates };
+};
+
+// Plays the possession. Frames from the start to the release, every 0.1 s.
+export const playLearned = (
+	N: Nets,
+	st: LearnedStart,
+	r: LearnedResult,
+	seed: number,
+	gap = BODY_GAP,
+): { frames: LearnedFrame[]; endHolder: number; shotMiss: number } => {
+	const cfg = N.settings;
+	const AHEAD = cfg.ahead;
+	const rng = rngOf(seed);
+	const C4 = N.vocab; // nVocab x 4 x 2
+	const K = N.nVocab;
+	// (The farthest any move ends from where it starts - and is, a tenth at
+	// a time.)
+	let reach = 0;
+	const reachAt = new Float64Array(AHEAD);
+	for (let k = 0; k < K; k++) {
+		reach = Math.max(reach, Math.hypot(C4[k * 8 + 6]!, C4[k * 8 + 7]!));
+		for (let d = 0; d < AHEAD; d++) {
+			reachAt[d] = Math.max(
+				reachAt[d]!,
+				Math.hypot(C4[k * 8 + 2 * d]!, C4[k * 8 + 2 * d + 1]!),
+			);
+		}
+	}
+	const t0 = H;
+	const rel = H + Math.max(1, Math.round(r.t * 10));
+	const T = rel + 1;
+	const n = T + AHEAD + 2;
+	const off = st.men.map((m) => m.off);
+	const S: State = {
+		n,
+		XY: new Float32Array(n * 20),
+		V: new Float32Array(n * 20),
+		B: new Float32Array(n * 3),
+		BV: new Float32Array(n * 2),
+		HOLD: new Int8Array(n).fill(-1),
+		NC: new Float32Array(n * 30).fill(-1),
+		TTR: new Float32Array(n),
+		SC: new Float32Array(n),
+		TH: new Float32Array(n * 10),
+		MU: new Int8Array(n * 10),
+		TE: new Int16Array(n),
+		KXY: new Float32Array(n * 20),
+		off,
+		posc: st.men.map((m) => m.posc),
+		shooter: r.shooter,
+		kind: KINDS.indexOf(r.kind),
+		spot: r.spot,
+		ast: r.ast,
+	};
+	const gen = new Float32Array(n * 20);
+	for (let k = 0; k <= H; k++) {
+		const f = H - k;
+		for (let m = 0; m < 10; m++) {
+			const p = st.hist[k]![m]!;
+			gen[(f * 10 + m) * 2] = p[0];
+			gen[(f * 10 + m) * 2 + 1] = p[1];
+		}
+	}
+	for (let f = H + 1; f < n; f++) {
+		gen.copyWithin(f * 20, H * 20, H * 20 + 20);
+	}
+	const gball = new Float32Array(n * 3);
+	const back = (a: Float32Array, w: number, f: number, k: number): number =>
+		f >= 2
+			? (a[f * w + k]! - a[(f - 2) * w + k]!) / 0.2
+			: f === 1
+				? (a[w + k]! - a[k]!) / 0.1
+				: 0;
+	// The history: held where he had it, his pace and heading as prep made
+	// them (heading toward the ball till he first moves).
+	let holder = st.holder;
+	for (let f = 0; f <= H; f++) {
+		gball[f * 3] = gen[(f * 10 + holder) * 2]!;
+		gball[f * 3 + 1] = gen[(f * 10 + holder) * 2 + 1]!;
+		gball[f * 3 + 2] = 3;
+		S.HOLD[f] = holder;
+	}
+	S.XY.set(gen.subarray(0, (H + 1) * 20));
+	const th = new Float32Array(10);
+	for (let m = 0; m < 10; m++) {
+		th[m] = Math.atan2(gball[1]! - gen[m * 2 + 1]!, gball[0]! - gen[m * 2]!);
+	}
+	for (let f = 0; f <= H; f++) {
+		for (let k = 0; k < 20; k++) {
+			S.V[f * 20 + k] = back(gen, 20, f, k);
+		}
+		for (let m = 0; m < 10; m++) {
+			const vx = S.V[f * 20 + 2 * m]!;
+			const vy = S.V[f * 20 + 2 * m + 1]!;
+			if (Math.hypot(vx, vy) > 1) {
+				th[m] = Math.atan2(vy, vx);
+			}
+		}
+		S.TH.set(th, f * 10);
+		S.B.set(gball.subarray(f * 3, f * 3 + 3), f * 3);
+		S.BV[f * 2] = back(gball, 3, f, 0);
+		S.BV[f * 2 + 1] = back(gball, 3, f, 1);
+	}
+	for (let f = 0; f < n; f++) {
+		S.TTR[f] = (rel - f) / 10;
+		S.SC[f] = Math.max(0, st.sc - (f - H) / 10);
+	}
+	const match = new Match(off);
+	for (let f = 0; f <= H; f++) {
+		S.MU.set(
+			match.step(
+				gen.subarray(f * 20, f * 20 + 20),
+				gball[f * 3]!,
+				gball[f * 3 + 1]!,
+			),
+			f * 10,
+		);
+	}
+	S.KXY.set(gen);
+	const posc = S.posc;
+	const { shooter, ast, kind, spot } = S;
+	let flight:
+		| {
+				f0: number;
+				x0: number;
+				y0: number;
+				to: number;
+				c: number;
+				from: number;
+				d: number;
+		  }
+		| undefined;
+	let plan: { j: number; c: number; lx: number; ly: number } | undefined;
+	let npass = 0;
+	let lastPasser = -1;
+	const hd = new Int8Array(n).fill(-1);
+	const flightFrames = (d: number) =>
+		d < 6 ? 0 : Math.round((cfg.flightA + cfg.flightB * d) * 10);
+
+	const velAt = (t: number) => {
+		const v = new Float32Array(20);
+		for (let k = 0; k < 20; k++) {
+			v[k] = back(gen, 20, t, k);
+		}
+		return v;
+	};
+
+	// The planner: who next, when, where - within the sim's result.
+	const samplePlan = (t: number, xy: Float32Array, v: Float32Array) => {
+		const rem = rel - t;
+		const { ctx, per, mates } = planFeats(
+			xy,
+			v,
+			off,
+			posc,
+			holder,
+			shooter,
+			ast,
+			spot,
+			kind,
+			rem / 10,
+			S.SC[t]!,
+			npass,
+			(t - t0) / 10,
+		);
+		const { pick, dt, m } = plannerApply(N, ctx, per);
+		const lp = Float64Array.from(pick);
+		const allow = [
+			true,
+			true,
+			true,
+			true,
+			holder === shooter && (ast < 0 || lastPasser === ast),
+		];
+		const needF = cfg.minLast + 3;
+		if (rem < needF) {
+			if (holder === shooter && allow[4]) {
+				return { ctx, per, mates, plan: undefined };
+			}
+			for (let k = 0; k < 4; k++) {
+				allow[k] = mates[k] === shooter;
+			}
+		}
+		if (!allow.some(Boolean)) {
+			return { ctx, per, mates, plan: undefined };
+		}
+		for (let k = 0; k < 5; k++) {
+			if (!allow[k]) {
+				lp[k] = -Infinity;
+			}
+		}
+		const k = pickFrom(lp, rng);
+		if (k === 4) {
+			return { ctx, per, mates, plan: undefined };
+		}
+		const dl = Float64Array.from(dt[k]!);
+		const hi = Math.max(1, Math.floor((rem - cfg.minLast) / 2));
+		for (let b = hi; b < dl.length; b++) {
+			dl[b] = -Infinity;
+		}
+		dl[0] = -Infinity;
+		if (!dl.some(Number.isFinite)) {
+			dl[1] = 0;
+		}
+		const b = pickFrom(dl, rng);
+		const dts = (b + rng.next()) * 0.2;
+		const w = plannerWhere(N, m[k]!, dts);
+		const c = pickFrom(w.lw, rng);
+		const j = mates[k]!;
+		const lx =
+			xy[2 * j]! + (w.mu[2 * c]! + Math.exp(w.ls[2 * c]!) * rng.normal()) * 10;
+		const ly =
+			xy[2 * j + 1]! +
+			(w.mu[2 * c + 1]! + Math.exp(w.ls[2 * c + 1]!) * rng.normal()) * 10;
+		return {
+			ctx,
+			per,
+			mates,
+			plan: { j, dtf: Math.max(2, Math.round(dts * 10)), lx, ly },
+		};
+	};
+
+	// The formation: where the five will be at that next ball event.
+	const lay = (
+		ctx: Float32Array,
+		per: Float32Array,
+		mates: number[],
+		xy: Float32Array,
+		v: Float32Array,
+		p: { j: number; dtf: number; lx: number; ly: number } | undefined,
+		rem: number,
+	) => {
+		const slots = [holder, ...mates];
+		const pos0 = new Float32Array(10);
+		const vel0 = new Float32Array(10);
+		for (const [s, m] of slots.entries()) {
+			pos0[2 * s] = xy[2 * m]!;
+			pos0[2 * s + 1] = xy[2 * m + 1]!;
+			vel0[2 * s] = v[2 * m]!;
+			vel0[2 * s + 1] = v[2 * m + 1]!;
+		}
+		const endk = Float32Array.from(pos0);
+		const placed = [0, 0, 0, 0, 0];
+		let pre: number;
+		let dt: number;
+		if (p) {
+			pre = 1 + mates.indexOf(p.j);
+			endk[2 * pre] = p.lx;
+			endk[2 * pre + 1] = p.ly;
+			dt = p.dtf / 10;
+		} else {
+			pre = 0;
+			if (holder === shooter) {
+				endk[0] = spot[0];
+				endk[1] = spot[1];
+			}
+			dt = rem / 10;
+		}
+		placed[pre] = 1;
+		const todo = [0, 1, 2, 3, 4].filter((q) => !placed[q]);
+		for (let a = todo.length - 1; a > 0; a--) {
+			const b = Math.floor(rng.next() * (a + 1));
+			[todo[a], todo[b]] = [todo[b]!, todo[a]!];
+		}
+		const [, ny, gw] = cfg.formGrid;
+		for (const q of todo) {
+			const lg = formLogits(N, ctx, per, pos0, vel0, dt, endk, placed, q, pre);
+			const cell = pickFrom(lg, rng);
+			endk[2 * q] = Math.min(
+				46.5,
+				Math.max(0.5, (Math.floor(cell / ny) + rng.next()) * gw),
+			);
+			endk[2 * q + 1] = Math.min(
+				49.5,
+				Math.max(0.5, ((cell % ny) + rng.next()) * gw),
+			);
+			placed[q] = 1;
+		}
+		return { slots, endk };
+	};
+
+	const newPlan = (t: number) => {
+		const xy = gen.subarray(t * 20, t * 20 + 20);
+		const v = velAt(t);
+		const got = samplePlan(t, xy, v);
+		const { slots, endk } = lay(
+			got.ctx,
+			got.per,
+			got.mates,
+			xy,
+			v,
+			got.plan,
+			rel - t,
+		);
+		const tef = got.plan ? Math.min(t + got.plan.dtf, n - 1) : rel;
+		for (const [s, m] of slots.entries()) {
+			S.KXY[(tef * 10 + m) * 2] = endk[2 * s]!;
+			S.KXY[(tef * 10 + m) * 2 + 1] = endk[2 * s + 1]!;
+		}
+		for (let f = t; f <= tef; f++) {
+			S.TE[f] = tef - f;
+		}
+		plan = got.plan
+			? { j: got.plan.j, c: t + got.plan.dtf, lx: got.plan.lx, ly: got.plan.ly }
+			: undefined;
+	};
+
+	newPlan(t0);
+	const lags = cfg.lags;
+	// The last frame each man's way is decided to.
+	const upto = new Int32Array(10).fill(t0);
+	const wayAt = (j: number, f: number, c: 0 | 1) => {
+		const u = upto[j]!;
+		if (f <= u) {
+			return gen[(f * 10 + j) * 2 + c]!;
+		}
+		const a = gen[(u * 10 + j) * 2 + c]!;
+		return (
+			a + (a - gen[((u - 1) * 10 + j) * 2 + c]!) * Math.min(f - u, ON_MOST)
+		);
+	};
+	// (Who is within reach, a tenth at a time: where.)
+	const nearN = new Int32Array(AHEAD);
+	const nearX = new Float64Array(10 * AHEAD);
+	const nearY = new Float64Array(10 * AHEAD);
+	for (let t = t0; t < T; t++) {
+		// The ball.
+		if (flight && t >= flight.c) {
+			holder = flight.to;
+			lastPasser = flight.from;
+			npass++;
+			flight = undefined;
+			newPlan(t);
+		}
+		if (!flight && plan && holder >= 0) {
+			const d = Math.hypot(
+				plan.lx - gen[(t * 10 + holder) * 2]!,
+				plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
+			);
+			if (t >= plan.c - flightFrames(d)) {
+				const c = Math.max(plan.c, t + 1);
+				flight = {
+					f0: t,
+					x0: gen[(t * 10 + holder) * 2]!,
+					y0: gen[(t * 10 + holder) * 2 + 1]!,
+					to: plan.j,
+					c,
+					from: holder,
+					d,
+				};
+				holder = -1;
+				plan = { ...plan, c };
+			}
+		}
+		for (let f = t; f <= t + COMMIT; f++) {
+			if (holder >= 0) {
+				gball[f * 3] = gen[(f * 10 + holder) * 2]!;
+				gball[f * 3 + 1] = gen[(f * 10 + holder) * 2 + 1]!;
+				gball[f * 3 + 2] = 3;
+			} else if (flight) {
+				const u = Math.min(
+					1,
+					(f - flight.f0) / Math.max(flight.c - flight.f0, 1),
+				);
+				const tf = Math.min(flight.c, t + COMMIT);
+				const tx = gen[(tf * 10 + flight.to) * 2]!;
+				const ty = gen[(tf * 10 + flight.to) * 2 + 1]!;
+				gball[f * 3] = flight.x0 + (tx - flight.x0) * u;
+				gball[f * 3 + 1] = flight.y0 + (ty - flight.y0) * u;
+				gball[f * 3 + 2] = 4 + (2 + flight.d / 12) * 4 * u * (1 - u);
+			}
+		}
+		S.B.set(gball.subarray((t + 1) * 3, (t + COMMIT + 1) * 3), (t + 1) * 3);
+		hd[t] = holder;
+		S.HOLD[t] = holder;
+		S.NC.fill(-1, t * 30, t * 30 + 30);
+		if (plan && t < plan.c) {
+			S.NC[(t * 10 + plan.j) * 3] = (plan.c - t) / 10;
+			S.NC[(t * 10 + plan.j) * 3 + 1] = plan.lx;
+			S.NC[(t * 10 + plan.j) * 3 + 2] = plan.ly;
+		}
+		for (let m = 0; m < 10; m++) {
+			const vx = back(gen, 20, t, 2 * m);
+			const vy = back(gen, 20, t, 2 * m + 1);
+			S.V[t * 20 + 2 * m] = vx;
+			S.V[t * 20 + 2 * m + 1] = vy;
+			if (Math.hypot(vx, vy) > 1) {
+				th[m] = Math.atan2(vy, vx);
+			}
+		}
+		S.XY.set(gen.subarray(t * 20, (t + AHEAD + 1) * 20), t * 20);
+		S.B.set(gball.subarray(t * 3, t * 3 + 3), t * 3);
+		S.BV[t * 2] = back(gball, 3, t, 0);
+		S.BV[t * 2 + 1] = back(gball, 3, t, 1);
+		S.TH.set(th, t * 10);
+		S.MU.set(
+			match.step(
+				gen.subarray(t * 20, t * 20 + 20),
+				gball[t * 3]!,
+				gball[t * 3 + 1]!,
+			),
+			t * 10,
+		);
+		// Who decides now: the offense every 0.4 s, the defense every 0.2 s,
+		// each on his own beat (all ten at the start, none left standing).
+		const due: number[] = [];
+		for (let i = 0; i < 10; i++) {
+			const per = off[i] ? cfg.oper : cfg.dper;
+			if (t === t0 || (t - t0 + i) % per === 0) {
+				due.push(i);
+			}
+		}
+		const seen = due.map((i) => moverFeats(S, t, i, lags));
+		for (const [q, i] of due.entries()) {
+			const { me, ent, same } = seen[q]!;
+			const lg = moverLogits(N, me, ent, same);
+			const temp = off[i] ? cfg.tempO : cfg.tempD;
+			const c = Math.cos(th[i]!);
+			const s = Math.sin(th[i]!);
+			const x0 = gen[(t * 10 + i) * 2]!;
+			const y0 = gen[(t * 10 + i) * 2 + 1]!;
+			let goal: [number, number] | undefined;
+			let left = 0;
+			if (plan && i === plan.j && t < plan.c) {
+				goal = [plan.lx, plan.ly];
+				left = (plan.c - t - AHEAD) / 10;
+			} else if (i === shooter) {
+				goal = spot;
+				left = (rel - t - AHEAD) / 10;
+			}
+			const l = new Float64Array(K);
+			// (Off the floor only from this near a line; into another man only
+			// from this near him.)
+			const edge = Math.min(x0, y0, 50 - y0) < reach + 0.3;
+			let anyNear = false;
+			for (let d = 0; d < AHEAD; d++) {
+				nearN[d] = 0;
+				for (let j = 0; gap > 0 && j < 10; j++) {
+					const ox = wayAt(j, t + d + 1, 0);
+					const oy = wayAt(j, t + d + 1, 1);
+					if (j !== i && Math.hypot(ox - x0, oy - y0) < reachAt[d]! + gap) {
+						nearX[d * 10 + nearN[d]!] = ox;
+						nearY[d * 10 + nearN[d]!] = oy;
+						nearN[d]! += 1;
+						anyNear = true;
+					}
+				}
+			}
+			for (let k = 0; k < K; k++) {
+				l[k] = lg[k]! / temp;
+				if (anyNear) {
+					let m = Infinity;
+					for (let d = 0; d < AHEAD; d++) {
+						if (nearN[d] === 0) {
+							continue;
+						}
+						const mx = C4[k * 8 + 2 * d]!;
+						const my = C4[k * 8 + 2 * d + 1]!;
+						const qx = x0 + mx * c - my * s;
+						const qy = y0 + mx * s + my * c;
+						for (let a = 0; a < nearN[d]!; a++) {
+							const dx = qx - nearX[d * 10 + a]!;
+							const dy = qy - nearY[d * 10 + a]!;
+							m = Math.min(m, dx * dx + dy * dy);
+						}
+					}
+					if (m < gap * gap) {
+						const into = gap - Math.sqrt(m);
+						l[k] = l[k]! - (into * into) / (2 * BODY_SIG * BODY_SIG);
+					}
+				}
+				if (!goal && !edge) {
+					continue;
+				}
+				const ex = C4[k * 8 + 6]!;
+				const ey = C4[k * 8 + 7]!;
+				const px = x0 + ex * c - ey * s;
+				const py = y0 + ex * s + ey * c;
+				if (goal) {
+					const miss = Math.max(
+						0,
+						Math.hypot(px - goal[0], py - goal[1]) -
+							cfg.vmax * Math.max(left, 0),
+					);
+					l[k] = l[k]! - (miss * miss) / (2 * cfg.gsig * cfg.gsig);
+				}
+				const out =
+					Math.max(0, 0.3 - Math.min(py, 50 - py)) + Math.max(0, 0.3 - px);
+				l[k] = l[k]! - (out * out) / (2 * 0.25 * 0.25);
+			}
+			const k = pickFrom(l, rng);
+			for (let d = 1; d <= AHEAD; d++) {
+				const mx = C4[k * 8 + 2 * (d - 1)]!;
+				const my = C4[k * 8 + 2 * (d - 1) + 1]!;
+				gen[((t + d) * 10 + i) * 2] = x0 + mx * c - my * s;
+				gen[((t + d) * 10 + i) * 2 + 1] = y0 + mx * s + my * c;
+			}
+			upto[i] = t + AHEAD;
+		}
+	}
+	const frames: LearnedFrame[] = [];
+	for (let f = t0; f < T; f++) {
+		frames.push({
+			t: (f - t0) / 10,
+			xy: gen.slice(f * 20, f * 20 + 20),
+			ball: [gball[f * 3]!, gball[f * 3 + 1]!, gball[f * 3 + 2]!],
+			holder: hd[f]!,
+			mu: S.MU.slice(f * 10, f * 10 + 10),
+		});
+	}
+	const shotMiss =
+		holder === shooter
+			? Math.hypot(
+					gen[(rel * 10 + shooter) * 2]! - spot[0],
+					gen[(rel * 10 + shooter) * 2 + 1]! - spot[1],
+				)
+			: Infinity;
+	return { frames, endHolder: holder, shotMiss };
+};

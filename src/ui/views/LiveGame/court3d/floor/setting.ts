@@ -1,25 +1,32 @@
-// THE SEE-AND-DECIDE FLOOR IN THE GAME, ON THIS DEVICE OR NOT (Global
-// Settings, "3D Plays"): off until it is ready - today's plays exactly as
-// they were. Staged games go by it (see stageCourt.ts, inGame.ts).
+// THE PLAYS IN THE GAME, ON THIS DEVICE (Global Settings, "3D Plays"): the
+// learned engine's (see learned/), the see-and-decide floor's (see
+// inGame.ts), or today's exactly as they were. Staged games go by it (see
+// stageCourt.ts).
 
 const KEY = "court3dFloor";
 
-export const floorHere = (): boolean => {
+export type Plays = "learned" | "floor" | "off";
+
+export const playsHere = (): Plays => {
 	try {
-		return localStorage.getItem(KEY) === "1";
+		const v = localStorage.getItem(KEY);
+		return v === "learned" ? "learned" : v === "1" ? "floor" : "off";
 	} catch {
-		return false;
+		return "off";
 	}
 };
+export const floorHere = (): boolean => playsHere() === "floor";
+export const learnedHere = (): boolean => playsHere() === "learned";
 
-export const setFloor = (on: boolean) => {
+export const setPlays = (plays: Plays) => {
 	try {
-		if (on) {
-			localStorage.setItem(KEY, "1");
-		} else {
+		if (plays === "off") {
 			localStorage.removeItem(KEY);
+		} else {
+			localStorage.setItem(KEY, plays === "learned" ? "learned" : "1");
 		}
 	} catch {
 		// (Nowhere to keep it: today's, as ever.)
 	}
 };
+export const setFloor = (on: boolean) => setPlays(on ? "floor" : "off");

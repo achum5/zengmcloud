@@ -92,7 +92,7 @@ import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { possessionSimHere } from "./possession/setting.ts";
-import { floorHere } from "./floor/setting.ts";
+import { playsHere } from "./floor/setting.ts";
 import { gearFor, kitsFor, shade, streetClothes, type Look } from "./figure.ts";
 import { courtRosterOf, courtTeamsOf, introKindOf } from "./courtInput.ts";
 import { dressKit } from "./kitArt.ts";
@@ -1335,7 +1335,7 @@ const Court3D = ({
 				// (Staged by the new possession sim or not, and its plays - see
 				// stageCourt.ts.)
 				possessionSimHere() ? "game sim new" : "game sim old",
-				floorHere() ? "3D plays on" : "3D plays off",
+				`3D plays ${{ learned: "learned", floor: "on", off: "off" }[playsHere()]}`,
 				...(cursor > 0 ? [`from line ${cursor}`] : []),
 			].join(" · "),
 		);

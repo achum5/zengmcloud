@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 750,
+		date: "2026-11-30",
+		text: "3D game: a new choice under 3D Plays in Global Settings, From NBA tracking (in progress). Every shot's half-court possession is played by players who move the way real NBA players did in 631 tracked games: where they space, when they cut and screen, how defenders shift and react. Nothing is scripted, and the game's result stays the same: the same player takes the same shot from the same spot. Also, a few seconds after a shot, players no longer burst across the floor to catch up to their spots.",
+	},
+	{
 		n: 749,
 		date: "2026-11-30",
 		text: "3D game: players backpedalling fast, like getting back on defense, now run back tall the way NBA players do instead of staying squatted in a low crouch. Slow backpedals in a defensive stance stay low.",

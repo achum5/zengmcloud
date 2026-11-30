@@ -10,10 +10,13 @@ import { farmHand } from "../ui/views/LiveGame/court3d/farm.ts";
 import { withSpots } from "../ui/views/LiveGame/court3d/shotSpots.ts";
 import { withMovesAsked } from "../ui/views/LiveGame/court3d/moves/stage.ts";
 import { serveStaging } from "../ui/views/LiveGame/court3d/stager.ts";
+import { withNetsAsked } from "../ui/views/LiveGame/court3d/learned/load.ts";
 
 serveStaging(
-	withMovesAsked((input: Parameters<typeof compileStaged>[0]) =>
-		withSpots(compileStaged(input)),
+	withNetsAsked(
+		withMovesAsked((input: Parameters<typeof compileStaged>[0]) =>
+			withSpots(compileStaged(input)),
+		),
 	),
 	farmHand((msg, transfer) => {
 		self.postMessage(msg, { transfer });

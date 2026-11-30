@@ -182,6 +182,7 @@ import {
 import { stagingBeat } from "./stagingTick.ts";
 import { trimBefore, type CourtPart, type Staged } from "./parts.ts";
 import { withFloor } from "./floor/inGame.ts";
+import { netsNow } from "./learned/load.ts";
 
 // How far a point is from the segment a-b (feet).
 const toSegment = (p: Pt, a: Pt, b: Pt): number => {
@@ -32898,6 +32899,9 @@ export type CourtInput = {
 	// The seconds before each shot played by the see-and-decide floor (see
 	// floor/inGame.ts), as this device has it.
 	floor?: boolean;
+	// ... or each shot's half-court possession by the engine learned from NBA
+	// tracking (see learned/), the weights in (see learned/load.ts).
+	learned?: boolean;
 };
 
 // (Staged to the bit the same on every device - see sameMath.)
@@ -32927,6 +32931,7 @@ const compileHere = (
 		step,
 		possession,
 		floor,
+		learned,
 	}: CourtInput,
 	part?: CourtPart,
 	last = true,
@@ -32969,8 +32974,9 @@ const compileHere = (
 		tl.from = from;
 		tl.ownFrom = ownFrom;
 	}
-	if (floor) {
-		withFloor(tl, events, players, gid ?? 0);
+	const nets = learned ? netsNow() : undefined;
+	if (floor || nets) {
+		withFloor(tl, events, players, gid ?? 0, nets);
 	}
 	if (!last) {
 		tl.upTo = to + 1;

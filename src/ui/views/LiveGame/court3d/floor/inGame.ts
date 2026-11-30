@@ -19,6 +19,9 @@ import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
 import type { AnimName } from "../poses.ts";
 import { type Sample, toMoves } from "../stepper.ts";
 import { stage } from "./coach.ts";
+import { learnedFrames, learnedTa } from "../learned/inGame.ts";
+import type { Nets } from "../learned/nets.ts";
+import { stagingBeat } from "../stagingTick.ts";
 import type { Start, TapeFrame } from "./floor.ts";
 import type { Kind, Result } from "./world.ts";
 
@@ -37,6 +40,9 @@ const RESULT =
 // this near the rim (feet), all ten on the floor.
 const LEAD = 7000;
 const LEAST = 3500;
+// (The learned engine plays the whole of the half court: from as soon as it
+// can have it.)
+const LEARNED_LEAD = 24_000;
 const FRONT = 38;
 const HALF = 48;
 // Looked for a start this often (ms) on from the earliest.
@@ -149,6 +155,7 @@ export const canStart = (tl: CourtTimeline, team: Side, t: number): boolean => {
 export const shotWindows = (
 	tl: CourtTimeline,
 	events: readonly RawEvent[],
+	lead = LEAD,
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
@@ -203,7 +210,7 @@ export const shotWindows = (
 		}
 		// (No other line in between: a foul, a timeout, a substitution.)
 		const prev = beats[bi - 1];
-		let lo = Math.max(release - LEAD, prev ? prev.end : -Infinity);
+		let lo = Math.max(release - lead, prev ? prev.end : -Infinity);
 		for (const [t, s] of tl.poss) {
 			if (t <= release && t > lo - 1 && s === team) {
 				lo = Math.max(lo, t);
@@ -549,12 +556,17 @@ export const resultOf = (win: ShotWindow): Result & { at: Pt } => {
 // Going after it: how quick (a second and a bit to close most of a gap),
 // how hard at most (ft/s each second), how fast at most (ft/s); on it when
 // this near (feet) going this nearly its pace (ft/s); at the most this long
-// (ms), then eased onto it.
+// (ms), then eased onto it - what is left of the gap taken off as he goes,
+// this long a foot of it (ms), so it adds no more than a few ft/s to his
+// pace. (Eased over 300 ms after 3 s, a man still off it shot across in a
+// tenth or two: a lurch at 30 ft/s, every few shots.)
 const CHASE_W = (2 * Math.PI) / 1.3;
 const CHASE_ACC = 20;
 const CHASE_TOP = 23;
 const ON_IT = [0.2, 0.8] as const;
-const CHASE_MOST = 3000;
+const CHASE_MOST = 8000;
+const SETTLE_FT = 250;
+const SETTLE_MOST = 3000;
 // (In on a turnover: moved over at the least this long (ms), and eased back
 // over this long.)
 const HELD_LEAST = 600;
@@ -783,7 +795,17 @@ export const spliceFloor = (
 		}
 		// (On it: handed back. Still off it at the most: eased onto it.)
 		const long = g0 + (chase.length - 1) * STEP >= chaseEnd - STEP;
-		const B = g0 + chase.length * STEP + (long ? SETTLE : 0);
+		const cEnd = g0 + (chase.length - 1) * STEP;
+		const dEnd = runSpotOf(tr, cEnd);
+		const left =
+			long && chase.length > 0
+				? { x: chase.at(-1)!.x - dEnd.x, y: chase.at(-1)!.y - dEnd.y }
+				: { x: 0, y: 0 };
+		const settle = Math.min(
+			SETTLE_MOST,
+			Math.max(SETTLE, Math.hypot(left.x, left.y) * SETTLE_FT),
+		);
+		const B = g0 + chase.length * STEP + (long ? settle : 0);
 		let Rt = B;
 		for (const m of old) {
 			if (m.t0 >= B) {
@@ -808,11 +830,16 @@ export const spliceFloor = (
 			} else if (t < B) {
 				const j = Math.round((t - g0) / STEP);
 				const d = runSpotOf(tr, t);
-				const c = chase[Math.max(0, Math.min(j, chase.length - 1))] ?? d;
-				// (Past the chase, still off it: eased the rest of the way.)
 				const over = j - (chase.length - 1);
-				const w = over > 0 ? ease(Math.min(1, (over * STEP) / SETTLE)) : 0;
-				raw.push({ x: c.x + (d.x - c.x) * w, y: c.y + (d.y - c.y) * w });
+				if (over > 0) {
+					// (Past the chase, still off it: going as the director has him,
+					// what is left of the gap eased away.)
+					const w = 1 - ease(Math.min(1, (over * STEP) / settle));
+					raw.push({ x: d.x + left.x * w, y: d.y + left.y * w });
+				} else {
+					const c = chase[Math.max(0, j)] ?? d;
+					raw.push(c);
+				}
 			} else {
 				raw.push(runSpotOf(tr, t));
 			}
@@ -1020,18 +1047,48 @@ export const spliceFloor = (
 };
 
 // THE GAME'S SHOTS PLAYED ON THE FLOOR: each the floor can get to the
-// engine's word - the shooter there, on the tick - put in.
+// engine's word - the shooter there, on the tick - put in. With the learned
+// engine's weights (see learned/), its shots by it instead, the whole of each
+// half-court possession; its turnovers stay the director's.
 export const withFloor = (
 	tl: CourtTimeline & { from?: number },
 	events: readonly RawEvent[],
 	players: readonly CourtPlayer[],
 	seed: number,
+	nets?: Nets,
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
-	const wins = [...shotWindows(tl, events), ...lossWindows(tl, events)]
+	const wins = (
+		nets
+			? shotWindows(tl, events, LEARNED_LEAD)
+			: [...shotWindows(tl, events), ...lossWindows(tl, events)]
+	)
 		.filter((w) => w.ta >= (tl.from ?? -Infinity))
 		.sort((a, b) => a.ta - b.ta);
 	for (const first of wins) {
+		if (nets) {
+			const ta = learnedTa(first);
+			const ten = tenAt(tl, ta);
+			const h = holderAt(tl, ta);
+			const frames =
+				ten && h !== undefined
+					? learnedFrames(
+							nets,
+							tl,
+							players,
+							first,
+							ten,
+							h,
+							seed * 1009 + first.beat,
+						)
+					: undefined;
+			if (frames) {
+				spliceFloor(tl, { ...first, ta }, frames);
+				played.push([ta, first.release]);
+			}
+			stagingBeat();
+			continue;
+		}
 		const tryAt = (win: ShotWindow) => {
 			const st = startOf(tl, players, win);
 			return st

@@ -21,7 +21,11 @@ import {
 	setPossessionSim,
 } from "../LiveGame/court3d/possession/setting.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
-import { floorHere, setFloor } from "../LiveGame/court3d/floor/setting.ts";
+import {
+	type Plays,
+	playsHere,
+	setPlays,
+} from "../LiveGame/court3d/floor/setting.ts";
 import {
 	SOUND_SHOWN,
 	setSound,
@@ -62,7 +66,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				? "show"
 				: ("hide" as const),
 			possessionSim: possessionSimHere() ? "show" : ("hide" as const),
-			floorPlays: floorHere() ? "show" : ("hide" as const),
+			floorPlays: playsHere() as Plays,
 			frameRate: meterHere() ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
 			phaseChangeRedirects: props.phaseChangeRedirects,
@@ -128,7 +132,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		localActions.setNewInterface(state.newInterface === "show");
 		localActions.setRefreshedLook(state.refreshedLook === "show");
 		setPossessionSim(state.possessionSim === "show");
-		setFloor(state.floorPlays === "show");
+		setPlays(state.floorPlays);
 		setMeter(state.frameRate === "show");
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");
@@ -209,7 +213,6 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							| "newInterface"
 							| "refreshedLook"
 							| "possessionSim"
-							| "floorPlays"
 							| "frameRate"
 							| "gameSound"
 					]
@@ -342,12 +345,27 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 								"Current",
 							])
 						: null}
-					{__SPORT === "basketball"
-						? showHide("floorPlays", "3D Plays", "On this device", [
-								"See and decide (in progress)",
-								"Current",
-							])
-						: null}
+					{__SPORT === "basketball" ? (
+						<div className="col-sm-3 col-6 mb-3">
+							<label
+								className="form-label"
+								htmlFor="options-floorPlays"
+								title="On this device"
+							>
+								3D Plays
+							</label>
+							<select
+								id="options-floorPlays"
+								className="form-select"
+								onChange={handleChange("floorPlays")}
+								value={state.floorPlays}
+							>
+								<option value="learned">From NBA tracking (in progress)</option>
+								<option value="floor">See and decide (in progress)</option>
+								<option value="off">Current</option>
+							</select>
+						</div>
+					) : null}
 					{__SPORT === "basketball"
 						? showHide("frameRate", "3D Frame Rate", "On this device")
 						: null}

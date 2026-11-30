@@ -27,6 +27,7 @@ import {
 } from "../../src/ui/views/LiveGame/court3d/clock.ts";
 import { compileCourt } from "../../src/ui/views/LiveGame/court3d/director.ts";
 import { withFloor } from "../../src/ui/views/LiveGame/court3d/floor/inGame.ts";
+import { parseNets } from "../../src/ui/views/LiveGame/court3d/learned/nets.ts";
 import {
 	evalBall,
 	evalPlayer,
@@ -74,8 +75,18 @@ const load = (game: string) => {
 		// (TAPE_FLOOR: the seconds before each shot by the see-and-decide
 		// floor - see floor/inGame.ts - put in as the staging does, and
 		// which stretches it played kept beside the tape.)
-		if (process.env.TAPE_FLOOR) {
-			const { played } = withFloor(tl, events, players, 1);
+		// (TAPE_LEARNED: each shot's half court by the learned engine instead
+		// - see learned/ - the weights from public/img/possessions.)
+		if (process.env.TAPE_FLOOR || process.env.TAPE_LEARNED) {
+			const nets = process.env.TAPE_LEARNED
+				? parseNets(
+						(({ buffer, byteOffset, byteLength }) =>
+							buffer.slice(byteOffset, byteOffset + byteLength))(
+							readFileSync("public/img/possessions/engine.bin"),
+						) as ArrayBuffer,
+					)
+				: undefined;
+			const { played } = withFloor(tl, events, players, 1, nets);
 			const name = game
 				.split("/")
 				.at(-1)!
