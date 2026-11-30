@@ -146,8 +146,6 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				recapMaxPlayers: Number(state.recapMaxPlayers),
 				recapMaxDays: Number(state.recapMaxDays),
 				ownGameSimCutoffSeconds: Number(state.ownGameSimCutoffSeconds),
-				// (No longer set here: kept as it is.)
-				achievementCardsDraftPicks: props.achievementCardsDraftPicks,
 				units,
 			});
 			showNotification({

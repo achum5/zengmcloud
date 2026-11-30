@@ -27,7 +27,6 @@ import { contractValueCell } from "../../util/contractValueCell.tsx";
 import { useLocal } from "../../util/local.ts";
 import { splitPlayerNote } from "../../../common/seasonNote.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
-import { TradingCardGallery } from "../../components/TradingCardGallery.tsx";
 import { wrappedSeasonAwards } from "./SeasonAwards.tsx";
 import Impact from "./Impact.tsx";
 import Milestones from "./Milestones.tsx";
@@ -63,7 +62,6 @@ const Player2 = ({
 	teamJersey,
 	teamName,
 	teamURL,
-	tradingCards,
 	willingToSign,
 }: View<"player">) => {
 	const {
@@ -503,14 +501,6 @@ const Player2 = ({
 			) : null}
 
 			{__SPORT === "basketball" ? <Milestones pid={player.pid} /> : null}
-
-			<div className="row" style={{ marginBottom: "-1rem" }}>
-				<div className="col">
-					<HideableSection title="Cards">
-						<TradingCardGallery cards={tradingCards} />
-					</HideableSection>
-				</div>
-			</div>
 		</>
 	);
 };

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 780,
+		date: "2026-11-30",
+		text: "The AI trading cards are gone: the Create Cards page, the card lists on Season History and Draft History, and the Cards section on player pages. A new card system the game draws itself, with packs, is on the way.",
+	},
+	{
 		n: 779,
 		date: "2026-11-30",
 		text: "Shared leagues: a game being played live on another device no longer gives its result away before the final. When it's the last game of the Finals or of the regular season, the Ready button, the season's phase, the news, awards, retirements, league history, the bracket, clinch marks and futures bets all stay as they were at tip-off until it ends.",

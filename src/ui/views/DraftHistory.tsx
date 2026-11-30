@@ -2,7 +2,6 @@ import { Fragment, useState } from "react";
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import { PlayerRecaps } from "../components/PlayerRecaps.tsx";
-import { AchievementCards } from "../components/AchievementCards.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
@@ -551,21 +550,6 @@ const DraftHistory = ({
 				rows={rows}
 				superCols={superCols}
 			/>
-
-			{/* The class's top picks get achievement cards, worked through the same
-			    way as the writeups and gone the same way once every card is made.
-			    Below the table rather than above it: making cards is something you
-			    go and do after reading the class, not the first thing the page
-			    should put in front of you. */}
-			{season >= startingSeason ? (
-				<div className="mt-3">
-					<AchievementCards
-						season={season}
-						context="draft"
-						heading="Draft Pick Cards (AI)"
-					/>
-				</div>
-			) : null}
 		</>
 	);
 };

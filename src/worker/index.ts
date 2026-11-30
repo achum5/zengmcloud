@@ -238,10 +238,6 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"getPlayerSelectedStats",
 	"getPlayerTeamStats",
 	"getGoatBreakdown",
-	"getTradingCardOptions",
-	"getTradingCardPrompts",
-	"getAchievementCardData",
-	"getAchievementCardPrompts",
 	// Read-only sync-checkpoint lookup for league exports.
 	"getSyncCheckpoint",
 	// Trivia games: pure reads that generate a puzzle/round from league

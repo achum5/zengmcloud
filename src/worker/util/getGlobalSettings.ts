@@ -5,7 +5,6 @@ import {
 	DEFAULT_RECAP_MAX_PLAYERS,
 } from "../../common/constants.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
-import { DEFAULT_ACHIEVEMENT_DRAFT_PICKS } from "../../common/achievementCards.ts";
 import { getMetaAttribute } from "../db/metaAttributes.ts";
 
 export const getGlobalSettings = async () => {
@@ -22,8 +21,5 @@ export const getGlobalSettings = async () => {
 		ownGameSimCutoffSeconds:
 			globalSettings.ownGameSimCutoffSeconds ??
 			DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS,
-		achievementCardsDraftPicks:
-			globalSettings.achievementCardsDraftPicks ??
-			DEFAULT_ACHIEVEMENT_DRAFT_PICKS,
 	};
 };

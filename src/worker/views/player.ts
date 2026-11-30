@@ -674,12 +674,6 @@ export const getCommon = async (
 	// note, so an ordinary player page pays nothing for it.
 	const noteTeammates = await getNoteTeammates(pRaw);
 
-	// Every card anyone in the room has made of this player, newest first. The
-	// store is fully cached, so this is an in-memory filter.
-	const tradingCards = (await idb.cache.tradingCards.getAll())
-		.filter((card) => card.pid === pid)
-		.sort((a, b) => b.at - a.at);
-
 	// What each season of this contract actually bought, priced against the
 	// league in THAT season - a win cost something different in 2005 than it
 	// does now, so every season is calibrated on its own. Only seasons he was
@@ -712,7 +706,6 @@ export const getCommon = async (
 		contractValues: [...contractValues],
 		bestPos,
 		customMenu,
-		tradingCards,
 		amateurUniform: amateurUniform(p),
 		appearanceTeams,
 		jerseyNumberInfos,
@@ -745,7 +738,6 @@ export default defineView({
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("playerMovement") ||
-			updateEvents.has("tradingCards") ||
 			!prevOutput.retired ||
 			prevInputs?.pid !== inputs.pid
 		) {

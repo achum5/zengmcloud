@@ -135,7 +135,6 @@ import {
 	type CourtStyle,
 	type Image,
 	type JerseySkinIds,
-	type TradingCard,
 	realPlayerPhotosSchema,
 	realTeamInfoSchema,
 	type Awards,
@@ -319,31 +318,11 @@ import loadData from "../core/realRosters/loadData.basketball.ts";
 import loadStatsBasketball from "../core/realRosters/loadStats.basketball.ts";
 import formatPlayerFactory from "../core/realRosters/formatPlayerFactory.ts";
 import { applyRealPlayerPhotos } from "../core/league/processPlayerNewLeague.ts";
-import {
-	getTradingCardSeasons,
-	getTradingCardSubject,
-} from "../util/getTradingCardSubject.ts";
-import {
-	buildCardBackPrompt,
-	buildCardFrontPrompt,
-} from "../../common/tradingCardPrompt.ts";
-import { cardTitle } from "../../common/tradingCards.ts";
 import type { SocialAccount } from "../../common/socialAccounts.ts";
 import { clearSocialFeedCache } from "../util/socialFeed.ts";
 import { confsDivsTeamsProblem } from "../../common/confs.ts";
-import {
-	achievementPromptOverride,
-	CHAMPION_CARD_PLAYERS,
-	DEFAULT_ACHIEVEMENT_DRAFT_PICKS,
-	deriveDraftAchievementCards,
-	deriveSeasonAchievementCards,
-	type AchievementCardSpec,
-	type AchievementKind,
-	type DraftCardScene,
-} from "../../common/achievementCards.ts";
 import { actualPhase } from "../util/actualPhase.ts";
 import isValidJersey from "../core/team/isValidJersey.ts";
-import { getGlobalSettings } from "../util/getGlobalSettings.ts";
 import { getCol } from "../../common/getCol.ts";
 import { getCols } from "../../common/getCols.ts";
 import { formatPlayerAwardName } from "../../common/awards.ts";
@@ -461,7 +440,6 @@ import {
 	getAwardsByPlayer,
 	updatePlayerAwards,
 } from "../core/awards/awardsByPlayer.ts";
-import { legacyAwardsWithNames } from "../util/legacyAwards.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";
 import { getTeamInfoCache } from "../core/team/getTeamInfoCache.ts";
 import {
@@ -6540,13 +6518,6 @@ const updateOptions = async (
 					? num
 					: DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS;
 			})(),
-			// 0 is legitimate here too: it turns draft achievement cards off.
-			achievementCardsDraftPicks: (() => {
-				const num = Math.floor(Number(options.achievementCardsDraftPicks));
-				return Number.isFinite(num) && num >= 0
-					? num
-					: DEFAULT_ACHIEVEMENT_DRAFT_PICKS;
-			})(),
 		},
 		"options",
 	);
@@ -8462,256 +8433,6 @@ const deleteImage = async (id: string) => {
 	await idb.cache.images.delete(id);
 };
 
-// Trading cards (see common/tradingCards.ts). Stored in the synced
-// `tradingCards` store, so a card made on one device shows up on every device
-// in the room - the collection is shared, like the images gallery.
-const getTradingCardOptions = async (pid: number) => {
-	const p = await idb.merged.players.get(pid);
-	if (!p) {
-		return { seasons: [] as number[], name: "" };
-	}
-	return {
-		seasons: getTradingCardSeasons(p),
-		name: `${p.firstName} ${p.lastName}`.trim(),
-	};
-};
-
-const getTradingCardPrompts = async ({
-	pid,
-	season,
-	setId,
-	variantId,
-	includeName = true,
-}: {
-	pid: number;
-	season: number;
-	setId: string;
-	variantId: string;
-	includeName?: boolean;
-}) => {
-	const subject = await getTradingCardSubject(pid, season);
-	if (!subject) {
-		return undefined;
-	}
-	return {
-		// A fresh seed per press, so "Build prompts" again on the same card gives
-		// a different photograph instead of the identical one forever.
-		front: buildCardFrontPrompt(
-			setId,
-			variantId,
-			subject,
-			Math.floor(Math.random() * 1e9),
-			{ includeName },
-		),
-		back: buildCardBackPrompt(setId, variantId, subject, { includeName }),
-		title: cardTitle(setId, variantId, season),
-		playerName: subject.name,
-	};
-};
-
-const upsertTradingCard = async (card: TradingCard) => {
-	// Only a NEW card is news. This is an upsert, so re-saving an existing one
-	// (a replaced image, a re-generated back) must not file a second headline
-	// for the same card.
-	const isNew = (await idb.cache.tradingCards.get(card.id)) === undefined;
-
-	// Stamp the maker in a shared league, the same name the chat and the live
-	// broadcast attribute with. It has to be recorded HERE rather than worked
-	// out when the feed renders: the event syncs to everyone, so a headline
-	// that said "you" would say it on all three devices.
-	//
-	// Devices resolve a real name at connect now, but an older room can still be
-	// holding the "You" placeholder, and that reads as "You" on every device.
-	// Record nobody in that case and take the neutral wording.
-	const maker = getSyncEngine()?.localName;
-	const saved: TradingCard =
-		isNew && card.by === undefined && maker !== undefined && maker !== "You"
-			? { ...card, by: maker }
-			: card;
-
-	await idb.cache.tradingCards.put(saved);
-
-	if (isNew) {
-		const p = await idb.merged.players.get(saved.pid);
-		if (p) {
-			const playerLink = `<a href="${helpers.leagueUrl([
-				"player",
-				p.pid,
-			])}">${p.firstName} ${p.lastName}</a>`;
-			const cardsLink = `<a href="${helpers.leagueUrl(["create_cards"])}">${
-				saved.title
-			}</a>`;
-			logEvent({
-				type: "tradingCard",
-				text: saved.by
-					? `${saved.by} made a ${cardsLink} card of ${playerLink}.`
-					: `A ${cardsLink} card of ${playerLink} was added.`,
-				showNotification: false,
-				pids: [saved.pid],
-				tids: p.tid >= 0 ? [p.tid] : [],
-				// Above the "normal" feed's threshold of 10 so it shows by default,
-				// below the 20 that "big" filters on - a card someone made is worth
-				// seeing in the feed, but it does not outrank a jersey retirement.
-				score: 10,
-			});
-		}
-	}
-
-	// playerMovement so an open News page (and the dashboard headlines) picks the
-	// new event up without a reload, the same way a jersey retirement does.
-	await toUI("realtimeUpdate", [["tradingCards", "playerMovement"]]);
-};
-
-const deleteTradingCard = async (id: string) => {
-	await idb.cache.tradingCards.delete(id);
-	await toUI("realtimeUpdate", [["tradingCards"]]);
-};
-
-// Achievement cards (see common/achievementCards.ts): what a season's card set
-// SHOULD contain, minus what the synced tradingCards store already holds. No
-// queue is stored anywhere - the ids are deterministic, so every device in a
-// room derives the same list and a card saved on one crosses it off on all.
-
-// A championship is a team achievement; the cards go to whoever carried it on
-// the floor, measured the only way a card can defend: playoff minutes.
-const getChampionKeyPlayers = async (
-	season: number,
-): Promise<{ pid: number; name: string }[]> => {
-	const teams = await team.getFormattedAll({
-		attrs: ["tid"],
-		seasonAttrs: ["playoffRoundsWon"],
-		season,
-	});
-	const numRounds = g.get("numGamesPlayoffSeries", season).length;
-	const champ = teams.find((t) => t.seasonAttrs.playoffRoundsWon === numRounds);
-	if (!champ) {
-		return [];
-	}
-
-	const players = await idb.merged.players.getAll({ statsTid: champ.tid });
-	const withMinutes = players
-		.map((p) => {
-			let min = 0;
-			for (const row of p.stats) {
-				if (row.season === season && row.playoffs && row.tid === champ.tid) {
-					min += row.min ?? 0;
-				}
-			}
-			return {
-				pid: p.pid,
-				name: `${p.firstName} ${p.lastName}`.trim(),
-				min,
-			};
-		})
-		.filter((p) => p.min > 0);
-	withMinutes.sort((a, b) => b.min - a.min);
-	return withMinutes
-		.slice(0, CHAMPION_CARD_PLAYERS)
-		.map(({ pid, name }) => ({ pid, name }));
-};
-
-const getAchievementCardData = async ({
-	season,
-	context,
-}: {
-	season: number;
-	// "draft" derives the class's top picks (Draft History page); "season"
-	// derives awards, All-Stars and champions (season History page).
-	context: "draft" | "season";
-}) => {
-	let expected: AchievementCardSpec[];
-	if (context === "draft") {
-		const options = await getGlobalSettings();
-		const numPicks =
-			options.achievementCardsDraftPicks ?? DEFAULT_ACHIEVEMENT_DRAFT_PICKS;
-		const players = await idb.merged.players.getAll({ draftYear: season });
-		expected = deriveDraftAchievementCards({
-			season,
-			picks: players
-				.filter((p) => p.draft.round === 1 && p.draft.pick >= 1)
-				.map((p) => ({
-					pid: p.pid,
-					name: `${p.firstName} ${p.lastName}`.trim(),
-					pick: p.draft.pick,
-				})),
-			numPicks,
-		});
-	} else {
-		const awardsRow = await idb.merged.awards.get(season);
-		const awards = awardsRow
-			? await legacyAwardsWithNames(awardsRow)
-			: undefined;
-		// No All-Stars. Twenty-odd selections a season against one MVP buried
-		// the awards that are actually rare, so the season list is the awards,
-		// the named teams and the champions (see deriveSeasonAchievementCards).
-		expected = deriveSeasonAchievementCards({
-			season,
-			awards,
-			champions: await getChampionKeyPlayers(season),
-		});
-	}
-
-	const existing = new Set(
-		(await idb.cache.tradingCards.getAll()).map((card) => card.id),
-	);
-	const pending = expected.filter((spec) => !existing.has(spec.id));
-	return {
-		pending,
-		total: expected.length,
-		done: expected.length - pending.length,
-	};
-};
-
-const getAchievementCardPrompts = async ({
-	pid,
-	season,
-	setId,
-	variantId,
-	kind,
-	label,
-	scene,
-	includeName = true,
-}: {
-	pid: number;
-	season: number;
-	setId: string;
-	variantId: string;
-	kind: AchievementKind;
-	label: string;
-	scene?: DraftCardScene;
-	includeName?: boolean;
-}) => {
-	const subject = await getTradingCardSubject(pid, season);
-	if (!subject) {
-		return undefined;
-	}
-	// One seed per press, shared: it picks the action on an ordinary card and the
-	// defensive moment on a defensive one, so both re-roll rather than coming
-	// back identical.
-	const actionSeed = Math.floor(Math.random() * 1e9);
-	const override = {
-		...achievementPromptOverride(
-			{ kind, label, season, pid },
-			subject,
-			scene,
-			actionSeed,
-		),
-		includeName,
-	};
-	return {
-		front: buildCardFrontPrompt(
-			setId,
-			variantId,
-			subject,
-			actionSeed,
-			override,
-		),
-		back: buildCardBackPrompt(setId, variantId, subject, override),
-		title: `${cardTitle(setId, variantId, season)} · ${label}`,
-		playerName: subject.name,
-	};
-};
-
 // Set a player's primary display image (imgURL) - e.g. "use this gallery image
 // as the profile picture". idb.merged + cache.put works for retired players too
 // (they aren't held in the cache), mirroring updatePlayerWatch.
@@ -9201,12 +8922,6 @@ const api = {
 		getImages,
 		upsertImage,
 		deleteImage,
-		getAchievementCardData,
-		getAchievementCardPrompts,
-		getTradingCardOptions,
-		getTradingCardPrompts,
-		upsertTradingCard,
-		deleteTradingCard,
 		setPlayerImage,
 		setTeamImage,
 		draftUser,
