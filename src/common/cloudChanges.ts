@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 759,
+		date: "2026-11-30",
+		text: "3D game: every game is now played From NBA tracking, on phones and desktop alike - players move, space, cut and screen the way real NBA players did in the tracked games. The 3D Plays choice is gone from Global Settings.",
+	},
+	{
 		n: 758,
 		date: "2026-11-30",
 		text: "3D game: players' hands look less like mittens up close. The palm is now about as thin as a real one and narrower at the wrist, so hands read as hands in close-ups and replays.",
