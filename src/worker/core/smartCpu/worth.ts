@@ -17,6 +17,7 @@ import getPayroll from "../team/getPayroll.ts";
 import getRookieContractLength from "../draft/getRookieContractLength.ts";
 import { pickSalaries } from "../realisticFrontOffice/payroll.ts";
 import {
+	classReadOf,
 	curveAt,
 	curvesFor,
 	ensureRetention,
@@ -26,6 +27,7 @@ import {
 	PATIENCE,
 	retentionKey,
 	teamStrengths,
+	type ClassBoard,
 	type LeagueOutlook,
 	type LetGoDecisions,
 } from "../realisticFrontOffice/outlook.ts";
@@ -488,8 +490,38 @@ export class SmartView {
 	humans: Set<number>;
 	private holdings = new Map<
 		number,
-		{ sig: string; h: Holdings; terms: Terms }
+		{ sig: string; h: Holdings; terms: Terms; read: number }
 	>();
+	// THE DRAFT'S PICKS AS READ (classReadOf), with draft trades on
+	// (smartCpuDraftTrades): a pick of the draft is keyed by the prospect it
+	// is read as, which changes with each pick made, and for the pick on the
+	// clock with the team holding it. Counted up each time the class board or
+	// the pick on the clock changes, when a team's own key is read again and
+	// the league's bids are forgotten. Off, a pick is keyed by where it is
+	// alone, as before: a team's values read off an earlier board are kept.
+	private reads = false;
+	private boardSeen?: ClassBoard;
+	private clockSeen?: ClassBoard["clock"];
+	private boardRead = 0;
+	private readNow() {
+		const reads = !!g.get("smartCpuDraftTrades");
+		const board = reads ? this.outlook.classBoard : undefined;
+		if (
+			reads !== this.reads ||
+			board !== this.boardSeen ||
+			board?.clock !== this.clockSeen
+		) {
+			this.reads = reads;
+			this.boardSeen = board;
+			this.clockSeen = board?.clock;
+			this.boardRead += 1;
+			this.version += 1;
+			this.leagueBids.clear();
+			this.roughs.clear();
+			this.matched.clear();
+		}
+		return this.boardRead;
+	}
 	// Values by team, then by what the team holds (its own key), then by the
 	// holdings valued - a key in parts, not joined into one long string for
 	// each of the hundreds of thousands of values a market moment reads.
@@ -544,17 +576,19 @@ export class SmartView {
 			await idb.cache.draftPicks.indexGetAll("draftPicksByTid", tid)
 		).filter((dp) => typeof dp.season === "number");
 		const had = this.holdings.get(tid);
-		// The same players on the same terms, and the same picks: what it
-		// held (keyOf would be the same).
-		if (had && sameTerms({ players, picks }, had.terms)) {
+		const read = this.readNow();
+		// The same players on the same terms, and the same picks read the same
+		// way: what it held (keyOf would be the same).
+		if (had && had.read === read && sameTerms({ players, picks }, had.terms)) {
 			return had.h;
 		}
-		const sig = this.keyOf({ players, picks });
+		const sig = this.keyOf({ players, picks }, [], tid);
 		if (had && had.sig === sig) {
+			had.read = read;
 			return had.h;
 		}
 		const h = { players, picks };
-		this.holdings.set(tid, { sig, h, terms: termsNow(h) });
+		this.holdings.set(tid, { sig, h, terms: termsNow(h), read });
 		this.version += 1;
 		this.leagueBids.clear();
 		this.roughs.clear();
@@ -597,15 +631,28 @@ export class SmartView {
 	// value of the team's.
 	private sigOf(tid: number, h: Holdings) {
 		const own = this.holdings.get(tid);
-		if (own && own.h === h && sameTerms(h, own.terms)) {
+		if (
+			own &&
+			own.h === h &&
+			own.read === this.readNow() &&
+			sameTerms(h, own.terms)
+		) {
 			return own.sig;
 		}
-		return this.keyOf(h);
+		return this.keyOf(h, [], tid);
 	}
 
-	private keyOf(h: Holdings, dead: Dead = []) {
+	// Holdings' key: the players on their terms, the picks where each is - one
+	// of the draft's as the prospect it is read as by `tid` (classReadOf) -
+	// and money owed to players released.
+	private keyOf(h: Holdings, dead: Dead = [], tid?: number) {
 		return `${h.players.map(termsOf).sort().join(",")}|${h.picks
-			.map((dp) => `${dp.dpid}:${dp.pick}`)
+			.map((dp) => {
+				const p = this.reads ? classReadOf(this.outlook, dp, tid) : undefined;
+				return p === undefined
+					? `${dp.dpid}:${dp.pick}`
+					: `${dp.dpid}:${dp.pick}@${p?.pid ?? "-"}`;
+			})
 			.sort()
 			.join(",")}|${dead.map((d) => `${d.amount}:${d.exp}`).join(",")}`;
 	}
@@ -617,7 +664,8 @@ export class SmartView {
 		const own = this.holdings.get(tid);
 		const ownSig = own?.sig ?? "";
 		const trading = this.tradingFor(tid, gone);
-		const sig = dead.length === 0 ? this.sigOf(tid, h) : this.keyOf(h, dead);
+		const sig =
+			dead.length === 0 ? this.sigOf(tid, h) : this.keyOf(h, dead, tid);
 		const key = trading ? `${sig}#gone${gone}` : sig;
 		let byTeam = this.values.get(tid);
 		if (!byTeam) {
@@ -637,7 +685,7 @@ export class SmartView {
 		if (known && known.sig !== ownSig) {
 			known = undefined;
 		}
-		if (!known && own && sig !== this.keyOf(own.h)) {
+		if (!known && own && sig !== this.keyOf(own.h, [], tid)) {
 			// Its own roster first, to decide on.
 			this.raw(tid, own.h, []);
 			known = this.letGo.get(tid);
@@ -736,7 +784,8 @@ export class SmartView {
 			}
 			return added;
 		};
-		const keyFor = (a: Holdings) => `${tid}#${own.sig}#${this.keyOf(a)}`;
+		const keyFor = (a: Holdings) =>
+			`${tid}#${own.sig}#${this.keyOf(a, [], tid)}`;
 		// The roster valued is the one to decide on - what it holds with him
 		// alone (a signing, nearly always): decided as it is valued.
 		const only = arriving.length === 1 ? arriving[0]! : undefined;
@@ -744,7 +793,8 @@ export class SmartView {
 			only &&
 			dead.length === 0 &&
 			!this.incoming.has(keyFor(only)) &&
-			this.keyOf(this.swappedFrom(own.h, none, only)) === this.keyOf(h)
+			this.keyOf(this.swappedFrom(own.h, none, only), [], tid) ===
+				this.keyOf(h, [], tid)
 		) {
 			const trying: LetGoDecisions = {
 				decisions: new Map(known.decisions),
@@ -1002,7 +1052,7 @@ export class SmartView {
 	marginNow(tid: number, give: Holdings, get: Holdings) {
 		const h = this.heldNow(tid);
 		const sig = this.sigOf(tid, h);
-		const key = `${tid}#${sig}#${this.keyOf(give)}#${this.keyOf(get)}`;
+		const key = `${tid}#${sig}#${this.keyOf(give, [], tid)}#${this.keyOf(get, [], tid)}`;
 		let m = this.margins.get(key);
 		if (m !== undefined) {
 			return m;
@@ -1181,7 +1231,7 @@ export class SmartView {
 	// ($40.8M) was 0.385 of a title, past the three rotation players it would
 	// send for his salary 0.11 (the owner's League 27).
 	matchedNow(tid: number, a: Holdings) {
-		const key = `${tid}#${this.keyOf(a)}`;
+		const key = `${tid}#${this.keyOf(a, [], tid)}`;
 		const h = this.heldNow(tid);
 		const had = this.matched.get(key);
 		if (had && had.h === h && sameBidInputs(had.inputs, h, a)) {

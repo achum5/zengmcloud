@@ -20,6 +20,7 @@ import {
 	smartBrainOn,
 } from "../realisticFrontOffice/isOn.ts";
 import { smartDraftChoice } from "../smartCpu/draft.ts";
+import { draftPickLook } from "../smartCpu/market.ts";
 import {
 	afterPick as realisticFrontOfficeAfterPick,
 	bestProspect as realisticFrontOfficeBestProspect,
@@ -143,6 +144,9 @@ const runPicks = async (
 		}
 		playersAll.sort((a, b) => b.value - a.value);
 
+		// Picks already put on the market while on the clock.
+		const looked = new Set<number>();
+
 		// This will actually draft "untilUserOrEnd"
 		const autoSelectPlayer = async (): Promise<void> => {
 			if (draftPicks[0]) {
@@ -193,6 +197,23 @@ const runPicks = async (
 
 				if (pauseForUserPick || pauseForDpid) {
 					return;
+				}
+
+				// The smart CPU: the pick on the clock may be traded first, once, to
+				// a CPU team that gains more from it (smartCpu/market.ts
+				// draftPickLook) - then made by its new team.
+				if (
+					smartBrainOn() &&
+					g.get("smartCpuDraftTrades") &&
+					g.get("phase") === PHASE.DRAFT &&
+					!looked.has(dp.dpid)
+				) {
+					looked.add(dp.dpid);
+					await holdRoomForAdvance();
+					if (await draftPickLook(dp)) {
+						draftPicks = await getOrder();
+						return autoSelectPlayer();
+					}
 				}
 
 				draftPicks.shift();

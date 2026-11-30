@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 778,
+		date: "2026-11-30",
+		text: "Smart CPU has a new Draft Trades switch under it in League Settings, off by default. Turned on, a CPU team on the clock can trade its pick to another CPU team that would get more from the player it would take there. Every team reads the prospects exactly and they differ only by what they need, so these deals are rare. Leave it off and the draft works as before.",
+	},
+	{
 		n: 777,
 		date: "2026-11-30",
 		text: "Sportsbook: in the playoffs, the title and conference odds now play out every game left with each team as it will be that night, the same way tonight's game line is set. A team that just lost a key player for the next few games no longer keeps most of him in its title price, and a team down 3-2 can never be a better title or conference bet than the Game 6 it has to win.",

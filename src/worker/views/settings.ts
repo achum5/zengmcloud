@@ -209,6 +209,7 @@ const gameAttributeKeys = [
 	"footballOvertimePlayoffs",
 	"easterEggPlayers",
 	"smartCpu",
+	"smartCpuDraftTrades",
 	"fakeAgeProb",
 ] as const satisfies readonly (keyof GameAttributesLeague)[];
 

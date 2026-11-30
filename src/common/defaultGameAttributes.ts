@@ -121,6 +121,7 @@ const gameAttributesKeysSportSpecific = {
 		"realisticFrontOffices",
 		"realisticFrontOfficesDifficulty",
 		"smartCpu",
+		"smartCpuDraftTrades",
 	]),
 	football: new Set<GameAttributeKey>([
 		"fantasyPoints",
@@ -681,6 +682,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	calendarOffDays: undefined,
 	vplusMarket: undefined,
 	smartCpu: false,
+	smartCpuDraftTrades: false,
 	smartMarketMoment: undefined,
 	smartMarketRested: undefined,
 	faPoolAtOpen: undefined,

@@ -13,6 +13,7 @@ import { pickSalaries } from "../realisticFrontOffice/payroll.ts";
 import { timed } from "./clock.ts";
 import { marketSettings } from "./market.ts";
 import { prepareSignings, viewFor } from "./signing.ts";
+import type { Holdings, SmartView } from "./worth.ts";
 
 // THE DRAFT BY THE GM'S WORTH (docs/smart-cpu.md, layer 2). A CPU team takes
 // the prospect worth the most to it on the rookie deal of its pick: what he
@@ -203,4 +204,69 @@ const draftChoiceNow = async (
 		watch(dp, worths, view);
 	}
 	return { choice: worths[0]?.p, worths };
+};
+
+// THE PICK ON THE CLOCK AS EACH TEAM READS IT (the owner, 2026-11-30: "all
+// cpus should be reading exact player attributes. they shouldnt be fuzzed at
+// all for them. but teams have different needs"). While a CPU pick is shopped
+// (market.ts draftPickLook), every team reads it as the prospect it would take
+// with it - of the best on the board, the one that does the most for it, on
+// what it holds besides - not as the one the class board says goes there.
+// Every team reads the prospects exactly; they differ only by what each needs.
+// In the owner's 2025 draft teams' first choices split from about the 7th
+// pick, and a team's read of a pick by its own choice was up to half again
+// its read by the board's (Boston's of #8, 0.173 of a title to 0.112). Of
+// the same prospects a team weighs for its own pick (DRAFT_CANDIDATES): of
+// the best 10, 6% of teams' choices were the 10th.
+export const readTheClock = (
+	view: SmartView,
+	dp: DraftPick,
+	tids: readonly number[],
+) => {
+	const board = view.outlook.classBoard;
+	const at = `${dp.round}:${dp.pick}`;
+	if (!board || dp.season !== board.season || !board.places.has(at)) {
+		return undefined;
+	}
+	board.clock = undefined;
+	const tried = [...board.prospects]
+		.sort((a, b) => boardValue(b) - boardValue(a) || a.pid - b.pid)
+		.slice(0, DRAFT_CANDIDATES);
+	const none: Holdings = { players: [], picks: [] };
+	const out: Holdings = { players: [], picks: [dp] };
+	const withIt = new Map<number, Holdings>();
+	for (const tid of tids) {
+		const h = view.heldNow(tid);
+		// Its own roster valued first, as it stands, for what it decides on
+		// (whom it lets go), before the pick is read any other way.
+		view.value(tid, h);
+		withIt.set(
+			tid,
+			view.swappedFrom(
+				tid === dp.tid ? view.swappedFrom(h, out, none) : h,
+				none,
+				out,
+			),
+		);
+	}
+	const trying = { at, choices: new Map<number, Player>() };
+	board.clock = trying;
+	const choices = new Map<number, Player>();
+	for (const tid of tids) {
+		const h = withIt.get(tid)!;
+		let best: { p: Player; v: number } | undefined;
+		// Ties to the better prospect on the board (tried is in its order).
+		for (const p of tried) {
+			trying.choices.set(tid, p);
+			const v = view.value(tid, h);
+			if (!best || v > best.v) {
+				best = { p, v };
+			}
+		}
+		if (best) {
+			choices.set(tid, best.p);
+		}
+	}
+	board.clock = { at, choices };
+	return choices;
 };

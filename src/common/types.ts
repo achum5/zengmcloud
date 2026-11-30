@@ -1274,6 +1274,10 @@ export type GameAttributesLeague = {
 	// The smart CPU (worker/core/smartCpu, docs/smart-cpu.md): every CPU team
 	// decision by the GM's worth, with realistic front offices on.
 	smartCpu: boolean;
+	// With the smart CPU: its picks shopped on the clock in the draft, for a
+	// CPU team that gains more from one (smartCpu/market.ts draftPickLook).
+	// Off until the owner is confident in it (2026-11-30).
+	smartCpuDraftTrades: boolean;
 	// The smart CPU's last trade market moment, kept with the league so a
 	// reload - or the sim moving to a league mate's device - doesn't hold the
 	// same moment twice (smartCpu/market.ts).

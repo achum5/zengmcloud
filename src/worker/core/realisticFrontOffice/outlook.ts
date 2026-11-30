@@ -314,6 +314,15 @@ export type ClassBoard = {
 	prospects: Player[];
 	// The draft's picks still to be made, in order, as "round:pick".
 	order: string[];
+	// Where each of them is in the order.
+	places: Map<string, number>;
+	// THE PICK ON THE CLOCK, while it is shopped (smartCpu/market.ts
+	// draftPickLook): read by each team as the prospect it would take with
+	// it, not the one the board says goes there. Every team reads the
+	// prospects exactly as they are (the owner, 2026-11-30: "all cpus should
+	// be reading exact player attributes ... but teams have different
+	// needs"), so they differ only by what each needs.
+	clock?: { at: string; choices: Map<number, Player> };
 };
 
 // How far a team's true strength may be from our read of it, in points a game,
@@ -1355,6 +1364,8 @@ type PickYears = {
 	round: number;
 	pick: number;
 	board: number;
+	// The prospect it is read as, for one of this draft's (classReadOf).
+	read: number | undefined;
 	// Whether the team holding it is the one it came from (COLA's draw).
 	own: boolean;
 	// Whether it is priced by its draft's class (knownClassFor).
@@ -1372,6 +1383,7 @@ const pickYearsOf = (
 	holder: number,
 ) => {
 	let entry = outlook.pickYears.get(dp);
+	const read = classReadOf(outlook, dp, holder)?.pid;
 	const own = holder === dp.originalTid;
 	const known = knownClassFor(outlook, dp, holder) !== undefined;
 	const colaPath = colaPathFor(outlook, holder);
@@ -1383,6 +1395,7 @@ const pickYearsOf = (
 		entry.round !== dp.round ||
 		entry.pick !== dp.pick ||
 		entry.board !== (outlook.classBoard?.version ?? 0) ||
+		entry.read !== read ||
 		entry.own !== own ||
 		entry.known !== known ||
 		entry.colaPath !== colaPath ||
@@ -1394,6 +1407,7 @@ const pickYearsOf = (
 			round: dp.round,
 			pick: dp.pick,
 			board: outlook.classBoard?.version ?? 0,
+			read,
 			own,
 			known,
 			colaPath,
@@ -1608,7 +1622,7 @@ export const pickLineAt = (
 	const boom =
 		holder === undefined ? boomNow() : outlookSettingFor(holder, "boom");
 	const boomKey = boom ? ":B" : "";
-	const fromClass = classPickAt(outlook, dp, y, boom);
+	const fromClass = classPickAt(outlook, dp, y, boom, holder);
 	if (fromClass !== undefined) {
 		return fromClass ?? undefined;
 	}
@@ -1808,38 +1822,54 @@ const asDrafted = (p: Player, round: number, slot: number, season: number) => {
 export const isClassPick = (
 	outlook: Pick<LeagueOutlook, "classBoard">,
 	dp: PickLike,
-) => {
+) => classReadOf(outlook, dp) !== undefined;
+
+// The prospect one of this draft's picks is read as, once the class is known
+// and the order set: the player who would go there off a board of the class
+// by what each prospect is generally worth - or for the pick on the clock,
+// the one the team holding it would take (ClassBoard.clock). Undefined for a
+// pick the board does not price, null for one with nobody left.
+export const classReadOf = (
+	outlook: Pick<LeagueOutlook, "classBoard">,
+	dp: PickLike,
+	holder?: number,
+): Player | null | undefined => {
 	const board = outlook.classBoard;
-	return (
-		board !== undefined &&
-		dp.season === board.season &&
-		dp.pick > 0 &&
-		board.order.includes(`${dp.round}:${dp.pick}`)
-	);
+	if (!board || dp.season !== board.season || dp.pick <= 0) {
+		return undefined;
+	}
+	const at = `${dp.round}:${dp.pick}`;
+	const k = board.places.get(at);
+	if (k === undefined) {
+		return undefined;
+	}
+	if (holder !== undefined && board.clock?.at === at) {
+		const p = board.clock.choices.get(holder);
+		if (p) {
+			return p;
+		}
+	}
+	return board.prospects[k] ?? null;
 };
 
-// One of this draft's picks once the class is known and the order set: the
-// player who would go there off a board of the class by what each prospect is
-// generally worth - undefined for a pick it does not price, null for one with
-// nobody left.
+// One of this draft's picks, as the player it is read as (classReadOf) -
+// undefined for a pick the board does not price, null for one with nobody
+// left.
 const classPickAt = (
 	outlook: Omit<LeagueOutlook, "teams" | "titleCurves" | "playoffCurves">,
 	dp: PickLike,
 	y: number,
 	boom = false,
+	holder?: number,
 ): PickAt | null | undefined => {
 	const board = outlook.classBoard;
-	if (!board || dp.season !== board.season || dp.pick <= 0) {
+	const p = classReadOf(outlook, dp, holder);
+	if (!board || p === undefined) {
 		return undefined;
 	}
-	const k = board.order.indexOf(`${dp.round}:${dp.pick}`);
-	if (k < 0) {
-		return undefined;
-	}
-	const key = `class:${board.version}:${dp.round}:${dp.pick}:${y}${boom ? ":B" : ""}`;
+	const key = `class:${board.version}:${p?.pid ?? "-"}:${dp.round}:${dp.pick}:${y}${boom ? ":B" : ""}`;
 	let at = outlook.pickLines.get(key);
 	if (at === undefined) {
-		const p = board.prospects[k];
 		if (!p) {
 			at = null;
 		} else {
@@ -2097,6 +2127,7 @@ export const buildClassBoard = async (
 			(a, b) => worth.get(b.pid)! - worth.get(a.pid)! || a.pid - b.pid,
 		),
 		order: order.map((dp) => `${dp.round}:${dp.pick}`),
+		places: new Map(order.map((dp, k) => [`${dp.round}:${dp.pick}`, k])),
 	};
 };
 

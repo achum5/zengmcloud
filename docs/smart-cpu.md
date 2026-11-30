@@ -3402,3 +3402,67 @@ time to the opening night was the same (5-7 minutes).
 People can't dump such a contract on CPU teams either: offered Evans for
 nothing by a person's team, all 27 CPU teams said no (vanilla's value at
 difficulty 3, -0.03 to -0.19, before the team's own read is asked).
+
+## The offseason, and trades on draft night (2026-11-30)
+
+The owner asked whether smart CPU teams are active through the offseason. The
+market meets at re-signing's opening, at 20 and 10 days left in free agency
+and at preseason's opening (`WINDOW_PHASES`, `freeAgencyDays`; its day 30
+never fires, as free agency asks the market only after a day is played), and
+room-clearing trades come with free agency's signings. It does not meet from
+the end of the playoffs through the draft. The owner's Dba 2025 summer, 27 CPU
+teams, smart (seeds 77, 78) against plain BBGM: 9 and 8 trades to 4, 81 and
+84 re-signed of about 126 to 64, opening-night cuts 20 and 18 to 13.
+
+He then asked for "realistic trades during draft". **Draft Trades**, a league
+setting under Smart CPU (`smartCpuDraftTrades`, off by default: the owner,
+"not enable this part of smart cpu until i'm confident it's good"):
+
+- **On the clock** (`market.ts` `draftPickLook`, from `draft/runPicks.ts`).
+  Before a CPU team makes its pick, the pick is shopped as a player is at a
+  market moment: every CPU team whose want for it (`dealWorthNow`, with the
+  price a pick carries and the first-round buff, as its seller counts them)
+  is past what its holder needs is a bidder, and the best real offer is made
+  under the market's usual tests (minGain, both sides' margins of error, the
+  seller's share, the trade rules). The new owner makes the pick. Read by use
+  alone, as a player's bidders are, a pick never found a bidder: the seller
+  needs its price and the buff (Utah needed 0.85 of a title for #2, Detroit's
+  use was 0.80 and its want counted whole 0.93).
+- **Each team reads the pick as the prospect it would take**
+  (`smartCpu/draft.ts` `readTheClock`, `outlook.ts` `ClassBoard.clock`,
+  `classReadOf`). The owner: "all cpus should be reading exact player
+  attributes. they shouldnt be fuzzed at all for them. but teams have
+  different needs". So no team scouts differently; each reads the pick on the
+  clock as whichever of the 20 best on the board does the most for it, on
+  what it holds besides. Read off the class board instead, every team read
+  every pick as the same prospect, its price was about everyone's use, and the
+  first try made no deals. In the Dba draft teams' first choices split from
+  about the 7th pick, and a team's read by its own choice was up to half
+  again its read by the board's (Boston's of #8, 0.173 to 0.112).
+- **Values read off the board as it stands.** A pick of the draft is keyed in
+  the view (`SmartView.keyOf`) by the prospect it is read as, so a team's
+  values are read again when a pick changes who its picks would be. Keyed by
+  the pick alone, a reach (the board's sixth man taken first) left five teams'
+  values of what they hold 10-40% off a fresh read (`draftClock.test.ts`).
+  This rides with the setting: off, values are kept as before, and the Dba
+  draft picks exactly as master does.
+
+Measured with the setting on (draft replays, `zz_draftTrades` probe, not
+committed):
+
+| draft                   | trades | draft time on / off |
+| ----------------------- | ------ | ------------------- |
+| Dba 2025 (27 CPU teams) | 2      | 3.7 / 2.3 min       |
+| arena 9177, 2026        | 0      | 3.3 / 1.8 min       |
+| arena 9178, 2026        | 0      | 3.5 min on          |
+
+- The two deals: Detroit (strength +7, 0.8% title) bought #40 from
+  Washington for Houston's 2026 second and #41 from Minnesota for Atlanta's
+  2027 second, each side about +0.01.
+- Most looks end with bidders and no offer the holder takes (29 and 28 of 60
+  in the arena drafts) or no team keener than the holder (26 and 16). In the
+  Dba draft one team, Detroit, was the keenest bidder at every pick.
+- The time on is mostly reading the clock (0.8-0.9 s a pick) and reading
+  values again as the board changes. Read over the best 10 on the board, 6%
+  of teams' choices were the 10th; over 20 (as a team picks), 4% were 16th
+  to 20th. Same two Dba deals either way.

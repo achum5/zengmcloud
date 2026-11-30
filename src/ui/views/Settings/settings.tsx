@@ -3189,7 +3189,9 @@ export const settings: Setting[] = (
 				"difficultyTrade",
 				"difficultySigning",
 				"difficultyRevenue",
-				...(__SPORT === "basketball" ? (["smartCpu"] as const) : []),
+				...(__SPORT === "basketball"
+					? (["smartCpu", "smartCpuDraftTrades"] as const)
+					: []),
 			],
 		},
 		{
@@ -3219,6 +3221,13 @@ export const settings: Setting[] = (
 						category: "General",
 						key: "smartCpu",
 						name: "Smart CPU",
+						type: "bool",
+						hidden: true,
+					} as const,
+					{
+						category: "General",
+						key: "smartCpuDraftTrades",
+						name: "Draft Trades",
 						type: "bool",
 						hidden: true,
 					} as const,

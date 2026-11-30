@@ -7,7 +7,8 @@ import type { HandleChange, HandleChangeRaw } from "./SettingsFormOptions.tsx";
 // trading, signing and revenue alike, as in stock BBGM, until one of the three
 // is set on its own: then all three hold their own values and the main one is
 // greyed out (it still names the league's difficulty, for achievements). Sync
-// puts all three back on the main one. Smart CPU rides along beneath.
+// puts all three back on the main one. Smart CPU rides along beneath, with its
+// parts still being tried out (Draft Trades) under it while it is on.
 
 export const DIFFICULTY_VALUES = [
 	{ key: String(DIFFICULTY.Easy), value: "Easy" },
@@ -173,10 +174,7 @@ export const DifficultyParts = ({
 			) : null}
 			{__SPORT === "basketball" ? (
 				<div className="d-flex align-items-center border-top mt-2 pt-2">
-					<label
-						className="form-label mb-0 me-auto"
-						htmlFor={`${id}-smartCpu`}
-					>
+					<label className="form-label mb-0 me-auto" htmlFor={`${id}-smartCpu`}>
 						Smart CPU
 					</label>
 					<div
@@ -189,6 +187,31 @@ export const DifficultyParts = ({
 							disabled={disabled}
 							id={`${id}-smartCpu`}
 							onChange={handleChange("smartCpu", "bool")}
+							type="checkbox"
+						/>
+					</div>
+				</div>
+			) : null}
+			{__SPORT === "basketball" && state.smartCpu === "true" ? (
+				<div className="d-flex align-items-center mt-1 ps-3">
+					<label
+						className="form-label mb-0 me-auto"
+						htmlFor={`${id}-smartCpuDraftTrades`}
+					>
+						Draft Trades
+					</label>
+					<div
+						className="form-check form-switch"
+						title={
+							state.smartCpuDraftTrades === "true" ? "Enabled" : "Disabled"
+						}
+					>
+						<input
+							checked={state.smartCpuDraftTrades === "true"}
+							className="form-check-input"
+							disabled={disabled}
+							id={`${id}-smartCpuDraftTrades`}
+							onChange={handleChange("smartCpuDraftTrades", "bool")}
 							type="checkbox"
 						/>
 					</div>
