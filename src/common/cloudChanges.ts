@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 786,
+		date: "2026-11-30",
+		text: "Smart CPU's Draft Trades (still off by default): every trade made during the draft now includes one of that draft's picks, or a player just taken with one. Other trades wait for the summer.",
+	},
+	{
 		n: 785,
 		date: "2026-11-30",
 		text: "The calendar league setting is now called Real Calendar. It works the same, and leagues that have it on keep it on. Rivals Week is now Rivalry Week. In college leagues, the tournament rounds have plain names (regional semifinals, regional finals, national semifinals), the second tournament is the Invitational, and Bracketology is now Projected Bracket.",

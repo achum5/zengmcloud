@@ -3493,3 +3493,24 @@ pick on the clock is seen before it is shopped and made.
   offers for the players shopped; 61 of them were 11 of the Dba draft's 12.5
   minutes.
 
+### Only deals that move a piece of the draft (2026-11-30)
+
+The owner: "only for deals involving picks in that draft. like each trade has
+to involve at least one pick in the draft". In the draft a moment makes only
+deals that move one of its picks still to be made or a player taken with one
+that night (his rights, as NBA teams trade them): a player not drafted that
+night is paid for with one of those (`OfferAsk.lead`), by a team that holds
+one, and a deal trimmed of it is dropped (`movesTheDraft`).
+
+| draft            | deals | draft time on / off |
+| ---------------- | ----- | ------------------- |
+| Dba 2025         | 5     | 11.0 / 2.3 min      |
+| arena 9177, 2026 | 0     | 9.2 / 1.8 min       |
+| arena 9178, 2026 | 0     | 8.7 min on          |
+
+The Dba deals, all to Detroit again: Yang Hansen (#21, just drafted by
+Memphis) for its 2027 first; #22 from the Clippers for its 2026 first; #38
+from Atlanta for San Antonio's 2027 second; #40 from Washington for
+Houston's 2026 second; Liam McNeeley (#20, just drafted by Chicago) for its
+2028 first. The moments still shop every player, so the time hardly fell.
+

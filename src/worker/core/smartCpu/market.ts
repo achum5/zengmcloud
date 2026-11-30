@@ -507,6 +507,8 @@ export const dealsNow = async (
 	// Told which players were shopped.
 	onShopped?: (shopped: readonly { seller: number; p: Player }[]) => void,
 	only?: (p: Player) => boolean,
+	// On draft night, the draft every deal must move a piece of (draftNight).
+	draft?: number,
 ) => {
 	await view.prime();
 	const deals: SmartDeal[] = [];
@@ -527,7 +529,19 @@ export const dealsNow = async (
 		}
 		shopped.push(c);
 		marketStats.candidates += 1;
-		const bidders = await timed("market: bidders", () => biddersFor(view, c));
+		// On draft night, a player not drafted tonight is paid for with a
+		// piece of the draft, by a team that holds one.
+		const lead =
+			draft !== undefined && !ofTheDraft(draft)(c.p)
+				? ofTheDraft(draft)
+				: undefined;
+		let bidders = await timed("market: bidders", () => biddersFor(view, c));
+		if (lead) {
+			bidders = bidders.filter(({ tid }) => {
+				const h = view.heldNow(tid);
+				return h.picks.some(lead) || h.players.some(lead);
+			});
+		}
 		const buyers = bidders.map((b) => b.tid);
 		trace(
 			{
@@ -548,6 +562,8 @@ export const dealsNow = async (
 				new Set(),
 				bidders,
 				buyerClearsFor(view, out),
+				undefined,
+				lead && { lead },
 			),
 		);
 		asked += offerStats.tried - tried;
@@ -654,6 +670,7 @@ export const smartDealWatchers: ((deal: SmartDeal, view: SmartView) => void)[] =
 // a no-op with none watching).
 export type MarketTrace = {
 	stage:
+		| "no draft pick"
 		| "shopped"
 		| "no offer"
 		| "seller says no"
@@ -794,10 +811,29 @@ const marketMomentNow = async () => {
 	}
 };
 
+// DRAFT NIGHT (owner, 2026-11-30: "only for deals involving picks in that
+// draft. like each trade has to involve at least one pick in the draft"): a
+// moment in the draft (Draft Trades on: as it opens, before each pick)
+// makes only deals that move a piece of the draft - one of its picks still to
+// be made, or a player taken with one tonight (his rights, as NBA teams trade
+// them). Anything else waits for the summer's windows.
+const ofTheDraft = (season: number) => (x: Player | DraftPick) =>
+	"pid" in x
+		? x.tid >= 0 && x.draft.year === season
+		: x.season === season && x.pick > 0;
+const draftNight = () =>
+	g.get("phase") === PHASE.DRAFT ? g.get("season") : undefined;
+const movesTheDraft = (season: number, d: Pick<SmartDeal, "out" | "offer">) =>
+	[d.out, d.offer].some(
+		(h) =>
+			h.picks.some(ofTheDraft(season)) || h.players.some(ofTheDraft(season)),
+	);
+
 const marketMomentDeals = async () => {
 	// A moment can hold the worker for minutes: the room's busy mark renewed
 	// first (sync/advanceLease.ts).
 	await holdRoomForAdvance();
+	const draft = draftNight();
 	// In free agency, what each team's room still buys, as of today.
 	await noteVanillaPool();
 	const outlook = await currentOutlook();
@@ -810,13 +846,20 @@ const marketMomentDeals = async () => {
 	const dealt = new Set<number>();
 	const made: SmartDeal[] = [];
 	const shoppedNow = new Map<number, Set<number>>();
-	const deals = await dealsNow(view, cpu, shoppedBefore(), (shopped) => {
-		for (const c of shopped) {
-			const set = shoppedNow.get(c.seller) ?? new Set();
-			set.add(c.p.pid);
-			shoppedNow.set(c.seller, set);
-		}
-	});
+	const deals = await dealsNow(
+		view,
+		cpu,
+		shoppedBefore(),
+		(shopped) => {
+			for (const c of shopped) {
+				const set = shoppedNow.get(c.seller) ?? new Set();
+				set.add(c.p.pid);
+				shoppedNow.set(c.seller, set);
+			}
+		},
+		undefined,
+		draft,
+	);
 	const later = await laterGains(view, cpu, deals);
 	const open = marketSettings.buyersChoose
 		? await timed("market: alternatives", () => withAlternatives(view, deals))
@@ -872,6 +915,12 @@ const marketMomentDeals = async () => {
 		}
 		if (!marketSettings.buyersChoose) {
 			found.offer = await trimDeal(view, found);
+		}
+		// Trimmed of the piece of the draft it was built on, it isn't a draft
+		// night deal.
+		if (draft !== undefined && !movesTheDraft(draft, found)) {
+			trace({ stage: "no draft pick", ...at }, view);
+			continue;
 		}
 		const sellerGain = marketSettings.buyersChoose
 			? found.sellerGain

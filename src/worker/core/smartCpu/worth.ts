@@ -2186,6 +2186,8 @@ export class SmartView {
 		// Only whether some team would beat this worth to the seller (a
 		// human's offer): asked no further than one that does.
 		beat?: number,
+		// What the seller is after (offerFrom).
+		ask?: OfferAsk,
 	) {
 		const m0 = mark();
 		let bidders = among;
@@ -2237,7 +2239,7 @@ export class SmartView {
 			) {
 				continue;
 			}
-			const made = await this.offerFrom(buyer, seller, out, undefined, clears);
+			const made = await this.offerFrom(buyer, seller, out, ask, clears);
 			if (!made) {
 				continue;
 			}
