@@ -12,11 +12,15 @@ import {
 	type TeamDayGame,
 	type TeamDayShown,
 } from "../../common/teamDay.ts";
+import { helpers as commonHelpers } from "../../common/helpers.ts";
+import { takeArenaLooks } from "../core/game/replayLooks.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import helpers from "./helpers.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import { getPlannedPlayoffGames } from "./plannedPlayoffGames.ts";
+import { inferRaceFromFace } from "./realisticFaces.ts";
+import { teamThen } from "./teamThen.ts";
 
 // WHAT A TEAM IS DOING TODAY (see common/teamDay.ts), read from the league as
 // its pages show it: the phase, and its games, a game still being played live
@@ -198,5 +202,43 @@ export const getTeamDay = async (
 		day,
 		caption: teamDayCaption(day, (tid2) => byTid.get(tid2)),
 		colors: t.colors,
+	};
+};
+
+// WHAT ITS 3D PICTURE IS MADE FROM (see court3d/teamDay/TeamDayStage.tsx):
+// the team as it looks this season - its colors, logo, uniform, building -
+// and the men on it now, as big as they are, the best of them first.
+export const getTeamDayScene = async (tid: number) => {
+	if (__SPORT !== "basketball") {
+		return null;
+	}
+	const season = g.get("season");
+	const team = await teamThen(tid, season);
+	if (!team) {
+		return null;
+	}
+	const roster = (await idb.cache.players.indexGetAll("playersByTid", tid))
+		.toSorted((a, b) => a.rosterOrder - b.rosterOrder)
+		.map((p) => {
+			const r = p.ratings.at(-1);
+			return {
+				pid: p.pid,
+				name: `${p.firstName} ${p.lastName}`,
+				pos: r?.pos,
+				jerseyNumber: commonHelpers.getJerseyNumber(p) ?? "",
+				hgt: p.hgt,
+				weight: p.weight,
+				ovr: r?.ovr ?? 0,
+				age: season - p.born.year,
+				// (Hurt: he travels all the same, in his own clothes.)
+				hurt: p.injury.gamesRemaining > 0,
+				race: p.face ? inferRaceFromFace(p.face) : undefined,
+			};
+		});
+	return {
+		season,
+		team,
+		arena: await takeArenaLooks(tid, season),
+		players: roster,
 	};
 };

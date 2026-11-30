@@ -13073,6 +13073,91 @@ export const ANIMS = {
 			}),
 	},
 
+	// ---- the team plane (see teamDay/planeScene.ts) ----
+	// Back in his recliner, his legs out in front of him, his hands in his
+	// lap, breathing slow: awake, looking down the cabin.
+	planeRest: {
+		kind: "loop",
+		n: 2,
+		fps: 0.3,
+		pose: (i) =>
+			sat({
+				hipN: 74,
+				kneeN: 58,
+				hipF: 70,
+				kneeF: 50,
+				lean: -14 + i,
+				nod: 9 - i * 2,
+				clasp: 1,
+				claspOut: 0.97,
+				claspUp: -1.27,
+				claspApart: 0.72,
+				wide: 0.55,
+			}),
+	},
+	// Asleep in it: his arms folded, his head dropped onto his chest.
+	planeSleep: {
+		kind: "loop",
+		n: 2,
+		fps: 0.22,
+		pose: (i) =>
+			sat({
+				hipN: 72,
+				kneeN: 54,
+				hipF: 76,
+				kneeF: 62,
+				lean: -15 + i * 0.8,
+				nod: 24 + i * 2,
+				tilt: 5,
+				foldN: 1,
+				foldF: 1,
+				wide: 0.6,
+			}),
+	},
+	// On his phone: sat forward of the back, his head down over his hands
+	// together in front of his belly, his thumbs going.
+	planePhone: {
+		kind: "loop",
+		n: 4,
+		fps: 1.1,
+		pose: (i) =>
+			sat({
+				hipN: 82,
+				kneeN: 70,
+				hipF: 78,
+				kneeF: 64,
+				lean: -4,
+				nod: 30,
+				clasp: 1,
+				claspOut: 0.82,
+				claspUp: -1.05,
+				claspApart: 0.1,
+				wrN: [0, 8, 2, 10][i]!,
+				wrF: [6, 0, 9, 2][i]!,
+				wide: 0.45,
+			}),
+	},
+
+	// At cards round a club table: leant in over it, his hand of cards held
+	// in both of his, low over its edge, looking down at them - or up at the
+	// man across from him.
+	planeCards: {
+		kind: "loop",
+		n: 4,
+		fps: 0.45,
+		pose: (i) =>
+			sat({
+				lean: [15, 16, 15, 14][i]!,
+				nod: [16, 18, 4, 14][i]!,
+				clasp: 1,
+				claspOut: 1.36,
+				claspUp: -0.72,
+				claspApart: 0.3,
+				wrN: [0, 6, 2, 4][i]!,
+				grin: [0.2, 0.3, 0.5, 0.2][i]!,
+			}),
+	},
+
 	// ---- the huddle at a break ----
 	// Down onto his chair (his feet where they are, his hips going back onto
 	// it); sat on it, listening, his breath going in and out; and up off it

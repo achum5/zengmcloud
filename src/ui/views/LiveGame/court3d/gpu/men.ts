@@ -269,6 +269,8 @@ uniform int uMode;
 uniform float uShine;
 // (Plain, for a test of the card: see bench.ts.)
 uniform int uPlain;
+// The light where he is, over the court's (see menTint): white, on it.
+uniform vec3 uTint;
 out vec4 oCol;
 void main() {
 	// (Upside down under him, his feet plain in it, his head hardly: in
@@ -288,7 +290,7 @@ void main() {
 	}
 	meshPaint(vKind, vP, vT, vArm, vFace);
 	vec3 col = meshLit(normalize(vN) * uSee);
-	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * a, a);
+	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
 }`;
 
 // HIS HANDS, and what is in them, as the sprite's sculptor makes them (see
@@ -315,6 +317,7 @@ uniform vec2 uSize;
 uniform vec2 uShift;
 uniform highp sampler2DArray uMA;
 uniform int uMRow;
+uniform vec3 uTint;
 out vec4 oCol;
 ${PAINT_COMMON}${SCULPT_AT}
 void main() {
@@ -327,7 +330,7 @@ void main() {
 		discard;
 	}
 	float a = min(1.0, cover);
-	oCol = vec4(clamp(c / 255.0, 0.0, 1.0) * a, a);
+	oCol = vec4(clamp(c / 255.0, 0.0, 1.0) * uTint * a, a);
 	gl_FragDepth = 0.5 * (${(BOWL_FAR + BOWL_NEAR) / (BOWL_FAR - BOWL_NEAR)}
 		+ ${(-2 * BOWL_FAR * BOWL_NEAR) / (BOWL_FAR - BOWL_NEAR)} / max(near, 0.5)) + 0.5;
 }`;
@@ -595,6 +598,11 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	if (!prog || !plain || !hands) {
 		unable.add(gl);
 		return undefined;
+	}
+	// (Lit as on the court, till somewhere else says otherwise.)
+	for (const p of [prog, hands]) {
+		gl.useProgram(p.p);
+		gl.uniform3f(p.u("uTint"), 1, 1, 1);
 	}
 	// Each point at rest (a man 1 foot tall), for its normal.
 	const local = meshLocals();
@@ -1410,6 +1418,24 @@ export const drawCast = (
 
 // Him painted (see FRAG): before them, each drawn as himself (0) or his
 // reflection in the floor (3, so strong); then each.
+// The light where the men are, over the court's (see scene.ts Venue.tint):
+// each of its colors so much of it.
+const tinted = new WeakMap<MenGl, string>();
+export const menTint = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	tint: readonly [number, number, number],
+) => {
+	const key = tint.join(",");
+	if (tinted.get(g) === key || (!tinted.has(g) && key === "1,1,1")) {
+		return;
+	}
+	tinted.set(g, key);
+	for (const p of [g.prog, g.hands]) {
+		gl.useProgram(p.p);
+		gl.uniform3f(p.u("uTint"), tint[0], tint[1], tint[2]);
+	}
+};
 export const menPaint = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,

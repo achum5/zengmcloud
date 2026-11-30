@@ -781,6 +781,21 @@ export type Venue = {
 	};
 	// How high the floor under a spot is (a stage, its steps - feet).
 	ground?: (x: number, y: number) => number;
+	// Not in the building at all: a room of its own in place of it (the
+	// team plane - see teamDay/room.ts), drawn on the graphics card first,
+	// how near each of it is kept so the men go behind what is in front of
+	// them - false if it can't be yet. No stands; nothing of it without the
+	// card.
+	room?: (
+		gl: WebGL2RenderingContext,
+		cam: Camera,
+		W: number,
+		H: number,
+	) => boolean;
+	// The light on the people in it, over the court's (each of its colors
+	// so much of it - on the graphics card): a cabin at night's, dim and
+	// warm.
+	tint?: readonly [number, number, number];
 };
 
 const fxLevel = (
@@ -2780,7 +2795,7 @@ export const drawFrame = (f: Frame) => {
 	// night has its own building.)
 	const look = bowlLookOf(f);
 	const bowl = look !== undefined && drawBowl(ctx, cam, arena.bowl!.data, look);
-	if (!bowl) {
+	if (!bowl && !f.venue?.room) {
 		drawStands(ctx, f, screen);
 	}
 	if (f.soft) {

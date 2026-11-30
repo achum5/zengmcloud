@@ -63,6 +63,7 @@ import {
 	menOnto,
 	type MenGl,
 	menPaint,
+	menTint,
 	MEN_ROWS,
 	menRows,
 	menUnknown,
@@ -128,6 +129,8 @@ in vec2 vPx;
 uniform sampler2D uPic;
 uniform vec3 uC;
 uniform vec2 uZ;
+// The light where he is (see men.ts menTint).
+uniform vec3 uTint;
 out vec4 o;
 const float SOLID = ${SOLID / 255};
 const vec3 RIM = vec3(${OUTLINE.map((c) => (c / 255).toFixed(4)).join(", ")});
@@ -152,6 +155,7 @@ void main() {
 	if (o.a < 0.004) {
 		discard;
 	}
+	o.rgb *= uTint;
 	// (Below the middle of his face - his jaw, his chin - as near as the
 	// front of his face is that far across, round only side to side: not
 	// on round under him as far back as the middle of his head, behind his
@@ -169,6 +173,7 @@ void main() {
 // ones for the dark edge round him, and his reflection's - upside down, so
 // the other way round.
 const BODY_CULL = WebGL2RenderingContext.BACK;
+const WHITE = [1, 1, 1] as const;
 const EDGE_CULL = WebGL2RenderingContext.FRONT;
 const MIRRORED_CULL = WebGL2RenderingContext.FRONT;
 // The floor is polished: everybody on it shows in it this faintly (see
@@ -578,7 +583,9 @@ export const prepGpu = (
 			// (On a stage, its floor under him - see scene.ts Venue.)
 			r.ground = f.venue?.ground?.(one.st.x, one.st.y) ?? 0;
 			men.push(r);
-			if (!one.table) {
+			// (In a room of its own - see Venue.room - nothing of him in its
+			// floor: carpet.)
+			if (!one.table && !f.venue?.room) {
 				pooled.add(r);
 				if (one.st.anim !== "sit" && one.st.anim !== "chairSit") {
 					shines.add(r);
@@ -672,7 +679,10 @@ export const prepGpu = (
 			look !== undefined &&
 			cut !== "bowl" &&
 			paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
-		if (!bowl) {
+		// Or a room of its own (see Venue.room), the men to go behind what of
+		// it is in front of them.
+		const roomed = !bowl && cut !== "bowl" && !!f.venue?.room?.(gl, cam, W, H);
+		if (!bowl && !roomed) {
 			gl.viewport(0, 0, W, H);
 			gl.clearColor(0.027, 0.024, 0.039, 1);
 			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -729,8 +739,11 @@ export const prepGpu = (
 		// (All of that behind everything on it, as the page lays it down first:
 		// what is in front of what is only among the men, the baskets and the
 		// table they stand in front of - not, say, the floor in front of the
-		// basket's stand, nearer than its rim, hiding the foot of it.)
-		gl.clear(gl.DEPTH_BUFFER_BIT);
+		// basket's stand, nearer than its rim, hiding the foot of it. Not a
+		// room's: its seats are in front of the men in them.)
+		if (!roomed) {
+			gl.clear(gl.DEPTH_BUFFER_BIT);
+		}
 		lap("bowl");
 		// Round it: the table, the seats on the floor, the benches, the boards'
 		// shine (as the page's drawing has them - see scene.ts dressFloor); the
@@ -869,6 +882,7 @@ export const prepGpu = (
 				drawEdges(gl, g, batches, W, H);
 			}
 			gl.cullFace(BODY_CULL);
+			menTint(gl, g, f.venue?.tint ?? WHITE);
 			menPaint(gl, g, 0, 0, cut === "plain");
 			for (const man of men) {
 				drawMan(gl, g, man);
@@ -1204,7 +1218,10 @@ const venueOn = (
 				pen: true,
 				rect: all,
 				draw: (c) => {
-					drawStands(c, f, screen);
+					// (A room of its own: no building round it - see Venue.room.)
+					if (!venue.room) {
+						drawStands(c, f, screen);
+					}
 					venue.floor(c, cam, t);
 				},
 			},
@@ -1447,6 +1464,8 @@ const headsDraw = (
 	gl.activeTexture(gl.TEXTURE0);
 	gl.uniform1i(head.u("uPic"), 0);
 	gl.uniform2f(head.u("uSize"), W, H);
+	const tint = f.venue?.tint ?? WHITE;
+	gl.uniform3f(head.u("uTint"), tint[0], tint[1], tint[2]);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthMask(false);
