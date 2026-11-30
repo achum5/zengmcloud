@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 792,
+		date: "2026-11-30",
+		text: "3D game: dribbling and passing at real heights, measured against NBA tracking. With a defender up on him a player keeps his dribble at his hip, and with room to work it comes up round his waist, instead of the same low pound at his thigh everywhere. Chest passes go out from the chest and are caught there, and the ball goes down under the hand that pushes it instead of running out ahead of it.",
+	},
+	{
 		n: 791,
 		date: "2026-11-30",
 		text: "Smart CPU's Draft Trades (still off by default): drafts with it on take about half as long. Before each pick the CPU teams now shop only that draft's picks and the players just taken, and each team values the pick on the clock as the player it would take there.",

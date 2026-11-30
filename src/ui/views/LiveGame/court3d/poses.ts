@@ -735,9 +735,9 @@ const P = {
 		kneeN: 20,
 		hipF: 10,
 		kneeF: 22,
-		shN: 80,
+		shN: 92,
 		elN: 26,
-		shF: 74,
+		shF: 86,
 		elF: 30,
 		lean: 6,
 	}),
@@ -771,9 +771,9 @@ const P = {
 		kneeN: 16,
 		hipF: 38,
 		kneeF: 26,
-		shN: 92,
+		shN: 112,
 		elN: 2,
-		shF: 86,
+		shF: 106,
 		elF: 6,
 		lean: 16,
 		wide: 0.16,
@@ -784,10 +784,10 @@ const P = {
 		kneeN: 34,
 		hipF: 12,
 		kneeF: 34,
-		shN: 30,
-		elN: 112,
-		shF: 26,
-		elF: 116,
+		shN: 40,
+		elN: 116,
+		shF: 36,
+		elF: 120,
 		lean: 8,
 	}),
 	// A bounce pass let go: arms driven down and out, low over a bent knee.
@@ -9018,11 +9018,11 @@ export const ANIMS = {
 				0.74,
 				pose({
 					...P.passOut,
-					shN: 90,
+					shN: 106,
 					elN: 0,
 					abN: 18,
 					wrN: -46,
-					shF: 84,
+					shF: 100,
 					elF: 0,
 					abF: 18,
 					wrF: -46,
@@ -9033,11 +9033,11 @@ export const ANIMS = {
 				0.88,
 				pose({
 					...P.passOut,
-					shN: 86,
+					shN: 101,
 					elN: 2,
 					abN: 16,
 					wrN: -38,
-					shF: 80,
+					shF: 95,
 					elF: 3,
 					abF: 16,
 					wrF: -38,
@@ -9619,11 +9619,16 @@ export const ANIMS = {
 			],
 		],
 	},
+	// (The ball comes into his hands about halfway through - see CATCH_HIT
+	// in director.ts: still up out in front of his chest there, giving with
+	// it, as NBA catches are, 5 ft up - not most of the way down to where he
+	// holds it.)
 	catch: {
 		kind: "act",
-		n: 3,
+		n: 4,
 		keys: [
 			[0, P.catch],
+			[0.45, pose({ ...P.catch, shN: 86, elN: 38, shF: 80, elF: 42 })],
 			[1, P.hold],
 		],
 	},
@@ -16742,10 +16747,15 @@ export type Hand = "R" | "L";
 // ahead as he goes - a 2K26 speed dribble: taken up out in front of his
 // hip at his waist, then pushed on out ahead of him and down, his arm all
 // but straight as it lets it go.
-const DRIBBLE_TOP = { f: 0.72, s: 1.12, u: 0.5 };
-const DRIBBLE_LOW = { f: 0.82, s: 1.18, u: 0.02 };
-const DRIBBLE_TOP_AHEAD = { f: 1.3, s: 0.88, u: 0.78 };
-const DRIBBLE_LOW_AHEAD = { f: 1.72, s: 0.96, u: 0.24 };
+// (NBA tracking: even with a man up on him, the ball comes up to his hip -
+// 3.3 ft - not his thigh, as ours did at 2.8; see DRIBBLE_OPEN_UP.)
+const DRIBBLE_TOP = { f: 0.72, s: 1.12, u: 1.12 };
+const DRIBBLE_LOW = { f: 0.82, s: 1.18, u: 0.12 };
+const DRIBBLE_TOP_AHEAD = { f: 1.3, s: 0.88, u: 1.32 };
+const DRIBBLE_LOW_AHEAD = { f: 1.72, s: 0.96, u: 0.3 };
+// With room to dribble in (see open in posed), the top of the bounce that
+// much higher (feet): up round his waist with nobody near him.
+const DRIBBLE_OPEN_UP = 0.75;
 // The top of a fine handler's bounce, that much lower (feet) - and a poor
 // one's that much higher (see dribbleArm).
 const DRIBBLE_LOWER = 0.2;
@@ -16801,6 +16811,30 @@ const DRIBBLER = (() => {
 	let b: Body | undefined;
 	return () => (b ??= bodyOf());
 })();
+// How far down from the top of the bounce his hand has pushed (feet) that
+// far through it, with dribbleArm's `ahead`, `deep` and `up` - for the
+// first bounce out of his hands (see evaluate.ts): the ball under his hand
+// as it pushes it down, not that far again below it.
+export const dribbleDrop = (
+	ph: number,
+	ahead: number,
+	deep: number,
+	up: number,
+): number => {
+	const top =
+		DRIBBLE_TOP.u +
+		(DRIBBLE_TOP_AHEAD.u - DRIBBLE_TOP.u) * ahead -
+		deep * (deep > 0 ? DRIBBLE_LOWER : DRIBBLE_HIGHER) +
+		up;
+	const low =
+		DRIBBLE_LOW.u + (DRIBBLE_LOW_AHEAD.u - DRIBBLE_LOW.u) * ahead + up * 0.5;
+	return pushOf(ph) * Math.max(0, top - low);
+};
+// (His `up`, as posed has it.)
+export const dribbleUp = (calm: number, open: number, flair: number): number =>
+	calm * DRIBBLE_EASY_UP +
+	open * DRIBBLE_OPEN_UP +
+	(second(flair) - 0.5) * DRIBBLE_OWN_UP;
 export const dribbleArm = (
 	q: Pose,
 	ph: number,
@@ -16908,7 +16942,7 @@ export const dribbleArm = (
 // his stride, and the arm the same. Only his man right up on him in front
 // of him (`tight`) has him all the way down in his stance: a step off him,
 // he is that much up out of it (STANCE_UP) - his arm still up, though.
-const DRIBBLE_EASY_UP = 0.4;
+const DRIBBLE_EASY_UP = 0.1;
 const STOOD_EASY: Partial<Pose> = {
 	hipN: 4,
 	kneeN: 22,
@@ -17150,6 +17184,8 @@ export const posed = (
 	flair = 0.5,
 	// How much he is working his man in front of him (0 to 1: see easy).
 	ready = 0,
+	// How much room he has to dribble in (0 to 1: see dribbleArm).
+	open = 0,
 ): Pose => {
 	const q = poseNow(anim === "dribbleIdle" ? idleWith(flair) : anim, phase);
 	if (dribble !== undefined && !MOVES.has(anim)) {
@@ -17177,7 +17213,7 @@ export const posed = (
 			leaves,
 			dribbleIn(anim, phase),
 			low,
-			calm * DRIBBLE_EASY_UP + (second(flair) - 0.5) * DRIBBLE_OWN_UP,
+			dribbleUp(calm, open, flair),
 			own,
 		);
 	}
