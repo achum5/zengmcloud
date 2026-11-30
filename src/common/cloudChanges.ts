@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 763,
+		date: "2026-11-30",
+		text: "3D game: shooting off the dribble looks right again. The shooter now picks the ball up as he gathers and takes it up into his layup, jumper or dunk, instead of the ball bouncing on by itself while he goes up empty-handed.",
+	},
+	{
 		n: 762,
 		date: "2026-11-30",
 		text: "3D game: the floor around the court now matches the court's own edge on every side. A floor that's green along the sideline stays green all the way back to the benches and the stands, instead of turning to a plain brown strip past it, and each side and corner carries its own color out. The floor also darkens slightly at the foot of the stands so it runs into them.",

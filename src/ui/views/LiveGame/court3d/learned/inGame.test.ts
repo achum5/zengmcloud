@@ -51,6 +51,9 @@ test("the learned engine plays a game's shots to the game's word", () => {
 	);
 	expect(again.played.length).toBeGreaterThan(wins.length * 0.8);
 	let worst = 0;
+	// (Off the dribble, he picks the ball up as his shot begins: not still
+	// dribbling it under him as he goes up into it.)
+	const dribbled: string[] = [];
 	for (const w of wins) {
 		const shot = again.played.find(([, r]) => r === w.release);
 		if (!shot) {
@@ -59,6 +62,21 @@ test("the learned engine plays a game's shots to the game's word", () => {
 		const tr = tl.tracks.get(w.shooter)!;
 		const at = floorSpotOf(tr, w.release)!;
 		worst = Math.max(worst, Math.hypot(at.x - w.at.x, at.y - w.at.y));
+		if (!w.lose) {
+			const act = tr.acts.find(
+				(a) => a.t0 >= w.release - 1200 && a.t0 < w.release && a.t1 > w.release,
+			);
+			const from = act?.t0 ?? w.release - 1;
+			const on = tl.ball.filter((s) => s.t0 <= from).at(-1);
+			for (const s of [
+				on,
+				...tl.ball.filter((s) => s.t0 > from && s.t0 < w.release),
+			]) {
+				if (s?.kind === "hold" && s.pid === w.shooter && s.style !== "hold") {
+					dribbled.push(`${Math.round(w.release)} ${w.shooter}`);
+				}
+			}
+		}
 		for (const pid of tl.tracks.keys()) {
 			const t = tl.tracks.get(pid)!;
 			if (pid < 0) {
@@ -74,4 +92,5 @@ test("the learned engine plays a game's shots to the game's word", () => {
 		}
 	}
 	expect(worst).toBeLessThan(2.5);
+	expect(dribbled).toEqual([]);
 }, 600_000);

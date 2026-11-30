@@ -985,6 +985,60 @@ export const spliceFloor = (
 			flyFrom = undefined;
 		}
 	}
+	// The shot gathered: the ball in his hands from the director's gather on
+	// - his last pick-up of it before the shot, or the pass reaching him -
+	// not dribbled on under him to the release (or he goes up into the
+	// director's layup or jumper with his hands empty, the ball bouncing
+	// below them, and it goes up from the floor).
+	if (!win.lose) {
+		let gather: number | undefined;
+		for (const s of tl.ball) {
+			const g =
+				s.kind === "hold" && s.pid === win.shooter && s.style === "hold"
+					? s.t0
+					: s.kind === "fly" && "pid" in s.to && s.to.pid === win.shooter
+						? s.t1
+						: undefined;
+			if (
+				g !== undefined &&
+				g >= R - SHOT_ACT &&
+				g < R &&
+				(gather === undefined || g > gather)
+			) {
+				gather = g;
+			}
+		}
+		// (Or, sooner, as his shot itself begins - a dunk's last strides,
+		// say: the director's gather may come later than that where its
+		// trip went otherwise.)
+		for (const a of tl.tracks.get(win.shooter)?.acts ?? []) {
+			if (
+				a.t0 >= R - SHOT_ACT &&
+				a.t0 < R &&
+				a.t1 > R &&
+				(gather === undefined || a.t0 < gather)
+			) {
+				gather = a.t0;
+			}
+		}
+		if (gather !== undefined) {
+			const G = gather;
+			const dribbled = (s: BallSeg | undefined) =>
+				s?.kind === "hold" && s.pid === win.shooter && s.style !== "hold";
+			let on: BallSeg | undefined;
+			for (const s of segs) {
+				if (s.t0 <= G) {
+					on = s;
+				}
+			}
+			const kept = segs.filter((s) => !(s.t0 > G && dribbled(s)));
+			if (dribbled(on)) {
+				kept.push({ kind: "hold", t0: G, pid: win.shooter, style: "hold" });
+				kept.sort((a, b) => a.t0 - b.t0);
+			}
+			segs.splice(0, segs.length, ...kept);
+		}
+	}
 	const keepBefore = tl.ball.filter((s) => s.t0 <= A);
 	const keepAfter = tl.ball.filter((s) => s.t0 >= R);
 	tl.ball = [
