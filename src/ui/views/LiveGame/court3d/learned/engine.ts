@@ -815,18 +815,46 @@ export const playLearned = (
 		const b = pickFrom(dl, rng);
 		const dts = (b + rng.next()) * 0.2;
 		const w = plannerWhere(N, m[k]!, dts);
-		const c = pickFrom(w.lw, rng);
 		const j = mates[k]!;
-		const lx =
-			xy[2 * j]! + (w.mu[2 * c]! + Math.exp(w.ls[2 * c]!) * rng.normal()) * 10;
-		const ly =
-			xy[2 * j + 1]! +
-			(w.mu[2 * c + 1]! + Math.exp(w.ls[2 * c + 1]!) * rng.normal()) * 10;
+		const dtf = Math.max(2, Math.round(dts * 10));
+		const draw = (): [number, number] => {
+			const c = pickFrom(w.lw, rng);
+			return [
+				xy[2 * j]! +
+					(w.mu[2 * c]! + Math.exp(w.ls[2 * c]!) * rng.normal()) * 10,
+				xy[2 * j + 1]! +
+					(w.mu[2 * c + 1]! + Math.exp(w.ls[2 * c + 1]!) * rng.normal()) * 10,
+			];
+		};
+		let [lx, ly] = draw();
+		// (The shooter's catch, his jumper to follow: from where he can
+		// still be set at his spot in the time left after it - a few drawn,
+		// one kept as likely as each is, so.)
+		const draws = cfg.catchDraws ?? 0;
+		if (
+			j === shooter &&
+			jumper &&
+			cfg.brakeA &&
+			draws > 1 &&
+			rem - dtf <= (cfg.catchShoot ?? -1)
+		) {
+			const tau = Math.max(0, rem - dtf) / 10;
+			const reach = (cfg.brakeA * tau * tau) / 4;
+			const cand: [number, number][] = [[lx, ly]];
+			for (let q = 1; q < draws; q++) {
+				cand.push(draw());
+			}
+			const lw = Float64Array.from(cand, ([x, y]) => {
+				const miss = Math.max(0, Math.hypot(x - spot[0], y - spot[1]) - reach);
+				return -(miss * miss) / (2 * cfg.gsig * cfg.gsig);
+			});
+			[lx, ly] = cand[pickFrom(lw, rng)]!;
+		}
 		return {
 			ctx,
 			per,
 			mates,
-			plan: { j, dtf: Math.max(2, Math.round(dts * 10)), lx, ly },
+			plan: { j, dtf, lx, ly },
 		};
 	};
 
@@ -1216,6 +1244,11 @@ export const playLearned = (
 				goal = [plan.lx, plan.ly];
 				dueAt = plan.c;
 				settle = cfg.stopC ?? 0;
+				// (The shooter's own catch, his jumper just after: set as it
+				// comes to him, as an NBA shooter is.)
+				if (i === shooter && jumper && rel - plan.c <= (cfg.catchShoot ?? -1)) {
+					brake = cfg.brakeA ?? 0;
+				}
 			} else if (i === shooter && t < rel) {
 				goal = spot;
 				dueAt = rel;
@@ -1337,8 +1370,7 @@ export const playLearned = (
 							) - Math.min(reach, cfg.vmax * tau),
 						);
 					}
-					const bs = cfg.brakeSig ?? cfg.gsig;
-					l[k] = l[k]! - (miss * miss) / (2 * bs * bs);
+					l[k] = l[k]! - (miss * miss) / (2 * cfg.gsig * cfg.gsig);
 				}
 				if (goal && settle) {
 					let miss = 0;

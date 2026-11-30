@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 772,
+		date: "2026-11-30",
+		text: "3D game, From NBA tracking plays: catch-and-shoot jumpers look like the real thing. The pass goes to where the shooter is about to shoot from and he is set as it arrives, instead of catching it on the move and stepping a few feet into his shot.",
+	},
+	{
 		n: 771,
 		date: "2026-11-30",
 		text: "3D game, From NBA tracking plays: shooters pull up into their jumpers like NBA shooters. They no longer drive past their spot, run back out to the 3-point line and turn around to shoot, or go up still running; they come into the shot under control and are set as they rise. Players also ease into a catch instead of running through it.",

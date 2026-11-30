@@ -56,7 +56,12 @@ export type Settings = {
 	// brake, turn if he must and be stood at his spot as he shoots, at no
 	// more than this (ft/s, each second); off if unsaid.)
 	brakeA?: number;
-	brakeSig?: number;
+	// (A catch this near his jumper (tenths) is the shooter's catch and
+	// shoot: the pass goes where he can still be set at his spot in the
+	// time left - the planner's spot drawn this many times, one kept as
+	// likely as each is so - and he is set as it comes, as at his shot.)
+	catchShoot?: number;
+	catchDraws?: number;
 	gsig: number;
 	flightA: number;
 	flightB: number;
