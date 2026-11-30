@@ -6117,6 +6117,7 @@ const footOn = (
 	hips: (t: number) => Pt,
 	other?: FootStep[],
 	foot?: 0 | 1,
+	turn?: (t: number) => number,
 ): FootHere | undefined => {
 	const i = lastT0(mine, t);
 	const s = mine[Math.max(0, i)];
@@ -6161,9 +6162,33 @@ const footOn = (
 		smooth01((1 - u) / SWING_ENDS);
 	const round = roundOther(s, n, other, foot);
 	const out = round ? round.by * Math.sin(Math.PI * p) : 0;
+	// (Turning as it goes through - `turn`, which way he faces when: carried
+	// round with him, where it was off his hips and how it pointed as it
+	// came up, to where it will be and how it will point as it comes down -
+	// not left out behind him the way he was going, his knee knocked in
+	// across him swinging it through, nor turned in on the way.)
+	let yaw = s.yaw + wrapAngle(n.yaw - s.yaw) * p;
+	const off0 = { x: s.x - c0.x, y: s.y - c0.y };
+	const off1 = { x: n.x - c1.x, y: n.y - c1.y };
+	if (turn) {
+		const b0 = turn(s.t1);
+		const b1 = turn(n.t0);
+		const b = turn(t);
+		const rel0 = wrapAngle(s.yaw - b0);
+		yaw = b + rel0 + wrapAngle(wrapAngle(n.yaw - b1) - rel0) * p;
+		const spin = (o: { x: number; y: number }, a: number) => {
+			const ca = Math.cos(a);
+			const sa = Math.sin(a);
+			const x = o.x * ca - o.y * sa;
+			o.y = o.x * sa + o.y * ca;
+			o.x = x;
+		};
+		spin(off0, wrapAngle(b - b0));
+		spin(off1, wrapAngle(b - b1));
+	}
 	const at = (k: "x" | "y") => {
 		const floor = s[k] + (n[k] - s[k]) * p;
-		const withHim = c[k] + s[k] - c0[k] + (n[k] - c1[k] - (s[k] - c0[k])) * p;
+		const withHim = c[k] + off0[k] + (off1[k] - off0[k]) * p;
 		return (
 			floor +
 			(withHim - floor) * m +
@@ -6177,7 +6202,7 @@ const footOn = (
 		x: at("x"),
 		y: at("y"),
 		lift: high * Math.sin(Math.PI * u ** 0.75),
-		yaw: s.yaw + wrapAngle(n.yaw - s.yaw) * p,
+		yaw,
 		roll: Math.max(0, 1 - 2.5 * u),
 		w: 1,
 		down: false,
@@ -6253,8 +6278,9 @@ const feetAt = (
 	}
 	const [R, L] = stepsIn(tl, tr, plan, k, t);
 	const hips = (at: number) => spotAt(tr, at, false);
-	const r = footOn(R, t, hips, L, 0);
-	const l = footOn(L, t, hips, R, 1);
+	const turn = (at: number) => yawAt(tl, tr, at);
+	const r = footOn(R, t, hips, L, 0, turn);
+	const l = footOn(L, t, hips, R, 1, turn);
 	if (!r || !l) {
 		return undefined;
 	}

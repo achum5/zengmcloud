@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 746,
+		date: "2026-11-30",
+		text: "3D game: a player's swinging leg now turns with him when he turns on the run, so his knee no longer knocks in across his other leg as it comes through, and his feet cross less.",
+	},
+	{
 		n: 745,
 		date: "2026-11-30",
 		text: "3D game: players no longer spin round like turrets. Walking or drifting off the ball, a player keeps facing the ball and turns toward where he is going only as he picks up speed, so he no longer whips round every time he starts or stops. Defenders keep their chest to the ball longer, shuffling and backpedalling the way real ones do.",
