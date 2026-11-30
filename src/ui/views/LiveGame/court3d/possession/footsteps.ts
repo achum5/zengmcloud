@@ -201,6 +201,10 @@ const RUN_FROM = 6;
 // other under them.)
 const POINT_FROM = 2;
 const POINT_WITH = 5;
+// (Only so far round, though: not after a way more than POINT_OFF_MOST off
+// the way he faces, eased off over the POINT_OFF_EASE before that.)
+const POINT_OFF_MOST = (110 * Math.PI) / 180;
+const POINT_OFF_EASE = (40 * Math.PI) / 180;
 // Toes turned out (radians): a little going, more in his stance.
 const TOE_OUT = (8 * Math.PI) / 180;
 const TOE_OUT_STANCE = (14 * Math.PI) / 180;
@@ -343,10 +347,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			return face;
 		}
 		const v = velAt(t);
-		const k = clamp01(
-			(Math.hypot(v.x, v.y) - POINT_FROM) / (POINT_WITH - POINT_FROM),
-		);
-		return k > 0 ? face + wrap(Math.atan2(v.y, v.x) - face) * k : face;
+		const d = wrap(Math.atan2(v.y, v.x) - face);
+		// (Walking, not round after a way further off his facing than his
+		// side - going back that way, he steps back on feet that point the
+		// way he faces, not twisted round toward where he goes: a step
+		// planned walking on that comes down after he has turned to back
+		// off. Running, his feet go where he goes, whatever.)
+		const k =
+			clamp01((Math.hypot(v.x, v.y) - POINT_FROM) / (POINT_WITH - POINT_FROM)) *
+			(mode === "walk"
+				? clamp01((POINT_OFF_MOST - Math.abs(d)) / POINT_OFF_EASE)
+				: 1);
+		return k > 0 ? face + d * k : face;
 	};
 	// Out to his right (a unit), going that way at t: square to the way his
 	// legs go.

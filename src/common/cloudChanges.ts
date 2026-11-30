@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 740,
+		date: "2026-11-30",
+		text: "3D game: feet and legs hold together better in quick turns. A foot swinging past the other one goes round it instead of through it when a player spins on the spot, and a player who turns to back off steps back on feet pointing the way he faces instead of twisted round behind him.",
+	},
+	{
 		n: 739,
 		date: "2026-11-30",
 		text: "While a game is being watched live, injured players now show the days they had at tip-off, which is the number the game used to decide who plays through an injury. Before, the roster and other pages already showed the days left after that night, so a player sitting out could look like he was inside your Play Through Injuries setting when he wasn't.",

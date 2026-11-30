@@ -5947,10 +5947,78 @@ const swingHigh = (d: number, ms: number): number => {
 	const v = d / Math.max(0.05, ms / 1000);
 	return Math.min(1.5, Math.max(0.12, 0.1 + 0.0028 * v * v));
 };
+// A foot swinging by the other one down on the floor goes round it, at
+// least this far off it (feet, ankle to ankle) - not straight through where
+// it stands, the two feet in one spot as he spins round on it.
+const SWING_CLEAR = 0.4;
+// (Pushed out from its straight line at most this far, and by no more than
+// this many times what it needs where it passes closest - a foot that comes
+// up or down right by the other has only so much room to go round.)
+const SWING_ROUND_MOST = 0.6;
+const SWING_ROUND_GAIN = 2;
+// How far off its straight line (feet, along `nx, ny`) a foot swung from s
+// to n is pushed out round the other foot, at most - halfway through.
+const roundOther = (
+	s: FootStep,
+	n: FootStep,
+	other: FootStep[] | undefined,
+	foot: 0 | 1 | undefined,
+): { nx: number; ny: number; by: number } | undefined => {
+	if (!other || other.length === 0) {
+		return undefined;
+	}
+	const ax = n.x - s.x;
+	const ay = n.y - s.y;
+	const l2 = ax * ax + ay * ay;
+	if (l2 < 1e-6) {
+		return undefined;
+	}
+	const mid = (s.t1 + n.t0) / 2;
+	const o = other[lastT0(other, mid)];
+	// (Only the other down through the middle of this swing.)
+	if (!o || o.t0 > mid || o.t1 < mid) {
+		return undefined;
+	}
+	const q = clamp01(((o.x - s.x) * ax + (o.y - s.y) * ay) / l2);
+	const cx = s.x + ax * q - o.x;
+	const cy = s.y + ay * q - o.y;
+	const l = Math.sqrt(l2);
+	let nx = -ay / l;
+	let ny = ax / l;
+	let off = cx * nx + cy * ny;
+	if (Math.abs(off) >= SWING_CLEAR) {
+		return undefined;
+	}
+	// (Straight through it: round its own side of him - out to his right
+	// for the right foot.)
+	if (Math.abs(off) < 0.02) {
+		const own = foot === undefined ? 0 : foot === 0 ? -1 : 1;
+		// (His left, (sin, -cos) of the way he faces as it comes down.)
+		const lx = Math.sin(n.yaw);
+		const ly = -Math.cos(n.yaw);
+		const side = Math.sign((lx * nx + ly * ny) * own) || 1;
+		nx *= side;
+		ny *= side;
+		off = 0;
+	} else if (off < 0) {
+		nx = -nx;
+		ny = -ny;
+		off = -off;
+	}
+	const need = SWING_CLEAR - off;
+	const bump = Math.sin(Math.PI * q);
+	const by = Math.min(
+		SWING_ROUND_MOST,
+		need * Math.min(SWING_ROUND_GAIN, 1 / Math.max(1e-3, bump)),
+	);
+	return by > 0.005 ? { nx, ny, by } : undefined;
+};
 const footOn = (
 	mine: FootStep[],
 	t: number,
 	hips: (t: number) => Pt,
+	other?: FootStep[],
+	foot?: 0 | 1,
 ): FootHere | undefined => {
 	const i = lastT0(mine, t);
 	const s = mine[Math.max(0, i)];
@@ -5993,10 +6061,16 @@ const footOn = (
 	const m =
 		smooth01(u / (stride ? STRIDE_UP : SWING_ENDS)) *
 		smooth01((1 - u) / SWING_ENDS);
+	const round = roundOther(s, n, other, foot);
+	const out = round ? round.by * Math.sin(Math.PI * p) : 0;
 	const at = (k: "x" | "y") => {
 		const floor = s[k] + (n[k] - s[k]) * p;
 		const withHim = c[k] + s[k] - c0[k] + (n[k] - c1[k] - (s[k] - c0[k])) * p;
-		return floor + (withHim - floor) * m;
+		return (
+			floor +
+			(withHim - floor) * m +
+			(round ? (k === "x" ? round.nx : round.ny) * out : 0)
+		);
 	};
 	// (A step swung straight through, not as a stride's picture has it, up
 	// off the floor only as far as a step clears it.)
@@ -6081,8 +6155,8 @@ const feetAt = (
 	}
 	const [R, L] = stepsIn(tl, tr, plan, k, t);
 	const hips = (at: number) => spotAt(tr, at, false);
-	const r = footOn(R, t, hips);
-	const l = footOn(L, t, hips);
+	const r = footOn(R, t, hips, L, 0);
+	const l = footOn(L, t, hips, R, 1);
 	if (!r || !l) {
 		return undefined;
 	}

@@ -14311,6 +14311,9 @@ const SINK_MOST = 0.7;
 // (Up on its toes no further than this, degrees, to reach a foot down
 // behind him.)
 const ROLL_REACH = 65;
+// (A foot just up off the floor still that far up over its toes, easing off
+// it over this share of its swing.)
+const LIFT_ROLL_OUT = 0.3;
 // (And let down toward a foot coming down before it lands, over the last
 // of its swing - this share of it: his weight dropping onto it as it
 // reaches for the floor, not all at once the moment it touches - and back
@@ -14467,7 +14470,19 @@ const reachFeet = (
 		const spot = (deg: number) =>
 			place(o, w, p.f, p.s, p.lift, p.yaw, deg, p.air);
 		if (!p.down) {
-			return spot(rolls[i]!);
+			const deg0 = rolls[i]!;
+			if (p.air || p.swing === undefined || p.swing >= LIFT_ROLL_OUT) {
+				return spot(deg0);
+			}
+			// (Just up off the floor behind him, further back than his leg
+			// reaches: still up over its toes as it was down, easing off that
+			// as it swings on - not dropped flat off them in a frame, his
+			// ankle jumped back down and in to the end of his leg.)
+			const [, reach] = rolledUp(legs[i]!.root, 1, spot, deg0);
+			const x = p.swing / LIFT_ROLL_OUT;
+			const deg = deg0 + (reach - deg0) * (1 - x * x * (3 - 2 * x));
+			rolls[i] = deg;
+			return spot(deg);
 		}
 		const [E, deg] = rolledUp(legs[i]!.root, w, spot, rolls[i]!);
 		rolls[i] = deg;
