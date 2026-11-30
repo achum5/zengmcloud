@@ -54,16 +54,20 @@ test.skipIf(!env.PT_LEAGUE)(
 		// What a win is worth, each time it's worked out: millititles a win,
 		// the season's worth and the playoff chance, strongest first.
 		const worthLines: string[] = [];
-		playThroughWatch.onWorth = (worth, strengths, priced) => {
+		playThroughWatch.onWorth = (worth, strengths) => {
 			worthLines.push(
 				[...strengths.entries()]
-					.filter(([tid]) => priced.has(tid))
 					.sort((a, b) => b[1] - a[1])
 					.map(([tid, s]) => {
 						const w = worth.get(tid);
-						return w
-							? `${abbrev.get(tid)} ${s.toFixed(1)}: ${(w.win * 1000).toFixed(2)} mT/win, season ${(w.season * 1000).toFixed(0)} mT, playoffs ${(w.playoffs * 100).toFixed(0)}%`
-							: `${abbrev.get(tid)} -`;
+						if (!w) {
+							return `${abbrev.get(tid)} -`;
+						}
+						// The game it most wants: against its rival for a place.
+						const [rival, most] = [...w.over.entries()].sort(
+							(a, b) => b[1] - a[1],
+						)[0] ?? [-1, 0];
+						return `${abbrev.get(tid)} ${s.toFixed(1)}: ${(w.win * 1000).toFixed(2)} mT a win, ${(most * 1000).toFixed(2)} over ${abbrev.get(rival)}, season ${(w.season * 1000).toFixed(0)} mT, playoffs ${(w.playoffs * 100).toFixed(0)}%`;
 					})
 					.join("\n    "),
 			);

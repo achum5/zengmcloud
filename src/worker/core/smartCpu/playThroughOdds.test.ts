@@ -225,3 +225,33 @@ test("a win is worth nothing to a team whose place is settled, something to one 
 	// The title (1) and three series won (0.125 each).
 	assert.closeTo(titles, 1.375, 1e-6);
 });
+
+test("a game against the team racing it for a place is worth more than one against a team out of it", () => {
+	// Two places left for teams 1-3; team 4 well out of it.
+	const teams = [
+		{ tid: 0, cid: 0, strength: 3, won: 60, lost: 10, gamesRemaining: 0 },
+		{ tid: 1, cid: 0, strength: 0, won: 40, lost: 30, gamesRemaining: 6 },
+		{ tid: 2, cid: 0, strength: 0, won: 40, lost: 30, gamesRemaining: 6 },
+		{ tid: 3, cid: 0, strength: 0, won: 39, lost: 31, gamesRemaining: 6 },
+		{ tid: 4, cid: 0, strength: -4, won: 20, lost: 50, gamesRemaining: 6 },
+	];
+	const worth = regularSeasonWinWorth({
+		teams,
+		numGamesPlayoffSeries: [7, 7],
+		playIn: false,
+		byConference: false,
+		playoffScale: 1.3,
+		runWeight: 0.25,
+		iterations: 2000,
+		seed: 7,
+	});
+	const third = worth.get(3)!;
+	const overRival = third.over.get(2)!;
+	const overOut = third.over.get(4)!;
+	assert.isAbove(overOut, 0);
+	assert.isAbove(overRival, 1.3 * overOut);
+	// Nothing to gain against a team with no games left to lose.
+	assert.strictEqual(third.over.get(0), 0);
+	// Nor for the team out of it.
+	assert.isBelow(worth.get(4)!.win, 0.1 * third.win);
+});

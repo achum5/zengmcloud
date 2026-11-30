@@ -106,25 +106,29 @@ const tick = (d: number) => (d > 0 ? d - 1 : 0);
 
 // REGULAR SEASON. His team's next games, each its margin without him
 // (strength, the other team's, home court): the wins the team can expect in
-// them with `limit`, and the chance of each count of days he has left after
-// the last (for the playoffs, when they come next).
+// them with `limit` - each game's counted at its weight, what winning it is
+// worth (1 if not given) - and the chance of each count of days he has left
+// after the last (for the playoffs, when they come next).
 export const regularSeasonWins = ({
 	days,
 	limit,
 	player,
 	reinjury,
 	margins,
+	weights,
 }: {
 	days: number;
 	limit: number;
 	player: HurtPlayer;
 	reinjury: Reinjury;
 	margins: readonly number[];
+	weights?: readonly number[];
 }) => {
 	let dist = new Float64Array(DMAX + 1);
 	dist[Math.min(DMAX, days)] = 1;
 	let wins = 0;
-	for (const margin of margins) {
+	for (const [k, margin] of margins.entries()) {
+		const weight = weights?.[k] ?? 1;
 		const next = new Float64Array(DMAX + 1);
 		for (let d = 0; d <= DMAX; d++) {
 			const q = dist[d]!;
@@ -132,18 +136,19 @@ export const regularSeasonWins = ({
 				continue;
 			}
 			if (!plays(d, limit)) {
-				wins += q * winChance(margin);
+				wins += weight * q * winChance(margin);
 				next[tick(d)]! += q;
 				continue;
 			}
 			const gain = player.gain[d]!;
 			if (d === 0) {
-				wins += q * winChance(margin + gain);
+				wins += weight * q * winChance(margin + gain);
 				next[0]! += q;
 				continue;
 			}
 			const h = player.hazard[d]!;
 			wins +=
+				weight *
 				q *
 				((1 - h) * winChance(margin + gain) +
 					h * winChance(margin + HURT_MIDGAME_SHARE * gain));

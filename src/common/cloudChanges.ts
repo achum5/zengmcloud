@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 756,
+		date: "2026-11-30",
+		text: "Smart CPU: when deciding whether a hurt player plays through it, CPU teams now weigh each regular-season game by who it's against. A game against the team they're racing for a seed or a playoff spot counts for more than one against a team out of the race, since a win there is also a loss for the rival. Late in the season they update these stakes nearly every night.",
+	},
+	{
 		n: 755,
 		date: "2026-11-30",
 		text: "3D game, From NBA tracking plays: games on iPhones no longer drop to the flat 2D court. The 3D game now plays with these plays on phones the same as on desktop.",

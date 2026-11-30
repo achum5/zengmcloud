@@ -88,9 +88,11 @@ const MIN_GAIN = 1e-5;
 // counts making the playoffs: a tiebreak).
 const RUN_TIEBREAK = 0.01;
 // Seasons played out for what a win is worth, and how often (a team's games
-// played, summed over the league) it is worked out again.
+// played, summed over the league) it is worked out again: every 120, or
+// every tenth of those left, if fewer - but not more than once a night.
 const WORTH_ITERATIONS = 300;
 const WORTH_EVERY_GAMES = 120;
+const WORTH_SHARE_LEFT = 10;
 
 // Each call as it's made, for a probe to read (src/test/smart/
 // playThroughProbe).
@@ -106,7 +108,6 @@ export const playThroughWatch: {
 	onWorth?: (
 		worth: Map<number, WinWorth>,
 		strengths: Map<number, number>,
-		priced: ReadonlySet<number>,
 	) => void;
 } = {};
 
@@ -282,43 +283,41 @@ const teammatesOf = (now: LeagueNow, tid: number, pid: number) =>
 		.filter((p) => p.pid !== pid && p.injury.gamesRemaining <= BACK_SOON)
 		.map((p) => now.lines.get(p.pid)!);
 
-// REGULAR SEASON: what a win is worth to the teams with a call to make
-// (`wanted`), worked out every so many games - for a team not wanted then,
-// when it is.
+// REGULAR SEASON: what winning a game is worth to each team, by opponent,
+// worked out every so many games (more often as the season runs out and
+// places are settled game by game).
 let worthCache:
-	| {
-			key: string;
-			games: number;
-			worth: Map<number, WinWorth>;
-			priced: Set<number>;
-	  }
+	| { key: string; games: number; worth: Map<number, WinWorth> }
 	| undefined;
-const winWorths = async (now: LeagueNow, wanted: ReadonlySet<number>) => {
+const winWorths = async (now: LeagueNow) => {
 	const season = now.season;
 	const teamSeasons = await idb.cache.teamSeasons.indexGetAll(
 		"teamSeasonsBySeasonTid",
 		[[season], [season, "Z"]],
 	);
 	const games = teamSeasons.reduce((a, ts) => a + ts.won + ts.lost, 0);
-	const key = `${g.get("lid")}:${season}`;
-	const fresh =
-		worthCache &&
-		worthCache.key === key &&
-		games >= worthCache.games &&
-		games - worthCache.games < WORTH_EVERY_GAMES
-			? worthCache
-			: undefined;
-	const of = new Set([...wanted].filter((tid) => !fresh?.priced.has(tid)));
-	if (fresh && of.size === 0) {
-		return fresh.worth;
-	}
 	const remaining = new Map<number, number>();
+	let left = 0;
 	for (const game of await idb.cache.schedule.getAll()) {
 		for (const tid of [game.homeTid, game.awayTid]) {
 			if (now.strengths.has(tid)) {
 				remaining.set(tid, (remaining.get(tid) ?? 0) + 1);
+				left += 1;
 			}
 		}
+	}
+	const every = Math.min(
+		WORTH_EVERY_GAMES,
+		Math.max(now.strengths.size, left / WORTH_SHARE_LEFT),
+	);
+	const key = `${g.get("lid")}:${season}`;
+	if (
+		worthCache &&
+		worthCache.key === key &&
+		games >= worthCache.games &&
+		games - worthCache.games < every
+	) {
+		return worthCache.worth;
 	}
 	const teams = [];
 	for (const ts of teamSeasons) {
@@ -346,23 +345,11 @@ const winWorths = async (now: LeagueNow, wanted: ReadonlySet<number>) => {
 			0,
 			Math.min(1, games / Math.max(1, teams.length * g.get("numGames"))),
 		),
-		of,
 		iterations: WORTH_ITERATIONS,
 		seed: season * 1009 + games,
 	});
-	if (fresh) {
-		for (const tid of of) {
-			const w = worth.get(tid);
-			if (w) {
-				fresh.worth.set(tid, { ...fresh.worth.get(tid)!, win: w.win });
-			}
-			fresh.priced.add(tid);
-		}
-		playThroughWatch.onWorth?.(fresh.worth, now.strengths, of);
-		return fresh.worth;
-	}
-	worthCache = { key, games, worth, priced: of };
-	playThroughWatch.onWorth?.(worth, now.strengths, of);
+	worthCache = { key, games, worth };
+	playThroughWatch.onWorth?.(worth, now.strengths);
 	return worth;
 };
 
@@ -431,11 +418,14 @@ const regularSeasonLimit = ({
 	worth: WinWorth | undefined;
 	schedule: readonly { homeTid: number; awayTid: number }[];
 }) => {
-	if (!worth || worth.win <= 0) {
+	if (!worth) {
 		return NEVER;
 	}
 	const base = baseWithout(now, tid, p.pid);
+	// The games ahead: each one's margin without him, and what winning it is
+	// worth - more against a team racing it for a place.
 	const margins: number[] = [];
+	const weights: number[] = [];
 	let left = 0;
 	for (const game of schedule) {
 		if (game.homeTid !== tid && game.awayTid !== tid) {
@@ -444,9 +434,14 @@ const regularSeasonLimit = ({
 		left += 1;
 		if (margins.length < HORIZON) {
 			const home = game.homeTid === tid;
-			const opp = now.strengths.get(home ? game.awayTid : game.homeTid) ?? 0;
+			const oppTid = home ? game.awayTid : game.homeTid;
+			const opp = now.strengths.get(oppTid) ?? 0;
 			margins.push(base - opp + (home ? 1 : -1) * HOME_COURT_POINTS);
+			weights.push(worth.over.get(oppTid) ?? worth.win);
 		}
+	}
+	if (weights.every((w) => w <= 0)) {
+		return NEVER;
 	}
 	// Reaching the playoffs: what starting them with each count of days left
 	// is worth, by the chance of being in them.
@@ -461,8 +456,9 @@ const regularSeasonLimit = ({
 			player,
 			reinjury,
 			margins,
+			weights,
 		});
-		let value = worth.win * wins;
+		let value = wins;
 		if (playoffs) {
 			let after = 0;
 			for (let d = 0; d <= DMAX; d++) {
@@ -750,15 +746,13 @@ const planNow = async (season: number, playoffs: boolean) => {
 	const reinjury = getReinjury();
 	const hurtOn = (tid: number) =>
 		now.players.get(tid)!.filter((p) => p.injury.gamesRemaining > 0);
-	const wanted = new Set(
-		cpuTeams
-			.filter((t) => hurtOn(t.tid).some((p) => p.injury.gamesRemaining <= DMAX))
-			.map((t) => t.tid),
+	const anyHurt = cpuTeams.some((t) =>
+		hurtOn(t.tid).some((p) => p.injury.gamesRemaining <= DMAX),
 	);
 
 	const worth =
-		!playoffs && wanted.size > 0
-			? await timed("play through: win worth", () => winWorths(now, wanted))
+		!playoffs && anyHurt
+			? await timed("play through: win worth", () => winWorths(now))
 			: undefined;
 	const playoffSeries = playoffs
 		? await idb.cache.playoffSeries.get(season)

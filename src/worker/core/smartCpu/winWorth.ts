@@ -8,9 +8,11 @@ import { winChance } from "./playThroughOdds.ts";
 // the field (as realisticFrontOffice/seasonSim.ts does), each team as strong
 // as our read of it give or take what that read may miss; in each, the run
 // every team can expect from the bracket it ends up in is worked out exactly,
-// and again with a win more and a win fewer for it. A win's worth is half
-// the difference, on average - for a team whose place is settled, or that is
-// out of it, about nothing.
+// and again with a win more for each team in turn. A game's worth to a team
+// is what winning it adds over losing it, on average: its own win more set
+// against its opponent's - a game against the team it's racing for a seed
+// counts about double, a win over a team out of it once; for a team whose
+// place is settled, or that is out of it, about nothing.
 
 export type WinWorthTeam = {
 	tid: number;
@@ -23,8 +25,10 @@ export type WinWorthTeam = {
 };
 
 export type WinWorth = {
-	// What a win more is worth, in titles.
+	// What winning a game against an average opponent is worth, in titles.
 	win: number;
+	// What winning a game against each team is worth (by tid).
+	over: Map<number, number>;
 	// What its season is worth now (the title and its run).
 	season: number;
 	// The chance it makes the playoffs.
@@ -67,7 +71,6 @@ export const regularSeasonWinWorth = ({
 	playoffScale,
 	runWeight,
 	doubt = 0,
-	of,
 	iterations,
 	seed,
 }: {
@@ -79,8 +82,6 @@ export const regularSeasonWinWorth = ({
 	runWeight: number;
 	// How far each team's strength may be from `strength` (points a game).
 	doubt?: number;
-	// The teams a win is priced for (all if not given; for the rest, 0).
-	of?: ReadonlySet<number>;
 	iterations: number;
 	seed: number;
 }): Map<number, WinWorth> => {
@@ -126,10 +127,11 @@ export const regularSeasonWinWorth = ({
 			playoffScale,
 		);
 
-	// Per team: its season's worth, what a win more (and one fewer) changes
-	// in it, and its chance of making the playoffs, summed over seasons.
+	// Per team: its season's worth, what a win more for each team (i * n +
+	// j: for j) changes in it, and its chance of making the playoffs, summed
+	// over seasons.
 	const sumV = new Float64Array(n);
-	const sumWin = new Float64Array(n);
+	const sumUp = new Float64Array(n * n);
 	const made = new Float64Array(n);
 
 	const wins = new Float64Array(n);
@@ -255,9 +257,11 @@ export const regularSeasonWinWorth = ({
 		}
 	};
 
-	const priced = teams
-		.map((t, i) => (t.gamesRemaining > 0 && (!of || of.has(t.tid)) ? i : -1))
+	// The teams with games left, who can win one more.
+	const playing = teams
+		.map((t, i) => (t.gamesRemaining > 0 ? i : -1))
 		.filter((i) => i >= 0);
+	const base = new Float64Array(n);
 	const expected = new Float64Array(n);
 	const spread = new Float64Array(n);
 	for (let it = 0; it < iterations; it++) {
@@ -294,26 +298,39 @@ export const regularSeasonWinWorth = ({
 			tiebreak[i] = random();
 		}
 		playBracket(made);
+		base.set(value);
 		for (let i = 0; i < n; i++) {
 			sumV[i]! += value[i]!;
 		}
-		// The same season with a win more and a win fewer.
-		for (const i of priced) {
-			const w = wins[i]!;
-			wins[i] = w + 1;
+		// The same season with a win more for each team in turn.
+		for (const j of playing) {
+			wins[j]! += 1;
 			playBracket();
-			const up = value[i]!;
-			wins[i] = w - 1;
-			playBracket();
-			sumWin[i]! += (up - value[i]!) / 2;
-			wins[i] = w;
+			for (let i = 0; i < n; i++) {
+				sumUp[i * n + j]! += value[i]! - base[i]!;
+			}
+			wins[j]! -= 1;
 		}
 	}
 
 	const out = new Map<number, WinWorth>();
 	for (let i = 0; i < n; i++) {
+		const own = sumUp[i * n + i]! / iterations;
+		const over = new Map<number, number>();
+		let total = 0;
+		for (let j = 0; j < n; j++) {
+			if (j !== i) {
+				const worth =
+					teams[i]!.gamesRemaining > 0 && teams[j]!.gamesRemaining > 0
+						? Math.max(0, own - sumUp[i * n + j]! / iterations)
+						: 0;
+				over.set(teams[j]!.tid, worth);
+				total += worth;
+			}
+		}
 		out.set(teams[i]!.tid, {
-			win: Math.max(0, sumWin[i]! / iterations),
+			win: total / Math.max(1, n - 1),
+			over,
 			season: sumV[i]! / iterations,
 			playoffs: made[i]! / iterations,
 		});
