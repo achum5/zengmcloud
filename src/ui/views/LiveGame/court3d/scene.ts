@@ -36,6 +36,13 @@ import {
 	ribbonScore,
 } from "./jumbotron.ts";
 import type { CourtPicture } from "./courtTexture.ts";
+import {
+	type FloorAround,
+	type FloorRect,
+	floorRing,
+	floorShade,
+	type Strip,
+} from "./floorAround.ts";
 import type { Bowl } from "./bowlData.ts";
 import type { SeatedCrowd } from "./bowlFans.ts";
 import { type BowlLook, drawBowl } from "./bowlGl.ts";
@@ -643,6 +650,9 @@ export type ArenaPaint = {
 	// The home floor, from the 2D court's drawing (see courtTexture) - until it
 	// is ready, plain wood.
 	court?: CourtPicture;
+	// The floor round it, out to the stands (see floorAround.ts) - until it
+	// is ready, the apron's one color.
+	around?: FloorAround;
 	// The stands' pictures - painted the first time they are drawn: never,
 	// with the bowl built (below) drawn in their place.
 	crowd: () => StandsPaint;
@@ -1997,34 +2007,57 @@ const floorQuad = (
 	corner = 0,
 ) => {
 	ctx.fillStyle = color;
+	floorPath(ctx, cam, { x0, y0, x1, y1 }, corner);
+	ctx.fill();
+};
+// (Its outline, as a path.)
+const floorPath = (
+	ctx: CanvasRenderingContext2D,
+	cam: Camera,
+	rect: FloorRect,
+	corner: number,
+) => {
 	ctx.beginPath();
-	const corners: [number, number, number][] = [
-		[x1 - corner, y0 + corner, -Math.PI / 2],
-		[x1 - corner, y1 - corner, 0],
-		[x0 + corner, y1 - corner, Math.PI / 2],
-		[x0 + corner, y0 + corner, Math.PI],
-	];
-	const steps = corner > 0 ? 6 : 0;
-	const ring: Pt3[] = [];
-	for (const [cx, cy, a0] of corners) {
-		for (let k = 0; k <= steps; k++) {
-			const a = a0 + (k / Math.max(1, steps)) * (Math.PI / 2);
-			ring.push({
-				x: cx + Math.cos(a) * corner,
-				y: cy + Math.sin(a) * corner,
-				z: 0,
-			});
-		}
-	}
 	// (Only what is in front of the camera: a camera down on the floor has
 	// some of it behind it, which projected would be flung up over the
 	// whole picture.)
-	for (const p of clipInFront(cam, ring)) {
+	for (const p of clipInFront(cam, floorRing(rect, corner))) {
 		const q = project(cam, p);
 		ctx.lineTo(q.x, q.y);
 	}
 	ctx.closePath();
-	ctx.fill();
+};
+// Pictures laid on the floor a strip at a time (see floorAround.ts
+// ringStrips), cut to the floor's outline - in pieces of six feet or so.
+const floorStrips = (
+	ctx: CanvasRenderingContext2D,
+	cam: Camera,
+	strips: Strip[],
+	corner: number,
+) => {
+	if (strips.length === 0) {
+		return;
+	}
+	ctx.save();
+	floorPath(ctx, cam, FLOOR_EDGE, corner);
+	ctx.clip();
+	for (const s of strips) {
+		drawTexturedPlane(
+			ctx,
+			cam,
+			{
+				origin: { x: s.x, y: s.y, z: 0 },
+				alongX: { x: 1, y: 0, z: 0 },
+				alongY: { x: 0, y: 1, z: 0 },
+				w: s.w,
+				h: s.h,
+			},
+			s.canvas,
+			Math.max(1, Math.round(s.w / 6)),
+			Math.max(1, Math.round(s.h / 6)),
+		);
+	}
+	ctx.restore();
 };
 
 // A flat shape cut off where it goes nearer the camera than this (feet).
@@ -2104,7 +2137,7 @@ export const dressFloor = (
 ) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
-	drawPhotoBoxes(p, cam, f.apron ?? f.padColor);
+	drawPhotoBoxes(p, cam, arena.around?.ends ?? f.apron ?? f.padColor);
 	// The lit boards along the far side - the front of the scorer's table,
 	// the wall behind the benches - shine back off the floor in front of
 	// them (under the table, the benches and everybody stood there): their
@@ -2586,11 +2619,12 @@ export const drawFrame = (f: Frame) => {
 	if (venue) {
 		venue.floor(ctx, cam, t);
 	} else {
-		// The apron: the court's own color carried out past the lines all the
-		// way back to the stands - under the seats behind the baskets, the
-		// benches and the table along the far side.
+		// The apron: the court's own colors carried out past the lines all
+		// the way back to the stands, each side's its own (see floorAround.ts)
+		// - under the seats behind the baskets, the benches and the table
+		// along the far side.
 		// (In the bowl, round its corners as its stands are.)
-		const round = bowl ? arena.bowl!.data.anchors : undefined;
+		const corner = bowl ? arena.bowl!.data.anchors.corner : 0;
 		floorQuad(
 			ctx,
 			cam,
@@ -2598,9 +2632,12 @@ export const drawFrame = (f: Frame) => {
 			FLOOR_EDGE.y0,
 			FLOOR_EDGE.x1,
 			FLOOR_EDGE.y1,
-			f.apron ?? f.padColor,
-			round?.corner,
+			arena.around?.ends ?? f.apron ?? f.padColor,
+			corner,
 		);
+		if (arena.around) {
+			floorStrips(ctx, cam, arena.around.strips, corner);
+		}
 		if (arena.court) {
 			// (In pieces of four feet or so, the 2D court's frame 26 x 12.)
 			drawTexturedPlane(
@@ -2614,6 +2651,9 @@ export const drawFrame = (f: Frame) => {
 		} else {
 			floorQuad(ctx, cam, 0, 0, COURT_W, 50, "#d8a865");
 		}
+		// Darker toward the foot of the stands, the floor running on in under
+		// them.
+		floorStrips(ctx, cam, floorShade(FLOOR_EDGE, corner)?.strips ?? [], corner);
 		const painter = ctxPainter(ctx, cam);
 		dressFloor(f, painter, screen, () => {
 			for (const c of crewAll) {

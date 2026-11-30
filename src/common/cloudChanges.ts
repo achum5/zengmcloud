@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 762,
+		date: "2026-11-30",
+		text: "3D game: the floor around the court now matches the court's own edge on every side. A floor that's green along the sideline stays green all the way back to the benches and the stands, instead of turning to a plain brown strip past it, and each side and corner carries its own color out. The floor also darkens slightly at the foot of the stands so it runs into them.",
+	},
+	{
 		n: 761,
 		date: "2026-11-30",
 		text: "Playoff series page: when the series has a game today, it shows that game's card the same way the Daily Schedule does (line, over/under, each team's best player), with Watch and Sim on it, so you can play it right from the series page. Sim here sits under it when someone else is in charge of simming. Game cards for rebranded teams also show that season's colors now (the 2005 SuperSonics in green, not today's Thunder blue), on the series page and on past nights of the Daily Schedule.",

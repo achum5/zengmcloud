@@ -17,6 +17,7 @@ import {
 	paintBench,
 	paintBoards,
 	courtsideFor,
+	FLOOR_EDGE,
 	paintStanchionAd,
 	paintStanchionPanel,
 	paintRafters,
@@ -42,7 +43,8 @@ import {
 	type Cover,
 	type Rig,
 } from "./camera.ts";
-import { courtTexture, edgeColor, type CourtPicture } from "./courtTexture.ts";
+import { courtTexture, type CourtPicture } from "./courtTexture.ts";
+import { type FloorAround, floorAround } from "./floorAround.ts";
 import { useWideFloor } from "../useWideFloor.ts";
 import {
 	adjust,
@@ -290,6 +292,8 @@ const SPRITE_BUDGET_MS = 6;
 
 // A player whose face is a photo is drawn in this, head to toe.
 const SILHOUETTE = "#101012";
+// The home team's color, if it has none.
+const DEFAULT_PAD = "#8c1d40";
 
 // A jump in the moment shown from one frame to the next this far on (game
 // ms) - or any back - is a cut (see fromCut), and the frames just after it
@@ -1401,13 +1405,14 @@ const Court3D = ({
 	// it at the finest.
 	const floorRef = useRef<HTMLDivElement | null>(null);
 	const courtPicture = useRef<CourtPicture | undefined>(undefined);
-	// A floor picture's edge color, the floor carried on out in it.
-	const floorEdge = useRef<string | undefined>(undefined);
+	// The floor round it out to the stands: a floor picture's own sides
+	// carried on out, or the apron's color (see floorAround.ts).
+	const aroundRef = useRef<FloorAround | undefined>(undefined);
 	// (A floor picture is laid out once its shape is known: see useWideFloor.)
 	const floorWide = useWideFloor(home?.court?.floorImageURL || undefined);
 	useEffect(() => {
 		courtPicture.current = undefined;
-		floorEdge.current = undefined;
+		aroundRef.current = undefined;
 		const svg = floorRef.current?.querySelector("svg");
 		if (!svg || floorWide === undefined) {
 			return;
@@ -1416,8 +1421,13 @@ const Court3D = ({
 		void courtTexture(svg, 20).then((pic) => {
 			if (alive) {
 				courtPicture.current = pic;
-				floorEdge.current =
-					pic && home?.court?.floorImageURL ? edgeColor(pic.canvas) : undefined;
+				aroundRef.current = pic
+					? floorAround(
+							FLOOR_EDGE,
+							home?.court?.apron || home?.colors?.[0] || DEFAULT_PAD,
+							home?.court?.floorImageURL ? pic : undefined,
+						)
+					: undefined;
 			}
 		});
 		return () => {
@@ -1577,7 +1587,7 @@ const Court3D = ({
 		}
 	}, [along?.fp, fp, onLost]);
 
-	const homePad = home?.colors?.[0] ?? "#8c1d40";
+	const homePad = home?.colors?.[0] ?? DEFAULT_PAD;
 	const lineColor: string =
 		home?.court?.floorImageURL && home.court.floorLines === "picture"
 			? ""
@@ -2290,7 +2300,7 @@ const Court3D = ({
 					: lookOf,
 				padColor: p.homePad,
 				lineColor: p.lineColor,
-				apron: floorEdge.current ?? p.apron,
+				apron: p.apron,
 				warmups: p.warmups,
 				shotClock: shotText,
 				score: staging ? undefined : p.score,
@@ -2298,6 +2308,7 @@ const Court3D = ({
 				period: p.period,
 				arena: {
 					court: courtPicture.current,
+					around: aroundRef.current,
 					crowd: pt.crowd,
 					courtside: pt.courtside,
 					table: pt.scorersTable,

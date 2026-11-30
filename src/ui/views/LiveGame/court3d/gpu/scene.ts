@@ -3,6 +3,7 @@ import { type Camera, depthOf, project } from "../camera.ts";
 import { bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
 import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
+import { floorRing, floorShade } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
 import { atTable, isOfficial } from "../crew.ts";
@@ -48,7 +49,7 @@ import {
 	penPut,
 	penSend,
 } from "./pen.ts";
-import { attrib, buffer, compile, type Prog, rgb } from "./gl.ts";
+import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
 import {
 	drawAllHands,
 	drawCast,
@@ -173,6 +174,16 @@ type Scene = {
 	flatBuf: WebGLBuffer;
 	court: WebGLTexture;
 	courtOf?: HTMLCanvasElement;
+	// The floor round the court, its outline (see floorFan) and its pictures
+	// - its colors, the shade toward the stands - as last put on the card.
+	fanVao: WebGLVertexArrayObject;
+	fanBuf: WebGLBuffer;
+	fanN: number;
+	fanCorner?: number;
+	around: WebGLTexture;
+	aroundOf?: HTMLCanvasElement;
+	shade: WebGLTexture;
+	shadeOf?: HTMLCanvasElement;
 	men?: MenGl;
 	// What is laid round the court (see floor.ts) - null if the card can't.
 	floor?: FloorGl | null;
@@ -240,6 +251,12 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 	attrib(gl, flat, "aPos", flatBuf, 3, 20, 0);
 	attrib(gl, flat, "aUv", flatBuf, 2, 20, 12);
 	buffer(gl, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.ELEMENT_ARRAY_BUFFER);
+	const fanVao = gl.createVertexArray();
+	gl.bindVertexArray(fanVao);
+	const fanBuf = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, fanBuf);
+	attrib(gl, flat, "aPos", fanBuf, 3, 20, 0);
+	attrib(gl, flat, "aUv", fanBuf, 2, 20, 12);
 	const headVao = gl.createVertexArray();
 	gl.bindVertexArray(headVao);
 	attrib(
@@ -260,6 +277,11 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		flatVao,
 		flatBuf,
 		court,
+		fanVao,
+		fanBuf,
+		fanN: 0,
+		around: gl.createTexture(),
+		shade: gl.createTexture(),
 		head,
 		headVao,
 		sheet: sheetOnto(gl),
@@ -330,6 +352,74 @@ const flatQuad = (
 		gl.uniform4f(flat.u("uColor"), color[0], color[1], color[2], 1);
 	}
 	gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+};
+
+// THE FLOOR ROUND THE COURT, out to the stands (see FLOOR_EDGE): its
+// outline, its corners rounded `corner` feet (as the bowl's stands are), a
+// fan of triangles over it - each point where it lies on a picture of all
+// of it. In `color`, or the picture on the card's first texture.
+const floorFan = (
+	sc: Scene,
+	corner: number,
+	color?: [number, number, number],
+) => {
+	const { gl, flat } = sc;
+	gl.bindVertexArray(sc.fanVao);
+	if (sc.fanCorner !== corner) {
+		sc.fanCorner = corner;
+		const E = FLOOR_EDGE;
+		const ring = floorRing(E, corner);
+		const pts = [
+			{ x: (E.x0 + E.x1) / 2, y: (E.y0 + E.y1) / 2 },
+			...ring,
+			ring[0]!,
+		];
+		const d = new Float32Array(pts.length * 5);
+		pts.forEach((p, i) => {
+			d.set(
+				[
+					p.x,
+					p.y,
+					0,
+					(p.x - E.x0) / (E.x1 - E.x0),
+					(p.y - E.y0) / (E.y1 - E.y0),
+				],
+				i * 5,
+			);
+		});
+		gl.bindBuffer(gl.ARRAY_BUFFER, sc.fanBuf);
+		gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
+		sc.fanN = pts.length;
+	}
+	gl.uniform1f(flat.u("uPicOn"), color ? 0 : 1);
+	if (color) {
+		gl.uniform4f(flat.u("uColor"), color[0], color[1], color[2], 1);
+	}
+	gl.drawArrays(gl.TRIANGLE_FAN, 0, sc.fanN);
+	gl.bindVertexArray(sc.flatVao);
+};
+
+// A picture of the floor onto the card's first texture (again, if it is a
+// new one).
+const floorPic = (
+	sc: Scene,
+	which: "around" | "shade",
+	pic: HTMLCanvasElement,
+) => {
+	const { gl } = sc;
+	gl.activeTexture(gl.TEXTURE0);
+	gl.bindTexture(gl.TEXTURE_2D, sc[which]);
+	const of = which === "around" ? "aroundOf" : "shadeOf";
+	if (sc[of] === pic) {
+		return;
+	}
+	sc[of] = pic;
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+	// (Smooth, and small: no smaller copies of it needed.)
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 };
 
 // The court's picture onto the card (again, if it is a new one).
@@ -577,12 +667,32 @@ export const prepGpu = (
 		gl.uniformMatrix4fv(sc.flat.u("uM"), false, m);
 		gl.uniform1i(sc.flat.u("uPic"), 0);
 		gl.bindVertexArray(sc.flatVao);
-		const E = FLOOR_EDGE;
-		flatQuad(sc, E.x0, E.y0, E.x1, E.y1, rgb(f.apron ?? f.padColor, "#3a2a1a"));
+		// (Each side of it the color along that side of the court - see
+		// floorAround.ts. In the bowl, its corners rounded as its stands
+		// are.)
+		const corner = bowl ? f.arena.bowl!.data.anchors.corner : 0;
+		const around = f.arena.around;
+		if (around) {
+			floorPic(sc, "around", around.canvas);
+			floorFan(sc, corner);
+		} else {
+			const [r, g, b] = css(f.apron ?? f.padColor);
+			floorFan(sc, corner, [r, g, b]);
+		}
 		const court = f.arena.court;
 		if (court) {
 			courtPic(sc, court.canvas);
 			flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
+		}
+		// Darker toward the foot of the stands, the floor running on in under
+		// them.
+		const shade = floorShade(FLOOR_EDGE, corner);
+		if (shade) {
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+			floorPic(sc, "shade", shade.canvas);
+			floorFan(sc, corner);
+			gl.disable(gl.BLEND);
 		}
 		gl.depthFunc(gl.LEQUAL);
 		// (All of that behind everything on it, as the page lays it down first:
