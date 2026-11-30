@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 754,
+		date: "2026-11-30",
+		text: "3D game: smoother legs on the run. Leaning into a start or a turn, a player's back leg no longer locks dead straight and then snaps bent a frame later - his back heel comes up off the floor instead, and that foot no longer slides along the floor as he pushes off. A foot leaving the floor also picks up speed over a few frames, not all at once, so knees snap about half as often.",
+	},
+	{
 		n: 753,
 		date: "2026-11-30",
 		text: "3D game, From NBA tracking plays: teammates now come over and set ball screens for the man with the ball about as often as NBA teams do, most of them early in the possession and just before the shot, and hold them about as long as real screens. Setting up these possessions is also a bit quicker.",

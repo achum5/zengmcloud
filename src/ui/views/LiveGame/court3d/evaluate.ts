@@ -6105,9 +6105,11 @@ const stepsIn = (
 // (Coming up off the floor and down onto it over this share of its swing,
 // each - a stride's foot up off it quicker: once it leaves the floor behind
 // him it goes on with him, its heel folding up, not dragged on back along
-// the floor as he goes, his thigh driven on back after it.)
+// the floor as he goes, his thigh driven on back after it. Not so quick it
+// goes from still to twice his pace in a frame or two, though: a snap at
+// his knee.)
 const SWING_ENDS = 0.25;
-const STRIDE_UP = 0.12;
+const STRIDE_UP = 0.2;
 // Striding, a foot swinging through goes as his stride's own picture has it
 // (fit to how people run and walk: the heel folded up behind him, the knee
 // driven through) - its leg over to that from where it came up off the

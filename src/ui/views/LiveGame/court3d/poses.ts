@@ -14433,6 +14433,23 @@ const turnedOn = (
 	};
 	return [turn(feet[0], 0), turn(feet[1], 1)];
 };
+// A LEG NEVER LOCKS STRAIGHT. However far its foot is, a leg reaches it
+// only so far: its knee eased out of the last of its bend as it nears its
+// whole length (from REACH_SOFT of it), never quite to REACH_MOST - so his
+// knee, nearly straight, doesn't flick a few inches in a frame as the foot
+// goes a hair nearer or further, or stop dead straight and then snap bent.
+// (Further than that, the foot is drawn in along the leg after him.)
+const REACH_SOFT = 0.98;
+const REACH_MOST = 0.995;
+const ROLL_TO = 0.99;
+const softReach = (d: number, whole: number): number => {
+	const from = whole * REACH_SOFT;
+	if (d <= from) {
+		return d;
+	}
+	const span = whole * (REACH_MOST - REACH_SOFT);
+	return from + span * Math.tanh((d - from) / span);
+};
 // Each leg from his hip to where its foot is planned: the knee bent as much
 // as that takes, out over the way the foot points - and his hips let down,
 // if they must be, to get to a foot down on the floor (one swinging through
@@ -14443,9 +14460,29 @@ const reachFeet = (
 	planned: readonly [FootAt, FootAt],
 	legs: [Limb, Limb],
 	hips: number,
+	tipped: readonly [number, number] = [0, 0],
 ): number => {
 	const rad = Math.PI / 180;
 	const most = (b.thigh + b.shin) * 0.995;
+	// (Rolled up over its toes till his leg reaches it this nearly straight -
+	// see softReach.)
+	const rollTo = (b.thigh + b.shin) * ROLL_TO;
+	// (Where a foot on the floor is from his hips as they will be once all of
+	// him is tipped over his feet - see overFeet: the same as from his hips
+	// untipped to the foot tipped back the other way.)
+	const cp = Math.cos(tipped[0] * rad);
+	const sp = Math.sin(tipped[0] * rad);
+	const cr = Math.cos(tipped[1] * rad);
+	const sr = Math.sin(tipped[1] * rad);
+	const untip = (p: V3): V3 => {
+		if (tipped[0] === 0 && tipped[1] === 0) {
+			return p;
+		}
+		const du = p.u - b.ankleH;
+		const s1 = p.s * cr - du * sr;
+		const u1 = p.s * sr + du * cr;
+		return v3(p.f * cp - u1 * sp, s1, b.ankleH + p.f * sp + u1 * cp);
+	};
 	const bent = bentReach(b);
 	const feet = turnedOn(b, planned, hips);
 	// (Part the way from where his pose has each, as he eases over to them.)
@@ -14488,18 +14525,31 @@ const reachFeet = (
 		at: (deg: number) => V3,
 		deg0: number,
 	): [V3, number] => {
+		const far = (deg: number) => {
+			const T = untip(at(deg));
+			return Math.hypot(T.f - R.f, T.s - R.s, T.u - R.u) > rollTo;
+		};
 		let deg = deg0;
-		let E = at(deg);
-		if (w >= 1 && E.f < R.f) {
-			while (
-				deg < ROLL_REACH &&
-				Math.hypot(E.f - R.f, E.s - R.s, E.u - R.u) > most
-			) {
+		if (w >= 1 && untip(at(deg)).f < R.f && far(deg)) {
+			// (Up 5 degrees at a time till it reaches - then just as far as
+			// that takes, not on in steps of a few degrees.)
+			let lo = deg;
+			while (deg < ROLL_REACH && far(deg)) {
+				lo = deg;
 				deg = Math.min(ROLL_REACH, deg + 5);
-				E = at(deg);
+			}
+			if (!far(deg)) {
+				for (let k = 0; k < 5; k++) {
+					const mid = (lo + deg) / 2;
+					if (far(mid)) {
+						lo = mid;
+					} else {
+						deg = mid;
+					}
+				}
 			}
 		}
-		return [E, deg];
+		return [at(deg), deg];
 	};
 	const at = feet.map((p, i) => {
 		const o = legs[i]!.end;
@@ -14603,16 +14653,17 @@ const reachFeet = (
 		let ds = E.s - R.s;
 		let du = E.u - R.u;
 		let d = Math.hypot(dx, ds, du);
-		if (d > most) {
+		const reach = softReach(d, b.thigh + b.shin);
+		if (reach < d) {
 			E = v3(
-				R.f + (dx * most) / d,
-				R.s + (ds * most) / d,
-				R.u + (du * most) / d,
+				R.f + (dx * reach) / d,
+				R.s + (ds * reach) / d,
+				R.u + (du * reach) / d,
 			);
 			dx = E.f - R.f;
 			ds = E.s - R.s;
 			du = E.u - R.u;
-			d = most;
+			d = reach;
 		}
 		d = Math.max(d, 1e-6);
 		const ux = dx / d;
@@ -14985,7 +15036,10 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		}
 	}
 	const sink = Array.isArray(q0.feetAt)
-		? reachFeet(b, q0.feetAt, [legR as Limb, legL as Limb], q.legs)
+		? reachFeet(b, q0.feetAt, [legR as Limb, legL as Limb], q.legs, [
+				q.pitch,
+				q.roll,
+			])
 		: 0;
 	const L = q.lean * rad;
 	const pelvis = v3(0, 0, b.hipH + off - sink);
@@ -15150,7 +15204,7 @@ const reachDown = (m: Limb, root: V3, knee: V3): Limb => {
 	dx /= d0;
 	dy /= d0;
 	dz /= d0;
-	const d = Math.min(a + c - 1e-4, Math.max(Math.abs(a - c) + 1e-4, d0));
+	const d = Math.max(Math.abs(a - c) + 1e-4, softReach(d0, a + c));
 	// The way the knee bends: off the line from hip to foot, toward it.
 	let kx = knee.f - root.f;
 	let ky = knee.s - root.s;
