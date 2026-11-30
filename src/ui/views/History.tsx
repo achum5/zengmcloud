@@ -200,8 +200,6 @@ const History = (props: View<"history">) => {
 		<>
 			<MoreLinks type="awards" page="history" season={season} />
 
-			<SeasonReviewButton season={season} />
-
 			<div className="row">
 				<div className="col-md-3 col-sm-4 col-12">
 					<div className="row">
@@ -375,6 +373,8 @@ const History = (props: View<"history">) => {
 					heading="Draft Prospect Reports (AI)"
 				/>
 			</div>
+
+			<SeasonReviewButton season={season} />
 		</>
 	);
 };

@@ -458,10 +458,10 @@ export const SeasonReviewButton = ({ season }: { season: number }) => {
 		<>
 			<button
 				type="button"
-				className="btn btn-primary mb-3"
+				className="btn btn-primary mt-3 mb-3"
 				onClick={() => setOpen(true)}
 			>
-				▶ Season in review
+				Season in review
 			</button>
 			{open ? (
 				<SeasonReview season={season} onClose={() => setOpen(false)} />

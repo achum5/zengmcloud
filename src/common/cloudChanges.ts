@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 782,
+		date: "2026-11-30",
+		text: "The Season in review button on Season Summary now sits at the bottom of the page.",
+	},
+	{
 		n: 781,
 		date: "2026-11-30",
 		text: "Player pages no longer have the On The Floor With table (teammates' net per 100 possessions together and apart).",
