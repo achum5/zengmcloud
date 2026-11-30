@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 770,
+		date: "2026-11-30",
+		text: "3D game: smoother hips. Players' hips no longer jump up or drop for a single frame when they change what they're doing quickly (a backpedal into a jog into a run), when a foot is planted far out to the side, or as they go into a catch, a pass or a shot off the run, where they used to hop up off the floor for a moment.",
+	},
+	{
 		n: 769,
 		date: "2026-11-30",
 		text: "Apply Team Info in League Settings now covers every season, not just this one. Each season your league has played gets that season's team names, logos and colors, and every saved replay gets that season's floors and jerseys. Replays also keep their custom courts now. Before, pressing the button or changing a court could leave a replay on a plain floor.",

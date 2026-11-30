@@ -5506,6 +5506,16 @@ export const evalPlayer = (
 		const striding = STEP_KINDS[st.anim] !== undefined && !feetAct(tr, t);
 		const feet = tr && st.shown ? feetAt(tl, tr, t) : undefined;
 		if (tr && feet) {
+			// (On steps of his own his stride's bob is theirs - see ridingOf -
+			// never his stride picture's: nor is the picture's carried on out
+			// of a stride he eases out of (see playerAt), or he is thrown up
+			// off the floor in a frame, going into a catch off his run, a
+			// shot, a shuffle - and dropped back onto it as the next move
+			// comes.)
+			const lifted = liftedOut(st.from);
+			if (lifted > 0) {
+				st = { ...st, z: Math.max(0, st.z - lifted) };
+			}
 			// (Up off the floor other than as his stride has him - a jump - his
 			// feet as high as his move has them: only over the floor his own.)
 			const aloft = st.z > AIR_Z && jumpingAt(tr, t);
@@ -5756,15 +5766,39 @@ const backUpright = (pace: number): number =>
 	clamp01((pace - BACK_UP_FROM) / (BACK_UP_BY - BACK_UP_FROM));
 const backUp = (anim: AnimName, pace: number): number =>
 	anim === "back" ? BACK_UP * backUpright(pace) : 0;
+// (Each move as much of it as shows: the one he is in, and each he is
+// still easing out of - itself, maybe, still easing out of the one before
+// it, as blendPose shows them - not only the last: or, changing again
+// before the last change is over, his hips go from what the two of them
+// showed to all of the one he was easing into, in a frame.)
+type Ridden = {
+	anim: AnimName;
+	phase: number;
+	stepLen?: [number, number];
+	from?: Blend;
+};
+const easedOutOf = (st: Ridden): [Ridden, number][] => {
+	const out: [Ridden, number][] = [];
+	let share = 1;
+	let at: Ridden | undefined = st;
+	for (let k = 0; at && share > 0.001 && k <= BLEND_DEPTH; k++) {
+		const fw: number = at.from ? clamp01(at.from.w) : 0;
+		out.push([at, share * (1 - fw)]);
+		share *= fw;
+		at = fw > 0 ? at.from : undefined;
+	}
+	return out;
+};
 // (Eased out of a backpedal, or into one, as he eases from the one move to
 // the other - not his trunk thrown up or down in a frame as they hand over.)
 const uprightOf = (
 	st: PlayerState,
 	pace: number,
 ): Pick<PlayerState, "upright"> => {
-	const fw = st.from ? clamp01(st.from.w) : 0;
-	const w =
-		(st.anim === "back" ? 1 - fw : 0) + (st.from?.anim === "back" ? fw : 0);
+	let w = 0;
+	for (const [m, share] of easedOutOf(st)) {
+		w += m.anim === "back" ? share : 0;
+	}
 	return w > 0 ? { upright: w * backUpright(pace) } : {};
 };
 const ridingOf = (
@@ -5773,24 +5807,23 @@ const ridingOf = (
 	duty?: number,
 	pace = 0,
 ): [number, number] | undefined => {
-	const f = st.from;
-	const fw = f ? clamp01(f.w) : 0;
-	const now = strideHips(st.anim, st.phase, st.stepLen, duty);
-	// (On the same steps - see onBeat - as long down on each.)
-	const was =
-		f && fw > 0 ? strideHips(f.anim, f.phase, f.stepLen, duty) : undefined;
-	const a = now === undefined ? 0 : 1 - fw;
-	const b = was === undefined ? 0 : fw;
-	if (a + b <= 0 || ease <= 0) {
+	// (Each on the same steps - see onBeat - as long down on each.)
+	let w = 0;
+	let hips = 0;
+	let up = 0;
+	for (const [m, share] of easedOutOf(st)) {
+		const h =
+			share > 0 ? strideHips(m.anim, m.phase, m.stepLen, duty) : undefined;
+		if (h !== undefined) {
+			w += share;
+			hips += h * share;
+			up += backUp(m.anim, pace) * share;
+		}
+	}
+	if (w <= 0 || ease <= 0) {
 		return undefined;
 	}
-	const up =
-		(backUp(st.anim, pace) * a + (b > 0 ? backUp(f!.anim, pace) * b : 0)) /
-		(a + b);
-	return [
-		((now ?? 0) * a + (was ?? 0) * b) / (a + b) + up - sunk(st.over),
-		(a + b) * ease,
-	];
+	return [(hips + up) / w - sunk(st.over), w * ease];
 };
 // HOW FAR DOWN IN HIS LEGS (feet, a typical man's) for all of him tipped
 // over his feet (see tipAt) - pulling up, SINK_BRAKE a degree he is tipped
@@ -6602,6 +6635,12 @@ export const courseOf = <P = boolean>(
 	return out;
 };
 
+// (How much of his stride picture's bob is still in him, easing out of a
+// stride: as much as is left of it.)
+const liftedOut = (from: Blend | undefined): number =>
+	from && from.w > 0 && isGait(from.anim)
+		? liftOf(from.anim, from.phase, from.stepLen) * from.w
+		: 0;
 const playerAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -6633,15 +6672,12 @@ const playerAt = (
 	// off the floor in a frame, setting off from where he stood - and goes
 	// as they do, out of his stride into a move of his: not all of him
 	// down onto the floor in a frame, up into his layup off the run.)
-	const lifted =
-		from && from.w > 0 && isGait(from.anim)
-			? liftOf(from.anim, from.phase, from.stepLen)
-			: 0;
+	const lifted = liftedOut(from);
 	const now =
 		from && from.w > 0 && isGait(doing.anim)
-			? { ...doing, z: doing.z + (lifted - doing.z) * from.w }
+			? { ...doing, z: doing.z * (1 - from.w) + lifted }
 			: lifted > 0
-				? { ...doing, z: doing.z + lifted * from!.w }
+				? { ...doing, z: doing.z + lifted }
 				: doing;
 	const yaw = spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
 	const room = shown && !EMBRACES.has(now.anim) ? roomAt(tl, tr, t) : undefined;

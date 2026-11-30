@@ -14361,8 +14361,11 @@ export type Posed = Pose & {
 	moved?: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } };
 };
 // (Sunk at the hips no further than this, feet, to reach a foot planned
-// further out than his legs go.)
+// further out than his legs go - and less again, back to none, as it would
+// take SINK_FADE more than that: not let all the way down for a foot all
+// but out of reach, and then not at all the frame it is.)
 const SINK_MOST = 0.7;
+const SINK_FADE = 0.5;
 // (Up on its toes no further than this, degrees, to reach a foot down
 // behind him.)
 const ROLL_REACH = 65;
@@ -14613,11 +14616,15 @@ const reachFeet = (
 		// in over the first few inches out in front.)
 		const r =
 			most - (most - bent) * Math.min(1, Math.max(0, (E.f - l.root.f) / 0.3));
-		return h < r
-			? l.root.u -
+		const need =
+			h < r
+				? l.root.u -
 					(drop * b.hipH) / TYPICAL.hipH -
 					(E.u + Math.sqrt(r * r - h * h))
-			: 0;
+				: Infinity;
+		return need <= SINK_MOST
+			? need
+			: SINK_MOST * Math.max(0, 1 - (need - SINK_MOST) / SINK_FADE);
 	};
 	const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 	let sink = 0;
