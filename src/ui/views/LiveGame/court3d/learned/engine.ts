@@ -727,6 +727,8 @@ export const playLearned = (
 	S.KXY.set(gen);
 	const posc = S.posc;
 	const { shooter, ast, kind, spot } = S;
+	const jumper =
+		kind === KINDS.indexOf("mid") || kind === KINDS.indexOf("three");
 	let flight:
 		| {
 				f0: number;
@@ -1206,13 +1208,25 @@ export const playLearned = (
 			const y0 = gen[(t * 10 + i) * 2 + 1]!;
 			let goal: [number, number] | undefined;
 			let left = 0;
+			// (The tenth he is due there: the catch's, the shot's.)
+			let dueAt = 0;
+			let settle = 0;
+			let brake = 0;
 			if (plan && i === plan.j && t < plan.c) {
 				goal = [plan.lx, plan.ly];
-				left = (plan.c - t - AHEAD) / 10;
-			} else if (i === shooter) {
+				dueAt = plan.c;
+				settle = cfg.stopC ?? 0;
+			} else if (i === shooter && t < rel) {
 				goal = spot;
-				left = (rel - t - AHEAD) / 10;
+				dueAt = rel;
+				brake = jumper && holder === i ? (cfg.brakeA ?? 0) : 0;
 			}
+			// (Where the move has him then, if it is over by then - not where
+			// it ends after it: he was let pass through the spot a beat late,
+			// still going as he shot; else where it ends, and the time left
+			// from there.)
+			const dueD = Math.min(AHEAD, dueAt - t);
+			left = (dueAt - t - dueD) / 10;
 			// (A screen he is to set kept reachable the same way: as it starts,
 			// this near the man he screens, where that man is going.)
 			let sdi = 0;
@@ -1295,10 +1309,66 @@ export const playLearned = (
 				const ey = C4[k * 8 + 7]!;
 				const px = x0 + ex * c - ey * s;
 				const py = y0 + ex * s + ey * c;
-				if (goal) {
+				if (goal && brake) {
+					// (Going as the move leaves him each tenth, can he still
+					// brake, turn if he must, and be stood at it on time? A man
+					// going in at the rim at a run with a second left cannot.
+					// On top of getting there at all, below.)
+					let miss = 0;
+					let qx = x0;
+					let qy = y0;
+					for (let d = 1; d <= dueD; d++) {
+						const gx = C4[k * 8 + 2 * (d - 1)]!;
+						const gy = C4[k * 8 + 2 * (d - 1) + 1]!;
+						const px2 = x0 + gx * c - gy * s;
+						const py2 = y0 + gx * s + gy * c;
+						const vx2 = (px2 - qx) * 10;
+						const vy2 = (py2 - qy) * 10;
+						qx = px2;
+						qy = py2;
+						const tau = (dueAt - t - d) / 10;
+						const reach =
+							(brake * brake * tau * tau - vx2 * vx2 - vy2 * vy2) / (4 * brake);
+						miss = Math.max(
+							miss,
+							Math.hypot(
+								px2 + (vx2 * tau) / 2 - goal[0],
+								py2 + (vy2 * tau) / 2 - goal[1],
+							) - Math.min(reach, cfg.vmax * tau),
+						);
+					}
+					const bs = cfg.brakeSig ?? cfg.gsig;
+					l[k] = l[k]! - (miss * miss) / (2 * bs * bs);
+				}
+				if (goal && settle) {
+					let miss = 0;
+					for (let d = 1; d <= dueD; d++) {
+						const gx = C4[k * 8 + 2 * (d - 1)]!;
+						const gy = C4[k * 8 + 2 * (d - 1) + 1]!;
+						const tau = (dueAt - t - d) / 10;
+						const reach =
+							tau <= cfg.vmax / settle
+								? (settle * tau * tau) / 2
+								: cfg.vmax * tau - (cfg.vmax * cfg.vmax) / (2 * settle);
+						miss = Math.max(
+							miss,
+							Math.hypot(
+								x0 + gx * c - gy * s - goal[0],
+								y0 + gx * s + gy * c - goal[1],
+							) - reach,
+						);
+					}
+					l[k] = l[k]! - (miss * miss) / (2 * cfg.gsig * cfg.gsig);
+				} else if (goal) {
+					// (Getting there at all, at a top pace.)
+					const gx = C4[k * 8 + 2 * (dueD - 1)]!;
+					const gy = C4[k * 8 + 2 * (dueD - 1) + 1]!;
 					const miss = Math.max(
 						0,
-						Math.hypot(px - goal[0], py - goal[1]) -
+						Math.hypot(
+							x0 + gx * c - gy * s - goal[0],
+							y0 + gx * s + gy * c - goal[1],
+						) -
 							cfg.vmax * Math.max(left, 0),
 					);
 					l[k] = l[k]! - (miss * miss) / (2 * cfg.gsig * cfg.gsig);

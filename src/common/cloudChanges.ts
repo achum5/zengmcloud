@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 771,
+		date: "2026-11-30",
+		text: "3D game, From NBA tracking plays: shooters pull up into their jumpers like NBA shooters. They no longer drive past their spot, run back out to the 3-point line and turn around to shoot, or go up still running; they come into the shot under control and are set as they rise. Players also ease into a catch instead of running through it.",
+	},
+	{
 		n: 770,
 		date: "2026-11-30",
 		text: "3D game: smoother hips. Players' hips no longer jump up or drop for a single frame when they change what they're doing quickly (a backpedal into a jog into a run), when a foot is planted far out to the side, or as they go into a catch, a pass or a shot off the run, where they used to hop up off the floor for a moment.",

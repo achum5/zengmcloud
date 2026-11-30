@@ -48,6 +48,15 @@ export type Settings = {
 	tempO: number;
 	tempD: number;
 	vmax: number;
+	// (A man to catch a pass kept able to pull up at his catch, braking no
+	// harder than this (ft/s, each second), from every tenth of his move to
+	// it - not run through it still going; off if unsaid.)
+	stopC?: number;
+	// (A jumper's shooter with the ball: going as he goes, still able to
+	// brake, turn if he must and be stood at his spot as he shoots, at no
+	// more than this (ft/s, each second); off if unsaid.)
+	brakeA?: number;
+	brakeSig?: number;
 	gsig: number;
 	flightA: number;
 	flightB: number;
