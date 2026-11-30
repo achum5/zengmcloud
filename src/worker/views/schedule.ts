@@ -6,6 +6,7 @@ import { PHASE } from "../../common/constants.ts";
 import { groupByUnique, last, orderBy } from "../../common/utils.ts";
 import {
 	getActualPlayThroughInjuries,
+	getPlayThroughLimits,
 	getNumConsecutiveGamesGFactor,
 	isGame6EliminationGameOrGame7,
 } from "../core/game/loadTeams.ts";
@@ -133,7 +134,12 @@ export const getUpcoming = async ({
 	}
 
 	const teams = await team.getFormattedAll({
-		attrs: ["playThroughInjuries", "playThroughInjuryDays", "tid"],
+		attrs: [
+			"playThroughInjuries",
+			"playThroughInjuryDays",
+			"playThroughPlan",
+			"tid",
+		],
 		seasonAttrs: ["won", "lost", "tied", "otl"],
 		season: g.get("season"),
 		active: true,
@@ -174,7 +180,7 @@ export const getUpcoming = async ({
 		);
 	}
 	const players = await player.formatAll(playersRaw, {
-		attrs: ["injury", "value", "tid"],
+		attrs: ["pid", "injury", "value", "tid"],
 		ratings: ["ovr", "pos", "ovrs"],
 		season: g.get("season"),
 		fuzz: true,
@@ -208,6 +214,7 @@ export const getUpcoming = async ({
 		return {
 			numDaysInFuture: gamesInFuture(tid, gid, day),
 			playThroughInjuries: getActualPlayThroughInjuries(t ?? "default"),
+			limits: getPlayThroughLimits(t ?? "default", !!roundSeries),
 			...(byDays
 				? { byDays, calendarDaysAhead: calendar!.daysUntil(gid) }
 				: {}),

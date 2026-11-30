@@ -236,7 +236,7 @@ const getTeamStats = async (
 	// (A game still being played live on somebody's screen isn't in these yet.)
 	const liveShown = await getLiveShown();
 	let teams = await team.getFormattedAll({
-		attrs: ["tid", "playThroughInjuries", "abbrev"],
+		attrs: ["tid", "playThroughInjuries", "playThroughPlan", "abbrev"],
 		seasonAttrs,
 		stats: statKeys as TeamStatAttr[],
 		season,

@@ -120,6 +120,7 @@ import { isAllStarGame, isOffDay } from "../../../common/specialGames.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { sweepOffDays } from "../season/offDays.ts";
 import { pickShotSpots } from "../../../common/shotSpots.ts";
+import { planPlayThrough } from "../smartCpu/playThrough.ts";
 
 // Plays one day, then calls itself for the next day, until run is finished
 const playDays = async (
@@ -573,6 +574,10 @@ const playDays = async (
 			) {
 				await trade.betweenAiTeams({ smartOnly: true });
 			}
+
+			// The smart CPU's calls on its hurt players for the games ahead, so
+			// the lines and the night's games read the same ones.
+			await planPlayThrough();
 
 			// One compact durable line for the whole league's countdown this day -
 			// the record that distinguishes "the tick ran twice" from "a remote row
@@ -1373,6 +1378,11 @@ const playDays = async (
 				tids.add(matchup.homeTid);
 				tids.add(matchup.awayTid);
 			}
+
+			// The smart CPU's calls on its hurt players, for tonight's games
+			// (made after last night's as well; only again if games were played
+			// since - one watched live, say).
+			await planPlayThrough();
 
 			const teams = await loadTeams(Array.from(tids), conditions); // Play games
 

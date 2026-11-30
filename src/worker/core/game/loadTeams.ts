@@ -2,7 +2,11 @@ import type { TeamRotation } from "../../../common/rotation.ts";
 import { allStar, player, season, team } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
-import type { Player, Conditions } from "../../../common/types.ts";
+import type {
+	Player,
+	Conditions,
+	PlayThroughPlan,
+} from "../../../common/types.ts";
 import {
 	COMPOSITE_WEIGHTS,
 	DEFAULT_PLAY_THROUGH_INJURIES,
@@ -10,6 +14,7 @@ import {
 } from "../../../common/constants.ts";
 import { playingThroughInjury } from "../../../common/playThroughInjuriesFactor.ts";
 import { playThroughDaysTonight } from "./classicDays.ts";
+import { smartBrainOn } from "../realisticFrontOffice/isOn.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { last, assertDefined } from "../../../common/utils.ts";
 import {
@@ -113,6 +118,39 @@ export const getActualPlayThroughInjuries = (
 	return DEFAULT_PLAY_THROUGH_INJURIES;
 };
 
+// A CPU team's own call for each of its hurt players, with the smart CPU on
+// (smartCpu/playThrough.ts): he plays with this many classic days left or
+// fewer, in place of the team's setting - so a star can play hurt while a
+// teammate with fewer days sits. None for a user's team, or for a plan made
+// for another season or stretch (then the setting, as for any CPU team).
+const limitsOfPlan = new WeakMap<
+	PlayThroughPlan,
+	ReadonlyMap<number, number>
+>();
+export const getPlayThroughLimits = (
+	t: { tid: number; playThroughPlan?: PlayThroughPlan } | "default",
+	playoffs: boolean,
+): ReadonlyMap<number, number> | undefined => {
+	if (t === "default" || !t.playThroughPlan || !smartBrainOn()) {
+		return;
+	}
+	if (!g.get("spectator") && g.get("userTids").includes(t.tid)) {
+		return;
+	}
+	const plan = t.playThroughPlan;
+	if (plan.season !== g.get("season") || plan.playoffs !== playoffs) {
+		return;
+	}
+	let limits = limitsOfPlan.get(plan);
+	if (!limits) {
+		limits = new Map(
+			Object.entries(plan.limits).map(([pid, limit]) => [Number(pid), limit]),
+		);
+		limitsOfPlan.set(plan, limits);
+	}
+	return limits;
+};
+
 const SEASON_STATS_KEYS = bySport({
 	baseball: [
 		"pa",
@@ -153,6 +191,7 @@ export const processTeam = async (
 		tid: number;
 		playThroughInjuries: [number, number];
 		playThroughInjuryDays?: [number, number];
+		playThroughPlan?: PlayThroughPlan;
 		depth?: unknown;
 		rotation?: TeamRotation;
 	},
@@ -221,6 +260,8 @@ export const processTeam = async (
 	// On the NBA calendar, the user's setting in days - the days the slider
 	// shows: who plays by the days he has left, and how well prorated by them.
 	const byDays = await playThroughDaysTonight(teamInput, playoffs);
+	// A CPU team's own call, player by player (smart CPU).
+	const limits = getPlayThroughLimits(teamInput, playoffs);
 
 	// Injury-adjusted ovr
 	const playersCurrent = players.map((p) => {
@@ -241,6 +282,7 @@ export const processTeam = async (
 			numDaysInFuture: 0,
 			playThroughInjuries: actualPlayThroughInjuries,
 			byDays,
+			limits,
 		},
 		playoffs,
 	});
@@ -290,7 +332,7 @@ export const processTeam = async (
 	for (const p of players) {
 		const { playingThrough, factor: injuryFactor } = playingThroughInjury(
 			p.injury,
-			playThroughInjuries,
+			limits?.get(p.pid) ?? playThroughInjuries,
 			byDays,
 		);
 

@@ -3206,6 +3206,15 @@ export type SuperCol = {
 	title: ReactNode;
 };
 
+// A CPU team's Play Through Injuries, player by player, decided by the smart
+// CPU (smartCpu/playThrough.ts) for this season's regular season or playoffs:
+// each hurt player plays with `limits[pid]` classic days left or fewer.
+export type PlayThroughPlan = {
+	season: number;
+	playoffs: boolean;
+	limits: Record<number, number>;
+};
+
 export type Team = {
 	tid: number;
 	cid: number;
@@ -3296,6 +3305,9 @@ export type Team = {
 	// On the NBA calendar, the user's choice in days instead - set once the
 	// slider moves there (see playThroughCalendar).
 	playThroughInjuryDays?: [number, number];
+	// A CPU team's own call for each hurt player, with the smart CPU on
+	// (smartCpu/playThrough.ts).
+	playThroughPlan?: PlayThroughPlan;
 
 	// Optional because no upgrade
 	autoTicketPrice?: boolean;

@@ -12,7 +12,10 @@ import type { Player, TeamSeasonAttr } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import { addMood } from "./freeAgents.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
-import { getActualPlayThroughInjuries } from "../core/game/loadTeams.ts";
+import {
+	getActualPlayThroughInjuries,
+	getPlayThroughLimits,
+} from "../core/game/loadTeams.ts";
 import { playsNextGame } from "../core/game/nextGamePlayThrough.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import {
@@ -232,6 +235,7 @@ export default defineView({
 					"keepRosterSorted",
 					"playThroughInjuries",
 					"playThroughInjuryDays",
+					"playThroughPlan",
 				],
 				seasonAttrs,
 				stats: ["pts", "oppPts", "gp"],
@@ -438,6 +442,7 @@ export default defineView({
 						numDaysInFuture: 0,
 						playThroughInjuries: getActualPlayThroughInjuries(t),
 						byDays: await playThroughDaysTonight(t, playoffsOvr),
+						limits: getPlayThroughLimits(t, playoffsOvr),
 					},
 					playoffs: playoffsOvr,
 				}),

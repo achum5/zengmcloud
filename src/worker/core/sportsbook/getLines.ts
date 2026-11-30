@@ -643,6 +643,7 @@ export const getLines = async () => {
 			"disabled",
 			"playThroughInjuries",
 			"playThroughInjuryDays",
+			"playThroughPlan",
 		],
 		seasonAttrs: ["won", "lost", "tied", "otl"],
 		stats: ["pts", "oppPts", "gp"],

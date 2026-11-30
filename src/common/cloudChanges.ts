@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 744,
+		date: "2026-11-30",
+		text: "Smart CPU: CPU teams now decide every night, player by player, who plays through an injury, instead of always using the default setting. A star a week from being back can play while a teammate with fewer days left sits, depending on how much each still helps, the chance of making the injury worse, and what the team is playing for. Contenders push it in the playoffs, and teams with nothing riding on their games rest their hurt players. The Injuries page, roster badges and betting lines follow the calls.",
+	},
+	{
 		n: 743,
 		date: "2026-11-30",
 		text: "3D game: legs look more natural when players turn. A player's knee no longer knocks in across him as his leg swings through after a turn, his feet stay on their own sides going round tight corners and turning back, and a player backpedalling comes down on his toes without his hips bobbing.",

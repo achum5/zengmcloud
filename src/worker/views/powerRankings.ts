@@ -1,6 +1,10 @@
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
-import type { LiveShown, TeamFiltered } from "../../common/types.ts";
+import type {
+	LiveShown,
+	PlayThroughPlan,
+	TeamFiltered,
+} from "../../common/types.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { defineView } from "../util/defineView.ts";
 import { player, team } from "../core/index.ts";
@@ -10,7 +14,10 @@ import {
 	RATINGS,
 } from "../../common/constants.ts";
 import hasTies from "../core/season/hasTies.ts";
-import { getActualPlayThroughInjuries } from "../core/game/loadTeams.ts";
+import {
+	getActualPlayThroughInjuries,
+	getPlayThroughLimits,
+} from "../core/game/loadTeams.ts";
 import {
 	formatAtsRecord,
 	getTeamAtsRecords,
@@ -75,7 +82,7 @@ export const addPowerRankingsStuffToTeams = async <
 		["lastTen"],
 		["gp", "mov"],
 		number
-	>,
+	> & { playThroughPlan?: PlayThroughPlan },
 >(
 	teams: T[],
 	season: number,
@@ -149,6 +156,7 @@ export const addPowerRankingsStuffToTeams = async <
 			.sort((a, b) => a.pid - b.pid);
 
 		const playThroughInjuries = getActualPlayThroughInjuries(t);
+		const limits = getPlayThroughLimits(t, playoffs === "playoffs");
 
 		const ovr = team.ovr(teamPlayers, {
 			playoffs: playoffs === "playoffs",
@@ -157,6 +165,7 @@ export const addPowerRankingsStuffToTeams = async <
 			accountForInjuredPlayers: {
 				numDaysInFuture: 0,
 				playThroughInjuries,
+				limits,
 			},
 			playoffs: playoffs === "playoffs",
 		});
@@ -194,6 +203,7 @@ export const addPowerRankingsStuffToTeams = async <
 					accountForInjuredPlayers: {
 						numDaysInFuture: 0,
 						playThroughInjuries,
+						limits,
 					},
 					playoffs: playoffs === "playoffs",
 					rating,
@@ -212,6 +222,7 @@ export const addPowerRankingsStuffToTeams = async <
 					accountForInjuredPlayers: {
 						numDaysInFuture: 0,
 						playThroughInjuries,
+						limits,
 					},
 					playoffs: playoffs === "playoffs",
 					onlyPos: pos,
@@ -262,7 +273,7 @@ export default defineView({
 			const liveShown = await getLiveShown();
 
 			const teams = await team.getFormattedAll({
-				attrs: ["tid", "depth", "playThroughInjuries"],
+				attrs: ["tid", "depth", "playThroughInjuries", "playThroughPlan"],
 				seasonAttrs: [
 					"won",
 					"lost",

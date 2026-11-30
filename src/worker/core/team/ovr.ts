@@ -10,6 +10,7 @@ import * as ovrFootball from "./ovr.football.ts";
 import * as ovrHockey from "./ovr.hockey.ts";
 
 type Player = {
+	pid?: number;
 	injury: PlayerInjury;
 	ratings: {
 		ovr: number;
@@ -29,6 +30,9 @@ type Options = {
 		// days counted down before the game (see injuryAtGame).
 		byDays?: PlayThroughDays;
 		calendarDaysAhead?: number;
+		// A CPU team's own call for each hurt player, by pid, in place of the
+		// setting (smart CPU; see getPlayThroughLimits).
+		limits?: ReadonlyMap<number, number>;
 	};
 	onlyPos?: string;
 	playoffs?: boolean;
@@ -41,8 +45,13 @@ type Options = {
 const ovr = (players: Player[], options: Options = {}) => {
 	let players2;
 	if (options.accountForInjuredPlayers) {
-		const { numDaysInFuture, playThroughInjuries, byDays, calendarDaysAhead } =
-			options.accountForInjuredPlayers;
+		const {
+			numDaysInFuture,
+			playThroughInjuries,
+			byDays,
+			calendarDaysAhead,
+			limits,
+		} = options.accountForInjuredPlayers;
 		const currentPlayThroughInjuries =
 			playThroughInjuries[options.playoffs ? 1 : 0];
 		const ahead = { games: numDaysInFuture, days: calendarDaysAhead ?? 0 };
@@ -51,7 +60,8 @@ const ovr = (players: Player[], options: Options = {}) => {
 		for (const p of players) {
 			const { healthy, plays, factor } = injuryAtGame(
 				p.injury,
-				currentPlayThroughInjuries,
+				(p.pid !== undefined ? limits?.get(p.pid) : undefined) ??
+					currentPlayThroughInjuries,
 				byDays,
 				ahead,
 			);

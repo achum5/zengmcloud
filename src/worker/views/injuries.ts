@@ -4,7 +4,10 @@ import { defineView } from "../util/defineView.ts";
 import { getPlayers } from "./playerRatings.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { idb } from "../db/index.ts";
-import { getActualPlayThroughInjuries } from "../core/game/loadTeams.ts";
+import {
+	getActualPlayThroughInjuries,
+	getPlayThroughLimits,
+} from "../core/game/loadTeams.ts";
 import {
 	getInjuryClock,
 	playThroughDays,
@@ -130,7 +133,11 @@ export default defineView({
 					: undefined;
 				const settings = new Map<
 					number,
-					{ cutoff: number; byDays: PlayThroughDays | undefined }
+					{
+						cutoff: number;
+						byDays: PlayThroughDays | undefined;
+						limits: ReadonlyMap<number, number> | undefined;
+					}
 				>();
 				for (const t of teams) {
 					if (t.disabled) {
@@ -141,6 +148,8 @@ export default defineView({
 						cutoff: getActualPlayThroughInjuries(t)[index],
 						// On the NBA calendar, the user's setting in days.
 						byDays: playThroughDays(t, playoffs, rate),
+						// A CPU team's own call for each hurt player (smart CPU).
+						limits: getPlayThroughLimits(t, playoffs),
 					});
 				}
 
@@ -150,7 +159,7 @@ export default defineView({
 						setting &&
 						playingThroughInjury(
 							{ gamesRemaining: injury.games, daysRemaining: injury.days },
-							setting.cutoff,
+							setting.limits?.get(injury.pid) ?? setting.cutoff,
 							setting.byDays,
 						).playingThrough
 					) {

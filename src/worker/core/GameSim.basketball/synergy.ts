@@ -338,6 +338,7 @@ export const pregameLineupSynergy = (
 // harnesses) fall back to value.
 export const pregameLineupSynergyFromPlayers = (
 	players: readonly {
+		pid?: number;
 		injury: { gamesRemaining: number; daysRemaining?: number };
 		ratings: MinimalPlayerRatings[] | readonly MinimalPlayerRatings[];
 		value: number;
@@ -349,6 +350,7 @@ export const pregameLineupSynergyFromPlayers = (
 		playoffs,
 		byDays,
 		calendarDaysAhead,
+		limits,
 	}: {
 		numDaysInFuture: number;
 		playThroughInjuries: [number, number];
@@ -356,6 +358,7 @@ export const pregameLineupSynergyFromPlayers = (
 		// As in team.ovr's accountForInjuredPlayers.
 		byDays?: PlayThroughDays;
 		calendarDaysAhead?: number;
+		limits?: ReadonlyMap<number, number>;
 	},
 ): number | undefined => {
 	if (__SPORT !== "basketball") {
@@ -370,7 +373,8 @@ export const pregameLineupSynergyFromPlayers = (
 	for (const p of players) {
 		const { plays, factor } = injuryAtGame(
 			p.injury,
-			currentPlayThroughInjuries,
+			(p.pid !== undefined ? limits?.get(p.pid) : undefined) ??
+				currentPlayThroughInjuries,
 			byDays,
 			{ games: numDaysInFuture, days: calendarDaysAhead ?? 0 },
 		);

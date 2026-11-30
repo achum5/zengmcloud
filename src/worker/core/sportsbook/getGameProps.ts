@@ -206,6 +206,7 @@ export const getGameProps = async (gid: number) => {
 			"disabled",
 			"playThroughInjuries",
 			"playThroughInjuryDays",
+			"playThroughPlan",
 		],
 		stats: ["pts", "oppPts", "gp"],
 		season,

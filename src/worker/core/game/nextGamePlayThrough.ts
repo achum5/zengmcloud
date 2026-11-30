@@ -3,6 +3,7 @@ import {
 	type GameAhead,
 	injuryAtGame,
 } from "../../../common/playThroughInjuriesFactor.ts";
+import type { PlayThroughPlan } from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 import { getPlannedPlayoffGames } from "../../util/plannedPlayoffGames.ts";
@@ -13,7 +14,10 @@ import {
 	playThroughDays,
 	playThroughRate,
 } from "./classicDays.ts";
-import { getActualPlayThroughInjuries } from "./loadTeams.ts";
+import {
+	getActualPlayThroughInjuries,
+	getPlayThroughLimits,
+} from "./loadTeams.ts";
 import {
 	calendarDaysUntil,
 	calendarDaysUntilDate,
@@ -23,6 +27,7 @@ type PlayThroughTeam = {
 	tid: number;
 	playThroughInjuries: [number, number];
 	playThroughInjuryDays?: [number, number];
+	playThroughPlan?: PlayThroughPlan;
 };
 
 // How far off a team's next game is (see GameAhead): its game on the
@@ -80,10 +85,11 @@ const nextGameAhead = async (tid: number): Promise<GameAhead | undefined> => {
 
 // WHO PLAYS HIS NEXT GAME, of a team's hurt players: back by then, or
 // playing through under the team's Play Through Injuries setting (a CPU
-// team's, the default) - judged as that game will judge him (injuryAtGame), by
-// the days he'll have left that day. For the roster's injury badges. Nobody
-// while one of the team's games is still being played live (the page shows
-// it as it stood at tip-off).
+// team's, the default, or with the smart CPU its call on each man) - judged
+// as that game will judge him (injuryAtGame), by the days he'll have left
+// that day. For the roster's injury badges. Nobody while one of the team's
+// games is still being played live (the page shows it as it stood at
+// tip-off).
 export const playsNextGame = async (
 	t: PlayThroughTeam,
 	players: readonly {
@@ -116,8 +122,11 @@ export const playsNextGame = async (
 		? playThroughDays(t, playoffs, playThroughRate(playoffs, injuryClock.clock))
 		: undefined;
 	const setting = getActualPlayThroughInjuries(t)[playoffs ? 1 : 0];
+	const limits = getPlayThroughLimits(t, playoffs);
 	for (const p of hurt) {
-		if (injuryAtGame(p.injury, setting, byDays, ahead).plays) {
+		if (
+			injuryAtGame(p.injury, limits?.get(p.pid) ?? setting, byDays, ahead).plays
+		) {
 			out.add(p.pid);
 		}
 	}

@@ -1,7 +1,10 @@
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import teamOvr from "../team/ovr.ts";
-import { getActualPlayThroughInjuries } from "../game/loadTeams.ts";
+import {
+	getActualPlayThroughInjuries,
+	getPlayThroughLimits,
+} from "../game/loadTeams.ts";
 import {
 	BASKETBALL_PLAYOFF_TOTAL_FACTOR,
 	gameLengthFactor,
@@ -10,6 +13,7 @@ import {
 } from "../../../common/getGameSpread.ts";
 import { pregameLineupSynergyFromPlayers } from "../GameSim.basketball/synergy.ts";
 import type { CalendarPlayThrough } from "../game/calendarPlayThrough.ts";
+import type { PlayThroughPlan } from "../../../common/types.ts";
 import { PHASE } from "../../../common/constants.ts";
 import {
 	probToAmerican,
@@ -107,6 +111,7 @@ type PricerTeam = {
 	tid: number;
 	playThroughInjuries: [number, number];
 	playThroughInjuryDays?: [number, number];
+	playThroughPlan?: PlayThroughPlan;
 	stats?: unknown;
 };
 
@@ -270,6 +275,7 @@ export const buildGameLinePricer = async ({
 		return {
 			numDaysInFuture: ticksBefore(t, matchup),
 			playThroughInjuries: getActualPlayThroughInjuries(t),
+			limits: getPlayThroughLimits(t, !!roundSeries),
 			...(byDays
 				? { byDays, calendarDaysAhead: calendar!.daysUntil(matchup.gid) }
 				: {}),

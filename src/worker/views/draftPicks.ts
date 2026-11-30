@@ -62,7 +62,7 @@ export const processDraftPicks = async (draftPicksRaw: DraftPick[]) => {
 	// isn't in them yet.)
 	const liveShown = await getLiveShown();
 	const teamsRaw = await team.getFormattedAll({
-		attrs: ["tid", "abbrev", "playThroughInjuries"],
+		attrs: ["tid", "abbrev", "playThroughInjuries", "playThroughPlan"],
 		seasonAttrs: ["lastTen", "won", "lost", "tied", "otl"],
 		stats: ["gp", "mov"],
 		season: g.get("season"),
