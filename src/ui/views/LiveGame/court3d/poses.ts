@@ -14325,9 +14325,15 @@ const SINK_OUT = 0.5;
 // round, his toes where they are on the floor - rather than his leg wrung
 // round over a foot left pointing the old way; and a foot up comes round
 // as it swings.
-const FOOT_OUT_MOST = 32;
-const FOOT_IN_MOST = 10;
+export const FOOT_OUT_MOST = 32;
+export const FOOT_IN_MOST = 10;
 const FOOT_SOFT = 10;
+// (Over this much of its swing, at each end of it - see turnedOn.)
+const PIVOT_ENDS = 0.3;
+const pivotEnds = (u: number): number => {
+	const e = Math.min(u, 1 - u) / PIVOT_ENDS;
+	return e >= 1 ? 0 : e <= 0 ? 1 : 1 - e * e * (3 - 2 * e);
+};
 const turnedOn = (
 	b: Body,
 	feet: readonly [FootAt, FootAt],
@@ -14354,17 +14360,21 @@ const turnedOn = (
 			return p;
 		}
 		const yaw = (hips + to * side) * rad;
-		if (!p.down) {
+		// (Round on its ball: its toes stay put. And a foot just up off the
+		// floor, or coming down onto it, as near where it is as it would be
+		// down so: easing on from round its ball as it gets going, not jumped
+		// back from there the moment it is up - nor onto it as it lands.)
+		const k = p.down ? 1 : p.swing === undefined ? 0 : pivotEnds(p.swing);
+		if (k <= 0) {
 			return { ...p, yaw };
 		}
-		// (Round on its ball: its toes stay put.)
-		const bf = p.f + toe * Math.cos(p.yaw);
-		const bs = p.s + toe * Math.sin(p.yaw);
+		const dc = Math.cos(p.yaw) - Math.cos(yaw);
+		const ds = Math.sin(p.yaw) - Math.sin(yaw);
 		return {
 			...p,
 			yaw,
-			f: bf - toe * Math.cos(yaw),
-			s: bs - toe * Math.sin(yaw),
+			f: p.f + toe * dc * k,
+			s: p.s + toe * ds * k,
 		};
 	};
 	return [turn(feet[0], 0), turn(feet[1], 1)];

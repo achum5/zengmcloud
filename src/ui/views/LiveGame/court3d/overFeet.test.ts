@@ -150,8 +150,10 @@ describe("over his feet", () => {
 					const pa = evalPlayer(tl, a.pid, u);
 					const ja = joltAt(tl, a, u, pa.yaw);
 					if (ja) {
-						const wx = ja[0] * Math.cos(pa.yaw) - ja[1] * Math.sin(pa.yaw);
-						const wy = ja[0] * Math.sin(pa.yaw) + ja[1] * Math.cos(pa.yaw);
+						// (Over to his left: (sin, -cos) of the way he faces - see
+						// toBody in evaluate.ts.)
+						const wx = ja[0] * Math.cos(pa.yaw) + ja[1] * Math.sin(pa.yaw);
+						const wy = ja[0] * Math.sin(pa.yaw) - ja[1] * Math.cos(pa.yaw);
 						if (wx * (A.xs[k]! - B.xs[k]!) + wy * (A.ys[k]! - B.ys[k]!) > 0) {
 							away++;
 						}

@@ -323,7 +323,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		) {
 			return "slide";
 		}
-		if (off >= Math.PI * 0.72 && pace < 11) {
+		// (Going back that way, quick or not, he backpedals: his feet point
+		// the way he faces, as the rest of him does - not round the way he
+		// goes, to be swung back round on their balls as each comes down.)
+		if (off >= Math.PI * 0.72) {
 			return "back";
 		}
 		return pace < RUN_FROM ? "walk" : "run";

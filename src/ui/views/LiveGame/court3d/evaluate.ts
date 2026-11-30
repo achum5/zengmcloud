@@ -85,6 +85,8 @@ import {
 	type AnimName,
 	type Body,
 	type DribbleMove,
+	FOOT_IN_MOST,
+	FOOT_OUT_MOST,
 	type FootAt,
 	type Hand,
 	type Limb,
@@ -2336,12 +2338,14 @@ const yawOnBeat = (tl: CourtTimeline, tr: Track, g: number): number => {
 	if (kept.size > 4096) {
 		kept.clear();
 	}
+	const own = tl.gaits?.has(tr.pid) === true;
 	for (k = Math.max(k, from) + TURN_STEP; k <= g; k += TURN_STEP) {
-		const target = yawTarget(tl, tr, k);
+		const want = yawTarget(tl, tr, k);
+		const target = own ? openedUp(tr, k, turning.yaw, want) : want;
 		turning = turnStep(
 			turning,
 			target,
-			rushed(tr, k, turning.yaw, target)
+			target !== want || rushed(tr, k, turning.yaw, target)
 				? TURN_MAX * RUSH_TURN
 				: calm(tl, tr, k)
 					? TURN_MAX * CALM_TURN
@@ -2354,6 +2358,46 @@ const yawOnBeat = (tl: CourtTimeline, tr: Track, g: number): number => {
 		kept.set(key(k), turning);
 	}
 	return turning.yaw;
+};
+// TOO QUICK TO GO BACKWARD. Going faster than a man backpedals or slides,
+// he has opened up and runs: turned the way he goes, his chest no further
+// round off it toward what he would face than RUN_OPEN_MAX - his head does
+// the rest (see lookAt) - not run on flat out with his back or his side to
+// where he goes. (The new possession sim's men, whose runs are a tenth of a
+// second each: how fast he goes read over OPEN_DT either side, ms, eased in
+// between OPEN_FROM and OPEN_BY feet a second. Not on a move with a look of
+// its own - a pass on the run, say: that turns him as far as it does.)
+const OPEN_FROM = 10;
+const OPEN_BY = 13;
+const OPEN_DT = 100;
+const openedUp = (tr: Track, k: number, yaw: number, want: number): number => {
+	if (actAt(tr, k)?.look) {
+		return want;
+	}
+	const a = spotAt(tr, k - OPEN_DT, false);
+	const b = spotAt(tr, k + OPEN_DT, false);
+	const vx = b.x - a.x;
+	const vy = b.y - a.y;
+	const u = clamp01(
+		(Math.hypot(vx, vy) / ((2 * OPEN_DT) / 1000) - OPEN_FROM) /
+			(OPEN_BY - OPEN_FROM),
+	);
+	if (u <= 0) {
+		return want;
+	}
+	const heading = Math.atan2(vy, vx);
+	const d = wrapAngle(want - heading);
+	const most = Math.PI - (Math.PI - RUN_OPEN_MAX) * u;
+	if (Math.abs(d) <= most) {
+		return want;
+	}
+	// (What he would face right round behind him: round to the side he is
+	// turned to already, not whichever a hair's difference points.)
+	const side =
+		Math.abs(d) > Math.PI * 0.85
+			? Math.sign(wrapAngle(yaw - heading)) || Math.sign(d)
+			: Math.sign(d);
+	return heading + side * most;
 };
 // Down in his stance sliding with his man, he comes round slower - his head
 // goes to a pass whipping by him (see lookAt), his body after it, a step at
@@ -9113,13 +9157,26 @@ export const hipsOver = (
 		p.swing === undefined ? 1 : 1 - LEGS_SWING * Math.sin(Math.PI * p.swing);
 	const kR = k(R);
 	const kL = k(L);
+	// (Each no further round from the way he faces than a foot is drawn -
+	// as far as his hips turn and a foot on them: one planted pointing on
+	// back behind him as he comes round turns on its ball anyway (see
+	// turnedOn in poses.ts), so his hips go no further round with it - nor
+	// swing from one to the other of two feet pointing near opposite ways
+	// as one of them comes up.)
+	const rad = Math.PI / 180;
+	const reach = (yaw: number, side: number) =>
+		side *
+		Math.min(
+			(LEGS_MOST + FOOT_OUT_MOST) * rad,
+			Math.max(-(LEGS_MOST + FOOT_IN_MOST) * rad, side * wrapAngle(yaw)),
+		);
+	const yR = reach(R.yaw, -1);
+	const yL = reach(L.yaw, 1);
 	const mid =
-		(Math.atan2(
-			Math.sin(R.yaw + out) * kR + Math.sin(L.yaw - out) * kL,
-			Math.cos(R.yaw + out) * kR + Math.cos(L.yaw - out) * kL,
-		) *
-			180) /
-		Math.PI;
+		Math.atan2(
+			Math.sin(yR + out) * kR + Math.sin(yL - out) * kL,
+			Math.cos(yR + out) * kR + Math.cos(yL - out) * kL,
+		) / rad;
 	// (His right hip round to his left as his right leg swings through -
 	// within how far a body turns, as the rest of it is.)
 	const swung = (p: FootAt) =>
