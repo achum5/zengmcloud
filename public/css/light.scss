@@ -1377,6 +1377,101 @@ tr.table-warning:hover > td {
 	}
 }
 
+// The 3D game's settings under the gear (see WatchMenu): a short list the
+// way a video player has it, dark over the picture in either theme, each
+// line opening the list of what it can be.
+.watch-menu {
+	position: relative;
+	display: inline-flex;
+}
+.watch-menu-panel {
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	z-index: 20;
+	width: 15.5rem;
+	max-width: calc(100vw - 24px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 4px 0;
+	border-radius: 10px;
+	background-color: rgba(20, 20, 24, 0.94);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+	color: #fff;
+	font-size: 0.875rem;
+	line-height: 1.2;
+	text-align: left;
+}
+.watch-menu-row {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	width: 100%;
+	min-height: 2.125rem;
+	padding: 0.25rem 0.75rem 0.25rem 0.875rem;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	&:hover,
+	&:focus-visible {
+		background-color: rgba(255, 255, 255, 0.1);
+		outline: none;
+	}
+}
+.watch-menu-name {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.watch-menu-value,
+.watch-menu-unit {
+	color: rgba(255, 255, 255, 0.7);
+	white-space: nowrap;
+}
+.watch-menu-chevron {
+	flex: none;
+	color: rgba(255, 255, 255, 0.55);
+}
+.watch-menu-check {
+	flex: none;
+	display: inline-flex;
+	width: 14px;
+	color: var(--bs-primary);
+}
+.watch-menu-back {
+	font-weight: 600;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+	margin-bottom: 4px;
+}
+.watch-menu-split {
+	border-top: 1px solid rgba(255, 255, 255, 0.15);
+	margin-top: 4px;
+}
+.watch-menu-field {
+	cursor: default;
+	&:hover {
+		background: none;
+	}
+	.form-control {
+		flex: none;
+		width: 4.25rem;
+		color: #fff;
+		background-color: rgba(255, 255, 255, 0.1);
+		border-color: rgba(255, 255, 255, 0.25);
+	}
+	.form-range {
+		flex: 1 1 auto;
+	}
+	.form-check-input {
+		cursor: pointer;
+	}
+}
+.watch-menu-unit {
+	width: 1.75rem;
+}
+
 // Sections: a heading and what it heads, the way the rest of the game is
 // laid out. More room above a heading than under it, so each one reads
 // with what follows it.

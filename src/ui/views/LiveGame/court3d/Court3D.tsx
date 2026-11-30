@@ -163,6 +163,11 @@ import {
 	type KeyPlaySettings,
 	type KeySegment,
 } from "./keyPlays.ts";
+import {
+	CONDENSED_IN_MS,
+	CONDENSED_OUT_MS,
+	planCondensed,
+} from "./condensed.ts";
 import { bodyOf, MESH_BUILD, type Body } from "./poses.ts";
 import { physiqueOf } from "./ratings.ts";
 import { glReport } from "./sculptGl.ts";
@@ -369,6 +374,8 @@ type Props = {
 	// Watching only the key plays (see keyPlays.ts) - and which raw box
 	// score team is the viewer's own, if either.
 	keyPlays?: { settings: KeyPlaySettings; mine?: 0 | 1 };
+	// Watching the condensed game instead (see condensed.ts).
+	condensed?: boolean;
 	onReady: () => void;
 	// Key plays: on past the plays left out, the page catching up to
 	// `cursor` events.
@@ -412,6 +419,7 @@ const Court3D = ({
 	report,
 	skips = 0,
 	keyPlays,
+	condensed = false,
 	onReady,
 	onJump,
 	onFail,
@@ -681,18 +689,29 @@ const Court3D = ({
 	const neutralSite = !!boxScore?.neutralSite;
 	const keyPlan = useMemo(
 		(): KeySegment[] | undefined =>
-			timeline && events && keyPlays?.settings.on
-				? planKeyPlays(timeline, events, keyPlays.settings, {
-						rate,
-						numPeriods,
-						mine: keyPlays.mine,
-						// (Who was expected to win, by how much - see winProb.ts. No
-						// home team on a neutral floor.)
-						...(typeof spread === "number" ? { spread } : {}),
-						...(neutralSite ? { edge: 0 } : {}),
-					})
-				: undefined,
-		[timeline, events, keyPlays, rate, numPeriods, spread, neutralSite],
+			timeline && events && condensed
+				? planCondensed(timeline, events)
+				: timeline && events && keyPlays?.settings.on
+					? planKeyPlays(timeline, events, keyPlays.settings, {
+							rate,
+							numPeriods,
+							mine: keyPlays.mine,
+							// (Who was expected to win, by how much - see winProb.ts. No
+							// home team on a neutral floor.)
+							...(typeof spread === "number" ? { spread } : {}),
+							...(neutralSite ? { edge: 0 } : {}),
+						})
+					: undefined,
+		[
+			timeline,
+			events,
+			keyPlays,
+			condensed,
+			rate,
+			numPeriods,
+			spread,
+			neutralSite,
+		],
 	);
 	// What this court staged, for whoever plays along with it to check
 	// against their own (see stagedAs).
@@ -1330,9 +1349,11 @@ const Court3D = ({
 				`${away?.abbrev ?? "?"} @ ${home?.abbrev ?? "?"}`,
 				`game ${gid}`,
 				`drawing ${gpuOn ? "gpu" : "off"}`,
-				keyPlays?.settings.on
-					? `key plays ${keyPlays.settings.minutes} min`
-					: "whole game",
+				condensed
+					? "condensed"
+					: keyPlays?.settings.on
+						? `key plays ${keyPlays.settings.minutes} min`
+						: "whole game",
 				`${rate}x`,
 				...(along ? ["along"] : follower ? ["follower"] : []),
 				introKind ? `intro ${introKind}` : "no intro",
@@ -1354,8 +1375,14 @@ const Court3D = ({
 	const keyOn = !!keyPlays?.settings.on;
 	const keyMinutes = keyPlays?.settings.minutes;
 	useEffect(() => {
-		logLine(keyOn ? `key plays on, ${keyMinutes} min` : "key plays off");
-	}, [keyOn, keyMinutes]);
+		logLine(
+			condensed
+				? "condensed on"
+				: keyOn
+					? `key plays on, ${keyMinutes} min`
+					: "key plays off",
+		);
+	}, [keyOn, keyMinutes, condensed]);
 	useEffect(() => {
 		if (showPlan) {
 			logLine("pregame show up");
@@ -1668,6 +1695,7 @@ const Court3D = ({
 		onLost,
 		keyPlan,
 		keyMore: timeline?.upTo !== undefined,
+		keyQuick: condensed,
 		fp: saidAs(fp, whole),
 		whole,
 		stopAt,
@@ -1709,6 +1737,7 @@ const Court3D = ({
 		onLost,
 		keyPlan,
 		keyMore: timeline?.upTo !== undefined,
+		keyQuick: condensed,
 		fp: saidAs(fp, whole),
 		whole,
 		stopAt,
@@ -2190,8 +2219,15 @@ const Court3D = ({
 				now,
 				keyOut:
 					p.keyPlan && !p.follower && !p.paused
-						? keyOutAt(p.keyPlan, s.t, s.pace, p.keyMore)
+						? keyOutAt(
+								p.keyPlan,
+								s.t,
+								s.pace,
+								p.keyMore,
+								p.keyQuick ? CONDENSED_OUT_MS : undefined,
+							)
 						: 0,
+				...(p.keyQuick ? { keyIn: CONDENSED_IN_MS } : {}),
 				also: clipDipAt(tl, s.t),
 			});
 			darkAndPace(

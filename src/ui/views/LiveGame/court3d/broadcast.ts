@@ -364,6 +364,7 @@ export const dipOf = ({
 	now,
 	keyOut = 0,
 	also = 0,
+	keyIn = KEY_DIP_MS,
 }: {
 	replay: boolean;
 	near: number;
@@ -371,8 +372,10 @@ export const dipOf = ({
 	now: number;
 	keyOut?: number;
 	also?: number;
+	// (Up out of black quicker: the condensed game's - see condensed.ts.)
+	keyIn?: number;
 }): number => {
-	const keyDark = 1 - (now - keyDip) / KEY_DIP_MS;
+	const keyDark = 1 - (now - keyDip) / keyIn;
 	return replay
 		? Math.max(0, keyDark)
 		: Math.max(0, 1 - near / DIP_MS, also, keyDark, keyOut);

@@ -203,7 +203,7 @@ export const LAST_SHOT_S = 3;
 
 // The ball through a stretch of the game: where it is at t, and when it is
 // next in somebody's hands, or still.
-const ballOf = (tl: CourtTimeline) => {
+export const ballOf = (tl: CourtTimeline) => {
 	const ball = tl.ball;
 	const at = (t: number): number => {
 		let lo = 0;
@@ -720,7 +720,7 @@ export const reelCursors = (
 		};
 	});
 
-const merge = <T extends { t0: number; t1: number; close: boolean }>(
+export const merge = <T extends { t0: number; t1: number; close: boolean }>(
 	list: T[],
 ): { t0: number; t1: number; close: boolean }[] => {
 	const out: { t0: number; t1: number; close: boolean }[] = [];
@@ -757,17 +757,19 @@ export const segmentAt = (
 // screen ms there), then up out of it into the next (see Court3D). How
 // dark it is at t; not at the end of the last stretch, the end of the game -
 // unless there is `more` of the game still to come (see show.ts keyMore).
+// (`outMs`: a quicker dip, the condensed game's - see condensed.ts.)
 export const KEY_OUT_MS = 240;
 export const keyOutAt = (
 	plan: KeySegment[],
 	t: number,
 	pace: number,
 	more = false,
+	outMs = KEY_OUT_MS,
 ): number => {
 	const { at } = segmentAt(plan, t);
 	if (!at || (at === plan.at(-1) && !more)) {
 		return 0;
 	}
 	const left = (at.t1 - t) / Math.max(1e-6, pace);
-	return Math.min(1, Math.max(0, 1 - left / KEY_OUT_MS));
+	return Math.min(1, Math.max(0, 1 - left / outMs));
 };

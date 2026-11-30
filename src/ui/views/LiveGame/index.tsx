@@ -21,7 +21,13 @@ import {
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { useHideTitleBar } from "../../components/TeamBanner.tsx";
 import { MatchupLine } from "./MatchupLine.tsx";
-import KeyPlaysSettings, { type BroadcastPick } from "./KeyPlaysSettings.tsx";
+import WatchMenu, { type BroadcastPick } from "./WatchMenu.tsx";
+import {
+	CONDENSED_KEYS,
+	getCondensed,
+	isCondensedKeys,
+	setCondensed,
+} from "./court3d/condensed.ts";
 import SoundButton from "./court3d/sound/SoundButton.tsx";
 import { SOUND_SHOWN } from "./court3d/sound/setting.ts";
 import type { LocalBroadcasts } from "../../../common/scoreBug.ts";
@@ -80,13 +86,7 @@ import {
 	parseLiveGameView,
 	type Court3DSpeed,
 } from "./court3d/setting.ts";
-import {
-	getKeyPlays,
-	KEY_PLAY_PRESETS,
-	parseKeyPlays,
-	setKeyPlays,
-	type KeyPlaySettings,
-} from "./court3d/keyPlays.ts";
+import { getKeyPlays, parseKeyPlays } from "./court3d/keyPlays.ts";
 import type { FollowReport, Shown } from "./court3d/follow.ts";
 import {
 	buildFieldScene,
@@ -461,45 +461,6 @@ const Court3DSpeedMenu = ({
 	</Dropdown>
 );
 
-// Every play, or only the key plays (see keyPlays.ts) in about so many
-// minutes a game - saved for next time.
-const KeyPlaysPicker = ({
-	value,
-	onChange,
-}: {
-	value: KeyPlaySettings;
-	onChange: (value: KeyPlaySettings) => void;
-}) => {
-	const lengths: number[] = [...KEY_PLAY_PRESETS];
-	if (!lengths.includes(value.minutes)) {
-		lengths.push(value.minutes);
-		lengths.sort((a, b) => a - b);
-	}
-	return (
-		<select
-			className="form-select form-select-sm w-auto ms-2"
-			title="Only the big plays, and every play of a close finish"
-			value={value.on ? String(value.minutes) : "all"}
-			onChange={(event) => {
-				const v = event.target.value;
-				const next =
-					v === "all"
-						? { ...value, on: false }
-						: { ...value, on: true, minutes: Number(v) };
-				setKeyPlays(next);
-				onChange(next);
-			}}
-		>
-			<option value="all">Every play</option>
-			{lengths.map((m) => (
-				<option key={m} value={String(m)}>
-					Key plays: {m} min
-				</option>
-			))}
-		</select>
-	);
-};
-
 const getNavigateWarning = (
 	exhibition: boolean | undefined,
 	replay: boolean | undefined,
@@ -554,6 +515,14 @@ export const LiveGame = (props: View<"liveGame">) => {
 	const rate3d = parseCourt3DSpeed(speed3d);
 	// Only the key plays, in 3D (see keyPlays.ts).
 	const [keyPlays, setKeyPlaysState] = useState(getKeyPlays);
+	// Or the condensed game (see court3d/condensed.ts) - the key plays first,
+	// if both (a game opened as its highlights: see getKeyPlays).
+	const [condensed, setCondensedState] = useState(getCondensed);
+	const condensedOn = __SPORT === "basketball" && condensed && !keyPlays.on;
+	const onCondensed = (on: boolean) => {
+		setCondensed(on);
+		setCondensedState(on);
+	};
 	const [playIndex, setPlayIndex] = useState(-1);
 	// Each "next play" asked for: the 3D court cuts straight past the play
 	// shown rather than playing it out.
@@ -1844,8 +1813,10 @@ export const LiveGame = (props: View<"liveGame">) => {
 	playAlongRef.current = !!along;
 	const alongKeys = sync3d?.keys ?? "";
 	const alongMine = sync3d?.mine;
+	// (Or the condensed game: see court3d/condensed.ts.)
+	const alongCondensed = isCondensedKeys(alongKeys);
 	const alongKeyPlays = useMemo(() => {
-		if (!alongKeys) {
+		if (!alongKeys || isCondensedKeys(alongKeys)) {
 			return undefined;
 		}
 		try {
@@ -1864,6 +1835,8 @@ export const LiveGame = (props: View<"liveGame">) => {
 	rate3dRef.current = rate3d;
 	const keyPlays3dRef = useRef(keyPlays3d);
 	keyPlays3dRef.current = keyPlays3d;
+	const condensedOnRef = useRef(condensedOn);
+	condensedOnRef.current = condensedOn;
 	// The broadcast this page is actually rendering, so unmounting can report
 	// that this device walked out of it. Undefined on the broadcaster, on a
 	// replay, and in the brief recovery window where the page still holds the
@@ -2447,7 +2420,9 @@ export const LiveGame = (props: View<"liveGame">) => {
 							rate: rate3dRef.current,
 							keys: keyPlays.settings.on
 								? JSON.stringify(keyPlays.settings)
-								: "",
+								: condensedOnRef.current
+									? CONDENSED_KEYS
+									: "",
 							mine: keyPlays.mine ?? -1,
 						}
 					: undefined;
@@ -3349,6 +3324,9 @@ export const LiveGame = (props: View<"liveGame">) => {
 								keyPlays={
 									sync3d ? alongKeyPlays : isFollower ? undefined : keyPlays3d
 								}
+								condensed={
+									sync3d ? alongCondensed : isFollower ? false : condensedOn
+								}
 								onReady={onCourt3DReady}
 								onJump={onCourt3DJump}
 								onFail={onCourt3DFail}
@@ -3374,25 +3352,30 @@ export const LiveGame = (props: View<"liveGame">) => {
 			</>
 		) : null;
 
+	// The 3D game's settings under the gear (see WatchMenu): how to watch
+	// it, how fast, the camera, whose broadcast.
+	const watchMenu = (
+		<WatchMenu
+			keyPlays={keyPlays}
+			onKeyPlays={setKeyPlaysState}
+			{...(__SPORT === "basketball"
+				? { condensed: condensedOn, onCondensed }
+				: {})}
+			speed={rate3d}
+			onSpeed={(s) => {
+				setSpeed3d(String(s));
+			}}
+			broadcast={broadcastPick}
+			label={
+				keyPlays.on ? (
+					<span className="small me-1">{keyPlays.minutes}m</span>
+				) : null
+			}
+		/>
+	);
+
 	const speedControls = court3d ? (
-		<>
-			<Court3DSpeeds
-				value={rate3d}
-				onChange={(s) => {
-					setSpeed3d(String(s));
-				}}
-			/>
-			{__SPORT === "basketball" || __SPORT === "football" ? (
-				<>
-					<KeyPlaysPicker value={keyPlays} onChange={setKeyPlaysState} />
-					<KeyPlaysSettings
-						value={keyPlays}
-						broadcast={broadcastPick}
-						onChange={setKeyPlaysState}
-					/>
-				</>
-			) : null}
-		</>
+		watchMenu
 	) : (
 		<input
 			type="range"
@@ -3413,23 +3396,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 			{__SPORT === "basketball" && SOUND_SHOWN ? (
 				<SoundButton className="btn btn-sm btn-light-bordered" />
 			) : null}
-			<Court3DSpeedMenu
-				value={rate3d}
-				onChange={(s) => {
-					setSpeed3d(String(s));
-				}}
-			/>
-			<KeyPlaysSettings
-				value={keyPlays}
-				broadcast={broadcastPick}
-				onChange={setKeyPlaysState}
-				picker={<KeyPlaysPicker value={keyPlays} onChange={setKeyPlaysState} />}
-				label={
-					keyPlays.on ? (
-						<span className="small me-1">{keyPlays.minutes}m</span>
-					) : null
-				}
-			/>
+			{watchMenu}
 		</>
 	) : (
 		speedControls
@@ -3703,26 +3670,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 													/>
 													{court3d ? (
 														<>
-															<Court3DSpeeds
-																value={rate3d}
-																onChange={(s) => {
-																	setSpeed3d(String(s));
-																}}
-															/>
-															{__SPORT === "basketball" ||
-															__SPORT === "football" ? (
-																<>
-																	<KeyPlaysPicker
-																		value={keyPlays}
-																		onChange={setKeyPlaysState}
-																	/>
-																	<KeyPlaysSettings
-																		value={keyPlays}
-																		broadcast={broadcastPick}
-																		onChange={setKeyPlaysState}
-																	/>
-																</>
-															) : null}
+															{watchMenu}
 															{__SPORT === "basketball" && SOUND_SHOWN ? (
 																<SoundButton className="btn btn-sm btn-outline-primary ms-2" />
 															) : null}
@@ -3836,26 +3784,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 											/>
 											{court3d ? (
 												<>
-													<Court3DSpeeds
-														value={rate3d}
-														onChange={(s) => {
-															setSpeed3d(String(s));
-														}}
-													/>
-													{__SPORT === "basketball" ||
-													__SPORT === "football" ? (
-														<>
-															<KeyPlaysPicker
-																value={keyPlays}
-																onChange={setKeyPlaysState}
-															/>
-															<KeyPlaysSettings
-																value={keyPlays}
-																broadcast={broadcastPick}
-																onChange={setKeyPlaysState}
-															/>
-														</>
-													) : null}
+													{watchMenu}
 													{__SPORT === "basketball" && SOUND_SHOWN ? (
 														<SoundButton className="btn btn-sm btn-outline-primary ms-2" />
 													) : null}

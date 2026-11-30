@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 765,
+		date: "2026-11-30",
+		text: "Live game: the settings menu under the gear is now a list like a video player's. Watch, Speed and Camera zoom each show what they're set to and open their own choices. The 3D speed is in there now, and it's 1x, 1.5x or 2x. There's also a new way to watch under Watch: Condensed. It shows every trip down the floor, misses, turnovers and free throws included, and cuts out the time in between. A game takes about 22 minutes at 1x, 15 at 1.5x and 11 at 2x.",
+	},
+	{
 		n: 764,
 		date: "2026-11-30",
 		text: "3D game: players' chins no longer disappear behind their necks. Seen from the broadcast camera above, the bottom of a player's face (chin, beard) was hidden behind his own neck and collar, most of all in a defensive stance. The whole face now shows, and a hand or the ball held up in front of it still goes over it.",
