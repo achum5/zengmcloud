@@ -9,7 +9,11 @@ import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 import { validateSeason, validateTeam } from "../util/processInputs.ts";
 import { getLiveGate, nightShown } from "../util/liveGameGate.ts";
-import { getPlannedPlayoffGames } from "../util/plannedPlayoffGames.ts";
+import {
+	getPlannedPlayoffGames,
+	lastNight,
+	plannedNights,
+} from "../util/plannedPlayoffGames.ts";
 import { nationalTags, nationalTagsPlayed } from "./nationalBroadcast.ts";
 
 // A SEASON'S NIGHTS, month by month, for a team or the whole league: the
@@ -36,7 +40,8 @@ export type CalendarGame = {
 	// A play-in game.
 	playIn?: boolean;
 	// A playoff game on the plan, not yet on the schedule (no gid of its own,
-	// a negative one), and whether it may not be needed.
+	// a negative one; its day the one it will be, see plannedNights), and
+	// whether it may not be needed.
 	planned?: boolean;
 	ifNecessary?: boolean;
 	// The final, once it's played.
@@ -156,6 +161,13 @@ export const getCalendarData = async (
 		}
 		const playoffs = g.get("phase") === PHASE.PLAYOFFS;
 		const schedule = await seasonCore.getSchedule();
+		// (The last day there is, for the planned nights' days.)
+		const shownRows = [
+			...played,
+			...(gate?.dayCutoff === undefined
+				? schedule
+				: schedule.filter((game) => game.day <= gate.dayCutoff!)),
+		];
 		// A team's national games, played (the same pick as the scores bar's)
 		// and to come. (One tag object a network, so its logo crosses to the
 		// page once.)
@@ -238,16 +250,22 @@ export const getCalendarData = async (
 					.filter((game) => game.playoffs)
 					.map((game) => `${game.date}:${game.homeTid}:${game.awayTid}`),
 			);
+			const planned = (await getPlannedPlayoffGames()).filter(
+				(game) => !listed.has(`${game.date}:${game.homeTid}:${game.awayTid}`),
+			);
+			// Each night still to be drawn up, its Daily Schedule's day.
+			const plannedDays = new Map<string, number>();
+			for (const night of plannedNights(planned, lastNight(shownRows))) {
+				plannedDays.set(night.date, night.day);
+				addNight(night.date, night.day);
+			}
 			let gid = -1;
-			for (const game of await getPlannedPlayoffGames()) {
-				if (
-					forTeam(game.homeTid, game.awayTid) &&
-					!listed.has(`${game.date}:${game.homeTid}:${game.awayTid}`)
-				) {
+			for (const game of planned) {
+				if (forTeam(game.homeTid, game.awayTid)) {
 					games.push({
 						gid: gid--,
 						date: game.date,
-						day: undefined,
+						day: plannedDays.get(game.date),
 						homeTid: game.homeTid,
 						awayTid: game.awayTid,
 						playoffs: true,

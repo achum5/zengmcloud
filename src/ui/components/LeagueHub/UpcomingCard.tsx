@@ -45,6 +45,9 @@ export type UpcomingCardGame = {
 	national?: NationalTagType;
 	// A playoff game's: the wins its series takes.
 	numGamesToWinSeries?: number;
+	// A playoff game on the round's plan, not yet on the schedule: its number
+	// in the series, and whether it may not be needed.
+	planned?: { number?: number; ifNecessary: boolean };
 	teams: [UpcomingCardTeam, UpcomingCardTeam];
 };
 
@@ -222,8 +225,14 @@ export const UpcomingCard = ({
 	const homeBrand = useBrand(home);
 	const awayBrand = useBrand(away);
 	const line = spreadLine(game.spread, homeBrand.abbrev, awayBrand.abbrev);
-	const series =
-		home.playoffs?.won !== undefined && away.playoffs?.won !== undefined
+	const series: [string, string | undefined] | undefined = game.planned
+		? game.planned.number !== undefined
+			? [
+					`Game ${game.planned.number}`,
+					game.planned.ifNecessary ? "If necessary" : undefined,
+				]
+			: undefined
+		: home.playoffs?.won !== undefined && away.playoffs?.won !== undefined
 			? seriesLine({
 					won: [home.playoffs.won, away.playoffs.won],
 					abbrevs: [homeBrand.abbrev, awayBrand.abbrev],

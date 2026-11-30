@@ -70,6 +70,7 @@ const DailySchedule = ({
 	elamASG,
 	isToday,
 	ownGameSimCutoffSeconds,
+	planned,
 	season,
 	ties,
 	topPlayers,
@@ -538,6 +539,32 @@ const DailySchedule = ({
 								})}
 							</div>
 						</>
+					) : null}
+
+					{/* A night of the round still to be drawn up: its games as
+					    they're planned. */}
+					{hubOn && planned.length > 0 ? (
+						<div className="lh-games lh-finals">
+							{planned.map((game) => {
+								const x0 =
+									topPlayers.type === "byTid"
+										? topPlayers.playersByTid[game.teams[0].tid]
+										: undefined;
+								const x1 =
+									topPlayers.type === "byTid"
+										? topPlayers.playersByTid[game.teams[1].tid]
+										: undefined;
+								return (
+									<div className="lh-game" key={game.gid}>
+										<UpcomingCard
+											game={game}
+											players={x0 && x1 ? [x0[0], x1[0]] : undefined}
+											when={date ? formatGameDate(date, "monthDay") : ""}
+										/>
+									</div>
+								);
+							})}
+						</div>
 					) : null}
 
 					{completed.length > 0 ? (

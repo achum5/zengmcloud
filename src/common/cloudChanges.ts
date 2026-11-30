@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 734,
+		date: "2026-11-30",
+		text: 'Playoffs on the NBA calendar: the Daily Schedule\'s row of dates now shows every night left in the current round, not just the next one. Tap a later night to see its matchups; games that may not be needed say "If necessary". Game days on team calendars open those nights too.',
+	},
+	{
 		n: 733,
 		date: "2026-11-30",
 		text: "3D game: players running flat out turn to run the way they are going, watching the ball over their shoulder, instead of running backward at full speed. Feet and knees no longer jump as a foot lands or comes up in quick turns and backpedals.",

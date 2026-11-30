@@ -11,6 +11,8 @@ export type PlannedPlayoffGame = {
 	homeTid: number;
 	awayTid: number;
 	playIn?: true;
+	// Its number in the series (not in a one-game round, like the play-in).
+	number?: number;
 	ifNecessary?: true;
 	// For the series standing beside it.
 	home: { tid: number; seed: number; won: number };
@@ -90,6 +92,7 @@ export const getPlannedPlayoffGames = async (): Promise<
 				date: dates[k]!,
 				homeTid: homeFirst ? home.tid : away.tid,
 				awayTid: homeFirst ? away.tid : home.tid,
+				...(numGamesToWin > 1 ? { number: k + 1 } : {}),
 				...(ifNecessary(k, home.won, away.won, numGamesToWin)
 					? { ifNecessary: true as const }
 					: {}),
@@ -99,4 +102,58 @@ export const getPlannedPlayoffGames = async (): Promise<
 		}
 	}
 	return out;
+};
+
+export type PlannedPlayoffNight = {
+	date: string;
+	day: number;
+	games: PlannedPlayoffGame[];
+};
+
+// THE NIGHTS STILL TO BE DRAWN UP, after the last one there is (`last`: the
+// latest day played or on the schedule, and its night), each with the day it
+// will be: a night goes on the schedule as the day after the last one played
+// (addDaysToSchedule), so one a night on from `last`. (Should a night turn out
+// to have no game that's needed, it's skipped and the ones after it come a day
+// sooner - the plan is read again after every night anyway.)
+export const plannedNights = (
+	planned: PlannedPlayoffGame[],
+	last: { day: number; date: string } | undefined,
+): PlannedPlayoffNight[] => {
+	if (!last) {
+		return [];
+	}
+	const byDate = new Map<string, PlannedPlayoffGame[]>();
+	for (const game of planned) {
+		if (game.date > last.date) {
+			const list = byDate.get(game.date);
+			if (list) {
+				list.push(game);
+			} else {
+				byDate.set(game.date, [game]);
+			}
+		}
+	}
+	return [...byDate.keys()].sort().map((date, i) => ({
+		date,
+		day: last.day + 1 + i,
+		games: byDate.get(date)!,
+	}));
+};
+
+// The latest of these days, with its night.
+export const lastNight = (
+	rows: Iterable<{ day?: number; date?: string }>,
+): { day: number; date: string } | undefined => {
+	let last: { day: number; date: string } | undefined;
+	for (const { day, date } of rows) {
+		if (
+			day !== undefined &&
+			date !== undefined &&
+			(last === undefined || day > last.day)
+		) {
+			last = { day, date };
+		}
+	}
+	return last;
 };

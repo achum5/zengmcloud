@@ -29,6 +29,8 @@ export type Night = {
 	day: number;
 	date: string | undefined;
 	numGames: number;
+	// Playoff games on the plan that may not be needed.
+	maybe?: number;
 	playoffs: boolean;
 	deadline: boolean;
 	// The user's team's game that night.
@@ -45,7 +47,7 @@ const dayUrl = (season: number, day: number) =>
 const Games = ({ night }: { night: Night | undefined }) => (
 	<span className="lh-week-games">
 		{night && night.numGames > 0
-			? `${night.numGames} ${night.numGames === 1 ? "game" : "games"}`
+			? `${night.numGames}${night.maybe ? "*" : ""} ${night.numGames === 1 ? "game" : "games"}`
 			: null}
 	</span>
 );
@@ -64,7 +66,9 @@ const Mine = ({ night }: { night: Night | undefined }) => {
 const useNightTitle = () => {
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
 	return (night: Night) => {
-		const games = `${night.numGames} ${night.numGames === 1 ? "game" : "games"}`;
+		const games = `${night.numGames} ${night.numGames === 1 ? "game" : "games"}${
+			night.maybe ? `, ${night.maybe} if necessary` : ""
+		}`;
 		if (!night.mine) {
 			return games;
 		}

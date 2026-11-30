@@ -25,6 +25,12 @@ import {
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { getCalendarIfDated } from "./calendar.ts";
 import { getLiveGate, liveScheduleRow } from "../util/liveGameGate.ts";
+import {
+	getPlannedPlayoffGames,
+	lastNight,
+	plannedNights,
+	type PlannedPlayoffGame,
+} from "../util/plannedPlayoffGames.ts";
 import { nationalTagsPlayed } from "./nationalBroadcast.ts";
 import type { Game, NationalTag } from "../../common/types.ts";
 
@@ -357,6 +363,64 @@ export default defineView({
 					}
 				}
 
+				// THE ROUND'S NIGHTS STILL TO BE DRAWN UP: on the calendar the
+				// playoffs go on the schedule a night at a time, the rest of the
+				// round planned (see plannedPlayoffGames.ts). Each its night,
+				// on the day it will be.
+				const ifNecessaryByDay = new Map<number, number>();
+				let plannedGames: PlannedPlayoffGame[] = [];
+				if (schedule && g.get("phase") === PHASE.PLAYOFFS) {
+					const nights = plannedNights(
+						await getPlannedPlayoffGames(),
+						lastNight([...games, ...schedule]),
+					);
+					for (const night of nights) {
+						daysAndPlayoffs.set(night.day, true);
+						dateByDay.set(night.day, night.date);
+						for (const game of night.games) {
+							addToDay(night.day, {
+								homeTid: game.homeTid,
+								awayTid: game.awayTid,
+							});
+						}
+						const maybe = night.games.filter((game) => game.ifNecessary).length;
+						if (maybe > 0) {
+							ifNecessaryByDay.set(night.day, maybe);
+						}
+						if (night.day === day) {
+							plannedGames = night.games;
+						}
+					}
+				}
+				// Its games, as cards for games still to come: no line, no
+				// overalls, just who and which game.
+				const planned = plannedGames
+					.filter(
+						(game) =>
+							!cidFilter ||
+							cidFilter([{ tid: game.homeTid }, { tid: game.awayTid }]),
+					)
+					.map((game, i) => {
+						const side = (tid: number) => ({
+							tid,
+							playoffs: {
+								seed: (tid === game.home.tid ? game.home : game.away).seed,
+							},
+						});
+						return {
+							gid: -1 - i,
+							season: inputs.season,
+							planned: {
+								number: game.number,
+								ifNecessary: !!game.ifNecessary,
+							},
+							teams: [side(game.homeTid), side(game.awayTid)] as [
+								ReturnType<typeof side>,
+								ReturnType<typeof side>,
+							],
+						};
+					});
+
 				const completed: (Game & { national?: NationalTag })[] = games
 					.map((game) => game.completedGame)
 					.filter((game) => game !== undefined)
@@ -464,6 +528,7 @@ export default defineView({
 					(isMine(b) ? 1 : 0) - (isMine(a) ? 1 : 0);
 				completed.sort(userFirst);
 				upcoming.sort(userFirst);
+				planned.sort(userFirst);
 
 				// The national games' networks, as on each game's own page.
 				if (__SPORT === "basketball" && completed.length > 0) {
@@ -556,6 +621,8 @@ export default defineView({
 							day: nightDay,
 							date: dateByDay.get(nightDay),
 							numGames: gamesByDay.get(nightDay)?.length ?? 0,
+							// (Games on the plan that may not be needed.)
+							maybe: ifNecessaryByDay.get(nightDay) ?? 0,
 							playoffs,
 							deadline: deadlineDays.has(nightDay),
 							...(mine
@@ -596,6 +663,7 @@ export default defineView({
 					dayNote,
 					days,
 					isToday,
+					planned,
 					upcoming,
 				};
 			};
@@ -605,6 +673,7 @@ export default defineView({
 			if (
 				info.completed.length === 0 &&
 				info.upcoming.length === 0 &&
+				info.planned.length === 0 &&
 				info.days.length > 0
 			) {
 				const dayAbove = info.days.find(({ key }) => key > info.day);
