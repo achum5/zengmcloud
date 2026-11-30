@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 794,
+		date: "2026-11-30",
+		text: "3D game, From NBA tracking plays: players attack the basket like NBA players. A man going to the rim with the ball waits for his moment and then goes at it hard, instead of creeping in early and standing under the basket for his layup, and post-ups take their time the same way.",
+	},
+	{
 		n: 793,
 		date: "2026-11-30",
 		text: "Shared leagues: a change too big to upload in one go (Apply Team Info in a league with lots of saved replays) now uploads in pieces, one after another, instead of failing over and over and keeping the league stuck. Everyone else downloads it in the same pieces.",

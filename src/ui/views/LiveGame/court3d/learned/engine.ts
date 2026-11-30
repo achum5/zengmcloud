@@ -729,6 +729,47 @@ export const playLearned = (
 	const { shooter, ast, kind, spot } = S;
 	const jumper =
 		kind === KINDS.indexOf("mid") || kind === KINDS.indexOf("three");
+	// HIS WAY IN TO HIS SHOT (cfg.driveQ): the shooter, from when the ball
+	// is his, keeps the place he has among NBA men with the ball before a
+	// shot of the kind - as far out from where he shoots as he was then,
+	// among theirs with that long to go, so later the same share of them -
+	// and is no nearer it at each moment than they were from there on. So
+	// he waits and then goes at it, as they did - at the rim a second out
+	// still 11 ft away, going 12 ft a second; off the dribble into a jumper
+	// still 6 ft off his spot - not creeping in early to stand there; and is
+	// never sent back out, his place taken from where he is.
+	const DQ = cfg.driveQ?.[kind];
+	let driveRank = -1;
+	const driveRow = (tau: number) =>
+		DQ![Math.min(DQ!.length - 1, Math.max(0, Math.round(tau * 10) - 1))]!;
+	const rankOf = (tau: number, dist: number): number => {
+		const row = driveRow(tau);
+		if (dist <= row[0]!) {
+			return 0;
+		}
+		for (let q = 1; q < row.length; q++) {
+			if (dist <= row[q]!) {
+				return (
+					q - 1 + (dist - row[q - 1]!) / Math.max(1e-6, row[q]! - row[q - 1]!)
+				);
+			}
+		}
+		return row.length - 1;
+	};
+	// (No nearer than this, tau s before the shot.)
+	const driveAt = (tau: number): number => {
+		const q0 = Math.floor(driveRank);
+		const q1 = Math.min(DQ![0]!.length - 1, q0 + 1);
+		const at = (row: number[]) =>
+			row[q0]! + (row[q1]! - row[q0]!) * (driveRank - q0);
+		const tf = tau * 10 - 1;
+		if (tf < 0) {
+			return at(DQ![0]!) * tau * 10;
+		}
+		const t0 = Math.min(DQ!.length - 1, Math.floor(tf));
+		const t1 = Math.min(DQ!.length - 1, t0 + 1);
+		return at(DQ![t0]!) + (at(DQ![t1]!) - at(DQ![t0]!)) * Math.min(1, tf - t0);
+	};
 	let flight:
 		| {
 				f0: number;
@@ -1255,6 +1296,13 @@ export const playLearned = (
 				dueAt = rel;
 				brake = jumper && holder === i ? (cfg.brakeA ?? 0) : 0;
 			}
+			const drive = (DQ?.length ?? 0) > 0 && goal === spot && holder === i;
+			if (drive && driveRank < 0) {
+				driveRank = rankOf(
+					(rel - t) / 10,
+					Math.hypot(x0 - spot[0]!, y0 - spot[1]!),
+				);
+			}
 			// (Where the move has him then, if it is over by then - not where
 			// it ends after it: he was let pass through the spot a beat late,
 			// still going as he shot; else where it ends, and the time left
@@ -1396,6 +1444,19 @@ export const playLearned = (
 					// (Getting there at all, at a top pace.)
 					const gx = C4[k * 8 + 2 * (dueD - 1)]!;
 					const gy = C4[k * 8 + 2 * (dueD - 1) + 1]!;
+					if (drive) {
+						const near =
+							driveAt(Math.max(left, 0)) -
+							Math.hypot(
+								x0 + gx * c - gy * s - goal[0],
+								y0 + gx * s + gy * c - goal[1],
+							);
+						if (near > 0) {
+							l[k] =
+								l[k]! -
+								((cfg.driveW ?? 1) * near * near) / (2 * cfg.gsig * cfg.gsig);
+						}
+					}
 					const miss = Math.max(
 						0,
 						Math.hypot(
