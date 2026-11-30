@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 776,
+		date: "2026-11-30",
+		text: 'Playoff recaps get player highs right. A "season high" now counts the regular season too, so a player who scored 39 in March no longer gets a "season-high 27" in the Finals; his best of the playoffs is called a playoff high. Counts of 30-point games in the playoffs say "this postseason", shooting marks say "in the playoffs", and recaps no longer count the All-Star Game toward anyone\'s highs, averages or streaks.',
+	},
+	{
 		n: 775,
 		date: "2026-11-30",
 		text: "3D game, From NBA tracking plays: the man with the ball changes pace like an NBA ball handler. He hesitates, then goes, and cuts sharper to shake his man, instead of gliding along at one speed.",

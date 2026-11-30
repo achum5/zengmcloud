@@ -984,10 +984,11 @@ export const getDayGamesForRecap = async ({
 
 	// Every player's box line from every completed game this season, so each
 	// recapped game can report what a player was averaging ENTERING it (see
-	// enteringAverages).
+	// enteringAverages). Not the All-Star Game's: it is no game of his
+	// season, and his player page leaves it out of his stats and highs too.
 	const linesByPid = new Map<number, PlayerGameLine[]>();
 	for (const game of allGames) {
-		if (!game.won || !game.lost) {
+		if (!game.won || !game.lost || isAllStarGame(game)) {
 			continue;
 		}
 		for (const t of game.teams) {
@@ -1588,10 +1589,13 @@ const createAutoRecapContext = async (season: number) => {
 	};
 
 	// Every player's box line from every completed game this season, for the
-	// entering-this-game averages (see enteringAverages).
+	// entering-this-game averages, highs, counts and streaks (see
+	// enteringAverages, playerEntering). Not the All-Star Game's: it is no
+	// game of his season - a 40-point All-Star night was standing as his
+	// season high - and his player page leaves it out too.
 	const linesByPid = new Map<number, PlayerGameLine[]>();
 	for (const game of allGames) {
-		if (!game.won || !game.lost) {
+		if (!game.won || !game.lost || isAllStarGame(game)) {
 			continue;
 		}
 		for (const [i, t] of game.teams.entries()) {

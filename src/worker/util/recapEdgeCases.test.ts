@@ -903,6 +903,152 @@ describe("edge cases", () => {
 		}
 	});
 
+	// Finals Game 1: "James Wiseman racked up a season-high 27 points" from
+	// a man who had scored 39 in the regular season - the high had been
+	// measured against his playoff games alone.
+	test("in the playoffs a season high is over the regular season too", () => {
+		const entering = {
+			gp: 15,
+			high: { pts: 24, reb: 11, ast: 4, tp: 4, stl: 2, blk: 2 },
+			totals: { pts: 300, reb: 140, ast: 30, tp: 30, stl: 10, blk: 20 },
+			streaks: { twenty: 0, thirty: 0, doubleDouble: 0 },
+			counts: { twenty: 6, thirty: 2, forty: 0 },
+			season: {
+				gp: 80,
+				high: { pts: 39, reb: 13, ast: 4, tp: 5, stl: 3, blk: 3 },
+				counts: { twenty: 40, thirty: 6, forty: 0 },
+			},
+		};
+		const series = {
+			round: 3,
+			numRounds: 4,
+			bestOf: 7,
+			homeAbbrev: "BUC",
+			awayAbbrev: "BLA",
+			homeSeed: 1,
+			awaySeed: 1,
+			homeWon: 0,
+			awayWon: 0,
+		};
+		let played = 0;
+		for (let gid = 1; gid <= 12; gid++) {
+			const home = squad(
+				{ tid: 1, name: "Bucks" },
+				{
+					name: "James Wiseman",
+					pid: 11,
+					pts: 27,
+					reb: 12,
+					fg: 10,
+					fga: 15,
+					entering,
+				},
+				129,
+			);
+			const away = squad(
+				{ tid: 2, name: "Blazers" },
+				{ name: "Franz Wagner", pid: 21, pts: 21 },
+				84,
+			);
+			const g = game([home, away], { gid, playoffs: true, series });
+			const recap = getAutoRecap(g);
+			clean(recap);
+			assert.notMatch(recap, /season-high 27|season high/, recap);
+			if (/playoff-high 27 points|playoff high/.test(recap)) {
+				played += 1;
+			}
+			assert.deepEqual(verifyRecap(recap, g), [], recap);
+		}
+		assert.isAbove(played, 0);
+
+		const home = squad(
+			{ tid: 1, name: "Bucks" },
+			{
+				name: "James Wiseman",
+				pid: 11,
+				pts: 27,
+				reb: 12,
+				fg: 10,
+				fga: 15,
+				entering,
+			},
+			129,
+		);
+		const away = squad(
+			{ tid: 2, name: "Blazers" },
+			{ name: "Franz Wagner", pid: 21, pts: 21 },
+			84,
+		);
+		const g = game([home, away], { playoffs: true, series });
+		const kinds = (said: string) =>
+			verifyRecap(`**x**\n\n${said}`, g).map((v) => v.kind);
+		assert.deepEqual(kinds("James Wiseman had a season-high 27 points."), [
+			"season high",
+		]);
+		assert.deepEqual(kinds("James Wiseman had a playoff-high 27 points."), []);
+		assert.deepEqual(kinds("James Wiseman topped his playoff high of 24."), []);
+		assert.deepEqual(kinds("James Wiseman topped his season high of 24."), [
+			"season high",
+		]);
+		assert.deepEqual(
+			kinds("The 12 rebounds were a playoff high for James Wiseman."),
+			[],
+		);
+		assert.deepEqual(
+			kinds("The 12 rebounds were a season high for James Wiseman."),
+			["season high"],
+		);
+		// Counts: the playoffs' own, or the whole season's.
+		home.players[0]!.pts = 31;
+		assert.deepEqual(
+			kinds("It was James Wiseman's third 30-point game of the playoffs."),
+			[],
+		);
+		assert.deepEqual(
+			kinds("James Wiseman has three 30-point games this postseason."),
+			[],
+		);
+		assert.deepEqual(
+			kinds("James Wiseman has three 30-point games this season."),
+			["count of 30"],
+		);
+		assert.deepEqual(
+			kinds("James Wiseman has seven 30-point games this season."),
+			[],
+		);
+		// His shooting coming in: the playoff mark is not his season's.
+		home.players[0]!.seasonAvg = {
+			gp: 80,
+			min: 34,
+			pts: 22,
+			reb: 9,
+			ast: 2,
+			stl: 1,
+			blk: 1,
+			tov: 2,
+			fgp: 51.3,
+			tpp: 36,
+			ftp: 75,
+		};
+		home.players[0]!.playoffAvg = {
+			...home.players[0]!.seasonAvg,
+			gp: 15,
+			fgp: 45.2,
+		};
+		assert.deepEqual(
+			kinds(
+				"James Wiseman was 10-of-15 from the floor, far better than the 45.2% he had managed in the playoffs.",
+			),
+			[],
+		);
+		assert.deepEqual(
+			kinds(
+				"James Wiseman was 10-of-15 from the floor, far better than the 45.2% he had managed on the season.",
+			),
+			["shooting coming in"],
+		);
+	});
+
 	test("the reader holds a streak, a count and a high against what he carried in", () => {
 		const home = squad(
 			{ tid: 1, name: "Hawks" },

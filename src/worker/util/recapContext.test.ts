@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import {
 	careerMilestone,
 	crossedMark,
+	highScopes,
 	homeAwayRecords,
 	nextGameFor,
 	pastSeasonTotals,
@@ -239,6 +240,52 @@ describe("what a player brought into the game", () => {
 		const lines = [line(1, 1, 30), { ...line(2, 2, 30), playoffs: true }];
 		assert.strictEqual(playerEntering(lines, 3, 3, false).gp, 1);
 		assert.strictEqual(playerEntering(lines, 3, 3, true).gp, 1);
+	});
+
+	test("in the playoffs the season high takes in the regular season", () => {
+		const po = (day: number, gid: number, pts: number, reb?: number) => ({
+			...line(day, gid, pts, reb),
+			playoffs: true,
+		});
+		// 39 and 13 boards in March; 27 tops in the playoffs so far.
+		const lines = [
+			line(1, 1, 39, 13),
+			line(2, 2, 31),
+			line(3, 3, 33),
+			po(10, 10, 24, 11),
+			po(11, 11, 27, 9),
+			po(12, 12, 31),
+		];
+		const entering = playerEntering(lines, 12, 12, true);
+		// The postseason's own: what streaks and counts are told over.
+		assert.strictEqual(entering.gp, 2);
+		assert.strictEqual(entering.high.pts, 27);
+		assert.strictEqual(entering.high.reb, 11);
+		assert.deepStrictEqual(entering.counts, {
+			twenty: 2,
+			thirty: 0,
+			forty: 0,
+		});
+		assert.strictEqual(entering.streaks.twenty, 2);
+		// The whole season before tonight.
+		assert.strictEqual(entering.season?.gp, 5);
+		assert.strictEqual(entering.season?.high.pts, 39);
+		assert.strictEqual(entering.season?.high.reb, 13);
+		assert.strictEqual(entering.season?.counts.thirty, 3);
+		assert.deepStrictEqual(
+			highScopes(entering).map((h) => [h.scope, h.high.pts]),
+			[
+				["season", 39],
+				["playoff", 27],
+			],
+		);
+		// The regular season has no second span.
+		const regular = playerEntering(lines, 3, 3, false);
+		assert.strictEqual(regular.season, undefined);
+		assert.deepStrictEqual(
+			highScopes(regular).map((h) => [h.scope, h.high.pts]),
+			[["season", 39]],
+		);
 	});
 });
 

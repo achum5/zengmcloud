@@ -475,8 +475,39 @@ export type PlayerEntering = {
 	streaks: { twenty: number; thirty: number; doubleDouble: number };
 	// How many games before this one reached each bar, this phase - "his
 	// 12th 30-point game of the season".
-	counts?: { twenty: number; thirty: number; forty: number };
+	counts?: BigGameCounts;
+	// Only in the playoffs, where everything above is this postseason's
+	// alone: the whole season before tonight, regular season and playoffs
+	// together. A season high is measured against this - "a season-high 27"
+	// in the Finals from a man who scored 39 in March was false.
+	season?: { gp: number; high: CountingTotals; counts: BigGameCounts };
 };
+
+export type BigGameCounts = { twenty: number; thirty: number; forty: number };
+
+// What his counts of big games run over: the season, or in the playoffs
+// these playoffs alone ("his third 30-point game of the playoffs").
+export const countSpan = (
+	e: PlayerEntering | undefined,
+): { of: string; during: string } =>
+	e?.season
+		? { of: "of the playoffs", during: "this postseason" }
+		: { of: "of the season", during: "this season" };
+
+// The highs a night is measured against, the widest first: the season, and
+// in the playoffs these playoffs alone ("a playoff-high 27").
+export type HighScope = {
+	scope: "season" | "playoff";
+	gp: number;
+	high: CountingTotals;
+};
+export const highScopes = (e: PlayerEntering): HighScope[] =>
+	e.season
+		? [
+				{ scope: "season", gp: e.season.gp, high: e.season.high },
+				{ scope: "playoff", gp: e.gp, high: e.high },
+			]
+		: [{ scope: "season", gp: e.gp, high: e.high }];
 
 const lineTotals = (row: Record<string, number>): CountingTotals => ({
 	pts: row.pts ?? 0,
@@ -511,33 +542,25 @@ export const addTotals = (
 const isDoubleDouble = (t: CountingTotals) =>
 	[t.pts, t.reb, t.ast, t.stl, t.blk].filter((v) => v >= 10).length >= 2;
 
-export const playerEntering = (
-	lines: readonly {
-		day: number;
-		gid: number;
-		playoffs: boolean;
-		row: Record<string, number>;
-	}[],
-	gid: number,
-	day: number,
-	playoffs: boolean,
-): PlayerEntering => {
-	const prior = lines
-		.filter(
-			(l) =>
-				l.playoffs === playoffs &&
-				(l.day < day || (l.day === day && l.gid < gid)),
-		)
-		.sort((a, b) => a.day - b.day || a.gid - b.gid);
+type EnteringLine = {
+	day: number;
+	gid: number;
+	playoffs: boolean;
+	row: Record<string, number>;
+};
+
+const highOfLines = (prior: readonly EnteringLine[]): CountingTotals => {
 	const high = zeroTotals();
-	let totals = zeroTotals();
 	for (const l of prior) {
 		const t = lineTotals(l.row);
-		totals = addTotals(totals, t);
 		for (const key of Object.keys(high) as (keyof CountingTotals)[]) {
 			high[key] = Math.max(high[key], t[key]);
 		}
 	}
+	return high;
+};
+
+const countsOfLines = (prior: readonly EnteringLine[]): BigGameCounts => {
 	const counts = { twenty: 0, thirty: 0, forty: 0 };
 	for (const l of prior) {
 		const pts = lineTotals(l.row).pts;
@@ -551,6 +574,25 @@ export const playerEntering = (
 			counts.forty += 1;
 		}
 	}
+	return counts;
+};
+
+export const playerEntering = (
+	lines: readonly EnteringLine[],
+	gid: number,
+	day: number,
+	playoffs: boolean,
+): PlayerEntering => {
+	const before = lines
+		.filter((l) => l.day < day || (l.day === day && l.gid < gid))
+		.sort((a, b) => a.day - b.day || a.gid - b.gid);
+	const prior = before.filter((l) => l.playoffs === playoffs);
+	const high = highOfLines(prior);
+	let totals = zeroTotals();
+	for (const l of prior) {
+		totals = addTotals(totals, lineTotals(l.row));
+	}
+	const counts = countsOfLines(prior);
 	const streaks = { twenty: 0, thirty: 0, doubleDouble: 0 };
 	let twentyOpen = true;
 	let thirtyOpen = true;
@@ -576,7 +618,22 @@ export const playerEntering = (
 			break;
 		}
 	}
-	return { gp: prior.length, high, totals, streaks, counts };
+	return {
+		gp: prior.length,
+		high,
+		totals,
+		streaks,
+		counts,
+		...(playoffs
+			? {
+					season: {
+						gp: before.length,
+						high: highOfLines(before),
+						counts: countsOfLines(before),
+					},
+				}
+			: {}),
+	};
 };
 
 // The line the box score gives a player, as counting totals.

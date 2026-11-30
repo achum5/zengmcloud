@@ -2641,12 +2641,16 @@ const vsAverageNote = (
 		star.fg / star.fga - avg.fgp / 100 >= 0.12
 	) {
 		const split = `${star.fg}-of-${star.fga}`;
+		// In the playoffs the mark is his playoff one, and "on the season"
+		// of it was false.
+		const playoffMark = avg === star.playoffAvg;
+		const span = playoffMark ? "in the playoffs" : "on the season";
 		return pick(
 			rng,
 			[
-				`${star.name} was ${split} from the floor, far better than the ${fmtPct(avg.fgp)}% he had managed on the season.`,
-				`${star.name} came in shooting ${fmtPct(avg.fgp)}% on the year and went ${split}.`,
-				`${star.name}, a ${fmtPct(avg.fgp)}% shooter on the season, went ${split}.`,
+				`${star.name} was ${split} from the floor, far better than the ${fmtPct(avg.fgp)}% he had managed ${span}.`,
+				`${star.name} came in shooting ${fmtPct(avg.fgp)}% ${playoffMark ? span : "on the year"} and went ${split}.`,
+				`${star.name}, a ${fmtPct(avg.fgp)}% shooter ${span}, went ${split}.`,
 			],
 			"vsSeasonFgp",
 		);
@@ -4232,7 +4236,7 @@ export const spareDoubleLabels = (sentences: string[]): string[] => {
 	let said = false;
 	return sentences.map((sentence) =>
 		sentence.replace(
-			/\ba double-double(?: of his own)?(?:,| with) (?=\d|a season-high)|\ba double-double \(((?:a season-high )?\d[^)]*)\)|(?:'s|') double-double \(((?:a season-high )?\d[^)]*)\)|\bdouble-double\b(?!s)/g,
+			/\ba double-double(?: of his own)?(?:,| with) (?=\d|a (?:season|playoff)-high)|\ba double-double \(((?:a (?:season|playoff)-high )?\d[^)]*)\)|(?:'s|') double-double \(((?:a (?:season|playoff)-high )?\d[^)]*)\)|\bdouble-double\b(?!s)/g,
 			(m: string, line?: string, owned?: string) => {
 				if (!said) {
 					said = true;

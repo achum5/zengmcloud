@@ -4,6 +4,7 @@ import type {
 	RecapPlayer,
 	RecapTeam,
 } from "./getDayGamesForRecap.ts";
+import type { CountingTotals } from "./recapContext.ts";
 import { finishScores, withSettledLead } from "./recapFinish.ts";
 import { analyzeShape, comebackSize } from "./getAutoRecap.ts";
 import { clockLeft } from "../../common/gameFlow.ts";
@@ -125,8 +126,23 @@ const NOT_A_FINAL =
 // A count in one of these sentences is a season or career total, a season
 // high being quoted, or a bench total - not a line from tonight's box score.
 const SEASON_TALK =
-	/\bcareer\b(?!-high)|-point mark|-rebound mark|-assist mark|for the season|on the season|this season|of the season|season high/i;
+	/\bcareer\b(?!-high)|-point mark|-rebound mark|-assist mark|for the season|on the season|this season|of the season|season high|playoff high|this postseason|of the playoffs|in the playoffs/i;
 const BENCH_TALK = /\bbench\b|\breserves?\b/i;
+
+// His best before tonight over a span a sentence names: the season (the
+// regular season too, in the playoffs) or these playoffs alone. None for
+// "playoff" outside the playoffs.
+const highIn = (
+	e: RecapPlayer["entering"],
+	scope: string,
+): CountingTotals | undefined =>
+	!e
+		? undefined
+		: scope === "playoff"
+			? e.season
+				? e.high
+				: undefined
+			: (e.season?.high ?? e.high);
 
 // A points figure in one of these sentences is a betting margin, not a stat.
 const SPREAD_TALK =
@@ -1332,22 +1348,31 @@ export const verifyRecap = (
 		}
 	}
 
-	// --- "a season-high 32 points" ---------------------------------------------
+	// --- "a season-high 32 points", "a playoff-high 27 points" ----------------
 	// Some man named in the sentence had that figure tonight, more than he
-	// had had in any game this season before it.
+	// had had in any game this season before it - the regular season too,
+	// in the playoffs - or, for a playoff high, in any game of these
+	// playoffs.
 	for (const sentence of splitSentences(recap)) {
 		for (const m of sentence.matchAll(
-			/\bseason-high (\d+) (points|rebounds|assists)\b/g,
+			/\b(season|playoff)-high (\d+) (points|rebounds|assists)\b/g,
 		)) {
-			const n = Number(m[1]);
+			const n = Number(m[2]);
 			const key =
-				m[2] === "points" ? "pts" : m[2] === "rebounds" ? "reb" : "ast";
+				m[3] === "points" ? "pts" : m[3] === "rebounds" ? "reb" : "ast";
 			const owns = names
 				.filter((nm) => sentence.includes(nm))
 				.map((nm) => byName.get(nm)!)
-				.some((p) => p[key] === n && (p.entering?.high[key] ?? -1) < n);
+				.some((p) => {
+					const high = highIn(p.entering, m[1]!);
+					return p[key] === n && high !== undefined && high[key] < n;
+				});
 			if (!owns) {
-				add("season high", `no one named had ${n} ${m[2]} as a high`, sentence);
+				add(
+					`${m[1]} high`,
+					`no one named had ${n} ${m[3]} as a ${m[1]} high`,
+					sentence,
+				);
 			}
 		}
 	}
@@ -1415,38 +1440,100 @@ export const verifyRecap = (
 					);
 				}
 			}
-			// Counts of big games.
+			// Counts of big games: over the season, or over these playoffs.
 			m =
-				/(\w+) (30|40)-point games? (?:of the season|this season)|(\w+) games of (30|40) or more|scored (30|40) or more (\w+) times/.exec(
+				/(\w+) (30|40)-point games? (of the season|this season|of the playoffs|this postseason)|(\w+) games of (30|40) or more|scored (30|40) or more (\w+) times(?: (this season|this postseason))?/.exec(
 					sentence,
 				);
 			if (m && e.counts) {
-				const n = num(m[1] ?? m[3] ?? m[6] ?? "");
-				const bar = m[2] ?? m[4] ?? m[5];
-				const real = (bar === "40" ? e.counts.forty : e.counts.thirty) + 1;
-				if (n !== undefined && n !== real) {
-					add(`count of ${bar}`, `said ${n}, real ${real}`, sentence);
+				const n = num(m[1] ?? m[4] ?? m[7] ?? "");
+				const bar = m[2] ?? m[5] ?? m[6];
+				const span = m[3] ?? m[8];
+				// In the playoffs his counts are this postseason's; the
+				// season's take in the regular season too.
+				const counts =
+					span === undefined
+						? e.counts
+						: /playoffs|postseason/.test(span)
+							? e.season
+								? e.counts
+								: undefined
+							: (e.season?.counts ?? e.counts);
+				if (!counts) {
+					add(
+						`count of ${bar}`,
+						`a playoff count outside the playoffs`,
+						sentence,
+					);
+				} else {
+					const real = (bar === "40" ? counts.forty : counts.thirty) + 1;
+					if (n !== undefined && n !== real) {
+						add(`count of ${bar}`, `said ${n}, real ${real}`, sentence);
+					}
 				}
 			}
 			// The previous scoring high - not his best against tonight's
-			// opponent, which is its own claim below.
+			// opponent, which is its own claim below. Over the season, or
+			// over these playoffs when the sentence says so.
+			const scope = /\bplayoff high\b/.test(sentence) ? "playoff" : "season";
+			const prev = highIn(e, scope);
 			m =
-				/had not scored more than (\d+)\b(?! in \w+ earlier games against)|season high of (\d+)|previous best was (\d+)|had never gone past (\d+)|previous season high was (\d+)(?!\d| (?:rebounds|assists))/.exec(
+				/had not scored more than (\d+)\b(?! in \w+ earlier games against)|(?:season|playoff) high of (\d+)|previous best was (\d+)|had never gone past (\d+)|previous (?:season|playoff) high was (\d+)(?!\d| (?:rebounds|assists))/.exec(
 					sentence,
 				);
 			if (m) {
 				const n = Number(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]);
-				if (n !== e.high.pts) {
-					add("season high", `said ${n}, real ${e.high.pts}`, sentence);
+				if (n !== prev?.pts) {
+					add(`${scope} high`, `said ${n}, real ${prev?.pts}`, sentence);
 				}
 			}
 			// "His previous season high was 13 assists."
-			m = /previous season high was (\d+) (rebounds|assists)/.exec(sentence);
+			m = /previous (?:season|playoff) high was (\d+) (rebounds|assists)/.exec(
+				sentence,
+			);
 			if (m) {
 				const n = Number(m[1]);
-				const real = m[2] === "rebounds" ? e.high.reb : e.high.ast;
+				const real = m[2] === "rebounds" ? prev?.reb : prev?.ast;
 				if (n !== real) {
-					add("season high", `said ${n} ${m[2]}, real ${real}`, sentence);
+					add(`${scope} high`, `said ${n} ${m[2]}, real ${real}`, sentence);
+				}
+			}
+			// "The 14 rebounds were a playoff high for him": tonight's figure,
+			// over his best before it.
+			m =
+				/The (\d+) (points|rebounds|assists) were a (season|playoff) high\b/.exec(
+					sentence,
+				);
+			if (m) {
+				const n = Number(m[1]);
+				const key =
+					m[2] === "points" ? "pts" : m[2] === "rebounds" ? "reb" : "ast";
+				const high = highIn(e, m[3]!);
+				if (p![key] !== n || high === undefined || high[key] >= n) {
+					add(
+						`${m[3]} high`,
+						`said ${n} ${m[2]}, best before ${high?.[key]}`,
+						sentence,
+					);
+				}
+			}
+			// "...far better than the 45.2% he had managed on the season": his
+			// season's mark, or his playoff one when the sentence says so.
+			m =
+				/the (\d+(?:\.\d+)?)% he had managed (on the season|in the playoffs)|came in shooting (\d+(?:\.\d+)?)% (on the year|in the playoffs)|a (\d+(?:\.\d+)?)% shooter (on the season|in the playoffs)/.exec(
+					sentence,
+				);
+			if (m) {
+				const said = Number(m[1] ?? m[3] ?? m[5]);
+				const span = m[2] ?? m[4] ?? m[6];
+				const real =
+					span === "in the playoffs" ? p?.playoffAvg?.fgp : p?.seasonAvg?.fgp;
+				if (real === undefined || Math.abs(real - said) > 0.051) {
+					add(
+						"shooting coming in",
+						`said ${said}% ${span}, real ${real}`,
+						sentence,
+					);
 				}
 			}
 			// "...had not scored more than 17 in two earlier games against the

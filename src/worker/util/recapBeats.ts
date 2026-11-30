@@ -45,6 +45,7 @@ import {
 	theNick,
 } from "./recapText.ts";
 import { careerHighOf } from "./recapPeople.ts";
+import { countSpan, highScopes } from "./recapContext.ts";
 
 export type BeatContext = {
 	game: RecapGame;
@@ -545,13 +546,17 @@ export const playerCountBeat = (
 	) {
 		return undefined;
 	}
+	// In the playoffs the count is this postseason's: "his third 30-point
+	// game of the season" from the playoff games alone was false of a man
+	// with ten in the regular season.
+	const { of, during } = countSpan(p.entering);
 	if (p.pts >= 40 && c.forty + 1 >= 2) {
 		const n = c.forty + 1;
 		return pick(
 			rng,
 			[
-				`It was ${poss(p.name)} ${ordinal(n)} 40-point game of the season.`,
-				`That is ${numWord(n)} 40-point games this season for ${p.name}.`,
+				`It was ${poss(p.name)} ${ordinal(n)} 40-point game ${of}.`,
+				`That is ${numWord(n)} 40-point games ${during} for ${p.name}.`,
 			],
 			"count40",
 		);
@@ -561,9 +566,9 @@ export const playerCountBeat = (
 		return pick(
 			rng,
 			[
-				`It was ${poss(p.name)} ${ordinal(n)} 30-point game of the season.`,
-				`${p.name} now has ${numWord(n)} 30-point games this season.`,
-				`${p.name} has scored 30 or more ${numWord(n)} times this season.`,
+				`It was ${poss(p.name)} ${ordinal(n)} 30-point game ${of}.`,
+				`${p.name} now has ${numWord(n)} 30-point games ${during}.`,
+				`${p.name} has scored 30 or more ${numWord(n)} times ${during}.`,
 			],
 			"count30",
 		);
@@ -571,40 +576,55 @@ export const playerCountBeat = (
 	return undefined;
 };
 
-// The column he set a season high in tonight, by the bars playerHighBeat
-// uses: points first, then rebounds, then assists.
+// A scoring night that makes a high worth a sentence: a high by a point in
+// a 22-point night is a footnote; clearing the old mark by a few, or a
+// genuinely big night, is news.
+const ptsHigh = (pts: number, prev: number): boolean =>
+	pts >= 22 && pts > prev && (pts - prev >= 2 || pts >= 30);
+
+// The column he set a high in tonight, by the bars playerHighBeat uses:
+// points first, then rebounds, then assists. A season high is over the
+// whole season, the regular season too in the playoffs; failing that, in
+// the playoffs, the best of these playoffs.
 export const seasonHighOf = (
 	p: RecapPlayer,
-): { n: number; unit: "points" | "rebounds" | "assists" } | undefined => {
+):
+	| {
+			n: number;
+			unit: "points" | "rebounds" | "assists";
+			scope: "season" | "playoff";
+	  }
+	| undefined => {
 	const e = p.entering;
-	if (!e || e.gp < 10) {
+	if (!e) {
 		return undefined;
 	}
-	if (
-		p.pts >= 22 &&
-		p.pts > e.high.pts &&
-		(p.pts - e.high.pts >= 2 || p.pts >= 30)
-	) {
-		return { n: p.pts, unit: "points" };
-	}
-	if (p.reb >= 12 && p.reb > e.high.reb) {
-		return { n: p.reb, unit: "rebounds" };
-	}
-	if (p.ast >= 10 && p.ast > e.high.ast) {
-		return { n: p.ast, unit: "assists" };
+	for (const { scope, gp, high } of highScopes(e)) {
+		if (gp < 10) {
+			continue;
+		}
+		if (ptsHigh(p.pts, high.pts)) {
+			return { n: p.pts, unit: "points", scope };
+		}
+		if (p.reb >= 12 && p.reb > high.reb) {
+			return { n: p.reb, unit: "rebounds", scope };
+		}
+		if (p.ast >= 10 && p.ast > high.ast) {
+			return { n: p.ast, unit: "assists", scope };
+		}
 	}
 	return undefined;
 };
 
-// The high his line should call: a career high over a season high, in the
-// columns a line carries (points, rebounds, assists).
+// The high his line should call: a career high over a season high over a
+// playoff high, in the columns a line carries (points, rebounds, assists).
 export const highOf = (
 	p: RecapPlayer,
 ):
 	| {
 			n: number;
 			unit: "points" | "rebounds" | "assists";
-			label: "career-high" | "season-high";
+			label: "career-high" | "season-high" | "playoff-high";
 	  }
 	| undefined => {
 	const career = careerHighOf(p);
@@ -615,8 +635,10 @@ export const highOf = (
 			label: "career-high",
 		};
 	}
-	const season = seasonHighOf(p);
-	return season ? { ...season, label: "season-high" } : undefined;
+	const high = seasonHighOf(p);
+	return high
+		? { n: high.n, unit: high.unit, label: `${high.scope}-high` }
+		: undefined;
 };
 
 // THE SEASON HIGH IN HIS LINE. "Walker Green racked up 32 points, 6
@@ -697,48 +719,48 @@ export const playerHighBeat = (
 		.some(
 			(sentence) =>
 				sentence.includes(p.name) &&
-				/averag|a night|a game|per game|season high|scored more than/.test(
+				/averag|a night|a game|per game|(?:season|playoff) high|scored more than/.test(
 					sentence,
 				),
 		);
 	const e = p.entering;
 	// A career high is the bigger note, and careerNote has it.
-	if (!e || e.gp < 10 || careerHighOf(p)) {
+	if (!e || careerHighOf(p)) {
 		return undefined;
 	}
-	// A high by a point in a 22-point night is a footnote; clearing the old
-	// mark by a few, or a genuinely big night, is a sentence.
-	if (
-		!scoringTold &&
-		p.pts >= 22 &&
-		p.pts > e.high.pts &&
-		(p.pts - e.high.pts >= 2 || p.pts >= 30)
-	) {
-		return pick(
-			rng,
-			// Not "had not scored more than 31 in a game this season" or "had
-			// never gone past 31": the long way round, in the negative, to a
-			// season high - and one recap in thirty carried one.
-			[
-				`It was a season high for ${p.name}, whose previous best was ${e.high.pts}.`,
-				`${p.name} topped his season high of ${e.high.pts}.`,
-				// Not "No night of his season had gone better than 31", which
-				// left the reader to supply what the 31 was. Bare, so it is
-				// never read as this game's line.
-				`${poss(p.name)} previous season high was ${e.high.pts}.`,
-			],
-			"seasonHighPts",
-		);
-	}
-	// With the figure: a board or passing high reaches this footnote when his
-	// line on the page did not carry the number (foldSeasonHigh puts it there
-	// when it did), and "It was Cade Hayes' best night on the glass this
-	// season" left the reader to guess how good.
-	if (p.reb >= 12 && p.reb > e.high.reb) {
-		return `The ${p.reb} rebounds were a season high for ${p.name}.`;
-	}
-	if (p.ast >= 10 && p.ast > e.high.ast) {
-		return `The ${p.ast} assists were a season high for ${p.name}.`;
+	// The season first - the regular season too, in the playoffs - then
+	// these playoffs alone.
+	for (const { scope, gp, high } of highScopes(e)) {
+		if (gp < 10) {
+			continue;
+		}
+		if (!scoringTold && ptsHigh(p.pts, high.pts)) {
+			return pick(
+				rng,
+				// Not "had not scored more than 31 in a game this season" or "had
+				// never gone past 31": the long way round, in the negative, to a
+				// season high - and one recap in thirty carried one.
+				[
+					`It was a ${scope} high for ${p.name}, whose previous best was ${high.pts}.`,
+					`${p.name} topped his ${scope} high of ${high.pts}.`,
+					// Not "No night of his season had gone better than 31", which
+					// left the reader to supply what the 31 was. Bare, so it is
+					// never read as this game's line.
+					`${poss(p.name)} previous ${scope} high was ${high.pts}.`,
+				],
+				`${scope}HighPts`,
+			);
+		}
+		// With the figure: a board or passing high reaches this footnote when
+		// his line on the page did not carry the number (foldSeasonHigh puts
+		// it there when it did), and "It was Cade Hayes' best night on the
+		// glass this season" left the reader to guess how good.
+		if (p.reb >= 12 && p.reb > high.reb) {
+			return `The ${p.reb} rebounds were a ${scope} high for ${p.name}.`;
+		}
+		if (p.ast >= 10 && p.ast > high.ast) {
+			return `The ${p.ast} assists were a ${scope} high for ${p.name}.`;
+		}
 	}
 	return undefined;
 };

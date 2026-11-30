@@ -27,6 +27,7 @@ import type {
 	RecapPlayer,
 	RecapTeam,
 } from "./getDayGamesForRecap.ts";
+import { countSpan, highScopes } from "./recapContext.ts";
 import { shotName } from "./recapFinish.ts";
 import {
 	careerHighOf,
@@ -632,27 +633,31 @@ const playerLines = (t: RecapTeam, story: string): Line[] => {
 		const counted = /-point games?|games of (?:30|40)|or more \w+ times/.test(
 			told,
 		);
+		// In the playoffs, counted over these playoffs, and said so.
+		const { during } = countSpan(e);
 		if (!counted && e.counts) {
 			if (p.pts >= 40 && e.counts.forty >= 1) {
 				return line(
-					`${n} has ${numWord(e.counts.forty + 1)} 40-point games this season.`,
+					`${n} has ${numWord(e.counts.forty + 1)} 40-point games ${during}.`,
 				);
 			}
 			if (p.pts >= 30 && e.counts.thirty >= 2) {
 				return line(
-					`${n} has ${numWord(e.counts.thirty + 1)} 30-point games this season.`,
+					`${n} has ${numWord(e.counts.thirty + 1)} 30-point games ${during}.`,
 				);
 			}
 		}
+		// Over the whole season - the regular season too, in the playoffs -
+		// or else over these playoffs.
+		const high = highScopes(e).find((h) => h.gp >= 8 && p.pts > h.high.pts);
 		if (
-			e.gp >= 8 &&
-			p.pts > e.high.pts &&
+			high &&
 			p.pts >= 20 &&
 			// A career high says it, and more.
 			careerHighOf(p)?.key !== "pts" &&
-			!/season high|season-high|career/.test(told)
+			!/(?:season|playoff)[ -]high|career/.test(told)
 		) {
-			return line(`${n} scored a season-high ${p.pts} points.`);
+			return line(`${n} scored a ${high.scope}-high ${p.pts} points.`);
 		}
 		const avg = p.seasonAvg;
 		if (

@@ -9,7 +9,9 @@ import {
 	dayNextSlate,
 	homeRoadBeat,
 	milestoneBeat,
+	highOf,
 	nextGameBeat,
+	playerCountBeat,
 	playerHighBeat,
 	playerStreakBeat,
 	returnBeat,
@@ -686,6 +688,114 @@ describe("season highs, streaks, milestones and returns", () => {
 			entering: entering({ gp: 3 }),
 		});
 		assert.strictEqual(playerHighBeat(fresh, rngFromSeed(1)), undefined);
+	});
+
+	test("in the playoffs a season high is over the regular season too", () => {
+		// 39 in the regular season, 27 tops in these playoffs.
+		const playoffs = (
+			over: Partial<NonNullable<RecapPlayer["entering"]>> = {},
+		) =>
+			entering({
+				gp: 15,
+				high: { pts: 24, reb: 11, ast: 4, tp: 4, stl: 2, blk: 2 },
+				season: {
+					gp: 80,
+					high: { pts: 39, reb: 13, ast: 5, tp: 5, stl: 3, blk: 3 },
+					counts: { twenty: 40, thirty: 9, forty: 0 },
+				},
+				...over,
+			});
+		const wiseman = player({
+			name: "James Wiseman",
+			pts: 27,
+			reb: 12,
+			entering: playoffs(),
+		});
+		// Not a season high: the best of these playoffs, and said so.
+		assert.deepStrictEqual(highOf(wiseman), {
+			n: 27,
+			unit: "points",
+			label: "playoff-high",
+		});
+		const footnote = shapes((rng) => playerHighBeat(wiseman, rng));
+		assert.ok(footnote.size >= 3, [...footnote].join("\n"));
+		for (const s of footnote) {
+			assert.match(s, /playoff high/);
+			assert.notMatch(s, /\bseason\b/);
+		}
+		// Past 39: a season high, whatever the playoffs had been.
+		const big = player({
+			name: "James Wiseman",
+			pts: 41,
+			entering: playoffs(),
+		});
+		assert.strictEqual(highOf(big)?.label, "season-high");
+		assert.match(playerHighBeat(big, rngFromSeed(1))!, /season high|39/);
+		// A season-high board night over a playoff-high scoring one.
+		const glass = player({
+			name: "James Wiseman",
+			pts: 27,
+			reb: 15,
+			entering: playoffs(),
+		});
+		assert.deepStrictEqual(highOf(glass), {
+			n: 15,
+			unit: "rebounds",
+			label: "season-high",
+		});
+		// Below both: nothing.
+		const quiet = player({
+			name: "James Wiseman",
+			pts: 23,
+			reb: 9,
+			entering: playoffs(),
+		});
+		assert.strictEqual(highOf(quiet), undefined);
+		assert.strictEqual(playerHighBeat(quiet, rngFromSeed(1)), undefined);
+		// Too few playoff games for a playoff high, but the season still
+		// counts: a season high in Game 2 is news.
+		const early = player({
+			name: "James Wiseman",
+			pts: 27,
+			entering: playoffs({ gp: 1 }),
+		});
+		assert.strictEqual(highOf(early), undefined);
+		const earlyBig = player({
+			name: "James Wiseman",
+			pts: 41,
+			entering: playoffs({ gp: 1 }),
+		});
+		assert.strictEqual(highOf(earlyBig)?.label, "season-high");
+	});
+
+	test("in the playoffs big games are counted over the playoffs, and said so", () => {
+		const p = player({
+			name: "P.J. Washington",
+			pts: 34,
+			entering: entering({
+				counts: { twenty: 8, thirty: 3, forty: 0 },
+				season: {
+					gp: 90,
+					high: { pts: 44, reb: 11, ast: 9, tp: 7, stl: 3, blk: 2 },
+					counts: { twenty: 50, thirty: 14, forty: 2 },
+				},
+			}),
+		});
+		const all = shapes((rng) => playerCountBeat(p, rng));
+		assert.ok(all.size >= 2, [...all].join("\n"));
+		for (const s of all) {
+			assert.match(s, /four|fourth/);
+			assert.match(s, /of the playoffs|this postseason/);
+			assert.notMatch(s, /\bseason\b/);
+		}
+		const regular = player({
+			name: "P.J. Washington",
+			pts: 34,
+			entering: entering({ counts: { twenty: 8, thirty: 3, forty: 0 } }),
+		});
+		for (const s of shapes((rng) => playerCountBeat(regular, rng))) {
+			assert.match(s, /of the season|this season/);
+		}
 	});
 
 	test("scoring streaks count tonight, and a double-double run", () => {
