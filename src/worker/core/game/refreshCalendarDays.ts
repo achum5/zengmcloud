@@ -80,6 +80,22 @@ export const calendarDaysUntil = (
 	}[],
 	lastNight: string | undefined,
 ) => {
+	const untilDate = calendarDaysUntilDate(schedule, lastNight);
+	const dateByGid = new Map(schedule.map((game) => [game.gid, game.date]));
+	return (gid: number | undefined) =>
+		untilDate(gid === undefined ? undefined : dateByGid.get(gid));
+};
+
+// The same for a night by its date (a playoff game on the round's plan, not
+// drawn up yet).
+export const calendarDaysUntilDate = (
+	schedule: readonly {
+		date?: string;
+		homeTid?: number;
+		awayTid?: number;
+	}[],
+	lastNight: string | undefined,
+) => {
 	let from: string | undefined;
 	if (lastNight === undefined) {
 		for (const { date, homeTid, awayTid } of schedule) {
@@ -98,13 +114,10 @@ export const calendarDaysUntil = (
 	} else {
 		from = countFrom(lastNight, schedule);
 	}
-	const dateByGid = new Map(schedule.map((game) => [game.gid, game.date]));
-	return (gid: number | undefined) => {
-		const date = gid === undefined ? undefined : dateByGid.get(gid);
-		return from === undefined || date === undefined
+	return (date: string | undefined) =>
+		from === undefined || date === undefined
 			? 0
 			: Math.max(0, daysBetween(from, date) - 1);
-	};
 };
 
 export const loadDayCount = async (

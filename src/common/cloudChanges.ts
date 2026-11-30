@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 742,
+		date: "2026-11-30",
+		text: "Roster page: an injured player's badge is now yellow when he will play his team's next game, either back by then or playing through under your Play Through Injuries setting (the default for CPU teams). Red means he sits. Move the slider and the badges change with it.",
+	},
+	{
 		n: 741,
 		date: "2026-11-30",
 		text: "Playoffs on the NBA calendar: when one game of a night is watched live (or simmed by itself) before the others, injured players on the teams still to play that night now keep the days they showed going in. Before, their days were recounted a day or two off, so a player could sit out (or play) against your Play Through Injuries setting even though the roster said otherwise.",

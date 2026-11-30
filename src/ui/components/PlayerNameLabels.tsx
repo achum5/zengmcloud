@@ -19,6 +19,7 @@ type Props = {
 	defaultWatch?: number;
 	injury?: PlayerInjury & {
 		playingThrough?: boolean;
+		playsNextGame?: boolean;
 	};
 	pos?: string;
 	pid?: number;

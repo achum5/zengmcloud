@@ -93,8 +93,10 @@ test("one game watched first leaves the rest of the night's days alone", async (
 			for (const t of played.teams) {
 				for (const box of t.players as any[]) {
 					const was = before.get(box.pid);
-					if (was) {
-						assert.strictEqual(box.injury.daysRemaining, was.days);
+					// (Hurt again in it: the days he went in with.)
+					const going = box.injury.newThisGame ? box.injuryAtStart : box.injury;
+					if (was && going) {
+						assert.strictEqual(going.daysRemaining, was.days, `pid ${box.pid}`);
 					}
 				}
 			}

@@ -13,6 +13,7 @@ import { defineView } from "../util/defineView.ts";
 import { addMood } from "./freeAgents.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { getActualPlayThroughInjuries } from "../core/game/loadTeams.ts";
+import { playsNextGame } from "../core/game/nextGamePlayThrough.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
@@ -325,6 +326,15 @@ export default defineView({
 					liveShown,
 				});
 				players = await addMood(players, playersAll);
+
+				// The hurt players who play their next game (back by then, or
+				// playing through under the team's setting): their badges in yellow.
+				const plays = await playsNextGame(t, playersAll);
+				for (const p of players) {
+					if (plays.has(p.pid) && p.injury.gamesRemaining > 0) {
+						p.injury = { ...p.injury, playsNextGame: true };
+					}
+				}
 
 				if (__SPORT === "basketball") {
 					players.sort((a, b) => a.rosterOrder - b.rosterOrder);
