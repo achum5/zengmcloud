@@ -178,6 +178,9 @@ export type PlayerState = {
 	// And how high his hips ride over them (a typical man's), and how much
 	// of that is so - see ridingOf.
 	ride?: readonly [number, number];
+	// Backpedalling at a pace, how far up out of the backpedal's crouch he
+	// comes (0 to 1 - see BACK_UP).
+	upright?: number;
 	x: number;
 	y: number;
 	z: number;
@@ -5546,11 +5549,15 @@ export const evalPlayer = (
 			if (st.from && feet.phase !== undefined && !aloft) {
 				st = { ...st, from: onBeat(st.from, feet.phase, st.mirror === true) };
 			}
-			const ride = aloft ? undefined : ridingOf(st, feet.ease ?? 0, feet.duty);
+			const pace = paceOver(tr, t);
+			const ride = aloft
+				? undefined
+				: ridingOf(st, feet.ease ?? 0, feet.duty, pace);
 			if (ride) {
 				st = {
 					...st,
 					ride,
+					...(pace > BACK_UP_FROM ? uprightOf(st, pace) : {}),
 					...(striding && feet.beat
 						? { feet: hipsThen(st, feet.beat, ride[1], feet.duty) }
 						: {}),
@@ -5693,10 +5700,51 @@ const RUN_GAITS = new Set<AnimName>(["jog", "run", "sprint", "dribble"]);
 // And down in his legs as hard as he gets going, pulls up or cuts - his
 // knees bent under him over the feet he plants (see sunk): not stopped dead
 // from a run, or set off, at the height he runs at.
+//
+// And backpedalling at a pace, up on his legs: down in his stance giving
+// ground a step or two at a time, but going back fast - getting back on
+// the break, say - his hips about as high as a man's running forward at
+// that pace, BACK_UP feet higher than the backpedal's picture by
+// BACK_UP_BY feet a second, eased up from BACK_UP_FROM. (NBA men on film,
+// side-on: hips over the lower ankle some 0.81 of the leg backpedalling a
+// jog's pace or more, the same as running forward; down in the picture's
+// backpedal at every pace, 0.69 to 0.71, against 0.85 to 0.9 forward.)
+// His trunk up out of the backpedal's forward lean as far again, by
+// BACK_LEAN_OFF degrees (film: some 16 degrees on at a jog's pace, 7 going
+// back hard, against the picture's 22).
+const BACK_UP = 0.4;
+const BACK_LEAN_OFF = 12;
+const BACK_UP_FROM = 4;
+const BACK_UP_BY = 9;
+// (How fast he goes over BACK_UP_DT either side of t, ms: smooth from one
+// run to the next, as his hips are - not dropped to nothing for a moment
+// between two.)
+const BACK_UP_DT = 120;
+const paceOver = (tr: Track, t: number): number => {
+	const a = spotAt(tr, t - BACK_UP_DT, false);
+	const b = spotAt(tr, t + BACK_UP_DT, false);
+	return Math.hypot(b.x - a.x, b.y - a.y) / ((2 * BACK_UP_DT) / 1000);
+};
+const backUpright = (pace: number): number =>
+	clamp01((pace - BACK_UP_FROM) / (BACK_UP_BY - BACK_UP_FROM));
+const backUp = (anim: AnimName, pace: number): number =>
+	anim === "back" ? BACK_UP * backUpright(pace) : 0;
+// (Eased out of a backpedal, or into one, as he eases from the one move to
+// the other - not his trunk thrown up or down in a frame as they hand over.)
+const uprightOf = (
+	st: PlayerState,
+	pace: number,
+): Pick<PlayerState, "upright"> => {
+	const fw = st.from ? clamp01(st.from.w) : 0;
+	const w =
+		(st.anim === "back" ? 1 - fw : 0) + (st.from?.anim === "back" ? fw : 0);
+	return w > 0 ? { upright: w * backUpright(pace) } : {};
+};
 const ridingOf = (
 	st: PlayerState,
 	ease: number,
 	duty?: number,
+	pace = 0,
 ): [number, number] | undefined => {
 	const f = st.from;
 	const fw = f ? clamp01(f.w) : 0;
@@ -5709,8 +5757,11 @@ const ridingOf = (
 	if (a + b <= 0 || ease <= 0) {
 		return undefined;
 	}
+	const up =
+		(backUp(st.anim, pace) * a + (b > 0 ? backUp(f!.anim, pace) * b : 0)) /
+		(a + b);
 	return [
-		((now ?? 0) * a + (was ?? 0) * b) / (a + b) - sunk(st.over),
+		((now ?? 0) * a + (was ?? 0) * b) / (a + b) + up - sunk(st.over),
 		(a + b) * ease,
 	];
 };
@@ -9643,10 +9694,14 @@ const poseFor = (st: PlayerState): Pose => {
 		style,
 	);
 	const f = st.from;
-	const eased =
+	const blended =
 		f && (f.w > 0 || (f.arms ?? 0) > 0)
 			? blendFrom(q, f, style, ownW, st.pid)
 			: q;
+	// (Backpedalling at a pace, up out of its crouch - see BACK_UP.)
+	const eased = st.upright
+		? { ...blended, lean: blended.lean - BACK_LEAN_OFF * st.upright * ownW }
+		: blended;
 	const fw = f && f.w > 0 ? f.w : 0;
 	const ground = groundedAt(st.z);
 	const was =

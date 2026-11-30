@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 749,
+		date: "2026-11-30",
+		text: "3D game: players backpedalling fast, like getting back on defense, now run back tall the way NBA players do instead of staying squatted in a low crouch. Slow backpedals in a defensive stance stay low.",
+	},
+	{
 		n: 748,
 		date: "2026-11-30",
 		text: "3D game: fixed a glitch where a player now and then snapped round a quarter or half turn in a split second, about once every 13 seconds somewhere on the floor. Players now turn smoothly through those moments.",
