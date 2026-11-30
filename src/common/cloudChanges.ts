@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 758,
+		date: "2026-11-30",
+		text: "3D game: players' hands look less like mittens up close. The palm is now about as thin as a real one and narrower at the wrist, so hands read as hands in close-ups and replays.",
+	},
+	{
 		n: 757,
 		date: "2026-11-30",
 		text: "3D game: the interview after the game looks right up close. The sideline reporter now holds her microphone in her fist, up under the player's chin (her open hand used to float past it while the mic pointed back at her), and the player stands easy with one hand making a point at his waist instead of holding both hands up in front of him.",

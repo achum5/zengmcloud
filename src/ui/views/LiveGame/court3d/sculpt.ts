@@ -1370,10 +1370,14 @@ export type HandBuild = {
 	thumb: [number, number];
 	// How far apart his fingers are on the ball.
 	ballSpread: number;
+	// A palm as thin through as a real one: three masses across it, each
+	// this thick (none: two, `palmR` thick - a mitten, close up).
+	thin?: number;
 };
 export const HAND_BUILD: HandBuild = {
 	halfW: 0.0125,
 	palmR: 0.0148,
+	thin: 0.0095,
 	fingerR: 0.006,
 	thumb: [0.0076, 0.0084],
 	ballSpread: 0.22,
@@ -1429,15 +1433,17 @@ export const handMasses = ({
 	const L = H * 0.118;
 	const halfW = H * b.halfW;
 	const palmR = H * b.palmR;
-	// The palm: two masses side by side.
+	const thin = b.thin === undefined ? undefined : H * b.thin;
+	// The palm: two masses side by side - or, thin through as a real one
+	// is (see HandBuild), three, narrower out of the wrist.
 	const knuckles = addV(wrist, h, L * 0.5);
-	for (const o of [-1, 1]) {
+	for (const o of thin === undefined ? [-1, 1] : [-1, 0, 1]) {
 		add(
-			addV(addV(wrist, h, L * 0.1), ts, o * halfW * 0.8),
-			addV(knuckles, ts, o * halfW),
+			addV(addV(wrist, h, L * 0.1), ts, o * halfW * (thin ? 0.7 : 0.8)),
+			addV(knuckles, ts, o * halfW * (thin ? 1.05 : 1)),
 			[
-				[0, palmR * 0.92],
-				[1, palmR],
+				[0, (thin ?? palmR) * 0.92],
+				[1, thin ?? palmR],
 			],
 			kind,
 			group,
@@ -1613,12 +1619,21 @@ export const handMasses = ({
 	bones(thumb, H * b.thumb[1], fingers + 4);
 	// The ball of his thumb: the muscle of the palm on its side, swelling out
 	// to where the thumb leaves it.
+	// (Thin, out on the palm's side of it.)
 	add(
-		addV(addV(wrist, h, L * 0.1), ts, halfW * 0.55),
-		addV(addV(wrist, h, L * 0.3), ts, halfW * 0.95),
+		addV(
+			addV(addV(wrist, h, L * 0.1), ts, halfW * 0.55),
+			palmN,
+			(thin ?? 0) * 0.35,
+		),
+		addV(
+			addV(addV(wrist, h, L * 0.3), ts, halfW * 0.95),
+			palmN,
+			(thin ?? 0) * 0.3,
+		),
 		[
-			[0, palmR * 0.72],
-			[1, palmR * 0.66],
+			[0, thin ? thin * 0.85 : palmR * 0.72],
+			[1, thin ? thin * 0.75 : palmR * 0.66],
 		],
 		kind,
 		group,
