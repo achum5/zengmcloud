@@ -139,6 +139,56 @@ export const overallPick = (
 	return before + at.pick;
 };
 
+// THE BOARD OVER THE STAGE (see court3d/draftVenue.ts): every pick of a
+// round in order - whose it is, and the man taken with it, as it stood at a
+// pick: those before it filled in, and that one's own man too if `withAt`
+// (his name read). Each slot once, however many ways it was heard of.
+export type RoundSlot = {
+	overall: number;
+	tid: number;
+	name?: string;
+	now?: true;
+};
+export const roundBoard = (
+	slots: readonly Slot[],
+	taken: readonly { round: number; pick: number; name: string }[],
+	at: { round: number; pick: number },
+	withAt: boolean,
+): RoundSlot[] => {
+	const byPick = new Map<number, Slot>();
+	for (const s of slots) {
+		if (s.round === at.round && s.pick >= 1 && !byPick.has(s.pick)) {
+			byPick.set(s.pick, s);
+		}
+	}
+	const names = new Map<number, string>();
+	for (const m of taken) {
+		if (m.round === at.round) {
+			names.set(m.pick, m.name);
+		}
+	}
+	return [...byPick.values()]
+		.sort((a, b) => a.pick - b.pick)
+		.map((s) => {
+			const now = s.pick === at.pick;
+			const name =
+				s.pick < at.pick || (now && withAt) ? names.get(s.pick) : undefined;
+			return {
+				overall: overallPick(slots, s),
+				tid: s.tid,
+				...(name !== undefined ? { name } : {}),
+				...(now ? { now: true as const } : {}),
+			};
+		});
+};
+
+// As the board has a man's name: his first initial and his last name.
+export const boardName = (first: string, last: string): string => {
+	const f = first.trim();
+	const l = last.trim();
+	return f && l ? `${f[0]}. ${l}` : l || f;
+};
+
 // The lines that go by under his name on the way to the stage, after his age
 // and size: true things only, the most telling first.
 export const draftFacts = ({

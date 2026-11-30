@@ -15,7 +15,7 @@ import {
 import { crowdFaces, type CrowdFace } from "./crowdFaces.ts";
 import { ASK_AGAIN_MS } from "./draftClock.ts";
 import { stageDraftNight } from "./draftStage.ts";
-import { draftVenue, paintDraftVenue } from "./draftVenue.ts";
+import { boardLogos, draftVenue, paintDraftVenue } from "./draftVenue.ts";
 import { draftLook } from "./draftDress.ts";
 import type { Look } from "./figure.ts";
 import { logoPicture } from "./logoPicture.ts";
@@ -104,6 +104,24 @@ const HeadlineStage = ({
 		};
 	}, [bigLogo]);
 	// The faces round the green room's tables.
+	// Each team's logo, small, for the board.
+	const boardRows = made ? made.draftNight.board : undefined;
+	const [boardLogoMap, setBoardLogoMap] =
+		useState<Map<string, HTMLCanvasElement>>();
+	useEffect(() => {
+		if (!boardRows) {
+			return;
+		}
+		let alive = true;
+		void boardLogos(boardRows).then((m) => {
+			if (alive) {
+				setBoardLogoMap(m);
+			}
+		});
+		return () => {
+			alive = false;
+		};
+	}, [boardRows]);
 	const [faces, setFaces] = useState<CrowdFace[]>();
 	useEffect(() => {
 		let alive = true;
@@ -183,17 +201,16 @@ const HeadlineStage = ({
 					season: made.season,
 					team,
 					logo: wallLogo,
-					board: [
-						{ overall: night.overall, label: team.region, now: true },
-						...night.next.map((n) => ({ overall: n.overall, label: n.region })),
-					],
+					board: night.board,
+					...(boardLogoMap ? { logos: boardLogoMap } : {}),
+					pick: made.player.name,
 					...(faces ? { faces } : {}),
 				},
 				room,
 			),
 			room,
 		);
-	}, [made, room, wallLogo, faces]);
+	}, [made, room, wallLogo, faces, boardLogoMap]);
 	const capOn = staged?.night.capOn;
 	const dressing = useMemo(() => {
 		const cap = capOf(colors);

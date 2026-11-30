@@ -77,6 +77,8 @@ export type DraftRoom = {
 	upAt: (t: number) => boolean;
 	clapAt: (t: number) => boolean;
 	jetFrom: number;
+	// When his name is read: on the board and the panels from then on.
+	calledAt: number;
 };
 const sameSpot = (a: Pt, b: Pt) => a.x === b.x && a.y === b.y;
 export const familyAt = (room: DraftRoom, table: Pt) =>
@@ -893,7 +895,7 @@ export const OPENING: Record<-1 | 0 | 1, [Pt3, Pt3]> = {
 		{ x: 82, y: 88, z: 42 },
 	],
 };
-export const OPENING_LOOK: Pt3 = { x: 47, y: 6, z: 4 };
+export const OPENING_LOOK: Pt3 = { x: 47, y: 6, z: 14 };
 export const OPENING_WIDTH = 104;
 // Before a pick is read, and between picks: down on the floor among the
 // tables, looking up - at the board (the picks on it, the team on the clock
@@ -903,15 +905,15 @@ const BOARD_CAMS: Record<
 	-1 | 0 | 1,
 	{ at: [Pt3, Pt3]; look: [Pt3, Pt3]; width: number }
 > = {
-	// Up at the board.
+	// Up at the board, under the arch.
 	[-1]: {
 		at: [
 			{ x: 36, y: 25.5, z: 4.2 },
 			{ x: 35, y: 24.5, z: 4.6 },
 		],
 		look: [
-			{ x: 20, y: -8, z: 19 },
-			{ x: 22, y: -8, z: 18.5 },
+			{ x: 44, y: -10, z: 28.5 },
+			{ x: 46, y: -10, z: 28 },
 		],
 		width: 52,
 	},
@@ -934,8 +936,8 @@ const BOARD_CAMS: Record<
 			{ x: 58.5, y: 24, z: 4.6 },
 		],
 		look: [
-			{ x: 30, y: -8, z: 16 },
-			{ x: 32, y: -8, z: 18 },
+			{ x: 34, y: -9, z: 20 },
+			{ x: 36, y: -9, z: 22 },
 		],
 		width: 58,
 	},
@@ -1667,6 +1669,7 @@ export const stageDraftNight = (
 			upAt: (t) => t >= N.call + 200,
 			clapAt: clapOf(N),
 			jetFrom: N.atFoot - 2600,
+			calledAt: N.call,
 		},
 	};
 };

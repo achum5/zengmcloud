@@ -7,7 +7,7 @@ import { DraftClockBroadcast, makeDraftFeed } from "./DraftBroadcast.tsx";
 import { ASK_AGAIN_MS, clockShotAt, stageOnTheClock } from "./draftClock.ts";
 import { draftLook } from "./draftDress.ts";
 import { crowdFaces, type CrowdFace } from "./crowdFaces.ts";
-import { draftVenue, paintDraftVenue } from "./draftVenue.ts";
+import { boardLogos, draftVenue, paintDraftVenue } from "./draftVenue.ts";
 import type { Look } from "./figure.ts";
 import { logoPicture } from "./logoPicture.ts";
 
@@ -80,6 +80,24 @@ const ClockStage = ({
 			alive = false;
 		};
 	}, [bigLogo]);
+	// Each team's logo, small, for the board.
+	const boardRows = made ? made.board : undefined;
+	const [boardLogoMap, setBoardLogoMap] =
+		useState<Map<string, HTMLCanvasElement>>();
+	useEffect(() => {
+		if (!boardRows) {
+			return;
+		}
+		let alive = true;
+		void boardLogos(boardRows).then((m) => {
+			if (alive) {
+				setBoardLogoMap(m);
+			}
+		});
+		return () => {
+			alive = false;
+		};
+	}, [boardRows]);
 	const [faces, setFaces] = useState<CrowdFace[]>();
 	useEffect(() => {
 		let alive = true;
@@ -124,17 +142,15 @@ const ClockStage = ({
 					season: made.season,
 					team,
 					logo: wallLogo,
-					board: [
-						{ overall: made.overall, label: team.region, now: true },
-						...made.next.map((n) => ({ overall: n.overall, label: n.region })),
-					],
+					board: made.board,
+					...(boardLogoMap ? { logos: boardLogoMap } : {}),
 					...(faces ? { faces } : {}),
 				},
 				room,
 			),
 			room,
 		);
-	}, [made, room, wallLogo, faces]);
+	}, [made, room, wallLogo, faces, boardLogoMap]);
 
 	const feed = useMemo(() => makeDraftFeed(), []);
 	const overlay = useMemo(() => {

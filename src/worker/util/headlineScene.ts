@@ -10,8 +10,10 @@ import valueCombineOvrPot from "../core/player/valueCombineOvrPot.ts";
 import {
 	bestAvailable,
 	bigBoard,
+	boardName,
 	nextPicks,
 	overallPick,
+	roundBoard,
 	type BoardMember,
 	type Slot,
 } from "../../common/draftNight.ts";
@@ -92,13 +94,52 @@ const upNext = async (
 	return next;
 };
 
+// The board over the stage: every pick of the round, each team's as it was
+// that year, and the man taken there - as it stood at a pick (see
+// roundBoard).
+const stageBoard = async (
+	klass: Player[],
+	slots: Slot[],
+	at: { round: number; pick: number },
+	season: number,
+	withAt: boolean,
+) => {
+	const taken = klass
+		.filter((q) => q.draft.year === season && q.draft.round >= 1)
+		.map((q) => ({
+			round: q.draft.round,
+			pick: q.draft.pick,
+			name: boardName(q.firstName, q.lastName),
+		}));
+	const teams = new Map<
+		number,
+		Awaited<ReturnType<typeof getTeamInfoBySeason>>
+	>();
+	const out = [];
+	for (const s of roundBoard(slots, taken, at, withAt)) {
+		if (!teams.has(s.tid)) {
+			teams.set(s.tid, await getTeamInfoBySeason(s.tid, season));
+		}
+		const info = teams.get(s.tid);
+		out.push({
+			overall: s.overall,
+			...(s.name !== undefined ? { name: s.name } : {}),
+			...(s.now ? { now: true } : {}),
+			abbrev: info?.abbrev ?? "",
+			colors: info?.colors,
+			logo: info?.imgURLSmall ?? info?.imgURL,
+		});
+	}
+	return out;
+};
+
 // THE DRAFT-NIGHT BROADCAST'S PART (see court3d/DraftBroadcast.tsx): the
 // class he came out of as it stood at his pick - who was up next, who was
 // left on the board - and the true things said about him on the way to the
 // stage.
 const draftNight = async (p: Player, season: number) => {
 	const at = { round: p.draft.round, pick: p.draft.pick };
-	const { members, slots } = await boardOf(season);
+	const { klass, members, slots } = await boardOf(season);
 	const next = await upNext(slots, at, season);
 	const via =
 		p.draft.originalTid !== p.draft.tid
@@ -106,6 +147,8 @@ const draftNight = async (p: Player, season: number) => {
 			: undefined;
 	return {
 		overall: overallPick(slots, at),
+		// (His own name on it once it is read.)
+		board: await stageBoard(klass, slots, at, season, true),
 		rank: bigBoard(members).get(p.pid),
 		best: bestAvailable(members, at, 5),
 		next,
@@ -193,6 +236,7 @@ export const draftClock = async () => {
 		arena: await takeArenaLooks(team.tid, season),
 		team,
 		next: await upNext(slots, at, season),
+		board: await stageBoard(klass, slots, at, season, false),
 		best: bestAvailable(members, at, 5),
 		// (A face that is a photo is a silhouette in the room: not one of
 		// those the cameras go to.)

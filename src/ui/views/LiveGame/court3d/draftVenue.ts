@@ -20,22 +20,40 @@ import {
 } from "./draftStage.ts";
 import { lightness, shade } from "./figure.ts";
 import { COURT_W, type Pt, type Pt3 } from "./geometry.ts";
+import { logoPicture } from "./logoPicture.ts";
 import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";
 import { drawChair, type Venue } from "./scene.ts";
 
 // THE DRAFT'S ROOM (see draftStage.ts): the building's floor given over to
-// the green room - round tables in black cloths, families and agents sat at
-// them - and at the far end the stage: the LED wall behind it in the picking
-// team's colors with its logo the size of a house, a dark podium before a
+// the green room - round tables in charcoal cloths, a gold ball on a clear
+// block in the middle of each, black padded folding chairs round them,
+// families and agents sat in them - and at the far end the stage, as the
+// draft's stages are built (the photos of 2019's, 2022's and the 2026
+// broadcast): a steel arch over it all, light boxes up in the underside of
+// it; under the arch the board, white, every pick of the round on it - its
+// number, its team's logo, the man taken with it once he has been; under
+// the board the LED wall in the picking team's colors with its logo the
+// size of a house; tall LED panels either side of it, angled in, the team -
+// and, once his name is read, the pick - on them. A dark podium before a
 // pale panel and the team's color either side of it, steps down the middle
-// of its front, the draft board up beside it and the team's own tower on the
-// other side. Stands full all the way round; the house lights down; the
-// stage lit.
+// of the stage's front, a line of light along its lip. Stands full all the
+// way round; the house lights down; the stage lit.
 //
 // All of it painted once, a few pictures stood up in the world, and the
 // people round the tables each a picture of their own (as the courtside seats
 // are - see courtsideFor), sat facing in or, on the near side, their backs to
 // the cameras.
+
+// A pick of the round on the board: whose it is, and the man taken with it
+// (see common/draftNight.ts roundBoard).
+export type BoardRow = {
+	overall: number;
+	abbrev: string;
+	colors?: [string, string, string];
+	logo?: string;
+	name?: string;
+	now?: boolean;
+};
 
 export type DraftVenueInfo = {
 	season: number;
@@ -47,9 +65,30 @@ export type DraftVenueInfo = {
 	};
 	// The team's logo, drawn big - if it can be.
 	logo?: HTMLCanvasElement;
-	// The draft board: the pick in, and the next ones up.
-	board: { overall: number; label: string; now?: boolean }[];
+	// The board: every pick of the round - and each team's logo, small, for
+	// it, those that could be had (see boardLogos).
+	board: BoardRow[];
+	logos?: Map<string, HTMLCanvasElement>;
+	// The pick (a walk-out): his name, up on the panels once it is read.
+	pick?: string;
 	faces?: CrowdFace[];
+};
+
+// Each team's logo on the board, small: as many as can be had (a logo from
+// a site that won't let it be read back goes without - see logoPicture).
+export const boardLogos = async (
+	rows: readonly { logo?: string }[],
+): Promise<Map<string, HTMLCanvasElement>> => {
+	const urls = [...new Set(rows.flatMap((r) => (r.logo ? [r.logo] : [])))];
+	const got = await Promise.all(urls.map((u) => logoPicture(u, 64)));
+	const out = new Map<string, HTMLCanvasElement>();
+	urls.forEach((u, i) => {
+		const c = got[i];
+		if (c) {
+			out.set(u, c);
+		}
+	});
+	return out;
 };
 
 // A wall standing at `y` facing the cameras, from x0 to x1 and z0 up to z1,
@@ -184,16 +223,61 @@ const ledRows = (g: CanvasRenderingContext2D, w: number, h: number) => {
 
 // ---- the stage's pictures -------------------------------------------------
 
-// The LED wall behind the stage (feet).
-const WALL = { x0: STAGE.x0 - 6, x1: STAGE.x1 + 6, z1: STAGE.z + 24 };
+// The LED wall behind the stage (feet), up to the board.
+const WALL = { x0: STAGE.x0 - 6, x1: STAGE.x1 + 6, z1: STAGE.z + 21 };
 const WALL_PX = 10;
-// The draft board, stage right of the room (the left as the cameras see it):
-// stood on the floor and up over the stage, the picks on it in rows - the
-// one in, the next ones up - and under them the team on the clock in its
-// colors. The team's tower on the other side.
-export const BOARD = { x0: 6, x1: 26, y: -8, z0: 0, z1: 40 };
-const TOWER = { x0: 71, x1: 79, y: -7, z0: 0, z1: 30 };
-const TOWER_PX = 10;
+// The board (2019's), under the arch and over the wall: white, every pick of
+// the round on it in columns - its number, its team's logo, the man taken
+// with it - its frame steel.
+export const BOARD = {
+	x0: 28.5,
+	x1: 65.5,
+	y: STAGE.y0 - 0.05,
+	z0: 25.6,
+	z1: 35.6,
+};
+const BOARD_PX = 32;
+// The arch over it all: a band of brushed steel from the tops of the panels
+// either side of the stage up over the board - a circle's arc, centered so
+// far down (x, z), so big round, the band so deep, from its face back to
+// the wall - and in the underside of it, between its ribs, boxes of light.
+export const ARCH = {
+	cx: (STAGE.x0 + STAGE.x1) / 2,
+	zc: -0.5,
+	r: 43.5,
+	band: 2.2,
+	half: 30,
+	y0: -3.5,
+	y1: STAGE.y0 - 0.6,
+	bays: 8,
+	lit: [1, 3, 4, 6],
+};
+const ARCH_ENDS = Math.asin(ARCH.half / ARCH.r);
+const archAt = (a: number, r: number, y: number): Pt3 => ({
+	x: ARCH.cx + r * Math.sin(a),
+	y,
+	z: ARCH.zc + r * Math.cos(a),
+});
+// The panels either side, under the ends of the arch, angled in at the
+// room: each from its outer front corner to its inner back one, up to the
+// arch.
+const SIDE_Z = ARCH.zc + Math.sqrt(ARCH.r ** 2 - ARCH.half ** 2);
+const SIDES: [Pt, Pt][] = [
+	[
+		{ x: ARCH.cx - 34, y: -1.6 },
+		{ x: ARCH.cx - 24, y: -9.8 },
+	],
+	[
+		{ x: ARCH.cx + 24, y: -9.8 },
+		{ x: ARCH.cx + 34, y: -1.6 },
+	],
+];
+const SIDE_PX = 16;
+const SIDE_W = Math.hypot(10, 8.2);
+const SIDE_H = SIDE_Z - STAGE.z;
+// The stage as it is built: out under the panels either side of the part
+// of it anybody walks on (see STAGE).
+const DECK = { x0: ARCH.cx - 35, x1: ARCH.cx + 35 };
 
 const paintWall = (info: DraftVenueInfo, main: string, accent: string) => {
 	const w = Math.round((WALL.x1 - WALL.x0) * WALL_PX);
@@ -385,14 +469,21 @@ const paintPodium = (info: DraftVenueInfo, main: string) => {
 
 const FASCIA_PX = 12;
 const paintFascia = (info: DraftVenueInfo, main: string) => {
-	const w = Math.round((STAGE.x1 - STAGE.x0) * FASCIA_PX);
+	const w = Math.round((DECK.x1 - DECK.x0) * FASCIA_PX);
 	const h = Math.round(STAGE.z * FASCIA_PX);
 	const c = canvas(w, h);
 	const g = c.getContext("2d")!;
 	g.fillStyle = "#0a0b11";
 	g.fillRect(0, 0, w, h);
+	// The line of light along its lip, a line of the team's color under it.
+	const lip = g.createLinearGradient(0, 0, 0, 12);
+	lip.addColorStop(0, "#e8f6ff");
+	lip.addColorStop(0.45, "#7ccaff");
+	lip.addColorStop(1, "rgba(60, 140, 255, 0)");
+	g.fillStyle = lip;
+	g.fillRect(0, 0, w, 12);
 	g.fillStyle = main;
-	g.fillRect(0, 0, w, 5);
+	g.fillRect(0, h - 4, w, 4);
 	g.fillStyle = "rgba(255, 255, 255, 0.2)";
 	g.textAlign = "center";
 	g.textBaseline = "middle";
@@ -403,103 +494,379 @@ const paintFascia = (info: DraftVenueInfo, main: string) => {
 	return c;
 };
 
-const paintTower = (info: DraftVenueInfo, main: string, accent: string) => {
-	const w = Math.round((TOWER.x1 - TOWER.x0) * TOWER_PX);
-	const h = Math.round((TOWER.z1 - TOWER.z0) * TOWER_PX);
+// The panels either side (2019's, where it had the league's stars; the
+// 2026 broadcast's side screens): the team on the clock in its colors, its
+// logo, its name - and once his name is read, his, the logo over it.
+const paintSide = (
+	info: DraftVenueInfo,
+	main: string,
+	accent: string,
+	pick: string | undefined,
+) => {
+	const w = Math.round(SIDE_W * SIDE_PX);
+	const h = Math.round(SIDE_H * SIDE_PX);
 	const c = canvas(w, h);
 	const g = c.getContext("2d")!;
 	const grad = g.createLinearGradient(0, 0, 0, h);
-	grad.addColorStop(0, shade(main, 0.15));
-	grad.addColorStop(1, shade(main, -0.5));
+	grad.addColorStop(0, shade(main, 0.12));
+	grad.addColorStop(0.55, main);
+	grad.addColorStop(1, shade(main, -0.55));
 	g.fillStyle = grad;
 	g.fillRect(0, 0, w, h);
+	// A slash of the second color across it, and a thinner one under.
 	g.fillStyle = accent;
-	g.fillRect(0, 0, 5, h);
-	g.fillRect(w - 5, 0, 5, h);
+	g.beginPath();
+	g.moveTo(0, h * 0.5);
+	g.lineTo(w, h * 0.42);
+	g.lineTo(w, h * 0.42 + 14);
+	g.lineTo(0, h * 0.5 + 14);
+	g.closePath();
+	g.fill();
+	g.globalAlpha = 0.5;
+	g.beginPath();
+	g.moveTo(0, h * 0.5 + 24);
+	g.lineTo(w, h * 0.42 + 24);
+	g.lineTo(w, h * 0.42 + 29);
+	g.lineTo(0, h * 0.5 + 29);
+	g.closePath();
+	g.fill();
+	g.globalAlpha = 1;
 	drawLogo(
 		g,
 		info.logo,
 		w / 2,
-		w * 0.62,
-		w * 0.8,
+		h * 0.25,
+		w * 0.78,
 		info.team.abbrev,
 		inkOn(main),
 	);
-	g.save();
-	g.translate(w / 2, h * 0.62);
-	g.rotate(-Math.PI / 2);
 	g.fillStyle = inkOn(main);
 	g.textAlign = "center";
 	g.textBaseline = "middle";
-	fitText(g, info.team.name.toUpperCase(), 0, 0, h * 0.62, w * 0.62);
-	g.restore();
+	const room = w - 22;
+	if (pick) {
+		// His name, first over last.
+		const at = pick.indexOf(" ");
+		const first = at > 0 ? pick.slice(0, at) : "";
+		const last = at > 0 ? pick.slice(at + 1) : pick;
+		if (first) {
+			fitText(g, first.toUpperCase(), w / 2, h * 0.62, room, 26, 800);
+		}
+		fitText(g, last.toUpperCase(), w / 2, h * 0.69, room, 40);
+	} else {
+		fitText(g, info.team.region.toUpperCase(), w / 2, h * 0.62, room, 30, 800);
+		fitText(g, info.team.name.toUpperCase(), w / 2, h * 0.69, room, 40);
+	}
+	g.globalAlpha = 0.75;
+	fitText(g, `${info.season} DRAFT`, w / 2, h * 0.86, room * 0.8, 20, 800);
+	g.globalAlpha = 1;
+	ledRows(g, w, h);
+	// Its frame.
+	g.strokeStyle = "#a4a8b0";
+	g.lineWidth = 6;
+	g.strokeRect(3, 3, w - 6, h - 6);
+	g.strokeStyle = "#3a3d44";
+	g.lineWidth = 2;
+	g.strokeRect(7, 7, w - 14, h - 14);
+	return c;
+};
+
+// A team's logo on the board, in a box - or, if it couldn't be had, its
+// abbreviation on its color.
+const boardLogo = (
+	g: CanvasRenderingContext2D,
+	row: BoardRow,
+	logos: Map<string, HTMLCanvasElement> | undefined,
+	x: number,
+	y: number,
+	size: number,
+) => {
+	const img = row.logo ? logos?.get(row.logo) : undefined;
+	if (img) {
+		const k = size / Math.max(img.width, img.height);
+		g.drawImage(
+			img,
+			x + (size - img.width * k) / 2,
+			y + (size - img.height * k) / 2,
+			img.width * k,
+			img.height * k,
+		);
+		return;
+	}
+	const col = row.colors?.[0] ?? "#555a66";
+	g.fillStyle = col;
+	g.beginPath();
+	g.arc(x + size / 2, y + size / 2, size * 0.46, 0, Math.PI * 2);
+	g.fill();
+	g.fillStyle = inkOn(col);
+	g.textAlign = "center";
+	g.textBaseline = "middle";
+	fitText(
+		g,
+		row.abbrev,
+		x + size / 2,
+		y + size / 2 + 1,
+		size * 0.8,
+		size * 0.42,
+	);
+};
+
+const CONDENSED = 0.72;
+// THE BOARD: white, the year's draft across the top, the team's colors in
+// at either end; under it the round's picks in columns, down and then
+// across - each its number white on black, its team's logo and, once he has
+// been taken, the man taken with it. The pick being made in the team's
+// colors till his name is in (`named`).
+const paintBoard = (
+	info: DraftVenueInfo,
+	main: string,
+	accent: string,
+	named: boolean,
+) => {
+	const w = Math.round((BOARD.x1 - BOARD.x0) * BOARD_PX);
+	const h = Math.round((BOARD.z1 - BOARD.z0) * BOARD_PX);
+	const c = canvas(w, h);
+	const g = c.getContext("2d")!;
+	// Its steel frame, and the face in it.
+	const frame = 12;
+	const steel = g.createLinearGradient(0, 0, 0, h);
+	steel.addColorStop(0, "#b9bcc3");
+	steel.addColorStop(1, "#6e727a");
+	g.fillStyle = steel;
+	g.fillRect(0, 0, w, h);
+	const fw = w - frame * 2;
+	const fh = h - frame * 2;
+	const face = g.createLinearGradient(0, frame, 0, frame + fh);
+	face.addColorStop(0, "#ffffff");
+	face.addColorStop(1, "#e6e8ec");
+	g.fillStyle = face;
+	g.fillRect(frame, frame, fw, fh);
+	// The team's colors in at either end, fading into the white.
+	const wedge = (left: boolean, col: string) => {
+		const x0 = left ? frame : w - frame;
+		const s = left ? 1 : -1;
+		const fade = g.createLinearGradient(x0, 0, x0 + s * 120, 0);
+		fade.addColorStop(0, col);
+		fade.addColorStop(0.55, col);
+		fade.addColorStop(1, rgba(col, 0));
+		g.fillStyle = fade;
+		g.beginPath();
+		g.moveTo(x0, frame);
+		g.lineTo(x0 + s * 120, frame);
+		g.lineTo(x0 + s * 40, frame + fh);
+		g.lineTo(x0, frame + fh);
+		g.closePath();
+		g.fill();
+	};
+	wedge(true, main);
+	wedge(false, accent === "#ffffff" ? main : accent);
+	// The year's draft along the top.
+	const ink = lightness(main) < 0.72 ? main : "#1b2240";
+	g.textBaseline = "middle";
+	g.font = "900 46px sans-serif";
+	const year = String(info.season);
+	const word = "DRAFT ";
+	const ww = g.measureText(word).width;
+	const yw = g.measureText(year).width;
+	const hx = w / 2 - (ww + yw) / 2;
+	g.textAlign = "left";
+	g.fillStyle = "#1b2240";
+	g.fillText(word, hx, frame + 34);
+	g.fillStyle = ink;
+	g.fillText(year, hx + ww, frame + 34);
+	// The picks: so many rows down (five for a league's thirty, more for a
+	// bigger one), and as many columns as that takes.
+	const rows = info.board;
+	const n = rows.length;
+	const down = Math.max(5, Math.ceil(n / 6));
+	const across = Math.max(1, Math.ceil(n / down));
+	const top = frame + 66;
+	const left = frame + 48;
+	const colW = (fw - 96) / across;
+	const rowH = (frame + fh - 10 - top) / down;
+	const box = Math.round(rowH * 0.78);
+	rows.forEach((r, i) => {
+		const x = left + Math.floor(i / down) * colW;
+		const y = top + (i % down) * rowH + (rowH - box) / 2;
+		const barX = x + box + 4;
+		const barW = colW - box - 8;
+		const on = r.now && !named;
+		const name = r.now && !named ? undefined : r.name;
+		// Its number.
+		g.fillStyle = "#121318";
+		g.fillRect(x, y, box, box);
+		g.fillStyle = "#ffffff";
+		g.textAlign = "center";
+		g.textBaseline = "middle";
+		fitText(
+			g,
+			String(r.overall),
+			x + box / 2,
+			y + box / 2 + 1,
+			box - 4,
+			box * 0.62,
+		);
+		// Its bar: the team's logo, the man - or the team on the clock in its
+		// colors.
+		g.fillStyle = on ? main : "#ffffff";
+		g.fillRect(barX, y, barW, box);
+		g.strokeStyle = on ? accent : "#c4c8cf";
+		g.lineWidth = on ? 3 : 1.5;
+		g.strokeRect(barX + 0.75, y + 0.75, barW - 1.5, box - 1.5);
+		boardLogo(g, r, info.logos, barX + 4, y + 3, box - 6);
+		g.textAlign = "left";
+		const tx = barX + box + 2;
+		const room = barW - box - 6;
+		// (Narrow letters, as the board's are.)
+		const say = (text: string, size: number, weight: number) => {
+			g.save();
+			g.translate(tx, y + box / 2 + 1);
+			g.scale(CONDENSED, 1);
+			fitText(g, text, 0, 0, room / CONDENSED, size, weight);
+			g.restore();
+		};
+		if (name) {
+			g.fillStyle = "#14161c";
+			say(name.toUpperCase(), box * 0.72, 800);
+		} else if (on) {
+			g.fillStyle = inkOn(main);
+			say("ON THE CLOCK", box * 0.56, 800);
+		} else {
+			g.fillStyle = "#a3a8b1";
+			say(r.abbrev, box * 0.56, 700);
+		}
+	});
 	ledRows(g, w, h);
 	return c;
 };
 
-const paintBoard = (info: DraftVenueInfo, main: string, accent: string) => {
-	const w = Math.round((BOARD.x1 - BOARD.x0) * TOWER_PX);
-	const h = Math.round((BOARD.z1 - BOARD.z0) * TOWER_PX);
+// The light boxes up in the arch: a steel frame, a grid of panes lit from
+// inside it, warm.
+const paintLightBox = () => {
+	const w = 160;
+	const h = 120;
 	const c = canvas(w, h);
 	const g = c.getContext("2d")!;
-	g.fillStyle = "#060a18";
+	g.fillStyle = "#3b3e45";
 	g.fillRect(0, 0, w, h);
-	// Along its top, the year's draft, a line of blue light under it.
-	g.fillStyle = "#ffffff";
-	g.textAlign = "center";
-	g.textBaseline = "middle";
-	fitText(g, `${info.season} DRAFT`, w / 2, 20, w - 20, 26);
-	g.fillStyle = "#2f6dff";
-	g.fillRect(6, 36, w - 12, 3);
-	// The picks: each its number in a box, the team beside it - the one in
-	// lit in its colors.
-	const rows = info.board.slice(0, 7);
-	const top = 46;
-	const rowH = 31;
-	rows.forEach((r, i) => {
-		const y = top + i * rowH;
-		const box = rowH - 6;
-		g.fillStyle = r.now ? main : "#16224a";
-		g.fillRect(8, y, box, box);
-		g.fillStyle = r.now ? shade(main, -0.35) : "#0d1532";
-		g.fillRect(8 + box + 4, y, w - 20 - box, box);
-		g.fillStyle = r.now ? inkOn(main) : "#ffffff";
-		g.textAlign = "center";
-		g.textBaseline = "middle";
-		fitText(g, String(r.overall), 8 + box / 2, y + box / 2 + 1, box - 4, 17);
-		g.fillStyle = "#eef2ff";
-		g.textAlign = "left";
-		fitText(
-			g,
-			r.label.toUpperCase(),
-			8 + box + 12,
-			y + box / 2 + 1,
-			w - 36 - box,
-			19,
-			800,
-		);
-	});
-	// Under them, the team on the clock: its name across its colors.
-	const band = top + 7 * rowH + 8;
-	const bandH = 64;
-	const grad = g.createLinearGradient(0, band, 0, band + bandH);
-	grad.addColorStop(0, shade(main, 0.12));
-	grad.addColorStop(1, shade(main, -0.35));
-	g.fillStyle = grad;
-	g.fillRect(0, band, w, bandH);
-	g.fillStyle = accent;
-	g.fillRect(0, band, w, 4);
-	g.fillRect(0, band + bandH - 4, w, 4);
-	g.fillStyle = inkOn(main);
-	g.textAlign = "center";
-	fitText(g, info.team.region.toUpperCase(), w / 2, band + 24, w - 24, 26);
-	g.globalAlpha = 0.85;
-	fitText(g, info.team.name.toUpperCase(), w / 2, band + 47, w - 24, 17, 800);
-	g.globalAlpha = 1;
-	// Down to the floor, dark, a strip of light along the bottom.
-	g.fillStyle = "#2f6dff";
-	g.fillRect(0, h - 4, w, 2);
-	ledRows(g, w, h);
+	const cols = 4;
+	const rowsN = 3;
+	const pad = 8;
+	const gap = 5;
+	const pw = (w - pad * 2 - gap * (cols - 1)) / cols;
+	const ph = (h - pad * 2 - gap * (rowsN - 1)) / rowsN;
+	for (let j = 0; j < rowsN; j++) {
+		for (let i = 0; i < cols; i++) {
+			const x = pad + i * (pw + gap);
+			const y = pad + j * (ph + gap);
+			const glow = g.createRadialGradient(
+				x + pw / 2,
+				y + ph / 2,
+				1,
+				x + pw / 2,
+				y + ph / 2,
+				pw * 0.75,
+			);
+			glow.addColorStop(0, "#fff8e8");
+			glow.addColorStop(1, "#cfc4ad");
+			g.fillStyle = glow;
+			g.fillRect(x, y, pw, ph);
+		}
+	}
+	g.strokeStyle = "#9a9ea6";
+	g.lineWidth = 4;
+	g.strokeRect(2, 2, w - 4, h - 4);
+	return c;
+};
+
+// On every table, in the middle of it: a gold ball on a clear block (2022's
+// tables) - and a bottle of water or two.
+const SPRITE_PX = 40;
+const paintCenterpiece = () => {
+	const w = Math.round(1.2 * SPRITE_PX);
+	const h = Math.round(1.45 * SPRITE_PX);
+	const c = canvas(w, h);
+	const g = c.getContext("2d")!;
+	const px = SPRITE_PX;
+	const cx = w / 2;
+	// The block: a six-sided slab of clear plastic, its top and its faces.
+	const bw = 0.5 * px;
+	const bh = 0.42 * px;
+	const by = h - 0.08 * px;
+	g.fillStyle = "rgba(238, 236, 228, 0.55)";
+	g.beginPath();
+	g.moveTo(cx - bw, by - bh);
+	g.lineTo(cx + bw, by - bh);
+	g.lineTo(cx + bw, by - 0.08 * px);
+	g.lineTo(cx + bw * 0.5, by);
+	g.lineTo(cx - bw * 0.5, by);
+	g.lineTo(cx - bw, by - 0.08 * px);
+	g.closePath();
+	g.fill();
+	g.fillStyle = "rgba(255, 255, 255, 0.75)";
+	g.fillRect(cx - bw * 0.5, by - bh, 2, bh);
+	g.fillRect(cx + bw * 0.5 - 2, by - bh, 2, bh);
+	g.fillStyle = "rgba(255, 252, 240, 0.85)";
+	g.beginPath();
+	g.ellipse(cx, by - bh, bw, 0.1 * px, 0, 0, Math.PI * 2);
+	g.fill();
+	// The ball: gold, the light on it from up and to the left, its seams.
+	const r = 0.39 * px;
+	const bcy = by - bh - r + 0.04 * px;
+	const ball = g.createRadialGradient(
+		cx - r * 0.35,
+		bcy - r * 0.4,
+		r * 0.1,
+		cx,
+		bcy,
+		r,
+	);
+	ball.addColorStop(0, "#fff2b8");
+	ball.addColorStop(0.35, "#e2b44c");
+	ball.addColorStop(0.8, "#a8781f");
+	ball.addColorStop(1, "#6e4c12");
+	g.fillStyle = ball;
+	g.beginPath();
+	g.arc(cx, bcy, r, 0, Math.PI * 2);
+	g.fill();
+	g.save();
+	g.beginPath();
+	g.arc(cx, bcy, r, 0, Math.PI * 2);
+	g.clip();
+	g.strokeStyle = "rgba(70, 45, 10, 0.75)";
+	g.lineWidth = 1.4;
+	g.beginPath();
+	g.moveTo(cx, bcy - r);
+	g.lineTo(cx, bcy + r);
+	g.moveTo(cx - r, bcy);
+	g.lineTo(cx + r, bcy);
+	g.stroke();
+	for (const s of [-1, 1]) {
+		g.beginPath();
+		g.ellipse(cx + s * r * 1.05, bcy, r * 0.62, r * 1.05, 0, 0, Math.PI * 2);
+		g.stroke();
+	}
+	g.restore();
+	return c;
+};
+const paintBottle = () => {
+	const px = SPRITE_PX;
+	const w = Math.round(0.3 * px);
+	const h = Math.round(0.75 * px);
+	const c = canvas(w, h);
+	const g = c.getContext("2d")!;
+	const bw = 0.2 * px;
+	const x = (w - bw) / 2;
+	g.fillStyle = "rgba(205, 225, 245, 0.7)";
+	g.beginPath();
+	g.roundRect(x, 0.16 * px, bw, h - 0.16 * px, 0.05 * px);
+	g.fill();
+	g.fillStyle = "#f4f6f9";
+	g.fillRect(x, 0.36 * px, bw, 0.16 * px);
+	g.fillStyle = "#2f6fd6";
+	g.fillRect(x + bw * 0.22, 0.06 * px, bw * 0.56, 0.11 * px);
+	g.fillStyle = "rgba(255, 255, 255, 0.8)";
+	g.fillRect(x + 1, 0.2 * px, 1.5, h - 0.3 * px);
 	return c;
 };
 
@@ -591,6 +958,8 @@ type Guest = {
 	his: boolean;
 	// Of the room, how soon each claps (0 to 1).
 	rise: number;
+	// Nobody in it: an empty chair.
+	empty?: true;
 };
 
 export type DraftVenuePaint = {
@@ -599,8 +968,15 @@ export type DraftVenuePaint = {
 	backdrop: HTMLCanvasElement;
 	dots: HTMLCanvasElement;
 	fascia: HTMLCanvasElement;
-	tower: HTMLCanvasElement;
+	// The board, and the panels either side - and each again once his name
+	// is in (the same, between picks).
 	board: HTMLCanvasElement;
+	boardIn: HTMLCanvasElement;
+	side: HTMLCanvasElement;
+	sideIn: HTMLCanvasElement;
+	lightBox: HTMLCanvasElement;
+	centerpiece: HTMLCanvasElement;
+	bottle: HTMLCanvasElement;
 	// The building's own boards (see Venue.boards).
 	bands: {
 		wall: HTMLCanvasElement;
@@ -615,6 +991,47 @@ export type DraftVenuePaint = {
 	guests: Guest[];
 	main: string;
 	accent: string;
+};
+
+// A black padded folding chair (2022's), nobody in it: from the front, its
+// seat and the back behind it; from behind, its back.
+const emptyChair = (
+	g: CanvasRenderingContext2D,
+	x: number,
+	floor: number,
+	px: number,
+	back: boolean,
+) => {
+	g.strokeStyle = "#0c0c0f";
+	g.lineWidth = 0.09 * px;
+	for (const s of [-1, 1]) {
+		g.beginPath();
+		g.moveTo(x + s * 0.6 * px, floor);
+		g.lineTo(x + s * 0.62 * px, floor - 2.95 * px);
+		g.stroke();
+	}
+	if (!back) {
+		g.fillStyle = "#2c2d34";
+		g.beginPath();
+		g.roundRect(
+			x - 0.72 * px,
+			floor - 1.62 * px,
+			1.44 * px,
+			0.32 * px,
+			0.08 * px,
+		);
+		g.fill();
+	}
+	g.fillStyle = CHAIR;
+	g.beginPath();
+	g.roundRect(x - 0.7 * px, floor - 3.05 * px, 1.4 * px, 1.1 * px, 0.18 * px);
+	g.fill();
+	g.fillStyle = "rgba(255, 255, 255, 0.08)";
+	g.fillRect(x - 0.6 * px, floor - 2.98 * px, 1.2 * px, 0.08 * px);
+	if (back) {
+		g.fillStyle = "#18181d";
+		g.fillRect(x - 0.62 * px, floor - 1.5 * px, 1.24 * px, 0.14 * px);
+	}
 };
 
 export const paintDraftVenue = (
@@ -633,9 +1050,7 @@ export const paintDraftVenue = (
 		const his = family !== undefined;
 		for (const a of family?.guests ?? SEATS) {
 			// (Now and then an empty chair - somebody off talking to somebody.)
-			if (!his && rng() < 0.12) {
-				continue;
-			}
+			const empty = !his && rng() < 0.12;
 			const s = seatAt(table, a);
 			guests.push({
 				at: s,
@@ -643,6 +1058,7 @@ export const paintDraftVenue = (
 				back: Math.sin(a) > 0.2,
 				his,
 				rise: rng(),
+				...(empty ? { empty: true as const } : {}),
 			});
 		}
 	}
@@ -848,7 +1264,11 @@ export const paintDraftVenue = (
 		const gc = at(clap);
 		const gup = at(up);
 		const gw = at(wave);
-		if (gu.back) {
+		if (gu.empty) {
+			for (const g of [gs, gc, gup, gw]) {
+				emptyChair(g, x, floor, px, gu.back);
+			}
+		} else if (gu.back) {
 			backOf(gs, false, 0);
 			backOf(gc, false, 0);
 			backOf(gup, true, 1);
@@ -869,8 +1289,13 @@ export const paintDraftVenue = (
 		backdrop: paintBackdrop(),
 		dots: paintDots(boldColor(info.team.colors, main)),
 		fascia: paintFascia(info, main),
-		tower: paintTower(info, main, accent),
-		board: paintBoard(info, main, accent),
+		board: paintBoard(info, main, accent, false),
+		boardIn: paintBoard(info, main, accent, true),
+		side: paintSide(info, main, accent, undefined),
+		sideIn: paintSide(info, main, accent, info.pick),
+		lightBox: paintLightBox(),
+		centerpiece: paintCenterpiece(),
+		bottle: paintBottle(),
 		// (All of them px a foot as the building's own are - see paintBoards.)
 		bands: {
 			wall: paintBand(LED_WALL.w, LED_WALL.h, 12, info, main),
@@ -983,9 +1408,27 @@ const drawBox = (
 	}
 };
 
-// A round table in its black cloth, down to the floor.
-const CLOTH = "#202127";
-const drawTable = (ctx: Ctx, cam: Camera, c: Pt) => {
+// A round table in its charcoal cloth, down to the floor: the gold ball on
+// its block in the middle of it, a bottle of water or two.
+const CLOTH = "#26272d";
+// (Where the bottles stand on it, round from its middle - feet.)
+const BOTTLES: Pt[][] = [
+	[
+		{ x: 1.25, y: 0.5 },
+		{ x: -0.9, y: -0.9 },
+	],
+	[{ x: -1.3, y: 0.3 }],
+	[
+		{ x: 0.7, y: -1.1 },
+		{ x: -1.1, y: 0.7 },
+	],
+];
+const drawTable = (
+	ctx: Ctx,
+	cam: Camera,
+	c: Pt,
+	paint: Pick<DraftVenuePaint, "centerpiece" | "bottle">,
+) => {
 	const toward = Math.atan2(cam.pos.y - c.y, cam.pos.x - c.x);
 	const N = 14;
 	const ring = (z: number, from: number, to: number) => {
@@ -1008,34 +1451,204 @@ const drawTable = (ctx: Ctx, cam: Camera, c: Pt) => {
 	const left = project(cam, top[0]!);
 	const right = project(cam, top[N]!);
 	const g = ctx.createLinearGradient(left.x, 0, right.x, 0);
-	g.addColorStop(0, "#0c0c10");
-	g.addColorStop(0.35, "#1b1c22");
-	g.addColorStop(0.65, "#1b1c22");
-	g.addColorStop(1, "#0c0c10");
+	g.addColorStop(0, "#0e0e12");
+	g.addColorStop(0.35, "#202127");
+	g.addColorStop(0.65, "#202127");
+	g.addColorStop(1, "#0e0e12");
 	fill(ctx, cam, [...top, ...bottom], g);
 	fill(ctx, cam, ring(TABLE_H, 0, Math.PI * 2), CLOTH);
-	// Something in the middle of it: a little low arrangement, a glass or two.
+	// On it: too small to make out from far enough off.
 	const mid = project(cam, { x: c.x, y: c.y, z: TABLE_H });
-	ctx.fillStyle = "#2b2e36";
-	ctx.fillRect(
-		mid.x - 0.25 * mid.k,
-		mid.y - 0.5 * mid.k,
-		0.5 * mid.k,
-		0.5 * mid.k,
+	if (mid.k < 3) {
+		return;
+	}
+	const sprite = (img: HTMLCanvasElement, at: Pt) => {
+		const p = project(cam, { x: at.x, y: at.y, z: TABLE_H });
+		const w = (img.width / SPRITE_PX) * p.k;
+		const h = (img.height / SPRITE_PX) * p.k;
+		ctx.drawImage(img, p.x - w / 2, p.y - h + 0.06 * p.k, w, h);
+	};
+	const set =
+		BOTTLES[Math.abs(Math.round(c.x * 7 + c.y * 3)) % BOTTLES.length]!;
+	// (The far ones first.)
+	const spots = [
+		...set.map((d) => ({
+			at: { x: c.x + d.x, y: c.y + d.y },
+			img: paint.bottle,
+		})),
+		{ at: c, img: paint.centerpiece },
+	].sort(
+		(p, q) =>
+			depthOf(cam, { ...q.at, z: TABLE_H }) -
+			depthOf(cam, { ...p.at, z: TABLE_H }),
 	);
-	ctx.fillStyle = "rgba(220, 235, 255, 0.8)";
-	ctx.fillRect(
-		mid.x + 0.6 * mid.k,
-		mid.y - 0.45 * mid.k,
-		0.14 * mid.k,
-		0.42 * mid.k,
+	const smoothing = ctx.imageSmoothingEnabled;
+	ctx.imageSmoothingEnabled = true;
+	for (const s of spots) {
+		sprite(s.img, s.at);
+	}
+	ctx.imageSmoothingEnabled = smoothing;
+};
+
+// A polygon, if all of it is in front of the camera.
+const fillSafe = (
+	ctx: Ctx,
+	cam: Camera,
+	pts: Pt3[],
+	color: string | CanvasGradient,
+) => {
+	for (const p of pts) {
+		if (depthOf(cam, p) < 0.6) {
+			return;
+		}
+	}
+	fill(ctx, cam, pts, color);
+};
+
+// Black behind the stage, up to the arch: the drape the set is built against
+// (no stands to be seen through it).
+const MASK_Y = ARCH.y1 - 0.2;
+const drawMask = (ctx: Ctx, cam: Camera) => {
+	const N = 16;
+	const pts: Pt3[] = [{ x: ARCH.cx - 34, y: MASK_Y, z: 0 }];
+	for (let i = 0; i <= N; i++) {
+		const a = -ARCH_ENDS + (2 * ARCH_ENDS * i) / N;
+		pts.push(archAt(a, ARCH.r, MASK_Y));
+	}
+	pts.push(
+		{ x: ARCH.cx + 34, y: MASK_Y, z: SIDE_Z },
+		{ x: ARCH.cx + 34, y: MASK_Y, z: 0 },
 	);
-	ctx.fillRect(
-		mid.x - 0.9 * mid.k,
-		mid.y - 0.42 * mid.k,
-		0.14 * mid.k,
-		0.4 * mid.k,
-	);
+	pts.splice(1, 0, { x: ARCH.cx - 34, y: MASK_Y, z: SIDE_Z });
+	fillSafe(ctx, cam, pts, "#040406");
+};
+
+// THE ARCH: its underside first (seen from under it: dark, its ribs, the
+// light boxes between them), then its top (seen from over it), then its
+// face toward the room - brushed steel, lit along its top edge.
+const ARCH_N = ARCH.bays * 3;
+const drawArch = (ctx: Ctx, cam: Camera, lightBox: HTMLCanvasElement) => {
+	const inner = ARCH.r - ARCH.band;
+	const angle = (i: number) => -ARCH_ENDS + (2 * ARCH_ENDS * i) / ARCH_N;
+	// Which way each of its curved faces is seen from: from inside the
+	// circle (under it), or outside it (over it).
+	const fromAxis = Math.hypot(cam.pos.x - ARCH.cx, cam.pos.z - ARCH.zc);
+	const facing = (a: number, r: number, out: boolean) => {
+		const p = archAt(a, r, 0);
+		const d = (cam.pos.x - p.x) * Math.sin(a) + (cam.pos.z - p.z) * Math.cos(a);
+		return out ? d > 0 : d < 0;
+	};
+	if (fromAxis < inner + 6) {
+		for (let i = 0; i < ARCH_N; i++) {
+			const a = angle(i);
+			const b = angle(i + 1);
+			if (!facing((a + b) / 2, inner, false)) {
+				continue;
+			}
+			fillSafe(
+				ctx,
+				cam,
+				[
+					archAt(a, inner, ARCH.y0),
+					archAt(b, inner, ARCH.y0),
+					archAt(b, inner, ARCH.y1),
+					archAt(a, inner, ARCH.y1),
+				],
+				i % 2 === 0 ? "#25272c" : "#212328",
+			);
+		}
+		// Its ribs, and a box of light in each bay that has one.
+		for (let k = 0; k <= ARCH.bays; k++) {
+			const a = -ARCH_ENDS + (2 * ARCH_ENDS * k) / ARCH.bays;
+			const d = 0.012;
+			if (!facing(a, inner, false)) {
+				continue;
+			}
+			fillSafe(
+				ctx,
+				cam,
+				[
+					archAt(a - d, inner - 0.05, ARCH.y0),
+					archAt(a + d, inner - 0.05, ARCH.y0),
+					archAt(a + d, inner - 0.05, ARCH.y1),
+					archAt(a - d, inner - 0.05, ARCH.y1),
+				],
+				"#6d7179",
+			);
+		}
+		for (const k of ARCH.lit) {
+			const span = (2 * ARCH_ENDS) / ARCH.bays;
+			const a = -ARCH_ENDS + k * span + span * 0.14;
+			const b = a + span * 0.72;
+			if (!facing((a + b) / 2, inner, false)) {
+				continue;
+			}
+			const r = inner - 0.12;
+			const y0 = ARCH.y0 - 0.9;
+			const y1 = ARCH.y1 + 0.9;
+			const p0 = archAt(a, r, y0);
+			const p1 = archAt(b, r, y0);
+			if (
+				[p0, p1, archAt(a, r, y1), archAt(b, r, y1)].some(
+					(p) => depthOf(cam, p) < 0.6,
+				)
+			) {
+				continue;
+			}
+			drawTexturedPlane(
+				ctx,
+				cam,
+				{
+					origin: p0,
+					alongX: {
+						x: (p1.x - p0.x) / lightBox.width,
+						y: 0,
+						z: (p1.z - p0.z) / lightBox.width,
+					},
+					alongY: { x: 0, y: (y1 - y0) / lightBox.height, z: 0 },
+					w: lightBox.width,
+					h: lightBox.height,
+				},
+				lightBox,
+				2,
+				2,
+			);
+		}
+	}
+	if (fromAxis > ARCH.r - 6) {
+		for (let i = 0; i < ARCH_N; i++) {
+			const a = angle(i);
+			const b = angle(i + 1);
+			if (!facing((a + b) / 2, ARCH.r, true)) {
+				continue;
+			}
+			fillSafe(
+				ctx,
+				cam,
+				[
+					archAt(a, ARCH.r, ARCH.y0),
+					archAt(b, ARCH.r, ARCH.y0),
+					archAt(b, ARCH.r, ARCH.y1),
+					archAt(a, ARCH.r, ARCH.y1),
+				],
+				"#4c4f56",
+			);
+		}
+	}
+	// Its face: the band, a lit edge along its top and a shadowed one under.
+	const face = (r0: number, r1: number, color: string) => {
+		const pts: Pt3[] = [];
+		for (let i = 0; i <= ARCH_N; i++) {
+			pts.push(archAt(angle(i), r0, ARCH.y0));
+		}
+		for (let i = ARCH_N; i >= 0; i--) {
+			pts.push(archAt(angle(i), r1, ARCH.y0));
+		}
+		fillSafe(ctx, cam, pts, color);
+	};
+	face(ARCH.r, inner, "#8b8f97");
+	face(ARCH.r, ARCH.r - 0.3, "#c3c7ce");
+	face(inner + 0.35, inner, "#55585f");
 };
 
 // Smoke going up, a puff at a time, thinning as it goes.
@@ -1123,19 +1736,16 @@ const rigRow = (
 		aim: unit3({ ...aim, x: aim.x + ((i % 3) - 1) * 0.32 }),
 	}));
 const RIG: RigLight[] = [
-	...rigRow(STAGE.x0 - 4, STAGE.x1 + 4, 11, STAGE.y1 + 2, 30, {
+	// Out over the front of the stage, over the arch, and higher over the
+	// back of it.
+	...rigRow(STAGE.x0 - 4, STAGE.x1 + 4, 11, STAGE.y1 + 4, 47, {
 		x: 0,
 		y: 0.6,
 		z: -0.8,
 	}),
-	...rigRow(STAGE.x0 - 8, STAGE.x1 + 8, 9, STAGE.y0 + 2, 34, {
+	...rigRow(STAGE.x0 - 10, STAGE.x1 + 10, 9, STAGE.y0 + 2, 52, {
 		x: 0,
 		y: 0.75,
-		z: -0.66,
-	}),
-	...rigRow(BOARD.x0 + 2, BOARD.x1 - 2, 4, BOARD.y + 1, BOARD.z1 + 2, {
-		x: 0.2,
-		y: 0.72,
 		z: -0.66,
 	}),
 ];
@@ -1230,15 +1840,19 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 		paint.wall.width,
 		paint.wall.height,
 	);
-	const towerPlane = wall(
-		TOWER.x0,
-		TOWER.x1,
-		TOWER.y,
-		TOWER.z0,
-		TOWER.z1,
-		paint.tower.width,
-		paint.tower.height,
-	);
+	const sidePlanes = SIDES.map(([a, b]): TexturedPlane & { n: Pt } => {
+		const w = paint.side.width;
+		const h = paint.side.height;
+		return {
+			origin: { x: a.x, y: a.y, z: SIDE_Z },
+			alongX: { x: (b.x - a.x) / w, y: (b.y - a.y) / w, z: 0 },
+			alongY: { x: 0, y: 0, z: -SIDE_H / h },
+			w,
+			h,
+			// (Facing out at the room.)
+			n: { x: a.y - b.y, y: b.x - a.x },
+		};
+	});
 	const boardPlane = wall(
 		BOARD.x0,
 		BOARD.x1,
@@ -1289,7 +1903,7 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 					{ x: COURT_W + 13, y: 62, z: 0 },
 					{ x: -13, y: 62, z: 0 },
 				],
-				"#0d0e15",
+				"#16171d",
 			);
 			ctx.save();
 			ctx.globalCompositeOperation = "lighter";
@@ -1313,10 +1927,36 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 				ctx.restore();
 			}
 			ctx.restore();
-			// The LED wall, the board and the tower.
+			// Behind it all, black; the LED wall, the board over it and the
+			// panels either side; the arch over them.
+			const called = t >= room.calledAt;
+			drawMask(ctx, cam);
 			drawTexturedPlane(ctx, cam, wallPlane, paint.wall, 10, 5);
-			drawTexturedPlane(ctx, cam, boardPlane, paint.board, 3, 6);
-			drawTexturedPlane(ctx, cam, towerPlane, paint.tower, 2, 6);
+			drawTexturedPlane(
+				ctx,
+				cam,
+				boardPlane,
+				called ? paint.boardIn : paint.board,
+				8,
+				2,
+			);
+			for (const sp of sidePlanes) {
+				const facing =
+					(cam.pos.x - sp.origin.x) * sp.n.x +
+						(cam.pos.y - sp.origin.y) * sp.n.y >
+					0;
+				if (facing) {
+					drawTexturedPlane(
+						ctx,
+						cam,
+						sp,
+						called ? paint.sideIn : paint.side,
+						2,
+						6,
+					);
+				}
+			}
+			drawArch(ctx, cam, paint.lightBox);
 			// The stage: its floor lit from the wall behind it, its front.
 			const back = project(cam, { x: MARK.x, y: STAGE.y0, z: STAGE.z });
 			const front = project(cam, { x: MARK.x, y: STAGE.y1, z: STAGE.z });
@@ -1326,8 +1966,8 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 			drawBox(
 				ctx,
 				cam,
-				STAGE.x0,
-				STAGE.x1,
+				DECK.x0,
+				DECK.x1,
 				STAGE.y0,
 				STAGE.y1,
 				0,
@@ -1340,10 +1980,10 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 					ctx,
 					cam,
 					[
-						{ x: STAGE.x0, y: STAGE.y0, z: STAGE.z },
-						{ x: STAGE.x1, y: STAGE.y0, z: STAGE.z },
-						{ x: STAGE.x1, y: STAGE.y1, z: STAGE.z },
-						{ x: STAGE.x0, y: STAGE.y1, z: STAGE.z },
+						{ x: DECK.x0, y: STAGE.y0, z: STAGE.z },
+						{ x: DECK.x1, y: STAGE.y0, z: STAGE.z },
+						{ x: DECK.x1, y: STAGE.y1, z: STAGE.z },
+						{ x: DECK.x0, y: STAGE.y1, z: STAGE.z },
 					],
 					sheen,
 				);
@@ -1389,7 +2029,7 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 				items.push({
 					depth: depthOf(cam, { x: c.x, y: c.y, z: 3 }),
 					draw: () => {
-						drawTable(ctx, cam, c);
+						drawTable(ctx, cam, c, paint);
 					},
 				});
 			}
@@ -1469,15 +2109,17 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 					continue;
 				}
 				const stood = gu.his && upNow;
-				const img = stood
-					? Math.floor(t / 280 + gu.rise * 7) % 2 === 1
-						? paint.wave
-						: paint.up
-					: clapNow &&
-						  gu.rise < 0.6 &&
-						  Math.floor(t / 150 + gu.rise * 5) % 2 === 1
-						? paint.clap
-						: paint.sat;
+				const img = gu.empty
+					? paint.sat
+					: stood
+						? Math.floor(t / 280 + gu.rise * 7) % 2 === 1
+							? paint.wave
+							: paint.up
+						: clapNow &&
+							  gu.rise < 0.6 &&
+							  Math.floor(t / 150 + gu.rise * 5) % 2 === 1
+							? paint.clap
+							: paint.sat;
 				items.push({
 					depth: depthOf(cam, { x: gu.at.x, y: gu.at.y, z: 3 }),
 					draw: () => {

@@ -3,10 +3,12 @@ import {
 	announcement,
 	bestAvailable,
 	bigBoard,
+	boardName,
 	draftFacts,
 	nextPicks,
 	overallPick,
 	pickOrder,
+	roundBoard,
 	type BoardMember,
 } from "./draftNight.ts";
 
@@ -69,6 +71,42 @@ describe("draft night", () => {
 			bestAvailable(members, { round: 1, pick: 2 }, 1).map((b) => b.name),
 			["P3"],
 		);
+	});
+
+	test("the board over the stage has every pick of the round once, filled in up to the pick", () => {
+		const slots = [
+			{ round: 1, pick: 3, tid: 7 },
+			{ round: 1, pick: 1, tid: 4 },
+			{ round: 1, pick: 2, tid: 5 },
+			{ round: 1, pick: 2, tid: 5 },
+			{ round: 2, pick: 1, tid: 9 },
+		];
+		const taken = [
+			{ round: 1, pick: 1, name: "Z. Williamson" },
+			{ round: 1, pick: 2, name: "J. Morant" },
+			{ round: 1, pick: 3, name: "R. Barrett" },
+			{ round: 2, pick: 1, name: "N. Claxton" },
+		];
+		const before = roundBoard(slots, taken, { round: 1, pick: 2 }, false);
+		assert.deepEqual(before, [
+			{ overall: 1, tid: 4, name: "Z. Williamson" },
+			{ overall: 2, tid: 5, now: true },
+			{ overall: 3, tid: 7 },
+		]);
+		const named = roundBoard(slots, taken, { round: 1, pick: 2 }, true);
+		assert.strictEqual(named[1]!.name, "J. Morant");
+		assert.isUndefined(named[2]!.name);
+		// The second round counted on from the first.
+		const second = roundBoard(slots, taken, { round: 2, pick: 1 }, true);
+		assert.deepEqual(second, [
+			{ overall: 4, tid: 9, name: "N. Claxton", now: true },
+		]);
+	});
+
+	test("a name on the board is his first initial and his last name", () => {
+		assert.strictEqual(boardName("Zion", "Williamson"), "Z. Williamson");
+		assert.strictEqual(boardName("", "Nene"), "Nene");
+		assert.strictEqual(boardName("Nene", ""), "Nene");
 	});
 
 	test("next picks come once each, in order, after this one", () => {

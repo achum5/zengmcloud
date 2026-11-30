@@ -207,6 +207,7 @@ export const stageOnTheClock = (
 			upAt: () => false,
 			clapAt: () => false,
 			jetFrom: Infinity,
+			calledAt: Infinity,
 		},
 		seated: seated.map((s) => s.pid),
 	};
