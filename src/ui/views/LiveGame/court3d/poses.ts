@@ -13685,6 +13685,26 @@ const DRIVE_AT = 0.7;
 const DRIVE_POW = Math.log(0.5) / Math.log(DRIVE_AT);
 const driveAt = (s: number): number =>
 	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * s ** DRIVE_POW);
+// And on steps of his own, running, his heel folded up behind him less than
+// his stride pictures have it (fit to men in motion capture on a track):
+// NBA men on film jogging and running the floor swing each leg through with
+// the foot kept low, its knee bent - past the first HEEL_FROM degrees - this
+// much less than the pictures' all through the swing (easing in and out
+// over its first and last HEEL_EDGE): two-fifths less jogging, a third less
+// running, a little less flat out. (Their ankles off the floor as film has
+// them, not kicked up to the knee behind them every step.)
+const HEEL_LOW: Partial<Record<GaitMode, number>> = {
+	jog: 0.4,
+	run: 0.35,
+	sprint: 0.15,
+};
+const HEEL_FROM = 20;
+const HEEL_EDGE = 0.05;
+const heelAt = (s: number): number => {
+	const a = Math.min(1, Math.max(0, s / HEEL_EDGE));
+	const b = Math.min(1, Math.max(0, (1 - s) / HEEL_EDGE));
+	return a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
+};
 // Each leg through its swing, as a lift (0 with its foot down).
 const swingLift = (phi: number, duty: number, back: boolean): number =>
 	phi < duty
@@ -13770,6 +13790,20 @@ export const shortSteps = (
 			const d = drive * own * driveAt((phi - duty) / (1 - duty));
 			out[hip] += d;
 			out[knee] += d;
+		}
+		const low =
+			own > 0 && !legs.back
+				? (HEEL_LOW[mode] ?? 0) +
+					(up ? ((HEEL_LOW[up] ?? 0) - (HEEL_LOW[mode] ?? 0)) * w : 0)
+				: 0;
+		if (low > 0 && phi > duty && out[knee] > HEEL_FROM) {
+			const s = (phi - duty) / (1 - duty);
+			const cut = (out[knee] - HEEL_FROM) * low * own * heelAt(s);
+			out[knee] -= cut;
+			// (Its foot hanging that much less toes down, as legAt has it -
+			// square with his shin: his toes not dug down through the floor
+			// swinging by.)
+			out[toe] = Math.max(0, out[toe] - (cut / POINT) * Math.min(1, s / 0.2));
 		}
 	};
 	leg("hipN", "kneeN", "toeN", legs.r, len[0]);
