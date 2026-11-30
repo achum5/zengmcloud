@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 775,
+		date: "2026-11-30",
+		text: "3D game, From NBA tracking plays: the man with the ball changes pace like an NBA ball handler. He hesitates, then goes, and cuts sharper to shake his man, instead of gliding along at one speed.",
+	},
+	{
 		n: 774,
 		date: "2026-11-30",
 		text: "3D game, From NBA tracking plays: players no longer run through each other in the moments after a shot, as they crash the glass, box out or head back down the floor. They go round each other instead.",

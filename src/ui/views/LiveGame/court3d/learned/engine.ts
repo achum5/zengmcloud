@@ -1220,7 +1220,8 @@ export const playLearned = (
 		// each on his own beat (all ten at the start, none left standing).
 		const due: number[] = [];
 		for (let i = 0; i < 10; i++) {
-			const per = off[i] ? cfg.oper : cfg.dper;
+			const per =
+				i === holder && cfg.hper ? cfg.hper : off[i] ? cfg.oper : cfg.dper;
 			if (t === t0 || (t - t0 + i) % per === 0) {
 				due.push(i);
 			}

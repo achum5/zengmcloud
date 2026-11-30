@@ -44,6 +44,10 @@ export type Settings = {
 	lags: number[];
 	ahead: number;
 	oper: number;
+	// (The man with the ball decides again this often (tenths), sooner
+	// than the rest of the offense - his pace and his way change on a beat,
+	// a hesitation, a cut; off if unsaid.)
+	hper?: number;
 	dper: number;
 	tempO: number;
 	tempD: number;
