@@ -3451,6 +3451,73 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		});
 
+		test("a change too big to queue whole is queued as pieces in its place, and all of it goes up in order", async () => {
+			const room = new Room();
+			initRoom(room);
+			const changes = [
+				setting,
+				...Array.from({ length: 12 }, (_, i) => bulky(i + 1)),
+			];
+			(idb as any).league = makeLeagueDb({
+				players: changes.slice(1).map((change) => change.value),
+			});
+			const transport = new V2Transport("A", room);
+			const realPublish = transport.publishAndCommitV2Version.bind(transport);
+			let writes = 0;
+			transport.publishAndCommitV2Version = async (...args) => {
+				writes += 1;
+				if (writes === 1) {
+					throw new Error("network went away");
+				}
+				return realPublish(...args);
+			};
+			const engine = new SyncEngineV2(transport, {
+				code: "PIECES",
+				partLimit: LIMIT,
+				pieceRaw: 2000,
+			});
+			engine.start();
+			await engine.claimAuthority();
+
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(...changes),
+					"main.applyRealTeamInfoNow",
+					[{ title: "Team Info", body: "..." } as any],
+				),
+				"queued",
+			);
+			const queued = await engine.pendingUploadCount();
+			assert.ok(queued > 2, `queued as ${queued} pieces`);
+			assert.strictEqual(room.state!.version, 0);
+
+			// An edit made after it goes up after all of it.
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(99, 3)),
+					"main.releasePlayer",
+				),
+				"confirmed",
+			);
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			const published = [];
+			for (let v = 1; v <= room.state!.version; v++) {
+				const delta = room.deltas.get(v)!;
+				assert.ok(delta.serialized.length <= LIMIT);
+				published.push(
+					...deserializeChangeset(await decompressSerialized(delta.serialized))
+						.changes,
+				);
+			}
+			assert.deepStrictEqual(published, [
+				...changes.slice(1),
+				setting,
+				tradePut(99, 3),
+			]);
+			assert.strictEqual(transport.notifications.length, 1);
+			engine.stop();
+		});
+
 		test("cut off after a part, the rest goes up on the next drain", async () => {
 			const room = new Room();
 			initRoom(room);

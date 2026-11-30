@@ -9,7 +9,12 @@ import {
 	deserializeChangeset,
 	serializeChangeset,
 } from "../serialize.ts";
-import { firstPart, PART_LIMIT } from "./payloadParts.ts";
+import {
+	firstPart,
+	PART_LIMIT,
+	PIECE_RAW,
+	queuePieces,
+} from "./payloadParts.ts";
 import {
 	AUTO_PUBLISH_CHECKPOINTS,
 	buildRoomSnapshotPayload,
@@ -420,6 +425,7 @@ export class SyncEngineV2 {
 		| undefined;
 	private publishTimeoutMs: number;
 	private partLimit: number;
+	private pieceRaw: number;
 	private beforePublish:
 		| ((
 				entry: Omit<ChangesetEntry, "seq">,
@@ -457,8 +463,10 @@ export class SyncEngineV2 {
 			) => Promise<"publish" | "drop" | "wait">;
 			// Test hook: shrink the publish-attempt timeout.
 			publishTimeoutMs?: number;
-			// Test hook: shrink the most one version carries (payloadParts.ts).
+			// Test hooks: shrink the most one version carries, and one queued
+			// piece (payloadParts.ts).
 			partLimit?: number;
+			pieceRaw?: number;
 		} = {},
 	) {
 		this.transport = transport;
@@ -473,6 +481,7 @@ export class SyncEngineV2 {
 		this.publishTimeoutMs =
 			options.publishTimeoutMs ?? PUBLISH_ATTEMPT_TIMEOUT_MS;
 		this.partLimit = options.partLimit ?? PART_LIMIT;
+		this.pieceRaw = options.pieceRaw ?? PIECE_RAW;
 	}
 
 	get clientId(): string {
@@ -2435,11 +2444,51 @@ export class SyncEngineV2 {
 
 	// The entry as it now waits in the queue: a version applied since it was
 	// read may have been laid under it (applyVersion's resolveWrites).
+	// (Only it is read: a queue can hold far more than is worth reading back
+	// for every version it goes up as.)
 	private async refreshEntry(entry: Omit<ChangesetEntry, "seq">) {
-		const fresh = (await this.pendingEntries()).find((e) => e.id === entry.id);
+		const fresh =
+			this.code === undefined
+				? this.memoryQueue.find((e) => e.id === entry.id)
+				: await outbox.get(entry.id);
 		if (fresh) {
 			entry.changeset = fresh.changeset;
 		}
+	}
+
+	// Each queued change too big to queue whole cut into pieces in its place
+	// (payloadParts.ts queuePieces). The last piece keeps the change's id, so
+	// what it announces goes out when all of it is up. Whether any was cut.
+	private async cutHugeEntries(
+		pending: Omit<ChangesetEntry, "seq">[],
+	): Promise<boolean> {
+		let cut = false;
+		for (const entry of pending) {
+			const pieces = queuePieces(entry.changeset.changes, this.pieceRaw);
+			if (!pieces) {
+				continue;
+			}
+			const entries = pieces.map((changes, i) => ({
+				...entry,
+				id: i === pieces.length - 1 ? entry.id : `${entry.id}~${i}`,
+				changeset: { changes },
+				...(entry.continues || i > 0 ? { continues: true } : {}),
+			}));
+			if (this.code === undefined) {
+				this.memoryQueue = this.memoryQueue.flatMap((e) =>
+					e.id === entry.id ? entries : [e],
+				);
+			} else {
+				await outbox.replace(entry.id, entries);
+			}
+			syncDebugLog("v2:queue-cut", {
+				action: entry.action,
+				records: entry.changeset.changes.length,
+				pieces: entries.length,
+			});
+			cut = true;
+		}
+		return cut;
 	}
 
 	private async removePending(id: string) {
@@ -2505,7 +2554,10 @@ export class SyncEngineV2 {
 
 		this.draining = true;
 		try {
-			const pending = await this.pendingEntries();
+			let pending = await this.pendingEntries();
+			if (await this.cutHugeEntries(pending)) {
+				pending = await this.pendingEntries();
+			}
 			if (pending.length === 0) {
 				if (this.busyUntilUploaded && this.advances === 0) {
 					this.busyUntilUploaded = false;
@@ -2605,7 +2657,7 @@ export class SyncEngineV2 {
 		// payloadParts.ts). Once one has, the rest is never thrown away as a
 		// stale advance: it goes on top of whatever got in between, as an edit
 		// does - its first part is the room's already.
-		let partsUp = 0;
+		let partsUp = entry.continues ? 1 : 0;
 		for (let attempt = 0; attempt < 3; attempt++) {
 			// As it waits now: a version applied since it was read may have been
 			// laid under it.

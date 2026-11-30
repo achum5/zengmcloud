@@ -108,3 +108,45 @@ export const firstPart = async (
 		rest: ordered.slice(count),
 	};
 };
+
+// AND A CHANGE TOO BIG TO EVEN QUEUE WHOLE IS QUEUED AS PIECES.
+//
+// The queue keeps each change as one saved record, read back for every
+// version it goes up as. Apply Team Info pressed again in the same league
+// queued 5,842 saved replays as one change: well over a gigabyte read and
+// written back for each 2 MB that went up. So a change much bigger than a
+// piece is cut once, in its place in the queue, into pieces of about this
+// much (unpacked) - each then going up as its versions on its own. Settings
+// last, as above.
+export const PIECE_RAW = 16_000_000;
+
+// The pieces, or undefined when the change is not worth cutting.
+export const queuePieces = (
+	changes: SyncChange[],
+	pieceRaw = PIECE_RAW,
+): SyncChange[][] | undefined => {
+	if (changes.length <= 1) {
+		return undefined;
+	}
+	const ordered = [
+		...changes.filter((change) => change.store !== "gameAttributes"),
+		...changes.filter((change) => change.store === "gameAttributes"),
+	];
+	const pieces: SyncChange[][] = [];
+	let piece: SyncChange[] = [];
+	let used = 0;
+	let total = 0;
+	for (const change of ordered) {
+		const size = serializeChangeset(change).length;
+		if (piece.length > 0 && used + size > pieceRaw) {
+			pieces.push(piece);
+			piece = [];
+			used = 0;
+		}
+		piece.push(change);
+		used += size;
+		total += size;
+	}
+	pieces.push(piece);
+	return total > 2 * pieceRaw && pieces.length > 1 ? pieces : undefined;
+};

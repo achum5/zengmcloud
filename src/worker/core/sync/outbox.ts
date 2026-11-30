@@ -139,6 +139,36 @@ export const outbox = {
 		await tx.done;
 	},
 
+	// One queued entry, by id - without reading the rest of the queue.
+	async get(id: string): Promise<Omit<ChangesetEntry, "seq"> | undefined> {
+		const db = await getDB();
+		const row = (await db.get(STORE, id)) as OutboxRow | undefined;
+		return row?.entry;
+	},
+
+	// A queued entry cut into pieces, in its place in the queue, in ONE
+	// transaction: all of them queued or none. The pieces take the places
+	// between the entry's and the next one's (orders are whole numbers apart).
+	async replace(id: string, pieces: Omit<ChangesetEntry, "seq">[]) {
+		const db = await getDB();
+		const tx = db.transaction(STORE, "readwrite");
+		const row = (await tx.store.get(id)) as OutboxRow | undefined;
+		if (row) {
+			const order = rowOrder(row);
+			await tx.store.delete(id);
+			for (const [i, entry] of pieces.entries()) {
+				void tx.store.put({
+					key: entry.id,
+					code: row.code,
+					entry,
+					createdAt: row.createdAt,
+					order: order + i / pieces.length,
+				} satisfies OutboxRow);
+			}
+		}
+		await tx.done;
+	},
+
 	// Mark an entry as confirmed uploaded.
 	async remove(id: string) {
 		await bestEffort(async () => {

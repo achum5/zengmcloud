@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import { decompressSerialized, deserializeChangeset } from "../serialize.ts";
-import { firstPart } from "./payloadParts.ts";
+import { firstPart, queuePieces } from "./payloadParts.ts";
 
 const record = (pid: number, length: number) => ({
 	store: "players" as any,
@@ -57,4 +57,24 @@ test("parts stay under the limit and cover every record once", async () => {
 	}
 	assert.deepStrictEqual(seen, changes);
 	assert.ok(parts > 1);
+});
+
+test("a change much bigger than a piece is cut into pieces, settings last", () => {
+	const setting = {
+		store: "gameAttributes" as any,
+		id: "season",
+		type: "put" as const,
+		value: { key: "season", value: 2025 },
+	};
+	const changes = [
+		setting,
+		...Array.from({ length: 30 }, (_, i) => record(i, 20)),
+	];
+	assert.isUndefined(queuePieces(changes, 100_000));
+	const pieces = queuePieces(changes, 1000)!;
+	assert.ok(pieces.length > 2);
+	for (const piece of pieces.slice(0, -1)) {
+		assert.ok(JSON.stringify(piece).length <= 1000 + 2 * piece.length);
+	}
+	assert.deepStrictEqual(pieces.flat(), [...changes.slice(1), setting]);
 });

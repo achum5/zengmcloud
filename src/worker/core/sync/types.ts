@@ -64,6 +64,11 @@ export type ChangesetEntry = {
 	// When the change was made (the author's clock, ms), for the same page. On
 	// a v2 entry `seq` is the version number, not a time.
 	at?: number;
+
+	// A piece of a change too big to queue whole, after its first (see
+	// sync/v2/payloadParts.ts): never thrown away as a stale advance - the
+	// pieces before it are the room's already. This device's queue only.
+	continues?: boolean;
 };
 
 // A live-sim broadcast in progress. Whoever live-sims a game - the person in
