@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 748,
+		date: "2026-11-30",
+		text: "3D game: fixed a glitch where a player now and then snapped round a quarter or half turn in a split second, about once every 13 seconds somewhere on the floor. Players now turn smoothly through those moments.",
+	},
+	{
 		n: 747,
 		date: "2026-11-30",
 		text: "3D game: fewer leg snaps. On quick steps, like a player turning sharply to run off, his knee and foot no longer jump into place in a frame or two as the leg swings through.",

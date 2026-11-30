@@ -2460,8 +2460,37 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		tuckSteps.delete(tr);
 	}
 };
+// (Worked out from two moments back over the first TURN_BLEND after the
+// later one takes over, eased from the earlier's to its own: where the two
+// disagree - a man turned well round, the long way one time and the short
+// the other - not snapped from one to the other in a frame, whipped round a
+// hundred degrees and more between two frames. Each is worked out turn by
+// turn, never wrapped round, so how far apart they are goes on smoothly
+// from the moment the later takes over - eased across that, whole turns
+// apart left out, not the nearer way round each moment: two half a turn
+// apart, that flips side from one moment to the next.)
+const TURN_BLEND = 1000;
 const yawOnBeat = (tl: CourtTimeline, tr: Track, g: number): number => {
 	const from = Math.floor((g - TURN_SETTLE) / TURN_ANCHOR) * TURN_ANCHOR;
+	const now = yawFrom(tl, tr, g, from);
+	const u = (g - from - TURN_SETTLE) / TURN_BLEND;
+	if (u >= 1) {
+		return now;
+	}
+	const before = from - TURN_ANCHOR;
+	const was = yawFrom(tl, tr, g, before);
+	const g0 = from + TURN_SETTLE;
+	const laps =
+		TAU *
+		Math.round((yawFrom(tl, tr, g0, from) - yawFrom(tl, tr, g0, before)) / TAU);
+	return was + (now - was - laps) * smooth01(u);
+};
+const yawFrom = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	from: number,
+): number => {
 	const tag = Math.abs(Math.round(from / TURN_ANCHOR)) % 2;
 	let kept = beatYaws.get(tr);
 	if (!kept) {
