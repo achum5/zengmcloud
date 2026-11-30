@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
@@ -13,12 +13,19 @@ import { bannerColors } from "../components/TeamBanner.tsx";
 import { usePlayerFace } from "../util/playerFaces.ts";
 import { PlayerPicture } from "../components/PlayerPicture.tsx";
 import { getCols } from "../../common/getCols.ts";
-import { DataTable } from "../components/DataTable/index.tsx";
+import {
+	DataTable,
+	type DataTableRow,
+} from "../components/DataTable/index.tsx";
+import { getResponsiveValue } from "../components/Dropdown.tsx";
+import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
+import { formatStatGameHigh } from "./PlayerStats.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type {
 	SeriesPlayer,
 	SeriesTeamTotals,
 } from "../../worker/views/playoffSeries.ts";
+import type { SeriesTable } from "../../worker/views/playoffSeriesTables.ts";
 
 // ONE PLAYOFF SERIES, as NBA.com and ESPN show one: the two teams and where
 // it stands across the top, then every game (the card and the recap the
@@ -79,13 +86,15 @@ const HeroTeam = ({
 			<Logo url={t.imgURL ?? t.imgURLSmall} size={64} />
 		</a>
 	);
+	// (Its city and name, too, a link to its page.)
 	const words = (
-		<div
+		<a
 			className={clsx(
 				"ps-team",
 				side === "home" ? "ps-team-home" : "ps-team-away",
 				{ out },
 			)}
+			href={rosterUrl(t, season)}
 		>
 			<div className="ps-team-seed">
 				No. {t.seed} · {helpers.formatRecord(t.record)}
@@ -98,7 +107,7 @@ const HeroTeam = ({
 			>
 				{t.name}
 			</div>
-		</div>
+		</a>
 	);
 	const wins = (
 		<div
@@ -324,9 +333,6 @@ const Leaders = ({
 	);
 };
 
-const pct = (made: number, att: number) =>
-	att > 0 ? ((100 * made) / att).toFixed(1) : "-";
-
 const TeamStats = ({
 	totals,
 	teams,
@@ -505,76 +511,125 @@ const PlayoffHistory = ({
 	);
 };
 
-const PlayerTables = ({
-	players,
-	teams,
+// Each table Player Stats has, on a menu over each team's.
+const STAT_TYPES = dropdownOptions.statTypesAdv.map((option) => ({
+	key: String(option.key),
+	label: getResponsiveValue(option.label, Infinity),
+}));
+
+const TeamTable = ({
+	t,
+	tables,
 	season,
-}: Pick<Props, "players" | "teams" | "season">) => {
+}: {
+	t: SeriesTeam;
+	tables: Record<string, SeriesTable>;
+	season: number;
+}) => {
+	const [statType, setStatType] = useState("perGame");
+	const table = tables[statType] ?? tables.perGame;
+	if (!table) {
+		return null;
+	}
+	const { stats, players } = table;
+
 	const cols = getCols([
 		"Name",
 		"Pos",
-		"stat:gp",
-		"stat:min",
-		"stat:pts",
-		"stat:trb",
-		"stat:ast",
-		"stat:stl",
-		"stat:blk",
-		"stat:tov",
-		"stat:fgp",
-		"stat:tpp",
-		"stat:ftp",
-		"stat:pm",
+		...stats.map(
+			(stat) => `stat:${stat.endsWith("Max") ? stat.replace("Max", "") : stat}`,
+		),
 	]);
-	const a = (p: SeriesPlayer, value: number) =>
-		helpers.roundStat(value / Math.max(1, p.gp), "pts");
+	if (statType === "shotLocations") {
+		cols.at(-7)!.title = "M";
+		cols.at(-6)!.title = "A";
+		cols.at(-5)!.title = "%";
+	}
+	// (Player Stats' leading columns are Name, Pos, Age, YOE and Team; here
+	// just the first two.)
+	const superCols = table.superCols?.map((col, i) =>
+		i === 0 ? { ...col, colspan: col.colspan - 3 } : col,
+	);
+
+	const rows: DataTableRow<"player">[] = players.map((p) => ({
+		key: p.pid,
+		metadata: {
+			type: "player",
+			pid: p.pid,
+			season,
+			playoffs: "playoffs",
+		},
+		data: [
+			wrappedPlayerNameLabels({
+				pid: p.pid,
+				injury: p.injury,
+				season,
+				defaultWatch: p.watch,
+				firstName: p.firstName,
+				lastName: p.lastName,
+			}),
+			p.pos,
+			...stats.map((stat) => formatStatGameHigh(p.stats, stat, statType)),
+		],
+	}));
+
+	// Minutes first, like the series' own table always was.
+	const minCol = stats.findIndex((stat) => stat === "min" || stat === "minMax");
+
+	return (
+		<section className="ps-players-team">
+			<div className="ps-players-head">
+				<h2 className="lh-section-title">
+					<a href={rosterUrl(t, season)}>
+						<Logo url={t.imgURLSmall ?? t.imgURL} size={24} /> {t.region}{" "}
+						{t.name}
+					</a>
+				</h2>
+				<select
+					className="form-select form-select-sm ps-stat-type"
+					aria-label="Stats"
+					value={statType}
+					onChange={(event) => {
+						setStatType(event.target.value);
+					}}
+				>
+					{STAT_TYPES.map((option) => (
+						<option key={option.key} value={option.key}>
+							{option.label}
+						</option>
+					))}
+				</select>
+			</div>
+			<DataTable
+				key={statType}
+				cols={cols}
+				defaultSort={[minCol >= 0 ? 2 + minCol : cols.length - 1, "desc"]}
+				defaultStickyCols={1}
+				name={`PlayoffSeries${statType}`}
+				rows={rows}
+				superCols={superCols}
+			/>
+		</section>
+	);
+};
+
+const PlayerTables = ({
+	playerTables,
+	teams,
+	season,
+}: Pick<Props, "playerTables" | "teams" | "season">) => {
+	// (Away first, as everywhere on the page.)
+	const sides = [
+		[teams[1], playerTables[1]],
+		[teams[0], playerTables[0]],
+	] as const;
 	return (
 		<div className="lh-o6 ps-players">
-			{[teams[1], teams[0]].map((t) => {
-				const rows = players
-					.filter((p) => p.tid === t.tid)
-					.sort((x, y) => y.min / y.gp - x.min / x.gp)
-					.map((p) => ({
-						key: p.pid,
-						data: [
-							wrappedPlayerNameLabels({
-								pid: p.pid,
-								season,
-								legacyName: p.name,
-							}),
-							p.pos,
-							p.gp,
-							a(p, p.min),
-							a(p, p.pts),
-							a(p, p.orb + p.drb),
-							a(p, p.ast),
-							a(p, p.stl),
-							a(p, p.blk),
-							a(p, p.tov),
-							pct(p.fg, p.fga),
-							pct(p.tp, p.tpa),
-							pct(p.ft, p.fta),
-							a(p, p.pm),
-						],
-					}));
-				return (
-					<section key={t.tid} className="ps-players-team">
-						<h2 className="lh-section-title">
-							<a href={rosterUrl(t, season)}>
-								<Logo url={t.imgURLSmall ?? t.imgURL} size={24} /> {t.region}{" "}
-								{t.name}
-							</a>
-						</h2>
-						<DataTable
-							cols={cols}
-							defaultSort={[3, "desc"]}
-							defaultStickyCols={1}
-							name="PlayoffSeriesPlayers"
-							rows={rows}
-						/>
-					</section>
-				);
-			})}
+			{sides.map(([t, tables]) =>
+				tables ? (
+					<TeamTable key={t.tid} t={t} tables={tables} season={season} />
+				) : null,
+			)}
 		</div>
 	);
 };
@@ -587,17 +642,50 @@ const PlayoffSeries = ({
 	numGamesToWin,
 	pastMeetings,
 	playedGames,
+	playerTables,
 	players,
 	season,
+	seriesKey,
 	seasonRecord,
+	seriesOptions,
 	teams,
 	totals,
 	upcoming,
 }: Props) => {
+	// Any series, any season: the season, then the series in it. (Another
+	// season keeps these two teams; the page goes to a series of theirs that
+	// year if they didn't meet.)
 	useTitleBar({
-		title: label,
+		title: "Series",
 		jumpTo: true,
 		jumpToSeason: season,
+		dropdown: {
+			fields: [
+				{
+					key: "season",
+					options: { type: "seasons" },
+					value: season,
+					// (Even in a league's first season.)
+					alwaysShow: true,
+				},
+				{
+					key: "series",
+					options: seriesOptions.map(({ key, label }) => ({ key, label })),
+					value: seriesKey,
+				},
+			],
+			urlOverride: (values) => {
+				const pick =
+					seriesOptions.find((option) => option.key === values.series) ??
+					seriesOptions.find((option) => option.key === seriesKey);
+				return [
+					"playoff_series",
+					values.season,
+					pick?.home ?? `${teams[0].abbrev}_${teams[0].tid}`,
+					pick?.away ?? `${teams[1].abbrev}_${teams[1].tid}`,
+				];
+			},
+		},
 	});
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
 	const nextDate = upcoming[0]?.date;
@@ -630,7 +718,7 @@ const PlayoffSeries = ({
 													game.note ? "daily-game-with-note" : "daily-game"
 												}
 											>
-												<GameCard game={game}>
+												<GameCard game={game} seriesLink={false}>
 													{game.note ? (
 														<GameNote
 															gid={game.gid}
@@ -673,9 +761,7 @@ const PlayoffSeries = ({
 					<PlayoffHistory pastMeetings={pastMeetings} teams={teams} />
 				</div>
 			</div>
-			{players.length > 0 ? (
-				<PlayerTables players={players} teams={teams} season={season} />
-			) : null}
+			<PlayerTables playerTables={playerTables} teams={teams} season={season} />
 		</>
 	);
 };

@@ -10,6 +10,8 @@ import {
 	Face,
 	Logo,
 	PhonePlayers,
+	SeriesTag,
+	seriesUrl,
 	Side,
 	useBrand,
 	type PhonePlayer,
@@ -22,7 +24,7 @@ import { spreadLine } from "./spreadLine.ts";
 // its score, its record, with its overall beside it; each end, and its words,
 // a link to that team's page. Between them, the line (under its network, if
 // it's on one); hung from the top, a playoff game's number and its series
-// going in; hung from the foot, watch it or sim it; beside it all (on a
+// going in (a link to the series' page); hung from the foot, watch it or sim it; beside it all (on a
 // phone, under it), each team's best player.
 
 export type UpcomingCardTeam = {
@@ -286,9 +288,14 @@ export const UpcomingCard = ({
 						{/* Its number and the series, on a tag hung from the top over
 						the seam, as on a played game's card. */}
 						{series ? (
-							<div className="lh-gc-series">
-								{series[1] ? `${series[0]} · ${series[1]}` : series[0]}
-							</div>
+							<SeriesTag
+								text={series[1] ? `${series[0]} · ${series[1]}` : series[0]}
+								href={seriesUrl(
+									season,
+									{ tid: home.tid, abbrev: homeBrand.abbrev },
+									{ tid: away.tid, abbrev: awayBrand.abbrev },
+								)}
+							/>
 						) : null}
 						<div className={clsx("lh-gc-mid", !heading && "lh-gc-mid-lines")}>
 							{heading ? (

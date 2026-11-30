@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 736,
+		date: "2026-11-30",
+		text: "Playoff series: tap the series tag on any playoff game card (\"Game 3 · Series tied 1-1\") to open that series. On the series page, pick any season and any series from the menus at the top, tap either team's name to go to its page, and switch each team's player table between Per Game, Per 36, Totals, Shot Locations and Feats, Advanced and Game Highs, the same tables Player Stats has.",
+	},
+	{
 		n: 735,
 		date: "2026-11-30",
 		text: "3D game: leaving the page while a game is still loading no longer makes it load its last quarter again the simpler way when you come back. With 3D Frame Rate on, the Test button now checks each part of the picture in turn, and the copied log says what the camera was on when frames dropped.",

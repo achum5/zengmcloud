@@ -9,6 +9,7 @@ import { betterSeedHome } from "../../common/sportsbookOdds.ts";
 import { getAutoRecapsForGids } from "../util/getDayGamesForRecap.ts";
 import getWinner from "../../common/getWinner.ts";
 import type { Game, PlayoffSeries } from "../../common/types.ts";
+import { seriesPlayerTables } from "./playoffSeriesTables.ts";
 
 // ONE PLAYOFF SERIES (#/playoff_series/<season>/<team>/<opp>): the two teams,
 // where it stands, every game with its recap, the games still to come, who
@@ -45,6 +46,28 @@ export const findSeries = (
 				tids.includes(b)
 			) {
 				return { round, matchup };
+			}
+		}
+	}
+	return undefined;
+};
+
+// A team's last series that season (undefined: any team's, so the last
+// round's) - one with both teams set.
+const lastSeriesOf = (
+	series: PlayoffSeries["series"],
+	tid: number | undefined,
+) => {
+	for (let round = series.length - 1; round >= 0; round--) {
+		for (const matchup of series[round] ?? []) {
+			if (
+				matchup.away &&
+				!matchup.away.pendingPlayIn &&
+				(tid === undefined ||
+					matchup.home.tid === tid ||
+					matchup.away.tid === tid)
+			) {
+				return matchup;
 			}
 		}
 	}
@@ -155,7 +178,24 @@ export default defineView({
 		}
 		const found = findSeries(series, tid, opp);
 		if (!found) {
-			return { errorMessage: "These two teams didn't meet in the playoffs." };
+			// (Another season, from the menu: the first team's last series that
+			// year, else the other's, else the last round's.)
+			const other =
+				lastSeriesOf(series, tid) ??
+				lastSeriesOf(series, opp) ??
+				lastSeriesOf(series, undefined);
+			if (!other) {
+				return { errorMessage: "No playoff series that season." };
+			}
+			const [h, a] = [other.home, other.away!];
+			return {
+				redirectUrl: helpers.leagueUrl([
+					"playoff_series",
+					season,
+					`${(await branding(h.tid, season)).abbrev}_${h.tid}`,
+					`${(await branding(a.tid, season)).abbrev}_${a.tid}`,
+				]),
+			};
 		}
 		const { round } = found;
 		const matchup: Matchup = found.matchup;
@@ -192,6 +232,30 @@ export default defineView({
 			await teamOf(home, augmented.home),
 			await teamOf(away, augmented.away!),
 		] as const;
+
+		// Every series that season, for the menu: "No. 4 Hornets vs No. 5
+		// Magic", first round first.
+		const seriesOptions: {
+			key: string;
+			label: string;
+			home: string;
+			away: string;
+		}[] = [];
+		for (const matchups of series) {
+			for (const m of matchups) {
+				if (!m.away || m.away.pendingPlayIn) {
+					continue;
+				}
+				const hb = await branding(m.home.tid, season);
+				const ab = await branding(m.away.tid, season);
+				seriesOptions.push({
+					key: `${m.home.tid}-${m.away.tid}`,
+					label: `No. ${m.home.seed} ${hb.name} vs No. ${m.away.seed} ${ab.name}`,
+					home: `${hb.abbrev}_${m.home.tid}`,
+					away: `${ab.abbrev}_${m.away.tid}`,
+				});
+			}
+		}
 
 		const label = await roundLabel(
 			season,
@@ -250,6 +314,20 @@ export default defineView({
 				});
 			}
 		}
+
+		// Each team's players in every table Player Stats has.
+		const playerTables = await Promise.all(
+			[home, away].map((t) =>
+				seriesPlayerTables({
+					tid: t.tid,
+					oppTid: t === home ? away.tid : home.tid,
+					round,
+					// (No gids kept: a league from before series kept them.)
+					gids: matchup.gids ? gids : undefined,
+					seasonNum: season,
+				}),
+			),
+		);
 
 		// Everybody's lines, added up over the games played.
 		const players = new Map<number, SeriesPlayer>();
@@ -401,6 +479,9 @@ export default defineView({
 			meetings,
 			seasonRecord,
 			pastMeetings,
+			seriesKey: `${home.tid}-${away.tid}`,
+			seriesOptions,
+			playerTables,
 			userTids: g.get("userTids"),
 		};
 	},

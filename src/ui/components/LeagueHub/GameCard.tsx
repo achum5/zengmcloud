@@ -15,8 +15,8 @@ import { spreadLine } from "./spreadLine.ts";
 
 // A NIGHT'S GAME IN THE HUB, as NBA.com's scoreboard shows one: a card with
 // each team's colors at its end, its city, name and score, "Final" (under
-// its network, if it was on one) and the series between them, linked to the
-// box score, with the game's recap line under it; beside both, each team's
+// its network, if it was on one) and the series between them (linked to
+// its page), the card linked to the box score, with the game's recap line under it; beside both, each team's
 // two best lines of the night (on a phone, each team's top game score under
 // the card instead).
 
@@ -378,13 +378,40 @@ const TeamWords = ({
 	);
 };
 
+// A series' own page, by its two teams.
+export const seriesUrl = (
+	season: number,
+	a: { tid: number; abbrev: string },
+	b: { tid: number; abbrev: string },
+) =>
+	helpers.leagueUrl([
+		"playoff_series",
+		season,
+		`${a.abbrev}_${a.tid}`,
+		`${b.abbrev}_${b.tid}`,
+	]);
+
+// The series, on a tag hung from the top of the card over the seam: a link
+// to its page, where there is one.
+export const SeriesTag = ({ text, href }: { text: string; href?: string }) =>
+	href ? (
+		<a className="lh-gc-series" href={href} title="Series">
+			{text}
+		</a>
+	) : (
+		<div className="lh-gc-series">{text}</div>
+	);
+
 export const GameCard = ({
 	game,
 	children,
+	seriesLink = true,
 }: {
 	game: GameCardGame;
 	// The recap line, under the card.
 	children?: ReactNode;
+	// (Not on the series' own page.)
+	seriesLink?: boolean;
 }) => {
 	const { season: currentSeason } = useLocal(["season"]);
 	const season = game.season ?? currentSeason;
@@ -417,13 +444,22 @@ export const GameCard = ({
 		<div className="lh-gc">
 			<div className="lh-gc-row">
 				<div className="lh-gc-main">
-					<a
-						className={clsx("lh-gc-card", series && "lh-gc-has-series")}
+					<div
+						className={clsx(
+							"lh-gc-card",
+							"lh-gc-played",
+							series && "lh-gc-has-series",
+						)}
 						style={halves}
-						href={boxScore}
-						title="Box score"
-						aria-label={`${awayBrand.region} ${awayBrand.name} ${away.pts}, ${homeBrand.region} ${homeBrand.name} ${home.pts}, box score`}
 					>
+						{/* The whole card the box score's link (a cover, so the
+						series' tag can be a link of its own). */}
+						<a
+							className="lh-gc-cover"
+							href={boxScore}
+							title="Box score"
+							aria-label={`${awayBrand.region} ${awayBrand.name} ${away.pts}, ${homeBrand.region} ${homeBrand.name} ${home.pts}, box score`}
+						/>
 						<Side
 							t={away}
 							side="away"
@@ -433,9 +469,18 @@ export const GameCard = ({
 						<TeamWords t={away} side="away" lost={winner === 0} />
 						{/* The series, on a tag hung from the top over the seam. */}
 						{series ? (
-							<div className="lh-gc-series">
-								{series[1] ? `${series[0]} · ${series[1]}` : series[0]}
-							</div>
+							<SeriesTag
+								text={series[1] ? `${series[0]} · ${series[1]}` : series[0]}
+								href={
+									seriesLink
+										? seriesUrl(
+												season,
+												{ tid: home.tid, abbrev: homeBrand.abbrev },
+												{ tid: away.tid, abbrev: awayBrand.abbrev },
+											)
+										: undefined
+								}
+							/>
 						) : null}
 						<div className="lh-gc-mid">
 							{game.national ? (
@@ -457,7 +502,7 @@ export const GameCard = ({
 							colors={colors?.[home.tid]}
 							logo={homeBrand.logo}
 						/>
-					</a>
+					</div>
 					<PhonePlayers
 						away={topGameScore(away.players)}
 						home={topGameScore(home.players)}

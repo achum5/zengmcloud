@@ -22,6 +22,9 @@ export type TitleBarDropdownField<Key extends string = string> = {
 
 	// Next/previous buttons next to the dropdown. Teams default to "forward", seasons default to "reverse" because they are listed newest first, and anything else defaults to no buttons.
 	buttons?: DropdownButtons;
+
+	// Shown even with only one option (otherwise there is nothing to pick, so it's left out).
+	alwaysShow?: boolean;
 };
 
 export type TitleBarDropdown = {
@@ -66,11 +69,13 @@ const getResponsiveValue2 = (val: DropdownLabel) => {
 const SUPPORTS_FIELD_SIZING_CONTENT = CSS.supports("field-sizing", "content");
 
 const Select = ({
+	alwaysShow,
 	buttons,
 	handleChange,
 	options,
 	value,
 }: {
+	alwaysShow?: boolean;
 	buttons: DropdownButtons | undefined;
 	handleChange: (option: DropdownOption) => void;
 	options: DropdownOption[];
@@ -148,13 +153,13 @@ const Select = ({
 			}
 		: undefined;
 
-	if (options.length <= 1) {
+	if (options.length === 0 || (options.length === 1 && !alwaysShow)) {
 		return null;
 	}
 
 	return (
 		<div className="d-flex dropdown-select-wrapper">
-			{buttons ? (
+			{buttons && options.length > 1 ? (
 				<NextPrevButtons
 					currentItem={currentOption}
 					items={options}
@@ -212,6 +217,7 @@ export const Dropdown = ({ dropdown }: { dropdown: TitleBarDropdown }) => {
 				return (
 					<Select
 						key={field.key}
+						alwaysShow={field.alwaysShow}
 						buttons={getButtons(field)}
 						handleChange={(option) => handleChange(i, option)}
 						options={fieldOptions[i]!}

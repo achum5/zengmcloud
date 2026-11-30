@@ -112,6 +112,24 @@
 	color: var(--ps-h-fg);
 	text-align: right;
 }
+// (Each team's words a link to its page, in its colors hovered or not: the
+// name underlined when they or its logo are hovered or tapped.)
+.ps-hero {
+	a.ps-team {
+		text-decoration: none;
+	}
+	a.ps-team-away {
+		color: var(--ps-a-fg);
+	}
+	a.ps-team-home {
+		color: var(--ps-h-fg);
+	}
+	a.ps-team:hover .ps-team-name,
+	&:has(a.ps-cap-away:hover) .ps-team-away .ps-team-name,
+	&:has(a.ps-cap-home:hover) .ps-team-home .ps-team-name {
+		text-decoration: underline;
+	}
+}
 .ps-team-seed {
 	font-size: 0.75rem;
 	font-weight: 700;
@@ -401,6 +419,22 @@
 }
 .ps-players-team + .ps-players-team {
 	margin-top: 1.25rem;
+}
+// The team's name, and the menu of tables beside it.
+.ps-players-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.4rem 1rem;
+	margin-bottom: 0.5rem;
+	.lh-section-title {
+		margin-bottom: 0;
+	}
+}
+.ps-stat-type {
+	width: auto;
+	padding-right: 2.5rem;
 }
 
 // ON A PHONE: the ends narrower, each side's city and name over the games

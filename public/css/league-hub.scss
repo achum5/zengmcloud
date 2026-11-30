@@ -697,10 +697,15 @@
 		z-index: 1;
 	}
 }
-// (A played game's card is one link, to its box score.)
-a.lh-gc-card:hover {
+// (A played game's card is one link, to its box score: a cover over all of
+// it but the series' tag.)
+.lh-gc-card > .lh-gc-cover {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+}
+.lh-gc-played:has(> .lh-gc-cover:hover) {
 	filter: brightness(1.06);
-	text-decoration: none;
 }
 .lh-gc-side {
 	position: relative;
@@ -860,6 +865,20 @@ a.lh-gc-card:hover {
 	white-space: nowrap;
 	background: rgb(16 18 22 / 0.72);
 	border-radius: 0 0 0.4rem 0.4rem;
+	z-index: 3;
+}
+// (A link to the series' page: a little lighter hovered or tapped.)
+.lh-gc-card > a.lh-gc-series {
+	text-decoration: none;
+	&:hover,
+	&:focus-visible {
+		color: #fff;
+		text-decoration: none;
+		background-image: linear-gradient(
+			rgb(255 255 255 / 0.16),
+			rgb(255 255 255 / 0.16)
+		);
+	}
 }
 .lh-gc-leaders {
 	display: none;
