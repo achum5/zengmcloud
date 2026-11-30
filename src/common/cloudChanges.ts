@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 791,
+		date: "2026-11-30",
+		text: "Smart CPU's Draft Trades (still off by default): drafts with it on take about half as long. Before each pick the CPU teams now shop only that draft's picks and the players just taken, and each team values the pick on the clock as the player it would take there.",
+	},
+	{
 		n: 790,
 		date: "2026-11-30",
 		text: "Trading cards no longer show a player's ratings (OVR, POT or the rating boxes) in a league that shows only the tens digit of ratings.",
