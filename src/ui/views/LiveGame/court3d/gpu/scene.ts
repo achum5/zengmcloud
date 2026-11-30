@@ -558,6 +558,7 @@ export const prepGpu = (
 		const look = bowlLookOf(f);
 		const bowl =
 			look !== undefined &&
+			cut !== "bowl" &&
 			paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
 		if (!bowl) {
 			gl.viewport(0, 0, W, H);

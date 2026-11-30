@@ -29,6 +29,9 @@ export type Meter = {
 	shownAt: number;
 	loggedAt: number;
 	slow: { n: number; gap: number; text: string; at: number };
+	// Since the log's last line: frames, and what the picture was on in
+	// each (see Court3D's shotName).
+	since: { from: number; n: number; shots: Map<string, number> };
 };
 export const makeMeter = (): Meter => ({
 	at: [],
@@ -37,7 +40,22 @@ export const makeMeter = (): Meter => ({
 	shownAt: 0,
 	loggedAt: 0,
 	slow: { n: 0, gap: 0, text: "", at: 0 },
+	since: { from: -1, n: 0, shots: new Map() },
 });
+// The frames since the log's last line, a second, and what share of them
+// each shot took (a shot under a tenth of them left unsaid).
+const sinceText = (m: Meter, now: number): string | undefined => {
+	const { since } = m;
+	const secs = (now - since.from) / 1000;
+	if (since.from < 0 || secs < 1 || awayIn(since.from, now)) {
+		return undefined;
+	}
+	const shots = [...since.shots]
+		.filter(([, k]) => k >= since.n / 10)
+		.sort((a, b) => b[1] - a[1])
+		.map(([name, k]) => `${name} ${Math.round((k / since.n) * 100)}%`);
+	return `${Math.round(secs)} s: ${Math.round(since.n / secs)} fps${shots.length > 0 ? ` (${shots.join(", ")})` : ""}`;
+};
 const slowOut = (m: Meter, now: number) => {
 	const { slow } = m;
 	if (slow.n > 0 && now - slow.at >= SLOW_EVERY_MS) {
@@ -66,6 +84,7 @@ export const meterTick = (
 		sheet,
 		card,
 		where,
+		shot,
 	}: {
 		gpu: boolean | undefined;
 		fps: number;
@@ -77,6 +96,8 @@ export const meterTick = (
 		card?: Record<string, number>;
 		// Where in the game the picture is, for the log.
 		where?: string;
+		// What the picture is on: the play, a huddle, a replay...
+		shot?: string;
 	},
 ) => {
 	// (And the page's own drawing since the frame before - see renderTime.ts.)
@@ -96,6 +117,12 @@ export const meterTick = (
 		}
 	}
 	slowOut(m, now);
+	if (m.since.from < 0) {
+		m.since.from = now;
+	}
+	m.since.n += 1;
+	const named = shot ?? "play";
+	m.since.shots.set(named, (m.since.shots.get(named) ?? 0) + 1);
 	m.at.push(now);
 	m.work.push(workMs);
 	m.parts.push(parts);
@@ -154,7 +181,11 @@ export const meterTick = (
 	}
 	if (now - m.loggedAt >= LOG_EVERY_MS) {
 		m.loggedAt = now;
-		logLine(`${where ? `${where} · ` : ""}${text}`);
+		const since = sinceText(m, now);
+		logLine(
+			`${where ? `${where} · ` : ""}${text}${since ? ` · ${since}` : ""}`,
+		);
+		m.since = { from: now, n: 0, shots: new Map() };
 	}
 };
 

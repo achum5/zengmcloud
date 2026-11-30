@@ -17,6 +17,33 @@ import { setStagingTick } from "./stagingTick.ts";
 const QUIET_MS = 40_000;
 const QUIET_FIRST_MS = 240_000;
 
+// THE PAGE AWAY (another app, the phone locked): a phone holds the page and
+// its workers meanwhile, so a worker's silence over it says nothing - and a
+// timer due meanwhile fires as the page comes back, before the worker has
+// had a moment to say anything. (A game staging fine was taken for put down
+// after the page was away two minutes, and its last quarter staged again
+// the plain way.) So silence over a time the page was away, or a timer that
+// fired well after it was due (the page held without being hidden), is not
+// taken for put down: the worker is given its time again from now.
+const LATE_MS = 5000;
+let backAt = -Infinity;
+let watching = false;
+const watchAway = () => {
+	if (watching || typeof document === "undefined") {
+		return;
+	}
+	watching = true;
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "visible") {
+			backAt = Date.now();
+		}
+	});
+};
+const heldSince = (from: number, ms: number): boolean =>
+	(typeof document !== "undefined" && document.visibilityState === "hidden") ||
+	backAt >= from ||
+	Date.now() - from > ms + LATE_MS;
+
 type Waiting<I, T> = {
 	input: I;
 	resolve: (tl: T | Promise<T>) => void;
@@ -51,8 +78,14 @@ export const makeStager = <I, T>({
 	const listen = (ms: number) => {
 		hush();
 		if (waiting.size > 0) {
+			watchAway();
+			const from = Date.now();
 			quiet = setTimeout(() => {
 				quiet = undefined;
+				if (heldSince(from, ms)) {
+					listen(QUIET_MS);
+					return;
+				}
 				lost();
 			}, ms);
 		}

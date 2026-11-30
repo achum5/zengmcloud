@@ -1,18 +1,18 @@
 // THE CARD PUT TO THE TEST, a tap on the Test button under the frame rate
-// away (see Court3D.tsx): the picture drawn a few seconds each way, the frames not
-// waited for - the page's work on each in the frame itself, worked out
-// ahead just after the frame before (see Court3D.tsx); and so, every man
-// made ready every frame (none of them every few - see scene.ts readied),
-// none of them made ready again at all, without the page's sheet and what
-// is drawn over it - and the page's time in each frame (the middle one of
-// each way) and frames a second told. What holds the frames back, on the
-// device in hand. (The other ways - each frame waited for, ahead in the
-// frame itself once what the card is to draw is sent on its way, without
-// the men, at a quarter of the pixels, the men each a coarser body, the
-// page kept busy a few ms in each frame or just after it, without the
-// men's shadows, their reflections, their edges, with plain paint on them,
-// each man's whole body, the page drawing the baskets as it did - there for
-// when they are wanted again.)
+// away (see Court3D.tsx): the picture drawn a few seconds each way, the
+// frames not waited for and the page's work on each worked out ahead, as
+// in a game - as it is, then each part of what the card draws left out in
+// turn (the stands, the men's reflections, their shadows, their edges, the
+// men themselves, three pixels in four), then as it is again - and the
+// page's time in each frame (the middle one of each way), frames a second
+// and the shot it was mostly on told. Whatever is left out and brings the
+// frames back up is what holds them back, on the device in hand, on that
+// shot. (The other ways - each frame waited for, ahead in the frame itself
+// once what the card is to draw is sent on its way, the men each a coarser
+// body, the page kept busy a few ms in each frame or just after it, plain
+// paint on the men, each man's whole body, every man made ready every
+// frame or none again at all, without the page's sheet or with it drawn
+// as it was - there for when they are wanted again.)
 
 import { logLine } from "../runLog.ts";
 
@@ -29,7 +29,8 @@ export type BenchCut =
 	| "oldSheet"
 	| "coarse"
 	| "every"
-	| "held";
+	| "held"
+	| "bowl";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -43,34 +44,46 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 export const BENCH_STEPS: readonly BenchStep[] = [
-	{ name: "unwaited", free: true },
-	{ name: "ahead", free: true, ahead: true },
-	{ name: "ahead, all men each frame", free: true, ahead: true, cut: "every" },
-	{ name: "ahead, men held", free: true, ahead: true, cut: "held" },
-	{ name: "ahead, no sheet", free: true, ahead: true, cut: "sheet" },
-	{ name: "ahead", free: true, ahead: true },
+	{ name: "as is", free: true, ahead: true },
+	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
+	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
+	{ name: "no shadows", free: true, ahead: true, cut: "casts" },
+	{ name: "no outlines", free: true, ahead: true, cut: "edges" },
+	{ name: "no men", free: true, ahead: true, cut: "men" },
+	{ name: "quarter pixels", free: true, ahead: true, cut: "pixels" },
+	{ name: "as is", free: true, ahead: true },
 ];
 // (Each way so long, ms, the first of it let go by.)
-const STEP_MS = 3000;
+const STEP_MS = 2500;
 const SETTLE_MS = 600;
 
 type Bench = {
 	// The way it is drawn now (-1: not testing).
 	step: number;
 	from: number;
-	// Each way's: the card's time on each frame, and when each was.
+	// Each way's: the time on each frame, when each was, and the shots it
+	// was on (see Court3D's shotName).
 	ms: number[][];
 	at: number[][];
+	shots: Map<string, number>[];
 	// What it came to.
 	result: string;
 };
-export const bench: Bench = { step: -1, from: 0, ms: [], at: [], result: "" };
+export const bench: Bench = {
+	step: -1,
+	from: 0,
+	ms: [],
+	at: [],
+	shots: [],
+	result: "",
+};
 
 export const benchStart = (now: number) => {
 	bench.step = 0;
 	bench.from = now;
 	bench.ms = BENCH_STEPS.map(() => []);
 	bench.at = BENCH_STEPS.map(() => []);
+	bench.shots = BENCH_STEPS.map(() => new Map());
 	bench.result = "";
 };
 export const benchOn = (): boolean => bench.step >= 0;
@@ -89,14 +102,22 @@ const middle = (xs: readonly number[]) => {
 	const s = [...xs].sort((a, b) => a - b);
 	return s.length === 0 ? 0 : s[Math.floor(s.length / 2)]!;
 };
-// A frame drawn the way it is now, the card `ms` over all of it.
-export const benchTick = (now: number, ms: number) => {
+// The shot a way was mostly on.
+const mostly = (shots: Map<string, number> | undefined) =>
+	[...(shots ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
+// A frame drawn the way it is now, `ms` over all of it (the page's, the
+// frames not waited for; the card's, waited for), on `shot`.
+export const benchTick = (now: number, ms: number, shot?: string) => {
 	if (bench.step < 0) {
 		return;
 	}
 	if (now - bench.from > SETTLE_MS) {
 		bench.ms[bench.step]!.push(ms);
 		bench.at[bench.step]!.push(now);
+		if (shot) {
+			const shots = bench.shots[bench.step]!;
+			shots.set(shot, (shots.get(shot) ?? 0) + 1);
+		}
 	}
 	if (now - bench.from < STEP_MS) {
 		return;
@@ -111,14 +132,15 @@ export const benchTick = (now: number, ms: number) => {
 		const at = bench.at[i]!;
 		const fps =
 			at.length > 1 ? (at.length - 1) / ((at.at(-1)! - at[0]!) / 1000) : 0;
-		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}`;
+		const shot = mostly(bench.shots[i]);
+		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${shot ? ` (${shot})` : ""}`;
 	}).join(" · ");
-	logLine(`test (card ms/fps): ${bench.result}`);
+	logLine(`test (page ms/fps): ${bench.result}`);
 };
 // For the meter: what it is doing, or what it came to.
 export const benchText = (): string =>
 	bench.step >= 0
 		? `TEST ${bench.step + 1}/${BENCH_STEPS.length}: ${BENCH_STEPS[bench.step]!.name}`
 		: bench.result
-			? `test (card ms/fps): ${bench.result}`
+			? `test (page ms/fps): ${bench.result}`
 			: "";

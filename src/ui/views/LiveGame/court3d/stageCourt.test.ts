@@ -278,4 +278,41 @@ describe("3D: a staging worker gone quiet", () => {
 		await vi.advanceTimersByTimeAsync(50_000);
 		assert.include(failed, "worker died");
 	});
+
+	test("quiet while the page was away: given its time again, not put down", async () => {
+		const { made, stage } = stagerOf();
+		const a = stage(1);
+		let failed = "";
+		a.catch((error: unknown) => {
+			failed = String(error);
+		});
+		await vi.advanceTimersByTimeAsync(1);
+		made[0]!.alive();
+		// (The phone held the page two minutes: the clock moved on, the
+		// timer due meanwhile fires as it comes back.)
+		vi.setSystemTime(Date.now() + 112_000);
+		await vi.advanceTimersByTimeAsync(41_000);
+		assert.strictEqual(failed, "");
+		assert.isFalse(made[0]!.terminated);
+		made[0]!.alive();
+		made[0]!.answer();
+		assert.strictEqual(await a, 10);
+	});
+
+	test("still quiet after the page came back: put down", async () => {
+		const { made, stage } = stagerOf();
+		const a = stage(1);
+		let failed = "";
+		a.catch((error: unknown) => {
+			failed = String(error);
+		});
+		await vi.advanceTimersByTimeAsync(1);
+		made[0]!.alive();
+		vi.setSystemTime(Date.now() + 112_000);
+		await vi.advanceTimersByTimeAsync(41_000);
+		assert.strictEqual(failed, "");
+		await vi.advanceTimersByTimeAsync(41_000);
+		assert.include(failed, "worker died");
+		assert.isTrue(made[0]!.terminated);
+	});
 });

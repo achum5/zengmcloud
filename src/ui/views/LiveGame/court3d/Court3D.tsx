@@ -207,6 +207,7 @@ import { renderBegins, renderEnds } from "./renderTime.ts";
 import {
 	aimFor,
 	arenaAim,
+	arenaKindAt,
 	closeUpAim,
 	crowdAt,
 	drawFrame,
@@ -2033,6 +2034,19 @@ const Court3D = ({
 				: staging && p.authored
 					? p.authored.aim(s.t, p.narrow, moment)
 					: (arenaView ?? closeView ?? introAim(tl, moment, p.narrow));
+			// (What the picture is on, for the log - the game's own picture
+			// unsaid.)
+			const shotName = staging
+				? undefined
+				: replay
+					? "replay"
+					: arenaView
+						? arenaKindAt(tl, s.t)
+						: closeView
+							? "close-up"
+							: view
+								? "lineups"
+								: undefined;
 			// (The timeline's time: a scene of its own keeps its own clock -
 			// see pregameShow's.)
 			const tNow = staging && p.authored ? moment.t : s.t;
@@ -2356,7 +2370,7 @@ const Court3D = ({
 				// (The page's work in the frame itself.)
 				const work = done - (early ? from : began) - (card?.waited ?? 0);
 				if (benchStep()?.free) {
-					benchTick(shownAt, work);
+					benchTick(shownAt, work, staging ? "pregame" : (shotName ?? "play"));
 				}
 				if (meter) {
 					const game = drawStart - began;
@@ -2386,7 +2400,8 @@ const Court3D = ({
 							card: card?.card,
 							where: staging
 								? "pregame"
-								: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s`,
+								: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`,
+							shot: staging ? "pregame" : shotName,
 						},
 					);
 				}

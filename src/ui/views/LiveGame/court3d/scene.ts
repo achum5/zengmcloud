@@ -3361,6 +3361,22 @@ export const arenaAim = (
 	};
 };
 
+// What the look round the building at t is, for the log (see runLog.ts):
+// in close on a huddle, the whole building from up high, or up at the crowd.
+export const arenaKindAt = (
+	tl: CourtTimeline,
+	t: number,
+): "huddle" | "building" | "crowd" | undefined => {
+	const s = arenaShotAt(tl, t);
+	if (!s) {
+		return undefined;
+	}
+	if (s.kind !== "wide") {
+		return "crowd";
+	}
+	return huddleOf(tl, s.t0) === undefined ? "building" : "huddle";
+};
+
 // The huddle to go in close on for a look at t0, if it is one over a
 // timeout: the side the ball goes back to (see the whistle that stopped
 // play) - as often as not the one that called it.
