@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 739,
+		date: "2026-11-30",
+		text: "While a game is being watched live, injured players now show the days they had at tip-off, which is the number the game used to decide who plays through an injury. Before, the roster and other pages already showed the days left after that night, so a player sitting out could look like he was inside your Play Through Injuries setting when he wasn't.",
+	},
+	{
 		n: 738,
 		date: "2026-11-30",
 		text: "On iPhone, tapping Update and refresh in the installed app now opens the new version the way reopening the app does, so you no longer need to swipe the app closed afterward. The menu bar along the bottom of the live game, box scores and team pages stays at the bottom of the screen instead of floating partway up.",

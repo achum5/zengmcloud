@@ -308,6 +308,91 @@ describe("player", () => {
 		});
 	});
 
+	// Held out of a playoff game on 16 days (his team's setting 14): the night
+	// is counted down as it's played, through two dates with no games to the
+	// next night, so he's stored at 13 while the game is still on.
+	const heldOut = () =>
+		game(
+			300,
+			95,
+			team(0, 110, [
+				box(8, {
+					gp: 0,
+					min: 0,
+					injury: {
+						type: "Sore Foot",
+						gamesRemaining: 7,
+						daysRemaining: 16,
+						gamesOut: { n: 6 },
+					},
+				}),
+			]),
+			team(1, 100, []),
+			{ playoffs: true },
+		);
+	const kp = (injury: Record<string, unknown>) => ({
+		pid: 8,
+		tid: 0,
+		injury,
+		injuries: [{ season: SEASON, games: 9, type: "Sore Foot" }],
+		ratings: [{ season: SEASON, ovr: 60 }],
+		stats: [{ pid: 8, season: SEASON, tid: 0, playoffs: true, gp: 3 }],
+	});
+
+	test("an injury he had going in: the days it had at tip-off", () => {
+		const live = heldOut();
+		const out = shown([live], [live]).player(
+			kp({
+				type: "Sore Foot",
+				gamesRemaining: 6,
+				daysRemaining: 13,
+				gamesOut: { n: 5 },
+				score: 3,
+			}) as any,
+		) as any;
+		assert.deepStrictEqual(out.injury, {
+			type: "Sore Foot",
+			gamesRemaining: 7,
+			daysRemaining: 16,
+			gamesOut: { n: 6 },
+			score: 3,
+		});
+		// Healed by the countdown: still hurt till it's over.
+		const healed = shown([live], [live]).player(
+			kp({ type: "Healthy", gamesRemaining: 0 }) as any,
+		) as any;
+		assert.strictEqual(healed.injury.daysRemaining, 16);
+	});
+
+	test("a day played since: his injury as stored", () => {
+		const live = heldOut();
+		const later = game(301, 96, team(2, 90, []), team(3, 95, []), {
+			playoffs: true,
+		});
+		const stored = {
+			type: "Sore Foot",
+			gamesRemaining: 6,
+			daysRemaining: 12,
+		};
+		const out = shown([live], [live, later]).player(kp(stored) as any) as any;
+		assert.deepStrictEqual(out.injury, stored);
+	});
+
+	test("hurt again playing through: the days he had going in", () => {
+		const g = structuredClone(liveGame) as any;
+		g.teams[0].players[0].injuryAtStart = {
+			type: "Sore Back",
+			gamesRemaining: 2,
+			daysRemaining: 5,
+		};
+		const out = shown([g]).player(player() as any) as any;
+		assert.deepStrictEqual(out.injury, {
+			type: "Sore Back",
+			gamesRemaining: 2,
+			daysRemaining: 5,
+		});
+	});
+
 	test("the ratings the injury cost him come back", () => {
 		const p = player({
 			ratings: [

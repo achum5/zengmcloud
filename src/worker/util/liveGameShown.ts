@@ -142,6 +142,36 @@ const lastTenAndStreak = (
 	return { lastTen: results.slice(0, 10), streak };
 };
 
+// What a box score line says he had going into the game: the injury he
+// played or sat out with (on the NBA calendar with the days it had left then),
+// or for one picked up in it, what he had before (injuryAtStart, if he was
+// playing through one). Undefined for a line without one (old box scores).
+export const tipOffInjury = (box: Box): PlayerInjury | undefined => {
+	const injury = box.injury as
+		| (PlayerInjury & { newThisGame?: boolean })
+		| undefined;
+	if (!injury || typeof injury.gamesRemaining !== "number") {
+		return;
+	}
+	const going: PlayerInjury | undefined = injury.newThisGame
+		? box.injuryAtStart
+		: injury;
+	if (!going || !(going.gamesRemaining > 0)) {
+		return { type: "Healthy", gamesRemaining: 0 };
+	}
+	const out: PlayerInjury = {
+		type: going.type,
+		gamesRemaining: going.gamesRemaining,
+	};
+	if (going.daysRemaining !== undefined) {
+		out.daysRemaining = going.daysRemaining;
+	}
+	if (going.gamesOut !== undefined) {
+		out.gamesOut = { ...going.gamesOut };
+	}
+	return out;
+};
+
 // Where each hidden playoff game sits: its round, or a play-in game.
 export const playoffPlaceOf = (
 	gid: number,
@@ -391,6 +421,39 @@ export const buildLiveShown = ({
 		return out as typeof ts;
 	};
 
+	// The season's last day with games.
+	let lastDay: number | undefined;
+	const getLastDay = () => {
+		if (lastDay === undefined) {
+			lastDay = -Infinity;
+			for (const game of getSeasonGames()) {
+				if (typeof game.day === "number" && game.day > lastDay) {
+					lastDay = game.day;
+				}
+			}
+		}
+		return lastDay;
+	};
+
+	// A player's injury going into his hidden game (see tipOffInjury), if no
+	// day has been played after it: otherwise his stored injury has later
+	// days' countdowns in it too, which aren't for this to take back out.
+	const injuryAtTipOff = (sides: readonly { game: Game; box: Box }[]) => {
+		let first: { game: Game; box: Box } | undefined;
+		for (const side of sides) {
+			if (typeof side.game.day !== "number") {
+				return;
+			}
+			if (!first || side.game.day < first.game.day!) {
+				first = side;
+			}
+		}
+		if (!first || first.game.day! < getLastDay()) {
+			return;
+		}
+		return tipOffInjury(first.box);
+	};
+
 	const player: LiveShown["player"] = (p) => {
 		const sides = playerSides.get(p.pid);
 		if (!sides) {
@@ -455,6 +518,25 @@ export const buildLiveShown = ({
 		}
 		out.stats = stats;
 
+		// His injury as it stood at tip-off, while nothing has been played since:
+		// that night's countdown has already run (on the NBA calendar through
+		// any dates with no games to the next night), so the stored days are
+		// fewer than the days the game went by - a player held out on 16 days
+		// read 13 while that game was still on.
+		const tipOff = injuryAtTipOff(sides);
+		if (tipOff) {
+			const now = out.injury as PlayerInjury | undefined;
+			const shown: PlayerInjury =
+				now?.type === tipOff.type ? { ...now, ...tipOff } : tipOff;
+			if (tipOff.daysRemaining === undefined) {
+				delete shown.daysRemaining;
+			}
+			if (tipOff.gamesOut === undefined) {
+				delete shown.gamesOut;
+			}
+			out.injury = shown;
+		}
+
 		// An injury he picked up in it: not hurt yet (or still playing through
 		// what he had at tip-off).
 		for (const { box } of sides) {
@@ -466,7 +548,11 @@ export const buildLiveShown = ({
 			}
 			// (Unless it's healed already: a one game injury is over by the next
 			// day.)
-			if (out.injury?.type === injury.type && out.injury.gamesRemaining > 0) {
+			if (
+				!tipOff &&
+				out.injury?.type === injury.type &&
+				out.injury.gamesRemaining > 0
+			) {
 				out.injury = box.injuryAtStart
 					? {
 							type: box.injuryAtStart.type,

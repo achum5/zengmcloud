@@ -65,6 +65,13 @@ const doInjury = async (
 			type: p.injury.type,
 			gamesRemaining: p.injury.gamesRemaining,
 		};
+		// On the NBA calendar, the days (and games) it had left, as shown.
+		if (p.injury.daysRemaining !== undefined) {
+			p.injuryAtStart.daysRemaining = p.injury.daysRemaining;
+		}
+		if (p.injury.gamesOut !== undefined) {
+			p.injuryAtStart.gamesOut = { ...p.injury.gamesOut };
+		}
 	}
 	// On the NBA calendar, the days it costs, which is what the game shows.
 	const daysOut = await daysOutForNewInjury(p2.injury.gamesRemaining, date);
