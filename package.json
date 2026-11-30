@@ -44,6 +44,7 @@
 		"@uiw/react-color-hue": "2.10.4",
 		"@uiw/react-color-saturation": "2.10.4",
 		"@uiw/react-color-swatch": "2.10.4",
+		"@vercel/analytics": "^2.0.1",
 		"ajv": "8.20.0",
 		"bootstrap": "5.3.9",
 		"clsx": "2.1.1",
