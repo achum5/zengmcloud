@@ -527,13 +527,16 @@ export const applyRealTeamLooks = async (
 // picture), and those no longer used let go. Not when they are the very list
 // it last put on (realNationalPutOn), so networks the league imported itself
 // since stay until the file's list changes. A network whose pictures can't
-// be kept is left out. Whether anything changed.
+// be kept is left out. Whether anything changed. (`again`: put on even if
+// it is the list last put on - Real Team Info put on a league by hand, see
+// realTeamInfoNow.ts.)
 export const applyRealNational = async (
 	national: NationalBroadcast[] | undefined,
 	save: (attributes: {
 		nationalBroadcasts: NationalBroadcast[];
 		realNationalPutOn: string;
 	}) => Promise<unknown>,
+	{ again = false }: { again?: boolean } = {},
 ): Promise<boolean> => {
 	if (!national) {
 		return false;
@@ -545,7 +548,7 @@ export const applyRealNational = async (
 	const putOn = Array.from(new Uint8Array(digest).slice(0, 10), (b) =>
 		b.toString(16).padStart(2, "0"),
 	).join("");
-	if (putOn === g.get("realNationalPutOn")) {
+	if (!again && putOn === g.get("realNationalPutOn")) {
 		return false;
 	}
 	const keep = async (url: string, types?: RegExp) =>

@@ -464,6 +464,10 @@ import {
 import { legacyAwardsWithNames } from "../util/legacyAwards.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";
 import { getTeamInfoCache } from "../core/team/getTeamInfoCache.ts";
+import {
+	applyRealTeamInfoNow,
+	realTeamInfoListed,
+} from "../core/league/realTeamInfoNow.ts";
 import { getMetaAttribute, putMetaAttribute } from "../db/metaAttributes.ts";
 import {
 	ALL_STAR_GAME_TIDS,
@@ -9436,6 +9440,8 @@ const api = {
 		setJerseySkin,
 		getJerseySkins,
 		updateTeamInfo,
+		applyRealTeamInfoNow,
+		realTeamInfoListed,
 		updateTrade,
 		upgrade65,
 		upgrade65Estimate,

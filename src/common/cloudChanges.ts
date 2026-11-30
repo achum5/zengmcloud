@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 766,
+		date: "2026-11-30",
+		text: "League Settings has a new Apply Team Info button. It puts the Team Info from Global Settings on the league you're in, one time: this season's team names, logos, colors, jerseys, floors and score bugs. A league you've already made otherwise keeps what it was made with.",
+	},
+	{
 		n: 765,
 		date: "2026-11-30",
 		text: "Live game: the settings menu under the gear is now a list like a video player's. Watch, Speed and Camera zoom each show what they're set to and open their own choices. The 3D speed is in there now, and it's 1x, 1.5x or 2x. There's also a new way to watch under Watch: Condensed. It shows every trip down the floor, misses, turnovers and free throws included, and cuts out the time in between. A game takes about 22 minutes at 1x, 15 at 1.5x and 11 at 2x.",

@@ -16,6 +16,7 @@ import type {
 	RealDraftRatings,
 	TragicDeaths,
 } from "../../../common/types.ts";
+import RealTeamInfoApply from "./RealTeamInfoApply.tsx";
 import SettingsFormOptions from "./SettingsFormOptions.tsx";
 import categories from "./categories.tsx";
 import useSettingsFormState from "./useSettingsFormState.ts";
@@ -282,6 +283,7 @@ const SettingsForm = ({
 	alwaysShowGodModeSettings,
 	isInsideModal,
 	hideGodModeToggle,
+	realTeamInfoApply,
 }: {
 	// Like onCancel, but keeps the edits rather than discarding them. Only validates settings that were changed.
 	onBack?: (settings: Settings) => void | Promise<void>;
@@ -300,6 +302,10 @@ const SettingsForm = ({
 	alwaysShowGodModeSettings?: boolean;
 	isInsideModal?: boolean;
 	hideGodModeToggle?: boolean;
+
+	// League Settings of an open league: the button that puts Global Settings'
+	// Team Info on it once.
+	realTeamInfoApply?: boolean;
 
 	// Used to filter displayed settings, for the DefaultSettings page
 	settingsShown?: Readonly<Key[]>;
@@ -653,6 +659,8 @@ const SettingsForm = ({
 						{showGodModeSettings ? "Hide" : "Show"} God Mode Settings
 					</GodModeSettingsButton>
 				) : null}
+
+				{realTeamInfoApply ? <RealTeamInfoApply disabled={submitting} /> : null}
 
 				<SettingsFormOptions
 					disabled={submitting}

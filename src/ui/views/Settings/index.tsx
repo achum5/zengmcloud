@@ -19,6 +19,7 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 	return (
 		<SettingsForm
 			initialSettings={initialSettings}
+			realTeamInfoApply
 			onUpdateExtra={() => {
 				setDirty(true);
 			}}
