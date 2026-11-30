@@ -29,6 +29,8 @@ const COMMIT = 2;
 // men inside each other).
 const BODY_GAP = 1.75;
 const BODY_SIG = 0.3;
+// (How tightly a screen he is to set is kept to, ft.)
+const SCREEN_SIG = 0.5;
 // (Another man's way on, past what he has decided: as he was going, this
 // many tenths at the most.)
 const ON_MOST = 4;
@@ -85,13 +87,18 @@ type Rng = ReturnType<typeof rngOf>;
 
 // (Drawn by its score; a score more than 40 below the best never is - its
 // chance under 1e-17.)
+let pickBuf = new Float64Array(1024);
 const pickFrom = (lg: ArrayLike<number>, rng: Rng): number => {
 	let mx = -Infinity;
 	for (let k = 0; k < lg.length; k++) {
 		mx = Math.max(mx, lg[k]!);
 	}
 	let s = 0;
-	const p = new Float64Array(lg.length);
+	if (pickBuf.length < lg.length) {
+		pickBuf = new Float64Array(lg.length);
+	}
+	const p = pickBuf;
+	p.fill(0, 0, lg.length);
 	for (let k = 0; k < lg.length; k++) {
 		const d = lg[k]! - mx;
 		if (d > -40) {
@@ -217,6 +224,14 @@ type State = {
 	MU: Int8Array; // n x 10
 	TE: Int16Array;
 	KXY: Float32Array; // n x 10 x 2
+	// The screen plan, where the nets have one: frames until the next ball
+	// screen he sets (-1 none) and where he will stand; the same for the next
+	// one set for him, and where its screener will stand. (n x 10, n x 10 x 2.)
+	scr: boolean;
+	SDT: Int16Array;
+	SXY: Float32Array;
+	UDT: Int16Array;
+	UXY: Float32Array;
 	off: boolean[];
 	posc: number[];
 	shooter: number;
@@ -357,6 +372,23 @@ export const moverFeats = (
 			ego((px - RIM_X) / dd, (py - RIM_Y) / dd, 1);
 		}
 	}
+	// The screen plan (a hint, the offense's).
+	const SA = 40;
+	if (S.scr) {
+		for (const [DT, XY] of [
+			[S.SDT, S.SXY],
+			[S.UDT, S.UXY],
+		] as const) {
+			const d = DT[t * 10 + i]!;
+			const h = d >= 0 ? o : 0;
+			const dx = h ? XY[(t * 10 + i) * 2]! - px : 0;
+			const dy = h ? XY[(t * 10 + i) * 2 + 1]! - py : 0;
+			me.push(h, h ? d / SA : 0);
+			ego(dx, dy, 30);
+			const [nx, ny] = need(dx, dy, h ? d * 0.1 : 0);
+			ego(nx, ny, 20);
+		}
+	}
 	// The other nine.
 	const ent: number[] = [];
 	const same: number[] = [];
@@ -394,6 +426,16 @@ export const moverFeats = (
 		ego((kxo - px) * km, (kyo - py) * km, 30, ent);
 		ego((kxo - ox) * km, (kyo - oy) * km, 30, ent);
 		ent.push(km);
+		if (S.scr) {
+			const sd = S.SDT[t * 10 + j]!;
+			const ud = S.UDT[t * 10 + j]!;
+			ent.push(
+				sd >= 0 ? km : 0,
+				ud >= 0 ? km : 0,
+				sd >= 0 ? (sd / SA) * km : 0,
+				ud >= 0 ? (ud / SA) * km : 0,
+			);
+		}
 	}
 	return {
 		me: new Float32Array(me),
@@ -503,6 +545,57 @@ export const planFeats = (
 	return { ctx: new Float32Array(ctx), per: new Float32Array(per), mates };
 };
 
+// What the screen plan sees beyond the planner's: how long till the ball
+// moves on and whether it is the shot, the screens so far (the possession's,
+// this touch's), the man guarding the ball; for each mate, whether he catches
+// it next and where that defender is from him.
+export const screenFeats = (
+	xy: Float32Array,
+	off: boolean[],
+	holder: number,
+	mates: number[],
+	nxt: number,
+	left: number,
+	nP: number,
+	nT: number,
+): { ctx: number[]; per: number[][] } => {
+	const px = xy[2 * holder]!;
+	const py = xy[2 * holder + 1]!;
+	let g = -1;
+	let gd = Infinity;
+	for (let d = 0; d < 10; d++) {
+		if (!off[d]) {
+			const e = Math.hypot(xy[2 * d]! - px, xy[2 * d + 1]! - py);
+			if (e < gd) {
+				gd = e;
+				g = d;
+			}
+		}
+	}
+	const gx = xy[2 * g]!;
+	const gy = xy[2 * g + 1]!;
+	return {
+		ctx: [
+			Math.min(left, 12) / 5,
+			nxt < 0 ? 1 : 0,
+			nP / 2,
+			nT / 2,
+			(gx - px) / 10,
+			(gy - py) / 10,
+		],
+		per: mates.map((j) => {
+			const qx = xy[2 * j]!;
+			const qy = xy[2 * j + 1]!;
+			return [
+				j === nxt ? 1 : 0,
+				(gx - qx) / 30,
+				(gy - qy) / 30,
+				Math.hypot(gx - qx, gy - qy) / 30,
+			];
+		}),
+	};
+};
+
 // Plays the possession. Frames from the start to the release, every 0.1 s.
 export const playLearned = (
 	N: Nets,
@@ -510,7 +603,14 @@ export const playLearned = (
 	r: LearnedResult,
 	seed: number,
 	gap = BODY_GAP,
-): { frames: LearnedFrame[]; endHolder: number; shotMiss: number } => {
+): {
+	frames: LearnedFrame[];
+	endHolder: number;
+	shotMiss: number;
+	// (The ball screens the plan asked for: when, from the start, by whom, for
+	// whom.)
+	screens: { t: number; s: number; u: number }[];
+} => {
 	const cfg = N.settings;
 	const AHEAD = cfg.ahead;
 	const rng = rngOf(seed);
@@ -548,6 +648,11 @@ export const playLearned = (
 		MU: new Int8Array(n * 10),
 		TE: new Int16Array(n),
 		KXY: new Float32Array(n * 20),
+		scr: N.screens !== undefined,
+		SDT: new Int16Array(n * 10).fill(-1),
+		SXY: new Float32Array(n * 20),
+		UDT: new Int16Array(n * 10).fill(-1),
+		UXY: new Float32Array(n * 20),
 		off,
 		posc: st.men.map((m) => m.posc),
 		shooter: r.shooter,
@@ -723,6 +828,119 @@ export const playLearned = (
 		};
 	};
 
+	// The screen plan: the next ball screen for the man with it before the
+	// ball moves on (at frame `until`), set down as each man's hint. Each
+	// screen: who sets it (s), for whom (u), when it starts and how long he
+	// holds it (as long as real ones, drawn from them).
+	type Screen = { s: number; u: number; at: number; end: number; g: number };
+	const screens: { t: number; s: number; u: number }[] = [];
+	let nScrP = 0;
+	let nScrT = 0;
+	let scrNext: Screen | undefined; // (planned)
+	let scrHeld: Screen | undefined; // (being set now)
+	let scrUntil = 0;
+	const SCR_AHEAD = 40;
+	const planScreen = (
+		t: number,
+		ctx0: Float32Array,
+		per0: Float32Array,
+		mates: number[],
+		until: number,
+	) => {
+		const P = N.screens;
+		scrNext = undefined;
+		scrUntil = until;
+		if (!P) {
+			return;
+		}
+		for (let f = t; f < n; f++) {
+			S.SDT.fill(-1, f * 10, f * 10 + 10);
+			S.UDT.fill(-1, f * 10, f * 10 + 10);
+		}
+		const xy = gen.subarray(t * 20, t * 20 + 20);
+		const ex = screenFeats(
+			xy,
+			off,
+			holder,
+			mates,
+			plan ? plan.j : -1,
+			(until - t) / 10,
+			nScrP,
+			nScrT,
+		);
+		const F0 = per0.length / 4;
+		const per = new Float32Array(4 * (F0 + 4));
+		for (let k = 0; k < 4; k++) {
+			per.set(per0.subarray(k * F0, (k + 1) * F0), k * (F0 + 4));
+			per.set(ex.per[k]!, k * (F0 + 4) + F0);
+		}
+		const ctx = new Float32Array(ctx0.length + ex.ctx.length);
+		ctx.set(ctx0);
+		ctx.set(ex.ctx, ctx0.length);
+		const { pick, dt } = plannerApply(N, ctx, per, P);
+		const k = pickFrom(pick, rng);
+		if (k === 4) {
+			return;
+		}
+		// (Set before the ball moves on.)
+		const dl = Float64Array.from(dt[k]!);
+		const hi = Math.max(1, Math.ceil((until - t) / 2));
+		for (let b = hi; b < dl.length; b++) {
+			dl[b] = -Infinity;
+		}
+		const b = pickFrom(dl, rng);
+		const fs = Math.min(until - 1, t + Math.round((b + rng.next()) * 2));
+		if (fs < t) {
+			return;
+		}
+		const s = mates[k]!;
+		for (let f = Math.max(t, fs - SCR_AHEAD); f <= fs; f++) {
+			S.SDT[f * 10 + s] = fs - f;
+			S.UDT[f * 10 + holder] = fs - f;
+		}
+		const hold = cfg.screenHold;
+		scrNext = {
+			s,
+			u: holder,
+			at: fs,
+			end: fs + hold[Math.floor(rng.next() * hold.length)]!,
+			g: -1,
+		};
+		screens.push({ t: (fs - t0) / 10, s, u: holder });
+	};
+	// (Where the two of them see it now: the screener, the man he will
+	// screen - the defender nearest the man it is for; that man, his screener.)
+	const screenNow = (t: number) => {
+		if (scrHeld && t >= scrHeld.end) {
+			scrHeld = undefined;
+		}
+		for (const sc of [scrNext, scrHeld]) {
+			if (!sc) {
+				continue;
+			}
+			const { s, u } = sc;
+			let gd = Infinity;
+			for (let d = 0; d < 10; d++) {
+				if (!off[d]) {
+					const e = Math.hypot(
+						gen[(t * 10 + d) * 2]! - gen[(t * 10 + u) * 2]!,
+						gen[(t * 10 + d) * 2 + 1]! - gen[(t * 10 + u) * 2 + 1]!,
+					);
+					if (e < gd) {
+						gd = e;
+						sc.g = d;
+					}
+				}
+			}
+			if (S.SDT[t * 10 + s]! >= 0) {
+				S.SXY[(t * 10 + s) * 2] = gen[(t * 10 + sc.g) * 2]!;
+				S.SXY[(t * 10 + s) * 2 + 1] = gen[(t * 10 + sc.g) * 2 + 1]!;
+				S.UXY[(t * 10 + u) * 2] = gen[(t * 10 + s) * 2]!;
+				S.UXY[(t * 10 + u) * 2 + 1] = gen[(t * 10 + s) * 2 + 1]!;
+			}
+		}
+	};
+
 	// The formation: where the five will be at that next ball event.
 	const lay = (
 		ctx: Float32Array,
@@ -806,6 +1024,9 @@ export const playLearned = (
 		plan = got.plan
 			? { j: got.plan.j, c: t + got.plan.dtf, lx: got.plan.lx, ly: got.plan.ly }
 			: undefined;
+		nScrT = 0;
+		scrHeld = undefined;
+		planScreen(t, got.ctx, got.per, got.mates, tef);
 	};
 
 	newPlan(t0);
@@ -822,10 +1043,39 @@ export const playLearned = (
 			a + (a - gen[((u - 1) * 10 + j) * 2 + c]!) * Math.min(f - u, ON_MOST)
 		);
 	};
-	// (Who is within reach, a tenth at a time: where.)
-	const nearN = new Int32Array(AHEAD);
-	const nearX = new Float64Array(10 * AHEAD);
-	const nearY = new Float64Array(10 * AHEAD);
+	// (The moves by where each is a tenth at a time, on a 1 ft grid in the
+	// mover's frame - so the ones that come near another man are found
+	// without trying all of them.)
+	const gR: number[] = [];
+	const gN: number[] = [];
+	const gStart: Int32Array[] = [];
+	const gMoves: Int32Array[] = [];
+	for (let d = 0; d < AHEAD; d++) {
+		const R = Math.ceil(reachAt[d]!) + 1;
+		const nC = 2 * R;
+		const cellOf = (k: number) =>
+			Math.floor(C4[k * 8 + 2 * d]! + R) * nC +
+			Math.floor(C4[k * 8 + 2 * d + 1]! + R);
+		const start = new Int32Array(nC * nC + 1);
+		for (let k = 0; k < K; k++) {
+			start[cellOf(k) + 1]! += 1;
+		}
+		for (let c = 0; c < nC * nC; c++) {
+			start[c + 1]! += start[c]!;
+		}
+		const fillAt = start.slice(0, nC * nC);
+		const moves = new Int32Array(K);
+		for (let k = 0; k < K; k++) {
+			moves[fillAt[cellOf(k)]!++] = k;
+		}
+		gR.push(R);
+		gN.push(nC);
+		gStart.push(start);
+		gMoves.push(moves);
+	}
+	// (Each move's nearest to another man, squared; and its score.)
+	const near2 = new Float64Array(K);
+	const l = new Float64Array(K);
 	for (let t = t0; t < T; t++) {
 		// The ball.
 		if (flight && t >= flight.c) {
@@ -834,6 +1084,37 @@ export const playLearned = (
 			npass++;
 			flight = undefined;
 			newPlan(t);
+		}
+		if (scrNext && t === scrNext.at + 1) {
+			scrHeld = scrNext;
+			scrNext = undefined;
+		}
+		if (
+			scrHeld &&
+			t === scrHeld.at + 1 &&
+			!flight &&
+			holder >= 0 &&
+			t < scrUntil - 5
+		) {
+			const xy = gen.subarray(t * 20, t * 20 + 20);
+			const pf = planFeats(
+				xy,
+				velAt(t),
+				off,
+				posc,
+				holder,
+				shooter,
+				ast,
+				spot,
+				kind,
+				(rel - t) / 10,
+				S.SC[t]!,
+				npass,
+				(t - t0) / 10,
+			);
+			nScrP++;
+			nScrT++;
+			planScreen(t, pf.ctx, pf.per, pf.mates, scrUntil);
 		}
 		if (!flight && plan && holder >= 0) {
 			const d = Math.hypot(
@@ -904,6 +1185,7 @@ export const playLearned = (
 			),
 			t * 10,
 		);
+		screenNow(t);
 		// Who decides now: the offense every 0.4 s, the defense every 0.2 s,
 		// each on his own beat (all ten at the start, none left standing).
 		const due: number[] = [];
@@ -931,46 +1213,80 @@ export const playLearned = (
 				goal = spot;
 				left = (rel - t - AHEAD) / 10;
 			}
-			const l = new Float64Array(K);
+			// (A screen he is to set kept reachable the same way: as it starts,
+			// this near the man he screens, where that man is going.)
+			let sdi = 0;
+			let sLeft = 0;
+			let sgx = 0;
+			let sgy = 0;
+			for (const sc of [scrNext, scrHeld]) {
+				if (sc && sc.s === i && sc.g >= 0 && t < sc.end) {
+					// (Getting there by when it starts, or holding it.)
+					sdi = Math.max(
+						1,
+						Math.min(AHEAD, t < sc.at ? sc.at - t : sc.end - t),
+					);
+					sLeft = t < sc.at ? (sc.at - t - sdi) / 10 : 0;
+					sgx = wayAt(sc.g, t + sdi, 0);
+					sgy = wayAt(sc.g, t + sdi, 1);
+					break;
+				}
+			}
 			// (Off the floor only from this near a line; into another man only
 			// from this near him.)
 			const edge = Math.min(x0, y0, 50 - y0) < reach + 0.3;
-			let anyNear = false;
+			near2.fill(Infinity);
 			for (let d = 0; d < AHEAD; d++) {
-				nearN[d] = 0;
+				const R = gR[d]!;
+				const nC = gN[d]!;
+				const start = gStart[d]!;
+				const moves = gMoves[d]!;
 				for (let j = 0; gap > 0 && j < 10; j++) {
-					const ox = wayAt(j, t + d + 1, 0);
-					const oy = wayAt(j, t + d + 1, 1);
-					if (j !== i && Math.hypot(ox - x0, oy - y0) < reachAt[d]! + gap) {
-						nearX[d * 10 + nearN[d]!] = ox;
-						nearY[d * 10 + nearN[d]!] = oy;
-						nearN[d]! += 1;
-						anyNear = true;
+					const rx = wayAt(j, t + d + 1, 0) - x0;
+					const ry = wayAt(j, t + d + 1, 1) - y0;
+					if (j === i || Math.hypot(rx, ry) >= reachAt[d]! + gap) {
+						continue;
+					}
+					// (Where he is in the mover's frame.)
+					const ax = rx * c + ry * s;
+					const ay = -rx * s + ry * c;
+					const x1 = Math.max(0, Math.floor(ax - gap + R));
+					const x2 = Math.min(nC - 1, Math.floor(ax + gap + R));
+					const y1 = Math.max(0, Math.floor(ay - gap + R));
+					const y2 = Math.min(nC - 1, Math.floor(ay + gap + R));
+					for (let cx = x1; cx <= x2; cx++) {
+						for (
+							let q = start[cx * nC + y1]!;
+							q < start[cx * nC + y2 + 1]!;
+							q++
+						) {
+							const k = moves[q]!;
+							const dx = C4[k * 8 + 2 * d]! - ax;
+							const dy = C4[k * 8 + 2 * d + 1]! - ay;
+							const e = dx * dx + dy * dy;
+							if (e < near2[k]!) {
+								near2[k] = e;
+							}
+						}
 					}
 				}
 			}
 			for (let k = 0; k < K; k++) {
 				l[k] = lg[k]! / temp;
-				if (anyNear) {
-					let m = Infinity;
-					for (let d = 0; d < AHEAD; d++) {
-						if (nearN[d] === 0) {
-							continue;
-						}
-						const mx = C4[k * 8 + 2 * d]!;
-						const my = C4[k * 8 + 2 * d + 1]!;
-						const qx = x0 + mx * c - my * s;
-						const qy = y0 + mx * s + my * c;
-						for (let a = 0; a < nearN[d]!; a++) {
-							const dx = qx - nearX[d * 10 + a]!;
-							const dy = qy - nearY[d * 10 + a]!;
-							m = Math.min(m, dx * dx + dy * dy);
-						}
-					}
-					if (m < gap * gap) {
-						const into = gap - Math.sqrt(m);
-						l[k] = l[k]! - (into * into) / (2 * BODY_SIG * BODY_SIG);
-					}
+				if (near2[k]! < gap * gap) {
+					const into = gap - Math.sqrt(near2[k]!);
+					l[k] = l[k]! - (into * into) / (2 * BODY_SIG * BODY_SIG);
+				}
+				if (sdi > 0) {
+					const mx = C4[k * 8 + 2 * (sdi - 1)]!;
+					const my = C4[k * 8 + 2 * (sdi - 1) + 1]!;
+					const miss = Math.max(
+						0,
+						Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy) -
+							cfg.screenAt -
+							cfg.vmax * sLeft,
+					);
+					l[k] = l[k]! - (miss * miss) / (2 * SCREEN_SIG * SCREEN_SIG);
 				}
 				if (!goal && !edge) {
 					continue;
@@ -1018,5 +1334,5 @@ export const playLearned = (
 					gen[(rel * 10 + shooter) * 2 + 1]! - spot[1],
 				)
 			: Infinity;
-	return { frames, endHolder: holder, shotMiss };
+	return { frames, endHolder: holder, shotMiss, screens };
 };

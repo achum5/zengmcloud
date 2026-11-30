@@ -6,7 +6,10 @@
 //   of movement (one of 1024 real moves, in his own frame) from what he sees;
 // - the planner: when a man catches the ball, who catches it next, when and
 //   where (or nobody: he keeps it and shoots);
-// - the formation: where the other offensive men will be at that next catch.
+// - the formation: where the other offensive men will be at that next catch;
+// - the screen plan: at a catch, and just after a screen, the next ball
+//   screen set for the man with it before the ball moves on: by whom, when
+//   and where (or none). Same make as the planner.
 //
 // The weights come as one float16 blob (engine.bin): a u32 length, a JSON
 // manifest naming each array and its shape, then the arrays.
@@ -53,6 +56,10 @@ export type Settings = {
 	nbPlanner: number;
 	formGrid: [number, number, number];
 	formKernBins: number;
+	// (Ball screens: how near the man screened one starts, ft; how long one
+	// is held, tenths - each a tenth of the real ones, shortest to longest.)
+	screenAt: number;
+	screenHold: number[];
 };
 
 export type Nets = {
@@ -61,16 +68,32 @@ export type Nets = {
 	// he faces.)
 	vocab: Float32Array;
 	nVocab: number;
-	mover: Record<"e1" | "e2" | "t1" | "t2" | "t3" | "t4" | "out", Mat>;
-	planner: Record<
-		"c1" | "c2" | "m1" | "m2" | "pick" | "none" | "dt" | "l1" | "loc",
-		Mat
-	>;
+	// (Its trunk's residual layers, t2 on, however many it was fitted with.)
+	mover: Record<"e1" | "e2" | "t1" | "out", Mat> & { res: Mat[] };
+	planner: PlannerNet;
+	// (Where the blob has one.)
+	screens?: PlannerNet;
 	form: Record<"c1" | "c2" | "h1" | "h2" | "h3" | "o", Mat>;
 	// (The formation's pull apart: by kind of man already laid - the catcher
 	// or shooter, the passer, another - and feet off, 0 to 12.)
 	kern: Float32Array;
 };
+
+export type PlannerNet = Record<
+	"c1" | "c2" | "m1" | "m2" | "pick" | "none" | "dt" | "l1" | "loc",
+	Mat
+>;
+const PLANNER_LAYERS = [
+	"c1",
+	"c2",
+	"m1",
+	"m2",
+	"pick",
+	"none",
+	"dt",
+	"l1",
+	"loc",
+] as const;
 
 const half = (h: number): number => {
 	const s = h & 0x8000 ? -1 : 1;
@@ -137,7 +160,7 @@ export const parseNets = (
 	// The weights of every layer, in the kernel's memory if there is one
 	// (each 16-byte aligned), else on their own.
 	const layerNames = Object.keys(man.arrays).filter(
-		(k) => /^[fmp]\.[\da-z]+\.[bw]$/.test(k) && k !== "f.kern.w",
+		(k) => /^[fmps]\.[\da-z]+\.[bw]$/.test(k) && k !== "f.kern.w",
 	);
 	const mod = opts.simd === false ? undefined : kernelModule();
 	let k: Kernel | undefined;
@@ -195,18 +218,19 @@ export const parseNets = (
 		settings: man.settings,
 		vocab: vocab.a,
 		nVocab: vocab.shape[0]!,
-		mover: mats("m", ["e1", "e2", "t1", "t2", "t3", "t4", "out"] as const),
-		planner: mats("p", [
-			"c1",
-			"c2",
-			"m1",
-			"m2",
-			"pick",
-			"none",
-			"dt",
-			"l1",
-			"loc",
-		] as const),
+		mover: {
+			...mats("m", ["e1", "e2", "t1", "out"] as const),
+			res: Array.from(
+				{
+					length:
+						Object.keys(man.arrays).filter((k) => /^m\.t\d+\.w$/.test(k))
+							.length - 1,
+				},
+				(_, r) => mat("m", `t${r + 2}`),
+			),
+		},
+		planner: mats("p", PLANNER_LAYERS),
+		...(man.arrays["s.c1.w"] ? { screens: mats("s", PLANNER_LAYERS) } : {}),
 		form: mats("f", ["c1", "c2", "h1", "h2", "h3", "o"] as const),
 		kern: arr("f.kern.w").a,
 	};
@@ -338,9 +362,9 @@ export const moverLogits = (
 		);
 	}
 	let x = lin(cat(me, pool), P.t1, true);
-	x = res(x, P.t2);
-	x = res(x, P.t3);
-	x = res(x, P.t4);
+	for (const m of P.res) {
+		x = res(x, m);
+	}
 	return lin(x, P.out, false);
 };
 
@@ -351,8 +375,8 @@ export const plannerApply = (
 	N: Nets,
 	ctx: Float32Array,
 	per: Float32Array,
+	P: PlannerNet = N.planner,
 ): { pick: Float32Array; dt: Float32Array[]; m: Float32Array[] } => {
-	const P = N.planner;
 	let c = lin(ctx, P.c1, true);
 	c = res(c, P.c2);
 	const F = P.m1.nin - c.length;
@@ -376,8 +400,8 @@ export const plannerWhere = (
 	N: Nets,
 	m: Float32Array,
 	dt: number,
+	P: PlannerNet = N.planner,
 ): { lw: Float32Array; mu: Float32Array; ls: Float32Array } => {
-	const P = N.planner;
 	const x = lin(cat(m, [dt / 5]), P.l1, true);
 	const o = lin(x, P.loc, false);
 	const K = N.settings.kmPlanner;

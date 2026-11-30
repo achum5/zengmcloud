@@ -6,7 +6,7 @@ in place of the director's script. Global Settings, "3D Plays": "From NBA
 tracking". Nothing in it is set by hand: every number in `engine.bin` was
 fitted, and no tracking data ships, only the fitted weights.
 
-Three nets (`nets.ts`):
+Four nets (`nets.ts`):
 
 - **The mover.** Every man picks his next 0.4 s from 1024 real moves (in his own
   frame, x the way he is going), from what he sees: himself, the other nine,
@@ -19,10 +19,18 @@ Three nets (`nets.ts`):
   nobody, he keeps it and shoots.
 - **The formation.** Where the other offensive men will be at that next catch,
   laid one at a time on a 2 ft grid of the half court.
+- **The screen plan.** At each catch, and just after each ball screen: the
+  next ball screen set for the man with it before the ball moves on - which
+  mate sets it and when - or none. The screener and the man it is for are told
+  (who, how long till it, where the man to be screened is now), the rest see
+  only that one is coming.
 
 The sim's word is kept as a constraint, not a rule (`engine.ts`): moves after
 which the shooter could no longer make his spot by the shot at a real top pace
-are dropped, and so are moves off the floor. Made or missed is never seen.
+are dropped, and so are moves off the floor. A planned screen is kept the same
+way: the screener's moves have to leave him able to be on the man he screens
+(3 ft, the real median) as it starts, and he holds it about as long as real
+screens last (drawn from them). Made or missed is never seen.
 
 In the game (`inGame.ts`, `../floor/inGame.ts`): each shot's window runs from
 as soon as the half court can be had (the ball in the offense's hands on its

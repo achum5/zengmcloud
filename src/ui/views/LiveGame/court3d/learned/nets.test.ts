@@ -62,6 +62,20 @@ describe("learned nets", () => {
 			expect(worst(w.ls, c.locLs.flat())).toBeLessThan(2e-3);
 		}
 	});
+	test("screen plan", () => {
+		const cases = (fx as { screens?: typeof fx.planner }).screens ?? [];
+		expect(cases.length > 0).toBe(N.screens !== undefined);
+		for (const c of cases) {
+			const P = N.screens!;
+			const { pick, dt, m } = plannerApply(N, f32(c.ctx), f32(c.per), P);
+			expect(worst(pick, c.pick)).toBeLessThan(2e-3);
+			expect(worst(dt[0]!, c.dt[0]!)).toBeLessThan(2e-3);
+			const w = plannerWhere(N, m[c.locMate]!, c.locDt, P);
+			expect(worst(w.lw, c.locW)).toBeLessThan(2e-3);
+			expect(worst(w.mu, c.locMu.flat())).toBeLessThan(2e-3);
+			expect(worst(w.ls, c.locLs.flat())).toBeLessThan(2e-3);
+		}
+	});
 	// (The same bits with the SIMD kernel as without: every device stages the
 	// same game - see sameMath.ts.)
 	test("SIMD and plain sums agree to the bit", () => {
