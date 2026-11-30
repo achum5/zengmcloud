@@ -87,6 +87,10 @@ export type CrewMember = {
 	face: FaceConfig;
 	// What he wears (the head comes from his face; see Court3D).
 	dress: Pick<Look, "kit" | "gear" | "outfit">;
+	// One of a scene's crowd of its own, not who it is about (the people at
+	// the tables round a draft pick - see draftGuests.ts): on the graphics
+	// card, his head drawn in its turn, and soft when it is big.
+	extra?: true;
 };
 
 type TeamLike = {

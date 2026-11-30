@@ -79,6 +79,10 @@ export type DraftRoom = {
 	jetFrom: number;
 	// When his name is read: on the board and the panels from then on.
 	calledAt: number;
+	// The tables the cameras come in close on, everybody at them there in
+	// the flesh (see draftGuests.ts): nobody painted at them, each of their
+	// chairs drawn as his family's are.
+	near?: { table: Pt; chairs: (Pt & { yaw: number })[] }[];
 };
 const sameSpot = (a: Pt, b: Pt) => a.x === b.x && a.y === b.y;
 export const familyAt = (room: DraftRoom, table: Pt) =>
@@ -1196,6 +1200,10 @@ export const stageDraftNight = (
 	night: DraftNight;
 	places: DraftPlaces;
 	room: DraftRoom;
+	// Where the room's eyes are at t, from when the commissioner is at the
+	// podium: on him there, then on the pick (see draftGuests.ts).
+	focus: (t: number) => Pt;
+	heedFrom: number;
 } => {
 	const g = placesOf(take);
 	const N = nightOf(take, g);
@@ -1664,6 +1672,14 @@ export const stageDraftNight = (
 		take,
 		night: N,
 		places: g,
+		focus: (t) => {
+			if (t < N.call + 400) {
+				return PODIUM_SPOT;
+			}
+			const st = evalPlayer(tl, pid, t);
+			return { x: st.x, y: st.y };
+		},
+		heedFrom: N.podium - 400,
 		room: {
 			families: [familyOf(g)],
 			upAt: (t) => t >= N.call + 200,

@@ -208,6 +208,8 @@ type Scene = {
 	// PageSheet), and each man's head on the card (see headsPut), by pid.
 	sheet: PageSheet;
 	headPics: Map<number, HeadPic>;
+	// How long each man's head took the page to draw, the last time (ms).
+	headCost: Map<number, number>;
 	// Frames drawn, and the last the heads were drawn again in (see
 	// headsPut).
 	frame: number;
@@ -301,6 +303,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		headVao,
 		sheet: sheetOnto(gl),
 		headPics: new Map(),
+		headCost: new Map(),
 		frame: 0,
 		headsAt: -Infinity,
 		pen: new Pen(),
@@ -537,6 +540,9 @@ export const prepGpu = (
 	// his feet (not those four).
 	const shines = new Set<ManReady>();
 	const pooled = new Set<ManReady>();
+	// (One of a scene's crowd of its own - see CrewMember.extra - whose head
+	// can wait its turn.)
+	const extras = new Set<ManReady>();
 	if (sc.men) {
 		const players = f.moment.players;
 		const onFloor = new Set(players.map((p) => p.pid));
@@ -583,11 +589,14 @@ export const prepGpu = (
 			// (On a stage, its floor under him - see scene.ts Venue.)
 			r.ground = f.venue?.ground?.(one.st.x, one.st.y) ?? 0;
 			men.push(r);
+			if ("extra" in one && one.extra) {
+				extras.add(r);
+			}
 			// (In a room of its own - see Venue.room - nothing of him in its
 			// floor: carpet.)
 			if (!one.table && !f.venue?.room) {
 				pooled.add(r);
-				if (one.st.anim !== "sit" && one.st.anim !== "chairSit") {
+				if (!SAT_ANIMS.has(one.st.anim)) {
 					shines.add(r);
 				}
 			}
@@ -640,6 +649,7 @@ export const prepGpu = (
 		sc,
 		f,
 		men,
+		extras,
 		cut === "sheet"
 			? "none"
 			: cut === "oldSheet"
@@ -1031,11 +1041,23 @@ type Readied = {
 const SLOW_EVERY = 3;
 const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"sit",
+	// (Sat at a table on draft night, and clapping there - see
+	// draftGuests.ts.)
+	"tableSit",
+	"tableClap",
+	"chairSit",
 	"kneel",
 	"kneelShoot",
 	"shootStand",
 	"crossed",
 	"mic",
+]);
+// Sat down - on the bench, in a chair at a table: not seen in the floor.
+const SAT_ANIMS: ReadonlySet<string> = new Set([
+	"sit",
+	"chairSit",
+	"tableSit",
+	"tableClap",
 ]);
 // (So far on the floor, ft, or round, radians, since: made ready again.)
 const SLOW_MOVE = 0.05;
@@ -1281,6 +1303,14 @@ const HEAD_KEPT = 120;
 // every frame.)
 const HEAD_EVERY = 3;
 const HEAD_REDRAWS = 8;
+// (A crowd's heads - see headsPut - no more than so long's drawing a frame,
+// a little off or far off, each as long as it took the last time, or this -
+// ms.)
+const HEAD_MS = 2.5;
+const HEAD_FAR_MS = 5;
+// (The biggest a head of theirs is drawn - its radius, px - see headsPut.)
+const HEAD_R_EXTRA = 36;
+const HEAD_COST = 0.5;
 const HEAD_FAR = 8;
 const HEAD_OLD = 5;
 // (Each head's picture made a little bigger than it, in steps of so many
@@ -1320,7 +1350,8 @@ type HeadCell = {
 };
 type HeadsPut = {
 	cells: HeadCell[];
-	redrawn: { cell: HeadCell; put: Put }[];
+	// (Each drawn so much smaller than he is - see HEAD_R_EXTRA.)
+	redrawn: { cell: HeadCell; put: Put; scale: number }[];
 };
 // (Whether the sheet goes this frame: for something else on it already -
 // "sent"; only if the heads want it - "due"; never - "none"; every frame, as
@@ -1358,6 +1389,7 @@ const headsPut = (
 	sc: Scene,
 	f: Frame,
 	men: readonly ManReady[],
+	extras: ReadonlySet<ManReady>,
 	when: HeadsWhen,
 ): HeadsPut => {
 	const { cam } = f;
@@ -1405,21 +1437,50 @@ const headsPut = (
 	if (go && due.length > 0) {
 		sc.headsAt = sc.frame;
 	}
+	// (A scene's crowd of its own - a room of people, each head turned on
+	// its neck a costly one to draw, a dozen of them every frame on a phone:
+	// no more than so long's worth of drawing their heads a frame, the one
+	// kept waiting longest first, the rest the next - any with no picture
+	// of him as he is now, whatever.)
+	let spent = 0;
 	for (const [n, c] of (go ? due : []).entries()) {
 		if (n >= most && c.off <= HEAD_FAR) {
 			break;
 		}
+		if (extras.has(c.man) && c.off !== Infinity) {
+			const cost = sc.headCost.get(c.man.st.pid) ?? HEAD_COST;
+			if (
+				spent > 0 &&
+				spent + cost > (c.off > HEAD_FAR ? HEAD_FAR_MS : HEAD_MS)
+			) {
+				continue;
+			}
+			spent += cost;
+		}
 		const { st, body, look } = c.man;
 		const { x, y, r } = c;
-		const x0 = Math.floor(x - r * 1.9) - 2;
-		const y0 = Math.floor(y - r * 2) - 2;
-		const w = Math.ceil(x + r * 1.9) + 2 - x0;
-		const h = Math.ceil(y + r * 1.6) + 2 - y0;
-		const put = sheetPut(sc.sheet, x0, y0, w, h, (ctx) =>
-			drawHeadAt(ctx, cam, st, body, look, c.head, c.q),
-		);
+		// (One of those who barely move, big in the picture - in close on
+		// somebody else, the people behind him - drawn no bigger than so
+		// much, and stretched to his size on the card: soft, as they would
+		// be out of focus, and a fraction of the drawing.)
+		const scale = extras.has(c.man) && r > HEAD_R_EXTRA ? HEAD_R_EXTRA / r : 1;
+		const rs = r * scale;
+		const x0 = Math.floor(x - rs * 1.9) - 2;
+		const y0 = Math.floor(y - rs * 2) - 2;
+		const w = Math.ceil(x + rs * 1.9) + 2 - x0;
+		const h = Math.ceil(y + rs * 1.6) + 2 - y0;
+		const put = sheetPut(sc.sheet, x0, y0, w, h, (ctx) => {
+			const from = performance.now();
+			if (scale < 1) {
+				ctx.translate(x, y);
+				ctx.scale(scale, scale);
+				ctx.translate(-x, -y);
+			}
+			drawHeadAt(ctx, cam, st, body, look, c.head, c.q);
+			sc.headCost.set(st.pid, performance.now() - from);
+		});
 		if (put) {
-			redrawn.push({ cell: c, put });
+			redrawn.push({ cell: c, put, scale });
 		}
 	}
 	for (const c of cells) {
@@ -1434,7 +1495,7 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 	// (Not one there was no room for on the sheet: his old picture kept.)
 	const into = hd.redrawn
 		.filter(({ put }) => put.sx >= 0)
-		.map(({ cell: c, put }) => {
+		.map(({ cell: c, put, scale }) => {
 			const made =
 				!!c.pic &&
 				c.pic.tw >= put.w + 2 &&
@@ -1460,7 +1521,7 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 			pic.dy = put.y0 - c.y;
 			pic.w = put.w;
 			pic.h = put.h;
-			pic.r = c.r;
+			pic.r = c.r * scale;
 			pic.drawn = sc.frame;
 			if (!made) {
 				pic.tw = roomFor(put.w);
@@ -1482,6 +1543,7 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 		if (sc.frame - pic.seen > HEAD_KEPT) {
 			gl.deleteTexture(pic.tex);
 			sc.headPics.delete(pid);
+			sc.headCost.delete(pid);
 		}
 	}
 };

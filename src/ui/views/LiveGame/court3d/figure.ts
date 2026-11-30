@@ -1207,12 +1207,32 @@ const drawHead = (
 				top - tall * 0.1,
 				r * 1.25,
 			);
+			// (Bald, nothing over it to break it up: shaded deeper round
+			// its sides and down to the nape - a pale skull under the lights
+			// otherwise reads as a blank egg, not the back of a head.)
+			const bald = !hairy;
 			lit.addColorStop(0, "rgba(255, 255, 255, 0.2)");
 			lit.addColorStop(0.45, "rgba(255, 255, 255, 0)");
-			lit.addColorStop(0.8, "rgba(0, 0, 0, 0.1)");
-			lit.addColorStop(1, "rgba(0, 0, 0, 0.3)");
+			lit.addColorStop(
+				bald ? 0.7 : 0.8,
+				bald ? "rgba(0, 0, 0, 0.16)" : "rgba(0, 0, 0, 0.1)",
+			);
+			lit.addColorStop(1, bald ? "rgba(0, 0, 0, 0.42)" : "rgba(0, 0, 0, 0.3)");
 			g.fillStyle = lit;
 			g.fillRect(x - r * 1.6, top - tall * 1.8, r * 3.2, tall * 3.2);
+			if (bald) {
+				// The folds of his neck under it.
+				const fold = g.createLinearGradient(
+					0,
+					c.y + r * 0.45,
+					0,
+					c.y + r * 1.05,
+				);
+				fold.addColorStop(0, "rgba(0, 0, 0, 0)");
+				fold.addColorStop(1, "rgba(0, 0, 0, 0.26)");
+				g.fillStyle = fold;
+				g.fillRect(x - r * 1.2, c.y + r * 0.45, r * 2.4, r * 0.6);
+			}
 			if (hairy && cut !== "long") {
 				const under = g.createLinearGradient(0, nape, 0, nape + r * 0.16);
 				under.addColorStop(0, "rgba(0, 0, 0, 0.22)");

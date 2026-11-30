@@ -70,7 +70,7 @@ import {
 	shotClockAt,
 } from "./clock.ts";
 import { clipDipAt, type CourtTimeline } from "./director.ts";
-import { crewAt, crewFor } from "./crew.ts";
+import { crewAt, crewFor, type CrewMember } from "./crew.ts";
 import {
 	headColors,
 	loadFaceTex,
@@ -1270,6 +1270,12 @@ const Court3D = ({
 				const team =
 					m.role === "coach" ? (m.team === 0 ? away : home) : undefined;
 				crewHeads.current.set(m.pid, await loadHead(m.face, team?.colors));
+				// (A scene of its own: each face on as soon as it is drawn - the
+				// commissioner at the podium first, not a blank head till the
+				// last photographer's is in.)
+				if (authored && alive) {
+					setCrewVersion((v) => v + 1);
+				}
 				await new Promise((resolve) => setTimeout(resolve, 0));
 			}
 			if (alive) {
@@ -1282,10 +1288,30 @@ const Court3D = ({
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [crew]);
+	// (Each kept as it was till his own head comes in: a new look for one is
+	// a new picture of his head to draw, a new body a new man to make ready -
+	// for all of them each time one more head came in, a scene with dozens
+	// of people of its own spent its first seconds drawing them over and
+	// over.)
+	const crewKept = useRef(
+		new Map<
+			number,
+			{
+				m: CrewMember;
+				head: { sprite?: HeadSprite; skin?: string } | undefined;
+				one: { look: Look; body: Body; extra?: true };
+			}
+		>(),
+	);
 	const crewLooks = useMemo(() => {
-		const out = new Map<number, { look: Look; body: Body }>();
+		const out = new Map<number, { look: Look; body: Body; extra?: true }>();
 		for (const m of crew) {
 			const head = crewHeads.current.get(m.pid);
+			const kept = crewKept.current.get(m.pid);
+			if (kept && kept.m === m && kept.head === head) {
+				out.set(m.pid, kept.one);
+				continue;
+			}
 			const c = headColors(m.face);
 			out.set(m.pid, {
 				look: {
@@ -1307,7 +1333,9 @@ const Court3D = ({
 					head: head?.sprite,
 				},
 				body: bodyOf(m.hgt, m.weight),
+				...(m.extra ? { extra: true as const } : {}),
 			});
+			crewKept.current.set(m.pid, { m, head, one: out.get(m.pid)! });
 		}
 		return out;
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2374,7 +2402,16 @@ const Court3D = ({
 					...(staging && p.authored?.castAt ? p.authored.castAt(moment.t) : []),
 				].flatMap((st) => {
 					const c = cr.crewLooks.get(st.pid);
-					return c ? [{ st, body: c.body, look: c.look }] : [];
+					return c
+						? [
+								{
+									st,
+									body: c.body,
+									look: c.look,
+									...(c.extra ? { extra: true as const } : {}),
+								},
+							]
+						: [];
 				}),
 				...(staging && p.authored?.venue ? { venue: p.authored.venue } : {}),
 				flashes: p.authored?.flashes

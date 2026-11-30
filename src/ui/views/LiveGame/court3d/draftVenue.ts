@@ -1062,6 +1062,13 @@ export const paintDraftVenue = (
 
 	const guests: Guest[] = [];
 	for (const table of TABLES) {
+		// (Those at the tables the cameras come in close on are there in
+		// the flesh - see draftGuests.ts.)
+		if (
+			room.near?.some((n) => n.table.x === table.x && n.table.y === table.y)
+		) {
+			continue;
+		}
 		const family = familyAt(room, table);
 		const his = family !== undefined;
 		for (const a of family?.guests ?? SEATS) {
@@ -1686,12 +1693,18 @@ const drawJet = (ctx: Ctx, cam: Camera, at: Pt3, since: number) => {
 			z,
 		});
 		const rad = Math.max(2, r * p.k);
+		// (Thinned out as the camera comes up to it, and gone once it is at
+		// it: a puff the size of the picture is a white-out, not smoke.)
+		const near = Math.min(1, Math.max(0, (rad / cam.viewW - 0.3) / 0.35));
+		if (p.depth <= r || near >= 1) {
+			continue;
+		}
 		const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
 		// (Its colors the same each time, as strong as it is laid on: a new
 		// color each frame is one more kept for good - see gpu/gl.ts css.)
 		g.addColorStop(0, "rgba(245, 247, 255, 1)");
 		g.addColorStop(1, "rgba(245, 247, 255, 0)");
-		ctx.globalAlpha = (0.5 - f * 0.32) * fade;
+		ctx.globalAlpha = (0.5 - f * 0.32) * fade * (1 - near);
 		ctx.fillStyle = g;
 		ctx.beginPath();
 		ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
@@ -2056,8 +2069,12 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 					},
 				});
 			}
-			// The chairs that the pick and his family get up out of.
-			for (const c of room.families.flatMap((f) => f.chairs)) {
+			// The chairs that the pick and his family get up out of - and
+			// those at the tables there in the flesh.
+			for (const c of [
+				...room.families.flatMap((f) => f.chairs),
+				...(room.near ?? []).flatMap((n) => n.chairs),
+			]) {
 				if (near(c)) {
 					continue;
 				}
