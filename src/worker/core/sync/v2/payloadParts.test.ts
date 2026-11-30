@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import { decompressSerialized, deserializeChangeset } from "../serialize.ts";
 import { firstPart, queuePieces } from "./payloadParts.ts";
+import type { SyncChange } from "../changeset.ts";
 
 const record = (pid: number, length: number) => ({
 	store: "players" as any,
@@ -36,15 +37,15 @@ test("a change that fits goes up whole, as it is", async () => {
 test("one record bigger than the limit goes up alone", async () => {
 	const changes = [record(1, 200), record(2, 2)];
 	const part = await firstPart(changes, 500);
-	assert.deepStrictEqual(part.changes, [changes[0]]);
-	assert.deepStrictEqual(part.rest, [changes[1]]);
+	assert.deepStrictEqual(part.changes, [changes[0]!]);
+	assert.deepStrictEqual(part.rest, [changes[1]!]);
 	const alone = await firstPart([changes[0]!], 500);
 	assert.deepStrictEqual(alone.rest, []);
 });
 
 test("parts stay under the limit and cover every record once", async () => {
 	const changes = Array.from({ length: 40 }, (_, i) => record(i, 20));
-	let rest = changes;
+	let rest: SyncChange[] = changes;
 	const seen = [];
 	let parts = 0;
 	while (rest.length > 0) {

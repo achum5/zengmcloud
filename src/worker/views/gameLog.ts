@@ -3,7 +3,12 @@ import { gamecastInfo } from "./liveGameInfo.ts";
 import { nationalBroadcastOf, nationalTag } from "./nationalBroadcast.ts";
 import { feedAbout } from "../util/socialFeed.ts";
 import { g, helpers } from "../util/index.ts";
-import type { AllStars, CourtStyle, Game } from "../../common/types.ts";
+import type {
+	AllStars,
+	CourtStyle,
+	Game,
+	TeamSeason,
+} from "../../common/types.ts";
 import {
 	defineView,
 	keepType,
@@ -71,6 +76,9 @@ const teamSeasonThen = async (tid: number, season: number) => {
 	}
 };
 
+type TeamSeasonUsed = TeamSeasonOverride &
+	Partial<Pick<TeamSeason, "jersey" | "realLooks">>;
+
 // Returns the season row (or override) the team's info came from, if any.
 export const setTeamInfo = async (
 	t: any,
@@ -78,8 +86,8 @@ export const setTeamInfo = async (
 	allStars: AllStars | undefined,
 	game: any,
 	teamSeasonOverride?: TeamSeasonOverride,
-): Promise<(TeamSeasonOverride & { jersey?: string }) | undefined> => {
-	let used: (TeamSeasonOverride & { jersey?: string }) | undefined;
+): Promise<TeamSeasonUsed | undefined> => {
+	let used: TeamSeasonUsed | undefined;
 	if (allStars) {
 		const ind = t.tid === ALL_STAR_GAME_TIDS[0] ? 0 : 1;
 

@@ -4215,6 +4215,13 @@ export type TeamSeasonWithoutKey = {
 	colors: [string, string, string];
 	jersey?: string;
 
+	// A past season's floor and 3D uniforms as Real Team Info has the team
+	// that season (League Settings' Apply Team Info), for that season's saved
+	// replays that kept no looks of their own (see ReplayLooks). There: as that
+	// season - no court is the stock floor of the team as named then, no
+	// jerseys today's. Not there: as today.
+	realLooks?: { court?: CourtStyle; jerseySkins?: JerseySkinIds };
+
 	// Only used in historical leagues when realStats="all"
 	srID?: string;
 };

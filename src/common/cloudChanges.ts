@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 798,
+		date: "2026-11-30",
+		text: "Apply Team Info (League Settings) no longer re-uploads thousands of old replays in a shared league. Each past season's floor and jerseys are now kept with that season's team records, and replays saved before October show them from there, on every device. A change too big to save for upload in one piece is now saved in pieces instead of failing over and over.",
+	},
+	{
 		n: 797,
 		date: "2026-11-30",
 		text: "Shared leagues: a very big change (thousands of saved replays at once) is now saved for upload in small pieces, so uploading it no longer re-reads the whole thing for every piece and can't run the device out of memory.",

@@ -285,7 +285,12 @@ export const afterAction = async (
 			syncDebugLog("afterAction:publish-failed-restored-for-retry", {
 				label,
 				records: changeset.changes.length,
-				error,
+				// (Spelled out: an IndexedDB refusal is a DOMException, logged
+				// as {} - the owner's 2026-11-30 capture.)
+				error:
+					error instanceof Error || error instanceof DOMException
+						? `${error.name}: ${error.message}`
+						: error,
 			});
 			scheduleRetry(type, name);
 			return false;

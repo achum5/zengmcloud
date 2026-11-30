@@ -5,7 +5,7 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import g from "../../util/g.ts";
 import { PHASE } from "../../../common/constants.ts";
 import team from "../team/index.ts";
-import { PIC, storePicture } from "../../util/courtPictures.ts";
+import { PIC, prunePictures, storePicture } from "../../util/courtPictures.ts";
 import type { LiveGamePlayByPlay } from "../../../common/types.ts";
 
 vi.mock("./setGameAttributes.ts", () => ({
@@ -250,50 +250,56 @@ describe("Team Info put on an open league", () => {
 		}
 	});
 
-	test("a replay saved before replays kept their looks gets its season's", async () => {
+	test("a replay saved before replays kept their looks stays as it is: its season's floor and uniforms go on the season's row", async () => {
 		await setup({ realTeamInfo: info });
-		for (const [gid, season] of [
-			[9, 2019],
-			[10, 2007],
-		] as const) {
-			await idb.cache.games.put({
-				gid,
-				season,
-				teams: [{ tid: 1 }, { tid: 0 }],
-			} as any);
-			await idb.cache.liveGamePlayByPlay.put({
-				gid,
-				season,
-				playByPlay: [],
-			});
-		}
+		const bucks = (await idb.cache.teams.get(0))!;
+		await idb.cache.teamSeasons.put({
+			...team.genSeasonRow(bucks, undefined, 2019, 20000),
+			rid: 99,
+		});
+		await idb.cache.liveGamePlayByPlay.put({
+			gid: 9,
+			season: 2019,
+			playByPlay: [],
+		});
 		const result = await applyRealTeamInfoNow();
-		assert.strictEqual(result.replays, 4);
+		// (Only the two that kept their looks.)
+		assert.strictEqual(result.replays, 2);
+		assert.isUndefined((await idb.cache.liveGamePlayByPlay.get(9))!.looks);
 
-		const bucks = (await idb.cache.liveGamePlayByPlay.get(9))!.looks!.teams[0]!;
-		assert.strictEqual(bucks.name, "Bucks");
-		assert.deepStrictEqual(bucks.colors, GREEN);
-		assert.strictEqual(
-			bucks.court?.floorImageURL,
-			"https://example.com/mil-wide.jpg",
-		);
-		assert.strictEqual(
-			bucks.jerseySkins?.home,
-			"https://example.com/mil-home.png",
-		);
-		// No floor listed for it: a plain one in its colors, never today's.
-		const thunder = (await idb.cache.liveGamePlayByPlay.get(9))!.looks!
-			.teams[1]!;
-		assert.strictEqual(thunder.name, "Thunder");
-		assert.isUndefined(thunder.court?.floorImageURL);
+		assert.deepStrictEqual((await rowOf(0, 2019))!.realLooks, {
+			court: { floorImageURL: "https://example.com/mil-wide.jpg" },
+			jerseySkins: { home: "https://example.com/mil-home.png" },
+		});
+		// Nothing listed by then: as then all the same (its stock floor).
+		assert.deepStrictEqual((await rowOf(0, 2017))!.realLooks, {});
+		assert.deepStrictEqual((await rowOf(1, 2007))!.realLooks, {});
+		// This season's replays keep their own.
+		assert.isUndefined((await rowOf(0, SEASON))!.realLooks);
 
-		const sonics = (await idb.cache.liveGamePlayByPlay.get(10))!.looks!
-			.teams[1]!;
-		assert.strictEqual(sonics.name, "SuperSonics");
-		assert.deepStrictEqual(sonics.colors, OLD);
+		// Pressed again: no row changes.
+		const puts = vi.spyOn(idb.cache.teamSeasons, "put");
+		await applyRealTeamInfoNow();
+		assert.strictEqual(puts.mock.calls.length, 0);
+		puts.mockRestore();
+	});
 
-		// Pressed again: nothing left to do.
-		assert.strictEqual((await applyRealTeamInfoNow()).replays, 0);
+	test("a picture a past season's look shows is kept", async () => {
+		const home = PNG(3);
+		await setup({
+			realTeamInfo: {
+				...info,
+				MIL: {
+					...info.MIL,
+					seasons: { ...info.MIL.seasons, 2017: { jerseySkins: { home } } },
+				},
+			},
+		});
+		await applyRealTeamInfoNow();
+		const id = (await rowOf(0, 2017))!.realLooks!.jerseySkins!.home!;
+		assert.strictEqual((await idb.cache.jerseySkins.get(id))?.url, home);
+		await prunePictures([id]);
+		assert.ok(await idb.cache.jerseySkins.get(id));
 	});
 
 	test("a picture nothing shows any more is let go", async () => {

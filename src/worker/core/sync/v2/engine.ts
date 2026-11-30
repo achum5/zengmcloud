@@ -2386,13 +2386,33 @@ export class SyncEngineV2 {
 			action,
 			changeset,
 		};
+		// A change too big to queue whole is queued as its pieces (see
+		// cutHugeEntries) from the start: one saved record has a size limit
+		// (the owner's 2026-11-30 capture - 5,842 replays refused every few
+		// seconds, never queued, gone on reload).
+		const pieces = queuePieces(changeset.changes, this.pieceRaw);
+		const entries = pieces
+			? pieces.map((changes, i) => ({
+					...entry,
+					id: i === pieces.length - 1 ? entry.id : `${entry.id}~${i}`,
+					changeset: { changes },
+					...(i > 0 ? { continues: true } : {}),
+				}))
+			: [entry];
+		if (pieces) {
+			syncDebugLog("v2:queue-cut", {
+				action,
+				records: changeset.changes.length,
+				pieces: entries.length,
+			});
+		}
 		if (this.code !== undefined) {
-			await outbox.addAll(this.code, [entry]);
+			await outbox.addAll(this.code, entries);
 			if (notifications && notifications.length > 0) {
 				await outbox.addNotifications(this.code, entry.id, notifications);
 			}
 		} else {
-			this.memoryQueue.push(entry);
+			this.memoryQueue.push(...entries);
 			if (notifications && notifications.length > 0) {
 				this.memoryNotifications.set(entry.id, notifications);
 			}

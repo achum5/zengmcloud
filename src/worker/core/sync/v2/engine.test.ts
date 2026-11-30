@@ -17,6 +17,7 @@ import type {
 } from "../types.ts";
 import type { SyncNotification } from "../notifications.ts";
 import { SyncEngineV2 } from "./engine.ts";
+import { outbox } from "../outbox.ts";
 import { readAppliedVersion } from "./applyVersion.ts";
 import { APPLIED_VERSION_KEY } from "./protocol.ts";
 
@@ -3403,7 +3404,7 @@ describe("SyncEngineV2", () => {
 			// A follower with the old records.
 			const dbB = makeLeagueDb({
 				players: changes.slice(1).map((change) => ({
-					pid: change.value.pid,
+					pid: (change.value as { pid: number }).pid,
 					tid: 9,
 				})),
 			});
@@ -3516,6 +3517,52 @@ describe("SyncEngineV2", () => {
 			]);
 			assert.strictEqual(transport.notifications.length, 1);
 			engine.stop();
+		});
+
+		test("a change too big for one saved record is queued as pieces from the start", async () => {
+			const room = new Room();
+			initRoom(room);
+			const changes = Array.from({ length: 12 }, (_, i) => bulky(i + 1));
+			(idb as any).league = makeLeagueDb({
+				players: changes.map((change) => change.value),
+			});
+			// (A saved record has a size limit: the owner's capture, a
+			// change refused every few seconds and never queued.)
+			const addAll = outbox.addAll.bind(outbox);
+			const spy = vi
+				.spyOn(outbox, "addAll")
+				.mockImplementation(async (code, entries) => {
+					for (const entry of entries) {
+						if (serializeChangeset(entry.changeset).length > 3000) {
+							throw new DOMException("The value is too large", "DataError");
+						}
+					}
+					return addAll(code, entries);
+				});
+			const transport = new V2Transport("A", room);
+			transport.publishAndCommitV2Version = async () => {
+				throw new Error("network went away");
+			};
+			const engine = new SyncEngineV2(transport, {
+				code: "PIECES_FIRST",
+				partLimit: LIMIT,
+				pieceRaw: 2000,
+			});
+			engine.start();
+			await engine.claimAuthority();
+			try {
+				assert.strictEqual(
+					await engine.onLocalChangeset(
+						changesetOf(...changes),
+						"main.applyRealTeamInfoNow",
+					),
+					"queued",
+				);
+				assert.ok((await engine.pendingUploadCount()) > 2);
+			} finally {
+				spy.mockRestore();
+				engine.stop();
+			}
 		});
 
 		test("cut off after a part, the rest goes up on the next drain", async () => {

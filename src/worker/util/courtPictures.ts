@@ -11,6 +11,7 @@ import type {
 	ScoreBugStyle,
 	StadiumLook,
 	Team,
+	TeamSeason,
 } from "../../common/types.ts";
 import { mapCourtURLs } from "../../common/courtFile.ts";
 import type { RealTeamLooks } from "../../common/realTeamLooks.ts";
@@ -503,9 +504,43 @@ const shownInReplays = async (ids: Set<string>): Promise<Set<string>> => {
 	return shown;
 };
 
+// Of these, the pictures a past season's look shows (see realLooks) - all
+// of them if the seasons can't be read.
+const shownInSeasons = async (ids: Set<string>): Promise<Set<string>> => {
+	const shown = new Set<string>();
+	const check = (ts: TeamSeason | undefined) => {
+		if (ts?.realLooks) {
+			for (const id of lookPictureIds(ts.realLooks)) {
+				if (ids.has(id)) {
+					shown.add(id);
+				}
+			}
+		}
+	};
+	try {
+		const inCache = await idb.cache.teamSeasons.getAll();
+		for (const ts of inCache) {
+			check(ts);
+		}
+		const cached = new Set(inCache.map((ts) => ts.rid));
+		for await (const cursor of idb.league
+			.transaction("teamSeasons")
+			.store.iterate()) {
+			if (!cached.has(cursor.value.rid)) {
+				check(cursor.value);
+			}
+		}
+	} catch (error) {
+		console.error(error);
+		return ids;
+	}
+	return shown;
+};
+
 // Of these pictures, remove any nothing uses any more - no team's uniform,
-// no team's court or stadium, no decal, no saved replay (`replaysShow`: what
-// they show, when the caller has read them already).
+// no team's court or stadium, no decal, no past season's look, no saved
+// replay (`replaysShow`: what they show, when the caller has read them
+// already).
 export const prunePictures = async (
 	ids: Iterable<string>,
 	{ replaysShow }: { replaysShow?: Iterable<string> } = {},
@@ -539,7 +574,10 @@ export const prunePictures = async (
 	if (unused.size === 0) {
 		return;
 	}
-	const shown = replaysShow ? new Set() : await shownInReplays(unused);
+	const shown = new Set([
+		...(await shownInSeasons(unused)),
+		...(replaysShow ? [] : await shownInReplays(unused)),
+	]);
 	for (const id of unused) {
 		if (!shown.has(id)) {
 			await idb.cache.jerseySkins.delete(id);
