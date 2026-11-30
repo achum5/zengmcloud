@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import {
 	realNationalSchema,
 	realTeamLooks,
+	realTrophySchema,
 	splitRealTeamInfo,
 } from "./realTeamLooks.ts";
 import { realTeamInfoSchema } from "./types.ts";
@@ -129,7 +130,18 @@ describe("Real Team Info looks", () => {
 		assert.deepStrictEqual(splitRealTeamInfo({ BOS: {} }), {
 			teams: { BOS: {} },
 			national: undefined,
+			trophy: undefined,
 		});
+
+		// A trophy beside the teams: kept apart, a picture or nothing.
+		const withTrophy = splitRealTeamInfo({ trophy: PNG, BOS: {} });
+		assert.deepStrictEqual(withTrophy.teams, { BOS: {} });
+		assert.isTrue(realTrophySchema.safeParse(withTrophy.trophy).success);
+		assert.isTrue(
+			realTrophySchema.safeParse("https://example.com/trophy.png").success,
+		);
+		assert.isFalse(realTrophySchema.safeParse("trophy.png").success);
+		assert.isFalse(realTrophySchema.safeParse(7).success);
 
 		const bad = realNationalSchema.safeParse([
 			{ network: "CBS", scoreBug: { ...BUG, image: "pic:abc" } },

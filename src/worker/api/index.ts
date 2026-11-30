@@ -277,6 +277,7 @@ import {
 } from "../../common/nationalBroadcasts.ts";
 import {
 	realNationalSchema,
+	realTrophySchema,
 	splitRealTeamInfo,
 } from "../../common/realTeamLooks.ts";
 import {
@@ -6434,6 +6435,7 @@ const updateOptions = async (
 	let realPlayerPhotos;
 	let realTeamInfo;
 	let realNational;
+	let realTrophy;
 	if (options.realPlayerPhotos !== "") {
 		let parsedJson;
 		try {
@@ -6461,8 +6463,17 @@ const updateOptions = async (
 			throw new Error("Invalid JSON in real team info");
 		}
 
-		// (Its national networks, if it lists any, kept apart.)
-		const { teams, national } = splitRealTeamInfo(parsedJson);
+		// (Its national networks and trophy, if it lists them, kept apart.)
+		const { teams, national, trophy } = splitRealTeamInfo(parsedJson);
+		if (trophy !== undefined) {
+			const parsed = realTrophySchema.safeParse(trophy);
+			if (!parsed.success) {
+				throw new Error(
+					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+				);
+			}
+			realTrophy = parsed.data;
+		}
 		if (national !== undefined) {
 			const parsed = realNationalSchema.safeParse(national);
 			if (!parsed.success) {
@@ -6525,6 +6536,7 @@ const updateOptions = async (
 	await attributesStore.put(realPlayerPhotos, "realPlayerPhotos");
 	await attributesStore.put(realTeamInfo, "realTeamInfo");
 	await attributesStore.put(realNational, "realNational");
+	await attributesStore.put(realTrophy, "realTrophy");
 	await toUI("updateLocal", [
 		{
 			units: options.units,

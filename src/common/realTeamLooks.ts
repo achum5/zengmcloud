@@ -126,21 +126,27 @@ export const realNationalSchema = z
 		return networks;
 	});
 
-// A Real Team Info file's teams, and its national networks apart (or
-// undefined: none listed).
+// THE CHAMPIONSHIP TROPHY a Real Team Info file can carry beside its teams,
+// as "trophy": a picture (a link, or written in as a data URL) put on at
+// center court for the finals in every real players league (see
+// applyRealTrophy in worker/util/courtPictures.ts). The game has none of its
+// own: without one, the finals floor is the home floor as always.
+export const realTrophySchema = z
+	.string()
+	.refine((url) => isPicture(url, IMAGE), {
+		message: `trophy: the picture ${PICTURE_PROBLEM}.`,
+	});
+
+// A Real Team Info file's teams, and its national networks and trophy apart
+// (each undefined: none listed).
 export const splitRealTeamInfo = (
 	raw: unknown,
-): { teams: unknown; national: unknown } => {
-	if (
-		typeof raw !== "object" ||
-		raw === null ||
-		Array.isArray(raw) ||
-		!Object.hasOwn(raw, "national")
-	) {
-		return { teams: raw, national: undefined };
+): { teams: unknown; national: unknown; trophy: unknown } => {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+		return { teams: raw, national: undefined, trophy: undefined };
 	}
-	const { national, ...teams } = raw as Record<string, unknown>;
-	return { teams, national };
+	const { national, trophy, ...teams } = raw as Record<string, unknown>;
+	return { teams, national, trophy };
 };
 
 export type RealTeamLooks = {

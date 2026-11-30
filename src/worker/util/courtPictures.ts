@@ -397,10 +397,70 @@ export const homeCourtForGame = async <T extends CourtStyle | StadiumLook>(
 		finals: game.finals,
 		homeOpener,
 	});
-	return withDecals(court, [
+	const decaled = withDecals(court, [
 		...versionDecals(court, version),
 		...(await decalsForGame(game)),
 	]);
+	// The finals: the league's trophy (from Real Team Info) where the court
+	// has none of its own.
+	if (game.finals && decaled && !decaled.trophyURL) {
+		const trophyURL = await leagueTrophy();
+		if (trophyURL !== undefined) {
+			return { ...decaled, trophyURL };
+		}
+	}
+	return decaled;
+};
+
+// THE LEAGUE'S CHAMPIONSHIP TROPHY (finalsTrophyURL), drawable: a link as it
+// is, a kept picture filled in. Undefined: none.
+const finalsTrophyURL = () =>
+	Object.hasOwn(g, "finalsTrophyURL") ? g.get("finalsTrophyURL") : "";
+const trophyPictureIds = () => {
+	const url = finalsTrophyURL();
+	return url.startsWith(PIC) ? [url.slice(PIC.length)] : [];
+};
+const leagueTrophy = async (): Promise<string | undefined> => {
+	const url = finalsTrophyURL();
+	if (!url) {
+		return;
+	}
+	if (!url.startsWith(PIC)) {
+		return url;
+	}
+	try {
+		return (await pictureById(url.slice(PIC.length)))?.url;
+	} catch {
+		// Cosmetic: the finals go without.
+	}
+};
+
+// THE TROPHY REAL TEAM INFO CARRIES (see realTrophySchema) put on as the
+// league's: written in, kept in the league like any picture. Nothing when the
+// file has none, or it is the one already on. Whether anything changed.
+export const applyRealTrophy = async (
+	trophy: string | undefined,
+	save: (attributes: { finalsTrophyURL: string }) => Promise<unknown>,
+): Promise<boolean> => {
+	if (trophy === undefined) {
+		return false;
+	}
+	let url = trophy;
+	if (trophy.startsWith("data:")) {
+		try {
+			url = `${PIC}${await storePicture(trophy)}`;
+		} catch (error) {
+			console.error(error);
+			return false;
+		}
+	}
+	const before = trophyPictureIds();
+	if (url === finalsTrophyURL()) {
+		return false;
+	}
+	await save({ finalsTrophyURL: url });
+	await prunePictures(before);
+	return true;
 };
 
 // Of these, the pictures a saved replay shows (see ReplayLooks) - all of
@@ -456,6 +516,7 @@ export const prunePictures = async (
 		...decalPictureIds(leagueDecals()),
 		...scoreBugPictureIds(g.get("scoreBug")),
 		...(g.get("nationalBroadcasts") ?? []).flatMap(nationalPictureIds),
+		...trophyPictureIds(),
 	]);
 	for (const t of teams) {
 		for (const id of [t.jerseySkins?.home, t.jerseySkins?.away]) {

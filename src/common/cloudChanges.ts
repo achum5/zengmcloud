@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 787,
+		date: "2026-11-30",
+		text: "College leagues can no longer be started (the mode was never finished). The game no longer comes with its own finals trophy: a league's trophy at center court now comes from Team Info, which can carry a trophy picture beside the teams. Without one, the finals are played on the home floor as it is.",
+	},
+	{
 		n: 786,
 		date: "2026-11-30",
 		text: "Smart CPU's Draft Trades (still off by default): every trade made during the draft now includes one of that draft's picks, or a player just taken with one. Other trades wait for the summer.",

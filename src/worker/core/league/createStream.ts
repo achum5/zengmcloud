@@ -86,6 +86,7 @@ import { applyRealTeamInfo } from "../../../common/applyRealTeamInfo.ts";
 import { realTeamLooks } from "../../../common/realTeamLooks.ts";
 import {
 	applyRealNational,
+	applyRealTrophy,
 	applyRealTeamLooks,
 } from "../../util/courtPictures.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
@@ -2007,8 +2008,12 @@ const afterDBStream = async ({
 				realTeamLooks(realTeamInfo, t.srID, gameAttributes.season),
 			);
 		}
-		// And the national networks it lists (see applyRealNational).
+		// And the national networks and trophy it lists (see applyRealNational,
+		// applyRealTrophy).
 		await applyRealNational(await getMetaAttribute("realNational"), (x) =>
+			league.setGameAttributes(x),
+		);
+		await applyRealTrophy(await getMetaAttribute("realTrophy"), (x) =>
 			league.setGameAttributes(x),
 		);
 	}

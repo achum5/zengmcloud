@@ -1023,6 +1023,10 @@ export type GameAttributesLeague = {
 	// none): a new season puts the file's on only when it has changed, so
 	// networks the league imported itself stay till then.
 	realNationalPutOn: string;
+	// The championship trophy at center court in the finals, from Real Team
+	// Info ("pic:<id>" or a link; "" none - the game has none of its own). A
+	// court's own trophyURL comes first.
+	finalsTrophyURL: string;
 	aiTradesFactor: number;
 	// CPU teams run by the new front office (docs/realistic-front-offices.md)
 	// instead of stock's. Basketball only.

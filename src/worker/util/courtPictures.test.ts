@@ -7,6 +7,7 @@ import { changeTracker } from "../db/changeTracker.ts";
 import {
 	PIC,
 	applyRealNational,
+	applyRealTrophy,
 	applyRealTeamLooks,
 	courtPictureIds,
 	decalsForGame,
@@ -505,5 +506,64 @@ describe("court pictures", () => {
 		assert.strictEqual(g.get("nationalBroadcasts")[0]?.to, 1978);
 		// None listed: nothing.
 		assert.isFalse(await applyRealNational(undefined, save));
+	});
+
+	test("the league's trophy from real team info: kept, at center court in the finals only, a court's own first", async () => {
+		await setup();
+		const save = async (x: Record<string, unknown>) => {
+			for (const [key, value] of Object.entries(x)) {
+				g.setWithoutSavingToDB(key as any, value as any);
+			}
+		};
+		const season = g.get("season");
+		const game = (finals: boolean) =>
+			({
+				gid: 10,
+				season,
+				day: 80,
+				playoffs: true,
+				finals,
+				teams: [{ tid: 0 }, { tid: 1 }],
+			}) as Game;
+		const court: CourtStyle = { floor: "#123456" };
+
+		// None: the finals floor is the home floor.
+		g.setWithoutSavingToDB("finalsTrophyURL", "");
+		assert.isUndefined((await homeCourtForGame(court, game(true)))?.trophyURL);
+
+		// Written in: kept in the league, filled back in for the finals.
+		assert.isTrue(await applyRealTrophy(PNG(20), save));
+		const url = g.get("finalsTrophyURL");
+		assert.ok(url.startsWith(PIC));
+		assert.strictEqual(
+			(await homeCourtForGame(court, game(true)))?.trophyURL,
+			PNG(20),
+		);
+		assert.isUndefined((await homeCourtForGame(court, game(false)))?.trophyURL);
+		assert.strictEqual(
+			(
+				await homeCourtForGame(
+					{ ...court, trophyURL: "https://example.com/own.png" },
+					game(true),
+				)
+			)?.trophyURL,
+			"https://example.com/own.png",
+		);
+
+		// The same again, or none listed: nothing. A link: as it is, and the
+		// written-in one let go.
+		assert.isFalse(await applyRealTrophy(PNG(20), save));
+		assert.isFalse(await applyRealTrophy(undefined, save));
+		assert.isTrue(
+			await applyRealTrophy("https://example.com/trophy.png", save),
+		);
+		assert.strictEqual(
+			g.get("finalsTrophyURL"),
+			"https://example.com/trophy.png",
+		);
+		assert.strictEqual(
+			await idb.cache.jerseySkins.get(url.slice(PIC.length)),
+			undefined,
+		);
 	});
 });

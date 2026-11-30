@@ -74,11 +74,6 @@ export type CourtActor = {
 	t?: 0 | 1;
 };
 
-// Default championship trophy shown at center court during a finals game (Larry
-// O'Brien style). Rendered behind the home logo. Overridable per team later.
-// (Shipped with the game - not fetched from a picture host that may turn
-// the request away.)
-export const DEFAULT_TROPHY_URL = "/img/finals-trophy.webp";
 // THE FINALS AT CENTER COURT, as a finals floor has it: the trophy, 27 ft
 // tall, and the home logo in front of it, a dozen feet across - on a floor
 // picture, over the picture's own logo painted out (see FINALS_COVER).
@@ -1784,17 +1779,20 @@ const LiveCourt = ({
 	const insideFloor = court?.insideFloor || undefined;
 	const centerCircle = court?.centerCircle || undefined;
 	const letters = LETTERING[court?.lettering ?? "block"] ?? LETTERING.block;
-	const trophyURL = court?.trophyURL || DEFAULT_TROPHY_URL;
+	// (The game has no trophy of its own: the court's, or the league's from
+	// Real Team Info, filled in for the finals - see homeCourtForGame.)
+	const trophyURL = court?.trophyURL || undefined;
 	// The finals: the championship trophy at center court, the home logo in
 	// front of its base - on a floor picture too, laid over the picture's own
 	// center court with the logo drawn again in front of the trophy, so it
 	// reads the way a finals floor does (the court page's trophy and logo
 	// sliders line the two up over the picture's own logo).
-	const floorTrophy = finals;
+	const floorTrophy = finals && !!trophyURL;
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
 	const centerLogoURL =
-		court?.logoURL || (floorImageURL && !finals ? undefined : home?.imgURL);
+		court?.logoURL ||
+		(floorImageURL && !floorTrophy ? undefined : home?.imgURL);
 	const secondaryLogoURL = court?.secondaryLogoURL || undefined;
 	const sidelineImageURL = court?.sidelineImageURL || undefined;
 	const baselineImageURL = court?.baselineImageURL || undefined;
@@ -2332,7 +2330,7 @@ const LiveCourt = ({
 					// shown squeezed.)
 					<image
 						data-floor="1"
-						{...(finals
+						{...(floorTrophy
 							? {
 									"data-cover": [
 										COURT_W / 2 + (court?.adjust?.cover?.dx ?? 0),
@@ -2568,7 +2566,7 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
-				) : !finals && !floorImageURL ? (
+				) : !floorTrophy && !floorImageURL ? (
 					<text
 						x={COURT_W / 2}
 						y={28}

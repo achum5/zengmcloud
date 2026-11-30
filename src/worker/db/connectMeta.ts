@@ -29,6 +29,8 @@ export type MetaAttributes = {
 	// The national networks the Real Team Info file listed (see
 	// realNationalSchema).
 	realNational: NationalBroadcast[];
+	// The championship trophy it carried (see realTrophySchema).
+	realTrophy: string;
 	// The newest "what's changed" entry this device has shown (see
 	// checkCloudChanges), and its name in a synced room.
 	lastCloudChange: number;
