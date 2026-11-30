@@ -2,7 +2,11 @@ import { idb } from "../../db/index.ts";
 import teamOvr from "../team/ovr.ts";
 import { RATINGS } from "../../../common/constants.ts";
 import { pregameLineupSynergyFromPlayers } from "../GameSim.basketball/synergy.ts";
-import { getActualPlayThroughInjuries } from "../game/loadTeams.ts";
+import {
+	getActualPlayThroughInjuries,
+	getPlayThroughLimits,
+} from "../game/loadTeams.ts";
+import type { PlayThroughPlan } from "../../../common/types.ts";
 import { rosterAtTipoff } from "../team/rosterAtTipoff.ts";
 import {
 	BASKETBALL_PLAYOFF_OVR_SLOPE,
@@ -45,7 +49,11 @@ export const getLinesModelRatings = async ({
 	spreadBiases,
 	lengthFactor,
 }: {
-	teams: { tid: number; playThroughInjuries: [number, number] }[];
+	teams: {
+		tid: number;
+		playThroughInjuries: [number, number];
+		playThroughPlan?: PlayThroughPlan;
+	}[];
 	season: number;
 	daysLeft: number;
 	inPlayoffs: boolean;
@@ -69,7 +77,8 @@ export const getLinesModelRatings = async ({
 			await idb.cache.players.indexGetAll("playersByTid", t.tid),
 		);
 		const formatted = (await player.formatAll(raw, {
-			attrs: ["tid", "injury", "value"],
+			// (pid: the smart CPU's play-through calls are by player.)
+			attrs: ["pid", "tid", "injury", "value"],
 			ratings,
 			stats: ["season", "tid"],
 			season,
@@ -84,15 +93,23 @@ export const getLinesModelRatings = async ({
 			const playThroughInjuries: [number, number] = playoffs
 				? [pti[1], pti[1]]
 				: pti;
+			// A smart CPU team's own call on each hurt man, as its games read
+			// it (only while its plan is for these games).
+			const limits = getPlayThroughLimits(t, playoffs);
 			return {
 				ovr: teamOvr(formatted, {
-					accountForInjuredPlayers: { numDaysInFuture, playThroughInjuries },
+					accountForInjuredPlayers: {
+						numDaysInFuture,
+						playThroughInjuries,
+						limits,
+					},
 					playoffs,
 				}),
 				synergy: pregameLineupSynergyFromPlayers(raw, {
 					numDaysInFuture,
 					playThroughInjuries,
 					playoffs,
+					limits,
 				}),
 			};
 		};
@@ -161,6 +178,83 @@ export const getLinesModelRatings = async ({
 			season: (reg.get(t.tid) ?? 0) + bias,
 			playoffs: (po.get(t.tid) ?? 0) + bias,
 		});
+	}
+	return out;
+};
+
+// THE PLAYOFF BRACKET'S TEAMS, NIGHT BY NIGHT. Once the playoffs are on, the
+// title and conference markets are a handful of series, and each game in them
+// is played by the teams as they stand that night: a star out for Game 6 but
+// back for Game 7 is two different games. So each bracket team gets its
+// strength for every playoff day ahead (index 0 = tonight), read by the game
+// lines' own pricer - the same overall and lineup synergy (fuzz, injuries
+// healed forward, the smart CPU's and the user's play-through calls) and the
+// same form correction - so two teams' numbers apart, plus home court, are the
+// margin tonight's line quotes (before its half-point rounding), and a series
+// priced off them can never disagree with its own next game.
+//
+// (They once read one number per team averaged over about six days a round
+// still to play, the smart CPU's play-through calls ignored: a team that had
+// just lost its star for the next few days kept most of him in its title
+// price, and a 3-2 series down a road Game 6 priced the trailing side as if it
+// were nearly even money to come back.)
+export const bracketRatingsByDay = ({
+	pricer,
+	tids,
+	numDays,
+	calendarDaysPerDay,
+	spreadBiases,
+	lengthFactor,
+}: {
+	pricer: {
+		strengthsByDay: (
+			tid: number,
+			numDays: number,
+			calendarDaysPerDay: number,
+		) => Strength[];
+	};
+	tids: number[];
+	numDays: number;
+	calendarDaysPerDay: number;
+	spreadBiases: Map<number, SpreadBiasEntry>;
+	lengthFactor: number;
+}): Map<number, number[]> => {
+	const byTid = new Map(
+		tids.map((tid) => [
+			tid,
+			pricer.strengthsByDay(tid, numDays, calendarDaysPerDay),
+		]),
+	);
+	// As getGameSpread reads a game: the synergy model when both sides have a
+	// lineup, the overall alone otherwise - here for the whole bracket at once.
+	const withSynergy = [...byTid.values()].every(
+		(days) => days.length > 0 && days.every((s) => s.synergy !== undefined),
+	);
+	const rate = (s: Strength) =>
+		lengthFactor *
+		(withSynergy
+			? BASKETBALL_PLAYOFF_SYNERGY_OVR_SLOPE * s.ovr +
+				BASKETBALL_PLAYOFF_SYNERGY_COEF * s.synergy!
+			: BASKETBALL_PLAYOFF_OVR_SLOPE * s.ovr);
+	const out = new Map<number, number[]>();
+	for (const [tid, days] of byTid) {
+		if (days.length > 0) {
+			const bias = spreadBiases.get(tid)?.bias ?? 0;
+			out.set(
+				tid,
+				days.map((s) => rate(s) + bias),
+			);
+		}
+	}
+	// Only the gaps matter; centred on tonight's bracket so a team missing a
+	// row reads as an average one of them.
+	const tonight = [...out.values()].map((days) => days[0]!);
+	const centre =
+		tonight.reduce((sum, x) => sum + x, 0) / Math.max(1, tonight.length);
+	for (const days of out.values()) {
+		for (let i = 0; i < days.length; i++) {
+			days[i]! -= centre;
+		}
 	}
 	return out;
 };

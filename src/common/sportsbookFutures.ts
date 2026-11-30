@@ -40,7 +40,9 @@ export type FuturesScheduleGame = {
 // holding home court: it hosts exactly the games betterSeedHome says (the
 // engine's own scheduling rule), each worth +/-hcaPoints of margin. Works from
 // any current score, so a series in progress prices off where it actually
-// stands.
+// stands. `gapAt`, when given, is the better side's edge in the kth game still
+// to play (from 0), for teams whose strength moves from game to game - a man
+// back from injury for Game 7 but not Game 6.
 const simSeriesGames = ({
 	rand,
 	betterRating,
@@ -50,6 +52,7 @@ const simSeriesGames = ({
 	sigma,
 	betterWon = 0,
 	otherWon = 0,
+	gapAt,
 }: {
 	rand: () => number;
 	betterRating: number;
@@ -59,22 +62,26 @@ const simSeriesGames = ({
 	sigma: number;
 	betterWon?: number;
 	otherWon?: number;
-}): boolean => {
+	gapAt?: (k: number) => number;
+}): { betterWins: boolean; games: number } => {
 	const winsNeeded = Math.ceil(bestOf / 2);
 	let b = betterWon;
 	let o = otherWon;
+	let k = 0;
 	while (b < winsNeeded && o < winsNeeded) {
 		// Same rule as the real schedule: the next game's number is the games
 		// already played.
 		const hca = betterSeedHome(bestOf, b + o) ? hcaPoints : -hcaPoints;
-		const pBetter = marginToWinProb(betterRating - otherRating + hca, sigma);
+		const gap = gapAt ? gapAt(k) : betterRating - otherRating;
+		const pBetter = marginToWinProb(gap + hca, sigma);
 		if (rand() < pBetter) {
 			b += 1;
 		} else {
 			o += 1;
 		}
+		k += 1;
 	}
-	return b >= winsNeeded;
+	return { betterWins: b >= winsNeeded, games: k };
 };
 
 export type FuturesResult = {
@@ -299,7 +306,7 @@ export const simulateFutures = ({
 					bestOf,
 					hcaPoints: seriesHca,
 					sigma,
-				});
+				}).betterWins;
 				next.push(aWins ? a : b);
 			}
 			next.sort((x, y) => y.simWins - x.simWins);
@@ -506,6 +513,10 @@ export type BracketMatchup = {
 	home: BracketTeam;
 	// Missing away = a bye; home advances automatically.
 	away?: BracketTeam;
+	// Playoff days until this series' next game (0: tonight). A series whose
+	// game tonight is already played (watched live before the rest of the
+	// slate) waits a day.
+	nextDay?: number;
 };
 
 export type BracketFuturesResult = {
@@ -513,6 +524,9 @@ export type BracketFuturesResult = {
 	// P(reach the final series) - the "wins the conference" market in a standard
 	// two-conference bracket.
 	confProb: Map<number, number>;
+	// P(win the series being played now) - through the play-in first for a
+	// team still in it.
+	seriesProb: Map<number, number>;
 };
 
 // Which futures markets a bracket still leaves open.
@@ -581,6 +595,7 @@ export const simulatePlayoffBracket = ({
 	startRound,
 	numGamesPlayoffSeries,
 	ratings,
+	ratingsByDay,
 	iterations = 4000,
 	seed = 1,
 	// By the playoffs a whole season has priced every team; the book's rating
@@ -602,6 +617,13 @@ export const simulatePlayoffBracket = ({
 	numGamesPlayoffSeries: number[];
 	// Point margin vs an average team, per tid (same scale as FuturesTeam.rating).
 	ratings: Map<number, number>;
+	// The same, playoff day by playoff day from tonight (index 0), for teams
+	// whose strength moves as injuries heal: each game is played by the team
+	// as it stands that day, the last entry holding from then on. A team's
+	// Game 6 without its star and its Game 7 with him are different games,
+	// and one number for the whole run priced both as neither. Missing: the
+	// team's `ratings` number every day.
+	ratingsByDay?: Map<number, readonly number[]>;
 	iterations?: number;
 	seed?: number;
 	ratingUncertainty?: number;
@@ -625,6 +647,7 @@ export const simulatePlayoffBracket = ({
 	const rand = mulberry32(seed);
 	const titleCount = new Map<number, number>();
 	const confCount = new Map<number, number>();
+	const seriesCount = new Map<number, number>();
 	const bump = (m: Map<number, number>, tid: number) =>
 		m.set(tid, (m.get(tid) ?? 0) + 1);
 
@@ -652,44 +675,39 @@ export const simulatePlayoffBracket = ({
 		}
 	}
 
-	// Win the rest of a best-of series from the current score. The matchup's
-	// home side (the better seed) hosts exactly the games the engine's schedule
-	// gives it - see simSeriesGames.
-	const simSeries = (
-		homeRating: number,
-		awayRating: number,
-		bestOf: number,
-		homeWon: number,
-		awayWon: number,
-		seriesHca: number,
-	): boolean =>
-		simSeriesGames({
-			rand,
-			betterRating: homeRating,
-			otherRating: awayRating,
-			bestOf,
-			hcaPoints: seriesHca,
-			sigma,
-			betterWon: homeWon,
-			otherWon: awayWon,
-		});
+	// The play-in's days still to come: its first games, then its last.
+	const playInDays =
+		playIns.length === 0
+			? 0
+			: playIns.some(
+						([first, second]) =>
+							first.winner === undefined || second.winner === undefined,
+				  )
+				? 2
+				: 1;
+
+	// The book's ratings are estimates; each simulated world draws each team's
+	// miss once, and it rides with the team through every game it plays.
+	const miss = new Map<number, number>();
+	const strengthOn = (tid: number, day: number) => {
+		const byDay = ratingsByDay?.get(tid);
+		const base =
+			byDay !== undefined && byDay.length > 0
+				? byDay[Math.min(Math.max(0, day), byDay.length - 1)]!
+				: (ratings.get(tid) ?? 0);
+		return base + (miss.get(tid) ?? 0);
+	};
 
 	for (let iter = 0; iter < iterations; iter++) {
-		// The book's ratings are estimates; jitter each team's true strength once
-		// per simulated world.
-		const simRating = new Map<number, number>();
 		for (const tid of allTids) {
-			simRating.set(
-				tid,
-				(ratings.get(tid) ?? 0) + normalSample(rand) * ratingUncertainty,
-			);
+			miss.set(tid, normalSample(rand) * ratingUncertainty);
 		}
 
 		// Play out what is left of the play-in, then seat its winners.
 		let field = matchups;
 		if (playIns.length > 0) {
 			const seat = new Map<number, { tid: number; cid: number }>();
-			const playGame = (game: PlayInGame) => {
+			const playGame = (game: PlayInGame, day: number) => {
 				if (game.winner !== undefined) {
 					return game.winner === game.home.tid
 						? { winner: game.home, loser: game.away }
@@ -698,8 +716,8 @@ export const simulatePlayoffBracket = ({
 				const homeWins =
 					rand() <
 					marginToWinProb(
-						simRating.get(game.home.tid)! -
-							simRating.get(game.away.tid)! +
+						strengthOn(game.home.tid, day) -
+							strengthOn(game.away.tid, day) +
 							hcaPoints,
 						sigma,
 					);
@@ -708,9 +726,12 @@ export const simulatePlayoffBracket = ({
 					: { winner: game.away, loser: game.home };
 			};
 			for (const [first, second, last] of playIns) {
-				const a = playGame(first);
-				const b = playGame(second);
-				const c = playGame(last ?? { home: a.loser, away: b.winner });
+				const a = playGame(first, 0);
+				const b = playGame(second, 0);
+				const c = playGame(
+					last ?? { home: a.loser, away: b.winner },
+					playInDays - 1,
+				);
 				seat.set(first.home.tid, a.winner);
 				seat.set(first.away.tid, c.winner);
 			}
@@ -721,9 +742,13 @@ export const simulatePlayoffBracket = ({
 			field = matchups.map((m) => ({
 				home: fill(m.home),
 				away: m.away ? fill(m.away) : undefined,
+				nextDay: playInDays,
 			}));
 		}
 		let round = startRound;
+		// The first day of the round being simulated; a series' own next game
+		// may be later (see BracketMatchup.nextDay).
+		let roundDay = 0;
 		let finalists: BracketTeam[] = [];
 		while (field.length > 0) {
 			const bestOf = numGamesPlayoffSeries[round] ?? 7;
@@ -733,20 +758,36 @@ export const simulatePlayoffBracket = ({
 			}
 			const seriesHca = field.length === 1 && finalsNeutral ? 0 : hcaPoints;
 			const winners: BracketTeam[] = [];
+			// A round is over when its longest series is: the next starts the
+			// day after.
+			let lastDay = roundDay - 1;
 			for (const m of field) {
 				if (!m.away) {
 					winners.push(m.home);
 					continue;
 				}
-				const homeWins = simSeries(
-					simRating.get(m.home.tid)!,
-					simRating.get(m.away.tid)!,
+				const home = m.home.tid;
+				const away = m.away.tid;
+				const firstDay = Math.max(roundDay, m.nextDay ?? roundDay);
+				const played = simSeriesGames({
+					rand,
+					betterRating: 0,
+					otherRating: 0,
 					bestOf,
-					m.home.won,
-					m.away.won,
-					seriesHca,
-				);
-				winners.push(homeWins ? m.home : m.away);
+					hcaPoints: seriesHca,
+					sigma,
+					betterWon: m.home.won,
+					otherWon: m.away.won,
+					gapAt: (k) =>
+						strengthOn(home, firstDay + k) - strengthOn(away, firstDay + k),
+				});
+				lastDay = Math.max(lastDay, firstDay + played.games - 1);
+				winners.push(played.betterWins ? m.home : m.away);
+			}
+			if (round === startRound) {
+				for (const w of winners) {
+					bump(seriesCount, w.tid);
+				}
 			}
 			if (winners.length === 1) {
 				bump(titleCount, winners[0]!.tid);
@@ -773,6 +814,7 @@ export const simulatePlayoffBracket = ({
 			}
 			field = next;
 			round += 1;
+			roundDay = Math.max(roundDay, lastDay + 1);
 		}
 		for (const t of finalists) {
 			bump(confCount, t.tid);
@@ -790,5 +832,6 @@ export const simulatePlayoffBracket = ({
 	return {
 		titleProb: toProb(titleCount),
 		confProb: toProb(confCount),
+		seriesProb: toProb(seriesCount),
 	};
 };

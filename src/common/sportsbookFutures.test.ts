@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { softCapMargin } from "./sportsbookOdds.ts";
+import { marginToWinProb, softCapMargin } from "./sportsbookOdds.ts";
 import {
 	FUTURES_MODEL_ERROR,
 	FUTURES_PLAYOFF_DELTA_ERROR,
@@ -770,6 +770,143 @@ describe("playoff series home pattern", () => {
 			r.titleProb.get(4)! > r.titleProb.get(0)! + 0.1,
 			`best record ${r.titleProb.get(4)}, other semi host ${r.titleProb.get(0)}`,
 		);
+	});
+});
+
+// Each playoff game is played by the teams as they stand that night: a star
+// out tonight but back for the next game makes them two different games.
+describe("the bracket plays each game on its own night", () => {
+	const HCA = 4.9;
+	const SIGMA = 13;
+	const flat = new Map<number, number>([
+		[0, 0],
+		[1, 0],
+		[2, 0],
+		[3, 0],
+	]);
+	// The Bucks (0, home court) down 3-2 to the Raptors (1).
+	const down32: BracketMatchup[] = [
+		{ home: { tid: 0, cid: 0, won: 2 }, away: { tid: 1, cid: 0, won: 3 } },
+	];
+	const run = (
+		matchups: BracketMatchup[],
+		ratingsByDay: Map<number, number[]> | undefined,
+		numGamesPlayoffSeries = [7],
+		extra: Partial<Parameters<typeof simulatePlayoffBracket>[0]> = {},
+	) =>
+		simulatePlayoffBracket({
+			matchups,
+			startRound: 0,
+			numGamesPlayoffSeries,
+			ratings: flat,
+			ratingsByDay,
+			iterations: 20_000,
+			seed: 5,
+			ratingUncertainty: 0,
+			hcaPoints: HCA,
+			sigma: SIGMA,
+			...extra,
+		});
+
+	test("a team without its star tonight must win tonight's game as it is", () => {
+		// Six points worse tonight (Game 6, on the road), whole again tomorrow
+		// (Game 7, at home).
+		const r = run(down32, new Map([[0, [-6, 0]]]));
+		const game6 = marginToWinProb(-6 - HCA, SIGMA);
+		const game7 = marginToWinProb(HCA, SIGMA);
+		assert.approximately(r.titleProb.get(0)!, game6 * game7, 0.01);
+		assert.approximately(r.seriesProb.get(0)!, game6 * game7, 0.01);
+		// Never a better bet than the game it has to win.
+		assert.isBelow(r.titleProb.get(0)!, game6);
+		// With one number for the whole run it was priced as a whole team.
+		const whole = run(down32, undefined);
+		assert.isAbove(whole.titleProb.get(0)!, r.titleProb.get(0)! + 0.08);
+	});
+
+	test("facing elimination, no future beats tonight's moneyline", () => {
+		for (let i = 0; i < 20; i++) {
+			const today = -8 + (16 * i) / 19;
+			const later = 8 - (16 * i) / 19;
+			const r = run(
+				[
+					{
+						home: { tid: 0, cid: 0, won: 3 },
+						away: { tid: 1, cid: 0, won: 3 },
+					},
+					{
+						home: { tid: 2, cid: 1, won: 1 },
+						away: { tid: 3, cid: 1, won: 3 },
+					},
+				],
+				new Map([
+					[0, [today, later]],
+					[2, [today, later, later, later]],
+				]),
+				[7, 7],
+			);
+			const g7 = marginToWinProb(today + HCA, SIGMA);
+			const g5 = marginToWinProb(today + HCA, SIGMA);
+			assert.isAtMost(r.seriesProb.get(0)!, g7 + 0.01);
+			assert.isAtMost(r.confProb.get(0)!, g7 + 0.01);
+			assert.isAtMost(r.seriesProb.get(2)!, g5 + 0.01);
+			assert.isAtMost(r.titleProb.get(2)!, g5 + 0.01);
+		}
+	});
+
+	test("the next round starts the day after the last series in this one ends", () => {
+		// Team 0 has already won its semi and waits for the other (0-0, at
+		// least four days). It is hopeless for four days and dominant after:
+		// the final can only start once the other semi is over.
+		const r = run(
+			[
+				{ home: { tid: 0, cid: 0, won: 4 }, away: { tid: 1, cid: 0, won: 1 } },
+				{ home: { tid: 2, cid: 1, won: 0 }, away: { tid: 3, cid: 1, won: 0 } },
+			],
+			new Map([[0, [-100, -100, -100, -100, 100]]]),
+			[7, 7],
+		);
+		assert.isAbove(r.titleProb.get(0)!, 0.999);
+	});
+
+	test("a series that played tonight already plays its next game tomorrow", () => {
+		const one: BracketMatchup[] = [
+			{
+				home: { tid: 0, cid: 0, won: 3 },
+				away: { tid: 1, cid: 0, won: 3 },
+				nextDay: 1,
+			},
+		];
+		// Hopeless tonight, dominant tomorrow: Game 7 is tomorrow (a single
+		// game is never priced past 99.5%).
+		const byDay = new Map([[0, [-100, 100]]]);
+		assert.isAbove(run(one, byDay).titleProb.get(0)!, 0.99);
+		const tonight = [{ ...one[0]!, nextDay: 0 }];
+		assert.isBelow(run(tonight, byDay).titleProb.get(0)!, 0.01);
+	});
+
+	test("the first round waits for the play-in", () => {
+		// The 1 seed (tid 0) waits two play-in days for its opponent: what it
+		// is on those days can't matter.
+		const r = run(
+			[
+				{
+					home: { tid: 0, cid: 0, won: 0 },
+					away: { tid: 1, cid: 0, won: 0, pending: true },
+				},
+			],
+			new Map([[0, [-100, -100, 100]]]),
+			[7],
+			{
+				playIns: [
+					[
+						{ home: { tid: 1, cid: 0 }, away: { tid: 2, cid: 0 } },
+						{ home: { tid: 3, cid: 0 }, away: { tid: 4, cid: 0 } },
+					],
+				],
+			},
+		);
+		assert.isAbove(r.titleProb.get(0)!, 0.999);
+		assert.isAbove(r.seriesProb.get(0)!, 0.999);
 	});
 });
 

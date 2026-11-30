@@ -4,7 +4,10 @@ import teamOvr from "../team/ovr.ts";
 import getSchedule from "../season/getSchedule.ts";
 import { getPlayoffsByConf } from "../season/getPlayoffsByConf.ts";
 import { buildGameLinePricer } from "./gameLines.ts";
-import { injuryTicksUntil } from "../game/calendarTicks.ts";
+import {
+	injuryTicksUntil,
+	PLAYOFF_CLASSIC_DAYS_PER_DAY,
+} from "../game/calendarTicks.ts";
 import { getInjuryClock } from "../game/classicDays.ts";
 import { calendarPlayThrough } from "../game/calendarPlayThrough.ts";
 import getAwardRaceOdds, {
@@ -63,7 +66,7 @@ import {
 	type PlayInState,
 } from "../../../common/sportsbookFutures.ts";
 import { player, team } from "../index.ts";
-import { getLinesModelRatings } from "./futuresRatings.ts";
+import { bracketRatingsByDay, getLinesModelRatings } from "./futuresRatings.ts";
 import { offBoardWhileLive } from "./liveHold.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 
@@ -991,9 +994,21 @@ export const getLines = async () => {
 				won: t.won ?? 0,
 				...(t.pendingPlayIn ? { pending: true } : {}),
 			});
+			// Every series still going plays each playoff day; one missing from
+			// tonight's slate has already played tonight (a game watched live
+			// before the rest) or, on the calendar, plays another night - next
+			// game tomorrow, near enough.
+			const onTonight = new Set<number>();
+			for (const m of schedule) {
+				if (m.day === schedule[0]!.day) {
+					onTonight.add(m.homeTid);
+					onTonight.add(m.awayTid);
+				}
+			}
 			const matchups: BracketMatchup[] = roundMatchups.map((m) => ({
 				home: slot(m.home),
 				away: m.away ? slot(m.away) : undefined,
+				nextDay: !m.away || onTonight.has(m.home.tid) ? 0 : 1,
 			}));
 			const playIns: PlayInState[] =
 				playoffSeries?.currentRound === -1
@@ -1049,6 +1064,27 @@ export const getLines = async () => {
 						}
 					}
 				}
+				// Basketball plays each game with the teams as they stand that
+				// night, read off tonight's game lines' own pricer (see
+				// bracketRatingsByDay) - as far ahead as the bracket can run.
+				const ratingsByDay =
+					__SPORT === "basketball"
+						? bracketRatingsByDay({
+								pricer,
+								tids: [...ratings.keys()],
+								numDays:
+									(playIns.length > 0 ? 2 : 0) +
+									g
+										.get("numGamesPlayoffSeries")
+										.slice(rnd)
+										.reduce((sum, games) => sum + games, 0),
+								calendarDaysPerDay: injuryClock
+									? 1 / PLAYOFF_CLASSIC_DAYS_PER_DAY
+									: 0,
+								spreadBiases,
+								lengthFactor,
+							})
+						: undefined;
 				// Home court in a round still to come goes to the better regular
 				// season, as the engine schedules it.
 				const seedOrder = new Map(
@@ -1065,6 +1101,7 @@ export const getLines = async () => {
 					startRound: rnd,
 					numGamesPlayoffSeries: g.get("numGamesPlayoffSeries"),
 					ratings,
+					ratingsByDay,
 					iterations: FUTURES_ITERATIONS,
 					seed: bracketSeed % 2147483647,
 					// The season's remaining doubt about each team and the

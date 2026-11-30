@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 777,
+		date: "2026-11-30",
+		text: "Sportsbook: in the playoffs, the title and conference odds now play out every game left with each team as it will be that night, the same way tonight's game line is set. A team that just lost a key player for the next few games no longer keeps most of him in its title price, and a team down 3-2 can never be a better title or conference bet than the Game 6 it has to win.",
+	},
+	{
 		n: 776,
 		date: "2026-11-30",
 		text: 'Playoff recaps get player highs right. A "season high" now counts the regular season too, so a player who scored 39 in March no longer gets a "season-high 27" in the Finals; his best of the playoffs is called a playoff high. Counts of 30-point games in the playoffs say "this postseason", shooting marks say "in the playoffs", and recaps no longer count the All-Star Game toward anyone\'s highs, averages or streaks.',

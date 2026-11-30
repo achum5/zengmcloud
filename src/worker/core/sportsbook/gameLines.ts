@@ -269,33 +269,43 @@ export const buildGameLinePricer = async ({
 			? ticksUntil(t.tid, matchup.gid, matchup.day)
 			: matchup.day - todayDay;
 
-	// How a team's hurt players stand for a game (see injuryAtGame).
-	const injuredFor = (t: PricerTeam, matchup: Matchup) => {
+	// How a team's hurt players stand for a game `ticks` injury ticks off -
+	// and, on the calendar, `calendarDays()` days (see injuryAtGame).
+	const injuredAhead = (
+		t: PricerTeam,
+		ticks: number,
+		calendarDays: () => number,
+	) => {
 		const byDays = calendar?.byDays(t, !!roundSeries);
 		return {
-			numDaysInFuture: ticksBefore(t, matchup),
+			numDaysInFuture: ticks,
 			playThroughInjuries: getActualPlayThroughInjuries(t),
 			limits: getPlayThroughLimits(t, !!roundSeries),
-			...(byDays
-				? { byDays, calendarDaysAhead: calendar!.daysUntil(matchup.gid) }
-				: {}),
+			...(byDays ? { byDays, calendarDaysAhead: calendarDays() } : {}),
 		};
 	};
+	const injuredFor = (t: PricerTeam, matchup: Matchup) =>
+		injuredAhead(t, ticksBefore(t, matchup), () =>
+			calendar!.daysUntil(matchup.gid),
+		);
 
-	const gameOvr = (t: PricerTeam, matchup: Matchup): number | undefined =>
-		teamOvr(playersByTid.get(t.tid) ?? [], {
-			accountForInjuredPlayers: injuredFor(t, matchup),
+	// The two spread inputs for one roster, as it stands for a game.
+	const strengthWith = (
+		t: PricerTeam,
+		injured: ReturnType<typeof injuredFor>,
+	) => ({
+		ovr: teamOvr(playersByTid.get(t.tid) ?? [], {
+			accountForInjuredPlayers: injured,
 			playoffs: !!roundSeries,
-		});
-
-	// Same availability window as gameOvr, so both spread inputs describe one
-	// roster. The board and ScoreBox share this whole pricer, so both quote the
-	// same synergy-aware line.
-	const gameSynergy = (t: PricerTeam, matchup: Matchup): number | undefined =>
-		pregameLineupSynergyFromPlayers(playersRawByTid.get(t.tid) ?? [], {
-			...injuredFor(t, matchup),
+		}),
+		// Same availability window as the overall, so both spread inputs
+		// describe one roster. The board and ScoreBox share this whole pricer,
+		// so both quote the same synergy-aware line.
+		synergy: pregameLineupSynergyFromPlayers(playersRawByTid.get(t.tid) ?? [], {
+			...injured,
 			playoffs: !!roundSeries,
-		});
+		}),
+	});
 
 	// League-average per-game total, for game totals when a team has no data.
 	// t.stats can be missing entirely in a league with no games played (e.g.
@@ -337,6 +347,36 @@ export const buildGameLinePricer = async ({
 		leagueAvgTotal,
 		scoringFor,
 		scoringAgainst,
+		// A team's two spread inputs (overall and lineup synergy), read exactly as
+		// priceGame reads them, for games further off than the schedule shows -
+		// the playoff bracket's futures. Day d is a game d injury ticks from
+		// tonight (a playoff day each), `calendarDaysPerDay` calendar days apiece
+		// on the calendar. Ends early once every hurt man on the roster is back:
+		// the last entry holds from then on.
+		strengthsByDay: (
+			tid: number,
+			numDays: number,
+			calendarDaysPerDay: number,
+		): { ovr: number; synergy: number | undefined }[] => {
+			const t = teamByTid.get(tid);
+			if (!t) {
+				return [];
+			}
+			let healedBy = 0;
+			for (const p of playersByTid.get(tid) ?? []) {
+				healedBy = Math.max(healedBy, p.injury?.gamesRemaining ?? 0);
+			}
+			const out = [];
+			for (let d = 0; d < Math.max(1, Math.min(numDays, healedBy + 1)); d++) {
+				out.push(
+					strengthWith(
+						t,
+						injuredAhead(t, d, () => d * calendarDaysPerDay),
+					),
+				);
+			}
+			return out;
+		},
 		priceGame: (matchup: Matchup): GameLine | undefined => {
 			const home = teamByTid.get(matchup.homeTid);
 			const away = teamByTid.get(matchup.awayTid);
@@ -346,11 +386,13 @@ export const buildGameLinePricer = async ({
 
 			const neutralSite = isNeutralSite(matchup);
 			const playoffs = !!roundSeries;
-			const synergy0 = gameSynergy(home, matchup);
-			const synergy1 = gameSynergy(away, matchup);
+			const side0 = strengthWith(home, injuredFor(home, matchup));
+			const side1 = strengthWith(away, injuredFor(away, matchup));
+			const synergy0 = side0.synergy;
+			const synergy1 = side1.synergy;
 			const margin = getGameSpread({
-				ovr0: gameOvr(home, matchup),
-				ovr1: gameOvr(away, matchup),
+				ovr0: side0.ovr,
+				ovr1: side1.ovr,
 				homeCourtAdvantage,
 				neutralSite,
 				numPeriods,
