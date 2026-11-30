@@ -55,6 +55,9 @@ const framer = (team: Side) => {
 
 // The shot clock as it begins, as near as the timeline says: from when the
 // ball last came to this team - and never shorter than the time to the shot.
+// (Only for games whose lines carry no shot clock: the timeline runs longer
+// than the game's clock through the half court - the picture runs through
+// some of it fast - so this has the clock all but out at most shots.)
 const shotClockAt = (
 	tl: CourtTimeline,
 	team: Side,
@@ -210,7 +213,12 @@ export const learnedFrames = (
 		men,
 		hist,
 		holder,
-		sc: shotClockAt(tl, win.team, ta, n / 10),
+		// (The sim's own shot clock at the shot, where its lines carry one, and
+		// the window back from it - no more than a full clock.)
+		sc:
+			win.scShot === undefined
+				? shotClockAt(tl, win.team, ta, n / 10)
+				: Math.max(n / 10 + 0.5, Math.min(24, win.scShot + n / 10)),
 	};
 	const ast = win.ast === undefined ? -1 : (idx.get(win.ast) ?? -1);
 	const result: LearnedResult = {

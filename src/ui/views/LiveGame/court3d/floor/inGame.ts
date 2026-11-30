@@ -61,6 +61,8 @@ export type ShotWindow = {
 	at: Pt;
 	// From when the floor has it.
 	ta: number;
+	// The sim's shot clock as the shot goes up, where its lines carry one.
+	scShot?: number;
 	// A turnover, not a shot (see Result.lose): `shooter` the man with it
 	// as it is lost, `release` the moment it is - caught by the thief
 	// (`by`, the same), or the game's whistle or throw away; and a pass
@@ -236,6 +238,7 @@ export const shotWindows = (
 			kind,
 			made: /^(fg|tp)/.test(res.type),
 			...(typeof res.pidAst === "number" ? { ast: res.pidAst } : {}),
+			...(typeof e.shotClock === "number" ? { scShot: e.shotClock } : {}),
 			release,
 			at,
 			ta,
