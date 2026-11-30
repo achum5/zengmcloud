@@ -241,6 +241,17 @@ export const dropPlayedScheduleRows = async (): Promise<number> => {
 	}
 };
 
+// See the v2:applied line below.
+const SMALL_VERSION_RECORDS = 50;
+export const storeCounts = (changes: readonly { store: unknown }[]) => {
+	const counts = new Map<string, number>();
+	for (const change of changes) {
+		const store = String(change.store);
+		counts.set(store, (counts.get(store) ?? 0) + 1);
+	}
+	return [...counts].map(([store, n]) => `${store}:${n}`).join(" ");
+};
+
 // Apply one versioned changeset. The admission rule is decideApply and
 // nothing else; "gap" is returned to the caller (who recovers via the
 // checkpoint), never worked around here.
@@ -373,6 +384,12 @@ export const applyVersionedChangeset = async (
 		version: vcs.version,
 		records: vcs.changeset.changes.length,
 		action: vcs.action,
+		// What a small version carried, store by store ("players:11 events:1"),
+		// so a capture can tell an edit from whatever else went up under its
+		// name. A sim's hundreds of records say what they are by their label.
+		...(vcs.changeset.changes.length <= SMALL_VERSION_RECORDS
+			? { stores: storeCounts(vcs.changeset.changes) }
+			: {}),
 		ms,
 		...timing,
 	});

@@ -103,6 +103,15 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"getSyncDebugSnapshot",
 	// Pure read (builds a text report); no league writes.
 	"getTradeHistoryDump",
+	// Pure read: the Auto Play times and schedule, asked again on every
+	// league move (leagueRefresh.ts) on every device - including the moves a
+	// trade or a signing announces halfway through itself (processTrade's
+	// playerMovement refresh). Captured, its drain took that action's writes
+	// so far and published them as a version of its own: the owner's capture
+	// (2026-11-30) had 28 "main.getAutoPlayPreview" versions of 1-14 records,
+	// a trade going up as preview(11) then proposeTrade(12). (And as a
+	// captured call it was turned away while reconnecting or catching up.)
+	"getAutoPlayPreview",
 	// The popover's fetch was the one read of its kind NOT listed further down,
 	// so during any catch-up the guard answered undefined, the caller
 	// dereferenced it, and the popover opened blank and never recovered.
