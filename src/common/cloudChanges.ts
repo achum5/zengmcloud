@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 800,
+		date: "2026-11-30",
+		text: "Team Schedule now has a season drop-down next to the team, so you can look back at a past season: its game results chart, month calendar and every game with its box score. Seasons whose box scores were deleted (League Settings, Save Old Box Scores) have no games to show.",
+	},
+	{
 		n: 799,
 		date: "2026-11-30",
 		text: "Draft night: the people at the tables the cameras come close to are now real 3D people instead of flat cut-outs. They sit and chat, turn to the podium and then to the pick, clap when his name is read, and some stand up for him. His own table stands for him. The same goes for the room on the Draft page while a team is on the clock. The smoke by the steps no longer whites out the picture when the camera passes through it.",

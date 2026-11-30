@@ -14,6 +14,7 @@ import { NATIONAL_ROOM, ScoreBox } from "../components/ScoreBox/index.tsx";
 import { helpers } from "../util/helpers.ts";
 import { isTradeDeadline } from "../../common/specialGames.ts";
 import { GameDate } from "../components/GameDate.tsx";
+import { NoGamesMessage } from "./GameLog.tsx";
 import { MonthCalendar } from "../components/MonthCalendar.tsx";
 import { LiveGameStatus, watchLiveAction } from "../components/LiveGames.tsx";
 
@@ -23,6 +24,7 @@ const Schedule = ({
 	completed,
 	elam,
 	elamASG,
+	season,
 	tid,
 	ties,
 	topPlayers,
@@ -31,20 +33,31 @@ const Schedule = ({
 	useTitleBar({
 		title: "Schedule",
 		dropdown: {
-			fields: [{ key: "team", options: { type: "teams" }, value: tid }],
+			fields: [
+				{ key: "team", options: { type: "teams" }, value: tid },
+				{ key: "season", options: { type: "seasons" }, value: season },
+			],
 			view: "schedule",
 		},
 	});
 
-	const { gameSimInProgress, godMode, mpLiveGames, phase, season, userTid } =
-		useLocal([
-			"gameSimInProgress",
-			"godMode",
-			"mpLiveGames",
-			"phase",
-			"season",
-			"userTid",
-		]);
+	const {
+		gameSimInProgress,
+		godMode,
+		mpLiveGames,
+		phase,
+		season: currentSeason,
+		userTid,
+	} = useLocal([
+		"gameSimInProgress",
+		"godMode",
+		"mpLiveGames",
+		"phase",
+		"season",
+		"userTid",
+	]);
+	// A past season has only its finished games.
+	const past = season !== currentSeason;
 
 	// Games being played live: LIVE, the score as it stands, Watch live. The
 	// first game that can be watched or simmed is the first one that isn't.
@@ -71,15 +84,15 @@ const Schedule = ({
 
 	return (
 		<>
-			<MoreLinks type="team" page="schedule" tid={tid} />
+			<MoreLinks type="team" page="schedule" tid={tid} season={season} />
 			<SeasonStrip
 				games={completed}
 				upcoming={upcoming}
-				upcomingPlayoffs={phase === PHASE.PLAYOFFS}
+				upcomingPlayoffs={!past && phase === PHASE.PLAYOFFS}
 				tid={tid}
 				season={season}
 			/>
-			{godMode ? (
+			{godMode && !past ? (
 				<Dropdown className="mb-3">
 					<Dropdown.Toggle
 						variant="god-mode"
@@ -121,132 +134,139 @@ const Schedule = ({
 					today={calendar.today}
 				/>
 			) : null}
+			{past && completed.length === 0 ? (
+				<NoGamesMessage warnAboutDelete={false} />
+			) : null}
 			<div className="d-flex flex-wrap" style={{ gap: "2rem" }}>
-				<div
-					style={{ maxWidth: 510 + (nationalRoom ? NATIONAL_ROOM : 0) }}
-					className="flex-grow-1"
-				>
-					<h2>Upcoming Games</h2>
-					<ul className="list-group">
-						{upcoming.map((game, i) => {
-							const tradeDeadline = isTradeDeadline(
-								game.teams[0].tid,
-								game.teams[1].tid,
-							);
-							const canWatch =
-								game.teams[0].playoffs ||
-								(canLiveSimFirstGame && i === firstPlayable);
-							const live = isLive(game);
-							const liveGame = liveGameByGid.get(game.gid);
+				{past ? null : (
+					<div
+						style={{ maxWidth: 510 + (nationalRoom ? NATIONAL_ROOM : 0) }}
+						className="flex-grow-1"
+					>
+						<h2>Upcoming Games</h2>
+						<ul className="list-group">
+							{upcoming.map((game, i) => {
+								const tradeDeadline = isTradeDeadline(
+									game.teams[0].tid,
+									game.teams[1].tid,
+								);
+								const canWatch =
+									game.teams[0].playoffs ||
+									(canLiveSimFirstGame && i === firstPlayable);
+								const live = isLive(game);
+								const liveGame = liveGameByGid.get(game.gid);
 
-							const actions = live
-								? [watchLiveAction(game.gid, liveGame?.byName)]
-								: canWatch && tradeDeadline
-									? undefined
-									: [
-											canWatch
-												? {
-														disabled: gameSimInProgress || simAuthorityLocked,
-														highlight:
-															tid !== userTid &&
-															(game.teams[0].tid === userTid ||
-																game.teams[1].tid === userTid),
-														text: (
-															<>
-																Watch
-																<br />
-																game
-															</>
-														),
-														onClick: () =>
-															toWorker("actions", "liveGame", game.gid),
-													}
-												: {
-														disabled: gameSimInProgress || simAuthorityLocked,
-														highlight:
-															tid !== userTid &&
-															(game.teams[0].tid === userTid ||
-																game.teams[1].tid === userTid),
-														text: (
-															<>
-																Sim
-																<br />
-																to
-																<br />
-																game
-															</>
-														),
-														onClick: () => {
-															toWorker("actions", "simToGame", game.gid);
+								const actions = live
+									? [watchLiveAction(game.gid, liveGame?.byName)]
+									: canWatch && tradeDeadline
+										? undefined
+										: [
+												canWatch
+													? {
+															disabled: gameSimInProgress || simAuthorityLocked,
+															highlight:
+																tid !== userTid &&
+																(game.teams[0].tid === userTid ||
+																	game.teams[1].tid === userTid),
+															text: (
+																<>
+																	Watch
+																	<br />
+																	game
+																</>
+															),
+															onClick: () =>
+																toWorker("actions", "liveGame", game.gid),
+														}
+													: {
+															disabled: gameSimInProgress || simAuthorityLocked,
+															highlight:
+																tid !== userTid &&
+																(game.teams[0].tid === userTid ||
+																	game.teams[1].tid === userTid),
+															text: (
+																<>
+																	Sim
+																	<br />
+																	to
+																	<br />
+																	game
+																</>
+															),
+															onClick: () => {
+																toWorker("actions", "simToGame", game.gid);
+															},
 														},
-													},
-										];
+											];
 
-							const allowTie = allowForceTie({
-								homeTid: game.teams[0].tid,
-								awayTid: game.teams[1].tid,
-								elam,
-								elamASG,
-								phase,
-								ties,
-							});
+								const allowTie = allowForceTie({
+									homeTid: game.teams[0].tid,
+									awayTid: game.teams[1].tid,
+									elam,
+									elamASG,
+									phase,
+									ties,
+								});
 
-							const otherTid =
-								game.teams[0].tid === tid
-									? game.teams[1].tid
-									: game.teams[0].tid;
+								const otherTid =
+									game.teams[0].tid === tid
+										? game.teams[1].tid
+										: game.teams[0].tid;
 
-							return (
-								<Fragment key={game.gid}>
-									<GameDate date={game.date} />
-									<ScoreBox
-										game={{
-											// Leave out forceTie, since ScoreBox wants the value for finished games
-											finals: game.finals,
-											gid: game.gid,
-											national: game.national,
-											season: game.season,
-											spread: game.spread,
-											teams: game.teams,
-										}}
-										playersUpcoming={
-											topPlayers.type === "byTid"
-												? topPlayers.playersByTid[otherTid]
-												: topPlayers.playersByGid[game.gid]
-										}
-										playersUpcomingAbbrev={topPlayers.type === "byTid"}
-										livePts={live ? liveGame?.score?.pts : undefined}
-										actions={actions}
-										nationalRoom={nationalRoom}
-									/>
-									{live ? (
-										<LiveGameStatus className="mt-1 mb-3" gid={game.gid} />
-									) : (
-										<ForceWin
-											key={forceWinKey}
-											allowTie={allowTie}
-											className="mb-3"
-											game={game}
+								return (
+									<Fragment key={game.gid}>
+										<GameDate date={game.date} />
+										<ScoreBox
+											game={{
+												// Leave out forceTie, since ScoreBox wants the value for finished games
+												finals: game.finals,
+												gid: game.gid,
+												national: game.national,
+												season: game.season,
+												spread: game.spread,
+												teams: game.teams,
+											}}
+											playersUpcoming={
+												topPlayers.type === "byTid"
+													? topPlayers.playersByTid[otherTid]
+													: topPlayers.playersByGid[game.gid]
+											}
+											playersUpcomingAbbrev={topPlayers.type === "byTid"}
+											livePts={live ? liveGame?.score?.pts : undefined}
+											actions={actions}
+											nationalRoom={nationalRoom}
 										/>
-									)}
-								</Fragment>
-							);
-						})}
-					</ul>
-				</div>
-				<div style={{ maxWidth: 510 }} className="flex-grow-1">
-					<h2>Completed Games</h2>
-					{completed.map((game) => (
-						<Fragment key={game.gid}>
-							<GameDate date={game.date} />
-							<ScoreBox
-								boxScoreTeamOverride={helpers.getTeamUrlPart(tid)}
-								className="mb-3"
-								game={game}
-							/>
-						</Fragment>
-					))}
-				</div>
+										{live ? (
+											<LiveGameStatus className="mt-1 mb-3" gid={game.gid} />
+										) : (
+											<ForceWin
+												key={forceWinKey}
+												allowTie={allowTie}
+												className="mb-3"
+												game={game}
+											/>
+										)}
+									</Fragment>
+								);
+							})}
+						</ul>
+					</div>
+				)}
+				{past && completed.length === 0 ? null : (
+					<div style={{ maxWidth: 510 }} className="flex-grow-1">
+						<h2>Completed Games</h2>
+						{completed.map((game) => (
+							<Fragment key={game.gid}>
+								<GameDate date={game.date} />
+								<ScoreBox
+									boxScoreTeamOverride={helpers.getTeamUrlPart(tid)}
+									className="mb-3"
+									game={game}
+								/>
+							</Fragment>
+						))}
+					</div>
+				)}
 			</div>
 		</>
 	);

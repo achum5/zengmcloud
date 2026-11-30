@@ -59,6 +59,7 @@ export const routeInfos = {
 	"/l/:lid/roster/:team/:season/:playoffs": "roster",
 	"/l/:lid/schedule": "schedule",
 	"/l/:lid/schedule/:team": "schedule",
+	"/l/:lid/schedule/:team/:season": "schedule",
 	"/l/:lid/calendar": "calendar",
 	"/l/:lid/calendar/:team": "calendar",
 	"/l/:lid/calendar/:team/:season": "calendar",

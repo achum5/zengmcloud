@@ -153,6 +153,24 @@ export const getCalendarData = async (
 		playedGames.push(calendarGame);
 	}
 
+	// A past season's team calendar: the networks its games were on.
+	if (season !== g.get("season") && tid !== "all") {
+		const byNetwork = new Map<string, NationalTag>();
+		const tags = await nationalTagsPlayed(
+			playedGames.map((game) => game.gid),
+			season,
+		);
+		for (const game of playedGames) {
+			const tag = tags.get(game.gid);
+			if (tag) {
+				if (!byNetwork.has(tag.network)) {
+					byNetwork.set(tag.network, tag);
+				}
+				game.national = byNetwork.get(tag.network)!;
+			}
+		}
+	}
+
 	let today: string | undefined;
 	if (season === g.get("season")) {
 		today = await seasonCore.getCalendarDate();

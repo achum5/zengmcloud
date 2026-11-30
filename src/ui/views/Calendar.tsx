@@ -8,11 +8,20 @@ import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 // The address is kept so an old link or bookmark lands on that team's
 // Schedule (the whole league's, on the user's). The worker's calendar view
 // still serves the team page's Schedule section.
-const Calendar = ({ tid }: View<"calendar">) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+const Calendar = ({ season, tid }: View<"calendar">) => {
+	const { season: currentSeason, teamInfoCache } = useLocal([
+		"season",
+		"teamInfoCache",
+	]);
 	const t = typeof tid === "number" ? teamInfoCache[tid] : undefined;
 	const url = helpers.leagueUrl(
-		t ? ["schedule", `${t.abbrev}_${tid}`] : ["schedule"],
+		t
+			? [
+					"schedule",
+					`${t.abbrev}_${tid}`,
+					season === currentSeason ? undefined : season,
+				]
+			: ["schedule"],
 	);
 
 	useEffect(() => {
