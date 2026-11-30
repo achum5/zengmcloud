@@ -88,7 +88,12 @@ const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 					abbrev: p.bestStats.abbrev,
 					season: p.bestStats.season,
 				}),
-				...stats.map((stat) => helpers.roundStat(p.bestStats[stat], stat)),
+				...stats.map((stat) =>
+					helpers.roundStat(
+						(p.bestStats as unknown as Record<string, number>)[stat],
+						stat,
+					),
+				),
 				...stats.map((stat) =>
 					helpers.roundStat(
 						(p.careerStats as unknown as Record<string, number>)[stat],

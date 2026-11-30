@@ -312,6 +312,7 @@ const Roster = ({
 
 	const rows: DataTableRow<"player">[] = playersSorted.map((p, i) => {
 		const showRatings = !challengeNoRatings || p.tid === PLAYER.RETIRED;
+		const nextPlayer = playersSorted[i + 1];
 
 		// His writeup for the season this roster is showing, opened from his name
 		// - the same piece his own page hangs off that season's stats row.
@@ -373,8 +374,8 @@ const Roster = ({
 						i === numPlayersOnCourt - 1 &&
 						season === currentSeason) ||
 						(__SPORT !== "basketball" &&
-							playersSorted[i + 1] &&
-							p.ratings.pos !== playersSorted[i + 1].ratings.pos)),
+							nextPlayer !== undefined &&
+							p.ratings.pos !== nextPlayer.ratings.pos)),
 				"table-danger": p.hof,
 				"table-info": p.tid === tid && season !== currentSeason,
 			}),
@@ -668,7 +669,7 @@ const Roster = ({
 												return metadata.pid;
 											})
 											.filter((pid) => {
-												if (playersByPid[pid].untradable) {
+												if (playersByPid[pid]?.untradable) {
 													numUntradeable += 1;
 													return false;
 												}
@@ -723,9 +724,14 @@ const Roster = ({
 									await toWorker("main", "reorderRosterDrag", newSortedPids);
 								},
 								onSwap: async (index1, index2) => {
+									const player1 = players[index1];
+									const player2 = players[index2];
+									if (!player1 || !player2) {
+										throw new Error("Invalid index");
+									}
 									const newSortedPids = players.map((p) => p.pid);
-									newSortedPids[index1] = players[index2].pid;
-									newSortedPids[index2] = players[index1].pid;
+									newSortedPids[index1] = player2.pid;
+									newSortedPids[index2] = player1.pid;
 									setSortedPids(newSortedPids);
 									await toWorker("main", "reorderRosterDrag", newSortedPids);
 								},
