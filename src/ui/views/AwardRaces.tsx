@@ -8,8 +8,9 @@ import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
-import { RatingWithChange } from "../components/RatingWithChange.tsx";
-import { StatWithChange } from "../components/StatWithChange.tsx";
+import { wrappedRatingWithChange } from "../components/RatingWithChange.tsx";
+import { wrappedStatWithChange } from "../components/StatWithChange.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { useLocal } from "../util/local.ts";
 import { getCol } from "../../common/getCol.ts";
 import { Fragment, useState, type ReactNode } from "react";
@@ -221,6 +222,7 @@ const getRows = ({
 								score={score}
 							/>
 						),
+						searchValue: roundAwardStat(score, "score"),
 						sortValue: score,
 					}
 				: roundAwardStat(score, "score");
@@ -258,11 +260,7 @@ const getRows = ({
 			}),
 			p.pos,
 			p.age,
-			<>
-				<a href={helpers.leagueUrl(["roster", `${abbrev}_${tid}`, season])}>
-					{abbrev}
-				</a>
-			</>,
+			wrappedTeamAbbrevLink({ tid, abbrev, season }),
 			...(priced
 				? [
 						typeof p.odds === "number"
@@ -272,6 +270,7 @@ const getRows = ({
 											{formatAmerican(p.odds)}
 										</span>
 									),
+									searchValue: formatAmerican(p.odds),
 									sortValue: americanToImpliedProb(p.odds),
 								}
 							: null,
@@ -284,9 +283,7 @@ const getRows = ({
 
 		if (mip) {
 			data.push(
-				pr && showRatings ? (
-					<RatingWithChange change={pr.dovr}>{pr.ovr}</RatingWithChange>
-				) : null,
+				pr && showRatings ? wrappedRatingWithChange(pr.ovr, pr.dovr) : null,
 			);
 
 			const ps2 = p.stats.findLast((row) => {
@@ -327,24 +324,24 @@ const getRows = ({
 						return roundAwardStat(ps[stat], stat);
 					}
 
-					return (
-						<StatWithChange change={ps[stat] - ps2[stat]} stat={stat}>
-							{ps[stat]}
-						</StatWithChange>
-					);
+					return wrappedStatWithChange(ps[stat], ps[stat] - ps2[stat], stat);
 				}),
 			);
 			if (!college) {
-				data.push(
-					<a
-						href={helpers.leagueUrl([
-							"compare_players",
-							`${p.pid}-${season - 1}-${comparePlayersRange},${p.pid}-${season}-${comparePlayersRange}`,
-						])}
-					>
-						Compare
-					</a>,
-				);
+				data.push({
+					value: (
+						<a
+							href={helpers.leagueUrl([
+								"compare_players",
+								`${p.pid}-${season - 1}-${comparePlayersRange},${p.pid}-${season}-${comparePlayersRange}`,
+							])}
+						>
+							Compare
+						</a>
+					),
+					searchValue: undefined,
+					sortValue: undefined,
+				});
 			}
 		} else {
 			data.push(pr && showRatings ? pr.ovr : null);

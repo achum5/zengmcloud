@@ -158,16 +158,20 @@ const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 		}
 
 		if (!college) {
-			data.push(
-				<button
-					className="btn btn-light-bordered btn-xs"
-					onClick={async () => {
-						await toWorker("actions", "tradeFor", { tid: t.seasonAttrs.tid });
-					}}
-				>
-					Trade With
-				</button>,
-			);
+			data.push({
+				value: (
+					<button
+						className="btn btn-light-bordered btn-xs"
+						onClick={async () => {
+							await toWorker("actions", "tradeFor", { tid: t.seasonAttrs.tid });
+						}}
+					>
+						Trade With
+					</button>
+				),
+				searchValue: undefined,
+				sortValue: undefined,
+			});
 		}
 		data.push(
 			t.seasonAttrs.expenseLevels.scouting,

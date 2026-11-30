@@ -24,7 +24,7 @@ import {
 } from "../components/DataTable/index.tsx";
 import { getResponsiveValue } from "../components/Dropdown.tsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
-import { formatStatGameHigh } from "./PlayerStats.tsx";
+import { wrappedStatGameHigh } from "./PlayerStats.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type {
 	SeriesPlayer,
@@ -576,7 +576,7 @@ const TeamTable = ({
 				lastName: p.lastName,
 			}),
 			p.pos,
-			...stats.map((stat) => formatStatGameHigh(p.stats, stat, statType)),
+			...stats.map((stat) => wrappedStatGameHigh(p.stats, stat, statType)),
 		],
 	}));
 

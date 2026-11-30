@@ -40,7 +40,7 @@ import { wrappedRatingWithChange } from "../../components/RatingWithChange.tsx";
 import type { BulkAction } from "../../components/DataTable/BulkActions.tsx";
 import { groupByUnique } from "../../../common/utils.ts";
 import { CountryFlag } from "../../components/CountryFlag.tsx";
-import { SafeHtml } from "../../components/SafeHtml.tsx";
+import { wrappedSafeHtml } from "../../components/SafeHtml.tsx";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { showUndoNotification } from "../../components/UndoNotification.tsx";
 import { confirm } from "../../util/confirm.tsx";
@@ -491,57 +491,57 @@ const Roster = ({
 							// current tid.
 							(() => {
 								const isUntouchable = p.untouchableTid === tid;
-								return (
-									<Dropdown as="span" className="btn-group">
-										<button
-											className="btn btn-light-bordered btn-xs"
-											disabled={p.untradable}
-											title={isUntouchable ? "Marked untouchable" : undefined}
-											onClick={() => {
-												toWorker("actions", "addToTradingBlock", {
-													pids: [p.pid],
-												});
-											}}
-										>
-											{isUntouchable ? (
-												<span className="glyphicon glyphicon-lock me-1" />
-											) : null}
-											Trade away
-										</button>
-										<Dropdown.Toggle
-											split
-											id={`roster-untouchable-${p.pid}`}
-											className="btn-light-bordered btn-xs"
-											variant={"no-class" as any}
-										/>
-										<Dropdown.Menu>
-											<Dropdown.Item
+								return {
+									value: (
+										<Dropdown as="span" className="btn-group">
+											<button
+												className="btn btn-light-bordered btn-xs"
+												disabled={p.untradable}
+												title={isUntouchable ? "Marked untouchable" : undefined}
 												onClick={() => {
-													toWorker("main", "updatePlayerUntouchable", {
-														pid: p.pid,
-														untouchable: !isUntouchable,
+													toWorker("actions", "addToTradingBlock", {
+														pids: [p.pid],
 													});
 												}}
 											>
-												<span
-													className="glyphicon glyphicon-lock me-2"
-													style={{ opacity: isUntouchable ? 1 : 0.35 }}
-												/>
-												{isUntouchable
-													? "Remove untouchable"
-													: "Mark untouchable"}
-											</Dropdown.Item>
-										</Dropdown.Menu>
-									</Dropdown>
-								);
+												{isUntouchable ? (
+													<span className="glyphicon glyphicon-lock me-1" />
+												) : null}
+												Trade away
+											</button>
+											<Dropdown.Toggle
+												split
+												id={`roster-untouchable-${p.pid}`}
+												className="btn-light-bordered btn-xs"
+												variant={"no-class" as any}
+											/>
+											<Dropdown.Menu>
+												<Dropdown.Item
+													onClick={() => {
+														toWorker("main", "updatePlayerUntouchable", {
+															pid: p.pid,
+															untouchable: !isUntouchable,
+														});
+													}}
+												>
+													<span
+														className="glyphicon glyphicon-lock me-2"
+														style={{ opacity: isUntouchable ? 1 : 0.35 }}
+													/>
+													{isUntouchable
+														? "Remove untouchable"
+														: "Mark untouchable"}
+												</Dropdown.Item>
+											</Dropdown.Menu>
+										</Dropdown>
+									),
+									searchValue: undefined,
+									sortValue: undefined,
+								};
 							})(),
 						]
 					: []),
-				{
-					value: <SafeHtml dirty={p.latestTransaction} />,
-					sortValue: p.latestTransaction,
-					searchValue: p.latestTransaction,
-				},
+				wrappedSafeHtml(p.latestTransaction),
 			],
 		};
 	});

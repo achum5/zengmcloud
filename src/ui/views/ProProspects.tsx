@@ -6,6 +6,7 @@ import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { Col, DataTableRow } from "../components/DataTable/index.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { View } from "../../common/types.ts";
 
@@ -43,13 +44,7 @@ const ProProspects = (props: View<"proProspects">) => {
 				skills: p.skills,
 			}),
 			p.pos,
-			p.tid !== undefined ? (
-				<a href={helpers.leagueUrl(["roster", `${p.abbrev}_${p.tid}`, season])}>
-					{p.abbrev}
-				</a>
-			) : (
-				""
-			),
+			wrappedTeamAbbrevLink({ tid: p.tid, abbrev: p.abbrev, season }),
 			p.classLabel,
 			p.age,
 			p.ovr,

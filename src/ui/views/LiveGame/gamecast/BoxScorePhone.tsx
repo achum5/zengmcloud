@@ -13,6 +13,7 @@ import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { Switch } from "./Gamecast.tsx";
 import {
 	DataTable,
+	type DataTableCell,
 	type DataTableRow,
 } from "../../../components/DataTable/index.tsx";
 import { getCols } from "../../../../common/getCols.ts";
@@ -28,9 +29,9 @@ type Line = Record<string, any>;
 type Col = {
 	label: string;
 	title: string;
-	get: (p: Line, t: Line, o: Line) => ReactNode;
-	total?: (t: Line, o: Line) => ReactNode;
-	pct?: (t: Line) => ReactNode;
+	get: (p: Line, t: Line, o: Line) => DataTableCell;
+	total?: (t: Line, o: Line) => DataTableCell;
+	pct?: (t: Line) => DataTableCell;
 };
 
 const dash = "-";

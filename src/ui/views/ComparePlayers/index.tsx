@@ -12,7 +12,9 @@ import {
 	type ReactNode,
 	type SetStateAction,
 } from "react";
-import getSortVal from "../../components/DataTable/getSortVal.tsx";
+import getSortVal, {
+	type SortVal,
+} from "../../components/DataTable/getSortVal.tsx";
 import { groupByUnique } from "../../../common/utils.ts";
 import PlayersForm from "./PlayersForm.tsx";
 import CollapseArrow from "../../components/CollapseArrow.tsx";
@@ -117,20 +119,23 @@ const InfoRow = ({
 }) => {
 	let bestSortValue = -Infinity;
 	let worstSortValue = Infinity;
-	let sortValues: any[] | undefined;
+	let sortValues: SortVal[] | undefined;
 
 	if (sortType !== undefined) {
 		sortValues = values.map((value) => getSortVal(value, sortType));
 		for (let i = 0; i < sortValues.length; i++) {
-			if (values[i] === "legend") {
+			const sortValue = sortValues[i];
+
+			// Only numeric values are highlighted
+			if (values[i] === "legend" || typeof sortValue !== "number") {
 				continue;
 			}
 
-			if (sortValues[i] > bestSortValue) {
-				bestSortValue = sortValues[i];
+			if (sortValue > bestSortValue) {
+				bestSortValue = sortValue;
 			}
-			if (sortValues[i] < worstSortValue) {
-				worstSortValue = sortValues[i];
+			if (sortValue < worstSortValue) {
+				worstSortValue = sortValue;
 			}
 		}
 	}
@@ -189,7 +194,7 @@ const InfoRow = ({
 						<td
 							key={i}
 							style={gradientCellStyle(
-								sortValues![i],
+								sortValues![i] as number,
 								bestSortValue,
 								worstGraded,
 								twoPlayers,
@@ -249,10 +254,10 @@ const HeaderRow = ({
 	);
 };
 
-const playersToValues = (
+const playersToValues = <T,>(
 	players: PlayerInfoAndLegend[],
 	// Not called for the legend column
-	toValue: (p: PlayerInfo["p"], i: number) => unknown,
+	toValue: (p: PlayerInfo["p"], i: number) => T,
 ) => {
 	return players.map(({ p }, i) => (p === "legend" ? "legend" : toValue(p, i)));
 };

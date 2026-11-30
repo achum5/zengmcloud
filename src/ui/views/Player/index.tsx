@@ -24,12 +24,16 @@ import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import { useIncludeCollege } from "../../util/includeCollege.ts";
 import { IncludeCollegeCheckbox } from "../../components/IncludeCollegeCheckbox.tsx";
 import { usePlayerTeamStats } from "./usePlayerTeamStats.ts";
-import { highlightLeaderText, MaybeBold, SeasonLink } from "./common.tsx";
+import {
+	highlightLeaderText,
+	SeasonLink,
+	wrappedMaybeBold,
+} from "./common.tsx";
 import { wrappedTeamAbbrevLink } from "../../components/TeamAbbrevLink.tsx";
 import { wrappedCurrency } from "../../components/wrappedCurrency.ts";
 import { groupAwards } from "../../util/groupAwards.ts";
 import { InjuryIcon } from "../../components/InjuryIcon.tsx";
-import { SkillsBlock } from "../../components/SkillsBlock.tsx";
+import { wrappedSkillsBlock } from "../../components/SkillsBlock.tsx";
 import { SafeHtml } from "../../components/SafeHtml.tsx";
 import { PressButton } from "../../components/PressButton.tsx";
 import { SeasonNoteButton } from "../../components/SeasonNoteButton.tsx";
@@ -523,19 +527,14 @@ const Player2 = ({
 												tid: r.tid,
 											},
 								),
-								<MaybeBold bold={leaders[r.season]?.attrs.has("age")}>
-									{r.age}
-								</MaybeBold>,
+								wrappedMaybeBold(leaders[r.season]?.attrs.has("age"), r.age),
 								r.pos,
 								...(["ovr", "pot", ...ratings] as const).map((rating) =>
 									showRatings
 										? {
-												value: (
-													<MaybeBold
-														bold={leaders[r.season]?.ratings.has(rating)}
-													>
-														{r[rating]}
-													</MaybeBold>
+												...wrappedMaybeBold(
+													leaders[r.season]?.ratings.has(rating),
+													r[rating],
 												),
 												classNames: ratingChangeClass(
 													r[rating],
@@ -546,7 +545,10 @@ const Player2 = ({
 											}
 										: null,
 								),
-								<SkillsBlock className="skills-alone" skills={r.skills} />,
+								wrappedSkillsBlock({
+									className: "skills-alone",
+									skills: r.skills,
+								}),
 								wrappedSeasonAwards({
 									awards: awardsBySeason.get(r.season),
 									season: r.season,

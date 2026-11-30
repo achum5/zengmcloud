@@ -283,7 +283,8 @@ const StayOrLeave = (props: Props) => {
 					sortValue: p.acquiredSeason,
 				},
 				{
-					...wrappedMood({ defaultType: "user", maxWidth: true, p }),
+					searchValue: wrappedMood({ defaultType: "user", p })?.searchValue,
+					sortValue: wrappedMood({ defaultType: "user", p })?.sortValue,
 					value: (
 						<Mood
 							defaultType="user"
@@ -306,6 +307,7 @@ const StayOrLeave = (props: Props) => {
 					value: actions,
 					classNames: "d-flex align-items-center gap-2",
 					searchValue: p.status ?? "Negotiate Sign Release",
+					sortValue: p.status ?? "Negotiate Sign Release",
 				},
 			],
 			classNames: {

@@ -9,8 +9,12 @@ import { wrappedAgeAtDeath } from "../components/AgeAtDeath.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { expandFieldingStats } from "../util/expandFieldingStats.baseball.ts";
-import type { DataTableRow, SortBy } from "../components/DataTable/index.tsx";
-import { PlusMinus } from "../components/PlusMinus.tsx";
+import type {
+	DataTableRow,
+	DataTableWrappedCell,
+	SortBy,
+} from "../components/DataTable/index.tsx";
+import { wrappedPlusMinus } from "../components/PlusMinus.tsx";
 import { useLocal } from "../util/local.ts";
 import { contractValueCell } from "../util/contractValueCell.tsx";
 import { router } from "../router/index.ts";
@@ -19,24 +23,24 @@ import { safeLocalStorage } from "../util/safeLocalStorage.ts";
 
 const ACTIVE_ROSTER_KEY = "playerStatsActiveRoster";
 
-export const formatStatGameHigh = (
+export const wrappedStatGameHigh = (
 	ps: any,
 	stat: string,
 	statType?: string,
-) => {
+): string | undefined | DataTableWrappedCell => {
 	if (__SPORT === "baseball") {
 		// Catcher-only fielding stats
 		if (
 			ps.pos !== "C" &&
 			(stat === "pb" || stat === "sbF" || stat === "csF" || stat === "csp")
 		) {
-			return null;
+			return undefined;
 		}
 	}
 
 	if (stat.endsWith("Max")) {
 		if (!Array.isArray(ps[stat])) {
-			return null;
+			return undefined;
 		}
 
 		// Can be [max, gid] or (for career stats) [max, gid, abbrev, tid, season]
@@ -48,22 +52,28 @@ export const formatStatGameHigh = (
 		const tid = row.length > 3 ? row[3] : ps.tid;
 		const season = row.length > 3 ? row[4] : ps.season;
 
-		return (
-			<a
-				href={helpers.leagueUrl([
-					"game_log",
-					`${abbrev}_${tid}`,
-					season,
-					row[1],
-				])}
-			>
-				{helpers.roundStat(row[0], stat, statType === "totals")}
-			</a>
-		);
+		const text = helpers.roundStat(row[0], stat, statType === "totals");
+
+		return {
+			value: (
+				<a
+					href={helpers.leagueUrl([
+						"game_log",
+						`${abbrev}_${tid}`,
+						season,
+						row[1],
+					])}
+				>
+					{text}
+				</a>
+			),
+			sortValue: row[0],
+			searchValue: text,
+		};
 	}
 
 	if (__SPORT === "basketball" && (stat === "pm100" || stat === "onOff100")) {
-		return <PlusMinus>{ps[stat]}</PlusMinus>;
+		return wrappedPlusMinus(ps[stat]);
 	}
 
 	return helpers.roundStat(ps[stat], stat, statType === "totals");
@@ -213,7 +223,7 @@ const PlayerStats = ({
 			actualTid = p.stats.tid;
 		}
 		const statsRow = stats.map((stat) =>
-			formatStatGameHigh(p.stats, stat, statType),
+			wrappedStatGameHigh(p.stats, stat, statType),
 		);
 
 		let key;

@@ -97,6 +97,7 @@ const signedFreeAgentWrapped = (
 		freeAgentTransaction.date !== undefined
 			? formatGameDate(freeAgentTransaction.date, "monthDay")
 			: PHASE_TEXT[freeAgentTransaction.phase];
+	const text = `${freeAgentTransaction.abbrev}, ${when}`;
 
 	return {
 		value: (
@@ -113,7 +114,8 @@ const signedFreeAgentWrapped = (
 				, {when}
 			</>
 		),
-		searchValue: `${freeAgentTransaction.abbrev}, ${when}`,
+		searchValue: text,
+		sortValue: text,
 	};
 };
 
@@ -535,6 +537,7 @@ const FreeAgents = ({
 										</button>
 									),
 									searchValue: "Board",
+									sortValue: "Board",
 								}
 							: {
 									value: (
@@ -553,6 +556,9 @@ const FreeAgents = ({
 									),
 									classNames: "d-flex align-items-center gap-2",
 									searchValue: p.mood.user.willing
+										? "Negotiate Sign"
+										: "Refuses!",
+									sortValue: p.mood.user.willing
 										? "Negotiate Sign"
 										: "Refuses!",
 								}

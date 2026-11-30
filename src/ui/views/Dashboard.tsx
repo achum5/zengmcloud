@@ -277,20 +277,32 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 				lid: league.lid,
 			},
 			data: [
-				<PlayButton
-					lid={league.lid}
-					disabled={disabled}
-					throbbing={throbbing}
-					onClick={() => setLoadingLID(league.lid)}
-				/>,
-				<LeagueName
-					lid={league.lid}
-					starred={league.starred}
-					disabled={disabled}
-					onClick={() => setLoadingLID(league.lid)}
-				>
-					{league.name}
-				</LeagueName>,
+				{
+					value: (
+						<PlayButton
+							lid={league.lid}
+							disabled={disabled}
+							throbbing={throbbing}
+							onClick={() => setLoadingLID(league.lid)}
+						/>
+					),
+					searchValue: undefined,
+					sortValue: undefined,
+				},
+				{
+					value: (
+						<LeagueName
+							lid={league.lid}
+							starred={league.starred}
+							disabled={disabled}
+							onClick={() => setLoadingLID(league.lid)}
+						>
+							{league.name}
+						</LeagueName>
+					),
+					searchValue: league.name,
+					sortValue: league.name,
+				},
 				{
 					value: (
 						<div className="d-flex align-items-center">
@@ -304,6 +316,7 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 							</div>
 						</div>
 					),
+					searchValue: `${league.teamRegion} ${league.teamName}`,
 					sortValue: `${league.teamRegion} ${league.teamName}`,
 					classNames: "py-0",
 				},
@@ -332,82 +345,88 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 							: 0,
 					value: <Ago date={league.lastPlayed} />,
 				},
-				<Dropdown
-					style={dropdownStyle}
-					className={window.mobile ? "dropdown-mobile" : undefined}
-				>
-					<Dropdown.Toggle
-						bsPrefix="no-caret"
-						id={`dashboard-actions-${league.lid}`}
-						style={glyphiconStyle}
-						title="Actions"
-						aria-label="Actions"
-						variant="link"
-						className="p-0 border-0"
-					>
-						<span className="glyphicon glyphicon-option-vertical text-body-secondary p-2" />
-					</Dropdown.Toggle>
-					{!disabled ? (
-						<Dropdown.Menu>
-							<Dropdown.Item href={`/new_league/${league.lid}`}>
-								Import
-							</Dropdown.Item>
-							<Dropdown.Item
-								href={`/l/${league.lid}/export_league`}
-								onClick={() => setLoadingLID(league.lid)}
+				{
+					value: (
+						<Dropdown
+							style={dropdownStyle}
+							className={window.mobile ? "dropdown-mobile" : undefined}
+						>
+							<Dropdown.Toggle
+								bsPrefix="no-caret"
+								id={`dashboard-actions-${league.lid}`}
+								style={glyphiconStyle}
+								title="Actions"
+								aria-label="Actions"
+								variant="link"
+								className="p-0 border-0"
 							>
-								Export
-							</Dropdown.Item>
-							<Dropdown.Item
-								onClick={async () => {
-									const newName = await confirm("League name:", {
-										defaultValue: league.name,
-										okText: "Rename league",
-									});
+								<span className="glyphicon glyphicon-option-vertical text-body-secondary p-2" />
+							</Dropdown.Toggle>
+							{!disabled ? (
+								<Dropdown.Menu>
+									<Dropdown.Item href={`/new_league/${league.lid}`}>
+										Import
+									</Dropdown.Item>
+									<Dropdown.Item
+										href={`/l/${league.lid}/export_league`}
+										onClick={() => setLoadingLID(league.lid)}
+									>
+										Export
+									</Dropdown.Item>
+									<Dropdown.Item
+										onClick={async () => {
+											const newName = await confirm("League name:", {
+												defaultValue: league.name,
+												okText: "Rename league",
+											});
 
-									if (typeof newName === "string") {
-										await toWorker("main", "updateLeague", {
-											lid: league.lid,
-											obj: {
-												name: newName,
-											},
-										});
-									}
-								}}
-							>
-								Rename
-							</Dropdown.Item>
-							<Dropdown.Item onClick={() => cloneLeague(true)}>
-								Clone
-							</Dropdown.Item>
-							<Dropdown.Item onClick={() => cloneLeague(false)}>
-								Clone without box scores
-							</Dropdown.Item>
-							<Dropdown.Item
-								onClick={async () => {
-									const proceed = await confirm(
-										`Are you sure you want to delete "${league.name}"? You will permanently lose any record of all seasons, players, and games from this league.`,
-										{
-											okText: "Delete league",
-										},
-									);
+											if (typeof newName === "string") {
+												await toWorker("main", "updateLeague", {
+													lid: league.lid,
+													obj: {
+														name: newName,
+													},
+												});
+											}
+										}}
+									>
+										Rename
+									</Dropdown.Item>
+									<Dropdown.Item onClick={() => cloneLeague(true)}>
+										Clone
+									</Dropdown.Item>
+									<Dropdown.Item onClick={() => cloneLeague(false)}>
+										Clone without box scores
+									</Dropdown.Item>
+									<Dropdown.Item
+										onClick={async () => {
+											const proceed = await confirm(
+												`Are you sure you want to delete "${league.name}"? You will permanently lose any record of all seasons, players, and games from this league.`,
+												{
+													okText: "Delete league",
+												},
+											);
 
-									if (proceed) {
-										setDeletingLID(league.lid);
-										await toWorker("main", "removeLeague", league.lid);
-										// Lids get recycled (new lid = newest + 1), so a future
-										// league can inherit this lid - it must never inherit
-										// this league's sync room session.
-										clearStoredSync(league.lid);
-										setDeletingLID(undefined);
-									}
-								}}
-							>
-								Delete
-							</Dropdown.Item>
-						</Dropdown.Menu>
-					) : null}
-				</Dropdown>,
+											if (proceed) {
+												setDeletingLID(league.lid);
+												await toWorker("main", "removeLeague", league.lid);
+												// Lids get recycled (new lid = newest + 1), so a future
+												// league can inherit this lid - it must never inherit
+												// this league's sync room session.
+												clearStoredSync(league.lid);
+												setDeletingLID(undefined);
+											}
+										}}
+									>
+										Delete
+									</Dropdown.Item>
+								</Dropdown.Menu>
+							) : null}
+						</Dropdown>
+					),
+					searchValue: undefined,
+					sortValue: undefined,
+				},
 			],
 		};
 	});

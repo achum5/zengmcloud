@@ -13,6 +13,7 @@ import {
 	wrappedContractExp,
 } from "../components/contract.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
 import { useLocal } from "../util/local.ts";
@@ -132,17 +133,11 @@ const PlayerBios = ({
 			awardsSeason: season,
 			neverShowCountry: true,
 		});
-		const teamLink = (
-			<a
-				href={helpers.leagueUrl([
-					"roster",
-					`${p.stats.abbrev}_${p.stats.tid}`,
-					season,
-				])}
-			>
-				{p.stats.abbrev}
-			</a>
-		);
+		const teamLink = wrappedTeamAbbrevLink({
+			tid: p.stats.tid,
+			abbrev: p.stats.abbrev,
+			season,
+		});
 		const country = {
 			value: (
 				<a
@@ -215,16 +210,22 @@ const PlayerBios = ({
 				: [
 						name,
 						p.ratings.pos,
-						<a
-							href={helpers.leagueUrl([
-								"frivolities",
-								"most",
-								"jersey_number",
-								p.stats.jerseyNumber,
-							])}
-						>
-							{p.stats.jerseyNumber}
-						</a>,
+						{
+							value: (
+								<a
+									href={helpers.leagueUrl([
+										"frivolities",
+										"most",
+										"jersey_number",
+										p.stats.jerseyNumber,
+									])}
+								>
+									{p.stats.jerseyNumber}
+								</a>
+							),
+							searchValue: p.stats.jerseyNumber,
+							sortValue: p.stats.jerseyNumber,
+						},
 						teamLink,
 						p.age,
 						wrappedHeight(p.hgt),
@@ -242,16 +243,22 @@ const PlayerBios = ({
 							? wrappedContractExp(p)
 							: null,
 						country,
-						<a
-							href={helpers.leagueUrl([
-								"frivolities",
-								"most",
-								"college",
-								window.encodeURIComponent(collegeName),
-							])}
-						>
-							{collegeName}
-						</a>,
+						{
+							value: (
+								<a
+									href={helpers.leagueUrl([
+										"frivolities",
+										"most",
+										"college",
+										window.encodeURIComponent(collegeName),
+									])}
+								>
+									{collegeName}
+								</a>
+							),
+							searchValue: collegeName,
+							sortValue: collegeName,
+						},
 						p.draft.year,
 						p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : null,
 						p.experience,

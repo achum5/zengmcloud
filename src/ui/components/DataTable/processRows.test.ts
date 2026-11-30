@@ -224,7 +224,7 @@ describe("blanksLast", () => {
 		{ key: "Redraft", title: "Redraft", sortType: "number", blanksLast: true },
 	];
 	const redraftRows: DataTableRow[] = [
-		{ key: 1, data: ["Blank", { value: null, sortValue: null }] },
+		{ key: 1, data: ["Blank", { value: null, sortValue: undefined }] },
 		{ key: 2, data: ["Third", { value: 3, sortValue: 3 }] },
 		{ key: 3, data: ["First", { value: 1, sortValue: 1 }] },
 		{ key: 4, data: ["Second", { value: 2, sortValue: 2 }] },

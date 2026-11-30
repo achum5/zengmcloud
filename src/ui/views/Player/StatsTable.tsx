@@ -7,9 +7,13 @@ import type {
 } from "../../../common/types.ts";
 import { helpers } from "../../util/helpers.ts";
 import { getCols } from "../../../common/getCols.ts";
-import { highlightLeaderText, MaybeBold, SeasonLink } from "./common.tsx";
+import {
+	highlightLeaderText,
+	SeasonLink,
+	wrappedMaybeBold,
+} from "./common.tsx";
 import { expandFieldingStats } from "../../util/expandFieldingStats.baseball.ts";
-import { formatStatGameHigh } from "../PlayerStats.tsx";
+import { wrappedStatGameHigh } from "../PlayerStats.tsx";
 import { SeasonIcons } from "../../components/SeasonIcons.tsx";
 import HideableSection from "../../components/HideableSection.tsx";
 import { DataTable } from "../../components/DataTable/index.tsx";
@@ -205,7 +209,7 @@ export const StatsTable = ({
 				i === 0 ? "Career" : null,
 				null,
 				null,
-				...stats.map((stat) => formatStatGameHigh(object, stat)),
+				...stats.map((stat) => wrappedStatGameHigh(object, stat)),
 				null,
 			],
 		}));
@@ -218,7 +222,7 @@ export const StatsTable = ({
 							"Career",
 							null,
 							null,
-							...stats.map((stat) => formatStatGameHigh(careerStats, stat)),
+							...stats.map((stat) => wrappedStatGameHigh(careerStats, stat)),
 							null,
 						],
 					},
@@ -238,7 +242,7 @@ export const StatsTable = ({
 						"College",
 						null,
 						null,
-						...stats.map((stat) => formatStatGameHigh(collegeCareer, stat)),
+						...stats.map((stat) => wrappedStatGameHigh(collegeCareer, stat)),
 						null,
 					],
 				});
@@ -293,7 +297,7 @@ export const StatsTable = ({
 						}),
 						null,
 						...stats.map((stat) =>
-							formatStatGameHigh(row.teamCareerStats, stat),
+							wrappedStatGameHigh(row.teamCareerStats, stat),
 						),
 					],
 				});
@@ -342,7 +346,7 @@ export const StatsTable = ({
 					null,
 					null,
 					...stats.map((stat) =>
-						selectedStats ? formatStatGameHigh(selectedStats, stat) : null,
+						selectedStats ? wrappedStatGameHigh(selectedStats, stat) : null,
 					),
 				],
 			});
@@ -462,12 +466,13 @@ export const StatsTable = ({
 					season: ps.season,
 					tid: ps.tid,
 				}),
-				<MaybeBold bold={rowLeaders?.attrs.has("age")}>{ps.age}</MaybeBold>,
-				...stats.map((stat) => (
-					<MaybeBold bold={!ps.hasTot && rowLeaders?.[leadersType].has(stat)}>
-						{formatStatGameHigh(ps, stat)}
-					</MaybeBold>
-				)),
+				wrappedMaybeBold(rowLeaders?.attrs.has("age"), ps.age),
+				...stats.map((stat) =>
+					wrappedMaybeBold(
+						!ps.hasTot && rowLeaders?.[leadersType].has(stat),
+						wrappedStatGameHigh(ps, stat),
+					),
+				),
 				ps.hasTot
 					? undefined
 					: wrappedSeasonAwards({

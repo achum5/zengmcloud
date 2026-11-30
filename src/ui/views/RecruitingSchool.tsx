@@ -454,7 +454,9 @@ const RecruitingSchool = (props: Props) => {
 						]),
 				r.mood
 					? {
-							...wrappedMood({ defaultType: "user", maxWidth: true, p: r }),
+							searchValue: wrappedMood({ defaultType: "user", p: r })
+								?.searchValue,
+							sortValue: wrappedMood({ defaultType: "user", p: r })?.sortValue,
 							value: (
 								<Mood
 									defaultType="user"
@@ -472,6 +474,7 @@ const RecruitingSchool = (props: Props) => {
 					classNames: "d-flex align-items-center gap-2",
 					searchValue:
 						r.committed?.abbrev ?? (onList ? "Negotiate" : "Recruit"),
+					sortValue: r.committed?.abbrev ?? (onList ? "Negotiate" : "Recruit"),
 				},
 			],
 		};

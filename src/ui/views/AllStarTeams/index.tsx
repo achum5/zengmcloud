@@ -102,18 +102,22 @@ const PlayersTable = ({
 				data.unshift(i + 1);
 			}
 			if (showDraftCol && onDraft) {
-				data.unshift(
-					<button
-						className="btn btn-xs btn-primary"
-						disabled={!usersTurn || p.injury.gamesRemaining > 0}
-						onClick={() => {
-							onDraft(p.pid);
-						}}
-						title="Draft player"
-					>
-						Draft
-					</button>,
-				);
+				data.unshift({
+					value: (
+						<button
+							className="btn btn-xs btn-primary"
+							disabled={!usersTurn || p.injury.gamesRemaining > 0}
+							onClick={() => {
+								onDraft(p.pid);
+							}}
+							title="Draft player"
+						>
+							Draft
+						</button>
+					),
+					searchValue: undefined,
+					sortValue: undefined,
+				});
 			}
 
 			return {
