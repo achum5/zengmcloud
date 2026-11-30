@@ -1891,8 +1891,13 @@ const carriedHeading = (tr: Track, t: number): number | undefined => {
 // he faces where he is really going. Facing where his run would have him
 // heading, he ran backward at full speed. (Carried off to the side of how he
 // faces - a slide with the ball, say - he goes on as he was.)
-const yawTarget = (tl: CourtTimeline, tr: Track, t: number): number => {
-	const planned = plannedYaw(tl, tr, t);
+const yawTarget = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	yawNow?: number,
+): number => {
+	const planned = plannedYaw(tl, tr, t, yawNow);
 	const carried = carriedHeading(tr, t);
 	if (carried === undefined || actAt(tr, t)?.look) {
 		return planned;
@@ -1901,8 +1906,14 @@ const yawTarget = (tl: CourtTimeline, tr: Track, t: number): number => {
 		? carried
 		: planned;
 };
-const plannedYaw = (tl: CourtTimeline, tr: Track, t: number): number => {
+const plannedYaw = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	yawNow?: number,
+): number => {
 	const here = spotAt(tr, t);
+	const own = tl.gaits?.has(tr.pid) === true;
 	const fi = lastFirst(tr.faces, t);
 	const face = fi >= 0 ? tr.faces[fi]![1] : 1;
 	const fallback = face === 1 ? 0 : Math.PI;
@@ -2106,9 +2117,31 @@ const plannedYaw = (tl: CourtTimeline, tr: Track, t: number): number => {
 				}
 				return angleTo(here, ballNear(tl, t), fallback);
 			}
-			return heading;
+			return own
+				? watching(tl, tr, t, here, mv, heading, fallback, yawNow)
+				: heading;
+		}
+		if (own) {
+			const heading =
+				here.hx * here.hx + here.hy * here.hy > 1e-6
+					? Math.atan2(here.hy, here.hx)
+					: Math.atan2(dy, dx);
+			return watching(tl, tr, t, here, mv, heading, fallback, yawNow);
 		}
 	}
+	return watchYaw(tl, tr, t, here, mv, fallback);
+};
+// What he faces stood there: what he was told to look at since he set off,
+// or - the ball his own - the rim; on the offense the ball and a little of
+// the rim, on the defense the ball.
+const watchYaw = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+	mv: Track["moves"][number] | undefined,
+	fallback: number,
+): number => {
 	const li = lastFirst(tr.looks, t);
 	if (li >= 0 && (!mv || tr.looks[li]![0] >= mv.t0)) {
 		return angleTo(here, tr.looks[li]![1], fallback);
@@ -2125,6 +2158,71 @@ const plannedYaw = (tl: CourtTimeline, tr: Track, t: number): number => {
 		return Math.atan2(a.y * 0.65 + b.y * 0.35, a.x * 0.65 + b.x * 0.35);
 	}
 	return angleTo(here, ball, fallback);
+};
+// GOING HIS WAY, STILL WATCHING. The new possession sim's men: going
+// slowly he faces what he would stood there (see watchYaw), and turns the
+// way he goes only as he picks up pace - not swung right round onto where
+// he walks every time he sets off a step, and back round onto the ball
+// every time he stops (a turret: an eighth of their walking turned at full
+// speed). On the defense he keeps his chest to the ball to a quicker pace
+// - a shuffle, a backpedal - than on the offense. (How far round off the
+// way he goes, by how fast he goes, read over WATCH_DT either side, ms.
+// What he would face right round behind him: round to the side he is
+// turned to already, not whichever a hair's difference points.)
+const WATCH_DT = 250;
+const DEG = Math.PI / 180;
+const WATCH_OFFENSE: [number, number][] = [
+	[1, Math.PI],
+	[2.5, 40 * DEG],
+	[5, 15 * DEG],
+	[8, 0],
+];
+const WATCH_DEFENSE: [number, number][] = [
+	[2, Math.PI],
+	[4, 110 * DEG],
+	[7, 60 * DEG],
+	[10, 0],
+];
+const alongPts = (pts: [number, number][], v: number): number => {
+	if (v <= pts[0]![0]) {
+		return pts[0]![1];
+	}
+	for (let i = 1; i < pts.length; i++) {
+		const [x1, y1] = pts[i]!;
+		if (v <= x1) {
+			const [x0, y0] = pts[i - 1]!;
+			return y0 + ((y1 - y0) * (v - x0)) / (x1 - x0);
+		}
+	}
+	return pts.at(-1)![1];
+};
+const watching = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Spot,
+	mv: Track["moves"][number] | undefined,
+	heading: number,
+	fallback: number,
+	yawNow: number | undefined,
+): number => {
+	const watch = watchYaw(tl, tr, t, here, mv, fallback);
+	const a = spotAt(tr, t - WATCH_DT, false);
+	const b = spotAt(tr, t + WATCH_DT, false);
+	const v = Math.hypot(b.x - a.x, b.y - a.y) / ((2 * WATCH_DT) / 1000);
+	const most = alongPts(
+		offenseAt(tl, t) === tr.team ? WATCH_OFFENSE : WATCH_DEFENSE,
+		v,
+	);
+	const d = wrapAngle(watch - heading);
+	if (Math.abs(d) <= most) {
+		return watch;
+	}
+	const side =
+		yawNow !== undefined && Math.abs(d) > Math.PI * 0.85
+			? Math.sign(wrapAngle(yawNow - heading)) || Math.sign(d)
+			: Math.sign(d);
+	return heading + side * most;
 };
 
 // A pass to him he shoots straight off (see plannedYaw): from this long
@@ -2382,7 +2480,7 @@ const yawOnBeat = (tl: CourtTimeline, tr: Track, g: number): number => {
 	}
 	const own = tl.gaits?.has(tr.pid) === true;
 	for (k = Math.max(k, from) + TURN_STEP; k <= g; k += TURN_STEP) {
-		const want = yawTarget(tl, tr, k);
+		const want = yawTarget(tl, tr, k, turning.yaw);
 		const target = own ? openedUp(tr, k, turning.yaw, want) : want;
 		turning = turnStep(
 			turning,
