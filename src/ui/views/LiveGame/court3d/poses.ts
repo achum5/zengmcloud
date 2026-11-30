@@ -14318,6 +14318,20 @@ const ROLL_REACH = 65;
 // moment it leaves.)
 const SINK_INTO = 0.5;
 const SINK_OUT = 0.5;
+// A FOOT COMES DOWN ON A BENT KNEE. Out in front of him, a foot he comes
+// down on - or is down on - he gets to with his knee bent at least this far
+// (degrees), his hips let down for it if they must be: as runners land, the
+// knee some 15 to 25 degrees bent, giving under him - not reached for on a
+// straight leg that then folds the moment he is on it, his knee thrown
+// forward. (How far his hip is from his ankle so: the angle between thigh
+// and shin 180 less that.)
+const KNEE_LAND = 25;
+const bentReach = (b: Body): number =>
+	Math.sqrt(
+		b.thigh * b.thigh +
+			b.shin * b.shin +
+			2 * b.thigh * b.shin * Math.cos((KNEE_LAND * Math.PI) / 180),
+	);
 // A FOOT TURNS ON ITS BALL. A foot points no further from the way his hips
 // do than a hip turns: turned out up to FOOT_OUT_MOST degrees, in up to
 // FOOT_IN_MOST (each eased into over the last FOOT_SOFT of it). Turning
@@ -14392,6 +14406,7 @@ const reachFeet = (
 ): number => {
 	const rad = Math.PI / 180;
 	const most = (b.thigh + b.shin) * 0.995;
+	const bent = bentReach(b);
 	const feet = turnedOn(b, planned, hips);
 	// (Part the way from where his pose has each, as he eases over to them.)
 	const toe = b.foot * 0.72;
@@ -14464,10 +14479,14 @@ const reachFeet = (
 	// down or just come up.
 	const needOf = (l: Limb, E: V3, drop = 0) => {
 		const h = Math.hypot(E.f - l.root.f, E.s - l.root.s);
-		return h < most
+		// (Out in front of him, his knee still bent - see KNEE_LAND - eased
+		// in over the first few inches out in front.)
+		const r =
+			most - (most - bent) * Math.min(1, Math.max(0, (E.f - l.root.f) / 0.3));
+		return h < r
 			? l.root.u -
 					(drop * b.hipH) / TYPICAL.hipH -
-					(E.u + Math.sqrt(most * most - h * h))
+					(E.u + Math.sqrt(r * r - h * h))
 			: 0;
 	};
 	const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));

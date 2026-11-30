@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 737,
+		date: "2026-11-30",
+		text: "3D game: players' steps look more natural. A walking player always has a foot on the floor (no more little hops), feet come down on a slightly bent knee, a foot no longer taps down and straight back up in quick turns, and arms and legs stay in step going from a walk to a jog. A player who catches on the run keeps his stride, and a shooter's other arm comes down smoothly after the shot.",
+	},
+	{
 		n: 736,
 		date: "2026-11-30",
 		text: "Playoff series: tap the series tag on any playoff game card (\"Game 3 · Series tied 1-1\") to open that series. On the series page, pick any season and any series from the menus at the top, tap either team's name to go to its page, and switch each team's player table between Per Game, Per 36, Totals, Shot Locations and Feats, Advanced and Game Highs, the same tables Player Stats has.",

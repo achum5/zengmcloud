@@ -107,6 +107,11 @@ const DUTY_V: Record<Exclude<StepMode, "stand">, [number, number]> = {
 // walking, sliding; running.
 const SWING_LEAST = 180;
 const SWING_LEAST_RUN = 230;
+// And down at least this long, once down (ms): a foot that comes down only
+// to go straight back up - a quick step round in a turn - touches the floor
+// for a moment, not for none (its heel flat as it lands and up on its toes
+// the frame after).
+const DOWN_LEAST = 110;
 // Stood: his weight further than this (feet) off the middle of his feet, or
 // turned more than this from the way they point, and he steps (a step this
 // long, ms) - the foot whose place under him is the further off.
@@ -429,9 +434,6 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	// Which foot steps next, and when the last came down.
 	let next: 0 | 1 = 0;
-	// (Whether the last step going was the other foot's, stepping instead -
-	// see below.)
-	let swapped = false;
 	let t = from;
 	let landed = from;
 	const going = x.feet || x.set ? "stand" : modeAt(from);
@@ -741,6 +743,17 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				if (o.t1 > t) {
 					const out = outrun(o, Math.max(t, o.t0), trailOf(mode) * scale);
 					land = Math.min(land, out + (mode === "run" ? FLIGHT_MOST : 0));
+					// (Walking - at a walking pace, whichever way - down before the
+					// other comes up, too: a foot always on the floor, never both
+					// off it at once, a hop in his walk. A walker's stride has no
+					// flight in it; a runner's does. Sooner, rather than the other
+					// left down behind him past where his leg reaches.)
+					if (
+						(mode === "walk" || (mode !== "run" && paceAt(t) < RUN_FROM)) &&
+						Number.isFinite(o.t1)
+					) {
+						land = Math.min(land, o.t1);
+					}
 				}
 			}
 			// (And, turning as he goes, down by the time he has come round
@@ -765,7 +778,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const prev = steps[last[next]]!;
 				const o = steps[last[next === 0 ? 1 : 0]]!;
 				const lift = prev.t1 === Infinity || prev.t1 > t ? t : prev.t1;
-				prev.t1 = Math.max(prev.t0, lift);
+				prev.t1 = Math.max(prev.t0 + DOWN_LEAST, lift);
 				const set = Math.min(to, Math.max(rest, prev.t1 + swingLeast));
 				// (Where his move has it, if it has a stance of its own - or under
 				// him, at its side: behind him as far as the other is out in front
@@ -804,7 +817,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				t = set;
 				continue;
 			}
-			let foot = next;
+			const foot = next;
 			let at = spotFor(foot, land, land + down, mode);
 			// (Stood before the next would come: this one's his last going - out
 			// in front of where he pulls up, a short stagger, out to its side.)
@@ -830,34 +843,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// (However it came to be put there, no further out from under him
 			// than he reaches - only then kept to its own side of the other.)
 			at = within(at, land);
-			if (mode === "run") {
-				swapped = false;
-			} else {
-				// Never across the other foot, stepping any way but running: if it
-				// would be, the other steps instead (out first, then this one
-				// closes) - kept to its own side whichever. (This one down only
-				// till he is past it, as any: not left down behind him while the
-				// other steps on and on. And only the once in a row: the same
-				// foot never stepping out again and again while the other is
-				// left down behind him, up on its toes - the next time, it steps,
-				// kept to its own side.)
-				const o = steps[last[foot === 0 ? 1 : 0]]!;
-				if (
-					sideOf(foot, at, o, r) < SIDE_LEAST * scale &&
-					!setOff &&
-					!swapped
-				) {
-					const other: 0 | 1 = foot === 0 ? 1 : 0;
-					const mine = steps[last[foot]]!;
-					if (mine.t1 === Infinity || mine.t1 > t) {
-						mine.t1 = outrun(mine, Math.max(t, mine.t0), TRAIL * scale);
-						foot = other;
-						at = spotFor(foot, land, land + down, mode);
-						swapped = true;
-					}
-				} else {
-					swapped = false;
-				}
+			if (mode !== "run") {
+				// Never across the other foot, stepping any way but running: kept
+				// to its own side of it. (Not the other stepping instead, out
+				// first for this one to close: the one just down straight back
+				// up, and the one it stepped round left down behind him.)
 				at = keepSide(
 					foot,
 					at,
@@ -868,10 +858,16 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			}
 			const prev = steps[last[foot]]!;
 			if (setOff || prev.t1 === Infinity) {
-				prev.t1 = Math.max(prev.t0, Math.min(t, land - swingLeast));
+				prev.t1 = Math.max(
+					prev.t0 + DOWN_LEAST,
+					Math.min(t, land - swingLeast),
+				);
 			} else {
 				// (Up a swing's worth before it comes down again.)
-				prev.t1 = Math.max(prev.t0, Math.min(prev.t1, land - swingLeast));
+				prev.t1 = Math.max(
+					prev.t0 + DOWN_LEAST,
+					Math.min(prev.t1, land - swingLeast),
+				);
 			}
 			land = Math.max(land, prev.t1 + swingLeast);
 			if (land >= to) {
