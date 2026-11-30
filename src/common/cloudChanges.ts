@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 789,
+		date: "2026-11-30",
+		text: "Draft night (the pick's walk to the stage, and the room on the Draft page while a team is on the clock) is now drawn on the graphics card like 3D games, so it runs smoother on phones. Suits and trousers there hang straight down to the shoes.",
+	},
+	{
 		n: 788,
 		date: "2026-11-30",
 		text: "Trading cards: every player now has a card for every season he played, drawn by the game in the look of its era (70s-80s, 90s, 2000s-10s, today). The better his season (win shares, against the whole league), the rarer the card: Base, a shiny Silver, numbered Blue /199, Green /99, Orange /25 and Gold /10, and one Black 1/1 for the season's best. His first card is marked RC, and every award he wins, a No. 1 pick, the Hall of Fame and a retired number get cards of their own. Find them on player pages (tap one to see it big, tap again to turn it over) and on the new Trading Cards page in the Players menu, a season's whole set. Global Settings has a Trading Cards switch and a place to load your own card designs.",

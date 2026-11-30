@@ -67,19 +67,25 @@ export type Authored = {
 	// Run again from the top each time this changes.
 	run?: number;
 	onEnd?: () => void;
+	// Drawn on the graphics card as the game is, all that is its own as
+	// well - its venue through the card's pen (see gpu/scene.ts venueOn),
+	// its people as the card's men: draft night.
+	gpu?: true;
 };
 
 // A scene with nothing of its own to draw - only the building and the men,
 // dressed as the game has them (the pregame show: the warm-ups, looks round
 // the building): drawn on the graphics card as the game is, where the game
 // is (see gpu/setting.ts). Not one with people, a floor, flashes or heads of
-// its own (draft night, a press conference).
+// its own (a press conference) - unless it says it is drawn there too (see
+// Authored.gpu: draft night).
 export const onCard = (a: Authored): boolean =>
-	!a.dress &&
-	!a.lookAt &&
-	!a.head &&
-	!a.crew &&
-	!a.cast &&
-	!a.castAt &&
-	!a.venue &&
-	!a.flashes;
+	!!a.gpu ||
+	(!a.dress &&
+		!a.lookAt &&
+		!a.head &&
+		!a.crew &&
+		!a.cast &&
+		!a.castAt &&
+		!a.venue &&
+		!a.flashes);

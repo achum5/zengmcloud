@@ -1,6 +1,6 @@
-import { drawGlints, FLOOR_EDGE } from "../arena.ts";
+import { type BoardScreen, drawGlints, FLOOR_EDGE } from "../arena.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
-import { bowlMatrix } from "../bowlData.ts";
+import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
 import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
 import { floorRing, floorShade } from "../floorAround.ts";
@@ -11,8 +11,10 @@ import {
 	benchStates,
 	boardAt,
 	bowlLookOf,
+	drawStands,
 	dressFloor,
 	type Frame,
+	type FrameItem,
 	hoopsAndBalls,
 	overlays,
 	warmupLook,
@@ -573,10 +575,12 @@ export const prepGpu = (
 				one,
 				cut === "held" ? Infinity : one.slow ? every : 1,
 			);
+			// (On a stage, its floor under him - see scene.ts Venue.)
+			r.ground = f.venue?.ground?.(one.st.x, one.st.y) ?? 0;
 			men.push(r);
 			if (!one.table) {
 				pooled.add(r);
-				if (one.st.anim !== "sit") {
+				if (one.st.anim !== "sit" && one.st.anim !== "chairSit") {
 					shines.add(r);
 				}
 			}
@@ -609,7 +613,17 @@ export const prepGpu = (
 	const screen = boardAt(f.tl, f.moment.t);
 	sheetBegin(sheet);
 	penBegin(pen);
-	const under = shown ? hoopsAndBalls(f, screen) : [];
+	// Somewhere else on the floor (draft night): the stands and its own
+	// floor at the back of it all, laid down first; what stands among the
+	// men drawn among them (see venueOn).
+	const venue = shown && penned ? venueOn(f, pen, screen) : undefined;
+	if (venue) {
+		penPut(pen, cam, venue.back);
+	}
+	const penBack = pen.ops.length;
+	const under = shown
+		? [...hoopsAndBalls(f, screen), ...(venue?.among ?? [])]
+		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
 	const above = shown ? overlays(f, screen) : [];
@@ -663,44 +677,53 @@ export const prepGpu = (
 			gl.clearColor(0.027, 0.024, 0.039, 1);
 			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 		}
+
 		gl.disable(gl.BLEND);
 		gl.disable(gl.CULL_FACE);
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthMask(true);
 
-		// The floor round the court and the court: over the bowl's own floor,
-		// whatever it is (as the page's drawing lays them over it).
-		gl.depthFunc(gl.ALWAYS);
-		gl.useProgram(sc.flat.p);
-		gl.uniformMatrix4fv(sc.flat.u("uM"), false, m);
-		gl.uniform1i(sc.flat.u("uPic"), 0);
-		gl.bindVertexArray(sc.flatVao);
-		// (Each side of it the color along that side of the court - see
-		// floorAround.ts. In the bowl, its corners rounded as its stands
-		// are.)
-		const corner = bowl ? f.arena.bowl!.data.anchors.corner : 0;
-		const around = f.arena.around;
-		if (around) {
-			floorPic(sc, "around", around.canvas);
-			floorFan(sc, corner);
+		// Somewhere else on the floor (draft night): its stands and its own
+		// floor, as the page lays them down (see venueOn) - no court.
+		if (f.venue) {
+			if (penBack > 0 && sc.penGl) {
+				penDraw(gl, sc.penGl, pen, cam, W, H, 0, penBack, true);
+			}
 		} else {
-			const [r, g, b] = css(f.apron ?? f.padColor);
-			floorFan(sc, corner, [r, g, b]);
-		}
-		const court = f.arena.court;
-		if (court) {
-			courtPic(sc, court.canvas);
-			flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
-		}
-		// Darker toward the foot of the stands, the floor running on in under
-		// them.
-		const shade = floorShade(FLOOR_EDGE, corner);
-		if (shade) {
-			gl.enable(gl.BLEND);
-			gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-			floorPic(sc, "shade", shade.canvas);
-			floorFan(sc, corner);
-			gl.disable(gl.BLEND);
+			// The floor round the court and the court: over the bowl's own floor,
+			// whatever it is (as the page's drawing lays them over it).
+			gl.depthFunc(gl.ALWAYS);
+			gl.useProgram(sc.flat.p);
+			gl.uniformMatrix4fv(sc.flat.u("uM"), false, m);
+			gl.uniform1i(sc.flat.u("uPic"), 0);
+			gl.bindVertexArray(sc.flatVao);
+			// (Each side of it the color along that side of the court - see
+			// floorAround.ts. In the bowl, its corners rounded as its stands
+			// are.)
+			const corner = bowl ? f.arena.bowl!.data.anchors.corner : 0;
+			const around = f.arena.around;
+			if (around) {
+				floorPic(sc, "around", around.canvas);
+				floorFan(sc, corner);
+			} else {
+				const [r, g, b] = css(f.apron ?? f.padColor);
+				floorFan(sc, corner, [r, g, b]);
+			}
+			const court = f.arena.court;
+			if (court) {
+				courtPic(sc, court.canvas);
+				flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
+			}
+			// Darker toward the foot of the stands, the floor running on in under
+			// them.
+			const shade = floorShade(FLOOR_EDGE, corner);
+			if (shade) {
+				gl.enable(gl.BLEND);
+				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+				floorPic(sc, "shade", shade.canvas);
+				floorFan(sc, corner);
+				gl.disable(gl.BLEND);
+			}
 		}
 		gl.depthFunc(gl.LEQUAL);
 		// (All of that behind everything on it, as the page lays it down first:
@@ -734,10 +757,10 @@ export const prepGpu = (
 			// for each foot up, and so dark - none for a man sat down, nor one
 			// all of his height off the floor.
 			for (const man of men) {
-				const lift = Math.max(0, man.st.z) / (man.body.H * 1.05);
+				const lift = Math.max(0, man.st.z - man.ground) / (man.body.H * 1.05);
 				man.castA = shines.has(man) && lift < 1 ? CAST_ALPHA * (1 - lift) : 0;
 				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
-					man.cast.set(castOf(cam, man.st, lean, run), k * 2);
+					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
 				}
 			}
 			const batches = menRows(gl, g, men);
@@ -866,7 +889,7 @@ export const prepGpu = (
 			itemsDraw(gl, fl, m, cam, sheet, hoops);
 		}
 		if (sc.penGl) {
-			penDraw(gl, sc.penGl, pen, cam, W, H, 0, penUnder);
+			penDraw(gl, sc.penGl, pen, cam, W, H, penBack, penUnder);
 		}
 		lap("items", "hoops");
 		headsDraw(sc, f, hd.cells, m, W, H);
@@ -1100,13 +1123,15 @@ const inSight = (cam: Camera, st: PlayerState, body: Body): boolean => {
 const castOf = (
 	cam: Frame["cam"],
 	st: { x: number; y: number },
+	// (The floor's height under him.)
+	z: number,
 	lean: number,
 	run: number,
 ): [number, number] => {
-	const o = project(cam, { x: st.x, y: st.y, z: 0 });
-	const up = project(cam, { x: st.x, y: st.y, z: 1 });
-	const ax = project(cam, { x: st.x + 1, y: st.y, z: 0 });
-	const ay = project(cam, { x: st.x, y: st.y + 1, z: 0 });
+	const o = project(cam, { x: st.x, y: st.y, z });
+	const up = project(cam, { x: st.x, y: st.y, z: z + 1 });
+	const ax = project(cam, { x: st.x + 1, y: st.y, z });
+	const ay = project(cam, { x: st.x, y: st.y + 1, z });
 	const h = o.y - up.y;
 	// Across the picture and down it, for a foot each way over the floor.
 	const a = ax.x - o.x;
@@ -1131,11 +1156,12 @@ const pools = (
 	men: readonly ManReady[],
 	m: Float32Array,
 ) => {
-	const list = men.map(({ st }) => {
-		const lift = Math.min(1, Math.max(0, st.z) / 4);
+	const list = men.map(({ st, ground }) => {
+		const lift = Math.min(1, Math.max(0, st.z - ground) / 4);
 		return {
 			x: st.x,
 			y: st.y,
+			z: ground,
 			r: 1.25 * (1 - lift * 0.35),
 			dark: 1 - lift * 0.6,
 		};
@@ -1144,11 +1170,56 @@ const pools = (
 	list.push({
 		x: ball.x,
 		y: ball.y,
+		z: 0,
 		r: 0.45,
 		dark: Math.max(0, 1 - ball.z / 14) * 0.9,
 	});
 	floorPools(sc.gl, fl, list);
 	floorDraw(sc.gl, fl, m, true);
+};
+
+// SOMEWHERE ELSE ON THE FLOOR, ITS OWN (see scene.ts Venue - draft night):
+// drawn by the card's pen as the page draws it - the stands and its floor
+// at the back of everything, under everybody; what stands among the men
+// (tables, the people round them), each as far off as it is. (All of it
+// something the pen can draw: anything of it that weren't is left out,
+// not put on the page's sheet over the men - see venue.test.ts.)
+const venueOn = (
+	f: Frame,
+	pen: Pen,
+	screen: BoardScreen,
+): { back: FrameItem[]; among: FrameItem[] } | undefined => {
+	const venue = f.venue;
+	if (!venue) {
+		return undefined;
+	}
+	const { cam } = f;
+	const { t } = f.moment;
+	const all: [number, number, number, number] = [0, 0, cam.viewW, cam.viewH];
+	const ctx = pen as unknown as CanvasRenderingContext2D;
+	return {
+		back: [
+			{
+				depth: BOWL_FAR,
+				pen: true,
+				rect: all,
+				draw: (c) => {
+					drawStands(c, f, screen);
+					venue.floor(c, cam, t);
+				},
+			},
+		],
+		among: venue.items(ctx, cam, t).map((it): FrameItem => ({
+			depth: it.depth,
+			pen: true,
+			rect: all,
+			draw: (c) => {
+				if (c === ctx) {
+					it.draw();
+				}
+			},
+		})),
+	};
 };
 
 // Where a point is in the card's picture: its x, y (-1 to 1) and how near.

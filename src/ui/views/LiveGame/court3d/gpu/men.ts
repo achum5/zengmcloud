@@ -51,8 +51,8 @@ const BONE = 6;
 // After his pieces' numbers, his own, in texels: where he stands and which
 // way he faces; his height, how far each arm is raised (see meshRaised) and
 // how dark his shadows are (0: none); the lean of each of his two shadows
-// (see scene.ts castOf).
-const OWN = 3;
+// (see scene.ts castOf); how high the floor under him is (a stage).
+const OWN = 4;
 const ROW_W = B * BONE + OWN;
 // (Men drawn at most in a frame: rows of numbers on the card.)
 const ROWS = 64;
@@ -210,12 +210,14 @@ void main() {
 	float c = cos(at.w);
 	float s = sin(at.w);
 	vec3 w = vec3(at.x + p.x * c + p.y * s, at.y + p.x * s - p.y * c, at.z + p.z);
+	// (The floor under him: on a stage, its own.)
+	float ground = own(3).x;
 	if (uMode == 2) {
 		// (So far across the floor and toward the camera for each foot up.)
 		vec4 cs = own(2);
-		w = vec3(w.xy + (which == 0 ? cs.xy : cs.zw) * w.z, 0.01);
+		w = vec3(w.xy + (which == 0 ? cs.xy : cs.zw) * (w.z - ground), ground + 0.01);
 	} else if (uMode == 3) {
-		w.z = -w.z;
+		w.z = 2.0 * ground - w.z;
 	}
 	vec4 o = uView * vec4(w, 1.0);
 	if (uMode == 1) {
@@ -965,6 +967,8 @@ export type ManReady = {
 	// each foot up, each (see scene.ts castOf); how dark (0: none).
 	cast: Float32Array;
 	castA: number;
+	// How high the floor under him is (feet): a stage's.
+	ground: number;
 };
 export const readyMan = (
 	cam: Camera,
@@ -1013,6 +1017,7 @@ export const readyMan = (
 		lod: -1,
 		cast: new Float32Array(4),
 		castA: 0,
+		ground: 0,
 	};
 	r.st = st;
 	r.body = body;
@@ -1026,7 +1031,12 @@ export const readyMan = (
 	const tw = rig.toward;
 	r.see.set([rt.f, rt.s, rt.u, dn.f, dn.s, dn.u, tw.f, tw.s, tw.u]);
 	r.raised = meshRaised(rig.posed);
-	r.local = meshLocals(hem, shortsFlareFor(hem));
+	// (In trousers, his legs as they hang: see meshBody.ts hangTrousers.)
+	r.local = meshLocals(
+		hem,
+		shortsFlareFor(hem),
+		look.outfit?.trousers === true,
+	);
 	r.sheet = p.sheet?.big;
 	r.art = p.art;
 	r.print = p.print;
@@ -1131,6 +1141,7 @@ export const menRows = (
 		g.rows.set([st.x, st.y, st.z, st.yaw], own);
 		g.rows.set([body.H, raised[0], raised[1], man.castA], own + 4);
 		g.rows.set(cast, own + 8);
+		g.rows[own + 12] = man.ground;
 		ownPut(g, k, man);
 		if (man.masses > 0) {
 			g.tableData.set(man.table, k * T);

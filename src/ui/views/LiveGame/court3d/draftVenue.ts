@@ -874,6 +874,20 @@ const paintBottle = () => {
 // ribbon between the decks, round the ends - given over to the draft: deep
 // blue, lines of light along their edges, the year's draft along them and
 // the team on the clock's color between.
+// A pool of colored light on the floor, seen from straight over it.
+const GLOW_PX = 64;
+const paintGlow = (color: string) => {
+	const cv = canvas(GLOW_PX, GLOW_PX);
+	const g = cv.getContext("2d")!;
+	const m = GLOW_PX / 2;
+	const grad = g.createRadialGradient(m, m, 0, m, m, m);
+	grad.addColorStop(0, rgba(color, 0.22));
+	grad.addColorStop(1, rgba(color, 0));
+	g.fillStyle = grad;
+	g.fillRect(0, 0, GLOW_PX, GLOW_PX);
+	return cv;
+};
+
 const paintBand = (
 	w: number,
 	h: number,
@@ -977,6 +991,8 @@ export type DraftVenuePaint = {
 	lightBox: HTMLCanvasElement;
 	centerpiece: HTMLCanvasElement;
 	bottle: HTMLCanvasElement;
+	// The pools of colored light going over the floor: the team's, and blue.
+	glows: [HTMLCanvasElement, HTMLCanvasElement];
 	// The building's own boards (see Venue.boards).
 	bands: {
 		wall: HTMLCanvasElement;
@@ -1296,6 +1312,7 @@ export const paintDraftVenue = (
 		lightBox: paintLightBox(),
 		centerpiece: paintCenterpiece(),
 		bottle: paintBottle(),
+		glows: [paintGlow(main), paintGlow("#3a6dff")],
 		// (All of them px a foot as the building's own are - see paintBoards.)
 		bands: {
 			wall: paintBand(LED_WALL.w, LED_WALL.h, 12, info, main),
@@ -1670,14 +1687,17 @@ const drawJet = (ctx: Ctx, cam: Camera, at: Pt3, since: number) => {
 		});
 		const rad = Math.max(2, r * p.k);
 		const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
-		const a = (0.5 - f * 0.32) * fade;
-		g.addColorStop(0, `rgba(245, 247, 255, ${a})`);
+		// (Its colors the same each time, as strong as it is laid on: a new
+		// color each frame is one more kept for good - see gpu/gl.ts css.)
+		g.addColorStop(0, "rgba(245, 247, 255, 1)");
 		g.addColorStop(1, "rgba(245, 247, 255, 0)");
+		ctx.globalAlpha = (0.5 - f * 0.32) * fade;
 		ctx.fillStyle = g;
 		ctx.beginPath();
 		ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
 		ctx.fill();
 	}
+	ctx.globalAlpha = 1;
 };
 
 // The light on the stage from the truss over it: beams down onto where the
@@ -1697,9 +1717,9 @@ const drawBeams = (ctx: Ctx, cam: Camera, t: number) => {
 		});
 		const r = Math.max(4, foot.k * 3.4);
 		const g = ctx.createLinearGradient(0, top.y, 0, foot.y);
-		const a = alpha * (0.85 + 0.15 * Math.sin(t / 900 + dx));
 		g.addColorStop(0, "rgba(255, 248, 230, 0)");
-		g.addColorStop(1, `rgba(255, 248, 230, ${a})`);
+		g.addColorStop(1, "rgba(255, 248, 230, 1)");
+		ctx.globalAlpha = alpha * (0.85 + 0.15 * Math.sin(t / 900 + dx));
 		ctx.fillStyle = g;
 		ctx.beginPath();
 		ctx.moveTo(top.x - r * 0.2, top.y);
@@ -1779,14 +1799,17 @@ const drawRig = (ctx: Ctx, cam: Camera) => {
 		const r = Math.max(1.3, 0.5 * p.k);
 		const lit = 0.3 + 0.7 * face ** 3;
 		const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 4);
-		halo.addColorStop(0, `rgba(255, 248, 236, ${0.5 * lit})`);
+		halo.addColorStop(0, "rgba(255, 248, 236, 1)");
 		halo.addColorStop(1, "rgba(255, 248, 236, 0)");
+		ctx.globalAlpha = 0.5 * lit;
 		ctx.fillStyle = halo;
 		ctx.fillRect(p.x - r * 4, p.y - r * 4, r * 8, r * 8);
-		ctx.fillStyle = `rgba(255, 255, 255, ${0.35 + 0.6 * lit})`;
+		ctx.globalAlpha = 0.35 + 0.6 * lit;
+		ctx.fillStyle = "#ffffff";
 		ctx.beginPath();
 		ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
 		ctx.fill();
+		ctx.globalAlpha = 1;
 		// Its star, looked square into.
 		const star = Math.max(0, (face - 0.9) / 0.1);
 		if (star <= 0) {
@@ -1808,8 +1831,9 @@ const drawRig = (ctx: Ctx, cam: Camera) => {
 				p.y + dy,
 			);
 			arm.addColorStop(0, "rgba(255, 250, 240, 0)");
-			arm.addColorStop(0.5, `rgba(255, 250, 240, ${0.75 * star})`);
+			arm.addColorStop(0.5, "rgba(255, 250, 240, 1)");
 			arm.addColorStop(1, "rgba(255, 250, 240, 0)");
+			ctx.globalAlpha = 0.75 * star;
 			ctx.strokeStyle = arm;
 			ctx.lineWidth = Math.max(1, r * 0.45);
 			ctx.beginPath();
@@ -1817,12 +1841,15 @@ const drawRig = (ctx: Ctx, cam: Camera) => {
 			ctx.lineTo(p.x + dx, p.y + dy);
 			ctx.stroke();
 		}
+		ctx.globalAlpha = 1;
 	}
 	ctx.restore();
 };
 
-// Colored lights moving slowly over the floor of the room.
+// Colored lights moving slowly over the floor of the room (so far round,
+// feet).
 const SWEEPS = 3;
+const SWEEP_R = 7;
 const sweepAt = (i: number, t: number): Pt => ({
 	x: COURT_W / 2 + 38 * Math.sin(t / 2600 + i * 2.1),
 	y: 26 + 16 * Math.sin(t / 3300 + i * 1.3 + 0.7),
@@ -1888,11 +1915,8 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 		ground: groundAt,
 		floor: (ctx, cam, t) => {
 			// The house lights down.
-			ctx.save();
-			ctx.setTransform(1, 0, 0, 1, 0, 0);
 			ctx.fillStyle = "rgba(4, 8, 30, 0.72)";
-			ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-			ctx.restore();
+			ctx.fillRect(0, 0, cam.viewW, cam.viewH);
 			// The floor: dark, a pool of each team-colored light moving over it.
 			fill(
 				ctx,
@@ -1909,22 +1933,21 @@ export const draftVenue = (paint: DraftVenuePaint, room: DraftRoom): Venue => {
 			ctx.globalCompositeOperation = "lighter";
 			for (let i = 0; i < SWEEPS; i++) {
 				const at = sweepAt(i, t);
-				const p = project(cam, { x: at.x, y: at.y, z: 0 });
-				const far = project(cam, { x: at.x, y: at.y - 7, z: 0 });
-				const rx = Math.max(2, p.k * 7);
-				const ry = Math.max(1, Math.abs(p.y - far.y));
-				ctx.save();
-				ctx.translate(p.x, p.y);
-				ctx.scale(1, ry / rx);
-				const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-				const c = i % 2 === 0 ? paint.main : "#3a6dff";
-				g.addColorStop(0, rgba(c, 0.22));
-				g.addColorStop(1, rgba(c, 0));
-				ctx.fillStyle = g;
-				ctx.beginPath();
-				ctx.arc(0, 0, rx, 0, Math.PI * 2);
-				ctx.fill();
-				ctx.restore();
+				const img = paint.glows[i % 2]!;
+				drawTexturedPlane(
+					ctx,
+					cam,
+					{
+						origin: { x: at.x - SWEEP_R, y: at.y - SWEEP_R, z: 0 },
+						alongX: { x: (2 * SWEEP_R) / img.width, y: 0, z: 0 },
+						alongY: { x: 0, y: (2 * SWEEP_R) / img.height, z: 0 },
+						w: img.width,
+						h: img.height,
+					},
+					img,
+					4,
+					4,
+				);
 			}
 			ctx.restore();
 			// Behind it all, black; the LED wall, the board over it and the

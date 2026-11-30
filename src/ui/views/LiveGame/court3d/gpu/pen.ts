@@ -52,6 +52,8 @@ type Tris = {
 	// Over each pixel once, however its pieces overlap (a line not quite
 	// solid, as the page strokes one).
 	once: boolean;
+	// Added to what is under it (the page's "lighter"): a light.
+	add: boolean;
 };
 type Ball = {
 	kind: "ball";
@@ -90,8 +92,41 @@ class Ramp {
 	addColorStop(at: number, color: string) {
 		this.stops.push([at, color]);
 	}
+	// Where a point of the picture is on the ramp's own.
+	uv(x: number, y: number): [number, number] {
+		const k = 1 / (2 * this.r1);
+		return [0.5 + (x - this.x) * k, 0.5 + (y - this.y) * k];
+	}
 }
-type Style = string | Ramp;
+// ... and as it lays a linear one: the colors along a line, the same all
+// the way across it.
+class Slope {
+	stops: [number, string][] = [];
+	readonly x0: number;
+	readonly y0: number;
+	readonly dx: number;
+	readonly dy: number;
+	constructor(x0: number, y0: number, x1: number, y1: number) {
+		this.x0 = x0;
+		this.y0 = y0;
+		const l2 = (x1 - x0) ** 2 + (y1 - y0) ** 2;
+		// (One of no length: its last color everywhere, as the page has it.)
+		this.dx = l2 > 1e-12 ? (x1 - x0) / l2 : 0;
+		this.dy = l2 > 1e-12 ? (y1 - y0) / l2 : 0;
+	}
+	addColorStop(at: number, color: string) {
+		this.stops.push([at, color]);
+	}
+	uv(x: number, y: number): [number, number] {
+		if (this.dx === 0 && this.dy === 0) {
+			return [1, 0.5];
+		}
+		return [(x - this.x0) * this.dx + (y - this.y0) * this.dy, 0.5];
+	}
+}
+type Grad = Ramp | Slope;
+type Style = string | Grad;
+const isGrad = (s: Style): s is Grad => s instanceof Ramp || s instanceof Slope;
 type LineCap = CanvasRenderingContext2D["lineCap"];
 type LineJoin = CanvasRenderingContext2D["lineJoin"];
 type State = {
@@ -101,6 +136,8 @@ type State = {
 	lineCap: LineCap;
 	lineJoin: LineJoin;
 	globalAlpha: number;
+	add: boolean;
+	imageSmoothingEnabled: boolean;
 };
 const fresh = (): State => ({
 	fillStyle: "#000",
@@ -109,6 +146,8 @@ const fresh = (): State => ({
 	lineCap: "butt",
 	lineJoin: "miter",
 	globalAlpha: 1,
+	add: false,
+	imageSmoothingEnabled: true,
 });
 type Sub = { pts: number[]; closed: boolean };
 // (A line thinner than this each side of its middle, px, has its ends and
@@ -138,6 +177,8 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	private filled: { path: Sub[]; style: Style } | undefined;
 	// Drawing on a plane (see clockFace): where each point of it comes out.
 	private map: ((x: number, y: number) => [number, number]) | undefined;
+	// Filled or stroked in a gradient: where each point is on its picture.
+	private uvFrom: Grad | undefined;
 
 	get fillStyle() {
 		return this.state.fillStyle;
@@ -175,6 +216,25 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	set globalAlpha(v: number) {
 		this.state.globalAlpha = v;
 	}
+	// Laid over what is under it, or added to it (a light): nothing else.
+	get globalCompositeOperation(): CanvasRenderingContext2D["globalCompositeOperation"] {
+		return this.state.add ? "lighter" : "source-over";
+	}
+	set globalCompositeOperation(
+		v: CanvasRenderingContext2D["globalCompositeOperation"],
+	) {
+		if (v !== "lighter" && v !== "source-over") {
+			throw new Error(`the pen can't draw "${v}"`);
+		}
+		this.state.add = v === "lighter";
+	}
+	// (Pictures drawn smoothed, however they are asked for.)
+	get imageSmoothingEnabled() {
+		return this.state.imageSmoothingEnabled;
+	}
+	set imageSmoothingEnabled(v: boolean) {
+		this.state.imageSmoothingEnabled = v;
+	}
 
 	// Each item afresh, as the page's sheet has each (see floor.ts
 	// sheetPaint).
@@ -186,6 +246,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		this.path = [];
 		this.filled = undefined;
 		this.map = undefined;
+		this.uvFrom = undefined;
 	}
 	save() {
 		this.saved.push({ ...this.state });
@@ -250,6 +311,9 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	) {
 		return new Ramp(x1, y1, r0, r1);
 	}
+	createLinearGradient(x0: number, y0: number, x1: number, y1: number) {
+		return new Slope(x0, y0, x1, y1);
+	}
 
 	// ---- onto the list ----
 	private room(n: number) {
@@ -265,10 +329,12 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	private run(pic: HTMLCanvasElement | undefined, once: boolean, n: number) {
 		this.room(n);
 		const last = this.ops.at(-1);
+		const add = this.state.add;
 		if (
 			!once &&
 			last?.kind === "tris" &&
 			!last.once &&
+			last.add === add &&
 			last.pic === pic &&
 			last.z === this.z &&
 			last.clip === this.clip &&
@@ -285,9 +351,13 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 			z: this.z,
 			clip: this.clip,
 			once,
+			add,
 		});
 	}
 	private put(x: number, y: number, c: readonly number[], u = 0, v = 0) {
+		if (this.uvFrom) {
+			[u, v] = this.uvFrom.uv(x, y);
+		}
 		const o = this.n * STRIDE;
 		const d = this.data;
 		d[o] = x;
@@ -311,17 +381,15 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	fill() {
 		const style = this.state.fillStyle;
 		this.filled = { path: this.path, style };
-		const ramp = style instanceof Ramp ? style : undefined;
-		const pic = ramp ? rampPicture(ramp) : undefined;
+		const grad = isGrad(style) ? style : undefined;
+		const pic = grad ? gradPicture(grad) : undefined;
 		const a = this.state.globalAlpha;
-		const c = ramp ? [a, a, a, a] : this.colorOf(style as string);
+		const c = grad ? [a, a, a, a] : this.colorOf(style as string);
 		if (c[3]! <= 0) {
 			return;
 		}
-		// (Where on its picture: a ramp's, from its middle out.)
-		const ux = ramp ? 1 / (2 * ramp.r1) : 0;
-		const u0 = ramp ? 0.5 - ramp.x * ux : 0;
-		const v0 = ramp ? 0.5 - ramp.y * ux : 0;
+		// (Where on its picture: a gradient's, by where on the picture.)
+		this.uvFrom = grad;
 		for (const { pts } of this.path) {
 			const k = pts.length / 2;
 			if (k < 3) {
@@ -333,19 +401,16 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 			const x0 = pts[0]!;
 			const y0 = pts[1]!;
 			for (let i = 1; i < k - 1; i++) {
-				const x1 = pts[i * 2]!;
-				const y1 = pts[i * 2 + 1]!;
-				const x2 = pts[i * 2 + 2]!;
-				const y2 = pts[i * 2 + 3]!;
-				this.put(x0, y0, c, u0 + x0 * ux, v0 + y0 * ux);
-				this.put(x1, y1, c, u0 + x1 * ux, v0 + y1 * ux);
-				this.put(x2, y2, c, u0 + x2 * ux, v0 + y2 * ux);
+				this.put(x0, y0, c);
+				this.put(pts[i * 2]!, pts[i * 2 + 1]!, c);
+				this.put(pts[i * 2 + 2]!, pts[i * 2 + 3]!, c);
 			}
 		}
+		this.uvFrom = undefined;
 	}
 	fillRect(x: number, y: number, w: number, h: number) {
 		const style = this.state.fillStyle;
-		if (style instanceof Ramp) {
+		if (isGrad(style)) {
 			this.beginPath();
 			this.moveTo(x, y);
 			this.lineTo(x + w, y);
@@ -421,11 +486,14 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		) {
 			return;
 		}
-		if (style instanceof Ramp || lineWidth <= 0) {
+		if (lineWidth <= 0) {
 			return;
 		}
-		const c = this.colorOf(style);
-		if (c[3] <= 0) {
+		const grad = isGrad(style) ? style : undefined;
+		const pic = grad ? gradPicture(grad) : undefined;
+		const a = this.state.globalAlpha;
+		const c = grad ? [a, a, a, a] : this.colorOf(style as string);
+		if (c[3]! <= 0) {
 			return;
 		}
 		const h = lineWidth / 2;
@@ -435,7 +503,8 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		const discN = h < 4 ? 8 : h < 8 ? 12 : 16;
 		const capped = lineCap !== "butt";
 		const joined = lineJoin !== "bevel" || round;
-		const once = c[3] < ONCE_BELOW;
+		const once = c[3]! < ONCE_BELOW;
+		this.uvFrom = grad;
 		for (const { pts, closed } of this.path) {
 			const k = pts.length / 2;
 			if (k < 2) {
@@ -444,11 +513,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 			const segs = closed ? k : k - 1;
 			const joins = joined ? (closed ? k : k - 2) : 0;
 			const ends = !closed && capped && round ? 2 : 0;
-			this.run(
-				undefined,
-				once,
-				segs * 6 + (joins + ends) * (round ? discN * 3 : 3),
-			);
+			this.run(pic, once, segs * 6 + (joins + ends) * (round ? discN * 3 : 3));
 			const out = !closed && capped && !round;
 			for (let i = 0; i < segs; i++) {
 				const j = i + 1 === k ? 0 : i + 1;
@@ -513,6 +578,45 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 				this.disc(pts[(k - 1) * 2]!, pts[(k - 1) * 2 + 1]!, h, discN, c);
 			}
 		}
+		this.uvFrom = undefined;
+	}
+
+	// A picture (or a part of one) laid on the picture, as the page's
+	// drawImage lays it.
+	drawImage(
+		img: HTMLCanvasElement,
+		...at:
+			| [number, number]
+			| [number, number, number, number]
+			| [number, number, number, number, number, number, number, number]
+	) {
+		if (this.map) {
+			throw new Error("the pen can't lay a picture on a plane that way");
+		}
+		const iw = img.width;
+		const ih = img.height;
+		const [sx, sy, sw, sh, dx, dy, dw, dh] =
+			at.length === 8
+				? at
+				: at.length === 4
+					? [0, 0, iw, ih, ...at]
+					: [0, 0, iw, ih, at[0], at[1], iw, ih];
+		const a = this.state.globalAlpha;
+		if (a <= 0.004 || iw <= 0 || ih <= 0 || dw === 0 || dh === 0) {
+			return;
+		}
+		const c = [a, a, a, a];
+		const u0 = sx / iw;
+		const v0 = sy / ih;
+		const u1 = (sx + sw) / iw;
+		const v1 = (sy + sh) / ih;
+		this.run(img, false, 6);
+		this.put(dx, dy, c, u0, v0);
+		this.put(dx + dw, dy, c, u1, v0);
+		this.put(dx + dw, dy + dh, c, u1, v1);
+		this.put(dx, dy, c, u0, v0);
+		this.put(dx + dw, dy + dh, c, u1, v1);
+		this.put(dx, dy + dh, c, u0, v1);
 	}
 
 	// A picture on a plane (see planes.ts drawTexturedPlane): in as many
@@ -647,27 +751,39 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	}
 }
 
-// (A radial gradient's colors as a picture, painted once for each.)
+// (A gradient's colors as a picture, painted once for each: a radial one's
+// round its middle, a linear one's along it.)
 const ramps = new Map<string, HTMLCanvasElement>();
 const RAMP_PX = 64;
-const rampPicture = (ramp: Ramp): HTMLCanvasElement | undefined => {
+const SLOPE_PX = 256;
+const gradPicture = (grad: Grad): HTMLCanvasElement | undefined => {
 	if (typeof document === "undefined") {
 		return undefined;
 	}
-	const key = `${(ramp.r0 / ramp.r1).toFixed(3)}|${ramp.stops.join(";")}`;
+	const ramp = grad instanceof Ramp;
+	const key = ramp
+		? `r${(grad.r0 / grad.r1).toFixed(3)}|${grad.stops.join(";")}`
+		: `s|${grad.stops.join(";")}`;
 	let cv = ramps.get(key);
 	if (!cv) {
 		cv = document.createElement("canvas");
-		cv.width = RAMP_PX;
-		cv.height = RAMP_PX;
+		cv.width = ramp ? RAMP_PX : SLOPE_PX;
+		cv.height = ramp ? RAMP_PX : 1;
 		const g = cv.getContext("2d")!;
 		const m = RAMP_PX / 2;
-		const grad = g.createRadialGradient(m, m, (ramp.r0 / ramp.r1) * m, m, m, m);
-		for (const [at, color] of ramp.stops) {
-			grad.addColorStop(at, color);
+		const paint = ramp
+			? g.createRadialGradient(m, m, (grad.r0 / grad.r1) * m, m, m, m)
+			: g.createLinearGradient(0, 0, SLOPE_PX, 0);
+		for (const [at, color] of grad.stops) {
+			paint.addColorStop(at, color);
 		}
-		g.fillStyle = grad;
-		g.fillRect(0, 0, RAMP_PX, RAMP_PX);
+		g.fillStyle = paint;
+		g.fillRect(0, 0, cv.width, cv.height);
+		// (Kept to so many: a light that fades as it goes is a new one each
+		// frame.)
+		if (ramps.size > 400) {
+			ramps.clear();
+		}
 		ramps.set(key, cv);
 	}
 	return cv;
@@ -969,6 +1085,9 @@ export const penDraw = (
 	H: number,
 	from = 0,
 	to = pen.ops.length,
+	// Laid down in order, as the page would, whatever is already drawn: the
+	// floor and all at the back of it, under everybody (see scene.ts Venue).
+	flat = false,
 ) => {
 	if (from >= to) {
 		return;
@@ -977,9 +1096,10 @@ export const penDraw = (
 	const sy = H / cam.viewH;
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+	let added = false;
 	gl.enable(gl.DEPTH_TEST);
-	gl.depthFunc(gl.LEQUAL);
-	gl.depthMask(true);
+	gl.depthFunc(flat ? gl.ALWAYS : gl.LEQUAL);
+	gl.depthMask(!flat);
 	gl.enable(gl.SCISSOR_TEST);
 	gl.activeTexture(gl.TEXTURE0);
 	// (The stencil afresh, if any line is to go over each pixel once.)
@@ -1026,6 +1146,10 @@ export const penDraw = (
 				pic = t;
 			}
 			gl.uniform1f(prog.u("uZ"), op.z);
+			if (op.add !== added) {
+				added = op.add;
+				gl.blendFunc(gl.ONE, added ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+			}
 			if (op.once) {
 				pg.ref += 1;
 				if (pg.ref > 255) {
@@ -1042,6 +1166,10 @@ export const penDraw = (
 			continue;
 		}
 		const bp = pg.ballProg;
+		if (added) {
+			added = false;
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		}
 		if (prog !== bp) {
 			prog = bp;
 			gl.useProgram(bp.p);
@@ -1076,5 +1204,8 @@ export const penDraw = (
 	}
 	gl.disable(gl.SCISSOR_TEST);
 	gl.disable(gl.BLEND);
+	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+	gl.depthFunc(gl.LEQUAL);
+	gl.depthMask(true);
 	gl.bindVertexArray(null);
 };

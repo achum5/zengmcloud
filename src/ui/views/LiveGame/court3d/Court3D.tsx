@@ -2015,9 +2015,9 @@ const Court3D = ({
 			if (w <= 0 || h <= 0) {
 				return;
 			}
-			// On the graphics card - the game itself, and a scene of its own
-			// with nothing of its own to draw (the pregame show), not draft
-			// night or a press conference (see onCard).
+			// On the graphics card - the game itself, a scene of its own with
+			// nothing of its own to draw (the pregame show), and draft night;
+			// not a press conference (see onCard).
 			const card = !p.authored || onCard(p.authored) ? gpu : undefined;
 			const gpuCanvas = gpuRef.current;
 			if (gpuCanvas) {

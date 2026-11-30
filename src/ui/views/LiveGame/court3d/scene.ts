@@ -2511,7 +2511,13 @@ export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
 	}
 	const over = venue?.over;
 	if (over) {
-		out.push({ depth: 0, rect: all, draw: (ctx) => over(ctx, cam, t) });
+		out.push({
+			depth: 0,
+			// (Drawn by the card too - see gpu/pen.ts.)
+			pen: true,
+			rect: all,
+			draw: (ctx) => over(ctx, cam, t),
+		});
 	}
 	// The lights down for the starting lineups.
 	if (darkAt(tl.intro, t) > 0.002) {
@@ -2597,6 +2603,134 @@ export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
 	return out;
 };
 
+// THE STANDS AS PICTURES, where the bowl is not drawn (see bowlGl.ts): the
+// stands (on their feet after a big play), the LED ribbon, the floor round
+// the court... - somewhere else on the floor (draft night), its own boards
+// on them. On the page's canvas or the card's pen (see gpu/pen.ts).
+export const drawStands = (
+	ctx: CanvasRenderingContext2D,
+	f: Frame,
+	screen: BoardScreen,
+) => {
+	const { cam, tl, arena } = f;
+	const { t } = f.moment;
+	const venueBoards = f.venue?.boards;
+	const ribbon = venueBoards?.ribbon ?? arena.boards.ribbon[screen];
+	const wall = venueBoards?.wall ?? arena.boards.wall[screen];
+	// The building: the stands (on their feet after a big play), the LED
+	// ribbon, the floor round the court, the court, the table, the benches.
+	// Fewer in their seats: the half-empty stands, the full ones over them
+	// as faint as the seats are empty.
+	const stands = arena.crowd();
+	const full = seatsAt(tl, t);
+	const thin = full < 0.999 && stands.standsSparse !== undefined;
+	const fill = thin ? Math.max(0, (full - 0.55) / 0.45) : 1;
+	if (thin) {
+		drawTexturedPlane(ctx, cam, STANDS, stands.standsSparse!, 24, 6);
+	}
+	if (fill > 0.01) {
+		drawTexturedPlane(
+			ctx,
+			cam,
+			STANDS,
+			f.crowd.clap && stands.standsClap ? stands.standsClap : stands.stands,
+			24,
+			6,
+			fill,
+		);
+	}
+	if (f.crowd.up > 0.01) {
+		drawTexturedPlane(
+			ctx,
+			cam,
+			STANDS,
+			f.crowd.wave ? stands.standsWave : stands.standsUp,
+			24,
+			6,
+			f.crowd.up,
+		);
+	}
+	// The ribbon round the upper deck and the banners over it, the boards
+	// along the front of the stands.
+	drawTexturedPlane(ctx, cam, RIBBON, ribbon, 24, 1);
+	// (The score along the middle of it, in the game's own building.)
+	if (!venueBoards && arena.jumbotron && f.score) {
+		drawTexturedPlane(
+			ctx,
+			cam,
+			RIBBON_SCORE,
+			ribbonScore(arena.jumbotron, RIBBON_SCORE.w, RIBBON_SCORE.h, {
+				score: f.score,
+				clock: f.clock ?? "",
+				period: f.period ?? "",
+			}),
+			6,
+			1,
+		);
+	}
+	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters, 24, 2);
+	drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
+	// (And round the near side, if the cameras look back at it.)
+	if (f.venue?.round) {
+		drawTexturedPlane(
+			ctx,
+			cam,
+			NEAR_STANDS,
+			f.crowd.up > 0.5
+				? f.crowd.wave
+					? stands.standsWave
+					: stands.standsUp
+				: f.crowd.clap && stands.standsClap
+					? stands.standsClap
+					: stands.stands,
+			24,
+			6,
+		);
+		drawTexturedPlane(ctx, cam, NEAR_RIBBON, ribbon, 24, 1);
+		drawTexturedPlane(ctx, cam, NEAR_RAFTERS, arena.rafters, 24, 2);
+		drawTexturedPlane(ctx, cam, NEAR_WALL, wall, 24, 1);
+	}
+	floorQuad(
+		ctx,
+		cam,
+		FLOOR.origin.x,
+		FLOOR.origin.y,
+		FLOOR.origin.x + FLOOR.w * FLOOR.alongX.x,
+		FLOOR.origin.y + FLOOR.h * FLOOR.alongY.y,
+		"#241e18",
+	);
+	// Round the ends: the stands, and the boards along their front.
+	for (const side of [0, 1] as const) {
+		if (stands.endStands) {
+			// (This end's own, if it is up to more than the building is.)
+			const own = f.crowd.ends?.[side];
+			const c = own && own.up > f.crowd.up ? own : f.crowd;
+			// (All at once: see drawTexturedLayers.)
+			drawTexturedLayers(
+				ctx,
+				cam,
+				END_STANDS[side],
+				[
+					...(thin && stands.endStandsSparse
+						? [{ img: stands.endStandsSparse, alpha: 1 }]
+						: []),
+					{ img: stands.endStands[0], alpha: fill > 0.01 ? fill : 0 },
+					{
+						img: stands.endStands[c.wave ? 2 : 1],
+						alpha: c.up > 0.01 ? c.up : 0,
+					},
+				],
+				12,
+				4,
+			);
+		}
+		const end = venueBoards ? venueBoards.end : arena.boards.end?.[screen];
+		if (end) {
+			drawTexturedPlane(ctx, cam, END_WALL[side], end, 12, 1);
+		}
+	}
+};
+
 export const drawFrame = (f: Frame) => {
 	const { ctx, cam, tl, arena } = f;
 	const { t, players, ball } = f.moment;
@@ -2641,127 +2775,13 @@ export const drawFrame = (f: Frame) => {
 
 	// The boards round the building - showing what the moment calls for.
 	const screen = boardAt(tl, t);
-	const venueBoards = f.venue?.boards;
-	const ribbon = venueBoards?.ribbon ?? arena.boards.ribbon[screen];
-	const wall = venueBoards?.wall ?? arena.boards.wall[screen];
 	// THE BOWL, if it is built (see bowlGl.ts) - in place of all of the
 	// stands' pictures below. (Not for somewhere else on the floor: draft
 	// night has its own building.)
 	const look = bowlLookOf(f);
 	const bowl = look !== undefined && drawBowl(ctx, cam, arena.bowl!.data, look);
 	if (!bowl) {
-		// The building: the stands (on their feet after a big play), the LED
-		// ribbon, the floor round the court, the court, the table, the benches.
-		// Fewer in their seats: the half-empty stands, the full ones over them
-		// as faint as the seats are empty.
-		const stands = arena.crowd();
-		const full = seatsAt(tl, t);
-		const thin = full < 0.999 && stands.standsSparse !== undefined;
-		const fill = thin ? Math.max(0, (full - 0.55) / 0.45) : 1;
-		if (thin) {
-			drawTexturedPlane(ctx, cam, STANDS, stands.standsSparse!, 24, 6);
-		}
-		if (fill > 0.01) {
-			drawTexturedPlane(
-				ctx,
-				cam,
-				STANDS,
-				f.crowd.clap && stands.standsClap ? stands.standsClap : stands.stands,
-				24,
-				6,
-				fill,
-			);
-		}
-		if (f.crowd.up > 0.01) {
-			drawTexturedPlane(
-				ctx,
-				cam,
-				STANDS,
-				f.crowd.wave ? stands.standsWave : stands.standsUp,
-				24,
-				6,
-				f.crowd.up,
-			);
-		}
-		// The ribbon round the upper deck and the banners over it, the boards
-		// along the front of the stands.
-		drawTexturedPlane(ctx, cam, RIBBON, ribbon, 24, 1);
-		// (The score along the middle of it, in the game's own building.)
-		if (!venueBoards && arena.jumbotron && f.score) {
-			drawTexturedPlane(
-				ctx,
-				cam,
-				RIBBON_SCORE,
-				ribbonScore(arena.jumbotron, RIBBON_SCORE.w, RIBBON_SCORE.h, {
-					score: f.score,
-					clock: f.clock ?? "",
-					period: f.period ?? "",
-				}),
-				6,
-				1,
-			);
-		}
-		drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters, 24, 2);
-		drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
-		// (And round the near side, if the cameras look back at it.)
-		if (f.venue?.round) {
-			drawTexturedPlane(
-				ctx,
-				cam,
-				NEAR_STANDS,
-				f.crowd.up > 0.5
-					? f.crowd.wave
-						? stands.standsWave
-						: stands.standsUp
-					: f.crowd.clap && stands.standsClap
-						? stands.standsClap
-						: stands.stands,
-				24,
-				6,
-			);
-			drawTexturedPlane(ctx, cam, NEAR_RIBBON, ribbon, 24, 1);
-			drawTexturedPlane(ctx, cam, NEAR_RAFTERS, arena.rafters, 24, 2);
-			drawTexturedPlane(ctx, cam, NEAR_WALL, wall, 24, 1);
-		}
-		floorQuad(
-			ctx,
-			cam,
-			FLOOR.origin.x,
-			FLOOR.origin.y,
-			FLOOR.origin.x + FLOOR.w * FLOOR.alongX.x,
-			FLOOR.origin.y + FLOOR.h * FLOOR.alongY.y,
-			"#241e18",
-		);
-		// Round the ends: the stands, and the boards along their front.
-		for (const side of [0, 1] as const) {
-			if (stands.endStands) {
-				// (This end's own, if it is up to more than the building is.)
-				const own = f.crowd.ends?.[side];
-				const c = own && own.up > f.crowd.up ? own : f.crowd;
-				// (All at once: see drawTexturedLayers.)
-				drawTexturedLayers(
-					ctx,
-					cam,
-					END_STANDS[side],
-					[
-						...(thin && stands.endStandsSparse
-							? [{ img: stands.endStandsSparse, alpha: 1 }]
-							: []),
-						{ img: stands.endStands[0], alpha: fill > 0.01 ? fill : 0 },
-						{
-							img: stands.endStands[c.wave ? 2 : 1],
-							alpha: c.up > 0.01 ? c.up : 0,
-						},
-					],
-					12,
-					4,
-				);
-			}
-			const end = venueBoards ? venueBoards.end : arena.boards.end?.[screen];
-			if (end) {
-				drawTexturedPlane(ctx, cam, END_WALL[side], end, 12, 1);
-			}
-		}
+		drawStands(ctx, f, screen);
 	}
 	if (f.soft) {
 		softenBehind(ctx, f.soft);

@@ -337,7 +337,14 @@ const POOL_PX = 128;
 export const floorPools = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
-	pools: readonly { x: number; y: number; r: number; dark: number }[],
+	// (`z`: the floor's height under it - on a stage.)
+	pools: readonly {
+		x: number;
+		y: number;
+		z?: number;
+		r: number;
+		dark: number;
+	}[],
 ) => {
 	if (!fl.pool) {
 		const t = gl.createTexture();
@@ -375,13 +382,13 @@ export const floorPools = (
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		fl.pool = t;
 	}
-	for (const { x, y, r, dark } of pools) {
+	for (const { x, y, z: under = 0, r, dark } of pools) {
 		if (dark <= 0.01) {
 			continue;
 		}
 		const c = [dark, dark, dark, dark] as const;
 		// (A hair over the floor.)
-		const z = 0.005;
+		const z = under + 0.005;
 		runFor(fl, fl.pool, false, false, false, 6);
 		point(fl, x - r, y - r, z, c, 0, 0);
 		point(fl, x + r, y - r, z, c, 1, 0);

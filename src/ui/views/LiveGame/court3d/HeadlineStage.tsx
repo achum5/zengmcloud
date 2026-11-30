@@ -296,6 +296,8 @@ const HeadlineStage = ({
 			...staged,
 			...dressing,
 			...(venue ? { venue } : {}),
+			// (On the graphics card, as the game is - see authored.ts.)
+			gpu: true,
 			overlay,
 			onTick: (t: number) => {
 				feed.set({ t });

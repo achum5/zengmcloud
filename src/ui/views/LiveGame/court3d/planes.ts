@@ -549,6 +549,14 @@ export const drawTexturedLayers = (
 	if (!bottom) {
 		return;
 	}
+	// (On the card - see gpu/pen.ts - each over the last, no seams between
+	// its pieces to show.)
+	if ((ctx as Partial<PlaneTaker>).texturedPlane) {
+		for (const { img, alpha } of layers) {
+			drawTexturedPlane(ctx, cam, plane, img, cols, rows, alpha);
+		}
+		return;
+	}
 	if (
 		drawRows(ctx, cam, plane, bottom.img, bottom.alpha) ||
 		drawFlatRows(ctx, cam, plane, bottom.img, bottom.alpha)

@@ -679,8 +679,12 @@ export const meshTurns = (bones: Posed[], H: number): Float64Array => {
 	turnsOf(bones, H);
 	return dq;
 };
-export const meshLocals = (hem = HEM_TODAY, flare = 1): Float32Array =>
-	localFor(meshOf(), hem, flare);
+export const meshLocals = (
+	hem = HEM_TODAY,
+	flare = 1,
+	// In trousers, not shorts (see hangTrousers).
+	trousers = false,
+): Float32Array => localFor(meshOf(), hem, flare, trousers);
 // (And where his trunk alone carries each point - see skinned: for each of
 // the pieces that hold it, the piece whose frame carries it - its own, a
 // piece of his trunk; his chest, any other - and where in that frame.)
@@ -724,16 +728,23 @@ const SHORTS_FIT = 0.9;
 const SHORTS_TIGHTEST = 0.82;
 const locals = new Map<string, Float32Array>();
 let localsOf: Mesh | undefined;
-const localFor = (m: Mesh, hem: number, flare: number): Float32Array => {
+const localFor = (
+	m: Mesh,
+	hem: number,
+	flare: number,
+	trousers = false,
+): Float32Array => {
 	if (localsOf !== m) {
 		locals.clear();
 		localsOf = m;
 	}
-	// (A step of a hundredth: one length per era, not one per season.)
+	// (A step of a hundredth: one length per era, not one per season. In
+	// trousers, the tightest shorts there are, under them.)
 	const h = Math.round(hem * 100) / 100;
-	const fl =
-		Math.round(Math.max(SHORTS_TIGHTEST, flare * SHORTS_FIT) * 100) / 100;
-	const key = `${h} ${fl}`;
+	const fl = trousers
+		? SHORTS_TIGHTEST
+		: Math.round(Math.max(SHORTS_TIGHTEST, flare * SHORTS_FIT) * 100) / 100;
+	const key = `${h} ${fl}${trousers ? " trousers" : ""}`;
 	const had = locals.get(key);
 	if (had) {
 		return had;
@@ -830,8 +841,108 @@ const localFor = (m: Mesh, hem: number, flare: number): Float32Array => {
 		}
 	}
 	hangJersey(m, rest, local);
+	if (trousers) {
+		hangTrousers(m, local);
+	}
 	locals.set(key, local);
 	return local;
+};
+
+// A point of him where his locals have it (a man 1 foot tall, at rest).
+const restAt = (m: Mesh, local: Float32Array, i: number): V3 => {
+	let f = 0;
+	let s = 0;
+	let u = 0;
+	for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+		const R = REST_OF[m.bone[j]!]!;
+		const w = m.weight[j]!;
+		const l0 = local[j * 3]!;
+		const l1 = local[j * 3 + 1]!;
+		const l2 = local[j * 3 + 2]!;
+		f += w * (R.h.f + R.a.f * l0 + R.f.f * l1 + R.s.f * l2);
+		s += w * (R.h.s + R.a.s * l0 + R.f.s * l1 + R.s.s * l2);
+		u += w * (R.h.u + R.a.u * l0 + R.f.u * l1 + R.s.u * l2);
+	}
+	return v3(f, s, u);
+};
+// ... and put there, by each of the pieces that hold it.
+const putAt = (m: Mesh, local: Float32Array, i: number, at: V3) => {
+	for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+		const R = REST_OF[m.bone[j]!]!;
+		const d = sub(at, R.h);
+		local[j * 3] = dot(d, R.a);
+		local[j * 3 + 1] = dot(d, R.f);
+		local[j * 3 + 2] = dot(d, R.s);
+	}
+};
+
+// HIS TROUSERS, HANGING: the mesh is made in shorts - his legs bare under
+// them, painted the color of his trousers (see meshGl.ts uOpt) they would
+// be tights, every muscle of his calf showing, his knee and his ankle
+// narrow, the hem of his shorts standing out over them. A pair of trousers
+// hangs from his thigh straight down over the top of his shoe: each point
+// of his leg from part way down his thigh to his ankle put where they hang
+// - narrowing from as round as his thigh is there to his knee, the same
+// round from there down. (His shorts under them as tight as shorts come:
+// their hem gathered in to the trousers' round with the rest.)
+// (Of the way down his thigh where they begin to narrow; how far round
+// they are there, and from his knee down - a man 1 foot tall.)
+const TROUSER_FROM = 0.55;
+const TROUSER_THIGH = 0.057;
+const TROUSER_LEG = 0.0455;
+const hangTrousers = (m: Mesh, local: Float32Array) => {
+	for (const side of ["R", "L"] as const) {
+		const thigh = boneIndex(`thigh${side}`);
+		const shin = boneIndex(`shin${side}`);
+		const hip = jt(`hip${side}`);
+		const knee = jt(`knee${side}`);
+		const ankle = jt(`ankle${side}`);
+		const segs = [hip, knee].map((from, k) => {
+			const to = k === 0 ? knee : ankle;
+			return {
+				from,
+				ax: unit(sub(to, from), v3(0, 0, -1)),
+				L: len(sub(to, from)),
+			};
+		});
+		for (let i = 0; i < m.n; i++) {
+			let wt = 0;
+			let ws = 0;
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				if (m.bone[j] === thigh) {
+					wt += m.weight[j]!;
+				} else if (m.bone[j] === shin) {
+					ws += m.weight[j]!;
+				}
+			}
+			if (wt + ws < 0.5) {
+				continue;
+			}
+			const onShin = ws > wt;
+			const sg = segs[onShin ? 1 : 0]!;
+			const d = sub(restAt(m, local, i), sg.from);
+			const a = dot(d, sg.ax) / sg.L;
+			if (!onShin && a < TROUSER_FROM) {
+				continue;
+			}
+			const o = ortho(d, sg.ax);
+			const r = len(o);
+			if (r < 1e-6) {
+				continue;
+			}
+			const to = onShin
+				? TROUSER_LEG
+				: TROUSER_THIGH +
+					(TROUSER_LEG - TROUSER_THIGH) *
+						Math.min(1, (a - TROUSER_FROM) / (1 - TROUSER_FROM));
+			putAt(
+				m,
+				local,
+				i,
+				addV(addV(sg.from, scale(sg.ax, a * sg.L)), scale(o, to / r)),
+			);
+		}
+	}
 };
 
 // HIS JERSEY, HANGING: the mesh is one skin, his jersey only painted on it -
