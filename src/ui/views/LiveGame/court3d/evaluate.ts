@@ -1567,6 +1567,9 @@ const stepped = (byMove: Map<Move, Stepping>, run: Run): boolean => {
 	const had = byMove.get(run.mv);
 	return had !== undefined && had.s0 === run.s0 && had.s1 === run.s1;
 };
+// (Whether run k's strides go on from the run before's.)
+const goesOnFrom = (tr: Track, k: number, run: Run): boolean =>
+	run.v0 > 0 || tr.moves[k]!.t0 - tr.moves[k - 1]!.t1 <= STRIDE_ON_MS;
 const steppingOf = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -1580,6 +1583,26 @@ const steppingOf = (
 	}
 	if (stepped(byMove, run)) {
 		return byMove.get(run.mv)!;
+	}
+	// (Each run goes on from the one before (see below), and that one from
+	// the one before it: a long stretch of short runs - the learned plays lay
+	// one every tenth of a second - was worked out hundreds deep, one inside
+	// another, past the room a phone's worker has for that (Alex's iPhone,
+	// 2026-11-30: the game would not stage, and dropped to the 2D court). So
+	// the ones before it that it goes on from, not yet worked out, are worked
+	// out first, earliest first - each from the one before, just done.)
+	if (!cutTo) {
+		let j = k;
+		while (
+			j > 0 &&
+			goesOnFrom(tr, j, j === k ? run : runOf(tr, j)) &&
+			!stepped(byMove, runOf(tr, j - 1))
+		) {
+			j--;
+		}
+		for (let i = j; i < k; i++) {
+			steppingOf(tl, tr, i, runOf(tr, i));
+		}
 	}
 	const anim = stepsOf(tl, tr, run);
 	const S = strideOf(anim);
@@ -1601,7 +1624,7 @@ const steppingOf = (
 	const before = k > 0 ? runOf(tr, k - 1) : undefined;
 	if (
 		before &&
-		(run.v0 > 0 || tr.moves[k]!.t0 - tr.moves[k - 1]!.t1 <= STRIDE_ON_MS) &&
+		goesOnFrom(tr, k, run) &&
 		// (Just cut to, his strides through the run before not worked out
 		// yet: begun afresh on this one - see fromCut.)
 		!(cutTo && !stepped(byMove, before))

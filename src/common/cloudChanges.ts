@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 755,
+		date: "2026-11-30",
+		text: "3D game, From NBA tracking plays: games on iPhones no longer drop to the flat 2D court. The 3D game now plays with these plays on phones the same as on desktop.",
+	},
+	{
 		n: 754,
 		date: "2026-11-30",
 		text: "3D game: smoother legs on the run. Leaning into a start or a turn, a player's back leg no longer locks dead straight and then snaps bent a frame later - his back heel comes up off the floor instead, and that foot no longer slides along the floor as he pushes off. A foot leaving the floor also picks up speed over a few frames, not all at once, so knees snap about half as often.",
