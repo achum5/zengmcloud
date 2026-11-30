@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { drawBall, drawHoop } from "../arena.ts";
 import { makeCamera, MAIN_RIG, project } from "../camera.ts";
+import { type Frame, overlays } from "../scene.ts";
 import { STANCHION } from "../stanchionModel.ts";
-import { Pen } from "./pen.ts";
+import { Pen, penPut } from "./pen.ts";
 
 // Today's drawing of a basket, onto the pen: all of it something the pen
 // can take (nothing asked of it that is not there), the ball going through
@@ -145,5 +146,22 @@ describe("the pen", () => {
 			expect(op.squash[0]).toBeGreaterThan(1);
 			expect(op.squash[1]).toBeLessThan(1);
 		}
+	});
+
+	test("the confetti drawn by the card, none of it on the page's sheet", () => {
+		const t = 9000;
+		const f = {
+			cam,
+			tl: { fx: [{ kind: "confetti", t: 0, team: 1 }] },
+			arena: {},
+			moment: { t, players: [], ball: { x: 0, y: 0, z: 0 } },
+		} as unknown as Frame;
+		const items = overlays(f, 0 as never);
+		expect(items).toHaveLength(1);
+		const pen = new Pen();
+		expect(penPut(pen, cam, items)).toEqual([]);
+		// (Pieces in the air by now: each two triangles.)
+		expect(pen.n).toBeGreaterThan(60);
+		expect(pen.n % 6).toBe(0);
 	});
 });

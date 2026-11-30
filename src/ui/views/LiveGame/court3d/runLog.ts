@@ -57,6 +57,19 @@ const watch = () => {
 	}
 };
 
+// THE LAST CUT (on to the next key play, into a replay, into the next
+// part): so a slow frame soon after it says how soon (see meter.ts) - what
+// a cut sets off on the page lands a second or two later.
+let cutAt = -Infinity;
+export const noteCut = (at: number) => {
+	cutAt = at;
+};
+const CUT_SAID_MS = 5000;
+export const sinceCut = (at: number): string | undefined =>
+	at - cutAt <= CUT_SAID_MS
+		? `${((at - cutAt) / 1000).toFixed(1)} s after a cut`
+		: undefined;
+
 // Whether the page was out of sight any time from t0 to t1
 // (performance.now()).
 export const awayIn = (t0: number, t1: number): boolean =>

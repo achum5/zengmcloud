@@ -2317,6 +2317,9 @@ export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
 	if (recentFx(tl, t, ["confetti"], 30 * 60_000)) {
 		out.push({
 			depth: 0,
+			// (Drawn by the card: on the page's sheet, all of the picture sent
+			// over each frame - 12-15 ms a frame on a phone.)
+			pen: true,
 			rect: all,
 			draw: (ctx) => drawConfetti(ctx, cam, tl, t, confetti, true),
 		});

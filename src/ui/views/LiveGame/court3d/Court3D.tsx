@@ -88,7 +88,7 @@ import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
-import { benchStep, benchTick } from "./gpu/bench.ts";
+import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { possessionSimHere } from "./possession/setting.ts";
@@ -202,7 +202,7 @@ import type {
 	GameLeader,
 	GamecastInfo,
 } from "../../../../worker/views/liveGameInfo.ts";
-import { copyLog, logLine, logRun } from "./runLog.ts";
+import { copyLog, logLine, logRun, noteCut } from "./runLog.ts";
 import { renderBegins, renderEnds } from "./renderTime.ts";
 import {
 	aimFor,
@@ -1378,6 +1378,19 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [keyPlan]);
 	const [copied, setCopied] = useState<boolean | undefined>();
+	// The card put to the test (see bench.ts), till it is done.
+	const [testing, setTesting] = useState(false);
+	useEffect(() => {
+		if (!testing) {
+			return;
+		}
+		const id = setInterval(() => {
+			if (!benchOn()) {
+				setTesting(false);
+			}
+		}, 500);
+		return () => clearInterval(id);
+	}, [testing]);
 	const size = useViewSize(wrapRef);
 	const narrow = size.w < NARROW_W;
 
@@ -1865,6 +1878,7 @@ const Court3D = ({
 				// (a second and more on a phone). Here, in the break or black
 				// between key plays, nothing to see of it.
 				s.cutLeft = CUT_FRAMES;
+				noteCut(now);
 				logLine(
 					`on into the next part at ${(s.t / 1000).toFixed(1)} s${s.keyWaitFrom === undefined ? "" : `, held ${((now - s.keyWaitFrom) / 1000).toFixed(1)} s`} (${Math.round(performance.now() - swapFrom)} ms)`,
 				);
@@ -1986,6 +2000,7 @@ const Court3D = ({
 			const at = replay ? replay.at : s.t;
 			if (at < s.evalAt || at > s.evalAt + CUT_JUMP) {
 				s.cutLeft = CUT_FRAMES;
+				noteCut(now);
 			}
 			const cold = s.cutLeft > 0;
 			const evalFrom = performance.now();
@@ -2653,34 +2668,65 @@ const Court3D = ({
 							borderRadius: 3,
 						}}
 					/>
-					<button
-						type="button"
-						title="Copy what the 3D game logged on this device, to paste"
-						style={{
-							padding: "2px 8px",
-							font: "11px/1.4 system-ui, -apple-system, sans-serif",
-							fontWeight: 600,
-							color: "#fff",
-							background: "rgba(0,0,0,0.6)",
-							border: "1px solid rgba(255,255,255,0.35)",
-							borderRadius: 3,
-							cursor: "pointer",
-							pointerEvents: "auto",
-						}}
-						onClick={(e) => {
-							e.stopPropagation();
-							void copyLog().then((ok) => {
-								setCopied(ok);
-								setTimeout(() => setCopied(undefined), 2000);
-							});
-						}}
-					>
-						{copied === undefined
-							? "Copy log"
-							: copied
-								? "Copied"
-								: "Couldn't copy"}
-					</button>
+					<div style={{ display: "flex", gap: 3 }}>
+						<button
+							type="button"
+							title="Copy what the 3D game logged on this device, to paste"
+							style={{
+								padding: "2px 8px",
+								font: "11px/1.4 system-ui, -apple-system, sans-serif",
+								fontWeight: 600,
+								color: "#fff",
+								background: "rgba(0,0,0,0.6)",
+								border: "1px solid rgba(255,255,255,0.35)",
+								borderRadius: 3,
+								cursor: "pointer",
+								pointerEvents: "auto",
+							}}
+							onClick={(e) => {
+								e.stopPropagation();
+								void copyLog().then((ok) => {
+									setCopied(ok);
+									setTimeout(() => setCopied(undefined), 2000);
+								});
+							}}
+						>
+							{copied === undefined
+								? "Copy log"
+								: copied
+									? "Copied"
+									: "Couldn't copy"}
+						</button>
+						{gpuOn ? (
+							<button
+								type="button"
+								title="Test the graphics card (about 20 s); the result goes in the log"
+								disabled={testing}
+								style={{
+									padding: "2px 8px",
+									font: "11px/1.4 system-ui, -apple-system, sans-serif",
+									fontWeight: 600,
+									color: "#fff",
+									background: "rgba(0,0,0,0.6)",
+									border: "1px solid rgba(255,255,255,0.35)",
+									borderRadius: 3,
+									cursor: testing ? "default" : "pointer",
+									pointerEvents: "auto",
+								}}
+								onClick={(e) => {
+									e.stopPropagation();
+									if (benchOn()) {
+										return;
+									}
+									logLine("test started");
+									benchStart(performance.now());
+									setTesting(true);
+								}}
+							>
+								{testing ? "Testing…" : "Test"}
+							</button>
+						) : null}
+					</div>
 				</div>
 			) : null}
 			<Overlays

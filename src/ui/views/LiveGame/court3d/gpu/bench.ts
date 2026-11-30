@@ -1,5 +1,5 @@
-// THE CARD PUT TO THE TEST, a tap on the frame rate meter away (see
-// meter.ts): the picture drawn a few seconds each way, the frames not
+// THE CARD PUT TO THE TEST, a tap on the Test button under the frame rate
+// away (see Court3D.tsx): the picture drawn a few seconds each way, the frames not
 // waited for - the page's work on each in the frame itself, worked out
 // ahead just after the frame before (see Court3D.tsx); and so, every man
 // made ready every frame (none of them every few - see scene.ts readied),
@@ -73,6 +73,7 @@ export const benchStart = (now: number) => {
 	bench.at = BENCH_STEPS.map(() => []);
 	bench.result = "";
 };
+export const benchOn = (): boolean => bench.step >= 0;
 export const benchStep = (): BenchStep | undefined =>
 	bench.step >= 0 ? BENCH_STEPS[bench.step] : undefined;
 export const BUSY_MS = 5;

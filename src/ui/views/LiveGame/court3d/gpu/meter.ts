@@ -9,7 +9,7 @@
 // part of it that took longest, the picture's size (and the page's sheet's -
 // see floor.ts PageSheet) and - where the browser tells - the page's memory.
 
-import { awayIn, logLine } from "../runLog.ts";
+import { awayIn, logLine, sinceCut } from "../runLog.ts";
 import { renderTaken } from "../renderTime.ts";
 
 const SPAN_MS = 2000;
@@ -90,8 +90,9 @@ export const meterTick = (
 				.sort((a, b) => b[1] - a[1])
 				.slice(0, 4)
 				.map(([k, ms]) => `${k} ${Math.round(ms)}`);
+			const cut = sinceCut(now);
 			m.slow.gap = gap;
-			m.slow.text = `${Math.round(gap)} ms · work ${Math.round(workMs)}${most.length > 0 ? ` (${most.join(", ")})` : ""}${where ? ` · ${where}` : ""}`;
+			m.slow.text = `${Math.round(gap)} ms · work ${Math.round(workMs)}${most.length > 0 ? ` (${most.join(", ")})` : ""}${where ? ` · ${where}` : ""}${cut ? ` · ${cut}` : ""}`;
 		}
 	}
 	slowOut(m, now);
