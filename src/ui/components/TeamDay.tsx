@@ -92,12 +92,12 @@ const TeamDayPicture = ({ tid, seed }: { tid: number; seed: string }) => {
 	);
 };
 
-// WHAT THE TEAM IS DOING TODAY, over each of its pages this season (Global
-// Settings, "Team Day 3D", on this device): its line, "Flying to Denver · at
-// Nuggets tomorrow" (see common/teamDay.ts). Asked again when the league
-// moves on - not while a sim is running: it holds till the sim stops.
-export const TeamDay = ({ tid }: { tid: number }) => {
-	const on = useTeamDay();
+// What the team is doing today (see common/teamDay.ts), with the switch on
+// (Global Settings, "Team Day 3D", on this device). Asked again when the
+// league moves on - not while a sim is running: it holds till the sim stops.
+const useTeamDayShown = (tid: number) => {
+	const mode = useTeamDay();
+	const on = mode !== "off";
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
 	const refresh = useLeagueRefresh();
 	const [shown, setShown] = useState<TeamDayShown>();
@@ -120,19 +120,60 @@ export const TeamDay = ({ tid }: { tid: number }) => {
 			live = false;
 		};
 	}, [on, tid, refresh, gameSimInProgress]);
-
 	if (!on || !shown || shown.day.tid !== tid) {
-		return null;
+		return undefined;
 	}
 	const { day } = shown;
-	// (The same men in the same seats all day: the day it is about.)
-	const seed = `${day.kind}|${day.game?.gid ?? ""}|${day.date ?? day.game?.at ?? ""}`;
+	return {
+		shown,
+		// (Drawn on a travel day - any day, testing it.)
+		drawn: (day.kind === "plane" || mode === "plane") && hasCard(),
+		// (The same men in the same seats all day: the day it is about.)
+		seed: `${day.kind}|${day.game?.gid ?? ""}|${day.date ?? day.game?.at ?? ""}`,
+	};
+};
+
+// WHAT THE TEAM IS DOING TODAY, over each of its pages this season: its
+// line, "Flying to Denver · at Nuggets tomorrow", and the picture of it, small
+// - on the roster, not here: in the room the top of the page leaves (see
+// TeamDayScene).
+export const TeamDay = ({
+	tid,
+	picture = true,
+}: {
+	tid: number;
+	picture?: boolean;
+}) => {
+	const day = useTeamDayShown(tid);
+	if (!day) {
+		return null;
+	}
 	return (
-		<div className="team-day mb-3" data-kind={day.kind}>
-			{day.kind === "plane" && hasCard() ? (
-				<TeamDayPicture tid={tid} seed={seed} />
+		<div className="team-day mb-3" data-kind={day.shown.day.kind}>
+			{picture && day.drawn ? (
+				<TeamDayPicture tid={tid} seed={day.seed} />
 			) : null}
-			<div className="team-day-caption">{shown.caption}</div>
+			<div className="team-day-caption">{day.shown.caption}</div>
+		</div>
+	);
+};
+
+// The picture alone, for a page with room of its own for it (the roster's
+// top: see Roster/TopStuff.tsx) - laid out there by `className`.
+export const TeamDayScene = ({
+	tid,
+	className,
+}: {
+	tid: number;
+	className: string;
+}) => {
+	const day = useTeamDayShown(tid);
+	if (!day?.drawn) {
+		return null;
+	}
+	return (
+		<div className={`team-day ${className}`} data-kind={day.shown.day.kind}>
+			<TeamDayPicture tid={tid} seed={day.seed} />
 		</div>
 	);
 };

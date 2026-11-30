@@ -6,10 +6,12 @@ import Court3D from "./Court3D.tsx";
 import { DraftClockBroadcast, makeDraftFeed } from "./DraftBroadcast.tsx";
 import { ASK_AGAIN_MS, clockShotAt, stageOnTheClock } from "./draftClock.ts";
 import { draftLook } from "./draftDress.ts";
+import { loadHead } from "./faces.ts";
 import { crowdFaces, type CrowdFace } from "./crowdFaces.ts";
 import { boardLogos, draftVenue, paintDraftVenue } from "./draftVenue.ts";
 import type { Look } from "./figure.ts";
 import { logoPicture } from "./logoPicture.ts";
+import { bareFace } from "./offCourt.ts";
 
 // THE ROOM BETWEEN PICKS ON THE DRAFT PAGE (see HeadlineScene.tsx, which
 // fetches this only once it is wanted, and draftClock.ts): the team on the
@@ -187,6 +189,8 @@ const ClockStage = ({
 			...staged,
 			// (Not taken yet: no cap.)
 			dress: (who: number, look: Look): Look => draftLook(who, look),
+			// (No headband: see offCourt.ts.)
+			head: (who, face, faceColors) => loadHead(bareFace(face), faceColors),
 			...(venue ? { venue } : {}),
 			// (On the graphics card, as the game is - see authored.ts.)
 			gpu: true,

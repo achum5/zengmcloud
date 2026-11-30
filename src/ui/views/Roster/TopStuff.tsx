@@ -20,6 +20,7 @@ import { useLocal } from "../../util/local.ts";
 import { hardCapForTid } from "../../../common/getHardCap.ts";
 import { MoreTeamInfo } from "./MoreTeamInfo.tsx";
 import { getTeamMov } from "../../components/MovOrDiff.tsx";
+import { TeamDayScene } from "../../components/TeamDay.tsx";
 
 const fontSizeLarger = { fontSize: "larger" };
 
@@ -408,6 +409,14 @@ const TopStuff = ({
 		</>
 	);
 
+	// What the team is doing today, in 3D (see TeamDay.tsx), small, in the
+	// room the top of the roster leaves: beside it all where there is room
+	// for it, under it where there isn't.
+	const teamDay = (className: string) =>
+		__SPORT === "basketball" && isCurrentSeason ? (
+			<TeamDayScene tid={tid} className={className} />
+		) : null;
+
 	return (
 		<>
 			{t.name !== t.seasonAttrs.name || t.region !== t.seasonAttrs.region ? (
@@ -419,25 +428,28 @@ const TopStuff = ({
 				// (The refreshed look: the roster's buttons under the logo on a
 				// phone, to the right of the team's info on a wider screen - see
 				// .roster-top.)
-				<div className="roster-top mb-3">
-					<div
-						className="team-picture roster-top-logo"
-						style={{ ...logoStyle, margin: "0.25rem 0 0" }}
-					/>
-					<div className="roster-top-info">{info}</div>
-					<RosterTools
-						keepRosterSorted={t.keepRosterSorted}
-						editable={editable}
-						tid={tid}
-						injuries={
-							showTradingBlock ? (
-								<PlayThroughInjuriesMenu key={tid} t={t} />
-							) : undefined
-						}
-					/>
-					{isCurrentSeason ? (
-						<div className="roster-top-side">{side}</div>
-					) : null}
+				<div className="roster-top-box mb-3">
+					<div className="roster-top">
+						<div
+							className="team-picture roster-top-logo"
+							style={{ ...logoStyle, margin: "0.25rem 0 0" }}
+						/>
+						<div className="roster-top-info">{info}</div>
+						<RosterTools
+							keepRosterSorted={t.keepRosterSorted}
+							editable={editable}
+							tid={tid}
+							injuries={
+								showTradingBlock ? (
+									<PlayThroughInjuriesMenu key={tid} t={t} />
+								) : undefined
+							}
+						/>
+						{isCurrentSeason ? (
+							<div className="roster-top-side">{side}</div>
+						) : null}
+						{teamDay("roster-top-day")}
+					</div>
 				</div>
 			) : (
 				<div
@@ -458,6 +470,7 @@ const TopStuff = ({
 					>
 						{isCurrentSeason ? side : null}
 					</div>
+					{teamDay("roster-day")}
 				</div>
 			)}
 			{depthChart}

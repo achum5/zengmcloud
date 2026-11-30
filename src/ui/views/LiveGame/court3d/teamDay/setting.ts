@@ -8,27 +8,33 @@ import { safeLocalStorage } from "../../../../util/safeLocalStorage.ts";
 
 const KEY = "teamDay3d";
 
+// Off; on - each team's day as its schedule has it; or, to look at what is
+// built so far, the plane on every team's pages whatever its day is.
+export type TeamDayMode = "off" | "on" | "plane";
+
 // (Read once and kept.)
-let now: boolean | undefined;
-export const teamDayHere = (): boolean => {
+let now: TeamDayMode | undefined;
+export const teamDayMode = (): TeamDayMode => {
 	if (now === undefined) {
 		try {
-			now = safeLocalStorage.getItem(KEY) === "1";
+			const kept = safeLocalStorage.getItem(KEY);
+			now = kept === "1" ? "on" : kept === "plane" ? "plane" : "off";
 		} catch {
-			now = false;
+			now = "off";
 		}
 	}
 	return now;
 };
+export const teamDayHere = (): boolean => teamDayMode() !== "off";
 
 const told = new Set<() => void>();
-export const setTeamDay = (on: boolean) => {
-	now = on;
+export const setTeamDay = (mode: TeamDayMode) => {
+	now = mode;
 	try {
-		if (on) {
-			safeLocalStorage.setItem(KEY, "1");
-		} else {
+		if (mode === "off") {
 			safeLocalStorage.removeItem(KEY);
+		} else {
+			safeLocalStorage.setItem(KEY, mode === "on" ? "1" : mode);
 		}
 	} catch {
 		// (Nowhere to keep it: on or off for this visit all the same.)
@@ -43,5 +49,5 @@ const listen = (tell: () => void) => {
 		told.delete(tell);
 	};
 };
-export const useTeamDay = (): boolean =>
-	useSyncExternalStore(listen, teamDayHere);
+export const useTeamDay = (): TeamDayMode =>
+	useSyncExternalStore(listen, teamDayMode);

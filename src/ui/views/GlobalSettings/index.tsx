@@ -29,7 +29,8 @@ import {
 import { sleepSound } from "../LiveGame/court3d/sound/context.ts";
 import {
 	setTeamDay,
-	teamDayHere,
+	teamDayMode,
+	type TeamDayMode,
 } from "../LiveGame/court3d/teamDay/setting.ts";
 import { reloadCardTemplates } from "../../util/cardTemplates.ts";
 
@@ -68,7 +69,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			possessionSim: possessionSimHere() ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
-			teamDay: teamDayHere() ? "show" : ("hide" as const),
+			teamDay: teamDayMode() as TeamDayMode,
 			phaseChangeRedirects: props.phaseChangeRedirects,
 			cardTemplates: props.cardTemplates,
 			tradingCards: props.tradingCards ? "show" : ("hide" as const),
@@ -135,7 +136,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		localActions.setRefreshedLook(state.refreshedLook === "show");
 		setPossessionSim(state.possessionSim === "show");
 		setMeter(state.frameRate === "show");
-		setTeamDay(state.teamDay === "show");
+		setTeamDay(state.teamDay);
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");
 			if (state.gameSound !== "show") {
@@ -352,12 +353,27 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 					{__SPORT === "basketball"
 						? showHide("frameRate", "3D Frame Rate", "On this device")
 						: null}
-					{__SPORT === "basketball"
-						? showHide("teamDay", "Team Day 3D", "On this device", [
-								"On (in progress)",
-								"Off",
-							])
-						: null}
+					{__SPORT === "basketball" ? (
+						<div className="col-sm-3 col-6 mb-3">
+							<label
+								className="form-label"
+								htmlFor="options-teamDay"
+								title="On this device"
+							>
+								Team Day 3D
+							</label>
+							<select
+								id="options-teamDay"
+								className="form-select"
+								onChange={handleChange("teamDay")}
+								value={state.teamDay}
+							>
+								<option value="on">On (in progress)</option>
+								<option value="plane">Plane every day (test)</option>
+								<option value="off">Off</option>
+							</select>
+						</div>
+					) : null}
 					{__SPORT === "basketball" && SOUND_SHOWN
 						? showHide("gameSound", "Game Sound", "On this device", [
 								"On (in progress)",

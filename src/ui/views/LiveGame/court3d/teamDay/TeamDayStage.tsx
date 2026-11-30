@@ -3,8 +3,10 @@ import { toWorker } from "../../../../util/toWorker.ts";
 import type { getTeamDayScene } from "../../../../../worker/util/teamDay.ts";
 import type { Authored } from "../authored.ts";
 import Court3D from "../Court3D.tsx";
+import { loadHead } from "../faces.ts";
 import type { Look } from "../figure.ts";
 import { logoPicture } from "../logoPicture.ts";
+import { bareFace, bareLook } from "../offCourt.ts";
 import type { Venue } from "../scene.ts";
 import { planeDress, planeLook, stagePlane } from "./planeScene.ts";
 import { loadRoom, paintRoomOn, type RoomData } from "./room.ts";
@@ -99,8 +101,16 @@ const TeamDayStage = ({
 		const hurt = new Set(made.players.filter((p) => p.hurt).map((p) => p.pid));
 		return {
 			...staged,
+			// (Nothing on their heads they play in - see offCourt.ts.)
 			dress: (pid: number, l: Look): Look =>
-				planeDress(pid, `${tid}|${seed}`, made.team.colors, hurt.has(pid), l),
+				planeDress(
+					pid,
+					`${tid}|${seed}`,
+					made.team.colors,
+					hurt.has(pid),
+					bareLook(l),
+				),
+			head: (_pid, face, colors) => loadHead(bareFace(face), colors),
 			venue,
 			// (On the graphics card, as the game is - see authored.ts.)
 			gpu: true,

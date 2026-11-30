@@ -6,6 +6,7 @@ import type { Authored } from "./authored.ts";
 import { capOf } from "./cap.ts";
 import { cappedHead } from "./capHead.ts";
 import { loadHead, type HeadSprite } from "./faces.ts";
+import { bareFace } from "./offCourt.ts";
 import Court3D from "./Court3D.tsx";
 import {
 	DraftBroadcast,
@@ -232,7 +233,7 @@ const HeadlineStage = ({
 			) => {
 				const [head, plain] = await Promise.all([
 					(async () => cappedHead(face, cap, await crest))(),
-					loadHead(face, faceColors),
+					loadHead(bareFace(face), faceColors),
 				]);
 				bareHeads.set(who, plain.sprite);
 				// (Drawn: he can be seen now - a moment on, the court having

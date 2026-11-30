@@ -434,12 +434,13 @@ const MoreLinksShown = (
 	}
 
 	// (A team's pages this season: what it is doing today under its links -
-	// see TeamDay.tsx.)
+	// see TeamDay.tsx. Its picture on the roster in the room by the team's
+	// info: see TeamDayScene.)
 	const teamDay =
 		__SPORT === "basketball" &&
 		props.type === "team" &&
 		(props.season === undefined || props.season === currentSeason) ? (
-			<TeamDay tid={props.tid} />
+			<TeamDay tid={props.tid} picture={props.page !== "roster"} />
 		) : null;
 
 	const linksShown = (

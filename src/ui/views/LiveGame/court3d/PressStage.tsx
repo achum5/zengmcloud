@@ -7,6 +7,7 @@ import Court3D from "./Court3D.tsx";
 import { makeDraftFeed } from "./DraftBroadcast.tsx";
 import { ASK_AGAIN_MS } from "./draftClock.ts";
 import { loadHead } from "./faces.ts";
+import { bareFace } from "./offCourt.ts";
 import type { Look } from "./figure.ts";
 import { logoPicture } from "./logoPicture.ts";
 import { PressBroadcast, type PressInfo } from "./PressBroadcast.tsx";
@@ -176,7 +177,7 @@ const PressStage = ({
 				face: Parameters<typeof loadHead>[0],
 				faceColors: [string, string, string] | undefined,
 			) => {
-				const head = await loadHead(face, faceColors);
+				const head = await loadHead(bareFace(face), faceColors);
 				if (head.skin) {
 					skins.current.set(who, head.skin);
 				}

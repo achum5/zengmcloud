@@ -1,5 +1,6 @@
 import { makeCourtRng } from "../courtRng.ts";
 import { lightness, streetClothes, type Look, type Outfit } from "./figure.ts";
+import { bareLook } from "./offCourt.ts";
 
 // DRESSED FOR THE PRESS CONFERENCE (see pressStage.ts): his own clothes, not
 // a uniform - nothing of them in his new team's colors (he came in them
@@ -283,5 +284,6 @@ export const pressLook = (who: number, eid: number, look: Look): Look => {
 	// his shorts.)
 	delete out.real;
 	delete out.faceTex;
-	return out;
+	// (No headband: see offCourt.ts.)
+	return bareLook(out);
 };

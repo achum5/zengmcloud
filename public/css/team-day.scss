@@ -1,5 +1,5 @@
 .team-day {
-	max-width: 640px;
+	max-width: 22rem;
 
 	.team-day-picture {
 		position: relative;
@@ -13,5 +13,19 @@
 	.team-day-caption {
 		font-size: 0.875rem;
 		color: var(--bs-secondary-color);
+	}
+}
+
+// (On the roster's old look: beside its top where there is room - see
+// Roster/TopStuff.tsx.)
+.roster-day {
+	width: 100%;
+	max-width: 18rem;
+}
+// (The picture alone, nothing under it.)
+.roster-day,
+.roster-top-day {
+	.team-day-picture {
+		margin-bottom: 0;
 	}
 }

@@ -7041,6 +7041,11 @@ a.rsb-half {
 // the roster's buttons - under the logo on a phone (beside the info's lower
 // lines), to the right of the info on a wider screen - so they take no room
 // of their own over the depth chart.
+// (And what the team is doing today, in 3D, if it is shown - see
+// TeamDay.tsx: under it all, small, or beside it all where there is room.)
+.roster-top-box {
+	container: roster-top / inline-size;
+}
 .roster-top {
 	display: grid;
 	// (A little wider than the logo, for the two buttons side by side.)
@@ -7048,8 +7053,9 @@ a.rsb-half {
 	grid-template-areas:
 		"logo info"
 		"tools info"
-		"side side";
-	grid-template-rows: auto 1fr auto;
+		"side side"
+		"day day";
+	grid-template-rows: auto 1fr auto auto;
 	column-gap: 1rem;
 	align-items: start;
 	.roster-top-logo {
@@ -7073,15 +7079,33 @@ a.rsb-half {
 			display: none;
 		}
 	}
+	.roster-top-day {
+		grid-area: day;
+		margin-top: 1rem;
+		width: 100%;
+		max-width: 18rem;
+	}
 	@include media-breakpoint-up(md) {
 		grid-template-columns: 128px max-content max-content minmax(0, 1fr);
-		grid-template-areas: "logo info tools side";
-		grid-template-rows: auto;
+		grid-template-areas:
+			"logo info tools side"
+			"day day day day";
+		grid-template-rows: auto auto;
 		.roster-tools {
 			margin: 0.25rem 0 0 3rem;
 		}
 		.roster-top-side {
 			margin: 0 0 0 3rem;
+		}
+	}
+}
+@container roster-top (min-width: 64rem) {
+	.roster-top {
+		grid-template-columns: 128px max-content max-content minmax(0, 1fr) 19rem;
+		grid-template-areas: "logo info tools side day";
+		.roster-top-day {
+			margin: 0;
+			max-width: none;
 		}
 	}
 }

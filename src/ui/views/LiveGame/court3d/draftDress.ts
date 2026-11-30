@@ -1,6 +1,7 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { Cap } from "./cap.ts";
 import { streetClothes, type Look } from "./figure.ts";
+import { bareLook } from "./offCourt.ts";
 
 // DRESSED FOR THE DRAFT (see draftStage.ts, draftClock.ts): the suit he
 // came in - his own, chosen long before anyone took him, so nothing of it in
@@ -146,5 +147,6 @@ export const draftLook = (who: number, look: Look, cap?: Cap): Look => {
 	// made in his shorts.)
 	delete out.real;
 	delete out.faceTex;
-	return out;
+	// (No headband: see offCourt.ts.)
+	return bareLook(out);
 };

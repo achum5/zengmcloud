@@ -1307,6 +1307,8 @@ const keyOff = (a: readonly number[], b: readonly number[]) => {
 // them drawn (headsDraw).
 type HeadCell = {
 	man: ManReady;
+	// His pose, as his head is drawn in it (see levelled).
+	q: ManReady["b"]["q"];
 	head: V3;
 	mid: { x: number; y: number; z: number };
 	x: number;
@@ -1324,6 +1326,34 @@ type HeadsPut = {
 // "sent"; only if the heads want it - "due"; never - "none"; every frame, as
 // it was - "old".)
 type HeadsWhen = "sent" | "due" | "none" | "old";
+// IN A ROOM - the team's plane (see Venue.room) - the camera is down among
+// them, about as high as their heads, not up in the stands: his head bowed
+// (looking at his phone, over the cards) shows the crown of it only as far
+// as the camera looks down on it (see figure.ts bowOf) - from level with
+// him, his face as it is; from so far above him (degrees), all it would.
+// (Drawn as from the stands, his face slid down under the back of his head
+// read up close as a second head round his own.)
+const LEVEL_FROM = 8;
+const LEVEL_TO = 40;
+const levelled = (
+	f: Frame,
+	mid: { x: number; y: number; z: number },
+	q: ManReady["b"]["q"],
+): ManReady["b"]["q"] => {
+	if (!f.venue?.room || q.nod <= 0) {
+		return q;
+	}
+	const { pos } = f.cam;
+	const down =
+		(Math.atan2(pos.z - mid.z, Math.hypot(pos.x - mid.x, pos.y - mid.y)) *
+			180) /
+		Math.PI;
+	const k = Math.min(
+		1,
+		Math.max(0, (down - LEVEL_FROM) / (LEVEL_TO - LEVEL_FROM)),
+	);
+	return k >= 1 ? q : { ...q, nod: q.nod * k };
+};
 const headsPut = (
 	sc: Scene,
 	f: Frame,
@@ -1334,16 +1364,27 @@ const headsPut = (
 	sc.frame += 1;
 	const cells = men.map((man): HeadCell => {
 		const { st, body } = man;
-		const { q } = man.b;
 		// (Where today's drawing has his head - see figure.ts headOf - and
 		// the middle of his face on the picture, as the sculptor has it.)
-		const head = headOf(st, body, q);
+		const head = headOf(st, body, man.b.q);
 		const mid = bodyPoint(st, head);
+		const q = levelled(f, mid, man.b.q);
 		const { key, r } = headKey(cam, st, body, q, head);
 		const p = project(cam, mid);
 		const pic = sc.headPics.get(st.pid);
 		const off = pic && pic.look === man.look ? keyOff(pic.key, key) : Infinity;
-		return { man, head, mid, x: p.x, y: p.y - r * FACE_LIFT, r, key, pic, off };
+		return {
+			man,
+			q,
+			head,
+			mid,
+			x: p.x,
+			y: p.y - r * FACE_LIFT,
+			r,
+			key,
+			pic,
+			off,
+		};
 	});
 	const due = cells
 		.filter((c) => c.off > 0)
@@ -1374,9 +1415,8 @@ const headsPut = (
 		const y0 = Math.floor(y - r * 2) - 2;
 		const w = Math.ceil(x + r * 1.9) + 2 - x0;
 		const h = Math.ceil(y + r * 1.6) + 2 - y0;
-		const q = c.man.b.q;
 		const put = sheetPut(sc.sheet, x0, y0, w, h, (ctx) =>
-			drawHeadAt(ctx, cam, st, body, look, c.head, q),
+			drawHeadAt(ctx, cam, st, body, look, c.head, c.q),
 		);
 		if (put) {
 			redrawn.push({ cell: c, put });
