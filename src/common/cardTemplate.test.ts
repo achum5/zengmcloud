@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import {
 	cardText,
+	cardTextShown,
 	importedForSeason,
 	parseCardTemplates,
 	teamCSS,
@@ -48,6 +49,14 @@ describe("card text", () => {
 			}),
 			"Drafted 2015, Rd 1, Pick 4",
 		);
+	});
+
+	test("hidden ratings leave out every line that tells them", () => {
+		const hidden = { ...subject, ratingsHidden: true };
+		assert.isFalse(cardTextShown("OVR {ovr} · POT {pot}", hidden));
+		assert.isFalse(cardTextShown("Pot {pot}", hidden));
+		assert.isTrue(cardTextShown("OVR {ovr} · POT {pot}", subject));
+		assert.isTrue(cardTextShown("{name}", hidden));
 	});
 
 	test("tier and foil colors on numbered cards only", () => {

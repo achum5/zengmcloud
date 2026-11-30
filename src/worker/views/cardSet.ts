@@ -58,6 +58,7 @@ export default defineView({
 	load: async ({ inputs, updateEvents, prevInputs }) => {
 		if (
 			updateEvents.has("firstRun") ||
+			updateEvents.has("gameAttributes") ||
 			updateEvents.has("gameSim") ||
 			updateEvents.has("newPhase") ||
 			updateEvents.has("playerMovement") ||

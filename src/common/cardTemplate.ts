@@ -171,7 +171,8 @@ export type CardSubject = {
 	ovr: number;
 	pot: number;
 	ratings: Record<string, number>;
-	// No Visible Ratings, and not the user's own player: ratings left off.
+	// Ratings left off: No Visible Ratings (not the user's own player), or a
+	// league that shows only the tens digit.
 	ratingsHidden?: boolean;
 	rows: CardStatRow[];
 	career?: CardStatRow;
@@ -281,6 +282,7 @@ export const cardText = (text: string, subject: CardSubject) =>
 // Whether a piece's text has anything in it once filled - "{rc}" on a card
 // that isn't his rookie card says nothing, and its box isn't drawn either.
 export const cardTextShown = (text: string, subject: CardSubject) =>
+	!(subject.ratingsHidden && /{(?:ovr|pot)}/.test(text)) &&
 	cardText(text, subject).trim() !== "";
 
 // White or black, whichever reads on a color.

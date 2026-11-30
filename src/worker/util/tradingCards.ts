@@ -311,8 +311,12 @@ const buildCards = async (
 			season: award.season,
 			type: formatPlayerAwardName(award as any),
 		}));
+	// Left off the card under No Visible Ratings (but for the user's own
+	// player) and whenever the league shows only the tens digit - a card shows
+	// him as of a season he played, so no retired-player exception either.
 	const ratingsHidden =
-		g.get("challengeNoRatings") && raw.tid !== g.get("userTid");
+		(g.get("challengeNoRatings") && raw.tid !== g.get("userTid")) ||
+		g.get("hideRatingsOnesDigit");
 	const draft = raw.draft
 		? {
 				year: raw.draft.year,

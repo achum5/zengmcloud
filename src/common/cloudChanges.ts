@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 790,
+		date: "2026-11-30",
+		text: "Trading cards no longer show a player's ratings (OVR, POT or the rating boxes) in a league that shows only the tens digit of ratings.",
+	},
+	{
 		n: 789,
 		date: "2026-11-30",
 		text: "Draft night (the pick's walk to the stage, and the room on the Draft page while a team is on the clock) is now drawn on the graphics card like 3D games, so it runs smoother on phones. Suits and trousers there hang straight down to the shoes.",
