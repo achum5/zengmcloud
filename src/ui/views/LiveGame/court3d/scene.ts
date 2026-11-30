@@ -741,8 +741,9 @@ export type Frame = {
 	// of focus (picture pixels).
 	soft?: number;
 	// The officials, the coaches and the photographers (see crew.ts), and
-	// any of their cameras going off.
-	crew?: { st: PlayerState; body: Body; look: Look }[];
+	// any of their cameras going off. (`extra`: one of a scene's crowd of
+	// its own - see CrewMember.)
+	crew?: { st: PlayerState; body: Body; look: Look; extra?: true }[];
 	flashes?: Pt3[];
 	// Each side's colors [road, home] (main, trim), for the lights swept over
 	// the floor at the starting lineups.

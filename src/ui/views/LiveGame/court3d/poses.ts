@@ -12046,6 +12046,22 @@ export const ANIMS = {
 		fps: 0.4,
 		pose: (i) => (i ? sat({ lean: 7.5, nod: 3 }) : SAT),
 	},
+	// Sat clapping somebody else's name, as the room round a pick does:
+	// his hands together in front of his chest, smiling.
+	tableClap: {
+		kind: "loop",
+		n: 2,
+		fps: 5,
+		pose: (i) =>
+			sat({
+				lean: 4,
+				grin: 0.7,
+				clasp: 1,
+				claspOut: 0.75,
+				claspUp: -0.3,
+				claspApart: i ? 0 : 0.45,
+			}),
+	},
 	// Up out of his chair - and the same, grinning.
 	tableUp: { kind: "act", n: 8, keys: TABLE_UP },
 	tableUpGrin: { kind: "act", n: 8, keys: grinning(TABLE_UP) },

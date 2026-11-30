@@ -4,7 +4,13 @@ import type { draftClock } from "../../../../worker/util/headlineScene.ts";
 import type { Authored } from "./authored.ts";
 import Court3D from "./Court3D.tsx";
 import { DraftClockBroadcast, makeDraftFeed } from "./DraftBroadcast.tsx";
-import { ASK_AGAIN_MS, clockShotAt, stageOnTheClock } from "./draftClock.ts";
+import {
+	ASK_AGAIN_MS,
+	CLOCK_LOOP,
+	clockShotAt,
+	stageOnTheClock,
+} from "./draftClock.ts";
+import { withGuests } from "./draftGuests.ts";
 import { draftLook } from "./draftDress.ts";
 import { crowdFaces, type CrowdFace } from "./crowdFaces.ts";
 import { boardLogos, draftVenue, paintDraftVenue } from "./draftVenue.ts";
@@ -114,8 +120,13 @@ const ClockStage = ({
 	const staged = useMemo(
 		() =>
 			made
-				? stageOnTheClock(
-						made.prospects.map((p) => ({ pid: p.pid, race: p.race })),
+				? withGuests(
+						stageOnTheClock(
+							made.prospects.map((p) => ({ pid: p.pid, race: p.race })),
+						),
+						// (The same people at the same tables all night - see
+						// draftGuests.ts - through a few times round the room.)
+						{ seed: String(made.season), span: CLOCK_LOOP * 6 },
 					)
 				: undefined,
 		[made],

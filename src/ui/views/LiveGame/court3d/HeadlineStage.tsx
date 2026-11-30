@@ -14,6 +14,7 @@ import {
 } from "./DraftBroadcast.tsx";
 import { crowdFaces, type CrowdFace } from "./crowdFaces.ts";
 import { ASK_AGAIN_MS } from "./draftClock.ts";
+import { withGuests } from "./draftGuests.ts";
 import { stageDraftNight } from "./draftStage.ts";
 import { boardLogos, draftVenue, paintDraftVenue } from "./draftVenue.ts";
 import { draftLook } from "./draftDress.ts";
@@ -184,10 +185,20 @@ const HeadlineStage = ({
 	const pid = made?.player.pid;
 	const colors = made?.team.colors;
 	const race = made?.player.race;
-	const staged = useMemo(
-		() => (pid === undefined ? undefined : stageDraftNight(pid, race)),
-		[pid, race],
-	);
+	const season = made?.season;
+	const staged = useMemo(() => {
+		if (pid === undefined) {
+			return undefined;
+		}
+		const night = stageDraftNight(pid, race);
+		// (The room round him in the flesh - the same people at the same
+		// tables all night: see draftGuests.ts.)
+		return withGuests(night, {
+			seed: String(season),
+			focus: night.focus,
+			heedFrom: night.heedFrom,
+		});
+	}, [pid, race, season]);
 	// The room, painted again once the logo and the faces are in.
 	const room = staged?.room;
 	const venue = useMemo(() => {

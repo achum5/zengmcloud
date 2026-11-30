@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 799,
+		date: "2026-11-30",
+		text: "Draft night: the people at the tables the cameras come close to are now real 3D people instead of flat cut-outs. They sit and chat, turn to the podium and then to the pick, clap when his name is read, and some stand up for him. His own table stands for him. The same goes for the room on the Draft page while a team is on the clock. The smoke by the steps no longer whites out the picture when the camera passes through it.",
+	},
+	{
 		n: 798,
 		date: "2026-11-30",
 		text: "Apply Team Info (League Settings) no longer re-uploads thousands of old replays in a shared league. Each past season's floor and jerseys are now kept with that season's team records, and replays saved before October show them from there, on every device. A change too big to save for upload in one piece is now saved in pieces instead of failing over and over.",
