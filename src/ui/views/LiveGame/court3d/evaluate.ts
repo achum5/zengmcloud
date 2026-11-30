@@ -4516,10 +4516,13 @@ const blendInto = (
 			before = back;
 		}
 	}
-	if (settling && !slowOver(before.anim, anim)) {
+	const stance = tl.gaits?.has(tr.pid) === true && dropsIn(before.anim, anim);
+	// (Found looking back the settle - but down into his stance off a run,
+	// or up out of it, that change is eased over longer still: out of it
+	// still, then, not dropped with a third of it left.)
+	if (settling && !slowOver(before.anim, anim) && !stance) {
 		return armsDown(tl, tr, t, now);
 	}
-	const stance = tl.gaits?.has(tr.pid) === true && dropsIn(before.anim, anim);
 	if (stancing && !stance) {
 		return armsDown(tl, tr, t, now);
 	}
