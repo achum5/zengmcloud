@@ -13021,22 +13021,41 @@ export const ANIMS = {
 		},
 	},
 	// Talking it over: one hand making the point.
-	// A reporter's microphone held out to the man she is talking to, up at
-	// his mouth, the other hand easy at her side.
+	// A reporter's microphone held out to the man she is talking to, up
+	// under his chin, the other hand easy at her side.
 	micOut: {
 		kind: "loop",
 		n: 2,
 		fps: 0.6,
 		pose: (i) =>
 			pose({
-				shN: 84 + i * 3,
-				elN: 58 - i * 4,
-				abN: 10,
+				shN: 104 + i * 3,
+				elN: 46 - i * 4,
+				abN: 8,
 				wrN: 8,
 				shF: 8,
 				elF: 18,
 				lean: 2,
 			}),
+	},
+	// Talking to the sideline reporter after the game: stood easy, his
+	// weight going slowly from leg to leg; his left hand loose at his side,
+	// his right easing up in front of his belt as he makes a point and back
+	// down - not both hands up in front of him the whole time.
+	interview: {
+		kind: "loop",
+		n: 4,
+		fps: 0.9,
+		pose: (i) => ({
+			...EASY_SWAY[i]!,
+			shN: [10, 20, 14, 6][i]!,
+			elN: [34, 62, 46, 24][i]!,
+			abN: [10, 12, 11, 9][i]!,
+			wrN: 8,
+			shF: [7, 9, 6, 8][i]!,
+			elF: [16, 20, 14, 18][i]!,
+			abF: 9,
+		}),
 	},
 	talk: {
 		kind: "loop",

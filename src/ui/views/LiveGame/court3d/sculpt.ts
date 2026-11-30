@@ -808,6 +808,9 @@ const RELAXED = new Set<string>([
 	"back",
 	"drift",
 	"talk",
+	"interview",
+	"mic",
+	"micOut",
 	"easy",
 	"hips",
 	"stretch",
@@ -2002,6 +2005,18 @@ export const torsoMasses = (
 // A microphone this far from his own mouth (feet) is held out to somebody
 // else's.
 const MIC_OWN = 1.1;
+// (His fist round it this far out from his wrist, shares of his height -
+// see handMasses; its handle through the fist this far in front of his
+// knuckles and back from them; and out of it this far below and above,
+// feet. Out to somebody else, it goes out and up, tipped from square across
+// his hand this far toward that.)
+const MIC_FIST = 0.118 * 0.45;
+const MIC_IN = 0.012;
+const MIC_BACK = 0.004;
+const MIC_DOWN = 0.16;
+const MIC_UP = 0.3;
+const MIC_OUT = v3(0.55, 0, 0.83);
+const MIC_TIP = 0.45;
 // (`noSheet`: his lettering not laid out as pixels - whoever asked paints it
 // from the big sheet itself, see bigSheet. `keep`: only the masses of these
 // kinds - see MESH_KEEPS, what is sculpted of a man drawn from the mesh.)
@@ -2095,6 +2110,23 @@ export const build = (
 	const hd: [V3, V3] = [v3(0, 0, -1), v3(0, 0, -1)];
 	const knuckleAt: V3[] = [];
 	const thumbAt: V3[] = [];
+	// A MICROPHONE in his right hand (see look.outfit.mic): his fist round
+	// its handle, his thumb up it the way it points - at his own mouth, held
+	// up at his chin; or, far from it, out and up at somebody else's. (Where
+	// his fist is, from the wrist; which way the microphone goes, and the
+	// way across his hand its handle does.)
+	const mouth = v3(
+		sk.head.f + body.headR * 1.25,
+		sk.head.s,
+		sk.head.u - body.headR * 0.45,
+	);
+	const micWay = (wrist: V3, h: V3) => {
+		const fist = addV(wrist, h, H * MIC_FIST);
+		const toMouth = subV(mouth, fist);
+		const far = lenV(toMouth) > MIC_OWN;
+		const at = far ? unit(MIC_OUT) : unit(toMouth, upV);
+		return { far, at, across: unit(square(at, h), upV) };
+	};
 	const arm = (limb: Limb, side: 0 | 1) => {
 		hand(
 			limb,
@@ -2125,6 +2157,8 @@ export const build = (
 		const wrist = limb.end;
 		const tip = limb.tip ?? limb.end;
 		let h = lenV(subV(tip, wrist)) > 1e-3 ? unit(subV(tip, wrist)) : foreDir;
+		const mic =
+			look.outfit?.mic === true && which === "R" ? micWay(wrist, h) : undefined;
 		// A ball he isn't holding, at this hand - a rebound, a tip, a block,
 		// a pass come into his hands, another man's ball he has a hand on: his
 		// palm onto it, his fingers laid on it where they reach it (open and
@@ -2142,8 +2176,9 @@ export const build = (
 			loose !== undefined &&
 			lenV(subV(loose, addV(wrist, h, H * 0.062))) <
 				HELD_BALL_R + H * MEET_REACH;
-		const grip: Grip =
-			touch > 0.3 || (meets && !by?.held)
+		const grip: Grip = mic
+			? "fist"
+			: touch > 0.3 || (meets && !by?.held)
 				? "ball"
 				: meets
 					? "open"
@@ -2219,6 +2254,10 @@ export const build = (
 			st.phase > 0.38
 		) {
 			palmN = unit(square(v3(0.2, sgn, -0.45), h), palmN);
+		}
+		// (Round a microphone: his thumb up its handle.)
+		if (mic) {
+			palmN = unit(cross(mic.across, h), palmN);
 		}
 		const thumbSide = unit(cross(palmN, h), fwd);
 		const ts = v3(thumbSide.f * sgn, thumbSide.s * sgn, thumbSide.u * sgn);
@@ -2429,37 +2468,41 @@ export const build = (
 	}
 
 	if (look.outfit?.mic) {
-		// His microphone, up in his right hand toward his mouth: the handle,
-		// and the grille on top of it.
-		const hand = sk.armR.end;
-		// (Just in front of his mouth.)
-		const mouth = v3(
-			sk.head.f + body.headR * 1.25,
-			sk.head.s,
-			sk.head.u - body.headR * 0.45,
+		// His microphone, its handle through his right fist (see micWay):
+		// the end of it out under his little finger, the grille on top out
+		// over his thumb - tipped on the way his fingers go, as a wrist
+		// cocked over to point it does.
+		const h = hd[0];
+		const way = micWay(sk.armR.end, h);
+		const grip = addV(
+			addV(knuckleAt[0] ?? sk.armR.end, pn[0], H * MIC_IN),
+			h,
+			-H * MIC_BACK,
 		);
-		// (Held out to somebody else, far from his own: pointed out and up,
-		// at the other man's mouth.)
-		const far = lenV(subV(mouth, hand)) > MIC_OWN;
-		const toward = far
-			? unit(v3(0.8, 0, 0.6), v3(0, 0, 1))
-			: unit(subV(mouth, hand), v3(0, 0, 1));
+		const toward = way.far
+			? unit(addV(way.across, way.at, MIC_TIP), way.at)
+			: unit(subV(mouth, grip), way.at);
 		const top = addV(
-			hand,
+			grip,
 			toward,
-			far ? 0.42 : Math.min(0.5, lenV(subV(mouth, hand)) - 0.14),
+			way.far
+				? MIC_UP
+				: Math.max(
+						MIC_UP * 0.6,
+						Math.min(MIC_UP, lenV(subV(mouth, grip)) - 0.22),
+					),
 		);
 		add(
-			addV(hand, toward, -0.08),
+			addV(grip, toward, -MIC_DOWN),
 			top,
 			[
-				[0, 0.06],
-				[1, 0.08],
+				[0, 0.055],
+				[1, 0.075],
 			],
 			CAM_BODY,
 			G_CAMERA,
 		);
-		add(top, addV(top, toward, 0.12), [[0, 0.13]], CAM_LENS, G_CAMERA);
+		add(top, addV(top, toward, 0.1), [[0, 0.12]], CAM_LENS, G_CAMERA);
 	}
 
 	// (See joinBody: his torso into his shorts at his hips.)

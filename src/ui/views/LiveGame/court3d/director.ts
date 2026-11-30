@@ -22573,7 +22573,7 @@ class Director {
 		const t0 = there + 500;
 		const t1 = t0 + INTERVIEW_MS;
 		const her = { x: at.x + INTERVIEW_APART, y: at.y + 0.5 };
-		this.act(pid, "talk", t0 - 300, t1, {
+		this.act(pid, "interview", t0 - 300, t1, {
 			look: { x: (at.x + her.x) / 2 + 2, y: COURT_H + 30 },
 		});
 		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, t1));

@@ -290,7 +290,7 @@ describe("3D end of game", () => {
 			n += 1;
 			const st = evalPlayer(tl, iv.pid, t);
 			assert.isBelow(Math.hypot(st.x - iv.at.x, st.y - iv.at.y), 0.6, `@${t}`);
-			assert.strictEqual(st.anim, "talk", `@${t}`);
+			assert.strictEqual(st.anim, "interview", `@${t}`);
 			const her = crewAt(tl, t, crew).states.find(
 				(x) => x.pid === reporter.pid,
 			);

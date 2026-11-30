@@ -3265,6 +3265,7 @@ const STANDING = new Set<AnimName>([
 	"waveBall",
 	"clap",
 	"talk",
+	"interview",
 ]);
 // How his feet go on a run at t: the gait for its pace, and how far through
 // his strides he is.
@@ -8250,6 +8251,7 @@ const PIVOTS = new Set<AnimName>([
 	"shakeOut",
 	"shortsTug",
 	"talk",
+	"interview",
 	"protest",
 	"protestUp",
 	"protestShrug",
