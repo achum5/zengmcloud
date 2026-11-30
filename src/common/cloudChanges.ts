@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 788,
+		date: "2026-11-30",
+		text: "Trading cards: every player now has a card for every season he played, drawn by the game in the look of its era (70s-80s, 90s, 2000s-10s, today). The better his season (win shares, against the whole league), the rarer the card: Base, a shiny Silver, numbered Blue /199, Green /99, Orange /25 and Gold /10, and one Black 1/1 for the season's best. His first card is marked RC, and every award he wins, a No. 1 pick, the Hall of Fame and a retired number get cards of their own. Find them on player pages (tap one to see it big, tap again to turn it over) and on the new Trading Cards page in the Players menu, a season's whole set. Global Settings has a Trading Cards switch and a place to load your own card designs.",
+	},
+	{
 		n: 787,
 		date: "2026-11-30",
 		text: "College leagues can no longer be started (the mode was never finished). The game no longer comes with its own finals trophy: a league's trophy at center court now comes from Team Info, which can carry a trophy picture beside the teams. Without one, the finals are played on the home floor as it is.",

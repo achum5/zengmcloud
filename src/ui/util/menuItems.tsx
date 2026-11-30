@@ -604,6 +604,14 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				path: ["hall_of_fame"],
 				text: "Hall of Fame",
 			},
+			{
+				type: "link",
+				active: (pageID) => pageID === "cardSet",
+				league: true,
+				commandPalette: true,
+				path: ["trading_cards"],
+				text: "Trading Cards",
+			},
 		],
 	},
 	{

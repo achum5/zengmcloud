@@ -93,6 +93,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		fantasyPoints: undefined,
 		flagOverrides: {},
 		fullNames: false,
+		tradingCards: true,
 		tickerItems: [],
 		leagueTickerVisible: false,
 		gameOver: false,

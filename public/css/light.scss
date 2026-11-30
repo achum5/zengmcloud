@@ -4660,38 +4660,52 @@ a.sb-bet-title:hover {
 	box-shadow: inset 0 -1px 0 var(--bs-border-color);
 }
 
-// Trading cards. A card is a fixed 2.5 x 3.5 rectangle whichever size it is
-// shown at, so the grid stays even no matter what the generator returned.
-.trading-card {
-	aspect-ratio: 2.5 / 3.5;
-	width: 100%;
-	object-fit: cover;
-	border-radius: 4px;
-	background-color: var(--bs-secondary-bg);
+// Trading cards (components/PlayerTradingCards.tsx): a row of a player's
+// cards that scrolls sideways on a phone, and a season's set as a grid.
+.trading-card-row {
+	display: flex;
+	gap: 12px;
+	overflow-x: auto;
+	padding: 2px 2px 10px;
+	-webkit-overflow-scrolling: touch;
 }
 .trading-card-tile {
-	width: 150px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
 }
-.trading-card-delete {
-	position: absolute;
-	top: 4px;
-	right: 4px;
-	opacity: 0;
-	transition: opacity 0.15s;
+.trading-card-tile .trading-card {
+	box-shadow:
+		0 1px 2px rgba(0, 0, 0, 0.2),
+		0 4px 10px rgba(0, 0, 0, 0.12);
+	transition: transform 0.15s;
 }
-// Sits beside Delete, on the same reveal.
-.trading-card-edit {
-	position: absolute;
-	top: 4px;
-	right: 32px;
-	opacity: 0;
-	transition: opacity 0.15s;
+.trading-card-tile:hover .trading-card,
+.trading-card-tile:focus-visible .trading-card {
+	transform: translateY(-3px);
 }
-.trading-card-tile:hover .trading-card-delete,
-.trading-card-tile:focus-within .trading-card-delete,
-.trading-card-tile:hover .trading-card-edit,
-.trading-card-tile:focus-within .trading-card-edit {
-	opacity: 1;
+.trading-card-caption {
+	max-width: 100%;
+	font-size: 0.75rem;
+	color: var(--bs-secondary-color);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.trading-card-grid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 8px;
+	@include media-breakpoint-up(sm) {
+		gap: 18px 14px;
+	}
 }
 
 // Fullscreen viewer. Above the Bootstrap modal layer so a card opened from
@@ -4710,8 +4724,6 @@ a.sb-bet-title:hover {
 // them is what keeps the flip from reading as a flat cross-fade.
 .trading-card-flipper {
 	perspective: 1600px;
-	height: min(86vh, 120vw);
-	aspect-ratio: 2.5 / 3.5;
 	cursor: pointer;
 }
 .trading-card-flipper-inner {
@@ -4724,23 +4736,12 @@ a.sb-bet-title:hover {
 .trading-card-flipper-inner.flipped {
 	transform: rotateY(180deg);
 }
-.trading-card-face {
+.trading-card-side {
 	position: absolute;
 	inset: 0;
 	backface-visibility: hidden;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 8px;
-	overflow: hidden;
-	background-color: #000;
 }
-.trading-card-face img {
-	width: 100%;
-	height: 100%;
-	object-fit: contain;
-}
-.trading-card-face-back {
+.trading-card-side-back {
 	transform: rotateY(180deg);
 }
 

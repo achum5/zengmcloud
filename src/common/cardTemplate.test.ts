@@ -1,0 +1,124 @@
+import { assert, describe, test } from "vitest";
+import {
+	cardText,
+	importedForSeason,
+	parseCardTemplates,
+	teamCSS,
+	type CardSubject,
+	type CardTemplate,
+} from "./cardTemplate.ts";
+import { DEFAULT_CARD_TEMPLATES } from "./cardTemplateDefaults.ts";
+
+const subject: CardSubject = {
+	pid: 7,
+	season: 2016,
+	first: "Theo",
+	last: "Marchetti",
+	pos: "SF",
+	jerseyNumber: "23",
+	hgt: 79,
+	weight: 220,
+	team: {
+		region: "Kansas City",
+		name: "Sailors",
+		abbrev: "KC",
+		colors: ["#123456", "#f0c000", "#ffffff"],
+	},
+	ovr: 60,
+	pot: 65,
+	ratings: {},
+	rows: [],
+	facts: [],
+	rookie: true,
+	look: {},
+	draft: { year: 2015, round: 0, pick: 0 },
+};
+
+describe("card text", () => {
+	test("tokens fill in", () => {
+		assert.strictEqual(
+			cardText("{name} · {abbrev} · {rc}", subject),
+			"Theo Marchetti · KC · RC",
+		);
+		assert.strictEqual(cardText("{drafted}", subject), "Undrafted");
+		assert.strictEqual(
+			cardText("{drafted}", {
+				...subject,
+				draft: { year: 2015, round: 1, pick: 4 },
+			}),
+			"Drafted 2015, Rd 1, Pick 4",
+		);
+	});
+
+	test("tier and foil colors on numbered cards only", () => {
+		const css = "border: tier(#000); color: foil(#fff); background: team1";
+		assert.strictEqual(
+			teamCSS(css, subject.team.colors),
+			"border: #000; color: #fff; background: #f0c000",
+		);
+		assert.strictEqual(
+			teamCSS(css, subject.team.colors, "#121212", "#d4d9dd"),
+			"border: #121212; color: #d4d9dd; background: #f0c000",
+		);
+	});
+});
+
+describe("imported designs", () => {
+	const design = (id: string, seasons?: CardTemplate["seasons"]) => ({
+		...DEFAULT_CARD_TEMPLATES[0]!,
+		id,
+		name: id,
+		seasons,
+	});
+
+	test("the default designs pass the import check", () => {
+		const result = parseCardTemplates(structuredClone(DEFAULT_CARD_TEMPLATES));
+		assert.notStrictEqual(typeof result, "string", String(result));
+	});
+
+	test("one design or a list; problems name the design", () => {
+		assert.strictEqual(
+			(parseCardTemplates(design("a")) as CardTemplate[]).length,
+			1,
+		);
+		assert.include(
+			parseCardTemplates([
+				design("a"),
+				{ ...design("b"), width: -1 },
+			]) as string,
+			`"b"`,
+		);
+		assert.include(
+			parseCardTemplates([design("a"), design("a")]) as string,
+			"id",
+		);
+		assert.include(
+			parseCardTemplates({
+				...design("a"),
+				seasons: { from: "1990" },
+			}) as string,
+			"seasons",
+		);
+	});
+
+	test("used for the seasons they name", () => {
+		const imported = [
+			design("old", { to: 1988 }),
+			design("now", { from: 2019 }),
+		];
+		assert.strictEqual(importedForSeason(imported, 1980, 1)?.id, "old");
+		assert.strictEqual(importedForSeason(imported, 2000, 1), undefined);
+		assert.strictEqual(importedForSeason(imported, 2020, 1)?.id, "now");
+	});
+
+	test("where several fit, the pick is the same every time", () => {
+		const imported = [design("a"), design("b"), design("c")];
+		const picks = new Set<string>();
+		for (let pid = 0; pid < 50; pid++) {
+			const pick = importedForSeason(imported, 2000, pid)!.id;
+			assert.strictEqual(importedForSeason(imported, 2000, pid)!.id, pick);
+			picks.add(pick);
+		}
+		assert.strictEqual(picks.size, 3);
+	});
+});

@@ -14,6 +14,7 @@ export default defineView({
 			const realPlayerPhotos: unknown =
 				await attributesStore.get("realPlayerPhotos");
 			const realTeamInfo: unknown = await attributesStore.get("realTeamInfo");
+			const cardTemplates: unknown = await attributesStore.get("cardTemplates");
 			// (The national networks and trophy it listed, back beside its
 			// teams.)
 			const realNational: unknown = await attributesStore.get("realNational");
@@ -38,6 +39,11 @@ export default defineView({
 								null,
 								2,
 							),
+				cardTemplates:
+					cardTemplates === undefined
+						? ""
+						: JSON.stringify(cardTemplates, null, 2),
+				tradingCards: options.tradingCards !== false,
 				units: options.units,
 				fullNames: !!options.fullNames,
 				phaseChangeRedirects: options.phaseChangeRedirects,

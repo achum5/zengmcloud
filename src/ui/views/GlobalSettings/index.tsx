@@ -31,6 +31,7 @@ import {
 	setTeamDay,
 	teamDayHere,
 } from "../LiveGame/court3d/teamDay/setting.ts";
+import { reloadCardTemplates } from "../../util/cardTemplates.ts";
 
 const GlobalSettings = (props: View<"globalSettings">) => {
 	const [state, setState] = useState(() => {
@@ -69,6 +70,8 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			gameSound: soundHere() ? "show" : ("hide" as const),
 			teamDay: teamDayHere() ? "show" : ("hide" as const),
 			phaseChangeRedirects: props.phaseChangeRedirects,
+			cardTemplates: props.cardTemplates,
+			tradingCards: props.tradingCards ? "show" : ("hide" as const),
 			realPlayerPhotos: props.realPlayerPhotos,
 			realTeamInfo: props.realTeamInfo,
 			recapAIProvider: props.recapAIProvider,
@@ -99,7 +102,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		};
 
 	const handleLoad = (
-		name: "realTeamInfo" | "realPlayerPhotos",
+		name: "realTeamInfo" | "realPlayerPhotos" | "cardTemplates",
 		json: string,
 	) => {
 		setState((state2) => ({
@@ -145,6 +148,8 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			await toWorker("main", "updateOptions", {
 				fullNames: state.fullNames === "always",
 				phaseChangeRedirects: state.phaseChangeRedirects,
+				cardTemplates: state.cardTemplates,
+				tradingCards: state.tradingCards === "show",
 				realPlayerPhotos: state.realPlayerPhotos,
 				realTeamInfo: state.realTeamInfo,
 				recapAIProvider: state.recapAIProvider,
@@ -154,6 +159,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				ownGameSimCutoffSeconds: Number(state.ownGameSimCutoffSeconds),
 				units,
 			});
+			reloadCardTemplates();
 			showNotification({
 				type: "success",
 				text: "Settings successfully updated.",
@@ -212,6 +218,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							| "possessionSim"
 							| "frameRate"
 							| "gameSound"
+							| "tradingCards"
 					]
 				}
 			>
@@ -383,6 +390,58 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							"Players per prompt for player recaps - lower it if replies come back cut off",
 					})}
 				</div>
+
+				{__SPORT === "basketball" ? (
+					<>
+						<h2>Trading Cards</h2>
+						<div className="row">
+							{showHide("tradingCards", "Trading Cards", undefined, [
+								"On",
+								"Off",
+							])}
+							<div className="col-sm-9 col-12 mb-3">
+								<label
+									className="form-label"
+									htmlFor="options-cardTemplates"
+									title="One design or a list, used for the seasons each names (the defaults cover the rest), on this device"
+								>
+									Card Designs
+								</label>
+								<input
+									type="file"
+									accept=".json,application/json"
+									aria-label="Load card designs file"
+									className="form-control mb-2"
+									onChange={async (event) => {
+										const file = event.target.files?.[0];
+										if (!file) {
+											return;
+										}
+										try {
+											const json = JSON.parse(await file.text());
+											handleLoad(
+												"cardTemplates",
+												JSON.stringify(json, null, 2),
+											);
+										} catch {
+											showNotification({
+												type: "error",
+												text: "That file is not valid JSON.",
+											});
+										}
+									}}
+								/>
+								<textarea
+									id="options-cardTemplates"
+									className="form-control font-monospace"
+									onChange={handleChange("cardTemplates")}
+									value={state.cardTemplates}
+									rows={6}
+								/>
+							</div>
+						</div>
+					</>
+				) : null}
 
 				<h2>Other</h2>
 				<div className="row">

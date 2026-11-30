@@ -12,6 +12,7 @@ import TopStuff from "./TopStuff.tsx";
 import { wrappedSalaryPayers } from "./SalaryPayers.tsx";
 import { PLAYER } from "../../../common/constants.ts";
 import HideableSection from "../../components/HideableSection.tsx";
+import { PlayerTradingCards } from "../../components/PlayerTradingCards.tsx";
 import { StatsTable } from "./StatsTable.tsx";
 import { usePlayerTeamStats } from "./usePlayerTeamStats.ts";
 import { highlightLeaderText, MaybeBold, SeasonLink } from "./common.tsx";
@@ -66,7 +67,13 @@ const Player2 = ({
 		challengeNoRatings,
 		season: currentSeason,
 		teamInfoCache,
-	} = useLocal(["challengeNoRatings", "season", "teamInfoCache"]);
+		tradingCards,
+	} = useLocal([
+		"challengeNoRatings",
+		"season",
+		"teamInfoCache",
+		"tradingCards",
+	]);
 	const showRatings = !challengeNoRatings || retired;
 
 	// What each paid season was worth against what it cost. Absent entirely
@@ -497,6 +504,16 @@ const Player2 = ({
 			) : null}
 
 			{__SPORT === "basketball" ? <Milestones pid={player.pid} /> : null}
+
+			{__SPORT === "basketball" && tradingCards ? (
+				<div className="row" style={{ marginBottom: "-1rem" }}>
+					<div className="col">
+						<HideableSection title="Cards">
+							<PlayerTradingCards pid={player.pid} />
+						</HideableSection>
+					</div>
+				</div>
+			) : null}
 		</>
 	);
 };

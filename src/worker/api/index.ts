@@ -444,6 +444,11 @@ import {
 } from "../core/awards/awardsByPlayer.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";
 import { getTeamInfoCache } from "../core/team/getTeamInfoCache.ts";
+import { getPlayerCards } from "../util/tradingCards.ts";
+import {
+	parseCardTemplates,
+	type CardTemplate,
+} from "../../common/cardTemplate.ts";
 import {
 	applyRealTeamInfoNow,
 	realTeamInfoListed,
@@ -2362,6 +2367,21 @@ const getBornLoc = async (pid: number) => {
 // relocate over time, and a player changes teams), falling back to their current
 // team, then their last real team (for retirees). Keyed by "pid:season" so the
 // same player can be cached differently per season; the UI caches per league.
+// Every trading card a player has, one per season he played (see
+// util/tradingCards.ts).
+const getPlayerTradingCards = async (pid: number) => getPlayerCards(pid);
+
+// Card designs imported in Global Settings (this device only).
+const getCardTemplates = async (): Promise<CardTemplate[]> => {
+	const attributesStore = (await idb.meta.transaction("attributes")).store;
+	const stored: unknown = await attributesStore.get("cardTemplates");
+	if (stored === undefined) {
+		return [];
+	}
+	const result = parseCardTemplates(stored);
+	return typeof result === "string" ? [] : result;
+};
+
 const getPlayerFaces = async (
 	items: { pid: number; season?: number }[],
 ): Promise<
@@ -4570,6 +4590,7 @@ const init = async (inputEnv: Env, conditions: Conditions) => {
 				units: options.units,
 				workerBusy: lock.isWorkerBusy(),
 				recapAIProvider: options.recapAIProvider ?? "claude",
+				tradingCards: options.tradingCards !== false,
 			},
 		],
 		conditions,
@@ -6428,10 +6449,31 @@ const updateMultiTeamMode = async (gameAttributes: {
 
 const updateOptions = async (
 	options: Options & {
+		cardTemplates: string;
 		realPlayerPhotos: string;
 		realTeamInfo: string;
 	},
 ) => {
+	let cardTemplates;
+	if (options.cardTemplates.trim() !== "") {
+		let parsedJson;
+		try {
+			parsedJson = JSON.parse(options.cardTemplates);
+		} catch {
+			throw new Error("Invalid JSON in card designs");
+		}
+		const result = parseCardTemplates(parsedJson);
+		if (typeof result === "string") {
+			// (Shown as HTML, and it can quote a design's own name.)
+			const escaped = result
+				.replaceAll("&", "&amp;")
+				.replaceAll("<", "&lt;")
+				.replaceAll(">", "&gt;");
+			throw new Error(`In card designs: ${escaped}`);
+		}
+		cardTemplates = result;
+	}
+
 	let realPlayerPhotos;
 	let realTeamInfo;
 	let realNational;
@@ -6530,9 +6572,11 @@ const updateOptions = async (
 					? num
 					: DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS;
 			})(),
+			tradingCards: options.tradingCards,
 		},
 		"options",
 	);
+	await attributesStore.put(cardTemplates, "cardTemplates");
 	await attributesStore.put(realPlayerPhotos, "realPlayerPhotos");
 	await attributesStore.put(realTeamInfo, "realTeamInfo");
 	await attributesStore.put(realNational, "realNational");
@@ -6542,6 +6586,7 @@ const updateOptions = async (
 			units: options.units,
 			fullNames: options.fullNames,
 			recapAIProvider: options.recapAIProvider ?? "claude",
+			tradingCards: options.tradingCards !== false,
 		},
 	]);
 	await toUI("realtimeUpdate", [["options"]]);
@@ -8955,6 +9000,8 @@ const api = {
 		getAutoSimSafety: getSimSafety,
 		getBornLoc,
 		getPlayerFaces,
+		getPlayerTradingCards,
+		getCardTemplates,
 		getDefaultInjuries,
 		getDefaultNewLeagueSettings,
 		getDefaultTragicDeaths,

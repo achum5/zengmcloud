@@ -224,7 +224,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"hasLiveGameReplay",
 	// Reads fired by a play button or as a panel shows: the 3D press
 	// conference, draft-night scenes and clock, a replay's plays, player
-	// recaps, graphs, the player page's stat footers, cards' prompts. Turned
+	// recaps, graphs, the player page's stat footers and trading cards. Turned
 	// away mid-catch-up, the press conference's play button answered "Still
 	// catching up to the cloud" (2026-11-24).
 	"getPressConference",
@@ -238,6 +238,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"getPlayerSelectedStats",
 	"getPlayerTeamStats",
 	"getGoatBreakdown",
+	"getPlayerTradingCards",
+	"getCardTemplates",
 	// Read-only sync-checkpoint lookup for league exports.
 	"getSyncCheckpoint",
 	// Trivia games: pure reads that generate a puzzle/round from league

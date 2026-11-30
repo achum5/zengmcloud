@@ -1668,6 +1668,9 @@ export type Options = {
 	ownGameSimCutoffSeconds?: number;
 	recapMaxPlayers?: number;
 	recapMaxDays?: number;
+	// Trading cards on player pages and the Trading Cards page. Off only when
+	// set to false.
+	tradingCards?: boolean;
 	units?: "metric" | "us";
 };
 
@@ -1860,6 +1863,7 @@ export type LocalStateUI = {
 		teams: [LocalStateUIGameTeam, LocalStateUIGameTeam];
 	}[];
 	fullNames: boolean;
+	tradingCards: boolean;
 	// Everything the bottom ticker shows, built league-wide in the worker: every
 	// score from the day, the rest of today's slate with its spread, the day's
 	// best performances, the award races, and the news. NOT derived from `games`
