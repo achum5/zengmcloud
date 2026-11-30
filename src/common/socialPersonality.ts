@@ -198,7 +198,7 @@ export const BUILT_IN_ARCHETYPES: SocialArchetype[] = [
 			postiness: 1,
 			replyiness: 0,
 			quotiness: 0,
-			catchphrases: ["Sources tell me", "ESPN Sources:"],
+			catchphrases: ["Sources tell me", "League sources:"],
 		},
 	},
 	{

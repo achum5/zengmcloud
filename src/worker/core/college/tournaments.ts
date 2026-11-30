@@ -279,7 +279,7 @@ export const collegeStartNit = async (
 		logEvent(
 			{
 				type: "madePlayoffs",
-				text: `You made the NIT.`,
+				text: `You made the invitational.`,
 				showNotification: true,
 				tids: [g.get("userTid")],
 				score: 0,
@@ -324,7 +324,7 @@ export const collegeNitDay = async (
 					"roster",
 					`${t.abbrev}_${t.tid}`,
 					season,
-				])}">${t.region} ${t.name}</a> won the NIT.`,
+				])}">${t.region} ${t.name}</a> won the invitational.`,
 				showNotification: t.tid === g.get("userTid"),
 				tids: [t.tid],
 				score: 10,

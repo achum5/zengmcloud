@@ -38,7 +38,7 @@ const newPhasePlayoffs = async (
 					}</a> made the <a href="${helpers.leagueUrl([
 						"playoffs",
 						g.get("season"),
-					])}">${g.get("college") ? "NCAA tournament" : type}</a>.`,
+					])}">${g.get("college") ? "national tournament" : type}</a>.`,
 					showNotification: tid === g.get("userTid"),
 					tids: [tid],
 					score: 0,

@@ -463,13 +463,14 @@ const formatCurrency = (
 	);
 };
 
-// The NCAA tournament's rounds, from the end: title game, Final Four, Elite
-// Eight, Sweet 16, then the opening rounds.
+// The national tournament's rounds, from the end: the title game, the
+// national semifinals, the regional finals and semifinals, then the opening
+// rounds. (Not the NCAA's own trademarked round names.)
 const COLLEGE_ROUNDS_FROM_END = [
 	"national championship",
-	"Final Four",
-	"Elite Eight",
-	"Sweet 16",
+	"national semifinals",
+	"regional finals",
+	"regional semifinals",
 	"second round",
 	"first round",
 ];
@@ -508,7 +509,7 @@ const roundsWonText = ({
 				return "made title game";
 			}
 			return playoffRoundsWon === 0
-				? "made NCAA tournament"
+				? "made national tournament"
 				: `made ${playoffRoundName(playoffRoundsWon, numPlayoffRounds, playoffsByConf)}`;
 		}
 
@@ -549,7 +550,7 @@ const roundsWonText = ({
 
 	return showMissedPlayoffs
 		? college
-			? "missed NCAA tournament"
+			? "missed national tournament"
 			: "missed playoffs"
 		: "";
 };

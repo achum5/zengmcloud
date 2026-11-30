@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 785,
+		date: "2026-11-30",
+		text: "The calendar league setting is now called Real Calendar. It works the same, and leagues that have it on keep it on. Rivals Week is now Rivalry Week. In college leagues, the tournament rounds have plain names (regional semifinals, regional finals, national semifinals), the second tournament is the Invitational, and Bracketology is now Projected Bracket.",
+	},
+	{
 		n: 784,
 		date: "2026-11-30",
 		text: "Draft night has a new stage, built from photos of the real one: a steel arch over it with lights in its underside, the round's pick board under it filling in name by name as picks are read, tall team panels on either side that show the pick's name once he's called, and green room tables in charcoal cloths with a gold ball on a clear block.",
@@ -229,7 +234,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 741,
 		date: "2026-11-30",
-		text: "Playoffs on the NBA calendar: when one game of a night is watched live (or simmed by itself) before the others, injured players on the teams still to play that night now keep the days they showed going in. Before, their days were recounted a day or two off, so a player could sit out (or play) against your Play Through Injuries setting even though the roster said otherwise.",
+		text: "Playoffs on the Real Calendar: when one game of a night is watched live (or simmed by itself) before the others, injured players on the teams still to play that night now keep the days they showed going in. Before, their days were recounted a day or two off, so a player could sit out (or play) against your Play Through Injuries setting even though the roster said otherwise.",
 	},
 	{
 		n: 740,
@@ -264,7 +269,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 734,
 		date: "2026-11-30",
-		text: 'Playoffs on the NBA calendar: the Daily Schedule\'s row of dates now shows every night left in the current round, not just the next one. Tap a later night to see its matchups; games that may not be needed say "If necessary". Game days on team calendars open those nights too.',
+		text: 'Playoffs on the Real Calendar: the Daily Schedule\'s row of dates now shows every night left in the current round, not just the next one. Tap a later night to see its matchups; games that may not be needed say "If necessary". Game days on team calendars open those nights too.',
 	},
 	{
 		n: 733,
@@ -339,7 +344,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 719,
 		date: "2026-11-29",
-		text: "NBA calendar: back to going from one night of games to the next. Dates with no games (Thanksgiving, Christmas Eve, the All-Star break, days off in the playoffs) are skipped again instead of being days of their own, and injuries still go down by every day in between, so the 23rd to the 25th takes two days off.",
+		text: "Real Calendar: back to going from one night of games to the next. Dates with no games (Thanksgiving, Christmas Eve, the All-Star break, days off in the playoffs) are skipped again instead of being days of their own, and injuries still go down by every day in between, so the 23rd to the 25th takes two days off.",
 	},
 	{
 		n: 718,
@@ -714,7 +719,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 644,
 		date: "2026-11-25",
-		text: "NBA Calendar: from next season, Rivals Week has real rivalry games. The league's biggest rivalries (recent playoff matchups, division rivals, nearby cities, good teams), and in shared leagues your teams against each other when they fit, move into that week and get its national TV games. Only dates change: every team keeps the same games, opponents and home games, and no team gets an extra back-to-back.",
+		text: "Real Calendar: from next season, Rivalry Week has real rivalry games. The league's biggest rivalries (recent playoff matchups, division rivals, nearby cities, good teams), and in shared leagues your teams against each other when they fit, move into that week and get its national TV games. Only dates change: every team keeps the same games, opponents and home games, and no team gets an extra back-to-back.",
 	},
 	{
 		n: 643,
@@ -740,7 +745,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 639,
 		date: "2026-11-25",
-		text: "NBA Calendar, Play Through Injuries: the betting line, the sportsbook and team strength now judge your hurt players by the days they'll have left on game day, the same way the game decides who plays. A player at 3 days today whose next game is two days away counts as 2 days, so a 2-day setting already includes him. Also, if you never moved the slider with the calendar on, it now always shows the same number of days. Before, it could move a day on its own.",
+		text: "Real Calendar, Play Through Injuries: the betting line, the sportsbook and team strength now judge your hurt players by the days they'll have left on game day, the same way the game decides who plays. A player at 3 days today whose next game is two days away counts as 2 days, so a 2-day setting already includes him. Also, if you never moved the slider with the calendar on, it now always shows the same number of days. Before, it could move a day on its own.",
 	},
 	{
 		n: 638,
@@ -750,7 +755,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 637,
 		date: "2026-11-25",
-		text: 'NBA Calendar: injuries now show how many games a player will miss next to his days out, like "9 days (5 games)", counted from his own team\'s schedule. It\'s in the injury tooltip, the Injuries page, his injury history, the game page and the injury news. "12+ games" means more may come (the playoffs, or a series going long). Also fixed: when the game skipped a date with no games, like Christmas Eve, injury days only went down by one. Now every day that passed counts.',
+		text: 'Real Calendar: injuries now show how many games a player will miss next to his days out, like "9 days (5 games)", counted from his own team\'s schedule. It\'s in the injury tooltip, the Injuries page, his injury history, the game page and the injury news. "12+ games" means more may come (the playoffs, or a series going long). Also fixed: when the game skipped a date with no games, like Christmas Eve, injury days only went down by one. Now every day that passed counts.',
 	},
 	{
 		n: 636,
@@ -835,7 +840,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 620,
 		date: "2026-11-25",
-		text: "NBA Calendar: your team's month calendar (dashboard, Schedule, team page) now looks like the scores bar. Each game shows vs or @ and the opponent's logo with the score under it, green for a win and red for a loss, with the national TV network at the top. Home games are no longer filled in your team's color, so they can't be mistaken for wins.",
+		text: "Real Calendar: your team's month calendar (dashboard, Schedule, team page) now looks like the scores bar. Each game shows vs or @ and the opponent's logo with the score under it, green for a win and red for a loss, with the national TV network at the top. Home games are no longer filled in your team's color, so they can't be mistaken for wins.",
 	},
 	{
 		n: 619,
@@ -915,7 +920,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 604,
 		date: "2026-11-25",
-		text: "On the NBA calendar, a game in the scores bar turns green when your team won it and red when it lost. Games that were on national TV show the network's logo in the top right corner, and the scores line up now that the arrow by the winner's score is gone.",
+		text: "On the Real Calendar, a game in the scores bar turns green when your team won it and red when it lost. Games that were on national TV show the network's logo in the top right corner, and the scores line up now that the arrow by the winner's score is gone.",
 	},
 	{
 		n: 603,
@@ -940,12 +945,12 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 599,
 		date: "2026-11-25",
-		text: "On the NBA calendar, the scores bar's games look like a TV score strip: the date and the W or L on top, then both teams on their own rows with logo and score, the winner marked. A game being played live shows the quarter and clock up top, and the next game shows the favorite's spread.",
+		text: "On the Real Calendar, the scores bar's games look like a TV score strip: the date and the W or L on top, then both teams on their own rows with logo and score, the winner marked. A game being played live shows the quarter and clock up top, and the next game shows the favorite's spread.",
 	},
 	{
 		n: 598,
 		date: "2026-11-25",
-		text: "In leagues on the NBA calendar, trades, signings and releases now say the day they happened: on Trade Summary, Transactions, the News Feed, player pages, Free Agents and the best and worst trades. Moves made before this update, and anything in the offseason, still show the season.",
+		text: "In leagues on the Real Calendar, trades, signings and releases now say the day they happened: on Trade Summary, Transactions, the News Feed, player pages, Free Agents and the best and worst trades. Moves made before this update, and anything in the offseason, still show the season.",
 	},
 	{
 		n: 597,
@@ -1075,7 +1080,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 572,
 		date: "2026-11-24",
-		text: "NBA calendar: the separate Calendar page is gone, since a team's Schedule page has the same month calendar. The menu and team pages no longer list it, and the dashboard's Full Calendar link and any old Calendar links now open Schedule.",
+		text: "Real Calendar: the separate Calendar page is gone, since a team's Schedule page has the same month calendar. The menu and team pages no longer list it, and the dashboard's Full Calendar link and any old Calendar links now open Schedule.",
 	},
 	{
 		n: 571,
@@ -1090,7 +1095,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 569,
 		date: "2026-11-24",
-		text: "The game-by-game strip on Schedule pages is now Game Results: green bars up for wins and red bars down for losses, as tall as the margin, with gray blocks for the games still to play. With the NBA Calendar on, every date gets a slot and the games are grouped by month. Hover a bar for the game, tap it for the box score.",
+		text: "The game-by-game strip on Schedule pages is now Game Results: green bars up for wins and red bars down for losses, as tall as the margin, with gray blocks for the games still to play. With the Real Calendar on, every date gets a slot and the games are grouped by month. Hover a bar for the game, tap it for the box score.",
 	},
 	{
 		n: 568,
@@ -1125,12 +1130,12 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 562,
 		date: "2026-11-24",
-		text: 'Game recaps read like a wire story now. They open with the home city ("DENVER — ") and end with Takeaways (one line on what the game means for each team, like a streak, a season high or where they sit in the standings), the Key moment, the Key stat, and Up next (who each team plays next, with the day of the week when the league uses the NBA calendar). On the Daily Schedule and every box score.',
+		text: 'Game recaps read like a wire story now. They open with the home city ("DENVER — ") and end with Takeaways (one line on what the game means for each team, like a streak, a season high or where they sit in the standings), the Key moment, the Key stat, and Up next (who each team plays next, with the day of the week when the league uses the Real Calendar). On the Daily Schedule and every box score.',
 	},
 	{
 		n: 561,
 		date: "2026-11-24",
-		text: "NBA calendar: every date is a day now. A date with no games anywhere, like Thanksgiving, Christmas Eve, the All-Star break or the days between playoff games, no longer gets skipped. One day takes you to it, it's today in the header and on the Daily Schedule, injuries and trade waits count down that day, and teams can make moves. It starts with each league's next season.",
+		text: "Real Calendar: every date is a day now. A date with no games anywhere, like Thanksgiving, Christmas Eve, the All-Star break or the days between playoff games, no longer gets skipped. One day takes you to it, it's today in the header and on the Daily Schedule, injuries and trade waits count down that day, and teams can make moves. It starts with each league's next season.",
 	},
 	{
 		n: 560,
@@ -1235,7 +1240,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 540,
 		date: "2026-11-24",
-		text: 'NBA calendar: the month calendar no longer labels back-to-backs with "B2B".',
+		text: 'Real Calendar: the month calendar no longer labels back-to-backs with "B2B".',
 	},
 	{
 		n: 539,
@@ -1265,7 +1270,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 534,
 		date: "2026-11-24",
-		text: "NBA calendar: the scores bar starts on opening night, even when your team was off that night.",
+		text: "Real Calendar: the scores bar starts on opening night, even when your team was off that night.",
 	},
 	{
 		n: 533,
@@ -1300,12 +1305,12 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 527,
 		date: "2026-11-24",
-		text: "NBA calendar: the scores bar at the top no longer gets its bottom row cut off when a scrollbar shows.",
+		text: "Real Calendar: the scores bar at the top no longer gets its bottom row cut off when a scrollbar shows.",
 	},
 	{
 		n: 526,
 		date: "2026-11-24",
-		text: "NBA calendar: on a team's calendar, every day now opens that day's Daily Schedule, not just the days the team plays.",
+		text: "Real Calendar: on a team's calendar, every day now opens that day's Daily Schedule, not just the days the team plays.",
 	},
 	{
 		n: 525,
@@ -1320,32 +1325,32 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 523,
 		date: "2026-11-24",
-		text: "NBA calendar: the defending champion now always opens the season at home on opening night. To fit it in, a couple of nearby games can trade nights, and nobody ends up with a tougher stretch than before.",
+		text: "Real Calendar: the defending champion now always opens the season at home on opening night. To fit it in, a couple of nearby games can trade nights, and nobody ends up with a tougher stretch than before.",
 	},
 	{
 		n: 522,
 		date: "2026-11-24",
-		text: "NBA calendar: checked across dozens of generated seasons. Opening night and Christmas matchups no longer add any three-in-threes, cross-country back-to-backs or extra travel to anyone's schedule, and the defending champion now hosts opening night far more often.",
+		text: "Real Calendar: checked across dozens of generated seasons. Opening night and Christmas matchups no longer add any three-in-threes, cross-country back-to-backs or extra travel to anyone's schedule, and the defending champion now hosts opening night far more often.",
 	},
 	{
 		n: 521,
 		date: "2026-11-24",
-		text: "Team page (refreshed look), Schedule section: on the NBA calendar it's now the team's month calendar, each game on its date, instead of numbered games.",
+		text: "Team page (refreshed look), Schedule section: on the Real Calendar it's now the team's month calendar, each game on its date, instead of numbered games.",
 	},
 	{
 		n: 520,
 		date: "2026-11-24",
-		text: "NBA calendar: the Play Through Injuries sliders now go a day at a time (1 day, 2 days, 3 days...). Performance is prorated by days left, so a player plays exactly as well as he would with the same time left in a league off the calendar.",
+		text: "Real Calendar: the Play Through Injuries sliders now go a day at a time (1 day, 2 days, 3 days...). Performance is prorated by days left, so a player plays exactly as well as he would with the same time left in a league off the calendar.",
 	},
 	{
 		n: 519,
 		date: "2026-11-24",
-		text: "NBA calendar: national TV now follows the NBA's real TV schedule. Tuesdays and Wednesdays are doubleheaders, Thursdays get games from mid-January, Fridays double up from January, and weekend games start in January and February. Every game on opening night and Christmas is national, MLK Day has four, and Rivals Week (the week after MLK Day) features division rivals. Starting next season, the champion hosts opening night, and the biggest matchups land on opening night and Christmas. The calendar marks all these nights.",
+		text: "Real Calendar: national TV now follows the NBA's real TV schedule. Tuesdays and Wednesdays are doubleheaders, Thursdays get games from mid-January, Fridays double up from January, and weekend games start in January and February. Every game on opening night and Christmas is national, MLK Day has four, and Rivalry Week (the week after MLK Day) features division rivals. Starting next season, the champion hosts opening night, and the biggest matchups land on opening night and Christmas. The calendar marks all these nights.",
 	},
 	{
 		n: 518,
 		date: "2026-11-24",
-		text: "NBA calendar month view: the arrows now sit on either side of the month, and the month itself is a menu to jump to any month of the season.",
+		text: "Real Calendar month view: the arrows now sit on either side of the month, and the month itself is a menu to jump to any month of the season.",
 	},
 	{
 		n: 517,
@@ -1355,7 +1360,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 516,
 		date: "2026-11-24",
-		text: "NBA calendar scores bar and month calendar: tap a game's team logo or abbreviation to open that team's roster (the rest of the box still opens the game). In the scores bar, off days are now slim columns, and scores no longer get cut off on phones.",
+		text: "Real Calendar scores bar and month calendar: tap a game's team logo or abbreviation to open that team's roster (the rest of the box still opens the game). In the scores bar, off days are now slim columns, and scores no longer get cut off on phones.",
 	},
 	{
 		n: 515,
@@ -1370,7 +1375,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 513,
 		date: "2026-11-24",
-		text: "NBA calendar scores bar: hovering or tapping a day keeps its color and no longer underlines everything, it just lights up a little.",
+		text: "Real Calendar scores bar: hovering or tapping a day keeps its color and no longer underlines everything, it just lights up a little.",
 	},
 	{
 		n: 512,
@@ -1395,7 +1400,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 508,
 		date: "2026-11-24",
-		text: "NBA calendar leagues: Pause Sim On Days has one-tap Dec 15, Jan 15 and Trade deadline, and a month and day picker for any other date.",
+		text: "Real Calendar leagues: Pause Sim On Days has one-tap Dec 15, Jan 15 and Trade deadline, and a month and day picker for any other date.",
 	},
 	{
 		n: 507,
@@ -1405,7 +1410,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 506,
 		date: "2026-11-24",
-		text: "NBA calendar leagues: Pause Sim On Days now takes dates, like Dec 15. Each one pauses the sim every season, before the first night with games on or after it.",
+		text: "Real Calendar leagues: Pause Sim On Days now takes dates, like Dec 15. Each one pauses the sim every season, before the first night with games on or after it.",
 	},
 	{
 		n: 505,
@@ -1415,12 +1420,12 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 504,
 		date: "2026-11-24",
-		text: "NBA calendar leagues: every re-signed player can't be traded until January 15, this summer's included. Free agents signed in the summer still open up December 15.",
+		text: "Real Calendar leagues: every re-signed player can't be traded until January 15, this summer's included. Free agents signed in the summer still open up December 15.",
 	},
 	{
 		n: 503,
 		date: "2026-11-24",
-		text: "NBA calendar: the trade deadline now falls when the NBA's does, on the Thursday about 10 days before the All-Star Game (early February). It starts with next season's schedule. A league with its own Trade Deadline setting keeps it.",
+		text: "Real Calendar: the trade deadline now falls when the NBA's does, on the Thursday about 10 days before the All-Star Game (early February). It starts with next season's schedule. A league with its own Trade Deadline setting keeps it.",
 	},
 	{
 		n: 502,
@@ -1430,7 +1435,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 501,
 		date: "2026-11-24",
-		text: "NBA calendar leagues: a player who signs now can't be traded until the NBA's real dates. That's December 15 for summer signings (it was 14 games, around mid-November), January 15 for every re-signing, and three months after signing for anyone signed in the preseason or during the season. This summer's signings move to those dates when the season starts. Classic leagues keep 14 games.",
+		text: "Real Calendar leagues: a player who signs now can't be traded until the NBA's real dates. That's December 15 for summer signings (it was 14 games, around mid-November), January 15 for every re-signing, and three months after signing for anyone signed in the preseason or during the season. This summer's signings move to those dates when the season starts. Classic leagues keep 14 games.",
 	},
 	{
 		n: 500,
@@ -1450,22 +1455,22 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 497,
 		date: "2026-11-23",
-		text: "NBA calendar month view: home games are a plain fill in your team's color (no stripe on top), and the small calendar on the dashboard now shows each game's score.",
+		text: "Real Calendar month view: home games are a plain fill in your team's color (no stripe on top), and the small calendar on the dashboard now shows each game's score.",
 	},
 	{
 		n: 496,
 		date: "2026-11-23",
-		text: "Daily Schedule's row of days (NBA calendar): swipe it to move a week at a time, or use the arrows on a computer. The night you're looking at is filled in, and tonight has a red dot.",
+		text: "Daily Schedule's row of days (Real Calendar): swipe it to move a week at a time, or use the arrows on a computer. The night you're looking at is filled in, and tonight has a red dot.",
 	},
 	{
 		n: 495,
 		date: "2026-11-23",
-		text: "NBA calendar month view, redesigned (Schedule, Calendar, dashboard): every night is a tile, home games filled in your team's colors, road games a plain card, each with the opponent's logo, the result and the score. National TV games still to come show the network, and the months are tabs with your record in each.",
+		text: "Real Calendar month view, redesigned (Schedule, Calendar, dashboard): every night is a tile, home games filled in your team's colors, road games a plain card, each with the opponent's logo, the result and the score. National TV games still to come show the network, and the months are tabs with your record in each.",
 	},
 	{
 		n: 494,
 		date: "2026-11-23",
-		text: "NBA calendar scores bar: it now works like the regular one. It opens on its right end with your next game, runs through that game instead of the days after it, and has the same yesterday and today buttons on the right, which stay put while you scroll back.",
+		text: "Real Calendar scores bar: it now works like the regular one. It opens on its right end with your next game, runs through that game instead of the days after it, and has the same yesterday and today buttons on the right, which stay put while you scroll back.",
 	},
 	{
 		n: 493,
@@ -1475,7 +1480,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 492,
 		date: "2026-11-23",
-		text: 'NBA calendar: injuries count in days. Players show "Out 19 days" (roster, Injuries page, box scores, news, injury history), going down by one every day, off days included, and they still miss as many games as they would without the calendar. Play Through Injuries and the wait before a newly signed player can be traded are in days too.',
+		text: 'Real Calendar: injuries count in days. Players show "Out 19 days" (roster, Injuries page, box scores, news, injury history), going down by one every day, off days included, and they still miss as many games as they would without the calendar. Play Through Injuries and the wait before a newly signed player can be traded are in days too.',
 	},
 	{
 		n: 491,
@@ -1515,7 +1520,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 484,
 		date: "2026-11-23",
-		text: "NBA calendar leagues: the date in the header is now a calendar page with the weekday on it (WED 12 NOV), next to the season and phase (2025-26, Regular season). Tap the calendar for the Daily Schedule, or the words for your roster (the bracket in the playoffs). In the scores bar, home games are filled in your team's color instead of black, and a game still to come is centered in its box.",
+		text: "Real Calendar leagues: the date in the header is now a calendar page with the weekday on it (WED 12 NOV), next to the season and phase (2025-26, Regular season). Tap the calendar for the Daily Schedule, or the words for your roster (the bracket in the playoffs). In the scores bar, home games are filled in your team's color instead of black, and a game still to come is centered in its box.",
 	},
 	{
 		n: 483,
@@ -1540,7 +1545,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 479,
 		date: "2026-11-23",
-		text: "NBA calendar leagues: the League Feed, profiles and quoted posts now show the date (Tue, Nov 11) instead of a day number, and so do the sim's pause stops: the ready-up says Play Jan 15 and auto play says it stopped after Jan 15.",
+		text: "Real Calendar leagues: the League Feed, profiles and quoted posts now show the date (Tue, Nov 11) instead of a day number, and so do the sim's pause stops: the ready-up says Play Jan 15 and auto play says it stopped after Jan 15.",
 	},
 	{
 		n: 478,
@@ -1560,12 +1565,12 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 475,
 		date: "2026-11-23",
-		text: "Phone notifications now say which day they're about: the first line under the headline is the date (Wed, Nov 12), or Nov 14–20 for a week. Leagues without the NBA calendar show the day number (Day 34).",
+		text: "Phone notifications now say which day they're about: the first line under the headline is the date (Wed, Nov 12), or Nov 14–20 for a week. Leagues without the Real Calendar show the day number (Day 34).",
 	},
 	{
 		n: 474,
 		date: "2026-11-23",
-		text: "NBA calendar leagues: the scores bar is now your team's calendar in one row. Every day has a box, off days too, with its weekday and date on top (SAT 11/15). A game day shows the opponent (@ on the road) and a green W or red L with the score, home days are filled black like on the team calendar, and today is outlined in red. Arrows page through it on a computer, and All scores at the end opens the Daily Schedule.",
+		text: "Real Calendar leagues: the scores bar is now your team's calendar in one row. Every day has a box, off days too, with its weekday and date on top (SAT 11/15). A game day shows the opponent (@ on the road) and a green W or red L with the score, home days are filled black like on the team calendar, and today is outlined in red. Arrows page through it on a computer, and All scores at the end opens the Daily Schedule.",
 	},
 	{
 		n: 473,
@@ -1590,7 +1595,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 469,
 		date: "2026-11-23",
-		text: "National games: the box on the Daily Schedule and the team schedule now shows the network's logo in its own colors next to the teams, instead of the black tab (the scores bar and the dashboard too). National score bugs show the game's real night with the NBA calendar on, and leave the night out with it off.",
+		text: "National games: the box on the Daily Schedule and the team schedule now shows the network's logo in its own colors next to the teams, instead of the black tab (the scores bar and the dashboard too). National score bugs show the game's real night with the Real Calendar on, and leave the night out with it off.",
 	},
 	{
 		n: 468,
@@ -1605,7 +1610,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 466,
 		date: "2026-11-23",
-		text: 'NBA calendar leagues: the playoffs now run on the NBA\'s real schedule. The play-in is Tuesday, Wednesday and Friday, round 1 opens with four series on Saturday and four on Sunday, series play every two or three nights with no back-to-backs, the conference finals alternate nights, and the Finals start on a Thursday. Every game of a series shows on the calendar and in the scores bar once the matchup is set, with "if necessary" on the games that may not be played. One day sims one night, and injuries heal at the same pace as in a classic league.',
+		text: 'Real Calendar leagues: the playoffs now run on the NBA\'s real schedule. The play-in is Tuesday, Wednesday and Friday, round 1 opens with four series on Saturday and four on Sunday, series play every two or three nights with no back-to-backs, the conference finals alternate nights, and the Finals start on a Thursday. Every game of a series shows on the calendar and in the scores bar once the matchup is set, with "if necessary" on the games that may not be played. One day sims one night, and injuries heal at the same pace as in a classic league.',
 	},
 	{
 		n: 465,
@@ -1620,12 +1625,12 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 463,
 		date: "2026-11-23",
-		text: "NBA calendar leagues: the team calendar has a new look, like a team's own schedule page. Home nights are filled in black, each game has the opponent's logo and name, and played games show a green W or red L with the score (tap a game for its box score). Today is outlined in red.",
+		text: "Real Calendar leagues: the team calendar has a new look, like a team's own schedule page. Home nights are filled in black, each game has the opponent's logo and name, and played games show a green W or red L with the score (tap a game for its box score). Today is outlined in red.",
 	},
 	{
 		n: 462,
 		date: "2026-11-23",
-		text: "NBA calendar leagues: the smart CPU GMs' last days of trading before the deadline now cover the same stretch of games, and meet as often, as in a classic league (they had about half as many).",
+		text: "Real Calendar leagues: the smart CPU GMs' last days of trading before the deadline now cover the same stretch of games, and meet as often, as in a classic league (they had about half as many).",
 	},
 	{
 		n: 461,
@@ -1640,7 +1645,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 459,
 		date: "2026-11-23",
-		text: "NBA calendar leagues: injuries, trade cooldowns and CPU trades and signings now run at exactly the same pace per game as classic BBGM, so a calendar season is no harder or easier. The month calendar is now on Daily Schedule, your Schedule page and the dashboard, and the scores bar goes night by night: the season so far, today and the next 5 nights, each with its weekday and date.",
+		text: "Real Calendar leagues: injuries, trade cooldowns and CPU trades and signings now run at exactly the same pace per game as classic BBGM, so a calendar season is no harder or easier. The month calendar is now on Daily Schedule, your Schedule page and the dashboard, and the scores bar goes night by night: the season so far, today and the next 5 nights, each with its weekday and date.",
 	},
 	{
 		n: 458,
@@ -1695,7 +1700,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 448,
 		date: "2026-11-23",
-		text: "Leagues on the NBA Calendar now show today's date at the top of every page, with the year and the real day of the week (Wed, Nov 12, 2025), and the season named the NBA way (2025-26). Tap it for the new Calendar page: a month at a time for any team, with home games shaded, results, back-to-backs, playoff games, the trade deadline and the All-Star Game, or how many games are on each night across the league.",
+		text: "Leagues on the Real Calendar now show today's date at the top of every page, with the year and the real day of the week (Wed, Nov 12, 2025), and the season named the NBA way (2025-26). Tap it for the new Calendar page: a month at a time for any team, with home games shaded, results, back-to-backs, playoff games, the trade deadline and the All-Star Game, or how many games are on each night across the league.",
 	},
 	{
 		n: 447,
@@ -1710,22 +1715,22 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 445,
 		date: "2026-11-23",
-		text: "NBA Calendar schedules are now built the way the NBA builds them, for leagues that don't play a real NBA season: road trips loop through nearby cities (about as many miles as NBA teams really fly), no back-to-backs across the country, a few two-game series in the same arena, long road trips for teams whose arena is booked, and no games on Election Day or the night of the NCAA final. The All-Star break now runs Friday to Wednesday.",
+		text: "Real Calendar schedules are now built the way the NBA builds them, for leagues that don't play a real NBA season: road trips loop through nearby cities (about as many miles as NBA teams really fly), no back-to-backs across the country, a few two-game series in the same arena, long road trips for teams whose arena is booked, and no games on Election Day or the night of the NCAA final. The All-Star break now runs Friday to Wednesday.",
 	},
 	{
 		n: 444,
 		date: "2026-11-23",
-		text: "CPU teams in leagues on the NBA Calendar now look for trades on every one of the last five nights before the trade deadline. Before, they skipped about half of those nights.",
+		text: "CPU teams in leagues on the Real Calendar now look for trades on every one of the last five nights before the trade deadline. Before, they skipped about half of those nights.",
 	},
 	{
 		n: 443,
 		date: "2026-11-23",
-		text: "Every team now has a place on the map, for NBA Calendar travel: about 750 cities worldwide, so most regions are found on their own. A team with a made-up region can be given a Home city in Manage Teams.",
+		text: "Every team now has a place on the map, for Real Calendar travel: about 750 cities worldwide, so most regions are found on their own. A team with a made-up region can be given a Home city in Manage Teams.",
 	},
 	{
 		n: 442,
 		date: "2026-11-23",
-		text: "3D game: some of the league's high-flyers now finish an open-floor dunk with a 360, like NBA 2K's Athletic 360s - up off two feet, the ball tucked in at his chest as he spins all the way round in the air, then slammed down facing the rim. The rest still windmill it.",
+		text: "3D game: some of the league's high-flyers now finish an open-floor dunk with a 360 - up off two feet, the ball tucked in at his chest as he spins all the way round in the air, then slammed down facing the rim. The rest still windmill it.",
 	},
 	{
 		n: 441,
@@ -1750,13 +1755,13 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 437,
 		date: "2026-11-23",
-		text: "New league setting, NBA Calendar (off unless you turn it on): every game gets a real date, from late October to the Finals in June, with back-to-backs, road trips and Christmas games. NBA-shaped leagues play a real NBA schedule, other leagues get one built like it. Each sim day becomes one night (about 165 in a season), and injuries count games, not days. Turn it on in Settings, under Schedule; it starts with the next regular season.",
+		text: "New league setting, Real Calendar (off unless you turn it on): every game gets a real date, from late October to the Finals in June, with back-to-backs, road trips and Christmas games. NBA-shaped leagues play a real NBA schedule, other leagues get one built like it. Each sim day becomes one night (about 165 in a season), and injuries count games, not days. Turn it on in Settings, under Schedule; it starts with the next regular season.",
 	},
 	{
 		n: 436,
 		quiet: true,
 		date: "2026-11-23",
-		text: "Seasons now run on a real calendar: every game has a date, from late October to the Finals in June, with back-to-backs, road trips and Christmas games. NBA-shaped leagues play a real NBA schedule, other leagues get one built like it. Each sim day is now one night (about 165 in a season), and injuries count games, not days. Starts with the next regular season; NBA Calendar in Settings turns it off.",
+		text: "Seasons now run on a real calendar: every game has a date, from late October to the Finals in June, with back-to-backs, road trips and Christmas games. NBA-shaped leagues play a real NBA schedule, other leagues get one built like it. Each sim day is now one night (about 165 in a season), and injuries count games, not days. Starts with the next regular season; Real Calendar in Settings turns it off.",
 	},
 	{
 		n: 435,
@@ -1791,12 +1796,12 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 429,
 		date: "2026-11-22",
-		text: "3D game: players are back to the build they had before the NBA 2K proportions - the bigger head and sturdier arms and legs - with all the new moves kept.",
+		text: "3D game: players are back to the build they had before the new proportions - the bigger head and sturdier arms and legs - with all the new moves kept.",
 	},
 	{
 		n: 428,
 		date: "2026-11-22",
-		text: "3D game: shooters hold the guide hand up beside the shooting arm after the release, like NBA 2K's, instead of dropping it to the forehead - and a player walking the ball up under pressure is bent over it like a real dribbler.",
+		text: "3D game: shooters hold the guide hand up beside the shooting arm after the release instead of dropping it to the forehead - and a player walking the ball up under pressure is bent over it like a real dribbler.",
 	},
 	{
 		n: 427,
@@ -1812,7 +1817,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 425,
 		date: "2026-11-22",
 		quiet: true,
-		text: "3D game: players are built like real NBA players - measured off NBA 2K's player editor: a smaller head, longer legs and longer arms, shoulders up where a man's are. They run and step to fit their new legs, too: no more dropping into a backpedal or a defensive slide in a frame.",
+		text: "3D game: players are built like real pro players: a smaller head, longer legs and longer arms, shoulders up where a man's are. They run and step to fit their new legs, too: no more dropping into a backpedal or a defensive slide in a frame.",
 	},
 	{
 		n: 424,

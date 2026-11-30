@@ -3869,7 +3869,9 @@ export const applyVoice = ({
 			personality.catchphrases,
 			"voice:catchphrase",
 		);
-		out = `${phrase} ${out}`;
+		// The insider's preset said "ESPN Sources:" until change 785; accounts
+		// made before then still carry it in their league.
+		out = `${phrase === "ESPN Sources:" ? "League sources:" : phrase} ${out}`;
 	}
 
 	if (quirks.exclaims && positive === true && !quiet && rng() < 0.6) {

@@ -970,7 +970,7 @@ export const settings: Setting[] = (
 			godModeRequired: "always",
 			type: "bool",
 			description:
-				"Generate draft classes whose skills are spread out and paired like real NBA players'. Replaces Specialized Draft Prospects when both are on.",
+				"Generate draft classes whose skills are spread out and paired like real pro players'. Replaces Specialized Draft Prospects when both are on.",
 		},
 		{
 			category: "Draft",
@@ -1410,7 +1410,7 @@ export const settings: Setting[] = (
 						another entry rather than a special case.
 					</p>
 					<p>
-						On the NBA Calendar you pick dates instead. Each one pauses every
+						On the Real Calendar you pick dates instead. Each one pauses every
 						season, before the first night with games on or after it.
 					</p>
 					<p>
@@ -2064,7 +2064,7 @@ export const settings: Setting[] = (
 		{
 			category: "Schedule",
 			key: "nbaCalendar",
-			name: "NBA Calendar",
+			name: "Real Calendar",
 			type: "bool",
 			description:
 				"Games on real dates, one night per sim day. Starts with the next regular season.",

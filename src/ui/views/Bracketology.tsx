@@ -24,10 +24,10 @@ const TeamLink = ({
 );
 
 const Bracketology = (props: View<"bracketology">) => {
-	useTitleBar({ title: "Bracketology" });
+	useTitleBar({ title: "Projected Bracket" });
 
 	if (!props.college) {
-		return <p>Bracketology is only in college leagues.</p>;
+		return <p>Projected Bracket is only in college leagues.</p>;
 	}
 	if (props.seedLines.length === 0) {
 		return <p>Check back once the season starts.</p>;
@@ -43,7 +43,7 @@ const Bracketology = (props: View<"bracketology">) => {
 					"Projected field if the season ended today."
 				) : (
 					<a href={helpers.leagueUrl(["playoffs", season])}>
-						NCAA tournament bracket
+						National tournament bracket
 					</a>
 				)}
 			</p>
@@ -143,7 +143,7 @@ const Bracketology = (props: View<"bracketology">) => {
 
 			{props.nit ? (
 				<>
-					<h2 className="mt-4">NIT</h2>
+					<h2 className="mt-4">Invitational</h2>
 					{props.nit.champ !== undefined ? (
 						<p>
 							Champion:{" "}

@@ -130,7 +130,7 @@ const KEY_DATE_LABELS: Record<CalendarKeyDate["type"], [string, string]> = {
 	openingNight: ["Opening", "Opening Night"],
 	christmas: ["Christmas", "Christmas Day"],
 	mlkDay: ["MLK Day", "MLK Day"],
-	rivalsWeek: ["Rivals", "Rivals Week"],
+	rivalsWeek: ["Rivalry", "Rivalry Week"],
 };
 
 const KeyDateLabel = ({

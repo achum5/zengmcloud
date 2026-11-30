@@ -222,7 +222,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				college: true,
 				path: ["bracketology"],
-				text: "Bracketology",
+				text: "Projected Bracket",
 			},
 			{
 				type: "link",
