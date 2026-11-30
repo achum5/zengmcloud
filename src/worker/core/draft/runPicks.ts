@@ -20,7 +20,7 @@ import {
 	smartBrainOn,
 } from "../realisticFrontOffice/isOn.ts";
 import { smartDraftChoice } from "../smartCpu/draft.ts";
-import { draftPickLook } from "../smartCpu/market.ts";
+import { draftMoment, draftPickLook } from "../smartCpu/market.ts";
 import {
 	afterPick as realisticFrontOfficeAfterPick,
 	bestProspect as realisticFrontOfficeBestProspect,
@@ -199,9 +199,10 @@ const runPicks = async (
 					return;
 				}
 
-				// The smart CPU: the pick on the clock may be traded first, once, to
-				// a CPU team that gains more from it (smartCpu/market.ts
-				// draftPickLook) - then made by its new team.
+				// The smart CPU with Draft Trades on, once a pick: a market moment
+				// among the CPU teams, any deal (smartCpu/market.ts draftMoment),
+				// then the pick on the clock shopped to a CPU team that gains more
+				// from it (draftPickLook) - made by whoever holds it after.
 				if (
 					smartBrainOn() &&
 					g.get("smartCpuDraftTrades") &&
@@ -210,7 +211,13 @@ const runPicks = async (
 				) {
 					looked.add(dp.dpid);
 					await holdRoomForAdvance();
-					if (await draftPickLook(dp)) {
+					const dealt = (await draftMoment()).length > 0;
+					// A deal may have moved the pick on the clock.
+					const now = dealt ? (await getOrder())[0] : dp;
+					if (
+						(now && now.dpid === dp.dpid && (await draftPickLook(now))) ||
+						dealt
+					) {
 						draftPicks = await getOrder();
 						return autoSelectPlayer();
 					}

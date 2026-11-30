@@ -1122,12 +1122,16 @@ export const smartTradeDay = async () => {
 // right after it: in League 12 played on six seasons twice (2026-11-20) each
 // made one or two deals in all, while each moment held the phase change for a
 // minute - more on a phone - with the deals open then made a phase later.
+// With Draft Trades on (smartCpuDraftTrades), the draft too, as it opens and
+// before each pick (draftMoment).
 const WINDOW_PHASES: readonly number[] = [
 	PHASE.RESIGN_PLAYERS,
 	PHASE.PRESEASON,
 ];
 
-export const smartWindowPhase = () => WINDOW_PHASES.includes(g.get("phase"));
+export const smartWindowPhase = () =>
+	WINDOW_PHASES.includes(g.get("phase")) ||
+	(g.get("phase") === PHASE.DRAFT && !!g.get("smartCpuDraftTrades"));
 
 export const smartTradeWindow = async () => {
 	if (!smartWindowPhase() || !smartDecidesHere()) {
@@ -1149,10 +1153,26 @@ export const smartTradeOnDemand = async () => {
 	return marketMoment();
 };
 
+// THE DRAFT, BETWEEN PICKS (owner, 2026-11-30: "i want any of the 30 teams
+// to do any kind of trades at every pick simmed. on flip from lotto to draft
+// phase as well it should run"). With Draft Trades on, a market moment -
+// every CPU team, any deal - before each pick the sim makes, as well as as the
+// draft opens (smartWindowPhase).
+export const draftMoment = async () => {
+	if (
+		!g.get("smartCpuDraftTrades") ||
+		g.get("phase") !== PHASE.DRAFT ||
+		!smartDecidesHere()
+	) {
+		return [];
+	}
+	return marketMoment();
+};
+
 // THE DRAFT, ON THE CLOCK (owner, 2026-11-30: "realistic trades during
-// draft"; a league setting under Smart CPU, smartCpuDraftTrades, off until
-// he is confident in it). Before a CPU team makes its pick, the pick is shopped as a player
-// is at a moment: to every CPU team whose want for it - the prospect it would
+// draft"; a league setting under Smart CPU, smartCpuDraftTrades, off until he
+// is confident in it). Before a CPU team makes its pick, the pick is shopped
+// as a player is at a moment: to every CPU team whose want for it - the prospect it would
 // take there (smartCpu/draft.ts readTheClock: every team reads the prospects
 // exactly, and they differ by what each needs) - is more than the team on the
 // clock needs for it, for each one's best real offer (a later pick and more to

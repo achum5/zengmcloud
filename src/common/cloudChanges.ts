@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 783,
+		date: "2026-11-30",
+		text: "Smart CPU's Draft Trades switch (still off by default) now opens a full trade market as the draft starts and before every pick the sim makes: any CPU team can make any trade, players and picks, not just a deal for the pick on the clock. With it on, a draft takes several minutes longer.",
+	},
+	{
 		n: 782,
 		date: "2026-11-30",
 		text: "The Season in review button on Season Summary now sits at the bottom of the page.",

@@ -3466,3 +3466,30 @@ committed):
   values again as the board changes. Read over the best 10 on the board, 6%
   of teams' choices were the 10th; over 20 (as a team picks), 4% were 16th
   to 20th. Same two Dba deals either way.
+
+### Every pick, every team, any deal (2026-11-30)
+
+The owner: "i want any of the 30 teams to do any kind of trades at every pick
+simmed. on flip from lotto to draft phase as well it should run". With Draft
+Trades on, a whole market moment (every CPU team, any deal, as in season)
+meets as the draft opens (`smartWindowPhase`) and before each pick the sim
+makes (`market.ts` `draftMoment`, from `draft/runPicks.ts`), and then the
+pick on the clock is shopped as above. A deal in the moment that moves the
+pick on the clock is seen before it is shopped and made.
+
+| draft            | deals                                           | draft time on / off |
+| ---------------- | ----------------------------------------------- | ------------------- |
+| Dba 2025         | 5 (1 as it opened, 4 before picks 1, 2, 22, 23) | 12.5 / 2.3 min      |
+| arena 9177, 2026 | 0                                               | 9.5 / 1.8 min       |
+
+- All five Dba deals went to Detroit: Harrison Ingram (23, 47) from Denver
+  and Kendall Brown (22, 42) from New York and Jarace Walker (22, 42) from
+  Philadelphia for future seconds; Yang Hansen (#21, just drafted by
+  Memphis) for Detroit's 2027 first and Liam McNeeley (#20, just drafted by
+  Chicago) for its 2028 first. Detroit (14 signed for next season, as many as
+  most) was the keenest buyer of nearly everything that night, the pick on
+  the clock included.
+- A moment costs about 11 s on a test machine, most of it each team's best
+  offers for the players shopped; 61 of them were 11 of the Dba draft's 12.5
+  minutes.
+
