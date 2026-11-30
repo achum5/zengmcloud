@@ -5502,7 +5502,11 @@ export const evalPlayer = (
 					feet: st.feet!.map((f) =>
 						f.down || f.swing === undefined || f.air || !f.stride
 							? f
-							: { ...f, w: f.w * (1 - ownSwing(f.swing) * share), on: f.w },
+							: {
+									...f,
+									w: f.w * (1 - ownSwing(f.swing, f.swingMs) * share),
+									on: f.w,
+								},
 					) as [FootHere, FootHere],
 				};
 			}
@@ -5604,6 +5608,8 @@ export type FootHere = {
 	swing?: number;
 	land?: Swung;
 	lifted?: Swung;
+	// (How long it is up, all told - ms.)
+	swingMs?: number;
 	// (And whether it is a stride - see STRIDE_LEAST.)
 	stride?: boolean;
 	// (How much his legs go to his feet at all, as w is before a stride's
@@ -6027,10 +6033,20 @@ const STRIDE_UP = 0.12;
 // driven through) - its leg over to that from where it came up off the
 // floor, over so much of its swing, and back to where it comes down over
 // the last so much.
+// (Over SWING_EASE_MS at least, each way: a quick step's leg not thrown
+// from where it came up to its stride's picture in a frame or two - a snap
+// at the knee - when the two are far apart, as they are stepping round
+// in a quick turn.)
 const SWING_INTO = 0.3;
 const SWING_OUT_OF = 0.35;
-const ownSwing = (u: number): number =>
-	smooth01(u / SWING_INTO) * smooth01((1 - u) / SWING_OUT_OF);
+const SWING_EASE_MS = 120;
+const ownSwing = (u: number, ms = Infinity): number => {
+	const least = SWING_EASE_MS / Math.max(1, ms);
+	return (
+		smooth01(u / Math.max(SWING_INTO, least)) *
+		smooth01((1 - u) / Math.max(SWING_OUT_OF, least))
+	);
+};
 // (Only on a stride, though: a step on the way it points, at least so far
 // (feet) and no further off it than so much (radians) - his stride's picture
 // swings a leg out in front of his hips, and a step round or across with
@@ -6207,6 +6223,7 @@ const footOn = (
 		w: 1,
 		down: false,
 		swing: u,
+		swingMs: T,
 		land: { x: c.x + n.x - c1.x, y: c.y + n.y - c1.y, w: 1, t: n.t0 },
 		lifted: { x: c.x + s.x - c0.x, y: c.y + s.y - c0.y, w: 1, t: s.t1 },
 		stride,

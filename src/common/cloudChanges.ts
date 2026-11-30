@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 747,
+		date: "2026-11-30",
+		text: "3D game: fewer leg snaps. On quick steps, like a player turning sharply to run off, his knee and foot no longer jump into place in a frame or two as the leg swings through.",
+	},
+	{
 		n: 746,
 		date: "2026-11-30",
 		text: "3D game: a player's swinging leg now turns with him when he turns on the run, so his knee no longer knocks in across his other leg as it comes through, and his feet cross less.",
