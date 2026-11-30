@@ -1047,8 +1047,10 @@ const FT_WAVE_FROM = 400;
 const FT_WAVE_UP_MS = 300;
 const FT_WAVE_DOWN_MS = 600;
 const FT_WAVE_EVERY = 90;
-// (`clap`: sat, the home crowd's hands together just now - see clapAt.)
-type Stand = { up: number; wave: boolean; clap?: boolean };
+// (`clap`: sat, the home crowd's hands together just now - see clapAt.
+// `still`: those up, stood there with their arms down - some with their
+// hands on their heads - not up cheering.)
+type Stand = { up: number; wave: boolean; clap?: boolean; still?: boolean };
 export type Crowd = Stand & { ends?: [Stand | undefined, Stand | undefined] };
 const endsAt = (tl: CourtTimeline, t: number, now: number): Crowd["ends"] => {
 	const beat = beatAt(tl, t);
@@ -1117,7 +1119,9 @@ const buildingAt = (tl: CourtTimeline, t: number, now: number): Stand => {
 			// finish, it stays up a few seconds first, stunned and still (see
 			// STUNNED_MS).
 			const stood = onFeetAt(tl, t - e - 1) >= 1;
-			return { up: stood ? stillUp(e) : 0, wave: false };
+			return stood
+				? { up: stillUp(e), wave: false, still: true }
+				: { up: 0, wave: false };
 		}
 		const level =
 			e < HORN_UP_MS
@@ -1148,18 +1152,26 @@ const buildingAt = (tl: CourtTimeline, t: number, now: number): Stand => {
 	const since = stunnedAt(tl, t);
 	const stunned = since !== undefined;
 	const tense = tensionAt(tl, t);
+	const tip = openingTip(tl, t);
+	const wave =
+		roar > 0.3
+			? Math.sin(now / 130) > 0
+			: feet && !stunned && rise < 0.3 && Math.sin(now / 520) > 0.55;
+	// On its feet with nothing just now to put its arms up for - the last
+	// possessions between the arms going, the tip, a road basket at the
+	// death: stood there, arms down.
+	const still =
+		!wave && roar <= 0.3 && rise < 0.3 && (stunned || feet || tip > 0);
 	return {
 		up: Math.max(
 			roar,
 			rise,
 			feet ? FEET_UP : 0,
 			stunned ? stillUp(since) : 0,
-			openingTip(tl, t),
+			tip,
 		),
-		wave:
-			roar > 0.3
-				? Math.sin(now / 130) > 0
-				: feet && !stunned && rise < 0.3 && Math.sin(now / 520) > 0.55,
+		wave,
+		...(still ? { still: true } : {}),
 		...(!stunned && clapAt(tl, t, now, tense) ? { clap: true } : {}),
 	};
 };
@@ -2312,6 +2324,7 @@ export const dressFloor = (
 				const c = recentFx(tl, t, ["cheer"], 2200);
 				return c?.team !== undefined && (c.team === 1) === home;
 			},
+			(end) => !!standOf(end).still,
 		);
 	}
 	// The scorer's table, the people behind it hidden from the waist down,

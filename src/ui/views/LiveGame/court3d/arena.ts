@@ -453,6 +453,9 @@ export type Fan = {
 	// On his feet (see paintStands' `up`): how high his hands go (feet), and
 	// a towel in one of them.
 	arms?: { up: 1 | 2; reach: number; towel?: string };
+	// On his feet with his arms down - or his hands on his head (a road
+	// basket at the death: see the crowd's `still`).
+	stood?: "down" | "head";
 	// A fist up in the air, sat where he is.
 	fist?: boolean;
 	// Sat with his phone up in front of him, or a drink in his hand - or
@@ -465,11 +468,12 @@ export type Fan = {
 	tie?: string;
 	headset?: boolean;
 };
+const fanUp = (f: Fan) => f.arms !== undefined || f.stood !== undefined;
 const fanHeadY = (f: Fan, px: number) =>
-	f.yb - (f.arms ? 2 : 1.45) * px - 0.75 * px - (f.arms ? 0.55 * px : 0);
+	f.yb - (fanUp(f) ? 2 : 1.45) * px - 0.75 * px - (fanUp(f) ? 0.55 * px : 0);
 export const drawFan = (ctx: CanvasRenderingContext2D, f: Fan, px: number) => {
 	const { x, yb, bodyW, color, skin, pants } = f;
-	const standing = f.arms !== undefined;
+	const standing = fanUp(f);
 	const jersey = f.number !== undefined;
 	const bodyH = (standing ? 2 : 1.45) * px;
 	const lift = standing ? 0.55 * px : 0;
@@ -536,6 +540,25 @@ export const drawFan = (ctx: CanvasRenderingContext2D, f: Fan, px: number) => {
 	}
 	const sleeve = jersey ? skin : shade(color, -0.14);
 	ctx.lineCap = "round";
+	if (f.stood === "down") {
+		// Stood there, his arms down his sides.
+		for (const side of [-1, 1]) {
+			const ex = x + side * (sw + 0.04 * px);
+			const ey = top + 1.0 * px;
+			ctx.strokeStyle = sleeve;
+			ctx.lineWidth = 0.28 * px;
+			ctx.beginPath();
+			ctx.moveTo(x + side * (sw - 0.14 * px), top + 0.22 * px);
+			ctx.lineTo(ex, ey);
+			ctx.stroke();
+			ctx.strokeStyle = skin;
+			ctx.lineWidth = 0.22 * px;
+			ctx.beginPath();
+			ctx.moveTo(ex, ey);
+			ctx.lineTo(x + side * (sw - 0.04 * px), bottom + 0.05 * px);
+			ctx.stroke();
+		}
+	}
 	if (!standing) {
 		for (const side of [-1, 1]) {
 			const ex = x + side * (sw + 0.02 * px);
@@ -700,6 +723,32 @@ export const drawFan = (ctx: CanvasRenderingContext2D, f: Fan, px: number) => {
 		ctx.beginPath();
 		ctx.arc(sx + 0.2 * px, top - 1.2 * px, 0.2 * px, 0, Math.PI * 2);
 		ctx.fill();
+	}
+	if (f.stood === "head") {
+		// Both hands on his head, his elbows out.
+		for (const side of [-1, 1]) {
+			const sx = x + side * (sw - 0.14 * px);
+			const ex = x + side * (sw + 0.3 * px);
+			const ey = headY + 0.2 * px;
+			const hx = x + side * 0.22 * px;
+			const hy = headY - 0.28 * px;
+			ctx.strokeStyle = sleeve;
+			ctx.lineWidth = 0.3 * px;
+			ctx.beginPath();
+			ctx.moveTo(sx, top + 0.22 * px);
+			ctx.lineTo(ex, ey);
+			ctx.stroke();
+			ctx.strokeStyle = skin;
+			ctx.lineWidth = 0.24 * px;
+			ctx.beginPath();
+			ctx.moveTo(ex, ey);
+			ctx.lineTo(hx, hy);
+			ctx.stroke();
+			ctx.fillStyle = skin;
+			ctx.beginPath();
+			ctx.arc(hx, hy, 0.18 * px, 0, Math.PI * 2);
+			ctx.fill();
+		}
 	}
 };
 
@@ -1178,6 +1227,8 @@ export type Courtside = {
 	atlas: HTMLCanvasElement;
 	atlasUp: HTMLCanvasElement;
 	atlasWave: HTMLCanvasElement;
+	// On his feet, still: arms down (or hands on his head).
+	atlasStill: HTMLCanvasElement;
 	// Sat, his hands together at his chest - clapping.
 	atlasClap: HTMLCanvasElement;
 	cols: number;
@@ -1301,6 +1352,10 @@ export const courtsideFor = (
 	atlasClap.width = atlas.width;
 	atlasClap.height = atlas.height;
 	const clap = atlasClap.getContext("2d")!;
+	const atlasStill = document.createElement("canvas");
+	atlasStill.width = atlas.width;
+	atlasStill.height = atlas.height;
+	const still = atlasStill.getContext("2d")!;
 	const homes: boolean[] = [];
 	const rng = makeCourtRng(
 		`courtside|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
@@ -1409,6 +1464,7 @@ export const courtsideFor = (
 		for (const [g, a] of [
 			[up, arms],
 			[wave, 3 - arms],
+			[still, 0],
 		] as const) {
 			g.fillStyle = chair;
 			g.beginPath();
@@ -1442,11 +1498,15 @@ export const courtsideFor = (
 					...fan,
 					holding: undefined,
 					yb: floor - 2 * px,
-					arms: {
-						up: a as 1 | 2,
-						reach,
-						...(towel ? { towel: "#f4f4f2" } : {}),
-					},
+					...(a === 0
+						? { stood: i % 4 === 0 ? ("head" as const) : ("down" as const) }
+						: {
+								arms: {
+									up: a as 1 | 2,
+									reach,
+									...(towel ? { towel: "#f4f4f2" } : {}),
+								},
+							}),
 				},
 				px,
 			);
@@ -1476,6 +1536,7 @@ export const courtsideFor = (
 		atlas,
 		atlasUp,
 		atlasWave,
+		atlasStill,
 		atlasClap,
 		cols,
 		fans: at.map((p, cell) => ({
@@ -1613,6 +1674,8 @@ export const drawCourtside = (
 	now = 0,
 	// Sat clapping: the home fans, or the visitors' (a basket by their team).
 	clapping: (home: boolean) => boolean = () => false,
+	// Up and still, arms down (see the crowd's `still`).
+	still: (end: Side | undefined) => boolean = () => false,
 ) => {
 	const cw = Math.round(CS_CELL_W * CS_PX);
 	const ch = Math.round(CS_CELL_H * CS_PX);
@@ -1625,6 +1688,7 @@ export const drawCourtside = (
 		cell: number;
 		stood?: boolean;
 		waving?: boolean;
+		still?: boolean;
 		clapped?: boolean;
 		prop?: Courtside["props"][number];
 	}[] = [];
@@ -1647,6 +1711,7 @@ export const drawCourtside = (
 			cell: f.cell,
 			stood: f.rise < up(f.end) * (f.home ? 0.95 : 0.4),
 			waving: wave(f.end) && Math.floor(now / WAVE_MS + f.rise * 7) % 2 === 1,
+			still: still(f.end),
 			clapped:
 				clapping(f.home) && Math.floor(now / CLAP_MS + f.rise * 5) % 2 === 1,
 		});
@@ -1725,7 +1790,9 @@ export const drawCourtside = (
 			q.stood
 				? q.waving
 					? c.atlasWave
-					: c.atlasUp
+					: q.still
+						? c.atlasStill
+						: c.atlasUp
 				: q.clapped
 					? c.atlasClap
 					: c.atlas,

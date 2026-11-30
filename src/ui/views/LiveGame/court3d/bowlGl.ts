@@ -190,7 +190,7 @@ uniform float uBright;
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform float uTaken;
-// Each stands' crowd: how far up, waving, clapping.
+// Each stands' crowd: how far up, waving (1; -1: up and still), clapping.
 uniform vec3 uStand[3];
 uniform float uPool;
 uniform vec2 uGrid;
@@ -205,7 +205,7 @@ void main() {
 	vec3 st = uStand[flags & 3];
 	float pose = 0.0;
 	if (st.x * 65535.0 > aFan.z) {
-		pose = st.y > 0.5 ? 2.0 : 1.0;
+		pose = st.y > 0.5 ? 2.0 : st.y < -0.5 ? 4.0 : 1.0;
 	} else if (st.z > 0.5 && (flags & 4) != 0) {
 		pose = 3.0;
 	}
@@ -725,7 +725,12 @@ const cardFor = (bowl: Bowl): Card | undefined => {
 };
 export const bowlCardOk = (bowl: Bowl): boolean => cardFor(bowl) !== undefined;
 
-export type BowlStand = { up: number; wave: boolean; clap?: boolean };
+export type BowlStand = {
+	up: number;
+	wave: boolean;
+	clap?: boolean;
+	still?: boolean;
+};
 export type BowlLook = {
 	crowd: SeatedCrowd;
 	// The seats' own color (see ArenaSpec.stands).
@@ -932,7 +937,11 @@ const paint = (
 	gl.uniform1f(c.fans.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
 	gl.uniform3fv(
 		c.fans.u("uStand"),
-		look.stands.flatMap((s) => [s.up, s.wave ? 1 : 0, s.clap ? 1 : 0]),
+		look.stands.flatMap((s) => [
+			s.up,
+			s.wave ? 1 : s.still ? -1 : 0,
+			s.clap ? 1 : 0,
+		]),
 	);
 	gl.uniform1f(c.fans.u("uPool"), crowd.pool.n);
 	gl.uniform2f(c.fans.u("uGrid"), crowd.pool.cols, crowd.pool.rows);

@@ -178,6 +178,7 @@ test("a timeout into a run: up and roaring into it, then sat for it", () => {
 
 test("on its feet for the last possessions of a close one - not all of crunch time", () => {
 	let feet = 0;
+	let stood = 0;
 	let sat = 0;
 	for (const seed of SEEDS) {
 		const { tl } = game(seed);
@@ -186,9 +187,36 @@ test("on its feet for the last possessions of a close one - not all of crunch ti
 				continue;
 			}
 			feet += 1;
-			// (Only ever late in a close one.)
+			// (Only ever late in a close one - and up, stood there, its arms
+			// going now and then.)
 			assert.strictEqual(tensionAt(tl, t + 1), 1, seed);
 			assert.isAtLeast(crowdAt(tl, t + 50, 0).up, 0.9, seed);
+			// (A moment in it with nothing else going on.)
+			const end = tl.feet!.find(([u]) => u > t)?.[0] ?? tl.end;
+			for (let u = t + 50; u < end; u += 500) {
+				if (
+					crowdUp(tl, u) > 0 ||
+					shotRiseAt(tl, u) > 0 ||
+					timeoutRoarAt(tl, u) > 0 ||
+					tl.fx.some((f) => f.t <= u && u - f.t < 6000 && f.kind === "cheer") ||
+					tl.beats.some((b) => b.type === "gameOver" && b.actionStart <= u)
+				) {
+					continue;
+				}
+				const arms = [0, 400, 800, 1200, 1600, 2000, 2400, 2800].map((now) =>
+					crowdAt(tl, u, now),
+				);
+				assert.isTrue(
+					arms.some((x) => x.still),
+					`${seed} @${u}`,
+				);
+				assert.isTrue(
+					arms.some((x) => x.wave),
+					`${seed} @${u}`,
+				);
+				stood += 1;
+				break;
+			}
 		}
 		// Crunch time before then: sat through the play, when nothing is
 		// going on.
@@ -217,6 +245,7 @@ test("on its feet for the last possessions of a close one - not all of crunch ti
 		}
 	}
 	assert.isAtLeast(feet, 1);
+	assert.isAtLeast(stood, 1);
 	assert.isAtLeast(sat, 5);
 }, 240_000);
 
@@ -248,6 +277,7 @@ test("a road basket at the death: the building stays up, still", () => {
 				const at = `${seed} @${Math.round(c.t)}`;
 				assert.isAtLeast(x.up, 0.9, at);
 				assert.isFalse(x.wave, at);
+				assert.isTrue(x.still, at);
 				assert.isUndefined(x.clap, at);
 			}
 		}

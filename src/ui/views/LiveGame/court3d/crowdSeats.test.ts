@@ -49,6 +49,7 @@ test("the building at the final horn", () => {
 		} else if (onFeetAt(tl, over.actionStart - 1) >= 1) {
 			assert.isAtLeast(at(1000).up, 0.9, seed);
 			assert.isFalse(at(1000).wave, seed);
+			assert.isTrue(at(1000).still, seed);
 			assert.isAbove(at(4000).up, 0, seed);
 			assert.strictEqual(at(7000).up, 0, seed);
 		} else {

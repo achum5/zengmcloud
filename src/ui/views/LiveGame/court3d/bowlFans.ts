@@ -23,8 +23,9 @@ import { COURT_W } from "./geometry.ts";
 // a seat of the bowl, in the light there, and the seats empty that nobody
 // bought.
 //
-// Not a fan a seat painted: a few hundred of them, each painted four ways
-// (sat, up with his arms high, up waving, sat clapping) into one picture
+// Not a fan a seat painted: a few hundred of them, each painted five ways
+// (sat, up with his arms high, up waving, sat clapping, up and still - arms
+// down, or hands on his head) into one picture
 // (see FanPool), and each seat given one of them - who he is, how badly he
 // wants his seat (see takenAt), how soon he gets up.
 
@@ -35,8 +36,8 @@ export const FAN_CELL = { w: 5, h: 6.6, seat: 0.3, px: 10 } as const;
 // How many fans (a few times the faces there are to give them: see
 // crowdFaces).
 const POOL = 192;
-// The four ways each is painted, in this order down the picture.
-export const FAN_POSES = ["sat", "up", "wave", "clap"] as const;
+// The ways each is painted, in this order down the picture.
+export const FAN_POSES = ["sat", "up", "wave", "clap", "still"] as const;
 // The picture: this many fans across it.
 const COLS = 32;
 
@@ -194,6 +195,9 @@ export const paintFanPool = (looks: FanLook[]): FanPool => {
 				};
 			} else if (pose === "clap" && l.claps) {
 				fan.holding = "clap";
+			} else if (pose === "still") {
+				// (One in four with his hands on his head.)
+				fan.stood = i % 4 === 0 ? "head" : "down";
 			} else {
 				if (l.phone) {
 					fan.holding = "phone";
