@@ -11,6 +11,7 @@ import {
 	PLAYOFF_CLASSIC_DAYS_PER_DAY,
 } from "./calendarTicks.ts";
 import type { PlayThroughDays } from "../../../common/playThroughInjuriesFactor.ts";
+import { isOffDay } from "../../../common/specialGames.ts";
 
 // THE CLASSIC DAY COUNT of this season, for a calendar season to tick at the
 // classic pace (calendarTicks.ts). Stored with the league when the season's
@@ -31,15 +32,17 @@ export const countedThrough = () => {
 	return last?.season === g.get("season") ? last.date : undefined;
 };
 
-// This stretch's clock (calendarTicks.ts) and the last night played (or a
-// later day with no games, once counted), for projecting injuries forward
-// and for the days they have left. Undefined off the calendar.
+// This stretch's clock (calendarTicks.ts) and the last night played - all
+// of its games (or a later day with no games, once counted) - for projecting
+// injuries forward and for the days they have left. Undefined off the
+// calendar.
 export const getInjuryClock = async (phase: number = g.get("phase")) => {
 	const season = g.get("season");
 	const games = await idb.cache.games.getAll();
+	const schedule = await idb.cache.schedule.getAll();
 	const clock = calendarClock({
 		games,
-		schedule: await idb.cache.schedule.getAll(),
+		schedule,
 		season,
 		phase,
 		classicDays: storedClassicDays(),
@@ -47,11 +50,24 @@ export const getInjuryClock = async (phase: number = g.get("phase")) => {
 	if (!clock) {
 		return;
 	}
+	// A night still being played - one game watched live (or simmed on its
+	// own) before the rest of its slate - isn't over: its countdown runs with
+	// its last game (play.ts countDownDay), so until then the days left still
+	// count from the night before. Counted from it, every injury on the teams
+	// still to play that night read a day or two off - more or less than the
+	// game then held them to (a 14-day injury sat out on 16).
+	const stillOn = new Set<string>();
+	for (const row of schedule) {
+		if (row.date !== undefined && !isOffDay(row.homeTid, row.awayTid)) {
+			stillOn.add(row.date);
+		}
+	}
 	let lastNight: string | undefined;
 	for (const game of games) {
 		if (
 			game.season === season &&
 			game.date !== undefined &&
+			!stillOn.has(game.date) &&
 			(lastNight === undefined || game.date > lastNight)
 		) {
 			lastNight = game.date;

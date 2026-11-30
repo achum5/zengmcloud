@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 741,
+		date: "2026-11-30",
+		text: "Playoffs on the NBA calendar: when one game of a night is watched live (or simmed by itself) before the others, injured players on the teams still to play that night now keep the days they showed going in. Before, their days were recounted a day or two off, so a player could sit out (or play) against your Play Through Injuries setting even though the roster said otherwise.",
+	},
+	{
 		n: 740,
 		date: "2026-11-30",
 		text: "3D game: feet and legs hold together better in quick turns. A foot swinging past the other one goes round it instead of through it when a player spins on the spot, and a player who turns to back off steps back on feet pointing the way he faces instead of twisted round behind him.",
