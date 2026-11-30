@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 743,
+		date: "2026-11-30",
+		text: "3D game: legs look more natural when players turn. A player's knee no longer knocks in across him as his leg swings through after a turn, his feet stay on their own sides going round tight corners and turning back, and a player backpedalling comes down on his toes without his hips bobbing.",
+	},
+	{
 		n: 742,
 		date: "2026-11-30",
 		text: "Roster page: an injured player's badge is now yellow when he will play his team's next game, either back by then or playing through under your Play Through Injuries setting (the default for CPU teams). Red means he sits. Move the slider and the badges change with it.",

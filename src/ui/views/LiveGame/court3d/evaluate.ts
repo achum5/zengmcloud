@@ -9544,9 +9544,14 @@ const poseFor = (st: PlayerState): Pose => {
 		};
 	}
 	// And each foot down on his strides pointing where it came down - easing
-	// out of the last move, from where it pointed then.
-	const lk = st.lock;
-	const ff = fw > 0 ? f!.feet : undefined;
+	// out of the last move, from where it pointed then. (Not on steps of his
+	// own, planned: those point where his plan has them - see reachFeet - and
+	// a turn of a foot's own from the old strides' footfalls turns his knee
+	// round with it, about the line from his hip to his ankle: a foot that
+	// pointed in as it came up, his knee knocked in across him all through
+	// its swing.)
+	const lk = st.feet ? undefined : st.lock;
+	const ff = !st.feet && fw > 0 ? f!.feet : undefined;
 	if (lk || ff) {
 		const turnAt = (i: 0 | 1, on: number) =>
 			(lk?.[i] ?? 0) + ((ff?.[i] ?? 0) - (lk?.[i] ?? 0)) * on;

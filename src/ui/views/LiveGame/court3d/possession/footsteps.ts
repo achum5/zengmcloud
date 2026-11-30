@@ -159,6 +159,7 @@ const SLIDE_RATE = [2.4, 0.36, 5.5] as const;
 // And no further than this (feet off under him): what is left of a pull
 // harder than that he takes on more steps.
 const LEAN_SHARE = 0.55;
+const SIDE_KEEP = 0.4;
 const LEAN_MOST = 0.9;
 // And no further out from under him, as a foot comes down, than this (feet):
 // about half as far as his leg is long (a hard stop's plant - further, and
@@ -406,8 +407,24 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			ly *= most / l;
 		}
 		const r = rightAt(mid, mode);
-		const w = spreadOf(mid, mode) * (foot === 0 ? 1 : -1);
-		return within({ x: c.x + lx + r.x * w, y: c.y + ly + r.y * w }, t0);
+		const spread = spreadOf(mid, mode);
+		const w = spread * (foot === 0 ? 1 : -1);
+		// (His lean out to the side carries the foot on the inside of it in
+		// toward the other only so far - no nearer the line he goes along
+		// than SIDE_KEEP of how far out it goes: not across under him to the
+		// far side of his hips, leaning into a tight corner, his legs crossed.)
+		const lat = lx * r.x + ly * r.y;
+		const keep = SIDE_KEEP * spread;
+		const want =
+			foot === 0 ? Math.max(w + lat, keep) : Math.min(w + lat, -keep);
+		const by = want - w - lat;
+		return within(
+			{
+				x: c.x + lx + r.x * (w + by),
+				y: c.y + ly + r.y * (w + by),
+			},
+			t0,
+		);
 	};
 	// (No further out from under him as it comes down, at t0, than he
 	// reaches.)
@@ -864,7 +881,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					foot,
 					at,
 					steps[last[foot === 0 ? 1 : 0]]!,
-					r,
+					rightAt(land, mode),
 					(mode === "slide" ? SLIDE_LEAST : SIDE_LEAST) * scale,
 				);
 			}

@@ -14314,6 +14314,7 @@ const ROLL_REACH = 65;
 // (A foot just up off the floor still that far up over its toes, easing off
 // it over this share of its swing.)
 const LIFT_ROLL_OUT = 0.3;
+const LAND_ROLL_IN = 0.3;
 // (And let down toward a foot coming down before it lands, over the last
 // of its swing - this share of it: his weight dropping onto it as it
 // reaches for the floor, not all at once the moment it touches - and back
@@ -14471,15 +14472,24 @@ const reachFeet = (
 			place(o, w, p.f, p.s, p.lift, p.yaw, deg, p.air);
 		if (!p.down) {
 			const deg0 = rolls[i]!;
-			if (p.air || p.swing === undefined || p.swing >= LIFT_ROLL_OUT) {
+			if (
+				p.air ||
+				p.swing === undefined ||
+				(p.swing >= LIFT_ROLL_OUT && p.swing <= 1 - LAND_ROLL_IN)
+			) {
 				return spot(deg0);
 			}
 			// (Just up off the floor behind him, further back than his leg
 			// reaches: still up over its toes as it was down, easing off that
 			// as it swings on - not dropped flat off them in a frame, his
-			// ankle jumped back down and in to the end of his leg.)
+			// ankle jumped back down and in to the end of his leg. And coming
+			// down so, back behind him - backpedalling: up onto its toes as it
+			// reaches back for the floor, to land on them.)
 			const [, reach] = rolledUp(legs[i]!.root, 1, spot, deg0);
-			const x = p.swing / LIFT_ROLL_OUT;
+			const x =
+				p.swing < LIFT_ROLL_OUT
+					? p.swing / LIFT_ROLL_OUT
+					: (1 - p.swing) / LAND_ROLL_IN;
 			const deg = deg0 + (reach - deg0) * (1 - x * x * (3 - 2 * x));
 			rolls[i] = deg;
 			return spot(deg);
@@ -14516,11 +14526,20 @@ const reachFeet = (
 			return;
 		}
 		const o = l.end;
-		// (Coming down: where it will, flat on the floor.)
+		// (Coming down: where it will, flat on the floor - or, back behind
+		// him further than his leg reaches, up on its toes, as it will be
+		// once down: his hips not let down for it as it comes, only to come
+		// back up the moment it lands.)
 		const k = ease((p.swing - (1 - SINK_INTO)) / SINK_INTO);
 		if (p.land && k > 0) {
 			const w = Math.min(1, Math.max(0, p.land.w));
-			const E = place(o, w, p.land.f, p.land.s, 0, p.yaw, 0);
+			const { f, s } = p.land;
+			const [E] = rolledUp(
+				l.root,
+				w,
+				(deg) => place(o, w, f, s, 0, p.yaw, deg),
+				0,
+			);
 			sink = Math.max(sink, k * needOf(l, E, p.land.drop));
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
