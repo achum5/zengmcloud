@@ -13691,11 +13691,13 @@ const driveAt = (s: number): number =>
 // the foot kept low, its knee bent - past the first HEEL_FROM degrees - this
 // much less than the pictures' all through the swing (easing in and out
 // over its first and last HEEL_EDGE): two-fifths less jogging, a third less
-// running, a little less flat out. (Their ankles off the floor as film has
-// them, not kicked up to the knee behind them every step.)
+// running or pushing the ball up the floor, a little less flat out. (Their
+// ankles off the floor as film has them, not kicked up to the knee behind
+// them every step.)
 const HEEL_LOW: Partial<Record<GaitMode, number>> = {
 	jog: 0.4,
 	run: 0.35,
+	dribble: 0.35,
 	sprint: 0.15,
 };
 const HEEL_FROM = 20;
@@ -14664,6 +14666,21 @@ const reachFeet = (
 		l.mid = mix(was.mid, mid);
 		l.end = E;
 		l.tip = mix(was.tip, tip);
+		// (A foot swinging by low, its toes hanging no lower than they sit
+		// with it flat on the floor - turned up about his ankle, not dug down
+		// through the floor.)
+		const floor = Math.max(b.ankleR, b.ankleH * 0.45);
+		const t = l.tip;
+		if (!p.down && t.u < floor && E.u > floor) {
+			const vf = t.f - E.f;
+			const vs = t.s - E.s;
+			const vu = t.u - E.u;
+			const len = Math.hypot(vf, vs, vu);
+			const h = Math.hypot(vf, vs);
+			const nu = Math.max(-len, floor - E.u);
+			const k = h > 1e-6 ? Math.sqrt(Math.max(0, len * len - nu * nu)) / h : 0;
+			l.tip = v3(E.f + vf * k, E.s + vs * k, E.u + nu);
+		}
 	});
 	return sink;
 };

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 752,
+		date: "2026-11-30",
+		text: "3D game: ball handlers pushing the ball up the floor now keep their feet low through each stride like other runners, and a swinging foot's toes no longer dip down through the floor.",
+	},
+	{
 		n: 751,
 		date: "2026-11-30",
 		text: "3D game: players jogging and running up the floor now keep their feet low through each stride the way NBA players do, instead of kicking their heels up to their knees on every step.",
