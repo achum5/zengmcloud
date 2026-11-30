@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 764,
+		date: "2026-11-30",
+		text: "3D game: players' chins no longer disappear behind their necks. Seen from the broadcast camera above, the bottom of a player's face (chin, beard) was hidden behind his own neck and collar, most of all in a defensive stance. The whole face now shows, and a hand or the ball held up in front of it still goes over it.",
+	},
+	{
 		n: 763,
 		date: "2026-11-30",
 		text: "3D game: shooting off the dribble looks right again. The shooter now picks the ball up as he gathers and takes it up into his layup, jumper or dunk, instead of the ball bouncing on by itself while he goes up empty-handed.",

@@ -150,7 +150,15 @@ void main() {
 	if (o.a < 0.004) {
 		discard;
 	}
-	float z = mix(uZ.x, uZ.y, sqrt(max(0.0, 1.0 - dot(d, d))));
+	// (Below the middle of his face - his jaw, his chin - as near as the
+	// front of his face is that far across, round only side to side: not
+	// on round under him as far back as the middle of his head, behind his
+	// own neck and the top of his chest there, his chin hidden behind them
+	// - above all seen from above, leant on toward the camera. As the
+	// page draws him: his head over all of him but an arm, or the ball, in
+	// front of his face.)
+	float fr = d.y > 0.0 ? 1.0 - d.x * d.x : 1.0 - dot(d, d);
+	float z = mix(uZ.x, uZ.y, sqrt(max(0.0, fr)));
 	gl_FragDepth = z * 0.5 + 0.5;
 }`;
 
