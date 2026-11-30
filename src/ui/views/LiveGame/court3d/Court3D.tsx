@@ -26,7 +26,7 @@ import {
 } from "./arena.ts";
 import { scorersTableFor } from "./scorersTable.ts";
 import { GameSound } from "./sound/engine.ts";
-import { loadBank } from "./sound/bank.ts";
+import { loadBank, soundEraOf } from "./sound/bank.ts";
 import { keepSoundAwake, wakeSound } from "./sound/context.ts";
 import { useSound } from "./sound/setting.ts";
 import {
@@ -1669,7 +1669,7 @@ const Court3D = ({
 		});
 		sound.current = g;
 		let gone = false;
-		void loadBank(ctx).then((bank) => {
+		void loadBank(ctx, soundEraOf(season)).then((bank) => {
 			if (!gone) {
 				g.setBank(bank);
 			}

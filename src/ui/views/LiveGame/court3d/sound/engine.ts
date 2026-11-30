@@ -1,8 +1,10 @@
 import type { CourtTimeline } from "../director.ts";
+import { onFeetAt } from "../evaluate.ts";
+import { stunnedAt, timeoutRoarAt } from "../scene.ts";
 import type { Bank, BedLevel, Slot } from "./bank.ts";
 import { cuesOf, firstCueAt, squeaksIn, type Cue } from "./cues.ts";
 import { crowdOf, levelAt, type CrowdNight, type Reaction } from "./crowd.ts";
-import { MUSIC_KINDS, musicAt, type MusicLevels } from "./music.ts";
+import { MUSIC_KINDS, musicAt, riffsOf, type MusicLevels } from "./music.ts";
 
 // THE GAME'S SOUND, PLAYED: each sound on the floor and each roar of the
 // crowd put on the device's own sound clock just ahead of the picture (see
@@ -49,6 +51,7 @@ const MIX: Partial<Record<Slot, number>> = {
 	musicBreak: 0.45,
 	musicDead: 0.35,
 	musicDefense: 0.3,
+	organSting: 0.45,
 };
 // The road fans: a few of them, off in a corner.
 const ROAD_GAIN = 0.35;
@@ -58,6 +61,36 @@ const ROAD_PAN = 0.55;
 // far over.
 const PAN_FEET = 40;
 const PAN_MOST = 0.7;
+
+// THE BUILDING AS THE PICTURE HAS IT TOO (see scene.ts): roaring into a
+// timeout called against a run, up on its feet for the last possessions of
+// a close one - and stood there silent after a road basket then, for a few
+// seconds, before it comes back (sat down) or doesn't.
+const TIMEOUT_ROAR = 0.75;
+const ON_FEET = 0.12;
+const STUNNED_LEVEL = 0.1;
+const STUNNED_IN = 400;
+const STUNNED_MS = 3500;
+const STUNNED_BACK = 3000;
+export const crowdLevelAt = (
+	tl: CourtTimeline,
+	t: number,
+	night: CrowdNight,
+): number => {
+	if (tl.warmup) {
+		return 0.12;
+	}
+	let level = levelAt(tl, t, night) + ON_FEET * onFeetAt(tl, t);
+	level = Math.max(level, TIMEOUT_ROAR * timeoutRoarAt(tl, t));
+	const since = stunnedAt(tl, t);
+	if (since !== undefined && since >= STUNNED_IN) {
+		const e = since - STUNNED_IN;
+		const k =
+			e < STUNNED_MS ? 1 : Math.max(0, 1 - (e - STUNNED_MS) / STUNNED_BACK);
+		level = level * (1 - k) + Math.min(level, STUNNED_LEVEL) * k;
+	}
+	return Math.min(1, Math.max(0, level));
+};
 
 // The same take, pitch and level for the same moment every time it plays.
 const hash01 = (t: number, k: number) => {
@@ -115,6 +148,7 @@ export class GameSound {
 	private last = 0;
 	private cue = 0;
 	private reaction = 0;
+	private riff = 0;
 	private voices = 0;
 	private camX = 47;
 	private level = -1;
@@ -287,6 +321,25 @@ export class GameSound {
 				false,
 			);
 		}
+		// An old barn's organ: a riff into a long dead ball.
+		if (this.bank?.has("organSting")) {
+			const riffs = riffsOf(tl);
+			for (; this.riff < riffs.length && riffs[this.riff]! < to; this.riff++) {
+				const r = riffs[this.riff]!;
+				if (r < from || rate > ANY_MOST) {
+					continue;
+				}
+				this.play(
+					"organSting",
+					at(r),
+					MIX.organSting ?? 0.45,
+					0,
+					r + 0.25,
+					this.music,
+					false,
+				);
+			}
+		}
 	}
 
 	// Picked up again at t: nothing before it played.
@@ -304,6 +357,10 @@ export class GameSound {
 			}
 		}
 		this.reaction = lo;
+		this.riff = riffsOf(tl).findIndex((r) => r >= t);
+		if (this.riff < 0) {
+			this.riff = riffsOf(tl).length;
+		}
 		this.next = t;
 		this.last = t;
 	}
@@ -366,7 +423,7 @@ export class GameSound {
 			this.jumpTo(tl, t);
 		}
 		// The crowd and the music as the moment has them, whatever else.
-		this.crowdTo(tl.warmup ? 0.12 : levelAt(tl, t, this.night), now, true);
+		this.crowdTo(crowdLevelAt(tl, t, this.night), now, true);
 		this.musicTo(musicAt(tl, t), now, true);
 		if (!f.on || rate <= 0) {
 			this.out.gain.setTargetAtTime(f.on ? 1 : 0, now, 0.1);
@@ -409,11 +466,7 @@ export class GameSound {
 		this.jumpTo(tl, t0);
 		this.out.gain.setValueAtTime(1, 0);
 		for (let t = t0; t <= t1; t += 100) {
-			this.crowdTo(
-				tl.warmup ? 0.12 : levelAt(tl, t, this.night),
-				(t - t0) / 1000,
-				false,
-			);
+			this.crowdTo(crowdLevelAt(tl, t, this.night), (t - t0) / 1000, false);
 			this.musicTo(musicAt(tl, t), (t - t0) / 1000, false);
 		}
 		this.putDown(tl, t0, t1, t0, 0, 1, camAt);

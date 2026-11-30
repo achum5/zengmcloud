@@ -139,6 +139,18 @@ const possSince = (tl: CourtTimeline, t: number): number | undefined => {
 	return p[k]![0];
 };
 
+// In an old barn the organist's riff into a long dead ball, where the
+// sound system's snatch of music would come in (timeline ms, in order).
+const riffs = new WeakMap<CourtTimeline, number[]>();
+export const riffsOf = (tl: CourtTimeline): number[] => {
+	let out = riffs.get(tl);
+	if (!out) {
+		out = planOf(tl).dead.map(([a]) => a + DEAD_IN);
+		riffs.set(tl, out);
+	}
+	return out;
+};
+
 export const musicAt = (tl: CourtTimeline, t: number): MusicLevels => {
 	const out: MusicLevels = { musicBreak: 0, musicDead: 0, musicDefense: 0 };
 	if (tl.warmup) {

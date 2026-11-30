@@ -2,6 +2,8 @@ import { assert, describe, test } from "vitest";
 import { compile } from "../testGame.ts";
 import { cuesOf, firstCueAt, squeaksIn } from "./cues.ts";
 import { crowdOf, levelAt } from "./crowd.ts";
+import { crowdLevelAt } from "./engine.ts";
+import { riffsOf } from "./music.ts";
 
 describe("game sound: what is heard, and when", () => {
 	const { tl } = compile("sound", 140);
@@ -98,5 +100,18 @@ describe("game sound: what is heard, and when", () => {
 		const before = levelAt(tl, cheer!.t - 50, night);
 		const after = levelAt(tl, cheer!.t + 800, night);
 		assert.isAbove(after, before);
+	});
+
+	test("the crowd as the stands show it, and the organ's riffs", () => {
+		const night = { playoffs: true, full: 1 };
+		for (let t = 0; t < tl.end; t += 499) {
+			const v = crowdLevelAt(tl, t, night);
+			assert.isAtLeast(v, 0);
+			assert.isAtMost(v, 1);
+		}
+		const riffs = riffsOf(tl);
+		for (let k = 1; k < riffs.length; k++) {
+			assert.isAbove(riffs[k]!, riffs[k - 1]!);
+		}
 	});
 });

@@ -16,12 +16,34 @@ export type Slot =
 	| `bed${BedLevel}`
 	| ReactionKind
 	// The building's music (see music.ts).
-	| MusicKind;
+	| MusicKind
+	// The old barns' organ: played through a break, and a short riff of it
+	// into a long dead ball (see the eras below).
+	| "organ"
+	| "organSting";
 
 export type Bank = Map<Slot, AudioBuffer[]>;
 
-// The recordings chosen for each sound (paths under public/).
-export const SOUND_FILES: Partial<Record<Slot, string[]>> = {};
+// The recordings chosen for each sound: its takes (paths under public/),
+// and for one that goes round and round, how long it runs before it comes
+// round (s). A loop's file runs on LOOP_JOIN past that - what came next
+// where it was cut - and that is faded in under its start, so it comes
+// round with no seam (an mp3 starts and ends with a few ms of nothing, so a
+// plain loop of one would tick).
+export type Sound = { files: string[]; loop?: number };
+export const SOUNDS: Partial<Record<Slot, Sound>> = {};
+const LOOP_JOIN = 0.5;
+
+// THE BUILDING'S MUSIC BY ERA: an organist in the old barns - into the
+// eighties, the same seasons as their arenas - and the sound system's
+// music since. (An old barn with no organ chosen: no music at all, never
+// the sound system's.)
+export type SoundEra = "organ" | "system";
+export const ORGAN_LAST = 1989;
+export const soundEraOf = (season: number | undefined): SoundEra =>
+	season !== undefined && Number.isFinite(season) && season <= ORGAN_LAST
+		? "organ"
+		: "system";
 
 const SLOTS: Slot[] = [
 	"dribble",
@@ -49,7 +71,16 @@ const SLOTS: Slot[] = [
 	"musicBreak",
 	"musicDead",
 	"musicDefense",
+	"organ",
+	"organSting",
 ];
+// Only for one era.
+const ERA_ONLY: Partial<Record<Slot, SoundEra>> = {
+	musicBreak: "system",
+	musicDead: "system",
+	organ: "organ",
+	organSting: "organ",
+};
 
 // STAND-INS: noise and tones shaped roughly like the real thing.
 
@@ -481,30 +512,133 @@ const standIns = async (ctx: BaseAudioContext, bank: Bank, slots: Slot[]) => {
 	}
 };
 
-const decode = async (ctx: BaseAudioContext, url: string) => {
+// DECODED AT A LOWER RATE where it isn't missed - the crowd, the music,
+// the organ - to keep what a phone holds down (a second of sound at the
+// device's own rate is about 190 KB): the floor's sounds, short and sharp,
+// at the device's own.
+const rateOf = (slot: Slot): number | undefined =>
+	slot.startsWith("bed")
+		? 24000
+		: slot.startsWith("music") ||
+			  slot.startsWith("organ") ||
+			  slot === "cheer" ||
+			  slot === "roar" ||
+			  slot === "groan" ||
+			  slot === "ooh" ||
+			  slot === "boo" ||
+			  slot === "applause"
+			? 32000
+			: undefined;
+
+let decoder: OfflineAudioContext | undefined;
+const decoderAt = (rate: number): OfflineAudioContext | undefined => {
+	if (typeof OfflineAudioContext === "undefined") {
+		return undefined;
+	}
+	if (!decoder || decoder.sampleRate !== rate) {
+		try {
+			decoder = new OfflineAudioContext(1, 1, rate);
+		} catch {
+			return undefined;
+		}
+	}
+	return decoder;
+};
+
+// A loop's file cut down to `secs`, what ran on past that faded in under
+// its start (see SOUNDS) - so the end runs straight on into the start.
+export const joined = (
+	ctx: BaseAudioContext,
+	buf: AudioBuffer,
+	secs: number,
+): AudioBuffer => {
+	const sr = buf.sampleRate;
+	const n = Math.round(LOOP_JOIN * sr);
+	const len = Math.round(secs * sr);
+	if (len <= n || len + n > buf.length) {
+		return buf;
+	}
+	const out = ctx.createBuffer(buf.numberOfChannels, len, sr);
+	for (let c = 0; c < buf.numberOfChannels; c++) {
+		const x = buf.getChannelData(c);
+		const y = x.slice(0, len);
+		for (let i = 0; i < n; i++) {
+			const u = i / n;
+			y[i] = x[i]! * Math.sqrt(u) + x[len + i]! * Math.sqrt(1 - u);
+		}
+		out.copyToChannel(y, c);
+	}
+	return out;
+};
+
+const decode = async (
+	ctx: BaseAudioContext,
+	url: string,
+	slot: Slot,
+	loop: number | undefined,
+): Promise<AudioBuffer> => {
 	const res = await fetch(url);
 	if (!res.ok) {
 		throw new Error(`${url}: ${res.status}`);
 	}
-	return ctx.decodeAudioData(await res.arrayBuffer());
+	const data = await res.arrayBuffer();
+	const rate = rateOf(slot);
+	let buf: AudioBuffer | undefined;
+	const low =
+		rate !== undefined && rate < ctx.sampleRate ? decoderAt(rate) : undefined;
+	if (low) {
+		try {
+			// (It takes the bytes for itself: a copy, in case it can't.)
+			buf = await low.decodeAudioData(data.slice(0));
+		} catch {
+			buf = undefined;
+		}
+	}
+	buf ??= await ctx.decodeAudioData(data);
+	return loop !== undefined ? joined(ctx, buf, loop) : buf;
 };
 
-// Everything, for a device that has turned sound on: the recordings where
-// there are some (a stand-in for any that won't come), stand-ins for the
-// rest.
-export const loadBank = async (ctx: BaseAudioContext): Promise<Bank> => {
+// (Kept from one game to the next: fetched and decoded once a visit.)
+const decoded = new Map<string, Promise<AudioBuffer | undefined>>();
+const decodeKept = (
+	ctx: BaseAudioContext,
+	url: string,
+	slot: Slot,
+	loop: number | undefined,
+): Promise<AudioBuffer | undefined> => {
+	let p = decoded.get(url);
+	if (!p) {
+		p = decode(ctx, url, slot, loop).catch(() => {
+			// (Asked for again next game.)
+			decoded.delete(url);
+			return undefined;
+		});
+		decoded.set(url, p);
+	}
+	return p;
+};
+
+// Everything, for a device that has turned sound on, for the night's era:
+// the recordings where there are some (a stand-in for any that won't
+// come), stand-ins for the rest. In an old barn the organ is its music: its
+// loop through a break, and its riff into a long dead ball (see engine.ts).
+export const loadBank = async (
+	ctx: BaseAudioContext,
+	era: SoundEra = "system",
+): Promise<Bank> => {
 	const bank: Bank = new Map();
 	const missing: Slot[] = [];
+	const slots = SLOTS.filter((slot) => (ERA_ONLY[slot] ?? era) === era);
 	await Promise.all(
-		SLOTS.map(async (slot) => {
-			const urls = SOUND_FILES[slot];
-			if (!urls || urls.length === 0) {
+		slots.map(async (slot) => {
+			const sound = SOUNDS[slot];
+			if (!sound || sound.files.length === 0) {
 				missing.push(slot);
 				return;
 			}
 			const bufs = (
 				await Promise.all(
-					urls.map((u) => decode(ctx, u).catch(() => undefined)),
+					sound.files.map((u) => decodeKept(ctx, u, slot, sound.loop)),
 				)
 			).filter((b): b is AudioBuffer => !!b);
 			if (bufs.length > 0) {
@@ -514,6 +648,16 @@ export const loadBank = async (ctx: BaseAudioContext): Promise<Bank> => {
 			}
 		}),
 	);
-	await standIns(ctx, bank, missing);
+	await standIns(
+		ctx,
+		bank,
+		missing.filter((slot) => !slot.startsWith("organ")),
+	);
+	if (era === "organ") {
+		const organ = bank.get("organ");
+		if (organ) {
+			bank.set("musicBreak", organ);
+		}
+	}
 	return bank;
 };
