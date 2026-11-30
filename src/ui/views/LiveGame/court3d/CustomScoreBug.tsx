@@ -1,6 +1,7 @@
 import {
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 	type CSSProperties,
@@ -10,7 +11,6 @@ import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import type { ScoreBugPiece, ScoreBugStyle } from "../../../../common/types.ts";
 import {
 	dayText,
-	dayTextLength,
 	ordinalSuffix,
 	recordText,
 } from "../../../../common/scoreBug.ts";
@@ -18,6 +18,7 @@ import type { BugRefs, BugTeam } from "./ScoreBug.tsx";
 import { bugShown, writeBug, type BugNow } from "./bugWriter.ts";
 import { lightness } from "./figure.ts";
 import { useScreenPicture } from "./bugScale.ts";
+import { priorityOf, roomOf, settleBug } from "./fitText.ts";
 
 // THE LEAGUE'S OWN SCORE BUG (see ScoreBugStyle): its pieces placed in the
 // bug's own units, which scale with the picture. The clocks, the fouls, the
@@ -99,6 +100,30 @@ const addFonts = (fonts: ScoreBugStyle["fonts"]) => {
 	}
 	return Promise.all(all);
 };
+
+// The pieces whose lettering is fitted to its room (see fitText.ts): what
+// changes with the game - and a piece's own words with the weekday in them.
+const FITTED = new Set<ScoreBugPiece["show"]>([
+	"awayAbbrev",
+	"homeAbbrev",
+	"awayRegion",
+	"homeRegion",
+	"awayName",
+	"homeName",
+	"awayRecord",
+	"homeRecord",
+	"series",
+	"homeLead",
+	"period",
+	"clock",
+	"awayFouls",
+	"homeFouls",
+]);
+const fitsLettering = (p: ScoreBugPiece) =>
+	FITTED.has(p.show) ||
+	(p.text !== undefined &&
+		(p.show === "awayTimeouts" || p.show === "homeTimeouts")) ||
+	(p.show === "text" && p.text !== undefined && /{(?:DAY|Day)}/.test(p.text));
 
 // A score of three digits where the bug was drawn for two: made smaller, as
 // TV does, till it keeps at least half the room either side that two digits
@@ -307,11 +332,43 @@ export const CustomScoreBug = ({
 			observer.disconnect();
 		};
 	}, [W, radius]);
+	// Its lettering fitted to its room (see fitText.ts) - the clocks and
+	// fouls again too, as the frame loop writes them - then its scores.
+	const rooms = useMemo(
+		() => style.pieces.map((_, i) => roomOf(style, i)),
+		[style],
+	);
 	useLayoutEffect(() => {
-		if (stage.current) {
-			fitScores(stage.current);
+		const st = stage.current;
+		if (!st) {
+			return;
 		}
-	}, [away?.pts, home?.pts, style, hidden, fontsIn]);
+		settleBug(st, fitScores);
+	}, [
+		away?.pts,
+		home?.pts,
+		away?.abbrev,
+		home?.abbrev,
+		away?.name,
+		home?.name,
+		away?.region,
+		home?.region,
+		away?.record,
+		home?.record,
+		away?.rank,
+		home?.rank,
+		away?.conf,
+		home?.conf,
+		away?.timeouts,
+		home?.timeouts,
+		quarter,
+		late,
+		series,
+		day,
+		style,
+		hidden,
+		fontsIn,
+	]);
 	// A length in the bug's units, as a share of its width.
 	const u = (n: number) => `${(n / W) * 100}cqw`;
 	const team = (side: "away" | "home") => (side === "away" ? away : home);
@@ -383,6 +440,41 @@ export const CustomScoreBug = ({
 			ink?.includes("gradient(") === true &&
 			!onMark &&
 			p.background === undefined;
+		const shade: CSSProperties = {
+			backgroundImage: ink,
+			backgroundClip: "text",
+			WebkitBackgroundClip: "text",
+			color: "transparent",
+			filter: p.shadow ? `drop-shadow(${color(p.shadow)})` : undefined,
+		};
+		// (Its lettering fitted to its room - see fitText.ts - unless it's
+		// turned or made bigger.)
+		const turned =
+			(p.rotate !== undefined &&
+				p.show !== "awayBonus" &&
+				p.show !== "homeBonus") ||
+			p.zoom !== undefined;
+		const fits =
+			turned || (p.rotate !== undefined && p.show.endsWith("Bonus"))
+				? undefined
+				: {
+						"data-room": rooms[i]!.room,
+						"data-fits": rooms[i]!.fits,
+						"data-origin": rooms[i]!.origin,
+						"data-proportional": p.proportional ? "" : undefined,
+						"data-prio": priorityOf(p.show),
+					};
+		// (Shaded lettering that's fitted shaded where it's squeezed, the
+		// gradient as tall as its piece.)
+		const shadeText: CSSProperties | undefined =
+			shaded && fits && fitsLettering(p)
+				? {
+						...shade,
+						backgroundSize: `100% ${p.h}px`,
+						backgroundPosition: "center",
+						backgroundRepeat: "no-repeat",
+					}
+				: undefined;
 		const box: CSSProperties = {
 			position: "absolute",
 			left: `${(p.x / W) * 100}%`,
@@ -393,31 +485,18 @@ export const CustomScoreBug = ({
 			alignItems: "center",
 			justifyContent: justify(p),
 			...(shaded
-				? {
-						backgroundImage: ink,
-						backgroundClip: "text",
-						WebkitBackgroundClip: "text",
-						color: "transparent",
-						filter: p.shadow ? `drop-shadow(${color(p.shadow)})` : undefined,
-					}
+				? shadeText
+					? {}
+					: shade
 				: {
 						color: ink,
 						// (The shot clock's and a bonus mark's on the mark itself,
 						// gone with it when it's off.)
 						background: onMark ? undefined : color(p.background),
 					}),
-			// (A series longer than the words it stands in for, smaller to fit
-			// where they did.)
-			fontSize: u(
-				(p.size ?? 16) *
-					fitted(p) *
-					(p.show === "series" &&
-					series !== undefined &&
-					p.text !== undefined &&
-					series.length > dayTextLength(p.text)
-						? dayTextLength(p.text) / series.length
-						: 1),
-			),
+			// (A series longer than the words it stands in for fitted to their
+			// room, measured - see fitText.ts.)
+			fontSize: u((p.size ?? 16) * fitted(p)),
 			fontWeight: p.weight,
 			fontFamily: family(p.font),
 			fontStyle: p.italic ? "italic" : undefined,
@@ -441,6 +520,7 @@ export const CustomScoreBug = ({
 				: undefined;
 		const t = side ? team(side) : undefined;
 		const k = side === "away" ? 0 : 1;
+		let fit = false;
 		let inner: ReactNode = null;
 		switch (p.show) {
 			case "awayLogo":
@@ -458,19 +538,26 @@ export const CustomScoreBug = ({
 			case "awayAbbrev":
 			case "homeAbbrev":
 				inner = t?.abbrev ?? "";
+				fit = true;
 				break;
 			case "awayRegion":
 			case "homeRegion":
 				inner = t?.region ?? "";
+				fit = true;
 				break;
 			case "awayName":
 			case "homeName":
 				inner = t?.name ?? "";
+				fit = true;
 				break;
 			case "awayScore":
 			case "homeScore":
 				// (Made smaller to fit, three digits, by fitScores.)
-				inner = <span data-score="">{t?.pts ?? 0}</span>;
+				inner = (
+					<span data-score="" data-prio={priorityOf(p.show)}>
+						{t?.pts ?? 0}
+					</span>
+				);
 				break;
 			case "awayRecord":
 			case "homeRecord": {
@@ -488,15 +575,18 @@ export const CustomScoreBug = ({
 							</span>
 						</span>
 					);
+				fit = true;
 				break;
 			}
 			case "series":
 				inner = series ?? dayText(p.text, p.undated, day) ?? "";
+				fit = true;
 				break;
 			case "homeLead": {
 				const lead = (home?.pts ?? 0) - (away?.pts ?? 0);
 				const n = lead > 0 ? `+${lead}` : String(lead);
 				inner = p.text === undefined ? n : p.text.replace("{n}", n);
+				fit = true;
 				break;
 			}
 			case "awayFouls":
@@ -504,6 +594,10 @@ export const CustomScoreBug = ({
 				inner = (
 					<span
 						ref={refs.fouls[k]}
+						{...fits}
+						data-prio={undefined}
+						data-written=""
+						style={shadeText}
 						data-fmt={p.text}
 						data-limit={p.limit}
 						data-bonus-shift={
@@ -532,6 +626,7 @@ export const CustomScoreBug = ({
 						}}
 					>
 						<span
+							{...fits}
 							style={
 								p.rotate === undefined
 									? undefined
@@ -573,6 +668,7 @@ export const CustomScoreBug = ({
 							: t.timeouts + (total ?? 0) - (totalTimeouts ?? 0);
 				if (left !== undefined && p.text !== undefined) {
 					inner = p.text.replace("{n}", String(left));
+					fit = true;
 				} else if (left !== undefined && total !== undefined) {
 					const n = Math.min(MAX_TIMEOUTS, total);
 					inner = (
@@ -603,6 +699,7 @@ export const CustomScoreBug = ({
 				break;
 			}
 			case "period": {
+				fit = true;
 				// (A quarter in words, "{n}{th} Qtr" - overtime as it is.)
 				const said = ordinal(quarter);
 				if (p.text !== undefined && said.suffix) {
@@ -637,12 +734,26 @@ export const CustomScoreBug = ({
 				break;
 			}
 			case "clock":
-				inner = <span ref={refs.clock} data-colon={p.colon ? "" : undefined} />;
+				inner = (
+					<span
+						ref={refs.clock}
+						{...fits}
+						data-written=""
+						data-probe={p.colon ? "12:00|:59.9" : "12:00|59.9"}
+						style={shadeText}
+						data-colon={p.colon ? "" : undefined}
+					/>
+				);
 				break;
 			case "shotClock":
 				inner = (
 					<span
 						ref={refs.shot}
+						{...fits}
+						data-written=""
+						data-probe={p.colon ? ":24|4.9" : "24|4.9"}
+						// (Its mark drawn with it: smaller, not squeezed.)
+						data-squeeze="no"
 						data-colon={p.colon ? "shot" : undefined}
 						data-low={color(p.low)}
 						data-low-background={color(p.lowBackground)}
@@ -665,6 +776,8 @@ export const CustomScoreBug = ({
 				break;
 			case "text":
 				inner = dayText(p.text, p.undated, day) ?? "";
+				// (Words of its own as drawn; a weekday in them, fitted.)
+				fit = fitsLettering(p);
 				break;
 			case "image":
 				inner = p.image ? (
@@ -682,12 +795,14 @@ export const CustomScoreBug = ({
 			case "box":
 				break;
 		}
+		if (fit && fits && inner !== null && inner !== "") {
+			inner = (
+				<span {...fits} style={shadeText}>
+					{inner}
+				</span>
+			);
+		}
 		// (Turned, or made bigger, within its box.)
-		const turned =
-			(p.rotate !== undefined &&
-				p.show !== "awayBonus" &&
-				p.show !== "homeBonus") ||
-			p.zoom !== undefined;
 		if (inner !== null && turned) {
 			inner = (
 				<span
@@ -786,6 +901,7 @@ export const CustomScoreBug = ({
 			>
 				<div
 					ref={stage}
+					data-stage=""
 					style={{
 						position: "absolute",
 						left: 0,

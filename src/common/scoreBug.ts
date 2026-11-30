@@ -752,10 +752,6 @@ export const dayText = <T extends string | undefined>(
 	return text.replaceAll("{DAY}", day.toUpperCase()).replaceAll("{Day}", day);
 };
 
-// (How long it says it, with a day in it.)
-export const dayTextLength = (text: string) =>
-	text.replace(DAY_TOKEN, "SATURDAY").length;
-
 // WHICH BUG A GAME CARRIES: the broadcast you'd be watching - your own
 // team's when it plays, the home team's otherwise - if that team has a bug
 // of its own; the league's if not; null for the default. `teams`: the

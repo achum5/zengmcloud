@@ -1,6 +1,7 @@
 import { createRef, useState } from "react";
 import type { BugRefs } from "./ScoreBug.tsx";
 import { SHOT_LOW_INK } from "./scoreBug.ts";
+import { fitWritten } from "./fitText.ts";
 
 // THE SCORE BUG AS THE FRAMES HAVE IT, any sport's (see ScoreBug): what on
 // it changes from moment to moment - the game clock, the clock after it,
@@ -139,12 +140,15 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 	if (now.clock !== shown.clock && clockEl) {
 		shown.clock = now.clock;
 		clockEl.textContent = withColon(clockEl, now.clock);
+		// (A league's own bug's fitted to its room: "FINAL/2OT".)
+		fitWritten(clockEl);
 	}
 	const shotEl = refs.shot.current;
 	if (now.shot !== shown.shot && shotEl) {
 		shown.shot = now.shot;
 		shotEl.textContent = withColon(shotEl, now.shot);
 		shotEl.style.display = now.shot ? "flex" : "none";
+		fitWritten(shotEl);
 		// (Red in its last seconds - and back to its own color after. A
 		// league's own bug says its own way: data-low, data-low-background,
 		// and from when, data-low-at.)
@@ -170,6 +174,7 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 			if (el && text !== undefined && text !== shown.fouls[i]) {
 				shown.fouls[i] = text;
 				el.textContent = text;
+				fitWritten(el);
 				el.style.color =
 					text === "BONUS" && el.dataset.fmt === undefined ? BONUS_INK : "";
 			}
