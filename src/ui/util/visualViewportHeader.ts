@@ -145,6 +145,7 @@ export const headerLooksUnstuck = ({
 import { probeSticky } from "./stickyHeaderDiagnostics.ts";
 import { readViewport, visualViewportStale } from "./stickyViewportReset.ts";
 import {
+	FOOT_BAR_EVENT,
 	STICKY_FALLBACK_CLASS,
 	STICKY_FALLBACK_HEIGHT_VAR,
 } from "./stickyHeaderPin.ts";
@@ -215,6 +216,62 @@ export const tickerMeasuredShift = ({
 	// bar that has come adrift - which is the watchdog's job to rebuild, not
 	// this one's to paper over.
 	if (Math.abs(shift) > layoutHeight) {
+		return 0;
+	}
+	return Math.round(shift);
+};
+
+// THE MENU AT THE FOOT OF THE GAME, TEAM AND PLAYER PAGES (see RecapDock), ON
+// THE TICKER'S TERMS. It is position:fixed, and on the device above fixed is
+// placed against the same wrong box as everything else: a field screenshot
+// has it floating in the middle of the live game. Measured, it can be put
+// back where it asked to be - its own `bottom` above the foot of the layout
+// viewport:
+//
+//     shift = (layoutHeight - cssBottom) - (measured bottom, our shift removed)
+//
+// ONLY EVER DOWN. A browser whose toolbar has collapsed rightly puts a fixed
+// bar below clientHeight, and lifting it back up there would be wrong; the
+// fault this answers only ever puts it too high. And never while something
+// is being typed into: then a short window is the keyboard, and the browser's
+// own placement stands.
+export const footBarMeasuredShift = ({
+	measuredBottom,
+	currentShift,
+	layoutHeight,
+	cssBottom,
+	editing,
+}: {
+	// getBoundingClientRect().bottom of the bar, as it renders right now.
+	measuredBottom: number | undefined;
+	// The correction currently on it, subtracted back out so this converges in
+	// one step.
+	currentShift: number;
+	// documentElement.clientHeight.
+	layoutHeight: number | undefined;
+	// Its computed `bottom`, in px: how far above the foot it asked to sit.
+	cssBottom: number | undefined;
+	editing: boolean;
+}): number => {
+	if (
+		editing ||
+		measuredBottom === undefined ||
+		layoutHeight === undefined ||
+		cssBottom === undefined ||
+		!Number.isFinite(measuredBottom) ||
+		!Number.isFinite(layoutHeight) ||
+		!Number.isFinite(cssBottom) ||
+		layoutHeight <= 0
+	) {
+		return 0;
+	}
+	const shift = layoutHeight - cssBottom - (measuredBottom - currentShift);
+	// Rounding, or a bar the browser has put lower than asked (see above).
+	if (shift < 2) {
+		return 0;
+	}
+	// More than the whole window is not a misplaced viewport.
+	if (shift > layoutHeight) {
 		return 0;
 	}
 	return Math.round(shift);
@@ -444,7 +501,43 @@ const stickyBrokenNow = (header: HTMLElement): boolean => {
 	return lastProbeSaidBroken;
 };
 
+// The bars on the foot of the window (see footBarMeasuredShift). Moved with
+// `translate`, not `transform`: on a wide screen the menu is centred with a
+// transform of its own, which `translate` adds to rather than replaces. Fixed,
+// so out of flow, so the page cannot grow under it.
+const FOOT_BAR_SELECTOR = ".recap-dock-wrap";
+const footShiftOf = (element: HTMLElement): number => {
+	const value = Number.parseFloat(
+		element.style.translate.trim().split(/\s+/)[1] ?? "",
+	);
+	return Number.isFinite(value) ? value : 0;
+};
+const resyncFootBars = () => {
+	const bars = document.querySelectorAll<HTMLElement>(FOOT_BAR_SELECTOR);
+	if (bars.length === 0) {
+		return;
+	}
+	const layoutHeight =
+		document.documentElement?.clientHeight || window.innerHeight;
+	const editing = keyboardLikelyOpen(document.activeElement);
+	for (const bar of bars) {
+		const shift = footBarMeasuredShift({
+			measuredBottom: bar.getBoundingClientRect().bottom,
+			currentShift: footShiftOf(bar),
+			layoutHeight,
+			cssBottom: Number.parseFloat(getComputedStyle(bar).bottom),
+			editing,
+		});
+		const next = shift === 0 ? "" : `0px ${shift}px`;
+		if (bar.style.translate !== next) {
+			bar.style.translate = next;
+		}
+	}
+};
+
 export const resyncStickyBarShifts = () => {
+	resyncFootBars();
+
 	const header = document.querySelector<HTMLElement>(HEADER_SELECTOR);
 	if (header) {
 		const pinned = stickyBrokenNow(header);
@@ -516,5 +609,7 @@ export const initVisualViewportHeader = () => {
 	// A page scroll can change the offset too, on browsers that clamp the visual
 	// viewport against the document.
 	window.addEventListener("scroll", sync, { passive: true });
+	// A foot bar that has just appeared, before anything scrolls.
+	window.addEventListener(FOOT_BAR_EVENT, sync);
 	sync();
 };

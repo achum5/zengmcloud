@@ -1,5 +1,6 @@
 import { Workbox } from "workbox-window";
 import { GAME_NAME } from "../../common/constants.ts";
+import { freshReload } from "./freshReload.ts";
 import { showNotification } from "./showNotification.ts";
 import { useState } from "react";
 import { ActionButton } from "../components/ActionButton.tsx";
@@ -67,7 +68,7 @@ export const initServiceWorker = async () => {
 		workbox.addEventListener("activated", (event) => {
 			if (event.isExternal || updateAvailableNotificationShowing) {
 				// Maybe another tab? Or (for reasons I don't understand) the first tab opened, if it was only opened once, even though clientsClaim is used in the sw and controlling event fires, and then an update happens
-				window.location.reload();
+				freshReload();
 			} else if (!event.isUpdate) {
 				showNotification({
 					extraClass: "",
@@ -91,7 +92,7 @@ export const initServiceWorker = async () => {
 				event.isExternal ||
 				updateAvailableNotificationShowing
 			) {
-				window.location.reload();
+				freshReload();
 			}
 		});
 

@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { ErrorBoundary } from "../../../components/ErrorBoundary.tsx";
+import { FOOT_BAR_EVENT } from "../../../util/stickyHeaderPin.ts";
 import {
 	useEffect,
 	useRef,
@@ -252,6 +253,11 @@ export const RecapDock = ({
 		sections.map((s) => s.id),
 		topPx,
 	);
+	// (Put on the foot of the window as soon as it is there - see
+	// resyncFootBars.)
+	useEffect(() => {
+		window.dispatchEvent(new Event(FOOT_BAR_EVENT));
+	}, []);
 	// (On a phone the bar slides sideways: the one you are in kept in view.)
 	const navRef = useRef<HTMLElement>(null);
 	useEffect(() => {

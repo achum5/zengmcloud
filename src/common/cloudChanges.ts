@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 738,
+		date: "2026-11-30",
+		text: "On iPhone, tapping Update and refresh in the installed app now opens the new version the way reopening the app does, so you no longer need to swipe the app closed afterward. The menu bar along the bottom of the live game, box scores and team pages stays at the bottom of the screen instead of floating partway up.",
+	},
+	{
 		n: 737,
 		date: "2026-11-30",
 		text: "3D game: players' steps look more natural. A walking player always has a foot on the floor (no more little hops), feet come down on a slightly bent knee, a foot no longer taps down and straight back up in quick turns, and arms and legs stay in step going from a walk to a jog. A player who catches on the run keeps his stride, and a shooter's other arm comes down smoothly after the shot.",

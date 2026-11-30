@@ -1,5 +1,6 @@
 import Bugsnag from "@bugsnag/browser";
 import { PWBHost } from "promise-worker-bi";
+import { freshReload } from "./freshReload.ts";
 
 const workerPath =
 	__NODE_ENV === "production"
@@ -22,11 +23,11 @@ promiseWorker.addEventListener("error", ({ error }) => {
 // This is also helpful in Safari which seems to restart workers in some situations, possibly when a tab is suspended/restored. promise-worker-bi 6.0.4 also emits a "close" event in that case.
 promiseWorker.addEventListener("close", () => {
 	if (document.visibilityState === "visible") {
-		window.location.reload();
+		freshReload();
 	} else {
 		document.addEventListener("visibilitychange", () => {
 			if (document.visibilityState === "visible") {
-				window.location.reload();
+				freshReload();
 			}
 		});
 	}

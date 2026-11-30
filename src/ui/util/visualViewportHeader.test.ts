@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import {
+	footBarMeasuredShift,
 	headerLooksUnstuck,
 	headerMeasuredShift,
 	keyboardLikelyOpen,
@@ -364,5 +365,81 @@ describe("keyboardLikelyOpen", () => {
 		assert.strictEqual(keyboardLikelyOpen(undefined), false);
 		assert.strictEqual(keyboardLikelyOpen(el("BODY")), false);
 		assert.strictEqual(keyboardLikelyOpen(el("BUTTON")), false);
+	});
+});
+
+// The menu at the foot of the game pages: fixed, placed against the same wrong
+// box, and put back by measuring - only ever down, to its own `bottom` above
+// the foot.
+describe("footBarMeasuredShift", () => {
+	const shift = (
+		measuredBottom: number,
+		{
+			currentShift = 0,
+			layoutHeight = 793,
+			cssBottom = 0,
+			editing = false,
+		}: {
+			currentShift?: number;
+			layoutHeight?: number;
+			cssBottom?: number;
+			editing?: boolean;
+		} = {},
+	) =>
+		footBarMeasuredShift({
+			measuredBottom,
+			currentShift,
+			layoutHeight,
+			cssBottom,
+			editing,
+		});
+
+	test("a bar already on the foot is left alone", () => {
+		assert.strictEqual(shift(793), 0);
+		assert.strictEqual(shift(745, { cssBottom: 48 }), 0);
+	});
+
+	// The field screenshot: a stale box 331 short of the window, the bar on
+	// its foot, mid-screen.
+	test("a bar floating mid-screen goes down to the foot", () => {
+		assert.strictEqual(shift(462), 331);
+		// Over the ticker: its own bottom above the foot.
+		assert.strictEqual(shift(462, { cssBottom: 36 }), 295);
+	});
+
+	test("converges instead of chasing its own shift", () => {
+		assert.strictEqual(shift(793, { currentShift: 331 }), 331);
+	});
+
+	test("cleared once the browser puts it right again", () => {
+		assert.strictEqual(shift(1124, { currentShift: 331 }), 0);
+	});
+
+	// A collapsed toolbar puts a fixed bar below clientHeight, rightly.
+	test("never lifted", () => {
+		assert.strictEqual(shift(850), 0);
+	});
+
+	test("left to the browser while something is typed into", () => {
+		assert.strictEqual(shift(462, { editing: true }), 0);
+	});
+
+	test("rounding is not a misplacement", () => {
+		assert.strictEqual(shift(791.5), 0);
+	});
+
+	test("unreadable or absurd readings write nothing", () => {
+		assert.strictEqual(shift(Number.NaN), 0);
+		assert.strictEqual(shift(-900), 0);
+		assert.strictEqual(
+			footBarMeasuredShift({
+				measuredBottom: 462,
+				currentShift: 0,
+				layoutHeight: undefined,
+				cssBottom: 0,
+				editing: false,
+			}),
+			0,
+		);
 	});
 });

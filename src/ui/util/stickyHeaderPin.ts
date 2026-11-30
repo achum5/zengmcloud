@@ -17,3 +17,8 @@ export const PINNED_SELECTOR = `.${PINNED_CLASS}`;
 // ladder take it in turns and the header flickers.
 export const STICKY_FALLBACK_CLASS = "sticky-fallback-pinned";
 export const STICKY_FALLBACK_HEIGHT_VAR = "--sticky-fallback-header-height";
+
+// Sent by a bar that sits on the foot of the window when it appears (see
+// RecapDock), so it is put where it belongs before anything scrolls (see
+// resyncFootBars in visualViewportHeader.ts).
+export const FOOT_BAR_EVENT = "bbgm-foot-bar";
