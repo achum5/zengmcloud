@@ -3,7 +3,14 @@ import { g, helpers } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 import { validateSeason, validateTeam } from "../util/processInputs.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { getLiveGate, unplaySeries } from "../util/liveGameGate.ts";
+import {
+	getLiveGate,
+	liveScheduleRow,
+	unplaySeries,
+} from "../util/liveGameGate.ts";
+import { getGlobalSettings } from "../util/getGlobalSettings.ts";
+import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
+import { getTopPlayers, getUpcoming } from "./schedule.ts";
 import { season as seasonCore } from "../core/index.ts";
 import { betterSeedHome } from "../../common/sportsbookOdds.ts";
 import { getAutoRecapsForGids } from "../util/getDayGamesForRecap.ts";
@@ -142,6 +149,65 @@ export const branding = async (tid: number, season: number) => {
 		name: teamSeason?.name ?? info?.name ?? "",
 		imgURL: teamSeason?.imgURL ?? info?.imgURL,
 		imgURLSmall: teamSeason?.imgURLSmall ?? info?.imgURLSmall,
+		// (That season's, for a club that has since rebranded.)
+		colors: teamSeason?.colors,
+	};
+};
+
+// TODAY'S GAME OF A SERIES still to be played, as the Daily Schedule's card
+// shows it (its line, its total, each team's best player), to watch or sim
+// from the series' page. Today is the first day still on the schedule, as
+// the Daily Schedule reads it - in the playoffs nothing past a game still
+// being played live (see liveGameGate.ts). A game of the series being played
+// live is its game today.
+const todaysGame = async (
+	tids: [number, number],
+	gate: Awaited<ReturnType<typeof getLiveGate>>,
+) => {
+	const ofSeries = (game: { teams: [{ tid: number }, { tid: number }] }) =>
+		tids.includes(game.teams[0].tid) && tids.includes(game.teams[1].tid);
+
+	let game:
+		| (Awaited<ReturnType<typeof getUpcoming>>[number] & { live?: true })
+		| undefined;
+	const live = [...gate.games.values()].find(ofSeries);
+	if (live) {
+		game = liveScheduleRow(live);
+	} else {
+		const dayCutoff = gate.dayCutoff;
+		const first = (await seasonCore.getSchedule()).find(
+			(row) =>
+				row.day === undefined ||
+				dayCutoff === undefined ||
+				row.day <= dayCutoff,
+		);
+		if (first?.day === undefined) {
+			return undefined;
+		}
+		game = (
+			await getUpcoming({ day: first.day, tid: tids[0], withTotals: true })
+		).find(ofSeries);
+	}
+	if (!game) {
+		return undefined;
+	}
+
+	const top = await getTopPlayers(undefined, 1, game.day, tids);
+	const players =
+		top.type === "byTid"
+			? ([
+					top.playersByTid[game.teams[0].tid]?.[0],
+					top.playersByTid[game.teams[1].tid]?.[0],
+				] as [any, any])
+			: undefined;
+
+	return {
+		game,
+		players,
+		// So the card greys its buttons by the rule the worker enforces.
+		ownGameSimCutoffSeconds:
+			(await getGlobalSettings()).ownGameSimCutoffSeconds ??
+			DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS,
 	};
 };
 
@@ -315,6 +381,13 @@ export default defineView({
 			}
 		}
 
+		// Today's game of it, to watch or sim from here (the hub's card:
+		// basketball's).
+		const today =
+			__SPORT === "basketball" && gate && upcoming.length > 0
+				? await todaysGame([home.tid, away.tid], gate)
+				: undefined;
+
 		// Each team's players in every table Player Stats has.
 		const playerTables = await Promise.all(
 			[home, away].map((t) =>
@@ -474,6 +547,7 @@ export default defineView({
 			})[],
 			boxScoresDeleted,
 			upcoming,
+			today,
 			players: [...players.values()],
 			totals: teams.map((t) => totals.get(t.tid)),
 			meetings,

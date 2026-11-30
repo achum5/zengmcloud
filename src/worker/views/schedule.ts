@@ -457,6 +457,8 @@ export const getTopPlayers = async <T extends any[]>(
 
 	// On daily schedule, for baseball SP calculation, we don't need to look at any games beyond the requested day
 	targetDay?: number,
+	// Just these teams' (one game's, on a series' page).
+	onlyTids?: number[],
 ) => {
 	// (Averages as they stood before any league mate's live game.)
 	const liveShown = await getLiveShown();
@@ -693,7 +695,11 @@ export const getTopPlayers = async <T extends any[]>(
 		const teamInfoCache = g.get("teamInfoCache");
 
 		for (const [tid, t] of teamInfoCache.entries()) {
-			if (t.disabled || tid === skipTid) {
+			if (
+				t.disabled ||
+				tid === skipTid ||
+				(onlyTids !== undefined && !onlyTids.includes(tid))
+			) {
 				continue;
 			}
 

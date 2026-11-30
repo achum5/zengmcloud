@@ -207,6 +207,7 @@ export const UpcomingCard = ({
 	players,
 	actions,
 	when,
+	seriesLink = true,
 }: {
 	game: UpcomingCardGame;
 	// Each team's best player, home first (see getTopPlayers).
@@ -214,6 +215,8 @@ export const UpcomingCard = ({
 	actions?: UpcomingCardActions;
 	// "Today", or the day it's on: shown only when there's no line.
 	when: string;
+	// (Not on the series' own page.)
+	seriesLink?: boolean;
 }) => {
 	const {
 		challengeNoRatings,
@@ -290,11 +293,15 @@ export const UpcomingCard = ({
 						{series ? (
 							<SeriesTag
 								text={series[1] ? `${series[0]} · ${series[1]}` : series[0]}
-								href={seriesUrl(
-									season,
-									{ tid: home.tid, abbrev: homeBrand.abbrev },
-									{ tid: away.tid, abbrev: awayBrand.abbrev },
-								)}
+								href={
+									seriesLink
+										? seriesUrl(
+												season,
+												{ tid: home.tid, abbrev: homeBrand.abbrev },
+												{ tid: away.tid, abbrev: awayBrand.abbrev },
+											)
+										: undefined
+								}
 							/>
 						) : null}
 						<div className={clsx("lh-gc-mid", !heading && "lh-gc-mid-lines")}>

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 761,
+		date: "2026-11-30",
+		text: "Playoff series page: when the series has a game today, it shows that game's card the same way the Daily Schedule does (line, over/under, each team's best player), with Watch and Sim on it, so you can play it right from the series page. Sim here sits under it when someone else is in charge of simming. Game cards for rebranded teams also show that season's colors now (the 2005 SuperSonics in green, not today's Thunder blue), on the series page and on past nights of the Daily Schedule.",
+	},
+	{
 		n: 760,
 		date: "2026-11-30",
 		text: "3D game: fewer jerky arms. When a player drops into his defensive stance off a jog, or comes up out of it into a run, the change now eases all the way through instead of jumping the last part in a single frame.",

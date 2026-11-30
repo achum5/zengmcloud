@@ -3,8 +3,6 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
-import { decideOwnGameSim } from "../../common/ownGameSim.ts";
-import { useSimAuthorityLocked } from "../util/useSimAuthorityLocked.ts";
 import { DAILY_SCHEDULE } from "../../common/constants.ts";
 import { NoGamesMessage } from "./GameLog.tsx";
 import allowForceTie from "../../common/allowForceTie.ts";
@@ -32,6 +30,7 @@ import { WeekStrip } from "../components/LeagueHub/WeekStrip.tsx";
 import { LeadStory } from "../components/LeagueHub/LeadStory.tsx";
 import { GameCard } from "../components/LeagueHub/GameCard.tsx";
 import { UpcomingCard } from "../components/LeagueHub/UpcomingCard.tsx";
+import { useGameActions } from "../components/LeagueHub/useGameActions.ts";
 import {
 	HubTabs,
 	useHubTab,
@@ -43,11 +42,7 @@ import {
 	InjuryReport,
 	TopPerformers,
 } from "../components/LeagueHub/HubRail.tsx";
-import {
-	LiveGameStatus,
-	watchLiveAction,
-	watchLiveGame,
-} from "../components/LiveGames.tsx";
+import { LiveGameStatus, watchLiveGame } from "../components/LiveGames.tsx";
 
 // Each hub pane's place on a phone. (Whole class names: the build keeps only
 // styles whose names it finds written out in the code.)
@@ -90,16 +85,8 @@ const DailySchedule = ({
 
 	const {
 		gameSimInProgress,
-		ownLiveSim,
-		mpAutoPlay,
-		mpLiveBroadcast,
-		mpLiveGames,
-		mpLiveOffer,
-		mpLiveWatchable,
 		mpSyncActive,
 		mpSyncIsHost,
-		mpSyncReady,
-		mpSyncReconnecting,
 		phase,
 		season: currentSeason,
 		teamInfoCache,
@@ -107,16 +94,8 @@ const DailySchedule = ({
 		userTids,
 	} = useLocal([
 		"gameSimInProgress",
-		"ownLiveSim",
-		"mpAutoPlay",
-		"mpLiveBroadcast",
-		"mpLiveGames",
-		"mpLiveOffer",
-		"mpLiveWatchable",
 		"mpSyncActive",
 		"mpSyncIsHost",
-		"mpSyncReady",
-		"mpSyncReconnecting",
 		"phase",
 		"season",
 		"teamInfoCache",
@@ -124,75 +103,23 @@ const DailySchedule = ({
 		"userTids",
 	]);
 
-	// A league-mate's live sim that is still running. The game itself has already
-	// been simmed and synced - watching is only the animation - so the score
-	// beside this badge is the real one. Someone who left the broadcast has
-	// already opted into seeing results; this is just the way back in.
-	// The cutoff is a moving deadline, so the countdown has to advance on its own
-	// rather than be read during render (which is impure, and would also freeze
-	// the buttons in whatever state the last render happened to catch). Only ticks
-	// while someone is actually auto-playing.
-	const autoPlayNextRunAt = mpAutoPlay?.nextRunAt;
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		if (typeof autoPlayNextRunAt !== "number") {
-			return;
-		}
-		setNow(Date.now());
-		const interval = setInterval(() => {
-			setNow(Date.now());
-		}, 1000);
-		return () => {
-			clearInterval(interval);
-		};
-	}, [autoPlayNextRunAt]);
+	// Watch or sim a game today, where this device can (and a game being played
+	// live: LIVE, its score as it stands, Watch live).
+	const {
+		cardActions: todayCardActions,
+		isLive,
+		isOwnGame,
+		liveAction,
+		liveBroadcastGid,
+		liveGameByGid,
+		ownGameSim,
+		simAuthorityLocked,
+		simAuthorityReason,
+	} = useGameActions(ownGameSimCutoffSeconds);
 
-	// The same policy the worker enforces, so a button that would be refused is
-	// greyed out with the reason in its tooltip rather than offered and rejected.
-	const ownGameSim = (isOwnGame: boolean) =>
-		decideOwnGameSim({
-			isOwnGame,
-			isAuthority: !mpSyncActive || !!mpSyncIsHost,
-			connectedAndReady:
-				!mpSyncActive || (!!mpSyncReady && !mpSyncReconnecting),
-			// Only a live sim of this device's own game (e.g. in another tab) -
-			// the worker's own test (liveSimGid). Not liveGameInProgress: that is
-			// also held while a league-mate's broadcast is watched or offered,
-			// which greyed out your game for no reason you could see. Their
-			// game and yours run side by side.
-			simInFlight: !!ownLiveSim,
-			msUntilAutoSim:
-				typeof autoPlayNextRunAt === "number"
-					? autoPlayNextRunAt - now
-					: undefined,
-			cutoffSeconds: ownGameSimCutoffSeconds,
-		});
-
-	const liveBroadcastGid =
-		mpLiveBroadcast?.active && !mpLiveBroadcast.isBroadcaster
-			? mpLiveBroadcast.gid
-			: undefined;
-	// The game a league-mate is simming live right now - watched here or not
-	// (yet). Still upcoming here till their result lands, it is watched with
-	// them: never played a second time on this device, at its own pace.
-	const mateLive =
-		liveBroadcastGid !== undefined
-			? { gid: liveBroadcastGid, byName: mpLiveBroadcast?.byName }
-			: (mpLiveWatchable ?? mpLiveOffer);
-
-	// Every game being played live: LIVE, its score as it stands, Watch live.
-	// One already played here reads as not played yet (the worker sends it as
-	// `live`) till its final on the screen playing it.
-	const liveGameByGid = new Map(mpLiveGames.map((game) => [game.gid, game]));
-	const isLive = (game: (typeof upcoming)[number]) =>
-		!!game.live || liveGameByGid.has(game.gid) || mateLive?.gid === game.gid;
 	const playable = upcoming.filter((game) => !isLive(game));
 	// (Room for a network's logo in every box, so they line up, if any's on one.)
 	const nationalRoom = upcoming.some((game) => game.national);
-
-	// Can't sim/watch games from here unless this device is in charge of simming.
-	const { locked: simAuthorityLocked, reason: simAuthorityReason } =
-		useSimAuthorityLocked();
 
 	// Remember the scroll position per day, so leaving the page (e.g. tapping a
 	// player link) and coming back lands you where you were rather than at the top.
@@ -366,15 +293,7 @@ const DailySchedule = ({
 									const live = isLive(game);
 									const liveGame = liveGameByGid.get(game.gid);
 									const actions = live
-										? [
-												watchLiveAction(
-													game.gid,
-													liveGame?.byName ??
-														(mateLive?.gid === game.gid
-															? mateLive.byName
-															: undefined),
-												),
-											]
+										? [liveAction(game.gid)]
 										: isToday && !tradeDeadline
 											? (() => {
 													// Your own game stays available even when someone
@@ -384,17 +303,14 @@ const DailySchedule = ({
 													// window, a sim already running) and names the
 													// reason when it refuses, so this only has to stop
 													// greying out the button.
-													const isOwnGame =
-														game.teams[0].tid === userTid ||
-														game.teams[1].tid === userTid;
-													const decision = ownGameSim(isOwnGame);
+													const decision = ownGameSim(isOwnGame(game));
 													const blocked =
 														gameSimInProgress ||
 														(simAuthorityLocked && !decision.allow);
 													return [
 														{
 															disabled: blocked,
-															highlight: isOwnGame,
+															highlight: isOwnGame(game),
 															title:
 																blocked && !decision.allow
 																	? decision.reason
@@ -411,7 +327,7 @@ const DailySchedule = ({
 														},
 														{
 															disabled: blocked,
-															highlight: isOwnGame,
+															highlight: isOwnGame(game),
 															title:
 																blocked && !decision.allow
 																	? decision.reason
@@ -431,33 +347,10 @@ const DailySchedule = ({
 											: undefined;
 
 									// On the card: watch it or sim it - only where this
-									// device can sim it. (Someone else in charge of simming:
-									// your own team's game only.)
-									const isOwnGame =
-										game.teams[0].tid === userTid ||
-										game.teams[1].tid === userTid;
-									const cardDecision = ownGameSim(isOwnGame);
+									// device can sim it.
 									const cardActions =
-										!live &&
-										isToday &&
-										!tradeDeadline &&
-										!(simAuthorityLocked && !isOwnGame)
-											? {
-													own: isOwnGame,
-													disabled:
-														gameSimInProgress ||
-														(simAuthorityLocked && !cardDecision.allow),
-													title:
-														simAuthorityLocked && !cardDecision.allow
-															? cardDecision.reason
-															: undefined,
-													onWatch: () => {
-														toWorker("actions", "liveGame", game.gid);
-													},
-													onSim: () => {
-														toWorker("actions", "simGame", game.gid);
-													},
-												}
+										isToday && !tradeDeadline
+											? todayCardActions(game)
 											: undefined;
 
 									const allowTie = allowForceTie({

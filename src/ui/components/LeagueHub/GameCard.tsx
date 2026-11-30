@@ -31,7 +31,12 @@ export type GameCardTeam = {
 	otl?: number;
 	players?: any[];
 	playoffs?: { seed: number; won: number; lost: number };
-	branding?: Branding & { imgURL?: string; imgURLSmall?: string };
+	branding?: Branding & {
+		imgURL?: string;
+		imgURLSmall?: string;
+		// (That season's colors, for a club that has since rebranded.)
+		colors?: string[];
+	};
 };
 
 export type GameCardGame = {
@@ -430,9 +435,12 @@ export const GameCard = ({
 		game.gid,
 	]);
 
-	// Each half in its team's colors, the two meeting on a slant.
-	const a = bannerColors(colors?.[away.tid]);
-	const h = bannerColors(colors?.[home.tid]);
+	// Each half in its team's colors (that season's), the two meeting on a
+	// slant.
+	const awayColors = away.branding?.colors ?? colors?.[away.tid];
+	const homeColors = home.branding?.colors ?? colors?.[home.tid];
+	const a = bannerColors(awayColors);
+	const h = bannerColors(homeColors);
 	const halves = {
 		"--gc-a-bg": a.bg,
 		"--gc-a-fg": a.fg,
@@ -463,7 +471,7 @@ export const GameCard = ({
 						<Side
 							t={away}
 							side="away"
-							colors={colors?.[away.tid]}
+							colors={awayColors}
 							logo={awayBrand.logo}
 						/>
 						<TeamWords t={away} side="away" lost={winner === 0} />
@@ -499,7 +507,7 @@ export const GameCard = ({
 						<Side
 							t={home}
 							side="home"
-							colors={colors?.[home.tid]}
+							colors={homeColors}
 							logo={homeBrand.logo}
 						/>
 					</div>

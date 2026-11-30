@@ -513,6 +513,7 @@ export default defineView({
 									abbrev: teamSeason.abbrev,
 									imgURL: teamSeason.imgURL,
 									imgURLSmall: teamSeason.imgURLSmall,
+									colors: teamSeason.colors,
 								};
 							}
 						}

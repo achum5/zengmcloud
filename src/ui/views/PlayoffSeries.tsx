@@ -6,6 +6,11 @@ import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { GameCard } from "../components/LeagueHub/GameCard.tsx";
+import { UpcomingCard } from "../components/LeagueHub/UpcomingCard.tsx";
+import { useGameActions } from "../components/LeagueHub/useGameActions.ts";
+import { LiveGameStatus } from "../components/LiveGames.tsx";
+import { ScoreBox } from "../components/ScoreBox/index.tsx";
+import { SimHereButton } from "../components/SimHereButton.tsx";
 import { RailCard } from "../components/LeagueHub/HubRail.tsx";
 import { GameNote } from "../components/GameNote.tsx";
 import { buildRecapLinksForGame } from "../util/linkifyRecap.ts";
@@ -634,6 +639,51 @@ const PlayerTables = ({
 	);
 };
 
+// TODAY'S GAME OF IT, as the Daily Schedule shows it: its card, to watch or
+// sim from here where this device can (Sim here, where somebody else is in
+// charge of simming); being played live, LIVE and its score as it stands.
+const TodayGame = ({ today }: { today: NonNullable<Props["today"]> }) => {
+	const { game, players, ownGameSimCutoffSeconds } = today;
+	const { cardActions, isLive, liveAction, liveGameByGid } = useGameActions(
+		ownGameSimCutoffSeconds,
+	);
+	const live = isLive(game);
+	return (
+		<div className="lh-game">
+			{game.date ? (
+				<div className="ps-game-date">{formatGameDate(game.date, "long")}</div>
+			) : null}
+			{live ? (
+				<>
+					<ScoreBox
+						className="lh-box"
+						game={{
+							gid: game.gid,
+							national: game.national,
+							season: game.season,
+							spread: game.spread,
+							teams: game.teams,
+						}}
+						livePts={liveGameByGid.get(game.gid)?.score?.pts}
+						playersUpcoming={players}
+						actions={[liveAction(game.gid)]}
+					/>
+					<LiveGameStatus className="mt-1" gid={game.gid} />
+				</>
+			) : (
+				<UpcomingCard
+					game={game}
+					players={players}
+					when="Today"
+					actions={cardActions(game)}
+					seriesLink={false}
+				/>
+			)}
+			<SimHereButton className="btn btn-primary btn-sm mt-2" />
+		</div>
+	);
+};
+
 const PlayoffSeries = ({
 	boxScoresDeleted,
 	label,
@@ -649,6 +699,7 @@ const PlayoffSeries = ({
 	seasonRecord,
 	seriesOptions,
 	teams,
+	today,
 	totals,
 	upcoming,
 }: Props) => {
@@ -689,6 +740,8 @@ const PlayoffSeries = ({
 	});
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
 	const nextDate = upcoming[0]?.date;
+	// (Today's game on its card, not in the list.)
+	const later = today ? upcoming.slice(1) : upcoming;
 
 	return (
 		<>
@@ -704,7 +757,7 @@ const PlayoffSeries = ({
 				<div className="lh-main">
 					{playedGames.length > 0 || upcoming.length > 0 ? (
 						<section className="lh-o1">
-							{playedGames.length > 0 ? (
+							{playedGames.length > 0 || today ? (
 								<div className="lh-games lh-finals">
 									{playedGames.map((game) => (
 										<div className="lh-game" key={game.gid}>
@@ -734,10 +787,11 @@ const PlayoffSeries = ({
 											</div>
 										</div>
 									))}
+									{today ? <TodayGame today={today} /> : null}
 								</div>
 							) : null}
-							{upcoming.length > 0 ? (
-								<UpcomingGames upcoming={upcoming} teams={teams} />
+							{later.length > 0 ? (
+								<UpcomingGames upcoming={later} teams={teams} />
 							) : null}
 						</section>
 					) : null}
