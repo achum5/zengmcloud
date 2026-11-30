@@ -1,0 +1,110 @@
+import type { SyncChange } from "../changeset.ts";
+import { compressSerialized, serializeChangeset } from "../serialize.ts";
+
+// ONE CHANGE TOO BIG TO GO UP AS ONE VERSION GOES UP AS SEVERAL.
+//
+// A version's payload is written in a single Firestore request, and a request
+// over 18 MiB is refused outright - every time, so the change sat at the head
+// of the queue and held the room busy for good. That was League Settings'
+// Apply Team Info in a league with seasons of saved replays: every replay is a
+// whole record, play-by-play and all. And a version that size is no good to
+// the others either: each device reads a version against a few seconds'
+// timeout, and a phone would never get through one.
+//
+// Records are whole, so a change's records can be applied over consecutive
+// versions and land exactly as they would have in one. The settings among
+// them go up with the last part: a changeset's game attributes are its commit
+// point, applied after its records on every device.
+
+// Big enough that a sim day goes up whole, small enough for a phone to read
+// in one go.
+export const PART_LIMIT = 2_000_000;
+
+export type PayloadPart = {
+	// The serialized (compressed) payload of `changes`.
+	serialized: string;
+	changes: SyncChange[];
+	// What is left for the versions after this one (empty: this is all of it).
+	rest: SyncChange[];
+};
+
+const pack = (changes: SyncChange[]) =>
+	compressSerialized(serializeChangeset({ changes }));
+
+// Packing never does better than this (gzip's ~10x on records, less the
+// third base64 gives back), so a change this much bigger than the limit is
+// never packed whole just to find out it does not fit.
+const BEST_PACKING = 12;
+
+export const firstPart = async (
+	changes: SyncChange[],
+	limit = PART_LIMIT,
+): Promise<PayloadPart> => {
+	if (changes.length <= 1) {
+		return { serialized: await pack(changes), changes, rest: [] };
+	}
+	const ordered = [
+		...changes.filter((change) => change.store !== "gameAttributes"),
+		...changes.filter((change) => change.store === "gameAttributes"),
+	];
+
+	// Each record's size unpacked, from the front, as far as is asked.
+	const sizes: number[] = [];
+	let sized = 0;
+	const sizeUpTo = (upTo: number) => {
+		while (sizes.length < ordered.length && sized <= upTo) {
+			const size = serializeChangeset(ordered[sizes.length]).length;
+			sizes.push(size);
+			sized += size;
+		}
+	};
+	const unpacked = (count: number) =>
+		sizes.slice(0, count).reduce((sum, size) => sum + size, 0);
+	// How many records from the front come to `budget` unpacked: at least
+	// one, never all.
+	const countFor = (budget: number) => {
+		sizeUpTo(budget);
+		let count = 0;
+		let used = 0;
+		while (count < sizes.length && used + sizes[count]! <= budget) {
+			used += sizes[count]!;
+			count += 1;
+		}
+		return Math.max(1, Math.min(count, ordered.length - 1));
+	};
+
+	sizeUpTo(limit * BEST_PACKING);
+	if (sizes.length === ordered.length && sized <= limit * BEST_PACKING) {
+		const whole = await pack(changes);
+		if (whole.length <= limit) {
+			return { serialized: whole, changes, rest: [] };
+		}
+	}
+
+	// A first guess at how well the records pack, then as many from the
+	// front as that says come to the limit; fewer until they do.
+	let count = countFor(limit * (BEST_PACKING / 2));
+	let packed = await pack(ordered.slice(0, count));
+	if (packed.length <= limit) {
+		const more = countFor(((limit * 0.85) / packed.length) * unpacked(count));
+		if (more > count) {
+			const tried = await pack(ordered.slice(0, more));
+			if (tried.length <= limit) {
+				count = more;
+				packed = tried;
+			}
+		}
+	}
+	while (packed.length > limit && count > 1) {
+		count = Math.max(
+			1,
+			Math.min(count - 1, Math.floor((count * limit * 0.85) / packed.length)),
+		);
+		packed = await pack(ordered.slice(0, count));
+	}
+	return {
+		serialized: packed,
+		changes: ordered.slice(0, count),
+		rest: ordered.slice(count),
+	};
+};

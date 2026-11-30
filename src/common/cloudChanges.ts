@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 793,
+		date: "2026-11-30",
+		text: "Shared leagues: a change too big to upload in one go (Apply Team Info in a league with lots of saved replays) now uploads in pieces, one after another, instead of failing over and over and keeping the league stuck. Everyone else downloads it in the same pieces.",
+	},
+	{
 		n: 792,
 		date: "2026-11-30",
 		text: "3D game: dribbling and passing at real heights, measured against NBA tracking. With a defender up on him a player keeps his dribble at his hip, and with room to work it comes up round his waist, instead of the same low pound at his thigh everywhere. Chest passes go out from the chest and are caught there, and the ball goes down under the hand that pushes it instead of running out ahead of it.",

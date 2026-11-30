@@ -9,6 +9,7 @@ import {
 	deserializeChangeset,
 	serializeChangeset,
 } from "../serialize.ts";
+import { firstPart, PART_LIMIT } from "./payloadParts.ts";
 import {
 	AUTO_PUBLISH_CHECKPOINTS,
 	buildRoomSnapshotPayload,
@@ -418,6 +419,7 @@ export class SyncEngineV2 {
 		| ((progress: { done: number; total: number } | undefined) => void)
 		| undefined;
 	private publishTimeoutMs: number;
+	private partLimit: number;
 	private beforePublish:
 		| ((
 				entry: Omit<ChangesetEntry, "seq">,
@@ -455,6 +457,8 @@ export class SyncEngineV2 {
 			) => Promise<"publish" | "drop" | "wait">;
 			// Test hook: shrink the publish-attempt timeout.
 			publishTimeoutMs?: number;
+			// Test hook: shrink the most one version carries (payloadParts.ts).
+			partLimit?: number;
 		} = {},
 	) {
 		this.transport = transport;
@@ -468,6 +472,7 @@ export class SyncEngineV2 {
 		this.beforePublish = options.beforePublish;
 		this.publishTimeoutMs =
 			options.publishTimeoutMs ?? PUBLISH_ATTEMPT_TIMEOUT_MS;
+		this.partLimit = options.partLimit ?? PART_LIMIT;
 	}
 
 	get clientId(): string {
@@ -2596,6 +2601,11 @@ export class SyncEngineV2 {
 			}
 		}
 
+		// Versions this entry's earlier parts already went up as (see
+		// payloadParts.ts). Once one has, the rest is never thrown away as a
+		// stale advance: it goes on top of whatever got in between, as an edit
+		// does - its first part is the room's already.
+		let partsUp = 0;
 		for (let attempt = 0; attempt < 3; attempt++) {
 			// As it waits now: a version applied since it was read may have been
 			// laid under it.
@@ -2625,6 +2635,7 @@ export class SyncEngineV2 {
 			if (applied < this.roomVersion) {
 				if (
 					isAdvance &&
+					partsUp === 0 &&
 					!(await this.rebaseStaleAdvance(entry, applied, this.roomVersion))
 				) {
 					return false;
@@ -2647,9 +2658,8 @@ export class SyncEngineV2 {
 			}
 
 			const target = Math.max(this.roomVersion, applied) + 1;
-			const serialized = await compressSerialized(
-				serializeChangeset(entry.changeset),
-			);
+			const part = await firstPart(entry.changeset.changes, this.partLimit);
+			const serialized = part.serialized;
 			// ONE stamp for the payload and the commit: the commit transaction
 			// verifies the chunks it points at carry this exact (authorId, at),
 			// so it can never bless a payload another racer overwrote.
@@ -2709,6 +2719,7 @@ export class SyncEngineV2 {
 						});
 						if (
 							isAdvance &&
+							partsUp === 0 &&
 							!(await this.rebaseStaleAdvance(entry, applied, target))
 						) {
 							return false;
@@ -2734,6 +2745,7 @@ export class SyncEngineV2 {
 				});
 				if (
 					isAdvance &&
+					partsUp === 0 &&
 					!(await this.rebaseStaleAdvance(entry, applied, target))
 				) {
 					return false;
@@ -2753,13 +2765,30 @@ export class SyncEngineV2 {
 				authorId: this.transport.clientId,
 				action: entry.action,
 				at,
-				records: entry.changeset.changes.length,
-				attrs: entry.changeset.changes
+				records: part.changes.length,
+				attrs: part.changes
 					.filter((c) => c.store === "gameAttributes")
 					.map((c) => String(c.id)),
 			});
 			this.appliedMirror = Math.max(this.appliedMirror, target);
 			this.roomVersion = Math.max(this.roomVersion, target);
+
+			if (part.rest.length > 0) {
+				// What is left waits in the queue in this entry's place, so a
+				// drain cut off here picks up after the part that went up.
+				partsUp += 1;
+				entry.changeset = { changes: part.rest };
+				await this.updatePending(entry);
+				syncDebugLog("v2:published", {
+					version: target,
+					action: entry.action,
+					part: partsUp,
+					left: part.rest.length,
+				});
+				// The next part, with fresh tries.
+				attempt = -1;
+				continue;
+			}
 
 			await this.removePending(entry.id);
 			const notifications = await this.takeNotifications(entry.id);
