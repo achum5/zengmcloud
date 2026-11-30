@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 795,
+		date: "2026-11-30",
+		text: "Apply Team Info (League Settings) now also covers replays saved before October, which used to show today's floor and jerseys. They get the floor, jerseys and names Team Info has for their own season. Leagues that already pressed it need to press it once more.",
+	},
+	{
 		n: 794,
 		date: "2026-11-30",
 		text: "3D game, From NBA tracking plays: players attack the basket like NBA players. A man going to the rim with the ball waits for his moment and then goes at it hard, instead of creeping in early and standing under the basket for his layup, and post-ups take their time the same way.",

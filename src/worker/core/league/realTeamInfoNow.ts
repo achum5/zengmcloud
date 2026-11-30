@@ -9,6 +9,7 @@ import type {
 	TeamSeason,
 } from "../../../common/types.ts";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
+import { courtOf } from "../../../common/stockCourts.ts";
 import { idb } from "../../db/index.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import {
@@ -212,7 +213,53 @@ export const applyRealTeamInfoNow = async (): Promise<{
 		const row: LiveGamePlayByPlay | undefined =
 			(await idb.cache.liveGamePlayByPlay.get(gid)) ??
 			(await (idb.league as any).get("liveGamePlayByPlay", gid));
-		if (!row?.looks) {
+		if (!row) {
+			continue;
+		}
+		if (!row.looks) {
+			// Saved before replays kept their looks (October 2026), so shown
+			// with the teams as they are today. Given them as that season had
+			// them, from its rows - named just above - and Team Info.
+			const lookTeams: ReplayLooks["teams"] = {};
+			const game = (await idb.merged.games.getAll({ gids: [gid] }))[0];
+			for (const { tid } of game?.teams ?? []) {
+				const t = byTid.get(tid);
+				if (!t) {
+					continue;
+				}
+				const ts = rowsByTid.get(tid)?.get(row.season);
+				const srID = srIDThen(info, t.srID, ts?.abbrev, row.season, abbrevs);
+				if (srID === undefined) {
+					continue;
+				}
+				const look: ReplayLooks["teams"][number] = {};
+				copyNamed(ts ?? t, look);
+				nameThen(look, info, srID, row.season);
+				const looks = realTeamLooks(info, srID, row.season);
+				if (looks?.court || looks?.jerseySkins) {
+					await putRealLooks(look, {
+						...(looks.court ? { court: looks.court } : {}),
+						...(looks.jerseySkins ? { jerseySkins: looks.jerseySkins } : {}),
+					});
+				}
+				// (A team the game has a floor for gets its own; any other
+				// a plain one in its colors - never today's.)
+				const court = courtOf(look);
+				if (court) {
+					look.court = court;
+				}
+				lookTeams[tid] = look;
+				for (const id of lookPictureIds(look)) {
+					replayUsed.add(id);
+				}
+			}
+			if (Object.keys(lookTeams).length > 0) {
+				await idb.cache.liveGamePlayByPlay.put({
+					...row,
+					looks: { players: {}, teams: lookTeams },
+				});
+				changedReplays += 1;
+			}
 			continue;
 		}
 		const lookTeams: ReplayLooks["teams"] = {};

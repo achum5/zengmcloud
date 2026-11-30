@@ -250,6 +250,52 @@ describe("Team Info put on an open league", () => {
 		}
 	});
 
+	test("a replay saved before replays kept their looks gets its season's", async () => {
+		await setup({ realTeamInfo: info });
+		for (const [gid, season] of [
+			[9, 2019],
+			[10, 2007],
+		] as const) {
+			await idb.cache.games.put({
+				gid,
+				season,
+				teams: [{ tid: 1 }, { tid: 0 }],
+			} as any);
+			await idb.cache.liveGamePlayByPlay.put({
+				gid,
+				season,
+				playByPlay: [],
+			});
+		}
+		const result = await applyRealTeamInfoNow();
+		assert.strictEqual(result.replays, 4);
+
+		const bucks = (await idb.cache.liveGamePlayByPlay.get(9))!.looks!.teams[0]!;
+		assert.strictEqual(bucks.name, "Bucks");
+		assert.deepStrictEqual(bucks.colors, GREEN);
+		assert.strictEqual(
+			bucks.court?.floorImageURL,
+			"https://example.com/mil-wide.jpg",
+		);
+		assert.strictEqual(
+			bucks.jerseySkins?.home,
+			"https://example.com/mil-home.png",
+		);
+		// No floor listed for it: a plain one in its colors, never today's.
+		const thunder = (await idb.cache.liveGamePlayByPlay.get(9))!.looks!
+			.teams[1]!;
+		assert.strictEqual(thunder.name, "Thunder");
+		assert.isUndefined(thunder.court?.floorImageURL);
+
+		const sonics = (await idb.cache.liveGamePlayByPlay.get(10))!.looks!
+			.teams[1]!;
+		assert.strictEqual(sonics.name, "SuperSonics");
+		assert.deepStrictEqual(sonics.colors, OLD);
+
+		// Pressed again: nothing left to do.
+		assert.strictEqual((await applyRealTeamInfoNow()).replays, 0);
+	});
+
 	test("a picture nothing shows any more is let go", async () => {
 		const { oldFloor } = await setup({ realTeamInfo: info });
 		// No replay from before the new floor.
