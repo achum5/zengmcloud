@@ -209,7 +209,7 @@ const draftChoiceNow = async (
 // THE PICK ON THE CLOCK AS EACH TEAM READS IT (the owner, 2026-11-30: "all
 // cpus should be reading exact player attributes. they shouldnt be fuzzed at
 // all for them. but teams have different needs"). While a CPU pick is shopped
-// (market.ts draftPickLook), every team reads it as the prospect it would take
+// (market.ts draftNightDeals), every team reads it as the prospect it would take
 // with it - of the best on the board, the one that does the most for it, on
 // what it holds besides - not as the one the class board says goes there.
 // Every team reads the prospects exactly; they differ only by what each needs.

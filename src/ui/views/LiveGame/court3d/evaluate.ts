@@ -51,6 +51,8 @@ import {
 	footDown,
 	gripOf,
 	dribbleAhead,
+	dribbleDrop,
+	dribbleUp,
 	dribbleIn,
 	IN_AHEAD,
 	IN_BY,
@@ -233,6 +235,9 @@ export type PlayerState = {
 	// How much he is working his man in front of him (0 to 1): down in his
 	// stance, his other arm up in front of him (see frontAt).
 	ready?: number;
+	// How much room he has to dribble in, nobody of theirs near him (0 to
+	// 1): the ball comes up that much higher (see frontAt).
+	open?: number;
 	// How much room there is in front of him (feet), with anybody that near
 	// the way he faces: he leans in no further than that leaves (see
 	// leanRoom).
@@ -335,6 +340,7 @@ export type Blend = {
 	dribbleFrom?: Hand;
 	tight?: number;
 	ready?: number;
+	open?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -454,6 +460,14 @@ const dribbleDepth = (ph: number): number =>
 	ph < DOWN
 		? Math.pow(ph / DOWN, 1.55)
 		: Math.pow(1 - (ph - DOWN) / (1 - DOWN), 1.8);
+
+// Where his bounce hits the floor in front of him (feet, from his hips):
+// stood, and that much further out ahead of him all the way on the move
+// (see dribbleAhead). (NBA tracking: 1.15 ft ahead of him walking it up,
+// 1.5 at 8 to 14 ft a second, 1.9 flat out - ours 1.4, 1.6, 1.6; it was
+// 1.7, 2.3, 2.3. Stood, no nearer in: his legs are in the way.)
+const FLOOR_AT = 0.95;
+const FLOOR_AHEAD = 0.65;
 
 export const offenseAt = (tl: CourtTimeline, t: number): Side => {
 	const i = lastFirst(tl.poss, t);
@@ -3185,6 +3199,7 @@ type Doing = {
 	dribbleFrom?: Hand;
 	tight?: number;
 	ready?: number;
+	open?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -3716,13 +3731,22 @@ const TIGHT_NEAR = 2.2;
 // half up out of it, 16 to 19, with nobody right up on him; 28 now.)
 const READY_FAR = 9;
 const READY_NEAR = 5;
-// How tight on him his man is, and how much he is working him (0 to 1 each).
+// ROOM TO DRIBBLE IN. The nearest of theirs, anywhere round him, this near
+// (feet) or nearer, his bounce is kept down by his hip; from there out to
+// the farther, it comes up higher and higher, round his waist with nobody
+// near him. (NBA tracking, 4,000 dribbles on the move: the top of the
+// bounce 3.3 ft with a man within 4 ft of him, 3.5 at 4 to 7, 4.0 at 7 to
+// 12, 4.2 farther off - ours was 2.8 whoever was where.)
+const OPEN_NEAR = 4.5;
+const OPEN_FAR = 11;
+// How tight on him his man is, how much he is working him, and how much
+// room he has (0 to 1 each).
 const frontAt = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
 	here: Spot,
-): { tight: number; ready: number } => {
+): { tight: number; ready: number; open: number } => {
 	// In front of him: the way he is going, or standing, toward the rim.
 	// (Working him, either: his man between him and the rim, going across
 	// him, is as much in his way.)
@@ -3740,6 +3764,7 @@ const frontAt = (
 	}
 	let tight = 0;
 	let ready = 0;
+	let near = Infinity;
 	for (const o of tl.tracks.values()) {
 		if (o.team === tr.team) {
 			continue;
@@ -3752,6 +3777,7 @@ const frontAt = (
 		const dx = p.x - here.x;
 		const dy = p.y - here.y;
 		const d = Math.hypot(dx, dy);
+		near = Math.min(near, d);
 		if (d >= READY_FAR || d < 0.01) {
 			continue;
 		}
@@ -3766,7 +3792,11 @@ const frontAt = (
 				Math.max(front, clamp01(((dx * rx + dy * ry) / d - 0.1) / 0.5)),
 		);
 	}
-	return { tight, ready };
+	return {
+		tight,
+		ready,
+		open: clamp01((near - OPEN_NEAR) / (OPEN_FAR - OPEN_NEAR)),
+	};
 };
 // EASY ABOUT IT. Nobody of theirs near him (feet: from the farther in, less
 // so, and not at all by the nearer), way out from the rim (from the nearer
@@ -4096,7 +4126,7 @@ const doingNow = (
 	const front =
 		has?.style === "dribble"
 			? frontAt(tl, tr, t, here)
-			: { tight: 0, ready: 0 };
+			: { tight: 0, ready: 0, open: 0 };
 	const tight = front.tight;
 	// (The new sim's men only: today's 3D as it was.)
 	const ready = tl.gaits?.has(pid) ? front.ready : 0;
@@ -4158,6 +4188,7 @@ const doingNow = (
 		...(beat && beat.from !== beat.to ? { dribbleFrom: beat.from } : {}),
 		...(tight > 0 ? { tight } : {}),
 		...(ready > 0 ? { ready } : {}),
+		...(front.open > 0 ? { open: front.open } : {}),
 		...(easy > 0 ? { calm: easy } : {}),
 		...(has?.style === "dribble" ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
 		...(low ? { low } : {}),
@@ -4636,6 +4667,7 @@ const blendInto = (
 		...(before.dribbleFrom ? { dribbleFrom: before.dribbleFrom } : {}),
 		...(before.tight ? { tight: before.tight } : {}),
 		...(before.ready ? { ready: before.ready } : {}),
+		...(before.open ? { open: before.open } : {}),
 		...(before.low ? { low: before.low } : {}),
 		...(before.calm ? { calm: before.calm } : {}),
 		...(before.flair !== undefined ? { flair: before.flair } : {}),
@@ -8606,6 +8638,7 @@ const blendPose = (
 		f.calm,
 		f.flair,
 		f.ready,
+		f.open,
 	);
 	const as =
 		pid === undefined ? posedAs : guideHand(posedAs, f.anim, f.phase, pid);
@@ -8677,6 +8710,7 @@ const standRef = (x: {
 	dribbleFrom?: Hand;
 	tight?: number;
 	ready?: number;
+	open?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -8694,6 +8728,7 @@ const standRef = (x: {
 		x.calm,
 		x.flair,
 		x.ready,
+		x.open,
 	);
 	return x.mirror ? mirror(q) : q;
 };
@@ -8906,6 +8941,7 @@ const legsKept = (
 		dribbleFrom?: Hand;
 		tight?: number;
 		ready?: number;
+		open?: number;
 		low?: number;
 		calm?: number;
 		flair?: number;
@@ -8931,6 +8967,7 @@ const legsKept = (
 		x.calm,
 		x.flair,
 		x.ready,
+		x.open,
 	);
 	const out = { ...q };
 	for (const k of LEG_KEYS) {
@@ -9745,6 +9782,7 @@ const poseFor = (st: PlayerState): Pose => {
 			st.calm,
 			st.flair,
 			st.ready,
+			st.open,
 		),
 		st.anim,
 		st.phase,
@@ -11147,8 +11185,20 @@ const ballOn = (
 			// other hand coming to meet it.
 			const { ph, from, to, move, still } = crossMoveAt(tl, seg, t);
 			const me = withBody(st, body);
+			// (His hand that far through the move: all of him, stood in it;
+			// his arms only, on the move - his legs running on under him, not
+			// put back to another step of his stride.)
+			const inMove = me.anim === moveWith(moveAnim(move, from), seg.pid);
 			const under = (at: number, hand: Hand): V3 => {
-				const sk = skeleton(body, poseOf({ ...me, phase: at }));
+				const sk = skeleton(
+					body,
+					poseOf({
+						...me,
+						...(inMove ? { phase: at } : {}),
+						dribble: at,
+						dribbleHand: at < DOWN ? from : to,
+					}),
+				);
 				const p = underPalm(hand === "R" ? sk.armR : sk.armL);
 				return { ...p, u: p.u + me.z };
 			};
@@ -11229,30 +11279,64 @@ const ballOn = (
 						})()
 					: underHand(st, body, hand);
 			const tri = dribbleDepth(ph);
-			// It hits the floor beside him, out past the foot on that side -
-			// out ahead of him on the move - or, changing hands, between his
-			// feet.
-			const across = from !== to;
 			// (Easing from one dribble into another - setting off from where he
 			// stood, say - the spot goes out ahead of him as his hand does,
 			// not a foot on in a frame.)
 			// (Back through each move he is easing out of: two changes in a
 			// frame or two - off a drive into a backpedal, then stood - and
 			// it is still out where the drive had it, coming in.)
-			const aheadOf = (anim: AnimName, f?: Blend, depth = 0): number => {
-				const a = dribbleAhead(anim);
+			const blended = (
+				of: (anim: AnimName) => number,
+				anim: AnimName,
+				f?: Blend,
+				depth = 0,
+			): number => {
+				const a = of(anim);
 				return f && f.w > 0 && depth < 3
-					? a + (aheadOf(f.anim, f.from, depth + 1) - a) * f.w
+					? a + (blended(of, f.anim, f.from, depth + 1) - a) * f.w
 					: a;
 			};
-			const ahead = aheadOf(st.anim, st.from) * (1 - (st.tight ?? 0));
+			const ahead =
+				blended(dribbleAhead, st.anim, st.from) * (1 - (st.tight ?? 0));
+			// On its way down it goes from where his hand had it at the top
+			// of the bounce, carried along with him - his hand pushing it on
+			// down from there, not the ball off on down below wherever his
+			// hand has got to (which would have it well below his hand as he
+			// lets it go). On its way back up, it comes up to his hand.
+			const top = evalPlayer(tl, seg.pid, bounce.top);
+			// (Out of both hands the first time, from his hand as it comes off
+			// where he held it: pushed down that far from the top - see
+			// dribbleDrop - not that far again below it.)
+			const from0 = !down
+				? h
+				: first
+					? {
+							...h,
+							z:
+								h.z +
+								dribbleDrop(
+									ph,
+									ahead,
+									st.low ?? 0,
+									dribbleUp(st.calm ?? 0, st.open ?? 0, st.flair ?? 0.5),
+								) *
+									(1 - Math.min(1, st.from?.w ?? 0)),
+						}
+					: (() => {
+							const p = underHand(top, body, from);
+							return { x: p.x + st.x - top.x, y: p.y + st.y - top.y, z: p.z };
+						})();
+			// It hits the floor beside him, out past the foot on that side -
+			// out ahead of him on the move - or, changing hands, between his
+			// feet.
+			const across = from !== to;
 			// (Worked in toward the middle of him on an in-and-out.)
 			const inward = dribbleIn(st.anim, st.phase);
 			const out = (1.22 - 0.3 * ahead) * (1 - IN_BY * inward);
 			const floor = bodyPoint(
 				{ ...st, z: 0 },
 				{
-					f: across ? 1.0 : 0.95 + 1.4 * ahead + IN_AHEAD * inward,
+					f: across ? 1.0 : FLOOR_AT + FLOOR_AHEAD * ahead + IN_AHEAD * inward,
 					s: across ? 0 : hand === "L" ? out : -out,
 					u: BALL_R,
 				},
@@ -11260,7 +11344,6 @@ const ballOn = (
 			// On the move up or down the floor it turns over once a bounce,
 			// pushed on ahead from its top - and so comes back up to his hand
 			// the way it left it; standing, it barely turns at all.
-			const top = evalPlayer(tl, seg.pid, bounce.top);
 			const c = Math.cos(top.yaw);
 			const roll =
 				dribbleAhead(top.anim) === 1 && Math.abs(c) > 0.5
@@ -11268,9 +11351,9 @@ const ballOn = (
 					: 0;
 			const at = offLegs(
 				{
-					x: h.x + (floor.x - h.x) * tri,
-					y: h.y + (floor.y - h.y) * tri,
-					z: h.z + (floor.z - h.z) * tri,
+					x: from0.x + (floor.x - from0.x) * tri,
+					y: from0.y + (floor.y - from0.y) * tri,
+					z: from0.z + (floor.z - from0.z) * tri,
 				},
 				st,
 				body,

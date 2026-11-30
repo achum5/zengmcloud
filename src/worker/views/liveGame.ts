@@ -38,7 +38,7 @@ import { formatClock } from "../../common/formatClock.ts";
 import { getPeriodName } from "../../common/getPeriodName.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { courtOf } from "../../common/stockCourts.ts";
+import { courtOf, stockCourt } from "../../common/stockCourts.ts";
 
 // How everyone looked the night of a saved game, for the 3D court: each
 // court's uploaded pictures filled in, to draw. Undefined when the replay
@@ -303,9 +303,20 @@ export const boxScoreToLiveSim = async ({
 			if (!override && t.tid >= 0) {
 				try {
 					const team = await idb.cache.teams.get(t.tid);
-					// (Its own court, or its stock floor - see stockCourts.)
-					teamCourt = team ? courtOf(team) : undefined;
-					worn = team;
+					// (Its own court, or its stock floor - see stockCourts. Or,
+					// a past season Apply Team Info has the look of, as then: a
+					// replay saved before replays kept their own - see
+					// realLooks.)
+					const then = seasonRow?.realLooks;
+					teamCourt = then
+						? (then.court ?? stockCourt(seasonRow!))
+						: team
+							? courtOf(team)
+							: undefined;
+					worn =
+						then?.jerseySkins !== undefined
+							? { jersey: team?.jersey, jerseySkins: then.jerseySkins }
+							: team;
 				} catch {
 					// Court styling is cosmetic; fall back to defaults.
 				}

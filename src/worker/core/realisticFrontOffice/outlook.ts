@@ -317,7 +317,7 @@ export type ClassBoard = {
 	// Where each of them is in the order.
 	places: Map<string, number>;
 	// THE PICK ON THE CLOCK, while it is shopped (smartCpu/market.ts
-	// draftPickLook): read by each team as the prospect it would take with
+	// draftNightDeals): read by each team as the prospect it would take with
 	// it, not the one the board says goes there. Every team reads the
 	// prospects exactly as they are (the owner, 2026-11-30: "all cpus should
 	// be reading exact player attributes ... but teams have different

@@ -3496,21 +3496,46 @@ pick on the clock is seen before it is shopped and made.
 ### Only deals that move a piece of the draft (2026-11-30)
 
 The owner: "only for deals involving picks in that draft. like each trade has
-to involve at least one pick in the draft". In the draft a moment makes only
-deals that move one of its picks still to be made or a player taken with one
-that night (his rights, as NBA teams trade them): a player not drafted that
-night is paid for with one of those (`OfferAsk.lead`), by a team that holds
-one, and a deal trimmed of it is dropped (`movesTheDraft`).
+to involve at least one pick in the draft". In the draft a moment shops only
+the draft's own pieces (`market.ts` `draftNightDeals`): every pick of it
+still to be made and every player taken with one that night (his rights, as
+NBA teams trade them), each held by a CPU team and offered to the others for
+any kind of payment (`shopPiece`: each team's want counted whole by
+`dealWorthNow`, its best real offer), best for the seller first, each team
+dealing once a moment, under the market's usual tests (`closeDraftDeal`).
+Every deal moves a piece of the draft by how it is found.
+
+The pick on the clock is one of those pieces, read in the same moment by
+every team as the prospect it would take there (`readTheClock`); the picks
+after it are read off the class board. The separate look at the pick on the
+clock is gone. Read off the board inside a moment, the pick on the clock let
+Detroit give #38 and a 2027 second for #43, a pick it could have used its own
+#38 on.
+
+A first try kept the whole moment and only made its deals pay with a piece of
+the draft (`OfferAsk.lead`): 5 Dba deals, but 11.0 minutes, as it still priced
+every player in the league before each pick.
 
 | draft            | deals | draft time on / off |
 | ---------------- | ----- | ------------------- |
-| Dba 2025         | 5     | 11.0 / 2.3 min      |
-| arena 9177, 2026 | 0     | 9.2 / 1.8 min       |
-| arena 9178, 2026 | 0     | 8.7 min on          |
+| Dba 2025         | 7     | 5.4 / 2.3 min       |
+| arena 9177, 2026 | 0     | 4.4 / 1.8 min       |
+| arena 9178, 2026 | 0     | 4.8 min on          |
 
-The Dba deals, all to Detroit again: Yang Hansen (#21, just drafted by
-Memphis) for its 2027 first; #22 from the Clippers for its 2026 first; #38
-from Atlanta for San Antonio's 2027 second; #40 from Washington for
-Houston's 2026 second; Liam McNeeley (#20, just drafted by Chicago) for its
-2028 first. The moments still shop every player, so the time hardly fell.
+- The Dba deals, all to Detroit: #41 from Minnesota as the draft opened;
+  Yang Hansen (#21, just drafted by Memphis) for its 2027 first; #26 from
+  Phoenix for its 2026 first; #38 from Atlanta, #40 from Washington, #43 from
+  Houston and #51 from Golden State, each for a future second.
+- Why Detroit: a prospect is bought for the titles he adds once grown, and
+  Detroit is the CPU team best placed for the years he grows into (strength
+  about +7 to +8 for five seasons, title odds 4-11% a year from 2026). Milwaukee,
+  the only CPU team above it, falls from +15 to +5 over those years; the rest
+  have little title chance any year. So it is the keenest buyer of nearly
+  everything young, the way the smart CPU values everything, not a draft rule.
+- The pick on the clock in the Dba draft (48 looks): 22 the holder turned
+  down, 11 no team keener than the holder, 7 no offer, 7 within a margin of
+  error, 1 left as its buyer had dealt first. In the arena drafts most bidders had no offer the holder would take
+  (29 and 28 of 59-60) or there was no keener team (26 and 16).
+- Time: a moment is 4-5 s on a test machine (about 2 s shopping the pieces,
+  0.7 s reading the clock), against 9 s for a whole moment.
 

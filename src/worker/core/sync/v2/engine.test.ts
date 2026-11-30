@@ -4,7 +4,11 @@ import { resetCache, resetG } from "../../../../test/helpers.ts";
 import { g } from "../../../util/index.ts";
 import { idb } from "../../../db/index.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
-import { serializeChangeset } from "../serialize.ts";
+import {
+	decompressSerialized,
+	deserializeChangeset,
+	serializeChangeset,
+} from "../serialize.ts";
 import type {
 	Authority,
 	SyncMember,
@@ -13,6 +17,7 @@ import type {
 } from "../types.ts";
 import type { SyncNotification } from "../notifications.ts";
 import { SyncEngineV2 } from "./engine.ts";
+import { outbox } from "../outbox.ts";
 import { readAppliedVersion } from "./applyVersion.ts";
 import { APPLIED_VERSION_KEY } from "./protocol.ts";
 
@@ -75,6 +80,17 @@ class V2Transport implements SyncTransport {
 	// How each version got written, so a test can tell the one-transaction fast
 	// path from the two-transaction one.
 	roundTrips = { singleShot: 0, twoPhase: 0 };
+	// The most one version's payload may be, as Firestore refuses a request
+	// over 18 MiB.
+	maxPayload = Infinity;
+
+	private refuseOversized(serialized: string) {
+		if (serialized.length > this.maxPayload) {
+			throw new Error(
+				"FirebaseError: [code=invalid-argument]: Request payload size exceeds the limit",
+			);
+		}
+	}
 
 	constructor(clientId: string, room: Room) {
 		this.clientId = clientId;
@@ -151,6 +167,7 @@ class V2Transport implements SyncTransport {
 		if (current >= meta.version) {
 			throw new Error("v2-slot-taken");
 		}
+		this.refuseOversized(serialized);
 		this.room.deltas.set(meta.version, { ...meta, serialized });
 		this.roundTrips.twoPhase += 1;
 		return 1;
@@ -179,6 +196,7 @@ class V2Transport implements SyncTransport {
 		if (current !== expectedVersion) {
 			return false;
 		}
+		this.refuseOversized(serialized);
 		this.room.deltas.set(next.version, {
 			serialized,
 			authorId: next.authorId,
@@ -3305,6 +3323,296 @@ describe("SyncEngineV2", () => {
 				stateFetches,
 				fetchesBefore,
 				"nothing fires after teardown",
+			);
+			engine.stop();
+		});
+	});
+
+	// APPLY TEAM INFO IN A LEAGUE WITH SEASONS OF SAVED REPLAYS. Every replay
+	// went up whole in one version, the room refused the request as too big,
+	// and the change sat at the head of the queue holding the room busy.
+	describe("a change too big for one version", () => {
+		// Records that barely pack: random text.
+		const bulky = (pid: number, length = 60) => ({
+			store: "players" as any,
+			id: pid,
+			type: "put" as const,
+			value: {
+				pid,
+				tid: 1,
+				bio: Array.from({ length }, () =>
+					Math.random().toString(36).slice(2),
+				).join(""),
+			},
+		});
+		const setting = {
+			store: "gameAttributes" as any,
+			id: "finalsTrophyURL",
+			type: "put" as const,
+			value: { key: "finalsTrophyURL", value: "pic:abc" },
+		};
+		const LIMIT = 3000;
+
+		test("goes up as several versions, settings last, and lands whole on a follower", async () => {
+			const room = new Room();
+			initRoom(room);
+			const changes = [
+				setting,
+				...Array.from({ length: 12 }, (_, i) => bulky(i + 1)),
+			];
+			(idb as any).league = makeLeagueDb({
+				players: changes.slice(1).map((change) => change.value),
+			});
+			const transport = new V2Transport("A", room);
+			transport.maxPayload = LIMIT;
+			const engine = new SyncEngineV2(transport, { partLimit: LIMIT });
+			engine.start();
+			await engine.claimAuthority();
+
+			const outcome = await engine.onLocalChangeset(
+				changesetOf(...changes),
+				"main.applyRealTeamInfoNow",
+				[{ title: "Team Info", body: "..." } as any],
+			);
+			assert.strictEqual(outcome, "confirmed");
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			const versions = room.state!.version;
+			assert.ok(versions > 1, `went up as ${versions} versions`);
+			assert.strictEqual(
+				transport.notifications.length,
+				1,
+				"announced once, when the last part is up",
+			);
+
+			const published = [];
+			for (let v = 1; v <= versions; v++) {
+				const delta = room.deltas.get(v)!;
+				assert.ok(delta.serialized.length <= LIMIT);
+				assert.strictEqual(delta.action, "main.applyRealTeamInfoNow");
+				published.push(
+					...deserializeChangeset(await decompressSerialized(delta.serialized))
+						.changes,
+				);
+			}
+			assert.deepStrictEqual(
+				published,
+				[...changes.slice(1), setting],
+				"every record once, in order, the setting with the last part",
+			);
+			engine.stop();
+
+			// A follower with the old records.
+			const dbB = makeLeagueDb({
+				players: changes.slice(1).map((change) => ({
+					pid: (change.value as { pid: number }).pid,
+					tid: 9,
+				})),
+			});
+			(idb as any).league = dbB;
+			await resetCache({});
+			const engineB = new SyncEngineV2(new V2Transport("B", room));
+			assert.ok(await engineB.catchUp());
+			assert.strictEqual(await readAppliedVersion(), versions);
+			const players = await dbB.getAll("players");
+			assert.deepStrictEqual(
+				players.sort((a: any, b: any) => a.pid - b.pid),
+				changes.slice(1).map((change) => change.value),
+			);
+		});
+
+		test("parts too big to ride the pointer go up in two steps", async () => {
+			const room = new Room();
+			initRoom(room);
+			const changes = Array.from({ length: 8 }, (_, i) => bulky(i + 1, 8000));
+			(idb as any).league = makeLeagueDb({
+				players: changes.map((change) => change.value),
+			});
+			const transport = new V2Transport("A", room);
+			transport.maxPayload = 400_000;
+			const engine = new SyncEngineV2(transport, { partLimit: 400_000 });
+			engine.start();
+			await engine.claimAuthority();
+
+			const outcome = await engine.onLocalChangeset(
+				changesetOf(...changes),
+				"main.applyRealTeamInfoNow",
+			);
+			assert.strictEqual(outcome, "confirmed");
+			assert.ok(room.state!.version > 1);
+			assert.ok(transport.roundTrips.twoPhase > 0);
+			const published = [];
+			for (let v = 1; v <= room.state!.version; v++) {
+				published.push(
+					...deserializeChangeset(
+						await decompressSerialized(room.deltas.get(v)!.serialized),
+					).changes,
+				);
+			}
+			assert.deepStrictEqual(published, changes);
+			engine.stop();
+		});
+
+		test("a change too big to queue whole is queued as pieces in its place, and all of it goes up in order", async () => {
+			const room = new Room();
+			initRoom(room);
+			const changes = [
+				setting,
+				...Array.from({ length: 12 }, (_, i) => bulky(i + 1)),
+			];
+			(idb as any).league = makeLeagueDb({
+				players: changes.slice(1).map((change) => change.value),
+			});
+			const transport = new V2Transport("A", room);
+			const realPublish = transport.publishAndCommitV2Version.bind(transport);
+			let writes = 0;
+			transport.publishAndCommitV2Version = async (...args) => {
+				writes += 1;
+				if (writes === 1) {
+					throw new Error("network went away");
+				}
+				return realPublish(...args);
+			};
+			const engine = new SyncEngineV2(transport, {
+				code: "PIECES",
+				partLimit: LIMIT,
+				pieceRaw: 2000,
+			});
+			engine.start();
+			await engine.claimAuthority();
+
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(...changes),
+					"main.applyRealTeamInfoNow",
+					[{ title: "Team Info", body: "..." } as any],
+				),
+				"queued",
+			);
+			const queued = await engine.pendingUploadCount();
+			assert.ok(queued > 2, `queued as ${queued} pieces`);
+			assert.strictEqual(room.state!.version, 0);
+
+			// An edit made after it goes up after all of it.
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(99, 3)),
+					"main.releasePlayer",
+				),
+				"confirmed",
+			);
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			const published = [];
+			for (let v = 1; v <= room.state!.version; v++) {
+				const delta = room.deltas.get(v)!;
+				assert.ok(delta.serialized.length <= LIMIT);
+				published.push(
+					...deserializeChangeset(await decompressSerialized(delta.serialized))
+						.changes,
+				);
+			}
+			assert.deepStrictEqual(published, [
+				...changes.slice(1),
+				setting,
+				tradePut(99, 3),
+			]);
+			assert.strictEqual(transport.notifications.length, 1);
+			engine.stop();
+		});
+
+		test("a change too big for one saved record is queued as pieces from the start", async () => {
+			const room = new Room();
+			initRoom(room);
+			const changes = Array.from({ length: 12 }, (_, i) => bulky(i + 1));
+			(idb as any).league = makeLeagueDb({
+				players: changes.map((change) => change.value),
+			});
+			// (A saved record has a size limit: the owner's capture, a
+			// change refused every few seconds and never queued.)
+			const addAll = outbox.addAll.bind(outbox);
+			const spy = vi
+				.spyOn(outbox, "addAll")
+				.mockImplementation(async (code, entries) => {
+					for (const entry of entries) {
+						if (serializeChangeset(entry.changeset).length > 3000) {
+							throw new DOMException("The value is too large", "DataError");
+						}
+					}
+					return addAll(code, entries);
+				});
+			const transport = new V2Transport("A", room);
+			transport.publishAndCommitV2Version = async () => {
+				throw new Error("network went away");
+			};
+			const engine = new SyncEngineV2(transport, {
+				code: "PIECES_FIRST",
+				partLimit: LIMIT,
+				pieceRaw: 2000,
+			});
+			engine.start();
+			await engine.claimAuthority();
+			try {
+				assert.strictEqual(
+					await engine.onLocalChangeset(
+						changesetOf(...changes),
+						"main.applyRealTeamInfoNow",
+					),
+					"queued",
+				);
+				assert.ok((await engine.pendingUploadCount()) > 2);
+			} finally {
+				spy.mockRestore();
+				engine.stop();
+			}
+		});
+
+		test("cut off after a part, the rest goes up on the next drain", async () => {
+			const room = new Room();
+			initRoom(room);
+			const changes = Array.from({ length: 12 }, (_, i) => bulky(i + 1));
+			(idb as any).league = makeLeagueDb({
+				players: changes.map((change) => change.value),
+			});
+			const transport = new V2Transport("A", room);
+			transport.maxPayload = LIMIT;
+			// (Parts this small take the one-transaction path.)
+			const realPublish = transport.publishAndCommitV2Version.bind(transport);
+			let writes = 0;
+			transport.publishAndCommitV2Version = async (...args) => {
+				writes += 1;
+				if (writes === 2) {
+					throw new Error("network went away");
+				}
+				return realPublish(...args);
+			};
+			const engine = new SyncEngineV2(transport, { partLimit: LIMIT });
+			engine.start();
+			await engine.claimAuthority();
+
+			const outcome = await engine.onLocalChangeset(
+				changesetOf(...changes),
+				"main.applyRealTeamInfoNow",
+			);
+			assert.strictEqual(outcome, "queued");
+			assert.strictEqual(room.state!.version, 1, "the first part is up");
+			const first = deserializeChangeset(
+				await decompressSerialized(room.deltas.get(1)!.serialized),
+			).changes;
+			assert.ok(first.length > 0 && first.length < changes.length);
+
+			assert.ok(await engine.drainOutbox());
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			const published = [];
+			for (let v = 1; v <= room.state!.version; v++) {
+				published.push(
+					...deserializeChangeset(
+						await decompressSerialized(room.deltas.get(v)!.serialized),
+					).changes,
+				);
+			}
+			assert.deepStrictEqual(
+				published,
+				changes,
+				"nothing that went up goes up again",
 			);
 			engine.stop();
 		});

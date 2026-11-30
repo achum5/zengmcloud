@@ -122,6 +122,24 @@ export const srIDThen = (
 		: undefined;
 };
 
+// The floor and uniforms Team Info has `srID` in `season` (see realLooks),
+// their pictures kept.
+const realLooksThen = async (
+	info: RealTeamInfo,
+	srID: string,
+	season: number,
+): Promise<NonNullable<TeamSeason["realLooks"]>> => {
+	const out: NonNullable<TeamSeason["realLooks"]> = {};
+	const looks = realTeamLooks(info, srID, season);
+	if (looks?.court || looks?.jerseySkins) {
+		await putRealLooks(out, {
+			...(looks.court ? { court: looks.court } : {}),
+			...(looks.jerseySkins ? { jerseySkins: looks.jerseySkins } : {}),
+		});
+	}
+	return out;
+};
+
 // A title's banner as the team was that season (see takeArenaLooks).
 const bannerLook = (ts: TeamSeason | undefined, t: Team | undefined) => {
 	const imgURL = ts?.imgURL || ts?.imgURLSmall || t?.imgURL || t?.imgURLSmall;
@@ -149,9 +167,9 @@ export const applyRealTeamInfoNow = async (): Promise<{
 	const abbrevs = new Map<string, string | undefined>();
 
 	// The pictures that may no longer be shown (let go at the end), and those
-	// saved replays still show.
+	// past seasons and saved replays still show.
 	const before = new Set<string>();
-	const replayUsed = new Set<string>();
+	const used = new Set<string>();
 	for (const t of teams) {
 		for (const id of lookPictureIds(t)) {
 			before.add(id);
@@ -177,23 +195,46 @@ export const applyRealTeamInfoNow = async (): Promise<{
 	}
 
 	// Every season's row: this season's as the team is now, each other as
-	// Team Info has the team that season.
+	// Team Info has the team that season - its floor and uniforms too, for
+	// that season's replays saved before replays kept their own (see
+	// realLooks). A few small rows, where writing the looks into every such
+	// replay was thousands of whole replays to upload in a shared league.
 	const rowsByTid = new Map<number, Map<number, TeamSeason>>();
 	for (const t of listed) {
 		const rows = await idb.merged.teamSeasons.getAll({ tid: t.tid });
 		const bySeason = new Map<number, TeamSeason>();
 		for (const ts of rows) {
 			bySeason.set(ts.season, ts);
-			let changed;
+			if (ts.realLooks) {
+				for (const id of lookPictureIds(ts.realLooks)) {
+					before.add(id);
+				}
+			}
+			let changed = false;
 			if (ts.season === season) {
 				changed = copyNamed(t, ts);
 				if (ts.pop !== t.pop) {
 					ts.pop = t.pop;
 					changed = true;
 				}
+				// (This season's replays keep their own looks.)
+				if (ts.realLooks) {
+					delete ts.realLooks;
+					changed = true;
+				}
 			} else {
 				const srID = srIDThen(info, t.srID, ts.abbrev, ts.season, abbrevs);
-				changed = srID !== undefined && nameThen(ts, info, srID, ts.season);
+				if (srID !== undefined) {
+					changed = nameThen(ts, info, srID, ts.season);
+					const realLooks = await realLooksThen(info, srID, ts.season);
+					if (!fastDeepEqual(realLooks, ts.realLooks)) {
+						ts.realLooks = realLooks;
+						changed = true;
+					}
+				}
+			}
+			for (const id of lookPictureIds(ts.realLooks ?? {})) {
+				used.add(id);
 			}
 			if (changed) {
 				await idb.cache.teamSeasons.put(ts);
@@ -212,7 +253,12 @@ export const applyRealTeamInfoNow = async (): Promise<{
 		const row: LiveGamePlayByPlay | undefined =
 			(await idb.cache.liveGamePlayByPlay.get(gid)) ??
 			(await (idb.league as any).get("liveGamePlayByPlay", gid));
-		if (!row?.looks) {
+		if (!row) {
+			continue;
+		}
+		// (Saved before replays kept their looks: as its season's rows have
+		// the teams, above.)
+		if (!row.looks) {
 			continue;
 		}
 		const lookTeams: ReplayLooks["teams"] = {};
@@ -237,7 +283,7 @@ export const applyRealTeamInfoNow = async (): Promise<{
 			}
 			lookTeams[Number(key)] = next;
 			for (const id of lookPictureIds(next)) {
-				replayUsed.add(id);
+				used.add(id);
 			}
 		}
 		if (fastDeepEqual(lookTeams, row.looks.teams)) {
@@ -269,7 +315,7 @@ export const applyRealTeamInfoNow = async (): Promise<{
 		changedReplays += 1;
 	}
 
-	await prunePictures(before, { replaysShow: replayUsed });
+	await prunePictures(before, { replaysShow: used });
 
 	await applyRealNational(
 		await getMetaAttribute("realNational"),

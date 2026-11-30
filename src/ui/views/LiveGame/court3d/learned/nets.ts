@@ -66,6 +66,13 @@ export type Settings = {
 	// likely as each is so - and he is set as it comes, as at his shot.)
 	catchShoot?: number;
 	catchDraws?: number;
+	// (His way in to his shot, as NBA men with the ball went: how far from
+	// where he shoots an NBA shooter with the ball still was each tenth
+	// before it, out to 5 s - [kind: rim, post, mid, three][tenth][5%, 10%,
+	// ... 95%], ft - and how hard ours is kept to his own place among them;
+	// off if unsaid.)
+	driveQ?: number[][][];
+	driveW?: number;
 	gsig: number;
 	flightA: number;
 	flightB: number;

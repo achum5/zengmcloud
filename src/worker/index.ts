@@ -196,6 +196,13 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// "main.getPlayerWatch" while the sim was still running.
 	"getPlayerFaces",
 	"getPlayerWatch",
+	// League Settings' checks of a formula and of the playoff settings as
+	// they are typed. Captured, they took Apply Team Info's writes while it
+	// was still making them and published them as their own (the owner's
+	// capture, 2026-11-30: 382 replays as "main.validatePlayoffSettings",
+	// 5,842 as "main.validatePointsFormula").
+	"validatePlayoffSettings",
+	"validatePointsFormula",
 	// The Nightly Recap's reads, fired as its page shows.
 	"getNightlyRecap",
 	"getRecapFeed",

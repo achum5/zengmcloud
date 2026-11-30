@@ -12,6 +12,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 798,
+		date: "2026-11-30",
+		text: "Apply Team Info (League Settings) no longer re-uploads thousands of old replays in a shared league. Each past season's floor and jerseys are now kept with that season's team records, and replays saved before October show them from there, on every device. A change too big to save for upload in one piece is now saved in pieces instead of failing over and over.",
+	},
+	{
+		n: 797,
+		date: "2026-11-30",
+		text: "Shared leagues: a very big change (thousands of saved replays at once) is now saved for upload in small pieces, so uploading it no longer re-reads the whole thing for every piece and can't run the device out of memory.",
+	},
+	{
+		n: 796,
+		date: "2026-11-30",
+		text: "3D game: on the move the dribble hits the floor close in front of the player, where NBA players keep it, instead of out a stride ahead of him. Crossovers on the run come up into the hand that takes them instead of a few inches off it.",
+	},
+	{
+		n: 795,
+		date: "2026-11-30",
+		text: "Apply Team Info (League Settings) now also covers replays saved before October, which used to show today's floor and jerseys. They get the floor, jerseys and names Team Info has for their own season. Leagues that already pressed it need to press it once more.",
+	},
+	{
+		n: 794,
+		date: "2026-11-30",
+		text: "3D game, From NBA tracking plays: players attack the basket like NBA players. A man going to the rim with the ball waits for his moment and then goes at it hard, instead of creeping in early and standing under the basket for his layup, and post-ups take their time the same way.",
+	},
+	{
+		n: 793,
+		date: "2026-11-30",
+		text: "Shared leagues: a change too big to upload in one go (Apply Team Info in a league with lots of saved replays) now uploads in pieces, one after another, instead of failing over and over and keeping the league stuck. Everyone else downloads it in the same pieces.",
+	},
+	{
+		n: 792,
+		date: "2026-11-30",
+		text: "3D game: dribbling and passing at real heights, measured against NBA tracking. With a defender up on him a player keeps his dribble at his hip, and with room to work it comes up round his waist, instead of the same low pound at his thigh everywhere. Chest passes go out from the chest and are caught there, and the ball goes down under the hand that pushes it instead of running out ahead of it.",
+	},
+	{
+		n: 791,
+		date: "2026-11-30",
+		text: "Smart CPU's Draft Trades (still off by default): drafts with it on take about half as long. Before each pick the CPU teams now shop only that draft's picks and the players just taken, and each team values the pick on the clock as the player it would take there.",
+	},
+	{
 		n: 790,
 		date: "2026-11-30",
 		text: "Trading cards no longer show a player's ratings (OVR, POT or the rating boxes) in a league that shows only the tens digit of ratings.",

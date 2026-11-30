@@ -1278,8 +1278,9 @@ export type GameAttributesLeague = {
 	// The smart CPU (worker/core/smartCpu, docs/smart-cpu.md): every CPU team
 	// decision by the GM's worth, with realistic front offices on.
 	smartCpu: boolean;
-	// With the smart CPU: its picks shopped on the clock in the draft, for a
-	// CPU team that gains more from one (smartCpu/market.ts draftPickLook).
+	// With the smart CPU: trades among the CPU teams in the draft, before each
+	// pick, each moving a piece of the draft (smartCpu/market.ts
+	// draftNightDeals).
 	// Off until the owner is confident in it (2026-11-30).
 	smartCpuDraftTrades: boolean;
 	// The smart CPU's last trade market moment, kept with the league so a
@@ -4213,6 +4214,13 @@ export type TeamSeasonWithoutKey = {
 	imgURLSmall?: string;
 	colors: [string, string, string];
 	jersey?: string;
+
+	// A past season's floor and 3D uniforms as Real Team Info has the team
+	// that season (League Settings' Apply Team Info), for that season's saved
+	// replays that kept no looks of their own (see ReplayLooks). There: as that
+	// season - no court is the stock floor of the team as named then, no
+	// jerseys today's. Not there: as today.
+	realLooks?: { court?: CourtStyle; jerseySkins?: JerseySkinIds };
 
 	// Only used in historical leagues when realStats="all"
 	srID?: string;
