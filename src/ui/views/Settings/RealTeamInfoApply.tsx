@@ -32,10 +32,10 @@ const RealTeamInfoApply = ({ disabled }: { disabled: boolean }) => {
 			<button
 				className="btn btn-secondary"
 				disabled={disabled || busy}
-				title="This season's names, logos, colors, jerseys, courts and score bugs from Team Info in Global Settings"
+				title="Names, logos, colors, jerseys, courts and score bugs from Team Info in Global Settings, for every season and saved replay"
 				onClick={async () => {
 					const proceed = await confirm(
-						"Replace this league's team names, logos, jerseys, courts and score bugs with Team Info's for this season?",
+						"Replace this league's team names, logos, jerseys, courts and score bugs with Team Info's, for every season and saved replay?",
 						{ okText: "Apply Team Info" },
 					);
 					if (!proceed) {
@@ -43,10 +43,18 @@ const RealTeamInfoApply = ({ disabled }: { disabled: boolean }) => {
 					}
 					setBusy(true);
 					try {
-						const n = await toWorker("main", "applyRealTeamInfoNow", undefined);
+						const { teams, replays } = await toWorker(
+							"main",
+							"applyRealTeamInfoNow",
+							undefined,
+						);
 						showNotification({
 							type: "success",
-							text: `Team Info applied to ${n} ${n === 1 ? "team" : "teams"}.`,
+							text: `Team Info applied to ${teams} ${teams === 1 ? "team" : "teams"}${
+								replays > 0
+									? ` and ${replays} ${replays === 1 ? "replay" : "replays"}`
+									: ""
+							}.`,
 						});
 					} catch (error) {
 						showNotification({

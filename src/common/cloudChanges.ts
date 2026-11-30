@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 769,
+		date: "2026-11-30",
+		text: "Apply Team Info in League Settings now covers every season, not just this one. Each season your league has played gets that season's team names, logos and colors, and every saved replay gets that season's floors and jerseys. Replays also keep their custom courts now. Before, pressing the button or changing a court could leave a replay on a plain floor.",
+	},
+	{
 		n: 768,
 		date: "2026-11-30",
 		text: "Score bugs: overtimes (2OT and up), FINAL/2OT, END 2OT, Elam ending targets, long team names and records, and playoff series lines now fit in every score bug, team and national, instead of running under the clock or off the edge. Like on TV, the words are squeezed a little narrower first and only made smaller if they still don't fit.",

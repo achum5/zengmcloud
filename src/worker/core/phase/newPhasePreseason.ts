@@ -47,6 +47,7 @@ import { realTeamLooks } from "../../../common/realTeamLooks.ts";
 import {
 	applyRealNational,
 	applyRealTeamLooks,
+	prunePictures,
 } from "../../util/courtPictures.ts";
 import {
 	addContract,
@@ -229,6 +230,8 @@ const newPhasePreseason = async (
 
 	let updatedTeams = false;
 	let scoutingLevel: number | undefined;
+	// The pictures the teams' new looks leave behind, let go at once.
+	const letGo = new Set<string>();
 	for (const t of teams) {
 		// Check if we need to override team info based on a season-specific entry in realTeamInfo
 		if (realTeamInfo && t.srID && realTeamInfo[t.srID]) {
@@ -305,6 +308,7 @@ const newPhasePreseason = async (
 					(t.court || t.jerseySkins || t.scoreBug
 						? undefined
 						: realTeamLooks(realTeamInfo, t.srID, newSeason)),
+				{ letGo },
 			);
 		}
 
@@ -392,6 +396,8 @@ const newPhasePreseason = async (
 		// Persist all active teams, including user teams, for the t.pop and t.stadiumCapacity changes in the loop above
 		await idb.cache.teams.put(t);
 	}
+
+	await prunePictures(letGo);
 
 	if (updatedTeams) {
 		await league.setGameAttributes({

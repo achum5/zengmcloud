@@ -131,6 +131,43 @@ describe("court pictures", () => {
 		assert.strictEqual(await idb.cache.jerseySkins.get(loose), undefined);
 	});
 
+	test("a picture a saved replay shows stays, though no team wears it now", async () => {
+		await setup();
+		const floor = await storePicture(PNG(11));
+		const away = await storePicture(PNG(12));
+		const gone = await storePicture(PNG(13));
+		// One replay in memory, one only on disk.
+		await idb.cache.liveGamePlayByPlay.put({
+			gid: 1,
+			season: 2024,
+			playByPlay: [],
+			looks: {
+				players: {},
+				teams: { 0: { court: { floorImageURL: `${PIC}${floor}` } } },
+			},
+		});
+		const onDisk = {
+			gid: 2,
+			season: 2023,
+			playByPlay: [],
+			looks: { players: {}, teams: { 1: { jerseySkins: { away } } } },
+		};
+		idb.league = {
+			...mockIDBLeague(),
+			transaction: () => ({
+				store: {
+					async *iterate() {
+						yield { value: onDisk };
+					},
+				},
+			}),
+		};
+		await prunePictures([floor, away, gone]);
+		assert.ok(await idb.cache.jerseySkins.get(floor));
+		assert.ok(await idb.cache.jerseySkins.get(away));
+		assert.strictEqual(await idb.cache.jerseySkins.get(gone), undefined);
+	});
+
 	test("a football stadium's pictures: filled back in to draw, kept while it uses them", async () => {
 		await setup();
 		const mid = await storePicture(PNG(5));

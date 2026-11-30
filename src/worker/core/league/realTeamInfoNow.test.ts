@@ -5,6 +5,8 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import g from "../../util/g.ts";
 import { PHASE } from "../../../common/constants.ts";
 import team from "../team/index.ts";
+import { PIC, storePicture } from "../../util/courtPictures.ts";
+import type { LiveGamePlayByPlay } from "../../../common/types.ts";
 
 vi.mock("./setGameAttributes.ts", () => ({
 	default: async (x: Record<string, unknown>) => {
@@ -16,19 +18,54 @@ vi.mock("./setGameAttributes.ts", () => ({
 vi.mock("./updateMeta.ts", () => ({ default: async () => {} }));
 vi.mock("../../util/toUI.ts", () => ({ toUI: async () => {} }));
 
-const { applyRealTeamInfoNow, realTeamInfoListed } =
+const { applyRealTeamInfoNow, realTeamInfoListed, srIDThen } =
 	await import("./realTeamInfoNow.ts");
 
 // Global Settings' Team Info put on an open league when League Settings'
-// button is pressed: the teams it lists as it has them for this season, the
+// button is pressed: the teams it lists as it has them, each season the
+// league has played and each saved replay as it has them that season, the
 // rest left alone.
 
 const SEASON = 2024;
+const PNG = (n: number) => `data:image/png;base64,${"A".repeat(40 + n)}=`;
+const GREEN: [string, string, string] = ["#00471b", "#eee1c6", "#0077c0"];
+const OLD: [string, string, string] = ["#1b4400", "#ffffff", "#000000"];
 
+const info = {
+	MIL: {
+		region: "Milwaukee",
+		name: "Bucks",
+		abbrev: "MIL",
+		seasons: {
+			2015: { colors: OLD, imgURL: "https://example.com/mil-old.png" },
+			2019: {
+				colors: GREEN,
+				imgURL: "https://example.com/mil.png",
+				court: { floorImageURL: "https://example.com/mil-wide.jpg" },
+				jerseySkins: { home: "https://example.com/mil-home.png" },
+			},
+		},
+	},
+	OKC: {
+		region: "Oklahoma City",
+		name: "Thunder",
+		abbrev: "OKC",
+		seasons: { 2008: { colors: GREEN } },
+	},
+	SEA: {
+		region: "Seattle",
+		name: "SuperSonics",
+		abbrev: "SEA",
+		seasons: { 1967: { colors: OLD } },
+	},
+};
+
+// Team 0 today's Bucks, team 1 today's Thunder (once Seattle); rows for
+// this season and a past one each, and saved replays from both.
 const setup = async (meta: Record<string, unknown>) => {
 	resetG();
 	g.setWithoutSavingToDB("season", SEASON);
-	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	g.setWithoutSavingToDB("phase", PHASE.PLAYOFFS);
 	g.setWithoutSavingToDB("numTeams", 2);
 	g.setWithoutSavingToDB("numActiveTeams", 2);
 	const teams = [0, 1].map((tid) => ({
@@ -42,35 +79,82 @@ const setup = async (meta: Record<string, unknown>) => {
 			pop: 3,
 			popRank: tid + 1,
 		}),
-		srID: tid === 0 ? "MIL" : "XXX",
+		srID: tid === 0 ? "MIL" : "OKC",
 	}));
-	const teamSeasons = [0, 1].map((tid) => ({
-		...team.genSeasonRow(teams[tid]!, undefined, SEASON, 20000),
-		rid: tid,
-	}));
+	let rid = 0;
+	const row = (tid: number, season: number, named: object) => ({
+		...team.genSeasonRow(teams[tid]!, undefined, season, 20000),
+		...named,
+		rid: rid++,
+	});
+	const teamSeasons = [
+		row(0, SEASON, {}),
+		row(1, SEASON, {}),
+		// A Bucks season the league renamed; a Seattle one.
+		row(0, 2017, { region: "Cream City", abbrev: "CRM" }),
+		row(1, 2007, { region: "Seattle", name: "Sonics", abbrev: "SEA" }),
+	];
 	await resetCache({ teams, teamSeasons });
-	idb.league = { ...mockIDBLeague(), get: async () => undefined };
+	await idb.cache.games.put({
+		gid: 7,
+		season: 2017,
+		teams: [{ tid: 0 }, { tid: 1 }],
+	} as any);
+	const onDisk: Record<number, LiveGamePlayByPlay> = {};
+	idb.league = {
+		...mockIDBLeague(),
+		get: async (store: string, key: number) =>
+			store === "liveGamePlayByPlay" ? onDisk[key] : undefined,
+		getAllKeys: async (store: string) =>
+			store === "liveGamePlayByPlay" ? Object.keys(onDisk).map(Number) : [],
+	};
 	idb.meta = {
 		get: async (_store: string, key: string) => meta[key],
 	} as any;
+
+	// A picture of the league's own: the Bucks' old floor, on the team and
+	// in a replay; and one only a Seattle replay shows.
+	const oldFloor = `${PIC}${await storePicture(PNG(1))}`;
+	const sonicsFloor = `${PIC}${await storePicture(PNG(2))}`;
+	const t0 = (await idb.cache.teams.get(0))!;
+	t0.court = { floorImageURL: oldFloor };
+	await idb.cache.teams.put(t0);
+	onDisk[7] = {
+		gid: 7,
+		season: 2017,
+		playByPlay: [],
+		looks: {
+			players: {},
+			teams: {
+				0: {
+					region: "Cream City",
+					abbrev: "CRM",
+					court: { floorImageURL: oldFloor },
+				},
+				1: { abbrev: "SEA", court: { floorImageURL: sonicsFloor } },
+			},
+			arena: {
+				titles: [2017],
+				titleLooks: [{ colors: GREEN }],
+				retired: [],
+			},
+		},
+	};
+	// One saved this season, still only in memory.
+	await idb.cache.liveGamePlayByPlay.put({
+		gid: 8,
+		season: SEASON,
+		playByPlay: [],
+		looks: {
+			players: {},
+			teams: { 0: { abbrev: "T0", court: { floorImageURL: oldFloor } } },
+		},
+	});
+	return { oldFloor, sonicsFloor };
 };
 
-const info = {
-	MIL: {
-		region: "Milwaukee",
-		name: "Hawks",
-		abbrev: "MLH",
-		seasons: {
-			2019: {
-				name: "Bucks",
-				abbrev: "MIL",
-				court: { floorImageURL: "https://example.com/mil-wide.jpg" },
-				jerseySkins: { home: "https://example.com/mil-home.png" },
-			},
-			2030: { name: "Future" },
-		},
-	},
-};
+const rowOf = (tid: number, season: number) =>
+	idb.cache.teamSeasons.indexGet("teamSeasonsByTidSeason", [tid, season]);
 
 describe("Team Info put on an open league", () => {
 	beforeEach(() => {
@@ -80,20 +164,28 @@ describe("Team Info put on an open league", () => {
 
 	test("counts only the league's teams it lists", async () => {
 		await setup({ realTeamInfo: info });
-		assert.strictEqual(await realTeamInfoListed(), 1);
+		assert.strictEqual(await realTeamInfoListed(), 2);
 		await setup({});
 		assert.strictEqual(await realTeamInfoListed(), 0);
 	});
 
-	test("puts this season's names and looks on the teams it lists, the rest left alone", async () => {
+	test("which of its teams a team was a past season: its own, the one before a move, or its own renamed", () => {
+		assert.strictEqual(srIDThen(info, "OKC", "OKC", 2010), "OKC");
+		assert.strictEqual(srIDThen(info, "OKC", "SEA", 2007), "SEA");
+		assert.strictEqual(srIDThen(info, "MIL", "CRM", 2017), "MIL");
+		// Renamed before Team Info has it as itself: nothing fits.
+		assert.isUndefined(srIDThen(info, "OKC", "XYZ", 2007));
+	});
+
+	test("the teams as Team Info has them today, this season's row with them", async () => {
 		await setup({ realTeamInfo: info });
-		const t1Before = structuredClone(await idb.cache.teams.get(1));
-		assert.strictEqual(await applyRealTeamInfoNow(), 1);
+		const result = await applyRealTeamInfoNow();
+		assert.strictEqual(result.teams, 2);
 
 		const t0 = (await idb.cache.teams.get(0))!;
 		assert.strictEqual(t0.region, "Milwaukee");
 		assert.strictEqual(t0.name, "Bucks");
-		assert.strictEqual(t0.abbrev, "MIL");
+		assert.deepStrictEqual(t0.colors, GREEN);
 		assert.strictEqual(
 			t0.court?.floorImageURL,
 			"https://example.com/mil-wide.jpg",
@@ -102,34 +194,79 @@ describe("Team Info put on an open league", () => {
 			t0.jerseySkins?.home,
 			"https://example.com/mil-home.png",
 		);
-		// This season's row too, before the playoffs.
-		const ts0 = await idb.cache.teamSeasons.indexGet("teamSeasonsByTidSeason", [
-			0,
-			SEASON,
-		]);
-		assert.strictEqual(ts0?.name, "Bucks");
-		assert.strictEqual(ts0?.abbrev, "MIL");
-		// What the team info cache shows.
+		// This season's row too, playoffs or not.
+		assert.strictEqual((await rowOf(0, SEASON))?.name, "Bucks");
 		assert.strictEqual(g.get("teamInfoCache")[0]?.abbrev, "MIL");
-
-		assert.deepStrictEqual(await idb.cache.teams.get(1), t1Before);
+		assert.strictEqual((await idb.cache.teams.get(1))?.name, "Thunder");
 	});
 
-	test("in the playoffs, this season's row stays as it was played", async () => {
+	test("each past season as Team Info has the team that season", async () => {
 		await setup({ realTeamInfo: info });
-		g.setWithoutSavingToDB("phase", PHASE.PLAYOFFS);
 		await applyRealTeamInfoNow();
-		assert.strictEqual((await idb.cache.teams.get(0))?.name, "Bucks");
-		const ts0 = await idb.cache.teamSeasons.indexGet("teamSeasonsByTidSeason", [
-			0,
-			SEASON,
+		const bucks2017 = (await rowOf(0, 2017))!;
+		assert.strictEqual(bucks2017.region, "Milwaukee");
+		assert.strictEqual(bucks2017.abbrev, "MIL");
+		assert.deepStrictEqual(bucks2017.colors, OLD);
+		assert.strictEqual(bucks2017.imgURL, "https://example.com/mil-old.png");
+		// Seattle's season is Seattle's, not Oklahoma City's.
+		const sonics = (await rowOf(1, 2007))!;
+		assert.strictEqual(sonics.region, "Seattle");
+		assert.strictEqual(sonics.name, "SuperSonics");
+	});
+
+	test("each saved replay as Team Info has the teams its season; a picture a replay still shows is kept", async () => {
+		const { oldFloor, sonicsFloor } = await setup({ realTeamInfo: info });
+		const result = await applyRealTeamInfoNow();
+		assert.strictEqual(result.replays, 2);
+
+		const old = (await idb.cache.liveGamePlayByPlay.get(7))!;
+		const bucks = old.looks!.teams[0]!;
+		assert.strictEqual(bucks.region, "Milwaukee");
+		assert.deepStrictEqual(bucks.colors, OLD);
+		// 2017: Team Info's floor for it is the one listed by then - none, so
+		// the one it had.
+		assert.strictEqual(bucks.court?.floorImageURL, oldFloor);
+		const sonics = old.looks!.teams[1]!;
+		assert.strictEqual(sonics.name, "SuperSonics");
+		assert.strictEqual(sonics.court?.floorImageURL, sonicsFloor);
+		// Its banner as the Bucks were in 2017.
+		assert.deepStrictEqual(old.looks!.arena!.titleLooks, [
+			{ colors: OLD, imgURL: "https://example.com/mil-old.png" },
 		]);
-		assert.strictEqual(ts0?.name, "T0");
+
+		const now = (await idb.cache.liveGamePlayByPlay.get(8))!;
+		assert.strictEqual(
+			now.looks!.teams[0]!.court?.floorImageURL,
+			"https://example.com/mil-wide.jpg",
+		);
+		assert.strictEqual(
+			now.looks!.teams[0]!.jerseySkins?.home,
+			"https://example.com/mil-home.png",
+		);
+
+		// Both old floors still kept: the 2017 replay shows them.
+		for (const pic of [oldFloor, sonicsFloor]) {
+			assert.ok(await idb.cache.jerseySkins.get(pic.slice(PIC.length)));
+		}
+	});
+
+	test("a picture nothing shows any more is let go", async () => {
+		const { oldFloor } = await setup({ realTeamInfo: info });
+		// No replay from before the new floor.
+		await idb.cache.liveGamePlayByPlay.delete(8);
+		(idb.league as any).getAllKeys = async () => [];
+		await applyRealTeamInfoNow();
+		assert.isUndefined(
+			await idb.cache.jerseySkins.get(oldFloor.slice(PIC.length)),
+		);
 	});
 
 	test("no Team Info: nothing changes", async () => {
 		await setup({});
-		assert.strictEqual(await applyRealTeamInfoNow(), 0);
+		assert.deepStrictEqual(await applyRealTeamInfoNow(), {
+			teams: 0,
+			replays: 0,
+		});
 		assert.strictEqual((await idb.cache.teams.get(0))?.name, "T0");
 	});
 });

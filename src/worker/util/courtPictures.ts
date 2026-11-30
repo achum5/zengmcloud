@@ -6,6 +6,7 @@ import type {
 	CourtStyle,
 	CourtVersionName,
 	JerseySkinIds,
+	LiveGamePlayByPlay,
 	NationalBroadcast,
 	ScoreBugStyle,
 	StadiumLook,
@@ -402,12 +403,56 @@ export const homeCourtForGame = async <T extends CourtStyle | StadiumLook>(
 	]);
 };
 
+// Of these, the pictures a saved replay shows (see ReplayLooks) - all of
+// them if the replays can't be read. Each replay is read, so only asked
+// when a picture would otherwise go.
+const shownInReplays = async (ids: Set<string>): Promise<Set<string>> => {
+	const shown = new Set<string>();
+	const check = (row: LiveGamePlayByPlay | undefined) => {
+		for (const look of Object.values(row?.looks?.teams ?? {})) {
+			for (const id of [
+				...lookPictureIds(look),
+				...stadiumPictureIds(look.stadium),
+			]) {
+				if (ids.has(id)) {
+					shown.add(id);
+				}
+			}
+		}
+	};
+	try {
+		const inCache = await idb.cache.liveGamePlayByPlay.getAll();
+		for (const row of inCache) {
+			check(row);
+		}
+		const cached = new Set(inCache.map((row) => row.gid));
+		for await (const cursor of idb.league
+			.transaction("liveGamePlayByPlay")
+			.store.iterate()) {
+			if (shown.size === ids.size) {
+				break;
+			}
+			if (!cached.has(cursor.value.gid)) {
+				check(cursor.value);
+			}
+		}
+	} catch (error) {
+		console.error(error);
+		return ids;
+	}
+	return shown;
+};
+
 // Of these pictures, remove any nothing uses any more - no team's uniform,
-// no team's court or stadium, no decal. (A replay that showed one goes
-// without it.)
-export const prunePictures = async (ids: Iterable<string>) => {
+// no team's court or stadium, no decal, no saved replay (`replaysShow`: what
+// they show, when the caller has read them already).
+export const prunePictures = async (
+	ids: Iterable<string>,
+	{ replaysShow }: { replaysShow?: Iterable<string> } = {},
+) => {
 	const teams = await idb.cache.teams.getAll();
 	const used = new Set<string>([
+		...(replaysShow ?? []),
 		...decalPictureIds(leagueDecals()),
 		...scoreBugPictureIds(g.get("scoreBug")),
 		...(g.get("nationalBroadcasts") ?? []).flatMap(nationalPictureIds),
@@ -426,9 +471,16 @@ export const prunePictures = async (ids: Iterable<string>) => {
 			used.add(id);
 		}
 	}
-	for (const id of new Set(ids)) {
-		// (A link to a picture hosted elsewhere is nothing of ours to remove.)
-		if (!used.has(id) && !/^https?:\/\//.test(id)) {
+	// (A link to a picture hosted elsewhere is nothing of ours to remove.)
+	const unused = new Set(
+		[...ids].filter((id) => !used.has(id) && !/^https?:\/\//.test(id)),
+	);
+	if (unused.size === 0) {
+		return;
+	}
+	const shown = replaysShow ? new Set() : await shownInReplays(unused);
+	for (const id of unused) {
+		if (!shown.has(id)) {
 			await idb.cache.jerseySkins.delete(id);
 		}
 	}
@@ -446,19 +498,61 @@ const JERSEY_PNG = /^data:image\/png;base64,[\w+/]+=*$/;
 export const applyRealTeamLooks = async (
 	t: Team,
 	looks: RealTeamLooks | undefined,
-	// (Its whole look: a part not listed comes off - a team moved to a new
-	// city doesn't keep the old one's floor till its own is listed.)
-	{ whole = false }: { whole?: boolean } = {},
+	{
+		whole = false,
+		letGo,
+	}: {
+		// (Its whole look: a part not listed comes off - a team moved to a new
+		// city doesn't keep the old one's floor till its own is listed.)
+		whole?: boolean;
+		// The pictures it no longer wears added here, for the caller to let
+		// go once after many teams (see prunePictures), not each time.
+		letGo?: Set<string>;
+	} = {},
 ): Promise<boolean> => {
 	if (!looks) {
 		return false;
 	}
-	const before = [
-		t.jerseySkins?.home,
-		t.jerseySkins?.away,
-		...courtPictureIds(t.court),
-		...scoreBugPictureIds(t.scoreBug),
+	const before = lookPictureIds(t);
+	const changed = await putRealLooks(t, looks, { whole });
+	if (changed) {
+		await idb.cache.teams.put(t);
+		if (letGo) {
+			for (const id of before) {
+				letGo.add(id);
+			}
+		} else {
+			await prunePictures(before);
+		}
+	}
+	return changed;
+};
+
+// The pictures of ours a look shows: its jerseys, court and score bug.
+export const lookPictureIds = (look: {
+	jerseySkins?: JerseySkinIds;
+	court?: CourtStyle;
+	scoreBug?: ScoreBugStyle;
+}) =>
+	[
+		look.jerseySkins?.home,
+		look.jerseySkins?.away,
+		...courtPictureIds(look.court),
+		...scoreBugPictureIds(look.scoreBug),
 	].filter((id): id is string => id !== undefined);
+
+// The parts of a real look put on whatever wears it (a team, or a team as a
+// saved replay shows it), its pictures kept - not saved, nothing let go.
+// Whether anything changed.
+export const putRealLooks = async (
+	t: {
+		jerseySkins?: JerseySkinIds;
+		court?: CourtStyle;
+		scoreBug?: ScoreBugStyle;
+	},
+	looks: RealTeamLooks,
+	{ whole = false }: { whole?: boolean } = {},
+): Promise<boolean> => {
 	const keep = async (url: string, types?: RegExp) =>
 		url.startsWith("data:") ? `${PIC}${await storePicture(url, types)}` : url;
 	let changed = false;
@@ -514,10 +608,6 @@ export const applyRealTeamLooks = async (
 		}
 	}
 
-	if (changed) {
-		await idb.cache.teams.put(t);
-		await prunePictures(before);
-	}
 	return changed;
 };
 
