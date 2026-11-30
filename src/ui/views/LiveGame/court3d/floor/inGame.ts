@@ -577,6 +577,12 @@ const SETTLE_MOST = 3000;
 const HELD_LEAST = 600;
 const HELD_EASE = 900;
 const SETTLE = 300;
+// (Going after it, all ten at once: no nearer each other than this, center
+// to center (feet) - up against each other, as the director keeps them -
+// unless the director has the two nearer still then (a box-out, say). The
+// shooter, up in his shot, holds his ground this long (ms).)
+const CHASE_APART = 1.45;
+const CHASE_UP = 700;
 const EVERY = 0.05;
 const STEP = EVERY * 1000;
 // (Laid down as runs no straighter than he went, feet: the floor's men
@@ -683,6 +689,221 @@ export const spliceFloor = (
 		}
 		return lo;
 	};
+	// (Where the floor has him, a man's frames between two.)
+	const floorOf = (k: number, t: number): Pt => {
+		const a = frameAt(t);
+		const b = Math.min(inWin.length - 1, a + 1);
+		const u =
+			b > a
+				? Math.max(0, Math.min(1, (t - times[a]!) / (times[b]! - times[a]!)))
+				: 0;
+		const pa = inWin[a]!.p[k]!;
+		const pb = inWin[b]!.p[k]!;
+		return { x: pa[1] + (pb[1] - pa[1]) * u, y: pa[2] + (pb[2] - pa[2]) * u };
+	};
+	// (Eased aside as the director had him: kept, so where he is drawn is
+	// the floor's spot.)
+	const offOf = (tr: Track, t: number) => {
+		const e = floorSpotOf(tr, t);
+		const r = runSpotOf(tr, t);
+		return e ? { x: e.x - r.x, y: e.y - r.y } : { x: 0, y: 0 };
+	};
+	// After the shot, all ten go after where the director has each, at
+	// once, so none goes after his through another going after his: from
+	// the shot, every STEP, each where he is then (run spot, not eased
+	// aside), till he is on it.
+	type Chaser = {
+		tr: Track;
+		p: Pt;
+		v: Pt;
+		spotAt: (t: number) => Pt;
+		movedBy: (t: number) => number;
+		end: number;
+		done: boolean;
+		at: Pt[];
+	};
+	const chasers = new Map<number, Chaser>();
+	for (const [k, pid] of pids.entries()) {
+		const tr = tl.tracks.get(pid);
+		if (!tr) {
+			continue;
+		}
+		// In on a turnover the ball is kept for - the man who loses it, the
+		// man in on it (see Result.lose) - he goes through what the director
+		// has for him after it (the fall, the ball scooped up) from where the
+		// floor has him, not slid back over to where the director had him as
+		// he does it: the director's path moved over to him till that is
+		// done, then eased back onto it.
+		let heldTill: number | undefined;
+		if (pid === keepTr?.pid || pid === onPid) {
+			heldTill = R + HELD_LEAST;
+			for (const a of tr.acts) {
+				if (a.t0 >= R - 400 && a.t0 <= R + 2500) {
+					heldTill = Math.max(heldTill, a.t1);
+				}
+			}
+		}
+		const o0 = offOf(tr, R);
+		const f0 = floorOf(k, R);
+		const f1 = floorOf(k, R - 100);
+		const o1 = offOf(tr, R - 100);
+		const p = { x: f0.x - o0.x, y: f0.y - o0.y };
+		const v = {
+			x: (f0.x - o0.x - (f1.x - o1.x)) / 0.1,
+			y: (f0.y - o0.y - (f1.y - o1.y)) / 0.1,
+		};
+		const gR = runSpotOf(tr, R);
+		const moved =
+			heldTill === undefined ? undefined : { x: p.x - gR.x, y: p.y - gR.y };
+		const movedBy = (t: number) =>
+			moved === undefined || heldTill === undefined
+				? 0
+				: t <= heldTill
+					? 1
+					: 1 - ease(Math.min(1, (t - heldTill) / HELD_EASE));
+		const spotAt = (t: number): Pt => {
+			const g = runSpotOf(tr, t);
+			const k2 = movedBy(t);
+			return moved && k2 > 0
+				? { x: g.x + moved.x * k2, y: g.y + moved.y * k2 }
+				: g;
+		};
+		chasers.set(pid, {
+			tr,
+			p,
+			v,
+			spotAt,
+			movedBy,
+			end:
+				heldTill === undefined
+					? R + CHASE_MOST
+					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
+			done: false,
+			at: [p],
+		});
+	}
+	{
+		const all = [...chasers.entries()];
+		const last = Math.max(...all.map(([, c]) => c.end));
+		const dt = STEP / 1000;
+		const kp = CHASE_W * CHASE_W;
+		const kd = 2 * CHASE_W;
+		for (
+			let t = R + STEP;
+			t <= last && all.some(([, c]) => !c.done);
+			t += STEP
+		) {
+			for (const [, c] of all) {
+				if (c.done) {
+					continue;
+				}
+				if (t > c.end) {
+					c.done = true;
+					continue;
+				}
+				const g = c.spotAt(t);
+				const gb = c.spotAt(t - STEP);
+				const gv = { x: (g.x - gb.x) / dt, y: (g.y - gb.y) / dt };
+				const e = { x: g.x - c.p.x, y: g.y - c.p.y };
+				const ev = { x: gv.x - c.v.x, y: gv.y - c.v.y };
+				if (
+					c.movedBy(t) === 0 &&
+					Math.hypot(e.x, e.y) < ON_IT[0] &&
+					Math.hypot(ev.x, ev.y) < ON_IT[1]
+				) {
+					c.done = true;
+					continue;
+				}
+				let a = { x: kp * e.x + kd * ev.x, y: kp * e.y + kd * ev.y };
+				const al = Math.hypot(a.x, a.y);
+				if (al > CHASE_ACC) {
+					a = { x: (a.x * CHASE_ACC) / al, y: (a.y * CHASE_ACC) / al };
+				}
+				c.v = { x: c.v.x + a.x * dt, y: c.v.y + a.y * dt };
+				const vl = Math.hypot(c.v.x, c.v.y);
+				if (vl > CHASE_TOP) {
+					c.v = { x: (c.v.x * CHASE_TOP) / vl, y: (c.v.y * CHASE_TOP) / vl };
+				}
+				c.p = { x: c.p.x + c.v.x * dt, y: c.p.y + c.v.y * dt };
+			}
+			// (Kept off each other: where they are drawn - eased aside and all
+			// - a man still going after his spot moved off one in his way; two
+			// both going after theirs, half each. One on his already, or the
+			// shooter still up, holds his ground.)
+			const drawn = all.map(([pid, c]) => {
+				const r = c.done ? c.spotAt(t) : c.p;
+				const o = offOf(c.tr, t);
+				const d = c.spotAt(t);
+				return {
+					pid,
+					c,
+					x: r.x + o.x,
+					y: r.y + o.y,
+					dx: d.x + o.x,
+					dy: d.y + o.y,
+					w: c.done || (pid === win.shooter && t < R + CHASE_UP) ? 0 : 1,
+				};
+			});
+			for (let i = 0; i < drawn.length; i++) {
+				for (let j = i + 1; j < drawn.length; j++) {
+					const P = drawn[i]!;
+					const Q = drawn[j]!;
+					if (P.w + Q.w === 0) {
+						continue;
+					}
+					const most = Math.min(
+						CHASE_APART,
+						Math.hypot(P.dx - Q.dx, P.dy - Q.dy),
+					);
+					let ux = P.x - Q.x;
+					let uy = P.y - Q.y;
+					let d = Math.hypot(ux, uy);
+					if (d >= most) {
+						continue;
+					}
+					if (d < 1e-6) {
+						ux = P.dx - Q.dx;
+						uy = P.dy - Q.dy;
+						d = Math.hypot(ux, uy);
+						if (d < 1e-6) {
+							ux = 1;
+							uy = 0;
+							d = 1;
+						}
+						d = 0;
+					}
+					const n = Math.hypot(ux, uy);
+					const push = (most - d) / (P.w + Q.w);
+					for (const [M, sg] of [
+						[P, 1],
+						[Q, -1],
+					] as const) {
+						if (!M.w) {
+							continue;
+						}
+						const mx = (sg * push * ux) / n;
+						const my = (sg * push * uy) / n;
+						M.x += mx;
+						M.y += my;
+						M.c.p = { x: M.c.p.x + mx, y: M.c.p.y + my };
+						M.c.v = { x: M.c.v.x + mx / dt, y: M.c.v.y + my / dt };
+						const vl = Math.hypot(M.c.v.x, M.c.v.y);
+						if (vl > CHASE_TOP) {
+							M.c.v = {
+								x: (M.c.v.x * CHASE_TOP) / vl,
+								y: (M.c.v.y * CHASE_TOP) / vl,
+							};
+						}
+					}
+				}
+			}
+			for (const [, c] of all) {
+				if (!c.done) {
+					c.at.push(c.p);
+				}
+			}
+		}
+	}
 	const touched: Track[] = [];
 	for (const [k, pid] of pids.entries()) {
 		const tr = tl.tracks.get(pid);
@@ -690,24 +911,8 @@ export const spliceFloor = (
 			continue;
 		}
 		touched.push(tr);
-		// (Eased aside as the director had him: kept, so where he is drawn is
-		// the floor's spot.)
-		const offAt = (t: number) => {
-			const e = floorSpotOf(tr, t);
-			const r = runSpotOf(tr, t);
-			return e ? { x: e.x - r.x, y: e.y - r.y } : { x: 0, y: 0 };
-		};
-		const floorAt = (t: number): Pt => {
-			const a = frameAt(t);
-			const b = Math.min(inWin.length - 1, a + 1);
-			const u =
-				b > a
-					? Math.max(0, Math.min(1, (t - times[a]!) / (times[b]! - times[a]!)))
-					: 0;
-			const pa = inWin[a]!.p[k]!;
-			const pb = inWin[b]!.p[k]!;
-			return { x: pa[1] + (pb[1] - pa[1]) * u, y: pa[2] + (pb[2] - pa[2]) * u };
-		};
+		const offAt = (t: number) => offOf(tr, t);
+		const floorAt = (t: number): Pt => floorOf(k, t);
 		// From the director's last knot before the window (to his first after
 		// the hand-back, below).
 		const old = tr.moves;
@@ -719,91 +924,21 @@ export const spliceFloor = (
 		}
 		// (The samples' times: every STEP from L. The first after the shot.)
 		const g0 = L + (Math.floor((R - L) / STEP) + 1) * STEP;
-		// In on a turnover the ball is kept for - the man who loses it, the
-		// man in on it (see Result.lose) - he goes through what the director
-		// has for him after it (the fall, the ball scooped up) from where the
-		// floor has him, not slid back over to where the director had him as
-		// he does it: the director's path moved over to him till that is
-		// done, then eased back onto it.
-		const heldTill = (() => {
-			if (pid !== keepTr?.pid && pid !== onPid) {
-				return undefined;
-			}
-			let u = R + HELD_LEAST;
-			for (const a of tr.acts) {
-				if (a.t0 >= R - 400 && a.t0 <= R + 2500) {
-					u = Math.max(u, a.t1);
-				}
-			}
-			return u;
-		})();
-		// After the shot: after the director's spot (his runs alone - the
-		// easing aside stays as it was), a sample at a time from g0.
+		// After the shot: going after where the director has him, all ten
+		// at once (above), a sample at a time from g0.
+		const chased = chasers.get(pid)!;
 		const chase: Pt[] = [];
-		let chaseEnd = R + CHASE_MOST;
-		{
-			const o0 = offAt(R);
-			const f0 = floorAt(R);
-			const f1 = floorAt(R - 100);
-			const o1 = offAt(R - 100);
-			let p = { x: f0.x - o0.x, y: f0.y - o0.y };
-			let v = {
-				x: (f0.x - o0.x - (f1.x - o1.x)) / 0.1,
-				y: (f0.y - o0.y - (f1.y - o1.y)) / 0.1,
-			};
-			const kp = CHASE_W * CHASE_W;
-			const kd = 2 * CHASE_W;
-			const gR = runSpotOf(tr, R);
-			const moved =
-				heldTill === undefined ? undefined : { x: p.x - gR.x, y: p.y - gR.y };
-			const movedBy = (t: number) =>
-				moved === undefined || heldTill === undefined
-					? 0
-					: t <= heldTill
-						? 1
-						: 1 - ease(Math.min(1, (t - heldTill) / HELD_EASE));
-			const spotAt = (t: number): Pt => {
-				const g = runSpotOf(tr, t);
-				const k = movedBy(t);
-				return moved && k > 0
-					? { x: g.x + moved.x * k, y: g.y + moved.y * k }
-					: g;
-			};
-			const end =
-				heldTill === undefined
-					? R + CHASE_MOST
-					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500);
-			chaseEnd = end;
-			for (let t = g0, was = R; t <= end; was = t, t += STEP) {
-				const dt = (t - was) / 1000;
-				const g = spotAt(t);
-				const gb = spotAt(t - STEP);
-				const gv = {
-					x: (g.x - gb.x) / (STEP / 1000),
-					y: (g.y - gb.y) / (STEP / 1000),
-				};
-				const e = { x: g.x - p.x, y: g.y - p.y };
-				const ev = { x: gv.x - v.x, y: gv.y - v.y };
-				if (
-					movedBy(t) === 0 &&
-					Math.hypot(e.x, e.y) < ON_IT[0] &&
-					Math.hypot(ev.x, ev.y) < ON_IT[1]
-				) {
-					break;
-				}
-				let a = { x: kp * e.x + kd * ev.x, y: kp * e.y + kd * ev.y };
-				const al = Math.hypot(a.x, a.y);
-				if (al > CHASE_ACC) {
-					a = { x: (a.x * CHASE_ACC) / al, y: (a.y * CHASE_ACC) / al };
-				}
-				v = { x: v.x + a.x * dt, y: v.y + a.y * dt };
-				const vl = Math.hypot(v.x, v.y);
-				if (vl > CHASE_TOP) {
-					v = { x: (v.x * CHASE_TOP) / vl, y: (v.y * CHASE_TOP) / vl };
-				}
-				p = { x: p.x + v.x * dt, y: p.y + v.y * dt };
-				chase.push(p);
+		const chaseEnd = chased.end;
+		for (let t = g0; ; t += STEP) {
+			const u = (t - R) / STEP;
+			const i = Math.floor(u);
+			if (i + 1 >= chased.at.length) {
+				break;
 			}
+			const a = chased.at[i]!;
+			const b = chased.at[i + 1]!;
+			const f = u - i;
+			chase.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
 		}
 		// (On it: handed back. Still off it at the most: eased onto it.)
 		const long = g0 + (chase.length - 1) * STEP >= chaseEnd - STEP;
