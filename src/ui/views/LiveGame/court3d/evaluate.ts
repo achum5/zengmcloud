@@ -461,6 +461,14 @@ const dribbleDepth = (ph: number): number =>
 		? Math.pow(ph / DOWN, 1.55)
 		: Math.pow(1 - (ph - DOWN) / (1 - DOWN), 1.8);
 
+// Where his bounce hits the floor in front of him (feet, from his hips):
+// stood, and that much further out ahead of him all the way on the move
+// (see dribbleAhead). (NBA tracking: 1.15 ft ahead of him walking it up,
+// 1.5 at 8 to 14 ft a second, 1.9 flat out - ours 1.4, 1.6, 1.6; it was
+// 1.7, 2.3, 2.3. Stood, no nearer in: his legs are in the way.)
+const FLOOR_AT = 0.95;
+const FLOOR_AHEAD = 0.65;
+
 export const offenseAt = (tl: CourtTimeline, t: number): Side => {
 	const i = lastFirst(tl.poss, t);
 	return i >= 0 ? tl.poss[i]![1] : 1;
@@ -11177,8 +11185,20 @@ const ballOn = (
 			// other hand coming to meet it.
 			const { ph, from, to, move, still } = crossMoveAt(tl, seg, t);
 			const me = withBody(st, body);
+			// (His hand that far through the move: all of him, stood in it;
+			// his arms only, on the move - his legs running on under him, not
+			// put back to another step of his stride.)
+			const inMove = me.anim === moveWith(moveAnim(move, from), seg.pid);
 			const under = (at: number, hand: Hand): V3 => {
-				const sk = skeleton(body, poseOf({ ...me, phase: at }));
+				const sk = skeleton(
+					body,
+					poseOf({
+						...me,
+						...(inMove ? { phase: at } : {}),
+						dribble: at,
+						dribbleHand: at < DOWN ? from : to,
+					}),
+				);
 				const p = underPalm(hand === "R" ? sk.armR : sk.armL);
 				return { ...p, u: p.u + me.z };
 			};
@@ -11316,7 +11336,7 @@ const ballOn = (
 			const floor = bodyPoint(
 				{ ...st, z: 0 },
 				{
-					f: across ? 1.0 : 0.95 + 1.4 * ahead + IN_AHEAD * inward,
+					f: across ? 1.0 : FLOOR_AT + FLOOR_AHEAD * ahead + IN_AHEAD * inward,
 					s: across ? 0 : hand === "L" ? out : -out,
 					u: BALL_R,
 				},

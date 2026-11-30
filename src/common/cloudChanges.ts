@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 796,
+		date: "2026-11-30",
+		text: "3D game: on the move the dribble hits the floor close in front of the player, where NBA players keep it, instead of out a stride ahead of him. Crossovers on the run come up into the hand that takes them instead of a few inches off it.",
+	},
+	{
 		n: 795,
 		date: "2026-11-30",
 		text: "Apply Team Info (League Settings) now also covers replays saved before October, which used to show today's floor and jerseys. They get the floor, jerseys and names Team Info has for their own season. Leagues that already pressed it need to press it once more.",
