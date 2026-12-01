@@ -389,6 +389,9 @@ export const operate = (
 	secs: number,
 	cut: boolean,
 	hold = 0,
+	// (How quickly it goes after it along the floor, and across and up and
+	// down it - a second: the broadcast's own, unless asked.)
+	rates: { pan: number; across: number } = { pan: CAM_PAN, across: CAM_ZOOM },
 ) => {
 	if (cut) {
 		op.camX = aim.x;
@@ -407,10 +410,16 @@ export const operate = (
 			hold > 0
 				? op.camX + Math.sign(d) * Math.max(0, Math.abs(d) - hold)
 				: aim.x;
-		[op.camX, op.camVX] = follow(op.camX, op.camVX, toX, CAM_PAN, secs);
+		[op.camX, op.camVX] = follow(op.camX, op.camVX, toX, rates.pan, secs);
 		[op.camW, op.camVW] = follow(op.camW, op.camVW, aim.width, CAM_ZOOM, secs);
-		[op.camY, op.camVY] = follow(op.camY, op.camVY, aim.y, CAM_ZOOM, secs);
-		[op.camZ, op.camVZ] = follow(op.camZ, op.camVZ, aim.z ?? 2, CAM_ZOOM, secs);
+		[op.camY, op.camVY] = follow(op.camY, op.camVY, aim.y, rates.across, secs);
+		[op.camZ, op.camVZ] = follow(
+			op.camZ,
+			op.camVZ,
+			aim.z ?? 2,
+			rates.across,
+			secs,
+		);
 	}
 	if (fit) {
 		op.camW = Math.max(op.camW, Math.min(fit.min, aim.width));
