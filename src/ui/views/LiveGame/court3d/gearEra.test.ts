@@ -2,10 +2,12 @@ import { assert, describe, test } from "vitest";
 import { gearFor, kitsFor } from "./figure.ts";
 import {
 	GEAR_NOW,
+	SOCK_TOP,
 	gearHabit,
 	gearShare,
 	gearWorn,
 	oneLegShare,
+	shoeCutFor,
 } from "./gearEra.ts";
 
 const colors: [string, string, string] = ["#0b3d91", "#f2a900", "#ffffff"];
@@ -135,6 +137,90 @@ describe("gear by season", () => {
 		// Socks are the team's in any year.
 		assert.strictEqual(seen(2008, road).socks.size, 1);
 		assert.strictEqual(seen(1998, road).socks.size, 1);
+	});
+
+	test("socks as high as they were worn, striped in the seventies", () => {
+		const tops = (season: number) => {
+			const count = new Map<number, number>();
+			let striped = 0;
+			for (let pid = 0; pid < N; pid++) {
+				const g = gearFor(pid, home, colors, undefined, undefined, season);
+				const top = g.sockTop ?? SOCK_TOP.crew;
+				count.set(top, (count.get(top) ?? 0) + 1);
+				// Nobody's pulled up over his tights.
+				assert.isFalse(top === SOCK_TOP.long && !!g.tights);
+				if (g.sockStripes) {
+					striped += 1;
+				}
+			}
+			return { count, striped };
+		};
+		// Tube socks to under the knee, a quarter of them pushed down.
+		const then = tops(1975);
+		assert.isAbove((then.count.get(SOCK_TOP.high) ?? 0) / N, 0.7);
+		assert.isAbove((then.count.get(SOCK_TOP.mid) ?? 0) / N, 0.2);
+		// A team's stripes are everybody's, or nobody's.
+		assert.include([0, N], then.striped);
+		// Low in the nineties, no stripes.
+		const nineties = tops(1996);
+		assert.strictEqual(nineties.count.size, 1);
+		assert.isBelow([...nineties.count.keys()][0]!, SOCK_TOP.crew);
+		assert.strictEqual(nineties.striped, 0);
+		// Crew socks now, pulled up by about one in eight.
+		const now = tops(GEAR_NOW);
+		assert.isAbove((now.count.get(SOCK_TOP.crew) ?? 0) / N, 0.85);
+		assert.isBelow(
+			Math.abs((now.count.get(SOCK_TOP.long) ?? 0) / N - 0.12),
+			0.02,
+		);
+		assert.strictEqual(now.striped, 0);
+		// Most teams' socks were striped then.
+		let teams = 0;
+		for (let i = 0; i < 200; i++) {
+			// (Dark colors: a team's own, whichever uniform it is in.)
+			const hex = (n: number) => (n % 120).toString(16).padStart(2, "0");
+			const c = `#${hex(i * 53)}${hex(i * 91 + 7)}${hex(i * 29 + 3)}`;
+			const kit = kitsFor(
+				{ colors: [c, "#ffffff", "#000000"] },
+				{ colors: [c, "#ffffff", "#000000"] },
+			)[1];
+			if (gearFor(1, kit, undefined, undefined, undefined, 1975).sockStripes) {
+				teams += 1;
+			}
+		}
+		assert.isBelow(Math.abs(teams / 200 - 0.65), 0.1);
+	});
+
+	test("the cut of the shoes: canvas, then high, then low", () => {
+		const cuts = (season: number) => {
+			const count = { canvas: 0, high: 0, mid: 0, low: 0 };
+			for (let pid = 0; pid < N; pid++) {
+				const g = gearFor(pid, home, colors, undefined, undefined, season);
+				count[g.cut ?? "mid"] += 1;
+			}
+			return count;
+		};
+		assert.strictEqual(cuts(1965).canvas, N);
+		const eighties = cuts(1988);
+		assert.strictEqual(eighties.canvas, 0);
+		assert.isAbove(eighties.high / N, 0.75);
+		const now = cuts(GEAR_NOW);
+		assert.isAbove(now.low / N, 0.5);
+		assert.isBelow(now.high / N, 0.12);
+		assert.strictEqual(now.canvas, 0);
+		assert.strictEqual(shoeCutFor(0.99, 1960), "canvas");
+		assert.strictEqual(shoeCutFor(0.99, 2000), "mid");
+		// Nobody in a T-shirt under his jersey in 2010; a few now.
+		let tees = 0;
+		for (let pid = 0; pid < N; pid++) {
+			assert.isUndefined(
+				gearFor(pid, home, colors, undefined, undefined, 2010).tee,
+			);
+			if (gearFor(pid, home).tee) {
+				tees += 1;
+			}
+		}
+		assert.isBelow(Math.abs(tees / N - 0.09), 0.02);
 	});
 
 	test("shoes: white or black till any color was let in", () => {

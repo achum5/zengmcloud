@@ -15,12 +15,19 @@ import { capBack, capSide, type Cap } from "./cap.ts";
 import { cutTo, type Cut } from "./cut.ts";
 import {
 	GEAR_NOW,
+	SOCK_TOP,
 	TEAM_GEAR_FROM,
 	gearHabit,
 	gearShare,
 	gearTrait,
 	oneLegShare,
+	shoeCutFor,
+	sockStripeShare,
+	sockTopFor,
+	socksDownShare,
+	socksUpShare,
 	teamTrait,
+	type ShoeCut,
 } from "./gearEra.ts";
 import { isLefty } from "./lefty.ts";
 import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
@@ -71,7 +78,21 @@ export type Gear = {
 	accent?: string;
 	// A real shoe's picture over them, once it is in (see shoeArt.ts).
 	shoeArt?: ShoeArt;
+	// Their cut: low under his ankle bone, mid at it (the one the body is
+	// built with, if not said), high over it, canvas an old high-top with a
+	// rubber toe cap. (See gearEra.ts for these four; not yet drawn.)
+	cut?: ShoeCut;
 	sock: string;
+	// How high his socks come: their top above the floor, of his height
+	// (gearEra.ts SOCK_TOP - a crew sock's 0.115 if not said), and the
+	// stripes round their top, from the top down. (Not yet drawn.)
+	sockTop?: number;
+	sockStripes?: string[];
+	// A sleeve on his calf, from under his knee to his ankle. (Not yet drawn.)
+	calf?: { legs: "R" | "L" | "RL"; color: string };
+	// A T-shirt under his jersey, its short sleeves showing: its color. (Not
+	// yet drawn.)
+	tee?: string;
 };
 
 // Not a uniform: what the people on the floor who don't play wear (see
@@ -1674,9 +1695,34 @@ const autoGear = (pid: number, kit: Kit, season?: number): Gear => {
 		sock: sock(),
 	};
 
+	// Most teams' with stripes round the top in the team's colors, in the
+	// tube-sock years.
+	if (
+		gear.sock === SOCK_WHITE &&
+		teamTrait(main, "sock-stripes", s >= 1975 ? 1975 : 1968) <
+			sockStripeShare(s)
+	) {
+		const second = [kit.numberEdge, INK_DARK].find(
+			(c) => contrast(c, main) > 0.15 && contrast(c, SOCK_WHITE) > 0.15,
+		);
+		gear.sockStripes =
+			teamTrait(main, "sock-stripe-count") < 0.5 || !second
+				? [main, main]
+				: [main, second, main];
+	}
+	// The cut of his shoes that season: the canvas ones the whole team's.
+	const cut = shoeCutFor(gearHabit(pid, "cut", s), s);
+	if (cut !== "mid") {
+		gear.cut = cut;
+	}
+	// A T-shirt under his jersey: white, or the color of the team's gear.
+	if (gearHabit(pid, "tee", s) < gearShare("tee", s)) {
+		gear.tee = s >= TEAM_GEAR_FROM ? teamGear() : WHITE;
+	}
+
 	// HIS SHOES - unless his team has its own, worn by everybody.
 	if (!kit.teamShoes) {
-		if (s <= 1975) {
+		if (cut === "canvas") {
 			// Canvas: a whole team in white, or in black.
 			gear.shoe = teamTrait(main, "canvas") < 0.2 ? INK_DARK : SHOE_WHITE;
 			gear.sole = SOLE_CANVAS;
@@ -1714,7 +1760,7 @@ const autoGear = (pid: number, kit: Kit, season?: number): Gear => {
 							? INK_DARK
 							: main;
 		}
-		if (s > 1975) {
+		if (cut !== "canvas") {
 			const r = gearTrait(pid, "sole");
 			gear.sole =
 				gear.shoe === SHOE_WHITE
@@ -1755,6 +1801,19 @@ const autoGear = (pid: number, kit: Kit, season?: number): Gear => {
 					: "RL",
 			color: color(),
 		};
+	}
+	// How high he wears his socks: the season's height - pushed down to
+	// mid-calf by some in the tube-sock years, pulled up to under the knee
+	// since by some of those with no tights on.
+	const pull = gearHabit(pid, "sock-top", s);
+	const sockTop =
+		pull < socksDownShare(s)
+			? SOCK_TOP.mid
+			: !gear.tights && pull < socksUpShare(s)
+				? SOCK_TOP.long
+				: sockTopFor(s);
+	if (Math.abs(sockTop - SOCK_TOP.crew) > 0.004) {
+		gear.sockTop = sockTop;
 	}
 	if (gearHabit(pid, "wrist", s) < gearShare("wrist", s)) {
 		const r = gearTrait(pid, "wrist-arms");

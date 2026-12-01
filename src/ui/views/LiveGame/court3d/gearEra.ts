@@ -11,7 +11,7 @@
 // of 2009-16, the knee pads of the sixties and seventies - until there is
 // film of them to count.
 
-export type GearPiece = "sleeve" | "tights" | "wrist" | "knee";
+export type GearPiece = "sleeve" | "tights" | "wrist" | "knee" | "tee";
 
 type Curve = readonly (readonly [number, number])[];
 
@@ -47,6 +47,17 @@ const SHARE: Record<GearPiece, Curve> = {
 		[2020, 0.2],
 		[2027, 0.21],
 	],
+	// A T-shirt under the jersey, its sleeves showing: a few big men of the
+	// late eighties and the nineties, then nobody, and 9 in a hundred in the
+	// games counted.
+	tee: [
+		[1984, 0],
+		[1988, 0.02],
+		[1996, 0.02],
+		[1999, 0],
+		[2025, 0],
+		[2027, 0.09],
+	],
 	// (Of the players with a leg bare to put one on.)
 	knee: [
 		[1955, 0.04],
@@ -69,6 +80,112 @@ const ONE_LEG: Curve = [
 	[2020, 0.2],
 	[2027, 0.25],
 ];
+
+// HOW HIGH THE SOCKS CAME, their top above the floor, of a man's height
+// (his ankle is at about 0.05 of it, the bottom of his knee at 0.26): a crew
+// sock's is what the body is painted with if nothing is said.
+export const SOCK_TOP = {
+	low: 0.09,
+	crew: 0.115,
+	mid: 0.17,
+	long: 0.21,
+	high: 0.24,
+} as const;
+// The season's own height, everybody's - the tube socks of 1968-82 to under
+// the knee, mid-calf through the eighties, pushed down low in the nineties,
+// a crew sock since.
+const SOCKS: Curve = [
+	[1960, 0.15],
+	[1967, 0.16],
+	[1969, SOCK_TOP.high],
+	[1981, SOCK_TOP.high],
+	[1984, SOCK_TOP.mid],
+	[1989, 0.14],
+	[1992, 0.1],
+	[2004, 0.1],
+	[2007, SOCK_TOP.crew],
+];
+export const sockTopFor = (season: number | undefined): number =>
+	at(SOCKS, season);
+// Of the players in the tube-sock years, those with theirs pushed down to
+// mid-calf; and since, of the players with no tights on, those with theirs
+// pulled up - a few in the 2000s, 12 of the 53 in the games counted.
+const SOCKS_DOWN = 0.25;
+const SOCKS_UP: Curve = [
+	[2004, 0],
+	[2007, 0.05],
+	[2014, 0.05],
+	[2020, 0.12],
+	[2027, 0.23],
+];
+export const socksUpShare = (season: number | undefined): number =>
+	at(SOCKS_UP, season);
+export const socksDownShare = (season: number | undefined): number => {
+	const top = sockTopFor(season);
+	return top > SOCK_TOP.long ? SOCKS_DOWN : 0;
+};
+// Stripes round the top of the socks: most teams' from 1968 to the early
+// eighties, nobody's after.
+const STRIPES: Curve = [
+	[1967, 0],
+	[1969, 0.65],
+	[1980, 0.65],
+	[1985, 0],
+];
+export const sockStripeShare = (season: number | undefined): number =>
+	at(STRIPES, season);
+
+// THE CUT OF THE SHOES: canvas high-tops until leather came in through the
+// seventies; leather high-tops through the eighties and nineties, with low
+// ones beside them in the seventies; mid cuts from the late eighties; low
+// cuts on more and more players since 2008-09, most of them now. (What is
+// left over of each year is the mid cut.)
+export type ShoeCut = "canvas" | "high" | "mid" | "low";
+const CUTS: Record<"canvas" | "high" | "low", Curve> = {
+	canvas: [
+		[1969, 1],
+		[1973, 0.5],
+		[1978, 0],
+	],
+	high: [
+		[1969, 0],
+		[1973, 0.25],
+		[1978, 0.6],
+		[1985, 0.85],
+		[1990, 0.8],
+		[1998, 0.5],
+		[2008, 0.35],
+		[2014, 0.15],
+		[2027, 0.08],
+	],
+	low: [
+		[1969, 0],
+		[1973, 0.25],
+		[1978, 0.4],
+		[1985, 0.1],
+		[1990, 0.03],
+		[2008, 0.05],
+		[2014, 0.35],
+		[2020, 0.5],
+		[2027, 0.55],
+	],
+};
+// His shoes' cut that season, from a habit of his (0 - 1).
+export const shoeCutFor = (
+	habit: number,
+	season: number | undefined,
+): ShoeCut => {
+	const canvas = at(CUTS.canvas, season);
+	const high = at(CUTS.high, season);
+	const low = at(CUTS.low, season);
+	return habit < canvas
+		? "canvas"
+		: habit < canvas + high
+			? "high"
+			: habit < canvas + high + low
+				? "low"
+				: "mid";
+};
 
 // The last season there is anything to go by: a season with no year, or one
 // still to come, is dressed as this one.
