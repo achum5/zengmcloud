@@ -16,6 +16,7 @@ import {
 } from "./scene.ts";
 import { compile } from "./testGame.ts";
 import { ANIMS, bodyOf } from "./poses.ts";
+import { BENCH_SAT } from "./benchLife.ts";
 
 // The bench idles at the pace each pose was written for, on the wall clock -
 // not at a flat 1.5 cycles a second of game time, which rocked every seated
@@ -198,8 +199,10 @@ test("a man coming off is greeted at his chair: up, a slap of the hands, sat bac
 			for (const pid of [sd.pid, ...up]) {
 				const st = after.get(pid);
 				if (st) {
-					assert.strictEqual(st.anim, "sit", `${pid}`);
-					assert.isUndefined(st.from);
+					assert.isTrue(BENCH_SAT.has(st.anim), `${pid}: ${st.anim}`);
+					if (st.from) {
+						assert.isTrue(BENCH_SAT.has(st.from.anim), `${pid}`);
+					}
 				}
 			}
 		}

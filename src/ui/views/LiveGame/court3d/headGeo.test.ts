@@ -212,11 +212,11 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			expect(edge).toBeGreaterThan(8);
 			expect(edge).toBeLessThan(n / 2);
 			// (About as deep in front as a head is - his nose out past it -
-			// deeper behind.)
+			// deeper behind: brow to back longer than he is wide.)
 			expect(deepest).toBeGreaterThan(85);
 			expect(deepest).toBeLessThan(170);
-			expect(furthest).toBeLessThan(-100);
-			expect(furthest).toBeGreaterThan(-200);
+			expect(furthest).toBeLessThan(-170);
+			expect(furthest).toBeGreaterThan(-260);
 		}
 	});
 	test("his ears: a plate each side, out of the side of his head and back along it, an ear's shape", () => {

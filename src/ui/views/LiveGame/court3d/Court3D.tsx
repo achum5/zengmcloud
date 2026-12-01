@@ -352,6 +352,8 @@ const OTHER_LATE_MS = 3;
 const WARM_ON_TIME = 2;
 const WARM_GAP_MS = 100;
 const WARM_MOST_MS = 1500;
+// (A render of the page's this long or longer told in the log, ms.)
+const LONG_RENDER_MS = 40;
 
 // What goes across the back of his jersey: everything after his first name.
 const lastNameOf = (name: string | undefined): string => {
@@ -445,6 +447,15 @@ type Props = {
 	onCut?: (k: number) => void;
 };
 
+// Where the picture is, for how fine it is found it can be drawn there (see
+// resolution.ts ceilKept): a game's - its pregame show too - or a scene's of
+// its own or a look at the court, each kind by the band of made-up games it
+// is given (the draft's stage, a team's day in its rooms, a headline...).
+const cardPlace = (gid: number | undefined, scene: boolean) =>
+	scene && gid !== undefined && gid < 0
+		? `scene ${Math.floor(-gid / 100_000)}`
+		: "game";
+
 const Court3D = ({
 	events,
 	cursor,
@@ -472,13 +483,13 @@ const Court3D = ({
 	until,
 	onCut,
 }: Props) => {
-	// (Its own render timed for the frame rate meter - see renderTime.ts.)
+	// (Its own render timed for the frame rate meter - see renderTime.ts -
+	// and how long it took, for the log: see longSaid.)
 	const timed = useRef(false);
 	timed.current = renderBegins();
+	const rendered = useRef<number | undefined>(undefined);
 	useLayoutEffect(() => {
-		if (timed.current) {
-			renderEnds();
-		}
+		rendered.current = timed.current ? renderEnds() : undefined;
 	});
 	const onShotsRef = useRef(onShots);
 	onShotsRef.current = onShots;
@@ -1131,6 +1142,10 @@ const Court3D = ({
 	const heads = useRef(
 		new Map<number, { sprite?: HeadSprite; skin?: string }>(),
 	);
+	// (Heads still being made, and faces still to come in: the first frames
+	// under black till they are - see warming.)
+	const headsDue = useRef(0);
+	const facesDue = useRef(0);
 	// (A made-up player's headband comes off in a season hardly anybody wore
 	// one - see gearEra.ts headbandWorn.)
 	const eraFaces = useRef(new WeakMap<PlayerFace, PlayerFace>());
@@ -1145,6 +1160,7 @@ const Court3D = ({
 			}
 			const team = roster.find((p) => p.pid === pid)?.team;
 			const colors = team === 0 ? away?.colors : home?.colors;
+			headsDue.current += 1;
 			void (
 				authored?.head
 					? authored.head(pid, face?.face, face?.colors ?? colors)
@@ -1158,12 +1174,16 @@ const Court3D = ({
 							// (His head with depth: a trial - see gpu/look.ts.)
 							LOOK.head3d,
 						)
-			).then((head) => {
-				if (current()) {
-					heads.current.set(pid, head);
-					bump();
-				}
-			});
+			)
+				.then((head) => {
+					if (current()) {
+						heads.current.set(pid, head);
+						bump();
+					}
+				})
+				.finally(() => {
+					headsDue.current -= 1;
+				});
 		},
 		(pid, face) => {
 			if (
@@ -1182,6 +1202,28 @@ const Court3D = ({
 			return bare;
 		},
 	);
+
+	facesDue.current = roster.reduce(
+		(n, p) => n + (faces.current.has(p.pid) ? 0 : 1),
+		0,
+	);
+	// (A long render of its own told in the log, a second apart at most:
+	// how many of the men's heads were in by then.)
+	const longSaid = useRef(-Infinity);
+	useLayoutEffect(() => {
+		const ms = rendered.current;
+		const now = performance.now();
+		if (
+			ms !== undefined &&
+			ms >= LONG_RENDER_MS &&
+			now - longSaid.current > 1000
+		) {
+			longSaid.current = now;
+			logLine(
+				`page render ${Math.round(ms)} ms (heads ${heads.current.size} of ${roster.length} in)`,
+			);
+		}
+	});
 
 	// (Each man's look kept from one time to the next unless what makes it
 	// has changed: his pictures are kept by his look, and a new one for
@@ -1501,6 +1543,9 @@ const Court3D = ({
 	const [meterOn] = useState(meterHere);
 	const gpuRef = useRef<HTMLCanvasElement | null>(null);
 	const meterRef = useRef<HTMLDivElement | null>(null);
+	// (Where the picture is, as it is first drawn - see cardPlace.)
+	const placeRef = useRef("game");
+	placeRef.current = cardPlace(gid, !!authoredProp || preview);
 	// THE LOG (see runLog.ts): a run each game shown, and how it comes up.
 	useEffect(() => {
 		if (gid === undefined) {
@@ -2018,7 +2063,7 @@ const Court3D = ({
 		// How fine the picture is: as fine as this device can draw it - on the
 		// card, as fine as the screen where it can (see sizeCard).
 		const res = makeResolution(performance.now() + 1500);
-		const cardRes = makeCardRes(performance.now() + 1500);
+		const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
 		const touch =
 			typeof matchMedia !== "undefined" &&
 			matchMedia("(pointer: coarse)").matches;
@@ -2654,16 +2699,22 @@ const Court3D = ({
 					warm.at = shownAt;
 					// (The first of them done: all it took the page, after it.)
 					warm.first ??= performance.now();
-					// (And nothing still being made for it: drawn the first
-					// time under black too - see gl.ts stillMaking.)
-					const making = !!gpu && stillMaking(gpu.gl);
+					// (And nothing still being made for it - a program, the
+					// men's heads, their faces still to come in - drawn the
+					// first time under black too: see gl.ts stillMaking.)
+					const making =
+						gpu && stillMaking(gpu.gl)
+							? "programs"
+							: headsDue.current > 0 || facesDue.current > 0
+								? "heads"
+								: undefined;
 					if (
 						(warm.onTime >= WARM_ON_TIME && !making) ||
 						shownAt - warm.first >= WARM_MOST_MS
 					) {
 						warming = undefined;
 						logLine(
-							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? " (programs still being made)" : ""}`,
+							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making} still being made)` : ""}`,
 						);
 					}
 				}

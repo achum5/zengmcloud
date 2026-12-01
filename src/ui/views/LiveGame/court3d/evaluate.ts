@@ -105,6 +105,8 @@ import {
 	type FootPlanner,
 	type FootStep,
 	footPlanner,
+	SLIDE_OFF,
+	SLIDE_UNDER,
 } from "./possession/footsteps.ts";
 import { libraryNow } from "./moves/load.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
@@ -2562,6 +2564,7 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		pushLeads.delete(tr);
 		doings.delete(tr);
 		footPlans.delete(tr);
+		acrossGrids.delete(tr);
 		tips.delete(tr);
 		roomSteps.delete(tr);
 		bareSteps.delete(tr);
@@ -3468,7 +3471,84 @@ const shownSteps = (
 		const ahead = paceAnim(tl, tr, run);
 		return FORWARD.has(ahead) ? ahead : "slide";
 	}
+	// (The new possession sim's men going across the way they face, no
+	// quicker than a slide, for a moment either side - a help defender
+	// sliding over with his eyes on the ball: his feet step out and close,
+	// pointing the way he faces (see footsteps.ts SLIDE_OFF). Push steps,
+	// then - up on his feet, or down in his stance on a slide of his - not a
+	// walk or a jog, his arms hanging and his legs twisted round under him
+	// over them.)
+	if (own && ACROSS_FROM.has(anim) && acrossAt(tl, tr, t)) {
+		return run.mv.anim === "shuffle" || run.mv.anim === "slide"
+			? "shuffle"
+			: "sideStep";
+	}
 	return anim;
+};
+const ACROSS_FROM = new Set<AnimName>(["walk", "jog", "run"]);
+// (Across, that is, through a stretch of at least ACROSS_LEAST (ms), read
+// every ACROSS_GRID - a moment the other way within it, no more than
+// ACROSS_GAP readings, not breaking it - so he goes into his push steps
+// once, as it starts, and out once, as it ends: never for a frame or two,
+// and never in and out as the way he faces wavers at the edge of it. Read
+// only as far either side as it takes to know it is that long.)
+const ACROSS_GRID = 50;
+const ACROSS_LEAST = 400;
+const ACROSS_GAP = 1;
+const ACROSS_LOOK = ACROSS_LEAST / ACROSS_GRID;
+const acrossGrids = new WeakMap<Track, Map<number, boolean>>();
+const acrossOn = (tl: CourtTimeline, tr: Track, g: number): boolean => {
+	let memo = acrossGrids.get(tr);
+	if (!memo) {
+		memo = new Map();
+		acrossGrids.set(tr, memo);
+	}
+	let on = memo.get(g);
+	if (on === undefined) {
+		const t = g * ACROSS_GRID;
+		const here = spotAt(tr, t);
+		on = false;
+		if (
+			here.moving &&
+			here.run &&
+			here.hx * here.hx + here.hy * here.hy > 1e-6 &&
+			paceOn(here.run, t) < SLIDE_UNDER
+		) {
+			const yaw = yawAt(tl, tr, t);
+			const carried = carriedHeading(tr, t);
+			const heading =
+				carried !== undefined &&
+				Math.abs(wrapAngle(carried - yaw)) < CARRIED_FACING
+					? carried
+					: Math.atan2(here.hy, here.hx);
+			const off = Math.abs(wrapAngle(yaw - heading));
+			on = off > SLIDE_OFF[0] && off < SLIDE_OFF[1];
+		}
+		memo.set(g, on);
+	}
+	return on;
+};
+const acrossAt = (tl: CourtTimeline, tr: Track, t: number): boolean => {
+	const g0 = Math.round(t / ACROSS_GRID);
+	// (Out to the end of the stretch each way, over gaps in it.)
+	const edge = (way: 1 | -1): number | undefined => {
+		let last: number | undefined;
+		let gap = 0;
+		for (let i = 0; i <= ACROSS_LOOK; i++) {
+			if (acrossOn(tl, tr, g0 + way * i)) {
+				last = g0 + way * i;
+				gap = 0;
+			} else if (++gap > ACROSS_GAP) {
+				return last;
+			}
+		}
+		return last;
+	};
+	const b = edge(1);
+	const a = b === undefined ? undefined : edge(-1);
+	return (
+		a !== undefined && b !== undefined && (b - a) * ACROSS_GRID >= ACROSS_LEAST
+	);
 };
 // The steps a run ends on (see stridesAt), worked out once - and, like
 // the turns, forgotten when where men are is changed after the fact.
