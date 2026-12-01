@@ -1,6 +1,55 @@
 import type { FaceConfig } from "facesjs";
 import type { Cap } from "./cap.ts";
-import { loadHead, type HeadSprite } from "./faces.ts";
+import { loadHead, loadHeadDeep, type HeadSprite } from "./faces.ts";
+import { LOOK as GL_LOOK } from "./gpu/look.ts";
+
+// His hair under a cap, as faces.js cuts it there (see its drawFeature): a
+// head of it that would stand up out of the cap cut short, a fade a short
+// fade; the rest his own (close enough to his head to be under it).
+const TALL_HAIR = new Set([
+	"afro",
+	"afro2",
+	"curly",
+	"curly2",
+	"curly3",
+	"emo",
+	"faux-hawk",
+	"hair",
+	"high",
+	"juice",
+	"messy-short",
+	"messy",
+	"middle-part",
+	"parted",
+	"shaggy1",
+	"shaggy2",
+	"short3",
+	"spike",
+	"spike2",
+	"spike3",
+	"spike4",
+]);
+const FADED_HAIR = new Set([
+	"blowoutFade",
+	"curlyFade1",
+	"curlyFade2",
+	"dreads",
+	"fauxhawk-fade",
+	"tall-fade",
+]);
+export const hairUnderCap = (id: string | undefined) =>
+	id === undefined
+		? id
+		: TALL_HAIR.has(id)
+			? "short"
+			: FADED_HAIR.has(id)
+				? "short-fade"
+				: id;
+const bytesOf = (hex: string) => {
+	const m = /^#?([\da-f]{6})$/i.exec(hex.trim());
+	const n = m ? Number.parseInt(m[1]!, 16) : 0x808080;
+	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
 
 // HIS FACE WITH THE CAP ON, for the court to stamp on his shoulders (see
 // faces.ts): drawn by faces.js in the cap's colors, and the team's logo
@@ -29,6 +78,29 @@ export const cappedHead = async (
 		false,
 	);
 	const sprite = head.sprite;
+	// His head with depth under it, the cap on it a shape of its own (see
+	// capGeo.ts) - once they are on (see gpu/look.ts `head3d`).
+	if (sprite && GL_LOOK.head3d) {
+		const under: FaceConfig = {
+			...face,
+			hair: { ...face.hair, id: hairUnderCap(face.hair?.id) ?? "short" },
+			accessories: { id: "none" },
+		};
+		void loadHeadDeep(under, [cap.panel, cap.crown, cap.trim]).then(
+			(deep) => {
+				if (deep) {
+					deep.cap = {
+						crown: bytesOf(cap.crown),
+						panel: bytesOf(cap.panel),
+						trim: bytesOf(cap.trim),
+						crest,
+					};
+					sprite.deep = deep;
+				}
+			},
+			() => undefined,
+		);
+	}
 	if (sprite && crest) {
 		const g = sprite.img.getContext("2d");
 		if (g) {

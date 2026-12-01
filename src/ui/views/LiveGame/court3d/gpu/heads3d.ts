@@ -1,5 +1,12 @@
 import type { V3 } from "../poses.ts";
 import {
+	CAP,
+	CAP_BAND_GLSL,
+	capPeak,
+	PEAK_OUT_GLSL,
+	PEAK_UNDER,
+} from "../capGeo.ts";
+import {
 	BUMP_STEP,
 	HEAD_POINT,
 	type HeadDeep,
@@ -9,8 +16,10 @@ import {
 	PIC_SKIN,
 } from "../headGeo.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
+import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { attrib, buffer, compile, type Prog } from "./gl.ts";
+import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
 
 // THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
 // `head3d`, headGeo.ts): each man's head a mesh of its own, made from his
@@ -128,8 +137,16 @@ const FINER = [40, 14] as const;
 export const headLod = (r: number, meshes: number) =>
 	Math.min(meshes - 1, r >= FINER[0] ? 0 : r >= FINER[1] ? 1 : 2);
 
-const VERT = `#version 300 es
+// How much of the light from all round a point under his cap's peak it
+// takes - all of the sky over him hidden - and of the lights over him where
+// they are behind it.
+const PEAK_SKY = 0.45;
+const PEAK_LAMP = 0.9;
+// (Made when first wanted: men.ts, whose numbers it reads, sets his head
+// with this file's headPose.)
+const vert = () => `#version 300 es
 precision highp float;
+precision highp int;
 in vec3 aPos;
 in vec3 aNor;
 in vec4 aUv;
@@ -140,13 +157,63 @@ uniform mat4 uView;
 uniform vec4 uAt;
 uniform vec3 uMid;
 uniform mat3 uTurn;
+// His own shade on it from the rest of him as he is posed - his arm up
+// over his face, his shoulder under his jaw - as the rest of him has it
+// (see men.ts MAN_SHADE_GLSL): 1 - in his row of the men's numbers.
+uniform int uShade;
+// His cap's on (see capGeo.ts): its peak's shade over his eyes - the
+// lights over him as realLit has them (see meshOcclude.ts keyWay), from the
+// camera's right and the way to it in his frame (see FRAG).
+uniform int uCap;
+uniform mat3 uSee;
 out vec3 vN;
 out vec4 vUv;
 out float vBack;
 out float vFace;
+out vec2 vShade;
+${MAN_SHADE_GLSL}${CAP_BAND_GLSL}${PEAK_OUT_GLSL}
+// The shade of his cap's peak on a point of his head below its band, q
+// (faces.js units, see capGeo.ts): of the light from all round, as much
+// as it hides of the sky in front of him; of the lights over him (key,
+// the way to them, the same way), where it is between him and them.
+vec2 peakShade(vec3 q, vec3 key) {
+	float a = capAround(q);
+	float t = a / ${CAP.peak.round.toFixed(3)};
+	float under = q.y - capBand(a);
+	if (abs(t) >= 1.0 || under <= 0.0) {
+		return vec2(1.0);
+	}
+	float side = 1.0 - smoothstep(0.7, 1.0, abs(t));
+	float far = ${CAP.peak.long.toFixed(1)} * peakOut(t);
+	float sky = 1.0 - ${PEAK_SKY.toFixed(3)} * side * atan(far, under) * ${(2 / Math.PI).toFixed(4)};
+	float lamp = 1.0;
+	if (key.y < -0.05) {
+		vec3 hit = q + key * (under / -key.y);
+		float ah = capAround(hit);
+		float th = ah / ${CAP.peak.round.toFixed(3)};
+		float r = length(vec2(q.x, q.z - ${CAP.mid.toFixed(1)}));
+		float past = length(vec2(hit.x, hit.z - ${CAP.mid.toFixed(1)})) - r;
+		float over = smoothstep(-10.0, 2.0, past) *
+			(1.0 - smoothstep(-10.0, 2.0,
+				past - ${CAP.peak.long.toFixed(1)} * peakOut(th) * max(cos(ah), 0.0))) *
+			(1.0 - smoothstep(0.8, 1.0, abs(th)));
+		lamp = 1.0 - ${PEAK_LAMP.toFixed(3)} * over;
+	}
+	return vec2(sky, lamp);
+}
 void main() {
 	vec3 p = uMid + uTurn * aPos;
 	vN = uTurn * aNor;
+	vShade = uShade == 1 ? manShade(p, normalize(vN), ${HEAD_OF}) : vec2(1.0);
+	if (uCap == 1) {
+		// (The way to the lights over him, in his head's frame.)
+		vec3 up = vec3(0.0, 0.0, 1.0);
+		vec3 hv = uSee[2] - up * uSee[2].z;
+		vec3 sd = uSee[0] - up * uSee[0].z;
+		vec3 key = up + (length(hv) > 1e-4 ? normalize(hv) * ${KEY_TOWARD.toFixed(3)} : vec3(0.0)) -
+			(length(sd) > 1e-4 ? normalize(sd) * ${KEY_LEFT.toFixed(3)} : vec3(0.0));
+		vShade *= peakShade(aPos, normalize(transpose(uTurn) * key));
+	}
 	vUv = aUv;
 	vBack = aBack;
 	vFace = aNor.z;
@@ -178,6 +245,7 @@ in vec3 vN;
 in vec4 vUv;
 in float vBack;
 in float vFace;
+in vec2 vShade;
 uniform sampler2D uPic;
 uniform sampler2D uBump;
 // (The picture's across, the fine's - and how much of the fine.)
@@ -238,21 +306,134 @@ void main() {
 			uSee[0],
 			vec3(0.0, 0.0, 1.0),
 			mat,
-			vec2(1.0)
+			vShade
 		) / 255.0;
 	}
 	oCol = vec4(clamp(c, 0.0, 1.0) * uTint, 1.0);
 }`;
 
+// HIS CAP (see capGeo.ts): its crown his head's own mesh stood off it from
+// its band up, its peak a mesh of its own - posed, lit and in his own shade
+// as his head is.
+const capVert = () => `#version 300 es
+precision highp float;
+precision highp int;
+in vec3 aPos;
+in vec3 aNor;
+in vec4 aUv;
+in float aBack;
+uniform mat4 uView;
+uniform vec4 uAt;
+uniform vec3 uMid;
+uniform mat3 uTurn;
+uniform int uShade;
+out vec3 vN;
+out vec3 vQ;
+out vec3 vUp;
+out float vKind;
+out vec2 vShade;
+${MAN_SHADE_GLSL}${CAP_BAND_GLSL}
+void main() {
+	vec3 q = aPos;
+	// (0 the crown - a point of his head; the peak's top or underside.)
+	vKind = aBack < -1.5 ? -aBack : 0.0;
+	if (vKind < 0.5) {
+		float up = capBand(capAround(q)) - q.y;
+		q += aNor * mix(${CAP.hug.toFixed(1)}, ${CAP.stand.toFixed(1)}, smoothstep(0.0, ${CAP.rise.toFixed(1)}, up));
+	}
+	vQ = aPos;
+	vUp = aNor;
+	vec3 p = uMid + uTurn * q;
+	vN = uTurn * aNor;
+	vShade = uShade == 1 ? manShade(p, normalize(vN), ${HEAD_OF}) : vec2(1.0);
+	float c = cos(uAt.w);
+	float s = sin(uAt.w);
+	gl_Position = uView * vec4(
+		uAt.x + p.x * c + p.y * s,
+		uAt.y + p.x * s - p.y * c,
+		uAt.z + p.z,
+		1.0
+	);
+}`;
+const CAP_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+in vec3 vN;
+in vec3 vQ;
+in vec3 vUp;
+in float vKind;
+in vec2 vShade;
+uniform mat3 uSee;
+uniform vec3 uTint;
+uniform int uReal;
+// Its crown's color, its panels', its button's (0 - 1).
+uniform vec3 uCrown;
+uniform vec3 uPanel;
+uniform vec3 uTrim;
+// His team's logo, and where it is on the front of the crown: its middle
+// and its size (faces.js units) - none (0 0 0 0).
+uniform sampler2D uCrest;
+uniform vec4 uCrestAt;
+out vec4 oCol;
+${CAP_BAND_GLSL}${REAL_LIT}
+void main() {
+	vec3 c = uCrown;
+	if (vKind < 0.5) {
+		float a = capAround(vQ);
+		float above = capBand(a) - vQ.y;
+		if (above < 0.0) {
+			discard;
+		}
+		// (The gap over its strap, at the back.)
+		vec2 g = vec2(vQ.x / ${CAP.gap.wide.toFixed(1)}, above / ${CAP.gap.tall.toFixed(1)});
+		if (abs(a) > 2.2 && dot(g, g) < 1.0) {
+			discard;
+		}
+		c = mix(uCrown, uPanel, smoothstep(${(CAP.front - 0.03).toFixed(3)}, ${(CAP.front + 0.03).toFixed(3)}, abs(a)));
+		if (uCrestAt.z > 0.0 && abs(a) < 1.2) {
+			vec2 uv = (vQ.xy - uCrestAt.xy) / uCrestAt.zw + 0.5;
+			if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
+				vec4 l = texture(uCrest, uv);
+				c = c * (1.0 - l.a) + l.rgb;
+			}
+		}
+		c = mix(c, uTrim, smoothstep(${(CAP.button - 0.0012).toFixed(4)}, ${(CAP.button + 0.0006).toFixed(4)}, -normalize(vUp).y));
+	} else if (vKind > ${(-PEAK_UNDER - 0.5).toFixed(1)}) {
+		c *= 0.8;
+	}
+	vec3 n = normalize(vN);
+	// (Its lining, seen in under its band.)
+	if (dot(n, uSee[2]) < 0.0) {
+		n = -n;
+		if (vKind < 0.5) {
+			c *= 0.3;
+		}
+	}
+	if (uReal == 1) {
+		c = realLit(c * 255.0, n, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), ${REAL_CLOTH}, vShade) / 255.0;
+	}
+	oCol = vec4(clamp(c, 0.0, 1.0) * uTint, 1.0);
+}`;
+
+// (Where each of a head's numbers is read from, in every program that
+// draws it: one vertex array serves them all.)
+const LOCS = ["aPos", "aNor", "aUv", "aBack"] as const;
+
+type Lod = { vao: WebGLVertexArrayObject; n: number; head: number };
 type Made = {
 	tex: WebGLTexture;
 	bump: WebGLTexture;
 	bufs: WebGLBuffer[];
-	lods: { vao: WebGLVertexArrayObject; n: number }[];
+	lods: Lod[];
+	// His cap's peak, and his team's logo for its crown (see capGeo.ts).
+	peak?: Lod;
+	crest?: WebGLTexture;
 	seen: number;
 };
 export type HeadsGl = {
 	prog: Prog;
+	// (Made when a cap is first wanted - none, if it would not be.)
+	cap?: Prog | null;
 	made: Map<HeadDeep, Made>;
 	frame: number;
 };
@@ -264,7 +445,7 @@ const UNIT = 0;
 const BUMP_UNIT = 1;
 
 export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
-	const prog = compile(gl, VERT, FRAG);
+	const prog = compile(gl, vert(), FRAG, LOCS);
 	return prog ? { prog, made: new Map(), frame: 0 } : undefined;
 };
 const drop = (gl: WebGL2RenderingContext, m: Made) => {
@@ -276,6 +457,12 @@ const drop = (gl: WebGL2RenderingContext, m: Made) => {
 	for (const l of m.lods) {
 		gl.deleteVertexArray(l.vao);
 	}
+	if (m.peak) {
+		gl.deleteVertexArray(m.peak.vao);
+	}
+	if (m.crest) {
+		gl.deleteTexture(m.crest);
+	}
 };
 export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 	for (const m of h.made.values()) {
@@ -283,6 +470,9 @@ export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 	}
 	h.made.clear();
 	gl.deleteProgram(h.prog.p);
+	if (h.cap) {
+		gl.deleteProgram(h.cap.p);
+	}
 };
 const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 	const tex = gl.createTexture();
@@ -355,18 +545,59 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 		attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
 		const idx = buffer(gl, order, gl.ELEMENT_ARRAY_BUFFER);
 		bufs.push(pts, idx);
-		return { vao, n: order.length };
+		return { vao, n: order.length, head: m.idx.length };
 	});
+	const made: Made = { tex, bump, bufs, lods, seen: h.frame };
+	const cap = deep.cap;
+	if (cap) {
+		const peak = capPeak(deep);
+		const vao = gl.createVertexArray();
+		gl.bindVertexArray(vao);
+		const pts = buffer(gl, peak.points);
+		const stride = HEAD_POINT * 4;
+		attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
+		attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
+		attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
+		attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
+		const idx = buffer(gl, peak.idx, gl.ELEMENT_ARRAY_BUFFER);
+		bufs.push(pts, idx);
+		made.peak = { vao, n: peak.idx.length, head: peak.idx.length };
+		if (cap.crest && cap.crest.width > 0 && cap.crest.height > 0) {
+			made.crest = gl.createTexture();
+			gl.activeTexture(gl.TEXTURE0 + UNIT);
+			gl.bindTexture(gl.TEXTURE_2D, made.crest);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+			gl.texImage2D(
+				gl.TEXTURE_2D,
+				0,
+				gl.RGBA,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				cap.crest,
+			);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			gl.generateMipmap(gl.TEXTURE_2D);
+			gl.texParameteri(
+				gl.TEXTURE_2D,
+				gl.TEXTURE_MIN_FILTER,
+				gl.LINEAR_MIPMAP_LINEAR,
+			);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		}
+	}
 	gl.bindVertexArray(null);
-	return { tex, bump, bufs, lods, seen: h.frame };
+	return made;
 };
 
 // A head to draw: whose, where he stands and which way he faces, his
 // head's place and turn (see headPose), the camera's axes in his frame
-// (see men.ts readyMan `see`), his skin's color (0 - 1), and how big his
-// head is on the picture (its radius, px).
+// (see men.ts readyMan `see`), his skin's color (0 - 1), how big his head
+// is on the picture (its radius, px), and his row of the men's numbers
+// this frame (see men.ts menRows).
 export type HeadDrawn = {
 	deep: HeadDeep;
+	row: number;
 	at: readonly [number, number, number, number];
 	pose: Float32Array;
 	see: Float32Array;
@@ -380,6 +611,9 @@ export const headsDeepDraw = (
 	view: Float32Array,
 	tint: readonly number[],
 	real: boolean,
+	// The men's numbers (see men.ts MenGl bones) - none: no shade of his own
+	// on his head.
+	bones: WebGLTexture | null,
 ) => {
 	h.frame += 1;
 	if (heads.length === 0) {
@@ -392,6 +626,13 @@ export const headsDeepDraw = (
 	gl.uniform1i(u("uReal"), real ? 1 : 0);
 	gl.uniform1i(u("uPic"), UNIT);
 	gl.uniform1i(u("uBump"), BUMP_UNIT);
+	const shade = real && bones !== null;
+	gl.uniform1i(u("uShade"), shade ? 1 : 0);
+	gl.uniform1i(u("uBones"), MAN_BONES_UNIT);
+	if (shade) {
+		gl.activeTexture(gl.TEXTURE0 + MAN_BONES_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, bones);
+	}
 	for (const head of heads) {
 		let m = h.made.get(head.deep);
 		if (!m) {
@@ -420,7 +661,68 @@ export const headsDeepDraw = (
 		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 		gl.uniformMatrix3fv(u("uSee"), false, see);
 		gl.uniform3f(u("uSkin"), skin[0]!, skin[1]!, skin[2]!);
+		gl.uniform1i(u("uMRow"), head.row);
+		gl.uniform1i(u("uCap"), m.peak ? 1 : 0);
 		gl.drawElements(gl.TRIANGLES, lod.n, gl.UNSIGNED_SHORT, 0);
+	}
+	// Their caps, those in one (see capGeo.ts).
+	if (heads.some((head) => head.deep.cap)) {
+		if (h.cap === undefined) {
+			h.cap = compile(gl, capVert(), CAP_FRAG, LOCS) ?? null;
+		}
+		const cap = h.cap;
+		if (cap) {
+			const v = cap.u;
+			gl.useProgram(cap.p);
+			gl.uniformMatrix4fv(v("uView"), false, view);
+			gl.uniform3f(v("uTint"), tint[0]!, tint[1]!, tint[2]!);
+			gl.uniform1i(v("uReal"), real ? 1 : 0);
+			gl.uniform1i(v("uShade"), shade ? 1 : 0);
+			gl.uniform1i(v("uBones"), MAN_BONES_UNIT);
+			gl.uniform1i(v("uCrest"), UNIT);
+			gl.activeTexture(gl.TEXTURE0 + UNIT);
+			for (const head of heads) {
+				const m = h.made.get(head.deep);
+				const c = head.deep.cap;
+				if (!m?.peak || !c) {
+					continue;
+				}
+				const { at, pose, see } = head;
+				gl.uniform4f(v("uAt"), at[0], at[1], at[2], at[3]);
+				gl.uniform3f(v("uMid"), pose[0]!, pose[1]!, pose[2]!);
+				gl.uniformMatrix3fv(v("uTurn"), false, pose.subarray(3, 12));
+				gl.uniformMatrix3fv(v("uSee"), false, see);
+				gl.uniform1i(v("uMRow"), head.row);
+				const rgb = (k: readonly number[]) =>
+					[k[0]! / 255, k[1]! / 255, k[2]! / 255] as const;
+				gl.uniform3f(v("uCrown"), ...rgb(c.crown));
+				gl.uniform3f(v("uPanel"), ...rgb(c.panel));
+				gl.uniform3f(v("uTrim"), ...rgb(c.trim));
+				const crest = c.crest;
+				if (m.crest && crest) {
+					const fit = Math.min(
+						CAP.crest.w / crest.width,
+						CAP.crest.h / crest.height,
+					);
+					gl.bindTexture(gl.TEXTURE_2D, m.crest);
+					gl.uniform4f(
+						v("uCrestAt"),
+						0,
+						CAP.crest.y,
+						crest.width * fit,
+						crest.height * fit,
+					);
+				} else {
+					gl.uniform4f(v("uCrestAt"), 0, 0, 0, 0);
+				}
+				// (The crown: his head's own mesh, without his ears.)
+				const lod = m.lods[headLod(head.r, m.lods.length)]!;
+				gl.bindVertexArray(lod.vao);
+				gl.drawElements(gl.TRIANGLES, lod.head, gl.UNSIGNED_SHORT, 0);
+				gl.bindVertexArray(m.peak.vao);
+				gl.drawElements(gl.TRIANGLES, m.peak.n, gl.UNSIGNED_SHORT, 0);
+			}
+		}
 	}
 	gl.bindVertexArray(null);
 	if (h.frame % 120 === 0) {

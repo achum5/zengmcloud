@@ -135,6 +135,17 @@ export type HeadDeep = {
 	// (see beardRound).
 	beardTop?: readonly [number | undefined, number | undefined];
 	colors?: [string, string, string];
+	// The cap on his head, if he is in one - a draft pick's (see capHead.ts,
+	// capGeo.ts): its crown, its panels and its button (0 - 255), and his
+	// team's logo for the front of its crown. (Put on him on the page: his
+	// head under it built with his hair cut short, as faces.js has it under
+	// a cap.)
+	cap?: {
+		crown: readonly number[];
+		panel: readonly number[];
+		trim: readonly number[];
+		crest?: HTMLCanvasElement;
+	};
 };
 
 // The middle of his face in faces.js's box (see faces.ts).

@@ -55,6 +55,32 @@ const progOf = (gl: WebGL2RenderingContext, p: WebGLProgram): Prog => {
 	};
 };
 
+// Each card's programs asked for and still being made (see compileSoon,
+// stillMaking).
+const making = new WeakMap<WebGL2RenderingContext, Set<WebGLProgram>>();
+type Parallel = { COMPLETION_STATUS_KHR: number } | null;
+
+// Whether a program asked for on this card is still being made: drawn the
+// first time once it is - on a phone, a frame of the card's own making it
+// ready (see Court3D's warming: its first frames under black till none is).
+export const stillMaking = (gl: WebGL2RenderingContext) => {
+	const now = making.get(gl);
+	if (!now || now.size === 0) {
+		return false;
+	}
+	const ext = gl.getExtension("KHR_parallel_shader_compile") as Parallel;
+	for (const p of now) {
+		// (Or let go of since: done with.)
+		if (
+			!ext ||
+			gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== false
+		) {
+			now.delete(p);
+		}
+	}
+	return now.size > 0;
+};
+
 // A program handed to the GPU to make while the card goes on drawing, for
 // what comes in after the first frames (a phone stalls a frame for each
 // one made at once - see props.ts): asked after, undefined while it is
@@ -66,9 +92,7 @@ export const compileSoon = (
 	frag: string,
 	locs?: readonly string[],
 ): (() => Prog | null | undefined) => {
-	const ext = gl.getExtension("KHR_parallel_shader_compile") as {
-		COMPLETION_STATUS_KHR: number;
-	} | null;
+	const ext = gl.getExtension("KHR_parallel_shader_compile") as Parallel;
 	const p = gl.createProgram();
 	const shaders: WebGLShader[] = [];
 	for (const [type, src] of [
@@ -88,6 +112,14 @@ export const compileSoon = (
 		gl.bindAttribLocation(p, i, name);
 	}
 	gl.linkProgram(p);
+	if (ext) {
+		let now = making.get(gl);
+		if (!now) {
+			now = new Set();
+			making.set(gl, now);
+		}
+		now.add(p);
+	}
 	let made: Prog | null | undefined;
 	return () => {
 		if (made !== undefined) {

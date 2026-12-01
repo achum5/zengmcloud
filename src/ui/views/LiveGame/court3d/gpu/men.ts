@@ -637,6 +637,30 @@ const UNITS = {
 // (And every man's masses' table: see menRows.)
 const TABLES_UNIT = 8;
 
+// HIS OWN SHADE ON A PIECE OF HIM DRAWN APART (his head with depth - see
+// heads3d.ts), as on the rest of him (see VERT vShade): from his parts as
+// rods, in his row of the men's numbers (uMRow; all of them on uBones, on
+// unit MAN_BONES_UNIT - see menRows). `of`: the parts the point is of (see
+// meshOcclude.ts HEAD_OF). (1, 1: none - a man too small on the picture for
+// it, see SHADE_TALL.)
+export const MAN_BONES_UNIT = UNITS.uBones;
+export const MAN_SHADE_GLSL = `uniform sampler2D uBones;
+uniform int uMRow;
+vec4 own(int j) {
+	return texelFetch(uBones, ivec2(${B * BONE} + j, uMRow), 0);
+}
+vec4 cap(int k, int e) {
+	return texelFetch(uBones, ivec2(${CAPS_AT} + k * 2 + e, uMRow), 0);
+}
+${OCCLUDED_GLSL}
+vec2 manShade(vec3 p, vec3 n, int of) {
+	float much = own(3).y;
+	return much > 0.0
+		? mix(vec2(1.0), occluded(p, n, own(4).xyz, of), much)
+		: vec2(1.0);
+}
+`;
+
 // A list of his faces in `index`: where it starts (bytes) and how long it
 // is - his uniform's own faces last in it, so many, from there.
 type Faces = { at: number; count: number; cloth: number; clothAt: number };
@@ -1384,7 +1408,9 @@ export const readyMan = (
 	// (His face has one only where they are wanted: see look.ts `head3d`.)
 	r.headR = 0;
 	const neck = rig.posed[HEAD_BONE];
-	if (look.head?.deep && neck && !look.cap && !look.silhouette) {
+	// (In a cap, only if his head with depth has it on - see capGeo.ts.)
+	const deep = look.head?.deep;
+	if (deep && neck && (!look.cap || deep.cap) && !look.silhouette) {
 		headPose(
 			neck.fr,
 			st.look ?? 0,

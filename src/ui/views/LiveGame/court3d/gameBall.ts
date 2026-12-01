@@ -7,7 +7,7 @@ import type { Camera } from "./camera.ts";
 // the two curved ones either side, each crossing only the first; and on one
 // side, inside a curved channel's ring, the maker's word in a fat black script
 // edged in pale gold above the middle channel, and below it the league's
-// shield, OFFICIAL GAME BALL / GENUINE LEATHER and the commissioner's
+// round seal, OFFICIAL GAME BALL / GENUINE LEATHER and the commissioner's
 // signature. (A made-up maker and league - nobody's real marks.) The same ball
 // loose (arena.ts) and in his hands (sculpt.ts), turning with its spin.
 //
@@ -194,20 +194,12 @@ const WORD = [
 ];
 const WORD_DOT: [number, number] = [190, -86];
 
-// The league's shield: a player on the drive, low, the ball in his outside
-// hand, cut out of it (in the shield's own 64 x 126).
-const SHIELD_W = 64;
-const SHIELD_H = 126;
-const SHIELD_MAN = [
-	// Body: shoulders to hips, leaning into it.
-	"M 26 31 L 43 29 L 41 60 L 28 62 Z",
-	// Back leg, down and away; front leg, bent and out ahead.
-	"M 37 58 L 48 84 L 49 107",
-	"M 31 60 L 21 82 L 27 104",
-	// Dribbling arm down to the ball; the other out for balance.
-	"M 28 34 L 19 52 L 17 66",
-	"M 42 33 L 50 47 L 54 58",
-];
+// The league's seal: a round one, PRO across its middle between two
+// stars (a made-up league's - nobody's mark), its middle at (SEAL_X,
+// SEAL_Y) on the print.
+const SEAL_X = 252;
+const SEAL_Y = 352;
+const SEAL_R = 40;
 
 const SIGNATURE = [
 	"M 304 372 C 312 350, 326 322, 336 322 C 346 322, 330 352, 322 366 C 336 352, 348 340, 352 346 C 356 352, 348 360, 358 356 C 368 352, 372 344, 378 348 C 382 352, 378 358, 386 356",
@@ -249,50 +241,45 @@ const paintPrint = (g: CanvasRenderingContext2D) => {
 	}
 	g.restore();
 
-	// The shield, edged; the player and the league's letters cut out of it.
+	// The seal, edged; a ring, its stars and the league's letters cut out
+	// of it.
 	g.save();
-	g.translate(224, 290);
-	const round = (x: number, y: number, w: number, h: number, r: number) => {
-		g.beginPath();
-		g.moveTo(x + r, y);
-		g.arcTo(x + w, y, x + w, y + h, r);
-		g.arcTo(x + w, y + h, x, y + h, r);
-		g.arcTo(x, y + h, x, y, r);
-		g.arcTo(x, y, x + w, y, r);
-		g.closePath();
-	};
-	round(-2, -2, SHIELD_W + 4, SHIELD_H + 4, 12);
+	g.translate(SEAL_X, SEAL_Y);
+	g.beginPath();
+	g.arc(0, 0, SEAL_R + 2, 0, Math.PI * 2);
 	g.fillStyle = EDGE;
 	g.fill();
-	round(0, 0, SHIELD_W, SHIELD_H, 10);
+	g.beginPath();
+	g.arc(0, 0, SEAL_R, 0, Math.PI * 2);
 	g.fillStyle = INK;
 	g.fill();
 	g.globalCompositeOperation = "destination-out";
 	g.fillStyle = "#000";
 	g.strokeStyle = "#000";
+	g.lineWidth = 2.5;
 	g.beginPath();
-	g.arc(37, 20, 7, 0, Math.PI * 2);
-	g.fill();
-	g.beginPath();
-	g.arc(16, 74, 6, 0, Math.PI * 2);
-	g.fill();
-	g.lineWidth = 8;
-	for (const d of SHIELD_MAN) {
+	g.arc(0, 0, SEAL_R - 6, 0, Math.PI * 2);
+	g.stroke();
+	const star = (x: number, y: number, r: number) => {
 		g.beginPath();
-		trace(g, d);
-		if (d.endsWith("Z")) {
-			g.fill();
+		for (let k = 0; k < 10; k++) {
+			const a = -Math.PI / 2 + (k * Math.PI) / 5;
+			const l = k % 2 === 0 ? r : r * 0.42;
+			g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
 		}
-		g.stroke();
-	}
-	g.font = `bold 15px "Arial Narrow", Arial, sans-serif`;
+		g.closePath();
+		g.fill();
+	};
+	star(0, -19, 8);
+	star(0, 21, 8);
+	g.font = `bold 22px "Arial Narrow", Arial, sans-serif`;
 	g.textAlign = "center";
-	g.textBaseline = "alphabetic";
-	g.fillText("PRO", SHIELD_W / 2, SHIELD_H - 7, SHIELD_W - 16);
+	g.textBaseline = "middle";
+	g.fillText("PRO", 0, 1, SEAL_R * 1.5);
 	g.globalCompositeOperation = "source-over";
 	g.restore();
 
-	// The small print, narrow capitals: left of the shield, and under the
+	// The small print, narrow capitals: left of the seal, and under the
 	// signature on its right.
 	g.fillStyle = INK;
 	g.strokeStyle = INK;
