@@ -142,6 +142,16 @@ describe("cleanPlayerGear", () => {
 		);
 	});
 
+	test("a sleeve on the upper arm alone", () => {
+		assert.deepEqual(
+			cleanPlayerGear({ sleeve: { arm: "shoot", length: "upper" } }),
+			{ sleeve: { arm: "shoot", length: "upper" } },
+		);
+		assert.isUndefined(
+			cleanPlayerGear({ sleeve: { arm: "shoot", length: "biceps" } }),
+		);
+	});
+
 	test("what is on a knee; which fingers are taped, in what", () => {
 		assert.deepEqual(
 			cleanPlayerGear({

@@ -45,10 +45,10 @@ export const GEAR_SIDES: readonly GearSide[] = ["R", "L", "RL"];
 
 export type PlayerGear = {
 	// A sleeve on his shooting arm (whichever hand he shoots with), the other
-	// arm, or both: wrist to biceps, or wrist to elbow.
+	// arm, or both: wrist to biceps, wrist to elbow, or elbow to shoulder.
 	sleeve?: {
 		arm: "shoot" | "other" | "both";
-		length: "full" | "forearm";
+		length: "full" | "forearm" | "upper";
 		color?: GearColor;
 	} | null;
 	// (Its width: see WRIST_WIDTHS.)
@@ -191,7 +191,7 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		const color = pieceColor(raw.sleeve.color);
 		if (
 			(arm === "shoot" || arm === "other" || arm === "both") &&
-			(length === "full" || length === "forearm") &&
+			(length === "full" || length === "forearm" || length === "upper") &&
 			color !== undefined
 		) {
 			out.sleeve = { arm, length, ...(color ? { color } : {}) };

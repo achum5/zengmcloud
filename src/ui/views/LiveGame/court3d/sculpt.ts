@@ -2884,7 +2884,9 @@ export const paletteOf = (look: Look): Palette => {
 				? outfit.sleeveColor
 					? rgb(outfit.sleeveColor)
 					: jersey
-				: (sleeve(w) ?? skin),
+				: gear?.sleeve?.upper
+					? skin
+					: (sleeve(w) ?? skin),
 		),
 		wrist: both((w) =>
 			gear?.wrist?.arms.includes(w) ? rgb(gear.wrist.color) : undefined,

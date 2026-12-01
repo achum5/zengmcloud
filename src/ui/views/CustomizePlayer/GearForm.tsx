@@ -776,12 +776,13 @@ export const GearForm = ({
 								onChange={(event) => {
 									set("sleeve", {
 										...sleeve,
-										length: event.target.value as "full" | "forearm",
+										length: event.target.value as "full" | "forearm" | "upper",
 									});
 								}}
 							>
 								<option value="full">Full</option>
 								<option value="forearm">Forearm</option>
+								<option value="upper">Upper arm</option>
 							</select>
 							<ColorPick
 								auto

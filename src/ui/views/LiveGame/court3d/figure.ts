@@ -86,7 +86,13 @@ export type Kit = {
 // on his shooting arm, tights down a leg, a wristband, a knee pad, his own
 // shoes and socks.
 export type Gear = {
-	sleeve?: { arms: "R" | "L" | "RL"; color: string; elbow: boolean };
+	// (elbow: to his elbow from his wrist; upper: to it from his shoulder.)
+	sleeve?: {
+		arms: "R" | "L" | "RL";
+		color: string;
+		elbow: boolean;
+		upper?: true;
+	};
 	tights?: { legs: "R" | "L" | "RL"; color: string; length?: TightsLength };
 	wrist?: { arms: "R" | "L" | "RL"; color: string; width?: WristWidth };
 	knee?: { legs: "R" | "L" | "RL"; color: string; style?: KneeStyle };
@@ -2202,6 +2208,7 @@ const pickedGear = (
 			arms: arm === "both" ? "RL" : arm === "shoot" ? shoot : other(shoot),
 			color: hex(picks.sleeve.color),
 			elbow: picks.sleeve.length === "forearm",
+			...(picks.sleeve.length === "upper" ? { upper: true as const } : {}),
 		};
 	}
 	if (picks.wrist === null) {

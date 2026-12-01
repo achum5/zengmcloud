@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 852,
+		date: "2026-12-01",
+		text: "Customize Player: an arm sleeve can now cover just the upper arm, shoulder to elbow.",
+	},
+	{
 		n: 851,
 		date: "2026-12-01",
 		text: "Customize Player: a knee can now have a padded sleeve, a hinged brace or an old-style knee pad as well as a plain sleeve, and finger tape can go on the fingers you pick, the thumb included, in any color.",
