@@ -120,7 +120,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // its v when props.py's export is run again: the browser keeps the old one
 // otherwise).
 const FILES = {
-	baskets: { name: "props", v: 2 },
+	baskets: { name: "props", v: 3 },
 	sideline: { name: "sideline", v: 3 },
 	courtside: { name: "courtside", v: 3 },
 	// What is on the table and round the benches (see extras.py).

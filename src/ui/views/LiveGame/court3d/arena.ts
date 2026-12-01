@@ -1,6 +1,7 @@
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { CrowdFace } from "./crowdFaces.ts";
+import { NET_DRAG, NET_ROUND, netPull } from "./netShape.ts";
 import { arenaSpecFor, type ArenaSpec } from "./arenaSpec.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import type { Painter } from "./painter.ts";
@@ -3519,14 +3520,7 @@ export const paintStanchionAd = (ad: ArenaAd): HTMLCanvasElement => {
 	return canvas;
 };
 
-// The net round a ball in it: how near the middle of the rim the ball has
-// to be (feet, across) for the net to have it, how far down it pulls the
-// bottom of the net (feet), and how far off the ball's middle the net goes
-// round it (its radius, and the cord).
-const NET_IN = 0.9;
-const NET_DRAG = 0.35;
-const NET_ROUND = 0.39 + 0.06;
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+// (The net round a ball in it: see netShape.ts.)
 export type HoopFx = {
 	// 0..1, fading: the net snapping up after a make, the iron ringing after a
 	// miss, the rim bent by a dunk.
@@ -3811,13 +3805,7 @@ export const drawHoop = (
 		// the net down with it - the bottom most, as it gets down there -
 		// and the net goes round it, not through it.
 		const B = fx.ball;
-		const across = B ? Math.hypot(B.x - rx, B.y - (25 + rock)) : Infinity;
-		const inNet = B
-			? clamp01((NET_IN - across) / 0.3) *
-				clamp01((rz + 0.1 - B.z) / 0.4) *
-				clamp01((B.z - (rz - 1.55 - 0.7)) / 0.4)
-			: 0;
-		const drag = B ? inNet * clamp01((rz - 0.5 - B.z) / 0.7) : 0;
+		const { inNet, drag } = netPull(B, rx, 25 + rock, rz);
 		const mid = ring(
 			RIM_R * 0.78,
 			rz - 0.75 + lift * 0.5 - NET_DRAG * 0.4 * drag,

@@ -2,8 +2,11 @@ import {
 	type BoardScreen,
 	drawGlints,
 	FLOOR_EDGE,
+	hoopRing,
 	stanchionClockPicture,
 } from "../arena.ts";
+import { COURT_W, RIM_Z } from "../geometry.ts";
+import { netKnots } from "../netShape.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
 import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
@@ -29,6 +32,7 @@ import {
 	dressFloor,
 	type Frame,
 	type FrameItem,
+	hoopFxOf,
 	hoopsAndBalls,
 	overlays,
 	propsLookOf,
@@ -81,6 +85,7 @@ import {
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
 import { propsDraw, propsReady } from "./props.ts";
+import { MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
 	boardInSight,
@@ -305,6 +310,11 @@ void main() {
 // the other way round.
 const BODY_CULL = WebGL2RenderingContext.BACK;
 const WHITE = [1, 1, 1] as const;
+// (Each net's knots where they are, made again each frame.)
+const KNOTS_AT = [
+	new Float32Array(MAX_KNOTS * 3),
+	new Float32Array(MAX_KNOTS * 3),
+] as const;
 const EDGE_CULL = WebGL2RenderingContext.FRONT;
 const MIRRORED_CULL = WebGL2RenderingContext.FRONT;
 // The floor is polished: everybody on it shows in it this faintly (see
@@ -909,6 +919,9 @@ export const prepGpu = (
 		shown && penned && (!f.venue || f.venue.court) && cut !== "props"
 			? propsReady(gl)
 			: undefined;
+	// Their rims' nets, built in Blender too (see net.ts): the rims with the
+	// baskets, the nets' knots moved as the game has them (see netShape.ts).
+	const nets = built ? netReady(gl) : undefined;
 	// (In a room's light, where they stand in one - see Venue.tint: as much
 	// less light on them as shows them that much dimmer.)
 	const tinted = f.venue?.tint;
@@ -984,7 +997,7 @@ export const prepGpu = (
 	}
 	const penBack = pen.ops.length;
 	const under = shown
-		? [...hoopsAndBalls(f, screen, !!built), ...(venue?.among ?? [])]
+		? [...hoopsAndBalls(f, screen, !!built, !!nets), ...(venue?.among ?? [])]
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
@@ -1516,6 +1529,38 @@ export const prepGpu = (
 			menUnknown(g, false);
 		}
 		drawBuilt();
+		// The nets (see net.ts), over whoever is behind them - their thinnest
+		// cords see-through - behind whoever is in front.
+		if (nets && built && builtLook) {
+			const { knots, cols, rows } = nets.net;
+			const at = ([0, 1] as const).map((side) => {
+				const fx = hoopFxOf(f, side);
+				return netKnots(
+					knots,
+					cols,
+					rows,
+					side,
+					fx,
+					hoopRing(fx),
+					KNOTS_AT[side],
+				);
+			}) as [Float32Array, Float32Array];
+			const h = Math.hypot(cam.fwd.x, cam.fwd.y) || 1;
+			netDraw(
+				gl,
+				nets,
+				m,
+				at,
+				[
+					[5.25, 25, RIM_Z],
+					[COURT_W - 5.25, 25, RIM_Z],
+				],
+				[-cam.fwd.x / h, -cam.fwd.y / h, 0],
+				[cam.right.x, cam.right.y, cam.right.z],
+				[W, H],
+				f.venue?.tint ?? WHITE,
+			);
+		}
 		// Their glass, over whoever is behind it.
 		if (built && builtLook) {
 			propsDraw(gl, built, m, builtLook, true);
