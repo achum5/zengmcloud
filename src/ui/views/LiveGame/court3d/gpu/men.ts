@@ -3,7 +3,7 @@ import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import { bowOf, headOf, type Look } from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
-import { ART_W, type KitArt } from "../kitArt.ts";
+import { ART_W, type KitArt, laidPixels } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
 	CLOTH_ON,
@@ -11,6 +11,7 @@ import {
 	DRAPE_BONES,
 	facesIn,
 	GARB,
+	inKitWear,
 	inStaffWear,
 	type Mesh,
 	MESH_BONES,
@@ -29,6 +30,7 @@ import {
 	wearOf,
 } from "../meshBody.ts";
 import {
+	KIT_CLOTH_OPT,
 	MESH_PAINT,
 	meshFaceOf,
 	meshPaintOf,
@@ -45,6 +47,7 @@ import {
 	HAND_OF,
 	keyWay,
 	OCCLUDED_GLSL,
+	OCCLUDED_HALF_GLSL,
 	partsOf,
 	placeCapsules,
 } from "../meshOcclude.ts";
@@ -209,6 +212,8 @@ uniform vec2 uPx;
 // His own shade on him worked out as he is posed (see meshOcclude.ts): not
 // for a man small on the picture (see SHADE_TALL).
 uniform int uShade;
+// (Worked out at half precision, under a test of the card: see bench.ts.)
+uniform int uShadeHalf;
 // How far up him a point is (off the floor under him, feet).
 out float vUp;
 out vec3 vP;
@@ -238,6 +243,7 @@ vec4 cap(int k, int e) {
 	return texelFetch(uBones, ivec2(${CAPS_AT} + k * 2 + e, row), 0);
 }
 ${OCCLUDED_GLSL}
+${OCCLUDED_HALF_GLSL}
 vec3 restAt(int b, vec3 l) {
 	vec4 r0 = uRest[b * 3];
 	vec4 r1 = uRest[b * 3 + 1];
@@ -357,7 +363,9 @@ void main() {
 	if (uMode == 0 && uShade == 1) {
 		vShade *= mix(
 			vec2(1.0),
-			occluded(p, normalize(nn), lit.xyz, int(aShade.z + 0.5)),
+			uShadeHalf == 1
+				? occludedHalf(p, normalize(nn), lit.xyz, int(aShade.z + 0.5))
+				: occluded(p, normalize(nn), lit.xyz, int(aShade.z + 0.5)),
 			more.y);
 	}
 	// His frame on the floor: forward, his left, up.
@@ -730,8 +738,10 @@ export type MenGl = {
 	// would be, under a test of the card - see bench.ts.)
 	full: boolean;
 	coarse: number;
-	// (None of his own shade on him as he is posed, under a test of the card.)
+	// (None of his own shade on him as he is posed, under a test of the card
+	// - or it worked out at half precision.)
 	unshaded: boolean;
+	shadeHalf: boolean;
 	type: number;
 	// ... and a vertex array for each length (see meshLocals).
 	byHem: WeakMap<Float32Array, WebGLVertexArrayObject>;
@@ -1192,6 +1202,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		full: false,
 		coarse: 0,
 		unshaded: false,
+		shadeHalf: false,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new WeakMap(),
 		from: new Uint32Array(from),
@@ -1680,7 +1691,14 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	put("uTex0", face.tex0);
 	put("uTex1", face.tex1);
 	put("uHair", face.hair);
-	put("uOpt", inStaffWear(man.wear) ? staffOpt(look) : face.opt);
+	put(
+		"uOpt",
+		inStaffWear(man.wear)
+			? staffOpt(look)
+			: inKitWear(man.wear)
+				? KIT_CLOTH_OPT
+				: face.opt,
+	);
 	put("uSee", man.see, 3);
 	const masses = g.ownAt.uN;
 	if (masses) {
@@ -1756,17 +1774,18 @@ const artTex = (gl: WebGL2RenderingContext, g: MenGl, art: KitArt) => {
 	let t = g.arts.get(art);
 	if (!t) {
 		const aw = ART_W * art.scale;
+		const px = laidPixels(art);
 		t = tex(gl, g, UNITS.uArt, gl.NEAREST);
 		gl.texImage2D(
 			gl.TEXTURE_2D,
 			0,
 			gl.RGBA,
 			aw,
-			Math.floor(art.data.length / 4 / aw),
+			Math.floor(px.length / 4 / aw),
 			0,
 			gl.RGBA,
 			gl.UNSIGNED_BYTE,
-			new Uint8Array(art.data.buffer, art.data.byteOffset, art.data.length),
+			new Uint8Array(px.buffer, px.byteOffset, px.length),
 		);
 		g.arts.set(art, t);
 	}
@@ -1964,6 +1983,9 @@ export const menPaint = (
 	gl.useProgram(pr.p);
 	gl.uniform1i(u("uMode"), mode);
 	gl.uniform1i(u("uPlain"), plain ? 1 : 0);
+	if (mode === 0) {
+		gl.uniform1i(u("uShadeHalf"), g.shadeHalf ? 1 : 0);
+	}
 	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1f(u("uShine"), shine);

@@ -452,6 +452,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	staff = int(uOpt.y + 0.5);
 	staffA = uOpt.z;
 	staffB = uOpt.w;
+	kitCloth = staff == 0 && uOpt.w > 0.5;
 	staffPx = staff == 2 ? length(fwidth(T)) : 0.0;
 	if (!${MESH_LAYERED} && SHELL[k] == 3) {
 		// His shoe, painted where each point is on it as it stands at rest.
@@ -983,6 +984,9 @@ const lifts = new Float32Array(MESH_LIFT);
 // His face's picture and his hair, as MESH_PAINT is told them (uTex0,
 // uTex1, uHair - none if he has no face's picture there, `faced`); and
 // whether he is in trousers (uOpt).
+// (Or, in his uniform made as cloth, that he is - see sculptGl.ts
+// kitCloth.)
+export const KIT_CLOTH_OPT: readonly number[] = [0, 0, 0, 1];
 const CUTS = { bald: 1, long: 2, big: 3 } as const;
 export const meshFaceOf = (look: Look, faced: boolean) => {
 	const ft = look.faceTex ?? look.head?.tex;
@@ -1278,7 +1282,14 @@ export const meshDraw = (
 	gl.uniform4fv(m.u.uTex0, face.tex0);
 	gl.uniform4fv(m.u.uTex1, face.tex1);
 	gl.uniform4fv(m.u.uHair, face.hair);
-	gl.uniform4fv(m.u.uOpt, inStaffWear(outfit) ? staffOpt(look) : face.opt);
+	gl.uniform4fv(
+		m.u.uOpt,
+		inStaffWear(outfit)
+			? staffOpt(look)
+			: inKitWear(outfit)
+				? KIT_CLOTH_OPT
+				: face.opt,
+	);
 	gl.uniform4fv(m.u.uP, params);
 	gl.uniform3fv(m.u.uT, twists);
 	gl.uniform4fv(m.u.uMK, mk);

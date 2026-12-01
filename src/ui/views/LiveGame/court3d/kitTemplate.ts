@@ -24,6 +24,7 @@ import {
 	type ArtWrap,
 	DEFAULT_FIT,
 	type KitArt,
+	templateSeen,
 	writeFit,
 } from "./kitArt.ts";
 import { bodyOf, type Body } from "./poses.ts";
@@ -40,8 +41,10 @@ import { LETTERING, sculpt, wrapsFor } from "./sculpt.ts";
 // Which of the picture's pixels show on a player (1), and which the trim
 // covers (2): him seen from all round, from up in the stands and from low
 // down, arms up and legs wide, so his sides and the insides of his legs
-// count.
-const seenOnHim = async (): Promise<Uint8Array> => {
+// count. (Made once and kept: kitArt.ts templateSeen, which the template is
+// drawn from - every picture painted on it read by the same - and
+// kitTemplate.check.browser.ts says if this makes any other since.)
+export const seenOnHim = async (): Promise<Uint8Array> => {
 	const seen = new Uint8Array(ART_W * ART_H);
 	const body = bodyOf();
 	const art: KitArt = {
@@ -163,7 +166,7 @@ export const letteringBox = (
 };
 
 export const kitTemplate = async (): Promise<HTMLCanvasElement> => {
-	const seen = await seenOnHim();
+	const seen = templateSeen();
 	// His number on his chest; his name and number on his back.
 	const { jersey } = wrapsFor(bodyOf());
 	return templateOf(
