@@ -25,6 +25,8 @@ import {
 	type Built,
 	hemOf,
 	lensOf,
+	ELBOW_NEAR,
+	FORE,
 	MESH_CUTS,
 	MESH_HIDDEN,
 	MESH_LAYERED,
@@ -239,6 +241,19 @@ int massAt(int k, vec3 P, float arm) {
 	int mk = mKind(mi);
 	if (${MESH_PAINTED} && (mk == ${UPPER} || mk == ${TORSO} || mk == ${NECK}) && k != ${HEAD_K}) {
 		mi = arm < 0.5 ? ${TORSO_K} : P.y > 0.0 ? ${UPPER_L_K} : ${UPPER_R_K};
+	}
+	// (His upper arm and forearm painted to a line round his elbow: see
+	// sculpt.ts ELBOW_NEAR.)
+	int ak = mKind(mi);
+	if (
+		${MESH_PAINTED} && (ak == ${UPPER} || ak == ${FORE})
+		&& (ak == ${UPPER} ? raw(mi, P) > ${f1(ELBOW_NEAR[0])} : raw(mi, P) < ${f1(ELBOW_NEAR[1])})
+	) {
+		bool left = mSide(mi) > 0.5;
+		int u = left ? ${UPPER_L_K} : ${UPPER_R_K};
+		int f = left ? ${FORE_L_K} : ${FORE_R_K};
+		vec3 n = normalize(mB(u) - mA(u)) + normalize(mB(f) - mA(f));
+		mi = dot(P - mA(f), n) > 0.0 ? f : u;
 	}
 	// (His uniform's shorts, and his thighs under them, what they are:
 	// not as the one skin is painted, his thigh where it is.)
