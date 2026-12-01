@@ -19,7 +19,7 @@ import {
 	type ArtWrap,
 	type KitArt,
 } from "./kitArt.ts";
-import { MESH_KINDS, MESH_SS, meshReady, SHOE_PART } from "./meshBody.ts";
+import { GARB, MESH_KINDS, MESH_SS, meshReady, SHOE_PART } from "./meshBody.ts";
 import {
 	MESH_COL_UNIT,
 	MESH_LAY,
@@ -120,7 +120,7 @@ const names = [
 	"DN",
 	// (w: kap.)
 	"TW",
-	// zs, the fine line's width, how far a mass reaches, -
+	// zs, the fine line's width, how far a mass reaches, his height
 	"MISC",
 	// waist, band, strap, side
 	"CUT0",
@@ -446,6 +446,12 @@ float tone;
 // a shoe of masses, painted round its axis.
 int shoePart = -1;
 float shoeTread = 0.0;
+// Which garment of his uniform a point of the mesh is in (meshBody.ts
+// GARB): his jersey, his shorts, his thigh under them - -1, his body. And
+// how far it is from the garment's open edges (heights: its neck and
+// armholes, a jersey's).
+int garb = -1;
+float garbEdge = 9.0;
 
 // The jersey, shirt or jacket at a point on his torso.
 void torsoAt(float U_, float S, float F) {
@@ -466,7 +472,11 @@ void torsoAt(float U_, float S, float F) {
 	vec3 c;
 	float hem = shirt ? -waist : waist;
 	float round = atan2s(S, F);
-	if (U_ < hem) {
+	// (His uniform's jersey all jersey, tucked in or hanging over his
+	// waistband; its shorts all shorts, up to the top of their band.)
+	bool jersey = garb == ${GARB.jersey};
+	bool shorts = garb == ${GARB.shorts};
+	if (U_ < hem && !jersey) {
 		tone = ${f1(CLOTH.shorts * 0.6)}
 			* sin(round * ${f1(CLOTH.seat[0])} + U_ * ${f1(CLOTH.seat[1])});
 		c = uP[C_SHORTS].rgb;
@@ -475,7 +485,7 @@ void torsoAt(float U_, float S, float F) {
 		} else if (!outfit && abs(F) < 0.08 && abs(S) > uP[CUT3].x) {
 			c = uP[C_STRIPE].rgb;
 		}
-	} else if (U_ < waist + band && !shirt) {
+	} else if ((U_ < waist + band || shorts) && !shirt && !jersey) {
 		c = wraps
 			? artOver(WS0, U_, S, F, false, uP[C_BAND].rgb)
 			: uP[C_BAND].rgb;
@@ -510,6 +520,10 @@ void torsoAt(float U_, float S, float F) {
 			dArm = g / (gl == 0.0 ? 1.0 : gl);
 		}
 		float edge = min(dArm, dNeck);
+		if (jersey) {
+			// (Cut where it is cut: its trim along its own edges.)
+			edge = garbEdge * uP[MISC].w;
+		}
 		if (edge >= 0.0) {
 			float low = clamp((top - U_) / (top - waist), 0.0, 1.0);
 			float drape = sin(
@@ -1543,7 +1557,7 @@ export const paintParams = (
 	set(U.RT, rt.f, rt.s, rt.u);
 	set(U.DN, dn.f, dn.s, dn.u);
 	set(U.TW, tw.f, tw.s, tw.u, kap);
-	set(U.MISC, zs, lineW, margin);
+	set(U.MISC, zs, lineW, margin, body.H);
 	set(U.CUT0, cut.waist, cut.band, cut.strap, cut.side);
 	set(U.CUT1, cut.top, cut.pit, cut.neckIn, cut.vAt);
 	set(U.CUT2, cut.backAt, cut.trim, cut.sockTop, cut.sole);

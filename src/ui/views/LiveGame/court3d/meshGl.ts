@@ -3,6 +3,7 @@ import type { PlayerState } from "./evaluate.ts";
 import type { FaceTex } from "./faces.ts";
 import type { Look } from "./figure.ts";
 import {
+	GARB,
 	MESH_KINDS,
 	MESH_LIGHTS,
 	MESH_SS,
@@ -199,13 +200,15 @@ int massAt(int k, vec3 P, float arm) {
 	if (${MESH_PAINTED} && (mk == ${UPPER} || mk == ${TORSO} || mk == ${NECK}) && k != ${HEAD_K}) {
 		mi = arm < 0.5 ? ${TORSO_K} : P.y > 0.0 ? ${UPPER_L_K} : ${UPPER_R_K};
 	}
+	// (His uniform's shorts, and his thighs under them, what they are:
+	// not as the one skin is painted, his thigh where it is.)
 	if (
-		${MESH_PAINTED} && SHELL[k] == 1 && uOpt.x < 0.5
+		${MESH_PAINTED} && SHELL[k] == 1 && uOpt.x < 0.5 && garb < 0
 		&& ${THIGH_R_K} >= 0 && ${THIGH_L_K} >= 0 && raw(mi, P) > 1.0
 	) {
 		mi = mSide(mi) > 0.5 ? ${THIGH_L_K} : ${THIGH_R_K};
 	}
-	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5) {
+	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5 && garb < 0) {
 		int sh = ${SHORTS_AT} + k;
 		float r = raw(sh, P);
 		if (r <= 1.0) {
@@ -309,6 +312,17 @@ void faceOn(vec4 at) {
 float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	along = 0.0;
 	int mi;
+	// (Which garment of his uniform, and how far from its open edges - see
+	// meshBody.ts GARB.)
+	garb = -1;
+	garbEdge = 9.0;
+	if (
+		SHELL[k] != 3 && k != ${HEAD_K} && k != ${NECK_K}
+		&& face.y < 0.5 && face.x > ${f1(GARB.jersey - 0.5)}
+	) {
+		garb = int(face.x + 0.5);
+		garbEdge = face.z * 0.01;
+	}
 	if (!${MESH_LAYERED} && SHELL[k] == 3) {
 		// His shoe, painted where each point is on it as it stands at rest.
 		int o = SIDE[k] * 8;
@@ -343,6 +357,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		0.0
 	);
 	shoePart = -1;
+	garb = -1;
 	if (uHair.w > 0.5 && (k == ${HEAD_K} || k == ${NECK_K})) {
 		faceOn(face);
 	}
@@ -857,7 +872,7 @@ export const meshDraw = (
 		flare: shortsFlareFor(hem),
 	});
 	// His points, as numbers; how near and far he is, and his box.
-	const n = me.n;
+	const n = me.nBare;
 	if (up.length < ROW * m.rows * 4) {
 		up = new Float32Array(ROW * m.rows * 4);
 	}

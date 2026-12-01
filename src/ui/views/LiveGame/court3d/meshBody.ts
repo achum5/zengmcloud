@@ -1,4 +1,5 @@
 import { BODY_META } from "./bodyMesh.meta.ts";
+import type { Look } from "./figure.ts";
 import type { Body, Limb, Skeleton, V3 } from "./poses.ts";
 import { HEM_TODAY } from "./shortsEra.ts";
 
@@ -29,19 +30,30 @@ const unpack = <T>(b64: string, make: (buf: ArrayBuffer) => T): T => {
 };
 export type Mesh = {
 	n: number;
+	// The body's own points - his uniform's are after them (see WEAR): all
+	// that is drawn of him on the page.
+	nBare: number;
 	start: Uint32Array;
 	counts: Uint8Array;
 	bone: Uint8Array;
 	weight: Float32Array;
 	local: Float32Array;
+	// His faces out of his uniform, and what each is (see sculpt.ts kinds);
+	// in it (see WEAR); and every face of the mesh once.
 	tris: Uint16Array;
 	kind: Uint8Array;
+	uniform: { tris: Uint16Array; kind: Uint8Array };
+	all: { tris: Uint16Array; kind: Uint8Array };
 	arm: Uint8Array;
 	// How much each point stays with his trunk as his arm goes up (0 - 1),
 	// and which arm's (0 his right, 1 his left) - see underArm.
 	pit: Float32Array;
 	pitSide: Uint8Array;
 	face: Int16Array;
+	// Where each point of his uniform was as made, before it hung as cloth
+	// (heights, from where it hangs, at rest - three to a point, from nBare
+	// on): what is printed on it is painted there (see gpu/men.ts aPaint).
+	paint: Float32Array;
 };
 // (The mesh itself is fetched only when a man is to be drawn as one - see
 // loadMesh: most never need it.)
@@ -75,21 +87,94 @@ export const loadMesh = (): Promise<void> =>
 		const bone = unpack(D.bone, (b) => new Uint8Array(b));
 		const arm = armOf(start, bone, weight);
 		const pit = underArm(start, bone, weight, local, arm);
+		const all = {
+			tris: unpack(D.tris, (b) => new Uint16Array(b)),
+			kind: unpack(D.kind, (b) => new Uint8Array(b)),
+		};
+		const worn: Record<string, string> = D;
+		const wear = worn.wear
+			? unpack(worn.wear, (b) => new Uint8Array(b))
+			: new Uint8Array(all.kind.length);
+		const bare = wornIn(all, wear, WEAR.uniform);
+		let nBare = 0;
+		for (const v of bare.tris) {
+			nBare = Math.max(nBare, v + 1);
+		}
+		const paint = new Float32Array(BODY_META.points * 3);
+		if (worn.paint) {
+			const pq = unpack(worn.paint, (b) => new Int16Array(b));
+			for (let i = 0; i < pq.length; i++) {
+				paint[nBare * 3 + i] = pq[i]! * BODY_META.localStep;
+			}
+		}
 		mesh = {
 			n: BODY_META.points,
+			nBare,
 			start,
 			counts,
 			bone,
 			weight,
 			local,
-			tris: unpack(D.tris, (b) => new Uint16Array(b)),
-			kind: unpack(D.kind, (b) => new Uint8Array(b)),
+			tris: bare.tris,
+			kind: bare.kind,
+			uniform: wornIn(all, wear, WEAR.bare),
+			all,
 			arm,
 			pit: pit.pit,
 			pitSide: pit.side,
 			face: unpack(D.face, (b) => new Int16Array(b)),
+			paint,
 		};
 	}));
+// WHAT HE WEARS: his uniform - his jersey and shorts, made in Blender as
+// cloth of their own (tools/court3d-body clothes.py, garments.py), his
+// thighs under them - is in the mesh with the body it goes over. Each face
+// says what he wears it in: whatever he wears (0); not in his uniform (1:
+// the body's own shorts, his trunk under his jersey); only in it (2).
+export const WEAR = { always: 0, bare: 1, uniform: 2 } as const;
+// (Who wears it: a man in his team's uniform - not in an outfit of any
+// other kind, nor his street clothes. Not yet, till it is looked over on
+// the court: for a look, localStorage court3dCloth "1".)
+export const CLOTH_ON = (() => {
+	try {
+		return globalThis.localStorage?.getItem("court3dCloth") === "1";
+	} catch {
+		return false;
+	}
+})();
+export const inUniform = (look: Look) =>
+	CLOTH_ON && !look.outfit && !look.street;
+// His faces in all but what he wears `not`.
+const wornIn = (
+	all: { tris: Uint16Array; kind: Uint8Array },
+	wear: Uint8Array,
+	not: number,
+) => {
+	let n = 0;
+	for (let t = 0; t < wear.length; t++) {
+		n += wear[t] === not ? 0 : 1;
+	}
+	const tris = new Uint16Array(n * 3);
+	const kind = new Uint8Array(n);
+	let k = 0;
+	for (let t = 0; t < wear.length; t++) {
+		if (wear[t] !== not) {
+			tris.set(all.tris.subarray(t * 3, t * 3 + 3), k * 3);
+			kind[k] = all.kind[t]!;
+			k += 1;
+		}
+	}
+	return { tris, kind };
+};
+// Which garment of his uniform a point of the mesh is in (see garments.py:
+// its part in Mesh.face, as a shoe's point has which part of the shoe it
+// is): -1, none - his body.
+export const GARB = { jersey: 16, shorts: 17, thigh: 18 } as const;
+export const garbOf = (m: Pick<Mesh, "face">, i: number) =>
+	m.face[i * 4 + 1] === 0 && m.face[i * 4]! >= GARB.jersey * 8
+		? m.face[i * 4]! / 8
+		: -1;
+
 // How much each point goes with his arm, not his body (0 - 255): his
 // jersey is cut where it does (see sculpt.ts). His upper arm, forearm and
 // hand all his arm's; his shoulder - the top of his chest, the front of his
@@ -760,10 +845,12 @@ const localFor = (
 	// (A step of a hundredth: one length per era, not one per season. In
 	// trousers, the tightest shorts there are, under them.)
 	const h = Math.round(hem * 100) / 100;
+	// (His uniform's, as loose as his season's: see shortsFlareFor.)
+	const garbFlare = Math.round(flare * 100) / 100;
 	const fl = trousers
 		? SHORTS_TIGHTEST
 		: Math.round(Math.max(SHORTS_TIGHTEST, flare * SHORTS_FIT) * 100) / 100;
-	const key = `${h} ${fl}${trousers ? " trousers" : ""}`;
+	const key = `${h} ${fl} ${garbFlare}${trousers ? " trousers" : ""}`;
 	const had = locals.get(key);
 	if (had) {
 		return had;
@@ -804,6 +891,24 @@ const localFor = (
 			}
 			const p = v3(rest[i * 3]!, rest[i * 3 + 1]!, rest[i * 3 + 2]!);
 			if (!held || (side === "R" ? p.s > 0 : p.s < 0)) {
+				continue;
+			}
+			// (His uniform's shorts as long as his season's too - each point
+			// slid along his thigh to fit between his hips and the new hem,
+			// and let out or taken in round it as loose as they are there.
+			// His thigh under them stays as it is.)
+			const g = garbOf(m, i);
+			if (g >= 0) {
+				const d = sub(p, hip);
+				const a = dot(d, ax) / L;
+				if (g === GARB.shorts && a > HEM_FIXED) {
+					const q = (a - HEM_FIXED) / (HEM_TODAY - HEM_FIXED);
+					const at = addV(
+						addV(hip, scale(ax, (HEM_FIXED + q * (h - HEM_FIXED)) * L)),
+						scale(ortho(d, ax), 1 + (garbFlare - 1) * q),
+					);
+					putAt(m, local, i, at);
+				}
 				continue;
 			}
 			const d = sub(p, hip);
@@ -934,7 +1039,7 @@ const hangTrousers = (m: Mesh, local: Float32Array) => {
 					ws += m.weight[j]!;
 				}
 			}
-			if (wt + ws < 0.5) {
+			if (wt + ws < 0.5 || garbOf(m, i) >= 0) {
 				continue;
 			}
 			const onShin = ws > wt;
@@ -1145,7 +1250,8 @@ export const skinned = (
 	const BONE = m.bone;
 	const WEIGHT = m.weight;
 	const C = CHEST * 14;
-	for (let i = 0; i < m.n; i++) {
+	// (The body's own points: his uniform is drawn on the card - gpu/men.ts.)
+	for (let i = 0; i < m.nBare; i++) {
 		// Him at rest, each piece stretched as it is posed - and the turns
 		// that carry him, blended.
 		let yx = 0;
@@ -1403,7 +1509,7 @@ export const meshPoints = (
 	m: Pick<MeshDraw, "see" | "lens" | "rt" | "dn" | "toward" | "hem" | "flare">,
 ): MeshPoints => {
 	const me = meshOf();
-	const n = me.n;
+	const n = me.nBare;
 	if (pos.length < n * 3) {
 		pos = new Float32Array(n * 3);
 		posT = new Float32Array(n * 3);
