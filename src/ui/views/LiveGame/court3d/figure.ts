@@ -68,6 +68,8 @@ export type Kit = {
 	// of everybody's sleeves, tights and bands, and of their socks.
 	teamGear?: string;
 	teamSock?: string;
+	// And the stripes round the top of everybody's socks, or none (null).
+	teamStripes?: { n: 2 | 3; color?: string; middle?: string } | null;
 	// His name across his back, if not in his number's color.
 	name?: string;
 	// The team's name across his chest: its color, if not his number's, and
@@ -97,7 +99,7 @@ export type Gear = {
 	sock: string;
 	// How high his socks come: their top above the floor, of his height
 	// (gearEra.ts SOCK_TOP - a crew sock's 0.115 if not said), and the
-	// stripes round their top, from the top down. (Not yet drawn.)
+	// stripes round their top, from the top down.
 	sockTop?: number;
 	sockStripes?: string[];
 	// A sleeve on his calf, from under his knee to his ankle. (Not yet drawn.)
@@ -1533,6 +1535,21 @@ const kitOf = (
 		...kit,
 		...(own.gear ? { teamGear: hex(own.gear) } : {}),
 		...(own.sock ? { teamSock: hex(own.sock) } : {}),
+		...(own.sockStripes === null
+			? { teamStripes: null }
+			: own.sockStripes
+				? {
+						teamStripes: {
+							n: own.sockStripes.n,
+							...(own.sockStripes.color
+								? { color: hex(own.sockStripes.color) }
+								: {}),
+							...(own.sockStripes.middle
+								? { middle: hex(own.sockStripes.middle) }
+								: {}),
+						},
+					}
+				: {}),
 		...(own.shoe
 			? {
 					shoe: hex(own.shoe.color),
@@ -1835,6 +1852,19 @@ const autoGear = (
 				? [main, main]
 				: [main, second, main];
 	}
+	// Or as his team has them (Team Gear).
+	if (kit.teamStripes === null) {
+		delete gear.sockStripes;
+	} else if (kit.teamStripes) {
+		gear.sockStripes = stripesFor(
+			kit.teamStripes.n,
+			kit.teamStripes.color,
+			kit.teamStripes.middle,
+			gear.sock,
+			[main, kit.trim],
+			kit,
+		);
+	}
 	// The cut of his shoes that season: the canvas ones the whole team's.
 	const cut = shoeCutFor(gearHabit(pid, "cut", s), s);
 	if (cut !== "mid") {
@@ -2094,6 +2124,34 @@ const autoGear = (
 
 const other = (side: "R" | "L"): "R" | "L" => (side === "R" ? "L" : "R");
 
+// Stripes round the top of his socks, two or three, as picked: in his
+// team's color, as stripes were, if none was picked (the first of its colors
+// that shows on his socks); the middle one of three in a color that shows
+// on the others and on his socks, if none was.
+const stripesFor = (
+	n: 2 | 3,
+	color: string | undefined,
+	middle: string | undefined,
+	sock: string,
+	team: readonly string[],
+	kit: Kit,
+): string[] => {
+	const a =
+		color ??
+		[team[0]!, team[1]!, INK_DARK].find((c) => contrast(c, sock) > 0.15) ??
+		INK_DARK;
+	if (n === 2) {
+		return [a, a];
+	}
+	const b =
+		middle ??
+		[kit.numberEdge, INK_DARK, WHITE].find(
+			(c) => contrast(c, a) > 0.15 && contrast(c, sock) > 0.15,
+		) ??
+		a;
+	return [a, b, a];
+};
+
 // The pieces someone picked, over his own: a piece picked is worn as picked,
 // one picked as none taken off, the rest left as they were.
 const pickedGear = (
@@ -2146,6 +2204,19 @@ const pickedGear = (
 		} else {
 			gear.sockTop = SOCK_TOP[picks.sockTop];
 		}
+	}
+	if (picks.sockStripes === null) {
+		delete gear.sockStripes;
+	} else if (picks.sockStripes) {
+		const { n, color, middle } = picks.sockStripes;
+		gear.sockStripes = stripesFor(
+			n,
+			color && hex(color),
+			middle && hex(middle),
+			gear.sock,
+			team,
+			kit,
+		);
 	}
 	if (picks.calf === null) {
 		delete gear.calf;

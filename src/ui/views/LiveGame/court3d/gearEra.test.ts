@@ -214,6 +214,38 @@ describe("gear by season", () => {
 		assert.strictEqual(now.canvas, 0);
 		assert.strictEqual(shoeCutFor(0.99, 1960), "canvas");
 		assert.strictEqual(shoeCutFor(0.99, 2000), "mid");
+		// Sock stripes picked: two of his color, three with a middle one that
+		// shows; none, even in the tube-sock years.
+		const two = gearFor(1, home, {
+			colors,
+			picks: { sockStripes: { n: 2, color: "team1" } },
+		});
+		assert.deepEqual(two.sockStripes, [colors[0], colors[0]]);
+		const three = gearFor(1, home, {
+			colors,
+			picks: { sockStripes: { n: 3, color: "team1" } },
+		}).sockStripes!;
+		// (No color picked: the team's, showing on white socks.)
+		assert.deepEqual(
+			gearFor(1, home, {
+				colors,
+				picks: { sock: "white", sockStripes: { n: 2 } },
+			}).sockStripes,
+			[colors[0], colors[0]],
+		);
+		assert.strictEqual(three.length, 3);
+		assert.strictEqual(three[0], colors[0]);
+		assert.strictEqual(three[2], colors[0]);
+		assert.notStrictEqual(three[1], colors[0]);
+		for (let pid = 0; pid < 40; pid++) {
+			assert.isUndefined(
+				gearFor(pid, home, {
+					colors,
+					season: 1975,
+					picks: { sockStripes: null },
+				}).sockStripes,
+			);
+		}
 		// Picked out of their time: canvas after the seventies, a low cut
 		// before them, a mid one before the late seventies.
 		assert.isTrue(shoeCutWorn("canvas", 1965));
@@ -378,6 +410,31 @@ describe("gear by season", () => {
 		}
 		// Nothing picked for the road: as ever.
 		assert.deepEqual(away, kitsFor({ colors }, { colors })[0]);
+	});
+	test("a team's sock stripes, or none", () => {
+		const striped = {
+			home: { sockStripes: { n: 3, color: "team1" } },
+		} as const;
+		const [, own] = kitsFor({ colors }, { colors, gear: striped });
+		for (const season of [1975, GEAR_NOW]) {
+			for (let pid = 0; pid < 100; pid++) {
+				const stripes = gearFor(pid, own, { colors, season }).sockStripes!;
+				assert.strictEqual(stripes.length, 3);
+				assert.strictEqual(stripes[0], colors[0]);
+				// His own pick still wins.
+				assert.isUndefined(
+					gearFor(pid, own, { colors, season, picks: { sockStripes: null } })
+						.sockStripes,
+				);
+			}
+		}
+		const plain = { home: { sockStripes: null } } as const;
+		const [, bare] = kitsFor({ colors }, { colors, gear: plain });
+		for (let pid = 0; pid < 100; pid++) {
+			assert.isUndefined(
+				gearFor(pid, bare, { colors, season: 1975 }).sockStripes,
+			);
+		}
 	});
 	test("what the real man wore: over his own, under a pick", () => {
 		const real: PlayerGear = {

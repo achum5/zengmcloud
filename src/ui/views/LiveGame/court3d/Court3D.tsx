@@ -331,6 +331,17 @@ const CUT_FRAMES = 3;
 // (ms) - and not drawn if it comes this much later than that.
 const FRAME_MS = 1000 / 60;
 const AHEAD_STALE_MS = 250;
+// (How often the page's thread is looked in on between frames - see
+// `other` in the frame loop.)
+const OTHER_EVERY_MS = 4;
+const OTHER_LATE_MS = 3;
+// The card's first frames, drawn all the same under black (see
+// Frame.warm): held black till this many in a row come in on time - no
+// further apart than this (ms) - or at most this long after the first of
+// them is shown (ms; it takes what it takes).
+const WARM_ON_TIME = 2;
+const WARM_GAP_MS = 100;
+const WARM_MOST_MS = 1500;
 
 // What goes across the back of his jersey: everything after his first name.
 const lastNameOf = (name: string | undefined): string => {
@@ -1923,6 +1934,15 @@ const Court3D = ({
 		if (drawn && !gpu) {
 			logLine("no graphics card fit to draw on: today's drawing");
 		}
+		// Its first frames drawn all the same under black, unseen (see
+		// Frame.warm): all it is to draw made ready on it - its programs, the
+		// pictures sent it - before any of it is seen. A moment more of black
+		// in place of a freeze as the picture comes up out of it. (When the
+		// first of them was asked for and done with, when the last was shown,
+		// how many in a row since on time.)
+		let warming:
+			| { from?: number; first?: number; at?: number; onTime: number }
+			| undefined = gpu ? { onTime: 0 } : undefined;
 		const meter = meterHere() ? makeMeter() : undefined;
 		const gpuLaid = { w: 0, h: 0 };
 		// Hands off the page's own thread to make new pictures on, where the
@@ -1976,6 +1996,23 @@ const Court3D = ({
 		let ahead: { at: number; draw?: (now: number) => void } | undefined;
 		let aheadNext: ReturnType<typeof setTimeout> | undefined;
 		let aheadHeld = 0;
+		// (And what else kept the page's thread from the next frame worked
+		// out to its turn - the page's own drawing and the browser's after
+		// it, a part of the game coming in, the browser cleaning up: how
+		// late a timer asked for every few ms came, the time it was kept.)
+		let other = 0;
+		let otherAt = 0;
+		let otherNext: ReturnType<typeof setTimeout> | undefined;
+		const otherWatch = () => {
+			const now = performance.now();
+			const late = now - otherAt - OTHER_EVERY_MS;
+			if (late > OTHER_LATE_MS) {
+				other += late;
+			}
+			otherAt = now;
+			otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
+		};
+		let aheadOther = 0;
 
 		// (`early`: worked out ahead - drawn when `ahead` says.)
 		const tick = (
@@ -2145,6 +2182,12 @@ const Court3D = ({
 			// nothing of its own to draw (the pregame show), and draft night;
 			// not a press conference (see onCard).
 			const card = !p.authored || onCard(p.authored) ? gpu : undefined;
+			// (Its first frames: under black - see warming.)
+			const warm = card ? warming : undefined;
+			if (warm) {
+				warm.from ??= now;
+				s.keyHold = now;
+			}
 			const gpuCanvas = gpuRef.current;
 			if (gpuCanvas) {
 				const shown = card ? "visible" : "hidden";
@@ -2518,6 +2561,7 @@ const Court3D = ({
 					: working.flashes,
 				teamColors: p.teamColors,
 				black: o >= 0.999 || flash >= 0.999 || s.wipe.hold === now,
+				...(warm ? { warm: true } : {}),
 			};
 			const go = card ? prepGpu(card, frame, fw, fh) : undefined;
 			const prepped = performance.now();
@@ -2549,6 +2593,26 @@ const Court3D = ({
 				if (!card || failed) {
 					drawFrame(frame);
 				}
+				// (Its first frames, under black: coming in on time now? - see
+				// warming.)
+				if (warm && drawnOn) {
+					warm.onTime =
+						warm.at !== undefined && shownAt - warm.at <= WARM_GAP_MS
+							? warm.onTime + 1
+							: 0;
+					warm.at = shownAt;
+					// (The first of them done: all it took the page, after it.)
+					warm.first ??= performance.now();
+					if (
+						warm.onTime >= WARM_ON_TIME ||
+						shownAt - warm.first >= WARM_MOST_MS
+					) {
+						warming = undefined;
+						logLine(
+							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s`,
+						);
+					}
+				}
 				const done = performance.now();
 				// (The page's work in the frame itself.)
 				const work = done - (early ? from : began) - (card?.waited ?? 0);
@@ -2561,7 +2625,13 @@ const Court3D = ({
 				if (whole) {
 					wholeSeen = whole.at;
 				}
-				if (card && !still && cardShownAt !== undefined && !benchStep()) {
+				if (
+					card &&
+					!still &&
+					!warm &&
+					cardShownAt !== undefined &&
+					!benchStep()
+				) {
 					const all = work + (early ? prepped - began : 0);
 					const was = cardRes.level;
 					if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole)) {
@@ -2588,7 +2658,13 @@ const Court3D = ({
 									// (Worked out ahead, all of it; the game's part: the
 									// moment, the way the ball faces worked out ahead, the
 									// rest.)
-									...(early ? { ahead: prepped - began, held: aheadHeld } : {}),
+									...(early
+										? {
+												ahead: prepped - began,
+												held: aheadHeld,
+												other: aheadOther,
+											}
+										: {}),
 									eval: evalMs,
 									warm: warmMs,
 									game: game - evalMs - warmMs,
@@ -2603,9 +2679,11 @@ const Court3D = ({
 							sheet: card?.sheet,
 							card: card?.card,
 							whole: card?.whole,
-							where: staging
-								? "pregame"
-								: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`,
+							where: `${
+								staging
+									? "pregame"
+									: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`
+							}${warm ? " · under black, made ready" : ""}`,
 							shot: staging ? "pregame" : shotName,
 						},
 					);
@@ -2690,6 +2768,9 @@ const Court3D = ({
 				const a = ahead;
 				ahead = undefined;
 				clearTimeout(aheadNext);
+				clearTimeout(otherNext);
+				aheadOther = other;
+				other = 0;
 				const step = benchStep();
 				if (!draw || !gpu || (step && !step.ahead)) {
 					tick(now, draw, still);
@@ -2719,11 +2800,17 @@ const Court3D = ({
 					aheadHeld = performance.now() - asked;
 					ahead = { at: next };
 					tick(next, true, still, true);
+					// (Only where the frame rate is looked at: see meter.ts.)
+					if (meter) {
+						otherAt = performance.now();
+						otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
+					}
 				}, 0);
 			},
 		});
 		return () => {
 			clearTimeout(aheadNext);
+			clearTimeout(otherNext);
 			stop();
 			releaseSprites(sprites);
 			farm?.stop();

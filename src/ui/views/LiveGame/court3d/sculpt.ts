@@ -22,6 +22,7 @@ import {
 	type PlayerState,
 } from "./evaluate.ts";
 import { CAMERA_BODY, CAMERA_LENS, type Look } from "./figure.ts";
+import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { SHOE_TOP, shoeArtAt, type ShoeArt } from "./shoeArt.ts";
 import {
@@ -756,7 +757,9 @@ export type Cut = {
 	vAt: number;
 	backAt: number;
 	trim: number;
-	sockTop: number;
+	// How far up his shin from his ankle his socks come, as he stands (see
+	// sockLines).
+	sockUp: number;
 	sole: number;
 	// How high a sneaker comes up his ankle (the mesh's: see meshBody.ts).
 	shoeTop: number;
@@ -2573,7 +2576,7 @@ export const build = (
 		vAt: H * 0.068,
 		backAt: H * (look.real ? 0.036 : 0.03),
 		trim: Math.max(H * 0.0085, 1.2 / kMid),
-		sockTop: H * 0.115,
+		sockUp: sockUpOf(look.gear?.sockTop ?? SOCK_TOP.crew, body),
 		sole: body.ankleR * 0.6,
 		shoeTop: body.ankleH + body.ankleR * 1.4,
 		hipStripe: body.hipW + body.thighR * 0.8,
@@ -2631,6 +2634,53 @@ export const build = (
 	};
 };
 
+// HIS SOCKS, up each shin (right, then left): the way up it from his ankle,
+// and how far that way his ankle is - so a point of him is so far up his
+// shin as it would be were he standing, however his leg is bent or lifted
+// (his socks' top, Cut.sockUp, round it square, not cut flat by the floor's
+// level).
+export const sockLines = (sk: Skeleton): [number, number, number, number][] =>
+	[sk.legR, sk.legL].map((leg) => {
+		const d = unit(subV(leg.mid, leg.end), v3(0, 0, 1));
+		return [d.f, d.s, d.u, d.f * leg.end.f + d.s * leg.end.s + d.u * leg.end.u];
+	});
+// How far up his shin (feet) socks come whose top is so high on a real man
+// (gearEra.ts SOCK_TOP, of his height). Up to a crew sock's, as high as on a
+// real man: as much of them over his shoes. Higher, more and more under it,
+// so that a sock to under a real man's knee is as far up ours, most of the
+// way (our men's legs being shorter for their height than real ones).
+const UNDER_KNEE = 0.82;
+export const sockUpOf = (
+	top: number,
+	body: Pick<Body, "H" | "ankleH" | "shin">,
+) => {
+	const crew = SOCK_TOP.crew * body.H;
+	const high = body.ankleH + body.shin * UNDER_KNEE;
+	const at =
+		top <= SOCK_TOP.crew
+			? top * body.H
+			: crew +
+				((top - SOCK_TOP.crew) / (SOCK_TOP.high - SOCK_TOP.crew)) *
+					(high - crew);
+	return at - body.ankleH;
+};
+// Stripes round the top of his socks (the tube socks of the seventies): the
+// first so far under it, each so wide and so far from the next - of his
+// shin's length (on a real man 6'7", an inch and a quarter under it, an inch
+// wide, two thirds of an inch apart).
+export const SOCK_STRIPE = { from: 0.06, width: 0.05, gap: 0.033 };
+// Which of his socks' stripes (0 on) is so far under their top (feet), on a
+// shin so long with so many: -1, none.
+export const sockStripeAt = (down: number, shin: number, n: number): number => {
+	const x = down / shin - SOCK_STRIPE.from;
+	if (x < 0) {
+		return -1;
+	}
+	const pitch = SOCK_STRIPE.width + SOCK_STRIPE.gap;
+	const i = Math.floor(x / pitch);
+	return i < n && x - i * pitch < SOCK_STRIPE.width ? i : -1;
+};
+
 // ---- painting him -------------------------------------------------------------
 
 // What he is made of, by part, in this light.
@@ -2649,6 +2699,8 @@ export type Palette = {
 	tread: RGB;
 	accent: RGB;
 	laces: RGB;
+	// The stripes round the top of his socks, from the top down.
+	sockStripes?: RGB[];
 	// A real shoe's picture over his shoes (see shoeArt.ts): on the mesh's
 	// shoes only, in his uniform.
 	shoeArt?: ShoeArt;
@@ -2705,6 +2757,9 @@ export const paletteOf = (look: Look): Palette => {
 		tread: scaled(rgb(gear?.sole ?? kit.sole), 0.55),
 		accent: rgb(gear?.accent ?? kit.shoeStripe ?? gear?.sole ?? kit.sole),
 		laces: lacesOn(rgb(gear?.shoe ?? kit.shoe)),
+		...(gear?.sockStripes?.length && !outfit && !look.street
+			? { sockStripes: gear.sockStripes.map(rgb) }
+			: {}),
 		...(gear?.shoeArt && look.real === true && !look.street && !outfit
 			? { shoeArt: gear.shoeArt }
 			: {}),
@@ -3478,6 +3533,7 @@ export const sculpt = (
 
 	const { rt, dn, tw: tw3 } = b.frame;
 	const cut = b.cut;
+	const shins = sockLines(b.sk);
 	const pel = b.pel;
 	const spine = b.spine;
 	const fw = b.fwd;
@@ -3910,8 +3966,19 @@ export const sculpt = (
 			case THIGH:
 			case SHIN: {
 				let c = pal.legs[side]!;
-				if (fc.kind === SHIN && Pu < cut.sockTop) {
-					c = pal.sock;
+				if (fc.kind === SHIN) {
+					const l = shins[side]!;
+					const up = Pf * l[0] + Ps * l[1] + Pu * l[2] - l[3];
+					if (up < cut.sockUp) {
+						c = pal.sock;
+						const stripes = pal.sockStripes;
+						const i = stripes
+							? sockStripeAt(cut.sockUp - up, body.shin, stripes.length)
+							: -1;
+						if (i >= 0) {
+							c = stripes![i]!;
+						}
+					}
 				}
 				// A pad round the knee.
 				const pad = pal.knee[side];

@@ -1,6 +1,13 @@
 import type { V3 } from "../poses.ts";
-import { HEAD_POINT, type HeadDeep } from "../headGeo.ts";
-import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
+import {
+	BUMP_STEP,
+	HEAD_POINT,
+	type HeadDeep,
+	PIC_CLOTH,
+	PIC_HAIR,
+	PIC_SKIN,
+} from "../headGeo.ts";
+import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { attrib, buffer, compile, type Prog } from "./gl.ts";
 
@@ -135,11 +142,13 @@ uniform mat3 uTurn;
 out vec3 vN;
 out vec4 vUv;
 out float vBack;
+out float vFace;
 void main() {
 	vec3 p = uMid + uTurn * aPos;
 	vN = uTurn * aNor;
 	vUv = aUv;
 	vBack = aBack;
+	vFace = aNor.z;
 	float c = cos(uAt.w);
 	float s = sin(uAt.w);
 	gl_Position = uView * vec4(
@@ -149,16 +158,31 @@ void main() {
 		1.0
 	);
 }`;
-// (A point of his picture within this of his skin's color is his skin: his
-// hair, a headband shine no more than cloth.)
+// (A point of what is drawn on his skin within this of his skin's color is
+// his skin: an eye, a line of his face, no more than cloth.)
 const SKIN_NEAR = 0.22;
+// His face's drawing on him where he faces as his face does, the sides of
+// his head plain (see headGeo.ts plainAt) where he faces so far from it -
+// between, the one into the other.
+const FACE_SIDE = [0.35, 0.75] as const;
+// The fine of his face (see headGeo.ts HeadDeep.bump) in the light on it,
+// on a head so big on the picture (its radius, px) - all of it from so
+// big.
+const FINE_R = [10, 24] as const;
+const pic = (v: number) => (v / 255).toFixed(3);
 const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
 in vec3 vN;
 in vec4 vUv;
 in float vBack;
+in float vFace;
 uniform sampler2D uPic;
+uniform sampler2D uBump;
+// (The picture's across, the fine's - and how much of the fine.)
+uniform float uBumpU;
+uniform float uFine;
+uniform mat3 uTurn;
 // The camera's right, down and toward it, in his frame (see men.ts).
 uniform mat3 uSee;
 uniform vec3 uTint;
@@ -167,8 +191,25 @@ uniform int uReal;
 out vec4 oCol;
 ${REAL_LIT}
 void main() {
-	vec3 c = mix(texture(uPic, vUv.xy).rgb, texture(uPic, vUv.zw).rgb, vBack);
+	// (The sides of his head under the back of it on the picture.)
+	float front = smoothstep(${FACE_SIDE[0]}, ${FACE_SIDE[1]}, vFace);
+	vec4 t = mix(
+		mix(texture(uPic, vUv.zw + vec2(0.0, 0.5)), texture(uPic, vUv.xy), front),
+		texture(uPic, vUv.zw),
+		vBack
+	);
+	vec3 c = t.rgb;
+	int mat = t.a > ${pic((PIC_SKIN + PIC_HAIR) / 2)}
+		? (distance(c, uSkin) < ${SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH})
+		: t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)} ? ${REAL_HAIR} : ${REAL_CLOTH};
 	vec3 n = normalize(vN);
+	// (The fine of his face, the front of him: how steep it is across his
+	// drawing and down it, over his head's own way there.)
+	if (uFine > 0.0) {
+		vec2 g = (texture(uBump, vec2(vUv.x * uBumpU, vUv.y)).rg * 255.0 - 128.0) *
+			${BUMP_STEP.toFixed(6)};
+		n = normalize(n - uTurn * vec3(g * (uFine * front * (1.0 - vBack)), 0.0));
+	}
 	// (A sheet of him - an ear, a lock of hair - seen from behind.)
 	if (dot(n, uSee[2]) < -0.25) {
 		n = -n;
@@ -180,7 +221,7 @@ void main() {
 			uSee[2],
 			uSee[0],
 			vec3(0.0, 0.0, 1.0),
-			distance(c, uSkin) < ${SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
+			mat,
 			vec2(1.0)
 		) / 255.0;
 	}
@@ -189,6 +230,7 @@ void main() {
 
 type Made = {
 	tex: WebGLTexture;
+	bump: WebGLTexture;
 	bufs: WebGLBuffer[];
 	lods: { vao: WebGLVertexArrayObject; n: number }[];
 	seen: number;
@@ -200,8 +242,10 @@ export type HeadsGl = {
 };
 // (A head not drawn for so many frames is let go.)
 const KEPT = 600;
-// (The picture it is colored from: its own place among the card's.)
+// (The picture it is colored from, and the fine of it: their own places
+// among the card's.)
 const UNIT = 0;
+const BUMP_UNIT = 1;
 
 export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 	const prog = compile(gl, VERT, FRAG);
@@ -209,6 +253,7 @@ export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 };
 const drop = (gl: WebGL2RenderingContext, m: Made) => {
 	gl.deleteTexture(m.tex);
+	gl.deleteTexture(m.bump);
 	for (const b of m.bufs) {
 		gl.deleteBuffer(b);
 	}
@@ -248,22 +293,56 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	const bump = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE0 + BUMP_UNIT);
+	gl.bindTexture(gl.TEXTURE_2D, bump);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RG8,
+		deep.bump.w,
+		deep.bump.h,
+		0,
+		gl.RG,
+		gl.UNSIGNED_BYTE,
+		deep.bump.data,
+	);
+	gl.generateMipmap(gl.TEXTURE_2D);
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.activeTexture(gl.TEXTURE0 + UNIT);
 	const bufs: WebGLBuffer[] = [];
 	const lods = deep.meshes.map((m) => {
 		const vao = gl.createVertexArray();
 		gl.bindVertexArray(vao);
-		const pts = buffer(gl, m.points);
+		// (His ears with his head, after it.)
+		const all = new Float32Array(m.points.length + m.ears.points.length);
+		all.set(m.points);
+		all.set(m.ears.points, m.points.length);
+		const at = m.points.length / HEAD_POINT;
+		const order = new Uint16Array(m.idx.length + m.ears.idx.length);
+		order.set(m.idx);
+		for (let i = 0; i < m.ears.idx.length; i++) {
+			order[m.idx.length + i] = m.ears.idx[i]! + at;
+		}
+		const pts = buffer(gl, all);
 		const stride = HEAD_POINT * 4;
 		attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
 		attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
 		attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
 		attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
-		const idx = buffer(gl, m.idx, gl.ELEMENT_ARRAY_BUFFER);
+		const idx = buffer(gl, order, gl.ELEMENT_ARRAY_BUFFER);
 		bufs.push(pts, idx);
-		return { vao, n: m.idx.length };
+		return { vao, n: order.length };
 	});
 	gl.bindVertexArray(null);
-	return { tex, bufs, lods, seen: h.frame };
+	return { tex, bump, bufs, lods, seen: h.frame };
 };
 
 // A head to draw: whose, where he stands and which way he faces, his
@@ -296,6 +375,7 @@ export const headsDeepDraw = (
 	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
 	gl.uniform1i(u("uReal"), real ? 1 : 0);
 	gl.uniform1i(u("uPic"), UNIT);
+	gl.uniform1i(u("uBump"), BUMP_UNIT);
 	for (const head of heads) {
 		let m = h.made.get(head.deep);
 		if (!m) {
@@ -305,8 +385,18 @@ export const headsDeepDraw = (
 		}
 		m.seen = h.frame;
 		const lod = m.lods[headLod(head.r, m.lods.length)]!;
+		const fine = Math.max(
+			0,
+			Math.min(1, (head.r - FINE_R[0]) / (FINE_R[1] - FINE_R[0])),
+		);
+		if (fine > 0) {
+			gl.activeTexture(gl.TEXTURE0 + BUMP_UNIT);
+			gl.bindTexture(gl.TEXTURE_2D, m.bump);
+		}
 		gl.activeTexture(gl.TEXTURE0 + UNIT);
 		gl.bindTexture(gl.TEXTURE_2D, m.tex);
+		gl.uniform1f(u("uFine"), fine);
+		gl.uniform1f(u("uBumpU"), head.deep.pic.w / head.deep.bump.w);
 		gl.bindVertexArray(lod.vao);
 		const { at, pose, see, skin } = head;
 		gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);

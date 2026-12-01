@@ -252,8 +252,11 @@ export type PlayerState = {
 	lift?: number;
 	// How much room there is in front of him (feet), with anybody that near
 	// the way he faces: he leans in no further than that leaves (see
-	// leanRoom).
+	// headKept).
 	room?: number;
+	// And to his left and right (feet), with anybody that near beside him:
+	// he tips over to that side no further than that leaves.
+	roomSide?: readonly [number, number];
 	// How far each arm (right, left) is drawn in toward his chest, off a man
 	// it would be in (0 to 1: see tuckAt).
 	armsIn?: [number, number];
@@ -7043,7 +7046,13 @@ const playerAt = (
 				? { ...doing, z: doing.z + lifted }
 				: doing;
 	const yaw = spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
-	const room = shown && !EMBRACES.has(now.anim) ? roomAt(tl, tr, t) : undefined;
+	const rooms =
+		shown && !EMBRACES.has(now.anim) ? roomAt(tl, tr, t) : undefined;
+	const room = rooms?.[0];
+	const roomSide =
+		rooms && (rooms[1] !== undefined || rooms[2] !== undefined)
+			? ([rooms[1] ?? ROOM_FAR, rooms[2] ?? ROOM_FAR] as const)
+			: undefined;
 	// (Easing between a move whose arms draw in off a man and one whose arms
 	// do not - out of a fight for the ball into his stance, say - drawn in as
 	// much as his arms are of the one that does: not all at once, nor let go
@@ -7148,6 +7157,7 @@ const playerAt = (
 		...(from ? { from } : {}),
 		...(arm ? { arm } : {}),
 		...(room === undefined ? {} : { room }),
+		...(roomSide ? { roomSide } : {}),
 		...(armsIn ? { armsIn } : {}),
 	};
 };
@@ -7157,22 +7167,32 @@ const playerAt = (
 // their heads apart: how much room there is in front of him, along the way
 // he faces, to the nearest man (feet - more of it the further off to one
 // side he is, past ROOM_SIDE, and the nearer beside him, inside
-// ROOM_BESIDE), if any is nearer than ROOM_FAR. Worked out every ROOM_STEP,
-// each the mean of it and those either side, and eased between: a man
-// coming into it, or going by across it, and his lean goes over a quarter
-// of a second, never in a frame.
+// ROOM_BESIDE), if any is nearer than ROOM_FAR. And the same to his left
+// and to his right: a man up against his shoulder, he is not tipped over
+// into him either. Worked out every ROOM_STEP, each the mean of it and
+// those either side, and eased between: a man coming into it, or going by
+// across it, and his lean goes over a quarter of a second, never in a
+// frame.
 // (As far out as a head bent right over goes - so it comes into it as
 // gently as it goes on.)
 const ROOM_FAR = 7.6;
 const ROOM_SIDE = 0.9;
 const ROOM_BESIDE = 0.8;
 const ROOM_STEP = 80;
-const roomNow = (tl: CourtTimeline, tr: Track, t: number): number => {
+// (In front, to his left, to his right.)
+type Rooms = readonly [number, number, number];
+const roomOf = (along: number, side: number): number =>
+	along +
+	Math.max(0, side - ROOM_SIDE) * 3 +
+	Math.max(0, ROOM_BESIDE - along) * 6;
+const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	const here = spotAt(tr, t, false);
 	const yaw = spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
 	const fx = Math.cos(yaw);
 	const fy = Math.sin(yaw);
-	let most = ROOM_FAR;
+	let ahead = ROOM_FAR;
+	let left = ROOM_FAR;
+	let right = ROOM_FAR;
 	for (const o of tl.tracks.values()) {
 		if (o === tr) {
 			continue;
@@ -7185,25 +7205,26 @@ const roomNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 		const dx = p.x - here.x;
 		const dy = p.y - here.y;
 		const along = dx * fx + dy * fy;
-		if (along <= 0 || along >= most) {
-			continue;
+		// (His left, as bodyPoint has it.)
+		const by = dx * fy - dy * fx;
+		if (along > 0 && along < ahead) {
+			ahead = Math.min(ahead, roomOf(along, Math.abs(by)));
 		}
-		const side = Math.abs(dy * fx - dx * fy);
-		most = Math.min(
-			most,
-			along +
-				Math.max(0, side - ROOM_SIDE) * 3 +
-				Math.max(0, ROOM_BESIDE - along) * 6,
-		);
+		if (by > 0 && by < left) {
+			left = Math.min(left, roomOf(by, Math.abs(along)));
+		}
+		if (by < 0 && -by < right) {
+			right = Math.min(right, roomOf(-by, Math.abs(along)));
+		}
 	}
-	return most;
+	return [ahead, left, right];
 };
-const roomSteps = new WeakMap<Track, Map<number, number>>();
+const roomSteps = new WeakMap<Track, Map<number, Rooms>>();
 const roomAt = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-): number | undefined => {
+): readonly [number?, number?, number?] | undefined => {
 	let steps = roomSteps.get(tr);
 	if (!steps) {
 		steps = new Map();
@@ -7220,20 +7241,29 @@ const roomAt = (
 		}
 		return r;
 	};
-	const mean = (g: number) =>
-		(at(g - ROOM_STEP) + at(g) + at(g + ROOM_STEP)) / 3;
 	const g = Math.floor(t / ROOM_STEP) * ROOM_STEP;
-	const room = Math.max(
-		0,
-		curveThrough(
-			mean(g - ROOM_STEP),
-			mean(g),
-			mean(g + ROOM_STEP),
-			mean(g + 2 * ROOM_STEP),
-			(t - g) / ROOM_STEP,
-		),
-	);
-	return room < ROOM_FAR ? room : undefined;
+	const u = (t - g) / ROOM_STEP;
+	const way = (i: 0 | 1 | 2): number | undefined => {
+		const mean = (h: number) =>
+			(at(h - ROOM_STEP)[i] + at(h)[i] + at(h + ROOM_STEP)[i]) / 3;
+		const room = Math.max(
+			0,
+			curveThrough(
+				mean(g - ROOM_STEP),
+				mean(g),
+				mean(g + ROOM_STEP),
+				mean(g + 2 * ROOM_STEP),
+				u,
+			),
+		);
+		return room < ROOM_FAR ? room : undefined;
+	};
+	const ahead = way(0);
+	const left = way(1);
+	const right = way(2);
+	return ahead === undefined && left === undefined && right === undefined
+		? undefined
+		: [ahead, left, right];
 };
 
 // Between samples b and c (one step apart), with a before and d after: on a
@@ -7267,24 +7297,99 @@ const EMBRACES = new Set<AnimName>([
 	"helpUp",
 	"pulledUp",
 ]);
-// His head no further out in front of him than half that room, less a head
-// apart (in head radii) - his lean given up for it, down to upright at
-// most, no more than LEAN_GIVE (degrees).
+// HIS HEAD KEPT OFF THEIRS. His head no further out in front of him than
+// half that room, less a head apart (in head radii) - nor out to his left
+// or right past half the room that side: all of him as posed, his trunk's
+// lean, tipped over his feet getting going or pulling up (Pose.pitch), and
+// tipped or bent over to one side (roll, tilt). As much of that given up
+// as it takes - his lean no more than LEAN_GIVE degrees of it (a man bent
+// right over, his head down by the other's chest, stays bent) - and with
+// none of it left, still too near, leant back off him or away to the side
+// as far as LEAN_BACK: two men chest to chest stand up tall, not nose to
+// nose. Measured on the man he is as posed (two looks at him to get it
+// right, past the one to see if it needs it - only when it does).
 const HEADS_APART = 1.6;
 const LEAN_GIVE = 22;
-const leanRoom = (p: Pose, room: number | undefined): Pose => {
-	if (room === undefined || p.lean <= 0) {
+const LEAN_BACK = 6;
+type Kept = { lean: number; pitch: number; roll: number; tilt: number };
+const headKept = (
+	p: Posed,
+	room: number | undefined,
+	side: readonly [number, number] | undefined,
+): Posed => {
+	if (room === undefined && side === undefined) {
 		return p;
 	}
-	const sk = skeleton(TYPICAL, p);
-	const over = sk.head.f - (room / 2 - TYPICAL.headR * HEADS_APART);
-	if (over <= 0) {
+	const clear = TYPICAL.headR * HEADS_APART;
+	const most = [
+		room === undefined ? Infinity : room / 2 - clear,
+		side ? side[0] / 2 - clear : Infinity,
+		side ? side[1] / 2 - clear : Infinity,
+	] as const;
+	// (His head in his own frame: how far past each it is - forward, to his
+	// left, to his right.)
+	const past = (q: Posed): [number, number, number] => {
+		const h = skeleton(TYPICAL, { ...q, feetAt: undefined }).head;
+		return [h.f - most[0], h.s - most[1], -h.s - most[2]];
+	};
+	const now = past(p);
+	const ahead = now[0] > 0;
+	// (Out to his left or his right past it - the further, if both.)
+	const by = now[1] > 0 || now[2] > 0 ? (now[1] >= now[2] ? 1 : 2) : 0;
+	if (!ahead && by === 0) {
 		return p;
 	}
+	// All of what takes his head that way given up: his lean and tip
+	// forward for the room in front of him, his tip and bend to one side for
+	// the room that side - each on its own.
+	const sideOf = (a: number) =>
+		by === 1 ? Math.min(a, 0) : by === 2 ? Math.max(a, 0) : a;
+	const free: Kept = {
+		lean: ahead && p.lean > 0 ? Math.max(0, p.lean - LEAN_GIVE) : p.lean,
+		pitch: ahead ? Math.min(p.pitch, 0) : p.pitch,
+		roll: sideOf(p.roll),
+		tilt: sideOf(p.tilt),
+	};
+	const mix = (fore: number, aside: number, back = 0, away = 0): Posed => ({
+		...p,
+		lean: free.lean + (p.lean - free.lean) * fore - back,
+		pitch: free.pitch + (p.pitch - free.pitch) * fore,
+		roll: free.roll + (p.roll - free.roll) * aside,
+		tilt: free.tilt + (p.tilt - free.tilt) * aside + away,
+	});
+	// (How much of it he keeps - his head on a straight line from where it
+	// is with none of it to where it is with k of it.)
+	const keep = (at: number, none: number, k: number): number =>
+		at > 0 && at - none > 1e-6 ? clamp01((k * -none) / (at - none)) : k;
+	const noneF = ahead ? past(mix(0, 1))[0] : 0;
+	const noneS = by > 0 ? past(mix(1, 0))[by]! : 0;
+	let fore = ahead ? keep(now[0], noneF, 1) : 1;
+	let aside = by > 0 ? keep(now[by]!, noneS, 1) : 1;
+	// (And once more from where that puts it: his body isn't quite straight
+	// in it.)
+	if ((fore > 0 && fore < 1) || (aside > 0 && aside < 1)) {
+		const then = past(mix(fore, aside));
+		if (fore > 0 && fore < 1) {
+			fore = keep(then[0], noneF, fore);
+		}
+		if (aside > 0 && aside < 1) {
+			aside = keep(then[by]!, noneS, aside);
+		}
+	}
+	// None of it left, and still in him: back off him, or away to the side.
+	// (His trunk leant or bent over from his hips, his head on top of it.)
 	const rad = Math.PI / 180;
-	const spine = Math.hypot(sk.head.f - sk.pelvis.f, sk.head.u - sk.pelvis.u);
-	const want = Math.asin(clamp01(Math.sin(p.lean * rad) - over / spine)) / rad;
-	return { ...p, lean: Math.max(want, p.lean - LEAN_GIVE, 0) };
+	const spine = TYPICAL.torso + TYPICAL.neck + TYPICAL.headR;
+	const off = (over: number) =>
+		over > 0
+			? Math.min(LEAN_BACK, Math.asin(Math.min(1, over / spine)) / rad)
+			: 0;
+	return mix(
+		fore,
+		aside,
+		ahead && fore === 0 && free.lean <= 0 ? off(noneF) : 0,
+		by > 0 && aside === 0 ? (by === 1 ? -off(noneS) : off(noneS)) : 0,
+	);
 };
 // Only his arms carried as he goes or stands - not a hand put on a man on
 // purpose, nor one up at the ball.
@@ -9923,10 +10028,10 @@ export const poseOf = (st: PlayerState): Posed => {
 	};
 };
 const ownPoseOf = (st: PlayerState): Posed => {
-	const p = hanging(leanRoom(poseFor(st), st.room), st.aloft ?? aloftAt(st.z));
+	const p = hanging(poseFor(st), st.aloft ?? aloftAt(st.z));
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	if (!st.feet) {
-		return q;
+		return headKept(q, st.room, st.roomSide);
 	}
 	// (His planned feet, in his own frame - see reachFeet.)
 	const feetAt = st.feet.map((p): FootAt => {
@@ -9954,12 +10059,16 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	);
 	// (Down in his legs, his chest on out over his knees - see sunk.)
 	const sink = st.ride ? sunk(st.over) * clamp01(st.ride[1]) : 0;
-	return {
-		...h,
-		...(sink > 0 ? { lean: h.lean + SINK_LEAN * sink } : {}),
-		feetAt,
-		...(st.ride ? { hips: st.ride } : {}),
-	};
+	return headKept(
+		{
+			...h,
+			...(sink > 0 ? { lean: h.lean + SINK_LEAN * sink } : {}),
+			feetAt,
+			...(st.ride ? { hips: st.ride } : {}),
+		},
+		st.room,
+		st.roomSide,
+	);
 };
 
 // HIS HIPS OVER HIS FEET. Stepping on his own feet, his hips and legs turn

@@ -10,10 +10,16 @@ import {
 	type PlayerGear,
 	type ShoeCutPick,
 	type ShortsLength,
+	type SockHeight,
+	type SockStripes,
 	type TeamGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
-import { gearWorn, shoeCutWorn } from "../LiveGame/court3d/gearEra.ts";
+import {
+	gearWorn,
+	shoeCutWorn,
+	sockStripeShare,
+} from "../LiveGame/court3d/gearEra.ts";
 import { shortsWorn } from "../LiveGame/court3d/shortsEra.ts";
 import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
@@ -164,6 +170,89 @@ const SHORTS_NAMES: Record<ShortsLength, string> = {
 	above: "Above the knee",
 	knee: "To the knee",
 };
+
+const SOCK_NAMES: Record<SockHeight, string> = {
+	low: "Low",
+	crew: "Crew",
+	mid: "Mid-calf",
+	long: "Long",
+	high: "To the knee",
+};
+
+// Stripes round the top of the socks: Auto (undefined), none (null), or two
+// or three, in colors of their own or Auto.
+export const SockStripesPick = ({
+	id,
+	value,
+	colors,
+	season,
+	onChange,
+}: {
+	id: string;
+	value: SockStripes | null | undefined;
+	colors: [string, string, string];
+	// (Said to be out of its time, if nobody's then had them.)
+	season?: number;
+	onChange: (value: SockStripes | null | undefined) => void;
+}) => (
+	<>
+		<select
+			id={id}
+			className="form-select form-select-sm"
+			style={{ width: "auto" }}
+			value={value === null ? "none" : value ? String(value.n) : "auto"}
+			onChange={(event) => {
+				const to = event.target.value;
+				if (to === "auto") {
+					onChange(undefined);
+				} else if (to === "none") {
+					onChange(null);
+				} else {
+					const n = to === "3" ? 3 : 2;
+					onChange({
+						n,
+						...(value?.color ? { color: value.color } : {}),
+						...(n === 3 && value?.middle ? { middle: value.middle } : {}),
+					});
+				}
+			}}
+		>
+			<option value="auto">Auto</option>
+			<option value="none">None</option>
+			<option value="2">Two</option>
+			<option value="3">Three</option>
+		</select>
+		{value ? (
+			<>
+				<ColorPick
+					auto
+					value={value.color}
+					colors={colors}
+					label="Sock stripes color"
+					onChange={(c) => {
+						const { color: _, ...rest } = value;
+						onChange({ ...rest, ...(c ? { color: c } : {}) });
+					}}
+				/>
+				{value.n === 3 ? (
+					<ColorPick
+						auto
+						value={value.middle}
+						colors={colors}
+						label="Middle stripe color"
+						onChange={(c) => {
+							const { middle: _, ...rest } = value;
+							onChange({ ...rest, ...(c ? { middle: c } : {}) });
+						}}
+					/>
+				) : null}
+				{season !== undefined ? (
+					<NotWorn worn={sockStripeShare(season) > 0} season={season} />
+				) : null}
+			</>
+		) : null}
+	</>
+);
 
 const CUT_NAMES: Record<ShoeCutPick, string> = {
 	low: "Low",
@@ -625,6 +714,36 @@ export const GearForm = ({
 						label="Socks"
 						onChange={(c) => {
 							set("sock", c ?? "auto");
+						}}
+					/>
+				</Row>
+				<Row id="customize-player-gear-sock-top" label="Sock height">
+					<select
+						id="customize-player-gear-sock-top"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={picks.sockTop ?? "auto"}
+						onChange={(event) => {
+							const to = event.target.value;
+							set("sockTop", to === "auto" ? "auto" : (to as SockHeight));
+						}}
+					>
+						<option value="auto">Auto</option>
+						{Object.entries(SOCK_NAMES).map(([height, text]) => (
+							<option key={height} value={height}>
+								{text}
+							</option>
+						))}
+					</select>
+				</Row>
+				<Row id="customize-player-gear-sock-stripes" label="Sock stripes">
+					<SockStripesPick
+						id="customize-player-gear-sock-stripes"
+						value={picks.sockStripes}
+						colors={colors}
+						season={season}
+						onChange={(v) => {
+							set("sockStripes", v === undefined ? "auto" : v);
 						}}
 					/>
 				</Row>
