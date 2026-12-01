@@ -117,9 +117,9 @@ export const heldBy = (
 
 // HOW HIS HANDS ARE HELD (see sculpt.ts gripFor): round his bottle or his
 // towel, the hand it is in; a fist pumped, fists rolled for a travel; a
-// finger out at the man who did it; three fingers up for a three; and sat
-// watching or with them on his head, at rest - not spread. (Undefined: as
-// anybody's.)
+// finger out at the man who did it; three fingers up for a three; a hand
+// open, slapping the next man's; and sat watching or with them on his
+// head, at rest - not spread. (Undefined: as anybody's.)
 const FISTS = new Set<string>(["benchFist", "benchUpFist", "benchTravel"]);
 const POINTING = new Set<string>(["benchPoint", "benchUpPoint"]);
 const THREES = new Set<string>(["benchThree", "benchUpThree"]);
@@ -148,6 +148,10 @@ export const benchGrip = (
 	if (FISTS.has(st.anim)) {
 		return "fist";
 	}
+	// (His hand open for the other man's, slapping it.)
+	if (st.anim === "benchUpFive") {
+		return own ? "open" : "relaxed";
+	}
 	if (POINTING.has(st.anim) && own) {
 		return "point";
 	}
@@ -155,4 +159,24 @@ export const benchGrip = (
 		return "three";
 	}
 	return AT_REST.has(st.anim) ? "relaxed" : undefined;
+};
+
+// HIS PALM TURNED OUT TO THE NEXT MAN'S, slapping it (see poses.ts
+// benchUpFive): how far (0 to 1) - his hand that does it, as it comes up to
+// it and away again.
+const PALM_OUT = [0.24, 0.4, 0.66, 0.82] as const;
+export const benchPalmOut = (
+	st: Pick<PlayerState, "anim" | "phase" | "mirror">,
+	which: "R" | "L",
+): number => {
+	if (st.anim !== "benchUpFive" || which !== (st.mirror ? "L" : "R")) {
+		return 0;
+	}
+	const [a, b, c, d] = PALM_OUT;
+	const x = Math.min(
+		Math.max(0, (st.phase - a) / (b - a)),
+		Math.max(0, (d - st.phase) / (d - c)),
+		1,
+	);
+	return x * x * (3 - 2 * x);
 };

@@ -106,8 +106,9 @@ void main() {
 			v,
 			uSee[0],
 			vec3(0.0, 0.0, 1.0),
-			// (Faded to stubble, it is lit as his skin is.)
-			cover < 0.5 ? ${REAL_SKIN} : ${REAL_HAIR},
+			// (Faded to stubble, it is lit as his skin is: only a full head
+			// of it shines as hair does.)
+			cover < 0.95 ? ${REAL_SKIN} : ${REAL_HAIR},
 			vec2(ao, mix(1.0, ao, 0.6))
 		) / 255.0;
 		// A sheen along the hair, as hair shines (two of it: white, and
@@ -128,7 +129,7 @@ void main() {
 			float s1 = pow(sqrt(max(0.0, 1.0 - th1 * th1)), 80.0);
 			float s2 = pow(sqrt(max(0.0, 1.0 - th2 * th2)), 22.0);
 			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
-			c += (vec3(s1) * 0.16 + sqrt(uHair) * s2 * 0.12) * uSheen.x * uSheen.y * lit * cover;
+			c += (vec3(s1) * 0.16 + sqrt(uHair) * s2 * 0.12) * uSheen.x * uSheen.y * lit * smoothstep(0.9, 1.0, cover);
 		}
 	} else {
 		c *= mix(0.6, 1.0, ao);

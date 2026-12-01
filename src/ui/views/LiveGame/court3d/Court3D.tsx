@@ -2125,6 +2125,8 @@ const Court3D = ({
 		// over a whole frame - see adjustCard.)
 		let cardShownAt: number | undefined;
 		let wholeSeen = -Infinity;
+		// (When the last frame was shown, paused or not.)
+		let lastShownAt: number | undefined;
 		// How often it is drawn (see pace.ts) - and whether this frame says
 		// anything about how fast the device draws (not held back, paused).
 		const pacing = makePace(performance.now() + 1500, touch);
@@ -2810,19 +2812,24 @@ const Court3D = ({
 				if (whole) {
 					wholeSeen = whole.at;
 				}
-				// (A step coarser just before the page went out of sight: the
-				// page going, not the card - undone, see cardAway.)
-				const step = cardRes.step;
-				if (
-					card &&
-					step &&
-					awayIn(step.at, step.at + CARD_KEEP_MS) &&
-					cardAway(cardRes, shownAt)
-				) {
-					logLine(
-						`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
-					);
+				// (The page out of sight since the frame before: its first frames
+				// back not judged, and a step coarser just before it went undone -
+				// see cardAway.)
+				if (card && lastShownAt !== undefined && awayIn(lastShownAt, shownAt)) {
+					const step = cardRes.step;
+					if (
+						cardAway(
+							cardRes,
+							shownAt,
+							!!step && awayIn(step.at, step.at + CARD_KEEP_MS),
+						)
+					) {
+						logLine(
+							`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
+						);
+					}
 				}
+				lastShownAt = shownAt;
 				if (
 					card &&
 					!still &&
@@ -2873,6 +2880,8 @@ const Court3D = ({
 									step: stepMs,
 									game: game - evalMs - warmMs - stepMs,
 									...card.ms,
+									// (Waited for the card, to time it: see meter.ts.)
+									timed: card.waited,
 								}
 							: { game, draw: done - drawStart },
 						{

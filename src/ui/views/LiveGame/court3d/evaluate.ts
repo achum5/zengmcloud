@@ -2760,7 +2760,8 @@ const spinYawAt = (
 // off the plant - half way round in under a third of it - then slowing as
 // he comes out of it going (CMU 78, trials 13, 14 and 17), not eased in and
 // out evenly either side of the middle.
-const spinTurned = (u: number) => 1 - (1 - u ** 1.15) ** 2.5;
+const spinTurned = (u: number) =>
+	1 - Math.pow(1 - Math.pow(u, 1.15), 2.5);
 
 // OFF THE BALL.
 //
@@ -6805,7 +6806,7 @@ const footOn = (
 	return {
 		x: at("x"),
 		y: at("y"),
-		lift: high * Math.sin(Math.PI * u ** 0.75),
+		lift: high * Math.sin(Math.PI * Math.pow(u, 0.75)),
 		yaw,
 		roll: Math.max(0, 1 - 2.5 * u),
 		w: 1,

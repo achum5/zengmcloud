@@ -269,7 +269,7 @@ const NO_FEATURES = {
 	accessories: NONE,
 };
 const BANDS = new Set(["headband", "headband-high"]);
-const TILES = 11;
+const TILES = 12;
 
 // HOW HIS FACE IS DRAWN FOR HIS HEAD WITH DEPTH: not in lines. His nose,
 // his eyes and his brows are left off (his head's own - see headGeo.ts
@@ -326,6 +326,10 @@ const lookId = (
 const EYE_OPEN = "~open";
 // (His brows as drawn, by themselves, in their own color.)
 const BROWS = "~brows";
+// (His nose's line as drawn, by itself: its line only, not what it fills
+// - see headGeo.ts HeadLayers `noseLine`.)
+const NOSE_LINE = "~line";
+const noseLine = (s: string) => `<g fill-opacity="0">${s}</g>`;
 // (His beard and his mustache as drawn, by themselves: their lines his
 // hair's color too - a thin mustache is only a line.)
 const BEARD = "~own";
@@ -528,6 +532,19 @@ const layersSvg = async (
 						},
 					}),
 				),
+		(face.nose?.id ?? "none") === "none"
+			? ""
+			: await inTurn(async () =>
+					faceSvg(face, {
+						...base,
+						...NO_FEATURES,
+						ear: NONE,
+						hair: NONE,
+						hairBg: NONE,
+						head: { ...(base.head as object), id: "none" },
+						nose: { id: lookId("nose", face.nose.id, noseLine, NOSE_LINE) },
+					}),
+				),
 	];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${DEEP.w * TILES}" height="${DEEP.h}" viewBox="0 0 ${DEEP.w * TILES} ${DEEP.h}">${tiles
 		.map((t, i) =>
@@ -627,6 +644,7 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 		mouth,
 		facialHair: masks[9]!,
 		beard,
+		noseLine: masks[10]!,
 		...(brow[3]! > 0 && {
 			browColor: [0, 1, 2].map((i) => brow[i]! / brow[3]!) as [
 				number,

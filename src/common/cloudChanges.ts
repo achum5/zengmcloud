@@ -12,6 +12,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 890,
+		date: "2026-12-01",
+		text: "3D games: head coaches in suits now show a white shirt and tie in the opening of the jacket, where there was a dark patch before. Coaches in quarter-zips and referees in V-neck shirts show the skin at the collar instead of the inside of the shirt.",
+	},
+	{
+		n: 889,
+		date: "2026-12-01",
+		text: "3D games: on a big play, teammates sitting next to each other on the bench now jump up together and slap hands up high, turned to each other, palm to palm.",
+	},
+	{
+		n: 888,
+		date: "2026-12-01",
+		text: "3D games: after a shot, players getting back into the play take the shortest way to where it is going instead of running out to meet it and turning back, and they are on the spot for every pass and loose ball, so the ball no longer jumps a few feet into the hands of the man taking it out. Short passes also stay in the air as long as real ones do instead of being flicked across in a blink.",
+	},
+	{
+		n: 887,
+		date: "2026-12-01",
+		text: "3D games: when a player sits, his shorts now lie on top of his thighs the way cloth does, instead of standing open at the front with the inside showing.",
+	},
+	{
+		n: 886,
+		date: "2026-12-01",
+		text: "3D games: no more dent behind a player's shoulder when he raises his arms to shoot, pass or go up for a layup. The skin over his shoulder now stretches smoothly, and his jersey still sits where it should.",
+	},
+	{
+		n: 885,
+		date: "2026-12-01",
+		text: "3D game: fixed head coaches in suits looking like their whole neck was painted white with the tie running up to the chin. The neck is bare above the shirt collar now, with the tie's knot sitting at the collar and the collar's points beside it.",
+	},
+	{
 		n: 884,
 		date: "2026-12-01",
 		text: "3D game: a full arm sleeve now goes all the way up under the jersey, with no strip of bare shoulder showing between the jersey and the sleeve.",

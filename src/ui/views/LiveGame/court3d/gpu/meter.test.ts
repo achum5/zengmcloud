@@ -71,14 +71,20 @@ describe("late frames", () => {
 
 	// Frames 1/60 s apart for 9.5 s, one of them `slow` ms after the one before
 	// (with `parts` on it), under a second before the log's first line.
-	const withLate = (slow: number, parts: Record<string, number>) => {
+	// (`before`: on the frame before it.)
+	const withLate = (
+		slow: number,
+		parts: Record<string, number>,
+		before: Record<string, number> = { eval: 1 },
+	) => {
 		const m = makeMeter();
 		const gap = 1000 / 60;
 		let t = 1000;
 		for (let i = 0; t < 10_500; i++) {
 			const late = i === 500;
 			t += late ? slow - gap : 0;
-			meterTick(m, null, t, 1, late ? parts : { eval: 1 }, {
+			const p = late ? parts : i === 499 ? before : { eval: 1 };
+			meterTick(m, null, t, 1, p, {
 				gpu: true,
 				fps: 60,
 				w: 100,
@@ -99,5 +105,11 @@ describe("late frames", () => {
 		expect(withLate(40, { held: 1, ahead: 1, other: 0 })).toMatch(
 			/% late \(not the page 1\) ·/,
 		);
+	});
+
+	test("one after the card was waited for to time it is told as that", () => {
+		expect(
+			withLate(40, { held: 1, ahead: 1, other: 0 }, { eval: 1, timed: 9 }),
+		).toMatch(/% late \(timing the card 1\) ·/);
 	});
 });

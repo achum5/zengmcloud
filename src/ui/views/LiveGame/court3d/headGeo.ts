@@ -45,6 +45,9 @@ export type HeadLayers = {
 	// paintBeard), and their colors (RGBA).
 	facialHair?: Uint8Array;
 	beard?: Uint8ClampedArray;
+	// His nose's line as drawn, by itself (see NOSE_SHADE): not drawn on
+	// him, the shade down the side of his nose there.
+	noseLine?: Uint8Array;
 };
 // THE PARTS OF HIS MOUTH AS DRAWN (see HeadLayers `mouth`).
 export const MOUTH_PART = { lips: 1, teeth: 2, inside: 3, line: 4 } as const;
@@ -299,35 +302,43 @@ export const BUMP_STEP = 1 / 32;
 // darker in them; his face's hollows darker (so much a unit deep, at the
 // most so much), over so much round them.
 const CREASE = { deep: 2.6, soft: 2.2, dark: 0.14 };
+// HIS NOSE'S LINE AS DRAWN, the shade down the side of his nose and round
+// its wings instead (see HeadLayers `noseLine`): its shape as drawn, seen
+// from in front as the drawing has it - as wide as so much of the line
+// either side, so much darker, so far into his face.
+const NOSE_SHADE = { soft: 5.5, dark: 0.42, deep: 2 };
 const HOLLOW = { dark: 0.045, most: 0.42, round: 6 };
 // HIS EYES, real ones in place of their drawing (see paintEyes), each where
-// and the shape it is drawn open (faces.js units): his upper lid down over
-// so much of it - more on an eye drawn wide open, so it is open no more
-// than so much; the white of it, darker under his lid (so much at the
-// most) and pinker at its corners (so much of its width); his iris so big
-// (at the most so much of how wide his eye is: his lids over it where his
-// eye is narrow), tucked so much of it under his upper lid, its colors
-// and its pupil (so much of it);
+// and the shape it is drawn open (faces.js units) - as wide open as drawn,
+// his face's own look: his upper lid's edge down over so much of it, so it
+// is open no more than so much; the white of it, darker under his lid (so
+// much at the most) and pinker at its corners (so much of its width); his
+// iris as big as his pupil is drawn, a little more (no smaller than so
+// much, no more than so much of how wide his eye is) and where it is
+// drawn - else so big (at the most so much of how wide his eye is), tucked
+// so much of it under his upper lid; its colors (dark, as drawn) and its
+// pupil (so much of it);
 // a glint in it; his lashes along his upper lid so thick (thinner to the
 // inner corner) and along his lower one so thick, so dark; the crease over
 // his lid so far over it (and so much of how far his lid is down over his
 // eye as drawn), so deep, so much darker, so wide; his eyeball
 // standing out of its opening so much, his lids so much round it.
 const EYE = {
-	lid: 0.24,
-	open: 21,
-	white: [212, 203, 190] as const,
-	shade: 0.55,
+	lid: 0.06,
+	open: 80,
+	white: [238, 234, 226] as const,
+	shade: 0.8,
 	corner: 0.16,
+	drawnIris: { more: 1.1, least: 3, wide: 0.45 },
 	iris: 12.5,
 	irisWide: 0.3,
 	tuck: 0.22,
-	irisC: [64, 42, 27] as const,
-	ring: [30, 20, 13] as const,
+	irisC: [44, 30, 21] as const,
+	ring: [16, 11, 8] as const,
 	pupilC: [10, 8, 7] as const,
-	pupil: 0.42,
+	pupil: 0.55,
 	glint: { at: 0.36, r: 0.2, k: 0.75, c: [246, 242, 236] as const },
-	lash: { top: 2.2, low: 0.9, lowK: 0.35, c: [26, 18, 14] as const },
+	lash: { top: 3, low: 0.9, lowK: 0.35, c: [26, 18, 14] as const },
 	crease: { above: 6, lift: 0.5, deep: 0.8, dark: 0.08, wide: 2.6 },
 	ball: 2.6,
 	span: 6,
@@ -738,6 +749,7 @@ const SOME = [
 	"brows",
 	"mouth",
 	"facialHair",
+	"noseLine",
 ] as const;
 // The layers cut down to him (an even number of pixels each way).
 const cut = (L: HeadLayers): HeadLayers | undefined => {
@@ -1660,11 +1672,13 @@ const paintEyes = (
 		bot.set(across0(bot, (x) => Number.isFinite(bot[x]!) && !hasP(x)));
 		// (Where he looks: the middle of his pupil as drawn, in his eye.)
 		let px = 0;
+		let py = 0;
 		let pn = 0;
 		for (let x = x0; x <= x1; x++) {
 			for (let y = pTop[x]!; y < pBot[x]!; y++) {
 				if (y >= top[x]! && y < bot[x]! && pupil(x, y)) {
 					px += x + 0.5;
+					py += y + 0.5;
 					pn++;
 				}
 			}
@@ -1708,16 +1722,27 @@ const paintEyes = (
 					: Infinity;
 		}
 		const xc = (x0 + x1 + 1) / 2;
-		const rI = Math.min(EYE.iris * S, EYE.irisWide * W);
+		const D = EYE.drawnIris;
+		const rI =
+			pn > 0
+				? Math.min(
+						Math.max(Math.sqrt(pn / Math.PI) * D.more, D.least * S),
+						D.wide * W,
+					)
+				: Math.min(EYE.iris * S, EYE.irisWide * W);
 		let cx = pn > 0 ? px / pn : xc;
 		cx = Math.min(x1 + 1 - rI * 0.8, Math.max(x0 + rI * 0.8, cx));
 		const at = Math.round(Math.min(x1, Math.max(x0, cx - 0.5)));
-		// (Tucked under his upper lid - in an eye open no more than his iris
-		// is wide, a little low of the middle of it.)
-		const cy = Math.min(
-			lid[at]! + rI * (1 - EYE.tuck),
-			(lid[at]! + bot[at]!) / 2 + 0.15 * (bot[at]! - lid[at]!),
-		);
+		// (Where his pupil is drawn, inside his eye; none drawn: tucked under
+		// his upper lid - in an eye open no more than his iris is wide, a
+		// little low of the middle of it.)
+		const cy =
+			pn > 0
+				? Math.min(Math.max(py / pn, lid[at]! + rI * 0.5), bot[at]! - rI * 0.5)
+				: Math.min(
+						lid[at]! + rI * (1 - EYE.tuck),
+						(lid[at]! + bot[at]!) / 2 + 0.15 * (bot[at]! - lid[at]!),
+					);
 		const gx = cx - EYE.glint.at * rI;
 		const gy = cy - EYE.glint.at * rI;
 		const crease = EYE.crease.above * S;
@@ -2178,6 +2203,14 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		}
 		creases = softened(m, fw, ph, CREASE.soft * L.scale);
 	}
+	let noseShade: Float32Array | undefined;
+	if (L.noseLine) {
+		const m = new Float32Array(fine);
+		for (let k = 0; k < fine; k++) {
+			m[k] = L.noseLine[k]! / 255;
+		}
+		noseShade = softened(m, fw, ph, NOSE_SHADE.soft * L.scale);
+	}
 	for (let y = 0; y < ph; y++) {
 		const Y = L.y0 + (y + 0.5) * fpx;
 		for (let x = 0; x < fw; x++) {
@@ -2196,6 +2229,11 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				const c = Math.min(1, creases[k]! * 2.2);
 				z -= CREASE.deep * c;
 				d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
+			}
+			if (noseShade) {
+				const c = Math.min(1, noseShade[k]! * 2);
+				z -= NOSE_SHADE.deep * c;
+				d = 1 - (1 - d) * (1 - NOSE_SHADE.dark * c);
 			}
 			detail[k] = z * inside * bare;
 			dark[k] = d * bare;

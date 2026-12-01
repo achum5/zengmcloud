@@ -60,6 +60,7 @@ const UP = new Set<AnimName>([
 	"benchUpThree",
 	"benchUpSwat",
 	"benchUpProtest",
+	"benchUpFive",
 ]);
 const SAT = new Set<AnimName>([
 	"benchClap",
@@ -211,6 +212,44 @@ describe("the bench takes each play as the moment has it", () => {
 		);
 		assert.isAbove(travel.moved, 0.03);
 		assert.deepEqual([...travel.did], ["benchTravel"]);
+	});
+
+	test("up for a big one, men side by side slap hands - both at once, each to the other", () => {
+		let fives = 0;
+		let men = 0;
+		for (let k = 0; k < 40; k++) {
+			const t = 400_000 + k * 47_000;
+			const tl = tlOf(basket(STARTER, "three")(t), [board(-1, 4, 50)(t)]);
+			const at = t + 1200;
+			const did = BENCH.map((pid, seat) =>
+				benchDoing(tl, pid, 0, seat, at, sat),
+			);
+			did.forEach((d, seat) => {
+				men++;
+				if (d?.anim !== "benchUpFive") {
+					return;
+				}
+				fives++;
+				// (The man he slaps hands with: the next one along, one way or
+				// the other, doing it with him - over the same moment, his hand
+				// and his head the other way.)
+				const w = [seat - 1, seat + 1].filter(
+					(o) => did[o]?.anim === "benchUpFive" && did[o]!.t0 === d.t0,
+				);
+				assert.strictEqual(w.length, 1, `${t} ${seat}`);
+				const o = w[0]!;
+				const them = did[o]!;
+				assert.strictEqual(them.t1, d.t1);
+				assert.strictEqual(d.mirror === true, o > seat);
+				assert.strictEqual(them.mirror === true, seat > o);
+				assert.isBelow(d.look! * them.look!, 0);
+			});
+		}
+		assert.isAbove(fives / men, 0.1);
+		assert.isBelow(fives / men, 0.7);
+		// Not for an ordinary one early, nor for the other team's.
+		const early = take(basket(STARTER), board(2, 1, 600));
+		assert.isFalse(early.did.has("benchUpFive"));
 	});
 
 	test("a man just off the floor stays sat for what brings the rest up", () => {

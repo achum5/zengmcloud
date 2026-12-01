@@ -3547,6 +3547,11 @@ const BENCH_REACH_BACK = benched({
 // (Each way of sitting breathes: two frames a little apart, slowly.)
 const breathing = (q: Pose) => (i: number) =>
 	i ? { ...q, lean: q.lean + 2, nod: q.nod - 2 } : q;
+// HANDS SLAPPED with the man in the next chair (see benchUpFive), up high
+// between them: when, and his arm then.
+export const FIVE_AT = 0.52;
+const FIVE_UP = { sh: 155, el: 10, ab: 4, twist: -6, tilt: -2, tuck: 1 };
+
 // A TOWEL WAVED over his head (see benchUpTowel): from and to how far
 // through, swung side to side so many times - his arm out to his side and
 // back in, the towel hanging from his fist the other way (see benchHeld.ts).
@@ -14329,6 +14334,77 @@ export const ANIMS = {
 			[1, stood({})],
 		],
 	},
+	// Up for a big one with the man next to him (to his right; his left, the
+	// other way round): arms up, then turned to him, slapping hands up high
+	// between them - and down.
+	benchUpFive: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, stood({})],
+			[
+				0.2,
+				stood({
+					shN: 155,
+					elN: 25,
+					abN: 28,
+					shF: 150,
+					elF: 30,
+					abF: 30,
+					yell: 1,
+					nod: -10,
+					lean: -3,
+				}),
+			],
+			[
+				0.4,
+				stood({
+					shN: FIVE_UP.sh - 8,
+					elN: 26,
+					abN: FIVE_UP.ab + 8,
+					shF: 70,
+					elF: 60,
+					abF: 20,
+					yell: 0.8,
+					nod: -8,
+					twist: FIVE_UP.twist * 0.7,
+					tilt: FIVE_UP.tilt,
+					tuck: FIVE_UP.tuck * 0.7,
+				}),
+			],
+			[
+				FIVE_AT,
+				stood({
+					shN: FIVE_UP.sh,
+					elN: FIVE_UP.el,
+					abN: FIVE_UP.ab,
+					shF: 56,
+					elF: 60,
+					abF: 18,
+					yell: 0.6,
+					nod: -6,
+					twist: FIVE_UP.twist,
+					tilt: FIVE_UP.tilt,
+					tuck: FIVE_UP.tuck,
+				}),
+			],
+			[
+				0.64,
+				stood({
+					shN: FIVE_UP.sh - 18,
+					elN: 30,
+					abN: FIVE_UP.ab + 10,
+					shF: 44,
+					elF: 60,
+					abF: 16,
+					grin: 1,
+					twist: FIVE_UP.twist * 0.6,
+				}),
+			],
+			[0.84, stood({ shN: 50, elN: 60, abN: 20, shF: 30, elF: 50, grin: 1 })],
+			[1, stood({ grin: 1 })],
+		],
+	},
 	// His towel waved over his head (in his hand all through it - see
 	// benchHeld.ts): his arm up with it, swung side to side, his other hand
 	// up too.
@@ -14868,7 +14944,7 @@ const DRIVE: Partial<Record<GaitMode, number>> = {
 const DRIVE_AT = 0.7;
 const DRIVE_POW = Math.log(0.5) / Math.log(DRIVE_AT);
 const driveAt = (s: number): number =>
-	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * s ** DRIVE_POW);
+	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * Math.pow(s, DRIVE_POW));
 // And on steps of his own, running, his heel folded up behind him less than
 // his stride pictures have it (fit to men in motion capture on a track):
 // NBA men on film jogging and running the floor swing each leg through with
