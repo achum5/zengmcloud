@@ -23,6 +23,7 @@ import {
 	warmupLook,
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
+import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
 import {
@@ -143,6 +144,11 @@ void main() {
 		1.0
 	);
 }`;
+// (His head taken to be a ball this many times his head's radius, lit - see
+// HEAD_FRAG.)
+const HEAD_BALL = 1.25;
+// (A point of his picture within this of his skin's color is his skin.)
+const HEAD_SKIN_NEAR = 0.22;
 const HEAD_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -154,7 +160,15 @@ uniform vec2 uZ;
 uniform vec3 uTint;
 // The dark rim round him, or none (see look.ts).
 uniform float uRim;
+// Lit as the building's lights light the rest of him (see look.ts,
+// meshGl.ts realLit); which way up is from where the camera sees him (its
+// right, down, toward it); and the color of his skin - what is not his
+// skin (his hair, a headband, a cap) shines no more than cloth.
+uniform int uReal;
+uniform vec3 uUp;
+uniform vec3 uSkin;
 out vec4 o;
+${REAL_LIT}
 const float SOLID = ${SOLID / 255};
 const vec3 RIM = vec3(${OUTLINE.map((c) => (c / 255).toFixed(4)).join(", ")});
 void main() {
@@ -177,6 +191,29 @@ void main() {
 	}
 	if (o.a < 0.004) {
 		discard;
+	}
+	if (uReal == 1) {
+		// (His head a ball - a little bigger than his skull, his hair and his
+		// jaw on it, round the middle of his face: each point of his picture
+		// lit as that point of the ball is.)
+		vec2 q = (d + vec2(0.0, ${FACE_LIFT})) / ${HEAD_BALL};
+		float q2 = dot(q, q);
+		if (q2 > 1.0) {
+			q /= sqrt(q2);
+			q2 = 1.0;
+		}
+		vec3 n = vec3(q, sqrt(1.0 - q2));
+		vec3 c = o.rgb / o.a;
+		vec3 lit = realLit(
+			c * 255.0,
+			n,
+			vec3(0.0, 0.0, 1.0),
+			vec3(1.0, 0.0, 0.0),
+			uUp,
+			distance(c, uSkin) < ${HEAD_SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
+			vec2(1.0)
+		);
+		o.rgb = lit / 255.0 * o.a;
 	}
 	o.rgb *= uTint;
 	// (Below the middle of his face - his jaw, his chin - as near as the
@@ -1679,6 +1716,7 @@ const headsDraw = (
 	const tint = f.venue?.tint ?? WHITE;
 	gl.uniform3f(head.u("uTint"), tint[0], tint[1], tint[2]);
 	gl.uniform1f(head.u("uRim"), LOOK.edge ? 1 : 0);
+	gl.uniform1i(head.u("uReal"), LOOK.light && LOOK.head ? 1 : 0);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthMask(false);
@@ -1710,6 +1748,12 @@ const headsDraw = (
 		gl.uniform4f(head.u("uUv"), 0, 0, pic.w / pic.tw, pic.h / pic.th);
 		gl.uniform3f(head.u("uC"), c.x, c.y, c.r);
 		gl.uniform2f(head.u("uZ"), zc, zf);
+		// (Up, from where the camera sees him: as his body is lit - see
+		// men.ts readyMan `see`.)
+		const { see } = c.man;
+		gl.uniform3f(head.u("uUp"), see[2]!, see[5]!, see[8]!);
+		const skin = css(c.man.look.skin);
+		gl.uniform3f(head.u("uSkin"), skin[0], skin[1], skin[2]);
 		gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 	}
 	gl.depthMask(true);
