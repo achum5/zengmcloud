@@ -2340,6 +2340,10 @@ const PHOTO_BOXES: [number, number][] = [
 const BOX_FRONT = 1.2;
 const BOX_BACK = 6.8;
 const BOX_LINE = 2 / 12;
+// The tape they are marked out in, on a floor of this color (the floor's
+// round the ends) - for the boxes built in Blender (see gpu/props.ts).
+export const photoTape = (floor: string) =>
+	luminance(floor) > 0.22 ? "#0c0c0e" : "#d8d8d2";
 export const drawPhotoBoxes = (p: Painter, cam: Camera, floor: string) => {
 	const color =
 		luminance(floor) > 0.22

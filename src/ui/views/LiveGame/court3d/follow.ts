@@ -16,6 +16,7 @@
 // One that says where its court is gets played along with instead (below).
 
 import type { CourtTimeline } from "./director.ts";
+import type { CourtPart } from "./parts.ts";
 
 // How far behind the other court to play (ms of game timeline): enough that
 // a late report doesn't run the picture into a wall.
@@ -102,6 +103,105 @@ export const stagedAs = (tl: CourtTimeline & { opening?: number }): string => {
 	}
 	return (h >>> 0).toString(36);
 };
+
+// AND EVERY PART OF IT, AS FAR AS IT IS STAGED - the same game from the
+// tip to the end, not only its first part: each part's plays' moments and
+// every man's runs through them (to a tenth of a foot), up to the end of
+// its last play (what comes after, into the break, the next part lays too).
+// Said with what it opened with and the build that staged it: two courts
+// that differ in a part both have are not showing the same game - and if
+// the other one's build is the newer, this one is the one to load again.
+const partAs = (tl: CourtTimeline, part: CourtPart): string => {
+	let h = 0x811c9dc5;
+	const add = (x: number) => {
+		h ^= Math.round(x) | 0;
+		h = Math.imul(h, 0x01000193);
+	};
+	const beats = tl.beats.filter((b) => b.i >= part.from && b.i <= part.to);
+	const t0 = beats[0]?.preStart ?? 0;
+	const t1 = beats.at(-1)?.end ?? 0;
+	add(beats.length);
+	for (const b of beats) {
+		add(b.i);
+		add(b.actionStart / 100);
+		add(b.end / 100);
+	}
+	for (const pid of [...tl.tracks.keys()].sort((a, b) => a - b)) {
+		for (const m of tl.tracks.get(pid)!.moves) {
+			if (m.t0 >= t0 && m.t1 <= t1) {
+				add(pid);
+				add(m.t0 / 100);
+				add(m.t1 / 100);
+				add(m.to.x * 10);
+				add(m.to.y * 10);
+			}
+		}
+	}
+	return (h >>> 0).toString(36);
+};
+const printed = new WeakMap<CourtTimeline, Map<number, string>>();
+// (`version`: the build's - see window.bbgmVersion.)
+export const stagedFully = (
+	tl: CourtTimeline & { opening?: number; upTo?: number },
+	parts: readonly CourtPart[],
+	version: string,
+): string => {
+	let kept = printed.get(tl);
+	if (!kept) {
+		kept = new Map();
+		printed.set(tl, kept);
+	}
+	const each: string[] = [];
+	for (const part of parts) {
+		if (part.to >= (tl.upTo ?? Infinity)) {
+			break;
+		}
+		let h = kept.get(part.from);
+		if (h === undefined) {
+			h = partAs(tl, part);
+			kept.set(part.from, h);
+		}
+		each.push(h);
+	}
+	return `${stagedAs(tl)}|${each.join(",")}@${version}`;
+};
+// What another court said it staged - a build from before this says its
+// first part's alone - and whether it is this one's: the same first part,
+// and the same in every later part both have staged. (Where not, the first
+// part that differs.)
+const readStaged = (said: string) => {
+	const at = said.indexOf("@");
+	const head = at < 0 ? said : said.slice(0, at);
+	const bar = head.indexOf("|");
+	return {
+		opening: bar < 0 ? head : head.slice(0, bar),
+		parts:
+			bar < 0 || bar === head.length - 1 ? [] : head.slice(bar + 1).split(","),
+		version: at < 0 ? undefined : said.slice(at + 1),
+	};
+};
+export const sameStaging = (
+	theirs: string,
+	ours: string,
+): { same: boolean; part?: number; version?: string } => {
+	const a = readStaged(theirs);
+	const b = readStaged(ours);
+	if (a.opening !== b.opening) {
+		return { same: false, part: 0, version: a.version };
+	}
+	const n = Math.min(a.parts.length, b.parts.length);
+	for (let k = 0; k < n; k++) {
+		if (a.parts[k] !== b.parts[k]) {
+			return { same: false, part: k, version: a.version };
+		}
+	}
+	return { same: true, version: a.version };
+};
+// Whether a build is newer than another (its version is the date and
+// minute it was built: see tools/build/generateVersionNumber.ts).
+const BUILT = /^\d{4}(?:\.\d{2}){2}\.\d{4}$/;
+export const newerBuild = (a: string | undefined, b: string | undefined) =>
+	a !== undefined && b !== undefined && BUILT.test(a) && BUILT.test(b) && a > b;
 
 // WHOLE POSSESSIONS OR ON TO THE ACTION (see pacing.ts) - said along with
 // what the court staged, the same game either way: a court playing along

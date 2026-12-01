@@ -1,5 +1,6 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { CARD_TIERS } from "./cardTiers.ts";
+import { CARD_KINDS, cardShines } from "./cardKinds.ts";
 import {
 	cardText,
 	cardTextShown,
@@ -305,11 +306,12 @@ describe("rendered pictures", () => {
 		}
 	});
 
-	test("every shiny version has its foil, lit from three sides", () => {
-		const shiny = CARD_TIERS.map((tier) => tier.id).filter(
-			(id) => id !== "base",
-		);
-		for (const id of [...shiny, "insert"]) {
+	test("every shiny version and kind has its foil, lit from three sides", () => {
+		const shiny = [
+			...CARD_TIERS.map((tier) => tier.id as string),
+			...CARD_KINDS.map((kind) => kind.id as string),
+		].filter(cardShines);
+		for (const id of shiny) {
 			for (const file of ["l", "c", "r", "c-s"]) {
 				const url = `/img/cards/foil/${id}-${file}.webp`;
 				assert.isTrue(exists(url), url);

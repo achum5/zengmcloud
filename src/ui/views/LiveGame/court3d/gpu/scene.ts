@@ -342,9 +342,9 @@ type Scene = {
 	fanN: number;
 	fanCorner?: number;
 	around: WebGLTexture;
-	aroundOf?: HTMLCanvasElement;
+	aroundOf?: HTMLCanvasElement | HTMLImageElement;
 	shade: WebGLTexture;
-	shadeOf?: HTMLCanvasElement;
+	shadeOf?: HTMLCanvasElement | HTMLImageElement;
 	men?: MenGl;
 	// What is laid round the court (see floor.ts) - null if the card can't.
 	floor?: FloorGl | null;
@@ -629,7 +629,7 @@ const floorFan = (
 const floorPic = (
 	sc: Scene,
 	which: "around" | "shade",
-	pic: HTMLCanvasElement,
+	pic: HTMLCanvasElement | HTMLImageElement,
 ) => {
 	const { gl } = sc;
 	gl.activeTexture(gl.TEXTURE0);
@@ -645,6 +645,21 @@ const floorPic = (
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+};
+
+// The light on the floor round the court and on it, baked in Blender (see
+// props.py bake_floor): over arena.ts FLOOR_EDGE, its top row the far
+// side's - once it is in.
+const FLOOR_LIGHT_URL = "/img/arena/floor-light.webp?v=1";
+let floorLightImg: HTMLImageElement | undefined;
+const floorLight = (): HTMLImageElement | undefined => {
+	if (!floorLightImg) {
+		floorLightImg = new Image();
+		floorLightImg.src = FLOOR_LIGHT_URL;
+	}
+	return floorLightImg.complete && floorLightImg.naturalWidth > 0
+		? floorLightImg
+		: undefined;
 };
 
 // (Whose pictures the stanchions' clocks show: always the same.)
@@ -1251,10 +1266,22 @@ export const prepGpu = (
 				courtPic(sc, court.canvas);
 				flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
 			}
-			// Darker toward the foot of the stands, the floor running on in under
-			// them.
-			const shade = floorShade(FLOOR_EDGE, corner);
-			if (shade) {
+			// The light on it, baked in Blender (see props.py bake_floor): the
+			// court lights' pools, the shade of what stands on it, the dark in
+			// under it - in the bowl, whose floor it is, with all that stands
+			// on it there to stand in its shade (dark in under each). Or, till
+			// it is in or elsewhere, darker toward the foot of the stands, the
+			// floor running on in under them.
+			const lit =
+				bowl && built && table && seats && things ? floorLight() : undefined;
+			const shade = lit ? undefined : floorShade(FLOOR_EDGE, corner);
+			if (lit) {
+				gl.enable(gl.BLEND);
+				gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+				floorPic(sc, "shade", lit);
+				floorFan(sc, corner);
+				gl.disable(gl.BLEND);
+			} else if (shade) {
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 				floorPic(sc, "shade", shade.canvas);

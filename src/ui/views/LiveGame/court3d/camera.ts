@@ -356,6 +356,33 @@ export const follow = (
 	const k = (v + w * y) * secs;
 	return [to + (y + k) * e, (v - w * k) * e];
 };
+// THE SAME AT ANY FRAME RATE. Asked each frame where to look, the camera
+// went on toward it as if it had been there the whole frame - a frame of a
+// phone's 30 a second is four of a 120 Hz screen's, so the two followed the
+// same play inches apart (most of a foot on a fast break). Toward where it
+// was asked to look last frame (`from`) sliding steadily on to where it is
+// asked now, it follows the same play the same way at any frame rate (to
+// within a third of an inch: see camera.test.ts). Exact, however long the
+// step.
+export const followOn = (
+	x: number,
+	v: number,
+	from: number,
+	to: number,
+	w: number,
+	secs: number,
+): [number, number] => {
+	if (!(secs > 0)) {
+		return [x, v];
+	}
+	// (Lagging a target moving steadily at `b` by 2b/w, once settled.)
+	const b = (to - from) / secs;
+	const z = x - from + (2 * b) / w;
+	const u = v - b;
+	const e = Math.exp(-w * secs);
+	const k = u + w * z;
+	return [to - (2 * b) / w + (z + k * secs) * e, b + (u - w * k * secs) * e];
+};
 
 // Where it looks along the floor, how wide, across the floor and how high,
 // and how fast each is changing (a second).
@@ -368,6 +395,11 @@ export type Operator = {
 	camVW: number;
 	camVY: number;
 	camVZ: number;
+	// (Where it was asked to look the step before: see followOn.)
+	aimX?: number;
+	aimW?: number;
+	aimY?: number;
+	aimZ?: number;
 };
 
 // On toward `aim` over `secs` (straight there on a cut). Following the play
@@ -410,17 +442,47 @@ export const operate = (
 			hold > 0
 				? op.camX + Math.sign(d) * Math.max(0, Math.abs(d) - hold)
 				: aim.x;
-		[op.camX, op.camVX] = follow(op.camX, op.camVX, toX, rates.pan, secs);
-		[op.camW, op.camVW] = follow(op.camW, op.camVW, aim.width, CAM_ZOOM, secs);
-		[op.camY, op.camVY] = follow(op.camY, op.camVY, aim.y, rates.across, secs);
-		[op.camZ, op.camVZ] = follow(
-			op.camZ,
-			op.camVZ,
-			aim.z ?? 2,
+		const toZ = aim.z ?? 2;
+		[op.camX, op.camVX] = followOn(
+			op.camX,
+			op.camVX,
+			op.aimX ?? toX,
+			toX,
+			rates.pan,
+			secs,
+		);
+		[op.camW, op.camVW] = followOn(
+			op.camW,
+			op.camVW,
+			op.aimW ?? aim.width,
+			aim.width,
+			CAM_ZOOM,
+			secs,
+		);
+		[op.camY, op.camVY] = followOn(
+			op.camY,
+			op.camVY,
+			op.aimY ?? aim.y,
+			aim.y,
 			rates.across,
 			secs,
 		);
+		[op.camZ, op.camVZ] = followOn(
+			op.camZ,
+			op.camVZ,
+			op.aimZ ?? toZ,
+			toZ,
+			rates.across,
+			secs,
+		);
+		op.aimX = toX;
 	}
+	if (cut) {
+		op.aimX = aim.x;
+	}
+	op.aimW = aim.width;
+	op.aimY = aim.y;
+	op.aimZ = aim.z ?? 2;
 	if (fit) {
 		op.camW = Math.max(op.camW, Math.min(fit.min, aim.width));
 		op.camX = Math.min(

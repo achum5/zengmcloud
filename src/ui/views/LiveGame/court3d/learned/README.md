@@ -25,6 +25,15 @@ Four nets (`nets.ts`):
   (who, how long till it, where the man to be screened is now), the rest see
   only that one is coming.
 
+Each man's ratings ride with him into all four (`settings.rt`,
+`../rated/inputs.ts`): his own beside what the mover sees of himself, each of
+the other nine's beside that man, the man with the ball's beside the plans'
+context and each mate's beside that mate. They were fitted with each tracked
+player's real BBGM ratings for that season (446 of them), on top of the nets
+above, which stayed as they were: only the new inputs learned, so a man with
+no ratings (all zeros) plays exactly as before. A star keeps it, attacks and
+gets deeper about as much more than a bench man as real ones did.
+
 The sim's word is kept as a constraint, not a rule (`engine.ts`): moves after
 which the shooter could no longer make his spot by the shot at a real top pace
 are dropped, and so are moves off the floor. A planned screen is kept the same
