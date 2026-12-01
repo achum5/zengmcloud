@@ -718,11 +718,15 @@ export const loadHeadDeep = async (
 	// (His hair drawn elsewhere: his head bald.)
 	bare = false,
 ): Promise<HeadDeep | undefined> => {
+	// (Nor his headband: drawn with his hair, round it.)
 	const drawn: FaceConfig = bare
 		? {
 				...face,
 				hair: { ...face.hair, id: "bald" },
 				hairBg: { ...face.hairBg, id: "none" },
+				...(BANDS.has(face.accessories?.id)
+					? { accessories: { ...face.accessories, id: "none" } }
+					: {}),
 			}
 		: face;
 	const svg = await layersSvg(drawn, colors, capOn);
