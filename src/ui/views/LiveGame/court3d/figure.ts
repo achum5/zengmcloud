@@ -1726,6 +1726,7 @@ const HURT_ODDS: Record<HurtPart, number> = {
 	wrist: 0.6,
 	hand: 0.8,
 	elbow: 0.5,
+	arm: 0.4,
 	shoulder: 0.3,
 	nose: 1,
 	eye: 0.5,
@@ -2051,6 +2052,17 @@ const autoGear = (
 					gear.elbow = {
 						arms: withSide(gear.elbow?.arms, side),
 						color: gearTrait(pid, "knee-color") < 0.8 ? WHITE : INK_DARK,
+					};
+				}
+				break;
+			case "arm":
+				// (A torn biceps, a broken arm: a sleeve the length of it, once
+				// there were sleeves.)
+				if (s >= 2001) {
+					gear.sleeve = {
+						arms: withSide(gear.sleeve?.arms, side),
+						color: gear.sleeve?.color ?? color(),
+						elbow: false,
 					};
 				}
 				break;

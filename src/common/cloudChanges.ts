@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 837,
+		date: "2026-12-01",
+		text: "3D game: more injuries bring gear with them. A sleeve after a torn biceps or triceps or a broken arm, an undershirt after a rotator cuff or collarbone injury, an ankle brace after peroneal tendinitis, and goggles after a cut eyelid.",
+	},
+	{
 		n: 836,
 		date: "2026-12-01",
 		text: "3D game: smoother on phones. When the players fill the screen and the phone starts falling behind, the picture gets a bit less sharp within a second or two instead of eight or more, and it stays at a sharpness the phone can keep up with instead of switching back and forth. The players, their reflections and their shadows are also quicker for a phone to draw.",

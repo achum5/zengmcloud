@@ -10,6 +10,12 @@ describe("hurtGear", () => {
 		assert.strictEqual(hurtPartOf("Fractured Finger"), "hand");
 		assert.strictEqual(hurtPartOf("Fractured Nose"), "nose");
 		assert.strictEqual(hurtPartOf("Bruised Eye"), "eye");
+		assert.strictEqual(hurtPartOf("Lacerated Eyelid"), "eye");
+		assert.strictEqual(hurtPartOf("Torn Bicep"), "arm");
+		assert.strictEqual(hurtPartOf("Fractured Arm"), "arm");
+		assert.strictEqual(hurtPartOf("Strained Rotator Cuff"), "shoulder");
+		assert.strictEqual(hurtPartOf("Peroneal Tendinitis"), "ankle");
+		assert.isUndefined(hurtPartOf("Herniated Disc"));
 		assert.isUndefined(hurtPartOf("Concussion"));
 		assert.isUndefined(hurtPartOf("Sore Back"));
 		assert.isUndefined(hurtPartOf("Healthy"));
