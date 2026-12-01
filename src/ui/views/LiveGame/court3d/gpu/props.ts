@@ -589,19 +589,100 @@ const linear = (c: string): [number, number, number] => {
 	return [r!, g!, b!];
 };
 
+// What each program was last told (see propsDrawn): a program keeps what
+// it is told from one frame to the next, the same for every set it draws -
+// so nothing is told it twice. (On a phone's card each thing told it costs
+// more than most of what it draws.)
+type Told = {
+	m: Float32Array;
+	rings: Float32Array;
+	f: Map<string, number>;
+	albedo?: string;
+	teams?: string;
+	units?: true;
+};
+const told = new WeakMap<Prog, Told>();
+const toldOf = (prog: Prog): Told => {
+	let t = told.get(prog);
+	if (!t) {
+		t = {
+			m: new Float32Array(16).fill(Number.NaN),
+			rings: new Float32Array(6).fill(Number.NaN),
+			f: new Map(),
+		};
+		told.set(prog, t);
+	}
+	return t;
+};
+// (Each pad and cooler color's: worked out once.)
+const albedos = new Map<string, Float32Array>();
+const albedoOf = (key: string, look: PropsLook): Float32Array => {
+	let albedo = albedos.get(key);
+	if (!albedo) {
+		albedo = new Float32Array(N * 3);
+		for (const [i, name] of PROP_MATERIALS.entries()) {
+			albedo.set(
+				linear(
+					name === "pad" || name === "print"
+						? look.pad
+						: name === "cooler"
+							? (look.cooler ?? ALBEDO.cooler)
+							: ALBEDO[name],
+				),
+				i * 3,
+			);
+		}
+		if (albedos.size > 64) {
+			albedos.clear();
+		}
+		albedos.set(key, albedo);
+	}
+	return albedo;
+};
+const tell = (
+	gl: WebGL2RenderingContext,
+	prog: Prog,
+	t: Told,
+	name: string,
+	v: number,
+	int = false,
+) => {
+	if (t.f.get(name) === v) {
+		return;
+	}
+	t.f.set(name, v);
+	if (int) {
+		gl.uniform1i(prog.u(name), v);
+	} else {
+		gl.uniform1f(prog.u(name), v);
+	}
+};
+// (False: it was told them already.)
+const changed = (was: Float32Array, now: ArrayLike<number>) => {
+	let any = false;
+	for (let i = 0; i < was.length; i++) {
+		if (was[i] !== now[i]) {
+			was[i] = now[i]!;
+			any = true;
+		}
+	}
+	return any;
+};
+const ringsNow = new Float32Array(6);
+
 // DRAWN: what is solid of them (each point as near as it is, written so the
 // men drawn after go behind what is in front of them), or the glass (seen
-// through, over what is behind it).
-export const propsDraw = (
+// through, over what is behind it) - of each set in turn, one after the
+// other: the card set for them once, and each picture on them handed it
+// only when it is another.
+export const propsDrawn = (
 	gl: WebGL2RenderingContext,
-	p: PropsGl,
+	sets: readonly (readonly [PropsGl, PropsLook])[],
 	m: Float32Array,
-	look: PropsLook,
 	glass: boolean,
 ) => {
-	const { props, prog } = p;
-	const n = glass ? props.clear : props.solid;
-	if (n === 0) {
+	const count = (p: PropsGl) => (glass ? p.props.clear : p.props.solid);
+	if (!sets.some(([p]) => count(p) > 0)) {
 		return;
 	}
 	gl.enable(gl.DEPTH_TEST);
@@ -615,58 +696,105 @@ export const propsDraw = (
 		gl.disable(gl.BLEND);
 		gl.depthMask(true);
 	}
-	gl.useProgram(prog.p);
-	gl.uniformMatrix4fv(prog.u("uM"), false, m);
-	gl.uniform1f(prog.u("uUnit"), props.unit);
-	gl.uniform1f(prog.u("uBright"), props.brightest * (look.light ?? 1));
-	gl.uniform1f(prog.u("uHalf"), 0.5 / props.lmSize);
-	gl.uniform1f(prog.u("uOut"), look.out ? 1 : 0);
-	gl.uniform1f(prog.u("uNear"), look.near ?? 0);
-	gl.uniform1i(prog.u("uClear"), glass ? 1 : 0);
-	gl.uniform3fv(
-		prog.u("uRing"),
-		look.rings.flatMap((r) => [r.shake, r.rock, r.bend]),
-	);
-	const albedo = new Float32Array(N * 3);
-	PROP_MATERIALS.forEach((name, i) => {
-		albedo.set(
-			linear(
-				name === "pad" || name === "print"
-					? look.pad
-					: name === "cooler"
-						? (look.cooler ?? ALBEDO.cooler)
-						: ALBEDO[name],
-			),
-			i * 3,
+	let prog: Prog | undefined;
+	// (What is on each texture unit, as far as is known in here.)
+	const bound: (WebGLTexture | undefined)[] = [];
+	let active = -1;
+	const bind = (unit: number, target: number, tex: WebGLTexture) => {
+		if (bound[unit] === tex) {
+			return;
+		}
+		if (active !== unit) {
+			gl.activeTexture(gl.TEXTURE0 + unit);
+			active = unit;
+		}
+		gl.bindTexture(target, tex);
+		bound[unit] = tex;
+	};
+	const { pics } = sharedOf(gl);
+	for (const [p, look] of sets) {
+		const n = count(p);
+		if (n === 0) {
+			continue;
+		}
+		const { props } = p;
+		if (p.prog !== prog) {
+			prog = p.prog;
+			gl.useProgram(prog.p);
+		}
+		const t = toldOf(prog);
+		if (changed(t.m, m)) {
+			gl.uniformMatrix4fv(prog.u("uM"), false, m);
+		}
+		tell(gl, prog, t, "uUnit", props.unit);
+		tell(gl, prog, t, "uBright", props.brightest * (look.light ?? 1));
+		tell(gl, prog, t, "uHalf", 0.5 / props.lmSize);
+		tell(gl, prog, t, "uOut", look.out ? 1 : 0);
+		tell(gl, prog, t, "uNear", look.near ?? 0);
+		tell(gl, prog, t, "uClear", glass ? 1 : 0, true);
+		for (const [i, r] of look.rings.entries()) {
+			ringsNow[i * 3] = r.shake;
+			ringsNow[i * 3 + 1] = r.rock;
+			ringsNow[i * 3 + 2] = r.bend;
+		}
+		if (changed(t.rings, ringsNow)) {
+			gl.uniform3fv(prog.u("uRing"), t.rings);
+		}
+		const albedo = `${look.pad}|${look.cooler ?? ""}`;
+		if (t.albedo !== albedo) {
+			gl.uniform3fv(prog.u("uAlbedo"), albedoOf(albedo, look));
+			t.albedo = albedo;
+		}
+		const teams = look.teams?.join("|") ?? "";
+		if (t.teams !== teams) {
+			gl.uniform3fv(
+				prog.u("uTeam"),
+				(look.teams ?? [ALBEDO.trim, ALBEDO.trim]).flatMap(linear),
+			);
+			t.teams = teams;
+		}
+		if (!t.units) {
+			gl.uniform1i(prog.u("uTone"), 0);
+			gl.uniform1i(prog.u("uLight"), 1);
+			gl.uniform1i(prog.u("uPrint"), 2);
+			gl.uniform1i(prog.u("uScreen"), 3);
+			t.units = true;
+		}
+		// (A picture sent over the first time it is, on the unit active
+		// then: that unit's no longer known.)
+		if (
+			(look.print && !pics.has(look.print)) ||
+			(look.screen && !pics.has(look.screen))
+		) {
+			bound[active] = undefined;
+		}
+		const print = picOf(gl, p, look.print);
+		const screen = picOf(gl, p, look.screen);
+		bind(0, gl.TEXTURE_3D, p.tone!);
+		bind(1, gl.TEXTURE_2D, p.light);
+		bind(2, gl.TEXTURE_2D, print);
+		bind(3, gl.TEXTURE_2D, screen);
+		gl.bindVertexArray(p.vao);
+		const wide = props.index instanceof Uint32Array;
+		gl.drawElements(
+			gl.TRIANGLES,
+			n,
+			wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+			glass ? props.solid * (wide ? 4 : 2) : 0,
 		);
-	});
-	gl.uniform3fv(prog.u("uAlbedo"), albedo);
-	gl.uniform3fv(
-		prog.u("uTeam"),
-		(look.teams ?? [ALBEDO.trim, ALBEDO.trim]).flatMap(linear),
-	);
-	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_3D, p.tone!);
-	gl.uniform1i(prog.u("uTone"), 0);
-	gl.activeTexture(gl.TEXTURE1);
-	gl.bindTexture(gl.TEXTURE_2D, p.light);
-	gl.uniform1i(prog.u("uLight"), 1);
-	gl.activeTexture(gl.TEXTURE2);
-	gl.bindTexture(gl.TEXTURE_2D, picOf(gl, p, look.print));
-	gl.uniform1i(prog.u("uPrint"), 2);
-	gl.activeTexture(gl.TEXTURE3);
-	gl.bindTexture(gl.TEXTURE_2D, picOf(gl, p, look.screen));
-	gl.uniform1i(prog.u("uScreen"), 3);
-	gl.bindVertexArray(p.vao);
-	const wide = props.index instanceof Uint32Array;
-	gl.drawElements(
-		gl.TRIANGLES,
-		n,
-		wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
-		glass ? props.solid * (wide ? 4 : 2) : 0,
-	);
+	}
 	gl.bindVertexArray(null);
-	gl.activeTexture(gl.TEXTURE0);
+	if (active !== 0) {
+		gl.activeTexture(gl.TEXTURE0);
+	}
 	gl.disable(gl.BLEND);
 	gl.depthMask(true);
 };
+// (One set.)
+export const propsDraw = (
+	gl: WebGL2RenderingContext,
+	p: PropsGl,
+	m: Float32Array,
+	look: PropsLook,
+	glass: boolean,
+) => propsDrawn(gl, [[p, look]], m, glass);

@@ -27,6 +27,7 @@ import {
 	drawPhotoBoxes,
 	TABLE_FRONT,
 	TABLE_TOP,
+	type BannerSheet,
 	type BoardScreen,
 	type Courtside,
 	type HoopFx,
@@ -695,6 +696,9 @@ export type ArenaPaint = {
 	// The board over center court (see jumbotron.ts).
 	jumbotron?: Jumbotron;
 	rafters: HTMLCanvasElement;
+	// What is on each of the banners in the rafters, for the cloth ones
+	// built in Blender (see bowlGl.ts) - none where none hang.
+	banners?: BannerSheet;
 	tableTop: HTMLCanvasElement;
 	tableFront: HTMLCanvasElement;
 	bench: [HTMLCanvasElement, HTMLCanvasElement];
@@ -2427,7 +2431,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 					},
 				}
 			: {}),
-		rafters: arena.rafters,
+		...(arena.banners ? { banners: arena.banners } : {}),
 	};
 };
 

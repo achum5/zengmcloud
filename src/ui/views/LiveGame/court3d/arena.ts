@@ -2590,9 +2590,217 @@ export type RafterInfo = {
 // A banner as the game draws one on the playoffs and team history pages,
 // in its own units (see ChampionshipBanner): 164 across its top bar, a
 // field in the team's first color edged in its third, the bar across the
-// top, and a notched tail.
+// top, and a notched tail. Its picture from the bar's top left corner
+// (9, 16) to the tail's point (247 down).
 const BANNER_W = 164;
+const BANNER_H = 247 - 16;
 
+// What is on each banner, in order: the titles (a dynasty's few years to a
+// banner, so they all fit), then the numbers retired - its colors and what
+// is painted on its field (`at` a point of it in its units, `s` px to a
+// unit, `ink` its lettering's color).
+type BannerPaint = (
+	ctx: CanvasRenderingContext2D,
+	at: (x: number, y: number) => [number, number],
+	s: number,
+	ink: string,
+) => void;
+const bannersOf = (
+	info: RafterInfo | undefined,
+	logos?: Map<string, HTMLCanvasElement>,
+): { colors?: readonly string[]; paint: BannerPaint }[] => {
+	const titles = info?.titles ?? [];
+	const retired = info?.retired ?? [];
+	const per = Math.max(1, Math.ceil(titles.length / 12));
+	const titleLooks = info?.titleLooks ?? [];
+	const groups: { years: number[]; look?: (typeof titleLooks)[number] }[] = [];
+	for (let i = 0; i < titles.length; i += per) {
+		const last = Math.min(titles.length, i + per) - 1;
+		groups.push({ years: titles.slice(i, i + per), look: titleLooks[last] });
+	}
+	return [
+		...groups.map(({ years, look }) => ({
+			colors: look?.colors,
+			paint: ((ctx, at, s, ink) => {
+				const [cx] = at(91, 0);
+				// The year (a dynasty's, stacked), the logo, and the words.
+				ctx.fillStyle = ink;
+				const big = years.length === 1 ? 36 : years.length === 2 ? 22 : 15;
+				years.forEach((y, k) => {
+					ctx.font = `600 ${Math.max(1, Math.round(big * s))}px Arial, sans-serif`;
+					ctx.fillText(
+						String(y),
+						cx,
+						at(0, 68 + (k - (years.length - 1) / 2) * big * 1.05)[1],
+					);
+				});
+				const logo = look?.imgURL ? logos?.get(look.imgURL) : undefined;
+				const [, y0] = at(0, 102);
+				if (logo) {
+					const k = Math.min((136 * s) / logo.width, (74 * s) / logo.height);
+					const lw = logo.width * k;
+					const lh = logo.height * k;
+					ctx.drawImage(logo, cx - lw / 2, y0 + (74 * s - lh) / 2, lw, lh);
+				} else {
+					// No logo to be had: the trophy.
+					const ty = y0 + 26 * s;
+					const u = 40 * s;
+					ctx.fillStyle = "#e8c24a";
+					ctx.beginPath();
+					ctx.moveTo(cx - u * 0.5, ty - u * 0.35);
+					ctx.lineTo(cx + u * 0.5, ty - u * 0.35);
+					ctx.lineTo(cx + u * 0.22, ty + u * 0.3);
+					ctx.lineTo(cx - u * 0.22, ty + u * 0.3);
+					ctx.closePath();
+					ctx.fill();
+					ctx.fillRect(cx - u * 0.08, ty + u * 0.3, u * 0.16, u * 0.25);
+					ctx.fillRect(cx - u * 0.3, ty + u * 0.52, u * 0.6, u * 0.14);
+				}
+				ctx.fillStyle = ink;
+				ctx.font = `600 ${Math.max(1, Math.round(16 * s))}px Arial, sans-serif`;
+				ctx.fillText("League Champions", cx, at(0, 194)[1], 150 * s);
+			}) satisfies BannerPaint,
+		})),
+		...retired.map((r) => ({
+			colors: r.colors,
+			paint: ((ctx, at, s, ink) => {
+				const [cx] = at(91, 0);
+				ctx.fillStyle = ink;
+				if (r.name) {
+					ctx.font = `600 ${Math.max(1, Math.round(22 * s))}px Arial, sans-serif`;
+					ctx.fillText(r.name.toUpperCase(), cx, at(0, 62)[1], 140 * s);
+				}
+				const digits = r.number.length;
+				ctx.font = `700 ${Math.max(1, Math.round((digits > 2 ? 64 : 92) * s))}px Arial, sans-serif`;
+				ctx.fillText(r.number, cx, at(0, 140)[1], 140 * s);
+			}) satisfies BannerPaint,
+		})),
+	];
+};
+
+// One banner's face, its bar's top left corner at (ox, oy), `s` px to a
+// unit, in the home team's colors (`own`) where its own are not known.
+const bannerFace = (
+	ctx: CanvasRenderingContext2D,
+	ox: number,
+	oy: number,
+	s: number,
+	own: readonly [string, string, string],
+	colors: readonly string[] | undefined,
+	paint: BannerPaint,
+) => {
+	// Its colors: [field, lettering, edge] - lettering that reads on the
+	// field whatever they were.
+	const field = colors?.[0] || own[0];
+	const edge = colors?.[2] || own[2];
+	const letters = colors?.[1] || own[1];
+	const ink =
+		Math.abs(luminance(letters) - luminance(field)) < 0.2
+			? inkOn(field)
+			: letters;
+	const at = (x: number, y: number): [number, number] => [
+		ox + (x - 9) * s,
+		oy + (y - 16) * s,
+	];
+	const path = (pts: [number, number][]) => {
+		ctx.beginPath();
+		pts.forEach(([x, y], k) => {
+			if (k === 0) {
+				ctx.moveTo(...at(x, y));
+			} else {
+				ctx.lineTo(...at(x, y));
+			}
+		});
+		ctx.closePath();
+	};
+	ctx.fillStyle = field;
+	path([
+		[12, 23],
+		[170, 23],
+		[170, 222.9],
+		[91, 247],
+		[12, 222.9],
+	]);
+	ctx.fill();
+	ctx.strokeStyle = edge;
+	ctx.lineWidth = Math.max(1, 4 * s);
+	path([
+		[14, 25],
+		[168, 25],
+		[168, 221.4],
+		[91, 244.9],
+		[14, 221.4],
+	]);
+	ctx.stroke();
+	ctx.fillStyle = field;
+	ctx.lineWidth = Math.max(1, 3 * s);
+	ctx.beginPath();
+	ctx.roundRect(...at(10.5, 17.5), 161 * s, 13 * s, 6 * s);
+	ctx.fill();
+	ctx.stroke();
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	paint(ctx, at, s, ink);
+};
+
+const bannerColors = (
+	home: ArenaTeam | undefined,
+): readonly [string, string, string] => {
+	const c0 = teamColor(home, 0, "#8c1d40");
+	const c1 = teamColor(home, 1, "#f2c14e");
+	return [c0, c1, luminance(c1) < 0.16 || c1 === c0 ? "#f4f4f4" : c1];
+};
+
+// THE BANNERS' FACES (for the cloth banners built in Blender - see
+// bowlGl.ts): each on a sheet of its own cell, `cols` across, its face
+// BANNER_PX px to a unit, GUTTER px in from its cell's edges.
+export type BannerSheet = {
+	pic: HTMLCanvasElement;
+	n: number;
+	cols: number;
+	cellW: number;
+	cellH: number;
+};
+export const BANNER_PX = 1;
+const GUTTER = 2;
+export const BANNER_FACE = {
+	w: BANNER_W * BANNER_PX,
+	h: BANNER_H * BANNER_PX,
+	gutter: GUTTER,
+};
+export const paintBanners = (
+	home: ArenaTeam | undefined,
+	info: RafterInfo | undefined,
+	logos?: Map<string, HTMLCanvasElement>,
+): BannerSheet | undefined => {
+	const list = bannersOf(info, logos);
+	if (list.length === 0) {
+		return undefined;
+	}
+	const cols = Math.min(list.length, 8);
+	const cellW = Math.ceil(BANNER_FACE.w) + 2 * GUTTER;
+	const cellH = Math.ceil(BANNER_FACE.h) + 2 * GUTTER;
+	const pic = document.createElement("canvas");
+	pic.width = cols * cellW;
+	pic.height = Math.ceil(list.length / cols) * cellH;
+	const ctx = pic.getContext("2d")!;
+	const own = bannerColors(home);
+	list.forEach(({ colors, paint }, i) => {
+		bannerFace(
+			ctx,
+			(i % cols) * cellW + GUTTER,
+			Math.floor(i / cols) * cellH + GUTTER,
+			BANNER_PX,
+			own,
+			colors,
+			paint,
+		);
+	});
+	return { pic, n: list.length, cols, cellW, cellH };
+};
+
+// The rafters as a picture, for where the building is drawn by the page
+// (see drawTexturedPlane): the truss, its lights, the banners hung from it.
 export const paintRafters = (
 	home: ArenaTeam | undefined,
 	info: RafterInfo | undefined,
@@ -2604,9 +2812,6 @@ export const paintRafters = (
 	canvas.width = w;
 	canvas.height = h;
 	const ctx = canvas.getContext("2d")!;
-	const c0 = teamColor(home, 0, "#8c1d40");
-	const c1 = teamColor(home, 1, "#f2c14e");
-	const trim = luminance(c1) < 0.16 || c1 === c0 ? "#f4f4f4" : c1;
 	const X = (x: number) => (x - X0) * px;
 
 	// The truss: two chords and the lattice between them, and the lights.
@@ -2641,17 +2846,8 @@ export const paintRafters = (
 		ctx.fillRect(cx - 1.6 * px, bottom - 1.4 * px, 3.2 * px, 3.2 * px);
 	}
 
-	const titles = info?.titles ?? [];
-	const retired = info?.retired ?? [];
-	// A dynasty's banners carry several years each, so they all fit.
-	const per = Math.max(1, Math.ceil(titles.length / 12));
-	const titleLooks = info?.titleLooks ?? [];
-	const groups: { years: number[]; look?: (typeof titleLooks)[number] }[] = [];
-	for (let i = 0; i < titles.length; i += per) {
-		const last = Math.min(titles.length, i + per) - 1;
-		groups.push({ years: titles.slice(i, i + per), look: titleLooks[last] });
-	}
-	const n = groups.length + retired.length;
+	const list = bannersOf(info, logos);
+	const n = list.length;
 	if (n === 0) {
 		return canvas;
 	}
@@ -2659,140 +2855,20 @@ export const paintRafters = (
 	const pitch = Math.min(6.8, 150 / n);
 	const x0 = COURT_W / 2 - (pitch * (n - 1)) / 2 - bw / 2;
 	const hang = bottom + 0.3 * px;
-	const own = [c0, c1, trim] as const;
-	// Its colors: [field, lettering, edge] - lettering that reads on the
-	// field whatever they were.
-	const colorsOf = (colors: readonly string[] | undefined) => {
-		const field = colors?.[0] || own[0];
-		const edge = colors?.[2] || own[2];
-		const letters = colors?.[1] || own[1];
-		return [
-			field,
-			Math.abs(luminance(letters) - luminance(field)) < 0.2
-				? inkOn(field)
-				: letters,
-			edge,
-		] as const;
-	};
-	const banner = (
-		i: number,
-		colors: readonly string[] | undefined,
-		paint: (
-			at: (x: number, y: number) => [number, number],
-			s: number,
-			ink: string,
-		) => void,
-	) => {
-		const [field, ink, edge] = colorsOf(colors);
-		const s = (Math.min(bw, pitch - 0.6) * px) / BANNER_W;
-		const left = X(x0 + i * pitch) - 9 * s;
-		const top = hang - 16 * s;
-		const at = (x: number, y: number): [number, number] => [
-			left + x * s,
-			top + y * s,
-		];
+	const own = bannerColors(home);
+	const s = (Math.min(bw, pitch - 0.6) * px) / BANNER_W;
+	list.forEach(({ colors, paint }, i) => {
+		const ox = X(x0 + i * pitch);
 		// The wires it hangs from.
 		ctx.strokeStyle = "rgba(160,160,170,0.6)";
 		ctx.lineWidth = 1;
 		ctx.beginPath();
 		for (const x of [15, 167]) {
-			ctx.moveTo(...at(x, 0));
-			ctx.lineTo(at(x, 0)[0], bottom);
+			ctx.moveTo(ox + (x - 9) * s, hang);
+			ctx.lineTo(ox + (x - 9) * s, bottom);
 		}
 		ctx.stroke();
-		const path = (pts: [number, number][]) => {
-			ctx.beginPath();
-			pts.forEach(([x, y], k) => {
-				if (k === 0) {
-					ctx.moveTo(...at(x, y));
-				} else {
-					ctx.lineTo(...at(x, y));
-				}
-			});
-			ctx.closePath();
-		};
-		ctx.fillStyle = field;
-		path([
-			[12, 23],
-			[170, 23],
-			[170, 222.9],
-			[91, 247],
-			[12, 222.9],
-		]);
-		ctx.fill();
-		ctx.strokeStyle = edge;
-		ctx.lineWidth = Math.max(1, 4 * s);
-		path([
-			[14, 25],
-			[168, 25],
-			[168, 221.4],
-			[91, 244.9],
-			[14, 221.4],
-		]);
-		ctx.stroke();
-		ctx.fillStyle = field;
-		ctx.lineWidth = Math.max(1, 3 * s);
-		ctx.beginPath();
-		ctx.roundRect(...at(9, 16), 164 * s, 16 * s, 6 * s);
-		ctx.fill();
-		ctx.stroke();
-		paint(at, s, ink);
-	};
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	groups.forEach(({ years, look }, i) => {
-		banner(i, look?.colors, (at, s, ink) => {
-			const [cx] = at(91, 0);
-			// The year (a dynasty's, stacked), the logo, and the words.
-			ctx.fillStyle = ink;
-			const big = years.length === 1 ? 36 : years.length === 2 ? 22 : 15;
-			years.forEach((y, k) => {
-				ctx.font = `600 ${Math.max(1, Math.round(big * s))}px Arial, sans-serif`;
-				ctx.fillText(
-					String(y),
-					cx,
-					at(0, 68 + (k - (years.length - 1) / 2) * big * 1.05)[1],
-				);
-			});
-			const logo = look?.imgURL ? logos?.get(look.imgURL) : undefined;
-			const [, y0] = at(0, 102);
-			if (logo) {
-				const k = Math.min((136 * s) / logo.width, (74 * s) / logo.height);
-				const lw = logo.width * k;
-				const lh = logo.height * k;
-				ctx.drawImage(logo, cx - lw / 2, y0 + (74 * s - lh) / 2, lw, lh);
-			} else {
-				// No logo to be had: the trophy.
-				const ty = y0 + 26 * s;
-				const u = 40 * s;
-				ctx.fillStyle = "#e8c24a";
-				ctx.beginPath();
-				ctx.moveTo(cx - u * 0.5, ty - u * 0.35);
-				ctx.lineTo(cx + u * 0.5, ty - u * 0.35);
-				ctx.lineTo(cx + u * 0.22, ty + u * 0.3);
-				ctx.lineTo(cx - u * 0.22, ty + u * 0.3);
-				ctx.closePath();
-				ctx.fill();
-				ctx.fillRect(cx - u * 0.08, ty + u * 0.3, u * 0.16, u * 0.25);
-				ctx.fillRect(cx - u * 0.3, ty + u * 0.52, u * 0.6, u * 0.14);
-			}
-			ctx.fillStyle = ink;
-			ctx.font = `600 ${Math.max(1, Math.round(16 * s))}px Arial, sans-serif`;
-			ctx.fillText("League Champions", cx, at(0, 194)[1], 150 * s);
-		});
-	});
-	retired.forEach((r, j) => {
-		banner(groups.length + j, r.colors, (at, s, ink) => {
-			const [cx] = at(91, 0);
-			ctx.fillStyle = ink;
-			if (r.name) {
-				ctx.font = `600 ${Math.max(1, Math.round(22 * s))}px Arial, sans-serif`;
-				ctx.fillText(r.name.toUpperCase(), cx, at(0, 62)[1], 140 * s);
-			}
-			const digits = r.number.length;
-			ctx.font = `700 ${Math.max(1, Math.round((digits > 2 ? 64 : 92) * s))}px Arial, sans-serif`;
-			ctx.fillText(r.number, cx, at(0, 140)[1], 140 * s);
-		});
+		bannerFace(ctx, ox, hang, s, own, colors, paint);
 	});
 	return canvas;
 };

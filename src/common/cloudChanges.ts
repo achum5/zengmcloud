@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 900,
+		n: 901,
 		date: "2026-12-01",
 		text: "Nightly Recap: each play is now shown exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. This starts with games simmed from now on. The next game's plays get ready while the one before plays, so there's no extra wait between games.",
+	},
+	{
+		n: 900,
+		date: "2026-12-01",
+		text: "3D games: the championship and retired number banners in the rafters are now real cloth, each hanging in its own soft folds from a pole on two cables, with the team's titles and retired numbers on them as before.",
 	},
 	{
 		n: 899,

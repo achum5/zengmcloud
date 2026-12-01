@@ -84,7 +84,7 @@ import {
 	penSend,
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
-import { propsDraw, propsReady } from "./props.ts";
+import { propsDraw, propsDrawn, propsReady } from "./props.ts";
 import { MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
@@ -117,6 +117,7 @@ import {
 	drawCasts,
 	drawEdges,
 	drawMan,
+	drawMen,
 	type ManReady,
 	type MenBatch,
 	menCamera,
@@ -1279,15 +1280,16 @@ export const prepGpu = (
 			// behind it go behind what of it is in front of them.)
 			const tabled = !!(table && tableLook);
 			const seated = !!(seats && seatsLook);
-			if (table && tableLook) {
-				propsDraw(gl, table, m, tableLook, false);
-			}
-			if (seats && seatsLook) {
-				propsDraw(gl, seats, m, seatsLook, false);
-			}
-			if (things && thingsLook) {
-				propsDraw(gl, things, m, thingsLook, false);
-			}
+			propsDrawn(
+				gl,
+				[
+					...(table && tableLook ? [[table, tableLook] as const] : []),
+					...(seats && seatsLook ? [[seats, seatsLook] as const] : []),
+					...(things && thingsLook ? [[things, thingsLook] as const] : []),
+				],
+				m,
+				false,
+			);
 			if (tabled || seated) {
 				lap("props");
 			}
@@ -1461,8 +1463,8 @@ export const prepGpu = (
 			gl.cullFace(BODY_CULL);
 			menTint(gl, g, f.venue?.tint ?? WHITE);
 			menPaint(gl, g, 0, 0, cut === "plain");
-			for (const man of cut === "bodies" ? [] : men) {
-				drawMan(gl, g, man);
+			if (cut !== "bodies") {
+				drawMen(gl, g, men);
 			}
 			lap("bodies");
 			gl.disable(gl.CULL_FACE);
