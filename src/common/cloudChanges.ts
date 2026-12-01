@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 880,
+		date: "2026-12-01",
+		text: "3D games: the ball no longer jumps from one player's hands to another's. Some possessions left it with one player the whole way and then sent it up from a teammate's hands with no pass; every pass is thrown now. Nobody walks with the ball any more either: a player who grabs a rebound or catches it on the move and keeps going puts it on the floor a step later, and picks it up only for his last two steps before he passes or goes up. And after each shot, players getting back into the play run at real NBA speeds and cut across to where the play is going, instead of sprinting faster than anyone in the league to catch up.",
+	},
+	{
 		n: 879,
 		date: "2026-12-01",
 		text: "3D games: arm sleeves now end in a clean line around the elbow instead of a jagged edge.",

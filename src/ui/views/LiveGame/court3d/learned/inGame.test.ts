@@ -93,4 +93,21 @@ test("the learned engine plays a game's shots to the game's word", () => {
 	}
 	expect(worst).toBeLessThan(2.5);
 	expect(dribbled).toEqual([]);
+	// Nobody throws it who has not got it: a pass or a shot from the man it
+	// was last in the hands of, never from somebody else's.
+	const notHis: string[] = [];
+	let had: number | undefined;
+	for (const s of tl.ball) {
+		if (
+			s.kind === "fly" &&
+			!s.dead &&
+			"pid" in s.from &&
+			had !== undefined &&
+			s.from.pid !== had
+		) {
+			notHis.push(`${Math.round(s.t0)}: ${s.from.pid}, ${had} had it`);
+		}
+		had = s.kind === "hold" ? s.pid : undefined;
+	}
+	expect(notHis).toEqual([]);
 }, 600_000);

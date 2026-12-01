@@ -182,6 +182,7 @@ import {
 import { stagingBeat } from "./stagingTick.ts";
 import { trimBefore, type CourtPart, type Staged } from "./parts.ts";
 import { withFloor } from "./floor/inGame.ts";
+import { noCarry } from "./noCarry.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
 
@@ -33005,6 +33006,7 @@ const compileHere = (
 	if (floor || nets) {
 		withFloor(tl, events, players, gid ?? 0, nets);
 	}
+	noCarry(tl, from);
 	if (!last) {
 		tl.upTo = to + 1;
 		if (from === undefined) {

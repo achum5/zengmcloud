@@ -573,7 +573,19 @@ export const resultOf = (win: ShotWindow): Result & { at: Pt } => {
 // tenth or two: a lurch at 30 ft/s, every few shots.)
 const CHASE_W = (2 * Math.PI) / 1.3;
 const CHASE_ACC = 20;
-const CHASE_TOP = 23;
+// (NBA tracking, 60 games, the four seconds after each shot - all ten, over
+// 0.3 s: 1% of the time faster than 18.7 ft/s, 0.4% than 20, 0.1% than 22.)
+const CHASE_TOP = 20;
+// A long way off it - more than a second's running: not after the spot it
+// is at now, a man left behind running after it, but across to the first
+// spot on ahead of it he gets to in time going no faster than this (ft/s),
+// looked this far on for (ms) - straight at it, the way a man cuts across to
+// where the play is going.
+const CUT_ACROSS = 18;
+const CUT_AHEAD = 4000;
+const CUT_FROM = 1000;
+// (Going along that, his pace brought round to it this quickly, 1/s.)
+const CUT_KV = 4;
 const ON_IT = [0.2, 0.8] as const;
 const CHASE_MOST = 8000;
 const SETTLE_FT = 250;
@@ -855,6 +867,9 @@ export const spliceFloor = (
 		end: number;
 		done: boolean;
 		at: Pt[];
+		// Where the director has him (spotAt) every STEP from the shot, on
+		// to CUT_AHEAD past the end.
+		path: Pt[];
 	};
 	const chasers = new Map<number, Chaser>();
 	for (const [k, pid] of pids.entries()) {
@@ -902,18 +917,24 @@ export const spliceFloor = (
 				? { x: g.x + moved.x * k2, y: g.y + moved.y * k2 }
 				: g;
 		};
+		const end =
+			heldTill === undefined
+				? R + CHASE_MOST
+				: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500);
+		const path: Pt[] = [];
+		for (let t = R; t <= end + CUT_AHEAD + STEP; t += STEP) {
+			path.push(spotAt(t));
+		}
 		chasers.set(pid, {
 			tr,
 			p,
 			v,
 			spotAt,
 			movedBy,
-			end:
-				heldTill === undefined
-					? R + CHASE_MOST
-					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
+			end,
 			done: false,
 			at: [p],
+			path,
 		});
 	}
 	{
@@ -935,8 +956,9 @@ export const spliceFloor = (
 					c.done = true;
 					continue;
 				}
-				const g = c.spotAt(t);
-				const gb = c.spotAt(t - STEP);
+				const j = Math.round((t - R) / STEP);
+				const g = c.path[j]!;
+				const gb = c.path[j - 1]!;
 				const gv = { x: (g.x - gb.x) / dt, y: (g.y - gb.y) / dt };
 				const e = { x: g.x - c.p.x, y: g.y - c.p.y };
 				const ev = { x: gv.x - c.v.x, y: gv.y - c.v.y };
@@ -949,6 +971,33 @@ export const spliceFloor = (
 					continue;
 				}
 				let a = { x: kp * e.x + kd * ev.x, y: kp * e.y + kd * ev.y };
+				// (A long way off it: across to where he meets it, see CUT_ACROSS.)
+				if (c.movedBy(t) === 0) {
+					const most = Math.min(c.path.length - 1, j + CUT_AHEAD / STEP);
+					let u = j;
+					let q = g;
+					for (; u <= most; u++) {
+						q = c.path[u]!;
+						if (
+							Math.hypot(q.x - c.p.x, q.y - c.p.y) <=
+							(CUT_ACROSS * (u - j) * STEP) / 1000
+						) {
+							break;
+						}
+					}
+					const T = (Math.min(u, most) - j) * dt;
+					if (T * 1000 >= CUT_FROM) {
+						const k = Math.min(
+							1,
+							CUT_ACROSS / (Math.hypot(q.x - c.p.x, q.y - c.p.y) / T),
+						);
+						const vd = {
+							x: ((q.x - c.p.x) / T) * k,
+							y: ((q.y - c.p.y) / T) * k,
+						};
+						a = { x: CUT_KV * (vd.x - c.v.x), y: CUT_KV * (vd.y - c.v.y) };
+					}
+				}
 				const al = Math.hypot(a.x, a.y);
 				if (al > CHASE_ACC) {
 					a = { x: (a.x * CHASE_ACC) / al, y: (a.y * CHASE_ACC) / al };
@@ -1227,9 +1276,25 @@ export const spliceFloor = (
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom: { pid: number; t: number } | undefined;
+	// (Let go as the window begins - its first pass thrown on its first
+	// tick: from the man the director has it with then. Not left in his
+	// hands the length of the window, and then up from the shooter's.)
+	if (holder < 0) {
+		const h0 = holderAt(tl, A);
+		if (h0 !== undefined) {
+			flyFrom = { pid: h0, t: A };
+		}
+	}
 	for (const f of inWin) {
 		const t = at(f);
 		const h = f.b[3];
+		// (In his hands with no throw to him to go by: his from then.)
+		if (h >= 0 && holder < 0 && !flyFrom) {
+			segs.push({ kind: "hold", t0: t, pid: h, style: "hold" });
+			holder = h;
+			style = "hold";
+			continue;
+		}
 		if (h >= 0 && h === holder) {
 			const s2 = styleOf(h, f);
 			if (s2 !== style && t < R - 50) {
