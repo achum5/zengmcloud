@@ -541,9 +541,7 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		tension: joinedStanding(a.tension, b.tension, at),
 		seats: joinedStanding(a.seats, b.seats, at),
 		...(a.feet || b.feet ? { feet: joinedStanding(a.feet, b.feet, at) } : {}),
-		...(a.board || b.board
-			? { board: joinedBoard(a.board, b.board, at) }
-			: {}),
+		...(a.board || b.board ? { board: joinedBoard(a.board, b.board, at) } : {}),
 		fast: joinedSpans(a.fast, b.fast, at),
 		calm: joinedSpans(a.calm, b.calm, at),
 		checkIns: checkIns.list,

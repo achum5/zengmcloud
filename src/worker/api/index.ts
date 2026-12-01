@@ -317,10 +317,7 @@ import {
 	getRemoteTriviaScores,
 	publishTriviaScores,
 } from "../core/sync/triviaScores.ts";
-import type {
-	CourtSwitches,
-	SportsbookMarket,
-} from "../../common/types.ts";
+import type { CourtSwitches, SportsbookMarket } from "../../common/types.ts";
 import { setCourtSwitches } from "../util/courtRatings.ts";
 import type { NoteInfo } from "../../ui/views/Player/Note.tsx";
 import { beforeLeague, beforeNonLeague } from "../util/beforeView.ts";
@@ -2473,8 +2470,7 @@ const getPlayerFaces = async (
 		}
 
 		let value:
-			| { colors: [string, string, string]; jersey?: string }
-			| undefined;
+			{ colors: [string, string, string]; jersey?: string } | undefined;
 		if (tid >= 0) {
 			const index = idb.league
 				.transaction("teamSeasons")

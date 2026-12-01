@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 896,
+		date: "2026-12-01",
+		text: "3D highlight clips (the play-by-play's plays, the shot chart, Game Recap, the headline play) now show the play exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. A clip can take a few seconds longer to start the first time. Also, the bench now reacts to the real score after the first quarter.",
+	},
+	{
 		n: 895,
 		date: "2026-12-01",
 		text: "3D games: the arena is now built all the way round, so a camera on the floor looking back sees the near side's seats, suites and upper deck instead of a dark gap. The light in the stands is sharper too, with pools of light in the suites, shade under each row and real seat shapes, and two rows of courtside seats now run along the near sideline.",
