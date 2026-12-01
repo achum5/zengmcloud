@@ -194,7 +194,7 @@ def thigh_tubes():
 
 def body_colliders():
 	low = (B.P[B.tris][:, :, 2].max(axis=1) < BAND_U - 0.01) & kinds("torso")
-	keep = (B.wear != 2) & ~kinds("shortsR", "shortsL") & ~low
+	keep = np.isin(B.wear, ck.BODY_WEAR) & ~kinds("shortsR", "shortsL") & ~low
 	ck.collider("body", B.P, B.tris[keep])
 	ck.collider("thighs", *thigh_tubes())
 

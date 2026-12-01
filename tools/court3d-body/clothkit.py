@@ -17,6 +17,10 @@ from mathutils.bvhtree import BVHTree
 
 # Blender's units: meters (his height 6.5 ft).
 M = 6.5 * 0.3048
+# The body's own faces, by their wear in the bake (see meshBody.ts WEAR):
+# always, bare, and the skin under the tee - not his uniform's (2) or the
+# tee's own (4).
+BODY_WEAR = (0, 1, 5)
 
 
 def smooth01(a, b, x):
@@ -34,7 +38,7 @@ def smax(a, b, k):
 
 
 def kinds_mask(B, names):
-	return np.array([k in names for k in B.kind_name]) & (B.wear != 2)
+	return np.array([k in names for k in B.kind_name]) & np.isin(B.wear, BODY_WEAR)
 
 
 def tree_of(B, mask):
