@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 912,
+		date: "2026-12-01",
+		text: "3D games: names on the back of jerseys are now set like real ones, in tall narrow letters round a curve over the number. A long name like Alexander-Walker bends down either side of the number instead of being squeezed flat, the number sits a little lower to leave room for it, and a name stays under the league logo some jerseys have below the collar.",
+	},
+	{
 		n: 911,
 		date: "2026-12-01",
 		text: "Trading cards: each season's set now has its own look, so a player's cards change from year to year. Five new designs join Clean for the seasons from 2019 on: Rafters (the team's banner hanging beside the player), Arch (cream stock with an arched window), Mesh (a jersey with a stitched name tag), Disc (a round portrait on white) and Slate (dark, with the season's numbers on the front). 2026 stays Clean, 2027 is Rafters, and after six seasons the looks come round again.",
