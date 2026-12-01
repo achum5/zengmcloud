@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 805,
+		date: "2026-12-01",
+		text: '3D Plays "From NBA tracking": a shooter catches the pass where NBA shooters catch it before a jumper, so he less often takes it inside the arc and backs out to shoot a three. Passes are no longer caught out of bounds.',
+	},
+	{
 		n: 804,
 		date: "2026-11-30",
 		text: "3D game: players dribble at an NBA rhythm. The ball bounces slower when nobody is near the handler and quicker with a defender up on him, instead of one quick beat every time, and it comes up into his hands as he picks it up to pass or shoot. Crossovers are quick and low and go with the way he cuts.",

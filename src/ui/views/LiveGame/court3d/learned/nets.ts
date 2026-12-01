@@ -66,6 +66,13 @@ export type Settings = {
 	// likely as each is so - and he is set as it comes, as at his shot.)
 	catchShoot?: number;
 	catchDraws?: number;
+	// (Where the shooter of a jumper takes his last pass, as NBA men took
+	// it: no further inside his spot, toward the rim, than all but the
+	// nearest few of them took it that long before the shot - [kind: rim,
+	// post, mid, three][tenth before the shot, out to 5 s], ft beyond his
+	// spot (less than 0 inside it) - and how hard; off if unsaid.)
+	catchQ?: number[][];
+	catchW?: number;
 	// (His way in to his shot, as NBA men with the ball went: how far from
 	// where he shoots an NBA shooter with the ball still was each tenth
 	// before it, out to 5 s - [kind: rim, post, mid, three][tenth][5%, 10%,
