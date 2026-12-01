@@ -74,6 +74,10 @@ import { coarserBodies } from "./lod.ts";
 // sleeves and bands), and lit the same.
 
 const B = BODY_META.bones.length;
+// His reflection in the floor, lit as a render has him: all of it from the
+// floor to this far up him (of his height), none from this far - about as
+// much of him in all as the steps of sprite.ts SHINE_BANDS show.
+const SHINE_FADE = [0.04, 0.74] as const;
 // (The kinds of face that are his legs, hip to ankle: his trousers, when he
 // is in them.)
 const LEG_KINDS = MESH_KINDS.flatMap((k, i) =>
@@ -364,11 +368,17 @@ out vec4 oCol;
 void main() {
 	// (Upside down under him, his feet plain in it, his head hardly: in
 	// steps, as today's picture of him is - see sprite.ts stamp. His
-	// picture today is as tall as all of him drawn.)
+	// picture today is as tall as all of him drawn. Lit as a render has
+	// him - see look.ts - fading away up him with no step in it, as a
+	// polished floor shows what stands on it: see SHINE_FADE.)
 	float a = 1.0;
 	if (uMode == 3) {
 		float h = vUp / (vMan.x * 1.05);
-		a = uShine * (h < ${SHINE_BANDS[0]![0]} ? 1.0 : h < ${SHINE_BANDS[0]![0] + SHINE_BANDS[1]![0]} ? ${SHINE_BANDS[1]![1]} : 0.0);
+		a = uShine * (
+			uReal == 1
+				? 1.0 - smoothstep(${SHINE_FADE[0]}, ${SHINE_FADE[1]}, h)
+				: h < ${SHINE_BANDS[0]![0]} ? 1.0 : h < ${SHINE_BANDS[0]![0] + SHINE_BANDS[1]![0]} ? ${SHINE_BANDS[1]![1]} : 0.0
+		);
 		if (a <= 0.0) {
 			discard;
 		}

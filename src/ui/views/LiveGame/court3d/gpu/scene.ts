@@ -239,6 +239,9 @@ const MIRRORED_CULL = WebGL2RenderingContext.FRONT;
 // The floor is polished: everybody on it shows in it this faintly (see
 // scene.ts SHINE).
 const SHINE = 0.24;
+// (Soft in it, as a render has them - see look.ts: spread out, so stronger
+// to show as much.)
+const SHINE_SOFT = 0.36;
 // (As many men as the card has rows for - see men.ts menRows.)
 const MEN_MAX = MEN_ROWS;
 
@@ -917,9 +920,47 @@ export const prepGpu = (
 			// What is laid over the floor under them - their reflections in it,
 			// soft pools of shadow round their feet, the shadows they cast - each
 			// over each pixel once (see once), blended in, behind all of them.
-			gl.enable(gl.STENCIL_TEST);
+			// (The shadows drawn a third the size and laid over the floor drawn
+			// back up, soft-edged, as a shadow is - see softOf - all at once.
+			// Sharp, if that can't be: one at a time. Lit as a render has it -
+			// see look.ts - their reflections on that small sheet too, under
+			// the shadows: soft in the floor's polish, not a mirror's.)
+			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
+			// (The sheet, made anew, was on the card's first texture unit.)
+			menUnknown(g, false);
+			const glossy = soft !== undefined && LOOK.light;
+			const pool = () => {
+				if (fl) {
+					pools(
+						sc,
+						fl,
+						f,
+						men.filter((man) => pooled.has(man)),
+						m,
+					);
+				}
+				lap("under", "pools");
+				menUnknown(g, false);
+			};
 			gl.clearStencil(0);
-			gl.clear(gl.STENCIL_BUFFER_BIT);
+			if (glossy) {
+				// (The pools first, then: the picture left for the sheet and
+				// come back to once a frame, not twice - each time is the whole
+				// of it put away and fetched again, on a phone's card.)
+				pool();
+				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+				gl.viewport(0, 0, soft.w, soft.h);
+				gl.clearColor(0, 0, 0, 0);
+				gl.clearDepth(1);
+				// (Cleared only where the depth may be written.)
+				gl.depthMask(true);
+				gl.clear(
+					gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT,
+				);
+			} else {
+				gl.clear(gl.STENCIL_BUFFER_BIT);
+			}
+			gl.enable(gl.STENCIL_TEST);
 			let ref = 0;
 			const once = () => {
 				ref += 1;
@@ -936,7 +977,7 @@ export const prepGpu = (
 			gl.depthFunc(gl.ALWAYS);
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(MIRRORED_CULL);
-			menPaint(gl, g, 3, SHINE, cut === "plain");
+			menPaint(gl, g, 3, glossy ? SHINE_SOFT : SHINE, cut === "plain");
 			for (let i = men.length - 1; i >= 0; i--) {
 				const man = men[i]!;
 				if (!shines.has(man) || cut === "shine") {
@@ -949,34 +990,25 @@ export const prepGpu = (
 			gl.disable(gl.CULL_FACE);
 			gl.depthFunc(gl.LEQUAL);
 			gl.disable(gl.STENCIL_TEST);
-			if (fl) {
-				pools(
-					sc,
-					fl,
-					f,
-					men.filter((man) => pooled.has(man)),
-					m,
-				);
+			if (!glossy) {
+				pool();
 			}
-			lap("under", "pools");
 			gl.enable(gl.BLEND);
 			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 			gl.depthMask(false);
-			menUnknown(g, false);
-			// (Drawn a third the size and laid over the floor drawn back up,
-			// soft-edged, as a shadow is - see softOf - all at once. Sharp, if
-			// that can't be: one at a time.)
-			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
 			if (cut === "casts") {
 				// (Under test, none.)
 			} else if (soft) {
-				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
-				gl.viewport(0, 0, soft.w, soft.h);
-				gl.clearColor(0, 0, 0, 0);
-				gl.clearDepth(1);
-				// (Cleared only where the depth may be written.)
 				gl.depthMask(true);
-				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				// (Over their reflections, on the sheet already.)
+				if (!glossy) {
+					gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+					gl.viewport(0, 0, soft.w, soft.h);
+					gl.clearColor(0, 0, 0, 0);
+					gl.clearDepth(1);
+					// (Cleared only where the depth may be written.)
+					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				}
 				gl.depthFunc(gl.NOTEQUAL);
 				drawCasts(gl, g, batches);
 				gl.depthMask(false);
