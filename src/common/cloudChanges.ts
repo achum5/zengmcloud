@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 892,
+		date: "2026-12-01",
+		text: "Trading cards: nothing is printed over a player's face any more. On every design the whole head shows, tall hair and long beards included, and the name bar, award label, card number and rookie mark sit under or beside him. The lines pressed into the Chrome and Clean cards now run behind the player instead of across him.",
+	},
+	{
 		n: 891,
 		date: "2026-12-01",
 		text: "3D games: you can now move the camera. Under the gear, Camera lets you pick where it stands (Broadcast, High, Courtside, Baseline, Corner or Overhead), then move it higher or lower, further back or closer, around to any side of the floor, and zoom in or out. You can also have it follow one player up close wherever he goes. It's saved on your device and only changes your own view.",
