@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 871,
+		date: "2026-12-01",
+		text: "Draft night: if a prospect's father or brothers played in the league, or still do, and are alive, they are at his table as themselves, with their own faces and size (an older father gray and lined). They take the place of the made-up father and brother, and he hugs them when his name is read. A father who has died is not replaced by anyone. The same goes for the room on the Draft page while a team is on the clock.",
+	},
+	{
 		n: 870,
 		date: "2026-12-01",
 		text: "3D game: players' shoes are now real 3D models, with crossed laces, eyelets, a padded collar, a cupsole with tread and a plain stripe down each side. Low-tops, mids and high-tops each have their own shape, and the old canvas high-tops have a thin flat sole, a rubber toe cap and the stripe around the sole. Real shoe pictures fit whichever cut he wears. Referees' and coaches' trousers rest on the new shoes.",
