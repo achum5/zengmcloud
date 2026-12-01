@@ -68,11 +68,12 @@ export type Mesh = {
 	// in, whatever he does (0 - 255: two to a point - out of his uniform, in
 	// it - see tools/court3d-body/shade.py, meshOcclude.ts).
 	shade: Uint8Array;
-	// His shoe cut lower and higher (see ShoeShape): how far each of its
-	// points is from where it is, at rest (heights, three to a point, from
-	// `shoeFrom` on) - none if the body was baked without them.
+	// His shoe cut lower and higher, and the old canvas shoe (see
+	// ShoeShape): how far each of its points is from where it is, at rest
+	// (heights, three to a point, from `shoeFrom` on) - none if the body was
+	// baked without them.
 	shoeFrom: number;
-	shoeCuts?: { low: Float32Array; high: Float32Array };
+	shoeCuts?: Partial<Record<Exclude<ShoeShape, "mid">, Float32Array>>;
 	// The officials' and the coaches' clothes (see staffWear.ts): their
 	// points, from `staffFrom` on; and his faces in each of their outfits
 	// (by STAFF_WEAR, from 2) - none if the body was baked again without
@@ -210,16 +211,17 @@ export const loadMesh = (): Promise<void> =>
 		const shoe: { from: number; count: number } | undefined = (
 			BODY_META as { shoe?: { from: number; count: number } }
 		).shoe;
-		const low = cutOf(worn.shoeLow);
-		const high = cutOf(worn.shoeHigh);
-		const shoeCuts =
-			shoe &&
-			low &&
-			high &&
-			low.length === shoe.count * 3 &&
-			high.length === low.length
-				? { low, high }
-				: undefined;
+		const shoeCuts: Mesh["shoeCuts"] = {};
+		for (const [shape, name] of [
+			["low", "shoeLow"],
+			["high", "shoeHigh"],
+			["canvas", "shoeCanvas"],
+		] as const) {
+			const off = cutOf(worn[name]);
+			if (shoe && off && off.length === shoe.count * 3) {
+				shoeCuts[shape] = off;
+			}
+		}
 		mesh = {
 			n: N,
 			nBare,
@@ -240,7 +242,7 @@ export const loadMesh = (): Promise<void> =>
 			paint,
 			shade,
 			shoeFrom: shoe?.from ?? 0,
-			shoeCuts,
+			shoeCuts: Object.keys(shoeCuts).length > 0 ? shoeCuts : undefined,
 			staffFrom,
 			staff,
 		};
@@ -366,8 +368,10 @@ export const MESH_KINDS: readonly string[] = BODY_META.kinds;
 export type MeshKind = (typeof BODY_META.kinds)[number];
 // The parts of his shoes (tools/court3d-body/shoe.py): each point of a shoe
 // says which it is on, where a point of his head says where on his face it
-// is (Mesh.face: the part, x 8) - and on the sole, how far above the
-// outsole's top edge it is (x 1000: below 0, the outsole).
+// is (Mesh.face: the part, x 8) - and more of where it is on it (x 1000):
+// on the sole how far above the outsole's top edge (below 0, the outsole),
+// on a panel which one (SHOE_PANEL), on an eyelet 1 at its hole; and on the
+// sole how far up it (0 its bottom, 1 its top: x 1000, the fourth).
 export const SHOE_PARTS = [
 	"upper",
 	"sole",
@@ -375,10 +379,38 @@ export const SHOE_PARTS = [
 	"tongue",
 	"lace",
 	"tab",
+	"panel",
+	"eyelet",
 ] as const;
 export const SHOE_PART = Object.fromEntries(
 	SHOE_PARTS.map((p, i) => [p, i]),
 ) as Record<(typeof SHOE_PARTS)[number], number>;
+// The panels laid over a shoe's upper: round the toe (a leather shoe's
+// mudguard, a canvas one's rubber toe cap), round the heel (its counter, or
+// a canvas shoe's rubber heel patch), and down each side of the laces.
+export const SHOE_PANEL = { toe: 1, heel: 2, stay: 3 } as const;
+// Where a canvas shoe's stripe goes round its sole's rubber, of the way up it.
+export const CANVAS_STRIPE = [0.6, 0.7] as const;
+// The stripe down each side of a leather shoe's upper: a straight band
+// the same width all along it (`half` over and under its middle, heights
+// off the floor), from just under his ankle (t, `from`) to short of its
+// toe box (`to`, where its side leans in and would draw it to a point),
+// coming down it from `top` to `low` - a plain stripe, no brand's mark -
+// at the same height on every cut.
+export const SHOE_STRIPE = {
+	from: 0,
+	to: 0.62,
+	top: 0.032,
+	low: 0.026,
+	half: 0.0055,
+} as const;
+// How a shoe's panels and eyelets are painted (sculptGl.ts, sculpt.ts): a
+// leather shoe's toe and heel panels a shade darker than its upper (the
+// leather laid over it), down the laces a little - a canvas shoe's toe cap
+// and heel patch its sole's rubber; its eyelets' rings so much of the way to
+// dark (a canvas shoe's metal), their holes dark.
+export const SHOE_TONE = { panel: 0.92, stay: 0.96 } as const;
+export const EYELET = { dark: 40, ring: 0.55, metal: 176, hole: 16 } as const;
 // The mesh's shoe from its heel to its toe, of the way from his ankle to his
 // toe (shoe.py XH, XT over the toe joint's 0.108): what its paint and its
 // picture are laid along.
@@ -949,13 +981,14 @@ export const meshLocals = (
 	// were made on him as he is.
 	cloth = false,
 ): Float32Array => localFor(meshOf(), hem, flare, trousers, shoe, cloth);
-// HIS SHOES CUT LOW, OR HIGH: the body is baked in mids; a low-top's collar
-// down under his ankle bone, a high-top's (and a canvas one's) up over it -
-// each point of the shoe where the same shoe cut so has it (see
-// tools/court3d-body/shoes.py), held as it was.
-export type ShoeShape = "low" | "mid" | "high";
+// HIS SHOES CUT LOW, OR HIGH, OR THE OLD CANVAS ONES: the body is baked in
+// mids; a low-top's collar down under his ankle bone, a high-top's up over
+// it, a canvas shoe's up over it too on its thin flat sole, its rubber toe
+// cap over his toes - each point of the shoe where the same shoe made so has
+// it (see tools/court3d-body/shoe.py, shoes.py), held as it was.
+export type ShoeShape = "low" | "mid" | "high" | "canvas";
 export const shoeShapeOf = (cut: ShoeCut | undefined): ShoeShape =>
-	cut === "low" ? "low" : cut === "high" || cut === "canvas" ? "high" : "mid";
+	cut === "low" || cut === "high" || cut === "canvas" ? cut : "mid";
 // (Added to the piece that carries a point of his uniform's shorts: see
 // meshTrunkOf. More than he has pieces.)
 export const CARRIED_MADE = 64;

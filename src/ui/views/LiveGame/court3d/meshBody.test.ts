@@ -504,10 +504,11 @@ describe("mesh bodies", () => {
 		expect(CARRIED_MADE).toBeGreaterThan(BODY_BONES.length);
 	});
 
-	// His shoes cut low or high (see meshBody.ts ShoeShape): each point of
-	// them where that cut has it, the rest of him as he is in mids - and a
-	// low-top's collar lower than a mid's, a high-top's higher.
-	test("his shoes cut low and high", () => {
+	// His shoes cut low, high or old canvas (see meshBody.ts ShoeShape): each
+	// point of them where that cut has it, the rest of him as he is in mids -
+	// and a low-top's collar lower than a mid's, a high-top's and a canvas
+	// shoe's higher.
+	test("his shoes cut low, high and canvas", () => {
 		const m = meshData()!;
 		const rest = (local: Float32Array, i: number) => {
 			const at = { f: 0, s: 0, u: 0 };
@@ -528,10 +529,10 @@ describe("mesh bodies", () => {
 		const mid = meshLocals();
 		expect(meshLocals(undefined, undefined, false, "mid")).toBe(mid);
 		const tops: Record<string, number> = {};
-		for (const shoe of ["low", "high"] as const) {
+		for (const shoe of ["low", "high", "canvas"] as const) {
 			const local = meshLocals(undefined, undefined, false, shoe);
 			expect(local).not.toBe(mid);
-			const cut = m.shoeCuts![shoe];
+			const cut = m.shoeCuts![shoe]!;
 			const count = cut.length / 3;
 			let top = -1;
 			for (let i = 0; i < m.n; i++) {
@@ -549,11 +550,12 @@ describe("mesh bodies", () => {
 			tops[shoe] = top;
 		}
 		let midTop = -1;
-		for (let k = 0; k < m.shoeCuts!.low.length / 3; k++) {
+		for (let k = 0; k < m.shoeCuts!.low!.length / 3; k++) {
 			midTop = Math.max(midTop, rest(mid, m.shoeFrom + k).u);
 		}
 		expect(tops.low).toBeLessThan(midTop);
 		expect(tops.high).toBeGreaterThan(midTop);
+		expect(tops.canvas).toBeGreaterThan(midTop);
 	});
 
 	// His uniform drawn on a sprite (see meshGl.ts) as the game's men are:
