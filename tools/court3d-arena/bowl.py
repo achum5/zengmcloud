@@ -342,6 +342,7 @@ for k in ("ribbon", "wall", "end", "court"):
             MATS[k] = mat_image_diffuse(k, p, closest=True)
         else:
             MATS[k] = mat_image_emit(k, p, 2.2)
+MATS["seatm"] = MATS["seat"]
 if EXPORT:
     # (The boards lit, for the light they throw on what is round them.)
     MATS["ribbon"] = mat_emit("ribbon", (0.55, 0.6, 0.75, 1), 1.0)
@@ -763,16 +764,46 @@ for r in range(UR):
     row_seats(UD[r + 1] - 1.1, UZ[r], aisle_holes, "upper")
 print("seats", len(SEATS))
 
-# Seat: a pan and a back, each a thin box (as quads) - in the game, drawn
-# by it (see bowlGl.ts).
-S = acc("seat" if not EXPORT else "_seat")
-for x, y, z, fx, fy, kind in SEATS:
-    # (fx, fy): the way he faces, toward the floor.
-    rx, ry = -fy, fx  # along the row
-    hw = 0.75
-    bx, by = x - fx * 0.55, y - fy * 0.55  # the back, behind him
-    S.poly([(bx - rx * hw, by - ry * hw, z), (bx + rx * hw, by + ry * hw, z), (bx + rx * hw, by + ry * hw, z + 1.5), (bx - rx * hw, by - ry * hw, z + 1.5)])
-    S.poly([(bx - rx * hw, by - ry * hw, z), (bx + rx * hw, by + ry * hw, z), (x + fx * 0.6 + rx * hw, y + fy * 0.6 + ry * hw, z), (x + fx * 0.6 - rx * hw, y + fy * 0.6 - ry * hw, z)])
+# THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
+# its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
+# to the tread with the arm on top of it (each seat's right one its
+# neighbour's left). Each face: its corners in feet along the row, out
+# toward the floor and up from the pan, and the way it looks out. In the
+# game each is drawn at every seat with its own light - as the bake left it
+# on the seats here, over the light at their fans' chests (see
+# export_bowl).
+def seat_faces():
+    YB, ZB, YT, ZT, TH, W = -0.42, 0.12, -0.62, 1.42, 0.07, 0.74
+    out = [
+        ([(-W, YB, ZB), (W, YB, ZB), (W, YT, ZT), (-W, YT, ZT)], (0, 1, 0.15)),
+        ([(-W, YB - TH, ZB), (W, YB - TH, ZB), (W, YT - TH, ZT), (-W, YT - TH, ZT)], (0, -1, -0.15)),
+        ([(-W, YT, ZT), (W, YT, ZT), (W, YT - TH, ZT), (-W, YT - TH, ZT)], (0, 0, 1)),
+        ([(-0.72, YB, 0.0), (0.72, YB, 0.0), (0.72, 0.52, 0.04), (-0.72, 0.52, 0.04)], (0, 0, 1)),
+        ([(-0.72, 0.52, 0.04), (0.72, 0.52, 0.04), (0.72, 0.58, -0.1), (-0.72, 0.58, -0.1)], (0, 1, 0.3)),
+        ([(0.875, -0.5, -1.45), (0.875, 0.15, -1.45), (0.875, 0.15, 0.5), (0.875, -0.5, 0.5)], (1, 0, 0)),
+        ([(0.82, -0.55, 0.56), (0.93, -0.55, 0.56), (0.93, 0.42, 0.56), (0.82, 0.42, 0.56)], (0, 0, 1)),
+    ]
+    # (Each wound to look out as it says, in the game's frame as to_blender
+    # takes it: a seat facing along x, along the row y.)
+    wound = []
+    for pts, (oa, ob, oc) in out:
+        w = [np.array((b, a, c)) for a, b, c in pts]
+        n = np.cross(w[1] - w[0], w[2] - w[0])
+        wound.append(pts if n.dot((ob, oa, oc)) > 0 else list(reversed(pts)))
+    return wound
+
+
+SEAT_FACES = seat_faces()
+# (For the export: the seats, those past the near sideline's stands' front
+# last - the game leaves them off for a camera up in them looking away.)
+EXPORT_SEATS = [st for st in SEATS if st[1] <= Y1 + 0.5] + [st for st in SEATS if st[1] > Y1 + 0.5]
+NEAR_SEATS = len(SEATS) - sum(1 for st in SEATS if st[1] <= Y1 + 0.5)
+S = acc("seatm" if EXPORT else "seat")
+for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
+    # (fx, fy): the way he faces, toward the floor; (rx, ry) along the row.
+    rx, ry = -fy, fx
+    for pts in SEAT_FACES:
+        S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
 FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88}
 FANS = []
@@ -795,17 +826,13 @@ for sl in (SL1, SL2):
 print("fans", len(FANS))
 
 # ---- Build it ----
-def near_side(a):
-    # For the game: none of it beyond the near sideline's stands - the
-    # cameras look away from them (and over them, upright, they would rise
-    # up over the floor).
-    out = Acc()
+def split_near(a):
+    """The faces past the near sideline's stands' front, and the rest."""
+    far, near = Acc(), Acc()
     for f in a.f:
         cy = sum(a.v[i][1] for i in f) / len(f)
-        if cy > Y1 + 0.5:
-            continue
-        out.poly([a.v[i] for i in f], [a.uv[i] for i in f])
-    return out
+        (near if cy > Y1 + 0.5 else far).poly([a.v[i] for i in f], [a.uv[i] for i in f])
+    return far, near
 
 
 OBJ = {}
@@ -813,7 +840,14 @@ for name, a in ACC.items():
     if EXPORT and name.startswith("_"):
         continue
     m = MATS.get(name) or MATS.get("concrete")
-    OBJ[name] = to_blender(name, near_side(a) if EXPORT else a, m)
+    if EXPORT and name != "seatm":
+        # (All the way round; the near side's its own, written last.)
+        far, near = split_near(a)
+        OBJ[name] = to_blender(name, far, m)
+        if near.f:
+            OBJ[name + ".near"] = to_blender(name + ".near", near, m)
+    else:
+        OBJ[name] = to_blender(name, a, m)
 
 # The fans: one quad each, turned to face the camera (see aim_fans).
 if not EXPORT:
@@ -917,7 +951,7 @@ for (cx, cy, sx, sy) in [
 SUITE_LAMP = float(os.environ.get("SUITE_LAMP", "250"))
 SUITE_WASH = float(os.environ.get("SUITE_WASH", "300"))
 for i, (x, y, z, on, aim) in enumerate(SUITE_LAMPS):
-    if y <= Y1 + 0.5:
+    if True:
         if aim:
             add_area(f"wash{i}", (x, y, z), (6.0, 1.0), SUITE_WASH * on, color=(1.0, 0.78, 0.56), aim=aim)
         else:
@@ -1013,6 +1047,235 @@ def face_the_floor(objs):
     print("faced the floor:", flipped, "of", total, "faces turned")
 
 
+# LM=2048: the light of the stands and the suites baked into a picture as
+# well (bowl-light.webp beside the bowl file, and the .png it is made from),
+# a texel every quarter foot or so - the shade under each seat, where a
+# tread meets the riser over it, the pools under the suites' lamps - that
+# light at the corners alone smears out. Each run of faces flat in a row its
+# own patch on it (see bake_lightmap), its light encoded as the corners' is
+# (the square root of its share of lmax), so the two agree where the game
+# draws one or the other. Only the far side's and the ends': the near side
+# keeps the corners' light alone. LM_SAMPLES: the bake's.
+LM = int(os.environ.get("LM") or 0)
+LM_MATS = {
+    "tread", "riser", "concrete", "black", "fascia", "apron", "mullion",
+    "suiteWall", "suiteFloor", "suiteCeil", "suiteAccent", "counter", "counterTop",
+}
+
+
+def png(path, rgb):
+    """An RGB picture as a PNG, each row filtered whichever way leaves the
+    least to store (as props.py's)."""
+    import struct
+    import zlib
+
+    h, w, _ = rgb.shape
+    a = rgb.astype(np.int32).reshape(h, w * 3)
+    left = np.zeros_like(a)
+    left[:, 3:] = a[:, :-3]
+    up = np.zeros_like(a)
+    up[1:] = a[:-1]
+    ul = np.zeros_like(a)
+    ul[1:, 3:] = a[:-1, :-3]
+    g = left + up - ul
+    pa, pb, pc = np.abs(g - left), np.abs(g - up), np.abs(g - ul)
+    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, ul))
+    ways = [((a - b) % 256).astype(np.uint8) for b in (0, left, up, (left + up) // 2, paeth)]
+    cost = np.stack([np.abs(f.astype(np.int8).astype(np.int32)).sum(axis=1) for f in ways])
+    best = cost.argmin(axis=0)
+    raw = b"".join(bytes([int(best[y])]) + ways[best[y]][y].tobytes() for y in range(h))
+
+    def chunk(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+def lm_guides(meshes):
+    """Where each texel of the lightmap is on the bowl, which way it faces
+    there, and whether it is on it at all (as props.py's guides)."""
+    pos = np.zeros((LM, LM, 3), dtype=np.float32)
+    nrm = np.zeros((LM, LM, 3), dtype=np.float32)
+    cov = np.zeros((LM, LM), dtype=bool)
+    for me in meshes:
+        me.calc_loop_triangles()
+        lml = me.uv_layers["lm"].data
+        for tri in me.loop_triangles:
+            P_ = np.array([me.vertices[me.loops[li].vertex_index].co for li in tri.loops], dtype=np.float64)
+            T = np.array([(lml[li].uv[0] * LM - 0.5, (1 - lml[li].uv[1]) * LM - 0.5) for li in tri.loops])
+            x0, y0 = np.floor(T.min(axis=0)).astype(int)
+            x1, y1 = np.ceil(T.max(axis=0)).astype(int)
+            x0, y0 = max(x0, 0), max(y0, 0)
+            x1, y1 = min(x1, LM - 1), min(y1, LM - 1)
+            if x1 < x0 or y1 < y0:
+                continue
+            xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+            (ax, ay), (bx, by), (cx, cy) = T
+            d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(d) < 1e-12:
+                continue
+            l0 = ((by - cy) * (xs - cx) + (cx - bx) * (ys - cy)) / d
+            l1 = ((cy - ay) * (xs - cx) + (ax - cx) * (ys - cy)) / d
+            l2 = 1 - l0 - l1
+            inside = (l0 >= -1e-4) & (l1 >= -1e-4) & (l2 >= -1e-4)
+            if not inside.any():
+                continue
+            w = np.stack([l0[inside], l1[inside], l2[inside]], axis=1)
+            yy, xx = ys[inside], xs[inside]
+            pos[yy, xx] = w @ P_
+            nrm[yy, xx] = tuple(tri.normal)
+            cov[yy, xx] = True
+    return pos, nrm, cov
+
+
+def lm_denoise(meshes, layer, R=3):
+    """The bake's grain smoothed out: each texel the mean of those round it
+    on the lightmap near it on the bowl and facing the same way; then the
+    patches grown out over the gaps between them (so the card's filtering
+    at a patch's edge takes no black from beyond it)."""
+    pos, nrm, cov = lm_guides(meshes)
+    area3 = sum(p.area for me in meshes for p in me.polygons)
+    texel = math.sqrt(area3 / max(1, cov.sum()))
+    sp, ss = 2.0 * texel, R / 2.0
+    pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
+    P_, Nn, C, L_ = pad(pos), pad(nrm), pad(cov.astype(np.float32)), pad(layer)
+    acc = np.zeros_like(layer)
+    wsum = np.zeros((LM, LM), dtype=np.float32)
+    for dy in range(-R, R + 1):
+        for dx in range(-R, R + 1):
+            if dx * dx + dy * dy > R * R:
+                continue
+            sl = (slice(R + dy, R + dy + LM), slice(R + dx, R + dx + LM))
+            d2 = ((P_[sl] - pos) ** 2).sum(axis=2)
+            nn = np.clip((Nn[sl] * nrm).sum(axis=2), 0, 1) ** 16
+            w = np.exp(-(dx * dx + dy * dy) / (2 * ss * ss)) * np.exp(-d2 / (2 * sp * sp)) * nn * C[sl]
+            wsum += w
+            acc += w[..., None] * L_[sl]
+    o = np.where(cov[..., None], acc / np.maximum(wsum, 1e-6)[..., None], 0)
+    have = cov.copy()
+    for _ in range(4):
+        s_ = np.zeros_like(o)
+        n = np.zeros((LM, LM), dtype=np.float32)
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+            s_ += np.roll(np.roll(o * have[..., None], dy, axis=0), dx, axis=1)
+            n += np.roll(np.roll(have, dy, axis=0), dx, axis=1)
+        grow = (~have) & (n > 0)
+        o[grow] = s_[grow] / n[grow][..., None]
+        have |= grow
+    print("lightmap texel", round(texel, 4), "ft; covered", int(cov.sum()), "of", LM * LM)
+    return o.astype(np.float32)
+
+
+def bake_lightmap(lm_objs):
+    """The lightmap's patches laid out and its light baked (Cycles, the
+    same lights as the corners'), the bake's grain smoothed out."""
+    import time
+
+    t0 = time.time()
+    # Patches: runs of faces side by side in one plane (a straight stretch
+    # of a row's tread, say) laid flat as one, along the run - a patch's
+    # edge a seam - each as many texels a foot as all of them fit in, a
+    # texel's gap all round, packed in shelves by height.
+    pad = 1
+    flats = []
+    for o in lm_objs:
+        me = o.data
+        lay = me.uv_layers.new(name="lm")
+        me.uv_layers.active = lay
+        edges_of = {}
+        for poly in me.polygons:
+            for ek in poly.edge_keys:
+                edges_of.setdefault(ek, []).append(poly.index)
+        group = None
+
+        def close(g):
+            if g:
+                loops = [li for pi in g["faces"] for li in me.polygons[pi].loop_indices]
+                uv = [((me.vertices[me.loops[li].vertex_index].co - g["o"]).dot(g["ax"]), (me.vertices[me.loops[li].vertex_index].co - g["o"]).dot(g["ay"])) for li in loops]
+                u0, v0 = min(c[0] for c in uv), min(c[1] for c in uv)
+                uv = [(c[0] - u0, c[1] - v0) for c in uv]
+                flats.append((lay, loops, uv, max(c[0] for c in uv), max(c[1] for c in uv)))
+
+        for poly in me.polygons:
+            P_ = [me.vertices[v].co for v in poly.vertices]
+            n = poly.normal
+            if group is not None:
+                last = group["faces"][-1]
+                side = any(last in edges_of[ek] for ek in poly.edge_keys)
+                if side and n.dot(group["n"]) > 0.9999:
+                    pts = group["pts"] + P_
+                    us = [(p - group["o"]).dot(group["ax"]) for p in pts]
+                    vs = [(p - group["o"]).dot(group["ay"]) for p in pts]
+                    w, h = max(us) - min(us), max(vs) - min(vs)
+                    if w * h > 0 and (group["area"] + poly.area) / (w * h) > 0.92 and max(w, h) < 48:
+                        group["faces"].append(poly.index)
+                        group["pts"] = pts
+                        group["area"] += poly.area
+                        continue
+            close(group)
+            e = max(((P_[(k + 1) % len(P_)] - P_[k]) for k in range(len(P_))), key=lambda v: v.length)
+            ax = e.normalized()
+            group = {"faces": [poly.index], "pts": list(P_), "area": poly.area, "n": n.copy(), "o": P_[0].copy(), "ax": ax, "ay": n.cross(ax).normalized()}
+        close(group)
+    order = sorted(range(len(flats)), key=lambda i: (-min(flats[i][3], flats[i][4]), -max(flats[i][3], flats[i][4])))
+
+    def pack(dens):
+        x = y = shelf = 0
+        out = {}
+        for i in order:
+            w, h = flats[i][3], flats[i][4]
+            rot = h > w
+            pw, ph = (h, w) if rot else (w, h)
+            W_, H_ = int(math.ceil(pw * dens)) + 2 * pad, int(math.ceil(ph * dens)) + 2 * pad
+            if x + W_ > LM:
+                x, y, shelf = 0, y + shelf, 0
+            if y + H_ > LM:
+                return None
+            out[i] = (x, y, rot)
+            x += W_
+            shelf = max(shelf, H_)
+        return out
+
+    lo, hi = 0.1, 64.0
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        (lo, hi) = (mid, hi) if pack(mid) else (lo, mid)
+    dens = lo
+    at = pack(dens)
+    for i, (x, y, rot) in at.items():
+        lay, loops, uv, w, h = flats[i]
+        for li, (u, v) in zip(loops, uv):
+            if rot:
+                u, v = v, u
+            lay.data[li].uv = ((x + pad + u * dens) / LM, (y + pad + v * dens) / LM)
+    print("lightmap", round(dens, 2), "texels a foot,", len(flats), "patches of", sum(len(f[1]) for f in flats) // 4, "faces")
+    print("lightmap laid out", round(time.time() - t0, 1), "s")
+    img = bpy.data.images.new("light", LM, LM, alpha=False, float_buffer=True)
+    for m in {m for o in lm_objs for m in o.data.materials}:
+        n = m.node_tree.nodes.new("ShaderNodeTexImage")
+        n.image = img
+        m.node_tree.nodes.active = n
+    scene.cycles.samples = int(os.environ.get("LM_SAMPLES", "128"))
+    scene.render.bake.margin = 2
+    scene.render.bake.target = "IMAGE_TEXTURES"
+    t0 = time.time()
+    with bpy.context.temp_override(selected_objects=lm_objs, selected_editable_objects=lm_objs, active_object=lm_objs[0], object=lm_objs[0]):
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=2)
+    print("lightmap baked", round(time.time() - t0, 1), "s")
+    a = np.zeros(LM * LM * 4, dtype=np.float32)
+    img.pixels.foreach_get(a)
+    light = a.reshape(LM, LM, 4)[::-1, :, :3].copy()
+    t0 = time.time()
+    light = lm_denoise([o.data for o in lm_objs], light)
+    print("lightmap smoothed", round(time.time() - t0, 1), "s")
+    return light
+
+
 def export_bowl(path):
     import struct
 
@@ -1021,7 +1284,7 @@ def export_bowl(path):
 
     # A probe at each seat: a little card where a fan's chest is, facing the
     # floor - the light he sits in.
-    seats = [st for st in SEATS if st[1] <= Y1 + 0.5]
+    seats = EXPORT_SEATS
     pm = bpy.data.meshes.new("probes")
     pv, pf = [], []
     for x, y, z, fx, fy, kind in seats:
@@ -1047,14 +1310,14 @@ def export_bowl(path):
 
     objs = [o for o in scene.objects if o.type == "MESH"]
     for o in objs:
-        if o is not probe:
+        if o is not probe and o.name != "seatm":
             bm = bmesh.new()
             bm.from_mesh(o.data)
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.002)
             bm.to_mesh(o.data)
             bm.free()
     if FACE_FIX:
-        face_the_floor([o for o in objs if o is not probe])
+        face_the_floor([o for o in objs if o is not probe and o.name != "seatm"])
     for o in objs:
         # (On each face's corners: where a row's tread meets its riser the
         # two are lit differently.)
@@ -1078,6 +1341,9 @@ def export_bowl(path):
     with bpy.context.temp_override(selected_objects=objs, selected_editable_objects=objs, active_object=objs[0], object=objs[0]):
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
     print("baked", round(time.time() - t0, 1), "s")
+    # (The near side, seen from the floor only, keeps its corners' light.)
+    lm_objs = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS and not o.name.endswith(".near")] if LM else []
+    lm_light = bake_lightmap(lm_objs) if lm_objs else None
 
     def light_of(o):
         me = o.data
@@ -1105,16 +1371,25 @@ def export_bowl(path):
 
     # Each seat's light: its probe's four corners.
     pl = light_of(probe).reshape(-1, 4, 3).mean(axis=1)
+    # The modeled seat's light at each of its corners, over its probe's:
+    # the middle of all of the seats' (its corners as to_blender laid them,
+    # the other way round).
+    nF = len(SEAT_FACES)
+    sl = light_of(OBJ["seatm"]).reshape(len(seats), nF, 4, 3)[:, :, ::-1, :].mean(axis=3)
+    seat_shade = np.median(sl / np.maximum(pl.mean(axis=1), 1e-6)[:, None, None], axis=0)
+    print("seat shade", np.round(seat_shade, 2).tolist())
 
-    pos, uvs, lights, mats, opaque, clear = [], [], [], [], [], []
-    for o in objs:
+    pos, uvs, lms, lights, mats, opaque, clear = [], [], [], [], [], [], []
+    near_opaque = near_clear = 0
+    for o in sorted(objs, key=lambda o: o.name.endswith(".near")):
         if o is probe or o.name.split(".")[0] not in GAME_MATS:
             continue
         name = o.name.split(".")[0]
         mid = GAME_MATS.index(name)
         me = o.data
         lt = smooth(me, light_of(o))
-        uvl = me.uv_layers[0].data if me.uv_layers else None
+        uvl = me.uv_layers["uv"].data if "uv" in me.uv_layers else None
+        lml = me.uv_layers["lm"].data if o in lm_objs else None
         out = clear if name in SEE_THROUGH else opaque
         index = {}
         for poly in me.polygons:
@@ -1122,14 +1397,17 @@ def export_bowl(path):
             for li in poly.loop_indices:
                 vi = me.loops[li].vertex_index
                 uv = tuple(round(c, 5) for c in uvl[li].uv) if uvl else (0.0, 0.0)
+                # (None on the lightmap: past its far corner.)
+                luv = tuple(round(c, 6) for c in lml[li].uv) if lml else (2.0, 2.0)
                 c = tuple(float(v) for v in lt[li])
-                k = (vi, uv, tuple(round(v, 4) for v in c))
+                k = (vi, uv, luv, tuple(round(v, 4) for v in c))
                 if k not in index:
                     index[k] = len(pos)
                     co = me.vertices[vi].co
                     pos.append((co.x, -co.y, co.z))
                     # (Blender's v runs up the picture; the game's down it.)
                     uvs.append((uv[0], 1 - uv[1]))
+                    lms.append((luv[0], 1 - luv[1]) if lml else luv)
                     lights.append(c)
                     mats.append(mid)
                 ids.append(index[k])
@@ -1137,6 +1415,11 @@ def export_bowl(path):
             ids = list(reversed(ids))
             for k in range(1, len(ids) - 1):
                 out += [ids[0], ids[k], ids[k + 1]]
+            if o.name.endswith(".near"):
+                if out is clear:
+                    near_clear += 3 * (len(ids) - 2)
+                else:
+                    near_opaque += 3 * (len(ids) - 2)
     L_ALL = np.array(lights + [tuple(c) for c in pl], dtype=np.float64)
     lmax = float(os.environ.get("LMAX") or np.percentile(L_ALL.max(axis=1), 99.5) * 1.1) or 1.0
     enc = lambda c: [int(round(255 * math.sqrt(min(1.0, max(0.0, v / lmax))))) for v in c]
@@ -1144,16 +1427,22 @@ def export_bowl(path):
     wide = nv > 65535
     POS = 16.0
     with open(path, "wb") as f:
-        f.write(struct.pack("<4sIIIIIfffI", b"BOWL", 1, nv, len(opaque), len(clear), len(seats), 1 / POS, 1 / 65535, lmax, 4 if wide else 2))
+        f.write(struct.pack("<4sIIIIIfffI", b"BOWL", 2, nv, len(opaque), len(clear), len(seats), 1 / POS, 1 / 65535, lmax, 4 if wide else 2))
         # Where things are, for what the game lays on it (see bowlGl.ts
         # ANCHORS - in the same order).
         anchors = [X0, X1, Y0, Y1, RC, DB, SL1["zc"] + 0.4, SL1["zc"] + 3.8, SL2["zc"] + 0.4, SL2["zc"] + 3.8, ZU, UZ[-1], DTOP, ZROOF, CZ]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
+        # The near side's share, written last of each: of the opaque
+        # indices, the see-through, the seats.
+        f.write(struct.pack("<4I", 3, near_opaque, near_clear, NEAR_SEATS))
         f.write(np.array(pos, dtype=np.float64).__mul__(POS).round().astype("<i2").tobytes())
         if (nv * 6) % 4:
             f.write(b"\0\0")
         f.write((np.clip(np.array(uvs), 0, 1) * 65535).round().astype("<u2").tobytes())
         f.write(np.array([enc(c) + [m] for c, m in zip(lights, mats)], dtype=np.uint8).tobytes())
+        if True:
+            # (65535: on no patch of it.)
+            f.write(np.where(np.array(lms) > 1.5, 65535, np.minimum((np.clip(np.array(lms), 0, 1) * 65535).round(), 65534)).astype("<u2").tobytes())
         idx = np.array(opaque + clear, dtype="<u4" if wide else "<u2")
         f.write(idx.tobytes())
         if idx.nbytes % 4:
@@ -1163,6 +1452,32 @@ def export_bowl(path):
             sp.append((round(x * POS), round(y * POS), round(z * POS), round(math.atan2(fy, fx) / math.pi * 32767)))
         f.write(np.array(sp, dtype="<i2").tobytes())
         f.write(np.array([enc(c) + [KINDS[st[5]]] for c, st in zip(pl, seats)], dtype=np.uint8).tobytes())
+        if True:
+            # The seat: its corners (f32 each, feet), their light over the
+            # probe's (u8, 255 for twice it) padded to 4, its triangles.
+            sp_ = np.array([c for pts in SEAT_FACES for c in pts], dtype="<f4")
+            si = [k for j in range(nF) for k in (4 * j, 4 * j + 1, 4 * j + 2, 4 * j, 4 * j + 2, 4 * j + 3)]
+            f.write(struct.pack("<II", len(sp_), len(si)))
+            f.write(sp_.tobytes())
+            sh = np.clip(np.round(seat_shade.ravel() / 2 * 255), 0, 255).astype(np.uint8)
+            f.write(sh.tobytes() + b"\0" * ((4 - len(sh) % 4) % 4))
+            f.write(np.array(si, dtype="<u2").tobytes() + b"\0" * (2 * (len(si) % 2)))
+    if lm_objs:
+        light_path = path[: -len(".bin")] + "-light.png"
+        png(light_path, np.clip(np.round(255 * np.sqrt(np.clip(lm_light / lmax, 0, 1))), 0, 255).astype(np.uint8))
+        print("wrote", light_path, os.path.getsize(light_path), "bytes")
+        # (What the game loads: the same as a WebP, a ninth the size - off
+        # by a level or so of the 255, no more than that on the whole.)
+        webp_path = light_path[: -len(".png")] + ".webp"
+        img = bpy.data.images.load(light_path)
+        img.colorspace_settings.name = "Non-Color"
+        sc = bpy.context.scene
+        st = sc.render.image_settings
+        st.file_format, st.color_mode, st.quality = "WEBP", "RGB", 90
+        vs = sc.view_settings
+        vs.view_transform, vs.look, vs.exposure, vs.gamma = "Standard", "None", 0.0, 1.0
+        img.save_render(webp_path, scene=sc)
+        print("wrote", webp_path, os.path.getsize(webp_path), "bytes")
     print("wrote", path, "verts", nv, "tris", (len(opaque) + len(clear)) // 3, "seats", len(seats), "lmax", round(lmax, 3), "bytes", os.path.getsize(path))
 
 
