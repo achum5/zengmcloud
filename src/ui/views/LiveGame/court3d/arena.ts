@@ -7,6 +7,7 @@ import type { Painter } from "./painter.ts";
 import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";
 import { anchorOf, drawModel, type ModelPlace } from "./arenaModel.ts";
 import { STANCHION } from "./stanchionModel.ts";
+import type { BoardPic } from "./jumbotron.ts";
 import { BALL_R } from "./evaluate.ts";
 import { shade } from "./figure.ts";
 import {
@@ -2884,6 +2885,36 @@ export const paintClockDigits = (
 		CLOCK_RED,
 	);
 };
+// The clocks on the backs of the stanchions (see gpu/scoreboard.ts): what
+// their faces show - the round one's clocks as the board's, on black (its
+// rim built round it); the little panel under it unlit.
+export const stanchionClockPicture = (
+	name: string,
+	game: string,
+	shot: string,
+): BoardPic =>
+	name === "clockPanel"
+		? {
+				key: "panel",
+				paint: (ctx, w, h) => {
+					ctx.drawImage(paintClockPanel(), 0, 0, w, h);
+				},
+			}
+		: {
+				key: `face|${game}|${shot}`,
+				paint: (ctx, w, h) => {
+					ctx.save();
+					ctx.scale(w / CLOCK_PX, h / CLOCK_PX);
+					const m = CLOCK_PX / 2;
+					const g = ctx.createRadialGradient(m, m * 0.8, 4, m, m, m);
+					g.addColorStop(0, "#15161b");
+					g.addColorStop(1, "#060608");
+					ctx.fillStyle = g;
+					ctx.fillRect(0, 0, CLOCK_PX, CLOCK_PX);
+					paintClockDigits(ctx, game, shot);
+					ctx.restore();
+				},
+			};
 // (Onto the graphics card instead, its face as it is - see gpu/pen.ts.)
 export type ClockTaker = {
 	clockFace: (

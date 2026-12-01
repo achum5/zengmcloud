@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { cleanPlayerGear, type PlayerGear } from "./playerGear.ts";
+import { cleanPlayerGear, type Hand, type PlayerGear } from "./playerGear.ts";
 
 // REAL GEAR, FROM REAL TEAM INFO: what the real players wore, season by
 // season, as a Real Team Info file lists it beside its teams, as "gear" - by
@@ -15,7 +15,7 @@ import { cleanPlayerGear, type PlayerGear } from "./playerGear.ts";
 //   "gear": {
 //     "players": {
 //       "<srID>": {
-//         "2001": { "sleeve": { "arm": "shoot", "length": "full", "color": "white" } },
+//         "2001": { "sleeve": { "arm": "shoot", "length": "full", "color": "white" }, "hand": "L" },
 //         "2011": {}
 //       }
 //     }
@@ -80,7 +80,9 @@ export const realGearOf = (
 	srID === undefined ? undefined : gear.players[srID];
 
 // What he wore in `season`: the latest listed from that season or before
-// (undefined: nothing yet, or his own gear again).
+// (undefined: nothing yet, or his own gear again). His hand ("hand": "L")
+// is his whatever the season: said in any entry, it holds in all of them,
+// before the first too (the last entry that says one, if they differ).
 export const realGearFor = (
 	seasons: Record<string, PlayerGear> | undefined,
 	season: number,
@@ -89,13 +91,20 @@ export const realGearFor = (
 		return undefined;
 	}
 	let best: number | undefined;
-	for (const key of Object.keys(seasons)) {
+	let hand: Hand | undefined;
+	let handAt = -Infinity;
+	for (const [key, entry] of Object.entries(seasons)) {
 		const s = Number(key);
 		if (s <= season && (best === undefined || s > best)) {
 			best = s;
 		}
+		const h = cleanPlayerGear(entry)?.hand;
+		if (h !== undefined && s > handAt) {
+			hand = h;
+			handAt = s;
+		}
 	}
-	return best === undefined
-		? undefined
-		: cleanPlayerGear(seasons[String(best)]);
+	const gear =
+		best === undefined ? undefined : cleanPlayerGear(seasons[String(best)]);
+	return hand === undefined ? gear : { ...gear, hand };
 };

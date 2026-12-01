@@ -21,7 +21,24 @@ export type Likeness = {
 	hgt?: number;
 	weight?: number;
 };
-export type Kid = Likeness & { race?: Race };
+// One of his family who is in the game himself - his father, a brother, who
+// played here or plays here - and alive: at his table as himself (see
+// draftStage.ts kinAt), his own face, his own size, as old as he is that
+// night.
+export type RealKin = {
+	who: "dad" | "brother";
+	pid: number;
+	face: FaceConfig;
+	hgt: number;
+	weight: number;
+	age: number;
+};
+export type Kid = Likeness & {
+	race?: Race;
+	real?: RealKin[];
+	// His father is known, and has died: nobody at his table in his place.
+	noDad?: true;
+};
 
 export type Relation =
 	| "mom"
@@ -384,6 +401,68 @@ export const kinFace = (
 	face.glasses = {
 		id: rng() < [0.04, 0.12, 0.3][years]! ? "glasses2-black" : "none",
 	};
+	return face;
+};
+
+// One of them who is in the game himself, as he is that night: his own face,
+// nothing on his head he played in - and the years since he played on it (a
+// face in the game is done aging the day he retires): gray coming into his
+// hair past forty, the lines of it, a little heavier.
+const OLD = { from: 40, gray: 30, lined: 44, brow: 55 };
+export const realFace = (r: RealKin): FaceConfig => {
+	const face: FaceConfig = structuredClone(r.face);
+	face.accessories = { ...face.accessories, id: "none" };
+	if (r.age < OLD.from) {
+		return face;
+	}
+	const rng = makeCourtRng(`draft|kin|real|${r.pid}`);
+	const gray = clamp(
+		(r.age - OLD.from + 2) / OLD.gray + (rng() - 0.5) * 0.3,
+		0,
+		1,
+	);
+	face.hair = { ...face.hair, color: toward(face.hair.color, GRAY, gray) };
+	const eye = pickOf(rng, [
+		"line1",
+		"line2",
+		"line3",
+		"line4",
+		"line5",
+		"line6",
+	]);
+	const smile = pickOf(rng, ["line1", "line2", "line3", "line4"]);
+	const brow = pickOf(rng, [
+		"forehead1",
+		"forehead2",
+		"forehead3",
+		"forehead4",
+	]);
+	if (r.age >= OLD.lined) {
+		if (!face.eyeLine?.id || face.eyeLine.id === "none") {
+			face.eyeLine = { id: eye };
+		}
+		const deep = round2(Math.min(2.2, 1.1 + (r.age - OLD.lined) / 25));
+		face.smileLine = {
+			id:
+				face.smileLine?.id && face.smileLine.id !== "none"
+					? face.smileLine.id
+					: smile,
+			size: Math.max(face.smileLine?.size ?? 0, deep),
+		};
+	}
+	if (
+		r.age >= OLD.brow &&
+		(!face.miscLine?.id || face.miscLine.id === "none")
+	) {
+		face.miscLine = { id: brow };
+	}
+	face.fatness = round2(
+		clamp(
+			(face.fatness ?? 0.2) + Math.min(0.2, (r.age - OLD.from) / 100),
+			0,
+			1,
+		),
+	);
 	return face;
 };
 

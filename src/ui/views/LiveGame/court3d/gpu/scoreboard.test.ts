@@ -1,15 +1,17 @@
 import { assert, describe, test } from "vitest";
+import { stanchionClockPicture } from "../arena.ts";
 import { arenaSpecFor } from "../arenaSpec.ts";
 import {
 	BOARD_MATERIALS,
 	BOARD_STYLES,
 	type BoardData,
+	type BoardFile,
 	type BoardStyle,
 	parseBoard,
 } from "./scoreboard.ts";
 
 // A board as scoreboard.py exports it.
-const load = async (style: BoardStyle): Promise<BoardData> => {
+const load = async (style: BoardFile): Promise<BoardData> => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
 	const buf: Uint8Array = fs.readFileSync(
 		`public/img/arena/board-${style}.bin`,
@@ -139,5 +141,64 @@ describe("the boards over center court built in Blender", () => {
 			);
 		}
 		assert.strictEqual(seen.size, BOARD_STYLES.length);
+	});
+});
+
+describe("the clocks on the backs of the stanchions", () => {
+	test("read as the card draws them, their faces in their pictures", async () => {
+		const b = await load("clocks");
+		assert.strictEqual(b.style, "clocks");
+		assert.strictEqual(b.count % 3, 0);
+		for (const i of b.index) {
+			assert.isBelow(i, b.points);
+		}
+		assert.sameMembers(Object.keys(b.regions), ["clockFace", "clockPanel"]);
+		const [w, h] = b.atlas;
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		let screens = 0;
+		for (let k = 0; k < b.points; k++) {
+			assert.isBelow(b.mat[k * 4]!, BOARD_MATERIALS.length);
+			if (b.mat[k * 4] !== screen) {
+				continue;
+			}
+			screens += 1;
+			const x = (b.uv[k * 2]! / 65535) * w;
+			const y = (b.uv[k * 2 + 1]! / 65535) * h;
+			assert.isTrue(
+				Object.values(b.regions).some(
+					(r) =>
+						x >= r.x - 0.01 &&
+						x <= r.x + r.w + 0.01 &&
+						y >= r.y - 0.01 &&
+						y <= r.y + r.h + 0.01,
+				),
+			);
+		}
+		assert.isAbove(screens, 0);
+	});
+
+	test("their faces painted again only when the clocks change", () => {
+		const face = (game: string, shot: string) =>
+			stanchionClockPicture("clockFace", game, shot).key;
+		assert.strictEqual(face("11:50", "15"), face("11:50", "15"));
+		assert.notStrictEqual(face("11:50", "15"), face("11:50", "14"));
+		assert.notStrictEqual(face("11:50", "15"), face("11:49", "15"));
+		assert.strictEqual(
+			stanchionClockPicture("clockPanel", "11:50", "15").key,
+			stanchionClockPicture("clockPanel", "0:42", "3").key,
+		);
+	});
+
+	test("one over each stanchion's post, behind each baseline", async () => {
+		const b = await load("clocks");
+		const [x0, y0, z0, x1, y1, z1] = b.box;
+		// (As props.py's post: 9 to 7.95 ft behind the baseline, its top at
+		// 10.7 ft.)
+		assert.approximately(x0, -8.7 - 1.3, 0.05);
+		assert.approximately(x1, 94 + 8.7 + 1.3, 0.05);
+		assert.isBelow(y0, 25);
+		assert.isAbove(y1, 25);
+		assert.approximately(z0, 10.62, 0.05);
+		assert.isAbove(z1, 15);
 	});
 });

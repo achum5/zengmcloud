@@ -1,4 +1,9 @@
-import { type BoardScreen, drawGlints, FLOOR_EDGE } from "../arena.ts";
+import {
+	type BoardScreen,
+	drawGlints,
+	FLOOR_EDGE,
+	stanchionClockPicture,
+} from "../arena.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
 import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
@@ -566,6 +571,9 @@ const floorPic = (
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 };
 
+// (Whose pictures the stanchions' clocks show: always the same.)
+const STANCHION_CLOCKS = {};
+
 // The court's picture onto the card (again, if it is a new one).
 const courtPic = (sc: Scene, pic: HTMLCanvasElement) => {
 	const { gl } = sc;
@@ -856,6 +864,20 @@ export const prepGpu = (
 		boardPaint(gl, board, {
 			pic: (name, ft) => boardPicture(jb, name, ft, screen, alt, live, ribbon),
 			owner: jb,
+		});
+	}
+	// And the clocks on the backs of the stanchions (with the baskets: not
+	// under test without them).
+	const clocks =
+		shown && penned && !f.venue && cut !== "props"
+			? boardReady(gl, "clocks")
+			: undefined;
+	if (clocks && boardInSight(m, clocks)) {
+		const game = f.clock ?? "";
+		const shot = f.shotClock;
+		boardPaint(gl, clocks, {
+			pic: (name) => stanchionClockPicture(name, game, shot),
+			owner: STANCHION_CLOCKS,
 		});
 	}
 	sheetBegin(sheet);
@@ -1175,6 +1197,13 @@ export const prepGpu = (
 				menUnknown(sc.men, true);
 			}
 			lap("board");
+		}
+		if (clocks && boardInSight(m, clocks)) {
+			boardDraw(gl, clocks, m, cam);
+			if (sc.men) {
+				menUnknown(sc.men, true);
+			}
+			lap("clocks");
 		}
 		// The baskets built in Blender (see props.ts), solid: over the men's
 		// reflections and shadows on the floor, which run on in under them; in

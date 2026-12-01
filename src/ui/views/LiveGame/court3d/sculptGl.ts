@@ -264,7 +264,8 @@ const names = [
 	// wristband starts (R, L: WRIST_FROM)
 	"LIMBS",
 	// The color of his tape (0xRRGGBB and 1 more, 0 white); what is on each
-	// knee (R, L: see sculpt.ts kneeStyleOf); -
+	// knee (R, L: see sculpt.ts kneeStyleOf); the color of the T-shirt under
+	// his jersey (0xRRGGBB and 1 more, 0 none: see meshBody.ts GARB)
 	"MORE",
 ] as const;
 type Name = (typeof names)[number];
@@ -2162,14 +2163,15 @@ export const paintParams = (
 		pal.wristFrom[0],
 		pal.wristFrom[1],
 	);
+	// (1 more: 0 is none.)
+	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
 	set(
 		U.MORE,
 		pal.tapeColor === TAPE_RGB ? 0 : hex(pal.tapeColor) + 1,
 		pal.kneeStyle[0],
 		pal.kneeStyle[1],
+		worn(pal.tee),
 	);
-	// (1 more: 0 is none.)
-	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
 	for (const s of [0, 1] as const) {
 		set(
 			s === 0 ? U.GEAR_R : U.GEAR_L,

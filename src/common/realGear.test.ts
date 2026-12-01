@@ -26,12 +26,34 @@ describe("realGear", () => {
 		assert.isUndefined(realGearOf(gear, undefined));
 	});
 
+	test("his hand holds whatever the season", () => {
+		const gear = realGearSchema.parse({
+			players: {
+				lefty01: { "1995": {}, "2001": { sleeve, hand: "L" }, "2011": {} },
+			},
+		});
+		const his = realGearOf(gear, "lefty01");
+		// Before the first entry, after the last, in an empty one.
+		assert.deepEqual(realGearFor(his, 1990), { hand: "L" });
+		assert.deepEqual(realGearFor(his, 1997), { hand: "L" });
+		assert.deepEqual(realGearFor(his, 2005), { sleeve, hand: "L" });
+		assert.deepEqual(realGearFor(his, 2015), { hand: "L" });
+		// Said twice, the last says it.
+		const twice = realGearSchema.parse({
+			players: { a: { "2001": { hand: "R" }, "2005": { hand: "L" } } },
+		});
+		assert.deepEqual(realGearFor(realGearOf(twice, "a"), 2002), {
+			hand: "L",
+		});
+	});
+
 	test("a mistake in the file is said", () => {
 		for (const players of [
 			{ a: { "01": {} } },
 			{ a: { "2001": "sleeve" } },
 			{ a: { "2001": { cape: { color: "black" } } } },
 			{ a: { "2001": { sleeve: { arm: "left" } } } },
+			{ a: { "2001": { hand: "left" } } },
 		]) {
 			assert.isFalse(realGearSchema.safeParse({ players }).success);
 		}

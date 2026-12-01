@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CardSubject } from "../../common/cardTemplate.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
@@ -41,6 +41,90 @@ export const cardCaption = (card: CardNoLook) =>
 		.filter(Boolean)
 		.join(" · ");
 
+// The big card leans toward the pointer, or a finger dragged across it, and
+// sways a little when left alone. Its foil and gloss follow the lean (see
+// TradingCardFace's `live`), through properties set here every frame.
+const useCardTilt = () => {
+	const ref = useRef<HTMLDivElement>(null);
+	// A drag across the card is not a tap to turn it over.
+	const dragged = useRef(false);
+	useEffect(() => {
+		const el = ref.current;
+		if (!el) {
+			return;
+		}
+		const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		let held: { x: number; y: number } | undefined;
+		let down: { x: number; y: number } | undefined;
+		let x = 0;
+		let y = 0;
+		let last = performance.now();
+		const start = last;
+		let frame = requestAnimationFrame(function step(now) {
+			const t = (now - start) / 1000;
+			const toX = held ? held.x : still ? 0 : Math.sin(t * 0.9) * 0.55;
+			const toY = held ? held.y : still ? 0 : Math.sin(t * 0.6 + 1) * 0.3;
+			const k = 1 - Math.exp(-(now - last) / 110);
+			last = now;
+			x += (toX - x) * k;
+			y += (toY - y) * k;
+			const lean = Math.max(-1, Math.min(1, x * 1.3));
+			el.style.setProperty("--card-tilt-x", x.toFixed(3));
+			el.style.setProperty("--card-tilt-y", y.toFixed(3));
+			el.style.setProperty("--card-foil-l", Math.max(0, -lean).toFixed(3));
+			el.style.setProperty("--card-foil-c", (1 - Math.abs(lean)).toFixed(3));
+			el.style.setProperty("--card-foil-r", Math.max(0, lean).toFixed(3));
+			frame = requestAnimationFrame(step);
+		});
+		const onMove = (event: PointerEvent) => {
+			const box = el.getBoundingClientRect();
+			held = {
+				x: Math.max(
+					-1,
+					Math.min(1, ((event.clientX - box.left) / box.width) * 2 - 1),
+				),
+				y: Math.max(
+					-1,
+					Math.min(1, ((event.clientY - box.top) / box.height) * 2 - 1),
+				),
+			};
+			if (
+				down &&
+				Math.hypot(event.clientX - down.x, event.clientY - down.y) > 10
+			) {
+				dragged.current = true;
+			}
+		};
+		const onDown = (event: PointerEvent) => {
+			down = { x: event.clientX, y: event.clientY };
+			dragged.current = false;
+		};
+		const onUp = (event: PointerEvent) => {
+			down = undefined;
+			if (event.pointerType !== "mouse") {
+				held = undefined;
+			}
+		};
+		const onLeave = () => {
+			held = undefined;
+		};
+		el.addEventListener("pointermove", onMove);
+		el.addEventListener("pointerdown", onDown);
+		el.addEventListener("pointerup", onUp);
+		el.addEventListener("pointercancel", onLeave);
+		el.addEventListener("pointerleave", onLeave);
+		return () => {
+			cancelAnimationFrame(frame);
+			el.removeEventListener("pointermove", onMove);
+			el.removeEventListener("pointerdown", onDown);
+			el.removeEventListener("pointerup", onUp);
+			el.removeEventListener("pointercancel", onLeave);
+			el.removeEventListener("pointerleave", onLeave);
+		};
+	}, []);
+	return { ref, dragged };
+};
+
 export const CardViewer = ({
 	card,
 	caption,
@@ -53,6 +137,7 @@ export const CardViewer = ({
 	const subject = useCardSubject(card);
 	const [flipped, setFlipped] = useState(false);
 	const template = useCardTemplate(card.season, card.pid);
+	const tilt = useCardTilt();
 
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -84,30 +169,37 @@ export const CardViewer = ({
 			<div className="d-flex flex-column align-items-center">
 				{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- As above */}
 				<div
+					ref={tilt.ref}
 					className="trading-card-flipper"
 					style={{ width, height: (width * template.height) / template.width }}
 					onClick={(event) => {
 						event.stopPropagation();
-						setFlipped((prev) => !prev);
+						if (!tilt.dragged.current) {
+							setFlipped((prev) => !prev);
+						}
 					}}
 				>
-					<div
-						className={`trading-card-flipper-inner${flipped ? " flipped" : ""}`}
-					>
-						<div className="trading-card-side">
-							<TradingCardFace
-								template={template}
-								subject={subject}
-								width={width}
-							/>
-						</div>
-						<div className="trading-card-side trading-card-side-back">
-							<TradingCardFace
-								template={template}
-								subject={subject}
-								side="back"
-								width={width}
-							/>
+					<div className="trading-card-tilt">
+						<div
+							className={`trading-card-flipper-inner${flipped ? " flipped" : ""}`}
+						>
+							<div className="trading-card-side">
+								<TradingCardFace
+									template={template}
+									subject={subject}
+									width={width}
+									live
+								/>
+							</div>
+							<div className="trading-card-side trading-card-side-back">
+								<TradingCardFace
+									template={template}
+									subject={subject}
+									side="back"
+									width={width}
+									live
+								/>
+							</div>
 						</div>
 					</div>
 				</div>

@@ -182,7 +182,7 @@ import {
 import { stagingBeat } from "./stagingTick.ts";
 import { trimBefore, type CourtPart, type Staged } from "./parts.ts";
 import { withFloor } from "./floor/inGame.ts";
-import { isLefty } from "./lefty.ts";
+import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
 
 // How far a point is from the segment a-b (feet).
@@ -237,6 +237,9 @@ export type CourtPlayer = {
 	out?: boolean;
 	// His ratings, where they are known (see ratings.ts).
 	ratings?: CourtRatings;
+	// The hand he shoots and dribbles with, where it is picked or the real
+	// man's is known (see lefty.ts withHands).
+	hand?: "L" | "R";
 };
 
 export type Move = {
@@ -32924,7 +32927,9 @@ export type CourtInput = {
 
 // (Staged to the bit the same on every device - see sameMath.)
 export const compileCourt = (input: CourtInput): CourtTimeline =>
-	sameEverywhere(() => plainly(() => compileHere(input)));
+	sameEverywhere(() =>
+		plainly(() => withHands(input.players, () => compileHere(input))),
+	);
 // ONE PART OF THE GAME (see parts.ts): the lines up to its start gone
 // through as for the whole game, what they put down cut back to where things
 // stand as it starts, and only its own staged on from there.
@@ -32933,7 +32938,11 @@ export const compileCourtPart = (
 	part: CourtPart,
 	last: boolean,
 ): Staged =>
-	sameEverywhere(() => plainly(() => compileHere(input, part, last)));
+	sameEverywhere(() =>
+		plainly(() =>
+			withHands(input.players, () => compileHere(input, part, last)),
+		),
+	);
 // What the staging worker is asked for: the whole game, or a part of it.
 export type StageInput = CourtInput & { part?: CourtPart; last?: boolean };
 export const compileStaged = ({ part, last, ...input }: StageInput): Staged =>

@@ -12,6 +12,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 878,
+		date: "2026-12-01",
+		text: "3D game: each basket's stanchion now has a round clock standing on its back, the game clock over the shot clock, facing both sidelines like the real ones. It runs live with the game, the same as the clock on top of the backboard.",
+	},
+	{
+		n: 877,
+		date: "2026-12-01",
+		text: "3D games stay sharp: going to another app or locking your phone during a game no longer made the picture coarser, for that game and for days of games after.",
+	},
+	{
+		n: 876,
+		date: "2026-12-01",
+		text: "3D games: a player turning to slide sideways, or coming out of a slide, now takes that first step the way he is going by the time his foot lands, so his feet cross under him less often and his knees stay over his toes.",
+	},
+	{
+		n: 875,
+		date: "2026-12-01",
+		text: "3D games: players whose gear has a T-shirt under the jersey now wear one, made as real cloth in Blender, with its round collar showing in the jersey's neck and its short sleeves over the shoulders. It shows in the Customize Player preview too.",
+	},
+	{
+		n: 874,
+		date: "2026-12-01",
+		text: "Trading cards now look like real ones. Their card stock, wood, gold and chrome, the gloss on them and every shiny version's foil are rendered in Blender, and each version has its own foil pattern. Open a card and it leans toward your pointer or your finger, and the foil shifts as it moves.",
+	},
+	{
+		n: 873,
+		date: "2026-12-01",
+		text: "Customize Player has a Shooting hand pick (Auto, Right or Left). A left-hander shoots, dribbles and finishes with his left in the 3D game, and a sleeve on his shooting arm goes on his left arm. Auto keeps about one player in ten a lefty, the same players every game. Reset to auto and Copy from leave his hand alone.",
+	},
+	{
+		n: 872,
+		date: "2026-12-01",
+		text: "3D games: players have real hands now, with fingers, knuckles and nails, in place of the old mitten hands. Their fingers wrap the ball when they hold it, spread on it as they shoot and dribble, and make a fist or point when they celebrate. Photographers keep a finger on the shutter, interviewers grip the mic, and finger tape from a player's gear shows on his fingers.",
+	},
+	{
+		n: 871,
+		date: "2026-12-01",
+		text: "Draft night: if a prospect's father or brothers played in the league, or still do, and are alive, they are at his table as themselves, with their own faces and size (an older father gray and lined). They take the place of the made-up father and brother, and he hugs them when his name is read. A father who has died is not replaced by anyone. The same goes for the room on the Draft page while a team is on the clock.",
+	},
+	{
 		n: 870,
 		date: "2026-12-01",
 		text: "3D game: players' shoes are now real 3D models, with crossed laces, eyelets, a padded collar, a cupsole with tread and a plain stripe down each side. Low-tops, mids and high-tops each have their own shape, and the old canvas high-tops have a thin flat sole, a rubber toe cap and the stripe around the sole. Real shoe pictures fit whichever cut he wears. Referees' and coaches' trousers rest on the new shoes.",

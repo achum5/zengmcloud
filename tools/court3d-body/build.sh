@@ -4,9 +4,9 @@
 # same shoe cut low, cut high and made the old canvas way, as offsets from
 # it), his uniform - jersey and shorts, hung as cloth - and the shade of his
 # creases; then the officials' and the coaches' clothes on him, a file of
-# their own (see
+# their own, and his hands, made to go over the end of his forearm (see
 # classic.py, weights.py, bake.py, shoe.py, shoes.py, clothes.py,
-# garments.py, shade.py, staff.py, staffwear.py):
+# garments.py, shade.py, staff.py, staffwear.py, hand.py):
 #
 #   sh tools/court3d-body/build.sh [work_dir]
 set -e
@@ -26,3 +26,5 @@ python3 "$HERE/garments.py" "$WORK/out/clothes.npz" src/ui/views/LiveGame/court3
 python3 "$HERE/shade.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 blender -b --factory-startup --python "$HERE/staff.py" -- src/ui/views/LiveGame/court3d/bodyMesh.data.ts "$WORK/out"
 blender -b --factory-startup --python "$HERE/staffwear.py" -- "$WORK/out/staff.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts src/ui/views/LiveGame/court3d/staffMesh.data.ts
+python3 "$HERE/hand.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
+npx oxfmt src/ui/views/LiveGame/court3d/handMesh.data.ts src/ui/views/LiveGame/court3d/handMesh.meta.ts
