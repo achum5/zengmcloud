@@ -125,7 +125,7 @@ const MoreLinksShown = (
 				name: "Head-to-Head",
 			},
 			{
-				url: ["schedule", team],
+				url: ["schedule", team, season],
 				name: "Schedule",
 			},
 			{

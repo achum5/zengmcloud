@@ -14851,8 +14851,12 @@ const reachFeet = (
 		l.tip = mix(was.tip, tip);
 		// (A foot swinging by low, its toes hanging no lower than they sit
 		// with it flat on the floor - turned up about his ankle, not dug down
-		// through the floor.)
-		const floor = Math.max(b.ankleR, b.ankleH * 0.45);
+		// through the floor. Up in his jump, over the floor itself, that far
+		// below him (its lift): his toes let hang as he goes up off it, not
+		// held up level with his heels all the way up till his feet are all
+		// his jump's, then dropped in a frame.)
+		const floor =
+			Math.max(b.ankleR, b.ankleH * 0.45) + (p.air ? Math.min(0, p.lift) : 0);
 		const t = l.tip;
 		if (!p.down && t.u < floor && E.u > floor) {
 			const vf = t.f - E.f;
@@ -16855,8 +16859,11 @@ const DRIBBLE_LOW = { f: 0.82, s: 1.18, u: 0.12 };
 const DRIBBLE_TOP_AHEAD = { f: 1.3, s: 0.88, u: 1.32 };
 const DRIBBLE_LOW_AHEAD = { f: 1.72, s: 0.96, u: 0.3 };
 // With room to dribble in (see open in posed), the top of the bounce that
-// much higher (feet): up round his waist with nobody near him.
-const DRIBBLE_OPEN_UP = 0.75;
+// much higher (feet): up round his waist with nobody near him. (NBA
+// tracking, 17 games: the ball's top 3.3 ft with a man within 3 ft, 3.4 at
+// 3 to 6, 3.9 at 6 to 10, 4.2 further - ours 3.4, 3.4, 3.9, 4.1; at 0.75
+// it was 4.05 and 4.5 with room.)
+const DRIBBLE_OPEN_UP = 0.4;
 // The top of a fine handler's bounce, that much lower (feet) - and a poor
 // one's that much higher (see dribbleArm).
 const DRIBBLE_LOWER = 0.2;

@@ -4123,17 +4123,19 @@ const doingNow = (
 			: has?.style === "dribble"
 				? bounceOf(tl, bi, t)
 				: undefined;
-	const front =
-		has?.style === "dribble"
-			? frontAt(tl, tr, t, here)
-			: { tight: 0, ready: 0, open: 0 };
+	// (Through a crossover as through the dribble either side of it: his
+	// hands as high, his stance the same - not dropped a foot for it and
+	// thrown back up into the next bounce in a frame.)
+	const bouncing = has?.style === "dribble" || has?.style === "cross";
+	const front = bouncing
+		? frontAt(tl, tr, t, here)
+		: { tight: 0, ready: 0, open: 0 };
 	const tight = front.tight;
 	// (The new sim's men only: today's 3D as it was.)
 	const ready = tl.gaits?.has(pid) ? front.ready : 0;
-	const low = has?.style === "dribble" ? tl.dribbleLow?.get(tr.pid) : undefined;
+	const low = bouncing ? tl.dribbleLow?.get(tr.pid) : undefined;
 	// (Not easy about it, working his man.)
-	const easy =
-		has?.style === "dribble" ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
+	const easy = bouncing ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
 	// Since it came into his hands - or went out of them.
 	let grip: number | undefined;
 	if (has?.style === "hold") {
@@ -4190,7 +4192,7 @@ const doingNow = (
 		...(ready > 0 ? { ready } : {}),
 		...(front.open > 0 ? { open: front.open } : {}),
 		...(easy > 0 ? { calm: easy } : {}),
-		...(has?.style === "dribble" ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
+		...(bouncing ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
 		...(low ? { low } : {}),
 		...(stride ? { stride } : {}),
 		...(down > 0 ? { down } : {}),
@@ -6099,6 +6101,10 @@ const STANCE_FEET = new Set<AnimName>([
 // reaching back as he pushes off.
 const ROLL_MS = 320;
 const ROLL_SHARE = 0.5;
+// (Up off it with no step after - his stretch ends: a shot, say, off a
+// walk - it settles back down flat over so long, ms: not dropped off its
+// toes in a frame, his knee thrown straight.)
+const ROLL_SETTLE_MS = 160;
 const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 	const own = tl.gaits?.get(tr.pid);
 	if (!own || tr.moves.length === 0) {
@@ -6341,7 +6347,15 @@ const footOn = (
 	}
 	const n = mine[i + 1];
 	if (!n) {
-		return { x: s.x, y: s.y, lift: 0, yaw: s.yaw, roll: 0, w: 1, down: true };
+		return {
+			x: s.x,
+			y: s.y,
+			lift: 0,
+			yaw: s.yaw,
+			roll: 1 - smooth01((t - s.t1) / ROLL_SETTLE_MS),
+			w: 1,
+			down: true,
+		};
 	}
 	// Through the air from one spot to the next: coming up off the one and
 	// down onto the other, over the floor; between, swung through with him,

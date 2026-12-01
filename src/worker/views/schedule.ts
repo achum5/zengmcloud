@@ -37,7 +37,7 @@ import {
 import { pregameLineupSynergyFromPlayers } from "../core/GameSim.basketball/synergy.ts";
 import { defineView, keepType, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { validateTeam } from "../util/processInputs.ts";
+import { validateSeason, validateTeam } from "../util/processInputs.ts";
 import {
 	isAllStarGame,
 	isOffDay,
@@ -57,7 +57,9 @@ import {
 
 const processInputs = (params: RouteParams<"schedule">) => {
 	const tid = validateTeam(params.team);
-	return { tid };
+	// A past season: its finished games, from the box scores still saved.
+	const season = validateSeason(params.season);
+	return { season, tid };
 };
 
 export const getUpcoming = async ({
@@ -729,11 +731,41 @@ export const getTopPlayers = async <T extends any[]>(
 	}
 };
 
+// (A game still being played live is one of these too.)
+type UpcomingRow = Awaited<ReturnType<typeof getUpcoming>>[number] & {
+	live?: true;
+};
+
 const updateUpcoming = async ({
 	inputs,
 	updateEvents,
 	prevInputs,
 }: ViewArgs<typeof processInputs>) => {
+	// A past season: nothing to come, only its calendar.
+	if (inputs.season !== g.get("season")) {
+		if (
+			updateEvents.has("firstRun") ||
+			inputs.tid !== prevInputs?.tid ||
+			inputs.season !== prevInputs?.season
+		) {
+			return {
+				calendar: await getCalendarIfDated(inputs.season, inputs.tid),
+				canLiveSimFirstGame: false,
+				elam: g.get("elam"),
+				elamASG: g.get("elamASG"),
+				season: inputs.season,
+				tid: inputs.tid,
+				ties: season.hasTies("current"),
+				topPlayers: {
+					type: "byTid" as const,
+					playersByTid: {} as Record<number, [any, any]>,
+				},
+				upcoming: [] as UpcomingRow[],
+			};
+		}
+		return;
+	}
+
 	if (
 		updateEvents.has("firstRun") ||
 		updateEvents.has("gameAttributes") ||
@@ -742,7 +774,8 @@ const updateUpcoming = async ({
 		// each game changed.
 		updateEvents.has("newPhase") ||
 		updateEvents.has("liveGames") ||
-		inputs.tid !== prevInputs?.tid
+		inputs.tid !== prevInputs?.tid ||
+		inputs.season !== prevInputs?.season
 	) {
 		// A game of theirs still being played live reads as in progress, first;
 		// in the playoffs nothing its tip-off worked out is there yet (see
@@ -761,10 +794,7 @@ const updateUpcoming = async ({
 			)
 			.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid)
 			.map(liveScheduleRow);
-		const upcoming: ((typeof scheduled)[number] & { live?: true })[] = [
-			...live,
-			...scheduled,
-		];
+		const upcoming: UpcomingRow[] = [...live, ...scheduled];
 
 		let canLiveSimFirstGame = false;
 		const upcoming0 = scheduled[0];
@@ -782,6 +812,7 @@ const updateUpcoming = async ({
 			canLiveSimFirstGame,
 			elam: g.get("elam"),
 			elamASG: g.get("elamASG"),
+			season: inputs.season,
 			tid: inputs.tid,
 			ties: season.hasTies("current"),
 			topPlayers,
@@ -801,6 +832,56 @@ const updateCompleted = async ({
 	prevInputs,
 	prevOutput,
 }: ViewArgs<typeof processInputs, typeof keepPrevOutput>) => {
+	// A past season's games, each team as it was branded that season (or
+	// ScoreBox shows today's names and logos).
+	if (inputs.season !== g.get("season")) {
+		if (
+			updateEvents.has("firstRun") ||
+			inputs.tid !== prevInputs?.tid ||
+			inputs.season !== prevInputs?.season
+		) {
+			const teamSeasons = new Map<
+				number,
+				Awaited<ReturnType<typeof idb.merged.teamSeasons.getByTidSeason>>
+			>();
+			const completed: Game[] = [];
+			for (const game of await getProcessedGames({
+				tid: inputs.tid,
+				season: inputs.season,
+				includeAllStarGame: true,
+			})) {
+				const teams = [];
+				for (const t of game.teams) {
+					if (!teamSeasons.has(t.tid)) {
+						teamSeasons.set(
+							t.tid,
+							await idb.merged.teamSeasons.getByTidSeason(t.tid, inputs.season),
+						);
+					}
+					const teamSeason = teamSeasons.get(t.tid);
+					teams.push(
+						teamSeason
+							? {
+									...t,
+									branding: {
+										region: teamSeason.region,
+										name: teamSeason.name,
+										abbrev: teamSeason.abbrev,
+										imgURL: teamSeason.imgURL,
+										imgURLSmall: teamSeason.imgURLSmall,
+										colors: teamSeason.colors,
+									},
+								}
+							: t,
+					);
+				}
+				completed.push({ ...game, teams: teams as Game["teams"] });
+			}
+			return { completed };
+		}
+		return;
+	}
+
 	// (Games still being played live are upcoming - see liveGameGate.ts. A
 	// partial update below can't put one back once it's over, so with any
 	// about, or one just over, the whole list is loaded again.)
@@ -808,6 +889,7 @@ const updateCompleted = async ({
 	if (
 		updateEvents.has("firstRun") ||
 		inputs.tid !== prevInputs?.tid ||
+		inputs.season !== prevInputs?.season ||
 		updateEvents.has("liveGames") ||
 		(updateEvents.has("gameSim") && gate.hidden.size > 0)
 	) {
