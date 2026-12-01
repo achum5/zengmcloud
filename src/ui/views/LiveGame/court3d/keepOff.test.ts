@@ -121,86 +121,34 @@ describe("keeping bodies apart", () => {
 		assert.isBelow(inside / loose, 0.008, `${inside} of ${loose}`);
 	});
 
-	// A charge: the man who ran him over backs off him once he is down -
-	// not stood over him with the ball - and whoever comes to help him up
-	// comes round that man, not through him; and takes his hands, theirs
-	// gripped all the way up.
-	test("down taking a charge, nobody stands on him or on the man who ran into him", () => {
-		const body = bodyOf();
-		const hands = (st: ReturnType<typeof evalPlayer>) => {
-			const b = withBody(st, body);
-			const sk = skeleton(body, poseOf(b));
-			return [bodyPoint(b, sk.armR.end), bodyPoint(b, sk.armL.end)];
-		};
-		let charges = 0;
-		let helped = 0;
+	// No turnover is a charge, nor a moving screen: the sim's turnovers are
+	// never offensive fouls - nobody is charged with one - so nobody is
+	// knocked down by the man with the ball, and no official calls one (see
+	// beatTurnover). Down on the floor is a shooter fouled going up (see
+	// knockedDown.test.ts).
+	test("no turnover is an offensive foul", () => {
+		let turnovers = 0;
 		for (const seed of ["apart", "e", "h", "c"]) {
-			const { tl } = compile(seed, 150);
+			const { tl, events } = compile(seed, 150);
+			turnovers += events.filter((e) => e.type === "tov").length;
+			assert.isFalse(
+				tl.fx.some((f) => f.call === "offensive"),
+				`${seed} offensive foul called`,
+			);
 			for (const tr of tl.tracks.values()) {
 				for (const a of tr.acts) {
 					if (a.anim !== "takeCharge" && a.anim !== "chargeDown") {
 						continue;
 					}
-					// (Till he is up: on his own, or pulled up.)
-					const pulled = tr.acts.find(
-						(x) => x.anim === "pulledUp" && x.t0 >= a.t1 && x.t0 < a.t1 + 4000,
-					);
-					const end = pulled?.t1 ?? a.t1;
 					const seg = tl.ball.findLast(
 						(s) => s.kind === "hold" && s.t0 <= a.t0 + 300,
 					);
 					const by = seg?.kind === "hold" ? tl.tracks.get(seg.pid) : undefined;
-					// (Not a shooter knocked down by a foul going up: the ball his,
-					// or his side's - see knockedDown.)
-					if (by && by.team === tr.team) {
-						continue;
-					}
-					assert.isDefined(by);
-					charges += 1;
-					const helpers = [...tl.tracks.values()].filter((o) =>
-						o.acts.some(
-							(x) => x.anim === "helpUp" && x.t1 > a.t0 && x.t0 < end,
-						),
-					);
-					helped += helpers.length;
-					for (let t = a.t0 + 900; t < end; t += 50) {
-						const F = floorSpotOf(tr, t)!;
-						const H = floorSpotOf(by!, t)!;
-						assert.isAbove(
-							Math.hypot(F.x - H.x, F.y - H.y),
-							2.4,
-							`${seed} ${t}`,
-						);
-						for (const o of helpers) {
-							const P = floorSpotOf(o, t)!;
-							assert.isAbove(
-								Math.hypot(P.x - H.x, P.y - H.y),
-								2,
-								`${seed} ${t}`,
-							);
-						}
-					}
-					// Hand in hand, from when they grip to when he is all but up.
-					if (pulled) {
-						const helper = helpers[0]!;
-						for (const k of [0.25, 0.4, 0.55, 0.7]) {
-							const t = pulled.t0 + (pulled.t1 - pulled.t0) * k;
-							const [aR, aL] = hands(evalPlayer(tl, tr.pid, t));
-							const [hR, hL] = hands(evalPlayer(tl, helper.pid, t));
-							const d = Math.min(
-								Math.hypot(aR!.x - hL!.x, aR!.y - hL!.y, aR!.z - hL!.z) +
-									Math.hypot(aL!.x - hR!.x, aL!.y - hR!.y, aL!.z - hR!.z),
-								Math.hypot(aR!.x - hR!.x, aR!.y - hR!.y, aR!.z - hR!.z) +
-									Math.hypot(aL!.x - hL!.x, aL!.y - hL!.y, aL!.z - hL!.z),
-							);
-							assert.isBelow(d / 2, 0.45, `${seed} ${Math.round(t)}`);
-						}
-					}
+					assert.strictEqual(by?.team, tr.team, `${seed} ${a.t0}`);
 				}
 			}
 		}
-		assert.isAbove(charges, 5);
-		assert.isAbove(helped, 3);
+		assert.isAbove(turnovers, 20);
 	});
 
 	test("kept off a man, he eases over and back - no jump", () => {
