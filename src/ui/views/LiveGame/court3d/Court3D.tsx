@@ -104,6 +104,7 @@ import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
+import { stillMaking } from "./gpu/gl.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { playsHere } from "./floor/setting.ts";
 import {
@@ -2637,13 +2638,16 @@ const Court3D = ({
 					warm.at = shownAt;
 					// (The first of them done: all it took the page, after it.)
 					warm.first ??= performance.now();
+					// (And nothing still being made for it: drawn the first
+					// time under black too - see gl.ts stillMaking.)
+					const making = !!gpu && stillMaking(gpu.gl);
 					if (
-						warm.onTime >= WARM_ON_TIME ||
+						(warm.onTime >= WARM_ON_TIME && !making) ||
 						shownAt - warm.first >= WARM_MOST_MS
 					) {
 						warming = undefined;
 						logLine(
-							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s`,
+							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? " (programs still being made)" : ""}`,
 						);
 					}
 				}

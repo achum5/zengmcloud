@@ -6,6 +6,9 @@
 // their blocks: a short line leaves room beside it, its block does not.)
 export type Box = { x: number; y: number; w: number; h: number };
 const GAP = 12;
+// (Off what is left of it by as much as the roster's buttons are off its
+// info - 3rem - where there is room for that; never out at the far side.)
+const APART = 48;
 const LEAST = 120;
 const MAX = 384;
 const ASPECT = 4 / 3;
@@ -83,7 +86,7 @@ export const blankIn = (
 			}
 			if (!best || w * h > best.w * best.h + 1) {
 				best = {
-					x: room.right - w,
+					x: x0 + Math.min(free - w, APART - GAP),
 					y: y0 + (high - h) / 2,
 					w,
 					h,
