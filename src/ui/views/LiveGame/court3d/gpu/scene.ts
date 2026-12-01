@@ -59,6 +59,12 @@ import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
 import { propsDraw, propsReady } from "./props.ts";
 import { LOOK } from "./look.ts";
 import {
+	headsDeepDraw,
+	headsOnto,
+	type HeadDrawn,
+	type HeadsGl,
+} from "./heads3d.ts";
+import {
 	drawAllHands,
 	drawCast,
 	drawCasts,
@@ -269,6 +275,9 @@ type Scene = {
 	floor?: FloorGl | null;
 	head: Prog;
 	headVao: WebGLVertexArrayObject;
+	// The heads with depth (see heads3d.ts) - undefined until wanted, null
+	// if the card can't.
+	deep?: HeadsGl | null;
 	// What the page draws for the picture each frame (see floor.ts
 	// PageSheet), and each man's head on the card (see headsPut), by pid.
 	sheet: PageSheet;
@@ -771,10 +780,12 @@ export const prepGpu = (
 	const above = shown ? overlays(f, screen) : [];
 	const over = itemsPut(sheet, cam, penned ? penPut(pen, cam, above) : above);
 	lap("pen");
+	// (A man whose head is a shape with depth - see heads3d.ts - has none
+	// for the page to draw.)
 	const hd = headsPut(
 		sc,
 		f,
-		men,
+		LOOK.head3d ? men.filter((man) => man.headR <= 0) : men,
 		extras,
 		cut === "sheet"
 			? "none"
@@ -1185,6 +1196,41 @@ export const prepGpu = (
 			}
 			lap("bodies");
 			gl.disable(gl.CULL_FACE);
+			// Their heads with depth, those that have one (see heads3d.ts).
+			if (LOOK.head3d) {
+				const heads = men.flatMap((man): HeadDrawn[] => {
+					const deep = man.look.head?.deep;
+					return deep && man.headR > 0 && man.row >= 0
+						? [
+								{
+									deep,
+									at: [man.st.x, man.st.y, man.st.z, man.st.yaw],
+									pose: man.head,
+									see: man.see,
+									skin: css(man.look.skin),
+									r: man.headR,
+								},
+							]
+						: [];
+				});
+				if (heads.length > 0) {
+					if (sc.deep === undefined) {
+						sc.deep = headsOnto(gl) ?? null;
+					}
+					if (sc.deep) {
+						headsDeepDraw(
+							gl,
+							sc.deep,
+							heads,
+							m,
+							f.venue?.tint ?? WHITE,
+							LOOK.light,
+						);
+						menUnknown(g, true);
+						lap("bodies", "heads");
+					}
+				}
+			}
 			// Their hands, over them (blended in at their soft edges).
 			gl.enable(gl.BLEND);
 			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
