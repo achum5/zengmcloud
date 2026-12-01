@@ -113,3 +113,46 @@ describe("late frames", () => {
 		).toMatch(/% late \(timing the card 1; 40 ms apart\) ·/);
 	});
 });
+
+describe("calls to the card", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	test("counted a frame (each from 0 again), the mean into the log", async () => {
+		const { glCounted } = await import("./glCount.ts");
+		class Card {
+			drawArrays() {
+				return "drawn";
+			}
+			uniform1f(x: number) {
+				return x * 2;
+			}
+		}
+		const card = new Card();
+		const gl = glCounted(card as unknown as WebGL2RenderingContext);
+		// (Still each one's own doing, and what it gives back.)
+		expect(card.uniform1f(2)).toBe(4);
+		expect(card.drawArrays()).toBe("drawn");
+		expect(gl).toEqual({ calls: 2, draws: 1 });
+		const m = makeMeter();
+		for (let t = 1000; t < 12_000; t += 1000 / 60) {
+			for (let i = 0; i < 9; i++) {
+				card.uniform1f(i);
+			}
+			card.drawArrays();
+			meterTick(
+				m,
+				null,
+				t,
+				1,
+				{ eval: 1 },
+				{ gpu: true, fps: 60, w: 100, h: 100, gl },
+			);
+			expect(gl).toEqual({ calls: 0, draws: 0 });
+		}
+		const said = lines.filter((l) => l.includes("fps"));
+		expect(said).toHaveLength(1);
+		expect(said[0]).toContain("· 10 calls to the card (1 draws) ·");
+	});
+});

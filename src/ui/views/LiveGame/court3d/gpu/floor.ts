@@ -530,7 +530,9 @@ type SendWay = "canvas" | "pixels";
 const SEND_WAYS: readonly SendWay[] = ["canvas", "pixels"];
 // (So many sends of each, tried, before one is kept.)
 const SEND_TRIES = 30;
-const GAP = 2;
+// (Left clear round each picture on it.)
+export const SHEET_GAP = 2;
+const GAP = SHEET_GAP;
 // (Made a quarter bigger than it need be, so as not to be made again each
 // frame; and smaller only after so many frames too big.)
 const SHEET_ROOM = 1.25;
@@ -763,6 +765,9 @@ export const sheetCopy = (
 		w: number;
 		h: number;
 		filter: number;
+		// (Where in it - its corner, none: from the corner.)
+		x?: number;
+		y?: number;
 	}[],
 ) => {
 	if (into.length === 0 || s.w === 0) {
@@ -770,7 +775,7 @@ export const sheetCopy = (
 	}
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fbo);
-	for (const { put, tex, made, w, h, filter } of into) {
+	for (const { put, tex, made, w, h, filter, x = 0, y = 0 } of into) {
 		if (put.sx < 0) {
 			continue;
 		}
@@ -795,8 +800,8 @@ export const sheetCopy = (
 		gl.copyTexSubImage2D(
 			gl.TEXTURE_2D,
 			0,
-			0,
-			0,
+			x,
+			y,
 			put.sx,
 			put.sy,
 			Math.min(put.w + GAP, w, s.w - put.sx),

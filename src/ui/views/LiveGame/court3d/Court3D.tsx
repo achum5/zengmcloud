@@ -113,6 +113,7 @@ import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
+import { glCounted } from "./gpu/glCount.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
@@ -2137,6 +2138,8 @@ const Court3D = ({
 			| { from?: number; first?: number; at?: number; onTime: number }
 			| undefined = gpu ? { onTime: 0 } : undefined;
 		const meter = meterHere() ? makeMeter() : undefined;
+		// (With it, the calls to the card counted - see gpu/glCount.ts.)
+		const glCount = meter && gpu ? glCounted(gpu.gl) : undefined;
 		const gpuLaid = { w: 0, h: 0 };
 		// Hands off the page's own thread to make new pictures on, where the
 		// device has them (see farm.ts).
@@ -2941,6 +2944,7 @@ const Court3D = ({
 									: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`
 							}${warm ? " · under black, made ready" : ""}`,
 							shot: staging ? "pregame" : shotName,
+							gl: gpu ? glCount : undefined,
 							still,
 						},
 					);
