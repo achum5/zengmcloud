@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 845,
+		date: "2026-12-01",
+		text: "3D game: two players up against each other no longer have their heads drawn into each other. Each stands a little taller, or leans back or away, as far as it takes to keep his head off the other man's, whether that man is in front of him or at his shoulder.",
+	},
+	{
 		n: 844,
 		date: "2026-12-01",
 		text: "Team Gear: give a whole team stripes round the top of its socks (two or three, in any colors), or none, for its home and road looks. A player's own pick in Customize Player still wins.",
