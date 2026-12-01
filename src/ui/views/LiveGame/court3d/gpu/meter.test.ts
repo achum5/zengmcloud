@@ -97,19 +97,19 @@ describe("late frames", () => {
 
 	test("one the page kept is told by what kept it", () => {
 		expect(withLate(60, { held: 40, ahead: 2, other: 0 })).toMatch(
-			/% late \(held 1\) ·/,
+			/% late \(held 1; 60 ms apart\) ·/,
 		);
 	});
 
 	test("one the page didn't keep is told as not the page", () => {
 		expect(withLate(40, { held: 1, ahead: 1, other: 0 })).toMatch(
-			/% late \(not the page 1\) ·/,
+			/% late \(not the page 1; 40 ms apart\) ·/,
 		);
 	});
 
 	test("one after the card was waited for to time it is told as that", () => {
 		expect(
 			withLate(40, { held: 1, ahead: 1, other: 0 }, { eval: 1, timed: 9 }),
-		).toMatch(/% late \(timing the card 1\) ·/);
+		).toMatch(/% late \(timing the card 1; 40 ms apart\) ·/);
 	});
 });
