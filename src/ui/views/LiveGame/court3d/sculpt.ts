@@ -408,6 +408,14 @@ const glyphPicture = (art: KitArt): HTMLCanvasElement | undefined => {
 // arched name rises in its middle at full arch, in its width.
 const CAP = 0.72;
 const ARCH = 0.12;
+// The scoop of his jersey's neck behind him, under the tops of his
+// shoulders, and the width of its trim (see Cut), in heights; and how far
+// clear of that trim the lettering on his back stays.
+const BACK_NECK = { real: 0.036, plain: 0.03 } as const;
+const TRIM = 0.0085;
+const UNDER_TRIM = 0.008;
+// How far over the top of the number on his back the ends of his name stay.
+const OVER_NUMBER = 0.006;
 
 const jerseySheet = (
 	look: Look,
@@ -577,6 +585,39 @@ const letterSheet = (
 	const glyphPic = glyphs && art ? glyphPicture(art) : undefined;
 	g.imageSmoothingEnabled = true;
 	g.imageSmoothingQuality = "high";
+	// The highest the lettering on his back reaches, a row of the sheet:
+	// clear of the trim round the back of his neck.
+	const backTop =
+		(u0 -
+			shouldersOf(body) +
+			body.H *
+				((look.real ? BACK_NECK.real : BACK_NECK.plain) +
+					TRIM * fit.trimWidth +
+					UNDER_TRIM)) *
+		ppf;
+	// A line kept between the rows `highest` and `lowest` (where they are
+	// given): its ends' middles at row `cy`, its middle risen `A` over them
+	// by its arch, its letters `px` tall. An arched name's middle rises with
+	// its length: a long one comes down to the highest row, its ends down as
+	// far as the lowest, its arch flattened if it still has no room - as a
+	// real one is set under a collar, over a number. (Where it goes and how
+	// far it rises.)
+	const placed = (
+		cy: number,
+		A: number,
+		px: number,
+		highest?: number,
+		lowest?: number,
+	) => {
+		if (highest === undefined || A < 0) {
+			return { y: cy, A };
+		}
+		let y = Math.max(cy, highest + A + px / 2);
+		if (lowest !== undefined && y + px / 2 > lowest) {
+			y = Math.max(cy, lowest - px / 2, highest + px / 2);
+		}
+		return { y, A: Math.max(0, Math.min(A, y - px / 2 - highest)) };
+	};
 	// A line set in the team's own lettering, if it has every character of
 	// it: each as wide as it was painted, the line squeezed into `maxW` and
 	// bent round the arch.
@@ -587,9 +628,11 @@ const letterSheet = (
 		size: number,
 		maxW: number,
 		arch: number,
-	) => {
+		highest?: number,
+		lowest?: number,
+	): number | undefined => {
 		if (!glyphs || !glyphPic) {
-			return false;
+			return undefined;
 		}
 		const top = ART_H * art!.scale;
 		const boxes: (readonly [number, number, number, number] | undefined)[] = [];
@@ -601,13 +644,13 @@ const letterSheet = (
 			}
 			const b = glyphs[ch];
 			if (!b) {
-				return false;
+				return undefined;
 			}
 			boxes.push(b);
 			rowH = Math.max(rowH, b[3]);
 		}
 		if (rowH === 0) {
-			return false;
+			return undefined;
 		}
 		const k = (size * ppf * CAP) / rowH;
 		const gap = rowH * 0.06;
@@ -618,14 +661,20 @@ const letterSheet = (
 		}
 		const kx = k * Math.min(1, (maxW * ppf) / (total * k));
 		const half = (total * kx) / 2;
-		const A = arch * total * kx * ARCH;
+		const { y, A } = placed(
+			cy,
+			arch * total * kx * ARCH,
+			rowH * k,
+			highest,
+			lowest,
+		);
 		let at = x - half;
 		for (const b of boxes) {
 			const bw = (b ? b[2] : space) * kx;
 			if (b) {
 				const t = (at + bw / 2 - x) / half;
 				g.save();
-				g.translate(at + bw / 2, cy - A * (1 - t * t));
+				g.translate(at + bw / 2, y - A * (1 - t * t));
 				g.rotate(Math.atan((2 * A * t) / half));
 				g.drawImage(
 					glyphPic,
@@ -642,7 +691,7 @@ const letterSheet = (
 			}
 			at += bw + gap * kx;
 		}
-		return true;
+		return y - A - (rowH * k) / 2;
 	};
 	const text = (
 		str: string,
@@ -653,19 +702,37 @@ const letterSheet = (
 		maxW: number,
 		color = kit.number,
 		arch = 0,
-	) => {
+		highest?: number,
+		lowest?: number,
+	): number | undefined => {
+		// (The row its top is drawn up to.)
 		if (!str) {
-			return;
+			return undefined;
 		}
 		const cy = (u0 - u) * ppf;
-		if (setLine(str, x, cy, size, maxW, arch)) {
-			return;
+		const set = setLine(str, x, cy, size, maxW, arch, highest, lowest);
+		if (set !== undefined) {
+			return set;
 		}
 		const px = size * ppf;
 		g.save();
-		g.translate(x, cy);
-		g.scale(0.92, 1);
 		g.font = `bold ${px}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
+		// (Round the arch, a letter at a time: each one's width, the line
+		// squeezed into maxW, and how far its middle rises.)
+		const chars = [...str];
+		const widths = chars.map((ch) => g.measureText(ch).width);
+		const total = widths.reduce((sum, w) => sum + w, 0);
+		const squeeze = Math.min(1, (maxW * ppf) / total);
+		const half = (total * squeeze) / 2;
+		const { y, A } = placed(
+			cy,
+			arch === 0 ? 0 : arch * total * squeeze * ARCH,
+			px * CAP,
+			highest,
+			lowest,
+		);
+		g.translate(x, y);
+		g.scale(0.92, 1);
 		g.textAlign = "center";
 		g.textBaseline = "middle";
 		g.lineJoin = "round";
@@ -679,12 +746,6 @@ const letterSheet = (
 			g.fillText(str, 0, 0, maxW * ppf);
 		} else {
 			// A letter at a time, round the arch.
-			const chars = [...str];
-			const widths = chars.map((ch) => g.measureText(ch).width);
-			const total = widths.reduce((sum, w) => sum + w, 0);
-			const squeeze = Math.min(1, (maxW * ppf) / total);
-			const half = (total * squeeze) / 2;
-			const A = arch * total * squeeze * ARCH;
 			let at = -half;
 			for (const [i, ch] of chars.entries()) {
 				const cw = widths[i]! * squeeze;
@@ -702,6 +763,7 @@ const letterSheet = (
 			}
 		}
 		g.restore();
+		return y - A - (px * CAP) / 2;
 	};
 	// The chest: the team's name over the number - unless his uniform is a
 	// picture, which has its own. A warm-up top: the team's logo alone, or
@@ -746,26 +808,35 @@ const letterSheet = (
 		);
 	}
 	// The back, across the ends of the sheet: his name over a bigger number
-	// (on a warm-up top, plain, in the color its front is lettered in).
+	// (on a warm-up top, plain, in the color its front is lettered in) - a
+	// name over it kept clear of it.
+	const numberU = T * (L.backNumber.u + fit.backUp);
+	const nameU = T * (L.name.u + fit.nameUp);
 	for (const x of [0, w]) {
-		text(
+		const numberTop = text(
 			look.jerseyNumber,
 			x,
-			T * (L.backNumber.u + fit.backUp),
+			numberU,
 			body.H * L.backNumber.size * fit.backSize,
 			!warmup,
 			aS * L.backNumber.maxW * Math.max(1, fit.backSize),
 			warmup ? kit.chest : kit.number,
+			0,
+			backTop,
 		);
 		text(
 			look.lastName.toUpperCase(),
 			x,
-			T * (L.name.u + fit.nameUp),
+			nameU,
 			body.H * L.name.size * fit.nameSize,
 			false,
 			aS * L.name.maxW,
 			warmup ? kit.chest : kit.name,
 			fit.nameArch,
+			backTop,
+			numberTop !== undefined && nameU > numberU
+				? numberTop - body.H * OVER_NUMBER * ppf
+				: undefined,
 		);
 	}
 	return cv;
@@ -2657,8 +2728,8 @@ export const build = (
 		// at the foot of his neck, on the slope of his shoulders.)
 		neckIn: sw * (look.real ? 0.515 : 0.42),
 		vAt: H * 0.068,
-		backAt: H * (look.real ? 0.036 : 0.03),
-		trim: Math.max(H * 0.0085, 1.2 / kMid),
+		backAt: H * (look.real ? BACK_NECK.real : BACK_NECK.plain),
+		trim: Math.max(H * TRIM, 1.2 / kMid),
 		sockUp: sockUpOf(look.gear?.sockTop ?? SOCK_TOP.crew, body),
 		braceUp: sockUpOf(BRACE_TOP, body),
 		shortsUnder: MESH_UNDER_HEM + hemOf(look) - HEM_TODAY + SHORTS_BELOW,
