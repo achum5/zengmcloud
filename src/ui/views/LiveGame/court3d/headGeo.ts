@@ -120,6 +120,9 @@ export type HeadDeep = {
 	meshes: HeadMesh[];
 	// How far it reaches from the middle of his face (faces.js units).
 	reach: number;
+	// His hair drawn elsewhere, over it: his head bald (see faces.ts
+	// headHair).
+	bare?: boolean;
 };
 
 // The middle of his face in faces.js's box (see faces.ts).

@@ -669,14 +669,30 @@ export const noseOf = (face: FaceConfig): HeadNose | undefined => {
 // His head with depth, in its turns (see inTurn): each of his layers drawn,
 // all made plain pixels, his shape worked out, the meshes of it made - a gap
 // between frames each.
+// WHO DRAWS HIS HAIR: his head, as drawn (see headGeo.ts), or a head of
+// hair of its own over it (set by what draws that: true for a face whose
+// hair it draws) - his head then bald under it (see HeadDeep `bare`). Not
+// under a cap: his head's own.
+export const headHair = {
+	elsewhere: (_face: FaceConfig) => false,
+};
 export const loadHeadDeep = async (
 	face: FaceConfig,
 	colors: [string, string, string] | undefined,
 	capOn = false,
+	// (His hair drawn elsewhere: his head bald.)
+	bare = false,
 ): Promise<HeadDeep | undefined> => {
-	const svg = await layersSvg(face, colors, capOn);
+	const drawn: FaceConfig = bare
+		? {
+				...face,
+				hair: { ...face.hair, id: "bald" },
+				hairBg: { ...face.hairBg, id: "none" },
+			}
+		: face;
+	const svg = await layersSvg(drawn, colors, capOn);
 	const layers = await inTurn(() => layersOf(svg));
-	const tone = headColors(face);
+	const tone = headColors(drawn);
 	const field = await inTurn(async () =>
 		headField(layers, {
 			skin: bytes(tone.skin, DEFAULT_SKIN),
@@ -688,7 +704,11 @@ export const loadHeadDeep = async (
 			ear: face.ear?.id,
 		}),
 	);
-	return field ? inTurn(async () => headMeshes(field)) : undefined;
+	const deep = field ? await inTurn(async () => headMeshes(field)) : undefined;
+	if (deep && bare) {
+		deep.bare = true;
+	}
+	return deep;
 };
 
 // How his hair sits on the back of his head, for drawing it from the side
@@ -876,7 +896,9 @@ export const loadHead = async (
 			if (withDeep) {
 				// (After his head's picture, and everybody else's: his head as it
 				// always was until it is in.)
-				void loadHeadDeep(face, colors, capOn).then(
+				const capped = capOn && CAPS.has(face.accessories?.id);
+				const bare = !capped && headHair.elsewhere(face);
+				void loadHeadDeep(face, colors, capOn, bare).then(
 					(deep) => {
 						sprite.deep = deep;
 					},
