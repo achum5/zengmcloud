@@ -12,7 +12,12 @@
 #
 #   face = (part x 8, 0, how far above the outsole's top edge x 1000, 0)
 #
-#   python3 tools/court3d-body/shoes.py shoe-mid.npz src/ui/views/LiveGame/court3d/bodyMesh.data.ts
+# With the same shoe cut low and cut high given too, how far each of its
+# points is from this one's in each (shoeLow, shoeHigh - see "its other
+# cuts" below), for the men in low-tops and high-tops; and in the body's
+# meta, where the shoes' points are (shoe: { from, count }).
+#
+#   python3 tools/court3d-body/shoes.py shoe-mid.npz src/ui/views/LiveGame/court3d/bodyMesh.data.ts [shoe-low.npz shoe-high.npz]
 import base64
 import json
 import re
@@ -21,6 +26,8 @@ import sys
 import numpy as np
 
 NPZ, OUT = sys.argv[1], sys.argv[2]
+# (The same shoe cut low and cut high - shoe.py's other collars - if given.)
+CUTS = dict(zip(("shoeLow", "shoeHigh"), sys.argv[3:5])) if len(sys.argv) >= 5 else {}
 META = OUT.replace(".data.ts", ".meta.ts")
 
 # ---- the body as baked ---------------------------------------------------------
@@ -171,6 +178,7 @@ for i in keep_pts:
 	arms.append(arm[i])
 T_out = [new_of[t] for t in tris[kept]]
 K_out = list(kind[kept])
+SHOE_FROM = len(infl)
 for side in "RL":
 	V = SV.copy()
 	tri_s = STRI.copy()
@@ -196,6 +204,33 @@ for side in "RL":
 
 n = len(infl)
 assert n < 65536
+SHOE_COUNT = n - SHOE_FROM
+
+# ---- its other cuts ---------------------------------------------------------------
+# The same shoe with its collar lower, and higher (shoe.py low, high): made
+# point for point as this one, so each is only how far every point of the
+# shoe is from where it is here - at rest, in the body's own frame (x
+# ahead, y to his left, z up), in the body's steps, three to a point in the
+# order the shoe's points are in (his right shoe's, then his left's). A man
+# in low-tops or high-tops is drawn with his shoe's points moved by them;
+# what holds each point (foot, shin) is this shoe's.
+cut_o = {}
+for name, path in CUTS.items():
+	C = np.load(path)
+	assert C["V"].shape == SV.shape, f"{name}: not this shoe's points"
+	for k in ("tris", "part_v", "tread_v"):
+		assert np.array_equal(C[k], Z[k]), f"{name}: not this shoe's {k}"
+	d = C["V"] - SV
+	both = []
+	for side in "RL":
+		ds = d.copy()
+		if side == "L":
+			ds[:, 1] *= -1
+		both.append(ds)
+	steps = np.round(np.concatenate(both) / STEP)
+	assert len(steps) == SHOE_COUNT
+	assert np.abs(steps).max() <= 32767, f"{name}: too far from this shoe for the body's step"
+	cut_o[name] = steps.astype(np.int16)
 counts_o = np.array([len(r) for r in infl], np.uint8)
 bone_o = np.array([b for r in infl for b, _, _ in r], np.uint8)
 weight_o = np.array([w for r in infl for _, w, _ in r], np.uint8)
@@ -214,6 +249,16 @@ HEAD = (
 	"// it again.\n"
 )
 meta_o = re.sub(r"points: \d+", f"points: {n}", meta)
+# (Where his shoes' points are: the first of them, and how many - after
+# localStep, which the tools that read this look for right after joints.)
+meta_o = re.sub(r"\tshoe: \{[^}]*\},\n", "", meta_o)
+meta_o = re.sub(
+	r"(\tlocalStep: [^\n]*\n)",
+	lambda m: m.group(1) + f"\tshoe: {{ from: {SHOE_FROM}, count: {SHOE_COUNT} }},\n",
+	meta_o,
+	count=1,
+)
+assert "\tshoe: {" in meta_o
 meta_o = HEAD + meta_o[meta_o.index("export const BODY_META") :]
 with open(META, "w") as o:
 	o.write(meta_o)
@@ -222,5 +267,10 @@ with open(OUT, "w") as o:
 	o.write("export const BODY_DATA = {\n")
 	o.write(f'\tcounts: "{b64(counts_o)}",\n\tbone: "{b64(bone_o)}",\n\tweight: "{b64(weight_o)}",\n')
 	o.write(f'\tlocal: "{b64(local_o)}",\n\ttris: "{b64(tris_o)}",\n\tkind: "{b64(kind_o)}",\n\tarm: "{b64(arm_o)}",\n\tface: "{b64(face_o)}",\n')
+	for name, steps in cut_o.items():
+		o.write(f'\t{name}: "{b64(steps)}",\n')
 	o.write("};\n")
 print(f"shoes: {N} -> {n} points, {len(tris)} -> {len(tris_o)} faces ({len(moved)} of his shins' points drawn in)", file=sys.stderr)
+for name, steps in cut_o.items():
+	moved_pts = int((np.abs(steps).max(axis=1) > 0).sum())
+	print(f"shoes: {name}, {moved_pts} of {SHOE_COUNT} points moved, the farthest {np.abs(steps).max() * STEP:.4f} of his height", file=sys.stderr)

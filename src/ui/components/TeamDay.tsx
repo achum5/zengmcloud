@@ -12,6 +12,7 @@ import {
 	type SceneId,
 } from "../views/LiveGame/court3d/teamDay/scenes.ts";
 import { gpuHere } from "../views/LiveGame/court3d/gpu/setting.ts";
+import { ErrorBoundary } from "./ErrorBoundary.tsx";
 
 const Stage = lazy(
 	() => import("../views/LiveGame/court3d/teamDay/TeamDayStage.tsx"),
@@ -101,15 +102,19 @@ const TeamDayPicture = ({
 			style={{ aspectRatio: narrow ? "4 / 3" : "16 / 9" }}
 		>
 			{wanted ? (
-				<Suspense fallback={null}>
-					<Stage
-						tid={tid}
-						seed={seed}
-						scene={scene}
-						day={day}
-						playing={seen && shown}
-					/>
-				</Suspense>
+				// (If it goes wrong, only the picture does - never the page round
+				// it - and it is tried again the next day.)
+				<ErrorBoundary local key={`${tid}|${scene}|${seed}`}>
+					<Suspense fallback={null}>
+						<Stage
+							tid={tid}
+							seed={seed}
+							scene={scene}
+							day={day}
+							playing={seen && shown}
+						/>
+					</Suspense>
+				</ErrorBoundary>
 			) : null}
 		</div>
 	);

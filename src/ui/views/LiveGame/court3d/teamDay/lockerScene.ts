@@ -136,9 +136,13 @@ type SpotKind = (typeof SPOT_KINDS)[number];
 const spotsOf = (room: Room) => {
 	const of = (k: SpotKind) =>
 		room.spots.filter((s) => SPOT_KINDS[s.kind] === k);
+	const chairs = of("chair");
+	const stalls = of("stall");
 	return {
-		chairs: of("chair"),
-		stalls: of("stall"),
+		chairs,
+		stalls,
+		// (The stalls a man can have: each with its chair.)
+		n: Math.min(chairs.length, stalls.length),
 		board: of("board")[0],
 		door: of("door")[0],
 		tv: of("tv")[0],
@@ -425,7 +429,7 @@ export const lockerLook = ({
 		: { colors: {}, cove: "#ffffff" };
 	// (A stall nobody has: none of a man's things in it - each stall's are
 	// a group of the room's, stall i's group i + 1.)
-	const nStalls = spotsOf(room).chairs.length;
+	const nStalls = spotsOf(room).n;
 	const byStall = stallsOf(players, nStalls);
 	look.hide = 0;
 	for (let i = byStall.length; i < Math.min(nStalls, 31); i++) {
@@ -726,7 +730,7 @@ export const stageLocker = ({
 }): Staged => {
 	const rng = makeCourtRng(`locker|${seed}`);
 	const sp = spotsOf(room);
-	const byStall = stallsOf(players, sp.chairs.length);
+	const byStall = stallsOf(players, sp.n);
 	const stallOf = new Map(byStall.map((p, i) => [p.pid, i]));
 	const placed: Placed[] = [];
 

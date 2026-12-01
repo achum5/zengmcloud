@@ -228,41 +228,58 @@ const TeamDayStage = ({
 			: day.game.homeTid
 		: undefined;
 	const atHome = !day.game || day.game.homeTid === tid;
-	const [made, setMade] = useState<Made>();
-	const [room, setRoom] = useState<RoomData>();
+	// The team and its room as fetched for this team, this scene and this
+	// opponent - and only for them: on to another day (the plane's cabin
+	// yesterday, the locker room today) or another team, nothing till what
+	// that is made of is in (never the locker room staged in the cabin).
+	const want = `${tid}|${scene}|${vs ?? ""}`;
+	const [got, setGot] = useState<{
+		want: string;
+		made: Made;
+		room: RoomData | undefined;
+	}>();
 	useEffect(() => {
 		let alive = true;
 		void (async () => {
-			const [got, data] = await Promise.all([
+			const [made, data] = await Promise.all([
 				toWorker("main", "getTeamDayScene", {
 					tid,
 					...(vs === undefined ? {} : { vs }),
 				}).catch(() => null),
 				parts.room ? loadRoom(parts.room.name) : undefined,
 			]);
-			if (alive && got && (data || !parts.room)) {
-				setMade(got);
-				setRoom(data ?? undefined);
+			if (alive && made && (data || !parts.room)) {
+				setGot({ want, made, room: data ?? undefined });
 			}
 		})();
 		return () => {
 			alive = false;
 		};
-	}, [tid, parts, vs]);
+	}, [want, tid, parts, vs]);
+	const made = got?.want === want ? got.made : undefined;
+	const room = got?.want === want ? got.room : undefined;
 
+	// (Its logo: this team's.)
 	const logoURL = made?.team.imgURL ?? made?.team.imgURLSmall;
-	const [logo, setLogo] = useState<HTMLCanvasElement>();
+	const [logoOf, setLogo] = useState<{
+		url: string | undefined;
+		logo: HTMLCanvasElement | undefined;
+	}>();
 	useEffect(() => {
+		if (!logoURL) {
+			return;
+		}
 		let alive = true;
 		void logoPicture(logoURL, 256).then((c) => {
 			if (alive) {
-				setLogo(c);
+				setLogo({ url: logoURL, logo: c });
 			}
 		});
 		return () => {
 			alive = false;
 		};
 	}, [logoURL]);
+	const logo = logoURL && logoOf?.url === logoURL ? logoOf.logo : undefined;
 
 	const look = useMemo(
 		() =>
