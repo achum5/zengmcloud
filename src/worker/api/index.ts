@@ -280,6 +280,7 @@ import {
 	realTrophySchema,
 	splitRealTeamInfo,
 } from "../../common/realTeamLooks.ts";
+import { realShoeFor, realShoesSchema } from "../../common/realShoes.ts";
 import {
 	placeBet as sportsbookPlaceBetCore,
 	placeBetSlip as sportsbookPlaceBetSlipCore,
@@ -2400,6 +2401,9 @@ const getPlayerFaces = async (
 			weight?: number;
 			// The gear someone picked for him (see common/playerGear.ts).
 			gear?: PlayerGear;
+			// The real shoes he wore that season, from Real Team Info (see
+			// common/realShoes.ts): a picture's link.
+			realShoe?: string;
 		}
 	>
 > => {
@@ -2414,6 +2418,7 @@ const getPlayerFaces = async (
 			hgt?: number;
 			weight?: number;
 			gear?: PlayerGear;
+			realShoe?: string;
 		}
 	> = {};
 	if (items.length === 0) {
@@ -2550,6 +2555,10 @@ const getPlayerFaces = async (
 		const gear = cleanPlayerGear(p.gear);
 		if (gear) {
 			result[key].gear = gear;
+		}
+		const realShoe = realShoeFor(p.realShoes, season ?? currentSeason);
+		if (realShoe !== undefined) {
+			result[key].realShoe = realShoe;
 		}
 	}
 	return result;
@@ -6486,6 +6495,7 @@ const updateOptions = async (
 	let realTeamInfo;
 	let realNational;
 	let realTrophy;
+	let realShoes;
 	if (options.realPlayerPhotos !== "") {
 		let parsedJson;
 		try {
@@ -6513,8 +6523,18 @@ const updateOptions = async (
 			throw new Error("Invalid JSON in real team info");
 		}
 
-		// (Its national networks and trophy, if it lists them, kept apart.)
-		const { teams, national, trophy } = splitRealTeamInfo(parsedJson);
+		// (Its national networks, trophy and shoes, if it lists them, kept
+		// apart.)
+		const { teams, national, trophy, shoes } = splitRealTeamInfo(parsedJson);
+		if (shoes !== undefined) {
+			const parsed = realShoesSchema.safeParse(shoes);
+			if (!parsed.success) {
+				throw new Error(
+					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+				);
+			}
+			realShoes = parsed.data;
+		}
 		if (trophy !== undefined) {
 			const parsed = realTrophySchema.safeParse(trophy);
 			if (!parsed.success) {
@@ -6589,6 +6609,7 @@ const updateOptions = async (
 	await attributesStore.put(realTeamInfo, "realTeamInfo");
 	await attributesStore.put(realNational, "realNational");
 	await attributesStore.put(realTrophy, "realTrophy");
+	await attributesStore.put(realShoes, "realShoes");
 	await toUI("updateLocal", [
 		{
 			units: options.units,

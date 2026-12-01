@@ -19,6 +19,7 @@ import { defineView } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { upgradeFace } from "../util/face.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { realShoeFor } from "../../common/realShoes.ts";
 
 const processInputs = (params: RouteParams<"customizePlayer">) => {
 	let pid: number | null = null;
@@ -251,6 +252,12 @@ export default defineView({
 				faceCount,
 				gearTeam,
 				hasCurrentContract,
+				// The real shoes Real Team Info has him in this season, and those
+				// it lists to pick from (see common/realShoes.ts).
+				realShoe: realShoeFor(p.realShoes, g.get("season")),
+				realShoeList: Object.hasOwn(g, "realShoeList")
+					? g.get("realShoeList")
+					: {},
 				initialAutoPos,
 				originalTid,
 				p,

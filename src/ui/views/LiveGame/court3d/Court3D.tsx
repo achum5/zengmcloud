@@ -1155,6 +1155,7 @@ const Court3D = ({
 				dress,
 				hem,
 				shoeArtOf(f?.gear?.shoe?.art),
+				shoeArtOf(f?.realShoe),
 			];
 			const was = kept.current.get(p.pid);
 			if (was && was.made.every((x, i) => x === made[i])) {
@@ -1166,7 +1167,7 @@ const Court3D = ({
 				kit,
 				...(art ? { kitArt: art } : {}),
 				...(crest ? { crest } : {}),
-				gear: gearFor(p.pid, kit, team?.colors, f?.gear),
+				gear: gearFor(p.pid, kit, team?.colors, f?.gear, f?.realShoe),
 				...(f?.imgURL
 					? // His face is a photo: a silhouette in the uniform.
 						{

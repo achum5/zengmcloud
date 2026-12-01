@@ -19,6 +19,7 @@ import {
 	putRealLooks,
 } from "../../util/courtPictures.ts";
 import g from "../../util/g.ts";
+import { applyRealShoes } from "../../util/realShoes.ts";
 import { toUI } from "../../util/toUI.ts";
 import { getTeamInfoCache } from "../team/getTeamInfoCache.ts";
 import setGameAttributes from "./setGameAttributes.ts";
@@ -323,6 +324,9 @@ export const applyRealTeamInfoNow = async (): Promise<{
 		{ again: true },
 	);
 	await applyRealTrophy(await getMetaAttribute("realTrophy"), (x) =>
+		setGameAttributes(x),
+	);
+	await applyRealShoes(await getMetaAttribute("realShoes"), (x) =>
 		setGameAttributes(x),
 	);
 	await setGameAttributes({ teamInfoCache: getTeamInfoCache(teams) });

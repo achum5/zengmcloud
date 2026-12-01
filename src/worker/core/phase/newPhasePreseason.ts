@@ -50,6 +50,7 @@ import {
 	applyRealTeamLooks,
 	prunePictures,
 } from "../../util/courtPictures.ts";
+import { applyRealShoes } from "../../util/realShoes.ts";
 import {
 	addContract,
 	createContract,
@@ -222,12 +223,15 @@ const newPhasePreseason = async (
 	};
 
 	// A real players league's national networks: those Real Team Info lists,
-	// if it lists a new set (see applyRealNational). And its trophy.
+	// if it lists a new set (see applyRealNational). And its trophy and shoes.
 	if (realTeamInfo && teams.some((t) => t.srID && realTeamInfo[t.srID])) {
 		await applyRealNational(await getMetaAttribute("realNational"), (x) =>
 			league.setGameAttributes(x),
 		);
 		await applyRealTrophy(await getMetaAttribute("realTrophy"), (x) =>
+			league.setGameAttributes(x),
+		);
+		await applyRealShoes(await getMetaAttribute("realShoes"), (x) =>
 			league.setGameAttributes(x),
 		);
 	}

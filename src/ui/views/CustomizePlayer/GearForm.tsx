@@ -9,6 +9,7 @@ import {
 	type GearSide,
 	type PlayerGear,
 } from "../../../common/playerGear.ts";
+import type { RealShoe } from "../../../common/realShoes.ts";
 import type { GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
@@ -198,6 +199,8 @@ export const GearForm = ({
 	hgt,
 	weight,
 	season,
+	realShoe,
+	realShoeList,
 	onChange,
 }: {
 	pid: number | undefined;
@@ -210,6 +213,10 @@ export const GearForm = ({
 	hgt: number;
 	weight: number;
 	season: number;
+	// The real shoes Real Team Info has him in (his own, on Auto), and those
+	// it lists to pick from (see common/realShoes.ts).
+	realShoe: string | undefined;
+	realShoeList: Record<string, RealShoe>;
 	onChange: (gear: PlayerGear | undefined) => void;
 }) => {
 	const face = useMemo((): FaceConfig | undefined => {
@@ -239,6 +246,32 @@ export const GearForm = ({
 		}
 		onChange(Object.keys(next).length > 0 ? next : undefined);
 	};
+
+	// The real shoes to pick from, by brand.
+	const brands = useMemo(() => {
+		const byBrand = new Map<string, [string, RealShoe][]>();
+		for (const [id, shoe] of Object.entries(realShoeList)) {
+			const brand = byBrand.get(shoe.brand) ?? [];
+			brand.push([id, shoe]);
+			byBrand.set(shoe.brand, brand);
+		}
+		return [...byBrand].sort(([a], [b]) => a.localeCompare(b));
+	}, [realShoeList]);
+	const shoeArt = picks.shoe?.art;
+	const realId =
+		shoeArt === undefined
+			? undefined
+			: Object.keys(realShoeList).find(
+					(id) => realShoeList[id]!.picture === shoeArt,
+				);
+	const shoeValue =
+		picks.shoe === undefined
+			? "auto"
+			: shoeArt === undefined
+				? "picked"
+				: realId !== undefined
+					? `real:${realId}`
+					: "art";
 
 	const sleeve = picks.sleeve;
 	const sleeveColor = sleeve?.color ?? "black";
@@ -295,6 +328,7 @@ export const GearForm = ({
 						pid={pid ?? 0}
 						face={face}
 						picks={gear}
+						realShoe={realShoe}
 						dress={gearTeam}
 						side={side}
 						wordmark={
@@ -433,22 +467,42 @@ export const GearForm = ({
 					<select
 						id="customize-player-gear-shoes"
 						className="form-select form-select-sm"
-						style={{ width: "auto" }}
-						value={picks.shoe === undefined ? "auto" : "picked"}
+						style={{ width: "auto", maxWidth: "100%" }}
+						value={shoeValue}
 						onChange={(event) => {
-							set(
-								"shoe",
-								event.target.value === "auto"
-									? "auto"
-									: { color: "black", sole: "white", stripe: "team1" },
-							);
+							const to = event.target.value;
+							if (to === "auto") {
+								set("shoe", "auto");
+							} else if (to === "picked") {
+								set("shoe", { color: "black", sole: "white", stripe: "team1" });
+							} else if (to.startsWith("real:")) {
+								const shoe = realShoeList[to.slice(5)];
+								if (shoe) {
+									set("shoe", {
+										color: "white",
+										sole: "white",
+										stripe: "black",
+										art: shoe.picture,
+									});
+								}
+							}
 						}}
 					>
 						<option value="auto">Auto</option>
 						<option value="picked">Custom</option>
+						{shoeValue === "art" ? <option value="art">Picture</option> : null}
+						{brands.map(([brand, shoes]) => (
+							<optgroup key={brand} label={brand}>
+								{shoes.map(([id, shoe]) => (
+									<option key={id} value={`real:${id}`}>
+										{shoe.name}
+									</option>
+								))}
+							</optgroup>
+						))}
 					</select>
 				</Row>
-				{picks.shoe ? (
+				{picks.shoe && shoeArt === undefined ? (
 					<div className="d-flex flex-wrap gap-3 mb-2">
 						{(
 							[

@@ -4,6 +4,7 @@ import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
 import type { ArenaLooks, ReplayLooks } from "../../../common/types.ts";
 import { courtOf } from "../../../common/stockCourts.ts";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
+import { realShoeFor } from "../../../common/realShoes.ts";
 
 // The home team's building for a game in `season` (see ArenaLooks): its
 // capacity that season, the titles it won before it, and the numbers it had
@@ -91,12 +92,14 @@ export const takeReplayLooks = async (
 			continue;
 		}
 		const gear = cleanPlayerGear(p.gear);
+		const realShoe = realShoeFor(p.realShoes, g.get("season"));
 		looks.players[pid] = {
 			face: p.face,
 			imgURL: p.imgURL || undefined,
 			hgt: p.hgt,
 			weight: p.weight,
 			...(gear ? { gear } : {}),
+			...(realShoe !== undefined ? { realShoe } : {}),
 		};
 	}
 	for (const tid of tids) {

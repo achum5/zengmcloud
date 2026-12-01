@@ -1562,9 +1562,20 @@ export const gearFor = (
 	kit: Kit,
 	colors?: readonly [string, string, string],
 	picks?: PlayerGear,
+	// The real shoes Real Team Info has him in (a picture's link - see
+	// common/realShoes.ts): worn unless someone picked his shoes.
+	realShoe?: string,
 ): Gear => {
-	const gear = autoGear(pid, kit);
-	return picks ? pickedGear(gear, pid, kit, colors, picks) : gear;
+	const gear = picks
+		? pickedGear(autoGear(pid, kit), pid, kit, colors, picks)
+		: autoGear(pid, kit);
+	if (!picks?.shoe && realShoe !== undefined) {
+		const art = shoeArtOf(realShoe);
+		if (art) {
+			gear.shoeArt = art;
+		}
+	}
+	return gear;
 };
 
 const autoGear = (pid: number, kit: Kit): Gear => {

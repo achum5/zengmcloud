@@ -24,6 +24,9 @@ export type PlayerFace = {
 	weight?: number;
 	// The gear someone picked for him (see common/playerGear.ts).
 	gear?: PlayerGear;
+	// The real shoes he wears, from Real Team Info: a picture's link (see
+	// common/realShoes.ts).
+	realShoe?: string;
 };
 
 const keyOf = (pid: number, season: number | undefined) =>

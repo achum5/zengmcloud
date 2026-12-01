@@ -28,6 +28,7 @@ const GearPreview = ({
 	pid,
 	face,
 	picks,
+	realShoe,
 	dress,
 	side,
 	wordmark,
@@ -43,6 +44,8 @@ const GearPreview = ({
 	pid: number;
 	face: FaceConfig | undefined;
 	picks: PlayerGear | undefined;
+	// His real shoes from Real Team Info (see common/realShoes.ts).
+	realShoe?: string;
 	dress: TeamDress | undefined;
 	side: "home" | "away";
 	wordmark: string;
@@ -108,7 +111,7 @@ const GearPreview = ({
 		const hc = headColors(face);
 		return {
 			kit,
-			gear: gearFor(pid, kit, colors, picks),
+			gear: gearFor(pid, kit, colors, picks, realShoe),
 			skin: hc.skin,
 			hair: hc.hair,
 			cut: hc.cut,
@@ -129,6 +132,7 @@ const GearPreview = ({
 		pid,
 		colors,
 		picks,
+		realShoe,
 		jerseyNumber,
 		lastName,
 		wordmark,

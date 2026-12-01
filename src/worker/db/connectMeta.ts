@@ -1,4 +1,5 @@
 import type { CardTemplate } from "../../common/cardTemplate.ts";
+import type { RealShoes } from "../../common/realShoes.ts";
 import type {
 	DBSchema,
 	IDBPDatabase,
@@ -32,6 +33,8 @@ export type MetaAttributes = {
 	realNational: NationalBroadcast[];
 	// The championship trophy it carried (see realTrophySchema).
 	realTrophy: string;
+	// The real shoes it listed, and who wore them (see realShoesSchema).
+	realShoes: RealShoes;
 	// Card designs imported in Global Settings > Trading Cards.
 	cardTemplates: CardTemplate[];
 	// The newest "what's changed" entry this device has shown (see

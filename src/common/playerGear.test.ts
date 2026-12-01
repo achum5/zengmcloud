@@ -41,7 +41,7 @@ describe("cleanPlayerGear", () => {
 	});
 
 	test("a real shoe's picture, by link or kept picture", () => {
-		const shoe = { color: "white", sole: "white", stripe: "black" };
+		const shoe = { color: "white", sole: "white", stripe: "black" } as const;
 		for (const art of ["pic:abc-12", "https://example.com/shoe.png"]) {
 			assert.deepEqual(cleanPlayerGear({ shoe: { ...shoe, art } }), {
 				shoe: { ...shoe, art },

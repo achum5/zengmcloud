@@ -131,6 +131,7 @@ describe("Real Team Info looks", () => {
 			teams: { BOS: {} },
 			national: undefined,
 			trophy: undefined,
+			shoes: undefined,
 		});
 
 		// A trophy beside the teams: kept apart, a picture or nothing.

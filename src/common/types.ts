@@ -21,6 +21,7 @@ import type { IsExact } from "conditional-type-checks";
 import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
 import type { PlayerGear } from "./playerGear.ts";
+import type { RealShoe } from "./realShoes.ts";
 import type { ReactNode } from "react";
 import type { LiveGameChatMessage } from "./liveGameChat.ts";
 import type { RecapReel } from "./recapReel.ts";
@@ -656,8 +657,11 @@ export type ReplayLooks = {
 			imgURL?: string;
 			hgt?: number;
 			weight?: number;
-			// His picked gear that night (see common/playerGear.ts).
+			// His picked gear that night (see common/playerGear.ts), and his
+			// real shoes from Real Team Info (a picture's link - see
+			// common/realShoes.ts).
 			gear?: PlayerGear;
+			realShoe?: string;
 		}
 	>;
 	teams: Record<
@@ -1035,6 +1039,9 @@ export type GameAttributesLeague = {
 	// Info ("pic:<id>" or a link; "" none - the game has none of its own). A
 	// court's own trophyURL comes first.
 	finalsTrophyURL: string;
+	// The real shoes Real Team Info lists, by "brand/shoe" (see
+	// common/realShoes.ts): to pick from in Customize Player.
+	realShoeList: Record<string, RealShoe>;
 	aiTradesFactor: number;
 	// CPU teams run by the new front office (docs/realistic-front-offices.md)
 	// instead of stock's. Basketball only.
@@ -2252,6 +2259,10 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// Player). Absent for a player all of whose gear is automatic, which is
 	// most players. See common/playerGear.ts.
 	gear?: PlayerGear;
+	// The real shoes Real Team Info has him wearing, by the season each pair
+	// starts (pictures' links - see common/realShoes.ts). Under his gear's
+	// shoes, if someone picked those.
+	realShoes?: Record<string, string>;
 	firstName: string;
 	gamesUntilTradable: number;
 	// On the NBA calendar: the calendar days gamesUntilTradable comes to.
