@@ -11,6 +11,7 @@ import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
 import { BALL_R } from "../evaluate.ts";
 import {
+	ballChannel,
 	ballLeather,
 	ballTurn,
 	floorMirror,
@@ -1062,24 +1063,18 @@ const printOf = (
 ): WebGLTexture => {
 	let t = pg.prints.get(print);
 	if (!t) {
-		const { n, all, ink } = print;
-		const both = new Uint8Array(n * n * 2);
-		for (let i = 0; i < n * n; i++) {
-			both[i * 2] = all[i]!;
-			both[i * 2 + 1] = ink[i]!;
-		}
 		t = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, t);
 		gl.texImage2D(
 			gl.TEXTURE_2D,
 			0,
-			gl.RG8,
-			n,
-			n,
+			gl.RGBA8,
+			print.n,
+			print.n,
 			0,
-			gl.RG,
+			gl.RGBA,
 			gl.UNSIGNED_BYTE,
-			both,
+			print.rgba,
 		);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -1220,6 +1215,8 @@ export const penDraw = (
 				leather[2],
 				map.ready ? 1 : 0,
 			);
+			const channel = ballChannel();
+			gl.uniform3f(bp.u("uBallChannel"), channel[0], channel[1], channel[2]);
 		}
 		gl.activeTexture(gl.TEXTURE1);
 		gl.bindTexture(

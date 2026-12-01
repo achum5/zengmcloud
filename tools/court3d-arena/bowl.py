@@ -955,6 +955,64 @@ SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2}
 
 
+# FACE_FIX=1: every face of the shell turned to the side it is seen from
+# (bands are laid facing down, or away from the floor, so the bake lit
+# their backs). The side that sees more of a few points over the floor -
+# where the cameras are - through what is solid (the glass seen through)
+# is its front.
+FACE_FIX = os.environ.get("FACE_FIX") == "1"
+SEEN_FROM = [(47, 25, 10), (47, 25, 35), (12, 25, 20), (82, 25, 20), (47, 2, 22), (47, 48, 22), (22, 40, 50), (72, 10, 50), (47, 25, 70)]
+
+
+def face_the_floor(objs):
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+
+    solid = [o for o in objs if o.name.split(".")[0] not in SEE_THROUGH]
+    verts, polys = [], []
+    for o in solid:
+        k = len(verts)
+        verts += [v.co.copy() for v in o.data.vertices]
+        polys += [[k + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(verts, polys)
+    eyes = [Vector((x, -y, z)) for x, y, z in SEEN_FROM]
+    flipped = total = 0
+    for o in objs:
+        if o.name.split(".")[0] in SEE_THROUGH:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.faces.ensure_lookup_table()
+        turn = []
+        for f in bm.faces:
+            c = f.calc_center_median()
+            n = f.normal
+            front = back = 0
+            for e in eyes:
+                d = e - c
+                dist = d.length
+                d.normalize()
+                side = n.dot(d)
+                if abs(side) < 1e-3:
+                    continue
+                start = c + d * 0.02
+                hit = tree.ray_cast(start, d, dist - 0.05)
+                if hit[0] is None:
+                    if side > 0:
+                        front += 1
+                    else:
+                        back += 1
+            total += 1
+            if back > front:
+                turn.append(f)
+        if turn:
+            bmesh.ops.reverse_faces(bm, faces=turn)
+            flipped += len(turn)
+        bm.to_mesh(o.data)
+        bm.free()
+    print("faced the floor:", flipped, "of", total, "faces turned")
+
+
 def export_bowl(path):
     import struct
 
@@ -995,6 +1053,9 @@ def export_bowl(path):
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.002)
             bm.to_mesh(o.data)
             bm.free()
+    if FACE_FIX:
+        face_the_floor([o for o in objs if o is not probe])
+    for o in objs:
         # (On each face's corners: where a row's tread meets its riser the
         # two are lit differently.)
         a = o.data.color_attributes.new("light", "FLOAT_COLOR", "CORNER")
@@ -1077,7 +1138,7 @@ def export_bowl(path):
             for k in range(1, len(ids) - 1):
                 out += [ids[0], ids[k], ids[k + 1]]
     L_ALL = np.array(lights + [tuple(c) for c in pl], dtype=np.float64)
-    lmax = float(np.percentile(L_ALL.max(axis=1), 99.5) * 1.1) or 1.0
+    lmax = float(os.environ.get("LMAX") or np.percentile(L_ALL.max(axis=1), 99.5) * 1.1) or 1.0
     enc = lambda c: [int(round(255 * math.sqrt(min(1.0, max(0.0, v / lmax))))) for v in c]
     nv = len(pos)
     wide = nv > 65535

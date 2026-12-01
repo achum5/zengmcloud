@@ -21,6 +21,7 @@ export default defineView({
 			const realTrophy: unknown = await attributesStore.get("realTrophy");
 			const realShoes: unknown = await attributesStore.get("realShoes");
 			const realGear: unknown = await attributesStore.get("realGear");
+			const realBall: unknown = await attributesStore.get("realBall");
 
 			return {
 				realPlayerPhotos:
@@ -39,6 +40,7 @@ export default defineView({
 										: { national: realNational }),
 									...(realShoes === undefined ? {} : { shoes: realShoes }),
 									...(realGear === undefined ? {} : { gear: realGear }),
+									...(realBall === undefined ? {} : { ball: realBall }),
 								},
 								null,
 								2,

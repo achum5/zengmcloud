@@ -1,3 +1,4 @@
+import { leatherRgb, type RealBall } from "../../../../common/realBall.ts";
 import type { Camera } from "./camera.ts";
 
 // THE GAME BALL.
@@ -21,17 +22,38 @@ export type RGB = [number, number, number];
 export const LEATHER: RGB = [160, 82, 38];
 export const CHANNEL: RGB = [27, 21, 18];
 
-// THE LEATHER BY SEASON (the year it ends): brown till the late fifties,
-// when the orange ball came in (first played at the college finals of
-// 1958) - an orange tan through the seventies, the deeper orange brown of
-// the ball since the mid eighties. Between two of these the way from one to
-// the next. (As tools/court3d-ball/ball.py ERAS has them.)
+// THE LEATHER BY SEASON (the year it ends): a red brown till the late
+// fifties, when the orange ball came in (first played at the college finals
+// of 1958); a dull tan brown through the seventies (Wilson's, to 1983); a
+// lighter tan orange (Spalding's, 1984 to 2021); and Wilson's again since,
+// the deepest orange of them. Between two of these the way from one to the
+// next. (As tools/court3d-ball/ball.py ERAS has them.)
 export const BALL_ERAS: readonly (readonly [number, RGB])[] = [
-	[1957, [104, 62, 38]],
-	[1962, [176, 104, 54]],
-	[1983, [176, 104, 54]],
-	[1987, LEATHER],
+	[1957, [124, 66, 38]],
+	[1962, [146, 86, 48]],
+	[1983, [146, 86, 48]],
+	[1984, [158, 92, 48]],
+	[2021, [158, 92, 48]],
+	[2022, LEATHER],
 ];
+
+// THE CHANNELS BY SEASON: grooves in the leather itself till the sixties,
+// the black rubber of today's ball by the seventies - how much of it, the
+// way from one to the other between.
+export const RUBBER_FROM = 1962;
+export const RUBBER_BY = 1970;
+export const channelFor = (season: number | undefined, leather: RGB): RGB => {
+	const t =
+		season === undefined || !Number.isFinite(season)
+			? 1
+			: Math.min(
+					1,
+					Math.max(0, (season - RUBBER_FROM) / (RUBBER_BY - RUBBER_FROM)),
+				);
+	return leather.map((c, k) =>
+		Math.round(c * 0.58 + (CHANNEL[k]! - c * 0.58) * t),
+	) as RGB;
+};
 
 export const leatherFor = (season: number | undefined): RGB => {
 	const last = BALL_ERAS.at(-1)!;
@@ -54,12 +76,20 @@ export const leatherFor = (season: number | undefined): RGB => {
 };
 
 // The season of the game being drawn (see Court3D): the ball's leather is
-// that season's.
+// that season's - or, if the league has the real ball of that season (see
+// common/realBall.ts), its leather and its print.
 let leatherNow: RGB = leatherFor(undefined);
-export const setBallSeason = (season: number | undefined) => {
-	leatherNow = leatherFor(season);
+let channelNow: RGB = CHANNEL;
+// The print on it: "" the game's own (see paintPrint), or a real ball's
+// picture's link.
+let printNow = "";
+export const setBallSeason = (season: number | undefined, real?: RealBall) => {
+	leatherNow = leatherRgb(real?.leather) ?? leatherFor(season);
+	channelNow = channelFor(season, leatherNow);
+	printNow = real?.print ?? "";
 };
 export const ballLeather = (): RGB => leatherNow;
+export const ballChannel = (): RGB => channelNow;
 
 // THE PEBBLES (as ball.py has them): a cell of them 2 mm across on a ball
 // 29.5 inches round - so many to its radius - each a dome 0.2 mm high.
@@ -132,11 +162,13 @@ export const CHANNEL_LINES: [number, number, number][][] = (() => {
 // THE PRINT, laid out flat as it is seen square on: u across (to the right),
 // v up, both in ball radii from the middle of the printed side - laid on the
 // ball straight down onto it (so a point on the ball shows the print at its
-// own u and v). Painted once into two channels of coverage - all of the print,
-// and its black alone (the rest is its pale edging) - and kept at a few sizes,
-// halving, so a small ball reads the print at about its own size.
+// own u and v). Painted once in its colors, each texel's times how much of
+// it is there (rgb premultiplied by a), and kept at a few sizes, halving, so
+// a small ball reads the print at about its own size. A real ball's print
+// is a picture laid out the same way: square, the ball's outline touching
+// its four sides, the rest see-through.
 
-export type PrintLevel = { n: number; all: Uint8Array; ink: Uint8Array };
+export type PrintLevel = { n: number; rgba: Uint8Array };
 
 const PRINT_N = 512;
 
@@ -310,51 +342,116 @@ const paintPrint = (g: CanvasRenderingContext2D) => {
 	}
 };
 
-let print: PrintLevel[] | null | undefined;
-const printLevels = (): PrintLevel[] | null => {
-	if (print !== undefined) {
-		return print;
-	}
-	print = null;
-	try {
-		let cv = canvasOf(PRINT_N);
-		const g = cv?.getContext("2d") as CanvasRenderingContext2D | null;
-		if (!cv || !g || typeof g.getImageData !== "function") {
-			return print;
+// The levels of a print painted on cv, as they are: halving down to 16
+// texels. own: painted by paintPrint, in its two marker colors (the black
+// red, the edging green).
+const levelsOf = (cv: HTMLCanvasElement, own: boolean): PrintLevel[] => {
+	const levels: PrintLevel[] = [];
+	let from = cv;
+	for (let n = PRINT_N; n >= 16; n /= 2) {
+		let at = from;
+		if (n < PRINT_N) {
+			at = canvasOf(n)!;
+			const g = at.getContext("2d") as CanvasRenderingContext2D;
+			g.imageSmoothingEnabled = true;
+			g.imageSmoothingQuality = "high";
+			g.drawImage(from, 0, 0, n, n);
+			from = at;
 		}
-		paintPrint(g);
-		const levels: PrintLevel[] = [];
-		for (let n = PRINT_N; n >= 16; n /= 2) {
-			let at = g;
-			if (n < PRINT_N) {
-				const next = canvasOf(n)!;
-				at = next.getContext("2d") as CanvasRenderingContext2D;
-				at.imageSmoothingEnabled = true;
-				at.imageSmoothingQuality = "high";
-				at.drawImage(cv, 0, 0, n, n);
-				cv = next;
+		const g = at.getContext("2d") as CanvasRenderingContext2D;
+		const d = g.getImageData(0, 0, n, n).data;
+		const rgba = new Uint8Array(n * n * 4);
+		for (let i = 0; i < n * n; i++) {
+			const o = i * 4;
+			const a = d[o + 3]!;
+			rgba[o + 3] = a;
+			if (a === 0) {
+				continue;
 			}
-			const d = at.getImageData(0, 0, n, n).data;
-			const all = new Uint8Array(n * n);
-			const ink = new Uint8Array(n * n);
-			for (let i = 0; i < n * n; i++) {
-				const a = d[i * 4 + 3]!;
-				const red = d[i * 4]!;
-				const green = d[i * 4 + 1]!;
-				all[i] = a;
-				ink[i] = red + green > 0 ? Math.round((a * red) / (red + green)) : 0;
+			if (own) {
+				const red = d[o]!;
+				const green = d[o + 1]!;
+				const ink = red + green > 0 ? red / (red + green) : 0;
+				for (let k = 0; k < 3; k++) {
+					rgba[o + k] = Math.round(
+						((PRINT_INK[k]! * ink + PRINT_EDGE[k]! * (1 - ink)) * a) / 255,
+					);
+				}
+			} else {
+				for (let k = 0; k < 3; k++) {
+					rgba[o + k] = Math.round((d[o + k]! * a) / 255);
+				}
 			}
-			levels.push({ n, all, ink });
 		}
-		print = levels;
-	} catch {
-		print = null;
+		levels.push({ n, rgba });
 	}
-	return print;
+	return levels;
 };
 
-// The print at (u, v), smoothly: how much of it is there, and how much of
-// that is black (into out[0], out[1], 0 to 1).
+// Each print had, by its link ("" the game's own): null if there's none to
+// show (a real ball's picture still on its way, or not to be had).
+const prints = new Map<string, PrintLevel[] | null>();
+
+const ownPrint = (): PrintLevel[] | null => {
+	try {
+		const cv = canvasOf(PRINT_N);
+		const g = cv?.getContext("2d") as CanvasRenderingContext2D | null;
+		if (!cv || !g || typeof g.getImageData !== "function") {
+			return null;
+		}
+		paintPrint(g);
+		return levelsOf(cv, true);
+	} catch {
+		return null;
+	}
+};
+
+const realPrint = async (url: string): Promise<PrintLevel[] | null> => {
+	const r = await fetch(url);
+	if (!r.ok) {
+		throw new Error(`ball print: ${r.status}`);
+	}
+	const pic = await createImageBitmap(await r.blob());
+	const cv = canvasOf(PRINT_N);
+	const g = cv?.getContext("2d") as CanvasRenderingContext2D | null;
+	if (!cv || !g) {
+		return null;
+	}
+	g.imageSmoothingEnabled = true;
+	g.imageSmoothingQuality = "high";
+	g.drawImage(pic, 0, 0, PRINT_N, PRINT_N);
+	pic.close();
+	return levelsOf(cv, false);
+};
+
+// THE PRINT ON THE BALL NOW (see setBallSeason). A real ball's picture is
+// fetched the first time it is asked for - none shown till it is in; the
+// game's own if it can't be had.
+export const printLevels = (): PrintLevel[] | null => {
+	const key = printNow;
+	const had = prints.get(key);
+	if (had !== undefined) {
+		return had;
+	}
+	if (key === "" || typeof fetch === "undefined") {
+		const own = prints.get("") ?? ownPrint();
+		prints.set("", own);
+		prints.set(key, own);
+		return own;
+	}
+	prints.set(key, null);
+	realPrint(key)
+		.then((levels) => {
+			prints.set(key, levels ?? prints.get("") ?? ownPrint());
+		})
+		.catch(() => {
+			prints.set(key, ownPrint());
+		});
+	return null;
+};
+
+// The print at (u, v), smoothly: its color times how much of it is there,
+// and how much (into out[0] to out[3], 0 to 1).
 const sampleAt = (lv: PrintLevel, u: number, v: number, out: Float64Array) => {
 	const n = lv.n;
 	const fx = ((u + 1) / 2) * n - 0.5;
@@ -362,30 +459,26 @@ const sampleAt = (lv: PrintLevel, u: number, v: number, out: Float64Array) => {
 	const x0 = Math.floor(fx);
 	const y0 = Math.floor(fy);
 	if (x0 < 0 || y0 < 0 || x0 >= n - 1 || y0 >= n - 1) {
-		out[0] = 0;
-		out[1] = 0;
+		out.fill(0);
 		return;
 	}
 	const tx = fx - x0;
 	const ty = fy - y0;
-	const i = y0 * n + x0;
+	const i = (y0 * n + x0) * 4;
+	const j = i + n * 4;
 	const w00 = (1 - tx) * (1 - ty);
 	const w10 = tx * (1 - ty);
 	const w01 = (1 - tx) * ty;
 	const w11 = tx * ty;
-	const { all, ink } = lv;
-	out[0] =
-		(all[i]! * w00 +
-			all[i + 1]! * w10 +
-			all[i + n]! * w01 +
-			all[i + n + 1]! * w11) /
-		255;
-	out[1] =
-		(ink[i]! * w00 +
-			ink[i + 1]! * w10 +
-			ink[i + n]! * w01 +
-			ink[i + n + 1]! * w11) /
-		255;
+	const { rgba } = lv;
+	for (let k = 0; k < 4; k++) {
+		out[k] =
+			(rgba[i + k]! * w00 +
+				rgba[i + 4 + k]! * w10 +
+				rgba[j + k]! * w01 +
+				rgba[j + 4 + k]! * w11) /
+			255;
+	}
 };
 
 const levelFor = (levels: PrintLevel[], radius: number): PrintLevel => {
@@ -437,7 +530,7 @@ export const surfaceFor = (radius: number): BallSurface => {
 		grainA: radius > 5 ? 0.06 : 0,
 		half: Math.max(0.016, 0.55 / radius),
 		seamK: Math.min(1, Math.max(0.4, radius / 7)),
-		cov: new Float64Array(2),
+		cov: new Float64Array(4),
 	};
 };
 
@@ -458,14 +551,13 @@ export const ballSurface = (
 		const u = front ? -z : z;
 		if (front || y > 0.08) {
 			sampleAt(s.level, u, y, s.cov);
-			const all = s.cov[0]! * s.printK;
+			const k = s.printK;
+			const all = s.cov[3]! * k;
 			if (all > 0.001) {
-				const ink = s.cov[1]! * s.printK;
-				const edge = Math.max(0, all - ink);
 				const left = 1 - all;
-				r = r * left + PRINT_INK[0] * ink + PRINT_EDGE[0] * edge;
-				g = g * left + PRINT_INK[1] * ink + PRINT_EDGE[1] * edge;
-				b = b * left + PRINT_INK[2] * ink + PRINT_EDGE[2] * edge;
+				r = r * left + s.cov[0]! * k * 255;
+				g = g * left + s.cov[1]! * k * 255;
+				b = b * left + s.cov[2]! * k * 255;
 			}
 		}
 	}
@@ -479,9 +571,9 @@ export const ballSurface = (
 	const reach = s.half + pixel * 0.5;
 	if (d < reach) {
 		const e = Math.min(1, (reach - d) / Math.max(pixel, 1e-3)) * s.seamK;
-		r += (CHANNEL[0] - r) * e;
-		g += (CHANNEL[1] - g) * e;
-		b += (CHANNEL[2] - b) * e;
+		r += (channelNow[0] - r) * e;
+		g += (channelNow[1] - g) * e;
+		b += (channelNow[2] - b) * e;
 	}
 	out[0] = r;
 	out[1] = g;

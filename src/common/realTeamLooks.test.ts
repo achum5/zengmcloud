@@ -133,6 +133,7 @@ describe("Real Team Info looks", () => {
 			trophy: undefined,
 			shoes: undefined,
 			gear: undefined,
+			ball: undefined,
 		});
 
 		// A trophy beside the teams: kept apart, a picture or nothing.

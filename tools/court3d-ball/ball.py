@@ -71,8 +71,9 @@ PEBBLE_H = 0.2
 # every run).
 ERAS = {
     "today": "#a05226",
-    "1975": "#b06836",
-    "1950": "#683e26",
+    "1990": "#9e5c30",
+    "1975": "#925630",
+    "1950": "#7c4226",
 }
 RUBBER = "#1b1512"
 PANEL_TONES = np.random.default_rng(29).uniform(-0.045, 0.045, 8)

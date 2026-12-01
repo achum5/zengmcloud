@@ -20,6 +20,7 @@ import {
 } from "../../util/courtPictures.ts";
 import g from "../../util/g.ts";
 import { applyRealGear } from "../../util/realGear.ts";
+import { applyRealBalls } from "../../util/realBall.ts";
 import { applyRealShoes } from "../../util/realShoes.ts";
 import { toUI } from "../../util/toUI.ts";
 import { getTeamInfoCache } from "../team/getTeamInfoCache.ts";
@@ -331,6 +332,9 @@ export const applyRealTeamInfoNow = async (): Promise<{
 		setGameAttributes(x),
 	);
 	await applyRealGear(await getMetaAttribute("realGear"));
+	await applyRealBalls(await getMetaAttribute("realBall"), (x) =>
+		setGameAttributes(x),
+	);
 	await setGameAttributes({ teamInfoCache: getTeamInfoCache(teams) });
 	await updateMeta();
 	await toUI("realtimeUpdate", [["team", "gameAttributes"]]);
