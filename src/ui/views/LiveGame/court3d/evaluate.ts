@@ -4123,17 +4123,19 @@ const doingNow = (
 			: has?.style === "dribble"
 				? bounceOf(tl, bi, t)
 				: undefined;
-	const front =
-		has?.style === "dribble"
-			? frontAt(tl, tr, t, here)
-			: { tight: 0, ready: 0, open: 0 };
+	// (Through a crossover as through the dribble either side of it: his
+	// hands as high, his stance the same - not dropped a foot for it and
+	// thrown back up into the next bounce in a frame.)
+	const bouncing = has?.style === "dribble" || has?.style === "cross";
+	const front = bouncing
+		? frontAt(tl, tr, t, here)
+		: { tight: 0, ready: 0, open: 0 };
 	const tight = front.tight;
 	// (The new sim's men only: today's 3D as it was.)
 	const ready = tl.gaits?.has(pid) ? front.ready : 0;
-	const low = has?.style === "dribble" ? tl.dribbleLow?.get(tr.pid) : undefined;
+	const low = bouncing ? tl.dribbleLow?.get(tr.pid) : undefined;
 	// (Not easy about it, working his man.)
-	const easy =
-		has?.style === "dribble" ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
+	const easy = bouncing ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
 	// Since it came into his hands - or went out of them.
 	let grip: number | undefined;
 	if (has?.style === "hold") {
@@ -4190,7 +4192,7 @@ const doingNow = (
 		...(ready > 0 ? { ready } : {}),
 		...(front.open > 0 ? { open: front.open } : {}),
 		...(easy > 0 ? { calm: easy } : {}),
-		...(has?.style === "dribble" ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
+		...(bouncing ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
 		...(low ? { low } : {}),
 		...(stride ? { stride } : {}),
 		...(down > 0 ? { down } : {}),

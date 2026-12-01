@@ -16855,8 +16855,11 @@ const DRIBBLE_LOW = { f: 0.82, s: 1.18, u: 0.12 };
 const DRIBBLE_TOP_AHEAD = { f: 1.3, s: 0.88, u: 1.32 };
 const DRIBBLE_LOW_AHEAD = { f: 1.72, s: 0.96, u: 0.3 };
 // With room to dribble in (see open in posed), the top of the bounce that
-// much higher (feet): up round his waist with nobody near him.
-const DRIBBLE_OPEN_UP = 0.75;
+// much higher (feet): up round his waist with nobody near him. (NBA
+// tracking, 17 games: the ball's top 3.3 ft with a man within 3 ft, 3.4 at
+// 3 to 6, 3.9 at 6 to 10, 4.2 further - ours 3.4, 3.4, 3.9, 4.1; at 0.75
+// it was 4.05 and 4.5 with room.)
+const DRIBBLE_OPEN_UP = 0.4;
 // The top of a fine handler's bounce, that much lower (feet) - and a poor
 // one's that much higher (see dribbleArm).
 const DRIBBLE_LOWER = 0.2;

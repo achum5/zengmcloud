@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 801,
+		date: "2026-11-30",
+		text: "3D game: the dribble no longer comes up so high with room around the player. Wide open it now tops out about waist high, the way NBA tracking has it, and lower the closer the defender. Crossovers on the move no longer pop the ball and the hand up into the next dribble.",
+	},
+	{
 		n: 800,
 		date: "2026-11-30",
 		text: "Team Schedule now has a season drop-down next to the team, so you can look back at a past season: its game results chart, month calendar and every game with its box score. Seasons whose box scores were deleted (League Settings, Save Old Box Scores) have no games to show.",
