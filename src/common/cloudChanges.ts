@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 842,
+		date: "2026-12-01",
+		text: "3D game: players' jerseys and shorts are now real cloth, made in Blender. They hang loose off the shoulders and hips and fold as the players run, jump and sit, and the shorts are as long and as baggy as each player's era wore them.",
+	},
+	{
 		n: 841,
 		date: "2026-12-01",
 		text: "Gear: pick a player's shoe cut (low, mid, high or old canvas) in Customize Player. Canvas picked on a modern player turns his shoes into plain white or black canvas ones, and the preview shows the cut.",

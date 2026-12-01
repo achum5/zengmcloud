@@ -179,13 +179,13 @@ export const loadMesh = (): Promise<void> =>
 // the body's own shorts, his trunk under his jersey); only in it (2).
 export const WEAR = { always: 0, bare: 1, uniform: 2 } as const;
 // (Who wears it: a man in his team's uniform - not in an outfit of any
-// other kind, nor his street clothes. Not yet, till it is looked over on
-// the court: for a look, localStorage court3dCloth "1".)
+// other kind, nor his street clothes. Everybody since 2026-12-01: for the
+// painted one again, to compare, localStorage court3dCloth "0".)
 export const CLOTH_ON = (() => {
 	try {
-		return globalThis.localStorage?.getItem("court3dCloth") === "1";
+		return globalThis.localStorage?.getItem("court3dCloth") !== "0";
 	} catch {
-		return false;
+		return true;
 	}
 })();
 export const inUniform = (look: Look) =>
