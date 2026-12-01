@@ -146,6 +146,12 @@ export const HEAD_MID = { x: 200, y: 300 };
 const D_FRONT = 118;
 const RISE = 92;
 const D_BACK = [128, 190] as const;
+// (The back of his head round all the way over, not flat behind: as
+// deep as it gets so far in from his edge - no nearer than his middle.)
+const BACK_RISE = 170;
+// (And fullest behind, so high up - round from there over his crown and
+// down to his nape, as an egg is: so much of its depth so, so tall.)
+const OCCIPUT = { y: 285, ry: 260, round: 0.4 };
 // (His hair as far forward as his face over his forehead, well back of it
 // by his cheeks: so much of D_FRONT, from so far down the drawing to so
 // far.)
@@ -1914,7 +1920,10 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	for (let y = 0; y < h; y++) {
 		const Y = L.y0 + (y + 0.5) * px;
 		const fwd = ramp(Y, HAIR_FWD.y0, HAIR_FWD.y1, HAIR_FWD.at0, HAIR_FWD.at1);
-		const tuck = ramp(Y, TUCK.y0, TUCK.y1, 1, TUCK.at1);
+		// (Into it smoothly: no crease across the back of his head where it
+		// starts.)
+		const tuck =
+			1 - (1 - TUCK.at1) * smooth((Y - TUCK.y0) / (TUCK.y1 - TUCK.y0));
 		for (let x = 0; x < w; x++, i++) {
 			if (!all[i]) {
 				raw[i] = -dOut[i]!;
@@ -1939,7 +1948,13 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				}
 				const round = prof(dMain[i]! / RISE);
 				zf[i] = Math.max(skull, D_FRONT * fwd * round);
-				zb[i] = -back * round * (0.75 + 0.25 * ball) * tuck;
+				const by2 = (Y - OCCIPUT.y) / OCCIPUT.ry;
+				const skullBack = Math.sqrt(Math.max(0, 1 - bx * bx - by2 * by2));
+				zb[i] =
+					-back *
+					prof(dMain[i]! / BACK_RISE) *
+					(1 - OCCIPUT.round + OCCIPUT.round * skullBack) *
+					tuck;
 			} else if (behind[i]) {
 				const e = prof(dBehind[i]! / HAIR_BEHIND.rise);
 				zm[i] = -Math.min(BEHIND.most, BEHIND.sweep * dOffMain[i]!);
