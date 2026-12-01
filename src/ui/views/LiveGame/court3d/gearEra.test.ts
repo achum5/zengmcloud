@@ -1,4 +1,6 @@
 import { assert, describe, test } from "vitest";
+import type { Hurt } from "../../../../common/hurtGear.ts";
+import type { PlayerGear } from "../../../../common/playerGear.ts";
 import { gearFor, kitsFor } from "./figure.ts";
 import {
 	GEAR_NOW,
@@ -27,16 +29,16 @@ describe("gear by season", () => {
 	test("nothing is worn before anybody wore it", () => {
 		for (let pid = 0; pid < 500; pid++) {
 			for (const kit of [road, home]) {
-				const g1960 = gearFor(pid, kit, colors, undefined, undefined, 1960);
+				const g1960 = gearFor(pid, kit, { colors, season: 1960 });
 				assert.isUndefined(g1960.sleeve);
 				assert.isUndefined(g1960.tights);
 				assert.isUndefined(g1960.wrist);
-				const g1985 = gearFor(pid, kit, colors, undefined, undefined, 1985);
+				const g1985 = gearFor(pid, kit, { colors, season: 1985 });
 				assert.isUndefined(g1985.sleeve);
 				assert.isUndefined(g1985.tights);
 				// (White socks until the nineties.)
 				assert.strictEqual(g1985.sock, "#f1f1f1");
-				const g2000 = gearFor(pid, kit, colors, undefined, undefined, 2000);
+				const g2000 = gearFor(pid, kit, { colors, season: 2000 });
 				assert.isUndefined(g2000.sleeve);
 				assert.isUndefined(g2000.tights);
 			}
@@ -50,8 +52,7 @@ describe("gear by season", () => {
 
 	test("each piece is as common as it was", () => {
 		for (const season of [1975, 1996, 2006, 2014, 2020, GEAR_NOW]) {
-			const of = (pid: number) =>
-				gearFor(pid, home, colors, undefined, undefined, season);
+			const of = (pid: number) => gearFor(pid, home, { colors, season });
 			const near = (got: number, want: number, what: string) => {
 				assert.isBelow(Math.abs(got - want), 0.03, `${what} in ${season}`);
 			};
@@ -106,8 +107,8 @@ describe("gear by season", () => {
 		assert.isAbove(changed, 0);
 		// The same every time asked.
 		assert.deepEqual(
-			gearFor(77, road, colors, undefined, undefined, 2012),
-			gearFor(77, road, colors, undefined, undefined, 2012),
+			gearFor(77, road, { colors, season: 2012 }),
+			gearFor(77, road, { colors, season: 2012 }),
 		);
 	});
 
@@ -116,7 +117,7 @@ describe("gear by season", () => {
 			const gear = new Set<string>();
 			const socks = new Set<string>();
 			for (let pid = 0; pid < 400; pid++) {
-				const g = gearFor(pid, kit, colors, undefined, undefined, season);
+				const g = gearFor(pid, kit, { colors, season });
 				socks.add(g.sock);
 				for (const piece of [g.sleeve, g.tights, g.wrist]) {
 					if (piece) {
@@ -144,7 +145,7 @@ describe("gear by season", () => {
 			const count = new Map<number, number>();
 			let striped = 0;
 			for (let pid = 0; pid < N; pid++) {
-				const g = gearFor(pid, home, colors, undefined, undefined, season);
+				const g = gearFor(pid, home, { colors, season });
 				const top = g.sockTop ?? SOCK_TOP.crew;
 				count.set(top, (count.get(top) ?? 0) + 1);
 				// Nobody's pulled up over his tights.
@@ -184,7 +185,7 @@ describe("gear by season", () => {
 				{ colors: [c, "#ffffff", "#000000"] },
 				{ colors: [c, "#ffffff", "#000000"] },
 			)[1];
-			if (gearFor(1, kit, undefined, undefined, undefined, 1975).sockStripes) {
+			if (gearFor(1, kit, { season: 1975 }).sockStripes) {
 				teams += 1;
 			}
 		}
@@ -195,7 +196,7 @@ describe("gear by season", () => {
 		const cuts = (season: number) => {
 			const count = { canvas: 0, high: 0, mid: 0, low: 0 };
 			for (let pid = 0; pid < N; pid++) {
-				const g = gearFor(pid, home, colors, undefined, undefined, season);
+				const g = gearFor(pid, home, { colors, season });
 				count[g.cut ?? "mid"] += 1;
 			}
 			return count;
@@ -213,9 +214,7 @@ describe("gear by season", () => {
 		// Nobody in a T-shirt under his jersey in 2010; a few now.
 		let tees = 0;
 		for (let pid = 0; pid < N; pid++) {
-			assert.isUndefined(
-				gearFor(pid, home, colors, undefined, undefined, 2010).tee,
-			);
+			assert.isUndefined(gearFor(pid, home, { colors, season: 2010 }).tee);
 			if (gearFor(pid, home).tee) {
 				tees += 1;
 			}
@@ -228,8 +227,7 @@ describe("gear by season", () => {
 			new Set(
 				Array.from(
 					{ length: 400 },
-					(_, pid) =>
-						gearFor(pid, home, colors, undefined, undefined, season).shoe,
+					(_, pid) => gearFor(pid, home, { colors, season }).shoe,
 				),
 			);
 		// Canvas: the whole team's the same.
@@ -246,8 +244,13 @@ describe("gear by season", () => {
 			sole: "team1",
 			stripe: "white",
 		} as const;
-		const worn = (picks: Parameters<typeof gearFor>[3], away: boolean) =>
-			gearFor(1, away ? road : home, colors, picks, undefined, 2027, away);
+		const worn = (picks: PlayerGear | undefined, away: boolean) =>
+			gearFor(1, away ? road : home, {
+				colors,
+				picks,
+				season: 2027,
+				road: away,
+			});
 		// Both picked: each where it is worn.
 		assert.strictEqual(worn({ shoe, shoeRoad }, false).shoe, "#f4f1ea");
 		assert.strictEqual(worn({ shoe, shoeRoad }, true).shoe, "#1b1b20");
@@ -260,5 +263,60 @@ describe("gear by season", () => {
 			worn(undefined, false).shoe,
 		);
 		assert.strictEqual(worn({ shoeRoad }, true).shoe, "#1b1b20");
+	});
+	test("back from an injury in something for it", () => {
+		const worn = (hurt: Hurt[], season = 2027, picks?: PlayerGear) =>
+			share((pid) => {
+				const g = gearFor(pid, home, { colors, season, hurt, picks });
+				const own = gearFor(pid, home, { colors, season });
+				return JSON.stringify(g) !== JSON.stringify(own);
+			});
+		// Playing through it: everybody with a bare leg to put it on.
+		const knee: Hurt = { part: "knee", n: 3, games: 8, ago: 0 };
+		for (let pid = 0; pid < 300; pid++) {
+			const g = gearFor(pid, home, {
+				colors,
+				hurt: [{ ...knee, now: true }],
+			});
+			assert.isTrue(g.tights?.legs === "RL" || !!g.knee || !!g.tights);
+			// A broken nose: a mask on all of them, this season only.
+			const nose: Hurt = { part: "nose", n: 1, games: 6, ago: 0 };
+			assert.isTrue(gearFor(pid, home, { colors, hurt: [nose] }).mask);
+			assert.isUndefined(
+				gearFor(pid, home, { colors, hurt: [{ ...nose, ago: 1 }] }).mask,
+			);
+		}
+		// Back from it: some of them, more of them the longer it was.
+		const short = worn([knee]);
+		const long = worn([{ ...knee, games: 40 }]);
+		assert.isAbove(short, 0.1);
+		assert.isBelow(short, 0.5);
+		assert.isAbove(long, short + 0.1);
+		// The season after: only what kept him out a long time.
+		assert.strictEqual(worn([{ ...knee, ago: 1 }]), 0);
+		assert.isAbove(worn([{ ...knee, games: 111, ago: 1 }]), 0.2);
+		assert.strictEqual(worn([{ ...knee, games: 111, ago: 2 }]), 0);
+		// Tape round a wrist, in any year; no tights for a muscle before
+		// there were tights.
+		const wrist: Hurt = { part: "wrist", n: 2, games: 7, ago: 0, now: true };
+		assert.strictEqual(
+			gearFor(4, home, { colors, season: 1975, hurt: [wrist] }).wrist?.color,
+			"#f4f1ea",
+		);
+		const thigh: Hurt = { part: "thigh", n: 2, games: 7, ago: 0, now: true };
+		assert.isUndefined(
+			gearFor(4, home, { colors, season: 1990, hurt: [thigh] }).tights,
+		);
+		assert.isDefined(gearFor(4, home, { colors, hurt: [thigh] }).tights);
+		// Goggles for an eye: kept for good by a few.
+		const eye: Hurt = { part: "eye", n: 0, games: 2, ago: 6 };
+		const kept = share(
+			(pid) => !!gearFor(pid, home, { colors, hurt: [eye] }).goggles,
+		);
+		assert.isBelow(Math.abs(kept - 0.2), 0.03);
+		// A piece picked as none stays off.
+		assert.isUndefined(
+			gearFor(4, home, { colors, hurt: [wrist], picks: { wrist: null } }).wrist,
+		);
 	});
 });

@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from "react";
 import type { FaceConfig } from "facesjs";
+import type { Hurt } from "../../common/hurtGear.ts";
 import type { PlayerGear } from "../../common/playerGear.ts";
 import { toWorker } from "./toWorker.ts";
 
@@ -27,6 +28,9 @@ export type PlayerFace = {
 	// The real shoes he wears, from Real Team Info: a picture's link (see
 	// common/realShoes.ts).
 	realShoe?: string;
+	// What he has been hurt lately, for the gear he wears after it (see
+	// common/hurtGear.ts).
+	hurt?: Hurt[];
 };
 
 const keyOf = (pid: number, season: number | undefined) =>

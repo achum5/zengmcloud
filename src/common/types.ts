@@ -20,6 +20,7 @@ import {
 import type { IsExact } from "conditional-type-checks";
 import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
+import type { Hurt } from "./hurtGear.ts";
 import type { PlayerGear } from "./playerGear.ts";
 import type { RealShoe } from "./realShoes.ts";
 import type { ReactNode } from "react";
@@ -662,6 +663,8 @@ export type ReplayLooks = {
 			// common/realShoes.ts).
 			gear?: PlayerGear;
 			realShoe?: string;
+			// What he had been hurt lately (see common/hurtGear.ts).
+			hurt?: Hurt[];
 		}
 	>;
 	teams: Record<

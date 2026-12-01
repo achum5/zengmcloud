@@ -351,6 +351,7 @@ import { getNumPlayersTradedAwayNormalizedAll } from "../core/player/getNumPlaye
 import { getAdjustedTicketPrice } from "../../common/getAdjustedTicketPrice.ts";
 import { gameAttributesArrayToObject } from "../../common/gameAttributesArrayToObject.ts";
 import { bySport } from "../../common/sportFunctions.ts";
+import { hurtsOf, type Hurt } from "../../common/hurtGear.ts";
 import { cleanPlayerGear, type PlayerGear } from "../../common/playerGear.ts";
 import { generateContractOptions } from "../core/contractNegotiation/generateContractOptions.ts";
 import {
@@ -2404,6 +2405,8 @@ const getPlayerFaces = async (
 			// The real shoes he wore that season, from Real Team Info (see
 			// common/realShoes.ts): a picture's link.
 			realShoe?: string;
+			// What he has been hurt lately (see common/hurtGear.ts).
+			hurt?: Hurt[];
 		}
 	>
 > => {
@@ -2419,6 +2422,7 @@ const getPlayerFaces = async (
 			weight?: number;
 			gear?: PlayerGear;
 			realShoe?: string;
+			hurt?: Hurt[];
 		}
 	> = {};
 	if (items.length === 0) {
@@ -2559,6 +2563,14 @@ const getPlayerFaces = async (
 		const realShoe = realShoeFor(p.realShoes, season ?? currentSeason);
 		if (realShoe !== undefined) {
 			result[key].realShoe = realShoe;
+		}
+		// (As he is today: nothing for a season gone by.)
+		const hurt =
+			__SPORT === "basketball" && (season ?? currentSeason) === currentSeason
+				? hurtsOf(p, currentSeason)
+				: undefined;
+		if (hurt) {
+			result[key].hurt = hurt;
 		}
 	}
 	return result;

@@ -3,6 +3,7 @@ import { g } from "../../util/index.ts";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
 import type { ArenaLooks, ReplayLooks } from "../../../common/types.ts";
 import { courtOf } from "../../../common/stockCourts.ts";
+import { hurtsOf } from "../../../common/hurtGear.ts";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
 import { realShoeFor } from "../../../common/realShoes.ts";
 
@@ -93,6 +94,8 @@ export const takeReplayLooks = async (
 		}
 		const gear = cleanPlayerGear(p.gear);
 		const realShoe = realShoeFor(p.realShoes, g.get("season"));
+		const hurt =
+			__SPORT === "basketball" ? hurtsOf(p, g.get("season")) : undefined;
 		looks.players[pid] = {
 			face: p.face,
 			imgURL: p.imgURL || undefined,
@@ -100,6 +103,7 @@ export const takeReplayLooks = async (
 			weight: p.weight,
 			...(gear ? { gear } : {}),
 			...(realShoe !== undefined ? { realShoe } : {}),
+			...(hurt ? { hurt } : {}),
 		};
 	}
 	for (const tid of tids) {

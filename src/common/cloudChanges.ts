@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 827,
+		date: "2026-12-01",
+		text: "3D game: players come back from injuries wearing something for them. A sleeve on the knee after a knee injury, tights down the leg of a pulled hamstring, tape on a sprained wrist, a sleeve over a hurt elbow. More often after long injuries than short ones, for the rest of that season.",
+	},
+	{
 		n: 826,
 		date: "2026-12-01",
 		text: "3D game: players shade themselves the way a render would. An arm down the side darkens the ribs under it, the shorts shade the legs below the hem, the head shades the neck and shoulders, and it all moves with them. The creases are darker too: under the laces, where the sock goes into the shoe, and inside the hem of the shorts.",
