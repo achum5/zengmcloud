@@ -129,6 +129,11 @@ export type HeadDeep = {
 	// (a band round his head in them).
 	bare?: boolean;
 	face?: FaceConfig;
+	// Where his beard comes up to round the side of his head, toward his
+	// temple: the top of it each side (faces.js Y; the drawing's left side
+	// first) - none that side if it does not come out to his edge there
+	// (see beardRound).
+	beardTop?: readonly [number | undefined, number | undefined];
 	colors?: [string, string, string];
 };
 
@@ -682,6 +687,7 @@ type Field = {
 	bump: HeadDeep["bump"];
 	picScale: number;
 	backAt: number;
+	beardTop?: HeadDeep["beardTop"];
 };
 // An ear of his as drawn: which side of him (-1 the drawing's left), from
 // so far down the drawing, a row of it each so much further down - how far
@@ -985,7 +991,7 @@ const paintBrows = (
 // the side of his head to his ear - not stopping short of his edge, his
 // skin past it all down the side of his head.
 const BEARD_ROUND = 42;
-const beardRound = (L: HeadLayers) => {
+const beardRound = (L: HeadLayers): HeadDeep["beardTop"] => {
 	const fh = L.facialHair;
 	const c = L.beard;
 	if (!fh || !c) {
@@ -1012,6 +1018,7 @@ const beardRound = (L: HeadLayers) => {
 		mean[2]! / mean[3]!,
 		255,
 	];
+	const top: [number | undefined, number | undefined] = [undefined, undefined];
 	for (let y = 0; y < h; y++) {
 		const row = y * w;
 		// (From the very edge of him: the pixel half his there too, or the
@@ -1031,10 +1038,8 @@ const beardRound = (L: HeadLayers) => {
 			continue;
 		}
 		// (Out from the outermost of it each side, if that is so near.)
-		for (const [from, to, step] of [
-			[l, r, 1],
-			[r, l, -1],
-		] as const) {
+		for (let s = 0; s < 2; s++) {
+			const [from, to, step] = s === 0 ? [l, r, 1] : [r, l, -1];
 			let b = -1;
 			for (let x = from; step > 0 ? x <= to : x >= to; x += step) {
 				if (fh[row + x]! >= SOLID) {
@@ -1045,12 +1050,14 @@ const beardRound = (L: HeadLayers) => {
 			if (b < 0 || Math.abs(b - from) > near) {
 				continue;
 			}
+			top[s] ??= L.y0 + (y + 0.5) / L.scale;
 			for (let x = from; x !== b + step; x += step) {
 				fh[row + x] = 255;
 				c.set(own, (row + x) * 4);
 			}
 		}
 	}
+	return top;
 };
 // HIS BEARD ON HIS FACE (see BEARD): over the picture's front (`data`, `pw`
 // across) where it is drawn, hair - soft at its edges, in hairs growing
@@ -1821,7 +1828,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	if (!L) {
 		return;
 	}
-	beardRound(L);
+	const beardTop = beardRound(L);
 	const w = L.w / 2;
 	const h = L.h / 2;
 	const scale = L.scale / 2;
@@ -2389,6 +2396,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		bump: { w: fw, h: ph, data: bump },
 		picScale: L.scale,
 		backAt,
+		beardTop,
 	};
 };
 
@@ -2845,7 +2853,7 @@ export const headMeshes = (
 			);
 		}
 	}
-	return { pic: F.pic, bump: F.bump, meshes, reach };
+	return { pic: F.pic, bump: F.bump, meshes, reach, beardTop: F.beardTop };
 };
 export const headDeep = (
 	L: HeadLayers,

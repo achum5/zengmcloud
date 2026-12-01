@@ -653,6 +653,12 @@ describe("a head with depth, from a face's drawing in layers", () => {
 		}
 		expect(beards).toBeGreaterThan(1);
 		expect(skins).toBeGreaterThan(0);
+		// (Where it comes up to, by his temple: the top of his sideburn, his
+		// left side only.)
+		expect(d.beardTop![0]!).toBeGreaterThan(299);
+		expect(d.beardTop![0]!).toBeLessThan(304);
+		expect(d.beardTop![1]).toBeUndefined();
+		expect(deep.beardTop).toBeUndefined();
 	});
 	test("his edge on his outline, not where the grid's corners were", () => {
 		// (The drawing's outline here: the hair's oval over the top of him.)
