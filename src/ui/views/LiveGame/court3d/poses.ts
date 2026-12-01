@@ -2597,21 +2597,27 @@ const CROSS_BACK: [number, Pose][] = [
 // Where each move lets go of the ball and where it hits the floor (how far
 // through its bounce), and where on the floor - in his frame, as a share of
 // his height, for the ball leaving his right hand (his left mirrors it):
-// across in front of his knees, or on the move further out, past his
-// stride; in the gap between his legs; behind him by the heel of the foot on
-// the side it is going to. The keys above put his hands round these, so the
-// ball's path between them (evaluate.ts) goes round his legs, never through
-// them. (Behind his back, the hand has furthest to take it before it lets
-// go - from out in front to behind his hip - so it holds on longer.)
+// across in front of his shins, and on the move out in front of his
+// stride; in the gap between his legs; behind him by the heel of the foot
+// on the side it is going to. The keys above put his hands round these, so
+// the ball's path between them (evaluate.ts) goes round his legs, never
+// through them. (Behind his back, the hand has furthest to take it before
+// it lets go - from out in front to behind his hip - so it holds on
+// longer.)
+// (NBA tracking: a crossover goes down 0.1 ft in front of his hips, half of
+// them between 0.6 behind and 0.75 in front - under him, not out in front
+// of his knees: ours went down 1.5 ft out stood, 2.1 on the move. His
+// knees out over his toes, his legs running on, are as near in as it
+// comes.)
 export const MOVE_BALL: Record<
 	DribbleMove,
 	{ letGo: number; down: number; f: number; s: number }
 > = {
-	front: { letGo: 0.12, down: 0.42, f: 0.22, s: 0 },
+	front: { letGo: 0.12, down: 0.42, f: 0.15, s: 0 },
 	legs: { letGo: 0.14, down: 0.42, f: 0.08, s: 0.064 },
 	back: { letGo: 0.28, down: 0.5, f: -0.143, s: 0.08 },
 };
-const ON_THE_MOVE_F = 0.32;
+const ON_THE_MOVE_F = 0.22;
 // Where a move's bounce hits the floor (feet, his frame): the ball going to
 // `to`, him standing through it or not.
 export const moveFloor = (
@@ -16889,6 +16895,110 @@ const DRIBBLE_OPEN_UP = 0.7;
 // one's that much higher (see dribbleArm).
 const DRIBBLE_LOWER = 0.2;
 const DRIBBLE_HIGHER = 0.14;
+// WHERE HIS BOUNCE HITS THE FLOOR (feet, from his hips: out in front of
+// him, and out to the side of the hand it is in), by how quick he is going
+// (feet a second) and how near him the nearest of theirs is (feet) - NBA
+// tracking's, the middle of each (17 games, 12,700 bounces): with his man up
+// on him it is by his hip and out wide, not out in front into the man; the
+// quicker he goes, the further out in front of him, and wider with a man on
+// him. (Stood with a man right up on him the tracking has it 1.3 ft behind
+// his hips toward the rim - backing his man down with it as much as facing
+// him up, the ball then out in front of him: facing him, it is by his hip.
+// Behind it, his hand went round to his back pocket for it.) Each man a
+// little his own way about it (`own`, -0.5 to 0.5 each way). Near his feet,
+// out past them: his legs are in the way.
+// (Ours had it a foot out in front of him whoever was on him: 1.2 ft
+// toward a man within 3 ft stood, where the tracking has it 1.2 away.)
+export type BounceSpot = readonly [number, number];
+const SPOT_MAN = [2.2, 4.5, 8, 13];
+const SPOT_PACE = [1, 4.5, 8, 13];
+const SPOT_AHEAD = [
+	[-0.15, 0.04, 1.32, 1.67],
+	[-0.09, 0.68, 1.44, 1.67],
+	[0.31, 0.98, 1.5, 1.79],
+	[0.71, 1.03, 1.48, 1.8],
+];
+const SPOT_SIDE = [
+	[0.75, 1.27, 1.26, 1.29],
+	[0.86, 0.72, 0.88, 1.04],
+	[0.99, 0.75, 0.8, 0.91],
+	[1.02, 0.89, 0.96, 1.02],
+];
+const SPOT_OWN_F = 0.4;
+const SPOT_OWN_S = 0.3;
+// Out past his feet (feet out to the side, at the least), anywhere this near
+// in front of or behind his hips (feet).
+const SPOT_CLEAR = 1.25;
+const SPOT_FEET = 1.3;
+const along = (xs: number[], x: number): [number, number] => {
+	for (let i = 0; i < xs.length - 1; i++) {
+		if (x < xs[i + 1]!) {
+			return [i, Math.max(0, (x - xs[i]!) / (xs[i + 1]! - xs[i]!))];
+		}
+	}
+	return [xs.length - 2, 1];
+};
+export const bounceSpot = (
+	pace: number,
+	near: number,
+	ownF = 0,
+	ownS = 0,
+): BounceSpot => {
+	const [i, u] = along(SPOT_MAN, near);
+	const [j, v] = along(SPOT_PACE, pace);
+	const at = (g: number[][]) => {
+		const a = g[i]![j]! + (g[i]![j + 1]! - g[i]![j]!) * v;
+		const c = g[i + 1]![j]! + (g[i + 1]![j + 1]! - g[i + 1]![j]!) * v;
+		return a + (c - a) * u;
+	};
+	const f = at(SPOT_AHEAD) + ownF * SPOT_OWN_F;
+	const s0 = at(SPOT_SIDE) + ownS * SPOT_OWN_S;
+	const x = Math.max(0, 1 - Math.abs(f) / SPOT_FEET);
+	return [f, s0 + Math.max(0, SPOT_CLEAR - s0) * x * x * (3 - 2 * x)];
+};
+// Where it hits the floor going by the move alone (see dribbleAhead): as
+// it did before the tracking had it by how quick he goes and who is near.
+export const spotByMove = (ahead: number): BounceSpot => [
+	0.95 + 0.65 * ahead,
+	1.22 - 0.3 * ahead,
+];
+// His hand over it (feet, from where it hits the floor): at the top of the
+// bounce a little behind it and in from it, pushing it out in front of him
+// - straight over it, bounced by his hip - and down and on out ahead of him
+// on the move (`ahead`, 0 to 1) - and, anywhere this near in
+// front of his hips (feet), out past his hip and thigh (feet out to the
+// side, at the least), the ball coming in under it only nearer the floor:
+// his legs are in the way. (Up by his hip a foot in, the ball went through
+// his thigh in one frame in five, walking it up.)
+const TOP_BEHIND = 0.23;
+const TOP_PUSHED = 0.6;
+const TOP_CLEAR = 1.3;
+const LOW_CLEAR = 1.2;
+const TOP_FRONT = 1.4;
+const clearOf = (f: number, s: number, clear: number): number => {
+	const x = Math.max(0, Math.min(1, 1 - f / TOP_FRONT));
+	return s + Math.max(0, clear - s) * x * x * (3 - 2 * x);
+};
+const handOver = (
+	spot: BounceSpot,
+	ahead: number,
+): { top: { f: number; s: number }; low: { f: number; s: number } } => {
+	const top = {
+		f:
+			spot[0] -
+			TOP_BEHIND * Math.max(0, Math.min(1, spot[0] / TOP_PUSHED)) -
+			0.07 * ahead,
+		s: spot[1] - 0.1 + 0.06 * ahead,
+	};
+	const low = {
+		f: spot[0] - 0.13 + 0.25 * ahead,
+		s: spot[1] - 0.04 + 0.08 * ahead,
+	};
+	return {
+		top: { f: top.f, s: clearOf(top.f, top.s, TOP_CLEAR) },
+		low: { f: low.f, s: clearOf(low.f, low.s, LOW_CLEAR) },
+	};
+};
 // Worked all the way in on an in-and-out: how much nearer the middle of him
 // (of the way), and how much further out in front (feet).
 export const IN_BY = 0.72;
@@ -16964,6 +17074,22 @@ export const dribbleUp = (calm: number, open: number, flair: number): number =>
 	calm * DRIBBLE_EASY_UP +
 	open * DRIBBLE_OPEN_UP +
 	(second(flair) - 0.5) * DRIBBLE_OWN_UP;
+// HIS HAND UNDER HIS SHOULDER at the top of the bounce, however high it
+// comes up (feet below it, at the highest, easing in to that from that much
+// further down) - an arm's hang below it, as a real handler's is, not up by
+// his shoulder in front of his chest. (NBA tracking has the ball's top 4.2
+// ft with nobody near him: a real man's hand then hangs most of a foot
+// under a shoulder 5.4 ft up - ours is 4.6, arms a foot shorter, and at 4.2
+// his hand was up level with it, the arm folded double and flipping over
+// as the ball came in by his hip.)
+const HAND_UNDER = 0.55;
+const HAND_EASE = 0.35;
+const underShoulder = (p: V3, shoulder: V3): V3 => {
+	const from = shoulder.u - HAND_UNDER - HAND_EASE;
+	return p.u <= from
+		? p
+		: { ...p, u: from + HAND_EASE * Math.tanh((p.u - from) / HAND_EASE) };
+};
 export const dribbleArm = (
 	q: Pose,
 	ph: number,
@@ -16981,18 +17107,25 @@ export const dribbleArm = (
 	// Each arm its own way when it is the other arm (see OWN_SWING): his
 	// right the move's N arm, his left its F - not both the F.
 	own = false,
+	// Where it hits the floor (see bounceSpot): his hand over it.
+	spot: BounceSpot = spotByMove(ahead),
 ): Pose => {
 	const e = pushOf(ph);
+	const over = handOver(spot, ahead);
 	const at = (k: "f" | "s" | "u") => {
 		const top =
-			DRIBBLE_TOP[k] +
-			(DRIBBLE_TOP_AHEAD[k] - DRIBBLE_TOP[k]) * ahead -
-			(k === "u" ? deep * (deep > 0 ? DRIBBLE_LOWER : DRIBBLE_HIGHER) : 0) +
-			(k === "u" ? up : 0);
+			k === "u"
+				? DRIBBLE_TOP.u +
+					(DRIBBLE_TOP_AHEAD.u - DRIBBLE_TOP.u) * ahead -
+					deep * (deep > 0 ? DRIBBLE_LOWER : DRIBBLE_HIGHER) +
+					up
+				: over.top[k];
 		const low =
-			DRIBBLE_LOW[k] +
-			(DRIBBLE_LOW_AHEAD[k] - DRIBBLE_LOW[k]) * ahead +
-			(k === "u" ? up * 0.5 : 0);
+			k === "u"
+				? DRIBBLE_LOW.u +
+					(DRIBBLE_LOW_AHEAD.u - DRIBBLE_LOW.u) * ahead +
+					up * 0.5
+				: over.low[k];
 		const v = top + (low - top) * e;
 		return k === "s"
 			? v * (1 - IN_BY * inward)
@@ -17004,6 +17137,9 @@ export const dribbleArm = (
 	// (Worked out in his frame before his shoulders turn - as the skeleton
 	// builds his arms.)
 	const sk = skeleton(b, { ...q, twist: 0, tilt: 0, pitch: 0, roll: 0 });
+	// (His shoulders turned - away from his man, say - his hand still over
+	// where the ball goes down: aimed where it will be once they are.)
+	const unturn = turnUpper(q, sk.pelvis, 1, true);
 	// The hand over the top of it, fingers spread forward, snapped down
 	// through the push and opening back up to take it.
 	const snap = ph < 0.18 ? ph / 0.18 : 1 - Math.min(1, (ph - 0.18) / 0.5);
@@ -17012,7 +17148,10 @@ export const dribbleArm = (
 		const arm = armAim(
 			b,
 			sk.chest,
-			v3(at("f"), side * at("s"), sk.pelvis.u + at("u")),
+			underShoulder(
+				unturn(v3(at("f"), side * at("s"), sk.pelvis.u + at("u"))),
+				shoulderOf(b, sk.chest, side),
+			),
 			side,
 		);
 		const sh = arm.sh / RAD;
@@ -17315,6 +17454,8 @@ export const posed = (
 	ready = 0,
 	// How much room he has to dribble in (0 to 1: see dribbleArm).
 	open = 0,
+	// Where his bounce hits the floor (see bounceSpot).
+	spot?: BounceSpot,
 ): Pose => {
 	const q = poseNow(anim === "dribbleIdle" ? idleWith(flair) : anim, phase);
 	if (dribble !== undefined && !MOVES.has(anim)) {
@@ -17344,6 +17485,7 @@ export const posed = (
 			low,
 			dribbleUp(calm, open, flair),
 			own,
+			spot,
 		);
 	}
 	if (target <= 0) {

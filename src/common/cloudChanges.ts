@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 818,
+		date: "2026-12-01",
+		text: "3D game: dribbling looks like NBA dribbling. Guarded, the ball bounces by the hip on the side away from the defender instead of a foot out in front into him, and it only goes out ahead on the move. The dribbling hand hangs below the shoulder instead of coming up level with it, crossovers bounce between the feet, and the ball goes around the shorts instead of through them.",
+	},
+	{
 		n: 817,
 		date: "2026-12-01",
 		text: "3D game: the courtside seats behind the baskets and in the corners by the table are real 3D chairs now, built in Blender like the bench chairs, with the back row up on a real step. The staff's row behind each bench has chairs in the team's color, and its drinks coolers, cups and the towel piles by the table are 3D too.",

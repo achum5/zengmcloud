@@ -53,6 +53,9 @@ import {
 	dribbleAhead,
 	dribbleDrop,
 	dribbleUp,
+	bounceSpot,
+	spotByMove,
+	type BounceSpot,
 	dribbleIn,
 	IN_AHEAD,
 	IN_BY,
@@ -238,6 +241,11 @@ export type PlayerState = {
 	// How much room he has to dribble in, nobody of theirs near him (0 to
 	// 1): the ball comes up that much higher (see frontAt).
 	open?: number;
+	// Where his bounce hits the floor (feet, from his hips: out in front of
+	// him, and out to the side of the hand it is in), by how quick he goes
+	// and how near the nearest of theirs is - his hand works it over there
+	// (see bounceSpot).
+	bounceTo?: BounceSpot;
 	// How much room there is in front of him (feet), with anybody that near
 	// the way he faces: he leans in no further than that leaves (see
 	// leanRoom).
@@ -341,6 +349,7 @@ export type Blend = {
 	tight?: number;
 	ready?: number;
 	open?: number;
+	bounceTo?: BounceSpot;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -461,13 +470,13 @@ const dribbleDepth = (ph: number): number =>
 		? Math.pow(ph / DOWN, 1.55)
 		: Math.pow(1 - (ph - DOWN) / (1 - DOWN), 1.8);
 
-// Where his bounce hits the floor in front of him (feet, from his hips):
-// stood, and that much further out ahead of him all the way on the move
-// (see dribbleAhead). (NBA tracking: 1.15 ft ahead of him walking it up,
-// 1.5 at 8 to 14 ft a second, 1.9 flat out - ours 1.4, 1.6, 1.6; it was
-// 1.7, 2.3, 2.3. Stood, no nearer in: his legs are in the way.)
-const FLOOR_AT = 0.95;
-const FLOOR_AHEAD = 0.65;
+// Where his bounce hits the floor: see bounceSpot. Taken across to his
+// other hand, it goes down between his feet, just in front of his shins -
+// further out in front of him as he goes on through it.
+// (NBA tracking: across, 0.1 ft in front of the middle of him - ours were
+// 1.8 in front of his hips. Under his hips it went through his knees.)
+const CROSS_AT = 0.7;
+const CROSS_AHEAD = 0.6;
 
 export const offenseAt = (tl: CourtTimeline, t: number): Side => {
 	const i = lastFirst(tl.poss, t);
@@ -3204,6 +3213,7 @@ type Doing = {
 	tight?: number;
 	ready?: number;
 	open?: number;
+	bounceTo?: BounceSpot;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -3750,7 +3760,7 @@ const frontAt = (
 	tr: Track,
 	t: number,
 	here: Spot,
-): { tight: number; ready: number; open: number } => {
+): { tight: number; ready: number; open: number; near: number } => {
 	// In front of him: the way he is going, or standing, toward the rim.
 	// (Working him, either: his man between him and the rim, going across
 	// him, is as much in his way.)
@@ -3800,6 +3810,7 @@ const frontAt = (
 		tight,
 		ready,
 		open: clamp01((near - OPEN_NEAR) / (OPEN_FAR - OPEN_NEAR)),
+		near,
 	};
 };
 // EASY ABOUT IT. Nobody of theirs near him (feet: from the farther in, less
@@ -3810,6 +3821,7 @@ const frontAt = (
 // other arm loose (0 to 1).
 // (Each man's own way of dribbling it: see flair.)
 const FLAIR_KEY = 4241;
+const SPOT_KEY = 5237;
 const CALM_FAR = 10;
 const CALM_NEAR = 3.5;
 const CALM_RIM: [number, number] = [24, 36];
@@ -4133,11 +4145,23 @@ const doingNow = (
 	const bouncing = has?.style === "dribble" || has?.style === "cross";
 	const front = bouncing
 		? frontAt(tl, tr, t, here)
-		: { tight: 0, ready: 0, open: 0 };
+		: { tight: 0, ready: 0, open: 0, near: Infinity };
 	const tight = front.tight;
 	// (The new sim's men only: today's 3D as it was.)
 	const ready = tl.gaits?.has(pid) ? front.ready : 0;
 	const low = bouncing ? tl.dribbleLow?.get(tr.pid) : undefined;
+	// Where it hits the floor, by how quick he goes and how near his man is
+	// (see bounceSpot) - his own way about it. (Backing his man down, out in
+	// front of him as it was: his back is to the man.)
+	const spot =
+		bouncing && anim !== "back"
+			? bounceSpot(
+					paceAt(tr, t),
+					front.near,
+					hash01(tr.pid, SPOT_KEY) - 0.5,
+					hash01(tr.pid, SPOT_KEY + 1) - 0.5,
+				)
+			: undefined;
 	// (Not easy about it, working his man.)
 	const easy = bouncing ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
 	// Since it came into his hands - or went out of them.
@@ -4195,6 +4219,7 @@ const doingNow = (
 		...(tight > 0 ? { tight } : {}),
 		...(ready > 0 ? { ready } : {}),
 		...(front.open > 0 ? { open: front.open } : {}),
+		...(spot ? { bounceTo: spot } : {}),
 		...(easy > 0 ? { calm: easy } : {}),
 		...(bouncing ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
 		...(low ? { low } : {}),
@@ -4679,6 +4704,7 @@ const blendInto = (
 		...(before.tight ? { tight: before.tight } : {}),
 		...(before.ready ? { ready: before.ready } : {}),
 		...(before.open ? { open: before.open } : {}),
+		...(before.bounceTo ? { bounceTo: before.bounceTo } : {}),
 		...(before.low ? { low: before.low } : {}),
 		...(before.calm ? { calm: before.calm } : {}),
 		...(before.flair !== undefined ? { flair: before.flair } : {}),
@@ -8686,6 +8712,7 @@ const blendPose = (
 		f.flair,
 		f.ready,
 		f.open,
+		f.bounceTo,
 	);
 	const as =
 		pid === undefined ? posedAs : guideHand(posedAs, f.anim, f.phase, pid);
@@ -8758,6 +8785,7 @@ const standRef = (x: {
 	tight?: number;
 	ready?: number;
 	open?: number;
+	bounceTo?: BounceSpot;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -8776,6 +8804,7 @@ const standRef = (x: {
 		x.flair,
 		x.ready,
 		x.open,
+		x.bounceTo,
 	);
 	return x.mirror ? mirror(q) : q;
 };
@@ -8989,6 +9018,7 @@ const legsKept = (
 		tight?: number;
 		ready?: number;
 		open?: number;
+		bounceTo?: BounceSpot;
 		low?: number;
 		calm?: number;
 		flair?: number;
@@ -9015,6 +9045,7 @@ const legsKept = (
 		x.flair,
 		x.ready,
 		x.open,
+		x.bounceTo,
 	);
 	const out = { ...q };
 	for (const k of LEG_KEYS) {
@@ -9830,6 +9861,7 @@ const poseFor = (st: PlayerState): Pose => {
 			st.flair,
 			st.ready,
 			st.open,
+			st.bounceTo,
 		),
 		st.anim,
 		st.phase,
@@ -10511,25 +10543,35 @@ const outOfLimb = (
 };
 
 // His limbs a ball goes round (from, to, how thick): his legs, thigh and
-// shin - and, for a loose ball, his body and his head.
+// shin - and, for a loose ball, his body and his head. (His own dribble
+// goes round his shorts too, not only his legs in them: up by his hip, out
+// past his thigh, it went through the shorts' legs one frame in ten walking
+// it up.)
+const SHORTS = 1.3;
+// (Each with how thick it is dressed, too: in his shorts and his shoes.)
 const limbsOf = (st0: PlayerState, body: Body, whole: boolean) => {
 	const st = withBody(st0, body);
 	const sk = skeleton(body, poseOf(st));
-	const out: [Pt3, Pt3, number][] = [];
+	const out: [Pt3, Pt3, number, number][] = [];
 	for (const leg of [sk.legR, sk.legL]) {
 		const [hip, knee, ankle] = [leg.root, leg.mid, leg.end].map((v) =>
 			bodyPoint(st, v),
 		);
 		out.push(
-			[hip!, knee!, body.thighR * 0.9],
-			[knee!, ankle!, body.calfR * 0.9],
+			[hip!, knee!, body.thighR * 0.9, body.thighR * SHORTS],
+			[knee!, ankle!, body.calfR * 0.9, body.calfR * 0.9],
 		);
 	}
 	if (whole) {
 		const head = bodyPoint(st, sk.head);
 		out.push(
-			[bodyPoint(st, sk.pelvis), bodyPoint(st, sk.chest), body.depth * 0.45],
-			[head, head, body.headR * 0.85],
+			[
+				bodyPoint(st, sk.pelvis),
+				bodyPoint(st, sk.chest),
+				body.depth * 0.45,
+				body.depth * 0.45,
+			],
+			[head, head, body.headR * 0.85, body.headR * 0.85],
 		);
 	}
 	return out;
@@ -10540,13 +10582,18 @@ const limbsOf = (st0: PlayerState, body: Body, whole: boolean) => {
 // shin, across the floor (its height as it was, so it still meets the
 // floor and his hand).
 // (Twice round: put out of one leg into the other, between them, it is put
-// out of that one again.)
+// out of that one again. Round his shorts as well - and then, if that put
+// it into a leg, between his legs with no room for it, out of his legs
+// themselves.)
 const offLegs = (p: Pt3, st0: PlayerState, body: Body): Pt3 => {
 	const limbs = limbsOf(st0, body, false);
 	let at = p;
-	for (let pass = 0; pass < 2; pass++) {
-		for (const [a, b, thick] of limbs) {
-			at = { ...outOfLimb(at, a, b, thick), z: p.z };
+	for (let pass = 0; pass < 3; pass++) {
+		for (const [a, b, bare, dressed] of limbs) {
+			const thick = pass < 2 ? dressed : bare;
+			if (thick > 0) {
+				at = { ...outOfLimb(at, a, b, thick), z: p.z };
+			}
 		}
 	}
 	return at;
@@ -11379,11 +11426,31 @@ const ballOn = (
 			const across = from !== to;
 			// (Worked in toward the middle of him on an in-and-out.)
 			const inward = dribbleIn(st.anim, st.phase);
-			const out = (1.22 - 0.3 * ahead) * (1 - IN_BY * inward);
+			// (Where it goes down as his hand has it - see bounceSpot - and,
+			// easing out of a move, where that move had it.)
+			const spotOf = (x: {
+				anim: AnimName;
+				bounceTo?: BounceSpot;
+				tight?: number;
+			}): BounceSpot =>
+				x.bounceTo ?? spotByMove(dribbleAhead(x.anim) * (1 - (x.tight ?? 0)));
+			const spotIn = (x: PlayerState | Blend, depth = 0): BounceSpot => {
+				const a = spotOf(x);
+				const f = x.from;
+				if (!f || f.w <= 0 || depth >= 3) {
+					return a;
+				}
+				const b = spotIn(f, depth + 1);
+				return [a[0] + (b[0] - a[0]) * f.w, a[1] + (b[1] - a[1]) * f.w];
+			};
+			const spot = spotIn(st);
+			const out = spot[1] * (1 - IN_BY * inward);
 			const floor = bodyPoint(
 				{ ...st, z: 0 },
 				{
-					f: across ? 1.0 : FLOOR_AT + FLOOR_AHEAD * ahead + IN_AHEAD * inward,
+					f: across
+						? CROSS_AT + CROSS_AHEAD * ahead
+						: spot[0] + IN_AHEAD * inward,
 					s: across ? 0 : hand === "L" ? out : -out,
 					u: BALL_R,
 				},
