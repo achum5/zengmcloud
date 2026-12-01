@@ -1,0 +1,328 @@
+import type { V3 } from "../poses.ts";
+import { HEAD_POINT, type HeadDeep } from "../headGeo.ts";
+import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
+import { FACE_LIFT } from "../sculpt.ts";
+import { attrib, buffer, compile, type Prog } from "./gl.ts";
+
+// THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
+// `head3d`, headGeo.ts): each man's head a mesh of its own, made from his
+// face's drawing, set on his neck and turned as his head is - there in the
+// picture as the rest of him is (nearer or further than his own arm, a
+// point at a time), lit by the building's lights as the rest of him is
+// (see meshGl.ts realLit). In place of his head's picture stood up on a
+// card (see scene.ts headsDraw), for a man whose face has one.
+
+// How much of the way to level his head is held whatever his neck does
+// (his eyes on the play, not on the floor as he leans into his stance); how
+// much of the way up to the camera it is turned when he faces it (as the
+// court's drawn head always is, all the way); and how far it is tipped
+// down, bowed right over (degrees - see figure.ts bowOf).
+const HEAD_LEVEL = 0.8;
+const HEAD_TO_CAMERA = 0.45;
+const HEAD_BOW = 42;
+// (His face's drawing: crown to chin, 400 of its units, this many of his
+// head's radius - see figure.ts drawHead.)
+const FACE_TALL = 2.45;
+
+const unit3 = (v: V3, or: V3): V3 => {
+	const l = Math.hypot(v.f, v.s, v.u);
+	return l > 1e-9 ? { f: v.f / l, s: v.s / l, u: v.u / l } : or;
+};
+const mix3 = (a: V3, b: V3, t: number): V3 => ({
+	f: a.f + (b.f - a.f) * t,
+	s: a.s + (b.s - a.s) * t,
+	u: a.u + (b.u - a.u) * t,
+});
+const dot3 = (a: V3, b: V3) => a.f * b.f + a.s * b.s + a.u * b.u;
+// (`a` with none of `d` left in it.)
+const off3 = (a: V3, d: V3): V3 => {
+	const k = dot3(a, d);
+	return { f: a.f - d.f * k, s: a.s - d.s * k, u: a.u - d.u * k };
+};
+
+// WHERE HIS HEAD IS AND HOW IT IS TURNED, in his own frame (forward, his
+// side, up - feet): the middle of his face, and where a step across his
+// face's drawing, down it and out of it toward whoever looks at it each
+// take a point of his head (a faces.js unit each) - twelve numbers, into
+// `out`. `neck`: his neck as posed - along it, forward, his left (see
+// meshBody.ts poseBones); `look`: how far his head is turned on it
+// (degrees); `toward`: the way to the camera; `bow`: his head bowed (to 1)
+// or tipped back (to -1); `mid`: the middle of his head.
+export const headPose = (
+	neck: { a: V3; f: V3; s: V3 },
+	look: number,
+	toward: V3,
+	bow: number,
+	mid: V3,
+	headR: number,
+	out: Float32Array,
+) => {
+	const th = (look * Math.PI) / 180;
+	const c = Math.cos(th);
+	const sn = Math.sin(th);
+	// (Turned the way the court's own head is - see figure.ts drawHead: to
+	// his right, as the degrees go up.)
+	const f0 = {
+		f: neck.f.f * c - neck.s.f * sn,
+		s: neck.f.s * c - neck.s.s * sn,
+		u: neck.f.u * c - neck.s.u * sn,
+	};
+	const fh = unit3({ f: f0.f, s: f0.s, u: 0 }, { f: 1, s: 0, u: 0 });
+	const tw = unit3({ f: toward.f, s: toward.s, u: 0 }, { f: 1, s: 0, u: 0 });
+	const facing = Math.max(0, dot3(fh, tw));
+	const up = Math.asin(Math.max(-1, Math.min(1, toward.u)));
+	const back = Math.tan(HEAD_TO_CAMERA * up * facing);
+	const want = unit3(
+		{ f: -fh.f * back, s: -fh.s * back, u: 1 },
+		{ f: 0, s: 0, u: 1 },
+	);
+	let a = unit3(mix3(neck.a, want, HEAD_LEVEL), want);
+	let f = unit3(off3(f0, a), fh);
+	// (Bowed: the crown of his head forward, his face down.)
+	const tip = (Math.max(-1, Math.min(1, bow)) * HEAD_BOW * Math.PI) / 180;
+	if (tip !== 0) {
+		const ct = Math.cos(tip);
+		const st = Math.sin(tip);
+		const a1 = {
+			f: a.f * ct + f.f * st,
+			s: a.s * ct + f.s * st,
+			u: a.u * ct + f.u * st,
+		};
+		f = {
+			f: f.f * ct - a.f * st,
+			s: f.s * ct - a.s * st,
+			u: f.u * ct - a.u * st,
+		};
+		a = a1;
+	}
+	// (His left: as his neck has it, square to the other two.)
+	const l0 = {
+		f: neck.s.f * c + neck.f.f * sn,
+		s: neck.s.s * c + neck.f.s * sn,
+		u: neck.s.u * c + neck.f.u * sn,
+	};
+	const l = unit3(off3(off3(l0, a), f), { f: 0, s: 1, u: 0 });
+	const S = (FACE_TALL * headR) / 400;
+	const lift = FACE_LIFT * headR;
+	out[0] = mid.f + a.f * lift;
+	out[1] = mid.s + a.s * lift;
+	out[2] = mid.u + a.u * lift;
+	// (Across his face's drawing is his left; down it, down him; out of it,
+	// the way he faces.)
+	out.set([l.f * S, l.s * S, l.u * S], 3);
+	out.set([-a.f * S, -a.s * S, -a.u * S], 6);
+	out.set([f.f * S, f.s * S, f.u * S], 9);
+};
+
+// Which of his head's meshes (see headGeo.ts HEAD_CELLS: the finest first)
+// for a head so big on the picture (its radius, px).
+const FINER = [40, 14] as const;
+export const headLod = (r: number, meshes: number) =>
+	Math.min(meshes - 1, r >= FINER[0] ? 0 : r >= FINER[1] ? 1 : 2);
+
+const VERT = `#version 300 es
+precision highp float;
+in vec3 aPos;
+in vec3 aNor;
+in vec4 aUv;
+in float aBack;
+uniform mat4 uView;
+// Where he stands and which way he faces; the middle of his face in his
+// frame, and his head's turn there (see headPose).
+uniform vec4 uAt;
+uniform vec3 uMid;
+uniform mat3 uTurn;
+out vec3 vN;
+out vec4 vUv;
+out float vBack;
+void main() {
+	vec3 p = uMid + uTurn * aPos;
+	vN = uTurn * aNor;
+	vUv = aUv;
+	vBack = aBack;
+	float c = cos(uAt.w);
+	float s = sin(uAt.w);
+	gl_Position = uView * vec4(
+		uAt.x + p.x * c + p.y * s,
+		uAt.y + p.x * s - p.y * c,
+		uAt.z + p.z,
+		1.0
+	);
+}`;
+// (A point of his picture within this of his skin's color is his skin: his
+// hair, a headband shine no more than cloth.)
+const SKIN_NEAR = 0.22;
+const FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+in vec3 vN;
+in vec4 vUv;
+in float vBack;
+uniform sampler2D uPic;
+// The camera's right, down and toward it, in his frame (see men.ts).
+uniform mat3 uSee;
+uniform vec3 uTint;
+uniform vec3 uSkin;
+uniform int uReal;
+out vec4 oCol;
+${REAL_LIT}
+void main() {
+	vec3 c = mix(texture(uPic, vUv.xy).rgb, texture(uPic, vUv.zw).rgb, vBack);
+	vec3 n = normalize(vN);
+	// (A sheet of him - an ear, a lock of hair - seen from behind.)
+	if (dot(n, uSee[2]) < -0.25) {
+		n = -n;
+	}
+	if (uReal == 1) {
+		c = realLit(
+			c * 255.0,
+			n,
+			uSee[2],
+			uSee[0],
+			vec3(0.0, 0.0, 1.0),
+			distance(c, uSkin) < ${SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
+			vec2(1.0)
+		) / 255.0;
+	}
+	oCol = vec4(clamp(c, 0.0, 1.0) * uTint, 1.0);
+}`;
+
+type Made = {
+	tex: WebGLTexture;
+	bufs: WebGLBuffer[];
+	lods: { vao: WebGLVertexArrayObject; n: number }[];
+	seen: number;
+};
+export type HeadsGl = {
+	prog: Prog;
+	made: Map<HeadDeep, Made>;
+	frame: number;
+};
+// (A head not drawn for so many frames is let go.)
+const KEPT = 600;
+// (The picture it is colored from: its own place among the card's.)
+const UNIT = 0;
+
+export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
+	const prog = compile(gl, VERT, FRAG);
+	return prog ? { prog, made: new Map(), frame: 0 } : undefined;
+};
+const drop = (gl: WebGL2RenderingContext, m: Made) => {
+	gl.deleteTexture(m.tex);
+	for (const b of m.bufs) {
+		gl.deleteBuffer(b);
+	}
+	for (const l of m.lods) {
+		gl.deleteVertexArray(l.vao);
+	}
+};
+export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
+	for (const m of h.made.values()) {
+		drop(gl, m);
+	}
+	h.made.clear();
+	gl.deleteProgram(h.prog.p);
+};
+const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
+	const tex = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE0 + UNIT);
+	gl.bindTexture(gl.TEXTURE_2D, tex);
+	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		deep.pic.w,
+		deep.pic.h,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		new Uint8Array(deep.pic.data.buffer),
+	);
+	gl.generateMipmap(gl.TEXTURE_2D);
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	const bufs: WebGLBuffer[] = [];
+	const lods = deep.meshes.map((m) => {
+		const vao = gl.createVertexArray();
+		gl.bindVertexArray(vao);
+		const pts = buffer(gl, m.points);
+		const stride = HEAD_POINT * 4;
+		attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
+		attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
+		attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
+		attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
+		const idx = buffer(gl, m.idx, gl.ELEMENT_ARRAY_BUFFER);
+		bufs.push(pts, idx);
+		return { vao, n: m.idx.length };
+	});
+	gl.bindVertexArray(null);
+	return { tex, bufs, lods, seen: h.frame };
+};
+
+// A head to draw: whose, where he stands and which way he faces, his
+// head's place and turn (see headPose), the camera's axes in his frame
+// (see men.ts readyMan `see`), his skin's color (0 - 1), and how big his
+// head is on the picture (its radius, px).
+export type HeadDrawn = {
+	deep: HeadDeep;
+	at: readonly [number, number, number, number];
+	pose: Float32Array;
+	see: Float32Array;
+	skin: readonly number[];
+	r: number;
+};
+export const headsDeepDraw = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	heads: readonly HeadDrawn[],
+	view: Float32Array,
+	tint: readonly number[],
+	real: boolean,
+) => {
+	h.frame += 1;
+	if (heads.length === 0) {
+		return;
+	}
+	const { u } = h.prog;
+	gl.useProgram(h.prog.p);
+	gl.uniformMatrix4fv(u("uView"), false, view);
+	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
+	gl.uniform1i(u("uReal"), real ? 1 : 0);
+	gl.uniform1i(u("uPic"), UNIT);
+	for (const head of heads) {
+		let m = h.made.get(head.deep);
+		if (!m) {
+			m = make(gl, h, head.deep);
+			h.made.set(head.deep, m);
+			gl.useProgram(h.prog.p);
+		}
+		m.seen = h.frame;
+		const lod = m.lods[headLod(head.r, m.lods.length)]!;
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, m.tex);
+		gl.bindVertexArray(lod.vao);
+		const { at, pose, see, skin } = head;
+		gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);
+		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
+		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
+		gl.uniformMatrix3fv(u("uSee"), false, see);
+		gl.uniform3f(u("uSkin"), skin[0]!, skin[1]!, skin[2]!);
+		gl.drawElements(gl.TRIANGLES, lod.n, gl.UNSIGNED_SHORT, 0);
+	}
+	gl.bindVertexArray(null);
+	if (h.frame % 120 === 0) {
+		for (const [deep, m] of h.made) {
+			if (h.frame - m.seen > KEPT) {
+				drop(gl, m);
+				h.made.delete(deep);
+			}
+		}
+	}
+};

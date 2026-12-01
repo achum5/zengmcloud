@@ -242,118 +242,250 @@ export const fineNow = (
 // THE PICTURE ON THE GRAPHICS CARD: not pixel art blown up in blocks, but as
 // fine as the screen itself - each of the screen's pixels one of the
 // picture's, its edges smoothed by the card (see gpu/scene.ts antialias) -
-// where the card draws that many in time. Not, past this many pixels in
-// all, at first (a phone's whole screen at 3x, 1506 x 1131 laid on its
-// side, is 1.7 million): drawn a size coarser and laid on the page
-// smoothly, the edges still smooth, not blocks. A size coarser again when
-// the card is what keeps frames apart; back finer when it isn't, never
-// finer than a size it was too slow at.
+// where the card draws that many in time, on its busiest moments too. Not,
+// past this many pixels in all, at first (a phone's whole screen at 3x,
+// 1506 x 1131 laid on its side, is 1.7 million): drawn a size coarser and
+// laid on the page smoothly, the edges still smooth, not blocks.
+// A size coarser within a second or two of frames coming late with the
+// card what holds them up - two at once, very late - and never again as
+// fine as a size found too slow, on this device (kept a few days: see
+// ceilKept). Finer only once frames have been on time a while and the
+// card's own time on a whole frame, the most of it over the last few times
+// it was looked at (see gpu/scene.ts whole), would leave a good part of a
+// frame to spare at the finer size.
+// (Alex's iPhone, 2026-12-01: frames on time were no sign of time to spare
+// - with the floor seen whole it went finer and finer, to 1.2 and 1.7
+// million pixels, and once the camera closed in on the men, frames came
+// 23 to 42 a second; a size coarser took 8 s of slow frames at the least,
+// a size at a time, and the size it fell from was tried again the moment
+// the picture changed shape.)
 export const CARD_SCALES = [1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.35] as const;
 const CARD_BUDGET = 2.6e6;
 const CARD_BUDGET_TOUCH = 0.8e6;
-// (Frames further apart than this - ms, typically - and the page's own work
-// on each this much under that: the card, not the page, keeps them apart.
-// On time, this close.)
-const CARD_SLOW_MS = 19.5;
+// Settling in after a change (a canvas of a new size, made for the first
+// time on the card), ms.
+const CARD_SETTLE_MS = 1500;
+// Frames judged so long at a time (ms): too slow if a quarter of them come
+// further apart than CARD_LATE_MS (under about 50 frames a second) with the
+// page's own work on each well under that - under CARD_PAGE_MS, and
+// CARD_IDLE_MS short of the gap - and not waited for a second time if half
+// of them come over CARD_VERY_LATE_MS apart (under about 40 a second), two
+// sizes coarser at once over CARD_HALF_MS (about 33 a second); on time if
+// nine in ten come under CARD_ON_TIME_MS.
+const CARD_WINDOW_MS = 1000;
+// (And no fewer frames than this in it: a window begun before a pause, say,
+// not judged on the one frame after it.)
+const CARD_WINDOW_FRAMES = 6;
+const CARD_LATE_MS = 20;
+const CARD_VERY_LATE_MS = 24;
+const CARD_HALF_MS = 30;
+const CARD_PAGE_MS = 11;
 const CARD_IDLE_MS = 4;
-const CARD_ON_TIME_MS = 17.6;
+const CARD_ON_TIME_MS = 18.5;
+// Finer: after this many windows on time in a row, if the card's time on a
+// whole frame - the most of the last CARD_READINGS, each as it would be at
+// the finer size - would be under CARD_FINER_MS (ms; the rest of the frame
+// for a moment busier than any of them), and no more than CARD_MAX_FINER
+// times a game.
+const CARD_FINER_WINDOWS = 3;
+const CARD_READINGS = 8;
+const CARD_MIN_READINGS = 2;
+const CARD_FINER_MS = 9.5;
+const CARD_MAX_FINER = 6;
+// (A size this much under the pixels found too slow, or less: not too slow.)
+const CEIL_UNDER = 0.97;
+
+// THE PIXELS FOUND TOO SLOW ON THIS DEVICE, kept a few days: begun no finer
+// than that the next time, and the time after, not a second or two of slow
+// frames to find it again each game. (Infinity: none found.)
+const CEIL_KEY = "court3dCardCeil";
+const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
+export const ceilKept = (): number => {
+	try {
+		const kept = JSON.parse(localStorage.getItem(CEIL_KEY) ?? "null") as {
+			px?: unknown;
+			at?: unknown;
+		} | null;
+		if (
+			kept &&
+			typeof kept.px === "number" &&
+			typeof kept.at === "number" &&
+			kept.px > 0 &&
+			Date.now() - kept.at < CEIL_KEEP_MS
+		) {
+			return kept.px;
+		}
+	} catch {
+		// (No storage: none kept.)
+	}
+	return Infinity;
+};
+const ceilKeep = (px: number) => {
+	try {
+		localStorage.setItem(CEIL_KEY, JSON.stringify({ px, at: Date.now() }));
+	} catch {
+		// (No storage: kept for this page only.)
+	}
+};
 
 export type CardRes = {
 	// Its size: of CARD_SCALES (-1: not yet picked, for this device - see
-	// cardTop); the finest it may be made (once too slow there, no finer).
+	// cardTop); the finest it may be made, for this picture (finer is as
+	// many pixels as were found too slow, or more).
 	level: number;
 	top: number;
 	// The screen pixels it is picked for (the picture made full size, or the
 	// phone turned: picked again).
 	px: number;
-	// This stretch so far, frame by frame: the time since the last frame,
+	// The pixels found too slow on this device (Infinity: none yet), and
+	// whether that is kept for the next time (see ceilKept).
+	ceil: number;
+	keep: boolean;
+	// This window so far, frame by frame: the time since the last frame,
 	// and the page's own work on it (ms).
-	stretch: { from: number; frame: number[]; work: number[] };
+	window: { from: number; frame: number[]; work: number[] };
+	// The windows judged since the last change: too slow (1), on time (-1),
+	// or neither (0).
 	said: number[];
+	// The card's own time on a whole frame lately (ms), and the picture's
+	// pixels then.
+	readings: { ms: number; px: number }[];
 	since: number;
 	changes: number;
-	// The size it was just made finer to (and when), till it holds there.
-	tried?: number;
+	finer: number;
+	// Why it last changed, for the log.
+	why: string;
 };
 
-export const makeCardRes = (now: number): CardRes => ({
+export const makeCardRes = (now: number, kept = true): CardRes => ({
 	level: -1,
 	top: 0,
 	px: 0,
-	stretch: { from: now, frame: [], work: [] },
+	ceil: kept ? ceilKept() : Infinity,
+	keep: kept,
+	window: { from: now, frame: [], work: [] },
 	said: [],
+	readings: [],
 	since: now,
 	changes: 0,
+	finer: 0,
+	why: "",
 });
 
-// The finest size for a picture of `px` screen pixels in all.
-export const cardTop = (px: number, touch: boolean): number => {
+// The finest size for a picture of `px` screen pixels in all that is no
+// slower than `ceil` pixels were found to be.
+const topFor = (px: number, ceil: number): number => {
+	const at = CARD_SCALES.findIndex((s) => px * s * s < ceil * CEIL_UNDER);
+	return at < 0 ? CARD_SCALES.length - 1 : at;
+};
+// The size to begin at for a picture of `px` screen pixels in all.
+export const cardTop = (
+	px: number,
+	touch: boolean,
+	ceil = Infinity,
+): number => {
 	const budget = touch ? CARD_BUDGET_TOUCH : CARD_BUDGET;
 	const at = CARD_SCALES.findIndex((s) => px * s * s <= budget);
-	return at < 0 ? CARD_SCALES.length - 1 : at;
+	return Math.max(at < 0 ? CARD_SCALES.length - 1 : at, topFor(px, ceil));
+};
+// The picture's pixels at a size.
+const pxAt = (res: CardRes, level: number) =>
+	res.px * CARD_SCALES[level]! * CARD_SCALES[level]!;
+const millions = (px: number) => `${(px / 1e6).toFixed(2)} million pixels`;
+
+const quantile = (xs: readonly number[], q: number) => {
+	const s = [...xs].sort((a, b) => a - b);
+	return s[Math.min(s.length - 1, Math.floor(s.length * q))] ?? 0;
 };
 
 // A frame came `frameMs` after the last, the page's own work on it `workMs`
-// (all of it: worked out ahead and in the frame): true if the picture
-// should now change size.
+// (all of it: worked out ahead and in the frame) - and, now and then, the
+// card's own time on a whole frame just drawn (`reading`, ms, at so many
+// pixels): true if the picture should now change size (and `why`).
 export const adjustCard = (
 	res: CardRes,
 	frameMs: number,
 	workMs: number,
 	now: number,
+	reading?: { ms: number; px: number },
 ): boolean => {
-	if (
-		res.level < 0 ||
-		now - res.since < SETTLE_MS ||
-		res.changes >= MAX_CHANGES
-	) {
-		res.stretch = { from: now, frame: [], work: [] };
+	if (reading && reading.px > 0) {
+		res.readings.push(reading);
+		if (res.readings.length > CARD_READINGS) {
+			res.readings.shift();
+		}
+	}
+	if (res.level < 0 || now - res.since < CARD_SETTLE_MS) {
+		res.window = { from: now, frame: [], work: [] };
 		return false;
 	}
-	const st = res.stretch;
-	st.frame.push(frameMs);
-	st.work.push(workMs);
-	if (now - st.from < STRETCH_MS) {
+	const w = res.window;
+	w.frame.push(frameMs);
+	w.work.push(workMs);
+	if (now - w.from < CARD_WINDOW_MS || w.frame.length < CARD_WINDOW_FRAMES) {
 		return false;
 	}
-	const frame = median(st.frame);
-	const work = median(st.work);
-	res.stretch = { from: now, frame: [], work: [] };
-	let verdict = 0;
-	if (
-		frame > CARD_SLOW_MS &&
-		work < frame - CARD_IDLE_MS &&
-		res.level < CARD_SCALES.length - 1
-	) {
-		verdict = 1;
-	} else if (frame < CARD_ON_TIME_MS && res.level > res.top) {
-		verdict = -1;
-	}
-	// (Made finer, and too slow at it: never that fine again. Holding it:
-	// fine.)
-	if (verdict !== 1 && frame < CARD_ON_TIME_MS) {
-		res.tried = undefined;
-	}
-	if (verdict === 1 && res.tried === res.level) {
-		res.top = res.level + 1;
-		res.tried = undefined;
-		verdict = 2;
-	}
-	res.said.push(Math.sign(verdict));
-	const last = res.said.slice(-AGREE);
-	if (
-		verdict === 0 ||
-		(verdict !== 2 && (last.length < AGREE || last.some((v) => v !== verdict)))
-	) {
+	const mid = quantile(w.frame, 0.5);
+	const late = quantile(w.frame, 0.75);
+	const most = quantile(w.frame, 0.9);
+	const work = quantile(w.work, 0.5);
+	res.window = { from: now, frame: [], work: [] };
+	const last = CARD_SCALES.length - 1;
+	const pageBound = work > CARD_PAGE_MS || work > late - CARD_IDLE_MS;
+	const verdict =
+		!pageBound && late > CARD_LATE_MS ? 1 : most < CARD_ON_TIME_MS ? -1 : 0;
+	res.said.push(verdict);
+	const was = res.level;
+	if (verdict === 1 && was < last) {
+		const before = res.said.at(-2) === 1;
+		if (mid <= CARD_VERY_LATE_MS && !before) {
+			return false;
+		}
+		// Too slow at this many pixels: never again on this device, a while.
+		const slow = pxAt(res, was);
+		if (slow < res.ceil) {
+			res.ceil = slow;
+			if (res.keep) {
+				ceilKeep(slow);
+			}
+		}
+		res.top = Math.max(res.top, topFor(res.px, res.ceil));
+		res.level = Math.min(last, was + (mid > CARD_HALF_MS ? 2 : 1));
+		res.why = `frames ${Math.round(mid)} ms apart (a quarter ${Math.round(late)}), the page's ${Math.round(work)}: never again ${millions(slow)}`;
+	} else if (verdict === -1 && was > res.top) {
+		const next = was - 1;
+		const onTime =
+			res.said.length >= CARD_FINER_WINDOWS &&
+			res.said.slice(-CARD_FINER_WINDOWS).every((v) => v === -1);
+		if (
+			!onTime ||
+			res.finer >= CARD_MAX_FINER ||
+			res.readings.length < CARD_MIN_READINGS ||
+			pxAt(res, next) >= res.ceil * CEIL_UNDER
+		) {
+			return false;
+		}
+		const nextPx = pxAt(res, next);
+		const there = Math.max(...res.readings.map((r) => (r.ms * nextPx) / r.px));
+		if (there > CARD_FINER_MS) {
+			return false;
+		}
+		res.level = next;
+		res.finer += 1;
+		res.why = `the card ${there.toFixed(1)} ms a frame there at the most`;
+	} else {
 		return false;
 	}
-	const step = Math.sign(verdict);
-	res.level += step;
-	res.tried = step < 0 ? res.level : undefined;
 	res.since = now;
 	res.changes += 1;
 	res.said = [];
 	return true;
+};
+
+// Frames not judged (paused, under a test of the card - see gpu/bench.ts):
+// the window begun again from the next one judged.
+export const cardHeld = (res: CardRes, now: number) => {
+	res.window = { from: now, frame: [], work: [] };
 };
 
 // THE CARD'S CANVAS, SIZED TO ITS PICTURE: `res`'s size of the screen's
@@ -371,9 +503,8 @@ export const sizeCard = (
 	const px = size.w * dpr * size.h * dpr;
 	if (res.level < 0 || Math.abs(px - res.px) > res.px * 0.1) {
 		res.px = px;
-		res.level = cardTop(px, touch);
-		res.top = 0;
-		res.tried = undefined;
+		res.top = topFor(px, res.ceil);
+		res.level = cardTop(px, touch, res.ceil);
 		res.said = [];
 	}
 	const scale = CARD_SCALES[res.level]!;

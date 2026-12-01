@@ -733,7 +733,7 @@ const TopStuff = ({
 						</div>
 					</div>
 
-					<div className="d-flex gap-2 mt-2">
+					<div className="d-flex flex-wrap gap-2 mt-2">
 						<a
 							href={helpers.leagueUrl(["customize_player", player.pid])}
 							className={clsx(
@@ -743,6 +743,14 @@ const TopStuff = ({
 						>
 							Edit
 						</a>
+						{__SPORT === "basketball" ? (
+							<a
+								href={`${helpers.leagueUrl(["customize_player", player.pid])}#gear`}
+								className="btn btn-light-bordered"
+							>
+								Gear
+							</a>
+						) : null}
 						{godMode ? (
 							<button
 								className="btn btn-outline-god-mode"

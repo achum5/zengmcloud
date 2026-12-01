@@ -12,6 +12,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 838,
+		date: "2026-12-01",
+		text: "Gear: drag the player in the preview to turn him, and tap him to stop or start his turning. A new Feet view shows his shoes up close, and the Legs view keeps both shoes in the picture when he shoots or defends. Each player's page has a Gear button that opens Customize Player at his gear.",
+	},
+	{
+		n: 837,
+		date: "2026-12-01",
+		text: "3D game: more injuries bring gear with them. A sleeve after a torn biceps or triceps or a broken arm, an undershirt after a rotator cuff or collarbone injury, an ankle brace after peroneal tendinitis, and goggles after a cut eyelid.",
+	},
+	{
+		n: 836,
+		date: "2026-12-01",
+		text: "3D game: smoother on phones. When the players fill the screen and the phone starts falling behind, the picture gets a bit less sharp within a second or two instead of eight or more, and it stays at a sharpness the phone can keep up with instead of switching back and forth. The players, their reflections and their shadows are also quicker for a phone to draw.",
+	},
+	{
 		n: 835,
 		date: "2026-12-01",
 		text: "Customize Player: the Gear section can set how long a player's shorts are: Short, Mid-thigh, Above the knee or To the knee. 3D game: in the years when shorts were getting longer or shorter, a few players are ahead of the change and a few behind it, like the long shorts some wore in the late eighties and the short ones a few kept into the nineties.",

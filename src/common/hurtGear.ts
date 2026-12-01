@@ -13,6 +13,7 @@ export type HurtPart =
 	| "wrist"
 	| "hand"
 	| "elbow"
+	| "arm"
 	| "shoulder"
 	| "nose"
 	| "eye";
@@ -32,15 +33,16 @@ export type Hurt = {
 // list of them): none for one nothing is worn for.
 const PARTS: [RegExp, HurtPart][] = [
 	[/knee|\b[amp]cl\b|meniscus|patell/i, "knee"],
-	[/ankle|achilles/i, "ankle"],
+	[/ankle|achilles|peroneal/i, "ankle"],
 	[/hamstring|quadriceps|\bquad\b|groin|thigh/i, "thigh"],
 	[/calf|shin/i, "calf"],
 	[/wrist/i, "wrist"],
 	[/hand|finger|thumb/i, "hand"],
 	[/elbow/i, "elbow"],
-	[/shoulder/i, "shoulder"],
+	[/\barm\b|bicep|tricep/i, "arm"],
+	[/shoulder|rotator cuff|collarbone/i, "shoulder"],
 	[/nose|orbital|cheekbone|facial/i, "nose"],
-	[/\beye\b/i, "eye"],
+	[/\beye(lid)?\b/i, "eye"],
 ];
 export const hurtPartOf = (type: string): HurtPart | undefined =>
 	PARTS.find(([words]) => words.test(type))?.[1];

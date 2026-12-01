@@ -3,17 +3,19 @@
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then each part of what the card draws left out in
 // turn (the stands, the baskets, table and seats built in Blender, the
-// men's reflections, their shadows, their edges, the men themselves, three
+// men's reflections, their shadows, the men painted plain, their own shade
+// on them, their hands, each a body coarser, the men themselves, three
 // pixels in four), then as it is again - and the page's time in each
 // frame (the middle one of each way), frames a second and the shot it was
 // mostly on told. Whatever is left out and brings the
 // frames back up is what holds them back, on the device in hand, on that
-// shot. (The other ways - each frame waited for, ahead in the frame itself
-// once what the card is to draw is sent on its way, the men each a coarser
-// body, the page kept busy a few ms in each frame or just after it, plain
-// paint on the men, each man's whole body, every man made ready every
-// frame or none again at all, without the page's sheet or with it drawn
-// as it was - there for when they are wanted again.)
+// shot - or, paused, on one moment drawn over and over at the full rate,
+// the same for each way (see Court3D's still). (The other ways - each
+// frame waited for, ahead in the frame itself once what the card is to
+// draw is sent on its way, the page kept busy a few ms in each frame or
+// just after it, each man's whole body, every man made ready every frame
+// or none again at all, without the page's sheet or with it drawn as it
+// was - there for when they are wanted again.)
 
 import { logLine } from "../runLog.ts";
 
@@ -32,7 +34,9 @@ export type BenchCut =
 	| "every"
 	| "held"
 	| "bowl"
-	| "props";
+	| "props"
+	| "shade"
+	| "hands";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -51,7 +55,10 @@ export const BENCH_STEPS: readonly BenchStep[] = [
 	{ name: "no baskets, table, seats", free: true, ahead: true, cut: "props" },
 	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
 	{ name: "no shadows", free: true, ahead: true, cut: "casts" },
-	{ name: "no outlines", free: true, ahead: true, cut: "edges" },
+	{ name: "men plain", free: true, ahead: true, cut: "plain" },
+	{ name: "men's shade off", free: true, ahead: true, cut: "shade" },
+	{ name: "no hands", free: true, ahead: true, cut: "hands" },
+	{ name: "men coarser", free: true, ahead: true, cut: "coarse" },
 	{ name: "no men", free: true, ahead: true, cut: "men" },
 	{ name: "quarter pixels", free: true, ahead: true, cut: "pixels" },
 	{ name: "as is", free: true, ahead: true },

@@ -187,6 +187,14 @@ export const garbOf = (m: Pick<Mesh, "face">, i: number) =>
 	m.face[i * 4 + 1] === 0 && m.face[i * 4]! >= GARB.jersey * 8
 		? m.face[i * 4]! / 8
 		: -1;
+// What of his trunk is under his uniform: each of its points has how far
+// under the cloth it is as the cloth hangs (heights, in Mesh.face's third,
+// x 100000; less than none, out from under it - see garments.py cover).
+// From this far under it, not drawn in it: so none of him comes through
+// his jersey as he moves, and all of him at its neck and armholes is there
+// (seen in through them, too: his jersey this near its edges goes just as
+// his skin does - garments.py EDGE_SKIN).
+export const UNDER_IN = 0.01;
 
 // How much each point goes with his arm, not his body (0 - 255): his
 // jersey is cut where it does (see sculpt.ts). His upper arm, forearm and
@@ -679,6 +687,7 @@ export const atRest = (
 export const restOf = (i: number): F3 => REST_OF[i]!;
 const CHEST = BODY_META.bones.indexOf("chest");
 const C0 = REST_OF[CHEST]!;
+const PELVIS = BODY_META.bones.indexOf("pelvis");
 // Each piece's turn and move from rest to posed, as a dual quaternion
 // (rotation w x y z, then its dual part) - so a point held by two pieces is
 // carried by a turn between theirs, not to a point between where each would
@@ -802,6 +811,14 @@ export const meshLocals = (
 	// In trousers, not shorts (see hangTrousers).
 	trousers = false,
 ): Float32Array => localFor(meshOf(), hem, flare, trousers);
+// (Added to the piece that carries a point of his uniform's shorts: see
+// meshTrunkOf. More than he has pieces.)
+export const CARRIED_MADE = 64;
+// How far out to his side his thigh goes for each foot down it, as the body
+// is made (his legs apart as he stands there).
+const hipJ = BODY_META.joints.hipL;
+const kneeJ = BODY_META.joints.kneeL;
+export const THIGH_OUT = (kneeJ[1] - hipJ[1]) / (hipJ[2] - kneeJ[2]);
 // (And where his trunk alone carries each point - see skinned: for each of
 // the pieces that hold it, the piece whose frame carries it - its own, a
 // piece of his trunk; his chest, any other - and where in that frame.)
@@ -816,6 +833,32 @@ export const meshTrunkOf = (LOCAL: Float32Array) => {
 		bone[j] = own ? bi : CHEST;
 		for (let k = 0; k < 3; k++) {
 			local[j * 3 + k] = own ? LOCAL[j * 3 + k]! : CR[j * 3 + k]!;
+		}
+	}
+	// HIS UNIFORM'S SHORTS, each point where it was as made (see Mesh.paint)
+	// and his hips alone carry it - however his thighs are turned under
+	// them, where on them it is as he stands: what is sewn on them (the
+	// stripe down their side - see sculptGl.ts sideStripe) is painted there,
+	// their seat as his trunk is (see meshGl.ts massAt), and what his thighs
+	// hold of a point is none of his chest's. Marked (see CARRIED_MADE): the
+	// card adds nothing to it for where it was made.
+	const P0 = REST_OF[PELVIS]!;
+	const made = meshMadeOf(LOCAL);
+	for (let i = m.nBare; i < m.n; i++) {
+		if (garbOf(m, i) !== GARB.shorts) {
+			continue;
+		}
+		const at = restAt(m, LOCAL, i);
+		const d = v3(
+			at.f + made[i * 3]! - P0.h.f,
+			at.s + made[i * 3 + 1]! - P0.h.s,
+			at.u + made[i * 3 + 2]! - P0.h.u,
+		);
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			bone[j] = PELVIS + CARRIED_MADE;
+			local[j * 3] = dot(d, P0.a);
+			local[j * 3 + 1] = dot(d, P0.f);
+			local[j * 3 + 2] = dot(d, P0.s);
 		}
 	}
 	return { local, bone };
@@ -843,6 +886,14 @@ const HEM_FIXED = 0.2;
 // than the shortest's, which his thigh fills.)
 const SHORTS_FIT = 0.9;
 const SHORTS_TIGHTEST = 0.82;
+// (His uniform's shorts, slid for another season's: never nearer the line
+// down his thigh than this much of his thigh's own round there - as made
+// the nearest of them is 1.08 of it.)
+const CLOTH_OVER = 1.07;
+// (His thigh under them: how round each way down it, of its round at his
+// hip - as it is made, clothes.py thigh_r.)
+const thighRound = (a: number) =>
+	0.98 - 0.24 * Math.min(1, Math.max(0, a)) ** 1.3;
 const locals = new Map<string, Float32Array>();
 let localsOf: Mesh | undefined;
 const localFor = (
@@ -889,14 +940,112 @@ const localFor = (
 		rest[i * 3 + 2] = u;
 	}
 	const local = new Float32Array(m.local);
+	let paint: Float32Array | undefined;
 	for (const side of ["R", "L"] as const) {
 		const thigh = boneIndex(`thigh${side}`);
 		const hip = jt(`hip${side}`);
 		const ax = unit(sub(jt(`knee${side}`), hip), v3(0, 0, -1));
 		const L = restLen(`hip${side}`, `knee${side}`);
+		// (His thigh under his uniform's shorts - see GARB: how far out
+		// from the line down it, each way down it.)
+		// (It is made down to a little past today's hem, where his own
+		// thigh begins: slid with his shorts to end past his season's -
+		// his own is drawn up or let down to there - and as round each
+		// way down it as a thigh is there.)
+		const under: [number, number][] = [];
+		const slid = h !== HEM_TODAY || garbFlare !== 1;
+		for (let i = m.nBare; slid && i < m.n; i++) {
+			const p = v3(rest[i * 3]!, rest[i * 3 + 1]!, rest[i * 3 + 2]!);
+			if (garbOf(m, i) === GARB.thigh && (side === "R" ? p.s <= 0 : p.s >= 0)) {
+				const d = sub(p, hip);
+				const a = dot(d, ax) / L;
+				const o = ortho(d, ax);
+				let to = a;
+				let k = 1;
+				if (a > HEM_FIXED && h !== HEM_TODAY) {
+					const q = (a - HEM_FIXED) / (HEM_TODAY - HEM_FIXED);
+					to = HEM_FIXED + q * (h - HEM_FIXED);
+					k = thighRound(to) / thighRound(a);
+					putAt(m, local, i, addV(addV(hip, scale(ax, to * L)), scale(o, k)));
+				}
+				under.push([to, len(o) * k]);
+			}
+		}
+		under.sort((a, b) => a[0] - b[0]);
+		const underAt = (a: number): number => {
+			let lo = 0;
+			let hi = under.length - 1;
+			if (hi < 0) {
+				return 0;
+			}
+			while (hi - lo > 1) {
+				const mid = (lo + hi) >> 1;
+				if (under[mid]![0] < a) {
+					lo = mid;
+				} else {
+					hi = mid;
+				}
+			}
+			const [a0, r0] = under[lo]!;
+			const [a1, r1] = under[hi]!;
+			const t = a1 > a0 ? Math.min(1, Math.max(0, (a - a0) / (a1 - a0))) : 0;
+			// (Or his own thigh there, drawn up to the new hem: the top of
+			// it is thicker than the one made for under his shorts.)
+			const bin = Math.round(a / OWN_STEP);
+			return Math.max(
+				r0 + (r1 - r0) * t,
+				own[bin - 1] ?? 0,
+				own[bin] ?? 0,
+				own[bin + 1] ?? 0,
+			);
+		};
+		const own: number[] = [];
+		const OWN_STEP = 0.02;
+		// A point of his uniform's shorts, slid: `over` his thigh, where
+		// it hangs.
+		const slide = (p: V3, over: boolean): V3 => {
+			const d = sub(p, hip);
+			const a = dot(d, ax) / L;
+			if (a <= HEM_FIXED) {
+				return p;
+			}
+			const q = (a - HEM_FIXED) / (HEM_TODAY - HEM_FIXED);
+			const to = HEM_FIXED + q * (h - HEM_FIXED);
+			const o = ortho(d, ax);
+			const r = len(o);
+			const k = Math.max(
+				1 + (garbFlare - 1) * q,
+				over && r > 0 ? (underAt(to) * CLOTH_OVER) / r : 0,
+			);
+			return addV(addV(hip, scale(ax, to * L)), scale(o, k));
+		};
 		// Each point of this leg (held by its thigh): how far down it
 		// (hip 0, knee 1) and out from it (thigh lengths).
 		const pts: { i: number; a: number; r: number; o: V3 }[] = [];
+		const cloth: number[] = [];
+		const hang = () => {
+			for (const i of cloth) {
+				const p = v3(rest[i * 3]!, rest[i * 3 + 1]!, rest[i * 3 + 2]!);
+				// (And where it was as made, slid as it is: what is
+				// printed on it painted there - see Mesh.paint.)
+				const at = slide(p, true);
+				const made = slide(
+					v3(
+						p.f + m.paint[i * 3]!,
+						p.s + m.paint[i * 3 + 1]!,
+						p.u + m.paint[i * 3 + 2]!,
+					),
+					false,
+				);
+				if (at !== p) {
+					putAt(m, local, i, at);
+				}
+				paint ??= new Float32Array(m.paint);
+				paint[i * 3] = made.f - at.f;
+				paint[i * 3 + 1] = made.s - at.s;
+				paint[i * 3 + 2] = made.u - at.u;
+			}
+		};
 		for (let i = 0; i < m.n; i++) {
 			let held = false;
 			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
@@ -908,19 +1057,13 @@ const localFor = (
 			}
 			// (His uniform's shorts as long as his season's too - each point
 			// slid along his thigh to fit between his hips and the new hem,
-			// and let out or taken in round it as loose as they are there.
-			// His thigh under them stays as it is.)
+			// and let out or taken in round it as loose as they are there -
+			// never into his thigh: the short tight ones lie on it. His
+			// thigh under them stays as it is.)
 			const g = garbOf(m, i);
 			if (g >= 0) {
-				const d = sub(p, hip);
-				const a = dot(d, ax) / L;
-				if (g === GARB.shorts && a > HEM_FIXED) {
-					const q = (a - HEM_FIXED) / (HEM_TODAY - HEM_FIXED);
-					const at = addV(
-						addV(hip, scale(ax, (HEM_FIXED + q * (h - HEM_FIXED)) * L)),
-						scale(ortho(d, ax), 1 + (garbFlare - 1) * q),
-					);
-					putAt(m, local, i, at);
+				if (slid && g === GARB.shorts) {
+					cloth.push(i);
 				}
 				continue;
 			}
@@ -947,6 +1090,7 @@ const localFor = (
 			}
 		}
 		if (g0 <= HEM_FIXED || g1 <= g0) {
+			hang();
 			continue;
 		}
 		const to = g0 + (h - HEM_TODAY);
@@ -967,6 +1111,11 @@ const localFor = (
 				a = to + step + ((p.a - g1) / (1 - g1)) * (1 - to - step);
 				k = girth(a) / girth(p.a);
 			}
+			// (His own thigh, drawn in his uniform too: see underAt.)
+			if (p.a > g0 && p.r < 0.25) {
+				const bin = Math.round(a / OWN_STEP);
+				own[bin] = Math.max(own[bin] ?? 0, len(p.o) * k);
+			}
 			const at = addV(addV(hip, scale(ax, a * L)), scale(p.o, k));
 			for (let j = m.start[p.i]!; j < m.start[p.i + 1]!; j++) {
 				const R = REST_OF[m.bone[j]!]!;
@@ -976,14 +1125,23 @@ const localFor = (
 				local[j * 3 + 2] = dot(d, R.s);
 			}
 		}
+		hang();
 	}
 	hangJersey(m, rest, local);
 	if (trousers) {
 		hangTrousers(m, local);
 	}
 	locals.set(key, local);
+	if (paint) {
+		paints.set(local, paint);
+	}
 	return local;
 };
+// Where each point of his uniform was as made, from where it hangs (see
+// Mesh.paint), his shorts as long as these locals have them.
+const paints = new WeakMap<Float32Array, Float32Array>();
+export const meshMadeOf = (LOCAL: Float32Array): Float32Array =>
+	paints.get(LOCAL) ?? meshOf().paint;
 
 // A point of him where his locals have it (a man 1 foot tall, at rest).
 const restAt = (m: Mesh, local: Float32Array, i: number): V3 => {
@@ -1226,6 +1384,9 @@ export const skinned = (
 	trunk?: Float32Array,
 	hem = HEM_TODAY,
 	flare = 1,
+	// (His uniform's points too: the card's own work - see gpu/men.ts -
+	// done here to be looked at.)
+	all = false,
 ) => {
 	const m = meshOf();
 	turnsOf(bones, H);
@@ -1264,7 +1425,8 @@ export const skinned = (
 	const WEIGHT = m.weight;
 	const C = CHEST * 14;
 	// (The body's own points: his uniform is drawn on the card - gpu/men.ts.)
-	for (let i = 0; i < m.nBare; i++) {
+	const n = all ? m.n : m.nBare;
+	for (let i = 0; i < n; i++) {
 		// Him at rest, each piece stretched as it is posed - and the turns
 		// that carry him, blended.
 		let yx = 0;

@@ -2,17 +2,20 @@ import { BODY_META } from "../bodyMesh.meta.ts";
 import type { Camera } from "../camera.ts";
 import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
-import type { Look } from "../figure.ts";
+import { bowOf, headOf, type Look } from "../figure.ts";
 import type { PrintLevel } from "../gameBall.ts";
 import { ART_W, type KitArt } from "../kitArt.ts";
 import {
+	CARRIED_MADE,
 	CLOTH_ON,
+	GARB,
 	inUniform,
 	type Mesh,
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
 	meshLocals,
+	meshMadeOf,
 	meshRaised,
 	meshTrunkOf,
 	meshTurns,
@@ -60,7 +63,8 @@ import {
 } from "../sculptGl.ts";
 import { shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
-import { attrib, buffer, compile, type Prog } from "./gl.ts";
+import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
+import { headPose } from "./heads3d.ts";
 import { coarserBodies } from "./lod.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
@@ -75,6 +79,8 @@ import { coarserBodies } from "./lod.ts";
 // sleeves and bands), and lit the same.
 
 const B = BODY_META.bones.length;
+// (His head's piece: his neck, as posed - see meshBody.ts poseBones.)
+const HEAD_BONE = BODY_META.bones.indexOf("head");
 // His reflection in the floor, lit as a render has him: all of it from the
 // floor to this far up him (of his height), none from this far - about as
 // much of him in all as the steps of sprite.ts SHINE_BANDS show.
@@ -105,7 +111,7 @@ const CAPS_AT = B * BONE + OWN;
 const ROW_W = CAPS_AT + CAPSULES * 2;
 // (What is the same of a point of him whatever he wears, in floats: see
 // menOnto vertexOf.)
-const FIXED = 25;
+const FIXED = 22;
 // (Men drawn at most in a frame: rows of numbers on the card.)
 const ROWS = 64;
 export const MEN_ROWS = ROWS;
@@ -129,6 +135,17 @@ const LOCS = [
 	"aPaint",
 	"aShade",
 ] as const;
+
+// His dark edge: each point of him so far out along its normal (feet), to
+// see which way on the picture that is - and no edge on a face of him whose
+// points face the camera more than this much of it (a face the pose has
+// turned over, in the middle of his jersey: his edge is round him, where
+// his points face across the picture).
+const EDGE_OUT = 0.05;
+const EDGE_TOWARD = 0.5;
+// The inside of his uniform (seen up a leg of his shorts, in at an armhole):
+// so much of its cloth's color, out of the light.
+const INSIDE = 0.55;
 
 // EACH DRAWING OF HIM, his points bent as posed on the way (as meshBody.ts
 // skinned does) - and of a batch of men at once, his row and theirs after
@@ -196,6 +213,9 @@ out vec2 vShade;
 // His height; how dark his shadow; a depth his and this shadow's alone (see
 // PLAIN_FRAG).
 flat out vec3 vMan;
+// His edge: how far from the camera the point faces (feet in ${EDGE_OUT} of
+// its normal: under 0, toward it).
+out float vAway;
 int row;
 float H;
 vec4 bt(int b, int j) {
@@ -230,6 +250,7 @@ void main() {
 	vec4 mi = own(1);
 	H = mi.x;
 	vMan = vec3(H, mi.w, float(row * 2 + which + 1) / 256.0);
+	vAway = 0.0;
 	if (uMode == 2 && mi.w <= 0.0) {
 		// (No shadow of him: off the picture.)
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -255,7 +276,8 @@ void main() {
 		R += sg * r;
 		D += sg * d;
 		y += w * restAt(b, L[k]);
-		T += w * frameAt(int(aCB[k] + 0.5), C[k]);
+		// (See meshBody.ts CARRIED_MADE.)
+		T += w * frameAt(int(aCB[k] + 0.5) & ${CARRIED_MADE - 1}, C[k]);
 		tw += w;
 	}
 	float n = length(R);
@@ -274,7 +296,7 @@ void main() {
 	vec3 tp = 2.0 * cross(qv, aPaint);
 	vec3 pp = (aPaint + R.x * tp + cross(qv, tp)) * H;
 	vP = p + pp;
-	vT = T + pp;
+	vT = aCB.x > ${CARRIED_MADE - 0.5} ? T : T + pp;
 	vN = nn;
 	vFace = aFace;
 	vArm = aMisc.y;
@@ -313,7 +335,8 @@ void main() {
 	vec4 o = uView * vec4(w, 1.0);
 	if (uMode == 1) {
 		vec3 wn = vec3(nn.x * c + nn.y * s, nn.x * s - nn.y * c, nn.z);
-		vec4 out1 = uView * vec4(w + wn * 0.05, 1.0);
+		vec4 out1 = uView * vec4(w + wn * ${EDGE_OUT}, 1.0);
+		vAway = out1.w - o.w;
 		vec2 d = out1.xy / out1.w - o.xy / o.w;
 		float l = length(d / uPx);
 		if (l > 0.0) {
@@ -334,17 +357,29 @@ uniform int uMode;
 uniform vec4 uInk;
 uniform int uOnce;
 flat in vec3 vMan;
+in float vAway;
 out vec4 oCol;
 void main() {
 	gl_FragDepth = uOnce == 1 ? vMan.z : gl_FragCoord.z;
 	if (uMode == 1) {
+		// (See EDGE_TOWARD.)
+		if (vAway < ${-EDGE_OUT * EDGE_TOWARD}) {
+			discard;
+		}
 		oCol = vec4(uInk.rgb, 1.0);
 		return;
 	}
 	oCol = vec4(0.0, 0.0, 0.0, vMan.y);
 }`;
-// Him, and his reflection.
-const FRAG = `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
+// Him (`shine` false), and his reflection (true): two programs, so the one
+// that draws him has no pixel it may leave out - a phone's card (Apple's)
+// works out which of the men's pixels are hidden behind which before it
+// paints any of them, unless a program might leave one out, as the
+// reflection's does where it has faded away: then it paints every one of
+// them, those hidden too. (One program for both till 2026-12-01.)
+const menFrag = (
+	shine: boolean,
+) => `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
 in vec3 vP;
 in vec3 vT;
 in vec3 vN;
@@ -367,25 +402,36 @@ uniform vec3 uTint;
 uniform int uReal;
 out vec4 oCol;
 void main() {
-	// (Upside down under him, his feet plain in it, his head hardly: in
+${
+	shine
+		? `	// (Upside down under him, his feet plain in it, his head hardly: in
 	// steps, as today's picture of him is - see sprite.ts stamp. His
 	// picture today is as tall as all of him drawn. Lit as a render has
 	// him - see look.ts - fading away up him with no step in it, as a
 	// polished floor shows what stands on it: see SHINE_FADE.)
-	float a = 1.0;
-	if (uMode == 3) {
-		float h = vUp / (vMan.x * 1.05);
-		a = uShine * (
-			uReal == 1
-				? 1.0 - smoothstep(${SHINE_FADE[0]}, ${SHINE_FADE[1]}, h)
-				: h < ${SHINE_BANDS[0]![0]} ? 1.0 : h < ${SHINE_BANDS[0]![0] + SHINE_BANDS[1]![0]} ? ${SHINE_BANDS[1]![1]} : 0.0
-		);
-		if (a <= 0.0) {
-			discard;
-		}
-	}
+	float h = vUp / (vMan.x * 1.05);
+	float a = uShine * (
+		uReal == 1
+			? 1.0 - smoothstep(${SHINE_FADE[0]}, ${SHINE_FADE[1]}, h)
+			: h < ${SHINE_BANDS[0]![0]} ? 1.0 : h < ${SHINE_BANDS[0]![0] + SHINE_BANDS[1]![0]} ? ${SHINE_BANDS[1]![1]} : 0.0
+	);
+	if (a <= 0.0) {
+		discard;
+	}`
+		: "	const float a = 1.0;"
+}
 	if (uPlain == 1) {
 		oCol = vec4(vec3(0.5) * a, a);
+		return;
+	}
+	// (His uniform from inside - see drawMan. A face of it the pose has
+	// turned over is no inside: its points face the camera still.)
+	if (uMode == 0 && !gl_FrontFacing && dot(vN, uSee[2]) < 0.0) {
+		int g = int(vFace.x + 0.5);
+		vec3 c = g == ${GARB.shorts}
+			? uP[C_SHORTS].rgb
+			: g == ${GARB.thigh} ? uP[C_SKIN].rgb : uP[C_JERSEY].rgb;
+		oCol = vec4(clamp(c * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
 		return;
 	}
 	meshPaint(vKind, vP, vT, vArm, vFace);
@@ -407,6 +453,8 @@ void main() {
 	}
 	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
 }`;
+const FRAG = menFrag(false);
+const SHINE_FRAG = menFrag(true);
 
 // HIS HANDS, and what is in them, as the sprite's sculptor makes them (see
 // sculptGl.ts SCULPT_AT): over a box of the picture round them, at its own
@@ -578,23 +626,35 @@ const UNITS = {
 // (And every man's masses' table: see menRows.)
 const TABLES_UNIT = 8;
 
+// A list of his faces in `index`: where it starts (bytes) and how long it
+// is - his uniform's own faces last in it, so many, from there.
+type Faces = { at: number; count: number; cloth: number; clothAt: number };
 export type MenGl = {
-	// Him drawn as himself and his reflection (painted: see FRAG); his edge
-	// and his shadows (see PLAIN_FRAG); his hands.
+	// Him drawn as himself (painted: see FRAG); his edge and his shadows
+	// (see PLAIN_FRAG); his hands. His reflection (see SHINE_FRAG), made
+	// while the card goes on drawing - none till then.
 	prog: Prog;
 	plain: Prog;
 	hands: Prog;
+	shine?: Prog;
+	shineSoon: () => Prog | null | undefined;
+	// The light where the men are, as last told (see menTint).
+	tint: readonly [number, number, number];
 	// What is the same of every point whatever the length of his shorts...
 	fixed: WebGLBuffer;
 	index: WebGLBuffer;
 	// For what he wears (see meshBody.ts WEAR: out of his uniform, in it),
 	// the body's faces, then each coarser body's (see lod.ts, lodFor):
 	// where each list starts in `index` (bytes), and how long it is.
-	wears: { at: number; count: number }[][];
+	// (His uniform's own faces last in each: so many of it, from `clothAt`
+	// - see drawMan.)
+	wears: Faces[][];
 	// (The whole body drawn for each man, or each a body coarser than he
 	// would be, under a test of the card - see bench.ts.)
 	full: boolean;
 	coarse: number;
+	// (None of his own shade on him as he is posed, under a test of the card.)
+	unshaded: boolean;
 	type: number;
 	// ... and a vertex array for each length (see meshLocals).
 	byHem: WeakMap<Float32Array, WebGLVertexArrayObject>;
@@ -764,6 +824,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		unable.add(gl);
 		return undefined;
 	}
+	const shineSoon = compileSoon(gl, VERT, owned(SHINE_FRAG), LOCS);
 	// (Lit as on the court, till somewhere else says otherwise.)
 	for (const p of [prog, hands]) {
 		gl.useProgram(p.p);
@@ -854,12 +915,9 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 			row[16] = m.arm[i]! / 255;
 			row[17] = m.pit[i]!;
 			row[18] = m.pitSide[i]!;
-			for (let j = 0; j < 3; j++) {
-				row[19 + j] = m.paint[i * 3 + j]!;
-			}
-			row[22] = m.shade[i * 2]! / 255;
-			row[23] = m.shade[i * 2 + 1]! / 255;
-			row[24] = partsOf(m, i, kind);
+			row[19] = m.shade[i * 2]! / 255;
+			row[20] = m.shade[i * 2 + 1]! / 255;
+			row[21] = partsOf(m, i, kind);
 			rows.push(...row);
 		}
 		return v;
@@ -867,36 +925,44 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	// What he wears (see meshBody.ts WEAR): out of his uniform, and in it -
 	// each its faces, then each coarser body's (see lod.ts): the same
 	// points, each face's as the kind it is.
-	const wears: { at: number; count: number }[][] = [];
+	const wears: Faces[][] = [];
+	// (A list of faces onto the end of them all: his body's, then his
+	// uniform's own.)
+	const listed = (f: { tris: ArrayLike<number>; kind: ArrayLike<number> }) => {
+		const lists: [number[], number[]] = [[], []];
+		for (let t = 0; t < f.kind.length; t++) {
+			const list = lists[f.tris[t * 3]! >= m.nBare ? 1 : 0];
+			for (let c = 0; c < 3; c++) {
+				list.push(vertexOf(f.tris[t * 3 + c]!, f.kind[t]!));
+			}
+		}
+		const l = {
+			at: index.length,
+			count: lists[0].length + lists[1].length,
+			cloth: lists[1].length,
+			clothAt: index.length + lists[0].length,
+		};
+		for (const list of lists) {
+			for (const i of list) {
+				index.push(i);
+			}
+		}
+		return l;
+	};
 	for (const [w, faces] of [m, m.uniform].entries()) {
 		if (w > 0 && !CLOTH_ON) {
 			// (Nobody in it: see meshBody.ts inUniform.)
 			wears.push(wears[0]!);
 			break;
 		}
-		const lods = [{ at: index.length, count: faces.kind.length * 3 }];
-		for (let t = 0; t < faces.kind.length; t++) {
-			for (let c = 0; c < 3; c++) {
-				index.push(vertexOf(faces.tris[t * 3 + c]!, faces.kind[t]!));
-			}
-		}
-		for (const c of coarserOf(m, rest, w)) {
-			const list: number[] = [];
-			for (let t = 0; t < c.kind.length; t++) {
-				for (let k = 0; k < 3; k++) {
-					list.push(vertexOf(c.tris[t * 3 + k]!, c.kind[t]!));
-				}
-			}
-			lods.push({ at: index.length, count: list.length });
-			index.push(...list);
-		}
-		wears.push(lods);
+		wears.push([listed(faces), ...coarserOf(m, rest, w).map(listed)]);
 	}
 	const wide = at.size > 65535;
 	// (Where each list starts in the faces: bytes.)
 	for (const lods of new Set(wears)) {
 		for (const l of lods) {
 			l.at *= wide ? 4 : 2;
+			l.clothAt *= wide ? 4 : 2;
 		}
 	}
 	// (Its faces held by no vertex array till one is made - see arrayFor.)
@@ -982,11 +1048,14 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		prog,
 		plain,
 		hands,
+		shineSoon,
+		tint: [1, 1, 1],
 		fixed,
 		index: ix,
 		wears,
 		full: false,
 		coarse: 0,
+		unshaded: false,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new WeakMap(),
 		from: new Uint32Array(from),
@@ -1076,7 +1145,10 @@ const arrayFor = (
 	}
 	const m = meshData()!;
 	const trunk = meshTrunkOf(LOCAL);
-	const ROW = 28;
+	// (Where each point of his uniform was as made, his shorts this long:
+	// see meshBody.ts meshMadeOf.)
+	const paint = meshMadeOf(LOCAL);
+	const ROW = 31;
 	const n = g.from.length;
 	const data = new Float32Array(n * ROW);
 	for (let v = 0; v < n; v++) {
@@ -1089,6 +1161,9 @@ const arrayFor = (
 			}
 			data[v * ROW + 24 + k] = trunk.bone[j]!;
 		}
+		for (let c = 0; c < 3; c++) {
+			data[v * ROW + 28 + c] = paint[i * 3 + c]!;
+		}
 	}
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
@@ -1100,10 +1175,10 @@ const arrayFor = (
 	attrib(gl, prog, "aN", g.fixed, 3, S, 32);
 	attrib(gl, prog, "aFace", g.fixed, 4, S, 44);
 	attrib(gl, prog, "aMisc", g.fixed, 4, S, 60);
-	attrib(gl, prog, "aPaint", g.fixed, 3, S, 76);
-	attrib(gl, prog, "aShade", g.fixed, 3, S, 88);
+	attrib(gl, prog, "aShade", g.fixed, 3, S, 76);
 	const held = buffer(gl, data);
 	const S2 = ROW * 4;
+	attrib(gl, prog, "aPaint", held, 3, S2, 112);
 	for (let k = 0; k < 4; k++) {
 		attrib(gl, prog, `aL${k}`, held, 3, S2, k * 12);
 		attrib(gl, prog, `aC${k}`, held, 3, S2, 48 + k * 12);
@@ -1167,6 +1242,11 @@ export type ManReady = {
 	castA: number;
 	// How high the floor under him is (feet): a stage's.
 	ground: number;
+	// His head with depth, if his face has one (see heads3d.ts headPose):
+	// where it is and how it is turned, and how big on the picture (its
+	// radius, px; 0: his head as the page draws it).
+	head: Float32Array;
+	headR: number;
 	// His parts as rods, as posed, and the way to the key light (his frame):
 	// his own shade on him worked out from them (see meshOcclude.ts) - so
 	// much of it (see SHADE_TALL).
@@ -1224,6 +1304,8 @@ export const readyMan = (
 		cast: new Float32Array(4),
 		castA: 0,
 		ground: 0,
+		head: new Float32Array(12),
+		headR: 0,
 		caps: new Float32Array(CAPSULES * CAPSULE_FLOATS),
 		key: new Float32Array(3),
 		shade: 0,
@@ -1275,6 +1357,21 @@ export const readyMan = (
 		);
 	}
 	keyWay([tw.f, tw.s, tw.u], [rt.f, rt.s, rt.u], [0, 0, 1], r.key);
+	// (His face has one only where they are wanted: see look.ts `head3d`.)
+	r.headR = 0;
+	const neck = rig.posed[HEAD_BONE];
+	if (look.head?.deep && neck && !look.cap && !look.silhouette) {
+		headPose(
+			neck.fr,
+			st.look ?? 0,
+			rig.toward,
+			bowOf(b.q, body),
+			headOf(st, body, b.q),
+			body.headR,
+			r.head,
+		);
+		r.headR = body.headR * b.k;
+	}
 	// His pieces as posed, a row of numbers (see BONE): `bones`, on the card
 	// with the rest of the men's (see menRows).
 	rowOf(r, meshTurns(rig.posed, body.H), rig.posed);
@@ -1445,10 +1542,36 @@ export const menCamera = (
 	g: MenGl,
 	m: Float32Array,
 ) => {
-	for (const pr of [g.plain, g.prog]) {
+	shineReady(gl, g);
+	for (const pr of [g.plain, g.prog, ...(g.shine ? [g.shine] : [])]) {
 		gl.useProgram(pr.p);
 		gl.uniformMatrix4fv(pr.u("uView"), false, m);
 	}
+};
+// His reflection's program, once the card has made it: told what never
+// changes, the first time (as menOnto tells the others).
+const shineReady = (gl: WebGL2RenderingContext, g: MenGl) => {
+	if (g.shine) {
+		return;
+	}
+	const pr = g.shineSoon();
+	if (!pr) {
+		return;
+	}
+	const k = gl.getUniformBlockIndex(pr.p, "Own");
+	if (k === gl.INVALID_INDEX) {
+		g.shineSoon = () => null;
+		return;
+	}
+	gl.uniformBlockBinding(pr.p, k, 0);
+	gl.useProgram(pr.p);
+	gl.uniform4fv(pr.u("uRest"), new Float32Array(MESH_REST));
+	for (const [name, unit] of Object.entries(UNITS)) {
+		gl.uniform1i(pr.u(name), unit);
+	}
+	gl.uniform3f(pr.u("uTint"), g.tint[0], g.tint[1], g.tint[2]);
+	gl.uniform1i(pr.u("uShade"), 0);
+	g.shine = pr;
 };
 
 // What he is painted from, onto the card (each the first time).
@@ -1673,26 +1796,33 @@ export const menTint = (
 		return;
 	}
 	tinted.set(g, key);
-	for (const p of [g.prog, g.hands]) {
+	g.tint = tint;
+	for (const p of [g.prog, g.hands, ...(g.shine ? [g.shine] : [])]) {
 		gl.useProgram(p.p);
 		gl.uniform3f(p.u("uTint"), tint[0], tint[1], tint[2]);
 	}
 };
+// (False: his reflection's program not made yet - none drawn.)
 export const menPaint = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	mode: 0 | 3,
 	shine = 0,
 	plain = false,
-) => {
-	const { u } = g.prog;
-	gl.useProgram(g.prog.p);
+): boolean => {
+	const pr = mode === 3 ? g.shine : g.prog;
+	if (!pr) {
+		return false;
+	}
+	const { u } = pr;
+	gl.useProgram(pr.p);
 	gl.uniform1i(u("uMode"), mode);
 	gl.uniform1i(u("uPlain"), plain ? 1 : 0);
 	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1f(u("uShine"), shine);
 	bind(gl, g, UNITS.uM, g.blank, g.blank);
+	return true;
 };
 // (`faint`: his reflection - see fainter.)
 export const drawMan = (
@@ -1705,8 +1835,12 @@ export const drawMan = (
 		return;
 	}
 	const { look } = man;
+	const pr = faint ? g.shine : g.prog;
+	if (!pr) {
+		return;
+	}
 	vaoFor(gl, g, man.local);
-	gl.uniform1i(g.prog.u("uFirst"), man.row);
+	gl.uniform1i(pr.u("uFirst"), man.row);
 	gl.bindBufferRange(
 		gl.UNIFORM_BUFFER,
 		0,
@@ -1723,12 +1857,24 @@ export const drawMan = (
 	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
 	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
 	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
-	const shade = LOOK.shade && !faint && man.shade > 0 ? 1 : 0;
-	if (g.shade !== shade) {
+	// (His reflection's: never - see shineReady.)
+	const shade = LOOK.shade && !g.unshaded && man.shade > 0 ? 1 : 0;
+	if (!faint && g.shade !== shade) {
 		gl.uniform1i(g.prog.u("uShade"), shade);
 		g.shade = shade;
 	}
-	gl.drawElements(gl.TRIANGLES, l.count, g.type, l.at);
+	// His uniform's own faces from both sides (not his reflection's): cloth
+	// has an inside, seen up a leg of his shorts or in at an armhole - and a
+	// face of it the pose has turned over is still there, not a hole in his
+	// jersey. (The rest of him, as each man is drawn: the faces toward the
+	// camera only.)
+	const cloth = faint ? 0 : l.cloth;
+	gl.drawElements(gl.TRIANGLES, l.count - cloth, g.type, l.at);
+	if (cloth > 0) {
+		gl.disable(gl.CULL_FACE);
+		gl.drawElements(gl.TRIANGLES, cloth, g.type, l.clothAt);
+		gl.enable(gl.CULL_FACE);
+	}
 };
 
 // All their hands, and what is in them, over all of them (blended in at
@@ -1744,7 +1890,7 @@ export const drawAllHands = (
 	gl.useProgram(g.hands.p);
 	gl.uniform2f(u("uSize"), W, H);
 	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
-	gl.uniform1i(u("uShade"), LOOK.light && LOOK.shade ? 1 : 0);
+	gl.uniform1i(u("uShade"), LOOK.light && LOOK.shade && !g.unshaded ? 1 : 0);
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
 	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
 	g.active = TABLES_UNIT;
