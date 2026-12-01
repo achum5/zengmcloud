@@ -9,7 +9,6 @@ import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { LeagueUrlParts } from "../router/types.ts";
-import { TeamDay } from "./TeamDay.tsx";
 
 // (Drawn inside another page - see EmbeddedView - none: that page has its
 // own.)
@@ -446,17 +445,7 @@ const MoreLinksShown = (
 		return null;
 	}
 
-	// (A team's pages this season: what it is doing today under its links -
-	// see TeamDay.tsx. Its picture on the roster in the room by the team's
-	// info: see TeamDayScene.)
-	const teamDay =
-		__SPORT === "basketball" &&
-		props.type === "team" &&
-		(props.season === undefined || props.season === currentSeason) ? (
-			<TeamDay tid={props.tid} picture={props.page !== "roster"} />
-		) : null;
-
-	const linksShown = (
+	return (
 		<p>
 			More:{" "}
 			{links
@@ -481,13 +470,5 @@ const MoreLinksShown = (
 					);
 				})}
 		</p>
-	);
-	return teamDay ? (
-		<>
-			{linksShown}
-			{teamDay}
-		</>
-	) : (
-		linksShown
 	);
 };
