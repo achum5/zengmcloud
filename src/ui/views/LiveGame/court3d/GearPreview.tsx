@@ -171,7 +171,7 @@ const DRAG_TURN = Math.PI;
 // defense - a sleeve on a raised arm, a knee sleeve on a bent knee.
 export type GearPose = "stand" | "shoot" | "defend";
 const POSES: Record<GearPose, { anim: PlayerState["anim"]; phase: number }> = {
-	stand: { anim: "ready", phase: 0.3 },
+	stand: { anim: "easy", phase: 0.1 },
 	shoot: { anim: "shoot", phase: 0.42 },
 	defend: { anim: "guard", phase: 0.25 },
 };

@@ -3646,6 +3646,8 @@ export const sculpt = (
 	const art = look.kitArt;
 	// (The trim round his neck and armholes the picture's own, not painted on.)
 	const trimFromArt = art?.fit?.trim === "picture" && wraps !== undefined;
+	// (As wide as its picture says, if it says: see kitArt.ts KitFit.)
+	const trimW = cut.trim * (art?.fit?.trimWidth ?? 1);
 	const artXY = new Float64Array(2);
 	const artPx = new Float64Array(3);
 	const artRGB: RGB = [0, 0, 0];
@@ -3763,7 +3765,7 @@ export const sculpt = (
 			if (edge < 0) {
 				c = pal.skin;
 				ink.cloth = false;
-			} else if (edge < cut.trim && !outfit && !trimFromArt) {
+			} else if (edge < trimW && !outfit && !trimFromArt) {
 				c = pal.trim;
 				if (seen && wraps) {
 					artAt(wraps.jersey, U, S, F, false, artXY);

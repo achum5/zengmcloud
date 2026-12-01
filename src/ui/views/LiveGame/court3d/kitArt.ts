@@ -45,7 +45,9 @@ export const ART_JERSEY: ArtBand = { y: 0, h: 128 };
 export const ART_SHORTS: ArtBand = { y: 136, h: 136 };
 
 // The swatches along the bottom, left to right: his number, the edge round
-// it, his name, the trim.
+// it, his name, the trim - and, if the settings say so, the trim round his
+// neck, where it isn't the armholes'. The trim's swatches are its bands
+// from the jersey's edge in, top to bottom (one color, a trim of one).
 export const ART_SWATCHES = {
 	y: 280,
 	size: 24,
@@ -53,6 +55,7 @@ export const ART_SWATCHES = {
 	numberEdge: 72,
 	name: 136,
 	trim: 200,
+	neckTrim: 232,
 } as const;
 
 // The lettering, under the swatches of a picture that has it: the settings
@@ -83,7 +86,9 @@ export const ART_LETTERS: readonly GlyphRow[] = [
 // up from the usual, the number on his chest across from his right edge of
 // the front panel (-1) to his left (1), the name's arch from -1 (sagging) to
 // 1 (an arch); and whether the trim round his neck and armholes is the
-// game's (the trim swatch's color) or the picture's own.
+// game's (drawn along the jersey's edges as the trim swatch has it) or the
+// picture's own - the game's this wide, times the usual (0, none), and the
+// neck's from a swatch of its own or not.
 export type KitFit = {
 	numberSize: number;
 	numberUp: number;
@@ -94,6 +99,8 @@ export type KitFit = {
 	nameUp: number;
 	nameArch: number;
 	trim: "game" | "picture";
+	trimWidth: number;
+	neckTrim: boolean;
 };
 export const DEFAULT_FIT: KitFit = {
 	numberSize: 1,
@@ -105,6 +112,8 @@ export const DEFAULT_FIT: KitFit = {
 	nameUp: 0,
 	nameArch: 0,
 	trim: "game",
+	trimWidth: 1,
+	neckTrim: false,
 };
 
 export const ART_GUIDE = "#ff00ff";
@@ -265,7 +274,8 @@ export const artScaleOf = (width: number, height: number) => {
 // again over a wider range (down to a number inside a logo). Then three
 // newer still: the back number's and the name's heights and the name's arch
 // over wider ranges (a number up top with the name under it, a name arched
-// like the real ones).
+// like the real ones). Then the trim's width. (The trim's square: 1 the
+// picture's own trim, 2 a neck trim of its own.)
 const FIT_MARK = 0x5a;
 const FIT_MAGIC = 0xa5;
 const FIT_KEYS = [
@@ -298,8 +308,8 @@ const fromByte = (key: (typeof FIT_KEYS)[number], b: number) =>
 			: (b - 128) / 512;
 
 // (How many squares the strip has: the first, the settings, the trim's, the
-// two newer ones, the three newest.)
-export const FIT_SQUARES = FIT_KEYS.length + 7;
+// two newer ones, the three newer still, the trim's width.)
+export const FIT_SQUARES = FIT_KEYS.length + 8;
 const NUMBER_SIZE_MIN = 0.2;
 const WIDE_UP = 0.5;
 const WIDE_ARCH = 4;
@@ -309,17 +319,22 @@ const wideUpByte = (v: number) =>
 	clampTo(Math.round(128 + (v / WIDE_UP) * 127), 0, 255);
 const wideArchByte = (v: number) =>
 	clampTo(Math.round(128 + (v / WIDE_ARCH) * 127), 0, 255);
+// (The trim's width, times the usual: up to four, in 64ths.)
+const TRIM_STEPS = 64;
+const trimWidthByte = (v: number) =>
+	clampTo(Math.round(v * TRIM_STEPS), 0, 255);
 
 // The squares' bytes, in order.
 const fitBytes = (fit: KitFit) => [
 	FIT_MAGIC,
 	...FIT_KEYS.map((key) => toByte(key, fit[key])),
-	fit.trim === "picture" ? 1 : 0,
+	(fit.trim === "picture" ? 1 : 0) | (fit.neckTrim ? 2 : 0),
 	acrossByte(fit.numberAcross),
 	wideSizeByte(fit.numberSize),
 	wideUpByte(fit.backUp),
 	wideUpByte(fit.nameUp),
 	wideArchByte(fit.nameArch),
+	trimWidthByte(fit.trimWidth),
 ];
 
 // A KitFit written into a lettered picture's pixels (RGBA, ART_W * scale
@@ -395,6 +410,7 @@ export const readFit = (
 		return undefined;
 	}
 	fit.trim = flags & 1 ? "picture" : "game";
+	fit.neckTrim = (flags & 2) !== 0;
 	const across = byteAt(FIT_KEYS.length + 2);
 	const wideSize = byteAt(FIT_KEYS.length + 3);
 	if (across !== undefined && wideSize !== undefined) {
@@ -407,6 +423,10 @@ export const readFit = (
 		fit.backUp = ((backUp! - 128) / 127) * WIDE_UP;
 		fit.nameUp = ((nameUp! - 128) / 127) * WIDE_UP;
 		fit.nameArch = ((nameArch! - 128) / 127) * WIDE_ARCH;
+	}
+	const trimWidth = byteAt(FIT_KEYS.length + 7);
+	if (trimWidth !== undefined) {
+		fit.trimWidth = trimWidth / TRIM_STEPS;
 	}
 	return fit;
 };
@@ -574,14 +594,17 @@ export const kitArtFromPixels = (
 	if (scale === undefined) {
 		return undefined;
 	}
-	// A swatch's color: the middle of it, if that's colored in.
-	const swatch = (x: number): string | undefined => {
+	// A swatch's color: the middle of it, if that's colored in - the trim's,
+	// its top (its outermost band: see ART_SWATCHES).
+	const swatch = (x: number, top = false): string | undefined => {
 		const S = ART_SWATCHES.size;
 		let r = 0;
 		let g = 0;
 		let b = 0;
 		let n = 0;
-		for (let y = S * 0.25 * scale; y < S * 0.75 * scale; y++) {
+		const y0 = top ? 1 : S * 0.25 * scale;
+		const y1 = top ? 1 + scale : S * 0.75 * scale;
+		for (let y = y0; y < y1; y++) {
 			for (let xx = S * 0.25 * scale; xx < S * 0.75 * scale; xx++) {
 				const o = ((ART_SWATCHES.y * scale + y) * width + x * scale + xx) * 4;
 				if (data[o + 3]! > 127) {
@@ -592,14 +615,14 @@ export const kitArtFromPixels = (
 				}
 			}
 		}
-		return n > (S * S * scale * scale) / 8
+		return n > ((y1 - y0) * S * scale) / 4
 			? hex(r / n, g / n, b / n)
 			: undefined;
 	};
 	const number = swatch(ART_SWATCHES.number);
 	const numberEdge = swatch(ART_SWATCHES.numberEdge);
 	const name = swatch(ART_SWATCHES.name);
-	const trim = swatch(ART_SWATCHES.trim);
+	const trim = swatch(ART_SWATCHES.trim, true);
 	const lettered = height === ART_H_LETTERED * scale;
 	const fit = lettered ? readFit(data, width, scale) : undefined;
 	const glyphs = lettered ? glyphsOf(data, width, scale) : undefined;
