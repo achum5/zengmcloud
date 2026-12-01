@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 865,
+		date: "2026-12-01",
+		text: "3D games: the stands are lit properly. The steps, aisles and trim between the fans used to come out nearly black; now they catch the arena's light like real seating, at the same overall brightness.",
+	},
+	{
 		n: 864,
 		date: "2026-12-01",
 		text: "Draft night: in the close-ups at the green room tables and on the stage, a slightly bowed head no longer has its face slid down under the back of its head. Faces now look right from the low cameras.",
