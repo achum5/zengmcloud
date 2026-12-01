@@ -186,6 +186,23 @@ describe("the visitors' locker room", () => {
 	test("has them in it, round the loop", () => {
 		goesRound(stageLocker({ room, players, team, seed: "1|lockerRoom|9" }));
 	});
+	// (A room with fewer stalls than chairs - the plane's cabin, as a
+	// phone once staged the locker room in it, the day after a flight: each
+	// man with a stall has both, nobody without a stall to go to.)
+	test("never sends a man to a stall it hasn't", async () => {
+		const cabin = await roomOf("plane");
+		for (const seed of ["1|lockerRoom|5", "2|lockerRoom|7", "3|lockerRoom|9"]) {
+			goesRound(stageLocker({ room: cabin, players, team, seed }));
+			lockerLook({
+				room: cabin,
+				team,
+				players,
+				logo: undefined,
+				home: true,
+				seed,
+			});
+		}
+	});
 });
 
 describe("the locker room", () => {
