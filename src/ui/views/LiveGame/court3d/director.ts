@@ -182,6 +182,7 @@ import {
 import { stagingBeat } from "./stagingTick.ts";
 import { trimBefore, type CourtPart, type Staged } from "./parts.ts";
 import { withFloor } from "./floor/inGame.ts";
+import { noCarry } from "./noCarry.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
 
@@ -557,7 +558,8 @@ export type Fx = {
 	team?: Side;
 	big?: boolean;
 	what?: "three" | "dunk" | "andOne";
-	// Who did it: a block's, the man who blocked it.
+	// Who did it: a block's, the man who blocked it; a basket's (its cheer,
+	// its roar), the man who scored it.
 	pid?: number;
 	// A whistle's call, where it was, and (as `team`) who gets the ball -
 	// and, a foul, what it was (the official signals it: see crew.ts).
@@ -677,6 +679,10 @@ export type CourtTimeline = {
 	// a one- or two-possession game. (Older saved games have none: see
 	// onFeetAt.)
 	feet?: [number, number][];
+	// The scoreboard over time, as each line begins: from t, each team's
+	// score (by side), the period and the seconds left in it. (Older saved
+	// games have none.)
+	board?: [number, number, number, number, number][];
 	// Stretches the picture runs through fast rather than cutting past: the
 	// ball taken out and brought up the floor, the walk to the line.
 	fast: [number, number][];
@@ -3132,6 +3138,7 @@ class Director {
 	readonly tension: [number, number][] = [];
 	readonly seats: [number, number][] = [];
 	readonly feet: [number, number][] = [];
+	readonly board: [number, number, number, number, number][] = [];
 	// Each with how short it may be and still be run through (ms; see
 	// hurried).
 	readonly fast: [number, number, number?][] = [];
@@ -18619,6 +18626,25 @@ class Director {
 		if (feet !== (this.feet.at(-1)?.[1] ?? 0)) {
 			this.feet.push([preStart, feet]);
 		}
+		const ev = this.events[i];
+		const clock =
+			typeof ev?.clock === "number" ? ev.clock : (this.lastClock ?? 720);
+		const was = this.board.at(-1);
+		if (
+			!was ||
+			was[1] !== this.score[0] ||
+			was[2] !== this.score[1] ||
+			was[3] !== this.periodNo ||
+			was[4] !== clock
+		) {
+			this.board.push([
+				preStart,
+				this.score[0],
+				this.score[1],
+				this.periodNo,
+				clock,
+			]);
+		}
 		this.T = e;
 	}
 
@@ -19800,7 +19826,7 @@ class Director {
 					? { big: true }
 					: {}),
 			});
-			this.effect("cheer", t0 + 60, { team });
+			this.effect("cheer", t0 + 60, { team, pid: shot.pid });
 			let end = at + 1100;
 			if (typeof e.pidFoul === "number") {
 				this.effect("whistle", at + 120, {
@@ -19868,6 +19894,7 @@ class Director {
 			if (big) {
 				this.effect("roar", t0 + 100, {
 					team,
+					pid: shot.pid,
 					what: shot.dunk ? "dunk" : shot.zone === "three" ? "three" : "andOne",
 				});
 			}
@@ -32757,6 +32784,7 @@ class Director {
 			tension: this.tension,
 			seats: this.seats,
 			feet: this.feet,
+			board: this.board,
 			fast,
 			calm,
 			checkIns: this.checkIns,
@@ -33005,6 +33033,7 @@ const compileHere = (
 	if (floor || nets) {
 		withFloor(tl, events, players, gid ?? 0, nets);
 	}
+	noCarry(tl, from);
 	if (!last) {
 		tl.upTo = to + 1;
 		if (from === undefined) {

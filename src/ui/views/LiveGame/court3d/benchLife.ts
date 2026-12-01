@@ -11,12 +11,16 @@
 // - His team's basket: a man or two clap, or pump a fist, sat where they
 //   are. A three, a dunk, an and-one, a block: some of the bench up out of
 //   their chairs - arms up, pointing out at the man who did it, a fist, a
-//   clap, hands on heads - and the rest clapping or thrown back in their
-//   chairs, each a beat apart; then all sat again.
+//   clap, hands on heads, a towel swung round over his head - and the
+//   rest clapping or thrown back in their chairs, each a beat apart; then
+//   all sat again.
 // - The other team's: nothing from most of them; a man with his hands on
 //   his head, or his head dropped.
-// - The ball dead (the walk to the line, a substitution, the walk to a
-//   timeout): a stretch, a face wiped, more of them talking.
+// - Now and then a man down beside his chair for his bottle and a drink,
+//   or back for his towel off his chair and his face wiped with it (see
+//   benchHeld.ts) - more of it with the ball dead (the walk to the line, a
+//   substitution, the walk to a timeout), and a stretch then, a face wiped
+//   with his hands, more of them talking.
 //
 // All of it a pure function of the game's time (and the man): the same
 // at the same moment however it is got to (a replay, a seek, the frame
@@ -56,6 +60,13 @@ export const BENCH_SAT: ReadonlySet<AnimName> = new Set([
 	"benchDrop",
 	"benchStretch",
 	"benchWipe",
+	"benchDrink",
+	"benchTowel",
+	"benchThree",
+	"benchPoint",
+	"benchSwat",
+	"benchProtest",
+	"benchTravel",
 ]);
 
 // How long he keeps one way of sitting before he shifts (game ms): his own
@@ -140,45 +151,256 @@ export const benchWatching = (
 
 // ---- what the game gives them to react to -------------------------------------
 
-// Each team's plays the bench reacts to, in order: its own baskets (`big`:
-// a three, a dunk, an and-one - and its blocks) and the other team's big
-// ones.
-type Play = { t: number; mine: boolean; big: boolean };
+// WHAT HAPPENED, for one bench: its team's basket (an ordinary one, a
+// three, a dunk, an and-one), its block, a charge it drew, a travel called
+// on the other team; or the other team's basket, a foul called on its own
+// team, one of its own shots missed.
+type Kind =
+	| "make"
+	| "three"
+	| "dunk"
+	| "andOne"
+	| "block"
+	| "charge"
+	| "travel"
+	| "theirs"
+	| "foul"
+	| "miss";
+// Each play the bench reacts to, in order, and how much it means to that
+// bench (0, nothing, to 1 and over, everything): the play itself, and the
+// moment of the game it comes in - the score, the period, the clock, a run,
+// the lead changing hands, the man who did it (see heatOf).
+type Play = { t: number; kind: Kind; heat: number };
+// How much each means on its own: an ordinary basket next to nothing;
+// a three, a dunk, an and-one, a block, a charge drawn, more - a dunk on
+// somebody most; the other team's next to nothing, but for the moment
+// (see heatOf).
+const KIND_HEAT: Record<Kind, number> = {
+	make: 0.08,
+	three: 0.28,
+	dunk: 0.34,
+	andOne: 0.42,
+	block: 0.32,
+	charge: 0.36,
+	travel: 0.16,
+	theirs: 0.04,
+	foul: 0.14,
+	miss: 0,
+};
+const POSTER = 0.22;
+// THE MOMENT: from the footage, a bench sits through most of a game -
+// claps for a three, up for a dunk on somebody - and is on its feet and
+// going for everything in a close finish; a run, the lead taken, a shot at
+// the buzzer bring it up; well ahead it is easy about its starters'
+// baskets and goes wild for its deep bench's, the last of a blowout; well
+// behind it hardly moves.
+const CLUTCH = { clock: 120, margin: 6, heat: 0.45 };
+const LATE = { clock: 300, margin: 8, heat: 0.22 };
+const RUN = [
+	[12, 0.25],
+	[8, 0.15],
+] as const;
+const AHEAD = 18;
+const BEHIND = -15;
+const PARTY = { lead: 15, heat: 0.45 };
+// The scoreboard at t (see director's `board`) for one team: its lead, the
+// period, the seconds left in it; and its run - its points since the other
+// team last scored.
+type Stand = { lead: number; period: number; clock: number; run: number };
+const standAt = (
+	tl: CourtTimeline,
+	team: 0 | 1,
+	t: number,
+): Stand | undefined => {
+	const b = tl.board;
+	if (!b?.length) {
+		return undefined;
+	}
+	let lo = 0;
+	let hi = b.length - 1;
+	let k = 0;
+	while (lo <= hi) {
+		const mid = (lo + hi) >> 1;
+		if (b[mid]![0] <= t) {
+			k = mid;
+			lo = mid + 1;
+		} else {
+			hi = mid - 1;
+		}
+	}
+	const row = b[k]!;
+	const own = team === 0 ? 1 : 2;
+	const opp = team === 0 ? 2 : 1;
+	let j = k;
+	while (j > 0 && b[j - 1]![opp] === row[opp]) {
+		j--;
+	}
+	return {
+		lead: row[own] - row[opp],
+		period: row[3],
+		clock: row[4],
+		run: row[own] - b[j]![own],
+	};
+};
+// The men who started (on the floor at the opening tip), and when each was
+// first on it.
+const startOf = new WeakMap<CourtTimeline, number>();
+const firstOn = (tl: CourtTimeline, pid: number): number =>
+	tl.tracks.get(pid)?.shown.find(([, on]) => on)?.[0] ?? Infinity;
+const starter = (tl: CourtTimeline, pid: number): boolean => {
+	let t0 = startOf.get(tl);
+	if (t0 === undefined) {
+		t0 = Infinity;
+		for (const tr of tl.tracks.values()) {
+			const on = tr.shown.find(([, x]) => x)?.[0];
+			if (on !== undefined && on > -Infinity && on < t0) {
+				t0 = on;
+			}
+		}
+		startOf.set(tl, t0);
+	}
+	return firstOn(tl, pid) <= t0 + 2000;
+};
+// HOW MUCH A PLAY MEANS to a bench, the moment it comes in.
+const heatOf = (
+	tl: CourtTimeline,
+	team: 0 | 1,
+	kind: Kind,
+	t: number,
+	o: { pts?: number; poster?: boolean; pid?: number; first?: boolean },
+): number => {
+	let h =
+		KIND_HEAT[kind] + (o.poster ? (kind === "theirs" ? 0.08 : POSTER) : 0);
+	const s = standAt(tl, team, t);
+	if (!s) {
+		// (An older saved game: the building's own read of the finish.)
+		const tension = tl.tension.findLast(([at]) => at <= t)?.[1] ?? 0;
+		return h + (tension >= 1 ? CLUTCH.heat : tension > 0 ? LATE.heat : 0);
+	}
+	const mine = kind !== "theirs" && kind !== "foul" && kind !== "miss";
+	const late = s.period >= 4;
+	const was = s.lead;
+	const pts = o.pts ?? 0;
+	const now = was + (kind === "theirs" ? -pts : mine ? pts : 0);
+	// (A call matters less than a basket, close and late - a man or two up
+	// about it, not the bench.)
+	const share = kind === "foul" || kind === "travel" ? 0.5 : 1;
+	if (late && s.clock <= CLUTCH.clock && Math.abs(was) <= CLUTCH.margin) {
+		h += CLUTCH.heat * share;
+	} else if (late && s.clock <= LATE.clock && Math.abs(was) <= LATE.margin) {
+		h += LATE.heat * share;
+	} else if (s.period >= 3 && Math.abs(was) <= 4) {
+		h += 0.05 * share;
+	}
+	// The lead taken, or the game tied - or lost.
+	if (pts > 0 && Math.sign(was) !== Math.sign(now)) {
+		h += late ? 0.25 : 0.1;
+	}
+	// On a run (its own baskets).
+	if (mine && pts > 0) {
+		const run = s.run + pts;
+		for (const [n, add] of RUN) {
+			if (run >= n) {
+				h += add;
+				break;
+			}
+		}
+	}
+	// A basket at the buzzer.
+	if (pts > 0 && s.clock <= 1.5) {
+		h += 0.35;
+	}
+	// Early on, it is early.
+	if (mine && s.period === 1 && s.clock > 480) {
+		h -= 0.08;
+	}
+	// A blowout: easy about it ahead, all but dead behind - but for the deep
+	// bench's baskets at the end of one, the starters up for every one.
+	if (was >= AHEAD) {
+		h -= 0.12;
+	}
+	if (was <= BEHIND) {
+		h -= 0.25;
+	}
+	if (
+		mine &&
+		pts > 0 &&
+		late &&
+		was >= PARTY.lead &&
+		o.pid !== undefined &&
+		!starter(tl, o.pid)
+	) {
+		h += PARTY.heat;
+	}
+	// A man off the bench's first basket of the night.
+	if (mine && o.first && o.pid !== undefined && !starter(tl, o.pid)) {
+		h += 0.1;
+	}
+	return Math.max(0, h);
+};
 const playsOf = new WeakMap<CourtTimeline, [Play[], Play[]]>();
 const plays = (tl: CourtTimeline, team: 0 | 1): Play[] => {
 	let p = playsOf.get(tl);
 	if (!p) {
 		p = [[], []];
 		const fx: Fx[] = tl.fx;
+		const scored = new Set<number>();
+		let missed = -Infinity;
 		for (let k = 0; k < fx.length; k++) {
 			const f = fx[k]!;
-			if (f.team === undefined) {
-				continue;
-			}
-			const big =
-				f.kind === "roar" || f.kind === "block"
-					? true
-					: f.kind === "cheer"
-						? // (A cheer with its roar on its heels is the roar's.)
-							!fx.some(
-								(g) =>
-									g.kind === "roar" &&
-									g.team === f.team &&
-									Math.abs(g.t - f.t) < 400,
-							)
-							? false
-							: undefined
-						: undefined;
-			if (big === undefined) {
-				continue;
-			}
-			for (const side of [0, 1] as const) {
-				const mine = f.team === side;
-				// (Theirs only the big ones.)
-				if (!mine && !big) {
-					continue;
+			const add = (
+				side: 0 | 1,
+				kind: Kind,
+				o: Parameters<typeof heatOf>[4] = {},
+			) =>
+				p![side].push({ t: f.t, kind, heat: heatOf(tl, side, kind, f.t, o) });
+			if (f.kind === "cheer" && f.team !== undefined) {
+				// (Its roar says what it was, on its heels.)
+				const roar = fx.find(
+					(g) =>
+						g.kind === "roar" && g.team === f.team && Math.abs(g.t - f.t) < 400,
+				);
+				const kind: Kind = roar?.what ?? "make";
+				const poster =
+					kind === "dunk" &&
+					fx.some(
+						(g) => g.kind === "dunk" && g.big && Math.abs(g.t - f.t) < 800,
+					);
+				const first = f.pid !== undefined && !scored.has(f.pid);
+				if (f.pid !== undefined) {
+					scored.add(f.pid);
 				}
-				p[side].push({ t: f.t, mine, big });
+				const o = { pts: kind === "three" ? 3 : 2, poster, pid: f.pid, first };
+				add(f.team, kind, o);
+				// (Theirs: a three, a dunk, an and-one a little more.)
+				add(f.team === 0 ? 1 : 0, "theirs", {
+					...o,
+					poster: roar !== undefined,
+				});
+			} else if (f.kind === "block" && f.team !== undefined) {
+				add(f.team, "block", { poster: f.big });
+			} else if (f.kind === "whistle" && f.team !== undefined) {
+				// (`team` gets the ball.)
+				const them = f.team === 0 ? 1 : 0;
+				if (f.call === "offensive") {
+					add(f.team, "charge");
+				} else if (f.call === "travel") {
+					add(f.team, "travel");
+				} else if (
+					f.call === "foul" ||
+					f.call === "shootingFoul" ||
+					f.call === "andOne"
+				) {
+					add(them, "foul");
+				}
+			} else if (
+				f.kind === "clank" &&
+				f.rim !== undefined &&
+				f.t - missed > 1500
+			) {
+				// (Its first off the rim.)
+				missed = f.t;
+				add(f.rim, "miss");
 			}
 		}
 		for (const list of p) {
@@ -230,7 +452,7 @@ export type BenchDoing = {
 	up?: boolean;
 };
 
-// HIS REACTION TO A PLAY OF HIS TEAM'S, OR THEIRS (or none).
+// HIS REACTION TO A PLAY (or none).
 // (How long each takes, ms.)
 const LONG: Partial<Record<AnimName, number>> = {
 	benchClap: 1700,
@@ -238,59 +460,161 @@ const LONG: Partial<Record<AnimName, number>> = {
 	benchJolt: 1900,
 	benchHead: 2300,
 	benchDrop: 2200,
+	benchThree: 1900,
+	benchPoint: 1700,
+	benchSwat: 1700,
+	benchProtest: 2200,
+	benchTravel: 1800,
 	benchUpArms: 2300,
 	benchUpPoint: 2100,
-	benchUpFist: 1900,
+	benchUpFist: 2100,
 	benchUpClap: 2200,
 	benchUpHead: 2200,
+	benchUpTowel: 2600,
+	benchUpThree: 2300,
+	benchUpSwat: 2000,
+	benchUpProtest: 2400,
 };
-const reaction = (pid: number, p: Play): BenchDoing | undefined => {
-	const r = hash(pid, Math.round(p.t), 21);
+// What each does, by how much it means to him (see reaction): a little,
+// sat; more, sat; enough to bring him up out of his chair.
+const SMALL = 0.26;
+const BIG = 0.42;
+const UP = 0.64;
+const DOES: Record<Kind, [AnimName[], AnimName[], AnimName[]]> = {
+	make: [
+		["benchClap"],
+		["benchClap", "benchClap", "benchFist", "benchPoint"],
+		["benchUpClap", "benchUpFist", "benchUpArms", "benchUpPoint"],
+	],
+	three: [
+		["benchClap", "benchThree"],
+		["benchThree", "benchClap", "benchJolt"],
+		[
+			"benchUpThree",
+			"benchUpArms",
+			"benchUpThree",
+			"benchUpPoint",
+			"benchUpTowel",
+		],
+	],
+	dunk: [
+		["benchClap", "benchJolt"],
+		["benchJolt", "benchJolt", "benchClap"],
+		[
+			"benchUpArms",
+			"benchUpHead",
+			"benchUpTowel",
+			"benchUpArms",
+			"benchUpPoint",
+		],
+	],
+	andOne: [
+		["benchClap"],
+		["benchFist", "benchClap", "benchPoint"],
+		["benchUpFist", "benchUpArms", "benchUpPoint", "benchUpClap"],
+	],
+	block: [
+		["benchSwat", "benchClap"],
+		["benchSwat", "benchJolt"],
+		["benchUpSwat", "benchUpArms", "benchUpPoint"],
+	],
+	charge: [
+		["benchClap", "benchPoint"],
+		["benchPoint", "benchClap", "benchFist"],
+		["benchUpPoint", "benchUpClap", "benchUpFist"],
+	],
+	travel: [["benchTravel"], ["benchTravel"], ["benchTravel"]],
+	theirs: [["benchDrop"], ["benchHead", "benchDrop"], ["benchUpHead"]],
+	foul: [["benchProtest"], ["benchProtest"], ["benchUpProtest"]],
+	miss: [[], ["benchHead"], ["benchUpHead"]],
+};
+// On his feet already (a close finish - see scene.ts), what he does up.
+const STOOD: Partial<Record<AnimName, AnimName>> = {
+	benchClap: "benchUpClap",
+	benchFist: "benchUpFist",
+	benchJolt: "benchUpArms",
+	benchThree: "benchUpThree",
+	benchPoint: "benchUpPoint",
+	benchSwat: "benchUpSwat",
+	benchProtest: "benchUpProtest",
+	benchHead: "benchUpHead",
+	benchDrop: "benchUpHead",
+};
+// HOW INTO IT EACH MAN IS, his own way (some always up, some never), as a
+// share of what the play means.
+const hype = (pid: number) => 0.75 + 0.55 * hash(pid, 51);
+// Just off the floor (ms), getting his breath back: less in it, and not up
+// for anything short of everything.
+const BLOWING = 60_000;
+const offAt = (tl: CourtTimeline, pid: number, t: number): number => {
+	const sh = tl.tracks.get(pid)?.shown;
+	if (!sh) {
+		return -Infinity;
+	}
+	let off = -Infinity;
+	for (let k = 1; k < sh.length && sh[k]![0] <= t; k++) {
+		if (sh[k - 1]![1] && !sh[k]![1]) {
+			off = sh[k]![0];
+		}
+	}
+	return off;
+};
+// What a play means to him: to his bench (its heat), as into it as he is;
+// more, a man not yet on the floor, for his team's - the deep bench, the
+// loudest of it; less, a man just off it; and something of the moment of
+// his own.
+export const heatFor = (tl: CourtTimeline, pid: number, p: Play): number => {
+	let h = p.heat * hype(pid);
+	const good = p.kind !== "theirs" && p.kind !== "foul" && p.kind !== "miss";
+	if (good && firstOn(tl, pid) > p.t) {
+		h += 0.06;
+	}
+	if (p.t - offAt(tl, pid, p.t) < BLOWING) {
+		h -= 0.15;
+	}
+	return h + (hash(pid, Math.round(p.t), 24) - 0.5) * 0.24;
+};
+const reaction = (
+	tl: CourtTimeline,
+	pid: number,
+	p: Play,
+	standing = false,
+): BenchDoing | undefined => {
+	const h = heatFor(tl, pid, p);
+	if (h < SMALL) {
+		return undefined;
+	}
+	// Taking a drink, wiping his face, he finishes it - unless it is big.
+	const own = ownPlan(tl, pid, p.t);
+	if (own && h < BIG + 0.15 && own.t0 - ACT_EASE < p.t && p.t < own.t1) {
+		return undefined;
+	}
+	const blowing = p.t - offAt(tl, pid, p.t) < BLOWING;
+	const level = h >= UP && !(blowing && h < 0.85) ? 2 : h >= BIG ? 1 : 0;
+	const list = DOES[p.kind][level]!;
+	if (list.length === 0) {
+		return undefined;
+	}
 	const pick = hash(pid, Math.round(p.t), 22);
-	// (Each a beat apart from the next man.)
-	const delay = 60 + hash(pid, Math.round(p.t), 23) * 380;
-	const doing = (anim: AnimName, up = false): BenchDoing => ({
+	let anim = list[Math.floor(pick * list.length)]!;
+	// (Only the men with a towel to hand wave one.)
+	if (anim === "benchUpTowel" && hash(pid, 52) < 0.5) {
+		anim = "benchUpArms";
+	}
+	if (standing) {
+		anim = STOOD[anim] ?? anim;
+	}
+	const up = level === 2 || standing;
+	// (Each a beat apart from the next man - quicker, the more it means.)
+	const delay =
+		60 + hash(pid, Math.round(p.t), 23) * 380 * (1.2 - Math.min(1, h * 0.8));
+	return {
 		anim,
 		t0: p.t + delay,
 		t1: p.t + delay + (LONG[anim] ?? 2000) * (0.9 + 0.25 * pick),
 		...(pick < 0.5 ? { mirror: true } : {}),
 		...(up ? { up } : {}),
-	});
-	if (p.mine && p.big) {
-		// Some of them up out of their chairs, the rest sat clapping or
-		// thrown back in them; a few just watching on.
-		if (r < 0.5) {
-			const ups: AnimName[] = [
-				"benchUpArms",
-				"benchUpArms",
-				"benchUpPoint",
-				"benchUpFist",
-				"benchUpClap",
-				"benchUpHead",
-			];
-			return doing(ups[Math.floor(pick * ups.length)]!, true);
-		}
-		if (r < 0.9) {
-			const sat: AnimName[] = [
-				"benchClap",
-				"benchClap",
-				"benchFist",
-				"benchJolt",
-			];
-			return doing(sat[Math.floor(pick * sat.length)]!);
-		}
-		return undefined;
-	}
-	if (p.mine) {
-		// An ordinary basket: a man or two.
-		return r < 0.2 ? doing(pick < 0.65 ? "benchClap" : "benchFist") : undefined;
-	}
-	// Theirs: most do nothing.
-	return r < 0.12
-		? doing("benchHead")
-		: r < 0.2
-			? doing("benchDrop")
-			: undefined;
+	};
 };
 
 // The man sat in a seat on the bench all through a span (game ms), if
@@ -311,6 +635,7 @@ const reactionAt = (
 	pid: number,
 	team: 0 | 1,
 	t: number,
+	standing = false,
 ): BenchDoing | undefined => {
 	const list = plays(tl, team);
 	const k1 = lastAt(list, t);
@@ -321,7 +646,7 @@ const reactionAt = (
 	let on: BenchDoing | undefined;
 	let busy = -Infinity;
 	for (let k = Math.max(0, k0); k <= k1; k++) {
-		const d = reaction(pid, list[k]!);
+		const d = reaction(tl, pid, list[k]!, standing);
 		if (d && d.t0 - easeOf(d) >= busy) {
 			on = d;
 			busy = d.t1 + easeOf(d);
@@ -344,7 +669,7 @@ const reactsIn = (
 		if (p.t < a - 4000) {
 			break;
 		}
-		const d = reaction(pid, p);
+		const d = reaction(tl, pid, p);
 		if (d && d.t0 - easeOf(d) < b && d.t1 + easeOf(d) > a) {
 			return true;
 		}
@@ -352,11 +677,60 @@ const reactsIn = (
 	return false;
 };
 
-// THE BALL DEAD: now and then a stretch, a face wiped. (So long a slot, ms;
-// how likely in one.)
-const DEAD_SLOT = 7000;
-const DEAD_ODDS = 0.25;
-const deadAct = (
+// ON HIS OWN: now and then a drink from his bottle, his face wiped with
+// his towel - more of it with the ball dead, and a stretch then too, his
+// face wiped with his hands. (So long a slot, ms; how likely in one, live
+// and dead; how long each takes, ms.)
+const OWN_SLOT = 9000;
+const OWN_ODDS_LIVE = 0.05;
+const OWN_ODDS_DEAD = 0.25;
+const OWN_LONG: Partial<Record<AnimName, number>> = {
+	benchStretch: 3000,
+	benchWipe: 2200,
+	benchDrink: 4800,
+	benchTowel: 5600,
+};
+const OWN_LIVE: AnimName[] = ["benchDrink", "benchDrink", "benchTowel"];
+const OWN_DEAD: AnimName[] = [
+	"benchDrink",
+	"benchDrink",
+	"benchTowel",
+	"benchTowel",
+	"benchStretch",
+	"benchWipe",
+];
+// Just off the floor, a man takes a drink and wipes his face soon after he
+// sits (so likely in a slot - see BLOWING).
+const OWN_ODDS_OFF = 0.45;
+// What he does on his own in the slot round t, if anything (and if it is
+// one for a dead ball, it is in one) - before anything else he might be
+// doing then is asked about (see ownAct).
+const ownPlan = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): BenchDoing | undefined => {
+	const off = hash(pid, 31) * OWN_SLOT;
+	const k = Math.floor((t + off) / OWN_SLOT);
+	const s0 = k * OWN_SLOT - off;
+	const r = hash(pid, 32, k);
+	const blowing = s0 - offAt(tl, pid, s0) < BLOWING;
+	const live = r < OWN_ODDS_LIVE + (blowing ? OWN_ODDS_OFF : 0);
+	if (!live && r >= OWN_ODDS_LIVE + OWN_ODDS_DEAD) {
+		return undefined;
+	}
+	const pick = hash(pid, 33, k);
+	const list = live ? OWN_LIVE : OWN_DEAD;
+	const anim = list[Math.floor(pick * list.length)]!;
+	const t0 = s0 + hash(pid, 34, k) * 2500;
+	const t1 = t0 + (OWN_LONG[anim] ?? 3000);
+	// (A dead ball's once it is dead, and over before it is live again.)
+	if (!live && (!deadSpan(tl, t0) || !deadSpan(tl, t1))) {
+		return undefined;
+	}
+	return { anim, t0, t1 };
+};
+const ownAct = (
 	tl: CourtTimeline,
 	pid: number,
 	team: 0 | 1,
@@ -364,23 +738,14 @@ const deadAct = (
 	t: number,
 	sat: BenchSeat,
 ): BenchDoing | undefined => {
-	const k = Math.floor((t + hash(pid, 31) * DEAD_SLOT) / DEAD_SLOT);
-	const s0 = k * DEAD_SLOT - hash(pid, 31) * DEAD_SLOT;
-	if (hash(pid, 32, k) >= DEAD_ODDS) {
+	const plan = ownPlan(tl, pid, t);
+	if (!plan) {
 		return undefined;
 	}
-	const anim: AnimName = hash(pid, 33, k) < 0.5 ? "benchStretch" : "benchWipe";
-	const t0 = s0 + hash(pid, 34, k) * 2000;
-	const t1 = t0 + (anim === "benchStretch" ? 3000 : 2200);
-	// (Only once the ball is dead, and over before it is live again.)
-	const a = t0 - ACT_EASE;
-	const b = t1 + ACT_EASE;
-	if (
-		!deadSpan(tl, t0) ||
-		!deadSpan(tl, t1) ||
-		sat(seat, a, b) !== pid ||
-		reactsIn(tl, pid, team, a, b)
-	) {
+	// (Sat there all through it, and not taken up with a play.)
+	const a = plan.t0 - ACT_EASE;
+	const b = plan.t1 + ACT_EASE;
+	if (sat(seat, a, b) !== pid || reactsIn(tl, pid, team, a, b)) {
 		return undefined;
 	}
 	// (Nor turned to talk to the man next to him then.)
@@ -394,7 +759,7 @@ const deadAct = (
 			return undefined;
 		}
 	}
-	return { anim, t0, t1 };
+	return plan;
 };
 
 // TWO NEXT TO EACH OTHER TALKING: the men sat on the bench in pairs, each
@@ -485,7 +850,7 @@ const talkAct = (
 };
 
 // WHAT HE IS DOING AT t, if anything besides watching: his reaction to the
-// last play (if it is still on), else a dead-ball thing, else talking. The
+// last play (if it is still on), else something of his own, else talking. The
 // latest one that covers t, from a little before it on (to blend out of).
 export const benchDoing = (
 	tl: CourtTimeline,
@@ -494,14 +859,20 @@ export const benchDoing = (
 	seat: number,
 	t: number,
 	sat: BenchSeat,
+	// (On his feet - a close finish: what he does about a play up there,
+	// and nothing else.)
+	standing = false,
 ): BenchDoing | undefined => {
-	const react = reactionAt(tl, pid, team, t);
+	const react = reactionAt(tl, pid, team, t, standing);
 	if (react && t >= react.t0) {
 		return react;
 	}
-	const dead = deadAct(tl, pid, team, seat, t, sat);
-	if (dead && t >= dead.t0 && t < dead.t1 + easeOf(dead)) {
-		return dead;
+	if (standing) {
+		return undefined;
+	}
+	const own = ownAct(tl, pid, team, seat, t, sat);
+	if (own && t >= own.t0 && t < own.t1 + easeOf(own)) {
+		return own;
 	}
 	// (This slot's, or the last's still going.)
 	const k = Math.floor(t / TALK_SLOT);
@@ -532,9 +903,11 @@ export const benchLife = (
 	t: number,
 	now: number,
 	sat: BenchSeat,
+	// On his feet (a close finish - see scene.ts), as he stands there.
+	stood?: BenchPose,
 ): BenchPose & { look: number; lookW: number } => {
-	const watching = benchWatching(pid, t, now);
-	const d = benchDoing(tl, pid, team, seat, t, sat);
+	const watching = stood ?? benchWatching(pid, t, now);
+	const d = benchDoing(tl, pid, team, seat, t, sat, stood !== undefined);
 	if (!d || t < d.t0) {
 		return { ...watching, look: 0, lookW: 0 };
 	}

@@ -12,6 +12,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 884,
+		date: "2026-12-01",
+		text: "3D game: a full arm sleeve now goes all the way up under the jersey, with no strip of bare shoulder showing between the jersey and the sleeve.",
+	},
+	{
+		n: 883,
+		date: "2026-12-01",
+		text: "A game you already have open no longer breaks when an update comes out. The parts that load later, like 3D games and previews, stay available from the version you opened for half a day, and if one is still missing the page reloads itself into the new version.",
+	},
+	{
+		n: 882,
+		date: "2026-12-01",
+		text: "3D games: the bench now reacts to the moment. Early on a basket gets next to nothing, a three gets a few claps or three fingers held up, and a dunk on somebody, a run or the lead taken late brings men up out of their chairs; in a close finish they are on their feet for everything, and in a blowout the starters go wild for the deep bench. They argue fouls called on them, point at a charge drawn, signal the other team's travels, swat away a block, and men just out of the game take a drink from a squeeze bottle and towel off, both in their team's colors.",
+	},
+	{
+		n: 881,
+		date: "2026-12-01",
+		text: "Customize Player has an Undershirt pick (Auto, None or Worn, in any color) for the T-shirt under the jersey in the 3D game. Also fixed the gear preview, which showed nothing after today's T-shirt update.",
+	},
+	{
+		n: 880,
+		date: "2026-12-01",
+		text: "3D games: the ball no longer jumps from one player's hands to another's. Some possessions left it with one player the whole way and then sent it up from a teammate's hands with no pass; every pass is thrown now. Nobody walks with the ball any more either: a player who grabs a rebound or catches it on the move and keeps going puts it on the floor a step later, and picks it up only for his last two steps before he passes or goes up. And after each shot, players getting back into the play run at real NBA speeds and cut across to where the play is going, instead of sprinting faster than anyone in the league to catch up.",
+	},
+	{
+		n: 879,
+		date: "2026-12-01",
+		text: "3D games: arm sleeves now end in a clean line around the elbow instead of a jagged edge.",
+	},
+	{
 		n: 878,
 		date: "2026-12-01",
 		text: "3D game: each basket's stanchion now has a round clock standing on its back, the game clock over the shot clock, facing both sidelines like the real ones. It runs live with the game, the same as the clock on top of the backboard.",

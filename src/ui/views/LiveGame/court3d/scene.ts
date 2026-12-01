@@ -1543,8 +1543,8 @@ const benchMood = (
 	tl: CourtTimeline,
 	t: number,
 	team: Side,
-	// (Or as each man is sat there through the plays, his own way - see
-	// benchLife.ts: all up only already on their feet.)
+	// (Or as each man is there through the plays, his own way - see
+	// benchLife.ts: sat, or on his feet for a close finish.)
 	plays = true,
 ): BenchMood => {
 	// A big play brings the bench to its feet for a moment - a block too -
@@ -1555,7 +1555,7 @@ const benchMood = (
 	const horn = finalHorn(tl, t);
 	const won = horn?.winner === team;
 	const stood = won || (!horn && tensionAt(tl, t) >= 1);
-	return (roar?.team === team && (plays || stood)) ||
+	return (roar?.team === team && plays) ||
 		callAt(tl.intro, t)?.team === team ||
 		(won && horn.since < HORN_WAVE_MS)
 		? "up"
@@ -2032,6 +2032,14 @@ export const benchStates = (
 		let life: ReturnType<typeof benchLife> | undefined;
 		const rest = () =>
 			(life ??= benchLife(tl, p.pid, p.team, i, t, now, satIn[p.team]!));
+		// And on his feet for a close finish, his own way of standing there -
+		// and what he does about each play up there (see benchLife.ts).
+		let up: ReturnType<typeof benchLife> | undefined;
+		const onFeet = (a: AnimName) =>
+			(up ??= benchLife(tl, p.pid, p.team, i, t, now, satIn[p.team]!, {
+				anim: a,
+				phase: benchPhase(a, now, p.pid),
+			}));
 		const ring = ringState(f, p.pid, p.team, at, t, rest);
 		if (ring) {
 			out.push({ st: ring, warm });
@@ -2048,9 +2056,15 @@ export const benchStates = (
 				const { look: _, lookW: __, ...pose } = rest();
 				return pose;
 			}
-			const a: AnimName =
-				m === "up" ? "cheer" : STANDING[Math.abs(p.pid) % STANDING.length]!;
-			return { anim: a, phase: benchPhase(a, now, p.pid) };
+			if (m === "stood") {
+				const {
+					look: _,
+					lookW: __,
+					...pose
+				} = onFeet(STANDING[Math.abs(p.pid) % STANDING.length]!);
+				return pose;
+			}
+			return { anim: "cheer", phase: benchPhase("cheer", now, p.pid) };
 		};
 		const easeOf = (e: BenchEase): Blend => ({
 			...(e.from ? underEase(poseOf(e.mood), easeOf(e.from)) : poseOf(e.mood)),

@@ -1,3 +1,4 @@
+import { benchGrip } from "./benchHeld.ts";
 import { project, type Camera } from "./camera.ts";
 import {
 	ART_H,
@@ -994,6 +995,12 @@ const gripFor = (st: PlayerState, which: "R" | "L", holding: boolean): Grip => {
 		st.anim === "jerseyTug"
 	) {
 		return "fist";
+	}
+	// (On the bench: round his bottle, a fist, sat at rest - see
+	// benchHeld.ts.)
+	const bench = benchGrip(st, which);
+	if (bench) {
+		return bench;
 	}
 	return RELAXED.has(st.anim) ? "relaxed" : "open";
 };
@@ -2807,6 +2814,11 @@ export const CALF_HEM = 0.035;
 export const BRACE_TOP = 0.1;
 export const BRACE_EDGE = 0.035;
 export const ELBOW_PAD = { upper: 0.78, fore: 0.24 } as const;
+// (Where his upper arm's paint gives way to his forearm's: on the mesh, a
+// line round his elbow square to the way half between the two - for each
+// point of either so far along it, of his upper arm, or so near the start of
+// his forearm - not where the mesh's pieces of him meet, which zigzags.)
+export const ELBOW_NEAR = [0.7, 0.3] as const;
 export const TAPE = { from: 0.14, to: 0.86 } as const;
 export const TAPE_RGB: RGB = [242, 240, 233];
 // (Of a bone of a finger, how long it is of the finger: past this, one of
@@ -3873,6 +3885,14 @@ export const sculpt = (
 			} else if (edge < 0) {
 				c = pal.skin;
 				ink.cloth = false;
+				// (A sleeve on his arm is worn up under his jersey: what shows
+				// of his shoulder in its armhole, down to his armpit, is the
+				// sleeve - no sliver of him between the two.)
+				const upper = pal.upper[S > 0 ? 1 : 0]!;
+				if (!outfit && upper !== pal.skin && dArm <= dNeck && U >= cut.pit) {
+					c = upper;
+					ink.cloth = true;
+				}
 			} else if (edge < trimW && !outfit && !trimFromArt) {
 				c = pal.trim;
 				if (seen && wraps) {
@@ -4489,6 +4509,8 @@ export const sculpt = (
 		const shortsL = mk[MESH_KINDS.indexOf("shortsL")];
 		const thighR = mk[MESH_KINDS.indexOf("thighR")];
 		const thighL = mk[MESH_KINDS.indexOf("thighL")];
+		const foreR = mk[FORE_R_KIND];
+		const foreL = mk[FORE_L_KIND];
 		const massAt = (
 			k: number,
 			Pf: number,
@@ -4530,6 +4552,31 @@ export const sculpt = (
 				const l2 = lf * lf + ls * ls + lu * lu || 1;
 				return ((Pf - m.A.f) * lf + (Ps - m.A.s) * ls + (Pu - m.A.u) * lu) / l2;
 			};
+			// (His upper arm and forearm painted to a line round his elbow: see
+			// ELBOW_NEAR.)
+			if (
+				MESH_PAINTED &&
+				(fc.kind === UPPER || fc.kind === FORE) &&
+				foreR &&
+				foreL &&
+				(fc.kind === UPPER ? raw(fc) > ELBOW_NEAR[0] : raw(fc) < ELBOW_NEAR[1])
+			) {
+				const up = fc.side ? upperL : upperR;
+				const fo = fc.side ? foreL : foreR;
+				const uf = up.B.f - up.A.f;
+				const us = up.B.s - up.A.s;
+				const uu = up.B.u - up.A.u;
+				const ul = Math.hypot(uf, us, uu) || 1;
+				const ff = fo.B.f - fo.A.f;
+				const fs = fo.B.s - fo.A.s;
+				const fu = fo.B.u - fo.A.u;
+				const fl = Math.hypot(ff, fs, fu) || 1;
+				const d =
+					(Pf - fo.A.f) * (uf / ul + ff / fl) +
+					(Ps - fo.A.s) * (us / ul + fs / fl) +
+					(Pu - fo.A.u) * (uu / ul + fu / fl);
+				fc = d > 0 ? fo : up;
+			}
 			// (His shorts, painted down his thighs to their hem - his trousers
 			// all one cloth to his shoes - and none of them past it.)
 			if (
