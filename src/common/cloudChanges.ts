@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 838,
+		date: "2026-12-01",
+		text: "Gear: drag the player in the preview to turn him, and tap him to stop or start his turning. A new Feet view shows his shoes up close, and the Legs view keeps both shoes in the picture when he shoots or defends. Each player's page has a Gear button that opens Customize Player at his gear.",
+	},
+	{
 		n: 837,
 		date: "2026-12-01",
 		text: "3D game: more injuries bring gear with them. A sleeve after a torn biceps or triceps or a broken arm, an undershirt after a rotator cuff or collarbone injury, an ankle brace after peroneal tendinitis, and goggles after a cut eyelid.",
