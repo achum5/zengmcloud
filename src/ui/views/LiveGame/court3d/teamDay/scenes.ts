@@ -3,8 +3,8 @@ import type { TeamDayMode, TestScene } from "./setting.ts";
 
 // WHERE THE TEAM IS SEEN TODAY (see common/teamDay.ts for what it is doing):
 // each day's place, built so far - none for a day with no place of its own
-// yet (its line alone shows). A place to look at, on every day, if it is
-// asked for (Global Settings).
+// yet (nothing shows). A place to look at, on every day, if it is asked for
+// (see setting.ts).
 export type SceneId = TestScene;
 
 // THE PLACES OF ITS TIME: before 1980 its locker room is an old one (tile,
@@ -50,4 +50,4 @@ const SCENE_OF: Partial<
 };
 
 export const sceneOf = (day: TeamDay, mode: TeamDayMode): SceneId | undefined =>
-	mode === "off" ? undefined : mode === "on" ? SCENE_OF[day.kind]?.(day) : mode;
+	mode === "on" ? SCENE_OF[day.kind]?.(day) : mode;

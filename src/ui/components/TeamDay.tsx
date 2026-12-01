@@ -9,7 +9,7 @@ import {
 import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
-import { useTeamDay } from "../views/LiveGame/court3d/teamDay/setting.ts";
+import { teamDayMode } from "../views/LiveGame/court3d/teamDay/setting.ts";
 import type {
 	TeamDay as TeamDayOf,
 	TeamDayShown,
@@ -117,17 +117,16 @@ const TeamDayPicture = ({
 	);
 };
 
-// What the team is doing today (see common/teamDay.ts), with the switch on
-// (Global Settings, "Team Day 3D", on this device). Asked again when the
-// league moves on - not while a sim is running: it holds till the sim stops.
+// What the team is doing today (see common/teamDay.ts). Asked again when
+// the league moves on - not while a sim is running: it holds till the sim
+// stops.
 const useTeamDayShown = (tid: number) => {
-	const mode = useTeamDay();
-	const on = mode !== "off";
+	const mode = teamDayMode();
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
 	const refresh = useLeagueRefresh();
 	const [shown, setShown] = useState<TeamDayShown>();
 	useEffect(() => {
-		if (!on || gameSimInProgress) {
+		if (gameSimInProgress) {
 			return;
 		}
 		let live = true;
@@ -144,8 +143,8 @@ const useTeamDayShown = (tid: number) => {
 		return () => {
 			live = false;
 		};
-	}, [on, tid, refresh, gameSimInProgress]);
-	if (!on || !shown || shown.day.tid !== tid) {
+	}, [tid, refresh, gameSimInProgress]);
+	if (!shown || shown.day.tid !== tid) {
 		return undefined;
 	}
 	const { day } = shown;

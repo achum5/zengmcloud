@@ -14145,6 +14145,10 @@ export type Body = {
 	// middle is for his chest (1 as his girth has it).
 	muscle?: number;
 	belly?: number;
+	// How far what he wears stands off his thigh, over his knee (feet): an
+	// official's or a coach's trousers made as cloth (see crew.ts
+	// crewBody) - a hand on his knee rests on them, not in them.
+	over?: number;
 };
 
 export const DEFAULT_HGT = 78;
@@ -15811,7 +15815,16 @@ const shapedArm = (
 		out = mixArm(out, flared(armTo(b, chest, at, 20, side), 90, side), flex);
 	}
 	if (knee > 0) {
-		const at = v3(leg.mid.f + ON_KNEE.f, leg.mid.s, leg.mid.u + ON_KNEE.u);
+		// (Out off the top of his thigh as far as his trousers are.)
+		const tf = leg.mid.f - leg.root.f;
+		const tu = leg.mid.u - leg.root.u;
+		const tl = Math.hypot(tf, tu) || 1;
+		const up = (b.over ?? 0) * (tf < 0 ? -1 : 1);
+		const at = v3(
+			leg.mid.f + ON_KNEE.f - (tu / tl) * up,
+			leg.mid.s,
+			leg.mid.u + ON_KNEE.u + (tf / tl) * up,
+		);
 		out = mixArm(out, flared(armTo(b, chest, at, 10, side), 20, side), knee);
 	}
 	if (hip > 0) {

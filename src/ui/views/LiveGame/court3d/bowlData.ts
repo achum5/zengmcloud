@@ -171,7 +171,7 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 
 // Fetched once a visit (bump the v when bowl.py's export is run again: the
 // browser keeps the old one otherwise).
-const URL = "/img/arena/bowl.bin?v=2";
+const URL = "/img/arena/bowl.bin?v=3";
 export const TONE_URL = "/img/arena/bowl-tone.png?v=1";
 let loading: Promise<Bowl | undefined> | undefined;
 let loaded: Bowl | undefined;

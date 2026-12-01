@@ -1883,13 +1883,14 @@ type HeadsPut = {
 // "sent"; only if the heads want it - "due"; never - "none"; every frame, as
 // it was - "old".)
 type HeadsWhen = "sent" | "due" | "none" | "old";
-// IN A ROOM - the team's plane (see Venue.room) - the camera is down among
+// OFF THE COURT - in a room (the team's plane: see Venue.room), on draft
+// night's stage and at its tables (any Venue) - the camera comes down among
 // them, about as high as their heads, not up in the stands: his head bowed
-// (looking at his phone, over the cards) shows the crown of it only as far
-// as the camera looks down on it (see figure.ts bowOf) - from level with
-// him, his face as it is; from so far above him (degrees), all it would.
-// (Drawn as from the stands, his face slid down under the back of his head
-// read up close as a second head round his own.)
+// (looking at his phone, over the cards, at the table) shows the crown of
+// it only as far as the camera looks down on it (see figure.ts bowOf) -
+// from level with him, his face as it is; from so far above him (degrees),
+// all it would. (Drawn as from the stands, his face slid down under the
+// back of his head read up close as a second head round his own.)
 const LEVEL_FROM = 8;
 const LEVEL_TO = 40;
 const levelled = (
@@ -1897,7 +1898,7 @@ const levelled = (
 	mid: { x: number; y: number; z: number },
 	q: ManReady["b"]["q"],
 ): ManReady["b"]["q"] => {
-	if (!f.venue?.room || q.nod <= 0) {
+	if (!f.venue || q.nod <= 0) {
 		return q;
 	}
 	const { pos } = f.cam;

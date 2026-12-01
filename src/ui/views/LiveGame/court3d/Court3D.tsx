@@ -78,7 +78,7 @@ import {
 	shotClockAt,
 } from "./clock.ts";
 import { clipDipAt, type CourtTimeline } from "./director.ts";
-import { crewAt, crewFor, type CrewMember } from "./crew.ts";
+import { crewAt, crewBody, crewFor, type CrewMember } from "./crew.ts";
 import {
 	headColors,
 	loadFaceTex,
@@ -505,8 +505,9 @@ const Court3D = ({
 	}, [uploading]);
 	const gid: number | undefined = boxScore?.gid;
 	const season: number | undefined = boxScore?.season;
-	// The ball's leather that season's (see gameBall.ts BALL_ERAS).
-	setBallSeason(season);
+	// The ball that season's (see gameBall.ts BALL_ERAS) - the league's real
+	// one, if it has it (see common/realBall.ts).
+	setBallSeason(season, boxScore?.ball);
 	// A saved replay remembers how everyone looked that night.
 	const looksThen: ReplayLooks | undefined = boxScore?.replayLooks;
 	const teamsNow: unknown = boxScore?.teams;
@@ -1465,7 +1466,7 @@ const Court3D = ({
 					wordmark: "",
 					head: head?.sprite,
 				},
-				body: bodyOf(m.hgt, m.weight),
+				body: crewBody(m),
 				...(m.extra ? { extra: true as const } : {}),
 			});
 			crewKept.current.set(m.pid, { m, head, one: out.get(m.pid)! });

@@ -36,6 +36,7 @@ import {
 	type BallSurface,
 	facingCamera,
 	HELD,
+	printLevels,
 	surfaceFor,
 } from "./gameBall.ts";
 import type { FaceTex } from "./faces.ts";
@@ -2952,7 +2953,8 @@ const heldSurfaces = new Map<number, BallSurface>();
 export const heldSurface = (radius: number): BallSurface => {
 	const key = Math.round(radius * 2) / 2;
 	let s = heldSurfaces.get(key);
-	if (!s) {
+	// (Made again for another print - see gameBall.ts printLevels.)
+	if (!s || s.levels !== printLevels()) {
 		s = surfaceFor(key);
 		heldSurfaces.set(key, s);
 	}

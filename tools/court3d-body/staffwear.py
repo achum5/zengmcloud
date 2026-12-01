@@ -57,7 +57,8 @@ BONES = B.BONES
 BI = {n: i for i, n in enumerate(BONES)}
 PELVIS_U = B.J["pelvis"][2]
 BAND_U = PELVIS_U + (cut.CUT["waist"] + cut.CUT["band"]) / cut.H
-BARE = B.wear != 2
+# (The body's own faces: see clothkit.py BODY_WEAR.)
+BARE = np.isin(B.wear, (0, 1, 5))
 
 # ---- what holds each point ------------------------------------------------------
 LEG_TO = {}

@@ -19,6 +19,8 @@ import { primeTimeFor } from "../core/game/primeTime.ts";
 import { takeArenaLooks } from "../core/game/replayLooks.ts";
 import { gamecastInfo } from "./liveGameInfo.ts";
 import { nationalBroadcastOf, nationalTag } from "./nationalBroadcast.ts";
+import { leagueBalls } from "../util/realBall.ts";
+import { realBallOf } from "../../common/realBall.ts";
 import type {
 	AllStars,
 	ArenaLooks,
@@ -549,6 +551,12 @@ export default defineView({
 				playByPlay,
 			});
 			(out.initialBoxScore as any).finals = finals;
+			// The league's real game ball that season, if it has one (see
+			// common/realBall.ts).
+			const ball = realBallOf(leagueBalls(), boxScore.season);
+			if (ball) {
+				(out.initialBoxScore as any).ball = ball;
+			}
 			// Football: under the lights for the title game, or two of the
 			// league's better teams; in the afternoon otherwise.
 			if (__SPORT === "football" && !allStarGame) {
