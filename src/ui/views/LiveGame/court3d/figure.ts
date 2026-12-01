@@ -155,7 +155,16 @@ export type Outfit = {
 	mic?: boolean;
 	// A towel in his hands: a mopper's.
 	towel?: boolean;
+	// Made as cloth of its own, not painted on him (see meshBody.ts
+	// STAFF_WEAR): an official's shirt and trousers, a coach's suit, his
+	// quarter-zip.
+	cloth?: StaffCloth;
+	// A suit's check, in this: a 1970s plaid.
+	check?: string;
+	// Round an official's V-neck, in these (from the edge in).
+	neckTrim?: string[];
 };
+export type StaffCloth = "ref" | "suit" | "quarterZip";
 export const CAMERA_BODY = "#1c1d22";
 export const CAMERA_LENS = "#34363e";
 

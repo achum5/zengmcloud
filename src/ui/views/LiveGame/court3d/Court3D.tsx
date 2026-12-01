@@ -86,8 +86,15 @@ import {
 	profileOf,
 	type HeadSprite,
 } from "./faces.ts";
-import { loadMesh, MESH_KINDS, meshLocals, meshReady } from "./meshBody.ts";
-import { shortsFlareFor } from "./shortsEra.ts";
+import {
+	loadMesh,
+	MESH_KINDS,
+	meshLocals,
+	meshReady,
+	type ShoeShape,
+} from "./meshBody.ts";
+import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
+import { STAFF_ON } from "./staffWear.ts";
 
 const MESH_HEAD = MESH_KINDS.includes("head");
 // How much of posing a man drawn as one no coarser picture makes quicker
@@ -1081,9 +1088,14 @@ const Court3D = ({
 				// meshLocals - a task at a time, before the first frame that
 				// would make them all.)
 				const hems = [...new Set(roster.map((p) => hemFor(p.pid, { season })))];
-				const sets = hems.flatMap((hem) =>
-					(["mid", "low", "high"] as const).map((shoe) => [hem, shoe] as const),
+				const sets: [number, ShoeShape, boolean][] = hems.flatMap((hem) =>
+					(["mid", "low", "high"] as const).map((shoe) => [hem, shoe, false]),
 				);
+				// (And the officials' and the coaches' clothes made as cloth:
+				// see staffWear.ts.)
+				if (STAFF_ON) {
+					sets.push([HEM_TODAY, "mid", true]);
+				}
 				const next = () => {
 					if (!alive) {
 						return;
@@ -1093,8 +1105,8 @@ const Court3D = ({
 						setMesh("ok");
 						return;
 					}
-					const [hem, shoe] = set;
-					meshLocals(hem, shortsFlareFor(hem), false, shoe);
+					const [hem, shoe, cloth] = set;
+					meshLocals(hem, cloth ? 1 : shortsFlareFor(hem), false, shoe, cloth);
 					timer = setTimeout(next, 0);
 				};
 				next();
@@ -1358,9 +1370,12 @@ const Court3D = ({
 	// and their heads drawn from their faces as they come.
 	// (And a scene's own people - see authored.ts.)
 	const crew = useMemo(
-		() => [...crewFor(gid ?? 0, away, home), ...(authored?.cast ?? [])],
+		() => [
+			...crewFor(gid ?? 0, away, home, undefined, season),
+			...(authored?.cast ?? []),
+		],
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[gid],
+		[gid, season],
 	);
 	const crewHeads = useRef(
 		new Map<number, { sprite?: HeadSprite; skin?: string }>(),

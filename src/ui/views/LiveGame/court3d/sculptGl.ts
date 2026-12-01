@@ -47,6 +47,7 @@ import {
 } from "./meshGl.ts";
 import type { Body } from "./poses.ts";
 import { SHOE_TOP, type ShoeArt } from "./shoeArt.ts";
+import { STAFF_GARB, STAFF_PAINT } from "./staffWear.ts";
 import {
 	BACK_LIGHT,
 	BALL,
@@ -645,6 +646,42 @@ float garbEdge = 9.0;
 // (And a point of his uniform's shorts, where it is on them as he stands -
 // his hips alone carrying it: see meshBody.ts meshTrunkOf.)
 vec3 garbAt = vec3(0.0);
+// AN OFFICIAL'S OR A COACH'S CLOTHES MADE AS CLOTH (see staffWear.ts): which
+// (1 an official's, 2 a suit, 3 a quarter-zip; 0 none) and its two colors
+// (0xRRGGBB and 1 more; 0 none - see staffOpt); what is painted where on a
+// point of one (heights: see STAFF_PAINT); and how wide a pixel is there
+// (feet).
+int staff = 0;
+float staffA = 0.0;
+float staffB = 0.0;
+float garbMark = 0.0;
+float staffPx = 0.0;
+vec3 hexRgb(float v) {
+	return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
+}
+// How much of a pixel at x is on lines w wide every pitch (feet) - where
+// they are too fine to see, as much as they cover of it.
+float onLines(float x, float pitch, float w) {
+	float d = abs(fract(x / pitch + 0.5) - 0.5) * pitch;
+	float px = max(staffPx, 1e-4);
+	float on = clamp((w * 0.5 - d) / px + 0.5, 0.0, 1.0);
+	return mix(on, w / pitch, clamp(px / pitch * 2.0 - 0.5, 0.0, 1.0));
+}
+// A suit's cloth at x across it and y up it (feet): its check (a 1970s
+// plaid: a windowpane, a fainter line beside each of its lines) and its
+// pinstripes, over c.
+vec3 suitCloth(vec3 c, float x, float y) {
+	if (staffA > 0.0) {
+		vec3 k = hexRgb(staffA - 1.0);
+		float a = max(onLines(x, 0.24, 0.018), onLines(y, 0.24, 0.018));
+		float b = max(onLines(x + 0.035, 0.24, 0.008), onLines(y + 0.035, 0.24, 0.008));
+		c = mix(c, k, max(a * 0.85, b * 0.45));
+	}
+	if (staffB > 0.0) {
+		c = mix(c, hexRgb(staffB - 1.0), onLines(x, 0.05, 0.006) * 0.8);
+	}
+	return c;
+}
 // His uniform's shorts: the stripe down each side of them is sewn on them
 // - on the side of his thigh as it hangs when he stands (out to his side
 // as it goes down: THIGH_OUT), wherever his thigh is turned under them now.
@@ -681,7 +718,43 @@ void torsoAt(float U_, float S, float F) {
 	// waistband; its shorts all shorts, up to the top of their band.)
 	bool jersey = garb == ${GARB.jersey};
 	bool shorts = garb == ${GARB.shorts};
-	if (U_ < hem && !jersey) {
+	// (An official's or a coach's clothes made as cloth: his trousers all
+	// trousers up to their top, his belt round it; what he wears over them
+	// all of it what it is - never his shorts, nor his skin where a painted
+	// neck would be. Of the body under them, what shows is what is under
+	// them: his shirt and tie in a suit's open front, his skin anywhere
+	// else.)
+	bool staffTop = garb == ${STAFF_GARB.refShirt}
+		|| garb == ${STAFF_GARB.jacket}
+		|| garb == ${STAFF_GARB.quarterZip};
+	if (garb == ${STAFF_GARB.trousers}) {
+		tone = ${f1(CLOTH.shorts * 0.4)}
+			* sin(round * ${f1(CLOTH.seat[0])} + U_ * ${f1(CLOTH.seat[1])});
+		ink = garbMark < ${f1(STAFF_PAINT.belt)} ? uP[C_BAND].rgb : uP[C_SHORTS].rgb;
+		return;
+	}
+	if (garb == ${STAFF_GARB.collar}) {
+		ink = F > 0.0 && abs(S) < neckIn * 0.22 && uP[FLAG0].z > 0.5
+			? uP[C_TIE].rgb
+			: uP[C_SHIRT].rgb;
+		return;
+	}
+	if (staff > 0 && garb < 0) {
+		float depth = top - U_;
+		if (staff == 2 && F > 0.0) {
+			ink = abs(S) < neckIn * 0.16 + max(0.0, depth) * 0.06
+				&& U_ > waist + band && uP[FLAG0].z > 0.5
+				? uP[C_TIE].rgb
+				: uP[C_SHIRT].rgb;
+		} else if (staff == 2) {
+			ink = uP[C_SHIRT].rgb;
+		} else {
+			ink = uP[C_SKIN].rgb;
+			cloth = false;
+		}
+		return;
+	}
+	if (U_ < hem && !jersey && !staffTop) {
 		tone = ${f1(CLOTH.shorts * 0.6)}
 			* sin(round * ${f1(CLOTH.seat[0])} + U_ * ${f1(CLOTH.seat[1])});
 		c = uP[C_SHORTS].rgb;
@@ -693,7 +766,7 @@ void torsoAt(float U_, float S, float F) {
 		) {
 			c = uP[C_STRIPE].rgb;
 		}
-	} else if ((U_ < waist + band || shorts) && !shirt && !jersey) {
+	} else if ((U_ < waist + band || shorts) && !shirt && !jersey && !staffTop) {
 		c = wraps
 			? artOver(WS0, U_, S, F, false, uP[C_BAND].rgb)
 			: uP[C_BAND].rgb;
@@ -728,7 +801,7 @@ void torsoAt(float U_, float S, float F) {
 			dArm = g / (gl == 0.0 ? 1.0 : gl);
 		}
 		float edge = min(dArm, dNeck);
-		if (jersey) {
+		if (jersey || staffTop) {
 			// (Cut where it is cut: its trim along its own edges.)
 			edge = garbEdge * uP[MISC].w;
 		}
@@ -782,7 +855,7 @@ void torsoAt(float U_, float S, float F) {
 					isJersey = uP[SAME0].y > 0.5;
 				}
 			}
-			if (shirt && front) {
+			if (shirt && front && !staffTop) {
 				float depth = top - U_;
 				float halfOpen = neckIn * max(0.0, 1.0 - depth / uP[CUT3].y);
 				if (aS < halfOpen) {
@@ -800,6 +873,35 @@ void torsoAt(float U_, float S, float F) {
 			} else if (uP[FLAG1].y > 0.5 && front && aS < trim * 0.6 && U_ > uP[BODY].z) {
 				c = uP[C_TRIM].rgb;
 				isJersey = uP[SAME1].x > 0.5;
+			}
+			if (garb == ${STAFF_GARB.refShirt}) {
+				// (Today's: raglan sleeves, up over his shoulder to his
+				// collar.)
+				if (
+					uP[FLAG1].x > 0.5
+					&& (aS - neckIn * 1.1) / max(1e-4, side - neckIn * 1.1)
+						> (top - U_) / max(1e-4, top - pit)
+				) {
+					c = S > 0.0 ? uP[C_UPPER_L].rgb : uP[C_UPPER_R].rgb;
+				}
+				// Its V-neck's trim: a band of each of its colors, from the
+				// edge in.
+				if (staffA > 0.0 && garbMark < ${f1(STAFF_PAINT.trim)}) {
+					float k = garbMark / ${f1(STAFF_PAINT.trim)};
+					c = staffB <= 0.0 || k < 0.34
+						? hexRgb(staffA - 1.0)
+						: k < 0.67 ? hexRgb(staffB - 1.0) : uP[C_TRIM].rgb;
+				}
+			} else if (garb == ${STAFF_GARB.jacket}) {
+				c = suitCloth(c, round * side, U_);
+				// Its lapels, rolled over: a shade darker, the crease along
+				// their outer edge darker again.
+				if (garbMark > 0.0) {
+					c *= garbMark < ${f1(STAFF_PAINT.lapelEdge)} ? 0.62 : 0.86;
+				}
+			} else if (garb == ${STAFF_GARB.quarterZip} && garbEdge < 0.014 && U_ < pit) {
+				// (Its hem ribbed.)
+				tone = -0.05 + 0.04 * sin(round * 90.0);
 			}
 			if (wraps && isJersey) {
 				c = artOver(WJ0, U_, S, F, false, c);
@@ -956,9 +1058,21 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			c = rgbOf(gear.y - 1.0);
 			skin = false;
 		}
-		if (uP[FLAG1].z > 0.5 && upper && t > 0.55) {
+		if (uP[FLAG1].z > 0.5 && upper && t > 0.55 && garb < 0) {
 			c = uP[C_SKIN].rgb;
 			skin = true;
+		}
+		// (An official's or a coach's sleeves made as cloth: his arms under
+		// them, where they show, bare; a suit's cloth all the way down, a
+		// quarter-zip's cuffs ribbed.)
+		if (staff > 0 && garb < 0) {
+			c = uP[C_SKIN].rgb;
+			skin = true;
+		} else if (garb == ${STAFF_GARB.jacket}) {
+			vec3 o = P - A - (B - A) * t;
+			c = suitCloth(c, atan(o.y, o.x) * 0.13, t * length(B - A));
+		} else if (garb == ${STAFF_GARB.quarterZip} && garbEdge < 0.014) {
+			tone = -0.05 + 0.04 * sin(atan((P - A).y, (P - A).x) * 14.0);
 		}
 		cloth = !skin;
 		if (skin) {

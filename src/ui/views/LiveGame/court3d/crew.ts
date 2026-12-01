@@ -150,19 +150,109 @@ export const dress = (
 	outfit,
 });
 
-// An NBA official's: a gray shirt, faint stripes down it, black sleeves and
-// a black panel down each side; black trousers. (Or the old stripes: see
-// ArenaSpec.officials.)
-const REF_DRESS = dress("#a9adb4", "#16161a", {
-	sleeves: "short",
-	stripes: "#b6bac1",
-	sleeveColor: "#1b1c21",
-	sides: "#1b1c21",
-});
-const REF_STRIPES = dress("#f2f2ef", "#16161a", {
-	sleeves: "short",
-	stripes: "#16161a",
-});
+// AN OFFICIAL'S SHIRT, BY SEASON: the old black and white stripes until the
+// gray came in (the early '70s); gray with a black V-neck since; and since
+// 2009 the gray of today, faint stripes down it, black raglan sleeves - up
+// over his shoulders to his collar - and a black panel down each side, a
+// red, white and blue V-neck. Black trousers, always. (Or the stripes
+// whatever the season: see ArenaSpec.officials.)
+export const REF_GRAY_FROM = 1971;
+export const REF_RAGLAN_FROM = 2009;
+const REF_PANTS = "#16161a";
+export const refDress = (
+	season: number | undefined,
+	stripes = false,
+): CrewMember["dress"] => {
+	const s = season ?? Infinity;
+	if (stripes || s < REF_GRAY_FROM) {
+		return dress("#f2f2ef", REF_PANTS, {
+			sleeves: "short",
+			stripes: "#16161a",
+			trousers: true,
+			cloth: "ref",
+			neckTrim: ["#16161a"],
+		});
+	}
+	if (s < REF_RAGLAN_FROM) {
+		return dress("#a9adb4", REF_PANTS, {
+			sleeves: "short",
+			trousers: true,
+			cloth: "ref",
+			neckTrim: ["#16161a"],
+		});
+	}
+	// (The third of its V-neck's colors its trim: see staffWear.ts staffOpt.)
+	return dress(
+		"#a9adb4",
+		REF_PANTS,
+		{
+			sleeves: "short",
+			stripes: "#b6bac1",
+			sleeveColor: "#1b1c21",
+			sides: "#1b1c21",
+			trousers: true,
+			cloth: "ref",
+			neckTrim: ["#c8102e", "#f2f2ef", "#1d428a"],
+		},
+		undefined,
+		"#1d428a",
+	);
+};
+// A HEAD COACH'S CLOTHES, BY SEASON (his own every game - see crewFor): a
+// suit and tie, in the colors of its day - dark and narrow-tied before the
+// '70s; browns, tans and blues, some of them plaid, through the '70s; navy,
+// charcoal, black and gray, some pinstriped, from the '80s - and since the
+// league let them off suits (2020-21), most of them in a team quarter-zip.
+export const QUARTER_ZIP_FROM = 2021;
+const SUITS_BY = {
+	old: ["#1d2333", "#24262c", "#151517", "#3a3f4a"],
+	seventies: ["#5a4632", "#7a6446", "#3b3f52", "#6a6f78", "#4a3a2c", "#8a7a5c"],
+	modern: ["#1d2333", "#24262c", "#151517", "#3a3f4a", "#2f2924"],
+};
+const CHECKS = ["#c9b48a", "#8b3a2e", "#d8cfb8", "#2e3b2a"];
+const SHIRTS_70S = ["#f2f2ee", "#cfdcef", "#efe4c8", "#d9e4d0"];
+export const coachDress = (
+	r: () => number,
+	team: TeamLike | undefined,
+	season: number | undefined,
+): CrewMember["dress"] => {
+	const s = season ?? Infinity;
+	const c0 = team?.colors?.[0] ?? "#2d3a55";
+	const c1 = team?.colors?.[1] ?? "#c9b26b";
+	const casual = r();
+	const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)]!;
+	if (s >= QUARTER_ZIP_FROM && casual < 0.75) {
+		// (The team's own: its color darkened, black, or a light gray - and
+		// dark slacks.)
+		const k = r();
+		const top = k < 0.55 ? shade(c0, -0.12) : k < 0.85 ? "#17181c" : "#c9ccd1";
+		return dress(
+			top,
+			r() < 0.6 ? "#1b1c21" : "#23252b",
+			{ sleeves: "long", trousers: true, cloth: "quarterZip" },
+			"#141416",
+			k < 0.55 ? c1 : shade(c0, -0.12),
+		);
+	}
+	const era = s < 1970 ? "old" : s < 1980 ? "seventies" : "modern";
+	const suit = pick(SUITS_BY[era]);
+	const plaid = era === "seventies" && r() < 0.4;
+	const pin = era === "modern" && r() < 0.2;
+	return dress(suit, suit, {
+		sleeves: "long",
+		shirt:
+			era === "seventies"
+				? pick(SHIRTS_70S)
+				: r() < 0.7
+					? "#f2f2ee"
+					: "#cfdcef",
+		tie: r() < 0.6 ? c0 : c1,
+		trousers: true,
+		cloth: "suit",
+		...(plaid ? { check: pick(CHECKS) } : {}),
+		...(pin ? { pin: shade(suit, 0.35) } : {}),
+	});
+};
 const SUITS = ["#1d2333", "#24262c", "#151517", "#3a3f4a", "#2f2924"];
 // Where along each baseline a photographer can be (feet across the floor),
 // how many of those places are taken, and how many there are at most (their
@@ -194,6 +284,9 @@ export const crewFor = (
 	away: TeamLike | undefined,
 	home: TeamLike | undefined,
 	spec: ArenaSpec = arenaSpecFor(home),
+	// The season it is played in: what the officials and the coaches wear
+	// (today's, if not said).
+	season?: number,
 ): CrewMember[] => {
 	const out: CrewMember[] = [];
 	const rng = makeCourtRng(`crew|${gid}`);
@@ -213,32 +306,14 @@ export const crewFor = (
 			hgt: 71 + r() * 6,
 			weight: 185 + r() * 45,
 			face: faceFor(`ref|${n}`, r() < 0.12),
-			dress: spec.officials === "stripes" ? REF_STRIPES : REF_DRESS,
+			dress: refDress(season, spec.officials === "stripes"),
 		});
 	});
 	([away, home] as const).forEach((team, t) => {
 		const key = teamKey(team);
 		const r = makeCourtRng(`coach|${key}`);
-		const c0 = team?.colors?.[0] ?? "#2d3a55";
-		const c1 = team?.colors?.[1] ?? "#c9b26b";
-		let clothes: CrewMember["dress"];
-		if (r() < 0.25) {
-			// A team quarter-zip and dark slacks.
-			clothes = dress(
-				shade(c0, -0.12),
-				"#23252b",
-				{ sleeves: "long" },
-				"#141416",
-				c1,
-			);
-		} else {
-			const suit = SUITS[Math.floor(r() * SUITS.length)]!;
-			clothes = dress(suit, suit, {
-				sleeves: "long",
-				shirt: r() < 0.7 ? "#f2f2ee" : "#cfdcef",
-				tie: r() < 0.6 ? c0 : c1,
-			});
-		}
+		// (Him, whatever the season; his clothes, the season's.)
+		const clothes = coachDress(makeCourtRng(`coachDress|${key}`), team, season);
 		out.push({
 			pid: -11 - t,
 			role: "coach",
