@@ -19,7 +19,15 @@ export const cappedHead = async (
 	const capped = structuredClone(face);
 	capped.accessories = { id: "hat3" };
 	// (faces.js puts its second color on the crown, its first on the panels.)
-	const head = await loadHead(capped, [cap.panel, cap.crown, cap.trim], true);
+	// (His head as drawn, the cap on it: not yet with depth - the crest is
+	// painted on the drawing.)
+	const head = await loadHead(
+		capped,
+		[cap.panel, cap.crown, cap.trim],
+		true,
+		false,
+		false,
+	);
 	const sprite = head.sprite;
 	if (sprite && crest) {
 		const g = sprite.img.getContext("2d");
