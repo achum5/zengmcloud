@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 807,
+		date: "2026-12-01",
+		text: "3D game: the dribble with room around the player is back up a little (most of the way to where it was before update 801). Checked on the plays the game actually shows, it now matches NBA tracking at every defender distance.",
+	},
+	{
 		n: 806,
 		date: "2026-12-01",
 		text: "3D game: a player walking into a jump shot takes a quick last step to set both feet under him before he goes up, instead of jumping with one foot left out wide behind him.",
