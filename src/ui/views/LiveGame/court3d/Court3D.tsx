@@ -1004,6 +1004,7 @@ const Court3D = ({
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(spec.board);
+				boardFetch("clocks");
 			}
 			return makeJumbotron(
 				spec.style,

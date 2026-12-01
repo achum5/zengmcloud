@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 878,
+		date: "2026-12-01",
+		text: "3D game: each basket's stanchion now has a round clock standing on its back, the game clock over the shot clock, facing both sidelines like the real ones. It runs live with the game, the same as the clock on top of the backboard.",
+	},
+	{
 		n: 877,
 		date: "2026-12-01",
 		text: "3D games stay sharp: going to another app or locking your phone during a game no longer made the picture coarser, for that game and for days of games after.",
