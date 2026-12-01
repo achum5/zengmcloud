@@ -20,12 +20,16 @@ export const renderBegins = (): boolean => {
 	return true;
 };
 
-// In its layout effect (after the page's changes are in).
-export const renderEnds = () => {
-	if (since !== undefined) {
-		took += performance.now() - since;
-		since = undefined;
+// In its layout effect (after the page's changes are in): how long this one
+// took (ms), if it was timed.
+export const renderEnds = (): number | undefined => {
+	if (since === undefined) {
+		return undefined;
 	}
+	const ms = performance.now() - since;
+	took += ms;
+	since = undefined;
+	return ms;
 };
 
 // Since the last look.
