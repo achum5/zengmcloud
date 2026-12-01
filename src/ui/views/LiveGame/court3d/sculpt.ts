@@ -3,6 +3,7 @@ import { project, type Camera } from "./camera.ts";
 import {
 	ART_H,
 	ART_JERSEY,
+	ART_PANELS,
 	ART_SHORTS,
 	ART_W,
 	artAt,
@@ -424,8 +425,23 @@ const ARCH = 0.12;
 const BACK_NECK = { real: 0.036, plain: 0.03 } as const;
 const TRIM = 0.0085;
 const UNDER_TRIM = 0.008;
-// How far over the top of the number on his back the ends of his name stay.
-const OVER_NUMBER = 0.006;
+// The circle a real jersey's name is set round, over the number (see
+// backName): its radius, in the number's heights, at the arch most teams'
+// pictures have (a smaller arch, a bigger circle); the least it may be, in
+// those heights; how far clear of the number the name stays, in them too;
+// and the furthest round it a long name's ends come (radians from its top).
+const NAME_RADIUS = 0.72;
+const USUAL_ARCH = 2.27;
+const NAME_RADIUS_LEAST = 0.58;
+const NAME_GAP = 0.1;
+const NAME_TURN = 1.85;
+// How far under the middle of a name's top letters a real number's top is,
+// in its heights; and how wide a jersey's letters are, each as wide as it
+// stands tall this many times, on average (the game's own type narrowed to
+// it).
+const NAME_ROOM = 0.59;
+const NAME_WIDE = 0.57;
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 const jerseySheet = (
 	look: Look,
@@ -605,29 +621,13 @@ const letterSheet = (
 					TRIM * fit.trimWidth +
 					UNDER_TRIM)) *
 		ppf;
-	// A line kept between the rows `highest` and `lowest` (where they are
-	// given): its ends' middles at row `cy`, its middle risen `A` over them
-	// by its arch, its letters `px` tall. An arched name's middle rises with
-	// its length: a long one comes down to the highest row, its ends down as
-	// far as the lowest, its arch flattened if it still has no room - as a
-	// real one is set under a collar, over a number. (Where it goes and how
-	// far it rises.)
-	const placed = (
-		cy: number,
-		A: number,
-		px: number,
-		highest?: number,
-		lowest?: number,
-	) => {
-		if (highest === undefined || A < 0) {
-			return { y: cy, A };
-		}
-		let y = Math.max(cy, highest + A + px / 2);
-		if (lowest !== undefined && y + px / 2 > lowest) {
-			y = Math.max(cy, lowest - px / 2, highest + px / 2);
-		}
-		return { y, A: Math.max(0, Math.min(A, y - px / 2 - highest)) };
-	};
+	// A line kept under the row `highest` (where it is given): its ends'
+	// middles at row `cy`, its middle risen `A` over them by its arch, its
+	// letters `px` tall. (Where it goes.)
+	const placed = (cy: number, A: number, px: number, highest?: number) =>
+		highest === undefined || A < 0 ? cy : Math.max(cy, highest + A + px / 2);
+	// (A line's box on the sheet: its top and bottom rows, half its width.)
+	type LineBox = { top: number; bottom: number; half: number };
 	// A line set in the team's own lettering, if it has every character of
 	// it: each as wide as it was painted, the line squeezed into `maxW` and
 	// bent round the arch.
@@ -639,8 +639,7 @@ const letterSheet = (
 		maxW: number,
 		arch: number,
 		highest?: number,
-		lowest?: number,
-	): number | undefined => {
+	): LineBox | undefined => {
 		if (!glyphs || !glyphPic) {
 			return undefined;
 		}
@@ -671,13 +670,8 @@ const letterSheet = (
 		}
 		const kx = k * Math.min(1, (maxW * ppf) / (total * k));
 		const half = (total * kx) / 2;
-		const { y, A } = placed(
-			cy,
-			arch * total * kx * ARCH,
-			rowH * k,
-			highest,
-			lowest,
-		);
+		const A = arch * total * kx * ARCH;
+		const y = placed(cy, A, rowH * k, highest);
 		let at = x - half;
 		for (const b of boxes) {
 			const bw = (b ? b[2] : space) * kx;
@@ -701,8 +695,21 @@ const letterSheet = (
 			}
 			at += bw + gap * kx;
 		}
-		return y - A - (rowH * k) / 2;
+		return {
+			top: y - Math.max(0, A) - (rowH * k) / 2,
+			bottom: y - Math.min(0, A) + (rowH * k) / 2,
+			half,
+		};
 	};
+	// How much narrower than the game's own type (in the font set, drawn 0.92
+	// as wide) a jersey's tall letters `cap` tall are, whatever type this
+	// device has (see NAME_WIDE).
+	const narrowFor = (cap: number) =>
+		Math.min(
+			1,
+			(NAME_WIDE * cap * ALPHABET.length) /
+				(0.92 * g.measureText(ALPHABET).width),
+		);
 	const text = (
 		str: string,
 		x: number,
@@ -713,14 +720,14 @@ const letterSheet = (
 		color = kit.number,
 		arch = 0,
 		highest?: number,
-		lowest?: number,
-	): number | undefined => {
-		// (The row its top is drawn up to.)
+		tall = false,
+	): LineBox | undefined => {
+		// (Its box. Tall: in a jersey's tall letters - see backName.)
 		if (!str) {
 			return undefined;
 		}
 		const cy = (u0 - u) * ppf;
-		const set = setLine(str, x, cy, size, maxW, arch, highest, lowest);
+		const set = setLine(str, x, cy, size, maxW, arch, highest);
 		if (set !== undefined) {
 			return set;
 		}
@@ -729,18 +736,14 @@ const letterSheet = (
 		g.font = `bold ${px}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
 		// (Round the arch, a letter at a time: each one's width, the line
 		// squeezed into maxW, and how far its middle rises.)
+		const narrow = tall ? narrowFor(px * CAP) : 1;
 		const chars = [...str];
-		const widths = chars.map((ch) => g.measureText(ch).width);
+		const widths = chars.map((ch) => g.measureText(ch).width * narrow);
 		const total = widths.reduce((sum, w) => sum + w, 0);
 		const squeeze = Math.min(1, (maxW * ppf) / total);
 		const half = (total * squeeze) / 2;
-		const { y, A } = placed(
-			cy,
-			arch === 0 ? 0 : arch * total * squeeze * ARCH,
-			px * CAP,
-			highest,
-			lowest,
-		);
+		const A = arch === 0 ? 0 : arch * total * squeeze * ARCH;
+		const y = placed(cy, A, px * CAP, highest);
 		g.translate(x, y);
 		g.scale(0.92, 1);
 		g.textAlign = "center";
@@ -750,10 +753,11 @@ const letterSheet = (
 		g.strokeStyle = kit.numberEdge;
 		g.fillStyle = color;
 		if (arch === 0) {
+			g.scale(narrow, 1);
 			if (edge) {
-				g.strokeText(str, 0, 0, maxW * ppf);
+				g.strokeText(str, 0, 0, (maxW * ppf) / narrow);
 			}
-			g.fillText(str, 0, 0, maxW * ppf);
+			g.fillText(str, 0, 0, (maxW * ppf) / narrow);
 		} else {
 			// A letter at a time, round the arch.
 			let at = -half;
@@ -763,7 +767,7 @@ const letterSheet = (
 				g.save();
 				g.translate(at + cw / 2, -A * (1 - t * t));
 				g.rotate(Math.atan((2 * A * t) / half));
-				g.scale(squeeze, 1);
+				g.scale(squeeze * narrow, 1);
 				if (edge) {
 					g.strokeText(ch, 0, 0);
 				}
@@ -773,7 +777,255 @@ const letterSheet = (
 			}
 		}
 		g.restore();
-		return y - A - (px * CAP) / 2;
+		return {
+			top: y - Math.max(0, A) - (px * CAP) / 2,
+			bottom: y - Math.min(0, A) + (px * CAP) / 2,
+			half: half * 0.92,
+		};
+	};
+	// His name across his back, over his number, set as a real one is: round
+	// a circle over the number, its middle under his collar, its letters
+	// standing out from the circle's middle - a long name's ends coming down
+	// either side of the number, its letters as tall and wide as ever. The
+	// circle is the one the team's arch has (a straight name's, one too big to
+	// see), or as near it as lets the name clear his armholes' trim and the
+	// number, its ends no lower than the number's middle; only if none does
+	// are its letters narrowed.
+	const backName = (
+		str: string,
+		size: number,
+		color: string,
+		number: LineBox | undefined,
+		numberH: number,
+		yTop: number,
+		bendTeam: number,
+	) => {
+		// Its letters: each one's middle along the line, its width, and how
+		// it is drawn there (upright, narrowed `s`).
+		type Letter = { at: number; w: number; draw: (s: number) => void };
+		const letters: Letter[] = [];
+		let length = 0;
+		let cap = 0;
+		const boxes =
+			glyphs && glyphPic
+				? ([] as (readonly [number, number, number, number] | undefined)[])
+				: undefined;
+		for (const ch of boxes
+			? str.normalize("NFD").replaceAll(/[\u0300-\u036F]/g, "")
+			: "") {
+			const b = ch === " " ? undefined : glyphs![ch];
+			if (ch !== " " && !b) {
+				boxes!.length = 0;
+				break;
+			}
+			boxes!.push(b);
+		}
+		const rowH = Math.max(0, ...(boxes ?? []).map((b) => (b ? b[3] : 0)));
+		if (boxes && boxes.length > 0 && rowH > 0) {
+			// (In the team's own lettering.)
+			const top = ART_H * art!.scale;
+			const k = (size * ppf * CAP) / rowH;
+			cap = rowH * k;
+			for (const b of boxes) {
+				const bw = (b ? b[2] : rowH * 0.4) * k;
+				if (b) {
+					letters.push({
+						at: length + bw / 2,
+						w: bw,
+						draw: (s) =>
+							g.drawImage(
+								glyphPic!,
+								b[0],
+								b[1] - top,
+								b[2],
+								b[3],
+								(-bw * s) / 2,
+								(-b[3] * k) / 2,
+								bw * s,
+								b[3] * k,
+							),
+					});
+				}
+				length += bw + rowH * 0.06 * k;
+			}
+			length -= rowH * 0.06 * k;
+		} else {
+			const px = size * ppf;
+			g.font = `bold ${px}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
+			cap = px * CAP;
+			const wide = 0.92 * narrowFor(cap);
+			for (const ch of str) {
+				const cw = g.measureText(ch).width * wide;
+				if (ch !== " ") {
+					letters.push({
+						at: length + cw / 2,
+						w: cw,
+						draw: (s) => {
+							g.scale(wide * s, 1);
+							g.fillText(ch, 0, 0);
+						},
+					});
+				}
+				length += cw;
+			}
+		}
+		if (letters.length === 0) {
+			return;
+		}
+		// The circle: how sharply it may bend, at most - the least circle
+		// that clears the number. (The team's, and where its top is: see
+		// below.)
+		const gap = NAME_GAP * numberH;
+		const bendMost =
+			1 /
+			Math.max(
+				NAME_RADIUS_LEAST * numberH,
+				(number ? number.half : 0) + cap / 2 + gap,
+			);
+		// How far out across his back a letter may come, at row y: clear of
+		// the trim round his armholes, in from their edge the trim's width
+		// square to it and a little (on a warm-up top, as wide as a name is
+		// set).
+		const hole = armholesOf(body, look.real === true);
+		const ea = hole.side - hole.strap;
+		const eb = hole.top - hole.pit;
+		const roomAt = (y: number) => {
+			if (warmup) {
+				return (aS * L.name.maxW * ppf) / 2;
+			}
+			const up =
+				(Math.min(hole.top, Math.max(hole.pit, u0 - y / ppf)) - hole.top) / eb;
+			const across = Math.sqrt(Math.max(0, 1 - up * up));
+			// (Square to the edge, against straight across: by its slope there.)
+			const slope =
+				Math.hypot(across / ea, up / eb) / Math.max(1e-6, across / ea);
+			const room =
+				hole.side -
+				ea * across -
+				body.H * (TRIM * fit.trimWidth * Math.min(3, slope) + UNDER_TRIM);
+			return aS * Math.asin(Math.max(0, Math.min(1, room / aS))) * ppf;
+		};
+		// Where a letter goes: its middle, `a` along the line from the line's
+		// middle, on a circle bending `bend` (from the back's middle), and how
+		// far it is turned.
+		const spot = (a: number, bend: number) => {
+			const turn = a * bend;
+			return bend > 0
+				? {
+						x: Math.sin(turn) / bend,
+						y: yTop + (1 - Math.cos(turn)) / bend,
+						turn,
+					}
+				: { x: a, y: yTop, turn: 0 };
+		};
+		// (Whether a letter turned so, its middle there, comes within `gap`
+		// of the number: separate from it along no side of either.)
+		const onNumber = (
+			x: number,
+			y: number,
+			c: number,
+			sn: number,
+			hw: number,
+			hh: number,
+		) => {
+			if (!number) {
+				return false;
+			}
+			const ex = number.half + gap;
+			const ey = (number.bottom - number.top) / 2 + gap;
+			const dx = x;
+			const dy = y - (number.top + number.bottom) / 2;
+			for (const [nx, ny] of [
+				[1, 0],
+				[0, 1],
+				[c, sn],
+				[sn, -c],
+			] as const) {
+				const reach =
+					hw * Math.abs(c * nx + sn * ny) +
+					hh * Math.abs(sn * nx - c * ny) +
+					ex * Math.abs(nx) +
+					ey * Math.abs(ny);
+				if (Math.abs(dx * nx + dy * ny) > reach) {
+					return false;
+				}
+			}
+			return true;
+		};
+		const fits = (bend: number, s: number) => {
+			for (const l of letters) {
+				const { x, y, turn } = spot((l.at - length / 2) * s, bend);
+				if (Math.abs(turn) > NAME_TURN) {
+					return false;
+				}
+				const c = Math.cos(turn);
+				const sn = Math.sin(turn);
+				const hw = (l.w * s) / 2;
+				const hh = cap / 2;
+				for (const [p, q] of [
+					[1, 1],
+					[1, -1],
+					[-1, 1],
+					[-1, -1],
+				] as const) {
+					const cx = x + p * hw * c + q * hh * sn;
+					const cy = y + p * hw * sn - q * hh * c;
+					if (
+						Math.abs(cx) > roomAt(cy) ||
+						(number && cy > (number.top + number.bottom) / 2)
+					) {
+						return false;
+					}
+				}
+				if (onNumber(x, y, c, sn, hw, hh)) {
+					return false;
+				}
+			}
+			return true;
+		};
+		// The team's circle if the name fits it, else the nearest that it
+		// fits; narrowed only as little as lets it fit one.
+		const bends = Array.from({ length: 33 }, (_, i) => (bendMost * i) / 32);
+		if (bendTeam < bendMost) {
+			bends.push(bendTeam);
+		}
+		bends.sort((p, q) => Math.abs(p - bendTeam) - Math.abs(q - bendTeam));
+		const bendFor = (s: number) => bends.find((bend) => fits(bend, s));
+		// (If even its narrowest fits no circle, its length is not what keeps
+		// it from fitting: it is left as wide as it is set.)
+		const narrowest = 0.35;
+		let s = 1;
+		let bend = bendFor(1);
+		if (bend === undefined && bendFor(narrowest) !== undefined) {
+			let lo = narrowest;
+			let hi = 1;
+			for (let i = 0; i < 12; i++) {
+				const mid = (lo + hi) / 2;
+				if (bendFor(mid) !== undefined) {
+					lo = mid;
+				} else {
+					hi = mid;
+				}
+			}
+			s = lo;
+			bend = bendFor(lo);
+		}
+		bend ??= Math.min(bendTeam, bendMost);
+		g.save();
+		g.textAlign = "center";
+		g.textBaseline = "middle";
+		g.fillStyle = color;
+		for (const l of letters) {
+			const { x, y, turn } = spot((l.at - length / 2) * s, bend);
+			for (const x0 of [0, w]) {
+				g.save();
+				g.translate(x0 + x, y);
+				g.rotate(turn);
+				l.draw(s);
+				g.restore();
+			}
+		}
+		g.restore();
 	};
 	// The chest: the team's name over the number - unless his uniform is a
 	// picture, which has its own. A warm-up top: the team's logo alone, or
@@ -817,59 +1069,155 @@ const letterSheet = (
 			kit.chest,
 		);
 	}
+	// How low on his back (in feet up it) something painted in its middle
+	// under his collar comes, if it starts as high as `nameTop` and ends well
+	// over `numberTop` - a league's logo, on many: the middle of the back
+	// unlike its two sides, they alike, for a few rows (not a stripe or a
+	// pattern down it).
+	const logoOver = (nameTop: number, numberTop: number) => {
+		if (!art || warmup) {
+			return undefined;
+		}
+		const wrap = wrapsFor(body).jersey;
+		const span = wrap.top - wrap.bottom;
+		const rowAt = (U: number) =>
+			ART_JERSEY.y +
+			Math.max(0, Math.min(1, (wrap.top - U) / span)) * (ART_JERSEY.h - 1);
+		const W = ART_W * art.scale;
+		const mid = ART_PANELS.back.x + ART_PANELS.back.w / 2;
+		const at = (x: number, y: number) =>
+			(Math.floor((y + 0.5) * art.scale) * W +
+				Math.floor((x + 0.5) * art.scale)) *
+			4;
+		const unlike = (o: number, p: number) =>
+			Math.abs(art.data[o]! - art.data[p]!) +
+			Math.abs(art.data[o + 1]! - art.data[p + 1]!) +
+			Math.abs(art.data[o + 2]! - art.data[p + 2]!);
+		const painted = (y: number) => {
+			const l = at(mid - 12, y);
+			if (unlike(l, at(mid + 12, y)) >= 40) {
+				return false;
+			}
+			for (let dx = -3; dx <= 3; dx++) {
+				const o = at(mid + dx, y);
+				if (art.data[o + 3]! > 200 && unlike(o, l) > 90) {
+					return true;
+				}
+			}
+			return false;
+		};
+		const longest = ((ART_JERSEY.h - 1) * body.H * 0.05) / span;
+		const first = rowAt(nameTop);
+		let end: number | undefined;
+		let run: [number, number] | undefined;
+		for (
+			let y = Math.floor(rowAt(nameTop + body.H * 0.03));
+			y <= Math.ceil(rowAt(numberTop));
+			y++
+		) {
+			if (painted(y)) {
+				run = run ? [run[0], y] : [y, y];
+			} else if (run && y - run[1] > 2) {
+				if (
+					run[0] <= first &&
+					run[1] - run[0] >= 2 &&
+					run[1] - run[0] < longest
+				) {
+					end = run[1];
+				}
+				run = undefined;
+			}
+		}
+		return end === undefined
+			? undefined
+			: wrap.top - ((end + 1 - ART_JERSEY.y) / (ART_JERSEY.h - 1)) * span;
+	};
 	// The back, across the ends of the sheet: his name over a bigger number
-	// (on a warm-up top, plain, in the color its front is lettered in) - a
-	// name over it kept clear of it.
-	const numberU = T * (L.backNumber.u + fit.backUp);
+	// (on a warm-up top, plain, in the color its front is lettered in).
 	const nameU = T * (L.name.u + fit.nameUp);
-	// How wide his name may be: as wide as it is set, but its ends clear of
-	// the trim round his armholes where the tops of its letters are (as high
-	// as it is set, the narrowest it comes down to) - out across his back to
-	// the armhole's edge, in from it the trim's width square to that edge
-	// and a little.
-	const hole = armholesOf(body, look.real === true);
-	const ea = hole.side - hole.strap;
-	const eb = hole.top - hole.pit;
-	const nameTops = nameU + (body.H * L.name.size * fit.nameSize * CAP) / 2;
-	const up = (Math.min(hole.top, Math.max(hole.pit, nameTops)) - hole.top) / eb;
-	const across = Math.sqrt(Math.max(0, 1 - up * up));
-	const edgeS = hole.side - ea * across;
-	// (Square to the edge, against straight across: by its slope there.)
-	const slope = Math.hypot(across / ea, up / eb) / Math.max(1e-6, across / ea);
-	const room =
-		edgeS - body.H * (TRIM * fit.trimWidth * Math.min(3, slope) + UNDER_TRIM);
-	const nameW = warmup
-		? aS * L.name.maxW
-		: Math.min(
-				aS * L.name.maxW,
-				2 * aS * Math.asin(Math.max(0, Math.min(1, room / aS))),
-			);
+	const nameSize = body.H * L.name.size * fit.nameSize;
+	const nameColor = warmup ? kit.chest : kit.name;
+	const numberSize = body.H * L.backNumber.size * fit.backSize;
+	let numberU = T * (L.backNumber.u + fit.backUp);
+	// (A picture's name over the number bent the other way, as no real one
+	// is, is set round the circle too - straight, if it fits.)
+	const over = nameU > numberU;
+	// His name over it round its circle (see backName): the row the middles
+	// of its top letters are on - as high as a name of six letters on the
+	// team's circle reaches, its ends where the picture sets them, under the
+	// collar - and how sharply the team's circle bends (a straight name's,
+	// not at all). The number under it far enough for the circle to come
+	// round it, as a real one's is.
+	const numberH = numberSize * CAP * ppf;
+	const nameCap = nameSize * CAP * ppf;
+	const bendTeam =
+		fit.nameArch > 0 ? fit.nameArch / (USUAL_ARCH * NAME_RADIUS * numberH) : 0;
+	const sixth = Math.min(Math.PI / 2, 2.1 * nameCap * bendTeam);
+	const nameAt = (highest: number) =>
+		Math.max(
+			highest + nameCap / 2,
+			(u0 - nameU) * ppf -
+				(bendTeam > 0 ? (1 - Math.cos(sixth)) / bendTeam : 0),
+		);
+	// (Under anything painted on his back where its top letters would be -
+	// a league's logo under his collar.)
+	const logo = over
+		? logoOver(
+				u0 - (nameAt(backTop) - nameCap / 2) / ppf,
+				numberU + numberSize * CAP * 0.5,
+			)
+		: undefined;
+	const nameTop = nameAt(
+		logo === undefined
+			? backTop
+			: Math.max(backTop, (u0 - logo + body.H * UNDER_TRIM * 0.5) * ppf),
+	);
+	if (over) {
+		numberU = Math.min(
+			numberU,
+			u0 - (nameTop + numberH * (NAME_ROOM + 0.5)) / ppf,
+		);
+	}
+	let number: LineBox | undefined;
 	for (const x of [0, w]) {
-		const numberTop = text(
+		number = text(
 			look.jerseyNumber,
 			x,
 			numberU,
-			body.H * L.backNumber.size * fit.backSize,
+			numberSize,
 			!warmup,
 			aS * L.backNumber.maxW * Math.max(1, fit.backSize),
 			warmup ? kit.chest : kit.number,
 			0,
 			backTop,
 		);
-		text(
+	}
+	if (over) {
+		backName(
 			look.lastName.toUpperCase(),
-			x,
-			nameU,
-			body.H * L.name.size * fit.nameSize,
-			false,
-			nameW,
-			warmup ? kit.chest : kit.name,
-			fit.nameArch,
-			backTop,
-			numberTop !== undefined && nameU > numberU
-				? numberTop - body.H * OVER_NUMBER * ppf
-				: undefined,
+			nameSize,
+			nameColor,
+			number,
+			number ? number.bottom - number.top : numberH,
+			nameTop,
+			bendTeam,
 		);
+	} else {
+		// (Under his number: as the picture has it.)
+		for (const x of [0, w]) {
+			text(
+				look.lastName.toUpperCase(),
+				x,
+				nameU,
+				nameSize,
+				false,
+				aS * L.name.maxW,
+				nameColor,
+				fit.nameArch,
+				backTop,
+				true,
+			);
+		}
 	}
 	return cv;
 };
