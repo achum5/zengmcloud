@@ -2765,7 +2765,12 @@ const Court3D = ({
 				}
 				cardShownAt = card && !still ? shownAt : undefined;
 				if (benchStep()?.free) {
-					benchTick(shownAt, work, staging ? "pregame" : (shotName ?? "play"));
+					benchTick(
+						shownAt,
+						work,
+						staging ? "pregame" : (shotName ?? "play"),
+						whole?.ms,
+					);
 				}
 				if (meter) {
 					const game = drawStart - began;

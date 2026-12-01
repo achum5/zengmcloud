@@ -337,8 +337,10 @@ type Scene = {
 	// all of it handed over - and the picture's pixels then, and when (see
 	// resolution.ts adjustCard: how fine a picture the card has time for).
 	whole?: { ms: number; px: number; at: number };
-	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.)
+	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.
+	// Frames drawn under test: every BENCH_CARD_EVERYth looked at.)
 	looks: number;
+	tested: number;
 	// (This frame's waits for it, if it was waited for: not the page's own
 	// time.)
 	waited: number;
@@ -350,6 +352,7 @@ type Scene = {
 // away and fetched back again for each part.)
 const CARD_EVERY = 2000;
 const CARD_PARTS_EVERY = 5;
+const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;
 
 // The card, on the canvas the game is shown on - undefined if there is
@@ -441,6 +444,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		ms: {},
 		cardAt: -Infinity,
 		looks: 0,
+		tested: 0,
 		waited: 0,
 		lost: false,
 	};
@@ -928,7 +932,17 @@ export const prepGpu = (
 		// or the frame before finished first, and the card waited for after
 		// each part of this one as well.
 		let wholeFrom = from;
-		if (!step && from - sc.cardAt > CARD_EVERY) {
+		if (step?.free) {
+			// (Under test, every so many frames: the frame before finished
+			// first, and this one waited for - the card's own time on it
+			// alone, each way: see bench.ts.)
+			sc.tested += 1;
+			if (sc.tested % BENCH_CARD_EVERY === 0) {
+				probe = "whole";
+				from = waitCard();
+				wholeFrom = from;
+			}
+		} else if (!step && from - sc.cardAt > CARD_EVERY) {
 			sc.looks += 1;
 			probe = sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
 			if (probe === "parts") {
