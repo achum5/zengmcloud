@@ -3,9 +3,10 @@
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then each part of what the card draws left out in
 // turn (the stands, the baskets, table and seats built in Blender, the
-// men's reflections, their shadows, the men painted plain, their own shade
-// on them, their hands, each a body coarser, the men themselves, three
-// pixels in four), then as it is again - and the page's time in each
+// men's reflections, their shadows, their hands, their heads, their bodies,
+// their numbers for the frame - how each is posed - not sent to the card,
+// each a body coarser, the men themselves), then as it is again - and the
+// page's time in each
 // frame (the middle one of each way), frames a second, the card's own time
 // on a frame (the middle one of those it was waited for, every few frames:
 // at sixty frames a second, how much of a frame it leaves to spare) and the
@@ -17,7 +18,10 @@
 // draw is sent on its way, the page kept busy a few ms in each frame or
 // just after it, each man's whole body, every man made ready every frame
 // or none again at all, without the page's sheet or with it drawn as it
-// was - there for when they are wanted again.)
+// was, the men painted plain or without their own shade, three pixels in
+// four - there for when they are wanted again: on Alex's iPhone,
+// 2026-12-01, the card's time on a frame none the less for the last
+// three, nor for a body coarser, and the men's part of it 5 ms of 9.)
 
 import { logLine } from "../runLog.ts";
 
@@ -38,7 +42,10 @@ export type BenchCut =
 	| "bowl"
 	| "props"
 	| "shade"
-	| "hands";
+	| "hands"
+	| "heads"
+	| "bodies"
+	| "rows";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -57,12 +64,12 @@ export const BENCH_STEPS: readonly BenchStep[] = [
 	{ name: "no baskets, table, seats", free: true, ahead: true, cut: "props" },
 	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
 	{ name: "no shadows", free: true, ahead: true, cut: "casts" },
-	{ name: "men plain", free: true, ahead: true, cut: "plain" },
-	{ name: "men's shade off", free: true, ahead: true, cut: "shade" },
 	{ name: "no hands", free: true, ahead: true, cut: "hands" },
+	{ name: "no heads", free: true, ahead: true, cut: "heads" },
+	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
+	{ name: "men's numbers not sent", free: true, ahead: true, cut: "rows" },
 	{ name: "men coarser", free: true, ahead: true, cut: "coarse" },
 	{ name: "no men", free: true, ahead: true, cut: "men" },
-	{ name: "quarter pixels", free: true, ahead: true, cut: "pixels" },
 	{ name: "as is", free: true, ahead: true },
 ];
 // (Each way so long, ms, the first of it let go by.)

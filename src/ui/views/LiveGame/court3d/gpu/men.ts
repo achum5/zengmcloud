@@ -1536,10 +1536,13 @@ export type MenBatch = {
 	first: number;
 	n: number;
 };
+// (`send`: false, under test - see bench.ts - their numbers not sent to the
+// card this frame, the last frame's drawn.)
 export const menRows = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	men: readonly ManReady[],
+	send = true,
 ): MenBatch[] => {
 	const n = Math.min(ROWS, men.length);
 	const batches: MenBatch[] = [];
@@ -1565,7 +1568,7 @@ export const menRows = (
 	for (let i = n; i < men.length; i++) {
 		men[i]!.row = -1;
 	}
-	if (n === 0) {
+	if (n === 0 || !send) {
 		return batches;
 	}
 	const T = MASS_TABLE.w * MASS_TABLE.h * 4;

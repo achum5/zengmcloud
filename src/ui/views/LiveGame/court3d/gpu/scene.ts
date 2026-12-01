@@ -1062,7 +1062,7 @@ export const prepGpu = (
 					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
 				}
 			}
-			const batches = menRows(gl, g, men);
+			const batches = menRows(gl, g, men, cut !== "rows");
 			lap("under", "rows");
 			menCamera(gl, g, m);
 			// What is laid over the floor under them - their reflections in it,
@@ -1376,13 +1376,13 @@ export const prepGpu = (
 			gl.cullFace(BODY_CULL);
 			menTint(gl, g, f.venue?.tint ?? WHITE);
 			menPaint(gl, g, 0, 0, cut === "plain");
-			for (const man of men) {
+			for (const man of cut === "bodies" ? [] : men) {
 				drawMan(gl, g, man);
 			}
 			lap("bodies");
 			gl.disable(gl.CULL_FACE);
 			// Their heads with depth, those that have one (see heads3d.ts).
-			if (LOOK.head3d) {
+			if (LOOK.head3d && cut !== "heads") {
 				const heads = men.flatMap((man): HeadDrawn[] => {
 					const deep = man.look.head?.deep;
 					return deep && man.headR > 0 && man.row >= 0
@@ -1459,7 +1459,9 @@ export const prepGpu = (
 			penDraw(gl, sc.penGl, pen, cam, W, H, penBack, penUnder);
 		}
 		lap("hoops");
-		headsDraw(sc, f, hd.cells, m, W, H);
+		if (cut !== "heads") {
+			headsDraw(sc, f, hd.cells, m, W, H);
+		}
 		lap("heads");
 		// (What the page draws over it all, then what the card does: the
 		// flashes and the name tag, last of it all - see scene.ts overlays.)
