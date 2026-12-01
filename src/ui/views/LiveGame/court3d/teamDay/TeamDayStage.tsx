@@ -11,6 +11,13 @@ import { logoPicture } from "../logoPicture.ts";
 import { bareFace, bareLook } from "../offCourt.ts";
 import type { Venue } from "../scene.ts";
 import {
+	GYM_STYLE,
+	gymDayOf,
+	gymDress,
+	gymLook,
+	stageGym,
+} from "./gymScene.ts";
+import {
 	LOCKER_STYLE,
 	lockerDress,
 	lockerLook,
@@ -38,8 +45,9 @@ import { practiceDress, stageShootaround } from "./shootaroundScene.ts";
 // WHAT THE TEAM IS DOING TODAY, IN 3D, over its pages (see TeamDay.tsx): in
 // a room of its own built in Blender - its plane's cabin, its locker room -
 // drawn on the graphics card in its colors (see room.ts), the men in it as
-// the day has them (each scene's own: planeScene.ts ...). Only on the card:
-// nothing, where it can't be.
+// the day has them (each scene's own: planeScene.ts ...) - or on a court:
+// the arena's floor, or its own gym's. Only on the card: nothing, where it
+// can't be.
 
 type Made = NonNullable<Awaited<ReturnType<typeof getTeamDayScene>>>;
 type Staged = Pick<
@@ -55,6 +63,8 @@ type RoomParts = {
 	name: string;
 	style: RoomStyle;
 	tint: readonly [number, number, number];
+	// (Or the day's own.)
+	tintOf?: (day: TeamDayOf) => readonly [number, number, number] | undefined;
 	look: (a: {
 		room: Room;
 		made: Made;
@@ -72,7 +82,8 @@ type SceneParts = {
 		day: TeamDayOf;
 	}) => Staged;
 	// On the court: what they play in on their heads left on (off it,
-	// nothing - see offCourt.ts).
+	// nothing - see offCourt.ts). With a room, the court laid in it and the
+	// game's baskets stood on it (see scene.ts Venue.court).
 	court?: true;
 	dress: (a: {
 		pid: number;
@@ -153,6 +164,37 @@ const SCENES: Record<SceneId, SceneParts> = {
 			}),
 		dress: ({ pid, seed, made, hurt, look }) =>
 			lockerDress(pid, seed, made.team, false, hurt, look),
+	},
+	gym: {
+		room: {
+			name: "gym",
+			style: GYM_STYLE,
+			// (Rows of white lamps and daylight: as it is. Its lamps off:
+			// what comes in at the windows, dim and a little cold.)
+			tint: [1, 1, 1],
+			tintOf: (day) =>
+				gymDayOf(day.kind) === "empty" ? [0.4, 0.43, 0.48] : undefined,
+			look: ({ room, made, logo, day, seed }) =>
+				gymLook({
+					room,
+					team: made.team,
+					logo,
+					titles: made.titles,
+					day: gymDayOf(day.kind),
+					seed,
+				}),
+		},
+		court: true,
+		stage: ({ room, made, seed, day }) =>
+			stageGym({
+				room: room!,
+				players: made.players,
+				team: made.team,
+				day: gymDayOf(day.kind),
+				seed,
+			}),
+		dress: ({ pid, seed, made, hurt, look }) =>
+			gymDress(pid, seed, made.team, hurt, look),
 	},
 	shootaround: {
 		court: true,
@@ -257,11 +299,25 @@ const TeamDayStage = ({
 		return {
 			floor: noop,
 			items: () => [],
-			room: (gl, cam, W, H) =>
-				paintRoomOn(gl, cam, room, its.style, look, W, H),
-			tint: its.tint,
+			...(parts.court
+				? {
+						// (Its floor, the court on it; then, over what is laid
+						// on that, the rest of it.)
+						court: true as const,
+						shine: 1.8,
+						room: (gl, cam, W, H, floor) =>
+							paintRoomOn(gl, cam, room, its.style, look, W, H, { floor }),
+						roomOver: (gl, cam, W, H) => {
+							paintRoomOn(gl, cam, room, its.style, look, W, H, "rest");
+						},
+					}
+				: {
+						room: (gl, cam, W, H) =>
+							paintRoomOn(gl, cam, room, its.style, look, W, H),
+					}),
+			tint: its.tintOf?.(day) ?? its.tint,
 		};
-	}, [parts, room, look]);
+	}, [parts, room, look, day]);
 
 	const authored = useMemo((): Authored | undefined => {
 		if (!staged || !made || (parts.room && !venue)) {

@@ -232,7 +232,11 @@ const paintPlate = (
 	g.fillText(name, x, mid + 1);
 };
 
-const paintBoard = (g: CanvasRenderingContext2D, s: PicSlot, seed: string) => {
+export const paintBoard = (
+	g: CanvasRenderingContext2D,
+	s: PicSlot,
+	seed: string,
+) => {
 	const rng = makeCourtRng(`board|${seed}`);
 	g.save();
 	g.beginPath();

@@ -244,10 +244,25 @@ export const getTeamDayScene = async ({
 				race: p.face ? inferRaceFromFace(p.face) : undefined,
 			};
 		});
+	// The seasons it won it all (its banners): none of this one's till the
+	// playoffs are over, as its pages show them.
+	const gate = await getLiveGate();
+	const over = (gate.phase ?? g.get("phase")) > PHASE.PLAYOFFS;
+	const titles = (await idb.merged.teamSeasons.getAll({ tid }))
+		.filter(
+			(ts) =>
+				(ts.season < season || (ts.season === season && over)) &&
+				ts.playoffRoundsWon >= 0 &&
+				ts.playoffRoundsWon ===
+					g.get("numGamesPlayoffSeries", ts.season).length,
+		)
+		.map((ts) => ts.season)
+		.toSorted((a, b) => a - b);
 	return {
 		season,
 		team,
 		arena: await takeArenaLooks(tid, season),
+		titles,
 		players: roster,
 		...(them
 			? { vs: { team: them, arena: await takeArenaLooks(them.tid, season) } }

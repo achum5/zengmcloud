@@ -1,6 +1,7 @@
 import { bowlMatrix, TONE_URL } from "../bowlData.ts";
 import type { Camera } from "../camera.ts";
 import { buffer, compile, rgb, type Prog } from "../gpu/gl.ts";
+import type { VenueFloor } from "../scene.ts";
 
 // A ROOM OF ITS OWN, BUILT IN BLENDER (see tools/team-day/roomkit.py and
 // each room's script - plane.py, locker.py ...): the team plane's cabin, a
@@ -235,12 +236,63 @@ export type RoomStyle = {
 	screen?: readonly string[];
 	// (In stops, the whole room.)
 	exposure?: number;
+	// Its polished floor, the home court laid on it (a practice gym's).
+	floor?: RoomFloor;
+	// What gives off the room's own light: dimmed with it (see RoomLook's
+	// lights).
+	lamps?: readonly string[];
+};
+
+// THE HALL ROUND A POLISHED FLOOR, as much of it as shows in the floor (from
+// the room's anchors - its script's): its walls; the lamps overhead, a grid
+// of long ones - the first one's middle, how far apart, half of each one's
+// size, how high, how many each way; up its walls, the top of the pads and
+// the windows' band (in the long walls, those along x), the posts in front
+// of it.
+export type Hall = {
+	box: [x0: number, x1: number, y0: number, y1: number];
+	lamps: {
+		x: number;
+		y: number;
+		dx: number;
+		dy: number;
+		hx: number;
+		hy: number;
+		z: number;
+		nx: number;
+		ny: number;
+	};
+	pad: number;
+	windows: [from: number, to: number];
+	// The posts down the long walls, in front of the windows: the first
+	// one's x, how far apart, half of one's width.
+	posts: [x: number, dx: number, half: number];
+};
+// A POLISHED WOOD FLOOR: which of the room's materials it is; what shows in
+// it, by their names - the pads, the wall over them, the windows, the lamps,
+// the roof - and how much light is on the walls and the roof (as the bake
+// has them); how much of a mirror it is looked straight down on, and how
+// rough (the tilt of its grain, radians: what shows in it is that much
+// blurred, and drawn out toward whoever looks).
+export type RoomFloor = {
+	material: string;
+	hall: (anchors: number[]) => Hall;
+	pad: string;
+	wall: string;
+	window: string;
+	lamp: string;
+	roof: string;
+	wallLight: number;
+	roofLight: number;
+	gloss: number;
+	rough: number;
 };
 const ROLE_LOGO = 1;
 const ROLE_FLECK = 2;
 const ROLE_STRIP = 3;
 const ROLE_PIC = 4;
 const ROLE_SCREEN = 5;
+const ROLE_FLOOR = 6;
 
 // HOW IT LOOKS FOR A TEAM: each material's color ("#rrggbb") where it isn't
 // the room's own, the glow of its cove, its logo (transparent round it), its
@@ -253,6 +305,9 @@ export type RoomLook = {
 	// Its groups left out (things the room was built with that are not
 	// there today - an empty stall's jersey): bit g - 1 for group g.
 	hide?: number;
+	// How much of its own lights are on (1, all of them): the cove's - a
+	// gym's windows - are as they are.
+	lights?: number;
 };
 
 // A carpet's fleck: this many to a foot, and its pile's coarser grain.
@@ -303,6 +358,9 @@ in vec2 aMat;
 uniform mat4 uM;
 uniform float uUnit;
 uniform highp uint uHide;
+// All of it (0), its floor alone (1), or all but its floor (2).
+uniform int uPart;
+uniform int uFloor;
 out vec2 vUv;
 out vec2 vLm;
 out vec3 vW;
@@ -319,8 +377,115 @@ void main() {
 	if (g > 0 && ((uHide >> uint(g - 1)) & 1u) == 1u) {
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 	}
+	if (uPart != 0 && (vMat == uFloor) != (uPart == 1)) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+	}
 }`;
-const fragOf = (n: number, exposure: number) => `#version 300 es
+// A polished floor's part of it: the court's picture on the floor round it;
+// and what shows in it - each point of it looked at from the eye, the way
+// on from there up to the lamps or out to a wall. (A lamp a soft-edged
+// patch of light, as blurred as the floor is rough: sideways only a little,
+// toward the eye by much more - the long streaks lamps leave in a gym's
+// floor.)
+const FLOOR_FRAG = `
+uniform sampler2D uCourt;
+uniform sampler2D uAround;
+uniform vec4 uCourtAt;
+uniform vec4 uAroundAt;
+uniform vec3 uApron;
+uniform vec3 uEye;
+uniform vec4 uHall;
+uniform vec4 uLampAt;
+uniform vec4 uLampOf;
+uniform vec2 uLampN;
+uniform vec3 uBands;
+uniform vec3 uPosts;
+uniform vec3 uPadC;
+uniform vec3 uWallC;
+uniform vec3 uWinC;
+uniform vec3 uLampC;
+uniform vec3 uRoofC;
+uniform vec2 uGloss;
+vec3 floorColor(vec2 q) {
+	vec3 c = uApron;
+	if (uAroundAt.z > 0.0) {
+		c = lin(texture(uAround, (q - uAroundAt.xy) / uAroundAt.zw).rgb);
+	}
+	if (uCourtAt.z > 0.0) {
+		vec2 u = (q - uCourtAt.xy) / uCourtAt.zw;
+		vec4 l = texture(uCourt, u);
+		float on = step(0.0, u.x) * step(u.x, 1.0) * step(0.0, u.y) * step(u.y, 1.0);
+		c = mix(c, lin(l.rgb), l.a * on);
+	}
+	return c;
+}
+// (What shows in it at a point, and how much of a mirror it is there.)
+vec4 floorShows(vec3 P) {
+	vec3 V = P - uEye;
+	float D = length(V);
+	V /= D;
+	vec3 R = vec3(V.xy, max(-V.z, 0.03));
+	float plan = max(length(R.xy), 1e-4);
+	vec2 a = R.xy / plan;
+	float tx = abs(R.x) < 1e-5 ? 1e9 : ((R.x > 0.0 ? uHall.y : uHall.x) - P.x) / R.x;
+	float ty = abs(R.y) < 1e-5 ? 1e9 : ((R.y > 0.0 ? uHall.w : uHall.z) - P.y) / R.y;
+	float tw = min(tx, ty);
+	float zw = R.z * tw;
+	float tl = uLampOf.z / R.z;
+	float reach = D + min(tw, tl);
+	// Up and down, and sideways.
+	float tall = 2.0 * uGloss.y * reach;
+	float wide = tall * R.z;
+	// The wall: its pads, the wall over them, its windows.
+	vec3 wall = mix(uPadC, uWallC, smoothstep(uBands.x - tall, uBands.x + tall, zw));
+	// (In the long walls alone - and a window's edge softer than a wall's:
+	// its bars and posts are not in it.)
+	float soft = tall * 1.6 + 0.8;
+	// (And the posts down those walls stood in front of them: a dark line
+	// through them each.)
+	float wx = P.x + R.x * ty;
+	float off = abs(mod(wx - uPosts.x + 0.5 * uPosts.y, uPosts.y) - 0.5 * uPosts.y);
+	float blur = wide * 1.5 + 0.15;
+	float post = mix(1.0, smoothstep(uPosts.z - blur, uPosts.z + blur, off), uPosts.z / (uPosts.z + blur));
+	wall = mix(wall, uWinC * post, smoothstep(uBands.y - soft, uBands.y + soft, zw) * smoothstep(-0.06, 0.06, (tx - ty) / (tx + ty)));
+	// The roof and its lamps, where the way on from here comes to them
+	// (looked along from low down, most of a floor shows the walls: none of
+	// this worked out there): each lamp a patch as blurred as that, those
+	// round where it comes to (never drawn out further than those reach).
+	float up = smoothstep(uLampOf.z - tall, uLampOf.z + tall, zw);
+	vec3 shows = wall;
+	if (up > 0.0) {
+		vec2 L = P.xy + R.xy * tl;
+		float along = min(tall / R.z, 10.0);
+		float sx = uLampOf.x * 0.8;
+		float sy = uLampOf.y * 0.8;
+		float A = sx * sx + along * along * a.x * a.x + wide * wide * a.y * a.y;
+		float C = sy * sy + along * along * a.y * a.y + wide * wide * a.x * a.x;
+		float B = (along * along - wide * wide) * a.x * a.y;
+		float det = max(A * C - B * B, 1e-6);
+		vec2 g0 = floor((L - uLampAt.xy) / uLampAt.zw + 0.5);
+		float lamps = 0.0;
+		for (int j = -2; j <= 2; j++) {
+			for (int i = -2; i <= 2; i++) {
+				vec2 g = g0 + vec2(float(i), float(j));
+				if (g.x < 0.0 || g.y < 0.0 || g.x > uLampN.x - 0.5 || g.y > uLampN.y - 0.5) {
+					continue;
+				}
+				vec2 d = L - (uLampAt.xy + g * uLampAt.zw);
+				// (Each let go by the edge of those looked at: none of
+				// them there one moment and not the next.)
+				vec2 e = 1.0 - smoothstep(vec2(1.4), vec2(2.5), abs(d / uLampAt.zw));
+				lamps += e.x * e.y * exp(-0.5 * (C * d.x * d.x - 2.0 * B * d.x * d.y + A * d.y * d.y) / det);
+			}
+		}
+		shows = mix(wall, uRoofC + uLampC * lamps * sx * sy / sqrt(det), up);
+	}
+	float f = 0.04 + 0.96 * pow(1.0 - R.z, 5.0);
+	return vec4(shows, min(0.8, f * uGloss.x));
+}
+`;
+
+const fragOf = (n: number, exposure: number, floor: boolean) => `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec2 vLm;
@@ -360,6 +525,7 @@ float noise(vec2 p) {
 		f.y
 	);
 }
+${floor ? FLOOR_FRAG : ""}
 void main() {
 	float x = clamp(vLm.x, uHalf, 1.0 - uHalf) * 0.5;
 	vec3 b = texture(uLight, vec2(x, vLm.y)).rgb;
@@ -390,7 +556,16 @@ void main() {
 		vec4 l = texture(uPic, vUv);
 		glow += lin(l.rgb) * l.a * ${SCREEN_GLOW.toFixed(2)};
 	}
+	${floor ? `else if (role == ${ROLE_FLOOR}) { alb = floorColor(vW.xy); }` : ""}
 	vec3 c = alb * light + glow;
+	${
+		floor
+			? `if (role == ${ROLE_FLOOR}) {
+		vec4 s = floorShows(vec3(vW.xy, 0.0));
+		c = mix(c, s.rgb, s.a);
+	}`
+			: ""
+	}
 	if (role == ${ROLE_STRIP}) {
 		c = uStrip * ${COVE_GLOW.toFixed(2)};
 	}
@@ -408,6 +583,13 @@ type Card = {
 	logoOf?: HTMLCanvasElement;
 	pic: WebGLTexture;
 	picOf?: HTMLCanvasElement;
+	// A polished floor's (see RoomFloor): the court's picture, the floor's
+	// round it.
+	court: WebGLTexture;
+	courtOf?: HTMLCanvasElement;
+	around: WebGLTexture;
+	aroundOf?: HTMLCanvasElement;
+	hall?: Hall;
 	lost: boolean;
 };
 
@@ -437,17 +619,19 @@ const tex2d = (gl: WebGL2RenderingContext) => {
 };
 
 const roleOf = (style: RoomStyle, name: string) =>
-	style.logo?.includes(name)
-		? ROLE_LOGO
-		: style.fleck?.includes(name)
-			? ROLE_FLECK
-			: style.strip?.includes(name)
-				? ROLE_STRIP
-				: style.pic?.includes(name)
-					? ROLE_PIC
-					: style.screen?.includes(name)
-						? ROLE_SCREEN
-						: 0;
+	style.floor?.material === name
+		? ROLE_FLOOR
+		: style.logo?.includes(name)
+			? ROLE_LOGO
+			: style.fleck?.includes(name)
+				? ROLE_FLECK
+				: style.strip?.includes(name)
+					? ROLE_STRIP
+					: style.pic?.includes(name)
+						? ROLE_PIC
+						: style.screen?.includes(name)
+							? ROLE_SCREEN
+							: 0;
 
 const start = (
 	gl: WebGL2RenderingContext,
@@ -458,7 +642,11 @@ const start = (
 	const prog = compile(
 		gl,
 		VERT,
-		fragOf(Math.max(1, room.materials.length), style.exposure ?? 0.35),
+		fragOf(
+			Math.max(1, room.materials.length),
+			style.exposure ?? 0.35,
+			!!style.floor,
+		),
 	);
 	if (!prog) {
 		return undefined;
@@ -512,6 +700,9 @@ const start = (
 		light,
 		logo: tex2d(gl),
 		pic: tex2d(gl),
+		court: tex2d(gl),
+		around: tex2d(gl),
+		...(style.floor ? { hall: style.floor.hall(room.anchors) } : {}),
 		lost: false,
 	};
 	gl.canvas.addEventListener?.("webglcontextlost", () => {
@@ -529,7 +720,7 @@ const stop = (gl: WebGL2RenderingContext, c: Card) => {
 	for (const b of c.bufs) {
 		gl.deleteBuffer(b);
 	}
-	for (const t of [c.light, c.logo, c.pic]) {
+	for (const t of [c.light, c.logo, c.pic, c.court, c.around]) {
 		gl.deleteTexture(t);
 	}
 };
@@ -614,6 +805,10 @@ const upload = (
 // THE ROOM ON THE CARD THE SCENE IS DRAWN ON (see gpu/scene.ts), first,
 // into the picture W x H, with how near each point of it is - so the men
 // drawn after go behind what is in front of them. False if it can't be yet.
+// (`part`, a room with a polished floor's - see scene.ts Venue.court: its
+// floor alone, first, the court's pictures on it and nothing kept of how
+// near it is - what is laid over it after, and what shows in it under it,
+// is all seen; then the rest of it, over that.)
 export const paintRoomOn = (
 	gl: WebGL2RenderingContext,
 	cam: Camera,
@@ -622,6 +817,7 @@ export const paintRoomOn = (
 	look: RoomLook,
 	W: number,
 	H: number,
+	part?: { floor: VenueFloor } | "rest",
 ): boolean => {
 	let c = cards.get(gl);
 	if (c === undefined || (c && (c.room !== data.room || c.style !== style))) {
@@ -643,19 +839,31 @@ export const paintRoomOn = (
 		return false;
 	}
 	const { room } = c;
+	const lights = look.lights ?? 1;
 	gl.viewport(0, 0, W, H);
-	gl.clearColor(0, 0, 0, 1);
-	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+	gl.depthMask(true);
+	if (part !== "rest") {
+		gl.clearColor(0, 0, 0, 1);
+		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+	}
 	gl.enable(gl.DEPTH_TEST);
 	gl.depthFunc(gl.LEQUAL);
-	gl.depthMask(true);
+	gl.depthMask(part === undefined || part === "rest");
 	gl.disable(gl.BLEND);
 	gl.disable(gl.CULL_FACE);
 	gl.useProgram(c.prog.p);
 	gl.uniformMatrix4fv(c.prog.u("uM"), false, bowlMatrix(cam));
 	gl.uniform1f(c.prog.u("uUnit"), room.unit);
 	gl.uniform1ui(c.prog.u("uHide"), (look.hide ?? 0) >>> 0);
-	gl.uniform1f(c.prog.u("uBaseMax"), room.baseMax);
+	gl.uniform1i(
+		c.prog.u("uPart"),
+		part === undefined ? 0 : part === "rest" ? 2 : 1,
+	);
+	gl.uniform1i(
+		c.prog.u("uFloor"),
+		style.floor ? room.materials.indexOf(style.floor.material) : -1,
+	);
+	gl.uniform1f(c.prog.u("uBaseMax"), room.baseMax * lights);
 	gl.uniform1f(c.prog.u("uCoveMax"), room.coveMax);
 	gl.uniform1f(c.prog.u("uHalf"), 0.5 / room.lmSize);
 	gl.uniform3fv(c.prog.u("uCove"), coveLight(look.cove));
@@ -672,7 +880,8 @@ export const paintRoomOn = (
 		const e = style.emit?.[name];
 		if (e) {
 			const [r, g, b] = linear(e[0]);
-			emit.set([r * e[1], g * e[1], b * e[1]], i * 3);
+			const k = e[1] * (style.lamps?.includes(name) ? lights : 1);
+			emit.set([r * k, g * k, b * k], i * 3);
 		}
 	});
 	gl.uniform4fv(c.prog.u("uMat"), mat);
@@ -697,6 +906,64 @@ export const paintRoomOn = (
 	}
 	gl.bindTexture(gl.TEXTURE_2D, c.pic);
 	gl.uniform1i(c.prog.u("uPic"), 3);
+	const floor = style.floor;
+	if (floor && c.hall && part !== undefined && part !== "rest") {
+		const { court, around, apron } = part.floor;
+		gl.activeTexture(gl.TEXTURE4);
+		if (court && c.courtOf !== court.canvas) {
+			c.courtOf = court.canvas;
+			upload(gl, c.court, court.canvas);
+		}
+		gl.bindTexture(gl.TEXTURE_2D, c.court);
+		gl.uniform1i(c.prog.u("uCourt"), 4);
+		gl.activeTexture(gl.TEXTURE5);
+		if (around && c.aroundOf !== around.canvas) {
+			c.aroundOf = around.canvas;
+			upload(gl, c.around, around.canvas);
+		}
+		gl.bindTexture(gl.TEXTURE_2D, c.around);
+		gl.uniform1i(c.prog.u("uAround"), 5);
+		gl.uniform4f(
+			c.prog.u("uCourtAt"),
+			court?.x ?? 0,
+			court?.y ?? 0,
+			court?.w ?? 0,
+			court?.h ?? 0,
+		);
+		const r = around?.rect;
+		gl.uniform4f(
+			c.prog.u("uAroundAt"),
+			r?.x0 ?? 0,
+			r?.y0 ?? 0,
+			r ? r.x1 - r.x0 : 0,
+			r ? r.y1 - r.y0 : 0,
+		);
+		gl.uniform3fv(c.prog.u("uApron"), linear(apron));
+		gl.uniform3f(c.prog.u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
+		const { box, lamps, pad, windows, posts } = c.hall;
+		gl.uniform3f(c.prog.u("uPosts"), ...posts);
+		gl.uniform4f(c.prog.u("uHall"), ...box);
+		gl.uniform4f(c.prog.u("uLampAt"), lamps.x, lamps.y, lamps.dx, lamps.dy);
+		gl.uniform4f(c.prog.u("uLampOf"), lamps.hx, lamps.hy, lamps.z, 0);
+		gl.uniform2f(c.prog.u("uLampN"), lamps.nx, lamps.ny);
+		gl.uniform3f(c.prog.u("uBands"), pad, windows[0], windows[1]);
+		// (What is on the walls and the roof: their own light and, as much
+		// again, the windows'.)
+		const lit = (name: string, light: number) =>
+			linear(look.colors[name] ?? style.albedo[name] ?? "#808080").map(
+				(v) => v * light * (0.5 + 0.5 * lights),
+			);
+		const glow = (name: string, k: number) => {
+			const e = style.emit?.[name];
+			return e ? linear(e[0]).map((v) => v * e[1] * k) : [0, 0, 0];
+		};
+		gl.uniform3fv(c.prog.u("uPadC"), lit(floor.pad, floor.wallLight));
+		gl.uniform3fv(c.prog.u("uWallC"), lit(floor.wall, floor.wallLight));
+		gl.uniform3fv(c.prog.u("uRoofC"), lit(floor.roof, floor.roofLight));
+		gl.uniform3fv(c.prog.u("uWinC"), glow(floor.window, 1));
+		gl.uniform3fv(c.prog.u("uLampC"), glow(floor.lamp, lights));
+		gl.uniform2f(c.prog.u("uGloss"), floor.gloss, floor.rough);
+	}
 	gl.bindVertexArray(c.vao);
 	gl.drawElements(
 		gl.TRIANGLES,
@@ -706,5 +973,6 @@ export const paintRoomOn = (
 	);
 	gl.bindVertexArray(null);
 	gl.activeTexture(gl.TEXTURE0);
+	gl.depthMask(true);
 	return true;
 };

@@ -15,6 +15,7 @@ export const TEST_SCENES = {
 	locker: "Locker room",
 	visitors: "Visitors' locker room",
 	shootaround: "Shootaround",
+	gym: "Practice gym",
 } as const;
 export type TestScene = keyof typeof TEST_SCENES;
 const isTest = (v: string | null): v is TestScene =>

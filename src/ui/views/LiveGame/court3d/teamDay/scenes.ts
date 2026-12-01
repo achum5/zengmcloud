@@ -15,6 +15,14 @@ const SCENE_OF: Partial<
 	lockerRoom: (day) =>
 		!day.game || day.game.homeTid === day.tid ? "locker" : "visitors",
 	shootaround: () => "shootaround",
+	// Its own gym: at practice, at camp; a few of them working out in the
+	// offseason and over the All-Star break; nobody, its season over (see
+	// gymScene.ts gymDayOf).
+	practice: () => "gym",
+	trainingCamp: () => "gym",
+	workouts: () => "gym",
+	allStarBreak: () => "gym",
+	seasonOver: () => "gym",
 };
 
 export const sceneOf = (day: TeamDay, mode: TeamDayMode): SceneId | undefined =>
