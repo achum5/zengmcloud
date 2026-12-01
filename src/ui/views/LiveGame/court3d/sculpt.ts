@@ -314,6 +314,15 @@ const CREST = { u: 0.64, size: 0.11, maxW: 1.15 };
 // and the tops of his shoulders.
 const tuckOf = (body: Body) => body.torso * 0.2 + body.H * 0.016;
 const shouldersOf = (body: Body) => body.torso + body.depth * 0.4;
+// His jersey's armholes (see Cut): on a man, fitted - his straps out over
+// the tops of his shoulders, the armholes down the fronts of them to under
+// his arms, his chest covered, his deltoids bare (see meshBody.ts, armOf).
+const armholesOf = (body: Body, real: boolean) => ({
+	strap: body.shoulderW * (real ? 0.69 : 0.62),
+	side: body.shoulderW * (real ? 1.14 : 1.32),
+	top: shouldersOf(body),
+	pit: body.torso - body.H * (real ? 0.085 : 0.075),
+});
 
 // How a uniform's picture wraps round his jersey and his shorts (see
 // kitArt.ts) - the shorts down to their hems, wherever his season's are.
@@ -812,6 +821,28 @@ const letterSheet = (
 	// name over it kept clear of it.
 	const numberU = T * (L.backNumber.u + fit.backUp);
 	const nameU = T * (L.name.u + fit.nameUp);
+	// How wide his name may be: as wide as it is set, but its ends clear of
+	// the trim round his armholes where the tops of its letters are (as high
+	// as it is set, the narrowest it comes down to) - out across his back to
+	// the armhole's edge, in from it the trim's width square to that edge
+	// and a little.
+	const hole = armholesOf(body, look.real === true);
+	const ea = hole.side - hole.strap;
+	const eb = hole.top - hole.pit;
+	const nameTops = nameU + (body.H * L.name.size * fit.nameSize * CAP) / 2;
+	const up = (Math.min(hole.top, Math.max(hole.pit, nameTops)) - hole.top) / eb;
+	const across = Math.sqrt(Math.max(0, 1 - up * up));
+	const edgeS = hole.side - ea * across;
+	// (Square to the edge, against straight across: by its slope there.)
+	const slope = Math.hypot(across / ea, up / eb) / Math.max(1e-6, across / ea);
+	const room =
+		edgeS - body.H * (TRIM * fit.trimWidth * Math.min(3, slope) + UNDER_TRIM);
+	const nameW = warmup
+		? aS * L.name.maxW
+		: Math.min(
+				aS * L.name.maxW,
+				2 * aS * Math.asin(Math.max(0, Math.min(1, room / aS))),
+			);
 	for (const x of [0, w]) {
 		const numberTop = text(
 			look.jerseyNumber,
@@ -830,7 +861,7 @@ const letterSheet = (
 			nameU,
 			body.H * L.name.size * fit.nameSize,
 			false,
-			aS * L.name.maxW,
+			nameW,
 			warmup ? kit.chest : kit.name,
 			fit.nameArch,
 			backTop,
@@ -2717,13 +2748,7 @@ export const build = (
 	const cut: Cut = {
 		waist: T * 0.2,
 		band: H * 0.016,
-		// (On a man, fitted: his straps out over the tops of his shoulders,
-		// the armholes down the fronts of them to under his arms - his chest
-		// covered, his deltoids bare. See meshBody.ts, armOf.)
-		strap: sw * (look.real ? 0.69 : 0.62),
-		side: sw * (look.real ? 1.14 : 1.32),
-		top: shouldersOf(body),
-		pit: T - H * (look.real ? 0.085 : 0.075),
+		...armholesOf(body, look.real === true),
 		// (Round a man's neck - the mesh's, see meshBody.ts - his collar sits
 		// at the foot of his neck, on the slope of his shoulders.)
 		neckIn: sw * (look.real ? 0.515 : 0.42),
