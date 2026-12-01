@@ -20,6 +20,7 @@ import {
 	FLOOR_EDGE,
 	paintStanchionAd,
 	paintStanchionPanel,
+	paintBanners,
 	paintRafters,
 	paintStands,
 	paintTable,
@@ -424,15 +425,16 @@ const lastNameOf = (name: string | undefined): string => {
 // memo's getter - for many renders after, so the first night's pictures,
 // before the crowd's faces were in, were kept all game beside the new ones:
 // about 37 MB more on a phone.)
-const usePainted = <P extends object, R, J, B>(
+const usePainted = <P extends object, R, N, J, B>(
 	paint: P,
 	rafters: R,
+	banners: N,
 	jumbotron: J,
 	bowl: B,
 ) =>
 	useMemo(
-		() => ({ ...paint, rafters, jumbotron, bowl }),
-		[paint, rafters, jumbotron, bowl],
+		() => ({ ...paint, rafters, banners, jumbotron, bowl }),
+		[paint, rafters, banners, jumbotron, bowl],
 	);
 
 // How many of the page's events the picture has staged: the rest still to
@@ -1058,6 +1060,22 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, bannerLogos],
 	);
+	// The same banners' faces, for the cloth ones built in Blender.
+	const banners = useMemo(
+		() =>
+			paintBanners(
+				{
+					abbrev: home?.abbrev,
+					name: home?.name,
+					region: home?.region,
+					colors: home?.colors,
+				},
+				boxScore?.arena,
+				bannerLogos,
+			),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[gid, bannerLogos],
+	);
 	// The board over center court, its screens painted as they come up -
 	// again once the logos are in.
 	const jumbotron = useMemo(
@@ -1154,7 +1172,7 @@ const Court3D = ({
 	);
 	// (The finals trophy is on the floor, at center court, on every court -
 	// see LiveCourt.)
-	const painted = usePainted(paint, rafters, jumbotron, bowl);
+	const painted = usePainted(paint, rafters, banners, jumbotron, bowl);
 	const paintRef = useRef(painted);
 	paintRef.current = painted;
 
@@ -2727,6 +2745,7 @@ const Court3D = ({
 					boards: pt.boards,
 					jumbotron: pt.jumbotron,
 					rafters: pt.rafters,
+					...(pt.banners ? { banners: pt.banners } : {}),
 					tableTop: pt.tableTop,
 					tableFront: pt.tableFront,
 					bench: [pt.bench0, pt.bench1],
