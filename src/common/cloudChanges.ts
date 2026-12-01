@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 839,
+		date: "2026-12-01",
+		text: "3D game: a ball handler with a defender up on him turns side-on to him, the ball on his far side and his eyes still on his man, instead of standing chest to chest. Pushing the ball up the floor, his other arm is carried bent by his hip instead of swung far back behind him.",
+	},
+	{
 		n: 838,
 		date: "2026-12-01",
 		text: "Gear: drag the player in the preview to turn him, and tap him to stop or start his turning. A new Feet view shows his shoes up close, and the Legs view keeps both shoes in the picture when he shoots or defends. Each player's page has a Gear button that opens Customize Player at his gear.",
