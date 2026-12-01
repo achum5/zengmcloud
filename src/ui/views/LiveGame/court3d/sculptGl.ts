@@ -997,6 +997,22 @@ float sculptAt(vec2 p, out vec3 c, out float near, out int gf) {
 		);
 		lift += e4 * e4 * (3.0 - 2.0 * e4) * ${f1(RICH.shine)};
 	}
+#ifdef REAL_HANDS
+	// (Lit as the building's lights light him, on the card - see gpu/look.ts:
+	// no line round them.)
+	if (uReal == 1) {
+		vec3 upC = vec3(uP[RT].z, uP[DN].z, uP[TW].z);
+		c = realLit(
+			ink * (1.0 + tone - groove * (cloth ? ${f1(RICH.groove[0])} : ${f1(RICH.groove[1])})),
+			sn,
+			vec3(0.0, 0.0, 1.0),
+			vec3(1.0, 0.0, 0.0),
+			normalize(upC),
+			cloth ? 1 : 0
+		) * dark;
+		return cover;
+	}
+#endif
 	c = cloth
 		? ink * ((0.79 + 0.21 * lit - ${f1(RICH.deep[0])} * deep) * dark)
 		// Skin in shadow warms.

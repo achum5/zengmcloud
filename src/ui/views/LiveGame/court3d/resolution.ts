@@ -238,3 +238,156 @@ export const fineNow = (
 	}
 	return fine;
 };
+
+// THE PICTURE ON THE GRAPHICS CARD: not pixel art blown up in blocks, but as
+// fine as the screen itself - each of the screen's pixels one of the
+// picture's, its edges smoothed by the card (see gpu/scene.ts antialias) -
+// where the card draws that many in time. Not, past this many pixels in
+// all, at first (a phone's whole screen at 3x, 1506 x 1131 laid on its
+// side, is 1.7 million): drawn a size coarser and laid on the page
+// smoothly, the edges still smooth, not blocks. A size coarser again when
+// the card is what keeps frames apart; back finer when it isn't, never
+// finer than a size it was too slow at.
+export const CARD_SCALES = [1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.35] as const;
+const CARD_BUDGET = 2.6e6;
+const CARD_BUDGET_TOUCH = 0.8e6;
+// (Frames further apart than this - ms, typically - and the page's own work
+// on each this much under that: the card, not the page, keeps them apart.
+// On time, this close.)
+const CARD_SLOW_MS = 19.5;
+const CARD_IDLE_MS = 4;
+const CARD_ON_TIME_MS = 17.6;
+
+export type CardRes = {
+	// Its size: of CARD_SCALES (-1: not yet picked, for this device - see
+	// cardTop); the finest it may be made (once too slow there, no finer).
+	level: number;
+	top: number;
+	// The screen pixels it is picked for (the picture made full size, or the
+	// phone turned: picked again).
+	px: number;
+	// This stretch so far, frame by frame: the time since the last frame,
+	// and the page's own work on it (ms).
+	stretch: { from: number; frame: number[]; work: number[] };
+	said: number[];
+	since: number;
+	changes: number;
+	// The size it was just made finer to (and when), till it holds there.
+	tried?: number;
+};
+
+export const makeCardRes = (now: number): CardRes => ({
+	level: -1,
+	top: 0,
+	px: 0,
+	stretch: { from: now, frame: [], work: [] },
+	said: [],
+	since: now,
+	changes: 0,
+});
+
+// The finest size for a picture of `px` screen pixels in all.
+export const cardTop = (px: number, touch: boolean): number => {
+	const budget = touch ? CARD_BUDGET_TOUCH : CARD_BUDGET;
+	const at = CARD_SCALES.findIndex((s) => px * s * s <= budget);
+	return at < 0 ? CARD_SCALES.length - 1 : at;
+};
+
+// A frame came `frameMs` after the last, the page's own work on it `workMs`
+// (all of it: worked out ahead and in the frame): true if the picture
+// should now change size.
+export const adjustCard = (
+	res: CardRes,
+	frameMs: number,
+	workMs: number,
+	now: number,
+): boolean => {
+	if (
+		res.level < 0 ||
+		now - res.since < SETTLE_MS ||
+		res.changes >= MAX_CHANGES
+	) {
+		res.stretch = { from: now, frame: [], work: [] };
+		return false;
+	}
+	const st = res.stretch;
+	st.frame.push(frameMs);
+	st.work.push(workMs);
+	if (now - st.from < STRETCH_MS) {
+		return false;
+	}
+	const frame = median(st.frame);
+	const work = median(st.work);
+	res.stretch = { from: now, frame: [], work: [] };
+	let verdict = 0;
+	if (
+		frame > CARD_SLOW_MS &&
+		work < frame - CARD_IDLE_MS &&
+		res.level < CARD_SCALES.length - 1
+	) {
+		verdict = 1;
+	} else if (frame < CARD_ON_TIME_MS && res.level > res.top) {
+		verdict = -1;
+	}
+	// (Made finer, and too slow at it: never that fine again. Holding it:
+	// fine.)
+	if (verdict !== 1 && frame < CARD_ON_TIME_MS) {
+		res.tried = undefined;
+	}
+	if (verdict === 1 && res.tried === res.level) {
+		res.top = res.level + 1;
+		res.tried = undefined;
+		verdict = 2;
+	}
+	res.said.push(Math.sign(verdict));
+	const last = res.said.slice(-AGREE);
+	if (
+		verdict === 0 ||
+		(verdict !== 2 && (last.length < AGREE || last.some((v) => v !== verdict)))
+	) {
+		return false;
+	}
+	const step = Math.sign(verdict);
+	res.level += step;
+	res.tried = step < 0 ? res.level : undefined;
+	res.since = now;
+	res.changes += 1;
+	res.said = [];
+	return true;
+};
+
+// THE CARD'S CANVAS, SIZED TO ITS PICTURE: `res`'s size of the screen's
+// pixels, laid over the whole box (`size`, CSS px) and smoothed to it -
+// as `sizeCanvas` has it otherwise: `art` the screen's pixels to each of
+// its own (a fraction, now).
+export const sizeCard = (
+	canvas: HTMLCanvasElement,
+	size: { w: number; h: number },
+	res: CardRes,
+	laid: { w: number; h: number },
+	touch: boolean,
+): { art: number; dpr: number; fw: number; fh: number } => {
+	const dpr = Math.min(3, window.devicePixelRatio || 1);
+	const px = size.w * dpr * size.h * dpr;
+	if (res.level < 0 || Math.abs(px - res.px) > res.px * 0.1) {
+		res.px = px;
+		res.level = cardTop(px, touch);
+		res.top = 0;
+		res.tried = undefined;
+		res.said = [];
+	}
+	const scale = CARD_SCALES[res.level]!;
+	const fw = Math.max(1, Math.round(size.w * dpr * scale));
+	const fh = Math.max(1, Math.round(size.h * dpr * scale));
+	if (canvas.width !== fw || canvas.height !== fh) {
+		canvas.width = fw;
+		canvas.height = fh;
+	}
+	if (size.w !== laid.w || size.h !== laid.h) {
+		laid.w = size.w;
+		laid.h = size.h;
+		canvas.style.width = `${size.w}px`;
+		canvas.style.height = `${size.h}px`;
+	}
+	return { art: 1 / scale, dpr, fw, fh };
+};

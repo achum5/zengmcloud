@@ -67,9 +67,13 @@ export const PictureBox = ({
 export const PictureCanvas = ({
 	canvasRef,
 	label,
+	smooth,
 }: {
 	canvasRef: RefObject<HTMLCanvasElement | null>;
 	label: string;
+	// (Drawn as fine as the screen, or near it, by the graphics card - laid
+	// on smoothly, not in blocks: see resolution.ts sizeCard.)
+	smooth?: boolean;
 }) => (
 	<canvas
 		ref={canvasRef}
@@ -80,7 +84,7 @@ export const PictureCanvas = ({
 			inset: 0,
 			width: "100%",
 			height: "100%",
-			imageRendering: "pixelated",
+			imageRendering: smooth ? "auto" : "pixelated",
 		}}
 	/>
 );

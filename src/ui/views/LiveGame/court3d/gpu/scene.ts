@@ -56,6 +56,7 @@ import {
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
 import { propsDraw, propsReady } from "./props.ts";
+import { LOOK } from "./look.ts";
 import {
 	drawAllHands,
 	drawCast,
@@ -102,6 +103,22 @@ void main() {
 	o = uPicOn > 0.5 ? texture(uPic, vUv) : uColor;
 }`;
 
+// The men's shadows, drawn small (see softOf), laid over the floor soft -
+// each pixel of them the mean of four round it, a little apart - not in
+// the steps of their small pixels, sharp as the rest of the picture now is.
+const SOFT_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uPic;
+out vec4 o;
+void main() {
+	vec2 t = 0.75 / vec2(textureSize(uPic, 0));
+	o = 0.25 * (
+		texture(uPic, vUv + vec2(t.x, t.y)) + texture(uPic, vUv + vec2(-t.x, t.y)) +
+		texture(uPic, vUv + vec2(t.x, -t.y)) + texture(uPic, vUv - t)
+	);
+}`;
+
 // A head: today's, drawn on a sheet of them (see heads), stood up where his
 // head is - its front as near the camera as the front of his head, round
 // to its edge (so his own arm up in front of his face is in front of it).
@@ -135,13 +152,15 @@ uniform vec3 uC;
 uniform vec2 uZ;
 // The light where he is (see men.ts menTint).
 uniform vec3 uTint;
+// The dark rim round him, or none (see look.ts).
+uniform float uRim;
 out vec4 o;
 const float SOLID = ${SOLID / 255};
 const vec3 RIM = vec3(${OUTLINE.map((c) => (c / 255).toFixed(4)).join(", ")});
 void main() {
 	o = texture(uPic, vUv);
 	vec2 d = (vPx - uC.xy) / uC.z;
-	if (o.a < SOLID) {
+	if (uRim > 0.5 && o.a < SOLID) {
 		// The dark rim round him (see sprite.ts rim): a pixel wide, under the
 		// edge's own soft pixels - as far back as the back of his head, so his
 		// own neck in front of it is not rimmed.
@@ -189,6 +208,7 @@ const MEN_MAX = MEN_ROWS;
 type Scene = {
 	gl: WebGL2RenderingContext;
 	flat: Prog;
+	soften: Prog;
 	flatVao: WebGLVertexArrayObject;
 	flatBuf: WebGLBuffer;
 	court: WebGLTexture;
@@ -264,6 +284,23 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 	if (!flat || !head) {
 		return undefined;
 	}
+	// (Its inputs where the flat one's are, so the same vertex array serves.)
+	const at: string[] = [];
+	for (const name of ["aPos", "aUv"]) {
+		const loc = gl.getAttribLocation(flat.p, name);
+		if (loc >= 0) {
+			at[loc] = name;
+		}
+	}
+	const soften = compile(
+		gl,
+		FLAT_VERT,
+		SOFT_FRAG,
+		Array.from(at, (name, i) => name ?? `unused${i}`),
+	);
+	if (!soften) {
+		return undefined;
+	}
 	const flatVao = gl.createVertexArray();
 	gl.bindVertexArray(flatVao);
 	const flatBuf = gl.createBuffer();
@@ -295,6 +332,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 	const sc: Scene = {
 		gl,
 		flat,
+		soften,
 		flatVao,
 		flatBuf,
 		court,
@@ -923,12 +961,15 @@ export const prepGpu = (
 				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 				gl.viewport(0, 0, W, H);
 				gl.depthFunc(gl.ALWAYS);
-				gl.useProgram(sc.flat.p);
-				gl.uniformMatrix4fv(sc.flat.u("uM"), false, WHOLE);
+				gl.useProgram(sc.soften.p);
+				gl.uniformMatrix4fv(sc.soften.u("uM"), false, WHOLE);
+				gl.uniform1i(sc.soften.u("uPic"), 0);
 				gl.bindVertexArray(sc.flatVao);
 				gl.activeTexture(gl.TEXTURE0);
 				gl.bindTexture(gl.TEXTURE_2D, soft.tex);
-				flatQuad(sc, -1, -1, 1, 1);
+				gl.bindBuffer(gl.ARRAY_BUFFER, sc.flatBuf);
+				gl.bufferSubData(gl.ARRAY_BUFFER, 0, WHOLE_QUAD);
+				gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 				gl.depthFunc(gl.LEQUAL);
 				menUnknown(g, false);
 			}
@@ -939,7 +980,7 @@ export const prepGpu = (
 			// Each man's dark edge round him, then him.
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(EDGE_CULL);
-			if (cut !== "edges") {
+			if (cut !== "edges" && LOOK.edge) {
 				drawEdges(gl, g, batches, W, H);
 			}
 			gl.cullFace(BODY_CULL);
@@ -1070,6 +1111,10 @@ const softOf = (sc: Scene, W: number, H: number): Soft | undefined => {
 	}
 	return s.ok ? s : undefined;
 };
+// (Corner to corner of it, and of the picture drawn: see flatQuad.)
+const WHOLE_QUAD = new Float32Array([
+	-1, -1, 0, 0, 0, 1, -1, 0, 1, 0, 1, 1, 0, 1, 1, -1, 1, 0, 0, 1,
+]);
 // (The whole picture, corner to corner.)
 const WHOLE = new Float32Array([
 	1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
@@ -1368,8 +1413,12 @@ const HEAD_REDRAWS = 8;
 // ms.)
 const HEAD_MS = 2.5;
 const HEAD_FAR_MS = 5;
-// (The biggest a head of theirs is drawn - its radius, px - see headsPut.)
+// (The biggest a head of theirs is drawn - its radius, px - see headsPut.
+// Anybody's: in close, on a picture as fine as the screen, a head as big
+// as a quarter of it drawn by the page - stretched to his size instead,
+// soft as a close-up's would be.)
 const HEAD_R_EXTRA = 36;
+const HEAD_R_MOST = 64;
 const HEAD_COST = 0.5;
 const HEAD_FAR = 8;
 const HEAD_OLD = 5;
@@ -1523,7 +1572,8 @@ const headsPut = (
 		// somebody else, the people behind him - drawn no bigger than so
 		// much, and stretched to his size on the card: soft, as they would
 		// be out of focus, and a fraction of the drawing.)
-		const scale = extras.has(c.man) && r > HEAD_R_EXTRA ? HEAD_R_EXTRA / r : 1;
+		const rMost = extras.has(c.man) ? HEAD_R_EXTRA : HEAD_R_MOST;
+		const scale = r > rMost ? rMost / r : 1;
 		const rs = r * scale;
 		const x0 = Math.floor(x - rs * 1.9) - 2;
 		const y0 = Math.floor(y - rs * 2) - 2;
@@ -1628,6 +1678,7 @@ const headsDraw = (
 	gl.uniform2f(head.u("uSize"), W, H);
 	const tint = f.venue?.tint ?? WHITE;
 	gl.uniform3f(head.u("uTint"), tint[0], tint[1], tint[2]);
+	gl.uniform1f(head.u("uRim"), LOOK.edge ? 1 : 0);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthMask(false);

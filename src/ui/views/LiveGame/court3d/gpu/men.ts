@@ -16,11 +16,29 @@ import {
 	meshRaised,
 	meshTrunkOf,
 	meshTurns,
+	SHOE_PART,
 } from "../meshBody.ts";
-import { MESH_PAINT, meshFaceOf, meshPaintOf } from "../meshGl.ts";
+import {
+	MESH_PAINT,
+	meshFaceOf,
+	meshPaintOf,
+	REAL_CLOTH,
+	REAL_FOAM,
+	REAL_LEATHER,
+	REAL_LIT,
+	REAL_SKIN,
+} from "../meshGl.ts";
+import { LOOK } from "./look.ts";
 import type { Body } from "../poses.ts";
 import type { ShoeArt } from "../shoeArt.ts";
-import { build, type Built, hemOf, MESH_KEEPS, meshRig } from "../sculpt.ts";
+import {
+	build,
+	type Built,
+	hemOf,
+	MESH_KEEPS,
+	MESH_LAYERED,
+	meshRig,
+} from "../sculpt.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import {
 	MASS_TABLE,
@@ -263,7 +281,7 @@ void main() {
 	oCol = vec4(0.0, 0.0, 0.0, vMan.y);
 }`;
 // Him, and his reflection.
-const FRAG = `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}
+const FRAG = `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
 in vec3 vP;
 in vec3 vT;
 in vec3 vN;
@@ -281,6 +299,8 @@ uniform float uShine;
 uniform int uPlain;
 // The light where he is, over the court's (see menTint): white, on it.
 uniform vec3 uTint;
+// Lit as the building's lights light him (see look.ts, meshGl.ts realLit).
+uniform int uReal;
 out vec4 oCol;
 void main() {
 	// (Upside down under him, his feet plain in it, his head hardly: in
@@ -299,7 +319,22 @@ void main() {
 		return;
 	}
 	meshPaint(vKind, vP, vT, vArm, vFace);
-	vec3 col = meshLit(normalize(vN) * uSee);
+	vec3 col;
+	if (uReal == 1) {
+		// (What it is: his shoe's upper leather, its sole foam.)
+		int mat = cloth ? ${REAL_CLOTH} : ${REAL_SKIN};
+		if (!${MESH_LAYERED} && SHELL[vKind] == 3) {
+			int sp = int(vFace.x + 0.5);
+			mat = sp == ${SHOE_PART.sole}
+				? ${REAL_FOAM}
+				: sp == ${SHOE_PART.lining} || sp == ${SHOE_PART.lace}
+					? ${REAL_CLOTH}
+					: ${REAL_LEATHER};
+		}
+		col = realLit(ink * (1.0 + tone), vN, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat);
+	} else {
+		col = meshLit(normalize(vN) * uSee);
+	}
 	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
 }`;
 
@@ -320,7 +355,9 @@ void main() {
 	vec2 px = mix(uBox.xy, uBox.zw, C[gl_VertexID]) + uShift;
 	gl_Position = vec4(px.x / uSize.x * 2.0 - 1.0, 1.0 - px.y / uSize.y * 2.0, 0.0, 1.0);
 }`;
-const HANDS_FRAG = `${PAINT_HEAD}
+const HANDS_FRAG = `${PAINT_HEAD}#define REAL_HANDS 1
+// Lit as the building's lights light him (see look.ts, meshGl.ts realLit).
+uniform int uReal;
 // The picture's size; how far from the camera a depth of 1 is, and a depth
 // of 0 (see bowlMatrix).
 uniform vec2 uSize;
@@ -329,7 +366,7 @@ uniform highp sampler2DArray uMA;
 uniform int uMRow;
 uniform vec3 uTint;
 out vec4 oCol;
-${PAINT_COMMON}${SCULPT_AT}
+${PAINT_COMMON}${REAL_LIT}${SCULPT_AT}
 void main() {
 	vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) - uShift;
 	vec3 c;
@@ -1515,6 +1552,7 @@ export const menPaint = (
 	gl.useProgram(g.prog.p);
 	gl.uniform1i(u("uMode"), mode);
 	gl.uniform1i(u("uPlain"), plain ? 1 : 0);
+	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1f(u("uShine"), shine);
 	bind(gl, g, UNITS.uM, g.blank, g.blank);
@@ -1563,6 +1601,7 @@ export const drawAllHands = (
 	const { u } = g.hands;
 	gl.useProgram(g.hands.p);
 	gl.uniform2f(u("uSize"), W, H);
+	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
 	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
 	g.active = TABLES_UNIT;
 	gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
