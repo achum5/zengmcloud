@@ -26,6 +26,7 @@
 // there for when they are wanted again: in that test, none of the last
 // eight saved any of it.)
 
+import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
 
 // What is left out (or cut down) of the picture, each way.
@@ -48,7 +49,8 @@ export type BenchCut =
 	| "hands"
 	| "heads"
 	| "bodies"
-	| "rows";
+	| "rows"
+	| "hair";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -76,6 +78,13 @@ export const BENCH_STEPS: readonly BenchStep[] = [
 	AS_IS,
 	{ name: "men's shade off", free: true, ahead: true, cut: "shade" },
 	AS_IS,
+	// (Their hair, once it is on: see hair3d.ts.)
+	...(HAIR3D.on
+		? [
+				{ name: "no hair", free: true, ahead: true, cut: "hair" } as const,
+				AS_IS,
+			]
+		: []),
 ];
 // (Each way so long, ms, the first of it let go by.)
 const STEP_MS = 3500;

@@ -1529,7 +1529,7 @@ export const prepGpu = (
 						);
 						// Their hair, for those whose heads were built bald for
 						// it (see hair3d.ts).
-						if (HAIR3D.on) {
+						if (HAIR3D.on && cut !== "hair") {
 							sc.hair ??= hairOnto(gl);
 							hairDraw(
 								gl,

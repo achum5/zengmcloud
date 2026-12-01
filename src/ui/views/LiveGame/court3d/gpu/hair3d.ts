@@ -44,9 +44,11 @@ uniform vec3 uMid;
 uniform mat3 uTurn;
 // (Across: widened and turned as his drawing is - see hair3d.ts fitHair.)
 uniform float uSx;
-// How far out its last layer is (faces.js units), how many layers.
+// How far out its last layer is (faces.js units), how many layers, and
+// which layer the first drawn of these is.
 uniform float uLen;
 uniform int uLayers;
+uniform int uFirst;
 uniform vec3 uKind;
 out vec2 vUv;
 out vec3 vN;
@@ -60,7 +62,7 @@ out float vH;
 void main() {
 	float cover = aNC.w * 0.5 + 0.5;
 	vec3 nl = normalize(aNC.xyz * vec3(1.0 / uSx, 1.0, 1.0));
-	float h = uLayers > 1 ? float(gl_InstanceID) / float(uLayers - 1) : 0.0;
+	float h = uLayers > 1 ? float(gl_InstanceID + uFirst) / float(uLayers - 1) : 0.0;
 	// (Faded to stubble, it stands off his skin only as far as stubble.)
 	vec3 q = aPos + nl * (h * uLen * mix(0.25, 1.0, cover));
 	vec3 p = uMid + uTurn * q;
@@ -120,9 +122,13 @@ uniform int uReal;
 out vec4 oCol;
 ${REAL_LIT}
 void main() {
+	// (Nothing of it drawn where nothing of it is seen - left as it was,
+	// never thrown out: a phone's card checks what is hidden only for what
+	// is never thrown out.)
 	float seen = clamp(vSeen, 0.0, 1.0);
 	if (seen < 0.03) {
-		discard;
+		oCol = vec4(0.0);
+		return;
 	}
 	float cover = clamp(vCover, 0.0, 1.0);
 	// Its strands (or coils) at this layer: those that reach out so far.
@@ -155,7 +161,8 @@ void main() {
 		float reach = vH * mix(0.95, 1.0 - uKind.z * 0.5, vH);
 		a = smoothstep(reach - 0.1, reach + 0.04, strand);
 		if (a < 0.02) {
-			discard;
+			oCol = vec4(0.0);
+			return;
 		}
 	}
 	vec4 t = texture(uPic, vUv);
@@ -323,8 +330,9 @@ const KEPT = 600;
 const FITS_A_FRAME = 2;
 const UNIT = 0;
 const NOISE_UNIT = 1;
-// So many layers of it, near to far (see headLod).
-const LAYERS = [10, 6, 3];
+// So many layers of it, near to far (see headLod): far off, one is all
+// that shows.
+const LAYERS = [10, 5, 1];
 
 // The noise its strands are cut from: each point of it its own (tiled; a
 // little of the next in between, and blurred to grey far off, so far-off
@@ -706,14 +714,24 @@ export const hairDraw = (
 			const [wx, wy, wz] = fz.whorl;
 			gl.uniform3f(u("uWhorl"), flip ? -wx : wx, wy, wz);
 			gl.uniform3f(u("uMid0"), HAIR_MID[0], HAIR_MID[1], HAIR_MID[2]);
-			// (Near to far, each layer over the last.)
-			gl.drawElementsInstanced(
-				gl.TRIANGLES,
-				style.lods[lod]!.count,
-				gl.UNSIGNED_SHORT,
-				0,
-				layers,
-			);
+			// (Near to far, each layer over the last: the first, on him, as
+			// deep as he is; those over it see-through, hiding nothing drawn
+			// after them.)
+			const count = style.lods[lod]!.count;
+			gl.uniform1i(u("uFirst"), 0);
+			gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+			if (layers > 1) {
+				gl.depthMask(false);
+				gl.uniform1i(u("uFirst"), 1);
+				gl.drawElementsInstanced(
+					gl.TRIANGLES,
+					count,
+					gl.UNSIGNED_SHORT,
+					0,
+					layers - 1,
+				);
+				gl.depthMask(true);
+			}
 		}
 		// His headband, once all his hair is on (made over it as it is).
 		const kind = bandOf(face);
