@@ -29,12 +29,13 @@ const loaded = new Map<string, ShoeArt | null>();
 const loading = new Set<string>();
 const listeners = new Set<() => void>();
 
-// How high the 3D shoes stand at the top of their collar, of his height -
-// and how high their top is from heel (first) to toe (last), of that.
-// (Measured off the body's shoes: see meshBody.ts.)
-export const SHOE_TOP = 0.069;
+// How high the 3D shoes stand at their highest (the top eyelets), of his
+// height - and how high their top is from heel (first) to toe (last), of
+// that: the collar, the lace line, the toe box. (As tools/court3d-body/
+// shoe.py prints them.)
+export const SHOE_TOP = 0.0697;
 const SHOE_PROFILE = [
-	0.91, 0.96, 1, 0.91, 0.88, 0.81, 0.74, 0.71, 0.67, 0.62, 0.59,
+	0.947, 0.961, 0.961, 0.961, 0.961, 1, 0.858, 0.725, 0.636, 0.546, 0.376,
 ];
 const profileAt = (u: number) => {
 	const x = Math.min(1, Math.max(0, u)) * (SHOE_PROFILE.length - 1);

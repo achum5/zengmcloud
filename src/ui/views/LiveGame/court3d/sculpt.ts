@@ -41,6 +41,8 @@ import {
 	poseBones,
 	type Posed,
 	restJoint,
+	SHOE_ALONG,
+	SHOE_PART,
 } from "./meshBody.ts";
 import {
 	bodyOf,
@@ -105,8 +107,9 @@ export const hemOf = (look: Look) =>
 export const MESH_LIFT = MESH_SHELLS.map((sh) =>
 	MESH_LAYERED && (sh === "shorts" || sh === "shortsTop") ? 0.06 : 0,
 );
+// (And his shoes: which part of them each point is on - see SHOE_PARTS.)
 export const MESH_FACED = MESH_KINDS.map(
-	(name) => name === "head" || name === "neck",
+	(name) => name === "head" || name === "neck" || name.startsWith("shoe"),
 );
 
 // A pinstripe (feet): how far apart, how wide - and the fewest sprite
@@ -3415,8 +3418,8 @@ export const meshRig = (
 			kind: SHOE,
 			group: G_SHOE + side,
 			side,
-			A: lerpV(ankle, toe, -0.32),
-			B: lerpV(ankle, toe, 1.02),
+			A: lerpV(ankle, toe, SHOE_ALONG[0]),
+			B: lerpV(ankle, toe, SHOE_ALONG[1]),
 		} as unknown as Mass;
 	});
 	const feet = [boneIndex("footR"), boneIndex("footL")];
@@ -3706,6 +3709,73 @@ export const sculpt = (
 		ink.b = c[2];
 	};
 
+	// Which part of his shoe a point of the mesh's shoe is on, and on its
+	// sole how far above the outsole's top edge (see sculptGl.ts shoePart):
+	// -1, a shoe of masses.
+	let shoePart = -1;
+	let shoeTread = 0;
+	// The mesh's shoe, part by part (as sculptGl.ts paints it): its upper
+	// (the stripe down its side), the midsole and the outsole under it, the
+	// lining dark inside its collar, its laces and its pull tab - a real
+	// shoe's picture over all but the lining. `fc` the shoe at rest, t along
+	// it; the point (at rest).
+	const shoeOfMesh = (
+		fc: Mass,
+		t: number,
+		Pf: number,
+		Ps: number,
+		Pu: number,
+	) => {
+		let c = pal.shoe;
+		let v = Pu / (body.H * SHOE_TOP);
+		if (shoePart === SHOE_PART.sole) {
+			c = shoeTread < 0 ? pal.tread : pal.sole;
+		} else if (shoePart === SHOE_PART.lining) {
+			c = [
+				pal.shoe[0] + (24 - pal.shoe[0]) * 0.45,
+				pal.shoe[1] + (24 - pal.shoe[1]) * 0.45,
+				pal.shoe[2] + (24 - pal.shoe[2]) * 0.45,
+			];
+		} else if (shoePart === SHOE_PART.lace) {
+			c = pal.laces;
+			// (A real shoe's laces as its picture has them, just under its top.)
+			v -= 0.07;
+		} else if (shoePart === SHOE_PART.tab) {
+			c = pal.accent;
+		} else if (shoePart === SHOE_PART.upper) {
+			const lf = fc.B.f - fc.A.f;
+			const ls = fc.B.s - fc.A.s;
+			const lu = fc.B.u - fc.A.u;
+			const ll = len3(lf, ls, lu);
+			const of = Pf - fc.A.f - lf * t;
+			const os = Ps - fc.A.s - ls * t;
+			const ou = Pu - fc.A.u - lu * t;
+			const ol = len3(of, os, ou);
+			if (ll > 0 && ol > 0) {
+				const up = ou / ol;
+				const out = Math.abs(of * ls - os * lf) / (ll * ol);
+				const mid = 0.42 - (0.5 * (t - 0.15)) / 0.7;
+				const wide = 0.28 * (1 - Math.abs(t - 0.5) * 1.6);
+				if (out > 0.5 && t > 0.15 && t < 0.85 && Math.abs(up - mid) < wide) {
+					c = pal.accent;
+				}
+			}
+		}
+		if (pal.shoeArt && shoePart !== SHOE_PART.lining) {
+			const a = shoeArtAt(pal.shoeArt, Math.min(1, Math.max(0, t)), v, shoePx);
+			if (a[3] > 0) {
+				c = [
+					c[0] + (a[0] - c[0]) * a[3],
+					c[1] + (a[1] - c[1]) * a[3],
+					c[2] + (a[2] - c[2]) * a[3],
+				];
+			}
+		}
+		ink.cloth = true;
+		ink.r = c[0];
+		ink.g = c[1];
+		ink.b = c[2];
+	};
 	// What he wears at a point of him (see shade): the mass `fc`, t along it;
 	// the surface's way there (nx, ny toward the camera's right and down, nz
 	// toward it) and the mass's radius there (sprite pixels); the point (feet,
@@ -3859,6 +3929,10 @@ export const sculpt = (
 				break;
 			}
 			case SHOE: {
+				if (shoePart >= 0) {
+					shoeOfMesh(fc, t, Pf, Ps, Pu);
+					break;
+				}
 				let c = Pu < cut.sole ? pal.sole : pal.shoe;
 				if (Pu < cut.sole * 0.35) {
 					c = pal.tread;
@@ -4252,6 +4326,8 @@ export const sculpt = (
 						const { m, p } = shoeAt(k, Pf, Ps, Pu);
 						ink.cloth = false;
 						ink.gloss = 0;
+						shoePart = Math.round(faceAt[0]!);
+						shoeTread = faceAt[2]!;
 						paint(
 							m,
 							Math.min(1, Math.max(0, along)),
@@ -4263,6 +4339,7 @@ export const sculpt = (
 							p.s,
 							p.u,
 						);
+						shoePart = -1;
 						return m.group;
 					}
 					let fc = massAt(k, Pf, Ps, Pu, arm);

@@ -319,6 +319,9 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 			+ uFoot[o + 7].xyz * dot(d, uFoot[o + 3].xyz);
 		mi = ${SHOES_AT} + SIDE[k];
 		along = raw(mi, P);
+		// (Which part of it: see meshBody.ts SHOE_PARTS.)
+		shoePart = int(face.x + 0.5);
+		shoeTread = face.z;
 	} else {
 		mi = massAt(k, P, arm);
 		// (His kit on his torso painted where it is on his torso.)
@@ -339,6 +342,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		mB(mi),
 		0.0
 	);
+	shoePart = -1;
 	if (uHair.w > 0.5 && (k == ${HEAD_K} || k == ${NECK_K})) {
 		faceOn(face);
 	}

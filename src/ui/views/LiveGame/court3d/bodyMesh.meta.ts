@@ -1,8 +1,9 @@
 // THE PLAYERS' BODY, BAKED by tools/court3d-body/bake.py - the court's own
 // Classic player built in Blender (classic.py) and rigged there
-// (weights.py). Do not edit: bake it again.
+// (weights.py), his shoes put on by shoes.py (shoe.py). Do not edit: bake
+// it again.
 export const BODY_META = {
-	points: 3002,
+	points: 4042,
 	bones: [
 		"pelvis",
 		"spine1",

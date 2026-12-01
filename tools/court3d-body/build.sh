@@ -1,6 +1,7 @@
 #!/bin/sh
 # The players' body, built in Blender from the court's Classic player and
-# baked for the court (see classic.py, weights.py, bake.py):
+# baked for the court, his shoes modeled and put on it (see classic.py,
+# weights.py, bake.py, shoe.py, shoes.py):
 #
 #   sh tools/court3d-body/build.sh [work_dir]
 set -e
@@ -13,3 +14,5 @@ COURT3D_BODY_OUT="$WORK/masses.json" npx vitest run --project basketball src/ui/
 blender -b --factory-startup --python "$HERE/classic.py" -- "$WORK/masses.json" "$WORK/out" "${FACES:-6000}"
 blender -b --factory-startup --python "$HERE/weights.py" -- "$WORK/masses.json" "$WORK/out/classic.blend" "$WORK/out/weights.npz"
 python3 "$HERE/bake.py" "$WORK/masses.json" "$WORK/out" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
+python3 "$HERE/shoe.py" "$WORK/out" mid
+python3 "$HERE/shoes.py" "$WORK/out/shoe-mid.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts

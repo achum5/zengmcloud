@@ -19,7 +19,7 @@ import {
 	type ArtWrap,
 	type KitArt,
 } from "./kitArt.ts";
-import { MESH_KINDS, MESH_SS, meshReady } from "./meshBody.ts";
+import { MESH_KINDS, MESH_SS, meshReady, SHOE_PART } from "./meshBody.ts";
 import {
 	MESH_COL_UNIT,
 	MESH_LAY,
@@ -441,6 +441,11 @@ vec3 ink;
 bool cloth;
 // (So much lighter or darker there: see sculpt.ts CLOTH.)
 float tone;
+// Which part of his shoe a point of the mesh's shoe is on (meshBody.ts
+// SHOE_PARTS) - and on its sole, how far above the outsole's top edge: -1,
+// a shoe of masses, painted round its axis.
+int shoePart = -1;
+float shoeTread = 0.0;
 
 // The jersey, shirt or jacket at a point on his torso.
 void torsoAt(float U_, float S, float F) {
@@ -721,6 +726,43 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				tone = -${f1(CLOTH.joint)} * (1.0 - into / ${f1(CLOTH.jointSpan)});
 			}
 		}
+		ink = c;
+	} else if (kind == ${SHOE} && shoePart >= 0) {
+		// The mesh's shoe, part by part: its upper (the stripe down its
+		// side), the midsole and the outsole under it, the lining dark
+		// inside its collar, its laces and its pull tab.
+		vec3 c = uP[C_SHOE].rgb;
+		float v = P.z / max(uP[SHOE_ART].x, 1e-6);
+		if (shoePart == ${SHOE_PART.sole}) {
+			c = shoeTread < 0.0 ? uP[C_TREAD].rgb : uP[C_SOLE].rgb;
+		} else if (shoePart == ${SHOE_PART.lining}) {
+			c = mix(uP[C_SHOE].rgb, vec3(24.0), 0.45);
+		} else if (shoePart == ${SHOE_PART.lace}) {
+			c = uP[C_LACES].rgb;
+			// (A real shoe's laces as its picture has them, just under its top.)
+			v -= 0.07;
+		} else if (shoePart == ${SHOE_PART.tab}) {
+			c = uP[C_ACCENT].rgb;
+		} else if (shoePart == ${SHOE_PART.upper}) {
+			vec3 l = B - A;
+			float ll = length(l);
+			vec3 o = P - A - l * t;
+			float ol = length(o);
+			if (ll > 0.0 && ol > 0.0) {
+				float up = o.z / ol;
+				float outS = abs(o.x * l.y - o.y * l.x) / (ll * ol);
+				float mid = 0.42 - (0.5 * (t - 0.15)) / 0.7;
+				float wide = 0.28 * (1.0 - abs(t - 0.5) * 1.6);
+				if (outS > 0.5 && t > 0.15 && t < 0.85 && abs(up - mid) < wide) {
+					c = uP[C_ACCENT].rgb;
+				}
+			}
+		}
+		if (uP[SHOE_ART].x > 0.0 && shoePart != ${SHOE_PART.lining}) {
+			vec4 a = shoeArtColor(clamp(t, 0.0, 1.0), v);
+			c += (a.rgb - c) * a.a;
+		}
+		cloth = true;
 		ink = c;
 	} else if (kind == ${SHOE}) {
 		float sole = uP[CUT2].w;

@@ -516,11 +516,12 @@ const tex = (
 	return t;
 };
 
-// HOW COARSE A BODY HE IS DRAWN WITH: the whole body's faces, half of
-// them, a quarter, an eighth (see lod.ts) - by how tall he is on the
-// picture, so many pixels for each step. His reflection and his shadows a
-// step coarser than him (faint, soft, a third the size: see scene.ts).
-const COARSER = [1 / 2, 1 / 4, 1 / 8];
+// HOW COARSE A BODY HE IS DRAWN WITH: the whole body's faces (his shoes'
+// laces and all, for him up close), then 3000 of them, 1500, 750 (see
+// lod.ts) - by how tall he is on the picture, so many pixels for each step.
+// His reflection and his shadows a step coarser than him (faint, soft, a
+// third the size: see scene.ts).
+const COARSER = [3000, 1500, 750];
 const LOD_TALL = [200, 120, 65];
 // (Held till he is a tenth past a step, so as not to flick between two.)
 const LOD_HOLD = 1.1;
@@ -579,7 +580,7 @@ const coarserOf = (m: Mesh, rest: Float32Array) => {
 		m.tris,
 		m.kind,
 		unlike,
-		COARSER.map((f) => Math.round(T * f)),
+		COARSER.map((f) => Math.min(T, f)),
 	);
 	coarser.set(m, made);
 	return made;

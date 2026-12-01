@@ -125,6 +125,25 @@ const meshOf = (): Mesh => {
 export const meshData = (): Mesh | undefined => mesh;
 export const MESH_KINDS: readonly string[] = BODY_META.kinds;
 export type MeshKind = (typeof BODY_META.kinds)[number];
+// The parts of his shoes (tools/court3d-body/shoe.py): each point of a shoe
+// says which it is on, where a point of his head says where on his face it
+// is (Mesh.face: the part, x 8) - and on the sole, how far above the
+// outsole's top edge it is (x 1000: below 0, the outsole).
+export const SHOE_PARTS = [
+	"upper",
+	"sole",
+	"lining",
+	"tongue",
+	"lace",
+	"tab",
+] as const;
+export const SHOE_PART = Object.fromEntries(
+	SHOE_PARTS.map((p, i) => [p, i]),
+) as Record<(typeof SHOE_PARTS)[number], number>;
+// The mesh's shoe from its heel to its toe, of the way from his ankle to his
+// toe (shoe.py XH, XT over the toe joint's 0.108): what its paint and its
+// picture are laid along.
+export const SHOE_ALONG = [-0.435, 1.12] as const;
 
 // ---- frames --------------------------------------------------------------------
 
