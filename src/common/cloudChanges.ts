@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 803,
+		date: "2026-11-30",
+		text: "Customize Player has a new Gear section. Pick a player's arm sleeve, wristbands, tights, knee sleeves, socks and shoes for the 3D game, and see him in them, turning, in his team's home or road uniform. Anything left on Auto stays his own, and colors can be his team's, so they change with him when he moves. Anyone in a shared league can set any player's gear.",
+	},
+	{
 		n: 802,
 		date: "2026-11-30",
 		text: "3D game: a player walking into a jump shot no longer has his back leg snap straight as the shot starts (his back heel comes down over a moment instead), and his toes no longer flick down a few inches at the top of his jump and back up as he lands.",
