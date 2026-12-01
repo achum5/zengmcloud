@@ -199,6 +199,7 @@ export const GEAR_VIEWS = [
 	["full", "Full"],
 	["upper", "Top"],
 	["lower", "Legs"],
+	["feet", "Feet"],
 ] as const;
 export const GEAR_POSES = [
 	["stand", "Stand"],
