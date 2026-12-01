@@ -94,6 +94,11 @@ export type Mesh = {
 	// them.
 	staffFrom: number;
 	staff?: { tris: Uint16Array; kind: Uint8Array; shown: Uint8Array }[];
+	// His faces in his uniform with a T-shirt under his jersey (see WEAR),
+	// and where its points start - after the rest of his uniform's (none:
+	// staffFrom) - if the body was baked with one.
+	tee?: { tris: Uint16Array; kind: Uint8Array };
+	teeFrom: number;
 };
 // (The mesh itself is fetched only when a man is to be drawn as one - see
 // loadMesh: most never need it.)
@@ -178,7 +183,7 @@ export const loadMesh = (): Promise<void> =>
 		const n = counts.length;
 		const arm = armOf(start, bone, weight);
 		const pit = underArm(start, bone, weight, local, arm);
-		const bare = wornIn(all, wear, WEAR.uniform);
+		const bare = wornIn(all, wear, SHOWN[0]!);
 		let nBare = 0;
 		for (const v of bare.tris) {
 			nBare = Math.max(nBare, v + 1);
@@ -204,7 +209,7 @@ export const loadMesh = (): Promise<void> =>
 						sm,
 						c,
 						all,
-						(t) => wear[t] === WEAR.always || wear[t] === WEAR.bare,
+						(t) => SHOWN[0]!.includes(wear[t]!),
 						staffFrom,
 					),
 				)
@@ -247,6 +252,15 @@ export const loadMesh = (): Promise<void> =>
 				shoeCuts[shape] = off;
 			}
 		}
+		// (His T-shirt's own: see WEAR.)
+		let teeFrom: number = staffFrom;
+		for (let t = 0; t < wear.length; t++) {
+			if (wear[t] === WEAR.tee) {
+				for (let j = 0; j < 3; j++) {
+					teeFrom = Math.min(teeFrom, all.tris[t * 3 + j]!);
+				}
+			}
+		}
 		mesh = {
 			n,
 			nBare,
@@ -257,7 +271,11 @@ export const loadMesh = (): Promise<void> =>
 			local,
 			tris: bare.tris,
 			kind: bare.kind,
-			uniform: wornIn(all, wear, WEAR.bare),
+			uniform: wornIn(all, wear, SHOWN[1]!),
+			...(teeFrom < staffFrom
+				? { tee: wornIn(all, wear, SHOWN[TEE_WEAR]!) }
+				: {}),
+			teeFrom,
 			all,
 			wear: wearAll,
 			arm,
@@ -287,10 +305,19 @@ const joined = <T extends Uint8Array | Int16Array | Uint16Array>(
 // cloth of their own (tools/court3d-body clothes.py, garments.py), his
 // thighs under them - is in the mesh with the body it goes over. Each face
 // says what he wears it in: whatever he wears (0); not in his uniform (1:
-// the body's own shorts, his trunk under his jersey); only in it (2).
-// (And an official's or a coach's clothes made as cloth, each face of them
-// in an outfit of its own: see staffWear.ts, Mesh.staff.)
-export const WEAR = { always: 0, bare: 1, uniform: 2, staff: 3 } as const;
+// the body's own shorts, his trunk under his jersey); only in it (2). And
+// a T-shirt some wear under the jersey: only with it (4); and his skin
+// under it, not with it (5). (And an official's or a coach's clothes made
+// as cloth, each face of them in an outfit of its own: see staffWear.ts,
+// Mesh.staff.)
+export const WEAR = {
+	always: 0,
+	bare: 1,
+	uniform: 2,
+	staff: 3,
+	tee: 4,
+	untee: 5,
+} as const;
 // (Who wears it: a man in his team's uniform - not in an outfit of any
 // other kind, nor his street clothes. Everybody since 2026-12-01: for the
 // painted one again, to compare, localStorage court3dCloth "0".)
@@ -304,10 +331,23 @@ export const CLOTH_ON = (() => {
 export const inUniform = (look: Look) =>
 	CLOTH_ON && !look.outfit && !look.street;
 // What he is drawn in (gpu/men.ts: 0 none of his own, 1 his uniform, from
-// 2 an official's or a coach's clothes made as cloth - see staffWear.ts).
+// 2 an official's or a coach's clothes made as cloth - see staffWear.ts -
+// and after those his uniform with a T-shirt under his jersey, if his gear
+// has one).
+export const TEE_WEAR = 2 + STAFF_CLOTHS.length;
+export const inStaffWear = (wear: number) => wear >= 2 && wear < TEE_WEAR;
+// (His uniform's cloth on him, a T-shirt under it or not.)
+export const inKitWear = (wear: number) => wear === 1 || wear === TEE_WEAR;
+// The faces each of those of his own shows, by what they are worn in (see
+// WEAR): out of his uniform, in it, in it with the T-shirt.
+const SHOWN: Record<number, readonly number[]> = {
+	0: [WEAR.always, WEAR.bare, WEAR.untee],
+	1: [WEAR.always, WEAR.uniform, WEAR.untee],
+	[TEE_WEAR]: [WEAR.always, WEAR.uniform, WEAR.tee],
+};
 export const wearOf = (look: Look): number => {
 	if (inUniform(look)) {
-		return 1;
+		return look.gear?.tee && mesh?.tee ? TEE_WEAR : 1;
 	}
 	const cloth = look.outfit?.cloth;
 	return cloth && mesh?.staff && !look.street ? STAFF_WEAR[cloth] : 0;
@@ -317,22 +357,28 @@ export const facesIn = (
 	m: Mesh,
 	wear: number,
 ): { tris: Uint16Array; kind: Uint8Array } =>
-	wear === 1 ? m.uniform : wear >= 2 ? (m.staff?.[wear - 2] ?? m) : m;
-// His faces in all but what he wears `not`.
+	wear === 1
+		? m.uniform
+		: wear === TEE_WEAR
+			? (m.tee ?? m.uniform)
+			: inStaffWear(wear)
+				? (m.staff?.[wear - 2] ?? m)
+				: m;
+// His faces worn in one of `shown`.
 const wornIn = (
 	all: { tris: Uint16Array; kind: Uint8Array },
 	wear: Uint8Array,
-	not: number,
+	shown: readonly number[],
 ) => {
 	let n = 0;
 	for (let t = 0; t < wear.length; t++) {
-		n += wear[t] === not ? 0 : 1;
+		n += shown.includes(wear[t]!) ? 1 : 0;
 	}
 	const tris = new Uint16Array(n * 3);
 	const kind = new Uint8Array(n);
 	let k = 0;
 	for (let t = 0; t < wear.length; t++) {
-		if (wear[t] !== not) {
+		if (shown.includes(wear[t]!)) {
 			tris.set(all.tris.subarray(t * 3, t * 3 + 3), k * 3);
 			kind[k] = all.kind[t]!;
 			k += 1;
@@ -342,8 +388,16 @@ const wornIn = (
 };
 // Which garment of his uniform a point of the mesh is in (see garments.py:
 // its part in Mesh.face, as a shoe's point has which part of the shoe it
-// is): -1, none - his body.
-export const GARB = { jersey: 16, shorts: 17, thigh: 18 } as const;
+// is): -1, none - his body. (A T-shirt under his jersey too, worn by some:
+// see WEAR.)
+export const GARB = { jersey: 16, shorts: 17, thigh: 18, tee: 19 } as const;
+// (Its collar's rib, and its sleeves' hems: so far in from its edges -
+// heights - and as much darker.)
+export const TEE_HEM = { width: 0.011, line: 0.0016, tone: 0.05 } as const;
+// (How far down his upper arm, shoulder to elbow, its sleeves come: see
+// tools/court3d-body/clothes.py T_HEM - for where it is painted on him, not
+// made as cloth: see sculpt.ts.)
+export const TEE_SLEEVE = 0.52;
 export const garbOf = (m: Pick<Mesh, "face">, i: number) =>
 	m.face[i * 4 + 1] === 0 && m.face[i * 4]! >= GARB.jersey * 8
 		? m.face[i * 4]! / 8
@@ -428,10 +482,11 @@ const withHands = (
 	const N = body.counts.length;
 	const hn = hand.counts.length;
 	const added = hn * 2;
-	// (His body's own points: those of his faces out of his uniform.)
+	// (His body's own points: those of his faces out of his uniform - and
+	// out of the T-shirt some wear under it, whose own come after it.)
 	let at = 0;
 	for (let t = 0; t < wear0.length; t++) {
-		if (wear0[t] !== WEAR.uniform) {
+		if (wear0[t] !== WEAR.uniform && wear0[t] !== WEAR.tee) {
 			for (let c = 0; c < 3; c++) {
 				at = Math.max(at, all0.tris[t * 3 + c]! + 1);
 			}
@@ -2417,12 +2472,15 @@ export const meshPoints = (
 	// (Or an official's or a coach's outfit made as cloth - see wearOf: of
 	// every face of the mesh, those Mesh.staff has shown in it.)
 	const shown =
-		m.outfit !== undefined && m.outfit >= 2
+		m.outfit !== undefined && inStaffWear(m.outfit)
 			? me.staff?.[m.outfit - 2]?.shown
 			: undefined;
 	const worn = shown ? WEAR.staff : m.wear;
 	const cloth = worn === WEAR.uniform || shown !== undefined;
-	const n = shown ? me.n : cloth ? me.staffFrom : me.nBare;
+	// (In his uniform with a T-shirt under it: its faces, not those of his
+	// skin under it - see WEAR.)
+	const tee = worn === WEAR.uniform && m.outfit === TEE_WEAR && !!me.tee;
+	const n = shown ? me.n : tee ? me.staffFrom : cloth ? me.teeFrom : me.nBare;
 	if (pos.length < n * 3) {
 		pos = new Float32Array(n * 3);
 		posT = new Float32Array(n * 3);
@@ -2460,7 +2518,14 @@ export const meshPoints = (
 	for (let t = 0; t < nt; t++) {
 		// (Not in what he wears: not drawn.)
 		const wt = worn === undefined ? WEAR.always : WORN[t]!;
-		if (shown ? !shown[t] : wt !== WEAR.always && wt !== worn) {
+		if (
+			shown
+				? !shown[t]
+				: wt !== WEAR.always &&
+					wt !== worn &&
+					(wt !== WEAR.untee || tee) &&
+					(wt !== WEAR.tee || !tee)
+		) {
 			AWAY[t] = 1;
 			continue;
 		}
@@ -2491,6 +2556,7 @@ export const meshPoints = (
 		AWAY[t] =
 			wt !== WEAR.uniform &&
 			wt !== WEAR.staff &&
+			wt !== WEAR.tee &&
 			tw < -0.15 * Math.sqrt(nx * nx + ny * ny + nz * nz)
 				? 1
 				: 0;

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 875,
+		date: "2026-12-01",
+		text: "3D games: players whose gear has a T-shirt under the jersey now wear one, made as real cloth in Blender, with its round collar showing in the jersey's neck and its short sleeves over the shoulders. It shows in the Customize Player preview too.",
+	},
+	{
 		n: 874,
 		date: "2026-12-01",
 		text: "Trading cards now look like real ones. Their card stock, wood, gold and chrome, the gloss on them and every shiny version's foil are rendered in Blender, and each version has its own foil pattern. Open a card and it leans toward your pointer or your finger, and the foil shifts as it moves.",

@@ -59,6 +59,8 @@ import {
 	SHOE_TONE,
 	type ShoeShape,
 	shoeShapeOf,
+	TEE_HEM,
+	TEE_SLEEVE,
 } from "./meshBody.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import type { FingersOn } from "./handRig.ts";
@@ -2859,6 +2861,9 @@ export type Palette = {
 	elbow: [RGB | undefined, RGB | undefined];
 	ankle: [RGB | undefined, RGB | undefined];
 	tape: [number, number];
+	// A T-shirt under his jersey (in his uniform only: on the mesh's own -
+	// see meshBody.ts GARB).
+	tee?: RGB;
 	// Where his tights stop (see TIGHTS_STOP), where his wristband starts (see
 	// WRIST_FROM).
 	tightsStop: [number, number];
@@ -2971,6 +2976,7 @@ export const paletteOf = (look: Look): Palette => {
 		wristFrom: both(() => WRIST_FROM[gear?.wrist?.width ?? "wide"]),
 		kneeStyle: both(() => kneeStyleOf(gear?.knee?.style)),
 		tapeColor: gear?.tape?.color ? rgb(gear.tape.color) : TAPE_RGB,
+		...(gear?.tee && !outfit && !look.street ? { tee: rgb(gear.tee) } : {}),
 		tape: both((w) =>
 			gear?.tape?.hands.includes(w) && !outfit && !look.street
 				? gear.tape.fingers
@@ -3768,6 +3774,14 @@ export const sculpt = (
 
 	// The jersey, shirt or jacket at a point on his torso (U, S, F): sets
 	// the ink.
+	// (How much darker his T-shirt is so far in from an edge of it, feet: its
+	// rib or hem - see meshBody.ts TEE_HEM.)
+	const teeHem = (d: number) =>
+		d < TEE_HEM.width * body.H
+			? -TEE_HEM.tone
+			: d < (TEE_HEM.width + TEE_HEM.line) * body.H
+				? -TEE_HEM.tone * 2.4
+				: 0;
 	const torsoAt = (U: number, S: number, F: number) => {
 		ink.cloth = true;
 		const outfit = look.outfit;
@@ -3792,25 +3806,27 @@ export const sculpt = (
 			c = wraps ? artOver(wraps.shorts, U, S, F, false, pal.band) : pal.band;
 		} else {
 			const aS = Math.abs(S);
-			// The neck: a V in front, a scoop behind.
+			// The neck: a V in front, a scoop behind - or a shirt's, round.
 			const wN = Math.min(1, aS / cut.neckIn);
 			const front = F >= 0;
-			const neckDrop = outfit
-				? (front ? cut.backAt * 1.2 : cut.backAt * 0.6) * (1 - wN * wN)
-				: front
-					? cut.vAt * (1 - wN)
-					: cut.backAt * (1 - wN * wN);
-			const slope =
-				front && !outfit
-					? cut.vAt / cut.neckIn
-					: (2 * cut.backAt * wN) / cut.neckIn;
-			const below = (cut.top - neckDrop - U) / len2(1, slope);
-			const dNeck =
-				aS >= cut.neckIn
+			const neckOf = (crew: boolean) => {
+				const neckDrop = crew
+					? (front ? cut.backAt * 1.2 : cut.backAt * 0.6) * (1 - wN * wN)
+					: front
+						? cut.vAt * (1 - wN)
+						: cut.backAt * (1 - wN * wN);
+				const slope =
+					front && !crew
+						? cut.vAt / cut.neckIn
+						: (2 * cut.backAt * wN) / cut.neckIn;
+				const below = (cut.top - neckDrop - U) / len2(1, slope);
+				return aS >= cut.neckIn
 					? Math.max(aS - cut.neckIn, below)
 					: below > 0
 						? below
 						: Math.max(below, aS - cut.neckIn);
+			};
+			const dNeck = neckOf(!!outfit);
 			let dArm = Infinity;
 			if (!outfit) {
 				// The armholes.
@@ -3848,7 +3864,13 @@ export const sculpt = (
 							tuck *
 							Math.sin(round * CLOTH.gather[0] + U * CLOTH.gather[1]));
 			}
-			if (edge < 0) {
+			// (Out of it, his T-shirt under it if he wears one, up to its round
+			// neck - its rib a shade darker: see meshGl.ts GARB.tee.)
+			const dTee = edge < 0 && pal.tee ? neckOf(true) : -1;
+			if (dTee >= 0) {
+				c = pal.tee!;
+				ink.tone = teeHem(dTee);
+			} else if (edge < 0) {
 				c = pal.skin;
 				ink.cloth = false;
 			} else if (edge < trimW && !outfit && !trimFromArt) {
@@ -4182,7 +4204,17 @@ export const sculpt = (
 				if (look.outfit?.sleeves === "short" && fc.kind === UPPER && t > 0.55) {
 					c = pal.skin;
 				}
+				// His T-shirt's sleeve, over all that: down to its hem.
+				const teeTo = TEE_SLEEVE - t;
+				if (pal.tee && fc.kind === UPPER && teeTo > 0) {
+					c = pal.tee;
+				}
 				ink.cloth = c !== pal.skin;
+				if (c === pal.tee) {
+					ink.tone = teeHem(
+						teeTo * len3(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u),
+					);
+				}
 				if (!ink.cloth) {
 					// (His elbow, a shade darker.)
 					const into = fc.kind === UPPER ? 1 - t : t;
