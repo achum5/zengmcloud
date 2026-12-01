@@ -173,8 +173,9 @@ const TUCK = { y0: 370, y1: 470, at1: 0.3 };
 // head (a mullet, a shag down his neck): thin, and swept back along the
 // side of his head, so much further back as it is out from it (from in
 // front, it stands out of his head; side on, it lies along it, all of its
-// shape to see) - to no further back than so much.
-const BEHIND = { sweep: 2.6, most: 80 };
+// shape to see) - to no further back than so much: down by his neck, not
+// standing out behind it in blades, its ends seen side on.
+const BEHIND = { sweep: 1.6, most: 40 };
 const HAIR_BEHIND = { front: 8, back: 26, rise: 20 };
 // HIS EARS, each its own (see earsOf, earMeshes): a plate standing out of
 // the side of his head at an angle, an ear's shape side on (see EAR_SHAPES)
