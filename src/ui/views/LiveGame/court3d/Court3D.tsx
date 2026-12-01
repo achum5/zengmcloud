@@ -2218,6 +2218,8 @@ const Court3D = ({
 				Date.now(),
 				p.authored ? Infinity : undefined,
 			);
+			// (For the frame rate meter: the game stepped on.)
+			const stepMs = performance.now() - began;
 			sound.current?.tick({
 				tl,
 				t: s.t,
@@ -2784,7 +2786,8 @@ const Court3D = ({
 										: {}),
 									eval: evalMs,
 									warm: warmMs,
-									game: game - evalMs - warmMs,
+									step: stepMs,
+									game: game - evalMs - warmMs - stepMs,
 									...card.ms,
 								}
 							: { game, draw: done - drawStart },
