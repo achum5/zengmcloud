@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 858,
+		date: "2026-12-01",
+		text: "3D game: the referees and head coaches now wear real cloth clothes made in Blender, like the players' jerseys: the officials' shirts and trousers, the coaches' suits with lapels, shirt and tie, and team quarter-zips. They change with the season: striped referee shirts before the early seventies, then gray, and today's gray with black sleeves and a red, white and blue collar; dark suits in the sixties, browns and plaids in the seventies, and mostly quarter-zips in recent seasons.",
+	},
+	{
 		n: 857,
 		date: "2026-12-01",
 		text: "3D game: the ball is now built in Blender, with pebbled leather, real channels cut into it and eight panels each a shade apart, lit by the arena's lights with a soft sheen. Its color follows the season: brown before the orange ball came in the late fifties, an orange tan through the seventies, and today's deeper orange brown since the mid eighties.",

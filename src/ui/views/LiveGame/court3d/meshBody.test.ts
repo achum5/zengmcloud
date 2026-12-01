@@ -12,6 +12,7 @@ import {
 	meshMadeOf,
 	meshReady,
 	meshTrunkOf,
+	facesIn,
 	poseBones,
 	restJoint,
 	restOf,
@@ -19,6 +20,7 @@ import {
 	UNDER_IN,
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
+import { STAFF_GARB, STAFF_WEAR } from "./staffWear.ts";
 import { bodyOf, MESH_BUILD, poseAt, skeleton, type V3 } from "./poses.ts";
 
 const BODY_BONES: readonly string[] = BODY_META.bones;
@@ -277,7 +279,7 @@ describe("mesh bodies", () => {
 		const seen = new Set<number>();
 		const arm = /^(upper|fore|hand)/;
 		let edges = 0;
-		for (let i = m.nBare; i < m.n; i++) {
+		for (let i = m.nBare; i < m.staffFrom; i++) {
 			const g = garbOf(m, i);
 			expect(g).toBeGreaterThanOrEqual(GARB.jersey);
 			seen.add(g);
@@ -619,6 +621,54 @@ describe("mesh bodies", () => {
 				shorts += 1;
 			}
 			expect(shorts).toBeGreaterThan(500);
+		}
+	});
+
+	// The officials' and the coaches' clothes (staffWear.ts): cloth of their
+	// own after the body's points, each outfit the body's faces it leaves
+	// showing and its own.
+	test("an official's and a coach's clothes made as cloth", () => {
+		const m = meshData()!;
+		expect(m.staff).toBeDefined();
+		expect(m.staffFrom).toBe(BODY_META.points);
+		const seen = new Set<number>();
+		for (let i = m.staffFrom; i < m.n; i++) {
+			seen.add(garbOf(m, i));
+			let w = 0;
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				w += m.weight[j]!;
+			}
+			expect(w).toBeCloseTo(1, 3);
+		}
+		expect([...seen].sort()).toEqual(Object.values(STAFF_GARB).sort());
+		const torso = MESH_KINDS.indexOf("torso");
+		const shin = MESH_KINDS.indexOf("shinR");
+		for (const [cloth, wear] of Object.entries(STAFF_WEAR)) {
+			const f = facesIn(m, wear);
+			let own = 0;
+			let bareTorso = 0;
+			let bareShin = 0;
+			const garbs = new Set<number>();
+			for (let t = 0; t < f.kind.length; t++) {
+				const v = f.tris[t * 3]!;
+				expect(f.tris[t * 3 + 1]! < m.staffFrom).toBe(v < m.staffFrom);
+				if (v >= m.staffFrom) {
+					own += 1;
+					garbs.add(garbOf(m, v));
+				} else {
+					// (None of his uniform's own.)
+					expect(v).toBeLessThan(m.nBare);
+					bareTorso += f.kind[t] === torso ? 1 : 0;
+					bareShin += f.kind[t] === shin ? 1 : 0;
+				}
+			}
+			expect(own, cloth).toBeGreaterThan(4000);
+			expect(garbs.has(STAFF_GARB.trousers), cloth).toBe(true);
+			// (His legs under his trousers, his trunk under his top: hidden -
+			// but for his skin in an official's V-neck, his shirt in a suit's
+			// open front.)
+			expect(bareShin, cloth).toBeLessThan(80);
+			expect(bareTorso, cloth).toBeLessThan(cloth === "quarterZip" ? 60 : 500);
 		}
 	});
 });

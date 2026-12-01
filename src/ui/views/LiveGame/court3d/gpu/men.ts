@@ -8,8 +8,8 @@ import { ART_W, type KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
 	CLOTH_ON,
+	facesIn,
 	GARB,
-	inUniform,
 	type Mesh,
 	MESH_KINDS,
 	MESH_REST,
@@ -21,6 +21,7 @@ import {
 	meshTurns,
 	SHOE_PART,
 	shoeShapeOf,
+	wearOf,
 } from "../meshBody.ts";
 import {
 	MESH_PAINT,
@@ -45,6 +46,7 @@ import {
 import { LOOK } from "./look.ts";
 import type { Body } from "../poses.ts";
 import type { ShoeArt } from "../shoeArt.ts";
+import { STAFF_GARB, staffOpt } from "../staffWear.ts";
 import {
 	build,
 	type Built,
@@ -62,7 +64,7 @@ import {
 	paintParams,
 	SCULPT_AT,
 } from "../sculptGl.ts";
-import { shortsFlareFor } from "../shortsEra.ts";
+import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { ballMapOn } from "./ballMap.ts";
 import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
@@ -308,7 +310,10 @@ void main() {
 	// only himself - not his reflection.)
 	vec4 lit = own(4);
 	vec4 more = own(3);
-	float crease = lit.w > 0.5 ? aShade.y : aShade.x;
+	// (In his uniform, its own; in anything else, out of it - an official's
+	// or a coach's clothes made as cloth their own either way: see
+	// meshBody.ts loadMesh.)
+	float crease = abs(lit.w - 1.0) < 0.5 ? aShade.y : aShade.x;
 	// (In trousers, none of his shorts' creases or his bare legs': they hang
 	// smooth over them.)
 	if (more.z > 0.5 && (${LEG_KINDS.map((k) => `vKind == ${k}`).join(" || ")})) {
@@ -430,9 +435,11 @@ ${
 	// turned over is no inside: its points face the camera still.)
 	if (uMode == 0 && !gl_FrontFacing && dot(vN, uSee[2]) < 0.0) {
 		int g = int(vFace.x + 0.5);
-		vec3 c = g == ${GARB.shorts}
+		vec3 c = g == ${GARB.shorts} || g == ${STAFF_GARB.trousers}
 			? uP[C_SHORTS].rgb
-			: g == ${GARB.thigh} ? uP[C_SKIN].rgb : uP[C_JERSEY].rgb;
+			: g == ${GARB.thigh}
+				? uP[C_SKIN].rgb
+				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
 		oCol = vec4(clamp(c * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
 		return;
 	}
@@ -777,7 +784,7 @@ const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 	if (had) {
 		return had;
 	}
-	const faces = wear === 1 ? m.uniform : m;
+	const faces = facesIn(m, wear);
 	const w = new Float32Array(m.n * B);
 	for (let i = 0; i < m.n; i++) {
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
@@ -953,11 +960,13 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		}
 		return l;
 	};
-	for (const [w, faces] of [m, m.uniform].entries()) {
-		if (w > 0 && !CLOTH_ON) {
+	// (And each outfit of an official's or a coach's made as cloth: see
+	// meshBody.ts wearOf.)
+	for (const [w, faces] of [m, m.uniform, ...(m.staff ?? [])].entries()) {
+		if (w === 1 && !CLOTH_ON) {
 			// (Nobody in it: see meshBody.ts inUniform.)
 			wears.push(wears[0]!);
-			break;
+			continue;
 		}
 		wears.push([listed(faces), ...coarserOf(m, rest, w).map(listed)]);
 	}
@@ -1327,14 +1336,19 @@ export const readyMan = (
 	const tw = rig.toward;
 	r.see.set([rt.f, rt.s, rt.u, dn.f, dn.s, dn.u, tw.f, tw.s, tw.u]);
 	r.raised = meshRaised(rig.posed);
+	// What he wears (see meshBody.ts wearOf): in an official's or a
+	// coach's clothes made as cloth, all of him as it was made under them.
+	r.wear = wearOf(look);
+	const cloth = r.wear >= 2;
 	// (In trousers, his legs as they hang: see meshBody.ts hangTrousers.)
-	r.trousers = look.outfit?.trousers === true;
+	r.trousers = look.outfit?.trousers === true && !cloth;
 	// (His shoes as cut: see meshBody.ts ShoeShape.)
 	r.local = meshLocals(
-		hem,
-		shortsFlareFor(hem),
+		cloth ? HEM_TODAY : hem,
+		cloth ? 1 : shortsFlareFor(hem),
 		r.trousers,
 		shoeShapeOf(look.gear?.cut),
+		cloth,
 	);
 	r.sheet = p.sheet?.big;
 	r.art = p.art;
@@ -1355,11 +1369,11 @@ export const readyMan = (
 	}
 	r.depth = b.headDepth;
 	r.lod = lodFor(b.k * body.H, r.lod);
-	r.wear = inUniform(look) ? 1 : 0;
 	r.shade = shadeAt(b.k * body.H);
 	if (r.shade > 0) {
 		placeCapsules(
-			capsulesOf(meshData()!, r.local, r.trousers),
+			// (In trousers made as cloth, too, no hem of his shorts.)
+			capsulesOf(meshData()!, r.local, r.trousers || cloth),
 			rig.posed,
 			body.H,
 			body.headR,
@@ -1538,7 +1552,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	put("uTex0", face.tex0);
 	put("uTex1", face.tex1);
 	put("uHair", face.hair);
-	put("uOpt", face.opt);
+	put("uOpt", man.wear >= 2 ? staffOpt(look) : face.opt);
 	put("uSee", man.see, 3);
 	const masses = g.ownAt.uN;
 	if (masses) {

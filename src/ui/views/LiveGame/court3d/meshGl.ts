@@ -4,7 +4,6 @@ import type { FaceTex } from "./faces.ts";
 import type { Look } from "./figure.ts";
 import {
 	GARB,
-	inUniform,
 	MESH_KINDS,
 	MESH_LIGHTS,
 	MESH_SS,
@@ -14,6 +13,7 @@ import {
 	shoeShapeOf,
 	type Mesh,
 	WEAR,
+	wearOf,
 } from "./meshBody.ts";
 import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
 import type { Body } from "./poses.ts";
@@ -35,6 +35,7 @@ import {
 	UPPER,
 } from "./sculpt.ts";
 import { shortsFlareFor } from "./shortsEra.ts";
+import { STAFF_GARB, staffOpt } from "./staffWear.ts";
 
 // HIS BODY FROM THE MESH OF A MAN, ON THE GRAPHICS CARD - what drawMesh
 // (meshBody.ts) makes on the page, made there instead (see sculptGl.ts,
@@ -339,14 +340,22 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	// meshBody.ts GARB.)
 	garb = -1;
 	garbEdge = 9.0;
+	garbMark = 0.0;
 	if (
 		SHELL[k] != 3 && k != ${HEAD_K} && k != ${NECK_K}
 		&& face.y < 0.5 && face.x > ${f1(GARB.jersey - 0.5)}
 	) {
 		garb = int(face.x + 0.5);
 		garbEdge = face.z * 0.01;
+		garbMark = face.w * 0.01;
 		garbAt = T;
 	}
+	// (An official's or a coach's clothes made as cloth: see staffWear.ts
+	// staffOpt.)
+	staff = int(uOpt.y + 0.5);
+	staffA = uOpt.z;
+	staffB = uOpt.w;
+	staffPx = staff == 2 ? length(fwidth(T)) : 0.0;
 	if (!${MESH_LAYERED} && SHELL[k] == 3) {
 		// His shoe, painted where each point is on it as it stands at rest.
 		int o = SIDE[k] * 8;
@@ -557,9 +566,11 @@ void main() {
 	vec4 f = rest(a, 0);
 	if (id.w == ${BACK}u && N.z < 0.0 && f.y < 0.5 && f.x > ${f1(GARB.jersey - 0.5)}) {
 		int g = int(f.x + 0.5);
-		col = (g == ${GARB.shorts}
+		col = (g == ${GARB.shorts} || g == ${STAFF_GARB.trousers}
 			? uP[C_SHORTS].rgb
-			: g == ${GARB.thigh} ? uP[C_SKIN].rgb : uP[C_JERSEY].rgb) * ${f1(INSIDE)};
+			: g == ${GARB.thigh}
+				? uP[C_SKIN].rgb
+				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb) * ${f1(INSIDE)};
 	}
 	oMesh = vec4(clamp(col / 255.0, 0.0, 1.0), float(cov) / ${f1(MESH_SS * MESH_SS)});
 	oZ = uvec4(floatBitsToUint(uZ.x + near * uZ.y), uint(group + 0.5), 0u, 0u);
@@ -959,7 +970,9 @@ export const meshDraw = (
 	if (!me) {
 		return undefined;
 	}
-	const wear = cloth && inUniform(look) ? WEAR.uniform : WEAR.bare;
+	// (Or an official's or a coach's clothes made as cloth: see wearOf.)
+	const outfit = cloth ? wearOf(look) : 0;
+	const wear = outfit === 1 ? WEAR.uniform : WEAR.bare;
 	// (His shorts as long as his season's: see hemOf.)
 	const hem = hemOf(look);
 	const rig = meshRig(b, st, body, hem);
@@ -975,9 +988,10 @@ export const meshDraw = (
 		// (His shoes cut as his gear has them.)
 		shoe: shoeShapeOf(look.gear?.cut),
 		wear,
+		outfit,
 	});
 	// His points, as numbers; how near and far he is, and his box.
-	const n = wear === WEAR.uniform ? me.n : me.nBare;
+	const n = outfit >= 2 ? me.n : outfit === 1 ? me.staffFrom : me.nBare;
 	if (up.length < ROW * m.rows * 4) {
 		up = new Float32Array(ROW * m.rows * 4);
 	}
@@ -1140,7 +1154,7 @@ export const meshDraw = (
 	gl.uniform4fv(m.u.uTex0, face.tex0);
 	gl.uniform4fv(m.u.uTex1, face.tex1);
 	gl.uniform4fv(m.u.uHair, face.hair);
-	gl.uniform4fv(m.u.uOpt, face.opt);
+	gl.uniform4fv(m.u.uOpt, outfit >= 2 ? staffOpt(look) : face.opt);
 	gl.uniform4fv(m.u.uP, params);
 	gl.uniform3fv(m.u.uT, twists);
 	gl.uniform4fv(m.u.uMK, mk);
