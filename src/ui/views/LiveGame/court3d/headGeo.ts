@@ -161,6 +161,10 @@ export const HEAD_MID = { x: 200, y: 300 };
 // side on and from behind).
 const D_FRONT = 118;
 const RISE = 92;
+// (His chin, the front of it facing ahead, not rounded off under him: as
+// deep as it gets so much nearer his edge, from so far down the drawing to
+// so far - what is drawn on it, a goatee, seen from in front.)
+const CHIN = { rise: 40, y0: 390, y1: 470 };
 const D_BACK = { more: 82, least: 175, most: 250 };
 // (The back of his head round all the way over, not flat behind or to a
 // point: as deep as it gets at his middle - the furthest in from his edge
@@ -2033,7 +2037,12 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				let skull = 0;
 				if (head[i]) {
 					// (His face in relief, none of it at his edge.)
-					const inside = prof(dHead[i]! / RISE);
+					const inside = prof(
+						dHead[i]! /
+							(RISE -
+								(RISE - CHIN.rise) *
+									smooth((Y - CHIN.y0) / (CHIN.y1 - CHIN.y0))),
+					);
 					skull =
 						D_FRONT * (0.72 * inside + 0.28 * ball) +
 						reliefAt(X, Y, nose) * inside +

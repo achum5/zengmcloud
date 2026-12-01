@@ -393,6 +393,38 @@ describe("a head with depth, from a face's drawing in layers", () => {
 		);
 		expect(reliefAt(200, 482, nose)).toBeGreaterThan(reliefAt(200, 462, nose));
 	});
+	test("his chin: the front of it facing ahead, not rounded off under him", () => {
+		const m = deep.meshes[0]!;
+		const n = m.points.length / HEAD_POINT / 2;
+		// (The front of him nearest a place on his drawing, how far out.)
+		const zAt = (x: number, y: number) => {
+			let best = 0;
+			let far = Infinity;
+			for (let i = 0; i < n; i++) {
+				const o = i * HEAD_POINT;
+				const d = Math.hypot(m.points[o]! - x, m.points[o + 1]! - y);
+				if (d < far) {
+					far = d;
+					best = o;
+				}
+			}
+			return m.points[best + 2]!;
+		};
+		let bottom = -Infinity;
+		let left = Infinity;
+		for (let i = 0; i < n; i++) {
+			const o = i * HEAD_POINT;
+			if (Math.abs(m.points[o]!) < m.cell) {
+				bottom = Math.max(bottom, m.points[o + 1]!);
+			}
+			if (Math.abs(m.points[o + 1]! - 14) < m.cell / 2) {
+				left = Math.min(left, m.points[o]!);
+			}
+		}
+		// (So far up from the foot of his chin, further out than his face is
+		// as far in from its side by his eyes.)
+		expect(zAt(0, bottom - 25)).toBeGreaterThan(zAt(left + 25, 14) + 10);
+	});
 	test("the fine of his face: how steep it is, a pixel at a time; lines drawn on it as creases", () => {
 		// (Where in the picture a point of the drawing is: from the point of
 		// his mesh nearest the middle of his face.)
