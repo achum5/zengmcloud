@@ -530,6 +530,39 @@ def light_image(
 	return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
+# A print is saved this many times as dark as it is laid (the design draws it
+# at this opacity), so its faint lines keep their steps of strength.
+PRINT_OPACITY = 0.35
+
+
+def print_image(pressed, plain, shade=1.0, shine=1.0, under=0.05):
+	"""What a pattern pressed into a face takes from that face's light, as a
+	picture of its own: black, as dense as its lines are in shade or lose the
+	gloss. It is laid under the player; the face's own light, which goes over
+	him, has no lines in it then. `pressed` and `plain` are the same face
+	rendered with the pattern and without."""
+	lum = lambda a: a[..., 0] * 0.2126 + a[..., 1] * 0.7152 + a[..., 2] * 0.0722
+	rel = lum(pressed["diffuse"]) / np.maximum(lum(plain["diffuse"]), 1e-4)
+	dark = np.clip((1 - rel) * shade, 0, 0.9)
+	# The gloss the same way light_image lays it, with and without.
+	g0, g1 = lum(plain["gloss"]), lum(pressed["gloss"])
+	floor = np.percentile(g0, 12)
+	base = linear_to_srgb(np.float32(under))
+	laid = lambda g: np.clip(
+		(linear_to_srgb(under + np.clip(g - floor, 0, None) * shine) - base) / (1 - base),
+		0,
+		0.95,
+	)
+	s0, s1 = laid(g0), laid(g1)
+	less = np.clip(1.2 * (s0 - s1) / (1 - s0), 0, 0.9)
+	dark = 1 - (1 - dark) * (1 - less)
+	# (Two renders never match to the last grain: what is that faint is no line.)
+	dark = np.clip((dark - 0.02) / (1 - 0.02), 0, 1)
+	alpha = np.clip(dark / PRINT_OPACITY, 0, 1)
+	out = np.stack([0 * alpha, 0 * alpha, 0 * alpha, alpha], axis=-1)
+	return (out * 255 + 0.5).astype(np.uint8)
+
+
 def calm(a, radius=0.63, keep=0.02):
 	"""The render's last grain taken out of the smooth stretches, every edge
 	left as it is. A picture's alpha is saved exactly (saved coarser, a slow

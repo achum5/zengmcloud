@@ -560,6 +560,29 @@ const offAt = (tl: CourtTimeline, pid: number, t: number): number => {
 	}
 	return off;
 };
+// A TOWEL ROUND HIS NECK, just off the floor: some men, some times, from a
+// little after they come off (sat down, the towel handed him) for a few
+// minutes, or until they go back on. (How likely each time he comes off;
+// from so long after, for so long - ms.)
+const WORN_ODDS = 0.45;
+const WORN_FROM = 9000;
+const WORN_FOR = [90_000, 260_000] as const;
+export const benchWorn = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): boolean => {
+	const off = offAt(tl, pid, t);
+	if (off === -Infinity || t < off + WORN_FROM) {
+		return false;
+	}
+	const k = Math.round(off / 1000);
+	if (hash(pid, k, 71) >= WORN_ODDS) {
+		return false;
+	}
+	const [a, b] = WORN_FOR;
+	return t < off + a + (b - a) * hash(pid, k, 72);
+};
 // What a play means to him: to his bench (its heat), as into it as he is;
 // more, a man not yet on the floor, for his team's - the deep bench, the
 // loudest of it; less, a man just off it; and something of the moment of

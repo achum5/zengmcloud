@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { project } from "./camera.ts";
+import { makeCamera, MAIN_RIG, project } from "./camera.ts";
 import {
 	CAMERA_DEFAULTS,
 	CAMERA_SPOTS,
@@ -12,6 +12,7 @@ import {
 	highestAt,
 	lensOf,
 	lowestAt,
+	nearInSight,
 	ON_HIM_WIDTH,
 	ownShot,
 	SPOT_STANDS,
@@ -198,5 +199,22 @@ describe("3D camera spots", () => {
 		);
 		// On ahead to where the ball is going, a long way up the floor.
 		assert.isAbove(followedAt(players, ball, undefined, 80).x, 50);
+	});
+
+	test("the near side of the building drawn only when a camera looks back at it", () => {
+		for (const x of [10, 47, 85]) {
+			const main = makeCamera({ x, width: 80, y: 20 }, 1600, 900, MAIN_RIG);
+			assert.isFalse(nearInSight(main), `main at ${x}`);
+			const op = { camX: x, camY: 25, camZ: 3, camW: 50 };
+			for (const spot of ["courtside", "high"] as const) {
+				const cam = standCamera(SPOT_STANDS[spot], op, 1, 1600, 900);
+				assert.isFalse(nearInSight(cam), `${spot} at ${x}`);
+			}
+			const far = { ...SPOT_STANDS.courtside, around: 180 };
+			assert.isTrue(
+				nearInSight(standCamera(far, op, 1, 1600, 900)),
+				`far side at ${x}`,
+			);
+		}
 	});
 });

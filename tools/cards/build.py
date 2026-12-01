@@ -45,6 +45,22 @@ for name, (paint, options) in designs.FACES.items():
 	relief.save(
 		light, os.path.join(out_dir, name + "-light.webp"), quality=80, alpha_quality=100
 	)
+	if name in designs.PRINTS:
+		pressed = relief.render_face(
+			designs.PRINTS[name](relief.Canvas()),
+			work,
+			name.replace("/", "-") + "-print",
+			studio=options.get("studio"),
+			modes=("diffuse", "gloss"),
+		)
+		keys = ("shade", "shine", "under")
+		laid = {k: v for k, v in options.get("light", {}).items() if k in keys}
+		relief.save(
+			relief.print_image(pressed, passes, **laid),
+			os.path.join(out_dir, name + "-print.webp"),
+			quality=80,
+			alpha_quality=60,
+		)
 	print(f"{name}: {time.time() - t:.0f}s", flush=True)
 
 # Tiles: painted to meet themselves at the edges, rendered with a margin of

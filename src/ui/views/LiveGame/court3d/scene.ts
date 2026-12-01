@@ -63,6 +63,7 @@ import {
 	type Rig,
 	type Shot,
 } from "./camera.ts";
+import { nearInSight } from "./cameraView.ts";
 import { drawCourtLines } from "./courtLines.ts";
 import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
@@ -115,6 +116,7 @@ import {
 	benchLife,
 	type BenchPose,
 	type BenchSeat,
+	benchWorn,
 	underEase,
 } from "./benchLife.ts";
 import {
@@ -2094,6 +2096,7 @@ export const benchStates = (
 				...pose,
 				moving: false,
 				...(look !== 0 ? { look } : {}),
+				...(benchWorn(tl, p.pid, t) ? { towel: true } : {}),
 			},
 			warm,
 		});
@@ -2957,8 +2960,9 @@ export const drawStands = (
 	}
 	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters, 24, 2);
 	drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
-	// (And round the near side, if the cameras look back at it.)
-	if (f.venue?.round) {
+	// (And round the near side, if the cameras look back at it - a scene's,
+	// or one moved round the floor by whoever is watching.)
+	if (f.venue?.round || nearInSight(cam)) {
 		drawTexturedPlane(
 			ctx,
 			cam,

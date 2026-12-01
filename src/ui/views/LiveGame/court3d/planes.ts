@@ -153,9 +153,12 @@ const drawRows = (
 	alpha: number,
 ): boolean => {
 	const { origin: o, alongX: ax, alongY: ay } = plane;
+	// (Not for a camera turned round to look back at the near side, the
+	// floor's x running right to left across its picture.)
 	if (
 		Math.abs(cam.right.y) > 1e-9 ||
 		Math.abs(cam.fwd.x) > 1e-9 ||
+		cam.right.x < 0 ||
 		ax.y !== 0 ||
 		ax.z !== 0 ||
 		ay.x !== 0

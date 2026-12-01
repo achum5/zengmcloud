@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import type { CourtTimeline, Fx } from "./director.ts";
-import { benchDoing, type BenchSeat } from "./benchLife.ts";
+import { benchDoing, type BenchSeat, benchWorn } from "./benchLife.ts";
 import type { AnimName } from "./poses.ts";
 
 // What a bench does about a play is about the moment it comes in (Alex
@@ -250,6 +250,33 @@ describe("the bench takes each play as the moment has it", () => {
 		// Not for an ordinary one early, nor for the other team's.
 		const early = take(basket(STARTER), board(2, 1, 600));
 		assert.isFalse(early.did.has("benchUpFive"));
+	});
+
+	test("just off the floor, some men sit with a towel round the neck a few minutes; none who have not played", () => {
+		let wore = 0;
+		let stints = 0;
+		for (let k = 0; k < 60; k++) {
+			const off = 300_000 + k * 61_000;
+			const tl = tlOf([], [], new Map(BENCH.map((pid) => [pid, off])));
+			for (const pid of BENCH) {
+				stints++;
+				// (Not as he sits down, nor long after.)
+				assert.isFalse(benchWorn(tl, pid, off + 2000));
+				assert.isFalse(benchWorn(tl, pid, off + 400_000));
+				const on = [20_000, 60_000, 85_000].filter((d) =>
+					benchWorn(tl, pid, off + d),
+				).length;
+				// (Once it is on, it stays on a while.)
+				assert.oneOf(on, [0, 3]);
+				wore += on ? 1 : 0;
+			}
+		}
+		assert.isAbove(wore / stints, 0.3);
+		assert.isBelow(wore / stints, 0.6);
+		const tl = tlOf([], []);
+		for (const pid of BENCH) {
+			assert.isFalse(benchWorn(tl, pid, 500_000));
+		}
 	});
 
 	test("a man just off the floor stays sat for what brings the rest up", () => {

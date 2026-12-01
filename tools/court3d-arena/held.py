@@ -14,6 +14,9 @@
 # as it is drawn), and white plastic.
 #
 #   python runbpy.py tools/court3d-arena/held.py -- <out dir>
+#     TORSO=torso.json: the typical man's shoulders, for the towel worn
+#       round his neck to be hung over (benchWorn.tool.test.ts writes it:
+#       COURT3D_TORSO_OUT=torso.json) - needed
 #     PREVIEW=1: Cycles pictures of each piece
 #     EXPORT=public/img/arena/held.bin: the game's
 #
@@ -21,6 +24,7 @@
 # bottle's origin is where his hand closes round it, its spout up the z axis;
 # the towel's is his fist, the towel hanging from it down the z axis, across
 # the y.
+import json
 import math
 import os
 import struct
@@ -36,6 +40,9 @@ OUT = argv[0] if argv else "/tmp/court3d-held"
 os.makedirs(OUT, exist_ok=True)
 EXPORT = os.environ.get("EXPORT")
 PREVIEW = os.environ.get("PREVIEW")
+TORSO = os.environ.get("TORSO")
+if not TORSO:
+    sys.exit("TORSO=torso.json is needed (see benchWorn.tool.test.ts)")
 SAMPLES = int(os.environ.get("BAKE_SAMPLES", "256"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -224,11 +231,131 @@ def towel():
     return pc
 
 
+# ---- the towel round his neck -------------------------------------------------------
+#
+# Just off the floor, a towel round his neck (see benchHeld.ts wornBy): a
+# bath towel folded lengthwise (WORN_W wide, WORN_L long), hung as cloth
+# over the typical man's shoulders - his body as the game poses it, his
+# uniform on (TORSO) - its middle round the back of his neck, sloped down
+# off it over his shoulders (held there: a towel stays put where it is
+# laid), its ends let fall down his chest. Its frame his chest's, from the
+# middle of his shoulders (see benchHeld.ts chestFrame): x forward, y to his
+# left, z up his spine.
+WORN_W = 0.42
+WORN_L = 4.0
+WORN_THICK = 0.035
+
+
+def worn():
+    d = json.load(open(TORSO))
+    P = np.array(d["P"]).reshape(-1, 3)
+    T = np.array(d["tris"]).reshape(-1, 3)
+    me = bpy.data.meshes.new("torso")
+    me.from_pydata(P.tolist(), [], T.tolist())
+    me.update()
+    body = bpy.data.objects.new("torso", me)
+    scene.collection.objects.link(body)
+    body.modifiers.new("col", "COLLISION")
+    body.collision.thickness_outer = 0.04
+    body.collision.cloth_friction = 30
+    # (Round his neck: its inside edge so far out from his spine and so
+    # high, sloped down off it at so many degrees - from so far round in
+    # front of him on one side, round the back, to as far on the other; its
+    # ends from there forward over his chest, in to so far either side of
+    # his middle; behind his neck, so far round either way, held.)
+    r_in, u_in, slope = 0.3, 0.72, math.radians(45)
+    a0 = math.radians(75)
+    a1 = 2 * math.pi - a0
+    ends_in = 0.3
+    held_round = math.radians(30)
+    rmid = r_in + WORN_W / 2 * math.cos(slope)
+    umid = u_in - WORN_W / 2 * math.sin(slope)
+    NA = 40
+    arc = [(rmid * math.cos(a0 + (a1 - a0) * k / NA), rmid * math.sin(a0 + (a1 - a0) * k / NA)) for k in range(NA + 1)]
+    arc_l = sum(math.dist(arc[i], arc[i + 1]) for i in range(NA))
+    end_l = (WORN_L - arc_l) / 2
+
+    def band(t):
+        """Its middle line so far along it: where, which way across it, and
+        whether held."""
+        if t < end_l:
+            x0, y0 = arc[0]
+            k = (end_l - t) / end_l
+            return (x0 + end_l - t, y0 + (ends_in - y0) * k, umid), (0, 1, 0), False
+        t2 = t - end_l
+        if t2 <= arc_l:
+            acc = 0.0
+            for i in range(NA):
+                seg = math.dist(arc[i], arc[i + 1])
+                if acc + seg >= t2 or i == NA - 1:
+                    th = a0 + (a1 - a0) * (i + min(1.0, (t2 - acc) / seg)) / NA
+                    n = (math.cos(th) * math.cos(slope), math.sin(th) * math.cos(slope), -math.sin(slope))
+                    return (rmid * math.cos(th), rmid * math.sin(th), umid), n, abs(th - math.pi) < held_round
+                acc += seg
+        t3 = t2 - arc_l
+        x0, y0 = arc[-1]
+        k = t3 / end_l
+        return (x0 + t3, y0 + (-ends_in - y0) * k, umid), (0, -1, 0), False
+
+    NU, NV = 6, 90
+    vs, fs, held = [], [], []
+    rnd = np.random.default_rng(3)
+    for j in range(NV + 1):
+        c, n, hold = band(WORN_L * j / NV)
+        for i in range(NU + 1):
+            w = (i / NU - 0.5) * WORN_W
+            if hold:
+                held.append(len(vs))
+            vs.append((c[0] + n[0] * w + 0.003 * rnd.standard_normal(), c[1] + n[1] * w, c[2] + n[2] * w + 0.003 * rnd.standard_normal()))
+    for j in range(NV):
+        for i in range(NU):
+            a = j * (NU + 1) + i
+            fs.append((a, a + 1, a + NU + 2, a + NU + 1))
+    me = bpy.data.meshes.new("wornSim")
+    me.from_pydata(vs, [], fs)
+    ob = bpy.data.objects.new("wornSim", me)
+    scene.collection.objects.link(ob)
+    pin = ob.vertex_groups.new(name="pin")
+    pin.add(held, 1.0, "REPLACE")
+    cl = ob.modifiers.new("cloth", "CLOTH")
+    st = cl.settings
+    st.quality = 12
+    st.mass = 0.2
+    st.air_damping = 3.0
+    st.tension_stiffness = 40
+    st.compression_stiffness = 40
+    st.bending_stiffness = 2.0
+    st.vertex_group_mass = "pin"
+    cl.collision_settings.distance_min = 0.02
+    cl.collision_settings.collision_quality = 4
+    scene.gravity = (0, 0, -32.2)
+    cl.point_cache.frame_start = 1
+    cl.point_cache.frame_end = 200
+    for f in range(1, 201):
+        scene.frame_set(f)
+    dg = bpy.context.evaluated_depsgraph_get()
+    done = ob.evaluated_get(dg).to_mesh()
+    t = bmesh.new()
+    t.from_mesh(done)
+    ob.evaluated_get(dg).to_mesh_clear()
+    bpy.data.objects.remove(ob)
+    bpy.data.objects.remove(body)
+    # (As thick as a folded towel.)
+    bmesh.ops.recalc_face_normals(t, faces=t.faces)
+    ret = bmesh.ops.solidify(t, geom=t.faces[:], thickness=WORN_THICK)
+    del ret
+    bmesh.ops.recalc_face_normals(t, faces=t.faces)
+    pc = Piece("towelWorn")
+    pc.take(t, "own", smooth=True)
+    return pc
+
+
 # Each piece: where his right hand holds it, where it stands on the floor
 # (its foot), and its business end (the spout's tip) - its own frame.
 PIECES = [
     (bottle(), (0, 0, 0), (0, 0, BOTTLE_FOOT), (0, 0, BOTTLE_TIP)),
     (towel(), (0, 0, 0), (0, 0, -TOWEL_L), (0, 0, 0)),
+    (worn(), (0, 0, 0), (0, 0, -1.0), (0, 0, 0)),
 ]
 
 
