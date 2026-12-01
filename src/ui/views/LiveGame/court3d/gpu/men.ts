@@ -28,6 +28,15 @@ import {
 	REAL_LIT,
 	REAL_SKIN,
 } from "../meshGl.ts";
+import {
+	CAPSULE_FLOATS,
+	CAPSULES,
+	capsulesOf,
+	keyWay,
+	OCCLUDED_GLSL,
+	partsOf,
+	placeCapsules,
+} from "../meshOcclude.ts";
 import { LOOK } from "./look.ts";
 import type { Body } from "../poses.ts";
 import type { ShoeArt } from "../shoeArt.ts";
@@ -65,6 +74,14 @@ import { coarserBodies } from "./lod.ts";
 // sleeves and bands), and lit the same.
 
 const B = BODY_META.bones.length;
+// (The kinds of face that are his legs, hip to ankle: his trousers, when he
+// is in them.)
+const LEG_KINDS = MESH_KINDS.flatMap((k, i) =>
+	/^(shorts|thigh|shin)[LR]$/.test(k) ? [i] : [],
+);
+// How much of what a crease takes of the light from all round it (see
+// meshBody.ts shade) it takes of the lights over him too.
+const CREASE_KEY = 0.6;
 // A piece's numbers, in texels: its turn and move (a dual quaternion, two),
 // where it starts and how far it is stretched along, which way along it,
 // forward, his left (and how far it is stretched round).
@@ -72,9 +89,18 @@ const BONE = 6;
 // After his pieces' numbers, his own, in texels: where he stands and which
 // way he faces; his height, how far each arm is raised (see meshRaised) and
 // how dark his shadows are (0: none); the lean of each of his two shadows
-// (see scene.ts castOf); how high the floor under him is (a stage).
-const OWN = 4;
-const ROW_W = B * BONE + OWN;
+// (see scene.ts castOf); how high the floor under him is (a stage), how
+// much of his own shade on him as he is posed he is drawn with (see
+// SHADE_TALL) and whether he is in trousers (1: see meshBody.ts
+// hangTrousers); the way to the key light, in his frame, and what he wears
+// (see meshBody.ts WEAR: 1 his uniform). Then his parts as rods, as posed
+// (see meshOcclude.ts): each end a texel - where it is, and how thick there.
+const OWN = 5;
+const CAPS_AT = B * BONE + OWN;
+const ROW_W = CAPS_AT + CAPSULES * 2;
+// (What is the same of a point of him whatever he wears, in floats: see
+// menOnto vertexOf.)
+const FIXED = 25;
 // (Men drawn at most in a frame: rows of numbers on the card.)
 const ROWS = 64;
 export const MEN_ROWS = ROWS;
@@ -96,6 +122,7 @@ const LOCS = [
 	"aC3",
 	"aCB",
 	"aPaint",
+	"aShade",
 ] as const;
 
 // EACH DRAWING OF HIM, his points bent as posed on the way (as meshBody.ts
@@ -129,6 +156,10 @@ in vec4 aCB;
 // (heights, from where it is at rest - see meshBody.ts paint): what is
 // printed on it painted there, over its folds as a print is.
 in vec3 aPaint;
+// How much of the light it keeps for the creases it is in, out of his
+// uniform and in it (see meshBody.ts shade), and the parts of him it is of
+// (a bit each - see meshOcclude.ts partsOf).
+in vec3 aShade;
 uniform mat4 uView;
 // Each piece at rest: where it starts, along it, forward, his left.
 uniform vec4 uRest[${B * 3}];
@@ -143,6 +174,9 @@ uniform int uMode;
 uniform int uCast;
 // A pixel, in the picture's -1 to 1.
 uniform vec2 uPx;
+// His own shade on him worked out as he is posed (see meshOcclude.ts): not
+// for a man small on the picture (see SHADE_TALL).
+uniform int uShade;
 // How far up him a point is (off the floor under him, feet).
 out float vUp;
 out vec3 vP;
@@ -151,6 +185,9 @@ out vec3 vN;
 out vec4 vFace;
 out float vArm;
 flat out int vKind;
+// How much of the light the rest of him leaves it: of the light from all
+// round, and of the lights over him.
+out vec2 vShade;
 // His height; how dark his shadow; a depth his and this shadow's alone (see
 // PLAIN_FRAG).
 flat out vec3 vMan;
@@ -162,6 +199,10 @@ vec4 bt(int b, int j) {
 vec4 own(int j) {
 	return texelFetch(uBones, ivec2(${B * BONE} + j, row), 0);
 }
+vec4 cap(int k, int e) {
+	return texelFetch(uBones, ivec2(${CAPS_AT} + k * 2 + e, row), 0);
+}
+${OCCLUDED_GLSL}
 vec3 restAt(int b, vec3 l) {
 	vec4 r0 = uRest[b * 3];
 	vec4 r1 = uRest[b * 3 + 1];
@@ -234,6 +275,23 @@ void main() {
 	vArm = aMisc.y;
 	vKind = int(aMisc.x + 0.5);
 	vUp = p.z;
+	// (His creases' shade whatever he is drawn as; the rest of him's on him
+	// only himself - not his reflection.)
+	vec4 lit = own(4);
+	vec4 more = own(3);
+	float crease = lit.w > 0.5 ? aShade.y : aShade.x;
+	// (In trousers, none of his shorts' creases or his bare legs': they hang
+	// smooth over them.)
+	if (more.z > 0.5 && (${LEG_KINDS.map((k) => `vKind == ${k}`).join(" || ")})) {
+		crease = 1.0;
+	}
+	vShade = vec2(crease, 1.0 - ${CREASE_KEY} * (1.0 - crease));
+	if (uMode == 0 && uShade == 1) {
+		vShade *= mix(
+			vec2(1.0),
+			occluded(p, normalize(nn), lit.xyz, int(aShade.z + 0.5)),
+			more.y);
+	}
 	// His frame on the floor: forward, his left, up.
 	float c = cos(at.w);
 	float s = sin(at.w);
@@ -288,6 +346,7 @@ in vec3 vN;
 in vec4 vFace;
 in float vArm;
 flat in int vKind;
+in vec2 vShade;
 in float vUp;
 flat in vec3 vMan;
 // The camera's right, down and toward it, in his frame.
@@ -331,7 +390,7 @@ void main() {
 					? ${REAL_CLOTH}
 					: ${REAL_LEATHER};
 		}
-		col = realLit(ink * (1.0 + tone), vN, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat);
+		col = realLit(ink * (1.0 + tone), vN, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
 	} else {
 		col = meshLit(normalize(vN) * uSee);
 	}
@@ -530,6 +589,8 @@ export type MenGl = {
 	shoes: WeakMap<ShoeArt, WebGLTexture>;
 	// The vertex array bound, as far as is known (see menUnknown).
 	vao?: WebGLVertexArrayObject;
+	// What uShade was last told (see drawMan; -1 not yet).
+	shade: number;
 	// What is on each of the men's texture units, and the unit last made
 	// active, as far as is known (see bind, menUnknown) - so nothing is sent
 	// to the card twice.
@@ -588,6 +649,16 @@ const lodFor = (tall: number, was: number) => {
 		? Math.min(was, levelAt(tall / LOD_HOLD))
 		: Math.max(was, levelAt(tall * LOD_HOLD));
 };
+// His own shade on him is worked out as he is posed (see meshOcclude.ts)
+// for a man this many pixels tall or more: all of it from the second on,
+// less and less of it down to the first (no step in it as he comes nearer),
+// and under that his creases' shade only - a man small on the picture.
+const SHADE_TALL = [65, 100] as const;
+const shadeAt = (tall: number) =>
+	Math.min(
+		1,
+		Math.max(0, (tall - SHADE_TALL[0]) / (SHADE_TALL[1] - SHADE_TALL[0])),
+	);
 const fainter = (g: MenGl, wear: number, lod: number) => {
 	const lods = g.wears[wear]!;
 	return lods[g.full ? 0 : Math.min(lods.length - 1, lod + g.coarse + 1)]!;
@@ -719,7 +790,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	}
 	// A point once for each kind of face it is in (where his shorts meet his
 	// thigh, twice): what of it is the same whatever he wears.
-	const ROW = 22;
+	const ROW = FIXED;
 	const at = new Map<number, number>();
 	const rows: number[] = [];
 	const from: number[] = [];
@@ -751,6 +822,9 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 			for (let j = 0; j < 3; j++) {
 				row[19 + j] = m.paint[i * 3 + j]!;
 			}
+			row[22] = m.shade[i * 2]! / 255;
+			row[23] = m.shade[i * 2 + 1]! / 255;
+			row[24] = partsOf(m, i, kind);
 			rows.push(...row);
 		}
 		return v;
@@ -901,6 +975,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 			.map(() => null)
 			.concat([null]),
 		active: -1,
+		shade: -1,
 	};
 };
 
@@ -984,13 +1059,14 @@ const arrayFor = (
 	gl.bindVertexArray(vao);
 	// (Every program that draws him has them in the same places: see LOCS.)
 	const prog = g.prog;
-	const S = 22 * 4;
+	const S = FIXED * 4;
 	attrib(gl, prog, "aBone", g.fixed, 4, S, 0);
 	attrib(gl, prog, "aW", g.fixed, 4, S, 16);
 	attrib(gl, prog, "aN", g.fixed, 3, S, 32);
 	attrib(gl, prog, "aFace", g.fixed, 4, S, 44);
 	attrib(gl, prog, "aMisc", g.fixed, 4, S, 60);
 	attrib(gl, prog, "aPaint", g.fixed, 3, S, 76);
+	attrib(gl, prog, "aShade", g.fixed, 3, S, 88);
 	const held = buffer(gl, data);
 	const S2 = ROW * 4;
 	for (let k = 0; k < 4; k++) {
@@ -1056,6 +1132,13 @@ export type ManReady = {
 	castA: number;
 	// How high the floor under him is (feet): a stage's.
 	ground: number;
+	// His parts as rods, as posed, and the way to the key light (his frame):
+	// his own shade on him worked out from them (see meshOcclude.ts) - so
+	// much of it (see SHADE_TALL).
+	caps: Float32Array;
+	key: Float32Array;
+	shade: number;
+	trousers: boolean;
 };
 export const readyMan = (
 	cam: Camera,
@@ -1106,6 +1189,10 @@ export const readyMan = (
 		cast: new Float32Array(4),
 		castA: 0,
 		ground: 0,
+		caps: new Float32Array(CAPSULES * CAPSULE_FLOATS),
+		key: new Float32Array(3),
+		shade: 0,
+		trousers: false,
 	};
 	r.st = st;
 	r.body = body;
@@ -1120,11 +1207,8 @@ export const readyMan = (
 	r.see.set([rt.f, rt.s, rt.u, dn.f, dn.s, dn.u, tw.f, tw.s, tw.u]);
 	r.raised = meshRaised(rig.posed);
 	// (In trousers, his legs as they hang: see meshBody.ts hangTrousers.)
-	r.local = meshLocals(
-		hem,
-		shortsFlareFor(hem),
-		look.outfit?.trousers === true,
-	);
+	r.trousers = look.outfit?.trousers === true;
+	r.local = meshLocals(hem, shortsFlareFor(hem), r.trousers);
 	r.sheet = p.sheet?.big;
 	r.art = p.art;
 	r.print = p.print;
@@ -1145,6 +1229,17 @@ export const readyMan = (
 	r.depth = b.headDepth;
 	r.lod = lodFor(b.k * body.H, r.lod);
 	r.wear = inUniform(look) ? 1 : 0;
+	r.shade = shadeAt(b.k * body.H);
+	if (r.shade > 0) {
+		placeCapsules(
+			capsulesOf(meshData()!, r.local, r.trousers),
+			rig.posed,
+			body.H,
+			body.headR,
+			r.caps,
+		);
+	}
+	keyWay([tw.f, tw.s, tw.u], [rt.f, rt.s, rt.u], [0, 0, 1], r.key);
 	// His pieces as posed, a row of numbers (see BONE): `bones`, on the card
 	// with the rest of the men's (see menRows).
 	rowOf(r, meshTurns(rig.posed, body.H), rig.posed);
@@ -1236,6 +1331,13 @@ export const menRows = (
 		g.rows.set([body.H, raised[0], raised[1], man.castA], own + 4);
 		g.rows.set(cast, own + 8);
 		g.rows[own + 12] = man.ground;
+		g.rows[own + 13] = man.shade;
+		g.rows[own + 14] = man.trousers ? 1 : 0;
+		g.rows.set(man.key, own + 16);
+		g.rows[own + 19] = man.wear;
+		if (man.shade > 0) {
+			g.rows.set(man.caps, own + OWN * 4);
+		}
 		ownPut(g, k, man);
 		if (man.masses > 0) {
 			g.tableData.set(man.table, k * T);
@@ -1586,6 +1688,11 @@ export const drawMan = (
 	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
 	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
 	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
+	const shade = LOOK.shade && !faint && man.shade > 0 ? 1 : 0;
+	if (g.shade !== shade) {
+		gl.uniform1i(g.prog.u("uShade"), shade);
+		g.shade = shade;
+	}
 	gl.drawElements(gl.TRIANGLES, l.count, g.type, l.at);
 };
 

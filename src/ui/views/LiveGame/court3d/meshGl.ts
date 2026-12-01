@@ -12,6 +12,7 @@ import {
 	restOf,
 	type Mesh,
 } from "./meshBody.ts";
+import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
 import type { Body } from "./poses.ts";
 import {
 	type Built,
@@ -399,13 +400,15 @@ vec3 meshLit(vec3 N) {
 // all round him and the floor's warm light from under him; skin and
 // leather shining as they do under them, cloth hardly. Worked out as light
 // is (not on the painted colors as they are), its brightest kept in.
-// 0 - 255.
+// `shade`: how much of the light the rest of him leaves it - of the light
+// from all round it, and of the lights over him (see meshOcclude.ts; 1,
+// all of it). 0 - 255.
 export const REAL_SKIN = 0;
 export const REAL_CLOTH = 1;
 export const REAL_LEATHER = 2;
 export const REAL_FOAM = 3;
 export const REAL_LIT = `
-vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat) {
+vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	float nl = length(n);
 	n = nl > 0.0 ? n / nl : up;
 	v = normalize(v);
@@ -413,34 +416,35 @@ vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat) {
 	float hl = length(hv);
 	hv = hl > 1e-4 ? hv / hl : vec3(0.0);
 	vec3 side = normalize(right - up * dot(right, up));
-	// The lights over him, a little to the camera's left and toward it; the
-	// light toward the camera, lower; the lights across the court, behind
-	// him.
-	vec3 K = normalize(up + hv * 0.35 - side * 0.4);
+	// The lights over him, a little to the camera's left and toward it (see
+	// meshOcclude.ts keyWay: the same); the light toward the camera, lower;
+	// the lights across the court, behind him.
+	vec3 K = normalize(up + hv * ${f1(KEY_TOWARD)} - side * ${f1(KEY_LEFT)});
 	vec3 F = normalize(hv + up * 0.3);
 	vec3 B = normalize(up * 0.7 - hv);
 	vec3 alb = pow(clamp(c / 255.0, 0.0, 1.0), vec3(2.2));
 	bool skin = mat == ${REAL_SKIN};
 	float wrap = skin ? 0.3 : 0.1;
 	float nk = dot(n, K);
-	float key = max(0.0, (nk + wrap) / (1.0 + wrap));
+	float key = max(0.0, (nk + wrap) / (1.0 + wrap)) * shade.y;
 	float fill = max(0.0, (dot(n, F) + 0.25) / 1.25);
 	float u = dot(n, up);
 	vec3 amb = mix(vec3(0.075, 0.06, 0.045), vec3(0.17, 0.175, 0.19), u * 0.5 + 0.5);
-	vec3 light = amb + vec3(0.86, 0.84, 0.8) * key + vec3(0.3, 0.3, 0.31) * fill;
+	vec3 light = (amb + vec3(0.3, 0.3, 0.31) * fill) * shade.x
+		+ vec3(0.86, 0.84, 0.8) * key;
 	vec3 col = alb * light * 1.12;
 	// (Skin in the shade of the light warms, the light through it.)
 	if (skin) {
-		col += alb * vec3(0.12, 0.035, 0.02) * (1.0 - key) * clamp(nk + 0.6, 0.0, 1.0);
+		col += alb * vec3(0.12, 0.035, 0.02) * (1.0 - key) * clamp(nk + 0.6, 0.0, 1.0) * shade.x;
 	}
 	float ndv = max(0.0, dot(n, v));
 	float fr = pow(1.0 - ndv, 4.0);
-	col += (alb * 0.6 + 0.4) * fr * max(0.0, dot(n, B)) * (skin ? 0.3 : 0.16);
+	col += (alb * 0.6 + 0.4) * fr * max(0.0, dot(n, B)) * (skin ? 0.3 : 0.16) * shade.x;
 	vec3 h = normalize(K + v);
 	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? 26.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
 	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? 0.09 : mat == ${REAL_FOAM} ? 0.04 : 0.03;
 	float sp = pow(max(0.0, dot(n, h)), gl) * ks * (gl + 8.0) / 25.0;
-	col += vec3(sp * (0.75 + 0.25 * fr)) * step(0.0, nk);
+	col += vec3(sp * (0.75 + 0.25 * fr)) * step(0.0, nk) * shade.y;
 	vec3 over = max(col - 0.75, 0.0);
 	col = min(col, 0.75) + 0.25 * (1.0 - exp(-over / 0.25));
 	return pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)) * 255.0;

@@ -1008,7 +1008,8 @@ float sculptAt(vec2 p, out vec3 c, out float near, out int gf) {
 			vec3(0.0, 0.0, 1.0),
 			vec3(1.0, 0.0, 0.0),
 			normalize(upC),
-			cloth ? 1 : 0
+			cloth ? 1 : 0,
+			vec2(1.0)
 		) * dark;
 		return cover;
 	}

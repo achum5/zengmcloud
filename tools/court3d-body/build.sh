@@ -1,8 +1,9 @@
 #!/bin/sh
 # The players' body, built in Blender from the court's Classic player and
-# baked for the court, his shoes modeled and put on it, and his uniform -
-# jersey and shorts, hung as cloth (see classic.py, weights.py, bake.py,
-# shoe.py, shoes.py, clothes.py, garments.py):
+# baked for the court, his shoes modeled and put on it, his uniform -
+# jersey and shorts, hung as cloth - and last the shade of his creases (see
+# classic.py, weights.py, bake.py, shoe.py, shoes.py, clothes.py,
+# garments.py, shade.py):
 #
 #   sh tools/court3d-body/build.sh [work_dir]
 set -e
@@ -19,3 +20,4 @@ python3 "$HERE/shoe.py" "$WORK/out" mid
 python3 "$HERE/shoes.py" "$WORK/out/shoe-mid.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 blender -b --factory-startup --python "$HERE/clothes.py" -- src/ui/views/LiveGame/court3d/bodyMesh.data.ts "$WORK/out"
 python3 "$HERE/garments.py" "$WORK/out/clothes.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
+python3 "$HERE/shade.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts

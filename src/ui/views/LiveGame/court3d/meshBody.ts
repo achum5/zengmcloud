@@ -54,6 +54,10 @@ export type Mesh = {
 	// (heights, from where it hangs, at rest - three to a point, from nBare
 	// on): what is printed on it is painted there (see gpu/men.ts aPaint).
 	paint: Float32Array;
+	// How much of the light round it each point keeps for the creases it is
+	// in, whatever he does (0 - 255: two to a point - out of his uniform, in
+	// it - see tools/court3d-body/shade.py, meshOcclude.ts).
+	shade: Uint8Array;
 };
 // (The mesh itself is fetched only when a man is to be drawn as one - see
 // loadMesh: most never need it.)
@@ -107,6 +111,14 @@ export const loadMesh = (): Promise<void> =>
 				paint[nBare * 3 + i] = pq[i]! * BODY_META.localStep;
 			}
 		}
+		// (A body baked again without its shade - see shade.py - has none.)
+		const shade = new Uint8Array(BODY_META.points * 2).fill(255);
+		if (worn.shade) {
+			const sq = unpack(worn.shade, (b) => new Uint8Array(b));
+			if (sq.length === shade.length) {
+				shade.set(sq);
+			}
+		}
 		mesh = {
 			n: BODY_META.points,
 			nBare,
@@ -124,6 +136,7 @@ export const loadMesh = (): Promise<void> =>
 			pitSide: pit.side,
 			face: unpack(D.face, (b) => new Int16Array(b)),
 			paint,
+			shade,
 		};
 	}));
 // WHAT HE WEARS: his uniform - his jersey and shorts, made in Blender as

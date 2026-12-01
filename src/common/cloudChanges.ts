@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 826,
+		date: "2026-12-01",
+		text: "3D game: players shade themselves the way a render would. An arm down the side darkens the ribs under it, the shorts shade the legs below the hem, the head shades the neck and shoulders, and it all moves with them. The creases are darker too: under the laces, where the sock goes into the shoe, and inside the hem of the shorts.",
+	},
+	{
 		n: 825,
 		date: "2026-12-01",
 		text: "Customize Player: a player can have a second pair of shoes for road games. Pick it under Road shoes in the Gear section.",
