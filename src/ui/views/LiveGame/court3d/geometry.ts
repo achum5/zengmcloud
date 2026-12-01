@@ -91,11 +91,47 @@ export const checkInSpot = (t: Side, k: number): Pt => ({
 	x: COURT_W / 2 + (t === 0 ? -1 : 1) * (4.5 + Math.min(k, 3) * 2.3),
 	y: CHECK_IN_Y,
 });
-export const checkInPath = (seat: Pt, t: Side, k: number): Pt[] => [
-	seat,
-	{ x: t === 0 ? TABLE_X0 - 0.8 : TABLE_X1 + 0.8, y: -4.4 },
-	checkInSpot(t, k),
-];
+// The point `u` of the way along a path (0 to 1), at an even pace.
+export const pathAt = (path: Pt[], u: number): Pt => {
+	let len = 0;
+	for (let n = 1; n < path.length; n++) {
+		len += Math.hypot(path[n]!.x - path[n - 1]!.x, path[n]!.y - path[n - 1]!.y);
+	}
+	let along = Math.max(0, Math.min(1, u)) * len;
+	for (let n = 1; n < path.length; n++) {
+		const a = path[n - 1]!;
+		const b = path[n]!;
+		const l = Math.hypot(b.x - a.x, b.y - a.y);
+		if (along <= l || n === path.length - 1) {
+			const v = l > 0 ? Math.min(1, along / l) : 1;
+			return { x: a.x + (b.x - a.x) * v, y: a.y + (b.y - a.y) * v };
+		}
+		along -= l;
+	}
+	return { ...path[0]! };
+};
+// (Out in front of his chair first, clear of the knees of the men sat along
+// the bench - this far out from where a man sits, feet - and along in
+// front of them, not through them.)
+export const BENCH_LANE = 3;
+export const benchLaneY = (): number => BENCH_Y + 0.9 + BENCH_LANE;
+// (And round the end of the table, along in front of the men down there
+// already - this far out in front of them, feet - and backed into his
+// place.)
+export const CHECK_IN_FRONT = 1.6;
+export const checkInPath = (seat: Pt, t: Side, k: number): Pt[] => {
+	const corner = { x: t === 0 ? TABLE_X0 - 0.8 : TABLE_X1 + 0.8, y: -4.4 };
+	const spot = checkInSpot(t, k);
+	const front = CHECK_IN_Y + CHECK_IN_FRONT;
+	return [
+		seat,
+		{ x: seat.x, y: Math.max(seat.y, benchLaneY()) },
+		corner,
+		{ x: corner.x, y: front },
+		{ x: spot.x, y: front },
+		spot,
+	];
+};
 export const HUDDLE_Y = 1.6;
 export const huddleSpots = (t: Side): Pt[] => {
 	const cx = benchX(t);
