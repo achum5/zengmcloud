@@ -14868,7 +14868,7 @@ const DRIVE: Partial<Record<GaitMode, number>> = {
 const DRIVE_AT = 0.7;
 const DRIVE_POW = Math.log(0.5) / Math.log(DRIVE_AT);
 const driveAt = (s: number): number =>
-	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * s ** DRIVE_POW);
+	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * Math.pow(s, DRIVE_POW));
 // And on steps of his own, running, his heel folded up behind him less than
 // his stride pictures have it (fit to men in motion capture on a track):
 // NBA men on film jogging and running the floor swing each leg through with

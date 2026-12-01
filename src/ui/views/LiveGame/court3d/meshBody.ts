@@ -1261,6 +1261,19 @@ const REST_OF: F3[] = MESH_BONES.map((n, i) =>
 const PIT_BELOW = [-0.07, -0.01] as const;
 const PIT_ARM = [0.5, 0.85] as const;
 const PIT_RAISE = (80 * Math.PI) / 180;
+// (And over how much of him round each point that is smoothed - for a man
+// 1 foot tall: where his ribs stay put and his arm's skin goes with his
+// arm in steps from one point to the next, his skin between them was
+// pulled into a crease - behind his shoulder as he lifts the ball to
+// shoot, a dent - with his deltoid swollen over it.)
+const PIT_SPREAD = 0.03;
+// (Smoothed out to this many times that each way.)
+const PIT_REACH = 3;
+// (Only from his shoulders down to his armpits: his ribs below them as
+// they are - not the inside of his arm hung by them as made, a step away,
+// pulling them out from his side. How far below his shoulder joint a
+// point is smoothed all the way, and not at all.)
+const PIT_SMOOTHED = [0.03, 0.07] as const;
 const smoothStep = (r: readonly [number, number], x: number) => {
 	const t = Math.min(1, Math.max(0, (x - r[0]) / (r[1] - r[0])));
 	return t * t * (3 - 2 * t);
@@ -1276,23 +1289,28 @@ const underArm = (
 	const n = start.length - 1;
 	const pit = new Float32Array(n);
 	const side = new Uint8Array(n);
+	const at = new Float32Array(n * 3);
+	const below = new Float32Array(n);
+	const held: number[] = [];
 	for (let i = 0; i < n; i++) {
+		let f = 0;
 		let s = 0;
 		let u = 0;
-		let held = 0;
+		let by = 0;
 		for (let j = start[i]!; j < start[i + 1]!; j++) {
 			const R = REST_OF[bone[j]!]!;
 			const w = weight[j]!;
 			const l0 = local[j * 3]!;
 			const l1 = local[j * 3 + 1]!;
 			const l2 = local[j * 3 + 2]!;
+			f += w * (R.h.f + R.a.f * l0 + R.f.f * l1 + R.s.f * l2);
 			s += w * (R.h.s + R.a.s * l0 + R.f.s * l1 + R.s.s * l2);
 			u += w * (R.h.u + R.a.u * l0 + R.f.u * l1 + R.s.u * l2);
 			if (ARM_HELD[bone[j]!]) {
-				held += w;
+				by += w;
 			}
 		}
-		if (held <= 0) {
+		if (by <= 0) {
 			continue;
 		}
 		side[i] = s > 0 ? 1 : 0;
@@ -1300,6 +1318,114 @@ const underArm = (
 		pit[i] =
 			smoothStep(PIT_BELOW, sh.u - u) *
 			(1 - smoothStep(PIT_ARM, arm[i]! / 255));
+		at[i * 3] = f;
+		at[i * 3 + 1] = s;
+		at[i * 3 + 2] = u;
+		below[i] = sh.u - u;
+		held.push(i);
+	}
+	// (Each, smoothed over the points round it - see PIT_SPREAD: those of
+	// his skin, of what he wears over it, the same arm's. Each point's into
+	// a grid of boxes as wide as that, with how much of it is kept;
+	// those smoothed along it, each way in turn; and how much each point is
+	// kept read back off them where it is, over how many points are there.)
+	const BELL = new Float32Array(2 * PIT_REACH + 1).map((_, k) =>
+		Math.exp(-((k - PIT_REACH) ** 2) / 2),
+	);
+	const H = held.length;
+	for (let sd = 0; sd < 2; sd++) {
+		let f0 = Infinity;
+		let s0 = Infinity;
+		let u0 = Infinity;
+		let f1 = -Infinity;
+		let s1 = -Infinity;
+		let u1 = -Infinity;
+		for (let h = 0; h < H; h++) {
+			const i = held[h]!;
+			if (side[i] === sd) {
+				f0 = Math.min(f0, at[i * 3]!);
+				s0 = Math.min(s0, at[i * 3 + 1]!);
+				u0 = Math.min(u0, at[i * 3 + 2]!);
+				f1 = Math.max(f1, at[i * 3]!);
+				s1 = Math.max(s1, at[i * 3 + 1]!);
+				u1 = Math.max(u1, at[i * 3 + 2]!);
+			}
+		}
+		if (f0 === Infinity) {
+			continue;
+		}
+		const nf = Math.ceil((f1 - f0) / PIT_SPREAD) + 2;
+		const ns = Math.ceil((s1 - s0) / PIT_SPREAD) + 2;
+		const nu = Math.ceil((u1 - u0) / PIT_SPREAD) + 2;
+		const size = nf * ns * nu;
+		let kept = new Float32Array(size);
+		let many = new Float32Array(size);
+		let nextKept = new Float32Array(size);
+		let nextMany = new Float32Array(size);
+		// (Into the boxes round each point, and back off them, each as near.)
+		const each = (i: number, into: boolean) => {
+			const xf = (at[i * 3]! - f0) / PIT_SPREAD;
+			const xs = (at[i * 3 + 1]! - s0) / PIT_SPREAD;
+			const xu = (at[i * 3 + 2]! - u0) / PIT_SPREAD;
+			const cf = Math.min(Math.floor(xf), nf - 2);
+			const cs = Math.min(Math.floor(xs), ns - 2);
+			const cu = Math.min(Math.floor(xu), nu - 2);
+			const tf = xf - cf;
+			const ts = xs - cs;
+			const tu = xu - cu;
+			let a = 0;
+			let b = 0;
+			for (let k = 0; k < 8; k++) {
+				const w =
+					(k & 1 ? tf : 1 - tf) * (k & 2 ? ts : 1 - ts) * (k & 4 ? tu : 1 - tu);
+				const c =
+					((cf + (k & 1)) * ns + cs + ((k >> 1) & 1)) * nu +
+					cu +
+					((k >> 2) & 1);
+				if (into) {
+					kept[c] = kept[c]! + w * pit[i]!;
+					many[c] = many[c]! + w;
+				} else {
+					a += w * kept[c]!;
+					b += w * many[c]!;
+				}
+			}
+			if (!into && b > 0) {
+				pit[i]! +=
+					(a / b - pit[i]!) * (1 - smoothStep(PIT_SMOOTHED, below[i]!));
+			}
+		};
+		for (let h = 0; h < H; h++) {
+			if (side[held[h]!] === sd) {
+				each(held[h]!, true);
+			}
+		}
+		for (const [len, st] of [
+			[nf, ns * nu],
+			[ns, nu],
+			[nu, 1],
+		] as const) {
+			for (let c = 0; c < size; c++) {
+				const x = Math.floor(c / st) % len;
+				const t1 = Math.min(PIT_REACH, len - 1 - x);
+				let a = 0;
+				let b = 0;
+				for (let t = Math.max(-PIT_REACH, -x); t <= t1; t++) {
+					const w = BELL[t + PIT_REACH]!;
+					a += w * kept[c + t * st]!;
+					b += w * many[c + t * st]!;
+				}
+				nextKept[c] = a;
+				nextMany[c] = b;
+			}
+			[kept, nextKept] = [nextKept, kept];
+			[many, nextMany] = [nextMany, many];
+		}
+		for (let h = 0; h < H; h++) {
+			if (side[held[h]!] === sd) {
+				each(held[h]!, false);
+			}
+		}
 	}
 	return { pit, side };
 };
