@@ -739,8 +739,41 @@ export const playLearned = (
 	// he waits and then goes at it, as they did - at the rim a second out
 	// still 11 ft away, going 12 ft a second; off the dribble into a jumper
 	// still 6 ft off his spot - not creeping in early to stand there; and is
-	// never sent back out, his place taken from where he is.
+	// never sent back out, his place taken from where he is. A jump
+	// shooter's way counts only what is not inside his spot (the tables
+	// were taken so): a man in under it is not far from it, and is not
+	// held in there to keep his place.
 	const DQ = cfg.driveQ?.[kind];
+	const rSpot = Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y);
+	const spotOff = (x: number, y: number): number => {
+		const r = Math.hypot(x - RIM_X, y - RIM_Y);
+		if (jumper && r < rSpot && r > 1e-6) {
+			x = RIM_X + ((x - RIM_X) * rSpot) / r;
+			y = RIM_Y + ((y - RIM_Y) * rSpot) / r;
+		}
+		return Math.hypot(x - spot[0], y - spot[1]);
+	};
+	// (And a jump shooter with the ball no farther off his spot than nearly
+	// all NBA ones were that long before the shot (cfg.spotFar), nor further
+	// in toward the rim than it than all but the fewest were (cfg.spotIn):
+	// not wandering out with it to come back in late, nor down inside to
+	// back out to shoot.)
+	const tenthOf = (row: number[], tau: number): number => {
+		const tf = tau * 10 - 1;
+		if (tf < 0) {
+			return row[0]! * Math.max(0, tau * 10);
+		}
+		const t0 = Math.min(row.length - 1, Math.floor(tf));
+		const t1 = Math.min(row.length - 1, t0 + 1);
+		return row[t0]! + (row[t1]! - row[t0]!) * Math.min(1, tf - t0);
+	};
+	const FAR = jumper ? cfg.spotFar?.[kind] : undefined;
+	const IN = jumper ? cfg.spotIn?.[kind] : undefined;
+	// (Further back than the table goes, no limit.)
+	const farAt = (tau: number): number =>
+		!FAR || FAR.length === 0 || tau * 10 - 1 >= FAR.length - 1
+			? Infinity
+			: tenthOf(FAR, tau);
 	let driveRank = -1;
 	const driveRow = (tau: number) =>
 		DQ![Math.min(DQ!.length - 1, Math.max(0, Math.round(tau * 10) - 1))]!;
@@ -1349,11 +1382,10 @@ export const playLearned = (
 				brake = jumper && holder === i ? (cfg.brakeA ?? 0) : 0;
 			}
 			const drive = (DQ?.length ?? 0) > 0 && goal === spot && holder === i;
+			const inside = (IN?.length ?? 0) > 0 && goal === spot && holder === i;
+			const far = goal === spot && holder === i;
 			if (drive && driveRank < 0) {
-				driveRank = rankOf(
-					(rel - t) / 10,
-					Math.hypot(x0 - spot[0]!, y0 - spot[1]!),
-				);
+				driveRank = rankOf((rel - t) / 10, spotOff(x0, y0));
 			}
 			// (Where the move has him then, if it is over by then - not where
 			// it ends after it: he was let pass through the spot a beat late,
@@ -1570,7 +1602,7 @@ export const playLearned = (
 							Math.hypot(
 								px2 + (vx2 * tau) / 2 - goal[0],
 								py2 + (vy2 * tau) / 2 - goal[1],
-							) - Math.min(reach, cfg.vmax * tau),
+							) - Math.min(reach, cfg.vmax * tau, far ? farAt(tau) : Infinity),
 						);
 					}
 					l[k] = l[k]! - (miss * miss) / (2 * cfg.gsig * cfg.gsig);
@@ -1598,13 +1630,21 @@ export const playLearned = (
 					// (Getting there at all, at a top pace.)
 					const gx = C4[k * 8 + 2 * (dueD - 1)]!;
 					const gy = C4[k * 8 + 2 * (dueD - 1) + 1]!;
+					const atX = x0 + gx * c - gy * s;
+					const atY = y0 + gx * s + gy * c;
+					if (inside) {
+						const below =
+							tenthOf(IN!, Math.max(left, 0)) -
+							(Math.hypot(atX - RIM_X, atY - RIM_Y) - rSpot);
+						if (below > 0) {
+							l[k] =
+								l[k]! -
+								((cfg.spotInW ?? 1) * below * below) /
+									(2 * cfg.gsig * cfg.gsig);
+						}
+					}
 					if (drive) {
-						const near =
-							driveAt(Math.max(left, 0)) -
-							Math.hypot(
-								x0 + gx * c - gy * s - goal[0],
-								y0 + gx * s + gy * c - goal[1],
-							);
+						const near = driveAt(Math.max(left, 0)) - spotOff(atX, atY);
 						if (near > 0) {
 							l[k] =
 								l[k]! -

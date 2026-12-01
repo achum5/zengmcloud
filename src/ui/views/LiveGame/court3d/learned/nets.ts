@@ -105,6 +105,15 @@ export type Settings = {
 	// off if unsaid.)
 	driveQ?: number[][][];
 	driveW?: number;
+	// (A jump shooter with the ball, on his way to his spot: no farther off
+	// it than nearly all NBA ones were that long before the shot (spotFar,
+	// their 90%), nor further in toward the rim than his spot than all but
+	// the fewest were (spotIn, their 5%, below 0 inside it) - each [kind:
+	// rim, post, mid, three][tenth before the shot, out to 5 s], ft - and how
+	// hard the second; off if unsaid.)
+	spotFar?: number[][];
+	spotIn?: number[][];
+	spotInW?: number;
 	gsig: number;
 	flightA: number;
 	flightB: number;
