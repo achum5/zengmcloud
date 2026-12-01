@@ -3044,8 +3044,69 @@ export type HoopFx = {
 	t: number;
 };
 
+// How a basket rings after a dunk (or a hard miss): the board and rim shake
+// up and down and rock side to side, dying away over a second (feet: up,
+// across); while he hangs on it the rim is bent down (feet).
+export type HoopRing = { shake: number; rock: number; bend: number };
+export const hoopRing = (fx: HoopFx): HoopRing => {
+	const ringing = fx.dunk * fx.dunk * (fx.big ? 1.5 : 1);
+	return {
+		shake:
+			fx.clank * 0.06 * Math.sin(fx.t / 22) +
+			ringing * 0.42 * Math.sin(fx.t / 22),
+		rock: ringing * 0.16 * Math.sin(fx.t / 31),
+		bend: Math.max(0, (fx.dunk - 0.55) / 0.45) * 0.32,
+	};
+};
+
+// The face of a basket's shot clock toward the camera, with the clocks on
+// it - by itself, for a basket built in Blender (see gpu/props.ts), whose
+// drum is open for it: as far off as its middle (`at`), the box round it.
+export const clockFaceAt = (side: Side, ring: HoopRing) => {
+	const sgn = side === 0 ? 1 : -1;
+	const base = side === 0 ? 0 : COURT_W;
+	const X = (d: number) => base + sgn * d;
+	return {
+		at: { x: X(CLOCK_D), y: 25 + ring.rock, z: CLOCK_Z + ring.shake },
+		box: [CLOCK_D - CLOCK_T, CLOCK_D + CLOCK_T].flatMap((d) =>
+			[-1, 1].flatMap((y) =>
+				[-1, 1].map((z) => ({
+					x: X(d),
+					y: 25 + ring.rock + y * CLOCK_R,
+					z: CLOCK_Z + ring.shake + z * CLOCK_R,
+				})),
+			),
+		),
+	};
+};
+export const drawClockFace = (
+	ctx: CanvasRenderingContext2D,
+	cam: Camera,
+	side: Side,
+	ring: HoopRing,
+	shotClock: string,
+	gameClock = "",
+) => {
+	const face = shotClockFace(cam, side, ring.rock, ring.shake);
+	const taker = (ctx as Partial<ClockTaker>).clockFace;
+	if (face && taker) {
+		taker.call(ctx, cam, face, gameClock, shotClock);
+	} else if (face && typeof document !== "undefined") {
+		drawTexturedPlane(
+			ctx,
+			cam,
+			face,
+			paintClockFace(gameClock, shotClock),
+			1,
+			1,
+		);
+	}
+};
+
 // The basket at one end: stanchion, backboard and its shot clock, then the
 // rim and net - with `between` drawn inside them (the ball going through).
+// (Built in Blender - `rimOnly` - the rim and net alone: the card draws the
+// rest - see gpu/props.ts.)
 export const drawHoop = (
 	ctx: CanvasRenderingContext2D,
 	cam: Camera,
@@ -3059,19 +3120,14 @@ export const drawHoop = (
 	panel?: HTMLCanvasElement,
 	// The game clock, as the score bug has it, for the clock on the board.
 	gameClock = "",
+	rimOnly = false,
 ) => {
 	const sgn = side === 0 ? 1 : -1;
 	const base = side === 0 ? 0 : COURT_W;
 	const X = (d: number) => base + sgn * d;
-	// After a dunk the whole basket rings: the board and rim shake up and
-	// down and rock side to side, dying away over a second; while he hangs
-	// on it the rim is bent down.
+	// After a dunk the whole basket rings (see hoopRing).
 	const ringing = fx.dunk * fx.dunk * (fx.big ? 1.5 : 1);
-	const shake =
-		fx.clank * 0.06 * Math.sin(fx.t / 22) +
-		ringing * 0.42 * Math.sin(fx.t / 22);
-	const rock = ringing * 0.16 * Math.sin(fx.t / 31);
-	const bend = Math.max(0, (fx.dunk - 0.55) / 0.45) * 0.32;
+	const { shake, rock, bend } = hoopRing(fx);
 
 	const bx = X(4);
 	const bz = shake;
@@ -3356,21 +3412,25 @@ export const drawHoop = (
 			}
 		};
 		// The bracket from the board to the rim.
-		inkLine(
-			ctx,
-			cam,
-			{ x: X(4.05), y: 25 + rock, z: rz - 0.25 },
-			{ x: X(4.55), y: 25 + rock, z: rz },
-			0.17,
-			"#c4501f",
-		);
+		if (!rimOnly) {
+			inkLine(
+				ctx,
+				cam,
+				{ x: X(4.05), y: 25 + rock, z: rz - 0.25 },
+				{ x: X(4.55), y: 25 + rock, z: rz },
+				0.17,
+				"#c4501f",
+			);
+		}
 		rimArc(true);
 		netLines(true);
 		between?.();
 		netLines(false);
 		rimArc(false);
 	};
-	if (behind) {
+	if (rimOnly) {
+		rimAndNet();
+	} else if (behind) {
 		rimAndNet();
 		board();
 		stanchion();

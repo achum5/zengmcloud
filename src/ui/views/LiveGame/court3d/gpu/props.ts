@@ -1,0 +1,534 @@
+import type { HoopRing } from "../arena.ts";
+import { TONE_URL } from "../bowlData.ts";
+import { buffer, compile, css, type Prog } from "./gl.ts";
+
+// THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
+// tools/court3d-arena/props.py) - so far the baskets: the stanchion, its
+// steel arm and boom, the backboard and the shot clock's housing - drawn on
+// the card among the men (see scene.ts), each point as near the camera as
+// it is, so a man goes in front of the base or behind the column as he is.
+// Their light was baked by Cycles under the bowl's court lights into a
+// picture of the light alone (no colors in it: the pads take the home
+// team's here). Left to the page's drawing (see scene.ts hoopsAndBalls):
+// the rims and nets, the clocks' faces.
+//
+// The file, little-endian:
+//   header: "PROP", version, points, opaque indices, see-through indices
+//     (u32 each); feet a unit of position, the brightest light (f32 each);
+//     bytes an index, the lightmap's size (u32 each)
+//   points: x, y, z (i16 each, in units) and a pad; u, v (u16 each: a
+//     panel's picture); its place in the lightmap (u16 each); its material
+//     (u8: PROP_MATERIALS), which basket it is of (0 none, 1 the left, 2 the
+//     right), how much it goes with that basket's shake and how much down
+//     with its rim (u8 each, of 255)
+//   indices: the opaque triangles, then the see-through, padded to 4
+
+// The materials, by number (as props.py's MATS has them).
+export const PROP_MATERIALS = [
+	"pad",
+	"print",
+	"arm",
+	"metal",
+	"steel",
+	"black",
+	"frame",
+	"paint",
+	"glass",
+	"screen",
+	"screenOff",
+	"bracket",
+	"horn",
+	"clock",
+] as const;
+export type PropMaterial = (typeof PROP_MATERIALS)[number];
+
+export type Props = {
+	points: number;
+	unit: number;
+	pos: Int16Array;
+	uv: Uint16Array;
+	lm: Uint16Array;
+	mat: Uint8Array;
+	index: Uint16Array | Uint32Array;
+	solid: number;
+	clear: number;
+	brightest: number;
+	lmSize: number;
+};
+
+export const parseProps = (buf: ArrayBuffer): Props => {
+	const dv = new DataView(buf);
+	const magic = String.fromCharCode(
+		dv.getUint8(0),
+		dv.getUint8(1),
+		dv.getUint8(2),
+		dv.getUint8(3),
+	);
+	if (magic !== "PROP" || dv.getUint32(4, true) !== 1) {
+		throw new Error("not the arena's props");
+	}
+	const points = dv.getUint32(8, true);
+	const solid = dv.getUint32(12, true);
+	const clear = dv.getUint32(16, true);
+	const unit = dv.getFloat32(20, true);
+	const brightest = dv.getFloat32(24, true);
+	const indexBytes = dv.getUint32(28, true);
+	const lmSize = dv.getUint32(32, true);
+	let at = 36;
+	const pos = new Int16Array(buf.slice(at, at + points * 8));
+	at += points * 8;
+	const uv = new Uint16Array(buf.slice(at, at + points * 4));
+	at += points * 4;
+	const lm = new Uint16Array(buf.slice(at, at + points * 4));
+	at += points * 4;
+	const mat = new Uint8Array(buf.slice(at, at + points * 4));
+	at += points * 4;
+	const n = solid + clear;
+	const index =
+		indexBytes === 4
+			? new Uint32Array(buf.slice(at, at + n * 4))
+			: new Uint16Array(buf.slice(at, at + n * 2));
+	return {
+		points,
+		unit,
+		pos,
+		uv,
+		lm,
+		mat,
+		index,
+		solid,
+		clear,
+		brightest,
+		lmSize,
+	};
+};
+
+// Fetched once a visit (bump the v when props.py's export is run again:
+// the browser keeps the old one otherwise).
+const PROPS_V = 1;
+type Loaded = { props: Props; light: HTMLImageElement };
+let loading: Promise<Loaded | undefined> | undefined;
+let loaded: Loaded | undefined;
+const load = () => {
+	loading ??= (async () => {
+		try {
+			const [buf, light] = await Promise.all([
+				fetch(`/img/arena/props.bin?v=${PROPS_V}`).then((r) =>
+					r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
+				),
+				new Promise<HTMLImageElement>((resolve, reject) => {
+					const img = new Image();
+					img.onload = () => resolve(img);
+					img.onerror = reject;
+					img.src = `/img/arena/props-light.png?v=${PROPS_V}`;
+				}),
+			]);
+			loaded = { props: parseProps(buf), light };
+			return loaded;
+		} catch {
+			// (Tried again the next time it is asked for.)
+			loading = undefined;
+			return undefined;
+		}
+	})();
+	return loading;
+};
+
+// HOW THEY LOOK TONIGHT: the home team's pad color, the picture printed on
+// the pads and the one the lit boxes show, how each basket is ringing (the
+// left's, the right's - see arena.ts hoopRing), and whether the lights
+// round the glass are on (the period's clock run out).
+export type PropsLook = {
+	pad: string;
+	print: HTMLCanvasElement | undefined;
+	screen: HTMLCanvasElement | undefined;
+	rings: [HoopRing, HoopRing];
+	out: boolean;
+};
+
+// Their own colors (sRGB).
+const ALBEDO: Record<PropMaterial, string> = {
+	pad: "#1d428a",
+	print: "#1d428a",
+	arm: "#8e9299",
+	metal: "#2a2c33",
+	steel: "#8a8d94",
+	black: "#111216",
+	frame: "#18191d",
+	paint: "#f4f4f2",
+	glass: "#ffffff",
+	screen: "#000000",
+	screenOff: "#0c0d10",
+	bracket: "#e0521c",
+	horn: "#2a1210",
+	clock: "#26282e",
+};
+// The lit box's picture given off this bright (as the bowl's boards are -
+// see bowlGl.ts BOARD_GLOW); the lights round the glass at the horn.
+const SCREEN_GLOW = 2.2;
+const HORN_RED = [1, 0.06, 0.03].map((c) => c * 7);
+// The glass: a little of the light round it on it, the rest seen through.
+const GLASS_A = 0.14;
+const GLASS_COLOR = [0.6, 0.7, 0.75];
+const GLASS_SHEEN = 0.5;
+const EXPOSURE = 2 ** -0.3;
+const TONE_N = 33;
+const TONE_LO = -12.47393;
+const TONE_HI = 4.026069;
+
+const N = PROP_MATERIALS.length;
+const id = (m: PropMaterial) => PROP_MATERIALS.indexOf(m);
+
+const VERT = `#version 300 es
+in vec3 aPos;
+in vec2 aUv;
+in vec2 aLm;
+in vec4 aMat;
+uniform mat4 uM;
+uniform float uUnit;
+// Each basket's ringing: up, across, its rim bent down (feet).
+uniform vec3 uRing[2];
+out vec2 vUv;
+out vec2 vLm;
+flat out int vMat;
+flat out int vSide;
+void main() {
+	vec3 w = aPos * uUnit;
+	int g = int(aMat.y + 0.5);
+	vSide = g - 1;
+	if (g > 0) {
+		vec3 r = g == 1 ? uRing[0] : uRing[1];
+		float s = aMat.z / 255.0;
+		float b = aMat.w / 255.0;
+		w.y += r.y * (b > 0.0 ? 1.0 : s);
+		w.z += r.x * s - r.z * b;
+	}
+	gl_Position = uM * vec4(w, 1.0);
+	vUv = aUv;
+	vLm = aLm;
+	vMat = int(aMat.x + 0.5);
+}`;
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec2 vLm;
+flat in int vMat;
+flat in int vSide;
+uniform sampler2D uLight;
+uniform sampler2D uPrint;
+uniform sampler2D uScreen;
+uniform highp sampler3D uTone;
+uniform vec3 uAlbedo[${N}];
+uniform float uBright;
+uniform float uHalf;
+uniform float uOut;
+uniform int uClear;
+out vec4 o;
+vec3 tone(vec3 c) {
+	vec3 t = clamp((log2(max(c * ${EXPOSURE.toFixed(6)}, vec3(1e-9))) - (${TONE_LO.toFixed(5)})) / ${(TONE_HI - TONE_LO).toFixed(5)}, 0.0, 1.0);
+	return texture(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}).rgb;
+}
+void main() {
+	vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
+	vec3 light = b * b * uBright;
+	if (uClear == 1) {
+		// (Glass: a faint sheen of what is round it over whatever is behind
+		// it, as seen - its own bake sees through it.)
+		float a = ${GLASS_A.toFixed(3)};
+		o = vec4(vec3(${GLASS_COLOR.join(", ")}) * ${GLASS_SHEEN.toFixed(2)} * a, a);
+		return;
+	}
+	vec3 c;
+	if (vMat == ${id("print")}) {
+		vec3 p = texture(uPrint, vUv).rgb;
+		c = p * p * light;
+	} else if (vMat == ${id("screen")}) {
+		c = texture(uScreen, vUv).rgb * ${SCREEN_GLOW.toFixed(2)};
+	} else if (vMat == ${id("horn")} && uOut > 0.5) {
+		c = vec3(${HORN_RED.map((v) => v.toFixed(3)).join(", ")});
+	} else {
+		c = uAlbedo[vMat] * light;
+	}
+	o = vec4(tone(c), 1.0);
+}`;
+
+export type PropsGl = {
+	prog: Prog;
+	vao: WebGLVertexArrayObject;
+	props: Props;
+	light: WebGLTexture;
+	tone: WebGLTexture | undefined;
+	// Each picture laid on them, sent over once.
+	pics: WeakMap<HTMLCanvasElement, WebGLTexture>;
+	blank: WebGLTexture;
+	lost: boolean;
+};
+
+const tex2d = (gl: WebGL2RenderingContext) => {
+	const t = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, t);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		1,
+		1,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		new Uint8Array([40, 40, 44, 255]),
+	);
+	return t;
+};
+
+const start = (
+	gl: WebGL2RenderingContext,
+	data: Loaded,
+): PropsGl | undefined => {
+	const prog = compile(gl, VERT, FRAG);
+	if (!prog) {
+		return undefined;
+	}
+	const { props } = data;
+	const vao = gl.createVertexArray();
+	gl.bindVertexArray(vao);
+	const at = (
+		name: string,
+		arr: ArrayBufferView,
+		size: number,
+		type: number,
+		normalized: boolean,
+		stride: number,
+	) => {
+		const loc = gl.getAttribLocation(prog.p, name);
+		const b = buffer(gl, arr);
+		if (loc >= 0) {
+			gl.bindBuffer(gl.ARRAY_BUFFER, b);
+			gl.enableVertexAttribArray(loc);
+			gl.vertexAttribPointer(loc, size, type, normalized, stride, 0);
+		}
+	};
+	at("aPos", props.pos, 3, gl.SHORT, false, 8);
+	at("aUv", props.uv, 2, gl.UNSIGNED_SHORT, true, 4);
+	at("aLm", props.lm, 2, gl.UNSIGNED_SHORT, true, 4);
+	at("aMat", props.mat, 4, gl.UNSIGNED_BYTE, false, 4);
+	buffer(gl, props.index, gl.ELEMENT_ARRAY_BUFFER);
+	gl.bindVertexArray(null);
+
+	// Its light: as it was baked, no color taken out of it.
+	const light = tex2d(gl);
+	gl.bindTexture(gl.TEXTURE_2D, light);
+	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, data.light);
+	gl.pixelStorei(
+		gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+		gl.BROWSER_DEFAULT_WEBGL,
+	);
+	const p: PropsGl = {
+		prog,
+		vao,
+		props,
+		light,
+		tone: undefined,
+		pics: new WeakMap(),
+		blank: tex2d(gl),
+		lost: false,
+	};
+	gl.canvas.addEventListener?.("webglcontextlost", () => {
+		p.lost = true;
+	});
+	return p;
+};
+
+// The table of colors (AgX, as the bowl's - see bowl.py export_tone), from
+// its picture once it is in.
+let toneImg: HTMLImageElement | undefined;
+const toneOf = (gl: WebGL2RenderingContext, p: PropsGl) => {
+	if (p.tone) {
+		return p.tone;
+	}
+	if (!toneImg) {
+		toneImg = new Image();
+		toneImg.src = TONE_URL;
+	}
+	if (!toneImg.complete || toneImg.naturalWidth !== TONE_N * TONE_N) {
+		return undefined;
+	}
+	const pic = document.createElement("canvas");
+	pic.width = TONE_N * TONE_N;
+	pic.height = TONE_N;
+	const ctx = pic.getContext("2d")!;
+	ctx.drawImage(toneImg, 0, 0);
+	const px = ctx.getImageData(0, 0, pic.width, pic.height).data;
+	const data = new Uint8Array(TONE_N * TONE_N * TONE_N * 4);
+	for (let b = 0; b < TONE_N; b++) {
+		for (let g = 0; g < TONE_N; g++) {
+			for (let r = 0; r < TONE_N; r++) {
+				const from = (g * pic.width + b * TONE_N + r) * 4;
+				const to = ((b * TONE_N + g) * TONE_N + r) * 4;
+				data[to] = px[from]!;
+				data[to + 1] = px[from + 1]!;
+				data[to + 2] = px[from + 2]!;
+				data[to + 3] = 255;
+			}
+		}
+	}
+	const t = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE0);
+	gl.bindTexture(gl.TEXTURE_3D, t);
+	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
+		gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
+	}
+	gl.texImage3D(
+		gl.TEXTURE_3D,
+		0,
+		gl.RGBA8,
+		TONE_N,
+		TONE_N,
+		TONE_N,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		data,
+	);
+	p.tone = t;
+	return t;
+};
+
+// A picture laid on them, sent over the first time it is (mipmapped: the
+// panels are small far off).
+const picOf = (
+	gl: WebGL2RenderingContext,
+	p: PropsGl,
+	pic: HTMLCanvasElement | undefined,
+): WebGLTexture => {
+	if (!pic) {
+		return p.blank;
+	}
+	let t = p.pics.get(pic);
+	if (!t) {
+		t = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, t);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+		gl.generateMipmap(gl.TEXTURE_2D);
+		gl.texParameteri(
+			gl.TEXTURE_2D,
+			gl.TEXTURE_MIN_FILTER,
+			gl.LINEAR_MIPMAP_LINEAR,
+		);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		p.pics.set(pic, t);
+	}
+	return t;
+};
+
+const cards = new WeakMap<WebGL2RenderingContext, PropsGl | null>();
+
+// Ready to be drawn on this card, or not yet (fetched the first time it is
+// asked for; undefined meanwhile, or where it can't be).
+export const propsReady = (gl: WebGL2RenderingContext): PropsGl | undefined => {
+	let p = cards.get(gl);
+	if (p === undefined) {
+		if (!loaded) {
+			void load();
+			return undefined;
+		}
+		try {
+			p = start(gl, loaded) ?? null;
+		} catch {
+			p = null;
+		}
+		cards.set(gl, p);
+	}
+	if (!p || p.lost || !toneOf(gl, p)) {
+		return undefined;
+	}
+	return p;
+};
+
+const linear = (c: string): [number, number, number] => {
+	const [r, g, b] = css(c).map((v) =>
+		v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+	);
+	return [r!, g!, b!];
+};
+
+// DRAWN: what is solid of them (each point as near as it is, written so the
+// men drawn after go behind what is in front of them), or the glass (seen
+// through, over what is behind it).
+export const propsDraw = (
+	gl: WebGL2RenderingContext,
+	p: PropsGl,
+	m: Float32Array,
+	look: PropsLook,
+	glass: boolean,
+) => {
+	const { props, prog } = p;
+	const n = glass ? props.clear : props.solid;
+	if (n === 0) {
+		return;
+	}
+	gl.enable(gl.DEPTH_TEST);
+	gl.depthFunc(gl.LEQUAL);
+	gl.disable(gl.CULL_FACE);
+	if (glass) {
+		gl.enable(gl.BLEND);
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		gl.depthMask(false);
+	} else {
+		gl.disable(gl.BLEND);
+		gl.depthMask(true);
+	}
+	gl.useProgram(prog.p);
+	gl.uniformMatrix4fv(prog.u("uM"), false, m);
+	gl.uniform1f(prog.u("uUnit"), props.unit);
+	gl.uniform1f(prog.u("uBright"), props.brightest);
+	gl.uniform1f(prog.u("uHalf"), 0.5 / props.lmSize);
+	gl.uniform1f(prog.u("uOut"), look.out ? 1 : 0);
+	gl.uniform1i(prog.u("uClear"), glass ? 1 : 0);
+	gl.uniform3fv(
+		prog.u("uRing"),
+		look.rings.flatMap((r) => [r.shake, r.rock, r.bend]),
+	);
+	const albedo = new Float32Array(N * 3);
+	PROP_MATERIALS.forEach((name, i) => {
+		albedo.set(
+			linear(name === "pad" || name === "print" ? look.pad : ALBEDO[name]),
+			i * 3,
+		);
+	});
+	gl.uniform3fv(prog.u("uAlbedo"), albedo);
+	gl.activeTexture(gl.TEXTURE0);
+	gl.bindTexture(gl.TEXTURE_3D, p.tone!);
+	gl.uniform1i(prog.u("uTone"), 0);
+	gl.activeTexture(gl.TEXTURE1);
+	gl.bindTexture(gl.TEXTURE_2D, p.light);
+	gl.uniform1i(prog.u("uLight"), 1);
+	gl.activeTexture(gl.TEXTURE2);
+	gl.bindTexture(gl.TEXTURE_2D, picOf(gl, p, look.print));
+	gl.uniform1i(prog.u("uPrint"), 2);
+	gl.activeTexture(gl.TEXTURE3);
+	gl.bindTexture(gl.TEXTURE_2D, picOf(gl, p, look.screen));
+	gl.uniform1i(prog.u("uScreen"), 3);
+	gl.bindVertexArray(p.vao);
+	const wide = props.index instanceof Uint32Array;
+	gl.drawElements(
+		gl.TRIANGLES,
+		n,
+		wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+		glass ? props.solid * (wide ? 4 : 2) : 0,
+	);
+	gl.bindVertexArray(null);
+	gl.activeTexture(gl.TEXTURE0);
+	gl.disable(gl.BLEND);
+	gl.depthMask(true);
+};

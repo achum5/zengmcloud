@@ -17,6 +17,7 @@ import {
 	type FrameItem,
 	hoopsAndBalls,
 	overlays,
+	propsLookOf,
 	warmupLook,
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
@@ -52,6 +53,7 @@ import {
 	penSend,
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
+import { propsDraw, propsReady } from "./props.ts";
 import {
 	drawAllHands,
 	drawCast,
@@ -627,6 +629,13 @@ export const prepGpu = (
 	const shown = !!fl && cut !== "sheet";
 	const penned = cut !== "oldSheet" && sc.penGl !== null;
 	const screen = boardAt(f.tl, f.moment.t);
+	// The baskets built in Blender, once they are in (see props.ts): drawn
+	// by the card among the men - the rims and nets, the clocks' faces left
+	// to the pen. (Not somewhere else on the floor, nor under test without
+	// them.)
+	const built =
+		shown && penned && !f.venue && cut !== "props" ? propsReady(gl) : undefined;
+	const builtLook = built ? propsLookOf(f, screen) : undefined;
 	sheetBegin(sheet);
 	penBegin(pen);
 	// Somewhere else on the floor (draft night): the stands and its own
@@ -638,7 +647,7 @@ export const prepGpu = (
 	}
 	const penBack = pen.ops.length;
 	const under = shown
-		? [...hoopsAndBalls(f, screen), ...(venue?.among ?? [])]
+		? [...hoopsAndBalls(f, screen, !!built), ...(venue?.among ?? [])]
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
@@ -769,6 +778,20 @@ export const prepGpu = (
 			floorDraw(gl, fl, m);
 		}
 		lap("floor");
+		// The baskets built in Blender (see props.ts), solid: over the men's
+		// reflections and shadows on the floor, which run on in under them; in
+		// front of the men behind them, behind the men in front.
+		let propped = false;
+		const drawBuilt = () => {
+			if (built && builtLook && !propped) {
+				propped = true;
+				propsDraw(gl, built, m, builtLook, false);
+				if (sc.men) {
+					menUnknown(sc.men, true);
+				}
+				lap("props");
+			}
+		};
 
 		if (sc.men && cut !== "men") {
 			const g = sc.men;
@@ -885,6 +908,7 @@ export const prepGpu = (
 			gl.disable(gl.BLEND);
 			gl.depthMask(true);
 			lap("under", "casts");
+			drawBuilt();
 			// Each man's dark edge round him, then him.
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(EDGE_CULL);
@@ -908,6 +932,15 @@ export const prepGpu = (
 			// (Unbound, so nothing after can touch it.)
 			gl.bindVertexArray(null);
 			menUnknown(g, false);
+		}
+		drawBuilt();
+		// Their glass, over whoever is behind it.
+		if (built && builtLook) {
+			propsDraw(gl, built, m, builtLook, true);
+			if (sc.men) {
+				menUnknown(sc.men, true);
+			}
+			lap("props");
 		}
 		if (fl) {
 			itemsDraw(gl, fl, m, cam, sheet, hoops);

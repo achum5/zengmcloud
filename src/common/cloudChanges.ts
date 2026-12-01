@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 812,
+		date: "2026-12-01",
+		text: "3D game: the baskets are real 3D models now, built in Blender off photos of NBA baskets - a padded base and column printed with the team's art, a steel arm out to the board, a lit sign on the boom, clear glass with black padding along the bottom, and the shot clock on top. Players pass in front of and behind them the way they should.",
+	},
+	{
 		n: 811,
 		date: "2026-12-01",
 		text: "3D game: passes leave the hands at shoulder height like NBA passes, with the arms up into the pass before the ball goes (a pass off the dribble no longer flies from down by the hip), and overhead passes and outlets are let go from up over the head instead of after the arms have come down.",

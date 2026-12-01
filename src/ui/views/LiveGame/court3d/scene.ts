@@ -1,7 +1,9 @@
 import {
 	ballAtRim,
 	benchPlane,
+	clockFaceAt,
 	drawBall,
+	drawClockFace,
 	drawGlints,
 	drawHoop,
 	drawShadow,
@@ -27,7 +29,9 @@ import {
 	type BoardScreen,
 	type Courtside,
 	type HoopFx,
+	hoopRing,
 } from "./arena.ts";
+import type { PropsLook } from "./gpu/props.ts";
 import {
 	drawJumbotron,
 	type Jumbotron,
@@ -2360,6 +2364,37 @@ export const dressFloor = (
 	p.plane(benchPlane(1), arena.bench[1], 6, 1);
 };
 
+// What the lit panels on the baskets show: the building's own, or the
+// sponsor the boards show (see boardAt).
+const stanchionScreen = (f: Frame, screen: BoardScreen) =>
+	(screen.startsWith("ad")
+		? f.arena.stanchionAds?.[Number(screen.slice(2))]
+		: undefined) ?? f.arena.stanchion;
+
+// THE BASKETS BUILT IN BLENDER, as the card draws them (see gpu/props.ts):
+// each ringing as its rim does, the lights round its glass on at the horn,
+// padded in the home team's color with its picture printed on the pads, its
+// lit box showing what the boards do.
+export const propsLookOf = (f: Frame, screen: BoardScreen): PropsLook => {
+	const { tl } = f;
+	const { t } = f.moment;
+	const ringAt = (side: Side) =>
+		hoopRing({
+			swish: 0,
+			clank: fxLevel(tl, t, "clank", 420, side),
+			dunk: fxLevel(tl, t, "dunk", 1100, side),
+			big: recentFx(tl, t, ["dunk"], 1100, side)?.big,
+			t,
+		});
+	return {
+		pad: f.padColor,
+		print: f.arena.stanchion,
+		screen: stanchionScreen(f, screen),
+		rings: [ringAt(0), ringAt(1)],
+		out: isFinal(tl, t) || isBreak(tl, t),
+	};
+};
+
 // THE BASKETS, AND THE BALL WHERE NOBODY HAS IT: each as far off as it is
 // put among the men, drawn onto a picture (the page's, or a sheet the
 // graphics card takes it from - see gpu/scene.ts), in the part of it the
@@ -2375,7 +2410,13 @@ export type FrameItem = {
 	// so the graphics card can draw it itself (see gpu/pen.ts).
 	pen?: true;
 };
-export const hoopsAndBalls = (f: Frame, screen: BoardScreen): FrameItem[] => {
+// (`built`: the baskets built in Blender drawn by the card - see
+// gpu/props.ts - the rims, nets and clocks' faces left to these.)
+export const hoopsAndBalls = (
+	f: Frame,
+	screen: BoardScreen,
+	built = false,
+): FrameItem[] => {
 	const { cam, tl } = f;
 	const { t, players, ball } = f.moment;
 	const venue = f.venue;
@@ -2403,14 +2444,33 @@ export const hoopsAndBalls = (f: Frame, screen: BoardScreen): FrameItem[] => {
 			t,
 		};
 		const X = (d: number) => (side === 0 ? d : COURT_W - d);
+		if (built) {
+			const ring = hoopRing(fx);
+			const face = clockFaceAt(side, ring);
+			items.push({
+				depth: depthOf(cam, face.at),
+				pen: true,
+				box: face.box,
+				draw: (ctx) =>
+					drawClockFace(ctx, cam, side, ring, f.shotClock, f.clock),
+			});
+		}
 		items.push({
 			depth: depthOf(cam, { x: rx, y: 25, z: RIM_Z }),
 			pen: true,
 			// (The stanchion from its base back behind the baseline, the board,
 			// the clock on it, the net swinging under the rim.)
-			box: [-12, 6.6].flatMap((d) =>
-				[21.4, 28.6].flatMap((y) => [0, 15].map((z) => ({ x: X(d), y, z }))),
-			),
+			box: built
+				? [4.4, 6.6].flatMap((d) =>
+						[23.6, 26.4].flatMap((y) =>
+							[7.6, 10.6].map((z) => ({ x: X(d), y, z })),
+						),
+					)
+				: [-12, 6.6].flatMap((d) =>
+						[21.4, 28.6].flatMap((y) =>
+							[0, 15].map((z) => ({ x: X(d), y, z })),
+						),
+					),
 			draw: (ctx) => {
 				drawHoop(
 					ctx,
@@ -2436,10 +2496,9 @@ export const hoopsAndBalls = (f: Frame, screen: BoardScreen): FrameItem[] => {
 								});
 							}
 						: undefined,
-					(screen.startsWith("ad")
-						? f.arena.stanchionAds?.[Number(screen.slice(2))]
-						: undefined) ?? f.arena.stanchion,
+					stanchionScreen(f, screen),
 					f.clock,
+					built,
 				);
 			},
 		});
