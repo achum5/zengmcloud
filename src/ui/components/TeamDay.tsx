@@ -3,7 +3,14 @@ import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import { useTeamDay } from "../views/LiveGame/court3d/teamDay/setting.ts";
-import type { TeamDayShown } from "../../common/teamDay.ts";
+import type {
+	TeamDay as TeamDayOf,
+	TeamDayShown,
+} from "../../common/teamDay.ts";
+import {
+	sceneOf,
+	type SceneId,
+} from "../views/LiveGame/court3d/teamDay/scenes.ts";
 import { gpuHere } from "../views/LiveGame/court3d/gpu/setting.ts";
 
 const Stage = lazy(
@@ -26,7 +33,17 @@ const hasCard = () => {
 
 // The picture, once it has been on the screen (the 3D court fetched only
 // then, after the page has painted), held still while it is off it.
-const TeamDayPicture = ({ tid, seed }: { tid: number; seed: string }) => {
+const TeamDayPicture = ({
+	tid,
+	seed,
+	scene,
+	day,
+}: {
+	tid: number;
+	seed: string;
+	scene: SceneId;
+	day: TeamDayOf;
+}) => {
 	const ref = useRef<HTMLDivElement | null>(null);
 	const [seen, setSeen] = useState(false);
 	const [wanted, setWanted] = useState(false);
@@ -85,7 +102,13 @@ const TeamDayPicture = ({ tid, seed }: { tid: number; seed: string }) => {
 		>
 			{wanted ? (
 				<Suspense fallback={null}>
-					<Stage tid={tid} seed={seed} playing={seen && shown} />
+					<Stage
+						tid={tid}
+						seed={seed}
+						scene={scene}
+						day={day}
+						playing={seen && shown}
+					/>
 				</Suspense>
 			) : null}
 		</div>
@@ -126,8 +149,8 @@ const useTeamDayShown = (tid: number) => {
 	const { day } = shown;
 	return {
 		shown,
-		// (Drawn on a travel day - any day, testing it.)
-		drawn: (day.kind === "plane" || mode === "plane") && hasCard(),
+		// (Drawn where it has a place of its own - any day, testing one.)
+		scene: hasCard() ? sceneOf(day, mode) : undefined,
 		// (The same men in the same seats all day: the day it is about.)
 		seed: `${day.kind}|${day.game?.gid ?? ""}|${day.date ?? day.game?.at ?? ""}`,
 	};
@@ -150,8 +173,13 @@ export const TeamDay = ({
 	}
 	return (
 		<div className="team-day mb-3" data-kind={day.shown.day.kind}>
-			{picture && day.drawn ? (
-				<TeamDayPicture tid={tid} seed={day.seed} />
+			{picture && day.scene ? (
+				<TeamDayPicture
+					tid={tid}
+					seed={day.seed}
+					scene={day.scene}
+					day={day.shown.day}
+				/>
 			) : null}
 			<div className="team-day-caption">{day.shown.caption}</div>
 		</div>
@@ -168,12 +196,17 @@ export const TeamDayScene = ({
 	className: string;
 }) => {
 	const day = useTeamDayShown(tid);
-	if (!day?.drawn) {
+	if (!day?.scene) {
 		return null;
 	}
 	return (
 		<div className={`team-day ${className}`} data-kind={day.shown.day.kind}>
-			<TeamDayPicture tid={tid} seed={day.seed} />
+			<TeamDayPicture
+				tid={tid}
+				seed={day.seed}
+				scene={day.scene}
+				day={day.shown.day}
+			/>
 		</div>
 	);
 };

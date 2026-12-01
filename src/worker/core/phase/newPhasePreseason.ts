@@ -50,6 +50,7 @@ import {
 	applyRealTeamLooks,
 	prunePictures,
 } from "../../util/courtPictures.ts";
+import { applyRealGear } from "../../util/realGear.ts";
 import { applyRealShoes } from "../../util/realShoes.ts";
 import {
 	addContract,
@@ -234,6 +235,7 @@ const newPhasePreseason = async (
 		await applyRealShoes(await getMetaAttribute("realShoes"), (x) =>
 			league.setGameAttributes(x),
 		);
+		await applyRealGear(await getMetaAttribute("realGear"));
 	}
 
 	let updatedTeams = false;

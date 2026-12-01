@@ -187,6 +187,29 @@ export const shoeCutFor = (
 				: "mid";
 };
 
+// HEADBANDS are part of a face: about one made-up face in five is drawn with
+// one, in any year - as many as wore them at their height, 2002-10, and a
+// few more than the 12 in a hundred of the games counted. Before them, how
+// many did: nobody till the end of the sixties, a few through the seventies,
+// eighties and nineties. (From the record, not film.)
+const HEADBANDS: Curve = [
+	[1969, 0],
+	[1972, 0.03],
+	[1999, 0.03],
+	[2002, 0.2],
+];
+const FACES_WITH_ONE = 0.2;
+// Whether a made-up player drawn with a headband wears it that season: all
+// of them from 2002, of the earlier ones as many as makes the league's share
+// right - a habit of his, like his gear.
+export const headbandWorn = (
+	pid: number,
+	season: number | undefined,
+): boolean => {
+	const share = at(HEADBANDS, season) / FACES_WITH_ONE;
+	return share >= 1 || gearHabit(pid, "headband", season) < share;
+};
+
 // The last season there is anything to go by: a season with no year, or one
 // still to come, is dressed as this one.
 export const GEAR_NOW = 2027;
@@ -222,6 +245,20 @@ export const gearShare = (
 
 export const oneLegShare = (season: number | undefined): number =>
 	at(ONE_LEG, season);
+
+// A sleeve on a knee comes with the years: fewer of the young in one,
+// twice as many of those past thirty - so many times the season's share,
+// which the league as a whole about keeps (a made-up league is two thirds
+// 26 or younger and an eighth past thirty; the real one older). His age
+// not known: as anybody.
+export const kneeAge = (age: number | undefined): number =>
+	age === undefined || !Number.isFinite(age)
+		? 1
+		: age <= 26
+			? 0.7
+			: age <= 30
+				? 1
+				: 2;
 
 // Whether anybody wore it then (the Gear form says so of a pick nobody did).
 export const gearWorn = (

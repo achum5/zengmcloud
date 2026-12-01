@@ -20,7 +20,8 @@ import {
 import type { IsExact } from "conditional-type-checks";
 import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
-import type { PlayerGear } from "./playerGear.ts";
+import type { Hurt } from "./hurtGear.ts";
+import type { PlayerGear, TeamGear } from "./playerGear.ts";
 import type { RealShoe } from "./realShoes.ts";
 import type { ReactNode } from "react";
 import type { LiveGameChatMessage } from "./liveGameChat.ts";
@@ -662,6 +663,14 @@ export type ReplayLooks = {
 			// common/realShoes.ts).
 			gear?: PlayerGear;
 			realShoe?: string;
+			// What he had been hurt lately (see common/hurtGear.ts).
+			hurt?: Hurt[];
+			// What the real man wore that season (see common/realGear.ts).
+			realGear?: PlayerGear;
+			// Not a real player: his face is made up.
+			madeUp?: true;
+			// How old he was that season.
+			age?: number;
 		}
 	>;
 	teams: Record<
@@ -675,6 +684,8 @@ export type ReplayLooks = {
 			jersey?: string;
 			court?: CourtStyle;
 			jerseySkins?: JerseySkinIds;
+			// Its own gear that night (Team Gear - see common/playerGear.ts).
+			gear?: TeamGear;
 			// (Football: its helmet and uniform, and its stadium.)
 			helmet?: HelmetLook;
 			stadium?: StadiumLook;
@@ -2263,6 +2274,9 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// starts (pictures' links - see common/realShoes.ts). Under his gear's
 	// shoes, if someone picked those.
 	realShoes?: Record<string, string>;
+	// What the real man wore, from Real Team Info, by the season each starts
+	// (see common/realGear.ts). Under his gear's picks, over his own.
+	realGear?: Record<string, PlayerGear>;
 	firstName: string;
 	gamesUntilTradable: number;
 	// On the NBA calendar: the calendar days gamesUntilTradable comes to.
@@ -3413,6 +3427,10 @@ export type Team = {
 	// Its home and away uniforms for the 3D live game, drawn from pictures:
 	// ids of JerseySkin rows. Optional (no upgrade).
 	jerseySkins?: JerseySkinIds;
+
+	// Its own gear in the 3D game, home and road (Team Gear - see
+	// common/playerGear.ts). Optional (no upgrade).
+	gear?: TeamGear;
 
 	// Play-money sportsbook wallet for this team (see worker/core/sportsbook).
 	// Purely a fun side feature, completely separate from the real game economy:

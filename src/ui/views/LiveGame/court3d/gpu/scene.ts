@@ -23,6 +23,7 @@ import {
 	warmupLook,
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
+import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
 import {
@@ -143,6 +144,11 @@ void main() {
 		1.0
 	);
 }`;
+// (His head taken to be a ball this many times his head's radius, lit - see
+// HEAD_FRAG.)
+const HEAD_BALL = 1.25;
+// (A point of his picture within this of his skin's color is his skin.)
+const HEAD_SKIN_NEAR = 0.22;
 const HEAD_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -154,7 +160,15 @@ uniform vec2 uZ;
 uniform vec3 uTint;
 // The dark rim round him, or none (see look.ts).
 uniform float uRim;
+// Lit as the building's lights light the rest of him (see look.ts,
+// meshGl.ts realLit); which way up is from where the camera sees him (its
+// right, down, toward it); and the color of his skin - what is not his
+// skin (his hair, a headband, a cap) shines no more than cloth.
+uniform int uReal;
+uniform vec3 uUp;
+uniform vec3 uSkin;
 out vec4 o;
+${REAL_LIT}
 const float SOLID = ${SOLID / 255};
 const vec3 RIM = vec3(${OUTLINE.map((c) => (c / 255).toFixed(4)).join(", ")});
 void main() {
@@ -177,6 +191,29 @@ void main() {
 	}
 	if (o.a < 0.004) {
 		discard;
+	}
+	if (uReal == 1) {
+		// (His head a ball - a little bigger than his skull, his hair and his
+		// jaw on it, round the middle of his face: each point of his picture
+		// lit as that point of the ball is.)
+		vec2 q = (d + vec2(0.0, ${FACE_LIFT})) / ${HEAD_BALL};
+		float q2 = dot(q, q);
+		if (q2 > 1.0) {
+			q /= sqrt(q2);
+			q2 = 1.0;
+		}
+		vec3 n = vec3(q, sqrt(1.0 - q2));
+		vec3 c = o.rgb / o.a;
+		vec3 lit = realLit(
+			c * 255.0,
+			n,
+			vec3(0.0, 0.0, 1.0),
+			vec3(1.0, 0.0, 0.0),
+			uUp,
+			distance(c, uSkin) < ${HEAD_SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
+			vec2(1.0)
+		);
+		o.rgb = lit / 255.0 * o.a;
 	}
 	o.rgb *= uTint;
 	// (Below the middle of his face - his jaw, his chin - as near as the
@@ -202,6 +239,9 @@ const MIRRORED_CULL = WebGL2RenderingContext.FRONT;
 // The floor is polished: everybody on it shows in it this faintly (see
 // scene.ts SHINE).
 const SHINE = 0.24;
+// (Soft in it, as a render has them - see look.ts: spread out, so stronger
+// to show as much.)
+const SHINE_SOFT = 0.36;
 // (As many men as the card has rows for - see men.ts menRows.)
 const MEN_MAX = MEN_ROWS;
 
@@ -635,8 +675,8 @@ export const prepGpu = (
 				extras.add(r);
 			}
 			// (In a room of its own - see Venue.room - nothing of him in its
-			// floor: carpet.)
-			if (!one.table && !f.venue?.room) {
+			// floor: carpet. Unless the court is laid in it - Venue.court.)
+			if (!one.table && (!f.venue?.room || f.venue.court)) {
 				pooled.add(r);
 				if (!SAT_ANIMS.has(one.st.anim)) {
 					shines.add(r);
@@ -674,8 +714,20 @@ export const prepGpu = (
 	// to the pen. (Not somewhere else on the floor, nor under test without
 	// them.)
 	const built =
-		shown && penned && !f.venue && cut !== "props" ? propsReady(gl) : undefined;
-	const builtLook = built ? propsLookOf(f, screen) : undefined;
+		shown && penned && (!f.venue || f.venue.court) && cut !== "props"
+			? propsReady(gl)
+			: undefined;
+	// (In a room's light, where they stand in one - see Venue.tint: as much
+	// less light on them as shows them that much dimmer.)
+	const tinted = f.venue?.tint;
+	const builtLook = built
+		? {
+				...propsLookOf(f, screen),
+				...(tinted
+					? { light: ((tinted[0] + tinted[1] + tinted[2]) / 3) ** 2.5 }
+					: {}),
+			}
+		: undefined;
 	// And the scorer's table, the rows behind it (see props.ts).
 	const tableLook =
 		shown && penned && !f.venue && cut !== "props"
@@ -752,7 +804,14 @@ export const prepGpu = (
 			paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
 		// Or a room of its own (see Venue.room), the men to go behind what of
 		// it is in front of them.
-		const roomed = !bowl && cut !== "bowl" && !!f.venue?.room?.(gl, cam, W, H);
+		const roomed =
+			!bowl &&
+			cut !== "bowl" &&
+			!!f.venue?.room?.(gl, cam, W, H, {
+				court: f.arena.court,
+				around: f.arena.around,
+				apron: f.apron ?? f.padColor,
+			});
 		if (!bowl && !roomed) {
 			gl.viewport(0, 0, W, H);
 			gl.clearColor(0.027, 0.024, 0.039, 1);
@@ -841,6 +900,9 @@ export const prepGpu = (
 			}
 			drawGlints(painter, cam);
 			floorDraw(gl, fl, m);
+		} else if (fl && roomed && f.venue?.court && f.lineColor) {
+			// (A room with the court in it - see Venue.court: its lines.)
+			linesDraw(gl, fl, m, f.lineColor);
 		}
 		lap("floor");
 		// The baskets built in Blender (see props.ts), solid: over the men's
@@ -848,9 +910,22 @@ export const prepGpu = (
 		// front of the men behind them, behind the men in front.
 		let propped = false;
 		const drawBuilt = () => {
-			if (built && builtLook && !propped) {
-				propped = true;
+			if (propped) {
+				return;
+			}
+			propped = true;
+			let drew = false;
+			// (All of a room but its floor - see Venue.court - first: the
+			// baskets stand in it.)
+			if (roomed && f.venue?.roomOver) {
+				f.venue.roomOver(gl, cam, W, H);
+				drew = true;
+			}
+			if (built && builtLook) {
 				propsDraw(gl, built, m, builtLook, false);
+				drew = true;
+			}
+			if (drew) {
 				if (sc.men) {
 					menUnknown(sc.men, true);
 				}
@@ -869,7 +944,12 @@ export const prepGpu = (
 			// all of his height off the floor.
 			for (const man of men) {
 				const lift = Math.max(0, man.st.z - man.ground) / (man.body.H * 1.05);
-				man.castA = shines.has(man) && lift < 1 ? CAST_ALPHA * (1 - lift) : 0;
+				// (Under a room's rows of lamps, none to speak of: the pool
+				// round his feet alone.)
+				man.castA =
+					shines.has(man) && lift < 1 && !f.venue?.room
+						? CAST_ALPHA * (1 - lift)
+						: 0;
 				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
 					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
 				}
@@ -880,9 +960,47 @@ export const prepGpu = (
 			// What is laid over the floor under them - their reflections in it,
 			// soft pools of shadow round their feet, the shadows they cast - each
 			// over each pixel once (see once), blended in, behind all of them.
-			gl.enable(gl.STENCIL_TEST);
+			// (The shadows drawn a third the size and laid over the floor drawn
+			// back up, soft-edged, as a shadow is - see softOf - all at once.
+			// Sharp, if that can't be: one at a time. Lit as a render has it -
+			// see look.ts - their reflections on that small sheet too, under
+			// the shadows: soft in the floor's polish, not a mirror's.)
+			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
+			// (The sheet, made anew, was on the card's first texture unit.)
+			menUnknown(g, false);
+			const glossy = soft !== undefined && LOOK.light;
+			const pool = () => {
+				if (fl) {
+					pools(
+						sc,
+						fl,
+						f,
+						men.filter((man) => pooled.has(man)),
+						m,
+					);
+				}
+				lap("under", "pools");
+				menUnknown(g, false);
+			};
 			gl.clearStencil(0);
-			gl.clear(gl.STENCIL_BUFFER_BIT);
+			if (glossy) {
+				// (The pools first, then: the picture left for the sheet and
+				// come back to once a frame, not twice - each time is the whole
+				// of it put away and fetched again, on a phone's card.)
+				pool();
+				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+				gl.viewport(0, 0, soft.w, soft.h);
+				gl.clearColor(0, 0, 0, 0);
+				gl.clearDepth(1);
+				// (Cleared only where the depth may be written.)
+				gl.depthMask(true);
+				gl.clear(
+					gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT,
+				);
+			} else {
+				gl.clear(gl.STENCIL_BUFFER_BIT);
+			}
+			gl.enable(gl.STENCIL_TEST);
 			let ref = 0;
 			const once = () => {
 				ref += 1;
@@ -899,7 +1017,13 @@ export const prepGpu = (
 			gl.depthFunc(gl.ALWAYS);
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(MIRRORED_CULL);
-			menPaint(gl, g, 3, SHINE, cut === "plain");
+			menPaint(
+				gl,
+				g,
+				3,
+				(glossy ? SHINE_SOFT : SHINE) * (f.venue?.shine ?? 1),
+				cut === "plain",
+			);
 			for (let i = men.length - 1; i >= 0; i--) {
 				const man = men[i]!;
 				if (!shines.has(man) || cut === "shine") {
@@ -912,36 +1036,29 @@ export const prepGpu = (
 			gl.disable(gl.CULL_FACE);
 			gl.depthFunc(gl.LEQUAL);
 			gl.disable(gl.STENCIL_TEST);
-			if (fl) {
-				pools(
-					sc,
-					fl,
-					f,
-					men.filter((man) => pooled.has(man)),
-					m,
-				);
+			if (!glossy) {
+				pool();
 			}
-			lap("under", "pools");
 			gl.enable(gl.BLEND);
 			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 			gl.depthMask(false);
-			menUnknown(g, false);
-			// (Drawn a third the size and laid over the floor drawn back up,
-			// soft-edged, as a shadow is - see softOf - all at once. Sharp, if
-			// that can't be: one at a time.)
-			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
 			if (cut === "casts") {
 				// (Under test, none.)
 			} else if (soft) {
-				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
-				gl.viewport(0, 0, soft.w, soft.h);
-				gl.clearColor(0, 0, 0, 0);
-				gl.clearDepth(1);
-				// (Cleared only where the depth may be written.)
 				gl.depthMask(true);
-				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				// (Over their reflections, on the sheet already.)
+				if (!glossy) {
+					gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+					gl.viewport(0, 0, soft.w, soft.h);
+					gl.clearColor(0, 0, 0, 0);
+					gl.clearDepth(1);
+					// (Cleared only where the depth may be written.)
+					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				}
 				gl.depthFunc(gl.NOTEQUAL);
-				drawCasts(gl, g, batches);
+				if (!f.venue?.room) {
+					drawCasts(gl, g, batches);
+				}
 				gl.depthMask(false);
 				gl.depthFunc(gl.LEQUAL);
 			} else {
@@ -1156,6 +1273,11 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"shootStand",
 	"crossed",
 	"mic",
+	// (Sat in a seat on the team's plane - see teamDay/planeScene.ts.)
+	"planeRest",
+	"planeSleep",
+	"planePhone",
+	"planeCards",
 ]);
 // Sat down - on the bench, in a chair at a table: not seen in the floor.
 const SAT_ANIMS: ReadonlySet<string> = new Set([
@@ -1679,6 +1801,7 @@ const headsDraw = (
 	const tint = f.venue?.tint ?? WHITE;
 	gl.uniform3f(head.u("uTint"), tint[0], tint[1], tint[2]);
 	gl.uniform1f(head.u("uRim"), LOOK.edge ? 1 : 0);
+	gl.uniform1i(head.u("uReal"), LOOK.light && LOOK.head ? 1 : 0);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthMask(false);
@@ -1710,6 +1833,12 @@ const headsDraw = (
 		gl.uniform4f(head.u("uUv"), 0, 0, pic.w / pic.tw, pic.h / pic.th);
 		gl.uniform3f(head.u("uC"), c.x, c.y, c.r);
 		gl.uniform2f(head.u("uZ"), zc, zf);
+		// (Up, from where the camera sees him: as his body is lit - see
+		// men.ts readyMan `see`.)
+		const { see } = c.man;
+		gl.uniform3f(head.u("uUp"), see[2]!, see[5]!, see[8]!);
+		const skin = css(c.man.look.skin);
+		gl.uniform3f(head.u("uSkin"), skin[0], skin[1], skin[2]);
 		gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 	}
 	gl.depthMask(true);

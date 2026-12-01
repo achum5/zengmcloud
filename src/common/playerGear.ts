@@ -7,7 +7,9 @@
 // the era and his team. A piece set to null is none at all.
 //
 // Colors are kept as roles - his team's three colors, black, white - so they
-// follow him to a new team and onto any uniform; or a color of its own.
+// follow him to a new team and onto any uniform; or a color of its own. A
+// piece with no color is in the color of his gear that night: his team's,
+// as the automatic gear would have it.
 //
 // Each game's replay keeps the gear of that night (see ReplayLooks), so an
 // edit never changes a game already played.
@@ -32,17 +34,44 @@ export type PlayerGear = {
 	sleeve?: {
 		arm: "shoot" | "other" | "both";
 		length: "full" | "forearm";
-		color: GearColor;
+		color?: GearColor;
 	} | null;
-	wrist?: { arms: GearSide; color: GearColor } | null;
-	tights?: { legs: GearSide; color: GearColor } | null;
-	knee?: { legs: GearSide; color: GearColor } | null;
+	wrist?: { arms: GearSide; color?: GearColor } | null;
+	tights?: { legs: GearSide; color?: GearColor } | null;
+	knee?: { legs: GearSide; color?: GearColor } | null;
 	sock?: GearColor;
+	// How high his socks come (see SOCK_HEIGHTS).
+	sockTop?: SockHeight;
+	// A sleeve on a calf, knee to ankle.
+	calf?: { legs: GearSide; color?: GearColor } | null;
+	// A T-shirt under his jersey, its sleeves showing.
+	tee?: GearColor | null;
 	// His shoes - and a second pair for the road, if he has one (`shoe` then
-	// worn at home only).
+	// worn at home only) - and their cut.
 	shoe?: GearShoe;
 	shoeRoad?: GearShoe;
+	cut?: ShoeCutPick;
+	// A pad on an elbow, tape round the fingers of a hand, a brace on an
+	// ankle.
+	elbow?: { arms: GearSide; color?: GearColor } | null;
+	tape?: { hands: GearSide } | null;
+	ankle?: { legs: GearSide; color?: GearColor } | null;
+	// A clear mask over his nose, goggles (false: none, whatever he has
+	// hurt).
+	mask?: boolean;
+	goggles?: boolean;
 };
+
+// How high socks come: low on the ankle, a crew sock, to mid-calf, pulled up
+// long, to under the knee (the heights themselves: court3d gearEra.ts
+// SOCK_TOP).
+export const SOCK_HEIGHTS = ["low", "crew", "mid", "long", "high"] as const;
+export type SockHeight = (typeof SOCK_HEIGHTS)[number];
+
+// The cut of a shoe: under the ankle bone, at it, over it, an old canvas
+// high-top.
+export const SHOE_CUTS = ["low", "mid", "high", "canvas"] as const;
+export type ShoeCutPick = (typeof SHOE_CUTS)[number];
 
 // `art`: a real shoe's picture painted over them (a link, or "pic:<id>" - a
 // picture kept in the league), its colors standing in where it can't be.
@@ -58,6 +87,11 @@ export const GEAR_BLACK = "#1b1b20";
 export const GEAR_WHITE = "#f4f1ea";
 
 const HEX = /^#[\da-f]{6}$/i;
+
+// A piece's color: one that can be, none said (null: his gear's own color),
+// or one that can't (undefined: the piece is dropped).
+const pieceColor = (raw: unknown): GearColor | null | undefined =>
+	raw === undefined ? null : colorOf(raw);
 
 const colorOf = (raw: unknown): GearColor | undefined => {
 	if (typeof raw !== "string") {
@@ -91,38 +125,68 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		out.sleeve = null;
 	} else if (isObject(raw.sleeve)) {
 		const { arm, length } = raw.sleeve;
-		const color = colorOf(raw.sleeve.color);
+		const color = pieceColor(raw.sleeve.color);
 		if (
 			(arm === "shoot" || arm === "other" || arm === "both") &&
 			(length === "full" || length === "forearm") &&
-			color
+			color !== undefined
 		) {
-			out.sleeve = { arm, length, color };
+			out.sleeve = { arm, length, ...(color ? { color } : {}) };
 		}
 	}
 
-	for (const key of ["wrist"] as const) {
+	for (const key of ["wrist", "elbow"] as const) {
 		const v = raw[key];
 		if (v === null) {
 			out[key] = null;
 		} else if (isObject(v)) {
 			const arms = sideOf(v.arms);
-			const color = colorOf(v.color);
-			if (arms && color) {
-				out[key] = { arms, color };
+			const color = pieceColor(v.color);
+			if (arms && color !== undefined) {
+				out[key] = { arms, ...(color ? { color } : {}) };
 			}
 		}
 	}
 
-	for (const key of ["tights", "knee"] as const) {
+	if (raw.tape === null) {
+		out.tape = null;
+	} else if (isObject(raw.tape)) {
+		const hands = sideOf(raw.tape.hands);
+		if (hands) {
+			out.tape = { hands };
+		}
+	}
+
+	if (raw.tee === null) {
+		out.tee = null;
+	} else {
+		const tee = colorOf(raw.tee);
+		if (tee) {
+			out.tee = tee;
+		}
+	}
+
+	if ((SOCK_HEIGHTS as readonly unknown[]).includes(raw.sockTop)) {
+		out.sockTop = raw.sockTop as SockHeight;
+	}
+	if ((SHOE_CUTS as readonly unknown[]).includes(raw.cut)) {
+		out.cut = raw.cut as ShoeCutPick;
+	}
+	for (const key of ["mask", "goggles"] as const) {
+		if (typeof raw[key] === "boolean") {
+			out[key] = raw[key];
+		}
+	}
+
+	for (const key of ["tights", "knee", "calf", "ankle"] as const) {
 		const v = raw[key];
 		if (v === null) {
 			out[key] = null;
 		} else if (isObject(v)) {
 			const legs = sideOf(v.legs);
-			const color = colorOf(v.color);
-			if (legs && color) {
-				out[key] = { legs, color };
+			const color = pieceColor(v.color);
+			if (legs && color !== undefined) {
+				out[key] = { legs, ...(color ? { color } : {}) };
 			}
 		}
 	}
@@ -150,6 +214,51 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		}
 	}
 
+	return Object.keys(out).length > 0 ? out : undefined;
+};
+
+// A TEAM'S OWN GEAR (Team Gear): what everybody on it wears with its home
+// uniform, and with its road one - the color of their sleeves, tights and
+// bands, their socks, their shoes - where it is set; what is not is each
+// player's own, by the season. A player's own picks still win.
+export type TeamGearSet = {
+	gear?: GearColor;
+	sock?: GearColor;
+	shoe?: { color: GearColor; sole: GearColor; stripe: GearColor };
+};
+export type TeamGear = { home?: TeamGearSet; road?: TeamGearSet };
+
+export const cleanTeamGear = (raw: unknown): TeamGear | undefined => {
+	if (!isObject(raw)) {
+		return undefined;
+	}
+	const out: TeamGear = {};
+	for (const side of ["home", "road"] as const) {
+		const v = raw[side];
+		if (!isObject(v)) {
+			continue;
+		}
+		const set: TeamGearSet = {};
+		const gear = colorOf(v.gear);
+		if (gear) {
+			set.gear = gear;
+		}
+		const sock = colorOf(v.sock);
+		if (sock) {
+			set.sock = sock;
+		}
+		if (isObject(v.shoe)) {
+			const color = colorOf(v.shoe.color);
+			const sole = colorOf(v.shoe.sole);
+			const stripe = colorOf(v.shoe.stripe);
+			if (color && sole && stripe) {
+				set.shoe = { color, sole, stripe };
+			}
+		}
+		if (Object.keys(set).length > 0) {
+			out[side] = set;
+		}
+	}
 	return Object.keys(out).length > 0 ? out : undefined;
 };
 

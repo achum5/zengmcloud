@@ -30,6 +30,7 @@ import { sleepSound } from "../LiveGame/court3d/sound/context.ts";
 import {
 	setTeamDay,
 	teamDayMode,
+	TEST_SCENES,
 	type TeamDayMode,
 } from "../LiveGame/court3d/teamDay/setting.ts";
 import { reloadCardTemplates } from "../../util/cardTemplates.ts";
@@ -369,7 +370,11 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 								value={state.teamDay}
 							>
 								<option value="on">On (in progress)</option>
-								<option value="plane">Plane every day (test)</option>
+								{Object.entries(TEST_SCENES).map(([value, name]) => (
+									<option key={value} value={value}>
+										{name} every day (test)
+									</option>
+								))}
 								<option value="off">Off</option>
 							</select>
 						</div>

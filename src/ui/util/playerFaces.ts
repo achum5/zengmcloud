@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from "react";
 import type { FaceConfig } from "facesjs";
+import type { Hurt } from "../../common/hurtGear.ts";
 import type { PlayerGear } from "../../common/playerGear.ts";
 import { toWorker } from "./toWorker.ts";
 
@@ -27,6 +28,17 @@ export type PlayerFace = {
 	// The real shoes he wears, from Real Team Info: a picture's link (see
 	// common/realShoes.ts).
 	realShoe?: string;
+	// What he has been hurt lately, for the gear he wears after it (see
+	// common/hurtGear.ts).
+	hurt?: Hurt[];
+	// What the real man wore that season, from Real Team Info (see
+	// common/realGear.ts).
+	realGear?: PlayerGear;
+	// Not a real player: his face is made up (so a headband on it is worn by
+	// the season - see court3d gearEra.ts headbandWorn).
+	madeUp?: true;
+	// How old he is that season (older knees wear more - see kneeAge).
+	age?: number;
 };
 
 const keyOf = (pid: number, season: number | undefined) =>

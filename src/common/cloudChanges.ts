@@ -12,6 +12,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 834,
+		date: "2026-12-01",
+		text: "3D game: dribbling looks more like the real thing. The hand stays on the ball as it pushes it down, the other arm hangs by the thigh instead of being held out in front, a ball handler sets a wide base with a defender in front of him, and he no longer squats into a defender's backpedal when he backs up with the ball.",
+	},
+	{
+		n: 833,
+		date: "2026-12-01",
+		text: "3D game: knee sleeves come with age. Players past 30 wear one about twice as often as before, young players a little less, and a player who has one keeps it as he gets older.",
+	},
+	{
+		n: 832,
+		date: "2026-12-01",
+		text: "Gear: the preview in Customize Player and Team Gear can show the player shooting or defending, and Copy from gives him the gear picked for another player. Each roster page has a Gear link to Team Gear, which can now reset its players' own picks. Team gear is kept when a league is exported and imported.",
+	},
+	{
+		n: 831,
+		date: "2026-12-01",
+		text: "3D game: the players' reflections in the floor are soft now, the way a polished floor shows them, and fade away smoothly up the body instead of stopping at a hard line.",
+	},
+	{
+		n: 830,
+		date: "2026-12-01",
+		text: "3D game: in seasons before 2002, made-up players mostly play without the headband their face is drawn with, since few players wore one then, and nobody before 1969. Real players keep theirs.",
+	},
+	{
+		n: 829,
+		date: "2026-12-01",
+		text: "Customize Player: a sleeve, wristband, tights or knee sleeve you pick can stay on Auto color. It then matches the rest of the team's gear, home and road.",
+	},
+	{
+		n: 828,
+		date: "2026-12-01",
+		text: "Team Gear: each team in Manage Teams has a Team gear button. Pick the color of everybody's sleeves, tights and bands, their socks and their shoes, for the home uniform and for the road one. A player's own picks in Customize Player still win.",
+	},
+	{
+		n: 827,
+		date: "2026-12-01",
+		text: "3D game: players come back from injuries wearing something for them. A sleeve on the knee after a knee injury, tights down the leg of a pulled hamstring, tape on a sprained wrist, a sleeve over a hurt elbow. More often after long injuries than short ones, for the rest of that season.",
+	},
+	{
 		n: 826,
 		date: "2026-12-01",
 		text: "3D game: players shade themselves the way a render would. An arm down the side darkens the ribs under it, the shorts shade the legs below the hem, the head shades the neck and shoulders, and it all moves with them. The creases are darker too: under the laces, where the sock goes into the shoe, and inside the hem of the shorts.",

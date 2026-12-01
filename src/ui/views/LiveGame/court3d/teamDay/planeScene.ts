@@ -1,22 +1,23 @@
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
-import type { Authored } from "../authored.ts";
-import { crewBody, dress, faceFor, type CrewMember } from "../crew.ts";
-import type { CourtTimeline } from "../director.ts";
-import {
-	castState,
-	mix3,
-	NO_BALL,
-	shotOf,
-	type Beat,
-	type Cam,
-} from "../draftStage.ts";
-import { withBody, type PlayerState } from "../evaluate.ts";
+import type { Beat, Cam } from "../draftStage.ts";
 import { lightness, shade, type Look } from "../figure.ts";
-import type { Pt3 } from "../geometry.ts";
-import { poseAt, skeleton, type AnimName, type Body } from "../poses.ts";
+import type { AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
-import type { RoomLook, RoomSeat } from "./room.ts";
+import type { Room, RoomLook, RoomStyle } from "./room.ts";
+import {
+	across,
+	assemble,
+	byDark,
+	coachesOf,
+	leatherOf,
+	glowOf,
+	hex,
+	logoSquare,
+	loopBeats,
+	type Shot,
+	type Staged,
+} from "./stageKit.ts";
 
 // THE TEAM ON ITS PLANE, AT NIGHT (see room.ts for the cabin, plane.py for
 // how it was built, TeamDayStage.tsx for the page): the coaches round one
@@ -25,12 +26,6 @@ import type { RoomLook, RoomSeat } from "./room.ts";
 // their phones, back in their seats. The cameras down the aisle and round
 // the cabin, round and round. The same team on the same day is sat the same
 // way every time it is looked at.
-
-// (A minute: as long as a look at the court runs before it starts again -
-// see Court3D's preview.)
-export const PLANE_LOOP = 60_000;
-// How long it runs (it goes round): as long as anybody looks at it.
-const PLANE_MS = 6 * 60 * 60 * 1000;
 
 // The cabin's own measures (as plane.py's are): its front, its partition,
 // the club tables' seats and the table between them.
@@ -47,6 +42,71 @@ const READING = [
 // (the pan's top, and a little more - sat into its cushion).
 const HIPS_ON = -0.15;
 const HIPS_UP = 1.8;
+
+// THE CABIN'S OWN (see plane.py MATS): what each of it is made of, and
+// what gives off light of its own - its seats' leather, its stitching, its
+// logo and its bags the team's (see planeLook).
+export const PLANE_STYLE: RoomStyle = {
+	albedo: {
+		carpet: "#1c2230",
+		wall: "#d9d6cf",
+		bin: "#e3e0d9",
+		seam: "#8f8c86",
+		psu: "#c9c6bf",
+		ceiling: "#ecebe6",
+		cove: "#ffffff",
+		downlight: "#ffffff",
+		window: "#05070c",
+		reveal: "#cfccc5",
+		shade: "#e8e5de",
+		seat: "#1d2a3a",
+		seatDark: "#141b26",
+		stitch: "#c4ced4",
+		logo: "#c4ced4",
+		console: "#d7d4cd",
+		tableTop: "#202a36",
+		metal: "#9a9da2",
+		pillow: "#f2f1ee",
+		partition: "#232831",
+		wood: "#a8763f",
+		exitSign: "#000000",
+		galley: "#77746e",
+		galleyLight: "#ffffff",
+		black: "#0b0c0e",
+		bag: "#1d2a3a",
+		cards: "#f4f2ec",
+		domino: "#111214",
+		readingLight: "#ffffff",
+		strap: "#b3262b",
+		pathLight: "#ffffff",
+		screen: "#0a0d12",
+	},
+	emit: {
+		downlight: ["#ffd9a8", 3.5],
+		exitSign: ["#ff3b2f", 2.2],
+		galleyLight: ["#fff1dc", 3],
+		readingLight: ["#fff4e0", 5],
+		pathLight: ["#ffcf8a", 1.6],
+		// (A little of the night on the glass.)
+		window: ["#1a2233", 0.06],
+	},
+	logo: ["logo"],
+	fleck: ["carpet"],
+	strip: ["cove"],
+};
+
+// A seat: where, the way it faces (radians: 0 along x), the top of its pan,
+// and what is in it (see plane.py SEAT_KINDS).
+const SEAT_KINDS = ["row", "club", "pillow", "bag"] as const;
+export type RoomSeat = {
+	x: number;
+	y: number;
+	z: number;
+	angle: number;
+	kind: (typeof SEAT_KINDS)[number];
+};
+export const seatsOf = (room: Room): RoomSeat[] =>
+	room.spots.map((s) => ({ ...s, kind: SEAT_KINDS[s.kind] ?? "row" }));
 
 export type PlanePlayer = {
 	pid: number;
@@ -73,42 +133,6 @@ type Sat = {
 	coach?: boolean;
 };
 
-const hex = (c: string): string => {
-	const m = /^#([\da-f]{6})$/i.exec(c);
-	if (m) {
-		return c.toLowerCase();
-	}
-	const r = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(c);
-	if (r) {
-		return `#${[r[1], r[2], r[3]]
-			.map((v) =>
-				Math.max(0, Math.min(255, Math.round(Number(v))))
-					.toString(16)
-					.padStart(2, "0"),
-			)
-			.join("")}`;
-	}
-	const s = /^#([\da-f]{3})$/i.exec(c);
-	if (s) {
-		return `#${[...s[1]!].map((v) => v + v).join("")}`.toLowerCase();
-	}
-	return "#808080";
-};
-const rgbOf = (c: string) => {
-	const h = hex(c);
-	return [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as [
-		number,
-		number,
-		number,
-	];
-};
-const saturation = (c: string) => {
-	const [r, g, b] = rgbOf(c);
-	const hi = Math.max(r, g, b);
-	const lo = Math.min(r, g, b);
-	return hi === 0 ? 0 : (hi - lo) / hi;
-};
-
 // THE CABIN IN A TEAM'S COLORS: its seats' leather the darkest of its
 // colors that is a color at all (navy, not white), stitched in its
 // lightest; the cove's light its most colorful, brightened; its logo on the
@@ -117,27 +141,8 @@ export const planeLook = (
 	colors: [string, string, string] | undefined,
 	logo: HTMLCanvasElement | undefined,
 ): RoomLook => {
-	const cs = (colors ?? ["#1d2a3a", "#c4ced4", "#1d2a3a"]).map(hex);
-	const byDark = cs.toSorted((a, b) => lightness(a) - lightness(b));
-	// (A seat in white or yellow leather is a strange seat: never lighter
-	// than this.)
-	let seat = byDark[0]!;
-	// (Nor black: charcoal leather.)
-	if (lightness(seat) < 0.05) {
-		seat = "#2b2c31";
-	} else if (lightness(seat) > 0.42) {
-		seat = hex(shade(seat, -0.55));
-	} else if (lightness(seat) > 0.22) {
-		seat = hex(shade(seat, -0.25));
-	}
-	const stitch = byDark.at(-1)!;
-	// (Its main color, if that is a color - or its most colorful: grays, a
-	// cool white. A little toward white: a light's, not a paint's.)
-	const vivid =
-		saturation(cs[0]!) >= 0.35 && lightness(cs[0]!) > 0.05
-			? cs[0]!
-			: cs.toSorted((a, b) => saturation(b) - saturation(a))[0]!;
-	const cove = saturation(vivid) < 0.25 ? "#bcd2ff" : hex(shade(vivid, 0.3));
+	const seat = leatherOf(colors);
+	const stitch = byDark(colors).at(-1)!;
 	const look: RoomLook = {
 		colors: {
 			seat,
@@ -147,21 +152,11 @@ export const planeLook = (
 			bag: hex(shade(seat, -0.2)),
 			pillow: "#f0efeb",
 		},
-		cove,
+		cove: glowOf(colors),
 	};
-	if (logo) {
-		const n = 256;
-		const c = document.createElement("canvas");
-		c.width = n;
-		c.height = n;
-		const g = c.getContext("2d");
-		if (g) {
-			const k = (n * 0.92) / Math.max(logo.width, logo.height);
-			const w = logo.width * k;
-			const h = logo.height * k;
-			g.drawImage(logo, (n - w) / 2, (n - h) / 2, w, h);
-			look.logo = c;
-		}
+	const square = logoSquare(logo);
+	if (square) {
+		look.logo = square;
 	}
 	return look;
 };
@@ -191,8 +186,7 @@ export const planeDress = (
 	if (!teamSweats) {
 		return own;
 	}
-	const c = (colors ?? ["#1d2a3a", "#c4ced4", "#1d2a3a"]).map(hex);
-	const dark = c.toSorted((a, b) => lightness(a) - lightness(b))[0]!;
+	const dark = byDark(colors)[0]!;
 	// (A black team's sweats are as often its heather gray.)
 	const top =
 		lightness(dark) > 0.45
@@ -224,28 +218,6 @@ export const planeDress = (
 	};
 };
 
-const smooth = (u: number) => {
-	const v = Math.min(1, Math.max(0, u));
-	return v * v * (3 - 2 * v);
-};
-
-// His beats in one go round the loop (each the same at its start as at its
-// end, so it runs on round without a jump): what he does for how long.
-const loopBeats = (
-	at: { x: number; y: number },
-	yaw: number,
-	steps: [AnimName, number][],
-): Beat[] => {
-	const total = steps.reduce((s, [, ms]) => s + ms, 0);
-	const k = PLANE_LOOP / total;
-	let t = 0;
-	return steps.map(([anim, ms]) => {
-		const b: Beat = { t0: t, t1: t + ms * k, at, yaw, anim };
-		t += ms * k;
-		return b;
-	});
-};
-
 // Where his hips go in a seat.
 const hipsIn = (s: RoomSeat) => ({
 	x: s.x + Math.cos(s.angle) * HIPS_ON,
@@ -275,13 +247,8 @@ export const stagePlane = ({
 	team: PlaneTeam;
 	// (The team and the day: the same seats for both, every time.)
 	seed: string;
-}): Pick<
-	Authored,
-	"show" | "ms" | "moment" | "aim" | "crew" | "cast" | "castAt"
-> & { seated: number[] } => {
+}): Staged => {
 	const rng = makeCourtRng(`plane|${seed}`);
-	const pick = <T>(of: readonly T[]) =>
-		of[Math.min(of.length - 1, Math.floor(rng() * of.length))]!;
 	const club = seats.filter((s) => s.kind === "club");
 	// The card game's table, and the coaches' (on its other side).
 	const cardSide = rng() < 0.5 ? -1 : 1;
@@ -294,43 +261,8 @@ export const stagePlane = ({
 				Math.cos(a.angle) - Math.cos(b.angle) || Math.abs(b.y) - Math.abs(a.y),
 		);
 
-	// THE COACHES: the head coach (his own face, as at his games - see
-	// crewFor) and two of his assistants, in the team's quarter-zips.
-	const key = `${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`;
-	const c0 = team.colors?.[0] ?? "#2d3a55";
-	const c1 = team.colors?.[1] ?? "#c9b26b";
-	const zip = () =>
-		dress(
-			lightness(c0) > 0.6 ? "#23262d" : hex(shade(c0, -0.12)),
-			pick(["#23252b", "#2b2e35", "#3c3f46"]),
-			{ sleeves: "long", trousers: true },
-			"#141416",
-			c1,
-		);
-	const cr = makeCourtRng(`coach|${key}`);
-	const cast: CrewMember[] = [
-		{
-			pid: -11,
-			role: "coach",
-			team: 1,
-			hgt: 70 + cr() * 8,
-			weight: 180 + cr() * 60,
-			face: faceFor(`coach|${key}`, cr() < 0.12),
-			dress: zip(),
-		},
-		...[0, 1].map((k): CrewMember => {
-			const r = makeCourtRng(`assistant|${key}|${k}`);
-			return {
-				pid: -61 - k,
-				role: "staff",
-				team: 1,
-				hgt: 69 + r() * 9,
-				weight: 175 + r() * 60,
-				face: faceFor(`assistant|${key}|${k}`, r() < 0.1),
-				dress: zip(),
-			};
-		}),
-	];
+	// THE COACHES: the head coach and two of his assistants.
+	const cast = coachesOf(team, 2);
 
 	const sat: Sat[] = [];
 	// At their table, going over the film (heads down), talking it over.
@@ -477,24 +409,6 @@ export const stagePlane = ({
 		});
 	}
 
-	// How high each man sits: his hips at the seat's, the same whatever he
-	// does in it (from what he does most).
-	const lifts = new Map<number, number>();
-	const liftOf = (s: Sat, body: Body) => {
-		let z = lifts.get(s.pid);
-		if (z === undefined) {
-			const pelvis = skeleton(body, poseAt(s.anim, 0)).pelvis.u;
-			z = Math.max(-0.2, Math.min(0.35, HIPS_UP - pelvis));
-			lifts.set(s.pid, z);
-		}
-		return z;
-	};
-	const castBody = new Map(cast.map((m) => [m.pid, crewBody(m)]));
-	const stateOf = (s: Sat, t: number, body: Body): PlayerState => {
-		const z = liftOf(s, body);
-		return castState(s.pid, s.beats, t % PLANE_LOOP, () => z);
-	};
-
 	// THE CAMERAS, round the loop: from the back of the front cabin over the
 	// seats; in on the card game; across the aisle at a man asleep at the
 	// window; from up front back down the aisle at all their faces; the
@@ -511,20 +425,10 @@ export const stagePlane = ({
 		sat.find((s) => s.anim === "planeSleep" && upFront(s.seat)) ??
 		sat.find((s) => !s.cards && !s.coach && s.seat.x < PART);
 	const coach0 = sat.find((s) => s.coach);
-	type Shot = { t0: number; t1: number; cam: (u: number) => Cam };
 	const shots: Shot[] = [];
-	let t = 0;
 	const add = (ms: number, cam: (u: number) => Cam) => {
-		shots.push({ t0: t, t1: t + ms, cam });
-		t += ms;
+		shots.push({ ms, cam });
 	};
-	const across =
-		(from: Pt3, to: Pt3, look: Pt3, w0: number, w1: number) =>
-		(u: number): Cam => ({
-			at: mix3(from, to, u),
-			look,
-			width: w0 + (w1 - w0) * u,
-		});
 	// Over the seats from the back of the front cabin.
 	add(
 		13_000,
@@ -566,15 +470,17 @@ export const stagePlane = ({
 			),
 		);
 	}
-	// From up front, back down the aisle: their faces.
+	// From up front, back down the aisle: their faces, the front row's in
+	// the bottom of it, the rows behind over them (from high over the aisle
+	// between the club tables, the men at them under it).
 	add(
 		13_000,
 		across(
-			{ x: 10.2, y: 0.25, z: 6.0 },
-			{ x: 11.6, y: -0.2, z: 5.9 },
-			{ x: 32, y: 0, z: 3.6 },
-			12.5,
-			11.5,
+			{ x: 6.2, y: 0.1, z: 6.7 },
+			{ x: 7.0, y: -0.1, z: 6.6 },
+			{ x: 20, y: 0, z: 3.0 },
+			15,
+			14,
 		),
 	);
 	if (coach0) {
@@ -590,45 +496,14 @@ export const stagePlane = ({
 			),
 		);
 	}
-	const loopMs = t;
-	const cameraAt = (time: number, narrow: boolean): Cam => {
-		const u0 = time % loopMs;
-		const shot = shots.find((s) => u0 < s.t1) ?? shots.at(-1)!;
-		const cam = shot.cam(smooth((u0 - shot.t0) / (shot.t1 - shot.t0)));
-		return narrow ? { ...cam, width: cam.width * 0.82 } : cam;
-	};
-
-	const tl: CourtTimeline = {
-		tracks: new Map(),
-		ball: [],
-		fx: [],
-		beats: [],
-		poss: [[0, 1]],
-		cuts: [],
-		shots: [],
-		tension: [],
-		fast: [],
-		warmup: true,
-		end: PLANE_MS,
-	};
-	const men = sat.filter((s) => s.pid >= 0);
-	const crewSat = sat.filter((s) => s.pid < 0);
-	return {
-		show: { tl, parts: [tl] },
-		ms: PLANE_MS,
-		moment: (time, bodyFor) => ({
-			t: time,
-			players: men.map((s) => {
-				const body = bodyFor(s.pid);
-				return withBody(stateOf(s, time, body), body);
-			}),
-			ball: NO_BALL,
-		}),
-		aim: (time, narrow) => shotOf(cameraAt(time, narrow)),
-		crew: () => false,
+	return assemble({
+		placed: sat.map((m) => ({
+			pid: m.pid,
+			beats: m.beats,
+			anim: m.anim,
+			hips: HIPS_UP,
+		})),
 		cast,
-		castAt: (time) =>
-			crewSat.map((s) => stateOf(s, time, castBody.get(s.pid)!)),
-		seated: men.map((s) => s.pid),
-	};
+		shots,
+	});
 };

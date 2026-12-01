@@ -8,10 +8,11 @@ import {
 	type GearRole,
 	type GearSide,
 	type PlayerGear,
+	type TeamGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
 import { gearWorn, type GearPiece } from "../LiveGame/court3d/gearEra.ts";
-import type { GearView } from "../LiveGame/court3d/GearPreview.tsx";
+import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
 
@@ -19,6 +20,7 @@ export type GearTeam =
 	| {
 			colors: [string, string, string];
 			jersey?: string;
+			gear?: TeamGear;
 			region: string;
 			name: string;
 	  }
@@ -35,7 +37,7 @@ const ROLE_NAMES: Record<GearRole, string> = {
 const isRole = (c: GearColor): c is GearRole =>
 	(GEAR_ROLES as readonly string[]).includes(c);
 
-const Toggle = <T extends string>({
+export const Toggle = <T extends string>({
 	options,
 	value,
 	onChange,
@@ -64,7 +66,7 @@ const Toggle = <T extends string>({
 
 // A color: one of his team's, black, white, or one of its own - or, where
 // `auto` is given, his own (undefined).
-const ColorPick = ({
+export const ColorPick = ({
 	id,
 	value,
 	onChange,
@@ -129,7 +131,7 @@ const ColorPick = ({
 	);
 };
 
-const Row = ({
+export const Row = ({
 	id,
 	label,
 	children,
@@ -184,6 +186,17 @@ const sideSelect = <T extends string>({
 	</select>
 );
 
+export const GEAR_VIEWS = [
+	["full", "Full"],
+	["upper", "Top"],
+	["lower", "Legs"],
+] as const;
+export const GEAR_POSES = [
+	["stand", "Stand"],
+	["shoot", "Shoot"],
+	["defend", "Defend"],
+] as const;
+
 const ARMS = [
 	["R", "Right arm"],
 	["L", "Left arm"],
@@ -208,7 +221,10 @@ export const GearForm = ({
 	weight,
 	season,
 	realShoe,
+	realGear,
+	age,
 	realShoeList,
+	copyFrom,
 	onChange,
 }: {
 	pid: number | undefined;
@@ -224,7 +240,13 @@ export const GearForm = ({
 	// The real shoes Real Team Info has him in (his own, on Auto), and those
 	// it lists to pick from (see common/realShoes.ts).
 	realShoe: string | undefined;
+	// What the real man wore this season, from Real Team Info (his own, on
+	// Auto).
+	realGear?: PlayerGear;
+	age?: number;
 	realShoeList: Record<string, RealShoe>;
+	// Whose gear his can be copied from: the players with picks of their own.
+	copyFrom?: { pid: number; name: string; gear: PlayerGear }[];
 	onChange: (gear: PlayerGear | undefined) => void;
 }) => {
 	const face = useMemo((): FaceConfig | undefined => {
@@ -239,6 +261,7 @@ export const GearForm = ({
 	}, [faceJSON]);
 	const [side, setSide] = useState<"home" | "away">("home");
 	const [view, setView] = useState<GearView>("full");
+	const [pose, setPose] = useState<GearPose>("stand");
 	const colors = gearTeam?.colors ?? DEFAULT_TEAM_COLORS;
 	const picks = gear ?? {};
 
@@ -266,7 +289,7 @@ export const GearForm = ({
 		return [...byBrand].sort(([a], [b]) => a.localeCompare(b));
 	}, [realShoeList]);
 	const sleeve = picks.sleeve;
-	const sleeveColor = sleeve?.color ?? "black";
+	const sleeveColor = sleeve?.color;
 	const sided = (
 		key: "wrist" | "tights" | "knee",
 		which: "arms" | "legs",
@@ -275,7 +298,7 @@ export const GearForm = ({
 		options: typeof ARMS | typeof LEGS,
 	) => {
 		const v = picks[key];
-		const color = v?.color ?? "black";
+		const color = v?.color;
 		const at: GearSide | "auto" | "none" =
 			v === null
 				? "none"
@@ -294,17 +317,25 @@ export const GearForm = ({
 						if (to === "auto" || to === "none") {
 							set(key, to === "none" ? null : "auto");
 						} else {
-							set(key, { [which]: to, color } as PlayerGear[typeof key]);
+							set(key, {
+								[which]: to,
+								...(color ? { color } : {}),
+							} as PlayerGear[typeof key]);
 						}
 					},
 				})}
 				{v ? (
 					<ColorPick
+						auto
 						value={color}
 						colors={colors}
 						label={`${label} color`}
 						onChange={(c) => {
-							set(key, { ...v, color: c ?? color } as PlayerGear[typeof key]);
+							const { color: _, ...rest } = v;
+							set(key, {
+								...rest,
+								...(c ? { color: c } : {}),
+							} as PlayerGear[typeof key]);
 						}}
 					/>
 				) : null}
@@ -416,6 +447,8 @@ export const GearForm = ({
 						face={face}
 						picks={gear}
 						realShoe={realShoe}
+						real={realGear}
+						age={age}
 						dress={gearTeam}
 						side={side}
 						wordmark={
@@ -429,6 +462,7 @@ export const GearForm = ({
 						weight={weight}
 						season={season}
 						view={view}
+						pose={pose}
 					/>
 				</Suspense>
 				<Toggle
@@ -442,13 +476,15 @@ export const GearForm = ({
 				/>
 				<Toggle
 					label="View"
-					options={[
-						["full", "Full"],
-						["upper", "Top"],
-						["lower", "Legs"],
-					]}
+					options={GEAR_VIEWS}
 					value={view}
 					onChange={setView}
+				/>
+				<Toggle
+					label="Pose"
+					options={GEAR_POSES}
+					value={pose}
+					onChange={setPose}
 				/>
 			</div>
 
@@ -475,7 +511,7 @@ export const GearForm = ({
 								set("sleeve", {
 									arm: to as "shoot" | "other" | "both",
 									length: sleeve?.length ?? "full",
-									color: sleeveColor,
+									...(sleeveColor ? { color: sleeveColor } : {}),
 								});
 							}
 						}}
@@ -504,11 +540,13 @@ export const GearForm = ({
 								<option value="forearm">Forearm</option>
 							</select>
 							<ColorPick
+								auto
 								value={sleeveColor}
 								colors={colors}
 								label="Arm sleeve color"
 								onChange={(c) => {
-									set("sleeve", { ...sleeve, color: c ?? sleeveColor });
+									const { color: _, ...rest } = sleeve;
+									set("sleeve", { ...rest, ...(c ? { color: c } : {}) });
 								}}
 							/>
 							<NotWorn piece="sleeve" season={season} />
@@ -559,17 +597,42 @@ export const GearForm = ({
 					"Same",
 				)}
 
-				{gear ? (
-					<button
-						type="button"
-						className="btn btn-light-bordered btn-sm mt-1"
-						onClick={() => {
-							onChange(undefined);
-						}}
-					>
-						Reset to auto
-					</button>
-				) : null}
+				<div className="d-flex flex-wrap gap-2 mt-1">
+					{gear ? (
+						<button
+							type="button"
+							className="btn btn-light-bordered btn-sm"
+							onClick={() => {
+								onChange(undefined);
+							}}
+						>
+							Reset to auto
+						</button>
+					) : null}
+					{copyFrom && copyFrom.length > 0 ? (
+						<select
+							className="form-select form-select-sm"
+							aria-label="Copy gear from"
+							style={{ width: "auto", maxWidth: "100%" }}
+							value=""
+							onChange={(event) => {
+								const from = copyFrom.find(
+									(other) => String(other.pid) === event.target.value,
+								);
+								if (from) {
+									onChange(from.gear);
+								}
+							}}
+						>
+							<option value="">Copy from…</option>
+							{copyFrom.map((other) => (
+								<option key={other.pid} value={other.pid}>
+									{other.name}
+								</option>
+							))}
+						</select>
+					) : null}
+				</div>
 			</div>
 		</div>
 	);

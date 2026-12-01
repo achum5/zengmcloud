@@ -207,8 +207,16 @@ export const getTeamDay = async (
 
 // WHAT ITS 3D PICTURE IS MADE FROM (see court3d/teamDay/TeamDayStage.tsx):
 // the team as it looks this season - its colors, logo, uniform, building -
-// and the men on it now, as big as they are, the best of them first.
-export const getTeamDayScene = async (tid: number) => {
+// and the men on it now, as big as they are, the best of them first. And
+// `vs`, who it plays that day: them and their building too (a shootaround
+// on the road is in it).
+export const getTeamDayScene = async ({
+	tid,
+	vs,
+}: {
+	tid: number;
+	vs?: number;
+}) => {
 	if (__SPORT !== "basketball") {
 		return null;
 	}
@@ -217,6 +225,7 @@ export const getTeamDayScene = async (tid: number) => {
 	if (!team) {
 		return null;
 	}
+	const them = vs === undefined ? undefined : await teamThen(vs, season);
 	const roster = (await idb.cache.players.indexGetAll("playersByTid", tid))
 		.toSorted((a, b) => a.rosterOrder - b.rosterOrder)
 		.map((p) => {
@@ -235,10 +244,28 @@ export const getTeamDayScene = async (tid: number) => {
 				race: p.face ? inferRaceFromFace(p.face) : undefined,
 			};
 		});
+	// The seasons it won it all (its banners): none of this one's till the
+	// playoffs are over, as its pages show them.
+	const gate = await getLiveGate();
+	const over = (gate.phase ?? g.get("phase")) > PHASE.PLAYOFFS;
+	const titles = (await idb.merged.teamSeasons.getAll({ tid }))
+		.filter(
+			(ts) =>
+				(ts.season < season || (ts.season === season && over)) &&
+				ts.playoffRoundsWon >= 0 &&
+				ts.playoffRoundsWon ===
+					g.get("numGamesPlayoffSeries", ts.season).length,
+		)
+		.map((ts) => ts.season)
+		.toSorted((a, b) => a - b);
 	return {
 		season,
 		team,
 		arena: await takeArenaLooks(tid, season),
+		titles,
 		players: roster,
+		...(them
+			? { vs: { team: them, arena: await takeArenaLooks(them.tid, season) } }
+			: {}),
 	};
 };

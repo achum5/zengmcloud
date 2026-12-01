@@ -27,7 +27,9 @@ const game = (
 	homeTid: number,
 	awayTid: number,
 	played = false,
-): TeamDayGame => ({ gid: gid++, at: N(date), homeTid, awayTid, played });
+	// (An even game's day is shootaround, an odd one's the locker room.)
+	id = gid++,
+): TeamDayGame => ({ gid: id, at: N(date), homeTid, awayTid, played });
 
 const base = (over: Partial<TeamDayInput>): TeamDayInput => ({
 	tid: 0,
@@ -43,22 +45,37 @@ const caption = (over: Partial<TeamDayInput>) =>
 	teamDayCaption(teamDayOf(base(over)), teamOf);
 
 describe("teamDayOf", () => {
-	test("a home game tonight is shootaround", () => {
-		const games = [game("2026-01-07", 0, 4, true), game("2026-01-10", 0, 1)];
+	test("a home game tonight is shootaround, or the locker room", () => {
+		const games = [
+			game("2026-01-07", 0, 4, true),
+			game("2026-01-10", 0, 1, false, 100),
+		];
 		expect(teamDayOf(base({ games })).kind).toBe("shootaround");
 		expect(caption({ games })).toBe("Shootaround · vs Nuggets tonight");
+		const odd = [games[0]!, game("2026-01-10", 0, 1, false, 101)];
+		expect(teamDayOf(base({ games: odd })).kind).toBe("lockerRoom");
+		expect(caption({ games: odd })).toBe("Locker room · vs Nuggets tonight");
 	});
 
-	test("a road game tonight is the visitors' locker room", () => {
-		const games = [game("2026-01-07", 1, 0, true), game("2026-01-10", 1, 0)];
+	test("a road game tonight is the visitors' locker room, or shootaround there", () => {
+		const games = [
+			game("2026-01-07", 1, 0, true),
+			game("2026-01-10", 1, 0, false, 101),
+		];
 		expect(teamDayOf(base({ games })).kind).toBe("lockerRoom");
 		expect(caption({ games })).toBe(
 			"Visitors' locker room · at Nuggets tonight",
 		);
+		const even = [games[0]!, game("2026-01-10", 1, 0, false, 100)];
+		expect(teamDayOf(base({ games: even })).kind).toBe("shootaround");
+		expect(caption({ games: even })).toBe("Shootaround · at Nuggets tonight");
 	});
 
 	test("the second night of a back-to-back skips shootaround", () => {
-		const games = [game("2026-01-09", 4, 0, true), game("2026-01-10", 0, 1)];
+		const games = [
+			game("2026-01-09", 4, 0, true),
+			game("2026-01-10", 0, 1, false, 100),
+		];
 		const day = teamDayOf(base({ games }));
 		expect(day.kind).toBe("lockerRoom");
 		expect(day.b2b).toBe(true);
@@ -185,7 +202,8 @@ describe("teamDayOf", () => {
 			homeTid: number,
 			awayTid: number,
 			played = false,
-		): TeamDayGame => ({ gid: gid++, at, homeTid, awayTid, played });
+			id = gid++,
+		): TeamDayGame => ({ gid: id, at, homeTid, awayTid, played });
 
 		test("a road game after a game elsewhere is the plane, that day", () => {
 			const games = [day(4, 0, 4, true), day(5, 1, 0)];
@@ -195,21 +213,21 @@ describe("teamDayOf", () => {
 		});
 
 		test("home after a road game is shootaround: it flew back that night", () => {
-			const games = [day(4, 1, 0, true), day(5, 0, 4)];
+			const games = [day(4, 1, 0, true), day(5, 0, 4, false, 100)];
 			expect(teamDayOf(base({ games, dated: false, today: 5 })).kind).toBe(
 				"shootaround",
 			);
 		});
 
 		test("days running aren't back-to-backs", () => {
-			const games = [day(4, 0, 4, true), day(5, 0, 1)];
+			const games = [day(4, 0, 4, true), day(5, 0, 1, false, 100)];
 			expect(teamDayOf(base({ games, dated: false, today: 5 })).kind).toBe(
 				"shootaround",
 			);
 		});
 
 		test("a second road game in the same city is the locker room", () => {
-			const games = [day(4, 2, 0, true), day(5, 3, 0)];
+			const games = [day(4, 2, 0, true), day(5, 3, 0, false, 101)];
 			expect(teamDayOf(base({ games, dated: false, today: 5 })).kind).toBe(
 				"lockerRoom",
 			);

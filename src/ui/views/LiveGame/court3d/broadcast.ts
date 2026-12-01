@@ -224,6 +224,9 @@ export const useFaces = (
 		current: () => boolean,
 		bump: () => void,
 	) => void,
+	// Each face as it is to be drawn here, from what came in (the same one
+	// back for the same one in, each time).
+	shape?: (pid: number, face: PlayerFace) => PlayerFace,
 ): {
 	faces: RefObject<Map<number, PlayerFace | null>>;
 	facesVersion: number;
@@ -233,7 +236,10 @@ export const useFaces = (
 	const [facesVersion, setFacesVersion] = useState(0);
 	const alsoRef = useRef(also);
 	alsoRef.current = also;
-	const onFace = useCallback((pid: number, face: PlayerFace | null) => {
+	const shapeRef = useRef(shape);
+	shapeRef.current = shape;
+	const onFace = useCallback((pid: number, raw: PlayerFace | null) => {
+		const face = raw && shapeRef.current ? shapeRef.current(pid, raw) : raw;
 		if (faces.current.get(pid) === face) {
 			return;
 		}

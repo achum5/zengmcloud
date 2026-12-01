@@ -1,0 +1,1022 @@
+import type { Race } from "../../../../../common/types.ts";
+import { makeCourtRng } from "../../courtRng.ts";
+import type { Beat } from "../draftStage.ts";
+import { kitsFor, lightness, shade, type Look } from "../figure.ts";
+import type { AnimName } from "../poses.ts";
+import { pressFitOf, pressLook } from "../pressDress.ts";
+import { paintJersey } from "../pressVenue.ts";
+import type { PicSlot, Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
+import {
+	across,
+	assemble,
+	byDark,
+	coachesOf,
+	DAY_LOOP,
+	glowOf,
+	hex,
+	leatherOf,
+	logoSquare,
+	loopBeats,
+	muted,
+	type Placed,
+	type Take,
+	type Staged,
+} from "./stageKit.ts";
+
+// THE TEAM IN ITS LOCKER ROOM BEFORE A GAME (see locker.py for the room,
+// TeamDayStage.tsx for the page): each man's jersey on its hanger in his
+// stall, his name and number on the plate over it; a few of them in their
+// chairs out in front - on their phones, talking, listening - one or two
+// stood at their stalls, one coming in; the head coach at the whiteboard by
+// the doors, an assistant by him. The cameras from the doors, down the
+// stalls, in on a man in his chair, at the coach. The same team on the same
+// day is the same every time it is looked at.
+
+// THE ROOM'S OWN (see locker.py MATS): what each of it is made of, what
+// gives off light of its own; the carpet, the cushions, the chairs the
+// team's (see lockerLook).
+export const LOCKER_STYLE: RoomStyle = {
+	albedo: {
+		carpet: "#1b2433",
+		rug: "#1b2433",
+		wall: "#d8d4cc",
+		wood: "#9a6a3c",
+		woodDark: "#5b3a20",
+		cushion: "#1b2433",
+		plinth: "#121315",
+		metal: "#a3a6ab",
+		jersey: "#c8c8c8",
+		plate: "#111214",
+		band: "#111214",
+		soffit: "#ecebe7",
+		plenum: "#141416",
+		slat: "#8a5c32",
+		lightStrip: "#ffffff",
+		downlight: "#ffffff",
+		cove: "#ffffff",
+		chair: "#16171a",
+		chairFrame: "#2a2b2e",
+		chairLogo: "#16171a",
+		shoe: "#ecebe8",
+		shoeDark: "#1a1b1e",
+		sole: "#d9d6cf",
+		towel: "#f1f0ec",
+		box: "#d4692a",
+		door: "#3b2a1c",
+		exitSign: "#000000",
+		board: "#f6f6f3",
+		screen: "#08090b",
+		tvFrame: "#0d0e10",
+		fridgeGlow: "#ffffff",
+		bottle: "#e8701e",
+		bottleB: "#2a9fd8",
+		bottleC: "#e3c626",
+		bottleD: "#c9302a",
+		water: "#cfe2ec",
+		wallLogo: "#5b3a20",
+		tub: "#9ea3a8",
+		ice: "#e9f1f6",
+		tile: "#bfc2c4",
+		panel: "#f1f1ee",
+		laminate: "#6d7177",
+		hanger: "#1b1c1f",
+	},
+	emit: {
+		lightStrip: ["#fff3e2", 4],
+		downlight: ["#fff0da", 4],
+		exitSign: ["#ff3b2f", 2.2],
+		fridgeGlow: ["#f4f8ff", 1.1],
+	},
+	logo: ["rug", "chairLogo", "wallLogo"],
+	fleck: ["carpet"],
+	strip: ["cove"],
+	pic: ["jersey", "plate", "board"],
+	screen: ["screen"],
+	exposure: -0.8,
+};
+
+// THE VISITORS' ROOM, in somebody else's building (locker.py ROOM=visitors):
+// nothing in it the team's but what it brought - gray carpet, laminate
+// stalls, a paper plate on each, stacking chairs.
+export const VISITORS_STYLE: RoomStyle = {
+	albedo: {
+		...LOCKER_STYLE.albedo,
+		carpet: "#4f5257",
+		wall: "#dddad2",
+		wood: "#b48a56",
+		chair: "#1c1d21",
+		chairFrame: "#101113",
+		plate: "#f3f2ee",
+		door: "#4a3626",
+	},
+	emit: {
+		lightStrip: ["#f4f8ff", 4],
+		exitSign: ["#ff3b2f", 2.2],
+	},
+	fleck: ["carpet"],
+	pic: ["jersey", "plate", "board"],
+	screen: ["screen"],
+	exposure: -0.8,
+};
+
+// Its spots (see locker.py SPOT_KINDS): the chairs, in the stalls' order
+// (chair i is stall i's - its plate and its jersey slot i), the stalls, the
+// board, the doors, the TV, the middle of the room, where a man stands to
+// take a drink (at the fridges; away, the table of them).
+const SPOT_KINDS = [
+	"chair",
+	"stall",
+	"board",
+	"door",
+	"tv",
+	"middle",
+	"drinks",
+] as const;
+type SpotKind = (typeof SPOT_KINDS)[number];
+const spotsOf = (room: Room) => {
+	const of = (k: SpotKind) =>
+		room.spots.filter((s) => SPOT_KINDS[s.kind] === k);
+	return {
+		chairs: of("chair"),
+		stalls: of("stall"),
+		board: of("board")[0],
+		door: of("door")[0],
+		tv: of("tv")[0],
+		drinks: of("drinks")[0],
+		middle: of("middle")[0] ?? { x: 0, y: 0, z: 0, angle: 0, kind: 5 },
+	};
+};
+
+export type LockerPlayer = {
+	pid: number;
+	name: string;
+	jerseyNumber: string;
+	age: number;
+	ovr: number;
+	hurt?: boolean;
+	race?: Race;
+};
+export type LockerTeam = {
+	region?: string;
+	name?: string;
+	abbrev?: string;
+	colors?: [string, string, string];
+	jersey?: string;
+};
+
+// Who has which stall: by his number, the lowest first (no number, last).
+export const stallsOf = (players: LockerPlayer[], n: number) =>
+	players
+		.toSorted((a, b) => {
+			const na = Number.parseInt(a.jerseyNumber, 10);
+			const nb = Number.parseInt(b.jerseyNumber, 10);
+			return (
+				(Number.isNaN(na) ? 1000 : na) - (Number.isNaN(nb) ? 1000 : nb) ||
+				a.pid - b.pid
+			);
+		})
+		.slice(0, n);
+
+const lastName = (name: string) => {
+	const i = name.indexOf(" ");
+	return i < 0 ? name : name.slice(i + 1);
+};
+
+// THE PICTURES IN IT, on the room's atlas: each stall's jersey (its back, his
+// name and number - a gray practice shirt in a stall nobody has), each
+// plate (his number and name), the whiteboard (a play drawn up), the TV
+// (the logo).
+const FONT = `"Arial Narrow", "Roboto Condensed", sans-serif`;
+const fitFont = (
+	g: CanvasRenderingContext2D,
+	text: string,
+	weight: number,
+	size: number,
+	most: number,
+) => {
+	g.font = `${weight} ${size}px ${FONT}`;
+	const w = g.measureText(text).width;
+	if (w > most) {
+		g.font = `${weight} ${Math.max(6, Math.floor((size * most) / w))}px ${FONT}`;
+	}
+};
+
+const paintPlate = (
+	g: CanvasRenderingContext2D,
+	s: PicSlot,
+	p: LockerPlayer | undefined,
+	ground: string,
+	accent: string,
+	ink: string,
+) => {
+	g.fillStyle = ground;
+	g.fillRect(s.x, s.y, s.w, s.h);
+	if (!p) {
+		return;
+	}
+	const mid = s.y + s.h / 2;
+	g.textBaseline = "middle";
+	const num = p.jerseyNumber;
+	let x = s.x + s.w * 0.08;
+	if (num) {
+		g.textAlign = "left";
+		g.fillStyle = accent;
+		fitFont(g, num, 800, Math.round(s.h * 0.62), s.w * 0.2);
+		g.fillText(num, x, mid + 1);
+		x += g.measureText(num).width + s.w * 0.05;
+	}
+	g.textAlign = "left";
+	g.fillStyle = ink;
+	const name = lastName(p.name).toUpperCase();
+	fitFont(g, name, 700, Math.round(s.h * 0.5), s.x + s.w * 0.94 - x);
+	g.fillText(name, x, mid + 1);
+};
+
+export const paintBoard = (
+	g: CanvasRenderingContext2D,
+	s: PicSlot,
+	seed: string,
+) => {
+	const rng = makeCourtRng(`board|${seed}`);
+	g.save();
+	g.beginPath();
+	g.rect(s.x, s.y, s.w, s.h);
+	g.clip();
+	g.fillStyle = "#f4f5f2";
+	g.fillRect(s.x, s.y, s.w, s.h);
+	// Old marker, wiped off not quite clean.
+	g.fillStyle = "rgba(120, 130, 150, 0.06)";
+	for (let k = 0; k < 9; k++) {
+		g.fillRect(
+			s.x + rng() * s.w,
+			s.y + rng() * s.h,
+			s.w * (0.15 + rng() * 0.3),
+			s.h * (0.03 + rng() * 0.05),
+		);
+	}
+	// A half court drawn up, a play on it: the five of them (O), where they
+	// go (arrows), a screen (a bar), the defense (X) in red.
+	const W = s.w * 0.62;
+	const H = W * 0.94;
+	const x0 = s.x + s.w * 0.06;
+	const y0 = s.y + s.h * 0.06;
+	const k = Math.min(1, (s.h * 0.88) / H);
+	const cw = W * k;
+	const ch = H * k;
+	g.lineCap = "round";
+	g.lineJoin = "round";
+	g.strokeStyle = "#1d1f24";
+	g.lineWidth = Math.max(1.5, s.w * 0.006);
+	g.strokeRect(x0, y0, cw, ch);
+	const bx = x0 + cw / 2;
+	g.strokeRect(bx - cw * 0.16, y0, cw * 0.32, ch * 0.4);
+	g.beginPath();
+	g.arc(bx, y0 + ch * 0.4, cw * 0.16, 0, Math.PI);
+	g.stroke();
+	g.beginPath();
+	g.moveTo(x0 + cw * 0.06, y0);
+	g.lineTo(x0 + cw * 0.06, y0 + ch * 0.28);
+	g.ellipse(bx, y0 + ch * 0.1, cw * 0.44, ch * 0.62, 0, Math.PI, 0, true);
+	g.lineTo(x0 + cw * 0.94, y0);
+	g.stroke();
+	g.beginPath();
+	g.arc(bx, y0 + ch * 0.07, cw * 0.025, 0, Math.PI * 2);
+	g.stroke();
+	const spots = [
+		[0.5, 0.86],
+		[0.12, 0.62],
+		[0.88, 0.62],
+		[0.3, 0.3],
+		[0.7, 0.3],
+	];
+	const at = ([u, v]: number[]) =>
+		[
+			x0 + cw * (u! + (rng() - 0.5) * 0.08),
+			y0 + ch * (v! + (rng() - 0.5) * 0.06),
+		] as const;
+	const hand = (x: number, y: number) => [
+		x + (rng() - 0.5) * 2,
+		y + (rng() - 0.5) * 2,
+	];
+	g.strokeStyle = "#1f4fae";
+	g.lineWidth = Math.max(1.5, s.w * 0.007);
+	const os = spots.map(at);
+	const r = cw * 0.04;
+	os.forEach(([x, y]) => {
+		g.beginPath();
+		g.arc(x, y, r, 0, Math.PI * 2);
+		g.stroke();
+	});
+	// Where they go.
+	for (let i = 0; i < 4; i++) {
+		const [ax, ay] = os[i]!;
+		const [tx, ty] = os[(i + 1 + Math.floor(rng() * 3)) % 5]!;
+		const mx = (ax + tx) / 2 + (rng() - 0.5) * cw * 0.2;
+		const my = (ay + ty) / 2 + (rng() - 0.5) * ch * 0.2;
+		const [ex, ey] = hand(ax + (tx - ax) * 0.82, ay + (ty - ay) * 0.82);
+		g.beginPath();
+		g.moveTo(ax, ay);
+		g.quadraticCurveTo(mx, my, ex!, ey!);
+		g.stroke();
+		const ang = Math.atan2(ey! - my, ex! - mx);
+		g.beginPath();
+		g.moveTo(ex! - Math.cos(ang - 0.5) * r, ey! - Math.sin(ang - 0.5) * r);
+		g.lineTo(ex!, ey!);
+		g.lineTo(ex! - Math.cos(ang + 0.5) * r, ey! - Math.sin(ang + 0.5) * r);
+		g.stroke();
+	}
+	g.strokeStyle = "#b8262b";
+	for (const [x, y] of os) {
+		const dx = x + r * 1.6;
+		const dy = y - r * 1.4;
+		g.beginPath();
+		g.moveTo(dx - r * 0.7, dy - r * 0.7);
+		g.lineTo(dx + r * 0.7, dy + r * 0.7);
+		g.moveTo(dx + r * 0.7, dy - r * 0.7);
+		g.lineTo(dx - r * 0.7, dy + r * 0.7);
+		g.stroke();
+	}
+	// Notes down the side: scribbles, not words, from across the room.
+	g.strokeStyle = "#1d1f24";
+	g.lineWidth = Math.max(1, s.w * 0.004);
+	const nx = x0 + cw + s.w * 0.05;
+	for (let line = 0; line < 7; line++) {
+		const y = y0 + ch * (0.08 + line * 0.13);
+		let x = nx;
+		const end = s.x + s.w * (0.82 + rng() * 0.12);
+		g.beginPath();
+		g.moveTo(x, y);
+		while (x < end) {
+			const step = s.w * (0.008 + rng() * 0.012);
+			x += step;
+			g.lineTo(x, y + (rng() - 0.5) * s.h * 0.035);
+			if (rng() < 0.12) {
+				x += s.w * 0.015;
+				g.moveTo(x, y);
+			}
+		}
+		g.stroke();
+	}
+	g.restore();
+};
+
+const paintScreen = (
+	g: CanvasRenderingContext2D,
+	s: PicSlot,
+	logo: HTMLCanvasElement | undefined,
+	ground: string,
+) => {
+	const grad = g.createLinearGradient(s.x, s.y, s.x + s.w, s.y + s.h);
+	grad.addColorStop(0, hex(shade(ground, 0.12)));
+	grad.addColorStop(1, hex(shade(ground, -0.45)));
+	g.fillStyle = grad;
+	g.fillRect(s.x, s.y, s.w, s.h);
+	if (logo) {
+		const k = (s.h * 0.62) / Math.max(logo.width, logo.height);
+		g.drawImage(
+			logo,
+			s.x + s.w / 2 - (logo.width * k) / 2,
+			s.y + s.h / 2 - (logo.height * k) / 2,
+			logo.width * k,
+			logo.height * k,
+		);
+	}
+};
+
+export const lockerLook = ({
+	room,
+	team,
+	players,
+	logo,
+	home,
+	seed,
+}: {
+	room: Room;
+	team: LockerTeam;
+	players: LockerPlayer[];
+	logo: HTMLCanvasElement | undefined;
+	home: boolean;
+	seed: string;
+}): RoomLook => {
+	const dark = byDark(team.colors);
+	// The carpet in the team's darkest color, deep (charcoal for black or
+	// a light team); the cushions and the chairs its leather.
+	let carpet = dark[0]!;
+	if (lightness(carpet) < 0.05 || lightness(carpet) > 0.4) {
+		carpet = "#2a2d33";
+	} else {
+		carpet = hex(shade(muted(carpet, 0.3), -0.3));
+	}
+	const leather = hex(shade(muted(leatherOf(team.colors), 0.15), -0.15));
+	// (The chairs black, as in most rooms: the logo on them is the color.)
+	const chair = "#17181b";
+	// (Somebody else's building: nothing of the room is in its colors.)
+	const look: RoomLook = home
+		? {
+				colors: {
+					carpet,
+					rug: hex(shade(carpet, -0.3)),
+					cushion: leather,
+					chair,
+					chairLogo: chair,
+				},
+				cove: glowOf(team.colors),
+			}
+		: { colors: {}, cove: "#ffffff" };
+	// (A stall nobody has: none of a man's things in it - each stall's are
+	// a group of the room's, stall i's group i + 1.)
+	const nStalls = spotsOf(room).chairs.length;
+	const byStall = stallsOf(players, nStalls);
+	look.hide = 0;
+	for (let i = byStall.length; i < Math.min(nStalls, 31); i++) {
+		look.hide += 2 ** i;
+	}
+	const square = home ? logoSquare(logo) : undefined;
+	if (square) {
+		look.logo = square;
+	}
+	if (typeof document === "undefined") {
+		return look;
+	}
+	const pic = document.createElement("canvas");
+	[pic.width, pic.height] = room.atlas;
+	const g = pic.getContext("2d");
+	if (!g) {
+		return look;
+	}
+	const [road, homeKit] = kitsFor(team, team);
+	const kit = home ? homeKit : road;
+	// (The plates' ground: the darkest of its colors if it is dark, black
+	// if not; the number in its brightest color that stands out on it.)
+	const plateGround =
+		lightness(dark[0]!) < 0.22 && lightness(dark[0]!) > 0.03
+			? hex(shade(dark[0]!, -0.35))
+			: "#111214";
+	const accent =
+		dark
+			.toReversed()
+			.find((c) => Math.abs(lightness(c) - lightness(plateGround)) > 0.3) ??
+		"#d9b45a";
+	for (const s of room.slots) {
+		if (s.kind === "jersey") {
+			const p = byStall[s.index];
+			if (p) {
+				g.drawImage(
+					paintJersey(kit, lastName(p.name), p.jerseyNumber || undefined),
+					s.x,
+					s.y,
+					s.w,
+					s.h,
+				);
+			}
+		} else if (s.kind === "nameplate") {
+			// (At home his number in the team's color and his name on the
+			// dark band; away, printed on a slip of paper.)
+			if (home) {
+				paintPlate(g, s, byStall[s.index], plateGround, accent, "#f4f4f2");
+			} else {
+				paintPlate(g, s, byStall[s.index], "#f3f2ee", "#15161a", "#15161a");
+			}
+		} else if (s.kind === "board") {
+			paintBoard(g, s, seed);
+		} else if (s.kind === "screen") {
+			// (Its own logo up on its own TV; away, the set left dark.)
+			paintScreen(g, s, home ? logo : undefined, home ? dark[0]! : "#14161a");
+		}
+	}
+	look.pic = pic;
+	look.colors.jersey = kit.jersey;
+	return look;
+};
+
+// WHAT THEY WEAR IN IT BEFORE THE GAME: the game's shorts and a T-shirt over
+// them, mostly - the team's, or a plain one; the team's sweats; or the
+// clothes they came in. Hurt, his own.
+export const lockerDress = (
+	pid: number,
+	seed: string,
+	team: LockerTeam,
+	home: boolean,
+	hurt: boolean,
+	look: Look,
+): Look => {
+	const rng = makeCourtRng(`locker|dress|${seed}|${pid}`);
+	const roll = hurt ? 1 : rng();
+	let eid = Math.floor(rng() * 100_000);
+	for (
+		let k = 0;
+		k < 8 && pressFitOf(pid, eid, look.skin).kind.startsWith("suit");
+		k++
+	) {
+		eid += 1;
+	}
+	const own = pressLook(pid, eid, look);
+	if (roll >= 0.8) {
+		return own;
+	}
+	const [road, homeKit] = kitsFor(team, team);
+	const kit = home ? homeKit : road;
+	const dark = byDark(team.colors)[0]!;
+	const top =
+		lightness(dark) > 0.45 || lightness(dark) < 0.05
+			? rng() < 0.5
+				? "#1e2026"
+				: "#8e9197"
+			: rng() < 0.7
+				? dark
+				: "#1e2026";
+	if (roll < 0.6) {
+		// A T-shirt over the game's shorts.
+		return {
+			...look,
+			kit: {
+				...look.kit,
+				jersey: top,
+				trim: top,
+				number: top,
+				numberEdge: top,
+				shorts: kit.shorts,
+				stripe: kit.stripe,
+			},
+			outfit: { sleeves: "short", plain: true },
+		};
+	}
+	const pants = rng() < 0.6 ? top : "#1b1c20";
+	return {
+		...own,
+		kit: {
+			...own.kit,
+			jersey: top,
+			trim: top,
+			number: top,
+			numberEdge: top,
+			shorts: pants,
+			stripe: pants,
+			sock: pants,
+		},
+		gear: { ...own.gear!, tights: { legs: "RL", color: pants }, sock: pants },
+		outfit: { sleeves: "long", plain: true, trousers: true },
+		...(look.crest ? { crest: look.crest } : {}),
+		wordmark: look.wordmark,
+	};
+};
+
+// Sat in a chair: his hips this high over the top of its seat (sat into
+// it), a little behind its middle.
+const HIPS_OVER = 0.23;
+const HIPS_BACK = 0.08;
+
+const dirOf = (s: RoomSpot) => ({ x: Math.cos(s.angle), y: Math.sin(s.angle) });
+const along = (s: RoomSpot) => ({
+	x: -Math.sin(s.angle),
+	y: Math.cos(s.angle),
+});
+const off = (
+	s: { x: number; y: number },
+	d: { x: number; y: number },
+	k: number,
+) => ({
+	x: s.x + d.x * k,
+	y: s.y + d.y * k,
+});
+
+// A WALK ACROSS THE ROOM: this far in from the walls is open floor (the
+// chairs are nearer them); the logo in the middle of it is walked round,
+// this far from the middle; at a stroll.
+type Pt = { x: number; y: number };
+const LANE = 7;
+const LOGO_CLEAR = 4.8;
+const STROLL = 3.6;
+type Leg = { from: Pt; to?: Pt; s: number; anim: AnimName; yaw: number };
+// (Its corners cut, and cut again: he turns through them, not at them.)
+const rounded = (path: Pt[], times = 3): Pt[] => {
+	let pts = path;
+	for (let k = 0; k < times; k++) {
+		const next: Pt[] = [pts[0]!];
+		for (let i = 0; i + 1 < pts.length; i++) {
+			const a = pts[i]!;
+			const b = pts[i + 1]!;
+			if (i > 0) {
+				next.push({ x: a.x + (b.x - a.x) * 0.25, y: a.y + (b.y - a.y) * 0.25 });
+			}
+			if (i + 2 < pts.length) {
+				next.push({ x: a.x + (b.x - a.x) * 0.75, y: a.y + (b.y - a.y) * 0.75 });
+			}
+		}
+		next.push(pts.at(-1)!);
+		pts = next;
+	}
+	return pts;
+};
+// Along a path: turned to face down it first (a moment, stood), then each
+// piece of it walked.
+const legsOf = (path: Pt[], idle: AnimName): Leg[] => {
+	const pts = rounded(path);
+	return [
+		{
+			from: pts[0]!,
+			s: 0.5,
+			anim: idle,
+			yaw: Math.atan2(pts[1]!.y - pts[0]!.y, pts[1]!.x - pts[0]!.x),
+		},
+		...pts.slice(1).map((to, k): Leg => {
+			const from = pts[k]!;
+			return {
+				from,
+				to,
+				s: Math.hypot(to.x - from.x, to.y - from.y) / STROLL,
+				anim: "walk",
+				yaw: 0,
+			};
+		}),
+	];
+};
+// From a to b, round the middle of the room if the straight way is over it.
+const roundMiddle = (a: Pt, b: Pt): Pt[] => {
+	const d = { x: b.x - a.x, y: b.y - a.y };
+	const len2 = d.x * d.x + d.y * d.y;
+	if (len2 < 1e-6) {
+		return [a];
+	}
+	const u = Math.max(0, Math.min(1, -(a.x * d.x + a.y * d.y) / len2));
+	const near = { x: a.x + d.x * u, y: a.y + d.y * u };
+	const r = Math.hypot(near.x, near.y);
+	if (r >= LOGO_CLEAR - 0.4 || u <= 0 || u >= 1) {
+		return [a, b];
+	}
+	// (Out the side it already passes on - either, dead over the middle.)
+	const len = Math.sqrt(len2);
+	const out =
+		r > 0.05
+			? { x: near.x / r, y: near.y / r }
+			: { x: -d.y / len, y: d.x / len };
+	return [a, { x: out.x * LOGO_CLEAR, y: out.y * LOGO_CLEAR }, b];
+};
+
+// What a man in his chair does: on his phone, talking, listening, back in
+// it - and now and then something else, and back.
+const SIT_LOOPS: [AnimName, number][][] = [
+	[
+		["planePhone", 16_000],
+		["sitTalk", 5000],
+		["planePhone", 12_000],
+	],
+	[
+		["sitListen", 14_000],
+		["sitTalk", 6000],
+		["sitListen", 10_000],
+	],
+	[
+		["planeRest", 12_000],
+		["planePhone", 14_000],
+		["planeRest", 6000],
+	],
+	[
+		["sitTalk", 8000],
+		["sitLaugh", 2500],
+		["sitListen", 9000],
+		["sitTalk", 6000],
+	],
+	[
+		["planePhone", 20_000],
+		["sitListen", 8000],
+		["planePhone", 6000],
+	],
+];
+// Stood at his stall: facing into it, or out at the room.
+const STAND_LOOPS: { facing: boolean; steps: [AnimName, number][] }[] = [
+	{
+		facing: true,
+		steps: [
+			["easy", 11_000],
+			["stretch", 4400],
+			["easy", 6000],
+			["hips", 6000],
+		],
+	},
+	{
+		facing: false,
+		steps: [
+			["crossed", 12_000],
+			["talk", 6000],
+			["crossed", 8000],
+		],
+	},
+	{
+		facing: false,
+		steps: [
+			["easy", 9000],
+			["shakeOut", 3000],
+			["hips", 8000],
+			["crossed", 9000],
+		],
+	},
+];
+
+export const stageLocker = ({
+	room,
+	players,
+	team,
+	seed,
+}: {
+	room: Room;
+	players: LockerPlayer[];
+	team: LockerTeam;
+	seed: string;
+}): Staged => {
+	const rng = makeCourtRng(`locker|${seed}`);
+	const sp = spotsOf(room);
+	const byStall = stallsOf(players, sp.chairs.length);
+	const stallOf = new Map(byStall.map((p, i) => [p.pid, i]));
+	const placed: Placed[] = [];
+
+	// THE COACHES: the head coach at the whiteboard by the doors, going over
+	// it with them; an assistant by him, arms folded.
+	const cast = coachesOf(team, 1);
+	if (sp.board) {
+		const b = sp.board;
+		const n = dirOf(b);
+		const d = along(b);
+		placed.push(
+			{
+				pid: -11,
+				beats: loopBeats(off(off(b, n, 2.4), d, -1.7), b.angle + 0.25, [
+					["talk", 9000],
+					["direct", 2500],
+					["talk", 7000],
+					["podiumTalk", 6000],
+					["talk", 5000],
+				]),
+				anim: "talk",
+			},
+			{
+				pid: -61,
+				beats: loopBeats(off(off(b, n, 4.2), d, 2.0), b.angle - 0.4, [
+					["crossed", 20_000],
+					["hips", 6000],
+					["crossed", 10_000],
+				]),
+				anim: "crossed",
+			},
+		);
+	}
+
+	// THE MEN: those in the room now - most of them in their chairs, one or
+	// two at their stalls, one coming in through the doors to his.
+	const here = byStall
+		.filter((p) => !p.hurt || rng() < 0.5)
+		.map((p) => ({ p, r: rng() }))
+		.toSorted((a, b) => a.r - b.r)
+		.map(({ p }) => p);
+	const nSit = Math.min(here.length, 5 + Math.floor(rng() * 3));
+	const nStand = Math.min(here.length - nSit, 2);
+	here.slice(0, nSit).forEach((p, k) => {
+		const chair = sp.chairs[stallOf.get(p.pid)!]!;
+		const steps = SIT_LOOPS[(k + Math.floor(rng() * 5)) % SIT_LOOPS.length]!;
+		placed.push({
+			pid: p.pid,
+			beats: loopBeats(
+				off(chair, dirOf(chair), -HIPS_BACK),
+				chair.angle,
+				steps,
+			),
+			anim: steps[0]![0],
+			hips: chair.z + HIPS_OVER,
+		});
+	});
+	here.slice(nSit, nSit + nStand).forEach((p, k) => {
+		const stall = sp.stalls[stallOf.get(p.pid)!]!;
+		const { facing, steps } = STAND_LOOPS[(k + Math.floor(rng() * 3)) % 3]!;
+		placed.push({
+			pid: p.pid,
+			beats: loopBeats(
+				off(stall, dirOf(stall), facing ? 0.2 : 0.5),
+				stall.angle + (facing ? Math.PI : 0),
+				steps,
+			),
+			anim: steps[0]![0],
+		});
+	});
+	// Over for a drink and back: at his stall, out round his chair and
+	// across the room - not over the logo in the middle of it, which nobody
+	// steps on - to the fridges (the table, away), there a while, and back.
+	const [hx, hy] = [room.anchors[0] ?? 19, room.anchors[1] ?? 13];
+	const walker = here[nSit + nStand];
+	if (walker && sp.drinks) {
+		const i = stallOf.get(walker.pid)!;
+		const stall = sp.stalls[i]!;
+		const chair = sp.chairs[i]!;
+		const at = off(stall, dirOf(stall), 0.4);
+		const by = off(off(chair, dirOf(chair), 0.6), along(chair), 1.6);
+		const there = { x: sp.drinks.x, y: sp.drinks.y };
+		// (Out in the open floor, clear of every chair.)
+		const open = (p: Pt): Pt => ({
+			x: Math.max(-hx + LANE, Math.min(hx - LANE, p.x)),
+			y: Math.max(-hy + LANE, Math.min(hy - LANE, p.y)),
+		});
+		const path = [at, by, ...roundMiddle(open(by), open(there)), there];
+		const back = path.toReversed();
+		// (Off straight away, while the room is seen from its doors, and
+		// there till the camera down the wall is done: across the room while
+		// it is seen from far off, not past a camera in close.)
+		const WAIT = 3;
+		const out = legsOf(path, "easy");
+		const got = WAIT + out.reduce((a, l) => a + l.s, 0);
+		const legs: Leg[] = [
+			{ from: at, s: WAIT, anim: "easy", yaw: stall.angle },
+			...out,
+			{
+				from: there,
+				s: Math.max(8, 25 - got),
+				anim: "easy",
+				yaw: sp.drinks.angle + Math.PI,
+			},
+			...legsOf(back, "easy"),
+			{ from: at, s: 0, anim: "easy", yaw: stall.angle },
+		];
+		const used = legs.reduce((a, l) => a + l.s, 0);
+		legs.at(-1)!.s = Math.max(1, 60 - used);
+		const total = legs.reduce((a, l) => a + l.s, 0);
+		let t = 0;
+		const beats: Beat[] = legs.map((l) => {
+			const ms = (l.s / total) * DAY_LOOP;
+			const b: Beat = {
+				t0: t,
+				t1: t + ms,
+				at: l.from,
+				...(l.to ? { to: l.to } : {}),
+				yaw: l.yaw,
+				anim: l.anim,
+			};
+			t += ms;
+			return b;
+		});
+		placed.push({ pid: walker.pid, beats, anim: "easy" });
+	}
+
+	// THE CAMERAS, round the loop: from the doors, the length of the room;
+	// down a wall of stalls; in on a man in his chair; at the coach at his
+	// board; high over the logo in the middle. (Each from wherever nobody
+	// is stood in its way - see clearest.)
+	const sitters = placed.flatMap((m) =>
+		m.pid >= 0 && m.hips !== undefined ? [m.beats[0]!.at] : [],
+	);
+	const atWall = (sign: number) =>
+		sitters.filter((p) => Math.abs(p.y) > hy - 6 && Math.sign(p.y) === sign);
+	const side = atWall(1).length >= atWall(-1).length ? 1 : -1;
+	const wallX = (sign: number) => {
+		const wall = atWall(sign);
+		return wall.length > 0
+			? Math.min(
+					hx - 12,
+					Math.max(-hx + 14, wall.reduce((a, p) => a + p.x, 0) / wall.length),
+				)
+			: 0;
+	};
+	// (Down the long wall most of them are sat at, from the middle of the
+	// room: nobody sat at the other wall in the way.)
+	const downWall = (sign: number, dx: number) => {
+		const x = wallX(sign) + dx;
+		return across(
+			{ x: x - 9, y: -sign * 0.4, z: 5.4 },
+			{ x: x - 6, y: -sign * 1.4, z: 5.2 },
+			{ x: x + 2, y: sign * (hy - 2), z: 3.8 },
+			15,
+			13,
+		);
+	};
+	const shots: Take[] = [
+		{
+			ms: 12_000,
+			cam: [0, 3, -3, 5.5, -5.5].flatMap((y) =>
+				[2.6, 7].map((x) =>
+					across(
+						{ x: -hx + x, y: y + 0.5, z: 6.4 },
+						{ x: -hx + x + 1.6, y: y - 0.5, z: 6.1 },
+						{ x: hx * 0.3, y: 0, z: 3.2 },
+						26,
+						22,
+					),
+				),
+			),
+		},
+		{
+			ms: 12_000,
+			cam: [
+				downWall(side, 0),
+				downWall(side, 3),
+				downWall(side, -3),
+				...(atWall(-side).length > 1
+					? [downWall(-side, 0), downWall(-side, 3), downWall(-side, -3)]
+					: []),
+			],
+		},
+	];
+	// (In on the man sat with the most room round him: nobody stood by
+	// him to fill the picture.)
+	const up = placed.flatMap((m) =>
+		m.hips === undefined ? m.beats.map((b) => b.at) : [],
+	);
+	const roomRound = (m: Placed) => {
+		const at = m.beats[0]!.at;
+		return Math.min(99, ...up.map((p) => Math.hypot(p.x - at.x, p.y - at.y)));
+	};
+	const closeOn = (sitter: Placed, k: number) => {
+		const chair = sp.chairs[stallOf.get(sitter.pid)!]!;
+		const n = dirOf(chair);
+		const d = along(chair);
+		return across(
+			{
+				x: chair.x + n.x * 7.5 + d.x * 2.2 * k,
+				y: chair.y + n.y * 7.5 + d.y * 2.2 * k,
+				z: 4.6,
+			},
+			{
+				x: chair.x + n.x * 6.8 + d.x * 1.2 * k,
+				y: chair.y + n.y * 6.8 + d.y * 1.2 * k,
+				z: 4.5,
+			},
+			{ x: chair.x - n.x * 0.6, y: chair.y - n.y * 0.6, z: 4.1 },
+			7.4,
+			6.4,
+		);
+	};
+	const close = placed
+		.filter((m) => m.hips !== undefined && m.pid >= 0)
+		.toSorted((a, b) => roomRound(b) - roomRound(a))
+		.slice(0, 3)
+		.flatMap((m) => [closeOn(m, 1), closeOn(m, -1)]);
+	if (close.length > 0) {
+		shots.push({ ms: 11_000, cam: close });
+	}
+	if (sp.board) {
+		const b = sp.board;
+		const n = dirOf(b);
+		const d = along(b);
+		// (The two of them in the middle of the picture, the board behind.)
+		const look = {
+			x: b.x + n.x * 2.4 + d.x * 0.3,
+			y: b.y + n.y * 2.4 + d.y * 0.3,
+			z: 4.0,
+		};
+		shots.push({
+			ms: 12_000,
+			cam: (
+				[
+					[13, 4, 2.5],
+					[13, -3.5, -2],
+					[10.5, 3.2, 2],
+					[10.5, -3, -1.8],
+				] as const
+			).map(([out, d0, d1]) =>
+				across(
+					{
+						x: b.x + n.x * out + d.x * d0,
+						y: b.y + n.y * out + d.y * d0,
+						z: 5.6,
+					},
+					{
+						x: b.x + n.x * (out - 1) + d.x * d1,
+						y: b.y + n.y * (out - 1) + d.y * d1,
+						z: 5.5,
+					},
+					look,
+					(12.5 * out) / 13,
+					(11 * out) / 13,
+				),
+			),
+		});
+	}
+	// (High, the logo in the middle of the picture: from the middle of the
+	// wall at the far end, or the doors'; from a corner; from over the
+	// stalls down either side.)
+	const high = (from: Pt, to: Pt) => {
+		const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+		const far = Math.hypot(mid.x, mid.y) || 1;
+		return across(
+			{ ...from, z: 8.4 },
+			{ ...to, z: 8.4 },
+			{ x: (-mid.x / far) * 2, y: (-mid.y / far) * 2, z: 1.2 },
+			24,
+			24,
+		);
+	};
+	const [ex, ey] = [hx - 3.5, hy - 4.5];
+	shots.push({
+		ms: 12_000,
+		cam: [
+			...[1, -1].map((k) =>
+				high({ x: k * ex, y: -hy * 0.3 }, { x: k * ex, y: hy * 0.3 }),
+			),
+			...[1, -1].flatMap((k) =>
+				[1, -1].map((j) =>
+					high({ x: k * ex, y: j * ey }, { x: k * (ex - 5), y: j * ey }),
+				),
+			),
+			...[1, -1].map((j) =>
+				high({ x: -hx * 0.3, y: j * ey }, { x: hx * 0.3, y: j * ey }),
+			),
+		],
+	});
+	return assemble({ placed, cast, shots });
+};

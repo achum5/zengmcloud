@@ -40,6 +40,7 @@ export { default as EditTeamCourt } from "./EditTeamCourt.tsx";
 export { default as EditTeamStadium } from "./EditTeamStadium.tsx";
 export { default as CourtDecals } from "./CourtDecals.tsx";
 export { default as ScoreBug } from "./ScoreBug.tsx";
+export { default as EditTeamGear } from "./EditTeamGear.tsx";
 export { default as EditTeamUniform } from "./EditTeamUniform.tsx";
 export { default as Exhibition } from "./Exhibition/index.tsx";
 export { default as NewCollegeLeague } from "./NewCollegeLeague.tsx";

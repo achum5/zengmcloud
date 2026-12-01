@@ -137,21 +137,32 @@ export const realTrophySchema = z
 		message: `trophy: the picture ${PICTURE_PROBLEM}.`,
 	});
 
-// A Real Team Info file's teams, and its national networks, trophy and
-// shoes (see common/realShoes.ts) apart (each undefined: none listed).
+// A Real Team Info file's teams, and its national networks, trophy, shoes
+// (see common/realShoes.ts) and players' gear (common/realGear.ts) apart
+// (each undefined: none listed).
 export const splitRealTeamInfo = (
 	raw: unknown,
-): { teams: unknown; national: unknown; trophy: unknown; shoes: unknown } => {
+): {
+	teams: unknown;
+	national: unknown;
+	trophy: unknown;
+	shoes: unknown;
+	gear: unknown;
+} => {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
 		return {
 			teams: raw,
 			national: undefined,
 			trophy: undefined,
 			shoes: undefined,
+			gear: undefined,
 		};
 	}
-	const { national, trophy, shoes, ...teams } = raw as Record<string, unknown>;
-	return { teams, national, trophy, shoes };
+	const { national, trophy, shoes, gear, ...teams } = raw as Record<
+		string,
+		unknown
+	>;
+	return { teams, national, trophy, shoes, gear };
 };
 
 export type RealTeamLooks = {

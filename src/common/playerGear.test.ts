@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { cleanPlayerGear, gearHex } from "./playerGear.ts";
+import { cleanPlayerGear, cleanTeamGear, gearHex } from "./playerGear.ts";
 
 describe("cleanPlayerGear", () => {
 	test("keeps what can be worn", () => {
@@ -26,7 +26,7 @@ describe("cleanPlayerGear", () => {
 			cleanPlayerGear({
 				sleeve: { arm: "left", length: "full", color: "black" },
 				wrist: { arms: "RL", color: "red" },
-				tights: { legs: "R" },
+				tights: { legs: "R", color: "#12" },
 				sock: "#12345",
 				shoe: { color: "black", sole: "white" },
 				cape: { color: "black" },
@@ -69,10 +69,63 @@ describe("cleanPlayerGear", () => {
 		});
 	});
 
+	test("the rest of what he can wear", () => {
+		const gear = {
+			sockTop: "high",
+			calf: { legs: "L", color: "black" },
+			tee: "white",
+			cut: "low",
+			elbow: { arms: "R", color: "white" },
+			tape: { hands: "RL" },
+			ankle: null,
+			mask: true,
+			goggles: false,
+		} as const;
+		assert.deepEqual(cleanPlayerGear(gear), gear);
+		assert.isUndefined(
+			cleanPlayerGear({
+				sockTop: "knee",
+				calf: { legs: "LR" },
+				tee: "see-through",
+				cut: "boot",
+				tape: { hands: "all" },
+				mask: "clear",
+			}),
+		);
+	});
+
+	test("a piece with no color: his gear's own", () => {
+		const gear = {
+			sleeve: { arm: "shoot", length: "full" },
+			tights: { legs: "RL" },
+			wrist: { arms: "L" },
+		} as const;
+		assert.deepEqual(cleanPlayerGear(gear), gear);
+	});
+
 	test("colors follow his team", () => {
 		const colors = ["#010101", "#020202", "#030303"] as const;
 		assert.strictEqual(gearHex("team1", colors), "#010101");
 		assert.strictEqual(gearHex("team3", colors), "#030303");
 		assert.strictEqual(gearHex("#abcdef", colors), "#abcdef");
+	});
+});
+
+describe("cleanTeamGear", () => {
+	test("keeps what a team can wear, home and road", () => {
+		const shoe = { color: "black", sole: "white", stripe: "team1" } as const;
+		assert.deepEqual(
+			cleanTeamGear({
+				home: { gear: "white", sock: "white", shoe },
+				road: { gear: "#101010", sock: "purple", shoe: { color: "black" } },
+				third: { gear: "black" },
+			}),
+			{
+				home: { gear: "white", sock: "white", shoe },
+				road: { gear: "#101010" },
+			},
+		);
+		assert.isUndefined(cleanTeamGear({ home: {}, road: { sock: 3 } }));
+		assert.isUndefined(cleanTeamGear(null));
 	});
 });

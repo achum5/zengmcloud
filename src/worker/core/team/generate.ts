@@ -7,6 +7,7 @@ import {
 import finances from "../finances/index.ts";
 import genRandomJersey from "./genRandomJersey.ts";
 import isValidJersey from "./isValidJersey.ts";
+import { cleanTeamGear } from "../../../common/playerGear.ts";
 
 /**
  * Create a new team object.
@@ -120,6 +121,12 @@ const generate = (tm: any): Team => {
 
 	if (tm.jerseySkins !== undefined) {
 		t.jerseySkins = tm.jerseySkins;
+	}
+
+	// (Team Gear, see common/playerGear.ts: only what a team can wear.)
+	const gear = cleanTeamGear(tm.gear);
+	if (gear) {
+		t.gear = gear;
 	}
 
 	// College leagues
