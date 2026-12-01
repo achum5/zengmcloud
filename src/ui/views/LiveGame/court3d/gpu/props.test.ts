@@ -1,11 +1,12 @@
 import { assert, describe, test } from "vitest";
 import { COURT_W } from "../../courtSpots.ts";
+import { TABLE_X0, TABLE_X1, TABLE_Y } from "../arena.ts";
 import { parseProps, PROP_MATERIALS, type Props } from "./props.ts";
 
-// The baskets as props.py exports them.
-const load = async (): Promise<Props> => {
+// A set as props.py exports it.
+const load = async (name = "props"): Promise<Props> => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
-	const buf: Uint8Array = fs.readFileSync("public/img/arena/props.bin");
+	const buf: Uint8Array = fs.readFileSync(`public/img/arena/${name}.bin`);
 	return parseProps(
 		buf.buffer.slice(
 			buf.byteOffset,
@@ -59,5 +60,32 @@ describe("the baskets built in Blender", () => {
 			}
 		}
 		assert.isAbove(faces, 0);
+	});
+});
+
+describe("the scorer's table built in Blender", () => {
+	test("along the far sideline where the game has it, still, nothing see-through", async () => {
+		const p = await load("sideline");
+		assert.isAbove(p.solid, 0);
+		assert.strictEqual(p.clear, 0);
+		const screen = PROP_MATERIALS.indexOf("screen");
+		let face = 0;
+		for (let i = 0; i < p.points; i++) {
+			const x = p.pos[i * 4]! * p.unit;
+			const y = p.pos[i * 4 + 1]! * p.unit;
+			const z = p.pos[i * 4 + 2]! * p.unit;
+			// (Nothing of it rings with a basket.)
+			assert.strictEqual(p.mat[i * 4 + 1], 0);
+			assert.isAtLeast(x, TABLE_X0 - 0.5);
+			assert.isAtMost(x, TABLE_X1 + 0.5);
+			assert.isAtMost(y, TABLE_Y + 0.1);
+			assert.isAtLeast(z, -0.01);
+			if (p.mat[i * 4] === screen) {
+				// (Its lit face just proud of the table's front.)
+				assert.closeTo(y, TABLE_Y, 0.05);
+				face += 1;
+			}
+		}
+		assert.strictEqual(face, 4);
 	});
 });

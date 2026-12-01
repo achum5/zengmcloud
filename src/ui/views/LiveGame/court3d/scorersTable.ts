@@ -428,9 +428,19 @@ const drawItem = (p: Painter, it: Item) => {
 
 // Behind the table: the curtain, the step the second row is up on, them,
 // their counter and what is on it. Before anything else at the table or
-// the benches (the furthest back of it all).
-export const drawTableBack = (p: Painter, cam: Camera, t: ScorersTable) => {
+// the benches (the furthest back of it all). (`peopleOnly`: the rest built
+// in Blender - see gpu/props.ts.)
+export const drawTableBack = (
+	p: Painter,
+	cam: Camera,
+	t: ScorersTable,
+	peopleOnly = false,
+) => {
 	if (depthOf(cam, { x: (TABLE_X0 + TABLE_X1) / 2, y: CURTAIN_Y, z: 0 }) < 0) {
+		return;
+	}
+	if (peopleOnly) {
+		drawPeople(p, cam, t, true);
 		return;
 	}
 	p.plane(CURTAIN, t.curtain, 6, 2);

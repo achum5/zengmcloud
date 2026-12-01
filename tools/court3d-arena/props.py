@@ -4,12 +4,16 @@
 # (see src/ui/views/LiveGame/court3d/gpu/props.ts), in front of or behind
 # each of them as they are.
 #
-# So far, the baskets (see basket): the stanchion - its padded base behind
+# Each SET its own file. The baskets (see basket): the stanchion - its padded base behind
 # the baseline, the padded column up off it, the steel post, arm and boom
 # out to the board with the lit box on top, the boom's padding at the board
 # - and the backboard: the glass in its frame, its painted border and
 # shooter's square, the strip of lights round the inside of the frame (red
 # at the horn), its padding, the rim's bracket, the round shot clock on top.
+# The scorer's table (see scorers_table): its LED face between a padded
+# rail and a kick plate, its top, the monitors, laptops and water bottles on
+# it; the counter behind it (its top the home team's), the step the second
+# row sits up on, the curtain hung behind them all.
 #
 # Not here, as they move or change: the rim and net (they ring, bend and
 # take the ball), the clock's faces (its digits), the panels' pictures (the
@@ -20,6 +24,8 @@
 # colors in it, so the pads take the home team's when it is drawn).
 #
 #   python runbpy.py tools/court3d-arena/props.py -- <out dir>
+#     SET=baskets (public/img/arena/props.bin) or sideline (sideline.bin:
+#       the scorer's table)
 #     PREVIEW=court,side,behind: Cycles pictures of it in a team's colors
 #     EXPORT=public/img/arena/props.bin: the game's, and props-light.png
 #       beside it (LM: the lightmap's size, BAKE_SAMPLES)
@@ -48,6 +54,7 @@ EXPORT = os.environ.get("EXPORT")
 PREVIEW = [c for c in os.environ.get("PREVIEW", "").split(",") if c]
 LM = int(os.environ.get("LM", "1024"))
 SAMPLES = int(os.environ.get("BAKE_SAMPLES", "128"))
+SET = os.environ.get("SET", "baskets")
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -71,8 +78,17 @@ MATS = [
     ("bracket", "#e0521c", 0.4),
     ("horn", "#2a1210", 0.3),
     ("clock", "#26282e", 0.4),
+    ("curtain", "#0b0b0e", 0.95),
+    ("glow", "#9fb8d8", 0.3),
+    ("lid", "#b9b6ae", 0.35),
+    ("bottle", "#d6e2ea", 0.15),
+    ("cap", "#2d5fa8", 0.4),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
+# How far out a picture or a screen is laid on what it is on (feet): a hair,
+# but more than a few of the file's units (see export_props POS), so the
+# card never takes the two for one.
+PROUD = 0.03
 SEE_THROUGH = {"glass"}
 
 
@@ -333,25 +349,25 @@ def basket(side):
     frustum((d0, d1, y0, y1, 0.16), (d0, d1 - BASE_LEAN, y0, y1, h), "pad", P(STILL), W, bevel=0.3, segs=4)
     box((d0 + 0.08, y0 + 0.08, 0.0), (d1 - 0.08, y1 - 0.08, 0.26), "black", P(STILL), W, bevel=0.04, segs=1)
     pz0, pz1 = 0.75, 2.25
-    lean = lambda z: d1 - BASE_LEAN * (z - 0.16) / (h - 0.16) + 0.014
+    lean = lambda z: d1 - BASE_LEAN * (z - 0.16) / (h - 0.16) + PROUD
     w = (pz1 - pz0) * 3.08
     # (Read from the court, a face toward it runs the other way along y.)
     print_on([(lean(pz1), 25 - w / 2, pz1), (lean(pz1), 25 + w / 2, pz1), (lean(pz0), 25 - w / 2, pz0)], P(STILL), W, (1, 0, BASE_LEAN / h), not flip)
     sz0, sz1 = 0.6, 2.4
     sw = (sz1 - sz0) * 3.08
     sm = (d0 + d1 - BASE_LEAN) / 2
-    print_on([(sm - sw / 2, y1 + 0.014, sz1), (sm + sw / 2, y1 + 0.014, sz1), (sm - sw / 2, y1 + 0.014, sz0)], P(STILL), W, (0, 1, 0), flip)
-    print_on([(sm + sw / 2, y0 - 0.014, sz1), (sm - sw / 2, y0 - 0.014, sz1), (sm + sw / 2, y0 - 0.014, sz0)], P(STILL), W, (0, -1, 0), flip)
+    print_on([(sm - sw / 2, y1 + PROUD, sz1), (sm + sw / 2, y1 + PROUD, sz1), (sm - sw / 2, y1 + PROUD, sz0)], P(STILL), W, (0, 1, 0), flip)
+    print_on([(sm + sw / 2, y0 - PROUD, sz1), (sm - sw / 2, y0 - PROUD, sz1), (sm + sw / 2, y0 - PROUD, sz0)], P(STILL), W, (0, -1, 0), flip)
     # THE COLUMN padded up off the base's front, and the picture across the
     # top of its front and its sides.
     frustum(COL_FOOT, COL_TOP, "pad", P(STILL), W, bevel=0.22, segs=4)
     cz0, cz1 = 7.55, 8.2
-    front = lambda z: COL_FOOT[1] + (COL_TOP[1] - COL_FOOT[1]) * (z - COL_FOOT[4]) / (COL_TOP[4] - COL_FOOT[4]) + 0.014
+    front = lambda z: COL_FOOT[1] + (COL_TOP[1] - COL_FOOT[1]) * (z - COL_FOOT[4]) / (COL_TOP[4] - COL_FOOT[4]) + PROUD
     cw = (cz1 - cz0) * 3.08
     print_on([(front(cz1), 25 - cw / 2, cz1), (front(cz1), 25 + cw / 2, cz1), (front(cz0), 25 - cw / 2, cz0)], P(STILL), W, (1, 0, 0), not flip)
     cm, sdw = (COL_TOP[0] + COL_TOP[1]) / 2, min(cw, COL_TOP[1] - COL_TOP[0] - 0.4)
     sdh = sdw / 3.08
-    for yy, way, a, b in ((COL_TOP[3] + 0.014, 1, -1, 1), (COL_TOP[2] - 0.014, -1, 1, -1)):
+    for yy, way, a, b in ((COL_TOP[3] + PROUD, 1, -1, 1), (COL_TOP[2] - PROUD, -1, 1, -1)):
         zt, zb = 8.4, 8.4 - sdh
         print_on([(cm + a * sdw / 2, yy, zt), (cm + b * sdw / 2, yy, zt), (cm + a * sdw / 2, yy, zb)], P(STILL), W, (0, way, 0), flip)
     # THE STEEL: the post up behind the column, the arm angled up off its
@@ -368,15 +384,15 @@ def basket(side):
     box((a0 + 0.3, 24.85, BOOM_Z + 0.2), (a1 - 0.3, 25.15, az0 + 0.02), "metal", P(ALONG), W, bevel=0.02, segs=1)
     box((a0, ay0, az0), (a1, ay1, az1), "black", P(ALONG), W, bevel=0.06, segs=2)
     bt, bb = az1 - 0.1, az0 + 0.1
-    panel([(a0 + 0.1, ay1 + 0.012, bt), (a1 - 0.1, ay1 + 0.012, bt), (a0 + 0.1, ay1 + 0.012, bb)], P(ALONG), W, (0, 1, 0), flip)
-    panel([(a1 - 0.1, ay0 - 0.012, bt), (a0 + 0.1, ay0 - 0.012, bt), (a1 - 0.1, ay0 - 0.012, bb)], P(ALONG), W, (0, -1, 0), flip)
+    panel([(a0 + 0.1, ay1 + PROUD, bt), (a1 - 0.1, ay1 + PROUD, bt), (a0 + 0.1, ay1 + PROUD, bb)], P(ALONG), W, (0, 1, 0), flip)
+    panel([(a1 - 0.1, ay0 - PROUD, bt), (a0 + 0.1, ay0 - PROUD, bt), (a1 - 0.1, ay0 - PROUD, bb)], P(ALONG), W, (0, -1, 0), flip)
     # The boom's padding where it meets the board, printed both sides.
     b0, b1, by0, by1, bz0, bz1 = BOOM_PAD
     box((b0, by0, bz0), (b1, by1, bz1), "pad", P(ALONG), W, bevel=0.14, segs=3)
     bh = (bz1 - bz0) - 0.5
     bw = min(bh * 3.08, b1 - b0 - 0.4)
     bm_ = (b0 + b1) / 2
-    for yy, way, a, b in ((by1 + 0.014, 1, -1, 1), (by0 - 0.014, -1, 1, -1)):
+    for yy, way, a, b in ((by1 + PROUD, 1, -1, 1), (by0 - PROUD, -1, 1, -1)):
         print_on([(bm_ + a * bw / 2, yy, bz1 - 0.25), (bm_ + b * bw / 2, yy, bz1 - 0.25), (bm_ + a * bw / 2, yy, bz1 - 0.25 - bw / 3.08)], P(ALONG), W, (0, way, 0), flip)
     # The mount behind the glass, up to the boom.
     box((3.66, 24.45, 10.05), (3.94, 25.55, BOOM_Z + 0.3), "metal", P(BOARD), W, bevel=0.03, segs=1)
@@ -416,7 +432,7 @@ def basket(side):
     box((3.68, 24.7, gz1 - 0.04), (3.92, 25.3, CBOX[3] + 0.02), "clock", P(BOARD), W, bevel=0.02, segs=1)
     c0, c1, ch, cz0, cz1 = CBOX
     box((c0, 25 - ch, cz0), (c1, 25 + ch, cz1), "clock", P(BOARD), W, bevel=0.06, segs=2)
-    for d, way in ((c1 + 0.006, 1), (c0 - 0.006, -1)):
+    for d, way in ((c1 + PROUD, 1), (c0 - PROUD, -1)):
         quad([(d, 25 - ch + 0.14, cz0 + 0.62), (d, 25 + ch - 0.14, cz0 + 0.62), (d, 25 + ch - 0.14, cz0 + 0.14), (d, 25 - ch + 0.14, cz0 + 0.14)], "screenOff", P(BOARD), W, (way, 0, 0))
     for s in (-1, 1):
         rod((CLOCK_D, 25 + s * 1.11, CLOCK_Z - 0.93), (3.86, 25 + s * 2.15, gz1 + 0.02), 0.035, "steel", P(BOARD), W)
@@ -426,8 +442,163 @@ def basket(side):
     rod((4.12, 25.0, CLOCK_Z + CLOCK_R + 0.31), (4.2, 25.0, CLOCK_Z + CLOCK_R + 0.31), 0.11, "black", P(BOARD), W, n=14)
 
 
-basket(0)
-basket(1)
+def plate(o, u, v, t, mat, part, W, bevel=0.0):
+    """A thin slab: its corner o, its two edges u and v, t thick (out of
+    u x v)."""
+    o, u, v = Vector(o), Vector(u), Vector(v)
+    n = u.cross(v).normalized() * t
+    tmp = bmesh.new()
+    cs = [o, o + u, o + u + v, o + v]
+    lo = [tmp.verts.new(c) for c in cs]
+    hi = [tmp.verts.new(c + n) for c in cs]
+    for i in range(4):
+        j = (i + 1) % 4
+        tmp.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    tmp.faces.new(lo[::-1])
+    tmp.faces.new(hi)
+    tmp.normal_update()
+    bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
+    if bevel > 0:
+        bmesh.ops.bevel(tmp, geom=list(tmp.edges), offset=bevel, segments=1, affect="EDGES", profile=0.5)
+    return add(tmp, mat, part, W)
+
+
+# ---- THE SCORER'S TABLE ----
+# Off the real ones (the project's arena-3d/real-refs: Miami's, Chicago's,
+# Washington's) on the game's own measures (see arena.ts TABLE_*, and
+# scorersTable.ts for the rows behind it): the long LED face toward the
+# court, a black padded rail along its top standing a little proud of it, a
+# black kick plate set back at its foot; its top dark, papers and all (the
+# game's picture); in front of each seat at it a monitor, its back to the
+# court, or a laptop open, water bottles here and there; behind, the
+# counter the second row works at, the step they sit up on, the black
+# curtain on its pipe.
+TX0 = 32.5
+TX1 = COURT_W - TX0
+TY, TD, TH = -5.0, 2.2, 2.7
+KICK_H, RAIL_H = 0.3, 0.3
+TABLE_SEATS = [42.6, 44.8, 49.2, 51.4]
+FRONT_X = [x for x in ((TX0 + TX1) / 2 + (i - 6) * 2.2 for i in range(13)) if all(abs(s - x) > 0.5 for s in TABLE_SEATS)]
+COUNTER_Y0, COUNTER_Y1, COUNTER_Z = -9.25, -10.05, 4.0
+BACK_N, RISER_Y1, RISER_Z = 12, -11.5, 1.6
+CURTAIN_Y, CURTAIN_H = -11.6, 7.6
+CX0, CX1 = TX0 - 0.4, TX1 + 0.4
+
+
+def game(p):
+    return Vector((p[0], -p[1], p[2]))
+
+
+def quad_uv(pts, uvs, mat, facing):
+    """A flat face in the game's frame, each corner's uv given (Blender's:
+    v up the picture)."""
+    return quad(pts, mat, 0, game, facing, uvs=uvs)
+
+
+def monitor(x, y):
+    """On its stand, its screen toward whoever sits behind it."""
+    W = game
+    box((x - 0.32, y - 0.2, TH), (x + 0.32, y + 0.2, TH + 0.03), "frame", 0, W, bevel=0.01, segs=1)
+    box((x - 0.05, y - 0.03, TH + 0.03), (x + 0.05, y + 0.05, TH + 0.55), "frame", 0, W)
+    box((x - 0.86, y - 0.07, TH + 0.32), (x + 0.86, y + 0.04, TH + 1.3), "frame", 0, W, bevel=0.02, segs=1)
+    quad_uv([(x - 0.8, y - 0.07 - PROUD, TH + 1.25), (x + 0.8, y - 0.07 - PROUD, TH + 1.25), (x + 0.8, y - 0.07 - PROUD, TH + 0.37), (x - 0.8, y - 0.07 - PROUD, TH + 0.37)], None, "glow", (0, -1, 0))
+
+
+def laptop(x, y, z, deep=0.72):
+    """Open, its hinge at y (toward the court), its keys toward whoever is
+    at it, its lid leant back away from them."""
+    W = game
+    plate((x - 0.52, y - deep, z), (1.04, 0, 0), (0, deep, 0), 0.05, "lid", 0, W, bevel=0.012)
+    lean = math.radians(16)
+    u = (1.04, 0, 0)
+    v = (0, 0.68 * math.sin(lean), 0.68 * math.cos(lean))
+    o = (x - 0.52, y - 0.02, z + 0.05)
+    plate(o, u, v, -0.035, "lid", 0, W, bevel=0.01)
+    # (Its screen, on the inside of the lid.)
+    s0 = Vector(o) + Vector((0.06, 0, 0)) + Vector(v) * 0.06 + Vector((0, -0.04, 0))
+    su, sv = Vector((0.92, 0, 0)), Vector(v) * 0.86
+    quad_uv([tuple(s0 + sv), tuple(s0 + su + sv), tuple(s0 + su), tuple(s0)], None, "glow", (0, -math.cos(lean), math.sin(lean)))
+
+
+def bottle(x, y, z):
+    W = game
+    rod((x, y, z), (x, y, z + 0.56), 0.1, "bottle", 0, W, n=12)
+    rod((x, y, z + 0.56), (x, y, z + 0.64), 0.075, "bottle", 0, W, n=12)
+    rod((x, y, z + 0.64), (x, y, z + 0.74), 0.065, "cap", 0, W, n=12)
+
+
+def scorers_table():
+    import random
+
+    W = game
+    rng = random.Random(23)
+    # THE TABLE: its body behind the face, the kick plate set back at its
+    # foot, the rail along its top, its top.
+    box((TX0, TY - TD + 0.05, KICK_H), (TX1, TY - 0.065, TH - 0.06), "black", 0, W)
+    box((TX0 + 0.03, TY - TD + 0.1, 0.0), (TX1 - 0.03, TY - 0.09, KICK_H + 0.02), "black", 0, W)
+    box((TX0 - 0.05, TY - 0.6, TH - RAIL_H), (TX1 + 0.05, TY + 0.08, TH + 0.035), "black", 0, W, bevel=0.09, segs=3)
+    box((TX0, TY - TD - 0.08, TH - 0.08), (TX1, TY - 0.55, TH - PROUD), "black", 0, W)
+    # (Its top: the game's picture of it, papers and all - its far edge at
+    # y TY - TD, its near TY, as arena.ts TABLE_TOP has it.)
+    top = lambda x, y: ((x - TX0) / (TX1 - TX0), 1 - (y - (TY - TD)) / TD)
+    corners = [(TX0, TY - TD - 0.08, TH), (TX1, TY - TD - 0.08, TH), (TX1, TY - 0.56, TH), (TX0, TY - 0.56, TH)]
+    quad_uv(corners, [top(c[0], c[1]) for c in corners], "print", (0, 0, 1))
+    # (Its face: the game's picture of the board, as arena.ts TABLE_FRONT
+    # has it from TH down to the floor.)
+    fz0, fz1 = KICK_H + 0.01, TH - RAIL_H
+    corners = [(TX0 + 0.02, TY - 0.025, fz1), (TX1 - 0.02, TY - 0.025, fz1), (TX1 - 0.02, TY - 0.025, fz0), (TX0 + 0.02, TY - 0.025, fz0)]
+    quad_uv(corners, [((c[0] - TX0) / (TX1 - TX0), c[2] / TH) for c in corners], "screen", (0, 1, 0))
+    # ON IT: at each seat a monitor or a laptop; bottles here and there.
+    back = TY - TD
+    last = ""
+    for x in sorted(TABLE_SEATS + FRONT_X):
+        kind = "monitor" if rng.random() < 0.55 and last != "monitor" else "laptop"
+        last = kind
+        xx = x + (rng.random() - 0.5) * 0.4
+        if kind == "monitor":
+            monitor(xx, back + 0.5)
+        else:
+            laptop(xx, back + 0.78, TH)
+        if rng.random() < 0.6:
+            bottle(x + (1 if rng.random() < 0.5 else -1) * (0.78 + rng.random() * 0.15), TY - 0.95 - rng.random() * 0.35, TH)
+    # BEHIND IT: the counter, its top in the home color; on it a laptop in
+    # front of most of the second row, a bottle now and then.
+    box((TX0, COUNTER_Y1, 0.0), (TX1, COUNTER_Y0, COUNTER_Z - 0.07), "black", 0, W)
+    box((TX0 - 0.06, COUNTER_Y1 - 0.06, COUNTER_Z - 0.07), (TX1 + 0.06, COUNTER_Y0 + 0.1, COUNTER_Z), "pad", 0, W, bevel=0.025, segs=2)
+    step = (TX1 - TX0 - 2.6) / (BACK_N - 1)
+    for i in range(BACK_N):
+        x = TX0 + 1.3 + i * step + (rng.random() - 0.5) * 0.4
+        r = rng.random()
+        if r < 0.7:
+            laptop(x, COUNTER_Y0 - 0.06, COUNTER_Z, deep=0.66)
+        elif r < 0.85:
+            bottle(x + 0.5, COUNTER_Y0 - 0.4, COUNTER_Z)
+    # The step the second row sits on.
+    box((TX0, RISER_Y1, 0.0), (TX1, COUNTER_Y1, RISER_Z), "black", 0, W)
+    # THE CURTAIN: in folds, from its pipe to the floor.
+    tmp = bmesh.new()
+    n = int((CX1 - CX0) / 0.1375)
+    cols = []
+    for i in range(n + 1):
+        x = CX0 + (CX1 - CX0) * i / n
+        y = CURTAIN_Y + 0.09 * math.sin(2 * math.pi * (x - CX0) / 1.1)
+        cols.append([tmp.verts.new((x, y, z)) for z in (0.0, CURTAIN_H * 0.5, CURTAIN_H)])
+    for i in range(n):
+        for k in range(2):
+            tmp.faces.new((cols[i][k], cols[i + 1][k], cols[i + 1][k + 1], cols[i][k + 1]))
+    new = add(tmp, "curtain", 0, W, closed=False)
+    for f in new:
+        f.normal_update()
+        if f.normal.dot(game((0, 1, 0)) - game((0, 0, 0))) < 0:
+            f.normal_flip()
+    rod((CX0, CURTAIN_Y, CURTAIN_H + 0.06), (CX1, CURTAIN_Y, CURTAIN_H + 0.06), 0.06, "steel", 0, W, n=8)
+
+
+if SET == "sideline":
+    scorers_table()
+else:
+    basket(0)
+    basket(1)
 
 bm.normal_update()
 me = bpy.data.meshes.new("props")
@@ -569,6 +740,9 @@ CAMS = {
     "behind": ((106, 33, 14), (88, 25, 9), 55),
     # The main camera's way, high over the near side.
     "main": ((84, 120, 62), (84, 25, 0), 30),
+    # The scorer's table from out on the court, and the main camera's way.
+    "table": ((47, 22, 6), (47, -7, 3), 55),
+    "tableMain": ((47, 120, 62), (47, -6, 2), 22),
 }
 
 
@@ -783,7 +957,7 @@ def export_props(path):
         (clear if mid in see else solid).extend(reversed(ids))
     nv = len(pos)
     wide = nv > 65535
-    POS = 64.0
+    POS = 256.0
     p = np.array(pos) * POS
     assert np.abs(p).max() < 32767, "too big for its units"
     with open(path, "wb") as f:

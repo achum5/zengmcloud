@@ -18,6 +18,7 @@ import {
 	hoopsAndBalls,
 	overlays,
 	propsLookOf,
+	tableLookOf,
 	warmupLook,
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
@@ -636,6 +637,12 @@ export const prepGpu = (
 	const built =
 		shown && penned && !f.venue && cut !== "props" ? propsReady(gl) : undefined;
 	const builtLook = built ? propsLookOf(f, screen) : undefined;
+	// And the scorer's table, the rows behind it (see props.ts).
+	const tableLook =
+		shown && penned && !f.venue && cut !== "props"
+			? tableLookOf(f, screen)
+			: undefined;
+	const table = tableLook ? propsReady(gl, "sideline") : undefined;
 	sheetBegin(sheet);
 	penBegin(pen);
 	// Somewhere else on the floor (draft night): the stands and its own
@@ -768,9 +775,16 @@ export const prepGpu = (
 		// shine (as the page's drawing has them - see scene.ts dressFloor); the
 		// court's lines; the lights' glints in the floor.
 		if (fl && !f.venue) {
+			// (The table built in Blender first, so the people at it and
+			// behind it go behind what of it is in front of them.)
+			const tabled = !!(table && tableLook);
+			if (table && tableLook) {
+				propsDraw(gl, table, m, tableLook, false);
+				lap("props");
+			}
 			const painter = floorPainter(gl, fl, cam);
-			dressFloor(f, painter, boardAt(f.tl, f.moment.t), () => {});
-			floorDraw(gl, fl, m);
+			dressFloor(f, painter, screen, () => {}, tabled);
+			floorDraw(gl, fl, m, tabled);
 			if (f.lineColor) {
 				linesDraw(gl, fl, m, f.lineColor);
 			}

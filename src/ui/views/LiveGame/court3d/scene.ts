@@ -2299,12 +2299,15 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 // gpu/floor.ts): the photographers' boxes, the lit boards' shine in the
 // floor, the scorer's table and the rows behind it, the seats on the floor,
 // the benches. `atTable`: the four of the game's own at the table, drawn
-// where they go (behind its top and its front).
+// where they go (behind its top and its front). `built`: the table itself
+// built in Blender and drawn by the card (see gpu/props.ts) - only the
+// people at it and behind it here, kept behind it by how far off it is.
 export const dressFloor = (
 	f: Frame,
 	p: Painter,
 	screen: BoardScreen,
 	atTable: () => void,
+	built = false,
 ) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
@@ -2323,7 +2326,7 @@ export const dressFloor = (
 	p.plane(wall.plane, wall.img, 24, 1, BOARD_SHINE, true);
 	// Behind the scorer's table: its curtain, its second row.
 	if (arena.table) {
-		drawTableBack(p, cam, arena.table);
+		drawTableBack(p, cam, arena.table, built);
 	}
 	// The seats on the floor behind the baskets and in the far corners,
 	// stood on it in front of the boards.
@@ -2353,16 +2356,40 @@ export const dressFloor = (
 		drawTableRow(p, cam, arena.table);
 	}
 	atTable();
-	p.solid(true);
-	p.plane(TABLE_TOP, arena.tableTop, 4, 1);
-	if (arena.table) {
-		drawTableItems(p, cam, arena.table);
+	if (!built) {
+		p.solid(true);
+		p.plane(TABLE_TOP, arena.tableTop, 4, 1);
+		if (arena.table) {
+			drawTableItems(p, cam, arena.table);
+		}
+		p.plane(
+			TABLE_FRONT,
+			arena.boards.table?.[screen] ?? arena.tableFront,
+			4,
+			1,
+		);
+		p.solid(false);
 	}
-	p.plane(TABLE_FRONT, arena.boards.table?.[screen] ?? arena.tableFront, 4, 1);
-	p.solid(false);
 	p.plane(benchPlane(0), arena.bench[0], 6, 1);
 	p.plane(benchPlane(1), arena.bench[1], 6, 1);
 };
+
+// How the scorer's table built in Blender looks tonight (see gpu/props.ts):
+// its counter's top, its own top's picture, its face's.
+const STILL_RING = { shake: 0, rock: 0, bend: 0 };
+export const tableLookOf = (
+	f: Frame,
+	screen: BoardScreen,
+): PropsLook | undefined =>
+	f.arena.table
+		? {
+				pad: f.arena.table.felt,
+				print: f.arena.tableTop,
+				screen: f.arena.boards.table?.[screen] ?? f.arena.tableFront,
+				rings: [STILL_RING, STILL_RING],
+				out: false,
+			}
+		: undefined;
 
 // What the lit panels on the baskets show: the building's own, or the
 // sponsor the boards show (see boardAt).

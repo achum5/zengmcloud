@@ -3,10 +3,12 @@ import { TONE_URL } from "../bowlData.ts";
 import { buffer, compile, css, type Prog } from "./gl.ts";
 
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
-// tools/court3d-arena/props.py) - so far the baskets: the stanchion, its
-// steel arm and boom, the backboard and the shot clock's housing - drawn on
-// the card among the men (see scene.ts), each point as near the camera as
-// it is, so a man goes in front of the base or behind the column as he is.
+// tools/court3d-arena/props.py) - the baskets (the stanchion, its steel arm
+// and boom, the backboard and the shot clock's housing) and the scorer's
+// table (its LED face, its rail, what is on it, the counter, the step and
+// the curtain behind it), each set its own file - drawn on the card among
+// the men (see scene.ts), each point as near the camera as it is, so a man
+// goes in front of the base or behind the column as he is.
 // Their light was baked by Cycles under the bowl's court lights into a
 // picture of the light alone (no colors in it: the pads take the home
 // team's here). Left to the page's drawing (see scene.ts hoopsAndBalls):
@@ -39,6 +41,11 @@ export const PROP_MATERIALS = [
 	"bracket",
 	"horn",
 	"clock",
+	"curtain",
+	"glow",
+	"lid",
+	"bottle",
+	"cap",
 ] as const;
 export type PropMaterial = (typeof PROP_MATERIALS)[number];
 
@@ -103,41 +110,63 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 	};
 };
 
-// Fetched once a visit (bump the v when props.py's export is run again:
-// the browser keeps the old one otherwise).
-const PROPS_V = 1;
+// Each set's file (and its light beside it), fetched once a visit (bump
+// its v when props.py's export is run again: the browser keeps the old one
+// otherwise).
+const FILES = {
+	baskets: { name: "props", v: 2 },
+	sideline: { name: "sideline", v: 1 },
+};
+export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: HTMLImageElement };
-let loading: Promise<Loaded | undefined> | undefined;
-let loaded: Loaded | undefined;
-const load = () => {
-	loading ??= (async () => {
+const loads: Partial<
+	Record<
+		PropSet,
+		{ loading?: Promise<Loaded | undefined>; loaded?: Loaded; failed?: number }
+	>
+> = {};
+// (Not fetched again for so long after it couldn't be - offline, say.)
+const RETRY_MS = 30_000;
+const load = (set: PropSet) => {
+	const l = (loads[set] ??= {});
+	const { name, v } = FILES[set];
+	if (
+		!l.loading &&
+		l.failed !== undefined &&
+		performance.now() - l.failed < RETRY_MS
+	) {
+		return undefined;
+	}
+	l.loading ??= (async () => {
 		try {
 			const [buf, light] = await Promise.all([
-				fetch(`/img/arena/props.bin?v=${PROPS_V}`).then((r) =>
+				fetch(`/img/arena/${name}.bin?v=${v}`).then((r) =>
 					r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
 				),
 				new Promise<HTMLImageElement>((resolve, reject) => {
 					const img = new Image();
 					img.onload = () => resolve(img);
 					img.onerror = reject;
-					img.src = `/img/arena/props-light.png?v=${PROPS_V}`;
+					img.src = `/img/arena/${name}-light.png?v=${v}`;
 				}),
 			]);
-			loaded = { props: parseProps(buf), light };
-			return loaded;
+			l.loaded = { props: parseProps(buf), light };
+			return l.loaded;
 		} catch {
-			// (Tried again the next time it is asked for.)
-			loading = undefined;
+			// (Tried again a while after.)
+			l.loading = undefined;
+			l.failed = performance.now();
 			return undefined;
 		}
 	})();
-	return loading;
+	return l.loading;
 };
 
 // HOW THEY LOOK TONIGHT: the home team's pad color, the picture printed on
 // the pads and the one the lit boxes show, how each basket is ringing (the
 // left's, the right's - see arena.ts hoopRing), and whether the lights
-// round the glass are on (the period's clock run out).
+// round the glass are on (the period's clock run out). (The table's: its
+// counter's top, its own top's picture, its face's.)
 export type PropsLook = {
 	pad: string;
 	print: HTMLCanvasElement | undefined;
@@ -162,11 +191,18 @@ const ALBEDO: Record<PropMaterial, string> = {
 	bracket: "#e0521c",
 	horn: "#2a1210",
 	clock: "#26282e",
+	curtain: "#0b0b0e",
+	glow: "#000000",
+	lid: "#9a9890",
+	bottle: "#c9d6de",
+	cap: "#2d5fa8",
 };
 // The lit box's picture given off this bright (as the bowl's boards are -
 // see bowlGl.ts BOARD_GLOW); the lights round the glass at the horn.
 const SCREEN_GLOW = 2.2;
 const HORN_RED = [1, 0.06, 0.03].map((c) => c * 7);
+// The monitors' and laptops' screens, toward the people at them.
+const GLOW = [0.42, 0.55, 0.75];
 // The glass: a little of the light round it on it, the rest seen through.
 const GLASS_A = 0.14;
 const GLASS_COLOR = [0.6, 0.7, 0.75];
@@ -240,10 +276,11 @@ void main() {
 	}
 	vec3 c;
 	if (vMat == ${id("print")}) {
-		vec3 p = texture(uPrint, vUv).rgb;
-		c = p * p * light;
+		c = texture(uPrint, vUv).rgb * light;
 	} else if (vMat == ${id("screen")}) {
 		c = texture(uScreen, vUv).rgb * ${SCREEN_GLOW.toFixed(2)};
+	} else if (vMat == ${id("glow")}) {
+		c = vec3(${GLOW.join(", ")});
 	} else if (vMat == ${id("horn")} && uOut > 0.5) {
 		c = vec3(${HORN_RED.map((v) => v.toFixed(3)).join(", ")});
 	} else {
@@ -401,8 +438,9 @@ const toneOf = (gl: WebGL2RenderingContext, p: PropsGl) => {
 	return t;
 };
 
-// A picture laid on them, sent over the first time it is (mipmapped: the
-// panels are small far off).
+// A picture laid on them, sent over the first time it is (as the bowl's
+// boards are: its colors read back as light - see bowlGl.ts - and
+// mipmapped, the panels small far off).
 const picOf = (
 	gl: WebGL2RenderingContext,
 	p: PropsGl,
@@ -416,7 +454,14 @@ const picOf = (
 		t = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, t);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+		gl.texImage2D(
+			gl.TEXTURE_2D,
+			0,
+			gl.SRGB8_ALPHA8,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			pic,
+		);
 		gl.generateMipmap(gl.TEXTURE_2D);
 		gl.texParameteri(
 			gl.TEXTURE_2D,
@@ -431,15 +476,27 @@ const picOf = (
 	return t;
 };
 
-const cards = new WeakMap<WebGL2RenderingContext, PropsGl | null>();
+const cards = new WeakMap<
+	WebGL2RenderingContext,
+	Partial<Record<PropSet, PropsGl | null>>
+>();
 
-// Ready to be drawn on this card, or not yet (fetched the first time it is
-// asked for; undefined meanwhile, or where it can't be).
-export const propsReady = (gl: WebGL2RenderingContext): PropsGl | undefined => {
-	let p = cards.get(gl);
+// A set ready to be drawn on this card, or not yet (fetched the first time
+// it is asked for; undefined meanwhile, or where it can't be).
+export const propsReady = (
+	gl: WebGL2RenderingContext,
+	set: PropSet = "baskets",
+): PropsGl | undefined => {
+	let on = cards.get(gl);
+	if (!on) {
+		on = {};
+		cards.set(gl, on);
+	}
+	let p = on[set];
 	if (p === undefined) {
+		const loaded = loads[set]?.loaded;
 		if (!loaded) {
-			void load();
+			void load(set);
 			return undefined;
 		}
 		try {
@@ -447,7 +504,7 @@ export const propsReady = (gl: WebGL2RenderingContext): PropsGl | undefined => {
 		} catch {
 			p = null;
 		}
-		cards.set(gl, p);
+		on[set] = p;
 	}
 	if (!p || p.lost || !toneOf(gl, p)) {
 		return undefined;
