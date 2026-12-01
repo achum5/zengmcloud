@@ -5838,6 +5838,8 @@ type FootPlan = {
 	// Where each was begun: its stretch's start - or, just cut to far into
 	// it, a moment before what was shown (see fromCut).
 	from: number[];
+	// And how far on each has been worked out (ms).
+	upTo: number[];
 };
 // (Just cut to more than so far into a stretch, ms: his steps begun this
 // long before the moment shown.)
@@ -6259,7 +6261,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 			spans.push({ t0: from, t1: b, into });
 		}
 	}
-	plan = { spans, plans: spans.map(() => undefined), from: [] };
+	plan = { spans, plans: spans.map(() => undefined), from: [], upTo: [] };
 	footPlans.set(tr, plan);
 	return plan;
 };
@@ -6273,8 +6275,15 @@ const stepsIn = (
 ): [FootStep[], FootStep[]] => {
 	let planner = plan.plans[k];
 	// (Begun after it, just cut to - and now wanted before that: from the
-	// stretch's start this time.)
-	if (planner && t < plan.from[k]!) {
+	// stretch's start this time. Or worked out up to a moment shown a while
+	// before, and cut to far on in the same stretch - stood in the corner
+	// through a trip down the floor and the next, his steps were worked on
+	// from the first through all that was skipped, in the one frame: begun
+	// afresh, as cut to.)
+	if (
+		planner &&
+		(t < plan.from[k]! || (cutTo && t - plan.upTo[k]! > FOOT_CUT))
+	) {
 		planner = undefined;
 	}
 	if (!planner) {
@@ -6307,8 +6316,10 @@ const stepsIn = (
 		});
 		plan.plans[k] = planner;
 		plan.from[k] = from;
+		plan.upTo[k] = from;
 	}
 	planner.through(t);
+	plan.upTo[k] = Math.max(plan.upTo[k]!, t);
 	return planner.feet;
 };
 // (Coming up off the floor and down onto it over this share of its swing,

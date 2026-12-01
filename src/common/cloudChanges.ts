@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 823,
+		date: "2026-12-01",
+		text: "3D game: smoother cuts in condensed games and key plays. Cutting on to the next play no longer freezes the picture for a moment on phones, most of all late in a game.",
+	},
+	{
 		n: 822,
 		date: "2026-12-01",
 		text: "3D game: a plain turnover no longer looks like a charge. The game's turnovers are never offensive fouls, so no defender falls down drawing one and no official signals one. Those turnovers now show as a travel.",
