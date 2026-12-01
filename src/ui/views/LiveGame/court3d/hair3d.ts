@@ -15,9 +15,52 @@ import { HEAD_POINT, type HeadMesh } from "./headGeo.ts";
 // has seen it.
 export const HAIR3D = { on: false };
 
-// The haircuts made so far (faces.js hair ids), each file's version (bump it
-// when the file is made again: the browser keeps the old one otherwise).
-export const HAIR_FILES: Readonly<Record<string, number>> = {};
+// The haircuts made so far (faces.js hair ids; what hangs behind his head,
+// "bg-" and its hairBg id), each file's version (bump it when the file is
+// made again: the browser keeps the old one otherwise). Every one a man
+// can have; women's cuts to come.
+export const HAIR_FILES: Readonly<Record<string, number>> = {
+	afro: 1,
+	afro2: 1,
+	blowoutFade: 1,
+	cornrows: 1,
+	crop: 1,
+	"crop-fade": 1,
+	"crop-fade2": 1,
+	curly: 1,
+	curly2: 1,
+	curly3: 1,
+	curlyFade1: 1,
+	curlyFade2: 1,
+	dreads: 1,
+	emo: 1,
+	"faux-hawk": 1,
+	"fauxhawk-fade": 1,
+	hair: 1,
+	high: 1,
+	juice: 1,
+	longHair: 1,
+	messy: 1,
+	"messy-short": 1,
+	"middle-part": 1,
+	parted: 1,
+	shaggy1: 1,
+	shaggy2: 1,
+	short: 1,
+	"short-bald": 1,
+	"short-fade": 1,
+	"short-fade-2": 1,
+	short2: 1,
+	short3: 1,
+	shortBangs: 1,
+	spike: 1,
+	spike2: 1,
+	spike3: 1,
+	spike4: 1,
+	"tall-fade": 1,
+	"bg-longHair": 1,
+	"bg-shaggy": 1,
+};
 
 // The middle of his skull, which his hair is fitted round (faces.js units
 // from the middle of his face: across, down, toward whoever looks at him).
