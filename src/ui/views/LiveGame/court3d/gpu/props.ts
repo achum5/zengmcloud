@@ -52,6 +52,7 @@ export const PROP_MATERIALS = [
 	"trim",
 	"towel",
 	"cooler",
+	"tape",
 ] as const;
 export type PropMaterial = (typeof PROP_MATERIALS)[number];
 
@@ -122,7 +123,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 const FILES = {
 	baskets: { name: "props", v: 3 },
 	sideline: { name: "sideline", v: 3 },
-	courtside: { name: "courtside", v: 3 },
+	courtside: { name: "courtside", v: 4 },
 	// What is on the table and round the benches (see extras.py).
 	extras: { name: "extras", v: 1 },
 };
@@ -191,6 +192,8 @@ export type PropsLook = {
 	// this (feet - a camera in among the seats sees past them).
 	cooler?: string;
 	near?: number;
+	// The photographers' boxes' tape (see arena.ts photoTape).
+	tape?: string;
 	// How much of the light they were built in is on them (1): stood
 	// somewhere dimmer than the arena - see scene.ts Venue.tint.
 	light?: number;
@@ -220,6 +223,7 @@ const ALBEDO: Record<PropMaterial, string> = {
 	trim: "#333a44",
 	towel: "#f2f2ef",
 	cooler: "#f07c1c",
+	tape: "#111216",
 };
 // The lit box's picture given off this bright (as the bowl's boards are -
 // see bowlGl.ts BOARD_GLOW); the lights round the glass at the horn.
@@ -614,7 +618,7 @@ const toldOf = (prog: Prog): Told => {
 	}
 	return t;
 };
-// (Each pad and cooler color's: worked out once.)
+// (Each pad, cooler and tape color's: worked out once.)
 const albedos = new Map<string, Float32Array>();
 const albedoOf = (key: string, look: PropsLook): Float32Array => {
 	let albedo = albedos.get(key);
@@ -627,7 +631,9 @@ const albedoOf = (key: string, look: PropsLook): Float32Array => {
 						? look.pad
 						: name === "cooler"
 							? (look.cooler ?? ALBEDO.cooler)
-							: ALBEDO[name],
+							: name === "tape"
+								? (look.tape ?? ALBEDO.tape)
+								: ALBEDO[name],
 				),
 				i * 3,
 			);
@@ -740,7 +746,7 @@ export const propsDrawn = (
 		if (changed(t.rings, ringsNow)) {
 			gl.uniform3fv(prog.u("uRing"), t.rings);
 		}
-		const albedo = `${look.pad}|${look.cooler ?? ""}`;
+		const albedo = `${look.pad}|${look.cooler ?? ""}|${look.tape ?? ""}`;
 		if (t.albedo !== albedo) {
 			gl.uniform3fv(prog.u("uAlbedo"), albedoOf(albedo, look));
 			t.albedo = albedo;

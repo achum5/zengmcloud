@@ -12,6 +12,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 908,
+		date: "2026-12-01",
+		text: "3D games: players' hips no longer drop and pop back up in a frame when a foot planted far out lifts, lands or leaves the floor; a defender backing off at an angle side-steps instead of backpedalling; arms no longer swap sides as a move starts off a player's last steps; and the picture no longer stalls for a moment just after a cut to a key play.",
+	},
+	{
+		n: 907,
+		date: "2026-12-01",
+		text: "3D games: players now play to their ratings. Learned from real NBA tracking of players with known ratings, stars keep the ball longer, attack more and get deeper into the defense, while low-rated players move it on quickly; spacing, screens and movement read every man's ratings too.",
+	},
+	{
+		n: 906,
+		date: "2026-12-01",
+		text: "3D games: long last names on the back of jerseys now always fit between the armholes, so the first and last letters no longer disappear into a thick armhole trim (Charlotte's, for one).",
+	},
+	{
+		n: 905,
+		date: "2026-12-01",
+		text: "3D games: the photographers' spots behind each basket are now marked out in real tape on the floor, dark on a light floor and light on a dark one, instead of being drawn on.",
+	},
+	{
 		n: 904,
 		date: "2026-12-01",
 		text: "Trading cards: a season now brings players more kinds of cards besides their own. There are milestone cards (10,000 career points and the like), big-game cards (50-point games, quadruple-doubles and the other Statistical Feats), playoff cards named for how far the team went, draft pick cards for rookies in the uniform of the team that picked them, and traded cards in the uniform of the team a player left in mid-season. Each kind has its own look, and the Trading Cards page has a filter for each.",

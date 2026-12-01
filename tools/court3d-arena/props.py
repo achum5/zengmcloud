@@ -95,6 +95,7 @@ MATS = [
     ("trim", "#1d428a", 0.45),
     ("towel", "#f2f2ef", 0.9),
     ("cooler", "#f07c1c", 0.35),
+    ("tape", "#111216", 0.7),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 # How far out a picture or a screen is laid on what it is on (feet): a hair,
@@ -781,7 +782,27 @@ def step_box(x0, x1, y0, y1, z, cut=None):
         box((x0, a, 0.0), (x1, b, z), "black", 0, game, bevel=0.03, segs=1)
 
 
+# THE PHOTOGRAPHERS' BOXES (as arena.ts has them) on the floor behind each
+# baseline, either side of the basket: a strip of tape along the front of
+# each, one down each side back to the courtside seats - its color the
+# game's (dark, or on a dark floor light).
+PHOTO_BOXES = ((2.6, 14.4), (COURT_H - 14.4, COURT_H - 2.6))
+BOX_FRONT, BOX_BACK, BOX_LINE = 1.2, 6.8, 2 / 12
+TAPE_T = 0.012
+
+
+def photo_boxes():
+    for side in (0, 1):
+        at = (lambda d: -d) if side == 0 else (lambda d: COURT_W + d)
+        for y0, y1 in PHOTO_BOXES:
+            strips = [(BOX_FRONT, BOX_FRONT + BOX_LINE, y0, y1)] + [(BOX_FRONT, BOX_BACK, y, y + BOX_LINE) for y in (y0, y1 - BOX_LINE)]
+            for d0, d1, ya, yb in strips:
+                xa, xb = sorted((at(d0), at(d1)))
+                box((xa, ya, 0.0), (xb, yb, TAPE_T), "tape", 0, game)
+
+
 def courtside():
+    photo_boxes()
     seats, steps = courtside_seats()
     for x0, x1, y0, y1, z in steps:
         # (Behind a basket, its base comes back through where the step is.)
