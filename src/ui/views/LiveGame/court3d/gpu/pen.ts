@@ -11,6 +11,7 @@ import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
 import { BALL_R } from "../evaluate.ts";
 import {
+	ballLeather,
 	ballTurn,
 	floorMirror,
 	LIGHT,
@@ -23,8 +24,10 @@ import type { Pt3 } from "../geometry.ts";
 import type { PlaneTaker, TexturedPlane } from "../planes.ts";
 import type { FrameItem } from "../scene.ts";
 import { BALL_GLSL } from "../sculptGl.ts";
+import { ballMapOn } from "./ballMap.ts";
 import { itemRect } from "./floor.ts";
 import { compile, css, type Prog } from "./gl.ts";
+import { LOOK } from "./look.ts";
 
 // THE PAGE'S OWN DRAWING, DRAWN BY THE CARD: the baskets, the ball where
 // nobody has it, the photographers' flashes, the name under whoever has the
@@ -67,6 +70,8 @@ type Ball = {
 	squash: readonly [number, number];
 	turn: readonly (readonly number[])[];
 	mirror: readonly (readonly number[])[];
+	// Up (the building's) on the picture.
+	up: readonly [number, number, number];
 	print: PrintLevel | undefined;
 	p0: readonly [number, number, number, number];
 	p1: readonly [number, number, number, number];
@@ -729,7 +734,9 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 					[0, 0, 1],
 				];
 		const s = surfaceFor(r);
-		const ink = Math.max(1, 0.03 * c.k) * 2;
+		const ink = LOOK.edge ? Math.max(1, 0.03 * c.k) * 2 : 0;
+		const [R, U, T] = frame;
+		const ul = Math.hypot(R[2], U[2], T[2]) || 1;
 		const sq = squash > 0.01 ? squash : 0;
 		this.ops.push({
 			kind: "ball",
@@ -742,6 +749,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 			squash: [1 + BALL_SQUASH_WIDE * sq, 1 - BALL_SQUASH_FLAT * sq],
 			turn,
 			mirror,
+			up: [R[2] / ul, U[2] / ul, T[2] / ul],
 			print: s.level,
 			p0: [0, 0, s.level ? s.printK : 0, s.grainK],
 			p1: [s.grainA, s.half, s.seamK, s.level ? s.level.n : 0],
@@ -860,7 +868,7 @@ void main() {
 	o = c;
 }`;
 
-const BALL_VERT = `#version 300 es
+export const BALL_VERT = `#version 300 es
 uniform vec2 uSize;
 uniform float uZ;
 uniform vec3 uBall;
@@ -876,7 +884,7 @@ void main() {
 }`;
 const f1 = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c: readonly number[]) => `vec3(${c.map(f1).join(", ")})`;
-const BALL_FRAG = (() => {
+export const BALL_FRAG = (() => {
 	const ink = css(INK);
 	return `#version 300 es
 precision highp float;
@@ -884,6 +892,7 @@ precision highp int;
 precision highp sampler2D;
 #define HELD0 0
 #define HELD1 1
+#define BALL_MAP 1
 uniform vec4 uP[2];
 uniform sampler2D uPrint;
 uniform vec3 uBall;
@@ -894,8 +903,12 @@ uniform vec3 uZr;
 uniform vec3 uM0;
 uniform vec3 uM1;
 uniform vec3 uM2;
+// Up (the building's) on the picture: right, up, toward the camera.
+uniform vec3 uUp;
 uniform float uInk;
 uniform float uAlpha;
+// Lit as the building's lights light it (see look.ts): 1.
+uniform int uReal;
 in vec2 vPx;
 out vec4 o;
 float atan2s(float y, float x) {
@@ -911,8 +924,9 @@ void main() {
 	float qq = sx * sx + sy * sy;
 	float dist = sqrt(qq);
 	float cover = clamp((1.0 - dist) * r + 0.5, 0.0, 1.0);
-	// (Its ink round it, under it: half of it shows.)
-	float inkC = clamp(uInk * 0.5 - abs(dist - 1.0) * r + 0.5, 0.0, 1.0);
+	// (Its ink round it, under it: half of it shows - in the look of the
+	// game with an edge drawn round each man: see look.ts.)
+	float inkC = clamp(uInk * 0.5 - abs(dist - 1.0) * r + 0.5, 0.0, 1.0) * step(0.001, uInk);
 	vec4 ink = vec4(${v3(ink.slice(0, 3).map((x) => x * ink[3]))}, ${f1(ink[3])}) * inkC;
 	if (cover <= 0.0) {
 		if (ink.a < 0.004) {
@@ -924,14 +938,29 @@ void main() {
 	vec3 n = qq < 1.0 ? vec3(sx, sy, sqrt(1.0 - qq)) : vec3(sx / dist, sy / dist, 0.0);
 	vec3 m = vec3(dot(uM0, n), dot(uM1, n), dot(uM2, n));
 	vec3 b = vec3(dot(uX, m), dot(uY, m), dot(uZr, m));
-	vec3 c = ballSurface(b, 1.0 / (r * max(0.3, sqrt(n.z))));
-	float lam = max(0.0, dot(m, ${v3(LIGHT)}));
-	float k = (0.55 + 0.55 * lam) * (0.8 + 0.2 * n.z);
-	float h = max(0.0, dot(m, ${v3(SHINE)}));
-	float h2 = h * h;
-	float h4 = h2 * h2;
-	float shine = h4 * h4 * h4 * 0.22 * 255.0;
-	vec3 rgb = clamp((c * k + shine * vec3(1.0, 0.92, 0.82)) / 255.0, 0.0, 1.0);
+	float pixel = 1.0 / (r * max(0.3, sqrt(n.z)));
+	vec3 rgb;
+	if (uReal == 1) {
+		// (As built in Blender: which way it faces there, back from its
+		// frame to the picture's; and as the ball itself sees the camera,
+		// in the floor.)
+		vec3 nb;
+		float leather;
+		float pebbled;
+		vec3 c = ballLook(b, pixel, 1.0 / r, nb, leather, pebbled);
+		vec3 nm = nb.x * uX + nb.y * uY + nb.z * uZr;
+		vec3 v = vec3(uM0.z, uM1.z, uM2.z);
+		rgb = ballLit(c, nm, v, vec3(1.0, 0.0, 0.0), uUp, leather, pebbled) / 255.0;
+	} else {
+		vec3 c = ballSurface(b, pixel);
+		float lam = max(0.0, dot(m, ${v3(LIGHT)}));
+		float k = (0.55 + 0.55 * lam) * (0.8 + 0.2 * n.z);
+		float h = max(0.0, dot(m, ${v3(SHINE)}));
+		float h2 = h * h;
+		float h4 = h2 * h2;
+		float shine = h4 * h4 * h4 * 0.22 * 255.0;
+		rgb = clamp((c * k + shine * vec3(1.0, 0.92, 0.82)) / 255.0, 0.0, 1.0);
+	}
 	o = (vec4(rgb * cover, cover) + ink * (1.0 - cover)) * uAlpha;
 }`;
 })();
@@ -1176,6 +1205,21 @@ export const penDraw = (
 			gl.bindVertexArray(pg.none);
 			gl.uniform2f(bp.u("uSize"), cam.viewW, cam.viewH);
 			gl.uniform1i(bp.u("uPrint"), 1);
+			gl.uniform1i(bp.u("uBallMap"), 2);
+			gl.uniform1i(bp.u("uReal"), LOOK.light ? 1 : 0);
+			// (The ball as built in Blender - till it is on the card, its
+			// channels worked out as it is drawn.)
+			gl.activeTexture(gl.TEXTURE2);
+			const map = ballMapOn(gl);
+			gl.bindTexture(gl.TEXTURE_CUBE_MAP, map.tex);
+			const leather = ballLeather();
+			gl.uniform4f(
+				bp.u("uBallLeather"),
+				leather[0],
+				leather[1],
+				leather[2],
+				map.ready ? 1 : 0,
+			);
 		}
 		gl.activeTexture(gl.TEXTURE1);
 		gl.bindTexture(
@@ -1197,6 +1241,7 @@ export const penDraw = (
 		] as const) {
 			gl.uniform3f(bp.u(name), row[0]!, row[1]!, row[2]!);
 		}
+		gl.uniform3f(bp.u("uUp"), op.up[0], op.up[1], op.up[2]);
 		gl.uniform4fv(bp.u("uP"), [...op.p0, ...op.p1]);
 		gl.uniform1f(bp.u("uInk"), op.ink);
 		gl.uniform1f(bp.u("uAlpha"), op.alpha);

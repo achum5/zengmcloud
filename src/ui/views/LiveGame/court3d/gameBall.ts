@@ -17,8 +17,69 @@ import type { Camera } from "./camera.ts";
 
 export type RGB = [number, number, number];
 
-export const LEATHER: RGB = [188, 100, 55];
+// Today's leather (see BALL_ERAS), and the rubber in the channels.
+export const LEATHER: RGB = [160, 82, 38];
 export const CHANNEL: RGB = [27, 21, 18];
+
+// THE LEATHER BY SEASON (the year it ends): brown till the late fifties,
+// when the orange ball came in (first played at the college finals of
+// 1958) - an orange tan through the seventies, the deeper orange brown of
+// the ball since the mid eighties. Between two of these the way from one to
+// the next. (As tools/court3d-ball/ball.py ERAS has them.)
+export const BALL_ERAS: readonly (readonly [number, RGB])[] = [
+	[1957, [104, 62, 38]],
+	[1962, [176, 104, 54]],
+	[1983, [176, 104, 54]],
+	[1987, LEATHER],
+];
+
+export const leatherFor = (season: number | undefined): RGB => {
+	const last = BALL_ERAS.at(-1)!;
+	if (season === undefined || !Number.isFinite(season)) {
+		return last[1];
+	}
+	const first = BALL_ERAS[0]!;
+	if (season <= first[0]) {
+		return first[1];
+	}
+	for (let i = 1; i < BALL_ERAS.length; i++) {
+		const [y1, c1] = BALL_ERAS[i]!;
+		if (season <= y1) {
+			const [y0, c0] = BALL_ERAS[i - 1]!;
+			const t = (season - y0) / (y1 - y0);
+			return c0.map((c, k) => Math.round(c + (c1[k]! - c) * t)) as RGB;
+		}
+	}
+	return last[1];
+};
+
+// The season of the game being drawn (see Court3D): the ball's leather is
+// that season's.
+let leatherNow: RGB = leatherFor(undefined);
+export const setBallSeason = (season: number | undefined) => {
+	leatherNow = leatherFor(season);
+};
+export const ballLeather = (): RGB => leatherNow;
+
+// THE PEBBLES (as ball.py has them): a cell of them 2 mm across on a ball
+// 29.5 inches round - so many to its radius - each a dome 0.2 mm high.
+export const PEBBLE_K = (29.5 * 25.4) / (2 * Math.PI) / 2.0;
+export const PEBBLE_H = 0.2 / ((29.5 * 25.4) / (2 * Math.PI));
+
+// ITS SHEEN under the arena's lights (see sculptGl.ts ballLit): the light
+// over the floor in it - how tight (a Blinn power) and how strong, wide
+// where its pebbles are too small to see and spread it, tighter off each
+// pebble where they show; the rows of lights in its top as it turns to
+// them, more at its edge; the rubber's share of it.
+export const BALL_SHEEN = {
+	wide: 14,
+	wideK: 0.055,
+	tight: 44,
+	tightK: 0.12,
+	roof: 0.015,
+	roofEdge: 0.1,
+	rubber: 0.3,
+};
 export const PRINT_INK: RGB = [33, 26, 23];
 export const PRINT_EDGE: RGB = [201, 186, 160];
 
@@ -401,9 +462,9 @@ export const ballSurface = (
 	pixel: number,
 	out: Float64Array,
 ) => {
-	let r = LEATHER[0];
-	let g = LEATHER[1];
-	let b = LEATHER[2];
+	let r = leatherNow[0];
+	let g = leatherNow[1];
+	let b = leatherNow[2];
 	if (s.level && s.printK > 0 && (x > 0.12 || x < -0.12)) {
 		// The printed side square on, the word alone on the other side.
 		const front = x > 0;

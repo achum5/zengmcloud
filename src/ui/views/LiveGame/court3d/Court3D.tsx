@@ -28,6 +28,7 @@ import {
 import { scorersTableFor } from "./scorersTable.ts";
 import { GameSound } from "./sound/engine.ts";
 import { loadBank, soundEraOf } from "./sound/bank.ts";
+import { setBallSeason } from "./gameBall.ts";
 import { keepSoundAwake, wakeSound } from "./sound/context.ts";
 import { useSound } from "./sound/setting.ts";
 import {
@@ -495,6 +496,8 @@ const Court3D = ({
 	}, [uploading]);
 	const gid: number | undefined = boxScore?.gid;
 	const season: number | undefined = boxScore?.season;
+	// The ball's leather that season's (see gameBall.ts BALL_ERAS).
+	setBallSeason(season);
 	// A saved replay remembers how everyone looked that night.
 	const looksThen: ReplayLooks | undefined = boxScore?.replayLooks;
 	const teamsNow: unknown = boxScore?.teams;

@@ -3,7 +3,7 @@ import type { Camera } from "../camera.ts";
 import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import { bowOf, headOf, type Look } from "../figure.ts";
-import type { PrintLevel } from "../gameBall.ts";
+import { ballLeather, type PrintLevel } from "../gameBall.ts";
 import { ART_W, type KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
@@ -64,6 +64,7 @@ import {
 } from "../sculptGl.ts";
 import { shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
+import { ballMapOn } from "./ballMap.ts";
 import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import { coarserBodies } from "./lod.ts";
@@ -623,6 +624,8 @@ const UNITS = {
 	uM: 7,
 	// (Past the masses' tables, on 8.)
 	uShoe: 9,
+	// The ball in his hands as built in Blender (see ballMap.ts).
+	uBallMap: 10,
 } as const;
 // (And every man's masses' table: see menRows.)
 const TABLES_UNIT = 8;
@@ -1899,6 +1902,17 @@ export const drawAllHands = (
 	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
 	gl.uniform1i(u("uShade"), LOOK.light && LOOK.shade && !g.unshaded ? 1 : 0);
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
+	gl.activeTexture(gl.TEXTURE0 + UNITS.uBallMap);
+	const ball = ballMapOn(gl);
+	gl.bindTexture(gl.TEXTURE_CUBE_MAP, ball.tex);
+	const leather = ballLeather();
+	gl.uniform4f(
+		u("uBallLeather"),
+		leather[0],
+		leather[1],
+		leather[2],
+		ball.ready ? 1 : 0,
+	);
 	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
 	g.active = TABLES_UNIT;
 	gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
