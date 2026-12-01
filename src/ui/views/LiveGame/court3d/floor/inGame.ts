@@ -14,10 +14,16 @@ import type {
 	RawEvent,
 	Track,
 } from "../director.ts";
-import { floorSpotOf, forgetTurns, runSpotOf } from "../evaluate.ts";
+import { DOWN, floorSpotOf, forgetTurns, runSpotOf } from "../evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
 import type { AnimName } from "../poses.ts";
-import { handsOnFloor, type Sample, toMoves } from "../stepper.ts";
+import {
+	dribbleBeat,
+	handsOnFloor,
+	hash01,
+	type Sample,
+	toMoves,
+} from "../stepper.ts";
 import { levelOf } from "../ratings.ts";
 import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
@@ -593,6 +599,57 @@ const CURVED = 0.03;
 const WIND = 120;
 const FOLLOW = 180;
 const CATCH = [90, 110] as const;
+// A PASS OFF HIS DRIBBLE: from his last bounce to the ball leaving his
+// hands, as NBA handlers' went (SportVU, 17 games, 3,400 passes off the
+// dribble in the half court), by how fast he went over the last half second
+// before it - at these paces (feet a second), its length (s) at 2.5%, 5%,
+// 10% ... 95%, 97.5%. Stood, he picks it up and holds it a while, a second
+// at the middle; on the move it goes on the next step or so, 0.6 s. So he
+// picks it up that long before, less the ball's way up to his hands off the
+// bounce (DOWN of a bounce down, the rest up: see evaluate.ts).
+const OFF_PACE = [1.8, 4.4, 8, 12.7];
+const OFF_Q = [
+	[
+		0.36, 0.44, 0.48, 0.56, 0.64, 0.68, 0.76, 0.84, 0.88, 0.96, 1.02, 1.12,
+		1.16, 1.24, 1.32, 1.44, 1.56, 1.68, 1.92, 2.4, 2.76,
+	],
+	[
+		0.28, 0.34, 0.4, 0.48, 0.52, 0.56, 0.6, 0.64, 0.68, 0.72, 0.76, 0.8, 0.84,
+		0.88, 0.96, 1.03, 1.12, 1.24, 1.4, 1.76, 2.09,
+	],
+	[
+		0.28, 0.32, 0.36, 0.4, 0.44, 0.48, 0.52, 0.52, 0.56, 0.6, 0.64, 0.65, 0.68,
+		0.72, 0.76, 0.8, 0.88, 0.92, 1.04, 1.31, 1.52,
+	],
+	[
+		0.24, 0.28, 0.36, 0.4, 0.44, 0.48, 0.48, 0.52, 0.56, 0.56, 0.6, 0.64, 0.64,
+		0.68, 0.72, 0.76, 0.8, 0.88, 0.96, 1.12, 1.28,
+	],
+];
+// (Picked up no later than WIND before it - his arm goes with it in both
+// hands - and with no more floor than this under him from then (feet): his
+// two steps.)
+const OFF_STEPS = 5;
+// How long before the pass (ms) he picks it up, going `pace` with the
+// nearest of theirs `room` off: `u` of the way through NBA handlers'.
+const offDribble = (pace: number, room: number, u: number): number => {
+	const row = (k: number) => {
+		const q = OFF_Q[k]!;
+		const f = Math.min(1, Math.max(0, u)) * (q.length - 1);
+		const i = Math.min(q.length - 2, Math.floor(f));
+		return q[i]! + (q[i + 1]! - q[i]!) * (f - i);
+	};
+	let k = 0;
+	while (k < OFF_PACE.length - 2 && pace > OFF_PACE[k + 1]!) {
+		k += 1;
+	}
+	const w = Math.min(
+		1,
+		Math.max(0, (pace - OFF_PACE[k]!) / (OFF_PACE[k + 1]! - OFF_PACE[k]!)),
+	);
+	const off = (row(k) + (row(k + 1) - row(k)) * w) * 1000;
+	return off - (1 - DOWN) * (1000 / dribbleBeat(room, pace));
+};
 
 const ease = (u: number) => u * u * (3 - 2 * u);
 
@@ -708,6 +765,83 @@ export const spliceFloor = (
 		const r = runSpotOf(tr, t);
 		return e ? { x: e.x - r.x, y: e.y - r.y } : { x: 0, y: 0 };
 	};
+	// (How long before he lets it go at t he picks it up off his dribble,
+	// begun at t0 - see offDribble.)
+	const pickedUp = (pid: number, t: number, t0: number): number => {
+		const k = pids.indexOf(pid);
+		const team = tl.tracks.get(pid)?.team;
+		if (k < 0) {
+			return WIND;
+		}
+		const P = floorOf(k, t);
+		const P0 = floorOf(k, t - 500);
+		let room = Infinity;
+		pids.forEach((q, j) => {
+			if (tl.tracks.get(q)?.team !== team) {
+				const Q = floorOf(j, t);
+				room = Math.min(room, Math.hypot(Q.x - P.x, Q.y - P.y));
+			}
+		});
+		const want = offDribble(
+			Math.hypot(P.x - P0.x, P.y - P0.y) / 0.5,
+			room,
+			hash01(pid * 53 + 7, Math.round(t)),
+		);
+		// (Back from the pass, as far as his two steps take him.)
+		let lead = WIND;
+		let went = 0;
+		let was = floorOf(k, t - lead);
+		while (lead + STEP <= Math.min(want, t - t0 - WIND)) {
+			const Q = floorOf(k, t - lead - STEP);
+			went += Math.hypot(Q.x - was.x, Q.y - was.y);
+			if (went > OFF_STEPS) {
+				break;
+			}
+			was = Q;
+			lead += STEP;
+		}
+		return lead;
+	};
+	const styleOf = (pid: number, f: TapeFrame) =>
+		f.p.find((q) => q[0] === pid)?.[4] === "dribble" ? "dribble" : "hold";
+	// Each pass off his dribble: when he picks it up, and lets it go - as the
+	// ball below has them (his dribble begun no later than that, see there).
+	const pickups: { pid: number; t0: number; t1: number }[] = [];
+	{
+		let holder = inWin[0]!.b[3];
+		let style: "hold" | "dribble" | undefined;
+		let since = -Infinity;
+		for (const f of inWin) {
+			const t = at(f);
+			const h = f.b[3];
+			if (h >= 0 && h === holder) {
+				const s2 = styleOf(h, f);
+				if (s2 !== style && t < R - 50) {
+					style = s2;
+					since = t;
+				}
+				continue;
+			}
+			if (h < 0 && holder >= 0) {
+				if (style === "dribble" && t - WIND > since + WIND) {
+					pickups.push({
+						pid: holder,
+						t0: t - pickedUp(holder, t, since),
+						t1: t,
+					});
+				}
+				holder = -1;
+				continue;
+			}
+			if (h >= 0 && holder < 0) {
+				holder = h;
+				style = "hold";
+				since = t;
+			}
+		}
+	}
+	const heldUp = (pid: number, t: number) =>
+		pickups.find((u) => u.pid === pid && t >= u.t0 && t < u.t1);
 	// After the shot, all ten go after where the director has each, at
 	// once, so none goes after his through another going after his: from
 	// the shot, every STEP, each where he is then (run spot, not eased
@@ -1033,13 +1167,16 @@ export const spliceFloor = (
 					? Math.hypot(n[1] - q[1], n[2] - q[2]) /
 						((times[j1]! - times[j]!) / 1000)
 					: 0;
-			const anim = animOf(q[4], v, off);
+			// (Picked up off his dribble for a pass: holding it, his two
+			// steps.)
+			const word = q[4] === "dribble" && heldUp(pid, t) ? "hold" : q[4];
+			const anim = animOf(word, v, off);
 			// The man with it keeps squared up to the rim he goes at as he
 			// walks it, sizes his man up, takes it back out - his eyes on his
 			// man and the rim, as an NBA handler's are - not turned to face
 			// every step of his dribble; only taking it back out at a run is
 			// he turned and run.
-			if (off && q[4] === "dribble") {
+			if (off && word === "dribble") {
 				const rx = rimX(win.team);
 				const hx = n[1] - q[1];
 				const hy = n[2] - q[2];
@@ -1090,8 +1227,6 @@ export const spliceFloor = (
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom: { pid: number; t: number } | undefined;
-	const styleOf = (pid: number, f: TapeFrame) =>
-		f.p.find((q) => q[0] === pid)?.[4] === "dribble" ? "dribble" : "hold";
 	for (const f of inWin) {
 		const t = at(f);
 		const h = f.b[3];
@@ -1115,7 +1250,12 @@ export const spliceFloor = (
 				last.pid === holder &&
 				t - WIND > last.t0 + WIND
 			) {
-				segs.push({ kind: "hold", t0: t - WIND, pid: holder, style: "hold" });
+				segs.push({
+					kind: "hold",
+					t0: heldUp(holder, t - WIND)?.t0 ?? t - WIND,
+					pid: holder,
+					style: "hold",
+				});
 			}
 			flyFrom = { pid: holder, t };
 			holder = -1;
