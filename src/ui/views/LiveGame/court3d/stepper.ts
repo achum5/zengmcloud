@@ -17,6 +17,7 @@ import {
 	beatsAt,
 	beatTime,
 	CROSS_RATE,
+	DOWN,
 	dribbleStart,
 	floorSpotOf,
 	rateOf,
@@ -1048,6 +1049,9 @@ const crossOnCuts = (
 	kept?: Crossed[][],
 	// (Whichever hand it ends in will do: picked up into both after it.)
 	endFree = false,
+	// (Across in the whole of the bounce it takes the place of, as NBA
+	// handlers take it - the learned engine's floor: see handsOnFloor.)
+	whole = false,
 ) => {
 	const ball = tl.ball;
 	const indexAt = (t: number): number => {
@@ -1143,8 +1147,11 @@ const crossOnCuts = (
 		const to: Hand = h === "R" ? "L" : "R";
 		// (Low and quick across, as the director's are, and a bounce on into
 		// the beat again - unless his beat is too quick for two: the one
-		// bounce across, then.)
-		const quick = end - T >= 2 * CROSS_MS;
+		// bounce across, then. Or across in the one bounce, whole: NBA
+		// handlers' crossovers are no quicker than the rest of their dribble
+		// - SportVU's bounces either side of a switch of sides 0.68 s apart
+		// at the middle, all of them 0.64.)
+		const quick = !whole && end - T >= 2 * CROSS_MS;
 		const pieces: BallSeg[] = [
 			{
 				kind: "hold",
@@ -1462,14 +1469,28 @@ export const dribbleOwn = (pid: number, handle: number | undefined): number =>
 		? 0
 		: BEAT_HANDLE[0] + (BEAT_HANDLE[1] - BEAT_HANDLE[0]) * handle);
 
-// His beat through a stretch of his dribble on the floor, a piece at a
-// time: a new piece when the room he has or his pace has it this much off
-// the one he is on, held so long at the least (ms); and the last piece a
-// touch quicker or slower, so the ball comes up into his hands as he picks
-// it up - never taken off the floor - if no more than this far off.
-const BEAT_DRIFT = 0.06;
-const BEAT_HOLD = 500;
-const BEAT_FIT = 0.15;
+// HIS RHYTHM, BOUNCE BY BOUNCE. An NBA handler's dribble is no metronome
+// (SportVU, 17 games, 6,800 bounces in the half court): each bounce ran
+// long or short of the beat above for his room and pace - the log of its
+// length over that at 1%, 5%, 10% ... 95%, 99%, RHYTHM_Q - at every pace
+// and with his man anywhere, each nearly its own (one to the next
+// correlated 0.04 to 0.2): one back to the next 0.12 to 0.16 s apart at
+// the middle. So each bounce of his its own length, drawn from those -
+// RHYTHM_OF of it, his beat drifting with his room and pace through the
+// stretch having the rest. (Theirs, a longer bounce went higher - how high
+// is evalBall's.)
+const RHYTHM_Q = [
+	-0.75, -0.49, -0.35, -0.27, -0.21, -0.17, -0.13, -0.09, -0.06, -0.03, 0, 0.03,
+	0.06, 0.1, 0.13, 0.17, 0.21, 0.26, 0.31, 0.4, 0.52,
+];
+const RHYTHM_OF = 0.95;
+const rhythmOf = (u: number): number => {
+	const f = Math.min(1, Math.max(0, u)) * (RHYTHM_Q.length - 1);
+	const i = Math.min(RHYTHM_Q.length - 2, Math.floor(f));
+	return (
+		RHYTHM_OF * (RHYTHM_Q[i]! + (RHYTHM_Q[i + 1]! - RHYTHM_Q[i]!) * (f - i))
+	);
+};
 const beatOnFloor = (
 	tl: Stepped,
 	pid: number,
@@ -1525,74 +1546,83 @@ const beatOnFloor = (
 	if (first < 0) {
 		return;
 	}
-	const at = (r: number) => Math.round(r * 100) / 100;
-	let cur = at(smooth[0]!.r);
-	let since = a;
-	const pieces: { t0: number; rate: number }[] = [{ t0: a, rate: cur }];
-	for (const { t, r } of smooth) {
-		if (t - since >= BEAT_HOLD && Math.abs(r - cur) > BEAT_DRIFT * cur) {
-			cur = at(r);
-			since = t;
-			pieces.push({ t0: t, rate: cur });
-		}
-	}
-	// (Every piece of his already there takes the rate in force where it
-	// starts; the new ones go in among them.)
-	const rateAt = (t: number) => {
-		let r = pieces[0]!.rate;
-		for (const p of pieces) {
-			if (p.t0 <= t) {
-				r = p.rate;
+	// (His beat where he is: the nearest of those.)
+	const beatAt = (t: number): number => {
+		let q = smooth[0]!;
+		for (const o of smooth) {
+			if (Math.abs(o.t - t) < Math.abs(q.t - t)) {
+				q = o;
 			}
 		}
-		return r;
+		return q.r;
 	};
-	for (let k = first; k < ball.length && ball[k]!.t0 < b; k++) {
-		const s = ball[k]!;
-		if (s.kind === "hold" && s.pid === pid && s.style === "dribble") {
-			s.rate = rateAt(s.t0);
+	// From the first top of it on (where it starts, unless his dribble ran
+	// on into it from before), each bounce its own: how long from the floor
+	// to the floor again (ms), the first from the push down to it at that.
+	// (As NBA bounces were timed: off the floor and back, not top to top -
+	// one bounce's length in a top-to-top would be two of theirs, part each.)
+	const start = dribbleStart(ball, first);
+	const T0 = beatTime(ball, start, Math.ceil(beatsAt(ball, start, a) - 1e-6));
+	if (!(T0 < b)) {
+		return;
+	}
+	const lens: number[] = [];
+	// (The time of the floor before the n'th top on, and of that top.)
+	const floorAt = (k: number): number =>
+		T0 + DOWN * lens[0]! + lens.slice(0, k).reduce((x, y) => x + y, 0);
+	const topAt = (n: number): number =>
+		n === 0 ? T0 : floorAt(n - 1) + (1 - DOWN) * lens[n - 1]!;
+	while (lens.length === 0 || topAt(lens.length) < b) {
+		const t = lens.length === 0 ? T0 : floorAt(lens.length);
+		lens.push(
+			(1000 / beatAt(t)) *
+				Math.exp(rhythmOf(hash01(pid * 37 + lens.length, Math.round(a)))),
+		);
+	}
+	// Up into his hands at the end, on a top: the whole of it a touch
+	// quicker or slower to have it there - the top just before or just
+	// after, whichever takes less - no further off than NBA bounces went.
+	let n = lens.length;
+	if (end) {
+		const scale = (m: number) => (b - T0) / (topAt(m) - T0);
+		const m =
+			n > 1 && Math.abs(Math.log(scale(n - 1))) < Math.abs(Math.log(scale(n)))
+				? n - 1
+				: n;
+		const f = scale(m);
+		if (Math.log(f) >= RHYTHM_Q[0]! && Math.log(f) <= RHYTHM_Q.at(-1)!) {
+			n = m;
+			lens.length = n;
+			for (let i = 0; i < n; i++) {
+				lens[i] = lens[i]! * f;
+			}
 		}
 	}
+	// His dribble through it as those: the first from its top, each after
+	// from the floor.
 	const hand = (ball[first] as { hand?: Hand }).hand;
-	for (const p of pieces.slice(1)) {
-		const k = ball.findIndex((s) => s.t0 > p.t0);
-		const at0 = k < 0 ? ball.length : k;
-		const prev = ball[at0 - 1];
-		if (prev?.kind === "hold" && prev.t0 === p.t0) {
-			continue;
+	let k = first + 1;
+	while (k < ball.length && ball[k]!.t0 < b) {
+		const s = ball[k]!;
+		if (s.kind !== "hold" || s.pid !== pid || s.style !== "dribble") {
+			break;
 		}
-		ball.splice(at0, 0, {
+		k += 1;
+	}
+	(ball[first] as { rate?: number }).rate = 1000 / lens[0]!;
+	const pieces: BallSeg[] = [];
+	for (let i = 1; i < n && floorAt(i) < b; i++) {
+		pieces.push({
 			kind: "hold",
-			t0: p.t0,
+			t0: floorAt(i),
 			pid,
 			style: "dribble",
 			...(hand ? { hand } : {}),
-			rate: p.rate,
+			rate: 1000 / lens[i]!,
+			floor: true,
 		});
 	}
-	// (Up into his hands at the end, on a top: the last piece's beat eased
-	// to fit, if it takes little.)
-	if (!end) {
-		return;
-	}
-	let k = ball.findIndex((s) => s.t0 >= b);
-	k = (k < 0 ? ball.length : k) - 1;
-	const lastSeg = ball[k];
-	if (lastSeg?.kind !== "hold" || lastSeg.pid !== pid) {
-		return;
-	}
-	const start = dribbleStart(ball, k);
-	const nk = Math.ceil(beatsAt(ball, start, lastSeg.t0) - 1e-6);
-	const Tk = beatTime(ball, start, nk);
-	const r = lastSeg.rate ?? cur;
-	if (b - Tk < 1000 / r) {
-		return;
-	}
-	const go = Math.round(((b - Tk) / 1000) * r);
-	const fit = (go * 1000) / (b - Tk);
-	if (go >= 1 && Math.abs(fit / r - 1) <= BEAT_FIT) {
-		lastSeg.rate = Math.round(fit * 1000) / 1000;
-	}
+	ball.splice(first + 1, k - first - 1, ...pieces);
 };
 
 export const handsOnFloor = (
@@ -1734,7 +1764,7 @@ export const handsOnFloor = (
 			i = j;
 		}
 		if (cuts.length > 0) {
-			crossOnCuts(tl, pid, a, b, cuts, undefined, true);
+			crossOnCuts(tl, pid, a, b, cuts, undefined, true, true);
 		}
 	}
 };

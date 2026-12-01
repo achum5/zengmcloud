@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 814,
+		date: "2026-12-01",
+		text: "3D game: dribbling in half-court plays is no longer a metronome. Like a real handler's, each bounce comes a little quicker or slower than the one before, timed from NBA tracking, and a crossover takes a full bounce instead of snapping across.",
+	},
+	{
 		n: 813,
 		date: "2026-12-01",
 		text: "3D game: the scorer's table is a real 3D model now too, built in Blender off photos of NBA tables - its LED face between a padded black rail and a kick plate, monitors, laptops and water bottles on top, the counter behind it in the home team's color, and a black curtain hung in folds behind it all. The people at the table sit behind it properly from every camera.",

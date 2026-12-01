@@ -556,7 +556,9 @@ export const dribbleStart = (ball: readonly BallSeg[], i: number): number => {
 // from when (t), how many bounces in (n), how many a second (r). A piece of
 // his dribble at another rate takes over at the next top of the bounce it
 // comes in on - not quicker or slower through the rest of that one - and
-// two of them in one bounce, the later.
+// two of them in one bounce, the later. (One that says so at the next time
+// the ball hits the floor instead, DOWN of the way on: see BallSeg's
+// `floor`.)
 type BeatPiece = { t: number; n: number; r: number };
 const beatPieces = (ball: readonly BallSeg[], start: number): BeatPiece[] => {
 	const first = ball[start];
@@ -578,7 +580,9 @@ const beatPieces = (ball: readonly BallSeg[], start: number): BeatPiece[] => {
 		if (r === last.r) {
 			continue;
 		}
-		const k = Math.ceil(last.n + ((s.t0 - last.t) / 1000) * last.r - 1e-6);
+		const off = s.kind === "hold" && s.floor ? DOWN : 0;
+		const k =
+			Math.ceil(last.n + ((s.t0 - last.t) / 1000) * last.r - off - 1e-6) + off;
 		out.push({ t: last.t + ((k - last.n) / last.r) * 1000, n: k, r });
 	}
 	return out;

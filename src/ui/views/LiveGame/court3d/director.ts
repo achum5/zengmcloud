@@ -463,6 +463,10 @@ export type BallSeg =
 			// A dribble's bounces a second, from the next top of it on (see
 			// beatsAt): DRIBBLE_RATE if unsaid. A move's: CROSS_RATE.
 			rate?: number;
+			// From the next time it hits the floor on, not the next top: one
+			// bounce of his rhythm, floor to floor (see beatOnFloor in
+			// stepper.ts).
+			floor?: true;
 			// A move put through where he stands (see comboAt): him stood
 			// through it.
 			still?: true;
