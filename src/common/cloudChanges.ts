@@ -12,6 +12,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 914,
+		date: "2026-12-01",
+		text: "3D games: jerseys no longer look like they have colored shoulders from far away. A Celtics white jersey showed green across the top of the shoulders when the camera was pulled back. Players far off now keep the same thin trim along the neck and armholes they have up close.",
+	},
+	{
+		n: 913,
+		date: "2026-12-01",
+		text: "3D games on phones stay sharp: the picture is only drawn smaller when that actually makes the game smoother. If it doesn't help, the picture goes back to full sharpness. Phones that had been stuck on a blurrier picture are back to the sharp one.",
+	},
+	{
 		n: 912,
 		date: "2026-12-01",
 		text: "3D games: names on the back of jerseys are now set like real ones, in tall narrow letters round a curve over the number. A long name like Alexander-Walker bends down either side of the number instead of being squeezed flat, the number sits a little lower to leave room for it, and a name stays under the league logo some jerseys have below the collar.",
