@@ -1637,6 +1637,7 @@ export const gearFor = (
 		season,
 		road,
 		hurt,
+		real,
 	}: {
 		colors?: readonly [string, string, string];
 		picks?: PlayerGear;
@@ -1649,11 +1650,17 @@ export const gearFor = (
 		road?: boolean;
 		// What he has been hurt lately (see common/hurtGear.ts).
 		hurt?: readonly Hurt[];
+		// What the real man wore that season, from Real Team Info (see
+		// common/realGear.ts): over his own, under what is picked for him.
+		real?: PlayerGear;
 	} = {},
 ): Gear => {
 	const shoe = shoePick(picks, road);
 	const auto = autoGear(pid, kit, season, hurt);
-	const gear = picks ? pickedGear(auto, pid, kit, colors, picks, shoe) : auto;
+	const his = real
+		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road))
+		: auto;
+	const gear = picks ? pickedGear(his, pid, kit, colors, picks, shoe) : his;
 	if (!shoe && realShoe !== undefined) {
 		const art = shoeArtOf(realShoe);
 		if (art) {
@@ -2089,13 +2096,62 @@ const pickedGear = (
 	if (picks.sock) {
 		gear.sock = hex(picks.sock);
 	}
+	if (picks.sockTop) {
+		if (picks.sockTop === "crew") {
+			delete gear.sockTop;
+		} else {
+			gear.sockTop = SOCK_TOP[picks.sockTop];
+		}
+	}
+	if (picks.calf === null) {
+		delete gear.calf;
+	} else if (picks.calf) {
+		gear.calf = { legs: picks.calf.legs, color: hex(picks.calf.color) };
+	}
+	if (picks.tee === null) {
+		delete gear.tee;
+	} else if (picks.tee) {
+		gear.tee = hex(picks.tee);
+	}
+	if (picks.cut) {
+		if (picks.cut === "mid") {
+			delete gear.cut;
+		} else {
+			gear.cut = picks.cut;
+		}
+	}
+	if (picks.elbow === null) {
+		delete gear.elbow;
+	} else if (picks.elbow) {
+		gear.elbow = { arms: picks.elbow.arms, color: hex(picks.elbow.color) };
+	}
+	if (picks.tape === null) {
+		delete gear.tape;
+	} else if (picks.tape) {
+		gear.tape = { hands: picks.tape.hands };
+	}
+	if (picks.ankle === null) {
+		delete gear.ankle;
+	} else if (picks.ankle) {
+		gear.ankle = { legs: picks.ankle.legs, color: hex(picks.ankle.color) };
+	}
+	for (const key of ["mask", "goggles"] as const) {
+		if (picks[key] === true) {
+			gear[key] = true;
+		} else if (picks[key] === false) {
+			delete gear[key];
+		}
+	}
 	if (shoe) {
 		gear.shoe = hex(shoe.color);
 		gear.sole = hex(shoe.sole);
 		gear.accent = hex(shoe.stripe);
+		// (Their own picture, or none: not one from under them.)
 		const art = shoeArtOf(shoe.art);
 		if (art) {
 			gear.shoeArt = art;
+		} else {
+			delete gear.shoeArt;
 		}
 	}
 	return gear;

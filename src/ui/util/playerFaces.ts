@@ -31,6 +31,9 @@ export type PlayerFace = {
 	// What he has been hurt lately, for the gear he wears after it (see
 	// common/hurtGear.ts).
 	hurt?: Hurt[];
+	// What the real man wore that season, from Real Team Info (see
+	// common/realGear.ts).
+	realGear?: PlayerGear;
 };
 
 const keyOf = (pid: number, season: number | undefined) =>

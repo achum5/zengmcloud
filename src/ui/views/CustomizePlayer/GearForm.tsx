@@ -210,6 +210,7 @@ export const GearForm = ({
 	weight,
 	season,
 	realShoe,
+	realGear,
 	realShoeList,
 	onChange,
 }: {
@@ -226,6 +227,9 @@ export const GearForm = ({
 	// The real shoes Real Team Info has him in (his own, on Auto), and those
 	// it lists to pick from (see common/realShoes.ts).
 	realShoe: string | undefined;
+	// What the real man wore this season, from Real Team Info (his own, on
+	// Auto).
+	realGear?: PlayerGear;
 	realShoeList: Record<string, RealShoe>;
 	onChange: (gear: PlayerGear | undefined) => void;
 }) => {
@@ -418,6 +422,7 @@ export const GearForm = ({
 						face={face}
 						picks={gear}
 						realShoe={realShoe}
+						real={realGear}
 						dress={gearTeam}
 						side={side}
 						wordmark={

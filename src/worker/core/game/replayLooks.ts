@@ -5,6 +5,7 @@ import type { ArenaLooks, ReplayLooks } from "../../../common/types.ts";
 import { courtOf } from "../../../common/stockCourts.ts";
 import { hurtsOf } from "../../../common/hurtGear.ts";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
+import { realGearFor } from "../../../common/realGear.ts";
 import { realShoeFor } from "../../../common/realShoes.ts";
 
 // The home team's building for a game in `season` (see ArenaLooks): its
@@ -96,6 +97,7 @@ export const takeReplayLooks = async (
 		const realShoe = realShoeFor(p.realShoes, g.get("season"));
 		const hurt =
 			__SPORT === "basketball" ? hurtsOf(p, g.get("season")) : undefined;
+		const realGear = realGearFor(p.realGear, g.get("season"));
 		looks.players[pid] = {
 			face: p.face,
 			imgURL: p.imgURL || undefined,
@@ -104,6 +106,7 @@ export const takeReplayLooks = async (
 			...(gear ? { gear } : {}),
 			...(realShoe !== undefined ? { realShoe } : {}),
 			...(hurt ? { hurt } : {}),
+			...(realGear ? { realGear } : {}),
 		};
 	}
 	for (const tid of tids) {

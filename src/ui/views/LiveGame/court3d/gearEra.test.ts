@@ -347,4 +347,33 @@ describe("gear by season", () => {
 		// Nothing picked for the road: as ever.
 		assert.deepEqual(away, kitsFor({ colors }, { colors })[0]);
 	});
+	test("what the real man wore: over his own, under a pick", () => {
+		const real: PlayerGear = {
+			sleeve: { arm: "shoot", length: "full", color: "team1" },
+			tights: null,
+			sockTop: "high",
+			goggles: true,
+			shoe: { color: "white", sole: "white", stripe: "team1" },
+		};
+		for (let pid = 0; pid < 100; pid++) {
+			const g = gearFor(pid, home, { colors, real });
+			assert.strictEqual(g.sleeve?.color, colors[0]);
+			assert.isUndefined(g.tights);
+			assert.strictEqual(g.sockTop, SOCK_TOP.high);
+			assert.isTrue(g.goggles);
+			assert.strictEqual(g.shoe, "#f4f1ea");
+			// The rest his own.
+			assert.deepEqual(g.wrist, gearFor(pid, home, { colors }).wrist);
+			// A pick over it.
+			const picked = gearFor(pid, home, {
+				colors,
+				real,
+				picks: { sleeve: null, goggles: false, sockTop: "crew" },
+			});
+			assert.isUndefined(picked.sleeve);
+			assert.isUndefined(picked.goggles);
+			assert.isUndefined(picked.sockTop);
+			assert.strictEqual(picked.shoe, "#f4f1ea");
+		}
+	});
 });

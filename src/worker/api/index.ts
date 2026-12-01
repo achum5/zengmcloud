@@ -280,6 +280,7 @@ import {
 	realTrophySchema,
 	splitRealTeamInfo,
 } from "../../common/realTeamLooks.ts";
+import { realGearFor, realGearSchema } from "../../common/realGear.ts";
 import { realShoeFor, realShoesSchema } from "../../common/realShoes.ts";
 import {
 	placeBet as sportsbookPlaceBetCore,
@@ -2411,6 +2412,8 @@ const getPlayerFaces = async (
 			realShoe?: string;
 			// What he has been hurt lately (see common/hurtGear.ts).
 			hurt?: Hurt[];
+			// What the real man wore that season (see common/realGear.ts).
+			realGear?: PlayerGear;
 		}
 	>
 > => {
@@ -2427,6 +2430,7 @@ const getPlayerFaces = async (
 			gear?: PlayerGear;
 			realShoe?: string;
 			hurt?: Hurt[];
+			realGear?: PlayerGear;
 		}
 	> = {};
 	if (items.length === 0) {
@@ -2567,6 +2571,10 @@ const getPlayerFaces = async (
 		const realShoe = realShoeFor(p.realShoes, season ?? currentSeason);
 		if (realShoe !== undefined) {
 			result[key].realShoe = realShoe;
+		}
+		const realGear = realGearFor(p.realGear, season ?? currentSeason);
+		if (realGear) {
+			result[key].realGear = realGear;
 		}
 		// (As he is today: nothing for a season gone by.)
 		const hurt =
@@ -6512,6 +6520,7 @@ const updateOptions = async (
 	let realNational;
 	let realTrophy;
 	let realShoes;
+	let realGear;
 	if (options.realPlayerPhotos !== "") {
 		let parsedJson;
 		try {
@@ -6541,7 +6550,17 @@ const updateOptions = async (
 
 		// (Its national networks, trophy and shoes, if it lists them, kept
 		// apart.)
-		const { teams, national, trophy, shoes } = splitRealTeamInfo(parsedJson);
+		const { teams, national, trophy, shoes, gear } =
+			splitRealTeamInfo(parsedJson);
+		if (gear !== undefined) {
+			const parsed = realGearSchema.safeParse(gear);
+			if (!parsed.success) {
+				throw new Error(
+					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+				);
+			}
+			realGear = parsed.data;
+		}
 		if (shoes !== undefined) {
 			const parsed = realShoesSchema.safeParse(shoes);
 			if (!parsed.success) {
@@ -6626,6 +6645,7 @@ const updateOptions = async (
 	await attributesStore.put(realNational, "realNational");
 	await attributesStore.put(realTrophy, "realTrophy");
 	await attributesStore.put(realShoes, "realShoes");
+	await attributesStore.put(realGear, "realGear");
 	await toUI("updateLocal", [
 		{
 			units: options.units,

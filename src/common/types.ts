@@ -665,6 +665,8 @@ export type ReplayLooks = {
 			realShoe?: string;
 			// What he had been hurt lately (see common/hurtGear.ts).
 			hurt?: Hurt[];
+			// What the real man wore that season (see common/realGear.ts).
+			realGear?: PlayerGear;
 		}
 	>;
 	teams: Record<
@@ -2268,6 +2270,9 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// starts (pictures' links - see common/realShoes.ts). Under his gear's
 	// shoes, if someone picked those.
 	realShoes?: Record<string, string>;
+	// What the real man wore, from Real Team Info, by the season each starts
+	// (see common/realGear.ts). Under his gear's picks, over his own.
+	realGear?: Record<string, PlayerGear>;
 	firstName: string;
 	gamesUntilTradable: number;
 	// On the NBA calendar: the calendar days gamesUntilTradable comes to.

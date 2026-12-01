@@ -1668,6 +1668,7 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 									weight={Number(p.weight)}
 									season={season}
 									realShoe={props.realShoe}
+									realGear={props.realGear}
 									realShoeList={props.realShoeList}
 									onChange={(gear) => {
 										setState((prevState) => {

@@ -38,11 +38,38 @@ export type PlayerGear = {
 	tights?: { legs: GearSide; color: GearColor } | null;
 	knee?: { legs: GearSide; color: GearColor } | null;
 	sock?: GearColor;
+	// How high his socks come (see SOCK_HEIGHTS).
+	sockTop?: SockHeight;
+	// A sleeve on a calf, knee to ankle.
+	calf?: { legs: GearSide; color: GearColor } | null;
+	// A T-shirt under his jersey, its sleeves showing.
+	tee?: GearColor | null;
 	// His shoes - and a second pair for the road, if he has one (`shoe` then
-	// worn at home only).
+	// worn at home only) - and their cut.
 	shoe?: GearShoe;
 	shoeRoad?: GearShoe;
+	cut?: ShoeCutPick;
+	// A pad on an elbow, tape round the fingers of a hand, a brace on an
+	// ankle.
+	elbow?: { arms: GearSide; color: GearColor } | null;
+	tape?: { hands: GearSide } | null;
+	ankle?: { legs: GearSide; color: GearColor } | null;
+	// A clear mask over his nose, goggles (false: none, whatever he has
+	// hurt).
+	mask?: boolean;
+	goggles?: boolean;
 };
+
+// How high socks come: low on the ankle, a crew sock, to mid-calf, pulled up
+// long, to under the knee (the heights themselves: court3d gearEra.ts
+// SOCK_TOP).
+export const SOCK_HEIGHTS = ["low", "crew", "mid", "long", "high"] as const;
+export type SockHeight = (typeof SOCK_HEIGHTS)[number];
+
+// The cut of a shoe: under the ankle bone, at it, over it, an old canvas
+// high-top.
+export const SHOE_CUTS = ["low", "mid", "high", "canvas"] as const;
+export type ShoeCutPick = (typeof SHOE_CUTS)[number];
 
 // `art`: a real shoe's picture painted over them (a link, or "pic:<id>" - a
 // picture kept in the league), its colors standing in where it can't be.
@@ -101,7 +128,7 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		}
 	}
 
-	for (const key of ["wrist"] as const) {
+	for (const key of ["wrist", "elbow"] as const) {
 		const v = raw[key];
 		if (v === null) {
 			out[key] = null;
@@ -114,7 +141,37 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		}
 	}
 
-	for (const key of ["tights", "knee"] as const) {
+	if (raw.tape === null) {
+		out.tape = null;
+	} else if (isObject(raw.tape)) {
+		const hands = sideOf(raw.tape.hands);
+		if (hands) {
+			out.tape = { hands };
+		}
+	}
+
+	if (raw.tee === null) {
+		out.tee = null;
+	} else {
+		const tee = colorOf(raw.tee);
+		if (tee) {
+			out.tee = tee;
+		}
+	}
+
+	if ((SOCK_HEIGHTS as readonly unknown[]).includes(raw.sockTop)) {
+		out.sockTop = raw.sockTop as SockHeight;
+	}
+	if ((SHOE_CUTS as readonly unknown[]).includes(raw.cut)) {
+		out.cut = raw.cut as ShoeCutPick;
+	}
+	for (const key of ["mask", "goggles"] as const) {
+		if (typeof raw[key] === "boolean") {
+			out[key] = raw[key];
+		}
+	}
+
+	for (const key of ["tights", "knee", "calf", "ankle"] as const) {
 		const v = raw[key];
 		if (v === null) {
 			out[key] = null;

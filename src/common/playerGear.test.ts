@@ -69,6 +69,31 @@ describe("cleanPlayerGear", () => {
 		});
 	});
 
+	test("the rest of what he can wear", () => {
+		const gear = {
+			sockTop: "high",
+			calf: { legs: "L", color: "black" },
+			tee: "white",
+			cut: "low",
+			elbow: { arms: "R", color: "white" },
+			tape: { hands: "RL" },
+			ankle: null,
+			mask: true,
+			goggles: false,
+		} as const;
+		assert.deepEqual(cleanPlayerGear(gear), gear);
+		assert.isUndefined(
+			cleanPlayerGear({
+				sockTop: "knee",
+				calf: { legs: "L" },
+				tee: "see-through",
+				cut: "boot",
+				tape: { hands: "all" },
+				mask: "clear",
+			}),
+		);
+	});
+
 	test("colors follow his team", () => {
 		const colors = ["#010101", "#020202", "#030303"] as const;
 		assert.strictEqual(gearHex("team1", colors), "#010101");

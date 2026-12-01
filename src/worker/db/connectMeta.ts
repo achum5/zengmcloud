@@ -1,4 +1,5 @@
 import type { CardTemplate } from "../../common/cardTemplate.ts";
+import type { RealGear } from "../../common/realGear.ts";
 import type { RealShoes } from "../../common/realShoes.ts";
 import type {
 	DBSchema,
@@ -35,6 +36,9 @@ export type MetaAttributes = {
 	realTrophy: string;
 	// The real shoes it listed, and who wore them (see realShoesSchema).
 	realShoes: RealShoes;
+	// What it listed the real players in, season by season (see
+	// realGearSchema).
+	realGear: RealGear;
 	// Card designs imported in Global Settings > Trading Cards.
 	cardTemplates: CardTemplate[];
 	// The newest "what's changed" entry this device has shown (see
