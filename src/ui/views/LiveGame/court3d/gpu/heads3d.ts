@@ -196,7 +196,7 @@ void main() {
 	// his ears, the back of him, with no beard: see PIC_BEARD.)
 	float front = smoothstep(${FACE_SIDE[0]}, ${FACE_SIDE[1]}, vFace);
 	float behind = step(0.5, vBack);
-	float back = vBack - behind;
+	float back = max(vBack - behind, 0.0);
 	vec4 side = texture(uPic, vUv.zw + vec2(0.0, 0.5));
 	float shorn = behind *
 		smoothstep(${pic(PIC_BEARD - 22)}, ${pic(PIC_BEARD - 8)}, side.a) *
@@ -206,6 +206,13 @@ void main() {
 	vec3 skin = texelFetch(uPic, ivec2(textureSize(uPic, 0).x - 1, 0), 0).rgb;
 	side = mix(side, vec4(skin, 1.0), shorn);
 	vec4 t = mix(mix(side, texture(uPic, vUv.xy), front), texture(uPic, vUv.zw), back);
+	// (An ear: its color off its own strip of the picture, as it is - not
+	// from a smaller copy of the picture, there blurred into what is beside
+	// it, where its color changes fast across it: dark lines round its bowl
+	// and down its root.)
+	if (vBack < -0.5) {
+		t = textureLod(uPic, vUv.xy, 0.0);
+	}
 	vec3 c = t.rgb;
 	int mat = t.a > ${pic((PIC_SKIN + PIC_HAIR) / 2)}
 		? (distance(c, uSkin) < ${SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH})
@@ -218,8 +225,9 @@ void main() {
 			${BUMP_STEP.toFixed(6)};
 		n = normalize(n - uTurn * vec3(g * (uFine * front * (1.0 - back)), 0.0));
 	}
-	// (A sheet of him - an ear, a lock of hair - seen from behind.)
-	if (dot(n, uSee[2]) < -0.25) {
+	// (A sheet of him - a lock of hair - seen from behind; not his ears,
+	// each with its own back - see headGeo.ts earMeshes.)
+	if (vBack > -0.5 && dot(n, uSee[2]) < -0.25) {
 		n = -n;
 	}
 	if (uReal == 1) {

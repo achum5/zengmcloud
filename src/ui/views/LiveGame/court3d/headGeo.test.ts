@@ -242,7 +242,8 @@ describe("a head with depth, from a face's drawing in layers", () => {
 				// little forward of it; colored his skin, beside his picture.)
 				expect(z).toBeLessThan(8);
 				expect(points[o + 6]!).toBeGreaterThan((deep.pic.w - 4) / deep.pic.w);
-				expect(points[o + 10]).toBe(0);
+				// (An ear: so marked - see gpu/heads3d.ts.)
+				expect(points[o + 10]).toBe(-1);
 				expect(
 					Math.hypot(points[o + 3]!, points[o + 4]!, points[o + 5]!),
 				).toBeCloseTo(1, 4);

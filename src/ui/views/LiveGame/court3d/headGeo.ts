@@ -2761,7 +2761,9 @@ const earMeshes = (F: Field, cell: number): HeadMesh["ears"] => {
 						(0.5 + c * (F.pic.h - 1)) / F.pic.h,
 						su,
 						(0.5 + c * (F.pic.h - 1)) / F.pic.h - 0.5,
-						0,
+						// (An ear: its back its own, not the front of it seen from
+						// behind - see gpu/heads3d.ts.)
+						-1,
 					);
 				}
 			}
