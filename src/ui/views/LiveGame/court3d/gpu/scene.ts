@@ -14,7 +14,13 @@ import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
 import { atTable, isOfficial } from "../crew.ts";
 import { BENCH_SAT, BENCH_WATCHING } from "../benchLife.ts";
-import { HOLDING, heldBy } from "../benchHeld.ts";
+import {
+	HOLDING,
+	heldBy,
+	TOWEL_WHITE,
+	towelInHand,
+	wornBy,
+} from "../benchHeld.ts";
 import {
 	benchStates,
 	boardAt,
@@ -350,8 +356,11 @@ type Scene = {
 // (Every so often, ms: a frame waited for - see cardMs. Waited for once,
 // at the end of all of it, for its time in all; every so many times, after
 // each part of it too, for the log - each wait a stall, a phone's picture put
-// away and fetched back again for each part.)
-const CARD_EVERY = 2000;
+// away and fetched back again for each part. And each a frame late, most
+// likely: the page waits out the card's whole frame in the middle of its
+// own, and works out the next one after - every 2 s, a frame in 120 on
+// Alex's iPhone, 2026-12-01, of the 2 to 7 in 100 that came late.)
+const CARD_EVERY = 5000;
 const CARD_PARTS_EVERY = 5;
 const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;
@@ -771,6 +780,16 @@ export const prepGpu = (
 		};
 		const kOf = new Map<number, number>();
 		for (const man of men) {
+			// Just off the floor, a white towel round his neck - unless he
+			// has it in his hand.
+			const own = man.st.towel === true;
+			if (own && !towelInHand(man.st)) {
+				const at = ofOne();
+				gearOnes.push({
+					piece: wornBy(man.st, man.b.sk, man.body, TOWEL_WHITE, at),
+					at,
+				});
+			}
 			if (HOLDING.has(man.st.anim)) {
 				// What a man on the bench has in his hand (see benchHeld.ts):
 				// his bottle, his towel, in his team's color.
@@ -779,7 +798,9 @@ export const prepGpu = (
 					man.st,
 					man.b.sk,
 					man.body,
-					benchRgb(f.arena.benchColors?.[man.st.team as 0 | 1]),
+					own && towelInHand(man.st)
+						? TOWEL_WHITE
+						: benchRgb(f.arena.benchColors?.[man.st.team as 0 | 1]),
 					at,
 				);
 				if (piece) {
@@ -1062,7 +1083,7 @@ export const prepGpu = (
 					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
 				}
 			}
-			const batches = menRows(gl, g, men);
+			const batches = menRows(gl, g, men, cut !== "rows");
 			lap("under", "rows");
 			menCamera(gl, g, m);
 			// What is laid over the floor under them - their reflections in it,
@@ -1376,13 +1397,13 @@ export const prepGpu = (
 			gl.cullFace(BODY_CULL);
 			menTint(gl, g, f.venue?.tint ?? WHITE);
 			menPaint(gl, g, 0, 0, cut === "plain");
-			for (const man of men) {
+			for (const man of cut === "bodies" ? [] : men) {
 				drawMan(gl, g, man);
 			}
 			lap("bodies");
 			gl.disable(gl.CULL_FACE);
 			// Their heads with depth, those that have one (see heads3d.ts).
-			if (LOOK.head3d) {
+			if (LOOK.head3d && cut !== "heads") {
 				const heads = men.flatMap((man): HeadDrawn[] => {
 					const deep = man.look.head?.deep;
 					return deep && man.headR > 0 && man.row >= 0
@@ -1459,7 +1480,9 @@ export const prepGpu = (
 			penDraw(gl, sc.penGl, pen, cam, W, H, penBack, penUnder);
 		}
 		lap("hoops");
-		headsDraw(sc, f, hd.cells, m, W, H);
+		if (cut !== "heads") {
+			headsDraw(sc, f, hd.cells, m, W, H);
+		}
 		lap("heads");
 		// (What the page draws over it all, then what the card does: the
 		// flashes and the name tag, last of it all - see scene.ts overlays.)

@@ -1,29 +1,126 @@
 import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 
 // HOW THE CAMERA SHOWS THE GAME, as whoever is watching likes it - kept on
-// this device (see the settings beside the court's controls).
+// this device (see the settings beside the court's controls), never sent to
+// anybody else watching along: it changes what is drawn here, nothing of
+// the game itself.
 //
-// `zoom`: how far in it is on the play, to the camera as it always was (1:
-// the whole floor's depth in the picture, the players small on it, the way a
-// cartoon game shows them). In closer it can't show the whole floor at
-// once, so it follows the play across the floor as well as along it.
-export type CameraSettings = { zoom: number };
-export const CAMERA_DEFAULTS: CameraSettings = { zoom: 1 };
+// `zoom`: how far in the broadcast camera is on the play, to the camera as
+// it always was (1: the whole floor's depth in the picture, the players
+// small on it, the way a cartoon game shows them). In closer it can't show
+// the whole floor at once, so it follows the play across the floor as well
+// as along it.
+//
+// `spot`: where the camera stands (see cameraView.ts) - the broadcast's, as
+// it always was, or one of the others. Each of the others can be moved
+// (`tweaks`, kept for each): higher or lower, further back or in, round
+// the floor, in closer or out (`lens`: 1 as the spot has it), and whether
+// it goes round to whichever end the ball is at.
+//
+// `follow`: what the camera keeps in the picture - the play, or one man
+// (his pid), in close on him wherever he goes.
+export const CAMERA_SPOTS = [
+	"broadcast",
+	"high",
+	"courtside",
+	"baseline",
+	"corner",
+	"overhead",
+] as const;
+export type CameraSpot = (typeof CAMERA_SPOTS)[number];
+export type CameraTweak = {
+	height?: number;
+	back?: number;
+	around?: number;
+	lens?: number;
+	ends?: boolean;
+};
+export type CameraSettings = {
+	zoom: number;
+	spot: CameraSpot;
+	tweaks: Partial<Record<CameraSpot, CameraTweak>>;
+	follow?: number;
+};
+export const CAMERA_DEFAULTS: CameraSettings = {
+	zoom: 1,
+	spot: "broadcast",
+	tweaks: {},
+};
 export const CAMERA_ZOOM = { min: 1, max: 2.5, step: 0.05 } as const;
+// How far in or out any but the broadcast's camera goes.
+export const CAMERA_LENS = { min: 0.5, max: 3, step: 0.05 } as const;
+// How far each may be moved (feet, degrees): from down at courtside to up
+// over the stands, from out over the floor to the front of the upper deck,
+// all the way round.
+export const CAMERA_HEIGHT = { min: 4, max: 90, step: 1 } as const;
+export const CAMERA_BACK = { min: -30, max: 70, step: 1 } as const;
+export const CAMERA_AROUND = { min: -180, max: 180, step: 5 } as const;
 
 const KEY = "court3dCamera";
 
+const num = (
+	v: unknown,
+	range: { min: number; max: number },
+): number | undefined =>
+	typeof v === "number" && Number.isFinite(v)
+		? Math.min(range.max, Math.max(range.min, v))
+		: undefined;
+
+const parseTweak = (value: unknown): CameraTweak | undefined => {
+	if (!value || typeof value !== "object") {
+		return undefined;
+	}
+	const v = value as Record<keyof CameraTweak, unknown>;
+	const out: CameraTweak = {};
+	const height = num(v.height, CAMERA_HEIGHT);
+	const back = num(v.back, CAMERA_BACK);
+	const around = num(v.around, CAMERA_AROUND);
+	const lens = num(v.lens, CAMERA_LENS);
+	if (height !== undefined) {
+		out.height = height;
+	}
+	if (back !== undefined) {
+		out.back = back;
+	}
+	if (around !== undefined) {
+		out.around = around;
+	}
+	if (lens !== undefined) {
+		out.lens = lens;
+	}
+	if (typeof v.ends === "boolean") {
+		out.ends = v.ends;
+	}
+	return Object.keys(out).length > 0 ? out : undefined;
+};
+
 export const parseCamera = (value: unknown): CameraSettings => {
 	const v = (value ?? {}) as Partial<Record<keyof CameraSettings, unknown>>;
-	const zoom =
-		typeof v.zoom === "number" && Number.isFinite(v.zoom) ? v.zoom : 1;
+	const spot = CAMERA_SPOTS.includes(v.spot as CameraSpot)
+		? (v.spot as CameraSpot)
+		: CAMERA_DEFAULTS.spot;
+	const tweaks: CameraSettings["tweaks"] = {};
+	if (v.tweaks && typeof v.tweaks === "object") {
+		for (const s of CAMERA_SPOTS) {
+			const t = parseTweak((v.tweaks as Record<string, unknown>)[s]);
+			if (t && s !== "broadcast") {
+				tweaks[s] = t;
+			}
+		}
+	}
 	return {
-		zoom: Math.min(CAMERA_ZOOM.max, Math.max(CAMERA_ZOOM.min, zoom)),
+		zoom: num(v.zoom, CAMERA_ZOOM) ?? 1,
+		spot,
+		tweaks,
+		...(typeof v.follow === "number" && Number.isInteger(v.follow)
+			? { follow: v.follow }
+			: {}),
 	};
 };
 
 // (Read once and kept: the court asks every frame.)
 let now: CameraSettings | undefined;
+const heard = new Set<(settings: CameraSettings) => void>();
 export const getCamera = (): CameraSettings => {
 	if (!now) {
 		try {
@@ -35,11 +132,39 @@ export const getCamera = (): CameraSettings => {
 	}
 	return now;
 };
-export const setCamera = (settings: CameraSettings) => {
-	now = parseCamera(settings);
+export const setCamera = (settings: Partial<CameraSettings>) => {
+	const next = parseCamera({ ...getCamera(), ...settings });
+	// (Following nobody: left out, not kept from before.)
+	if ("follow" in settings && settings.follow === undefined) {
+		delete next.follow;
+	}
+	now = next;
 	try {
 		safeLocalStorage.setItem(KEY, JSON.stringify(now));
 	} catch {
 		// (Kept for this visit all the same.)
 	}
+	for (const f of heard) {
+		f(now);
+	}
+};
+// One spot moved (or, `undefined`, put back where it was).
+export const tweakCamera = (
+	spot: CameraSpot,
+	tweak: CameraTweak | undefined,
+) => {
+	const tweaks = { ...getCamera().tweaks };
+	if (tweak) {
+		tweaks[spot] = { ...tweaks[spot], ...tweak };
+	} else {
+		delete tweaks[spot];
+	}
+	setCamera({ tweaks });
+};
+// Told whenever it changes (the settings under the gear show it).
+export const onCamera = (f: (settings: CameraSettings) => void) => {
+	heard.add(f);
+	return () => {
+		heard.delete(f);
+	};
 };

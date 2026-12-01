@@ -204,6 +204,16 @@ import { bodyOf, MESH_BUILD, type Body } from "./poses.ts";
 import { physiqueOf } from "./ratings.ts";
 import { glReport } from "./sculptGl.ts";
 import { getCamera } from "./cameraSetting.ts";
+import {
+	endFor,
+	FOLLOW_RATES,
+	followedAt,
+	lensOf,
+	ON_HIM_WIDTH,
+	ownShot,
+	standCamera,
+	standOf,
+} from "./cameraView.ts";
 import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
 import { carryFaces, offenseAt, showWhole, warmFaces } from "./evaluate.ts";
 import { usePacing } from "./pacing.ts";
@@ -252,7 +262,9 @@ import {
 	drawFrame,
 	type Frame,
 	introAim,
+	type Moment,
 	momentAt,
+	playAhead,
 	replayAim,
 	replayRig,
 	type StandsPaint,
@@ -305,6 +317,48 @@ registerCaptureExtra(() =>
 		? `court3d: not drawn yet; card ${glReport()}`
 		: `court3d: rows=${doing.rows} art=${doing.art} dpr=${doing.dpr} coarser=${doing.coarser} (changes ${doing.changes}) drawMs=${doing.drawMs?.toFixed(1) ?? "-"} fine=${doing.fine} fps=${doing.fps} kept=${doing.kept}; card ${glReport()}; cores=${navigator.hardwareConcurrency ?? "?"}`,
 );
+
+// THE CAMERA AS WHOEVER IS WATCHING HAS IT (see cameraSetting.ts), this
+// frame: where it stands, what it is asked to look at and how quickly it
+// goes after it - none for the broadcast's camera on the play, as it always
+// was. (`key`: which camera it is - a change of it a cut. `s.ownEnd` kept
+// up: the end it is at, for one that goes round to the ball's.)
+const ownCameraAt = (
+	moment: Moment,
+	tl: CourtTimeline,
+	s: { ownEnd: number },
+) => {
+	const settings = getCamera();
+	const stand = standOf(settings);
+	if (!stand && settings.follow === undefined) {
+		return undefined;
+	}
+	const f = followedAt(
+		moment.players,
+		moment.ball,
+		settings.follow,
+		playAhead(tl, moment.t),
+	);
+	const him = f.pid !== undefined;
+	if (!stand && !him) {
+		return undefined;
+	}
+	if (stand?.ends) {
+		s.ownEnd = endFor(s.ownEnd, f.x);
+	}
+	const lens = lensOf(settings);
+	return {
+		key: `${settings.spot} ${him ? f.pid : "play"} ${stand?.ends ? s.ownEnd : 0}`,
+		stand,
+		// (The broadcast's camera in close on him: a little wider than the
+		// others, from that far up.)
+		shot: stand
+			? ownShot(f, stand, lens)
+			: { ...ownShot(f, stand, lens), width: (ON_HIM_WIDTH * 1.3) / lens },
+		rates: him ? FOLLOW_RATES.him : FOLLOW_RATES.play,
+		hold: !him,
+	};
+};
 
 // Where the middle of the men on the floor is, across it (feet) - for a
 // camera in closer than the whole floor (see zoomedOn).
@@ -1716,6 +1770,12 @@ const Court3D = ({
 		camVY: 0,
 		camVZ: 0,
 		snapCam: true,
+		// The camera as whoever is watching has it (see cameraView.ts), when
+		// it is not the broadcast's on the play: which it was last frame
+		// (cut to a new one), and the end of the floor it is at, for one
+		// that goes round to the ball's.
+		ownKey: undefined as string | undefined,
+		ownEnd: 1,
 		// Panned clear of the score bug (see dodgeFor): by how much (feet),
 		// which way last, its box (measured now and then), and the man with
 		// the ball last and when (game ms).
@@ -2089,6 +2149,8 @@ const Court3D = ({
 		// over a whole frame - see adjustCard.)
 		let cardShownAt: number | undefined;
 		let wholeSeen = -Infinity;
+		// (When the last frame was shown, paused or not.)
+		let lastShownAt: number | undefined;
 		// How often it is drawn (see pace.ts) - and whether this frame says
 		// anything about how fast the device draws (not held back, paused).
 		const pacing = makePace(performance.now() + 1500, touch);
@@ -2390,11 +2452,25 @@ const Court3D = ({
 				s.introTitle = title;
 				p.setIntro({ call: k, on, title });
 			}
+			// The camera as whoever is watching has it (see cameraSetting.ts):
+			// any but the broadcast's on the play, through the game itself -
+			// not a replay, a look round the building, a scene of its own.
+			const own =
+				replay || view || staging ? undefined : ownCameraAt(moment, tl, s);
+			if (own?.key !== s.ownKey) {
+				// (Onto another camera in the game itself, or back onto the
+				// broadcast's: a cut.)
+				if (own || (!replay && !view && !staging)) {
+					s.snapCam = true;
+				}
+				s.ownKey = own?.key;
+			}
 			// Following the play, the whole floor stays in the picture.
-			const fit = replay || view ? undefined : courtFit(fw / fh);
+			const fit = replay || view || own ? undefined : courtFit(fw / fh);
 			const aim = replay
 				? replayAim(moment, replay, fw / fh)
 				: (view?.shot ??
+					own?.shot ??
 					(staging
 						? warmupAim(s.t, p.narrow, fit)
 						: zoomedOn(
@@ -2425,7 +2501,15 @@ const Court3D = ({
 			const secs = (dt / 1000) * Math.min(24, Math.max(1, rate));
 			// (Following the play, the shot held through its little moves - see
 			// operate.)
-			operate(s, aim, fit, secs, snap, fit ? s.camW * CAM_HOLD : 0);
+			operate(
+				s,
+				aim,
+				fit,
+				secs,
+				snap,
+				fit || own?.hold ? s.camW * CAM_HOLD : 0,
+				own?.rates,
+			);
 			s.snapCam = false;
 			if (now - s.coversAt > 500) {
 				s.coversAt = now;
@@ -2456,17 +2540,19 @@ const Court3D = ({
 			} else {
 				[s.dodge, s.dodgeV] = follow(s.dodge, s.dodgeV, dodge, CAM_PAN, secs);
 			}
-			const cam = makeCamera(
-				{
-					x: s.camX + s.dodge,
-					width: s.camW,
-					y: s.camY,
-					z: s.camZ,
-				},
-				fw,
-				fh,
-				replay ? replayRig(replay) : (view?.rig ?? MAIN_RIG),
-			);
+			const cam = own?.stand
+				? standCamera(own.stand, s, s.ownEnd, fw, fh)
+				: makeCamera(
+						{
+							x: s.camX + s.dodge,
+							width: s.camW,
+							y: s.camY,
+							z: s.camZ,
+						},
+						fw,
+						fh,
+						replay ? replayRig(replay) : (view?.rig ?? MAIN_RIG),
+					);
 
 			// While the picture is as good as black - dipped at a cut, into a
 			// replay or out of it, onto the next of the key plays - whoever has
@@ -2750,19 +2836,24 @@ const Court3D = ({
 				if (whole) {
 					wholeSeen = whole.at;
 				}
-				// (A step coarser just before the page went out of sight: the
-				// page going, not the card - undone, see cardAway.)
-				const step = cardRes.step;
-				if (
-					card &&
-					step &&
-					awayIn(step.at, step.at + CARD_KEEP_MS) &&
-					cardAway(cardRes, shownAt)
-				) {
-					logLine(
-						`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
-					);
+				// (The page out of sight since the frame before: its first frames
+				// back not judged, and a step coarser just before it went undone -
+				// see cardAway.)
+				if (card && lastShownAt !== undefined && awayIn(lastShownAt, shownAt)) {
+					const step = cardRes.step;
+					if (
+						cardAway(
+							cardRes,
+							shownAt,
+							!!step && awayIn(step.at, step.at + CARD_KEEP_MS),
+						)
+					) {
+						logLine(
+							`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
+						);
+					}
 				}
+				lastShownAt = shownAt;
 				if (
 					card &&
 					!still &&
@@ -2813,6 +2904,8 @@ const Court3D = ({
 									step: stepMs,
 									game: game - evalMs - warmMs - stepMs,
 									...card.ms,
+									// (Waited for the card, to time it: see meter.ts.)
+									timed: card.waited,
 								}
 							: { game, draw: done - drawStart },
 						{

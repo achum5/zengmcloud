@@ -36,6 +36,7 @@ const UPS: ReadonlySet<AnimName> = new Set([
 	"benchUpThree",
 	"benchUpSwat",
 	"benchUpProtest",
+	"benchUpFive",
 ]);
 const REACTS: ReadonlySet<AnimName> = new Set([
 	...UPS,

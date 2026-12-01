@@ -63,6 +63,7 @@ import {
 	type Rig,
 	type Shot,
 } from "./camera.ts";
+import { nearInSight } from "./cameraView.ts";
 import { drawCourtLines } from "./courtLines.ts";
 import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
@@ -115,6 +116,7 @@ import {
 	benchLife,
 	type BenchPose,
 	type BenchSeat,
+	benchWorn,
 	underEase,
 } from "./benchLife.ts";
 import {
@@ -2035,10 +2037,11 @@ export const benchStates = (
 		// And on his feet for a close finish, his own way of standing there -
 		// and what he does about each play up there (see benchLife.ts).
 		let up: ReturnType<typeof benchLife> | undefined;
-		const onFeet = (a: AnimName) =>
+		const standing = STANDING[Math.abs(p.pid) % STANDING.length]!;
+		const onFeet = () =>
 			(up ??= benchLife(tl, p.pid, p.team, i, t, now, satIn[p.team]!, {
-				anim: a,
-				phase: benchPhase(a, now, p.pid),
+				anim: standing,
+				phase: benchPhase(standing, now, p.pid),
 			}));
 		const ring = ringState(f, p.pid, p.team, at, t, rest);
 		if (ring) {
@@ -2057,11 +2060,7 @@ export const benchStates = (
 				return pose;
 			}
 			if (m === "stood") {
-				const {
-					look: _,
-					lookW: __,
-					...pose
-				} = onFeet(STANDING[Math.abs(p.pid) % STANDING.length]!);
+				const { look: _, lookW: __, ...pose } = onFeet();
 				return pose;
 			}
 			return { anim: "cheer", phase: benchPhase("cheer", now, p.pid) };
@@ -2074,14 +2073,17 @@ export const benchStates = (
 			? underEase(poseOf(mood.now), easeOf(mood.from))
 			: poseOf(mood.now);
 		// (Following the play, sat or stood watching it - not up cheering -
-		// or turned to the man next to him, talking.)
+		// or turned to the man next to him, talking or slapping hands.)
 		const watching = benchShare(mood, (m) => (m === "up" ? 0 : 1));
 		const sat = benchShare(mood, (m) => (m === "sat" ? 1 : 0));
+		const standW = benchShare(mood, (m) => (m === "stood" ? 1 : 0));
 		const talk = sat > 0 ? rest().lookW * sat : 0;
+		const turned = standW > 0 ? onFeet().lookW * standW : 0;
 		const look =
 			(watching > 0 ? benchLook(tl, t, at, Math.PI / 2) * watching : 0) *
-				(1 - talk) +
-			(talk > 0 ? rest().look * talk : 0);
+				(1 - talk - turned) +
+			(talk > 0 ? rest().look * talk : 0) +
+			(turned > 0 ? onFeet().look * turned : 0);
 		out.push({
 			st: {
 				pid: p.pid,
@@ -2094,6 +2096,7 @@ export const benchStates = (
 				...pose,
 				moving: false,
 				...(look !== 0 ? { look } : {}),
+				...(benchWorn(tl, p.pid, t) ? { towel: true } : {}),
 			},
 			warm,
 		});
@@ -2957,8 +2960,9 @@ export const drawStands = (
 	}
 	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters, 24, 2);
 	drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
-	// (And round the near side, if the cameras look back at it.)
-	if (f.venue?.round) {
+	// (And round the near side, if the cameras look back at it - a scene's,
+	// or one moved round the floor by whoever is watching.)
+	if (f.venue?.round || nearInSight(cam)) {
 		drawTexturedPlane(
 			ctx,
 			cam,
@@ -3582,6 +3586,10 @@ const aheadX = (tl: CourtTimeline, t: number): number => {
 	const x0 = at(k0);
 	return u > 0 ? x0 + (at(k0 + LEAD_STEP_MS) - x0) * u : x0;
 };
+// Where the ball is going along the floor (as the main camera leads the
+// play) - for the other cameras too (see cameraView.ts).
+export const playAhead = (tl: CourtTimeline, t: number): number =>
+	aheadX(tl, Math.min(tl.end, t + LEAD_MS));
 
 // A free throw's shot: about two thirds as wide as the whole floor's (but
 // never narrower than FT_MIN_W feet, and these widths without one), and

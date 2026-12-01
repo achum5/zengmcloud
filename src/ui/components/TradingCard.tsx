@@ -13,6 +13,7 @@ import {
 	type CardSubject,
 	type CardTemplate,
 } from "../../common/cardTemplate.ts";
+import { pictureBox } from "../../common/cardHead.ts";
 import { PlayerPicture } from "./PlayerPicture.tsx";
 
 // One side of a trading card: a template (common/cardTemplate.ts) filled with
@@ -288,16 +289,17 @@ const PicturePiece = ({
 	subject: CardSubject;
 	paint: Paint;
 }) => {
-	const zoom = piece.zoom ?? 1;
-	const w = piece.w * zoom;
+	// (Where the drawing goes is cardHead's, which also knows where his head
+	// can be in it.)
+	const box = pictureBox(piece);
 	return (
 		<div style={pieceBox(piece, paint)}>
 			<div
 				style={{
 					position: "absolute",
-					width: w,
-					height: subject.look.imgURL ? piece.h : w * 1.5,
-					left: (piece.w - w) / 2,
+					width: box.w,
+					height: subject.look.imgURL ? piece.h : box.h,
+					left: box.x - piece.x,
 					bottom: -(piece.padding ?? 0) + (piece.lift ?? 0),
 					display: "flex",
 					alignItems: "flex-end",

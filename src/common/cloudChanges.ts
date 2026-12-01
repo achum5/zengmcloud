@@ -12,6 +12,56 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 895,
+		date: "2026-12-01",
+		text: "3D games: the arena is now built all the way round, so a camera on the floor looking back sees the near side's seats, suites and upper deck instead of a dark gap. The light in the stands is sharper too, with pools of light in the suites, shade under each row and real seat shapes, and two rows of courtside seats now run along the near sideline.",
+	},
+	{
+		n: 894,
+		date: "2026-12-01",
+		text: "3D games: the bench now claps when its team's defense forces a shot-clock or five-second violation, and jumps up for one late in a close game.",
+	},
+	{
+		n: 893,
+		date: "2026-12-01",
+		text: "3D games: players just out of the game often sit on the bench with a white towel draped round their neck for a few minutes, and take it off to wipe their face with it.",
+	},
+	{
+		n: 892,
+		date: "2026-12-01",
+		text: "Trading cards: nothing is printed over a player's face any more. On every design the whole head shows, tall hair and long beards included, and the name bar, award label, card number and rookie mark sit under or beside him. The lines pressed into the Chrome and Clean cards now run behind the player instead of across him.",
+	},
+	{
+		n: 891,
+		date: "2026-12-01",
+		text: "3D games: you can now move the camera. Under the gear, Camera lets you pick where it stands (Broadcast, High, Courtside, Baseline, Corner or Overhead), then move it higher or lower, further back or closer, around to any side of the floor, and zoom in or out. You can also have it follow one player up close wherever he goes. It's saved on your device and only changes your own view.",
+	},
+	{
+		n: 890,
+		date: "2026-12-01",
+		text: "3D games: head coaches in suits now show a white shirt and tie in the opening of the jacket, where there was a dark patch before. Coaches in quarter-zips and referees in V-neck shirts show the skin at the collar instead of the inside of the shirt.",
+	},
+	{
+		n: 889,
+		date: "2026-12-01",
+		text: "3D games: on a big play, teammates sitting next to each other on the bench now jump up together and slap hands up high, turned to each other, palm to palm.",
+	},
+	{
+		n: 888,
+		date: "2026-12-01",
+		text: "3D games: after a shot, players getting back into the play take the shortest way to where it is going instead of running out to meet it and turning back, and they are on the spot for every pass and loose ball, so the ball no longer jumps a few feet into the hands of the man taking it out. Short passes also stay in the air as long as real ones do instead of being flicked across in a blink.",
+	},
+	{
+		n: 887,
+		date: "2026-12-01",
+		text: "3D games: when a player sits, his shorts now lie on top of his thighs the way cloth does, instead of standing open at the front with the inside showing.",
+	},
+	{
+		n: 886,
+		date: "2026-12-01",
+		text: "3D games: no more dent behind a player's shoulder when he raises his arms to shoot, pass or go up for a layup. The skin over his shoulder now stretches smoothly, and his jersey still sits where it should.",
+	},
+	{
 		n: 885,
 		date: "2026-12-01",
 		text: "3D game: fixed head coaches in suits looking like their whole neck was painted white with the tie running up to the chin. The neck is bare above the shirt collar now, with the tie's knot sitting at the collar and the collar's points beside it.",

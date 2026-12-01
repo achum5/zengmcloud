@@ -34,6 +34,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clothkit as ck  # noqa: E402
 import cut  # noqa: E402
 import rest  # noqa: E402
 
@@ -289,11 +290,32 @@ def nearest(p, A, Bq, C):
 	return w
 
 
+# (Anything this near his trousers, as they hang: in at their waist.)
+TUCK_NEAR = 0.012
+TROUSERS = BVHTree.FromPolygons(
+	[Vector(p) for p in Z["trousers_V"]], [tuple(int(i) for i in t) for t in Z["trousers_T"]]
+)
+
+
+def tucked(p):
+	hit = TROUSERS.find_nearest(Vector(p))
+	return hit[0] is not None and hit[3] < TUCK_NEAR
+
+
 hide = np.zeros(len(B.tris), np.uint8)
+covers = {}
 for gi, name in enumerate(GARMENTS):
 	if not UNDER[name]:
 		continue
-	V, T, d = Z[name + "_V"], Z[name + "_T"], Z[name + "_dist"]
+	V, T = Z[name + "_V"], Z[name + "_T"]
+	if name == "trousers":
+		# (From its waist too: staff.py measures it from its hems alone, for
+		# its print - his shirt tucked in under it - but his chest above it
+		# is out from under it, in the V of a jacket.)
+		d = ck.edge_dist(V, T, lambda p: True)
+	else:
+		# (And a shirt's hem gone in under them no open edge of it here.)
+		d = ck.edge_dist(V, T, lambda p: not tucked(p))
 	A, Bq, C = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
 	nrm = np.cross(Bq - A, C - A)
 	nrm /= np.maximum(np.linalg.norm(nrm, axis=1), 1e-12)[:, None]
@@ -309,6 +331,10 @@ for gi, name in enumerate(GARMENTS):
 		off = pt - q[f]
 		along = math.sqrt(max(0.0, float(off @ off) - float(off @ nrm[f]) ** 2))
 		cover[i] = float(w[f] @ d[T[f]]) - along
+	covers[name] = cover
+	if name != "trousers":
+		# (Under it or his trousers, each outfit having its trousers on.)
+		cover = np.maximum(cover, covers["trousers"])
 	under = on & (cover[B.tris].min(axis=1) >= UNDER_IN)
 	if name == "trousers":
 		# (The body's own shorts - out past any trousers - whatever.)

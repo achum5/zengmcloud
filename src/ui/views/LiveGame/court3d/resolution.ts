@@ -519,21 +519,31 @@ export const adjustCard = (
 	return true;
 };
 
-// The page went out of sight within CARD_KEEP_MS of a step coarser: the
-// slow frames before it were the page going (another app, the phone locked),
-// not the card - undone, and not kept. True if it was.
-export const cardAway = (res: CardRes, now: number): boolean => {
+// THE PAGE OUT OF SIGHT since the frame before (another app, the phone
+// locked): its first few seconds back not judged - the phone's card coming
+// back up to speed, not how fast it draws (Alex's iPhone, 2026-12-01: back
+// after 41 s, frames 44 ms apart and the card 38 ms on one, a picture drawn
+// at 59 frames a second stepped two sizes coarser 0.1 s after). And a step
+// coarser made just before it went (`stepWent`: within CARD_KEEP_MS of it)
+// undone and not kept: the slow frames before it were the page going, not
+// the card. True if one was.
+const CARD_BACK_MS = 3000;
+export const cardAway = (
+	res: CardRes,
+	now: number,
+	stepWent: boolean,
+): boolean => {
+	res.since = Math.max(res.since, now + CARD_BACK_MS - CARD_SETTLE_MS);
+	res.said = [];
+	res.window = { from: now, frame: [], work: [] };
 	const s = res.step;
-	if (!s) {
+	if (!s || !stepWent) {
 		return false;
 	}
 	res.step = undefined;
 	res.ceil = s.ceil;
 	res.top = topFor(res.px, res.ceil);
 	res.level = Math.max(res.top, Math.min(res.level, s.level));
-	res.since = now;
-	res.said = [];
-	res.window = { from: now, frame: [], work: [] };
 	return true;
 };
 

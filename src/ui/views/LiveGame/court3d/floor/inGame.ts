@@ -584,6 +584,15 @@ const CHASE_TOP = 20;
 const CUT_ACROSS = 18;
 const CUT_AHEAD = 4000;
 const CUT_FROM = 1000;
+// Of the spots on ahead he gets to in time, the one that is the least
+// running for him onto it and on with it to as far as he looks: across to
+// where the play is going, not out to meet it and back with it. A spot it
+// stays on a while, he gets to no quicker than this (ft/s: NBA, the four
+// seconds after a shot, p90) - a man walking over to it, not sprinting. And
+// never on past the ball coming to him or going from him - picked up off
+// the floor, caught, thrown: there, then, where the director has him.
+const CUT_EASE = 13.9;
+const CUT_TIE = 0.5;
 // (Going along that, his pace brought round to it this quickly, 1/s.)
 const CUT_KV = 4;
 const ON_IT = [0.2, 0.8] as const;
@@ -609,6 +618,13 @@ const CURVED = 0.03;
 // A pass let go this long (ms) after his arm goes, and the arm through this
 // long after; a catch in his hands this long either side of it.
 const WIND = 120;
+// An NBA pass is in the air 0.2 s at the least (under 10 ft: p1 and p5,
+// SportVU, 57,434 passes) and goes no faster than 48 ft a second (p95 47.5,
+// p99 53.6); the engine flicks short ones across in a tenth. Never let go
+// sooner than this after the ball last came to him or went down (ms).
+const AIR_LEAST = 200;
+const PASS_TOP = 48;
+const AIR_AFTER = 60;
 const FOLLOW = 180;
 const CATCH = [90, 110] as const;
 // A PASS OFF HIS DRIBBLE: from his last bounce to the ball leaving his
@@ -868,8 +884,12 @@ export const spliceFloor = (
 		done: boolean;
 		at: Pt[];
 		// Where the director has him (spotAt) every STEP from the shot, on
-		// to CUT_AHEAD past the end.
+		// to CUT_AHEAD past the end - and how far along it each is.
 		path: Pt[];
+		len: number[];
+		// The steps (from the shot) he has to be there by: the ball picked
+		// up, caught, thrown.
+		meets: number[];
 	};
 	const chasers = new Map<number, Chaser>();
 	for (const [k, pid] of pids.entries()) {
@@ -922,9 +942,35 @@ export const spliceFloor = (
 				? R + CHASE_MOST
 				: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500);
 		const path: Pt[] = [];
+		const len: number[] = [];
 		for (let t = R; t <= end + CUT_AHEAD + STEP; t += STEP) {
-			path.push(spotAt(t));
+			const q = spotAt(t);
+			const b = path.at(-1);
+			len.push((len.at(-1) ?? 0) + (b ? Math.hypot(q.x - b.x, q.y - b.y) : 0));
+			path.push(q);
 		}
+		const meets: number[] = [];
+		for (const s of tl.ball) {
+			if (s.t0 > end + CUT_AHEAD) {
+				break;
+			}
+			const touch =
+				s.kind === "hold"
+					? s.pid === pid
+						? s.t0
+						: undefined
+					: s.kind === "fly"
+						? "pid" in s.to && s.to.pid === pid
+							? s.t1
+							: "pid" in s.from && s.from.pid === pid
+								? s.t0
+								: undefined
+						: undefined;
+			if (touch !== undefined && touch > R) {
+				meets.push(Math.round((touch - R) / STEP));
+			}
+		}
+		meets.sort((a, b) => a - b);
 		chasers.set(pid, {
 			tr,
 			p,
@@ -935,6 +981,8 @@ export const spliceFloor = (
 			done: false,
 			at: [p],
 			path,
+			len,
+			meets,
 		});
 	}
 	{
@@ -973,20 +1021,47 @@ export const spliceFloor = (
 				let a = { x: kp * e.x + kd * ev.x, y: kp * e.y + kd * ev.y };
 				// (A long way off it: across to where he meets it, see CUT_ACROSS.)
 				if (c.movedBy(t) === 0) {
-					const most = Math.min(c.path.length - 1, j + CUT_AHEAD / STEP);
-					let u = j;
-					let q = g;
-					for (; u <= most; u++) {
-						q = c.path[u]!;
-						if (
-							Math.hypot(q.x - c.p.x, q.y - c.p.y) <=
-							(CUT_ACROSS * (u - j) * STEP) / 1000
-						) {
-							break;
+					const meet = c.meets.find((m) => m > j);
+					const most = Math.min(
+						c.path.length - 1,
+						j + CUT_AHEAD / STEP,
+						meet ?? Infinity,
+					);
+					let u = -1;
+					let least = Infinity;
+					for (let w = j + 1; w <= most; w++) {
+						const q = c.path[w]!;
+						const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+						if (d > (CUT_ACROSS * (w - j) * STEP) / 1000) {
+							continue;
+						}
+						const run = d + c.len[most]! - c.len[w]!;
+						if (run < least - CUT_TIE) {
+							least = run;
+							u = w;
 						}
 					}
-					const T = (Math.min(u, most) - j) * dt;
-					if (T * 1000 >= CUT_FROM) {
+					if (u < 0) {
+						u = most;
+					} else {
+						// (Still there a while: no quicker than CUT_EASE.)
+						const q = c.path[u]!;
+						const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+						while (
+							u < most &&
+							d / ((u - j) * dt) > CUT_EASE &&
+							Math.hypot(c.path[u + 1]!.x - q.x, c.path[u + 1]!.y - q.y) <
+								CUT_TIE
+						) {
+							u += 1;
+						}
+					}
+					const q = c.path[u]!;
+					const T = (u - j) * dt;
+					if (
+						T * 1000 >= CUT_FROM ||
+						(meet !== undefined && u === meet && u - j >= 2)
+					) {
 						const k = Math.min(
 							1,
 							CUT_ACROSS / (Math.hypot(q.x - c.p.x, q.y - c.p.y) / T),
@@ -1327,8 +1402,23 @@ export const spliceFloor = (
 			continue;
 		}
 		if (h >= 0 && holder < 0 && flyFrom) {
-			const t0 = flyFrom.t;
 			const t1 = t;
+			// (In the air as long as an NBA pass that far is, at the least:
+			// let go that much sooner, not flicked across in a tenth.)
+			const kf = pids.indexOf(flyFrom.pid);
+			const kc = pids.indexOf(h);
+			let t0 = flyFrom.t;
+			if (kf >= 0 && kc >= 0) {
+				const P = floorOf(kf, t0);
+				const Q = floorOf(kc, t1);
+				const need = Math.max(
+					AIR_LEAST,
+					(Math.hypot(Q.x - P.x, Q.y - P.y) / PASS_TOP) * 1000,
+				);
+				const lo =
+					segs.length > 0 ? segs.at(-1)!.t0 + AIR_AFTER : Math.max(A, t0);
+				t0 = Math.max(Math.min(t0, lo), Math.min(t0, t1 - need));
+			}
 			segs.push({
 				kind: "fly",
 				t0,

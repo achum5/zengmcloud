@@ -424,18 +424,36 @@ describe("the pixels found too slow, kept", () => {
 			let t = runCard(res, 0, 3000, 16.7, 3);
 			t = runCard(res, t, 1600, 32, 3);
 			assert.strictEqual(res.level, 3);
-			assert.isTrue(cardAway(res, t + 30_000));
+			assert.isTrue(cardAway(res, t + 30_000, true));
 			assert.strictEqual(res.level, 1);
 			assert.strictEqual(res.top, 0);
 			assert.strictEqual(res.ceil, Infinity);
 			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
 			// Too slow with the page in sight after: held to, and kept.
-			t = runCard(res, t + 30_000, 3000, 32, 3);
+			t = runCard(res, t + 30_000, 4500, 32, 3);
 			assert.strictEqual(res.level, 3);
 			runCard(res, t, 6000, 16.7, 3);
-			assert.isFalse(cardAway(res, t + 6000));
+			assert.isFalse(cardAway(res, t + 6000, true));
 			assert.strictEqual(res.level, 3);
 			assert.isBelow(makeCardRes(0, "game").ceil, Infinity);
+		});
+	});
+
+	test("back in sight, the phone's card slow a moment: not judged on it", () => {
+		storing(() => {
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			let t = runCard(res, 0, 3000, 16.7, 3);
+			// Away 41 s, then frames 44 ms apart for two seconds.
+			t += 41_000;
+			assert.isFalse(cardAway(res, t, false));
+			t = runCard(res, t, 2000, 44, 2);
+			assert.strictEqual(res.level, 1);
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+			// Slow still after that: the card's doing - coarser.
+			runCard(res, t, 3000, 44, 2);
+			assert.isAbove(res.level, 1);
 		});
 	});
 });

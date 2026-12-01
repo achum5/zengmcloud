@@ -269,7 +269,7 @@ const NO_FEATURES = {
 	accessories: NONE,
 };
 const BANDS = new Set(["headband", "headband-high"]);
-const TILES = 11;
+const TILES = 12;
 
 // HOW HIS FACE IS DRAWN FOR HIS HEAD WITH DEPTH: not in lines. His nose,
 // his eyes and his brows are left off (his head's own - see headGeo.ts
@@ -326,6 +326,10 @@ const lookId = (
 const EYE_OPEN = "~open";
 // (His brows as drawn, by themselves, in their own color.)
 const BROWS = "~brows";
+// (His nose's line as drawn, by itself: its line only, not what it fills
+// - see headGeo.ts HeadLayers `noseLine`.)
+const NOSE_LINE = "~line";
+const noseLine = (s: string) => `<g fill-opacity="0">${s}</g>`;
 // (His beard and his mustache as drawn, by themselves: their lines his
 // hair's color too - a thin mustache is only a line.)
 const BEARD = "~own";
@@ -362,6 +366,18 @@ const eyeOpen = (s: string, id: string) => {
 	for (const w of WHITES) {
 		t = paint(t, "fill", w, "#ffffff");
 	}
+	// (As big as drawn: the line round it his eye open out to its edge, and
+	// his pupil as big as drawn, its line and all - none of the rest of the
+	// lines drawn on it.)
+	t = t
+		.replace(
+			/style="([^"]*fill:#ffffff;[^"]*stroke:#000[^"]*)"/gi,
+			(_, st: string) => `style="${st};stroke:#ffffff;stroke-opacity:1"`,
+		)
+		.replace(
+			/style="([^"]*fill:#000;[^"]*stroke:#000[^"]*)"/gi,
+			(_, st: string) => `style="${st};stroke-opacity:1"`,
+		);
 	return unlined(t);
 };
 const lookOf = (
@@ -528,6 +544,19 @@ const layersSvg = async (
 						},
 					}),
 				),
+		(face.nose?.id ?? "none") === "none"
+			? ""
+			: await inTurn(async () =>
+					faceSvg(face, {
+						...base,
+						...NO_FEATURES,
+						ear: NONE,
+						hair: NONE,
+						hairBg: NONE,
+						head: { ...(base.head as object), id: "none" },
+						nose: { id: lookId("nose", face.nose.id, noseLine, NOSE_LINE) },
+					}),
+				),
 	];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${DEEP.w * TILES}" height="${DEEP.h}" viewBox="0 0 ${DEEP.w * TILES} ${DEEP.h}">${tiles
 		.map((t, i) =>
@@ -535,20 +564,27 @@ const layersSvg = async (
 		)
 		.join("")}</svg>`;
 };
-// (Which part of his mouth a pixel of its picture is - see mouthParts.)
+// (Which part of his mouth a pixel of its picture is - see mouthParts:
+// the nearest of their colors, so a pixel blended between two of them at
+// their edge is still one of them, no gap between them.)
+const PART_COLORS = [
+	[MOUTH_PART.line, 0, 255, 0],
+	[MOUTH_PART.inside, 0, 0, 255],
+	[MOUTH_PART.teeth, 255, 255, 255],
+	[MOUTH_PART.lips, 255, 0, 0],
+] as const;
 const partOf = (all: Uint8ClampedArray, o: number) => {
-	const r = all[o]!;
-	const g = all[o + 1]!;
-	const b = all[o + 2]!;
-	return g > 150 && r < 110 && b < 110
-		? MOUTH_PART.line
-		: b > 150 && r < 110 && g < 110
-			? MOUTH_PART.inside
-			: r > 190 && g > 190 && b > 190
-				? MOUTH_PART.teeth
-				: r > 150 && g < 110 && b < 110
-					? MOUTH_PART.lips
-					: 0;
+	let best = 0;
+	let near = 200 ** 2;
+	for (const [part, r, g, b] of PART_COLORS) {
+		const d =
+			(all[o]! - r) ** 2 + (all[o + 1]! - g) ** 2 + (all[o + 2]! - b) ** 2;
+		if (d < near) {
+			near = d;
+			best = part;
+		}
+	}
+	return best;
 };
 // (And as plain pixels, each apart.)
 const layersOf = async (svg: string): Promise<HeadLayers> => {
@@ -627,6 +663,7 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 		mouth,
 		facialHair: masks[9]!,
 		beard,
+		noseLine: masks[10]!,
 		...(brow[3]! > 0 && {
 			browColor: [0, 1, 2].map((i) => brow[i]! / brow[3]!) as [
 				number,

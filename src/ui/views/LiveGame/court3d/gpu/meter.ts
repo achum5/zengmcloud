@@ -179,9 +179,14 @@ export const meterTick = (
 	// out, the working out, what else came after - by the most of it; or
 	// not the page: the card, the browser.)
 	const lateBy = new Map<string, number>();
+	// (And how far apart: a frame missed on a screen of 60 a second comes
+	// 33 ms after the last, on one of 120 (an iPhone's, Safari's frames
+	// still 60 a second) as soon as 25.)
+	const lateGaps: number[] = [];
 	for (let i = 1; i < m.at.length; i++) {
 		if (m.at[i]! - m.at[i - 1]! > due * 1.5) {
 			late++;
+			lateGaps.push(m.at[i]! - m.at[i - 1]!);
 			const p = m.parts[i]!;
 			const kept: [string, number][] = [
 				["work", m.work[i - 1]!],
@@ -190,8 +195,14 @@ export const meterTick = (
 				["other", p.other ?? 0],
 			];
 			const page = kept.reduce((a, [, ms]) => a + ms, 0);
+			// (The frame before waited for the card to time it - see
+			// GpuScene whole: its own doing.)
 			const by =
-				page > due ? kept.sort((a, b) => b[1] - a[1])[0]![0] : "not the page";
+				(m.parts[i - 1]!.timed ?? 0) > 0
+					? "timing the card"
+					: page > due
+						? kept.sort((a, b) => b[1] - a[1])[0]![0]
+						: "not the page";
 			lateBy.set(by, (lateBy.get(by) ?? 0) + 1);
 		}
 	}
@@ -216,7 +227,7 @@ export const meterTick = (
 	const text = [
 		gpu === undefined ? "Today" : gpu ? "GPU" : "GPU: none, today's",
 		`${Math.round(rate)} fps${fps < 60 ? ` (held to ${fps})` : ""}`,
-		`${Math.round((late / (m.at.length - 1)) * 100)}% late${late > 0 ? ` (${[...lateBy].map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`,
+		`${Math.round((late / (m.at.length - 1)) * 100)}% late${late > 0 ? ` (${[...lateBy].map(([k, n]) => `${k} ${n}`).join(", ")}; ${Math.round(lateGaps.sort((a, b) => a - b)[lateGaps.length >> 1]!)} ms apart)` : ""}`,
 		`${mean.toFixed(1)} ms (${p95.toFixed(1)})`,
 		// (Between frames, off the page's own time: the card, the browser.)
 		`between ${Math.max(0, 1000 / rate - mean).toFixed(1)}`,

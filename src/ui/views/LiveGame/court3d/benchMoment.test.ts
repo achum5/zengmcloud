@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import type { CourtTimeline, Fx } from "./director.ts";
-import { benchDoing, type BenchSeat } from "./benchLife.ts";
+import { benchDoing, type BenchSeat, benchWorn } from "./benchLife.ts";
 import type { AnimName } from "./poses.ts";
 
 // What a bench does about a play is about the moment it comes in (Alex
@@ -60,6 +60,7 @@ const UP = new Set<AnimName>([
 	"benchUpThree",
 	"benchUpSwat",
 	"benchUpProtest",
+	"benchUpFive",
 ]);
 const SAT = new Set<AnimName>([
 	"benchClap",
@@ -211,6 +212,89 @@ describe("the bench takes each play as the moment has it", () => {
 		);
 		assert.isAbove(travel.moved, 0.03);
 		assert.deepEqual([...travel.did], ["benchTravel"]);
+	});
+
+	test("up for a big one, men side by side slap hands - both at once, each to the other", () => {
+		let fives = 0;
+		let men = 0;
+		for (let k = 0; k < 40; k++) {
+			const t = 400_000 + k * 47_000;
+			const tl = tlOf(basket(STARTER, "three")(t), [board(-1, 4, 50)(t)]);
+			const at = t + 1200;
+			const did = BENCH.map((pid, seat) =>
+				benchDoing(tl, pid, 0, seat, at, sat),
+			);
+			did.forEach((d, seat) => {
+				men++;
+				if (d?.anim !== "benchUpFive") {
+					return;
+				}
+				fives++;
+				// (The man he slaps hands with: the next one along, one way or
+				// the other, doing it with him - over the same moment, his hand
+				// and his head the other way.)
+				const w = [seat - 1, seat + 1].filter(
+					(o) => did[o]?.anim === "benchUpFive" && did[o]!.t0 === d.t0,
+				);
+				assert.strictEqual(w.length, 1, `${t} ${seat}`);
+				const o = w[0]!;
+				const them = did[o]!;
+				assert.strictEqual(them.t1, d.t1);
+				assert.strictEqual(d.mirror === true, o > seat);
+				assert.strictEqual(them.mirror === true, seat > o);
+				assert.isBelow(d.look! * them.look!, 0);
+			});
+		}
+		assert.isAbove(fives / men, 0.1);
+		assert.isBelow(fives / men, 0.7);
+		// Not for an ordinary one early, nor for the other team's.
+		const early = take(basket(STARTER), board(2, 1, 600));
+		assert.isFalse(early.did.has("benchUpFive"));
+	});
+
+	test("just off the floor, some men sit with a towel round the neck a few minutes; none who have not played", () => {
+		let wore = 0;
+		let stints = 0;
+		for (let k = 0; k < 60; k++) {
+			const off = 300_000 + k * 61_000;
+			const tl = tlOf([], [], new Map(BENCH.map((pid) => [pid, off])));
+			for (const pid of BENCH) {
+				stints++;
+				// (Not as he sits down, nor long after.)
+				assert.isFalse(benchWorn(tl, pid, off + 2000));
+				assert.isFalse(benchWorn(tl, pid, off + 400_000));
+				const on = [20_000, 60_000, 85_000].filter((d) =>
+					benchWorn(tl, pid, off + d),
+				).length;
+				// (Once it is on, it stays on a while.)
+				assert.oneOf(on, [0, 3]);
+				wore += on ? 1 : 0;
+			}
+		}
+		assert.isAbove(wore / stints, 0.3);
+		assert.isBelow(wore / stints, 0.6);
+		const tl = tlOf([], []);
+		for (const pid of BENCH) {
+			assert.isFalse(benchWorn(tl, pid, 500_000));
+		}
+	});
+
+	test("the shot clock run out on them: claps; late in a close one, up for it", () => {
+		const stop = (t: number): Fx[] => [
+			{ kind: "whistle", t, team: 0, call: "clock" },
+		];
+		const mid = take(stop, board(2, 2, 400));
+		assert.isAbove(mid.moved, 0.2);
+		assert.isTrue(mid.did.has("benchClap"));
+		assert.isBelow(mid.up, 0.1);
+		const late = take(stop, board(-1, 4, 45));
+		assert.isAbove(late.up, 0.5);
+		// (Not for the other bench.)
+		const theirs = take(
+			(t) => [{ kind: "whistle", t, team: 1, call: "clock" }],
+			board(2, 2, 400),
+		);
+		assert.strictEqual(theirs.moved, 0);
 	});
 
 	test("a man just off the floor stays sat for what brings the rest up", () => {
