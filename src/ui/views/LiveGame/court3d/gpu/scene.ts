@@ -1071,7 +1071,9 @@ export const prepGpu = (
 			from - sc.cardAt > (sc.soon ? CARD_LOOK_MS : CARD_EVERY)
 		) {
 			sc.looks += 1;
-			probe = sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
+			// (Not each part while the picture's size is in question: the
+			// whole of it, each time.)
+			probe = !sc.soon && sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
 			if (probe === "parts") {
 				from = waitCard();
 			}
