@@ -7,6 +7,7 @@ import {
 	inKitWear,
 	inStaffWear,
 	TEE_HEM,
+	TEE_WEAR,
 	MESH_KINDS,
 	MESH_LIGHTS,
 	MESH_SS,
@@ -1106,12 +1107,15 @@ export const meshDraw = (
 		wear,
 		outfit,
 	});
-	// His points, as numbers; how near and far he is, and his box.
+	// His points, as numbers; how near and far he is, and his box. (As many
+	// as meshPoints made: in uniform without a T-shirt, none of its.)
 	const n = inStaffWear(outfit)
 		? me.n
-		: inKitWear(outfit)
+		: outfit === TEE_WEAR
 			? me.staffFrom
-			: me.nBare;
+			: inKitWear(outfit)
+				? me.teeFrom
+				: me.nBare;
 	if (up.length < ROW * m.rows * 4) {
 		up = new Float32Array(ROW * m.rows * 4);
 	}

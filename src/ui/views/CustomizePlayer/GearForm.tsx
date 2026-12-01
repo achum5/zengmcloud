@@ -870,6 +870,44 @@ export const GearForm = ({
 					"Finger tape",
 					HANDS,
 				)}
+				<Row id="customize-player-gear-tee" label="Undershirt">
+					<select
+						id="customize-player-gear-tee"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={
+							picks.tee === null
+								? "none"
+								: picks.tee === undefined
+									? "auto"
+									: "worn"
+						}
+						onChange={(event) => {
+							const to = event.target.value;
+							set(
+								"tee",
+								to === "auto" ? "auto" : to === "none" ? null : "white",
+							);
+						}}
+					>
+						<option value="auto">Auto</option>
+						<option value="none">None</option>
+						<option value="worn">Worn</option>
+					</select>
+					{picks.tee ? (
+						<>
+							<ColorPick
+								value={picks.tee}
+								colors={colors}
+								label="Undershirt color"
+								onChange={(c) => {
+									set("tee", c ?? "white");
+								}}
+							/>
+							<NotWorn worn={gearWorn("tee", season)} season={season} />
+						</>
+					) : null}
+				</Row>
 				<Row id="customize-player-gear-shorts" label="Shorts">
 					<select
 						id="customize-player-gear-shorts"
