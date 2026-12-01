@@ -147,6 +147,7 @@ const EditTeamGear = ({
 	name,
 	colors: teamColors,
 	jersey,
+	jerseySkins,
 	gear: saved,
 	players,
 	season,
@@ -234,6 +235,7 @@ const EditTeamGear = ({
 							real={face?.realGear}
 							age={face?.age}
 							dress={{ colors, ...(jersey ? { jersey } : {}), gear }}
+							skins={jerseySkins}
 							side={side}
 							wordmark={side === "home" ? name : region}
 							jerseyNumber={face?.jerseyNumber ?? ""}

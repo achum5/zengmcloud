@@ -23,8 +23,9 @@ import { realGearFor } from "../../common/realGear.ts";
 import { realShoeFor } from "../../common/realShoes.ts";
 import {
 	cleanPlayerGear,
+	type GearSeason,
+	type GearTeam,
 	type PlayerGear,
-	type TeamGear,
 } from "../../common/playerGear.ts";
 
 const processInputs = (params: RouteParams<"customizePlayer">) => {
@@ -211,15 +212,7 @@ export default defineView({
 
 			// The team whose uniform he is shown in with his gear: his own, or
 			// the last he played for.
-			let gearTeam:
-				| {
-						colors: [string, string, string];
-						jersey?: string;
-						gear?: TeamGear;
-						region: string;
-						name: string;
-				  }
-				| undefined;
+			let gearTeam: GearTeam | undefined;
 			const gearTid =
 				p.tid >= 0 ? p.tid : p.stats.findLast((row) => row.tid >= 0)?.tid;
 			if (gearTid !== undefined) {
@@ -228,11 +221,60 @@ export default defineView({
 					gearTeam = {
 						colors: t.colors,
 						...(t.jersey ? { jersey: t.jersey } : {}),
+						...(t.jerseySkins ? { jerseySkins: t.jerseySkins } : {}),
 						...(t.gear ? { gear: t.gear } : {}),
 						region: t.region,
 						name: t.name,
 					};
 				}
+			}
+
+			// And in each season before this one he played: the team he ended
+			// it with, dressed as the 3D game dresses it in a game of that
+			// season (see liveGame.ts) - its colors, name and jersey then, its
+			// uniforms' pictures as Team Info had them (realLooks), no Team
+			// Gear - his number then, and what the real man wore.
+			// (Each season of his looks - see playerAppearance.ts - on no team
+			// that season, in his team's today.)
+			const gearSeasons: Record<number, GearSeason> = {};
+			const looksSeasons = new Set(
+				p.ratings
+					.map((row) => row.season)
+					.filter((season) => season < g.get("season")),
+			);
+			for (const season of looksSeasons) {
+				const row = p.stats.findLast(
+					(r) => !r.playoffs && r.tid >= 0 && r.season === season,
+				);
+				const [ts, t] = row
+					? await Promise.all([
+							idb.merged.teamSeasons.getByTidSeason(row.tid, season),
+							idb.cache.teams.get(row.tid),
+						])
+					: [];
+				const then = ts ?? t;
+				const jersey = ts?.jersey ?? t?.jersey;
+				const jerseySkins = ts?.realLooks?.jerseySkins ?? t?.jerseySkins;
+				const realShoe = realShoeFor(p.realShoes, season);
+				const realGear = realGearFor(p.realGear, season);
+				gearSeasons[season] = {
+					...(then
+						? {
+								team: {
+									colors: then.colors,
+									...(jersey ? { jersey } : {}),
+									...(jerseySkins ? { jerseySkins } : {}),
+									region: then.region,
+									name: then.name,
+								},
+							}
+						: {}),
+					...(row?.jerseyNumber !== undefined
+						? { jerseyNumber: row.jerseyNumber }
+						: {}),
+					...(realShoe !== undefined ? { realShoe } : {}),
+					...(realGear ? { realGear } : {}),
+				};
 			}
 
 			// Whose gear his can be copied from: the players with picks of
@@ -274,6 +316,7 @@ export default defineView({
 				contractVariable: !isFlatContract(contractSeasons),
 				faceCount,
 				gearFrom: orderBy(gearFrom, "name"),
+				gearSeasons,
 				gearTeam,
 				hasCurrentContract,
 				// The real shoes Real Team Info has him in this season, and those

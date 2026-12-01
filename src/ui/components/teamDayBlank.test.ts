@@ -23,7 +23,10 @@ test("the picture goes in the blank beside the short lines, never over a line", 
 	];
 	const box = blankIn(room, ink)!;
 	assert.isDefined(box);
-	assert.closeTo(box.x + box.w, 500, 0.01);
+	// (By the short lines, not out at the far side.)
+	assert.isAtLeast(box.x, 290 + 12);
+	assert.isAtMost(box.x, 290 + 48);
+	assert.isAtMost(box.x + box.w, 500);
 	assert.closeTo(box.w / box.h, 4 / 3, 0.01);
 	assert.isAbove(box.w, 180);
 	for (const r of ink) {

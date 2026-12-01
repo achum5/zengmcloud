@@ -147,6 +147,63 @@ describe("a man sculpted on the graphics card", { timeout: 60_000 }, () => {
 		expect(d.tone).toBeLessThan(2.5);
 	});
 
+	// Each piece of gear a player can be given (see figure.ts Gear), in
+	// each of its lengths and styles, the way sculpt.ts paints it.
+	const GEAR: Look["gear"][] = [
+		{
+			sleeve: { arms: "R", color: "#111111", elbow: false, upper: true },
+			wrist: { arms: "L", color: "#cc2222", width: "long" },
+			elbow: { arms: "RL", color: "#222222" },
+			tape: { hands: "RL", fingers: 0b10101, color: "#ff66aa" },
+			tights: { legs: "R", color: "#eeeeee", length: "three" },
+			knee: { legs: "L", color: "#222222", style: "brace" },
+			calf: { legs: "R", color: "#111111" },
+			ankle: { legs: "L", color: "#f4f4f4" },
+			sock: "#ffffff",
+			sockTop: 0.2,
+			sockStripes: ["#cc2222", "#1d428a"],
+			shoe: "#cc2222",
+			sole: "#ffffff",
+		},
+		{
+			sleeve: { arms: "L", color: "#eeeeee", elbow: true },
+			wrist: { arms: "R", color: "#ffffff", width: "thin" },
+			tape: { hands: "R", fingers: 0b00011 },
+			tights: { legs: "RL", color: "#111111", length: "shorts" },
+			knee: { legs: "R", color: "#111111", style: "padded" },
+			calf: { legs: "L", color: "#eeeeee" },
+			sock: "#111111",
+			shoe: "#f4f4f4",
+			sole: "#22252c",
+		},
+		{
+			wrist: { arms: "RL", color: "#1d428a", width: "wide" },
+			tights: { legs: "L", color: "#1d428a", length: "knee" },
+			knee: { legs: "R", color: "#f4f4f4", style: "pad" },
+			ankle: { legs: "RL", color: "#111111" },
+			sock: "#ffffff",
+			shoe: "#111111",
+			sole: "#ffffff",
+		},
+	];
+
+	test("is the page's in every piece of gear, sculpted and as a man", async ({
+		skip,
+	}) => {
+		skip(!card, "no WebGL2 here");
+		for (const gear of GEAR) {
+			const d = apart({ ...base, gear }, POSES);
+			expect(d.shape).toBeLessThan(0.005);
+			expect(d.tone).toBeLessThan(2.5);
+		}
+		await loadMesh();
+		for (const gear of GEAR) {
+			const d = apart({ ...base, real: true, gear }, POSES);
+			expect(d.shape).toBeLessThan(0.002);
+			expect(d.tone).toBeLessThan(1);
+		}
+	});
+
 	test("is the page's in a uniform drawn from a picture", ({ skip }) => {
 		skip(!card, "no WebGL2 here");
 		const cv = document.createElement("canvas");

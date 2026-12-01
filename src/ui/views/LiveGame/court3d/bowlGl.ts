@@ -44,7 +44,7 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	fascia: "#15161a",
 	seat: "#24262c",
 	suiteWall: "#b89a74",
-	suiteFloor: "#4a3a2e",
+	suiteFloor: "#6a5847",
 	suiteCeil: "#d8d0c4",
 	mullion: "#1a1b1f",
 	floor: "#241e18",
@@ -55,6 +55,9 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	banner0: "#1f2a44",
 	banner1: "#1aa39a",
 	tunnelFloor: "#3a3b40",
+	suiteAccent: "#7a2b25",
+	counter: "#3b2a20",
+	counterTop: "#cfc8bb",
 };
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	suiteLight: [1, 0.72, 0.45, 9],
@@ -63,6 +66,7 @@ const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	concourse: [1, 0.8, 0.58, 0.06],
 	fixture: [1, 0.97, 0.92, 60],
 	portal: [1, 0.82, 0.62, 0.8],
+	tv: [0.35, 0.45, 0.6, 0.45],
 };
 // The glass: mostly see-through, a little of the room's light on it.
 const GLASS: Partial<Record<BowlMaterial, number>> = { glass: 0.12, rail: 0.2 };
