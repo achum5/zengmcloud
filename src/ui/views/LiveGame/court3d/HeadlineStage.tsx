@@ -186,12 +186,14 @@ const HeadlineStage = ({
 	const pid = made?.player.pid;
 	const colors = made?.team.colors;
 	const race = made?.player.race;
+	const likeness = made?.likeness;
 	const season = made?.season;
 	const staged = useMemo(() => {
 		if (pid === undefined) {
 			return undefined;
 		}
-		const night = stageDraftNight(pid, race);
+		// (His family made from him: see draftKin.ts.)
+		const night = stageDraftNight(pid, { ...likeness, race });
 		// (The room round him in the flesh - the same people at the same
 		// tables all night: see draftGuests.ts.)
 		return withGuests(night, {
@@ -199,7 +201,7 @@ const HeadlineStage = ({
 			focus: night.focus,
 			heedFrom: night.heedFrom,
 		});
-	}, [pid, race, season]);
+	}, [pid, race, likeness, season]);
 	// The room, painted again once the logo and the faces are in.
 	const room = staged?.room;
 	const venue = useMemo(() => {

@@ -1,6 +1,8 @@
 import { assert, describe, test } from "vitest";
+import { faceFor, type CrewMember } from "./crew.ts";
 import { CLOCK_LOOP, stageOnTheClock } from "./draftClock.ts";
 import { GUEST_PID, withGuests } from "./draftGuests.ts";
+import { shadeOf } from "./draftKin.ts";
 import {
 	SEAT_R,
 	TABLE_R,
@@ -17,8 +19,22 @@ const night = (pid: number) => {
 		heedFrom: s.heedFrom,
 	});
 };
-const guestsOf = (s: { cast?: { pid: number }[] }) =>
+const guestsOf = (s: { cast?: CrewMember[] }) =>
 	(s.cast ?? []).filter((m) => m.pid <= GUEST_PID);
+const rgb = (c: string) =>
+	[1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16)) as [
+		number,
+		number,
+		number,
+	];
+const apart = (a: string, b: string) => {
+	const [p, q] = [rgb(a), rgb(b)];
+	return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+};
+// (As far off his skin as anybody of his family is: two shades.)
+const akin = (a: string, b: string) =>
+	apart(a, b) <=
+	Math.max(apart(shadeOf(b, 2), b), apart(shadeOf(b, -2), b)) * 2 + 1;
 const atTable = (room: DraftRoom, x: number, y: number) =>
 	[
 		...room.families.map((f) => f.table),
@@ -106,6 +122,62 @@ describe("the room round him in the flesh", () => {
 		for (const c of a.castAt!(CLOCK_LOOP * 3 + 1234)) {
 			assert.isTrue(["tableSit", "chairSit"].includes(c.anim), c.anim);
 		}
+	});
+
+	test("families, each table of them: his own table's guest one of his; the same family at the same table whoever's night it is", () => {
+		const SKINS = ["#5c3937", "#f2d6cb", "#a67358", "#fedac7"];
+		const tables = new Map<string, string>();
+		let seen = 0;
+		for (let pid = 1; pid < 200; pid += 13) {
+			const skin = SKINS[pid % SKINS.length]!;
+			const face = {
+				...faceFor(`him|${pid}`, false),
+				body: { id: "body", color: skin, size: 1 },
+			};
+			const night = stageDraftNight(pid, { face, hgt: 80, weight: 220 });
+			const s = withGuests(night, {
+				seed: "2026",
+				focus: night.focus,
+				heedFrom: night.heedFrom,
+			});
+			const guests = guestsOf(s);
+			// His own table's guest: of his coloring, whatever it is.
+			assert.isTrue(akin(guests[0]!.face.body.color, skin), `pick ${pid}`);
+			// (And his mother's, his father's.)
+			for (const m of s.cast!.filter((c) => c.pid === -202 || c.pid === -203)) {
+				assert.isTrue(akin(m.face.body.color, skin), `kin of ${pid}`);
+			}
+			// Each of the tables round him: most of it one family.
+			const at = new Map(s.castAt!(0).map((c) => [c.pid, c]));
+			for (const n of s.room.near ?? []) {
+				const round = guests.filter((g) => {
+					const st = at.get(g.pid)!;
+					return Math.hypot(st.x - n.table.x, st.y - n.table.y) < SEAT_R + 0.1;
+				});
+				if (round.length < 4) {
+					continue;
+				}
+				const most = Math.max(
+					...round.map(
+						(a) =>
+							round.filter((b) => akin(a.face.body.color, b.face.body.color))
+								.length,
+					),
+				);
+				assert.isAtLeast(most, 3, `table ${n.table.x},${n.table.y}`);
+				// The same people there as on anybody else's night.
+				const key = `${n.table.x},${n.table.y}`;
+				const who = round
+					.map((g) => `${g.face.body.color}${g.face.hair.id}${g.hgt}`)
+					.join("|");
+				if (tables.has(key)) {
+					assert.strictEqual(who, tables.get(key));
+					seen++;
+				}
+				tables.set(key, who);
+			}
+		}
+		assert.isAbove(seen, 10);
 	});
 
 	test("worked out quickly", () => {

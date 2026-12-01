@@ -2,6 +2,13 @@ import type { Authored } from "./authored.ts";
 import { makeCamera, project } from "./camera.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { dress, faceFor, type CrewMember } from "./crew.ts";
+import {
+	isFemale,
+	kinBuild,
+	kinFace,
+	type Kid,
+	type Relation,
+} from "./draftKin.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import {
@@ -25,6 +32,11 @@ import { bodyOf, type AnimName } from "./poses.ts";
 // on it, talking among themselves, turning to the podium as the
 // commissioner comes to it and to him as his name is read; clapping it,
 // some of them up on their feet - his own table's up for him.
+//
+// Families, each table of them (see draftKin.ts): his own table's guest one
+// of his, looking it; and each of the others a young man of its own with
+// his mother and father, a brother or a sister, a grandmother, somebody who
+// is nobody's relation - each taking after him.
 
 export const GUEST_PID = -400;
 // Tables in the flesh, at most (five to a table) - the rest are painted.
@@ -87,8 +99,18 @@ export const closeTables = (
 
 // ---- who they are ---------------------------------------------------------
 
+// Who somebody at a table is: one of a family, taking after the young man
+// it is there for (the pick; or a table's own - himself sat at it); or
+// nobody's relation.
+type Who =
+	| { as: "friend" }
+	| { as: "him"; kid: Kid }
+	| { as: Relation; kid: Kid | undefined; family: string; n: number };
 type Guest = {
 	pid: number;
+	// Which of the room's people: the same one in the same chair all night.
+	key: string;
+	who: Who;
 	seat: Pt & { yaw: number };
 	// At his family's table: up on their feet for him.
 	his: boolean;
@@ -134,9 +156,52 @@ const GOWNS = [
 const pickOf = <T>(rng: () => number, a: readonly T[]): T =>
 	a[Math.floor(rng() * a.length)]!;
 
-const guestOf = (pid: number, seed: string): CrewMember => {
-	const rng = makeCourtRng(`draft|guest|${seed}|${pid}`);
-	const female = rng() < 0.42;
+// A table's own family (five chairs): who is round it.
+const FAMILIES: Who["as"][][] = [
+	["him", "mom", "dad", "brother", "friend"],
+	["him", "mom", "dad", "sister", "grandma"],
+	["him", "mom", "uncle", "sister", "friend"],
+	["him", "mom", "dad", "aunt", "brother"],
+	["him", "dad", "grandpa", "sister", "friend"],
+	["him", "mom", "dad", "friend", "friend"],
+	["him", "mom", "grandma", "brother", "aunt"],
+];
+// Who else is at the pick's own table with his mother and father.
+const HIS_GUESTS: Relation[] = [
+	"sister",
+	"brother",
+	"aunt",
+	"uncle",
+	"grandma",
+	"sister",
+	"grandpa",
+];
+// The young man a table is there for: a face of his own, a player's size.
+const tableKid = (key: string): Kid => {
+	const rng = makeCourtRng(`draft|table|${key}`);
+	const hgt = Math.round(740 + rng() * 100) / 10;
+	return {
+		face: faceFor(`draft|table|${key}`, false),
+		hgt,
+		weight: Math.round((0.0325 + rng() * 0.0055) * hgt * hgt),
+	};
+};
+
+const guestOf = ({ pid, key, who }: Guest): CrewMember => {
+	const rng = makeCourtRng(`draft|guest|${key}`);
+	const kin = who.as === "friend" || who.as === "him" ? undefined : who;
+	const female = kin ? isFemale(kin.as) : who.as === "friend" && rng() < 0.42;
+	const face = kin
+		? kinFace(kin.kid, kin.as, kin.family, kin.n)
+		: ((who.as === "him" ? who.kid.face : undefined) ??
+			faceFor(`draft|guest|${key}`, female));
+	const build = kin
+		? kinBuild(kin.kid, kin.as, rng)
+		: who.as === "him" && who.kid.hgt && who.kid.weight
+			? { hgt: who.kid.hgt, weight: who.kid.weight }
+			: female
+				? { hgt: 62 + rng() * 7, weight: 118 + rng() * 50 }
+				: { hgt: 68 + rng() * 9, weight: 160 + rng() * 80 };
 	if (female) {
 		const gown = pickOf(rng, GOWNS);
 		const whole = rng() < 0.55;
@@ -145,9 +210,8 @@ const guestOf = (pid: number, seed: string): CrewMember => {
 			role: "staff",
 			team: 1,
 			extra: true,
-			hgt: 62 + rng() * 7,
-			weight: 118 + rng() * 50,
-			face: faceFor(`draft|guest|${seed}|${pid}`, true),
+			...build,
+			face,
 			dress: dress(gown, whole ? gown : "#16161a", {
 				sleeves: rng() < 0.5 ? "short" : "long",
 				trousers: true,
@@ -162,9 +226,8 @@ const guestOf = (pid: number, seed: string): CrewMember => {
 		role: "staff",
 		team: 1,
 		extra: true,
-		hgt: 68 + rng() * 9,
-		weight: 160 + rng() * 80,
-		face: faceFor(`draft|guest|${seed}|${pid}`, false),
+		...build,
+		face,
 		dress: dress(suit, suit, {
 			sleeves: "long",
 			shirt,
@@ -345,21 +408,44 @@ export const withGuests = <S extends Staged>(
 		span,
 		s.room.families.map((f) => f.table),
 	);
-	const rng = makeCourtRng(`draft|guests|${o.seed}`);
 	const guests: Guest[] = [];
-	const add = (seat: Pt & { yaw: number }, his: boolean) => {
+	const add = (
+		seat: Pt & { yaw: number },
+		his: boolean,
+		key: string,
+		who: Who,
+		rng: () => number,
+	) => {
 		guests.push({
 			pid: GUEST_PID - guests.length,
+			key,
+			who,
 			seat,
 			his,
 			rise: rng(),
 			glance: rng(),
 		});
 	};
-	// His own table's guests first (the first faces drawn - see Court3D).
+	// His own table's guests first (the first faces drawn - see Court3D):
+	// more of his family.
 	const families: FamilyTable[] = s.room.families.map((f) => {
-		for (const a of f.guests) {
-			add(seatAt(f.table, a), true);
+		const family = String(f.pid ?? `${f.table.x},${f.table.y}`);
+		const rng = makeCourtRng(`draft|guests|${o.seed}|his|${family}`);
+		const from = Math.floor(rng() * HIS_GUESTS.length);
+		for (const [i, a] of f.guests.entries()) {
+			add(
+				seatAt(f.table, a),
+				true,
+				`${o.seed}|his|${family}|${i}`,
+				{
+					as: HIS_GUESTS[(from + i) % HIS_GUESTS.length]!,
+					kid: f.kid,
+					family,
+					// (Not his mother, father or brother over again: see kinOf.)
+					n: i + 1,
+				},
+				rng,
+			);
 		}
 		return {
 			...f,
@@ -369,15 +455,38 @@ export const withGuests = <S extends Staged>(
 	});
 	const standing = new Set<number>();
 	for (const [i, table] of near.entries()) {
-		for (const a of SEATS) {
+		// A family of its own, the same one at the same table all night: who,
+		// in which chairs.
+		const at = `${o.seed}|${table.x}|${table.y}`;
+		const rng = makeCourtRng(`draft|guests|${at}`);
+		const kid = tableKid(at);
+		const round = [...pickOf(rng, FAMILIES)];
+		for (let k = round.length - 1; k > 0; k--) {
+			const j = Math.floor(rng() * (k + 1));
+			[round[k], round[j]] = [round[j]!, round[k]!];
+		}
+		for (const [k, a] of SEATS.entries()) {
 			// (Now and then an empty chair - somebody off talking to
 			// somebody.)
 			if (rng() < 0.1) {
 				continue;
 			}
-			add(seatAt(table, a), false);
-			// (A few at the tables nearest his up on their feet for him.)
-			if (i < 3 && rng() < 0.22) {
+			const as = round[k] ?? "friend";
+			add(
+				seatAt(table, a),
+				false,
+				`${at}|${k}`,
+				as === "friend"
+					? { as }
+					: as === "him"
+						? { as, kid }
+						: { as, kid, family: at, n: k },
+				rng,
+			);
+			// (A few at the tables nearest his up on their feet for him - the
+			// same draws at a table further off, so who is at it is the same.)
+			const up = rng() < 0.22;
+			if (i < 3 && up) {
 				standing.add(guests.at(-1)!.pid);
 			}
 		}
@@ -389,7 +498,7 @@ export const withGuests = <S extends Staged>(
 		g,
 		beats: beatsOf(g, claps, upFrom, o.focus, standing.has(g.pid)),
 	}));
-	const cast = guests.map((g) => guestOf(g.pid, o.seed));
+	const cast = guests.map(guestOf);
 	const heedFrom = o.heedFrom ?? Infinity;
 	const castAt = (t: number): PlayerState[] => {
 		const focus = o.focus && t >= heedFrom ? o.focus(t) : undefined;

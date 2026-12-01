@@ -199,6 +199,8 @@ export const headlineScene = async (spec: HeadlineSceneSpec) => {
 			// (His family at his table looking like his family.)
 			race: p.face ? inferRaceFromFace(p.face) : undefined,
 		},
+		// (Each of them made from him: see court3d/draftKin.ts.)
+		likeness: { face: p.face, hgt: p.hgt, weight: p.weight },
 		draftNight: await draftNight(p, season),
 	};
 };
@@ -252,6 +254,7 @@ export const draftClock = async () => {
 					college: q.college || undefined,
 					rank: board.get(q.pid),
 					race: q.face ? inferRaceFromFace(q.face) : undefined,
+					likeness: { face: q.face, hgt: q.hgt, weight: q.weight },
 				};
 			}),
 	};
