@@ -1111,6 +1111,11 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"shootStand",
 	"crossed",
 	"mic",
+	// (Sat in a seat on the team's plane - see teamDay/planeScene.ts.)
+	"planeRest",
+	"planeSleep",
+	"planePhone",
+	"planeCards",
 ]);
 // Sat down - on the bench, in a chair at a table: not seen in the floor.
 const SAT_ANIMS: ReadonlySet<string> = new Set([

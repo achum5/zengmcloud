@@ -163,8 +163,15 @@ export const teamDayOf = (input: TeamDayInput): TeamDay => {
 		if (!input.dated && !home && cityOf(next.homeTid) !== here) {
 			return about(next, "plane");
 		}
+		// The day of a game, home or away: at shootaround that morning or in
+		// the locker room before it - one game the one, the next the other
+		// (both are seen over a season); never shootaround the second night
+		// of a back-to-back.
 		const b2b = input.dated && last !== undefined && last.at === today - 1;
-		const day = about(next, home && !b2b ? "shootaround" : "lockerRoom");
+		const day = about(
+			next,
+			!b2b && next.gid % 2 === 0 ? "shootaround" : "lockerRoom",
+		);
 		if (b2b) {
 			day.b2b = true;
 		}

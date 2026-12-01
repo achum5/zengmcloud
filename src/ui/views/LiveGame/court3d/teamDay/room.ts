@@ -2,88 +2,78 @@ import { bowlMatrix, TONE_URL } from "../bowlData.ts";
 import type { Camera } from "../camera.ts";
 import { buffer, compile, rgb, type Prog } from "../gpu/gl.ts";
 
-// A ROOM OF ITS OWN, BUILT IN BLENDER (see tools/team-day/plane.py): the
-// team plane's cabin, a locker room - drawn on the graphics card in place
-// of the arena's bowl (see scene.ts Venue.room), the men in it after, in
-// front of it or behind its seats as they are. Its light was baked by
-// Cycles into a picture of the light alone (no colors: its seats and its
-// cove glow take the team's when it is drawn): its own lights in the left
-// half, the cove's in the right, white.
+// A ROOM OF ITS OWN, BUILT IN BLENDER (see tools/team-day/roomkit.py and
+// each room's script - plane.py, locker.py ...): the team plane's cabin, a
+// locker room - drawn on the graphics card in place of the arena's bowl
+// (see scene.ts Venue.room), the men in it after, in front of it or behind
+// its seats as they are. Its light was baked by Cycles into a picture of
+// the light alone (no colors: its seats and its cove glow take the team's
+// when it is drawn): its own lights in the left half, the cove's in the
+// right, white.
 //
-// The file, little-endian:
-//   header: "ROOM", version, points, indices, seats (u32 each); feet a unit
-//     of position, the brightest light, the brightest of the cove's (f32
-//     each); bytes an index, the lightmap's size, anchors (u32 each)
-//   anchors (f32 each: what they are is the room's own - see ROOMS)
-//   points: x, y, z (i16 each, in units) and a pad; u, v (u16 each: the
-//     logo's, the stitching's); its place in the lightmap (u16 each); its
-//     material (u8: ROOM_MATERIALS) and three pads
+// The file (gzipped), little-endian:
+//   header: "ROOM", version (2), points, indices, spots (u32 each); feet a
+//     unit of position, the brightest light, the brightest of the cove's
+//     (f32 each); bytes an index, the lightmap's size, anchors, materials,
+//     slots, the atlas's width and height (u32 each)
+//   anchors (f32 each: what they are is the room's own)
+//   materials: their names, each ended by a 0, padded to 4
+//   points: x, y, z (i16 each, in units), its material (u8) and its group
+//     (u8: none, 0 - see RoomLook's hide); u, v (u16 each: the logo's or
+//     the picture's); its place in the lightmap (u16 each)
 //   indices: triangles, padded to 4
-//   seats: x, y, z of the pan (i16 each, in units), the way it faces (i16:
-//     -32767..32767 for -pi..pi); what is in it (u8: SEAT_KINDS), pads
+//   spots: x, y, z (i16 each, in units), the way it faces (i16:
+//     -32767..32767 for -pi..pi); then what each is (u8: the room's own
+//     kinds) and pads
+//   slots: kind (u8: PIC_KINDS), index (u8), a pad (u16); x, y, w, h (u16
+//     each, px of the atlas)
 
-// The materials, by number (as plane.py's MATS has them).
-export const ROOM_MATERIALS = [
-	"carpet",
-	"wall",
-	"bin",
-	"seam",
-	"psu",
-	"ceiling",
-	"cove",
-	"downlight",
-	"window",
-	"reveal",
-	"shade",
-	"seat",
-	"seatDark",
-	"stitch",
-	"logo",
-	"console",
-	"tableTop",
-	"metal",
-	"pillow",
-	"partition",
-	"wood",
-	"exitSign",
-	"galley",
-	"galleyLight",
-	"black",
-	"bag",
-	"cards",
-	"domino",
-	"readingLight",
-	"strap",
-	"pathLight",
-	"screen",
-] as const;
-export type RoomMaterial = (typeof ROOM_MATERIALS)[number];
-export const SEAT_KINDS = ["row", "club", "pillow", "bag"] as const;
-export type SeatKind = (typeof SEAT_KINDS)[number];
-
-export type RoomSeat = {
+// A place in it for someone (a seat, a stall): where, the way it faces
+// (radians: 0 along x), and what it is (the room's script's kinds, by
+// number).
+export type RoomSpot = {
 	x: number;
 	y: number;
-	// The top of its pan.
 	z: number;
-	// The way it faces (radians: 0 along x).
 	angle: number;
-	kind: SeatKind;
+	kind: number;
+};
+
+// THE PICTURES IN IT, painted by its scene: each a slot of the room's atlas.
+export const PIC_KINDS = [
+	"nameplate",
+	"jersey",
+	"board",
+	"banner",
+	"screen",
+	"plate",
+] as const;
+export type PicKind = (typeof PIC_KINDS)[number];
+export type PicSlot = {
+	kind: PicKind;
+	index: number;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
 };
 
 export type Room = {
 	points: number;
 	unit: number;
+	// x, y, z and the material's number in the low byte of the fourth.
 	pos: Int16Array;
 	uv: Uint16Array;
 	lm: Uint16Array;
-	mat: Uint8Array;
 	index: Uint16Array | Uint32Array;
 	baseMax: number;
 	coveMax: number;
 	lmSize: number;
 	anchors: number[];
-	seats: RoomSeat[];
+	materials: string[];
+	spots: RoomSpot[];
+	slots: PicSlot[];
+	atlas: [number, number];
 };
 
 export const parseRoom = (buf: ArrayBuffer): Room => {
@@ -94,24 +84,43 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 		dv.getUint8(2),
 		dv.getUint8(3),
 	);
-	if (magic !== "ROOM" || dv.getUint32(4, true) !== 1) {
+	if (magic !== "ROOM" || dv.getUint32(4, true) !== 2) {
 		throw new Error("not a room");
 	}
-	const points = dv.getUint32(8, true);
-	const nIdx = dv.getUint32(12, true);
-	const nSeats = dv.getUint32(16, true);
+	const u32 = (i: number) => dv.getUint32(8 + i * 4, true);
+	const points = u32(0);
+	const nIdx = u32(1);
+	const nSpots = u32(2);
 	const unit = dv.getFloat32(20, true);
 	const baseMax = dv.getFloat32(24, true);
 	const coveMax = dv.getFloat32(28, true);
 	const indexBytes = dv.getUint32(32, true);
 	const lmSize = dv.getUint32(36, true);
 	const nAnchors = dv.getUint32(40, true);
-	let at = 44;
+	const nMats = dv.getUint32(44, true);
+	const nSlots = dv.getUint32(48, true);
+	const atlas: [number, number] = [
+		dv.getUint32(52, true),
+		dv.getUint32(56, true),
+	];
+	let at = 60;
 	const anchors: number[] = [];
 	for (let i = 0; i < nAnchors; i++) {
 		anchors.push(dv.getFloat32(at + i * 4, true));
 	}
 	at += nAnchors * 4;
+	const materials: string[] = [];
+	let name = "";
+	while (materials.length < nMats) {
+		const ch = dv.getUint8(at++);
+		if (ch === 0) {
+			materials.push(name);
+			name = "";
+		} else {
+			name += String.fromCharCode(ch);
+		}
+	}
+	at = Math.ceil(at / 4) * 4;
 	// (Copied out, so each starts where its kind must.)
 	const pos = new Int16Array(buf.slice(at, at + points * 8));
 	at += points * 8;
@@ -119,22 +128,33 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 	at += points * 4;
 	const lm = new Uint16Array(buf.slice(at, at + points * 4));
 	at += points * 4;
-	const mat = new Uint8Array(buf.slice(at, at + points * 4));
-	at += points * 4;
 	const index =
 		indexBytes === 4
 			? new Uint32Array(buf.slice(at, at + nIdx * 4))
 			: new Uint16Array(buf.slice(at, at + nIdx * 2));
 	at += Math.ceil((nIdx * indexBytes) / 4) * 4;
-	const seats: RoomSeat[] = [];
-	for (let i = 0; i < nSeats; i++) {
+	const spots: RoomSpot[] = [];
+	for (let i = 0; i < nSpots; i++) {
 		const o = at + i * 8;
-		seats.push({
+		spots.push({
 			x: dv.getInt16(o, true) * unit,
 			y: dv.getInt16(o + 2, true) * unit,
 			z: dv.getInt16(o + 4, true) * unit,
 			angle: (dv.getInt16(o + 6, true) / 32767) * Math.PI,
-			kind: SEAT_KINDS[dv.getUint8(at + nSeats * 8 + i * 4)] ?? "row",
+			kind: dv.getUint8(at + nSpots * 8 + i * 4),
+		});
+	}
+	at += nSpots * 12;
+	const slots: PicSlot[] = [];
+	for (let i = 0; i < nSlots; i++) {
+		const o = at + i * 12;
+		slots.push({
+			kind: PIC_KINDS[dv.getUint8(o)] ?? "plate",
+			index: dv.getUint8(o + 1),
+			x: dv.getUint16(o + 4, true),
+			y: dv.getUint16(o + 6, true),
+			w: dv.getUint16(o + 8, true),
+			h: dv.getUint16(o + 10, true),
 		});
 	}
 	return {
@@ -143,20 +163,36 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 		pos,
 		uv,
 		lm,
-		mat,
 		index,
 		baseMax,
 		coveMax,
 		lmSize,
 		anchors,
-		seats,
+		materials,
+		spots,
+		slots,
+		atlas,
 	};
 };
 
-// A room and its light, fetched once a visit (bump the v when its script's
-// export is run again: the browser keeps the old one otherwise).
+// A room and its light, fetched once a visit (bump the v when a room's
+// script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: HTMLImageElement };
-const ROOM_V = 1;
+const ROOM_V = 2;
+const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
+	if (!r.ok) {
+		throw new Error(`room: ${r.status}`);
+	}
+	const buf = await r.arrayBuffer();
+	const b = new Uint8Array(buf, 0, 2);
+	// (Gzipped, unless the server took that off on the way.)
+	if (b[0] !== 0x1f || b[1] !== 0x8b) {
+		return buf;
+	}
+	return new Response(
+		new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip")),
+	).arrayBuffer();
+};
 const loading = new Map<string, Promise<RoomData | undefined>>();
 export const loadRoom = (name: string): Promise<RoomData | undefined> => {
 	let p = loading.get(name);
@@ -164,14 +200,12 @@ export const loadRoom = (name: string): Promise<RoomData | undefined> => {
 		p = (async () => {
 			try {
 				const [buf, light] = await Promise.all([
-					fetch(`/img/team-day/${name}.bin?v=${ROOM_V}`).then((r) =>
-						r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
-					),
+					fetch(`/img/team-day/${name}.bin?v=${ROOM_V}`).then(gunzipped),
 					new Promise<HTMLImageElement>((resolve, reject) => {
 						const img = new Image();
 						img.onload = () => resolve(img);
 						img.onerror = reject;
-						img.src = `/img/team-day/${name}-light.png?v=${ROOM_V}`;
+						img.src = `/img/team-day/${name}-light.webp?v=${ROOM_V}`;
 					}),
 				]);
 				return { room: parseRoom(buf), light };
@@ -185,71 +219,75 @@ export const loadRoom = (name: string): Promise<RoomData | undefined> => {
 	return p;
 };
 
+// WHAT A ROOM IS MADE OF, by its materials' names (its scene's - see
+// planeScene.ts PLANE_STYLE): each one's own color, and what gives off
+// light of its own (color, and how bright); what shows the team's logo
+// (over its own color, round it), a carpet's fleck, the cove's strip
+// itself, a picture of the atlas (a nameplate, a hung jersey), a screen
+// (a picture lit from behind).
+export type RoomStyle = {
+	albedo: Record<string, string>;
+	emit?: Record<string, readonly [string, number]>;
+	logo?: readonly string[];
+	fleck?: readonly string[];
+	strip?: readonly string[];
+	pic?: readonly string[];
+	screen?: readonly string[];
+	// (In stops, the whole room.)
+	exposure?: number;
+};
+const ROLE_LOGO = 1;
+const ROLE_FLECK = 2;
+const ROLE_STRIP = 3;
+const ROLE_PIC = 4;
+const ROLE_SCREEN = 5;
+
 // HOW IT LOOKS FOR A TEAM: each material's color ("#rrggbb") where it isn't
-// the room's own, the glow of its cove, its logo (on the headrests, the
-// bags - transparent round it).
+// the room's own, the glow of its cove, its logo (transparent round it), its
+// pictures (the atlas, painted - a new canvas when they change).
 export type RoomLook = {
-	colors: Partial<Record<RoomMaterial, string>>;
+	colors: Record<string, string>;
 	cove: string;
 	logo?: HTMLCanvasElement;
+	pic?: HTMLCanvasElement;
+	// Its groups left out (things the room was built with that are not
+	// there today - an empty stall's jersey): bit g - 1 for group g.
+	hide?: number;
 };
 
-// The room's own colors, and what gives off light of its own (color, and
-// how bright).
-const ALBEDO: Record<RoomMaterial, string> = {
-	carpet: "#1c2230",
-	wall: "#d9d6cf",
-	bin: "#e3e0d9",
-	seam: "#8f8c86",
-	psu: "#c9c6bf",
-	ceiling: "#ecebe6",
-	cove: "#ffffff",
-	downlight: "#ffffff",
-	window: "#05070c",
-	reveal: "#cfccc5",
-	shade: "#e8e5de",
-	seat: "#1d2a3a",
-	seatDark: "#141b26",
-	stitch: "#c4ced4",
-	logo: "#c4ced4",
-	console: "#d7d4cd",
-	tableTop: "#202a36",
-	metal: "#9a9da2",
-	pillow: "#f2f1ee",
-	partition: "#232831",
-	wood: "#a8763f",
-	exitSign: "#000000",
-	galley: "#77746e",
-	galleyLight: "#ffffff",
-	black: "#0b0c0e",
-	bag: "#1d2a3a",
-	cards: "#f4f2ec",
-	domino: "#111214",
-	readingLight: "#ffffff",
-	strap: "#b3262b",
-	pathLight: "#ffffff",
-	screen: "#0a0d12",
-};
-const EMIT: Partial<Record<RoomMaterial, [string, number]>> = {
-	downlight: ["#ffd9a8", 3.5],
-	exitSign: ["#ff3b2f", 2.2],
-	galleyLight: ["#fff1dc", 3],
-	readingLight: ["#fff4e0", 5],
-	pathLight: ["#ffcf8a", 1.6],
-	// (A little of the night on the glass.)
-	window: ["#1a2233", 0.06],
-};
+// A carpet's fleck: this many to a foot, and its pile's coarser grain.
+const FLECK_FINE = 14;
+const FLECK_MID = 3.7;
 // The cove's strip itself, lit: this much brighter than the light it casts.
 const COVE_GLOW = 3.2;
-const EXPOSURE = 2 ** 0.35;
+// A screen's picture, this bright.
+const SCREEN_GLOW = 1.4;
 
 const linear = (hex: string): [number, number, number] =>
 	rgb(hex, "#000000").map((v) =>
 		v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
 	) as [number, number, number];
 
-const N = ROOM_MATERIALS.length;
-const id = (m: RoomMaterial) => ROOM_MATERIALS.indexOf(m);
+// A colored cove gives off less light than the white one it was baked
+// with, the deeper its color the less (a red one a fraction of a light
+// blue's): made up most of the way to this, never more than COVE_UP times -
+// and what it casts a little less deep than the strip itself (it mixes
+// with the room's own light on the way), so a red cove's room is not all
+// red.
+const COVE_LUM = 0.32;
+const COVE_UP = 2.5;
+const COVE_GRAY = 0.3;
+export const coveLight = (hex: string): [number, number, number] => {
+	const c = linear(hex);
+	const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+	const k =
+		lum <= 0 ? 1 : Math.min(COVE_UP, Math.max(1, (COVE_LUM / lum) ** 0.75));
+	return c.map((v) => (v + (lum - v) * COVE_GRAY) * k) as [
+		number,
+		number,
+		number,
+	];
+};
 
 // The table of colors (AgX, as the bowl's - see bowl.py export_tone): 33 a
 // side, each color in stops from 2^LO to 2^HI.
@@ -261,9 +299,10 @@ const VERT = `#version 300 es
 in vec3 aPos;
 in vec2 aUv;
 in vec2 aLm;
-in float aMat;
+in vec2 aMat;
 uniform mat4 uM;
 uniform float uUnit;
+uniform highp uint uHide;
 out vec2 vUv;
 out vec2 vLm;
 out vec3 vW;
@@ -274,9 +313,14 @@ void main() {
 	vUv = aUv;
 	vLm = aLm;
 	vW = w;
-	vMat = int(aMat + 0.5);
+	vMat = int(aMat.x + 0.5);
+	// (A point's group, if it is in one: left out, nowhere in the picture.)
+	int g = int(aMat.y + 0.5);
+	if (g > 0 && ((uHide >> uint(g - 1)) & 1u) == 1u) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+	}
 }`;
-const FRAG = `#version 300 es
+const fragOf = (n: number, exposure: number) => `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec2 vLm;
@@ -284,40 +328,71 @@ in vec3 vW;
 flat in int vMat;
 uniform sampler2D uLight;
 uniform sampler2D uLogo;
+uniform sampler2D uPic;
 uniform highp sampler3D uTone;
-uniform vec3 uAlbedo[${N}];
-uniform vec3 uEmit[${N}];
+// Each material: its color and what it is (ROLE_*), the light it gives off.
+uniform vec4 uMat[${n}];
+uniform vec3 uEmit[${n}];
 uniform float uBaseMax;
 uniform float uCoveMax;
 uniform vec3 uCove;
+uniform vec3 uStrip;
 uniform float uHalf;
 out vec4 o;
 vec3 tone(vec3 c) {
-	vec3 t = clamp((log2(max(c * ${EXPOSURE.toFixed(6)}, vec3(1e-9))) - (${TONE_LO.toFixed(5)})) / ${(TONE_HI - TONE_LO).toFixed(5)}, 0.0, 1.0);
+	vec3 t = clamp((log2(max(c * ${(2 ** exposure).toFixed(6)}, vec3(1e-9))) - (${TONE_LO.toFixed(5)})) / ${(TONE_HI - TONE_LO).toFixed(5)}, 0.0, 1.0);
 	return texture(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}).rgb;
+}
+vec3 lin(vec3 c) {
+	return pow(c, vec3(2.2));
 }
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+// (Smooth from one cell of it to the next: no squares.)
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+		f.y
+	);
 }
 void main() {
 	float x = clamp(vLm.x, uHalf, 1.0 - uHalf) * 0.5;
 	vec3 b = texture(uLight, vec2(x, vLm.y)).rgb;
 	float cv = texture(uLight, vec2(0.5 + x, vLm.y)).r;
 	vec3 light = b * b * uBaseMax + cv * cv * uCoveMax * uCove;
-	vec3 alb = uAlbedo[vMat];
-	if (vMat == ${id("logo")}) {
+	vec4 m = uMat[vMat];
+	vec3 alb = m.rgb;
+	int role = int(m.a + 0.5);
+	vec3 glow = uEmit[vMat];
+	if (role == ${ROLE_LOGO}) {
 		vec4 l = texture(uLogo, vUv);
-		alb = mix(uAlbedo[${id("seat")}], l.rgb, l.a);
-	} else if (vMat == ${id("carpet")}) {
-		// Its fleck, and its pile's slow unevenness.
-		vec2 p = vW.xy * 9.0;
-		float f = hash(floor(p));
-		float big = hash(floor(vW.xy * 0.7));
-		alb *= 0.8 + 0.45 * step(0.82, f) + 0.12 * big;
+		alb = mix(alb, lin(l.rgb), l.a);
+	} else if (role == ${ROLE_FLECK}) {
+		// Its fleck, its pile and its slow unevenness - the fine of it
+		// let go where it is too far off to see (it would only crawl).
+		vec2 q = vW.xy;
+		float px = max(fwidth(q.x), fwidth(q.y));
+		float fine = smoothstep(0.4, 0.85, noise(q * ${FLECK_FINE.toFixed(1)}));
+		float mid = noise(q * ${FLECK_MID.toFixed(1)} + 11.3);
+		float big = noise(q * 0.45 + 3.1);
+		float kf = clamp(1.4 - px * ${FLECK_FINE.toFixed(1)}, 0.0, 1.0);
+		float km = clamp(1.4 - px * ${FLECK_MID.toFixed(1)}, 0.0, 1.0);
+		alb *= 0.8 + 0.3 * mix(0.36, fine, kf) + 0.1 * mix(0.5, mid, km) + 0.12 * big;
+	} else if (role == ${ROLE_PIC}) {
+		vec4 l = texture(uPic, vUv);
+		alb = mix(alb, lin(l.rgb), l.a);
+	} else if (role == ${ROLE_SCREEN}) {
+		vec4 l = texture(uPic, vUv);
+		glow += lin(l.rgb) * l.a * ${SCREEN_GLOW.toFixed(2)};
 	}
-	vec3 c = alb * light + uEmit[vMat];
-	if (vMat == ${id("cove")}) {
-		c = uCove * ${COVE_GLOW.toFixed(2)};
+	vec3 c = alb * light + glow;
+	if (role == ${ROLE_STRIP}) {
+		c = uStrip * ${COVE_GLOW.toFixed(2)};
 	}
 	o = vec4(tone(c), 1.0);
 }`;
@@ -325,15 +400,19 @@ void main() {
 type Card = {
 	prog: Prog;
 	vao: WebGLVertexArrayObject;
+	bufs: WebGLBuffer[];
 	room: Room;
+	style: RoomStyle;
 	light: WebGLTexture;
 	logo: WebGLTexture;
 	logoOf?: HTMLCanvasElement;
-	tone?: WebGLTexture;
+	pic: WebGLTexture;
+	picOf?: HTMLCanvasElement;
 	lost: boolean;
 };
 
 const cards = new WeakMap<WebGL2RenderingContext, Card | null>();
+const tones = new WeakMap<WebGL2RenderingContext, WebGLTexture>();
 let toneImg: HTMLImageElement | undefined;
 
 const tex2d = (gl: WebGL2RenderingContext) => {
@@ -357,38 +436,61 @@ const tex2d = (gl: WebGL2RenderingContext) => {
 	return t;
 };
 
+const roleOf = (style: RoomStyle, name: string) =>
+	style.logo?.includes(name)
+		? ROLE_LOGO
+		: style.fleck?.includes(name)
+			? ROLE_FLECK
+			: style.strip?.includes(name)
+				? ROLE_STRIP
+				: style.pic?.includes(name)
+					? ROLE_PIC
+					: style.screen?.includes(name)
+						? ROLE_SCREEN
+						: 0;
+
 const start = (
 	gl: WebGL2RenderingContext,
 	data: RoomData,
+	style: RoomStyle,
 ): Card | undefined => {
-	const prog = compile(gl, VERT, FRAG);
+	const { room } = data;
+	const prog = compile(
+		gl,
+		VERT,
+		fragOf(Math.max(1, room.materials.length), style.exposure ?? 0.35),
+	);
 	if (!prog) {
 		return undefined;
 	}
-	const { room } = data;
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
+	const bufs: WebGLBuffer[] = [];
 	const at = (
 		name: string,
-		arr: ArrayBufferView,
+		b: WebGLBuffer,
 		size: number,
 		type: number,
 		normalized: boolean,
 		stride: number,
+		offset: number,
 	) => {
 		const loc = gl.getAttribLocation(prog.p, name);
-		const b = buffer(gl, arr);
 		if (loc >= 0) {
 			gl.bindBuffer(gl.ARRAY_BUFFER, b);
 			gl.enableVertexAttribArray(loc);
-			gl.vertexAttribPointer(loc, size, type, normalized, stride, 0);
+			gl.vertexAttribPointer(loc, size, type, normalized, stride, offset);
 		}
 	};
-	at("aPos", room.pos, 3, gl.SHORT, false, 8);
-	at("aUv", room.uv, 2, gl.UNSIGNED_SHORT, true, 4);
-	at("aLm", room.lm, 2, gl.UNSIGNED_SHORT, true, 4);
-	at("aMat", room.mat, 1, gl.UNSIGNED_BYTE, false, 4);
-	buffer(gl, room.index, gl.ELEMENT_ARRAY_BUFFER);
+	const pos = buffer(gl, room.pos);
+	const uv = buffer(gl, room.uv);
+	const lm = buffer(gl, room.lm);
+	bufs.push(pos, uv, lm);
+	at("aPos", pos, 3, gl.SHORT, false, 8, 0);
+	at("aMat", pos, 2, gl.UNSIGNED_BYTE, false, 8, 6);
+	at("aUv", uv, 2, gl.UNSIGNED_SHORT, true, 4, 0);
+	at("aLm", lm, 2, gl.UNSIGNED_SHORT, true, 4, 0);
+	bufs.push(buffer(gl, room.index, gl.ELEMENT_ARRAY_BUFFER));
 	gl.bindVertexArray(null);
 
 	// Its light: as it was baked, no color taken out of it.
@@ -401,17 +503,42 @@ const start = (
 		gl.BROWSER_DEFAULT_WEBGL,
 	);
 
-	const c: Card = { prog, vao, room, light, logo: tex2d(gl), lost: false };
+	const c: Card = {
+		prog,
+		vao,
+		bufs,
+		room,
+		style,
+		light,
+		logo: tex2d(gl),
+		pic: tex2d(gl),
+		lost: false,
+	};
 	gl.canvas.addEventListener?.("webglcontextlost", () => {
 		c.lost = true;
 	});
 	return c;
 };
 
+const stop = (gl: WebGL2RenderingContext, c: Card) => {
+	if (c.lost) {
+		return;
+	}
+	gl.deleteProgram(c.prog.p);
+	gl.deleteVertexArray(c.vao);
+	for (const b of c.bufs) {
+		gl.deleteBuffer(b);
+	}
+	for (const t of [c.light, c.logo, c.pic]) {
+		gl.deleteTexture(t);
+	}
+};
+
 // The table of colors, from its picture: once it is in.
-const toneOf = (gl: WebGL2RenderingContext, c: Card) => {
-	if (c.tone) {
-		return c.tone;
+const toneOf = (gl: WebGL2RenderingContext) => {
+	const had = tones.get(gl);
+	if (had) {
+		return had;
 	}
 	if (!toneImg) {
 		toneImg = new Image();
@@ -459,8 +586,29 @@ const toneOf = (gl: WebGL2RenderingContext, c: Card) => {
 		gl.UNSIGNED_BYTE,
 		data,
 	);
-	c.tone = t;
+	tones.set(gl, t);
 	return t;
+};
+
+// A picture put on the card if it is a new one, mipmapped.
+const upload = (
+	gl: WebGL2RenderingContext,
+	t: WebGLTexture,
+	pic: HTMLCanvasElement,
+) => {
+	gl.bindTexture(gl.TEXTURE_2D, t);
+	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+	try {
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+		gl.generateMipmap(gl.TEXTURE_2D);
+		gl.texParameteri(
+			gl.TEXTURE_2D,
+			gl.TEXTURE_MIN_FILTER,
+			gl.LINEAR_MIPMAP_LINEAR,
+		);
+	} catch {
+		// (A picture from somewhere that won't have it read: none.)
+	}
 };
 
 // THE ROOM ON THE CARD THE SCENE IS DRAWN ON (see gpu/scene.ts), first,
@@ -470,14 +618,18 @@ export const paintRoomOn = (
 	gl: WebGL2RenderingContext,
 	cam: Camera,
 	data: RoomData,
+	style: RoomStyle,
 	look: RoomLook,
 	W: number,
 	H: number,
 ): boolean => {
 	let c = cards.get(gl);
-	if (c === undefined || (c && c.room !== data.room)) {
+	if (c === undefined || (c && (c.room !== data.room || c.style !== style))) {
+		if (c) {
+			stop(gl, c);
+		}
 		try {
-			c = start(gl, data) ?? null;
+			c = start(gl, data, style) ?? null;
 		} catch {
 			c = null;
 		}
@@ -486,7 +638,7 @@ export const paintRoomOn = (
 	if (!c || c.lost) {
 		return false;
 	}
-	const tone = toneOf(gl, c);
+	const tone = toneOf(gl);
 	if (!tone) {
 		return false;
 	}
@@ -502,21 +654,28 @@ export const paintRoomOn = (
 	gl.useProgram(c.prog.p);
 	gl.uniformMatrix4fv(c.prog.u("uM"), false, bowlMatrix(cam));
 	gl.uniform1f(c.prog.u("uUnit"), room.unit);
+	gl.uniform1ui(c.prog.u("uHide"), (look.hide ?? 0) >>> 0);
 	gl.uniform1f(c.prog.u("uBaseMax"), room.baseMax);
 	gl.uniform1f(c.prog.u("uCoveMax"), room.coveMax);
 	gl.uniform1f(c.prog.u("uHalf"), 0.5 / room.lmSize);
-	gl.uniform3fv(c.prog.u("uCove"), linear(look.cove));
-	const albedo = new Float32Array(N * 3);
-	const emit = new Float32Array(N * 3);
-	ROOM_MATERIALS.forEach((name, i) => {
-		albedo.set(linear(look.colors[name] ?? ALBEDO[name]), i * 3);
-		const e = EMIT[name];
+	gl.uniform3fv(c.prog.u("uCove"), coveLight(look.cove));
+	gl.uniform3fv(c.prog.u("uStrip"), linear(look.cove));
+	const n = room.materials.length;
+	const mat = new Float32Array(Math.max(1, n) * 4);
+	const emit = new Float32Array(Math.max(1, n) * 3);
+	room.materials.forEach((name, i) => {
+		mat.set(
+			linear(look.colors[name] ?? style.albedo[name] ?? "#808080"),
+			i * 4,
+		);
+		mat[i * 4 + 3] = roleOf(style, name);
+		const e = style.emit?.[name];
 		if (e) {
 			const [r, g, b] = linear(e[0]);
 			emit.set([r * e[1], g * e[1], b * e[1]], i * 3);
 		}
 	});
-	gl.uniform3fv(c.prog.u("uAlbedo"), albedo);
+	gl.uniform4fv(c.prog.u("uMat"), mat);
 	gl.uniform3fv(c.prog.u("uEmit"), emit);
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_3D, tone);
@@ -525,30 +684,19 @@ export const paintRoomOn = (
 	gl.bindTexture(gl.TEXTURE_2D, c.light);
 	gl.uniform1i(c.prog.u("uLight"), 1);
 	gl.activeTexture(gl.TEXTURE2);
-	gl.bindTexture(gl.TEXTURE_2D, c.logo);
 	if (look.logo && c.logoOf !== look.logo) {
 		c.logoOf = look.logo;
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-		try {
-			gl.texImage2D(
-				gl.TEXTURE_2D,
-				0,
-				gl.RGBA,
-				gl.RGBA,
-				gl.UNSIGNED_BYTE,
-				look.logo,
-			);
-			gl.generateMipmap(gl.TEXTURE_2D);
-			gl.texParameteri(
-				gl.TEXTURE_2D,
-				gl.TEXTURE_MIN_FILTER,
-				gl.LINEAR_MIPMAP_LINEAR,
-			);
-		} catch {
-			// (A picture from somewhere that won't have it read: none.)
-		}
+		upload(gl, c.logo, look.logo);
 	}
+	gl.bindTexture(gl.TEXTURE_2D, c.logo);
 	gl.uniform1i(c.prog.u("uLogo"), 2);
+	gl.activeTexture(gl.TEXTURE3);
+	if (look.pic && c.picOf !== look.pic) {
+		c.picOf = look.pic;
+		upload(gl, c.pic, look.pic);
+	}
+	gl.bindTexture(gl.TEXTURE_2D, c.pic);
+	gl.uniform1i(c.prog.u("uPic"), 3);
 	gl.bindVertexArray(c.vao);
 	gl.drawElements(
 		gl.TRIANGLES,

@@ -821,6 +821,7 @@ const Court3D = ({
 		// in the rafters.
 		const building: ArenaLooks | undefined = boxScore?.arena;
 		const crowd = { att: boxScore?.att, capacity: building?.capacity };
+		const nobody = boxScore?.att === 0;
 		// Half of them, for when the seats are emptier (see seatsAt).
 		const sparse = {
 			att:
@@ -845,8 +846,14 @@ const Court3D = ({
 		// phone.)
 		let crowdPaint: StandsPaint | undefined;
 		return {
-			courtside: courtsideFor(h, a, spec, fans),
-			scorersTable: scorersTableFor(h, fans),
+			// (Nobody in the building, where nobody came - a shootaround: the
+			// seats on the floor and the table as they stand, empty.)
+			courtside: nobody
+				? { ...courtsideFor(h, a, spec, fans), fans: [] }
+				: courtsideFor(h, a, spec, fans),
+			scorersTable: nobody
+				? { ...scorersTableFor(h, fans), people: [] }
+				: scorersTableFor(h, fans),
 			stanchion: paintStanchionPanel(h, h?.colors?.[0] ?? "#8c1d40"),
 			crowd: () =>
 				(crowdPaint ??= {

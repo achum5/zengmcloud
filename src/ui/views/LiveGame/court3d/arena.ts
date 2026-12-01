@@ -825,10 +825,13 @@ export const paintStands = (
 	// Who came: as many as bought tickets, in the best seats first - low and
 	// near half court - and the rest scattered up the upper deck. Even a
 	// sellout has a few seats empty.
+	// (Nobody at all, where nobody came: the building with no game on.)
 	const fill =
-		crowd?.att !== undefined && crowd.capacity
-			? Math.min(0.97, Math.max(0.04, crowd.att / crowd.capacity))
-			: 0.93;
+		crowd?.att === 0
+			? 0
+			: crowd?.att !== undefined && crowd.capacity
+				? Math.min(0.97, Math.max(0.04, crowd.att / crowd.capacity))
+				: 0.93;
 	const seatRng = makeCourtRng(`seats|${seed}${end ?? ""}`);
 	const seats: { r: number; xf: number; want: number }[] = [];
 	for (let r = 0; r < rows; r++) {
@@ -852,7 +855,9 @@ export const paintStands = (
 	}
 	const wants = seats.map((st) => st.want).sort((a, b) => a - b);
 	const taken =
-		wants[Math.min(wants.length - 1, Math.floor(fill * wants.length))]!;
+		fill <= 0
+			? -Infinity
+			: wants[Math.min(wants.length - 1, Math.floor(fill * wants.length))]!;
 	const seatColor = spec.stands.seat;
 	const byRow: (typeof seats)[] = Array.from({ length: rows }, () => []);
 	for (const st of seats) {

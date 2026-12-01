@@ -8,9 +8,21 @@ import { safeLocalStorage } from "../../../../util/safeLocalStorage.ts";
 
 const KEY = "teamDay3d";
 
-// Off; on - each team's day as its schedule has it; or, to look at what is
-// built so far, the plane on every team's pages whatever its day is.
-export type TeamDayMode = "off" | "on" | "plane";
+// Each place a team can be seen in, to look at on any day (Global
+// Settings): what it is called there.
+export const TEST_SCENES = {
+	plane: "Plane",
+	locker: "Locker room",
+	visitors: "Visitors' locker room",
+	shootaround: "Shootaround",
+} as const;
+export type TestScene = keyof typeof TEST_SCENES;
+const isTest = (v: string | null): v is TestScene =>
+	v !== null && Object.hasOwn(TEST_SCENES, v);
+
+// Off; on - each team's day as its schedule has it; or, to look at one
+// place, that on every team's pages whatever its day is.
+export type TeamDayMode = "off" | "on" | TestScene;
 
 // (Read once and kept.)
 let now: TeamDayMode | undefined;
@@ -18,7 +30,7 @@ export const teamDayMode = (): TeamDayMode => {
 	if (now === undefined) {
 		try {
 			const kept = safeLocalStorage.getItem(KEY);
-			now = kept === "1" ? "on" : kept === "plane" ? "plane" : "off";
+			now = kept === "1" ? "on" : isTest(kept) ? kept : "off";
 		} catch {
 			now = "off";
 		}

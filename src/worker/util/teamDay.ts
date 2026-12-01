@@ -207,8 +207,16 @@ export const getTeamDay = async (
 
 // WHAT ITS 3D PICTURE IS MADE FROM (see court3d/teamDay/TeamDayStage.tsx):
 // the team as it looks this season - its colors, logo, uniform, building -
-// and the men on it now, as big as they are, the best of them first.
-export const getTeamDayScene = async (tid: number) => {
+// and the men on it now, as big as they are, the best of them first. And
+// `vs`, who it plays that day: them and their building too (a shootaround
+// on the road is in it).
+export const getTeamDayScene = async ({
+	tid,
+	vs,
+}: {
+	tid: number;
+	vs?: number;
+}) => {
 	if (__SPORT !== "basketball") {
 		return null;
 	}
@@ -217,6 +225,7 @@ export const getTeamDayScene = async (tid: number) => {
 	if (!team) {
 		return null;
 	}
+	const them = vs === undefined ? undefined : await teamThen(vs, season);
 	const roster = (await idb.cache.players.indexGetAll("playersByTid", tid))
 		.toSorted((a, b) => a.rosterOrder - b.rosterOrder)
 		.map((p) => {
@@ -240,5 +249,8 @@ export const getTeamDayScene = async (tid: number) => {
 		team,
 		arena: await takeArenaLooks(tid, season),
 		players: roster,
+		...(them
+			? { vs: { team: them, arena: await takeArenaLooks(them.tid, season) } }
+			: {}),
 	};
 };
