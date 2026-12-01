@@ -4,14 +4,26 @@ import type {
 	CardSubject,
 	CardTierShown,
 } from "../../common/cardTemplate.ts";
-import { tierForRank, tierShown } from "../../common/cardTiers.ts";
+import { CARD_TIERS, tierForRank, tierShown } from "../../common/cardTiers.ts";
+import {
+	bigGames,
+	CARD_KINDS,
+	careerMilestones,
+	draftCardLabel,
+	playoffCardLabel,
+	type CardKindId,
+	type CareerCounts,
+	type SeasonHighs,
+} from "../../common/cardKinds.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { getActiveSeasonSelector } from "../db/merged/players.ts";
 import { player } from "../core/index.ts";
+import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import g from "./g.ts";
+import helpers from "./helpers.ts";
 
 // EVERY PLAYER'S CARD FOR EVERY SEASON HE PLAYED. Nothing is stored: a card
 // is worked out from the season itself whenever it is shown, so it costs no
@@ -19,7 +31,9 @@ import g from "./g.ts";
 //
 // A season's cards are ranked by the value each player added that season
 // (win shares) - the rank picks the version (cardTiers.ts) - and numbered
-// in set order: by team, then by name.
+// in set order: by team, then by name. A season can bring him more cards
+// besides (cardKinds.ts): for an award, a career milestone, a big game, the
+// playoffs, the draft, and the team he left in the middle of it.
 
 type SeasonEntry = { rank: number; card: number };
 type SeasonIndex = { total: number; byPid: Map<number, SeasonEntry> };
@@ -250,14 +264,95 @@ const seasonsPlayed = (p: Player) =>
 		),
 	].sort((a, b) => b - a);
 
-// An award, achievement or honor card: the season's design with a banner
-// saying what it is for. Unnumbered - it marks the honor, not the season.
-const insert = (label: string): CardTierShown => ({ id: "insert", label });
+// A card of one of the other kinds: the season's design with a banner saying
+// what it is for. Unnumbered - it marks the honor, not the season.
+const kindShown = (id: CardKindId, label: string): CardTierShown => ({
+	id,
+	label,
+});
+
+const COUNTS = ["pts", "trb", "ast", "stl", "blk", "tp", "gp"] as const;
+const noCounts = (): CareerCounts => ({
+	pts: 0,
+	trb: 0,
+	ast: 0,
+	stl: 0,
+	blk: 0,
+	tp: 0,
+	gp: 0,
+});
+const rowCount = (row: any, key: (typeof COUNTS)[number]): number =>
+	key === "trb" ? (row.orb ?? 0) + (row.drb ?? 0) : (row[key] ?? 0);
+
+// His most in a game over some stat rows (a season's, or a postseason's),
+// and how many games of each rare kind. (A row's high is [most, the game].)
+const HIGHS = ["pts", "trb", "ast", "stl", "blk", "tp"] as const;
+const FEATS = ["td", "qd", "fxf"] as const;
+const highsOf = (rows: any[]): SeasonHighs => {
+	const highs: SeasonHighs = {};
+	for (const row of rows) {
+		for (const key of HIGHS) {
+			const most = row[`${key}Max`]?.[0];
+			if (typeof most === "number" && most > (highs[key] ?? 0)) {
+				highs[key] = most;
+			}
+		}
+		for (const key of FEATS) {
+			highs[key] = (highs[key] ?? 0) + (row[key] ?? 0);
+		}
+	}
+	return highs;
+};
+
+// The round a team's season ended in, as the game names it. Kept for
+// finished seasons (asked once for every player on a playoff team).
+type Finish = { round?: string; text: string };
+const finishes = new Map<string, Finish | undefined>();
+const playoffFinish = async (
+	tid: number,
+	season: number,
+): Promise<Finish | undefined> => {
+	const key = `${g.get("lid")}:${tid}:${season}`;
+	const open = seasonOpen(season);
+	if (!open && finishes.has(key)) {
+		return finishes.get(key);
+	}
+	const teamSeason = await idb.merged.teamSeasons.getByTidSeason(tid, season);
+	const won = teamSeason?.playoffRoundsWon ?? -1;
+	let finish: Finish | undefined;
+	if (won >= 0) {
+		const numPlayoffRounds = g.get("numGamesPlayoffSeries", season).length;
+		const playoffsByConf = await getPlayoffsByConf(season);
+		finish = {
+			round: helpers.playoffRoundName(
+				Math.min(won, numPlayoffRounds - 1),
+				numPlayoffRounds,
+				playoffsByConf,
+			),
+			text: helpers.roundsWonText({
+				playoffRoundsWon: won,
+				numPlayoffRounds,
+				playoffsByConf,
+			}),
+		};
+	}
+	if (!open) {
+		finishes.set(key, finish);
+	}
+	return finish;
+};
+
+// A playoff card goes to a player who averaged this many minutes there.
+const PLAYOFF_MINUTES = 15;
+
+const upperFirst = (text: string) =>
+	text.charAt(0).toUpperCase() + text.slice(1);
 
 // A player's cards for some of his seasons, newest first: each season's card,
-// then one for every award that season, his No. 1 pick (rookie season), his
-// Hall of Fame (last season) and each number a team retired for him (last
-// season there).
+// then one for every award that season, his Hall of Fame (last season) and
+// each number a team retired for him (last season there), then the season's
+// milestones, big games, playoffs, his draft (rookie season) and the teams he
+// left in the middle of it.
 const buildCards = async (
 	raw: Player,
 	wanted: number[],
@@ -346,6 +441,10 @@ const buildCards = async (
 		}
 	}
 
+	// His regular-season stat rows, for the round numbers his career passed.
+	const regular = raw.stats.filter((row) => !row.playoffs && row.tid >= 0);
+	const factor = helpers.quarterLengthFactor();
+
 	const cards: CardNoLook[] = [];
 	for (const season of wanted) {
 		const index = indexes?.get(season) ?? (await seasonCardIndex(season));
@@ -409,24 +508,163 @@ const buildCards = async (
 		};
 		cards.push(card);
 
+		// The season's other cards (cardKinds.ts). `label` is what it is
+		// called under the card; `special` what its banner says, if not that.
+		const another = (
+			kind: CardKindId,
+			label: string,
+			more: Partial<CardNoLook> & { fact?: string } = {},
+		) => {
+			const { fact, ...rest } = more;
+			cards.push({
+				...card,
+				card: undefined,
+				special: label,
+				tier: kindShown(kind, label),
+				facts:
+					fact === undefined
+						? card.facts
+						: [fact, ...card.facts.filter((line) => line !== fact)],
+				...rest,
+			});
+		};
+
 		const honors = awards
 			.filter((a) => a.season === season)
 			.map((a) => a.type)
 			.sort((a, b) => awardRank(a) - awardRank(b))
 			.map(awardName);
-		if (rookie && draft?.round === 1 && draft.pick === 1) {
-			honors.push("No. 1 Pick");
-		}
 		if (season === lastSeason && raw.hof) {
 			honors.push("Hall of Fame");
 		}
 		honors.push(...(retired.get(season) ?? []));
 		for (const honor of new Set(honors)) {
-			cards.push({
-				...card,
-				card: undefined,
-				special: `${season} ${honor}`,
-				tier: insert(honor),
+			another("insert", honor, { special: `${season} ${honor}` });
+		}
+
+		// The round numbers his career passed this season.
+		const before = noCounts();
+		const after = noCounts();
+		for (const row of regular) {
+			if (row.season > season) {
+				continue;
+			}
+			for (const key of COUNTS) {
+				const n = rowCount(row, key);
+				after[key] += n;
+				if (row.season < season) {
+					before[key] += n;
+				}
+			}
+		}
+		for (const { label, fact } of careerMilestones(before, after)) {
+			another("milestone", label, { fact });
+		}
+
+		// His biggest games.
+		const stints = regularRows(raw, season).filter(
+			(row) => row.tid >= 0 && (row.gp ?? 0) > 0,
+		);
+		for (const { label, fact } of bigGames(highsOf(stints), season, {
+			factor,
+		})) {
+			another("game", label, { fact });
+		}
+
+		// The playoffs, named for how far his team went - if he was in its
+		// rotation there (PLAYOFF_MINUTES a game), not at the end of its bench.
+		const playoffRows = raw.stats.filter(
+			(row) =>
+				row.playoffs &&
+				row.season === season &&
+				row.tid >= 0 &&
+				(row.gp ?? 0) > 0,
+		);
+		let playoffMinutes = 0;
+		const total = noCounts();
+		for (const row of playoffRows) {
+			playoffMinutes += row.min ?? 0;
+			for (const key of COUNTS) {
+				total[key] += rowCount(row, key);
+			}
+		}
+		if (total.gp > 0 && playoffMinutes / total.gp >= PLAYOFF_MINUTES * factor) {
+			const finish = await playoffFinish(playoffRows.at(-1)!.tid, season);
+			const banner = playoffCardLabel(season, finish?.round);
+			const each = (n: number) => (n / total.gp).toFixed(1);
+			const line = `Playoffs: ${each(total.pts)} pts, ${each(total.trb)} reb, ${each(total.ast)} ast`;
+			another("playoffs", banner.slice(String(season).length + 1), {
+				special: banner,
+				facts: [
+					...(finish?.text ? [`${upperFirst(finish.text)} in ${season}`] : []),
+					line,
+					...card.facts,
+				],
+			});
+		}
+		for (const { label, fact } of bigGames(highsOf(playoffRows), season, {
+			playoffs: true,
+			factor,
+		})) {
+			another("game", label, { fact });
+		}
+
+		// His draft, in the uniform of the team that picked him.
+		if (rookie && draft && draft.round > 0 && (raw.draft.tid ?? -1) >= 0) {
+			const drafter = await getTeamInfoBySeason(raw.draft.tid, season);
+			if (drafter) {
+				another(
+					"draft",
+					draft.round === 1 && draft.pick === 1 ? "No. 1 Pick" : "Draft Pick",
+					{
+						special: draftCardLabel(draft),
+						fact: cardFacts([], season, draft, true)[0],
+						team: {
+							region: drafter.region,
+							name: drafter.name,
+							abbrev: drafter.abbrev,
+							colors: drafter.colors,
+						},
+						wear: { colors: drafter.colors, jersey: drafter.jersey },
+					},
+				);
+			}
+		}
+
+		// A team he left in the middle of the season, in its uniform: where
+		// he was traded to, if it was a trade, or where he ended up.
+		const lastStint = stints.at(-1);
+		const left = new Set<number>();
+		for (const [i, row] of stints.entries()) {
+			if (!lastStint || row.tid === lastStint.tid || left.has(row.tid)) {
+				continue;
+			}
+			left.add(row.tid);
+			const old = await getTeamInfoBySeason(row.tid, season);
+			const next = stints.slice(i + 1).find((later) => later.tid !== row.tid);
+			if (!old || !next) {
+				continue;
+			}
+			const traded = raw.transactions?.some(
+				(move) =>
+					move.type === "trade" &&
+					move.season === season &&
+					move.fromTid === row.tid &&
+					move.tid === next.tid,
+			);
+			const to = traded
+				? ((await getTeamInfoBySeason(next.tid, season)) ?? card.team)
+				: card.team;
+			another("traded", `${traded ? "Traded to" : "Now with"} ${to.name}`, {
+				fact: `${row.gp} games for ${old.abbrev} in ${season}`,
+				jerseyNumber: row.jerseyNumber ?? card.jerseyNumber,
+				team: {
+					region: old.region,
+					name: old.name,
+					abbrev: old.abbrev,
+					colors: old.colors,
+				},
+				wear: { colors: old.colors, jersey: old.jersey },
 			});
 		}
 	}
@@ -443,17 +681,11 @@ export const getPlayerCards = async (pid: number): Promise<CardNoLook[]> => {
 	return buildCards(raw, seasonsPlayed(raw));
 };
 
-// Rarest first: the 1/1 down to the base cards, then the award and honor
-// cards; set order within each.
-const VERSION_ORDER = [
-	"black",
-	"gold",
-	"orange",
-	"green",
-	"blue",
-	"silver",
-	"base",
-	"insert",
+// Rarest first: the 1/1 down to the base cards, then the cards of the other
+// kinds, awards first; set order within each.
+const VERSION_ORDER: string[] = [
+	...CARD_TIERS.map((tier) => tier.id),
+	...CARD_KINDS.map((kind) => kind.id),
 ];
 
 // A season's whole set: every player's card for it, and its award cards.
@@ -467,16 +699,32 @@ export const getSeasonCards = async (
 	// Worked out once for the whole set (a season still being played is
 	// otherwise ranked afresh for every card).
 	const indexes = new Map([[season, await seasonCardIndex(season)]]);
+	// One team's cards are the ones in its colors: a player it traded away
+	// has a card there, and one it drafted and never played has his draft
+	// card.
+	const abbrev =
+		tid === undefined
+			? undefined
+			: (await getTeamInfoBySeason(tid, season))?.abbrev;
 	const cards: CardNoLook[] = [];
 	for (const p of players) {
 		const rows = regularRows(p, season);
 		if (rows.length === 0 || rows.at(-1)!.tid < 0) {
 			continue;
 		}
-		if (tid !== undefined && rows.at(-1)!.tid !== tid) {
+		if (
+			tid !== undefined &&
+			p.draft.tid !== tid &&
+			!rows.some((row) => row.tid === tid)
+		) {
 			continue;
 		}
-		cards.push(...(await buildCards(p, [season], indexes)));
+		const built = await buildCards(p, [season], indexes);
+		cards.push(
+			...(tid === undefined
+				? built
+				: built.filter((card) => card.team.abbrev === abbrev)),
+		);
 	}
 	const order = (card: CardNoLook) =>
 		VERSION_ORDER.indexOf(card.tier?.id ?? "base");

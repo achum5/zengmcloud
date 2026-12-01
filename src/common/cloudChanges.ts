@@ -12,6 +12,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 904,
+		date: "2026-12-01",
+		text: "Trading cards: a season now brings players more kinds of cards besides their own. There are milestone cards (10,000 career points and the like), big-game cards (50-point games, quadruple-doubles and the other Statistical Feats), playoff cards named for how far the team went, draft pick cards for rookies in the uniform of the team that picked them, and traded cards in the uniform of the team a player left in mid-season. Each kind has its own look, and the Trading Cards page has a filter for each.",
+	},
+	{
+		n: 903,
+		date: "2026-12-01",
+		text: "3D games: the light on the floor is now worked out in Blender, so the floor falls into shade under the benches, the scorer's table, the courtside seats and round each basket's base, and dims a little toward the stands, while the court itself stays as bright as before.",
+	},
+	{
+		n: 902,
+		date: "2026-12-01",
+		text: 'Watching a league-mate\'s game in 3D: every quarter is now checked against theirs, not just the first. If their app is a newer version than yours, a "Reload to watch the same game" button shows on the court.',
+	},
+	{
 		n: 901,
 		date: "2026-12-01",
 		text: "Nightly Recap: each play is now shown exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. This starts with games simmed from now on. The next game's plays get ready while the one before plays, so there's no extra wait between games.",

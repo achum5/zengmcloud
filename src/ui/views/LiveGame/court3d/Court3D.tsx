@@ -163,7 +163,7 @@ import {
 	useViewSize,
 } from "./broadcast.ts";
 import { spawnCourtWorker, stageCourt } from "./stageCourt.ts";
-import { goesOn, type Staged } from "./parts.ts";
+import { goesOn, partsOf, type Staged } from "./parts.ts";
 import { planPicks, type RecapPick } from "./recapPlays.ts";
 import {
 	stageWarmup,
@@ -176,11 +176,14 @@ import {
 	addReport,
 	makeFollow,
 	heardAs,
+	newerBuild,
 	saidAs,
-	stagedAs,
+	sameStaging,
+	stagedFully,
 	type FollowReport,
 	type Shown,
 } from "./follow.ts";
+import { freshReload } from "../../../util/freshReload.ts";
 import {
 	askedReplay,
 	clipStopAt,
@@ -412,6 +415,10 @@ const OTHER_LATE_MS = 3;
 const WARM_ON_TIME = 2;
 const WARM_GAP_MS = 100;
 const WARM_MOST_MS = 1500;
+
+// This build (see tools/build/generateVersionNumber.ts).
+const buildHere = (): string =>
+	(window as { bbgmVersion?: string }).bbgmVersion ?? "?";
 
 // What goes across the back of his jersey: everything after his first name.
 const lastNameOf = (name: string | undefined): string => {
@@ -862,11 +869,17 @@ const Court3D = ({
 		picks && until !== undefined
 			? (timeline?.upTo ?? Infinity) < until
 			: timeline?.upTo !== undefined;
-	// What this court staged, for whoever plays along with it to check
-	// against their own (see stagedAs).
+	// What this court staged, every part of it so far, and the build that
+	// staged it - for whoever plays along with it to check against their own
+	// (see stagedFully).
+	const gameParts = useMemo(
+		() => (events && events.length > 0 ? partsOf(events) : []),
+		[events],
+	);
 	const fp = useMemo(
-		() => (timeline ? stagedAs(timeline) : undefined),
-		[timeline],
+		() =>
+			timeline ? stagedFully(timeline, gameParts, buildHere()) : undefined,
+		[timeline, gameParts],
 	);
 	// Whole possessions, or on to the action (see pacing.ts): as this device
 	// has it - or, playing along with another court, as that one plays it.
@@ -1950,12 +1963,27 @@ const Court3D = ({
 	}, [along]);
 	// Playing along with a court that staged something else: stepped line
 	// by line instead, said once.
+	// (And, the other court's build the newer, this page to be loaded again:
+	// the same game then.)
 	const lostSaid = useRef(false);
+	const [newerThere, setNewerThere] = useState(false);
 	useEffect(() => {
-		if (along?.fp && fp && heardAs(along.fp).fp !== fp && !lostSaid.current) {
-			lostSaid.current = true;
-			onLost?.();
+		if (!along?.fp || !fp || lostSaid.current) {
+			return;
 		}
+		const was = sameStaging(heardAs(along.fp).fp, fp);
+		if (was.same) {
+			return;
+		}
+		lostSaid.current = true;
+		const ours = buildHere();
+		logLine(
+			`playing along: part ${(was.part ?? 0) + 1} staged differently from the other court's (its build ${was.version ?? "older"}, this one ${ours})`,
+		);
+		if (newerBuild(was.version, ours)) {
+			setNewerThere(true);
+		}
+		onLost?.();
 	}, [along?.fp, fp, onLost]);
 
 	const homePad = home?.colors?.[0] ?? DEFAULT_PAD;
@@ -3367,6 +3395,29 @@ const Court3D = ({
 					}}
 				>
 					Skip ›
+				</button>
+			) : null}
+			{newerThere ? (
+				<button
+					type="button"
+					onClick={freshReload}
+					style={{
+						position: "absolute",
+						left: "2cqw",
+						top: "2cqw",
+						padding: "0.4em 0.9em",
+						fontFamily:
+							"system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
+						fontWeight: 700,
+						fontSize: "clamp(11px, 1.6cqw, 14px)",
+						color: "#fff",
+						background: "rgba(10, 10, 14, 0.7)",
+						border: "1px solid rgba(255, 255, 255, 0.35)",
+						borderRadius: 999,
+						cursor: "pointer",
+					}}
+				>
+					Reload to watch the same game
 				</button>
 			) : null}
 			{intro.on && !follower && !along && !authored ? (
