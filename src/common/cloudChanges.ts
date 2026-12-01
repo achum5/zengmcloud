@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 858,
+		date: "2026-12-01",
+		text: "Fixed the error box (\"Identifier 'W' has already been declared\") that stopped 3D pictures and previews from loading. And if the game updates while you have it open, a 3D picture or preview that hasn't loaded yet now reloads the page into the new version instead of showing an error.",
+	},
+	{
 		n: 857,
 		date: "2026-12-01",
 		text: "3D game: the ball is now built in Blender, with pebbled leather, real channels cut into it and eight panels each a shade apart, lit by the arena's lights with a soft sheen. Its color follows the season: brown before the orange ball came in the late fifties, an orange tan through the seventies, and today's deeper orange brown since the mid eighties.",
