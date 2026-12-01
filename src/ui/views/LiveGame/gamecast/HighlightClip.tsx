@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
-import { clipOfPlay, isLine } from "../../../util/filterPlayerHighlights.ts";
+import { isLine, spanOfPlay } from "../../../util/filterPlayerHighlights.ts";
 import { helpers } from "../../../util/helpers.ts";
 import processLiveGameEventsBasketball from "../../../util/processLiveGameEvents.basketball.tsx";
+import type { RecapPick } from "../court3d/recapPlays.ts";
 import type { ShotSpot } from "./shots.ts";
 
 // The court's code, fetched the first time a court is wanted - or ahead of
@@ -18,6 +19,18 @@ export const warmClipCourt = async (all: () => boolean) => {
 	(await loadCourt()).warmCourt(all());
 };
 
+// A clip's part of the game staged ahead of its turn (a recap's next game:
+// see the Nightly Recap) - the court's code fetched for it, as for a court.
+export const prestageClip = async (
+	events: any[],
+	initialBoxScore: any,
+	gender: "female" | "male" | undefined,
+	lines: { from: number; to: number },
+) => {
+	const { prestageCourt } = await import("../court3d/prestage.ts");
+	prestageCourt(events, initialBoxScore, gender, lines);
+};
+
 // The game a highlight is cut from: its play-by-play and the box score it
 // starts from - and, a game still being played, how far the page has got
 // (the clip goes no further).
@@ -26,7 +39,8 @@ export type ClipGame = {
 	initialBoxScore: any;
 	upTo?: number;
 	// Where the game's shots were taken in 3D (see shotSpots), as its shot
-	// chart has them: a shot in the clip is taken from there too.
+	// chart has them. (A clip is the game itself, its shots where they were:
+	// see withShotSpots for one staged from its own lines.)
 	shots?: readonly ShotSpot[];
 };
 
@@ -92,6 +106,7 @@ export const ClipCourt = ({
 	events,
 	start,
 	end,
+	picks,
 	initialBoxScore,
 	paused = false,
 	rate = 1,
@@ -103,6 +118,10 @@ export const ClipCourt = ({
 	events: any[];
 	start: number;
 	end: number;
+	// Only these plays of it, one after another (a recap's - see
+	// recapPlays.ts): `events` the whole game, `start` the first's first
+	// line, `end` one past the last's last.
+	picks?: RecapPick[];
 	initialBoxScore: any;
 	paused?: boolean;
 	// How fast the court plays it (1: real time).
@@ -166,6 +185,18 @@ export const ClipCourt = ({
 		setCursor(at);
 		onLineRef.current?.(events[at - 1]);
 	}, [run, total, end, events]);
+	// On to the next of the plays: the page caught up to it, each line on
+	// the way told (a period begun among them).
+	const onJump = useCallback(
+		(to: number) => {
+			while (run.queue.length > 0 && total - run.queue.length < to) {
+				step(run);
+				onLineRef.current?.(events[total - run.queue.length - 1]);
+			}
+			setCursor(total - run.queue.length);
+		},
+		[run, total, events],
+	);
 	// Cut to the next clip: the score as it stands there, the stretch cut out
 	// before it on the board.
 	const [, setCuts] = useState(0);
@@ -195,6 +226,7 @@ export const ClipCourt = ({
 				rate={rate}
 				follower={false}
 				until={end}
+				{...(picks ? { picks, onJump } : {})}
 				onReady={onReady}
 				onCut={marked ? onCut : undefined}
 				onFail={onFail}
@@ -215,8 +247,9 @@ export const ClipCourt = ({
 };
 
 // A HIGHLIGHT PLAYED RIGHT THERE, under its row: the 3D court on just that
-// play (see clipOfPlay) - from `first` to `last`, the game's events
-// consumed - staged in a moment, not the whole game.
+// play (see spanOfPlay) - from `first` to `last`, the game's events
+// consumed - as it happened in the game: the period it is in staged just as
+// the live game stages it, not the whole game.
 // (`onDone`: told each time it has played through - a headline's moves on.
 // `onFail`: the court could not play it.)
 export const HighlightClip = ({
@@ -235,14 +268,12 @@ export const HighlightClip = ({
 	// (As the game was when it was opened: a live game going on under it
 	// does not stage it again.)
 	const [opened] = useState(game);
+	// (The whole game, just this stretch of it shown - see spanOfPlay.)
 	const clip = useMemo(
-		() =>
-			clipOfPlay(
-				withShotSpots(opened.events, opened.shots),
-				first,
-				last,
-				opened.upTo,
-			),
+		() => ({
+			events: opened.events,
+			...spanOfPlay(opened.events, first, last, opened.upTo),
+		}),
 		[opened, first, last],
 	);
 	const [take, setTake] = useState(0);

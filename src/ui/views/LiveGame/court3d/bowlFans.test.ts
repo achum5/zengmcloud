@@ -38,7 +38,7 @@ const pool = (n: number): FanPool =>
 	({ atlas: undefined as never, n, cols: 32, rows: 1 }) as FanPool;
 
 describe("the bowl built in Blender", () => {
-	test("is all there: its shell, see-through glass, seats round the far side and both ends", async () => {
+	test("is all there: its shell, see-through glass, seats all round", async () => {
 		const b = await bowl();
 		assert.isAbove(b.points, 10_000);
 		assert.isAbove(b.opaque, 10_000);
@@ -54,9 +54,14 @@ describe("the bowl built in Blender", () => {
 		assert.strictEqual(b.anchors.y1, 62);
 		assert.isAbove(b.anchors.ribbon1Top, b.anchors.ribbon1Bottom);
 		assert.isAbove(b.seats, 5000);
-		// (None on the near side: no camera looks at it.)
+		// (The near side's last: drawn only for a camera that can see them.)
 		for (let j = 0; j < b.seats; j++) {
-			assert.isAtMost(b.seat[j * 4 + 1]! * b.unit, 62.5);
+			const y = b.seat[j * 4 + 1]! * b.unit;
+			if (j >= b.seats - b.near.seats) {
+				assert.isAtLeast(y, 62.5);
+			} else {
+				assert.isAtMost(y, 62.5);
+			}
 		}
 	});
 });

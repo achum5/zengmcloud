@@ -67,6 +67,25 @@ MATS = [
     ("strap", "#b3262b", 0.6, None),
     ("pathLight", "#ffffff", 0.5, ("#ffcf8a", 3.0)),
     ("screen", "#0a0d12", 0.2, None),
+    # On the club tables (see spread, refs/road-trip): the money in the
+    # game, a speaker, takeout, drinks; the coaches' tablets and coffee.
+    ("cash", "#a3ad93", 0.8, None),
+    ("cashBand", "#e6dfc4", 0.7, None),
+    ("speaker", "#1d3a4b", 0.85, None),
+    ("speakerEnd", "#121416", 0.6, None),
+    ("takeout", "#151618", 0.35, None),
+    ("rice", "#e6dbbf", 0.8, None),
+    ("greens", "#6d973c", 0.7, None),
+    ("meat", "#7a4a2a", 0.6, None),
+    ("deli", "#dfe5e6", 0.3, None),
+    ("bottle", "#c9dde8", 0.12, None),
+    ("bottleCap", "#2b6fcf", 0.4, None),
+    ("sports", "#ef7a1d", 0.25, None),
+    ("sportsCap", "#f2f2ef", 0.4, None),
+    ("tablet", "#0d0f12", 0.15, None),
+    ("tabletCase", "#2b2e33", 0.6, None),
+    ("cup", "#f1efe9", 0.7, None),
+    ("cupLid", "#ffffff", 0.5, None),
 ]
 set_materials(MATS)
 
@@ -397,13 +416,7 @@ def table(x0, x1, y0, y1, props=None):
     # The strap across it.
     box((xc + 0.35, yc, 2.42), (0.09, y1 - y0 + 0.02, 0.016), "strap")
     if props == "cards":
-        # A game of cards: a pile, a hand face down at each place, the pot.
-        for i in range(9):
-            a = rng.uniform(-0.5, 0.5)
-            box((xc - 0.1 + rng.uniform(-0.05, 0.05), yc + rng.uniform(-0.05, 0.05), 2.42 + 0.004 * i), (0.29, 0.2, 0.004), "cards", rot=Matrix.Rotation(a, 3, "Z"))
-        for px, py in ((x0 + 0.45, y0 + 0.75), (x0 + 0.45, y1 - 0.75), (x1 - 0.45, y0 + 0.75), (x1 - 0.45, y1 - 0.75)):
-            for k in range(3):
-                box((px + 0.03 * k, py + 0.02 * k, 2.425 + 0.004 * k), (0.29, 0.2, 0.004), "cards", rot=Matrix.Rotation(0.3 * k - 0.3, 3, "Z"))
+        cards(x0, x1, y0, y1, rng)
     elif props == "dominoes":
         # Dominoes: a line down the middle, a hand stood up at each place.
         for i in range(10):
@@ -411,6 +424,88 @@ def table(x0, x1, y0, y1, props=None):
         for px, py in ((x0 + 0.4, y0 + 0.8), (x1 - 0.4, y1 - 0.8)):
             for k in range(5):
                 box((px, py - 0.2 + 0.09 * k, 2.48), (0.03, 0.08, 0.16), "domino", bevel=0.006, segments=1)
+
+
+def cards(x0, x1, y0, y1, r):
+    """A game of cards: a pile, a hand face down at each place, a bottle of
+    water or two."""
+    xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
+    for i in range(9):
+        a = r.uniform(-0.5, 0.5)
+        box((xc - 0.1 + r.uniform(-0.05, 0.05), yc + r.uniform(-0.05, 0.05), 2.42 + 0.004 * i), (0.29, 0.2, 0.004), "cards", rot=Matrix.Rotation(a, 3, "Z"))
+    for px, py in ((x0 + 0.45, y0 + 0.75), (x0 + 0.45, y1 - 0.75), (x1 - 0.45, y0 + 0.75), (x1 - 0.45, y1 - 0.75)):
+        for k in range(3):
+            box((px + 0.03 * k, py + 0.02 * k, 2.425 + 0.004 * k), (0.29, 0.2, 0.004), "cards", rot=Matrix.Rotation(0.3 * k - 0.3, 3, "Z"))
+
+
+TOP = 2.42
+
+
+def window_end(y0, y1, side):
+    """The table's end by the window, and which way is in from it."""
+    return (y1 if side > 0 else y0), -side
+
+
+def drinks(x0, x1, y0, y1, side):
+    """Water by the window, at both ends of the table."""
+    wy, inward = window_end(y0, y1, side)
+    bottle((x0 + 0.32, wy + inward * 0.32, TOP), h=0.72, r=0.11)
+    bottle((x1 - 0.32, wy + inward * 0.32, TOP), h=0.72, r=0.11)
+
+
+def spread(x0, x1, y0, y1, side, r):
+    """After a win (see planeScene.ts), as on the road-trip film
+    (refs/road-trip): money in the game - a loose pot by the deck, a
+    banded stack, a wad at two places - a speaker going by the window, the
+    takeout come on board (one open at a place, one shut), a sports drink
+    and a deli cup."""
+    xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
+    wy, inward = window_end(y0, y1, side)
+    ay = y0 if side > 0 else y1
+    # The pot.
+    for i in range(7):
+        a = r.uniform(-0.7, 0.7)
+        box((xc + 0.32 + r.uniform(-0.14, 0.14), yc + r.uniform(-0.18, 0.18), TOP + 0.006 + 0.006 * i), (0.51, 0.22, 0.004), "cash", rot=Matrix.Rotation(a, 3, "Z"))
+    R = Matrix.Rotation(0.25, 3, "Z")
+    at = Vector((xc + 0.42, yc + inward * 0.55, TOP + 0.04))
+    box(tuple(at), (0.51, 0.22, 0.075), "cash", rot=R)
+    box(tuple(at), (0.09, 0.226, 0.079), "cashBand", rot=R)
+    # A wad by two of the hands.
+    for px, py in ((x1 - 0.85, ay + inward * -0.75), (x0 + 0.85, wy + inward * 0.75)):
+        a = r.uniform(-0.5, 0.5)
+        box((px, py, TOP + 0.03), (0.5, 0.22, 0.055), "cash", rot=Matrix.Rotation(a, 3, "Z"))
+        box((px + 0.06, py + 0.03, TOP + 0.062), (0.5, 0.22, 0.006), "cash", rot=Matrix.Rotation(a + 0.4, 3, "Z"))
+    # The speaker, on its side along the window end.
+    sx, sy = xc - 0.15, wy + inward * 0.42
+    cylinder((sx, sy, TOP + 0.235), 0.225, 0.86, "speaker", n=24, axis=(1, 0, 0))
+    for e in (-1, 1):
+        cylinder((sx + e * 0.45, sy, TOP + 0.235), 0.24, 0.05, "speakerEnd", n=24, axis=(1, 0, 0))
+    box((sx, sy, TOP + 0.02), (0.6, 0.22, 0.04), "speakerEnd", bevel=0.01, segments=1)
+    # Takeout: one open at a place on the aisle side, its lid up behind it.
+    cx, cy = x0 + 1.05, ay + inward * -0.62
+    box((cx, cy, TOP + 0.065), (0.7, 0.7, 0.12), "takeout", bevel=0.02, segments=1)
+    box((cx + 0.42, cy, TOP + 0.4), (0.1, 0.7, 0.66), "takeout", rot=Matrix.Rotation(math.radians(-14), 3, "Y"), bevel=0.02, segments=1)
+    for mat, dx, dy, w, d in (("rice", -0.12, -0.12, 0.36, 0.3), ("greens", 0.12, -0.1, 0.28, 0.34), ("meat", 0.0, 0.17, 0.48, 0.22)):
+        box((cx + dx, cy + dy, TOP + 0.135), (w, d, 0.05), mat, bevel=0.02, segments=1)
+    # One shut, by the window.
+    box((x1 - 0.55, wy + inward * 0.95, TOP + 0.075), (0.62, 0.62, 0.15), "takeout", bevel=0.03, segments=1)
+    # A sports drink and a deli cup.
+    tx, ty = x1 - 0.95, wy + inward * 0.35
+    cylinder((tx, ty, TOP + 0.29), 0.11, 0.58, "sports", n=10)
+    cylinder((tx, ty, TOP + 0.62), 0.07, 0.08, "sportsCap", n=10)
+    cylinder((xc + 0.55, ay + inward * -0.35, TOP + 0.09), 0.2, 0.18, "deli", n=14, r2=0.22)
+
+
+def coaches(x0, x1, y0, y1, side):
+    """The coaches' table: a tablet at each place, coffee, water."""
+    xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
+    for px, py, a in ((x0 + 0.7, y0 + 0.85, 0.1), (x1 - 0.7, y1 - 0.85, 3.0), (x0 + 0.75, y1 - 0.9, -0.15)):
+        R = Matrix.Rotation(a, 3, "Z")
+        box((px, py, TOP + 0.02), (0.62, 0.86, 0.035), "tabletCase", rot=R, bevel=0.015, segments=1)
+        box((px, py, TOP + 0.04), (0.55, 0.79, 0.006), "tablet", rot=R)
+    cup((x1 - 0.5, y0 + 0.5, TOP))
+    cup((x0 + 0.5, y1 - 0.45, TOP))
+    drinks(x0, x1, y0, y1, side)
 
 
 def pillow(x, y, facing):
@@ -480,13 +575,41 @@ wall_across(END, "partition", door=None, facing=-1)
 # partition; past it the rest of the cabin, darker.
 PAIR = (2.05, 4.12)
 CLUB_AFT, CLUB_FWD = 2.6, 9.3
-props = {1: "cards", -1: "dominoes"}
+# What is on the tables is the game's to show (see planeScene.ts tablesHidden):
+# either one the card game's or the coaches', and the card game's the more
+# after a win. (Groups: the cards 11 | 12, the coaches' 13 | 14, after a win
+# 15 | 16 - right side | left; ghosts, see export_room.)
+srng = random.Random(41)
+# (For the previews only: SHOW=11,14,15 builds just those of them.)
+SHOW = os.environ.get("SHOW")
+assert not (SHOW and EXPORT), "SHOW is for previews"
+
+
+def shows(n):
+    return not SHOW or str(n) in SHOW.split(",")
+
+
 for side in (1, -1):
     for v in PAIR:
         seat(CLUB_AFT, side * v, 1, kind="club")
         seat(CLUB_FWD, side * v, -1, kind="club")
     ya, yb = sorted((side * 1.2, side * 4.95))
-    table(CLUB_AFT + 1.75, CLUB_FWD - 1.75, ya, yb, props[side])
+    tx0, tx1 = CLUB_AFT + 1.75, CLUB_FWD - 1.75
+    table(tx0, tx1, ya, yb)
+    k = 0 if side > 0 else 1
+    with group(11 + k):
+        # (The right side's deal as it always was.)
+        cards(tx0, tx1, ya, yb, rng if side > 0 else srng)
+        drinks(tx0, tx1, ya, yb, side)
+        if not shows(11 + k):
+            for f in [f for f in bm.faces if f[GROUP] == 0]:
+                bm.faces.remove(f)
+    with group(13 + k):
+        if shows(13 + k):
+            coaches(tx0, tx1, ya, yb, side)
+    with group(15 + k):
+        if shows(15 + k):
+            spread(tx0, tx1, ya, yb, side, srng)
 ROWS = [14.0, 19.0, 24.0, 29.0, 38.5, 43.5, 48.5]
 for x in ROWS:
     for side in (1, -1):
@@ -543,6 +666,8 @@ CAMS = {
     "window": ((17.2, 1.3, 3.9), (14.6, 4.6, 2.8), 55),
     # From the front, back down the cabin.
     "back": ((1.2, -0.4, 5.3), (30.0, 0.5, 3.4), 62),
+    # Over the right side's club table from the aisle.
+    "table": ((5.95, 0.2, 4.5), (5.95, 3.2, 2.42), 52),
 }
 previews(CAMS, "plane")
 
@@ -553,4 +678,4 @@ SEAT_KINDS = ["row", "club", "pillow", "bag"]
 ANCHORS = [FRONT, PART, END, WALL_Y, 2.86, 6.3]
 if EXPORT:
     spots = [{"x": st["x"], "y": st["y"], "z": st["z"], "angle": 0.0 if st["facing"] > 0 else math.pi, "kind": st["kind"]} for st in SEATS]
-    export_room(cabin, EXPORT, spots, SEAT_KINDS, ANCHORS)
+    export_room(cabin, EXPORT, spots, SEAT_KINDS, ANCHORS, ghost_from=11)

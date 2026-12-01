@@ -1,28 +1,34 @@
 // THE CARD PUT TO THE TEST, a tap on the Test button under the frame rate
 // away (see Court3D.tsx): the picture drawn a few seconds each way, the
 // frames not waited for and the page's work on each worked out ahead, as
-// in a game - as it is, then each part of what the card draws left out in
-// turn (the stands, the baskets, table and seats built in Blender, the
-// men's reflections, their shadows, their hands, their heads, their bodies,
-// their numbers for the frame - how each is posed - not sent to the card,
-// each a body coarser, the men themselves), then as it is again - and the
-// page's time in each
-// frame (the middle one of each way), frames a second, the card's own time
-// on a frame (the middle one of those it was waited for, every few frames:
-// at sixty frames a second, how much of a frame it leaves to spare) and the
-// shot it was mostly on told. Whatever is left out and brings the
-// frames back up is what holds them back, on the device in hand, on that
-// shot - or, paused, on one moment drawn over and over at the full rate,
-// the same for each way (see Court3D's still). (The other ways - each
-// frame waited for, ahead in the frame itself once what the card is to
-// draw is sent on its way, the page kept busy a few ms in each frame or
-// just after it, each man's whole body, every man made ready every frame
-// or none again at all, without the page's sheet or with it drawn as it
-// was, the men painted plain or without their own shade, three pixels in
-// four - there for when they are wanted again: on Alex's iPhone,
-// 2026-12-01, the card's time on a frame none the less for the last
-// three, nor for a body coarser, and the men's part of it 5 ms of 9.)
+// in a game - as it is, then a part of what the card draws left out or
+// drawn more simply, as it is again, the next part, as it is again... (the
+// men's own shade not worked out, or worked out at half precision, their
+// reflections, their shadows, their hands left out, their numbers for the
+// frame not sent) - and the page's time in each frame
+// (the middle one of each way), frames a second, the card's own time on a
+// frame (of those it was waited for, every few frames, the mean - the
+// longest and shortest tenth left out: a phone's clock tells it to the ms
+// alone, the mean of many finer than that; at sixty frames a second, how
+// much of a frame it leaves to spare), what a way saved of it (against the
+// mean of the two as it is either side: a phone's card is quicker or
+// slower from one minute to the next on the same picture, 9.5 to 12.5 ms
+// in Alex's 22:00 test, 2026-12-01) and the shot it was mostly on told.
+// Whatever is left out and brings the frames back up is what holds them
+// back, on the device in hand, on that shot - or, paused, on one moment
+// drawn over and over at the full rate, the same for each way (see
+// Court3D's still). (The other ways - each frame waited for, ahead in the
+// frame itself once what the card is to draw is sent on its way, the page
+// kept busy a few ms in each frame or just after it, each man's whole
+// body, every man made ready every frame or none again at all, without the
+// page's sheet or with it drawn as it was, the baskets, table and seats,
+// the men's heads, a body coarser, the men painted plain, their bodies,
+// three pixels in four, the men, the stands - there for when they are
+// wanted again. In Alex's 22:50 test, 2026-12-01, against 9.3 ms as it
+// is: no men saved 4.3, no bodies 1.6, their own shade 1.2, three pixels
+// in four 0.8, painted plain 0.1, the stands none.)
 
+import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
 
 // What is left out (or cut down) of the picture, each way.
@@ -42,10 +48,12 @@ export type BenchCut =
 	| "bowl"
 	| "props"
 	| "shade"
+	| "shadeHalf"
 	| "hands"
 	| "heads"
 	| "bodies"
-	| "rows";
+	| "rows"
+	| "hair";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -58,22 +66,31 @@ type BenchStep = {
 	flush?: true;
 	busy?: "in" | "after";
 };
+const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
 export const BENCH_STEPS: readonly BenchStep[] = [
-	{ name: "as is", free: true, ahead: true },
-	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
-	{ name: "no baskets, table, seats", free: true, ahead: true, cut: "props" },
+	AS_IS,
+	{ name: "men's shade off", free: true, ahead: true, cut: "shade" },
+	AS_IS,
+	{ name: "men's shade at half", free: true, ahead: true, cut: "shadeHalf" },
+	AS_IS,
 	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
+	AS_IS,
 	{ name: "no shadows", free: true, ahead: true, cut: "casts" },
+	AS_IS,
 	{ name: "no hands", free: true, ahead: true, cut: "hands" },
-	{ name: "no heads", free: true, ahead: true, cut: "heads" },
-	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
+	AS_IS,
 	{ name: "men's numbers not sent", free: true, ahead: true, cut: "rows" },
-	{ name: "men coarser", free: true, ahead: true, cut: "coarse" },
-	{ name: "no men", free: true, ahead: true, cut: "men" },
-	{ name: "as is", free: true, ahead: true },
+	AS_IS,
+	// (Their hair, once it is on: see hair3d.ts.)
+	...(HAIR3D.on
+		? [
+				{ name: "no hair", free: true, ahead: true, cut: "hair" } as const,
+				AS_IS,
+			]
+		: []),
 ];
 // (Each way so long, ms, the first of it let go by.)
-const STEP_MS = 2500;
+const STEP_MS = 3500;
 const SETTLE_MS = 600;
 // (What each way's numbers are.)
 const TOLD = "page ms/fps/card ms";
@@ -127,6 +144,13 @@ const middle = (xs: readonly number[]) => {
 	const s = [...xs].sort((a, b) => a - b);
 	return s.length === 0 ? 0 : s[Math.floor(s.length / 2)]!;
 };
+// (The longest and shortest tenth left out.)
+const trimmedMean = (xs: readonly number[]) => {
+	const s = [...xs].sort((a, b) => a - b);
+	const cut = Math.floor(s.length / 10);
+	const kept = s.slice(cut, s.length - cut);
+	return kept.length === 0 ? 0 : kept.reduce((a, b) => a + b, 0) / kept.length;
+};
 // The shot a way was mostly on.
 const mostly = (shots: Map<string, number> | undefined) =>
 	[...(shots ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -168,7 +192,17 @@ export const benchTick = (
 			at.length > 1 ? (at.length - 1) / ((at.at(-1)! - at[0]!) / 1000) : 0;
 		const shot = mostly(bench.shots[i]);
 		const card = bench.card[i]!;
-		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${card.length > 0 ? `/${middle(card).toFixed(1)}` : ""}${shot ? ` (${shot})` : ""}`;
+		// (What it saved: against as it is either side.)
+		const either = [i - 1, i + 1]
+			.filter((j) => BENCH_STEPS[j]?.cut === undefined && s.cut)
+			.map((j) => bench.card[j]!)
+			.filter((c) => c.length > 0)
+			.map(trimmedMean);
+		const saved =
+			card.length > 0 && either.length > 0
+				? either.reduce((a, b) => a + b, 0) / either.length - trimmedMean(card)
+				: undefined;
+		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${card.length > 0 ? `/${trimmedMean(card).toFixed(1)}` : ""}${saved === undefined ? "" : ` (saved ${saved.toFixed(1)})`}${shot ? ` (${shot})` : ""}`;
 	}).join(" · ");
 	logLine(`test (${TOLD}): ${bench.result}`);
 };

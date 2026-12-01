@@ -12,7 +12,11 @@ import numpy as np  # noqa: E402
 
 import designs  # noqa: E402
 import foils  # noqa: E402
+import modern  # noqa: E402
 import relief  # noqa: E402
+
+FACES = {**designs.FACES, **modern.FACES}
+PRINTS = {**designs.PRINTS, **modern.PRINTS}
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
 work = argv[0] if argv else "/tmp/cards"
@@ -20,7 +24,7 @@ only = argv[1:]
 os.makedirs(work, exist_ok=True)
 out_dir = os.path.join(ROOT, "public", "img", "cards")
 
-for name, (paint, options) in designs.FACES.items():
+for name, (paint, options) in FACES.items():
 	if only and not any(name.startswith(o) for o in only):
 		continue
 	t = time.time()
@@ -45,9 +49,9 @@ for name, (paint, options) in designs.FACES.items():
 	relief.save(
 		light, os.path.join(out_dir, name + "-light.webp"), quality=80, alpha_quality=100
 	)
-	if name in designs.PRINTS:
+	if name in PRINTS:
 		pressed = relief.render_face(
-			designs.PRINTS[name](relief.Canvas()),
+			PRINTS[name](relief.Canvas()),
 			work,
 			name.replace("/", "-") + "-print",
 			studio=options.get("studio"),

@@ -6,13 +6,14 @@ import { usePlayerFace } from "../util/playerFaces.ts";
 import { useCardTemplate } from "../util/cardTemplates.ts";
 import { TradingCardFace } from "./TradingCard.tsx";
 
-// A player's cards, one for each season he played and one for each award or
-// honor, newest first. Tap one to see it big; tap it again to turn it over.
+// A player's cards, newest first: one for each season he played, and that
+// season's other cards (awards, milestones, big games, the playoffs, his
+// draft, a team he left). Tap one to see it big; tap it again to turn it over.
 
 export type CardNoLook = Omit<CardSubject, "look">;
 
 export const cardKey = (card: CardNoLook) =>
-	`${card.pid}-${card.season}-${card.special ?? ""}`;
+	`${card.pid}-${card.season}-${card.team.abbrev}-${card.special ?? ""}`;
 
 const useCardSubject = (card: CardNoLook): CardSubject => {
 	const { lid } = useLocal(["lid"]);
@@ -22,8 +23,8 @@ const useCardSubject = (card: CardNoLook): CardSubject => {
 		look: {
 			face: face?.face,
 			imgURL: face?.imgURL,
-			jersey: face?.jersey,
-			colors: face?.colors,
+			jersey: card.wear ? card.wear.jersey : face?.jersey,
+			colors: card.wear?.colors ?? face?.colors,
 		},
 	};
 };

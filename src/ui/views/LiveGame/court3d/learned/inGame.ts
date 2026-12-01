@@ -17,6 +17,7 @@ import {
 	playLearned,
 } from "./engine.ts";
 import type { Nets } from "./nets.ts";
+import { ratedInputs } from "../rated/inputs.ts";
 
 // Tries at it (another draw each) before the director keeps his.
 const TRIES = 3;
@@ -184,6 +185,8 @@ export const learnedFrames = (
 	const pids = [...ten.keys()];
 	const idx = new Map(pids.map((p, i) => [p, i]));
 	const pos = new Map(players.map((p) => [p.pid, p.pos]));
+	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
+	const rt = N.settings.rt;
 	const holder = idx.get(holderPid);
 	const shooter = idx.get(win.shooter);
 	if (holder === undefined || shooter === undefined) {
@@ -193,6 +196,7 @@ export const learnedFrames = (
 		pid,
 		off: ten.get(pid)!.team === win.team,
 		posc: poscOf(pos.get(pid)),
+		...(rt ? { rt: ratedInputs(rated.get(pid), rt.keys, rt.mu, rt.sd) } : {}),
 	}));
 	if (!men[holder]!.off || !men[shooter]!.off) {
 		return undefined;

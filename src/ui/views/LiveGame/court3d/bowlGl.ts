@@ -4,6 +4,7 @@ import {
 	BOWL_MATERIALS,
 	type BowlMaterial,
 	bowlMatrix,
+	LIGHT_URL,
 	TONE_URL,
 } from "./bowlData.ts";
 import {
@@ -14,6 +15,14 @@ import {
 	takenAt,
 } from "./bowlFans.ts";
 import { COURT_W } from "./geometry.ts";
+import { BANNER_FACE, type BannerSheet } from "./arena.ts";
+import {
+	type Banners,
+	bannersModel,
+	CLOTH_STRIDE,
+	HARD_STRIDE,
+	hangBanners,
+} from "./bannerData.ts";
 import { glForced } from "./sculptGl.ts";
 
 // THE BOWL ON THE GRAPHICS CARD (see bowlData.ts): drawn each frame into a
@@ -78,12 +87,21 @@ const EXPOSURE = 2 ** -0.3;
 const TONE_N = 33;
 const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
+// The lightmap's texels to a pixel past which its light gives way to the
+// corners' (all of it by twice as many).
+const LM_FADE = 1.5;
 // The fans: a little less light on them than the probe at their seat
 // takes (their clothes are no lighter than the shell's concrete).
 const FAN_LIGHT = 0.8;
-// The rafters' picture hung over the far side (see paintRafters): along
-// the court, this high (feet) - its lights lit.
-const RAFTER_LIGHT = 0.5;
+// The banners in the rafters (see bannerData.ts): this much light on
+// them, most from in front and under them (the floor's, the catwalk's) -
+// the cloth's shade from its own folds as Blender baked it; the pole and
+// cables never thinner on the picture than this (px).
+const BANNER_LIGHT = 0.5;
+const BANNER_FROM = [0, 0.86, -0.51] as const;
+const ROD_MIN_PX = 0.9;
+// (So many of each way one hangs, at most.)
+const HUNG_MOST = 64;
 
 const linear = (hex: string): [number, number, number] => {
 	const h = hex.replace("#", "");
@@ -108,40 +126,59 @@ const SHELL_VERT = `#version 300 es
 in vec3 aPos;
 in vec2 aUv;
 in vec4 aLM;
+in vec2 aLmUv;
 uniform mat4 uM;
 uniform float uUnit;
 uniform float uBright;
 out vec2 vUv;
 out vec3 vLight;
+out vec2 vLm;
 flat out int vMat;
 void main() {
 	gl_Position = uM * vec4(aPos * uUnit, 1.0);
 	vUv = aUv;
 	vLight = aLM.rgb * aLM.rgb * uBright;
+	// (On none of the lightmap: 65535.)
+	vLm = aLmUv.x > 0.99999 ? vec2(-1.0) : aLmUv;
 	vMat = int(aLM.a * 255.0 + 0.5);
 }`;
 const SHELL_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec3 vLight;
+in vec2 vLm;
 flat in int vMat;
 uniform vec3 uAlbedo[${M}];
 uniform vec3 uEmit[${M}];
 uniform float uGlass[${M}];
 uniform sampler2D uWall;
 uniform sampler2D uRibbon;
+uniform sampler2D uLight;
+uniform float uLmOn;
+uniform float uBright;
 uniform int uClear;
 out vec4 o;
 ${TONE}
 void main() {
 	vec3 c;
 	float a = 1.0;
+	// The light: the lightmap's where it has this point, sharper than the
+	// corners' - and theirs again as its texels get smaller than the
+	// picture's pixels (the corners' are its mean, without its flicker).
+	vec3 lit = vLight;
+	vec2 lm = max(vLm, vec2(0.0));
+	vec2 big = fwidth(lm) * vec2(textureSize(uLight, 0));
+	vec3 t = texture(uLight, lm).rgb;
+	if (uLmOn > 0.5 && vLm.x >= 0.0) {
+		float far = clamp(max(big.x, big.y) * ${(1 / LM_FADE).toFixed(4)} - 1.0, 0.0, 1.0);
+		lit = mix(t * t * uBright, vLight, far);
+	}
 	if (vMat == ${WALL}) {
 		c = texture(uWall, vUv).rgb * ${BOARD_GLOW.toFixed(2)};
 	} else if (vMat == ${RIBBON}) {
 		c = texture(uRibbon, vUv).rgb * ${BOARD_GLOW.toFixed(2)};
 	} else {
-		c = uAlbedo[vMat] * vLight + uEmit[vMat];
+		c = uAlbedo[vMat] * lit + uEmit[vMat];
 	}
 	if (uClear == 1) {
 		// (Glass: a little light on it, and what is behind through it.)
@@ -157,6 +194,7 @@ void main() {
 // toward the floor, and up - turned the way it faces.
 const SEAT_VERT = `#version 300 es
 in vec3 aLocal;
+in float aShade;
 in vec4 aSeat;
 in vec4 aSeatL;
 uniform mat4 uM;
@@ -169,7 +207,7 @@ void main() {
 	vec2 r = vec2(-f.y, f.x);
 	vec3 p = aSeat.xyz * uUnit + vec3(r * aLocal.x + f * aLocal.y, aLocal.z);
 	gl_Position = uM * vec4(p, 1.0);
-	vLight = aSeatL.rgb * aSeatL.rgb * uBright;
+	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * 2.0;
 }`;
 const SEAT_FRAG = `#version 300 es
 precision highp float;
@@ -247,8 +285,8 @@ void main() {
 	o = vec4(tone(t.rgb / t.a * vLight), 1.0);
 }`;
 
-// A picture laid flat in the building (the score on the ribbon, the
-// rafters): given off (uLit 0) or lit (its light, 1).
+// A picture laid flat in the building (the score on the ribbon): given
+// off (uLit 0) or lit (its light, 1).
 const CARD_VERT = `#version 300 es
 in vec3 aPos;
 in vec2 aUv;
@@ -271,6 +309,119 @@ void main() {
 		discard;
 	}
 	o = vec4(tone(t.rgb / t.a * uGain), 1.0);
+}`;
+
+// The banners' cloth, each placed (aAt: where its pole's middle is, and
+// how big; aTurn: the way it is turned, its cell on the sheet of faces),
+// its face on the front and the field's color on the back.
+const BANNER_VERT = `#version 300 es
+in vec3 aPos;
+in vec3 aNor;
+in float aAo;
+in vec2 aUv;
+in vec4 aAt;
+in vec2 aTurn;
+uniform mat4 uM;
+uniform vec4 uSheet;
+uniform vec2 uSheetPx;
+uniform vec2 uFace;
+out vec2 vUv;
+out vec2 vBack;
+out vec3 vN;
+out vec3 vW;
+out float vAo;
+void main() {
+	float c = cos(aTurn.x);
+	float s = sin(aTurn.x);
+	vec3 p = aPos * aAt.w;
+	vW = aAt.xyz + vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z);
+	gl_Position = uM * vec4(vW, 1.0);
+	vN = vec3(c * aNor.x - s * aNor.y, s * aNor.x + c * aNor.y, aNor.z);
+	vec2 o = vec2(mod(aTurn.y, uSheet.x) * uSheet.y, floor(aTurn.y / uSheet.x) * uSheet.z) + uSheet.w;
+	vUv = (o + aUv * uFace) / uSheetPx;
+	// (Its field, by itself: in under the sleeve, by the edge.)
+	vBack = (o + vec2(0.13, 0.1) * uFace) / uSheetPx;
+	vAo = aAo;
+}`;
+const BANNER_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec2 vBack;
+in vec3 vN;
+in vec3 vW;
+in float vAo;
+uniform sampler2D uPic;
+uniform float uGain;
+uniform vec3 uFrom;
+uniform vec3 uEye;
+out vec4 o;
+${TONE}
+void main() {
+	vec4 t = texture(uPic, vUv);
+	if (t.a < 0.5) {
+		discard;
+	}
+	vec3 n = normalize(vN);
+	// (Seen from behind: its back.)
+	if (dot(n, uEye - vW) < 0.0) {
+		t = texture(uPic, vBack);
+		n = -n;
+	}
+	float lit = (0.55 + 0.45 * max(dot(n, uFrom), 0.0)) / (0.55 + 0.45 * uFrom.y);
+	o = vec4(tone(t.rgb / max(t.a, 1e-3) * uGain * lit * mix(0.6, 1.0, vAo)), 1.0);
+}`;
+// The pole, its knobs and the cables, placed as the banner is - the cables'
+// tops up to the steel (uTop) - each rod at least ROD_MIN_PX across, as
+// much of it showing as is there.
+const ROD_VERT = `#version 300 es
+in vec3 aPos;
+in vec3 aCore;
+in vec3 aNor;
+in float aUp;
+in vec4 aAt;
+in vec2 aTurn;
+uniform mat4 uM;
+uniform float uTop;
+uniform vec2 uView;
+uniform vec3 uRight;
+out vec3 vN;
+out float vCover;
+vec3 placed(vec3 q) {
+	float c = cos(aTurn.x);
+	float s = sin(aTurn.x);
+	q *= aAt.w;
+	vec3 w = aAt.xyz + vec3(c * q.x - s * q.y, s * q.x + c * q.y, q.z);
+	if (aUp > 0.5) {
+		w.z = uTop;
+	}
+	return w;
+}
+void main() {
+	vec3 p = placed(aPos);
+	vec3 core = placed(aCore);
+	vec4 cc = uM * vec4(core, 1.0);
+	vec4 rc = uM * vec4(core + uRight * length(p - core), 1.0);
+	float px = length((rc.xy / rc.w - cc.xy / cc.w) * uView * 0.5);
+	float grow = px > 1e-4 ? clamp(${ROD_MIN_PX.toFixed(2)} * 0.5 / px, 1.0, 60.0) : 1.0;
+	vCover = 1.0 / grow;
+	float c = cos(aTurn.x);
+	float s = sin(aTurn.x);
+	vN = vec3(c * aNor.x - s * aNor.y, s * aNor.x + c * aNor.y, aNor.z);
+	gl_Position = uM * vec4(core + (p - core) * grow, 1.0);
+}`;
+const ROD_FRAG = `#version 300 es
+precision highp float;
+in vec3 vN;
+in float vCover;
+uniform float uGain;
+uniform vec3 uFrom;
+out vec4 o;
+${TONE}
+void main() {
+	vec3 n = normalize(vN);
+	float lit = 0.45 + 0.55 * max(dot(n, uFrom), 0.0);
+	float a = clamp(vCover, 0.0, 1.0);
+	o = vec4(tone(vec3(0.42, 0.42, 0.44) * uGain * lit) * a, a);
 }`;
 
 type Prog = {
@@ -300,7 +451,11 @@ type Card = {
 	cardBuf: WebGLBuffer;
 	fanBuf: WebGLBuffer;
 	tone?: WebGLTexture;
-	slots: Record<"wall" | "ribbon" | "atlas" | "score" | "rafters", Slot>;
+	// The lightmap, once it is in (see lightOf).
+	light?: WebGLTexture;
+	slots: Record<"wall" | "ribbon" | "atlas" | "score" | "banners", Slot>;
+	// The banners, once they are in (see bannersOn).
+	banners?: BannersOn | null;
 	// Whose bowl and crowd are on it.
 	bowl: Bowl;
 	crowd?: SeatedCrowd;
@@ -309,6 +464,7 @@ type Card = {
 
 let card: Card | null | undefined;
 let toneImg: HTMLImageElement | undefined;
+let lightImg: HTMLImageElement | undefined;
 
 const compile = (
 	gl: WebGL2RenderingContext,
@@ -521,48 +677,79 @@ const onto = (
 		4,
 		0,
 	);
+	if (bowl.lm) {
+		attrib(
+			gl,
+			shell,
+			"aLmUv",
+			buffer(gl, bowl.lm),
+			2,
+			gl.UNSIGNED_SHORT,
+			true,
+			4,
+			0,
+		);
+	} else {
+		// (No lightmap: every point on none of it.)
+		const at = gl.getAttribLocation(shell.p, "aLmUv");
+		if (at >= 0) {
+			gl.disableVertexAttribArray(at);
+			gl.vertexAttrib2f(at, 1, 1);
+		}
+	}
 	buffer(gl, bowl.index, gl.ELEMENT_ARRAY_BUFFER);
 	// The seats, and the fans in them.
 	const seatBuf = buffer(gl, bowl.seat);
 	const seatLBuf = buffer(gl, bowl.seatLight);
 	const seatVao = gl.createVertexArray();
 	gl.bindVertexArray(seatVao);
-	// (Its back, then its pan.)
+	// (Modeled, if the bowl has it; if not, its back and its pan.)
 	const hw = 0.75;
-	const local = new Float32Array([
-		-hw,
-		-0.55,
+	const model = bowl.seatModel ?? {
+		pos: new Float32Array([
+			-hw,
+			-0.55,
+			0,
+			hw,
+			-0.55,
+			0,
+			hw,
+			-0.55,
+			1.5,
+			-hw,
+			-0.55,
+			1.5,
+			-hw,
+			-0.55,
+			0,
+			hw,
+			-0.55,
+			0,
+			hw,
+			0.6,
+			0,
+			-hw,
+			0.6,
+			0,
+		]),
+		shade: new Uint8Array(8).fill(128),
+		index: new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]),
+	};
+	attrib(gl, seats, "aLocal", buffer(gl, model.pos), 3, gl.FLOAT, false, 12, 0);
+	attrib(
+		gl,
+		seats,
+		"aShade",
+		buffer(gl, model.shade),
+		1,
+		gl.UNSIGNED_BYTE,
+		true,
+		1,
 		0,
-		hw,
-		-0.55,
-		0,
-		hw,
-		-0.55,
-		1.5,
-		-hw,
-		-0.55,
-		1.5,
-		-hw,
-		-0.55,
-		0,
-		hw,
-		-0.55,
-		0,
-		hw,
-		0.6,
-		0,
-		-hw,
-		0.6,
-		0,
-	]);
-	attrib(gl, seats, "aLocal", buffer(gl, local), 3, gl.FLOAT, false, 12, 0);
+	);
 	attrib(gl, seats, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
 	attrib(gl, seats, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
-	buffer(
-		gl,
-		new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]),
-		gl.ELEMENT_ARRAY_BUFFER,
-	);
+	buffer(gl, model.index, gl.ELEMENT_ARRAY_BUFFER);
 	const fanVao = gl.createVertexArray();
 	gl.bindVertexArray(fanVao);
 	attrib(
@@ -620,6 +807,7 @@ const onto = (
 	gl.uniform1i(shell.u("uTone"), 0);
 	gl.uniform1i(shell.u("uWall"), 1);
 	gl.uniform1i(shell.u("uRibbon"), 2);
+	gl.uniform1i(shell.u("uLight"), 5);
 	for (const p of [seats, fans, cardP]) {
 		gl.useProgram(p.p);
 		gl.uniform1i(p.u("uTone"), 0);
@@ -647,7 +835,7 @@ const onto = (
 			ribbon: { tex: texture2d(gl), kept: new Map() },
 			atlas: { tex: texture2d(gl) },
 			score: { tex: texture2d(gl) },
-			rafters: { tex: texture2d(gl) },
+			banners: { tex: texture2d(gl) },
 		},
 		bowl,
 		lost: false,
@@ -716,6 +904,37 @@ const toneOf = (c: Card): WebGLTexture | undefined => {
 	return t;
 };
 
+// The lightmap, from its picture: once it is in (its colors as they are -
+// they are light, not a picture's colors).
+const lightOf = (c: Card): WebGLTexture | undefined => {
+	if (c.light || !c.bowl.lm) {
+		return c.light;
+	}
+	if (!lightImg) {
+		lightImg = new Image();
+		lightImg.src = LIGHT_URL;
+	}
+	if (!lightImg.complete || !lightImg.naturalWidth) {
+		return undefined;
+	}
+	const { gl } = c;
+	const t = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE5);
+	gl.bindTexture(gl.TEXTURE_2D, t);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, lightImg);
+	gl.pixelStorei(
+		gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+		gl.BROWSER_DEFAULT_WEBGL,
+	);
+	c.light = t ?? undefined;
+	return c.light;
+};
+
 // The card for this bowl: made the first time it is wanted.
 const cardFor = (bowl: Bowl): Card | undefined => {
 	if (card === undefined || (card && card.bowl !== bowl)) {
@@ -748,7 +967,8 @@ export type BowlLook = {
 	// The score along the middle of the lower ribbon, this many feet of it
 	// (its picture made only when it is in sight).
 	score?: { pic: () => HTMLCanvasElement; ft: number };
-	rafters?: HTMLCanvasElement;
+	// What is on the banners in the rafters (see arena.ts paintBanners).
+	banners?: BannerSheet;
 };
 
 // Whether a flat piece of the bowl is out of sight through `m` (see
@@ -815,6 +1035,230 @@ const quad = (
 	gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 };
 
+// THE BANNERS ON THE CARD: the cloth's programs, each way one hangs ready
+// to be drawn (its points, then a run of the places of those hung that way,
+// HUNG_MOST of them) - the pole and cables the same.
+type BannersOn = {
+	model: Banners;
+	cloth: Prog;
+	rod: Prog;
+	clothVaos: WebGLVertexArrayObject[];
+	rodVaos: WebGLVertexArrayObject[];
+	places: WebGLBuffer;
+	// Each banner's place (x, y, z, size; turn, cell), by the way it hangs.
+	data: Float32Array;
+};
+const PLACE = 6;
+const bannersOn = (c: Card): BannersOn | null | undefined => {
+	if (c.banners !== undefined) {
+		return c.banners;
+	}
+	const model = bannersModel();
+	if (!model) {
+		return undefined;
+	}
+	const { gl } = c;
+	const cloth = compile(gl, BANNER_VERT, BANNER_FRAG);
+	const rod = compile(gl, ROD_VERT, ROD_FRAG);
+	if (!cloth || !rod) {
+		c.banners = null;
+		return null;
+	}
+	const data = new Float32Array(model.variants * HUNG_MOST * PLACE);
+	const places = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, places);
+	gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+	const clothBuf = buffer(gl, model.cloth);
+	const clothIdx = buffer(gl, model.clothIndex, gl.ELEMENT_ARRAY_BUFFER);
+	const rodBuf = buffer(gl, model.hard);
+	const rodIdx = buffer(gl, model.hardIndex, gl.ELEMENT_ARRAY_BUFFER);
+	const placed = (prog: Prog, v: number) => {
+		const at = v * HUNG_MOST * PLACE * 4;
+		attrib(gl, prog, "aAt", places, 4, gl.FLOAT, false, PLACE * 4, at, 1);
+		attrib(
+			gl,
+			prog,
+			"aTurn",
+			places,
+			2,
+			gl.FLOAT,
+			false,
+			PLACE * 4,
+			at + 16,
+			1,
+		);
+	};
+	const clothVaos: WebGLVertexArrayObject[] = [];
+	const rodVaos: WebGLVertexArrayObject[] = [];
+	for (let v = 0; v < model.variants; v++) {
+		const at = v * model.points * CLOTH_STRIDE;
+		const cv = gl.createVertexArray();
+		gl.bindVertexArray(cv);
+		attrib(gl, cloth, "aPos", clothBuf, 3, gl.FLOAT, false, CLOTH_STRIDE, at);
+		attrib(
+			gl,
+			cloth,
+			"aNor",
+			clothBuf,
+			3,
+			gl.BYTE,
+			true,
+			CLOTH_STRIDE,
+			at + 12,
+		);
+		attrib(
+			gl,
+			cloth,
+			"aAo",
+			clothBuf,
+			1,
+			gl.UNSIGNED_BYTE,
+			true,
+			CLOTH_STRIDE,
+			at + 15,
+		);
+		attrib(
+			gl,
+			cloth,
+			"aUv",
+			clothBuf,
+			2,
+			gl.UNSIGNED_SHORT,
+			true,
+			CLOTH_STRIDE,
+			at + 16,
+		);
+		placed(cloth, v);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, clothIdx);
+		clothVaos.push(cv);
+		const rv = gl.createVertexArray();
+		gl.bindVertexArray(rv);
+		attrib(gl, rod, "aPos", rodBuf, 3, gl.FLOAT, false, HARD_STRIDE, 0);
+		attrib(gl, rod, "aCore", rodBuf, 3, gl.FLOAT, false, HARD_STRIDE, 12);
+		attrib(gl, rod, "aNor", rodBuf, 3, gl.BYTE, true, HARD_STRIDE, 24);
+		attrib(gl, rod, "aUp", rodBuf, 1, gl.UNSIGNED_BYTE, true, HARD_STRIDE, 27);
+		placed(rod, v);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rodIdx);
+		rodVaos.push(rv);
+	}
+	gl.bindVertexArray(null);
+	for (const p of [cloth, rod]) {
+		gl.useProgram(p.p);
+		gl.uniform1i(p.u("uTone"), 0);
+	}
+	gl.useProgram(cloth.p);
+	gl.uniform1i(cloth.u("uPic"), 4);
+	c.banners = { model, cloth, rod, clothVaos, rodVaos, places, data };
+	return c.banners;
+};
+
+// The banners hung over the far side's upper deck, along the court, from
+// the roof's steel: where they hang (see hangBanners), as many as there are
+// faces painted for (`sheet`).
+const bannersDraw = (
+	c: Card,
+	m: Float32Array,
+	cam: Camera,
+	sheet: BannerSheet,
+	W: number,
+	H: number,
+) => {
+	const b = bannersOn(c);
+	if (!b) {
+		return;
+	}
+	const { gl } = c;
+	const { model } = b;
+	const a = c.bowl.anchors;
+	const y = a.y0 - a.balcony - 18;
+	const z = a.catwalk + 10;
+	const hung = hangBanners(
+		Math.min(sheet.n, HUNG_MOST * model.variants),
+		model.variants,
+		model.w,
+		{ y, z, middle: COURT_W / 2, across: 150 },
+	);
+	const half = (hung.length > 0 ? hung[0]!.scale : 1) * (model.w / 2 + 0.6);
+	if (
+		hung.length === 0 ||
+		outOfSight(m, [
+			[hung[0]!.x - half, y, z + 12],
+			[hung.at(-1)!.x + half, y, z + 12],
+			[hung.at(-1)!.x + half, y, z - model.h],
+			[hung[0]!.x - half, y, z - model.h],
+		])
+	) {
+		return;
+	}
+	const counts = new Array<number>(model.variants).fill(0);
+	hung.forEach((h, i) => {
+		const k = counts[h.variant]!++;
+		if (k < HUNG_MOST) {
+			b.data.set(
+				[h.x, h.y, h.z, h.scale, h.yaw, i],
+				(h.variant * HUNG_MOST + k) * PLACE,
+			);
+		}
+	});
+	gl.bindBuffer(gl.ARRAY_BUFFER, b.places);
+	gl.bufferSubData(gl.ARRAY_BUFFER, 0, b.data);
+	// The cloth, its face from the sheet.
+	gl.useProgram(b.cloth.p);
+	gl.uniformMatrix4fv(b.cloth.u("uM"), false, m);
+	gl.activeTexture(gl.TEXTURE4);
+	upload(gl, c.slots.banners, sheet.pic);
+	gl.uniform4f(
+		b.cloth.u("uSheet"),
+		sheet.cols,
+		sheet.cellW,
+		sheet.cellH,
+		BANNER_FACE.gutter,
+	);
+	gl.uniform2f(b.cloth.u("uSheetPx"), sheet.pic.width, sheet.pic.height);
+	gl.uniform2f(b.cloth.u("uFace"), BANNER_FACE.w, BANNER_FACE.h);
+	gl.uniform1f(b.cloth.u("uGain"), BANNER_LIGHT);
+	gl.uniform3f(b.cloth.u("uFrom"), ...BANNER_FROM);
+	gl.uniform3f(b.cloth.u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
+	for (let v = 0; v < model.variants; v++) {
+		const n = Math.min(HUNG_MOST, counts[v]!);
+		if (n > 0) {
+			gl.bindVertexArray(b.clothVaos[v]!);
+			gl.drawElementsInstanced(
+				gl.TRIANGLES,
+				model.clothIndex.length,
+				gl.UNSIGNED_SHORT,
+				0,
+				n,
+			);
+		}
+	}
+	// The pole and the cables, over what is behind them where they are
+	// thinner than a pixel.
+	gl.useProgram(b.rod.p);
+	gl.uniformMatrix4fv(b.rod.u("uM"), false, m);
+	gl.uniform1f(b.rod.u("uTop"), a.roof - 14);
+	gl.uniform2f(b.rod.u("uView"), W, H);
+	gl.uniform3f(b.rod.u("uRight"), cam.right.x, cam.right.y, cam.right.z);
+	gl.uniform1f(b.rod.u("uGain"), BANNER_LIGHT);
+	gl.uniform3f(b.rod.u("uFrom"), ...BANNER_FROM);
+	gl.enable(gl.BLEND);
+	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+	for (let v = 0; v < model.variants; v++) {
+		const n = Math.min(HUNG_MOST, counts[v]!);
+		if (n > 0) {
+			gl.bindVertexArray(b.rodVaos[v]!);
+			gl.drawElementsInstanced(
+				gl.TRIANGLES,
+				model.hardIndex.length,
+				gl.UNSIGNED_SHORT,
+				0,
+				n,
+			);
+		}
+	}
+	gl.disable(gl.BLEND);
+};
+
 // Draws the bowl into the game's picture (all of it: it goes first) - false
 // if it can't be, yet or at all.
 export const drawBowl = (
@@ -873,6 +1317,13 @@ export const paintBowlOn = (
 	return true;
 };
 
+// Whether the camera sees the near side's stands (past the near sideline's
+// front of them): from anywhere in front of them, or from over them looking
+// back at them - not from up in them looking out over the floor, where they
+// would be all round it and in its way.
+export const nearShown = (cam: Camera, bowl: Bowl) =>
+	cam.pos.y < bowl.anchors.y1 + 0.5 || cam.fwd.y > -0.25;
+
 const paint = (
 	c: Card,
 	tone: WebGLTexture,
@@ -897,6 +1348,13 @@ const paint = (
 	const m = bowlMatrix({ ...cam, upright: false });
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_3D, tone);
+	// What of it is drawn: all of it, but for a camera up in the near
+	// side's stands looking away from them (the broadcast's) - the near side
+	// all round it, between it and the floor.
+	const away = !nearShown(cam, bowl);
+	const opaque = bowl.opaque - (away ? bowl.near.opaque : 0);
+	const clear = bowl.clear - (away ? bowl.near.clear : 0);
+	const seats = bowl.seats - (away ? bowl.near.seats : 0);
 
 	// The shell.
 	gl.useProgram(c.shell.p);
@@ -908,10 +1366,14 @@ const paint = (
 	upload(gl, c.slots.wall, look.wall);
 	gl.activeTexture(gl.TEXTURE2);
 	upload(gl, c.slots.ribbon, look.ribbon);
+	const light = lightOf(c);
+	gl.activeTexture(gl.TEXTURE5);
+	gl.bindTexture(gl.TEXTURE_2D, light ?? c.slots.score.tex);
+	gl.uniform1f(c.shell.u("uLmOn"), light ? 1 : 0);
 	gl.bindVertexArray(c.shellVao);
 	const wide = bowl.index instanceof Uint32Array;
 	const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-	gl.drawElements(gl.TRIANGLES, bowl.opaque, type, 0);
+	gl.drawElements(gl.TRIANGLES, opaque, type, 0);
 
 	// The seats.
 	gl.useProgram(c.seats.p);
@@ -920,7 +1382,13 @@ const paint = (
 	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
 	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
 	gl.bindVertexArray(c.seatVao);
-	gl.drawElementsInstanced(gl.TRIANGLES, 12, gl.UNSIGNED_SHORT, 0, bowl.seats);
+	gl.drawElementsInstanced(
+		gl.TRIANGLES,
+		bowl.seatModel?.index.length ?? 12,
+		gl.UNSIGNED_SHORT,
+		0,
+		seats,
+	);
 
 	// The fans in them.
 	const crowd = look.crowd;
@@ -950,13 +1418,12 @@ const paint = (
 	gl.uniform1f(c.fans.u("uPool"), crowd.pool.n);
 	gl.uniform2f(c.fans.u("uGrid"), crowd.pool.cols, crowd.pool.rows);
 	gl.bindVertexArray(c.fanVao);
-	gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, bowl.seats);
+	gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, seats);
 
-	// The pictures laid in it: the score on the ribbon, the rafters.
+	// The pictures laid in it: the score on the ribbon.
 	gl.useProgram(c.card.p);
 	gl.uniformMatrix4fv(c.card.u("uM"), false, m);
 	gl.bindVertexArray(c.cardVao);
-	const a = bowl.anchors;
 	if (look.score) {
 		quad(
 			c,
@@ -967,41 +1434,20 @@ const paint = (
 			BOARD_GLOW,
 		);
 	}
-	if (look.rafters) {
-		const y = a.y0 - a.balcony - 18;
-		const top = a.catwalk + 14;
-		const x0 = -40;
-		const x1 = COURT_W + 40;
-		const h = ((x1 - x0) * look.rafters.height) / look.rafters.width;
-		quad(
-			c,
-			m,
-			[
-				[x0, y, top - h],
-				[x1, y, top - h],
-				[x1, y, top],
-				[x0, y, top],
-			],
-			look.rafters,
-			c.slots.rafters,
-			RAFTER_LIGHT,
-		);
+	// The banners, built in Blender, hung in the rafters.
+	if (look.banners) {
+		bannersDraw(c, m, cam, look.banners, W, H);
 	}
 
 	// The glass, seen through.
-	if (bowl.clear > 0) {
+	if (clear > 0) {
 		gl.useProgram(c.shell.p);
 		gl.uniform1i(c.shell.u("uClear"), 1);
 		gl.bindVertexArray(c.shellVao);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		gl.depthMask(false);
-		gl.drawElements(
-			gl.TRIANGLES,
-			bowl.clear,
-			type,
-			bowl.opaque * (wide ? 4 : 2),
-		);
+		gl.drawElements(gl.TRIANGLES, clear, type, bowl.opaque * (wide ? 4 : 2));
 		gl.depthMask(true);
 		gl.disable(gl.BLEND);
 	}

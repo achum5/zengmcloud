@@ -49,6 +49,9 @@ export type RecapPlay = {
 	// The shot that won it (in the last 24 seconds, the lead for good) or
 	// tied it at the end of a period to force overtime.
 	winner?: "won" | "tied";
+	// Where it is in the whole game (see recapGame.ts): `i`, `from` and `to`
+	// in the game's play-by-play. (A reel cut before: none.)
+	inGame?: [number, number, number];
 };
 
 export type RecapReel = {
@@ -716,6 +719,7 @@ export const makeRecapReel = (
 				i: cut.map.get(k)!,
 				from: cut.map.get(lines[0]!)!,
 				to: cut.map.get(lines.at(-1)!)! + 1,
+				inGame: [k, lines[0]!, lines.at(-1)! + 1],
 			};
 		});
 	return { events: cut.events, plays };

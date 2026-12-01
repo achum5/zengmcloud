@@ -1,4 +1,4 @@
-import type { FrozenRatings } from "../../common/types.ts";
+import type { CourtSwitches, FrozenRatings } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 
 // The ratings the 3D game plays each man by - how fast he is, how high he
@@ -112,6 +112,17 @@ export const thawRatings = (
 	return out;
 };
 
+// This device's 3D switches, as its page last said (see the UI's
+// court3d/switches.ts) - kept with each game it sims. (Not said: none kept,
+// each device staging it its own way, as before.)
+let switchesHere: CourtSwitches | undefined;
+export const setCourtSwitches = (switches: CourtSwitches) => {
+	switchesHere = {
+		possession: switches.possession === true,
+		step: switches.step !== false,
+	};
+};
+
 // Every game's men at tip-off, read in one go (for a day's games, before any
 // of their results - injuries, ratings lost - are written).
 export const ratingsAtTipOff = async (
@@ -133,7 +144,10 @@ export const ratingsAtTipOff = async (
 				mine[pid] = rated[pid];
 			}
 		}
-		out.set(gid, freezeRatings(mine));
+		out.set(gid, {
+			...freezeRatings(mine),
+			...(switchesHere ? { switches: { ...switchesHere } } : {}),
+		});
 	}
 	return out;
 };

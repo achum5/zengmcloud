@@ -1,6 +1,7 @@
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { CrowdFace } from "./crowdFaces.ts";
+import { NET_DRAG, NET_ROUND, netPull } from "./netShape.ts";
 import { arenaSpecFor, type ArenaSpec } from "./arenaSpec.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import type { Painter } from "./painter.ts";
@@ -754,6 +755,256 @@ export const drawFan = (ctx: CanvasRenderingContext2D, f: Fan, px: number) => {
 	}
 };
 
+// The color of his hair (none: bald), from the top of his face's picture -
+// for him seen from behind. (Read the once, each.)
+const HAIRS = [
+	"#16120f",
+	"#16120f",
+	"#241a12",
+	"#3a2a1d",
+	"#5c4330",
+	"#8f6d4c",
+];
+const hairs = new WeakMap<CrowdFace, string | null>();
+const hairOf = (face: CrowdFace): string | undefined => {
+	let hair = hairs.get(face);
+	if (hair === undefined) {
+		hair = null;
+		const { img } = face;
+		const w = img.width;
+		const h = Math.ceil(img.height * 0.4);
+		const g = w > 0 && h > 0 ? img.getContext("2d") : null;
+		if (g) {
+			const d = g.getImageData(0, 0, w, h).data;
+			// (Down the middle and either side of it: a little way in from the
+			// first of him from the top.)
+			const sum = [0, 0, 0];
+			let n = 0;
+			for (const share of [0.4, 0.5, 0.6]) {
+				const x = Math.floor(w * share);
+				for (let y = 0; y < h; y++) {
+					if (d[(y * w + x) * 4 + 3]! > 200) {
+						const k = (Math.min(h - 1, y + Math.ceil(h * 0.06)) * w + x) * 4;
+						for (let c = 0; c < 3; c++) {
+							sum[c]! += d[k + c]!;
+						}
+						n += 1;
+						break;
+					}
+				}
+			}
+			if (n > 0) {
+				const rgb = sum.map((v) => Math.round(v / n));
+				const m = /^#?([\da-f]{6})$/i.exec(face.skin.trim());
+				const skin = m ? Number.parseInt(m[1]!, 16) : 0;
+				const off = Math.hypot(
+					rgb[0]! - ((skin >> 16) & 255),
+					rgb[1]! - ((skin >> 8) & 255),
+					rgb[2]! - (skin & 255),
+				);
+				hair =
+					off < 40
+						? null
+						: `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+			}
+		}
+		hairs.set(face, hair);
+	}
+	return hair ?? undefined;
+};
+
+// A fan as drawFan has him, seen from behind: the back of his head - his
+// hair (or none) - the back of his shirt (a jersey's number across it), his
+// arms down his sides, or up.
+const drawFanBack = (
+	ctx: CanvasRenderingContext2D,
+	f: Fan,
+	px: number,
+	hair: string | undefined,
+) => {
+	const { x, yb, bodyW, color, skin, pants } = f;
+	const standing = fanUp(f);
+	const bodyH = (standing ? 2 : 1.45) * px;
+	const lift = standing ? 0.55 * px : 0;
+	const top = yb - bodyH - 0.5 * px - lift;
+	const bottom = yb - 0.5 * px - lift;
+	const sw = bodyW / 2;
+	const ww = bodyW * 0.4;
+	const jersey = f.number !== undefined;
+	ctx.fillStyle = skin;
+	ctx.fillRect(x - 0.13 * px, top - 0.2 * px, 0.26 * px, 0.28 * px);
+	ctx.fillStyle = pants;
+	ctx.fillRect(x - ww, bottom - 0.1 * px, 2 * ww, 0.38 * px);
+	const coat = f.jacket ?? color;
+	ctx.fillStyle = coat;
+	ctx.beginPath();
+	ctx.moveTo(x - sw, top + 0.32 * px);
+	ctx.quadraticCurveTo(x - sw, top, x - sw + 0.3 * px, top);
+	ctx.lineTo(x + sw - 0.3 * px, top);
+	ctx.quadraticCurveTo(x + sw, top, x + sw, top + 0.32 * px);
+	ctx.lineTo(x + ww, bottom);
+	ctx.lineTo(x - ww, bottom);
+	ctx.closePath();
+	ctx.fill();
+	ctx.fillStyle = shade(coat, 0.16);
+	ctx.fillRect(x - sw + 0.3 * px, top, bodyW - 0.6 * px, 0.14 * px);
+	// (Down his back, the fold of his shirt in the shade.)
+	ctx.fillStyle = shade(coat, -0.12);
+	ctx.fillRect(
+		x - 0.03 * px,
+		top + 0.2 * px,
+		0.06 * px,
+		bottom - top - 0.3 * px,
+	);
+	if (jersey) {
+		ctx.fillStyle = skin;
+		for (const side of [-1, 1]) {
+			ctx.fillRect(
+				x + side * sw - (side > 0 ? 0.28 * px : 0),
+				top + 0.05 * px,
+				0.28 * px,
+				0.55 * px,
+			);
+		}
+		ctx.fillStyle = inkOn(color);
+		ctx.font = `800 ${Math.round(0.62 * px)}px sans-serif`;
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		ctx.fillText(String(f.number), x, top + bodyH * 0.46);
+		ctx.textAlign = "start";
+	}
+	const sleeve = jersey ? skin : shade(color, -0.14);
+	ctx.lineCap = "round";
+	const arm = (
+		from: [number, number],
+		elbow: [number, number],
+		hand?: [number, number],
+		w = 0.28,
+	) => {
+		ctx.strokeStyle = sleeve;
+		ctx.lineWidth = w * px;
+		ctx.beginPath();
+		ctx.moveTo(...from);
+		ctx.lineTo(...elbow);
+		ctx.stroke();
+		if (hand) {
+			ctx.strokeStyle = skin;
+			ctx.lineWidth = (w - 0.06) * px;
+			ctx.beginPath();
+			ctx.moveTo(...elbow);
+			ctx.lineTo(...hand);
+			ctx.stroke();
+		}
+	};
+	if (!standing) {
+		// (His forearms out in front of him, out of sight.)
+		for (const side of [-1, 1]) {
+			arm(
+				[x + side * (sw - 0.14 * px), top + 0.22 * px],
+				[x + side * (sw + 0.02 * px), top + 0.85 * px],
+			);
+		}
+	} else if (f.stood === "down") {
+		for (const side of [-1, 1]) {
+			arm(
+				[x + side * (sw - 0.14 * px), top + 0.22 * px],
+				[x + side * (sw + 0.04 * px), top + 1.0 * px],
+				[x + side * (sw - 0.04 * px), bottom + 0.05 * px],
+			);
+		}
+	}
+	const headY = fanHeadY(f, px);
+	if (f.arms) {
+		const { up, reach, towel } = f.arms;
+		const spread = (up === 1 ? 0.3 : 0.95) * px;
+		const shoulderY = headY + 0.55 * px;
+		const hands: [number, number][] = [];
+		for (const side of [-1, 1]) {
+			const sx = x + (side * bodyW) / 2.4;
+			const hx = sx + side * spread;
+			const hy = shoulderY - reach * px + (up === 2 ? 0.3 * px : 0);
+			arm(
+				[sx, shoulderY],
+				[(sx + hx) / 2 + side * 0.12 * px, (shoulderY + hy) / 2],
+				[hx, hy],
+				0.34,
+			);
+			ctx.fillStyle = skin;
+			ctx.beginPath();
+			ctx.arc(hx, hy, 0.19 * px, 0, Math.PI * 2);
+			ctx.fill();
+			hands.push([hx, hy]);
+		}
+		if (towel) {
+			const [hx, hy] = hands[up === 1 ? 0 : 1]!;
+			ctx.fillStyle = towel;
+			ctx.fillRect(hx - 0.45 * px, hy - 0.95 * px, 0.9 * px, 0.75 * px);
+		}
+	}
+	// The back of his head: his ears either side, his hair over it (down to
+	// her shoulders, hers) - or none, the light on his crown.
+	const r = 0.37 * px;
+	ctx.fillStyle = skin;
+	for (const side of [-1, 1]) {
+		ctx.beginPath();
+		ctx.ellipse(
+			x + side * r * 0.93,
+			headY + 0.04 * px,
+			0.08 * px,
+			0.14 * px,
+			0,
+			0,
+			Math.PI * 2,
+		);
+		ctx.fill();
+	}
+	if (hair && f.face?.female) {
+		ctx.fillStyle = hair;
+		ctx.beginPath();
+		ctx.roundRect(
+			x - r * 1.05,
+			headY - 0.05 * px,
+			r * 2.1,
+			0.75 * px,
+			0.25 * px,
+		);
+		ctx.fill();
+	}
+	ctx.fillStyle = hair ?? skin;
+	ctx.beginPath();
+	ctx.arc(x, headY, hair ? r * 1.04 : r, 0, Math.PI * 2);
+	ctx.fill();
+	ctx.fillStyle = hair ? shade(hair, 0.18) : shade(skin, 0.14);
+	ctx.beginPath();
+	ctx.ellipse(
+		x - 0.06 * px,
+		headY - r * 0.55,
+		r * 0.45,
+		r * 0.22,
+		-0.2,
+		0,
+		Math.PI * 2,
+	);
+	ctx.fill();
+	if (f.stood === "head") {
+		// Both hands on his head, his elbows out.
+		for (const side of [-1, 1]) {
+			const hx = x + side * 0.22 * px;
+			const hy = headY - 0.28 * px;
+			arm(
+				[x + side * (sw - 0.14 * px), top + 0.22 * px],
+				[x + side * (sw + 0.3 * px), headY + 0.2 * px],
+				[hx, hy],
+				0.3,
+			);
+			ctx.fillStyle = skin;
+			ctx.beginPath();
+			ctx.arc(hx, hy, 0.18 * px, 0, Math.PI * 2);
+			ctx.fill();
+		}
+	}
+};
+
 // The crowd, painted once - and twice more on its feet (`up` 1 and 2: arms
 // high, then waving wide), the same people in the same seats, for when the
 // building erupts.
@@ -1186,8 +1437,9 @@ export const paintStands = (
 // the road team has it (blinking: two pictures), and a shout after a big
 // play by the home side.
 // THE SEATS ON THE FLOOR: rows of padded chairs behind each baseline, past
-// the photographers - the back row up a step - and either side of the
-// scorer's table, between it and each bench; the best seats in the building, every one taken
+// the photographers - the back row up a step - either side of the
+// scorer's table, between it and each bench, and all along the near
+// sideline; the best seats in the building, every one taken
 // (see ArenaSpec.courtside). Each of the people in them drawn once, sat in
 // his chair, into one picture (see courtsideFor), and stood up in the world
 // where he sits each frame, the size the camera has him there (see
@@ -1207,6 +1459,13 @@ const CS_AISLES = [8.5, COURT_H - 8.5];
 // chair clear of the wall behind it).
 const CS_BESIDE_Y = BENCH_Y + 0.6;
 const CS_BESIDE_W = TABLE_X0 - BENCH_END - 1.6;
+// Along the near sideline, facing the benches: the front row this far off
+// the floor (the middles of its seats), from the one baseline to past the
+// other (feet along it), the aisles through them.
+const CS_NEAR_Y = COURT_H + 6;
+const CS_NEAR_X0 = -2;
+const CS_NEAR_X1 = COURT_W + 2;
+const CS_NEAR_AISLES = [19, COURT_W / 2, COURT_W - 19];
 // Behind each bench, up a step: its second row - the assistants, the
 // trainers, the video staff - so many places along it, this far back of the
 // bench (feet), the step this high; and the two of those places a third of
@@ -1219,9 +1478,12 @@ const COOLER_AT = [7, 8];
 // apart.
 const WAVE_MS = 260;
 const CLAP_MS = 140;
-// The nearest in front of the camera one is drawn (feet).
+// The nearest in front of the camera one is drawn (feet); and none this near
+// a camera (along the floor) down this low among them - in a seat itself.
 const NEAREST = 2.5;
 export const COURTSIDE_NEAR = NEAREST;
+const BY_CAMERA = 3;
+const BY_LOW = 10;
 // A chair is this wide, and a seat this high off the floor (feet); and each
 // one's picture this big (feet), drawn this many px to the foot.
 const CS_CHAIR = 2.05;
@@ -1242,7 +1504,7 @@ type CourtsideAtlases = {
 	// Sat, his hands together at his chest - clapping.
 	atlasClap: HTMLCanvasElement;
 };
-export type Courtside = CourtsideAtlases & {
+export type Courtside = {
 	cols: number;
 	// Where each sits - his feet (or, with the chairs built, the middle of
 	// his chair's seat) - the way he faces, and which picture is his;
@@ -1253,6 +1515,8 @@ export type Courtside = CourtsideAtlases & {
 		at: Pt3;
 		face: Pt;
 		cell: number;
+		// (Along the near sideline: his picture from behind.)
+		back?: number;
 		home: boolean;
 		end?: Side;
 		rise: number;
@@ -1267,9 +1531,10 @@ export type Courtside = CourtsideAtlases & {
 	// home team's).
 	chair: string;
 	staffChairs: [string, string];
-	// The people in them with no chairs in their pictures, for when the
-	// chairs are built in Blender (see gpu/props.ts): painted the first time
-	// they are wanted.
+	// The people in their chairs; and with no chairs in their pictures, for
+	// when the chairs are built in Blender (see gpu/props.ts) - each painted
+	// the first time it is wanted.
+	plain: () => CourtsideAtlases;
 	bare: () => CourtsideAtlases;
 };
 type CourtsideStep = {
@@ -1284,15 +1549,18 @@ export type CourtsideSeat = {
 	face: Pt;
 	end?: Side;
 	staff?: Side;
+	near?: true;
 };
 // Each seat on the floor - the middle of its seat (the floor under it), the
 // way it faces (the court), the end it is at (behind a basket), the team
-// whose staff sit in it (the second row behind a bench) - and the steps the
-// back rows are up on. (props.py's courtside_seats has them the same: its
-// chairs are built round these.)
+// whose staff sit in it (the second row behind a bench), whether it is along
+// the near sideline (the last of them) - and the steps the back rows are up
+// on. (props.py's courtside_seats has them the same: its chairs are built
+// round these.)
 export const courtsideSeats = (cs: {
 	endRows: number;
 	cornerRows: number;
+	nearRows: number;
 }): { seats: CourtsideSeat[]; steps: CourtsideStep[] } => {
 	const seats: CourtsideSeat[] = [];
 	const steps: CourtsideStep[] = [];
@@ -1377,6 +1645,33 @@ export const courtsideSeats = (cs: {
 			});
 		}
 	}
+	// All along the near sideline, the back row up a step.
+	for (let r = 0; r < cs.nearRows; r++) {
+		const y = CS_NEAR_Y + r * CS_ROW;
+		if (r > 0) {
+			steps.push({
+				x0: CS_NEAR_X0,
+				x1: CS_NEAR_X1,
+				y0: y - CS_ROW / 2,
+				y1: y + CS_ROW / 2,
+				z: r * CS_STEP,
+			});
+		}
+		for (
+			let x = CS_NEAR_X0 + CS_CHAIR / 2 + (r % 2) * 0.5;
+			x < CS_NEAR_X1;
+			x += CS_CHAIR
+		) {
+			if (CS_NEAR_AISLES.some((aisle) => Math.abs(x - aisle) < 1.4)) {
+				continue;
+			}
+			seats.push({
+				at: { x, y, z: r * CS_STEP },
+				face: { x: 0, y: -1 },
+				near: true,
+			});
+		}
+	}
 	return { seats, steps };
 };
 // With the chairs built: how far in front of the middle of its seat each
@@ -1384,6 +1679,9 @@ export const courtsideSeats = (cs: {
 // box round it (across, out its front and back from the middle, its top),
 // none of which is in front of him.
 const BUILT_FEET = 0.85;
+// (From behind: his back this far behind the middle of its seat - in front
+// of its own back.)
+const BUILT_BACK = 0.3;
 const BUILT_SEAT = 1.45;
 const BUILT_BOX = { half: 0.76, front: 0.75, back: -1.05, top: 3.4 };
 export const courtsideFor = (
@@ -1403,10 +1701,13 @@ export const courtsideFor = (
 	const cols = 16;
 	const cw = Math.round(CS_CELL_W * CS_PX);
 	const ch = Math.round(CS_CELL_H * CS_PX);
+	// (Each along the near sideline twice: from the front, and from behind -
+	// after all the rest.)
+	const nearN = seats.filter((s) => s.near).length;
 	const sheet = () => {
 		const c = document.createElement("canvas");
 		c.width = cols * (cw + CS_GAP);
-		c.height = Math.ceil(at.length / cols) * (ch + CS_GAP);
+		c.height = Math.ceil((at.length + nearN) / cols) * (ch + CS_GAP);
 		return c;
 	};
 	const cells: ((bare: boolean, a: CourtsideAtlases) => void)[] = [];
@@ -1427,38 +1728,42 @@ export const courtsideFor = (
 	const rng = makeCourtRng(
 		`courtside|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
 	);
-	const pick = <T>(a: readonly T[]): T => a[Math.floor(rng() * a.length)]!;
+	const rngNear = makeCourtRng(
+		`courtside near|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
+	);
 	const homeC = [teamColor(home, 0, "#8c1d40"), teamColor(home, 1, "#f2c14e")];
 	const skins = SKINS;
 	const px = CS_PX;
+	let backs = 0;
 	at.forEach((_, i) => {
-		const ox = (i % cols) * (cw + CS_GAP);
-		const oy = Math.floor(i / cols) * (ch + CS_GAP);
-		const x = ox + cw / 2;
-		const floor = oy + ch;
+		// (Those along the near sideline from a draw of their own: the rest
+		// the same people they were before there were any there.)
+		const near = seats[i]!.near === true;
+		const R = near ? rngNear : rng;
+		const pk = <T>(a: readonly T[]): T => a[Math.floor(R() * a.length)]!;
 		const staff = staffOf[i];
 		const crew = staff === undefined ? undefined : staff === 0 ? away : home;
 		const chair =
 			staff === undefined
 				? cs.chair
 				: shade(teamColor(crew, 0, "#2d3a55"), -0.3);
-		const team = staff === undefined ? rng() < cs.homeShare : staff === 1;
-		const jersey = staff === undefined && team && rng() < cs.jerseyShare;
+		const team = staff === undefined ? R() < cs.homeShare : staff === 1;
+		const jersey = staff === undefined && team && R() < cs.jerseyShare;
 		const color =
 			staff !== undefined
-				? rng() < 0.65
+				? R() < 0.65
 					? teamColor(crew, 0, "#2d3a55")
 					: "#16171b"
 				: team
-					? pick(homeC)
-					: pick(COURTSIDE_DRESS);
-		const face = faces && faces.length > 0 ? pick(faces) : undefined;
-		const skin = face?.skin ?? pick(skins);
-		const pants = pick(PANTS);
-		const shoes = rng() < 0.5 ? "#f2f2f2" : "#1a1a1d";
-		const bodyW = (1.3 + rng() * 0.3) * px;
-		const number = jersey ? Math.floor(rng() * 40) : undefined;
-		const hold = rng();
+					? pk(homeC)
+					: pk(COURTSIDE_DRESS);
+		const face = faces && faces.length > 0 ? pk(faces) : undefined;
+		const skin = face?.skin ?? pk(skins);
+		const pants = pk(PANTS);
+		const shoes = R() < 0.5 ? "#f2f2f2" : "#1a1a1d";
+		const bodyW = (1.3 + R() * 0.3) * px;
+		const number = jersey ? Math.floor(R() * 40) : undefined;
+		const hold = R();
 		const holding =
 			hold < (staff === undefined ? 0.16 : 0.3)
 				? ("phone" as const)
@@ -1469,26 +1774,50 @@ export const courtsideFor = (
 		// On his feet: in front of his chair, legs straight, arms up - a
 		// towel going, some of the home fans - and waving them, the other
 		// way.
-		const arms = rng() < 0.5 ? 1 : 2;
-		const reach = 1.2 + rng() * 0.4;
-		const towel = team && rng() < 0.3;
-		cells.push((bare, a) => {
+		const arms = R() < 0.5 ? 1 : 2;
+		const reach = 1.2 + R() * 0.4;
+		const towel = team && R() < 0.3;
+		// Seen from behind (along the near sideline, from the broadcast's
+		// camera up in the stands over them): his hair, the back of his
+		// shirt - and the chair's back in front of him.
+		const hair = near ? (face ? hairOf(face) : pk(HAIRS)) : undefined;
+		const backCell = near ? at.length + backs++ : -1;
+		const paintCell = (
+			bare: boolean,
+			a: CourtsideAtlases,
+			cell: number,
+			behind: boolean,
+		) => {
+			const ox = (cell % cols) * (cw + CS_GAP);
+			const oy = Math.floor(cell / cols) * (ch + CS_GAP);
+			const x = ox + cw / 2;
+			const floor = oy + ch;
+			const draw = (g: CanvasRenderingContext2D, f: Fan) =>
+				behind ? drawFanBack(g, f, px, hair) : drawFan(g, f, px);
 			// (Bare, sat as high as the built chair's seat.)
 			const yb = floor - (bare ? BUILT_SEAT : CS_SEAT - 0.5) * px;
-			const back = (g: CanvasRenderingContext2D) => {
+			// (From behind, up to his shoulders, sat in it.)
+			const back = (g: CanvasRenderingContext2D, low = false) => {
 				g.fillStyle = chair;
 				g.beginPath();
 				g.roundRect(
 					x - 0.85 * px,
-					yb - 2.25 * px,
+					yb - (low ? 1.7 : 2.25) * px,
 					1.7 * px,
-					1.9 * px,
+					(low ? 1.35 : 1.9) * px,
 					0.3 * px,
 				);
 				g.fill();
 			};
 			// Sat in his chair - and clapping (see drawCourtside).
 			const seated = (g: CanvasRenderingContext2D, f: Fan) => {
+				if (behind) {
+					draw(g, f);
+					if (!bare) {
+						back(g, true);
+					}
+					return;
+				}
 				if (!bare) {
 					back(g);
 					g.fillStyle = shade(cs.chair, -0.4);
@@ -1526,7 +1855,7 @@ export const courtsideFor = (
 					);
 					g.fill();
 				}
-				drawFan(g, f, px);
+				draw(g, f);
 			};
 			const fan: Fan = {
 				x,
@@ -1547,7 +1876,7 @@ export const courtsideFor = (
 				[a.atlasStill, 0],
 			] as const) {
 				const g = pic.getContext("2d")!;
-				if (!bare) {
+				if (!bare && !behind) {
 					back(g);
 				}
 				const hips = floor - 3.05 * px;
@@ -1572,28 +1901,33 @@ export const courtsideFor = (
 					);
 					g.fill();
 				}
-				drawFan(
-					g,
-					{
-						...fan,
-						holding: undefined,
-						yb: floor - 2 * px,
-						...(n === 0
-							? { stood: i % 4 === 0 ? ("head" as const) : ("down" as const) }
-							: {
-									arms: {
-										up: n as 1 | 2,
-										reach,
-										...(towel ? { towel: "#f4f4f2" } : {}),
-									},
-								}),
-					},
-					px,
-				);
+				draw(g, {
+					...fan,
+					holding: undefined,
+					yb: floor - 2 * px,
+					...(n === 0
+						? { stood: i % 4 === 0 ? ("head" as const) : ("down" as const) }
+						: {
+								arms: {
+									up: n as 1 | 2,
+									reach,
+									...(towel ? { towel: "#f4f4f2" } : {}),
+								},
+							}),
+				});
+				if (!bare && behind) {
+					back(g);
+				}
+			}
+		};
+		cells.push((bare, a) => {
+			paintCell(bare, a, i, false);
+			if (near) {
+				paintCell(bare, a, backCell, true);
 			}
 		});
 	});
-	const plain = paint(false);
+	let plain: CourtsideAtlases | undefined;
 	let bare: CourtsideAtlases | undefined;
 	// Each bench's two coolers, side by side in its second row; the towels,
 	// a stack on the floor at each end of the table.
@@ -1615,16 +1949,17 @@ export const courtsideFor = (
 			kind: "towels",
 		});
 	}
+	let back = at.length;
 	return {
-		...plain,
 		cols,
 		fans: seats.map((seat, cell) => ({
 			at: seat.at,
 			face: seat.face,
 			cell,
+			...(seat.near ? { back: back++ } : {}),
 			home: homes[cell]!,
 			...(seat.end === undefined ? {} : { end: seat.end }),
-			rise: rng(),
+			rise: (seat.near ? rngNear : rng)(),
 		})),
 		steps,
 		props,
@@ -1634,6 +1969,7 @@ export const courtsideFor = (
 		staffChairs: [away, home].map((t) =>
 			shade(teamColor(t, 0, "#2d3a55"), -0.3),
 		) as [string, string],
+		plain: () => (plain ??= paint(false)),
 		bare: () => (bare ??= paint(true)),
 	};
 };
@@ -1787,7 +2123,7 @@ export const drawCourtside = (
 	// his chair.
 	built = false,
 ) => {
-	const pics = built ? c.bare() : c;
+	const pics = built ? c.bare() : c.plain();
 	const cw = Math.round(CS_CELL_W * CS_PX);
 	const ch = Math.round(CS_CELL_H * CS_PX);
 	// (The people and the things at the benches, the furthest first.)
@@ -1803,17 +2139,29 @@ export const drawCourtside = (
 		clapped?: boolean;
 		prop?: Courtside["props"][number];
 	}[] = [];
-	// (Not one at the camera, or behind it - a replay's from among them.)
+	// (Not one at the camera, or behind it - a replay's from among them -
+	// nor right by one down among them.)
+	const low = cam.pos.z < BY_LOW;
 	for (const f of c.fans) {
-		if (depthOf(cam, f.at) < NEAREST) {
+		if (
+			depthOf(cam, f.at) < NEAREST ||
+			(low && Math.hypot(f.at.x - cam.pos.x, f.at.y - cam.pos.y) < BY_CAMERA)
+		) {
 			continue;
 		}
+		// Seen from behind, he sits back in his chair, its back in front of
+		// him; from in front, his feet out in front of it, him in front of
+		// all of it.
+		const behind =
+			f.back !== undefined &&
+			(cam.pos.x - f.at.x) * f.face.x + (cam.pos.y - f.at.y) * f.face.y < 0;
+		const out = behind ? -BUILT_BACK : BUILT_FEET;
 		const p = project(
 			cam,
 			built
 				? {
-						x: f.at.x + f.face.x * BUILT_FEET,
-						y: f.at.y + f.face.y * BUILT_FEET,
+						x: f.at.x + f.face.x * out,
+						y: f.at.y + f.face.y * out,
 						z: f.at.z,
 					}
 				: f.at,
@@ -1824,11 +2172,14 @@ export const drawCourtside = (
 			continue;
 		}
 		placed.push({
-			d: built ? Math.min(p.depth, chairDepth(cam, f) - 0.05) : p.depth,
+			d:
+				built && !behind
+					? Math.min(p.depth, chairDepth(cam, f) - 0.05)
+					: p.depth,
 			x: p.x,
 			y: p.y,
 			k: p.k,
-			cell: f.cell,
+			cell: behind ? f.back! : f.cell,
 			stood: f.rise < up(f.end) * (f.home ? 0.95 : 0.4),
 			waving: wave(f.end) && Math.floor(now / WAVE_MS + f.rise * 7) % 2 === 1,
 			still: still(f.end),
@@ -1989,6 +2340,10 @@ const PHOTO_BOXES: [number, number][] = [
 const BOX_FRONT = 1.2;
 const BOX_BACK = 6.8;
 const BOX_LINE = 2 / 12;
+// The tape they are marked out in, on a floor of this color (the floor's
+// round the ends) - for the boxes built in Blender (see gpu/props.ts).
+export const photoTape = (floor: string) =>
+	luminance(floor) > 0.22 ? "#0c0c0e" : "#d8d8d2";
 export const drawPhotoBoxes = (p: Painter, cam: Camera, floor: string) => {
 	const color =
 		luminance(floor) > 0.22
@@ -2239,9 +2594,217 @@ export type RafterInfo = {
 // A banner as the game draws one on the playoffs and team history pages,
 // in its own units (see ChampionshipBanner): 164 across its top bar, a
 // field in the team's first color edged in its third, the bar across the
-// top, and a notched tail.
+// top, and a notched tail. Its picture from the bar's top left corner
+// (9, 16) to the tail's point (247 down).
 const BANNER_W = 164;
+const BANNER_H = 247 - 16;
 
+// What is on each banner, in order: the titles (a dynasty's few years to a
+// banner, so they all fit), then the numbers retired - its colors and what
+// is painted on its field (`at` a point of it in its units, `s` px to a
+// unit, `ink` its lettering's color).
+type BannerPaint = (
+	ctx: CanvasRenderingContext2D,
+	at: (x: number, y: number) => [number, number],
+	s: number,
+	ink: string,
+) => void;
+const bannersOf = (
+	info: RafterInfo | undefined,
+	logos?: Map<string, HTMLCanvasElement>,
+): { colors?: readonly string[]; paint: BannerPaint }[] => {
+	const titles = info?.titles ?? [];
+	const retired = info?.retired ?? [];
+	const per = Math.max(1, Math.ceil(titles.length / 12));
+	const titleLooks = info?.titleLooks ?? [];
+	const groups: { years: number[]; look?: (typeof titleLooks)[number] }[] = [];
+	for (let i = 0; i < titles.length; i += per) {
+		const last = Math.min(titles.length, i + per) - 1;
+		groups.push({ years: titles.slice(i, i + per), look: titleLooks[last] });
+	}
+	return [
+		...groups.map(({ years, look }) => ({
+			colors: look?.colors,
+			paint: ((ctx, at, s, ink) => {
+				const [cx] = at(91, 0);
+				// The year (a dynasty's, stacked), the logo, and the words.
+				ctx.fillStyle = ink;
+				const big = years.length === 1 ? 36 : years.length === 2 ? 22 : 15;
+				years.forEach((y, k) => {
+					ctx.font = `600 ${Math.max(1, Math.round(big * s))}px Arial, sans-serif`;
+					ctx.fillText(
+						String(y),
+						cx,
+						at(0, 68 + (k - (years.length - 1) / 2) * big * 1.05)[1],
+					);
+				});
+				const logo = look?.imgURL ? logos?.get(look.imgURL) : undefined;
+				const [, y0] = at(0, 102);
+				if (logo) {
+					const k = Math.min((136 * s) / logo.width, (74 * s) / logo.height);
+					const lw = logo.width * k;
+					const lh = logo.height * k;
+					ctx.drawImage(logo, cx - lw / 2, y0 + (74 * s - lh) / 2, lw, lh);
+				} else {
+					// No logo to be had: the trophy.
+					const ty = y0 + 26 * s;
+					const u = 40 * s;
+					ctx.fillStyle = "#e8c24a";
+					ctx.beginPath();
+					ctx.moveTo(cx - u * 0.5, ty - u * 0.35);
+					ctx.lineTo(cx + u * 0.5, ty - u * 0.35);
+					ctx.lineTo(cx + u * 0.22, ty + u * 0.3);
+					ctx.lineTo(cx - u * 0.22, ty + u * 0.3);
+					ctx.closePath();
+					ctx.fill();
+					ctx.fillRect(cx - u * 0.08, ty + u * 0.3, u * 0.16, u * 0.25);
+					ctx.fillRect(cx - u * 0.3, ty + u * 0.52, u * 0.6, u * 0.14);
+				}
+				ctx.fillStyle = ink;
+				ctx.font = `600 ${Math.max(1, Math.round(16 * s))}px Arial, sans-serif`;
+				ctx.fillText("League Champions", cx, at(0, 194)[1], 150 * s);
+			}) satisfies BannerPaint,
+		})),
+		...retired.map((r) => ({
+			colors: r.colors,
+			paint: ((ctx, at, s, ink) => {
+				const [cx] = at(91, 0);
+				ctx.fillStyle = ink;
+				if (r.name) {
+					ctx.font = `600 ${Math.max(1, Math.round(22 * s))}px Arial, sans-serif`;
+					ctx.fillText(r.name.toUpperCase(), cx, at(0, 62)[1], 140 * s);
+				}
+				const digits = r.number.length;
+				ctx.font = `700 ${Math.max(1, Math.round((digits > 2 ? 64 : 92) * s))}px Arial, sans-serif`;
+				ctx.fillText(r.number, cx, at(0, 140)[1], 140 * s);
+			}) satisfies BannerPaint,
+		})),
+	];
+};
+
+// One banner's face, its bar's top left corner at (ox, oy), `s` px to a
+// unit, in the home team's colors (`own`) where its own are not known.
+const bannerFace = (
+	ctx: CanvasRenderingContext2D,
+	ox: number,
+	oy: number,
+	s: number,
+	own: readonly [string, string, string],
+	colors: readonly string[] | undefined,
+	paint: BannerPaint,
+) => {
+	// Its colors: [field, lettering, edge] - lettering that reads on the
+	// field whatever they were.
+	const field = colors?.[0] || own[0];
+	const edge = colors?.[2] || own[2];
+	const letters = colors?.[1] || own[1];
+	const ink =
+		Math.abs(luminance(letters) - luminance(field)) < 0.2
+			? inkOn(field)
+			: letters;
+	const at = (x: number, y: number): [number, number] => [
+		ox + (x - 9) * s,
+		oy + (y - 16) * s,
+	];
+	const path = (pts: [number, number][]) => {
+		ctx.beginPath();
+		pts.forEach(([x, y], k) => {
+			if (k === 0) {
+				ctx.moveTo(...at(x, y));
+			} else {
+				ctx.lineTo(...at(x, y));
+			}
+		});
+		ctx.closePath();
+	};
+	ctx.fillStyle = field;
+	path([
+		[12, 23],
+		[170, 23],
+		[170, 222.9],
+		[91, 247],
+		[12, 222.9],
+	]);
+	ctx.fill();
+	ctx.strokeStyle = edge;
+	ctx.lineWidth = Math.max(1, 4 * s);
+	path([
+		[14, 25],
+		[168, 25],
+		[168, 221.4],
+		[91, 244.9],
+		[14, 221.4],
+	]);
+	ctx.stroke();
+	ctx.fillStyle = field;
+	ctx.lineWidth = Math.max(1, 3 * s);
+	ctx.beginPath();
+	ctx.roundRect(...at(10.5, 17.5), 161 * s, 13 * s, 6 * s);
+	ctx.fill();
+	ctx.stroke();
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	paint(ctx, at, s, ink);
+};
+
+const bannerColors = (
+	home: ArenaTeam | undefined,
+): readonly [string, string, string] => {
+	const c0 = teamColor(home, 0, "#8c1d40");
+	const c1 = teamColor(home, 1, "#f2c14e");
+	return [c0, c1, luminance(c1) < 0.16 || c1 === c0 ? "#f4f4f4" : c1];
+};
+
+// THE BANNERS' FACES (for the cloth banners built in Blender - see
+// bowlGl.ts): each on a sheet of its own cell, `cols` across, its face
+// BANNER_PX px to a unit, GUTTER px in from its cell's edges.
+export type BannerSheet = {
+	pic: HTMLCanvasElement;
+	n: number;
+	cols: number;
+	cellW: number;
+	cellH: number;
+};
+export const BANNER_PX = 1;
+const GUTTER = 2;
+export const BANNER_FACE = {
+	w: BANNER_W * BANNER_PX,
+	h: BANNER_H * BANNER_PX,
+	gutter: GUTTER,
+};
+export const paintBanners = (
+	home: ArenaTeam | undefined,
+	info: RafterInfo | undefined,
+	logos?: Map<string, HTMLCanvasElement>,
+): BannerSheet | undefined => {
+	const list = bannersOf(info, logos);
+	if (list.length === 0) {
+		return undefined;
+	}
+	const cols = Math.min(list.length, 8);
+	const cellW = Math.ceil(BANNER_FACE.w) + 2 * GUTTER;
+	const cellH = Math.ceil(BANNER_FACE.h) + 2 * GUTTER;
+	const pic = document.createElement("canvas");
+	pic.width = cols * cellW;
+	pic.height = Math.ceil(list.length / cols) * cellH;
+	const ctx = pic.getContext("2d")!;
+	const own = bannerColors(home);
+	list.forEach(({ colors, paint }, i) => {
+		bannerFace(
+			ctx,
+			(i % cols) * cellW + GUTTER,
+			Math.floor(i / cols) * cellH + GUTTER,
+			BANNER_PX,
+			own,
+			colors,
+			paint,
+		);
+	});
+	return { pic, n: list.length, cols, cellW, cellH };
+};
+
+// The rafters as a picture, for where the building is drawn by the page
+// (see drawTexturedPlane): the truss, its lights, the banners hung from it.
 export const paintRafters = (
 	home: ArenaTeam | undefined,
 	info: RafterInfo | undefined,
@@ -2253,9 +2816,6 @@ export const paintRafters = (
 	canvas.width = w;
 	canvas.height = h;
 	const ctx = canvas.getContext("2d")!;
-	const c0 = teamColor(home, 0, "#8c1d40");
-	const c1 = teamColor(home, 1, "#f2c14e");
-	const trim = luminance(c1) < 0.16 || c1 === c0 ? "#f4f4f4" : c1;
 	const X = (x: number) => (x - X0) * px;
 
 	// The truss: two chords and the lattice between them, and the lights.
@@ -2290,17 +2850,8 @@ export const paintRafters = (
 		ctx.fillRect(cx - 1.6 * px, bottom - 1.4 * px, 3.2 * px, 3.2 * px);
 	}
 
-	const titles = info?.titles ?? [];
-	const retired = info?.retired ?? [];
-	// A dynasty's banners carry several years each, so they all fit.
-	const per = Math.max(1, Math.ceil(titles.length / 12));
-	const titleLooks = info?.titleLooks ?? [];
-	const groups: { years: number[]; look?: (typeof titleLooks)[number] }[] = [];
-	for (let i = 0; i < titles.length; i += per) {
-		const last = Math.min(titles.length, i + per) - 1;
-		groups.push({ years: titles.slice(i, i + per), look: titleLooks[last] });
-	}
-	const n = groups.length + retired.length;
+	const list = bannersOf(info, logos);
+	const n = list.length;
 	if (n === 0) {
 		return canvas;
 	}
@@ -2308,140 +2859,20 @@ export const paintRafters = (
 	const pitch = Math.min(6.8, 150 / n);
 	const x0 = COURT_W / 2 - (pitch * (n - 1)) / 2 - bw / 2;
 	const hang = bottom + 0.3 * px;
-	const own = [c0, c1, trim] as const;
-	// Its colors: [field, lettering, edge] - lettering that reads on the
-	// field whatever they were.
-	const colorsOf = (colors: readonly string[] | undefined) => {
-		const field = colors?.[0] || own[0];
-		const edge = colors?.[2] || own[2];
-		const letters = colors?.[1] || own[1];
-		return [
-			field,
-			Math.abs(luminance(letters) - luminance(field)) < 0.2
-				? inkOn(field)
-				: letters,
-			edge,
-		] as const;
-	};
-	const banner = (
-		i: number,
-		colors: readonly string[] | undefined,
-		paint: (
-			at: (x: number, y: number) => [number, number],
-			s: number,
-			ink: string,
-		) => void,
-	) => {
-		const [field, ink, edge] = colorsOf(colors);
-		const s = (Math.min(bw, pitch - 0.6) * px) / BANNER_W;
-		const left = X(x0 + i * pitch) - 9 * s;
-		const top = hang - 16 * s;
-		const at = (x: number, y: number): [number, number] => [
-			left + x * s,
-			top + y * s,
-		];
+	const own = bannerColors(home);
+	const s = (Math.min(bw, pitch - 0.6) * px) / BANNER_W;
+	list.forEach(({ colors, paint }, i) => {
+		const ox = X(x0 + i * pitch);
 		// The wires it hangs from.
 		ctx.strokeStyle = "rgba(160,160,170,0.6)";
 		ctx.lineWidth = 1;
 		ctx.beginPath();
 		for (const x of [15, 167]) {
-			ctx.moveTo(...at(x, 0));
-			ctx.lineTo(at(x, 0)[0], bottom);
+			ctx.moveTo(ox + (x - 9) * s, hang);
+			ctx.lineTo(ox + (x - 9) * s, bottom);
 		}
 		ctx.stroke();
-		const path = (pts: [number, number][]) => {
-			ctx.beginPath();
-			pts.forEach(([x, y], k) => {
-				if (k === 0) {
-					ctx.moveTo(...at(x, y));
-				} else {
-					ctx.lineTo(...at(x, y));
-				}
-			});
-			ctx.closePath();
-		};
-		ctx.fillStyle = field;
-		path([
-			[12, 23],
-			[170, 23],
-			[170, 222.9],
-			[91, 247],
-			[12, 222.9],
-		]);
-		ctx.fill();
-		ctx.strokeStyle = edge;
-		ctx.lineWidth = Math.max(1, 4 * s);
-		path([
-			[14, 25],
-			[168, 25],
-			[168, 221.4],
-			[91, 244.9],
-			[14, 221.4],
-		]);
-		ctx.stroke();
-		ctx.fillStyle = field;
-		ctx.lineWidth = Math.max(1, 3 * s);
-		ctx.beginPath();
-		ctx.roundRect(...at(9, 16), 164 * s, 16 * s, 6 * s);
-		ctx.fill();
-		ctx.stroke();
-		paint(at, s, ink);
-	};
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	groups.forEach(({ years, look }, i) => {
-		banner(i, look?.colors, (at, s, ink) => {
-			const [cx] = at(91, 0);
-			// The year (a dynasty's, stacked), the logo, and the words.
-			ctx.fillStyle = ink;
-			const big = years.length === 1 ? 36 : years.length === 2 ? 22 : 15;
-			years.forEach((y, k) => {
-				ctx.font = `600 ${Math.max(1, Math.round(big * s))}px Arial, sans-serif`;
-				ctx.fillText(
-					String(y),
-					cx,
-					at(0, 68 + (k - (years.length - 1) / 2) * big * 1.05)[1],
-				);
-			});
-			const logo = look?.imgURL ? logos?.get(look.imgURL) : undefined;
-			const [, y0] = at(0, 102);
-			if (logo) {
-				const k = Math.min((136 * s) / logo.width, (74 * s) / logo.height);
-				const lw = logo.width * k;
-				const lh = logo.height * k;
-				ctx.drawImage(logo, cx - lw / 2, y0 + (74 * s - lh) / 2, lw, lh);
-			} else {
-				// No logo to be had: the trophy.
-				const ty = y0 + 26 * s;
-				const u = 40 * s;
-				ctx.fillStyle = "#e8c24a";
-				ctx.beginPath();
-				ctx.moveTo(cx - u * 0.5, ty - u * 0.35);
-				ctx.lineTo(cx + u * 0.5, ty - u * 0.35);
-				ctx.lineTo(cx + u * 0.22, ty + u * 0.3);
-				ctx.lineTo(cx - u * 0.22, ty + u * 0.3);
-				ctx.closePath();
-				ctx.fill();
-				ctx.fillRect(cx - u * 0.08, ty + u * 0.3, u * 0.16, u * 0.25);
-				ctx.fillRect(cx - u * 0.3, ty + u * 0.52, u * 0.6, u * 0.14);
-			}
-			ctx.fillStyle = ink;
-			ctx.font = `600 ${Math.max(1, Math.round(16 * s))}px Arial, sans-serif`;
-			ctx.fillText("League Champions", cx, at(0, 194)[1], 150 * s);
-		});
-	});
-	retired.forEach((r, j) => {
-		banner(groups.length + j, r.colors, (at, s, ink) => {
-			const [cx] = at(91, 0);
-			ctx.fillStyle = ink;
-			if (r.name) {
-				ctx.font = `600 ${Math.max(1, Math.round(22 * s))}px Arial, sans-serif`;
-				ctx.fillText(r.name.toUpperCase(), cx, at(0, 62)[1], 140 * s);
-			}
-			const digits = r.number.length;
-			ctx.font = `700 ${Math.max(1, Math.round((digits > 2 ? 64 : 92) * s))}px Arial, sans-serif`;
-			ctx.fillText(r.number, cx, at(0, 140)[1], 140 * s);
-		});
+		bannerFace(ctx, ox, hang, s, own, colors, paint);
 	});
 	return canvas;
 };
@@ -3169,14 +3600,7 @@ export const paintStanchionAd = (ad: ArenaAd): HTMLCanvasElement => {
 	return canvas;
 };
 
-// The net round a ball in it: how near the middle of the rim the ball has
-// to be (feet, across) for the net to have it, how far down it pulls the
-// bottom of the net (feet), and how far off the ball's middle the net goes
-// round it (its radius, and the cord).
-const NET_IN = 0.9;
-const NET_DRAG = 0.35;
-const NET_ROUND = 0.39 + 0.06;
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+// (The net round a ball in it: see netShape.ts.)
 export type HoopFx = {
 	// 0..1, fading: the net snapping up after a make, the iron ringing after a
 	// miss, the rim bent by a dunk.
@@ -3461,13 +3885,7 @@ export const drawHoop = (
 		// the net down with it - the bottom most, as it gets down there -
 		// and the net goes round it, not through it.
 		const B = fx.ball;
-		const across = B ? Math.hypot(B.x - rx, B.y - (25 + rock)) : Infinity;
-		const inNet = B
-			? clamp01((NET_IN - across) / 0.3) *
-				clamp01((rz + 0.1 - B.z) / 0.4) *
-				clamp01((B.z - (rz - 1.55 - 0.7)) / 0.4)
-			: 0;
-		const drag = B ? inNet * clamp01((rz - 0.5 - B.z) / 0.7) : 0;
+		const { inNet, drag } = netPull(B, rx, 25 + rock, rz);
 		const mid = ring(
 			RIM_R * 0.78,
 			rz - 0.75 + lift * 0.5 - NET_DRAG * 0.4 * drag,

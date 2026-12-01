@@ -113,3 +113,78 @@ describe("late frames", () => {
 		).toMatch(/% late \(timing the card 1; 40 ms apart\) ·/);
 	});
 });
+
+describe("calls to the card", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	test("counted a frame (each from 0 again), the mean into the log", async () => {
+		const { glCounted } = await import("./glCount.ts");
+		class Card {
+			drawArrays() {
+				return "drawn";
+			}
+			uniform1f(x: number) {
+				return x * 2;
+			}
+		}
+		const card = new Card();
+		const gl = glCounted(card as unknown as WebGL2RenderingContext);
+		// (Still each one's own doing, and what it gives back.)
+		expect(card.uniform1f(2)).toBe(4);
+		expect(card.drawArrays()).toBe("drawn");
+		expect(gl).toEqual({ calls: 2, draws: 1 });
+		const m = makeMeter();
+		for (let t = 1000; t < 12_000; t += 1000 / 60) {
+			for (let i = 0; i < 9; i++) {
+				card.uniform1f(i);
+			}
+			card.drawArrays();
+			meterTick(
+				m,
+				null,
+				t,
+				1,
+				{ eval: 1 },
+				{ gpu: true, fps: 60, w: 100, h: 100, gl },
+			);
+			expect(gl).toEqual({ calls: 0, draws: 0 });
+		}
+		const said = lines.filter((l) => l.includes("fps"));
+		expect(said).toHaveLength(1);
+		expect(said[0]).toContain("· 10 calls to the card (1 draws) ·");
+	});
+});
+
+describe("the card's time on a whole frame", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	test("each look since the log's last line, their mean finer than a ms", () => {
+		const m = makeMeter();
+		for (let t = 1000; t < 12_000; t += 1000 / 60) {
+			// (A look every 2 s: 13, 14, 14, 15, 13 ms...)
+			const look = Math.floor((t - 1000) / 2000);
+			const whole = {
+				ms: [13, 14, 14, 15, 13, 14][look] ?? 14,
+				px: 4e5,
+				at: 1000 + look * 2000,
+			};
+			meterTick(
+				m,
+				null,
+				t,
+				1,
+				{ eval: 1 },
+				{ gpu: true, fps: 60, w: 100, h: 100, whole },
+			);
+		}
+		const said = lines.filter((l) => l.includes("fps"));
+		expect(said).toHaveLength(1);
+		expect(said[0]).toContain(
+			"frame on the card 13.8 ms (5 looks, 13-15) at 0.40 MP",
+		);
+	});
+});

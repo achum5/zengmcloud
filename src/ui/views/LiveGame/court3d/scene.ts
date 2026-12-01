@@ -25,8 +25,10 @@ import {
 	COURTSIDE_NEAR,
 	drawCourtside,
 	drawPhotoBoxes,
+	photoTape,
 	TABLE_FRONT,
 	TABLE_TOP,
+	type BannerSheet,
 	type BoardScreen,
 	type Courtside,
 	type HoopFx,
@@ -698,6 +700,9 @@ export type ArenaPaint = {
 	// The board over center court (see jumbotron.ts).
 	jumbotron?: Jumbotron;
 	rafters: HTMLCanvasElement;
+	// What is on each of the banners in the rafters, for the cloth ones
+	// built in Blender (see bowlGl.ts) - none where none hang.
+	banners?: BannerSheet;
 	tableTop: HTMLCanvasElement;
 	tableFront: HTMLCanvasElement;
 	bench: [HTMLCanvasElement, HTMLCanvasElement];
@@ -2738,7 +2743,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 					},
 				}
 			: {}),
-		rafters: arena.rafters,
+		...(arena.banners ? { banners: arena.banners } : {}),
 	};
 };
 
@@ -2761,7 +2766,10 @@ export const dressFloor = (
 ) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
-	drawPhotoBoxes(p, cam, arena.around?.ends ?? f.apron ?? f.padColor);
+	// (Built with the seats, its tape: see courtsideLookOf.)
+	if (!seated) {
+		drawPhotoBoxes(p, cam, photoFloorOf(f));
+	}
 	// The lit boards along the far side - the front of the scorer's table,
 	// the wall behind the benches - shine back off the floor in front of
 	// them (under the table, the benches and everybody stood there): their
@@ -2859,9 +2867,14 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 				teams: c.staffChairs,
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
+				tape: photoTape(photoFloorOf(f)),
 			}
 		: undefined;
 };
+// The floor the photographers' boxes are marked out on: the floor's round
+// the ends.
+const photoFloorOf = (f: Frame) =>
+	f.arena.around?.ends ?? f.apron ?? f.padColor;
 
 // WHAT IS ON THE TABLE AND ROUND THE BENCHES, BUILT IN BLENDER (see
 // gpu/props.ts): each bench's towels' stripe, bottles' caps and its
@@ -2930,39 +2943,59 @@ export type FrameItem = {
 	// so the graphics card can draw it itself (see gpu/pen.ts).
 	pen?: true;
 };
-// (`built`: the baskets built in Blender drawn by the card - see
-// gpu/props.ts - the rims, nets and clocks' faces left to these.)
-export const hoopsAndBalls = (
-	f: Frame,
-	screen: BoardScreen,
-	built = false,
-): FrameItem[] => {
-	const { cam, tl } = f;
-	const { t, players, ball } = f.moment;
-	const venue = f.venue;
-	const balls = [ball, ...(f.moment.balls ?? [])];
-	const items: FrameItem[] = [];
-	// In somebody's hands it is drawn with him (see drawSprite); at the rim,
-	// with the rim (in front of its back, behind its front).
-	const loose = balls.filter(
+// The balls nobody has hold of this moment, and the rim each is at (if it
+// is at one).
+const looseBalls = (f: Frame) => {
+	const { players, ball } = f.moment;
+	const loose = [ball, ...(f.moment.balls ?? [])].filter(
 		(b) =>
 			b.holder === undefined ||
 			!players.some((p) => p.pid === b.holder && p.holding),
 	);
-	const atRim = loose.map((b) => ballAtRim(b));
-	// (The period's clock run out: the lights round both boards on.)
-	const out = isFinal(tl, t) || isBreak(tl, t);
+	return { loose, atRim: loose.map((b) => ballAtRim(b)) };
+};
+// What is going on at each basket this moment (see HoopFx): the net
+// snapping up after a make, the iron ringing, the rim bent by a dunk, the
+// ball at it.
+export const hoopFxOf = (
+	f: Frame,
+	side: Side,
+	{ loose, atRim } = looseBalls(f),
+): HoopFx => {
+	const { tl } = f;
+	const { t } = f.moment;
+	return {
+		swish: fxLevel(tl, t, "swish", 520, side),
+		clank: fxLevel(tl, t, "clank", 420, side),
+		dunk: fxLevel(tl, t, "dunk", 1100, side),
+		big: recentFx(tl, t, ["dunk"], 1100, side)?.big,
+		// (The period's clock run out: the lights round both boards on.)
+		out: isFinal(tl, t) || isBreak(tl, t),
+		...(atRim.includes(side) ? { ball: loose[atRim.indexOf(side)]! } : {}),
+		t,
+	};
+};
+// (`built`: the baskets built in Blender drawn by the card - see
+// gpu/props.ts - the rims, nets and clocks' faces left to these; `netted`:
+// the rims and nets too - see gpu/net.ts - the ball at a rim drawn as any
+// loose ball is, as far off as it is.)
+export const hoopsAndBalls = (
+	f: Frame,
+	screen: BoardScreen,
+	built = false,
+	netted = false,
+): FrameItem[] => {
+	const { cam } = f;
+	const venue = f.venue;
+	const items: FrameItem[] = [];
+	// In somebody's hands it is drawn with him (see drawSprite); at the rim,
+	// with the rim (in front of its back, behind its front).
+	const balls = looseBalls(f);
+	const loose = balls.loose;
+	const atRim = netted ? loose.map(() => undefined) : balls.atRim;
 	for (const side of venue && !venue.court ? [] : ([0, 1] as const)) {
 		const rx = side === 0 ? 5.25 : COURT_W - 5.25;
-		const fx: HoopFx = {
-			swish: fxLevel(tl, t, "swish", 520, side),
-			clank: fxLevel(tl, t, "clank", 420, side),
-			dunk: fxLevel(tl, t, "dunk", 1100, side),
-			big: recentFx(tl, t, ["dunk"], 1100, side)?.big,
-			out,
-			...(atRim.includes(side) ? { ball: loose[atRim.indexOf(side)]! } : {}),
-			t,
-		};
+		const fx = hoopFxOf(f, side, balls);
 		const X = (d: number) => (side === 0 ? d : COURT_W - d);
 		if (built) {
 			const ring = hoopRing(fx);
@@ -2974,6 +3007,9 @@ export const hoopsAndBalls = (
 				draw: (ctx) =>
 					drawClockFace(ctx, cam, side, ring, f.shotClock, f.clock),
 			});
+			if (netted) {
+				continue;
+			}
 		}
 		items.push({
 			depth: depthOf(cam, { x: rx, y: 25, z: RIM_Z }),

@@ -11,10 +11,12 @@ import {
 	hairLoaded,
 	hairPartsOf,
 	hairUnderBand,
+	HAIR_MID,
+	hairFuzz,
 	hairWide,
 	skullOfHead,
 } from "../hair3d.ts";
-import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
+import { REAL_CLOTH, REAL_HAIR, REAL_LIT } from "../meshGl.ts";
 import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { compileSoon, css, type Prog } from "./gl.ts";
 import { type HeadDrawn, headLod } from "./heads3d.ts";
@@ -25,6 +27,11 @@ import { type HeadDrawn, headLod } from "./heads3d.ts";
 // its picture, a sheen along the way it is combed, his skin through it where
 // it is faded. And his headband over it.
 
+// IN LAYERS (fur shells - Lengyel, Praun, Finkelstein, Hoppe 2001): the
+// shape made in Blender drawn again and again, each a little further out
+// along it, each with less of it there - strands lying along the way it is
+// combed, or coils - so it has depth, a soft edge against what is behind it
+// and its own little shadows, as hair has, not a solid shape painted.
 const VERT = `#version 300 es
 precision highp float;
 in vec3 aPos;
@@ -37,17 +44,37 @@ uniform vec3 uMid;
 uniform mat3 uTurn;
 // (Across: widened and turned as his drawing is - see hair3d.ts fitHair.)
 uniform float uSx;
+// How far out its last layer is (faces.js units), how many layers, and
+// which layer the first drawn of these is.
+uniform float uLen;
+uniform int uLayers;
+uniform int uFirst;
+uniform vec3 uKind;
 out vec2 vUv;
 out vec3 vN;
 out vec3 vT;
 out float vCover;
 out float vSeen;
+// (Where on him, in his own frame - the strands fixed to him as he turns.)
+out vec3 vP;
+out vec3 vTl;
+out float vH;
 void main() {
-	vec3 p = uMid + uTurn * aPos;
+	float cover = aNC.w * 0.5 + 0.5;
+	vec3 nl = normalize(aNC.xyz * vec3(1.0 / uSx, 1.0, 1.0));
+	float h = uLayers > 1 ? float(gl_InstanceID + uFirst) / float(uLayers - 1) : 0.0;
+	// (Faded to stubble, it stands off his skin only as far as stubble.)
+	vec3 q = aPos + nl * (h * uLen * mix(0.25, 1.0, cover));
+	vec3 p = uMid + uTurn * q;
 	vUv = aUv;
-	vN = uTurn * (aNC.xyz * vec3(1.0 / uSx, 1.0, 1.0));
+	vN = uTurn * nl;
 	vT = uTurn * (aFlow.xyz * vec3(uSx, 1.0, 1.0));
-	vCover = aNC.w * 0.5 + 0.5;
+	vTl = aFlow.xyz;
+	// (Each strand the same strand layer on layer out, only thinner: so
+	// its pattern is read where it grows from - a coil wanders a little.)
+	vP = aPos + nl * (h * uLen * 0.3 * uKind.x);
+	vH = h;
+	vCover = cover;
 	vSeen = aFlow.w * 0.5 + 0.5;
 	float c = cos(uAt.w);
 	float s = sin(uAt.w);
@@ -59,9 +86,12 @@ void main() {
 	);
 }`;
 const f1 = (v: number) => v.toFixed(4);
+// (The noise its strands and coils are cut from: so many to a side, tiled.)
+const NOISE = 64;
 const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
+precision highp sampler3D;
 in vec2 vUv;
 in vec3 vN;
 in vec3 vT;
@@ -69,35 +99,92 @@ in float vCover;
 // How much of it is seen over his skin: none where it goes under his skin,
 // so its edge is a soft line whatever the triangles there make of it.
 in float vSeen;
+in vec3 vP;
+in vec3 vTl;
+in float vH;
 uniform sampler2D uPic;
+uniform sampler3D uNoise;
 uniform mat3 uTurn;
 uniform mat3 uSee;
 uniform float uSx;
 uniform vec3 uHair;
-uniform vec3 uSkin;
 uniform vec3 uTint;
 // How much of a sheen along it, and how bright it is.
 uniform vec2 uSheen;
+// Coils (1) or strands (0); how wide each (faces.js units); how much of it
+// there is between them.
+uniform vec3 uKind;
+// The whorl it is combed out from (the way from the middle of his skull,
+// uMid0), as his drawing is turned.
+uniform vec3 uWhorl;
+uniform vec3 uMid0;
 uniform int uReal;
 out vec4 oCol;
 ${REAL_LIT}
 void main() {
+	// (Nothing of it drawn where nothing of it is seen - left as it was,
+	// never thrown out: a phone's card checks what is hidden only for what
+	// is never thrown out.)
 	float seen = clamp(vSeen, 0.0, 1.0);
 	if (seen < 0.03) {
-		discard;
+		oCol = vec4(0.0);
+		return;
+	}
+	float cover = clamp(vCover, 0.0, 1.0);
+	// Its strands (or coils) at this layer: those that reach out so far.
+	vec3 tl = vTl;
+	float tll = length(tl);
+	tl = tll > 1e-3 ? tl / tll : vec3(0.0);
+	float scale = 1.0 / (uKind.y * ${NOISE}.0);
+	vec3 at = vP * scale;
+	float g;
+	if (uKind.x > 0.5) {
+		g = texture(uNoise, at).r;
+	} else {
+		// (Strands: each its own way round from the whorl it is combed
+		// from, running on out from it - as it is combed (see pack.py
+		// flow_of) - so each runs a long way, converging at the whorl.)
+		vec3 d = normalize(vP - uMid0);
+		vec3 A = normalize(cross(uWhorl, abs(uWhorl.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
+		vec3 B = cross(uWhorl, A);
+		float psi = acos(clamp(dot(d, uWhorl), -1.0, 1.0));
+		float phi = atan(dot(d, B), dot(d, A));
+		float K = 150.0 / uKind.y;
+		at = vec3(K * cos(phi), K * sin(phi), psi * 7.0) / ${NOISE}.0;
+		g = texture(uNoise, at).r;
+	}
+	float g2 = texture(uNoise, at * vec3(0.3, 0.3, 0.6) + 0.5).r;
+	// (Clumped: strands together in locks, coils in little knots.)
+	float strand = g * 0.72 + g2 * 0.28;
+	float a = 1.0;
+	if (vH > 0.0) {
+		float reach = vH * mix(0.95, 1.0 - uKind.z * 0.5, vH);
+		a = smoothstep(reach - 0.1, reach + 0.04, strand);
+		if (a < 0.02) {
+			oCol = vec4(0.0);
+			return;
+		}
 	}
 	vec4 t = texture(uPic, vUv);
 	// (Its normal as baked, widened and turned as he is.)
-	vec3 n = normalize(uTurn * ((t.xyz * 2.0 - 1.0) * vec3(1.0 / uSx, 1.0, 1.0)));
+	// (Half of it the shape it is in each lock, half the shape of the whole:
+	// the strands drawn over it are its detail now, and where two pieces of
+	// its picture meet is never a line across his head.)
+	vec3 n = normalize(
+		normalize(uTurn * ((t.xyz * 2.0 - 1.0) * vec3(1.0 / uSx, 1.0, 1.0))) +
+			normalize(vN)
+	);
 	vec3 v = uSee[2];
 	if (dot(n, v) < -0.25) {
 		n = -n;
 	}
-	float cover = clamp(vCover, 0.0, 1.0);
-	// (Where it thins out over his skin, its own shade goes with it: its
-	// edge, down against his scalp, is never a dark line.)
-	float ao = mix(1.0, t.a, cover);
-	vec3 alb = mix(uSkin, uHair, cover);
+	float ao = mix(1.0, t.a, 0.75);
+	// (Down among it, in the shade of the rest: its roots dark, its ends
+	// in the light - as much as there is of it over him.)
+	float deep = mix(0.42, 1.0, vH * vH * (3.0 - 2.0 * vH));
+	ao *= mix(1.0, deep, cover);
+	// (Each strand a little lighter or darker than the next.)
+	vec3 alb = uHair * mix(0.88, 1.12, g);
 	vec3 c = alb;
 	if (uReal == 1) {
 		c = realLit(
@@ -106,13 +193,12 @@ void main() {
 			v,
 			uSee[0],
 			vec3(0.0, 0.0, 1.0),
-			// (Faded to stubble, it is lit as his skin is: only a full head
-			// of it shines as hair does.)
-			cover < 0.95 ? ${REAL_SKIN} : ${REAL_HAIR},
+			${REAL_HAIR},
 			vec2(ao, mix(1.0, ao, 0.6))
 		) / 255.0;
-		// A sheen along the hair, as hair shines (two of it: white, and
-		// his hair's own color a way down it).
+		// Its sheen along each strand (Kajiya-Kay, two of it as real hair
+		// has - Marschner 2003: white off its outside, and its own color
+		// back out of it, nearer its root), broken up strand by strand.
 		vec3 up = vec3(0.0, 0.0, 1.0);
 		vec3 hv = v - up * dot(v, up);
 		float hl = length(hv);
@@ -121,20 +207,27 @@ void main() {
 		vec3 K = normalize(up + hv * ${f1(KEY_TOWARD)} - side * ${f1(KEY_LEFT)});
 		vec3 h = normalize(K + v);
 		vec3 T = vT - n * dot(vT, n);
-		float tl = length(T);
-		if (tl > 1e-4 && uSheen.x > 0.0) {
-			T /= tl;
-			float th1 = dot(normalize(T + n * 0.08), h);
-			float th2 = dot(normalize(T - n * 0.18), h);
-			float s1 = pow(sqrt(max(0.0, 1.0 - th1 * th1)), 80.0);
-			float s2 = pow(sqrt(max(0.0, 1.0 - th2 * th2)), 22.0);
+		float tl2 = length(T);
+		if (tl2 > 1e-4 && uSheen.x > 0.0) {
+			T /= tl2;
+			float jig = (g - 0.5) * 0.5;
+			float th1 = dot(normalize(T + n * (0.1 + jig)), h);
+			float th2 = dot(normalize(T - n * (0.2 - jig)), h);
+			float s1 = pow(sqrt(max(0.0, 1.0 - th1 * th1)), 90.0);
+			float s2 = pow(sqrt(max(0.0, 1.0 - th2 * th2)), 24.0);
 			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
-			c += (vec3(s1) * 0.16 + sqrt(uHair) * s2 * 0.12) * uSheen.x * uSheen.y * lit * smoothstep(0.9, 1.0, cover);
+			// (Coils catch it only here and there, a glint each.)
+			float glint = uKind.x > 0.5 ? smoothstep(0.55, 0.85, g) * 0.8 : 1.0;
+			c += (vec3(s1) * 0.2 + sqrt(uHair) * s2 * 0.16) * uSheen.x * uSheen.y * lit * glint * smoothstep(0.9, 1.0, cover);
 		}
 	} else {
 		c *= mix(0.6, 1.0, ao);
 	}
-	oCol = vec4(clamp(c, 0.0, 1.0) * uTint * seen, seen);
+	// (Faded down to his skin: so much of it over his skin, his own skin
+	// between - so a fade is his skin darkened by it, never a line where
+	// it ends.)
+	float o = seen * a * cover;
+	oCol = vec4(clamp(c, 0.0, 1.0) * uTint * o, o);
 }`;
 
 // HIS HEADBAND (see hair3d.ts bandMesh): cloth, his team's color with a
@@ -224,6 +317,7 @@ export type HairGl = {
 	styles: Map<HairData, StyleGl | null>;
 	heads: Map<HeadDeep, Worn>;
 	frame: number;
+	noise: WebGLTexture | null;
 };
 
 // (Locations fixed, so one vertex array serves each head.)
@@ -235,6 +329,54 @@ const KEPT = 600;
 // sent to the card a frame, at most (a phone stalls on many at once).
 const FITS_A_FRAME = 2;
 const UNIT = 0;
+const NOISE_UNIT = 1;
+// So many layers of it, near to far (see headLod): far off, one is all
+// that shows.
+const LAYERS = [10, 5, 1];
+
+// The noise its strands are cut from: each point of it its own (tiled; a
+// little of the next in between, and blurred to grey far off, so far-off
+// hair is smooth, not sparkling).
+const noiseOnto = (gl: WebGL2RenderingContext) => {
+	const t = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
+	gl.bindTexture(gl.TEXTURE_3D, t);
+	const n = NOISE;
+	const d = new Uint8Array(n * n * n);
+	let x = 0x9e3779b9;
+	for (let i = 0; i < d.length; i++) {
+		x ^= x << 13;
+		x ^= x >>> 17;
+		x ^= x << 5;
+		d[i] = (x >>> 0) & 255;
+	}
+	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+	gl.texImage3D(
+		gl.TEXTURE_3D,
+		0,
+		gl.R8,
+		n,
+		n,
+		n,
+		0,
+		gl.RED,
+		gl.UNSIGNED_BYTE,
+		d,
+	);
+	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+	gl.generateMipmap(gl.TEXTURE_3D);
+	gl.texParameteri(
+		gl.TEXTURE_3D,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
+	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
+		gl.texParameteri(gl.TEXTURE_3D, w, gl.REPEAT);
+	}
+	gl.activeTexture(gl.TEXTURE0 + UNIT);
+	return t;
+};
 
 export const hairOnto = (gl: WebGL2RenderingContext): HairGl => ({
 	prog: compileSoon(gl, VERT, FRAG, LOCS),
@@ -242,6 +384,7 @@ export const hairOnto = (gl: WebGL2RenderingContext): HairGl => ({
 	styles: new Map(),
 	heads: new Map(),
 	frame: 0,
+	noise: noiseOnto(gl),
 });
 
 const styleOf = (
@@ -444,6 +587,10 @@ export const hairDrop = (gl: WebGL2RenderingContext, h: HairGl) => {
 		}
 	}
 	h.styles.clear();
+	if (h.noise) {
+		gl.deleteTexture(h.noise);
+		h.noise = null;
+	}
 	for (const p of [h.prog(), h.bandProg()]) {
 		if (p) {
 			gl.deleteProgram(p.p);
@@ -540,6 +687,9 @@ export const hairDraw = (
 				gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
 				gl.uniform1i(u("uReal"), real ? 1 : 0);
 				gl.uniform1i(u("uPic"), UNIT);
+				gl.uniform1i(u("uNoise"), NOISE_UNIT);
+				gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
+				gl.bindTexture(gl.TEXTURE_3D, h.noise);
 				gl.activeTexture(gl.TEXTURE0 + UNIT);
 			}
 			const { u } = prog;
@@ -548,21 +698,40 @@ export const hairDraw = (
 			const hair = css(face.hair?.color || "#1f1612");
 			gl.bindTexture(gl.TEXTURE_2D, style.pic);
 			gl.bindVertexArray(f.vaos[lod]!);
-			const { at, pose, see, skin } = head;
+			const { at, pose, see } = head;
 			gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);
 			gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
 			gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 			gl.uniformMatrix3fv(u("uSee"), false, see);
 			gl.uniform1f(u("uSx"), wide);
 			gl.uniform3f(u("uHair"), hair[0], hair[1], hair[2]);
-			gl.uniform3f(u("uSkin"), skin[0]!, skin[1]!, skin[2]!);
 			gl.uniform2f(u("uSheen"), got.data.aniso, got.data.shine);
-			gl.drawElements(
-				gl.TRIANGLES,
-				style.lods[lod]!.count,
-				gl.UNSIGNED_SHORT,
-				0,
-			);
+			const fz = hairFuzz(id);
+			const layers = LAYERS[Math.min(lod, LAYERS.length - 1)]!;
+			gl.uniform1f(u("uLen"), fz.len);
+			gl.uniform1i(u("uLayers"), layers);
+			gl.uniform3f(u("uKind"), fz.coil ? 1 : 0, fz.size, fz.fill);
+			const [wx, wy, wz] = fz.whorl;
+			gl.uniform3f(u("uWhorl"), flip ? -wx : wx, wy, wz);
+			gl.uniform3f(u("uMid0"), HAIR_MID[0], HAIR_MID[1], HAIR_MID[2]);
+			// (Near to far, each layer over the last: the first, on him, as
+			// deep as he is; those over it see-through, hiding nothing drawn
+			// after them.)
+			const count = style.lods[lod]!.count;
+			gl.uniform1i(u("uFirst"), 0);
+			gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+			if (layers > 1) {
+				gl.depthMask(false);
+				gl.uniform1i(u("uFirst"), 1);
+				gl.drawElementsInstanced(
+					gl.TRIANGLES,
+					count,
+					gl.UNSIGNED_SHORT,
+					0,
+					layers - 1,
+				);
+				gl.depthMask(true);
+			}
 		}
 		// His headband, once all his hair is on (made over it as it is).
 		const kind = bandOf(face);

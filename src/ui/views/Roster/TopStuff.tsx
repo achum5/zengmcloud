@@ -459,7 +459,7 @@ const TopStuff = ({
 					}}
 				>
 					<div className="d-flex">
-						<div className="team-picture" style={logoStyle} />
+						<div className="team-picture roster-logo" style={logoStyle} />
 						<div>{info}</div>
 					</div>
 					<div

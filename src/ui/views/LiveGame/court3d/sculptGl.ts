@@ -22,6 +22,7 @@ import {
 	ART_W,
 	type ArtWrap,
 	type KitArt,
+	laidPixels,
 } from "./kitArt.ts";
 import {
 	CANVAS_STRIPE,
@@ -112,6 +113,10 @@ import {
 	type Built,
 	type RGB,
 } from "./sculpt.ts";
+
+// HIS BODY UNDER HIS UNIFORM MADE AS CLOTH: bare this far in from the
+// painted jersey's neck past its trim (heights - see kitCloth below).
+export const KIT_UNDER = 0.012;
 
 // ONE PLAYER, SCULPTED ON THE GRAPHICS CARD - the same body sculpt.ts makes
 // a pixel at a time on the page, made there instead.
@@ -664,6 +669,12 @@ float staffA = 0.0;
 float staffB = 0.0;
 float garbMark = 0.0;
 float staffPx = 0.0;
+// HIS UNIFORM MADE AS CLOTH (see meshGl.ts KIT_CLOTH_OPT): his body under
+// it painted as under it - no trim of its own; round his neck, his skin
+// for a way in from the painted jersey's neck, past its trim (KIT_UNDER),
+// where the cloth's sits lower and leaves him bare; and the rest the
+// jersey, so that wherever he shows through it, it is what shows.
+bool kitCloth = false;
 vec3 hexRgb(float v) {
 	return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
 }
@@ -832,6 +843,10 @@ void torsoAt(float U_, float S, float F) {
 			float gl = 2.0 * length(vec2(gx / ea, gy / eb));
 			dArm = g / (gl == 0.0 ? 1.0 : gl);
 		}
+		bool under = kitCloth && garb < 0;
+		if (under) {
+			dNeck -= trim * abs(uP[FLAG2].w) + ${f1(KIT_UNDER)} * uP[MISC].w;
+		}
 		float edge = min(dArm, dNeck);
 		if (jersey || staffTop) {
 			// (Cut where it is cut: its trim along its own edges.)
@@ -867,7 +882,10 @@ void torsoAt(float U_, float S, float F) {
 				c = S > 0.0 ? uP[C_UPPER_L].rgb : uP[C_UPPER_R].rgb;
 				cloth = true;
 			}
-		} else if (edge < trim * abs(uP[FLAG2].w) && !outfit && uP[FLAG2].x < 0.5) {
+		} else if (edge < trim * abs(uP[FLAG2].w) && !outfit && !under) {
+			// (The game's, his team's picture's own trim or not: none of a
+			// picture is laid on him along its edges - see kitArt.ts
+			// laidPixels.)
 			c = uP[C_TRIM].rgb;
 			if (wraps) {
 				// (Its bands, from his edge in, as his team's picture has
@@ -2118,7 +2136,9 @@ export const paintParams = (
 	);
 	set(
 		U.FLAG2,
-		on(art?.fit?.trim === "picture" && wraps),
+		// (Free: a picture's own trim is drawn as the game's is - see
+		// kitArt.ts laidPixels.)
+		0,
 		on(sheet),
 		on(b.untwist),
 		(art?.fit?.trimWidth ?? 1) * (wraps && art?.fit?.neckTrim ? -1 : 1),
@@ -2414,17 +2434,18 @@ export const glSculpt = (
 		let t = g.arts.get(art);
 		if (!t) {
 			const aw = ART_W * art.scale;
+			const px = laidPixels(art);
 			t = texture(gl, gl.NEAREST);
 			gl.texImage2D(
 				gl.TEXTURE_2D,
 				0,
 				gl.RGBA,
 				aw,
-				Math.floor(art.data.length / 4 / aw),
+				Math.floor(px.length / 4 / aw),
 				0,
 				gl.RGBA,
 				gl.UNSIGNED_BYTE,
-				new Uint8Array(art.data.buffer, art.data.byteOffset, art.data.length),
+				new Uint8Array(px.buffer, px.byteOffset, px.length),
 			);
 			g.arts.set(art, t);
 		}

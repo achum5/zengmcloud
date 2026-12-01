@@ -188,6 +188,7 @@ import { resetSingleGameSims } from "../core/sync/afterActionHook.ts";
 import { releaseLiveSimNotifications } from "../core/sync/liveSimNotificationHold.ts";
 import { liveSimBlocksDaySim } from "../core/sync/liveSimDayCollision.ts";
 import { setSyncDebugLogging, syncDebugLog } from "../core/sync/debugLog.ts";
+import { decompressSerialized } from "../core/sync/serialize.ts";
 import { getDayGamesForRecap } from "../util/getDayGamesForRecap.ts";
 import { getSeasonRecapData } from "../util/getSeasonRecapData.ts";
 import {
@@ -317,7 +318,8 @@ import {
 	getRemoteTriviaScores,
 	publishTriviaScores,
 } from "../core/sync/triviaScores.ts";
-import type { SportsbookMarket } from "../../common/types.ts";
+import type { CourtSwitches, SportsbookMarket } from "../../common/types.ts";
+import { setCourtSwitches } from "../util/courtRatings.ts";
 import type { NoteInfo } from "../../ui/views/Player/Note.tsx";
 import { beforeLeague, beforeNonLeague } from "../util/beforeView.ts";
 import loadData from "../core/realRosters/loadData.basketball.ts";
@@ -2469,8 +2471,7 @@ const getPlayerFaces = async (
 		}
 
 		let value:
-			| { colors: [string, string, string]; jersey?: string }
-			| undefined;
+			{ colors: [string, string, string]; jersey?: string } | undefined;
 		if (tid >= 0) {
 			const index = idb.league
 				.transaction("teamSeasons")
@@ -8833,7 +8834,18 @@ const getRecapFeed = async (gid: number) => {
 	if (!out) {
 		return undefined;
 	}
-	return { ...out, plays: row.reel.plays };
+	// The whole game, if the row kept it (see common/recapGame.ts): each play
+	// shown as it happened in it.
+	let game: unknown[] | undefined;
+	if (row.game !== undefined) {
+		try {
+			const read = JSON.parse(await decompressSerialized(row.game));
+			game = Array.isArray(read) ? read : undefined;
+		} catch (error) {
+			console.error("Recap game unreadable; its plays staged alone", error);
+		}
+	}
+	return { ...out, plays: row.reel.plays, ...(game ? { game } : {}) };
 };
 
 // The night's games with recap plays, the biggest first, as their graphics
@@ -9018,6 +9030,12 @@ const hasLiveGameReplay = async (gid: number) => {
 const setSyncDebugLoggingApi = async (enabled: boolean) => {
 	setSyncDebugLogging(!!enabled);
 	return { ok: true };
+};
+
+// This device's 3D switches, kept with each game it sims (see
+// util/courtRatings.ts).
+const setCourtSwitchesApi = async (switches: CourtSwitches) => {
+	setCourtSwitches(switches);
 };
 
 // Heartbeat this device's live lottery-reveal position to the room (it just
@@ -9310,6 +9328,7 @@ const api = {
 		setSavedTrade,
 		setScheduleFromEditor,
 		setSyncDebugLogging: setSyncDebugLoggingApi,
+		setCourtSwitches: setCourtSwitchesApi,
 		setTeamFinancesPlan,
 		setUserTidLocal,
 		updateExpansionDraftSetup,

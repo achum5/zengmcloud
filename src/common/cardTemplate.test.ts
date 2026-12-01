@@ -1,5 +1,6 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { CARD_TIERS } from "./cardTiers.ts";
+import { CARD_KINDS, cardShines } from "./cardKinds.ts";
 import {
 	cardText,
 	cardTextShown,
@@ -10,7 +11,10 @@ import {
 	type CardSubject,
 	type CardTemplate,
 } from "./cardTemplate.ts";
-import { DEFAULT_CARD_TEMPLATES } from "./cardTemplateDefaults.ts";
+import {
+	DEFAULT_CARD_TEMPLATES,
+	templateForSeason,
+} from "./cardTemplateDefaults.ts";
 import { HEAD_REACH, headReaches, pictureBox } from "./cardHead.ts";
 
 const subject: CardSubject = {
@@ -71,6 +75,31 @@ describe("card text", () => {
 		assert.strictEqual(
 			teamCSS(css, subject.team.colors, "#121212", "#d4d9dd"),
 			"border: #121212; color: #d4d9dd; background: #f0c000",
+		);
+	});
+});
+
+describe("a season's design", () => {
+	test("by era, then a different one every season from 2019 on", () => {
+		assert.strictEqual(templateForSeason(1975).id, "classic");
+		assert.strictEqual(templateForSeason(1995).id, "hardwood");
+		assert.strictEqual(templateForSeason(2018).id, "chrome");
+		assert.strictEqual(templateForSeason(2026).id, "clean");
+		for (let season = 2019; season < 2060; season++) {
+			const id = templateForSeason(season).id;
+			assert.notStrictEqual(id, templateForSeason(season + 1).id);
+			assert.strictEqual(id, templateForSeason(season + 6).id);
+		}
+	});
+
+	test("every design is some season's", () => {
+		const used = new Set<string>();
+		for (let season = 1950; season < 2040; season++) {
+			used.add(templateForSeason(season).id);
+		}
+		assert.deepStrictEqual(
+			[...used].sort(),
+			DEFAULT_CARD_TEMPLATES.map((template) => template.id).sort(),
 		);
 	});
 });
@@ -305,11 +334,12 @@ describe("rendered pictures", () => {
 		}
 	});
 
-	test("every shiny version has its foil, lit from three sides", () => {
-		const shiny = CARD_TIERS.map((tier) => tier.id).filter(
-			(id) => id !== "base",
-		);
-		for (const id of [...shiny, "insert"]) {
+	test("every shiny version and kind has its foil, lit from three sides", () => {
+		const shiny = [
+			...CARD_TIERS.map((tier) => tier.id as string),
+			...CARD_KINDS.map((kind) => kind.id as string),
+		].filter(cardShines);
+		for (const id of shiny) {
 			for (const file of ["l", "c", "r", "c-s"]) {
 				const url = `/img/cards/foil/${id}-${file}.webp`;
 				assert.isTrue(exists(url), url);

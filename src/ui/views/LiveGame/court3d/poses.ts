@@ -15606,11 +15606,21 @@ export type Posed = Pose & {
 	moved?: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } };
 };
 // (Sunk at the hips no further than this, feet, to reach a foot planned
-// further out than his legs go - and less again, back to none, as it would
-// take SINK_FADE more than that: not let all the way down for a foot all
-// but out of reach, and then not at all the frame it is.)
+// further out than his legs go - and less again, back to none, as it goes
+// SINK_FADE further out along the floor than that gets him to: not let all
+// the way down for a foot all but out of reach, and then thrown back up
+// the frame it is - a foot going away from under him at a run is a few
+// inches further out every frame, his hips as far down for it as his leg
+// is long. A foot behind him he is pushing off, up on its toes, and no
+// further down than SINK_BEHIND for it: it leaves the floor, his hips not
+// let right down to keep it there.)
 const SINK_MOST = 0.7;
-const SINK_FADE = 0.5;
+const SINK_FADE = 0.8;
+const SINK_BEHIND = 0.35;
+// (And up off the floor with him in a jump, eased out of what he was down
+// for a foot as he goes up this far, feet - not thrown up out of it the
+// frame he leaves the floor - and back down into it as he lands.)
+const SINK_AIR = 0.4;
 // (Up on its toes no further than this, degrees, to reach a foot down
 // behind him.)
 const ROLL_REACH = 65;
@@ -15649,6 +15659,21 @@ const bentReach = (b: Body): number =>
 export const FOOT_OUT_MOST = 32;
 export const FOOT_IN_MOST = 10;
 const FOOT_SOFT = 10;
+// (Pointing on round past his side toward straight back behind him - left
+// planted as he turned right round, or coming round through the air as it
+// swings - the way it is drawn goes over from as far out (or in) as it turns
+// to halfway between the two, so it is the same either side of straight
+// back: not thrown from turned all the way in to all the way out, his knee
+// with it, as it goes past straight back from the one side to the other.
+// `out` how far round it points, `to` how far it is drawn so - degrees.)
+export const pastBack = (out: number, to: number, mid: number): number => {
+	const a = Math.abs(out);
+	if (a <= 90) {
+		return to;
+	}
+	const u = Math.min(1, (a - 90) / 90);
+	return to + (mid - to) * u * u * (3 - 2 * u);
+};
 // (Over this much of its swing, at each end of it - see turnedOn.)
 const PIVOT_ENDS = 0.3;
 const pivotEnds = (u: number): number => {
@@ -15676,7 +15701,11 @@ const turnedOn = (
 			Math.atan2(Math.sin(p.yaw - hips * rad), Math.cos(p.yaw - hips * rad)) /
 			rad;
 		const out = rel * side;
-		const to = out >= 0 ? soft(out, FOOT_OUT_MOST) : -soft(-out, FOOT_IN_MOST);
+		const to = pastBack(
+			out,
+			out >= 0 ? soft(out, FOOT_OUT_MOST) : -soft(-out, FOOT_IN_MOST),
+			(FOOT_OUT_MOST - FOOT_IN_MOST) / 2,
+		);
 		if (to === out) {
 			return p;
 		}
@@ -15686,16 +15715,26 @@ const turnedOn = (
 		// down so: easing on from round its ball as it gets going, not jumped
 		// back from there the moment it is up - nor onto it as it lands.)
 		const k = p.down ? 1 : p.swing === undefined ? 0 : pivotEnds(p.swing);
-		if (k <= 0) {
-			return { ...p, yaw };
-		}
 		const dc = Math.cos(p.yaw) - Math.cos(yaw);
 		const ds = Math.sin(p.yaw) - Math.sin(yaw);
+		// (Where it came up and will come down, as they are once down so -
+		// what his hips let down for, see reachFeet - not a foot's length
+		// from where it is the moment it is down.)
+		const kept = (x: FootAt["land"]) =>
+			x && { ...x, f: x.f + toe * dc, s: x.s + toe * ds };
+		const ends =
+			p.land || p.lifted
+				? { land: kept(p.land), lifted: kept(p.lifted) }
+				: undefined;
+		if (k <= 0) {
+			return { ...p, yaw, ...ends };
+		}
 		return {
 			...p,
 			yaw,
 			f: p.f + toe * dc * k,
 			s: p.s + toe * ds * k,
+			...ends,
 		};
 	};
 	return [turn(feet[0], 0), turn(feet[1], 1)];
@@ -15855,23 +15894,26 @@ const reachFeet = (
 	// they need not - or if no letting down would get it there) - riding
 	// `drop` lower by then (a typical man's feet), for a foot still to come
 	// down or just come up.
+	const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 	const needOf = (l: Limb, E: V3, drop = 0) => {
-		const h = Math.hypot(E.f - l.root.f, E.s - l.root.s);
+		const df = E.f - l.root.f;
+		const h = Math.hypot(df, E.s - l.root.s);
 		// (Out in front of him, his knee still bent - see KNEE_LAND - eased
 		// in over the first few inches out in front.)
-		const r =
-			most - (most - bent) * Math.min(1, Math.max(0, (E.f - l.root.f) / 0.3));
-		const need =
-			h < r
-				? l.root.u -
-					(drop * b.hipH) / TYPICAL.hipH -
-					(E.u + Math.sqrt(r * r - h * h))
-				: Infinity;
-		return need <= SINK_MOST
-			? need
-			: SINK_MOST * Math.max(0, 1 - (need - SINK_MOST) / SINK_FADE);
+		const r = most - (most - bent) * Math.min(1, Math.max(0, df / 0.3));
+		// (How far down his hips would come for it right out at r.)
+		const top = l.root.u - (drop * b.hipH) / TYPICAL.hipH - E.u;
+		const cap =
+			SINK_MOST -
+			(SINK_MOST - SINK_BEHIND) * ease(-df / Math.max(h, 1e-6) / 0.7);
+		// (Within his leg's reach let down that far, as far as it takes - and
+		// out past that, eased back up off it over how much further out it is.)
+		const sunk = Math.min(top, cap);
+		const short = Math.hypot(h, Math.max(0, top - cap)) - r;
+		return short <= 0
+			? top - Math.sqrt(r * r - h * h)
+			: sunk * (1 - ease(short / SINK_FADE));
 	};
-	const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 	let sink = 0;
 	legs.forEach((l, i) => {
 		const p = feet[i]!;
@@ -15879,7 +15921,24 @@ const reachFeet = (
 			sink = Math.max(sink, needOf(l, at[i]!));
 			return;
 		}
-		if (p.air || p.swing === undefined) {
+		if (p.air) {
+			// (Down as he was for it on the floor, eased out of as he goes up.)
+			const up = Math.max(0, -p.lift);
+			const k = 1 - ease(up / SINK_AIR);
+			if (k > 0) {
+				const o = l.end;
+				const w = Math.min(1, Math.max(0, p.w));
+				const [E] = rolledUp(
+					l.root,
+					w,
+					(deg) => place(o, w, p.f, p.s, 0, p.yaw, deg),
+					rolls[i]!,
+				);
+				sink = Math.max(sink, k * needOf(l, E));
+			}
+			return;
+		}
+		if (p.swing === undefined) {
 			return;
 		}
 		const o = l.end;

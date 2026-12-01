@@ -68,6 +68,10 @@ export type TeamDay = {
 	season?: number;
 	// Its last game this season, in the season or the playoffs.
 	last?: TeamDayLast;
+	// Away from its own city today: playing there, or between games there -
+	// and which city.
+	road?: boolean;
+	city?: string;
 };
 
 // Teams have had a shootaround the morning of a game since 1971, and
@@ -256,6 +260,10 @@ const dayOf = (input: TeamDayInput): TeamDay => {
 		if (b2b) {
 			day.b2b = true;
 		}
+		if (cityOf(next.homeTid) !== cityOf(tid)) {
+			day.road = true;
+			day.city = cityOf(next.homeTid);
+		}
 		return day;
 	}
 
@@ -272,7 +280,12 @@ const dayOf = (input: TeamDayInput): TeamDay => {
 	if (next && next.at === today + 1 && cityOf(next.homeTid) !== here) {
 		return about(next, "plane");
 	}
-	return about(next, "practice");
+	const day = about(next, "practice");
+	if (here !== cityOf(tid)) {
+		day.road = true;
+		day.city = here;
+	}
+	return day;
 };
 
 // Its line under the picture: "Flying to Denver · at Nuggets tomorrow".

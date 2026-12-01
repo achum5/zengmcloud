@@ -12,6 +12,111 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 915,
+		date: "2026-12-01",
+		text: "3D games: after a pass, a shot or a catch, players' hands now come back down at a natural pace instead of flying down in a couple of frames; a knee no longer jumps across when a player turns right round on a planted foot in a backpedal or a box-out; and a pass made on the run no longer kicks a knee out as he goes back into his run.",
+	},
+	{
+		n: 914,
+		date: "2026-12-01",
+		text: "3D games: jerseys no longer look like they have colored shoulders from far away. A Celtics white jersey showed green across the top of the shoulders when the camera was pulled back. Players far off now keep the same thin trim along the neck and armholes they have up close.",
+	},
+	{
+		n: 913,
+		date: "2026-12-01",
+		text: "3D games on phones stay sharp: the picture is only drawn smaller when that actually makes the game smoother. If it doesn't help, the picture goes back to full sharpness. Phones that had been stuck on a blurrier picture are back to the sharp one.",
+	},
+	{
+		n: 912,
+		date: "2026-12-01",
+		text: "3D games: names on the back of jerseys are now set like real ones, in tall narrow letters round a curve over the number. A long name like Alexander-Walker bends down either side of the number instead of being squeezed flat, the number sits a little lower to leave room for it, and a name stays under the league logo some jerseys have below the collar.",
+	},
+	{
+		n: 911,
+		date: "2026-12-01",
+		text: "Trading cards: each season's set now has its own look, so a player's cards change from year to year. Five new designs join Clean for the seasons from 2019 on: Rafters (the team's banner hanging beside the player), Arch (cream stock with an arched window), Mesh (a jersey with a stitched name tag), Disc (a round portrait on white) and Slate (dark, with the season's numbers on the front). 2026 stays Clean, 2027 is Rafters, and after six seasons the looks come round again.",
+	},
+	{
+		n: 910,
+		date: "2026-12-01",
+		text: "3D games: a team's own jersey picture no longer shows white (or any other color) patches coming through at the neck and armholes. The jersey's edges now always carry a clean trim along where the jersey really ends, the inside of a jersey or shorts is the picture's own color instead of the team's, and the body under the jersey no longer shows a second collar above the real one.",
+	},
+	{
+		n: 909,
+		date: "2026-12-01",
+		text: "Team Day pictures on the roster: after a win the team plane's card table has money on it, a speaker and takeout. On some road game days the team rides its bus to the arena, some nights it arrives in its hotel's lobby, and practice on the road is in a local college's gym. The picture now also fits on phones, with a slightly smaller team logo next to it.",
+	},
+	{
+		n: 908,
+		date: "2026-12-01",
+		text: "3D games: players' hips no longer drop and pop back up in a frame when a foot planted far out lifts, lands or leaves the floor; a defender backing off at an angle side-steps instead of backpedalling; arms no longer swap sides as a move starts off a player's last steps; and the picture no longer stalls for a moment just after a cut to a key play.",
+	},
+	{
+		n: 907,
+		date: "2026-12-01",
+		text: "3D games: players now play to their ratings. Learned from real NBA tracking of players with known ratings, stars keep the ball longer, attack more and get deeper into the defense, while low-rated players move it on quickly; spacing, screens and movement read every man's ratings too.",
+	},
+	{
+		n: 906,
+		date: "2026-12-01",
+		text: "3D games: long last names on the back of jerseys now always fit between the armholes, so the first and last letters no longer disappear into a thick armhole trim (Charlotte's, for one).",
+	},
+	{
+		n: 905,
+		date: "2026-12-01",
+		text: "3D games: the photographers' spots behind each basket are now marked out in real tape on the floor, dark on a light floor and light on a dark one, instead of being drawn on.",
+	},
+	{
+		n: 904,
+		date: "2026-12-01",
+		text: "Trading cards: a season now brings players more kinds of cards besides their own. There are milestone cards (10,000 career points and the like), big-game cards (50-point games, quadruple-doubles and the other Statistical Feats), playoff cards named for how far the team went, draft pick cards for rookies in the uniform of the team that picked them, and traded cards in the uniform of the team a player left in mid-season. Each kind has its own look, and the Trading Cards page has a filter for each.",
+	},
+	{
+		n: 903,
+		date: "2026-12-01",
+		text: "3D games: the light on the floor is now worked out in Blender, so the floor falls into shade under the benches, the scorer's table, the courtside seats and round each basket's base, and dims a little toward the stands, while the court itself stays as bright as before.",
+	},
+	{
+		n: 902,
+		date: "2026-12-01",
+		text: 'Watching a league-mate\'s game in 3D: every quarter is now checked against theirs, not just the first. If their app is a newer version than yours, a "Reload to watch the same game" button shows on the court.',
+	},
+	{
+		n: 901,
+		date: "2026-12-01",
+		text: "Nightly Recap: each play is now shown exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. This starts with games simmed from now on. The next game's plays get ready while the one before plays, so there's no extra wait between games.",
+	},
+	{
+		n: 900,
+		date: "2026-12-01",
+		text: "3D games: the championship and retired number banners in the rafters are now real cloth, each hanging in its own soft folds from a pole on two cables, with the team's titles and retired numbers on them as before.",
+	},
+	{
+		n: 899,
+		date: "2026-12-01",
+		text: "3D games: long last names on the back of jerseys no longer lose their middle letters under the collar. Every name now sits below the collar and above the number, and the longest ones are arched a little flatter to fit, like real jerseys.",
+	},
+	{
+		n: 898,
+		date: "2026-12-01",
+		text: "3D games: the rims and nets are now real 3D objects. The net is woven from real cords and knots that hang from loops round the iron, still whip up after a make, shake on a dunk and wrap round the ball as it drops through.",
+	},
+	{
+		n: 897,
+		date: "2026-12-01",
+		text: "3D games: the Baseline and Corner cameras now stand where real broadcast cameras do. Baseline is down low beside the basket with the play coming right at you, and Corner is up in the lower stands toward the ball's end. There's also a new End camera, up behind the far basket looking down the floor.",
+	},
+	{
+		n: 896,
+		date: "2026-12-01",
+		text: "3D highlight clips (the play-by-play's plays, the shot chart, Game Recap, the headline play) now show the play exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. A clip can take a few seconds longer to start the first time. Also, the bench now reacts to the real score after the first quarter.",
+	},
+	{
+		n: 895,
+		date: "2026-12-01",
+		text: "3D games: the arena is now built all the way round, so a camera on the floor looking back sees the near side's seats, suites and upper deck instead of a dark gap. The light in the stands is sharper too, with pools of light in the suites, shade under each row and real seat shapes, and two rows of courtside seats now run along the near sideline.",
+	},
+	{
 		n: 894,
 		date: "2026-12-01",
 		text: "3D games: the bench now claps when its team's defense forces a shot-clock or five-second violation, and jumps up for one late in a close game.",

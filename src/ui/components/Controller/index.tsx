@@ -19,6 +19,7 @@ import { Skyscraper } from "./Skyscraper.tsx";
 import { TitleBar } from "./TitleBar.tsx";
 import { useViewData } from "../../util/viewManager.tsx";
 import { toWorker } from "../../util/toWorker.ts";
+import { tellCourtSwitches } from "../../util/tellCourtSwitches.ts";
 import api from "../../api/index.ts";
 import { ErrorBoundary } from "../ErrorBoundary.tsx";
 
@@ -91,6 +92,14 @@ export const Controller = () => {
 				void toWorker("main", "setSyncDebugLogging", true);
 			}
 		} catch {}
+	}, []);
+
+	// This device's 3D switches, kept with each game it sims (see
+	// court3d/switches.ts).
+	useEffect(() => {
+		if (__SPORT === "basketball") {
+			tellCourtSwitches();
+		}
 	}, []);
 
 	useEffect(() => {

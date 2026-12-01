@@ -638,6 +638,14 @@ a.player-appearance-card:hover {
 	width: 128px;
 	height: 128px;
 }
+// (The roster's, on a phone, a little smaller: room beside the team's info
+// for what it is doing today - see team-day.scss.)
+.team-picture.roster-logo {
+	@include media-breakpoint-down(sm) {
+		width: 88px;
+		height: 88px;
+	}
+}
 
 .skill {
 	cursor: default;
@@ -4730,6 +4738,27 @@ a.sb-bet-title:hover {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+// The set's filters: one row that scrolls sideways on a phone (a dozen and
+// more of them would take four rows), wrapped on anything wider.
+.trading-card-chips {
+	display: flex;
+	gap: 0.25rem;
+	margin: -2px -2px calc(1rem - 2px);
+	padding: 2px;
+	overflow-x: auto;
+	scrollbar-width: none;
+	-webkit-overflow-scrolling: touch;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+	.btn {
+		flex: none;
+	}
+	@include media-breakpoint-up(sm) {
+		flex-wrap: wrap;
+		overflow-x: visible;
+	}
+}
 .trading-card-grid {
 	display: flex;
 	flex-wrap: wrap;
@@ -7158,6 +7187,33 @@ a.rsb-half {
 		// (Nothing in it - no roster makeup in basketball.)
 		&:has(> div:only-child:empty) {
 			display: none;
+		}
+	}
+	// (On a phone, the logo smaller and its column narrower, the two buttons
+	// one over the other: room beside the team's info for what it is doing
+	// today - see team-day.scss.)
+	@include media-breakpoint-down(sm) {
+		grid-template-columns: 5.5rem minmax(0, 1fr);
+		.roster-top-logo {
+			width: 88px;
+			height: 88px;
+		}
+		.roster-tools-sort.btn-group {
+			flex-direction: column;
+			align-self: stretch;
+			> .btn {
+				margin-left: 0;
+				border-radius: var(--bs-btn-border-radius);
+			}
+			> .btn:first-child {
+				border-bottom-left-radius: 0;
+				border-bottom-right-radius: 0;
+			}
+			> .btn:last-child {
+				margin-top: calc(-1 * var(--bs-border-width));
+				border-top-left-radius: 0;
+				border-top-right-radius: 0;
+			}
 		}
 	}
 	@include media-breakpoint-up(md) {

@@ -28,6 +28,7 @@ import type {
 	ReplayLooks,
 	CourtStyle,
 	JerseySkinIds,
+	FrozenRatings,
 	Game,
 } from "../../common/types.ts";
 import type { TeamGear } from "../../common/playerGear.ts";
@@ -223,10 +224,19 @@ export const boxScoreToLiveSim = async ({
 		try {
 			// (As they were at tip-off, where the game kept them: the same men
 			// on every device and every time - see courtRatings.ts.)
+			// (A league-mate's live game being followed: its broadcast brings
+			// them - see startLiveBroadcast.)
+			const sent: FrozenRatings | undefined = initialBoxScore.frozenRatings;
+			delete initialBoxScore.frozenRatings;
 			const frozen =
 				__SPORT === "basketball" && typeof initialBoxScore.gid === "number"
-					? await frozenRatingsOf(initialBoxScore.gid)
+					? (sent ?? (await frozenRatingsOf(initialBoxScore.gid)))
 					: undefined;
+			// (How the device that simmed it stages a game: every device the
+			// same way - see CourtSwitches.)
+			if (frozen?.switches) {
+				initialBoxScore.courtSwitches = frozen.switches;
+			}
 			const rated = frozen
 				? thawRatings(frozen)
 				: await courtRatingsFor(

@@ -122,6 +122,9 @@ export type Settings = {
 	nbPlanner: number;
 	formGrid: [number, number, number];
 	formKernBins: number;
+	// (Nets fitted with each man's ratings beside him: which, in order, and
+	// the league's mean and spread of each - see ../rated/inputs.ts.)
+	rt?: { keys: string[]; mu: number[]; sd: number[] };
 	// (Ball screens: how near the man screened one starts, ft; how long one
 	// is held, tenths - each a tenth of the real ones, shortest to longest.)
 	screenAt: number;
@@ -202,26 +205,54 @@ export const parseNets = (
 		new TextDecoder().decode(new Uint8Array(buf, 4, n)),
 	) as {
 		settings: Settings;
-		arrays: Record<string, { shape: number[]; offset: number }>;
+		arrays: Record<string, { shape: number[]; offset: number; at?: number }>;
 	};
 	const base = 4 + n;
+	// (A layer's rows for the men's ratings come apart from it, as
+	// `<layer>.wr`, with the row they go in at: a page on an older version,
+	// which knows nothing of them, still finds every layer as it was fitted
+	// without them and plays as it did.)
+	const extra = (name: string) =>
+		name.endsWith(".w") ? man.arrays[`${name}r`] : undefined;
 	const sizeOf = (name: string) => {
 		const m = man.arrays[name];
 		if (!m) {
 			throw new Error(`engine.bin: no ${name}`);
 		}
-		return m.shape.reduce((x, y) => x * y, 1);
+		const x = extra(name);
+		return (
+			m.shape.reduce((a, b) => a * b, 1) +
+			(x ? x.shape.reduce((a, b) => a * b, 1) : 0)
+		);
+	};
+	const shapeOf = (name: string): number[] => {
+		const m = man.arrays[name]!;
+		const x = extra(name);
+		return x ? [m.shape[0]! + x.shape[0]!, ...m.shape.slice(1)] : m.shape;
 	};
 	const fill = (name: string, a: Float32Array) => {
 		const m = man.arrays[name]!;
-		for (let k = 0; k < a.length; k++) {
-			a[k] = half(dv.getUint16(base + m.offset + 2 * k, true));
+		const x = extra(name);
+		const read = (offset: number, from: number, to: number, into: number) => {
+			for (let k = from; k < to; k++) {
+				a[into + k - from] = half(dv.getUint16(base + offset + 2 * k, true));
+			}
+		};
+		if (!x) {
+			read(m.offset, 0, a.length, 0);
+			return a;
 		}
+		const cols = m.shape[1]!;
+		const at = (x.at ?? m.shape[0]!) * cols;
+		const nx = x.shape[0]! * cols;
+		read(m.offset, 0, at, 0);
+		read(x.offset, 0, nx, at);
+		read(m.offset, at, m.shape[0]! * cols, at + nx);
 		return a;
 	};
 	const arr = (name: string): { a: Float32Array; shape: number[] } => ({
 		a: fill(name, new Float32Array(sizeOf(name))),
-		shape: man.arrays[name]!.shape,
+		shape: shapeOf(name),
 	});
 	// The weights of every layer, in the kernel's memory if there is one
 	// (each 16-byte aligned), else on their own.
@@ -266,7 +297,7 @@ export const parseNets = (
 	const mat = (pre: string, name: string): Mat => {
 		const w = `${pre}.${name}.w`;
 		const b = `${pre}.${name}.b`;
-		const shape = man.arrays[w]!.shape;
+		const shape = shapeOf(w);
 		return {
 			w: layer(w),
 			b: layer(b),

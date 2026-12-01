@@ -596,3 +596,58 @@ vec2 occluded(vec3 p, vec3 n, vec3 key, int of) {
 	return vec2(sky, lamp);
 }
 `;
+// (The same at half precision - each part's ends, the point and where the
+// light comes from as near as they are, the rest worked out in half the
+// bits: for a test of the card, see gpu/bench.ts. Where the light runs
+// along a part, as near as the rest: a half's bits too few to tell
+// which point of it is nearest the light's way.)
+export const OCCLUDED_HALF_GLSL = `
+vec2 occludedHalf(vec3 p, vec3 n, vec3 key, int of) {
+	mediump float sky = 1.0;
+	mediump float lamp = 1.0;
+	mediump vec3 nh = n;
+	mediump vec3 kh = key;
+	for (int k = 0; k < ${CAPSULES}; k++) {
+		if (((of >> k) & 1) == 1) {
+			continue;
+		}
+		vec4 a = cap(k, 0);
+		vec4 b = cap(k, 1);
+		vec3 baF = b.xyz - a.xyz;
+		vec3 paF = p - a.xyz;
+		mediump vec3 ba = baF;
+		mediump vec3 pa = paF;
+		mediump float ra = a.w;
+		mediump float rb = b.w;
+		mediump float c2 = max(dot(ba, ba), 1e-4);
+		mediump float e = dot(pa, ba);
+		mediump float h = clamp(e / c2, 0.0, 1.0);
+		mediump vec3 d = ba * h - pa;
+		mediump float l = max(length(d), 1e-3);
+		mediump float x = min(1.0, mix(ra, rb, h) / l);
+		mediump float facing = clamp(
+			(dot(nh, d) / l + ${f(OCCLUDE.hN)} * x) / (1.0 + ${f(OCCLUDE.hN)} * x), 0.0, 1.0);
+		sky *= 1.0 - min(1.0, ${f(OCCLUDE.gN)} * x * x * facing);
+		float c2F = max(dot(baF, baF), 1e-6);
+		float bk = dot(baF, key);
+		float d0 = dot(paF, key);
+		float den = c2F - bk * bk;
+		float sF = den > 1e-6 ? clamp((dot(paF, baF) - bk * d0) / den, 0.0, 1.0) : float(h);
+		if (sF * bk - d0 < 0.0) {
+			sF = h;
+		}
+		mediump float s = sF;
+		d = ba * s - pa;
+		l = max(length(d), 1e-3);
+		x = min(1.0, mix(ra, rb, s) * ${f(OCCLUDE.wK)} / l);
+		mediump float ca = sqrt(1.0 - x * x);
+		mediump float u = clamp(
+			(ca * ${f(Math.cos(OCCLUDE.spread))} + x * ${f(Math.sin(OCCLUDE.spread))} - dot(kh, d) / l)
+				/ (2.0 * x * ${f(Math.sin(OCCLUDE.spread))} + 1e-3),
+			0.0, 1.0);
+		mediump float full = min(1.0, (1.0 - ca) * ${f(1 / (1 - Math.cos(OCCLUDE.spread)))});
+		lamp *= 1.0 - min(1.0, ${f(OCCLUDE.gK)} * full * (1.0 - u * u * (3.0 - 2.0 * u)));
+	}
+	return vec2(sky, lamp);
+}
+`;
