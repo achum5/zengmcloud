@@ -80,6 +80,7 @@ describe("cleanPlayerGear", () => {
 			ankle: null,
 			mask: true,
 			goggles: false,
+			shorts: "short",
 		} as const;
 		assert.deepEqual(cleanPlayerGear(gear), gear);
 		assert.isUndefined(
@@ -90,6 +91,7 @@ describe("cleanPlayerGear", () => {
 				cut: "boot",
 				tape: { hands: "all" },
 				mask: "clear",
+				shorts: "below",
 			}),
 		);
 	});

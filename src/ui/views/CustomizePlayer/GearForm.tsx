@@ -8,10 +8,12 @@ import {
 	type GearRole,
 	type GearSide,
 	type PlayerGear,
+	type ShortsLength,
 	type TeamGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
-import { gearWorn, type GearPiece } from "../LiveGame/court3d/gearEra.ts";
+import { gearWorn } from "../LiveGame/court3d/gearEra.ts";
+import { shortsWorn } from "../LiveGame/court3d/shortsEra.ts";
 import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
@@ -150,10 +152,17 @@ export const Row = ({
 
 // A piece picked that nobody wore that season: it is shown as picked, and
 // said to be out of its time.
-const NotWorn = ({ piece, season }: { piece: GearPiece; season: number }) =>
-	gearWorn(piece, season) ? null : (
+const NotWorn = ({ worn, season }: { worn: boolean; season: number }) =>
+	worn ? null : (
 		<span className="text-body-secondary small">Not worn in {season}</span>
 	);
+
+const SHORTS_NAMES: Record<ShortsLength, string> = {
+	short: "Short",
+	mid: "Mid-thigh",
+	above: "Above the knee",
+	knee: "To the knee",
+};
 
 // "auto" (his own), "none", or the sides he wears it on.
 const sideSelect = <T extends string>({
@@ -339,7 +348,7 @@ export const GearForm = ({
 						}}
 					/>
 				) : null}
-				{v ? <NotWorn piece={key} season={season} /> : null}
+				{v ? <NotWorn worn={gearWorn(key, season)} season={season} /> : null}
 			</Row>
 		);
 	};
@@ -549,7 +558,7 @@ export const GearForm = ({
 									set("sleeve", { ...rest, ...(c ? { color: c } : {}) });
 								}}
 							/>
-							<NotWorn piece="sleeve" season={season} />
+							<NotWorn worn={gearWorn("sleeve", season)} season={season} />
 						</>
 					) : null}
 				</Row>
@@ -561,6 +570,28 @@ export const GearForm = ({
 					"Wristband",
 					ARMS,
 				)}
+				<Row id="customize-player-gear-shorts" label="Shorts">
+					<select
+						id="customize-player-gear-shorts"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={picks.shorts ?? "auto"}
+						onChange={(event) => {
+							const to = event.target.value;
+							set("shorts", to === "auto" ? "auto" : (to as ShortsLength));
+						}}
+					>
+						<option value="auto">Auto</option>
+						{Object.entries(SHORTS_NAMES).map(([length, text]) => (
+							<option key={length} value={length}>
+								{text}
+							</option>
+						))}
+					</select>
+					{picks.shorts ? (
+						<NotWorn worn={shortsWorn(picks.shorts, season)} season={season} />
+					) : null}
+				</Row>
 				{sided(
 					"tights",
 					"legs",
