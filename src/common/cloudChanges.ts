@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 867,
+		date: "2026-12-01",
+		text: "3D game: players' shoes are now real 3D models, with crossed laces, eyelets, a padded collar, a cupsole with tread and a plain stripe down each side. Low-tops, mids and high-tops each have their own shape, and the old canvas high-tops have a thin flat sole, a rubber toe cap and the stripe around the sole. Real shoe pictures fit whichever cut he wears. Referees' and coaches' trousers rest on the new shoes.",
+	},
+	{
 		n: 866,
 		date: "2026-12-01",
 		text: "3D games: the stands are lit properly. The steps, aisles and trim between the fans used to come out nearly black; now they catch the arena's light like real seating, at the same overall brightness.",
