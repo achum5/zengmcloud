@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 865,
+		n: 866,
 		date: "2026-12-01",
 		text: "3D games: the stands are lit properly. The steps, aisles and trim between the fans used to come out nearly black; now they catch the arena's light like real seating, at the same overall brightness.",
+	},
+	{
+		n: 865,
+		date: "2026-12-01",
+		text: "3D game: the ball now looks like the one each era played with: a red brown in the fifties with seams of the leather itself, a dull tan brown with black channels through the seventies, a lighter tan in the eighties to 2021, and today's deeper orange. The made-up print's logo is now a round seal. Real-player leagues can also show the real game ball of each season from the Team Info file.",
 	},
 	{
 		n: 864,

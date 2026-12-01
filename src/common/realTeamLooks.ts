@@ -138,8 +138,8 @@ export const realTrophySchema = z
 	});
 
 // A Real Team Info file's teams, and its national networks, trophy, shoes
-// (see common/realShoes.ts) and players' gear (common/realGear.ts) apart
-// (each undefined: none listed).
+// (see common/realShoes.ts), players' gear (common/realGear.ts) and game
+// balls (common/realBall.ts) apart (each undefined: none listed).
 export const splitRealTeamInfo = (
 	raw: unknown,
 ): {
@@ -148,6 +148,7 @@ export const splitRealTeamInfo = (
 	trophy: unknown;
 	shoes: unknown;
 	gear: unknown;
+	ball: unknown;
 } => {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
 		return {
@@ -156,13 +157,14 @@ export const splitRealTeamInfo = (
 			trophy: undefined,
 			shoes: undefined,
 			gear: undefined,
+			ball: undefined,
 		};
 	}
-	const { national, trophy, shoes, gear, ...teams } = raw as Record<
+	const { national, trophy, shoes, gear, ball, ...teams } = raw as Record<
 		string,
 		unknown
 	>;
-	return { teams, national, trophy, shoes, gear };
+	return { teams, national, trophy, shoes, gear, ball };
 };
 
 export type RealTeamLooks = {

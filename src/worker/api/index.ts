@@ -282,6 +282,7 @@ import {
 } from "../../common/realTeamLooks.ts";
 import { realGearFor, realGearSchema } from "../../common/realGear.ts";
 import { realShoeFor, realShoesSchema } from "../../common/realShoes.ts";
+import { realBallsSchema } from "../../common/realBall.ts";
 import {
 	placeBet as sportsbookPlaceBetCore,
 	placeBetSlip as sportsbookPlaceBetSlipCore,
@@ -6538,6 +6539,7 @@ const updateOptions = async (
 	let realTrophy;
 	let realShoes;
 	let realGear;
+	let realBall;
 	if (options.realPlayerPhotos !== "") {
 		let parsedJson;
 		try {
@@ -6567,8 +6569,17 @@ const updateOptions = async (
 
 		// (Its national networks, trophy and shoes, if it lists them, kept
 		// apart.)
-		const { teams, national, trophy, shoes, gear } =
+		const { teams, national, trophy, shoes, gear, ball } =
 			splitRealTeamInfo(parsedJson);
+		if (ball !== undefined) {
+			const parsed = realBallsSchema.safeParse(ball);
+			if (!parsed.success) {
+				throw new Error(
+					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+				);
+			}
+			realBall = parsed.data;
+		}
 		if (gear !== undefined) {
 			const parsed = realGearSchema.safeParse(gear);
 			if (!parsed.success) {
@@ -6663,6 +6674,7 @@ const updateOptions = async (
 	await attributesStore.put(realTrophy, "realTrophy");
 	await attributesStore.put(realShoes, "realShoes");
 	await attributesStore.put(realGear, "realGear");
+	await attributesStore.put(realBall, "realBall");
 	await toUI("updateLocal", [
 		{
 			units: options.units,
