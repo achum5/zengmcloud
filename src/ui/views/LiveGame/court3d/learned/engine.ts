@@ -29,6 +29,8 @@ const COMMIT = 2;
 // men inside each other).
 const BODY_GAP = 1.75;
 const BODY_SIG = 0.3;
+// (A pass is caught at least this far inside the lines, ft.)
+const CATCH_IN = 1;
 // (How tightly a screen he is to set is kept to, ft.)
 const SCREEN_SIG = 0.5;
 // (Another man's way on, past what he has decided: as he was going, this
@@ -858,36 +860,57 @@ export const playLearned = (
 		const w = plannerWhere(N, m[k]!, dts);
 		const j = mates[k]!;
 		const dtf = Math.max(2, Math.round(dts * 10));
+		// (Caught on the floor: no NBA man takes a pass out of bounds.)
 		const draw = (): [number, number] => {
 			const c = pickFrom(w.lw, rng);
-			return [
+			const x =
 				xy[2 * j]! +
-					(w.mu[2 * c]! + Math.exp(w.ls[2 * c]!) * rng.normal()) * 10,
+				(w.mu[2 * c]! + Math.exp(w.ls[2 * c]!) * rng.normal()) * 10;
+			const y =
 				xy[2 * j + 1]! +
-					(w.mu[2 * c + 1]! + Math.exp(w.ls[2 * c + 1]!) * rng.normal()) * 10,
+				(w.mu[2 * c + 1]! + Math.exp(w.ls[2 * c + 1]!) * rng.normal()) * 10;
+			return [
+				Math.max(CATCH_IN, x),
+				Math.min(50 - CATCH_IN, Math.max(CATCH_IN, y)),
 			];
 		};
 		let [lx, ly] = draw();
 		// (The shooter's catch, his jumper to follow: from where he can
 		// still be set at his spot in the time left after it - a few drawn,
 		// one kept as likely as each is, so.)
+		// (And for any pass to him before a jumper, none caught further in
+		// toward the rim than NBA shooters took theirs, that long before the
+		// shot (cfg.catchQ) - not caught on the arc's inside, for a three, to
+		// back out from.)
 		const draws = cfg.catchDraws ?? 0;
-		if (
+		const setFor =
 			j === shooter &&
 			jumper &&
-			cfg.brakeA &&
-			draws > 1 &&
-			rem - dtf <= (cfg.catchShoot ?? -1)
-		) {
+			!!cfg.brakeA &&
+			rem - dtf <= (cfg.catchShoot ?? -1);
+		const CQ = j === shooter ? cfg.catchQ?.[kind] : undefined;
+		const floored = CQ !== undefined && CQ.length > 0;
+		if (draws > 1 && (setFor || floored)) {
 			const tau = Math.max(0, rem - dtf) / 10;
-			const reach = (cfg.brakeA * tau * tau) / 4;
+			const reach = setFor ? (cfg.brakeA! * tau * tau) / 4 : Infinity;
+			const floor = floored
+				? CQ[Math.min(CQ.length - 1, Math.max(0, Math.round(tau * 10) - 1))]!
+				: -Infinity;
+			const rSpot = Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y);
+			const cw = cfg.catchW ?? 1;
 			const cand: [number, number][] = [[lx, ly]];
 			for (let q = 1; q < draws; q++) {
 				cand.push(draw());
 			}
 			const lw = Float64Array.from(cand, ([x, y]) => {
 				const miss = Math.max(0, Math.hypot(x - spot[0], y - spot[1]) - reach);
-				return -(miss * miss) / (2 * cfg.gsig * cfg.gsig);
+				const inside = Math.max(
+					0,
+					floor - (Math.hypot(x - RIM_X, y - RIM_Y) - rSpot),
+				);
+				return (
+					-(miss * miss + cw * inside * inside) / (2 * cfg.gsig * cfg.gsig)
+				);
 			});
 			[lx, ly] = cand[pickFrom(lw, rng)]!;
 		}

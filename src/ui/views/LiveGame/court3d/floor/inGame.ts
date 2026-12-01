@@ -1104,7 +1104,19 @@ export const spliceFloor = (
 			continue;
 		}
 		if (h < 0 && holder >= 0) {
-			// (Let go.)
+			// (Let go - off his dribble, picked up as his pass begins: the
+			// ball in his hands as they go out with it, not let go from
+			// wherever its bounce had got to. See beatOnFloor in stepper.ts:
+			// it comes up into them then.)
+			const last = segs.at(-1);
+			if (
+				style === "dribble" &&
+				last?.kind === "hold" &&
+				last.pid === holder &&
+				t - WIND > last.t0 + WIND
+			) {
+				segs.push({ kind: "hold", t0: t - WIND, pid: holder, style: "hold" });
+			}
 			flyFrom = { pid: holder, t };
 			holder = -1;
 			continue;
