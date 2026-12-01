@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 877,
+		date: "2026-12-01",
+		text: "3D games stay sharp: going to another app or locking your phone during a game no longer made the picture coarser, for that game and for days of games after.",
+	},
+	{
 		n: 876,
 		date: "2026-12-01",
 		text: "3D games: a player turning to slide sideways, or coming out of a slide, now takes that first step the way he is going by the time his foot lands, so his feet cross under him less often and his knees stay over his toes.",
