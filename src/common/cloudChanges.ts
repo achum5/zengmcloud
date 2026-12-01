@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 909,
+		date: "2026-12-01",
+		text: "Team Day pictures on the roster: after a win the team plane's card table has money on it, a speaker and takeout. On some road game days the team rides its bus to the arena, some nights it arrives in its hotel's lobby, and practice on the road is in a local college's gym. The picture now also fits on phones, with a slightly smaller team logo next to it.",
+	},
+	{
 		n: 908,
 		date: "2026-12-01",
 		text: "3D games: players' hips no longer drop and pop back up in a frame when a foot planted far out lifts, lands or leaves the floor; a defender backing off at an angle side-steps instead of backpedalling; arms no longer swap sides as a move starts off a player's last steps; and the picture no longer stalls for a moment just after a cut to a key play.",
