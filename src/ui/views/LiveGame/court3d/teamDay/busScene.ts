@@ -1,0 +1,478 @@
+import { makeCourtRng } from "../../courtRng.ts";
+import type { Cam } from "../draftStage.ts";
+import { lightness, shade, type Look } from "../figure.ts";
+import type { AnimName } from "../poses.ts";
+import { pressFitOf, pressLook } from "../pressDress.ts";
+import type { Room, RoomLook, RoomStyle } from "./room.ts";
+import {
+	across,
+	assemble,
+	byDark,
+	coachesOf,
+	hex,
+	loopBeats,
+	type Shot,
+	type Staged,
+} from "./stageKit.ts";
+
+// THE TEAM ON ITS BUS, IN THE DAY (see bus.py for the coach, TeamDayStage.tsx
+// for the page), as the road-trip film has it (the project's
+// team-day/refs/road-trip/): on its way to the building on a game day on the
+// road - the coaches in the front rows, the rest of them a man to a pair of
+// seats at the windows: on their phones, a word across the aisle, a laugh,
+// back in the seat looking out, one with his eyes shut. The cameras down the
+// aisle from the front at their faces, in on a man at his window, across the
+// aisle at two of them talking, from the back up to the front. The same team
+// on the same day is sat the same way every time it is looked at.
+
+// The coach's own measures (as bus.py's ANCHORS): its windshield, its back,
+// its side walls, its first row, how far apart the rows are.
+const FRONT = 0;
+const FIRST_ROW = 6.2;
+const PITCH = 2.8;
+// Where his hips go on a seat: so far behind the middle of its pan (toward
+// its back), and how high over the floor sat in it.
+const HIPS_ON = -0.15;
+const HIPS_UP = 1.85;
+
+// THE COACH'S OWN (see bus.py MATS): what each of it is made of, what gives
+// off light of its own - the day through its glass, the strips under the
+// racks, a reading light here and there.
+export const BUS_STYLE: RoomStyle = {
+	albedo: {
+		aisle: "#5d544b",
+		floor: "#2a2c31",
+		lowerWall: "#3b4048",
+		wall: "#c6c6c3",
+		pillar: "#17191c",
+		window: "#dbe5ec",
+		rack: "#b4b6b8",
+		rackLip: "#2a2d32",
+		led: "#ffffff",
+		ceiling: "#d9d8d4",
+		vent: "#8d9095",
+		psu: "#cdcecb",
+		readingLight: "#ffffff",
+		shell: "#a2a7ac",
+		shellDark: "#5e6369",
+		fabric: "#263866",
+		seatFrame: "#26282c",
+		buckle: "#c3262c",
+		metal: "#a6a9ad",
+		black: "#0c0d0f",
+		dash: "#1c1e21",
+		screen: "#090b0e",
+		door: "#bdbbb6",
+		step: "#3a3c40",
+		rubber: "#151618",
+		sign: "#f2f2ee",
+		signGreen: "#1f9a4b",
+		curtain: "#2f3440",
+		paper: "#ece9e1",
+		takeout: "#f1efea",
+		bag: "#1d2a3a",
+	},
+	emit: {
+		// (The day outside, bright and a little cool through the tint.)
+		window: ["#e6edf2", 1.25],
+		led: ["#3f7dff", 2.4],
+		readingLight: ["#fff4e0", 2.5],
+	},
+	fleck: ["fabric", "floor", "aisle"],
+};
+
+// A seat: where, the way it faces, the top of its pan, what is in it (see
+// bus.py SEAT_KINDS).
+const SEAT_KINDS = ["row", "bag", "takeout", "paper"] as const;
+export type BusSeat = {
+	x: number;
+	y: number;
+	z: number;
+	angle: number;
+	kind: (typeof SEAT_KINDS)[number];
+};
+export const busSeatsOf = (room: Room): BusSeat[] =>
+	room.spots.map((s) => ({ ...s, kind: SEAT_KINDS[s.kind] ?? "row" }));
+
+export type BusPlayer = {
+	pid: number;
+	age: number;
+	ovr: number;
+	hurt?: boolean;
+};
+export type BusTeam = {
+	region?: string;
+	name?: string;
+	abbrev?: string;
+	colors?: [string, string, string];
+};
+
+// A charter coach is nobody's colors: its bags are the team's.
+export const busLook = (colors: [string, string, string] | undefined) => {
+	const look: RoomLook = {
+		colors: {
+			bag: hex(shade(byDark(colors)[0]!, -0.1)),
+		},
+		cove: "#000000",
+	};
+	return look;
+};
+
+// WHAT HE WEARS ON IT: to the building in the day, as on the film - the
+// team's hoodie or its long-sleeved shooting shirt most of them, the rest
+// their own clothes (never a suit: that's for the walk in at night); hurt,
+// his own.
+const SUITED = new Set(["suitTie", "suitOpen"]);
+export const busDress = (
+	pid: number,
+	seed: string,
+	colors: [string, string, string] | undefined,
+	hurt: boolean,
+	look: Look,
+): Look => travelDress(pid, `bus|dress|${seed}`, colors, hurt, look, 0.5);
+
+// (On the road: the team's or his own, shorts as often as `shortsOf` - none
+// at night.)
+export const travelDress = (
+	pid: number,
+	seed: string,
+	colors: [string, string, string] | undefined,
+	hurt: boolean,
+	look: Look,
+	shortsOf: number,
+): Look => {
+	const rng = makeCourtRng(`${seed}|${pid}`);
+	const teamGear = !hurt && rng() < 0.7;
+	let eid = Math.floor(rng() * 100_000);
+	for (
+		let k = 0;
+		k < 8 && SUITED.has(pressFitOf(pid, eid, look.skin).kind);
+		k++
+	) {
+		eid += 1;
+	}
+	const own = pressLook(pid, eid, look);
+	if (!teamGear) {
+		return own;
+	}
+	const dark = byDark(colors)[0]!;
+	const top =
+		lightness(dark) > 0.45
+			? "#1e2026"
+			: rng() < 0.3
+				? "#5a5d63"
+				: rng() < 0.75
+					? dark
+					: hex(shade(dark, -0.3));
+	// (Shorts as often as not by day, the film's, or sweats.)
+	const shorts = rng() < shortsOf;
+	const pants = shorts ? (rng() < 0.6 ? dark : "#151518") : "#1b1c20";
+	return {
+		...own,
+		kit: {
+			...own.kit,
+			jersey: top,
+			trim: top,
+			number: top,
+			numberEdge: top,
+			shorts: pants,
+			stripe: pants,
+			sock: shorts ? "#f2f2f2" : pants,
+		},
+		gear: {
+			...own.gear!,
+			...(shorts ? {} : { tights: { legs: "RL", color: pants } }),
+			sock: shorts ? "#f2f2f2" : pants,
+		},
+		outfit: { sleeves: "long", plain: true, trousers: !shorts },
+		...(look.crest ? { crest: look.crest } : {}),
+		wordmark: look.wordmark,
+	};
+};
+
+const hipsIn = (s: BusSeat) => ({
+	x: s.x + Math.cos(s.angle) * HIPS_ON,
+	y: s.y + Math.sin(s.angle) * HIPS_ON,
+});
+
+// What a man at a window does on the way: his phone most of all, back in
+// his seat looking out, his eyes shut a while.
+const ROW_ANIMS: [AnimName, number][] = [
+	["planePhone", 0.5],
+	["planeRest", 0.32],
+	["planeSleep", 0.18],
+];
+
+type Sat = {
+	pid: number;
+	seat: BusSeat;
+	beats: ReturnType<typeof loopBeats>;
+	anim: AnimName;
+	coach?: boolean;
+	talk?: boolean;
+};
+
+export const stageBus = ({
+	seats,
+	players,
+	team,
+	seed,
+}: {
+	seats: BusSeat[];
+	players: BusPlayer[];
+	team: BusTeam;
+	seed: string;
+}): Staged => {
+	const rng = makeCourtRng(`bus|${seed}`);
+	const rowOf = (s: BusSeat) => Math.round((s.x - FIRST_ROW) / PITCH);
+	const atWindow = (s: BusSeat) => Math.abs(s.y) > 2.2;
+
+	// THE COACHES up front: the head coach in the first row by the window on
+	// the door's side (bus.py's right, its y over 0 - the game's y under:
+	// the room comes out turned round, see roomkit's export_room), his
+	// assistants across the aisle and behind him.
+	const door = (s: BusSeat) => s.y < 0;
+	const cast = coachesOf(team, 2);
+	const coachSeats = [
+		seats.find((s) => rowOf(s) === 0 && door(s) && atWindow(s)),
+		seats.find((s) => rowOf(s) === 0 && !door(s) && atWindow(s)),
+		seats.find((s) => rowOf(s) === 1 && door(s) && atWindow(s)),
+	];
+	const sat: Sat[] = [];
+	cast.forEach((m, k) => {
+		const seat = coachSeats[k];
+		if (!seat) {
+			return;
+		}
+		const steps: [AnimName, number][] =
+			k === 0
+				? [
+						["planePhone", 16_000],
+						["planeRest", 9000],
+						["planePhone", 12_000],
+					]
+				: [
+						["planeRest", 8000],
+						["planePhone", 14_000],
+						["planeRest", 6000],
+					];
+		sat.push({
+			pid: m.pid,
+			seat,
+			beats: loopBeats(hipsIn(seat), seat.angle, steps),
+			anim: "planeRest",
+			coach: true,
+		});
+	});
+
+	// THE PLAYERS: a man to a pair of seats, at the window - the rows behind
+	// the coaches' first, in no order but the day's - then the aisle seats.
+	const taken = new Set(sat.map((s) => s.seat));
+	const pairs = new Map<string, BusSeat[]>();
+	for (const s of seats) {
+		if (taken.has(s) || rowOf(s) < 1) {
+			continue;
+		}
+		const k = `${rowOf(s)}|${Math.sign(s.y)}`;
+		pairs.set(k, [...(pairs.get(k) ?? []), s]);
+	}
+	const order = [...pairs.values()]
+		.filter((ss) => ss.every((s) => !taken.has(s)))
+		.map((ss) => ({ ss, r: rng() + rowOf(ss[0]!) * 0.12 }))
+		.toSorted((a, b) => a.r - b.r)
+		.map(({ ss }) =>
+			ss
+				.filter((s) => s.kind === "row")
+				.toSorted((a, b) => Math.abs(b.y) - Math.abs(a.y)),
+		)
+		.filter((ss) => ss.length > 0);
+	const free = [
+		...order.map((ss) => ss[0]!),
+		...order.flatMap((ss) => ss.slice(1)),
+	];
+	const placed = players.flatMap((p, k) => {
+		const seat = free[k];
+		if (!seat) {
+			return [];
+		}
+		let roll = rng();
+		let anim: AnimName = "planeRest";
+		for (const [a, n] of ROW_ANIMS) {
+			roll -= n;
+			if (roll < 0) {
+				anim = a;
+				break;
+			}
+		}
+		return [{ p, seat, anim }];
+	});
+
+	// Two of them across the aisle from each other, talking: the first row
+	// with a man either side.
+	const byRow = new Map<number, typeof placed>();
+	for (const m of placed) {
+		const r = rowOf(m.seat);
+		byRow.set(r, [...(byRow.get(r) ?? []), m]);
+	}
+	const talkRow = [...byRow.entries()]
+		.filter(
+			([r, ms]) =>
+				r >= 2 && ms.some((m) => m.seat.y > 0) && ms.some((m) => m.seat.y < 0),
+		)
+		.map(([r]) => r)
+		.toSorted((a, b) => a - b)[0];
+	const talkers =
+		talkRow === undefined
+			? []
+			: [
+					byRow.get(talkRow)!.find((m) => m.seat.y > 0)!,
+					byRow.get(talkRow)!.find((m) => m.seat.y < 0)!,
+				];
+
+	for (const m of placed) {
+		const { p, seat, anim } = m;
+		const talking = talkers.indexOf(m);
+		let steps: [AnimName, number][];
+		let yaw = seat.angle;
+		if (talking >= 0) {
+			// (Turned a little to the aisle, the one talking while the other
+			// listens, then the other way round, a laugh.)
+			yaw += Math.sign(seat.y) * 0.45;
+			steps =
+				talking === 0
+					? [
+							["sitTalk", 5000],
+							["sitListen", 5000],
+							["sitLaugh", 3000],
+							["sitTalk", 4000],
+							["sitListen", 4000],
+						]
+					: [
+							["sitListen", 5000],
+							["sitTalk", 5000],
+							["sitLaugh", 3000],
+							["sitListen", 4000],
+							["sitTalk", 4000],
+						];
+		} else if (anim === "planeSleep") {
+			steps = [[anim, 1]];
+		} else if (anim === "planePhone") {
+			steps = [
+				[anim, 15_000 + rng() * 8000],
+				["planeRest", 6000],
+				[anim, 9000],
+			];
+		} else {
+			steps = [
+				[anim, 12_000],
+				["planePhone", 9000 + rng() * 5000],
+				[anim, 6000],
+			];
+		}
+		sat.push({
+			pid: p.pid,
+			seat,
+			beats: loopBeats(hipsIn(seat), yaw, steps),
+			anim: talking >= 0 ? "sitTalk" : anim,
+			talk: talking >= 0,
+		});
+	}
+
+	// THE CAMERAS, round the loop.
+	const shots: Shot[] = [];
+	const add = (ms: number, cam: (u: number) => Cam) => {
+		shots.push({ ms, cam });
+	};
+	const players0 = sat.filter((s) => !s.coach);
+	const lastRow = Math.max(0, ...players0.map((s) => rowOf(s.seat)));
+	// From up front, behind the screen, back down the aisle: their faces.
+	add(
+		13_000,
+		across(
+			{ x: FRONT + 5.2, y: 0.25, z: 5.9 },
+			{ x: FRONT + 5.7, y: -0.2, z: 5.8 },
+			{ x: FIRST_ROW + PITCH * Math.min(lastRow, 6), y: 0, z: 3.3 },
+			11.5,
+			10.5,
+		),
+	);
+	// In on a man at his window, from across his pair of seats.
+	const near =
+		players0.find(
+			(s) =>
+				!s.talk &&
+				atWindow(s.seat) &&
+				rowOf(s.seat) >= 2 &&
+				rowOf(s.seat) <= 6 &&
+				s.anim !== "planeSleep",
+		) ?? players0.find((s) => !s.talk && atWindow(s.seat));
+	if (near) {
+		const s = near.seat;
+		const side = Math.sign(s.y);
+		// (From the aisle between his row and the one ahead: over his own
+		// row's aisle seat, clear of the back of the one ahead.)
+		add(
+			11_000,
+			across(
+				{ x: s.x - 1.7, y: side * 0.05, z: 5.0 },
+				{ x: s.x - 1.5, y: side * 0.2, z: 4.9 },
+				{ x: s.x + 0.1, y: s.y, z: 3.9 },
+				4.6,
+				4.0,
+			),
+		);
+	}
+	// Across the aisle at the two talking, from the row in front.
+	if (talkers.length === 2) {
+		const x = talkers[0]!.seat.x;
+		add(
+			12_000,
+			across(
+				{ x: x - 2.2, y: 0.35, z: 5.0 },
+				{ x: x - 2.0, y: -0.35, z: 4.9 },
+				{ x: x + 0.1, y: 0, z: 3.7 },
+				8.2,
+				7.4,
+			),
+		);
+	}
+	// From the back, up the coach to the front: the backs of their seats,
+	// heads over them, the windshield bright at the end.
+	add(
+		11_000,
+		across(
+			{ x: FIRST_ROW + PITCH * 10 + 1.0, y: -0.3, z: 6.0 },
+			{ x: FIRST_ROW + PITCH * 9 + 1.6, y: 0.2, z: 5.9 },
+			{ x: FRONT + 2, y: 0, z: 3.6 },
+			12,
+			11,
+		),
+	);
+	// The coaches up front, from in front of their row across the aisle
+	// (behind the screen, back from the partition): their faces.
+	const coach0 = sat.find((s) => s.coach);
+	if (coach0) {
+		const s = coach0.seat;
+		const away = -Math.sign(s.y);
+		add(
+			10_000,
+			across(
+				{ x: FRONT + 5.3, y: away * 1.0, z: 5.3 },
+				{ x: FRONT + 5.5, y: away * 0.6, z: 5.25 },
+				{ x: s.x + 0.4, y: s.y * 0.55, z: 3.8 },
+				6.4,
+				5.8,
+			),
+		);
+	}
+	return assemble({
+		placed: sat.map((m) => ({
+			pid: m.pid,
+			beats: m.beats,
+			anim: m.anim,
+			hips: HIPS_UP,
+		})),
+		cast,
+		shots,
+	});
+};

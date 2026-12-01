@@ -105,6 +105,35 @@ describe("teamDayOf", () => {
 		expect(caption({ games })).toBe("Practice · next: at Nuggets Monday");
 	});
 
+	test("away from its own city: a road game, or practice on the road", () => {
+		const road = (games: TeamDayGame[]) => teamDayOf(base({ games })).road;
+		expect(road([game("2026-01-10", 1, 0, false, 901)])).toBe(true);
+		expect(
+			teamDayOf(base({ games: [game("2026-01-10", 1, 0, false, 902)] })).city,
+		).toBe("Denver");
+		expect(road([game("2026-01-10", 0, 1, false, 903)])).toBeUndefined();
+		// (In Denver after a game there, and in Los Angeles between two there.)
+		expect(
+			road([
+				game("2026-01-08", 1, 0, true, 904),
+				game("2026-01-12", 3, 0, false, 905),
+			]),
+		).toBe(true);
+		const between = [
+			game("2026-01-08", 2, 0, true, 906),
+			game("2026-01-11", 3, 0, false, 907),
+		];
+		expect(road(between)).toBe(true);
+		expect(teamDayOf(base({ games: between })).city).toBe("Los Angeles");
+		// (At home, before a trip.)
+		expect(
+			road([
+				game("2026-01-08", 0, 4, true, 908),
+				game("2026-01-12", 1, 0, false, 909),
+			]),
+		).toBeUndefined();
+	});
+
 	test("a road opener is flown to the day before", () => {
 		const games = [game("2026-01-11", 1, 0)];
 		expect(teamDayOf(base({ games })).kind).toBe("plane");

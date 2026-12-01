@@ -18,14 +18,28 @@ import {
 	VISITORS_STYLE,
 	type LockerPlayer,
 } from "./lockerScene.ts";
-import { PLANE_STYLE, seatsOf, stagePlane } from "./planeScene.ts";
+import {
+	cardSideOf,
+	PLANE_STYLE,
+	seatsOf,
+	stagePlane,
+	tablesHidden,
+} from "./planeScene.ts";
 import {
 	PODIUM_STYLE,
 	podiumLook,
 	REPORTER_PID,
 	stagePodium,
 } from "./podiumScene.ts";
+import { BUS_STYLE, busSeatsOf, stageBus } from "./busScene.ts";
+import { HOTEL_STYLE, hotelHall, hotelLook, stageHotel } from "./hotelScene.ts";
 import { coveLight, parseRoom, type Room, type RoomStyle } from "./room.ts";
+import {
+	hostCourt,
+	hostOf,
+	ROAD_GYM_STYLE,
+	roadGymLook,
+} from "./roadGymScene.ts";
 import { sceneOf } from "./scenes.ts";
 import { stageShootaround } from "./shootaroundScene.ts";
 import { DAY_LOOP, type Staged } from "./stageKit.ts";
@@ -155,6 +169,148 @@ describe("the team's plane", () => {
 		assert.strictEqual(new Set(a.seated).size, a.seated.length);
 		assert.strictEqual(a.seated.length, players.length);
 		assert.deepStrictEqual(stage().seated, a.seated);
+		goesRound(a);
+	});
+	test("lays the cards where the card game sits, more on it after a win", () => {
+		const bytes = new Uint8Array(room.pos.buffer);
+		const groups = new Set<number>();
+		for (let i = 0; i < room.points; i++) {
+			groups.add(bytes[i * 8 + 7]!);
+		}
+		for (let n = 11; n <= 16; n++) {
+			assert.isTrue(groups.has(n), `group ${n}`);
+		}
+		// (Each where it shows: the first of each pair on the game's left.)
+		const sideOf = (n: number) => {
+			let y = 0;
+			for (let i = 0; i < room.points; i++) {
+				if (bytes[i * 8 + 7] === n) {
+					y += room.pos[i * 4 + 1]!;
+				}
+			}
+			return Math.sign(y);
+		};
+		for (const n of [11, 13, 15]) {
+			assert.strictEqual(sideOf(n), -1, `group ${n}`);
+			assert.strictEqual(sideOf(n + 1), 1, `group ${n + 1}`);
+		}
+		const body = bodyOf(78, 215);
+		for (const seed of ["1|plane|7", "4|plane|3", "9|plane|12"]) {
+			const side = cardSideOf(seed);
+			const oldest = players
+				.filter((p) => !p.hurt)
+				.toSorted((a, b) => b.age - a.age)[0]!;
+			const at = stagePlane({ seats: seatsOf(room), players, team, seed })
+				.moment(0, () => body)
+				.players.find((p) => p.pid === oldest.pid)!;
+			assert.strictEqual(Math.sign(at.y), side, seed);
+		}
+		const bit = (n: number) => 1 << (n - 1);
+		for (const side of [1, -1] as const) {
+			const [cards, coaches, spread] = side > 0 ? [12, 13, 16] : [11, 14, 15];
+			for (const won of [false, true]) {
+				const hide = tablesHidden(side, won);
+				const shown = [11, 12, 13, 14, 15, 16].filter(
+					(n) => (hide & bit(n)) === 0,
+				);
+				assert.deepStrictEqual(
+					shown,
+					[cards, coaches, ...(won ? [spread] : [])].toSorted((a, b) => a - b),
+				);
+			}
+		}
+	});
+});
+
+describe("the team bus", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await roomOf("bus");
+	});
+	test("is all there", () => {
+		whole(room, BUS_STYLE);
+		const seats = busSeatsOf(room);
+		assert.strictEqual(seats.length, 42);
+		assert.strictEqual(seats.filter((s) => s.kind === "row").length, 38);
+	});
+	test("seats each man once, the coaches up front, the same way every time", () => {
+		const stage = () =>
+			stageBus({ seats: busSeatsOf(room), players, team, seed: "1|bus|7" });
+		const a = stage();
+		assert.strictEqual(new Set(a.seated).size, a.seated.length);
+		for (const p of players) {
+			assert.include(a.seated, p.pid);
+		}
+		assert.deepStrictEqual(stage().seated, a.seated);
+		// (Nobody in a seat something is left on, nobody in another's.)
+		const body = bodyOf(78, 215);
+		const at = a.moment(0, () => body).players;
+		const row = busSeatsOf(room).filter((s) => s.kind === "row");
+		const taken = at.map((p) =>
+			row.findIndex(
+				(s) => Math.abs(s.x - p.x) < 1.2 && Math.abs(s.y - p.y) < 0.6,
+			),
+		);
+		assert.notInclude(taken, -1);
+		assert.strictEqual(new Set(taken).size, taken.length);
+		goesRound(a);
+	});
+});
+
+describe("the hotel lobby", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await roomOf("hotel");
+	});
+	test("is all there", () => {
+		whole(room, HOTEL_STYLE);
+		// (Somewhere for each: the sofas, the elevators, the table, the
+		// desk, the hall, the carts, whoever hands the keys out.)
+		for (let kind = 0; kind < 7; kind++) {
+			assert.isAtLeast(
+				room.spots.filter((s) => s.kind === kind).length,
+				1,
+				`${kind}`,
+			);
+		}
+		// The elevators' hall off the lobby's side.
+		const L = hotelHall(room);
+		assert.isBelow(L.ly, L.y0);
+		assert.isBelow(L.lx0, L.lx1);
+		assert.isTrue(L.lx1 < L.x1);
+		assert.strictEqual(hotelLook(team.colors).colors?.bag, "#00538c");
+		assert.strictEqual(
+			hotelLook(["#f4f4f1", "#000000", "#c00000"]).colors?.bag,
+			"#2a2b30",
+		);
+	});
+	test("puts each man somewhere, nobody on another, the same way every time", () => {
+		const stage = () => stageHotel({ room, players, team, seed: "1|plane|9" });
+		const a = stage();
+		const body = bodyOf(78, 215);
+		const at = a.moment(0, () => body).players;
+		assert.strictEqual(at.filter((p) => p.pid >= 100).length, players.length);
+		for (const [i, p] of at.entries()) {
+			for (const q of at.slice(i + 1)) {
+				assert.isAbove(
+					Math.hypot(p.x - q.x, p.y - q.y),
+					1.2,
+					`${p.pid} ${q.pid}`,
+				);
+			}
+		}
+		assert.deepStrictEqual(
+			stage()
+				.moment(0, () => body)
+				.players.map((p) => [p.pid, p.x, p.y]),
+			at.map((p) => [p.pid, p.x, p.y]),
+		);
+		// (Inside its walls.)
+		const L = hotelHall(room);
+		for (const p of at) {
+			assert.isTrue(p.x > 0 && p.x < L.x1, `${p.pid}`);
+			assert.isTrue(p.y > L.ly && p.y < L.y1, `${p.pid}`);
+		}
 		goesRound(a);
 	});
 });
@@ -409,6 +565,61 @@ describe("which place a day is seen in", () => {
 		}
 		// (Asked for, any day.)
 		assert.strictEqual(sceneOf(then("plane", 1958), "plane"), "plane");
+	});
+	test("the bus on one road game day in three, from when there was one", () => {
+		const on = (
+			kind: TeamDay["kind"],
+			gid: number,
+			{ road = true, season = 2025 } = {},
+		) =>
+			sceneOf(
+				{
+					...day(kind, road ? 4 : 3),
+					game: { ...day(kind, road ? 4 : 3).game!, gid },
+					...(road ? { road } : {}),
+					season,
+				},
+				"on",
+			);
+		assert.strictEqual(on("lockerRoom", 5), "bus");
+		assert.strictEqual(on("shootaround", 8), "bus");
+		assert.strictEqual(on("lockerRoom", 7), "visitors");
+		assert.strictEqual(on("shootaround", 6), "shootaround");
+		// (Not at home: it drives itself in.)
+		assert.strictEqual(on("lockerRoom", 5, { road: false }), "locker");
+		assert.strictEqual(on("lockerRoom", 5, { season: 1989 }), "visitors");
+		assert.strictEqual(on("lockerRoom", 5, { season: 1975 }), "oldLocker");
+	});
+	test("the hotel on one day of flying in three", () => {
+		const fly = (gid: number, season = 2025) =>
+			sceneOf(
+				{
+					...day("plane", 4),
+					game: { ...day("plane", 4).game!, gid },
+					season,
+				},
+				"on",
+			);
+		assert.strictEqual(fly(6), "hotel");
+		assert.strictEqual(fly(7), "plane");
+		assert.strictEqual(fly(8), "plane");
+		assert.isUndefined(fly(6, 1989));
+	});
+	test("a college's gym for practice on the road", () => {
+		const away = (season = 2025) => ({
+			...day("practice"),
+			road: true,
+			city: "Denver",
+			season,
+		});
+		assert.strictEqual(sceneOf(away(), "on"), "roadGym");
+		assert.isUndefined(sceneOf(away(1989), "on"));
+		assert.strictEqual(sceneOf(day("practice"), "on"), "gym");
+		// (Camp and the rest are at home.)
+		assert.strictEqual(
+			sceneOf({ ...day("trainingCamp"), road: true }, "on"),
+			"gym",
+		);
 	});
 	test("its own gym for practice, workouts and a season over", () => {
 		for (const kind of [
@@ -895,6 +1106,100 @@ describe("the practice gym", () => {
 		// (A ball left out on the floor.)
 		assert.isBelow(m.ball.z, 0.5);
 		inside(staged);
+	});
+});
+
+describe("practice on the road, in a college's gym", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await roomOf("roadgym");
+	});
+	const men: GymPlayer[] = players.map((p, i) => ({
+		pid: p.pid,
+		pos: ["PG", "SG", "SF", "PF", "C"][i % 5]!,
+		hurt: !!p.hurt,
+	}));
+	const body = bodyOf(78, 215);
+	test("is all there", () => {
+		whole(room, ROAD_GYM_STYLE);
+		assert.strictEqual(room.spots.filter((s) => s.kind === 0).length, 14);
+		for (const kind of [1, 2, 3]) {
+			assert.strictEqual(room.spots.filter((s) => s.kind === kind).length, 1);
+		}
+		for (const kind of ["screen", "plate", "mural", "board"] as const) {
+			assert.strictEqual(room.slots.filter((s) => s.kind === kind).length, 1);
+		}
+		const floor = ROAD_GYM_STYLE.floor!;
+		for (const name of [
+			floor.material,
+			floor.pad,
+			floor.wall,
+			floor.window,
+			floor.lamp,
+			floor.roof,
+		]) {
+			assert.include(room.materials, name);
+		}
+		const hall = floor.hall(room.anchors);
+		assert.isBelow(hall.box[0], 0);
+		assert.isAbove(hall.box[1], 94);
+		assert.isBelow(hall.box[2], 0);
+		assert.isAbove(hall.box[3], 50);
+		// (No windows: their band over the roof.)
+		assert.isAbove(hall.windows[0], room.anchors[4]!);
+	});
+	test("has them at practice as at home, the camera in the hall all the way round", () => {
+		const staged = stageGym({
+			room,
+			players: men,
+			team,
+			day: "practice",
+			seed: "1|practice|7",
+		});
+		assert.strictEqual(staged.seated.length, 15);
+		const [x0, x1, y0, y1] = ROAD_GYM_STYLE.floor!.hall(room.anchors).box;
+		const top = ROAD_GYM_STYLE.floor!.hall(room.anchors).lamps.z;
+		for (let t = 0; t < DAY_LOOP; t += 500) {
+			const m = staged.moment(t, () => body);
+			for (const p of m.players) {
+				for (const v of [p.x, p.y, p.z, p.yaw, p.phase]) {
+					assert.isTrue(Number.isFinite(v), `${p.pid} at ${t}`);
+				}
+			}
+			for (const narrow of [false, true]) {
+				const at = staged.aim(t, narrow, m).rig.at!;
+				assert.isTrue(at.x > x0 + 1 && at.x < x1 - 1, `x at ${t}`);
+				assert.isTrue(at.y > y0 + 1 && at.y < y1 - 1, `y at ${t}`);
+				assert.isTrue(at.z > 1 && at.z < top - 2, `z at ${t}`);
+			}
+		}
+	});
+	test("is the same school in a city every time, its court without names", () => {
+		assert.deepStrictEqual(hostOf("Denver"), hostOf("Denver"));
+		assert.strictEqual(hostOf("Denver").name, "DENVER");
+		const colors = new Set(
+			["Denver", "Utah", "Boston", "Miami", "Chicago", "Seattle", "Dallas"].map(
+				(c) => hostOf(c).dark,
+			),
+		);
+		assert.isAbove(colors.size, 2);
+		// (Never in the visitors' own colors.)
+		const theirs = [hostOf("Denver").dark, hostOf("Denver").bright, "#ffffff"];
+		const other = hostOf("Denver", theirs as [string, string, string]);
+		assert.notStrictEqual(other.dark, hostOf("Denver").dark);
+		assert.notStrictEqual(other.bright, hostOf("Denver").bright);
+		const court = hostCourt(hostOf("Denver"));
+		assert.isTrue(court.hideRailText);
+		assert.isString(court.logoURL);
+		assert.isUndefined(court.centerText);
+		const look = roadGymLook({
+			room,
+			host: hostOf("Denver"),
+			colors: team.colors,
+			seed: "1|practice|7",
+		});
+		assert.strictEqual(look.colors.lower, hostOf("Denver").dark);
+		assert.strictEqual(look.colors.band, hostOf("Denver").bright);
 	});
 });
 

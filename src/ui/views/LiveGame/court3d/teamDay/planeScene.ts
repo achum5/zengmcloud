@@ -80,6 +80,23 @@ export const PLANE_STYLE: RoomStyle = {
 		strap: "#b3262b",
 		pathLight: "#ffffff",
 		screen: "#0a0d12",
+		cash: "#a3ad93",
+		cashBand: "#e6dfc4",
+		speaker: "#1d3a4b",
+		speakerEnd: "#121416",
+		takeout: "#151618",
+		rice: "#e6dbbf",
+		greens: "#6d973c",
+		meat: "#7a4a2a",
+		deli: "#dfe5e6",
+		bottle: "#c9dde8",
+		bottleCap: "#2b6fcf",
+		sports: "#ef7a1d",
+		sportsCap: "#f2f2ef",
+		tablet: "#0d0f12",
+		tabletCase: "#2b2e33",
+		cup: "#f1efe9",
+		cupLid: "#ffffff",
 	},
 	emit: {
 		downlight: ["#ffd9a8", 3.5],
@@ -140,6 +157,8 @@ type Sat = {
 export const planeLook = (
 	colors: [string, string, string] | undefined,
 	logo: HTMLCanvasElement | undefined,
+	// What is left off the club tables (see tablesHidden).
+	hide = 0,
 ): RoomLook => {
 	const seat = leatherOf(colors);
 	const stitch = byDark(colors).at(-1)!;
@@ -153,12 +172,43 @@ export const planeLook = (
 			pillow: "#f0efeb",
 		},
 		cove: glowOf(colors),
+		hide,
 	};
 	const square = logoSquare(logo);
 	if (square) {
 		look.logo = square;
 	}
 	return look;
+};
+
+// THE CARD GAME'S TABLE: the right side's (+y) or the left's - the first
+// draw of the seating's own (see stagePlane), so the room's look puts the
+// cards where the men playing them sit.
+export const cardSideOf = (seed: string): 1 | -1 =>
+	makeCourtRng(`plane|${seed}`)() < 0.5 ? -1 : 1;
+
+// WHAT IS ON THE CLUB TABLES (see plane.py's groups): the cards at the card
+// game's, the coaches' tablets and coffee at the other - and after a win, as
+// on the road-trip film, money in the game, a speaker going, the takeout
+// brought on. The rest left off. (Each a pair, the first on plane.py's
+// right - its y over 0 - which is the game's left: the room comes out with
+// its y turned round, as roomkit's export_room has it.)
+const CARDS = 11;
+const COACHES = 13;
+const AFTER_A_WIN = 15;
+export const tablesHidden = (cardSide: 1 | -1, won: boolean) => {
+	const card = cardSide > 0 ? 1 : 0;
+	const shown = [CARDS + card, COACHES + 1 - card];
+	if (won) {
+		shown.push(AFTER_A_WIN + card);
+	}
+	let hide = 0;
+	for (let n = CARDS; n <= AFTER_A_WIN + 1; n++) {
+		if (!shown.includes(n)) {
+			hide |= 1 << (n - 1);
+		}
+	}
+	return hide;
 };
 
 // WHAT HE WEARS ON IT: the team's own travel sweats (its logo on the chest
@@ -250,7 +300,8 @@ export const stagePlane = ({
 }): Staged => {
 	const rng = makeCourtRng(`plane|${seed}`);
 	const club = seats.filter((s) => s.kind === "club");
-	// The card game's table, and the coaches' (on its other side).
+	// The card game's table, and the coaches' (on its other side): the first
+	// draw (see cardSideOf).
 	const cardSide = rng() < 0.5 ? -1 : 1;
 	const cardSeats = club.filter((s) => Math.sign(s.y) === cardSide);
 	const coachSeats = club
