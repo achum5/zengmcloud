@@ -317,7 +317,11 @@ import {
 	getRemoteTriviaScores,
 	publishTriviaScores,
 } from "../core/sync/triviaScores.ts";
-import type { SportsbookMarket } from "../../common/types.ts";
+import type {
+	CourtSwitches,
+	SportsbookMarket,
+} from "../../common/types.ts";
+import { setCourtSwitches } from "../util/courtRatings.ts";
 import type { NoteInfo } from "../../ui/views/Player/Note.tsx";
 import { beforeLeague, beforeNonLeague } from "../util/beforeView.ts";
 import loadData from "../core/realRosters/loadData.basketball.ts";
@@ -9020,6 +9024,12 @@ const setSyncDebugLoggingApi = async (enabled: boolean) => {
 	return { ok: true };
 };
 
+// This device's 3D switches, kept with each game it sims (see
+// util/courtRatings.ts).
+const setCourtSwitchesApi = async (switches: CourtSwitches) => {
+	setCourtSwitches(switches);
+};
+
 // Heartbeat this device's live lottery-reveal position to the room (it just
 // ran the lottery / revealed another pick). Cloud-only write.
 const lotteryRevealUpdate = async (update: {
@@ -9310,6 +9320,7 @@ const api = {
 		setSavedTrade,
 		setScheduleFromEditor,
 		setSyncDebugLogging: setSyncDebugLoggingApi,
+		setCourtSwitches: setCourtSwitchesApi,
 		setTeamFinancesPlan,
 		setUserTidLocal,
 		updateExpansionDraftSetup,

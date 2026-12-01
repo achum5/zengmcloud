@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
-import { clipOfPlay, isLine } from "../../../util/filterPlayerHighlights.ts";
+import { isLine, spanOfPlay } from "../../../util/filterPlayerHighlights.ts";
 import { helpers } from "../../../util/helpers.ts";
 import processLiveGameEventsBasketball from "../../../util/processLiveGameEvents.basketball.tsx";
 import type { ShotSpot } from "./shots.ts";
@@ -26,7 +26,8 @@ export type ClipGame = {
 	initialBoxScore: any;
 	upTo?: number;
 	// Where the game's shots were taken in 3D (see shotSpots), as its shot
-	// chart has them: a shot in the clip is taken from there too.
+	// chart has them. (A clip is the game itself, its shots where they were:
+	// see withShotSpots for one staged from its own lines.)
 	shots?: readonly ShotSpot[];
 };
 
@@ -215,8 +216,9 @@ export const ClipCourt = ({
 };
 
 // A HIGHLIGHT PLAYED RIGHT THERE, under its row: the 3D court on just that
-// play (see clipOfPlay) - from `first` to `last`, the game's events
-// consumed - staged in a moment, not the whole game.
+// play (see spanOfPlay) - from `first` to `last`, the game's events
+// consumed - as it happened in the game: the period it is in staged just as
+// the live game stages it, not the whole game.
 // (`onDone`: told each time it has played through - a headline's moves on.
 // `onFail`: the court could not play it.)
 export const HighlightClip = ({
@@ -235,14 +237,12 @@ export const HighlightClip = ({
 	// (As the game was when it was opened: a live game going on under it
 	// does not stage it again.)
 	const [opened] = useState(game);
+	// (The whole game, just this stretch of it shown - see spanOfPlay.)
 	const clip = useMemo(
-		() =>
-			clipOfPlay(
-				withShotSpots(opened.events, opened.shots),
-				first,
-				last,
-				opened.upTo,
-			),
+		() => ({
+			events: opened.events,
+			...spanOfPlay(opened.events, first, last, opened.upTo),
+		}),
 		[opened, first, last],
 	);
 	const [take, setTake] = useState(0);

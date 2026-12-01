@@ -639,10 +639,20 @@ export type LiveGamePlayByPlay = {
 	ratings?: FrozenRatings;
 };
 
-// A game's 3D ratings, as of its tip-off: each man's, in `keys` order.
+// A game's 3D ratings, as of its tip-off: each man's, in `keys` order - and
+// how the device that simmed it stages a game (see CourtSwitches).
 export type FrozenRatings = {
 	keys: string[];
 	of: Record<number, number[]>;
+	switches?: CourtSwitches;
+};
+
+// The simming device's own 3D switches (Global Settings "3D Game Sim", the
+// hidden "not stepped"): kept with the game, so every device stages it the
+// way that one did. Missing: each device its own.
+export type CourtSwitches = {
+	possession: boolean;
+	step: boolean;
 };
 
 // A GAME'S RECAP PLAYS, for the Nightly Recap (see recapReel.ts): cut as it

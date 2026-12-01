@@ -1,3 +1,4 @@
+import { frozenRatingsOf } from "../../util/courtRatings.ts";
 import {
 	hasStoodDown,
 	setStandDownHandler,
@@ -1038,7 +1039,15 @@ export const startLiveBroadcast = async (gid: number, playByPlay: any[]) => {
 		startingLiveGid = gid;
 		void sweepLiveGames();
 
-		const serialized = serializeChangeset({ boxScore, playByPlay });
+		// (With the game's men at tip-off, and how this device stages it - see
+		// courtRatings.ts: the follower stages the same game, whatever its own
+		// copy of the league says, and before its replay row syncs in.)
+		const frozenRatings =
+			__SPORT === "basketball" ? await frozenRatingsOf(gid) : undefined;
+		const serialized = serializeChangeset({
+			boxScore: frozenRatings ? { ...boxScore, frozenRatings } : boxScore,
+			playByPlay,
+		});
 		const chunkCount = await transport.publishLiveGameData(gid, serialized);
 
 		const startedAt = Date.now();

@@ -208,12 +208,9 @@ const inPlay = (type: string) =>
 // it, and the one line after it, for how it ends (never past `upTo`, what
 // the page has shown). `start` and `end` are where it begins and ends, in
 // events of the clip consumed.
-export const clipOfPlay = (
-	playByPlay: any[],
-	first: number,
-	last: number,
-	upTo = playByPlay.length,
-): { events: any[]; start: number; end: number } => {
+// Where a play's clip begins (see clipOfPlay): its own first line, and the
+// lines of its possession that led up to it.
+const leadOf = (playByPlay: any[], first: number, last: number) => {
 	let own = first;
 	while (own < last && !isLine(playByPlay[own])) {
 		own += 1;
@@ -242,7 +239,31 @@ export const clipOfPlay = (
 		}
 		lead.add(i);
 	}
-	const from = lead.size > 0 ? Math.min(...lead) : own;
+	return { own, lead, from: lead.size > 0 ? Math.min(...lead) : own };
+};
+
+// ONE PLAY, AS IT HAPPENED IN THE GAME: the same lines as clipOfPlay's, but
+// in the whole game's play-by-play - `start` and `end` in its events
+// consumed - for the 3D court to stage the game itself (the period the play
+// is in: see stageCourt) and show just that stretch of it. The same game as
+// everyone watching it saw, not one staged afresh from the play's lines.
+export const spanOfPlay = (
+	playByPlay: any[],
+	first: number,
+	last: number,
+	upTo = playByPlay.length,
+): { start: number; end: number } => {
+	const end = Math.min(last, upTo, playByPlay.length);
+	return { start: Math.min(leadOf(playByPlay, first, last).from, end), end };
+};
+
+export const clipOfPlay = (
+	playByPlay: any[],
+	first: number,
+	last: number,
+	upTo = playByPlay.length,
+): { events: any[]; start: number; end: number } => {
+	const { own, lead, from } = leadOf(playByPlay, first, last);
 	const events: any[] = [];
 	// (Where it begins: past the last line kept before it.)
 	let start = 0;

@@ -7,7 +7,8 @@ import { makeStager } from "./stager.ts";
 
 describe("3D: a staged game kept", () => {
 	const { events, players } = fakeGame("kept-a", 40);
-	const input = { events, players, gid: 7, step: false };
+	// (No learned plays' weights to fetch here: the director's own plays.)
+	const input = { events, players, gid: 7, step: false, learned: false };
 
 	test("the same game asked for again is the same staging, not another", async () => {
 		const a = stageCourt(input);
@@ -36,6 +37,8 @@ class StagingWorker {
 	onmessage?: (event: { data: unknown }) => void;
 	onerror?: unknown;
 	static asked: StageInput[] = [];
+	// (Put down by the phone on the next part after the first it is sent.)
+	static dieOnce = false;
 	constructor() {
 		setTimeout(() => this.onmessage?.({ data: { ready: true } }), 0);
 	}
@@ -45,6 +48,17 @@ class StagingWorker {
 			return;
 		}
 		StagingWorker.asked.push(input);
+		if (StagingWorker.dieOnce && (input.part?.from ?? 0) > 0) {
+			StagingWorker.dieOnce = false;
+			setTimeout(
+				() =>
+					(this.onerror as ((e: unknown) => void) | undefined)?.({
+						preventDefault() {},
+					}),
+				0,
+			);
+			return;
+		}
 		setTimeout(() => {
 			this.onmessage?.({
 				data: { id: msg.id, timeline: compileStaged(input) },
@@ -93,6 +107,31 @@ describe("3D: a game staged a period at a time", () => {
 		assert.deepEqual(seen.at(-1)!.beats, whole.beats);
 		// (Asked for again, the game as far as it is staged.)
 		assert.strictEqual(await stageCourt(input), seen.at(-1));
+	}, 60_000);
+
+	// The same game on every device (see sameMath.ts): a part a phone put the
+	// worker down on is staged again the same way - not "not stepped", which
+	// is another game.
+	test("a worker put down mid-part: that part staged again the same way", async () => {
+		StagingWorker.dieOnce = true;
+		const stepped = { ...input, gid: 31, step: true };
+		let done!: () => void;
+		const all = new Promise<void>((resolve) => {
+			done = resolve;
+		});
+		await stageCourt(stepped, {
+			more: (tl) => {
+				if (tl.upTo === undefined) {
+					done();
+				}
+			},
+		});
+		await all;
+		assert.isFalse(StagingWorker.dieOnce);
+		const asked = StagingWorker.asked.filter((a) => a.gid === 31);
+		const second = asked.filter((a) => a.part?.from === asked[1]!.part?.from);
+		assert.strictEqual(second.length, 2);
+		assert.isTrue(asked.every((a) => a.step === true));
 	}, 60_000);
 
 	test("let go: no more of it staged", async () => {
