@@ -293,6 +293,11 @@ export const PIC_CLOTH = 32;
 // behind his ears, where the sides of his head go on round the back of
 // him, it is left off: his skin there - see gpu/heads3d.ts.)
 export const PIC_BEARD = 160;
+// HIS BEARD ON THE SIDES OF HIS HEAD (see the picture's sides, under the
+// back of it): no higher than so far down the drawing by his edge, so much
+// lower so far in from it (faces.js units) - softly, over so much - and
+// none right at his edge, fading in over so much.
+const SIDE_BEARD = { top: 300, drop: 120, forward: 28, soft: 26, rim: 8 };
 // HOW STEEP THE FINE OF HIS FACE IS, over his head's own shape, in a byte
 // (see HeadDeep.bump): 128 level, so much steeper a step (faces.js units
 // out of him a unit across or down).
@@ -2445,7 +2450,19 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			} else if (ear[k]) {
 				pc = tone.skin;
 			}
-			const bs = band[k] ? 0 : (beardSoft?.[k] ?? 0);
+			// (A beard as it is on the side of a man's face: up to the top of
+			// his sideburn by his ear, its top lower further forward on his
+			// cheek - and soft where his face turns away, not cut off there.)
+			const dIn = dHead[k]!;
+			const top =
+				SIDE_BEARD.top + SIDE_BEARD.drop * smooth(dIn / SIDE_BEARD.forward);
+			const bs = band[k]
+				? 0
+				: (beardSoft?.[k] ?? 0) *
+					(head[k]
+						? smooth((Y - top) / SIDE_BEARD.soft + 0.5) *
+							smooth(dIn / SIDE_BEARD.rim)
+						: 1);
 			if (bs > 0.02) {
 				const bare = pc === undefined || pc === tone.skin;
 				const under = pc ?? tone.skin;
