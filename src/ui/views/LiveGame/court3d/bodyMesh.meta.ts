@@ -69,4 +69,5 @@ export const BODY_META = {
 		palmL: [0.0123, 0.27514, 0.5012],
 	},
 	localStep: 9.545842185616494e-6,
+	shoe: { from: 2562, count: 1480 },
 } as const;

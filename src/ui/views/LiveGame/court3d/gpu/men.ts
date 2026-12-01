@@ -20,6 +20,7 @@ import {
 	meshTrunkOf,
 	meshTurns,
 	SHOE_PART,
+	shoeShapeOf,
 } from "../meshBody.ts";
 import {
 	MESH_PAINT,
@@ -1325,7 +1326,13 @@ export const readyMan = (
 	r.raised = meshRaised(rig.posed);
 	// (In trousers, his legs as they hang: see meshBody.ts hangTrousers.)
 	r.trousers = look.outfit?.trousers === true;
-	r.local = meshLocals(hem, shortsFlareFor(hem), r.trousers);
+	// (His shoes as cut: see meshBody.ts ShoeShape.)
+	r.local = meshLocals(
+		hem,
+		shortsFlareFor(hem),
+		r.trousers,
+		shoeShapeOf(look.gear?.cut),
+	);
 	r.sheet = p.sheet?.big;
 	r.art = p.art;
 	r.print = p.print;

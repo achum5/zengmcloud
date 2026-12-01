@@ -501,4 +501,56 @@ describe("mesh bodies", () => {
 		}
 		expect(CARRIED_MADE).toBeGreaterThan(BODY_BONES.length);
 	});
+
+	// His shoes cut low or high (see meshBody.ts ShoeShape): each point of
+	// them where that cut has it, the rest of him as he is in mids - and a
+	// low-top's collar lower than a mid's, a high-top's higher.
+	test("his shoes cut low and high", () => {
+		const m = meshData()!;
+		const rest = (local: Float32Array, i: number) => {
+			const at = { f: 0, s: 0, u: 0 };
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				const R = restOf(m.bone[j]!);
+				for (const c of ["f", "s", "u"] as const) {
+					at[c] +=
+						m.weight[j]! *
+						(R.h[c] +
+							R.a[c] * local[j * 3]! +
+							R.f[c] * local[j * 3 + 1]! +
+							R.s[c] * local[j * 3 + 2]!);
+				}
+			}
+			return at;
+		};
+		expect(m.shoeCuts).toBeDefined();
+		const mid = meshLocals();
+		expect(meshLocals(undefined, undefined, false, "mid")).toBe(mid);
+		const tops: Record<string, number> = {};
+		for (const shoe of ["low", "high"] as const) {
+			const local = meshLocals(undefined, undefined, false, shoe);
+			expect(local).not.toBe(mid);
+			const cut = m.shoeCuts![shoe];
+			const count = cut.length / 3;
+			let top = -1;
+			for (let i = 0; i < m.n; i++) {
+				const k = i - m.shoeFrom;
+				const a = rest(mid, i);
+				const b = rest(local, i);
+				for (const [c, x] of (["f", "s", "u"] as const).entries()) {
+					const want = k >= 0 && k < count ? a[x] + cut[k * 3 + c]! : a[x];
+					expect(b[x]).toBeCloseTo(want, 5);
+				}
+				if (k >= 0 && k < count) {
+					top = Math.max(top, b.u);
+				}
+			}
+			tops[shoe] = top;
+		}
+		let midTop = -1;
+		for (let k = 0; k < m.shoeCuts!.low.length / 3; k++) {
+			midTop = Math.max(midTop, rest(mid, m.shoeFrom + k).u);
+		}
+		expect(tops.low).toBeLessThan(midTop);
+		expect(tops.high).toBeGreaterThan(midTop);
+	});
 });

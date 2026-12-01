@@ -342,6 +342,11 @@ data = open(OUT).read()
 arm_old = re.search(r'arm:\s*"([^"]*)"', data).group(1)
 arm_o = np.zeros(n, np.uint8)
 arm_o[: B.N] = np.frombuffer(base64.b64decode(arm_old), np.uint8)
+# (Kept as they are: his shoes' other cuts - shoes.py shoeLow, shoeHigh, by
+# his shoes' own points, which stay where they are: his uniform's come
+# after all of his.)
+KEEP = ("shoeLow", "shoeHigh")
+kept = {m.group(1): m.group(2) for m in re.finditer(r'(\w+):\s*"([^"]*)"', data) if m.group(1) in KEEP}
 b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 HEAD = (
 	"// THE PLAYERS' BODY, BAKED by tools/court3d-body/bake.py - the court's own\n"
@@ -359,6 +364,8 @@ with open(OUT, "w") as o:
 	o.write("export const BODY_DATA = {\n")
 	o.write(f'\tcounts: "{b64(counts_o)}",\n\tbone: "{b64(bone_o)}",\n\tweight: "{b64(weight_o)}",\n')
 	o.write(f'\tlocal: "{b64(local_o)}",\n\ttris: "{b64(tris_o)}",\n\tkind: "{b64(kind_o)}",\n\tarm: "{b64(arm_o)}",\n\tface: "{b64(face_o)}",\n')
+	for name, val in kept.items():
+		o.write(f'\t{name}: "{val}",\n')
 	o.write(f'\twear: "{b64(wear_o)}",\n\tpaint: "{b64(paint_o)}",\n')
 	o.write("};\n")
 print(
