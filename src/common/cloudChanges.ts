@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 891,
+		date: "2026-12-01",
+		text: "3D games: you can now move the camera. Under the gear, Camera lets you pick where it stands (Broadcast, High, Courtside, Baseline, Corner or Overhead), then move it higher or lower, further back or closer, around to any side of the floor, and zoom in or out. You can also have it follow one player up close wherever he goes. It's saved on your device and only changes your own view.",
+	},
+	{
 		n: 890,
 		date: "2026-12-01",
 		text: "3D games: head coaches in suits now show a white shirt and tie in the opening of the jacket, where there was a dark patch before. Coaches in quarter-zips and referees in V-neck shirts show the skin at the collar instead of the inside of the shirt.",
