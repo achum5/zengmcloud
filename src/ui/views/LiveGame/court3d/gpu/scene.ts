@@ -8,6 +8,7 @@ import { floorRing, floorShade } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
 import { atTable, isOfficial } from "../crew.ts";
+import { BENCH_SAT, BENCH_WATCHING } from "../benchLife.ts";
 import {
 	benchStates,
 	boardAt,
@@ -1532,6 +1533,9 @@ type Readied = {
 const SLOW_EVERY = 3;
 const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"sit",
+	// (Each bench man's own way of sitting watching, talking to the next
+	// man - see benchLife.ts.)
+	...BENCH_WATCHING,
 	// (Sat at a table on draft night, and clapping there - see
 	// draftGuests.ts.)
 	"tableSit",
@@ -1556,6 +1560,7 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 // Sat down - on the bench, in a chair at a table: not seen in the floor.
 const SAT_ANIMS: ReadonlySet<string> = new Set([
 	"sit",
+	...BENCH_SAT,
 	"chairSit",
 	"tableSit",
 	"tableClap",
