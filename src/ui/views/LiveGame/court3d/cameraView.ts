@@ -1,4 +1,11 @@
-import { type Camera, cameraAt, type Framing, type Shot } from "./camera.ts";
+import {
+	type Camera,
+	cameraAt,
+	depthOf,
+	type Framing,
+	project,
+	type Shot,
+} from "./camera.ts";
 import type { CameraSettings, CameraSpot } from "./cameraSetting.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 
@@ -347,3 +354,36 @@ export const FOLLOW_RATES = {
 	play: { pan: 5.6, across: 4.2 },
 	him: { pan: 8, across: 8 },
 } as const;
+
+// WHETHER THE NEAR SIDE OF THE BUILDING IS IN THE PICTURE (the stands
+// behind the broadcast's camera, which it never sees): any of it in front of
+// a camera stood anywhere but up in them - for the stands drawn without the
+// graphics card, which leave them out unless asked.
+const NEAR_SEEN: { y: number; z: number }[] = [
+	{ y: COURT_H + 14, z: 6 },
+	{ y: COURT_H + 40, z: 22 },
+];
+const NEAR_ALONG = [-12, 20, MID_X, COURT_W - 20, COURT_W + 12];
+export const nearInSight = (cam: Camera): boolean => {
+	if (cam.upright) {
+		return false;
+	}
+	for (const { y, z } of NEAR_SEEN) {
+		for (const x of NEAR_ALONG) {
+			const p = { x, y, z };
+			if (depthOf(cam, p) < 1) {
+				continue;
+			}
+			const q = project(cam, p);
+			if (
+				q.x > -0.1 * cam.viewW &&
+				q.x < 1.1 * cam.viewW &&
+				q.y > -0.1 * cam.viewH &&
+				q.y < 1.1 * cam.viewH
+			) {
+				return true;
+			}
+		}
+	}
+	return false;
+};
