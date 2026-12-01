@@ -52,23 +52,37 @@ export const SPOT_STANDS: Record<Exclude<CameraSpot, "broadcast">, Stand> = {
 	// with the men's chests, players filling the picture, a man stepping out
 	// of bounds right in front of it).
 	courtside: { around: 0, back: 5.5, height: 4.8, slide: 1, width: 32 },
-	// Behind the basket at the ball's end, up over the backboard and a
-	// little to the near side of it, the play coming at it.
+	// Down low behind the baseline at the ball's end, beside the basket's
+	// stanchion on the near side (clear of it, and of the photographers along
+	// the baseline), a man's height off the floor, the play coming at it - the
+	// way a broadcast's baseline camera has it.
 	baseline: {
-		around: 80,
+		around: 85,
 		back: 6,
-		height: 24,
-		slide: 0.3,
-		width: 48,
+		height: 6,
+		slide: 0,
+		width: 28,
 		ends: true,
 	},
-	// Up in the near corner at the ball's end, across the floor at it.
+	// Up in the lower stands on the near side toward the ball's end, across
+	// at the basket and the men round it (a broadcast's "slash" camera).
 	corner: {
-		around: 62,
-		back: 16,
+		around: 40,
+		back: 18,
+		height: 18,
+		slide: 0.15,
+		width: 44,
+		ends: true,
+	},
+	// Up behind the far basket, off to the near side of it (its backboard and
+	// shot clock out of the picture), looking the length of the floor at the
+	// play - the other end's, round again when the ball comes back.
+	end: {
+		around: -75,
+		back: 20,
 		height: 26,
 		slide: 0.2,
-		width: 56,
+		width: 50,
 		ends: true,
 	},
 	// On wires over the play (down under the scoreboard over the middle of
@@ -89,6 +103,7 @@ export const SPOT_NAMES: Record<CameraSpot, string> = {
 	courtside: "Courtside",
 	baseline: "Baseline",
 	corner: "Corner",
+	end: "End",
 	overhead: "Overhead",
 };
 
@@ -138,7 +153,8 @@ const edgeOf = (a: number): number => {
 
 // WHERE IN THE BUILDING A CAMERA MAY BE: in the air, not in the seats, nor
 // among the men on the floor (one going by would be blown up over the whole
-// picture), nor up in the scoreboard over the middle of the floor.
+// picture), nor in a basket's stanchion, nor up in the scoreboard over the
+// middle of the floor.
 //
 // The stands' front is this far (feet) out from the floor's edge, and they
 // rise so much a foot further back - a fan's head this far over his seat,
@@ -160,7 +176,19 @@ const BOARD = { x0: 18, x1: 76, y0: 6, y1: 44, under: 21, rise: 2.5 };
 // The roof, near enough.
 const HIGHEST = 100;
 
-export const lowestAt = (x: number, y: number): number => {
+// The basket's stanchion behind each baseline (see stanchionModel.ts): from
+// the backboard, so far in over the floor, to its base, so far back; so
+// wide either side of the basket (with room to spare); and over its top,
+// coming down to nothing so far out to its side.
+const STANCHION_CLEAR = {
+	inside: 5,
+	back: 12.6,
+	half: 3.6,
+	over: 14.5,
+	ramp: 1,
+};
+
+const lowestOff = (x: number, y: number): number => {
 	const dx = Math.max(0, x - COURT_W, -x);
 	const dy = Math.max(0, y - COURT_H, -y);
 	const out = Math.hypot(dx, dy);
@@ -178,6 +206,22 @@ export const lowestAt = (x: number, y: number): number => {
 		COURTSIDE_LOW,
 		STANDS_FIRST + OVER_FANS + (out - STANDS_OUT) * STANDS_RISE,
 	);
+};
+export const lowestAt = (x: number, y: number): number => {
+	const low = lowestOff(x, y);
+	const behind = Math.max(x - COURT_W, -x);
+	const side = Math.abs(y - MID_Y) - STANCHION_CLEAR.half;
+	if (
+		behind > -STANCHION_CLEAR.inside &&
+		behind < STANCHION_CLEAR.back &&
+		side < STANCHION_CLEAR.ramp
+	) {
+		return Math.max(
+			low,
+			STANCHION_CLEAR.over * (1 - Math.max(0, side) / STANCHION_CLEAR.ramp),
+		);
+	}
+	return low;
 };
 export const highestAt = (x: number, y: number): number => {
 	const bx = Math.max(0, BOARD.x0 - x, x - BOARD.x1);

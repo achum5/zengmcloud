@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 897,
+		date: "2026-12-01",
+		text: "3D games: the Baseline and Corner cameras now stand where real broadcast cameras do. Baseline is down low beside the basket with the play coming right at you, and Corner is up in the lower stands toward the ball's end. There's also a new End camera, up behind the far basket looking down the floor.",
+	},
+	{
 		n: 896,
 		date: "2026-12-01",
 		text: "3D highlight clips (the play-by-play's plays, the shot chart, Game Recap, the headline play) now show the play exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. A clip can take a few seconds longer to start the first time. Also, the bench now reacts to the real score after the first quarter.",
