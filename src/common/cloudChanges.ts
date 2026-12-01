@@ -12,6 +12,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 842,
+		date: "2026-12-01",
+		text: "3D game: players' jerseys and shorts are now real cloth, made in Blender. They hang loose off the shoulders and hips and fold as the players run, jump and sit, and the shorts are as long and as baggy as each player's era wore them.",
+	},
+	{
+		n: 841,
+		date: "2026-12-01",
+		text: "Gear: pick a player's shoe cut (low, mid, high or old canvas) in Customize Player. Canvas picked on a modern player turns his shoes into plain white or black canvas ones, and the preview shows the cut.",
+	},
+	{
+		n: 840,
+		date: "2026-12-01",
+		text: "3D game: players' shoes now come in three cuts. Low-tops sit under the ankle, high-tops (and the old canvas sneakers) come up over it, and the rest are mids, as each player wore them in his era. About half the players today wear low-tops, and high-tops were the shoe of the eighties.",
+	},
+	{
+		n: 839,
+		date: "2026-12-01",
+		text: "3D game: a ball handler with a defender up on him turns side-on to him, the ball on his far side and his eyes still on his man, instead of standing chest to chest. Pushing the ball up the floor, his other arm is carried bent by his hip instead of swung far back behind him.",
+	},
+	{
 		n: 838,
 		date: "2026-12-01",
 		text: "Gear: drag the player in the preview to turn him, and tap him to stop or start his turning. A new Feet view shows his shoes up close, and the Legs view keeps both shoes in the picture when he shoots or defends. Each player's page has a Gear button that opens Customize Player at his gear.",

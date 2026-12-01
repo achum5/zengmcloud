@@ -130,6 +130,33 @@ describe("3D dribble: the hand on the ball, the other arm, his base", () => {
 		}
 	});
 
+	test("pushing it up the floor, his other arm is carried bent by his hip - not pumped far back behind him", () => {
+		for (const way of WAYS) {
+			let most = -Infinity;
+			let least = Infinity;
+			for (let phase = 0; phase < 1; phase += 0.05) {
+				const sk = at("dribble", phase, 0.3, way);
+				const tag = `${JSON.stringify(way)} phase ${phase.toFixed(2)}`;
+				const arm = sk.armL;
+				// The upper arm swung so far back (degrees from straight down),
+				// at the most - not driven back behind him all but level.
+				const upper = slope(arm.root, arm.mid);
+				most = Math.max(most, upper);
+				least = Math.min(least, upper);
+				assert.isAbove(upper, -35, `${tag}: upper arm back`);
+				// Bent about a right angle: the forearm forward of straight down
+				// - not hanging straight down off a straight arm.
+				assert.isAbove(forearm(arm), 35, `${tag}: forearm`);
+				assert.isBelow(forearm(arm), 115, `${tag}: forearm up`);
+				// The hand by his hip, never back behind it.
+				assert.isAbove(arm.end.f - sk.pelvis.f, -0.3, `${tag}: hand back`);
+			}
+			// Swinging with his stride a little, not still.
+			assert.isAbove(most - least, 12, `${JSON.stringify(way)}: swing`);
+			assert.isBelow(most - least, 50, `${JSON.stringify(way)}: swing`);
+		}
+	});
+
 	test("backing up with it he is in his dribble still - not a defender's backpedal", () => {
 		const KEYS = ["hipN", "kneeN", "hipF", "kneeF", "lean"] as const;
 		for (const way of WAYS) {

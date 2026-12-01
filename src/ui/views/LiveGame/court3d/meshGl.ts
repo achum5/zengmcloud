@@ -10,6 +10,7 @@ import {
 	meshData,
 	meshPoints,
 	restOf,
+	shoeShapeOf,
 	type Mesh,
 } from "./meshBody.ts";
 import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
@@ -935,6 +936,8 @@ export const meshDraw = (
 		toward: rig.toward,
 		hem,
 		flare: shortsFlareFor(hem),
+		// (His shoes cut as his gear has them.)
+		shoe: shoeShapeOf(look.gear?.cut),
 	});
 	// His points, as numbers; how near and far he is, and his box.
 	const n = me.nBare;

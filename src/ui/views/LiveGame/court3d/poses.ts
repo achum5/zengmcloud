@@ -1273,11 +1273,15 @@ const GAITS: Record<GaitMode, Gait> = {
 	},
 	// (Pushing it up the floor - fit to motion capture of a speed dribble at
 	// 13-14 ft/s (CMU subject 78): lower than a run, longer through the
-	// legs, leaning well into it, his shoulders turning with it; the other
-	// arm pumping hard, driven well back behind him. See dribbleArm for the
-	// ball. His hips ride higher and spring more than the capture's: NBA
-	// handlers bringing it up, measured off broadcast film, bend about 50
-	// degrees over the planted foot and leave it on a near straight leg.)
+	// legs, leaning well into it, his shoulders turning with it. See
+	// dribbleArm for the ball. His hips ride higher and spring more than the
+	// capture's: NBA handlers bringing it up, measured off broadcast film,
+	// bend about 50 degrees over the planted foot and leave it on a near
+	// straight leg. And the other arm carried bent about a right angle, the
+	// hand by his hip, swinging a little with his stride - as NBA guards
+	// pushing it carry it off broadcast film: the capture's drove it well back
+	// behind him, all but straight, 61 degrees - a sprinter's without the
+	// ball.)
 	dribble: {
 		stride: 8.2,
 		duty: 0.33,
@@ -1295,11 +1299,11 @@ const GAITS: Record<GaitMode, Gait> = {
 			[0.85, 44, 43],
 		],
 		lean: 20,
-		armFwd: 13,
-		armBack: 61,
-		elbow: 64,
-		pump: 12,
-		twist: 14,
+		armFwd: 14,
+		armBack: 28,
+		elbow: 84,
+		pump: 10,
+		twist: 10,
 		armAt: -0.18,
 		wide: 0,
 		ab: 12,

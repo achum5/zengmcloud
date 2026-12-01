@@ -92,7 +92,7 @@ export type Gear = {
 	shoeArt?: ShoeArt;
 	// Their cut: low under his ankle bone, mid at it (the one the body is
 	// built with, if not said), high over it, canvas an old high-top with a
-	// rubber toe cap. (See gearEra.ts for these four; not yet drawn.)
+	// rubber toe cap, drawn as a high one. (See gearEra.ts for these four.)
 	cut?: ShoeCut;
 	sock: string;
 	// How high his socks come: their top above the floor, of his height
@@ -2158,6 +2158,22 @@ const pickedGear = (
 		gear.tee = hex(picks.tee);
 	}
 	if (picks.cut) {
+		// Canvas picked over leather (his own shoes, not his team's): white
+		// or black canvas on a canvas sole, as his own canvas ones would be;
+		// leather picked over canvas: on a white sole.
+		if (
+			!shoe &&
+			!kit.teamShoes &&
+			(picks.cut === "canvas") !== (auto.cut === "canvas")
+		) {
+			if (picks.cut === "canvas") {
+				gear.shoe = gear.shoe === INK_DARK ? INK_DARK : SHOE_WHITE;
+				gear.sole = SOLE_CANVAS;
+				delete gear.shoeArt;
+			} else {
+				gear.sole = WHITE;
+			}
+		}
 		if (picks.cut === "mid") {
 			delete gear.cut;
 		} else {

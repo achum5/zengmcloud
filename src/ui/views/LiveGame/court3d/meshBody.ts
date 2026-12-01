@@ -1,5 +1,6 @@
 import { BODY_META } from "./bodyMesh.meta.ts";
 import type { Look } from "./figure.ts";
+import type { ShoeCut } from "./gearEra.ts";
 import type { Body, Limb, Skeleton, V3 } from "./poses.ts";
 import { HEM_TODAY } from "./shortsEra.ts";
 
@@ -58,6 +59,11 @@ export type Mesh = {
 	// in, whatever he does (0 - 255: two to a point - out of his uniform, in
 	// it - see tools/court3d-body/shade.py, meshOcclude.ts).
 	shade: Uint8Array;
+	// His shoe cut lower and higher (see ShoeShape): how far each of its
+	// points is from where it is, at rest (heights, three to a point, from
+	// `shoeFrom` on) - none if the body was baked without them.
+	shoeFrom: number;
+	shoeCuts?: { low: Float32Array; high: Float32Array };
 };
 // (The mesh itself is fetched only when a man is to be drawn as one - see
 // loadMesh: most never need it.)
@@ -119,6 +125,31 @@ export const loadMesh = (): Promise<void> =>
 				shade.set(sq);
 			}
 		}
+		// (His shoes' other cuts - see tools/court3d-body/shoes.py.)
+		const cutOf = (b64: string | undefined) => {
+			if (!b64) {
+				return undefined;
+			}
+			const q = unpack(b64, (b) => new Int16Array(b));
+			const off = new Float32Array(q.length);
+			for (let i = 0; i < q.length; i++) {
+				off[i] = q[i]! * BODY_META.localStep;
+			}
+			return off;
+		};
+		const shoe: { from: number; count: number } | undefined = (
+			BODY_META as { shoe?: { from: number; count: number } }
+		).shoe;
+		const low = cutOf(worn.shoeLow);
+		const high = cutOf(worn.shoeHigh);
+		const shoeCuts =
+			shoe &&
+			low &&
+			high &&
+			low.length === shoe.count * 3 &&
+			high.length === low.length
+				? { low, high }
+				: undefined;
 		mesh = {
 			n: BODY_META.points,
 			nBare,
@@ -137,6 +168,8 @@ export const loadMesh = (): Promise<void> =>
 			face: unpack(D.face, (b) => new Int16Array(b)),
 			paint,
 			shade,
+			shoeFrom: shoe?.from ?? 0,
+			shoeCuts,
 		};
 	}));
 // WHAT HE WEARS: his uniform - his jersey and shorts, made in Blender as
@@ -146,13 +179,13 @@ export const loadMesh = (): Promise<void> =>
 // the body's own shorts, his trunk under his jersey); only in it (2).
 export const WEAR = { always: 0, bare: 1, uniform: 2 } as const;
 // (Who wears it: a man in his team's uniform - not in an outfit of any
-// other kind, nor his street clothes. Not yet, till it is looked over on
-// the court: for a look, localStorage court3dCloth "1".)
+// other kind, nor his street clothes. Everybody since 2026-12-01: for the
+// painted one again, to compare, localStorage court3dCloth "0".)
 export const CLOTH_ON = (() => {
 	try {
-		return globalThis.localStorage?.getItem("court3dCloth") === "1";
+		return globalThis.localStorage?.getItem("court3dCloth") !== "0";
 	} catch {
-		return false;
+		return true;
 	}
 })();
 export const inUniform = (look: Look) =>
@@ -810,7 +843,15 @@ export const meshLocals = (
 	flare = 1,
 	// In trousers, not shorts (see hangTrousers).
 	trousers = false,
-): Float32Array => localFor(meshOf(), hem, flare, trousers);
+	shoe: ShoeShape = "mid",
+): Float32Array => localFor(meshOf(), hem, flare, trousers, shoe);
+// HIS SHOES CUT LOW, OR HIGH: the body is baked in mids; a low-top's collar
+// down under his ankle bone, a high-top's (and a canvas one's) up over it -
+// each point of the shoe where the same shoe cut so has it (see
+// tools/court3d-body/shoes.py), held as it was.
+export type ShoeShape = "low" | "mid" | "high";
+export const shoeShapeOf = (cut: ShoeCut | undefined): ShoeShape =>
+	cut === "low" ? "low" : cut === "high" || cut === "canvas" ? "high" : "mid";
 // (Added to the piece that carries a point of his uniform's shorts: see
 // meshTrunkOf. More than he has pieces.)
 export const CARRIED_MADE = 64;
@@ -901,6 +942,7 @@ const localFor = (
 	hem: number,
 	flare: number,
 	trousers = false,
+	shoe: ShoeShape = "mid",
 ): Float32Array => {
 	if (localsOf !== m) {
 		locals.clear();
@@ -914,7 +956,8 @@ const localFor = (
 	const fl = trousers
 		? SHORTS_TIGHTEST
 		: Math.round(Math.max(SHORTS_TIGHTEST, flare * SHORTS_FIT) * 100) / 100;
-	const key = `${h} ${fl} ${garbFlare}${trousers ? " trousers" : ""}`;
+	const cut = shoe !== "mid" ? m.shoeCuts?.[shoe] : undefined;
+	const key = `${h} ${fl} ${garbFlare}${trousers ? " trousers" : ""}${cut ? ` ${shoe}` : ""}`;
 	const had = locals.get(key);
 	if (had) {
 		return had;
@@ -1130,6 +1173,21 @@ const localFor = (
 	hangJersey(m, rest, local);
 	if (trousers) {
 		hangTrousers(m, local);
+	}
+	if (cut) {
+		for (let k = 0; k < cut.length / 3; k++) {
+			const i = m.shoeFrom + k;
+			putAt(
+				m,
+				local,
+				i,
+				v3(
+					rest[i * 3]! + cut[k * 3]!,
+					rest[i * 3 + 1]! + cut[k * 3 + 1]!,
+					rest[i * 3 + 2]! + cut[k * 3 + 2]!,
+				),
+			);
+		}
 	}
 	locals.set(key, local);
 	if (paint) {
@@ -1387,6 +1445,7 @@ export const skinned = (
 	// (His uniform's points too: the card's own work - see gpu/men.ts -
 	// done here to be looked at.)
 	all = false,
+	shoe: ShoeShape = "mid",
 ) => {
 	const m = meshOf();
 	turnsOf(bones, H);
@@ -1413,7 +1472,7 @@ export const skinned = (
 		PF[o + 13] = fr.s.u;
 	}
 	const RF = REST_FLAT;
-	const LOCAL = localFor(m, hem, flare);
+	const LOCAL = localFor(m, hem, flare, false, shoe);
 	const CR = chestRestFor(m, LOCAL);
 	const chestFr = bones[CHEST]!.fr;
 	const raised = [raisedOf(bones, 0, chestFr), raisedOf(bones, 1, chestFr)];
@@ -1631,9 +1690,10 @@ export type MeshDraw = {
 	faceAt: Float32Array;
 	ink: { r: number; g: number; b: number; cloth: boolean; tone?: number };
 	// How far down his thighs his shorts come, and how loose at the hem
-	// (see localFor): today's, if unsaid.
+	// (see localFor): today's, if unsaid. His shoes' cut: mids, if unsaid.
 	hem?: number;
 	flare?: number;
+	shoe?: ShoeShape;
 };
 // The light (as sculpt.ts's), and how it falls on him.
 const LIGHT = (() => {
@@ -1681,7 +1741,10 @@ export const MESH_SS = SS;
 export const meshPoints = (
 	bones: Posed[],
 	H: number,
-	m: Pick<MeshDraw, "see" | "lens" | "rt" | "dn" | "toward" | "hem" | "flare">,
+	m: Pick<
+		MeshDraw,
+		"see" | "lens" | "rt" | "dn" | "toward" | "hem" | "flare" | "shoe"
+	>,
 ): MeshPoints => {
 	const me = meshOf();
 	const n = me.nBare;
@@ -1691,7 +1754,7 @@ export const meshPoints = (
 		nrm = new Float32Array(n * 3);
 		scr = new Float32Array(n * 3);
 	}
-	skinned(bones, H, pos, posT, m.hem, m.flare);
+	skinned(bones, H, pos, posT, m.hem, m.flare, false, m.shoe);
 	// Normals, from his faces as they are now.
 	nrm.fill(0, 0, n * 3);
 	const T = me.tris;
