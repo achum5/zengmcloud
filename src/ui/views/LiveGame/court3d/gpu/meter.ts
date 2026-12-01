@@ -190,8 +190,14 @@ export const meterTick = (
 				["other", p.other ?? 0],
 			];
 			const page = kept.reduce((a, [, ms]) => a + ms, 0);
+			// (The frame before waited for the card to time it - see
+			// GpuScene whole: its own doing.)
 			const by =
-				page > due ? kept.sort((a, b) => b[1] - a[1])[0]![0] : "not the page";
+				(m.parts[i - 1]!.timed ?? 0) > 0
+					? "timing the card"
+					: page > due
+						? kept.sort((a, b) => b[1] - a[1])[0]![0]
+						: "not the page";
 			lateBy.set(by, (lateBy.get(by) ?? 0) + 1);
 		}
 	}

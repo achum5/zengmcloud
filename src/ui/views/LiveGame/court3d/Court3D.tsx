@@ -2796,6 +2796,8 @@ const Court3D = ({
 									step: stepMs,
 									game: game - evalMs - warmMs - stepMs,
 									...card.ms,
+									// (Waited for the card, to time it: see meter.ts.)
+									timed: card.waited,
 								}
 							: { game, draw: done - drawStart },
 						{
