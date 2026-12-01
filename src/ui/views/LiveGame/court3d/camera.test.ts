@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import {
+	CAM_HOLD,
 	courtFit,
 	dodgeFor,
 	makeCamera,
@@ -285,6 +286,63 @@ describe("3D camera operator", () => {
 		}
 	});
 });
+
+// THE SAME AT ANY FRAME RATE (see followOn): a phone drawing 30 frames a
+// second, a computer 60 and a 120 Hz screen follow the same play the same
+// way: within a third of an inch of each other, where they were two inches
+// apart and more.
+test("the camera follows the play the same at any frame rate", () => {
+	const body = bodyOf();
+	const fit = courtFit(16 / 9);
+	const { tl, players } = game("a");
+	const t0 = tl.beats.find((b) => b.type === "jumpBall")?.actionStart ?? 0;
+	const aims = new Map<number, ReturnType<typeof aimFor>>();
+	// (Where the play has it look, every 120th of a second.)
+	const aimAt = (k: number) => {
+		let a = aims.get(k);
+		if (!a) {
+			a = aimFor(
+				momentAt(tl, t0 + (k * 1000) / 120, players, () => body),
+				false,
+				tl,
+				fit,
+			);
+			aims.set(k, a);
+		}
+		return a;
+	};
+	const along = (fps: number) => {
+		const op: Operator = {
+			camX: 47,
+			camW: 60,
+			camY: 25,
+			camZ: 2,
+			camVX: 0,
+			camVW: 0,
+			camVY: 0,
+			camVZ: 0,
+		};
+		const every = 120 / fps;
+		const out: number[] = [];
+		for (let k = 0; k <= 120 * 40; k += every) {
+			operate(op, aimAt(k), fit, 1 / fps, k === 0, op.camW * CAM_HOLD);
+			out[k] = op.camX;
+		}
+		return out;
+	};
+	const at120 = along(120);
+	let moved = 0;
+	for (const fps of [30, 60]) {
+		const x = along(fps);
+		let worst = 0;
+		x.forEach((v, k) => {
+			worst = Math.max(worst, Math.abs(v - at120[k]!));
+			moved = Math.max(moved, Math.abs(v - 47));
+		});
+		assert.isBelow(worst, 0.05, `${fps} fps`);
+	}
+	assert.isAbove(moved, 10);
+}, 60_000);
 
 describe("3D graphics over the picture", () => {
 	// The score bug along the foot of the picture: the man with the ball

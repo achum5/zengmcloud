@@ -37,7 +37,7 @@ import {
 	CAM_PAN,
 	courtFit,
 	dodgeFor,
-	follow,
+	followOn,
 	makeCamera,
 	MAIN_RIG,
 	operate,
@@ -1820,6 +1820,11 @@ const Court3D = ({
 		camZ: 2,
 		camVY: 0,
 		camVZ: 0,
+		// (Where it was asked to look last frame: see followOn.)
+		aimX: undefined as number | undefined,
+		aimW: undefined as number | undefined,
+		aimY: undefined as number | undefined,
+		aimZ: undefined as number | undefined,
 		snapCam: true,
 		// The camera as whoever is watching has it (see cameraView.ts), when
 		// it is not the broadcast's on the play: which it was last frame
@@ -1832,6 +1837,7 @@ const Court3D = ({
 		// the ball last and when (game ms).
 		dodge: 0,
 		dodgeV: 0,
+		dodgeAim: 0,
 		dodgeSide: 0,
 		covers: [] as Cover[],
 		coversAt: -Infinity,
@@ -2606,8 +2612,16 @@ const Court3D = ({
 				s.dodge = dodge;
 				s.dodgeV = 0;
 			} else {
-				[s.dodge, s.dodgeV] = follow(s.dodge, s.dodgeV, dodge, CAM_PAN, secs);
+				[s.dodge, s.dodgeV] = followOn(
+					s.dodge,
+					s.dodgeV,
+					s.dodgeAim,
+					dodge,
+					CAM_PAN,
+					secs,
+				);
 			}
+			s.dodgeAim = dodge;
 			const cam = own?.stand
 				? standCamera(own.stand, s, s.ownEnd, fw, fh)
 				: makeCamera(
