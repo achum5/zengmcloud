@@ -682,6 +682,9 @@ export type ArenaPaint = {
 	tableTop: HTMLCanvasElement;
 	tableFront: HTMLCanvasElement;
 	bench: [HTMLCanvasElement, HTMLCanvasElement];
+	// Each bench's team color (road, home: see paintBench), for its chairs
+	// built in Blender.
+	benchColors?: [string, string];
 	// The bowl built in Blender, drawn on the graphics card in place of the
 	// stands' pictures (see bowlGl.ts) - and the crowd in its seats, the
 	// seats' color.
@@ -2369,9 +2372,10 @@ export const dressFloor = (
 			1,
 		);
 		p.solid(false);
+		// (The benches' chairs too: built with the table.)
+		p.plane(benchPlane(0), arena.bench[0], 6, 1);
+		p.plane(benchPlane(1), arena.bench[1], 6, 1);
 	}
-	p.plane(benchPlane(0), arena.bench[0], 6, 1);
-	p.plane(benchPlane(1), arena.bench[1], 6, 1);
 };
 
 // How the scorer's table built in Blender looks tonight (see gpu/props.ts):
@@ -2388,6 +2392,7 @@ export const tableLookOf = (
 				screen: f.arena.boards.table?.[screen] ?? f.arena.tableFront,
 				rings: [STILL_RING, STILL_RING],
 				out: false,
+				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
 			}
 		: undefined;
 

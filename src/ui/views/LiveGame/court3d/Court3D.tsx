@@ -23,6 +23,7 @@ import {
 	paintRafters,
 	paintStands,
 	paintTable,
+	teamColor,
 } from "./arena.ts";
 import { scorersTableFor } from "./scorersTable.ts";
 import { GameSound } from "./sound/engine.ts";
@@ -865,6 +866,10 @@ const Court3D = ({
 			tableFront: table.front,
 			bench0: paintBench(a),
 			bench1: paintBench(h),
+			benchColors: [teamColor(a, 0, "#333a44"), teamColor(h, 0, "#333a44")] as [
+				string,
+				string,
+			],
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid, fans, adPictures]);
@@ -2391,6 +2396,7 @@ const Court3D = ({
 					tableTop: pt.tableTop,
 					tableFront: pt.tableFront,
 					bench: [pt.bench0, pt.bench1],
+					benchColors: pt.benchColors,
 					...(pt.bowl ? { bowl: pt.bowl } : {}),
 				},
 				crowd,

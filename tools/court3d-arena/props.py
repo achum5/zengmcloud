@@ -25,7 +25,7 @@
 #
 #   python runbpy.py tools/court3d-arena/props.py -- <out dir>
 #     SET=baskets (public/img/arena/props.bin) or sideline (sideline.bin:
-#       the scorer's table)
+#       the scorer's table and the benches' chairs)
 #     PREVIEW=court,side,behind: Cycles pictures of it in a team's colors
 #     EXPORT=public/img/arena/props.bin: the game's, and props-light.png
 #       beside it (LM: the lightmap's size, BAKE_SAMPLES)
@@ -83,6 +83,8 @@ MATS = [
     ("lid", "#b9b6ae", 0.35),
     ("bottle", "#d6e2ea", 0.15),
     ("cap", "#2d5fa8", 0.4),
+    ("trim", "#1d428a", 0.45),
+    ("towel", "#f2f2ef", 0.9),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 # How far out a picture or a screen is laid on what it is on (feet): a hair,
@@ -594,8 +596,100 @@ def scorers_table():
     rod((CX0, CURTAIN_Y, CURTAIN_H + 0.06), (CX1, CURTAIN_Y, CURTAIN_H + 0.06), 0.06, "steel", 0, W, n=8)
 
 
+# ---- THE BENCHES: each team's row of chairs ----
+# Off the real ones (arena-3d/real-refs: the Thunder's and the Knicks'):
+# the courtside folding chair - its padded seat, its padded back rounded at
+# the top, a patch of the team's color on its face (where the logo is),
+# black steel legs crossed under the seat, bars between them; a towel over
+# the back of some. One a seat, where the game sits each man (geometry.ts
+# seatSpot): along the far sideline from a few seats short of the table out
+# past the baseline, facing the court.
+BENCH_SEATS, SEAT_GAP, BENCH_END, BENCH_Y = 15, 2.0, 26.4, -8.6
+BENCH_LEN = BENCH_SEATS * SEAT_GAP + 0.6
+SEAT_Z = 1.45
+
+
+def bench_start(t):
+    return BENCH_END - BENCH_LEN if t == 0 else COURT_W - BENCH_END
+
+
+def prism(outline, y0, y1, mat, part, W, bevel=0.0):
+    """A flat shape (x, z round its edge, convex, counterclockwise from the
+    front) stood up from y0 to y1, its edges rounded off by bevel."""
+    tmp = bmesh.new()
+    a = [tmp.verts.new((x, y0, z)) for x, z in outline]
+    b = [tmp.verts.new((x, y1, z)) for x, z in outline]
+    n = len(outline)
+    for i in range(n):
+        j = (i + 1) % n
+        tmp.faces.new((a[i], a[j], b[j], b[i]))
+    tmp.faces.new(a[::-1])
+    tmp.faces.new(b)
+    tmp.normal_update()
+    bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
+    if bevel > 0:
+        caps = [e for e in tmp.edges if abs(e.verts[0].co.y - e.verts[1].co.y) < 1e-6]
+        bmesh.ops.bevel(tmp, geom=caps, offset=bevel, segments=2, affect="EDGES", profile=0.5)
+    return add(tmp, mat, part, W)
+
+
+def back_outline(cx, z0, z1, hw):
+    """The chair back's face: straight across its foot and up its sides,
+    rounded over its top as the real one's."""
+    zs = z0 + (z1 - z0) * 0.45
+    pts = [(cx - hw, z0), (cx + hw, z0), (cx + hw, zs)]
+    for k in range(1, 12):
+        an = math.pi * k / 12
+        pts.append((cx + hw * math.cos(an), zs + (z1 - zs) * math.sin(an)))
+    pts.append((cx - hw, zs))
+    return pts
+
+
+def chair(cx, t, towel):
+    W = game
+    P = part_of(t, STILL)
+    yb, yf = BENCH_Y + 0.3, BENCH_Y + 1.7
+    # The seat, padded, on its pan.
+    box((cx - 0.72, yb + 0.06, SEAT_Z - 0.2), (cx + 0.72, yf, SEAT_Z), "black", P, W, bevel=0.08, segs=2)
+    box((cx - 0.7, yb + 0.1, SEAT_Z - 0.27), (cx + 0.7, yf - 0.05, SEAT_Z - 0.2), "frame", P, W)
+    # The back: padded, rounded, leant back a little; the team's patch on
+    # its face (and on its back, for the cameras behind).
+    lean = 0.12
+    b0, b1 = SEAT_Z + 0.8, SEAT_Z + 1.92
+    prism(back_outline(cx, b0, b1, 0.76), yb - 0.2 - lean, yb - lean, "black", P, W, bevel=0.07)
+    for y, way in ((yb - lean + PROUD, 1), (yb - 0.2 - lean - PROUD, -1)):
+        if towel and way == 1:
+            continue
+        quad([(cx - 0.3, y, b1 - 0.3), (cx + 0.3, y, b1 - 0.3), (cx + 0.3, y, b1 - 0.62), (cx - 0.3, y, b1 - 0.62)], "trim", P, W, (0, way, 0))
+    # The legs: the uprights from the back feet up the back, the front legs
+    # crossed with the back's under the seat, the bars between them.
+    for s_ in (-1, 1):
+        x = cx + s_ * 0.7
+        rod((x, yb - 0.02, 0.0), (x, yb - lean - 0.1, b0 + (b1 - b0) * 0.5), 0.032, "frame", P, W, n=6)
+        rod((x, yf + 0.05, 0.0), (x, yb + 0.15, SEAT_Z - 0.24), 0.03, "frame", P, W, n=6)
+        rod((x, yb + 0.1, 0.0), (x, yf - 0.1, SEAT_Z - 0.24), 0.03, "frame", P, W, n=6)
+    for y, z in ((yf - 0.12, 0.42), (yb + 0.2, 0.3), (yb + 0.75, 0.75)):
+        rod((cx - 0.7, y, z), (cx + 0.7, y, z), 0.026, "frame", P, W, n=6)
+    if towel:
+        # Over the top of the back: down its face, over, down its back -
+        # white, a stripe of the team's color near its hem.
+        tf, tb = yb - lean + 0.06, yb - 0.2 - lean - 0.03
+        top = b1 + 0.04
+        plate((cx - 0.52, tf, top - 0.78), (1.04, 0, 0), (0, 0, 0.78), 0.03, "towel", P, W)
+        plate((cx - 0.52, tb, top), (1.04, 0, 0), (0, tf - tb, 0), 0.03, "towel", P, W)
+        plate((cx - 0.52, tb, top - 0.55), (1.04, 0, 0), (0, 0, 0.55), 0.03, "towel", P, W)
+        quad([(cx - 0.52, tf + 0.035 + PROUD * 0.3, top - 0.64), (cx + 0.52, tf + 0.035 + PROUD * 0.3, top - 0.64), (cx + 0.52, tf + 0.035 + PROUD * 0.3, top - 0.7), (cx - 0.52, tf + 0.035 + PROUD * 0.3, top - 0.7)], "trim", P, W, (0, 1, 0))
+
+
+def benches():
+    for t in (0, 1):
+        for i in range(BENCH_SEATS):
+            chair(bench_start(t) + 0.78 + i * SEAT_GAP, t, (i * 7 + 3) % 10 < 3)
+
+
 if SET == "sideline":
     scorers_table()
+    benches()
 else:
     basket(0)
     basket(1)
@@ -608,7 +702,7 @@ props = bpy.data.objects.new("props", me)
 scene.collection.objects.link(props)
 print("props", len(me.vertices), "verts", sum(len(p.vertices) - 2 for p in me.polygons), "tris")
 
-TEAM = {"pad": os.environ.get("PAD", "#1d428a"), "print": os.environ.get("PAD", "#1d428a")}
+TEAM = {"pad": os.environ.get("PAD", "#1d428a"), "print": os.environ.get("PAD", "#1d428a"), "trim": os.environ.get("PAD", "#1d428a")}
 for name, alb, rough in MATS:
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -743,6 +837,8 @@ CAMS = {
     # The scorer's table from out on the court, and the main camera's way.
     "table": ((47, 22, 6), (47, -7, 3), 55),
     "tableMain": ((47, 120, 62), (47, -6, 2), 22),
+    # A bench from out on the floor.
+    "bench": ((20, 4, 4.5), (10, -8, 2), 50),
 }
 
 

@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { COURT_W } from "../../courtSpots.ts";
-import { TABLE_X0, TABLE_X1, TABLE_Y } from "../arena.ts";
+import { TABLE_Y } from "../arena.ts";
 import { parseProps, PROP_MATERIALS, type Props } from "./props.ts";
 
 // A set as props.py exports it.
@@ -63,23 +63,32 @@ describe("the baskets built in Blender", () => {
 	});
 });
 
-describe("the scorer's table built in Blender", () => {
-	test("along the far sideline where the game has it, still, nothing see-through", async () => {
+describe("the scorer's table and the benches built in Blender", () => {
+	test("along the far sideline where the game has them, still, nothing see-through", async () => {
 		const p = await load("sideline");
 		assert.isAbove(p.solid, 0);
 		assert.strictEqual(p.clear, 0);
 		const screen = PROP_MATERIALS.indexOf("screen");
+		const trim = PROP_MATERIALS.indexOf("trim");
 		let face = 0;
 		for (let i = 0; i < p.points; i++) {
 			const x = p.pos[i * 4]! * p.unit;
 			const y = p.pos[i * 4 + 1]! * p.unit;
 			const z = p.pos[i * 4 + 2]! * p.unit;
-			// (Nothing of it rings with a basket.)
-			assert.strictEqual(p.mat[i * 4 + 1], 0);
-			assert.isAtLeast(x, TABLE_X0 - 0.5);
-			assert.isAtMost(x, TABLE_X1 + 0.5);
+			// (Nothing of it rings with a basket: the chairs say only whose
+			// bench they are, for its color.)
+			const g = p.mat[i * 4 + 1]!;
+			assert.include([0, x < COURT_W / 2 ? 1 : 2], g);
+			assert.strictEqual(p.mat[i * 4 + 2], 0);
+			assert.strictEqual(p.mat[i * 4 + 3], 0);
+			if (p.mat[i * 4] === trim) {
+				assert.isAbove(g, 0);
+			}
+			assert.isAtLeast(x, -6);
+			assert.isAtMost(x, COURT_W + 6);
 			assert.isAtMost(y, TABLE_Y + 0.1);
-			assert.isAtLeast(z, -0.01);
+			// (The ends of the chairs' slanted legs just into the floor.)
+			assert.isAtLeast(z, -0.03);
 			if (p.mat[i * 4] === screen) {
 				// (Its lit face just proud of the table's front.)
 				assert.closeTo(y, TABLE_Y, 0.05);

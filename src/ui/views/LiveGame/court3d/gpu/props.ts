@@ -46,6 +46,8 @@ export const PROP_MATERIALS = [
 	"lid",
 	"bottle",
 	"cap",
+	"trim",
+	"towel",
 ] as const;
 export type PropMaterial = (typeof PROP_MATERIALS)[number];
 
@@ -115,7 +117,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // otherwise).
 const FILES = {
 	baskets: { name: "props", v: 2 },
-	sideline: { name: "sideline", v: 1 },
+	sideline: { name: "sideline", v: 2 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: HTMLImageElement };
@@ -173,6 +175,8 @@ export type PropsLook = {
 	screen: HTMLCanvasElement | undefined;
 	rings: [HoopRing, HoopRing];
 	out: boolean;
+	// Each bench's team color (the road team's, the home team's).
+	teams?: [string, string];
 };
 
 // Their own colors (sRGB).
@@ -196,6 +200,8 @@ const ALBEDO: Record<PropMaterial, string> = {
 	lid: "#9a9890",
 	bottle: "#c9d6de",
 	cap: "#2d5fa8",
+	trim: "#333a44",
+	towel: "#f2f2ef",
 };
 // The lit box's picture given off this bright (as the bowl's boards are -
 // see bowlGl.ts BOARD_GLOW); the lights round the glass at the horn.
@@ -255,6 +261,7 @@ uniform sampler2D uPrint;
 uniform sampler2D uScreen;
 uniform highp sampler3D uTone;
 uniform vec3 uAlbedo[${N}];
+uniform vec3 uTeam[2];
 uniform float uBright;
 uniform float uHalf;
 uniform float uOut;
@@ -279,6 +286,8 @@ void main() {
 		c = texture(uPrint, vUv).rgb * light;
 	} else if (vMat == ${id("screen")}) {
 		c = texture(uScreen, vUv).rgb * ${SCREEN_GLOW.toFixed(2)};
+	} else if (vMat == ${id("trim")}) {
+		c = (vSide > 0 ? uTeam[1] : uTeam[0]) * light;
 	} else if (vMat == ${id("glow")}) {
 		c = vec3(${GLOW.join(", ")});
 	} else if (vMat == ${id("horn")} && uOut > 0.5) {
@@ -564,6 +573,10 @@ export const propsDraw = (
 		);
 	});
 	gl.uniform3fv(prog.u("uAlbedo"), albedo);
+	gl.uniform3fv(
+		prog.u("uTeam"),
+		(look.teams ?? [ALBEDO.trim, ALBEDO.trim]).flatMap(linear),
+	);
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_3D, p.tone!);
 	gl.uniform1i(prog.u("uTone"), 0);
