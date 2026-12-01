@@ -6,6 +6,7 @@ import {
 	type HeadDeep,
 	type HeadLayers,
 	type HeadNose,
+	MOUTH_PART,
 } from "./headGeo.ts";
 
 // EACH PLAYER'S HEAD, ready to draw: his faces.js face drawn once into a
@@ -266,12 +267,13 @@ const NO_FEATURES = {
 	accessories: NONE,
 };
 const BANDS = new Set(["headband", "headband-high"]);
-const TILES = 8;
+const TILES = 11;
 
-// HOW HIS FACE IS DRAWN FOR HIS HEAD WITH DEPTH: not in lines. His nose
-// and his eyes are left off (his head's own - see headGeo.ts noseAt,
-// paintEyes: each eye as drawn, its opening and where he looks, in a
-// picture of its own - see EYE_OPEN), and the lines on
+// HOW HIS FACE IS DRAWN FOR HIS HEAD WITH DEPTH: not in lines. His nose,
+// his eyes and his brows are left off (his head's own - see headGeo.ts
+// noseAt, paintEyes, paintBrows: each eye as drawn, its opening and where
+// he looks, in a picture of its own - see EYE_OPEN - and his brows the
+// same), and the lines on
 // his face (under his eyes, by his mouth, across his brow: creases in his
 // head instead - see HeadLayers `lines`); the line round his ears, his
 // head and his brows goes; round his hair and beard it is all but gone;
@@ -279,11 +281,6 @@ const TILES = 8;
 // copy of faces.js's own drawing of it, under an id of its own - see
 // lookOf.)
 const LOOK = "~3d";
-const strokes = (s: string, times: number) =>
-	s.replace(
-		/stroke-width(:|=")([\d.]+)/g,
-		(_, by: string, v: string) => `stroke-width${by}${Number(v) * times}`,
-	);
 const paint = (s: string, how: "stroke" | "fill", from: string, to: string) =>
 	s.replace(
 		new RegExp(String.raw`${how}(:|=")#${from}\b`, "gi"),
@@ -294,21 +291,10 @@ const unlined = (s: string) => `<g stroke-opacity="0">${s}</g>`;
 const LOOK_OF: Record<string, (s: string, id: string) => string> = {
 	ear: unlined,
 	head: unlined,
-	eyebrow: (s) => `<g stroke-opacity="0" fill-opacity=".85">${s}</g>`,
 	hair: (s) => `<g stroke-opacity=".3">${s}</g>`,
 	hairBg: (s) => `<g stroke-opacity=".3">${s}</g>`,
 	facialHair: (s) => `<g stroke-opacity=".25">${s}</g>`,
 	accessories: (s) => `<g stroke-opacity=".4">${s}</g>`,
-	// (His lips' line a soft dark red, his teeth not paper white, the
-	// inside of his mouth dark red, the shade of his lips more.)
-	mouth: (s) => {
-		let t = strokes(paint(s, "stroke", "000", "#5a2a24"), 0.6);
-		for (const w of WHITES) {
-			t = paint(t, "fill", w, "#e4dbce");
-		}
-		t = paint(t, "fill", "000", "#3b1713");
-		return `<g stroke-opacity=".8">${t.replaceAll("opacity:.05;", "opacity:.14;")}</g>`;
-	},
 	// (Blush as a flush of color, not hatched; freckles as spots.)
 	miscLine: (s, id) =>
 		id === "blush"
@@ -332,6 +318,25 @@ const lookId = (name: string, id: string, how = LOOK_OF[name], look = LOOK) => {
 // (His eye as drawn, for its opening and where he looks: no line round it,
 // its white white and its pupil black - see headGeo.ts HeadLayers `eyes`.)
 const EYE_OPEN = "~open";
+// (His brows as drawn, by themselves, in their own color.)
+const BROWS = "~brows";
+// (His mouth as drawn, by itself, each part of it its own color - see
+// headGeo.ts MOUTH_PART: his lips, his teeth, the inside of his mouth,
+// the lines of it - all of them solid.)
+const MOUTH_PARTS = "~parts";
+const mouthParts = (s: string) => {
+	let t = s.replaceAll(
+		"opacity:.05;mix-blend-mode:multiply;fill:#501414",
+		"fill:#ff0000",
+	);
+	for (const w of WHITES) {
+		t = paint(t, "fill", w, "#ffffff");
+	}
+	t = paint(t, "fill", "000", "#0000ff");
+	t = paint(t, "stroke", "000", "#00ff00");
+	// (A line drawn filled, in faces.js's default black.)
+	return t.replaceAll(/<path(?![^>]*fill)/g, '<path fill="#00ff00"');
+};
 // (An eye drawn with no white to it, its iris under a lid line: the white
 // of it, under that lid, behind its iris.)
 const EYE_WHITE_UNDER: Record<string, string> = {
@@ -354,6 +359,8 @@ const lookOf = (
 		...base,
 		nose: NONE,
 		eye: NONE,
+		eyebrow: NONE,
+		mouth: NONE,
 		eyeLine: NONE,
 		smileLine: NONE,
 	};
@@ -396,7 +403,8 @@ const layersSvg = async (
 		| "accessories"
 		| "eyeLine"
 		| "smileLine"
-		| "miscLine";
+		| "miscLine"
+		| "facialHair";
 	const only = (...asked: Kept[]) => {
 		const o: Record<string, unknown> = {
 			...base,
@@ -458,12 +466,60 @@ const layersSvg = async (
 						eye: { id: lookId("eye", face.eye.id, eyeOpen, EYE_OPEN) },
 					}),
 				),
+		(face.eyebrow?.id ?? "none") === "none"
+			? ""
+			: await inTurn(async () =>
+					faceSvg(face, {
+						...base,
+						...NO_FEATURES,
+						ear: NONE,
+						hair: NONE,
+						hairBg: NONE,
+						head: { ...(base.head as object), id: "none" },
+						eyebrow: {
+							...(base.eyebrow as object | undefined),
+							id: lookId("eyebrow", face.eyebrow.id, unlined, BROWS),
+						},
+					}),
+				),
+		(face.mouth?.id ?? "none") === "none"
+			? ""
+			: await inTurn(async () =>
+					faceSvg(face, {
+						...base,
+						...NO_FEATURES,
+						ear: NONE,
+						hair: NONE,
+						hairBg: NONE,
+						head: { ...(base.head as object), id: "none" },
+						mouth: {
+							...(base.mouth as object | undefined),
+							id: lookId("mouth", face.mouth.id, mouthParts, MOUTH_PARTS),
+						},
+					}),
+				),
+		await only("facialHair"),
 	];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${DEEP.w * TILES}" height="${DEEP.h}" viewBox="0 0 ${DEEP.w * TILES} ${DEEP.h}">${tiles
 		.map((t, i) =>
 			t.replace(/\swidth="[^"]*"/, ` x="${DEEP.w * i}" width="${DEEP.w}"`),
 		)
 		.join("")}</svg>`;
+};
+// (Which part of his mouth a pixel of its picture is - see mouthParts.)
+const partOf = (all: Uint8ClampedArray, o: number) => {
+	const r = all[o]!;
+	const g = all[o + 1]!;
+	const b = all[o + 2]!;
+	return g > 150 && r < 110 && b < 110
+		? MOUTH_PART.line
+		: b > 150 && r < 110 && g < 110
+			? MOUTH_PART.inside
+			: r > 190 && g > 190 && b > 190
+				? MOUTH_PART.teeth
+				: r > 150 && g < 110 && b < 110
+					? MOUTH_PART.lips
+					: 0;
 };
 // (And as plain pixels, each apart.)
 const layersOf = async (svg: string): Promise<HeadLayers> => {
@@ -477,7 +533,11 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 	ctx.drawImage(img, 0, 0, canvas.width, h);
 	const all = ctx.getImageData(0, 0, canvas.width, h).data;
 	const pic = new Uint8ClampedArray(w * h * 4);
-	const masks = [1, 2, 3, 4, 5, 6, 7].map(() => new Uint8Array(w * h));
+	const masks = Array.from({ length: TILES - 1 }, () => new Uint8Array(w * h));
+	// (And in his mouth's picture, which part of it each pixel is.)
+	const mouth = new Uint8Array(w * h);
+	// (And in his brows' picture, their color: the mean of it where solid.)
+	const brow = [0, 0, 0, 0];
 	// (And in his eyes' picture, where it is dark: his pupils.)
 	const pupils = new Uint8Array(w * h);
 	for (let y = 0; y < h; y++) {
@@ -488,6 +548,23 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 			const from = row + (k + 1) * w * 4 + 3;
 			for (let x = 0; x < w; x++) {
 				m[y * w + x] = all[from + x * 4]!;
+			}
+			if (k === 8) {
+				for (let x = 0; x < w; x++) {
+					const o = from + x * 4;
+					mouth[y * w + x] = all[o]! >= 128 ? partOf(all, o - 3) : 0;
+				}
+			}
+			if (k === 7) {
+				for (let x = 0; x < w; x++) {
+					const o = from + x * 4;
+					if (all[o]! >= 250) {
+						brow[0]! += all[o - 3]!;
+						brow[1]! += all[o - 2]!;
+						brow[2]! += all[o - 1]!;
+						brow[3]!++;
+					}
+				}
 			}
 			if (k === 6) {
 				for (let x = 0; x < w; x++) {
@@ -512,6 +589,16 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 		lines: masks[5]!,
 		eyes: masks[6]!,
 		pupils,
+		brows: masks[7]!,
+		mouth,
+		facialHair: masks[9]!,
+		...(brow[3]! > 0 && {
+			browColor: [0, 1, 2].map((i) => brow[i]! / brow[3]!) as [
+				number,
+				number,
+				number,
+			],
+		}),
 	};
 };
 const bytes = (hex: string | undefined, or: string) => {

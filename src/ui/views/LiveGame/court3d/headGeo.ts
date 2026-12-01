@@ -33,7 +33,17 @@ export type HeadLayers = {
 	// drawn with (see paintEyes).
 	eyes?: Uint8Array;
 	pupils?: Uint8Array;
+	// His brows as drawn, by themselves, and their color (see paintBrows).
+	brows?: Uint8Array;
+	browColor?: readonly [number, number, number];
+	// His mouth as drawn, by itself: which part of it each pixel is (see
+	// MOUTH_PART, paintMouth).
+	mouth?: Uint8Array;
+	// His beard and his mustache as drawn, by themselves.
+	facialHair?: Uint8Array;
 };
+// THE PARTS OF HIS MOUTH AS DRAWN (see HeadLayers `mouth`).
+export const MOUTH_PART = { lips: 1, teeth: 2, inside: 3, line: 4 } as const;
 export type HeadTone = {
 	// (0 - 255 each.)
 	skin: readonly [number, number, number];
@@ -281,6 +291,51 @@ const EYE = {
 	ball: 2.6,
 	span: 6,
 	lidUp: 1.6,
+};
+
+// HIS BROWS, hair in place of their drawing (see paintBrows): their edges
+// soft over so much (faces.js units); so thick at the inner end of each,
+// so much thinner at its tail; the hairs of it so far apart, so long, each
+// lying so far up from along it at its inner end, along its body and at
+// its tail (degrees), so much thicker or thinner each; it standing out of
+// his face so much, each hair so much.
+const BROW = {
+	soft: 1.2,
+	head: 0.5,
+	tail: 0.35,
+	solid: 0.95,
+	hairs: { apart: 2, long: 5, rise: [62, 18, -8] as const, vary: 0.16 },
+	up: 0.9,
+	hairUp: 0.35,
+};
+
+// HIS MOUTH, real lips in place of its drawing (see paintMouth): where
+// none are drawn, lips round the line of it as drawn, no wider than so
+// much each side of its middle (faces.js units), his upper lip so tall in
+// the middle of it (a dip in it so deep), his lower one so tall; their
+// color his skin's times so much, so much of it, less so much under a
+// mustache; their edges soft over so much; standing out of his face so
+// much, the upper, the lower. Where it is not open, the line between them
+// a crease so deep, so much darker, so wide; where it is, his teeth so
+// colored, each so wide (in two rows where it is open so tall), the inside
+// of his mouth so colored, all so far in.
+const MOUTH = {
+	wide: 30,
+	upper: 6,
+	lower: 8,
+	bow: 0.18,
+	lip: [0.9, 0.68, 0.66] as const,
+	tint: 0.5,
+	beard: 0.85,
+	soft: 1.3,
+	up: 1.2,
+	low: 1.8,
+	seam: { deep: 1.4, dark: 0.32, wide: 1.1 },
+	teeth: [226, 218, 202] as const,
+	tooth: 7,
+	rows: 10,
+	inside: [72, 28, 24] as const,
+	sunk: 2,
 };
 
 // HIS FACE IN RELIEF, over the drawing's front (faces.js units out of his
@@ -622,7 +677,14 @@ const SIDE_SMOOTH = 2;
 // side - his long hair's too, cut off at the foot of the drawing.)
 const PAD = 4;
 const MASKS = ["head", "ear", "hair", "hairBg", "band"] as const;
-const SOME = ["lines", "eyes", "pupils"] as const;
+const SOME = [
+	"lines",
+	"eyes",
+	"pupils",
+	"brows",
+	"mouth",
+	"facialHair",
+] as const;
 // The layers cut down to him (an even number of pixels each way).
 const cut = (L: HeadLayers): HeadLayers | undefined => {
 	const { w, h } = L;
@@ -665,6 +727,7 @@ const cut = (L: HeadLayers): HeadLayers | undefined => {
 		hair: new Uint8Array(cw * ch),
 		hairBg: new Uint8Array(cw * ch),
 		band: new Uint8Array(cw * ch),
+		...(L.browColor && { browColor: L.browColor }),
 	};
 	for (let y = by0; y <= by1; y++) {
 		const from = y * w + bx0;
@@ -792,6 +855,395 @@ const curveThrough = (xs: readonly number[], ys: readonly number[]) => {
 			Math.max(lo - give, c[0]! + c[1]! * u + c[2]! * u * u),
 		);
 	};
+};
+// A number from 0 to 1 for each pair of whole numbers, as if at random.
+const hash2 = (a: number, b: number) => {
+	let h = Math.imul(a, 374761393) + Math.imul(b, 668265263);
+	h = Math.imul(h ^ (h >>> 13), 1274126177);
+	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+// HIS BROWS ON HIS FACE (see BROW): over the picture's front (`data`, `pw`
+// across) where they are drawn, hair - soft at its edges, thinner at the
+// inner end of each and at its tail, in hairs lying as a brow's do; and in
+// the fine of his face (`z`) standing out of it. Not under his hair.
+const paintBrows = (
+	L: HeadLayers,
+	data: Uint8ClampedArray,
+	pw: number,
+	z: Float32Array,
+) => {
+	const drawn = L.brows;
+	const c = L.browColor;
+	if (!drawn || !c) {
+		return;
+	}
+	const { w, h } = L;
+	const S = L.scale;
+	const m = new Float32Array(w * h);
+	for (let k = 0; k < w * h; k++) {
+		m[k] = drawn[k]! / 255;
+	}
+	const soft = softened(m, w, h, BROW.soft * S);
+	const px = 1 / S;
+	for (const s of [-1, 1]) {
+		// (Where each is, out from the middle of his face: its inner end, its
+		// tail; and the middle of it, down.)
+		let o0 = Infinity;
+		let o1 = -Infinity;
+		let ys = 0;
+		let n = 0;
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				const o = s * (L.x0 + (x + 0.5) * px - HEAD_MID.x);
+				if (o > 0 && drawn[y * w + x]! >= SOLID) {
+					o0 = Math.min(o0, o);
+					o1 = Math.max(o1, o);
+					ys += L.y0 + (y + 0.5) * px;
+					n++;
+				}
+			}
+		}
+		if (n === 0 || o1 - o0 < 8) {
+			continue;
+		}
+		const ym = ys / n;
+		const [r0, r1, r2] = BROW.hairs.rise;
+		for (let y = 0; y < h; y++) {
+			const Y = L.y0 + (y + 0.5) * px;
+			for (let x = 0; x < w; x++) {
+				const k = y * w + x;
+				const X = L.x0 + (x + 0.5) * px;
+				const o = s * (X - HEAD_MID.x);
+				const f = soft[k]! * (1 - L.hair[k]! / 255);
+				if (o <= 0 || f < 0.01) {
+					continue;
+				}
+				const t = Math.min(1, Math.max(0, (o - o0) / (o1 - o0)));
+				const dense =
+					(BROW.head + (1 - BROW.head) * smooth(t / 0.3)) *
+					(1 - BROW.tail * smooth((t - 0.7) / 0.3));
+				// (Its hairs: lying out from his nose and up at its inner end,
+				// along it then, down a little at its tail.)
+				const rise =
+					((t < 0.4
+						? r0! + ((r1! - r0!) * t) / 0.4
+						: r1! + ((r2! - r1!) * (t - 0.4)) / 0.6) *
+						Math.PI) /
+					180;
+				const along = (o - o0) * Math.cos(rise) - (Y - ym) * Math.sin(rise);
+				const across = (o - o0) * Math.sin(rise) + (Y - ym) * Math.cos(rise);
+				const row = Math.floor(across / BROW.hairs.apart);
+				const g = hash2(
+					row,
+					Math.floor(along / BROW.hairs.long + hash2(row, 7) * 3),
+				);
+				const a = Math.min(
+					1,
+					f * dense * (BROW.solid + BROW.hairs.vary * (g - 0.5) * 2),
+				);
+				const q = (y * pw + x) * 4;
+				data[q] = data[q]! + (c[0] - data[q]!) * a;
+				data[q + 1] = data[q + 1]! + (c[1] - data[q + 1]!) * a;
+				data[q + 2] = data[q + 2]! + (c[2] - data[q + 2]!) * a;
+				z[k]! += f * (BROW.up * dense + BROW.hairUp * (g - 0.5) * 2);
+			}
+		}
+	}
+};
+// HIS MOUTH ON HIS FACE (see MOUTH): over the picture's front (`data`,
+// `pw` across) his lips - as drawn, or round the line of his mouth - his
+// teeth and the inside of his mouth where it is open, or the crease
+// between his lips where it is not; and in the fine of his face (`z`) his
+// lips standing out of it, his mouth in.
+const paintMouth = (
+	L: HeadLayers,
+	data: Uint8ClampedArray,
+	pw: number,
+	z: Float32Array,
+	skin: readonly [number, number, number],
+) => {
+	const parts = L.mouth;
+	if (!parts) {
+		return;
+	}
+	const { w, h } = L;
+	const S = L.scale;
+	const n = w * h;
+	const lips = new Float32Array(n);
+	const teeth = new Float32Array(n);
+	const inside = new Float32Array(n);
+	const line = new Float32Array(n);
+	let open = false;
+	let drawnLips = false;
+	for (let k = 0; k < n; k++) {
+		const p = parts[k]!;
+		lips[k] = Number(p === MOUTH_PART.lips);
+		teeth[k] = Number(p === MOUTH_PART.teeth);
+		inside[k] = Number(p === MOUTH_PART.inside);
+		line[k] = Number(p === MOUTH_PART.line);
+		open ||= p === MOUTH_PART.teeth || p === MOUTH_PART.inside;
+		drawnLips ||= p === MOUTH_PART.lips;
+	}
+	// (Its line drawn round where it is open: the edge of his lips.)
+	const near = Math.ceil(3 * S) + 1;
+	if (open) {
+		const was = Float32Array.from(teeth, (t, k) => t + inside[k]!);
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				if (line[y * w + x] === 0) {
+					continue;
+				}
+				let by = false;
+				for (
+					let yy = Math.max(0, y - near);
+					yy <= Math.min(h - 1, y + near) && !by;
+					yy++
+				) {
+					for (
+						let xx = Math.max(0, x - near);
+						xx <= Math.min(w - 1, x + near);
+						xx++
+					) {
+						if (was[yy * w + xx]! > 0) {
+							by = true;
+							break;
+						}
+					}
+				}
+				if (by) {
+					lips[y * w + x] = 1;
+				}
+			}
+		}
+	}
+	// (Where his lips are drawn, how far down each column of them goes.)
+	const lTop = new Float32Array(w).fill(Infinity);
+	const lBot = new Float32Array(w).fill(-Infinity);
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			if (lips[y * w + x]! > 0) {
+				lTop[x] = Math.min(lTop[x]!, y);
+				lBot[x] = Math.max(lBot[x]!, y + 1);
+			}
+		}
+	}
+	// (The line of his mouth: where it is open; or the line drawn - only
+	// the one between his lips where they are drawn, not round them.)
+	const seam = new Float32Array(n);
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			const k = y * w + x;
+			if (open) {
+				seam[k] = Math.min(1, teeth[k]! + inside[k]!);
+			} else if (line[k]! > 0) {
+				const tall = lBot[x]! - lTop[x]!;
+				seam[k] = Number(
+					!drawnLips ||
+						!(tall > 0) ||
+						(y + 0.5 > lTop[x]! + 0.3 * tall &&
+							y + 0.5 < lBot[x]! - 0.3 * tall),
+				);
+			}
+		}
+	}
+	// (Shut, the line of it as thin as a line between lips is: the middle
+	// of it down each column - between its pixels, and as the columns
+	// either side of it have it.)
+	const crease = new Float32Array(n);
+	if (!open) {
+		const thin = MOUTH.seam.wide * S;
+		const runs: number[][] = [];
+		for (let x = 0; x < w; x++) {
+			const here: number[] = [];
+			for (let y = 0; y < h; y++) {
+				if (seam[y * w + x] === 0) {
+					continue;
+				}
+				let e = y;
+				while (e + 1 < h && seam[(e + 1) * w + x]! > 0) {
+					e++;
+				}
+				const at = (y + e + 1) / 2;
+				for (let yy = y; yy <= e; yy++) {
+					seam[yy * w + x] = Number(yy === Math.floor(at));
+				}
+				here.push(at);
+				y = e;
+			}
+			runs.push(here);
+		}
+		for (let x = 0; x < w; x++) {
+			for (const at of runs[x]!) {
+				let sum = at;
+				let k = 1;
+				for (let j = Math.max(0, x - 2); j <= Math.min(w - 1, x + 2); j++) {
+					if (j === x) {
+						continue;
+					}
+					let best = Infinity;
+					for (const b of runs[j]!) {
+						if (Math.abs(b - at) < Math.abs(best - at)) {
+							best = b;
+						}
+					}
+					if (Math.abs(best - at) <= 2) {
+						sum += best;
+						k++;
+					}
+				}
+				const c = sum / k;
+				const r = Math.ceil(thin * 2.5);
+				for (
+					let yy = Math.max(0, Math.floor(c) - r);
+					yy <= Math.min(h - 1, Math.floor(c) + r);
+					yy++
+				) {
+					const i = yy * w + x;
+					crease[i] = Math.max(crease[i]!, gauss((yy + 0.5 - c) / thin));
+				}
+			}
+		}
+	}
+	const sTop = new Float32Array(w).fill(Infinity);
+	const sBot = new Float32Array(w).fill(-Infinity);
+	let sx = 0;
+	let sy = 0;
+	let sn = 0;
+	let bx0 = w;
+	let bx1 = -1;
+	let by0 = h;
+	let by1 = -1;
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			const k = y * w + x;
+			if (seam[k]! > 0) {
+				sTop[x] = Math.min(sTop[x]!, y);
+				sBot[x] = Math.max(sBot[x]!, y + 1);
+				sx += x + 0.5;
+				sy += y + 0.5;
+				sn++;
+			}
+			if (seam[k]! > 0 || lips[k]! > 0 || line[k]! > 0) {
+				bx0 = Math.min(bx0, x);
+				bx1 = Math.max(bx1, x);
+				by0 = Math.min(by0, y);
+				by1 = Math.max(by1, y);
+			}
+		}
+	}
+	if (sn === 0 && !drawnLips) {
+		return;
+	}
+	const xc = sn > 0 ? sx / sn : (bx0 + bx1 + 1) / 2;
+	const yc = sn > 0 ? sy / sn : (by0 + by1 + 1) / 2;
+	const half = MOUTH.wide * S;
+	// (Lips round the line of it, where none are drawn: each as tall as it
+	// is in the middle of his mouth, less to its corners.)
+	if (!drawnLips) {
+		for (let x = 0; x < w; x++) {
+			const dx = x + 0.5 - xc;
+			if (!Number.isFinite(sTop[x]!) || Math.abs(dx) >= half) {
+				continue;
+			}
+			const prof = Math.sqrt(1 - (dx / half) ** 2);
+			const up = MOUTH.upper * S * prof * (1 - MOUTH.bow * gauss(dx / (5 * S)));
+			const low = MOUTH.lower * S * prof;
+			const y0 = Math.max(0, Math.floor(sTop[x]! - up));
+			const y1 = Math.min(h - 1, Math.ceil(sBot[x]! + low));
+			for (let y = y0; y <= y1; y++) {
+				const yy = y + 0.5;
+				if (
+					(yy < sTop[x]! && sTop[x]! - yy <= up) ||
+					(yy > sBot[x]! && yy - sBot[x]! <= low)
+				) {
+					lips[y * w + x] = 1;
+				}
+			}
+			by0 = Math.min(by0, y0);
+			by1 = Math.max(by1, y1);
+		}
+	}
+	const lipS = softened(lips, w, h, MOUTH.soft * S);
+	const seamS = softened(crease, w, h, 0.45);
+	const teethS = open ? softened(teeth, w, h, 0.7 * S) : undefined;
+	const insideS = open ? softened(inside, w, h, 0.7 * S) : undefined;
+	const openS = open ? softened(seam, w, h, 1.6 * S) : undefined;
+	const fh = L.facialHair;
+	const lipC = skin.map((v, i) => v * MOUTH.lip[i]!);
+	const tooth = MOUTH.tooth * S;
+	const pad = Math.ceil(4 * S) + 3;
+	for (let y = Math.max(0, by0 - pad); y <= Math.min(h - 1, by1 + pad); y++) {
+		const yy = y + 0.5;
+		for (let x = Math.max(0, bx0 - pad); x <= Math.min(w - 1, bx1 + pad); x++) {
+			const k = y * w + x;
+			const o = (y * pw + x) * 4;
+			const dx = x + 0.5 - xc;
+			const across = Math.min(1, Math.abs(dx) / half);
+			const mid = Number.isFinite(sTop[x]!) ? (sTop[x]! + sBot[x]!) / 2 : yc;
+			const upper = yy < mid;
+			const bare = fh ? 1 - fh[k]! / 255 : 1;
+			// (His lips.)
+			const l = lipS[k]!;
+			if (l > 0.01) {
+				const a = l * MOUTH.tint * (1 - MOUTH.beard * (1 - bare));
+				const f = upper ? 0.94 : 1;
+				data[o] = data[o]! + (lipC[0]! * f - data[o]!) * a;
+				data[o + 1] = data[o + 1]! + (lipC[1]! * f - data[o + 1]!) * a;
+				data[o + 2] = data[o + 2]! + (lipC[2]! * f - data[o + 2]!) * a;
+				z[k]! += (upper ? MOUTH.up : MOUTH.low) * l ** 0.7;
+			}
+			if (teethS && insideS && openS) {
+				// (His mouth open: his teeth - in the shade of his lips, to
+				// its corners, between his upper and his lower ones, between
+				// each - and the inside of it; all in under his lips.)
+				const t = teethS[k]!;
+				const i = insideS[k]!;
+				const a = Math.min(1, (t + i) * 1.25);
+				if (a > 0.01) {
+					const tall = sBot[x]! - sTop[x]!;
+					const v = tall > 0 ? (yy - sTop[x]!) / tall : 0.3;
+					const rows =
+						tall < MOUTH.rows * S
+							? 1
+							: v < 0.15
+								? 0.75
+								: v < 0.48
+									? 1
+									: v < 0.56
+										? 0.55
+										: 0.82;
+					const u = Math.abs(dx) / (tooth * (1 - 0.35 * across));
+					const d = Math.min(u % 1, 1 - (u % 1));
+					const lit =
+						(0.55 + 0.45 * smooth((openS[k]! - 0.35) / 0.5)) *
+						(1 - 0.5 * across * across) *
+						rows *
+						(1 - 0.12 * (1 - smooth(d / 0.18)));
+					const c = MOUTH.teeth.map(
+						(v2, j) => (v2 * lit * t + MOUTH.inside[j]! * i) / (t + i),
+					);
+					data[o] = data[o]! + (c[0]! - data[o]!) * a;
+					data[o + 1] = data[o + 1]! + (c[1]! - data[o + 1]!) * a;
+					data[o + 2] = data[o + 2]! + (c[2]! - data[o + 2]!) * a;
+				}
+				z[k]! -= MOUTH.sunk * openS[k]!;
+			} else {
+				// (Shut: the crease between his lips, less to its corners,
+				// and less yet past them.)
+				const c =
+					Math.min(1, seamS[k]! * 1.15) *
+					(1 - 0.45 * across * across) *
+					(1 - smooth((Math.abs(dx) - half) / (0.4 * half)));
+				if (c > 0.01) {
+					const f = 1 - MOUTH.seam.dark * c;
+					data[o] = data[o]! * f;
+					data[o + 1] = data[o + 1]! * f;
+					data[o + 2] = data[o + 2]! * f;
+					z[k]! -= MOUTH.seam.deep * c;
+				}
+			}
+		}
+	}
 };
 // HIS EYES ON HIS FACE (see EYE): over the picture's front (`data`, `pw`
 // across) - his lids, lashes, the whites of his eyes, his irises where he
@@ -1446,6 +1898,8 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	};
 	const fine = fw * ph;
 	const eyeZ = new Float32Array(fine);
+	paintBrows(L, data, pw, eyeZ);
+	paintMouth(L, data, pw, eyeZ, tone.skin);
 	paintEyes(L, data, pw, eyeZ, tone.skin);
 	const detail = new Float32Array(fine);
 	const dark = new Float32Array(fine);
