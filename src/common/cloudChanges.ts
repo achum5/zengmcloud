@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 907,
+		date: "2026-12-01",
+		text: "3D games: players now play to their ratings. Learned from real NBA tracking of players with known ratings, stars keep the ball longer, attack more and get deeper into the defense, while low-rated players move it on quickly; spacing, screens and movement read every man's ratings too.",
+	},
+	{
 		n: 906,
 		date: "2026-12-01",
 		text: "3D games: long last names on the back of jerseys now always fit between the armholes, so the first and last letters no longer disappear into a thick armhole trim (Charlotte's, for one).",
