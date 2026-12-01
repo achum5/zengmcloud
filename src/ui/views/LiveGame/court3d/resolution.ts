@@ -302,6 +302,21 @@ const CEIL_UNDER = 0.97;
 // the page went out of sight - and his next game, and every game for days,
 // began that much coarser.)
 export const CARD_KEEP_MS = 5000;
+// A SIZE COARSER ON TRIAL: the card's time on a whole frame looked at
+// (every CARD_LOOK_MS - see gpu/scene.ts soon) from the first slow second,
+// and again once it is coarser: if it did not come down by TRIAL_SHARE of
+// what fewer pixels alone would save, the pixels were not what held frames
+// up - back to the size it was, none coarser again this game, and nothing
+// kept. (Alex's iPhone, 2026-12-01: zoomed in on the players, frames 22 ms
+// apart and the card 14 ms a frame at 0.43 million pixels; two sizes
+// coarser, at 0.21 million, the card was 13 to 26 ms a frame, the picture
+// blurred for nothing - and kept so for days. In his Test a quarter of the
+// pixels saved the card 0.8 ms of 9: its time goes on the players' shapes,
+// not on how many pixels they cover.)
+export const CARD_LOOK_MS = 1000;
+const TRIAL_FRESH_MS = 3000;
+const TRIAL_READINGS = 3;
+const TRIAL_SHARE = 0.3;
 
 // THE PIXELS FOUND TOO SLOW ON THIS DEVICE, kept a few days: begun no finer
 // than that the next time, and the time after, not a second or two of slow
@@ -311,15 +326,18 @@ export const CARD_KEEP_MS = 5000;
 // a game can be drawn. (Alex's iPhone, 2026-12-01: the team's war room on
 // its roster stepped down to 0.23 million pixels, and his next game was
 // drawn at 0.21 million - not 0.61 - for days, with time to spare.)
-const CEIL_KEY = "court3dCardCeiling";
+const CEIL_KEY = "court3dCardSlow";
 const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
 // (Kept before, for every place at once and then each place's own, a step
-// made as the page went out of sight kept with the rest: let go of.)
-const CEIL_KEY_WAS = "court3dCardCeil";
+// made as the page went out of sight kept with the rest - and then any step
+// coarser, whether the card was any faster for it or not: let go of.)
+const CEIL_KEYS_WAS = ["court3dCardCeil", "court3dCardCeiling"];
 export const ceilKept = (place: string): number => {
 	try {
-		localStorage.removeItem(CEIL_KEY_WAS);
-		localStorage.removeItem(`${CEIL_KEY_WAS}:${place}`);
+		for (const was of CEIL_KEYS_WAS) {
+			localStorage.removeItem(was);
+			localStorage.removeItem(`${was}:${place}`);
+		}
 		const kept = JSON.parse(
 			localStorage.getItem(`${CEIL_KEY}:${place}`) ?? "null",
 		) as {
@@ -371,9 +389,9 @@ export type CardRes = {
 	// The windows judged since the last change: too slow (1), on time (-1),
 	// or neither (0).
 	said: number[];
-	// The card's own time on a whole frame lately (ms), and the picture's
-	// pixels then.
-	readings: { ms: number; px: number }[];
+	// The card's own time on a whole frame lately (ms), the picture's
+	// pixels then, and when.
+	readings: { ms: number; px: number; at: number }[];
 	since: number;
 	changes: number;
 	finer: number;
@@ -382,6 +400,13 @@ export type CardRes = {
 	// A step coarser not yet held to (see CARD_KEEP_MS): when it was made,
 	// and the size and pixels found too slow before it.
 	step?: { at: number; level: number; ceil: number };
+	// When frames were last too slow; a step coarser on trial (see
+	// TRIAL_SHARE): when it was made, the size and pixels found too slow
+	// before it, and the card's time on a frame then, at so many pixels;
+	// and none again this game, once one was no faster.
+	slowAt: number;
+	trial?: { at: number; level: number; ceil: number; ms: number; px: number };
+	stay: boolean;
 };
 
 export const makeCardRes = (
@@ -400,7 +425,19 @@ export const makeCardRes = (
 	changes: 0,
 	finer: 0,
 	why: "",
+	slowAt: -Infinity,
+	stay: false,
 });
+
+// Whether the card's time on a whole frame is wanted soon (see
+// CARD_LOOK_MS): a step coarser on trial, or frames slow just now with one
+// still to be had. (Each look a wait for the card: not every second for
+// nothing.)
+export const cardLooking = (res: CardRes, now: number): boolean =>
+	!!res.trial ||
+	(!res.stay &&
+		res.level < CARD_SCALES.length - 1 &&
+		now - res.slowAt < TRIAL_FRESH_MS);
 
 // The finest size for a picture of `px` screen pixels in all that is no
 // slower than `ceil` pixels were found to be.
@@ -427,6 +464,14 @@ const quantile = (xs: readonly number[], q: number) => {
 	const s = [...xs].sort((a, b) => a - b);
 	return s[Math.min(s.length - 1, Math.floor(s.length * q))] ?? 0;
 };
+const mean = (xs: readonly number[]) =>
+	xs.reduce((a, b) => a + b, 0) / xs.length;
+// (The card's times on a frame at so many pixels - give or take its
+// rounding to whole rows - since `from`.)
+const readAt = (res: CardRes, px: number, from: number) =>
+	res.readings
+		.filter((r) => r.at >= from && Math.abs(r.px - px) <= px * 0.03)
+		.map((r) => r.ms);
 
 // A frame came `frameMs` after the last, the page's own work on it `workMs`
 // (all of it: worked out ahead and in the frame) - and, now and then, the
@@ -440,12 +485,34 @@ export const adjustCard = (
 	reading?: { ms: number; px: number },
 ): boolean => {
 	if (reading && reading.px > 0) {
-		res.readings.push(reading);
+		res.readings.push({ ms: reading.ms, px: reading.px, at: now });
 		if (res.readings.length > CARD_READINGS) {
 			res.readings.shift();
 		}
 	}
-	if (res.step && now - res.step.at >= CARD_KEEP_MS) {
+	// A step coarser on trial: back if the card was no faster for it.
+	const tr = res.trial;
+	if (tr && res.level >= 0) {
+		const px = pxAt(res, res.level);
+		const after = readAt(res, px, tr.at + CARD_SETTLE_MS);
+		if (after.length >= TRIAL_READINGS) {
+			res.trial = undefined;
+			const ms = mean(after);
+			if (tr.ms - ms < tr.ms * (1 - px / tr.px) * TRIAL_SHARE) {
+				res.level = tr.level;
+				res.ceil = tr.ceil;
+				res.top = topFor(res.px, res.ceil);
+				res.stay = true;
+				res.window = { from: now, frame: [], work: [] };
+				res.why = `the card ${ms.toFixed(1)} ms a frame there, ${tr.ms.toFixed(1)} before: not its pixels`;
+				res.since = now;
+				res.changes += 1;
+				res.said = [];
+				return true;
+			}
+		}
+	}
+	if (res.step && !res.trial && now - res.step.at >= CARD_KEEP_MS) {
 		if (res.keep !== false && res.ceil < res.step.ceil) {
 			ceilKeep(res.keep, res.ceil);
 		}
@@ -472,19 +539,35 @@ export const adjustCard = (
 		!pageBound && late > CARD_LATE_MS ? 1 : most < CARD_ON_TIME_MS ? -1 : 0;
 	res.said.push(verdict);
 	const was = res.level;
-	if (verdict === 1 && was < last) {
+	if (verdict === 1) {
+		res.slowAt = now;
+	}
+	if (verdict === 1 && was < last && !res.stay && !res.trial) {
 		const before = res.said.at(-2) === 1;
-		if (mid <= CARD_VERY_LATE_MS && !before) {
+		const slow = pxAt(res, was);
+		// (The card's time on a frame at this size, just now: a second more
+		// to look, if there is none.)
+		const fresh = readAt(res, slow, now - TRIAL_FRESH_MS);
+		if (!before && (mid <= CARD_VERY_LATE_MS || fresh.length === 0)) {
 			return false;
 		}
 		// Too slow at this many pixels: never again on this device, a while
-		// (once the page has stayed in sight after it).
+		// (once the page has stayed in sight after it, and the card was
+		// faster for it).
 		res.step = {
 			at: now,
 			level: res.step?.level ?? was,
 			ceil: res.step?.ceil ?? res.ceil,
 		};
-		const slow = pxAt(res, was);
+		if (fresh.length > 0) {
+			res.trial = {
+				at: now,
+				level: was,
+				ceil: res.ceil,
+				ms: mean(fresh),
+				px: slow,
+			};
+		}
 		res.ceil = Math.min(res.ceil, slow);
 		res.top = Math.max(res.top, topFor(res.px, res.ceil));
 		res.level = Math.min(last, was + (mid > CARD_HALF_MS ? 2 : 1));
@@ -541,6 +624,7 @@ export const cardAway = (
 		return false;
 	}
 	res.step = undefined;
+	res.trial = undefined;
 	res.ceil = s.ceil;
 	res.top = topFor(res.px, res.ceil);
 	res.level = Math.max(res.top, Math.min(res.level, s.level));
@@ -571,6 +655,7 @@ export const sizeCard = (
 		res.top = topFor(px, res.ceil);
 		res.level = cardTop(px, touch, res.ceil);
 		res.said = [];
+		res.trial = undefined;
 	}
 	const scale = CARD_SCALES[res.level]!;
 	const fw = Math.max(1, Math.round(size.w * dpr * scale));
