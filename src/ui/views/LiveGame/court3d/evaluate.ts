@@ -4319,6 +4319,11 @@ export const START_MS = 220;
 // knees and back: in no hurry.)
 export const STOOD_MS = 500;
 const MOVE_ARMS_MS = 60;
+// (Into a pass - picking up his dribble for it on the move, say - his arms
+// get to it before it goes, however long the rest of him takes to settle:
+// not let go from down where his dribble had them. A quick pass is gone a
+// tenth of a second or so after he takes the ball - see director.ts.)
+const PASS_ARMS_MS = 100;
 // (Behind his back, the move starts with his hand out in front where the
 // ball comes up into it, and sweeps it back from there: no time to hold it
 // where it was.)
@@ -4707,7 +4712,9 @@ const blendInto = (
 				? { arms: ease(ARMS_DOWN_MS) }
 				: actBack(before.anim) && PIVOTS.has(anim)
 					? { arms: ease(BLEND_MS) }
-					: {}),
+					: PASSES.has(baseOf(anim)) && !PASSES.has(baseOf(before.anim))
+						? { arms: Math.min(w, ease(PASS_ARMS_MS)) }
+						: {}),
 		...(prior ? { from: prior } : {}),
 	};
 };

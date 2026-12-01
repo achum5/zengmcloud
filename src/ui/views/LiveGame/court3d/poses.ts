@@ -765,17 +765,22 @@ const P = {
 		elF: 22,
 		lean: 16,
 	}),
-	// Stepping into it: the left foot out toward him, the right behind.
+	// Stepping into it: the left foot out toward him, the right behind - the
+	// arms out at his shoulders, not his belly (in the tracking a pass is
+	// let go about shoulder high: clear of him at 5.5 feet off a dribble,
+	// more from a hold; ours 5.1 and 5.4, his arms no longer).
 	passOut: pose({
 		hipN: -24,
 		kneeN: 16,
 		hipF: 38,
 		kneeF: 26,
-		shN: 112,
+		shN: 118,
 		elN: 2,
-		shF: 106,
+		wrN: -20,
+		shF: 112,
 		elF: 6,
-		lean: 16,
+		wrF: -20,
+		lean: 13,
 		wide: 0.16,
 	}),
 	// Winding up a pass: the ball pulled into his chest, a step coming.
@@ -899,6 +904,22 @@ const P = {
 		shF: 162,
 		elF: 50,
 		lean: -4,
+	}),
+	// Let go up over the top: the arms come forward from behind his head,
+	// near straight, and the ball leaves his hands up above his forehead -
+	// the wrists snapped over - before they follow on through and down.
+	overheadLet: pose({
+		hipN: -16,
+		kneeN: 16,
+		hipF: 24,
+		kneeF: 22,
+		shN: 154,
+		elN: 12,
+		wrN: -20,
+		shF: 148,
+		elF: 16,
+		wrF: -20,
+		lean: 2,
 	}),
 	overheadOut: pose({
 		hipN: -22,
@@ -9473,7 +9494,7 @@ export const ANIMS = {
 			[0, P.hold],
 			[0.38, P.overheadUp],
 			[0.46, P.overheadUp],
-			[0.62, P.overheadOut],
+			[0.6, P.overheadLet],
 			[0.8, P.overheadOut],
 			[1, P.ready],
 		],
@@ -9487,7 +9508,7 @@ export const ANIMS = {
 		keys: [
 			[0, P.hold],
 			[0.24, P.overheadUp],
-			[0.42, P.overheadOut],
+			[0.4, P.overheadLet],
 			[0.7, P.overheadOut],
 			[1, P.ready],
 		],

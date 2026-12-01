@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 811,
+		date: "2026-12-01",
+		text: "3D game: passes leave the hands at shoulder height like NBA passes, with the arms up into the pass before the ball goes (a pass off the dribble no longer flies from down by the hip), and overhead passes and outlets are let go from up over the head instead of after the arms have come down.",
+	},
+	{
 		n: 810,
 		date: "2026-12-01",
 		text: "3D game: players wear real sneakers instead of rounded blocks - a shaped sole with toe spring, a rubber outsole that wraps the toe, a padded collar, a tongue, crossed laces and a pull tab. Team colors and real shoe pictures paint each part.",
