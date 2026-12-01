@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 885,
+		date: "2026-12-01",
+		text: "3D game: fixed head coaches in suits looking like their whole neck was painted white with the tie running up to the chin. The neck is bare above the shirt collar now, with the tie's knot sitting at the collar and the collar's points beside it.",
+	},
+	{
 		n: 884,
 		date: "2026-12-01",
 		text: "3D game: a full arm sleeve now goes all the way up under the jersey, with no strip of bare shoulder showing between the jersey and the sleeve.",
