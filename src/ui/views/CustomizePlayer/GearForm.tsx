@@ -272,7 +272,7 @@ export const GearForm = ({
 		return [...byBrand].sort(([a], [b]) => a.localeCompare(b));
 	}, [realShoeList]);
 	const sleeve = picks.sleeve;
-	const sleeveColor = sleeve?.color ?? "black";
+	const sleeveColor = sleeve?.color;
 	const sided = (
 		key: "wrist" | "tights" | "knee",
 		which: "arms" | "legs",
@@ -281,7 +281,7 @@ export const GearForm = ({
 		options: typeof ARMS | typeof LEGS,
 	) => {
 		const v = picks[key];
-		const color = v?.color ?? "black";
+		const color = v?.color;
 		const at: GearSide | "auto" | "none" =
 			v === null
 				? "none"
@@ -300,17 +300,25 @@ export const GearForm = ({
 						if (to === "auto" || to === "none") {
 							set(key, to === "none" ? null : "auto");
 						} else {
-							set(key, { [which]: to, color } as PlayerGear[typeof key]);
+							set(key, {
+								[which]: to,
+								...(color ? { color } : {}),
+							} as PlayerGear[typeof key]);
 						}
 					},
 				})}
 				{v ? (
 					<ColorPick
+						auto
 						value={color}
 						colors={colors}
 						label={`${label} color`}
 						onChange={(c) => {
-							set(key, { ...v, color: c ?? color } as PlayerGear[typeof key]);
+							const { color: _, ...rest } = v;
+							set(key, {
+								...rest,
+								...(c ? { color: c } : {}),
+							} as PlayerGear[typeof key]);
 						}}
 					/>
 				) : null}
@@ -482,7 +490,7 @@ export const GearForm = ({
 								set("sleeve", {
 									arm: to as "shoot" | "other" | "both",
 									length: sleeve?.length ?? "full",
-									color: sleeveColor,
+									...(sleeveColor ? { color: sleeveColor } : {}),
 								});
 							}
 						}}
@@ -511,11 +519,13 @@ export const GearForm = ({
 								<option value="forearm">Forearm</option>
 							</select>
 							<ColorPick
+								auto
 								value={sleeveColor}
 								colors={colors}
 								label="Arm sleeve color"
 								onChange={(c) => {
-									set("sleeve", { ...sleeve, color: c ?? sleeveColor });
+									const { color: _, ...rest } = sleeve;
+									set("sleeve", { ...rest, ...(c ? { color: c } : {}) });
 								}}
 							/>
 							<NotWorn piece="sleeve" season={season} />

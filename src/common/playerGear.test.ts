@@ -26,7 +26,7 @@ describe("cleanPlayerGear", () => {
 			cleanPlayerGear({
 				sleeve: { arm: "left", length: "full", color: "black" },
 				wrist: { arms: "RL", color: "red" },
-				tights: { legs: "R" },
+				tights: { legs: "R", color: "#12" },
 				sock: "#12345",
 				shoe: { color: "black", sole: "white" },
 				cape: { color: "black" },
@@ -85,13 +85,22 @@ describe("cleanPlayerGear", () => {
 		assert.isUndefined(
 			cleanPlayerGear({
 				sockTop: "knee",
-				calf: { legs: "L" },
+				calf: { legs: "LR" },
 				tee: "see-through",
 				cut: "boot",
 				tape: { hands: "all" },
 				mask: "clear",
 			}),
 		);
+	});
+
+	test("a piece with no color: his gear's own", () => {
+		const gear = {
+			sleeve: { arm: "shoot", length: "full" },
+			tights: { legs: "RL" },
+			wrist: { arms: "L" },
+		} as const;
+		assert.deepEqual(cleanPlayerGear(gear), gear);
 	});
 
 	test("colors follow his team", () => {

@@ -1656,11 +1656,13 @@ export const gearFor = (
 	} = {},
 ): Gear => {
 	const shoe = shoePick(picks, road);
-	const auto = autoGear(pid, kit, season, hurt);
+	const [auto, own] = autoGear(pid, kit, season, hurt);
 	const his = real
-		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road))
+		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road), own)
 		: auto;
-	const gear = picks ? pickedGear(his, pid, kit, colors, picks, shoe) : his;
+	const gear = picks
+		? pickedGear(his, pid, kit, colors, picks, shoe, own)
+		: his;
 	if (!shoe && realShoe !== undefined) {
 		const art = shoeArtOf(realShoe);
 		if (art) {
@@ -1714,12 +1716,14 @@ type Sides = "R" | "L" | "RL";
 const withSide = (had: Sides | undefined, side: "R" | "L"): Sides =>
 	had === undefined || had === side ? side : "RL";
 
+// His own gear - and the color of it (a piece picked with no color of its
+// own is in that).
 const autoGear = (
 	pid: number,
 	kit: Kit,
 	season?: number,
 	hurt?: readonly Hurt[],
-): Gear => {
+): [Gear, () => string] => {
 	const s =
 		season === undefined || !Number.isFinite(season)
 			? GEAR_NOW
@@ -2048,7 +2052,7 @@ const autoGear = (
 		kit.shoeStripe ??
 		accents[Math.floor(gearTrait(pid, "accent") * accents.length)] ??
 		WHITE;
-	return gear;
+	return [gear, color];
 };
 
 const other = (side: "R" | "L"): "R" | "L" => (side === "R" ? "L" : "R");
@@ -2062,10 +2066,13 @@ const pickedGear = (
 	colors: readonly [string, string, string] | undefined,
 	picks: PlayerGear,
 	shoe: GearShoe | undefined,
+	// The color of his own gear, for a piece picked with none.
+	own: () => string,
 ): Gear => {
 	// (No colors of the team's to go by: the uniform's own.)
 	const team = colors ?? ([kit.trim, kit.number, kit.numberEdge] as const);
-	const hex = (c: Parameters<typeof gearHex>[0]) => gearHex(c, team);
+	const hex = (c: Parameters<typeof gearHex>[0] | undefined) =>
+		c === undefined ? own() : gearHex(c, team);
 	const gear: Gear = { ...auto };
 	if (picks.sleeve === null) {
 		delete gear.sleeve;

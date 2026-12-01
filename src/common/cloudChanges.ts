@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 829,
+		date: "2026-12-01",
+		text: "Customize Player: a sleeve, wristband, tights or knee sleeve you pick can stay on Auto color. It then matches the rest of the team's gear, home and road.",
+	},
+	{
 		n: 828,
 		date: "2026-12-01",
 		text: "Team Gear: each team in Manage Teams has a Team gear button. Pick the color of everybody's sleeves, tights and bands, their socks and their shoes, for the home uniform and for the road one. A player's own picks in Customize Player still win.",

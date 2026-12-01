@@ -376,4 +376,26 @@ describe("gear by season", () => {
 			assert.strictEqual(picked.shoe, "#f4f1ea");
 		}
 	});
+	test("a piece picked with no color is in his team's gear color", () => {
+		for (let pid = 0; pid < 200; pid++) {
+			// (A season of one color for the whole team.)
+			const own = gearFor(pid, home, { colors, season: 2020 });
+			const picked = gearFor(pid, home, {
+				colors,
+				season: 2020,
+				picks: {
+					sleeve: { arm: "both", length: "full" },
+					tights: { legs: "RL" },
+					wrist: { arms: "RL", color: "team2" },
+				},
+			});
+			const color = own.sleeve?.color ?? own.tights?.color ?? own.knee?.color;
+			if (color) {
+				assert.strictEqual(picked.sleeve?.color, color);
+				assert.strictEqual(picked.tights?.color, color);
+			}
+			assert.strictEqual(picked.sleeve?.color, picked.tights?.color);
+			assert.strictEqual(picked.wrist?.color, colors[1]);
+		}
+	});
 });

@@ -7,7 +7,9 @@
 // the era and his team. A piece set to null is none at all.
 //
 // Colors are kept as roles - his team's three colors, black, white - so they
-// follow him to a new team and onto any uniform; or a color of its own.
+// follow him to a new team and onto any uniform; or a color of its own. A
+// piece with no color is in the color of his gear that night: his team's,
+// as the automatic gear would have it.
 //
 // Each game's replay keeps the gear of that night (see ReplayLooks), so an
 // edit never changes a game already played.
@@ -32,16 +34,16 @@ export type PlayerGear = {
 	sleeve?: {
 		arm: "shoot" | "other" | "both";
 		length: "full" | "forearm";
-		color: GearColor;
+		color?: GearColor;
 	} | null;
-	wrist?: { arms: GearSide; color: GearColor } | null;
-	tights?: { legs: GearSide; color: GearColor } | null;
-	knee?: { legs: GearSide; color: GearColor } | null;
+	wrist?: { arms: GearSide; color?: GearColor } | null;
+	tights?: { legs: GearSide; color?: GearColor } | null;
+	knee?: { legs: GearSide; color?: GearColor } | null;
 	sock?: GearColor;
 	// How high his socks come (see SOCK_HEIGHTS).
 	sockTop?: SockHeight;
 	// A sleeve on a calf, knee to ankle.
-	calf?: { legs: GearSide; color: GearColor } | null;
+	calf?: { legs: GearSide; color?: GearColor } | null;
 	// A T-shirt under his jersey, its sleeves showing.
 	tee?: GearColor | null;
 	// His shoes - and a second pair for the road, if he has one (`shoe` then
@@ -51,9 +53,9 @@ export type PlayerGear = {
 	cut?: ShoeCutPick;
 	// A pad on an elbow, tape round the fingers of a hand, a brace on an
 	// ankle.
-	elbow?: { arms: GearSide; color: GearColor } | null;
+	elbow?: { arms: GearSide; color?: GearColor } | null;
 	tape?: { hands: GearSide } | null;
-	ankle?: { legs: GearSide; color: GearColor } | null;
+	ankle?: { legs: GearSide; color?: GearColor } | null;
 	// A clear mask over his nose, goggles (false: none, whatever he has
 	// hurt).
 	mask?: boolean;
@@ -85,6 +87,11 @@ export const GEAR_BLACK = "#1b1b20";
 export const GEAR_WHITE = "#f4f1ea";
 
 const HEX = /^#[\da-f]{6}$/i;
+
+// A piece's color: one that can be, none said (null: his gear's own color),
+// or one that can't (undefined: the piece is dropped).
+const pieceColor = (raw: unknown): GearColor | null | undefined =>
+	raw === undefined ? null : colorOf(raw);
 
 const colorOf = (raw: unknown): GearColor | undefined => {
 	if (typeof raw !== "string") {
@@ -118,13 +125,13 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		out.sleeve = null;
 	} else if (isObject(raw.sleeve)) {
 		const { arm, length } = raw.sleeve;
-		const color = colorOf(raw.sleeve.color);
+		const color = pieceColor(raw.sleeve.color);
 		if (
 			(arm === "shoot" || arm === "other" || arm === "both") &&
 			(length === "full" || length === "forearm") &&
-			color
+			color !== undefined
 		) {
-			out.sleeve = { arm, length, color };
+			out.sleeve = { arm, length, ...(color ? { color } : {}) };
 		}
 	}
 
@@ -134,9 +141,9 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 			out[key] = null;
 		} else if (isObject(v)) {
 			const arms = sideOf(v.arms);
-			const color = colorOf(v.color);
-			if (arms && color) {
-				out[key] = { arms, color };
+			const color = pieceColor(v.color);
+			if (arms && color !== undefined) {
+				out[key] = { arms, ...(color ? { color } : {}) };
 			}
 		}
 	}
@@ -177,9 +184,9 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 			out[key] = null;
 		} else if (isObject(v)) {
 			const legs = sideOf(v.legs);
-			const color = colorOf(v.color);
-			if (legs && color) {
-				out[key] = { legs, color };
+			const color = pieceColor(v.color);
+			if (legs && color !== undefined) {
+				out[key] = { legs, ...(color ? { color } : {}) };
 			}
 		}
 	}
