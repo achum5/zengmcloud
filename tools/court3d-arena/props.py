@@ -35,6 +35,8 @@
 #     PREVIEW=court,side,behind: Cycles pictures of it in a team's colors
 #     EXPORT=public/img/arena/props.bin: the game's, and props-light.png
 #       beside it (LM: the lightmap's size, BAKE_SAMPLES)
+#     FLOOR_LIGHT=public/img/arena/floor-light.webp: the light on the floor
+#       instead (see bake_floor), FLOOR_PX to a foot
 #
 # Feet, the game's frame: x along the court from the left baseline, y
 # across it from the far sideline (the scorer's table's), z up - written
@@ -1224,5 +1226,79 @@ def export_props(path):
     print("wrote", path, "points", nv, "tris", (len(solid) + len(clear)) // 3, "bytes", os.path.getsize(path), "light", light_path, os.path.getsize(light_path), "bmax", round(bmax, 4))
 
 
-if EXPORT:
+# ---- THE FLOOR'S LIGHT (FLOOR_LIGHT=<path>.webp): the light on the floor
+# round the court and on it, out to the foot of the stands (arena.ts
+# FLOOR_EDGE) - the court lights' pools, the shade the stanchions, the
+# table, the benches and the seats on the floor (all the sets, as CASTERS)
+# throw on it and the dark in under them - baked by Cycles, laid over the
+# court's own picture by the game (gpu/scene.ts), the court as bright as
+# it is drawn where most of it is lit.
+FLOOR_LIGHT = os.environ.get("FLOOR_LIGHT")
+FLOOR_PX = float(os.environ.get("FLOOR_PX", "8"))
+FE = (-13.0, -12.0, COURT_W + 13.0, 62.0)
+
+
+def bake_floor(path):
+    x0, y0, x1, y1 = FE
+    W, H = round((x1 - x0) * FLOOR_PX), round((y1 - y0) * FLOOR_PX)
+    fm = bpy.data.meshes.new("floorLight")
+    # (Its picture's top row the far side's, y0; facing up.)
+    fm.from_pydata([(x0, -y1, 0.0), (x1, -y1, 0.0), (x1, -y0, 0.0), (x0, -y0, 0.0)], [], [(0, 1, 2, 3)])
+    uv = fm.uv_layers.new(name="uv")
+    for loop, (u, v) in zip(fm.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        uv.data[loop.index].uv = (u, v)
+    fm.materials.append(bpy.data.materials["floorMat"])
+    fl = bpy.data.objects.new("floorLight", fm)
+    scene.collection.objects.link(fl)
+    # (In place of the room's floor; the boards' glow on it left to the
+    # game, which shows what is on them.)
+    for o in scene.objects:
+        if o.name.startswith("floor") and o is not fl:
+            o.hide_render = True
+    led.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.0
+    img = bpy.data.images.new("floorLight", W, H, alpha=False, float_buffer=True)
+    m = fm.materials[0]
+    n = m.node_tree.nodes.new("ShaderNodeTexImage")
+    n.image = img
+    m.node_tree.nodes.active = n
+    scene.cycles.samples = SAMPLES
+    t0 = time.time()
+    for o in scene.objects:
+        o.select_set(o is fl)
+    with bpy.context.temp_override(selected_objects=[fl], selected_editable_objects=[fl], active_object=fl, object=fl):
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=0)
+    print("baked floor", W, "x", H, round(time.time() - t0, 1), "s")
+    a = np.zeros(W * H * 4, dtype=np.float32)
+    img.pixels.foreach_get(a)
+    rgb = a.reshape(H, W, 4)[::-1, :, :3]
+    lum = rgb @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    # (The bake's grain: a little blur, 3 x 3 twice.)
+    for _ in range(2):
+        p_ = np.pad(lum, 1, mode="edge")
+        lum = sum(p_[1 + dy : 1 + dy + H, 1 + dx : 1 + dx + W] for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9
+    # The court as bright as it is drawn where most of it is lit.
+    cx0, cx1 = round((0 - x0) * FLOOR_PX), round((COURT_W - x0) * FLOOR_PX)
+    cy0, cy1 = round((0 - y0) * FLOOR_PX), round((50 - y0) * FLOOR_PX)
+    ref = float(np.percentile(lum[cy0:cy1, cx0:cx1], 70))
+    out = np.clip(lum / ref, 0, 1)
+    print("floor light: court min", round(float(out[cy0:cy1, cx0:cx1].min()), 3), "mean", round(float(out[cy0:cy1, cx0:cx1].mean()), 3), "all min", round(float(out.min()), 3), "mean", round(float(out.mean()), 3))
+    png_path = path[: -len(".webp")] + ".png"
+    # (As the game's pictures are, gamma and all: the court's picture is
+    # multiplied by it as it is drawn.)
+    g8 = (out ** (1 / 2.2) * 255).round().astype(np.uint8)
+    png(png_path, np.repeat(g8[..., None], 3, axis=2))
+    # (Shipped as a WebP: Blender's own saver, the light as it is.)
+    pic = bpy.data.images.load(png_path)
+    pic.colorspace_settings.name = "Non-Color"
+    st = scene.render.image_settings
+    st.file_format, st.color_mode, st.quality = "WEBP", "RGB", 90
+    vs = scene.view_settings
+    vs.view_transform, vs.look, vs.exposure, vs.gamma = "Standard", "None", 0.0, 1.0
+    pic.save_render(path, scene=scene)
+    print("wrote", path, os.path.getsize(path), "and", png_path, os.path.getsize(png_path))
+
+
+if FLOOR_LIGHT:
+    bake_floor(FLOOR_LIGHT)
+elif EXPORT:
     export_props(EXPORT)

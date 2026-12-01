@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 903,
+		date: "2026-12-01",
+		text: "3D games: the light on the floor is now worked out in Blender, so the floor falls into shade under the benches, the scorer's table, the courtside seats and round each basket's base, and dims a little toward the stands, while the court itself stays as bright as before.",
+	},
+	{
 		n: 902,
 		date: "2026-12-01",
 		text: 'Watching a league-mate\'s game in 3D: every quarter is now checked against theirs, not just the first. If their app is a newer version than yours, a "Reload to watch the same game" button shows on the court.',
