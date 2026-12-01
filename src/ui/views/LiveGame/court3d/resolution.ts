@@ -297,12 +297,21 @@ const CEIL_UNDER = 0.97;
 
 // THE PIXELS FOUND TOO SLOW ON THIS DEVICE, kept a few days: begun no finer
 // than that the next time, and the time after, not a second or two of slow
-// frames to find it again each game. (Infinity: none found.)
+// frames to find it again each game. (Infinity: none found.) Each place's
+// own - the game's, or a scene's of its own (see Court3D's cardPlace): a
+// small picture on a page scrolled under it, slow, is no guide to how fine
+// a game can be drawn. (Alex's iPhone, 2026-12-01: the team's war room on
+// its roster stepped down to 0.23 million pixels, and his next game was
+// drawn at 0.21 million - not 0.61 - for days, with time to spare.)
 const CEIL_KEY = "court3dCardCeil";
 const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
-export const ceilKept = (): number => {
+export const ceilKept = (place: string): number => {
 	try {
-		const kept = JSON.parse(localStorage.getItem(CEIL_KEY) ?? "null") as {
+		// (The one kept for every place at once, before: let go of.)
+		localStorage.removeItem(CEIL_KEY);
+		const kept = JSON.parse(
+			localStorage.getItem(`${CEIL_KEY}:${place}`) ?? "null",
+		) as {
 			px?: unknown;
 			at?: unknown;
 		} | null;
@@ -320,9 +329,12 @@ export const ceilKept = (): number => {
 	}
 	return Infinity;
 };
-const ceilKeep = (px: number) => {
+const ceilKeep = (place: string, px: number) => {
 	try {
-		localStorage.setItem(CEIL_KEY, JSON.stringify({ px, at: Date.now() }));
+		localStorage.setItem(
+			`${CEIL_KEY}:${place}`,
+			JSON.stringify({ px, at: Date.now() }),
+		);
 	} catch {
 		// (No storage: kept for this page only.)
 	}
@@ -338,9 +350,10 @@ export type CardRes = {
 	// phone turned: picked again).
 	px: number;
 	// The pixels found too slow on this device (Infinity: none yet), and
-	// whether that is kept for the next time (see ceilKept).
+	// the place it is kept for, for the next time (false: not kept - see
+	// ceilKept).
 	ceil: number;
-	keep: boolean;
+	keep: string | false;
 	// This window so far, frame by frame: the time since the last frame,
 	// and the page's own work on it (ms).
 	window: { from: number; frame: number[]; work: number[] };
@@ -357,12 +370,15 @@ export type CardRes = {
 	why: string;
 };
 
-export const makeCardRes = (now: number, kept = true): CardRes => ({
+export const makeCardRes = (
+	now: number,
+	place: string | false = "game",
+): CardRes => ({
 	level: -1,
 	top: 0,
 	px: 0,
-	ceil: kept ? ceilKept() : Infinity,
-	keep: kept,
+	ceil: place === false ? Infinity : ceilKept(place),
+	keep: place,
 	window: { from: now, frame: [], work: [] },
 	said: [],
 	readings: [],
@@ -445,8 +461,8 @@ export const adjustCard = (
 		const slow = pxAt(res, was);
 		if (slow < res.ceil) {
 			res.ceil = slow;
-			if (res.keep) {
-				ceilKeep(slow);
+			if (res.keep !== false) {
+				ceilKeep(res.keep, slow);
 			}
 		}
 		res.top = Math.max(res.top, topFor(res.px, res.ceil));

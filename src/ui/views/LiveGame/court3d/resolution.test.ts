@@ -375,3 +375,29 @@ describe("3D picture on the graphics card", () => {
 		assert.strictEqual(res.level, settled);
 	});
 });
+
+describe("the pixels found too slow, kept", () => {
+	test("each place its own: a scene's slow frames are no guide to a game's", () => {
+		const kept = new Map<string, string>();
+		const was = (globalThis as { localStorage?: unknown }).localStorage;
+		(globalThis as { localStorage?: unknown }).localStorage = {
+			getItem: (k: string) => kept.get(k) ?? null,
+			setItem: (k: string, v: string) => kept.set(k, v),
+			removeItem: (k: string) => kept.delete(k),
+		};
+		try {
+			// (The one kept for every place at once, before.)
+			kept.set("court3dCardCeil", JSON.stringify({ px: 1, at: Date.now() }));
+			const room = makeCardRes(0, "scene 4");
+			room.px = SIDE / 6;
+			room.level = 0;
+			runCard(room, 2000, 4000, 34, 2);
+			assert.isAbove(room.level, 0);
+			assert.isBelow(makeCardRes(0, "scene 4").ceil, Infinity);
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+			assert.isFalse(kept.has("court3dCardCeil"));
+		} finally {
+			(globalThis as { localStorage?: unknown }).localStorage = was;
+		}
+	});
+});

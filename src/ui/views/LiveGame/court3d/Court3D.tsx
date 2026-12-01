@@ -445,6 +445,15 @@ type Props = {
 	onCut?: (k: number) => void;
 };
 
+// Where the picture is, for how fine it is found it can be drawn there (see
+// resolution.ts ceilKept): a game's - its pregame show too - or a scene's of
+// its own or a look at the court, each kind by the band of made-up games it
+// is given (the draft's stage, a team's day in its rooms, a headline...).
+const cardPlace = (gid: number | undefined, scene: boolean) =>
+	scene && gid !== undefined && gid < 0
+		? `scene ${Math.floor(-gid / 100_000)}`
+		: "game";
+
 const Court3D = ({
 	events,
 	cursor,
@@ -1501,6 +1510,9 @@ const Court3D = ({
 	const [meterOn] = useState(meterHere);
 	const gpuRef = useRef<HTMLCanvasElement | null>(null);
 	const meterRef = useRef<HTMLDivElement | null>(null);
+	// (Where the picture is, as it is first drawn - see cardPlace.)
+	const placeRef = useRef("game");
+	placeRef.current = cardPlace(gid, !!authoredProp || preview);
 	// THE LOG (see runLog.ts): a run each game shown, and how it comes up.
 	useEffect(() => {
 		if (gid === undefined) {
@@ -2018,7 +2030,7 @@ const Court3D = ({
 		// How fine the picture is: as fine as this device can draw it - on the
 		// card, as fine as the screen where it can (see sizeCard).
 		const res = makeResolution(performance.now() + 1500);
-		const cardRes = makeCardRes(performance.now() + 1500);
+		const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
 		const touch =
 			typeof matchMedia !== "undefined" &&
 			matchMedia("(pointer: coarse)").matches;
