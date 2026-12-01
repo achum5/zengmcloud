@@ -403,7 +403,7 @@ const MOUTH = {
 	soft: 1.3,
 	up: 1.2,
 	low: 1.8,
-	seam: { deep: 1.4, dark: 0.45, wide: 1.4 },
+	seam: { deep: 1.8, dark: 0.72, wide: 2.2 },
 	teeth: [226, 218, 202] as const,
 	tooth: 7,
 	rows: 10,
