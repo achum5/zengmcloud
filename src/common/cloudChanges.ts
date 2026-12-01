@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 873,
+		date: "2026-12-01",
+		text: "Customize Player has a Shooting hand pick (Auto, Right or Left). A left-hander shoots, dribbles and finishes with his left in the 3D game, and a sleeve on his shooting arm goes on his left arm. Auto keeps about one player in ten a lefty, the same players every game. Reset to auto and Copy from leave his hand alone.",
+	},
+	{
 		n: 872,
 		date: "2026-12-01",
 		text: "3D games: players have real hands now, with fingers, knuckles and nails, in place of the old mitten hands. Their fingers wrap the ball when they hold it, spread on it as they shoot and dribble, and make a fist or point when they celebrate. Photographers keep a finger on the shutter, interviewers grip the mic, and finger tape from a player's gear shows on his fingers.",

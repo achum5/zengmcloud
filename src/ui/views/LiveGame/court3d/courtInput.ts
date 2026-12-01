@@ -60,6 +60,7 @@ export const courtRosterOf = (away: any, home: any): RosterPlayer[] => {
 								}
 							: undefined,
 					...(outHurt(p) ? { out: true } : {}),
+					...(p.hand === "L" || p.hand === "R" ? { hand: p.hand } : {}),
 					name: p.name,
 					jerseyNumber: p.jerseyNumber,
 				});

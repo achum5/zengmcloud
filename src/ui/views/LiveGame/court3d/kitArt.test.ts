@@ -442,6 +442,29 @@ describe("a team's own jersey on the 3D floor", () => {
 		assert.isAbove(lefties, 0);
 	});
 
+	test("his hand picked, or the real man's: his sleeve goes with it", () => {
+		const kit = kitsFor({ colors }, { colors })[1];
+		const sleeve = { arm: "shoot", length: "full", color: "team1" } as const;
+		for (let pid = 0; pid < 60; pid++) {
+			for (const hand of ["L", "R"] as const) {
+				assert.strictEqual(
+					gearFor(pid, kit, { colors, picks: { sleeve, hand } }).sleeve?.arms,
+					hand,
+				);
+				assert.strictEqual(
+					gearFor(pid, kit, { colors, picks: { hand }, real: { sleeve } })
+						.sleeve?.arms,
+					hand,
+				);
+				assert.strictEqual(
+					gearFor(pid, kit, { colors, picks: { sleeve }, real: { hand } })
+						.sleeve?.arms,
+					hand,
+				);
+			}
+		}
+	});
+
 	test("what is picked is worn, the rest his own", () => {
 		const kit = kitsFor({ colors }, { colors })[1];
 		for (let pid = 0; pid < 40; pid++) {

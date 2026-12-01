@@ -15,8 +15,10 @@ import {
 	type GearTeam,
 	type GearRole,
 	type GearSide,
+	type Hand,
 	KNEE_STYLES,
 	type KneeStyle,
+	piecesOf,
 	type PlayerGear,
 	type ShoeCutPick,
 	type ShortsLength,
@@ -36,6 +38,7 @@ import {
 } from "../LiveGame/court3d/gearEra.ts";
 import { shortsWorn } from "../LiveGame/court3d/shortsEra.ts";
 import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
+import { leftyByChance } from "../LiveGame/court3d/lefty.ts";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
 
@@ -167,6 +170,8 @@ const NotWorn = ({ worn, season }: { worn: boolean; season: number }) =>
 	worn ? null : (
 		<span className="text-body-secondary small">Not worn in {season}</span>
 	);
+
+const HAND_NAMES: Record<Hand, string> = { R: "Right", L: "Left" };
 
 const SHORTS_NAMES: Record<ShortsLength, string> = {
 	short: "Short",
@@ -420,6 +425,10 @@ export const GearForm = ({
 	const [pose, setPose] = useState<GearPose>("stand");
 	const colors = gearTeam?.colors ?? DEFAULT_TEAM_COLORS;
 	const picks = gear ?? {};
+	// The hand he has on Auto: the real man's, or by chance (see lefty.ts).
+	const autoHand: Hand | undefined =
+		realGear?.hand ??
+		(pid === undefined ? undefined : leftyByChance(pid) ? "L" : "R");
 
 	const set = <K extends keyof PlayerGear>(
 		key: K,
@@ -755,6 +764,24 @@ export const GearForm = ({
 			</div>
 
 			<div style={{ flex: "1 1 240px", minWidth: 0 }}>
+				<Row id="customize-player-gear-hand" label="Shooting hand">
+					<select
+						id="customize-player-gear-hand"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={picks.hand ?? "auto"}
+						onChange={(event) => {
+							const to = event.target.value;
+							set("hand", to === "auto" ? "auto" : (to as Hand));
+						}}
+					>
+						<option value="auto">
+							{autoHand ? `Auto (${HAND_NAMES[autoHand]})` : "Auto"}
+						</option>
+						<option value="R">{HAND_NAMES.R}</option>
+						<option value="L">{HAND_NAMES.L}</option>
+					</select>
+				</Row>
 				<Row id="customize-player-gear-sleeve" label="Arm sleeve">
 					<select
 						id="customize-player-gear-sleeve"
@@ -971,12 +998,13 @@ export const GearForm = ({
 				</Row>
 
 				<div className="d-flex flex-wrap gap-2 mt-1">
-					{gear ? (
+					{piecesOf(gear) ? (
 						<button
 							type="button"
 							className="btn btn-light-bordered btn-sm"
 							onClick={() => {
-								onChange(undefined);
+								// (His hand stays his own.)
+								onChange(picks.hand ? { hand: picks.hand } : undefined);
 							}}
 						>
 							Reset to auto
@@ -993,7 +1021,10 @@ export const GearForm = ({
 									(other) => String(other.pid) === event.target.value,
 								);
 								if (from) {
-									onChange(from.gear);
+									onChange({
+										...piecesOf(from.gear),
+										...(picks.hand ? { hand: picks.hand } : {}),
+									});
 								}
 							}}
 						>

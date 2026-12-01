@@ -40,7 +40,7 @@ import {
 	teamTrait,
 	type ShoeCut,
 } from "./gearEra.ts";
-import { isLefty } from "./lefty.ts";
+import { leftyOf } from "./lefty.ts";
 import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
 import { SHORTS_HEM, shortsHemOf } from "./shortsEra.ts";
 import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
@@ -1698,12 +1698,14 @@ export const gearFor = (
 	} = {},
 ): Gear => {
 	const shoe = shoePick(picks, road);
-	const [auto, own] = autoGear(pid, kit, season, hurt, age);
+	// (His shooting hand: picked for him, the real man's, or by chance.)
+	const lefty = leftyOf(pid, picks?.hand ?? real?.hand);
+	const [auto, own] = autoGear(pid, kit, season, hurt, age, lefty);
 	const his = real
-		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road), own)
+		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road), own, lefty)
 		: auto;
 	const gear = picks
-		? pickedGear(his, pid, kit, colors, picks, shoe, own)
+		? pickedGear(his, pid, kit, colors, picks, shoe, own, lefty)
 		: his;
 	if (!shoe && realShoe !== undefined) {
 		const art = shoeArtOf(realShoe);
@@ -1798,9 +1800,11 @@ export const tapeFingers = (pid: number): number => {
 const autoGear = (
 	pid: number,
 	kit: Kit,
-	season?: number,
-	hurt?: readonly Hurt[],
-	age?: number,
+	season: number | undefined,
+	hurt: readonly Hurt[] | undefined,
+	age: number | undefined,
+	// A left-hander (see lefty.ts leftyOf).
+	lefty: boolean,
 ): [Gear, () => string] => {
 	const s =
 		season === undefined || !Number.isFinite(season)
@@ -1972,7 +1976,7 @@ const autoGear = (
 
 	// A sleeve: on his shooting arm, nearly always - a left-hander's left -
 	// and to the biceps.
-	const shoot = isLefty(pid) ? "L" : "R";
+	const shoot = lefty ? "L" : "R";
 	if (gearHabit(pid, "sleeve", s) < gearShare("sleeve", s)) {
 		const r = gearTrait(pid, "sleeve-arm");
 		gear.sleeve = {
@@ -2202,6 +2206,7 @@ const pickedGear = (
 	shoe: GearShoe | undefined,
 	// The color of his own gear, for a piece picked with none.
 	own: () => string,
+	lefty: boolean,
 ): Gear => {
 	// (No colors of the team's to go by: the uniform's own.)
 	const team = colors ?? ([kit.trim, kit.number, kit.numberEdge] as const);
@@ -2211,7 +2216,7 @@ const pickedGear = (
 	if (picks.sleeve === null) {
 		delete gear.sleeve;
 	} else if (picks.sleeve) {
-		const shoot = isLefty(pid) ? "L" : "R";
+		const shoot = lefty ? "L" : "R";
 		const arm = picks.sleeve.arm;
 		gear.sleeve = {
 			arms: arm === "both" ? "RL" : arm === "shoot" ? shoot : other(shoot),
