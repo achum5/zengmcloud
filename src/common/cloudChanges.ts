@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 843,
+		date: "2026-12-01",
+		text: "Gear: socks in the 3D game now come up as high as players wore them in their era: to under the knee with stripes round the top in the seventies, mid-calf in the eighties, lower in the nineties, and long on some players today. Customize Player has Sock height and Sock stripes to pick them for any player.",
+	},
+	{
 		n: 842,
 		date: "2026-12-01",
 		text: "3D game: players' jerseys and shorts are now real cloth, made in Blender. They hang loose off the shoulders and hips and fold as the players run, jump and sit, and the shorts are as long and as baggy as each player's era wore them.",

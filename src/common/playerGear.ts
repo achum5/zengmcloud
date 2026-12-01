@@ -40,8 +40,12 @@ export type PlayerGear = {
 	tights?: { legs: GearSide; color?: GearColor } | null;
 	knee?: { legs: GearSide; color?: GearColor } | null;
 	sock?: GearColor;
-	// How high his socks come (see SOCK_HEIGHTS).
+	// How high his socks come (see SOCK_HEIGHTS), and stripes round their
+	// top: two of a color, or three with the middle one of its own color
+	// (no color: his team's, one that shows on his socks; no middle color:
+	// one that shows on the others).
 	sockTop?: SockHeight;
+	sockStripes?: { n: 2 | 3; color?: GearColor; middle?: GearColor } | null;
 	// A sleeve on a calf, knee to ankle.
 	calf?: { legs: GearSide; color?: GearColor } | null;
 	// A T-shirt under his jersey, its sleeves showing.
@@ -176,6 +180,20 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 
 	if ((SOCK_HEIGHTS as readonly unknown[]).includes(raw.sockTop)) {
 		out.sockTop = raw.sockTop as SockHeight;
+	}
+	if (raw.sockStripes === null) {
+		out.sockStripes = null;
+	} else if (isObject(raw.sockStripes)) {
+		const { n } = raw.sockStripes;
+		const color = pieceColor(raw.sockStripes.color);
+		const middle = pieceColor(raw.sockStripes.middle);
+		if ((n === 2 || n === 3) && color !== undefined && middle !== undefined) {
+			out.sockStripes = {
+				n,
+				...(color ? { color } : {}),
+				...(middle && n === 3 ? { middle } : {}),
+			};
+		}
 	}
 	if ((SHOE_CUTS as readonly unknown[]).includes(raw.cut)) {
 		out.cut = raw.cut as ShoeCutPick;

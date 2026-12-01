@@ -97,7 +97,7 @@ export type Gear = {
 	sock: string;
 	// How high his socks come: their top above the floor, of his height
 	// (gearEra.ts SOCK_TOP - a crew sock's 0.115 if not said), and the
-	// stripes round their top, from the top down. (Not yet drawn.)
+	// stripes round their top, from the top down.
 	sockTop?: number;
 	sockStripes?: string[];
 	// A sleeve on his calf, from under his knee to his ankle. (Not yet drawn.)
@@ -2145,6 +2145,29 @@ const pickedGear = (
 			delete gear.sockTop;
 		} else {
 			gear.sockTop = SOCK_TOP[picks.sockTop];
+		}
+	}
+	if (picks.sockStripes === null) {
+		delete gear.sockStripes;
+	} else if (picks.sockStripes) {
+		// (In his team's color, as stripes were, if none was picked: the first
+		// of its colors that shows on his socks.)
+		const a = picks.sockStripes.color
+			? hex(picks.sockStripes.color)
+			: ([team[0], team[1], INK_DARK].find(
+					(c) => contrast(c, gear.sock) > 0.15,
+				) ?? INK_DARK);
+		if (picks.sockStripes.n === 2) {
+			gear.sockStripes = [a, a];
+		} else {
+			// (The middle one in a color that shows on the others and on his
+			// socks, if none was picked.)
+			const b = picks.sockStripes.middle
+				? hex(picks.sockStripes.middle)
+				: ([kit.numberEdge, INK_DARK, WHITE].find(
+						(c) => contrast(c, a) > 0.15 && contrast(c, gear.sock) > 0.15,
+					) ?? a);
+			gear.sockStripes = [a, b, a];
 		}
 	}
 	if (picks.calf === null) {

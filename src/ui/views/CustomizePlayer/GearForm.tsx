@@ -10,10 +10,15 @@ import {
 	type PlayerGear,
 	type ShoeCutPick,
 	type ShortsLength,
+	type SockHeight,
 	type TeamGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
-import { gearWorn, shoeCutWorn } from "../LiveGame/court3d/gearEra.ts";
+import {
+	gearWorn,
+	shoeCutWorn,
+	sockStripeShare,
+} from "../LiveGame/court3d/gearEra.ts";
 import { shortsWorn } from "../LiveGame/court3d/shortsEra.ts";
 import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
@@ -165,6 +170,14 @@ const SHORTS_NAMES: Record<ShortsLength, string> = {
 	knee: "To the knee",
 };
 
+const SOCK_NAMES: Record<SockHeight, string> = {
+	low: "Low",
+	crew: "Crew",
+	mid: "Mid-calf",
+	long: "Long",
+	high: "To the knee",
+};
+
 const CUT_NAMES: Record<ShoeCutPick, string> = {
 	low: "Low",
 	mid: "Mid",
@@ -308,6 +321,7 @@ export const GearForm = ({
 	}, [realShoeList]);
 	const sleeve = picks.sleeve;
 	const sleeveColor = sleeve?.color;
+	const stripes = picks.sockStripes;
 	const sided = (
 		key: "wrist" | "tights" | "knee",
 		which: "arms" | "legs",
@@ -627,6 +641,87 @@ export const GearForm = ({
 							set("sock", c ?? "auto");
 						}}
 					/>
+				</Row>
+				<Row id="customize-player-gear-sock-top" label="Sock height">
+					<select
+						id="customize-player-gear-sock-top"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={picks.sockTop ?? "auto"}
+						onChange={(event) => {
+							const to = event.target.value;
+							set("sockTop", to === "auto" ? "auto" : (to as SockHeight));
+						}}
+					>
+						<option value="auto">Auto</option>
+						{Object.entries(SOCK_NAMES).map(([height, text]) => (
+							<option key={height} value={height}>
+								{text}
+							</option>
+						))}
+					</select>
+				</Row>
+				<Row id="customize-player-gear-sock-stripes" label="Sock stripes">
+					<select
+						id="customize-player-gear-sock-stripes"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={
+							stripes === null ? "none" : stripes ? String(stripes.n) : "auto"
+						}
+						onChange={(event) => {
+							const to = event.target.value;
+							if (to === "auto") {
+								set("sockStripes", "auto");
+							} else if (to === "none") {
+								set("sockStripes", null);
+							} else {
+								const n = to === "3" ? 3 : 2;
+								set("sockStripes", {
+									n,
+									...(stripes?.color ? { color: stripes.color } : {}),
+									...(n === 3 && stripes?.middle
+										? { middle: stripes.middle }
+										: {}),
+								});
+							}
+						}}
+					>
+						<option value="auto">Auto</option>
+						<option value="none">None</option>
+						<option value="2">Two</option>
+						<option value="3">Three</option>
+					</select>
+					{stripes ? (
+						<>
+							<ColorPick
+								auto
+								value={stripes.color}
+								colors={colors}
+								label="Sock stripes color"
+								onChange={(c) => {
+									const { color: _, ...rest } = stripes;
+									set("sockStripes", { ...rest, ...(c ? { color: c } : {}) });
+								}}
+							/>
+							{stripes.n === 3 ? (
+								<ColorPick
+									auto
+									value={stripes.middle}
+									colors={colors}
+									label="Middle stripe color"
+									onChange={(c) => {
+										const { middle: _, ...rest } = stripes;
+										set("sockStripes", {
+											...rest,
+											...(c ? { middle: c } : {}),
+										});
+									}}
+								/>
+							) : null}
+							<NotWorn worn={sockStripeShare(season) > 0} season={season} />
+						</>
+					) : null}
 				</Row>
 
 				{shoes("shoe", "customize-player-gear-shoes", "Shoes", "Auto")}

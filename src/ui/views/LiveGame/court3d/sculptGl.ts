@@ -69,6 +69,8 @@ import {
 	RS,
 	SHIN,
 	SHINE_AT,
+	SOCK_STRIPE,
+	sockLines,
 	SHOE,
 	SHORTS,
 	T_ZIP,
@@ -133,7 +135,7 @@ const names = [
 	"CUT0",
 	// top, pit, neckIn, vAt
 	"CUT1",
-	// backAt, trim, sockTop, sole
+	// backAt, trim, his shin's length, sole
 	"CUT2",
 	// hipStripe, open, his torso's length, his thigh's
 	"CUT3",
@@ -214,6 +216,13 @@ const names = [
 	// A real shoe's picture (see shoeArt.ts): how high his shoe stands at
 	// its collar (0: none), the picture's width and height
 	"SHOE_ART",
+	// His socks: up each shin (see sculpt.ts sockLines) - its way up, and
+	// how far that way his ankle is
+	"SOCK_R",
+	"SOCK_L",
+	// how far up his shin they come, how many stripes round their top, the
+	// first's color and the second's (each 0xRRGGBB)
+	"SOCK",
 ] as const;
 type Name = (typeof names)[number];
 const U = Object.fromEntries(names.map((n, i) => [n, i])) as Record<
@@ -757,9 +766,26 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	} else if (kind == ${THIGH} || kind == ${SHIN}) {
 		vec3 c = side == 0 ? uP[C_LEGS_R].rgb : uP[C_LEGS_L].rgb;
 		bool skin = skinOf.z > 0.5;
-		if (kind == ${SHIN} && P.z < uP[CUT2].z) {
-			c = uP[C_SOCK].rgb;
-			skin = uP[SAME1].y > 0.5;
+		if (kind == ${SHIN}) {
+			// His socks, up his shin from his ankle as far as their top is as
+			// he stands; stripes round it (the second of three a color of its
+			// own: see sculpt.ts sockStripeAt).
+			vec4 shin = side == 0 ? uP[SOCK_R] : uP[SOCK_L];
+			float up = dot(P, shin.xyz) - shin.w;
+			if (up < uP[SOCK].x) {
+				c = uP[C_SOCK].rgb;
+				skin = uP[SAME1].y > 0.5;
+				float x = (uP[SOCK].x - up) / uP[CUT2].z - ${f1(SOCK_STRIPE.from)};
+				float i = floor(x / ${f1(SOCK_STRIPE.width + SOCK_STRIPE.gap)});
+				if (
+					x >= 0.0 && i < uP[SOCK].y
+					&& x - i * ${f1(SOCK_STRIPE.width + SOCK_STRIPE.gap)} < ${f1(SOCK_STRIPE.width)}
+				) {
+					float v = i == 1.0 ? uP[SOCK].w : uP[SOCK].z;
+					c = vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
+					skin = false;
+				}
+			}
 		}
 		bool pad = (side == 0 ? uP[BANDS].z : uP[BANDS].w) > 0.5;
 		if (pad && ((kind == ${THIGH} && t > 0.82) || (kind == ${SHIN} && t < 0.2))) {
@@ -1618,7 +1644,7 @@ export const paintParams = (
 	set(U.MISC, zs, lineW, margin, body.H);
 	set(U.CUT0, cut.waist, cut.band, cut.strap, cut.side);
 	set(U.CUT1, cut.top, cut.pit, cut.neckIn, cut.vAt);
-	set(U.CUT2, cut.backAt, cut.trim, cut.sockTop, cut.sole);
+	set(U.CUT2, cut.backAt, cut.trim, body.shin, cut.sole);
 	set(U.CUT3, cut.hipStripe, cut.open, body.torso, body.thigh);
 	set(U.BODY, body.hipW, body.ankleR, cut.top - T_ZIP * cut.top, hemOf(look));
 	set(U.PEL, b.pel.f, b.pel.s, b.pel.u);
@@ -1685,6 +1711,21 @@ export const paintParams = (
 	col(U.C_SKIN, pal.skin);
 	col(U.C_PALM, pal.palm);
 	col(U.C_SOCK, pal.sock);
+	const shins = sockLines(b.sk);
+	set(U.SOCK_R, ...shins[0]!);
+	set(U.SOCK_L, ...shins[1]!);
+	const stripes = pal.sockStripes;
+	const hex = (c: RGB | undefined) =>
+		c
+			? Math.round(c[0]) * 65536 + Math.round(c[1]) * 256 + Math.round(c[2])
+			: 0;
+	set(
+		U.SOCK,
+		cut.sockUp,
+		stripes?.length ?? 0,
+		hex(stripes?.[0]),
+		hex(stripes?.[1] ?? stripes?.[0]),
+	);
 	col(U.C_SHOE, pal.shoe);
 	col(U.C_SOLE, pal.sole);
 	col(U.C_TREAD, pal.tread);
