@@ -2414,6 +2414,8 @@ const getPlayerFaces = async (
 			hurt?: Hurt[];
 			// What the real man wore that season (see common/realGear.ts).
 			realGear?: PlayerGear;
+			// Not a real player: his face is made up.
+			madeUp?: true;
 		}
 	>
 > => {
@@ -2431,6 +2433,7 @@ const getPlayerFaces = async (
 			realShoe?: string;
 			hurt?: Hurt[];
 			realGear?: PlayerGear;
+			madeUp?: true;
 		}
 	> = {};
 	if (items.length === 0) {
@@ -2575,6 +2578,9 @@ const getPlayerFaces = async (
 		const realGear = realGearFor(p.realGear, season ?? currentSeason);
 		if (realGear) {
 			result[key].realGear = realGear;
+		}
+		if (p.real !== true && p.srID === undefined) {
+			result[key].madeUp = true;
 		}
 		// (As he is today: nothing for a season gone by.)
 		const hurt =

@@ -187,6 +187,29 @@ export const shoeCutFor = (
 				: "mid";
 };
 
+// HEADBANDS are part of a face: about one made-up face in five is drawn with
+// one, in any year - as many as wore them at their height, 2002-10, and a
+// few more than the 12 in a hundred of the games counted. Before them, how
+// many did: nobody till the end of the sixties, a few through the seventies,
+// eighties and nineties. (From the record, not film.)
+const HEADBANDS: Curve = [
+	[1969, 0],
+	[1972, 0.03],
+	[1999, 0.03],
+	[2002, 0.2],
+];
+const FACES_WITH_ONE = 0.2;
+// Whether a made-up player drawn with a headband wears it that season: all
+// of them from 2002, of the earlier ones as many as makes the league's share
+// right - a habit of his, like his gear.
+export const headbandWorn = (
+	pid: number,
+	season: number | undefined,
+): boolean => {
+	const share = at(HEADBANDS, season) / FACES_WITH_ONE;
+	return share >= 1 || gearHabit(pid, "headband", season) < share;
+};
+
 // The last season there is anything to go by: a season with no year, or one
 // still to come, is dressed as this one.
 export const GEAR_NOW = 2027;

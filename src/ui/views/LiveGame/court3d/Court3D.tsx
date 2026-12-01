@@ -103,6 +103,9 @@ import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { playsHere } from "./floor/setting.ts";
 import { gearFor, kitsFor, shade, streetClothes, type Look } from "./figure.ts";
+import type { PlayerFace } from "../../../util/playerFaces.ts";
+import { headbandWorn } from "./gearEra.ts";
+import { bareFace } from "./offCourt.ts";
 import { courtRosterOf, courtTeamsOf, introKindOf } from "./courtInput.ts";
 import { dressKit } from "./kitArt.ts";
 import { logoPicture } from "./logoPicture.ts";
@@ -1052,6 +1055,9 @@ const Court3D = ({
 	const heads = useRef(
 		new Map<number, { sprite?: HeadSprite; skin?: string }>(),
 	);
+	// (A made-up player's headband comes off in a season hardly anybody wore
+	// one - see gearEra.ts headbandWorn.)
+	const eraFaces = useRef(new WeakMap<PlayerFace, PlayerFace>());
 	const { faces, facesVersion, onFace } = useFaces(
 		looksThen,
 		roster,
@@ -1080,6 +1086,22 @@ const Court3D = ({
 					bump();
 				}
 			});
+		},
+		(pid, face) => {
+			if (
+				!face.madeUp ||
+				!face.face ||
+				face.face.accessories?.id === "none" ||
+				headbandWorn(pid, season)
+			) {
+				return face;
+			}
+			let bare = eraFaces.current.get(face);
+			if (!bare) {
+				bare = { ...face, face: bareFace(face.face) };
+				eraFaces.current.set(face, bare);
+			}
+			return bare;
 		},
 	);
 

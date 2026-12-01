@@ -667,6 +667,8 @@ export type ReplayLooks = {
 			hurt?: Hurt[];
 			// What the real man wore that season (see common/realGear.ts).
 			realGear?: PlayerGear;
+			// Not a real player: his face is made up.
+			madeUp?: true;
 		}
 	>;
 	teams: Record<

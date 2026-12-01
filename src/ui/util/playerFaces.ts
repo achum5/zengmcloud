@@ -34,6 +34,9 @@ export type PlayerFace = {
 	// What the real man wore that season, from Real Team Info (see
 	// common/realGear.ts).
 	realGear?: PlayerGear;
+	// Not a real player: his face is made up (so a headband on it is worn by
+	// the season - see court3d gearEra.ts headbandWorn).
+	madeUp?: true;
 };
 
 const keyOf = (pid: number, season: number | undefined) =>

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 830,
+		date: "2026-12-01",
+		text: "3D game: in seasons before 2002, made-up players mostly play without the headband their face is drawn with, since few players wore one then, and nobody before 1969. Real players keep theirs.",
+	},
+	{
 		n: 829,
 		date: "2026-12-01",
 		text: "Customize Player: a sleeve, wristband, tights or knee sleeve you pick can stay on Auto color. It then matches the rest of the team's gear, home and road.",

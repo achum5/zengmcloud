@@ -107,6 +107,9 @@ export const takeReplayLooks = async (
 			...(realShoe !== undefined ? { realShoe } : {}),
 			...(hurt ? { hurt } : {}),
 			...(realGear ? { realGear } : {}),
+			...(p.real !== true && p.srID === undefined
+				? { madeUp: true as const }
+				: {}),
 		};
 	}
 	for (const tid of tids) {

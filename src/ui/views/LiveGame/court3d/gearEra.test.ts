@@ -8,6 +8,7 @@ import {
 	gearHabit,
 	gearShare,
 	gearWorn,
+	headbandWorn,
 	oneLegShare,
 	shoeCutFor,
 } from "./gearEra.ts";
@@ -397,5 +398,21 @@ describe("gear by season", () => {
 			assert.strictEqual(picked.sleeve?.color, picked.tights?.color);
 			assert.strictEqual(picked.wrist?.color, colors[1]);
 		}
+	});
+	test("a made-up face's headband, by the season", () => {
+		const worn = (season: number) => share((pid) => headbandWorn(pid, season));
+		assert.strictEqual(worn(1962), 0);
+		// (3 in a hundred of the league: 3 in 20 of the faces drawn with one.)
+		assert.isBelow(Math.abs(worn(1985) - 0.15), 0.03);
+		assert.strictEqual(worn(2002), 1);
+		assert.strictEqual(worn(GEAR_NOW), 1);
+		// A habit: mostly the same from one season to the next.
+		let same = 0;
+		for (let pid = 0; pid < N; pid++) {
+			if (headbandWorn(pid, 1985) === headbandWorn(pid, 1986)) {
+				same += 1;
+			}
+		}
+		assert.isAbove(same / N, 0.9);
 	});
 });
