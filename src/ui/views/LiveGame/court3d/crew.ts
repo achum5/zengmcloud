@@ -50,6 +50,7 @@ import {
 	type Body,
 } from "./poses.ts";
 import { arenaSpecFor, type ArenaSpec } from "./arenaSpec.ts";
+import { STAFF_ON, STAFF_OVER } from "./staffWear.ts";
 
 // THE PEOPLE ON THE FLOOR WHO DON'T PLAY: three officials working the game,
 // each team's head coach in front of his bench, and the photographers down
@@ -3216,8 +3217,14 @@ const flashOf = (
 	return undefined;
 };
 
-// The build each of them is drawn with.
-export const crewBody = (m: CrewMember): Body => bodyOf(m.hgt, m.weight);
+// The build each of them is drawn with (in trousers made as cloth, a hand
+// on his knee on them - see poses.ts Body.over).
+export const crewBody = (m: CrewMember): Body => {
+	const b = bodyOf(m.hgt, m.weight);
+	return m.dress.outfit?.cloth && STAFF_ON
+		? { ...b, over: b.H * STAFF_OVER }
+		: b;
+};
 
 // Everyone working the game, at t: where they are and what they are doing,
 // and any camera flashing.

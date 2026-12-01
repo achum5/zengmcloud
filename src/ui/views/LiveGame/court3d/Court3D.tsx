@@ -78,7 +78,7 @@ import {
 	shotClockAt,
 } from "./clock.ts";
 import { clipDipAt, type CourtTimeline } from "./director.ts";
-import { crewAt, crewFor, type CrewMember } from "./crew.ts";
+import { crewAt, crewBody, crewFor, type CrewMember } from "./crew.ts";
 import {
 	headColors,
 	loadFaceTex,
@@ -1465,7 +1465,7 @@ const Court3D = ({
 					wordmark: "",
 					head: head?.sprite,
 				},
-				body: bodyOf(m.hgt, m.weight),
+				body: crewBody(m),
 				...(m.extra ? { extra: true as const } : {}),
 			});
 			crewKept.current.set(m.pid, { m, head, one: out.get(m.pid)! });
