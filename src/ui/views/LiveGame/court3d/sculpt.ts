@@ -1,3 +1,4 @@
+import { benchGrip } from "./benchHeld.ts";
 import { project, type Camera } from "./camera.ts";
 import {
 	ART_H,
@@ -994,6 +995,12 @@ const gripFor = (st: PlayerState, which: "R" | "L", holding: boolean): Grip => {
 		st.anim === "jerseyTug"
 	) {
 		return "fist";
+	}
+	// (On the bench: round his bottle, a fist, sat at rest - see
+	// benchHeld.ts.)
+	const bench = benchGrip(st, which);
+	if (bench) {
+		return bench;
 	}
 	return RELAXED.has(st.anim) ? "relaxed" : "open";
 };
