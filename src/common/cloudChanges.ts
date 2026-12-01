@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 821,
+		date: "2026-12-01",
+		text: "3D game: the picture is sharp now, as fine as your screen with smooth edges instead of blown-up pixel blocks. Players are lit by the arena lights overhead, with skin and shoes catching a little shine, their shadows on the floor are soft, and the dark cartoon outline around them is gone. If a phone can't keep up, the picture steps down a size on its own.",
+	},
+	{
 		n: 820,
 		date: "2026-12-01",
 		text: "3D game: no more stutter on phones when a game first opens. The new baskets, scorer's table and courtside seats now get ready one piece at a time instead of all in one frame.",
