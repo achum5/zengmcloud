@@ -1,6 +1,8 @@
-import { assert, test } from "vitest";
+import { assert, describe, test } from "vitest";
 import {
 	addReport,
+	newerBuild,
+	sameStaging,
 	advanceLead,
 	agrees,
 	dueChecks,
@@ -247,4 +249,30 @@ test("a report is checked once this court is past it, or at it when paused", () 
 	assert.strictEqual(dueChecks(f, 1100).length, 0);
 	assert.strictEqual(dueChecks(f, 1400).length, 1);
 	assert.strictEqual(dueChecks(f, 1999.9999).length, 1);
+});
+
+// THE SAME GAME, PART BY PART (see stagedFully): what another court staged,
+// against this one's.
+describe("3D: the same game staged, every part", () => {
+	test("the same first part and the same in every part both have", () => {
+		assert.isTrue(
+			sameStaging("abc|p0,p1@2026.12.01.1300", "abc|p0,p1,p2@x").same,
+		);
+		assert.deepEqual(sameStaging("abc|p0,q1@2026.12.01.1300", "abc|p0,p1@x"), {
+			same: false,
+			part: 1,
+			version: "2026.12.01.1300",
+		});
+		assert.strictEqual(sameStaging("abd|p0@v", "abc|p0@v").part, 0);
+		// (A build from before says its first part's alone.)
+		assert.isTrue(sameStaging("abc", "abc|p0,p1@v").same);
+		assert.isFalse(sameStaging("abd", "abc|p0@v").same);
+	});
+
+	test("the newer build: the later date and minute", () => {
+		assert.isTrue(newerBuild("2026.12.01.1300", "2026.12.01.1259"));
+		assert.isFalse(newerBuild("2026.12.01.1259", "2026.12.01.1300"));
+		assert.isFalse(newerBuild("2026.12.01.1300", "VERSION_NUMBER"));
+		assert.isFalse(newerBuild(undefined, "2026.12.01.1300"));
+	});
 });
