@@ -60,6 +60,7 @@ import {
 	type ShoeShape,
 	shoeShapeOf,
 } from "./meshBody.ts";
+import { HAND_META } from "./handMesh.meta.ts";
 import type { FingersOn } from "./handRig.ts";
 import {
 	bodyOf,
@@ -126,8 +127,21 @@ export const MESH_LIFT = MESH_SHELLS.map((sh) =>
 );
 // (And his shoes: which part of them each point is on - see SHOE_PARTS.)
 export const MESH_FACED = MESH_KINDS.map(
-	(name) => name === "head" || name === "neck" || name.startsWith("shoe"),
+	(name) =>
+		name === "head" ||
+		name === "neck" ||
+		name.startsWith("shoe") ||
+		name.startsWith("hand"),
 );
+// (His own hands, and his forearms, among the mesh's kinds of face: see
+// handInk.)
+const HAND_R_KIND = MESH_KINDS.indexOf("handR");
+const HAND_L_KIND = MESH_KINDS.indexOf("handL");
+const FORE_R_KIND = MESH_KINDS.indexOf("foreR");
+const FORE_L_KIND = MESH_KINDS.indexOf("foreL");
+// His thumb's and fingers' bones at rest, in his hand's frame (four joints
+// each), and which way each one's pad faces (see handMesh.meta.ts).
+const HAND_CHAINS = Object.values(HAND_META.chains);
 
 // A pinstripe (feet): how far apart, how wide - and the fewest sprite
 // pixels apart they are drawn at all.
@@ -4650,6 +4664,97 @@ export const sculpt = (
 				(lf * lf + ls * ls + lu * lu || 1);
 			return { m, p };
 		};
+		// HIS OWN HAND (see meshBody.ts withHands), as meshGl.ts handPaint
+		// paints it: each point where it is on the hand at rest (faceAt: along
+		// it from his wrist, out of his palm, to his thumb's side) - his palm
+		// and the inside of his fingers lighter, his nails, tape round his
+		// fingers.
+		const ramp = (a: number, z: number, x: number) => {
+			const t = Math.min(1, Math.max(0, (x - a) / (z - a)));
+			return t * t * (3 - 2 * t);
+		};
+		const handInk = (side: number) => {
+			const rx = faceAt[1]! * 0.001;
+			const ry = faceAt[2]! * 0.0025;
+			const rz = faceAt[3]! * 0.0025;
+			// (The bone of his thumb or a finger it is nearest, how far along
+			// that - 0 where it leaves his palm, 1 its next joint ... 3 its tip -
+			// and which way off it.)
+			let best = 1e9;
+			let u = 0;
+			let fc = 0;
+			let ox = 0;
+			let oy = 1;
+			let oz = 0;
+			for (let c = 0; c < 5; c++) {
+				const J = HAND_CHAINS[c]!.joints;
+				for (let k = 0; k < 3; k++) {
+					const a = J[k]!;
+					const z = J[k + 1]!;
+					const abx = z[0] - a[0];
+					const aby = z[1] - a[1];
+					const abz = z[2] - a[2];
+					const t = Math.min(
+						k === 2 ? 1.4 : 1,
+						Math.max(
+							k === 0 ? -0.6 : 0,
+							((rx - a[0]) * abx + (ry - a[1]) * aby + (rz - a[2]) * abz) /
+								(abx * abx + aby * aby + abz * abz),
+						),
+					);
+					const dx = rx - (a[0] + abx * t);
+					const dy = ry - (a[1] + aby * t);
+					const dz = rz - (a[2] + abz * t);
+					const l = dx * dx + dy * dy + dz * dz;
+					if (l < best) {
+						best = l;
+						u = k + t;
+						fc = c;
+						ox = dx;
+						oy = dy;
+						oz = dz;
+					}
+				}
+			}
+			const ol = Math.hypot(ox, oy + 1e-6, oz) || 1;
+			const P = HAND_CHAINS[fc]!.pad;
+			const pad = (ox * P[0] + (oy + 1e-6) * P[1] + oz * P[2]) / ol;
+			const inPalm = ramp(0, 0.006, ry) * ramp(-0.004, 0.014, rx);
+			const palmOf = ramp(0.1, 0.6, pad);
+			const w = fc === 0 ? ramp(0.6, 1, u) : ramp(0.15, 0.45, u);
+			const e = (inPalm + (palmOf - inPalm) * w) * 0.42;
+			const c = pal.skin;
+			ink.r = c[0] + (pal.palm[0] - c[0]) * e;
+			ink.g = c[1] + (pal.palm[1] - c[1]) * e;
+			ink.b = c[2] + (pal.palm[2] - c[2]) * e;
+			ink.tone = 0;
+			ink.cloth = false;
+			// His nail: on the back of his last bone, from a little before its
+			// middle out to its end.
+			const nail = ramp(2.38, 2.46, u) * ramp(-0.45, -0.6, pad);
+			if (nail > 0) {
+				ink.r += (c[0] + (pal.palm[0] - c[0]) * 0.62 + 6 - ink.r) * nail;
+				ink.g += (c[1] + (pal.palm[1] - c[1]) * 0.62 - ink.g) * nail;
+				ink.b += (c[2] + (pal.palm[2] - c[2]) * 0.62 - ink.b) * nail;
+			}
+			// Tape round a finger: its two bones nearest his palm, the joints
+			// left bare (his thumb's two past his palm).
+			const finger = fc === 0 ? THUMB : fc - 1;
+			const bone = fc === 0 ? u - 1 : u;
+			const inBone = bone - Math.floor(bone);
+			if (
+				tapedFinger(pal.tape[side]!, finger) &&
+				bone >= 0 &&
+				bone < 2 &&
+				inBone > TAPE.from &&
+				inBone < TAPE.to
+			) {
+				ink.r = pal.tapeColor[0];
+				ink.g = pal.tapeColor[1];
+				ink.b = pal.tapeColor[2];
+				ink.cloth = true;
+			}
+		};
 		const mb = drawMesh(
 			posed,
 			body.H,
@@ -4683,7 +4788,17 @@ export const sculpt = (
 						shoePart = -1;
 						return m.group;
 					}
-					let fc = massAt(k, Pf, Ps, Pu, arm);
+					// (The sleeve of his hand over his wrist painted as his forearm
+					// is: its band, his sleeve.)
+					const hand = k === HAND_R_KIND || k === HAND_L_KIND;
+					const sleeve = hand && faceAt[1]! < -1;
+					let fc = massAt(
+						sleeve ? (k === HAND_R_KIND ? FORE_R_KIND : FORE_L_KIND) : k,
+						Pf,
+						Ps,
+						Pu,
+						arm,
+					);
 					// (His kit on his torso painted where it is on his torso: an
 					// arm raised doesn't drag his jersey up with it.)
 					if (fc === torsoMass) {
@@ -4695,6 +4810,9 @@ export const sculpt = (
 					ink.cloth = false;
 					ink.gloss = 0;
 					paint(fc, Math.min(1, Math.max(0, along)), 0, 0, 1, 1, Pf, Ps, Pu);
+					if (hand && !sleeve) {
+						handInk(k === HAND_L_KIND ? 1 : 0);
+					}
 					if (tex && (k === headKind || k === neckKind)) {
 						faceOn(tex, faceAt);
 					}
