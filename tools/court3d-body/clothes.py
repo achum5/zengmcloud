@@ -309,7 +309,7 @@ J_HANG_TOP = 0.635
 J_TAPER = 0.03
 J_BLOUSE = BAND_U + 0.024
 J_TUCK = 0.007
-J_FACES = int(os.environ.get("J_FACES", "2400"))
+J_FACES = int(os.environ.get("J_FACES", "2000"))
 
 
 def hull2(P):
@@ -401,7 +401,7 @@ S_EASE = 0.0045
 S_BAND = 0.0035
 HEM = 0.84
 LEG_R = (1.08, 1.25)
-S_FACES = int(os.environ.get("S_FACES", "2200"))
+S_FACES = int(os.environ.get("S_FACES", "1800"))
 S_CROTCH = 0.03
 LEG_FROM = 0.02
 S_SEAT = 1.4

@@ -1,8 +1,8 @@
-import type { Race } from "../../../../common/types.ts";
 import type { Authored } from "./authored.ts";
 import type { Rig } from "./camera.ts";
 import { dress, faceFor, type CrewMember } from "./crew.ts";
 import type { CourtTimeline, Move, Track } from "./director.ts";
+import { kinFace, type Kid } from "./draftKin.ts";
 import { evalPlayer, withBody, type PlayerState } from "./evaluate.ts";
 import { dist, type Pt, type Pt3 } from "./geometry.ts";
 import {
@@ -68,6 +68,9 @@ export type FamilyTable = {
 	table: Pt;
 	guests: number[];
 	chairs: (Pt & { yaw: number })[];
+	// Whose family it is, and what they take after (see draftKin.ts).
+	pid?: number;
+	kid?: Kid;
 };
 // What the room needs to know of a scene (see draftVenue.ts): the families'
 // tables in it, when the one whose name is read is up on its feet, when the
@@ -427,10 +430,16 @@ export const placesOf = (
 export type DraftPlaces = ReturnType<typeof placesOf>;
 
 // His family's table, as the room has it (see DraftRoom).
-export const familyOf = (g: DraftPlaces): FamilyTable => ({
+export const familyOf = (
+	g: DraftPlaces,
+	pid?: number,
+	kid?: Kid,
+): FamilyTable => ({
 	table: g.table,
 	guests: g.guests,
 	chairs: [g.seat, g.kinSeat, g.otherSeat],
+	...(pid === undefined ? {} : { pid }),
+	...(kid ? { kid } : {}),
 });
 
 // ---- the pick, beat by beat (ms) --------------------------------------------
@@ -631,7 +640,7 @@ export const JET_MS = 1900;
 
 // The commissioner and the pick's family: drawn as those who work a game are
 // (their faces, their clothes), below any of their pids - his family looking
-// like his family.
+// like his family (each of their faces made from his: see draftKin.ts).
 export const COMMISSIONER = -201;
 export const MOTHER = -202;
 export const FATHER = -203;
@@ -720,14 +729,17 @@ const DRESSES = [
 	"#e8e4dc",
 ];
 const TIES = ["#6b1f2a", "#24365c", "#3c4a2a", "#5a3a6e", "#8a6d1f"];
+// (As tall and as heavy as each of them always is, whoever he is: his arms
+// go round them where they are - see poses.ts EMBRACE.)
 export const kinOf = (
 	who: Exclude<DraftKin, "none">,
 	pid: number,
-	race: Race | undefined,
+	kid: Kid | undefined,
 	as: number = KIN_PID[who],
 ): CrewMember => {
 	const main = DRESSES[Math.floor(unit(pid * 31 + 5) * DRESSES.length)]!;
 	const tie = TIES[Math.floor(unit(pid * 17 + 9) * TIES.length)]!;
+	const face = (seed: string) => kinFace(kid, who, String(pid), 0, seed);
 	if (who === "mom") {
 		return {
 			pid: as,
@@ -735,7 +747,7 @@ export const kinOf = (
 			team: 1,
 			hgt: 65,
 			weight: 140,
-			face: faceFor(`draft|mother|${pid}`, true, race),
+			face: face(`mother|${pid}`),
 			dress: dress(main, "#16161a", { sleeves: "long", trousers: true }),
 		};
 	}
@@ -746,7 +758,7 @@ export const kinOf = (
 			team: 1,
 			hgt: 74,
 			weight: 215,
-			face: faceFor(`draft|father|${pid}`, false, race),
+			face: face(`father|${pid}`),
 			dress: dress("#2b2f38", "#2b2f38", {
 				sleeves: "long",
 				shirt: "#cfdcef",
@@ -761,7 +773,7 @@ export const kinOf = (
 		team: 1,
 		hgt: 75,
 		weight: 190,
-		face: faceFor(`draft|brother|${pid}`, false, race),
+		face: face(`brother|${pid}`),
 		dress: dress("#20232b", "#20232b", {
 			sleeves: "long",
 			shirt: "#f2f2ee",
@@ -1190,7 +1202,8 @@ export const NO_BALL = { x: 5000, y: 20, z: 0.39 };
 
 export const stageDraftNight = (
 	pid: number,
-	race?: Race,
+	// What his family takes after (see draftKin.ts).
+	kid?: Kid,
 	take: DraftTake = takeOf(pid),
 ): Pick<
 	Authored,
@@ -1653,8 +1666,8 @@ export const stageDraftNight = (
 		flashes: flashesOf(g, N),
 		cast: [
 			commissioner(),
-			kinOf(take.hugger, pid, race),
-			...(take.other === "none" ? [] : [kinOf(take.other, pid, race)]),
+			kinOf(take.hugger, pid, kid),
+			...(take.other === "none" ? [] : [kinOf(take.other, pid, kid)]),
 			staffer(),
 			...press.map((p) => photographer(p.pid, pid * 11 + p.pid)),
 			...pit.map((p) => photographer(p.pid, p.pid)),
@@ -1681,7 +1694,7 @@ export const stageDraftNight = (
 		},
 		heedFrom: N.podium - 400,
 		room: {
-			families: [familyOf(g)],
+			families: [familyOf(g, pid, kid)],
 			upAt: (t) => t >= N.call + 200,
 			clapAt: clapOf(N),
 			jetFrom: N.atFoot - 2600,

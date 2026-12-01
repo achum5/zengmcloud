@@ -115,6 +115,66 @@ describe("cleanPlayerGear", () => {
 		);
 	});
 
+	test("how far down tights come, how wide a wristband is", () => {
+		assert.deepEqual(
+			cleanPlayerGear({
+				tights: { legs: "R", length: "three" },
+				wrist: { arms: "RL", color: "black", width: "long" },
+			}),
+			{
+				tights: { legs: "R", length: "three" },
+				wrist: { arms: "RL", color: "black", width: "long" },
+			},
+		);
+		assert.deepEqual(
+			cleanPlayerGear({
+				tights: { legs: "R", length: "ankle" },
+				knee: { legs: "L", length: "three" },
+				wrist: { arms: "L", width: "huge" },
+				elbow: { arms: "L", width: "long" },
+			}),
+			{
+				tights: { legs: "R" },
+				knee: { legs: "L" },
+				wrist: { arms: "L" },
+				elbow: { arms: "L" },
+			},
+		);
+	});
+
+	test("a sleeve on the upper arm alone", () => {
+		assert.deepEqual(
+			cleanPlayerGear({ sleeve: { arm: "shoot", length: "upper" } }),
+			{ sleeve: { arm: "shoot", length: "upper" } },
+		);
+		assert.isUndefined(
+			cleanPlayerGear({ sleeve: { arm: "shoot", length: "biceps" } }),
+		);
+	});
+
+	test("what is on a knee; which fingers are taped, in what", () => {
+		assert.deepEqual(
+			cleanPlayerGear({
+				knee: { legs: "RL", style: "brace" },
+				tape: { hands: "R", fingers: 16, color: "black" },
+			}),
+			{
+				knee: { legs: "RL", style: "brace" },
+				tape: { hands: "R", fingers: 16, color: "black" },
+			},
+		);
+		assert.deepEqual(
+			cleanPlayerGear({
+				knee: { legs: "RL", style: "cast" },
+				tape: { hands: "R", fingers: 64 },
+			}),
+			{ knee: { legs: "RL" }, tape: { hands: "R" } },
+		);
+		assert.deepEqual(cleanPlayerGear({ tape: { hands: "L", fingers: 0.5 } }), {
+			tape: { hands: "L" },
+		});
+	});
+
 	test("a piece with no color: his gear's own", () => {
 		const gear = {
 			sleeve: { arm: "shoot", length: "full" },

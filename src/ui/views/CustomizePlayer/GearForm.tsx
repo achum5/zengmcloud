@@ -7,15 +7,22 @@ import {
 	type GearColor,
 	type GearRole,
 	type GearSide,
+	KNEE_STYLES,
+	type KneeStyle,
 	type PlayerGear,
 	type ShoeCutPick,
 	type ShortsLength,
 	type SockHeight,
 	type SockStripes,
 	type TeamGear,
+	TIGHTS_LENGTHS,
+	type TightsLength,
+	WRIST_WIDTHS,
+	type WristWidth,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
 import {
+	CALF_SLEEVES_FROM,
 	gearWorn,
 	shoeCutWorn,
 	sockStripeShare,
@@ -171,6 +178,38 @@ const SHORTS_NAMES: Record<ShortsLength, string> = {
 	knee: "To the knee",
 };
 
+const TIGHTS_NAMES: Record<TightsLength, string> = {
+	full: "Full",
+	three: "Three-quarter",
+	knee: "To the knee",
+	shorts: "Compression shorts",
+};
+
+const KNEE_NAMES: Record<KneeStyle, string> = {
+	sleeve: "Sleeve",
+	padded: "Padded",
+	brace: "Hinged brace",
+	pad: "Old knee pad",
+};
+
+// Which fingers are taped (bits: see common/playerGear.ts).
+const TAPED_NAMES = [
+	[12, "Ring and little"],
+	[6, "Middle and ring"],
+	[3, "First and middle"],
+	[8, "Little"],
+	[4, "Ring"],
+	[2, "Middle"],
+	[1, "First"],
+	[16, "Thumb"],
+] as const;
+
+const WRIST_NAMES: Record<WristWidth, string> = {
+	thin: "Thin",
+	wide: "Wide",
+	long: "Long",
+};
+
 const SOCK_NAMES: Record<SockHeight, string> = {
 	low: "Low",
 	crew: "Crew",
@@ -314,6 +353,11 @@ const LEGS = [
 	["L", "Left leg"],
 	["RL", "Both legs"],
 ] as const;
+const HANDS = [
+	["R", "Right hand"],
+	["L", "Left hand"],
+	["RL", "Both hands"],
+] as const;
 
 // THE GEAR HE WEARS IN THE 3D GAME: each piece his own (Auto) unless picked
 // here (see common/playerGear.ts), shown on him as it is picked.
@@ -398,11 +442,13 @@ export const GearForm = ({
 	const sleeve = picks.sleeve;
 	const sleeveColor = sleeve?.color;
 	const sided = (
-		key: "wrist" | "tights" | "knee",
-		which: "arms" | "legs",
+		key: "wrist" | "tights" | "knee" | "calf" | "elbow" | "ankle" | "tape",
+		which: "arms" | "legs" | "hands",
 		id: string,
 		label: string,
-		options: typeof ARMS | typeof LEGS,
+		options: typeof ARMS | typeof LEGS | typeof HANDS,
+		// Whether anybody wore it the season shown.
+		worn = true,
 	) => {
 		const v = picks[key];
 		const color = v?.color;
@@ -413,7 +459,9 @@ export const GearForm = ({
 					? "auto"
 					: "arms" in v
 						? v.arms
-						: v.legs;
+						: "legs" in v
+							? v.legs
+							: v.hands;
 		return (
 			<Row id={id} label={label}>
 				{sideSelect({
@@ -431,6 +479,95 @@ export const GearForm = ({
 						}
 					},
 				})}
+				{v && key === "tights" && "legs" in v ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Tights length"
+						style={{ width: "auto" }}
+						value={(v as { length?: TightsLength }).length ?? "full"}
+						onChange={(event) => {
+							const to = event.target.value as TightsLength;
+							const { length: _, ...rest } = v as { length?: TightsLength };
+							set("tights", {
+								...rest,
+								...(to === "full" ? {} : { length: to }),
+							} as PlayerGear["tights"]);
+						}}
+					>
+						{TIGHTS_LENGTHS.map((length) => (
+							<option key={length} value={length}>
+								{TIGHTS_NAMES[length]}
+							</option>
+						))}
+					</select>
+				) : null}
+				{v && key === "wrist" && "arms" in v ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Wristband width"
+						style={{ width: "auto" }}
+						value={(v as { width?: WristWidth }).width ?? "wide"}
+						onChange={(event) => {
+							const to = event.target.value as WristWidth;
+							const { width: _, ...rest } = v as { width?: WristWidth };
+							set("wrist", {
+								...rest,
+								...(to === "wide" ? {} : { width: to }),
+							} as PlayerGear["wrist"]);
+						}}
+					>
+						{WRIST_WIDTHS.map((width) => (
+							<option key={width} value={width}>
+								{WRIST_NAMES[width]}
+							</option>
+						))}
+					</select>
+				) : null}
+				{v && key === "knee" && "legs" in v ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Knee style"
+						style={{ width: "auto" }}
+						value={(v as { style?: KneeStyle }).style ?? "sleeve"}
+						onChange={(event) => {
+							const to = event.target.value as KneeStyle;
+							const { style: _, ...rest } = v as { style?: KneeStyle };
+							set("knee", {
+								...rest,
+								...(to === "sleeve" ? {} : { style: to }),
+							} as PlayerGear["knee"]);
+						}}
+					>
+						{KNEE_STYLES.map((style) => (
+							<option key={style} value={style}>
+								{KNEE_NAMES[style]}
+							</option>
+						))}
+					</select>
+				) : null}
+				{v && key === "tape" && "hands" in v ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Fingers taped"
+						style={{ width: "auto" }}
+						value={String(v.fingers ?? "auto")}
+						onChange={(event) => {
+							const to = event.target.value;
+							const { fingers: _, ...rest } = v;
+							set("tape", {
+								...rest,
+								...(to === "auto" ? {} : { fingers: Number(to) }),
+							});
+						}}
+					>
+						<option value="auto">Auto</option>
+						{TAPED_NAMES.map(([fingers, text]) => (
+							<option key={fingers} value={fingers}>
+								{text}
+							</option>
+						))}
+					</select>
+				) : null}
 				{v ? (
 					<ColorPick
 						auto
@@ -438,7 +575,7 @@ export const GearForm = ({
 						colors={colors}
 						label={`${label} color`}
 						onChange={(c) => {
-							const { color: _, ...rest } = v;
+							const { color: _, ...rest } = v as { color?: string };
 							set(key, {
 								...rest,
 								...(c ? { color: c } : {}),
@@ -446,7 +583,7 @@ export const GearForm = ({
 						}}
 					/>
 				) : null}
-				{v ? <NotWorn worn={gearWorn(key, season)} season={season} /> : null}
+				{v ? <NotWorn worn={worn} season={season} /> : null}
 			</Row>
 		);
 	};
@@ -639,12 +776,13 @@ export const GearForm = ({
 								onChange={(event) => {
 									set("sleeve", {
 										...sleeve,
-										length: event.target.value as "full" | "forearm",
+										length: event.target.value as "full" | "forearm" | "upper",
 									});
 								}}
 							>
 								<option value="full">Full</option>
 								<option value="forearm">Forearm</option>
+								<option value="upper">Upper arm</option>
 							</select>
 							<ColorPick
 								auto
@@ -667,6 +805,21 @@ export const GearForm = ({
 					"customize-player-gear-wrist",
 					"Wristband",
 					ARMS,
+					gearWorn("wrist", season),
+				)}
+				{sided(
+					"elbow",
+					"arms",
+					"customize-player-gear-elbow",
+					"Elbow pad",
+					ARMS,
+				)}
+				{sided(
+					"tape",
+					"hands",
+					"customize-player-gear-tape",
+					"Finger tape",
+					HANDS,
 				)}
 				<Row id="customize-player-gear-shorts" label="Shorts">
 					<select
@@ -696,6 +849,7 @@ export const GearForm = ({
 					"customize-player-gear-tights",
 					"Tights",
 					LEGS,
+					gearWorn("tights", season),
 				)}
 				{sided(
 					"knee",
@@ -703,6 +857,15 @@ export const GearForm = ({
 					"customize-player-gear-knee",
 					"Knee sleeve",
 					LEGS,
+					gearWorn("knee", season),
+				)}
+				{sided(
+					"calf",
+					"legs",
+					"customize-player-gear-calf",
+					"Calf sleeve",
+					LEGS,
+					season >= CALF_SLEEVES_FROM,
 				)}
 
 				<Row id="customize-player-gear-socks" label="Socks">
@@ -747,6 +910,13 @@ export const GearForm = ({
 						}}
 					/>
 				</Row>
+				{sided(
+					"ankle",
+					"legs",
+					"customize-player-gear-ankle",
+					"Ankle brace",
+					LEGS,
+				)}
 
 				{shoes("shoe", "customize-player-gear-shoes", "Shoes", "Auto")}
 				{shoes(

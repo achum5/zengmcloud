@@ -4,6 +4,7 @@ import type { FaceTex } from "./faces.ts";
 import type { Look } from "./figure.ts";
 import {
 	GARB,
+	inUniform,
 	MESH_KINDS,
 	MESH_LIGHTS,
 	MESH_SS,
@@ -12,6 +13,7 @@ import {
 	restOf,
 	shoeShapeOf,
 	type Mesh,
+	WEAR,
 } from "./meshBody.ts";
 import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
 import type { Body } from "./poses.ts";
@@ -110,10 +112,20 @@ const PER_POINT = 3;
 // Each point as the mesh has it: where on his face it is (see bake.py); how
 // much it goes with his arm.
 const PER_REST = 2;
+// Which side of a face is seen (laid down as the camera has it - right, and
+// down the sheet - so the side the mesh's faces wind as from outside him is
+// what the card takes as their back): only his uniform's cloth is ever seen
+// from behind (see meshPoints).
+const FRONT = 1;
+const BACK = 2;
+// The inside of his uniform (up a leg of his shorts, in at an armhole): so
+// much of its cloth's color, out of the light - as the game's men have it
+// (see gpu/men.ts INSIDE).
+const INSIDE = 0.55;
 
 // The faces turned toward the camera, each corner a vertex of its own (so
 // a face knows which of its corners each is): just which face is there,
-// and where on it.
+// where on it, and which side of it (see BACK).
 export const MESH_VERT = `#version 300 es
 precision highp float;
 precision highp int;
@@ -148,7 +160,12 @@ flat in uint vTri;
 in vec2 vAt;
 out uvec4 o;
 void main() {
-	o = uvec4(vTri, floatBitsToUint(vAt.x), floatBitsToUint(vAt.y), 1u);
+	o = uvec4(
+		vTri,
+		floatBitsToUint(vAt.x),
+		floatBitsToUint(vAt.y),
+		gl_FrontFacing ? ${BACK}u : ${FRONT}u
+	);
 }`;
 
 // What a point of the mesh is painted, and how it is lit - here, and in the
@@ -361,7 +378,8 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		P,
 		mA(mi),
 		mB(mi),
-		0.0
+		// (Seen along it: see paint's wristband.)
+		1.0
 	);
 	shoePart = -1;
 	garb = -1;
@@ -534,6 +552,15 @@ void main() {
 		w0 * rest(a, 0) + w1 * rest(b, 0) + w2 * rest(c, 0)
 	);
 	vec3 col = meshLit(N);
+	// (His uniform from inside. A face of it the pose has turned over is no
+	// inside: its points face the camera still.)
+	vec4 f = rest(a, 0);
+	if (id.w == ${BACK}u && N.z < 0.0 && f.y < 0.5 && f.x > ${f1(GARB.jersey - 0.5)}) {
+		int g = int(f.x + 0.5);
+		col = (g == ${GARB.shorts}
+			? uP[C_SHORTS].rgb
+			: g == ${GARB.thigh} ? uP[C_SKIN].rgb : uP[C_JERSEY].rgb) * ${f1(INSIDE)};
+	}
 	oMesh = vec4(clamp(col / 255.0, 0.0, 1.0), float(cov) / ${f1(MESH_SS * MESH_SS)});
 	oZ = uvec4(floatBitsToUint(uZ.x + near * uZ.y), uint(group + 0.5), 0u, 0u);
 }`;
@@ -601,15 +628,18 @@ export const meshGlStart = (
 	if (!me) {
 		return undefined;
 	}
-	const nt = me.tris.length / 3;
+	// (Every face of the mesh: those of what he wears picked each time - see
+	// meshPoints.)
+	const { tris, kind } = me.all;
+	const nt = tris.length / 3;
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
 	const aV = new Uint16Array(nt * 3);
 	const aKind = new Uint8Array(nt * 3);
 	for (let t = 0; t < nt; t++) {
 		for (let c = 0; c < 3; c++) {
-			aV[t * 3 + c] = me.tris[t * 3 + c]!;
-			aKind[t * 3 + c] = me.kind[t]!;
+			aV[t * 3 + c] = tris[t * 3 + c]!;
+			aKind[t * 3 + c] = kind[t]!;
 		}
 	}
 	for (const [at, data, type] of [
@@ -636,10 +666,10 @@ export const meshGlStart = (
 	const triRows = Math.ceil(nt / ROW);
 	const triData = new Uint16Array(ROW * triRows * 4);
 	for (let t = 0; t < nt; t++) {
-		triData[t * 4] = me.tris[t * 3]!;
-		triData[t * 4 + 1] = me.tris[t * 3 + 1]!;
-		triData[t * 4 + 2] = me.tris[t * 3 + 2]!;
-		triData[t * 4 + 3] = me.kind[t]!;
+		triData[t * 4] = tris[t * 3]!;
+		triData[t * 4 + 1] = tris[t * 3 + 1]!;
+		triData[t * 4 + 2] = tris[t * 3 + 2]!;
+		triData[t * 4 + 3] = kind[t]!;
 	}
 	gl.texImage2D(
 		gl.TEXTURE_2D,
@@ -921,11 +951,15 @@ export const meshDraw = (
 	h: number,
 	params: Float32Array,
 	twists: Float32Array,
+	// (His uniform as cloth, if he is in it - see meshBody.ts inUniform - or
+	// as painted on him, as the page draws him.)
+	cloth = true,
 ): MeshDrawn | undefined => {
 	const me = meshData();
 	if (!me) {
 		return undefined;
 	}
+	const wear = cloth && inUniform(look) ? WEAR.uniform : WEAR.bare;
 	// (His shorts as long as his season's: see hemOf.)
 	const hem = hemOf(look);
 	const rig = meshRig(b, st, body, hem);
@@ -940,13 +974,15 @@ export const meshDraw = (
 		flare: shortsFlareFor(hem),
 		// (His shoes cut as his gear has them.)
 		shoe: shoeShapeOf(look.gear?.cut),
+		wear,
 	});
 	// His points, as numbers; how near and far he is, and his box.
-	const n = me.nBare;
+	const n = wear === WEAR.uniform ? me.n : me.nBare;
 	if (up.length < ROW * m.rows * 4) {
 		up = new Float32Array(ROW * m.rows * 4);
 	}
-	const { scr, pos, posT, nrm, away } = pts;
+	// (Each painted where it is painted: see meshPoints.)
+	const { scr, posP: pos, posT, nrm, away } = pts;
 	let z0 = Infinity;
 	let z1 = -Infinity;
 	let x0 = Infinity;
@@ -991,13 +1027,14 @@ export const meshDraw = (
 		return undefined;
 	}
 	// The faces turned toward the camera (see meshPoints), in order.
-	const nt = me.tris.length / 3;
+	const kinds = me.all.kind;
+	const nt = kinds.length;
 	if (shownIx.length < nt * 3) {
 		shownIx = new Uint16Array(nt * 3);
 	}
 	let shownN = 0;
 	for (let t = 0; t < nt; t++) {
-		if (!away[t] && !MESH_HIDDEN[me.kind[t]!]) {
+		if (!away[t] && !MESH_HIDDEN[kinds[t]!]) {
 			shownIx[shownN++] = t * 3;
 			shownIx[shownN++] = t * 3 + 1;
 			shownIx[shownN++] = t * 3 + 2;

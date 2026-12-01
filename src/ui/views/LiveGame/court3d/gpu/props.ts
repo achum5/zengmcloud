@@ -5,9 +5,11 @@ import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
 // tools/court3d-arena/props.py) - the baskets (the stanchion, its steel arm
 // and boom, the backboard and the shot clock's housing), the scorer's table
-// (its LED face, its rail, what is on it, the counter, the step and the
-// curtain behind it) and the benches' chairs, and the seats on the floor
-// (the chairs, the steps, the coolers), each set its own file - drawn on
+// (its LED face, its rail, the counter, the step and the curtain behind it)
+// and the benches' chairs, and the seats on the floor (the chairs, the
+// steps); and what is on the table and round the benches (extras.py: the
+// monitors and laptops, the towels, the coolers, the bottles and cups) -
+// each set its own file - drawn on
 // the card among the men (see scene.ts), each point as near the camera as
 // it is, so a man goes in front of the base or behind the column as he is.
 // Their light was baked by Cycles under the bowl's court lights into a
@@ -119,8 +121,10 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // otherwise).
 const FILES = {
 	baskets: { name: "props", v: 2 },
-	sideline: { name: "sideline", v: 2 },
-	courtside: { name: "courtside", v: 1 },
+	sideline: { name: "sideline", v: 3 },
+	courtside: { name: "courtside", v: 2 },
+	// What is on the table and round the benches (see extras.py).
+	extras: { name: "extras", v: 1 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: HTMLImageElement };

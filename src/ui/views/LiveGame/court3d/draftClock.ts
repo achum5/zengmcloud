@@ -1,7 +1,7 @@
-import type { Race } from "../../../../common/types.ts";
 import type { Authored } from "./authored.ts";
 import type { CrewMember } from "./crew.ts";
 import type { CourtTimeline } from "./director.ts";
+import type { Kid } from "./draftKin.ts";
 import { withBody, type PlayerState } from "./evaluate.ts";
 import {
 	boardCam,
@@ -85,8 +85,15 @@ const smooth = (u: number) => {
 	return v * v * (3 - 2 * v);
 };
 
-export type ClockProspect = { pid: number; race?: Race };
-type Seated = ClockProspect & { take: DraftTake; g: DraftPlaces; k: number };
+// (And what his family takes after: see draftKin.ts.)
+export type ClockProspect = { pid: number } & Kid;
+type Seated = {
+	pid: number;
+	kid: Kid;
+	take: DraftTake;
+	g: DraftPlaces;
+	k: number;
+};
 
 const sitting = (pid: number, at: DraftPlaces["seat"], t: number) =>
 	castState(
@@ -115,7 +122,8 @@ export const stageOnTheClock = (
 		) {
 			continue;
 		}
-		seated.push({ ...p, take, g, k: seated.length });
+		const { pid, ...kid } = p;
+		seated.push({ pid, kid, take, g, k: seated.length });
 		if (seated.length === 2) {
 			break;
 		}
@@ -123,10 +131,10 @@ export const stageOnTheClock = (
 	// His family round him (see kinOf): their own pids, a family apart.
 	const kinPid = (k: number, j: number) => -210 - 10 * k - j;
 	const cast: CrewMember[] = seated.flatMap((s) => [
-		kinOf(s.take.hugger, s.pid, s.race, kinPid(s.k, 0)),
+		kinOf(s.take.hugger, s.pid, s.kid, kinPid(s.k, 0)),
 		...(s.take.other === "none"
 			? []
-			: [kinOf(s.take.other, s.pid, s.race, kinPid(s.k, 1))]),
+			: [kinOf(s.take.other, s.pid, s.kid, kinPid(s.k, 1))]),
 	]);
 
 	const cameraAt = (t: number, narrow: boolean): Cam => {
@@ -203,7 +211,7 @@ export const stageOnTheClock = (
 					: [sitting(kinPid(s.k, 1), s.g.otherSeat, t)]),
 			]),
 		room: {
-			families: seated.map((s) => familyOf(s.g)),
+			families: seated.map((s) => familyOf(s.g, s.pid, s.kid)),
 			upAt: () => false,
 			clapAt: () => false,
 			jetFrom: Infinity,

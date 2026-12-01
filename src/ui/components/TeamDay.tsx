@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
@@ -13,6 +20,7 @@ import {
 } from "../views/LiveGame/court3d/teamDay/scenes.ts";
 import { gpuHere } from "../views/LiveGame/court3d/gpu/setting.ts";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
+import { blankIn, inkOf, type Box } from "./teamDayBlank.ts";
 
 const Stage = lazy(
 	() => import("../views/LiveGame/court3d/teamDay/TeamDayStage.tsx"),
@@ -33,7 +41,8 @@ const hasCard = () => {
 };
 
 // The picture, once it has been on the screen (the 3D court fetched only
-// then, after the page has painted), held still while it is off it.
+// then, after the page has painted), held still while it is off it - the
+// size of the box it is put in.
 const TeamDayPicture = ({
 	tid,
 	seed,
@@ -51,18 +60,11 @@ const TeamDayPicture = ({
 	const [shown, setShown] = useState(
 		typeof document === "undefined" || !document.hidden,
 	);
-	const [narrow, setNarrow] = useState(false);
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) {
 			return;
 		}
-		const measure = () => {
-			setNarrow(el.clientWidth < 560);
-		};
-		measure();
-		const sized = new ResizeObserver(measure);
-		sized.observe(el);
 		const watched = new IntersectionObserver(
 			(entries) => {
 				setSeen(entries.some((e) => e.isIntersecting));
@@ -75,7 +77,6 @@ const TeamDayPicture = ({
 		};
 		document.addEventListener("visibilitychange", onShown);
 		return () => {
-			sized.disconnect();
 			watched.disconnect();
 			document.removeEventListener("visibilitychange", onShown);
 		};
@@ -96,11 +97,7 @@ const TeamDayPicture = ({
 		};
 	}, [seen, wanted]);
 	return (
-		<div
-			ref={ref}
-			className="team-day-picture"
-			style={{ aspectRatio: narrow ? "4 / 3" : "16 / 9" }}
-		>
+		<div ref={ref} className="team-day-picture">
 			{wanted ? (
 				// (If it goes wrong, only the picture does - never the page round
 				// it - and it is tried again the next day.)
@@ -161,24 +158,96 @@ const useTeamDayShown = (tid: number) => {
 	};
 };
 
-// WHAT THE TEAM IS DOING TODAY, over each of its pages this season: its
-// line, "Flying to Denver · at Nuggets tomorrow", and the picture of it, small
-// - on the roster, not here: in the room the top of the page leaves (see
-// TeamDayScene).
-export const TeamDay = ({
-	tid,
-	picture = true,
-}: {
-	tid: number;
-	picture?: boolean;
-}) => {
+// WHAT THE TEAM IS DOING TODAY, in 3D, on its roster this season: in the
+// blank its top leaves (see blankIn) - its parent positioned, so it moves
+// nothing - and not at all if there is none big enough for it.
+export const TeamDayScene = ({ tid }: { tid: number }) => {
 	const day = useTeamDayShown(tid);
-	if (!day) {
+	const ref = useRef<HTMLDivElement | null>(null);
+	const [box, setBox] = useState<Box>();
+	const on = day?.scene !== undefined;
+	useLayoutEffect(() => {
+		const self = ref.current;
+		const room = self?.parentElement;
+		if (!on || !self || !room) {
+			return;
+		}
+		let frame: number | undefined;
+		const measure = () => {
+			frame = undefined;
+			const at = room.getBoundingClientRect();
+			const left = at.left + room.clientLeft;
+			const top = at.top + room.clientTop;
+			const got = blankIn(
+				{
+					left,
+					top,
+					right: left + room.clientWidth,
+					bottom: top + room.clientHeight,
+				},
+				inkOf(room, self),
+			);
+			const next = got
+				? {
+						x: Math.round(got.x - left),
+						y: Math.round(got.y - top),
+						w: Math.floor(got.w),
+						h: Math.floor(got.h),
+					}
+				: undefined;
+			setBox((was) =>
+				was?.x === next?.x &&
+				was?.y === next?.y &&
+				was?.w === next?.w &&
+				was?.h === next?.h
+					? was
+					: next,
+			);
+		};
+		const soon = () => {
+			frame ??= requestAnimationFrame(measure);
+		};
+		measure();
+		const sized = new ResizeObserver(soon);
+		sized.observe(room);
+		// (What is in it changed - a line longer, a button more - but not
+		// its size; never the picture's own.)
+		const changed = new MutationObserver((records) => {
+			if (records.some((r) => !self.contains(r.target))) {
+				soon();
+			}
+		});
+		changed.observe(room, {
+			subtree: true,
+			childList: true,
+			characterData: true,
+		});
+		window.addEventListener("resize", soon);
+		void document.fonts?.ready.then(soon);
+		return () => {
+			sized.disconnect();
+			changed.disconnect();
+			window.removeEventListener("resize", soon);
+			if (frame !== undefined) {
+				cancelAnimationFrame(frame);
+			}
+		};
+	}, [on]);
+	if (!day?.scene) {
 		return null;
 	}
 	return (
-		<div className="team-day mb-3" data-kind={day.shown.day.kind}>
-			{picture && day.scene ? (
+		<div
+			ref={ref}
+			className="team-day-blank"
+			data-kind={day.shown.day.kind}
+			style={
+				box
+					? { left: box.x, top: box.y, width: box.w, height: box.h }
+					: { display: "none" }
+			}
+		>
+			{box ? (
 				<TeamDayPicture
 					tid={tid}
 					seed={day.seed}
@@ -186,32 +255,6 @@ export const TeamDay = ({
 					day={day.shown.day}
 				/>
 			) : null}
-			<div className="team-day-caption">{day.shown.caption}</div>
-		</div>
-	);
-};
-
-// The picture alone, for a page with room of its own for it (the roster's
-// top: see Roster/TopStuff.tsx) - laid out there by `className`.
-export const TeamDayScene = ({
-	tid,
-	className,
-}: {
-	tid: number;
-	className: string;
-}) => {
-	const day = useTeamDayShown(tid);
-	if (!day?.scene) {
-		return null;
-	}
-	return (
-		<div className={`team-day ${className}`} data-kind={day.shown.day.kind}>
-			<TeamDayPicture
-				tid={tid}
-				seed={day.seed}
-				scene={day.scene}
-				day={day.shown.day}
-			/>
 		</div>
 	);
 };

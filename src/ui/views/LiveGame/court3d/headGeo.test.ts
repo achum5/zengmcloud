@@ -14,6 +14,7 @@ import {
 	PIC_SKIN,
 	reliefAt,
 } from "./headGeo.ts";
+import * as parts from "./headGeo.ts";
 
 // A face drawn by hand, as faces.js would have it in layers: a head (an
 // oval, skin), an ear each side of it, hair over the top of it and behind
@@ -80,6 +81,35 @@ const drawn = (with_: { band?: boolean; long?: boolean } = {}): HeadLayers => {
 	return L;
 };
 const TONE = { skin: SKIN, hair: HAIR, bald: false, long: false };
+// (Where in a head's picture a point of the drawing is - from the point of
+// its mesh nearest the middle of his face: the color there, and how steep
+// the fine of his face is there.)
+const lookAt = (d: NonNullable<ReturnType<typeof headDeep>>) => {
+	const m = d.meshes[0]!;
+	let best = 0;
+	for (let i = 0; i < m.points.length / HEAD_POINT / 2; i++) {
+		const o = i * HEAD_POINT;
+		if (
+			Math.hypot(m.points[o]!, m.points[o + 1]!) <
+			Math.hypot(m.points[best]!, m.points[best + 1]!)
+		) {
+			best = o;
+		}
+	}
+	const ox = m.points[best + 6]! * d.pic.w - (m.points[best]! + 200) * 0.6;
+	const oy = m.points[best + 7]! * d.pic.h - (m.points[best + 1]! + 300) * 0.6;
+	const px = (X: number, Y: number) =>
+		Math.floor(Y * 0.6 + oy) * d.pic.w + Math.floor(X * 0.6 + ox);
+	return {
+		color: (X: number, Y: number) => [
+			...d.pic.data.subarray(px(X, Y) * 4, px(X, Y) * 4 + 3),
+		],
+		tilt: (X: number, Y: number) => {
+			const k = Math.floor(Y * 0.6 + oy) * d.bump.w + Math.floor(X * 0.6 + ox);
+			return [d.bump.data[k * 2]!, d.bump.data[k * 2 + 1]!];
+		},
+	};
+};
 
 describe("how far in each pixel is", () => {
 	test("from the nearest pixel that is not in", () => {
@@ -212,7 +242,8 @@ describe("a head with depth, from a face's drawing in layers", () => {
 				// little forward of it; colored his skin, beside his picture.)
 				expect(z).toBeLessThan(8);
 				expect(points[o + 6]!).toBeGreaterThan((deep.pic.w - 4) / deep.pic.w);
-				expect(points[o + 10]).toBe(0);
+				// (An ear: so marked - see gpu/heads3d.ts.)
+				expect(points[o + 10]).toBe(-1);
 				expect(
 					Math.hypot(points[o + 3]!, points[o + 4]!, points[o + 5]!),
 				).toBeCloseTo(1, 4);
@@ -459,56 +490,176 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			}
 		}
 		const eyed = headDeep(L, TONE)!;
-		const m = eyed.meshes[0]!;
-		let best = 0;
-		for (let i = 0; i < m.points.length / HEAD_POINT / 2; i++) {
-			const o = i * HEAD_POINT;
-			if (
-				Math.hypot(m.points[o]!, m.points[o + 1]!) <
-				Math.hypot(m.points[best]!, m.points[best + 1]!)
-			) {
-				best = o;
-			}
-		}
-		const ox = m.points[best + 6]! * eyed.pic.w - (m.points[best]! + 200) * 0.6;
-		const oy =
-			m.points[best + 7]! * eyed.pic.h - (m.points[best + 1]! + 300) * 0.6;
-		const color = (d: typeof deep, X: number, Y: number) => {
-			const x = Math.floor(X * 0.6 + ox);
-			const y = Math.floor(Y * 0.6 + oy);
-			return [
-				...d.pic.data.subarray(
-					(y * d.pic.w + x) * 4,
-					(y * d.pic.w + x) * 4 + 3,
-				),
-			];
-		};
-		const tilt = (d: typeof deep, X: number, Y: number) => {
-			const k = Math.floor(Y * 0.6 + oy) * d.bump.w + Math.floor(X * 0.6 + ox);
-			return [d.bump.data[k * 2]!, d.bump.data[k * 2 + 1]!];
-		};
+		const { color, tilt } = lookAt(eyed);
+		const plain = lookAt(deep).color;
 		for (const cx of [145, 255]) {
 			// (The white of it, low in it off his iris: light, not his skin.)
-			const white = color(eyed, cx - 20, 324);
+			const white = color(cx - 20, 324);
 			expect(white[1]!).toBeGreaterThan(170);
 			expect(Math.abs(white[0]! - white[2]!)).toBeLessThan(40);
 			// (His iris where his pupil is drawn: dark.)
-			expect(color(eyed, cx, 323)[0]!).toBeLessThan(90);
+			expect(color(cx, 323)[0]!).toBeLessThan(90);
 			// (His eyeball, round out of it: not level.)
-			const [sx, sy] = tilt(eyed, cx - 14, 326);
+			const [sx, sy] = tilt(cx - 14, 326);
 			expect(Math.abs(sx! - 128) + Math.abs(sy! - 128)).toBeGreaterThan(2);
 		}
 		// (The top of each, under his upper lid: his skin, not white - and the
 		// lid drawn dark over his left one his skin too, not black.)
 		for (const cx of [145, 255]) {
-			const lid = color(eyed, cx - 6, 311);
-			const skin = color(deep, cx - 6, 311);
+			const lid = color(cx - 6, 311);
+			const skin = plain(cx - 6, 311);
 			expect(Math.abs(lid[0]! - skin[0]!)).toBeLessThan(30);
 			expect(Math.abs(lid[1]! - skin[1]!)).toBeLessThan(30);
 		}
 		// (Between his eyes, and over his brow: as they were.)
-		expect(color(eyed, 200, 320)).toEqual(color(deep, 200, 320));
-		expect(color(eyed, 145, 280)).toEqual(color(deep, 145, 280));
+		expect(color(200, 320)).toEqual(plain(200, 320));
+		expect(color(145, 280)).toEqual(plain(145, 280));
+	});
+	test("his brows: hair where they are drawn, soft at their edges, standing out", () => {
+		const L = drawn();
+		L.brows = new Uint8Array(L.w * L.h);
+		for (let y = 0; y < L.h; y++) {
+			for (let x = 0; x < L.w; x++) {
+				const X = (x + 0.5) / 0.6;
+				const Y = (y + 0.5) / 0.6;
+				if (Math.abs(Math.abs(X - 200) - 55) < 32 && Math.abs(Y - 282) < 7) {
+					L.brows[y * L.w + x] = 255;
+				}
+			}
+		}
+		L.browColor = [40, 25, 15];
+		const browed = headDeep(L, TONE)!;
+		const { color, tilt } = lookAt(browed);
+		const plain = lookAt(deep).color;
+		for (const s of [-1, 1]) {
+			const X = 200 + s * 60;
+			// (In the body of it: all but his brow's own color.)
+			expect(color(X, 282)[0]!).toBeLessThan(plain(X, 282)[0]! - 100);
+			// (Its edge: between that and his skin.)
+			const edge = color(X, 290)[0]!;
+			expect(edge).toBeLessThan(plain(X, 290)[0]! - 5);
+			expect(edge).toBeGreaterThan(color(X, 282)[0]! + 15);
+			// (Standing out of his face over it: the fine of his face coming
+			// out, down into it.)
+			expect(tilt(X, 276)[1]!).toBeGreaterThan(128);
+		}
+		// (Off it: as it was.)
+		expect(color(200, 282)).toEqual(plain(200, 282));
+		expect(color(150, 310)).toEqual(plain(150, 310));
+	});
+	test("his mouth: lips round its line, a crease between them; open, his teeth", () => {
+		const { MOUTH_PART: P } = parts;
+		const mouthed = (open: boolean, beard = false) => {
+			const L = drawn();
+			L.mouth = new Uint8Array(L.w * L.h);
+			L.facialHair = new Uint8Array(L.w * L.h);
+			for (let y = 0; y < L.h; y++) {
+				for (let x = 0; x < L.w; x++) {
+					const X = (x + 0.5) / 0.6;
+					const Y = (y + 0.5) / 0.6;
+					const i = y * L.w + x;
+					if (Math.abs(X - 200) < 28 && Math.abs(Y - 440) < (open ? 6 : 2.5)) {
+						L.mouth[i] = open ? P.teeth : P.line;
+					}
+					if (beard && Math.abs(X - 200) < 40 && Y > 420 && Y < 439) {
+						L.facialHair[i] = 255;
+					}
+				}
+			}
+			return lookAt(headDeep(L, TONE)!);
+		};
+		const plain = lookAt(deep).color;
+		const shut = mouthed(false);
+		// (His lips over and under it: redder than his skin.)
+		const redder = (c: number[], d: number[]) => c[0]! / c[1]! - d[0]! / d[1]!;
+		expect(redder(shut.color(200, 437), plain(200, 437))).toBeGreaterThan(0.08);
+		expect(redder(shut.color(200, 444), plain(200, 444))).toBeGreaterThan(0.08);
+		// (The crease between them, darker than his lips either side.)
+		expect(shut.color(200, 440)[0]!).toBeLessThan(
+			shut.color(200, 446)[0]! - 15,
+		);
+		// (His lower lip standing out: the fine of his face going up into it
+		// under it.)
+		expect(shut.tilt(200, 452)[1]!).toBeLessThan(128);
+		// (Past its corners, and under his chin: as they were.)
+		expect(shut.color(270, 440)).toEqual(plain(270, 440));
+		expect(shut.color(200, 480)).toEqual(plain(200, 480));
+		// (Open: his teeth - light - in it.)
+		const open = mouthed(true);
+		expect(open.color(200, 438)[1]!).toBeGreaterThan(plain(200, 438)[1]! + 30);
+		// (Under his mustache: his lips' color all but none.)
+		const under = mouthed(false, true);
+		expect(
+			Math.abs(redder(under.color(200, 437), plain(200, 437))),
+		).toBeLessThan(redder(shut.color(200, 437), plain(200, 437)) / 3);
+	});
+	test("his beard: hair on his face, out to his edge round the side of his head - not on round behind his ears", () => {
+		const L = drawn();
+		L.facialHair = new Uint8Array(L.w * L.h);
+		L.beard = new Uint8ClampedArray(L.w * L.h * 4);
+		// (A sideburn down his left side, a little in from his edge.)
+		for (let y = 0; y < L.h; y++) {
+			for (let x = 0; x < L.w; x++) {
+				const X = (x + 0.5) / 0.6;
+				const Y = (y + 0.5) / 0.6;
+				const i = y * L.w + x;
+				if (X > 80 && X < 100 && Y > 300 && Y < 400 && L.head[i]) {
+					L.facialHair[i] = 255;
+					L.beard.set([HAIR[0], HAIR[1], HAIR[2], 255], i * 4);
+				}
+			}
+		}
+		const d = headDeep(L, TONE)!;
+		const plain = lookAt(deep).color;
+		// (On his face: hair, darker than his skin.)
+		expect(lookAt(d).color(90, 370)[0]!).toBeLessThan(plain(90, 370)[0]! - 60);
+		// (The side of his head - colored from his edge - on the rows of it:
+		// his beard, marked as on his skin; under them, his skin.)
+		const m = d.meshes[0]!;
+		const n = m.points.length / HEAD_POINT / 2;
+		const side = (o: number) => {
+			const x = Math.floor(m.points[o + 8]! * d.pic.w);
+			const y = Math.floor((m.points[o + 9]! + 0.5) * d.pic.h);
+			return [
+				...d.pic.data.subarray(
+					(y * d.pic.w + x) * 4,
+					(y * d.pic.w + x) * 4 + 4,
+				),
+			];
+		};
+		let beards = 0;
+		let skins = 0;
+		for (let i = 0; i < n; i++) {
+			const f = i * HEAD_POINT;
+			const X = m.points[f]! + HEAD_MID.x;
+			const Y = m.points[f + 1]! + HEAD_MID.y;
+			if (X > 120 || m.points[f + 2] !== m.points[(i + n) * HEAD_POINT + 2]) {
+				continue;
+			}
+			const c = side(f);
+			if (Y > 330 && Y < 380) {
+				expect(c[0]!).toBeLessThan(SKIN[0] - 60);
+				// (Lit as hair - see gpu/heads3d.ts.)
+				expect(c[3]).toBeGreaterThanOrEqual(parts.PIC_BEARD);
+				expect(c[3]).toBeLessThan((PIC_SKIN + PIC_HAIR) / 2);
+				beards++;
+			} else if (Y > 430 && Y < 470) {
+				expect(c.slice(0, 3)).toEqual([...SKIN]);
+				expect(c[3]).toBe(PIC_SKIN);
+				skins++;
+			}
+			// (The back of him, round from his edge: so marked - see
+			// gpu/heads3d.ts, his beard left off it.)
+			expect(m.points[(i + n) * HEAD_POINT + 10]).toBeGreaterThanOrEqual(1);
+		}
+		expect(beards).toBeGreaterThan(1);
+		expect(skins).toBeGreaterThan(0);
+		// (Where it comes up to, by his temple: the top of his sideburn, his
+		// left side only.)
+		expect(d.beardTop![0]!).toBeGreaterThan(299);
+		expect(d.beardTop![0]!).toBeLessThan(304);
+		expect(d.beardTop![1]).toBeUndefined();
+		expect(deep.beardTop).toBeUndefined();
 	});
 	test("his edge on his outline, not where the grid's corners were", () => {
 		// (The drawing's outline here: the hair's oval over the top of him.)
@@ -538,7 +689,7 @@ describe("a head with depth, from a face's drawing in layers", () => {
 				edgeOf.points[i * HEAD_POINT + 2] ===
 				edgeOf.points[(i - half) * HEAD_POINT + 2]
 			) {
-				expect(edgeOf.points[i * HEAD_POINT + 10]).toBe(0);
+				expect(edgeOf.points[i * HEAD_POINT + 10]).toBe(1);
 			}
 		}
 		// (What each pixel is - skin, hair, cloth - in place of how solid:
@@ -597,7 +748,7 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			}
 			// (All its own, well in from his edge.)
 			if (m.points[b + 2]! < -120) {
-				expect(m.points[b + 10]).toBeGreaterThan(0.9);
+				expect(m.points[b + 10]).toBeGreaterThan(1.9);
 			}
 		}
 		expect(hairs).toBeGreaterThan(20);

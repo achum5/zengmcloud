@@ -2454,6 +2454,27 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 		: undefined;
 };
 
+// WHAT IS ON THE TABLE AND ROUND THE BENCHES, BUILT IN BLENDER (see
+// gpu/props.ts): each bench's towels' stripe, bottles' caps and its
+// stand's skirt in its team's color, the coolers (and their carriers and
+// cups' tube) in theirs - none of it at the camera, if it is in among
+// them.
+export const extrasLookOf = (f: Frame): PropsLook | undefined => {
+	const c = f.arena.courtside;
+	return c && f.arena.benchColors
+		? {
+				pad: c.chair,
+				print: undefined,
+				screen: undefined,
+				rings: [STILL_RING, STILL_RING],
+				out: false,
+				teams: f.arena.benchColors,
+				cooler: c.cooler,
+				near: COURTSIDE_NEAR,
+			}
+		: undefined;
+};
+
 // What the lit panels on the baskets show: the building's own, or the
 // sponsor the boards show (see boardAt).
 const stanchionScreen = (f: Frame, screen: BoardScreen) =>
@@ -2651,7 +2672,13 @@ export const hoopsAndBalls = (
 // the lights down for the starting lineups, the board over center court,
 // the photographers' flashes, the name under whoever has the ball - each
 // with the part of the picture it takes up, there only when it shows.
-export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
+export const overlays = (
+	f: Frame,
+	screen: BoardScreen,
+	// (The board over center court drawn by the card - see
+	// gpu/scoreboard.ts - not here.)
+	boardOnCard = false,
+): FrameItem[] => {
 	const { cam, tl, arena } = f;
 	const { t, players, ball } = f.moment;
 	const venue = f.venue;
@@ -2702,7 +2729,7 @@ export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
 	}
 	// The board over center court, when the picture takes it in.
 	const jumbotron = arena.jumbotron;
-	if (jumbotron && !venue && jumbotronShown(cam, jumbotron)) {
+	if (jumbotron && !venue && !boardOnCard && jumbotronShown(cam, jumbotron)) {
 		out.push({
 			depth: 0,
 			box: jumbotronBox(jumbotron),

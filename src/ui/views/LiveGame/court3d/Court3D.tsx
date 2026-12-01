@@ -102,6 +102,7 @@ import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
 import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
+import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { playsHere } from "./floor/setting.ts";
@@ -977,17 +978,26 @@ const Court3D = ({
 				region: away?.region,
 				colors: away?.colors,
 			};
-			return makeJumbotron(arenaSpecFor(h).jumbotron.style, {
-				home: h,
-				away: a,
-				logos: crests,
-				ads: adsFor(
-					home?.abbrev ?? home?.name ?? "",
-					home?.colors,
-					ownAds,
-					(url) => adPictures.get(url),
-				),
-			});
+			const spec = arenaSpecFor(h).jumbotron;
+			// (Built in Blender, for the card: fetched now.)
+			if (gpuHere()) {
+				boardFetch(spec.board);
+			}
+			return makeJumbotron(
+				spec.style,
+				{
+					home: h,
+					away: a,
+					logos: crests,
+					ads: adsFor(
+						home?.abbrev ?? home?.name ?? "",
+						home?.colors,
+						ownAds,
+						(url) => adPictures.get(url),
+					),
+				},
+				spec.board,
+			);
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, crests, adPictures],
@@ -1726,10 +1736,31 @@ const Court3D = ({
 		}
 	}, [timeline]);
 
+	// (Paused and on again, told in the log: drawn slower between - see
+	// pace.ts - and left out of the frame rate.)
+	const pausedSaid = useRef(paused);
+	useEffect(() => {
+		if (pausedSaid.current !== paused) {
+			pausedSaid.current = paused;
+			logLine(
+				`${paused ? "paused" : "on again"} at ${(play.current.t / 1000).toFixed(0)} s`,
+			);
+		}
+	}, [paused]);
+
 	// Follow the page's cursor (see playback.ts).
 	useEffect(() => {
 		if (timeline) {
-			onCursor(play.current, timeline, { cursor, paused, skips, follower });
+			const s = play.current;
+			const { t, prevCursor } = s;
+			onCursor(s, timeline, { cursor, paused, skips, follower });
+			// (A jump of the page's - fast-forward, the next play, a rewind -
+			// told in the log: what comes after it on the picture is a cut.)
+			if (prevCursor >= 0 && Math.abs(s.t - t) > CUT_JUMP) {
+				logLine(
+					`page ${cursor > prevCursor ? `on ${cursor - prevCursor}` : `back ${prevCursor - cursor}`} lines: cut from ${(t / 1000).toFixed(0)} s to ${(s.t / 1000).toFixed(0)} s`,
+				);
+			}
 		}
 	}, [cursor, follower, paused, skips, timeline]);
 
@@ -2688,6 +2719,7 @@ const Court3D = ({
 									: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`
 							}${warm ? " · under black, made ready" : ""}`,
 							shot: staging ? "pregame" : shotName,
+							still,
 						},
 					);
 				}

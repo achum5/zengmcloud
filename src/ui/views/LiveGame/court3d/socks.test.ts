@@ -1,6 +1,20 @@
 import { assert, describe, test } from "vitest";
 import { SOCK_TOP } from "./gearEra.ts";
-import { SOCK_STRIPE, sockLines, sockStripeAt, sockUpOf } from "./sculpt.ts";
+import {
+	BRACE_TOP,
+	CALF_TOP,
+	FINGER_BONES,
+	SOCK_STRIPE,
+	TAPED_BONE,
+	TIGHTS_STOP,
+	WRIST_FROM,
+	WRIST_TO,
+	shadeOff,
+	sockLines,
+	sockStripeAt,
+	sockUpOf,
+	tapedFinger,
+} from "./sculpt.ts";
 import type { Skeleton } from "./poses.ts";
 
 describe("socks", () => {
@@ -53,5 +67,49 @@ describe("socks", () => {
 		assert.strictEqual(at(SOCK_STRIPE.from + 2 * pitch + 0.001, 3), 2);
 		assert.strictEqual(at(SOCK_STRIPE.from + 2 * pitch + 0.001, 2), -1);
 		assert.strictEqual(at(SOCK_STRIPE.from + 0.001, 0), -1);
+	});
+
+	test("a brace on his ankle under his sock's top; a calf sleeve over it", () => {
+		const body = { H: 6.6, ankleH: 0.2, shin: 1.35 };
+		const brace = sockUpOf(BRACE_TOP, body);
+		assert.isAbove(brace, 0.2);
+		assert.isBelow(brace, sockUpOf(SOCK_TOP.crew, body));
+		assert.isAbove(CALF_TOP * body.shin, sockUpOf(SOCK_TOP.high, body));
+		assert.isBelow(CALF_TOP, 1);
+	});
+
+	test("tape on the two bones of a finger nearest its knuckle", () => {
+		assert.isAbove(FINGER_BONES[1], TAPED_BONE);
+		assert.isBelow(FINGER_BONES[2], TAPED_BONE);
+		assert.isTrue(tapedFinger(0b1100, 3));
+		assert.isTrue(tapedFinger(0b1100, 2));
+		assert.isFalse(tapedFinger(0b1100, 1));
+		assert.isFalse(tapedFinger(0b1111, 4));
+		assert.isTrue(tapedFinger(0b10000, 4));
+		assert.isFalse(tapedFinger(0b11111, 5));
+		assert.isFalse(tapedFinger(0b1111, -1));
+	});
+
+	test("a shade off a color: lighter on a dark one, darker on a light one", () => {
+		const dark = shadeOff([27, 27, 32]);
+		const light = shadeOff([244, 241, 234]);
+		assert.isAbove(dark[0], 27);
+		assert.isBelow(light[0], 244);
+	});
+
+	test("tights only so far down; wristbands so wide", () => {
+		const body = { H: 6.6, ankleH: 0.2, shin: 1.35 };
+		// Three-quarter tights stop over a crew sock, to-the-knee ones higher.
+		assert.isAbove(
+			TIGHTS_STOP.three * body.shin,
+			sockUpOf(SOCK_TOP.crew, body),
+		);
+		assert.isAbove(TIGHTS_STOP.knee, TIGHTS_STOP.three);
+		assert.isBelow(TIGHTS_STOP.knee, CALF_TOP + 0.1);
+		assert.strictEqual(TIGHTS_STOP.full, 0);
+		assert.isAbove(TIGHTS_STOP.shorts, 1);
+		assert.isBelow(WRIST_FROM.long, WRIST_FROM.wide);
+		assert.isBelow(WRIST_FROM.wide, WRIST_FROM.thin);
+		assert.isBelow(WRIST_FROM.thin, WRIST_TO);
 	});
 });

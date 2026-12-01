@@ -152,3 +152,54 @@ describe("the seats on the floor built in Blender", () => {
 		}
 	});
 });
+
+describe("what is on the table and round the benches built in Blender", () => {
+	test("behind the table's face and the benches, still, each bench's own in its team's color", async () => {
+		const p = await load("extras");
+		assert.isAbove(p.solid, 0);
+		assert.strictEqual(p.clear, 0);
+		const trim = PROP_MATERIALS.indexOf("trim");
+		const cooler = PROP_MATERIALS.indexOf("cooler");
+		const towel = PROP_MATERIALS.indexOf("towel");
+		const coolers = [0, 0];
+		const towels = [0, 0];
+		for (const i of p.index) {
+			assert.isBelow(i, p.points);
+		}
+		for (let i = 0; i < p.points; i++) {
+			const x = p.pos[i * 4]! * p.unit;
+			const y = p.pos[i * 4 + 1]! * p.unit;
+			const z = p.pos[i * 4 + 2]! * p.unit;
+			const m = p.mat[i * 4]!;
+			const g = p.mat[i * 4 + 1]!;
+			assert.isBelow(m, PROP_MATERIALS.length);
+			// (Nothing of it rings with a basket: a bench's say only whose
+			// they are, for its color.)
+			assert.include([0, x < COURT_W / 2 ? 1 : 2], g, `point ${i}`);
+			assert.strictEqual(p.mat[i * 4 + 2], 0);
+			assert.strictEqual(p.mat[i * 4 + 3], 0);
+			if (m === trim) {
+				assert.isAbove(g, 0, `point ${i}`);
+			}
+			// (All of it off the court: behind the table's face, at the
+			// benches or past their ends, inside the boards round the floor.)
+			assert.isAtMost(y, TABLE_Y + 0.05, `point ${i}`);
+			assert.isAtLeast(y, -12);
+			assert.isAtLeast(x, -12);
+			assert.isAtMost(x, COURT_W + 12);
+			assert.isAtLeast(z, -0.03);
+			const side = x < COURT_W / 2 ? 0 : 1;
+			if (m === cooler) {
+				coolers[side]! += 1;
+			}
+			if (m === towel) {
+				towels[side]! += 1;
+			}
+		}
+		// (Each bench its coolers and its towels.)
+		for (const side of [0, 1]) {
+			assert.isAbove(coolers[side]!, 100);
+			assert.isAbove(towels[side]!, 100);
+		}
+	});
+});

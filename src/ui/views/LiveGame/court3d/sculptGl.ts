@@ -20,6 +20,7 @@ import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
 import {
 	ART_H,
 	ART_PANELS,
+	ART_SWATCHES,
 	ART_W,
 	type ArtWrap,
 	type KitArt,
@@ -76,6 +77,22 @@ import {
 	SHINE_AT,
 	SOCK_STRIPE,
 	sockLines,
+	BRACE_EDGE,
+	CALF_HEM,
+	CALF_TOP,
+	ELBOW_PAD,
+	FINGER_LENS,
+	HAND_L,
+	TAPE,
+	TAPE_RGB,
+	TAPED_BONE,
+	WRIST_TO,
+	KNEE_CAP,
+	KNEE_FRONT,
+	KNEE_HINGE,
+	KNEE_REACH,
+	metalOn,
+	THUMB,
 	SHOE,
 	SHORTS,
 	T_ZIP,
@@ -153,7 +170,8 @@ const names = [
 	"FLAG0",
 	// sides, zip, short sleeves, a picture wrapped round him
 	"FLAG1",
-	// trim from the picture, lettering, turned at the waist, -
+	// trim from the picture, lettering, turned at the waist, the trim's width
+	// (times the cut's; below 0, a picture with a neck trim of its own)
 	"FLAG2",
 	// up in front of his face: right arm, left arm, the ball; -
 	"LATE",
@@ -166,7 +184,9 @@ const names = [
 	"SKIN_L",
 	// a wristband his skin's color (R, L); a knee pad (R, L)
 	"BANDS",
-	// a knee pad his skin's color (R, L); -, -
+	// a knee pad his skin's color (R, L); how far up his shin a brace on his
+	// ankle comes (sculpt.ts Cut.braceUp); how far down his thigh compression
+	// shorts come (Cut.shortsUnder)
 	"PADS",
 	"C_JERSEY",
 	"C_TRIM",
@@ -228,6 +248,17 @@ const names = [
 	// how far up his shin they come, how many stripes round their top, the
 	// first's color and the second's (each 0xRRGGBB)
 	"SOCK",
+	// On his right, then his left (each 0xRRGGBB and 1 more, 0 none): a sleeve
+	// on his calf, a pad on his elbow, a brace on his ankle; and the fingers
+	// taped (see sculpt.ts tapedFinger)
+	"GEAR_R",
+	"GEAR_L",
+	// Where his tights stop (R, L: see sculpt.ts TIGHTS_STOP); where his
+	// wristband starts (R, L: WRIST_FROM)
+	"LIMBS",
+	// The color of his tape (0xRRGGBB and 1 more, 0 white); what is on each
+	// knee (R, L: see sculpt.ts kneeStyleOf); -
+	"MORE",
 ] as const;
 type Name = (typeof names)[number];
 const U = Object.fromEntries(names.map((n, i) => [n, i])) as Record<
@@ -723,8 +754,20 @@ void torsoAt(float U_, float S, float F) {
 		if (edge < 0.0) {
 			c = uP[C_SKIN].rgb;
 			cloth = false;
-		} else if (edge < trim && !outfit && uP[FLAG2].x < 0.5) {
+		} else if (edge < trim * abs(uP[FLAG2].w) && !outfit && uP[FLAG2].x < 0.5) {
 			c = uP[C_TRIM].rgb;
+			if (wraps) {
+				// (Its bands, from his edge in, as his team's picture has
+				// them in its trim swatch top to bottom - round his neck,
+				// in its neck's, if it has one: see kitArt.ts.)
+				float x = uP[FLAG2].w < 0.0 && dNeck <= dArm
+					? ${f1(ART_SWATCHES.neckTrim + ART_SWATCHES.size / 2)}
+					: ${f1(ART_SWATCHES.trim + ART_SWATCHES.size / 2)};
+				float y = ${f1(ART_SWATCHES.y + 1)}
+					+ (edge / (trim * abs(uP[FLAG2].w))) * ${f1(ART_SWATCHES.size - 3)};
+				vec4 a = artColor(vec2(x, y));
+				c = a.a <= 0.0 ? c : c + (a.rgb - c) * a.a;
+			}
 		} else {
 			c = uP[C_JERSEY].rgb;
 			bool isJersey = true;
@@ -820,11 +863,22 @@ vec4 shoeArtColor(float u, float v) {
 	);
 }
 
+// A color told as 0xRRGGBB; a shade off one (see sculpt.ts shadeOff).
+vec3 rgbOf(float v) {
+	return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
+}
+vec3 shadeOff(vec3 c) {
+	return dot(c, vec3(0.2126, 0.7152, 0.0722)) > 128.0
+		? c * 0.8
+		: c + (255.0 - c) * 0.22;
+}
+
 void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	int kind = int(m2.z + 0.5);
 	int side = int(m2.w + 0.5);
 	float t = h.t;
 	vec4 skinOf = side == 0 ? uP[SKIN_R] : uP[SKIN_L];
+	vec4 gear = side == 0 ? uP[GEAR_R] : uP[GEAR_L];
 	if (kind == ${TORSO}) {
 		vec3 r0 = P - uP[PEL].xyz;
 		vec3 spine = uP[SPINE].xyz;
@@ -890,9 +944,17 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			? (side == 0 ? uP[C_UPPER_R].rgb : uP[C_UPPER_L].rgb)
 			: (side == 0 ? uP[C_FORE_R].rgb : uP[C_FORE_L].rgb);
 		bool skin = upper ? skinOf.x > 0.5 : skinOf.y > 0.5;
-		if (!upper && skinOf.w > 0.5 && t > 0.76 && t < 0.97 && len > 0.0) {
+		if (
+			!upper && skinOf.w > 0.5 && len > 0.0
+			&& t > (side == 0 ? uP[LIMBS].z : uP[LIMBS].w) && t < ${f1(WRIST_TO)}
+		) {
 			c = side == 0 ? uP[C_WRIST_R].rgb : uP[C_WRIST_L].rgb;
 			skin = (side == 0 ? uP[BANDS].x : uP[BANDS].y) > 0.5;
+		}
+		// A pad round his elbow.
+		if (gear.y > 0.0 && (upper ? t > ${f1(ELBOW_PAD.upper)} : t < ${f1(ELBOW_PAD.fore)})) {
+			c = rgbOf(gear.y - 1.0);
+			skin = false;
 		}
 		if (uP[FLAG1].z > 0.5 && upper && t > 0.55) {
 			c = uP[C_SKIN].rgb;
@@ -909,12 +971,22 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	} else if (kind == ${THIGH} || kind == ${SHIN}) {
 		vec3 c = side == 0 ? uP[C_LEGS_R].rgb : uP[C_LEGS_L].rgb;
 		bool skin = skinOf.z > 0.5;
+		// Tights only so far down.
+		float stop = side == 0 ? uP[LIMBS].x : uP[LIMBS].y;
+		if (kind == ${THIGH} && stop > 1.0 && t > uP[PADS].w) {
+			c = uP[C_SKIN].rgb;
+			skin = true;
+		}
 		if (kind == ${SHIN}) {
 			// His socks, up his shin from his ankle as far as their top is as
 			// he stands; stripes round it (the second of three a color of its
 			// own: see sculpt.ts sockStripeAt).
 			vec4 shin = side == 0 ? uP[SOCK_R] : uP[SOCK_L];
 			float up = dot(P, shin.xyz) - shin.w;
+			if (stop > 1.0 || up < uP[CUT2].z * stop) {
+				c = uP[C_SKIN].rgb;
+				skin = true;
+			}
 			if (up < uP[SOCK].x) {
 				c = uP[C_SOCK].rgb;
 				skin = uP[SAME1].y > 0.5;
@@ -924,20 +996,57 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 					x >= 0.0 && i < uP[SOCK].y
 					&& x - i * ${f1(SOCK_STRIPE.width + SOCK_STRIPE.gap)} < ${f1(SOCK_STRIPE.width)}
 				) {
-					float v = i == 1.0 ? uP[SOCK].w : uP[SOCK].z;
-					c = vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
+					c = rgbOf(i == 1.0 ? uP[SOCK].w : uP[SOCK].z);
 					skin = false;
+				}
+			} else if (gear.x > 0.0 && up < uP[CUT2].z * ${f1(CALF_TOP)}) {
+				// A sleeve on his calf, its bottom under his sock.
+				c = rgbOf(gear.x - 1.0);
+				if (up > uP[CUT2].z * ${f1(CALF_TOP - CALF_HEM)}) {
+					c = shadeOff(c);
+				}
+				skin = false;
+			}
+			// A brace on his ankle, over his sock.
+			if (gear.z > 0.0 && up < uP[PADS].z) {
+				c = rgbOf(gear.z - 1.0);
+				if (up > uP[PADS].z - uP[CUT2].z * ${f1(BRACE_EDGE)}) {
+					c = shadeOff(c);
+				}
+				skin = false;
+			}
+		}
+		// A pad round the knee - and on a padded sleeve a pad over the
+		// kneecap, on a brace its hinges.
+		bool pad = (side == 0 ? uP[BANDS].z : uP[BANDS].w) > 0.5;
+		int style = int((side == 0 ? uP[MORE].y : uP[MORE].z) + 0.5);
+		float into = kind == ${THIGH} ? 1.0 - t : t;
+		float reach = style == 3
+			? (kind == ${THIGH} ? ${f1(KNEE_REACH.pad[0])} : ${f1(KNEE_REACH.pad[1])})
+			: style == 0
+				? (kind == ${THIGH} ? ${f1(KNEE_REACH.sleeve[0])} : ${f1(KNEE_REACH.sleeve[1])})
+				: (kind == ${THIGH} ? ${f1(KNEE_REACH.padded[0])} : ${f1(KNEE_REACH.padded[1])});
+		if (pad && into < reach) {
+			c = side == 0 ? uP[C_KNEE_R].rgb : uP[C_KNEE_L].rgb;
+			skin = (side == 0 ? uP[PADS].x : uP[PADS].y) > 0.5;
+			if ((style == 1 || style == 2) && into < ${f1(KNEE_CAP)}) {
+				vec3 o = P - A - (B - A) * t;
+				float ol = length(o);
+				if (ol > 0.0) {
+					if (style == 1 && o.x / ol > ${f1(KNEE_FRONT)}) {
+						c = shadeOff(c);
+						skin = false;
+					} else if (style == 2 && abs(o.y) / ol > ${f1(KNEE_HINGE)}) {
+						c = dot(c, vec3(0.2126, 0.7152, 0.0722)) > 128.0
+							? ${v3(metalOn([255, 255, 255]))}
+							: ${v3(metalOn([0, 0, 0]))};
+						skin = false;
+					}
 				}
 			}
 		}
-		bool pad = (side == 0 ? uP[BANDS].z : uP[BANDS].w) > 0.5;
-		if (pad && ((kind == ${THIGH} && t > 0.82) || (kind == ${SHIN} && t < 0.2))) {
-			c = side == 0 ? uP[C_KNEE_R].rgb : uP[C_KNEE_L].rgb;
-			skin = (side == 0 ? uP[PADS].x : uP[PADS].y) > 0.5;
-		}
 		cloth = !skin;
 		if (skin) {
-			float into = kind == ${THIGH} ? 1.0 - t : t;
 			if (into < ${f1(CLOTH.jointSpan)}) {
 				tone = -${f1(CLOTH.joint)} * (1.0 - into / ${f1(CLOTH.jointSpan)});
 			}
@@ -1048,6 +1157,25 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		vec3 c = uP[C_SKIN].rgb;
 		float e = inPalm > 0.15 ? min(1.0, (inPalm - 0.15) / 0.25) * 0.42 : 0.0;
 		ink = c + (uP[C_PALM].rgb - c) * e;
+		// Tape round a finger: its two bones nearest the knuckle.
+		int finger = int(m2.y + 0.5) - ${G_FINGER} - side * 5;
+		if (
+			finger >= 0 && finger <= ${THUMB}
+			&& ((int(gear.w + 0.5) >> finger) & 1) == 1
+			&& t > ${f1(TAPE.from)} && t < ${f1(TAPE.to)}
+		) {
+			float l = finger == 0 ? ${f1(FINGER_LENS[0])}
+				: finger == 1 ? ${f1(FINGER_LENS[1])}
+				: finger == 2 ? ${f1(FINGER_LENS[2])}
+				: ${f1(FINGER_LENS[3])};
+			if (
+				finger == ${THUMB}
+				|| length(B - A) > uP[MISC].w * ${f1(HAND_L * TAPED_BONE)} * l
+			) {
+				ink = uP[MORE].x > 0.0 ? rgbOf(uP[MORE].x - 1.0) : ${v3(TAPE_RGB)};
+				cloth = true;
+			}
+		}
 	} else if (kind == ${CAM_LENS}) {
 		ink = ${v3(CAM_LENS_RGB)};
 	} else {
@@ -1824,6 +1952,7 @@ export const paintParams = (
 		on(art?.fit?.trim === "picture" && wraps),
 		on(sheet),
 		on(b.untwist),
+		(art?.fit?.trimWidth ?? 1) * (wraps && art?.fit?.neckTrim ? -1 : 1),
 	);
 	set(
 		U.LATE,
@@ -1860,7 +1989,13 @@ export const paintParams = (
 		on(pal.knee[0]),
 		on(pal.knee[1]),
 	);
-	set(U.PADS, same(pal.knee[0], pal.skin), same(pal.knee[1], pal.skin));
+	set(
+		U.PADS,
+		same(pal.knee[0], pal.skin),
+		same(pal.knee[1], pal.skin),
+		cut.braceUp,
+		cut.shortsUnder,
+	);
 	col(U.C_JERSEY, pal.jersey);
 	col(U.C_TRIM, pal.trim);
 	col(U.C_SHORTS, pal.shorts);
@@ -1884,6 +2019,30 @@ export const paintParams = (
 		hex(stripes?.[0]),
 		hex(stripes?.[1] ?? stripes?.[0]),
 	);
+	set(
+		U.LIMBS,
+		pal.tightsStop[0],
+		pal.tightsStop[1],
+		pal.wristFrom[0],
+		pal.wristFrom[1],
+	);
+	set(
+		U.MORE,
+		pal.tapeColor === TAPE_RGB ? 0 : hex(pal.tapeColor) + 1,
+		pal.kneeStyle[0],
+		pal.kneeStyle[1],
+	);
+	// (1 more: 0 is none.)
+	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
+	for (const s of [0, 1] as const) {
+		set(
+			s === 0 ? U.GEAR_R : U.GEAR_L,
+			worn(pal.calf[s]),
+			worn(pal.elbow[s]),
+			worn(pal.ankle[s]),
+			pal.tape[s],
+		);
+	}
 	col(U.C_SHOE, pal.shoe);
 	col(U.C_SOLE, pal.sole);
 	col(U.C_TREAD, pal.tread);
@@ -1989,6 +2148,8 @@ export const glSculpt = (
 	oy: number,
 	w: number,
 	h: number,
+	// (His uniform as cloth: see meshGl.ts meshDraw.)
+	cloth = true,
 ): GlSculpted | undefined => {
 	const g = glCard();
 	if (!g || w > MAX_SIDE / 2 || h > MAX_SIDE) {
@@ -2175,6 +2336,7 @@ export const glSculpt = (
 			h,
 			params,
 			twists,
+			cloth,
 		);
 		if (drawn) {
 			box.x0 = Math.min(box.x0, drawn.box.x0);

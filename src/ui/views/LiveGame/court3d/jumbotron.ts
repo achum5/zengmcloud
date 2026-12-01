@@ -2,6 +2,7 @@ import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { shade } from "./figure.ts";
+import type { BoardStyle } from "./gpu/scoreboard.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";
 
@@ -743,7 +744,15 @@ export const paintScoreBar = (
 // The ring between the scores, at the corners: the home team's color.
 const paintCornerBar = (w: number, h: number, home: Colors) => {
 	const c = canvasOf(w, h);
-	const ctx = c.getContext("2d")!;
+	paintCornerBarOn(c.getContext("2d")!, c.width, c.height, home);
+	return c;
+};
+const paintCornerBarOn = (
+	ctx: CanvasRenderingContext2D,
+	w: number,
+	h: number,
+	home: Colors,
+) => {
 	const g = ctx.createLinearGradient(0, 0, 0, h);
 	g.addColorStop(0, shade(home.main, 0.12));
 	g.addColorStop(1, shade(home.main, -0.3));
@@ -753,7 +762,6 @@ const paintCornerBar = (w: number, h: number, home: Colors) => {
 	ctx.fillRect(0, h * 0.42, w, Math.max(1, h * 0.12));
 	ctx.fillRect(0, 0, w, Math.max(1, h * 0.05));
 	ctx.fillRect(0, h - Math.max(1, h * 0.05), w, Math.max(1, h * 0.05));
-	return c;
 };
 
 // The screens on the corners between the big ones: the logo at the top
@@ -767,7 +775,17 @@ const paintCornerMain = (
 	logo: HTMLCanvasElement | undefined,
 ) => {
 	const c = canvasOf(w, h);
-	const ctx = c.getContext("2d")!;
+	paintCornerMainOn(c.getContext("2d")!, c.width, c.height, home, team, logo);
+	return c;
+};
+const paintCornerMainOn = (
+	ctx: CanvasRenderingContext2D,
+	w: number,
+	h: number,
+	home: Colors,
+	team: ArenaTeam | undefined,
+	logo: HTMLCanvasElement | undefined,
+) => {
 	const g = ctx.createLinearGradient(0, 0, 0, h);
 	g.addColorStop(0, shade(home.main, -0.2));
 	g.addColorStop(1, shade(home.main, -0.55));
@@ -792,7 +810,6 @@ const paintCornerMain = (
 			home.accent,
 		);
 	});
-	return c;
 };
 
 // THE BIG SCREENS. Over a break, the score - each team's logo over its
@@ -808,7 +825,19 @@ const paintMain = (
 	live: JumboLive | undefined,
 ): HTMLCanvasElement => {
 	const c = canvasOf(w, h);
-	const ctx = c.getContext("2d")!;
+	paintMainOn(c.getContext("2d")!, c.width, c.height, screen, alt, teams, live);
+	return c;
+};
+// (On a picture of its own - see scoreboard.ts.)
+export const paintMainOn = (
+	ctx: CanvasRenderingContext2D,
+	w: number,
+	h: number,
+	screen: BoardScreen,
+	alt: boolean,
+	teams: JumboTeams,
+	live: JumboLive | undefined,
+) => {
 	const home = colorsOf(teams.home, "#8c1d40");
 	const away = colorsOf(teams.away, "#1d3461");
 	const logo = teams.logos[1];
@@ -819,7 +848,7 @@ const paintMain = (
 		const a = teams.ads[Number(ad[1])];
 		if (a) {
 			paintAd(ctx, 0, 0, w, h, a);
-			return c;
+			return;
 		}
 		screen = "name";
 		alt = true;
@@ -1000,7 +1029,6 @@ const paintMain = (
 			break;
 		}
 	}
-	return c;
 };
 
 // The score, a screen to itself.
@@ -1095,12 +1123,21 @@ export type Jumbotron = {
 	teams: JumboTeams;
 	// The pictures made so far, by what is on them.
 	made: Map<string, HTMLCanvasElement>;
+	// Built in Blender, drawn by the graphics card (see gpu/scoreboard.ts):
+	// which.
+	board?: BoardStyle;
 };
 
 export const makeJumbotron = (
 	style: JumboStyle,
 	teams: JumboTeams,
-): Jumbotron => ({ shape: jumboShape(style), teams, made: new Map() });
+	board?: BoardStyle,
+): Jumbotron => ({
+	shape: jumboShape(style),
+	teams,
+	made: new Map(),
+	...(board ? { board } : {}),
+});
 
 // (Kept to so many: the score's pictures go out of date as it changes.)
 const MADE_MAX = 40;
@@ -1224,6 +1261,111 @@ const picture = (
 	}
 };
 
+// THE PICTURES ON THE BOARD BUILT IN BLENDER (see gpu/scoreboard.ts): what
+// each of its atlas's regions shows now (by name: tools/court3d-arena/
+// scoreboard.py) - a key (the same as last time, nothing to paint again)
+// and how to paint it, at the region's size. Over a break the big screens
+// take turns between the score and the home team's logo (`alt`).
+export type BoardPic = {
+	key: string;
+	paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+};
+export const boardAlt = (t: number) => Math.floor(t / 8000) % 8 >= 4;
+export const boardPicture = (
+	j: Jumbotron,
+	name: string,
+	// Its length in feet (a ring's picture: as much of the ribbon's).
+	ft: number,
+	screen: BoardScreen,
+	alt: boolean,
+	live: JumboLive | undefined,
+	ribbon: HTMLCanvasElement | undefined,
+): BoardPic => {
+	const home = colorsOf(j.teams.home, "#8c1d40");
+	const logo = j.teams.logos[1];
+	switch (name) {
+		case "mainLong":
+		case "mainEnd":
+		case "wrap": {
+			const scored = screen === "name" && !alt && !!live?.score;
+			return {
+				key: `main|${screen}|${alt}|${scored ? liveKey(live) : ""}`,
+				paint: (ctx, w, h) =>
+					paintMainOn(ctx, w, h, screen, alt, j.teams, live),
+			};
+		}
+		case "barLong":
+		case "barEnd":
+		case "barRound":
+			return {
+				key: `bar|${liveKey(live)}`,
+				paint: (ctx, w, h) => paintScoreBar(ctx, w, h, j.teams, live),
+			};
+		case "cornerBar":
+			return {
+				key: "cornerBar",
+				paint: (ctx, w, h) => paintCornerBarOn(ctx, w, h, home),
+			};
+		case "cornerMain":
+			return {
+				key: `cornerMain|${!!logo}`,
+				paint: (ctx, w, h) =>
+					paintCornerMainOn(ctx, w, h, home, j.teams.home, logo),
+			};
+		case "topSide":
+			return {
+				key: `top|${!!logo}`,
+				paint: (ctx, w, h) =>
+					paintMainOn(ctx, w, h, "name", true, j.teams, undefined),
+			};
+		case "lower":
+			// What the ribbon boards show, as much of it as the ring is long.
+			return {
+				key: `lower|${screen}|${!!ribbon}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#050608";
+					ctx.fillRect(0, 0, w, h);
+					if (ribbon) {
+						const sw = Math.min(1, ft / RIBBON_FT) * ribbon.width;
+						ctx.drawImage(ribbon, 0, 0, sw, ribbon.height, 0, 0, w, h);
+					}
+				},
+			};
+		default:
+			// Underneath: the home team's logo on its colors.
+			return {
+				key: `belly|${!!logo}`,
+				paint: (ctx, w, h) => {
+					const g = ctx.createRadialGradient(
+						w / 2,
+						h / 2,
+						0,
+						w / 2,
+						h / 2,
+						Math.max(w, h) * 0.7,
+					);
+					g.addColorStop(0, shade(home.main, 0.05));
+					g.addColorStop(1, shade(home.main, -0.6));
+					ctx.fillStyle = g;
+					ctx.fillRect(0, 0, w, h);
+					if (logo) {
+						drawLogo(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.8);
+					} else {
+						fitText(
+							ctx,
+							(j.teams.home?.abbrev ?? "").toUpperCase(),
+							w / 2,
+							h / 2,
+							h * 0.5,
+							w * 0.8,
+							home.accent,
+						);
+					}
+				},
+			};
+	}
+};
+
 // ---- drawing it ---------------------------------------------------------------
 
 // The light on the housing (from up over the camera's shoulder).
@@ -1336,7 +1478,7 @@ export const drawJumbotron = (
 	const bottom = project(cam, { x: CX, y: s.y1, z: s.z0 });
 	// The score's own screen and the home team's logo by turns, over a
 	// break.
-	const alt = Math.floor(t / 8000) % 8 >= 4;
+	const alt = boardAlt(t);
 	const k = bottom.k;
 	const seam = Math.max(1, 0.16 * k);
 

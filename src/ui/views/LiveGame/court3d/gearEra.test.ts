@@ -381,6 +381,48 @@ describe("gear by season", () => {
 		// A piece picked as none stays off.
 		assert.isUndefined(
 			gearFor(4, home, { colors, hurt: [wrist], picks: { wrist: null } }).wrist,
+		); // Tape round fingers of a hand: the same ones every time, mostly two
+		// side by side, the little finger's most.
+		const hand: Hurt = { part: "hand", n: 1, games: 5, ago: 0, now: true };
+		const taped = (pid: number) =>
+			gearFor(pid, home, { colors, hurt: [hand] }).tape?.fingers;
+		const ring = share((pid) => taped(pid) === 0b1100);
+		for (let pid = 0; pid < 300; pid++) {
+			const f = taped(pid)!;
+			assert.isAbove(f, 0);
+			assert.isBelow(f, 16);
+			assert.strictEqual(
+				gearFor(pid, home, { colors, picks: { tape: { hands: "L" } } }).tape
+					?.fingers,
+				f,
+			);
+		}
+		// A sleeve on his upper arm alone.
+		const upper = gearFor(4, home, {
+			colors,
+			picks: { sleeve: { arm: "both", length: "upper" } },
+		}).sleeve;
+		assert.isTrue(upper?.upper);
+		assert.isFalse(upper?.elbow);
+		// Picked: those, in that.
+		assert.deepEqual(
+			gearFor(4, home, {
+				colors,
+				picks: { tape: { hands: "L", fingers: 16, color: "black" } },
+			}).tape,
+			{ hands: "L", fingers: 16, color: "#1b1b20" },
+		);
+		assert.isAbove(ring, 0.3);
+		assert.isBelow(ring, 0.5);
+		// A sleeve on a calf only since there were any.
+		const calf: Hurt = { part: "calf", n: 2, games: 30, ago: 0, now: true };
+		assert.isUndefined(
+			gearFor(4, home, {
+				colors,
+				season: 2005,
+				hurt: [calf],
+				picks: { tights: null },
+			}).calf,
 		);
 	});
 	test("a team's own gear, on everybody", () => {

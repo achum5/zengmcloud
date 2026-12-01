@@ -1,6 +1,7 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
 import { shade } from "./figure.ts";
+import type { BoardStyle } from "./gpu/scoreboard.ts";
 import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";
 
 // THE BUILDING ROUND THE FLOOR, AS DATA. What one arena does differently
@@ -54,9 +55,12 @@ export type ArenaSpec = {
 		dancers: number;
 		danceShare: number;
 	};
-	// The board over center court: its shape (see jumbotron.ts).
+	// The board over center court: its shape (see jumbotron.ts) - and, built
+	// in Blender (see gpu/scoreboard.ts), the one of its kind it is: a cube
+	// or a tower of screens, a halo or an oval right round, a wide one.
 	jumbotron: {
 		style: JumboStyle;
+		board: BoardStyle;
 	};
 };
 
@@ -94,8 +98,23 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			dancers: 7,
 			danceShare: 0.6,
 		},
-		jumbotron: {
-			style: JUMBO_STYLES[Math.floor(r() * JUMBO_STYLES.length)]!,
-		},
+		jumbotron: boardOf(
+			JUMBO_STYLES[Math.floor(r() * JUMBO_STYLES.length)]!,
+			r(),
+		),
 	};
 };
+
+const boardOf = (style: JumboStyle, k: number): ArenaSpec["jumbotron"] => ({
+	style,
+	board:
+		style === "cube"
+			? k < 0.6
+				? "cube"
+				: "tower"
+			: style === "halo"
+				? k < 0.5
+					? "halo"
+					: "ring"
+				: "wide",
+});

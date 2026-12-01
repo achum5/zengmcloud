@@ -1,0 +1,1053 @@
+# A TOOL, not part of the game: the board hung over center court, modeled
+# in Blender and its light baked by Cycles under the bowl's own court
+# lights (see bowl.py) - drawn on the graphics card (see
+# src/ui/views/LiveGame/court3d/gpu/scoreboard.ts) with its screens live:
+# the score and the clock round its rings, what the building shows on its
+# big screens.
+#
+# Off real boards (photos, 2026-11-23: San Antonio's cube, Miami's halo,
+# San Francisco's oval, Sacramento's and Memphis's wide ones, Orlando's
+# tower): each a STYLE, the shapes the game's buildings get
+# (see arenaSpec.ts):
+#   cube   four big screens, the corners cut off with narrow ones, a ring of
+#          score over them, a skirt of screens leaning out under them
+#   tower  a cube of screens on top, the score's ring, the big screens hung
+#          below that
+#   halo   the big screens under a wide oval ring that carries the score
+#   ring   one screen right round an oval, a ring of score over it
+#   wide   long and low, its long sides bowed out
+# Each: the housing round the screens (dark metal, their bezels, seams), a
+# lit screen underneath, the speakers hung round it, the deck on top with
+# its rail and hoists, the cables up to the catwalk.
+#
+# Not here: what the screens show (the game paints it - an atlas of
+# pictures, a region a screen: their uv point into it).
+#
+# The light is baked into a picture of the light alone (the lightmap: no
+# colors in it), the screens lighting the housing round them.
+#
+#   python runbpy.py tools/court3d-arena/scoreboard.py -- <out dir>
+#     STYLE=cube (or tower, halo, ring, wide)
+#     PREVIEW=main,under,wide: Cycles pictures of it
+#     EXPORT=public/img/arena/board-cube.bin: the game's, and
+#       board-cube-light.png beside it (LM, BAKE_SAMPLES)
+#
+# Feet, the game's frame: x along the court from the left baseline, y
+# across it from the far sideline (the scorer's table's), z up - written
+# into Blender's with y turned round (the game's frame is left-handed).
+import json
+import math
+import os
+import struct
+import sys
+import time
+import zlib
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+OUT = argv[0] if argv else "/tmp/court3d-board"
+os.makedirs(OUT, exist_ok=True)
+EXPORT = os.environ.get("EXPORT")
+PREVIEW = [c for c in os.environ.get("PREVIEW", "").split(",") if c]
+LM = int(os.environ.get("LM", "1024"))
+SAMPLES = int(os.environ.get("BAKE_SAMPLES", "128"))
+STYLE = os.environ.get("STYLE", "cube")
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+COURT_W = 94.0
+COURT_H = 50.0
+CX = COURT_W / 2
+CY = COURT_H / 2
+# The catwalk the cables go up to (as bowl.py's CZ).
+CZ = 98.0
+
+# THE MATERIALS, by number (as scoreboard.ts BOARD_MATERIALS has them):
+# name, its color (sRGB), roughness.
+MATS = [
+    ("housing", "#16171b", 0.45),
+    ("trim", "#24262c", 0.4),
+    ("bezel", "#0a0a0c", 0.3),
+    ("deck", "#2c2e33", 0.7),
+    ("steel", "#7c8088", 0.35),
+    ("cable", "#202226", 0.5),
+    ("grille", "#121316", 0.9),
+    ("cabinet", "#1c1d21", 0.6),
+    ("screen", "#000000", 0.25),
+]
+MAT = {m[0]: i for i, m in enumerate(MATS)}
+SCREEN = MAT["screen"]
+# How far a screen sits back in its frame (feet), and the frame's lip
+# round it.
+RECESS = 0.12
+LIP = 0.28
+# Pixels a foot the game paints each kind of screen at.
+PX = {"main": 20, "bar": 30, "lower": 18, "belly": 10, "top": 18}
+
+
+def hexrgb(h, a=1.0):
+    h = h.lstrip("#")
+    c = [int(h[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return (*c, a)
+
+
+# THE MESHES: the housing and all round it (its light baked) and the
+# screens (lit by themselves: no lightmap), each face with its material and
+# - a screen's - its uv in the atlas.
+housing = bmesh.new()
+screens = bmesh.new()
+H_UV = housing.loops.layers.uv.new("uv")
+S_UV = screens.loops.layers.uv.new("uv")
+
+
+def B(p):
+    """The game's point in Blender's frame."""
+    return Vector((p[0], -p[1], p[2]))
+
+
+def face(pts, mat, out, uvs=None):
+    """A face through the game's points pts, turned to face `out` (the game's
+    frame: which way is outward), into the screens' mesh or the housing's."""
+    target = screens if mat == "screen" else housing
+    vs = [target.verts.new(B(p)) for p in pts]
+    f = target.faces.new(vs)
+    f.material_index = MAT[mat]
+    f.normal_update()
+    o = B(out) - B((0, 0, 0))
+    if f.normal.dot(o) < 0:
+        f.normal_flip()
+    if uvs is not None:
+        layer = S_UV if target is screens else H_UV
+        by = {v: uv for v, uv in zip(vs, uvs)}
+        for loop in f.loops:
+            u, v = by[loop.vert]
+            # (Kept as the picture's: v down from its top - see export.)
+            loop[layer].uv = (u, 1 - v)
+    return f
+
+
+def norm2(x, y):
+    l = math.hypot(x, y) or 1.0
+    return x / l, y / l
+
+
+def outward(a, b):
+    """The way out of an outline's side a -> b (read left to right from in
+    front of it: see foot)."""
+    return norm2(-(b[1] - a[1]), b[0] - a[0])
+
+
+def inset(foot, r):
+    """An outline moved in by r, its corners mitered."""
+    n = len(foot)
+    out = []
+    for i in range(n):
+        p = foot[i]
+        a = foot[i - 1]
+        b = foot[(i + 1) % n]
+        na = outward(a, p)
+        nb = outward(p, b)
+        sx, sy = na[0] + nb[0], na[1] + nb[1]
+        k = 1 + na[0] * nb[0] + na[1] * nb[1]
+        out.append((p[0] - r * sx / k, p[1] - r * sy / k))
+    return out
+
+
+# ---- OUTLINES, seen from above: the corners in reading order, starting at
+# the left end of the side facing the main camera (the near side, y up)
+# and going round toward the right, so each side reads left to right from
+# in front of it (as jumbotron.ts has them).
+def box_foot(w, d, c=0.0, cx=CX, cy=CY):
+    x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - d / 2, cy + d / 2
+    if c <= 0:
+        return [(x0, y1), (x1, y1), (x1, y0), (x0, y0)]
+    return [(x0 + c, y1), (x1 - c, y1), (x1, y1 - c), (x1, y0 + c), (x1 - c, y0), (x0 + c, y0), (x0, y0 + c), (x0, y1 - c)]
+
+
+def round_foot(w, d, r, steps):
+    """A box with its corners rounded (a halo seen from above)."""
+    out = []
+    for cx, cy, a0 in (
+        (CX + w / 2 - r, CY + d / 2 - r, math.pi / 2),
+        (CX + w / 2 - r, CY - d / 2 + r, 0.0),
+        (CX - w / 2 + r, CY - d / 2 + r, -math.pi / 2),
+        (CX - w / 2 + r, CY + d / 2 - r, -math.pi),
+    ):
+        for i in range(steps + 1):
+            a = a0 - i / steps * (math.pi / 2)
+            out.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    last = out.pop()
+    return [last] + out
+
+
+def oval_foot(w, d, n):
+    """An oval, its first corner at the middle of the side facing the main
+    camera."""
+    out = []
+    for i in range(n):
+        a = math.pi / 2 - (i / n) * 2 * math.pi
+        out.append((CX + w / 2 * math.cos(a), CY + d / 2 * math.sin(a)))
+    return out
+
+
+def bow_foot(w, d, bow, segs):
+    """Long and low, its long sides bowed out by `bow` at their middle."""
+    x0 = CX - w / 2
+    out = []
+    for i in range(segs + 1):
+        u = i / segs
+        out.append((x0 + u * w, CY + d / 2 + bow * math.sin(u * math.pi)))
+    for i in range(segs, -1, -1):
+        u = i / segs
+        out.append((x0 + u * w, CY - d / 2 - bow * math.sin(u * math.pi)))
+    return out
+
+
+def facing(foot, i):
+    a, b = foot[i], foot[(i + 1) % len(foot)]
+    nx, ny = outward(a, b)
+    return "long" if abs(ny) > 0.985 else "end" if abs(nx) > 0.985 else "corner"
+
+
+# ---- THE ATLAS: a region for each picture a screen shows, packed in rows.
+REGIONS = {}
+
+
+def region(name, w_ft, h_ft, kind):
+    """A picture w_ft x h_ft (feet) of the screens, at the pixels a foot its
+    kind is painted at: its place in the atlas (packed at the end)."""
+    if name not in REGIONS:
+        px = PX[kind]
+        REGIONS[name] = {"w": max(8, round(w_ft * px)), "h": max(8, round(h_ft * px)), "kind": kind, "ft": [round(w_ft, 3), round(h_ft, 3)]}
+    return name
+
+
+def pack():
+    """Rows of regions, tallest first, 2 px apart: the atlas's size."""
+    W = 2048
+    order = sorted(REGIONS, key=lambda k: -REGIONS[k]["h"])
+    x = y = row = 0
+    for k in order:
+        r = REGIONS[k]
+        if r["w"] > W:
+            raise SystemExit(f"{k} too wide for the atlas")
+        if x + r["w"] > W:
+            x, y, row = 0, y + row + 2, 0
+        r["x"], r["y"] = x, y
+        x += r["w"] + 2
+        row = max(row, r["h"])
+    H = 1
+    while H < y + row:
+        H *= 2
+    return W, H
+
+
+# ---- A LEVEL OF IT: its sides from the outline `lo` at z0 up to `hi` at z1
+# (the same, straight up; another, leaning), what each side shows (a
+# region, or the housing), its top and its bottom.
+SIDES = []  # (screen faces, region, u0, u1) for the uv, set once packed
+
+
+def runs_of(skins, repeat=1, offset=0):
+    """The sides in runs: each run of sides showing the same region, a slice
+    each of it by their length - or, all the way round one picture shown
+    `repeat` times, so many runs of as many sides, the first `offset` sides
+    on from the first (centered on the side facing the camera)."""
+    n = len(skins)
+    if repeat > 1:
+        assert len(set(skins)) == 1 and n % repeat == 0
+        m = n // repeat
+        return [[offset + g * m + t for t in range(m)] for g in range(repeat)]
+    out = []
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and skins[j + 1] == skins[i] and skins[i] is not None:
+            j += 1
+        out.append(list(range(i, j + 1)))
+        i = j + 1
+    return out
+
+
+def run_lengths(foot, skins, repeat=1, offset=0):
+    """Each region's longest run (feet): what its picture spans."""
+    n = len(foot)
+    out = {}
+    for run in runs_of(skins, repeat, offset):
+        reg = skins[run[0] % n]
+        if reg is None:
+            continue
+        ln = sum(math.hypot(foot[(k + 1) % n][0] - foot[k % n][0], foot[(k + 1) % n][1] - foot[k % n][1]) for k in run)
+        out[reg] = max(out.get(reg, 0.0), ln)
+    return out
+
+
+def level(lo, hi, z0, z1, skins, top="housing", bottom="housing", lip=LIP, belly=None, cap_top=True, cap_bottom=True, repeat=1, offset=0):
+    """skins: a region name (or None: housing) for each side. Runs of sides
+    showing the same region share it, a slice each by their length (see
+    runs_of)."""
+    n = len(lo)
+    assert len(hi) == n
+    # The screens set back in their frames: the frame round each run.
+    lo_in = inset(lo, RECESS)
+    hi_in = inset(hi, RECESS)
+
+    def at(foot, i, z):
+        p = foot[i % n]
+        return (p[0], p[1], z)
+
+    def lerp_ring(f0, f1, i, t, z):
+        a, b = f0[i % n], f1[i % n]
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z)
+
+    H = z1 - z0
+    # Where the screen's band runs, up the side: lip off the bottom and top.
+    t0 = min(0.45, lip / H) if any(skins) else 0
+    t1 = 1 - t0
+    for run in runs_of(skins, repeat, offset):
+        reg = skins[run[0] % n]
+        if reg is None:
+            for k in run:
+                ox, oy = outward(lo[k % n], lo[(k + 1) % n])
+                face([at(lo, k, z0), at(lo, k + 1, z0), at(hi, k + 1, z1), at(hi, k, z1)], "housing", (ox, oy, 0))
+            continue
+        # Lengths along the run (at mid-height), for the slices.
+        lens = []
+        for k in run:
+            a = lerp_ring(lo_in, hi_in, k, 0.5, 0)
+            b = lerp_ring(lo_in, hi_in, k + 1, 0.5, 0)
+            lens.append(math.hypot(b[0] - a[0], b[1] - a[1]))
+        total = sum(lens)
+        acc = 0.0
+        za, zb = z0 + H * t0, z0 + H * t1
+        for k, ln in zip(run, lens):
+            ox, oy = outward(lo[k % n], lo[(k + 1) % n])
+            # Leaning out (a skirt): the way out tipped down with it.
+            dz = math.hypot(hi[k % n][0] - lo[k % n][0], hi[k % n][1] - lo[k % n][1])
+            lean = (ox, oy, -dz / max(H, 1e-6)) if dz > 0.05 else (ox, oy, 0)
+            # The frame: below the screen, above it (flush with the side).
+            face([at(lo, k, z0), at(lo, k + 1, z0), lerp_ring(lo, hi, k + 1, t0, za), lerp_ring(lo, hi, k, t0, za)], "housing", lean)
+            face([lerp_ring(lo, hi, k, t1, zb), lerp_ring(lo, hi, k + 1, t1, zb), at(hi, k + 1, z1), at(hi, k, z1)], "housing", lean)
+            # Into the recess: the bezel's edges above and below.
+            face([lerp_ring(lo, hi, k, t0, za), lerp_ring(lo, hi, k + 1, t0, za), lerp_ring(lo_in, hi_in, k + 1, t0, za), lerp_ring(lo_in, hi_in, k, t0, za)], "bezel", (0, 0, 1))
+            face([lerp_ring(lo_in, hi_in, k, t1, zb), lerp_ring(lo_in, hi_in, k + 1, t1, zb), lerp_ring(lo, hi, k + 1, t1, zb), lerp_ring(lo, hi, k, t1, zb)], "bezel", (0, 0, -1))
+            # The screen.
+            u0 = acc / total
+            u1 = (acc + ln) / total
+            acc += ln
+            f = face(
+                [lerp_ring(lo_in, hi_in, k, t0, za), lerp_ring(lo_in, hi_in, k + 1, t0, za), lerp_ring(lo_in, hi_in, k + 1, t1, zb), lerp_ring(lo_in, hi_in, k, t1, zb)],
+                "screen",
+                lean,
+                uvs=[(u0, 1.0), (u1, 1.0), (u1, 0.0), (u0, 0.0)],
+            )
+            SIDES.append((f, reg))
+        # The run's ends: a seam of the bezel where it meets housing or the
+        # next picture.
+        for k, s in ((run[0], 1), (run[-1] + 1, -1)):
+            p = at(lo, k, 0)
+            q = at(lo_in, k, 0)
+            if math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-4:
+                continue
+            nb = lo[(k + (1 if s > 0 else -1)) % n]
+            tx, ty = nb[0] - lo[k % n][0], nb[1] - lo[k % n][1]
+            face([lerp_ring(lo, hi, k, t0, za), lerp_ring(lo_in, hi_in, k, t0, za), lerp_ring(lo_in, hi_in, k, t1, zb), lerp_ring(lo, hi, k, t1, zb)], "bezel", (tx, ty, 0))
+    if cap_top:
+        face([(p[0], p[1], z1) for p in hi], top, (0, 0, 1))
+    if cap_bottom:
+        if belly:
+            # A screen underneath, in its frame.
+            inner = inset(lo, LIP)
+            for k in range(n):
+                face([at(lo, k, z0), at(lo, k + 1, z0), at(inner, k + 1, z0), at(inner, k, z0)], "housing", (0, 0, -1))
+            xs = [p[0] for p in inner]
+            ys = [p[1] for p in inner]
+            bx0, bx1, by0, by1 = min(xs), max(xs), min(ys), max(ys)
+            region(belly, bx1 - bx0, by1 - by0, "belly")
+            f = face(
+                [(p[0], p[1], z0 + RECESS) for p in inner],
+                "screen",
+                (0, 0, -1),
+                uvs=[((p[0] - bx0) / (bx1 - bx0), (p[1] - by0) / (by1 - by0)) for p in inner],
+            )
+            SIDES.append((f, belly))
+            # (Its recess's walls.)
+            for k in range(n):
+                ox, oy = outward(inner[k], inner[(k + 1) % n])
+                face([at(inner, k, z0), at(inner, k + 1, z0), at(inner, k + 1, z0 + RECESS), at(inner, k, z0 + RECESS)], "bezel", (-ox, -oy, 0))
+        else:
+            face([(p[0], p[1], z0) for p in lo], bottom, (0, 0, -1))
+
+
+def skins_for(foot, long, end, corner):
+    return [long if facing(foot, i) == "long" else end if facing(foot, i) == "end" else corner for i in range(len(foot))]
+
+
+def screens_of(foot, skins, h, kind, repeat=1, offset=0):
+    """Each region the sides show, its size: the longest run of it (each run
+    of a region shows the whole of its picture)."""
+    for reg, ln in run_lengths(foot, skins, repeat, offset).items():
+        region(reg, ln - 2 * RECESS, h, kind)
+
+
+# ---- THE SPEAKERS: a line array - boxes hung one under another, each
+# tipped down a little more than the one over it (a J) - from a frame on
+# two cables, its face out from the board.
+def box(lo, hi, mat):
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    c = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+    for pts, out in (
+        ([(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], (0, 0, -1)),
+        ([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 0, 1)),
+        ([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, -1, 0)),
+        ([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], (0, 1, 0)),
+        ([(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], (-1, 0, 0)),
+        ([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], (1, 0, 0)),
+    ):
+        face(pts, mat, out)
+
+
+def oriented_box(c, ax, ay, az, hx, hy, hz, mats):
+    """A box about c, its axes ax (out the front), ay, az; mats: front, the
+    rest."""
+    def P(sx, sy, sz):
+        return tuple(c[k] + ax[k] * sx * hx + ay[k] * sy * hy + az[k] * sz * hz for k in range(3))
+
+    front, rest = mats
+    for s, axis, u, v, m in (
+        (1, ax, ay, az, front),
+        (-1, ax, ay, az, rest),
+        (1, ay, ax, az, rest),
+        (-1, ay, ax, az, rest),
+        (1, az, ax, ay, rest),
+        (-1, az, ax, ay, rest),
+    ):
+        pts = []
+        for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            if axis is ax:
+                pts.append(P(s, a, b))
+            elif axis is ay:
+                pts.append(P(a, s, b))
+            else:
+                pts.append(P(a, b, s))
+        face(pts, m, tuple(s * axis[k] for k in range(3)))
+
+
+def rod(a, b, r, mat, n=6):
+    a, b = Vector(a), Vector(b)
+    ax = (b - a).normalized()
+    u = ax.cross(Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))).normalized()
+    v = ax.cross(u)
+    for i in range(n):
+        a0 = 2 * math.pi * i / n
+        a1 = 2 * math.pi * (i + 1) / n
+        o0 = u * math.cos(a0) + v * math.sin(a0)
+        o1 = u * math.cos(a1) + v * math.sin(a1)
+        om = (o0 + o1).normalized()
+        face([tuple(a + o0 * r), tuple(a + o1 * r), tuple(b + o1 * r), tuple(b + o0 * r)], mat, tuple(om))
+
+
+def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1):
+    """A line array at (x, y) hung from `top`, facing out from the board."""
+    fx, fy = norm2(x - CX, y - CY)
+    ax = (fx, fy, 0.0)
+    ay = (-fy, fx, 0.0)
+    # Its frame (the bumper) and the two cables up off it.
+    zb = top
+    oriented_box((x, y, zb + 0.15), ax, ay, (0, 0, 1), d * 0.55, w * 0.55, 0.15, ("steel", "steel"))
+    for s in (-1, 1):
+        px, py = x + ay[0] * s * w * 0.4, y + ay[1] * s * w * 0.4
+        rod((px, py, zb + 0.3), (px, py, CZ + 2), 0.05, "cable", 4)
+    # The boxes: each hinged at its back top on the one over it.
+    tilt = 0.0
+    hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, zb))
+    for k in range(boxes):
+        tilt += math.radians(1.5 + 2.2 * k)
+        down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
+        fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
+        c = hinge + fwd * (d / 2) + down * (h / 2)
+        # Wider at the front, a trapezoid seen from above: kept a box, the
+        # grille on its front.
+        oriented_box(tuple(c), tuple(fwd), ay, tuple(-down), d / 2, w / 2, h / 2 * 0.96, ("grille", "cabinet"))
+        hinge = hinge + down * h
+
+
+def deck(foot, z, rail=3.4):
+    """The deck on top: the rail round its edge (posts and two bars), the
+    hoists that hold it up, the cables from them to the catwalk."""
+    n = len(foot)
+    ring = inset(foot, 0.6)
+    for k in range(n):
+        a, b = ring[k], ring[(k + 1) % n]
+        for h in (rail * 0.5, rail):
+            rod((a[0], a[1], z + h), (b[0], b[1], z + h), 0.06, "steel", 4)
+        steps = max(1, round(math.hypot(b[0] - a[0], b[1] - a[1]) / 6))
+        for s in range(steps):
+            t = s / steps
+            p = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            rod((p[0], p[1], z), (p[0], p[1], z + rail), 0.06, "steel", 4)
+    xs = [p[0] for p in foot]
+    ys = [p[1] for p in foot]
+    hx = (max(xs) - min(xs)) / 2 * 0.62
+    hy = (max(ys) - min(ys)) / 2 * 0.62
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * hx, CY + sy * hy
+            box((x - 0.9, y - 0.7, z), (x + 0.9, y + 0.7, z + 1.6), "cabinet")
+            for o in (-0.35, 0.35):
+                rod((x + o, y, z + 1.6), (x + o * 3, y, CZ + 2), 0.07, "cable", 5)
+
+
+def truss(foot, z, h=2.2):
+    """A box truss along the deck's edge: two chords, the lacing between."""
+    n = len(foot)
+    ring = inset(foot, 1.6)
+    for k in range(n):
+        a, b = ring[k], ring[(k + 1) % n]
+        ln = math.hypot(b[0] - a[0], b[1] - a[1])
+        if ln < 2:
+            continue
+        rod((a[0], a[1], z), (b[0], b[1], z), 0.09, "steel", 5)
+        rod((a[0], a[1], z + h), (b[0], b[1], z + h), 0.09, "steel", 5)
+        steps = max(1, round(ln / h))
+        for s in range(steps):
+            t0, t1 = s / steps, (s + 1) / steps
+            p0 = (a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0)
+            p1 = (a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)
+            rod((p0[0], p0[1], z), (p1[0], p1[1], z + h), 0.05, "steel", 4)
+            rod((p0[0], p0[1], z), (p0[0], p0[1], z + h), 0.05, "steel", 4)
+
+
+# ---- THE STYLES ----
+def build_cube():
+    W, D, C = 30.0, 24.0, 3.4
+    main = box_foot(W, D, C)
+    bar = box_foot(W + 0.6, D + 0.6, C + 0.2)
+    skirt_hi = box_foot(W - 0.8, D - 0.8, C - 0.3)
+    skirt_lo = box_foot(W - 6.4, D - 6.4, C - 1.6)
+    crown = box_foot(W - 8, D - 8, 2)
+    zs, z0, z1, z2, z3 = 25.4, 28.5, 44.5, 48.6, 50.4
+    sk = ["lower"] * len(skirt_lo)
+    screens_of(skirt_lo, sk, z0 - zs - 2 * LIP + 0.6, "lower")
+    level(skirt_lo, skirt_hi, zs, z0, sk, belly="belly", lip=0.22)
+    ms = skins_for(main, "mainLong", "mainEnd", "cornerMain")
+    screens_of(main, ms, z1 - z0 - 2 * LIP, "main")
+    level(main, main, z0, z1, ms, cap_top=False, cap_bottom=True)
+    bs = skins_for(bar, "barLong", "barEnd", "cornerBar")
+    screens_of(bar, bs, z2 - z1 - 2 * LIP, "bar")
+    level(bar, bar, z1, z2, bs, top="deck")
+    level(crown, crown, z2, z3, [None] * len(crown), top="deck", cap_bottom=False)
+    deck(crown, z3)
+    truss(bar, z2 + 0.02)
+    # (Out past the cut corners, hung from the deck's height: alongside the
+    # ring, clear of the big screens.)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * (W / 2 + 1.0), CY + sy * (D / 2 + 1.0), z3 + 1.2, boxes=6)
+    return main, z0
+
+
+def build_tower():
+    top = box_foot(22, 22, 0.6)
+    ring = box_foot(25, 25, 2.2)
+    main = box_foot(24, 19, 1.0)
+    zl, z0, z1, z2, z3, z4 = 24.4, 25.8, 38.6, 41.6, 53.0, 54.4
+    lower = box_foot(22.6, 17.6, 0.8)
+    sk = ["lower"] * len(lower)
+    screens_of(lower, sk, z0 - zl - 2 * 0.2, "lower")
+    level(lower, lower, zl, z0, sk, belly="belly", lip=0.2)
+    ms = skins_for(main, "mainLong", "mainEnd", None)
+    screens_of(main, ms, z1 - z0 - 2 * LIP, "main")
+    level(main, main, z0, z1, ms, cap_bottom=False)
+    rs = skins_for(ring, "barLong", "barEnd", "cornerBar")
+    screens_of(ring, rs, z2 - z1 - 2 * LIP, "bar")
+    level(ring, ring, z1, z2, rs, top="deck")
+    ts = ["topSide" if facing(top, i) != "corner" else None for i in range(len(top))]
+    region("topSide", 22 - 1.2 - 2 * RECESS, z3 - z2 - 2 * LIP, "top")
+    level(top, top, z2, z3, ts, cap_bottom=False)
+    crown = box_foot(16, 16, 1.5)
+    level(crown, crown, z3, z4, [None] * len(crown), top="deck", cap_bottom=False)
+    deck(crown, z4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * 14.6, CY + sy * 14.6, z3 - 0.5, boxes=6)
+    return main, z0
+
+
+def build_halo():
+    main = box_foot(30, 21, 0.9)
+    halo = round_foot(41, 31, 7.5, 6)
+    trim = box_foot(27.5, 18.5, 0)
+    crown = box_foot(24, 16, 0)
+    zt, z0, z1, z2, z3 = 24.9, 26.1, 41.9, 47.1, 48.9
+    ts = ["lower"] * len(trim)
+    screens_of(trim, ts, z0 - zt - 2 * 0.18, "lower")
+    level(trim, trim, zt, z0, ts, belly="belly", lip=0.18)
+    ms = skins_for(main, "mainLong", "mainEnd", None)
+    screens_of(main, ms, z1 - z0 - 2 * LIP, "main")
+    level(main, main, z0, z1, ms, cap_top=False, cap_bottom=False)
+    # The halo: one picture right round it (the score, again and again).
+    # (Four times round: each a straight side and half of each corner by
+    # it, centered on the side.)
+    hs = ["barRound"] * len(halo)
+    screens_of(halo, hs, z2 - z1 - 2 * LIP, "bar", 4, -3)
+    level(halo, halo, z1, z2, hs, top="deck", repeat=4, offset=-3)
+    level(crown, crown, z2, z3, [None] * len(crown), top="deck", cap_bottom=False)
+    deck(crown, z3)
+    truss(halo, z2 + 0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * 17.5, CY + sy * 12.5, z1 - 0.1, boxes=5)
+    return main, z0
+
+
+def build_ring():
+    wrap = oval_foot(40, 30, 40)
+    over = oval_foot(36, 26, 40)
+    under = oval_foot(36.5, 26.5, 40)
+    crown = oval_foot(28, 18, 20)
+    zu, z0, z1, z2, z3 = 26.6, 28.6, 45.0, 48.0, 49.6
+    # (Each picture four times round, a quarter each centered on a side.)
+    us = ["lower"] * len(under)
+    screens_of(under, us, z0 - zu - 2 * 0.2, "lower", 2, -10)
+    level(under, under, zu, z0, us, belly="belly", lip=0.2, repeat=2, offset=-10)
+    ws = ["wrap"] * len(wrap)
+    screens_of(wrap, ws, z1 - z0 - 2 * LIP, "main", 4, -5)
+    level(wrap, wrap, z0, z1, ws, top="deck", repeat=4, offset=-5)
+    os_ = ["barRound"] * len(over)
+    screens_of(over, os_, z2 - z1 - 2 * LIP, "bar", 4, -5)
+    level(over, over, z1, z2, os_, top="deck", cap_bottom=False, repeat=4, offset=-5)
+    level(crown, crown, z2, z3, [None] * len(crown), top="deck", cap_bottom=False)
+    deck(crown, z3)
+    for a in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4):
+        speaker(CX + 23.5 * math.cos(a), CY + 18 * math.sin(a), z3 + 3.0, boxes=6)
+    return wrap, z0
+
+
+def build_wide():
+    main = bow_foot(42, 14, 1.8, 6)
+    bar = bow_foot(42.6, 14.6, 1.8, 6)
+    lower = bow_foot(39, 11.5, 1.5, 6)
+    crown = box_foot(30, 8, 0)
+    zl, z0, z1, z2, z3 = 25.1, 27.1, 42.5, 46.3, 48.1
+    ls = ["lower"] * len(lower)
+    screens_of(lower, ls, z0 - zl - 2 * 0.2, "lower")
+    level(lower, lower, zl, z0, ls, belly="belly", lip=0.2)
+    ms = skins_for(main, "mainLong", "mainEnd", "mainLong")
+    # (The bowed sides read as one long picture: the ends their own.)
+    ms = ["mainEnd" if facing(main, i) == "end" else "mainLong" for i in range(len(main))]
+    screens_of(main, ms, z1 - z0 - 2 * LIP, "main")
+    level(main, main, z0, z1, ms, cap_top=False, cap_bottom=False)
+    bs = ["barEnd" if facing(bar, i) == "end" else "barLong" for i in range(len(bar))]
+    screens_of(bar, bs, z2 - z1 - 2 * LIP, "bar")
+    level(bar, bar, z1, z2, bs, top="deck")
+    level(crown, crown, z2, z3, [None] * len(crown), top="deck", cap_bottom=False)
+    deck(crown, z3)
+    truss(bar, z2 + 0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * 24.2, CY + sy * 5.5, z3 + 2.0, boxes=6)
+    return main, z0
+
+
+BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide}
+BUILD[STYLE]()
+ATLAS_W, ATLAS_H = pack()
+print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
+
+# Each screen's uv into its region of the atlas (u across, v down from the
+# picture's top).
+for f, reg in SIDES:
+    r = REGIONS[reg]
+    for loop in f.loops:
+        u, v1 = loop[S_UV].uv
+        v = 1 - v1
+        U = (r["x"] + 0.5 + u * (r["w"] - 1)) / ATLAS_W
+        V = (r["y"] + 0.5 + v * (r["h"] - 1)) / ATLAS_H
+        loop[S_UV].uv = (U, 1 - V)
+
+
+def to_object(b, name):
+    me = bpy.data.meshes.new(name)
+    b.to_mesh(me)
+    b.free()
+    o = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(o)
+    return o, me
+
+
+hob, hme = to_object(housing, "housing")
+sob, sme = to_object(screens, "screens")
+print("housing", len(hme.vertices), "verts", sum(len(p.vertices) - 2 for p in hme.polygons), "tris; screens", sum(len(p.vertices) - 2 for p in sme.polygons), "tris")
+
+for name, alb, rough in MATS:
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = hexrgb(alb)
+    b.inputs["Roughness"].default_value = rough
+    if name in ("steel", "trim"):
+        b.inputs["Metallic"].default_value = 0.6
+    if name == "screen":
+        # (Lit by itself: what the building's screens give off on the
+        # housing round them, the average of a night's pictures.)
+        b.inputs["Emission Color"].default_value = hexrgb(os.environ.get("SCREEN_GLOW", "#b8c4dc"))
+        b.inputs["Emission Strength"].default_value = float(os.environ.get("SCREEN_POWER", "1.6"))
+    hme.materials.append(m)
+    sme.materials.append(m)
+
+
+# ---- What lights it: the bowl's court lights (as bowl.py has them) and the
+# house lights over them; round it the dark building.
+def hexmat(name, color, emit=None, strength=0.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = hexrgb(color)
+    b.inputs["Roughness"].default_value = 0.8
+    if emit:
+        b.inputs["Emission Color"].default_value = hexrgb(emit)
+        b.inputs["Emission Strength"].default_value = strength
+    return m
+
+
+def slab(name, pts_list, mat):
+    m = bpy.data.meshes.new(name)
+    vs, fs = [], []
+    for pts in pts_list:
+        i = len(vs)
+        vs += [(x, -y, z) for x, y, z in pts]
+        fs.append(list(range(i, i + len(pts))))
+    m.from_pydata(vs, [], fs)
+    m.materials.append(mat)
+    o = bpy.data.objects.new(name, m)
+    scene.collection.objects.link(o)
+    return o
+
+
+X0, X1, Y0, Y1 = -13.0, COURT_W + 13.0, -12.0, 62.0
+slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], hexmat("floorMat", "#9a7452"))
+wall = hexmat("standsMat", "#16171b")
+for (xa, ya), (xb, yb) in (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+    dx, dy = xb - xa, yb - ya
+    ln = math.hypot(dx, dy)
+    ox, oy = dy / ln * 60, -dx / ln * 60
+    slab("stands", [[(xa, ya, 3.6), (xb, yb, 3.6), (xb + ox, yb + oy, 50), (xa + ox, ya + oy, 50)]], wall)
+slab("roof", [[(-80, -80, 130), (180, -80, 130), (180, 130, 130), (-80, 130, 130)]], wall)
+
+
+def add_spot(name, at, aim, power, size_deg, blend, color=(1, 0.97, 0.93), radius=0.6):
+    ld = bpy.data.lights.new(name, "SPOT")
+    ld.energy = power
+    ld.spot_size = math.radians(size_deg)
+    ld.spot_blend = blend
+    ld.color = color
+    ld.shadow_soft_size = radius
+    ob = bpy.data.objects.new(name, ld)
+    loc = Vector((at[0], -at[1], at[2]))
+    ob.location = loc
+    d = Vector((aim[0], -aim[1], aim[2])) - loc
+    ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(ob)
+
+
+def add_area(name, at, size, power, color=(1, 0.95, 0.88)):
+    ld = bpy.data.lights.new(name, "AREA")
+    ld.energy = power
+    ld.shape = "RECTANGLE"
+    ld.size, ld.size_y = size
+    ld.color = color
+    ob = bpy.data.objects.new(name, ld)
+    ob.location = Vector((at[0], -at[1], at[2]))
+    scene.collection.objects.link(ob)
+
+
+CW_X0, CW_X1, CW_Y0, CW_Y1 = -22.0, COURT_W + 22.0, -26.0, 76.0
+LIGHTS = []
+for (xa, ya), (xb, yb) in (((CW_X0, CW_Y0), (CW_X1, CW_Y0)), ((CW_X1, CW_Y0), (CW_X1, CW_Y1)), ((CW_X1, CW_Y1), (CW_X0, CW_Y1)), ((CW_X0, CW_Y1), (CW_X0, CW_Y0))):
+    n = int(math.hypot(xb - xa, yb - ya) / 9)
+    for k in range(n):
+        t = (k + 0.5) / n
+        LIGHTS.append((xa + (xb - xa) * t, ya + (yb - ya) * t, CZ - 1.2))
+COURT_POWER = float(os.environ.get("COURT_POWER", "90000"))
+for i, (x, y, z) in enumerate(LIGHTS):
+    ax = min(COURT_W - 6, max(6, x)) * 0.6 + COURT_W / 2 * 0.4
+    ay = min(44, max(6, y)) * 0.6 + 25 * 0.4
+    add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER, 62, 0.55)
+HOUSE = float(os.environ.get("HOUSE_POWER", "0.3"))
+for cx, cy, sx, sy in (
+    ((X0 + X1) / 2, Y0 - 32, X1 - X0 + 40, 40),
+    ((X0 + X1) / 2, Y1 + 32, X1 - X0 + 40, 40),
+    (X0 - 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
+    (X1 + 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
+):
+    add_area("house", (cx, cy, CZ + 10), (sx, sy), 260000 * HOUSE)
+world = bpy.data.worlds.new("world")
+world.use_nodes = True
+world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.004, 0.004, 0.005, 1)
+scene.world = world
+
+scene.render.engine = "CYCLES"
+scene.cycles.device = "CPU"
+scene.cycles.max_bounces = 4
+scene.view_settings.view_transform = "AgX"
+try:
+    scene.view_settings.look = "AgX - Medium High Contrast"
+except Exception:
+    pass
+scene.view_settings.exposure = float(os.environ.get("EXPOSURE", "-0.3"))
+
+CAMS = {
+    # From the near stands, level with it.
+    "main": ((47, 105, 40), (47, 25, 36), 40),
+    # From under it, out on the floor.
+    "under": ((60, 40, 6), (47, 25, 32), 60),
+    # Wide from the corner, high.
+    "wide": ((120, 85, 55), (47, 25, 34), 40),
+}
+
+
+def camera(name):
+    (ax, ay, az), (lx, ly, lz), fov = CAMS[name]
+    c = bpy.data.cameras.new(name)
+    c.angle = math.radians(fov)
+    c.clip_start = 0.1
+    c.clip_end = 1000
+    o = bpy.data.objects.new(name, c)
+    o.location = Vector((ax, -ay, az))
+    d = Vector((lx, -ly, lz)) - o.location
+    o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(o)
+    return o
+
+
+if PREVIEW:
+    scene.cycles.samples = int(os.environ.get("SAMPLES", "32"))
+    scene.cycles.use_denoising = True
+    scene.render.resolution_x = int(os.environ.get("RES_X", "960"))
+    scene.render.resolution_y = int(os.environ.get("RES_Y", "540"))
+    for name in PREVIEW:
+        scene.camera = camera(name)
+        scene.render.filepath = os.path.join(OUT, f"board-{STYLE}-{name}.png")
+        bpy.ops.render.render(write_still=True)
+        print("rendered", name)
+
+
+# ---- THE GAME'S (EXPORT): the light baked into a picture - the light alone,
+# no colors - and the board with where each point of it is in it.
+#
+# The file (see scoreboard.ts), little-endian:
+#   header: "BORD", version, points, indices (u32 each); feet a unit of
+#     position, the brightest light (f32 each); bytes an index, the
+#     lightmap's size, bytes of the note after it (u32 each)
+#   the note: JSON - the atlas's size, its regions (where each picture is
+#     in it, how many feet of screen it is), the box round it all; padded
+#     to 4 with spaces
+#   points: x, y, z (i16 each, in units) and a pad; u, v (u16 each: a
+#     screen's place in the atlas); its place in the lightmap (u16 each);
+#     its material and which way it faces (x, y, z, 0-255 for -1 to 1)
+#     (u8 each)
+#   indices: the triangles, padded to 4
+
+
+def png(path, rgb):
+    """An RGB picture as a PNG, each row filtered whichever way leaves the
+    least to store."""
+    h, w, _ = rgb.shape
+    a = rgb.astype(np.int32).reshape(h, w * 3)
+    left = np.zeros_like(a)
+    left[:, 3:] = a[:, :-3]
+    up = np.zeros_like(a)
+    up[1:] = a[:-1]
+    ul = np.zeros_like(a)
+    ul[1:, 3:] = a[:-1, :-3]
+    g = left + up - ul
+    pa, pb, pc = np.abs(g - left), np.abs(g - up), np.abs(g - ul)
+    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, ul))
+    ways = [((a - b) % 256).astype(np.uint8) for b in (0, left, up, (left + up) // 2, paeth)]
+    cost = np.stack([np.abs(f.astype(np.int8).astype(np.int32)).sum(axis=1) for f in ways])
+    best = cost.argmin(axis=0)
+    raw = b"".join(bytes([int(best[y])]) + ways[best[y]][y].tobytes() for y in range(h))
+
+    def chunk(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+def guides(me):
+    pos = np.zeros((LM, LM, 3), dtype=np.float32)
+    nrm = np.zeros((LM, LM, 3), dtype=np.float32)
+    cov = np.zeros((LM, LM), dtype=bool)
+    me.calc_loop_triangles()
+    lml = me.uv_layers["lm"].data
+    for tri in me.loop_triangles:
+        P = np.array([me.vertices[me.loops[li].vertex_index].co for li in tri.loops], dtype=np.float64)
+        T = np.array([(lml[li].uv[0] * LM - 0.5, (1 - lml[li].uv[1]) * LM - 0.5) for li in tri.loops])
+        x0, y0 = np.floor(T.min(axis=0)).astype(int)
+        x1, y1 = np.ceil(T.max(axis=0)).astype(int)
+        x0, y0 = max(x0, 0), max(y0, 0)
+        x1, y1 = min(x1, LM - 1), min(y1, LM - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        (ax, ay), (bx, by), (cx, cy) = T
+        d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(d) < 1e-12:
+            continue
+        l0 = ((by - cy) * (xs - cx) + (cx - bx) * (ys - cy)) / d
+        l1 = ((cy - ay) * (xs - cx) + (ax - cx) * (ys - cy)) / d
+        l2 = 1 - l0 - l1
+        inside = (l0 >= -1e-4) & (l1 >= -1e-4) & (l2 >= -1e-4)
+        if not inside.any():
+            continue
+        w = np.stack([l0[inside], l1[inside], l2[inside]], axis=1)
+        yy, xx = ys[inside], xs[inside]
+        pos[yy, xx] = w @ P
+        nrm[yy, xx] = tuple(tri.normal)
+        cov[yy, xx] = True
+    return pos, nrm, cov
+
+
+def denoise(me, layer, R=4):
+    """The bake's grain smoothed out: each texel the mean of those round it
+    on the lightmap near it on the board and facing the same way."""
+    pos, nrm, cov = guides(me)
+    area3 = sum(p.area for p in me.polygons)
+    texel = math.sqrt(area3 / max(1, cov.sum()))
+    sp, ss = 2.5 * texel, R / 2.0
+    pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
+    P, Nn, C, L = pad(pos), pad(nrm), pad(cov.astype(np.float32)), pad(layer)
+    acc = np.zeros_like(layer)
+    wsum = np.zeros((LM, LM), dtype=np.float32)
+    for dy in range(-R, R + 1):
+        for dx in range(-R, R + 1):
+            if dx * dx + dy * dy > R * R:
+                continue
+            sl = (slice(R + dy, R + dy + LM), slice(R + dx, R + dx + LM))
+            d2 = ((P[sl] - pos) ** 2).sum(axis=2)
+            nn = np.clip((Nn[sl] * nrm).sum(axis=2), 0, 1) ** 16
+            w = np.exp(-(dx * dx + dy * dy) / (2 * ss * ss)) * np.exp(-d2 / (2 * sp * sp)) * nn * C[sl]
+            wsum += w
+            acc += w[..., None] * L[sl]
+    o = np.where(cov[..., None], acc / np.maximum(wsum, 1e-6)[..., None], 0)
+    have = cov.copy()
+    for _ in range(6):
+        s = np.zeros_like(o)
+        n = np.zeros((LM, LM), dtype=np.float32)
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+            s += np.roll(np.roll(o * have[..., None], dy, axis=0), dx, axis=1)
+            n += np.roll(np.roll(have, dy, axis=0), dx, axis=1)
+        grow = (~have) & (n > 0)
+        o[grow] = s[grow] / n[grow][..., None]
+        have |= grow
+    print("texel", round(texel, 4), "ft; covered", int(cov.sum()))
+    return o.astype(np.float32)
+
+
+def export_board(path):
+    # The housing's lightmap: unwrapped, its light baked.
+    lm = hme.uv_layers.new(name="lm")
+    hme.uv_layers.active = lm
+    bpy.context.view_layer.objects.active = hob
+    for o in scene.objects:
+        o.select_set(o is hob)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    t0 = time.time()
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=3.0 / LM, shape_method="CONCAVE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    print("unwrapped", round(time.time() - t0, 1), "s")
+
+    img = bpy.data.images.new("light", LM, LM, alpha=False, float_buffer=True)
+    for m in hme.materials:
+        if m.name == "screen":
+            continue
+        n = m.node_tree.nodes.new("ShaderNodeTexImage")
+        n.image = img
+        m.node_tree.nodes.active = n
+    scene.cycles.samples = SAMPLES
+    scene.render.bake.margin = 3
+    scene.render.bake.target = "IMAGE_TEXTURES"
+    t0 = time.time()
+    with bpy.context.temp_override(selected_objects=[hob], selected_editable_objects=[hob], active_object=hob, object=hob):
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=3)
+    print("baked", round(time.time() - t0, 1), "s")
+    a = np.zeros(LM * LM * 4, dtype=np.float32)
+    img.pixels.foreach_get(a)
+    light = a.reshape(LM, LM, 4)[::-1, :, :3]
+    t0 = time.time()
+    light = denoise(hme, light)
+    print("denoised", round(time.time() - t0, 1), "s")
+    bmax = float(np.percentile(light.max(axis=2), 99.7) * 1.15) or 1.0
+    enc = np.clip(np.round(255 * np.sqrt(np.clip(light / bmax, 0, 1))), 0, 255).astype(np.uint8)
+    light_path = path[: -len(".bin")] + "-light.png"
+    png(light_path, enc)
+
+    index, pos, uvs, lms, mats, tris = {}, [], [], [], [], []
+    for me, has_lm in ((hme, True), (sme, False)):
+        me.calc_loop_triangles()
+        uvl = me.uv_layers["uv"].data
+        lml = me.uv_layers["lm"].data if has_lm else None
+        for tri in me.loop_triangles:
+            poly = me.polygons[tri.polygon_index]
+            mid = poly.material_index
+            nrm = tuple(round(127.5 + 127.5 * c) for c in (poly.normal.x, -poly.normal.y, poly.normal.z))
+            ids = []
+            for li in tri.loops:
+                vi = me.loops[li].vertex_index
+                uv = tuple(round(c, 6) for c in uvl[li].uv)
+                luv = tuple(round(c, 6) for c in lml[li].uv) if has_lm else (0.0, 0.0)
+                k = (has_lm, vi, uv, luv, mid, nrm)
+                if k not in index:
+                    index[k] = len(pos)
+                    co = me.vertices[vi].co
+                    pos.append((co.x, -co.y, co.z))
+                    uvs.append((uv[0], 1 - uv[1]))
+                    lms.append((luv[0], 1 - luv[1]))
+                    mats.append((mid, *(min(255, max(0, c)) for c in nrm)))
+                ids.append(index[k])
+            tris.extend(reversed(ids))
+    nv = len(pos)
+    wide = nv > 65535
+    POS = 256.0
+    p = np.array(pos) * POS
+    assert np.abs(p).max() < 32767, "too big for its units"
+    P = np.array(pos)
+    note = {
+        "style": STYLE,
+        "atlas": [ATLAS_W, ATLAS_H],
+        "regions": {k: {kk: r[kk] for kk in ("x", "y", "w", "h", "kind", "ft")} for k, r in REGIONS.items()},
+        "box": [round(float(v), 2) for v in (*P.min(axis=0), *P.max(axis=0))],
+    }
+    nb = json.dumps(note, separators=(",", ":")).encode()
+    nb += b" " * (-len(nb) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sIIIffIII", b"BORD", 1, nv, len(tris), 1 / POS, bmax, 4 if wide else 2, LM, len(nb)))
+        f.write(nb)
+        pts = np.zeros((nv, 4), dtype="<i2")
+        pts[:, :3] = p.round()
+        f.write(pts.tobytes())
+        f.write((np.clip(np.array(uvs), 0, 1) * 65535).round().astype("<u2").tobytes())
+        f.write((np.clip(np.array(lms), 0, 1) * 65535).round().astype("<u2").tobytes())
+        f.write(np.array(mats, dtype=np.uint8).tobytes())
+        ia = np.array(tris, dtype="<u4" if wide else "<u2")
+        f.write(ia.tobytes())
+        if ia.nbytes % 4:
+            f.write(b"\0\0")
+    print("wrote", path, "points", nv, "tris", len(tris) // 3, "bytes", os.path.getsize(path), "light", light_path, os.path.getsize(light_path), "bmax", round(bmax, 4))
+
+
+if EXPORT:
+    export_board(EXPORT)

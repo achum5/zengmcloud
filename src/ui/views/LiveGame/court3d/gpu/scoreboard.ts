@@ -1,0 +1,629 @@
+import { TONE_URL } from "../bowlData.ts";
+import type { Camera } from "../camera.ts";
+import type { BoardPic } from "../jumbotron.ts";
+import { buffer, compileSoon, css, type Prog } from "./gl.ts";
+
+// THE BOARD OVER CENTER COURT, BUILT IN BLENDER (see
+// tools/court3d-arena/scoreboard.py) - its housing, the bezels round its
+// screens, the speakers hung round it, the deck on top and the cables up to
+// the catwalk, their light baked by Cycles under the bowl's court lights -
+// drawn on the card with its screens live: each a region of one picture
+// (the atlas), painted by the page when what it shows changes (the score,
+// the clock, the building's shows - see jumbotron.ts boardPicture) and sent
+// up that region alone. The screens give off their own light: an LED's
+// pixels up close, dimmer seen from off to the side.
+//
+// The file, little-endian:
+//   header: "BORD", version, points, indices (u32 each); feet a unit of
+//     position, the brightest light (f32 each); bytes an index, the
+//     lightmap's size, bytes of the note (u32 each)
+//   the note: JSON - the atlas's size, its regions, the box round it all
+//   points: x, y, z (i16 each, in units) and a pad; u, v (u16 each: a
+//     screen's place in the atlas); its place in the lightmap (u16 each);
+//     its material and which way it faces (x, y, z: 0-255 for -1 to 1)
+//     (u8 each)
+//   indices: the triangles, padded to 4
+
+export const BOARD_STYLES = ["cube", "tower", "halo", "ring", "wide"] as const;
+export type BoardStyle = (typeof BOARD_STYLES)[number];
+
+// The materials, by number (as scoreboard.py's MATS has them).
+export const BOARD_MATERIALS = [
+	"housing",
+	"trim",
+	"bezel",
+	"deck",
+	"steel",
+	"cable",
+	"grille",
+	"cabinet",
+	"screen",
+] as const;
+type BoardMaterial = (typeof BOARD_MATERIALS)[number];
+const ALBEDO: Record<BoardMaterial, string> = {
+	housing: "#16171b",
+	trim: "#24262c",
+	bezel: "#0a0a0c",
+	deck: "#2c2e33",
+	steel: "#7c8088",
+	cable: "#202226",
+	grille: "#121316",
+	cabinet: "#1c1d21",
+	screen: "#000000",
+};
+const SCREEN = BOARD_MATERIALS.indexOf("screen");
+const N = BOARD_MATERIALS.length;
+
+export type BoardRegion = {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	kind: string;
+	ft: [number, number];
+};
+export type BoardNote = {
+	style: BoardStyle;
+	atlas: [number, number];
+	regions: Record<string, BoardRegion>;
+	// x0, y0, z0, x1, y1, z1 (feet).
+	box: [number, number, number, number, number, number];
+};
+export type BoardData = BoardNote & {
+	points: number;
+	unit: number;
+	brightest: number;
+	lmSize: number;
+	count: number;
+	pos: Int16Array;
+	uv: Uint16Array;
+	lm: Uint16Array;
+	mat: Uint8Array;
+	index: Uint16Array | Uint32Array;
+};
+
+export const parseBoard = (buf: ArrayBuffer): BoardData => {
+	const dv = new DataView(buf);
+	const magic = String.fromCharCode(
+		dv.getUint8(0),
+		dv.getUint8(1),
+		dv.getUint8(2),
+		dv.getUint8(3),
+	);
+	if (magic !== "BORD" || dv.getUint32(4, true) !== 1) {
+		throw new Error("not the board");
+	}
+	const points = dv.getUint32(8, true);
+	const count = dv.getUint32(12, true);
+	const unit = dv.getFloat32(16, true);
+	const brightest = dv.getFloat32(20, true);
+	const indexBytes = dv.getUint32(24, true);
+	const lmSize = dv.getUint32(28, true);
+	const noteBytes = dv.getUint32(32, true);
+	let at = 36;
+	const note = JSON.parse(
+		new TextDecoder().decode(new Uint8Array(buf, at, noteBytes)),
+	) as BoardNote;
+	at += noteBytes;
+	const pos = new Int16Array(buf.slice(at, at + points * 8));
+	at += points * 8;
+	const uv = new Uint16Array(buf.slice(at, at + points * 4));
+	at += points * 4;
+	const lm = new Uint16Array(buf.slice(at, at + points * 4));
+	at += points * 4;
+	const mat = new Uint8Array(buf.slice(at, at + points * 4));
+	at += points * 4;
+	const index =
+		indexBytes === 4
+			? new Uint32Array(buf.slice(at, at + count * 4))
+			: new Uint16Array(buf.slice(at, at + count * 2));
+	return {
+		...note,
+		points,
+		unit,
+		brightest,
+		lmSize,
+		count,
+		pos,
+		uv,
+		lm,
+		mat,
+		index,
+	};
+};
+
+// Each style's file (and its light beside it), fetched once a visit (bump
+// its v when scoreboard.py's export is run again: the browser keeps the old
+// one otherwise).
+const FILES: Record<BoardStyle, number> = {
+	cube: 1,
+	tower: 1,
+	halo: 1,
+	ring: 1,
+	wide: 1,
+};
+type Loaded = { data: BoardData; light: HTMLImageElement };
+const loads: Partial<
+	Record<
+		BoardStyle,
+		{ loading?: Promise<Loaded | undefined>; loaded?: Loaded; failed?: number }
+	>
+> = {};
+const RETRY_MS = 30_000;
+const load = (style: BoardStyle) => {
+	const l = (loads[style] ??= {});
+	if (
+		!l.loading &&
+		l.failed !== undefined &&
+		performance.now() - l.failed < RETRY_MS
+	) {
+		return undefined;
+	}
+	const v = FILES[style];
+	l.loading ??= (async () => {
+		try {
+			const [buf, light] = await Promise.all([
+				fetch(`/img/arena/board-${style}.bin?v=${v}`).then((r) =>
+					r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
+				),
+				new Promise<HTMLImageElement>((resolve, reject) => {
+					const img = new Image();
+					img.onload = () => resolve(img);
+					img.onerror = reject;
+					img.src = `/img/arena/board-${style}-light.png?v=${v}`;
+				}),
+			]);
+			await light.decode().catch(() => {});
+			l.loaded = { data: parseBoard(buf), light };
+			return l.loaded;
+		} catch {
+			l.loading = undefined;
+			l.failed = performance.now();
+			return undefined;
+		}
+	})();
+	return l.loading;
+};
+// (Fetched ahead, before the game asks for it - its building known.)
+export const boardFetch = (style: BoardStyle) => {
+	void load(style);
+};
+
+// HOW IT LOOKS NOW: what each region shows (see jumbotron.ts boardPicture),
+// asked for by name and its length in feet.
+export type BoardLook = {
+	pic: (name: string, ft: number) => BoardPic;
+	// Whose pictures (a new one - its logos or sponsors in - all of them
+	// painted again).
+	owner: object;
+};
+
+const SCREEN_GLOW = 2.2;
+const EXPOSURE = 2 ** -0.3;
+const TONE_N = 33;
+const TONE_LO = -12.47393;
+const TONE_HI = 4.026069;
+// The housing's sheen at a glancing look (linear light).
+const SHEEN = [0.022, 0.023, 0.026];
+// The screens' black: lit a little by the building, never quite black.
+const BLACK = [0.004, 0.0045, 0.0055];
+
+const VERT = `#version 300 es
+in vec3 aPos;
+in vec2 aUv;
+in vec2 aLm;
+in vec4 aMat;
+uniform mat4 uM;
+uniform float uUnit;
+out vec2 vUv;
+out vec2 vLm;
+out vec3 vN;
+out vec3 vW;
+flat out int vMat;
+void main() {
+	vec3 w = aPos * uUnit;
+	gl_Position = uM * vec4(w, 1.0);
+	vUv = aUv;
+	vLm = aLm;
+	vW = w;
+	vN = aMat.yzw / 127.5 - 1.0;
+	vMat = int(aMat.x + 0.5);
+}`;
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec2 vLm;
+in vec3 vN;
+in vec3 vW;
+flat in int vMat;
+uniform sampler2D uLight;
+uniform sampler2D uAtlas;
+uniform highp sampler3D uTone;
+uniform vec3 uAlbedo[${N}];
+uniform float uBright;
+uniform float uHalf;
+uniform vec3 uEye;
+uniform vec2 uPx;
+out vec4 o;
+vec3 tone(vec3 c) {
+	vec3 t = clamp((log2(max(c * ${EXPOSURE.toFixed(6)}, vec3(1e-9))) - (${TONE_LO.toFixed(5)})) / ${(TONE_HI - TONE_LO).toFixed(5)}, 0.0, 1.0);
+	return texture(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}).rgb;
+}
+void main() {
+	vec3 c;
+	if (vMat == ${SCREEN}) {
+		c = texture(uAtlas, vUv).rgb;
+		// Its LEDs: each pixel of the picture a lit dot with dark between,
+		// seen only where a pixel is several of the screen's across.
+		vec2 px = vUv * uPx;
+		vec2 f = abs(fract(px) - 0.5) * 2.0;
+		float lamp = (1.0 - smoothstep(0.5, 0.95, f.x)) * (1.0 - smoothstep(0.5, 0.95, f.y));
+		vec2 fw = fwidth(px);
+		float near = 1.0 - smoothstep(0.18, 0.5, max(fw.x, fw.y));
+		c *= mix(1.0, 0.3 + 1.1 * lamp, near * 0.65);
+		// Dimmer seen from off to its side.
+		float face = max(dot(normalize(vN), normalize(uEye - vW)), 0.0);
+		c *= mix(0.4, 1.0, smoothstep(0.0, 0.55, face));
+		c = c * ${SCREEN_GLOW.toFixed(2)} + vec3(${BLACK.join(", ")});
+	} else {
+		vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
+		c = uAlbedo[vMat] * b * b * uBright;
+		// Its black metal's sheen, the building's lights caught off it at a
+		// glancing look (the bake's light is its diffuse alone).
+		float g = 1.0 - max(dot(normalize(vN), normalize(uEye - vW)), 0.0);
+		c += vec3(${SHEEN.join(", ")}) * (g * g * g) * (0.35 + 0.65 * min(b.g * 2.0, 1.0));
+	}
+	o = vec4(tone(c), 1.0);
+}`;
+
+type Region = BoardRegion & { name: string; key?: string };
+export type BoardGl = {
+	prog: Prog;
+	vao: WebGLVertexArrayObject;
+	data: BoardData;
+	light: WebGLTexture;
+	atlas: WebGLTexture;
+	regions: Region[];
+	// The page's picture each region is painted on before it is sent up.
+	scratch: Map<string, HTMLCanvasElement>;
+	// Mipmaps to be made again (something sent up since).
+	stale: boolean;
+	owner?: object;
+	lost: boolean;
+};
+
+type Shared = {
+	prog: () => Prog | null | undefined;
+	tone?: WebGLTexture;
+	sent: number;
+};
+const shared = new WeakMap<WebGL2RenderingContext, Shared>();
+const sharedOf = (gl: WebGL2RenderingContext): Shared => {
+	let s = shared.get(gl);
+	if (!s) {
+		s = { prog: compileSoon(gl, VERT, FRAG), sent: -Infinity };
+		shared.set(gl, s);
+	}
+	return s;
+};
+// (Not sent up in the same frame as anything else of the arena's - see
+// props.ts.)
+const ONE_A_FRAME_MS = 40;
+
+let toneImg: HTMLImageElement | undefined;
+const toneOf = (gl: WebGL2RenderingContext): WebGLTexture | undefined => {
+	const s = sharedOf(gl);
+	if (s.tone) {
+		return s.tone;
+	}
+	if (!toneImg) {
+		toneImg = new Image();
+		toneImg.src = TONE_URL;
+	}
+	if (!toneImg.complete || toneImg.naturalWidth !== TONE_N * TONE_N) {
+		return undefined;
+	}
+	const pic = document.createElement("canvas");
+	pic.width = TONE_N * TONE_N;
+	pic.height = TONE_N;
+	const ctx = pic.getContext("2d")!;
+	ctx.drawImage(toneImg, 0, 0);
+	const px = ctx.getImageData(0, 0, pic.width, pic.height).data;
+	const data = new Uint8Array(TONE_N * TONE_N * TONE_N * 4);
+	for (let b = 0; b < TONE_N; b++) {
+		for (let g = 0; g < TONE_N; g++) {
+			for (let r = 0; r < TONE_N; r++) {
+				const from = (g * pic.width + b * TONE_N + r) * 4;
+				const to = ((b * TONE_N + g) * TONE_N + r) * 4;
+				data[to] = px[from]!;
+				data[to + 1] = px[from + 1]!;
+				data[to + 2] = px[from + 2]!;
+				data[to + 3] = 255;
+			}
+		}
+	}
+	const t = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE0);
+	gl.bindTexture(gl.TEXTURE_3D, t);
+	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
+		gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
+	}
+	gl.texImage3D(
+		gl.TEXTURE_3D,
+		0,
+		gl.RGBA8,
+		TONE_N,
+		TONE_N,
+		TONE_N,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		data,
+	);
+	s.tone = t;
+	return t;
+};
+
+const levels = (w: number, h: number) =>
+	Math.floor(Math.log2(Math.max(w, h))) + 1;
+
+const start = (
+	gl: WebGL2RenderingContext,
+	loaded: Loaded,
+	prog: Prog,
+): BoardGl => {
+	const { data } = loaded;
+	const vao = gl.createVertexArray();
+	gl.bindVertexArray(vao);
+	const at = (
+		name: string,
+		arr: ArrayBufferView,
+		size: number,
+		type: number,
+		normalized: boolean,
+		stride: number,
+	) => {
+		const loc = gl.getAttribLocation(prog.p, name);
+		const b = buffer(gl, arr);
+		if (loc >= 0) {
+			gl.bindBuffer(gl.ARRAY_BUFFER, b);
+			gl.enableVertexAttribArray(loc);
+			gl.vertexAttribPointer(loc, size, type, normalized, stride, 0);
+		}
+	};
+	at("aPos", data.pos, 3, gl.SHORT, false, 8);
+	at("aUv", data.uv, 2, gl.UNSIGNED_SHORT, true, 4);
+	at("aLm", data.lm, 2, gl.UNSIGNED_SHORT, true, 4);
+	at("aMat", data.mat, 4, gl.UNSIGNED_BYTE, false, 4);
+	buffer(gl, data.index, gl.ELEMENT_ARRAY_BUFFER);
+	gl.bindVertexArray(null);
+
+	const light = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, light);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGB,
+		gl.RGB,
+		gl.UNSIGNED_BYTE,
+		loaded.light,
+	);
+	gl.pixelStorei(
+		gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+		gl.BROWSER_DEFAULT_WEBGL,
+	);
+
+	// The atlas: room on the card for all its pictures at once, black till
+	// each is painted (its colors read back as light: sRGB).
+	const [aw, ah] = data.atlas;
+	const atlas = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, atlas);
+	gl.texStorage2D(gl.TEXTURE_2D, levels(aw, ah), gl.SRGB8_ALPHA8, aw, ah);
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	const b: BoardGl = {
+		prog,
+		vao,
+		data,
+		light,
+		atlas,
+		// (The score's first: what is seen to be behind soonest.)
+		regions: Object.entries(data.regions)
+			.map(([name, r]) => ({ ...r, name }))
+			.sort((a, c) => Number(c.kind === "bar") - Number(a.kind === "bar")),
+		scratch: new Map(),
+		stale: false,
+		lost: false,
+	};
+	gl.canvas.addEventListener?.("webglcontextlost", () => {
+		b.lost = true;
+	});
+	return b;
+};
+
+const cards = new WeakMap<
+	WebGL2RenderingContext,
+	Partial<Record<BoardStyle, BoardGl | null>>
+>();
+
+// The board ready to be drawn on this card, or not yet (fetched the first
+// time it is asked for; undefined meanwhile, or where it can't be).
+export const boardReady = (
+	gl: WebGL2RenderingContext,
+	style: BoardStyle,
+): BoardGl | undefined => {
+	let on = cards.get(gl);
+	if (!on) {
+		on = {};
+		cards.set(gl, on);
+	}
+	let b = on[style];
+	if (b === undefined) {
+		const s = sharedOf(gl);
+		const loaded = loads[style]?.loaded;
+		if (!loaded) {
+			void load(style);
+			return undefined;
+		}
+		const prog = s.prog();
+		const now = performance.now();
+		if (prog === undefined || now - s.sent < ONE_A_FRAME_MS) {
+			return undefined;
+		}
+		s.sent = now;
+		try {
+			b = prog ? start(gl, loaded, prog) : null;
+		} catch {
+			b = null;
+		}
+		on[style] = b;
+		return undefined;
+	}
+	if (!b || b.lost || !toneOf(gl)) {
+		return undefined;
+	}
+	return b;
+};
+
+// Whether any of it can be in the picture: its box's corners all off one
+// edge of it, or behind the camera, it can't.
+export const boardInSight = (m: Float32Array, b: BoardGl): boolean => {
+	const [x0, y0, z0, x1, y1, z1] = b.data.box;
+	let left = 0;
+	let right = 0;
+	let below = 0;
+	let above = 0;
+	let behind = 0;
+	for (const x of [x0, x1]) {
+		for (const y of [y0, y1]) {
+			for (const z of [z0, z1]) {
+				const cx = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
+				const cy = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!;
+				const cw = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
+				left += cx < -cw ? 1 : 0;
+				right += cx > cw ? 1 : 0;
+				below += cy < -cw ? 1 : 0;
+				above += cy > cw ? 1 : 0;
+				behind += cw <= 0 ? 1 : 0;
+			}
+		}
+	}
+	return Math.max(left, right, below, above, behind) < 8;
+};
+
+// THE SCREENS BROUGHT UP TO DATE (while it is in the picture): each region
+// whose picture has changed painted again and sent up - so many a frame at
+// most, the rest the next time round, the score's first.
+const SENT_MOST = 2;
+export const boardPaint = (
+	gl: WebGL2RenderingContext,
+	b: BoardGl,
+	look: BoardLook,
+): number => {
+	let sent = 0;
+	if (b.owner !== look.owner) {
+		b.owner = look.owner;
+		for (const r of b.regions) {
+			r.key = undefined;
+		}
+	}
+	for (const r of b.regions) {
+		const pic = look.pic(r.name, r.ft[0]);
+		if (pic.key === r.key) {
+			continue;
+		}
+		if (sent >= SENT_MOST) {
+			break;
+		}
+		let c = b.scratch.get(r.name);
+		if (!c) {
+			c = document.createElement("canvas");
+			c.width = r.w;
+			c.height = r.h;
+			b.scratch.set(r.name, c);
+		}
+		const ctx = c.getContext("2d")!;
+		ctx.clearRect(0, 0, r.w, r.h);
+		ctx.fillStyle = "#000";
+		ctx.fillRect(0, 0, r.w, r.h);
+		ctx.save();
+		pic.paint(ctx, r.w, r.h);
+		ctx.restore();
+		gl.bindTexture(gl.TEXTURE_2D, b.atlas);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, r.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
+		r.key = pic.key;
+		b.stale = true;
+		sent += 1;
+	}
+	return sent;
+};
+
+const linear = (c: string): [number, number, number] => {
+	const [r, g, bl] = css(c).map((v) =>
+		v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+	);
+	return [r!, g!, bl!];
+};
+const ALBEDO_LINEAR = new Float32Array(
+	BOARD_MATERIALS.flatMap((name) => linear(ALBEDO[name])),
+);
+
+// DRAWN: solid, each point as near as it is.
+export const boardDraw = (
+	gl: WebGL2RenderingContext,
+	b: BoardGl,
+	m: Float32Array,
+	cam: Camera,
+) => {
+	const { data, prog } = b;
+	if (b.stale) {
+		gl.bindTexture(gl.TEXTURE_2D, b.atlas);
+		gl.generateMipmap(gl.TEXTURE_2D);
+		b.stale = false;
+	}
+	gl.enable(gl.DEPTH_TEST);
+	gl.depthFunc(gl.LEQUAL);
+	gl.depthMask(true);
+	gl.disable(gl.CULL_FACE);
+	gl.disable(gl.BLEND);
+	gl.useProgram(prog.p);
+	gl.uniformMatrix4fv(prog.u("uM"), false, m);
+	gl.uniform1f(prog.u("uUnit"), data.unit);
+	gl.uniform1f(prog.u("uBright"), data.brightest);
+	gl.uniform1f(prog.u("uHalf"), 0.5 / data.lmSize);
+	gl.uniform3f(prog.u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
+	gl.uniform2f(prog.u("uPx"), data.atlas[0], data.atlas[1]);
+	gl.uniform3fv(prog.u("uAlbedo"), ALBEDO_LINEAR);
+	gl.activeTexture(gl.TEXTURE0);
+	gl.bindTexture(gl.TEXTURE_3D, sharedOf(gl).tone!);
+	gl.uniform1i(prog.u("uTone"), 0);
+	gl.activeTexture(gl.TEXTURE1);
+	gl.bindTexture(gl.TEXTURE_2D, b.light);
+	gl.uniform1i(prog.u("uLight"), 1);
+	gl.activeTexture(gl.TEXTURE2);
+	gl.bindTexture(gl.TEXTURE_2D, b.atlas);
+	gl.uniform1i(prog.u("uAtlas"), 2);
+	gl.bindVertexArray(b.vao);
+	gl.drawElements(
+		gl.TRIANGLES,
+		data.count,
+		data.index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+		0,
+	);
+	gl.bindVertexArray(null);
+	gl.activeTexture(gl.TEXTURE0);
+};

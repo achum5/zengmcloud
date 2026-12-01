@@ -1653,7 +1653,19 @@ export const glAgainstPage = (
 	plan.px = 1;
 	const job = jobOf(plan, cam, st, body);
 	const sh = shape(job, look);
-	const made = glSculpt(cam, job.st, body, look, 1, sh.ox, sh.oy, sh.w, sh.h);
+	// (His uniform painted on him, as the page has it.)
+	const made = glSculpt(
+		cam,
+		job.st,
+		body,
+		look,
+		1,
+		sh.ox,
+		sh.oy,
+		sh.w,
+		sh.h,
+		false,
+	);
 	if (!made) {
 		return undefined;
 	}

@@ -10,6 +10,21 @@
 // Everything here is plain arithmetic, so the director and the tests can ask
 // where a hand is without a canvas.
 
+import {
+	atEye,
+	CAM_FINGERS_L,
+	CAM_LAP_DOWN,
+	CAM_REST_FINGERS_L,
+	CAM_REST_L,
+	camPoint,
+	CAM_FINGERS_R,
+	CAM_FLARE_L,
+	CAM_FLARE_R,
+	CAM_WRIST_L,
+	CAM_WRIST_R,
+	EYE_OF_HEAD,
+	lapAt,
+} from "./cameraHold.ts";
 import { type OnFloor, plantedAt as heldFeet } from "./moves/plant.ts";
 import type { Moved } from "./moves/read.ts";
 import { carriedOn } from "./moves/retarget.ts";
@@ -153,6 +168,12 @@ export type Pose = {
 	// 1): the fingers over and down the front of it, not up - his new
 	// jersey by its shoulders (see pressStage.ts).
 	claspGrip: number;
+	// A camera up to his eye (0 to 1): a photographer's, his right hand round
+	// its grip, his left under its lens; or rested on his left thigh, down on
+	// a knee between shots, his right hand on its grip, his left laid on it
+	// (see cameraHold.ts).
+	camera: number;
+	cameraLap: number;
 	// His face: grinning (0 to 1), and shouting (0 to 1 - see yellOf in
 	// figure.ts).
 	grin: number;
@@ -228,6 +249,8 @@ const BASE: Pose = {
 	claspUp: 0,
 	claspApart: 0,
 	claspGrip: 0,
+	camera: 0,
+	cameraLap: 0,
 	grin: 0,
 	yell: 0,
 };
@@ -3427,6 +3450,20 @@ const waving = (from: number, to: number): [number, Pose][] => {
 	}
 	return keys;
 };
+
+// Down on one knee (his right), the other up in front of him.
+const kneeling = (i: number): Partial<Pose> => ({
+	hipN: -4,
+	kneeN: 96,
+	hipF: 84,
+	kneeF: 86,
+	lean: 8 + i,
+	shN: 38,
+	elN: 58,
+	shF: 44,
+	elF: 52,
+	wide: 0.2,
+});
 
 export const ANIMS = {
 	// Never still: he settles down into his knees and back up, his
@@ -13300,19 +13337,14 @@ export const ANIMS = {
 		kind: "loop",
 		n: 2,
 		fps: 0.3,
-		pose: (i) =>
-			pose({
-				hipN: -4,
-				kneeN: 96,
-				hipF: 84,
-				kneeF: 86,
-				lean: 8 + i,
-				shN: 38,
-				elN: 58,
-				shF: 44,
-				elF: 52,
-				wide: 0.2,
-			}),
+		pose: (i) => pose(kneeling(i)),
+	},
+	// (A photographer's camera on that knee, his hands on it.)
+	kneelLap: {
+		kind: "loop",
+		n: 2,
+		fps: 0.3,
+		pose: (i) => pose({ ...kneeling(i), cameraLap: 1 }),
 	},
 	// The camera up to his eye.
 	kneelShoot: {
@@ -13333,6 +13365,7 @@ export const ANIMS = {
 				elF: 104,
 				abF: -6,
 				wide: 0.2,
+				camera: 1,
 			}),
 	},
 	// ---- the pre-game show ----
@@ -13351,6 +13384,7 @@ export const ANIMS = {
 				elF: 104,
 				abF: -6,
 				wide: 0.3,
+				camera: 1,
 			}),
 	},
 	// Talking into a microphone held up at his chin, the other hand making
@@ -15322,9 +15356,18 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		q.hugF,
 		q,
 	);
-	if (q.faceN || q.faceF || q.heartN || q.heartF || q.clasp || q.nod) {
-		armR = gestured(b, q, chest, head, armR, -1);
-		armL = gestured(b, q, chest, head, armL, 1);
+	if (
+		q.faceN ||
+		q.faceF ||
+		q.heartN ||
+		q.heartF ||
+		q.clasp ||
+		q.nod ||
+		q.camera ||
+		q.cameraLap
+	) {
+		armR = gestured(b, q, chest, head, armR, -1, legL);
+		armL = gestured(b, q, chest, head, armL, 1, legL);
 	}
 	if (q.twist === 0 && q.tilt === 0) {
 		return overFeet(b, q, { pelvis, chest, head, legR, legL, armR, armL });
@@ -15866,6 +15909,7 @@ const gestured = (
 	head: V3,
 	arm: Limb,
 	side: 1 | -1,
+	thigh: Limb,
 ): Limb => {
 	let out = arm;
 	const face = side < 0 ? q.faceN : q.faceF;
@@ -15917,6 +15961,46 @@ const gestured = (
 				side,
 			),
 			q.clasp,
+		);
+	}
+	if (q.camera > 0) {
+		// The camera up to his right eye (see cameraHold.ts): each wrist
+		// where its hand holds it.
+		const r = b.headR;
+		const eye = v3(
+			head.f + r * EYE_OF_HEAD.f,
+			head.s + r * EYE_OF_HEAD.s,
+			head.u + r * EYE_OF_HEAD.u,
+		);
+		const right = side < 0;
+		out = mixArm(
+			out,
+			handAt(
+				b,
+				chest,
+				atEye(eye, right ? CAM_WRIST_R : CAM_WRIST_L),
+				right ? CAM_FINGERS_R : CAM_FINGERS_L,
+				right ? CAM_FLARE_R : CAM_FLARE_L,
+				side,
+			),
+			q.camera,
+		);
+	}
+	if (q.cameraLap > 0) {
+		// Rested on his left thigh.
+		const at = lapAt(thigh.root, thigh.mid, b.thighR);
+		const right = side < 0;
+		out = mixArm(
+			out,
+			handAt(
+				b,
+				chest,
+				camPoint(at, CAM_LAP_DOWN, right ? CAM_WRIST_R : CAM_REST_L),
+				right ? CAM_FINGERS_R : CAM_REST_FINGERS_L,
+				right ? CAM_FLARE_R : CAM_FLARE_L,
+				side,
+			),
+			q.cameraLap,
 		);
 	}
 	if (heart > 0) {

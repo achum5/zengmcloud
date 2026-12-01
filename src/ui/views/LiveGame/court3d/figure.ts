@@ -3,7 +3,10 @@ import {
 	gearHex,
 	type GearShoe,
 	type PlayerGear,
+	type KneeStyle,
 	type TeamGear,
+	type TightsLength,
+	type WristWidth,
 } from "../../../../common/playerGear.ts";
 import { parseUniform } from "../../../../common/uniform.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -21,6 +24,7 @@ import { capBack, capSide, type Cap } from "./cap.ts";
 import { cutTo, type Cut } from "./cut.ts";
 import {
 	GEAR_NOW,
+	CALF_SLEEVES_FROM,
 	SOCK_TOP,
 	TEAM_GEAR_FROM,
 	gearHabit,
@@ -82,10 +86,16 @@ export type Kit = {
 // on his shooting arm, tights down a leg, a wristband, a knee pad, his own
 // shoes and socks.
 export type Gear = {
-	sleeve?: { arms: "R" | "L" | "RL"; color: string; elbow: boolean };
-	tights?: { legs: "R" | "L" | "RL"; color: string };
-	wrist?: { arms: "R" | "L" | "RL"; color: string };
-	knee?: { legs: "R" | "L" | "RL"; color: string };
+	// (elbow: to his elbow from his wrist; upper: to it from his shoulder.)
+	sleeve?: {
+		arms: "R" | "L" | "RL";
+		color: string;
+		elbow: boolean;
+		upper?: true;
+	};
+	tights?: { legs: "R" | "L" | "RL"; color: string; length?: TightsLength };
+	wrist?: { arms: "R" | "L" | "RL"; color: string; width?: WristWidth };
+	knee?: { legs: "R" | "L" | "RL"; color: string; style?: KneeStyle };
 	shoe: string;
 	sole: string;
 	// The stripe down the side of his shoes.
@@ -102,16 +112,17 @@ export type Gear = {
 	// stripes round their top, from the top down.
 	sockTop?: number;
 	sockStripes?: string[];
-	// A sleeve on his calf, from under his knee to his ankle. (Not yet drawn.)
+	// A sleeve on his calf, from under his knee to his ankle.
 	calf?: { legs: "R" | "L" | "RL"; color: string };
 	// A T-shirt under his jersey, its short sleeves showing: its color. (Not
 	// yet drawn.)
 	tee?: string;
-	// Worn for an injury (see hurtGear below; none of them drawn yet): a pad
-	// on his elbow, tape round the fingers of a hand, a brace on his ankle
-	// over the sock, a clear mask over a broken nose, goggles.
+	// Worn for an injury (see hurtGear below): a pad on his elbow, tape round
+	// fingers of a hand (which: see tapeFingers), a brace on his ankle over
+	// the sock, a clear mask over a broken nose, goggles (the last two not
+	// yet drawn).
 	elbow?: { arms: "R" | "L" | "RL"; color: string };
-	tape?: { hands: "R" | "L" | "RL" };
+	tape?: { hands: "R" | "L" | "RL"; fingers: number; color?: string };
 	ankle?: { legs: "R" | "L" | "RL"; color: string };
 	mask?: true;
 	goggles?: true;
@@ -1757,6 +1768,22 @@ type Sides = "R" | "L" | "RL";
 const withSide = (had: Sides | undefined, side: "R" | "L"): Sides =>
 	had === undefined || had === side ? side : "RL";
 
+// Which fingers of a hand he tapes (bits, his first finger 1 to his little
+// finger 8: see sculpt.ts tapedFinger) - the same ones every time. Mostly two
+// taped together, the little finger to the one beside it most; or one alone.
+const TAPED: readonly (readonly [number, number])[] = [
+	[0.4, 0b1100],
+	[0.6, 0b0110],
+	[0.75, 0b0011],
+	[0.85, 0b1000],
+	[0.93, 0b0100],
+	[1, 0b0010],
+];
+export const tapeFingers = (pid: number): number => {
+	const r = gearTrait(pid, "tape-fingers");
+	return TAPED.find(([upTo]) => r < upTo)![1];
+};
+
 // His own gear - and the color of it (a piece picked with no color of its
 // own is in that).
 const autoGear = (
@@ -2047,7 +2074,7 @@ const autoGear = (
 				}
 				break;
 			case "calf":
-				if (s >= 2008 && !covered) {
+				if (s >= CALF_SLEEVES_FROM && !covered) {
 					gear.calf = {
 						legs: withSide(gear.calf?.legs, side),
 						color: gear.calf?.color ?? color(),
@@ -2068,7 +2095,10 @@ const autoGear = (
 				};
 				break;
 			case "hand":
-				gear.tape = { hands: withSide(gear.tape?.hands, side) };
+				gear.tape = {
+					hands: withSide(gear.tape?.hands, side),
+					fingers: tapeFingers(pid),
+				};
 				break;
 			case "elbow":
 				if (s >= 2001) {
@@ -2178,22 +2208,35 @@ const pickedGear = (
 			arms: arm === "both" ? "RL" : arm === "shoot" ? shoot : other(shoot),
 			color: hex(picks.sleeve.color),
 			elbow: picks.sleeve.length === "forearm",
+			...(picks.sleeve.length === "upper" ? { upper: true as const } : {}),
 		};
 	}
 	if (picks.wrist === null) {
 		delete gear.wrist;
 	} else if (picks.wrist) {
-		gear.wrist = { arms: picks.wrist.arms, color: hex(picks.wrist.color) };
+		gear.wrist = {
+			arms: picks.wrist.arms,
+			color: hex(picks.wrist.color),
+			...(picks.wrist.width ? { width: picks.wrist.width } : {}),
+		};
 	}
 	if (picks.tights === null) {
 		delete gear.tights;
 	} else if (picks.tights) {
-		gear.tights = { legs: picks.tights.legs, color: hex(picks.tights.color) };
+		gear.tights = {
+			legs: picks.tights.legs,
+			color: hex(picks.tights.color),
+			...(picks.tights.length ? { length: picks.tights.length } : {}),
+		};
 	}
 	if (picks.knee === null) {
 		delete gear.knee;
 	} else if (picks.knee) {
-		gear.knee = { legs: picks.knee.legs, color: hex(picks.knee.color) };
+		gear.knee = {
+			legs: picks.knee.legs,
+			color: hex(picks.knee.color),
+			...(picks.knee.style ? { style: picks.knee.style } : {}),
+		};
 	}
 	if (picks.sock) {
 		gear.sock = hex(picks.sock);
@@ -2259,7 +2302,11 @@ const pickedGear = (
 	if (picks.tape === null) {
 		delete gear.tape;
 	} else if (picks.tape) {
-		gear.tape = { hands: picks.tape.hands };
+		gear.tape = {
+			hands: picks.tape.hands,
+			fingers: picks.tape.fingers ?? tapeFingers(pid),
+			...(picks.tape.color ? { color: hex(picks.tape.color) } : {}),
+		};
 	}
 	if (picks.ankle === null) {
 		delete gear.ankle;
