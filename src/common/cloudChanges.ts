@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 846,
+		date: "2026-12-01",
+		text: "Draft night: a prospect's family at his table now looks like him. His mother, father and brother share his skin tone, his hair color and some of his features, and his parents look their age, with gray in their hair and lines on their faces. The other tables in the room are families too. The same goes for the room on the Draft page while a team is on the clock.",
+	},
+	{
 		n: 845,
 		date: "2026-12-01",
 		text: "3D game: two players up against each other no longer have their heads drawn into each other. Each stands a little taller, or leans back or away, as far as it takes to keep his head off the other man's, whether that man is in front of him or at his shoulder.",

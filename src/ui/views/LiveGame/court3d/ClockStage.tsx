@@ -124,7 +124,11 @@ const ClockStage = ({
 			made
 				? withGuests(
 						stageOnTheClock(
-							made.prospects.map((p) => ({ pid: p.pid, race: p.race })),
+							made.prospects.map((p) => ({
+								pid: p.pid,
+								race: p.race,
+								...p.likeness,
+							})),
 						),
 						// (The same people at the same tables all night - see
 						// draftGuests.ts - through a few times round the room.)
