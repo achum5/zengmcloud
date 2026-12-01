@@ -3,6 +3,7 @@ import { type Camera, depthOf, project } from "../camera.ts";
 import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
 import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
+import { boardAlt, boardPicture } from "../jumbotron.ts";
 import { floorRing, floorShade } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
@@ -57,6 +58,12 @@ import {
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
 import { propsDraw, propsReady } from "./props.ts";
+import {
+	boardDraw,
+	boardInSight,
+	boardPaint,
+	boardReady,
+} from "./scoreboard.ts";
 import { LOOK } from "./look.ts";
 import {
 	headsDeepDraw,
@@ -762,6 +769,26 @@ export const prepGpu = (
 			? courtsideLookOf(f)
 			: undefined;
 	const seats = seatsLook ? propsReady(gl, "courtside") : undefined;
+	// The board over center court built in Blender (see scoreboard.ts), its
+	// screens brought up to date. (Not under test without the stands.)
+	const jb = f.arena.jumbotron;
+	const board =
+		shown && penned && !f.venue && jb?.board && cut !== "bowl"
+			? boardReady(gl, jb.board)
+			: undefined;
+	if (board && jb && boardInSight(m, board)) {
+		const live = {
+			...(f.score ? { score: f.score } : {}),
+			clock: f.clock ?? "",
+			period: f.period ?? "",
+		};
+		const alt = boardAlt(f.moment.t);
+		const ribbon = f.arena.boards.ribbon[screen];
+		boardPaint(gl, board, {
+			pic: (name, ft) => boardPicture(jb, name, ft, screen, alt, live, ribbon),
+			owner: jb,
+		});
+	}
 	sheetBegin(sheet);
 	penBegin(pen);
 	// Somewhere else on the floor (draft night): the stands and its own
@@ -777,7 +804,7 @@ export const prepGpu = (
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
-	const above = shown ? overlays(f, screen) : [];
+	const above = shown ? overlays(f, screen, !!board) : [];
 	const over = itemsPut(sheet, cam, penned ? penPut(pen, cam, above) : above);
 	lap("pen");
 	// (A man whose head is a shape with depth - see heads3d.ts - has none
@@ -1067,6 +1094,16 @@ export const prepGpu = (
 			linesDraw(gl, fl, m, f.lineColor);
 		}
 		lap("floor");
+		// The board over center court (see scoreboard.ts), solid: after the
+		// floor (laid down flat over all else), before the men (who go in
+		// front of it from under it).
+		if (board && boardInSight(m, board)) {
+			boardDraw(gl, board, m, cam);
+			if (sc.men) {
+				menUnknown(sc.men, true);
+			}
+			lap("board");
+		}
 		// The baskets built in Blender (see props.ts), solid: over the men's
 		// reflections and shadows on the floor, which run on in under them; in
 		// front of the men behind them, behind the men in front.

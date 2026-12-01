@@ -101,6 +101,7 @@ import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
 import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
+import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { playsHere } from "./floor/setting.ts";
@@ -974,17 +975,26 @@ const Court3D = ({
 				region: away?.region,
 				colors: away?.colors,
 			};
-			return makeJumbotron(arenaSpecFor(h).jumbotron.style, {
-				home: h,
-				away: a,
-				logos: crests,
-				ads: adsFor(
-					home?.abbrev ?? home?.name ?? "",
-					home?.colors,
-					ownAds,
-					(url) => adPictures.get(url),
-				),
-			});
+			const spec = arenaSpecFor(h).jumbotron;
+			// (Built in Blender, for the card: fetched now.)
+			if (gpuHere()) {
+				boardFetch(spec.board);
+			}
+			return makeJumbotron(
+				spec.style,
+				{
+					home: h,
+					away: a,
+					logos: crests,
+					ads: adsFor(
+						home?.abbrev ?? home?.name ?? "",
+						home?.colors,
+						ownAds,
+						(url) => adPictures.get(url),
+					),
+				},
+				spec.board,
+			);
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, crests, adPictures],

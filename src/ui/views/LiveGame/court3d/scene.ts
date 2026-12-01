@@ -2651,7 +2651,13 @@ export const hoopsAndBalls = (
 // the lights down for the starting lineups, the board over center court,
 // the photographers' flashes, the name under whoever has the ball - each
 // with the part of the picture it takes up, there only when it shows.
-export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
+export const overlays = (
+	f: Frame,
+	screen: BoardScreen,
+	// (The board over center court drawn by the card - see
+	// gpu/scoreboard.ts - not here.)
+	boardOnCard = false,
+): FrameItem[] => {
 	const { cam, tl, arena } = f;
 	const { t, players, ball } = f.moment;
 	const venue = f.venue;
@@ -2702,7 +2708,7 @@ export const overlays = (f: Frame, screen: BoardScreen): FrameItem[] => {
 	}
 	// The board over center court, when the picture takes it in.
 	const jumbotron = arena.jumbotron;
-	if (jumbotron && !venue && jumbotronShown(cam, jumbotron)) {
+	if (jumbotron && !venue && !boardOnCard && jumbotronShown(cam, jumbotron)) {
 		out.push({
 			depth: 0,
 			box: jumbotronBox(jumbotron),
