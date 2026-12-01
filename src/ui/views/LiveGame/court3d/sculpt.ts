@@ -44,6 +44,7 @@ import {
 	restJoint,
 	SHOE_ALONG,
 	SHOE_PART,
+	shoeShapeOf,
 } from "./meshBody.ts";
 import {
 	bodyOf,
@@ -4368,6 +4369,7 @@ export const sculpt = (
 				faceAt,
 				hem: shortsHem,
 				flare: shortsFlare,
+				shoe: shoeShapeOf(look.gear?.cut),
 				hidden: MESH_HIDDEN,
 				cuts: MESH_CUTS,
 				lift: MESH_LIFT,

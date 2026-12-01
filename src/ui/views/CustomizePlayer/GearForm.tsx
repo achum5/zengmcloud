@@ -8,11 +8,12 @@ import {
 	type GearRole,
 	type GearSide,
 	type PlayerGear,
+	type ShoeCutPick,
 	type ShortsLength,
 	type TeamGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
-import { gearWorn } from "../LiveGame/court3d/gearEra.ts";
+import { gearWorn, shoeCutWorn } from "../LiveGame/court3d/gearEra.ts";
 import { shortsWorn } from "../LiveGame/court3d/shortsEra.ts";
 import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
@@ -164,6 +165,13 @@ const SHORTS_NAMES: Record<ShortsLength, string> = {
 	knee: "To the knee",
 };
 
+const CUT_NAMES: Record<ShoeCutPick, string> = {
+	low: "Low",
+	mid: "Mid",
+	high: "High",
+	canvas: "Canvas",
+};
+
 // "auto" (his own), "none", or the sides he wears it on.
 const sideSelect = <T extends string>({
 	id,
@@ -199,6 +207,7 @@ export const GEAR_VIEWS = [
 	["full", "Full"],
 	["upper", "Top"],
 	["lower", "Legs"],
+	["feet", "Feet"],
 ] as const;
 export const GEAR_POSES = [
 	["stand", "Stand"],
@@ -627,6 +636,28 @@ export const GearForm = ({
 					"Road shoes",
 					"Same",
 				)}
+				<Row id="customize-player-gear-cut" label="Shoe cut">
+					<select
+						id="customize-player-gear-cut"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={picks.cut ?? "auto"}
+						onChange={(event) => {
+							const to = event.target.value;
+							set("cut", to === "auto" ? "auto" : (to as ShoeCutPick));
+						}}
+					>
+						<option value="auto">Auto</option>
+						{Object.entries(CUT_NAMES).map(([cut, text]) => (
+							<option key={cut} value={cut}>
+								{text}
+							</option>
+						))}
+					</select>
+					{picks.cut ? (
+						<NotWorn worn={shoeCutWorn(picks.cut, season)} season={season} />
+					) : null}
+				</Row>
 
 				<div className="d-flex flex-wrap gap-2 mt-1">
 					{gear ? (

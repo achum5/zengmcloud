@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import {
 	boneIndex,
+	CARRIED_MADE,
 	drawMesh,
 	GARB,
 	garbOf,
@@ -8,9 +9,14 @@ import {
 	MESH_KINDS,
 	meshData,
 	meshLocals,
+	meshMadeOf,
 	meshReady,
+	meshTrunkOf,
 	poseBones,
+	restJoint,
+	restOf,
 	skinned,
+	UNDER_IN,
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
 import { bodyOf, MESH_BUILD, poseAt, skeleton, type V3 } from "./poses.ts";
@@ -270,20 +276,60 @@ describe("mesh bodies", () => {
 		expect(m.uniform.kind.length).toBeGreaterThan(m.kind.length);
 		const seen = new Set<number>();
 		const arm = /^(upper|fore|hand)/;
+		let edges = 0;
 		for (let i = m.nBare; i < m.n; i++) {
 			const g = garbOf(m, i);
 			expect(g).toBeGreaterThanOrEqual(GARB.jersey);
 			seen.add(g);
+			// (How far from its neck and armholes: heights x 100000. Its edges
+			// go as the skin they lie on - his arm's too; the rest of his
+			// jersey with none of his arm: see garments.py EDGE_SKIN.)
+			const inside = m.face[i * 4 + 2]! >= 7500;
 			let w = 0;
 			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
 				w += m.weight[j]!;
-				if (g === GARB.jersey) {
-					expect(arm.test(BODY_BONES[m.bone[j]!]!)).toBe(false);
+				if (g === GARB.jersey && arm.test(BODY_BONES[m.bone[j]!]!)) {
+					expect(inside).toBe(false);
+					edges += 1;
 				}
 			}
 			expect(w).toBeCloseTo(1, 3);
 		}
+		expect(edges).toBeGreaterThan(0);
 		expect([...seen].sort()).toEqual([GARB.jersey, GARB.shorts, GARB.thigh]);
+	});
+
+	// (See meshBody.ts UNDER_IN, garments.py cover.)
+	test("his trunk under his uniform: not drawn in it, his neck and arms are", () => {
+		const m = meshData()!;
+		const torso = MESH_KINDS.indexOf("torso");
+		const under = (i: number) => m.face[i * 4 + 2]! / 1e5;
+		// Every face of his trunk all under it: out of his uniform's faces.
+		const worn = new Set<string>();
+		for (let t = 0; t < m.uniform.kind.length; t++) {
+			worn.add([...m.uniform.tris.subarray(t * 3, t * 3 + 3)].join(","));
+		}
+		let hid = 0;
+		let part = 0;
+		let out = 0;
+		for (let t = 0; t < m.kind.length; t++) {
+			if (m.kind[t] !== torso) {
+				continue;
+			}
+			const tri = [...m.tris.subarray(t * 3, t * 3 + 3)];
+			const us = tri.map(under);
+			const all = Math.min(...us) >= UNDER_IN;
+			expect(worn.has(tri.join(","))).toBe(!all);
+			hid += all ? 1 : 0;
+			part += !all && Math.max(...us) >= UNDER_IN ? 1 : 0;
+			out += Math.max(...us) < 0 ? 1 : 0;
+		}
+		// Most of his trunk; a ring of faces at its edges; his shoulders and
+		// the top of his chest out of it.
+		expect(hid).toBeGreaterThan(900);
+		expect(part).toBeGreaterThan(40);
+		expect(part).toBeLessThan(260);
+		expect(out).toBeGreaterThan(40);
 	});
 
 	test("his uniform's shorts as long as his season's", () => {
@@ -303,5 +349,208 @@ describe("mesh bodies", () => {
 		const short = meshLocals(0.42, 0.82);
 		const long = meshLocals(0.96, 1.12);
 		expect(lowest(long)).toBeLessThan(lowest(short));
+	});
+
+	// (Slid up his thigh and taken in for a season of short shorts, the
+	// cloth went into his thigh under it - a fifth of the way in.)
+	test("his uniform's short shorts never in his thigh under them", () => {
+		const m = meshData()!;
+		const at = (local: Float32Array, i: number) => {
+			const p = { f: 0, s: 0, u: 0 };
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				const R = restOf(m.bone[j]!);
+				const w = m.weight[j]!;
+				for (const c of ["f", "s", "u"] as const) {
+					p[c] +=
+						w *
+						(R.h[c] +
+							R.a[c] * local[j * 3]! +
+							R.f[c] * local[j * 3 + 1]! +
+							R.s[c] * local[j * 3 + 2]!);
+				}
+			}
+			return p;
+		};
+		for (const [hem, flare] of [
+			[0.42, 0.82],
+			[0.58, 0.86],
+			[0.7, 0.92],
+		] as const) {
+			const local = meshLocals(hem, flare);
+			for (const side of ["R", "L"] as const) {
+				const hip = restJoint(`hip${side}`, 1);
+				const knee = restJoint(`knee${side}`, 1);
+				const ax = {
+					f: knee.f - hip.f,
+					s: knee.s - hip.s,
+					u: knee.u - hip.u,
+				};
+				const L = Math.hypot(ax.f, ax.s, ax.u);
+				// How far down his thigh a point is, and how far out from it.
+				const down = (p: V3): [number, number] => {
+					const d = { f: p.f - hip.f, s: p.s - hip.s, u: p.u - hip.u };
+					const a = (d.f * ax.f + d.s * ax.s + d.u * ax.u) / (L * L);
+					return [
+						a,
+						Math.hypot(d.f - a * ax.f, d.s - a * ax.s, d.u - a * ax.u),
+					];
+				};
+				const mine = (p: V3) => (side === "R" ? p.s < 0 : p.s > 0);
+				const thigh: [number, number][] = [];
+				for (let i = m.nBare; i < m.n; i++) {
+					const p = at(local, i);
+					if (garbOf(m, i) === GARB.thigh && mine(p)) {
+						thigh.push(down(p));
+					}
+				}
+				expect(thigh.length).toBeGreaterThan(100);
+				let n = 0;
+				for (let i = m.nBare; i < m.n; i++) {
+					const p = at(local, i);
+					if (garbOf(m, i) !== GARB.shorts || !mine(p)) {
+						continue;
+					}
+					const [a, r] = down(p);
+					if (a < 0.25) {
+						continue;
+					}
+					n++;
+					// (His thigh there: the ring of it nearest.)
+					let near = thigh[0]!;
+					for (const t of thigh) {
+						if (Math.abs(t[0] - a) < Math.abs(near[0] - a)) {
+							near = t;
+						}
+					}
+					expect(r, `${hem} ${side} ${a.toFixed(2)}`).toBeGreaterThan(
+						near[1] * 1.02,
+					);
+				}
+				expect(n).toBeGreaterThan(50);
+				// (And what is printed on them painted where they were as
+				// made, slid as they are: none of it past their hem, where
+				// his thigh is painted.)
+				const paint = meshMadeOf(local);
+				expect(paint).not.toBe(m.paint);
+				for (let i = m.nBare; i < m.n; i++) {
+					const p = at(local, i);
+					if (garbOf(m, i) !== GARB.shorts || !mine(p)) {
+						continue;
+					}
+					const [a] = down({
+						f: p.f + paint[i * 3]!,
+						s: p.s + paint[i * 3 + 1]!,
+						u: p.u + paint[i * 3 + 2]!,
+					});
+					expect(a, `${hem} ${side} as made`).toBeLessThan(hem + 0.005);
+				}
+			}
+		}
+		expect(meshMadeOf(meshLocals())).toBe(m.paint);
+	});
+
+	// What is sewn on his uniform's shorts is painted where each point of
+	// them is as he stands (see meshTrunkOf): where it was as made, carried
+	// by his hips alone - marked so, for the card. The rest of his uniform
+	// and of him by his trunk as before.
+	test("his uniform's shorts: each point carried as made by his hips alone", () => {
+		const m = meshData()!;
+		const pelvis = boneIndex("pelvis");
+		const P = restOf(pelvis);
+		for (const [hem, flare] of [
+			[undefined, undefined],
+			[0.42, 0.82],
+		] as const) {
+			const local = meshLocals(hem, flare);
+			const made = meshMadeOf(local);
+			const trunk = meshTrunkOf(local);
+			let n = 0;
+			for (let i = 0; i < m.n; i++) {
+				const shorts = i >= m.nBare && garbOf(m, i) === GARB.shorts;
+				// (Where its locals have it at rest, and as made.)
+				const at = { f: 0, s: 0, u: 0 };
+				for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+					const R = restOf(m.bone[j]!);
+					for (const c of ["f", "s", "u"] as const) {
+						at[c] +=
+							m.weight[j]! *
+							(R.h[c] +
+								R.a[c] * local[j * 3]! +
+								R.f[c] * local[j * 3 + 1]! +
+								R.s[c] * local[j * 3 + 2]!);
+					}
+				}
+				for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+					if (!shorts) {
+						expect(trunk.bone[j]).toBeLessThan(CARRIED_MADE);
+						continue;
+					}
+					expect(trunk.bone[j]).toBe(pelvis + CARRIED_MADE);
+					for (const [k, c] of (["f", "s", "u"] as const).entries()) {
+						const carried =
+							P.h[c] +
+							P.a[c] * trunk.local[j * 3]! +
+							P.f[c] * trunk.local[j * 3 + 1]! +
+							P.s[c] * trunk.local[j * 3 + 2]!;
+						expect(carried).toBeCloseTo(at[c] + made[i * 3 + k]!, 5);
+					}
+				}
+				n += shorts ? 1 : 0;
+			}
+			expect(n).toBeGreaterThan(500);
+		}
+		expect(CARRIED_MADE).toBeGreaterThan(BODY_BONES.length);
+	});
+
+	// His shoes cut low or high (see meshBody.ts ShoeShape): each point of
+	// them where that cut has it, the rest of him as he is in mids - and a
+	// low-top's collar lower than a mid's, a high-top's higher.
+	test("his shoes cut low and high", () => {
+		const m = meshData()!;
+		const rest = (local: Float32Array, i: number) => {
+			const at = { f: 0, s: 0, u: 0 };
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				const R = restOf(m.bone[j]!);
+				for (const c of ["f", "s", "u"] as const) {
+					at[c] +=
+						m.weight[j]! *
+						(R.h[c] +
+							R.a[c] * local[j * 3]! +
+							R.f[c] * local[j * 3 + 1]! +
+							R.s[c] * local[j * 3 + 2]!);
+				}
+			}
+			return at;
+		};
+		expect(m.shoeCuts).toBeDefined();
+		const mid = meshLocals();
+		expect(meshLocals(undefined, undefined, false, "mid")).toBe(mid);
+		const tops: Record<string, number> = {};
+		for (const shoe of ["low", "high"] as const) {
+			const local = meshLocals(undefined, undefined, false, shoe);
+			expect(local).not.toBe(mid);
+			const cut = m.shoeCuts![shoe];
+			const count = cut.length / 3;
+			let top = -1;
+			for (let i = 0; i < m.n; i++) {
+				const k = i - m.shoeFrom;
+				const a = rest(mid, i);
+				const b = rest(local, i);
+				for (const [c, x] of (["f", "s", "u"] as const).entries()) {
+					const want = k >= 0 && k < count ? a[x] + cut[k * 3 + c]! : a[x];
+					expect(b[x]).toBeCloseTo(want, 5);
+				}
+				if (k >= 0 && k < count) {
+					top = Math.max(top, b.u);
+				}
+			}
+			tops[shoe] = top;
+		}
+		let midTop = -1;
+		for (let k = 0; k < m.shoeCuts!.low.length / 3; k++) {
+			midTop = Math.max(midTop, rest(mid, m.shoeFrom + k).u);
+		}
+		expect(tops.low).toBeLessThan(midTop);
+		expect(tops.high).toBeGreaterThan(midTop);
 	});
 });

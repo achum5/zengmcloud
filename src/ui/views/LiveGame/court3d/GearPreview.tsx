@@ -1,8 +1,9 @@
 import type { FaceConfig } from "facesjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerGear } from "../../../../common/playerGear.ts";
-import { makeCamera, MAIN_RIG } from "./camera.ts";
-import type { PlayerState } from "./evaluate.ts";
+import { makeCamera, MAIN_RIG, project } from "./camera.ts";
+import { bodyPoint, type PlayerState, poseOf } from "./evaluate.ts";
+import type { Pt3 } from "./geometry.ts";
 import type { HeadSprite } from "./faces.ts";
 import { headColors, loadHead, profileOf } from "./faces.ts";
 import {
@@ -13,18 +14,158 @@ import {
 	type TeamDress,
 } from "./figure.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";
-import { bodyOf, MESH_BUILD } from "./poses.ts";
+import {
+	type Body,
+	bodyOf,
+	type Limb,
+	MESH_BUILD,
+	type Skeleton,
+	skeleton,
+	type V3,
+} from "./poses.ts";
 import { useShoeArts } from "./useShoeArts.ts";
 import { drawSprite, makeScratch, makeSpriteCache } from "./sprite.ts";
 
-// What part of him is shown: all of him, or closer in on his top half or
-// his legs and feet.
-export type GearView = "full" | "upper" | "lower";
-const VIEWS: Record<GearView, { zoom: number; at: number }> = {
-	full: { zoom: 1, at: 0.5 },
-	upper: { zoom: 1.9, at: 0.7 },
-	lower: { zoom: 1.9, at: 0.24 },
+// What part of him is shown: all of him, or closer in on his top half, his
+// legs or his shoes.
+export type GearView = "full" | "upper" | "lower" | "feet";
+
+// FRAMED ON HIS POSE. A view shows points of him (each with the room round
+// it, feet: a head, a hand, a shoe), and keeps them in the picture whichever
+// way he is turned - each on a ring round him as far out as it is from where
+// he stands, seen the way the game's camera sees it - coming in as close as
+// that allows, or as close as it says; and what room is left over goes to
+// the end away from what it is about: his legs over his shoes, his middle
+// under his shoulders. All of him is framed as it always was. Stood still,
+// his shoes are framed where they are, not where they could be: in close.
+type Framing = {
+	points: (sk: Skeleton, b: Body) => (readonly [V3, number])[];
+	anchor: "top" | "bottom";
+	// (How close in, as a share of all of him - see framedShot.)
+	zoom?: number;
+	still?: true;
 };
+const limb = (l: Limb, room: number, end = room, tip = end) => [
+	[l.root, room] as const,
+	[l.mid, room] as const,
+	[l.end, end] as const,
+	[l.tip ?? l.end, tip] as const,
+];
+// (Behind his ankle to his heel, beyond his toes, round his hand.)
+const HEEL = 0.35;
+const TOE = 0.3;
+const HAND = 0.3;
+const FRAMINGS: Record<Exclude<GearView, "full">, Framing> = {
+	upper: {
+		points: (sk, b) => [
+			[sk.head, b.headR * 1.4 + 0.1],
+			...limb(sk.armR, HAND),
+			...limb(sk.armL, HAND),
+		],
+		anchor: "top",
+		zoom: 1.9,
+	},
+	lower: {
+		points: (sk) => [
+			[sk.pelvis, 0.4],
+			...limb(sk.legR, 0.3, HEEL, TOE),
+			...limb(sk.legL, 0.3, HEEL, TOE),
+		],
+		anchor: "bottom",
+	},
+	// (Up to the middle of his calves, for his socks.)
+	feet: {
+		points: (sk) =>
+			[sk.legR, sk.legL].flatMap((l) => [
+				[l.end, HEEL] as const,
+				[l.tip ?? l.end, TOE] as const,
+				[
+					{
+						f: (l.end.f + l.mid.f) / 2,
+						s: (l.end.s + l.mid.s) / 2,
+						u: (l.end.u + l.mid.u) / 2,
+					},
+					0.05,
+				] as const,
+			]),
+		anchor: "bottom",
+		still: true,
+	},
+};
+const PAD = 0.05;
+type Framed = { x: number; y: number; width: number; z: number };
+const framedShot = (
+	view: GearView,
+	body: Body,
+	st: PlayerState,
+	w: number,
+	h: number,
+	still: boolean,
+): Framed => {
+	// (All of him: 1.25 times his height down the picture, looking at his
+	// middle.)
+	const allK = h / (body.H * 1.25);
+	if (view === "full") {
+		return { x: st.x, y: st.y, width: w / allK, z: body.H / 2 };
+	}
+	const { points, anchor, zoom, still: close } = FRAMINGS[view];
+	const where = (v: V3, room: number): Pt3[] => {
+		if (still && close) {
+			const p = bodyPoint(st, v);
+			return [
+				{ ...p, x: p.x - room },
+				{ ...p, x: p.x + room },
+				{ ...p, z: p.z - room },
+				{ ...p, z: p.z + room },
+			];
+		}
+		const out = Math.hypot(v.f, v.s);
+		return [
+			{ x: st.x - out - room, y: st.y, z: v.u },
+			{ x: st.x + out + room, y: st.y, z: v.u },
+			{ x: st.x, y: st.y + out, z: v.u - room },
+			{ x: st.x, y: st.y - out, z: v.u + room },
+		];
+	};
+	// (Seen first ten feet across, then brought in - see cameraAt.)
+	const width = 10;
+	const cam = makeCamera({ x: st.x, width, y: st.y, z: 0 }, w, h, MAIN_RIG);
+	let x0 = Infinity;
+	let x1 = -Infinity;
+	let y0 = Infinity;
+	let y1 = -Infinity;
+	for (const [v, room] of points(skeleton(body, poseOf(st)), body)) {
+		for (const p of where(v, room)) {
+			const at = project(cam, p);
+			x0 = Math.min(x0, at.x);
+			x1 = Math.max(x1, at.x);
+			y0 = Math.min(y0, at.y);
+			y1 = Math.max(y1, at.y);
+		}
+	}
+	const fit =
+		zoom === undefined
+			? Math.min(
+					(w * (1 - 2 * PAD)) / (x1 - x0),
+					(h * (1 - 2 * PAD)) / (y1 - y0),
+				)
+			: (allK * zoom * width) / w;
+	// (Moved up or down the picture to put that end of it there.)
+	const [from, to] = anchor === "top" ? [y0, h * PAD] : [y1, h * (1 - PAD)];
+	const k = (w / width) * fit;
+	return {
+		x: st.x,
+		width: width / fit,
+		y: st.y,
+		z: (to - cam.cy - (from - cam.cy) * fit) / k,
+	};
+};
+// (Brought to a new framing over about this long.)
+const EASE_MS = 110;
+
+// A turn every six seconds; dragged across the whole picture, half a turn.
+const TURN_MS = 6000;
+const DRAG_TURN = Math.PI;
 
 // How he stands: easy, up in his jump shot, or down in his stance on
 // defense - a sleeve on a raised arm, a knee sleeve on a bent knee.
@@ -37,7 +178,9 @@ const POSES: Record<GearPose, { anim: PlayerState["anim"]; phase: number }> = {
 
 // A PLAYER IN HIS GEAR, turning slowly: his face, his build, his team's home
 // or road uniform, his own gear with whatever has been picked for him over
-// it (see common/playerGear.ts) - drawn the way the game draws him.
+// it (see common/playerGear.ts) - drawn the way the game draws him. Dragged,
+// he turns with the finger and stays where he is left; a tap stops or starts
+// his turning.
 const GearPreview = ({
 	pid,
 	face,
@@ -80,6 +223,22 @@ const GearPreview = ({
 	height?: number;
 }) => {
 	const canvas = useRef<HTMLCanvasElement>(null);
+
+	// Which way he faces, kept through every change to what he wears; whether
+	// he is turning by himself; a drag under way; and the drawing woken for a
+	// change of either (see the drawing's effect).
+	const yaw = useRef(Math.PI / 2);
+	const turning = useRef(true);
+	const drag = useRef<{
+		id: number;
+		x: number;
+		yaw: number;
+		moved: boolean;
+	}>(undefined);
+	const wake = useRef(() => {});
+	const refit = useRef(() => {});
+	// (Held still by the shoes' view - see below.)
+	const heldForFeet = useRef(false);
 
 	// The players' body (see meshBody.ts): drawn once it is here - or, not
 	// to be had, the sculpted one.
@@ -187,54 +346,184 @@ const GearPreview = ({
 		const dpr = Math.min(2, window.devicePixelRatio || 1);
 		cv.width = Math.round(width * dpr);
 		cv.height = Math.round(height * dpr);
-		const { zoom, at } = VIEWS[view];
-		const k = (cv.height / (body.H * 1.25)) * zoom;
-		const cam = makeCamera(
-			{ x: 47, width: cv.width / k, y: 25, z: body.H * at },
-			cv.width,
-			cv.height,
-			MAIN_RIG,
-		);
 		const { anim, phase } = POSES[pose];
-		const scratch = makeScratch();
-		const cache = makeSpriteCache();
-		let raf = 0;
-		const t0 = performance.now();
-		const frame = (now: number) => {
-			// Facing out to begin with, a turn every six seconds.
-			const yaw = Math.PI / 2 + ((now - t0) / 6000) * Math.PI * 2;
-			ctx.clearRect(0, 0, cv.width, cv.height);
-			const st = {
+		const stateAt = (turned: number) =>
+			({
 				pid,
 				team: side === "away" ? 0 : 1,
 				shown: true,
 				x: 47,
 				y: 25,
 				z: 0,
-				yaw,
+				yaw: turned,
 				anim,
 				phase,
 				moving: false,
 				holding: false,
-			} as PlayerState;
+			}) as PlayerState;
+
+		// Picked, the shoes' view holds him still for a close look at them -
+		// and lets him turn again once another is picked, unless he has been
+		// stopped or started by hand since.
+		if (view === "feet" && turning.current) {
+			turning.current = false;
+			heldForFeet.current = true;
+		} else if (view !== "feet" && heldForFeet.current) {
+			turning.current = true;
+			heldForFeet.current = false;
+		}
+
+		// Where the camera is, and where it is going (see framedShot): eased
+		// there, in close on his shoes once he is still, back out once he
+		// turns.
+		const goalOf = () =>
+			framedShot(
+				view,
+				body,
+				stateAt(yaw.current),
+				cv.width,
+				cv.height,
+				!turning.current && !drag.current,
+			);
+		let goal = goalOf();
+		let shot = goal;
+		let cam = makeCamera(shot, cv.width, cv.height, MAIN_RIG);
+		const scratch = makeScratch();
+		const cache = makeSpriteCache();
+		let drawn = Number.NaN;
+		let moved = true;
+		const draw = () => {
+			ctx.clearRect(0, 0, cv.width, cv.height);
+			const st = stateAt(yaw.current);
 			drawSprite(ctx, scratch, cam, st, body, look, 1, cache);
-			raf = requestAnimationFrame(frame);
+			drawn = st.yaw;
+			moved = false;
 		};
-		raf = requestAnimationFrame(frame);
+
+		// Drawn a frame at a time only while he turns, by himself or by hand,
+		// or the camera moves, and he is on the screen - stood still or
+		// scrolled away, not at all.
+		let raf = 0;
+		let last = 0;
+		let seen = true;
+		const frame = (now: number) => {
+			raf = 0;
+			const dt = Math.min(100, now - last);
+			last = now;
+			if (turning.current && !drag.current) {
+				yaw.current += (dt / TURN_MS) * Math.PI * 2;
+			}
+			if (shot !== goal) {
+				const ease = 1 - Math.exp(-dt / EASE_MS);
+				const next = {
+					...goal,
+					width: shot.width + (goal.width - shot.width) * ease,
+					z: shot.z + (goal.z - shot.z) * ease,
+				};
+				shot =
+					Math.abs(next.width - goal.width) < goal.width * 0.002 &&
+					Math.abs(next.z - goal.z) < 0.005
+						? goal
+						: next;
+				cam = makeCamera(shot, cv.width, cv.height, MAIN_RIG);
+				moved = true;
+			}
+			if (moved || yaw.current !== drawn) {
+				draw();
+			}
+			if (seen && (turning.current || drag.current || shot !== goal)) {
+				raf = requestAnimationFrame(frame);
+			}
+		};
+		wake.current = () => {
+			if (seen && raf === 0) {
+				last = performance.now();
+				raf = requestAnimationFrame(frame);
+			}
+		};
+		refit.current = () => {
+			goal = goalOf();
+			wake.current();
+		};
+		const watch =
+			typeof IntersectionObserver === "undefined"
+				? undefined
+				: new IntersectionObserver(([entry]) => {
+						seen = entry?.isIntersecting ?? true;
+						wake.current();
+					});
+		watch?.observe(cv);
+		draw();
+		wake.current();
 		return () => {
 			cancelAnimationFrame(raf);
+			watch?.disconnect();
+			wake.current = () => {};
+			refit.current = () => {};
 		};
 	}, [look, body, side, width, height, mesh, view, pose, pid]);
 
 	return (
 		<canvas
 			ref={canvas}
+			title="Drag to turn"
 			style={{
 				width,
 				height,
 				background: "#c99a5e",
 				borderRadius: 6,
 				display: "block",
+				cursor: "grab",
+				touchAction: "pan-y",
+			}}
+			onPointerDown={(event) => {
+				if (event.button !== 0 || drag.current) {
+					return;
+				}
+				drag.current = {
+					id: event.pointerId,
+					x: event.clientX,
+					yaw: yaw.current,
+					moved: false,
+				};
+				event.currentTarget.setPointerCapture(event.pointerId);
+				event.currentTarget.style.cursor = "grabbing";
+			}}
+			onPointerMove={(event) => {
+				const d = drag.current;
+				if (d?.id !== event.pointerId) {
+					return;
+				}
+				const dx = event.clientX - d.x;
+				if (!d.moved && Math.abs(dx) < 4) {
+					return;
+				}
+				// (The side of him nearest the camera follows the finger.)
+				d.moved = true;
+				turning.current = false;
+				heldForFeet.current = false;
+				yaw.current = d.yaw - (dx / width) * DRAG_TURN;
+				wake.current();
+			}}
+			onPointerUp={(event) => {
+				const d = drag.current;
+				if (d?.id !== event.pointerId) {
+					return;
+				}
+				drag.current = undefined;
+				event.currentTarget.style.cursor = "grab";
+				if (!d.moved) {
+					turning.current = !turning.current;
+					heldForFeet.current = false;
+				}
+				refit.current();
+			}}
+			onPointerCancel={(event) => {
+				if (drag.current?.id === event.pointerId) {
+					drag.current = undefined;
+					event.currentTarget.style.cursor = "grab";
+					refit.current();
+				}
 			}}
 		/>
 	);

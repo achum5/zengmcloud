@@ -23,6 +23,15 @@ const SCENE_OF: Partial<
 	workouts: () => "gym",
 	allStarBreak: () => "gym",
 	seasonOver: () => "gym",
+	// Its front office in its war room, the days its work is done there
+	// (see warRoomScene.ts warDayOf).
+	tradeDeadline: () => "warRoom",
+	draftLottery: () => "warRoom",
+	draft: () => "warRoom",
+	freeAgency: () => "warRoom",
+	// Its players, its general manager and head coach in the press room the
+	// morning after its season is over (see podiumScene.ts).
+	exitInterviews: () => "podium",
 };
 
 export const sceneOf = (day: TeamDay, mode: TeamDayMode): SceneId | undefined =>

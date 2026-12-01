@@ -1056,19 +1056,24 @@ const Court3D = ({
 		loadMesh().then(
 			() => {
 				// (The body made ready for each length of shorts on the floor
-				// tonight - each a few ms, see meshBody.ts meshLocals - a task
-				// at a time, before the first frame that would make them all.)
+				// tonight, in each cut of shoe - each a few ms, see meshBody.ts
+				// meshLocals - a task at a time, before the first frame that
+				// would make them all.)
 				const hems = [...new Set(roster.map((p) => hemFor(p.pid, { season })))];
+				const sets = hems.flatMap((hem) =>
+					(["mid", "low", "high"] as const).map((shoe) => [hem, shoe] as const),
+				);
 				const next = () => {
 					if (!alive) {
 						return;
 					}
-					const hem = hems.pop();
-					if (hem === undefined) {
+					const set = sets.pop();
+					if (set === undefined) {
 						setMesh("ok");
 						return;
 					}
-					meshLocals(hem, shortsFlareFor(hem));
+					const [hem, shoe] = set;
+					meshLocals(hem, shortsFlareFor(hem), false, shoe);
 					timer = setTimeout(next, 0);
 				};
 				next();

@@ -2000,7 +2000,8 @@ const yawTarget = (
 	t: number,
 	yawNow?: number,
 ): number => {
-	const planned = plannedYaw(tl, tr, t, yawNow);
+	// (Side on to the man in front of him, the ball his own: see sideOnAt.)
+	const planned = plannedYaw(tl, tr, t, yawNow) + sideOnAt(tl, tr, t);
 	const carried = carriedHeading(tr, t);
 	if (carried === undefined || actAt(tr, t)?.look) {
 		return planned;
@@ -2550,6 +2551,7 @@ const beatYaws = new WeakMap<Track, Map<number, Turning>>();
 export const forgetTurns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
 		beatYaws.delete(tr);
+		sideKept.delete(tr);
 		endSteps.delete(tr);
 		steppings.delete(tr);
 		footfalls.delete(tr);
@@ -3852,6 +3854,162 @@ const frontAt = (
 		open: clamp01((near - OPEN_NEAR) / (OPEN_FAR - OPEN_NEAR)),
 		near,
 	};
+};
+// SIDE ON TO HIS MAN. Up on a man in front of him, stood or walking it, a
+// man with the ball turns side on to him: all of him round away from the
+// man by up to SIDE_MOST (radians) - his hips, his shoulders and his feet
+// with them, so the one on his other hand's side is out in front - the
+// ball on his far side, his head still on his man (see sideLook). From
+// SIDE_FAR in (feet), more so, and all of it by SIDE_NEAR; all of it up to
+// SIDE_SLOW (feet a second), none from SIDE_QUICK - on his way by him he
+// goes the way he goes (see plannedYaw). Not in a move of his own, nor about
+// to pass it, reach with it or pull up into his shot: squared up to that.
+// Over to his other hand, he comes round the other way with it. Each
+// moment's the mean of the SIDE_EASE either side (ms, more of the nearer):
+// into it and out of it, and round from the one side to the other with a
+// crossover, over half a second - a run of crossovers rocks him a little,
+// not side to side and back with each - never in a frame.
+// (NBA handlers sizing a man up off broadcast replays - Harden, Fears,
+// Pritchard, LaMelo Ball: side on to a man 3 to 5 ft off, 40 to 60
+// degrees, the ball by his back hip; square to him again from about 8 ft.
+// Ours, learned plays: a man in front of him within 4.5 ft, stood, his hips
+// and his shoulders 8 to 15 degrees round from him - chest to chest.)
+const SIDE_MOST = (45 * Math.PI) / 180;
+const SIDE_FAR = 8;
+const SIDE_NEAR = 4;
+const SIDE_SLOW = 3;
+const SIDE_QUICK = 8;
+const SIDE_EASE = 240;
+const SIDE_GRID = 40;
+// (How quick he goes, read over this long either side, ms.)
+const SIDE_PACE_DT = 150;
+// How much he is side on to his man, at a moment (-1 to 1: round to his
+// right, the ball in his right hand, positive).
+const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const i = ballIndexAt(tl, t);
+	const seg = tl.ball[i];
+	if (
+		seg?.kind !== "hold" ||
+		seg.pid !== tr.pid ||
+		(seg.style !== "dribble" && seg.style !== "cross") ||
+		actAt(tr, t)
+	) {
+		return 0;
+	}
+	const nx = tr.acts[lastT0(tr.acts, t + PULLUP_OPEN_MS)];
+	if (
+		nx &&
+		nx.t0 > t &&
+		(PULLUP_SHOTS.has(nx.anim) ||
+			(nx.t0 - t < PASS_TURN &&
+				nx.look !== undefined &&
+				(PASSES.has(nx.anim) || GRABS.has(nx.anim))))
+	) {
+		return 0;
+	}
+	const a = spotAt(tr, t - SIDE_PACE_DT, false);
+	const b = spotAt(tr, t + SIDE_PACE_DT, false);
+	const pace = Math.hypot(b.x - a.x, b.y - a.y) / ((2 * SIDE_PACE_DT) / 1000);
+	const slow = clamp01((SIDE_QUICK - pace) / (SIDE_QUICK - SIDE_SLOW));
+	if (slow <= 0) {
+		return 0;
+	}
+	// His man: in front of him, the way he goes or toward the rim (as
+	// frontAt has it).
+	const here = spotAt(tr, t);
+	const rx0 = rimX(tr.team) - here.x;
+	const ry0 = COURT_H / 2 - here.y;
+	const rn = Math.hypot(rx0, ry0) || 1;
+	const rx = rx0 / rn;
+	const ry = ry0 / rn;
+	let fx = rx;
+	let fy = ry;
+	if (here.moving && Math.hypot(here.hx, here.hy) > 1e-6) {
+		const n = Math.hypot(here.hx, here.hy);
+		fx = here.hx / n;
+		fy = here.hy / n;
+	}
+	let on = 0;
+	for (const o of tl.tracks.values()) {
+		if (o.team === tr.team) {
+			continue;
+		}
+		const si = lastFirst(o.shown, t);
+		if (si < 0 || !o.shown[si]![1]) {
+			continue;
+		}
+		const p = spotAt(o, t, false);
+		const dx = p.x - here.x;
+		const dy = p.y - here.y;
+		const d = Math.hypot(dx, dy);
+		if (d >= SIDE_FAR || d < 0.01) {
+			continue;
+		}
+		const front = Math.max(
+			clamp01(((dx * fx + dy * fy) / d - 0.1) / 0.5),
+			clamp01(((dx * rx + dy * ry) / d - 0.1) / 0.5),
+		);
+		on = Math.max(
+			on,
+			smooth01((SIDE_FAR - d) / (SIDE_FAR - SIDE_NEAR)) * front,
+		);
+	}
+	if (on <= 0) {
+		return 0;
+	}
+	// The hand it is in - through a bounce over to his other hand, the one
+	// it goes to once it is off the floor.
+	const beat = seg.style === "cross" ? crossAt(seg, t) : bounceOf(tl, i, t);
+	const hand = beat.ph < DOWN ? beat.from : beat.to;
+	return (hand === "L" ? -1 : 1) * on * slow;
+};
+// (Each man's, by SIDE_GRID step: at that moment, and eased.)
+const sideKept = new WeakMap<
+	Track,
+	{ now: Map<number, number>; eased: Map<number, number> }
+>();
+const sideOnGrid = (tl: CourtTimeline, tr: Track, g: number): number => {
+	let kept = sideKept.get(tr);
+	if (!kept) {
+		kept = { now: new Map(), eased: new Map() };
+		sideKept.set(tr, kept);
+	}
+	const was = kept.eased.get(g);
+	if (was !== undefined) {
+		return was;
+	}
+	if (kept.now.size > 8192) {
+		kept.now.clear();
+		kept.eased.clear();
+	}
+	const n = SIDE_EASE / SIDE_GRID;
+	let sum = 0;
+	let all = 0;
+	for (let k = -n; k <= n; k++) {
+		const at = g + k;
+		let s = kept.now.get(at);
+		if (s === undefined) {
+			s = sideNow(tl, tr, at * SIDE_GRID);
+			kept.now.set(at, s);
+		}
+		const w = n + 1 - Math.abs(k);
+		sum += s * w;
+		all += w;
+	}
+	kept.eased.set(g, sum / all);
+	return sum / all;
+};
+// How far round he is turned side on to his man at t (radians, the way his
+// yaw turns): the new possession sim's men only.
+export const sideOnAt = (tl: CourtTimeline, tr: Track, t: number): number => {
+	if (!tl.gaits?.has(tr.pid)) {
+		return 0;
+	}
+	const u = t / SIDE_GRID;
+	const g = Math.floor(u);
+	const a = sideOnGrid(tl, tr, g);
+	const f = u - g;
+	return SIDE_MOST * (f > 0 ? a + (sideOnGrid(tl, tr, g + 1) - a) * f : a);
 };
 // EASY ABOUT IT. Nobody of theirs near him (feet: from the farther in, less
 // so, and not at all by the nearer), way out from the rim (from the nearer
@@ -6923,10 +7081,14 @@ const playerAt = (
 		shown && !pivot ? footLock(tl, tr, t, now, legs, way) : undefined;
 	const slip = from && from.w > 0 ? slipOf(here, yaw, from) : undefined;
 	const pl = shown ? passLook(tl, tr.pid, t, here, yaw) : NO_PASS_LOOK;
+	// (Turned side on to his man, his head back round on him - or on whoever
+	// he looks at instead: see sideOnAt.)
+	const side = shown ? sideOnAt(tl, tr, t) : 0;
 	const look = shown
 		? lookAt(tl, t, here, yaw, now, from) +
 			pl.deg +
-			scanLook(tl, tr, t, here, yaw, now) * (1 - pl.w)
+			(scanLook(tl, tr, t, here, yaw - side, now) - (side * 180) / Math.PI) *
+				(1 - pl.w)
 		: 0;
 	// (An arm a beat behind its reason never takes the hand his dribble has
 	// just come over into.)

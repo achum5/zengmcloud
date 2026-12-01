@@ -441,6 +441,17 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 		};
 	}, [lastRatings]);
 
+	// (Come for his gear - the player page's Gear button: straight to it.)
+	useEffect(() => {
+		if (location.hash === "#gear") {
+			requestAnimationFrame(() => {
+				document
+					.getElementById("customize-player-gear")
+					?.scrollIntoView({ block: "start" });
+			});
+		}
+	}, []);
+
 	const handleSubmit = async (event: SubmitEvent) => {
 		event.preventDefault();
 		setState((prevState) => ({
@@ -1652,7 +1663,9 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 
 						{__SPORT === "basketball" ? (
 							<>
-								<h2 className="mt-3">Gear</h2>
+								<h2 className="mt-3" id="customize-player-gear">
+									Gear
+								</h2>
 								<GearForm
 									pid={p.pid}
 									faceJSON={

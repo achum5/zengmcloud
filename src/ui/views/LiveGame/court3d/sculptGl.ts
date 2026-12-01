@@ -19,7 +19,14 @@ import {
 	type ArtWrap,
 	type KitArt,
 } from "./kitArt.ts";
-import { GARB, MESH_KINDS, MESH_SS, meshReady, SHOE_PART } from "./meshBody.ts";
+import {
+	GARB,
+	MESH_KINDS,
+	MESH_SS,
+	meshReady,
+	SHOE_PART,
+	THIGH_OUT,
+} from "./meshBody.ts";
 import {
 	MESH_COL_UNIT,
 	MESH_LAY,
@@ -452,6 +459,21 @@ float shoeTread = 0.0;
 // armholes, a jersey's).
 int garb = -1;
 float garbEdge = 9.0;
+// (And a point of his uniform's shorts, where it is on them as he stands -
+// his hips alone carrying it: see meshBody.ts meshTrunkOf.)
+vec3 garbAt = vec3(0.0);
+// His uniform's shorts: the stripe down each side of them is sewn on them
+// - on the side of his thigh as it hangs when he stands (out to his side
+// as it goes down: THIGH_OUT), wherever his thigh is turned under them now.
+// (A point of them as he stands: so far up his spine from his hips, to his
+// left, forward.)
+bool sideStripe(float U_, float S, float F) {
+	float sg = S < 0.0 ? -1.0 : 1.0;
+	vec3 q = vec3(U_, S - sg * uP[BODY].x, F);
+	vec3 d = normalize(vec3(-1.0, sg * ${f1(THIGH_OUT)}, 0.0));
+	vec3 o = q - d * dot(q, d);
+	return o.y * sg > 0.95 * length(o);
+}
 
 // The jersey, shirt or jacket at a point on his torso.
 void torsoAt(float U_, float S, float F) {
@@ -482,7 +504,10 @@ void torsoAt(float U_, float S, float F) {
 		c = uP[C_SHORTS].rgb;
 		if (wraps) {
 			c = artOver(WS0, U_, S, F, false, c);
-		} else if (!outfit && abs(F) < 0.08 && abs(S) > uP[CUT3].x) {
+		} else if (
+			!outfit
+			&& (shorts ? sideStripe(U_, S, F) : abs(F) < 0.08 && abs(S) > uP[CUT3].x)
+		) {
 			c = uP[C_STRIPE].rgb;
 		}
 	} else if ((U_ < waist + band || shorts) && !shirt && !jersey) {
@@ -677,9 +702,17 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 					+ float(side) * ${f1(CLOTH.legs[2])}
 			)
 			* (0.35 + 0.65 * t);
-		vec3 c = !outfit && (o.y * (side == 0 ? -1.0 : 1.0)) / ol > 0.95
-			? uP[C_STRIPE].rgb
-			: uP[C_SHORTS].rgb;
+		bool striped = (o.y * (side == 0 ? -1.0 : 1.0)) / ol > 0.95;
+		if (garb == ${GARB.shorts}) {
+			// (Sewn on them: see sideStripe.)
+			vec3 r0 = garbAt - uP[PEL].xyz;
+			striped = sideStripe(
+				r0.x * uP[SPINE].x + r0.z * uP[SPINE].z,
+				r0.y,
+				r0.x * uP[FW].x + r0.z * uP[FW].z
+			);
+		}
+		vec3 c = !outfit && striped ? uP[C_STRIPE].rgb : uP[C_SHORTS].rgb;
 		if (uP[FLAG1].w > 0.5) {
 			vec3 a = l / ll;
 			vec3 x = vec3(-a.x * a.y, 1.0 - a.y * a.y, -a.z * a.y);

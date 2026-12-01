@@ -6,17 +6,21 @@ import { bowOf, headOf, type Look } from "../figure.ts";
 import type { PrintLevel } from "../gameBall.ts";
 import { ART_W, type KitArt } from "../kitArt.ts";
 import {
+	CARRIED_MADE,
 	CLOTH_ON,
+	GARB,
 	inUniform,
 	type Mesh,
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
 	meshLocals,
+	meshMadeOf,
 	meshRaised,
 	meshTrunkOf,
 	meshTurns,
 	SHOE_PART,
+	shoeShapeOf,
 } from "../meshBody.ts";
 import {
 	MESH_PAINT,
@@ -108,7 +112,7 @@ const CAPS_AT = B * BONE + OWN;
 const ROW_W = CAPS_AT + CAPSULES * 2;
 // (What is the same of a point of him whatever he wears, in floats: see
 // menOnto vertexOf.)
-const FIXED = 25;
+const FIXED = 22;
 // (Men drawn at most in a frame: rows of numbers on the card.)
 const ROWS = 64;
 export const MEN_ROWS = ROWS;
@@ -132,6 +136,17 @@ const LOCS = [
 	"aPaint",
 	"aShade",
 ] as const;
+
+// His dark edge: each point of him so far out along its normal (feet), to
+// see which way on the picture that is - and no edge on a face of him whose
+// points face the camera more than this much of it (a face the pose has
+// turned over, in the middle of his jersey: his edge is round him, where
+// his points face across the picture).
+const EDGE_OUT = 0.05;
+const EDGE_TOWARD = 0.5;
+// The inside of his uniform (seen up a leg of his shorts, in at an armhole):
+// so much of its cloth's color, out of the light.
+const INSIDE = 0.55;
 
 // EACH DRAWING OF HIM, his points bent as posed on the way (as meshBody.ts
 // skinned does) - and of a batch of men at once, his row and theirs after
@@ -199,6 +214,9 @@ out vec2 vShade;
 // His height; how dark his shadow; a depth his and this shadow's alone (see
 // PLAIN_FRAG).
 flat out vec3 vMan;
+// His edge: how far from the camera the point faces (feet in ${EDGE_OUT} of
+// its normal: under 0, toward it).
+out float vAway;
 int row;
 float H;
 vec4 bt(int b, int j) {
@@ -233,6 +251,7 @@ void main() {
 	vec4 mi = own(1);
 	H = mi.x;
 	vMan = vec3(H, mi.w, float(row * 2 + which + 1) / 256.0);
+	vAway = 0.0;
 	if (uMode == 2 && mi.w <= 0.0) {
 		// (No shadow of him: off the picture.)
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -258,7 +277,8 @@ void main() {
 		R += sg * r;
 		D += sg * d;
 		y += w * restAt(b, L[k]);
-		T += w * frameAt(int(aCB[k] + 0.5), C[k]);
+		// (See meshBody.ts CARRIED_MADE.)
+		T += w * frameAt(int(aCB[k] + 0.5) & ${CARRIED_MADE - 1}, C[k]);
 		tw += w;
 	}
 	float n = length(R);
@@ -277,7 +297,7 @@ void main() {
 	vec3 tp = 2.0 * cross(qv, aPaint);
 	vec3 pp = (aPaint + R.x * tp + cross(qv, tp)) * H;
 	vP = p + pp;
-	vT = T + pp;
+	vT = aCB.x > ${CARRIED_MADE - 0.5} ? T : T + pp;
 	vN = nn;
 	vFace = aFace;
 	vArm = aMisc.y;
@@ -316,7 +336,8 @@ void main() {
 	vec4 o = uView * vec4(w, 1.0);
 	if (uMode == 1) {
 		vec3 wn = vec3(nn.x * c + nn.y * s, nn.x * s - nn.y * c, nn.z);
-		vec4 out1 = uView * vec4(w + wn * 0.05, 1.0);
+		vec4 out1 = uView * vec4(w + wn * ${EDGE_OUT}, 1.0);
+		vAway = out1.w - o.w;
 		vec2 d = out1.xy / out1.w - o.xy / o.w;
 		float l = length(d / uPx);
 		if (l > 0.0) {
@@ -337,10 +358,15 @@ uniform int uMode;
 uniform vec4 uInk;
 uniform int uOnce;
 flat in vec3 vMan;
+in float vAway;
 out vec4 oCol;
 void main() {
 	gl_FragDepth = uOnce == 1 ? vMan.z : gl_FragCoord.z;
 	if (uMode == 1) {
+		// (See EDGE_TOWARD.)
+		if (vAway < ${-EDGE_OUT * EDGE_TOWARD}) {
+			discard;
+		}
 		oCol = vec4(uInk.rgb, 1.0);
 		return;
 	}
@@ -397,6 +423,16 @@ ${
 }
 	if (uPlain == 1) {
 		oCol = vec4(vec3(0.5) * a, a);
+		return;
+	}
+	// (His uniform from inside - see drawMan. A face of it the pose has
+	// turned over is no inside: its points face the camera still.)
+	if (uMode == 0 && !gl_FrontFacing && dot(vN, uSee[2]) < 0.0) {
+		int g = int(vFace.x + 0.5);
+		vec3 c = g == ${GARB.shorts}
+			? uP[C_SHORTS].rgb
+			: g == ${GARB.thigh} ? uP[C_SKIN].rgb : uP[C_JERSEY].rgb;
+		oCol = vec4(clamp(c * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
 		return;
 	}
 	meshPaint(vKind, vP, vT, vArm, vFace);
@@ -591,6 +627,9 @@ const UNITS = {
 // (And every man's masses' table: see menRows.)
 const TABLES_UNIT = 8;
 
+// A list of his faces in `index`: where it starts (bytes) and how long it
+// is - his uniform's own faces last in it, so many, from there.
+type Faces = { at: number; count: number; cloth: number; clothAt: number };
 export type MenGl = {
 	// Him drawn as himself (painted: see FRAG); his edge and his shadows
 	// (see PLAIN_FRAG); his hands. His reflection (see SHINE_FRAG), made
@@ -608,7 +647,9 @@ export type MenGl = {
 	// For what he wears (see meshBody.ts WEAR: out of his uniform, in it),
 	// the body's faces, then each coarser body's (see lod.ts, lodFor):
 	// where each list starts in `index` (bytes), and how long it is.
-	wears: { at: number; count: number }[][];
+	// (His uniform's own faces last in each: so many of it, from `clothAt`
+	// - see drawMan.)
+	wears: Faces[][];
 	// (The whole body drawn for each man, or each a body coarser than he
 	// would be, under a test of the card - see bench.ts.)
 	full: boolean;
@@ -875,12 +916,9 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 			row[16] = m.arm[i]! / 255;
 			row[17] = m.pit[i]!;
 			row[18] = m.pitSide[i]!;
-			for (let j = 0; j < 3; j++) {
-				row[19 + j] = m.paint[i * 3 + j]!;
-			}
-			row[22] = m.shade[i * 2]! / 255;
-			row[23] = m.shade[i * 2 + 1]! / 255;
-			row[24] = partsOf(m, i, kind);
+			row[19] = m.shade[i * 2]! / 255;
+			row[20] = m.shade[i * 2 + 1]! / 255;
+			row[21] = partsOf(m, i, kind);
 			rows.push(...row);
 		}
 		return v;
@@ -888,36 +926,44 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	// What he wears (see meshBody.ts WEAR): out of his uniform, and in it -
 	// each its faces, then each coarser body's (see lod.ts): the same
 	// points, each face's as the kind it is.
-	const wears: { at: number; count: number }[][] = [];
+	const wears: Faces[][] = [];
+	// (A list of faces onto the end of them all: his body's, then his
+	// uniform's own.)
+	const listed = (f: { tris: ArrayLike<number>; kind: ArrayLike<number> }) => {
+		const lists: [number[], number[]] = [[], []];
+		for (let t = 0; t < f.kind.length; t++) {
+			const list = lists[f.tris[t * 3]! >= m.nBare ? 1 : 0];
+			for (let c = 0; c < 3; c++) {
+				list.push(vertexOf(f.tris[t * 3 + c]!, f.kind[t]!));
+			}
+		}
+		const l = {
+			at: index.length,
+			count: lists[0].length + lists[1].length,
+			cloth: lists[1].length,
+			clothAt: index.length + lists[0].length,
+		};
+		for (const list of lists) {
+			for (const i of list) {
+				index.push(i);
+			}
+		}
+		return l;
+	};
 	for (const [w, faces] of [m, m.uniform].entries()) {
 		if (w > 0 && !CLOTH_ON) {
 			// (Nobody in it: see meshBody.ts inUniform.)
 			wears.push(wears[0]!);
 			break;
 		}
-		const lods = [{ at: index.length, count: faces.kind.length * 3 }];
-		for (let t = 0; t < faces.kind.length; t++) {
-			for (let c = 0; c < 3; c++) {
-				index.push(vertexOf(faces.tris[t * 3 + c]!, faces.kind[t]!));
-			}
-		}
-		for (const c of coarserOf(m, rest, w)) {
-			const list: number[] = [];
-			for (let t = 0; t < c.kind.length; t++) {
-				for (let k = 0; k < 3; k++) {
-					list.push(vertexOf(c.tris[t * 3 + k]!, c.kind[t]!));
-				}
-			}
-			lods.push({ at: index.length, count: list.length });
-			index.push(...list);
-		}
-		wears.push(lods);
+		wears.push([listed(faces), ...coarserOf(m, rest, w).map(listed)]);
 	}
 	const wide = at.size > 65535;
 	// (Where each list starts in the faces: bytes.)
 	for (const lods of new Set(wears)) {
 		for (const l of lods) {
 			l.at *= wide ? 4 : 2;
+			l.clothAt *= wide ? 4 : 2;
 		}
 	}
 	// (Its faces held by no vertex array till one is made - see arrayFor.)
@@ -1100,7 +1146,10 @@ const arrayFor = (
 	}
 	const m = meshData()!;
 	const trunk = meshTrunkOf(LOCAL);
-	const ROW = 28;
+	// (Where each point of his uniform was as made, his shorts this long:
+	// see meshBody.ts meshMadeOf.)
+	const paint = meshMadeOf(LOCAL);
+	const ROW = 31;
 	const n = g.from.length;
 	const data = new Float32Array(n * ROW);
 	for (let v = 0; v < n; v++) {
@@ -1113,6 +1162,9 @@ const arrayFor = (
 			}
 			data[v * ROW + 24 + k] = trunk.bone[j]!;
 		}
+		for (let c = 0; c < 3; c++) {
+			data[v * ROW + 28 + c] = paint[i * 3 + c]!;
+		}
 	}
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
@@ -1124,10 +1176,10 @@ const arrayFor = (
 	attrib(gl, prog, "aN", g.fixed, 3, S, 32);
 	attrib(gl, prog, "aFace", g.fixed, 4, S, 44);
 	attrib(gl, prog, "aMisc", g.fixed, 4, S, 60);
-	attrib(gl, prog, "aPaint", g.fixed, 3, S, 76);
-	attrib(gl, prog, "aShade", g.fixed, 3, S, 88);
+	attrib(gl, prog, "aShade", g.fixed, 3, S, 76);
 	const held = buffer(gl, data);
 	const S2 = ROW * 4;
+	attrib(gl, prog, "aPaint", held, 3, S2, 112);
 	for (let k = 0; k < 4; k++) {
 		attrib(gl, prog, `aL${k}`, held, 3, S2, k * 12);
 		attrib(gl, prog, `aC${k}`, held, 3, S2, 48 + k * 12);
@@ -1274,7 +1326,13 @@ export const readyMan = (
 	r.raised = meshRaised(rig.posed);
 	// (In trousers, his legs as they hang: see meshBody.ts hangTrousers.)
 	r.trousers = look.outfit?.trousers === true;
-	r.local = meshLocals(hem, shortsFlareFor(hem), r.trousers);
+	// (His shoes as cut: see meshBody.ts ShoeShape.)
+	r.local = meshLocals(
+		hem,
+		shortsFlareFor(hem),
+		r.trousers,
+		shoeShapeOf(look.gear?.cut),
+	);
 	r.sheet = p.sheet?.big;
 	r.art = p.art;
 	r.print = p.print;
@@ -1812,7 +1870,18 @@ export const drawMan = (
 		gl.uniform1i(g.prog.u("uShade"), shade);
 		g.shade = shade;
 	}
-	gl.drawElements(gl.TRIANGLES, l.count, g.type, l.at);
+	// His uniform's own faces from both sides (not his reflection's): cloth
+	// has an inside, seen up a leg of his shorts or in at an armhole - and a
+	// face of it the pose has turned over is still there, not a hole in his
+	// jersey. (The rest of him, as each man is drawn: the faces toward the
+	// camera only.)
+	const cloth = faint ? 0 : l.cloth;
+	gl.drawElements(gl.TRIANGLES, l.count - cloth, g.type, l.at);
+	if (cloth > 0) {
+		gl.disable(gl.CULL_FACE);
+		gl.drawElements(gl.TRIANGLES, cloth, g.type, l.clothAt);
+		gl.enable(gl.CULL_FACE);
+	}
 };
 
 // All their hands, and what is in them, over all of them (blended in at

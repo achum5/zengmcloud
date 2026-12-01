@@ -10,6 +10,7 @@ import {
 	meshData,
 	meshPoints,
 	restOf,
+	shoeShapeOf,
 	type Mesh,
 } from "./meshBody.ts";
 import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
@@ -189,7 +190,11 @@ float raw(int i, vec3 P) {
 // along it (into along).
 int massAt(int k, vec3 P, float arm) {
 	int mi = k;
-	if (SHELL[k] == 2 && ${SHORTS_R_K} >= 0 && ${SHORTS_L_K} >= 0) {
+	// (His uniform's own cloth is what it was cut as: its jersey all jersey
+	// down to its tucked hem, the seat of its shorts painted where his hips
+	// carry it - see meshBody.ts meshTrunkOf - not round his thigh, whose
+	// stripe swung across his seat as his knee came up.)
+	if (SHELL[k] == 2 && garb < 0 && ${SHORTS_R_K} >= 0 && ${SHORTS_L_K} >= 0) {
 		float U = (P.x - uP[PEL].x) * uP[SPINE].x + (P.z - uP[PEL].z) * uP[SPINE].z;
 		if (U < uP[CUT0].x) {
 			mi = P.y > 0.0 ? ${SHORTS_L_K} : ${SHORTS_R_K};
@@ -323,6 +328,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	) {
 		garb = int(face.x + 0.5);
 		garbEdge = face.z * 0.01;
+		garbAt = T;
 	}
 	if (!${MESH_LAYERED} && SHELL[k] == 3) {
 		// His shoe, painted where each point is on it as it stands at rest.
@@ -932,6 +938,8 @@ export const meshDraw = (
 		toward: rig.toward,
 		hem,
 		flare: shortsFlareFor(hem),
+		// (His shoes cut as his gear has them.)
+		shoe: shoeShapeOf(look.gear?.cut),
 	});
 	// His points, as numbers; how near and far he is, and his box.
 	const n = me.nBare;

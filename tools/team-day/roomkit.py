@@ -120,7 +120,9 @@ def box(c, size, mat, rot=None, bevel=0.0, segments=3, mats=None):
     m = m @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
     made = bmesh.ops.create_cube(bm, size=1.0, matrix=m)
     vs = made["verts"]
-    fs = list({f for v in vs for f in v.link_faces})
+    # (In the order they were made, so the same mesh comes of every run:
+    # the baked light is kept by a stamp of it - see export_room.)
+    fs = list(dict.fromkeys(f for v in vs for f in v.link_faces))
     up = (rot or Matrix.Identity(3)) @ Vector((0, 0, 1))
     for f in fs:
         f.normal_update()
@@ -130,7 +132,7 @@ def box(c, size, mat, rot=None, bevel=0.0, segments=3, mats=None):
         else:
             f.material_index = MAT_ID[mat]
     if bevel > 0:
-        es = list({e for f in fs for e in f.edges})
+        es = list(dict.fromkeys(e for f in fs for e in f.edges))
         out = bmesh.ops.bevel(
             bm,
             geom=es + vs,
@@ -218,7 +220,7 @@ def slot(kind, index, w, h):
     return r
 
 
-PIC_KINDS = ["nameplate", "jersey", "board", "banner", "screen", "plate"]
+PIC_KINDS = ["nameplate", "jersey", "board", "banner", "screen", "plate", "sheet", "backdrop", "skirt"]
 
 
 def picture(f, r, at):
@@ -231,6 +233,125 @@ def picture(f, r, at):
         return ((r["x"] + s * r["w"]) / W, 1 - (r["y"] + t * r["h"]) / H)
 
     set_uvs(f, uv)
+
+# A ROOM WITH WALLS (a gym, an office - built in the game's own feet: x, and
+# the game's y across, which is Blender's turned round).
+def P(x, gy, z):
+    """Blender's place for a point of the game's (its y turned round)."""
+    return (x, -gy, z)
+
+
+def beam(a, b, w, mat, h=None):
+    """A square bar w across (h high, if not) from a to b."""
+    A, B = Vector(a), Vector(b)
+    d = B - A
+    rot = d.to_track_quat("X", "Z").to_matrix()
+    box(tuple((A + B) / 2), (d.length, w, h or w), mat, rot=rot)
+
+
+class Run:
+    """A wall, from a to b (x, the game's y), `inside` a point of the room
+    it is a wall of: `at` so far out from it into the room, so far along it
+    from its middle (to the right, seen from inside), so high."""
+
+    def __init__(self, a, b, inside=(0.0, 0.0)):
+        A, B = Vector((a[0], -a[1], 0)), Vector((b[0], -b[1], 0))
+        self.L = (B - A).length
+        self.mid = (A + B) / 2
+        d = (B - A).normalized()
+        n = Vector((-d.y, d.x, 0))
+        if n.dot(Vector((inside[0], -inside[1], 0)) - self.mid) < 0:
+            n = -n
+        self.N = n
+        self.D = Vector((0, 0, 1)).cross(n)
+        self.R = Matrix((self.N, self.D, Vector((0, 0, 1)))).transposed()
+        self.angle = math.atan2(n.y, n.x)
+
+    def at(self, u, v, z):
+        return tuple(self.mid + self.N * u + self.D * v + Vector((0, 0, z)))
+
+    def quad(self, u, v0, v1, z0, z1, mat):
+        return face([self.at(u, v0, z0), self.at(u, v1, z0), self.at(u, v1, z1), self.at(u, v0, z1)], mat, normal=tuple(self.N))
+
+    def pic(self, u, v, z, w, h, mat, r):
+        """A picture w x h on it, its middle at (v, z): slot r."""
+        f = self.quad(u, v - w / 2, v + w / 2, z - h / 2, z + h / 2, mat)
+        base = Vector(self.at(u, v, z))
+
+        def at(co):
+            p = Vector(co) - base
+            return ((p.dot(self.D) + w / 2) / w, (h / 2 - p.z) / h)
+
+        if r is None:
+            # (The logo: all of it, the right way up.)
+            set_uvs(f, lambda co: (at(co)[0], 1 - at(co)[1]))
+        else:
+            picture(f, r, at)
+        return f
+
+
+# ---- what several rooms have in them -------------------------------------
+def panel(c, n, up, w, h, mat, r=None, logo=False):
+    """A flat picture w x h about c, facing along n, `up` its top's way:
+    slot r of the atlas on it (or all of the logo), the right way round for
+    whoever looks at it."""
+    C, N, U = Vector(c), Vector(n).normalized(), Vector(up).normalized()
+    R_ = (-N).cross(U).normalized()
+    tl, tr = C - R_ * (w / 2) + U * (h / 2), C + R_ * (w / 2) + U * (h / 2)
+    br, bl = C + R_ * (w / 2) - U * (h / 2), C - R_ * (w / 2) - U * (h / 2)
+    st = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    if logo or r is None:
+        uvs = [(s, 1 - t) for s, t in st]
+    else:
+        W_, H_ = ATLAS
+        uvs = [((r["x"] + s * r["w"]) / W_, 1 - (r["y"] + t * r["h"]) / H_) for s, t in st]
+    return face([tuple(tl), tuple(tr), tuple(br), tuple(bl)], mat, normal=tuple(N), uvs=uvs)
+
+
+def bottle(c, h=0.62, r=0.105):
+    C = Vector(c)
+    cylinder(tuple(C + Vector((0, 0, h * 0.4))), r, h * 0.8, "bottle", n=8)
+    cylinder(tuple(C + Vector((0, 0, h * 0.86))), r * 0.5, h * 0.12, "bottle", n=8, r2=r * 0.42)
+    cylinder(tuple(C + Vector((0, 0, h * 0.96))), r * 0.45, h * 0.08, "bottleCap", n=8)
+
+
+def cup(c, lid=True):
+    C = Vector(c)
+    cylinder(tuple(C + Vector((0, 0, 0.21))), 0.115, 0.42, "cup", n=10, r2=0.15)
+    if lid:
+        cylinder(tuple(C + Vector((0, 0, 0.44))), 0.155, 0.05, "cupLid", n=10)
+
+
+def exec_chair(x, gy, yaw, rng, spots, seat_z=1.6, z0=0.0, kind="chair"):
+    """A high-backed leather chair on five casters, turned `yaw` (Blender's:
+    0 along x), whoever sits in it over (x, gy) - on a floor z0 high (a
+    riser's): his spot of `kind` added to `spots`."""
+    SEAT_Z = seat_z
+    c = Vector(P(x, gy, z0))
+    R = Matrix.Rotation(yaw, 3, "Z")
+    L = lambda a, b, z: tuple(c + R @ Vector((a, b, z)))
+    spin = rng.uniform(0, 2 * math.pi)
+    for k in range(5):
+        a = spin + k * 2 * math.pi / 5
+        d = Vector((math.cos(a), math.sin(a), 0))
+        hub = c + R @ Vector((0.05, 0, 0))
+        tube([tuple(hub + Vector((0, 0, 0.34))), tuple(hub + d * 1.05 + Vector((0, 0, 0.22)))], 0.055, "chairFrame", n=6)
+        cylinder(tuple(hub + d * 1.05 + Vector((0, 0, 0.1))), 0.1, 0.1, "caster", n=8, axis=(d.y, -d.x, 0))
+    cylinder(L(0.05, 0, 0.8), 0.07, 0.95, "chairFrame", n=8)
+    box(L(0.05, 0, 1.22), (0.8, 0.9, 0.12), "caster", rot=R)
+    box(L(0.1, 0, SEAT_Z - 0.16), (1.65, 1.62, 0.32), "chair", rot=R, bevel=0.1, segments=2)
+    # The back, leant back: two pads of it, the top one the head's.
+    tilt = R @ Matrix.Rotation(-math.radians(13), 3, "Y")
+    B = lambda a, b, z: tuple(c + R @ Vector((-0.74, 0, SEAT_Z - 0.05)) + tilt @ Vector((a, b, z)))
+    box(B(0, 0, 0.95), (0.28, 1.62, 1.75), "chair", rot=tilt, bevel=0.1, segments=2)
+    box(B(0.02, 0, 2.08), (0.3, 1.5, 0.62), "chair", rot=tilt, bevel=0.12, segments=2)
+    box(B(-0.1, 0, 0.1), (0.12, 0.5, 0.6), "caster", rot=tilt)
+    # Its arms: a loop of metal each side, a pad on top.
+    for y in (-0.9, 0.9):
+        tube([L(-0.35, y, SEAT_Z - 0.2), L(-0.3, y, SEAT_Z + 0.62), L(0.5, y, SEAT_Z + 0.62), L(0.55, y, SEAT_Z - 0.2)], 0.045, "chairFrame", n=6)
+        box(L(0.1, y, SEAT_Z + 0.68), (0.95, 0.2, 0.08), "chair", rot=R, bevel=0.03, segments=1)
+    spots.append({"x": c.x, "y": c.y, "z": z0 + SEAT_Z, "angle": yaw, "kind": kind})
+    return c, R
 
 
 def finish(name):

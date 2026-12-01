@@ -186,6 +186,24 @@ export const shoeCutFor = (
 				? "low"
 				: "mid";
 };
+// Whether anybody wore shoes of that cut that season.
+export const shoeCutWorn = (
+	cut: ShoeCut,
+	season: number | undefined,
+): boolean => {
+	const canvas = at(CUTS.canvas, season);
+	const high = at(CUTS.high, season);
+	const low = at(CUTS.low, season);
+	const share =
+		cut === "canvas"
+			? canvas
+			: cut === "high"
+				? high
+				: cut === "low"
+					? low
+					: 1 - canvas - high - low;
+	return share > 0.001;
+};
 
 // HEADBANDS are part of a face: about one made-up face in five is drawn with
 // one, in any year - as many as wore them at their height, 2002-10, and a

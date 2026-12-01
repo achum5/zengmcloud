@@ -90,64 +90,10 @@ LZ = 25.4
 LNX, LNY = 10, 9
 
 
-def P(x, gy, z):
-    """Blender's place for a point of the game's (its y turned round)."""
-    return (x, -gy, z)
-
-
-def beam(a, b, w, mat, h=None):
-    """A square bar w across (h high, if not) from a to b."""
-    A, B = Vector(a), Vector(b)
-    d = B - A
-    rot = d.to_track_quat("X", "Z").to_matrix()
-    box(tuple((A + B) / 2), (d.length, w, h or w), mat, rot=rot)
-
-
-class Run:
-    """A wall, from a to b (x, the game's y): `at` so far out from it into
-    the hall, so far along it from its middle (to the right, seen from
-    inside), so high."""
-
-    def __init__(self, a, b):
-        A, B = Vector((a[0], -a[1], 0)), Vector((b[0], -b[1], 0))
-        self.L = (B - A).length
-        self.mid = (A + B) / 2
-        d = (B - A).normalized()
-        n = Vector((-d.y, d.x, 0))
-        if n.dot(Vector((MID[0], -MID[1], 0)) - self.mid) < 0:
-            n = -n
-        self.N = n
-        self.D = Vector((0, 0, 1)).cross(n)
-        self.R = Matrix((self.N, self.D, Vector((0, 0, 1)))).transposed()
-        self.angle = math.atan2(n.y, n.x)
-
-    def at(self, u, v, z):
-        return tuple(self.mid + self.N * u + self.D * v + Vector((0, 0, z)))
-
-    def quad(self, u, v0, v1, z0, z1, mat):
-        return face([self.at(u, v0, z0), self.at(u, v1, z0), self.at(u, v1, z1), self.at(u, v0, z1)], mat, normal=tuple(self.N))
-
-    def pic(self, u, v, z, w, h, mat, r):
-        """A picture w x h on it, its middle at (v, z): slot r."""
-        f = self.quad(u, v - w / 2, v + w / 2, z - h / 2, z + h / 2, mat)
-        base = Vector(self.at(u, v, z))
-
-        def at(co):
-            p = Vector(co) - base
-            return ((p.dot(self.D) + w / 2) / w, (h / 2 - p.z) / h)
-
-        if r is None:
-            # (The logo: all of it, the right way up.)
-            set_uvs(f, lambda co: (at(co)[0], 1 - at(co)[1]))
-        else:
-            picture(f, r, at)
-        return f
-
-
-FAR = Run((X0, GY0), (X1, GY0))
-NEAR = Run((X1, GY1), (X0, GY1))
-LEFT = Run((X0, GY1), (X0, GY0))
-RIGHT = Run((X1, GY0), (X1, GY1))
+FAR = Run((X0, GY0), (X1, GY0), MID)
+NEAR = Run((X1, GY1), (X0, GY1), MID)
+LEFT = Run((X0, GY1), (X0, GY0), MID)
+RIGHT = Run((X1, GY0), (X1, GY1), MID)
 WALLS = [FAR, RIGHT, NEAR, LEFT]
 
 # ---- the floor -------------------------------------------------------------
