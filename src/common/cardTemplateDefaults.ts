@@ -1,78 +1,20 @@
-import type { CardFont, CardPiece, CardTemplate } from "./cardTemplate.ts";
+import type { CardTemplate } from "./cardTemplate.ts";
+import {
+	ARCHIVO,
+	BARLOW,
+	INTER,
+	OSWALD,
+	PLEX,
+	rendered,
+	tiled,
+} from "./cardTemplateParts.ts";
+import { MODERN_CARD_TEMPLATES } from "./cardTemplateModern.ts";
 
 // THE GAME'S OWN CARD TEMPLATES. Original designs, each with the feel of an
 // era but copying no real set: no brand names, no real set's layout. A
 // season's card is drawn in the template for its era (see templateForSeason).
 // Written in the same shape as an imported template file, so any of them is
 // a starting point for a new one.
-
-const FONT_DIR = "/fonts/cards";
-
-// The parts of a design that are the same on every card - the card stock,
-// wood, foil plates, chrome - and the light and gloss over the rest are
-// rendered in Blender (tools/cards) and drawn as pictures the size of the
-// card, each with a half-size copy for small cards.
-const rendered = (name: string): CardPiece => ({
-	show: "image",
-	x: 0,
-	y: 0,
-	w: 250,
-	h: 350,
-	src: `/img/cards/${name}.webp`,
-	small: `/img/cards/${name}-s.webp`,
-});
-// A fine texture that repeats (paper grain), each copy `tile` units across.
-const tiled = (name: string, tile: number, opacity = 1): CardPiece => ({
-	...rendered(name),
-	tile,
-	opacity,
-});
-
-const OSWALD: CardFont[] = [
-	{
-		name: "Card Oswald",
-		src: `${FONT_DIR}/oswald-latin-wght-normal.woff2`,
-		weight: "200 700",
-	},
-];
-const PLEX: CardFont[] = [400, 500, 600, 700].map((w) => ({
-	name: "Card Plex Condensed",
-	src: `${FONT_DIR}/ibm-plex-sans-condensed-latin-${w}-normal.woff2`,
-	weight: String(w),
-}));
-const ARCHIVO: CardFont[] = [
-	{
-		name: "Card Archivo",
-		src: `${FONT_DIR}/archivo-latin-wght-normal.woff2`,
-		weight: "100 900",
-	},
-	{
-		name: "Card Archivo",
-		src: `${FONT_DIR}/archivo-latin-wght-italic.woff2`,
-		weight: "100 900",
-		style: "italic",
-	},
-];
-const BARLOW: CardFont[] = [
-	...[500, 700, 800].map((w) => ({
-		name: "Card Barlow Condensed",
-		src: `${FONT_DIR}/barlow-condensed-latin-${w}-normal.woff2`,
-		weight: String(w),
-	})),
-	...[700, 800].map((w) => ({
-		name: "Card Barlow Condensed",
-		src: `${FONT_DIR}/barlow-condensed-latin-${w}-italic.woff2`,
-		weight: String(w),
-		style: "italic" as const,
-	})),
-];
-const INTER: CardFont[] = [
-	{
-		name: "Card Inter",
-		src: `${FONT_DIR}/inter-latin-wght-normal.woff2`,
-		weight: "100 900",
-	},
-];
 
 // Old printing: a fine dot screen over everything.
 const PRINT_DOTS =
@@ -1352,14 +1294,27 @@ export const DEFAULT_CARD_TEMPLATES: CardTemplate[] = [
 	HARDWOOD,
 	CHROME,
 	CLEAN,
+	...MODERN_CARD_TEMPLATES,
 ];
 
-// The template for a season's card, by era, like a real yearly set.
-export const templateForSeason = (season: number): CardTemplate =>
-	season <= 1988
-		? CLASSIC
-		: season <= 2002
-			? HARDWOOD
-			: season <= 2018
-				? CHROME
-				: CLEAN;
+// From 2019 on a set looks different every season, like a real yearly set,
+// and a look comes round again after six. (2026 stays Clean, as it was when
+// Clean was the only one.)
+const YEARLY: CardTemplate[] = [CLEAN, ...MODERN_CARD_TEMPLATES];
+const YEARLY_FROM = 2019;
+const YEARLY_CLEAN = 2026;
+
+// The template for a season's card: by era, then by season.
+export const templateForSeason = (season: number): CardTemplate => {
+	if (season <= 1988) {
+		return CLASSIC;
+	}
+	if (season <= 2002) {
+		return HARDWOOD;
+	}
+	if (season < YEARLY_FROM) {
+		return CHROME;
+	}
+	const turn = (season - YEARLY_CLEAN) % YEARLY.length;
+	return YEARLY[turn < 0 ? turn + YEARLY.length : turn]!;
+};

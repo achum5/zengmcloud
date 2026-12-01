@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 911,
+		date: "2026-12-01",
+		text: "Trading cards: each season's set now has its own look, so a player's cards change from year to year. Five new designs join Clean for the seasons from 2019 on: Rafters (the team's banner hanging beside the player), Arch (cream stock with an arched window), Mesh (a jersey with a stitched name tag), Disc (a round portrait on white) and Slate (dark, with the season's numbers on the front). 2026 stays Clean, 2027 is Rafters, and after six seasons the looks come round again.",
+	},
+	{
 		n: 910,
 		date: "2026-12-01",
 		text: "3D games: a team's own jersey picture no longer shows white (or any other color) patches coming through at the neck and armholes. The jersey's edges now always carry a clean trim along where the jersey really ends, the inside of a jersey or shorts is the picture's own color instead of the team's, and the body under the jersey no longer shows a second collar above the real one.",
