@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 902,
+		date: "2026-12-01",
+		text: 'Watching a league-mate\'s game in 3D: every quarter is now checked against theirs, not just the first. If their app is a newer version than yours, a "Reload to watch the same game" button shows on the court.',
+	},
+	{
 		n: 901,
 		date: "2026-12-01",
 		text: "Nightly Recap: each play is now shown exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. This starts with games simmed from now on. The next game's plays get ready while the one before plays, so there's no extra wait between games.",
