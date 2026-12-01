@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 850,
+		date: "2026-12-01",
+		text: "3D jerseys: a team's trim round the neck and armholes can now be striped like the real one and set to its real width (Manage Teams, 3D jerseys, Trim width). The game draws it right along the edges of the cloth jersey, so it never sits off the edge.",
+	},
+	{
 		n: 849,
 		date: "2026-12-01",
 		text: "Customize Player and Team Gear: the player in the preview now stands easy, his weight on one leg and his arms hanging, instead of crouched with his arms held out.",

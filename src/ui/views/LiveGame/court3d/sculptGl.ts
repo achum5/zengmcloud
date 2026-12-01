@@ -15,6 +15,7 @@ import {
 import {
 	ART_H,
 	ART_PANELS,
+	ART_SWATCHES,
 	ART_W,
 	type ArtWrap,
 	type KitArt,
@@ -158,7 +159,8 @@ const names = [
 	"FLAG0",
 	// sides, zip, short sleeves, a picture wrapped round him
 	"FLAG1",
-	// trim from the picture, lettering, turned at the waist, -
+	// trim from the picture, lettering, turned at the waist, the trim's width
+	// (times the cut's; below 0, a picture with a neck trim of its own)
 	"FLAG2",
 	// up in front of his face: right arm, left arm, the ball; -
 	"LATE",
@@ -600,8 +602,20 @@ void torsoAt(float U_, float S, float F) {
 		if (edge < 0.0) {
 			c = uP[C_SKIN].rgb;
 			cloth = false;
-		} else if (edge < trim && !outfit && uP[FLAG2].x < 0.5) {
+		} else if (edge < trim * abs(uP[FLAG2].w) && !outfit && uP[FLAG2].x < 0.5) {
 			c = uP[C_TRIM].rgb;
+			if (wraps) {
+				// (Its bands, from his edge in, as his team's picture has
+				// them in its trim swatch top to bottom - round his neck,
+				// in its neck's, if it has one: see kitArt.ts.)
+				float x = uP[FLAG2].w < 0.0 && dNeck <= dArm
+					? ${f1(ART_SWATCHES.neckTrim + ART_SWATCHES.size / 2)}
+					: ${f1(ART_SWATCHES.trim + ART_SWATCHES.size / 2)};
+				float y = ${f1(ART_SWATCHES.y + 1)}
+					+ (edge / (trim * abs(uP[FLAG2].w))) * ${f1(ART_SWATCHES.size - 3)};
+				vec4 a = artColor(vec2(x, y));
+				c = a.a <= 0.0 ? c : c + (a.rgb - c) * a.a;
+			}
 		} else {
 			c = uP[C_JERSEY].rgb;
 			bool isJersey = true;
@@ -1745,6 +1759,7 @@ export const paintParams = (
 		on(art?.fit?.trim === "picture" && wraps),
 		on(sheet),
 		on(b.untwist),
+		(art?.fit?.trimWidth ?? 1) * (wraps && art?.fit?.neckTrim ? -1 : 1),
 	);
 	set(
 		U.LATE,
