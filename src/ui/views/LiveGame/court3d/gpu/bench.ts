@@ -6,8 +6,10 @@
 // men's reflections, their shadows, the men painted plain, their own shade
 // on them, their hands, each a body coarser, the men themselves, three
 // pixels in four), then as it is again - and the page's time in each
-// frame (the middle one of each way), frames a second and the shot it was
-// mostly on told. Whatever is left out and brings the
+// frame (the middle one of each way), frames a second, the card's own time
+// on a frame (the middle one of those it was waited for, every few frames:
+// at sixty frames a second, how much of a frame it leaves to spare) and the
+// shot it was mostly on told. Whatever is left out and brings the
 // frames back up is what holds them back, on the device in hand, on that
 // shot - or, paused, on one moment drawn over and over at the full rate,
 // the same for each way (see Court3D's still). (The other ways - each
@@ -66,15 +68,19 @@ export const BENCH_STEPS: readonly BenchStep[] = [
 // (Each way so long, ms, the first of it let go by.)
 const STEP_MS = 2500;
 const SETTLE_MS = 600;
+// (What each way's numbers are.)
+const TOLD = "page ms/fps/card ms";
 
 type Bench = {
 	// The way it is drawn now (-1: not testing).
 	step: number;
 	from: number;
-	// Each way's: the time on each frame, when each was, and the shots it
-	// was on (see Court3D's shotName).
+	// Each way's: the time on each frame, when each was, the card's own
+	// time on those it was waited for, and the shots it was on (see
+	// Court3D's shotName).
 	ms: number[][];
 	at: number[][];
+	card: number[][];
 	shots: Map<string, number>[];
 	// What it came to.
 	result: string;
@@ -84,6 +90,7 @@ export const bench: Bench = {
 	from: 0,
 	ms: [],
 	at: [],
+	card: [],
 	shots: [],
 	result: "",
 };
@@ -93,6 +100,7 @@ export const benchStart = (now: number) => {
 	bench.from = now;
 	bench.ms = BENCH_STEPS.map(() => []);
 	bench.at = BENCH_STEPS.map(() => []);
+	bench.card = BENCH_STEPS.map(() => []);
 	bench.shots = BENCH_STEPS.map(() => new Map());
 	bench.result = "";
 };
@@ -116,14 +124,23 @@ const middle = (xs: readonly number[]) => {
 const mostly = (shots: Map<string, number> | undefined) =>
 	[...(shots ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
 // A frame drawn the way it is now, `ms` over all of it (the page's, the
-// frames not waited for; the card's, waited for), on `shot`.
-export const benchTick = (now: number, ms: number, shot?: string) => {
+// frames not waited for; the card's, waited for), on `shot` - and the
+// card's own time on it (`cardMs`), if it was waited for.
+export const benchTick = (
+	now: number,
+	ms: number,
+	shot?: string,
+	cardMs?: number,
+) => {
 	if (bench.step < 0) {
 		return;
 	}
 	if (now - bench.from > SETTLE_MS) {
 		bench.ms[bench.step]!.push(ms);
 		bench.at[bench.step]!.push(now);
+		if (cardMs !== undefined) {
+			bench.card[bench.step]!.push(cardMs);
+		}
 		if (shot) {
 			const shots = bench.shots[bench.step]!;
 			shots.set(shot, (shots.get(shot) ?? 0) + 1);
@@ -143,14 +160,15 @@ export const benchTick = (now: number, ms: number, shot?: string) => {
 		const fps =
 			at.length > 1 ? (at.length - 1) / ((at.at(-1)! - at[0]!) / 1000) : 0;
 		const shot = mostly(bench.shots[i]);
-		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${shot ? ` (${shot})` : ""}`;
+		const card = bench.card[i]!;
+		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${card.length > 0 ? `/${middle(card).toFixed(1)}` : ""}${shot ? ` (${shot})` : ""}`;
 	}).join(" · ");
-	logLine(`test (page ms/fps): ${bench.result}`);
+	logLine(`test (${TOLD}): ${bench.result}`);
 };
 // For the meter: what it is doing, or what it came to.
 export const benchText = (): string =>
 	bench.step >= 0
 		? `TEST ${bench.step + 1}/${BENCH_STEPS.length}: ${BENCH_STEPS[bench.step]!.name}`
 		: bench.result
-			? `test (page ms/fps): ${bench.result}`
+			? `test (${TOLD}): ${bench.result}`
 			: "";

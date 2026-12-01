@@ -16,6 +16,7 @@ import {
 	type TeamDress,
 } from "./figure.ts";
 import { dressKit, kitArtOf, type KitArt, loadKitPicture } from "./kitArt.ts";
+import { leftyOf } from "./lefty.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";
 import {
 	type Body,
@@ -250,6 +251,7 @@ const GearPreview = ({
 	height?: number;
 }) => {
 	const canvas = useRef<HTMLCanvasElement>(null);
+	const lefty = leftyOf(pid, picks?.hand ?? real?.hand);
 
 	// Which way he faces, kept through every change to what he wears; whether
 	// he is turning by himself; a drag under way; and the drawing woken for a
@@ -408,6 +410,8 @@ const GearPreview = ({
 				phase,
 				moving: false,
 				holding: false,
+				// (Up off his left, a left-hander - see lefty.ts.)
+				...(pose === "shoot" && lefty ? { mirror: true } : {}),
 			}) as PlayerState;
 
 		// Picked, the shoes' view holds him still for a close look at them -
@@ -509,7 +513,7 @@ const GearPreview = ({
 			wake.current = () => {};
 			refit.current = () => {};
 		};
-	}, [look, body, side, width, height, mesh, view, pose, pid]);
+	}, [look, body, side, width, height, mesh, view, pose, pid, lefty]);
 
 	return (
 		<canvas

@@ -44,6 +44,10 @@ export const STAFF_PAINT = {
 	trim: 0.0075,
 	lapelEdge: 0.0018,
 } as const;
+// How far their trousers stand off a thigh, over the knee, for his height
+// (staff.py T_LEG against the body there): a hand rests on them so far out
+// (see crew.ts crewBody).
+export const STAFF_OVER = 0.016;
 
 // Told to the paint for him (uOpt: see meshGl.ts MESH_PAINT): which
 // outfit (1 an official's, 2 a suit, 3 a quarter-zip), and two colors

@@ -9,6 +9,8 @@
 // league (see getJerseySkins), and loaded once a session - by the page (see
 // useShoeArts.ts), never in the worker.
 
+import type { ShoeShape } from "./meshBody.ts";
+
 export type ShoeArt = {
 	// RGBA, top row first.
 	data: Uint8Array;
@@ -29,25 +31,49 @@ const loaded = new Map<string, ShoeArt | null>();
 const loading = new Set<string>();
 const listeners = new Set<() => void>();
 
-// How high the 3D shoes stand at their highest (the top eyelets), of his
-// height - and how high their top is from heel (first) to toe (last), of
-// that: the collar, the lace line, the toe box. (As tools/court3d-body/
-// shoe.py prints them.)
-export const SHOE_TOP = 0.0697;
-const SHOE_PROFILE = [
-	0.947, 0.961, 0.961, 0.961, 0.961, 1, 0.858, 0.725, 0.636, 0.546, 0.376,
-];
-const profileAt = (u: number) => {
-	const x = Math.min(1, Math.max(0, u)) * (SHOE_PROFILE.length - 1);
-	const i = Math.min(SHOE_PROFILE.length - 2, Math.floor(x));
-	return SHOE_PROFILE[i]! + (SHOE_PROFILE[i + 1]! - SHOE_PROFILE[i]!) * (x - i);
+// How high the 3D shoes stand at their highest (the top of the upper), of
+// his height - and how high their top is from heel (first) to toe (last), of
+// that: the collar, the lace line, the toe box. Each cut its own (see
+// meshBody.ts ShoeShape; as tools/court3d-body/shoe.py prints them).
+const SHOE_SHAPES: Record<ShoeShape, { top: number; profile: number[] }> = {
+	low: {
+		top: 0.0577,
+		profile: [
+			0.919, 0.953, 0.886, 0.841, 0.911, 1, 0.907, 0.79, 0.667, 0.578, 0.461,
+		],
+	},
+	mid: {
+		top: 0.07,
+		profile: [
+			0.924, 0.958, 0.91, 0.883, 0.928, 1, 0.835, 0.668, 0.55, 0.477, 0.381,
+		],
+	},
+	high: {
+		top: 0.088,
+		profile: [
+			0.977, 1, 0.966, 0.956, 0.97, 1, 0.762, 0.551, 0.437, 0.379, 0.303,
+		],
+	},
+	canvas: {
+		top: 0.0862,
+		profile: [
+			0.911, 0.986, 0.972, 0.965, 0.978, 1, 0.749, 0.528, 0.416, 0.365, 0.294,
+		],
+	},
+};
+export const shoeTopOf = (shape: ShoeShape) => SHOE_SHAPES[shape].top;
+const profileAt = (profile: number[], u: number) => {
+	const x = Math.min(1, Math.max(0, u)) * (profile.length - 1);
+	const i = Math.min(profile.length - 2, Math.floor(x));
+	return profile[i]! + (profile[i + 1]! - profile[i]!) * (x - i);
 };
 
-// A picture of a shoe stood up to the 3D shoe's shape: each column of it
+// A picture of a shoe stood up to a 3D shoe's shape: each column of it
 // stretched (or squeezed) up from the sole so its top is where the 3D shoe's
 // top is there - so it is painted from the floor (bottom row) to his collar
 // (top row) everywhere, and the whole shoe is covered.
-const standUp = (pic: ShoeArt): ShoeArt => {
+const standUp = (pic: ShoeArt, shape: ShoeShape): ShoeArt => {
+	const { profile } = SHOE_SHAPES[shape];
 	const { w, h } = pic;
 	const src = pic.data;
 	const alpha = (x: number, y: number) => src[(y * w + x) * 4 + 3]!;
@@ -123,7 +149,7 @@ const standUp = (pic: ShoeArt): ShoeArt => {
 			}
 		}
 		const has = (h - sum / n) / h;
-		const wants = profileAt(w > 1 ? x / (w - 1) : 0.5);
+		const wants = profileAt(profile, w > 1 ? x / (w - 1) : 0.5);
 		const carry = (Math.min(h - 1, top + under) * w + x) * 4;
 		for (let y = 0; y < h; y++) {
 			const f = Math.min(wants, (h - y - 0.5) / h);
@@ -165,9 +191,15 @@ const standUp = (pic: ShoeArt): ShoeArt => {
 	return { data, w, h };
 };
 
+// (Each picture as it came, and as stood up to each cut: see shoeArtFor.)
+const cuts = new WeakMap<
+	ShoeArt,
+	{ pic: ShoeArt } & Partial<Record<ShoeShape, ShoeArt>>
+>();
+
 // The pixels of a picture of a shoe, its see-through margin cut off, made no
-// wider than SHOE_ART_W, and stood up to the 3D shoe's shape. Undefined:
-// nothing of it shows.
+// wider than SHOE_ART_W, and stood up to the mid shoe's shape (see
+// shoeArtFor). Undefined: nothing of it shows.
 export const shoeArtFromPixels = (
 	pixels: Uint8ClampedArray | Uint8Array,
 	width: number,
@@ -202,19 +234,34 @@ export const shoeArtFromPixels = (
 	const h = y1 - y0 + 1;
 	const toW = Math.min(SHOE_ART_W, w);
 	const toH = Math.max(1, Math.round((h * toW) / w));
+	let pic: ShoeArt;
 	if (resize && (toW !== w || toH !== h)) {
-		return standUp({
+		pic = {
 			data: new Uint8Array(resize(x0, y0, w, h, toW, toH)),
 			w: toW,
 			h: toH,
-		});
+		};
+	} else {
+		const data = new Uint8Array(w * h * 4);
+		for (let y = 0; y < h; y++) {
+			const from = ((y0 + y) * width + x0) * 4;
+			data.set(pixels.subarray(from, from + w * 4), y * w * 4);
+		}
+		pic = { data, w, h };
 	}
-	const data = new Uint8Array(w * h * 4);
-	for (let y = 0; y < h; y++) {
-		const from = ((y0 + y) * width + x0) * 4;
-		data.set(pixels.subarray(from, from + w * 4), y * w * 4);
+	const art = standUp(pic, "mid");
+	cuts.set(art, { pic });
+	return art;
+};
+
+// A shoe's picture (as shoeArtFromPixels stood it up) stood up to his shoes'
+// cut instead: once a cut, kept as long as the picture is.
+export const shoeArtFor = (art: ShoeArt, shape: ShoeShape): ShoeArt => {
+	const made = cuts.get(art);
+	if (shape === "mid" || !made) {
+		return art;
 	}
-	return standUp({ data, w, h });
+	return (made[shape] ??= standUp(made.pic, shape));
 };
 
 // The color of a shoe's picture (as stood up) where a point of his shoe is:

@@ -6,7 +6,9 @@ import {
 	isFemale,
 	kinBuild,
 	kinFace,
+	realFace,
 	type Kid,
+	type RealKin,
 	type Relation,
 } from "./draftKin.ts";
 import type { PlayerState } from "./evaluate.ts";
@@ -105,6 +107,8 @@ export const closeTables = (
 type Who =
 	| { as: "friend" }
 	| { as: "him"; kid: Kid }
+	// (One of his who is in the game himself: see draftStage.ts kinAt.)
+	| { as: "real"; real: RealKin }
 	| { as: Relation; kid: Kid | undefined; family: string; n: number };
 type Guest = {
 	pid: number;
@@ -157,7 +161,7 @@ const pickOf = <T>(rng: () => number, a: readonly T[]): T =>
 	a[Math.floor(rng() * a.length)]!;
 
 // A table's own family (five chairs): who is round it.
-const FAMILIES: Who["as"][][] = [
+const FAMILIES: (Relation | "him" | "friend")[][] = [
 	["him", "mom", "dad", "brother", "friend"],
 	["him", "mom", "dad", "sister", "grandma"],
 	["him", "mom", "uncle", "sister", "friend"],
@@ -189,19 +193,26 @@ const tableKid = (key: string): Kid => {
 
 const guestOf = ({ pid, key, who }: Guest): CrewMember => {
 	const rng = makeCourtRng(`draft|guest|${key}`);
-	const kin = who.as === "friend" || who.as === "him" ? undefined : who;
+	const kin =
+		who.as === "friend" || who.as === "him" || who.as === "real"
+			? undefined
+			: who;
 	const female = kin ? isFemale(kin.as) : who.as === "friend" && rng() < 0.42;
 	const face = kin
 		? kinFace(kin.kid, kin.as, kin.family, kin.n)
-		: ((who.as === "him" ? who.kid.face : undefined) ??
-			faceFor(`draft|guest|${key}`, female));
+		: who.as === "real"
+			? realFace(who.real)
+			: ((who.as === "him" ? who.kid.face : undefined) ??
+				faceFor(`draft|guest|${key}`, female));
 	const build = kin
 		? kinBuild(kin.kid, kin.as, rng)
-		: who.as === "him" && who.kid.hgt && who.kid.weight
-			? { hgt: who.kid.hgt, weight: who.kid.weight }
-			: female
-				? { hgt: 62 + rng() * 7, weight: 118 + rng() * 50 }
-				: { hgt: 68 + rng() * 9, weight: 160 + rng() * 80 };
+		: who.as === "real"
+			? { hgt: who.real.hgt, weight: who.real.weight }
+			: who.as === "him" && who.kid.hgt && who.kid.weight
+				? { hgt: who.kid.hgt, weight: who.kid.weight }
+				: female
+					? { hgt: 62 + rng() * 7, weight: 118 + rng() * 50 }
+					: { hgt: 68 + rng() * 9, weight: 160 + rng() * 80 };
 	if (female) {
 		const gown = pickOf(rng, GOWNS);
 		const whole = rng() < 0.55;
@@ -433,17 +444,23 @@ export const withGuests = <S extends Staged>(
 		const rng = makeCourtRng(`draft|guests|${o.seed}|his|${family}`);
 		const from = Math.floor(rng() * HIS_GUESTS.length);
 		for (const [i, a] of f.guests.entries()) {
+			// (A brother of his who is in the game himself, if there is one
+			// more of them than hugs him: see draftStage.ts kinAt.)
+			const real = f.real?.[i];
 			add(
 				seatAt(f.table, a),
 				true,
 				`${o.seed}|his|${family}|${i}`,
-				{
-					as: HIS_GUESTS[(from + i) % HIS_GUESTS.length]!,
-					kid: f.kid,
-					family,
-					// (Not his mother, father or brother over again: see kinOf.)
-					n: i + 1,
-				},
+				real
+					? { as: "real", real }
+					: {
+							as: HIS_GUESTS[(from + i) % HIS_GUESTS.length]!,
+							kid: f.kid,
+							family,
+							// (Not his mother, father or brother over again: see
+							// kinOf.)
+							n: i + 1,
+						},
 				rng,
 			);
 		}

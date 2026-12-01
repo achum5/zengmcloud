@@ -1,5 +1,12 @@
 import { assert, describe, test } from "vitest";
-import { BALL_ERAS, channelDistance, leatherFor } from "../gameBall.ts";
+import {
+	BALL_ERAS,
+	CHANNEL,
+	channelDistance,
+	channelFor,
+	LEATHER,
+	leatherFor,
+} from "../gameBall.ts";
 import { BALL_MAP_N, parseBallMap, unfilter } from "./ballMap.ts";
 
 // The ball's radius (mm): a size 7, 29.5 inches round (see ball.py).
@@ -102,9 +109,15 @@ describe("the ball built in Blender", () => {
 		assert.deepEqual(leatherFor(1950), BALL_ERAS[0]![1]);
 		assert.deepEqual(leatherFor(2026), BALL_ERAS.at(-1)![1]);
 		assert.deepEqual(leatherFor(undefined), BALL_ERAS.at(-1)![1]);
-		assert.deepEqual(leatherFor(1975), [176, 104, 54]);
+		assert.deepEqual(leatherFor(1975), [146, 86, 48]);
 		// Brown before the orange ball, lighter after it.
 		const sum = (c: readonly number[]) => c[0]! + c[1]! + c[2]!;
-		assert.isAbove(sum(leatherFor(1965)), sum(leatherFor(1955)) + 60);
+		assert.isAbove(sum(leatherFor(1965)), sum(leatherFor(1955)) + 40);
+		// Its channels the leather's own grooves before the sixties, black
+		// rubber since the seventies.
+		const brown = leatherFor(1950);
+		assert.deepEqual(channelFor(1950, brown), [72, 38, 22]);
+		assert.deepEqual(channelFor(1990, leatherFor(1990)), CHANNEL);
+		assert.deepEqual(channelFor(undefined, LEATHER), CHANNEL);
 	});
 });

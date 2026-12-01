@@ -4,6 +4,7 @@ import {
 	adjustCard,
 	artFor,
 	CARD_SCALES,
+	cardAway,
 	cardHeld,
 	type CardRes,
 	cardTop,
@@ -373,5 +374,68 @@ describe("3D picture on the graphics card", () => {
 		const settled = res.level;
 		runCard(res, t, 30_000, 16.7, 3, 2);
 		assert.strictEqual(res.level, settled);
+	});
+});
+
+// This device's storage, for the length of `f`.
+const storing = (f: (kept: Map<string, string>) => void) => {
+	const kept = new Map<string, string>();
+	const was = (globalThis as { localStorage?: unknown }).localStorage;
+	(globalThis as { localStorage?: unknown }).localStorage = {
+		getItem: (k: string) => kept.get(k) ?? null,
+		setItem: (k: string, v: string) => kept.set(k, v),
+		removeItem: (k: string) => kept.delete(k),
+	};
+	try {
+		f(kept);
+	} finally {
+		(globalThis as { localStorage?: unknown }).localStorage = was;
+	}
+};
+
+describe("the pixels found too slow, kept", () => {
+	test("each place its own: a scene's slow frames are no guide to a game's", () => {
+		storing((kept) => {
+			// (Those kept before, for every place at once and each place's
+			// own.)
+			const old = JSON.stringify({ px: 1, at: Date.now() });
+			kept.set("court3dCardCeil", old);
+			kept.set("court3dCardCeil:game", old);
+			const room = makeCardRes(0, "scene 4");
+			room.px = SIDE / 6;
+			room.level = 0;
+			const t = runCard(room, 2000, 4000, 34, 2);
+			assert.isAbove(room.level, 0);
+			runCard(room, t, 6000, 16.7, 2);
+			assert.isBelow(makeCardRes(0, "scene 4").ceil, Infinity);
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+			assert.isFalse(kept.has("court3dCardCeil"));
+			assert.isFalse(kept.has("court3dCardCeil:game"));
+		});
+	});
+
+	test("slow frames as the page goes out of sight: not the card's, undone and not kept", () => {
+		storing(() => {
+			// Two sizes coarser, frames 32 ms apart for a second - and the page
+			// out of sight 0.6 s later (another app).
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			let t = runCard(res, 0, 3000, 16.7, 3);
+			t = runCard(res, t, 1600, 32, 3);
+			assert.strictEqual(res.level, 3);
+			assert.isTrue(cardAway(res, t + 30_000));
+			assert.strictEqual(res.level, 1);
+			assert.strictEqual(res.top, 0);
+			assert.strictEqual(res.ceil, Infinity);
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+			// Too slow with the page in sight after: held to, and kept.
+			t = runCard(res, t + 30_000, 3000, 32, 3);
+			assert.strictEqual(res.level, 3);
+			runCard(res, t, 6000, 16.7, 3);
+			assert.isFalse(cardAway(res, t + 6000));
+			assert.strictEqual(res.level, 3);
+			assert.isBelow(makeCardRes(0, "game").ceil, Infinity);
+		});
 	});
 });

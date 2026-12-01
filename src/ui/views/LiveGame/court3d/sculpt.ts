@@ -30,19 +30,22 @@ import {
 } from "../../../../common/playerGear.ts";
 import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
-import { SHOE_TOP, shoeArtAt, type ShoeArt } from "./shoeArt.ts";
+import { type ShoeArt, shoeArtAt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
 import {
 	ballSurface,
 	type BallSurface,
 	facingCamera,
 	HELD,
+	printLevels,
 	surfaceFor,
 } from "./gameBall.ts";
 import type { FaceTex } from "./faces.ts";
 import {
 	atRest,
 	boneIndex,
+	CANVAS_STRIPE,
 	drawMesh,
+	EYELET,
 	type Lens,
 	MESH_KINDS,
 	meshReady,
@@ -50,9 +53,17 @@ import {
 	type Posed,
 	restJoint,
 	SHOE_ALONG,
+	SHOE_PANEL,
 	SHOE_PART,
+	SHOE_STRIPE,
+	SHOE_TONE,
+	type ShoeShape,
 	shoeShapeOf,
+	TEE_HEM,
+	TEE_SLEEVE,
 } from "./meshBody.ts";
+import { HAND_META } from "./handMesh.meta.ts";
+import type { FingersOn } from "./handRig.ts";
 import {
 	bodyOf,
 	gripOf,
@@ -118,8 +129,21 @@ export const MESH_LIFT = MESH_SHELLS.map((sh) =>
 );
 // (And his shoes: which part of them each point is on - see SHOE_PARTS.)
 export const MESH_FACED = MESH_KINDS.map(
-	(name) => name === "head" || name === "neck" || name.startsWith("shoe"),
+	(name) =>
+		name === "head" ||
+		name === "neck" ||
+		name.startsWith("shoe") ||
+		name.startsWith("hand"),
 );
+// (His own hands, and his forearms, among the mesh's kinds of face: see
+// handInk.)
+const HAND_R_KIND = MESH_KINDS.indexOf("handR");
+const HAND_L_KIND = MESH_KINDS.indexOf("handL");
+const FORE_R_KIND = MESH_KINDS.indexOf("foreR");
+const FORE_L_KIND = MESH_KINDS.indexOf("foreL");
+// His thumb's and fingers' bones at rest, in his hand's frame (four joints
+// each), and which way each one's pad faces (see handMesh.meta.ts).
+const HAND_CHAINS = Object.values(HAND_META.chains);
 
 // A pinstripe (feet): how far apart, how wide - and the fewest sprite
 // pixels apart they are drawn at all.
@@ -803,8 +827,10 @@ export type Built = {
 	head: { x: number; y: number; r: number };
 	// Which way each palm faces.
 	pn: [V3, V3];
-	// And which way each hand points, wrist to fingers.
+	// And which way each hand points, wrist to fingers; and how each is held
+	// (see handRig.ts).
 	hd: [V3, V3];
+	fingers: [FingersOn, FingersOn];
 	// Undoing his upper body's turn (see turnUpper), by how far up his
 	// torso: TURN_STEPS + 1 matrices about his hips, if he is turned.
 	untwist?: Float64Array;
@@ -2154,6 +2180,11 @@ export const build = (
 	// and thumb grow from.
 	const pn: [V3, V3] = [v3(0, 1, 0), v3(0, -1, 0)];
 	const hd: [V3, V3] = [v3(0, 0, -1), v3(0, 0, -1)];
+	// (And how each is held, for his own hands - see handRig.ts.)
+	const fingers: [FingersOn, FingersOn] = [
+		{ grip: "relaxed" },
+		{ grip: "relaxed" },
+	];
 	const knuckleAt: V3[] = [];
 	const thumbAt: V3[] = [];
 	// A MICROPHONE in his right hand (see look.outfit.mic): his fist round
@@ -2312,6 +2343,25 @@ export const build = (
 		const g = G_HAND + side;
 		pn[side] = palmN;
 		hd[side] = h;
+		// (His own fingers round what he holds: a camera, its grip in his
+		// right hand, its lens up in his left palm - or his left laid over
+		// it, rested on his knee; a microphone. As his pose has it, whatever
+		// is drawn of it here - see gpu/gear.ts.)
+		const camera = q.camera > 0.5 ? 1 : q.cameraLap > 0.5 ? 2 : 0;
+		fingers[side] = cup
+			? { grip, ball: cup, ballR: HELD_BALL_R }
+			: {
+					grip:
+						camera > 0
+							? which === "R"
+								? "shutter"
+								: camera === 1
+									? "cradle"
+									: "drape"
+							: mic
+								? "mic"
+								: grip,
+				};
 		// (See handMasses: on the ball, each finger laid round it.)
 		const ball = cup;
 		const made = handMasses({
@@ -2644,6 +2694,7 @@ export const build = (
 		headDepth: headC.depth - body.headR * 0.4,
 		pn,
 		hd,
+		fingers,
 		...(turned ? { untwist: untwistTable(q, pel) } : {}),
 		head: {
 			x: headC.x,
@@ -2756,6 +2807,11 @@ export const CALF_HEM = 0.035;
 export const BRACE_TOP = 0.1;
 export const BRACE_EDGE = 0.035;
 export const ELBOW_PAD = { upper: 0.78, fore: 0.24 } as const;
+// (Where his upper arm's paint gives way to his forearm's: on the mesh, a
+// line round his elbow square to the way half between the two - for each
+// point of either so far along it, of his upper arm, or so near the start of
+// his forearm - not where the mesh's pieces of him meet, which zigzags.)
+export const ELBOW_NEAR = [0.7, 0.3] as const;
 export const TAPE = { from: 0.14, to: 0.86 } as const;
 export const TAPE_RGB: RGB = [242, 240, 233];
 // (Of a bone of a finger, how long it is of the finger: past this, one of
@@ -2794,8 +2850,10 @@ export type Palette = {
 	laces: RGB;
 	// The stripes round the top of his socks, from the top down.
 	sockStripes?: RGB[];
-	// A real shoe's picture over his shoes (see shoeArt.ts): on the mesh's
-	// shoes only, in his uniform.
+	// His shoes' cut (see meshBody.ts ShoeShape) - and a real shoe's
+	// picture over them (see shoeArt.ts): on the mesh's shoes only, in his
+	// uniform.
+	shoeShape: ShoeShape;
 	shoeArt?: ShoeArt;
 	legs: [RGB, RGB];
 	upper: [RGB, RGB];
@@ -2808,6 +2866,9 @@ export type Palette = {
 	elbow: [RGB | undefined, RGB | undefined];
 	ankle: [RGB | undefined, RGB | undefined];
 	tape: [number, number];
+	// A T-shirt under his jersey (in his uniform only: on the mesh's own -
+	// see meshBody.ts GARB).
+	tee?: RGB;
 	// Where his tights stop (see TIGHTS_STOP), where his wristband starts (see
 	// WRIST_FROM).
 	tightsStop: [number, number];
@@ -2866,8 +2927,9 @@ export const paletteOf = (look: Look): Palette => {
 		...(gear?.sockStripes?.length && !outfit && !look.street
 			? { sockStripes: gear.sockStripes.map(rgb) }
 			: {}),
+		shoeShape: shoeShapeOf(gear?.cut),
 		...(gear?.shoeArt && look.real === true && !look.street && !outfit
-			? { shoeArt: gear.shoeArt }
+			? { shoeArt: shoeArtFor(gear.shoeArt, shoeShapeOf(gear.cut)) }
 			: {}),
 		legs: both((w) =>
 			gear?.tights?.legs.includes(w) ? rgb(gear.tights.color) : skin,
@@ -2919,6 +2981,7 @@ export const paletteOf = (look: Look): Palette => {
 		wristFrom: both(() => WRIST_FROM[gear?.wrist?.width ?? "wide"]),
 		kneeStyle: both(() => kneeStyleOf(gear?.knee?.style)),
 		tapeColor: gear?.tape?.color ? rgb(gear.tape.color) : TAPE_RGB,
+		...(gear?.tee && !outfit && !look.street ? { tee: rgb(gear.tee) } : {}),
 		tape: both((w) =>
 			gear?.tape?.hands.includes(w) && !outfit && !look.street
 				? gear.tape.fingers
@@ -2943,7 +3006,8 @@ const heldSurfaces = new Map<number, BallSurface>();
 export const heldSurface = (radius: number): BallSurface => {
 	const key = Math.round(radius * 2) / 2;
 	let s = heldSurfaces.get(key);
-	if (!s) {
+	// (Made again for another print - see gameBall.ts printLevels.)
+	if (!s || s.levels !== printLevels()) {
 		s = surfaceFor(key);
 		heldSurfaces.set(key, s);
 	}
@@ -3715,6 +3779,14 @@ export const sculpt = (
 
 	// The jersey, shirt or jacket at a point on his torso (U, S, F): sets
 	// the ink.
+	// (How much darker his T-shirt is so far in from an edge of it, feet: its
+	// rib or hem - see meshBody.ts TEE_HEM.)
+	const teeHem = (d: number) =>
+		d < TEE_HEM.width * body.H
+			? -TEE_HEM.tone
+			: d < (TEE_HEM.width + TEE_HEM.line) * body.H
+				? -TEE_HEM.tone * 2.4
+				: 0;
 	const torsoAt = (U: number, S: number, F: number) => {
 		ink.cloth = true;
 		const outfit = look.outfit;
@@ -3739,25 +3811,27 @@ export const sculpt = (
 			c = wraps ? artOver(wraps.shorts, U, S, F, false, pal.band) : pal.band;
 		} else {
 			const aS = Math.abs(S);
-			// The neck: a V in front, a scoop behind.
+			// The neck: a V in front, a scoop behind - or a shirt's, round.
 			const wN = Math.min(1, aS / cut.neckIn);
 			const front = F >= 0;
-			const neckDrop = outfit
-				? (front ? cut.backAt * 1.2 : cut.backAt * 0.6) * (1 - wN * wN)
-				: front
-					? cut.vAt * (1 - wN)
-					: cut.backAt * (1 - wN * wN);
-			const slope =
-				front && !outfit
-					? cut.vAt / cut.neckIn
-					: (2 * cut.backAt * wN) / cut.neckIn;
-			const below = (cut.top - neckDrop - U) / len2(1, slope);
-			const dNeck =
-				aS >= cut.neckIn
+			const neckOf = (crew: boolean) => {
+				const neckDrop = crew
+					? (front ? cut.backAt * 1.2 : cut.backAt * 0.6) * (1 - wN * wN)
+					: front
+						? cut.vAt * (1 - wN)
+						: cut.backAt * (1 - wN * wN);
+				const slope =
+					front && !crew
+						? cut.vAt / cut.neckIn
+						: (2 * cut.backAt * wN) / cut.neckIn;
+				const below = (cut.top - neckDrop - U) / len2(1, slope);
+				return aS >= cut.neckIn
 					? Math.max(aS - cut.neckIn, below)
 					: below > 0
 						? below
 						: Math.max(below, aS - cut.neckIn);
+			};
+			const dNeck = neckOf(!!outfit);
 			let dArm = Infinity;
 			if (!outfit) {
 				// The armholes.
@@ -3795,7 +3869,13 @@ export const sculpt = (
 							tuck *
 							Math.sin(round * CLOTH.gather[0] + U * CLOTH.gather[1]));
 			}
-			if (edge < 0) {
+			// (Out of it, his T-shirt under it if he wears one, up to its round
+			// neck - its rib a shade darker: see meshGl.ts GARB.tee.)
+			const dTee = edge < 0 && pal.tee ? neckOf(true) : -1;
+			if (dTee >= 0) {
+				c = pal.tee!;
+				ink.tone = teeHem(dTee);
+			} else if (edge < 0) {
 				c = pal.skin;
 				ink.cloth = false;
 			} else if (edge < trimW && !outfit && !trimFromArt) {
@@ -3911,15 +3991,24 @@ export const sculpt = (
 	};
 
 	// Which part of his shoe a point of the mesh's shoe is on, and on its
-	// sole how far above the outsole's top edge (see sculptGl.ts shoePart):
-	// -1, a shoe of masses.
+	// sole how far above the outsole's top edge (on a panel which one, on an
+	// eyelet 1 at its hole) and how far up the sole (see sculptGl.ts
+	// shoePart): -1, a shoe of masses.
 	let shoePart = -1;
 	let shoeTread = 0;
+	let shoeUp = 0;
+	// (Of the way to that, by so much.)
+	const mixTo = (c: RGB, to: number, k: number): RGB => [
+		c[0] + (to - c[0]) * k,
+		c[1] + (to - c[1]) * k,
+		c[2] + (to - c[2]) * k,
+	];
 	// The mesh's shoe, part by part (as sculptGl.ts paints it): its upper
-	// (the stripe down its side), the midsole and the outsole under it, the
-	// lining dark inside its collar, its laces and its pull tab - a real
-	// shoe's picture over all but the lining. `fc` the shoe at rest, t along
-	// it; the point (at rest).
+	// (the stripe down its side, none on canvas), the panels over it, the
+	// midsole and the outsole under it (a canvas shoe's stripe round its
+	// rubber), the lining dark inside its collar, its eyelets, laces and pull
+	// tab - a real shoe's picture over all but the lining and the eyelets.
+	// `fc` the shoe at rest, t along it; the point (at rest).
 	const shoeOfMesh = (
 		fc: Mass,
 		t: number,
@@ -3927,42 +4016,59 @@ export const sculpt = (
 		Ps: number,
 		Pu: number,
 	) => {
+		const canvas = pal.shoeShape === "canvas";
 		let c = pal.shoe;
-		let v = Pu / (body.H * SHOE_TOP);
+		let v = Pu / (body.H * shoeTopOf(pal.shoeShape));
 		if (shoePart === SHOE_PART.sole) {
 			c = shoeTread < 0 ? pal.tread : pal.sole;
+			if (
+				canvas &&
+				shoeTread >= 0 &&
+				shoeUp > CANVAS_STRIPE[0] &&
+				shoeUp < CANVAS_STRIPE[1]
+			) {
+				c = pal.accent;
+			}
+		} else if (shoePart === SHOE_PART.panel) {
+			const stay = shoeTread > SHOE_PANEL.stay - 0.5;
+			c =
+				canvas && !stay
+					? pal.sole
+					: scaled(c, stay ? SHOE_TONE.stay : SHOE_TONE.panel);
+		} else if (shoePart === SHOE_PART.eyelet) {
+			c =
+				shoeTread > 0.5
+					? [EYELET.hole, EYELET.hole, EYELET.hole]
+					: canvas
+						? [EYELET.metal, EYELET.metal, EYELET.metal]
+						: mixTo(c, EYELET.dark, EYELET.ring);
 		} else if (shoePart === SHOE_PART.lining) {
-			c = [
-				pal.shoe[0] + (24 - pal.shoe[0]) * 0.45,
-				pal.shoe[1] + (24 - pal.shoe[1]) * 0.45,
-				pal.shoe[2] + (24 - pal.shoe[2]) * 0.45,
-			];
+			c = mixTo(pal.shoe, 24, 0.45);
 		} else if (shoePart === SHOE_PART.lace) {
 			c = pal.laces;
 			// (A real shoe's laces as its picture has them, just under its top.)
 			v -= 0.07;
 		} else if (shoePart === SHOE_PART.tab) {
 			c = pal.accent;
-		} else if (shoePart === SHOE_PART.upper) {
-			const lf = fc.B.f - fc.A.f;
-			const ls = fc.B.s - fc.A.s;
-			const lu = fc.B.u - fc.A.u;
-			const ll = len3(lf, ls, lu);
-			const of = Pf - fc.A.f - lf * t;
-			const os = Ps - fc.A.s - ls * t;
-			const ou = Pu - fc.A.u - lu * t;
-			const ol = len3(of, os, ou);
-			if (ll > 0 && ol > 0) {
-				const up = ou / ol;
-				const out = Math.abs(of * ls - os * lf) / (ll * ol);
-				const mid = 0.42 - (0.5 * (t - 0.15)) / 0.7;
-				const wide = 0.28 * (1 - Math.abs(t - 0.5) * 1.6);
-				if (out > 0.5 && t > 0.15 && t < 0.85 && Math.abs(up - mid) < wide) {
-					c = pal.accent;
-				}
-			}
+		} else if (
+			shoePart === SHOE_PART.upper &&
+			!canvas &&
+			t > SHOE_STRIPE.from &&
+			t < SHOE_STRIPE.to &&
+			Math.abs(
+				Pu / body.H -
+					SHOE_STRIPE.top -
+					((SHOE_STRIPE.low - SHOE_STRIPE.top) * (t - SHOE_STRIPE.from)) /
+						(SHOE_STRIPE.to - SHOE_STRIPE.from),
+			) < SHOE_STRIPE.half
+		) {
+			c = pal.accent;
 		}
-		if (pal.shoeArt && shoePart !== SHOE_PART.lining) {
+		if (
+			pal.shoeArt &&
+			shoePart !== SHOE_PART.lining &&
+			shoePart !== SHOE_PART.eyelet
+		) {
 			const a = shoeArtAt(pal.shoeArt, Math.min(1, Math.max(0, t)), v, shoePx);
 			if (a[3] > 0) {
 				c = [
@@ -4103,7 +4209,17 @@ export const sculpt = (
 				if (look.outfit?.sleeves === "short" && fc.kind === UPPER && t > 0.55) {
 					c = pal.skin;
 				}
+				// His T-shirt's sleeve, over all that: down to its hem.
+				const teeTo = TEE_SLEEVE - t;
+				if (pal.tee && fc.kind === UPPER && teeTo > 0) {
+					c = pal.tee;
+				}
 				ink.cloth = c !== pal.skin;
+				if (c === pal.tee) {
+					ink.tone = teeHem(
+						teeTo * len3(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u),
+					);
+				}
 				if (!ink.cloth) {
 					// (His elbow, a shade darker.)
 					const into = fc.kind === UPPER ? 1 - t : t;
@@ -4231,7 +4347,7 @@ export const sculpt = (
 					const a = shoeArtAt(
 						pal.shoeArt,
 						Math.min(1, Math.max(0, t)),
-						Pu / (body.H * SHOE_TOP),
+						Pu / (body.H * shoeTopOf(pal.shoeShape)),
 						shoePx,
 					);
 					if (a[3] > 0) {
@@ -4378,6 +4494,8 @@ export const sculpt = (
 		const shortsL = mk[MESH_KINDS.indexOf("shortsL")];
 		const thighR = mk[MESH_KINDS.indexOf("thighR")];
 		const thighL = mk[MESH_KINDS.indexOf("thighL")];
+		const foreR = mk[FORE_R_KIND];
+		const foreL = mk[FORE_L_KIND];
 		const massAt = (
 			k: number,
 			Pf: number,
@@ -4419,6 +4537,31 @@ export const sculpt = (
 				const l2 = lf * lf + ls * ls + lu * lu || 1;
 				return ((Pf - m.A.f) * lf + (Ps - m.A.s) * ls + (Pu - m.A.u) * lu) / l2;
 			};
+			// (His upper arm and forearm painted to a line round his elbow: see
+			// ELBOW_NEAR.)
+			if (
+				MESH_PAINTED &&
+				(fc.kind === UPPER || fc.kind === FORE) &&
+				foreR &&
+				foreL &&
+				(fc.kind === UPPER ? raw(fc) > ELBOW_NEAR[0] : raw(fc) < ELBOW_NEAR[1])
+			) {
+				const up = fc.side ? upperL : upperR;
+				const fo = fc.side ? foreL : foreR;
+				const uf = up.B.f - up.A.f;
+				const us = up.B.s - up.A.s;
+				const uu = up.B.u - up.A.u;
+				const ul = Math.hypot(uf, us, uu) || 1;
+				const ff = fo.B.f - fo.A.f;
+				const fs = fo.B.s - fo.A.s;
+				const fu = fo.B.u - fo.A.u;
+				const fl = Math.hypot(ff, fs, fu) || 1;
+				const d =
+					(Pf - fo.A.f) * (uf / ul + ff / fl) +
+					(Ps - fo.A.s) * (us / ul + fs / fl) +
+					(Pu - fo.A.u) * (uu / ul + fu / fl);
+				fc = d > 0 ? fo : up;
+			}
 			// (His shorts, painted down his thighs to their hem - his trousers
 			// all one cloth to his shoes - and none of them past it.)
 			if (
@@ -4585,6 +4728,97 @@ export const sculpt = (
 				(lf * lf + ls * ls + lu * lu || 1);
 			return { m, p };
 		};
+		// HIS OWN HAND (see meshBody.ts withHands), as meshGl.ts handPaint
+		// paints it: each point where it is on the hand at rest (faceAt: along
+		// it from his wrist, out of his palm, to his thumb's side) - his palm
+		// and the inside of his fingers lighter, his nails, tape round his
+		// fingers.
+		const ramp = (a: number, z: number, x: number) => {
+			const t = Math.min(1, Math.max(0, (x - a) / (z - a)));
+			return t * t * (3 - 2 * t);
+		};
+		const handInk = (side: number) => {
+			const rx = faceAt[1]! * 0.001;
+			const ry = faceAt[2]! * 0.0025;
+			const rz = faceAt[3]! * 0.0025;
+			// (The bone of his thumb or a finger it is nearest, how far along
+			// that - 0 where it leaves his palm, 1 its next joint ... 3 its tip -
+			// and which way off it.)
+			let best = 1e9;
+			let u = 0;
+			let fc = 0;
+			let ox = 0;
+			let oy = 1;
+			let oz = 0;
+			for (let c = 0; c < 5; c++) {
+				const J = HAND_CHAINS[c]!.joints;
+				for (let k = 0; k < 3; k++) {
+					const a = J[k]!;
+					const z = J[k + 1]!;
+					const abx = z[0] - a[0];
+					const aby = z[1] - a[1];
+					const abz = z[2] - a[2];
+					const t = Math.min(
+						k === 2 ? 1.4 : 1,
+						Math.max(
+							k === 0 ? -0.6 : 0,
+							((rx - a[0]) * abx + (ry - a[1]) * aby + (rz - a[2]) * abz) /
+								(abx * abx + aby * aby + abz * abz),
+						),
+					);
+					const dx = rx - (a[0] + abx * t);
+					const dy = ry - (a[1] + aby * t);
+					const dz = rz - (a[2] + abz * t);
+					const l = dx * dx + dy * dy + dz * dz;
+					if (l < best) {
+						best = l;
+						u = k + t;
+						fc = c;
+						ox = dx;
+						oy = dy;
+						oz = dz;
+					}
+				}
+			}
+			const ol = Math.hypot(ox, oy + 1e-6, oz) || 1;
+			const P = HAND_CHAINS[fc]!.pad;
+			const pad = (ox * P[0] + (oy + 1e-6) * P[1] + oz * P[2]) / ol;
+			const inPalm = ramp(0, 0.006, ry) * ramp(-0.004, 0.014, rx);
+			const palmOf = ramp(0.1, 0.6, pad);
+			const w = fc === 0 ? ramp(0.6, 1, u) : ramp(0.15, 0.45, u);
+			const e = (inPalm + (palmOf - inPalm) * w) * 0.42;
+			const c = pal.skin;
+			ink.r = c[0] + (pal.palm[0] - c[0]) * e;
+			ink.g = c[1] + (pal.palm[1] - c[1]) * e;
+			ink.b = c[2] + (pal.palm[2] - c[2]) * e;
+			ink.tone = 0;
+			ink.cloth = false;
+			// His nail: on the back of his last bone, from a little before its
+			// middle out to its end.
+			const nail = ramp(2.38, 2.46, u) * ramp(-0.45, -0.6, pad);
+			if (nail > 0) {
+				ink.r += (c[0] + (pal.palm[0] - c[0]) * 0.62 + 6 - ink.r) * nail;
+				ink.g += (c[1] + (pal.palm[1] - c[1]) * 0.62 - ink.g) * nail;
+				ink.b += (c[2] + (pal.palm[2] - c[2]) * 0.62 - ink.b) * nail;
+			}
+			// Tape round a finger: its two bones nearest his palm, the joints
+			// left bare (his thumb's two past his palm).
+			const finger = fc === 0 ? THUMB : fc - 1;
+			const bone = fc === 0 ? u - 1 : u;
+			const inBone = bone - Math.floor(bone);
+			if (
+				tapedFinger(pal.tape[side]!, finger) &&
+				bone >= 0 &&
+				bone < 2 &&
+				inBone > TAPE.from &&
+				inBone < TAPE.to
+			) {
+				ink.r = pal.tapeColor[0];
+				ink.g = pal.tapeColor[1];
+				ink.b = pal.tapeColor[2];
+				ink.cloth = true;
+			}
+		};
 		const mb = drawMesh(
 			posed,
 			body.H,
@@ -4603,6 +4837,7 @@ export const sculpt = (
 						ink.gloss = 0;
 						shoePart = Math.round(faceAt[0]!);
 						shoeTread = faceAt[2]!;
+						shoeUp = faceAt[3]!;
 						paint(
 							m,
 							Math.min(1, Math.max(0, along)),
@@ -4617,7 +4852,17 @@ export const sculpt = (
 						shoePart = -1;
 						return m.group;
 					}
-					let fc = massAt(k, Pf, Ps, Pu, arm);
+					// (The sleeve of his hand over his wrist painted as his forearm
+					// is: its band, his sleeve.)
+					const hand = k === HAND_R_KIND || k === HAND_L_KIND;
+					const sleeve = hand && faceAt[1]! < -1;
+					let fc = massAt(
+						sleeve ? (k === HAND_R_KIND ? FORE_R_KIND : FORE_L_KIND) : k,
+						Pf,
+						Ps,
+						Pu,
+						arm,
+					);
 					// (His kit on his torso painted where it is on his torso: an
 					// arm raised doesn't drag his jersey up with it.)
 					if (fc === torsoMass) {
@@ -4629,6 +4874,9 @@ export const sculpt = (
 					ink.cloth = false;
 					ink.gloss = 0;
 					paint(fc, Math.min(1, Math.max(0, along)), 0, 0, 1, 1, Pf, Ps, Pu);
+					if (hand && !sleeve) {
+						handInk(k === HAND_L_KIND ? 1 : 0);
+					}
 					if (tex && (k === headKind || k === neckKind)) {
 						faceOn(tex, faceAt);
 					}

@@ -152,17 +152,20 @@ export type HeadDeep = {
 export const HEAD_MID = { x: 200, y: 300 };
 // How deep his head is in front of its middle, and how far in from its
 // edge it is as deep as it gets (faces.js units: his head is 400 of them,
-// crown to chin); the back of it as deep as his head and hair are wide,
-// between so much.
+// crown to chin); the back of it so much deeper than half as wide as his
+// head and hair are, between so much - a head a quarter longer, brow to
+// back, than it is wide, as a man's is (not as deep as it is wide: thin
+// side on and from behind).
 const D_FRONT = 118;
 const RISE = 92;
-const D_BACK = [128, 190] as const;
-// (The back of his head round all the way over, not flat behind: as
-// deep as it gets so far in from his edge - no nearer than his middle.)
-const BACK_RISE = 170;
+const D_BACK = { more: 82, least: 175, most: 250 };
+// (The back of his head round all the way over, not flat behind or to a
+// point: as deep as it gets at his middle - the furthest in from his edge
+// - and no nearer his edge than so much.)
+const BACK_RISE = 110;
 // (And fullest behind, so high up - round from there over his crown and
 // down to his nape, as an egg is: so much of its depth so, so tall.)
-const OCCIPUT = { y: 285, ry: 260, round: 0.4 };
+const OCCIPUT = { y: 285, ry: 240, round: 0.65 };
 // (His hair as far forward as his face over his forehead, well back of it
 // by his cheeks: so much of D_FRONT, from so far down the drawing to so
 // far.)
@@ -864,6 +867,53 @@ const plainOut = (
 	for (const k of todo) {
 		const o = at(k % w, Math.floor(k / w));
 		data[o + 3] = PIC_SKIN;
+	}
+};
+// The sides of his head on the picture (as plainOut) softened up and down
+// them, over so far each way (faces.js units): each row of them is drawn
+// out back along his head (see mesh), so a hairline or a beard's edge that
+// steps from row to row as drawn would be stripes down it - but not a band
+// round his head, its stripes as they are.
+const SIDE_SOFT = 10;
+const sideSoftened = (
+	data: Uint8ClampedArray,
+	w: number,
+	h: number,
+	pw: number,
+	x0: number,
+	px: number,
+) => {
+	const R = Math.max(1, Math.round(SIDE_SOFT / px));
+	const col = new Float32Array(h * 3);
+	const own = new Uint8Array(h);
+	for (let x = 0; x < w; x++) {
+		for (let y = 0; y < h; y++) {
+			const o = ((h + y) * pw + x0 + x) * 4;
+			col.set([data[o]!, data[o + 1]!, data[o + 2]!], y * 3);
+			own[y] = data[o + 3] === PIC_CLOTH ? 0 : 1;
+		}
+		for (let y = 0; y < h; y++) {
+			if (!own[y]) {
+				continue;
+			}
+			let r = 0;
+			let g = 0;
+			let b = 0;
+			let n = 0;
+			for (let d = -R; d <= R; d++) {
+				const yy = Math.min(h - 1, Math.max(0, y + d));
+				if (own[yy]) {
+					r += col[yy * 3]!;
+					g += col[yy * 3 + 1]!;
+					b += col[yy * 3 + 2]!;
+					n++;
+				}
+			}
+			const o = ((h + y) * pw + x0 + x) * 4;
+			data[o] = r / n;
+			data[o + 1] = g / n;
+			data[o + 2] = b / n;
+		}
 	}
 };
 // A curve (y = a + b x + c x x) as near as can be through these points.
@@ -1920,7 +1970,8 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	for (let k = 0; k < n; k++) {
 		inR = Math.max(inR, dMain[k]!);
 	}
-	const back = Math.min(D_BACK[1], Math.max(D_BACK[0], 1.05 * inR));
+	const back = Math.min(D_BACK.most, Math.max(D_BACK.least, inR + D_BACK.more));
+	const backRise = Math.max(BACK_RISE, inR);
 	const nose = tone.nose ?? NOSE_AVERAGE;
 	// (His hair over his forehead, a little off it.)
 	const bangs = softened(hairOn, w, h, 3 * scale);
@@ -1964,7 +2015,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				const skullBack = Math.sqrt(Math.max(0, 1 - bx * bx - by2 * by2));
 				zb[i] =
 					-back *
-					prof(dMain[i]! / BACK_RISE) *
+					prof(dMain[i]! / backRise) *
 					(1 - OCCIPUT.round + OCCIPUT.round * skullBack) *
 					tuck;
 			} else if (behind[i]) {
@@ -2382,6 +2433,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	// his chin, the arms of his glasses - the same carried out: his edge
 	// is colored from just there.)
 	plainOut(data, plainKnown, w, h, pw, backAt);
+	sideSoftened(data, w, h, pw, backAt, px);
 	// (Between the drawing and the rest, more of the drawing: nothing dark
 	// beside either when the picture is drawn small.)
 	for (let y = 0; y < ph; y++) {

@@ -1,16 +1,17 @@
-import { BODY_META } from "../bodyMesh.meta.ts";
 import type { Camera } from "../camera.ts";
 import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import { bowOf, headOf, type Look } from "../figure.ts";
-import { ballLeather, type PrintLevel } from "../gameBall.ts";
+import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
 import { ART_W, type KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
 	CLOTH_ON,
 	facesIn,
 	GARB,
+	inStaffWear,
 	type Mesh,
+	MESH_BONES,
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
@@ -19,8 +20,10 @@ import {
 	meshRaised,
 	meshTrunkOf,
 	meshTurns,
+	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
+	TEE_WEAR,
 	wearOf,
 } from "../meshBody.ts";
 import {
@@ -74,17 +77,18 @@ import { coarserBodies } from "./lod.ts";
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
 // the pieces that hold it and where in each - and each frame only each
-// man's 23 pieces as posed (a row of numbers each: see BONE). The card does
-// for every point of him what meshBody.ts skinned does - where it is, where
-// his trunk alone carries it, his ribs kept under a raised arm - and for
-// every pixel of him what the sprite's card does (see meshGl.ts MESH_PAINT):
+// man's pieces as posed, his body's and his fingers' (a row of numbers
+// each: see BONE). The card does for every point of him what meshBody.ts
+// skinned does - where it is, where his trunk alone carries it, his ribs
+// kept under a raised arm - and for every pixel of him what the sprite's
+// card does (see meshGl.ts MESH_PAINT):
 // what he wears there, painted as sculpt.ts paints it (his jersey's cut and
 // trim, his team's picture, his number and name, his shorts, socks, shoes,
 // sleeves and bands), and lit the same.
 
-const B = BODY_META.bones.length;
+const B = MESH_BONES.length;
 // (His head's piece: his neck, as posed - see meshBody.ts poseBones.)
-const HEAD_BONE = BODY_META.bones.indexOf("head");
+const HEAD_BONE = MESH_BONES.indexOf("head");
 // His reflection in the floor, lit as a render has him: all of it from the
 // floor to this far up him (of his height), none from this far - about as
 // much of him in all as the steps of sprite.ts SHINE_BANDS show.
@@ -310,10 +314,12 @@ void main() {
 	// only himself - not his reflection.)
 	vec4 lit = own(4);
 	vec4 more = own(3);
-	// (In his uniform, its own; in anything else, out of it - an official's
-	// or a coach's clothes made as cloth their own either way: see
-	// meshBody.ts loadMesh.)
-	float crease = abs(lit.w - 1.0) < 0.5 ? aShade.y : aShade.x;
+	// (In his uniform, its own - a T-shirt under it or not; in anything
+	// else, out of it - an official's or a coach's clothes made as cloth
+	// their own either way: see meshBody.ts loadMesh.)
+	float crease = abs(lit.w - 1.0) < 0.5 || abs(lit.w - ${TEE_WEAR}.0) < 0.5
+		? aShade.y
+		: aShade.x;
 	// (In trousers, none of his shorts' creases or his bare legs': they hang
 	// smooth over them.)
 	if (more.z > 0.5 && (${LEG_KINDS.map((k) => `vKind == ${k}`).join(" || ")})) {
@@ -439,22 +445,30 @@ ${
 			? uP[C_SHORTS].rgb
 			: g == ${GARB.thigh}
 				? uP[C_SKIN].rgb
-				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
+				: g == ${GARB.tee}
+					? rgbOf(uP[MORE].w - 1.0)
+					: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
 		oCol = vec4(clamp(c * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
 		return;
 	}
 	meshPaint(vKind, vP, vT, vArm, vFace);
 	vec3 col;
 	if (uReal == 1) {
-		// (What it is: his shoe's upper leather, its sole foam.)
+		// (What it is: his shoe's upper leather - canvas, cloth, with a
+		// rubber toe cap and heel patch - its sole foam.)
 		int mat = cloth ? ${REAL_CLOTH} : ${REAL_SKIN};
 		if (!${MESH_LAYERED} && SHELL[vKind] == 3) {
 			int sp = int(vFace.x + 0.5);
+			bool canvas = uP[SHOE_ART].w < 0.0;
 			mat = sp == ${SHOE_PART.sole}
 				? ${REAL_FOAM}
 				: sp == ${SHOE_PART.lining} || sp == ${SHOE_PART.lace}
 					? ${REAL_CLOTH}
-					: ${REAL_LEATHER};
+					: canvas && (sp == ${SHOE_PART.panel} && vFace.z < ${SHOE_PANEL.stay - 0.5})
+						? ${REAL_LEATHER}
+						: canvas && sp != ${SHOE_PART.eyelet}
+							? ${REAL_CLOTH}
+							: ${REAL_LEATHER};
 		}
 		col = realLit(ink * (1.0 + tone), vN, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
 	} else {
@@ -799,10 +813,48 @@ const lodOf = (g: MenGl, wear: number, lod: number) => {
 };
 // What else it costs for a point to go onto another (see lod.ts): unlike
 // bones moving them (so he bends where he did), unlike in how much they go
-// with his arm (where his jersey is cut) or his chest as it goes up.
+// with his arm (where his jersey is cut) or his chest as it goes up. (His
+// fingers' bones his hand's, here: a man that small, his fingers as one.)
 const UNLIKE = 2e-4;
+const LIKE_BONE = MESH_BONES.map((name, b) =>
+	/^(thumb|index|middle|ring|little)\d[LR]$/.test(name)
+		? MESH_BONES.indexOf(`hand${name.slice(-1)}`)
+		: b,
+);
+// (And his hands - each point as much as his hand and fingers hold it -
+// made so much smaller round his wrist, as they are let go: in coarser
+// bodies their faces go before his body's. Their points stay where they
+// are.)
+const HANDS_SMALLER = 0.3;
+const HAND_BONES = [MESH_BONES.indexOf("handR"), MESH_BONES.indexOf("handL")];
+const smallerHands = (m: Mesh, rest: Float32Array) => {
+	const pos = rest.slice();
+	for (let i = 0; i < m.n; i++) {
+		for (const hb of HAND_BONES) {
+			let w = 0;
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				w += LIKE_BONE[m.bone[j]!] === hb ? m.weight[j]! : 0;
+			}
+			if (w <= 0) {
+				continue;
+			}
+			const k = 1 - (1 - HANDS_SMALLER) * w;
+			for (let c = 0; c < 3; c++) {
+				const at = MESH_REST[hb * 12 + c]!;
+				pos[i * 3 + c] = at + (rest[i * 3 + c]! - at) * k;
+			}
+		}
+	}
+	return pos;
+};
 // (Made once for the mesh, in and out of his uniform.)
 const coarser = new WeakMap<Mesh, ReturnType<typeof coarserBodies>[]>();
+const SHOE_KIND = MESH_KINDS.map((k) => k.startsWith("shoe"));
+const LOD_LEFT_OFF = new Set<number>([
+	SHOE_PART.lace,
+	SHOE_PART.eyelet,
+	SHOE_PART.tab,
+]);
 const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 	const had = coarser.get(m)?.[wear];
 	if (had) {
@@ -812,7 +864,7 @@ const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 	const w = new Float32Array(m.n * B);
 	for (let i = 0; i < m.n; i++) {
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-			w[i * B + m.bone[j]!]! += m.weight[j]!;
+			w[i * B + LIKE_BONE[m.bone[j]!]!]! += m.weight[j]!;
 		}
 	}
 	const unlike = (i: number, j: number) => {
@@ -827,11 +879,23 @@ const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 				: m.pit[i]! + m.pit[j]!;
 		return UNLIKE * (d * d + arm * arm + pit * pit);
 	};
-	const T = faces.tris.length / 3;
+	// (His shoes' laces, eyelets and pull tab left off: a few pixels on a man
+	// this small, and their edges would hold on to faces his body needs.)
+	const tris: number[] = [];
+	const kind: number[] = [];
+	for (let t = 0; t < faces.tris.length / 3; t++) {
+		const a = faces.tris[t * 3]!;
+		if (SHOE_KIND[faces.kind[t]!] && LOD_LEFT_OFF.has(m.face[a * 4]! / 8)) {
+			continue;
+		}
+		tris.push(a, faces.tris[t * 3 + 1]!, faces.tris[t * 3 + 2]!);
+		kind.push(faces.kind[t]!);
+	}
+	const T = tris.length / 3;
 	const made = coarserBodies(
-		rest,
-		faces.tris,
-		faces.kind,
+		smallerHands(m, rest),
+		tris,
+		kind,
 		unlike,
 		COARSER.map((f) => Math.min(T, f)),
 	);
@@ -986,13 +1050,20 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	};
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
-	for (const [w, faces] of [m, m.uniform, ...(m.staff ?? [])].entries()) {
-		if (w === 1 && !CLOTH_ON) {
-			// (Nobody in it: see meshBody.ts inUniform.)
-			wears.push(wears[0]!);
+	// (And his uniform with a T-shirt under it, after those - see
+	// meshBody.ts TEE_WEAR: none made for a body baked without it, nor
+	// those outfits for one baked without theirs.)
+	for (let w = 0; w <= TEE_WEAR; w++) {
+		if (
+			(w === 1 && !CLOTH_ON) ||
+			(inStaffWear(w) && !m.staff?.[w - 2]) ||
+			(w === TEE_WEAR && (!m.tee || !CLOTH_ON))
+		) {
+			// (Nobody in it: see meshBody.ts inUniform, wearOf.)
+			wears.push(wears[w === TEE_WEAR ? 1 : 0]!);
 			continue;
 		}
-		wears.push([listed(faces), ...coarserOf(m, rest, w).map(listed)]);
+		wears.push([listed(facesIn(m, w)), ...coarserOf(m, rest, w).map(listed)]);
 	}
 	const wide = at.size > 65535;
 	// (Where each list starts in the faces: bytes.)
@@ -1363,7 +1434,7 @@ export const readyMan = (
 	// What he wears (see meshBody.ts wearOf): in an official's or a
 	// coach's clothes made as cloth, all of him as it was made under them.
 	r.wear = wearOf(look);
-	const cloth = r.wear >= 2;
+	const cloth = inStaffWear(r.wear);
 	// (In trousers, his legs as they hang: see meshBody.ts hangTrousers.)
 	r.trousers = look.outfit?.trousers === true && !cloth;
 	// (His shoes as cut: see meshBody.ts ShoeShape.)
@@ -1578,7 +1649,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	put("uTex0", face.tex0);
 	put("uTex1", face.tex1);
 	put("uHair", face.hair);
-	put("uOpt", man.wear >= 2 ? staffOpt(look) : face.opt);
+	put("uOpt", inStaffWear(man.wear) ? staffOpt(look) : face.opt);
 	put("uSee", man.see, 3);
 	const masses = g.ownAt.uN;
 	if (masses) {
@@ -1692,23 +1763,17 @@ const shoeTex = (gl: WebGL2RenderingContext, g: MenGl, shoe: ShoeArt) => {
 const printTex = (gl: WebGL2RenderingContext, g: MenGl, print: PrintLevel) => {
 	let t = g.prints.get(print);
 	if (!t) {
-		const { n, all, ink } = print;
-		const both = new Uint8Array(n * n * 2);
-		for (let i = 0; i < n * n; i++) {
-			both[i * 2] = all[i]!;
-			both[i * 2 + 1] = ink[i]!;
-		}
 		t = tex(gl, g, UNITS.uPrint, gl.NEAREST);
 		gl.texImage2D(
 			gl.TEXTURE_2D,
 			0,
-			gl.RG8,
-			n,
-			n,
+			gl.RGBA8,
+			print.n,
+			print.n,
 			0,
-			gl.RG,
+			gl.RGBA,
 			gl.UNSIGNED_BYTE,
-			both,
+			print.rgba,
 		);
 		g.prints.set(print, t);
 	}
@@ -1953,6 +2018,8 @@ export const drawAllHands = (
 		leather[2],
 		ball.ready ? 1 : 0,
 	);
+	const channel = ballChannel();
+	gl.uniform3f(u("uBallChannel"), channel[0], channel[1], channel[2]);
 	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
 	g.active = TABLES_UNIT;
 	gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);

@@ -229,6 +229,13 @@ const POINT_WITH = 5;
 // the way he faces, eased off over the POINT_OFF_EASE before that.)
 const POINT_OFF_MOST = (110 * Math.PI) / 180;
 const POINT_OFF_EASE = (40 * Math.PI) / 180;
+// Going across the way he faces - further off it than the first of these
+// (radians), not as far as the second - under SLIDE_UNDER feet a second, he
+// slides: steps out and closes, his feet pointing the way he faces. (Drawn
+// as push steps, up on his feet out of his stance - see stepsOf in
+// evaluate.ts.)
+export const SLIDE_UNDER = 11;
+export const SLIDE_OFF = [Math.PI * 0.3, Math.PI * 0.72] as const;
 // Toes turned out (radians): a little going, more in his stance.
 const TOE_OUT = (8 * Math.PI) / 180;
 const TOE_OUT_STANCE = (14 * Math.PI) / 180;
@@ -369,7 +376,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const off = Math.abs(wrap(Math.atan2(v.y, v.x) - yawAt(t)));
 		if (
 			(stanceAt(t) && pace < STANCE_RUN) ||
-			(pace < 11 && off > Math.PI * 0.3 && off < Math.PI * 0.72)
+			(pace < SLIDE_UNDER && off > SLIDE_OFF[0] && off < SLIDE_OFF[1])
 		) {
 			return "slide";
 		}
@@ -627,7 +634,24 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	const planTo = (limit: number) => {
 		while (t < limit && guard++ < 1e6) {
-			const how = modeAt(t);
+			let how = modeAt(t);
+			// (Gone round across the way he faces by the time this step comes
+			// down, or back out of it - up on his feet, not down in his stance:
+			// stepped as he goes then - not a walking step out across in front
+			// of him, its toes round the way he goes, onto feet he is sliding
+			// on by then, his legs crossed.)
+			if (how === "walk" || how === "run" || how === "slide") {
+				const at = Math.min(to, t + beatOf(how, paceAt(t)).beat);
+				const then = modeAt(at);
+				if (
+					(then === "slide") !== (how === "slide") &&
+					(then === "walk" || then === "run" || then === "slide") &&
+					!stanceAt(t) &&
+					!stanceAt(at)
+				) {
+					how = then;
+				}
+			}
 			if (how === "stand") {
 				// Stood: a foot still up comes down under him; one down stays.
 				for (const f of [0, 1] as const) {

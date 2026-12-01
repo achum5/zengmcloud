@@ -3451,6 +3451,92 @@ const waving = (from: number, to: number): [number, Pose][] => {
 	return keys;
 };
 
+// ---- ON THE BENCH (see benchLife.ts) ------------------------------------------
+// HOW A MAN SITS ON THE BENCH WATCHING, as the broadcasts show the benches
+// (Alex's 1080p game videos, 2026-12-01): in the low chair, his knees as
+// high as his seat (as "sit" has him), each his own way and holding it -
+// bent forward, his forearms on his thighs and his hands together between
+// his knees (the most of them); forward with his arms folded on his knees;
+// sat back with his arms folded; a hand up at his chin; his hands on his
+// knees; slumped back, his hands in his lap.
+const ON_BENCH = pose({
+	hipN: 110,
+	kneeN: 110,
+	hipF: 106,
+	kneeF: 106,
+	shN: 30,
+	elN: 52,
+	shF: 26,
+	elF: 56,
+	lean: -6,
+	abN: 14,
+	abF: 14,
+	wide: 0.35,
+});
+const benched = (o: Partial<Pose>): Pose => ({ ...ON_BENCH, ...o });
+// Bent forward over his knees, his forearms on his thighs, his hands
+// clasped between his knees, looking up at the play (fitted: elbows on the
+// middle of his thighs, hands in by his knees).
+const BENCH_LEAN = benched({
+	lean: 34,
+	clasp: 1,
+	claspOut: 0.5,
+	claspUp: -1.1,
+	claspApart: 0.05,
+	nod: -24,
+});
+// Forward over his knees, his arms folded on them.
+const BENCH_FOLD = benched({ lean: 40, foldN: 1, foldF: 1, nod: -28 });
+// Sat back, his arms folded.
+const BENCH_BACK = benched({ lean: -6, foldN: 1, foldF: 1, nod: 2 });
+// A hand up at his chin, the other on his thigh.
+const BENCH_CHIN = benched({
+	lean: 14,
+	faceN: 1,
+	faceHi: 0,
+	shF: 22,
+	elF: 64,
+	abF: 10,
+	nod: -4,
+});
+// Sat up, his hands on his knees.
+const BENCH_KNEES = benched({ lean: 8, onKneeN: 1, onKneeF: 1, nod: -4 });
+// Slumped back in it, his hands in his lap.
+const BENCH_SLUMP = benched({
+	lean: -12,
+	shN: 12,
+	elN: 74,
+	abN: 22,
+	shF: 10,
+	elF: 78,
+	abF: 22,
+	wide: 0.45,
+	nod: 8,
+});
+// (Each way of sitting breathes: two frames a little apart, slowly.)
+const breathing = (q: Pose) => (i: number) =>
+	i ? { ...q, lean: q.lean + 2, nod: q.nod - 2 } : q;
+// A fist pumped, from his shoulder down to his hip and up: so many times,
+// from `from` to `to` of the way through.
+const pumps = (
+	base: Pose,
+	n: number,
+	from: number,
+	to: number,
+): [number, Pose][] => {
+	const keys: [number, Pose][] = [];
+	const step = (to - from) / (n * 2);
+	for (let i = 0; i < n * 2; i++) {
+		keys.push([
+			from + step * (i + 1),
+			i % 2 === 0
+				? { ...base, shN: 62, elN: 128, abN: 16, nod: base.nod - 6 }
+				: { ...base, shN: 22, elN: 98, abN: 12, lean: base.lean + 8 },
+		]);
+	}
+	return keys;
+};
+
 // Down on one knee (his right), the other up in front of him.
 const kneeling = (i: number): Partial<Pose> => ({
 	hipN: -4,
@@ -13406,6 +13492,259 @@ export const ANIMS = {
 				wide: 0.25,
 			}),
 	},
+	// ---- ON THE BENCH (see benchLife.ts and the ways of sitting above) ----
+	// Watching, each his own way.
+	benchLean: { kind: "loop", n: 2, fps: 0.3, pose: breathing(BENCH_LEAN) },
+	benchFold: { kind: "loop", n: 2, fps: 0.3, pose: breathing(BENCH_FOLD) },
+	benchBack: { kind: "loop", n: 2, fps: 0.3, pose: breathing(BENCH_BACK) },
+	benchChin: { kind: "loop", n: 2, fps: 0.3, pose: breathing(BENCH_CHIN) },
+	benchKnees: { kind: "loop", n: 2, fps: 0.3, pose: breathing(BENCH_KNEES) },
+	benchSlump: { kind: "loop", n: 2, fps: 0.3, pose: breathing(BENCH_SLUMP) },
+	// Turned to the man next to him, talking - a hand making the point; and
+	// the man listening, nodding.
+	benchTalk: {
+		kind: "loop",
+		n: 4,
+		fps: 1.4,
+		pose: (i) =>
+			benched({
+				lean: 18,
+				nod: -8,
+				shN: [30, 50, 38, 56][i]!,
+				elN: [70, 96, 80, 104][i]!,
+				abN: 8,
+				wrN: 10,
+				shF: 24,
+				elF: 60,
+				grin: i % 2 ? 0.3 : 0,
+			}),
+	},
+	benchNod: {
+		kind: "loop",
+		n: 2,
+		fps: 1.2,
+		pose: (i) => ({ ...BENCH_LEAN, nod: i ? -12 : -2 }),
+	},
+	// His team's basket: clapping in his chair; a fist pumped, shouting.
+	benchClap: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, benched({ lean: 8 })],
+			...claps(benched({ lean: 10, grin: 1 }), 3, 0.08, 0.8, 0.75, -0.45),
+			[1, benched({ lean: 8, grin: 1 })],
+		],
+	},
+	benchFist: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, benched({ lean: 8 })],
+			...pumps(benched({ lean: 10, yell: 1 }), 2, 0.05, 0.75),
+			[1, benched({ lean: 8, grin: 1 })],
+		],
+	},
+	// Thrown back in his chair by one of theirs (a dunk, a three), his arms
+	// up, shouting - then grinning.
+	benchJolt: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, ON_BENCH],
+			[
+				0.22,
+				benched({
+					lean: -10,
+					nod: -12,
+					shN: 140,
+					elN: 40,
+					abN: 30,
+					shF: 140,
+					elF: 40,
+					abF: 30,
+					yell: 1,
+				}),
+			],
+			[0.6, benched({ lean: 4, grin: 1, shN: 40, elN: 60, shF: 40, elF: 60 })],
+			[1, benched({ grin: 1 })],
+		],
+	},
+	// The other team's: his hands up on his head, sat back; or his head
+	// dropped, his hands on his knees.
+	benchHead: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, ON_BENCH],
+			[
+				0.16,
+				benched({ lean: -10, nod: -14, onHeadN: 1, onHeadF: 1, yell: 0.3 }),
+			],
+			[0.7, benched({ lean: -12, nod: -10, onHeadN: 1, onHeadF: 1 })],
+			[1, benched({ lean: -4, onHeadN: 0.15, onHeadF: 0.15 })],
+		],
+	},
+	benchDrop: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, ON_BENCH],
+			[0.2, benched({ lean: 26, nod: 24, onKneeN: 1, onKneeF: 1 })],
+			[0.75, benched({ lean: 28, nod: 26, onKneeN: 1, onKneeF: 1 })],
+			[1, benched({ lean: 20, nod: 4, onKneeN: 0.6, onKneeF: 0.6 })],
+		],
+	},
+	// A dead ball: his arms up over his head, stretching, and down; his
+	// hands down over his face, wiping it.
+	benchStretch: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, ON_BENCH],
+			[
+				0.28,
+				benched({
+					lean: -10,
+					nod: -10,
+					shN: 172,
+					elN: 8,
+					abN: 6,
+					shF: 172,
+					elF: 8,
+					abF: 6,
+				}),
+			],
+			[
+				0.55,
+				benched({
+					lean: -14,
+					nod: -14,
+					shN: 176,
+					elN: 4,
+					abN: 14,
+					shF: 176,
+					elF: 4,
+					abF: 14,
+				}),
+			],
+			[0.8, benched({ lean: -6, shN: 40, elN: 60, shF: 40, elF: 60 })],
+			[1, ON_BENCH],
+		],
+	},
+	benchWipe: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, ON_BENCH],
+			[0.22, benched({ lean: 16, nod: 14, faceN: 1, faceF: 1, faceHi: 1 })],
+			[0.5, benched({ lean: 18, nod: 16, faceN: 1, faceF: 1, faceHi: 0.1 })],
+			[0.7, benched({ lean: 14, nod: 8, faceN: 0.4, faceF: 0.4, faceHi: 0 })],
+			[1, benched({ lean: 12 })],
+		],
+	},
+	// Up out of his chair for a big one of theirs (see benchLife.ts): his
+	// arms up wide, shouting; pointing out at the man who did it; a fist
+	// pumped; clapping; his hands on his head - can you believe it.
+	benchUpArms: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, stood({})],
+			[
+				0.16,
+				stood({
+					shN: 160,
+					elN: 20,
+					abN: 30,
+					shF: 160,
+					elF: 20,
+					abF: 30,
+					yell: 1,
+					nod: -10,
+					lean: -4,
+				}),
+			],
+			[
+				0.5,
+				stood({
+					shN: 168,
+					elN: 10,
+					abN: 24,
+					shF: 150,
+					elF: 30,
+					abF: 30,
+					yell: 0.8,
+				}),
+			],
+			[
+				0.8,
+				stood({
+					shN: 150,
+					elN: 30,
+					abN: 30,
+					shF: 165,
+					elF: 12,
+					abF: 26,
+					yell: 0.5,
+					grin: 1,
+				}),
+			],
+			[1, stood({ grin: 1 })],
+		],
+	},
+	benchUpPoint: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, stood({})],
+			[
+				0.16,
+				stood({
+					shN: 95,
+					elN: 6,
+					abN: 2,
+					wrN: -6,
+					shF: 30,
+					elF: 40,
+					yell: 1,
+					lean: 4,
+				}),
+			],
+			[
+				0.65,
+				stood({ shN: 100, elN: 4, shF: 36, elF: 50, yell: 0.7, grin: 0.5 }),
+			],
+			[1, stood({ grin: 1 })],
+		],
+	},
+	benchUpFist: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, stood({})],
+			...pumps(stood({ yell: 1, kneeN: 14, kneeF: 14 }), 2, 0.05, 0.7),
+			[1, stood({ grin: 1 })],
+		],
+	},
+	benchUpClap: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, stood({})],
+			...claps(stood({ grin: 1, lean: 2 }), 4, 0.06, 0.86, 0.85, -0.2),
+			[1, stood({ grin: 1 })],
+		],
+	},
+	benchUpHead: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, stood({})],
+			[0.16, stood({ onHeadN: 1, onHeadF: 1, nod: -14, yell: 0.8, lean: -4 })],
+			[0.7, stood({ onHeadN: 1, onHeadF: 1, nod: -8, grin: 1 })],
+			[1, stood({ grin: 1 })],
+		],
+	},
 	// Dribble moves, one bounce each (see CROSS_FRONT): the ball leaving his
 	// right hand, or his left.
 	crossFrontR: { kind: "act", n: 8, keys: CROSS_FRONT },
@@ -14145,6 +14484,10 @@ export type Body = {
 	// middle is for his chest (1 as his girth has it).
 	muscle?: number;
 	belly?: number;
+	// How far what he wears stands off his thigh, over his knee (feet): an
+	// official's or a coach's trousers made as cloth (see crew.ts
+	// crewBody) - a hand on his knee rests on them, not in them.
+	over?: number;
 };
 
 export const DEFAULT_HGT = 78;
@@ -15811,7 +16154,16 @@ const shapedArm = (
 		out = mixArm(out, flared(armTo(b, chest, at, 20, side), 90, side), flex);
 	}
 	if (knee > 0) {
-		const at = v3(leg.mid.f + ON_KNEE.f, leg.mid.s, leg.mid.u + ON_KNEE.u);
+		// (Out off the top of his thigh as far as his trousers are.)
+		const tf = leg.mid.f - leg.root.f;
+		const tu = leg.mid.u - leg.root.u;
+		const tl = Math.hypot(tf, tu) || 1;
+		const up = (b.over ?? 0) * (tf < 0 ? -1 : 1);
+		const at = v3(
+			leg.mid.f + ON_KNEE.f - (tu / tl) * up,
+			leg.mid.s,
+			leg.mid.u + ON_KNEE.u + (tf / tl) * up,
+		);
 		out = mixArm(out, flared(armTo(b, chest, at, 10, side), 20, side), knee);
 	}
 	if (hip > 0) {

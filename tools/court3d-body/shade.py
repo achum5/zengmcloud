@@ -18,8 +18,9 @@
 # same parts and the same rules - partsOf, faceParts: keep them alike).
 #
 # Twice over, for what he wears (see meshBody.ts WEAR): out of his uniform,
-# and in it. Written as `shade`: two bytes a point (0 - 255: how much of
-# the light it keeps), out of his uniform then in it.
+# and in it (a T-shirt under his jersey's own points: in it, with the tee
+# on). Written as `shade`: two bytes a point (0 - 255: how much of the
+# light it keeps), out of his uniform then in it.
 import base64
 import math
 import os
@@ -162,8 +163,13 @@ def shade_of(faces):
 	return keep, used
 
 
-bare, used_b = shade_of(B.wear != 2)
-worn, used_w = shade_of(B.wear != 1)
+bare, used_b = shade_of(np.isin(B.wear, (0, 1, 5)))
+worn, used_w = shade_of(np.isin(B.wear, (0, 2, 5)))
+if (B.wear == 4).any():
+	# (A T-shirt under his jersey, its own points: in his uniform with it.)
+	tee, used_t = shade_of(np.isin(B.wear, (0, 2, 4)))
+	worn = np.where(used_t & ~used_w, tee, worn)
+	used_w |= used_t
 out = np.stack([bare, worn], 1)
 q = np.round(np.clip(out, 0, 1) * 255).astype(np.uint8)
 data = open(OUT).read()

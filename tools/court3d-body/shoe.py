@@ -1,19 +1,33 @@
-# A TOOL, not part of the game: the players' basketball shoe - a real
-# shoe's shape round his foot (the body's own ankle and toe joints), not
-# the rounded block the body was made with: its last (narrow heel, wide forefoot, the arch cut
-# in, the toe a touch to the big toe's side), toe spring, the midsole's
-# sidewall and the outsole's edge wrapped up round the toe, the heel
-# counter, a padded collar dipping under his ankle bone and rolled in round
-# his ankle, the tongue standing up the front of his ankle, the laces
-# crossed over it, a pull tab.
+# A TOOL, not part of the game: the players' basketball shoes, built in
+# Blender, round the baked body's own foot and leg.
+#
+# One shoe, made point for point the same four ways (its cuts), so the
+# court can carry one and move its points to make any of the others:
+#
+#   mid     today's basketball shoe: a cupsole - its midsole up round the
+#           heel, flared out under it, a groove round it, the outsole's
+#           rubber up over the toe - a toe box, a mudguard round it, a heel
+#           counter, eyestays, a padded collar dipping under his ankle bone
+#           and fitted round his leg as it is there, a padded tongue,
+#           crossed laces tied in a bow, a pull tab
+#   low     the same cut down under his ankle bone
+#   high    the same cut up over his ankle
+#   canvas  the old canvas high-top: a thin flat rubber sole and its
+#           foxing, a rubber toe cap, little padding, a narrow toe
 #
 # Everything in heights (his height 1), the right shoe in his own frame (f
 # forward, s his left, u up); the left is its mirror. Each point is on one
 # part of the shoe (PARTS) - no point shared by two, so each is painted as
-# one thing (see sculptGl.ts shoePart) - and a point of its sole also says
-# how far it is above the outsole's top edge (`tread`: below 0, outsole).
+# one thing (see sculptGl.ts shoePart) - and says more of where it is on
+# it (`tread`): on its sole, how far above the outsole's top edge (below
+# 0, the outsole); on a panel, which panel. And on the sole how far up it
+# it is (`up`: 0 its bottom, 1 its top) - where the canvas shoe's foxing
+# stripe goes.
 #
-#   python3 tools/court3d-body/shoe.py out_dir [low|mid|high]
+#   blender -b --factory-startup --python tools/court3d-body/shoe.py -- out_dir bodyMesh.data.ts
+#
+# writes out_dir/shoe-{mid,low,high,canvas}.npz, and prints each one's top
+# and profile for shoeArt.ts.
 import math
 import os
 import sys
@@ -22,22 +36,111 @@ import numpy as np
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
 OUT = argv[0] if argv else "."
-CUT = argv[1] if len(argv) > 1 else "mid"
+BODY = argv[1] if len(argv) > 1 else "src/ui/views/LiveGame/court3d/bodyMesh.data.ts"
+ONLY = argv[2].split(",") if len(argv) > 2 else None
 os.makedirs(OUT, exist_ok=True)
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rest  # noqa: E402
+
+try:
+	import bpy  # noqa: F401
+except ImportError:  # (the laces are swept in Blender: see lace_mesh)
+	bpy = None
+
 # (As meshBody.ts SHOE_PARTS has them: the same, in the same order.)
-PARTS = ["upper", "sole", "lining", "tongue", "lace", "tab"]
-P_UPPER, P_SOLE, P_LINING, P_TONGUE, P_LACE, P_TAB = range(len(PARTS))
+PARTS = ["upper", "sole", "lining", "tongue", "lace", "tab", "panel", "eyelet"]
+P_UPPER, P_SOLE, P_LINING, P_TONGUE, P_LACE, P_TAB, P_PANEL, P_EYELET = range(len(PARTS))
+# Which panel a panel's point is on (its `tread`; see meshBody.ts
+# SHOE_PANEL).
+PANELS = {"toe": 1, "heel": 2, "stay": 3}
 
-# His right ankle (bodyMesh.meta.ts joints): the shoe is made round it.
-ANKLE = np.array([0.0, -0.14679, 0.03])
-
-# ---- the shoe's shape ---------------------------------------------------------
-# Along it, heel (0) to toe (1): its back and its tip (f, from his ankle).
-XH, XT = -0.047, 0.121
+# ---- the body it goes on ---------------------------------------------------------
+B = rest.Body(BODY)
+ANKLE = B.J["ankleR"]
+FOOT = float(B.J["toeR"][0] - ANKLE[0])
+# Along it, heel to toe, of the way from his ankle to his toe (meshBody.ts
+# SHOE_ALONG).
+ALONG = (-0.435, 1.12)
+XH, XT = ALONG[0] * FOOT, ALONG[1] * FOOT
 LEN = XT - XH
 
 
+# His leg as it goes into the shoe: its outline round, height by height,
+# from the middle of it (sliced from the baked body's own shin).
+def _leg():
+	k = B.KINDS.index("shinR")
+	T = B.tris[B.kind == k]
+	P = B.P - np.array([ANKLE[0], ANKLE[1], 0.0])
+	zs = np.arange(0.044, 0.1301, 0.002)
+	angs = np.linspace(0, 2 * np.pi, 73)[:-1]
+	cen = np.zeros((len(zs), 2))
+	rad = np.zeros((len(zs), len(angs)))
+	for zi, z in enumerate(zs):
+		segs = []
+		for t in T:
+			q = P[t]
+			d = q[:, 2] - z
+			pts = []
+			for a, b in ((0, 1), (1, 2), (2, 0)):
+				if (d[a] < 0) != (d[b] < 0):
+					s = d[a] / (d[a] - d[b])
+					pts.append((q[a] + (q[b] - q[a]) * s)[:2])
+			if len(pts) == 2:
+				segs.append(pts)
+		S = np.array(segs)
+		if len(S) < 6:
+			cen[zi] = np.nan
+			continue
+		flat = S.reshape(-1, 2)
+		c = (flat.min(0) + flat.max(0)) / 2
+		cen[zi] = c
+		# (Out along each way from its middle: the farthest of it there.)
+		for ai, ang in enumerate(angs):
+			d = np.array([math.cos(ang), math.sin(ang)])
+			best = 0.0
+			for a, b in S:
+				e = b - a
+				den = d[0] * -e[1] - d[1] * -e[0]
+				if abs(den) < 1e-12:
+					continue
+				w = a - c
+				t = (w[0] * -e[1] - w[1] * -e[0]) / den
+				u = (d[0] * w[1] - d[1] * w[0]) / den
+				if t > 0 and -1e-6 <= u <= 1 + 1e-6:
+					best = max(best, t)
+			rad[zi, ai] = best
+	# (Under where the shin is whole round - its open end slants, and its
+	# last ring is drawn in under the old shoe's collar - as it is there.)
+	ok = ~np.isnan(cen[:, 0])
+	whole = ok & (np.nan_to_num(rad.min(axis=1)) > 0.6 * np.nanmedian(rad[ok]))
+	first = np.argmax(whole)
+	cen[:first] = cen[first]
+	rad[:first] = rad[first]
+	return zs, angs, cen, rad
+
+
+LEG_Z, LEG_A, LEG_C, LEG_R = _leg()
+
+
+def leg_at(z):
+	"""His leg's middle (f, s from his ankle) at height z, and its outline's
+	reach each way round (LEG_A)."""
+	z = float(np.clip(z, LEG_Z[0], LEG_Z[-1]))
+	i = min(len(LEG_Z) - 2, int((z - LEG_Z[0]) / (LEG_Z[1] - LEG_Z[0])))
+	t = (z - LEG_Z[i]) / (LEG_Z[1] - LEG_Z[0])
+	return LEG_C[i] * (1 - t) + LEG_C[i + 1] * t, LEG_R[i] * (1 - t) + LEG_R[i + 1] * t
+
+
+def leg_reach(z, ang):
+	c, r = leg_at(z)
+	a = (ang % (2 * np.pi)) / (LEG_A[1] - LEG_A[0])
+	i = int(a) % len(LEG_A)
+	t = a - int(a)
+	return c, r[i] * (1 - t) + r[(i + 1) % len(LEG_A)] * t
+
+
+# ---- a smooth curve, a smooth step ----------------------------------------------------
 def interp(p, pts):
 	"""A smooth curve through (p, value) points (monotone cubic)."""
 	xs = np.array([q[0] for q in pts], float)
@@ -60,501 +163,1003 @@ def smoothstep(a, b, x):
 	return t * t * (3 - 2 * t)
 
 
-# Half its width each side of the foot's line where the upper meets the
-# sole - out (his little toe's side) and in (his arch's) - before its ends
-# are rounded.
-LAT = [(0.0, 0.0215), (0.12, 0.0245), (0.30, 0.0240), (0.45, 0.0245), (0.60, 0.0268), (0.72, 0.0284), (0.84, 0.0264), (0.93, 0.0222), (1.0, 0.0175)]
-MED = [(0.0, 0.0215), (0.12, 0.0250), (0.30, 0.0236), (0.45, 0.0222), (0.60, 0.0262), (0.72, 0.0290), (0.84, 0.0282), (0.93, 0.0250), (1.0, 0.0200)]
-HEEL_ROUND, TOE_ROUND = 0.10, 0.13
+def bump(a, b, x):
+	"""0 outside a - b, 1 in its middle, smooth."""
+	x = np.asarray(x, float)
+	return smoothstep(a, (a + b) / 2, x) * (1 - smoothstep((a + b) / 2, b, x))
 
 
-def round_end(p):
-	p = np.asarray(p, float)
-	e = np.ones_like(p)
-	a = p < HEEL_ROUND
-	e[a] = np.sqrt(np.clip(1 - ((HEEL_ROUND - p[a]) / HEEL_ROUND) ** 2, 0, 1))
-	b = p > 1 - TOE_ROUND
-	e[b] = np.sqrt(np.clip(1 - ((p[b] - (1 - TOE_ROUND)) / TOE_ROUND) ** 2.2, 0, 1))
-	return e
+# ---- the cuts -------------------------------------------------------------------------
+# What differs from one cut to another: how high its collar is round his
+# ankle, heel (0) round each side to the top eyelets (1); how thick its
+# padding; its sole; its toe.
+CUT_OF = {
+	"mid": dict(
+		collar=[(0.0, 0.066), (0.15, 0.067), (0.5, 0.0585), (0.8, 0.064), (1.0, 0.072)],
+	),
+	"low": dict(
+		collar=[(0.0, 0.054), (0.15, 0.055), (0.5, 0.045), (0.8, 0.051), (1.0, 0.060)],
+	),
+	"high": dict(
+		collar=[(0.0, 0.088), (0.15, 0.087), (0.5, 0.083), (0.8, 0.085), (1.0, 0.089)],
+	),
+	"canvas": dict(
+		collar=[(0.0, 0.085), (0.15, 0.085), (0.5, 0.082), (0.8, 0.084), (1.0, 0.087)],
+		canvas=True,
+	),
+}
+ORDER = ["mid", "low", "high", "canvas"]
 
 
-def half_widths(p):
-	e = round_end(p)
-	return interp(p, LAT) * e, interp(p, MED) * e
+class Cut:
+	def __init__(self, name):
+		c = CUT_OF[name]
+		self.name = name
+		self.canvas = c.get("canvas", False)
+		cv = self.canvas
+		self.COLLAR = c["collar"]
+		# Its padding round the collar (thickness), and its sides' pillows
+		# under his ankle bones.
+		self.PAD = 0.0012 if cv else 0.0040
+		self.PILLOW = 0.0 if cv else 0.0016
+		# Half its width each side of the foot's line where the upper meets
+		# the sole - out (his little toe's side) and in (his arch's).
+		w = 0.94 if cv else 1.0
+		self.LAT = [(p, v * w) for p, v in [(0.0, 0.0215), (0.12, 0.0245), (0.30, 0.0238), (0.45, 0.0243), (0.60, 0.0266), (0.72, 0.0282), (0.84, 0.0262), (0.93, 0.0220), (1.0, 0.0175)]]
+		self.MED = [(p, v * w) for p, v in [(0.0, 0.0215), (0.12, 0.0250), (0.30, 0.0234), (0.45, 0.0220), (0.60, 0.0260), (0.72, 0.0288), (0.84, 0.0282), (0.93, 0.0252), (1.0, 0.0204)]]
+		self.HEEL_ROUND = 0.10
+		self.TOE_ROUND = 0.17 if cv else 0.13
+		# The sole: how thick (heel to toe), the floor under it (its heel
+		# rounded off, its toe sprung up), how far it rises up round the heel
+		# and the arch, how far out it flares past the upper.
+		self.THICK = [(0.0, 0.0128), (0.5, 0.0121), (1.0, 0.0117)] if cv else [(0.0, 0.0160), (0.30, 0.0155), (0.62, 0.0121), (1.0, 0.0106)]
+		self.HEEL_UP = 0.0012 if cv else 0.0035
+		self.TOE_SPRING = 0.0042 if cv else 0.0088
+		self.WRAP = 0.0 if cv else 1.0
+		self.FLARE = 0.25 if cv else 1.0
+		# Over his toes: the toe box's top along the foot's line.
+		self.RIDGE = (
+			[(0.70, 0.0395), (0.78, 0.0355), (0.88, 0.0305), (0.95, 0.0262), (1.0, 0.0215)]
+			if cv
+			else [(0.70, 0.0425), (0.78, 0.0380), (0.88, 0.0322), (0.95, 0.0275), (1.0, 0.0228)]
+		)
+		# The lace line, top eyelets to toe box: down to here at the throat.
+		self.THROAT_Z = 0.0405 if cv else 0.0435
+		# How square the upper is round, station by station.
+		self.SQUARE = [(0.0, 3.0), (0.3, 2.7), (0.48, 2.3), (1.0, 2.2)] if not cv else [(0.0, 3.2), (0.3, 3.0), (0.48, 2.6), (1.0, 2.4)]
+
+	# -- the last, the sole --------------------------------------------------------
+	def round_end(self, p):
+		p = np.asarray(p, float)
+		e = np.ones_like(p)
+		a = p < self.HEEL_ROUND
+		e[a] = np.sqrt(np.clip(1 - ((self.HEEL_ROUND - p[a]) / self.HEEL_ROUND) ** 2, 0, 1))
+		b = p > 1 - self.TOE_ROUND
+		e[b] = np.sqrt(np.clip(1 - ((p[b] - (1 - self.TOE_ROUND)) / self.TOE_ROUND) ** 2.2, 0, 1))
+		return e
+
+	def half_width(self, p, sgn):
+		return interp(p, self.MED if sgn > 0 else self.LAT) * self.round_end(p)
+
+	def center_y(self, p):
+		return 0.0035 - 0.0023 * smoothstep(0.35, 0.6, p) + 0.0030 * smoothstep(0.72, 1.0, p)
+
+	def z_bottom(self, p):
+		p = np.asarray(p, float)
+		z = np.zeros_like(p)
+		h = p < 0.07
+		z[h] = self.HEEL_UP * ((0.07 - p[h]) / 0.07) ** 2
+		t = p > 0.62
+		z[t] = self.TOE_SPRING * ((p[t] - 0.62) / 0.38) ** 2.1
+		return z
+
+	def thick(self, p):
+		return interp(p, self.THICK)
+
+	def wrap(self, p, sgn):
+		"""How far up past its footbed the sole comes: round his heel (a
+		cupsole's heel cup), under his arch, out under his little toe."""
+		p = np.asarray(p, float)
+		w = 0.0052 * (1 - smoothstep(0.03, 0.34, p))
+		if sgn > 0:
+			w = w + 0.0018 * bump(0.30, 0.62, p)
+		elif sgn < 0:
+			w = w + 0.0010 * bump(0.55, 0.88, p)
+		return w * self.WRAP
+
+	def sole_top(self, p, sgn):
+		return self.z_bottom(p) + self.thick(p) + self.wrap(p, sgn)
+
+	# -- the collar -------------------------------------------------------------------
+	def collar_z(self, s):
+		return float(interp(s, self.COLLAR))
+
+	def eyestay(self, p):
+		z0 = self.collar_z(1.0)
+		return interp(p, [(P_COLLAR, z0), ((P_COLLAR + P_THROAT) / 2, z0 - (z0 - self.THROAT_Z) * 0.6), (P_THROAT, self.THROAT_Z)])
+
+	def ridge(self, p):
+		return interp(p, self.RIDGE)
+
+	def squareness(self, p):
+		return interp(p, self.SQUARE)
+
+	def collar_xy(self, s, sgn, inset=0.0):
+		"""The collar's top edge round his ankle, seen from above (s 0 the back
+		of his heel round to 1 the top eyelets): round his leg as it is at the
+		collar's height there, with room for its padding (`inset` in from
+		that, toward his leg)."""
+		z = self.collar_z(s)
+		# (Round him: from straight back (pi) round his side to the front.)
+		front = np.array([COLLAR_FRONT, float(self.center_y(P_COLLAR)) + sgn * LACE_GAP])
+		ang = math.pi - s * math.pi * 0.86
+		dirn = np.array([math.cos(ang), sgn * math.sin(ang)])
+		c, r = leg_reach(z, math.atan2(dirn[1], dirn[0]))
+		pad = LEG_GAP + self.PAD * (1 - 0.45 * float(smoothstep(0.75, 1.0, s))) - inset
+		pt = c + dirn * (r + pad)
+		# (Toward the top eyelets its last stretch is drawn to them.)
+		k = float(smoothstep(0.72, 1.0, s))
+		return pt * (1 - k) + front * k
 
 
-# The foot's line: in from his ankle's under his leg (his leg leans in, his
-# knees in over his feet), its toe to his big toe's side.
-def center_y(p):
-	return 0.0035 - 0.0023 * smoothstep(0.35, 0.6, p) + 0.0030 * smoothstep(0.72, 1.0, p)
-
-
-# The floor under it: its heel rounded off, its toe sprung up.
-def z_bottom(p):
-	p = np.asarray(p, float)
-	z = np.zeros_like(p)
-	h = p < 0.07
-	z[h] = 0.0035 * ((0.07 - p[h]) / 0.07) ** 2
-	t = p > 0.62
-	z[t] = 0.0088 * ((p[t] - 0.62) / 0.38) ** 2.1
-	return z
-
-
-# How thick its sole is: more at the heel.
-def thick(p):
-	return interp(p, [(0.0, 0.0158), (0.30, 0.0154), (0.62, 0.0120), (1.0, 0.0105)])
-
-
-def z_mid(p):
-	return z_bottom(p) + thick(p)
-
-
-# Where its collar opens round his ankle and where it is laced up.
+# Where its collar opens round his ankle and where it is laced up (along
+# it, heel 0 to toe 1).
 P_COLLAR = 0.465  # the top eyelets, in front of his ankle: laced from here to
 P_THROAT = 0.70  # the toe box, closed over his toes from here
-LACE_GAP = 0.0070  # half the gap between the eyestays
-
-# The collar's top edge round his ankle, seen from above: round his leg,
-# with room for its padding - from the back of his heel (s 0) round each
-# side to the top eyelets (s 1), meeting the eyestays there. (His leg leans
-# in: wider round it on the inside.)
-COLLAR_BACK = -0.0295
+LACE_GAP = 0.0068  # half the gap between the eyestays
 COLLAR_FRONT = XH + P_COLLAR * LEN - 0.001
-COLLAR_HW = {-1: 0.0245, 1: 0.0345}
-_collar = {}
-for _sgn, _hw in COLLAR_HW.items():
-	_cy0, _cy1 = float(center_y(0.0)), float(center_y(P_COLLAR))
-	_phi_end = math.asin(LACE_GAP / _hw)
-	_ax = (COLLAR_FRONT - COLLAR_BACK) / (1 + math.cos(_phi_end))
-	_collar[_sgn] = (_phi_end, _ax, COLLAR_BACK + _ax, _hw, _cy0, _cy1)
+# (Between his leg - his sock - and the shoe's lining.)
+LEG_GAP = 0.0012
+# How far down inside the upper its lining goes from the collar, and how far
+# in from the upper there.
+LINING_DEEP = 0.030
+# (Down the upper, how far its push out from his leg fades away.)
+LEG_FADE = 0.014
+LINING_IN = 0.0025
 
-
-def collar_xy(s, sgn):
-	phi_end, ax, xc, hw, cy0, cy1 = _collar[sgn]
-	phi = math.pi - s * (math.pi - phi_end)
-	cy = cy0 + (cy1 - cy0) * float(smoothstep(0.5, 1.0, s))
-	return np.array([xc + ax * math.cos(phi), cy + sgn * hw * math.sin(phi)])
-
-
-# How high its collar is round there (s as above): the heel up for its
-# padding and pull tab, down under his ankle bone, up to the top eyelets.
-CUTS = {
-	"low": [(0.0, 0.054), (0.15, 0.055), (0.5, 0.045), (0.8, 0.051), (1.0, 0.060)],
-	"mid": [(0.0, 0.066), (0.15, 0.067), (0.5, 0.0585), (0.8, 0.064), (1.0, 0.072)],
-	"high": [(0.0, 0.086), (0.15, 0.087), (0.5, 0.083), (0.8, 0.085), (1.0, 0.089)],
-}
-COLLAR = CUTS[CUT]
-
-
-def collar_z(s):
-	return float(interp(s, COLLAR))
-
-
-# The lace line, from the top eyelets down to the toe box.
-def eyestay(p):
-	z0 = collar_z(1.0)
-	return interp(p, [(P_COLLAR, z0), ((P_COLLAR + P_THROAT) / 2, z0 - (z0 - 0.0515) * 0.6), (P_THROAT, 0.0515)])
-
-
-# Over his toes: the toe box's top along the foot's line.
-def ridge(p):
-	return interp(p, [(P_THROAT, 0.0505), (0.78, 0.0455), (0.88, 0.0395), (0.95, 0.0335), (1.0, 0.0262)])
-
-
-# How square the upper is round, station by station: its heel counter's
-# walls straight up, rounder over his instep and toes (a superellipse's
-# power: 2 round).
-def squareness(p):
-	return interp(p, [(0.0, 3.0), (0.3, 2.7), (0.48, 2.2), (1.0, 2.15)])
-
-
-# ---- stations along it ---------------------------------------------------------
-S = 22
-u = np.linspace(0, 1, S + 1)
+# ---- stations along it, rows up it --------------------------------------------------------
+S = 24
+_u = np.linspace(0, 1, S + 1)
 # (Closer together at its ends, where it rounds.)
-PS = 0.7 * (0.5 - 0.5 * np.cos(np.pi * u)) + 0.3 * u
-K = 6  # rows up the upper
-
-verts = []
-faces = []  # (indices, part)
-tread = {}  # sole point: how far above the outsole's edge
-
-
-def vid(v):
-	verts.append(np.asarray(v, float))
-	return len(verts) - 1
+PS = 0.66 * (0.5 - 0.5 * np.cos(np.pi * _u)) + 0.34 * _u
+K = 9  # rows up the upper
+# (Closer together low down - where it turns up off the sole - and at the
+# top, where it rolls over its padding.)
+_a = np.linspace(0, 1, K)
+AS = 0.5 * _a + 0.5 * (0.5 - 0.5 * np.cos(np.pi * _a))
 
 
-def copy(ids):
-	return [vid(verts[i].copy()) for i in ids]
+FLIPS = {"made": [], "replay": None}
 
 
-def quad(a, b, c, d, part):
-	faces.append(((a, b, c, d), part))
+class Mesh:
+	def __init__(self):
+		self.V = []
+		self.F = []  # (indices, part)
+		self.tread = {}
+		self.up = {}
+
+	def v(self, p):
+		self.V.append(np.asarray(p, float))
+		return len(self.V) - 1
+
+	def quad(self, a, b, c, d, part):
+		self.F.append(((a, b, c, d), part))
+
+	def tri(self, a, b, c, part):
+		self.F.append(((a, b, c), part))
+
+	def orient(self, f0, ref=None, inward=False):
+		"""The faces made since f0 turned all one way: out of the shoe - away
+		from ref(point) - or, with no ref, out of what they close round."""
+		if f0 >= len(self.F):
+			return
+		tot = 0.0
+		cen_all = np.mean([self.V[i] for f, _ in self.F[f0:] for i in f], axis=0)
+		for f, _ in self.F[f0:]:
+			P = [self.V[i] for i in f]
+			n = np.cross(P[1] - P[0], P[2] - P[0])
+			if len(P) == 4:
+				n = n + np.cross(P[2] - P[0], P[3] - P[0])
+			c = np.mean(P, axis=0)
+			tot += float(np.dot(n, c - (ref(c) if ref else cen_all)))
+		# (Decided on the mid shoe, and each other cut turned the same: so
+		# every cut has the same faces.)
+		if FLIPS["replay"] is None:
+			flip = (tot < 0) != inward
+			FLIPS["made"].append(flip)
+		else:
+			flip = FLIPS["replay"].pop(0)
+		if flip:
+			self.F[f0:] = [(tuple(f[::-1]), p) for f, p in self.F[f0:]]
+
+	def match(self, f0, f1=None, same=None):
+		"""The faces f0 - f1 turned to go round the way the faces they meet go
+		(each edge they share gone along the other way)."""
+		f1 = len(self.F) if f1 is None else f1
+		look = (lambda i: i) if same is None else (lambda i: same.get(i, i))
+		other = set()
+		for k, (f, _) in enumerate(self.F):
+			if f0 <= k < f1:
+				continue
+			f = [look(i) for i in f]
+			for j in range(len(f)):
+				other.add((f[j], f[(j + 1) % len(f)]))
+		agree = clash = 0
+		for f, _ in self.F[f0:f1]:
+			f = [look(i) for i in f]
+			for j in range(len(f)):
+				e = (f[j], f[(j + 1) % len(f)])
+				clash += e in other
+				agree += (e[1], e[0]) in other
+		assert agree + clash > 0, "faces that meet none"
+		if FLIPS["replay"] is None:
+			flip = clash > agree
+			FLIPS["made"].append(flip)
+		else:
+			flip = FLIPS["replay"].pop(0)
+		if flip:
+			self.F[f0:f1] = [(tuple(f[::-1]), p) for f, p in self.F[f0:f1]]
+
+	def grid(self, rows, part, flip=False, close=False):
+		"""Quads between each row of points and the next (each row a list of
+		indices, all as long)."""
+		for r in range(len(rows) - 1):
+			a, b = rows[r], rows[r + 1]
+			n = len(a) if close else len(a) - 1
+			for j in range(n):
+				j2 = (j + 1) % len(a)
+				if flip:
+					self.quad(a[j], b[j], b[j2], a[j2], part)
+				else:
+					self.quad(a[j], a[j2], b[j2], b[j], part)
 
 
-def tri(a, b, c, part):
-	faces.append(((a, b, c), part))
+def build(cut):
+	C = Cut(cut)
+	M = Mesh()
+	XS = XH + PS * LEN
+	CY = C.center_y(PS)
 
+	# (A point inside the shoe under any point of it: on the foot's line.)
+	def axis(c):
+		x = float(np.clip(c[0], XH + 0.03, XT - 0.035))
+		return np.array([x, float(C.center_y((x - XH) / LEN)), 0.026])
 
-lat_w, med_w = half_widths(PS)
-XS = XH + PS * LEN
-ZM = z_mid(PS)
-ZB = z_bottom(PS)
-CY = center_y(PS)
+	# ---- the upper -------------------------------------------------------------
+	# A column up from the sole at each station, each side: a quarter of a
+	# rounded square from where it meets the sole (`base`) up and over to
+	# its top (`end`): the collar, the eyestay, or the toe box's ridge.
+	def column_end(i, sgn):
+		p = PS[i]
+		if p >= P_THROAT:
+			return np.array([XS[i], CY[i], float(C.ridge(p))]), True
+		if p >= P_COLLAR:
+			return np.array([XS[i], CY[i] + sgn * LACE_GAP, float(C.eyestay(p))]), False
+		s = min(1.0, p / P_COLLAR)
+		xy = C.collar_xy(s, sgn)
+		return np.array([xy[0], xy[1], C.collar_z(s)]), False
 
+	def base_of(i, sgn):
+		p = PS[i]
+		w = float(C.half_width(p, sgn))
+		return np.array([XS[i], CY[i] + sgn * w, float(C.sole_top(p, sgn)) - 0.0004])
 
-def collar_s(p):
-	return min(1.0, p / P_COLLAR)
-
-
-def column_end(i, sgn):
-	"""Where the upper's column at station i ends (x, y, z), and whether it
-	is closed (the toe box: both sides meet over his toes)."""
-	p = PS[i]
-	if p >= P_THROAT:
-		return np.array([XS[i], CY[i], ridge(p)]), True
-	if p >= P_COLLAR:
-		return np.array([XS[i], CY[i] + sgn * LACE_GAP, eyestay(p)]), False
-	s = collar_s(p)
-	xy = collar_xy(s, sgn)
-	return np.array([xy[0], xy[1], collar_z(s)]), False
-
-
-def arc(base, end, n, k):
-	"""Row k of a column from `base` up round to `end`: a quarter
-	superellipse, straight up from the sole and over to its top."""
-	th = k / (K - 1) * math.pi / 2
-	c = math.cos(th) ** (2 / n)
-	s_ = math.sin(th) ** (2 / n)
-	xy = end[:2] + (base[:2] - end[:2]) * c
-	return np.array([xy[0], xy[1], base[2] + (end[2] - base[2]) * s_])
-
-
-def column(i, sgn):
-	p = PS[i]
-	w = med_w[i] if sgn > 0 else lat_w[i]
-	base = np.array([XS[i], CY[i] + sgn * w, ZM[i] - 0.0006])
-	end, closed = column_end(i, sgn)
-	pts = []
-	for k in range(K):
-		q = arc(base, end, squareness(p), k)
-		a = k / (K - 1)
-		if not closed and p < P_COLLAR and a > 0.55:
-			# (The collar's padding, round the top.)
-			q[1] += sgn * 0.0024 * math.sin(math.pi * (a - 0.55) / 0.45) ** 0.7
-		pts.append(q)
-	return pts, closed
-
-
-def end_column(i):
-	"""The heel's back and the toe's tip: along the foot's line."""
-	p = PS[i]
-	base = np.array([XS[i], CY[i], ZM[i] - 0.0006])
-	if i == 0:
-		end = np.array([COLLAR_BACK, CY[i], collar_z(0.0)])
+	def column(i, sgn):
+		p = PS[i]
+		base = base_of(i, sgn)
+		end, closed = column_end(i, sgn)
+		if i == 0:
+			end = np.array([float(C.collar_xy(0.0, 1)[0]), CY[0], C.collar_z(0.0)])
+		if i == S:
+			end = np.array([XS[i] - 0.0020, CY[i], float(C.ridge(1.0))])
+		n = float(C.squareness(p)) if i < S else 2.0
 		pts = []
-		for k in range(K):
-			q = arc(base, end, squareness(0.0), k)
-			a = k / (K - 1)
-			# (The heel bone's round low down; the padding behind his
-			# Achilles up top.)
-			q[0] -= 0.0012 * math.sin(math.pi * a) * (1 - a) + 0.0018 * math.sin(math.pi * max(0.0, a - 0.55) / 0.45) ** 0.7
+		for a in AS:
+			th = a * math.pi / 2
+			cc = math.cos(th) ** (2 / n)
+			ss = math.sin(th) ** (2 / n)
+			q = np.empty(3)
+			q[:2] = end[:2] + (base[:2] - end[:2]) * cc
+			q[2] = base[2] + (end[2] - base[2]) * ss
+			if not closed and p < P_COLLAR + 0.04 and a > 0.5:
+				# (Its padding round the collar, and the pillows under his
+				# ankle bones, out round the top.)
+				k = math.sin(math.pi * (a - 0.5) / 0.5) ** 0.7
+				pil = C.PILLOW * float(bump(0.12, 0.62, p / P_COLLAR))
+				if i == 0:
+					q[0] -= (0.0018 * (C.PAD / 0.004)) * k
+				else:
+					q[1] += sgn * (0.0018 * (C.PAD / 0.004) + pil) * k
+			if i == 0:
+				# (The heel bone's round low down.)
+				q[0] -= 0.0014 * math.sin(math.pi * min(1.0, a / 0.6))
 			pts.append(q)
-		return pts
-	end = np.array([XS[i] - 0.0018, CY[i], ridge(1.0)])
-	return [arc(base, end, 2.0, k) for k in range(K)]
+		return pts, closed
 
+	heel_col = [M.v(q) for q in column(0, 1)[0]]
+	lat_cols, med_cols, closed_at = {}, {}, {}
+	for i in range(1, S):
+		pts, closed = column(i, -1)
+		lat_cols[i] = [M.v(q) for q in pts]
+		closed_at[i] = closed
+	toe_col = [M.v(q) for q in column(S, 1)[0]]
+	for i in range(1, S):
+		med_cols[i] = [M.v(q) for q in column(i, 1)[0]]
+	order = [heel_col] + [lat_cols[i] for i in range(1, S)] + [toe_col] + [med_cols[i] for i in range(S - 1, 0, -1)]
+	upper_faces_from = len(M.F)
+	for c in range(len(order)):
+		a, b = order[c], order[(c + 1) % len(order)]
+		for k in range(K - 1):
+			M.quad(a[k], b[k], b[k + 1], a[k + 1], P_UPPER)
+	first_closed = min(i for i in range(1, S) if closed_at[i])
+	M.orient(upper_faces_from, axis)
+	same = {med_cols[i][-1]: lat_cols[i][-1] for i in range(first_closed, S)}
+	# (The throat's front: the last laced station's tops to the toe box's.)
+	last_open = first_closed - 1
+	M.tri(lat_cols[last_open][-1], lat_cols[first_closed][-1], med_cols[last_open][-1], P_UPPER)
+	M.match(len(M.F) - 1, same=same)
 
-# ---- the upper -------------------------------------------------------------------
-# Columns round it: heel, out side heel to toe, toe, in side toe to heel.
-heel_col = [vid(q) for q in end_column(0)]
-closed_at, lat_cols, med_cols = {}, {}, {}
-for i in range(1, S):
-	pts, closed = column(i, -1)
-	lat_cols[i] = [vid(q) for q in pts]
-	closed_at[i] = closed
-toe_col = [vid(q) for q in end_column(S)]
-for i in range(1, S):
-	med_cols[i] = [vid(q) for q in column(i, 1)[0]]
-order = [heel_col] + [lat_cols[i] for i in range(1, S)] + [toe_col] + [med_cols[i] for i in range(S - 1, 0, -1)]
-for c in range(len(order)):
-	a, b = order[c], order[(c + 1) % len(order)]
-	for k in range(K - 1):
-		quad(a[k], b[k], b[k + 1], a[k + 1], P_UPPER)
-# (Over the toe box its two sides' tops are one point.)
-first_closed = min(i for i in range(1, S) if closed_at[i])
-same = {med_cols[i][-1]: lat_cols[i][-1] for i in range(first_closed, S)}
-# (The throat's front: the last laced station's tops to the toe box's.)
-last_open = first_closed - 1
-tri(lat_cols[last_open][-1], lat_cols[first_closed][-1], med_cols[last_open][-1], P_UPPER)
-tri(med_cols[last_open][-1], lat_cols[first_closed][-1], med_cols[first_closed][-1], P_UPPER)
+	# Where a point of the upper is, at any station p (between them) and way
+	# up a: for the panels laid over it.
+	def upper_at(p, a, sgn):
+		p = float(np.clip(p, 0, 1))
+		i = int(np.clip(np.searchsorted(PS, p) - 1, 0, S - 1))
+		t = (p - PS[i]) / (PS[i + 1] - PS[i])
+		k = int(np.clip(np.searchsorted(AS, a) - 1, 0, K - 2))
+		u = (a - AS[k]) / (AS[k + 1] - AS[k])
 
-# The open top - the collar and the eyestays - rolled in over its padding,
-# down inside round his ankle: its lining (points of its own).
-open_st = [i for i in range(1, S) if not closed_at[i]]
-edge_lat = [heel_col[-1]] + [lat_cols[i][-1] for i in open_st]
-edge_med = [heel_col[-1]] + [med_cols[i][-1] for i in open_st]
-# (His leg's middle, round the collar.)
-LEG_Y = 0.0085
-LINING_ROWS = ((0.0038, 0.0018), (0.0044, 0.0180))
+		def col(j):
+			if j == 0:
+				return heel_col
+			if j == S:
+				return toe_col
+			return med_cols[j] if sgn > 0 else lat_cols[j]
 
+		def at(j):
+			c = col(j)
+			return M.V[c[k]] * (1 - u) + M.V[c[k + 1]] * u
 
-def lining(ids):
-	rows = [copy(ids)]
-	for inset, drop in LINING_ROWS:
-		row = []
-		for v in ids:
-			P = verts[v]
-			# (In toward his leg; down the throat, toward its middle.)
-			to = LEG_Y if P[0] < COLLAR_FRONT - 0.002 else float(center_y((P[0] - XH) / LEN))
-			d = np.array([0.0, to - P[1], 0.0])
-			if abs(d[1]) < 1e-6:
-				d = np.array([1.0, 0.0, 0.0])
-			d /= np.linalg.norm(d)
-			row.append(vid(P + d * inset - np.array([0, 0, drop])))
-		rows.append(row)
-	return rows
+		return at(i) * (1 - t) + at(i + 1) * t
 
+	def upper_normal(p, a, sgn):
+		e = 1e-3
+		dp = upper_at(min(1, p + e), a, sgn) - upper_at(max(0, p - e), a, sgn)
+		da = upper_at(p, min(1, a + e), sgn) - upper_at(p, max(0, a - e), sgn)
+		n = np.cross(dp, da) * (1 if sgn > 0 else -1)
+		if np.linalg.norm(n) < 1e-12:
+			# (At its very heel or toe: straight out back, or ahead.)
+			n = np.array([-1.0 if p < 0.5 else 1.0, 0, 0])
+		n /= np.linalg.norm(n)
+		# (Out of the shoe, whichever way the stations run.)
+		mid = np.array([XH + 0.5 * LEN, float(C.center_y(0.5)), 0.03])
+		if np.dot(n, upper_at(p, a, sgn) - mid) < 0:
+			n = -n
+		return n
 
-lat_l = lining(edge_lat)
-med_l = lining(edge_med)
-for r in range(len(med_l)):
-	med_l[r][0] = lat_l[r][0]
-for rows, flip in ((lat_l, False), (med_l, True)):
-	for r in range(len(rows) - 1):
-		for j in range(len(rows[r]) - 1):
-			a, b = rows[r][j], rows[r][j + 1]
-			c, d = rows[r + 1][j + 1], rows[r + 1][j]
-			if flip:
-				quad(a, d, c, b, P_LINING)
-			else:
-				quad(a, b, c, d, P_LINING)
+	# His leg must stay in it: no point of the upper inside his leg (and
+	# his sock), up its collar. Each column of it pushed out as far as its
+	# points most need, all of it from there up and less on down it - and
+	# the columns either side of one pushed out part of the way too, so its
+	# collar rounds out smoothly past his ankle bones, never in steps.
+	ring = [heel_col] + [lat_cols[i] for i in range(1, S)] + [toe_col] + [med_cols[i] for i in range(S - 1, 0, -1)]
 
-# ---- the sole -------------------------------------------------------------------
-# Rings round it, bottom to top: its tread's edge, the outsole's rounded
-# edge, its top edge, the midsole's fullest, its lip tucked in under the
-# upper.
-SOLE_ROWS = [
-	# (how much wider than the upper's line, how far up the sole)
-	(-0.0005, 0.0),
-	(0.0018, 0.16),
-	(0.0028, 0.50),
-	(0.0022, 1.0),
-	(0.0003, 1.05),
-]
+	def short_of(P):
+		"""How far a point of the upper is in from where it must be, and
+		the way out from his leg there."""
+		c, _ = leg_at(P[2])
+		d = P[:2] - c
+		ang = math.atan2(d[1], d[0])
+		c2, r = leg_reach(P[2], ang)
+		e = P[:2] - c2
+		dist = np.linalg.norm(e)
+		if dist < 1e-6:
+			return 0.0, np.zeros(2)
+		return r + LEG_GAP + 0.0010 - dist, e / dist
 
+	ring_at = {col[0]: i for i, col in enumerate(ring)}
+	want = np.zeros(len(ring))
+	low_z = np.full(len(ring), 1.0)
+	for ci, col in enumerate(ring):
+		for v in col:
+			P = M.V[v]
+			if P[2] < 0.046:
+				continue
+			k, _ = short_of(P)
+			if k > 0:
+				want[ci] = max(want[ci], k)
+				low_z[ci] = min(low_z[ci], P[2])
+	for _ in range(4):
+		near = 0.3 * np.roll(want, 1) + 0.4 * want + 0.3 * np.roll(want, -1)
+		low_n = np.minimum(np.roll(low_z, 1), np.roll(low_z, -1))
+		low_z = np.where(near > want, np.minimum(low_z, low_n), low_z)
+		want = np.maximum(want, near)
+	if os.environ.get("SHOE_DEBUG"):
+		for ci, col in enumerate(ring):
+			print(C.name, ci, round(float(M.V[col[-1]][2]), 4), round(float(want[ci]), 4), round(float(low_z[ci]), 4))
+	for ci, col in enumerate(ring):
+		if want[ci] <= 0:
+			continue
+		for v in col:
+			P = M.V[v]
+			f = float(smoothstep(low_z[ci] - LEG_FADE, low_z[ci], P[2]))
+			if f <= 0:
+				continue
+			_, way = short_of(P)
+			M.V[v][:2] = P[:2] + way * want[ci] * f
+		# (And no point of it still in his leg.)
+		for v in col:
+			P = M.V[v]
+			if P[2] >= 0.046:
+				k, way = short_of(P)
+				if k > 0:
+					M.V[v][:2] = P[:2] + way * k
 
-# How far up its sole the outsole comes: a third of the way, up round the
-# toe (its toe bumper) and a little up the heel.
-def tread_top(p):
-	return 0.30 + 0.75 * smoothstep(0.91, 0.995, p) + 0.12 * (1 - smoothstep(0.0, 0.08, p))
+	# ---- its lining: the top rolled in over its padding, down round his leg ----
+	open_st = [i for i in range(1, S) if not closed_at[i]]
+	edge_lat = [heel_col] + [lat_cols[i] for i in open_st]
+	edge_med = [heel_col] + [med_cols[i] for i in open_st]
 
+	def down_col(col, z):
+		"""Where a column of the upper is at height z (its points bottom up)."""
+		pts = [M.V[v] for v in col]
+		for a, b in zip(pts, pts[1:]):
+			if a[2] <= z <= b[2] and b[2] > a[2]:
+				return a + (b - a) * ((z - a[2]) / (b[2] - a[2]))
+		return pts[0] if z < pts[0][2] else pts[-1]
 
-def sole_point(i, side, grow, up):
-	if side == 0:
-		x = XS[i] + (-grow if i == 0 else grow)
-		y = CY[i]
-	else:
-		w = med_w[i] if side > 0 else lat_w[i]
-		x = XS[i]
-		y = CY[i] + side * (w + grow)
-	return np.array([x, y, ZB[i] + thick(PS[i]) * up])
+	def inward(col, z, q):
+		"""In off the upper square to it at height z (as the columns either
+		side of it have it there - not along it), at its point q."""
+		at = ring_at[col[0]]
+		e = down_col(ring[(at + 1) % len(ring)], z)[:2] - down_col(ring[at - 1], z)[:2]
+		n = np.array([-e[1], e[0]])
+		nl = np.linalg.norm(n)
+		mid = np.array([q[0], float(C.center_y((q[0] - XH) / LEN))])
+		if nl < 1e-9:
+			n = mid - q[:2]
+			nl = max(np.linalg.norm(n), 1e-9)
+		n /= nl
+		if np.dot(n, mid - q[:2]) < 0:
+			n = -n
+		return n, np.linalg.norm(mid - q[:2])
 
+	def lining(cols, sgn):
+		# Rows: over the top of the padding, its inside face round his leg,
+		# down it into the shoe - and on down inside the upper (as the upper
+		# goes), so nothing is seen through the shoe past his leg.
+		ids = [col[-1] for col in cols]
+		rows = [[M.v(M.V[v].copy()) for v in ids]]
+		for over, drop in ((0.5, -0.0016),):
+			row = []
+			for col, v in zip(cols, ids):
+				P = M.V[v]
+				if P[0] < COLLAR_FRONT - 0.002:
+					c, _ = leg_at(P[2])
+					d = c - P[:2]
+					d /= max(np.linalg.norm(d), 1e-9)
+					inset = (C.PAD + 0.0006) * over
+				else:
+					d, _ = inward(col, P[2], P)
+					inset = 0.0030 * over
+				q = P.copy()
+				q[:2] += d * inset
+				q[2] -= drop
+				row.append(M.v(q))
+			rows.append(row)
+		for drop, deep in ((0.0012, False), (0.0065, False), (0.0140, False), (LINING_DEEP, True)):
+			row = []
+			for col, v in zip(cols, ids):
+				P = M.V[v]
+				z = P[2] - drop
+				q = down_col(col, z).copy()
+				if not deep and P[0] < COLLAR_FRONT - 0.002:
+					# Round his leg: close round it (his sock), never out
+					# through the upper.
+					c, _ = leg_at(z)
+					d = q[:2] - c
+					cur = np.linalg.norm(d)
+					c2, r = leg_reach(z, math.atan2(d[1], d[0]))
+					d = q[:2] - c2
+					cur = np.linalg.norm(d)
+					if cur > 1e-6:
+						q[:2] = c2 + d / cur * min(cur - 0.0012, r + LEG_GAP * 0.5)
+					row.append(M.v(q))
+					continue
+				n, room = inward(col, z, q)
+				inset = (
+					LINING_IN
+					if deep
+					else (C.PAD + 0.0006 if drop < 0.005 else max(C.PAD + 0.0006, 0.0028))
+					if P[0] < COLLAR_FRONT - 0.002
+					else 0.0030
+				)
+				q[:2] += n * min(inset, room * 0.5)
+				row.append(M.v(q))
+			rows.append(row)
+		return rows
 
-sole_rings = []
-for grow, up in SOLE_ROWS:
+	lat_l = lining(edge_lat, -1)
+	med_l = lining(edge_med, 1)
+	for r in range(len(med_l)):
+		med_l[r][0] = lat_l[r][0]
+	for side, (rows, flip) in enumerate(((lat_l, False), (med_l, True))):
+		f0 = len(M.F)
+		for r in range(len(rows) - 1):
+			for j in range(len(rows[r]) - 1):
+				a, b = rows[r][j], rows[r][j + 1]
+				c, d = rows[r + 1][j + 1], rows[r + 1][j]
+				if flip:
+					M.quad(a, d, c, b, P_LINING)
+				else:
+					M.quad(a, b, c, d, P_LINING)
+		# (Seen from in round his leg; its two sides alike.)
+		if side == 0:
+			M.orient(f0, axis, inward=True)
+		else:
+			M.match(f0)
+
+	# ---- the sole ---------------------------------------------------------------
+	# Round it, heel round the outside to the toe and back round the inside:
+	# where the upper meets it, and which way is out from there.
 	stations = [(0, 0)] + [(i, -1) for i in range(1, S)] + [(S, 0)] + [(i, 1) for i in range(S - 1, 0, -1)]
-	r = []
-	for i, side in stations:
-		v = vid(sole_point(i, side, grow, up))
-		tread[v] = up - tread_top(PS[i])
-		r.append(v)
-	sole_rings.append(r)
-NS = len(sole_rings[0])
-for k in range(len(SOLE_ROWS) - 1):
-	a, b = sole_rings[k], sole_rings[k + 1]
-	for c in range(NS):
-		d = (c + 1) % NS
-		quad(a[c], a[d], b[d], b[c], P_SOLE)
+	line = np.array([[XS[i], CY[i] + (sgn * float(C.half_width(PS[i], sgn)) if sgn else 0.0)] for i, sgn in stations])
+	NS = len(line)
+	out = np.zeros_like(line)
+	for j in range(NS):
+		t = line[(j + 1) % NS] - line[j - 1]
+		n = np.array([t[1], -t[0]])
+		out[j] = n / np.linalg.norm(n)
+	# (Out of it, whichever way round.)
+	if np.dot(out[1], line[1] - line.mean(0)) < 0:
+		out = -out
+	# Rings round it, bottom to top: its tread's edge, the outsole's rounded
+	# edge, its top edge, the groove at the outsole's seam, the midsole up
+	# its side, a groove round it, its fullest, its top edge rounded over,
+	# its lip tucked in under the upper. (How far out past the upper's line,
+	# how far up the sole.)
+	SOLE_ROWS = [
+		(-0.0006, 0.0),
+		(0.0014, 0.07),
+		(0.0020, 0.26),
+		(0.0015, 0.31),
+		(0.0027, 0.50),
+		(0.0024, 0.64),
+		(0.0028, 0.78),
+		(0.0015, 0.98),
+		(0.0000, 1.04),
+	]
+	# (A cupsole flares more under his heel and out under his little toe.)
+	flare = np.array([1.0 + 0.55 * float(1 - smoothstep(0.0, 0.22, PS[i])) + (0.35 * float(bump(0.55, 0.9, PS[i])) if sgn < 0 else 0.0) for i, sgn in stations])
 
+	def tread_top(p):
+		# How far up its sole the outsole comes: a third of the way, up round
+		# the toe (its toe bumper) and a little up the heel. (The same for
+		# every cut: so is each point's tread.)
+		return 0.30 + 0.72 * float(smoothstep(0.90, 0.995, p)) + 0.10 * float(1 - smoothstep(0.0, 0.08, p))
 
-# Its bottom (the outsole): across it. (Inside, under his foot, nothing:
-# his leg fills the collar.)
-def cap(r, part, down):
-	lat = r[1:S]
-	med = r[S + 1 :][::-1]
-	heel, toe_ = r[0], r[S]
-	if down:
-		tri(heel, med[0], lat[0], part)
-		for i in range(S - 2):
-			quad(lat[i], med[i], med[i + 1], lat[i + 1], part)
-		tri(lat[-1], med[-1], toe_, part)
+	sole_from = len(M.F)
+	rings = []
+	for grow, up in SOLE_ROWS:
+		r = []
+		for j, (i, sgn) in enumerate(stations):
+			g = grow * (flare[j] if grow > 0 else 1.0) * (C.FLARE if grow > 0 else 1.0)
+			if C.canvas and grow > 0:
+				# (Canvas: a straight rubber band round it, no flare.)
+				g = 0.0006 if 0.04 < up < 1.0 else grow * 0.5
+			xy = line[j] + out[j] * g
+			zb = float(C.z_bottom(PS[i]))
+			zt = float(C.sole_top(PS[i], sgn))
+			v = M.v([xy[0], xy[1], zb + (zt - zb) * up])
+			M.tread[v] = up - tread_top(PS[i])
+			M.up[v] = up
+			r.append(v)
+		rings.append(r)
+	for k in range(len(rings) - 1):
+		a, b = rings[k], rings[k + 1]
+		for c in range(NS):
+			d = (c + 1) % NS
+			M.quad(a[c], a[d], b[d], b[c], P_SOLE)
+	# Its bottom: across it, station by station (its tread).
+	ACROSS = 3
+	bottom = rings[0]
+	rowsb = []
+	for i in range(1, S):
+		lat = bottom[stations.index((i, -1))]
+		med = bottom[stations.index((i, 1))]
+		row = [lat]
+		for j in range(1, ACROSS + 1):
+			t = j / (ACROSS + 1)
+			v = M.v(M.V[lat] * (1 - t) + M.V[med] * t)
+			M.tread[v] = -1.0
+			M.up[v] = 0.0
+			row.append(v)
+		row.append(med)
+		rowsb.append(row)
+	heel, toe_ = bottom[0], bottom[stations.index((S, 0))]
+	for j in range(ACROSS + 1):
+		M.tri(heel, rowsb[0][j + 1], rowsb[0][j], P_SOLE)
+		M.tri(toe_, rowsb[-1][j], rowsb[-1][j + 1], P_SOLE)
+	for r in range(len(rowsb) - 1):
+		for j in range(ACROSS + 1):
+			a, b = rowsb[r][j], rowsb[r][j + 1]
+			c, d = rowsb[r + 1][j + 1], rowsb[r + 1][j]
+			M.quad(a, b, c, d, P_SOLE)
+	M.orient(sole_from, axis)
+	# Its footbed, inside it, across its top: up into the shoe. (Its own
+	# points, just in from the sole's.)
+	top = [M.v(M.V[v] + np.array([*(-out[j] * 0.0004), -0.0004])) for j, v in enumerate(rings[-1])]
+	rowst = []
+	for i in range(1, S):
+		lat = top[stations.index((i, -1))]
+		med = top[stations.index((i, 1))]
+		rowst.append([lat, med])
+	bed_from = len(M.F)
+	heel, toe_ = top[0], top[stations.index((S, 0))]
+	M.tri(heel, rowst[0][1], rowst[0][0], P_LINING)
+	M.tri(toe_, rowst[-1][0], rowst[-1][1], P_LINING)
+	for r in range(len(rowst) - 1):
+		for j in range(1):
+			a, b = rowst[r][j], rowst[r][j + 1]
+			c, d = rowst[r + 1][j + 1], rowst[r + 1][j]
+			M.quad(a, b, c, d, P_LINING)
+	M.orient(bed_from, lambda c: c - np.array([0.0, 0.0, 1.0]))
+
+	# ---- panels over the upper ---------------------------------------------------
+	# Each: columns along it (p, each side), rows from the sole up to its
+	# edge (`top`, of the way up the upper there); laid on the upper, so
+	# thick, a wall round its edge down onto the upper.
+	def panel(name, p0, p1, top, thick, nrow, wraps, from_a=None):
+		"""Laid on the upper's own columns from p0 to p1 (each side; round
+		the toe or the heel as one), its rows up them from the sole - or from
+		from_a - to its edge, `top` (of the way up the upper there; where it
+		is 0 the panel is down at the sole, out of sight)."""
+		code = PANELS[name]
+		inside = [i for i in range(1, S) if p0 <= PS[i] <= p1]
+		if wraps == "toe":
+			groups = [[(-1, i) for i in inside] + [(1, S)] + [(1, i) for i in inside[::-1]]]
+		elif wraps == "heel":
+			groups = [[(-1, i) for i in inside[::-1]] + [(1, 0)] + [(1, i) for i in inside]]
+		else:
+			groups = [[(sgn, i) for i in inside] for sgn in (-1, 1)]
+		for cols in groups:
+			grid = []
+			for r in range(nrow):
+				row = []
+				for sgn, i in cols:
+					p = PS[i]
+					hi = float(top(p))
+					lo = 0.0 if from_a is None else float(from_a(p))
+					a = lo + (hi - lo) * r / (nrow - 1)
+					q = upper_at(p, a, sgn) + upper_normal(p, a, sgn) * thick
+					v = M.v(q)
+					M.tread[v] = float(code)
+					row.append(v)
+				grid.append(row)
+			f0 = len(M.F)
+			M.grid(grid, P_PANEL)
+			M.orient(f0, axis)
+			# (Its edge: a wall from it down onto the upper.)
+			edge = grid[-1] if from_a is None else grid[0]
+			wall = []
+			for (sgn, i), v in zip(cols, edge):
+				p = PS[i]
+				a = float(top(p)) if from_a is None else float(from_a(p))
+				q = upper_at(p, a, sgn) - upper_normal(p, a, sgn) * 0.0002
+				w = M.v(q)
+				M.tread[w] = float(code)
+				wall.append(w)
+			f0 = len(M.F)
+			M.grid([edge, wall], P_PANEL)
+			M.match(f0)
+
+	# (Where the toe's and the heel's panels may reach, in every cut: each
+	# cut's own edge says how far each goes.)
+	TOE_FROM, HEEL_TO = 0.46, 0.36
+	if C.canvas:
+		# The rubber toe cap, over the front of his toes; the heel's own
+		# little rubber patch, low on it.
+		panel("toe", TOE_FROM, 1.0, lambda p: 0.46 * float(smoothstep(0.76, 0.93, p)) + 0.04 * float(smoothstep(0.93, 1.0, p)), 0.0010, 5, "toe")
+		panel("heel", 0.0, HEEL_TO, lambda p: 0.20 * (1 - float(smoothstep(0.03, 0.13, p))), 0.0005, 5, "heel")
 	else:
-		tri(heel, lat[0], med[0], part)
-		for i in range(S - 2):
-			quad(lat[i], lat[i + 1], med[i + 1], med[i], part)
-		tri(lat[-1], toe_, med[-1], part)
+		# The mudguard, round his toes and low along both sides; the heel
+		# counter, round his heel and up the back of it.
+		panel("toe", TOE_FROM, 1.0, lambda p: 0.36 * float(smoothstep(0.47, 0.96, p)) ** 0.7 + 0.06 * float(smoothstep(0.93, 1.0, p)), 0.0005, 5, "toe")
+		panel("heel", 0.0, HEEL_TO, lambda p: 0.62 * (1 - float(smoothstep(0.0, 0.35, p)) ** 0.8), 0.0006, 5, "heel")
+	# The eyestays, down each side of the laces.
+	STAY_W = 0.0062
+
+	def stay_from(p):
+		# (Of the way up the upper there: so far down from its edge.)
+		end, _ = column_end(int(np.clip(np.searchsorted(PS, p), 1, S - 1)), 1)
+		h = max(1e-6, float(C.eyestay(min(p, P_THROAT))) - float(C.sole_top(p, 1)))
+		return 1.0 - min(0.45, STAY_W / h)
+
+	panel("stay", P_COLLAR - 0.02, P_THROAT - 0.001, lambda p: 1.0, 0.0004, 2, None, from_a=stay_from)
+
+	# ---- the tongue -----------------------------------------------------------------
+	# Padded, from under the laces at the toe box up the front of his ankle,
+	# standing up past the top eyelets.
+	TW = 0.0124
+	path = []
+	for p in np.linspace(P_THROAT + 0.02, P_COLLAR, 7):
+		path.append((XH + p * LEN, float(C.eyestay(min(p, P_THROAT))) - 0.0016, float(p)))
+	x1, z1, _ = path[-1]
+	stand = 0.006 if not C.canvas else 0.004
+	path.append((x1 - 0.0012, z1 + stand * 0.55, P_COLLAR))
+	path.append((x1 - 0.0024, z1 + stand, P_COLLAR))
+	NT = len(path)
+	across = np.linspace(-1, 1, 5)
+	tongue_top, tongue_bot = [], []
+	puff_k = 0.6 if C.canvas else 1.0
+	for j, (x, z, p) in enumerate(path):
+		a = j / (NT - 1)
+		upright = j >= NT - 2
+		w = TW * (1.0 if not upright else 1.04)
+		cy = float(C.center_y(p))
+		ys = across * w + cy
+		puff = (0.0022 if not upright else 0.0032) * puff_k * (1 - across**2) ** 0.6
+		if upright:
+			tongue_top.append([M.v([x + pf, y, z]) for y, pf in zip(ys, puff)])
+			tongue_bot.append([M.v([x - 0.0030 * puff_k, y, z - 0.001 * (j - NT + 3)]) for y in ys])
+		else:
+			tongue_top.append([M.v([x, y, z + pf]) for y, pf in zip(ys, puff)])
+			tongue_bot.append([M.v([x - 0.0012 * a, y, z - 0.0030]) for y in ys])
+	n_ac = len(across)
+	tongue_from = len(M.F)
+	for j in range(NT - 1):
+		for k in range(n_ac - 1):
+			M.quad(tongue_top[j][k], tongue_top[j][k + 1], tongue_top[j + 1][k + 1], tongue_top[j + 1][k], P_TONGUE)
+			M.quad(tongue_bot[j][k], tongue_bot[j + 1][k], tongue_bot[j + 1][k + 1], tongue_bot[j][k + 1], P_TONGUE)
+		M.quad(tongue_top[j][0], tongue_top[j + 1][0], tongue_bot[j + 1][0], tongue_bot[j][0], P_TONGUE)
+		M.quad(tongue_top[j][-1], tongue_bot[j][-1], tongue_bot[j + 1][-1], tongue_top[j + 1][-1], P_TONGUE)
+	for k in range(n_ac - 1):
+		j = NT - 1
+		M.quad(tongue_top[j][k], tongue_top[j][k + 1], tongue_bot[j][k + 1], tongue_bot[j][k], P_TONGUE)
+	M.orient(tongue_from)
+	tongue_z = lambda p: float(C.eyestay(min(p, P_THROAT))) - 0.0016 + 0.0022 * puff_k
+
+	# ---- eyelets, laces -----------------------------------------------------------
+	NE = 6  # eyelets up each side
+
+	def eyelet(j, sgn):
+		a = j / (NE - 1)
+		p = P_THROAT - 0.012 - a * (P_THROAT - P_COLLAR - 0.022)
+		lo = stay_from(p)
+		q = upper_at(p, (1 + lo) / 2, sgn) + upper_normal(p, (1 + lo) / 2, sgn) * 0.0006
+		return q, upper_normal(p, (1 + lo) / 2, sgn), p
+
+	eyes = {(j, sgn): eyelet(j, sgn) for j in range(NE) for sgn in (-1, 1)}
+	# Each a little ring on its eyestay.
+	for (j, sgn), (q, n, p) in eyes.items():
+		t1 = np.cross(n, [0, 0, 1.0])
+		t1 /= np.linalg.norm(t1)
+		t2 = np.cross(n, t1)
+		# (A disc: its hole in the middle - `tread` 1 there, 0 round its rim:
+		# see sculptGl.ts - its rim a little down onto the eyestay.)
+		R1 = 0.0021
+		hole = M.v(q)
+		M.tread[hole] = 1.0
+		rim = []
+		for k in range(6):
+			ang = k * math.pi / 3
+			d = t1 * math.cos(ang) + t2 * math.sin(ang)
+			rim.append(M.v(q + d * R1 - n * 0.0004))
+		f0 = len(M.F)
+		for k in range(6):
+			M.tri(hole, rim[k], rim[(k + 1) % 6], P_EYELET)
+		M.orient(f0, lambda c, q=q, n=n: q - n * 0.01)
+
+	laces = []  # each: the points a lace runs through
+	lift = lambda P, h: P + np.array([0, 0, h])
+	for j in range(NE - 1):
+		for sgn, lo in ((-1, 0.0), (1, 0.0010)):
+			A = eyes[(j, sgn)][0]
+			Bp = eyes[(j + 1, -sgn)][0]
+			pm = (eyes[(j, sgn)][2] + eyes[(j + 1, -sgn)][2]) / 2
+			mid = (A + Bp) / 2
+			mid[2] = max(mid[2], tongue_z(pm) + 0.0012 + lo)
+			laces.append([A, mid, Bp])
+	A, Bp = eyes[(0, -1)][0], eyes[(0, 1)][0]
+	mid = (A + Bp) / 2
+	mid[2] = max(mid[2], tongue_z(eyes[(0, 1)][2]) + 0.0008)
+	laces.append([A, mid, Bp])
+	# The bow at the top: a loop out to each side, and its two ends hanging.
+	top_l, top_r = eyes[(NE - 1, -1)][0], eyes[(NE - 1, 1)][0]
+	knot = (top_l + top_r) / 2
+	knot[2] = max(knot[2], tongue_z(P_COLLAR) + 0.0016)
+	knot[0] -= 0.0006
+	for sgn in (-1, 1):
+		loop_out = knot + np.array([0.0046, sgn * 0.0105, -0.0034])
+		loop_up = knot + np.array([0.0015, sgn * 0.0055, 0.0034])
+		loop_dn = knot + np.array([0.0060, sgn * 0.0060, -0.0016])
+		laces.append([knot, loop_up, loop_out, loop_dn, knot + np.array([0.0006, sgn * 0.0008, 0.0])])
+		tail_a = knot + np.array([0.0030, sgn * 0.0030, -0.0022])
+		tail_b = knot + np.array([0.0080, sgn * 0.0052, -0.0060])
+		laces.append([knot, tail_a, tail_b])
+	lace_mesh(M, laces, flat=not C.canvas)
+
+	# ---- the pull tab -----------------------------------------------------------------
+	hb = M.V[heel_col[-1]]
+	TAB_W = 0.0036
+	h = 0.0060 if not C.canvas else 0.0
+	tab = [
+		M.v(hb + np.array([0.0010, -TAB_W, -0.0070])),
+		M.v(hb + np.array([0.0010, TAB_W, -0.0070])),
+		M.v(hb + np.array([-0.0016, TAB_W, h + 0.0012])),
+		M.v(hb + np.array([-0.0016, -TAB_W, h + 0.0012])),
+		M.v(hb + np.array([0.0028, -TAB_W, -0.0070])),
+		M.v(hb + np.array([0.0028, TAB_W, -0.0070])),
+		M.v(hb + np.array([0.0004, TAB_W, h + 0.0012])),
+		M.v(hb + np.array([0.0004, -TAB_W, h + 0.0012])),
+	]
+	tab_from = len(M.F)
+	M.quad(tab[0], tab[1], tab[2], tab[3], P_TAB)
+	M.quad(tab[4], tab[7], tab[6], tab[5], P_TAB)
+	M.quad(tab[3], tab[2], tab[6], tab[7], P_TAB)
+	M.quad(tab[0], tab[3], tab[7], tab[4], P_TAB)
+	M.quad(tab[1], tab[5], tab[6], tab[2], P_TAB)
+	M.orient(tab_from)
+	return C, M, same
 
 
-cap(sole_rings[0], P_SOLE, True)
+def lace_mesh(M, laces, flat=True):
+	"""The laces swept along their lines in Blender (curves, with a flat
+	lace's section - a rounder, thinner one's on canvas), turned into faces;
+	each end closed (the same way whatever the cut, so every cut's laces
+	have the same faces)."""
+	W = 0.0013 if flat else 0.0008
+	T = 0.00045 if flat else 0.00055
+	if bpy is None:
+		raise SystemExit("shoe.py: run it in Blender (its laces are Blender curves)")
+	for ob in list(bpy.data.objects):
+		bpy.data.objects.remove(ob)
+	# (Its section: a flat lace's, four points round - a diamond as wide as
+	# the lace, as thick.)
+	prof = bpy.data.curves.new("section", "CURVE")
+	ps = prof.splines.new("POLY")
+	ps.points.add(3)
+	for pt, c in zip(ps.points, [(-W, 0, 0, 1), (0, T, 0, 1), (W, 0, 0, 1), (0, -T, 0, 1)]):
+		pt.co = c
+	ps.use_cyclic_u = True
+	section = bpy.data.objects.new("section", prof)
+	bpy.context.scene.collection.objects.link(section)
+	for pts in laces:
+		cu = bpy.data.curves.new("lace", "CURVE")
+		cu.dimensions = "3D"
+		cu.twist_mode = "Z_UP"
+		sp = cu.splines.new("BEZIER")
+		sp.bezier_points.add(len(pts) - 1)
+		for bp, p in zip(sp.bezier_points, pts):
+			bp.co = tuple(float(x) for x in p)
+			bp.handle_left_type = bp.handle_right_type = "AUTO"
+		cu.resolution_u = 2
+		cu.bevel_mode = "OBJECT"
+		cu.bevel_object = section
+		cu.use_fill_caps = False
+		ob = bpy.data.objects.new("lace", cu)
+		bpy.context.scene.collection.objects.link(ob)
+		dg = bpy.context.evaluated_depsgraph_get()
+		me = ob.evaluated_get(dg).to_mesh()
+		base = len(M.V)
+		f0 = len(M.F)
+		Vl = np.array([v.co[:] for v in me.vertices], float)
+		for v in Vl:
+			M.V.append(v)
+		edges = {}
+		directed = set()
+		for poly in me.polygons:
+			ids = list(poly.vertices)
+			for k in range(len(ids)):
+				directed.add((ids[k], ids[(k + 1) % len(ids)]))
+			for k in range(len(ids)):
+				e = tuple(sorted((ids[k], ids[(k + 1) % len(ids)])))
+				edges[e] = edges.get(e, 0) + 1
+			ids = [base + i for i in ids]
+			if len(ids) == 4:
+				M.quad(*ids, P_LACE)
+			else:
+				for k in range(1, len(ids) - 1):
+					M.tri(ids[0], ids[k], ids[k + 1], P_LACE)
+		# (Its two open ends: each ring closed round from its first point.)
+		open_e = [e for e, n in edges.items() if n == 1]
+		nbr = {}
+		for a, b in open_e:
+			nbr.setdefault(a, []).append(b)
+			nbr.setdefault(b, []).append(a)
+		seen = set()
+		for start in sorted(nbr):
+			if start in seen:
+				continue
+			loop = [start]
+			seen.add(start)
+			prev, cur = None, start
+			while True:
+				nx = [x for x in nbr[cur] if x != prev and x not in seen]
+				if not nx:
+					break
+				prev, cur = cur, min(nx)
+				loop.append(cur)
+				seen.add(cur)
+			# (Round the way its tube's faces don't go along their edge.)
+			if (loop[0], loop[1]) in directed:
+				loop = loop[::-1]
+			for k in range(1, len(loop) - 1):
+				M.tri(base + loop[0], base + loop[k], base + loop[k + 1], P_LACE)
+		M.orient(f0)
+		ob.evaluated_get(dg).to_mesh_clear()
+		bpy.data.objects.remove(ob)
 
-# ---- the tongue -------------------------------------------------------------------
-# Padded, from under the laces at the toe box up the front of his ankle,
-# standing up past the top eyelets.
-TW = 0.0128
-# (Its line, toe to top: down the throat under the laces to the top
-# eyelets, then up the front of his ankle.)
-path = []
-for p in np.linspace(P_THROAT + 0.02, P_COLLAR, 6):
-	path.append((XH + p * LEN, float(eyestay(min(p, P_THROAT))) - 0.0016, float(p)))
-x1, z1, _ = path[-1]
-path.append((x1 - 0.0012, z1 + 0.0065, P_COLLAR))
-path.append((x1 - 0.0026, z1 + 0.0125, P_COLLAR))
-NT = len(path)
-tongue_top, tongue_bot = [], []
-for j, (x, z, p) in enumerate(path):
-	a = j / (NT - 1)
-	up = j >= NT - 2
-	w = TW * (1.0 if not up else 1.05)
-	cy = float(center_y(p))
-	ys = np.linspace(-w, w, 5) + cy
-	puff = (0.0024 if not up else 0.0034) * (1 - np.linspace(-1, 1, 5) ** 2)
-	if up:
-		# (Standing up: its face forward, padded out.)
-		tongue_top.append([vid(np.array([x + pf, y, z])) for y, pf in zip(ys, puff)])
-		tongue_bot.append([vid(np.array([x - 0.0034, y, z - 0.001 * (j - NT + 3)])) for y in ys])
-	else:
-		tongue_top.append([vid(np.array([x, y, z + pf])) for y, pf in zip(ys, puff)])
-		tongue_bot.append([vid(np.array([x - 0.0012 * a, y, z - 0.0034])) for y in ys])
-for j in range(NT - 1):
-	for k in range(4):
-		quad(tongue_top[j][k], tongue_top[j][k + 1], tongue_top[j + 1][k + 1], tongue_top[j + 1][k], P_TONGUE)
-		quad(tongue_bot[j][k], tongue_bot[j + 1][k], tongue_bot[j + 1][k + 1], tongue_bot[j][k + 1], P_TONGUE)
-	quad(tongue_top[j][0], tongue_top[j + 1][0], tongue_bot[j + 1][0], tongue_bot[j][0], P_TONGUE)
-	quad(tongue_top[j][4], tongue_bot[j][4], tongue_bot[j + 1][4], tongue_top[j + 1][4], P_TONGUE)
-for k in range(4):
-	j = NT - 1
-	quad(tongue_top[j][k], tongue_top[j][k + 1], tongue_bot[j][k + 1], tongue_bot[j][k], P_TONGUE)
 
-# ---- the laces -------------------------------------------------------------------
-# Across the throat, eyestay to eyestay, crossed: each a flat strip, a
-# little thick.
-NE = 6  # eyelets up each side
-
-
-def bar(A, B, wide=0.0017, thin=0.0006, part=P_LACE):
-	A, B = np.asarray(A, float), np.asarray(B, float)
-	d = (B - A) / np.linalg.norm(B - A)
-	sx = np.cross(d, np.array([0.0, 0.0, 1.0]))
-	sx /= np.linalg.norm(sx)
-	sz = np.cross(sx, d)
-	# (Its long way across: across his foot, flat on top of it.)
-	ra, rb = [], []
-	for k in range(4):
-		ang = k * math.pi / 2 + math.pi / 4
-		o = sx * math.cos(ang) * wide * 1.414 + sz * math.sin(ang) * thin * 1.414
-		ra.append(vid(A + o))
-		rb.append(vid(B + o))
-	for k in range(4):
-		k2 = (k + 1) % 4
-		quad(ra[k], rb[k], rb[k2], ra[k2], part)
-	# (Closed at its ends: so a body drawn coarser - him far off - can let
-	# it go, as it can't the open edge of a part.)
-	quad(ra[3], ra[2], ra[1], ra[0], part)
-	quad(rb[0], rb[1], rb[2], rb[3], part)
+def finish(C, M, same):
+	V = np.array(M.V)
+	F = [list(f) for f, _ in M.F]
+	part_f = np.array([p for _, p in M.F], np.int64)
+	remap = np.arange(len(V))
+	for a, b in same.items():
+		remap[a] = b
+	F = [[int(remap[i]) for i in f] for f in F]
+	part_v = np.full(len(V), -1)
+	for f, p in zip(F, part_f):
+		for i in f:
+			assert part_v[i] in (-1, p), f"point {i} on two parts"
+			part_v[i] = p
+	tread_v = np.zeros(len(V))
+	up_v = np.zeros(len(V))
+	for v, t in M.tread.items():
+		tread_v[remap[v]] = t
+	for v, t in M.up.items():
+		up_v[remap[v]] = t
+	used = np.unique([i for f in F for i in f])
+	new = -np.ones(len(V), int)
+	new[used] = np.arange(len(used))
+	V, part_v, tread_v, up_v = V[used], part_v[used], tread_v[used], up_v[used]
+	F = [[int(new[i]) for i in f] for f in F]
+	V[:, 0] += ANKLE[0]
+	V[:, 1] += ANKLE[1]
+	# The shoe's top along it, heel to toe, for its pictures (shoeArt.ts).
+	prof = []
+	for p in np.linspace(0, 1, 11):
+		x = XH + p * LEN + ANKLE[0]
+		near = (np.abs(V[:, 0] - x) < LEN / 20) & np.isin(part_v, [P_UPPER, P_PANEL])
+		prof.append(float(V[near, 2].max()))
+	prof = np.array(prof)
+	tris, tri_part = [], []
+	for f, p in zip(F, part_f):
+		for k in range(1, len(f) - 1):
+			tris.append([f[0], f[k], f[k + 1]])
+			tri_part.append(p)
+	return dict(
+		V=V,
+		part_v=part_v,
+		tread_v=tread_v,
+		up_v=up_v,
+		tris=np.array(tris, np.int64),
+		tri_part=np.array(tri_part, np.int64),
+		parts=np.array(PARTS),
+		profile=prof,
+		length=np.array([XH, XT]),
+	)
 
 
-def eyelet(j, sgn):
-	a = j / (NE - 1)
-	p = P_COLLAR + 0.015 + a * (P_THROAT - P_COLLAR - 0.04)
-	return np.array([XH + p * LEN, float(center_y(p)) + sgn * (LACE_GAP + 0.0014), eyestay(p) + 0.0004])
-
-
-for j in range(NE - 1):
-	lift = np.array([0, 0, 0.0010])
-	bar(eyelet(j, -1), eyelet(j + 1, 1) + lift)
-	bar(eyelet(j, 1) + lift, eyelet(j + 1, -1) + lift * 2)
-bar(eyelet(0, -1) + np.array([0, 0, 0.0006]), eyelet(0, 1) + np.array([0, 0, 0.0006]))
-
-# ---- the pull tab -------------------------------------------------------------------
-hb = verts[heel_col[-1]]
-TAB_W = 0.0034
-tab = [
-	vid(hb + np.array([0.0010, -TAB_W, -0.007])),
-	vid(hb + np.array([0.0010, TAB_W, -0.007])),
-	vid(hb + np.array([-0.0018, TAB_W, 0.0072])),
-	vid(hb + np.array([-0.0018, -TAB_W, 0.0072])),
-	vid(hb + np.array([0.0030, -TAB_W, -0.007])),
-	vid(hb + np.array([0.0030, TAB_W, -0.007])),
-	vid(hb + np.array([0.0006, TAB_W, 0.0072])),
-	vid(hb + np.array([0.0006, -TAB_W, 0.0072])),
-]
-quad(tab[0], tab[1], tab[2], tab[3], P_TAB)
-quad(tab[4], tab[7], tab[6], tab[5], P_TAB)
-quad(tab[3], tab[2], tab[6], tab[7], P_TAB)
-quad(tab[0], tab[3], tab[7], tab[4], P_TAB)
-quad(tab[1], tab[5], tab[6], tab[2], P_TAB)
-
-# ---- out ----------------------------------------------------------------------------
-V = np.array(verts)
-F = [list(f) for f, _ in faces]
-part_f = np.array([p for _, p in faces], np.int64)
-remap = np.arange(len(V))
-for a, b in same.items():
-	remap[a] = b
-F = [[int(remap[i]) for i in f] for f in F]
-# Each point's part (and every face's points of one part).
-part_v = np.full(len(V), -1)
-for f, p in zip(F, part_f):
-	for i in f:
-		assert part_v[i] in (-1, p), f"point {i} on two parts"
-		part_v[i] = p
-tread_v = np.zeros(len(V))
-for v, t in tread.items():
-	tread_v[remap[v]] = t
-used = np.unique([i for f in F for i in f])
-new = -np.ones(len(V), int)
-new[used] = np.arange(len(used))
-V, part_v, tread_v = V[used], part_v[used], tread_v[used]
-F = [[int(new[i]) for i in f] for f in F]
-# Placed on his foot: the foot's line through his ankle.
-V[:, 0] += ANKLE[0]
-V[:, 1] += ANKLE[1]
-
-# The shoe's top along it, heel to toe (of its highest), for its pictures
-# (see shoeArt.ts SHOE_PROFILE): the collar, the lace line, the toe box.
-prof = []
-for p in np.linspace(0, 1, 11):
-	if p >= P_THROAT:
-		prof.append(float(ridge(p)))
-	elif p >= P_COLLAR:
-		prof.append(float(eyestay(p)) + 0.0015)
-	else:
-		# (The collar's highest round there: its back, or its sides.)
-		x = XH + p * LEN
-		prof.append(max([collar_z(s) for s in np.linspace(0, 1, 41) if collar_xy(s, 1)[0] <= x + 0.004] or [collar_z(0.0)]))
-prof = np.array(prof)
-
-tris = []
-tri_part = []
-for f, p in zip(F, part_f):
-	tris.append([f[0], f[1], f[2]])
-	tri_part.append(p)
-	if len(f) == 4:
-		tris.append([f[0], f[2], f[3]])
-		tri_part.append(p)
-np.savez(
-	f"{OUT}/shoe-{CUT}.npz",
-	V=V,
-	F=np.array([f + ([-1] if len(f) == 3 else []) for f in F], np.int64),
-	part=part_f,
-	parts=np.array(PARTS),
-	part_v=part_v,
-	tread_v=tread_v,
-	tris=np.array(tris, np.int64),
-	tri_part=np.array(tri_part, np.int64),
-	profile=prof,
-	length=np.array([XH, XT]),
-)
-print(f"shoe {CUT}: {len(V)} points, {len(tris)} triangles, top {prof.max():.4f}, profile {np.round(prof / prof.max(), 3).tolist()}")
+made = {}
+for cut in ONLY or ORDER:
+	if cut != (ONLY or ORDER)[0]:
+		FLIPS["replay"] = list(FLIPS["first"])
+	C, M, same = build(cut)
+	if FLIPS["replay"] is None:
+		FLIPS["first"] = list(FLIPS["made"])
+	assert not FLIPS["replay"], "a cut turned fewer faces than the first"
+	made[cut] = finish(C, M, same)
+	d = made[cut]
+	np.savez(f"{OUT}/shoe-{cut}.npz", **d)
+	pr = d["profile"]
+	print(f"shoe {cut}: {len(d['V'])} points, {len(d['tris'])} triangles, top {pr.max():.4f}, profile {np.round(pr / pr.max(), 3).tolist()}")
+# (Each cut the mid shoe's points moved: the same points, faces, parts.)
+for cut, d in made.items():
+	m = made.get("mid")
+	if m is None:
+		continue
+	assert d["V"].shape == m["V"].shape, f"{cut}: {d['V'].shape} points, mid {m['V'].shape}"
+	for k in ("tris", "part_v", "tread_v", "up_v"):
+		assert np.array_equal(d[k], m[k]), f"{cut}: not the mid shoe's {k}"

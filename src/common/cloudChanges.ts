@@ -12,6 +12,91 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 881,
+		date: "2026-12-01",
+		text: "Customize Player has an Undershirt pick (Auto, None or Worn, in any color) for the T-shirt under the jersey in the 3D game. Also fixed the gear preview, which showed nothing after today's T-shirt update.",
+	},
+	{
+		n: 880,
+		date: "2026-12-01",
+		text: "3D games: the ball no longer jumps from one player's hands to another's. Some possessions left it with one player the whole way and then sent it up from a teammate's hands with no pass; every pass is thrown now. Nobody walks with the ball any more either: a player who grabs a rebound or catches it on the move and keeps going puts it on the floor a step later, and picks it up only for his last two steps before he passes or goes up. And after each shot, players getting back into the play run at real NBA speeds and cut across to where the play is going, instead of sprinting faster than anyone in the league to catch up.",
+	},
+	{
+		n: 879,
+		date: "2026-12-01",
+		text: "3D games: arm sleeves now end in a clean line around the elbow instead of a jagged edge.",
+	},
+	{
+		n: 878,
+		date: "2026-12-01",
+		text: "3D game: each basket's stanchion now has a round clock standing on its back, the game clock over the shot clock, facing both sidelines like the real ones. It runs live with the game, the same as the clock on top of the backboard.",
+	},
+	{
+		n: 877,
+		date: "2026-12-01",
+		text: "3D games stay sharp: going to another app or locking your phone during a game no longer made the picture coarser, for that game and for days of games after.",
+	},
+	{
+		n: 876,
+		date: "2026-12-01",
+		text: "3D games: a player turning to slide sideways, or coming out of a slide, now takes that first step the way he is going by the time his foot lands, so his feet cross under him less often and his knees stay over his toes.",
+	},
+	{
+		n: 875,
+		date: "2026-12-01",
+		text: "3D games: players whose gear has a T-shirt under the jersey now wear one, made as real cloth in Blender, with its round collar showing in the jersey's neck and its short sleeves over the shoulders. It shows in the Customize Player preview too.",
+	},
+	{
+		n: 874,
+		date: "2026-12-01",
+		text: "Trading cards now look like real ones. Their card stock, wood, gold and chrome, the gloss on them and every shiny version's foil are rendered in Blender, and each version has its own foil pattern. Open a card and it leans toward your pointer or your finger, and the foil shifts as it moves.",
+	},
+	{
+		n: 873,
+		date: "2026-12-01",
+		text: "Customize Player has a Shooting hand pick (Auto, Right or Left). A left-hander shoots, dribbles and finishes with his left in the 3D game, and a sleeve on his shooting arm goes on his left arm. Auto keeps about one player in ten a lefty, the same players every game. Reset to auto and Copy from leave his hand alone.",
+	},
+	{
+		n: 872,
+		date: "2026-12-01",
+		text: "3D games: players have real hands now, with fingers, knuckles and nails, in place of the old mitten hands. Their fingers wrap the ball when they hold it, spread on it as they shoot and dribble, and make a fist or point when they celebrate. Photographers keep a finger on the shutter, interviewers grip the mic, and finger tape from a player's gear shows on his fingers.",
+	},
+	{
+		n: 871,
+		date: "2026-12-01",
+		text: "Draft night: if a prospect's father or brothers played in the league, or still do, and are alive, they are at his table as themselves, with their own faces and size (an older father gray and lined). They take the place of the made-up father and brother, and he hugs them when his name is read. A father who has died is not replaced by anyone. The same goes for the room on the Draft page while a team is on the clock.",
+	},
+	{
+		n: 870,
+		date: "2026-12-01",
+		text: "3D game: players' shoes are now real 3D models, with crossed laces, eyelets, a padded collar, a cupsole with tread and a plain stripe down each side. Low-tops, mids and high-tops each have their own shape, and the old canvas high-tops have a thin flat sole, a rubber toe cap and the stripe around the sole. Real shoe pictures fit whichever cut he wears. Referees' and coaches' trousers rest on the new shoes.",
+	},
+	{
+		n: 869,
+		date: "2026-12-01",
+		text: "3D games: a defender sliding over to help while he watches the ball now side-steps, the way his feet were already going, instead of walking or jogging sideways with his arms swinging and his legs twisted under him.",
+	},
+	{
+		n: 868,
+		date: "2026-12-01",
+		text: "3D games: the bench now acts like a real one. Each man sits his own way (leaning on his knees, arms folded, chin in his hand) and now and then two of them turn to talk. On his team's threes, dunks and blocks some jump up with their arms raised, point or pump a fist while the rest clap from their seats; on the other team's big plays a man or two put their hands on their heads.",
+	},
+	{
+		n: 867,
+		date: "2026-12-01",
+		text: "3D games stay sharp: a slow moment in another 3D picture, like the one on a team's roster page or the draft stage, no longer made your games' picture coarser for days afterward.",
+	},
+	{
+		n: 866,
+		date: "2026-12-01",
+		text: "3D games: the stands are lit properly. The steps, aisles and trim between the fans used to come out nearly black; now they catch the arena's light like real seating, at the same overall brightness.",
+	},
+	{
+		n: 865,
+		date: "2026-12-01",
+		text: "3D game: the ball now looks like the one each era played with: a red brown in the fifties with seams of the leather itself, a dull tan brown with black channels through the seventies, a lighter tan in the eighties to 2021, and today's deeper orange. The made-up print's logo is now a round seal. Real-player leagues can also show the real game ball of each season from the Team Info file.",
+	},
+	{
 		n: 864,
 		date: "2026-12-01",
 		text: "Draft night: in the close-ups at the green room tables and on the stage, a slightly bowed head no longer has its face slid down under the back of its head. Faces now look right from the low cameras.",

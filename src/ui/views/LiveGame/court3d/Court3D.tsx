@@ -51,7 +51,9 @@ import { useWideFloor } from "../useWideFloor.ts";
 import {
 	adjust,
 	adjustCard,
+	cardAway,
 	cardHeld,
+	CARD_KEEP_MS,
 	CARD_SCALES,
 	fineNow,
 	makeCardRes,
@@ -78,7 +80,7 @@ import {
 	shotClockAt,
 } from "./clock.ts";
 import { clipDipAt, type CourtTimeline } from "./director.ts";
-import { crewAt, crewFor, type CrewMember } from "./crew.ts";
+import { crewAt, crewBody, crewFor, type CrewMember } from "./crew.ts";
 import {
 	headColors,
 	loadFaceTex,
@@ -238,8 +240,8 @@ import type {
 	GameLeader,
 	GamecastInfo,
 } from "../../../../worker/views/liveGameInfo.ts";
-import { copyLog, logLine, logRun, noteCut } from "./runLog.ts";
-import { renderBegins, renderEnds } from "./renderTime.ts";
+import { awayIn, copyLog, logLine, logRun, noteCut } from "./runLog.ts";
+import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import {
 	aimFor,
 	arenaAim,
@@ -445,6 +447,15 @@ type Props = {
 	onCut?: (k: number) => void;
 };
 
+// Where the picture is, for how fine it is found it can be drawn there (see
+// resolution.ts ceilKept): a game's - its pregame show too - or a scene's of
+// its own or a look at the court, each kind by the band of made-up games it
+// is given (the draft's stage, a team's day in its rooms, a headline...).
+const cardPlace = (gid: number | undefined, scene: boolean) =>
+	scene && gid !== undefined && gid < 0
+		? `scene ${Math.floor(-gid / 100_000)}`
+		: "game";
+
 const Court3D = ({
 	events,
 	cursor,
@@ -472,13 +483,13 @@ const Court3D = ({
 	until,
 	onCut,
 }: Props) => {
-	// (Its own render timed for the frame rate meter - see renderTime.ts.)
+	// (Its own render timed for the frame rate meter - see renderTime.ts -
+	// and how long it took, for the log: see renderLong.)
 	const timed = useRef(false);
 	timed.current = renderBegins();
+	const rendered = useRef<number | undefined>(undefined);
 	useLayoutEffect(() => {
-		if (timed.current) {
-			renderEnds();
-		}
+		rendered.current = timed.current ? renderEnds() : undefined;
 	});
 	const onShotsRef = useRef(onShots);
 	onShotsRef.current = onShots;
@@ -505,8 +516,9 @@ const Court3D = ({
 	}, [uploading]);
 	const gid: number | undefined = boxScore?.gid;
 	const season: number | undefined = boxScore?.season;
-	// The ball's leather that season's (see gameBall.ts BALL_ERAS).
-	setBallSeason(season);
+	// The ball that season's (see gameBall.ts BALL_ERAS) - the league's real
+	// one, if it has it (see common/realBall.ts).
+	setBallSeason(season, boxScore?.ball);
 	// A saved replay remembers how everyone looked that night.
 	const looksThen: ReplayLooks | undefined = boxScore?.replayLooks;
 	const teamsNow: unknown = boxScore?.teams;
@@ -990,6 +1002,7 @@ const Court3D = ({
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(spec.board);
+				boardFetch("clocks");
 			}
 			return makeJumbotron(
 				spec.style,
@@ -1130,6 +1143,10 @@ const Court3D = ({
 	const heads = useRef(
 		new Map<number, { sprite?: HeadSprite; skin?: string }>(),
 	);
+	// (Heads still being made, and faces still to come in: the first frames
+	// under black till they are - see warming.)
+	const headsDue = useRef(0);
+	const facesDue = useRef(0);
 	// (A made-up player's headband comes off in a season hardly anybody wore
 	// one - see gearEra.ts headbandWorn.)
 	const eraFaces = useRef(new WeakMap<PlayerFace, PlayerFace>());
@@ -1144,6 +1161,7 @@ const Court3D = ({
 			}
 			const team = roster.find((p) => p.pid === pid)?.team;
 			const colors = team === 0 ? away?.colors : home?.colors;
+			headsDue.current += 1;
 			void (
 				authored?.head
 					? authored.head(pid, face?.face, face?.colors ?? colors)
@@ -1157,12 +1175,16 @@ const Court3D = ({
 							// (His head with depth: a trial - see gpu/look.ts.)
 							LOOK.head3d,
 						)
-			).then((head) => {
-				if (current()) {
-					heads.current.set(pid, head);
-					bump();
-				}
-			});
+			)
+				.then((head) => {
+					if (current()) {
+						heads.current.set(pid, head);
+						bump();
+					}
+				})
+				.finally(() => {
+					headsDue.current -= 1;
+				});
 		},
 		(pid, face) => {
 			if (
@@ -1181,6 +1203,21 @@ const Court3D = ({
 			return bare;
 		},
 	);
+
+	facesDue.current = roster.reduce(
+		(n, p) => n + (faces.current.has(p.pid) ? 0 : 1),
+		0,
+	);
+	// (A long render of its own told in the log: how many of the men's
+	// heads were in by then.)
+	useLayoutEffect(() => {
+		const ms = rendered.current;
+		if (renderLong(ms)) {
+			logLine(
+				`page render ${Math.round(ms)} ms (heads ${heads.current.size} of ${roster.length} in)`,
+			);
+		}
+	});
 
 	// (Each man's look kept from one time to the next unless what makes it
 	// has changed: his pictures are kept by his look, and a new one for
@@ -1465,7 +1502,7 @@ const Court3D = ({
 					wordmark: "",
 					head: head?.sprite,
 				},
-				body: bodyOf(m.hgt, m.weight),
+				body: crewBody(m),
 				...(m.extra ? { extra: true as const } : {}),
 			});
 			crewKept.current.set(m.pid, { m, head, one: out.get(m.pid)! });
@@ -1500,6 +1537,9 @@ const Court3D = ({
 	const [meterOn] = useState(meterHere);
 	const gpuRef = useRef<HTMLCanvasElement | null>(null);
 	const meterRef = useRef<HTMLDivElement | null>(null);
+	// (Where the picture is, as it is first drawn - see cardPlace.)
+	const placeRef = useRef("game");
+	placeRef.current = cardPlace(gid, !!authoredProp || preview);
 	// THE LOG (see runLog.ts): a run each game shown, and how it comes up.
 	useEffect(() => {
 		if (gid === undefined) {
@@ -2017,7 +2057,7 @@ const Court3D = ({
 		// How fine the picture is: as fine as this device can draw it - on the
 		// card, as fine as the screen where it can (see sizeCard).
 		const res = makeResolution(performance.now() + 1500);
-		const cardRes = makeCardRes(performance.now() + 1500);
+		const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
 		const touch =
 			typeof matchMedia !== "undefined" &&
 			matchMedia("(pointer: coarse)").matches;
@@ -2653,16 +2693,22 @@ const Court3D = ({
 					warm.at = shownAt;
 					// (The first of them done: all it took the page, after it.)
 					warm.first ??= performance.now();
-					// (And nothing still being made for it: drawn the first
-					// time under black too - see gl.ts stillMaking.)
-					const making = !!gpu && stillMaking(gpu.gl);
+					// (And nothing still being made for it - a program, the
+					// men's heads, their faces still to come in - drawn the
+					// first time under black too: see gl.ts stillMaking.)
+					const making =
+						gpu && stillMaking(gpu.gl)
+							? "programs"
+							: headsDue.current > 0 || facesDue.current > 0
+								? "heads"
+								: undefined;
 					if (
 						(warm.onTime >= WARM_ON_TIME && !making) ||
 						shownAt - warm.first >= WARM_MOST_MS
 					) {
 						warming = undefined;
 						logLine(
-							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? " (programs still being made)" : ""}`,
+							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making} still being made)` : ""}`,
 						);
 					}
 				}
@@ -2677,6 +2723,19 @@ const Court3D = ({
 					card?.whole && card.whole.at > wholeSeen ? card.whole : undefined;
 				if (whole) {
 					wholeSeen = whole.at;
+				}
+				// (A step coarser just before the page went out of sight: the
+				// page going, not the card - undone, see cardAway.)
+				const step = cardRes.step;
+				if (
+					card &&
+					step &&
+					awayIn(step.at, step.at + CARD_KEEP_MS) &&
+					cardAway(cardRes, shownAt)
+				) {
+					logLine(
+						`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
+					);
 				}
 				if (
 					card &&
@@ -2697,7 +2756,12 @@ const Court3D = ({
 				}
 				cardShownAt = card && !still ? shownAt : undefined;
 				if (benchStep()?.free) {
-					benchTick(shownAt, work, staging ? "pregame" : (shotName ?? "play"));
+					benchTick(
+						shownAt,
+						work,
+						staging ? "pregame" : (shotName ?? "play"),
+						whole?.ms,
+					);
 				}
 				if (meter) {
 					const game = drawStart - began;

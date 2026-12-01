@@ -20,12 +20,29 @@ export const renderBegins = (): boolean => {
 	return true;
 };
 
-// In its layout effect (after the page's changes are in).
-export const renderEnds = () => {
-	if (since !== undefined) {
-		took += performance.now() - since;
-		since = undefined;
+// In its layout effect (after the page's changes are in): how long this one
+// took (ms), if it was timed.
+export const renderEnds = (): number | undefined => {
+	if (since === undefined) {
+		return undefined;
 	}
+	const ms = performance.now() - since;
+	took += ms;
+	since = undefined;
+	return ms;
+};
+
+// A render this long (ms) or longer, not one told in the last second: to
+// be told in the 3D log.
+const LONG_MS = 40;
+let longSaid = -Infinity;
+export const renderLong = (ms: number | undefined): ms is number => {
+	const now = performance.now();
+	if (ms === undefined || ms < LONG_MS || now - longSaid < 1000) {
+		return false;
+	}
+	longSaid = now;
+	return true;
 };
 
 // Since the last look.

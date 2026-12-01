@@ -111,6 +111,13 @@ import {
 } from "./evaluate.ts";
 import { lightness, type Look } from "./figure.ts";
 import {
+	BENCH_SAT,
+	benchLife,
+	type BenchPose,
+	type BenchSeat,
+	underEase,
+} from "./benchLife.ts";
+import {
 	benchX,
 	COURT_W,
 	HUDDLE_Y,
@@ -1448,6 +1455,8 @@ const ringState = (
 	team: Side,
 	seat: Pt,
 	t: number,
+	// (How he is sat in his chair, his own way: see benchLife.ts.)
+	rest: () => BenchPose,
 ): PlayerState | undefined => {
 	const tl = f.tl;
 	const now = f.now ?? t;
@@ -1478,7 +1487,7 @@ const ringState = (
 	const base = { pid, team, shown: true, z: 0 };
 	const coach = huddleCoach(team);
 	const stand = STANDING[Math.abs(pid) % STANDING.length]!;
-	const stood = (w: number, from: AnimName, at: Pt, yaw: number) =>
+	const stood = (w: number, from: Omit<Blend, "w">, at: Pt, yaw: number) =>
 		({
 			...base,
 			x: at.x,
@@ -1487,7 +1496,7 @@ const ringState = (
 			anim: stand,
 			phase: benchPhase(stand, now, pid),
 			moving: false,
-			...(w > 0 ? { from: { anim: from, phase: 0, w } } : {}),
+			...(w > 0 ? { from: { ...from, w } } : {}),
 		}) as PlayerState;
 	const walking = (A: Pt, B: Pt, a: number) => {
 		const u = Math.min(1, Math.max(0, (t - a) / walk));
@@ -1503,27 +1512,41 @@ const ringState = (
 	};
 	const toCoach = Math.atan2(coach.y - spot.y, coach.x - spot.x);
 	if (t < out) {
-		return stood(1 - (t - up) / BENCH_EASE, "sit", seat, Math.PI / 2);
+		return stood(1 - (t - up) / BENCH_EASE, rest(), seat, Math.PI / 2);
 	}
 	if (t < there) {
 		return walking(seat, spot, out);
 	}
 	if (t < back) {
-		return stood(1 - Math.min(1, (t - there) / 300), "walk", spot, toCoach);
+		return stood(
+			1 - Math.min(1, (t - there) / 300),
+			{ anim: "walk", phase: 0 },
+			spot,
+			toCoach,
+		);
 	}
 	if (t < sat) {
 		return walking(spot, seat, back);
 	}
 	return {
-		...stood(0, "sit", seat, Math.PI / 2),
-		anim: "sit",
-		phase: benchPhase("sit", now, pid),
-		from: { anim: stand, phase: 0, w: 1 - (t - sat) / BENCH_EASE },
+		...stood(0, rest(), seat, Math.PI / 2),
+		...underEase(rest(), {
+			anim: stand,
+			phase: 0,
+			w: 1 - (t - sat) / BENCH_EASE,
+		}),
 	} as PlayerState;
 };
 // How a bench is at t: up cheering, on its feet, or sat.
 export type BenchMood = "up" | "stood" | "sat";
-const benchMood = (tl: CourtTimeline, t: number, team: Side): BenchMood => {
+const benchMood = (
+	tl: CourtTimeline,
+	t: number,
+	team: Side,
+	// (Or as each man is sat there through the plays, his own way - see
+	// benchLife.ts: all up only already on their feet.)
+	plays = true,
+): BenchMood => {
 	// A big play brings the bench to its feet for a moment - a block too -
 	// and so does each of its starters called out.
 	const roar = recentFx(tl, t, ["roar", "block"], 1800);
@@ -1531,11 +1554,12 @@ const benchMood = (tl: CourtTimeline, t: number, team: Side): BenchMood => {
 	// the losers' sat where they are.
 	const horn = finalHorn(tl, t);
 	const won = horn?.winner === team;
-	return roar?.team === team ||
+	const stood = won || (!horn && tensionAt(tl, t) >= 1);
+	return (roar?.team === team && (plays || stood)) ||
 		callAt(tl.intro, t)?.team === team ||
 		(won && horn.since < HORN_WAVE_MS)
 		? "up"
-		: won || (!horn && tensionAt(tl, t) >= 1)
+		: stood
 			? "stood"
 			: "sat";
 };
@@ -1550,9 +1574,10 @@ export const benchMoodAt = (
 	t: number,
 	team: Side,
 	depth = 2,
+	plays = true,
 ): { now: BenchMood; from?: BenchEase } => {
-	const now = benchMood(tl, t, team);
-	if (depth === 0 || benchMood(tl, t - BENCH_EASE, team) === now) {
+	const now = benchMood(tl, t, team, plays);
+	if (depth === 0 || benchMood(tl, t - BENCH_EASE, team, plays) === now) {
 		return { now };
 	}
 	// (When it changed: halved down to a few ms.)
@@ -1560,14 +1585,14 @@ export const benchMoodAt = (
 	let hi = t;
 	for (let k = 0; k < 7; k++) {
 		const mid = (lo + hi) / 2;
-		if (benchMood(tl, mid, team) === now) {
+		if (benchMood(tl, mid, team, plays) === now) {
 			hi = mid;
 		} else {
 			lo = mid;
 		}
 	}
 	const w = 1 - (t - hi) / BENCH_EASE;
-	const before = benchMoodAt(tl, lo, team, depth - 1);
+	const before = benchMoodAt(tl, lo, team, depth - 1, plays);
 	return {
 		now,
 		from: {
@@ -1768,6 +1793,19 @@ export const greetsFor = (
 	greetsOf.set(tl, out);
 	return out;
 };
+// Whether a man is in on a greeting over a span (from a little before the
+// man coming off is back at his chair, till all sat down again).
+const inGreet = (
+	g: Greet,
+	pid: number,
+	team: Side,
+	a: number,
+	b: number,
+): boolean =>
+	g.team === team &&
+	b >= g.t - 3000 &&
+	a < g.end &&
+	(g.pid === pid || g.greeters.some((x) => x.pid === pid));
 // A man in on a greeting at t - the man coming off, or a man greeting him -
 // or undefined.
 const greetState = (
@@ -1776,22 +1814,27 @@ const greetState = (
 	pid: number,
 	team: Side,
 	t: number,
-	now: number,
+	// (How he is sat in his chair, his own way: see benchLife.ts.)
+	rest: () => BenchPose,
 ): PlayerState | undefined => {
 	for (const g of greets) {
-		if (g.team !== team || t < g.t - 3000 || t >= g.end) {
+		if (!inGreet(g, pid, team, t, t)) {
 			continue;
 		}
 		const base = { pid, team, shown: true, z: 0 };
-		const sit = (at: Pt, yaw: number, w: number): PlayerState => ({
+		// (Sat back down: easing out of how he stood, as much as `w`.)
+		const sit = (
+			at: Pt,
+			yaw: number,
+			w: number,
+			out: Blend = { anim: "easy", phase: 0, w },
+		): PlayerState => ({
 			...base,
 			x: at.x,
 			y: at.y,
 			yaw: turnTo(yaw, Math.PI / 2, 1 - w),
-			anim: "sit",
-			phase: benchPhase("sit", now, pid),
+			...(w > 0 ? underEase(rest(), { ...out, w }) : rest()),
 			moving: false,
-			...(w > 0 ? { from: { anim: "easy", phase: 0, w } } : {}),
 		});
 		const stood = (
 			at: Pt,
@@ -1898,8 +1941,7 @@ const greetState = (
 		};
 		if (t < out) {
 			return stood(gr.seat, front, {
-				anim: "sit",
-				phase: benchPhase("sit", now, pid),
+				...rest(),
 				w: 1 - (t - up) / BENCH_EASE,
 			});
 		}
@@ -1927,10 +1969,7 @@ const greetState = (
 		}
 		const w = 1 - (t - home) / BENCH_EASE;
 		const got = turnTo(toHim, front, gr.walk / turning);
-		return {
-			...sit(gr.seat, got, w),
-			...(w > 0 ? { from: stepped(-1, w) } : {}),
-		};
+		return sit(gr.seat, got, w, stepped(-1, w));
 	}
 	return undefined;
 };
@@ -1945,20 +1984,37 @@ export const benchStates = (
 ): { st: PlayerState; warm: boolean }[] => {
 	const out: { st: PlayerState; warm: boolean }[] = [];
 	const t = f.moment.t;
-	const greets = greetsFor(f.tl, f.roster);
+	const now = f.now ?? t;
+	const tl = f.tl;
+	const greets = greetsFor(tl, f.roster);
 	const seat: [number, number] = [0, 0];
-	const moods = ([0, 1] as const).map((team) => benchMoodAt(f.tl, t, team));
-	const clinch = recentFx(f.tl, t, ["clinch"], 10 * 60_000);
+	// (Sat through the plays each his own way - see benchLife.ts - but for
+	// an intro call, the horn, a tight finish.)
+	const moods = ([0, 1] as const).map((team) =>
+		benchMoodAt(tl, t, team, 2, false),
+	);
+	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
+	// Who is sat in each chair all through a span: nothing else on.
+	const chairs: [number[], number[]] = [[], []];
+	for (const p of f.roster) {
+		chairs[p.team].push(p.pid);
+	}
+	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
+		const pid = chairs[team][k];
+		return pid !== undefined && benchFree(tl, greets, pid, team, a, b)
+			? pid
+			: undefined;
+	});
 	for (const p of f.roster) {
 		const i = seat[p.team]++;
 		if (onFloor.has(p.pid)) {
 			continue;
 		}
-		const warm = inWarmup(f.tl, p.pid, t);
-		const ci = checkInAt(f.tl, p.pid, t);
+		const warm = inWarmup(tl, p.pid, t);
+		const ci = checkInAt(tl, p.pid, t);
 		if (ci) {
 			out.push({
-				st: checkInState(ci, t, firstOnOf(f.tl, p.pid) > ci.strip),
+				st: checkInState(ci, t, firstOnOf(tl, p.pid) > ci.strip),
 				warm,
 			});
 			continue;
@@ -1966,43 +2022,52 @@ export const benchStates = (
 		const at = seatSpot(p.team, i);
 		const storm =
 			clinch?.team === p.team
-				? stormState(p.pid, p.team, i, at, clinch.t, t, f.now ?? t)
+				? stormState(p.pid, p.team, i, at, clinch.t, t, now)
 				: undefined;
 		if (storm) {
 			out.push({ st: storm, warm });
 			continue;
 		}
-		const ring = ringState(f, p.pid, p.team, at, t);
+		// How he is sat in his chair, his own way, at t (see benchLife.ts).
+		let life: ReturnType<typeof benchLife> | undefined;
+		const rest = () =>
+			(life ??= benchLife(tl, p.pid, p.team, i, t, now, satIn[p.team]!));
+		const ring = ringState(f, p.pid, p.team, at, t, rest);
 		if (ring) {
 			out.push({ st: ring, warm });
 			continue;
 		}
-		const greet = greetState(f.tl, greets, p.pid, p.team, t, f.now ?? t);
+		const greet = greetState(tl, greets, p.pid, p.team, t, rest);
 		if (greet) {
 			out.push({ st: greet, warm });
 			continue;
 		}
 		const mood = moods[p.team]!;
-		const animOf = (m: BenchMood): AnimName =>
-			m === "up"
-				? "cheer"
-				: m === "stood"
-					? STANDING[Math.abs(p.pid) % STANDING.length]!
-					: "sit";
-		const anim = animOf(mood.now);
-		const easeOf = (e: BenchEase): Blend => {
-			const a = animOf(e.mood);
-			return {
-				anim: a,
-				phase: benchPhase(a, f.now ?? t, p.pid),
-				w: e.w,
-				...(e.from ? { from: easeOf(e.from) } : {}),
-			};
+		const poseOf = (m: BenchMood): BenchPose => {
+			if (m === "sat") {
+				const { look: _, lookW: __, ...pose } = rest();
+				return pose;
+			}
+			const a: AnimName =
+				m === "up" ? "cheer" : STANDING[Math.abs(p.pid) % STANDING.length]!;
+			return { anim: a, phase: benchPhase(a, now, p.pid) };
 		};
-		// (Following the play, sat or stood watching it - not up cheering.)
+		const easeOf = (e: BenchEase): Blend => ({
+			...(e.from ? underEase(poseOf(e.mood), easeOf(e.from)) : poseOf(e.mood)),
+			w: e.w,
+		});
+		const pose = mood.from
+			? underEase(poseOf(mood.now), easeOf(mood.from))
+			: poseOf(mood.now);
+		// (Following the play, sat or stood watching it - not up cheering -
+		// or turned to the man next to him, talking.)
 		const watching = benchShare(mood, (m) => (m === "up" ? 0 : 1));
+		const sat = benchShare(mood, (m) => (m === "sat" ? 1 : 0));
+		const talk = sat > 0 ? rest().lookW * sat : 0;
 		const look =
-			watching > 0 ? benchLook(f.tl, t, at, Math.PI / 2) * watching : 0;
+			(watching > 0 ? benchLook(tl, t, at, Math.PI / 2) * watching : 0) *
+				(1 - talk) +
+			(talk > 0 ? rest().look * talk : 0);
 		out.push({
 			st: {
 				pid: p.pid,
@@ -2012,17 +2077,33 @@ export const benchStates = (
 				y: at.y,
 				z: 0,
 				yaw: Math.PI / 2,
-				anim,
-				phase: benchPhase(anim, f.now ?? t, p.pid),
+				...pose,
 				moving: false,
 				...(look !== 0 ? { look } : {}),
-				...(mood.from ? { from: easeOf(mood.from) } : {}),
 			},
 			warm,
 		});
 	}
 	return out;
 };
+// Whether a man is sat on his bench all through a span, nothing else on:
+// not on the floor, not on his way to the table, not in on a greeting or
+// up round a huddle.
+const benchFree = (
+	tl: CourtTimeline,
+	greets: Greet[],
+	pid: number,
+	team: Side,
+	a: number,
+	b: number,
+): boolean =>
+	!shownAt(tl, pid, a) &&
+	!shownAt(tl, pid, b) &&
+	!(tl.checkIns ?? []).some((c) => c.pid === pid && c.t0 < b && c.t1 > a) &&
+	!greets.some((g) => inGreet(g, pid, team, a, b)) &&
+	!(tl.huddles ?? []).some(
+		(h) => h.team === team && h.called < b && h.t1 + RING_KEEP > a,
+	);
 
 // The warm-up tops dropped at the table by the men who checked in, lying
 // there a while.
@@ -3116,7 +3197,7 @@ export const drawFrame = (f: Frame) => {
 					1,
 					f.sprites,
 					// (Not a man sat in his chair.)
-					st.anim === "sit" ? 0 : SHINE,
+					BENCH_SAT.has(st.anim) ? 0 : SHINE,
 				);
 			},
 		});

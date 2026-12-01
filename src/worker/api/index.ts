@@ -281,7 +281,9 @@ import {
 	splitRealTeamInfo,
 } from "../../common/realTeamLooks.ts";
 import { realGearFor, realGearSchema } from "../../common/realGear.ts";
+import { putHands } from "../util/courtHands.ts";
 import { realShoeFor, realShoesSchema } from "../../common/realShoes.ts";
+import { realBallsSchema } from "../../common/realBall.ts";
 import {
 	placeBet as sportsbookPlaceBetCore,
 	placeBetSlip as sportsbookPlaceBetSlipCore,
@@ -356,6 +358,7 @@ import { hurtsOf, type Hurt } from "../../common/hurtGear.ts";
 import {
 	cleanPlayerGear,
 	cleanTeamGear,
+	piecesOf,
 	type PlayerGear,
 } from "../../common/playerGear.ts";
 import { generateContractOptions } from "../core/contractNegotiation/generateContractOptions.ts";
@@ -6538,6 +6541,7 @@ const updateOptions = async (
 	let realTrophy;
 	let realShoes;
 	let realGear;
+	let realBall;
 	if (options.realPlayerPhotos !== "") {
 		let parsedJson;
 		try {
@@ -6567,8 +6571,17 @@ const updateOptions = async (
 
 		// (Its national networks, trophy and shoes, if it lists them, kept
 		// apart.)
-		const { teams, national, trophy, shoes, gear } =
+		const { teams, national, trophy, shoes, gear, ball } =
 			splitRealTeamInfo(parsedJson);
+		if (ball !== undefined) {
+			const parsed = realBallsSchema.safeParse(ball);
+			if (!parsed.success) {
+				throw new Error(
+					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+				);
+			}
+			realBall = parsed.data;
+		}
 		if (gear !== undefined) {
 			const parsed = realGearSchema.safeParse(gear);
 			if (!parsed.success) {
@@ -6663,6 +6676,7 @@ const updateOptions = async (
 	await attributesStore.put(realTrophy, "realTrophy");
 	await attributesStore.put(realShoes, "realShoes");
 	await attributesStore.put(realGear, "realGear");
+	await attributesStore.put(realBall, "realBall");
 	await toUI("updateLocal", [
 		{
 			units: options.units,
@@ -7617,8 +7631,17 @@ const updateTeamGear = async ({
 const resetTeamPlayersGear = async ({ tid }: { tid: number }) => {
 	const pids = [];
 	for (const p of await idb.cache.players.indexGetAll("playersByTid", tid)) {
-		if (p.gear !== undefined) {
-			delete p.gear;
+		const gear = cleanPlayerGear(p.gear);
+		if (
+			p.gear !== undefined &&
+			(gear === undefined || piecesOf(gear) !== undefined)
+		) {
+			// (His hand stays his own.)
+			if (gear?.hand) {
+				p.gear = { hand: gear.hand };
+			} else {
+				delete p.gear;
+			}
 			await idb.cache.players.put(p);
 			pids.push(p.pid);
 		}
@@ -8850,6 +8873,14 @@ const playbackOf = async (gid: number, playByPlay: any[]) => {
 	const then = await looksThatNight(gid, boxScore);
 	if (then) {
 		(out.initialBoxScore as any).replayLooks = then.looks;
+	}
+	// (Each man's hand, as on the live game page - see putHands.)
+	if (__SPORT === "basketball") {
+		try {
+			await putHands(out.initialBoxScore as any, then?.looks, boxScore.season);
+		} catch (error) {
+			console.error("Failed to load hands", error);
+		}
 	}
 	(out.initialBoxScore as any).arena =
 		then?.looks.arena ??

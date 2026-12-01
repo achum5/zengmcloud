@@ -11,8 +11,6 @@ import {
 	LEATHER,
 	PEBBLE_H,
 	PEBBLE_K,
-	PRINT_EDGE,
-	PRINT_INK,
 	type PrintLevel,
 } from "./gameBall.ts";
 import { BALL_MAP_N } from "./gpu/ballMap.ts";
@@ -26,11 +24,17 @@ import {
 	type KitArt,
 } from "./kitArt.ts";
 import {
+	CANVAS_STRIPE,
+	EYELET,
 	GARB,
 	MESH_KINDS,
 	MESH_SS,
 	meshReady,
+	SHOE_PANEL,
 	SHOE_PART,
+	SHOE_STRIPE,
+	SHOE_TONE,
+	shoeShapeOf,
 	THIGH_OUT,
 } from "./meshBody.ts";
 import {
@@ -46,7 +50,7 @@ import {
 	SHOE_UNIT,
 } from "./meshGl.ts";
 import type { Body } from "./poses.ts";
-import { SHOE_TOP, type ShoeArt } from "./shoeArt.ts";
+import { type ShoeArt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
 import { STAFF_GARB, STAFF_PAINT } from "./staffWear.ts";
 import {
 	BACK_LIGHT,
@@ -239,8 +243,10 @@ const names = [
 	"SHEET0",
 	// u0, a row of the sheet on the big one, how many times it is shrunk
 	"SHEET1",
-	// A real shoe's picture (see shoeArt.ts): how high his shoe stands at
-	// its collar (0: none), the picture's width and height
+	// His shoe and a real shoe's picture on it (see shoeArt.ts): how high
+	// it stands at its collar, the picture's width and height (0: none);
+	// and how high again as a share of his height - less than 0 on canvas
+	// shoes, not leather
 	"SHOE_ART",
 	// His socks: up each shin (see sculpt.ts sockLines) - its way up, and
 	// how far that way his ankle is
@@ -258,7 +264,8 @@ const names = [
 	// wristband starts (R, L: WRIST_FROM)
 	"LIMBS",
 	// The color of his tape (0xRRGGBB and 1 more, 0 white); what is on each
-	// knee (R, L: see sculpt.ts kneeStyleOf); -
+	// knee (R, L: see sculpt.ts kneeStyleOf); the color of the T-shirt under
+	// his jersey (0xRRGGBB and 1 more, 0 none: see meshBody.ts GARB)
 	"MORE",
 ] as const;
 type Name = (typeof names)[number];
@@ -300,22 +307,22 @@ float grainAt(vec3 p, float k) {
 	h ^= h >> 13;
 	return float(h & 0xffu) / 127.5 - 1.0;
 }
-vec2 printAt(float u, float v) {
+vec4 printAt(float u, float v) {
 	float n = uP[HELD1].w;
 	float fx = ((u + 1.0) / 2.0) * n - 0.5;
 	float fy = ((1.0 - v) / 2.0) * n - 0.5;
 	float x0 = floor(fx);
 	float y0 = floor(fy);
 	if (x0 < 0.0 || y0 < 0.0 || x0 >= n - 1.0 || y0 >= n - 1.0) {
-		return vec2(0.0);
+		return vec4(0.0);
 	}
 	float tx = fx - x0;
 	float ty = fy - y0;
 	ivec2 at = ivec2(int(x0), int(y0));
-	return texelFetch(uPrint, at, 0).rg * (1.0 - tx) * (1.0 - ty)
-		+ texelFetch(uPrint, at + ivec2(1, 0), 0).rg * tx * (1.0 - ty)
-		+ texelFetch(uPrint, at + ivec2(0, 1), 0).rg * (1.0 - tx) * ty
-		+ texelFetch(uPrint, at + ivec2(1, 1), 0).rg * tx * ty;
+	return texelFetch(uPrint, at, 0) * (1.0 - tx) * (1.0 - ty)
+		+ texelFetch(uPrint, at + ivec2(1, 0), 0) * tx * (1.0 - ty)
+		+ texelFetch(uPrint, at + ivec2(0, 1), 0) * (1.0 - tx) * ty
+		+ texelFetch(uPrint, at + ivec2(1, 1), 0) * tx * ty;
 }
 // (The print laid on c at p - see gameBall.ts paintPrint.)
 vec3 printOn(vec3 c, vec3 p) {
@@ -324,12 +331,9 @@ vec3 printOn(vec3 c, vec3 p) {
 		bool front = p.x > 0.0;
 		float u = front ? -p.z : p.z;
 		if (front || p.y > 0.08) {
-			vec2 cov = printAt(u, p.y);
-			float all = cov.x * printK;
-			if (all > 0.001) {
-				float ink = cov.y * printK;
-				float edge = max(0.0, all - ink);
-				c = c * (1.0 - all) + ${v3(PRINT_INK)} * ink + ${v3(PRINT_EDGE)} * edge;
+			vec4 pr = printAt(u, p.y) * printK;
+			if (pr.a > 0.001) {
+				c = c * (1.0 - pr.a) + pr.rgb * 255.0;
 			}
 		}
 	}
@@ -358,6 +362,8 @@ uniform highp samplerCube uBallMap;
 // The leather's color (0 - 255: its season's - see gameBall.ts BALL_ERAS);
 // w 1 once the map is on the card (till then its channels worked out here).
 uniform vec4 uBallLeather;
+// (Its channels' color: see gameBall.ts channelFor.)
+uniform vec3 uBallChannel;
 // (The ball in his hands, as paint leaves it for the light: which way it
 // faces there, how much of it is leather, how much its pebbles show.)
 vec3 ballNrm;
@@ -415,14 +421,14 @@ vec3 ballLook(vec3 p, float pixel, float fine, out vec3 n, out float leather, ou
 		vec4 m = textureLod(uBallMap, p, max(0.0, log2(fine * ${f1(BALL_MAP_N / 2)}) - 1.0));
 		n = normalize(p + m.rgb * 2.0 - 1.0);
 		leather = clamp(m.a * 1.25, 0.0, 1.0);
-		c = mix(${v3(CHANNEL)}, uBallLeather.rgb, m.a * 1.25);
+		c = mix(uBallChannel, uBallLeather.rgb, m.a * 1.25);
 	} else {
 		float d = channelDistance(p);
 		float reach = uP[HELD1].y + pixel * 0.5;
 		float e = d < reach ? min(1.0, (reach - d) / max(pixel, 1e-3)) * uP[HELD1].z : 0.0;
 		n = p;
 		leather = 1.0 - e;
-		c = mix(uBallLeather.rgb, ${v3(CHANNEL)}, e);
+		c = mix(uBallLeather.rgb, uBallChannel, e);
 	}
 	c = printOn(c, p);
 	pebbled = 0.0;
@@ -633,10 +639,12 @@ bool cloth;
 // (So much lighter or darker there: see sculpt.ts CLOTH.)
 float tone;
 // Which part of his shoe a point of the mesh's shoe is on (meshBody.ts
-// SHOE_PARTS) - and on its sole, how far above the outsole's top edge: -1,
-// a shoe of masses, painted round its axis.
+// SHOE_PARTS) - and on its sole, how far above the outsole's top edge (on
+// a panel which one, on an eyelet 1 at its hole), and how far up the sole:
+// -1, a shoe of masses, painted round its axis.
 int shoePart = -1;
 float shoeTread = 0.0;
+float shoeUp = 0.0;
 // Which garment of his uniform a point of the mesh is in (meshBody.ts
 // GARB): his jersey, his shorts, his thigh under them - -1, his body. And
 // how far it is from the garment's open edges (heights: its neck and
@@ -1168,12 +1176,29 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		ink = c;
 	} else if (kind == ${SHOE} && shoePart >= 0) {
 		// The mesh's shoe, part by part: its upper (the stripe down its
-		// side), the midsole and the outsole under it, the lining dark
-		// inside its collar, its laces and its pull tab.
+		// side, none on canvas), the panels over it, the midsole and the
+		// outsole under it (a canvas shoe's stripe round its rubber), the
+		// lining dark inside its collar, its eyelets, laces and pull tab.
+		bool canvas = uP[SHOE_ART].w < 0.0;
 		vec3 c = uP[C_SHOE].rgb;
-		float v = P.z / max(uP[SHOE_ART].x, 1e-6);
+		float v = P.z / uP[SHOE_ART].x;
 		if (shoePart == ${SHOE_PART.sole}) {
 			c = shoeTread < 0.0 ? uP[C_TREAD].rgb : uP[C_SOLE].rgb;
+			if (
+				canvas && shoeTread >= 0.0
+				&& shoeUp > ${f1(CANVAS_STRIPE[0])} && shoeUp < ${f1(CANVAS_STRIPE[1])}
+			) {
+				c = uP[C_ACCENT].rgb;
+			}
+		} else if (shoePart == ${SHOE_PART.panel}) {
+			bool stay = shoeTread > ${f1(SHOE_PANEL.stay - 0.5)};
+			c = canvas && !stay
+				? uP[C_SOLE].rgb
+				: c * (stay ? ${f1(SHOE_TONE.stay)} : ${f1(SHOE_TONE.panel)});
+		} else if (shoePart == ${SHOE_PART.eyelet}) {
+			c = shoeTread > 0.5
+				? vec3(${f1(EYELET.hole)})
+				: canvas ? vec3(${f1(EYELET.metal)}) : mix(c, vec3(${f1(EYELET.dark)}), ${f1(EYELET.ring)});
 		} else if (shoePart == ${SHOE_PART.lining}) {
 			c = mix(uP[C_SHOE].rgb, vec3(24.0), 0.45);
 		} else if (shoePart == ${SHOE_PART.lace}) {
@@ -1182,22 +1207,20 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			v -= 0.07;
 		} else if (shoePart == ${SHOE_PART.tab}) {
 			c = uP[C_ACCENT].rgb;
-		} else if (shoePart == ${SHOE_PART.upper}) {
-			vec3 l = B - A;
-			float ll = length(l);
-			vec3 o = P - A - l * t;
-			float ol = length(o);
-			if (ll > 0.0 && ol > 0.0) {
-				float up = o.z / ol;
-				float outS = abs(o.x * l.y - o.y * l.x) / (ll * ol);
-				float mid = 0.42 - (0.5 * (t - 0.15)) / 0.7;
-				float wide = 0.28 * (1.0 - abs(t - 0.5) * 1.6);
-				if (outS > 0.5 && t > 0.15 && t < 0.85 && abs(up - mid) < wide) {
-					c = uP[C_ACCENT].rgb;
-				}
-			}
+		} else if (
+			shoePart == ${SHOE_PART.upper} && !canvas
+			&& t > ${f1(SHOE_STRIPE.from)} && t < ${f1(SHOE_STRIPE.to)}
+			&& abs(v * abs(uP[SHOE_ART].w) - mix(
+				${f1(SHOE_STRIPE.top)}, ${f1(SHOE_STRIPE.low)},
+				(t - ${f1(SHOE_STRIPE.from)}) / ${f1(SHOE_STRIPE.to - SHOE_STRIPE.from)}
+			)) < ${f1(SHOE_STRIPE.half)}
+		) {
+			c = uP[C_ACCENT].rgb;
 		}
-		if (uP[SHOE_ART].x > 0.0 && shoePart != ${SHOE_PART.lining}) {
+		if (
+			uP[SHOE_ART].y > 0.0
+			&& shoePart != ${SHOE_PART.lining} && shoePart != ${SHOE_PART.eyelet}
+		) {
 			vec4 a = shoeArtColor(clamp(t, 0.0, 1.0), v);
 			c += (a.rgb - c) * a.a;
 		}
@@ -1227,7 +1250,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				}
 			}
 		}
-		if (uP[SHOE_ART].x > 0.0) {
+		if (uP[SHOE_ART].y > 0.0) {
 			vec4 a = shoeArtColor(clamp(t, 0.0, 1.0), P.z / uP[SHOE_ART].x);
 			c += (a.rgb - c) * a.a;
 		}
@@ -2140,14 +2163,15 @@ export const paintParams = (
 		pal.wristFrom[0],
 		pal.wristFrom[1],
 	);
+	// (1 more: 0 is none.)
+	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
 	set(
 		U.MORE,
 		pal.tapeColor === TAPE_RGB ? 0 : hex(pal.tapeColor) + 1,
 		pal.kneeStyle[0],
 		pal.kneeStyle[1],
+		worn(pal.tee),
 	);
-	// (1 more: 0 is none.)
-	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
 	for (const s of [0, 1] as const) {
 		set(
 			s === 0 ? U.GEAR_R : U.GEAR_L,
@@ -2211,15 +2235,20 @@ export const paintParams = (
 	}
 	// (Not in his street clothes, nor on the sculpted body: on that, a
 	// shoe's points aren't where they are on the shoe.)
-	const shoe =
+	const shape = shoeShapeOf(look.gear?.cut);
+	const picked =
 		look.real === true && !look.street && !outfit
 			? look.gear?.shoeArt
 			: undefined;
-	if (shoe) {
-		set(U.SHOE_ART, body.H * SHOE_TOP, shoe.w, shoe.h);
-	} else {
-		set(U.SHOE_ART);
-	}
+	const shoe = picked && shoeArtFor(picked, shape);
+	const top = shoeTopOf(shape);
+	set(
+		U.SHOE_ART,
+		body.H * top,
+		shoe?.w ?? 0,
+		shoe?.h ?? 0,
+		shape === "canvas" ? -top : top,
+	);
 
 	return {
 		params,
@@ -2373,23 +2402,17 @@ export const glSculpt = (
 	if (print) {
 		let t = g.prints.get(print);
 		if (!t) {
-			const { n: pn, all, ink } = print;
-			const both = new Uint8Array(pn * pn * 2);
-			for (let i = 0; i < pn * pn; i++) {
-				both[i * 2] = all[i]!;
-				both[i * 2 + 1] = ink[i]!;
-			}
 			t = texture(gl, gl.NEAREST);
 			gl.texImage2D(
 				gl.TEXTURE_2D,
 				0,
-				gl.RG8,
-				pn,
-				pn,
+				gl.RGBA8,
+				print.n,
+				print.n,
 				0,
-				gl.RG,
+				gl.RGBA,
 				gl.UNSIGNED_BYTE,
-				both,
+				print.rgba,
 			);
 			g.prints.set(print, t);
 		}
