@@ -429,6 +429,87 @@ describe("a head with depth, from a face's drawing in layers", () => {
 		};
 		expect(darkest(lined)).toBeLessThan(darkest(deep) - 4);
 	});
+	test("his eyes: real ones where they are drawn open, not the drawing of them", () => {
+		// (An eye drawn each side: an almond open, its pupil dark in it - and
+		// over the one on his left a lid drawn dark across the top of it.)
+		const L = drawn();
+		L.eyes = new Uint8Array(L.w * L.h);
+		L.pupils = new Uint8Array(L.w * L.h);
+		for (let y = 0; y < L.h; y++) {
+			for (let x = 0; x < L.w; x++) {
+				const X = (x + 0.5) / 0.6;
+				const Y = (y + 0.5) / 0.6;
+				const i = y * L.w + x;
+				for (const cx of [145, 255]) {
+					const u = (X - cx) / 30;
+					if (Math.abs(u) >= 1) {
+						continue;
+					}
+					const half = 12 * Math.sqrt(1 - u * u);
+					if (Math.abs(Y - 320) < half) {
+						L.eyes[i] = 255;
+						if (Math.hypot(X - cx, Y - 321) < 8) {
+							L.pupils[i] = 255;
+						}
+						if (cx === 255 && Y < 320 - half + 5) {
+							L.pupils[i] = 255;
+						}
+					}
+				}
+			}
+		}
+		const eyed = headDeep(L, TONE)!;
+		const m = eyed.meshes[0]!;
+		let best = 0;
+		for (let i = 0; i < m.points.length / HEAD_POINT / 2; i++) {
+			const o = i * HEAD_POINT;
+			if (
+				Math.hypot(m.points[o]!, m.points[o + 1]!) <
+				Math.hypot(m.points[best]!, m.points[best + 1]!)
+			) {
+				best = o;
+			}
+		}
+		const ox = m.points[best + 6]! * eyed.pic.w - (m.points[best]! + 200) * 0.6;
+		const oy =
+			m.points[best + 7]! * eyed.pic.h - (m.points[best + 1]! + 300) * 0.6;
+		const color = (d: typeof deep, X: number, Y: number) => {
+			const x = Math.floor(X * 0.6 + ox);
+			const y = Math.floor(Y * 0.6 + oy);
+			return [
+				...d.pic.data.subarray(
+					(y * d.pic.w + x) * 4,
+					(y * d.pic.w + x) * 4 + 3,
+				),
+			];
+		};
+		const tilt = (d: typeof deep, X: number, Y: number) => {
+			const k = Math.floor(Y * 0.6 + oy) * d.bump.w + Math.floor(X * 0.6 + ox);
+			return [d.bump.data[k * 2]!, d.bump.data[k * 2 + 1]!];
+		};
+		for (const cx of [145, 255]) {
+			// (The white of it, low in it off his iris: light, not his skin.)
+			const white = color(eyed, cx - 20, 324);
+			expect(white[1]!).toBeGreaterThan(170);
+			expect(Math.abs(white[0]! - white[2]!)).toBeLessThan(40);
+			// (His iris where his pupil is drawn: dark.)
+			expect(color(eyed, cx, 323)[0]!).toBeLessThan(90);
+			// (His eyeball, round out of it: not level.)
+			const [sx, sy] = tilt(eyed, cx - 14, 326);
+			expect(Math.abs(sx! - 128) + Math.abs(sy! - 128)).toBeGreaterThan(2);
+		}
+		// (The top of each, under his upper lid: his skin, not white - and the
+		// lid drawn dark over his left one his skin too, not black.)
+		for (const cx of [145, 255]) {
+			const lid = color(eyed, cx - 6, 311);
+			const skin = color(deep, cx - 6, 311);
+			expect(Math.abs(lid[0]! - skin[0]!)).toBeLessThan(30);
+			expect(Math.abs(lid[1]! - skin[1]!)).toBeLessThan(30);
+		}
+		// (Between his eyes, and over his brow: as they were.)
+		expect(color(eyed, 200, 320)).toEqual(color(deep, 200, 320));
+		expect(color(eyed, 145, 280)).toEqual(color(deep, 145, 280));
+	});
 	test("his edge on his outline, not where the grid's corners were", () => {
 		// (The drawing's outline here: the hair's oval over the top of him.)
 		const m = deep.meshes[1]!;

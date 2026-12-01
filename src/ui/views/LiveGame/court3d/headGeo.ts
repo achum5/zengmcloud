@@ -28,6 +28,11 @@ export type HeadLayers = {
 	// mouth, across his forehead (see CREASE): not drawn on him, his face
 	// creased there.
 	lines?: Uint8Array;
+	// His eyes as drawn, by themselves: where each is open (its white and
+	// its pupil), and where it is dark - his pupils, and the lids some are
+	// drawn with (see paintEyes).
+	eyes?: Uint8Array;
+	pupils?: Uint8Array;
 };
 export type HeadTone = {
 	// (0 - 255 each.)
@@ -244,6 +249,39 @@ export const BUMP_STEP = 1 / 32;
 // most so much), over so much round them.
 const CREASE = { deep: 2.6, soft: 2.2, dark: 0.14 };
 const HOLLOW = { dark: 0.045, most: 0.42, round: 6 };
+// HIS EYES, real ones in place of their drawing (see paintEyes), each where
+// and the shape it is drawn open (faces.js units): his upper lid down over
+// so much of it - more on an eye drawn wide open, so it is open no more
+// than so much; the white of it, darker under his lid (so much at the
+// most) and pinker at its corners (so much of its width); his iris so big
+// (at the most so much of how wide his eye is: his lids over it where his
+// eye is narrow), tucked so much of it under his upper lid, its colors
+// and its pupil (so much of it);
+// a glint in it; his lashes along his upper lid so thick (thinner to the
+// inner corner) and along his lower one so thick, so dark; the crease over
+// his lid so far over it (and so much of how far his lid is down over his
+// eye as drawn), so deep, so much darker, so wide; his eyeball
+// standing out of its opening so much, his lids so much round it.
+const EYE = {
+	lid: 0.24,
+	open: 21,
+	white: [212, 203, 190] as const,
+	shade: 0.55,
+	corner: 0.16,
+	iris: 12.5,
+	irisWide: 0.3,
+	tuck: 0.22,
+	irisC: [64, 42, 27] as const,
+	ring: [30, 20, 13] as const,
+	pupilC: [10, 8, 7] as const,
+	pupil: 0.42,
+	glint: { at: 0.36, r: 0.2, k: 0.75, c: [246, 242, 236] as const },
+	lash: { top: 2.2, low: 0.9, lowK: 0.35, c: [26, 18, 14] as const },
+	crease: { above: 6, lift: 0.5, deep: 0.8, dark: 0.08, wide: 2.6 },
+	ball: 2.6,
+	span: 6,
+	lidUp: 1.6,
+};
 
 // HIS FACE IN RELIEF, over the drawing's front (faces.js units out of his
 // face, under 0 into it): his forehead going back up to his hair, his brow
@@ -584,7 +622,7 @@ const SIDE_SMOOTH = 2;
 // side - his long hair's too, cut off at the foot of the drawing.)
 const PAD = 4;
 const MASKS = ["head", "ear", "hair", "hairBg", "band"] as const;
-const SOME = ["lines"] as const;
+const SOME = ["lines", "eyes", "pupils"] as const;
 // The layers cut down to him (an even number of pixels each way).
 const cut = (L: HeadLayers): HeadLayers | undefined => {
 	const { w, h } = L;
@@ -711,6 +749,372 @@ const plainOut = (
 		data[o + 3] = PIC_SKIN;
 	}
 };
+// A curve (y = a + b x + c x x) as near as can be through these points.
+const curveThrough = (xs: readonly number[], ys: readonly number[]) => {
+	const m = xs.reduce((t, v) => t + v, 0) / xs.length;
+	const S = [0, 0, 0, 0, 0];
+	const T = [0, 0, 0];
+	xs.forEach((v, i) => {
+		const u = v - m;
+		let p = 1;
+		for (let k = 0; k < 5; k++) {
+			S[k]! += p;
+			if (k < 3) {
+				T[k]! += p * ys[i]!;
+			}
+			p *= u;
+		}
+	});
+	const det3 = (a: number[]) =>
+		a[0]! * (a[4]! * a[8]! - a[5]! * a[7]!) -
+		a[1]! * (a[3]! * a[8]! - a[5]! * a[6]!) +
+		a[2]! * (a[3]! * a[7]! - a[4]! * a[6]!);
+	const M = [S[0]!, S[1]!, S[2]!, S[1]!, S[2]!, S[3]!, S[2]!, S[3]!, S[4]!];
+	const d = det3(M);
+	if (Math.abs(d) < 1e-9) {
+		const mean = ys.reduce((t, v) => t + v, 0) / ys.length;
+		return () => mean;
+	}
+	const c = [0, 1, 2].map((k) => {
+		const N = M.slice();
+		for (let r = 0; r < 3; r++) {
+			N[r * 3 + k] = T[r]!;
+		}
+		return det3(N) / d;
+	});
+	const lo = Math.min(...ys);
+	const hi = Math.max(...ys);
+	const give = (hi - lo) / 2 + 2;
+	return (x: number) => {
+		const u = x - m;
+		return Math.min(
+			hi + give,
+			Math.max(lo - give, c[0]! + c[1]! * u + c[2]! * u * u),
+		);
+	};
+};
+// HIS EYES ON HIS FACE (see EYE): over the picture's front (`data`, `pw`
+// across) - his lids, lashes, the whites of his eyes, his irises where he
+// looks; and in the fine of his face (`z`, faces.js units) his eyeballs,
+// his lids round them, the crease over each.
+const paintEyes = (
+	L: HeadLayers,
+	data: Uint8ClampedArray,
+	pw: number,
+	z: Float32Array,
+	skin: readonly [number, number, number],
+) => {
+	const open = L.eyes;
+	if (!open) {
+		return;
+	}
+	const { w, h } = L;
+	const S = L.scale;
+	const dark = L.pupils ?? new Uint8Array(w * h);
+	// (The white of his eye as drawn, less any sliver of it a pixel thin:
+	// what shows of it round the edge of a lid drawn dark over it.)
+	const drawn = (x: number, y: number) =>
+		x >= 0 &&
+		y >= 0 &&
+		x < w &&
+		y < h &&
+		open[y * w + x]! >= SOLID &&
+		dark[y * w + x]! < SOLID;
+	const core = new Uint8Array(w * h);
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			core[y * w + x] = Number(
+				drawn(x, y) &&
+					drawn(x - 1, y) &&
+					drawn(x + 1, y) &&
+					drawn(x, y - 1) &&
+					drawn(x, y + 1),
+			);
+		}
+	}
+	const whites = new Uint8Array(w * h);
+	for (let y = 1; y < h - 1; y++) {
+		for (let x = 1; x < w - 1; x++) {
+			const k = y * w + x;
+			whites[k] = Number(
+				drawn(x, y) &&
+					(core[k]! ||
+						core[k - 1]! ||
+						core[k + 1]! ||
+						core[k - w]! ||
+						core[k + w]!),
+			);
+		}
+	}
+	const white = (x: number, y: number) =>
+		x >= 0 && y >= 0 && x < w && y < h && whites[y * w + x] === 1;
+	// (Dark with the white of his eye either side of it: his pupil - not a
+	// lid drawn dark along the top of it, open only under it.)
+	const across = Math.round(14 * S);
+	const pupils = new Uint8Array(w * h);
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			if (dark[y * w + x]! < SOLID || open[y * w + x]! < SOLID) {
+				continue;
+			}
+			// (A run of dark along this row: his pupil if the white of his eye
+			// is at both ends of it - a pixel or two of edge between - and it
+			// is no wider than a pupil.)
+			let e = x;
+			while (e + 1 < w && dark[y * w + e + 1]! >= SOLID) {
+				e++;
+			}
+			const ends = (a: number, d: number) =>
+				white(a + d, y) || white(a + 2 * d, y);
+			if (e - x + 1 <= 2 * across && ends(x, -1) && ends(e, 1)) {
+				pupils.fill(1, y * w + x, y * w + e + 1);
+			}
+			x = e;
+		}
+	}
+	const pupil = (x: number, y: number) => pupils[y * w + x] === 1;
+	const mix = (
+		c: readonly number[],
+		d: readonly number[],
+		t: number,
+	): [number, number, number] => [
+		c[0]! + (d[0]! - c[0]!) * t,
+		c[1]! + (d[1]! - c[1]!) * t,
+		c[2]! + (d[2]! - c[2]!) * t,
+	];
+	// (His skin by his eyes, as drawn there: pinker at their corners.)
+	const pink = mix(skin, [205, 120, 110], 0.35);
+	for (const s of [-1, 1]) {
+		// (Where it is open, a column at a time.)
+		let x0 = w;
+		let x1 = -1;
+		const top = new Float32Array(w).fill(Infinity);
+		const bot = new Float32Array(w).fill(-Infinity);
+		// (His pupil as drawn, a column at a time: where it is.)
+		const pTop = new Float32Array(w).fill(Infinity);
+		const pBot = new Float32Array(w).fill(-Infinity);
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				const X = L.x0 + (x + 0.5) / S;
+				if (s * (X - HEAD_MID.x) <= 0 || open[y * w + x]! < SOLID) {
+					continue;
+				}
+				const isPupil = pupil(x, y);
+				if (!isPupil && !white(x, y)) {
+					continue;
+				}
+				x0 = Math.min(x0, x);
+				x1 = Math.max(x1, x);
+				if (isPupil) {
+					pTop[x] = Math.min(pTop[x]!, y);
+					pBot[x] = Math.max(pBot[x]!, y + 1);
+				} else {
+					top[x] = Math.min(top[x]!, y);
+					bot[x] = Math.max(bot[x]!, y + 1);
+				}
+			}
+		}
+		if (x1 - x0 < 6 * S) {
+			continue;
+		}
+		// (Over his pupil, its edges as either side of it show them: a curve
+		// through so many columns each side - drawn round his pupil, or under
+		// a lid drawn dark, they are not his eye's.)
+		const across0 = (a: Float32Array, ok: (x: number) => boolean) => {
+			const b = a.slice();
+			for (let x = x0; x <= x1; x++) {
+				if (ok(x)) {
+					continue;
+				}
+				let e = x;
+				while (e < x1 && !ok(e + 1)) {
+					e++;
+				}
+				const l: number[] = [];
+				const r: number[] = [];
+				for (let j = x - 1; j >= x0 && l.length < EYE.span; j--) {
+					if (ok(j)) {
+						l.push(j);
+					}
+				}
+				for (let j = e + 1; j <= x1 && r.length < EYE.span; j++) {
+					if (ok(j)) {
+						r.push(j);
+					}
+				}
+				const near = [...l, ...r];
+				const at =
+					l.length >= 2 && r.length >= 2
+						? curveThrough(
+								near,
+								near.map((j) => a[j]!),
+							)
+						: l.length + r.length > 0
+							? () => a[l[0] ?? r[0]!]!
+							: () => a[x]!;
+				for (let j = x; j <= e; j++) {
+					b[j] = at(j);
+				}
+				x = e;
+			}
+			return b;
+		};
+		const hasP = (x: number) => pBot[x]! > pTop[x]!;
+		top.set(across0(top, (x) => Number.isFinite(top[x]!) && !hasP(x)));
+		bot.set(across0(bot, (x) => Number.isFinite(bot[x]!) && !hasP(x)));
+		// (Where he looks: the middle of his pupil as drawn, in his eye.)
+		let px = 0;
+		let pn = 0;
+		for (let x = x0; x <= x1; x++) {
+			for (let y = pTop[x]!; y < pBot[x]!; y++) {
+				if (y >= top[x]! && y < bot[x]! && pupil(x, y)) {
+					px += x + 0.5;
+					pn++;
+				}
+			}
+		}
+		// (Its edges as drawn smoothed across it: drawn a pixel at a time,
+		// they step.)
+		const sm = (a: Float32Array) => {
+			const b = a.slice();
+			for (let x = x0; x <= x1; x++) {
+				let sum = 0;
+				let n = 0;
+				for (let j = Math.max(x0, x - 2); j <= Math.min(x1, x + 2); j++) {
+					if (Number.isFinite(a[j]!)) {
+						sum += a[j]!;
+						n++;
+					}
+				}
+				if (n > 0 && Number.isFinite(a[x]!)) {
+					b[x] = sum / n;
+				}
+			}
+			return b;
+		};
+		top.set(sm(top));
+		bot.set(sm(bot));
+		const W = x1 - x0 + 1;
+		let tall = 0;
+		for (let x = x0; x <= x1; x++) {
+			if (bot[x]! > top[x]!) {
+				tall = Math.max(tall, bot[x]! - top[x]!);
+			}
+		}
+		// (His upper lid, a column at a time: so much of it down over his eye
+		// - more on an eye drawn wide.)
+		const k = Math.min(1, (EYE.open * S) / ((1 - EYE.lid) * tall));
+		const lid = new Float32Array(w);
+		for (let x = x0; x <= x1; x++) {
+			lid[x] =
+				bot[x]! > top[x]!
+					? bot[x]! - (1 - EYE.lid) * (bot[x]! - top[x]!) * k
+					: Infinity;
+		}
+		const xc = (x0 + x1 + 1) / 2;
+		const rI = Math.min(EYE.iris * S, EYE.irisWide * W);
+		let cx = pn > 0 ? px / pn : xc;
+		cx = Math.min(x1 + 1 - rI * 0.8, Math.max(x0 + rI * 0.8, cx));
+		const at = Math.round(Math.min(x1, Math.max(x0, cx - 0.5)));
+		// (Tucked under his upper lid - in an eye open no more than his iris
+		// is wide, a little low of the middle of it.)
+		const cy = Math.min(
+			lid[at]! + rI * (1 - EYE.tuck),
+			(lid[at]! + bot[at]!) / 2 + 0.15 * (bot[at]! - lid[at]!),
+		);
+		const gx = cx - EYE.glint.at * rI;
+		const gy = cy - EYE.glint.at * rI;
+		const crease = EYE.crease.above * S;
+		for (let x = Math.max(0, x0 - 2); x <= Math.min(w - 1, x1 + 2); x++) {
+			const xx = Math.min(x1, Math.max(x0, x));
+			if (!(bot[xx]! > top[xx]!)) {
+				continue;
+			}
+			// (How far in from its corners; his outer corner, his inner.)
+			const q = Math.min(x + 0.5 - x0, x1 + 1 - (x + 0.5)) / W;
+			const outer = s < 0 ? x + 0.5 - x0 : x1 + 1 - (x + 0.5);
+			const taper = 0.35 + 0.65 * smooth(1 - outer / W + 0.25);
+			const t0 = top[xx]!;
+			const nt = lid[xx]!;
+			const b = bot[xx]!;
+			// (Over his lid, as his lid goes - higher where more of it is
+			// down over his eye - not round all of his eye as drawn.)
+			const cY = nt - crease - EYE.crease.lift * (nt - t0);
+			const y0 = Math.max(0, Math.floor(Math.min(t0, cY) - 3 * S));
+			const y1 = Math.min(h - 1, Math.ceil(b + 3 * S));
+			for (let y = y0; y <= y1; y++) {
+				const k2 = y * w + x;
+				const o = (y * pw + x) * 4;
+				const yy = y + 0.5;
+				// (The crease over his lid.)
+				const cr = gauss((yy - cY) / (EYE.crease.wide * S)) * smooth(q / 0.2);
+				if (cr > 0.01) {
+					const f = 1 - EYE.crease.dark * cr;
+					data[o] = data[o]! * f;
+					data[o + 1] = data[o + 1]! * f;
+					data[o + 2] = data[o + 2]! * f;
+					z[k2]! -= EYE.crease.deep * cr;
+				}
+				// (His upper lid's edge standing out over his eye, into his face
+				// over it - in or out of what is drawn of his eye.)
+				if (yy < nt) {
+					z[k2]! += EYE.lidUp * gauss((nt - yy) / (3 * S)) * smooth(q / 0.15);
+				}
+				// (Not what is drawn dark over his eye, a lid or a line, out
+				// of the shape of it: his skin there.)
+				const a =
+					(yy < t0 || yy > b) &&
+					open[k2]! >= SOLID &&
+					dark[k2]! >= SOLID &&
+					!pupil(x, y)
+						? 0
+						: open[k2]! / 255;
+				if (a <= 0) {
+					continue;
+				}
+				let c: [number, number, number];
+				if (yy < nt) {
+					// (His lid: his skin there - its shape in its light.)
+					c = [data[o]!, data[o + 1]!, data[o + 2]!];
+				} else {
+					const sh =
+						EYE.shade + (1 - EYE.shade) * smooth((yy - nt) / (0.6 * (b - nt)));
+					c = mix(EYE.white, pink, 1 - smooth(q / EYE.corner));
+					const d = Math.hypot(x + 0.5 - cx, yy - cy) / rI;
+					if (d < 1.1) {
+						const ic =
+							d < EYE.pupil
+								? EYE.pupilC
+								: mix(EYE.irisC, EYE.ring, smooth((d - 0.62) / 0.38));
+						c = mix(c, ic, 1 - smooth((d - 0.95) / 0.13));
+					}
+					c = mix([0, 0, 0], c, sh);
+					const g = Math.hypot(x + 0.5 - gx, yy - gy) / (EYE.glint.r * rI);
+					if (g < 1) {
+						c = mix(c, EYE.glint.c, EYE.glint.k * (1 - g * g));
+					}
+					// (His eyeball, rounded out of the opening.)
+					const ex = (x + 0.5 - xc) / (W / 2);
+					const ey = (yy - (nt + b) / 2) / ((b - nt) / 2 + 2 * S);
+					z[k2]! += EYE.ball * Math.sqrt(Math.max(0, 1 - ex * ex - ey * ey));
+				}
+				// (His lashes, along the edge of his upper lid, and along his
+				// lower.)
+				const lt =
+					gauss((yy - nt) / (EYE.lash.top * S * taper)) * smooth(q / 0.06);
+				const lb =
+					gauss((yy - b) / (EYE.lash.low * S)) *
+					EYE.lash.lowK *
+					smooth(q / 0.1);
+				c = mix(c, EYE.lash.c, Math.min(1, 0.92 * lt + lb));
+				data[o] = data[o]! + (c[0] - data[o]!) * a;
+				data[o + 1] = data[o + 1]! + (c[1] - data[o + 1]!) * a;
+				data[o + 2] = data[o + 2]! + (c[2] - data[o + 2]!) * a;
+			}
+		}
+	}
+};
+
 // His ears as drawn, each side of his head (see Ear): the one blob of each
 // - none if all but so little of it is under his hair.
 const earsOf = (L: HeadLayers, id: string | undefined): Ear[] => {
@@ -1041,6 +1445,8 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		);
 	};
 	const fine = fw * ph;
+	const eyeZ = new Float32Array(fine);
+	paintEyes(L, data, pw, eyeZ, tone.skin);
 	const detail = new Float32Array(fine);
 	const dark = new Float32Array(fine);
 	// (How much of his face it is: his bare skin, well in from his edge -
@@ -1067,7 +1473,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			const X = L.x0 + (x + 0.5) * fpx;
 			const inside = prof(atField(dHead, X, Y) / RISE);
 			const nd = noseDetailAt(X - HEAD_MID.x, Y, nose);
-			let z = nd.z;
+			let z = nd.z + eyeZ[k]!;
 			let d = nd.dark;
 			if (creases) {
 				const c = Math.min(1, creases[k]! * 2.2);

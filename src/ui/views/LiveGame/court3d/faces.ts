@@ -266,10 +266,12 @@ const NO_FEATURES = {
 	accessories: NONE,
 };
 const BANDS = new Set(["headband", "headband-high"]);
-const TILES = 7;
+const TILES = 8;
 
 // HOW HIS FACE IS DRAWN FOR HIS HEAD WITH DEPTH: not in lines. His nose
-// is left off (his head's own - see headGeo.ts noseAt), and the lines on
+// and his eyes are left off (his head's own - see headGeo.ts noseAt,
+// paintEyes: each eye as drawn, its opening and where he looks, in a
+// picture of its own - see EYE_OPEN), and the lines on
 // his face (under his eyes, by his mouth, across his brow: creases in his
 // head instead - see HeadLayers `lines`); the line round his ears, his
 // head and his brows goes; round his hair and beard it is all but gone;
@@ -297,15 +299,6 @@ const LOOK_OF: Record<string, (s: string, id: string) => string> = {
 	hairBg: (s) => `<g stroke-opacity=".3">${s}</g>`,
 	facialHair: (s) => `<g stroke-opacity=".25">${s}</g>`,
 	accessories: (s) => `<g stroke-opacity=".4">${s}</g>`,
-	// (The line round each eye a thin dark brown, the whites of them not
-	// paper white.)
-	eye: (s) => {
-		let t = strokes(paint(s, "stroke", "000", "#2a1a12"), 0.75);
-		for (const w of WHITES) {
-			t = paint(t, "fill", w, "#ebe3d8");
-		}
-		return paint(t, "fill", "000", "#1c120d");
-	},
 	// (His lips' line a soft dark red, his teeth not paper white, the
 	// inside of his mouth dark red, the shade of his lips more.)
 	mouth: (s) => {
@@ -327,15 +320,30 @@ const LOOK_OF: Record<string, (s: string, id: string) => string> = {
 // (Which of the lines on his face stay in his face's picture: the color of
 // it, not lines.)
 const MISC_KEPT = new Set(["blush", "freckles1", "freckles2"]);
-const lookId = (name: string, id: string) => {
+const lookId = (name: string, id: string, how = LOOK_OF[name], look = LOOK) => {
 	const all = (svgs as unknown as Record<string, Record<string, string>>)[name];
-	const how = LOOK_OF[name];
 	const own = all?.[id];
 	if (!all || !how || own === undefined || own === "") {
 		return id;
 	}
-	all[id + LOOK] ??= how(own, id);
-	return id + LOOK;
+	all[id + look] ??= how(own, id);
+	return id + look;
+};
+// (His eye as drawn, for its opening and where he looks: no line round it,
+// its white white and its pupil black - see headGeo.ts HeadLayers `eyes`.)
+const EYE_OPEN = "~open";
+// (An eye drawn with no white to it, its iris under a lid line: the white
+// of it, under that lid, behind its iris.)
+const EYE_WHITE_UNDER: Record<string, string> = {
+	female9:
+		'<path d="M166 379C176 368 190 365 199 365S222 371 226 379.5C220 390 209 396 198 396S172 389 166 379Z" fill="#fff"/>',
+};
+const eyeOpen = (s: string, id: string) => {
+	let t = (EYE_WHITE_UNDER[id] ?? "") + s;
+	for (const w of WHITES) {
+		t = paint(t, "fill", w, "#ffffff");
+	}
+	return unlined(t);
 };
 const lookOf = (
 	face: FaceConfig,
@@ -345,6 +353,7 @@ const lookOf = (
 	const o: Record<string, unknown> = {
 		...base,
 		nose: NONE,
+		eye: NONE,
 		eyeLine: NONE,
 		smileLine: NONE,
 	};
@@ -436,6 +445,19 @@ const layersSvg = async (
 		await only("hairBg"),
 		BANDS.has(face.accessories?.id) ? await only("accessories") : "",
 		await only("eyeLine", "smileLine", "miscLine"),
+		(face.eye?.id ?? "none") === "none"
+			? ""
+			: await inTurn(async () =>
+					faceSvg(face, {
+						...base,
+						...NO_FEATURES,
+						ear: NONE,
+						hair: NONE,
+						hairBg: NONE,
+						head: { ...(base.head as object), id: "none" },
+						eye: { id: lookId("eye", face.eye.id, eyeOpen, EYE_OPEN) },
+					}),
+				),
 	];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${DEEP.w * TILES}" height="${DEEP.h}" viewBox="0 0 ${DEEP.w * TILES} ${DEEP.h}">${tiles
 		.map((t, i) =>
@@ -455,7 +477,9 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 	ctx.drawImage(img, 0, 0, canvas.width, h);
 	const all = ctx.getImageData(0, 0, canvas.width, h).data;
 	const pic = new Uint8ClampedArray(w * h * 4);
-	const masks = [1, 2, 3, 4, 5, 6].map(() => new Uint8Array(w * h));
+	const masks = [1, 2, 3, 4, 5, 6, 7].map(() => new Uint8Array(w * h));
+	// (And in his eyes' picture, where it is dark: his pupils.)
+	const pupils = new Uint8Array(w * h);
 	for (let y = 0; y < h; y++) {
 		const row = y * canvas.width * 4;
 		pic.set(all.subarray(row, row + w * 4), y * w * 4);
@@ -464,6 +488,12 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 			const from = row + (k + 1) * w * 4 + 3;
 			for (let x = 0; x < w; x++) {
 				m[y * w + x] = all[from + x * 4]!;
+			}
+			if (k === 6) {
+				for (let x = 0; x < w; x++) {
+					const a = all[from + x * 4]!;
+					pupils[y * w + x] = a >= 128 && all[from + x * 4 - 3]! < 100 ? a : 0;
+				}
 			}
 		}
 	}
@@ -480,6 +510,8 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 		hairBg: masks[3]!,
 		band: masks[4]!,
 		lines: masks[5]!,
+		eyes: masks[6]!,
+		pupils,
 	};
 };
 const bytes = (hex: string | undefined, or: string) => {
