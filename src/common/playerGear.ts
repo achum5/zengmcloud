@@ -14,6 +14,8 @@
 // Each game's replay keeps the gear of that night (see ReplayLooks), so an
 // edit never changes a game already played.
 
+import type { JerseySkinIds } from "./types.ts";
+
 export const GEAR_ROLES = [
 	"team1",
 	"team2",
@@ -328,6 +330,27 @@ export type TeamGearSet = {
 	shoe?: { color: GearColor; sole: GearColor; stripe: GearColor };
 };
 export type TeamGear = { home?: TeamGearSet; road?: TeamGearSet };
+
+// The team a player is shown in with his gear (Customize Player): its colors,
+// the jersey it has made its own, its uniforms drawn from pictures, and its
+// Team Gear.
+export type GearTeam = {
+	colors: [string, string, string];
+	jersey?: string;
+	jerseySkins?: JerseySkinIds;
+	gear?: TeamGear;
+	region: string;
+	name: string;
+};
+
+// And in a season before this one: the team he played for then, his number
+// then, and what the real man wore then (see realShoes.ts, realGear.ts).
+export type GearSeason = {
+	team?: GearTeam;
+	jerseyNumber?: string;
+	realShoe?: string;
+	realGear?: PlayerGear;
+};
 
 export const cleanTeamGear = (raw: unknown): TeamGear | undefined => {
 	if (!isObject(raw)) {

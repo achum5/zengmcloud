@@ -682,6 +682,16 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 		(year) => latestSeason === undefined || year < latestSeason,
 	);
 
+	// The season he is shown in with his gear: the look's being edited, or
+	// his latest - his last, if he is done playing.
+	const gearSeason =
+		editSeason ??
+		(latestSeason !== undefined && latestSeason < season
+			? latestSeason
+			: season);
+	const gearThen =
+		gearSeason < season ? props.gearSeasons[gearSeason] : undefined;
+
 	// Switching seasons banks whatever is in the editor into the season it
 	// belonged to, then loads the newly chosen one. Without the banking half,
 	// picking a season would quietly discard the edit you just made.
@@ -1674,15 +1684,20 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 											: undefined
 									}
 									gear={p.gear}
-									gearTeam={props.gearTeam}
-									jerseyNumber={p.jerseyNumber ?? ""}
+									gearTeam={gearThen?.team ?? props.gearTeam}
+									jerseyNumber={gearThen?.jerseyNumber ?? p.jerseyNumber ?? ""}
 									lastName={p.lastName}
 									hgt={Number(p.hgt)}
 									weight={Number(p.weight)}
-									season={season}
-									realShoe={props.realShoe}
-									realGear={props.realGear}
-									age={Number((p as any).age)}
+									season={gearSeason}
+									seasonPick={{
+										value: editSeason,
+										options: editableSeasons,
+										onChange: handleChangeEditSeason,
+									}}
+									realShoe={gearThen ? gearThen.realShoe : props.realShoe}
+									realGear={gearThen ? gearThen.realGear : props.realGear}
+									age={gearSeason - Number(p.born?.year)}
 									realShoeList={props.realShoeList}
 									copyFrom={props.gearFrom}
 									onChange={(gear) => {

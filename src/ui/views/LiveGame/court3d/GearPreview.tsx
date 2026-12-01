@@ -1,6 +1,8 @@
 import type { FaceConfig } from "facesjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerGear } from "../../../../common/playerGear.ts";
+import type { JerseySkinIds } from "../../../../common/types.ts";
+import { toWorker } from "../../../util/toWorker.ts";
 import { makeCamera, MAIN_RIG, project } from "./camera.ts";
 import { bodyPoint, type PlayerState, poseOf } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
@@ -13,6 +15,7 @@ import {
 	type Look,
 	type TeamDress,
 } from "./figure.ts";
+import { dressKit, kitArtOf, type KitArt, loadKitPicture } from "./kitArt.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";
 import {
 	type Body,
@@ -176,6 +179,27 @@ const POSES: Record<GearPose, { anim: PlayerState["anim"]; phase: number }> = {
 	defend: { anim: "guard", phase: 0.25 },
 };
 
+// A team's uniform drawn from a picture (Team Info, or Manage Teams), as the
+// game draws it (see broadcast.ts useKitArts): each loaded once a session.
+const kitArts = new Map<string, Promise<KitArt | undefined>>();
+const kitArtFor = (id: string): Promise<KitArt | undefined> => {
+	let made = kitArts.get(id);
+	if (!made) {
+		made = (async () => {
+			try {
+				const url = (await toWorker("main", "getJerseySkins", [id]))?.[id];
+				return url === undefined
+					? undefined
+					: kitArtOf(await loadKitPicture(url), id);
+			} catch {
+				return undefined;
+			}
+		})();
+		kitArts.set(id, made);
+	}
+	return made;
+};
+
 // A PLAYER IN HIS GEAR, turning slowly: his face, his build, his team's home
 // or road uniform, his own gear with whatever has been picked for him over
 // it (see common/playerGear.ts) - drawn the way the game draws him. Dragged,
@@ -189,6 +213,7 @@ const GearPreview = ({
 	real,
 	age,
 	dress,
+	skins,
 	side,
 	wordmark,
 	jerseyNumber,
@@ -210,6 +235,8 @@ const GearPreview = ({
 	real?: PlayerGear;
 	age?: number;
 	dress: TeamDress | undefined;
+	// Its uniforms drawn from pictures, home and road, if it has them.
+	skins?: JerseySkinIds;
 	side: "home" | "away";
 	wordmark: string;
 	jerseyNumber: string;
@@ -278,6 +305,25 @@ const GearPreview = ({
 		};
 	}, [face, colors]);
 
+	// The uniform's picture, once it is in.
+	const skin = side === "home" ? skins?.home : skins?.away;
+	const [art, setArt] = useState<{ id: string; art?: KitArt }>();
+	useEffect(() => {
+		if (skin === undefined) {
+			return;
+		}
+		let alive = true;
+		void kitArtFor(skin).then((made) => {
+			if (alive) {
+				setArt({ id: skin, art: made });
+			}
+		});
+		return () => {
+			alive = false;
+		};
+	}, [skin]);
+	const kitArt = art !== undefined && art.id === skin ? art.art : undefined;
+
 	// (A real shoe's picture, once it is in - see shoeArt.ts.)
 	const shoeArts = useShoeArts();
 	const look = useMemo((): Look => {
@@ -287,10 +333,11 @@ const GearPreview = ({
 			side === "away" ? dress : undefined,
 			side === "home" ? dress : undefined,
 		);
-		const kit = kits[side === "away" ? 0 : 1];
+		const kit = dressKit(kits[side === "away" ? 0 : 1], kitArt);
 		const hc = headColors(face);
 		return {
 			kit,
+			...(kitArt ? { kitArt } : {}),
 			gear: gearFor(pid, kit, {
 				colors,
 				picks,
@@ -330,6 +377,7 @@ const GearPreview = ({
 		mesh,
 		season,
 		shoeArts,
+		kitArt,
 	]);
 
 	const body = useMemo(

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 859,
+		date: "2026-12-01",
+		text: "Customize Player and Team Gear: the player in the gear preview now wears his team's real 3D jersey from Team Info, as in the game. And Customize Player has a season pick under the preview: he is shown in that season's team, colors and number, with the gear his era wore.",
+	},
+	{
 		n: 858,
 		date: "2026-12-01",
 		text: "Fixed the error box (\"Identifier 'W' has already been declared\") that stopped 3D pictures and previews from loading. And if the game updates while you have it open, a 3D picture or preview that hasn't loaded yet now reloads the page into the new version instead of showing an error.",
