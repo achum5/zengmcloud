@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 854,
+		date: "2026-12-01",
+		text: "3D game: the photographers along the baselines now hold real cameras with long lenses, black or white. They put them up to their eye when the play comes to their end and rest them on a knee when it goes away. Behind each one is his gear on the floor: a camera bag, a big white lens, a laptop or a second camera.",
+	},
+	{
 		n: 853,
 		date: "2026-12-01",
 		text: "3D games: the benches and the scorer's table are now built like the rest of the arena. Towels in the team's colors hang over the chair backs and sit stacked at the end of the bench, with squeeze bottles, water bottles and cups round the chairs, drink coolers and cups on a stand, and a bin. At the table the crew have monitors, laptops, keyboards, the scorer's consoles, headsets, papers and their own bottles.",
