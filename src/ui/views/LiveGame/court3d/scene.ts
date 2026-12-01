@@ -766,6 +766,10 @@ export type Frame = {
 	// in it can be drawn): none of it seen - only the new pictures of the
 	// men in it made, with all the frame's time for them.
 	black?: boolean;
+	// Black, but on the graphics card drawn all the same, unseen: its first
+	// frames, so all it is to draw is made ready on it (its programs, the
+	// pictures sent it) before any of it is seen - see Court3D.tsx warming.
+	warm?: boolean;
 	// Not a game's floor at all (see Venue): somewhere else on it.
 	venue?: Venue;
 };

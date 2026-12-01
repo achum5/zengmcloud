@@ -615,7 +615,7 @@ export const prepGpu = (
 			from = done;
 		}
 	};
-	if (f.black) {
+	if (f.black && !f.warm) {
 		return () => {
 			gl.viewport(0, 0, W, H);
 			gl.clearColor(0.027, 0.024, 0.039, 1);
