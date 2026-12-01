@@ -13,6 +13,10 @@ import {
 	type SockHeight,
 	type SockStripes,
 	type TeamGear,
+	TIGHTS_LENGTHS,
+	type TightsLength,
+	WRIST_WIDTHS,
+	type WristWidth,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
 import {
@@ -170,6 +174,19 @@ const SHORTS_NAMES: Record<ShortsLength, string> = {
 	mid: "Mid-thigh",
 	above: "Above the knee",
 	knee: "To the knee",
+};
+
+const TIGHTS_NAMES: Record<TightsLength, string> = {
+	full: "Full",
+	three: "Three-quarter",
+	knee: "To the knee",
+	shorts: "Compression shorts",
+};
+
+const WRIST_NAMES: Record<WristWidth, string> = {
+	thin: "Thin",
+	wide: "Wide",
+	long: "Long",
 };
 
 const SOCK_NAMES: Record<SockHeight, string> = {
@@ -441,6 +458,50 @@ export const GearForm = ({
 						}
 					},
 				})}
+				{v && key === "tights" && "legs" in v ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Tights length"
+						style={{ width: "auto" }}
+						value={(v as { length?: TightsLength }).length ?? "full"}
+						onChange={(event) => {
+							const to = event.target.value as TightsLength;
+							const { length: _, ...rest } = v as { length?: TightsLength };
+							set("tights", {
+								...rest,
+								...(to === "full" ? {} : { length: to }),
+							} as PlayerGear["tights"]);
+						}}
+					>
+						{TIGHTS_LENGTHS.map((length) => (
+							<option key={length} value={length}>
+								{TIGHTS_NAMES[length]}
+							</option>
+						))}
+					</select>
+				) : null}
+				{v && key === "wrist" && "arms" in v ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Wristband width"
+						style={{ width: "auto" }}
+						value={(v as { width?: WristWidth }).width ?? "wide"}
+						onChange={(event) => {
+							const to = event.target.value as WristWidth;
+							const { width: _, ...rest } = v as { width?: WristWidth };
+							set("wrist", {
+								...rest,
+								...(to === "wide" ? {} : { width: to }),
+							} as PlayerGear["wrist"]);
+						}}
+					>
+						{WRIST_WIDTHS.map((width) => (
+							<option key={width} value={width}>
+								{WRIST_NAMES[width]}
+							</option>
+						))}
+					</select>
+				) : null}
 				{v && key !== "tape" ? (
 					<ColorPick
 						auto

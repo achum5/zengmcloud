@@ -6,6 +6,9 @@ import {
 	FINGER_BONES,
 	SOCK_STRIPE,
 	TAPED_BONE,
+	TIGHTS_STOP,
+	WRIST_FROM,
+	WRIST_TO,
 	shadeOff,
 	sockLines,
 	sockStripeAt,
@@ -90,5 +93,21 @@ describe("socks", () => {
 		const light = shadeOff([244, 241, 234]);
 		assert.isAbove(dark[0], 27);
 		assert.isBelow(light[0], 244);
+	});
+
+	test("tights only so far down; wristbands so wide", () => {
+		const body = { H: 6.6, ankleH: 0.2, shin: 1.35 };
+		// Three-quarter tights stop over a crew sock, to-the-knee ones higher.
+		assert.isAbove(
+			TIGHTS_STOP.three * body.shin,
+			sockUpOf(SOCK_TOP.crew, body),
+		);
+		assert.isAbove(TIGHTS_STOP.knee, TIGHTS_STOP.three);
+		assert.isBelow(TIGHTS_STOP.knee, CALF_TOP + 0.1);
+		assert.strictEqual(TIGHTS_STOP.full, 0);
+		assert.isAbove(TIGHTS_STOP.shorts, 1);
+		assert.isBelow(WRIST_FROM.long, WRIST_FROM.wide);
+		assert.isBelow(WRIST_FROM.wide, WRIST_FROM.thin);
+		assert.isBelow(WRIST_FROM.thin, WRIST_TO);
 	});
 });

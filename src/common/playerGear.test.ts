@@ -115,6 +115,33 @@ describe("cleanPlayerGear", () => {
 		);
 	});
 
+	test("how far down tights come, how wide a wristband is", () => {
+		assert.deepEqual(
+			cleanPlayerGear({
+				tights: { legs: "R", length: "three" },
+				wrist: { arms: "RL", color: "black", width: "long" },
+			}),
+			{
+				tights: { legs: "R", length: "three" },
+				wrist: { arms: "RL", color: "black", width: "long" },
+			},
+		);
+		assert.deepEqual(
+			cleanPlayerGear({
+				tights: { legs: "R", length: "ankle" },
+				knee: { legs: "L", length: "three" },
+				wrist: { arms: "L", width: "huge" },
+				elbow: { arms: "L", width: "long" },
+			}),
+			{
+				tights: { legs: "R" },
+				knee: { legs: "L" },
+				wrist: { arms: "L" },
+				elbow: { arms: "L" },
+			},
+		);
+	});
+
 	test("a piece with no color: his gear's own", () => {
 		const gear = {
 			sleeve: { arm: "shoot", length: "full" },

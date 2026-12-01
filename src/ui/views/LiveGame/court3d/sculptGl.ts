@@ -80,6 +80,7 @@ import {
 	TAPE,
 	TAPE_RGB,
 	TAPED_BONE,
+	WRIST_TO,
 	SHOE,
 	SHORTS,
 	T_ZIP,
@@ -171,7 +172,8 @@ const names = [
 	// a wristband his skin's color (R, L); a knee pad (R, L)
 	"BANDS",
 	// a knee pad his skin's color (R, L); how far up his shin a brace on his
-	// ankle comes (sculpt.ts Cut.braceUp); -
+	// ankle comes (sculpt.ts Cut.braceUp); how far down his thigh compression
+	// shorts come (Cut.shortsUnder)
 	"PADS",
 	"C_JERSEY",
 	"C_TRIM",
@@ -238,6 +240,9 @@ const names = [
 	// taped (see sculpt.ts tapedFinger)
 	"GEAR_R",
 	"GEAR_L",
+	// Where his tights stop (R, L: see sculpt.ts TIGHTS_STOP); where his
+	// wristband starts (R, L: WRIST_FROM)
+	"LIMBS",
 ] as const;
 type Name = (typeof names)[number];
 const U = Object.fromEntries(names.map((n, i) => [n, i])) as Record<
@@ -773,7 +778,10 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			? (side == 0 ? uP[C_UPPER_R].rgb : uP[C_UPPER_L].rgb)
 			: (side == 0 ? uP[C_FORE_R].rgb : uP[C_FORE_L].rgb);
 		bool skin = upper ? skinOf.x > 0.5 : skinOf.y > 0.5;
-		if (!upper && skinOf.w > 0.5 && t > 0.76 && t < 0.97 && len > 0.0) {
+		if (
+			!upper && skinOf.w > 0.5 && len > 0.0
+			&& t > (side == 0 ? uP[LIMBS].z : uP[LIMBS].w) && t < ${f1(WRIST_TO)}
+		) {
 			c = side == 0 ? uP[C_WRIST_R].rgb : uP[C_WRIST_L].rgb;
 			skin = (side == 0 ? uP[BANDS].x : uP[BANDS].y) > 0.5;
 		}
@@ -797,12 +805,22 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	} else if (kind == ${THIGH} || kind == ${SHIN}) {
 		vec3 c = side == 0 ? uP[C_LEGS_R].rgb : uP[C_LEGS_L].rgb;
 		bool skin = skinOf.z > 0.5;
+		// Tights only so far down.
+		float stop = side == 0 ? uP[LIMBS].x : uP[LIMBS].y;
+		if (kind == ${THIGH} && stop > 1.0 && t > uP[PADS].w) {
+			c = uP[C_SKIN].rgb;
+			skin = true;
+		}
 		if (kind == ${SHIN}) {
 			// His socks, up his shin from his ankle as far as their top is as
 			// he stands; stripes round it (the second of three a color of its
 			// own: see sculpt.ts sockStripeAt).
 			vec4 shin = side == 0 ? uP[SOCK_R] : uP[SOCK_L];
 			float up = dot(P, shin.xyz) - shin.w;
+			if (stop > 1.0 || up < uP[CUT2].z * stop) {
+				c = uP[C_SKIN].rgb;
+				skin = true;
+			}
 			if (up < uP[SOCK].x) {
 				c = uP[C_SOCK].rgb;
 				skin = uP[SAME1].y > 0.5;
@@ -1768,6 +1786,7 @@ export const paintParams = (
 		same(pal.knee[0], pal.skin),
 		same(pal.knee[1], pal.skin),
 		cut.braceUp,
+		cut.shortsUnder,
 	);
 	col(U.C_JERSEY, pal.jersey);
 	col(U.C_TRIM, pal.trim);
@@ -1791,6 +1810,13 @@ export const paintParams = (
 		stripes?.length ?? 0,
 		hex(stripes?.[0]),
 		hex(stripes?.[1] ?? stripes?.[0]),
+	);
+	set(
+		U.LIMBS,
+		pal.tightsStop[0],
+		pal.tightsStop[1],
+		pal.wristFrom[0],
+		pal.wristFrom[1],
 	);
 	// (1 more: 0 is none.)
 	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
