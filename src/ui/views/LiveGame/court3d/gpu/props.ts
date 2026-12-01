@@ -1,6 +1,6 @@
 import type { HoopRing } from "../arena.ts";
 import { TONE_URL } from "../bowlData.ts";
-import { buffer, compile, css, type Prog } from "./gl.ts";
+import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
 // tools/court3d-arena/props.py) - the baskets (the stanchion, its steel arm
@@ -155,6 +155,9 @@ const load = (set: PropSet) => {
 					img.src = `/img/arena/${name}-light.png?v=${v}`;
 				}),
 			]);
+			// (Its picture made ready to send over now, not in the frame
+			// that sends it.)
+			await light.decode().catch(() => {});
 			l.loaded = { props: parseProps(buf), light };
 			return l.loaded;
 		} catch {
@@ -319,8 +322,6 @@ export type PropsGl = {
 	props: Props;
 	light: WebGLTexture;
 	tone: WebGLTexture | undefined;
-	// Each picture laid on them, sent over once.
-	pics: WeakMap<HTMLCanvasElement, WebGLTexture>;
 	blank: WebGLTexture;
 	lost: boolean;
 };
@@ -349,11 +350,8 @@ const tex2d = (gl: WebGL2RenderingContext) => {
 const start = (
 	gl: WebGL2RenderingContext,
 	data: Loaded,
-): PropsGl | undefined => {
-	const prog = compile(gl, VERT, FRAG);
-	if (!prog) {
-		return undefined;
-	}
+	prog: Prog,
+): PropsGl => {
 	const { props } = data;
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
@@ -395,7 +393,6 @@ const start = (
 		props,
 		light,
 		tone: undefined,
-		pics: new WeakMap(),
 		blank: tex2d(gl),
 		lost: false,
 	};
@@ -405,11 +402,42 @@ const start = (
 	return p;
 };
 
+// What every set on a card shares: the program that draws them (made
+// while the card goes on drawing - see gl.ts compileSoon), the table of
+// colors, and when a set was last sent over (one a frame at most: each is
+// a frame's work on a phone).
+type Shared = {
+	prog: () => Prog | null | undefined;
+	tone?: WebGLTexture;
+	sent: number;
+	// Each picture laid on them, sent over once for them all.
+	pics: WeakMap<HTMLCanvasElement, WebGLTexture>;
+};
+const shared = new WeakMap<WebGL2RenderingContext, Shared>();
+const sharedOf = (gl: WebGL2RenderingContext): Shared => {
+	let s = shared.get(gl);
+	if (!s) {
+		s = {
+			prog: compileSoon(gl, VERT, FRAG),
+			sent: -Infinity,
+			pics: new WeakMap(),
+		};
+		shared.set(gl, s);
+	}
+	return s;
+};
+const ONE_A_FRAME_MS = 40;
+
 // The table of colors (AgX, as the bowl's - see bowl.py export_tone), from
 // its picture once it is in.
 let toneImg: HTMLImageElement | undefined;
 const toneOf = (gl: WebGL2RenderingContext, p: PropsGl) => {
 	if (p.tone) {
+		return p.tone;
+	}
+	const s = sharedOf(gl);
+	if (s.tone) {
+		p.tone = s.tone;
 		return p.tone;
 	}
 	if (!toneImg) {
@@ -458,6 +486,7 @@ const toneOf = (gl: WebGL2RenderingContext, p: PropsGl) => {
 		gl.UNSIGNED_BYTE,
 		data,
 	);
+	s.tone = t;
 	p.tone = t;
 	return t;
 };
@@ -473,7 +502,8 @@ const picOf = (
 	if (!pic) {
 		return p.blank;
 	}
-	let t = p.pics.get(pic);
+	const pics = sharedOf(gl).pics;
+	let t = pics.get(pic);
 	if (!t) {
 		t = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, t);
@@ -495,7 +525,7 @@ const picOf = (
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		p.pics.set(pic, t);
+		pics.set(pic, t);
 	}
 	return t;
 };
@@ -518,17 +548,26 @@ export const propsReady = (
 	}
 	let p = on[set];
 	if (p === undefined) {
+		const s = sharedOf(gl);
 		const loaded = loads[set]?.loaded;
 		if (!loaded) {
 			void load(set);
 			return undefined;
 		}
+		const prog = s.prog();
+		const now = performance.now();
+		if (prog === undefined || now - s.sent < ONE_A_FRAME_MS) {
+			return undefined;
+		}
+		s.sent = now;
 		try {
-			p = start(gl, loaded) ?? null;
+			p = prog ? start(gl, loaded, prog) : null;
 		} catch {
 			p = null;
 		}
 		on[set] = p;
+		// (Its table of colors made the next time round, not with it.)
+		return undefined;
 	}
 	if (!p || p.lost || !toneOf(gl, p)) {
 		return undefined;

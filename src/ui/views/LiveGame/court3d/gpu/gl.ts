@@ -39,6 +39,10 @@ export const compile = (
 		console.warn("court gl:", gl.getProgramInfoLog(p));
 		return undefined;
 	}
+	return progOf(gl, p);
+};
+
+const progOf = (gl: WebGL2RenderingContext, p: WebGLProgram): Prog => {
 	const at = new Map<string, WebGLUniformLocation | null>();
 	return {
 		p,
@@ -48,6 +52,59 @@ export const compile = (
 			}
 			return at.get(name)!;
 		},
+	};
+};
+
+// A program handed to the GPU to make while the card goes on drawing, for
+// what comes in after the first frames (a phone stalls a frame for each
+// one made at once - see props.ts): asked after, undefined while it is
+// still being made (where the card can say so - otherwise the first time
+// asked waits for it, as compile does), null if it can't be.
+export const compileSoon = (
+	gl: WebGL2RenderingContext,
+	vert: string,
+	frag: string,
+): (() => Prog | null | undefined) => {
+	const ext = gl.getExtension("KHR_parallel_shader_compile") as {
+		COMPLETION_STATUS_KHR: number;
+	} | null;
+	const p = gl.createProgram();
+	const shaders: WebGLShader[] = [];
+	for (const [type, src] of [
+		[gl.VERTEX_SHADER, vert],
+		[gl.FRAGMENT_SHADER, frag],
+	] as const) {
+		const sh = gl.createShader(type);
+		if (!sh) {
+			return () => null;
+		}
+		gl.shaderSource(sh, src);
+		gl.compileShader(sh);
+		gl.attachShader(p, sh);
+		shaders.push(sh);
+	}
+	gl.linkProgram(p);
+	let made: Prog | null | undefined;
+	return () => {
+		if (made !== undefined) {
+			return made;
+		}
+		if (ext && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) {
+			return undefined;
+		}
+		if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+			for (const sh of shaders) {
+				const log = gl.getShaderInfoLog(sh);
+				if (log) {
+					console.warn("court gl:", log);
+				}
+			}
+			console.warn("court gl:", gl.getProgramInfoLog(p));
+			made = null;
+			return made;
+		}
+		made = progOf(gl, p);
+		return made;
 	};
 };
 

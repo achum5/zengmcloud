@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 820,
+		date: "2026-12-01",
+		text: "3D game: no more stutter on phones when a game first opens. The new baskets, scorer's table and courtside seats now get ready one piece at a time instead of all in one frame.",
+	},
+	{
 		n: 819,
 		date: "2026-12-01",
 		text: "3D game: each dribble comes up as high as its rhythm, like NBA handlers: a slower bounce comes up higher, a quick one stays low. The whole dribble also sits lower on the body, at the hip when guarded and around the waist in open floor.",
