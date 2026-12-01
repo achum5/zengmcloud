@@ -6,6 +6,7 @@ import {
 	bandMesh,
 	bandOf,
 	fitHair,
+	HAIR_FILES,
 	type HairData,
 	hairIdOf,
 	hairPartsOf,
@@ -245,5 +246,24 @@ describe("hair3d", () => {
 		hairUnderBand(out, lod, R, "low", had);
 		expect(had[0]).toBe(1);
 		expect(had[BAND_ROUND / 2]).toBe(0);
+	});
+
+	test("every haircut made here has its file and picture, and they read", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		for (const id of Object.keys(HAIR_FILES)) {
+			expect(fs.existsSync(`public/img/hair/${id}.webp`), id).toBe(true);
+			const buf: Uint8Array = fs.readFileSync(`public/img/hair/${id}.bin`);
+			const data = parseHair(
+				buf.buffer.slice(
+					buf.byteOffset,
+					buf.byteOffset + buf.byteLength,
+				) as ArrayBuffer,
+			);
+			expect(data.lods.length, id).toBe(3);
+			expect(data.lods[0]!.idx.length / 3, id).toBeLessThanOrEqual(6000);
+			for (const lod of data.lods) {
+				expect(Math.max(...lod.idx), id).toBeLessThan(lod.n);
+			}
+		}
 	});
 });
