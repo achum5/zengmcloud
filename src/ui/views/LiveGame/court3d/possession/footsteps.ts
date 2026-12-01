@@ -45,6 +45,9 @@ export type StepIn = {
 	yaw: (t: number) => number;
 	// Whether he is down in his stance (his feet spread wide).
 	stance: (t: number) => boolean;
+	// How much he is on a handler's wide base (0 to 1: see BASE_SPREAD) -
+	// the man with the ball working the man in front of him.
+	base?: (t: number) => number;
 	// His steps a second, going v (feet a second) that way.
 	cadence: (mode: Exclude<StepMode, "stand">, v: number) => number;
 	// How tall he is (feet).
@@ -90,6 +93,22 @@ const SPREAD: Record<StepMode, number> = {
 // held through a possession: about as wide as his shoulders and a little
 // more, not a drill's.)
 const STANCE_SPREAD = 0.95;
+// A HANDLER'S BASE, working his man (see StepIn.base): his feet well out
+// past his shoulders stood over the ball, and wide of a walk's walking it
+// or backing off with it - NBA handlers sizing a man up off broadcast
+// replays (Pritchard, Fears, Paul) stand with their feet half again to
+// twice as far apart as their shoulders are wide. (Ours stood on a man's
+// feet stood about anywhere: 1.1 ft apart, under shoulders 1.3 wide, his
+// knees together in front of him as he sat down over the ball.)
+const BASE_SPREAD: Partial<Record<StepMode, number>> = {
+	stand: 0.92,
+	walk: 0.5,
+	back: 0.6,
+};
+// (Stood on it with his feet nearer each other than this much of that - he
+// walked up to where he stands - he sets them: a step out with the one
+// further in, then the other if it takes it.)
+const BASE_KEEP = 0.75;
 // How much of a stride each foot is down (see poses.ts GAITS: a walk over
 // half - a foot always down - a run under it), going slow to quick.
 const DUTY: Record<Exclude<StepMode, "stand">, [number, number]> = {
@@ -265,6 +284,23 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const i = idx(t);
 		return (S[i] ??= x.stance(T(i)));
 	};
+	const B: number[] = [];
+	const baseAt = (t: number) => {
+		if (!x.base) {
+			return 0;
+		}
+		const i = idx(t);
+		return (B[i] ??= clamp01(x.base(T(i))));
+	};
+	// (That much wider than `spread`, on a handler's base.)
+	const based = (t: number, mode: StepMode, spread: number) => {
+		const wide = BASE_SPREAD[mode];
+		if (wide === undefined || wide <= spread) {
+			return spread;
+		}
+		const b = baseAt(t);
+		return b > 0 ? spread + (wide - spread) * b : spread;
+	};
 	// (And where his move has his feet - null for none.)
 	const O: ([Pt, Pt] | null)[] = [];
 	const ownAt = (t: number): [Pt, Pt] | undefined => {
@@ -374,8 +410,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		return { x: -Math.sin(dir), y: Math.cos(dir) };
 	};
 	const spreadOf = (t: number, mode: StepMode) =>
-		(stanceAt(t) ? Math.max(SPREAD[mode], STANCE_SPREAD) : SPREAD[mode]) *
-		scale;
+		based(
+			t,
+			mode,
+			stanceAt(t) ? Math.max(SPREAD[mode], STANCE_SPREAD) : SPREAD[mode],
+		) * scale;
 	const toeAt = (t: number, mode: StepMode, foot: 0 | 1) => {
 		const dir = wayAt(t, mode);
 		const out = stanceAt(t) || mode === "slide" ? TOE_OUT_STANCE : TOE_OUT;
@@ -687,10 +726,17 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const tL = wrap(toeAt(ahead, "stand", 1) - L.yaw);
 				const turning = Math.max(Math.abs(tR), Math.abs(tL)) > STAY_TURN;
 				const step = turning ? TURN_STEP : SET_STEP;
+				// (Or, on a handler's base, to set his feet as wide as it is.)
+				const wide = based(t, "stand", SPREAD.stand);
+				const rr = rightAt(t, "stand");
+				const narrow =
+					wide > SPREAD.stand * 1.15 &&
+					Math.abs((R.x - L.x) * rr.x + (R.y - L.y) * rr.y) <
+						BASE_KEEP * 2 * wide * scale;
 				if (
 					R.t0 <= t &&
 					L.t0 <= t &&
-					(off > STAY_OVER || turning) &&
+					(off > STAY_OVER || turning || narrow) &&
 					t - landed >= step
 				) {
 					const land = Math.min(to, t + step);
@@ -862,7 +908,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const v = velAt(land);
 				const p = Math.hypot(v.x, v.y);
 				const rr = rightAt(stops, "stand");
-				const w = SPREAD.stand * scale * (foot === 0 ? 1 : -1);
+				const w =
+					based(stops, "stand", SPREAD.stand) * scale * (foot === 0 ? 1 : -1);
 				const ahead = p > 0.1 ? (STAGGER * scale) / p : 0;
 				const last = {
 					x: c.x + v.x * ahead + rr.x * w,

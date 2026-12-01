@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 834,
+		date: "2026-12-01",
+		text: "3D game: dribbling looks more like the real thing. The hand stays on the ball as it pushes it down, the other arm hangs by the thigh instead of being held out in front, a ball handler sets a wide base with a defender in front of him, and he no longer squats into a defender's backpedal when he backs up with the ball.",
+	},
+	{
 		n: 833,
 		date: "2026-12-01",
 		text: "3D game: knee sleeves come with age. Players past 30 wear one about twice as often as before, young players a little less, and a player who has one keeps it as he gets older.",

@@ -18,6 +18,7 @@ import {
 	holdOf,
 	onRim,
 	poseOf,
+	pushedOn,
 	type PlayerState,
 } from "./evaluate.ts";
 import { CAMERA_BODY, CAMERA_LENS, type Look } from "./figure.ts";
@@ -2056,9 +2057,11 @@ export const build = (
 	// (Just let go of it, his hands come off where it was.)
 	const held =
 		st.holding || st.grip !== undefined ? holdOf(st, body, q) : undefined;
-	const sk = held
-		? gripped(held.sk, st, body, q)
-		: onRim(skeleton(body, q), st, body);
+	const sk = pushedOn(
+		held ? gripped(held.sk, st, body, q) : onRim(skeleton(body, q), st, body),
+		st,
+		body,
+	);
 	const P = seerOf(cam, st, px, ox, oy);
 	const { masses, add } = massesFor(P, keep);
 	const sw = body.shoulderW;
@@ -2168,9 +2171,11 @@ export const build = (
 		// palm down on it, his fingers spread over it.
 		const ph = st.dribble;
 		const dribbling = !held && ph !== undefined && st.dribbleHand === which;
-		const touch = dribbling
-			? Math.max(0, 1 - Math.min(ph, 1 - ph) / DRIBBLE_TOUCH)
-			: 0;
+		// (Pushing its first bounce down out of his hands, too - see pushOnto.)
+		const touch = Math.max(
+			dribbling ? Math.max(0, 1 - Math.min(ph, 1 - ph) / DRIBBLE_TOUCH) : 0,
+			st.push?.hand === which ? st.push.w : 0,
+		);
 		// (Between, his hand loose and spread over where it comes back up
 		// to - and a shooter's, the ball gone off it, loose off his snapped
 		// wrist.)

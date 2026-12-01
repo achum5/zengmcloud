@@ -101,6 +101,7 @@ import {
 	warmBall,
 	recentFx,
 	seatsAt,
+	pushOnto,
 	swipeOnto,
 	tensionAt,
 	withBody,
@@ -461,6 +462,11 @@ const momentNow = (
 	for (const p of players) {
 		if (p.pid === ball.holder) {
 			p.ballFace = ball.face - p.yaw;
+			// (The first bounce out of his hands, his hand on it.)
+			const push = pushOnto(tl, t, p, ball, bodyFor(p.pid));
+			if (push) {
+				p.push = push;
+			}
 		}
 		const dz = ball.z - p.z;
 		if (
