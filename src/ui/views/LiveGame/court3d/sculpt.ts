@@ -11,6 +11,7 @@ import {
 	type ArtWrap,
 	DEFAULT_FIT,
 	type KitArt,
+	laidPixels,
 } from "./kitArt.ts";
 import {
 	bodyPoint,
@@ -3852,8 +3853,9 @@ export const sculpt = (
 	const sheet = b.sheet;
 	const wraps = b.wraps;
 	const art = look.kitArt;
-	// (The trim round his neck and armholes the picture's own, not painted on.)
-	const trimFromArt = art?.fit?.trim === "picture" && wraps !== undefined;
+	// (As laid on him: none of it along his jersey's edges, where his trim is
+	// - see kitArt.ts laidPixels.)
+	const laid = art && { data: laidPixels(art), scale: art.scale };
 	// (As wide as its picture says, if it says: see kitArt.ts KitFit.)
 	const trimW = cut.trim * (art?.fit?.trimWidth ?? 1);
 	const artXY = new Float64Array(2);
@@ -3877,7 +3879,7 @@ export const sculpt = (
 	): RGB => {
 		artAt(wrap, U, S, F, notSide, artXY);
 		mark(1);
-		const a = artColor(art!, artXY[0]!, artXY[1]!, artPx);
+		const a = artColor(laid!, artXY[0]!, artXY[1]!, artPx);
 		if (a <= 0) {
 			return c;
 		}
@@ -3997,7 +3999,7 @@ export const sculpt = (
 					c = upper;
 					ink.cloth = true;
 				}
-			} else if (edge < trimW && !outfit && !trimFromArt) {
+			} else if (edge < trimW && !outfit) {
 				c = pal.trim;
 				if (seen && wraps) {
 					artAt(wraps.jersey, U, S, F, false, artXY);

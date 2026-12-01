@@ -3,7 +3,7 @@ import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import { bowOf, headOf, type Look } from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
-import { ART_W, type KitArt } from "../kitArt.ts";
+import { ART_W, type KitArt, laidPixels } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
 	CLOTH_ON,
@@ -11,6 +11,7 @@ import {
 	DRAPE_BONES,
 	facesIn,
 	GARB,
+	inKitWear,
 	inStaffWear,
 	type Mesh,
 	MESH_BONES,
@@ -29,6 +30,7 @@ import {
 	wearOf,
 } from "../meshBody.ts";
 import {
+	KIT_CLOTH_OPT,
 	MESH_PAINT,
 	meshFaceOf,
 	meshPaintOf,
@@ -1680,7 +1682,14 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	put("uTex0", face.tex0);
 	put("uTex1", face.tex1);
 	put("uHair", face.hair);
-	put("uOpt", inStaffWear(man.wear) ? staffOpt(look) : face.opt);
+	put(
+		"uOpt",
+		inStaffWear(man.wear)
+			? staffOpt(look)
+			: inKitWear(man.wear)
+				? KIT_CLOTH_OPT
+				: face.opt,
+	);
 	put("uSee", man.see, 3);
 	const masses = g.ownAt.uN;
 	if (masses) {
@@ -1756,17 +1765,18 @@ const artTex = (gl: WebGL2RenderingContext, g: MenGl, art: KitArt) => {
 	let t = g.arts.get(art);
 	if (!t) {
 		const aw = ART_W * art.scale;
+		const px = laidPixels(art);
 		t = tex(gl, g, UNITS.uArt, gl.NEAREST);
 		gl.texImage2D(
 			gl.TEXTURE_2D,
 			0,
 			gl.RGBA,
 			aw,
-			Math.floor(art.data.length / 4 / aw),
+			Math.floor(px.length / 4 / aw),
 			0,
 			gl.RGBA,
 			gl.UNSIGNED_BYTE,
-			new Uint8Array(art.data.buffer, art.data.byteOffset, art.data.length),
+			new Uint8Array(px.buffer, px.byteOffset, px.length),
 		);
 		g.arts.set(art, t);
 	}

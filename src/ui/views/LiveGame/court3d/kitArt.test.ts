@@ -21,8 +21,12 @@ import {
 	dressKit,
 	type KitFit,
 	kitArtFromPixels,
+	type KitArt,
 	FIT_SQUARES,
+	laidPixels,
+	madeInOf,
 	readFit,
+	templateSeen,
 	writeFit,
 } from "./kitArt.ts";
 import { bodyOf } from "./poses.ts";
@@ -352,6 +356,148 @@ describe("uniforms drawn from a picture", () => {
 		)!;
 		assert.isUndefined(plain.glyphs);
 		assert.isUndefined(plain.fit);
+	});
+
+	test("laid on him: nothing of a picture along or past the template's edges, at any size", () => {
+		const seen = templateSeen();
+		for (const scale of [1, 3]) {
+			const W = ART_W * scale;
+			const data = new Uint8ClampedArray(W * ART_H * scale * 4);
+			// Red where the template shows; white where it never does, and in
+			// the trim.
+			for (let y = 0; y < ART_H * scale; y++) {
+				for (let x = 0; x < W; x++) {
+					const v = seen[Math.floor(y / scale) * ART_W + Math.floor(x / scale)];
+					data.set(
+						v === 1 ? [200, 20, 40, 255] : [255, 255, 255, 255],
+						(y * W + x) * 4,
+					);
+				}
+			}
+			const art: KitArt = { id: "x", data, scale };
+			const px = laidPixels(art);
+			assert.strictEqual(px.length, W * ART_H * scale * 4);
+			for (const band of [ART_JERSEY, ART_SHORTS]) {
+				for (let y = band.y * scale; y < (band.y + band.h) * scale; y++) {
+					for (let x = 0; x < W; x++) {
+						const o = (y * W + x) * 4;
+						if (px[o] !== 200 || px[o + 1] !== 20 || px[o + 3] !== 255) {
+							assert.fail(
+								`${x / scale}, ${y / scale} at ${scale}x: ${px.slice(o, o + 4).join()}`,
+							);
+						}
+					}
+				}
+			}
+			// (The picture itself as it was; the same pixels each time.)
+			assert.strictEqual(data[0], 255);
+			assert.strictEqual(laidPixels(art), px);
+		}
+		// The template's three: a good share of it shows, a strip of trim
+		// round the jersey's neck and armholes, and its shorts nearly all.
+		const count = (y0: number, h: number, v: number) =>
+			seen.slice(y0 * ART_W, (y0 + h) * ART_W).filter((s) => s === v).length;
+		assert.isAbove(
+			count(ART_JERSEY.y, ART_JERSEY.h, 1),
+			ART_W * ART_JERSEY.h * 0.5,
+		);
+		assert.isAbove(count(ART_JERSEY.y, ART_JERSEY.h, 2), ART_W * 8);
+		assert.isAbove(
+			count(ART_SHORTS.y, ART_SHORTS.h, 1),
+			ART_W * ART_SHORTS.h * 0.95,
+		);
+	});
+
+	test("a picture's own trim, its swatch left clear: its trim's colors, from the jersey's edge in", () => {
+		const seen = templateSeen();
+		const data = new Uint8ClampedArray(ART_W * ART_H * 4);
+		// Nothing shows: white. The trim: gold at the edge, black inside it.
+		// The jersey: green.
+		const trimOf = (x: number, y: number) => {
+			for (let d = 1; d < 4; d++) {
+				for (const [dx, dy] of [
+					[d, 0],
+					[-d, 0],
+					[0, d],
+					[0, -d],
+				] as const) {
+					if (seen[(y + dy) * ART_W + x + dx] === 0) {
+						return d === 1 ? [240, 180, 20, 255] : [0, 0, 0, 255];
+					}
+				}
+			}
+			return [0, 0, 0, 255];
+		};
+		for (let y = 0; y < ART_JERSEY.h; y++) {
+			for (let x = 0; x < ART_W; x++) {
+				const v = seen[y * ART_W + x];
+				data.set(
+					v === 1
+						? [0, 120, 60, 255]
+						: v === 0
+							? [255, 255, 255, 255]
+							: trimOf(x, y),
+					(y * ART_W + x) * 4,
+				);
+			}
+		}
+		const swatch = (px: Uint8ClampedArray, row: number) => {
+			const o = ((ART_SWATCHES.y + row) * ART_W + ART_SWATCHES.trim + 12) * 4;
+			return Array.from(px.subarray(o, o + 4));
+		};
+		const art: KitArt = {
+			id: "x",
+			data,
+			scale: 1,
+			fit: { ...DEFAULT_FIT, trim: "picture" },
+		};
+		const px = laidPixels(art);
+		assert.deepEqual(swatch(px, 1), [240, 180, 20, 255]);
+		assert.deepEqual(swatch(px, ART_SWATCHES.size - 2), [0, 0, 0, 255]);
+		// A trim swatch of its own wins; the game's trim has none from it.
+		for (const fit of [
+			{ ...DEFAULT_FIT, trim: "picture" as const },
+			DEFAULT_FIT,
+		]) {
+			const own = laidPixels({
+				id: "y",
+				data,
+				scale: 1,
+				fit,
+				...(fit.trim === "picture" ? { trim: "#ffffff" } : {}),
+			});
+			assert.deepEqual(swatch(own, 1), [0, 0, 0, 0]);
+		}
+	});
+
+	test("a picture's jersey and shorts made in the color most of them shows", () => {
+		const seen = templateSeen();
+		const data = new Uint8ClampedArray(ART_W * ART_H * 4);
+		for (let y = 0; y < ART_H; y++) {
+			for (let x = 0; x < ART_W; x++) {
+				const o = (y * ART_W + x) * 4;
+				if (y < ART_JERSEY.y + ART_JERSEY.h) {
+					// Red, a white stripe down the middle, white where it never
+					// shows.
+					data.set(
+						seen[y * ART_W + x] !== 1 || (x > 75 && x < 85)
+							? [255, 255, 255, 255]
+							: [200, 20, 40, 255],
+						o,
+					);
+				} else if (y >= ART_SHORTS.y && y < ART_SHORTS.y + 20) {
+					// The shorts mostly clear: a band of gold at the top.
+					data.set([240, 180, 20, 255], o);
+				}
+			}
+		}
+		const art: KitArt = { id: "x", data, scale: 1 };
+		assert.strictEqual(madeInOf(art, ART_JERSEY), "#c81428");
+		assert.isUndefined(madeInOf(art, ART_SHORTS));
+		const kit = kitsFor(undefined, undefined)[0];
+		const dressed = dressKit(kit, art);
+		assert.strictEqual(dressed.jersey, "#c81428");
+		assert.strictEqual(dressed.shorts, kit.shorts);
 	});
 
 	test("the pictures are kept with the league: synced, and never in a sim's way", () => {

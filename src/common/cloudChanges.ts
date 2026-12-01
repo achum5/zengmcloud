@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 910,
+		date: "2026-12-01",
+		text: "3D games: a team's own jersey picture no longer shows white (or any other color) patches coming through at the neck and armholes. The jersey's edges now always carry a clean trim along where the jersey really ends, the inside of a jersey or shorts is the picture's own color instead of the team's, and the body under the jersey no longer shows a second collar above the real one.",
+	},
+	{
 		n: 909,
 		date: "2026-12-01",
 		text: "Team Day pictures on the roster: after a win the team plane's card table has money on it, a speaker and takeout. On some road game days the team rides its bus to the arena, some nights it arrives in its hotel's lobby, and practice on the road is in a local college's gym. The picture now also fits on phones, with a slightly smaller team logo next to it.",
