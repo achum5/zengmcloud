@@ -17,6 +17,11 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "3D game: the scoreboard hanging over center court is now a real 3D board made in Blender, with the live score, game clock and the home team's shows on its screens. Each arena has one of five kinds: a cube, a tower, a halo, an oval running right round, or a wide board. You see it in the looks round the building over breaks.",
 	},
 	{
+		n: 853,
+		date: "2026-12-01",
+		text: "3D games: the benches and the scorer's table are now built like the rest of the arena. Towels in the team's colors hang over the chair backs and sit stacked at the end of the bench, with squeeze bottles, water bottles and cups round the chairs, drink coolers and cups on a stand, and a bin. At the table the crew have monitors, laptops, keyboards, the scorer's consoles, headsets, papers and their own bottles.",
+	},
+	{
 		n: 852,
 		date: "2026-12-01",
 		text: "Customize Player: an arm sleeve can now cover just the upper arm, shoulder to elbow.",

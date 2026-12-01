@@ -2454,6 +2454,27 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 		: undefined;
 };
 
+// WHAT IS ON THE TABLE AND ROUND THE BENCHES, BUILT IN BLENDER (see
+// gpu/props.ts): each bench's towels' stripe, bottles' caps and its
+// stand's skirt in its team's color, the coolers (and their carriers and
+// cups' tube) in theirs - none of it at the camera, if it is in among
+// them.
+export const extrasLookOf = (f: Frame): PropsLook | undefined => {
+	const c = f.arena.courtside;
+	return c && f.arena.benchColors
+		? {
+				pad: c.chair,
+				print: undefined,
+				screen: undefined,
+				rings: [STILL_RING, STILL_RING],
+				out: false,
+				teams: f.arena.benchColors,
+				cooler: c.cooler,
+				near: COURTSIDE_NEAR,
+			}
+		: undefined;
+};
+
 // What the lit panels on the baskets show: the building's own, or the
 // sponsor the boards show (see boardAt).
 const stanchionScreen = (f: Frame, screen: BoardScreen) =>
