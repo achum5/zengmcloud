@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 889,
+		date: "2026-12-01",
+		text: "3D games: on a big play, teammates sitting next to each other on the bench now jump up together and slap hands up high, turned to each other, palm to palm.",
+	},
+	{
 		n: 888,
 		date: "2026-12-01",
 		text: "3D games: after a shot, players getting back into the play take the shortest way to where it is going instead of running out to meet it and turning back, and they are on the spot for every pass and loose ball, so the ball no longer jumps a few feet into the hands of the man taking it out. Short passes also stay in the air as long as real ones do instead of being flicked across in a blink.",

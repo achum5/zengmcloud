@@ -82,7 +82,7 @@ const ACT_EASE = 380;
 const UP_EASE = 450;
 const TALK_EASE = 750;
 const easeOf = (d: { up?: boolean; look?: number }): number =>
-	d.look !== undefined ? TALK_EASE : d.up ? UP_EASE : ACT_EASE;
+	d.up ? UP_EASE : d.look !== undefined ? TALK_EASE : ACT_EASE;
 
 // A number 0 to 1 for these, the same every time.
 const hash = (a: number, b: number, c = 0): number => {
@@ -474,6 +474,7 @@ const LONG: Partial<Record<AnimName, number>> = {
 	benchUpThree: 2300,
 	benchUpSwat: 2000,
 	benchUpProtest: 2400,
+	benchUpFive: 2400,
 };
 // What each does, by how much it means to him (see reaction): a little,
 // sat; more, sat; enough to bring him up out of his chair.
@@ -574,12 +575,13 @@ export const heatFor = (tl: CourtTimeline, pid: number, p: Play): number => {
 	}
 	return h + (hash(pid, Math.round(p.t), 24) - 0.5) * 0.24;
 };
-const reaction = (
+// (What he does about it on his own, and how much it means to him.)
+const reactAlone = (
 	tl: CourtTimeline,
 	pid: number,
 	p: Play,
 	standing = false,
-): BenchDoing | undefined => {
+): (BenchDoing & { h: number }) | undefined => {
 	const h = heatFor(tl, pid, p);
 	if (h < SMALL) {
 		return undefined;
@@ -614,7 +616,109 @@ const reaction = (
 		t1: p.t + delay + (LONG[anim] ?? 2000) * (0.9 + 0.25 * pick),
 		...(pick < 0.5 ? { mirror: true } : {}),
 		...(up ? { up } : {}),
+		h,
 	};
+};
+
+// HANDS SLAPPED WITH THE MAN NEXT TO HIM (see poses.ts benchUpFive): on a
+// big play of his team's, the men sat side by side paired off (one way or
+// the other along the bench, play by play), now and then a pair both up
+// for it turn to each other and slap hands up high between them - at the
+// same moment, each with his hand on the other's side. Only with nothing
+// before it still going (the last play's long enough gone - so far, ms),
+// so the two of them are free for it alike. (How likely; how far round
+// each turns his head.)
+const FIVE_ODDS = 0.5;
+const FIVE_CLEAR = 4300;
+const FIVE_LOOK = 60;
+const FIVE_KINDS: ReadonlySet<Kind> = new Set<Kind>([
+	"make",
+	"three",
+	"dunk",
+	"andOne",
+	"block",
+	"charge",
+]);
+// (Up for it: out of his chair for it - or, on his feet already, more than
+// a little into it.)
+const fiveUp = (
+	d: { h: number; up?: boolean } | undefined,
+	standing: boolean,
+) => d !== undefined && d.up === true && d.h >= (standing ? BIG : UP);
+const fiveWith = (
+	tl: CourtTimeline,
+	pid: number,
+	team: 0 | 1,
+	seat: number,
+	sat: BenchSeat,
+	p: Play,
+	before: Play | undefined,
+	mine: (BenchDoing & { h: number }) | undefined,
+	standing: boolean,
+): BenchDoing | undefined => {
+	if (
+		!FIVE_KINDS.has(p.kind) ||
+		!fiveUp(mine, standing) ||
+		(before && p.t - before.t < FIVE_CLEAR)
+	) {
+		return undefined;
+	}
+	const at = Math.round(p.t);
+	const flip = hash(team * 7 + 3, at, 61) < 0.5 ? 0 : 1;
+	const low = (seat - flip) % 2 === 0 ? seat : seat - 1;
+	const key = team * 97 + low;
+	if (low < 0 || hash(key, at, 62) >= FIVE_ODDS) {
+		return undefined;
+	}
+	const other = low === seat ? seat + 1 : low;
+	const t0 = p.t + 150 + hash(key, at, 63) * 250;
+	const t1 = t0 + LONG.benchUpFive!;
+	// (Both of them sat there all through it, and him up for it too.)
+	const a = t0 - UP_EASE;
+	const b = t1 + UP_EASE;
+	const them = sat(other, a, b);
+	if (
+		sat(seat, a, b) !== pid ||
+		them === undefined ||
+		!fiveUp(reactAlone(tl, them, p, standing), standing)
+	) {
+		return undefined;
+	}
+	// (His left hand to the man further along the bench, his head turned
+	// that way - see talkAct.)
+	return {
+		anim: "benchUpFive",
+		t0,
+		t1,
+		look: other > seat ? -FIVE_LOOK : FIVE_LOOK,
+		...(other > seat ? { mirror: true } : {}),
+		up: true,
+	};
+};
+
+// What he does about a play: on his own - or, sat where he is (`at`: his
+// chair, who is sat in each, and the play before this one), slapping hands
+// with the man next to him.
+const reaction = (
+	tl: CourtTimeline,
+	pid: number,
+	team: 0 | 1,
+	p: Play,
+	standing = false,
+	at?: { seat: number; sat: BenchSeat; before: Play | undefined },
+): BenchDoing | undefined => {
+	const mine = reactAlone(tl, pid, p, standing);
+	const five =
+		at &&
+		fiveWith(tl, pid, team, at.seat, at.sat, p, at.before, mine, standing);
+	if (five) {
+		return five;
+	}
+	if (!mine) {
+		return undefined;
+	}
+	const { h: _, ...d } = mine;
+	return d;
 };
 
 // The man sat in a seat on the bench all through a span (game ms), if
@@ -635,6 +739,8 @@ const reactionAt = (
 	pid: number,
 	team: 0 | 1,
 	t: number,
+	seat: number,
+	sat: BenchSeat,
 	standing = false,
 ): BenchDoing | undefined => {
 	const list = plays(tl, team);
@@ -646,7 +752,11 @@ const reactionAt = (
 	let on: BenchDoing | undefined;
 	let busy = -Infinity;
 	for (let k = Math.max(0, k0); k <= k1; k++) {
-		const d = reaction(tl, pid, list[k]!, standing);
+		const d = reaction(tl, pid, team, list[k]!, standing, {
+			seat,
+			sat,
+			before: list[k - 1],
+		});
 		if (d && d.t0 - easeOf(d) >= busy) {
 			on = d;
 			busy = d.t1 + easeOf(d);
@@ -660,6 +770,8 @@ const reactsIn = (
 	tl: CourtTimeline,
 	pid: number,
 	team: 0 | 1,
+	seat: number,
+	sat: BenchSeat,
 	a: number,
 	b: number,
 ): boolean => {
@@ -669,7 +781,11 @@ const reactsIn = (
 		if (p.t < a - 4000) {
 			break;
 		}
-		const d = reaction(tl, pid, p);
+		const d = reaction(tl, pid, team, p, false, {
+			seat,
+			sat,
+			before: list[k - 1],
+		});
 		if (d && d.t0 - easeOf(d) < b && d.t1 + easeOf(d) > a) {
 			return true;
 		}
@@ -745,7 +861,7 @@ const ownAct = (
 	// (Sat there all through it, and not taken up with a play.)
 	const a = plan.t0 - ACT_EASE;
 	const b = plan.t1 + ACT_EASE;
-	if (sat(seat, a, b) !== pid || reactsIn(tl, pid, team, a, b)) {
+	if (sat(seat, a, b) !== pid || reactsIn(tl, pid, team, seat, sat, a, b)) {
 		return undefined;
 	}
 	// (Nor turned to talk to the man next to him then.)
@@ -832,7 +948,7 @@ const talkAct = (
 	const a = t0 - TALK_EASE;
 	const b = t1 + TALK_EASE;
 	for (const c of [seat, other]) {
-		if (reactsIn(tl, sat(c, a, b)!, team, a, b)) {
+		if (reactsIn(tl, sat(c, a, b)!, team, c, sat, a, b)) {
 			return undefined;
 		}
 	}
@@ -863,7 +979,7 @@ export const benchDoing = (
 	// and nothing else.)
 	standing = false,
 ): BenchDoing | undefined => {
-	const react = reactionAt(tl, pid, team, t, standing);
+	const react = reactionAt(tl, pid, team, t, seat, sat, standing);
 	if (react && t >= react.t0) {
 		return react;
 	}

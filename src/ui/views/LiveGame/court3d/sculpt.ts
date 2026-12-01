@@ -1,4 +1,4 @@
-import { benchGrip } from "./benchHeld.ts";
+import { benchGrip, benchPalmOut } from "./benchHeld.ts";
 import { project, type Camera } from "./camera.ts";
 import {
 	ART_H,
@@ -2329,6 +2329,14 @@ export const build = (
 			palmN = unit(square(addV(inward, fwd, 0.3), h), palmN);
 		} else if (grip === "hook") {
 			palmN = unit(square(addV(fwd, upV, -0.4), h), palmN);
+		}
+		// Slapping the next man's hand, on the bench: palm out to his.
+		const slap = benchPalmOut(st, which);
+		if (slap > 0) {
+			palmN = unit(
+				square(lerpV(palmN, addV(v3(0, sgn, 0), fwd, 0.25), slap), h),
+				palmN,
+			);
 		}
 		// A pass let go: palms out, thumbs down.
 		if (

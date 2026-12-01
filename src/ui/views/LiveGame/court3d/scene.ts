@@ -2035,10 +2035,11 @@ export const benchStates = (
 		// And on his feet for a close finish, his own way of standing there -
 		// and what he does about each play up there (see benchLife.ts).
 		let up: ReturnType<typeof benchLife> | undefined;
-		const onFeet = (a: AnimName) =>
+		const standing = STANDING[Math.abs(p.pid) % STANDING.length]!;
+		const onFeet = () =>
 			(up ??= benchLife(tl, p.pid, p.team, i, t, now, satIn[p.team]!, {
-				anim: a,
-				phase: benchPhase(a, now, p.pid),
+				anim: standing,
+				phase: benchPhase(standing, now, p.pid),
 			}));
 		const ring = ringState(f, p.pid, p.team, at, t, rest);
 		if (ring) {
@@ -2057,11 +2058,7 @@ export const benchStates = (
 				return pose;
 			}
 			if (m === "stood") {
-				const {
-					look: _,
-					lookW: __,
-					...pose
-				} = onFeet(STANDING[Math.abs(p.pid) % STANDING.length]!);
+				const { look: _, lookW: __, ...pose } = onFeet();
 				return pose;
 			}
 			return { anim: "cheer", phase: benchPhase("cheer", now, p.pid) };
@@ -2074,14 +2071,17 @@ export const benchStates = (
 			? underEase(poseOf(mood.now), easeOf(mood.from))
 			: poseOf(mood.now);
 		// (Following the play, sat or stood watching it - not up cheering -
-		// or turned to the man next to him, talking.)
+		// or turned to the man next to him, talking or slapping hands.)
 		const watching = benchShare(mood, (m) => (m === "up" ? 0 : 1));
 		const sat = benchShare(mood, (m) => (m === "sat" ? 1 : 0));
+		const standW = benchShare(mood, (m) => (m === "stood" ? 1 : 0));
 		const talk = sat > 0 ? rest().lookW * sat : 0;
+		const turned = standW > 0 ? onFeet().lookW * standW : 0;
 		const look =
 			(watching > 0 ? benchLook(tl, t, at, Math.PI / 2) * watching : 0) *
-				(1 - talk) +
-			(talk > 0 ? rest().look * talk : 0);
+				(1 - talk - turned) +
+			(talk > 0 ? rest().look * talk : 0) +
+			(turned > 0 ? onFeet().look * turned : 0);
 		out.push({
 			st: {
 				pid: p.pid,
