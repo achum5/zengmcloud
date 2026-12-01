@@ -3052,7 +3052,7 @@ const photoState = (
 	const up = arenaShotAt(tl, t)
 		? 0
 		: smooth01((PHOTO_AT + PHOTO_BAND / 2 - depth) / PHOTO_BAND);
-	const anim: AnimName = up > 0 ? "kneelShoot" : "kneel";
+	const anim: AnimName = up > 0 ? "kneelShoot" : "kneelLap";
 	return {
 		pid: m.pid,
 		team: m.team,
@@ -3067,8 +3067,8 @@ const photoState = (
 		...(up > 0 && up < 1
 			? {
 					from: {
-						anim: "kneel",
-						phase: loopPhase("kneel", t, m.pid * 0.31),
+						anim: "kneelLap",
+						phase: loopPhase("kneelLap", t, m.pid * 0.31),
 						w: 1 - up,
 					},
 				}

@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 854,
+		n: 855,
 		date: "2026-12-01",
 		text: "3D game: the scoreboard hanging over center court is now a real 3D board made in Blender, with the live score, game clock and the home team's shows on its screens. Each arena has one of five kinds: a cube, a tower, a halo, an oval running right round, or a wide board. You see it in the looks round the building over breaks.",
+	},
+	{
+		n: 854,
+		date: "2026-12-01",
+		text: "3D game: the photographers along the baselines now hold real cameras with long lenses, black or white. They put them up to their eye when the play comes to their end and rest them on a knee when it goes away. Behind each one is his gear on the floor: a camera bag, a big white lens, a laptop or a second camera.",
 	},
 	{
 		n: 853,
