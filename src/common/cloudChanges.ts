@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 802,
+		date: "2026-11-30",
+		text: "3D game: a player walking into a jump shot no longer has his back leg snap straight as the shot starts (his back heel comes down over a moment instead), and his toes no longer flick down a few inches at the top of his jump and back up as he lands.",
+	},
+	{
 		n: 801,
 		date: "2026-11-30",
 		text: "3D game: the dribble no longer comes up so high with room around the player. Wide open it now tops out about waist high, the way NBA tracking has it, and lower the closer the defender. Crossovers on the move no longer pop the ball and the hand up into the next dribble.",

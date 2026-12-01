@@ -6101,6 +6101,10 @@ const STANCE_FEET = new Set<AnimName>([
 // reaching back as he pushes off.
 const ROLL_MS = 320;
 const ROLL_SHARE = 0.5;
+// (Up off it with no step after - his stretch ends: a shot, say, off a
+// walk - it settles back down flat over so long, ms: not dropped off its
+// toes in a frame, his knee thrown straight.)
+const ROLL_SETTLE_MS = 160;
 const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 	const own = tl.gaits?.get(tr.pid);
 	if (!own || tr.moves.length === 0) {
@@ -6343,7 +6347,15 @@ const footOn = (
 	}
 	const n = mine[i + 1];
 	if (!n) {
-		return { x: s.x, y: s.y, lift: 0, yaw: s.yaw, roll: 0, w: 1, down: true };
+		return {
+			x: s.x,
+			y: s.y,
+			lift: 0,
+			yaw: s.yaw,
+			roll: 1 - smooth01((t - s.t1) / ROLL_SETTLE_MS),
+			w: 1,
+			down: true,
+		};
 	}
 	// Through the air from one spot to the next: coming up off the one and
 	// down onto the other, over the floor; between, swung through with him,

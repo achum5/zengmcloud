@@ -14851,8 +14851,12 @@ const reachFeet = (
 		l.tip = mix(was.tip, tip);
 		// (A foot swinging by low, its toes hanging no lower than they sit
 		// with it flat on the floor - turned up about his ankle, not dug down
-		// through the floor.)
-		const floor = Math.max(b.ankleR, b.ankleH * 0.45);
+		// through the floor. Up in his jump, over the floor itself, that far
+		// below him (its lift): his toes let hang as he goes up off it, not
+		// held up level with his heels all the way up till his feet are all
+		// his jump's, then dropped in a frame.)
+		const floor =
+			Math.max(b.ankleR, b.ankleH * 0.45) + (p.air ? Math.min(0, p.lift) : 0);
 		const t = l.tip;
 		if (!p.down && t.u < floor && E.u > floor) {
 			const vf = t.f - E.f;
