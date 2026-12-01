@@ -41,6 +41,11 @@ export type Pose = {
 	// Holding the ball in both hands, how far his elbows swing out wide
 	// (degrees) - a rebounder chinning it, keeping it away from hands.
 	flare: number;
+	// Each elbow swung out wide of the line from its shoulder to its hand
+	// (degrees), the hand where it was - a dribbler's, the ball up high out
+	// in front of him: see dribbleArm.
+	elbowN: number;
+	elbowF: number;
 	// How much his hips flex to keep his feet under him as his knees bend
 	// (0 to 1): all the way standing or crouched, none mid-stride.
 	plant: number;
@@ -172,6 +177,8 @@ const BASE: Pose = {
 	wrN: 0,
 	wrF: 0,
 	flare: 0,
+	elbowN: 0,
+	elbowF: 0,
 	plant: 1,
 	tuck: 0,
 	free: 0,
@@ -234,6 +241,7 @@ const SIDES: [keyof Pose, keyof Pose][] = [
 	["elN", "elF"],
 	["abN", "abF"],
 	["wrN", "wrF"],
+	["elbowN", "elbowF"],
 	["toeN", "toeF"],
 	["curlN", "curlF"],
 	["raiseN", "raiseF"],
@@ -992,11 +1000,13 @@ const P = {
 		wide: 0.48,
 		shN: 32,
 		elN: 18,
-		// (The other arm low out in front of him, bent, ready - as in 2K26's
-		// size-ups - not up at his man.)
-		shF: 16,
-		elF: 62,
-		abF: 30,
+		// (The other arm low out in front of him, bent, ready - the forearm
+		// hanging down and forward from the elbow, the hand out in front of
+		// his thigh, as NBA handlers sizing a man up carry it - not up at
+		// his man, nor level out in front of his belly.)
+		shF: 12,
+		elF: 30,
+		abF: 18,
 	}),
 	// Triple threat: caught and facing up, knees bent, the ball on his hip -
 	// ready to shoot it, drive it or move it.
@@ -1779,18 +1789,22 @@ const stride = (ph: number, mode: RunMode): Pose => {
 			return q;
 		}
 		if (mode === "dribbleWalk") {
-			// Working it, a step at a time: the other arm up, bent, between
-			// the ball and his man - each its own way through the stride, for
-			// whichever is the other arm (see freeArm).
+			// Working it, a step at a time: the other arm hanging bent by his
+			// side, the hand out in front of his thigh, going a little with
+			// his stride - each its own way through it, for whichever is the
+			// other arm (see freeArm). (Up between the ball and his man only
+			// with him right up on him: see protect. It was up out in front
+			// of him all the time, the forearm level and out to the side - a
+			// tray carried along.)
 			const right = -left;
 			return {
 				...q,
-				shN: 30 + 4 * right,
-				elN: 58,
-				abN: 38,
-				shF: 30 + 4 * left,
-				elF: 58,
-				abF: 38,
+				shN: 10 + 7 * right,
+				elN: 30,
+				abN: 16,
+				shF: 10 + 7 * left,
+				elF: 30,
+				abF: 16,
 			};
 		}
 		if (mode === "carry") {
@@ -3921,9 +3935,9 @@ export const ANIMS = {
 						kneeF: 66,
 						lean: 21,
 						twist: 7,
-						shF: 24,
-						elF: 58,
-						abF: 36,
+						shF: 16,
+						elF: 28,
+						abF: 20,
 					},
 					{ kneeN: 54, kneeF: 56, lean: 14 },
 					{
@@ -3934,9 +3948,9 @@ export const ANIMS = {
 						lean: 15,
 						twist: -6,
 						tilt: 3,
-						shF: 12,
-						elF: 70,
-						abF: 28,
+						shF: 8,
+						elF: 36,
+						abF: 18,
 					},
 				][i],
 			}),
@@ -3969,9 +3983,9 @@ export const ANIMS = {
 						lean: 18,
 						tilt: 6,
 						twist: 9,
-						shF: 22,
-						elF: 60,
-						abF: 34,
+						shF: 14,
+						elF: 30,
+						abF: 20,
 					},
 					{ kneeN: 58, kneeF: 58, lean: 17, tilt: 0, twist: 0 },
 				][i],
@@ -15249,7 +15263,11 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		b,
 		chest,
 		pelvis,
-		armLimb(b, chest, q.shN, q.elN, q.abN, q.wrN, -1, q.tuck),
+		flared(
+			armLimb(b, chest, q.shN, q.elN, q.abN, q.wrN, -1, q.tuck),
+			q.elbowN,
+			-1,
+		),
 		-1,
 		q.onHipN,
 		q.foldN,
@@ -15265,7 +15283,11 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		b,
 		chest,
 		pelvis,
-		armLimb(b, chest, q.shF, q.elF, q.abF, q.wrF, 1, q.tuck),
+		flared(
+			armLimb(b, chest, q.shF, q.elF, q.abF, q.wrF, 1, q.tuck),
+			q.elbowF,
+			1,
+		),
 		1,
 		q.onHipF,
 		q.foldF,
@@ -16642,6 +16664,16 @@ export const shotWith = (pid: number, arms?: ShotArms): AnimName => {
 
 // A basketball's radius, feet.
 const BALL_RADIUS = 0.39;
+// A DRIBBLING HAND LIES OVER THE TOP OF THE BALL, fingers spread forward
+// (degrees round from straight down, toward the way he faces), snapped down
+// through the push (that many degrees, at the most) and opening back up to
+// take it - that far through the bounce.
+const HAND_LIES = 74;
+const HAND_SNAPS = 62;
+const snapOf = (ph: number): number => {
+	const x = ph < 0.18 ? ph / 0.18 : 1 - Math.min(1, (ph - 0.18) / 0.5);
+	return x * x * (3 - 2 * x);
+};
 
 // The ball under a dribbling hand, in his frame: just below the middle of
 // his palm.
@@ -16652,6 +16684,35 @@ export const underPalm = (arm: Limb): V3 => {
 		arm.end.s + (tip.s - arm.end.s) * 0.55,
 		arm.end.u + (tip.u - arm.end.u) * 0.55 - BALL_RADIUS * 0.95,
 	);
+};
+// HIS HAND OVER THE BALL, wherever it is (`ball`: its middle, in his own
+// frame) - the arm that has it under his palm, his fingers laid over the
+// top of it as they are that far through a bounce (`ph`: see dribbleArm).
+// The first bounce out of his hands, his hand goes down on it from where
+// he had it (see pushOnto in evaluate.ts).
+export const armOver = (
+	b: Body,
+	chest: V3,
+	ball: V3,
+	ph: number,
+	side: 1 | -1,
+): Limb => {
+	const lies = HAND_LIES - HAND_SNAPS * snapOf(ph);
+	let wrist = v3(ball.f, ball.s, ball.u + BALL_RADIUS);
+	let arm: Limb | undefined;
+	for (let it = 0; it < 3; it++) {
+		const a = armAim(b, chest, wrist, side);
+		const sh = a.sh / RAD;
+		const el = a.el / RAD;
+		arm = buildArm(b, chest, sh, el, a.ab, a.reach, lies - sh - el, side);
+		const under = underPalm(arm);
+		wrist = v3(
+			arm.end.f + ball.f - under.f,
+			arm.end.s + ball.s - under.s,
+			arm.end.u + ball.u - under.u,
+		);
+	}
+	return arm!;
 };
 // On the palm of a hand: how far its middle is from the wrist, and how thick
 // the hand is either side of it (of his height).
@@ -16930,7 +16991,10 @@ const SPOT_SIDE = [
 const SPOT_OWN_F = 0.4;
 const SPOT_OWN_S = 0.3;
 // Out past his feet (feet out to the side, at the least), anywhere this near
-// in front of or behind his hips (feet).
+// in front of or behind his hips (feet) - on a handler's wide base (`wide`,
+// feet: how much further out each foot is - see BASE_SPREAD in
+// possession/footsteps.ts), that much further out and as much further
+// along him.
 const SPOT_CLEAR = 1.25;
 const SPOT_FEET = 1.3;
 const along = (xs: number[], x: number): [number, number] => {
@@ -16946,6 +17010,7 @@ export const bounceSpot = (
 	near: number,
 	ownF = 0,
 	ownS = 0,
+	wide = 0,
 ): BounceSpot => {
 	const [i, u] = along(SPOT_MAN, near);
 	const [j, v] = along(SPOT_PACE, pace);
@@ -16956,8 +17021,8 @@ export const bounceSpot = (
 	};
 	const f = at(SPOT_AHEAD) + ownF * SPOT_OWN_F;
 	const s0 = at(SPOT_SIDE) + ownS * SPOT_OWN_S;
-	const x = Math.max(0, 1 - Math.abs(f) / SPOT_FEET);
-	return [f, s0 + Math.max(0, SPOT_CLEAR - s0) * x * x * (3 - 2 * x)];
+	const x = Math.max(0, 1 - Math.abs(f) / (SPOT_FEET + wide));
+	return [f, s0 + Math.max(0, SPOT_CLEAR + wide - s0) * x * x * (3 - 2 * x)];
 };
 // Where it hits the floor going by the move alone (see dribbleAhead): as
 // it did before the tracking had it by how quick he goes and who is near.
@@ -17006,20 +17071,70 @@ const handOver = (
 // (of the way), and how much further out in front (feet).
 export const IN_BY = 0.72;
 export const IN_AHEAD = 0.2;
-// Through a bounce, how far down the hand has pushed (0 at the top, 1 at the
-// bottom): down hard, the ball gone at the bottom, then back up to wait for
-// it - riding it the last of the way up.
-const pushOf = (ph: number): number => {
-	const smooth = (x: number) => x * x * (3 - 2 * x);
-	return ph < 0.2
-		? smooth(ph / 0.2)
-		: 1 - smooth(Math.min(1, (ph - 0.2) / 0.6));
+// HOW A BOUNCE GOES (see evalBall in evaluate.ts): how far through one
+// bounce of a dribble the ball is (0 at the hand, 1 at the floor), for a
+// point `ph` through it - pushed down hard and falling faster all the way
+// to the floor, DOWN of the way through, then rising off it and slowing
+// into the hand.
+export const DOWN = 0.42;
+export const dribbleDepth = (ph: number): number =>
+	ph < DOWN
+		? Math.pow(ph / DOWN, 1.55)
+		: Math.pow(1 - (ph - DOWN) / (1 - DOWN), 1.8);
+// HIS HAND STAYS ON THE BALL AS IT GOES DOWN. Through a bounce, how far down
+// from its top his wrist is (feet: `stroke` at the most, the ball with
+// `fall` feet to go to the floor, his hand `hand` long): on the ball as far
+// as his arm goes with it - his palm on it, his wrist snapping down through
+// it (which takes his palm that much lower with no more of his arm), his
+// arm reaching on down after it as it leaves his fingers - held there, the
+// ball gone, till PUSH_HELD of the way through; then back up, PUSH_BACK of
+// the bounce about it, to wait for it a little short of the top
+// (PUSH_WAITS of the way down), and up the last of the way with it in his
+// palm. (His hand went down and back up on a beat of its own - all the way
+// down a fifth of the way through, the ball by then a third of the way to
+// the floor or less, and waiting at the top for it from four fifths: a
+// pump beside the ball, not a hand pushing it.)
+const PUSH_HELD = 0.5;
+const PUSH_BACK = 0.34;
+const PUSH_WAITS = 0.2;
+const pushOf = (
+	ph: number,
+	stroke: number,
+	fall: number,
+	hand: number,
+): number => {
+	if (stroke <= 0) {
+		return 0;
+	}
+	// (His palm that much lower than his wrist has taken it, snapped down.)
+	const snapped = (at: number) =>
+		0.55 *
+		hand *
+		(Math.cos((HAND_LIES - HAND_SNAPS * snapOf(at)) * RAD) -
+			Math.cos(HAND_LIES * RAD));
+	const reach = (ball: number, at: number) =>
+		stroke *
+		Math.sin(Math.min(Math.PI / 2, Math.max(0, ball - snapped(at)) / stroke));
+	if (ph < DOWN) {
+		return reach(fall * dribbleDepth(ph), ph);
+	}
+	const low = reach(fall, DOWN);
+	const wait =
+		low *
+		(PUSH_WAITS +
+			(1 - PUSH_WAITS) * (1 - smooth((ph - PUSH_HELD) / PUSH_BACK)));
+	return Math.max(0, Math.min(wait, fall * dribbleDepth(ph) - snapped(ph)));
 };
 // How far out in front of him he works it, going as he is (see dribbleArm).
 export const dribbleAhead = (anim: AnimName): number =>
 	anim === "dribble" || anim === "sprint" || anim === "run"
 		? 1
 		: anim === "dribbleWalk" ||
+			  // (Backing up with it he is in his dribble walk, laid going
+			  // backward - see posed: the ball where walking it has it, clear
+			  // of those legs.)
+			  anim === "back" ||
+			  anim === "backWalk" ||
 			  anim === "dribbleJab" ||
 			  anim === "dribbleHesi" ||
 			  anim === "dribbleRocker" ||
@@ -17053,27 +17168,22 @@ const DRIBBLER = (() => {
 	let b: Body | undefined;
 	return () => (b ??= bodyOf());
 })();
-// How far down from the top of the bounce his hand has pushed (feet) that
-// far through it, with dribbleArm's `ahead`, `deep` and `up` - for the
-// first bounce out of his hands (see evaluate.ts): the ball under his hand
-// as it pushes it down, not that far again below it.
-export const dribbleDrop = (
-	ph: number,
-	ahead: number,
-	deep: number,
-	up: number,
-): number => {
-	const top =
+// His wrist at the top of a bounce and as it lets it go (feet over his
+// hips), with dribbleArm's `ahead`, `deep` and `up`. (A bounce he brings
+// up higher, he lets go only a little higher - LOW_UP of it: his arm
+// goes on down with it as far, the longer way.)
+const LOW_UP = 0.2;
+const dribbleSpan = (ahead: number, deep: number, up: number) => ({
+	top:
 		DRIBBLE_TOP.u +
 		(DRIBBLE_TOP_AHEAD.u - DRIBBLE_TOP.u) * ahead -
 		deep * (deep > 0 ? DRIBBLE_LOWER : DRIBBLE_HIGHER) +
-		up;
-	const low =
-		DRIBBLE_LOW.u + (DRIBBLE_LOW_AHEAD.u - DRIBBLE_LOW.u) * ahead + up * 0.5;
-	return pushOf(ph) * Math.max(0, top - low);
-};
+		up,
+	low:
+		DRIBBLE_LOW.u + (DRIBBLE_LOW_AHEAD.u - DRIBBLE_LOW.u) * ahead + up * LOW_UP,
+});
 // (His `up`, as posed has it.)
-export const dribbleUp = (calm: number, open: number, flair: number): number =>
+const dribbleUp = (calm: number, open: number, flair: number): number =>
 	calm * DRIBBLE_EASY_UP +
 	open * DRIBBLE_OPEN_UP +
 	(second(flair) - 0.5) * DRIBBLE_OWN_UP;
@@ -17092,6 +17202,22 @@ const underShoulder = (p: V3, shoulder: V3): V3 => {
 	return p.u <= from
 		? p
 		: { ...p, u: from + HAND_EASE * Math.tanh((p.u - from) / HAND_EASE) };
+};
+// HIS FOREARM COMES IN OVER THE BALL, NOT UP UNDER IT. The ball up high out
+// in front of him - pushed on ahead on the run, up by his chest - his elbow
+// hung under his hand, in the plane his arm swings in, and the forearm
+// pointed up at it: a waiter's arm. A real handler's elbow goes out to the
+// side then, the forearm in level over the top of the ball: swung out about
+// the line from his shoulder to his hand, that many degrees at the most -
+// from none with the forearm ELBOW_LEVEL degrees round from straight down
+// (a little below level) to all of it ELBOW_OVER further up. (His hand in
+// by his hip, the elbow back behind him, is as a handler's is: left.)
+const ELBOW_OUT = 60;
+const ELBOW_LEVEL = 80;
+const ELBOW_OVER = 40;
+const smooth = (x: number) => {
+	const u = Math.min(1, Math.max(0, x));
+	return u * u * (3 - 2 * u);
 };
 export const dribbleArm = (
 	q: Pose,
@@ -17113,29 +17239,8 @@ export const dribbleArm = (
 	// Where it hits the floor (see bounceSpot): his hand over it.
 	spot: BounceSpot = spotByMove(ahead),
 ): Pose => {
-	const e = pushOf(ph);
 	const over = handOver(spot, ahead);
-	const at = (k: "f" | "s" | "u") => {
-		const top =
-			k === "u"
-				? DRIBBLE_TOP.u +
-					(DRIBBLE_TOP_AHEAD.u - DRIBBLE_TOP.u) * ahead -
-					deep * (deep > 0 ? DRIBBLE_LOWER : DRIBBLE_HIGHER) +
-					up
-				: over.top[k];
-		const low =
-			k === "u"
-				? DRIBBLE_LOW.u +
-					(DRIBBLE_LOW_AHEAD.u - DRIBBLE_LOW.u) * ahead +
-					up * 0.5
-				: over.low[k];
-		const v = top + (low - top) * e;
-		return k === "s"
-			? v * (1 - IN_BY * inward)
-			: k === "f"
-				? v + IN_AHEAD * inward
-				: v;
-	};
+	const span = dribbleSpan(ahead, deep, up);
 	const b = DRIBBLER();
 	// (Worked out in his frame before his shoulders turn - as the skeleton
 	// builds his arms.)
@@ -17145,15 +17250,35 @@ export const dribbleArm = (
 	const unturn = turnUpper(q, sk.pelvis, 1, true);
 	// The hand over the top of it, fingers spread forward, snapped down
 	// through the push and opening back up to take it.
-	const snap = ph < 0.18 ? ph / 0.18 : 1 - Math.min(1, (ph - 0.18) / 0.5);
+	const snap = snapOf(ph);
+	const handLong = b.handR * 2.2;
 	const on = (h: Hand) => {
 		const side = h === "L" ? 1 : -1;
+		const shoulder = shoulderOf(b, sk.chest, side);
+		const spotAt = (k: "top" | "low") =>
+			unturn(
+				v3(
+					over[k].f + IN_AHEAD * inward,
+					side * over[k].s * (1 - IN_BY * inward),
+					sk.pelvis.u + span[k],
+				),
+			);
+		// (The top of it under his shoulder, however high he brings it up -
+		// and his hand down from THERE with the ball.)
+		const top = underShoulder(spotAt("top"), shoulder);
+		const low = spotAt("low");
+		const stroke = top.u - low.u;
+		// (The ball under his palm at the top, down to the floor.)
+		const fall =
+			top.u - 0.55 * handLong * Math.cos(HAND_LIES * RAD) - BALL_RADIUS * 1.95;
+		const e = stroke > 0 ? pushOf(ph, stroke, fall, handLong) / stroke : 0;
 		const arm = armAim(
 			b,
 			sk.chest,
-			underShoulder(
-				unturn(v3(at("f"), side * at("s"), sk.pelvis.u + at("u"))),
-				shoulderOf(b, sk.chest, side),
+			v3(
+				top.f + (low.f - top.f) * e,
+				top.s + (low.s - top.s) * e,
+				top.u + (low.u - top.u) * e,
 			),
 			side,
 		);
@@ -17163,28 +17288,34 @@ export const dribbleArm = (
 			sh,
 			el,
 			ab: arm.ab / RAD,
-			wr: 74 - 62 * snap * snap * (3 - 2 * snap) - sh - el,
+			wr: HAND_LIES - HAND_SNAPS * snap - sh - el,
+			out: ELBOW_OUT * smooth((sh + el - ELBOW_LEVEL) / ELBOW_OVER),
 		};
 	};
 	// The other arm as the move has it.
-	const free = { sh: q.shF, el: q.elF, ab: q.abF, wr: q.wrF };
+	const free = {
+		sh: q.shF,
+		el: q.elF,
+		ab: q.abF,
+		wr: q.wrF,
+		out: q.elbowF,
+	};
 	const freeOf = (h: Hand): typeof free =>
-		own && h === "R" ? { sh: q.shN, el: q.elN, ab: q.abN, wr: q.wrN } : free;
+		own && h === "R"
+			? { sh: q.shN, el: q.elN, ab: q.abN, wr: q.wrN, out: q.elbowN }
+			: free;
 	let right: typeof free;
 	let left: typeof free;
 	if (leaves) {
 		// Across to the other hand: the one it leaves eases off it once it
 		// has pushed it down and over, and the one it goes to drops to take
 		// it on its way up - never a snap from one to the other.
-		const smooth = (x: number) => {
-			const u = Math.min(1, Math.max(0, x));
-			return u * u * (3 - 2 * u);
-		};
 		const mix = (a: typeof free, c: typeof free, w: number) => ({
 			sh: a.sh + (c.sh - a.sh) * w,
 			el: a.el + (c.el - a.el) * w,
 			ab: a.ab + (c.ab - a.ab) * w,
 			wr: a.wr + (c.wr - a.wr) * w,
+			out: a.out + (c.out - a.out) * w,
 		});
 		const goes = leaves === "R" ? "L" : "R";
 		const off = mix(freeOf(leaves), on(leaves), 1 - smooth((ph - 0.3) / 0.4));
@@ -17203,6 +17334,8 @@ export const dribbleArm = (
 		elF: left.el,
 		abF: left.ab,
 		wrF: left.wr,
+		elbowN: right.out,
+		elbowF: left.out,
 	};
 };
 
@@ -17228,29 +17361,37 @@ const STANCE_UP = 0.35;
 // EACH HIS OWN WAY of it (`flair`, 0 to 1, the same every time): one sits
 // down lower in his stance than the next, leans into it more; easy about
 // it, one lets his other arm hang, one carries it bent at his side, one
-// holds it out in front of him; and one bounces it a little higher than
+// a little out in front of his hip (the hand no higher than his waist: up
+// out in front of him it was a tray); and one bounces it a little higher than
 // another (feet, all told).
 const OWN_CROUCH = 14;
 const OWN_LEAN = 6;
 const ARMS_EASY = [
-	{ shF: 12, elF: 26, abF: 12 },
-	{ shF: 24, elF: 72, abF: 18 },
-	{ shF: 42, elF: 48, abF: 26 },
+	{ shF: 8, elF: 20, abF: 10 },
+	{ shF: 10, elF: 36, abF: 12 },
+	{ shF: 16, elF: 22, abF: 16 },
 ];
 const DRIBBLE_OWN_UP = 0.24;
 // (Another draw off the same one, for how high.)
 const second = (f: number) => (f * 7.31) % 1;
 // WORKING HIS MAN (`ready`, 0 to 1: see frontAt in evaluate.ts): down in
-// his stance, leaning in that much more (degrees), his other arm up in
-// front of him between the ball and his man - each his own way of it: low
-// out in front of his hip, bent across in front of him, or between - not
-// out loose at his side. (Walking it, the arm still goes a little with his
-// stride: that much of the way to it.)
+// his stance, leaning in that much more (degrees), his other arm hanging
+// bent in front of him, on the side away from the ball - each his own way
+// of it, a little more bent or less. The forearm hangs from the elbow,
+// down and out in front of him, the hand by his thigh or his knee: NBA
+// handlers sizing their man up off broadcast replays (Fears, Pritchard,
+// Paul) carry it there, the elbow bent 20 to 40 degrees - leant in over
+// the ball, his shoulder is already out ahead of his hips. (Ours held the
+// forearm level or up in front of the belly, the hand 1.7 to 2 ft out
+// ahead of his hips at the top of the bounce - a tray carried out in front
+// of him; then bent 44 with the upper arm 20 forward, still held out
+// straight at his man from the side.) (Walking it, the arm still goes a
+// little with his stride: that much of the way to it.)
 const READY_LEAN = 9;
 const ARMS_READY = [
-	{ shF: 22, elF: 58, abF: 10 },
-	{ shF: 36, elF: 90, abF: 12 },
-	{ shF: 28, elF: 74, abF: 10 },
+	{ shF: 8, elF: 20, abF: 12 },
+	{ shF: 12, elF: 30, abF: 14 },
+	{ shF: 10, elF: 26, abF: 12 },
 ];
 const READY_WALKING = 0.75;
 // (Another draw off the same one, for that arm.)
@@ -17334,8 +17475,10 @@ const PROTECT_TILT = 5;
 const PROTECT_WALKING = 0.4;
 // And his other arm up between the ball and him: bent, the forearm out
 // across toward him - an arm bar, held off him, not a push (degrees: up in
-// front, at the elbow, and out from his side). Not taking it across.
-const ARM_BAR = { sh: 34, el: 84, ab: 32 };
+// front, at the elbow, and out from his side). Not taking it across. (The
+// upper arm all but hanging, the forearm level at his waist, as on film -
+// not pointing up at the man's chest.)
+const ARM_BAR = { sh: 24, el: 62, ab: 30 };
 const protect = (
 	q: Pose,
 	anim: AnimName,
@@ -17462,20 +17605,31 @@ export const posed = (
 	// That much higher at the top, by how long the bounce takes (feet).
 	lift = 0,
 ): Pose => {
-	const q = poseNow(anim === "dribbleIdle" ? idleWith(flair) : anim, phase);
+	// BACKING UP WITH IT - a step back off his man, round out of a corner the
+	// way he came - he is in his dribble still: the dribble walk laid going
+	// backward, low over it, his other arm as he carries it walking it. (He
+	// showed a defender's backpedal with the one hand on the ball - sat down
+	// a quarter of a foot lower for the half second of it, the other arm
+	// thrust out in front of him at nobody: 8% of the time men dribble on
+	// the learned plays, a hundred times in twenty minutes.)
+	const backing =
+		dribble !== undefined && (anim === "back" || anim === "backWalk");
+	const as: AnimName = backing ? "dribbleWalk" : anim;
+	const at = backing ? 1 - phase : phase;
+	const q = poseNow(as === "dribbleIdle" ? idleWith(flair) : as, at);
 	if (dribble !== undefined && !MOVES.has(anim)) {
-		const own = OWN_SWING.has(anim);
+		const own = OWN_SWING.has(as);
 		const side = own && (hand ?? "R") === "L" ? "N" : "F";
 		return dribbleArm(
 			protect(
 				attacking(
-					easy(q, anim, calm, tight, flair, phase, side, ready),
-					anim,
+					easy(q, as, calm, tight, flair, at, side, ready),
+					as,
 					ready * (1 - tight),
 					flair,
 					side,
 				),
-				anim,
+				as,
 				tight,
 				dribble,
 				hand ?? "R",
