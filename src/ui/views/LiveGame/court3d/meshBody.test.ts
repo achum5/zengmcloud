@@ -553,4 +553,72 @@ describe("mesh bodies", () => {
 		expect(tops.low).toBeLessThan(midTop);
 		expect(tops.high).toBeGreaterThan(midTop);
 	});
+
+	// His uniform drawn on a sprite (see meshGl.ts) as the game's men are:
+	// each point of it painted where it was as made, turned as he is there -
+	// as far from where it hangs as it was - and its shorts' where his hips
+	// alone carry that (see meshTrunkOf). His body's own where they are.
+	test("his uniform painted on a sprite where it was as made", () => {
+		const m = meshData()!;
+		const body = bodyOf(78, 210, MESH_BUILD);
+		const typical = bodyOf(undefined, undefined, MESH_BUILD);
+		const pelvis = boneIndex("pelvis");
+		const local = meshLocals();
+		const made = meshMadeOf(local);
+		const trunkLocal = meshTrunkOf(local);
+		for (const [anim, phase] of [
+			["run", 0.25],
+			["rebound", 0.5],
+		] as const) {
+			const bones = poseBones(
+				skeleton(body, poseAt(anim, phase)),
+				body,
+				typical,
+			);
+			const out = new Float32Array(m.n * 3);
+			const trunk = new Float32Array(m.n * 3);
+			const at = new Float32Array(m.n * 3);
+			skinned(bones, body.H, out, trunk, undefined, undefined, true, "mid", at);
+			const P = bones[pelvis]!;
+			let shorts = 0;
+			for (let i = 0; i < m.n; i++) {
+				const d = [0, 1, 2].map((k) => at[i * 3 + k]! - out[i * 3 + k]!);
+				if (i < m.nBare) {
+					expect(Math.hypot(...d)).toBe(0);
+					continue;
+				}
+				const off = Math.hypot(
+					made[i * 3]!,
+					made[i * 3 + 1]!,
+					made[i * 3 + 2]!,
+				);
+				expect(Math.hypot(...d)).toBeCloseTo(off * body.H, 4);
+				if (garbOf(m, i) !== GARB.shorts) {
+					continue;
+				}
+				// (Back in his hips' frame: where it was as made.)
+				const j = m.start[i]!;
+				const r = {
+					f: trunk[i * 3]! - P.fr.h.f,
+					s: trunk[i * 3 + 1]! - P.fr.h.s,
+					u: trunk[i * 3 + 2]! - P.fr.h.u,
+				};
+				const dot = (v: V3) => r.f * v.f + r.s * v.s + r.u * v.u;
+				expect(dot(P.fr.a) / (P.ax * body.H)).toBeCloseTo(
+					trunkLocal.local[j * 3]!,
+					4,
+				);
+				expect(dot(P.fr.f) / (P.rad * body.H)).toBeCloseTo(
+					trunkLocal.local[j * 3 + 1]!,
+					4,
+				);
+				expect(dot(P.fr.s) / (P.rad * body.H)).toBeCloseTo(
+					trunkLocal.local[j * 3 + 2]!,
+					4,
+				);
+				shorts += 1;
+			}
+			expect(shorts).toBeGreaterThan(500);
+		}
+	});
 });

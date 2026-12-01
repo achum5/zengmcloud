@@ -22,9 +22,11 @@ import {
 	type PlayerState,
 } from "./evaluate.ts";
 import { CAMERA_BODY, CAMERA_LENS, type Look } from "./figure.ts";
-import type {
-	TightsLength,
-	WristWidth,
+import {
+	KNEE_STYLES,
+	type KneeStyle,
+	type TightsLength,
+	type WristWidth,
 } from "../../../../common/playerGear.ts";
 import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
@@ -839,6 +841,7 @@ const RELAXED = new Set<string>([
 	"crossed",
 	"sit",
 	"kneel",
+	"kneelLap",
 	"hurt",
 	"hurtKnee",
 	"hurtAnkle",
@@ -896,7 +899,8 @@ const signalOf = (
 	// lens cupped in the other.)
 	anim === "mic" && which === "R"
 		? "fist"
-		: (anim === "kneelShoot" || anim === "shootStand") && which === "R"
+		: (anim === "kneelShoot" || anim === "shootStand" || anim === "kneelLap") &&
+			  which === "R"
 			? "fist"
 			: anim === "kneelShoot" || anim === "shootStand"
 				? "target"
@@ -2726,6 +2730,28 @@ export const WRIST_FROM: Record<WristWidth, number> = {
 	long: 0.5,
 };
 export const WRIST_TO = 0.97;
+// What is on his knee (see KNEE_STYLES): how far up his thigh (of it, from
+// his knee) and down his shin it comes; over the kneecap, how far round to
+// his front a pad is, and to his side a hinge (of the way out from the
+// middle of his leg there).
+export const KNEE_REACH: Record<KneeStyle, readonly [number, number]> = {
+	sleeve: [0.18, 0.2],
+	padded: [0.2, 0.22],
+	brace: [0.2, 0.22],
+	pad: [0.1, 0.12],
+};
+export const KNEE_CAP = 0.12;
+export const KNEE_FRONT = 0.45;
+export const KNEE_HINGE = 0.9;
+export const kneeStyleOf = (style: KneeStyle | undefined) =>
+	KNEE_STYLES.indexOf(style ?? "sleeve");
+// A brace's hinges: steel, light on a dark brace, dark on a light one.
+export const metalOn = (c: RGB): RGB =>
+	0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 128
+		? [72, 74, 80]
+		: [164, 168, 174];
+// (Fingers: the thumb, 16.)
+export const THUMB = 4;
 export const CALF_HEM = 0.035;
 export const BRACE_TOP = 0.1;
 export const BRACE_EDGE = 0.035;
@@ -2744,9 +2770,9 @@ export const shadeOff = (c: RGB): RGB =>
 				c[1] + (255 - c[1]) * 0.22,
 				c[2] + (255 - c[2]) * 0.22,
 			];
-// Whether a finger (0 the first, 3 the little one) is taped.
+// Whether a finger (0 the first, 3 the little one, 4 the thumb) is taped.
 export const tapedFinger = (fingers: number, i: number) =>
-	i >= 0 && i < 4 && ((fingers >> i) & 1) === 1;
+	i >= 0 && i <= THUMB && ((fingers >> i) & 1) === 1;
 
 // ---- painting him -------------------------------------------------------------
 
@@ -2786,6 +2812,9 @@ export type Palette = {
 	// WRIST_FROM).
 	tightsStop: [number, number];
 	wristFrom: [number, number];
+	// What is on each knee (see kneeStyleOf), the color of his tape.
+	kneeStyle: [number, number];
+	tapeColor: RGB;
 	shirt?: RGB;
 	tie?: RGB;
 	stripes?: RGB;
@@ -2857,7 +2886,9 @@ export const paletteOf = (look: Look): Palette => {
 				? outfit.sleeveColor
 					? rgb(outfit.sleeveColor)
 					: jersey
-				: (sleeve(w) ?? skin),
+				: gear?.sleeve?.upper
+					? skin
+					: (sleeve(w) ?? skin),
 		),
 		wrist: both((w) =>
 			gear?.wrist?.arms.includes(w) ? rgb(gear.wrist.color) : undefined,
@@ -2886,6 +2917,8 @@ export const paletteOf = (look: Look): Palette => {
 				: 0,
 		),
 		wristFrom: both(() => WRIST_FROM[gear?.wrist?.width ?? "wide"]),
+		kneeStyle: both(() => kneeStyleOf(gear?.knee?.style)),
+		tapeColor: gear?.tape?.color ? rgb(gear.tape.color) : TAPE_RGB,
 		tape: both((w) =>
 			gear?.tape?.hands.includes(w) && !outfit && !look.street
 				? gear.tape.fingers
@@ -4118,18 +4151,34 @@ export const sculpt = (
 								: brace;
 					}
 				}
-				// A pad round the knee.
+				// A pad round the knee - and on a padded sleeve a pad over the
+				// kneecap, on a brace its hinges.
 				const pad = pal.knee[side];
-				if (
-					pad &&
-					((fc.kind === THIGH && t > 0.82) || (fc.kind === SHIN && t < 0.2))
-				) {
+				const style = pal.kneeStyle[side]!;
+				const reach = KNEE_REACH[KNEE_STYLES[style]!];
+				const into = fc.kind === THIGH ? 1 - t : t;
+				if (pad && into < reach[fc.kind === THIGH ? 0 : 1]) {
 					c = pad;
+					if ((style === 1 || style === 2) && into < KNEE_CAP) {
+						const lf = fc.B.f - fc.A.f;
+						const ls = fc.B.s - fc.A.s;
+						const lu = fc.B.u - fc.A.u;
+						const of = Pf - fc.A.f - lf * t;
+						const os = Ps - fc.A.s - ls * t;
+						const ou = Pu - fc.A.u - lu * t;
+						const ol = Math.hypot(of, os, ou);
+						if (ol > 0) {
+							if (style === 1 && of / ol > KNEE_FRONT) {
+								c = shadeOff(pad);
+							} else if (style === 2 && Math.abs(os) / ol > KNEE_HINGE) {
+								c = metalOn(pad);
+							}
+						}
+					}
 				}
 				ink.cloth = c !== pal.skin;
 				if (!ink.cloth) {
 					// (His knee, a shade darker.)
-					const into = fc.kind === THIGH ? 1 - t : t;
 					if (into < CLOTH.jointSpan) {
 						ink.tone = -CLOTH.joint * (1 - into / CLOTH.jointSpan);
 					}
@@ -4280,12 +4329,13 @@ export const sculpt = (
 					tapedFinger(pal.tape[side]!, finger) &&
 					t > TAPE.from &&
 					t < TAPE.to &&
-					Math.hypot(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u) >
-						body.H * HAND_L * FINGER_LENS[finger]! * TAPED_BONE
+					(finger === THUMB ||
+						Math.hypot(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u) >
+							body.H * HAND_L * FINGER_LENS[finger]! * TAPED_BONE)
 				) {
-					ink.r = TAPE_RGB[0];
-					ink.g = TAPE_RGB[1];
-					ink.b = TAPE_RGB[2];
+					ink.r = pal.tapeColor[0];
+					ink.g = pal.tapeColor[1];
+					ink.b = pal.tapeColor[2];
 					ink.cloth = true;
 				}
 				break;

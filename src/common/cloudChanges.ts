@@ -12,6 +12,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 856,
+		date: "2026-12-01",
+		text: "Customize Player and Team Gear: the player in the preview now wears the same cloth jersey and shorts as in the 3D game, hanging off his shoulders and as long as his era wore them.",
+	},
+	{
+		n: 855,
+		date: "2026-12-01",
+		text: "3D game: the scoreboard hanging over center court is now a real 3D board made in Blender, with the live score, game clock and the home team's shows on its screens. Each arena has one of five kinds: a cube, a tower, a halo, an oval running right round, or a wide board. You see it in the looks round the building over breaks.",
+	},
+	{
+		n: 854,
+		date: "2026-12-01",
+		text: "3D game: the photographers along the baselines now hold real cameras with long lenses, black or white. They put them up to their eye when the play comes to their end and rest them on a knee when it goes away. Behind each one is his gear on the floor: a camera bag, a big white lens, a laptop or a second camera.",
+	},
+	{
+		n: 853,
+		date: "2026-12-01",
+		text: "3D games: the benches and the scorer's table are now built like the rest of the arena. Towels in the team's colors hang over the chair backs and sit stacked at the end of the bench, with squeeze bottles, water bottles and cups round the chairs, drink coolers and cups on a stand, and a bin. At the table the crew have monitors, laptops, keyboards, the scorer's consoles, headsets, papers and their own bottles.",
+	},
+	{
+		n: 852,
+		date: "2026-12-01",
+		text: "Customize Player: an arm sleeve can now cover just the upper arm, shoulder to elbow.",
+	},
+	{
+		n: 851,
+		date: "2026-12-01",
+		text: "Customize Player: a knee can now have a padded sleeve, a hinged brace or an old-style knee pad as well as a plain sleeve, and finger tape can go on the fingers you pick, the thumb included, in any color.",
+	},
+	{
 		n: 850,
 		date: "2026-12-01",
 		text: "3D jerseys: a team's trim round the neck and armholes can now be striped like the real one and set to its real width (Manage Teams, 3D jerseys, Trim width). The game draws it right along the edges of the cloth jersey, so it never sits off the edge.",

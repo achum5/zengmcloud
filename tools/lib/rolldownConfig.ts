@@ -14,16 +14,23 @@ export const FOLDER = "gen";
 
 // The page, the game's worker, and the 3D game's own worker: basketball's,
 // the court staged in it (src/court); football's, the field's players
-// sculpted in it (src/field).
-export type BundleName = "ui" | "worker" | "court" | "field";
+// sculpted in it (src/field). And basketball's 3D heads built in one of
+// their own (src/heads).
+export type BundleName = "ui" | "worker" | "court" | "field" | "heads";
 export const bundleNames = (sport: Sport): BundleName[] =>
 	sport === "basketball"
-		? ["ui", "worker", "court"]
+		? ["ui", "worker", "court", "heads"]
 		: sport === "football"
 			? ["ui", "worker", "field"]
 			: ["ui", "worker"];
 // Every one, whatever the sport.
-export const ALL_BUNDLES: BundleName[] = ["ui", "worker", "court", "field"];
+export const ALL_BUNDLES: BundleName[] = [
+	"ui",
+	"worker",
+	"court",
+	"field",
+	"heads",
+];
 
 export const rolldownConfig = (
 	sport: Sport,

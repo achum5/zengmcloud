@@ -8,6 +8,8 @@
 // the card itself took over a frame now and then, the slowest frame and the
 // part of it that took longest, the picture's size (and the page's sheet's -
 // see floor.ts PageSheet) and - where the browser tells - the page's memory.
+// (Paused, the picture is drawn slower on purpose - see pace.ts: those
+// frames left out of all of it, the time paused told on its own.)
 
 import { awayIn, logLine, sinceCut } from "../runLog.ts";
 import { renderTaken } from "../renderTime.ts";
@@ -30,8 +32,15 @@ export type Meter = {
 	loggedAt: number;
 	slow: { n: number; gap: number; text: string; at: number };
 	// Since the log's last line: frames, and what the picture was on in
-	// each (see Court3D's shotName).
-	since: { from: number; n: number; shots: Map<string, number> };
+	// each (see Court3D's shotName) - and how long it was paused (ms).
+	since: {
+		from: number;
+		n: number;
+		shots: Map<string, number>;
+		paused: number;
+	};
+	// The last frame drawn, paused or not.
+	lastAt: number;
 };
 export const makeMeter = (): Meter => ({
 	at: [],
@@ -40,21 +49,26 @@ export const makeMeter = (): Meter => ({
 	shownAt: 0,
 	loggedAt: 0,
 	slow: { n: 0, gap: 0, text: "", at: 0 },
-	since: { from: -1, n: 0, shots: new Map() },
+	since: { from: -1, n: 0, shots: new Map(), paused: 0 },
+	lastAt: -1,
 });
 // The frames since the log's last line, a second, and what share of them
 // each shot took (a shot under a tenth of them left unsaid).
 const sinceText = (m: Meter, now: number): string | undefined => {
 	const { since } = m;
 	const secs = (now - since.from) / 1000;
-	if (since.from < 0 || secs < 1 || awayIn(since.from, now)) {
+	// (The frames played: paused, none counted.)
+	const played = secs - since.paused / 1000;
+	if (since.from < 0 || played < 1 || awayIn(since.from, now)) {
 		return undefined;
 	}
 	const shots = [...since.shots]
 		.filter(([, k]) => k >= since.n / 10)
 		.sort((a, b) => b[1] - a[1])
 		.map(([name, k]) => `${name} ${Math.round((k / since.n) * 100)}%`);
-	return `${Math.round(secs)} s: ${Math.round(since.n / secs)} fps${shots.length > 0 ? ` (${shots.join(", ")})` : ""}`;
+	const paused =
+		since.paused >= 500 ? `, paused ${(since.paused / 1000).toFixed(0)} s` : "";
+	return `${Math.round(secs)} s: ${Math.round(since.n / played)} fps${shots.length > 0 ? ` (${shots.join(", ")}${paused})` : paused ? ` (${paused.slice(2)})` : ""}`;
 };
 const slowOut = (m: Meter, now: number) => {
 	const { slow } = m;
@@ -86,6 +100,7 @@ export const meterTick = (
 		whole,
 		where,
 		shot,
+		still = false,
 	}: {
 		gpu: boolean | undefined;
 		fps: number;
@@ -102,8 +117,27 @@ export const meterTick = (
 		where?: string;
 		// What the picture is on: the play, a huddle, a replay...
 		shot?: string;
+		// Paused: drawn slower on purpose (see pace.ts) - nothing to judge
+		// the device by.
+		still?: boolean;
 	},
 ) => {
+	const last = m.lastAt;
+	m.lastAt = now;
+	if (m.since.from < 0) {
+		m.since.from = now;
+	}
+	if (still) {
+		// (Its time told on its own; the frames before it let go of, the
+		// frame rate after it from the frames played again.)
+		m.since.paused += last < 0 ? 0 : Math.min(now - last, 250);
+		m.at = [];
+		m.work = [];
+		m.parts = [];
+		renderTaken();
+		slowOut(m, now);
+		return;
+	}
 	// (And the page's own drawing since the frame before - see renderTime.ts.)
 	parts = { ...parts, page: renderTaken() };
 	const gap = now - (m.at.at(-1) ?? now);
@@ -121,9 +155,6 @@ export const meterTick = (
 		}
 	}
 	slowOut(m, now);
-	if (m.since.from < 0) {
-		m.since.from = now;
-	}
 	m.since.n += 1;
 	const named = shot ?? "play";
 	m.since.shots.set(named, (m.since.shots.get(named) ?? 0) + 1);
@@ -188,13 +219,14 @@ export const meterTick = (
 	if (el) {
 		el.textContent = `${Math.round(rate)} fps`;
 	}
-	if (now - m.loggedAt >= LOG_EVERY_MS) {
+	// (Not off a second or less of frames played again after a pause.)
+	if (now - m.loggedAt >= LOG_EVERY_MS && span >= 1) {
 		m.loggedAt = now;
 		const since = sinceText(m, now);
 		logLine(
 			`${where ? `${where} · ` : ""}${text}${since ? ` · ${since}` : ""}`,
 		);
-		m.since = { from: now, n: 0, shots: new Map() };
+		m.since = { from: now, n: 0, shots: new Map(), paused: 0 };
 	}
 };
 

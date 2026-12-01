@@ -409,12 +409,11 @@ const TopStuff = ({
 		</>
 	);
 
-	// What the team is doing today, in 3D (see TeamDay.tsx), small, in the
-	// room the top of the roster leaves: beside it all where there is room
-	// for it, under it where there isn't.
-	const teamDay = (className: string) =>
+	// What the team is doing today, in 3D (see TeamDay.tsx): in the blank
+	// the top of the roster leaves at its right, moving nothing.
+	const teamDay =
 		__SPORT === "basketball" && isCurrentSeason ? (
-			<TeamDayScene tid={tid} className={className} />
+			<TeamDayScene tid={tid} />
 		) : null;
 
 	return (
@@ -448,7 +447,7 @@ const TopStuff = ({
 						{isCurrentSeason ? (
 							<div className="roster-top-side">{side}</div>
 						) : null}
-						{teamDay("roster-top-day")}
+						{teamDay}
 					</div>
 				</div>
 			) : (
@@ -456,6 +455,7 @@ const TopStuff = ({
 					className="d-flex flex-wrap mb-3"
 					style={{
 						gap: "1rem 6rem",
+						position: "relative",
 					}}
 				>
 					<div className="d-flex">
@@ -470,7 +470,7 @@ const TopStuff = ({
 					>
 						{isCurrentSeason ? side : null}
 					</div>
-					{teamDay("roster-day")}
+					{teamDay}
 				</div>
 			)}
 			{depthChart}
