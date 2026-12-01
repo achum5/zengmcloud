@@ -120,7 +120,9 @@ def box(c, size, mat, rot=None, bevel=0.0, segments=3, mats=None):
     m = m @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
     made = bmesh.ops.create_cube(bm, size=1.0, matrix=m)
     vs = made["verts"]
-    fs = list({f for v in vs for f in v.link_faces})
+    # (In the order they were made, so the same mesh comes of every run:
+    # the baked light is kept by a stamp of it - see export_room.)
+    fs = list(dict.fromkeys(f for v in vs for f in v.link_faces))
     up = (rot or Matrix.Identity(3)) @ Vector((0, 0, 1))
     for f in fs:
         f.normal_update()
@@ -130,7 +132,7 @@ def box(c, size, mat, rot=None, bevel=0.0, segments=3, mats=None):
         else:
             f.material_index = MAT_ID[mat]
     if bevel > 0:
-        es = list({e for f in fs for e in f.edges})
+        es = list(dict.fromkeys(e for f in fs for e in f.edges))
         out = bmesh.ops.bevel(
             bm,
             geom=es + vs,
@@ -218,7 +220,7 @@ def slot(kind, index, w, h):
     return r
 
 
-PIC_KINDS = ["nameplate", "jersey", "board", "banner", "screen", "plate"]
+PIC_KINDS = ["nameplate", "jersey", "board", "banner", "screen", "plate", "sheet"]
 
 
 def picture(f, r, at):
@@ -231,6 +233,61 @@ def picture(f, r, at):
         return ((r["x"] + s * r["w"]) / W, 1 - (r["y"] + t * r["h"]) / H)
 
     set_uvs(f, uv)
+
+# A ROOM WITH WALLS (a gym, an office - built in the game's own feet: x, and
+# the game's y across, which is Blender's turned round).
+def P(x, gy, z):
+    """Blender's place for a point of the game's (its y turned round)."""
+    return (x, -gy, z)
+
+
+def beam(a, b, w, mat, h=None):
+    """A square bar w across (h high, if not) from a to b."""
+    A, B = Vector(a), Vector(b)
+    d = B - A
+    rot = d.to_track_quat("X", "Z").to_matrix()
+    box(tuple((A + B) / 2), (d.length, w, h or w), mat, rot=rot)
+
+
+class Run:
+    """A wall, from a to b (x, the game's y), `inside` a point of the room
+    it is a wall of: `at` so far out from it into the room, so far along it
+    from its middle (to the right, seen from inside), so high."""
+
+    def __init__(self, a, b, inside=(0.0, 0.0)):
+        A, B = Vector((a[0], -a[1], 0)), Vector((b[0], -b[1], 0))
+        self.L = (B - A).length
+        self.mid = (A + B) / 2
+        d = (B - A).normalized()
+        n = Vector((-d.y, d.x, 0))
+        if n.dot(Vector((inside[0], -inside[1], 0)) - self.mid) < 0:
+            n = -n
+        self.N = n
+        self.D = Vector((0, 0, 1)).cross(n)
+        self.R = Matrix((self.N, self.D, Vector((0, 0, 1)))).transposed()
+        self.angle = math.atan2(n.y, n.x)
+
+    def at(self, u, v, z):
+        return tuple(self.mid + self.N * u + self.D * v + Vector((0, 0, z)))
+
+    def quad(self, u, v0, v1, z0, z1, mat):
+        return face([self.at(u, v0, z0), self.at(u, v1, z0), self.at(u, v1, z1), self.at(u, v0, z1)], mat, normal=tuple(self.N))
+
+    def pic(self, u, v, z, w, h, mat, r):
+        """A picture w x h on it, its middle at (v, z): slot r."""
+        f = self.quad(u, v - w / 2, v + w / 2, z - h / 2, z + h / 2, mat)
+        base = Vector(self.at(u, v, z))
+
+        def at(co):
+            p = Vector(co) - base
+            return ((p.dot(self.D) + w / 2) / w, (h / 2 - p.z) / h)
+
+        if r is None:
+            # (The logo: all of it, the right way up.)
+            set_uvs(f, lambda co: (at(co)[0], 1 - at(co)[1]))
+        else:
+            picture(f, r, at)
+        return f
 
 
 def finish(name):

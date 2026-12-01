@@ -48,6 +48,7 @@ export const PIC_KINDS = [
 	"banner",
 	"screen",
 	"plate",
+	"sheet",
 ] as const;
 export type PicKind = (typeof PIC_KINDS)[number];
 export type PicSlot = {

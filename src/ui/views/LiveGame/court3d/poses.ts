@@ -13220,6 +13220,25 @@ export const ANIMS = {
 			}),
 	},
 
+	// Stood on his phone, as a front office man is on a deadline day (see
+	// teamDay/warRoomScene.ts): his head down over it in both hands in front
+	// of his belly, his thumbs going, his weight on one leg.
+	standPhone: {
+		kind: "loop",
+		n: 4,
+		fps: 1.1,
+		pose: (i) =>
+			stood({
+				nod: 26,
+				clasp: 1,
+				claspOut: 0.8,
+				claspUp: -0.85,
+				claspApart: 0.12,
+				wrN: [0, 8, 2, 10][i]!,
+				wrF: [6, 0, 9, 2][i]!,
+			}),
+	},
+
 	// ---- the huddle at a break ----
 	// Down onto his chair (his feet where they are, his hips going back onto
 	// it); sat on it, listening, his breath going in and out; and up off it
