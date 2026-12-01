@@ -282,7 +282,7 @@ const TILES = 11;
 // his eyes and lips are drawn in their own colors, not black. (Each a
 // copy of faces.js's own drawing of it, under an id of its own - see
 // lookOf.)
-const LOOK = "~3d";
+const LOOK_3D = "~3d";
 const paint = (s: string, how: "stroke" | "fill", from: string, to: string) =>
 	s.replace(
 		new RegExp(String.raw`${how}(:|=")#${from}\b`, "gi"),
@@ -307,7 +307,12 @@ const LOOK_OF: Record<string, (s: string, id: string) => string> = {
 // (Which of the lines on his face stay in his face's picture: the color of
 // it, not lines.)
 const MISC_KEPT = new Set(["blush", "freckles1", "freckles2"]);
-const lookId = (name: string, id: string, how = LOOK_OF[name], look = LOOK) => {
+const lookId = (
+	name: string,
+	id: string,
+	how = LOOK_OF[name],
+	look = LOOK_3D,
+) => {
 	const all = (svgs as unknown as Record<string, Record<string, string>>)[name];
 	const own = all?.[id];
 	if (!all || !how || own === undefined || own === "") {
