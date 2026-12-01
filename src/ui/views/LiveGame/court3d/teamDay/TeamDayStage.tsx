@@ -41,6 +41,14 @@ import {
 } from "./room.ts";
 import type { SceneId } from "./scenes.ts";
 import { practiceDress, stageShootaround } from "./shootaroundScene.ts";
+import {
+	stageWarRoom,
+	WAR_NIGHT_STYLE,
+	WAR_STYLE,
+	warDayOf,
+	warLook,
+	warNight,
+} from "./warRoomScene.ts";
 
 // WHAT THE TEAM IS DOING TODAY, IN 3D, over its pages (see TeamDay.tsx): in
 // a room of its own built in Blender - its plane's cabin, its locker room -
@@ -65,6 +73,7 @@ type RoomParts = {
 	tint: readonly [number, number, number];
 	// (Or the day's own.)
 	tintOf?: (day: TeamDayOf) => readonly [number, number, number] | undefined;
+	styleOf?: (day: TeamDayOf) => RoomStyle | undefined;
 	look: (a: {
 		room: Room;
 		made: Made;
@@ -81,6 +90,8 @@ type SceneParts = {
 		seed: string;
 		day: TeamDayOf;
 	}) => Staged;
+	// What is up on its boards, fetched with the team (see warRoomScene.ts).
+	war?: true;
 	// On the court: what they play in on their heads left on (off it,
 	// nothing - see offCourt.ts). With a room, the court laid in it and the
 	// game's baskets stood on it (see scene.ts Venue.court).
@@ -196,6 +207,38 @@ const SCENES: Record<SceneId, SceneParts> = {
 		dress: ({ pid, seed, made, hurt, look }) =>
 			gymDress(pid, seed, made.team, hurt, look),
 	},
+	warRoom: {
+		room: {
+			name: "warroom",
+			style: WAR_STYLE,
+			styleOf: (day) =>
+				warNight(warDayOf(day.kind)) ? WAR_NIGHT_STYLE : undefined,
+			// (Office light: flat, a little cool by day; after dark, the
+			// room's own lamps alone, warmer.)
+			tint: [0.97, 0.98, 1],
+			tintOf: (day) =>
+				warNight(warDayOf(day.kind)) ? [1, 0.95, 0.88] : undefined,
+			look: ({ room, made, logo, day, seed }) =>
+				warLook({
+					room,
+					team: made.team,
+					players: made.players,
+					boards: made.war,
+					logo,
+					day: warDayOf(day.kind),
+					seed,
+				}),
+		},
+		war: true,
+		stage: ({ room, made, seed, day }) =>
+			stageWarRoom({
+				room: room!,
+				team: made.team,
+				day: warDayOf(day.kind),
+				seed,
+			}),
+		dress: ({ look }) => look,
+	},
 	shootaround: {
 		court: true,
 		stage: ({ made, seed }) =>
@@ -245,6 +288,7 @@ const TeamDayStage = ({
 				toWorker("main", "getTeamDayScene", {
 					tid,
 					...(vs === undefined ? {} : { vs }),
+					...(parts.war ? { war: true } : {}),
 				}).catch(() => null),
 				parts.room ? loadRoom(parts.room.name) : undefined,
 			]);
@@ -313,6 +357,7 @@ const TeamDayStage = ({
 		if (!room || !look || !its) {
 			return undefined;
 		}
+		const style = its.styleOf?.(day) ?? its.style;
 		return {
 			floor: noop,
 			items: () => [],
@@ -323,14 +368,14 @@ const TeamDayStage = ({
 						court: true as const,
 						shine: 1.8,
 						room: (gl, cam, W, H, floor) =>
-							paintRoomOn(gl, cam, room, its.style, look, W, H, { floor }),
+							paintRoomOn(gl, cam, room, style, look, W, H, { floor }),
 						roomOver: (gl, cam, W, H) => {
-							paintRoomOn(gl, cam, room, its.style, look, W, H, "rest");
+							paintRoomOn(gl, cam, room, style, look, W, H, "rest");
 						},
 					}
 				: {
 						room: (gl, cam, W, H) =>
-							paintRoomOn(gl, cam, room, its.style, look, W, H),
+							paintRoomOn(gl, cam, room, style, look, W, H),
 					}),
 			tint: its.tintOf?.(day) ?? its.tint,
 		};

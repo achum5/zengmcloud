@@ -21,6 +21,16 @@ import { coveLight, parseRoom, type Room, type RoomStyle } from "./room.ts";
 import { sceneOf } from "./scenes.ts";
 import { stageShootaround } from "./shootaroundScene.ts";
 import { DAY_LOOP, type Staged } from "./stageKit.ts";
+import {
+	FRONT_PID,
+	stageWarRoom,
+	WAR_CLAP,
+	WAR_STYLE,
+	warDayOf,
+	warLook,
+	warNight,
+	type WarDay,
+} from "./warRoomScene.ts";
 
 // The rooms as the game fetches them (see tools/team-day/roomkit.py).
 const importNode = (name: string) => import(/* @vite-ignore */ name);
@@ -288,7 +298,7 @@ describe("which place a day is seen in", () => {
 		assert.strictEqual(sceneOf(day("plane"), "on"), "plane");
 		assert.strictEqual(sceneOf(day("lockerRoom"), "on"), "locker");
 		assert.strictEqual(sceneOf(day("lockerRoom", 4), "on"), "visitors");
-		assert.isUndefined(sceneOf(day("tradeDeadline"), "on"));
+		assert.isUndefined(sceneOf(day("live"), "on"));
 		assert.strictEqual(sceneOf(day("practice"), "locker"), "locker");
 		assert.strictEqual(sceneOf(day("shootaround"), "on"), "shootaround");
 	});
@@ -307,6 +317,138 @@ describe("which place a day is seen in", () => {
 		assert.strictEqual(gymDayOf("workouts"), "workout");
 		assert.strictEqual(gymDayOf("allStarBreak"), "workout");
 		assert.strictEqual(gymDayOf("seasonOver"), "empty");
+	});
+});
+
+describe("the war room", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await roomOf("warroom");
+	});
+	const days: WarDay[] = ["deadline", "lottery", "draft", "freeAgency"];
+	const staged = (day: WarDay) =>
+		stageWarRoom({ room, team: { tid: 3, ...team }, day, seed: `3|${day}|7` });
+	test("is the war room on the days its work is done there", () => {
+		const day = (kind: TeamDay["kind"]): TeamDay => ({ kind, tid: 3 });
+		for (const kind of [
+			"tradeDeadline",
+			"draftLottery",
+			"draft",
+			"freeAgency",
+		] as const) {
+			assert.strictEqual(sceneOf(day(kind), "on"), "warRoom", kind);
+		}
+		assert.strictEqual(warDayOf("tradeDeadline"), "deadline");
+		assert.strictEqual(warDayOf("draftLottery"), "lottery");
+		assert.strictEqual(warDayOf("draft"), "draft");
+		assert.strictEqual(warDayOf("freeAgency"), "freeAgency");
+		// (Looked at on any other day, for testing: as it would be then.)
+		assert.strictEqual(warDayOf("plane"), "deadline");
+		assert.strictEqual(warDayOf("workouts"), "freeAgency");
+		assert.isTrue(warNight("draft") && warNight("lottery"));
+		assert.isFalse(warNight("deadline") || warNight("freeAgency"));
+	});
+	test("is all there", () => {
+		whole(room, WAR_STYLE);
+		const count = (kind: number) =>
+			room.spots.filter((s) => s.kind === kind).length;
+		assert.deepStrictEqual(
+			[0, 1, 2, 3, 4, 5, 6].map(count),
+			[14, 4, 2, 1, 1, 1, 1],
+		);
+		assert.deepStrictEqual(
+			room.slots.map((s) => `${s.kind} ${s.index}`).toSorted(),
+			["board 0", "screen 0", "screen 1", "screen 2", "sheet 0"],
+		);
+	});
+	test("leaves the caps out but on draft night, the pizza but then and at the deadline", () => {
+		const hide = (day: WarDay) =>
+			warLook({
+				room,
+				team: { tid: 3, ...team },
+				players: [],
+				boards: undefined,
+				logo: undefined,
+				day,
+				seed: "3|7",
+			}).hide;
+		assert.strictEqual(hide("draft"), 0);
+		assert.strictEqual(hide("deadline"), 1);
+		assert.strictEqual(hide("lottery"), 3);
+		assert.strictEqual(hide("freeAgency"), 3);
+	});
+	test("has its front office in it, in the room, nobody on anybody", () => {
+		const [hx = 0, hy = 0, h = 0, tx = 0, ty = 0] = room.anchors;
+		const body = bodyOf(72, 190);
+		for (const day of days) {
+			const s = staged(day);
+			// (Nobody of the team's men; the coach and the front office.)
+			assert.strictEqual(s.seated.length, 0);
+			const pids = s.cast!.map((m) => m.pid);
+			assert.include(pids, -11);
+			assert.include(pids, FRONT_PID);
+			assert.isAtLeast(pids.length, day === "draft" ? 12 : 8, day);
+			for (let t = 0; t < DAY_LOOP; t += 1000) {
+				const at = s.castAt!(t);
+				assert.strictEqual(at.length, pids.length);
+				for (const [i, p] of at.entries()) {
+					for (const v of [p.x, p.y, p.z, p.yaw, p.phase]) {
+						assert.isTrue(Number.isFinite(v), `${p.pid} at ${t}`);
+					}
+					assert.isBelow(Math.abs(p.x), hx - 0.8, `${day} ${p.pid}`);
+					assert.isBelow(Math.abs(p.y), hy - 0.8, `${day} ${p.pid}`);
+					// (Not on the table.)
+					assert.isFalse(
+						Math.abs(p.x) < tx + 0.2 && Math.abs(p.y) < ty + 0.2,
+						`${day} ${p.pid} at ${t}`,
+					);
+					for (const q of at.slice(i + 1)) {
+						assert.isAbove(
+							Math.hypot(p.x - q.x, p.y - q.y),
+							1.4,
+							`${day} ${p.pid} ${q.pid} at ${t}`,
+						);
+					}
+				}
+			}
+			// The camera in the room, under its ceiling, all the way round.
+			for (let t = 0; t < DAY_LOOP; t += 500) {
+				for (const narrow of [false, true]) {
+					const { shot, rig } = s.aim(
+						t,
+						narrow,
+						s.moment(t, () => body),
+					);
+					for (const v of [shot.x, shot.y, shot.width]) {
+						assert.isTrue(Number.isFinite(v));
+					}
+					const c = rig.at!;
+					assert.isBelow(Math.abs(c.x), hx - 0.4, `${day} x at ${t}`);
+					assert.isBelow(Math.abs(c.y), hy - 0.4, `${day} y at ${t}`);
+					assert.isTrue(c.z > 3 && c.z < h - 1, `${day} z at ${t}`);
+				}
+			}
+		}
+	});
+	test("has the general manager on his phone, but at the table on draft night", () => {
+		const gm = (day: WarDay) =>
+			staged(day).castAt!(5000).find((p) => p.pid === FRONT_PID)!;
+		assert.isBelow(gm("draft").x, -9);
+		assert.isAbove(Math.abs(gm("deadline").y), 5);
+		assert.isAbove(Math.abs(gm("freeAgency").y), 5);
+	});
+	test("claps the pick in on draft night, the room as one", () => {
+		const s = staged("draft");
+		const mid = (WAR_CLAP[0] + WAR_CLAP[1]) / 2;
+		for (const p of s.castAt!(mid)) {
+			assert.include(["tableClap", "clap"], p.anim, `${p.pid}`);
+		}
+		for (const p of s.castAt!(WAR_CLAP[0] - 3000)) {
+			assert.notInclude(["tableClap", "clap"], p.anim, `${p.pid}`);
+		}
+		for (const p of staged("deadline").castAt!(mid)) {
+			assert.notInclude(["tableClap", "clap"], p.anim, `${p.pid}`);
+		}
 	});
 });
 
