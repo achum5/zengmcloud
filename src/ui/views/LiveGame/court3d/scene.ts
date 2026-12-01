@@ -116,6 +116,7 @@ import {
 	benchLife,
 	type BenchPose,
 	type BenchSeat,
+	benchWorn,
 	underEase,
 } from "./benchLife.ts";
 import {
@@ -2095,6 +2096,7 @@ export const benchStates = (
 				...pose,
 				moving: false,
 				...(look !== 0 ? { look } : {}),
+				...(benchWorn(tl, p.pid, t) ? { towel: true } : {}),
 			},
 			warm,
 		});

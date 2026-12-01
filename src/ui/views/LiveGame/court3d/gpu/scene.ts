@@ -14,7 +14,13 @@ import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
 import { atTable, isOfficial } from "../crew.ts";
 import { BENCH_SAT, BENCH_WATCHING } from "../benchLife.ts";
-import { HOLDING, heldBy } from "../benchHeld.ts";
+import {
+	HOLDING,
+	heldBy,
+	TOWEL_WHITE,
+	towelInHand,
+	wornBy,
+} from "../benchHeld.ts";
 import {
 	benchStates,
 	boardAt,
@@ -774,6 +780,16 @@ export const prepGpu = (
 		};
 		const kOf = new Map<number, number>();
 		for (const man of men) {
+			// Just off the floor, a white towel round his neck - unless he
+			// has it in his hand.
+			const own = man.st.towel === true;
+			if (own && !towelInHand(man.st)) {
+				const at = ofOne();
+				gearOnes.push({
+					piece: wornBy(man.st, man.b.sk, man.body, TOWEL_WHITE, at),
+					at,
+				});
+			}
 			if (HOLDING.has(man.st.anim)) {
 				// What a man on the bench has in his hand (see benchHeld.ts):
 				// his bottle, his towel, in his team's color.
@@ -782,7 +798,9 @@ export const prepGpu = (
 					man.st,
 					man.b.sk,
 					man.body,
-					benchRgb(f.arena.benchColors?.[man.st.team as 0 | 1]),
+					own && towelInHand(man.st)
+						? TOWEL_WHITE
+						: benchRgb(f.arena.benchColors?.[man.st.team as 0 | 1]),
 					at,
 				);
 				if (piece) {

@@ -12,6 +12,8 @@ import type { HandGrip } from "./sculpt.ts";
 import {
 	type AnimName,
 	type Body,
+	bodyOf,
+	MESH_BUILD,
 	mouthOf,
 	type Skeleton,
 	towelSwing,
@@ -27,6 +29,15 @@ const IN_HAND: Partial<
 	benchUpTowel: { piece: "towel", from: 0, to: 2 },
 };
 export const HOLDING: ReadonlySet<string> = new Set(Object.keys(IN_HAND));
+// His towel in his hand now (the white one round his neck, if he wears
+// one - see wornBy - taken off it for this). (Its white.)
+export const TOWEL_WHITE = [0.93, 0.93, 0.91] as const;
+export const towelInHand = (
+	st: Pick<PlayerState, "anim" | "phase">,
+): boolean => {
+	const h = IN_HAND[st.anim];
+	return h?.piece === "towel" && st.phase >= h.from && st.phase <= h.to;
+};
 
 // (His hand round it: so far from his wrist out to his fingertips.)
 const PALM = 0.45;
@@ -113,6 +124,76 @@ export const heldBy = (
 	out[o + 14] = Z.u;
 	out[o + 15] = color[2];
 	return h.piece;
+};
+
+// HIS CHEST'S FRAME, as his body is carried in it (see meshBody.ts
+// poseBones): from the middle of his shoulders, up his spine from his hips,
+// out to his left square to that, and forward - his own frame.
+export const chestFrame = (sk: Skeleton): { o: V3; f: V3; s: V3; u: V3 } => {
+	const u = norm({
+		f: sk.chest.f - sk.pelvis.f,
+		s: sk.chest.s - sk.pelvis.s,
+		u: sk.chest.u - sk.pelvis.u,
+	});
+	const l = {
+		f: sk.armL.root.f - sk.armR.root.f,
+		s: sk.armL.root.s - sk.armR.root.s,
+		u: sk.armL.root.u - sk.armR.root.u,
+	};
+	const k = l.f * u.f + l.s * u.s + l.u * u.u;
+	const s = norm({ f: l.f - u.f * k, s: l.s - u.s * k, u: l.u - u.u * k });
+	return {
+		o: {
+			f: (sk.armL.root.f + sk.armR.root.f) / 2,
+			s: (sk.armL.root.s + sk.armR.root.s) / 2,
+			u: (sk.armL.root.u + sk.armR.root.u) / 2,
+		},
+		f: {
+			f: s.s * u.u - s.u * u.s,
+			s: s.u * u.f - s.f * u.u,
+			u: s.f * u.s - s.s * u.f,
+		},
+		s,
+		u,
+	};
+};
+
+// A TOWEL ROUND HIS NECK (see benchLife.ts benchWorn), hung in Blender over
+// the typical man's shoulders (tools/court3d-arena/held.py, from
+// benchWorn.tool.test.ts): on his chest as it is posed, as much bigger or
+// smaller round as his shoulders are than that man's, and as much taller -
+// in `out` from `o` as heldBy has it.
+const TYPICAL = bodyOf(undefined, undefined, MESH_BUILD);
+export const wornBy = (
+	st: Pick<PlayerState, "x" | "y" | "z" | "yaw">,
+	sk: Skeleton,
+	body: Body,
+	color: readonly [number, number, number],
+	out: Float32Array,
+	o = 0,
+): string => {
+	const fr = chestFrame(sk);
+	// (Its forward as long as he is round, its up as he is tall: so across
+	// him the two together - see gear.ts.)
+	const round = body.shoulderW / TYPICAL.shoulderW;
+	const tall = body.H / TYPICAL.H;
+	out[o] = st.x;
+	out[o + 1] = st.y;
+	out[o + 2] = st.z;
+	out[o + 3] = st.yaw;
+	out[o + 4] = fr.o.f;
+	out[o + 5] = fr.o.s;
+	out[o + 6] = fr.o.u;
+	out[o + 7] = color[0];
+	out[o + 8] = fr.f.f * round;
+	out[o + 9] = fr.f.s * round;
+	out[o + 10] = fr.f.u * round;
+	out[o + 11] = color[1];
+	out[o + 12] = fr.u.f * tall;
+	out[o + 13] = fr.u.s * tall;
+	out[o + 14] = fr.u.u * tall;
+	out[o + 15] = color[2];
+	return "towelWorn";
 };
 
 // HOW HIS HANDS ARE HELD (see sculpt.ts gripFor): round his bottle or his

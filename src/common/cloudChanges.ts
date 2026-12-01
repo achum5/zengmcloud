@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 893,
+		date: "2026-12-01",
+		text: "3D games: players just out of the game often sit on the bench with a white towel draped round their neck for a few minutes, and take it off to wipe their face with it.",
+	},
+	{
 		n: 892,
 		date: "2026-12-01",
 		text: "Trading cards: nothing is printed over a player's face any more. On every design the whole head shows, tall hair and long beards included, and the name bar, award label, card number and rookie mark sit under or beside him. The lines pressed into the Chrome and Clean cards now run behind the player instead of across him.",

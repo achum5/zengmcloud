@@ -339,6 +339,9 @@ export type PlayerState = {
 	// Real movement on him, as staged (see moves/): a captured man's, as
 	// much of him as it says.
 	moved?: Moved;
+	// On the bench just off the floor, a white towel of his own: round his
+	// neck, or in his hand (see benchLife.ts benchWorn, benchHeld.ts).
+	towel?: boolean;
 };
 // His legs on a stride - its gait and how far through it - for so much of
 // them (0 to 1) under whatever his arms are doing.
@@ -2760,8 +2763,7 @@ const spinYawAt = (
 // off the plant - half way round in under a third of it - then slowing as
 // he comes out of it going (CMU 78, trials 13, 14 and 17), not eased in and
 // out evenly either side of the middle.
-const spinTurned = (u: number) =>
-	1 - Math.pow(1 - Math.pow(u, 1.15), 2.5);
+const spinTurned = (u: number) => 1 - Math.pow(1 - Math.pow(u, 1.15), 2.5);
 
 // OFF THE BALL.
 //
