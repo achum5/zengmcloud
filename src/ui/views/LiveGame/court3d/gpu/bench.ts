@@ -8,8 +8,10 @@
 // each a body coarser, the men themselves), then as it is again - and the
 // page's time in each
 // frame (the middle one of each way), frames a second, the card's own time
-// on a frame (the middle one of those it was waited for, every few frames:
-// at sixty frames a second, how much of a frame it leaves to spare) and the
+// on a frame (of those it was waited for, every few frames, the mean - the
+// longest and shortest tenth left out: a phone's clock tells it to the ms
+// alone, the mean of many finer than that; at sixty frames a second, how
+// much of a frame it leaves to spare) and the
 // shot it was mostly on told. Whatever is left out and brings the
 // frames back up is what holds them back, on the device in hand, on that
 // shot - or, paused, on one moment drawn over and over at the full rate,
@@ -73,7 +75,7 @@ export const BENCH_STEPS: readonly BenchStep[] = [
 	{ name: "as is", free: true, ahead: true },
 ];
 // (Each way so long, ms, the first of it let go by.)
-const STEP_MS = 2500;
+const STEP_MS = 3500;
 const SETTLE_MS = 600;
 // (What each way's numbers are.)
 const TOLD = "page ms/fps/card ms";
@@ -127,6 +129,13 @@ const middle = (xs: readonly number[]) => {
 	const s = [...xs].sort((a, b) => a - b);
 	return s.length === 0 ? 0 : s[Math.floor(s.length / 2)]!;
 };
+// (The longest and shortest tenth left out.)
+const trimmedMean = (xs: readonly number[]) => {
+	const s = [...xs].sort((a, b) => a - b);
+	const cut = Math.floor(s.length / 10);
+	const kept = s.slice(cut, s.length - cut);
+	return kept.length === 0 ? 0 : kept.reduce((a, b) => a + b, 0) / kept.length;
+};
 // The shot a way was mostly on.
 const mostly = (shots: Map<string, number> | undefined) =>
 	[...(shots ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -168,7 +177,7 @@ export const benchTick = (
 			at.length > 1 ? (at.length - 1) / ((at.at(-1)! - at[0]!) / 1000) : 0;
 		const shot = mostly(bench.shots[i]);
 		const card = bench.card[i]!;
-		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${card.length > 0 ? `/${middle(card).toFixed(1)}` : ""}${shot ? ` (${shot})` : ""}`;
+		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${card.length > 0 ? `/${trimmedMean(card).toFixed(1)}` : ""}${shot ? ` (${shot})` : ""}`;
 	}).join(" · ");
 	logLine(`test (${TOLD}): ${bench.result}`);
 };
