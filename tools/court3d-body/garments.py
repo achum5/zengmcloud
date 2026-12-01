@@ -342,10 +342,10 @@ data = open(OUT).read()
 arm_old = re.search(r'arm:\s*"([^"]*)"', data).group(1)
 arm_o = np.zeros(n, np.uint8)
 arm_o[: B.N] = np.frombuffer(base64.b64decode(arm_old), np.uint8)
-# (Kept as they are: his shoes' other cuts - shoes.py shoeLow, shoeHigh, by
-# his shoes' own points, which stay where they are: his uniform's come
-# after all of his.)
-KEEP = ("shoeLow", "shoeHigh")
+# (Kept as they are: his shoes' other cuts - shoes.py shoeLow, shoeHigh,
+# shoeCanvas, by his shoes' own points, which stay where they are: his
+# uniform's come after all of his.)
+KEEP = ("shoeLow", "shoeHigh", "shoeCanvas")
 kept = {m.group(1): m.group(2) for m in re.finditer(r'(\w+):\s*"([^"]*)"', data) if m.group(1) in KEEP}
 b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 HEAD = (

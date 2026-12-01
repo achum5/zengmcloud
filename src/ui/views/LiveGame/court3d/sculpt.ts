@@ -30,7 +30,7 @@ import {
 } from "../../../../common/playerGear.ts";
 import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
-import { SHOE_TOP, shoeArtAt, type ShoeArt } from "./shoeArt.ts";
+import { type ShoeArt, shoeArtAt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
 import {
 	ballSurface,
 	type BallSurface,
@@ -43,7 +43,9 @@ import type { FaceTex } from "./faces.ts";
 import {
 	atRest,
 	boneIndex,
+	CANVAS_STRIPE,
 	drawMesh,
+	EYELET,
 	type Lens,
 	MESH_KINDS,
 	meshReady,
@@ -51,7 +53,11 @@ import {
 	type Posed,
 	restJoint,
 	SHOE_ALONG,
+	SHOE_PANEL,
 	SHOE_PART,
+	SHOE_STRIPE,
+	SHOE_TONE,
+	type ShoeShape,
 	shoeShapeOf,
 } from "./meshBody.ts";
 import {
@@ -2795,8 +2801,10 @@ export type Palette = {
 	laces: RGB;
 	// The stripes round the top of his socks, from the top down.
 	sockStripes?: RGB[];
-	// A real shoe's picture over his shoes (see shoeArt.ts): on the mesh's
-	// shoes only, in his uniform.
+	// His shoes' cut (see meshBody.ts ShoeShape) - and a real shoe's
+	// picture over them (see shoeArt.ts): on the mesh's shoes only, in his
+	// uniform.
+	shoeShape: ShoeShape;
 	shoeArt?: ShoeArt;
 	legs: [RGB, RGB];
 	upper: [RGB, RGB];
@@ -2867,8 +2875,9 @@ export const paletteOf = (look: Look): Palette => {
 		...(gear?.sockStripes?.length && !outfit && !look.street
 			? { sockStripes: gear.sockStripes.map(rgb) }
 			: {}),
+		shoeShape: shoeShapeOf(gear?.cut),
 		...(gear?.shoeArt && look.real === true && !look.street && !outfit
-			? { shoeArt: gear.shoeArt }
+			? { shoeArt: shoeArtFor(gear.shoeArt, shoeShapeOf(gear.cut)) }
 			: {}),
 		legs: both((w) =>
 			gear?.tights?.legs.includes(w) ? rgb(gear.tights.color) : skin,
@@ -3913,15 +3922,24 @@ export const sculpt = (
 	};
 
 	// Which part of his shoe a point of the mesh's shoe is on, and on its
-	// sole how far above the outsole's top edge (see sculptGl.ts shoePart):
-	// -1, a shoe of masses.
+	// sole how far above the outsole's top edge (on a panel which one, on an
+	// eyelet 1 at its hole) and how far up the sole (see sculptGl.ts
+	// shoePart): -1, a shoe of masses.
 	let shoePart = -1;
 	let shoeTread = 0;
+	let shoeUp = 0;
+	// (Of the way to that, by so much.)
+	const mixTo = (c: RGB, to: number, k: number): RGB => [
+		c[0] + (to - c[0]) * k,
+		c[1] + (to - c[1]) * k,
+		c[2] + (to - c[2]) * k,
+	];
 	// The mesh's shoe, part by part (as sculptGl.ts paints it): its upper
-	// (the stripe down its side), the midsole and the outsole under it, the
-	// lining dark inside its collar, its laces and its pull tab - a real
-	// shoe's picture over all but the lining. `fc` the shoe at rest, t along
-	// it; the point (at rest).
+	// (the stripe down its side, none on canvas), the panels over it, the
+	// midsole and the outsole under it (a canvas shoe's stripe round its
+	// rubber), the lining dark inside its collar, its eyelets, laces and pull
+	// tab - a real shoe's picture over all but the lining and the eyelets.
+	// `fc` the shoe at rest, t along it; the point (at rest).
 	const shoeOfMesh = (
 		fc: Mass,
 		t: number,
@@ -3929,42 +3947,59 @@ export const sculpt = (
 		Ps: number,
 		Pu: number,
 	) => {
+		const canvas = pal.shoeShape === "canvas";
 		let c = pal.shoe;
-		let v = Pu / (body.H * SHOE_TOP);
+		let v = Pu / (body.H * shoeTopOf(pal.shoeShape));
 		if (shoePart === SHOE_PART.sole) {
 			c = shoeTread < 0 ? pal.tread : pal.sole;
+			if (
+				canvas &&
+				shoeTread >= 0 &&
+				shoeUp > CANVAS_STRIPE[0] &&
+				shoeUp < CANVAS_STRIPE[1]
+			) {
+				c = pal.accent;
+			}
+		} else if (shoePart === SHOE_PART.panel) {
+			const stay = shoeTread > SHOE_PANEL.stay - 0.5;
+			c =
+				canvas && !stay
+					? pal.sole
+					: scaled(c, stay ? SHOE_TONE.stay : SHOE_TONE.panel);
+		} else if (shoePart === SHOE_PART.eyelet) {
+			c =
+				shoeTread > 0.5
+					? [EYELET.hole, EYELET.hole, EYELET.hole]
+					: canvas
+						? [EYELET.metal, EYELET.metal, EYELET.metal]
+						: mixTo(c, EYELET.dark, EYELET.ring);
 		} else if (shoePart === SHOE_PART.lining) {
-			c = [
-				pal.shoe[0] + (24 - pal.shoe[0]) * 0.45,
-				pal.shoe[1] + (24 - pal.shoe[1]) * 0.45,
-				pal.shoe[2] + (24 - pal.shoe[2]) * 0.45,
-			];
+			c = mixTo(pal.shoe, 24, 0.45);
 		} else if (shoePart === SHOE_PART.lace) {
 			c = pal.laces;
 			// (A real shoe's laces as its picture has them, just under its top.)
 			v -= 0.07;
 		} else if (shoePart === SHOE_PART.tab) {
 			c = pal.accent;
-		} else if (shoePart === SHOE_PART.upper) {
-			const lf = fc.B.f - fc.A.f;
-			const ls = fc.B.s - fc.A.s;
-			const lu = fc.B.u - fc.A.u;
-			const ll = len3(lf, ls, lu);
-			const of = Pf - fc.A.f - lf * t;
-			const os = Ps - fc.A.s - ls * t;
-			const ou = Pu - fc.A.u - lu * t;
-			const ol = len3(of, os, ou);
-			if (ll > 0 && ol > 0) {
-				const up = ou / ol;
-				const out = Math.abs(of * ls - os * lf) / (ll * ol);
-				const mid = 0.42 - (0.5 * (t - 0.15)) / 0.7;
-				const wide = 0.28 * (1 - Math.abs(t - 0.5) * 1.6);
-				if (out > 0.5 && t > 0.15 && t < 0.85 && Math.abs(up - mid) < wide) {
-					c = pal.accent;
-				}
-			}
+		} else if (
+			shoePart === SHOE_PART.upper &&
+			!canvas &&
+			t > SHOE_STRIPE.from &&
+			t < SHOE_STRIPE.to &&
+			Math.abs(
+				Pu / body.H -
+					SHOE_STRIPE.top -
+					((SHOE_STRIPE.low - SHOE_STRIPE.top) * (t - SHOE_STRIPE.from)) /
+						(SHOE_STRIPE.to - SHOE_STRIPE.from),
+			) < SHOE_STRIPE.half
+		) {
+			c = pal.accent;
 		}
-		if (pal.shoeArt && shoePart !== SHOE_PART.lining) {
+		if (
+			pal.shoeArt &&
+			shoePart !== SHOE_PART.lining &&
+			shoePart !== SHOE_PART.eyelet
+		) {
 			const a = shoeArtAt(pal.shoeArt, Math.min(1, Math.max(0, t)), v, shoePx);
 			if (a[3] > 0) {
 				c = [
@@ -4233,7 +4268,7 @@ export const sculpt = (
 					const a = shoeArtAt(
 						pal.shoeArt,
 						Math.min(1, Math.max(0, t)),
-						Pu / (body.H * SHOE_TOP),
+						Pu / (body.H * shoeTopOf(pal.shoeShape)),
 						shoePx,
 					);
 					if (a[3] > 0) {
@@ -4605,6 +4640,7 @@ export const sculpt = (
 						ink.gloss = 0;
 						shoePart = Math.round(faceAt[0]!);
 						shoeTread = faceAt[2]!;
+						shoeUp = faceAt[3]!;
 						paint(
 							m,
 							Math.min(1, Math.max(0, along)),

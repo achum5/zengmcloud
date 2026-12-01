@@ -369,6 +369,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		// (Which part of it: see meshBody.ts SHOE_PARTS.)
 		shoePart = int(face.x + 0.5);
 		shoeTread = face.z;
+		shoeUp = face.w;
 	} else {
 		mi = massAt(k, P, arm);
 		// (His kit on his torso painted where it is on his torso.)

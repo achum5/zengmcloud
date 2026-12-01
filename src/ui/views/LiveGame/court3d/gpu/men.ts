@@ -19,6 +19,7 @@ import {
 	meshRaised,
 	meshTrunkOf,
 	meshTurns,
+	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
 	wearOf,
@@ -446,15 +447,21 @@ ${
 	meshPaint(vKind, vP, vT, vArm, vFace);
 	vec3 col;
 	if (uReal == 1) {
-		// (What it is: his shoe's upper leather, its sole foam.)
+		// (What it is: his shoe's upper leather - canvas, cloth, with a
+		// rubber toe cap and heel patch - its sole foam.)
 		int mat = cloth ? ${REAL_CLOTH} : ${REAL_SKIN};
 		if (!${MESH_LAYERED} && SHELL[vKind] == 3) {
 			int sp = int(vFace.x + 0.5);
+			bool canvas = uP[SHOE_ART].w < 0.0;
 			mat = sp == ${SHOE_PART.sole}
 				? ${REAL_FOAM}
 				: sp == ${SHOE_PART.lining} || sp == ${SHOE_PART.lace}
 					? ${REAL_CLOTH}
-					: ${REAL_LEATHER};
+					: canvas && (sp == ${SHOE_PART.panel} && vFace.z < ${SHOE_PANEL.stay - 0.5})
+						? ${REAL_LEATHER}
+						: canvas && sp != ${SHOE_PART.eyelet}
+							? ${REAL_CLOTH}
+							: ${REAL_LEATHER};
 		}
 		col = realLit(ink * (1.0 + tone), vN, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
 	} else {
@@ -803,6 +810,12 @@ const lodOf = (g: MenGl, wear: number, lod: number) => {
 const UNLIKE = 2e-4;
 // (Made once for the mesh, in and out of his uniform.)
 const coarser = new WeakMap<Mesh, ReturnType<typeof coarserBodies>[]>();
+const SHOE_KIND = MESH_KINDS.map((k) => k.startsWith("shoe"));
+const LOD_LEFT_OFF = new Set<number>([
+	SHOE_PART.lace,
+	SHOE_PART.eyelet,
+	SHOE_PART.tab,
+]);
 const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 	const had = coarser.get(m)?.[wear];
 	if (had) {
@@ -827,11 +840,23 @@ const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 				: m.pit[i]! + m.pit[j]!;
 		return UNLIKE * (d * d + arm * arm + pit * pit);
 	};
-	const T = faces.tris.length / 3;
+	// (His shoes' laces, eyelets and pull tab left off: a few pixels on a man
+	// this small, and their edges would hold on to faces his body needs.)
+	const tris: number[] = [];
+	const kind: number[] = [];
+	for (let t = 0; t < faces.tris.length / 3; t++) {
+		const a = faces.tris[t * 3]!;
+		if (SHOE_KIND[faces.kind[t]!] && LOD_LEFT_OFF.has(m.face[a * 4]! / 8)) {
+			continue;
+		}
+		tris.push(a, faces.tris[t * 3 + 1]!, faces.tris[t * 3 + 2]!);
+		kind.push(faces.kind[t]!);
+	}
+	const T = tris.length / 3;
 	const made = coarserBodies(
 		rest,
-		faces.tris,
-		faces.kind,
+		tris,
+		kind,
 		unlike,
 		COARSER.map((f) => Math.min(T, f)),
 	);
