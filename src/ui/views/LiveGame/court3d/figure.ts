@@ -360,7 +360,7 @@ export const headKey = (
 // How far his head is bowed (to 1) or tipped back (to -1) for his face: as
 // far as his neck has it - and, bowing it, as far over as all of him is
 // with it (bent forward in his chair, his head down too).
-const bowOf = (q: Pose, body: Body): number => {
+export const bowOf = (q: Pose, body: Body): number => {
 	if (q.nod <= 0) {
 		return Math.max(-1, q.nod / BOW_MOST);
 	}
@@ -1726,6 +1726,7 @@ const HURT_ODDS: Record<HurtPart, number> = {
 	wrist: 0.6,
 	hand: 0.8,
 	elbow: 0.5,
+	arm: 0.4,
 	shoulder: 0.3,
 	nose: 1,
 	eye: 0.5,
@@ -2051,6 +2052,17 @@ const autoGear = (
 					gear.elbow = {
 						arms: withSide(gear.elbow?.arms, side),
 						color: gearTrait(pid, "knee-color") < 0.8 ? WHITE : INK_DARK,
+					};
+				}
+				break;
+			case "arm":
+				// (A torn biceps, a broken arm: a sleeve the length of it, once
+				// there were sleeves.)
+				if (s >= 2001) {
+					gear.sleeve = {
+						arms: withSide(gear.sleeve?.arms, side),
+						color: gear.sleeve?.color ?? color(),
+						elbow: false,
 					};
 				}
 				break;

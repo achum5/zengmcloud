@@ -50,6 +50,7 @@ import { useWideFloor } from "../useWideFloor.ts";
 import {
 	adjust,
 	adjustCard,
+	cardHeld,
 	CARD_SCALES,
 	fineNow,
 	makeCardRes,
@@ -97,6 +98,7 @@ import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
+import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
@@ -1110,6 +1112,8 @@ const Court3D = ({
 							// (His face painted on a head of the mesh's own, if it
 							// has one: the court's drawn head on him otherwise.)
 							MESH_HEAD,
+							// (His head with depth: a trial - see gpu/look.ts.)
+							LOOK.head3d,
 						)
 			).then((head) => {
 				if (current()) {
@@ -1350,7 +1354,10 @@ const Court3D = ({
 				}
 				const team =
 					m.role === "coach" ? (m.team === 0 ? away : home) : undefined;
-				crewHeads.current.set(m.pid, await loadHead(m.face, team?.colors));
+				crewHeads.current.set(
+					m.pid,
+					await loadHead(m.face, team?.colors, false, false, LOOK.head3d),
+				);
 				// (A scene of its own: each face on as soon as it is drawn - the
 				// commissioner at the podium first, not a blank head till the
 				// last photographer's is in.)
@@ -1939,8 +1946,10 @@ const Court3D = ({
 		const touch =
 			typeof matchMedia !== "undefined" &&
 			matchMedia("(pointer: coarse)").matches;
-		// (When the card's last frame was shown - see adjustCard.)
+		// (When the card's last frame was shown, and when it was last timed
+		// over a whole frame - see adjustCard.)
 		let cardShownAt: number | undefined;
+		let wholeSeen = -Infinity;
 		// How often it is drawn (see pace.ts) - and whether this frame says
 		// anything about how fast the device draws (not held back, paused).
 		const pacing = makePace(performance.now() + 1500, touch);
@@ -2540,14 +2549,23 @@ const Court3D = ({
 				const work = done - (early ? from : began) - (card?.waited ?? 0);
 				// On the card: its picture a size coarser if the card is what
 				// keeps frames apart, finer if there is time (see adjustCard).
+				// (And now and then, the card's own time on a whole frame: how
+				// fine a picture it has time for.)
+				const whole =
+					card?.whole && card.whole.at > wholeSeen ? card.whole : undefined;
+				if (whole) {
+					wholeSeen = whole.at;
+				}
 				if (card && !still && cardShownAt !== undefined && !benchStep()) {
 					const all = work + (early ? prepped - began : 0);
 					const was = cardRes.level;
-					if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt)) {
+					if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole)) {
 						logLine(
-							`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across`,
+							`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across (${cardRes.why})`,
 						);
 					}
+				} else if (card) {
+					cardHeld(cardRes, shownAt);
 				}
 				cardShownAt = card && !still ? shownAt : undefined;
 				if (benchStep()?.free) {
@@ -2579,6 +2597,7 @@ const Court3D = ({
 							h: fh,
 							sheet: card?.sheet,
 							card: card?.card,
+							whole: card?.whole,
 							where: staging
 								? "pregame"
 								: `${p.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`,
@@ -2655,9 +2674,12 @@ const Court3D = ({
 		const stop = runFrames({
 			canvas: canvasRef.current,
 			pacing,
+			// (Paused, under a test of the card - see bench.ts: the moment
+			// it is paused on drawn at the full rate, the same for each way
+			// it is drawn.)
 			still: () => {
 				const s = play.current;
-				return live.current.paused && !s.stepping && !s.replay;
+				return live.current.paused && !s.stepping && !s.replay && !benchOn();
 			},
 			tick: (now, draw, still) => {
 				const a = ahead;
