@@ -23,6 +23,7 @@ import type { PlayerAppearance } from "./playerAppearance.ts";
 import type { Hurt } from "./hurtGear.ts";
 import type { PlayerGear, TeamGear } from "./playerGear.ts";
 import type { RealShoe } from "./realShoes.ts";
+import type { RealBalls } from "./realBall.ts";
 import type { ReactNode } from "react";
 import type { LiveGameChatMessage } from "./liveGameChat.ts";
 import type { RecapReel } from "./recapReel.ts";
@@ -1053,6 +1054,9 @@ export type GameAttributesLeague = {
 	// The real shoes Real Team Info lists, by "brand/shoe" (see
 	// common/realShoes.ts): to pick from in Customize Player.
 	realShoeList: Record<string, RealShoe>;
+	// The real game balls Real Team Info lists, by the season each came in
+	// (see common/realBall.ts): the 3D game's ball for a game's season.
+	realBalls: RealBalls;
 	aiTradesFactor: number;
 	// CPU teams run by the new front office (docs/realistic-front-offices.md)
 	// instead of stock's. Basketball only.

@@ -90,6 +90,7 @@ import {
 	applyRealTeamLooks,
 } from "../../util/courtPictures.ts";
 import { applyRealGear } from "../../util/realGear.ts";
+import { applyRealBalls } from "../../util/realBall.ts";
 import { applyRealShoes } from "../../util/realShoes.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import { last } from "../../../common/utils.ts";
@@ -2022,6 +2023,9 @@ const afterDBStream = async ({
 			league.setGameAttributes(x),
 		);
 		await applyRealGear(await getMetaAttribute("realGear"));
+		await applyRealBalls(await getMetaAttribute("realBall"), (x) =>
+			league.setGameAttributes(x),
+		);
 	}
 
 	await finalizeActivePlayers({

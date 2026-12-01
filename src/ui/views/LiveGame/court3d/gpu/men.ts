@@ -3,7 +3,7 @@ import type { Camera } from "../camera.ts";
 import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import { bowOf, headOf, type Look } from "../figure.ts";
-import { ballLeather, type PrintLevel } from "../gameBall.ts";
+import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
 import { ART_W, type KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
@@ -1652,23 +1652,17 @@ const shoeTex = (gl: WebGL2RenderingContext, g: MenGl, shoe: ShoeArt) => {
 const printTex = (gl: WebGL2RenderingContext, g: MenGl, print: PrintLevel) => {
 	let t = g.prints.get(print);
 	if (!t) {
-		const { n, all, ink } = print;
-		const both = new Uint8Array(n * n * 2);
-		for (let i = 0; i < n * n; i++) {
-			both[i * 2] = all[i]!;
-			both[i * 2 + 1] = ink[i]!;
-		}
 		t = tex(gl, g, UNITS.uPrint, gl.NEAREST);
 		gl.texImage2D(
 			gl.TEXTURE_2D,
 			0,
-			gl.RG8,
-			n,
-			n,
+			gl.RGBA8,
+			print.n,
+			print.n,
 			0,
-			gl.RG,
+			gl.RGBA,
 			gl.UNSIGNED_BYTE,
-			both,
+			print.rgba,
 		);
 		g.prints.set(print, t);
 	}
@@ -1913,6 +1907,8 @@ export const drawAllHands = (
 		leather[2],
 		ball.ready ? 1 : 0,
 	);
+	const channel = ballChannel();
+	gl.uniform3f(u("uBallChannel"), channel[0], channel[1], channel[2]);
 	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
 	g.active = TABLES_UNIT;
 	gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);

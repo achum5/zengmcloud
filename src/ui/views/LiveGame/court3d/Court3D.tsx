@@ -498,8 +498,9 @@ const Court3D = ({
 	}, [uploading]);
 	const gid: number | undefined = boxScore?.gid;
 	const season: number | undefined = boxScore?.season;
-	// The ball's leather that season's (see gameBall.ts BALL_ERAS).
-	setBallSeason(season);
+	// The ball that season's (see gameBall.ts BALL_ERAS) - the league's real
+	// one, if it has it (see common/realBall.ts).
+	setBallSeason(season, boxScore?.ball);
 	// A saved replay remembers how everyone looked that night.
 	const looksThen: ReplayLooks | undefined = boxScore?.replayLooks;
 	const teamsNow: unknown = boxScore?.teams;

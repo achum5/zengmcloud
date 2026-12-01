@@ -11,8 +11,6 @@ import {
 	LEATHER,
 	PEBBLE_H,
 	PEBBLE_K,
-	PRINT_EDGE,
-	PRINT_INK,
 	type PrintLevel,
 } from "./gameBall.ts";
 import { BALL_MAP_N } from "./gpu/ballMap.ts";
@@ -299,22 +297,22 @@ float grainAt(vec3 p, float k) {
 	h ^= h >> 13;
 	return float(h & 0xffu) / 127.5 - 1.0;
 }
-vec2 printAt(float u, float v) {
+vec4 printAt(float u, float v) {
 	float n = uP[HELD1].w;
 	float fx = ((u + 1.0) / 2.0) * n - 0.5;
 	float fy = ((1.0 - v) / 2.0) * n - 0.5;
 	float x0 = floor(fx);
 	float y0 = floor(fy);
 	if (x0 < 0.0 || y0 < 0.0 || x0 >= n - 1.0 || y0 >= n - 1.0) {
-		return vec2(0.0);
+		return vec4(0.0);
 	}
 	float tx = fx - x0;
 	float ty = fy - y0;
 	ivec2 at = ivec2(int(x0), int(y0));
-	return texelFetch(uPrint, at, 0).rg * (1.0 - tx) * (1.0 - ty)
-		+ texelFetch(uPrint, at + ivec2(1, 0), 0).rg * tx * (1.0 - ty)
-		+ texelFetch(uPrint, at + ivec2(0, 1), 0).rg * (1.0 - tx) * ty
-		+ texelFetch(uPrint, at + ivec2(1, 1), 0).rg * tx * ty;
+	return texelFetch(uPrint, at, 0) * (1.0 - tx) * (1.0 - ty)
+		+ texelFetch(uPrint, at + ivec2(1, 0), 0) * tx * (1.0 - ty)
+		+ texelFetch(uPrint, at + ivec2(0, 1), 0) * (1.0 - tx) * ty
+		+ texelFetch(uPrint, at + ivec2(1, 1), 0) * tx * ty;
 }
 // (The print laid on c at p - see gameBall.ts paintPrint.)
 vec3 printOn(vec3 c, vec3 p) {
@@ -323,12 +321,9 @@ vec3 printOn(vec3 c, vec3 p) {
 		bool front = p.x > 0.0;
 		float u = front ? -p.z : p.z;
 		if (front || p.y > 0.08) {
-			vec2 cov = printAt(u, p.y);
-			float all = cov.x * printK;
-			if (all > 0.001) {
-				float ink = cov.y * printK;
-				float edge = max(0.0, all - ink);
-				c = c * (1.0 - all) + ${v3(PRINT_INK)} * ink + ${v3(PRINT_EDGE)} * edge;
+			vec4 pr = printAt(u, p.y) * printK;
+			if (pr.a > 0.001) {
+				c = c * (1.0 - pr.a) + pr.rgb * 255.0;
 			}
 		}
 	}
@@ -357,6 +352,8 @@ uniform highp samplerCube uBallMap;
 // The leather's color (0 - 255: its season's - see gameBall.ts BALL_ERAS);
 // w 1 once the map is on the card (till then its channels worked out here).
 uniform vec4 uBallLeather;
+// (Its channels' color: see gameBall.ts channelFor.)
+uniform vec3 uBallChannel;
 // (The ball in his hands, as paint leaves it for the light: which way it
 // faces there, how much of it is leather, how much its pebbles show.)
 vec3 ballNrm;
@@ -414,14 +411,14 @@ vec3 ballLook(vec3 p, float pixel, float fine, out vec3 n, out float leather, ou
 		vec4 m = textureLod(uBallMap, p, max(0.0, log2(fine * ${f1(BALL_MAP_N / 2)}) - 1.0));
 		n = normalize(p + m.rgb * 2.0 - 1.0);
 		leather = clamp(m.a * 1.25, 0.0, 1.0);
-		c = mix(${v3(CHANNEL)}, uBallLeather.rgb, m.a * 1.25);
+		c = mix(uBallChannel, uBallLeather.rgb, m.a * 1.25);
 	} else {
 		float d = channelDistance(p);
 		float reach = uP[HELD1].y + pixel * 0.5;
 		float e = d < reach ? min(1.0, (reach - d) / max(pixel, 1e-3)) * uP[HELD1].z : 0.0;
 		n = p;
 		leather = 1.0 - e;
-		c = mix(uBallLeather.rgb, ${v3(CHANNEL)}, e);
+		c = mix(uBallLeather.rgb, uBallChannel, e);
 	}
 	c = printOn(c, p);
 	pebbled = 0.0;
@@ -2259,23 +2256,17 @@ export const glSculpt = (
 	if (print) {
 		let t = g.prints.get(print);
 		if (!t) {
-			const { n: pn, all, ink } = print;
-			const both = new Uint8Array(pn * pn * 2);
-			for (let i = 0; i < pn * pn; i++) {
-				both[i * 2] = all[i]!;
-				both[i * 2 + 1] = ink[i]!;
-			}
 			t = texture(gl, gl.NEAREST);
 			gl.texImage2D(
 				gl.TEXTURE_2D,
 				0,
-				gl.RG8,
-				pn,
-				pn,
+				gl.RGBA8,
+				print.n,
+				print.n,
 				0,
-				gl.RG,
+				gl.RGBA,
 				gl.UNSIGNED_BYTE,
-				both,
+				print.rgba,
 			);
 			g.prints.set(print, t);
 		}
