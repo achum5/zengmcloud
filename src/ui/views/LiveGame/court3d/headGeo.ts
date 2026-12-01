@@ -24,6 +24,10 @@ export type HeadLayers = {
 	hair: Uint8Array;
 	hairBg: Uint8Array;
 	band: Uint8Array;
+	// The lines drawn on his face - creases of it, under his eyes, by his
+	// mouth, across his forehead (see CREASE): not drawn on him, his face
+	// creased there.
+	lines?: Uint8Array;
 };
 export type HeadTone = {
 	// (0 - 255 each.)
@@ -39,12 +43,36 @@ export type HeadTone = {
 	// and sides; a strip down the middle, faded either side of it.
 	cut?: { crown?: boolean; thin?: boolean; fade?: boolean; strip?: boolean };
 };
-// HIS NOSE AS HIS FACE'S DRAWING HAS IT (faces.js units): how far down the
-// drawing its foot is and how wide it is drawn - and how big a nose it is
-// (1 about average: see faces.ts profileOf), for how far out of his face
-// it stands.
-export type HeadNose = { foot: number; wide: number; big: number };
-const NOSE_AVERAGE: HeadNose = { foot: 392, wide: 46, big: 1 };
+// HIS NOSE, A REAL ONE IN PLACE OF ITS DRAWING (faces.js units; each of
+// faces.js's noses its own - see faces.ts noseOf): how far down the drawing
+// its foot is and how wide it is across its wings; how big a nose it is (1
+// about average: see faces.ts profileOf) and, for its kind, how far out of
+// his face it stands (times an average one's), how round its tip (its
+// radius), how flared its wings (times an average one's), how wide its
+// bridge (half of it), a hump down its bridge (under 0, a scoop), and its
+// tip turned up (under 0, down).
+export type HeadNose = {
+	foot: number;
+	wide: number;
+	big: number;
+	out: number;
+	tip: number;
+	flare: number;
+	bridge: number;
+	hump: number;
+	up: number;
+};
+export const NOSE_AVERAGE: HeadNose = {
+	foot: 392,
+	wide: 46,
+	big: 1,
+	out: 1,
+	tip: 9,
+	flare: 1,
+	bridge: 7,
+	hump: 0,
+	up: 0,
+};
 
 // A point of it, in floats: where it is (faces.js units from the middle of
 // his face: across the drawing, down it, and toward whoever looks at it);
@@ -63,6 +91,11 @@ export type HeadDeep = {
 	// The picture its points are colored from: the drawing, and the back of
 	// his head beside it (RGBA, all of it solid).
 	pic: { w: number; h: number; data: Uint8ClampedArray };
+	// The fine of his face, too fine for his meshes - in the light on it: a
+	// pixel of the drawing at a time (the left `w` of the picture), how
+	// steep it is across and down over his head's own shape, two bytes a
+	// pixel (see BUMP_STEP).
+	bump: { w: number; h: number; data: Uint8Array };
 	// The finest first.
 	meshes: HeadMesh[];
 	// How far it reaches from the middle of his face (faces.js units).
@@ -121,15 +154,22 @@ export const HEAD_CELLS = [8, 14, 24] as const;
 export const PIC_SKIN = 255;
 export const PIC_HAIR = 128;
 export const PIC_CLOTH = 32;
+// HOW STEEP THE FINE OF HIS FACE IS, over his head's own shape, in a byte
+// (see HeadDeep.bump): 128 level, so much steeper a step (faces.js units
+// out of him a unit across or down).
+export const BUMP_STEP = 1 / 32;
+// THE LINES DRAWN ON HIS FACE, creases in it instead (see HeadLayers
+// `lines`): so deep, as wide as so much of a line either side, so much
+// darker in them; his face's hollows darker (so much a unit deep, at the
+// most so much), over so much round them.
+const CREASE = { deep: 2.6, soft: 2.2, dark: 0.14 };
+const HOLLOW = { dark: 0.045, most: 0.42, round: 6 };
 
 // HIS FACE IN RELIEF, over the drawing's front (faces.js units out of his
 // face, under 0 into it): his forehead going back up to his hair, his brow
 // over his eyes and his eyes set in under it, his cheekbones, his lips, his
-// chin - and his nose, from between his eyes down to its tip where the
-// drawing has its foot, standing out of his face as a nose does side on (a
-// fifth of his head's radius and more), as wide at its wings as it is
-// drawn. (Till 2026-12-01 a bump between his eyes, 15 out: a face flat as
-// a plate from the side.)
+// chin - and his nose (see noseAt). The big shapes of it, in his head's
+// shape itself; the fine ones (see detailAt) only in the light on it.
 const RELIEF = {
 	forehead: { from: 284, to: 150, back: 18 },
 	brow: { y: 284, tall: 13, wide: 92, out: 6 },
@@ -138,54 +178,95 @@ const RELIEF = {
 	lips: { y: 441, wide: 36, tall: 13, out: 5 },
 	chin: { y: 482, wide: 34, tall: 15, out: 8 },
 } as const;
+// HIS NOSE: from between his eyes (`top`) down its bridge to its tip, so
+// far up from the drawing's foot (between so high and so low); so far out
+// at its tip (times how big a nose, and its kind); under its tip back in
+// to his lip over so much of how far out it is; its wings either side of
+// its tip, so much of its width out from the middle (between so much), so
+// big and standing so much of the way out, the crease round each so deep;
+// his nostrils under them, so dark.
 const NOSE = {
-	// Its top, between his eyes; its tip so far up from its drawn foot, and
-	// between so high and so low; so far out at its tip (times how big);
-	// half so wide down its bridge and at its tip, its wings so much of its
-	// drawn width either side (between so much), as far down as its foot.
-	top: 298,
-	tipUp: 7,
-	tip: [352, 404] as const,
+	top: 300,
+	tipUp: 9,
+	tip: [350, 412] as const,
 	out: 34,
-	bridge: 8,
-	end: 14,
-	wings: [0.46, 15, 27] as const,
-	under: 13,
+	under: 0.45,
+	wings: { at: 0.36, least: 10, most: 22, rx: 8, ry: 7, out: 0.4 },
+	crease: 2.2,
+	nostrils: { rx: 5, ry: 2.6, dark: 0.7 },
 } as const;
 const gauss = (v: number) => Math.exp(-v * v);
 const smooth = (t: number) => {
 	const u = clamp01(t);
 	return u * u * (3 - 2 * u);
 };
-export const noseAt = (dx: number, Y: number, nose: HeadNose): number => {
-	const tip = Math.min(
-		NOSE.tip[1],
-		Math.max(NOSE.tip[0], nose.foot - NOSE.tipUp),
+// (Where its tip is, how far out, how far under it.)
+const noseFrame = (nose: HeadNose) => {
+	const tipY =
+		Math.min(NOSE.tip[1], Math.max(NOSE.tip[0], nose.foot - NOSE.tipUp)) -
+		nose.up * 4;
+	const out = NOSE.out * nose.big * nose.out;
+	const tipR = nose.tip * Math.sqrt(nose.big);
+	const under = Math.max(tipR * 1.1, out * NOSE.under * (1 + nose.up * 0.5));
+	const wx = Math.min(
+		NOSE.wings.most,
+		Math.max(NOSE.wings.least, nose.wide * NOSE.wings.at),
 	);
-	const out = NOSE.out * nose.big;
-	if (Y < NOSE.top - 12 || Y > tip + NOSE.under * 1.6) {
+	return { tipY, out, tipR, under, wx, wy: tipY + 2 + under * 0.15 };
+};
+// His nose's own shape: down its bridge (a hump in it, or a scoop) to the
+// round of its tip, and in under it.
+export const noseAt = (dx: number, Y: number, nose: HeadNose): number => {
+	const { tipY, out, tipR, under } = noseFrame(nose);
+	if (Y < NOSE.top - 14 || Y > tipY + under * 1.3) {
 		return 0;
 	}
-	// Down its bridge to its tip, rising out of his face; round under its
-	// tip and back in to his lip.
-	let ridge: number;
-	let half: number;
-	if (Y <= tip) {
-		const t = clamp01((Y - NOSE.top) / (tip - NOSE.top));
-		ridge = out * (0.12 + 0.88 * t ** 1.4) * smooth((Y - NOSE.top + 12) / 12);
-		half = NOSE.bridge + (NOSE.end - NOSE.bridge) * t * t;
-	} else {
-		const t = clamp01((Y - tip) / NOSE.under);
-		ridge = out * Math.sqrt(Math.max(0, 1 - t * t));
-		half = NOSE.end;
+	let ridge = 0;
+	if (Y <= tipY) {
+		const t = clamp01((Y - NOSE.top) / (tipY - NOSE.top));
+		const h =
+			out *
+			(0.14 + 0.86 * t ** 1.25 + nose.hump * 0.3 * Math.sin(Math.PI * t)) *
+			smooth((Y - NOSE.top + 14) / 14);
+		ridge = h * gauss(dx / (nose.bridge * (1 + 0.3 * t)));
 	}
-	// Its wings either side of its tip, not so far out.
-	const wing = Math.min(
-		NOSE.wings[2],
-		Math.max(NOSE.wings[1], nose.wide * NOSE.wings[0]),
-	);
-	const wings = 0.38 * out * gauss((Y - tip - 3) / 10) * gauss(dx / wing);
-	return Math.max(ridge * gauss(dx / half), wings);
+	// (The round of its tip: as wide as its tip, down under it to his lip.)
+	const v = (Y - tipY) / (Y < tipY ? tipR * 1.6 : under);
+	const q = (dx / tipR) ** 2 + v * v;
+	const bulb = q < 1 ? out * Math.sqrt(1 - q) : 0;
+	return Math.max(ridge, bulb);
+};
+// The fine of it, over its own shape: his nose's wings standing out of his
+// cheeks either side of its tip, a crease round each (units out of his face
+// - over what noseAt has there); and his nostrils, how dark (0 - 1).
+export const noseDetailAt = (
+	dx: number,
+	Y: number,
+	nose: HeadNose,
+): { z: number; dark: number } => {
+	const { tipY, out, under, wx, wy } = noseFrame(nose);
+	if (Y < tipY - 30 || Y > tipY + under * 1.6) {
+		return { z: 0, dark: 0 };
+	}
+	const W = NOSE.wings;
+	const rx = W.rx * Math.sqrt(nose.flare * nose.big);
+	const ry = W.ry * Math.sqrt(nose.big);
+	const u = (Math.abs(dx) - wx) / rx;
+	const v = (Y - wy) / ry;
+	const r2 = u * u + v * v;
+	const wing =
+		r2 < 1 ? Math.min(16, out * W.out * nose.flare) * (1 - r2) ** 0.6 : 0;
+	const r = Math.sqrt(r2);
+	// (The crease round its wing, not where it meets the tip.)
+	const crease = u > -0.4 ? -NOSE.crease * gauss((r - 1.05) / 0.16) : 0;
+	const N = NOSE.nostrils;
+	const nx = (Math.abs(dx) - wx * 0.55) / (N.rx * Math.sqrt(nose.big));
+	const ny = (Y - (tipY + under * 0.62)) / (N.ry * Math.sqrt(nose.big));
+	const dark = N.dark * smooth(1.25 - Math.sqrt(nx * nx + ny * ny));
+	return {
+		z: Math.max(0, wing - noseAt(dx, Y, nose)) + crease,
+		dark,
+	};
 };
 export const reliefAt = (X: number, Y: number, nose: HeadNose): number => {
 	const dx = X - HEAD_MID.x;
@@ -396,6 +477,7 @@ type Field = {
 	// The picture: the front of him its left (the layers' own pixels), the
 	// back of him beside it, from `backAt` across, at half the size.
 	pic: HeadDeep["pic"];
+	bump: HeadDeep["bump"];
 	picScale: number;
 	backAt: number;
 };
@@ -405,6 +487,7 @@ const ROUND = [1, 0, -1, 0, 0, 1, 0, -1] as const;
 // side - his long hair's too, cut off at the foot of the drawing.)
 const PAD = 4;
 const MASKS = ["head", "ear", "hair", "hairBg", "band"] as const;
+const SOME = ["lines"] as const;
 // The layers cut down to him (an even number of pixels each way).
 const cut = (L: HeadLayers): HeadLayers | undefined => {
 	const { w, h } = L;
@@ -454,6 +537,13 @@ const cut = (L: HeadLayers): HeadLayers | undefined => {
 		C.pic.set(L.pic.subarray(from * 4, (from + len) * 4), to * 4);
 		for (const k of MASKS) {
 			C[k].set(L[k].subarray(from, from + len), to);
+		}
+		for (const k of SOME) {
+			const m = L[k];
+			if (m) {
+				C[k] ??= new Uint8Array(cw * ch);
+				C[k].set(m.subarray(from, from + len), to);
+			}
 		}
 	}
 	return C;
@@ -752,6 +842,105 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		}
 		todo = left;
 	}
+	// THE FINE OF HIS FACE, a pixel of his drawing at a time: the wings of
+	// his nose, the creases where lines are drawn (see CREASE) - how steep
+	// they are (see HeadDeep.bump); his face's hollows and creases darker
+	// on the picture (over his head's own shape: the field's, carried
+	// between its pixels), his nostrils dark.
+	const fpx = 1 / L.scale;
+	// (A number of the field between its pixels.)
+	const atField = (f: ArrayLike<number>, X: number, Y: number) => {
+		const fx = Math.min(w - 1, Math.max(0, (X - L.x0) * scale - 0.5));
+		const fy = Math.min(h - 1, Math.max(0, (Y - L.y0) * scale - 0.5));
+		const x0 = Math.floor(fx);
+		const y0 = Math.floor(fy);
+		const x1 = Math.min(w - 1, x0 + 1);
+		const y1 = Math.min(h - 1, y0 + 1);
+		const tx = fx - x0;
+		const ty = fy - y0;
+		return (
+			(f[y0 * w + x0]! * (1 - tx) + f[y0 * w + x1]! * tx) * (1 - ty) +
+			(f[y1 * w + x0]! * (1 - tx) + f[y1 * w + x1]! * tx) * ty
+		);
+	};
+	const fine = fw * ph;
+	const detail = new Float32Array(fine);
+	const dark = new Float32Array(fine);
+	// (How much of his face it is: his bare skin, well in from his edge -
+	// not where his ears or his hair meet his head.)
+	const faceOf = new Float32Array(fine);
+	const lines = L.lines;
+	let creases: Float32Array | undefined;
+	if (lines) {
+		const m = new Float32Array(fine);
+		for (let k = 0; k < fine; k++) {
+			m[k] = lines[k]! / 255;
+		}
+		creases = softened(m, fw, ph, CREASE.soft * L.scale);
+	}
+	for (let y = 0; y < ph; y++) {
+		const Y = L.y0 + (y + 0.5) * fpx;
+		for (let x = 0; x < fw; x++) {
+			const k = y * fw + x;
+			// (His skin, where it shows: not under his hair.)
+			const bare = (L.head[k]! / 255) * (1 - L.hair[k]! / 255);
+			if (bare <= 0) {
+				continue;
+			}
+			const X = L.x0 + (x + 0.5) * fpx;
+			const inside = prof(atField(dHead, X, Y) / RISE);
+			const nd = noseDetailAt(X - HEAD_MID.x, Y, nose);
+			let z = nd.z;
+			let d = nd.dark;
+			if (creases) {
+				const c = Math.min(1, creases[k]! * 2.2);
+				z -= CREASE.deep * c;
+				d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
+			}
+			detail[k] = z * inside * bare;
+			dark[k] = d * bare;
+			faceOf[k] = inside * bare;
+		}
+	}
+	const bump = new Uint8Array(fine * 2);
+	const solid = new Float32Array(fine);
+	const slope = (v: number) =>
+		Math.round(128 + Math.max(-127, Math.min(127, v / BUMP_STEP)));
+	for (let y = 0; y < ph; y++) {
+		const Y = L.y0 + (y + 0.5) * fpx;
+		for (let x = 0; x < fw; x++) {
+			const k = y * fw + x;
+			const X = L.x0 + (x + 0.5) * fpx;
+			solid[k] = atField(zf, X, Y) + detail[k]!;
+			bump[k * 2] = slope(
+				(detail[x + 1 < fw ? k + 1 : k]! - detail[x > 0 ? k - 1 : k]!) /
+					(2 * fpx),
+			);
+			bump[k * 2 + 1] = slope(
+				(detail[y + 1 < ph ? k + fw : k]! - detail[y > 0 ? k - fw : k]!) /
+					(2 * fpx),
+			);
+		}
+	}
+	// (Its hollows: how far in it is from the mean of it round there.)
+	const round = softened(solid, fw, ph, HOLLOW.round * L.scale);
+	for (let y = 0; y < ph; y++) {
+		for (let x = 0; x < fw; x++) {
+			const k = y * fw + x;
+			if (!known[k]) {
+				continue;
+			}
+			const deep = Math.max(0, round[k]! - solid[k]!) * faceOf[k]!;
+			const f =
+				(1 - Math.min(HOLLOW.most, HOLLOW.dark * deep)) * (1 - dark[k]!);
+			if (f < 1) {
+				const o = (y * pw + x) * 4;
+				data[o] = data[o]! * f;
+				data[o + 1] = data[o + 1]! * f;
+				data[o + 2] = data[o + 2]! * f;
+			}
+		}
+	}
 	// The back of his head: his hair down to his nape (none, bald), his
 	// skin; and what he wears round his head going on round the back of it
 	// - each row of it that reaches both sides of him.
@@ -928,6 +1117,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		gx,
 		gy,
 		pic: { w: pw, h: ph, data },
+		bump: { w: fw, h: ph, data: bump },
 		picScale: L.scale,
 		backAt,
 	};
@@ -1151,7 +1341,7 @@ export const headMeshes = (
 			Math.hypot(points[i]!, points[i + 1]!, points[i + 2]!),
 		);
 	}
-	return { pic: F.pic, meshes, reach };
+	return { pic: F.pic, bump: F.bump, meshes, reach };
 };
 export const headDeep = (
 	L: HeadLayers,

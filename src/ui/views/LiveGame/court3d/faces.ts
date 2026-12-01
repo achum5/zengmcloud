@@ -1,4 +1,4 @@
-import { display, type FaceConfig } from "facesjs";
+import { display, svgs, type FaceConfig } from "facesjs";
 import { stubbleShave } from "../../../../common/stubbleShade.ts";
 import {
 	headField,
@@ -266,7 +266,110 @@ const NO_FEATURES = {
 	accessories: NONE,
 };
 const BANDS = new Set(["headband", "headband-high"]);
-const TILES = 6;
+const TILES = 7;
+
+// HOW HIS FACE IS DRAWN FOR HIS HEAD WITH DEPTH: not in lines. His nose
+// is left off (his head's own - see headGeo.ts noseAt), and the lines on
+// his face (under his eyes, by his mouth, across his brow: creases in his
+// head instead - see HeadLayers `lines`); the line round his ears, his
+// head and his brows goes; round his hair and beard it is all but gone;
+// his eyes and lips are drawn in their own colors, not black. (Each a
+// copy of faces.js's own drawing of it, under an id of its own - see
+// lookOf.)
+const LOOK = "~3d";
+const strokes = (s: string, times: number) =>
+	s.replace(
+		/stroke-width(:|=")([\d.]+)/g,
+		(_, by: string, v: string) => `stroke-width${by}${Number(v) * times}`,
+	);
+const paint = (s: string, how: "stroke" | "fill", from: string, to: string) =>
+	s.replace(
+		new RegExp(String.raw`${how}(:|=")#${from}\b`, "gi"),
+		`${how}$1${to}`,
+	);
+const WHITES = ["fff", "ffffff", "f5f3ee"];
+const unlined = (s: string) => `<g stroke-opacity="0">${s}</g>`;
+const LOOK_OF: Record<string, (s: string, id: string) => string> = {
+	ear: unlined,
+	head: unlined,
+	eyebrow: (s) => `<g stroke-opacity="0" fill-opacity=".85">${s}</g>`,
+	hair: (s) => `<g stroke-opacity=".3">${s}</g>`,
+	hairBg: (s) => `<g stroke-opacity=".3">${s}</g>`,
+	facialHair: (s) => `<g stroke-opacity=".25">${s}</g>`,
+	accessories: (s) => `<g stroke-opacity=".4">${s}</g>`,
+	// (The line round each eye a thin dark brown, the whites of them not
+	// paper white.)
+	eye: (s) => {
+		let t = strokes(paint(s, "stroke", "000", "#2a1a12"), 0.75);
+		for (const w of WHITES) {
+			t = paint(t, "fill", w, "#ebe3d8");
+		}
+		return paint(t, "fill", "000", "#1c120d");
+	},
+	// (His lips' line a soft dark red, his teeth not paper white, the
+	// inside of his mouth dark red, the shade of his lips more.)
+	mouth: (s) => {
+		let t = strokes(paint(s, "stroke", "000", "#5a2a24"), 0.6);
+		for (const w of WHITES) {
+			t = paint(t, "fill", w, "#e4dbce");
+		}
+		t = paint(t, "fill", "000", "#3b1713");
+		return `<g stroke-opacity=".8">${t.replaceAll("opacity:.05;", "opacity:.14;")}</g>`;
+	},
+	// (Blush as a flush of color, not hatched; freckles as spots.)
+	miscLine: (s, id) =>
+		id === "blush"
+			? s.replace(/<path[^>]*\/>/, "")
+			: id === "freckles2"
+				? (svgs.miscLine as Record<string, string>).freckles1!
+				: s,
+};
+// (Which of the lines on his face stay in his face's picture: the color of
+// it, not lines.)
+const MISC_KEPT = new Set(["blush", "freckles1", "freckles2"]);
+const lookId = (name: string, id: string) => {
+	const all = (svgs as unknown as Record<string, Record<string, string>>)[name];
+	const how = LOOK_OF[name];
+	const own = all?.[id];
+	if (!all || !how || own === undefined || own === "") {
+		return id;
+	}
+	all[id + LOOK] ??= how(own, id);
+	return id + LOOK;
+};
+const lookOf = (
+	face: FaceConfig,
+	base: Record<string, unknown>,
+	capOn: boolean,
+) => {
+	const o: Record<string, unknown> = {
+		...base,
+		nose: NONE,
+		eyeLine: NONE,
+		smileLine: NONE,
+	};
+	// (Under a cap, faces.js cuts his hair to fit by its id: his own.)
+	const capped = capOn && CAPS.has(face.accessories?.id);
+	for (const name of Object.keys(LOOK_OF)) {
+		const mine = base[name] as { id?: string } | undefined;
+		const id = mine?.id ?? (face as Record<string, any>)[name]?.id;
+		if (typeof id !== "string" || id === "none") {
+			continue;
+		}
+		if (name === "miscLine" && !MISC_KEPT.has(id)) {
+			o.miscLine = NONE;
+			continue;
+		}
+		if (
+			(name === "hair" && capped) ||
+			(name === "accessories" && !BANDS.has(id))
+		) {
+			continue;
+		}
+		o[name] = { ...mine, id: lookId(name, id) };
+	}
+	return o;
+};
 // (The six drawings of him, side by side in one: faces.js's own work, in
 // the page - a gap between frames each, see inTurn.)
 const layersSvg = async (
@@ -275,8 +378,17 @@ const layersSvg = async (
 	capOn: boolean,
 ) => {
 	const base = overridesOf(face, colors, capOn);
-	// (Only so much of him: his head, or one more thing of his and no head.)
-	const only = (keep?: "ear" | "hair" | "hairBg" | "accessories") => {
+	// (Only so much of him: his head, or some more things of his and no
+	// head.)
+	type Kept =
+		| "ear"
+		| "hair"
+		| "hairBg"
+		| "accessories"
+		| "eyeLine"
+		| "smileLine"
+		| "miscLine";
+	const only = (...asked: Kept[]) => {
 		const o: Record<string, unknown> = {
 			...base,
 			...NO_FEATURES,
@@ -284,22 +396,31 @@ const layersSvg = async (
 			hair: NONE,
 			hairBg: NONE,
 		};
-		if (keep) {
-			// (Nothing of it on him: nothing to draw.)
-			if ((face[keep]?.id ?? "none") === "none") {
+		if (asked.length > 0) {
+			const keep = asked.filter(
+				(k) =>
+					(face[k]?.id ?? "none") !== "none" &&
+					(k !== "miscLine" || !MISC_KEPT.has(face[k].id)),
+			);
+			// (Nothing of them on him: nothing to draw.)
+			if (keep.length === 0) {
 				return "";
 			}
-			if (keep in base) {
-				o[keep] = base[keep];
-			} else {
-				delete o[keep];
+			for (const k of keep) {
+				if (k in base) {
+					o[k] = base[k];
+				} else {
+					delete o[k];
+				}
 			}
 			o.head = { ...(base.head as object), id: "none" };
 		}
 		return inTurn(async () => faceSvg(face, o));
 	};
 	const head = await only();
-	let whole = await inTurn(async () => faceSvg(face, base));
+	let whole = await inTurn(async () =>
+		faceSvg(face, lookOf(face, base, capOn)),
+	);
 	const line = /<path[^>]*>/.exec(head)?.[0];
 	if (line) {
 		whole = whole.replace(
@@ -314,6 +435,7 @@ const layersSvg = async (
 		await only("hair"),
 		await only("hairBg"),
 		BANDS.has(face.accessories?.id) ? await only("accessories") : "",
+		await only("eyeLine", "smileLine", "miscLine"),
 	];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${DEEP.w * TILES}" height="${DEEP.h}" viewBox="0 0 ${DEEP.w * TILES} ${DEEP.h}">${tiles
 		.map((t, i) =>
@@ -333,11 +455,11 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 	ctx.drawImage(img, 0, 0, canvas.width, h);
 	const all = ctx.getImageData(0, 0, canvas.width, h).data;
 	const pic = new Uint8ClampedArray(w * h * 4);
-	const masks = [1, 2, 3, 4, 5].map(() => new Uint8Array(w * h));
+	const masks = [1, 2, 3, 4, 5, 6].map(() => new Uint8Array(w * h));
 	for (let y = 0; y < h; y++) {
 		const row = y * canvas.width * 4;
 		pic.set(all.subarray(row, row + w * 4), y * w * 4);
-		for (let k = 0; k < 5; k++) {
+		for (let k = 0; k < masks.length; k++) {
 			const m = masks[k]!;
 			const from = row + (k + 1) * w * 4 + 3;
 			for (let x = 0; x < w; x++) {
@@ -357,6 +479,7 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 		hair: masks[2]!,
 		hairBg: masks[3]!,
 		band: masks[4]!,
+		lines: masks[5]!,
 	};
 };
 const bytes = (hex: string | undefined, or: string) => {
@@ -367,36 +490,60 @@ const bytes = (hex: string | undefined, or: string) => {
 		number,
 	];
 };
-// HIS NOSE AS DRAWN, for his head with depth (see headGeo.ts HeadNose):
-// each of faces.js's noses as wide and as tall as it is drawn at its own
-// size (faces.js units, its outline's line apart), drawn about the middle
-// of it at (200, 370), so much bigger or smaller as his face has it.
-const NOSE_DRAWN: Record<string, readonly [number, number]> = {
-	nose1: [60, 12],
-	nose2: [45, 65],
-	nose3: [50, 20],
-	nose4: [20, 50],
-	nose5: [70, 25],
-	nose6: [61, 75],
-	nose7: [40, 45],
-	nose8: [29, 33],
-	nose9: [28, 43],
-	nose10: [31, 10],
-	nose11: [55, 30],
-	nose12: [63, 95],
-	nose13: [62, 65],
-	nose14: [23, 15],
+// HIS NOSE, for his head with depth (see headGeo.ts HeadNose): each of
+// faces.js's noses as wide and as tall as it is drawn at its own size
+// (faces.js units, its outline's line apart - a nose drawn from the side
+// as wide as an average one), drawn about the middle of it at (200, 370),
+// so much bigger or smaller as his face has it; and the shape of it as
+// drawn - how far out it stands, how round its tip, how flared its wings,
+// how wide its bridge, a hump down it, its tip turned up.
+type NoseShape = readonly [
+	w: number,
+	h: number,
+	out: number,
+	tip: number,
+	flare: number,
+	bridge: number,
+	hump: number,
+	up: number,
+];
+const SIDE_WIDE = 44;
+const NOSES: Record<string, NoseShape> = {
+	honker: [32, 55, 1.3, 13, 0.8, 9, 0.15, 0],
+	nose1: [60, 12, 0.8, 10, 1.3, 7, 0, 0.1],
+	nose2: [SIDE_WIDE, 65, 1.15, 9, 0.9, 7, 0, 0.05],
+	nose3: [50, 20, 1, 7, 0.8, 7, 0.1, -0.1],
+	nose4: [SIDE_WIDE, 50, 1.1, 6, 0.7, 6, 0.2, -0.15],
+	nose5: [70, 25, 0.85, 10, 1.45, 8, 0, 0.1],
+	nose6: [61, 75, 1.15, 12, 1.2, 11, 0.05, 0],
+	nose7: [40, 45, 1, 9, 1, 7, 0, 0],
+	nose8: [29, 33, 0.85, 9, 0.9, 6, 0, 0.1],
+	nose9: [SIDE_WIDE, 43, 1.05, 7, 0.8, 6, 0.25, -0.1],
+	nose10: [31, 10, 0.7, 8, 0.8, 6, 0, 0.35],
+	nose11: [55, 30, 0.95, 11, 1.2, 8, 0, 0],
+	nose12: [63, 95, 1.25, 13, 1.25, 9, 0.1, 0],
+	nose13: [SIDE_WIDE, 65, 1.2, 11, 1, 8, 0.45, 0],
+	nose14: [23, 15, 0.65, 7, 0.7, 6, 0, 0.3],
+	pinocchio: [SIDE_WIDE, 38, 1.6, 6, 0.6, 5, 0, 0.2],
+	small: [48, 19, 0.7, 8, 0.9, 6, 0, 0.25],
 };
 export const noseOf = (face: FaceConfig): HeadNose | undefined => {
-	const drawn = NOSE_DRAWN[face.nose?.id ?? ""];
+	const shape = NOSES[face.nose?.id ?? ""];
 	const size = face.nose?.size;
-	if (!drawn || typeof size !== "number") {
+	if (!shape || typeof size !== "number") {
 		return undefined;
 	}
+	const [w, h, out, tip, flare, bridge, hump, up] = shape;
 	return {
-		foot: 370 + (drawn[1] * size) / 2,
-		wide: drawn[0] * size,
+		foot: 370 + (h * size) / 2,
+		wide: w * size,
 		big: profileOf(face).nose ?? 1,
+		out,
+		tip,
+		flare,
+		bridge,
+		hump,
+		up,
 	};
 };
 
