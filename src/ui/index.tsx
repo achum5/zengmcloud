@@ -28,6 +28,7 @@ import { safeLocalStorage } from "./util/safeLocalStorage.ts";
 import { showNotification } from "./util/showNotification.ts";
 import { toWorker } from "./util/toWorker.ts";
 import { trackVercelPageview } from "./util/vercelAnalytics.ts";
+import { watchForStaleChunks } from "./util/staleChunk.ts";
 import { installTranslationResilience } from "translation-resilience";
 
 // Browser translation (like Google Translate) modifies the DOM in ways that crash React or prevent text from updating, so this repairs the DOM when that happens. Breadcrumbs make it clear in Bugsnag when an error happened on a translated page. Only log each message once, since some can happen many times and would push other breadcrumbs out.
@@ -251,6 +252,8 @@ const setupRoutes = async () => {
 		return api[name](...params);
 	});
 	handleVersion();
+	// (A part of an older version gone since this page opened.)
+	watchForStaleChunks();
 	await setupEnv();
 	render();
 	await setupRoutes();

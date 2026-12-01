@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 883,
+		date: "2026-12-01",
+		text: "A game you already have open no longer breaks when an update comes out. The parts that load later, like 3D games and previews, stay available from the version you opened for half a day, and if one is still missing the page reloads itself into the new version.",
+	},
+	{
 		n: 882,
 		date: "2026-12-01",
 		text: "3D games: the bench now reacts to the moment. Early on a basket gets next to nothing, a three gets a few claps or three fingers held up, and a dunk on somebody, a run or the lead taken late brings men up out of their chairs; in a close finish they are on their feet for everything, and in a blowout the starters go wild for the deep bench. They argue fouls called on them, point at a charge drawn, signal the other team's travels, swat away a block, and men just out of the game take a drink from a squeeze bottle and towel off, both in their team's colors.",
