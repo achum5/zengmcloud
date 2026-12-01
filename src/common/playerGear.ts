@@ -24,6 +24,16 @@ export const GEAR_ROLES = [
 export type GearRole = (typeof GEAR_ROLES)[number];
 export type GearColor = GearRole | `#${string}`;
 
+// How far down tights come: to his ankle, the middle of his calf, just
+// under his knee - or compression shorts, a little of them showing under his
+// shorts. (Not said: to his ankle.)
+export const TIGHTS_LENGTHS = ["full", "three", "knee", "shorts"] as const;
+export type TightsLength = (typeof TIGHTS_LENGTHS)[number];
+// How wide a wristband is: thin, a terrycloth one (not said), or long up his
+// forearm.
+export const WRIST_WIDTHS = ["thin", "wide", "long"] as const;
+export type WristWidth = (typeof WRIST_WIDTHS)[number];
+
 // Which arm or leg: right, left, both.
 export type GearSide = "R" | "L" | "RL";
 export const GEAR_SIDES: readonly GearSide[] = ["R", "L", "RL"];
@@ -36,8 +46,14 @@ export type PlayerGear = {
 		length: "full" | "forearm";
 		color?: GearColor;
 	} | null;
-	wrist?: { arms: GearSide; color?: GearColor } | null;
-	tights?: { legs: GearSide; color?: GearColor } | null;
+	// (Its width: see WRIST_WIDTHS.)
+	wrist?: { arms: GearSide; color?: GearColor; width?: WristWidth } | null;
+	// (How far down: see TIGHTS_LENGTHS.)
+	tights?: {
+		legs: GearSide;
+		color?: GearColor;
+		length?: TightsLength;
+	} | null;
 	knee?: { legs: GearSide; color?: GearColor } | null;
 	sock?: GearColor;
 	// How high his socks come (see SOCK_HEIGHTS), and stripes round their
@@ -183,6 +199,12 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 			const color = pieceColor(v.color);
 			if (arms && color !== undefined) {
 				out[key] = { arms, ...(color ? { color } : {}) };
+				if (
+					key === "wrist" &&
+					(WRIST_WIDTHS as readonly unknown[]).includes(v.width)
+				) {
+					out.wrist!.width = v.width as WristWidth;
+				}
 			}
 		}
 	}
@@ -233,6 +255,12 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 			const color = pieceColor(v.color);
 			if (legs && color !== undefined) {
 				out[key] = { legs, ...(color ? { color } : {}) };
+				if (
+					key === "tights" &&
+					(TIGHTS_LENGTHS as readonly unknown[]).includes(v.length)
+				) {
+					out.tights!.length = v.length as TightsLength;
+				}
 			}
 		}
 	}

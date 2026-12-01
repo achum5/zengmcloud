@@ -4,6 +4,8 @@ import {
 	type GearShoe,
 	type PlayerGear,
 	type TeamGear,
+	type TightsLength,
+	type WristWidth,
 } from "../../../../common/playerGear.ts";
 import { parseUniform } from "../../../../common/uniform.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -84,8 +86,8 @@ export type Kit = {
 // shoes and socks.
 export type Gear = {
 	sleeve?: { arms: "R" | "L" | "RL"; color: string; elbow: boolean };
-	tights?: { legs: "R" | "L" | "RL"; color: string };
-	wrist?: { arms: "R" | "L" | "RL"; color: string };
+	tights?: { legs: "R" | "L" | "RL"; color: string; length?: TightsLength };
+	wrist?: { arms: "R" | "L" | "RL"; color: string; width?: WristWidth };
 	knee?: { legs: "R" | "L" | "RL"; color: string };
 	shoe: string;
 	sole: string;
@@ -2204,12 +2206,20 @@ const pickedGear = (
 	if (picks.wrist === null) {
 		delete gear.wrist;
 	} else if (picks.wrist) {
-		gear.wrist = { arms: picks.wrist.arms, color: hex(picks.wrist.color) };
+		gear.wrist = {
+			arms: picks.wrist.arms,
+			color: hex(picks.wrist.color),
+			...(picks.wrist.width ? { width: picks.wrist.width } : {}),
+		};
 	}
 	if (picks.tights === null) {
 		delete gear.tights;
 	} else if (picks.tights) {
-		gear.tights = { legs: picks.tights.legs, color: hex(picks.tights.color) };
+		gear.tights = {
+			legs: picks.tights.legs,
+			color: hex(picks.tights.color),
+			...(picks.tights.length ? { length: picks.tights.length } : {}),
+		};
 	}
 	if (picks.knee === null) {
 		delete gear.knee;

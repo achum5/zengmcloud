@@ -22,6 +22,10 @@ import {
 	type PlayerState,
 } from "./evaluate.ts";
 import { CAMERA_BODY, CAMERA_LENS, type Look } from "./figure.ts";
+import type {
+	TightsLength,
+	WristWidth,
+} from "../../../../common/playerGear.ts";
 import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { SHOE_TOP, shoeArtAt, type ShoeArt } from "./shoeArt.ts";
@@ -762,6 +766,8 @@ export type Cut = {
 	sockUp: number;
 	// How far up it a brace on his ankle comes (see BRACE_TOP).
 	braceUp: number;
+	// How far down his thigh compression shorts come (see SHORTS_BELOW).
+	shortsUnder: number;
 	sole: number;
 	// How high a sneaker comes up his ankle (the mesh's: see meshBody.ts).
 	shoeTop: number;
@@ -2586,6 +2592,7 @@ export const build = (
 		trim: Math.max(H * 0.0085, 1.2 / kMid),
 		sockUp: sockUpOf(look.gear?.sockTop ?? SOCK_TOP.crew, body),
 		braceUp: sockUpOf(BRACE_TOP, body),
+		shortsUnder: MESH_UNDER_HEM + hemOf(look) - HEM_TODAY + SHORTS_BELOW,
 		sole: body.ankleR * 0.6,
 		shoeTop: body.ankleH + body.ankleR * 1.4,
 		hipStripe: body.hipW + body.thighR * 0.8,
@@ -2700,6 +2707,25 @@ export const sockStripeAt = (down: number, shin: number, n: number): number => {
 // 1 to little finger 8): its two bones nearest the knuckle, all but their
 // ends, white.
 export const CALF_TOP = 0.86;
+// How far down his tights come: up his shin from his ankle to where they
+// stop (of its length; 0 to his ankle) - or, compression shorts (more than
+// 1), none of his shin and only so far down his thigh past his shorts' hem
+// (of his thigh, hip to knee).
+export const TIGHTS_STOP: Record<TightsLength, number> = {
+	full: 0,
+	three: 0.58,
+	knee: 0.8,
+	shorts: 2,
+};
+export const SHORTS_BELOW = 0.17;
+// A wristband from so far down his forearm (of it, elbow to wrist) to just
+// short of his wrist.
+export const WRIST_FROM: Record<WristWidth, number> = {
+	thin: 0.87,
+	wide: 0.76,
+	long: 0.5,
+};
+export const WRIST_TO = 0.97;
 export const CALF_HEM = 0.035;
 export const BRACE_TOP = 0.1;
 export const BRACE_EDGE = 0.035;
@@ -2756,6 +2782,10 @@ export type Palette = {
 	elbow: [RGB | undefined, RGB | undefined];
 	ankle: [RGB | undefined, RGB | undefined];
 	tape: [number, number];
+	// Where his tights stop (see TIGHTS_STOP), where his wristband starts (see
+	// WRIST_FROM).
+	tightsStop: [number, number];
+	wristFrom: [number, number];
 	shirt?: RGB;
 	tie?: RGB;
 	stripes?: RGB;
@@ -2850,6 +2880,12 @@ export const paletteOf = (look: Look): Palette => {
 				? rgb(gear.ankle.color)
 				: undefined,
 		),
+		tightsStop: both((w) =>
+			gear?.tights?.legs.includes(w) && gear.tights.length
+				? TIGHTS_STOP[gear.tights.length]
+				: 0,
+		),
+		wristFrom: both(() => WRIST_FROM[gear?.wrist?.width ?? "wide"]),
 		tape: both((w) =>
 			gear?.tape?.hands.includes(w) && !outfit && !look.street
 				? gear.tape.fingers
@@ -4012,7 +4048,13 @@ export const sculpt = (
 			case FORE: {
 				let c = fc.kind === UPPER ? pal.upper[side]! : pal.fore[side]!;
 				const band = pal.wrist[side];
-				if (fc.kind === FORE && band && t > 0.76 && t < 0.97 && fc.len > 0) {
+				if (
+					fc.kind === FORE &&
+					band &&
+					t > pal.wristFrom[side]! &&
+					t < WRIST_TO &&
+					fc.len > 0
+				) {
 					c = band;
 				}
 				// A pad round his elbow.
@@ -4042,9 +4084,17 @@ export const sculpt = (
 			case THIGH:
 			case SHIN: {
 				let c = pal.legs[side]!;
+				// Tights only so far down.
+				const stop = pal.tightsStop[side]!;
+				if (fc.kind === THIGH && stop > 1 && t > cut.shortsUnder) {
+					c = pal.skin;
+				}
 				if (fc.kind === SHIN) {
 					const l = shins[side]!;
 					const up = Pf * l[0] + Ps * l[1] + Pu * l[2] - l[3];
+					if (stop > 1 || up < body.shin * stop) {
+						c = pal.skin;
+					}
 					const calf = pal.calf[side];
 					if (up < cut.sockUp) {
 						c = pal.sock;

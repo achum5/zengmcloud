@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 848,
+		date: "2026-12-01",
+		text: "Customize Player: tights can now be full length, three-quarter, to the knee, or compression shorts showing a little under the shorts, and wristbands can be thin, wide or long up the forearm.",
+	},
+	{
 		n: 847,
 		date: "2026-12-01",
 		text: "3D game: wristbands show on players again. Players coming back from an injury can now wear a calf sleeve, a pad on the elbow, white tape round a finger or two, or a brace on the ankle over the sock, and Customize Player has a row for each so you can put them on anyone, on either side, in any color.",
