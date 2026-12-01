@@ -442,8 +442,12 @@ const LOCS = ["aPos", "aMa", "aNor", "iAt", "iO", "iX", "iZ"];
 export type GearGl = {
 	prog: Prog;
 	gear: Gear;
-	vao: WebGLVertexArrayObject;
+	pts: WebGLBuffer;
+	idx: WebGLBuffer;
 	inst: WebGLBuffer;
+	// A vertex array for each place in `inst` a run of one piece begins at
+	// (see vaoAt).
+	at: Map<number, WebGLVertexArrayObject>;
 	// Room for so many on the card at once; where they are put together
 	// for it each frame.
 	room: number;
@@ -454,19 +458,52 @@ export type GearGl = {
 	lost: boolean;
 };
 
-const start = (gl: WebGL2RenderingContext, gear: Gear, prog: Prog): GearGl => {
-	const vao = gl.createVertexArray();
+// (Each the first time: a run of them drawn from its own place by binding
+// its array - not each of the four columns pointed there again, as on a
+// phone's card each costs more than the faces it draws.)
+const vaoAt = (
+	gl: WebGL2RenderingContext,
+	g: Pick<GearGl, "pts" | "idx" | "inst" | "at">,
+	first: number,
+): WebGLVertexArrayObject => {
+	let vao = g.at.get(first);
+	if (vao) {
+		return vao;
+	}
+	vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
-	const pts = gl.createBuffer();
-	gl.bindBuffer(gl.ARRAY_BUFFER, pts);
-	gl.bufferData(gl.ARRAY_BUFFER, gear.points, gl.STATIC_DRAW);
+	gl.bindBuffer(gl.ARRAY_BUFFER, g.pts);
 	gl.enableVertexAttribArray(0);
 	gl.vertexAttribPointer(0, 3, gl.SHORT, false, 12, 0);
 	gl.enableVertexAttribArray(1);
 	gl.vertexAttribPointer(1, 2, gl.UNSIGNED_BYTE, false, 12, 6);
 	gl.enableVertexAttribArray(2);
 	gl.vertexAttribPointer(2, 3, gl.BYTE, true, 12, 8);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idx);
+	gl.bindBuffer(gl.ARRAY_BUFFER, g.inst);
+	for (let k = 0; k < 4; k++) {
+		gl.enableVertexAttribArray(3 + k);
+		gl.vertexAttribPointer(
+			3 + k,
+			4,
+			gl.FLOAT,
+			false,
+			PER_ONE * 4,
+			first * PER_ONE * 4 + k * 16,
+		);
+		gl.vertexAttribDivisor(3 + k, 1);
+	}
+	g.at.set(first, vao);
+	return vao;
+};
+
+const start = (gl: WebGL2RenderingContext, gear: Gear, prog: Prog): GearGl => {
+	const pts = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, pts);
+	gl.bufferData(gl.ARRAY_BUFFER, gear.points, gl.STATIC_DRAW);
 	const idx = gl.createBuffer();
+	// (Bound to the card's elements only in a vertex array: see vaoAt.)
+	gl.bindVertexArray(null);
 	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
 	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, gear.index, gl.STATIC_DRAW);
 	const inst = gl.createBuffer();
@@ -476,12 +513,6 @@ const start = (gl: WebGL2RenderingContext, gear: Gear, prog: Prog): GearGl => {
 	const room = 112;
 	gl.bindBuffer(gl.ARRAY_BUFFER, inst);
 	gl.bufferData(gl.ARRAY_BUFFER, room * PER_ONE * 4, gl.DYNAMIC_DRAW);
-	for (let k = 0; k < 4; k++) {
-		gl.enableVertexAttribArray(3 + k);
-		gl.vertexAttribPointer(3 + k, 4, gl.FLOAT, false, PER_ONE * 4, k * 16);
-		gl.vertexAttribDivisor(3 + k, 1);
-	}
-	gl.bindVertexArray(null);
 	const alb = new Float32Array(N * 3);
 	const kind = new Int32Array(N);
 	GEAR_MATERIALS.forEach((m, i) => {
@@ -495,8 +526,10 @@ const start = (gl: WebGL2RenderingContext, gear: Gear, prog: Prog): GearGl => {
 	const g: GearGl = {
 		prog,
 		gear,
-		vao,
+		pts,
+		idx,
 		inst,
+		at: new Map(),
 		room,
 		data: new Float32Array(room * PER_ONE),
 		byName: new Map(gear.pieces.map((p) => [p.name, p])),
@@ -593,7 +626,6 @@ export const gearDraw = (
 	const { prog } = g;
 	const u = prog.u;
 	gl.useProgram(prog.p);
-	gl.bindVertexArray(g.vao);
 	gl.bindBuffer(gl.ARRAY_BUFFER, g.inst);
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, at * PER_ONE);
 	gl.uniformMatrix4fv(u("uM"), false, m);
@@ -606,16 +638,12 @@ export const gearDraw = (
 	gl.enable(gl.DEPTH_TEST);
 	gl.depthFunc(gl.LEQUAL);
 	gl.disable(gl.CULL_FACE);
+	let bound: WebGLVertexArrayObject | undefined;
 	const point = (first: number) => {
-		for (let k = 0; k < 4; k++) {
-			gl.vertexAttribPointer(
-				3 + k,
-				4,
-				gl.FLOAT,
-				false,
-				PER_ONE * 4,
-				first * PER_ONE * 4 + k * 16,
-			);
+		const vao = vaoAt(gl, g, first);
+		if (vao !== bound) {
+			gl.bindVertexArray(vao);
+			bound = vao;
 		}
 	};
 	// The floor round each: its shade, laid on the floor (lifted a hair off
@@ -641,7 +669,9 @@ export const gearDraw = (
 	gl.depthMask(true);
 	gl.uniform1i(u("uFloor"), 0);
 	gl.uniform1f(u("uLift"), 0);
-	for (const s of spans) {
+	// (The other way round: the last one's array still bound.)
+	for (let i = spans.length - 1; i >= 0; i--) {
+		const s = spans[i]!;
 		point(s.first);
 		gl.drawElementsInstanced(
 			gl.TRIANGLES,
@@ -651,7 +681,6 @@ export const gearDraw = (
 			s.n,
 		);
 	}
-	point(0);
 	gl.bindVertexArray(null);
 };
 
