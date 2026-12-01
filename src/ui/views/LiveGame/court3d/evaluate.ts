@@ -5743,7 +5743,17 @@ type Swung = { x: number; y: number; w: number; t: number; drop?: number };
 // of it onto his steps; or in a move of their own on the floor (sat down,
 // knocked over), so they ease over to it and back on the floor.)
 type FootEdge = "air" | "act";
-type FootSpan = { t0: number; t1: number; into?: FootEdge; out?: FootEdge };
+type FootSpan = {
+	t0: number;
+	t1: number;
+	into?: FootEdge;
+	out?: FootEdge;
+	// (Up off both feet as it ends - a jump shot - not off one.)
+	upBoth?: boolean;
+};
+// (Jumps he goes up off both feet for: set on them first.)
+const UP_BOTH = (anim: AnimName): boolean =>
+	(anim.startsWith("shoot") && anim !== "shootStand") || anim === "fade";
 type FootPlan = {
 	spans: FootSpan[];
 	plans: (FootPlanner | undefined)[];
@@ -6125,7 +6135,12 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 		}
 	});
 	// (His legs not his steps': up in a jump, or in a move of their own.)
-	const busy: { t0: number; t1: number; edge: FootEdge }[] = [];
+	const busy: {
+		t0: number;
+		t1: number;
+		edge: FootEdge;
+		anim?: AnimName;
+	}[] = [];
 	for (const a of tr.acts) {
 		if (a.flash || a.quiet) {
 			continue;
@@ -6136,7 +6151,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 		}
 		const up = airOf(a);
 		if (up) {
-			busy.push({ t0: up[0], t1: up[1], edge: "air" });
+			busy.push({ t0: up[0], t1: up[1], edge: "air", anim: a.anim });
 		}
 	}
 	busy.sort((a, b) => a.t0 - b.t0);
@@ -6149,7 +6164,13 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 				continue;
 			}
 			if (x.t0 - from >= FOOT_SPAN_LEAST) {
-				spans.push({ t0: from, t1: x.t0, into, out: x.edge });
+				spans.push({
+					t0: from,
+					t1: x.t0,
+					into,
+					out: x.edge,
+					...(x.anim && UP_BOTH(x.anim) ? { upBoth: true } : {}),
+				});
 			}
 			if (x.t1 > from) {
 				from = x.t1;
@@ -6180,7 +6201,7 @@ const stepsIn = (
 	}
 	if (!planner) {
 		const own = tl.gaits!.get(tr.pid)!;
-		const { t0, t1: to, into } = plan.spans[k]!;
+		const { t0, t1: to, into, upBoth } = plan.spans[k]!;
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => tr.moves[Math.max(0, lastT0(tr.moves, at))];
 		const legs = stepInchesOf(own.inches);
@@ -6189,6 +6210,7 @@ const stepsIn = (
 			to,
 			// (Down out of a jump, on both feet - where it has them.)
 			set: from === t0 && into === "air",
+			...(upBoth ? { up: true } : {}),
 			own: (at) => ownFeetAt(tl, tr, own.inches, at),
 			at: (at) => {
 				const p = spotAt(tr, at, false);

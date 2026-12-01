@@ -59,6 +59,8 @@ export type StepIn = {
 	// back, a jab step out at his man and back. Stood, he steps to them - up
 	// as it takes a foot, down where it sets it.
 	own?: (t: number) => [Pt, Pt] | undefined;
+	// Up off both feet as it ends (a jump shot): set on them for it.
+	up?: boolean;
 };
 
 const G = 32.17;
@@ -112,6 +114,8 @@ const SWING_LEAST_RUN = 230;
 // for a moment, not for none (its heel flat as it lands and up on its toes
 // the frame after).
 const DOWN_LEAST = 110;
+// (Set on both feet at least this long before he goes up off them, ms.)
+const UP_SET = 90;
 // Stood: his weight further than this (feet) off the middle of his feet, or
 // turned more than this from the way they point, and he steps (a step this
 // long, ms) - the foot whose place under him is the further off.
@@ -886,23 +890,54 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				);
 			}
 			const prev = steps[last[foot]]!;
-			if (setOff || prev.t1 === Infinity) {
-				prev.t1 = Math.max(
-					prev.t0 + DOWN_LEAST,
-					Math.min(t, land - swingLeast),
-				);
-			} else {
-				// (Up a swing's worth before it comes down again.)
-				prev.t1 = Math.max(
-					prev.t0 + DOWN_LEAST,
-					Math.min(prev.t1, land - swingLeast),
-				);
-			}
-			land = Math.max(land, prev.t1 + swingLeast);
+			// (Up a swing's worth before it comes down again.)
+			const lift = Math.max(
+				prev.t0 + DOWN_LEAST,
+				Math.min(
+					setOff || prev.t1 === Infinity ? t : prev.t1,
+					land - swingLeast,
+				),
+			);
+			land = Math.max(land, lift + swingLeast);
 			if (land >= to) {
+				// Going up off both feet before it would come down (a jump shot
+				// off a walk): down set beside the other first, a quicker step,
+				// if there is a step's time - not left out behind him to jump
+				// off, wide, that leg straight through his dip. (Otherwise left
+				// down as it was - not up off the floor for no step.)
+				const set = to - UP_SET;
+				const quick = Math.max(
+					prev.t0 + DOWN_LEAST,
+					Math.min(lift, set - swingLeast),
+				);
+				if (x.up && quick + swingLeast <= set) {
+					const o = steps[last[foot === 0 ? 1 : 0]]!;
+					const spot = keepSide(
+						foot,
+						within(
+							ownAt(set)?.[foot] ?? spotFor(foot, set, set + 400, "stand"),
+							set,
+						),
+						o,
+						rightAt(set, "stand"),
+						SIDE_LEAST * 2 * scale,
+					);
+					prev.t1 = quick;
+					o.t1 = Infinity;
+					put({
+						foot,
+						t0: set,
+						t1: Infinity,
+						x: spot.x,
+						y: spot.y,
+						yaw: toeAt(set, "stand", foot),
+					});
+					landed = set;
+				}
 				t = to;
 				break;
 			}
+			prev.t1 = lift;
 			put({
 				foot,
 				t0: land,
