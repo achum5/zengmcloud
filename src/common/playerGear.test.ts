@@ -72,6 +72,7 @@ describe("cleanPlayerGear", () => {
 	test("the rest of what he can wear", () => {
 		const gear = {
 			sockTop: "high",
+			sockStripes: { n: 3, color: "team1", middle: "white" },
 			calf: { legs: "L", color: "black" },
 			tee: "white",
 			cut: "low",
@@ -86,6 +87,7 @@ describe("cleanPlayerGear", () => {
 		assert.isUndefined(
 			cleanPlayerGear({
 				sockTop: "knee",
+				sockStripes: { n: 4 },
 				calf: { legs: "LR" },
 				tee: "see-through",
 				cut: "boot",
@@ -93,6 +95,23 @@ describe("cleanPlayerGear", () => {
 				mask: "clear",
 				shorts: "below",
 			}),
+		);
+	});
+
+	test("sock stripes: none, or two or three", () => {
+		assert.deepEqual(cleanPlayerGear({ sockStripes: null }), {
+			sockStripes: null,
+		});
+		assert.deepEqual(cleanPlayerGear({ sockStripes: { n: 2 } }), {
+			sockStripes: { n: 2 },
+		});
+		// (Two stripes have no middle one.)
+		assert.deepEqual(
+			cleanPlayerGear({ sockStripes: { n: 2, middle: "black" } }),
+			{ sockStripes: { n: 2 } },
+		);
+		assert.isUndefined(
+			cleanPlayerGear({ sockStripes: { n: 3, color: "plaid" } }),
 		);
 	});
 
@@ -125,6 +144,16 @@ describe("cleanTeamGear", () => {
 			{
 				home: { gear: "white", sock: "white", shoe },
 				road: { gear: "#101010" },
+			},
+		);
+		assert.deepEqual(
+			cleanTeamGear({
+				home: { sockStripes: null },
+				road: { sockStripes: { n: 3, middle: "black" } },
+			}),
+			{
+				home: { sockStripes: null },
+				road: { sockStripes: { n: 3, middle: "black" } },
 			},
 		);
 		assert.isUndefined(cleanTeamGear({ home: {}, road: { sock: 3 } }));

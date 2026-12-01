@@ -19,6 +19,7 @@ import {
 	GEAR_POSES,
 	GEAR_VIEWS,
 	Row,
+	SockStripesPick,
 	Toggle,
 } from "./CustomizePlayer/GearForm.tsx";
 import type { GearPose, GearView } from "./LiveGame/court3d/GearPreview.tsx";
@@ -83,6 +84,16 @@ const SetForm = ({
 					label={`${title} socks`}
 					onChange={(c) => {
 						put("sock", c);
+					}}
+				/>
+			</Row>
+			<Row id={`${id}-sock-stripes`} label="Sock stripes">
+				<SockStripesPick
+					id={`${id}-sock-stripes`}
+					value={set.sockStripes}
+					colors={colors}
+					onChange={(v) => {
+						put("sockStripes", v);
 					}}
 				/>
 			</Row>
