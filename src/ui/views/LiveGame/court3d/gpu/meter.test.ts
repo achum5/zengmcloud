@@ -63,3 +63,41 @@ describe("the frame rate meter", () => {
 		expect(lines.filter((l) => l.includes("fps"))).toHaveLength(1);
 	});
 });
+
+describe("late frames", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	// Frames 1/60 s apart for 9.5 s, one of them `slow` ms after the one before
+	// (with `parts` on it), under a second before the log's first line.
+	const withLate = (slow: number, parts: Record<string, number>) => {
+		const m = makeMeter();
+		const gap = 1000 / 60;
+		let t = 1000;
+		for (let i = 0; t < 10_500; i++) {
+			const late = i === 500;
+			t += late ? slow - gap : 0;
+			meterTick(m, null, t, 1, late ? parts : { eval: 1 }, {
+				gpu: true,
+				fps: 60,
+				w: 100,
+				h: 100,
+			});
+			t += gap;
+		}
+		return lines.filter((l) => l.includes("fps")).at(-1)!;
+	};
+
+	test("one the page kept is told by what kept it", () => {
+		expect(withLate(60, { held: 40, ahead: 2, other: 0 })).toMatch(
+			/% late \(held 1\) ·/,
+		);
+	});
+
+	test("one the page didn't keep is told as not the page", () => {
+		expect(withLate(40, { held: 1, ahead: 1, other: 0 })).toMatch(
+			/% late \(not the page 1\) ·/,
+		);
+	});
+});
