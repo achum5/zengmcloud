@@ -64,6 +64,8 @@ import {
 	type HeadDrawn,
 	type HeadsGl,
 } from "./heads3d.ts";
+import { HAIR3D } from "../hair3d.ts";
+import { hairDraw, type HairGl, hairOnto } from "./hair3d.ts";
 import {
 	drawAllHands,
 	drawCast,
@@ -278,6 +280,8 @@ type Scene = {
 	// The heads with depth (see heads3d.ts) - undefined until wanted, null
 	// if the card can't.
 	deep?: HeadsGl | null;
+	// Their hair over them (see hair3d.ts), once wanted.
+	hair?: HairGl;
 	// What the page draws for the picture each frame (see floor.ts
 	// PageSheet), and each man's head on the card (see headsPut), by pid.
 	sheet: PageSheet;
@@ -1226,6 +1230,19 @@ export const prepGpu = (
 							f.venue?.tint ?? WHITE,
 							LOOK.light,
 						);
+						// Their hair, for those whose heads were built bald for
+						// it (see hair3d.ts).
+						if (HAIR3D.on) {
+							sc.hair ??= hairOnto(gl);
+							hairDraw(
+								gl,
+								sc.hair,
+								heads,
+								m,
+								f.venue?.tint ?? WHITE,
+								LOOK.light,
+							);
+						}
 						menUnknown(g, true);
 						lap("bodies", "heads");
 					}
