@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 876,
+		date: "2026-12-01",
+		text: "3D games: a player turning to slide sideways, or coming out of a slide, now takes that first step the way he is going by the time his foot lands, so his feet cross under him less often and his knees stay over his toes.",
+	},
+	{
 		n: 875,
 		date: "2026-12-01",
 		text: "3D games: players whose gear has a T-shirt under the jersey now wear one, made as real cloth in Blender, with its round collar showing in the jersey's neck and its short sleeves over the shoulders. It shows in the Customize Player preview too.",
