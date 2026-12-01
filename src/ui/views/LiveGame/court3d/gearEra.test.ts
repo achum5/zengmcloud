@@ -397,6 +397,14 @@ describe("gear by season", () => {
 				f,
 			);
 		}
+		// Picked: those, in that.
+		assert.deepEqual(
+			gearFor(4, home, {
+				colors,
+				picks: { tape: { hands: "L", fingers: 16, color: "black" } },
+			}).tape,
+			{ hands: "L", fingers: 16, color: "#1b1b20" },
+		);
 		assert.isAbove(ring, 0.3);
 		assert.isBelow(ring, 0.5);
 		// A sleeve on a calf only since there were any.

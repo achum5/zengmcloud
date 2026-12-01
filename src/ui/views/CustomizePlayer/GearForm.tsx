@@ -7,6 +7,8 @@ import {
 	type GearColor,
 	type GearRole,
 	type GearSide,
+	KNEE_STYLES,
+	type KneeStyle,
 	type PlayerGear,
 	type ShoeCutPick,
 	type ShortsLength,
@@ -182,6 +184,25 @@ const TIGHTS_NAMES: Record<TightsLength, string> = {
 	knee: "To the knee",
 	shorts: "Compression shorts",
 };
+
+const KNEE_NAMES: Record<KneeStyle, string> = {
+	sleeve: "Sleeve",
+	padded: "Padded",
+	brace: "Hinged brace",
+	pad: "Old knee pad",
+};
+
+// Which fingers are taped (bits: see common/playerGear.ts).
+const TAPED_NAMES = [
+	[12, "Ring and little"],
+	[6, "Middle and ring"],
+	[3, "First and middle"],
+	[8, "Little"],
+	[4, "Ring"],
+	[2, "Middle"],
+	[1, "First"],
+	[16, "Thumb"],
+] as const;
 
 const WRIST_NAMES: Record<WristWidth, string> = {
 	thin: "Thin",
@@ -430,7 +451,7 @@ export const GearForm = ({
 		worn = true,
 	) => {
 		const v = picks[key];
-		const color = v && "color" in v ? v.color : undefined;
+		const color = v?.color;
 		const at: GearSide | "auto" | "none" =
 			v === null
 				? "none"
@@ -502,7 +523,52 @@ export const GearForm = ({
 						))}
 					</select>
 				) : null}
-				{v && key !== "tape" ? (
+				{v && key === "knee" && "legs" in v ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Knee style"
+						style={{ width: "auto" }}
+						value={(v as { style?: KneeStyle }).style ?? "sleeve"}
+						onChange={(event) => {
+							const to = event.target.value as KneeStyle;
+							const { style: _, ...rest } = v as { style?: KneeStyle };
+							set("knee", {
+								...rest,
+								...(to === "sleeve" ? {} : { style: to }),
+							} as PlayerGear["knee"]);
+						}}
+					>
+						{KNEE_STYLES.map((style) => (
+							<option key={style} value={style}>
+								{KNEE_NAMES[style]}
+							</option>
+						))}
+					</select>
+				) : null}
+				{v && key === "tape" && "hands" in v ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Fingers taped"
+						style={{ width: "auto" }}
+						value={String(v.fingers ?? "auto")}
+						onChange={(event) => {
+							const to = event.target.value;
+							const { fingers: _, ...rest } = v;
+							set("tape", {
+								...rest,
+								...(to === "auto" ? {} : { fingers: Number(to) }),
+							});
+						}}
+					>
+						<option value="auto">Auto</option>
+						{TAPED_NAMES.map(([fingers, text]) => (
+							<option key={fingers} value={fingers}>
+								{text}
+							</option>
+						))}
+					</select>
+				) : null}
+				{v ? (
 					<ColorPick
 						auto
 						value={color}

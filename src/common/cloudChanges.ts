@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 851,
+		date: "2026-12-01",
+		text: "Customize Player: a knee can now have a padded sleeve, a hinged brace or an old-style knee pad as well as a plain sleeve, and finger tape can go on the fingers you pick, the thumb included, in any color.",
+	},
+	{
 		n: 850,
 		date: "2026-12-01",
 		text: "3D jerseys: a team's trim round the neck and armholes can now be striped like the real one and set to its real width (Manage Teams, 3D jerseys, Trim width). The game draws it right along the edges of the cloth jersey, so it never sits off the edge.",

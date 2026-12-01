@@ -3,6 +3,7 @@ import {
 	gearHex,
 	type GearShoe,
 	type PlayerGear,
+	type KneeStyle,
 	type TeamGear,
 	type TightsLength,
 	type WristWidth,
@@ -88,7 +89,7 @@ export type Gear = {
 	sleeve?: { arms: "R" | "L" | "RL"; color: string; elbow: boolean };
 	tights?: { legs: "R" | "L" | "RL"; color: string; length?: TightsLength };
 	wrist?: { arms: "R" | "L" | "RL"; color: string; width?: WristWidth };
-	knee?: { legs: "R" | "L" | "RL"; color: string };
+	knee?: { legs: "R" | "L" | "RL"; color: string; style?: KneeStyle };
 	shoe: string;
 	sole: string;
 	// The stripe down the side of his shoes.
@@ -115,7 +116,7 @@ export type Gear = {
 	// the sock, a clear mask over a broken nose, goggles (the last two not
 	// yet drawn).
 	elbow?: { arms: "R" | "L" | "RL"; color: string };
-	tape?: { hands: "R" | "L" | "RL"; fingers: number };
+	tape?: { hands: "R" | "L" | "RL"; fingers: number; color?: string };
 	ankle?: { legs: "R" | "L" | "RL"; color: string };
 	mask?: true;
 	goggles?: true;
@@ -2224,7 +2225,11 @@ const pickedGear = (
 	if (picks.knee === null) {
 		delete gear.knee;
 	} else if (picks.knee) {
-		gear.knee = { legs: picks.knee.legs, color: hex(picks.knee.color) };
+		gear.knee = {
+			legs: picks.knee.legs,
+			color: hex(picks.knee.color),
+			...(picks.knee.style ? { style: picks.knee.style } : {}),
+		};
 	}
 	if (picks.sock) {
 		gear.sock = hex(picks.sock);
@@ -2290,7 +2295,11 @@ const pickedGear = (
 	if (picks.tape === null) {
 		delete gear.tape;
 	} else if (picks.tape) {
-		gear.tape = { hands: picks.tape.hands, fingers: tapeFingers(pid) };
+		gear.tape = {
+			hands: picks.tape.hands,
+			fingers: picks.tape.fingers ?? tapeFingers(pid),
+			...(picks.tape.color ? { color: hex(picks.tape.color) } : {}),
+		};
 	}
 	if (picks.ankle === null) {
 		delete gear.ankle;
