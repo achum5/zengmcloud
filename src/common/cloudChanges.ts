@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 810,
+		date: "2026-12-01",
+		text: "3D game: players wear real sneakers instead of rounded blocks - a shaped sole with toe spring, a rubber outsole that wraps the toe, a padded collar, a tongue, crossed laces and a pull tab. Team colors and real shoe pictures paint each part.",
+	},
+	{
 		n: 809,
 		date: "2026-12-01",
 		text: '3D Plays "From NBA tracking": a player pulling up for a jumper with the ball comes into his shot at NBA speed and stops hard to go up, instead of drifting in early and standing at his spot holding the ball.',
