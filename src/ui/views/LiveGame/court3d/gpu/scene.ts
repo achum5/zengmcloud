@@ -19,6 +19,7 @@ import {
 	overlays,
 	propsLookOf,
 	courtsideLookOf,
+	extrasLookOf,
 	tableLookOf,
 	warmupLook,
 } from "../scene.ts";
@@ -762,6 +763,13 @@ export const prepGpu = (
 			? courtsideLookOf(f)
 			: undefined;
 	const seats = seatsLook ? propsReady(gl, "courtside") : undefined;
+	// And what is on the table and round the benches: the monitors, the
+	// towels, the coolers, the bottles.
+	const thingsLook =
+		shown && penned && !f.venue && cut !== "props"
+			? extrasLookOf(f)
+			: undefined;
+	const things = thingsLook ? propsReady(gl, "extras") : undefined;
 	sheetBegin(sheet);
 	penBegin(pen);
 	// Somewhere else on the floor (draft night): the stands and its own
@@ -1050,6 +1058,9 @@ export const prepGpu = (
 			}
 			if (seats && seatsLook) {
 				propsDraw(gl, seats, m, seatsLook, false);
+			}
+			if (things && thingsLook) {
+				propsDraw(gl, things, m, thingsLook, false);
 			}
 			if (tabled || seated) {
 				lap("props");

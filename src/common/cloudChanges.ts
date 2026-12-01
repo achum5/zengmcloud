@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 853,
+		date: "2026-12-01",
+		text: "3D games: the benches and the scorer's table are now built like the rest of the arena. Towels in the team's colors hang over the chair backs and sit stacked at the end of the bench, with squeeze bottles, water bottles and cups round the chairs, drink coolers and cups on a stand, and a bin. At the table the crew have monitors, laptops, keyboards, the scorer's consoles, headsets, papers and their own bottles.",
+	},
+	{
 		n: 852,
 		date: "2026-12-01",
 		text: "Customize Player: an arm sleeve can now cover just the upper arm, shoulder to elbow.",

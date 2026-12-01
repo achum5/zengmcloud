@@ -11,9 +11,11 @@
 # shooter's square, the strip of lights round the inside of the frame (red
 # at the horn), its padding, the rim's bracket, the round shot clock on top.
 # The scorer's table (see scorers_table): its LED face between a padded
-# rail and a kick plate, its top, the monitors, laptops and water bottles on
-# it; the counter behind it (its top the home team's), the step the second
-# row sits up on, the curtain hung behind them all.
+# rail and a kick plate, its top; the counter behind it (its top the home
+# team's), the step the second row sits up on, the curtain hung behind
+# them all. (What is on the table and the counter - the monitors, laptops,
+# consoles, bottles - and round the benches - the towels, the coolers, the
+# bottles - is extras.py's, its own set.)
 #
 # Not here, as they move or change: the rim and net (they ring, bend and
 # take the ball), the clock's faces (its digits), the panels' pictures (the
@@ -25,7 +27,11 @@
 #
 #   python runbpy.py tools/court3d-arena/props.py -- <out dir>
 #     SET=baskets (public/img/arena/props.bin) or sideline (sideline.bin:
-#       the scorer's table and the benches' chairs)
+#       the scorer's table and the benches' chairs) or courtside
+#       (courtside.bin: the seats on the floor)
+#     CASTERS=public/img/arena/extras.bin,...: other sets' files, there in
+#       the bake (they shade this one, and are lit round it) but not
+#       written out
 #     PREVIEW=court,side,behind: Cycles pictures of it in a team's colors
 #     EXPORT=public/img/arena/props.bin: the game's, and props-light.png
 #       beside it (LM: the lightmap's size, BAKE_SAMPLES)
@@ -55,6 +61,7 @@ PREVIEW = [c for c in os.environ.get("PREVIEW", "").split(",") if c]
 LM = int(os.environ.get("LM", "1024"))
 SAMPLES = int(os.environ.get("BAKE_SAMPLES", "128"))
 SET = os.environ.get("SET", "baskets")
+CASTERS = [c for c in os.environ.get("CASTERS", "").split(",") if c]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -484,10 +491,9 @@ def plate(o, u, v, t, mat, part, W, bevel=0.0):
 # scorersTable.ts for the rows behind it): the long LED face toward the
 # court, a black padded rail along its top standing a little proud of it, a
 # black kick plate set back at its foot; its top dark, papers and all (the
-# game's picture); in front of each seat at it a monitor, its back to the
-# court, or a laptop open, water bottles here and there; behind, the
-# counter the second row works at, the step they sit up on, the black
-# curtain on its pipe.
+# game's picture); behind, the counter the second row works at, the step
+# they sit up on, the black curtain on its pipe. (What is on them is
+# extras.py's.)
 TX0 = 32.5
 TX1 = COURT_W - TX0
 TY, TD, TH = -5.0, 2.2, 2.7
@@ -510,43 +516,8 @@ def quad_uv(pts, uvs, mat, facing):
     return quad(pts, mat, 0, game, facing, uvs=uvs)
 
 
-def monitor(x, y):
-    """On its stand, its screen toward whoever sits behind it."""
-    W = game
-    box((x - 0.32, y - 0.2, TH), (x + 0.32, y + 0.2, TH + 0.03), "frame", 0, W, bevel=0.01, segs=1)
-    box((x - 0.05, y - 0.03, TH + 0.03), (x + 0.05, y + 0.05, TH + 0.55), "frame", 0, W)
-    box((x - 0.86, y - 0.07, TH + 0.32), (x + 0.86, y + 0.04, TH + 1.3), "frame", 0, W, bevel=0.02, segs=1)
-    quad_uv([(x - 0.8, y - 0.07 - PROUD, TH + 1.25), (x + 0.8, y - 0.07 - PROUD, TH + 1.25), (x + 0.8, y - 0.07 - PROUD, TH + 0.37), (x - 0.8, y - 0.07 - PROUD, TH + 0.37)], None, "glow", (0, -1, 0))
-
-
-def laptop(x, y, z, deep=0.72):
-    """Open, its hinge at y (toward the court), its keys toward whoever is
-    at it, its lid leant back away from them."""
-    W = game
-    plate((x - 0.52, y - deep, z), (1.04, 0, 0), (0, deep, 0), 0.05, "lid", 0, W, bevel=0.012)
-    lean = math.radians(16)
-    u = (1.04, 0, 0)
-    v = (0, 0.68 * math.sin(lean), 0.68 * math.cos(lean))
-    o = (x - 0.52, y - 0.02, z + 0.05)
-    plate(o, u, v, -0.035, "lid", 0, W, bevel=0.01)
-    # (Its screen, on the inside of the lid.)
-    s0 = Vector(o) + Vector((0.06, 0, 0)) + Vector(v) * 0.06 + Vector((0, -0.04, 0))
-    su, sv = Vector((0.92, 0, 0)), Vector(v) * 0.86
-    quad_uv([tuple(s0 + sv), tuple(s0 + su + sv), tuple(s0 + su), tuple(s0)], None, "glow", (0, -math.cos(lean), math.sin(lean)))
-
-
-def bottle(x, y, z):
-    W = game
-    rod((x, y, z), (x, y, z + 0.56), 0.1, "bottle", 0, W, n=12)
-    rod((x, y, z + 0.56), (x, y, z + 0.64), 0.075, "bottle", 0, W, n=12)
-    rod((x, y, z + 0.64), (x, y, z + 0.74), 0.065, "cap", 0, W, n=12)
-
-
 def scorers_table():
-    import random
-
     W = game
-    rng = random.Random(23)
     # THE TABLE: its body behind the face, the kick plate set back at its
     # foot, the rail along its top, its top.
     box((TX0, TY - TD + 0.05, KICK_H), (TX1, TY - 0.065, TH - 0.06), "black", 0, W)
@@ -563,31 +534,9 @@ def scorers_table():
     fz0, fz1 = KICK_H + 0.01, TH - RAIL_H
     corners = [(TX0 + 0.02, TY - 0.025, fz1), (TX1 - 0.02, TY - 0.025, fz1), (TX1 - 0.02, TY - 0.025, fz0), (TX0 + 0.02, TY - 0.025, fz0)]
     quad_uv(corners, [((c[0] - TX0) / (TX1 - TX0), c[2] / TH) for c in corners], "screen", (0, 1, 0))
-    # ON IT: at each seat a monitor or a laptop; bottles here and there.
-    back = TY - TD
-    last = ""
-    for x in sorted(TABLE_SEATS + FRONT_X):
-        kind = "monitor" if rng.random() < 0.55 and last != "monitor" else "laptop"
-        last = kind
-        xx = x + (rng.random() - 0.5) * 0.4
-        if kind == "monitor":
-            monitor(xx, back + 0.5)
-        else:
-            laptop(xx, back + 0.78, TH)
-        if rng.random() < 0.6:
-            bottle(x + (1 if rng.random() < 0.5 else -1) * (0.78 + rng.random() * 0.15), TY - 0.95 - rng.random() * 0.35, TH)
-    # BEHIND IT: the counter, its top in the home color; on it a laptop in
-    # front of most of the second row, a bottle now and then.
+    # BEHIND IT: the counter, its top in the home color.
     box((TX0, COUNTER_Y1, 0.0), (TX1, COUNTER_Y0, COUNTER_Z - 0.07), "black", 0, W)
     box((TX0 - 0.06, COUNTER_Y1 - 0.06, COUNTER_Z - 0.07), (TX1 + 0.06, COUNTER_Y0 + 0.1, COUNTER_Z), "pad", 0, W, bevel=0.025, segs=2)
-    step = (TX1 - TX0 - 2.6) / (BACK_N - 1)
-    for i in range(BACK_N):
-        x = TX0 + 1.3 + i * step + (rng.random() - 0.5) * 0.4
-        r = rng.random()
-        if r < 0.7:
-            laptop(x, COUNTER_Y0 - 0.06, COUNTER_Z, deep=0.66)
-        elif r < 0.85:
-            bottle(x + 0.5, COUNTER_Y0 - 0.4, COUNTER_Z)
     # The step the second row sits on.
     box((TX0, RISER_Y1, 0.0), (TX1, COUNTER_Y1, RISER_Z), "black", 0, W)
     # THE CURTAIN: in folds, from its pipe to the floor.
@@ -613,8 +562,8 @@ def scorers_table():
 # Off the real ones (arena-3d/real-refs: the Thunder's and the Knicks'):
 # the courtside folding chair - its padded seat, its padded back rounded at
 # the top, a patch of the team's color on its face (where the logo is),
-# black steel legs crossed under the seat, bars between them; a towel over
-# the back of some. One a seat, where the game sits each man (geometry.ts
+# black steel legs crossed under the seat, bars between them. (The towels
+# over the backs of some are extras.py's.) One a seat, where the game sits each man (geometry.ts
 # seatSpot): along the far sideline from a few seats short of the table out
 # past the baseline, facing the court.
 BENCH_SEATS, SEAT_GAP, BENCH_END, BENCH_Y = 15, 2.0, 26.4, -8.6
@@ -658,7 +607,7 @@ def back_outline(cx, z0, z1, hw, n=12):
     return pts
 
 
-def chair(cx, t, towel):
+def chair(cx, t):
     W = game
     P = part_of(t, STILL)
     yb, yf = BENCH_Y + 0.3, BENCH_Y + 1.7
@@ -671,8 +620,6 @@ def chair(cx, t, towel):
     b0, b1 = SEAT_Z + 0.8, SEAT_Z + 1.92
     prism(back_outline(cx, b0, b1, 0.76), yb - 0.2 - lean, yb - lean, "black", P, W, bevel=0.07)
     for y, way in ((yb - lean + PROUD, 1), (yb - 0.2 - lean - PROUD, -1)):
-        if towel and way == 1:
-            continue
         quad([(cx - 0.3, y, b1 - 0.3), (cx + 0.3, y, b1 - 0.3), (cx + 0.3, y, b1 - 0.62), (cx - 0.3, y, b1 - 0.62)], "trim", P, W, (0, way, 0))
     # The legs: the uprights from the back feet up the back, the front legs
     # crossed with the back's under the seat, the bars between them.
@@ -683,33 +630,24 @@ def chair(cx, t, towel):
         rod((x, yb + 0.1, 0.0), (x, yf - 0.1, SEAT_Z - 0.24), 0.03, "frame", P, W, n=6)
     for y, z in ((yf - 0.12, 0.42), (yb + 0.2, 0.3), (yb + 0.75, 0.75)):
         rod((cx - 0.7, y, z), (cx + 0.7, y, z), 0.026, "frame", P, W, n=6)
-    if towel:
-        # Over the top of the back: down its face, over, down its back -
-        # white, a stripe of the team's color near its hem.
-        tf, tb = yb - lean + 0.06, yb - 0.2 - lean - 0.03
-        top = b1 + 0.04
-        plate((cx - 0.52, tf, top - 0.78), (1.04, 0, 0), (0, 0, 0.78), 0.03, "towel", P, W)
-        plate((cx - 0.52, tb, top), (1.04, 0, 0), (0, tf - tb, 0), 0.03, "towel", P, W)
-        plate((cx - 0.52, tb, top - 0.55), (1.04, 0, 0), (0, 0, 0.55), 0.03, "towel", P, W)
-        quad([(cx - 0.52, tf + 0.035 + PROUD * 0.3, top - 0.64), (cx + 0.52, tf + 0.035 + PROUD * 0.3, top - 0.64), (cx + 0.52, tf + 0.035 + PROUD * 0.3, top - 0.7), (cx - 0.52, tf + 0.035 + PROUD * 0.3, top - 0.7)], "trim", P, W, (0, 1, 0))
 
 
 def benches():
     for t in (0, 1):
         for i in range(BENCH_SEATS):
-            chair(bench_start(t) + 0.78 + i * SEAT_GAP, t, (i * 7 + 3) % 10 < 3)
+            chair(bench_start(t) + 0.78 + i * SEAT_GAP, t)
 
 
 # ---- THE SEATS ON THE FLOOR (as arena.ts courtsideSeats has them): rows of
 # the same padded folding chairs behind each baseline, the back row up a
 # step, and two rows in each far corner between the bench and the table;
 # behind each bench, up a step, its second row (the assistants', the
-# trainers' - their chairs the team's color); the bench's two drinks
-# coolers on their stands in that row, cups stacked on each; a pile of
-# towels on the floor at each end of the table. Each chair round the spot
-# the game has someone sitting (its seat's middle), facing the court; the
-# person in it the game's to draw. Lighter than the bench's (fewer sides to
-# its bars, its back's curve), there being a hundred of them.
+# trainers' - their chairs the team's color), two of its places left for
+# its drinks (extras.py's, as the towels by the table are). Each chair
+# round the spot the game has someone sitting (its seat's middle), facing
+# the court; the person in it the game's to draw. Lighter than the bench's
+# (fewer sides to its bars, its back's curve), there being a hundred of
+# them.
 COURT_H = 50.0
 CS_FRONT, CS_ROW, CS_STEP = 8.0, 2.6, 1.1
 CS_Y0, CS_Y1 = -3.0, COURT_H + 3.0
@@ -721,7 +659,6 @@ CS_BESIDE_Y = BENCH_Y + 0.6
 CS_BESIDE_W = TABLE_X0 - BENCH_END - 1.6
 STAFF_N, STAFF_Y, STAFF_Z = 12, BENCH_Y - 2.0, 0.6
 COOLER_AT = (7, 8)
-COOLER_W, COOLER_H, STAND_H = 1.25, 1.55, 1.0
 
 
 def courtside_seats():
@@ -795,43 +732,6 @@ def step_box(x0, x1, y0, y1, z, cut=None):
         box((x0, a, 0.0), (x1, b, z), "black", 0, game, bevel=0.03, segs=1)
 
 
-def cooler(x, y, z):
-    """A drinks cooler on its stand: four legs and a top, the drum in the
-    building's color for them, its white lid, its tap, a stack of cups on
-    top."""
-    P = 0
-    W = game
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            rod((x + sx * 0.46, y + sy * 0.46, z), (x + sx * 0.46, y + sy * 0.46, z + STAND_H), 0.035, "frame", P, W, n=6)
-    box((x - 0.55, y - 0.55, z + STAND_H - 0.06), (x + 0.55, y + 0.55, z + STAND_H), "frame", P, W)
-    for sx, sy, ex, ey in ((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1)):
-        rod((x + sx * 0.46, y + sy * 0.46, z + 0.25), (x + ex * 0.46, y + ey * 0.46, z + 0.25), 0.025, "frame", P, W, n=6)
-    z0 = z + STAND_H
-    r = COOLER_W / 2
-    rod((x, y, z0), (x, y, z0 + COOLER_H - 0.12), r, "cooler", P, W, n=24)
-    rod((x, y, z0 + COOLER_H - 0.14), (x, y, z0 + COOLER_H), r + 0.03, "paint", P, W, n=24)
-    rod((x, y, z0 + COOLER_H), (x, y, z0 + COOLER_H + 0.06), r - 0.12, "paint", P, W, n=20)
-    # (Its handles, either side; its tap toward the court.)
-    for sx in (-1, 1):
-        box((x + sx * (r - 0.02), y - 0.16, z0 + COOLER_H - 0.42), (x + sx * (r + 0.06), y + 0.16, z0 + COOLER_H - 0.3), "paint", P, W, bevel=0.02, segs=1)
-    box((x - 0.07, y + r - 0.02, z0 + 0.22), (x + 0.07, y + r + 0.12, z0 + 0.34), "black", P, W, bevel=0.02, segs=1)
-    # (The cups: a stack upside down on the lid, a little off its middle.)
-    rod((x + 0.18, y - 0.08, z0 + COOLER_H + 0.06), (x + 0.18, y - 0.08, z0 + COOLER_H + 0.64), 0.13, "paint", P, W, n=12)
-
-
-def towel_pile(x, y):
-    """Towels folded and piled on the floor, each a little askew."""
-    z = 0.0
-    for i, (dx, dy, an) in enumerate(((0.0, 0.0, 0.0), (0.04, -0.03, 0.06), (-0.03, 0.02, -0.05), (0.02, 0.04, 0.03))):
-        c, s_ = math.cos(an), math.sin(an)
-        u = (1.5 * c, 1.5 * s_, 0.0)
-        v = (-0.9 * s_, 0.9 * c, 0.0)
-        o = (x + dx - (u[0] + v[0]) / 2, y + dy - (u[1] + v[1]) / 2, z)
-        plate(o, u, v, 0.13, "towel", 0, game, bevel=0.04)
-        z += 0.14
-
-
 def courtside():
     seats, steps = courtside_seats()
     for x0, x1, y0, y1, z in steps:
@@ -840,17 +740,6 @@ def courtside():
         step_box(x0, x1, y0, y1, z, (25 - STANCHION_HALF - 0.1, 25 + STANCHION_HALF + 0.1) if end else None)
     for at, f, staff in seats:
         seat_chair(at, f, staff)
-    for t in (0, 1):
-        x0, x1 = bench_start(t) + 1.5, bench_start(t) + BENCH_LEN - 1.5
-
-        def slot(k):
-            return x0 + (x1 - x0) * (k if t == 0 else STAFF_N - 1 - k) / (STAFF_N - 1)
-
-        mid = (slot(COOLER_AT[0]) + slot(COOLER_AT[1])) / 2
-        for s_ in (-1, 1):
-            cooler(mid + s_ * (COOLER_W / 2 + 0.06), STAFF_Y, STAFF_Z)
-    towel_pile(TABLE_X0 - 0.75, -5.9)
-    towel_pile(TABLE_X1 + 0.75, -5.9)
 
 
 if SET == "courtside":
@@ -883,6 +772,35 @@ for name, alb, rough in MATS:
         b.inputs["Transmission Weight"].default_value = 1.0
         b.inputs["Alpha"].default_value = 0.15
     me.materials.append(m)
+
+
+# ---- The other sets, as the game has them (CASTERS): read out of their own
+# files, there to shade this one and be lit round it ----
+def caster(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    magic, ver, nv, nsolid, nclear, unit, bmax, ib, lmsize = struct.unpack_from("<4sIIIIffII", data, 0)
+    assert magic == b"PROP", path
+    at = 36
+    pos = np.frombuffer(data, dtype="<i2", count=nv * 4, offset=at).reshape(nv, 4)[:, :3].astype(np.float64) * unit
+    at += nv * 16
+    mats = np.frombuffer(data, dtype=np.uint8, count=nv * 4, offset=at).reshape(nv, 4)
+    at += nv * 4
+    idx = np.frombuffer(data, dtype="<u4" if ib == 4 else "<u2", count=nsolid, offset=at).reshape(-1, 3)
+    cm = bpy.data.meshes.new(os.path.basename(path))
+    cm.from_pydata([(p[0], -p[1], p[2]) for p in pos], [], [tuple(int(i) for i in tri) for tri in idx])
+    for m in me.materials:
+        cm.materials.append(m)
+    for poly, tri in zip(cm.polygons, idx):
+        poly.material_index = int(mats[tri[0], 0])
+    ob = bpy.data.objects.new(os.path.basename(path), cm)
+    scene.collection.objects.link(ob)
+    print("caster", path, len(idx), "tris")
+    return ob
+
+
+for c in CASTERS:
+    caster(c)
 
 
 # ---- What lights it: the bowl's court lights (as bowl.py has them), and
