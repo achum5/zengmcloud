@@ -25,6 +25,7 @@ import {
 	TEAM_GEAR_FROM,
 	gearHabit,
 	gearShare,
+	kneeAge,
 	gearTrait,
 	oneLegShare,
 	shoeCutFor,
@@ -1638,6 +1639,7 @@ export const gearFor = (
 		road,
 		hurt,
 		real,
+		age,
 	}: {
 		colors?: readonly [string, string, string];
 		picks?: PlayerGear;
@@ -1653,10 +1655,12 @@ export const gearFor = (
 		// What the real man wore that season, from Real Team Info (see
 		// common/realGear.ts): over his own, under what is picked for him.
 		real?: PlayerGear;
+		// How old he is that season, for what comes with the years.
+		age?: number;
 	} = {},
 ): Gear => {
 	const shoe = shoePick(picks, road);
-	const [auto, own] = autoGear(pid, kit, season, hurt);
+	const [auto, own] = autoGear(pid, kit, season, hurt, age);
 	const his = real
 		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road), own)
 		: auto;
@@ -1723,6 +1727,7 @@ const autoGear = (
 	kit: Kit,
 	season?: number,
 	hurt?: readonly Hurt[],
+	age?: number,
 ): [Gear, () => string] => {
 	const s =
 		season === undefined || !Number.isFinite(season)
@@ -1923,10 +1928,11 @@ const autoGear = (
 		};
 	}
 	// A pad or a sleeve on a knee with no tights over it: the white pads of
-	// the sixties and seventies, the padded sleeves of the 2010s.
+	// the sixties and seventies, the padded sleeves of the 2010s - on more
+	// knees the older they are (see kneeAge).
 	if (
 		gear.tights?.legs !== "RL" &&
-		gearHabit(pid, "knee", s) < gearShare("knee", s)
+		gearHabit(pid, "knee", s) < gearShare("knee", s) * kneeAge(age)
 	) {
 		const r = gearTrait(pid, "knee-legs");
 		gear.knee = {

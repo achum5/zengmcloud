@@ -246,6 +246,20 @@ export const gearShare = (
 export const oneLegShare = (season: number | undefined): number =>
 	at(ONE_LEG, season);
 
+// A sleeve on a knee comes with the years: fewer of the young in one,
+// twice as many of those past thirty - so many times the season's share,
+// which the league as a whole about keeps (a made-up league is two thirds
+// 26 or younger and an eighth past thirty; the real one older). His age
+// not known: as anybody.
+export const kneeAge = (age: number | undefined): number =>
+	age === undefined || !Number.isFinite(age)
+		? 1
+		: age <= 26
+			? 0.7
+			: age <= 30
+				? 1
+				: 2;
+
 // Whether anybody wore it then (the Gear form says so of a pick nobody did).
 export const gearWorn = (
 	piece: GearPiece,

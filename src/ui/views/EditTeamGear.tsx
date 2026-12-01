@@ -221,6 +221,7 @@ const EditTeamGear = ({
 							picks={face?.gear}
 							realShoe={face?.realShoe}
 							real={face?.realGear}
+							age={face?.age}
 							dress={{ colors, ...(jersey ? { jersey } : {}), gear }}
 							side={side}
 							wordmark={side === "home" ? name : region}

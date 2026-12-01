@@ -222,6 +222,7 @@ export const GearForm = ({
 	season,
 	realShoe,
 	realGear,
+	age,
 	realShoeList,
 	copyFrom,
 	onChange,
@@ -242,6 +243,7 @@ export const GearForm = ({
 	// What the real man wore this season, from Real Team Info (his own, on
 	// Auto).
 	realGear?: PlayerGear;
+	age?: number;
 	realShoeList: Record<string, RealShoe>;
 	// Whose gear his can be copied from: the players with picks of their own.
 	copyFrom?: { pid: number; name: string; gear: PlayerGear }[];
@@ -446,6 +448,7 @@ export const GearForm = ({
 						picks={gear}
 						realShoe={realShoe}
 						real={realGear}
+						age={age}
 						dress={gearTeam}
 						side={side}
 						wordmark={

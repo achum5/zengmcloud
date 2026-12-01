@@ -1208,6 +1208,7 @@ const Court3D = ({
 					road: p.team === 0,
 					hurt: f?.hurt,
 					real: f?.realGear,
+					age: f?.age,
 				}),
 				...(f?.imgURL
 					? // His face is a photo: a silhouette in the uniform.

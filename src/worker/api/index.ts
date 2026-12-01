@@ -2416,6 +2416,8 @@ const getPlayerFaces = async (
 			realGear?: PlayerGear;
 			// Not a real player: his face is made up.
 			madeUp?: true;
+			// How old he is that season.
+			age?: number;
 		}
 	>
 > => {
@@ -2434,6 +2436,7 @@ const getPlayerFaces = async (
 			hurt?: Hurt[];
 			realGear?: PlayerGear;
 			madeUp?: true;
+			age?: number;
 		}
 	> = {};
 	if (items.length === 0) {
@@ -2581,6 +2584,9 @@ const getPlayerFaces = async (
 		}
 		if (p.real !== true && p.srID === undefined) {
 			result[key].madeUp = true;
+		}
+		if (__SPORT === "basketball") {
+			result[key].age = (season ?? currentSeason) - p.born.year;
 		}
 		// (As he is today: nothing for a season gone by.)
 		const hurt =

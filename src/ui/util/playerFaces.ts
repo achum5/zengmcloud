@@ -37,6 +37,8 @@ export type PlayerFace = {
 	// Not a real player: his face is made up (so a headband on it is worn by
 	// the season - see court3d gearEra.ts headbandWorn).
 	madeUp?: true;
+	// How old he is that season (older knees wear more - see kneeAge).
+	age?: number;
 };
 
 const keyOf = (pid: number, season: number | undefined) =>

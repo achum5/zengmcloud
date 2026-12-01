@@ -39,6 +39,7 @@ const GearPreview = ({
 	picks,
 	realShoe,
 	real,
+	age,
 	dress,
 	side,
 	wordmark,
@@ -59,6 +60,7 @@ const GearPreview = ({
 	// the real man wore that season (common/realGear.ts).
 	realShoe?: string;
 	real?: PlayerGear;
+	age?: number;
 	dress: TeamDress | undefined;
 	side: "home" | "away";
 	wordmark: string;
@@ -132,6 +134,7 @@ const GearPreview = ({
 				season,
 				road: side === "away",
 				real,
+				age,
 			}),
 			skin: hc.skin,
 			hair: hc.hair,
@@ -155,6 +158,7 @@ const GearPreview = ({
 		picks,
 		realShoe,
 		real,
+		age,
 		jerseyNumber,
 		lastName,
 		wordmark,
