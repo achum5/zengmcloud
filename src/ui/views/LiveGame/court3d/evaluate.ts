@@ -6908,8 +6908,11 @@ const beatPast = (
 		k--;
 	}
 	const span = plan.spans[k];
-	const at = span ? Math.min(t, span.t1) : NaN;
-	if (!span || !plan.plans[k] || at < plan.from[k]! || at > plan.upTo[k]!) {
+	if (!span || !plan.plans[k]) {
+		return undefined;
+	}
+	const at = Math.min(t, span.t1);
+	if (at < plan.from[k]! || at > plan.upTo[k]!) {
 		return undefined;
 	}
 	const [R] = stepsIn(tl, tr, plan, k, at);
