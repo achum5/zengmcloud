@@ -162,6 +162,7 @@ type Kind =
 	| "andOne"
 	| "block"
 	| "charge"
+	| "stop"
 	| "travel"
 	| "theirs"
 	| "foul"
@@ -172,9 +173,9 @@ type Kind =
 // the lead changing hands, the man who did it (see heatOf).
 type Play = { t: number; kind: Kind; heat: number };
 // How much each means on its own: an ordinary basket next to nothing;
-// a three, a dunk, an and-one, a block, a charge drawn, more - a dunk on
-// somebody most; the other team's next to nothing, but for the moment
-// (see heatOf).
+// a three, a dunk, an and-one, a block, a charge drawn, a stop (the shot
+// clock run out on them), more - a dunk on somebody most; the other team's
+// next to nothing, but for the moment (see heatOf).
 const KIND_HEAT: Record<Kind, number> = {
 	make: 0.08,
 	three: 0.28,
@@ -182,6 +183,7 @@ const KIND_HEAT: Record<Kind, number> = {
 	andOne: 0.42,
 	block: 0.32,
 	charge: 0.36,
+	stop: 0.3,
 	travel: 0.16,
 	theirs: 0.04,
 	foul: 0.14,
@@ -386,6 +388,10 @@ const plays = (tl: CourtTimeline, team: 0 | 1): Play[] => {
 					add(f.team, "charge");
 				} else if (f.call === "travel") {
 					add(f.team, "travel");
+				} else if (f.call === "clock") {
+					// (A stop: the clock run out on them, or no inbound in
+					// five seconds.)
+					add(f.team, "stop");
 				} else if (
 					f.call === "foul" ||
 					f.call === "shootingFoul" ||
@@ -524,6 +530,11 @@ const DOES: Record<Kind, [AnimName[], AnimName[], AnimName[]]> = {
 		["benchPoint", "benchClap", "benchFist"],
 		["benchUpPoint", "benchUpClap", "benchUpFist"],
 	],
+	stop: [
+		["benchClap"],
+		["benchClap", "benchClap", "benchFist"],
+		["benchUpClap", "benchUpArms", "benchUpFist"],
+	],
 	travel: [["benchTravel"], ["benchTravel"], ["benchTravel"]],
 	theirs: [["benchDrop"], ["benchHead", "benchDrop"], ["benchUpHead"]],
 	foul: [["benchProtest"], ["benchProtest"], ["benchUpProtest"]],
@@ -559,6 +570,29 @@ const offAt = (tl: CourtTimeline, pid: number, t: number): number => {
 		}
 	}
 	return off;
+};
+// A TOWEL ROUND HIS NECK, just off the floor: some men, some times, from a
+// little after they come off (sat down, the towel handed him) for a few
+// minutes, or until they go back on. (How likely each time he comes off;
+// from so long after, for so long - ms.)
+const WORN_ODDS = 0.45;
+const WORN_FROM = 9000;
+const WORN_FOR = [90_000, 260_000] as const;
+export const benchWorn = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): boolean => {
+	const off = offAt(tl, pid, t);
+	if (off === -Infinity || t < off + WORN_FROM) {
+		return false;
+	}
+	const k = Math.round(off / 1000);
+	if (hash(pid, k, 71) >= WORN_ODDS) {
+		return false;
+	}
+	const [a, b] = WORN_FOR;
+	return t < off + a + (b - a) * hash(pid, k, 72);
 };
 // What a play means to him: to his bench (its heat), as into it as he is;
 // more, a man not yet on the floor, for his team's - the deep bench, the
@@ -638,6 +672,7 @@ const FIVE_KINDS: ReadonlySet<Kind> = new Set<Kind>([
 	"andOne",
 	"block",
 	"charge",
+	"stop",
 ]);
 // (Up for it: out of his chair for it - or, on his feet already, more than
 // a little into it.)

@@ -390,8 +390,11 @@ const BEARD = {
 // mustache; their edges soft over so much; standing out of his face so
 // much, the upper, the lower. Where it is not open, the line between them
 // a crease so deep, so much darker, so wide; where it is, his teeth so
-// colored, each so wide (in two rows where it is open so tall), the inside
-// of his mouth so colored, all so far in.
+// colored, each so wide (in two rows where it is open so tall), lit so
+// much at the least (at its edge, to its corners), the inside of his mouth
+// so colored, its edge (the line drawn round it, so wide at the most - the
+// inner half of it) so colored, all so far in; and its lips past its
+// corners by so much.
 const MOUTH = {
 	wide: 30,
 	upper: 6,
@@ -403,12 +406,15 @@ const MOUTH = {
 	soft: 1.3,
 	up: 1.2,
 	low: 1.8,
-	seam: { deep: 1.4, dark: 0.45, wide: 1.4 },
-	teeth: [226, 218, 202] as const,
+	seam: { deep: 1.8, dark: 0.72, wide: 2.2 },
+	teeth: [238, 233, 220] as const,
 	tooth: 7,
 	rows: 10,
+	lit: { edge: 0.8, corners: 0.3 },
 	inside: [72, 28, 24] as const,
+	edge: { color: [48, 18, 16] as const, wide: 5 },
 	sunk: 2,
+	past: 2,
 };
 
 // HIS FACE IN RELIEF, over the drawing's front (faces.js units out of his
@@ -1249,36 +1255,37 @@ const paintMouth = (
 		open ||= p === MOUTH_PART.teeth || p === MOUTH_PART.inside;
 		drawnLips ||= p === MOUTH_PART.lips;
 	}
-	// (Its line drawn round where it is open: the edge of his lips.)
-	const near = Math.ceil(3 * S) + 1;
+	// (Its line drawn round where it is open: the edge of the opening out
+	// to the middle of that line, as big as the shape drawn; his lips past
+	// it - the line itself, out from the opening pixel by pixel as far as
+	// a line drawn round it goes, not across to any other line.)
+	const edge = new Float32Array(n);
 	if (open) {
-		const was = Float32Array.from(teeth, (t, k) => t + inside[k]!);
-		for (let y = 0; y < h; y++) {
-			for (let x = 0; x < w; x++) {
-				if (line[y * w + x] === 0) {
-					continue;
-				}
-				let by = false;
-				for (
-					let yy = Math.max(0, y - near);
-					yy <= Math.min(h - 1, y + near) && !by;
-					yy++
-				) {
-					for (
-						let xx = Math.max(0, x - near);
-						xx <= Math.min(w - 1, x + near);
-						xx++
+		let was = Uint8Array.from(teeth, (t, k) => Number(t + inside[k]! > 0));
+		const steps = Math.ceil(MOUTH.edge.wide * S);
+		for (let step = 0; step < steps; step++) {
+			const into = step < steps / 2 ? edge : lips;
+			const now = was.slice();
+			for (let y = 0; y < h; y++) {
+				for (let x = 0; x < w; x++) {
+					const k = y * w + x;
+					if (
+						line[k] === 0 ||
+						was[k] === 1 ||
+						!(
+							(x > 0 && was[k - 1] === 1) ||
+							(x < w - 1 && was[k + 1] === 1) ||
+							(y > 0 && was[k - w] === 1) ||
+							(y < h - 1 && was[k + w] === 1)
+						)
 					) {
-						if (was[yy * w + xx]! > 0) {
-							by = true;
-							break;
-						}
+						continue;
 					}
-				}
-				if (by) {
-					lips[y * w + x] = 1;
+					now[k] = 1;
+					into[k] = 1;
 				}
 			}
+			was = now;
 		}
 	}
 	// (Where his lips are drawn, how far down each column of them goes.)
@@ -1299,7 +1306,7 @@ const paintMouth = (
 		for (let x = 0; x < w; x++) {
 			const k = y * w + x;
 			if (open) {
-				seam[k] = Math.min(1, teeth[k]! + inside[k]!);
+				seam[k] = Math.min(1, teeth[k]! + inside[k]! + edge[k]!);
 			} else if (line[k]! > 0) {
 				const tall = lBot[x]! - lTop[x]!;
 				seam[k] = Number(
@@ -1401,7 +1408,15 @@ const paintMouth = (
 	}
 	const xc = sn > 0 ? sx / sn : (bx0 + bx1 + 1) / 2;
 	const yc = sn > 0 ? sy / sn : (by0 + by1 + 1) / 2;
-	const half = MOUTH.wide * S;
+	// (Its lips no wider than so much - open, past its corners by so much.)
+	let half = MOUTH.wide * S;
+	if (open) {
+		for (let x = 0; x < w; x++) {
+			if (Number.isFinite(sTop[x]!)) {
+				half = Math.max(half, Math.abs(x + 0.5 - xc) + MOUTH.past * S);
+			}
+		}
+	}
 	// (Lips round the line of it, where none are drawn: each as tall as it
 	// is in the middle of his mouth, less to its corners.)
 	if (!drawnLips) {
@@ -1432,6 +1447,7 @@ const paintMouth = (
 	const seamS = softened(crease, w, h, 0.45);
 	const teethS = open ? softened(teeth, w, h, 0.7 * S) : undefined;
 	const insideS = open ? softened(inside, w, h, 0.7 * S) : undefined;
+	const edgeS = open ? softened(edge, w, h, 0.7 * S) : undefined;
 	const openS = open ? softened(seam, w, h, 1.6 * S) : undefined;
 	const fh = L.facialHair;
 	const lipC = skin.map((v, i) => v * MOUTH.lip[i]!);
@@ -1457,13 +1473,15 @@ const paintMouth = (
 				data[o + 2] = data[o + 2]! + (lipC[2]! * f - data[o + 2]!) * a;
 				z[k]! += (upper ? MOUTH.up : MOUTH.low) * l ** 0.7;
 			}
-			if (teethS && insideS && openS) {
+			if (teethS && insideS && edgeS && openS) {
 				// (His mouth open: his teeth - in the shade of his lips, to
 				// its corners, between his upper and his lower ones, between
-				// each - and the inside of it; all in under his lips.)
+				// each - the inside of it and its edge; all in under his
+				// lips.)
 				const t = teethS[k]!;
 				const i = insideS[k]!;
-				const a = Math.min(1, (t + i) * 1.25);
+				const e = edgeS[k]!;
+				const a = Math.min(1, (t + i + e) * 1.25);
 				if (a > 0.01) {
 					const tall = sBot[x]! - sTop[x]!;
 					const v = tall > 0 ? (yy - sTop[x]!) / tall : 0.3;
@@ -1475,17 +1493,20 @@ const paintMouth = (
 								: v < 0.48
 									? 1
 									: v < 0.56
-										? 0.55
-										: 0.82;
+										? 0.72
+										: 0.86;
 					const u = Math.abs(dx) / (tooth * (1 - 0.35 * across));
 					const d = Math.min(u % 1, 1 - (u % 1));
 					const lit =
-						(0.55 + 0.45 * smooth((openS[k]! - 0.35) / 0.5)) *
-						(1 - 0.5 * across * across) *
+						(MOUTH.lit.edge +
+							(1 - MOUTH.lit.edge) * smooth((openS[k]! - 0.35) / 0.5)) *
+						(1 - MOUTH.lit.corners * across * across) *
 						rows *
 						(1 - 0.12 * (1 - smooth(d / 0.18)));
 					const c = MOUTH.teeth.map(
-						(v2, j) => (v2 * lit * t + MOUTH.inside[j]! * i) / (t + i),
+						(v2, j) =>
+							(v2 * lit * t + MOUTH.inside[j]! * i + MOUTH.edge.color[j]! * e) /
+							(t + i + e),
 					);
 					data[o] = data[o]! + (c[0]! - data[o]!) * a;
 					data[o + 1] = data[o + 1]! + (c[1]! - data[o + 1]!) * a;

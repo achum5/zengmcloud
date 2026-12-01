@@ -122,7 +122,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 const FILES = {
 	baskets: { name: "props", v: 2 },
 	sideline: { name: "sideline", v: 3 },
-	courtside: { name: "courtside", v: 2 },
+	courtside: { name: "courtside", v: 3 },
 	// What is on the table and round the benches (see extras.py).
 	extras: { name: "extras", v: 1 },
 };

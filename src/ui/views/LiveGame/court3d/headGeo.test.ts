@@ -594,7 +594,7 @@ describe("a head with depth, from a face's drawing in layers", () => {
 	});
 	test("his mouth: lips round its line, a crease between them; open, his teeth", () => {
 		const { MOUTH_PART: P } = parts;
-		const mouthed = (open: boolean, beard = false) => {
+		const mouthed = (open: boolean, beard = false, lined = false) => {
 			const L = drawn();
 			L.mouth = new Uint8Array(L.w * L.h);
 			L.facialHair = new Uint8Array(L.w * L.h);
@@ -605,6 +605,15 @@ describe("a head with depth, from a face's drawing in layers", () => {
 					const i = y * L.w + x;
 					if (Math.abs(X - 200) < 28 && Math.abs(Y - 440) < (open ? 6 : 2.5)) {
 						L.mouth[i] = open ? P.teeth : P.line;
+					}
+					// (A line drawn round it, 6 wide.)
+					if (
+						lined &&
+						L.mouth[i] === 0 &&
+						Math.abs(X - 200) < 34 &&
+						Math.abs(Y - 440) < 12
+					) {
+						L.mouth[i] = P.line;
 					}
 					if (beard && Math.abs(X - 200) < 40 && Y > 420 && Y < 439) {
 						L.facialHair[i] = 255;
@@ -632,6 +641,17 @@ describe("a head with depth, from a face's drawing in layers", () => {
 		// (Open: his teeth - light - in it.)
 		const open = mouthed(true);
 		expect(open.color(200, 438)[1]!).toBeGreaterThan(plain(200, 438)[1]! + 30);
+		// (Open, with a line drawn round it: as big as drawn - the inner half
+		// of that line the dark edge of it, the outer half his lips - and
+		// his teeth all but white.)
+		const lined = mouthed(true, false, true);
+		expect(lined.color(200, 438)[1]!).toBeGreaterThan(200);
+		expect(lined.color(200, 447.5)[0]!).toBeLessThan(
+			plain(200, 447.5)[0]! - 80,
+		);
+		expect(redder(lined.color(200, 450.8), plain(200, 450.8))).toBeGreaterThan(
+			0.08,
+		);
 		// (Under his mustache: his lips' color all but none.)
 		const under = mouthed(false, true);
 		expect(

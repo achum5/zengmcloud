@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { poseOf } from "./evaluate.ts";
-import { bodyOf, mouthOf, skeleton } from "./poses.ts";
-import { heldBy } from "./benchHeld.ts";
+import { bodyOf, MESH_BUILD, mouthOf, poseAt, skeleton } from "./poses.ts";
+import { chestFrame, heldBy, towelInHand, wornBy } from "./benchHeld.ts";
 import { type Gear, mergeGear, parseGear } from "./gpu/gear.ts";
 
 // The bench's bottle and towel as held.py exports them, and the
@@ -44,7 +44,7 @@ describe("what the bench picks up, built in Blender", () => {
 		const gear = await load("gear");
 		const held = await load("held");
 		const names = held.pieces.map((p) => p.name);
-		assert.includeMembers(names, ["bottle", "towel"]);
+		assert.includeMembers(names, ["bottle", "towel", "towelWorn"]);
 		const all = mergeGear([gear, held]);
 		assert.strictEqual(
 			all.pieces.length,
@@ -125,5 +125,48 @@ describe("what the bench picks up, built in Blender", () => {
 		});
 		assert.isAbove(Math.max(...ways), 0.2);
 		assert.isBelow(Math.min(...ways), -0.2);
+	});
+
+	test("the towel round his neck: on his shoulders, made out to his size, put down when it is in his hand", async () => {
+		const held = await load("held");
+		const worn = held.pieces.find((p) => p.name === "towelWorn")!;
+		assert.isDefined(worn);
+		const out = new Float32Array(16);
+		const typical = bodyOf(undefined, undefined, MESH_BUILD);
+		for (const [hgt, wt] of [
+			[72, 180],
+			[78, 210],
+			[86, 270],
+		] as const) {
+			const body = bodyOf(hgt, wt, MESH_BUILD);
+			const sk = skeleton(body, poseAt("benchLean", 0));
+			const st = { x: 10, y: -7.7, z: 0, yaw: Math.PI / 2 };
+			assert.strictEqual(wornBy(st, sk, body, RED, out), "towelWorn");
+			// (From the middle of his shoulders.)
+			const fr = chestFrame(sk);
+			assert.closeTo(out[4]!, (sk.armL.root.f + sk.armR.root.f) / 2, 1e-6);
+			assert.closeTo(out[6]!, (sk.armL.root.u + sk.armR.root.u) / 2, 1e-6);
+			// (Up his spine, as he is tall; forward, as he is round - across,
+			// the two together: see gear.ts.)
+			assert.closeTo(
+				Math.hypot(out[12]!, out[13]!, out[14]!),
+				body.H / typical.H,
+				1e-6,
+			);
+			assert.closeTo(
+				Math.hypot(out[8]!, out[9]!, out[10]!),
+				body.shoulderW / typical.shoulderW,
+				1e-6,
+			);
+			assert.closeTo(
+				fr.f.f * fr.u.f + fr.f.s * fr.u.s + fr.f.u * fr.u.u,
+				0,
+				1e-9,
+			);
+		}
+		// Off his neck while he wipes his face with it.
+		assert.isTrue(towelInHand({ anim: "benchTowel", phase: 0.5 }));
+		assert.isFalse(towelInHand({ anim: "benchTowel", phase: 0.05 }));
+		assert.isFalse(towelInHand({ anim: "benchDrink", phase: 0.5 }));
 	});
 });

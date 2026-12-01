@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { project } from "./camera.ts";
+import { makeCamera, MAIN_RIG, project } from "./camera.ts";
 import {
 	CAMERA_DEFAULTS,
 	CAMERA_SPOTS,
@@ -12,6 +12,7 @@ import {
 	highestAt,
 	lensOf,
 	lowestAt,
+	nearInSight,
 	ON_HIM_WIDTH,
 	ownShot,
 	SPOT_STANDS,
@@ -102,20 +103,27 @@ describe("3D camera spots", () => {
 	});
 
 	test("always in the air: over the men, over the fans, under the scoreboard", () => {
+		const wrong: string[] = [];
 		for (const [name, st] of STANDS) {
 			for (const look of LOOKS) {
 				for (const end of [-1, 1]) {
 					const p = standAt(st, look, end);
-					const where = `${name} at ${look.x},${look.y}`;
-					assert.isAtLeast(p.z, lowestAt(p.x, p.y) - 1e-9, where);
-					assert.isAtMost(p.z, highestAt(p.x, p.y) + 1e-9, where);
-					// (Over the floor, never down among the men.)
-					if (p.x > -3 && p.x < COURT_W + 3 && p.y > -3 && p.y < COURT_H + 3) {
-						assert.isAtLeast(p.z, 12, where);
+					if (
+						p.z < lowestAt(p.x, p.y) - 1e-9 ||
+						p.z > highestAt(p.x, p.y) + 1e-9 ||
+						// (Over the floor, never down among the men.)
+						(p.x > -3 &&
+							p.x < COURT_W + 3 &&
+							p.y > -3 &&
+							p.y < COURT_H + 3 &&
+							p.z < 12)
+					) {
+						wrong.push(`${name} at ${look.x},${look.y} (${end})`);
 					}
 				}
 			}
 		}
+		assert.deepEqual(wrong.slice(0, 5), []);
 		// (Under the scoreboard over the middle of the floor; up to the
 		// upper deck's front out over the stands.)
 		assert.isAtMost(highestAt(COURT_W / 2, COURT_H / 2), 22);
@@ -123,25 +131,32 @@ describe("3D camera spots", () => {
 	});
 
 	test("what it follows in the middle of the picture, the right way up", () => {
+		// (Checked by hand and gathered, not asserted one by one: there are
+		// a quarter of a million of them.)
+		const wrong: string[] = [];
 		for (const [name, st] of STANDS) {
 			for (const look of LOOKS) {
 				for (const end of [-1, 1]) {
 					const op = { camX: look.x, camY: look.y, camZ: 3, camW: st.width };
 					const cam = standCamera(st, op, end, 1600, 900);
-					const where = `${name} at ${look.x},${look.y}`;
 					const p = project(cam, { x: look.x, y: look.y, z: 3 });
-					assert.closeTo(p.x, 800, 1, where);
-					assert.isAbove(p.y, 900 * 0.4, where);
-					assert.isBelow(p.y, 900 * 0.6, where);
 					// Upright: a man's head over his feet.
 					const head = project(cam, { x: look.x, y: look.y, z: 7 });
-					assert.isBelow(head.y, p.y, where);
-					// Not looking straight down: the camera's right lies flat.
-					assert.closeTo(cam.right.z, 0, 1e-9, where);
-					assert.isAbove(Math.hypot(cam.fwd.x, cam.fwd.y), 0.15, where);
+					if (
+						Math.abs(p.x - 800) > 1 ||
+						p.y <= 900 * 0.4 ||
+						p.y >= 900 * 0.6 ||
+						head.y >= p.y ||
+						// Not looking straight down: the camera's right lies flat.
+						Math.abs(cam.right.z) > 1e-9 ||
+						Math.hypot(cam.fwd.x, cam.fwd.y) <= 0.15
+					) {
+						wrong.push(`${name} at ${look.x},${look.y} (${end})`);
+					}
 				}
 			}
 		}
+		assert.deepEqual(wrong.slice(0, 5), []);
 	});
 
 	test("never so wide that the picture bends, nor so tight it is a blur", () => {
@@ -172,6 +187,34 @@ describe("3D camera spots", () => {
 		assert.isBelow(standAt(st, { x: 10, y: 25 }, -1).x, 0);
 	});
 
+	test("down low behind the basket, clear of its stanchion and the photographers", () => {
+		// Never in a stanchion, at either end: over the top of it.
+		for (const x of [COURT_W + 1, COURT_W + 8, COURT_W - 3, -1, -8, 3]) {
+			for (const y of [COURT_H / 2 - 3, COURT_H / 2, COURT_H / 2 + 3]) {
+				assert.isAtLeast(lowestAt(x, y), 14, `${x},${y}`);
+			}
+		}
+		// The baseline's camera beside it at the ball's end, a man's height up,
+		// back off the floor and short of the photographers along the baseline
+		// (from 36.5 ft across: see crew.ts).
+		for (const end of [-1, 1]) {
+			for (const look of LOOKS) {
+				const p = standAt(SPOT_STANDS.baseline, look, end);
+				const where = `${end} at ${look.x},${look.y}`;
+				assert.isAtMost(p.z, 7, where);
+				assert.isAtLeast(Math.abs(p.y - COURT_H / 2), 4.5, where);
+				assert.isBelow(p.y, 36, where);
+				assert.isAtLeast(end > 0 ? p.x - COURT_W : -p.x, 5, where);
+			}
+		}
+		// The end's behind the far basket from the ball.
+		assert.isBelow(standAt(SPOT_STANDS.end, { x: 80, y: 25 }, 1).x, -10);
+		assert.isAbove(
+			standAt(SPOT_STANDS.end, { x: 14, y: 25 }, -1).x,
+			COURT_W + 10,
+		);
+	});
+
 	test("one man followed while he is on the floor, the play once he is not", () => {
 		const players = [
 			{ pid: 1, x: 30, y: 20, z: 0 },
@@ -198,5 +241,22 @@ describe("3D camera spots", () => {
 		);
 		// On ahead to where the ball is going, a long way up the floor.
 		assert.isAbove(followedAt(players, ball, undefined, 80).x, 50);
+	});
+
+	test("the near side of the building drawn only when a camera looks back at it", () => {
+		for (const x of [10, 47, 85]) {
+			const main = makeCamera({ x, width: 80, y: 20 }, 1600, 900, MAIN_RIG);
+			assert.isFalse(nearInSight(main), `main at ${x}`);
+			const op = { camX: x, camY: 25, camZ: 3, camW: 50 };
+			for (const spot of ["courtside", "high"] as const) {
+				const cam = standCamera(SPOT_STANDS[spot], op, 1, 1600, 900);
+				assert.isFalse(nearInSight(cam), `${spot} at ${x}`);
+			}
+			const far = { ...SPOT_STANDS.courtside, around: 180 };
+			assert.isTrue(
+				nearInSight(standCamera(far, op, 1, 1600, 900)),
+				`far side at ${x}`,
+			);
+		}
 	});
 });

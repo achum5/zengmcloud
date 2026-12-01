@@ -115,6 +115,7 @@ import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import { possessionSimHere } from "./possession/setting.ts";
+import { switchesOf } from "./switches.ts";
 import { playsHere } from "./floor/setting.ts";
 import {
 	gearFor,
@@ -602,6 +603,13 @@ const Court3D = ({
 	});
 	// (Whether the starting lineups are called out first - see intro.ts.)
 	const introKind = introKindOf(boxScore?.playoffs);
+	// How the device that simmed it stages a game, if it kept that: staged
+	// that way here too (see switches.ts).
+	const switches = useMemo(
+		() => switchesOf(boxScore),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[gid],
+	);
 	// The game staged, off the page's thread (see stageCourt.ts and the
 	// engine's useStaged) - the court on the warm-ups until it is. A part at
 	// a time (see parts.ts): the first played as soon as it is in, each after
@@ -613,10 +621,14 @@ const Court3D = ({
 			// The chart just doesn't show.
 		}
 	};
+	// A clip's lines, first to last (see stageCourt): only the period they
+	// are in staged. (Where it was when it opened: the cursor moves on as it
+	// plays.)
+	const clipFrom = useRef(cursor);
 	const { timeline: latestTl } = useStaged<Staged>(
 		events,
 		roster,
-		`${gid}|${gender}|${introKind}|${JSON.stringify(stakes ?? null)}`,
+		`${gid}|${gender}|${introKind}|${JSON.stringify(stakes ?? null)}|${JSON.stringify(switches ?? null)}`,
 		(w) =>
 			stageCourt(
 				{
@@ -626,8 +638,15 @@ const Court3D = ({
 					gender,
 					intro: introKind,
 					stakes,
+					...switches,
 				},
 				w,
+				until === undefined
+					? undefined
+					: {
+							from: Math.min(clipFrom.current, until - 1),
+							to: until - 1,
+						},
 			),
 		"court",
 		onFail,
@@ -637,12 +656,14 @@ const Court3D = ({
 		},
 		shotsOf,
 	);
-	// A clip to a line is cut from the whole game: not started till all of
-	// it is in. (Key plays start on the first part, each part's planned as
-	// it comes in - see planKeyPlays.)
-	const wholeWanted = until !== undefined;
+	// A clip to a line: not started till the game is staged through it. (Key
+	// plays start on the first part, each part's planned as it comes in - see
+	// planKeyPlays.)
 	const stagedTl =
-		latestTl && (!wholeWanted || latestTl.upTo === undefined)
+		latestTl &&
+		(until === undefined ||
+			latestTl.upTo === undefined ||
+			latestTl.upTo >= until)
 			? latestTl
 			: undefined;
 	// THE GAME SO FAR, AND THE NEXT PART OF IT. A part comes in while the one
@@ -1614,7 +1635,10 @@ const Court3D = ({
 				introKind ? `intro ${introKind}` : "no intro",
 				// (Staged by the new possession sim or not, and its plays - see
 				// stageCourt.ts.)
-				possessionSimHere() ? "game sim new" : "game sim old",
+				(switches?.possession ?? possessionSimHere())
+					? "game sim new"
+					: "game sim old",
+				...(switches ? ["its own switches"] : []),
 				`3D plays ${{ learned: "learned", floor: "on", off: "off" }[playsHere()]}`,
 				...(cursor > 0 ? [`from line ${cursor}`] : []),
 			].join(" · "),

@@ -366,6 +366,18 @@ const eyeOpen = (s: string, id: string) => {
 	for (const w of WHITES) {
 		t = paint(t, "fill", w, "#ffffff");
 	}
+	// (As big as drawn: the line round it his eye open out to its edge, and
+	// his pupil as big as drawn, its line and all - none of the rest of the
+	// lines drawn on it.)
+	t = t
+		.replace(
+			/style="([^"]*fill:#ffffff;[^"]*stroke:#000[^"]*)"/gi,
+			(_, st: string) => `style="${st};stroke:#ffffff;stroke-opacity:1"`,
+		)
+		.replace(
+			/style="([^"]*fill:#000;[^"]*stroke:#000[^"]*)"/gi,
+			(_, st: string) => `style="${st};stroke-opacity:1"`,
+		);
 	return unlined(t);
 };
 const lookOf = (
@@ -552,20 +564,27 @@ const layersSvg = async (
 		)
 		.join("")}</svg>`;
 };
-// (Which part of his mouth a pixel of its picture is - see mouthParts.)
+// (Which part of his mouth a pixel of its picture is - see mouthParts:
+// the nearest of their colors, so a pixel blended between two of them at
+// their edge is still one of them, no gap between them.)
+const PART_COLORS = [
+	[MOUTH_PART.line, 0, 255, 0],
+	[MOUTH_PART.inside, 0, 0, 255],
+	[MOUTH_PART.teeth, 255, 255, 255],
+	[MOUTH_PART.lips, 255, 0, 0],
+] as const;
 const partOf = (all: Uint8ClampedArray, o: number) => {
-	const r = all[o]!;
-	const g = all[o + 1]!;
-	const b = all[o + 2]!;
-	return g > 150 && r < 110 && b < 110
-		? MOUTH_PART.line
-		: b > 150 && r < 110 && g < 110
-			? MOUTH_PART.inside
-			: r > 190 && g > 190 && b > 190
-				? MOUTH_PART.teeth
-				: r > 150 && g < 110 && b < 110
-					? MOUTH_PART.lips
-					: 0;
+	let best = 0;
+	let near = 200 ** 2;
+	for (const [part, r, g, b] of PART_COLORS) {
+		const d =
+			(all[o]! - r) ** 2 + (all[o + 1]! - g) ** 2 + (all[o + 2]! - b) ** 2;
+		if (d < near) {
+			near = d;
+			best = part;
+		}
+	}
+	return best;
 };
 // (And as plain pixels, each apart.)
 const layersOf = async (svg: string): Promise<HeadLayers> => {

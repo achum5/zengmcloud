@@ -25,6 +25,7 @@ export const CAMERA_SPOTS = [
 	"courtside",
 	"baseline",
 	"corner",
+	"end",
 	"overhead",
 ] as const;
 export type CameraSpot = (typeof CAMERA_SPOTS)[number];

@@ -21,6 +21,7 @@ import {
 	setPossessionSim,
 } from "../LiveGame/court3d/possession/setting.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
+import { tellCourtSwitches } from "../../util/tellCourtSwitches.ts";
 import {
 	SOUND_SHOWN,
 	setSound,
@@ -129,6 +130,9 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		localActions.setNewInterface(state.newInterface === "show");
 		localActions.setRefreshedLook(state.refreshedLook === "show");
 		setPossessionSim(state.possessionSim === "show");
+		if (__SPORT === "basketball") {
+			tellCourtSwitches();
+		}
 		setMeter(state.frameRate === "show");
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");

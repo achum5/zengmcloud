@@ -659,6 +659,11 @@ CS_BESIDE_Y = BENCH_Y + 0.6
 CS_BESIDE_W = TABLE_X0 - BENCH_END - 1.6
 STAFF_N, STAFF_Y, STAFF_Z = 12, BENCH_Y - 2.0, 0.6
 COOLER_AT = (7, 8)
+# All along the near sideline: the front row's middles this far off the
+# floor, from past one baseline to past the other, the aisles through them.
+CS_NEAR_Y = COURT_H + 6.0
+CS_NEAR_X0, CS_NEAR_X1 = -2.0, COURT_W + 2.0
+CS_NEAR_AISLES = (19.0, COURT_W / 2, COURT_W - 19.0)
 
 
 def courtside_seats():
@@ -697,6 +702,15 @@ def courtside_seats():
             if (k if t == 0 else STAFF_N - 1 - k) in COOLER_AT:
                 continue
             seats.append(((x0 + (x1 - x0) * k / (STAFF_N - 1), STAFF_Y, STAFF_Z), (0.0, 1.0), t))
+    for r in range(2):
+        y = CS_NEAR_Y + r * CS_ROW
+        if r > 0:
+            steps.append((CS_NEAR_X0, CS_NEAR_X1, y - CS_ROW / 2, y + CS_ROW / 2, r * CS_STEP))
+        x = CS_NEAR_X0 + CS_CHAIR / 2 + (r % 2) * 0.5
+        while x < CS_NEAR_X1:
+            if not any(abs(x - a) < 1.4 for a in CS_NEAR_AISLES):
+                seats.append(((x, y, r * CS_STEP), (0.0, -1.0), None))
+            x += CS_CHAIR
     return seats, steps
 
 

@@ -12,6 +12,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 897,
+		date: "2026-12-01",
+		text: "3D games: the Baseline and Corner cameras now stand where real broadcast cameras do. Baseline is down low beside the basket with the play coming right at you, and Corner is up in the lower stands toward the ball's end. There's also a new End camera, up behind the far basket looking down the floor.",
+	},
+	{
+		n: 896,
+		date: "2026-12-01",
+		text: "3D highlight clips (the play-by-play's plays, the shot chart, Game Recap, the headline play) now show the play exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. A clip can take a few seconds longer to start the first time. Also, the bench now reacts to the real score after the first quarter.",
+	},
+	{
+		n: 895,
+		date: "2026-12-01",
+		text: "3D games: the arena is now built all the way round, so a camera on the floor looking back sees the near side's seats, suites and upper deck instead of a dark gap. The light in the stands is sharper too, with pools of light in the suites, shade under each row and real seat shapes, and two rows of courtside seats now run along the near sideline.",
+	},
+	{
+		n: 894,
+		date: "2026-12-01",
+		text: "3D games: the bench now claps when its team's defense forces a shot-clock or five-second violation, and jumps up for one late in a close game.",
+	},
+	{
+		n: 893,
+		date: "2026-12-01",
+		text: "3D games: players just out of the game often sit on the bench with a white towel draped round their neck for a few minutes, and take it off to wipe their face with it.",
+	},
+	{
+		n: 892,
+		date: "2026-12-01",
+		text: "Trading cards: nothing is printed over a player's face any more. On every design the whole head shows, tall hair and long beards included, and the name bar, award label, card number and rookie mark sit under or beside him. The lines pressed into the Chrome and Clean cards now run behind the player instead of across him.",
+	},
+	{
 		n: 891,
 		date: "2026-12-01",
 		text: "3D games: you can now move the camera. Under the gear, Camera lets you pick where it stands (Broadcast, High, Courtside, Baseline, Corner or Overhead), then move it higher or lower, further back or closer, around to any side of the floor, and zoom in or out. You can also have it follow one player up close wherever he goes. It's saved on your device and only changes your own view.",
