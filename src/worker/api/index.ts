@@ -4375,6 +4375,11 @@ const importPlayers = async ({
 		if (p.real) {
 			(p2 as any).real = p.real;
 		}
+		// (His gear in the 3D game, see common/playerGear.ts.)
+		const gear = cleanPlayerGear(p.gear);
+		if (gear) {
+			(p2 as any).gear = gear;
+		}
 
 		// Only add injury if the season wasn't changed by the user. These variables copied from ImportPlayers init
 		const exportedSeason: number | undefined =
@@ -7601,6 +7606,20 @@ const updateTeamGear = async ({
 	return { ok: true };
 };
 
+// Team Gear: the players' own picks (see common/playerGear.ts) taken off
+// everybody on a team, so they all wear the team's. The players it was.
+const resetTeamPlayersGear = async ({ tid }: { tid: number }) => {
+	const pids = [];
+	for (const p of await idb.cache.players.indexGetAll("playersByTid", tid)) {
+		if (p.gear !== undefined) {
+			delete p.gear;
+			await idb.cache.players.put(p);
+			pids.push(p.pid);
+		}
+	}
+	return pids;
+};
+
 const updateConfsDivs = async ({
 	confs,
 	divs,
@@ -9317,6 +9336,7 @@ const api = {
 		updateNationalBroadcasts,
 		storeScoreBugFont,
 		updateTeamGear,
+		resetTeamPlayersGear,
 		updateTeamUniform,
 		setJerseySkin,
 		getJerseySkins,

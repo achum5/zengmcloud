@@ -12,7 +12,7 @@ import {
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
 import { gearWorn, type GearPiece } from "../LiveGame/court3d/gearEra.ts";
-import type { GearView } from "../LiveGame/court3d/GearPreview.tsx";
+import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
 
@@ -186,6 +186,17 @@ const sideSelect = <T extends string>({
 	</select>
 );
 
+export const GEAR_VIEWS = [
+	["full", "Full"],
+	["upper", "Top"],
+	["lower", "Legs"],
+] as const;
+export const GEAR_POSES = [
+	["stand", "Stand"],
+	["shoot", "Shoot"],
+	["defend", "Defend"],
+] as const;
+
 const ARMS = [
 	["R", "Right arm"],
 	["L", "Left arm"],
@@ -212,6 +223,7 @@ export const GearForm = ({
 	realShoe,
 	realGear,
 	realShoeList,
+	copyFrom,
 	onChange,
 }: {
 	pid: number | undefined;
@@ -231,6 +243,8 @@ export const GearForm = ({
 	// Auto).
 	realGear?: PlayerGear;
 	realShoeList: Record<string, RealShoe>;
+	// Whose gear his can be copied from: the players with picks of their own.
+	copyFrom?: { pid: number; name: string; gear: PlayerGear }[];
 	onChange: (gear: PlayerGear | undefined) => void;
 }) => {
 	const face = useMemo((): FaceConfig | undefined => {
@@ -245,6 +259,7 @@ export const GearForm = ({
 	}, [faceJSON]);
 	const [side, setSide] = useState<"home" | "away">("home");
 	const [view, setView] = useState<GearView>("full");
+	const [pose, setPose] = useState<GearPose>("stand");
 	const colors = gearTeam?.colors ?? DEFAULT_TEAM_COLORS;
 	const picks = gear ?? {};
 
@@ -444,6 +459,7 @@ export const GearForm = ({
 						weight={weight}
 						season={season}
 						view={view}
+						pose={pose}
 					/>
 				</Suspense>
 				<Toggle
@@ -457,13 +473,15 @@ export const GearForm = ({
 				/>
 				<Toggle
 					label="View"
-					options={[
-						["full", "Full"],
-						["upper", "Top"],
-						["lower", "Legs"],
-					]}
+					options={GEAR_VIEWS}
 					value={view}
 					onChange={setView}
+				/>
+				<Toggle
+					label="Pose"
+					options={GEAR_POSES}
+					value={pose}
+					onChange={setPose}
 				/>
 			</div>
 
@@ -576,17 +594,42 @@ export const GearForm = ({
 					"Same",
 				)}
 
-				{gear ? (
-					<button
-						type="button"
-						className="btn btn-light-bordered btn-sm mt-1"
-						onClick={() => {
-							onChange(undefined);
-						}}
-					>
-						Reset to auto
-					</button>
-				) : null}
+				<div className="d-flex flex-wrap gap-2 mt-1">
+					{gear ? (
+						<button
+							type="button"
+							className="btn btn-light-bordered btn-sm"
+							onClick={() => {
+								onChange(undefined);
+							}}
+						>
+							Reset to auto
+						</button>
+					) : null}
+					{copyFrom && copyFrom.length > 0 ? (
+						<select
+							className="form-select form-select-sm"
+							aria-label="Copy gear from"
+							style={{ width: "auto", maxWidth: "100%" }}
+							value=""
+							onChange={(event) => {
+								const from = copyFrom.find(
+									(other) => String(other.pid) === event.target.value,
+								);
+								if (from) {
+									onChange(from.gear);
+								}
+							}}
+						>
+							<option value="">Copy from…</option>
+							{copyFrom.map((other) => (
+								<option key={other.pid} value={other.pid}>
+									{other.name}
+								</option>
+							))}
+						</select>
+					) : null}
+				</div>
 			</div>
 		</div>
 	);

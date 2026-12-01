@@ -1670,6 +1670,7 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 									realShoe={props.realShoe}
 									realGear={props.realGear}
 									realShoeList={props.realShoeList}
+									copyFrom={props.gearFrom}
 									onChange={(gear) => {
 										setState((prevState) => {
 											const next = { ...prevState.p };

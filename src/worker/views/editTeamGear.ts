@@ -2,7 +2,7 @@ import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { defineView, type ViewInput } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { cleanTeamGear } from "../../common/playerGear.ts";
+import { cleanPlayerGear, cleanTeamGear } from "../../common/playerGear.ts";
 
 const processInputs = (params: RouteParams<"editTeamGear">) => {
 	const tid =
@@ -31,6 +31,8 @@ const editTeamGear = async (inputs: ViewInput<typeof processInputs>) => {
 			pid: p.pid,
 			name: `${p.firstName} ${p.lastName}`,
 			lastName: p.lastName,
+			// (Gear of his own picked in Customize Player: it wins.)
+			picked: cleanPlayerGear(p.gear) !== undefined,
 		}));
 
 	return {

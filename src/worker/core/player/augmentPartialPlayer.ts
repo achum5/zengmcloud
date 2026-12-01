@@ -15,6 +15,7 @@ import { repairContracts } from "../contract/repairContracts.ts";
 import { type ContractInput, fillContractDefaults } from "../contract/index.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { randInt } from "../../../common/random.ts";
+import { cleanPlayerGear } from "../../../common/playerGear.ts";
 
 /**
  * Take a partial player object, such as from an uploaded JSON file, and add everything it needs to be a real player object.
@@ -87,6 +88,17 @@ const augmentPartialPlayer = async (
 
 	if (!p.face || !p.face.accessories) {
 		p.face = pg.face;
+	}
+
+	// (His gear in the 3D game, see common/playerGear.ts: a file's is kept
+	// as far as it can be worn.)
+	if (p.gear !== undefined) {
+		const gear = cleanPlayerGear(p.gear);
+		if (gear) {
+			p.gear = gear;
+		} else {
+			delete p.gear;
+		}
 	}
 
 	if (p.retiredYear === null) {

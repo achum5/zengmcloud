@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 832,
+		date: "2026-12-01",
+		text: "Gear: the preview in Customize Player and Team Gear can show the player shooting or defending, and Copy from gives him the gear picked for another player. Each roster page has a Gear link to Team Gear, which can now reset its players' own picks. Team gear is kept when a league is exported and imported.",
+	},
+	{
 		n: 831,
 		date: "2026-12-01",
 		text: "3D game: the players' reflections in the floor are soft now, the way a polished floor shows them, and fade away smoothly up the body instead of stopping at a hard line.",
