@@ -12,6 +12,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 864,
+		date: "2026-12-01",
+		text: "Draft night: in the close-ups at the green room tables and on the stage, a slightly bowed head no longer has its face slid down under the back of its head. Faces now look right from the low cameras.",
+	},
+	{
+		n: 863,
+		date: "2026-12-01",
+		text: "Team pages: each team's roster now shows what the team is doing today in 3D, in the empty space beside its info - on the team plane, in the locker room, at the shootaround, in the practice gym, in the front office's war room on trade deadline, lottery, draft and free agency days, and at the exit interviews after its season. Old seasons get rooms of their time. Shown where the screen leaves room for it, so nothing on the page moves.",
+	},
+	{
 		n: 862,
 		date: "2026-12-01",
 		text: "Real-player leagues: the Team Info file now lists the known gear of 16 real players, like Iverson's arm sleeve, Jordan's longer shorts, Stockton's short shorts, Kobe's low-tops from 2008-09 and the tall socks of Michael Cooper and Jason Terry. Load the latest Team Info and Apply Team Info to see it in the 3D game.",
