@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { MESH_PAINT } from "../meshGl.ts";
 import { PAINT_COMMON, PAINT_HEAD, SCULPT_AT } from "../sculptGl.ts";
-import { owned, rowed } from "./men.ts";
+import { HANDS_FRAG, owned, rowed } from "./men.ts";
 
 const count = (s: string, of: string) => s.split(of).length - 1;
 
@@ -20,6 +20,29 @@ describe("the men's shaders, made to read all the men's numbers at once", () => 
 		expect(rowed("vec4 b = texelFetch(uBones, ivec2(1, 2), 0);")).toBe(
 			"vec4 b = texelFetch(uBones, ivec2(1, 2), 0);",
 		);
+	});
+
+	test("his hands in the rest of him's shade: his rods read from his own row of the men's numbers", () => {
+		const out = owned(rowed(HANDS_FRAG));
+		// (Each end of each rod, and what is his alone on his row: none of
+		// them made a read of the masses' table.)
+		expect(count(out, "texelFetch(uBones, ivec2(")).toBe(2);
+		expect(count(HANDS_FRAG, "texelFetch(uBones, ivec2(")).toBe(2);
+		for (const read of out.matchAll(/texelFetch\(uBones, ivec2\(([^)]*)\)/g)) {
+			expect(read[1]).toMatch(/, uMRow$/);
+		}
+		// (Worked out for his hands and his nails, and only lit as a render
+		// has him.)
+		expect(out).toMatch(/handShade\(\s*P,/);
+		expect(out.indexOf("vec2 handShade(")).toBeLessThan(
+			out.search(/handShade\(\s*P,/),
+		);
+		expect(out.indexOf("#ifdef REAL_HANDS")).toBeLessThan(
+			out.search(/handShade\(\s*P,/),
+		);
+		expect(
+			`${PAINT_COMMON}${SCULPT_AT}`.split("#ifdef REAL_HANDS")[0],
+		).not.toContain("handShade(");
 	});
 
 	test("what is his alone is told once, in one block, the same each time", () => {

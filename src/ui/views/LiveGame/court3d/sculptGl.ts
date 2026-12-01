@@ -1009,7 +1009,15 @@ float sculptAt(vec2 p, out vec3 c, out float near, out int gf) {
 			vec3(1.0, 0.0, 0.0),
 			normalize(upC),
 			cloth ? 1 : 0,
-			vec2(1.0)
+			// (His hands in the rest of him's shade, as the rest of him is:
+			// see gpu/men.ts HANDS_FRAG.)
+			int(mf.z + 0.5) == ${HAND} || int(mf.z + 0.5) == ${NAIL}
+				? handShade(
+					P,
+					normalize(sn.x * uP[RT].xyz + sn.y * uP[DN].xyz + sn.z * uP[TW].xyz),
+					mf.w
+				)
+				: vec2(1.0)
 		) * dark;
 		return cover;
 	}

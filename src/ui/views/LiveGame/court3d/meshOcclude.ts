@@ -540,6 +540,14 @@ export const occludedAt = (
 	return [round, over];
 };
 
+// (The parts a point of his hand is of - 0 his right, 1 his left: his
+// hands are sculpted over him on the card, no points of his mesh, see
+// sculpt.ts MESH_KEEPS.)
+export const HAND_OF = [
+	(1 << PART.handR!) | (1 << PART.foreR!),
+	(1 << PART.handL!) | (1 << PART.foreL!),
+] as const;
+
 // The same, for the card (gpu/men.ts VERT): `cap(k, e)` each part's end
 // there - where it is, and how thick.
 const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
