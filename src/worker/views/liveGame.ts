@@ -17,6 +17,7 @@ import {
 } from "./gameLog.ts";
 import { primeTimeFor } from "../core/game/primeTime.ts";
 import { takeArenaLooks } from "../core/game/replayLooks.ts";
+import { putHands } from "../util/courtHands.ts";
 import { gamecastInfo } from "./liveGameInfo.ts";
 import { nationalBroadcastOf, nationalTag } from "./nationalBroadcast.ts";
 import { leagueBalls } from "../util/realBall.ts";
@@ -591,6 +592,7 @@ export default defineView({
 			// A rewatch of a saved game: flag it and build a small "2026 Playoffs" /
 			// "2026 Regular Season" label for the header.
 			let arenaThen: ArenaLooks | undefined;
+			let looksThen: ReplayLooks | undefined;
 			if (inputs.replay) {
 				(out.initialBoxScore as any).replay = true;
 				if (inputs.startAt !== undefined) {
@@ -605,6 +607,20 @@ export default defineView({
 				if (then) {
 					(out.initialBoxScore as any).replayLooks = then.looks;
 					arenaThen = then.looks.arena;
+					looksThen = then.looks;
+				}
+			}
+			// The hand each man shoots and dribbles with, where it is known.
+			if (__SPORT === "basketball") {
+				try {
+					await putHands(
+						out.initialBoxScore as any,
+						looksThen,
+						boxScore.season,
+					);
+				} catch (error) {
+					// Cosmetic: without them, one man in ten a left-hander.
+					console.error("Failed to load hands", error);
 				}
 			}
 			// The home team's building, for the 3D court: as it was that night

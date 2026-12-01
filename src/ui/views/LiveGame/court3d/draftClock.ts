@@ -8,6 +8,7 @@ import {
 	castState,
 	familyOf,
 	groundAt,
+	kinAt,
 	kinOf,
 	mix3,
 	NO_BALL,
@@ -22,6 +23,7 @@ import {
 	type Cam,
 	type DraftPlaces,
 	type DraftRoom,
+	type DraftTable,
 	type DraftTake,
 } from "./draftStage.ts";
 
@@ -90,6 +92,7 @@ export type ClockProspect = { pid: number } & Kid;
 type Seated = {
 	pid: number;
 	kid: Kid;
+	table: DraftTable;
 	take: DraftTake;
 	g: DraftPlaces;
 	k: number;
@@ -114,16 +117,39 @@ export const stageOnTheClock = (
 } => {
 	// Each at his own table - two of them at most, and not two at one.
 	const seated: Seated[] = [];
+	// (Those of their families who are in the game themselves, sat already.)
+	const there = new Set<number>();
 	for (const p of prospects) {
-		const take = takeOf(p.pid);
+		const { pid, ...like } = p;
+		// (A brother of his still on the board himself is at a table of his
+		// own, not at his; and nobody at two tables - their father at the
+		// first of his sons', nobody in his place at the other's.)
+		const mine = like.real?.filter(
+			(r) => !prospects.some((q) => q.pid === r.pid),
+		);
+		const kid: Kid = mine
+			? {
+					...like,
+					real: mine.filter((r) => !there.has(r.pid)),
+					...(mine.some((r) => r.who === "dad" && there.has(r.pid))
+						? { noDad: true as const }
+						: {}),
+				}
+			: like;
+		const table = kinAt(takeOf(pid), kid);
+		const { take } = table;
 		const g = placesOf(take);
 		if (
 			seated.some((s) => s.g.table.x === g.table.x && s.g.table.y === g.table.y)
 		) {
 			continue;
 		}
-		const { pid, ...kid } = p;
-		seated.push({ pid, kid, take, g, k: seated.length });
+		seated.push({ pid, kid, table, take, g, k: seated.length });
+		for (const r of [table.hugger, table.other, ...table.guests]) {
+			if (r) {
+				there.add(r.pid);
+			}
+		}
 		if (seated.length === 2) {
 			break;
 		}
@@ -131,10 +157,10 @@ export const stageOnTheClock = (
 	// His family round him (see kinOf): their own pids, a family apart.
 	const kinPid = (k: number, j: number) => -210 - 10 * k - j;
 	const cast: CrewMember[] = seated.flatMap((s) => [
-		kinOf(s.take.hugger, s.pid, s.kid, kinPid(s.k, 0)),
+		kinOf(s.take.hugger, s.pid, s.kid, kinPid(s.k, 0), s.table.hugger),
 		...(s.take.other === "none"
 			? []
-			: [kinOf(s.take.other, s.pid, s.kid, kinPid(s.k, 1))]),
+			: [kinOf(s.take.other, s.pid, s.kid, kinPid(s.k, 1), s.table.other)]),
 	]);
 
 	const cameraAt = (t: number, narrow: boolean): Cam => {
@@ -211,7 +237,7 @@ export const stageOnTheClock = (
 					: [sitting(kinPid(s.k, 1), s.g.otherSeat, t)]),
 			]),
 		room: {
-			families: seated.map((s) => familyOf(s.g, s.pid, s.kid)),
+			families: seated.map((s) => familyOf(s.g, s.pid, s.kid, s.table.guests)),
 			upAt: () => false,
 			clapAt: () => false,
 			jetFrom: Infinity,

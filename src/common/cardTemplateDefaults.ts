@@ -1,4 +1,4 @@
-import type { CardFont, CardTemplate } from "./cardTemplate.ts";
+import type { CardFont, CardPiece, CardTemplate } from "./cardTemplate.ts";
 
 // THE GAME'S OWN CARD TEMPLATES. Original designs, each with the feel of an
 // era but copying no real set: no brand names, no real set's layout. A
@@ -7,6 +7,26 @@ import type { CardFont, CardTemplate } from "./cardTemplate.ts";
 // a starting point for a new one.
 
 const FONT_DIR = "/fonts/cards";
+
+// The parts of a design that are the same on every card - the card stock,
+// wood, foil plates, chrome - and the light and gloss over the rest are
+// rendered in Blender (tools/cards) and drawn as pictures the size of the
+// card, each with a half-size copy for small cards.
+const rendered = (name: string): CardPiece => ({
+	show: "image",
+	x: 0,
+	y: 0,
+	w: 250,
+	h: 350,
+	src: `/img/cards/${name}.webp`,
+	small: `/img/cards/${name}-s.webp`,
+});
+// A fine texture that repeats (paper grain), each copy `tile` units across.
+const tiled = (name: string, tile: number, opacity = 1): CardPiece => ({
+	...rendered(name),
+	tile,
+	opacity,
+});
 
 const OSWALD: CardFont[] = [
 	{
@@ -54,11 +74,9 @@ const INTER: CardFont[] = [
 	},
 ];
 
-// Old printing: a fine dot screen over everything, and a worn edge.
+// Old printing: a fine dot screen over everything.
 const PRINT_DOTS =
 	"radial-gradient(rgba(60, 40, 10, 0.1) 0.6px, transparent 0.9px) 0 0 / 3px 3px";
-const WORN_EDGE =
-	"inset 0 0 0 1px rgba(120, 100, 60, 0.25), inset 0 0 12px rgba(150, 120, 60, 0.18)";
 
 // 1970s-80s: cream stock, a posed picture in a frame, a pennant with the team.
 const CLASSIC: CardTemplate = {
@@ -68,18 +86,28 @@ const CLASSIC: CardTemplate = {
 	height: 350,
 	radius: 8,
 	fonts: [...OSWALD, ...PLEX],
-	shine: { x: 11, y: 13, w: 226, h: 252, radius: 3 },
+	gloss: 0.15,
 	front: {
 		background: "#f2ece0",
 		pieces: [
 			{
-				show: "picture",
+				show: "box",
 				x: 11,
 				y: 13,
 				w: 226,
 				h: 252,
 				background:
 					"linear-gradient(#a9bfcb, #c9d5d6 70%, #b7b29f 70.5%, #a49d86)",
+				radius: 3,
+			},
+			// (Behind the player only: the cardboard around him stays printed.)
+			{ show: "foil", x: 11, y: 13, w: 226, h: 252, radius: 3 },
+			{
+				show: "picture",
+				x: 11,
+				y: 13,
+				w: 226,
+				h: 252,
 				border: "3px solid tier(team1)",
 				radius: 3,
 				zoom: 0.8,
@@ -114,7 +142,7 @@ const CLASSIC: CardTemplate = {
 				size: 9.5,
 				upper: true,
 				spacing: 0.8,
-				letters: 30,
+				letters: 26,
 			},
 			{
 				show: "box",
@@ -186,7 +214,9 @@ const CLASSIC: CardTemplate = {
 				letters: 2,
 			},
 			{ show: "box", x: 0, y: 0, w: 250, h: 350, background: PRINT_DOTS },
-			{ show: "box", x: 0, y: 0, w: 250, h: 350, radius: 8, shadow: WORN_EDGE },
+			// The cardboard's grain, its toned edges and rubbed corners.
+			tiled("paper", 100),
+			rendered("classic/front-light"),
 		],
 	},
 	back: {
@@ -235,7 +265,7 @@ const CLASSIC: CardTemplate = {
 				size: 9.5,
 				upper: true,
 				spacing: 0.3,
-				letters: 34,
+				letters: 28,
 			},
 			{ show: "box", x: 16, y: 59, w: 220, h: 1.5, background: "#262320" },
 			{
@@ -324,7 +354,8 @@ const CLASSIC: CardTemplate = {
 				align: "right",
 			},
 			{ show: "box", x: 0, y: 0, w: 250, h: 350, background: PRINT_DOTS },
-			{ show: "box", x: 0, y: 0, w: 250, h: 350, radius: 8, shadow: WORN_EDGE },
+			tiled("board", 100),
+			rendered("classic/back-light"),
 		],
 	},
 };
@@ -338,7 +369,7 @@ const HARDWOOD: CardTemplate = {
 	height: 350,
 	radius: 10,
 	fonts: ARCHIVO,
-	shine: { x: 7, y: 7, w: 236, h: 336, radius: 4 },
+	gloss: 0.6,
 	front: {
 		background: "tier(#fbfbf8)",
 		pieces: [
@@ -391,28 +422,10 @@ const HARDWOOD: CardTemplate = {
 				opacity: 0.18,
 				clip: "polygon(100% 45%, 100% 100%, 64% 100%)",
 			},
+			{ show: "foil", x: 0, y: 0, w: 250, h: 350 },
 			{ show: "picture", x: 7, y: 7, w: 236, h: 278, zoom: 0.85 },
-			{ show: "box", x: 7, y: 285, w: 236, h: 3, background: "#3a1d07" },
-			{
-				show: "box",
-				x: 7,
-				y: 288,
-				w: 236,
-				h: 55,
-				radius: 0,
-				background:
-					"repeating-linear-gradient(90deg, rgba(90, 50, 15, 0.35) 0 1px, transparent 1px 39px), repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 2px, transparent 2px 5px), linear-gradient(180deg, #c98d4b, #b57636 60%, #a7682b)",
-			},
-			{
-				show: "box",
-				x: 19,
-				y: 298,
-				w: 212,
-				h: 38,
-				clip: "polygon(3% 0, 100% 0, 97% 100%, 0 100%)",
-				background:
-					"linear-gradient(100deg, #8a6a1f 0%, #e9cd72 22%, #fff3be 34%, #c9a443 52%, #f2db86 70%, #94721f 100%)",
-			},
+			// The maple floor, the gold rule above it and the gold nameplate.
+			rendered("hardwood/front-art"),
 			{
 				show: "text",
 				text: "{first}",
@@ -496,7 +509,7 @@ const HARDWOOD: CardTemplate = {
 				italic: true,
 				size: 9,
 				upper: true,
-				letters: 32,
+				letters: 26,
 			},
 			{
 				show: "text",
@@ -525,6 +538,7 @@ const HARDWOOD: CardTemplate = {
 				italic: true,
 				size: 13,
 			},
+			rendered("hardwood/front-light"),
 		],
 	},
 	back: {
@@ -570,7 +584,7 @@ const HARDWOOD: CardTemplate = {
 				italic: true,
 				size: 17,
 				upper: true,
-				letters: 17,
+				letters: 13,
 			},
 			{
 				show: "picture",
@@ -596,7 +610,7 @@ const HARDWOOD: CardTemplate = {
 				weight: 800,
 				size: 9.5,
 				upper: true,
-				letters: 26,
+				letters: 21,
 			},
 			{
 				show: "text",
@@ -637,13 +651,17 @@ const HARDWOOD: CardTemplate = {
 				font: "Card Archivo",
 				size: 8.4,
 			},
-			{ show: "box", x: 12, y: 252, w: 3, h: 32, background: "team0" },
+			// (The bar beside the honors is the piece's own, so a card with
+			// none has no bar either.)
 			{
 				show: "facts",
-				x: 22,
-				y: 251,
-				w: 216,
-				h: 40,
+				x: 12,
+				y: 241,
+				w: 226,
+				h: 52,
+				padding: 10,
+				background:
+					"linear-gradient(teamDark, teamDark) 0 11px / 3px 32px no-repeat",
 				color: "#1d1d1d",
 				max: 2,
 				font: "Card Archivo",
@@ -677,6 +695,8 @@ const HARDWOOD: CardTemplate = {
 				size: 8,
 				align: "right",
 			},
+			tiled("paper", 100, 0.4),
+			rendered("hardwood/back-light"),
 		],
 	},
 };
@@ -689,21 +709,21 @@ const CHROME: CardTemplate = {
 	height: 350,
 	radius: 10,
 	fonts: BARLOW,
+	gloss: 0.8,
 	front: {
-		background:
-			"linear-gradient(135deg, #f4f7f9 0%, #a7b3bc 28%, #eef3f6 46%, #8c99a3 64%, #e3e9ed 82%, #9aa6af 100%)",
+		background: "linear-gradient(135deg, #e9eef2, #9ba7b0 50%, #dfe6ea)",
 		pieces: [
+			// Chromium board: a mirror with a lattice cut into it.
+			rendered("chrome/front-art"),
 			{
 				show: "box",
 				x: 0,
 				y: 0,
 				w: 250,
 				h: 350,
-				opacity: 0.55,
-				blend: "multiply",
-				background:
-					"repeating-linear-gradient(60deg, transparent 0 9px, team0 9px 10px), repeating-linear-gradient(-60deg, transparent 0 9px, team1 9px 10px)",
-				mask: "radial-gradient(circle at 50% 42%, transparent 0 34%, #000 75%)",
+				opacity: 0.5,
+				background: "linear-gradient(160deg, team0, team1)",
+				mask: "radial-gradient(circle at 50% 42%, transparent 0 26%, #000 72%)",
 			},
 			{
 				show: "box",
@@ -711,10 +731,10 @@ const CHROME: CardTemplate = {
 				y: 0,
 				w: 250,
 				h: 350,
-				opacity: 0.35,
-				blend: "color",
+				opacity: 0.3,
 				background: "tier(transparent)",
 			},
+			{ show: "foil", x: 0, y: 0, w: 250, h: 350 },
 			{
 				show: "picture",
 				x: 12,
@@ -807,7 +827,7 @@ const CHROME: CardTemplate = {
 				size: 10,
 				upper: true,
 				spacing: 1.4,
-				letters: 26,
+				letters: 24,
 			},
 			{
 				show: "text",
@@ -844,9 +864,10 @@ const CHROME: CardTemplate = {
 				w: 250,
 				h: 350,
 				radius: 10,
-				shadow:
-					"inset 0 0 0 3px tier(rgba(255, 255, 255, 0.55)), inset 0 0 0 4px rgba(0, 0, 0, 0.15)",
+				opacity: 0.8,
+				shadow: "inset 0 0 0 3.4px tier(transparent)",
 			},
+			rendered("chrome/front-light"),
 		],
 	},
 	back: {
@@ -977,6 +998,8 @@ const CHROME: CardTemplate = {
 				size: 9.5,
 				lineHeight: 1.3,
 			},
+			tiled("twill", 50),
+			rendered("chrome/back-light"),
 		],
 	},
 };
@@ -989,9 +1012,12 @@ const CLEAN: CardTemplate = {
 	height: 350,
 	radius: 10,
 	fonts: INTER,
+	gloss: 0.6,
 	front: {
 		background: "team0",
 		pieces: [
+			// (The number is printed over a shiny version's foil.)
+			{ show: "foil", x: 0, y: 0, w: 250, h: 350 },
 			{
 				show: "text",
 				text: "{num}",
@@ -1060,7 +1086,7 @@ const CLEAN: CardTemplate = {
 				size: 9,
 				upper: true,
 				spacing: 0.6,
-				letters: 34,
+				letters: 26,
 			},
 			{
 				show: "text",
@@ -1106,7 +1132,7 @@ const CLEAN: CardTemplate = {
 				size: 8.5,
 				upper: true,
 				spacing: 1.2,
-				letters: 32,
+				letters: 22,
 			},
 			{
 				show: "box",
@@ -1118,6 +1144,8 @@ const CLEAN: CardTemplate = {
 				border: "1.5px solid tier(team1)",
 				opacity: 0.7,
 			},
+			// The gloss, the pinstripe pressed into the color, the frame's bead.
+			rendered("clean/front-light"),
 		],
 	},
 	back: {
@@ -1135,7 +1163,7 @@ const CLEAN: CardTemplate = {
 				weight: 800,
 				size: 16,
 				upper: true,
-				letters: 18,
+				letters: 16,
 			},
 			{
 				show: "text",
@@ -1268,6 +1296,8 @@ const CLEAN: CardTemplate = {
 				size: 7.5,
 				align: "right",
 			},
+			tiled("paper", 100, 0.35),
+			rendered("clean/back-light"),
 		],
 	},
 };

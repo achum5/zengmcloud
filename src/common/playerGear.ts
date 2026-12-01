@@ -92,6 +92,25 @@ export type PlayerGear = {
 	goggles?: boolean;
 	// How long his shorts are, whatever the season's (see SHORTS_LENGTHS).
 	shorts?: ShortsLength;
+	// The hand he shoots, dribbles and finishes with - not said, about one
+	// man in ten a left-hander (see court3d lefty.ts). Not a piece he wears,
+	// but kept with them: picked in the same place, kept the same ways.
+	hand?: Hand;
+};
+
+export const HANDS = ["R", "L"] as const;
+export type Hand = (typeof HANDS)[number];
+
+// The pieces picked for him, his hand left out: what a reset to Auto takes
+// away and Copy from copies (his hand stays his own).
+export const piecesOf = (
+	gear: PlayerGear | undefined,
+): PlayerGear | undefined => {
+	if (gear === undefined) {
+		return undefined;
+	}
+	const { hand: _hand, ...pieces } = gear;
+	return Object.keys(pieces).length > 0 ? pieces : undefined;
 };
 
 // Where his shorts come down to: short (the seventies and eighties), to
@@ -260,6 +279,9 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 	}
 	if ((SHORTS_LENGTHS as readonly unknown[]).includes(raw.shorts)) {
 		out.shorts = raw.shorts as ShortsLength;
+	}
+	if ((HANDS as readonly unknown[]).includes(raw.hand)) {
+		out.hand = raw.hand as Hand;
 	}
 	for (const key of ["mask", "goggles"] as const) {
 		if (typeof raw[key] === "boolean") {

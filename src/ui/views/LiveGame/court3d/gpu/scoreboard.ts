@@ -26,6 +26,9 @@ import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 
 export const BOARD_STYLES = ["cube", "tower", "halo", "ring", "wide"] as const;
 export type BoardStyle = (typeof BOARD_STYLES)[number];
+// Each file of them: a board, or the clocks on the backs of the
+// stanchions (built the same way - see scoreboard.py's build_clocks).
+export type BoardFile = BoardStyle | "clocks";
 
 // The materials, by number (as scoreboard.py's MATS has them).
 export const BOARD_MATERIALS = [
@@ -63,7 +66,7 @@ export type BoardRegion = {
 	ft: [number, number];
 };
 export type BoardNote = {
-	style: BoardStyle;
+	style: BoardFile;
 	atlas: [number, number];
 	regions: Record<string, BoardRegion>;
 	// x0, y0, z0, x1, y1, z1 (feet).
@@ -135,22 +138,23 @@ export const parseBoard = (buf: ArrayBuffer): BoardData => {
 // Each style's file (and its light beside it), fetched once a visit (bump
 // its v when scoreboard.py's export is run again: the browser keeps the old
 // one otherwise).
-const FILES: Record<BoardStyle, number> = {
+const FILES: Record<BoardFile, number> = {
 	cube: 1,
 	tower: 1,
 	halo: 1,
 	ring: 1,
 	wide: 1,
+	clocks: 1,
 };
 type Loaded = { data: BoardData; light: HTMLImageElement };
 const loads: Partial<
 	Record<
-		BoardStyle,
+		BoardFile,
 		{ loading?: Promise<Loaded | undefined>; loaded?: Loaded; failed?: number }
 	>
 > = {};
 const RETRY_MS = 30_000;
-const load = (style: BoardStyle) => {
+const load = (style: BoardFile) => {
 	const l = (loads[style] ??= {});
 	if (
 		!l.loading &&
@@ -185,7 +189,7 @@ const load = (style: BoardStyle) => {
 	return l.loading;
 };
 // (Fetched ahead, before the game asks for it - its building known.)
-export const boardFetch = (style: BoardStyle) => {
+export const boardFetch = (style: BoardFile) => {
 	void load(style);
 };
 
@@ -456,14 +460,14 @@ const start = (
 
 const cards = new WeakMap<
 	WebGL2RenderingContext,
-	Partial<Record<BoardStyle, BoardGl | null>>
+	Partial<Record<BoardFile, BoardGl | null>>
 >();
 
 // The board ready to be drawn on this card, or not yet (fetched the first
 // time it is asked for; undefined meanwhile, or where it can't be).
 export const boardReady = (
 	gl: WebGL2RenderingContext,
-	style: BoardStyle,
+	style: BoardFile,
 ): BoardGl | undefined => {
 	let on = cards.get(gl);
 	if (!on) {

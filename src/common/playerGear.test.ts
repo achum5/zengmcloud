@@ -1,5 +1,10 @@
 import { assert, describe, test } from "vitest";
-import { cleanPlayerGear, cleanTeamGear, gearHex } from "./playerGear.ts";
+import {
+	cleanPlayerGear,
+	cleanTeamGear,
+	gearHex,
+	piecesOf,
+} from "./playerGear.ts";
 
 describe("cleanPlayerGear", () => {
 	test("keeps what can be worn", () => {
@@ -182,6 +187,22 @@ describe("cleanPlayerGear", () => {
 			wrist: { arms: "L" },
 		} as const;
 		assert.deepEqual(cleanPlayerGear(gear), gear);
+	});
+
+	test("his hand is kept with it, and stays his own", () => {
+		assert.deepEqual(cleanPlayerGear({ hand: "L" }), { hand: "L" });
+		assert.deepEqual(cleanPlayerGear({ hand: "R", sock: "white" }), {
+			hand: "R",
+			sock: "white",
+		});
+		assert.isUndefined(cleanPlayerGear({ hand: "left" }));
+		assert.isUndefined(cleanPlayerGear({ hand: "RL" }));
+		// The pieces without it: nothing, a hand alone.
+		assert.isUndefined(piecesOf({ hand: "L" }));
+		assert.isUndefined(piecesOf(undefined));
+		assert.deepEqual(piecesOf({ hand: "L", sock: "white" }), {
+			sock: "white",
+		});
 	});
 
 	test("colors follow his team", () => {

@@ -3,7 +3,7 @@
 // (weights.py), his shoes put on by shoes.py (shoe.py), his uniform by
 // garments.py (clothes.py). Do not edit: bake it again.
 export const BODY_META = {
-	points: 6788,
+	points: 10356,
 	bones: [
 		"pelvis",
 		"spine1",
@@ -69,5 +69,5 @@ export const BODY_META = {
 		palmL: [0.0123, 0.27514, 0.5012],
 	},
 	localStep: 9.545842185616494e-6,
-	shoe: { from: 2562, count: 1480 },
+	shoe: { from: 2562, count: 3922 },
 } as const;

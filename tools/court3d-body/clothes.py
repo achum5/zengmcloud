@@ -625,7 +625,7 @@ if SIM:
 	print("hung", FRAMES, "frames", flush=True)
 # ---- out --------------------------------------------------------------------------
 # Each garment's parts (see sculptGl.ts garb): what the game paints it as.
-PART = {"jersey": 16, "shorts": 17, "thighs": 18}
+PART = {"jersey": 16, "shorts": 17, "thighs": 18, "tee": 19}
 # The faces of him each is held by (its weights his there - garments.py).
 HELD_BY = {
 	"jersey": {"torso", "neck"},
@@ -782,6 +782,154 @@ for ob in (jer, sho, thi):
 		dist = np.full(len(V), 9.0)
 	garments[name] = dict(V=V, T=T, kind=kind, part=np.full(len(V), PART[name]), dist=dist, bface=bf, bary=bc, made=made[name])
 	print(name, "points", len(V), "faces", len(T), "kinds", sorted({KIND_NAMES[k] for k in kind}), flush=True)
+
+
+# ---- a T-shirt under his jersey ----------------------------------------------------
+# (Worn by a player whose gear has one - figure.ts Gear.tee: what of it
+# shows is its short sleeves out of his armholes, its crew collar round the
+# bottom of his neck, and its front in the V of his jersey's neck. His skin
+# let out a little, his upper arms each in a sleeve looser than that, out
+# to its hem so far down from his shoulder toward his elbow; cut round his
+# neck there, and at his waistband - and none of it more than T_UNDER in
+# under his jersey kept: nothing of it is seen there, and his skin under it
+# is not drawn either (garments.py).)
+T_EASE = 0.0012
+T_HEM = 0.52
+# (How much looser than his arm a sleeve is: from this far down it (none
+# above, over his shoulder and in his armpit, where it is his skin let out
+# as the rest of it is), and at its hem - and how much more round its hem,
+# flared as a sleeve hangs.)
+T_SLEEVE = (0.04, 0.22, 0.0035, 0.006)
+T_FLARE = 0.0015
+# (Its collar: how high at the middle of his neck, how much lower for
+# each height forward of it - lower at his throat than at his nape.)
+T_NECK = (0.7305, 0.32)
+T_UNDER = 0.016
+T_FACES = int(os.environ.get("T_FACES", "1800"))
+T_SMOOTH = int(os.environ.get("T_SMOOTH", "4"))
+T_KINDS = {"torso", "neck", "upperR", "upperL"}
+
+
+def arm_of(s):
+	"""His upper arm's axis: its shoulder, which way, how long."""
+	sh, el = J["shoulder" + s], J["elbow" + s]
+	ax = el - sh
+	L = float(np.linalg.norm(ax))
+	return sh, ax / L, L
+
+
+def along_arm(X, s):
+	"""How far along his upper arm (0 his shoulder, 1 his elbow) and how far
+	out from its axis each of X is."""
+	sh, ax, L = arm_of(s)
+	q = X - sh
+	a = q @ ax
+	r = np.linalg.norm(q - np.outer(a, ax), axis=1)
+	return a / L, r
+
+
+def arm_round(s):
+	"""How far his upper arm's skin is from its axis, along it."""
+	pts = np.unique(B.tris[kinds_mask({"upper" + s})])
+	a, r = along_arm(B.P[pts], s)
+	at = np.linspace(-0.1, 0.9, 11)
+	rr = np.array([np.median(r[(a >= x - 0.06) & (a < x + 0.06)]) for x in at])
+	return at, rr
+
+
+def sleeve_cut(V):
+	"""How far in from each sleeve's hem (heights; less than none, past it),
+	for the points of either upper arm."""
+	f = np.full(len(V), 9.0)
+	for s in "RL":
+		_, _, L = arm_of(s)
+		a, r = along_arm(V, s)
+		mine = (r < 0.09) & ((V[:, 1] < 0) if s == "R" else (V[:, 1] >= 0)) & (a > 0.2)
+		f = np.where(mine, (T_HEM - a) * L, f)
+	return f
+
+
+def neck_cut(V):
+	return T_NECK[0] - T_NECK[1] * V[:, 0] - V[:, 2]
+
+
+def under_jersey(V, jer):
+	"""How far in under his jersey each of V is (as garments.py's cover):
+	the jersey's point nearest it, how far that is from its open edges,
+	less how far along it the point is from it."""
+	JV, JT, jd = jer["V"], jer["T"], jer["dist"]
+	tree = BVHTree.FromPolygons([tuple(p) for p in JV], [tuple(int(x) for x in t) for t in JT])
+	out = np.empty(len(V))
+	for i, p in enumerate(V):
+		loc, nrm, f, dist = tree.find_nearest(Vector(p))
+		a, b, c = JV[JT[f]]
+		q = np.array(loc)
+		v0, v1, v2 = b - a, c - a, q - a
+		d00, d01, d11 = v0 @ v0, v0 @ v1, v1 @ v1
+		d20, d21 = v2 @ v0, v2 @ v1
+		den = d00 * d11 - d01 * d01
+		w1 = (d11 * d20 - d01 * d21) / den
+		w2 = (d00 * d21 - d01 * d20) / den
+		w = np.clip([1 - w1 - w2, w1, w2], 0, 1)
+		w /= w.sum()
+		off = p - q
+		n = np.array(nrm)
+		along = np.sqrt(max(0.0, float(off @ off) - float(off @ n) ** 2))
+		out[i] = float(w @ jd[JT[f]]) - along
+	return out
+
+
+def tee(jer):
+	tree, _ = tree_of(kinds_mask(T_KINDS))
+	hem = BAND_U - J_TUCK
+	lo, shape, X = grid((-0.085, -0.215, hem - 0.01), (0.085, 0.215, T_NECK[0] + 0.035))
+	print("tee grid", shape, len(X), flush=True)
+	d, _ = signed(tree, X)
+	F = d - T_EASE
+	for s in "RL":
+		at, rr = arm_round(s)
+		a, r = along_arm(X, s)
+		loose = smooth01(T_SLEEVE[0], T_SLEEVE[1], a) * (
+			T_SLEEVE[2] + (T_SLEEVE[3] - T_SLEEVE[2]) * np.clip((a - T_SLEEVE[1]) / (T_HEM - T_SLEEVE[1]), 0, 1)
+		)
+		loose += T_FLARE * smooth01(T_HEM - 0.2, T_HEM, a)
+		R = np.interp(a, at, rr) + T_EASE + loose
+		on = ((X[:, 1] < 0) if s == "R" else (X[:, 1] >= 0)) & (a > T_SLEEVE[0]) & (a < T_HEM + 0.15)
+		F = np.where(on, smin(F, r - R, 0.004), F)
+	V, Q = nets(F.reshape(shape).astype(np.float32), lo, shape)
+	T = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
+	# (Smoothed whole, before it is cut: smoothed after, the slivers its
+	# cuts leave along its hems were drawn out into spikes.)
+	V = taubin(V, neighbours(T, len(V))[0], T_SMOOTH)
+	f = np.minimum(np.minimum(neck_cut(V), sleeve_cut(V)), V[:, 2] - hem)
+	V, T = clip(V, T, f)
+	# (None of it deep in under his jersey.)
+	under = under_jersey(V, jer)
+	T = T[(under[T] < T_UNDER).any(axis=1)]
+	used = np.unique(T)
+	remap = -np.ones(len(V), np.int64)
+	remap[used] = np.arange(len(used))
+	V, T = V[used], remap[T]
+	ob = make("tee", V, T)
+	tidy(ob, T_FACES, 0)
+	for p in ob.data.polygons:
+		p.use_smooth = True
+	return ob
+
+
+def tee_edge(V):
+	"""Its open edges that are its own - its collar, its sleeves' hems - not
+	where it was cut off under his jersey."""
+	return lambda p: abs(neck_cut(p[None])[0]) < 0.004 or abs(sleeve_cut(p[None])[0]) < 0.004
+
+
+if os.environ.get("TEE", "1") == "1":
+	te = tee(garments["jersey"])
+	V, T = mesh_of(te)
+	bf, bc = bound(V, T, T_KINDS)
+	dist = edge_dist(V, T, tee_edge(V))
+	garments["tee"] = dict(V=V, T=T, kind=np.full(len(T), KIND_NAMES.index("torso")), part=np.full(len(V), PART["tee"]), dist=dist, bface=bf, bary=bc, made=V.copy())
+	print("tee points", len(V), "faces", len(T), flush=True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "clothes.blend"))
 np.savez(
 	os.path.join(OUT, "clothes.npz"),

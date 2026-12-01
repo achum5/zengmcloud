@@ -51,7 +51,9 @@ import { useWideFloor } from "../useWideFloor.ts";
 import {
 	adjust,
 	adjustCard,
+	cardAway,
 	cardHeld,
+	CARD_KEEP_MS,
 	CARD_SCALES,
 	fineNow,
 	makeCardRes,
@@ -238,7 +240,7 @@ import type {
 	GameLeader,
 	GamecastInfo,
 } from "../../../../worker/views/liveGameInfo.ts";
-import { copyLog, logLine, logRun, noteCut } from "./runLog.ts";
+import { awayIn, copyLog, logLine, logRun, noteCut } from "./runLog.ts";
 import { renderBegins, renderEnds } from "./renderTime.ts";
 import {
 	aimFor,
@@ -1002,6 +1004,7 @@ const Court3D = ({
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(spec.board);
+				boardFetch("clocks");
 			}
 			return makeJumbotron(
 				spec.style,
@@ -2729,6 +2732,19 @@ const Court3D = ({
 					card?.whole && card.whole.at > wholeSeen ? card.whole : undefined;
 				if (whole) {
 					wholeSeen = whole.at;
+				}
+				// (A step coarser just before the page went out of sight: the
+				// page going, not the card - undone, see cardAway.)
+				const step = cardRes.step;
+				if (
+					card &&
+					step &&
+					awayIn(step.at, step.at + CARD_KEEP_MS) &&
+					cardAway(cardRes, shownAt)
+				) {
+					logLine(
+						`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
+					);
 				}
 				if (
 					card &&

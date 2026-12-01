@@ -17,9 +17,12 @@ import {
 	restJoint,
 	restOf,
 	skinned,
+	TEE_WEAR,
 	UNDER_IN,
+	WEAR,
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
+import { HAND_META } from "./handMesh.meta.ts";
 import { STAFF_GARB, STAFF_WEAR } from "./staffWear.ts";
 import { bodyOf, MESH_BUILD, poseAt, skeleton, type V3 } from "./poses.ts";
 
@@ -137,6 +140,44 @@ describe("mesh bodies", () => {
 			}
 			expect(gaps, anim).toBe(0);
 		}
+	});
+
+	test("his hands joined to his forearms: one skin at each wrist", () => {
+		const m = meshData()!;
+		const T = m.all.tris;
+		// (Each edge of his forearms' and hands' faces, and how many faces
+		// have it.)
+		const kinds = new Set(
+			["foreR", "foreL", "handR", "handL"].map((k) => MESH_KINDS.indexOf(k)),
+		);
+		const uses = new Map<string, number>();
+		const handOf = new Map<number, number>();
+		for (let t = 0; t < T.length / 3; t++) {
+			const k = m.all.kind[t]!;
+			if (!kinds.has(k)) {
+				continue;
+			}
+			for (let c = 0; c < 3; c++) {
+				const a = T[t * 3 + c]!;
+				const b = T[t * 3 + ((c + 1) % 3)]!;
+				const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+				uses.set(key, (uses.get(key) ?? 0) + 1);
+				if (MESH_KINDS[k]!.startsWith("hand")) {
+					handOf.set(a, k);
+				}
+			}
+		}
+		// Near his hands (an edge with a point of a hand in it), each edge two
+		// faces': none open, none folded over another.
+		let near = 0;
+		for (const [key, n] of uses) {
+			const [a, b] = key.split(" ").map(Number);
+			if (handOf.has(a!) || handOf.has(b!)) {
+				near += 1;
+				expect(n, key).toBe(2);
+			}
+		}
+		expect(near).toBeGreaterThan(2000);
 	});
 
 	test("his shorts as long as his season's", () => {
@@ -298,7 +339,67 @@ describe("mesh bodies", () => {
 			expect(w).toBeCloseTo(1, 3);
 		}
 		expect(edges).toBeGreaterThan(0);
-		expect([...seen].sort()).toEqual([GARB.jersey, GARB.shorts, GARB.thigh]);
+		expect([...seen].sort()).toEqual([
+			GARB.jersey,
+			GARB.shorts,
+			GARB.thigh,
+			GARB.tee,
+		]);
+	});
+
+	// A T-shirt under his jersey (clothes.py tee, garments.py): its own
+	// points last of his uniform's, drawn only on him in it with one - and
+	// his skin under it then not; his sleeves carried by his upper arms.
+	test("a T-shirt under his jersey: worn only with it, over his skin", () => {
+		const m = meshData()!;
+		expect(m.teeFrom).toBeGreaterThan(m.nBare);
+		expect(m.teeFrom).toBeLessThan(m.staffFrom);
+		const faces = (f: { tris: Uint16Array }) => {
+			const set = new Set<string>();
+			for (let t = 0; t < f.tris.length / 3; t++) {
+				set.add([...f.tris.subarray(t * 3, t * 3 + 3)].join(","));
+			}
+			return set;
+		};
+		const tee = facesIn(m, TEE_WEAR);
+		expect(tee).toBe(m.tee);
+		const inTee = faces(tee);
+		const inUniform = faces(m.uniform);
+		const bare = faces(m);
+		let own = 0;
+		let under = 0;
+		for (let t = 0; t < m.wear.length; t++) {
+			const key = [...m.all.tris.subarray(t * 3, t * 3 + 3)].join(",");
+			const w = m.wear[t]!;
+			if (w === WEAR.tee) {
+				own += 1;
+				expect(inTee.has(key)).toBe(true);
+				expect(inUniform.has(key) || bare.has(key)).toBe(false);
+				for (let j = 0; j < 3; j++) {
+					const i = m.all.tris[t * 3 + j]!;
+					expect(i).toBeGreaterThanOrEqual(m.teeFrom);
+					expect(garbOf(m, i)).toBe(GARB.tee);
+				}
+			} else if (w === WEAR.untee) {
+				under += 1;
+				expect(inTee.has(key)).toBe(false);
+				expect(inUniform.has(key) && bare.has(key)).toBe(true);
+			} else if (w === WEAR.uniform) {
+				expect(inTee.has(key)).toBe(true);
+			}
+		}
+		expect(own).toBeGreaterThan(1000);
+		expect(under).toBeGreaterThan(300);
+		// (Its sleeves: on his upper arms, held by them.)
+		let sleeve = 0;
+		for (let i = m.teeFrom; i < m.staffFrom; i++) {
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				if (/^upper/.test(BODY_BONES[m.bone[j]!]!) && m.weight[j]! > 0.5) {
+					sleeve += 1;
+				}
+			}
+		}
+		expect(sleeve).toBeGreaterThan(100);
 	});
 
 	// (See meshBody.ts UNDER_IN, garments.py cover.)
@@ -504,10 +605,11 @@ describe("mesh bodies", () => {
 		expect(CARRIED_MADE).toBeGreaterThan(BODY_BONES.length);
 	});
 
-	// His shoes cut low or high (see meshBody.ts ShoeShape): each point of
-	// them where that cut has it, the rest of him as he is in mids - and a
-	// low-top's collar lower than a mid's, a high-top's higher.
-	test("his shoes cut low and high", () => {
+	// His shoes cut low, high or old canvas (see meshBody.ts ShoeShape): each
+	// point of them where that cut has it, the rest of him as he is in mids -
+	// and a low-top's collar lower than a mid's, a high-top's and a canvas
+	// shoe's higher.
+	test("his shoes cut low, high and canvas", () => {
 		const m = meshData()!;
 		const rest = (local: Float32Array, i: number) => {
 			const at = { f: 0, s: 0, u: 0 };
@@ -528,10 +630,10 @@ describe("mesh bodies", () => {
 		const mid = meshLocals();
 		expect(meshLocals(undefined, undefined, false, "mid")).toBe(mid);
 		const tops: Record<string, number> = {};
-		for (const shoe of ["low", "high"] as const) {
+		for (const shoe of ["low", "high", "canvas"] as const) {
 			const local = meshLocals(undefined, undefined, false, shoe);
 			expect(local).not.toBe(mid);
-			const cut = m.shoeCuts![shoe];
+			const cut = m.shoeCuts![shoe]!;
 			const count = cut.length / 3;
 			let top = -1;
 			for (let i = 0; i < m.n; i++) {
@@ -549,11 +651,12 @@ describe("mesh bodies", () => {
 			tops[shoe] = top;
 		}
 		let midTop = -1;
-		for (let k = 0; k < m.shoeCuts!.low.length / 3; k++) {
+		for (let k = 0; k < m.shoeCuts!.low!.length / 3; k++) {
 			midTop = Math.max(midTop, rest(mid, m.shoeFrom + k).u);
 		}
 		expect(tops.low).toBeLessThan(midTop);
 		expect(tops.high).toBeGreaterThan(midTop);
+		expect(tops.canvas).toBeGreaterThan(midTop);
 	});
 
 	// His uniform drawn on a sprite (see meshGl.ts) as the game's men are:
@@ -626,11 +729,17 @@ describe("mesh bodies", () => {
 
 	// The officials' and the coaches' clothes (staffWear.ts): cloth of their
 	// own after the body's points, each outfit the body's faces it leaves
-	// showing and its own.
+	// showing and its own - his hands after the body's points, and in each.
 	test("an official's and a coach's clothes made as cloth", () => {
 		const m = meshData()!;
 		expect(m.staff).toBeDefined();
-		expect(m.staffFrom).toBe(BODY_META.points);
+		expect(m.staffFrom).toBe(BODY_META.points + 2 * HAND_META.points);
+		const handR = MESH_KINDS.indexOf("handR");
+		const handL = MESH_KINDS.indexOf("handL");
+		let hands = 0;
+		for (let t = 0; t < m.kind.length; t++) {
+			hands += m.kind[t] === handR || m.kind[t] === handL ? 1 : 0;
+		}
 		const seen = new Set<number>();
 		for (let i = m.staffFrom; i < m.n; i++) {
 			seen.add(garbOf(m, i));
@@ -648,6 +757,7 @@ describe("mesh bodies", () => {
 			let own = 0;
 			let bareTorso = 0;
 			let bareShin = 0;
+			let bareHands = 0;
 			const garbs = new Set<number>();
 			for (let t = 0; t < f.kind.length; t++) {
 				const v = f.tris[t * 3]!;
@@ -660,6 +770,7 @@ describe("mesh bodies", () => {
 					expect(v).toBeLessThan(m.nBare);
 					bareTorso += f.kind[t] === torso ? 1 : 0;
 					bareShin += f.kind[t] === shin ? 1 : 0;
+					bareHands += f.kind[t] === handR || f.kind[t] === handL ? 1 : 0;
 				}
 			}
 			expect(own, cloth).toBeGreaterThan(4000);
@@ -668,6 +779,7 @@ describe("mesh bodies", () => {
 			// but for his skin in an official's V-neck, his shirt in a suit's
 			// open front.)
 			expect(bareShin, cloth).toBeLessThan(80);
+			expect(bareHands, cloth).toBe(hands);
 			expect(bareTorso, cloth).toBeLessThan(cloth === "quarterZip" ? 60 : 500);
 		}
 	});

@@ -869,6 +869,53 @@ const plainOut = (
 		data[o + 3] = PIC_SKIN;
 	}
 };
+// The sides of his head on the picture (as plainOut) softened up and down
+// them, over so far each way (faces.js units): each row of them is drawn
+// out back along his head (see mesh), so a hairline or a beard's edge that
+// steps from row to row as drawn would be stripes down it - but not a band
+// round his head, its stripes as they are.
+const SIDE_SOFT = 10;
+const sideSoftened = (
+	data: Uint8ClampedArray,
+	w: number,
+	h: number,
+	pw: number,
+	x0: number,
+	px: number,
+) => {
+	const R = Math.max(1, Math.round(SIDE_SOFT / px));
+	const col = new Float32Array(h * 3);
+	const own = new Uint8Array(h);
+	for (let x = 0; x < w; x++) {
+		for (let y = 0; y < h; y++) {
+			const o = ((h + y) * pw + x0 + x) * 4;
+			col.set([data[o]!, data[o + 1]!, data[o + 2]!], y * 3);
+			own[y] = data[o + 3] === PIC_CLOTH ? 0 : 1;
+		}
+		for (let y = 0; y < h; y++) {
+			if (!own[y]) {
+				continue;
+			}
+			let r = 0;
+			let g = 0;
+			let b = 0;
+			let n = 0;
+			for (let d = -R; d <= R; d++) {
+				const yy = Math.min(h - 1, Math.max(0, y + d));
+				if (own[yy]) {
+					r += col[yy * 3]!;
+					g += col[yy * 3 + 1]!;
+					b += col[yy * 3 + 2]!;
+					n++;
+				}
+			}
+			const o = ((h + y) * pw + x0 + x) * 4;
+			data[o] = r / n;
+			data[o + 1] = g / n;
+			data[o + 2] = b / n;
+		}
+	}
+};
 // A curve (y = a + b x + c x x) as near as can be through these points.
 const curveThrough = (xs: readonly number[], ys: readonly number[]) => {
 	const m = xs.reduce((t, v) => t + v, 0) / xs.length;
@@ -2386,6 +2433,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	// his chin, the arms of his glasses - the same carried out: his edge
 	// is colored from just there.)
 	plainOut(data, plainKnown, w, h, pw, backAt);
+	sideSoftened(data, w, h, pw, backAt, px);
 	// (Between the drawing and the rest, more of the drawing: nothing dark
 	// beside either when the picture is drawn small.)
 	for (let y = 0; y < ph; y++) {

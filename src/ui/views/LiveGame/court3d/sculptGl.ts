@@ -24,11 +24,17 @@ import {
 	type KitArt,
 } from "./kitArt.ts";
 import {
+	CANVAS_STRIPE,
+	EYELET,
 	GARB,
 	MESH_KINDS,
 	MESH_SS,
 	meshReady,
+	SHOE_PANEL,
 	SHOE_PART,
+	SHOE_STRIPE,
+	SHOE_TONE,
+	shoeShapeOf,
 	THIGH_OUT,
 } from "./meshBody.ts";
 import {
@@ -44,7 +50,7 @@ import {
 	SHOE_UNIT,
 } from "./meshGl.ts";
 import type { Body } from "./poses.ts";
-import { SHOE_TOP, type ShoeArt } from "./shoeArt.ts";
+import { type ShoeArt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
 import { STAFF_GARB, STAFF_PAINT } from "./staffWear.ts";
 import {
 	BACK_LIGHT,
@@ -237,8 +243,10 @@ const names = [
 	"SHEET0",
 	// u0, a row of the sheet on the big one, how many times it is shrunk
 	"SHEET1",
-	// A real shoe's picture (see shoeArt.ts): how high his shoe stands at
-	// its collar (0: none), the picture's width and height
+	// His shoe and a real shoe's picture on it (see shoeArt.ts): how high
+	// it stands at its collar, the picture's width and height (0: none);
+	// and how high again as a share of his height - less than 0 on canvas
+	// shoes, not leather
 	"SHOE_ART",
 	// His socks: up each shin (see sculpt.ts sockLines) - its way up, and
 	// how far that way his ankle is
@@ -256,7 +264,8 @@ const names = [
 	// wristband starts (R, L: WRIST_FROM)
 	"LIMBS",
 	// The color of his tape (0xRRGGBB and 1 more, 0 white); what is on each
-	// knee (R, L: see sculpt.ts kneeStyleOf); -
+	// knee (R, L: see sculpt.ts kneeStyleOf); the color of the T-shirt under
+	// his jersey (0xRRGGBB and 1 more, 0 none: see meshBody.ts GARB)
 	"MORE",
 ] as const;
 type Name = (typeof names)[number];
@@ -630,10 +639,12 @@ bool cloth;
 // (So much lighter or darker there: see sculpt.ts CLOTH.)
 float tone;
 // Which part of his shoe a point of the mesh's shoe is on (meshBody.ts
-// SHOE_PARTS) - and on its sole, how far above the outsole's top edge: -1,
-// a shoe of masses, painted round its axis.
+// SHOE_PARTS) - and on its sole, how far above the outsole's top edge (on
+// a panel which one, on an eyelet 1 at its hole), and how far up the sole:
+// -1, a shoe of masses, painted round its axis.
 int shoePart = -1;
 float shoeTread = 0.0;
+float shoeUp = 0.0;
 // Which garment of his uniform a point of the mesh is in (meshBody.ts
 // GARB): his jersey, his shorts, his thigh under them - -1, his body. And
 // how far it is from the garment's open edges (heights: its neck and
@@ -1165,12 +1176,29 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		ink = c;
 	} else if (kind == ${SHOE} && shoePart >= 0) {
 		// The mesh's shoe, part by part: its upper (the stripe down its
-		// side), the midsole and the outsole under it, the lining dark
-		// inside its collar, its laces and its pull tab.
+		// side, none on canvas), the panels over it, the midsole and the
+		// outsole under it (a canvas shoe's stripe round its rubber), the
+		// lining dark inside its collar, its eyelets, laces and pull tab.
+		bool canvas = uP[SHOE_ART].w < 0.0;
 		vec3 c = uP[C_SHOE].rgb;
-		float v = P.z / max(uP[SHOE_ART].x, 1e-6);
+		float v = P.z / uP[SHOE_ART].x;
 		if (shoePart == ${SHOE_PART.sole}) {
 			c = shoeTread < 0.0 ? uP[C_TREAD].rgb : uP[C_SOLE].rgb;
+			if (
+				canvas && shoeTread >= 0.0
+				&& shoeUp > ${f1(CANVAS_STRIPE[0])} && shoeUp < ${f1(CANVAS_STRIPE[1])}
+			) {
+				c = uP[C_ACCENT].rgb;
+			}
+		} else if (shoePart == ${SHOE_PART.panel}) {
+			bool stay = shoeTread > ${f1(SHOE_PANEL.stay - 0.5)};
+			c = canvas && !stay
+				? uP[C_SOLE].rgb
+				: c * (stay ? ${f1(SHOE_TONE.stay)} : ${f1(SHOE_TONE.panel)});
+		} else if (shoePart == ${SHOE_PART.eyelet}) {
+			c = shoeTread > 0.5
+				? vec3(${f1(EYELET.hole)})
+				: canvas ? vec3(${f1(EYELET.metal)}) : mix(c, vec3(${f1(EYELET.dark)}), ${f1(EYELET.ring)});
 		} else if (shoePart == ${SHOE_PART.lining}) {
 			c = mix(uP[C_SHOE].rgb, vec3(24.0), 0.45);
 		} else if (shoePart == ${SHOE_PART.lace}) {
@@ -1179,22 +1207,20 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			v -= 0.07;
 		} else if (shoePart == ${SHOE_PART.tab}) {
 			c = uP[C_ACCENT].rgb;
-		} else if (shoePart == ${SHOE_PART.upper}) {
-			vec3 l = B - A;
-			float ll = length(l);
-			vec3 o = P - A - l * t;
-			float ol = length(o);
-			if (ll > 0.0 && ol > 0.0) {
-				float up = o.z / ol;
-				float outS = abs(o.x * l.y - o.y * l.x) / (ll * ol);
-				float mid = 0.42 - (0.5 * (t - 0.15)) / 0.7;
-				float wide = 0.28 * (1.0 - abs(t - 0.5) * 1.6);
-				if (outS > 0.5 && t > 0.15 && t < 0.85 && abs(up - mid) < wide) {
-					c = uP[C_ACCENT].rgb;
-				}
-			}
+		} else if (
+			shoePart == ${SHOE_PART.upper} && !canvas
+			&& t > ${f1(SHOE_STRIPE.from)} && t < ${f1(SHOE_STRIPE.to)}
+			&& abs(v * abs(uP[SHOE_ART].w) - mix(
+				${f1(SHOE_STRIPE.top)}, ${f1(SHOE_STRIPE.low)},
+				(t - ${f1(SHOE_STRIPE.from)}) / ${f1(SHOE_STRIPE.to - SHOE_STRIPE.from)}
+			)) < ${f1(SHOE_STRIPE.half)}
+		) {
+			c = uP[C_ACCENT].rgb;
 		}
-		if (uP[SHOE_ART].x > 0.0 && shoePart != ${SHOE_PART.lining}) {
+		if (
+			uP[SHOE_ART].y > 0.0
+			&& shoePart != ${SHOE_PART.lining} && shoePart != ${SHOE_PART.eyelet}
+		) {
 			vec4 a = shoeArtColor(clamp(t, 0.0, 1.0), v);
 			c += (a.rgb - c) * a.a;
 		}
@@ -1224,7 +1250,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				}
 			}
 		}
-		if (uP[SHOE_ART].x > 0.0) {
+		if (uP[SHOE_ART].y > 0.0) {
 			vec4 a = shoeArtColor(clamp(t, 0.0, 1.0), P.z / uP[SHOE_ART].x);
 			c += (a.rgb - c) * a.a;
 		}
@@ -2137,14 +2163,15 @@ export const paintParams = (
 		pal.wristFrom[0],
 		pal.wristFrom[1],
 	);
+	// (1 more: 0 is none.)
+	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
 	set(
 		U.MORE,
 		pal.tapeColor === TAPE_RGB ? 0 : hex(pal.tapeColor) + 1,
 		pal.kneeStyle[0],
 		pal.kneeStyle[1],
+		worn(pal.tee),
 	);
-	// (1 more: 0 is none.)
-	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
 	for (const s of [0, 1] as const) {
 		set(
 			s === 0 ? U.GEAR_R : U.GEAR_L,
@@ -2208,15 +2235,20 @@ export const paintParams = (
 	}
 	// (Not in his street clothes, nor on the sculpted body: on that, a
 	// shoe's points aren't where they are on the shoe.)
-	const shoe =
+	const shape = shoeShapeOf(look.gear?.cut);
+	const picked =
 		look.real === true && !look.street && !outfit
 			? look.gear?.shoeArt
 			: undefined;
-	if (shoe) {
-		set(U.SHOE_ART, body.H * SHOE_TOP, shoe.w, shoe.h);
-	} else {
-		set(U.SHOE_ART);
-	}
+	const shoe = picked && shoeArtFor(picked, shape);
+	const top = shoeTopOf(shape);
+	set(
+		U.SHOE_ART,
+		body.H * top,
+		shoe?.w ?? 0,
+		shoe?.h ?? 0,
+		shape === "canvas" ? -top : top,
+	);
 
 	return {
 		params,
