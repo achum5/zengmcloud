@@ -39,6 +39,12 @@ import {
 	type RoomLook,
 	type RoomStyle,
 } from "./room.ts";
+import {
+	PODIUM_STYLE,
+	podiumDress,
+	podiumLook,
+	stagePodium,
+} from "./podiumScene.ts";
 import type { SceneId } from "./scenes.ts";
 import { practiceDress, stageShootaround } from "./shootaroundScene.ts";
 import {
@@ -238,6 +244,26 @@ const SCENES: Record<SceneId, SceneParts> = {
 				seed,
 			}),
 		dress: ({ look }) => look,
+	},
+	podium: {
+		room: {
+			name: "podium",
+			style: PODIUM_STYLE,
+			// (Under the stage's lights: bright, a little warm.)
+			tint: [1, 0.97, 0.93],
+			look: ({ room, made, logo }) =>
+				podiumLook({ room, team: made.team, logo }),
+		},
+		stage: ({ room, made, seed }) =>
+			stagePodium({
+				room: room!,
+				players: made.players,
+				team: made.team,
+				season: made.season,
+				seed,
+			}),
+		dress: ({ pid, seed, made, look }) =>
+			podiumDress(pid, seed, made.team.colors, look),
 	},
 	shootaround: {
 		court: true,

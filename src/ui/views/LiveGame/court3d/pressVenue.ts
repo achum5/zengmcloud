@@ -70,7 +70,7 @@ const wall = (
 });
 
 // Words as big as fit across `w` px, no bigger than `size`.
-const fitText = (
+export const fitText = (
 	g: CanvasRenderingContext2D,
 	text: string,
 	x: number,
@@ -91,7 +91,7 @@ const fitText = (
 	return s;
 };
 
-const drawLogo = (
+export const drawLogo = (
 	g: CanvasRenderingContext2D,
 	logo: HTMLCanvasElement | undefined,
 	cx: number,
@@ -116,12 +116,12 @@ const drawLogo = (
 
 // The team's main color as a backdrop shows it - its second, if the first
 // is next to black or white.
-const mainOf = (colors: [string, string, string]) => {
+export const mainOf = (colors: [string, string, string]) => {
 	const [a, b] = colors;
 	const l = lightness(a);
 	return l < 0.08 || l > 0.9 ? b : a;
 };
-const accentOf = (colors: [string, string, string], main: string) => {
+export const accentOf = (colors: [string, string, string], main: string) => {
 	const c = colors.find(
 		(x) => x !== main && Math.abs(lightness(x) - lightness(main)) > 0.25,
 	);

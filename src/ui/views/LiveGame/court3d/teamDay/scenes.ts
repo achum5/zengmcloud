@@ -29,6 +29,9 @@ const SCENE_OF: Partial<
 	draftLottery: () => "warRoom",
 	draft: () => "warRoom",
 	freeAgency: () => "warRoom",
+	// Its players, its general manager and head coach in the press room the
+	// morning after its season is over (see podiumScene.ts).
+	exitInterviews: () => "podium",
 };
 
 export const sceneOf = (day: TeamDay, mode: TeamDayMode): SceneId | undefined =>

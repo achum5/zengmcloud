@@ -17,6 +17,12 @@ import {
 	type LockerPlayer,
 } from "./lockerScene.ts";
 import { PLANE_STYLE, seatsOf, stagePlane } from "./planeScene.ts";
+import {
+	PODIUM_STYLE,
+	podiumLook,
+	REPORTER_PID,
+	stagePodium,
+} from "./podiumScene.ts";
 import { coveLight, parseRoom, type Room, type RoomStyle } from "./room.ts";
 import { sceneOf } from "./scenes.ts";
 import { stageShootaround } from "./shootaroundScene.ts";
@@ -448,6 +454,146 @@ describe("the war room", () => {
 		}
 		for (const p of staged("deadline").castAt!(mid)) {
 			assert.notInclude(["tableClap", "clap"], p.anim, `${p.pid}`);
+		}
+	});
+});
+
+describe("the exit interviews", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await roomOf("podium");
+	});
+	const staged = (n = players.length) =>
+		stagePodium({
+			room,
+			players: players.slice(0, n),
+			team: { tid: 3, ...team },
+			season: 2026,
+			seed: "3|exitInterviews||",
+		});
+	// (Its two chairs at the table.)
+	const chairs = () => room.spots.filter((s) => s.kind === 0);
+	const inChair = (p: { x: number; y: number }) =>
+		chairs().findIndex((c) => Math.hypot(p.x - c.x, p.y - c.y) < 0.6);
+	test("is the press room the morning after its season", () => {
+		const day: TeamDay = { kind: "exitInterviews", tid: 3 };
+		assert.strictEqual(sceneOf(day, "on"), "podium");
+		assert.strictEqual(sceneOf({ kind: "plane", tid: 3 }, "podium"), "podium");
+	});
+	test("is all there", () => {
+		whole(room, PODIUM_STYLE);
+		const count = (kind: number) =>
+			room.spots.filter((s) => s.kind === kind).length;
+		assert.deepStrictEqual(
+			[0, 1, 2, 3, 4, 5, 6, 7].map(count),
+			[2, 40, 4, 1, 1, 1, 1, 1],
+		);
+		assert.deepStrictEqual(
+			room.slots.map((s) => `${s.kind} ${s.index}`).toSorted(),
+			["backdrop 0", "skirt 0"],
+		);
+		const look = podiumLook({
+			room,
+			team: { tid: 3, ...team },
+			logo: undefined,
+		});
+		for (const name of ["accent", "backdrop", "skirt", "micFlag"]) {
+			assert.match(look.colors[name]!, /^#[\da-f]{6}$/, name);
+		}
+	});
+	test("has its best player at the table, then another, then the general manager and the coach", () => {
+		const s = staged();
+		const body = bodyOf(78, 215);
+		const at = (t: number) => s.moment(t, () => body).players;
+		const crewAt = (t: number) => s.castAt!(t);
+		const best = players.toSorted((a, b) => b.ovr - a.ovr)[0]!;
+		// (Only the two of them of the team's men.)
+		assert.strictEqual(s.seated.length, 2);
+		assert.include(s.seated, best.pid);
+		const sat = (t: number) => [
+			...at(t)
+				.filter((p) => inChair(p) >= 0)
+				.map((p) => p.pid),
+			...crewAt(t)
+				.filter((p) => inChair(p) >= 0)
+				.map((p) => p.pid),
+		];
+		assert.deepStrictEqual(sat(5000), [best.pid]);
+		const second = sat(30_000);
+		assert.strictEqual(second.length, 1);
+		assert.notStrictEqual(second[0], best.pid);
+		assert.include(s.seated, second[0]);
+		assert.sameMembers(sat(50_000), [-11, -61]);
+		// A man not on yet is out of the room.
+		const [hx = 0, hy = 0, h = 0] = room.anchors;
+		for (const p of at(50_000)) {
+			assert.isBelow(p.y, -hy, `${p.pid}`);
+		}
+		// Everybody else in the room all the minute, nobody on anybody, the
+		// camera in it too.
+		for (let t = 0; t < DAY_LOOP; t += 1000) {
+			const here = [...at(t), ...crewAt(t)].filter((p) => p.y > -hy);
+			for (const [i, p] of here.entries()) {
+				for (const v of [p.x, p.y, p.z, p.yaw, p.phase]) {
+					assert.isTrue(Number.isFinite(v), `${p.pid} at ${t}`);
+				}
+				assert.isBelow(Math.abs(p.x), hx - 0.5, `${p.pid}`);
+				assert.isBelow(p.y, hy - 0.5, `${p.pid}`);
+				for (const q of here.slice(i + 1)) {
+					assert.isAbove(
+						Math.hypot(p.x - q.x, p.y - q.y),
+						1.3,
+						`${p.pid} ${q.pid} at ${t}`,
+					);
+				}
+			}
+			for (const narrow of [false, true]) {
+				const { shot, rig } = s.aim(
+					t,
+					narrow,
+					s.moment(t, () => body),
+				);
+				assert.isTrue(Number.isFinite(shot.width));
+				const c = rig.at!;
+				assert.isBelow(Math.abs(c.x), hx - 0.4, `x at ${t}`);
+				assert.isBelow(Math.abs(c.y), hy - 0.4, `y at ${t}`);
+				assert.isTrue(c.z > 3 && c.z < h - 1, `z at ${t}`);
+			}
+		}
+	});
+	test("has the reporters asking, one at a time, the man at the table listening", () => {
+		const s = staged();
+		const reporters = (t: number) =>
+			s.castAt!(t).filter((p) => p.pid <= REPORTER_PID && p.pid > -131);
+		assert.isAtLeast(reporters(0).length, 13);
+		assert.isAtMost(reporters(0).length, 17);
+		let asked = 0;
+		for (let t = 0; t < DAY_LOOP; t += 250) {
+			const asking = reporters(t).filter((p) => p.anim === "sitTalk");
+			assert.isAtMost(asking.length, 1, `at ${t}`);
+			if (asking.length > 0) {
+				asked += 1;
+				const body = bodyOf(78, 215);
+				for (const p of [
+					...s.moment(t, () => body).players,
+					...s.castAt!(t).filter((p) => p.pid === -11 || p.pid === -61),
+				]) {
+					if (inChair(p) >= 0) {
+						assert.strictEqual(p.anim, "sitListen", `${p.pid} at ${t}`);
+					}
+				}
+			}
+		}
+		assert.isAtLeast(asked, 20);
+	});
+	test("still goes round with one player, or none", () => {
+		for (const n of [0, 1]) {
+			const s = staged(n);
+			assert.strictEqual(s.seated.length, n);
+			const sat = s.castAt!(55_000)
+				.filter((p) => inChair(p) >= 0)
+				.map((p) => p.pid);
+			assert.sameMembers(sat, [-11, -61]);
 		}
 	});
 });

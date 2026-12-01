@@ -220,7 +220,7 @@ def slot(kind, index, w, h):
     return r
 
 
-PIC_KINDS = ["nameplate", "jersey", "board", "banner", "screen", "plate", "sheet"]
+PIC_KINDS = ["nameplate", "jersey", "board", "banner", "screen", "plate", "sheet", "backdrop", "skirt"]
 
 
 def picture(f, r, at):
@@ -288,6 +288,70 @@ class Run:
         else:
             picture(f, r, at)
         return f
+
+
+# ---- what several rooms have in them -------------------------------------
+def panel(c, n, up, w, h, mat, r=None, logo=False):
+    """A flat picture w x h about c, facing along n, `up` its top's way:
+    slot r of the atlas on it (or all of the logo), the right way round for
+    whoever looks at it."""
+    C, N, U = Vector(c), Vector(n).normalized(), Vector(up).normalized()
+    R_ = (-N).cross(U).normalized()
+    tl, tr = C - R_ * (w / 2) + U * (h / 2), C + R_ * (w / 2) + U * (h / 2)
+    br, bl = C + R_ * (w / 2) - U * (h / 2), C - R_ * (w / 2) - U * (h / 2)
+    st = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    if logo or r is None:
+        uvs = [(s, 1 - t) for s, t in st]
+    else:
+        W_, H_ = ATLAS
+        uvs = [((r["x"] + s * r["w"]) / W_, 1 - (r["y"] + t * r["h"]) / H_) for s, t in st]
+    return face([tuple(tl), tuple(tr), tuple(br), tuple(bl)], mat, normal=tuple(N), uvs=uvs)
+
+
+def bottle(c, h=0.62, r=0.105):
+    C = Vector(c)
+    cylinder(tuple(C + Vector((0, 0, h * 0.4))), r, h * 0.8, "bottle", n=8)
+    cylinder(tuple(C + Vector((0, 0, h * 0.86))), r * 0.5, h * 0.12, "bottle", n=8, r2=r * 0.42)
+    cylinder(tuple(C + Vector((0, 0, h * 0.96))), r * 0.45, h * 0.08, "bottleCap", n=8)
+
+
+def cup(c, lid=True):
+    C = Vector(c)
+    cylinder(tuple(C + Vector((0, 0, 0.21))), 0.115, 0.42, "cup", n=10, r2=0.15)
+    if lid:
+        cylinder(tuple(C + Vector((0, 0, 0.44))), 0.155, 0.05, "cupLid", n=10)
+
+
+def exec_chair(x, gy, yaw, rng, spots, seat_z=1.6, z0=0.0, kind="chair"):
+    """A high-backed leather chair on five casters, turned `yaw` (Blender's:
+    0 along x), whoever sits in it over (x, gy) - on a floor z0 high (a
+    riser's): his spot of `kind` added to `spots`."""
+    SEAT_Z = seat_z
+    c = Vector(P(x, gy, z0))
+    R = Matrix.Rotation(yaw, 3, "Z")
+    L = lambda a, b, z: tuple(c + R @ Vector((a, b, z)))
+    spin = rng.uniform(0, 2 * math.pi)
+    for k in range(5):
+        a = spin + k * 2 * math.pi / 5
+        d = Vector((math.cos(a), math.sin(a), 0))
+        hub = c + R @ Vector((0.05, 0, 0))
+        tube([tuple(hub + Vector((0, 0, 0.34))), tuple(hub + d * 1.05 + Vector((0, 0, 0.22)))], 0.055, "chairFrame", n=6)
+        cylinder(tuple(hub + d * 1.05 + Vector((0, 0, 0.1))), 0.1, 0.1, "caster", n=8, axis=(d.y, -d.x, 0))
+    cylinder(L(0.05, 0, 0.8), 0.07, 0.95, "chairFrame", n=8)
+    box(L(0.05, 0, 1.22), (0.8, 0.9, 0.12), "caster", rot=R)
+    box(L(0.1, 0, SEAT_Z - 0.16), (1.65, 1.62, 0.32), "chair", rot=R, bevel=0.1, segments=2)
+    # The back, leant back: two pads of it, the top one the head's.
+    tilt = R @ Matrix.Rotation(-math.radians(13), 3, "Y")
+    B = lambda a, b, z: tuple(c + R @ Vector((-0.74, 0, SEAT_Z - 0.05)) + tilt @ Vector((a, b, z)))
+    box(B(0, 0, 0.95), (0.28, 1.62, 1.75), "chair", rot=tilt, bevel=0.1, segments=2)
+    box(B(0.02, 0, 2.08), (0.3, 1.5, 0.62), "chair", rot=tilt, bevel=0.12, segments=2)
+    box(B(-0.1, 0, 0.1), (0.12, 0.5, 0.6), "caster", rot=tilt)
+    # Its arms: a loop of metal each side, a pad on top.
+    for y in (-0.9, 0.9):
+        tube([L(-0.35, y, SEAT_Z - 0.2), L(-0.3, y, SEAT_Z + 0.62), L(0.5, y, SEAT_Z + 0.62), L(0.55, y, SEAT_Z - 0.2)], 0.045, "chairFrame", n=6)
+        box(L(0.1, y, SEAT_Z + 0.68), (0.95, 0.2, 0.08), "chair", rot=R, bevel=0.03, segments=1)
+    spots.append({"x": c.x, "y": c.y, "z": z0 + SEAT_Z, "angle": yaw, "kind": kind})
+    return c, R
 
 
 def finish(name):
