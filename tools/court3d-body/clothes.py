@@ -300,13 +300,15 @@ def mesh_of(ob):
 # (Let out from his skin; hanging straight down from his chest and his
 # shoulder blades - round him as they are, across the hollows between them
 # - narrowing a little toward his waist, and gathered in over his
-# waistband; tucked in under it this far.)
+# waistband; tucked in under the top of it this far - no further: what of
+# it is down inside his shorts is held another way than they are, and
+# comes out through them as he bends.)
 J_EASE = 0.0032
 J_CHEST = (0.585, 0.665)
 J_HANG_TOP = 0.635
 J_TAPER = 0.03
 J_BLOUSE = BAND_U + 0.024
-J_TUCK = 0.01
+J_TUCK = 0.007
 J_FACES = int(os.environ.get("J_FACES", "2400"))
 
 
@@ -362,7 +364,7 @@ def jersey():
 	tree, _ = tree_of(kinds_mask({"torso", "neck"}))
 	chest = ring(*J_CHEST)
 	waist = ring(BAND_U - 0.01, BAND_U + 0.01)
-	hem = WAIST_U - J_TUCK
+	hem = BAND_U - J_TUCK
 	lo, shape, X = grid((-0.16, -0.19, hem - 0.03), (0.16, 0.19, cut.CUT["top"] / HF + PELVIS_U + 0.03))
 	print("jersey grid", shape, len(X), flush=True)
 	d, _ = signed(tree, X)
@@ -393,8 +395,10 @@ def jersey():
 # ---- his shorts -------------------------------------------------------------------
 # (His hips let out; a leg round each thigh, from his hip down to the hem -
 # today's, of the way to his knee (shortsEra.ts HEM_TODAY) - as loose at
-# its top and at its hem as these, of his thigh's radius.)
+# its top and at its hem as these, of his thigh's radius. Their waistband
+# stands this much prouder of him: his jersey goes in under it.)
 S_EASE = 0.0045
+S_BAND = 0.0035
 HEM = 0.84
 LEG_R = (1.08, 1.25)
 S_FACES = int(os.environ.get("S_FACES", "2200"))
@@ -432,7 +436,8 @@ def shorts():
 	Rc = np.interp(th, ths, hull_round(hull2(legs), ths))
 	Rw = np.interp(th, ths, hull_round(ring(BAND_U - 0.008, BAND_U + 0.008), ths)) + S_EASE
 	t = smooth01(crotch_u, BAND_U + 0.01, u) ** S_SEAT
-	F = np.maximum(r - (Rc + (Rw - Rc) * t), crotch_u - 0.02 - u)
+	proud = S_BAND * smooth01(BAND_U - 0.03, BAND_U - 0.014, u)
+	F = np.maximum(r - (Rc + (Rw - Rc) * t + proud), crotch_u - 0.02 - u)
 	for side in "RL":
 		hip, ax, L = legs_axis(side)
 		dd = X - hip
@@ -461,15 +466,22 @@ def shorts():
 
 # ---- his thighs under them ---------------------------------------------------------
 # The body is made in shorts - his thighs under them never made: in these,
-# a thigh round each, from his hip down to where his own begins (past the
-# hem of the longest), as round as a thigh is (thicker up toward his hip).
+# a thigh round each, from his hip down to a little past where his own
+# begins (today's hem: his own is drawn whatever he wears), as round as a
+# thigh is (thicker up toward his hip).
 THIGH_RINGS = 14
 THIGH_ROUND = 18
-THIGH_A = (0.0, 0.97)
+THIGH_A = (0.0, 0.9)
+
+
+# (Down where his own thigh is drawn too - from today's hem: thinner than
+# it, in under it.)
+THIGH_IN = (0.83, 0.89, 0.1)
 
 
 def thigh_r(a):
-	return THIGH_R * (0.98 - 0.24 * np.clip(a, 0, 1) ** 1.3)
+	a = np.clip(a, 0, 1)
+	return THIGH_R * (0.98 - 0.24 * a**1.3 - THIGH_IN[2] * smooth01(THIGH_IN[0], THIGH_IN[1], a))
 
 
 def thighs():
