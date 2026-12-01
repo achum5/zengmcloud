@@ -1064,6 +1064,11 @@ const bannersOn = (c: Card): BannersOn | null | undefined => {
 		c.banners = null;
 		return null;
 	}
+	// (Made in the middle of the bowl's drawing, the pictures' array still
+	// bound: let go of first, or the index lists made here go into it in
+	// place of its own, and the score on the ribbon is drawn from the rods'
+	// - a smear from the ribbon down to the floor's corner.)
+	gl.bindVertexArray(null);
 	const data = new Float32Array(model.variants * HUNG_MOST * PLACE);
 	const places = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, places);
