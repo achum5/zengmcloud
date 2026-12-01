@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { assert, describe, test } from "vitest";
 import { BALL_ERAS, channelDistance, leatherFor } from "../gameBall.ts";
 import { BALL_MAP_N, parseBallMap, unfilter } from "./ballMap.ts";
@@ -58,11 +57,13 @@ describe("the ball built in Blender", () => {
 	// them, read the way the card reads a cube - rubber down a channel's
 	// middle, the panels' leather well away from them, flat there.
 	test("its channels lie where the game ball's do, as the card reads it", async () => {
-		const buf = readFileSync(
-			new URL("../../../../../../public/img/ball/ball.bin", import.meta.url),
-		);
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		const buf: Uint8Array = fs.readFileSync("public/img/ball/ball.bin");
 		const faces = await parseBallMap(
-			buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+			buf.buffer.slice(
+				buf.byteOffset,
+				buf.byteOffset + buf.byteLength,
+			) as ArrayBuffer,
 		);
 		const N = BALL_MAP_N;
 		assert.strictEqual(faces.length, 6 * N * N * 4);

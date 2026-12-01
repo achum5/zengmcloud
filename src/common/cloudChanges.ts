@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 857,
+		date: "2026-12-01",
+		text: "3D game: the ball is now built in Blender, with pebbled leather, real channels cut into it and eight panels each a shade apart, lit by the arena's lights with a soft sheen. Its color follows the season: brown before the orange ball came in the late fifties, an orange tan through the seventies, and today's deeper orange brown since the mid eighties.",
+	},
+	{
 		n: 856,
 		date: "2026-12-01",
 		text: "Customize Player and Team Gear: the player in the preview now wears the same cloth jersey and shorts as in the 3D game, hanging off his shoulders and as long as his era wore them.",
