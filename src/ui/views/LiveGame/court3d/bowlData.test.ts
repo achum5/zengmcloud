@@ -7,7 +7,7 @@ import {
 	bowlProject,
 	parseBowl,
 } from "./bowlData.ts";
-import { outOfSight, scoreCorners } from "./bowlGl.ts";
+import { nearShown, outOfSight, scoreCorners } from "./bowlGl.ts";
 import {
 	MAIN_RIG,
 	makeCamera,
@@ -143,5 +143,90 @@ describe("the score on the ribbon", () => {
 				{ back: 60, high: 22, slide: 0.5, upright: false },
 			),
 		);
+	});
+});
+
+describe("the bowl all round", () => {
+	test("its near side last, there for a camera that can see it", async () => {
+		const bowl = await load();
+		assert.isAbove(bowl.near.opaque, 1000);
+		assert.isAbove(bowl.near.seats, 1000);
+		assert.isBelow(bowl.near.seats, bowl.seats);
+		// (The near side's triangles past its stands' front; the rest not -
+		// all but the odd one: each face goes by its middle, and a triangle
+		// of one along that line can have its middle either side.)
+		const y = (i: number) => bowl.pos[i * 3 + 1]! * bowl.unit;
+		const past = (from: number, to: number) => {
+			let n = 0;
+			for (let k = from; k < to; k += 3) {
+				const cy =
+					(y(bowl.index[k]!) + y(bowl.index[k + 1]!) + y(bowl.index[k + 2]!)) /
+					3;
+				n += cy > bowl.anchors.y1 + 0.5 ? 1 : 0;
+			}
+			return n / ((to - from) / 3);
+		};
+		const far = bowl.opaque - bowl.near.opaque;
+		assert.isBelow(past(0, far), 0.01);
+		assert.isAbove(past(far, bowl.opaque), 0.97);
+		const seatY = (i: number) => bowl.seat[i * 4 + 1]! * bowl.unit;
+		// (Each to the nearest sixteenth of a foot: one just past it can be
+		// stored on it.)
+		for (let i = 0; i < bowl.seats; i++) {
+			if (i >= bowl.seats - bowl.near.seats) {
+				assert.isAtLeast(seatY(i), bowl.anchors.y1 + 0.5);
+			} else {
+				assert.isAtMost(seatY(i), bowl.anchors.y1 + 0.5);
+			}
+		}
+		// The broadcast's camera, up in the near stands looking out over the
+		// floor, has none of it; one on the floor looking back at it does,
+		// and one over them looking down at them.
+		const main = makeCamera({ x: 47, width: 60, y: 24 }, 753, 566, MAIN_RIG);
+		assert.isFalse(nearShown(main, bowl));
+		const back = makeCamera({ x: 0, y: 25, z: 9, width: 40 }, 1280, 720, {
+			back: 0,
+			high: 0,
+			slide: 1,
+			upright: false,
+			at: { x: 30, y: 2, z: 4 },
+		});
+		assert.isTrue(nearShown(back, bowl));
+		const over = makeCamera({ x: 47, y: 75, z: 10, width: 60 }, 753, 566, {
+			back: 0,
+			high: 0,
+			slide: 0,
+			upright: false,
+			at: { x: 47, y: 74, z: 80 },
+		});
+		assert.isTrue(nearShown(over, bowl));
+	});
+
+	test("the stands' light baked into a picture, the seats modeled", async () => {
+		const bowl = await load();
+		const lm = bowl.lm!;
+		assert.strictEqual(lm.length, bowl.points * 2);
+		const of = (m: BowlMaterial) => BOWL_MATERIALS.indexOf(m);
+		let on = 0;
+		for (let i = 0; i < bowl.points; i++) {
+			const m = bowl.lightMat[i * 4 + 3]!;
+			const none = lm[i * 2] === 65535;
+			if (m === of("steel") || m === of("roof") || m === of("glass")) {
+				assert.isTrue(none);
+			}
+			on += none ? 0 : 1;
+		}
+		assert.isAbove(on, bowl.points / 3);
+		const sm = bowl.seatModel!;
+		assert.strictEqual(sm.index.length % 3, 0);
+		assert.isAbove(sm.index.length / 3, 12);
+		for (const k of sm.index) {
+			assert.isBelow(k, sm.pos.length / 3);
+		}
+		// (Its light about the seat's own - the probe at a fan's chest.)
+		const mean =
+			[...sm.shade].reduce((a, b) => a + b, 0) / sm.shade.length / 127.5;
+		assert.isAbove(mean, 0.3);
+		assert.isBelow(mean, 1.6);
 	});
 });

@@ -1,6 +1,10 @@
 # The four designs' faces, painted for relief.py. Sizes are in card units and
 # match the pieces in src/common/cardTemplateDefaults.ts: what is painted
 # `fixed` here is drawn there as an image, the rest is colored by the game.
+#
+# Nothing on a card crosses the player (src/common/cardHead.ts): a pattern
+# pressed into a face goes in its art or in a picture of its own (PRINTS),
+# both drawn before him. The light laid over him is only a smooth gloss there.
 import numpy as np
 
 import math
@@ -235,8 +239,9 @@ def chrome_panel(x, y):
 	return level[..., None] * np.array([0.93, 0.965, 1.0], dtype=np.float32)
 
 
-CHROME_BAND = [(0, 272.16), (250, 252), (250, 315.84), (0, 336)]
-CHROME_BAND_COLOR = [(0, 274.24), (250, 256), (250, 313.76), (0, 332)]
+# The name band, under the picture (whose foot is at 265).
+CHROME_BAND = [(0, 266), (250, 254), (250, 322), (0, 334)]
+CHROME_BAND_COLOR = [(0, 270), (250, 258), (250, 318), (0, 330)]
 
 
 def chrome_front(c):
@@ -250,7 +255,7 @@ def chrome_front(c):
 	face.fixed[...] = 1.0
 	edge = card_edge(face, 10, drop=0.5, width=1.0)
 	face.height += 7.0 * (noise(c, 130, 50, octaves=2) - 0.5)
-	fade = smooth((np.hypot(c.x - 125, c.y - 147) - 78) / 100)
+	fade = smooth((np.hypot(c.x - 125, c.y - 132) - 68) / 95)
 	for sign in (1, -1):
 		t = math.radians(60 * sign)
 		u = c.x * math.cos(t) + c.y * math.sin(t)
@@ -266,8 +271,8 @@ def chrome_front(c):
 	face.paint(on, metal=0.0, rough=0.25, coat=1.0, fixed=0.0, micro=0.0)
 	lifted = raised(band, 1.7, 1.3) - 0.45 * smooth(-inner / 0.9)
 	face.height = face.height * (1 - on) + (lifted + 0.4) * on
-	# The band's shade falls on the chrome and the player under it.
-	face.shade = c.zeros(value=1.0)
+	# (Light is laid over the band only: the chrome has its own in the art,
+	# and its lattice must not be shaded onto the player.)
 	return face
 
 
@@ -280,20 +285,23 @@ def chrome_back(c):
 	return face
 
 
-def clean_front(c):
-	"""Full gloss, a pinstripe pressed into the color around the player, a
-	foil bead for the frame."""
+CLEAN_PANEL = 278  # the top of the name's panel, which the player stands on
+
+
+def clean_front(c, pinstripe=False):
+	"""Full gloss, a hairline along the top of the name's panel, a foil bead
+	for the frame. `pinstripe`: with the pinstripe that is pressed into the
+	color above the panel (PRINTS: it goes under the player)."""
 	face = Face(c)
 	face.rough[...] = 0.26
 	face.coat[...] = 0.8
 	card_edge(face, 10)
-	t = math.radians(-28)
-	u = c.x * math.cos(t) + c.y * math.sin(t)
-	stripe = np.clip(1 - np.abs(((u / 5.0) % 1.0) - 0.5) * 5.0 / 0.6, 0, 1)
-	# Clear of the player and of the name.
-	away = smooth((np.hypot((c.x - 125) / 105, (c.y - 185) / 150) - 0.72) / 0.5)
-	away *= smooth((250 - c.y) / 50)
-	face.micro -= 0.16 * stripe * away
+	groove(face, CLEAN_PANEL - c.y, 0.4, 0.12)
+	if pinstripe:
+		t = math.radians(-28)
+		u = c.x * math.cos(t) + c.y * math.sin(t)
+		stripe = np.clip(1 - np.abs(((u / 5.0) % 1.0) - 0.5) * 5.0 / 0.6, 0, 1)
+		face.micro -= 0.16 * stripe * cover(c, c.y - (CLEAN_PANEL - 1.2))
 	# The frame: a rounded bead.
 	frame = np.abs(sd_rrect(c, 8, 8, 234, 334, 5) + 0.75)
 	face.height += 0.75 * np.clip(1 - (frame / 0.95) ** 2, 0, 1)
@@ -325,6 +333,13 @@ FACES = {
 	"chrome/back": (chrome_back, {"light": dict(shade=0.8, shine=1.3, lift=1.2)}),
 	"clean/front": (clean_front, {"light": dict(shade=0.75, shine=0.9)}),
 	"clean/back": (clean_back, {"light": dict(shade=0.8, shine=0.5)}),
+}
+
+# What is pressed into a face behind the player: the face painted with it. It
+# is rendered beside the plain face, and what it adds to the light is saved as
+# `<name>-print`, a picture the design draws before the player.
+PRINTS = {
+	"clean/front": lambda c: clean_front(c, pinstripe=True),
 }
 
 # Fine textures that repeat: name: (the painting, its size in card units,

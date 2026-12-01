@@ -13,6 +13,8 @@ import {
 	type CardSubject,
 	type CardTemplate,
 } from "../../common/cardTemplate.ts";
+import { pictureBox } from "../../common/cardHead.ts";
+import { cardShines } from "../../common/cardKinds.ts";
 import { PlayerPicture } from "./PlayerPicture.tsx";
 
 // One side of a trading card: a template (common/cardTemplate.ts) filled with
@@ -73,9 +75,9 @@ const useTemplateFonts = (fonts: CardTemplate["fonts"]) => {
 
 type Paint = (css: string | undefined) => string | undefined;
 
-// A shiny version's foil: rendered in Blender (tools/cards), each lit from
-// the left, straight on and the right, so a tilted card can lean from one
-// to the next.
+// A shiny version's foil, and each kind of special card's: rendered in
+// Blender (tools/cards), each lit from the left, straight on and the right,
+// so a tilted card can lean from one to the next.
 const FOILS = new Set([
 	"silver",
 	"blue",
@@ -84,6 +86,10 @@ const FOILS = new Set([
 	"gold",
 	"black",
 	"insert",
+	"milestone",
+	"game",
+	"playoffs",
+	"draft",
 ]);
 const FOIL_SIDES = ["l", "c", "r"] as const;
 const foilSrc = (id: string, side: string, small: boolean) =>
@@ -288,16 +294,17 @@ const PicturePiece = ({
 	subject: CardSubject;
 	paint: Paint;
 }) => {
-	const zoom = piece.zoom ?? 1;
-	const w = piece.w * zoom;
+	// (Where the drawing goes is cardHead's, which also knows where his head
+	// can be in it.)
+	const box = pictureBox(piece);
 	return (
 		<div style={pieceBox(piece, paint)}>
 			<div
 				style={{
 					position: "absolute",
-					width: w,
-					height: subject.look.imgURL ? piece.h : w * 1.5,
-					left: (piece.w - w) / 2,
+					width: box.w,
+					height: subject.look.imgURL ? piece.h : box.h,
+					left: box.x - piece.x,
 					bottom: -(piece.padding ?? 0) + (piece.lift ?? 0),
 					display: "flex",
 					alignItems: "flex-end",
@@ -649,7 +656,7 @@ const Piece = ({
 				</div>
 			);
 		case "foil":
-			return subject.tier && subject.tier.id !== "base" ? (
+			return subject.tier && cardShines(subject.tier.id) ? (
 				<div style={pieceBox(piece, paint)}>
 					<Foil id={subject.tier.id} draw={draw} />
 				</div>
@@ -701,7 +708,7 @@ export const TradingCardFace = ({
 	const foilOver =
 		side === "front" &&
 		subject.tier &&
-		subject.tier.id !== "base" &&
+		cardShines(subject.tier.id) &&
 		!face.pieces.some((piece) => piece.show === "foil")
 			? subject.tier.id
 			: undefined;

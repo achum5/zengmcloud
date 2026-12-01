@@ -2,8 +2,11 @@ import {
 	type BoardScreen,
 	drawGlints,
 	FLOOR_EDGE,
+	hoopRing,
 	stanchionClockPicture,
 } from "../arena.ts";
+import { COURT_W, RIM_Z } from "../geometry.ts";
+import { netKnots } from "../netShape.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
 import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
@@ -15,6 +18,13 @@ import type { Body, V3 } from "../poses.ts";
 import { atTable, isOfficial } from "../crew.ts";
 import { BENCH_SAT, BENCH_WATCHING } from "../benchLife.ts";
 import {
+	HOLDING,
+	heldBy,
+	TOWEL_WHITE,
+	towelInHand,
+	wornBy,
+} from "../benchHeld.ts";
+import {
 	benchStates,
 	boardAt,
 	bowlLookOf,
@@ -22,6 +32,7 @@ import {
 	dressFloor,
 	type Frame,
 	type FrameItem,
+	hoopFxOf,
 	hoopsAndBalls,
 	overlays,
 	propsLookOf,
@@ -46,6 +57,7 @@ import {
 	type PageSheet,
 	type Put,
 	sheetBegin,
+	SHEET_GAP,
 	sheetCopy,
 	sheetOnto,
 	sheetPaint,
@@ -53,6 +65,14 @@ import {
 	sheetSend,
 	sheetWay,
 } from "./floor.ts";
+import {
+	type Atlas,
+	atlasOf,
+	sideFor,
+	type Slot,
+	slotIn,
+	slotOut,
+} from "./headAtlas.ts";
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
 import {
 	Pen,
@@ -64,7 +84,8 @@ import {
 	penSend,
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
-import { propsDraw, propsReady } from "./props.ts";
+import { propsDraw, propsDrawn, propsReady } from "./props.ts";
+import { MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
 	boardInSight,
@@ -96,6 +117,7 @@ import {
 	drawCasts,
 	drawEdges,
 	drawMan,
+	drawMen,
 	type ManReady,
 	type MenBatch,
 	menCamera,
@@ -156,24 +178,46 @@ void main() {
 // A head: today's, drawn on a sheet of them (see heads), stood up where his
 // head is - its front as near the camera as the front of his head, round
 // to its edge (so his own arm up in front of his face is in front of it).
+// (All of them drawn at once, each from what is sent for it - see
+// headsDraw: HEAD_VECS a head, so many at most a draw.)
+const HEAD_VECS = 5;
+const HEADS_AT_ONCE = 192;
+const HEADS_BINDING = 1;
+const HEAD_BUFS = 3;
 const HEAD_VERT = `#version 300 es
 in vec2 aCorner;
-// Where it is on the picture (px), and on the sheet (0 - 1); the picture's
-// size; his head's middle on the picture and its radius (px); how near the
-// camera its middle and its front are.
-uniform vec4 uBox;
-uniform vec4 uUv;
+// Each head's: where it is on the picture (px), and on its texture (0 - 1);
+// his head's middle on the picture and its radius (px), how near the camera
+// its middle is; how near its front is, which way up is from where the
+// camera sees him (see HEAD_FRAG); the color of his skin. The picture's
+// size; where this draw's heads begin.
+layout(std140) uniform Heads {
+	vec4 uH[${HEADS_AT_ONCE * HEAD_VECS}];
+};
 uniform vec2 uSize;
-uniform vec2 uZ;
+uniform int uFirst;
 out vec2 vUv;
 out vec2 vPx;
+flat out vec3 vC;
+flat out vec2 vZ;
+flat out vec3 vUp;
+flat out vec3 vSkin;
 void main() {
-	vPx = mix(uBox.xy, uBox.zw, aCorner);
-	vUv = mix(uUv.xy, uUv.zw, aCorner);
+	int i = (uFirst + gl_InstanceID) * ${HEAD_VECS};
+	vec4 box = uH[i];
+	vec4 uv = uH[i + 1];
+	vec4 c = uH[i + 2];
+	vec4 e = uH[i + 3];
+	vPx = mix(box.xy, box.zw, aCorner);
+	vUv = mix(uv.xy, uv.zw, aCorner);
+	vC = c.xyz;
+	vZ = vec2(c.w, e.x);
+	vUp = e.yzw;
+	vSkin = uH[i + 4].xyz;
 	gl_Position = vec4(
 		vPx.x / uSize.x * 2.0 - 1.0,
 		1.0 - vPx.y / uSize.y * 2.0,
-		uZ.x,
+		c.w,
 		1.0
 	);
 }`;
@@ -187,8 +231,8 @@ precision highp float;
 in vec2 vUv;
 in vec2 vPx;
 uniform sampler2D uPic;
-uniform vec3 uC;
-uniform vec2 uZ;
+flat in vec3 vC;
+flat in vec2 vZ;
 // The light where he is (see men.ts menTint).
 uniform vec3 uTint;
 // The dark rim round him, or none (see look.ts).
@@ -198,15 +242,15 @@ uniform float uRim;
 // right, down, toward it); and the color of his skin - what is not his
 // skin (his hair, a headband, a cap) shines no more than cloth.
 uniform int uReal;
-uniform vec3 uUp;
-uniform vec3 uSkin;
+flat in vec3 vUp;
+flat in vec3 vSkin;
 out vec4 o;
 ${REAL_LIT}
 const float SOLID = ${SOLID / 255};
 const vec3 RIM = vec3(${OUTLINE.map((c) => (c / 255).toFixed(4)).join(", ")});
 void main() {
 	o = texture(uPic, vUv);
-	vec2 d = (vPx - uC.xy) / uC.z;
+	vec2 d = (vPx - vC.xy) / vC.z;
 	if (uRim > 0.5 && o.a < SOLID) {
 		// The dark rim round him (see sprite.ts rim): a pixel wide, under the
 		// edge's own soft pixels - as far back as the back of his head, so his
@@ -218,7 +262,7 @@ void main() {
 		);
 		if (n >= SOLID) {
 			o = vec4(o.rgb + RIM * (1.0 - o.a), 1.0);
-			gl_FragDepth = (2.0 * uZ.x - uZ.y) * 0.5 + 0.5;
+			gl_FragDepth = (2.0 * vZ.x - vZ.y) * 0.5 + 0.5;
 			return;
 		}
 	}
@@ -242,8 +286,8 @@ void main() {
 			n,
 			vec3(0.0, 0.0, 1.0),
 			vec3(1.0, 0.0, 0.0),
-			uUp,
-			distance(c, uSkin) < ${HEAD_SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
+			vUp,
+			distance(c, vSkin) < ${HEAD_SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
 			vec2(1.0)
 		);
 		o.rgb = lit / 255.0 * o.a;
@@ -257,7 +301,7 @@ void main() {
 	// page draws him: his head over all of him but an arm, or the ball, in
 	// front of his face.)
 	float fr = d.y > 0.0 ? 1.0 - d.x * d.x : 1.0 - dot(d, d);
-	float z = mix(uZ.x, uZ.y, sqrt(max(0.0, fr)));
+	float z = mix(vZ.x, vZ.y, sqrt(max(0.0, fr)));
 	gl_FragDepth = z * 0.5 + 0.5;
 }`;
 
@@ -267,6 +311,11 @@ void main() {
 // the other way round.
 const BODY_CULL = WebGL2RenderingContext.BACK;
 const WHITE = [1, 1, 1] as const;
+// (Each net's knots where they are, made again each frame.)
+const KNOTS_AT = [
+	new Float32Array(MAX_KNOTS * 3),
+	new Float32Array(MAX_KNOTS * 3),
+] as const;
 const EDGE_CULL = WebGL2RenderingContext.FRONT;
 const MIRRORED_CULL = WebGL2RenderingContext.FRONT;
 // The floor is polished: everybody on it shows in it this faintly (see
@@ -293,9 +342,9 @@ type Scene = {
 	fanN: number;
 	fanCorner?: number;
 	around: WebGLTexture;
-	aroundOf?: HTMLCanvasElement;
+	aroundOf?: HTMLCanvasElement | HTMLImageElement;
 	shade: WebGLTexture;
-	shadeOf?: HTMLCanvasElement;
+	shadeOf?: HTMLCanvasElement | HTMLImageElement;
 	men?: MenGl;
 	// What is laid round the court (see floor.ts) - null if the card can't.
 	floor?: FloorGl | null;
@@ -310,6 +359,14 @@ type Scene = {
 	// PageSheet), and each man's head on the card (see headsPut), by pid.
 	sheet: PageSheet;
 	headPics: Map<number, HeadPic>;
+	// Most of their pictures on one texture (see headAtlas.ts) - undefined
+	// until wanted; and what each is drawn with, sent for all of them at
+	// once (see headsDraw): a few of those taken in turn, so as not to
+	// write over one the card may still be drawing from.
+	headAtlas?: { tex: WebGLTexture; a: Atlas; clear: Uint8Array };
+	headBufs: { buf: WebGLBuffer; bytes: number }[];
+	headData: Float32Array;
+	headStep: number;
 	// How long each man's head took the page to draw, the last time (ms).
 	headCost: Map<number, number>;
 	// Frames drawn, and the last the heads were drawn again in (see
@@ -349,8 +406,11 @@ type Scene = {
 // (Every so often, ms: a frame waited for - see cardMs. Waited for once,
 // at the end of all of it, for its time in all; every so many times, after
 // each part of it too, for the log - each wait a stall, a phone's picture put
-// away and fetched back again for each part.)
-const CARD_EVERY = 2000;
+// away and fetched back again for each part. And each a frame late, most
+// likely: the page waits out the card's whole frame in the middle of its
+// own, and works out the next one after - every 2 s, a frame in 120 on
+// Alex's iPhone, 2026-12-01, of the 2 to 7 in 100 that came late.)
+const CARD_EVERY = 5000;
 const CARD_PARTS_EVERY = 5;
 const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;
@@ -375,6 +435,15 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 	if (!flat || !head) {
 		return undefined;
 	}
+	gl.uniformBlockBinding(
+		head.p,
+		gl.getUniformBlockIndex(head.p, "Heads"),
+		HEADS_BINDING,
+	);
+	// (Each draw's heads from a whole step into what is sent: see headsDraw.)
+	const align =
+		Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)) || 256;
+	const headStep = Math.ceil((HEADS_AT_ONCE * HEAD_VECS * 16) / align) * align;
 	// (Its inputs where the flat one's are, so the same vertex array serves.)
 	const at: string[] = [];
 	for (const name of ["aPos", "aUv"]) {
@@ -436,6 +505,9 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		headVao,
 		sheet: sheetOnto(gl),
 		headPics: new Map(),
+		headBufs: [],
+		headData: new Float32Array(0),
+		headStep,
 		headCost: new Map(),
 		frame: 0,
 		headsAt: -Infinity,
@@ -557,7 +629,7 @@ const floorFan = (
 const floorPic = (
 	sc: Scene,
 	which: "around" | "shade",
-	pic: HTMLCanvasElement,
+	pic: HTMLCanvasElement | HTMLImageElement,
 ) => {
 	const { gl } = sc;
 	gl.activeTexture(gl.TEXTURE0);
@@ -573,6 +645,21 @@ const floorPic = (
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+};
+
+// The light on the floor round the court and on it, baked in Blender (see
+// props.py bake_floor): over arena.ts FLOOR_EDGE, its top row the far
+// side's - once it is in.
+const FLOOR_LIGHT_URL = "/img/arena/floor-light.webp?v=1";
+let floorLightImg: HTMLImageElement | undefined;
+const floorLight = (): HTMLImageElement | undefined => {
+	if (!floorLightImg) {
+		floorLightImg = new Image();
+		floorLightImg.src = FLOOR_LIGHT_URL;
+	}
+	return floorLightImg.complete && floorLightImg.naturalWidth > 0
+		? floorLightImg
+		: undefined;
 };
 
 // (Whose pictures the stanchions' clocks show: always the same.)
@@ -770,6 +857,34 @@ export const prepGpu = (
 		};
 		const kOf = new Map<number, number>();
 		for (const man of men) {
+			// Just off the floor, a white towel round his neck - unless he
+			// has it in his hand.
+			const own = man.st.towel === true;
+			if (own && !towelInHand(man.st)) {
+				const at = ofOne();
+				gearOnes.push({
+					piece: wornBy(man.st, man.b.sk, man.body, TOWEL_WHITE, at),
+					at,
+				});
+			}
+			if (HOLDING.has(man.st.anim)) {
+				// What a man on the bench has in his hand (see benchHeld.ts):
+				// his bottle, his towel, in his team's color.
+				const at = ofOne();
+				const piece = heldBy(
+					man.st,
+					man.b.sk,
+					man.body,
+					own && towelInHand(man.st)
+						? TOWEL_WHITE
+						: benchRgb(f.arena.benchColors?.[man.st.team as 0 | 1]),
+					at,
+				);
+				if (piece) {
+					gearOnes.push({ piece, at });
+				}
+				continue;
+			}
 			if (!HELD.has(man.look)) {
 				continue;
 			}
@@ -820,6 +935,9 @@ export const prepGpu = (
 		shown && penned && (!f.venue || f.venue.court) && cut !== "props"
 			? propsReady(gl)
 			: undefined;
+	// Their rims' nets, built in Blender too (see net.ts): the rims with the
+	// baskets, the nets' knots moved as the game has them (see netShape.ts).
+	const nets = built ? netReady(gl) : undefined;
 	// (In a room's light, where they stand in one - see Venue.tint: as much
 	// less light on them as shows them that much dimmer.)
 	const tinted = f.venue?.tint;
@@ -895,7 +1013,7 @@ export const prepGpu = (
 	}
 	const penBack = pen.ops.length;
 	const under = shown
-		? [...hoopsAndBalls(f, screen, !!built), ...(venue?.among ?? [])]
+		? [...hoopsAndBalls(f, screen, !!built, !!nets), ...(venue?.among ?? [])]
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
@@ -1045,7 +1163,7 @@ export const prepGpu = (
 					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
 				}
 			}
-			const batches = menRows(gl, g, men);
+			const batches = menRows(gl, g, men, cut !== "rows");
 			lap("under", "rows");
 			menCamera(gl, g, m);
 			// What is laid over the floor under them - their reflections in it,
@@ -1148,10 +1266,22 @@ export const prepGpu = (
 				courtPic(sc, court.canvas);
 				flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
 			}
-			// Darker toward the foot of the stands, the floor running on in under
-			// them.
-			const shade = floorShade(FLOOR_EDGE, corner);
-			if (shade) {
+			// The light on it, baked in Blender (see props.py bake_floor): the
+			// court lights' pools, the shade of what stands on it, the dark in
+			// under it - in the bowl, whose floor it is, with all that stands
+			// on it there to stand in its shade (dark in under each). Or, till
+			// it is in or elsewhere, darker toward the foot of the stands, the
+			// floor running on in under them.
+			const lit =
+				bowl && built && table && seats && things ? floorLight() : undefined;
+			const shade = lit ? undefined : floorShade(FLOOR_EDGE, corner);
+			if (lit) {
+				gl.enable(gl.BLEND);
+				gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+				floorPic(sc, "shade", lit);
+				floorFan(sc, corner);
+				gl.disable(gl.BLEND);
+			} else if (shade) {
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 				floorPic(sc, "shade", shade.canvas);
@@ -1177,15 +1307,16 @@ export const prepGpu = (
 			// behind it go behind what of it is in front of them.)
 			const tabled = !!(table && tableLook);
 			const seated = !!(seats && seatsLook);
-			if (table && tableLook) {
-				propsDraw(gl, table, m, tableLook, false);
-			}
-			if (seats && seatsLook) {
-				propsDraw(gl, seats, m, seatsLook, false);
-			}
-			if (things && thingsLook) {
-				propsDraw(gl, things, m, thingsLook, false);
-			}
+			propsDrawn(
+				gl,
+				[
+					...(table && tableLook ? [[table, tableLook] as const] : []),
+					...(seats && seatsLook ? [[seats, seatsLook] as const] : []),
+					...(things && thingsLook ? [[things, thingsLook] as const] : []),
+				],
+				m,
+				false,
+			);
 			if (tabled || seated) {
 				lap("props");
 			}
@@ -1359,13 +1490,13 @@ export const prepGpu = (
 			gl.cullFace(BODY_CULL);
 			menTint(gl, g, f.venue?.tint ?? WHITE);
 			menPaint(gl, g, 0, 0, cut === "plain");
-			for (const man of men) {
-				drawMan(gl, g, man);
+			if (cut !== "bodies") {
+				drawMen(gl, g, men);
 			}
 			lap("bodies");
 			gl.disable(gl.CULL_FACE);
 			// Their heads with depth, those that have one (see heads3d.ts).
-			if (LOOK.head3d) {
+			if (LOOK.head3d && cut !== "heads") {
 				const heads = men.flatMap((man): HeadDrawn[] => {
 					const deep = man.look.head?.deep;
 					return deep && man.headR > 0 && man.row >= 0
@@ -1427,6 +1558,38 @@ export const prepGpu = (
 			menUnknown(g, false);
 		}
 		drawBuilt();
+		// The nets (see net.ts), over whoever is behind them - their thinnest
+		// cords see-through - behind whoever is in front.
+		if (nets && built && builtLook) {
+			const { knots, cols, rows } = nets.net;
+			const at = ([0, 1] as const).map((side) => {
+				const fx = hoopFxOf(f, side);
+				return netKnots(
+					knots,
+					cols,
+					rows,
+					side,
+					fx,
+					hoopRing(fx),
+					KNOTS_AT[side],
+				);
+			}) as [Float32Array, Float32Array];
+			const h = Math.hypot(cam.fwd.x, cam.fwd.y) || 1;
+			netDraw(
+				gl,
+				nets,
+				m,
+				at,
+				[
+					[5.25, 25, RIM_Z],
+					[COURT_W - 5.25, 25, RIM_Z],
+				],
+				[-cam.fwd.x / h, -cam.fwd.y / h, 0],
+				[cam.right.x, cam.right.y, cam.right.z],
+				[W, H],
+				f.venue?.tint ?? WHITE,
+			);
+		}
 		// Their glass, over whoever is behind it.
 		if (built && builtLook) {
 			propsDraw(gl, built, m, builtLook, true);
@@ -1442,7 +1605,9 @@ export const prepGpu = (
 			penDraw(gl, sc.penGl, pen, cam, W, H, penBack, penUnder);
 		}
 		lap("hoops");
-		headsDraw(sc, f, hd.cells, m, W, H);
+		if (cut !== "heads") {
+			headsDraw(sc, f, hd.cells, m, W, H);
+		}
 		lap("heads");
 		// (What the page draws over it all, then what the card does: the
 		// flashes and the name tag, last of it all - see scene.ts overlays.)
@@ -1614,6 +1779,25 @@ const SLOW_TURN = 0.02;
 // Where each piece of the photographers' gear is drawn (see gearOnes): the
 // same arrays each frame.
 const GEAR_AT: Float32Array[] = [];
+// A bench's team color as the gear takes it (sRGB, 0 to 1), the same array
+// for the same color each frame.
+const BENCH_RGB = new Map<string, [number, number, number]>();
+const NO_TEAM: [number, number, number] = [0.2, 0.23, 0.27];
+const benchRgb = (
+	hex: string | undefined,
+): readonly [number, number, number] => {
+	if (!hex || !/^#[\da-f]{6}$/i.test(hex)) {
+		return NO_TEAM;
+	}
+	let c = BENCH_RGB.get(hex);
+	if (!c) {
+		c = [1, 3, 5].map(
+			(k) => Number.parseInt(hex.slice(k, k + 2), 16) / 255,
+		) as [number, number, number];
+		BENCH_RGB.set(hex, c);
+	}
+	return c;
+};
 
 // A photographer's look with no camera in it for the sculptor to make: his
 // camera drawn by gear.ts, in his hands (the same look each time for the
@@ -1850,7 +2034,7 @@ type HeadPic = {
 	look: ManReady["look"];
 	// Its corner from the middle of his face (px), its size, and his head's
 	// radius on it: stretched to his size now (see figure.ts headKey). And
-	// the size of the picture it is in the corner of (see HEAD_ROOM).
+	// the size of the picture it is in (see HEAD_ROOM), and where in it.
 	dx: number;
 	dy: number;
 	w: number;
@@ -1858,9 +2042,58 @@ type HeadPic = {
 	r: number;
 	tw: number;
 	th: number;
+	ox: number;
+	oy: number;
+	// Its square of the heads' own texture (see headAtlas.ts), if it is on
+	// that - or none, a texture of its own (no room left on it).
+	slot?: Slot;
 	// The frame it was last wanted, and drawn.
 	seen: number;
 	drawn: number;
+};
+// (The heads' own texture, so big on a side; the smallest square of it
+// handed out; and round each picture in its square, left clear - so
+// nothing of the next one is ever drawn in at its edge.)
+const HEAD_ATLAS = 1024;
+const HEAD_LEAST = 16;
+const HEAD_CLEAR = 2;
+const headAtlasOf = (sc: Scene) => {
+	if (!sc.headAtlas) {
+		const { gl } = sc;
+		const tex = gl.createTexture();
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, tex);
+		gl.texImage2D(
+			gl.TEXTURE_2D,
+			0,
+			gl.RGBA8,
+			HEAD_ATLAS,
+			HEAD_ATLAS,
+			0,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			null,
+		);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		sc.headAtlas = {
+			tex,
+			a: atlasOf(HEAD_ATLAS, HEAD_LEAST),
+			clear: new Uint8Array(0),
+		};
+	}
+	return sc.headAtlas;
+};
+// (Its picture let go of: its square given back, or its own texture.)
+const headLetGo = (sc: Scene, pic: HeadPic) => {
+	if (pic.slot) {
+		slotOut(headAtlasOf(sc).a, pic.slot);
+		pic.slot = undefined;
+	} else {
+		sc.gl.deleteTexture(pic.tex);
+	}
 };
 // (One not wanted for so many frames is let go.)
 const HEAD_KEPT = 120;
@@ -2068,17 +2301,38 @@ const headsPut = (
 };
 const headsKept = (sc: Scene, hd: HeadsPut) => {
 	const { gl } = sc;
+	// (Squares of the heads' texture handed out anew: cleared first, of
+	// whoever was there before.)
+	const fresh: Slot[] = [];
 	// (Not one there was no room for on the sheet: his old picture kept.)
 	const into = hd.redrawn
 		.filter(({ put }) => put.sx >= 0)
 		.map(({ cell: c, put, scale }) => {
-			const made =
-				!!c.pic &&
-				c.pic.tw >= put.w + 2 &&
-				c.pic.th >= put.h + 2 &&
-				c.pic.tw * c.pic.th <= 4 * roomFor(put.w) * roomFor(put.h);
-			const pic = c.pic ?? {
-				tex: gl.createTexture(),
+			let pic = c.pic;
+			// (In a square of the heads' texture, as big as it needs with the
+			// sheet's gap after it and clear round it - kept unless it is
+			// more than twice as big on a side as that.)
+			const side = sideFor(
+				headAtlasOf(sc).a,
+				put.w + SHEET_GAP + HEAD_CLEAR * 2,
+				put.h + SHEET_GAP + HEAD_CLEAR * 2,
+			);
+			const made = pic?.slot
+				? pic.slot.side >= side && pic.slot.side <= side * 2
+				: !!pic &&
+					pic.tw >= put.w + 2 &&
+					pic.th >= put.h + 2 &&
+					pic.tw * pic.th <= 4 * roomFor(put.w) * roomFor(put.h);
+			if (pic && !made) {
+				headLetGo(sc, pic);
+			}
+			const atlas = headAtlasOf(sc);
+			const slot = made ? pic!.slot : slotIn(atlas.a, side);
+			if (slot && !made) {
+				fresh.push(slot);
+			}
+			pic ??= {
+				tex: atlas.tex,
 				key: c.key,
 				look: c.man.look,
 				dx: 0,
@@ -2088,6 +2342,8 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 				r: 1,
 				tw: 0,
 				th: 0,
+				ox: 0,
+				oy: 0,
 				seen: sc.frame,
 				drawn: 0,
 			};
@@ -2099,25 +2355,62 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 			pic.h = put.h;
 			pic.r = c.r * scale;
 			pic.drawn = sc.frame;
-			if (!made) {
+			if (slot) {
+				pic.slot = slot;
+				pic.tex = atlas.tex;
+				pic.tw = atlas.a.side;
+				pic.th = atlas.a.side;
+				pic.ox = slot.x + HEAD_CLEAR;
+				pic.oy = slot.y + HEAD_CLEAR;
+			} else if (!made) {
+				// (No room for it there: a texture of its own, as all of them
+				// had before.)
+				pic.slot = undefined;
+				pic.tex = gl.createTexture();
 				pic.tw = roomFor(put.w);
 				pic.th = roomFor(put.h);
+				pic.ox = 0;
+				pic.oy = 0;
 			}
 			sc.headPics.set(c.man.st.pid, pic);
 			c.pic = pic;
 			return {
 				put,
 				tex: pic.tex,
-				made,
-				w: pic.tw,
-				h: pic.th,
+				made: made || !!slot,
+				w: slot ? slot.side - HEAD_CLEAR : pic.tw,
+				h: slot ? slot.side - HEAD_CLEAR : pic.th,
 				filter: gl.LINEAR,
+				x: pic.ox,
+				y: pic.oy,
 			};
 		});
+	if (fresh.length > 0) {
+		const atlas = headAtlasOf(sc);
+		const most = Math.max(...fresh.map((s) => s.side));
+		if (atlas.clear.length < most * most * 4) {
+			atlas.clear = new Uint8Array(most * most * 4);
+		}
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, atlas.tex);
+		for (const s of fresh) {
+			gl.texSubImage2D(
+				gl.TEXTURE_2D,
+				0,
+				s.x,
+				s.y,
+				s.side,
+				s.side,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				atlas.clear,
+			);
+		}
+	}
 	sheetCopy(gl, sc.sheet, into);
 	for (const [pid, pic] of sc.headPics) {
 		if (sc.frame - pic.seen > HEAD_KEPT) {
-			gl.deleteTexture(pic.tex);
+			headLetGo(sc, pic);
 			sc.headPics.delete(pid);
 			sc.headCost.delete(pid);
 		}
@@ -2136,6 +2429,107 @@ const headsDraw = (
 	if (cells.length === 0) {
 		return;
 	}
+	const toCam = (p: { x: number; y: number; z: number }, d: number) => {
+		const dx = cam.pos.x - p.x;
+		const dy = cam.pos.y - p.y;
+		const dz = cam.pos.z - p.z;
+		const l = Math.hypot(dx, dy, dz) || 1;
+		return {
+			x: p.x + (dx / l) * d,
+			y: p.y + (dy / l) * d,
+			z: p.z + (dz / l) * d,
+		};
+	};
+	// What each is drawn with, furthest first (each over what is behind
+	// it): all sent at once, and drawn so many at a time - each run of them
+	// from the same texture (most of them, the heads' own), at most so many
+	// a draw.
+	const per = HEAD_VECS * 4;
+	const room =
+		(Math.floor(cells.length / HEADS_AT_ONCE) + 1) * (sc.headStep / 4);
+	if (sc.headData.length < room) {
+		sc.headData = new Float32Array(room);
+	}
+	const d = sc.headData;
+	const runs: { tex: WebGLTexture; from: number; n: number }[] = [];
+	let n = 0;
+	for (let i = cells.length - 1; i >= 0; i--) {
+		const c = cells[i]!;
+		const { mid, pic } = c;
+		if (!pic) {
+			continue;
+		}
+		const zc = clip(m, mid).z;
+		const zf = clip(m, toCam(mid, c.man.body.headR)).z;
+		// (Stretched about the middle of his face, from his size on it.)
+		const k = c.r / pic.r;
+		const x0 = c.x + pic.dx * k;
+		const y0 = c.y + pic.dy * k;
+		// (Up, from where the camera sees him: as his body is lit - see
+		// men.ts readyMan `see`.)
+		const { see } = c.man;
+		const skin = css(c.man.look.skin);
+		// (Each so many heads from a whole step on in what is sent - see
+		// headStep.)
+		const at =
+			Math.floor(n / HEADS_AT_ONCE) * (sc.headStep / 4) +
+			(n % HEADS_AT_ONCE) * per;
+		d[at] = x0;
+		d[at + 1] = y0;
+		d[at + 2] = x0 + pic.w * k;
+		d[at + 3] = y0 + pic.h * k;
+		d[at + 4] = pic.ox / pic.tw;
+		d[at + 5] = pic.oy / pic.th;
+		d[at + 6] = (pic.ox + pic.w) / pic.tw;
+		d[at + 7] = (pic.oy + pic.h) / pic.th;
+		d[at + 8] = c.x;
+		d[at + 9] = c.y;
+		d[at + 10] = c.r;
+		d[at + 11] = zc;
+		d[at + 12] = zf;
+		d[at + 13] = see[2]!;
+		d[at + 14] = see[5]!;
+		d[at + 15] = see[8]!;
+		d[at + 16] = skin[0];
+		d[at + 17] = skin[1];
+		d[at + 18] = skin[2];
+		d[at + 19] = 0;
+		const last = runs.at(-1);
+		if (
+			last &&
+			last.tex === pic.tex &&
+			Math.floor(last.from / HEADS_AT_ONCE) === Math.floor(n / HEADS_AT_ONCE)
+		) {
+			last.n += 1;
+		} else {
+			runs.push({ tex: pic.tex, from: n, n: 1 });
+		}
+		n += 1;
+	}
+	if (n === 0) {
+		return;
+	}
+	// (Sent into the next of a few in turn - see Scene.headBufs.)
+	const bytes =
+		Math.floor((n - 1) / HEADS_AT_ONCE) * sc.headStep + HEADS_AT_ONCE * per * 4;
+	const turn = sc.frame % HEAD_BUFS;
+	let into = sc.headBufs[turn];
+	if (!into || into.bytes < bytes) {
+		if (into) {
+			gl.deleteBuffer(into.buf);
+		}
+		into = { buf: gl.createBuffer(), bytes: Math.max(bytes, sc.headStep) };
+		gl.bindBuffer(gl.UNIFORM_BUFFER, into.buf);
+		gl.bufferData(gl.UNIFORM_BUFFER, into.bytes, gl.DYNAMIC_DRAW);
+		sc.headBufs[turn] = into;
+	} else {
+		gl.bindBuffer(gl.UNIFORM_BUFFER, into.buf);
+	}
+	const used =
+		Math.floor((n - 1) / HEADS_AT_ONCE) * (sc.headStep / 4) +
+		(((n - 1) % HEADS_AT_ONCE) + 1) * per;
+	gl.bufferSubData(gl.UNIFORM_BUFFER, 0, sc.headData, 0, used);
+	gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 	const { head } = sc;
 	gl.useProgram(head.p);
 	gl.bindVertexArray(sc.headVao);
@@ -2149,41 +2543,31 @@ const headsDraw = (
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthMask(false);
-	const toCam = (p: { x: number; y: number; z: number }, d: number) => {
-		const dx = cam.pos.x - p.x;
-		const dy = cam.pos.y - p.y;
-		const dz = cam.pos.z - p.z;
-		const l = Math.hypot(dx, dy, dz) || 1;
-		return {
-			x: p.x + (dx / l) * d,
-			y: p.y + (dy / l) * d,
-			z: p.z + (dz / l) * d,
-		};
-	};
-	for (let i = cells.length - 1; i >= 0; i--) {
-		const c = cells[i]!;
-		const { mid, pic } = c;
-		if (!pic) {
-			continue;
+	let tex: WebGLTexture | undefined;
+	let step = -1;
+	let first = -1;
+	for (const r of runs) {
+		if (r.tex !== tex) {
+			gl.bindTexture(gl.TEXTURE_2D, r.tex);
+			tex = r.tex;
 		}
-		const zc = clip(m, mid).z;
-		const zf = clip(m, toCam(mid, c.man.body.headR)).z;
-		// (Stretched about the middle of his face, from his size on it.)
-		const k = c.r / pic.r;
-		const x0 = c.x + pic.dx * k;
-		const y0 = c.y + pic.dy * k;
-		gl.bindTexture(gl.TEXTURE_2D, pic.tex);
-		gl.uniform4f(head.u("uBox"), x0, y0, x0 + pic.w * k, y0 + pic.h * k);
-		gl.uniform4f(head.u("uUv"), 0, 0, pic.w / pic.tw, pic.h / pic.th);
-		gl.uniform3f(head.u("uC"), c.x, c.y, c.r);
-		gl.uniform2f(head.u("uZ"), zc, zf);
-		// (Up, from where the camera sees him: as his body is lit - see
-		// men.ts readyMan `see`.)
-		const { see } = c.man;
-		gl.uniform3f(head.u("uUp"), see[2]!, see[5]!, see[8]!);
-		const skin = css(c.man.look.skin);
-		gl.uniform3f(head.u("uSkin"), skin[0], skin[1], skin[2]);
-		gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+		const s = Math.floor(r.from / HEADS_AT_ONCE);
+		if (s !== step) {
+			gl.bindBufferRange(
+				gl.UNIFORM_BUFFER,
+				HEADS_BINDING,
+				into.buf,
+				s * sc.headStep,
+				HEADS_AT_ONCE * per * 4,
+			);
+			step = s;
+		}
+		const at = r.from % HEADS_AT_ONCE;
+		if (at !== first) {
+			gl.uniform1i(head.u("uFirst"), at);
+			first = at;
+		}
+		gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, r.n);
 	}
 	gl.depthMask(true);
 	gl.disable(gl.BLEND);

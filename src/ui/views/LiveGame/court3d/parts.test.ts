@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compileCourt, compileCourtPart } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
-import { stagedAs } from "./follow.ts";
+import { sameStaging, stagedAs, stagedFully } from "./follow.ts";
 import { goesOn, mergeCourt, partsOf, unsorted, type Staged } from "./parts.ts";
 import { fakeGame, stepped } from "./testGame.ts";
 import { shotSpots, withSpots } from "./shotSpots.ts";
@@ -66,6 +66,18 @@ describe("3D: a game staged a period at a time", () => {
 		// (Each part's picture says the game is the same one as the first's.)
 		const fp = stagedAs(staged[0]!);
 		assert.strictEqual(stagedAs(all), fp);
+		// And each part's print, the next part on yet or not: the same, as far
+		// as a court has it - two courts a part apart agree.
+		const prints: string[] = [];
+		let sofar: Staged | undefined;
+		for (const tl of staged) {
+			sofar = sofar ? mergeCourt(sofar, tl) : tl;
+			prints.push(stagedFully(sofar, parts, "2026.12.01.1300"));
+		}
+		assert.strictEqual(prints.at(-1)!.split("|")[1]!.split(",").length, 3);
+		for (const p of prints) {
+			assert.isTrue(sameStaging(p, prints.at(-1)!).same, p);
+		}
 		// Who checks in when, the subs at the start of a period too (on their
 		// way to the table in the break before it).
 		const ins = (tl: Staged) =>

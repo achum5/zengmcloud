@@ -46,6 +46,7 @@ import writePlayerStats, {
 } from "./writePlayerStats.ts";
 import writeTeamStats from "./writeTeamStats.ts";
 import { takeReplayLooks } from "./replayLooks.ts";
+import { ratingsAtTipOff } from "../../util/courtRatings.ts";
 import {
 	clearRosterBlockNotice,
 	notifyRosterBlockedSim,
@@ -79,6 +80,7 @@ import {
 import type { SimRun } from "../../util/sim.ts";
 import type {
 	Conditions,
+	FrozenRatings,
 	GameResults,
 	LocalStateUI,
 	ScheduleGame,
@@ -305,7 +307,11 @@ const playDays = async (
 	// When this call's live sim was simmed (see LiveGamePlayByPlay.liveAt).
 	const liveAt = Date.now();
 	// A rewatchable replay of a game - stamped live if it is being watched.
-	const saveReplay = async (result: GameResults, live?: number) => {
+	const saveReplay = async (
+		result: GameResults,
+		live?: number,
+		ratings?: FrozenRatings,
+	) => {
 		const tids = [result.team[0].id, result.team[1].id];
 		const pids = [...result.team[0].player, ...result.team[1].player].map(
 			(p: { id: number }) => p.id,
@@ -316,6 +322,7 @@ const playDays = async (
 			playByPlay: result.playByPlay,
 			looks: await takeReplayLooks(tids, pids),
 			...(live === undefined ? {} : { liveAt: live }),
+			...(ratings ? { ratings } : {}),
 		});
 	};
 
@@ -620,6 +627,28 @@ const playDays = async (
 			}
 		}
 
+		// Each man's 3D ratings at tip-off, kept with the game's replay and
+		// recap plays - read before its injuries are written (see
+		// courtRatings.ts's ratingsAtTipOff).
+		let tipOff = new Map<number, FrozenRatings>();
+		if (__SPORT === "basketball") {
+			try {
+				tipOff = await ratingsAtTipOff(
+					results
+						.filter((result) => result.playByPlay !== undefined)
+						.map((result) => ({
+							gid: result.gid,
+							pids: [...result.team[0].player, ...result.team[1].player].map(
+								(p: { id: number }) => p.id,
+							),
+						})),
+					g.get("season"),
+				);
+			} catch (error) {
+				console.error("Failed to read the 3D ratings at tip-off", error);
+			}
+		}
+
 		// Before writeGameStats, so LeagueTopBar can not update with game result
 		if (gidOneGame !== undefined && playByPlay) {
 			// Remember WHICH game the playback is for, so only that game's page can
@@ -644,7 +673,7 @@ const playDays = async (
 			const liveResult = results.find((result) => result.gid === gidOneGame);
 			if (liveResult?.playByPlay !== undefined) {
 				try {
-					await saveReplay(liveResult, liveAt);
+					await saveReplay(liveResult, liveAt, tipOff.get(liveResult.gid));
 				} catch (error) {
 					console.error("Failed to save game play-by-play", error);
 				}
@@ -800,7 +829,7 @@ const playDays = async (
 					continue;
 				}
 				try {
-					await saveReplay(result);
+					await saveReplay(result, undefined, tipOff.get(result.gid));
 				} catch (error) {
 					console.error("Failed to save game play-by-play", error);
 				}
@@ -811,7 +840,7 @@ const playDays = async (
 		// window. Best-effort too.
 		if (RECAP_REELS_ON) {
 			try {
-				await saveRecapReels(results);
+				await saveRecapReels(results, tipOff);
 			} catch (error) {
 				console.error("Failed to save recap plays", error);
 			}

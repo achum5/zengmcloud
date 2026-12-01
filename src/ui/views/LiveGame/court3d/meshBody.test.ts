@@ -781,6 +781,10 @@ describe("mesh bodies", () => {
 			expect(bareShin, cloth).toBeLessThan(80);
 			expect(bareHands, cloth).toBe(hands);
 			expect(bareTorso, cloth).toBeLessThan(cloth === "quarterZip" ? 60 : 500);
+			if (cloth === "suit") {
+				// (Not his trousers' either, up to his chin.)
+				expect(bareTorso, cloth).toBeGreaterThan(120);
+			}
 		}
 	});
 });

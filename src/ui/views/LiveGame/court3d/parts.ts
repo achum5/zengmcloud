@@ -2,6 +2,7 @@ import type { CheckIn, CourtTimeline, Track } from "./director.ts";
 import type { Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
+import { SEP_MS } from "./evaluate.ts";
 
 // THE GAME A PERIOD AT A TIME. A whole game took a phone minutes to stage -
 // the new possession sim three and more - with the pregame show up all that
@@ -139,6 +140,7 @@ export const CUT = new Set([
 	"tension",
 	"seats",
 	"feet",
+	"board",
 	...SPANS,
 	...DROPPED,
 	"fx",
@@ -373,6 +375,24 @@ const joinedStanding = <T>(
 	return [...out, ...(k < 0 ? [] : rest.slice(k))];
 };
 
+// The scoreboard (see the director's `board`): as it stood at the join, the
+// part's from then on.
+type BoardRow = [number, number, number, number, number];
+const joinedBoard = (
+	a: BoardRow[] | undefined,
+	b: BoardRow[] | undefined,
+	at: number,
+): BoardRow[] => {
+	const out = before(a, at);
+	const rest = b ?? [];
+	const k = rest.findIndex(([t]) => t >= at);
+	const first = k < 0 ? rest.at(-1) : k > 0 ? rest[k - 1] : undefined;
+	if (first) {
+		out.push([at, first[1], first[2], first[3], first[4]]);
+	}
+	return [...out, ...(k < 0 ? [] : rest.slice(k))];
+};
+
 // A man's runs and the rest: up to `own` (his own in the part from then on:
 // see trimBefore - the join at the latest) the game so far's, the part's
 // from then on. Said back with it: the first moment that differs from the
@@ -410,15 +430,31 @@ const joinTrack = (
 		looks: joinedStanding(a.looks, b.looks, c),
 		shown: joinedStanding(a.shown, b.shown, c),
 	};
+	// (Eased aside off a man, kept off him: going on from before the join,
+	// and for a while - so from the first either side has still going on
+	// then, the part's. From the join on he is as the part has him, the
+	// part staged on its own (a clip of it - see stageCourt's lines) or on
+	// the end of the game so far.)
+	const aside = Math.min(
+		c,
+		...[a.nudges, b.nudges].flatMap((list) =>
+			(list ?? []).filter((n) => n.t1 > c).map((n) => n.t0),
+		),
+		...[a.sep, b.sep].flatMap((list) =>
+			(list ?? [])
+				.filter((x) => x.t0 + (x.dx.length - 1) * SEP_MS > c)
+				.map((x) => x.t0),
+		),
+	);
 	if (a.nudges || b.nudges) {
-		tr.nudges = joined(a.nudges, b.nudges, c);
+		tr.nudges = joined(a.nudges, b.nudges, aside);
 	}
 	if (a.sep || b.sep) {
-		tr.sep = joined(a.sep, b.sep, c);
+		tr.sep = joined(a.sep, b.sep, aside);
 	}
 	// (Between the two, what is the part's - or was the game so far's, and
 	// is not now.)
-	let since = Infinity;
+	let since = aside < c ? aside : Infinity;
 	if (c < at) {
 		const lists: (keyof Track)[] = [
 			"moves",
@@ -505,6 +541,7 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		tension: joinedStanding(a.tension, b.tension, at),
 		seats: joinedStanding(a.seats, b.seats, at),
 		...(a.feet || b.feet ? { feet: joinedStanding(a.feet, b.feet, at) } : {}),
+		...(a.board || b.board ? { board: joinedBoard(a.board, b.board, at) } : {}),
 		fast: joinedSpans(a.fast, b.fast, at),
 		calm: joinedSpans(a.calm, b.calm, at),
 		checkIns: checkIns.list,

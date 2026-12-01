@@ -43,7 +43,9 @@ const KINDS: Kind[] = ["rim", "post", "mid", "three"];
 export type LearnedStart = {
 	// Ten men, offense first or not - `off` says. Position codes: 0 guard,
 	// 0.5 G-F, 1 forward, 1.5 F-C, 2 center.
-	men: { pid: number; off: boolean; posc: number }[];
+	// `rt`: what the nets see of his ratings (../rated/inputs.ts), where the
+	// nets were fitted with them (settings.rt) and the game has them.
+	men: { pid: number; off: boolean; posc: number; rt?: number[] }[];
 	// Where each was over the last 2 s and now: hist[k][m] is man m, k tenths
 	// before the start (k = 20 .. 0), engine frame.
 	hist: [number, number][][];
@@ -236,6 +238,10 @@ type State = {
 	UXY: Float32Array;
 	off: boolean[];
 	posc: number[];
+	// Each man's ratings as the nets see them, NR a man (NR 0: nets fitted
+	// without them).
+	NR: number;
+	RT: Float32Array;
 	shooter: number;
 	kind: number;
 	spot: [number, number];
@@ -391,6 +397,10 @@ export const moverFeats = (
 			ego(nx, ny, 20);
 		}
 	}
+	// His ratings.
+	for (let k = 0; k < S.NR; k++) {
+		me.push(S.RT[i * S.NR + k]!);
+	}
 	// The other nine.
 	const ent: number[] = [];
 	const same: number[] = [];
@@ -437,6 +447,9 @@ export const moverFeats = (
 				sd >= 0 ? (sd / SA) * km : 0,
 				ud >= 0 ? (ud / SA) * km : 0,
 			);
+		}
+		for (let k = 0; k < S.NR; k++) {
+			ent.push(S.RT[j * S.NR + k]!);
 		}
 	}
 	return {
@@ -657,10 +670,41 @@ export const playLearned = (
 		UXY: new Float32Array(n * 20),
 		off,
 		posc: st.men.map((m) => m.posc),
+		NR: cfg.rt ? cfg.rt.keys.length + 1 : 0,
+		RT: new Float32Array(cfg.rt ? 10 * (cfg.rt.keys.length + 1) : 0),
 		shooter: r.shooter,
 		kind: KINDS.indexOf(r.kind),
 		spot: r.spot,
 		ast: r.ast,
+	};
+	for (const [m, man] of st.men.entries()) {
+		if (S.NR && man.rt?.length === S.NR) {
+			S.RT.set(man.rt, m * S.NR);
+		}
+	}
+	// (The ball plan's, the screen plan's and the formation's inputs with the
+	// ratings after them: the man with the ball's after the context, each
+	// mate's after his own.)
+	const ratedCtx = (ctx: Float32Array, h: number): Float32Array => {
+		if (!S.NR) {
+			return ctx;
+		}
+		const out = new Float32Array(ctx.length + S.NR);
+		out.set(ctx);
+		out.set(S.RT.subarray(h * S.NR, (h + 1) * S.NR), ctx.length);
+		return out;
+	};
+	const ratedPer = (per: Float32Array, mates: number[]): Float32Array => {
+		if (!S.NR) {
+			return per;
+		}
+		const F = per.length / mates.length;
+		const out = new Float32Array(per.length + mates.length * S.NR);
+		for (const [k, j] of mates.entries()) {
+			out.set(per.subarray(k * F, (k + 1) * F), k * (F + S.NR));
+			out.set(S.RT.subarray(j * S.NR, (j + 1) * S.NR), k * (F + S.NR) + F);
+		}
+		return out;
 	};
 	const gen = new Float32Array(n * 20);
 	for (let k = 0; k <= H; k++) {
@@ -849,7 +893,11 @@ export const playLearned = (
 			npass,
 			(t - t0) / 10,
 		);
-		const { pick, dt, m } = plannerApply(N, ctx, per);
+		const { pick, dt, m } = plannerApply(
+			N,
+			ratedCtx(ctx, holder),
+			ratedPer(per, mates),
+		);
 		const lp = Float64Array.from(pick);
 		const allow = [
 			true,
@@ -1027,7 +1075,12 @@ export const playLearned = (
 		const ctx = new Float32Array(ctx0.length + ex.ctx.length);
 		ctx.set(ctx0);
 		ctx.set(ex.ctx, ctx0.length);
-		const { pick, dt } = plannerApply(N, ctx, per, P);
+		const { pick, dt } = plannerApply(
+			N,
+			ratedCtx(ctx, holder),
+			ratedPer(per, mates),
+			P,
+		);
 		const k = pickFrom(pick, rng);
 		if (k === 4) {
 			return;
@@ -1134,8 +1187,21 @@ export const playLearned = (
 			[todo[a], todo[b]] = [todo[b]!, todo[a]!];
 		}
 		const [, ny, gw] = cfg.formGrid;
+		const fctx = ratedCtx(ctx, holder);
+		const fper = ratedPer(per, mates);
 		for (const q of todo) {
-			const lg = formLogits(N, ctx, per, pos0, vel0, dt, endk, placed, q, pre);
+			const lg = formLogits(
+				N,
+				fctx,
+				fper,
+				pos0,
+				vel0,
+				dt,
+				endk,
+				placed,
+				q,
+				pre,
+			);
 			const cell = pickFrom(lg, rng);
 			endk[2 * q] = Math.min(
 				46.5,

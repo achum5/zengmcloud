@@ -1,13 +1,14 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import { fakeGame } from "./testGame.ts";
 import { compileStaged, type StageInput } from "./director.ts";
-import { goesOn, type Staged } from "./parts.ts";
+import { goesOn, partsOf, type Staged } from "./parts.ts";
 import { dropStagedCourt, stageCourt } from "./stageCourt.ts";
 import { makeStager } from "./stager.ts";
 
 describe("3D: a staged game kept", () => {
 	const { events, players } = fakeGame("kept-a", 40);
-	const input = { events, players, gid: 7, step: false };
+	// (No learned plays' weights to fetch here: the director's own plays.)
+	const input = { events, players, gid: 7, step: false, learned: false };
 
 	test("the same game asked for again is the same staging, not another", async () => {
 		const a = stageCourt(input);
@@ -36,6 +37,8 @@ class StagingWorker {
 	onmessage?: (event: { data: unknown }) => void;
 	onerror?: unknown;
 	static asked: StageInput[] = [];
+	// (Put down by the phone on the next part after the first it is sent.)
+	static dieOnce = false;
 	constructor() {
 		setTimeout(() => this.onmessage?.({ data: { ready: true } }), 0);
 	}
@@ -45,6 +48,17 @@ class StagingWorker {
 			return;
 		}
 		StagingWorker.asked.push(input);
+		if (StagingWorker.dieOnce && (input.part?.from ?? 0) > 0) {
+			StagingWorker.dieOnce = false;
+			setTimeout(
+				() =>
+					(this.onerror as ((e: unknown) => void) | undefined)?.({
+						preventDefault() {},
+					}),
+				0,
+			);
+			return;
+		}
 		setTimeout(() => {
 			this.onmessage?.({
 				data: { id: msg.id, timeline: compileStaged(input) },
@@ -93,6 +107,112 @@ describe("3D: a game staged a period at a time", () => {
 		assert.deepEqual(seen.at(-1)!.beats, whole.beats);
 		// (Asked for again, the game as far as it is staged.)
 		assert.strictEqual(await stageCourt(input), seen.at(-1));
+	}, 60_000);
+
+	// The same game on every device (see sameMath.ts): a part a phone put the
+	// worker down on is staged again the same way - not "not stepped", which
+	// is another game.
+	test("a worker put down mid-part: that part staged again the same way", async () => {
+		StagingWorker.dieOnce = true;
+		const stepped = { ...input, gid: 31, step: true };
+		let done!: () => void;
+		const all = new Promise<void>((resolve) => {
+			done = resolve;
+		});
+		await stageCourt(stepped, {
+			more: (tl) => {
+				if (tl.upTo === undefined) {
+					done();
+				}
+			},
+		});
+		await all;
+		assert.isFalse(StagingWorker.dieOnce);
+		const asked = StagingWorker.asked.filter((a) => a.gid === 31);
+		const second = asked.filter((a) => a.part?.from === asked[1]!.part?.from);
+		assert.strictEqual(second.length, 2);
+		assert.isTrue(asked.every((a) => a.step === true));
+	}, 60_000);
+
+	// A clip of the game (a highlight, a recap's plays - see HighlightClip):
+	// only the periods its lines are in, each staged just as the game's is.
+	test("a clip: only the parts its lines are in, the first as soon as it is in", async () => {
+		const parts = partsOf(events);
+		const clip = { ...input, gid: 51 };
+		const asked = () =>
+			StagingWorker.asked.filter((a) => a.gid === 51).map((a) => a.part);
+		let done!: (tl: Staged) => void;
+		const rest = new Promise<Staged>((resolve) => {
+			done = resolve;
+		});
+		const first = await stageCourt(
+			clip,
+			{ more: (tl) => done(tl) },
+			{ from: parts[1]!.from + 1, to: parts[2]!.from + 1 },
+		);
+		const both = await rest;
+		assert.deepEqual(asked(), [parts[1], parts[2]]);
+		assert.strictEqual(
+			first.from,
+			compileStaged({ ...clip, part: parts[1]!, last: false }).from,
+		);
+		assert.isTrue(goesOn(first, both));
+		assert.isUndefined(both.upTo);
+		// (Another play in the same periods: the same staging, staged once.)
+		assert.strictEqual(
+			await stageCourt(clip, undefined, {
+				from: parts[1]!.from + 2,
+				to: parts[2]!.from + 2,
+			}),
+			both,
+		);
+		assert.strictEqual(asked().length, 2);
+	}, 60_000);
+
+	// A recap's next game staged ahead of its turn: not before the one on the
+	// screen is all in - the worker one game at a time, it would slow that
+	// one's periods to come.
+	test("staged ahead: begun once what is under way is in", async () => {
+		const parts = partsOf(events);
+		const order = () =>
+			StagingWorker.asked
+				.filter((a) => a.gid === 52 || a.gid === 53)
+				.map((a) => a.gid);
+		let done!: () => void;
+		const all = new Promise<void>((resolve) => {
+			done = resolve;
+		});
+		await stageCourt(
+			{ ...input, gid: 52 },
+			{
+				more: (tl) => {
+					if (tl.upTo === undefined) {
+						done();
+					}
+				},
+			},
+			{ from: 0, to: events.length - 1 },
+		);
+		const ahead = stageCourt({ ...input, gid: 53 }, undefined, {
+			from: parts[2]!.from,
+			to: parts[2]!.from + 1,
+		});
+		await all;
+		assert.deepEqual(order(), [52, 52, 52]);
+		await ahead;
+		assert.deepEqual(order(), [52, 52, 52, 53]);
+	}, 60_000);
+
+	test("a clip let go part way: given up, not staged on", async () => {
+		const off = new AbortController();
+		await stageCourt(
+			{ ...input, gid: 54 },
+			{ more: () => {}, signal: off.signal },
+			{ from: 0, to: events.length - 1 },
+		);
+		off.abort();
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.isAtMost(StagingWorker.asked.filter((a) => a.gid === 54).length, 2);
 	}, 60_000);
 
 	test("let go: no more of it staged", async () => {

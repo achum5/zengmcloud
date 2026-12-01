@@ -201,6 +201,23 @@ describe("gear picked in Customize Player, drawn on him", () => {
 		assert.isAtMost(Math.abs(full.bottom - fore.bottom), 1);
 	});
 
+	test("a sleeve worn up under his jersey: none of his shoulder between", () => {
+		const d = drawn(on("sleeve", "RL"));
+		const { top } = green(d);
+		// (His skin, lit however it is - his neck above, out of the count.)
+		let skin = 0;
+		for (let y = top + 6; y < top + 20; y++) {
+			for (let x = 0; x < W; x++) {
+				const i = (y * W + x) * 4;
+				const [r, g, b, a] = [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 3]!];
+				if (a > 0 && r > g && g > b && r > 40 && r - b > 30) {
+					skin += 1;
+				}
+			}
+		}
+		assert.strictEqual(skin, 0);
+	});
+
 	test("an old knee pad smaller than a sleeve on the knee", () => {
 		const [sleeve, pad] = (["sleeve", "pad"] as const).map((style) =>
 			green(drawn({ knee: { legs: "R", color: GREEN, style } })),

@@ -6,13 +6,15 @@
 // clocks - then the men's poses and the drawing, or today's drawing), the
 // time between frames off the page's own (the card, the browser), how long
 // the card itself took over a frame now and then, the slowest frame and the
-// part of it that took longest, the picture's size (and the page's sheet's -
-// see floor.ts PageSheet) and - where the browser tells - the page's memory.
+// part of it that took longest, how much was asked of the card a frame (see
+// glCount.ts), the picture's size (and the page's sheet's - see floor.ts
+// PageSheet) and - where the browser tells - the page's memory.
 // (Paused, the picture is drawn slower on purpose - see pace.ts: those
 // frames left out of all of it, the time paused told on its own.)
 
 import { awayIn, logLine, sinceCut } from "../runLog.ts";
 import { renderTaken } from "../renderTime.ts";
+import type { GlCount } from "./glCount.ts";
 
 const SPAN_MS = 2000;
 const EVERY_MS = 500;
@@ -28,6 +30,13 @@ export type Meter = {
 	at: number[];
 	work: number[];
 	parts: Parts[];
+	// (Calls to the card, and draws, each frame - with `at`.)
+	calls: number[];
+	draws: number[];
+	// The card's time on a whole frame each time it was looked at since the
+	// log's last line (see GpuScene whole), and when the last was.
+	wholes: number[];
+	wholeAt: number;
 	shownAt: number;
 	loggedAt: number;
 	slow: { n: number; gap: number; text: string; at: number };
@@ -46,6 +55,10 @@ export const makeMeter = (): Meter => ({
 	at: [],
 	work: [],
 	parts: [],
+	calls: [],
+	draws: [],
+	wholes: [],
+	wholeAt: -Infinity,
 	shownAt: 0,
 	loggedAt: 0,
 	slow: { n: 0, gap: 0, text: "", at: 0 },
@@ -100,6 +113,7 @@ export const meterTick = (
 		whole,
 		where,
 		shot,
+		gl,
 		still = false,
 	}: {
 		gpu: boolean | undefined;
@@ -112,11 +126,14 @@ export const meterTick = (
 		card?: Record<string, number>;
 		// The card's own time on a whole frame, the last time it was looked
 		// at (see GpuScene whole), and the picture's pixels then.
-		whole?: { ms: number; px: number };
+		whole?: { ms: number; px: number; at?: number };
 		// Where in the game the picture is, for the log.
 		where?: string;
 		// What the picture is on: the play, a huddle, a replay...
 		shot?: string;
+		// The calls to the card since the last frame (see glCount.ts),
+		// counted from 0 again here.
+		gl?: GlCount;
 		// Paused: drawn slower on purpose (see pace.ts) - nothing to judge
 		// the device by.
 		still?: boolean;
@@ -124,6 +141,12 @@ export const meterTick = (
 ) => {
 	const last = m.lastAt;
 	m.lastAt = now;
+	const calls = gl?.calls ?? 0;
+	const draws = gl?.draws ?? 0;
+	if (gl) {
+		gl.calls = 0;
+		gl.draws = 0;
+	}
 	if (m.since.from < 0) {
 		m.since.from = now;
 	}
@@ -134,6 +157,8 @@ export const meterTick = (
 		m.at = [];
 		m.work = [];
 		m.parts = [];
+		m.calls = [];
+		m.draws = [];
 		renderTaken();
 		slowOut(m, now);
 		return;
@@ -155,16 +180,24 @@ export const meterTick = (
 		}
 	}
 	slowOut(m, now);
+	if (whole?.at !== undefined && whole.at > m.wholeAt) {
+		m.wholeAt = whole.at;
+		m.wholes.push(whole.ms);
+	}
 	m.since.n += 1;
 	const named = shot ?? "play";
 	m.since.shots.set(named, (m.since.shots.get(named) ?? 0) + 1);
 	m.at.push(now);
 	m.work.push(workMs);
 	m.parts.push(parts);
+	m.calls.push(calls);
+	m.draws.push(draws);
 	while (m.at.length > 0 && m.at[0]! < now - SPAN_MS) {
 		m.at.shift();
 		m.work.shift();
 		m.parts.shift();
+		m.calls.shift();
+		m.draws.shift();
 	}
 	if (now - m.shownAt < EVERY_MS || m.at.length < 2) {
 		return;
@@ -179,9 +212,14 @@ export const meterTick = (
 	// out, the working out, what else came after - by the most of it; or
 	// not the page: the card, the browser.)
 	const lateBy = new Map<string, number>();
+	// (And how far apart: a frame missed on a screen of 60 a second comes
+	// 33 ms after the last, on one of 120 (an iPhone's, Safari's frames
+	// still 60 a second) as soon as 25.)
+	const lateGaps: number[] = [];
 	for (let i = 1; i < m.at.length; i++) {
 		if (m.at[i]! - m.at[i - 1]! > due * 1.5) {
 			late++;
+			lateGaps.push(m.at[i]! - m.at[i - 1]!);
 			const p = m.parts[i]!;
 			const kept: [string, number][] = [
 				["work", m.work[i - 1]!],
@@ -190,8 +228,14 @@ export const meterTick = (
 				["other", p.other ?? 0],
 			];
 			const page = kept.reduce((a, [, ms]) => a + ms, 0);
+			// (The frame before waited for the card to time it - see
+			// GpuScene whole: its own doing.)
 			const by =
-				page > due ? kept.sort((a, b) => b[1] - a[1])[0]![0] : "not the page";
+				(m.parts[i - 1]!.timed ?? 0) > 0
+					? "timing the card"
+					: page > due
+						? kept.sort((a, b) => b[1] - a[1])[0]![0]
+						: "not the page";
 			lateBy.set(by, (lateBy.get(by) ?? 0) + 1);
 		}
 	}
@@ -216,7 +260,7 @@ export const meterTick = (
 	const text = [
 		gpu === undefined ? "Today" : gpu ? "GPU" : "GPU: none, today's",
 		`${Math.round(rate)} fps${fps < 60 ? ` (held to ${fps})` : ""}`,
-		`${Math.round((late / (m.at.length - 1)) * 100)}% late${late > 0 ? ` (${[...lateBy].map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`,
+		`${Math.round((late / (m.at.length - 1)) * 100)}% late${late > 0 ? ` (${[...lateBy].map(([k, n]) => `${k} ${n}`).join(", ")}; ${Math.round(lateGaps.sort((a, b) => a - b)[lateGaps.length >> 1]!)} ms apart)` : ""}`,
 		`${mean.toFixed(1)} ms (${p95.toFixed(1)})`,
 		// (Between frames, off the page's own time: the card, the browser.)
 		`between ${Math.max(0, 1000 / rate - mean).toFixed(1)}`,
@@ -225,7 +269,16 @@ export const meterTick = (
 		...(whole === undefined
 			? []
 			: [
-					`frame on the card ${whole.ms.toFixed(1)} ms at ${(whole.px / 1e6).toFixed(2)} MP`,
+					// (Each look told to the ms alone by a phone's clock: the
+					// mean of those since the log's last line finer than that.)
+					m.wholes.length > 1
+						? `frame on the card ${(m.wholes.reduce((a, b) => a + b, 0) / m.wholes.length).toFixed(1)} ms (${m.wholes.length} looks, ${Math.min(...m.wholes).toFixed(0)}-${Math.max(...m.wholes).toFixed(0)}) at ${(whole.px / 1e6).toFixed(2)} MP`
+						: `frame on the card ${whole.ms.toFixed(1)} ms at ${(whole.px / 1e6).toFixed(2)} MP`,
+				]),
+		...(gl === undefined
+			? []
+			: [
+					`${Math.round(m.calls.reduce((a, b) => a + b, 0) / n)} calls to the card (${Math.round(m.draws.reduce((a, b) => a + b, 0) / n)} draws)`,
 				]),
 		`worst ${Math.round(m.work[worst]!)}${wp ? ` (${wp[0]} ${Math.round(wp[1])})` : ""}`,
 		`${w}×${h}${sheet ? ` (sheet ${sheet.wide}×${sheet.tall})` : ""}`,
@@ -243,6 +296,7 @@ export const meterTick = (
 			`${where ? `${where} · ` : ""}${text}${since ? ` · ${since}` : ""}`,
 		);
 		m.since = { from: now, n: 0, shots: new Map(), paused: 0 };
+		m.wholes = [];
 	}
 };
 

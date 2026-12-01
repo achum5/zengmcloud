@@ -29,8 +29,14 @@ import { compileSoon, type Prog } from "./gl.ts";
 //     255 the floor round it), its light (u8: how much of it is left it -
 //     the floor's, how dark it is there); its normal (i8 x 3) and a pad
 //   indices: u16, padded to 4
+//
+// And from the same program, the same way, what the men on the bench pick
+// up (tools/court3d-arena/held.py, its own file): a squeeze bottle brought
+// up to drink from, a towel - each in his hand as his hand has it (see
+// benchHeld.ts); its body or the towel in his team's color.
 
-// The materials, by number (as gear.py's MATS has them).
+// The materials, by number (as gear.py's MATS has them - and held.py's,
+// the same and three more).
 export const GEAR_MATERIALS = [
 	"body",
 	"rubber",
@@ -47,6 +53,9 @@ export const GEAR_MATERIALS = [
 	"keys",
 	"glow",
 	"floor",
+	"own",
+	"ownHard",
+	"white",
 ] as const;
 type GearMaterial = (typeof GEAR_MATERIALS)[number];
 const N = GEAR_MATERIALS.length;
@@ -68,7 +77,14 @@ const ALBEDO: Record<GearMaterial, [string, number]> = {
 	keys: ["#18191c", REAL_FOAM],
 	glow: ["#6d8fbe", -1],
 	floor: ["#000000", REAL_CLOTH],
+	// (Each one's color its own - see OWN.)
+	own: ["#808080", REAL_CLOTH],
+	ownHard: ["#808080", REAL_LEATHER],
+	white: ["#e8e8e4", REAL_LEATHER],
 };
+// The materials colored as each one is (its team's), from its numbers
+// (see PER_ONE): these two.
+const OWN = GEAR_MATERIALS.indexOf("own");
 // The floor round a piece: how dark the most of its shade is there.
 const SHADE_A = 0.55;
 
@@ -100,7 +116,7 @@ export const parseGear = (buf: ArrayBuffer): Gear => {
 		dv.getUint8(3),
 	);
 	if (magic !== "GEAR" || dv.getUint32(4, true) !== 1) {
-		throw new Error("not the photographers' gear");
+		throw new Error("not gear");
 	}
 	const n = dv.getUint32(8, true);
 	const points = dv.getUint32(12, true);
@@ -140,41 +156,113 @@ export const parseGear = (buf: ArrayBuffer): Gear => {
 	return { unit, pieces, points: pts, index };
 };
 
-// The file, fetched once a visit (bump v when gear.py's export is run
-// again: the browser keeps the old one otherwise).
-const FILE = { name: "gear", v: 2 };
-let loading: Promise<Gear | undefined> | undefined;
-let loaded: Gear | undefined;
-let failed: number | undefined;
+// Several files as one: each one's points and indices after the last's, its
+// pieces where they are then. (One unit to a foot in them all.)
+export const mergeGear = (gears: readonly Gear[]): Gear => {
+	if (gears.length === 1) {
+		return gears[0]!;
+	}
+	const unit = gears[0]!.unit;
+	let points = 0;
+	let indices = 0;
+	for (const g of gears) {
+		if (g.unit !== unit) {
+			throw new Error("gear in other units");
+		}
+		points += g.points.byteLength / 12;
+		indices += g.index.length;
+	}
+	if (points > 65536) {
+		throw new Error("too much gear");
+	}
+	const pts = new Uint8Array(points * 12);
+	const index = new Uint16Array(indices);
+	const pieces: GearPiece[] = [];
+	let p0 = 0;
+	let i0 = 0;
+	for (const g of gears) {
+		pts.set(new Uint8Array(g.points), p0 * 12);
+		for (let k = 0; k < g.index.length; k++) {
+			index[i0 + k] = g.index[k]! + p0;
+		}
+		for (const pc of g.pieces) {
+			pieces.push({
+				...pc,
+				first: pc.first + i0,
+				floorFirst: pc.floorFirst + i0,
+			});
+		}
+		p0 += g.points.byteLength / 12;
+		i0 += g.index.length;
+	}
+	return { unit, pieces, points: pts.buffer, index };
+};
+
+// The files, each fetched once a visit (bump v when its tool's export is run
+// again: the browser keeps the old one otherwise): the photographers' gear
+// first - without it none of it is drawn (their cameras are the sculptor's
+// then) - and what the bench picks up, if it comes.
+const FILES = [
+	{ name: "gear", v: 2 },
+	{ name: "held", v: 2 },
+] as const;
+const files: { loading?: boolean; loaded?: Gear; failed?: number }[] =
+	FILES.map(() => ({}));
 const RETRY_MS = 30_000;
 const load = () => {
-	if (
-		loading ||
-		(failed !== undefined && performance.now() - failed < RETRY_MS)
-	) {
-		return;
-	}
-	loading = (async () => {
-		try {
-			const r = await fetch(`/img/arena/${FILE.name}.bin?v=${FILE.v}`);
-			if (!r.ok) {
-				throw new Error("none");
-			}
-			loaded = parseGear(await r.arrayBuffer());
-			return loaded;
-		} catch {
-			loading = undefined;
-			failed = performance.now();
-			return undefined;
+	FILES.forEach((file, k) => {
+		const f = files[k]!;
+		if (
+			f.loaded ||
+			f.loading ||
+			(f.failed !== undefined && performance.now() - f.failed < RETRY_MS)
+		) {
+			return;
 		}
-	})();
+		f.loading = true;
+		void (async () => {
+			try {
+				const r = await fetch(`/img/arena/${file.name}.bin?v=${file.v}`);
+				if (!r.ok) {
+					throw new Error("none");
+				}
+				f.loaded = parseGear(await r.arrayBuffer());
+			} catch {
+				f.failed = performance.now();
+			}
+			f.loading = false;
+		})();
+	});
+};
+// All of it in that can be, or undefined while any is on its way (or the
+// photographers' is not in). (Put together once.)
+let merged: Gear | undefined;
+const loadedGear = (): Gear | undefined => {
+	if (merged) {
+		return merged;
+	}
+	load();
+	if (
+		!files[0]!.loaded ||
+		files.some((f) => !f.loaded && f.failed === undefined)
+	) {
+		return undefined;
+	}
+	try {
+		merged = mergeGear(files.flatMap((f) => (f.loaded ? [f.loaded] : [])));
+	} catch {
+		merged = files[0]!.loaded;
+	}
+	return merged;
 };
 
 // ---- where each piece is ------------------------------------------------------
 
 // One piece where it is: where its man stands (or it does) and which way
 // he faces (x, y, z, yaw - as a man's: see heads3d.ts), its middle in his
-// frame and its own forward and up there - sixteen numbers.
+// frame and its own forward and up there - sixteen numbers; its own color
+// (red, green, blue, 0 to 1: see OWN) the fourth of each of the last three
+// fours.
 export const PER_ONE = 16;
 export type GearOne = { piece: string; at: Float32Array };
 
@@ -288,6 +376,7 @@ uniform float uLift;
 out vec3 vN;
 out float vLight;
 flat out int vMat;
+flat out vec3 vOwn;
 void main() {
 	vec3 p = aPos * uUnit;
 	vec3 X = iX.xyz;
@@ -301,6 +390,7 @@ void main() {
 	vN = vec3(n.x * c + n.y * s, n.x * s - n.y * c, n.z);
 	vLight = aMa.y / 255.0;
 	vMat = int(aMa.x + 0.5);
+	vOwn = vec3(iO.w, iX.w, iZ.w);
 	gl_Position = uM * vec4(w, 1.0);
 }`;
 const FRAG = `#version 300 es
@@ -309,6 +399,7 @@ precision highp int;
 in vec3 vN;
 in float vLight;
 flat in int vMat;
+flat in vec3 vOwn;
 uniform vec3 uAlb[${N}];
 uniform int uKind[${N}];
 uniform vec3 uToward;
@@ -323,7 +414,7 @@ void main() {
 		oCol = vec4(0.0, 0.0, 0.0, vLight * ${SHADE_A.toFixed(2)});
 		return;
 	}
-	vec3 a = uAlb[vMat];
+	vec3 a = vMat == ${OWN} || vMat == ${OWN + 1} ? vOwn : uAlb[vMat];
 	int kind = uKind[vMat];
 	vec3 c;
 	if (kind < 0) {
@@ -351,8 +442,12 @@ const LOCS = ["aPos", "aMa", "aNor", "iAt", "iO", "iX", "iZ"];
 export type GearGl = {
 	prog: Prog;
 	gear: Gear;
-	vao: WebGLVertexArrayObject;
+	pts: WebGLBuffer;
+	idx: WebGLBuffer;
 	inst: WebGLBuffer;
+	// A vertex array for each place in `inst` a run of one piece begins at
+	// (see vaoAt).
+	at: Map<number, WebGLVertexArrayObject>;
 	// Room for so many on the card at once; where they are put together
 	// for it each frame.
 	room: number;
@@ -363,33 +458,61 @@ export type GearGl = {
 	lost: boolean;
 };
 
-const start = (gl: WebGL2RenderingContext, gear: Gear, prog: Prog): GearGl => {
-	const vao = gl.createVertexArray();
+// (Each the first time: a run of them drawn from its own place by binding
+// its array - not each of the four columns pointed there again, as on a
+// phone's card each costs more than the faces it draws.)
+const vaoAt = (
+	gl: WebGL2RenderingContext,
+	g: Pick<GearGl, "pts" | "idx" | "inst" | "at">,
+	first: number,
+): WebGLVertexArrayObject => {
+	let vao = g.at.get(first);
+	if (vao) {
+		return vao;
+	}
+	vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
-	const pts = gl.createBuffer();
-	gl.bindBuffer(gl.ARRAY_BUFFER, pts);
-	gl.bufferData(gl.ARRAY_BUFFER, gear.points, gl.STATIC_DRAW);
+	gl.bindBuffer(gl.ARRAY_BUFFER, g.pts);
 	gl.enableVertexAttribArray(0);
 	gl.vertexAttribPointer(0, 3, gl.SHORT, false, 12, 0);
 	gl.enableVertexAttribArray(1);
 	gl.vertexAttribPointer(1, 2, gl.UNSIGNED_BYTE, false, 12, 6);
 	gl.enableVertexAttribArray(2);
 	gl.vertexAttribPointer(2, 3, gl.BYTE, true, 12, 8);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idx);
+	gl.bindBuffer(gl.ARRAY_BUFFER, g.inst);
+	for (let k = 0; k < 4; k++) {
+		gl.enableVertexAttribArray(3 + k);
+		gl.vertexAttribPointer(
+			3 + k,
+			4,
+			gl.FLOAT,
+			false,
+			PER_ONE * 4,
+			first * PER_ONE * 4 + k * 16,
+		);
+		gl.vertexAttribDivisor(3 + k, 1);
+	}
+	g.at.set(first, vao);
+	return vao;
+};
+
+const start = (gl: WebGL2RenderingContext, gear: Gear, prog: Prog): GearGl => {
+	const pts = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, pts);
+	gl.bufferData(gl.ARRAY_BUFFER, gear.points, gl.STATIC_DRAW);
 	const idx = gl.createBuffer();
+	// (Bound to the card's elements only in a vertex array: see vaoAt.)
+	gl.bindVertexArray(null);
 	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
 	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, gear.index, gl.STATIC_DRAW);
 	const inst = gl.createBuffer();
 	// (A camera in each photographer's hands, two things at most on the
-	// floor behind each: 20 of them, and the pre-game show's.)
-	const room = 96;
+	// floor behind each: 20 of them, and the pre-game show's; and what the
+	// men on the bench have in their hands.)
+	const room = 112;
 	gl.bindBuffer(gl.ARRAY_BUFFER, inst);
 	gl.bufferData(gl.ARRAY_BUFFER, room * PER_ONE * 4, gl.DYNAMIC_DRAW);
-	for (let k = 0; k < 4; k++) {
-		gl.enableVertexAttribArray(3 + k);
-		gl.vertexAttribPointer(3 + k, 4, gl.FLOAT, false, PER_ONE * 4, k * 16);
-		gl.vertexAttribDivisor(3 + k, 1);
-	}
-	gl.bindVertexArray(null);
 	const alb = new Float32Array(N * 3);
 	const kind = new Int32Array(N);
 	GEAR_MATERIALS.forEach((m, i) => {
@@ -403,8 +526,10 @@ const start = (gl: WebGL2RenderingContext, gear: Gear, prog: Prog): GearGl => {
 	const g: GearGl = {
 		prog,
 		gear,
-		vao,
+		pts,
+		idx,
 		inst,
+		at: new Map(),
 		room,
 		data: new Float32Array(room * PER_ONE),
 		byName: new Map(gear.pieces.map((p) => [p.name, p])),
@@ -434,8 +559,8 @@ export const gearReady = (gl: WebGL2RenderingContext): GearGl | undefined => {
 		cards.set(gl, c);
 	}
 	if (c.g === undefined) {
-		if (!loaded) {
-			load();
+		const gear = loadedGear();
+		if (!gear) {
 			return undefined;
 		}
 		const prog = c.prog();
@@ -443,7 +568,7 @@ export const gearReady = (gl: WebGL2RenderingContext): GearGl | undefined => {
 			return undefined;
 		}
 		try {
-			c.g = prog ? start(gl, loaded, prog) : null;
+			c.g = prog ? start(gl, gear, prog) : null;
 		} catch {
 			c.g = null;
 		}
@@ -501,7 +626,6 @@ export const gearDraw = (
 	const { prog } = g;
 	const u = prog.u;
 	gl.useProgram(prog.p);
-	gl.bindVertexArray(g.vao);
 	gl.bindBuffer(gl.ARRAY_BUFFER, g.inst);
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, at * PER_ONE);
 	gl.uniformMatrix4fv(u("uM"), false, m);
@@ -514,16 +638,12 @@ export const gearDraw = (
 	gl.enable(gl.DEPTH_TEST);
 	gl.depthFunc(gl.LEQUAL);
 	gl.disable(gl.CULL_FACE);
+	let bound: WebGLVertexArrayObject | undefined;
 	const point = (first: number) => {
-		for (let k = 0; k < 4; k++) {
-			gl.vertexAttribPointer(
-				3 + k,
-				4,
-				gl.FLOAT,
-				false,
-				PER_ONE * 4,
-				first * PER_ONE * 4 + k * 16,
-			);
+		const vao = vaoAt(gl, g, first);
+		if (vao !== bound) {
+			gl.bindVertexArray(vao);
+			bound = vao;
 		}
 	};
 	// The floor round each: its shade, laid on the floor (lifted a hair off
@@ -549,7 +669,9 @@ export const gearDraw = (
 	gl.depthMask(true);
 	gl.uniform1i(u("uFloor"), 0);
 	gl.uniform1f(u("uLift"), 0);
-	for (const s of spans) {
+	// (The other way round: the last one's array still bound.)
+	for (let i = spans.length - 1; i >= 0; i--) {
+		const s = spans[i]!;
 		point(s.first);
 		gl.drawElementsInstanced(
 			gl.TRIANGLES,
@@ -559,7 +681,6 @@ export const gearDraw = (
 			s.n,
 		);
 	}
-	point(0);
 	gl.bindVertexArray(null);
 };
 

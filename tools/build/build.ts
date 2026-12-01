@@ -2,6 +2,7 @@ import { buildCss } from "./buildCss.ts";
 import { buildJs } from "./buildJs.ts";
 import { checkSyntax } from "./checkSyntax.ts";
 import { buildSw } from "./buildSw.ts";
+import { keepOldFiles } from "./keepOldFiles.ts";
 import { copyFiles } from "./copyFiles.ts";
 import { buildIndexHtml } from "./buildIndexHtml.ts";
 import { reset } from "./reset.ts";
@@ -28,4 +29,7 @@ export const build = async (sport: Sport, versionNumber: string) => {
 	});
 
 	await buildSw();
+
+	// (After the service worker's list: not precached.)
+	await keepOldFiles();
 };

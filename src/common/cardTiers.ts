@@ -23,8 +23,9 @@ export type CardTier = {
 	of?: number;
 	// Its color, for frames that take it (see `tier(...)` in cardTemplate.ts).
 	color?: string;
-	// The color its serial number is stamped in, when not `color` (silver foil
-	// on the black 1/1, which would not read otherwise).
+	// The color its serial number is stamped in, when not `color`: silver foil
+	// on the black 1/1, a lighter green and blue (numbers are stamped on dark
+	// plates, where the versions' own colors would not read).
 	foil?: string;
 	// The share of a season's players who get this version or better, after
 	// the ones above it (the 1/1 always goes to exactly one).
@@ -43,8 +44,22 @@ export const CARD_TIERS: CardTier[] = [
 	},
 	{ id: "gold", label: "Gold", of: 10, color: "#d1a23a", share: 0.01 },
 	{ id: "orange", label: "Orange", of: 25, color: "#ef7d22", share: 0.02 },
-	{ id: "green", label: "Green", of: 99, color: "#1f9a55", share: 0.05 },
-	{ id: "blue", label: "Blue", of: 199, color: "#2b67d1", share: 0.1 },
+	{
+		id: "green",
+		label: "Green",
+		of: 99,
+		color: "#1f9a55",
+		foil: "#4bd08a",
+		share: 0.05,
+	},
+	{
+		id: "blue",
+		label: "Blue",
+		of: 199,
+		color: "#2b67d1",
+		foil: "#7fb0ff",
+		share: 0.1,
+	},
 	{ id: "silver", label: "Silver", color: "#aeb8c2", share: 0.2 },
 	{ id: "base", label: "Base", share: 1 },
 ];

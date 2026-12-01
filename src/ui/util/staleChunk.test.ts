@@ -12,6 +12,19 @@ describe("isStaleChunkError", () => {
 		}
 	});
 
+	test("whatever shape the error comes in", () => {
+		expect(
+			isStaleChunkError(
+				"TypeError: Failed to fetch dynamically imported module: https://bbgmcloud.vercel.app/gen/ui-chunk-Cs9avkhv.js",
+			),
+		).toBe(true);
+		expect(
+			isStaleChunkError({ message: "Importing a module script failed." }),
+		).toBe(true);
+		expect(isStaleChunkError(undefined)).toBe(false);
+		expect(isStaleChunkError({ message: 1 })).toBe(false);
+	});
+
 	test("anything else", () => {
 		expect(
 			isStaleChunkError(
@@ -19,8 +32,5 @@ describe("isStaleChunkError", () => {
 			),
 		).toBe(false);
 		expect(isStaleChunkError(new Error("League not found."))).toBe(false);
-		expect(
-			isStaleChunkError("Failed to fetch dynamically imported module"),
-		).toBe(false);
 	});
 });

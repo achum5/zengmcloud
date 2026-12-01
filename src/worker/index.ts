@@ -142,6 +142,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"draftSetReady",
 	// Debug-log toggle: no league writes.
 	"setSyncDebugLogging",
+	// This device's 3D switches, kept in memory for the games it sims: no
+	// league writes.
+	"setCourtSwitches",
 	// Live lottery-reveal heartbeat: cloud-only write, fires per revealed pick.
 	"lotteryRevealUpdate",
 	// Play-menu stop commands just halt local autoplay; they don't publish a

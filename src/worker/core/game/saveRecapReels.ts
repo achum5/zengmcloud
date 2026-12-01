@@ -1,10 +1,12 @@
 import { PHASE } from "../../../common/constants.ts";
 import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts";
+import { slimGame } from "../../../common/recapGame.ts";
 import { makeRecapReel } from "../../../common/recapReel.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
-import type { GameResults } from "../../../common/types.ts";
+import type { FrozenRatings, GameResults } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { compressSerialized } from "../sync/serialize.ts";
 
 // THE NIGHTLY RECAP'S PLAYS: every game of a night is cut down to its recap
 // plays (common/recapReel.ts) right after it is simmed, while its play-by-play
@@ -43,7 +45,11 @@ const starsOf = (result: GameResults) => {
 	return stars;
 };
 
-export const saveRecapReels = async (results: GameResults[]) => {
+export const saveRecapReels = async (
+	results: GameResults[],
+	// Each game's 3D ratings at tip-off (see courtRatings.ts).
+	tipOff?: Map<number, FrozenRatings>,
+) => {
 	const season = g.get("season");
 	let lastDay: number | undefined;
 	for (const result of results) {
@@ -61,11 +67,19 @@ export const saveRecapReels = async (results: GameResults[]) => {
 			gid: result.gid,
 			gender: g.get("gender"),
 		});
+		const ratings = tipOff?.get(result.gid);
+		// (The whole game too, slim and packed: each play shown as it happened
+		// in it - see recapGame.ts.)
+		const game = await compressSerialized(
+			JSON.stringify(slimGame(result.playByPlay)),
+		);
 		await idb.cache.recapReels.put({
 			gid: result.gid,
 			season,
 			day: result.day,
 			reel,
+			...(ratings ? { ratings } : {}),
+			game,
 		});
 		lastDay = Math.max(lastDay ?? -Infinity, result.day);
 	}
