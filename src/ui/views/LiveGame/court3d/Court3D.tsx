@@ -331,6 +331,10 @@ const CUT_FRAMES = 3;
 // (ms) - and not drawn if it comes this much later than that.
 const FRAME_MS = 1000 / 60;
 const AHEAD_STALE_MS = 250;
+// (How often the page's thread is looked in on between frames - see
+// `other` in the frame loop.)
+const OTHER_EVERY_MS = 4;
+const OTHER_LATE_MS = 3;
 
 // What goes across the back of his jersey: everything after his first name.
 const lastNameOf = (name: string | undefined): string => {
@@ -1971,6 +1975,23 @@ const Court3D = ({
 		let ahead: { at: number; draw?: (now: number) => void } | undefined;
 		let aheadNext: ReturnType<typeof setTimeout> | undefined;
 		let aheadHeld = 0;
+		// (And what else kept the page's thread from the next frame worked
+		// out to its turn - the page's own drawing and the browser's after
+		// it, a part of the game coming in, the browser cleaning up: how
+		// late a timer asked for every few ms came, the time it was kept.)
+		let other = 0;
+		let otherAt = 0;
+		let otherNext: ReturnType<typeof setTimeout> | undefined;
+		const otherWatch = () => {
+			const now = performance.now();
+			const late = now - otherAt - OTHER_EVERY_MS;
+			if (late > OTHER_LATE_MS) {
+				other += late;
+			}
+			otherAt = now;
+			otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
+		};
+		let aheadOther = 0;
 
 		// (`early`: worked out ahead - drawn when `ahead` says.)
 		const tick = (
@@ -2583,7 +2604,13 @@ const Court3D = ({
 									// (Worked out ahead, all of it; the game's part: the
 									// moment, the way the ball faces worked out ahead, the
 									// rest.)
-									...(early ? { ahead: prepped - began, held: aheadHeld } : {}),
+									...(early
+										? {
+												ahead: prepped - began,
+												held: aheadHeld,
+												other: aheadOther,
+											}
+										: {}),
 									eval: evalMs,
 									warm: warmMs,
 									game: game - evalMs - warmMs,
@@ -2685,6 +2712,9 @@ const Court3D = ({
 				const a = ahead;
 				ahead = undefined;
 				clearTimeout(aheadNext);
+				clearTimeout(otherNext);
+				aheadOther = other;
+				other = 0;
 				const step = benchStep();
 				if (!draw || !gpu || (step && !step.ahead)) {
 					tick(now, draw, still);
@@ -2714,11 +2744,17 @@ const Court3D = ({
 					aheadHeld = performance.now() - asked;
 					ahead = { at: next };
 					tick(next, true, still, true);
+					// (Only where the frame rate is looked at: see meter.ts.)
+					if (meter) {
+						otherAt = performance.now();
+						otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
+					}
 				}, 0);
 			},
 		});
 		return () => {
 			clearTimeout(aheadNext);
+			clearTimeout(otherNext);
 			stop();
 			releaseSprites(sprites);
 			farm?.stop();

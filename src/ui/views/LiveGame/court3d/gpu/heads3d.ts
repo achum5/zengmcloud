@@ -1,6 +1,12 @@
 import type { V3 } from "../poses.ts";
-import { HEAD_POINT, type HeadDeep } from "../headGeo.ts";
-import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
+import {
+	HEAD_POINT,
+	type HeadDeep,
+	PIC_CLOTH,
+	PIC_HAIR,
+	PIC_SKIN,
+} from "../headGeo.ts";
+import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { attrib, buffer, compile, type Prog } from "./gl.ts";
 
@@ -135,11 +141,13 @@ uniform mat3 uTurn;
 out vec3 vN;
 out vec4 vUv;
 out float vBack;
+out float vFace;
 void main() {
 	vec3 p = uMid + uTurn * aPos;
 	vN = uTurn * aNor;
 	vUv = aUv;
 	vBack = aBack;
+	vFace = aNor.z;
 	float c = cos(uAt.w);
 	float s = sin(uAt.w);
 	gl_Position = uView * vec4(
@@ -149,15 +157,21 @@ void main() {
 		1.0
 	);
 }`;
-// (A point of his picture within this of his skin's color is his skin: his
-// hair, a headband shine no more than cloth.)
+// (A point of what is drawn on his skin within this of his skin's color is
+// his skin: an eye, a line of his face, no more than cloth.)
 const SKIN_NEAR = 0.22;
+// His face's drawing on him where he faces as his face does, the sides of
+// his head plain (see headGeo.ts plainAt) where he faces so far from it -
+// between, the one into the other.
+const FACE_SIDE = [0.35, 0.75] as const;
+const pic = (v: number) => (v / 255).toFixed(3);
 const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
 in vec3 vN;
 in vec4 vUv;
 in float vBack;
+in float vFace;
 uniform sampler2D uPic;
 // The camera's right, down and toward it, in his frame (see men.ts).
 uniform mat3 uSee;
@@ -167,7 +181,20 @@ uniform int uReal;
 out vec4 oCol;
 ${REAL_LIT}
 void main() {
-	vec3 c = mix(texture(uPic, vUv.xy).rgb, texture(uPic, vUv.zw).rgb, vBack);
+	// (The sides of his head under the back of it on the picture.)
+	vec4 t = mix(
+		mix(
+			texture(uPic, vUv.zw + vec2(0.0, 0.5)),
+			texture(uPic, vUv.xy),
+			smoothstep(${FACE_SIDE[0]}, ${FACE_SIDE[1]}, vFace)
+		),
+		texture(uPic, vUv.zw),
+		vBack
+	);
+	vec3 c = t.rgb;
+	int mat = t.a > ${pic((PIC_SKIN + PIC_HAIR) / 2)}
+		? (distance(c, uSkin) < ${SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH})
+		: t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)} ? ${REAL_HAIR} : ${REAL_CLOTH};
 	vec3 n = normalize(vN);
 	// (A sheet of him - an ear, a lock of hair - seen from behind.)
 	if (dot(n, uSee[2]) < -0.25) {
@@ -180,7 +207,7 @@ void main() {
 			uSee[2],
 			uSee[0],
 			vec3(0.0, 0.0, 1.0),
-			distance(c, uSkin) < ${SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
+			mat,
 			vec2(1.0)
 		) / 255.0;
 	}

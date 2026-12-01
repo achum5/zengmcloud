@@ -407,6 +407,8 @@ export const REAL_SKIN = 0;
 export const REAL_CLOTH = 1;
 export const REAL_LEATHER = 2;
 export const REAL_FOAM = 3;
+// (Hair: a sheen across it, broad and soft - dark hair is dark but for it.)
+export const REAL_HAIR = 4;
 export const REAL_LIT = `
 vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	float nl = length(n);
@@ -441,8 +443,8 @@ vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	float fr = pow(1.0 - ndv, 4.0);
 	col += (alb * 0.6 + 0.4) * fr * max(0.0, dot(n, B)) * (skin ? 0.3 : 0.16) * shade.x;
 	vec3 h = normalize(K + v);
-	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? 26.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
-	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? 0.09 : mat == ${REAL_FOAM} ? 0.04 : 0.03;
+	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? 26.0 : mat == ${REAL_HAIR} ? 14.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
+	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? 0.09 : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : 0.03;
 	float sp = pow(max(0.0, dot(n, h)), gl) * ks * (gl + 8.0) / 25.0;
 	col += vec3(sp * (0.75 + 0.25 * fr)) * step(0.0, nk) * shade.y;
 	vec3 over = max(col - 0.75, 0.0);

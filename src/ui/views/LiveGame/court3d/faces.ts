@@ -5,6 +5,7 @@ import {
 	headMeshes,
 	type HeadDeep,
 	type HeadLayers,
+	type HeadNose,
 } from "./headGeo.ts";
 
 // EACH PLAYER'S HEAD, ready to draw: his faces.js face drawn once into a
@@ -366,6 +367,39 @@ const bytes = (hex: string | undefined, or: string) => {
 		number,
 	];
 };
+// HIS NOSE AS DRAWN, for his head with depth (see headGeo.ts HeadNose):
+// each of faces.js's noses as wide and as tall as it is drawn at its own
+// size (faces.js units, its outline's line apart), drawn about the middle
+// of it at (200, 370), so much bigger or smaller as his face has it.
+const NOSE_DRAWN: Record<string, readonly [number, number]> = {
+	nose1: [60, 12],
+	nose2: [45, 65],
+	nose3: [50, 20],
+	nose4: [20, 50],
+	nose5: [70, 25],
+	nose6: [61, 75],
+	nose7: [40, 45],
+	nose8: [29, 33],
+	nose9: [28, 43],
+	nose10: [31, 10],
+	nose11: [55, 30],
+	nose12: [63, 95],
+	nose13: [62, 65],
+	nose14: [23, 15],
+};
+export const noseOf = (face: FaceConfig): HeadNose | undefined => {
+	const drawn = NOSE_DRAWN[face.nose?.id ?? ""];
+	const size = face.nose?.size;
+	if (!drawn || typeof size !== "number") {
+		return undefined;
+	}
+	return {
+		foot: 370 + (drawn[1] * size) / 2,
+		wide: drawn[0] * size,
+		big: profileOf(face).nose ?? 1,
+	};
+};
+
 // His head with depth, in its turns (see inTurn): each of his layers drawn,
 // all made plain pixels, his shape worked out, the meshes of it made - a gap
 // between frames each.
@@ -383,6 +417,8 @@ export const loadHeadDeep = async (
 			hair: bytes(tone.hair, DEFAULT_HAIR),
 			bald: tone.cut === "bald",
 			long: tone.cut === "long",
+			nose: noseOf(face),
+			cut: tone.style,
 		}),
 	);
 	return field ? inTurn(async () => headMeshes(field)) : undefined;

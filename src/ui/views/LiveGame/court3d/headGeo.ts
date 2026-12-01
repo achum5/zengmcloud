@@ -32,7 +32,19 @@ export type HeadTone = {
 	bald: boolean;
 	// Hanging down past his neck.
 	long: boolean;
+	// His nose as drawn (see HeadNose): an average one, if not told.
+	nose?: HeadNose;
+	// His haircut round the back of his head (see faces.ts HairStyle): bald
+	// on top, a fringe round the back; thin all over; faded low at the back
+	// and sides; a strip down the middle, faded either side of it.
+	cut?: { crown?: boolean; thin?: boolean; fade?: boolean; strip?: boolean };
 };
+// HIS NOSE AS HIS FACE'S DRAWING HAS IT (faces.js units): how far down the
+// drawing its foot is and how wide it is drawn - and how big a nose it is
+// (1 about average: see faces.ts profileOf), for how far out of his face
+// it stands.
+export type HeadNose = { foot: number; wide: number; big: number };
+const NOSE_AVERAGE: HeadNose = { foot: 392, wide: 46, big: 1 };
 
 // A point of it, in floats: where it is (faces.js units from the middle of
 // his face: across the drawing, down it, and toward whoever looks at it);
@@ -72,8 +84,14 @@ const D_BACK = [128, 190] as const;
 const HAIR_FWD = { y0: 170, y1: 400, at0: 1.02, at1: 0.42 };
 // (The back of him drawn in under his skull to his nape.)
 const TUCK = { y0: 370, y1: 470, at1: 0.3 };
-// His ears: thin, set back of the middle of his head.
-const EAR = { front: 5, back: 26, rise: 7 };
+// What is seen past his head and the hair over it - his ears, the hair
+// behind his head (a mullet, a shag down his neck): thin, and swept back
+// along the side of his head, so much further back as it is out from it
+// (from in front, an ear stands out of his head; side on, it lies along
+// it, all of its shape to see) - to no further back than so much.
+const BEHIND = { sweep: 2.6, most: 80 };
+const EAR = { front: 5, back: 10, rise: 7 };
+const HAIR_BEHIND = { front: 8, back: 26, rise: 20 };
 // What is drawn past his head, his hair and his ears (a beard under his
 // chin, the arms of his glasses): thin.
 const THIN = { deep: 8, rise: 6 };
@@ -85,11 +103,113 @@ const COLOR_IN = 9;
 const BACK_IN = 34;
 // His hair comes down the back of his head to here (hanging long, to
 // here), lower in the middle than by his ears by so much.
-const NAPE = { short: 455, long: 640, dip: 45, across: 110 };
+const NAPE = { short: 455, long: 640, dip: 45, across: 110, soft: 22 };
 // (A band round his head: a row of it across so much of him.)
 const BAND_ACROSS = 0.5;
+// His haircut from behind, as figure.ts fillHair draws it (faces.js units):
+// bald on top inside so much of the back of his head; faded from so far
+// down to his nape, toward his skin (so much of it, then so much); a strip
+// down the middle so wide each side, fading out over so much more.
+const CROWN = { y: 120, rx: 150, ry: 130 };
+const FADE = { top: 251, mid: 0.7, low: 0.9 };
+const STRIP = { half: 29, soft: 41 };
 // How big a cell of each mesh, the finest first (faces.js units).
 export const HEAD_CELLS = [8, 14, 24] as const;
+// WHAT EACH PIXEL OF HIS PICTURE IS, in its alpha (all of it solid all
+// the same): his skin or what is drawn on it, his hair, or cloth (a band
+// round his head) - lit as each is (see gpu/heads3d.ts).
+export const PIC_SKIN = 255;
+export const PIC_HAIR = 128;
+export const PIC_CLOTH = 32;
+
+// HIS FACE IN RELIEF, over the drawing's front (faces.js units out of his
+// face, under 0 into it): his forehead going back up to his hair, his brow
+// over his eyes and his eyes set in under it, his cheekbones, his lips, his
+// chin - and his nose, from between his eyes down to its tip where the
+// drawing has its foot, standing out of his face as a nose does side on (a
+// fifth of his head's radius and more), as wide at its wings as it is
+// drawn. (Till 2026-12-01 a bump between his eyes, 15 out: a face flat as
+// a plate from the side.)
+const RELIEF = {
+	forehead: { from: 284, to: 150, back: 18 },
+	brow: { y: 284, tall: 13, wide: 92, out: 6 },
+	eyes: { x: 60, y: 314, wide: 28, tall: 17, back: 8 },
+	cheeks: { x: 80, y: 356, wide: 30, tall: 22, out: 5 },
+	lips: { y: 441, wide: 36, tall: 13, out: 5 },
+	chin: { y: 482, wide: 34, tall: 15, out: 8 },
+} as const;
+const NOSE = {
+	// Its top, between his eyes; its tip so far up from its drawn foot, and
+	// between so high and so low; so far out at its tip (times how big);
+	// half so wide down its bridge and at its tip, its wings so much of its
+	// drawn width either side (between so much), as far down as its foot.
+	top: 298,
+	tipUp: 7,
+	tip: [352, 404] as const,
+	out: 34,
+	bridge: 8,
+	end: 14,
+	wings: [0.46, 15, 27] as const,
+	under: 13,
+} as const;
+const gauss = (v: number) => Math.exp(-v * v);
+const smooth = (t: number) => {
+	const u = clamp01(t);
+	return u * u * (3 - 2 * u);
+};
+export const noseAt = (dx: number, Y: number, nose: HeadNose): number => {
+	const tip = Math.min(
+		NOSE.tip[1],
+		Math.max(NOSE.tip[0], nose.foot - NOSE.tipUp),
+	);
+	const out = NOSE.out * nose.big;
+	if (Y < NOSE.top - 12 || Y > tip + NOSE.under * 1.6) {
+		return 0;
+	}
+	// Down its bridge to its tip, rising out of his face; round under its
+	// tip and back in to his lip.
+	let ridge: number;
+	let half: number;
+	if (Y <= tip) {
+		const t = clamp01((Y - NOSE.top) / (tip - NOSE.top));
+		ridge = out * (0.12 + 0.88 * t ** 1.4) * smooth((Y - NOSE.top + 12) / 12);
+		half = NOSE.bridge + (NOSE.end - NOSE.bridge) * t * t;
+	} else {
+		const t = clamp01((Y - tip) / NOSE.under);
+		ridge = out * Math.sqrt(Math.max(0, 1 - t * t));
+		half = NOSE.end;
+	}
+	// Its wings either side of its tip, not so far out.
+	const wing = Math.min(
+		NOSE.wings[2],
+		Math.max(NOSE.wings[1], nose.wide * NOSE.wings[0]),
+	);
+	const wings = 0.38 * out * gauss((Y - tip - 3) / 10) * gauss(dx / wing);
+	return Math.max(ridge * gauss(dx / half), wings);
+};
+export const reliefAt = (X: number, Y: number, nose: HeadNose): number => {
+	const dx = X - HEAD_MID.x;
+	const ax = Math.abs(dx);
+	const R = RELIEF;
+	let z =
+		-R.forehead.back *
+		smooth((R.forehead.from - Y) / (R.forehead.from - R.forehead.to));
+	z +=
+		R.brow.out * gauss((Y - R.brow.y) / R.brow.tall) * gauss(ax / R.brow.wide);
+	z -=
+		R.eyes.back *
+		gauss((ax - R.eyes.x) / R.eyes.wide) *
+		gauss((Y - R.eyes.y) / R.eyes.tall);
+	z +=
+		R.cheeks.out *
+		gauss((ax - R.cheeks.x) / R.cheeks.wide) *
+		gauss((Y - R.cheeks.y) / R.cheeks.tall);
+	z +=
+		R.lips.out * gauss(dx / R.lips.wide) * gauss((Y - R.lips.y) / R.lips.tall);
+	z +=
+		R.chin.out * gauss(dx / R.chin.wide) * gauss((Y - R.chin.y) / R.chin.tall);
+	return z + noseAt(dx, Y, nose);
+};
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 const prof = (t: number) => {
@@ -210,6 +330,48 @@ const softened = (
 	return out;
 };
 
+// Numbers of him carried out past his edge (`steps` pixels): each pixel
+// round him the mean of those of his next to it.
+const carried = (
+	src: Float32Array,
+	known: Uint8Array,
+	w: number,
+	h: number,
+	steps: number,
+): Float32Array => {
+	const out = new Float32Array(src);
+	const got = new Uint8Array(known);
+	for (let step = 0; step < steps; step++) {
+		const now: number[] = [];
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				const i = y * w + x;
+				if (got[i]) {
+					continue;
+				}
+				let sum = 0;
+				let k = 0;
+				for (let r = 0; r < 8; r += 2) {
+					const xx = x + ROUND[r]!;
+					const yy = y + ROUND[r + 1]!;
+					if (xx >= 0 && yy >= 0 && xx < w && yy < h && got[yy * w + xx]) {
+						sum += out[yy * w + xx]!;
+						k++;
+					}
+				}
+				if (k > 0) {
+					now.push(i, sum / k);
+				}
+			}
+		}
+		for (let j = 0; j < now.length; j += 2) {
+			out[now[j]!] = now[j + 1]!;
+			got[now[j]!] = 1;
+		}
+	}
+	return out;
+};
+
 // THE SHAPE OF HIM, a number a pixel - of the layers at half their size
 // (his shape is smooth: worked out as fine as his drawing is, it is the
 // same shape, four times the work): how far forward the front of him is
@@ -225,6 +387,9 @@ type Field = {
 	all: Uint8Array;
 	zf: Float32Array;
 	zb: Float32Array;
+	// Where the front of him and the back of him meet: the middle of him,
+	// his ears back of it.
+	zm: Float32Array;
 	sdf: Float32Array;
 	gx: Float32Array;
 	gy: Float32Array;
@@ -293,6 +458,72 @@ const cut = (L: HeadLayers): HeadLayers | undefined => {
 	}
 	return C;
 };
+// The sides of his head on the picture (`w` by `h`, at `x0` across and
+// `h` down of a picture `pw` across), carried out from what is known of
+// them to the rest: each pixel the mean of those beside it that are, what
+// it is the least of theirs - a few rounds, then the last of them for the
+// rest.
+const plainOut = (
+	data: Uint8ClampedArray,
+	known: Uint8Array,
+	w: number,
+	h: number,
+	pw: number,
+	x0: number,
+) => {
+	const at = (x: number, y: number) => ((h + y) * pw + x0 + x) * 4;
+	let todo: number[] = [];
+	for (let k = 0; k < w * h; k++) {
+		if (!known[k]) {
+			todo.push(k);
+		}
+	}
+	for (let pass = 0; pass < 12 && todo.length > 0; pass++) {
+		const got: number[] = [];
+		const left: number[] = [];
+		for (const k of todo) {
+			const x = k % w;
+			const y = (k - x) / w;
+			let r = 0;
+			let g = 0;
+			let b = 0;
+			let a = PIC_SKIN;
+			let n = 0;
+			for (let e = 0; e < 4; e++) {
+				const xx = x + ROUND[e * 2]!;
+				const yy = y + ROUND[e * 2 + 1]!;
+				if (xx >= 0 && yy >= 0 && xx < w && yy < h && known[yy * w + xx]) {
+					const o = at(xx, yy);
+					r += data[o]!;
+					g += data[o + 1]!;
+					b += data[o + 2]!;
+					a = Math.min(a, data[o + 3]!);
+					n++;
+				}
+			}
+			if (n > 0) {
+				got.push(k, r / n, g / n, b / n, a);
+			} else {
+				left.push(k);
+			}
+		}
+		for (let i = 0; i < got.length; i += 5) {
+			const k = got[i]!;
+			const o = at(k % w, Math.floor(k / w));
+			data[o] = got[i + 1]!;
+			data[o + 1] = got[i + 2]!;
+			data[o + 2] = got[i + 3]!;
+			data[o + 3] = got[i + 4]!;
+			known[k] = 1;
+		}
+		todo = left;
+	}
+	// (Far from him: as the nearest row of him above it, or skin.)
+	for (const k of todo) {
+		const o = at(k % w, Math.floor(k / w));
+		data[o + 3] = PIC_SKIN;
+	}
+};
 const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	const L = cut(whole);
 	if (!L) {
@@ -315,23 +546,35 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	const ear = new Uint8Array(n);
 	const hairOn = new Float32Array(n);
 	const vol = new Uint8Array(n);
+	// (His head and the hair over it; what is seen past them, behind them.)
+	const main = new Uint8Array(n);
+	const offMain = new Uint8Array(n);
+	const behind = new Uint8Array(n);
 	const all = new Uint8Array(n);
 	const out = new Uint8Array(n);
 	const band = new Uint8Array(n);
 	let i = 0;
+	let bgLow = -1;
 	for (let y = 0; y < h; y++) {
 		for (let x = 0; x < w; x++, i++) {
 			const hd = most(L.head, x, y, 1);
 			const hr = most(L.hair, x, y, 1);
-			const v = hd || hr || most(L.hairBg, x, y, 1);
+			const bg = most(L.hairBg, x, y, 1);
+			const v = hd || hr || bg;
 			const e = !hd && most(L.ear, x, y, 1);
 			head[i] = hd ? 1 : 0;
 			ear[i] = e ? 1 : 0;
 			hairOn[i] = hr && hd ? 1 : 0;
 			vol[i] = v ? 1 : 0;
+			main[i] = hd || hr ? 1 : 0;
+			offMain[i] = 1 - main[i]!;
+			behind[i] = !main[i] && (e || bg) ? 1 : 0;
 			all[i] = v || e || most(L.pic, x, y, 4) ? 1 : 0;
 			out[i] = 1 - all[i]!;
 			band[i] = most(L.band, x, y, 1) ? 1 : 0;
+			if (bg) {
+				bgLow = y;
+			}
 		}
 	}
 	// (Pixels to faces.js units; an edge between two pixels, not at the
@@ -343,19 +586,22 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		return d;
 	};
 	const dHead = units(distances(head, w, h));
-	const dVol = units(distances(vol, w, h));
-	const dEar = units(distances(ear, w, h));
+	const dMain = units(distances(main, w, h));
+	const dBehind = units(distances(behind, w, h));
 	const dAll = units(distances(all, w, h));
 	const dOut = units(distances(out, w, h));
+	const dOffMain = units(distances(offMain, w, h));
 	let inR = 0;
 	for (let k = 0; k < n; k++) {
-		inR = Math.max(inR, dVol[k]!);
+		inR = Math.max(inR, dMain[k]!);
 	}
 	const back = Math.min(D_BACK[1], Math.max(D_BACK[0], 1.05 * inR));
+	const nose = tone.nose ?? NOSE_AVERAGE;
 	// (His hair over his forehead, a little off it.)
 	const bangs = softened(hairOn, w, h, 3 * scale);
 	let zf: Float32Array = new Float32Array(n);
 	let zb: Float32Array = new Float32Array(n);
+	let zm: Float32Array = new Float32Array(n);
 	const raw = new Float32Array(n);
 	i = 0;
 	for (let y = 0; y < h; y++) {
@@ -369,7 +615,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			}
 			raw[i] = dAll[i]!;
 			const X = L.x0 + (x + 0.5) * px;
-			if (vol[i]) {
+			if (main[i]) {
 				// (A head is rounder than a pillow: some of its depth by how far
 				// from its middle, the rest by how far in from its edge.)
 				const bx = (X - HEAD_MID.x) / 160;
@@ -377,21 +623,22 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				const ball = Math.sqrt(Math.max(0, 1 - bx * bx - by * by));
 				let skull = 0;
 				if (head[i]) {
-					// (His nose, under the drawn one.)
-					const nx = (X - HEAD_MID.x) / 13;
-					const ny = (Y - 332) / (Y < 352 ? 20 : 9);
+					// (His face in relief, none of it at his edge.)
+					const inside = prof(dHead[i]! / RISE);
 					skull =
-						D_FRONT * (0.72 * prof(dHead[i]! / RISE) + 0.28 * ball) +
-						15 * Math.exp(-nx * nx - ny * ny) +
+						D_FRONT * (0.72 * inside + 0.28 * ball) +
+						reliefAt(X, Y, nose) * inside +
 						bangs[i]! * 7;
 				}
-				const round = prof(dVol[i]! / RISE);
+				const round = prof(dMain[i]! / RISE);
 				zf[i] = Math.max(skull, D_FRONT * fwd * round);
 				zb[i] = -back * round * (0.75 + 0.25 * ball) * tuck;
-			} else if (ear[i]) {
-				const e = prof(dEar[i]! / EAR.rise);
-				zf[i] = EAR.front * e;
-				zb[i] = -EAR.back * e;
+			} else if (behind[i]) {
+				const of = ear[i] ? EAR : HAIR_BEHIND;
+				const e = prof(dBehind[i]! / of.rise);
+				zm[i] = -Math.min(BEHIND.most, BEHIND.sweep * dOffMain[i]!);
+				zf[i] = of.front * e;
+				zb[i] = -of.back * e;
 			} else {
 				const t = THIN.deep * prof(dAll[i]! / THIN.rise);
 				zf[i] = t;
@@ -399,8 +646,15 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			}
 		}
 	}
+	// (The middle of him carried out past his edge first, so his edge is
+	// where his ears are, not halfway to the middle of his head.)
+	zm = softened(carried(zm, all, w, h, PAD), w, h, 2.2 * scale);
 	zf = softened(zf, w, h, 2.2 * scale);
 	zb = softened(zb, w, h, 2.2 * scale);
+	for (let k = 0; k < n; k++) {
+		zf[k]! += zm[k]!;
+		zb[k]! += zm[k]!;
+	}
 	const sdf = softened(raw, w, h, 2 * scale);
 	const gx = new Float32Array(n);
 	const gy = new Float32Array(n);
@@ -425,20 +679,33 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	const data = new Uint8ClampedArray(pw * ph * 4);
 	const known = new Uint8Array(fw * ph);
 	let todo: number[] = [];
+	const hairy = tone.bald ? PIC_SKIN : PIC_HAIR;
 	for (let y = 0; y < ph; y++) {
 		for (let x = 0; x < fw; x++) {
-			const s = (y * fw + x) * 4;
+			const i = y * fw + x;
+			const s = i * 4;
 			const o = (y * pw + x) * 4;
 			// (Not its soft edge, half nothing.)
 			if (L.pic[s + 3]! >= 250) {
 				data[o] = L.pic[s]!;
 				data[o + 1] = L.pic[s + 1]!;
 				data[o + 2] = L.pic[s + 2]!;
-				known[y * fw + x] = 1;
+				// (As faces.js draws them: his hair over his head, his head over
+				// his ears, his ears over the hair behind him.)
+				data[o + 3] =
+					L.band[i]! >= SOLID
+						? PIC_CLOTH
+						: L.hair[i]! >= SOLID ||
+							  (L.hairBg[i]! >= SOLID &&
+									L.head[i]! < SOLID &&
+									L.ear[i]! < SOLID)
+							? hairy
+							: PIC_SKIN;
+				known[i] = 1;
 			} else {
-				todo.push(y * fw + x);
+				data[o + 3] = PIC_SKIN;
+				todo.push(i);
 			}
-			data[o + 3] = 255;
 		}
 	}
 	for (let pass = 0; pass < 8 && todo.length > 0; pass++) {
@@ -451,6 +718,9 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			let g = 0;
 			let b = 0;
 			let k = 0;
+			// (What it is, as what it is carried from: hair over skin, cloth
+			// over both.)
+			let a = PIC_SKIN;
 			for (let e = 0; e < 4; e++) {
 				const xx = x + ROUND[e * 2]!;
 				const yy = y + ROUND[e * 2 + 1]!;
@@ -459,23 +729,25 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 					r += data[o]!;
 					g += data[o + 1]!;
 					b += data[o + 2]!;
+					a = Math.min(a, data[o + 3]!);
 					k++;
 				}
 			}
 			if (k > 0) {
-				got.push(at, r / k, g / k, b / k);
+				got.push(at, r / k, g / k, b / k, a);
 			} else {
 				left.push(at);
 			}
 		}
 		// (Not from one another in the same pass.)
-		for (let k = 0; k < got.length; k += 4) {
+		for (let k = 0; k < got.length; k += 5) {
 			const at = got[k]!;
 			const x = at % fw;
 			const o = (((at - x) / fw) * pw + x) * 4;
 			data[o] = got[k + 1]!;
 			data[o + 1] = got[k + 2]!;
 			data[o + 2] = got[k + 3]!;
+			data[o + 3] = got[k + 4]!;
 			known[at] = 1;
 		}
 		todo = left;
@@ -483,7 +755,61 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	// The back of his head: his hair down to his nape (none, bald), his
 	// skin; and what he wears round his head going on round the back of it
 	// - each row of it that reaches both sides of him.
-	const nape = tone.long ? NAPE.long : NAPE.short;
+	// (Down as far as the hair behind his head is drawn, if it is.)
+	const nape = tone.long
+		? NAPE.long
+		: bgLow < 0
+			? NAPE.short
+			: Math.min(NAPE.long, Math.max(NAPE.short, L.y0 + (bgLow + 1) * px));
+	// (Thin hair his hair over his skin; faded, more his skin.)
+	const haircut = tone.cut ?? {};
+	const mixed = (a: readonly number[], b: readonly number[], f: number) =>
+		[0, 1, 2].map((e) => a[e]! + (b[e]! - a[e]!) * f);
+	const hairAt =
+		haircut.thin || haircut.crown
+			? mixed(tone.skin, tone.hair, 0.6)
+			: tone.hair;
+	const faded = mixed(tone.skin, tone.hair, 0.3);
+	// (Down to his nape, his hair - soft into his skin there.)
+	const cutAt = (
+		X: number,
+		Y: number,
+		low: number,
+	): readonly number[] | undefined => {
+		const dx = X - HEAD_MID.x;
+		if (Y >= low) {
+			return;
+		}
+		if (
+			haircut.crown &&
+			(dx / CROWN.rx) ** 2 + ((Y - CROWN.y) / CROWN.ry) ** 2 < 1
+		) {
+			return;
+		}
+		let f = 0;
+		if (haircut.fade || haircut.strip) {
+			const t = clamp01((Y - FADE.top) / Math.max(1, nape - FADE.top));
+			f =
+				t < 0.6
+					? (FADE.mid * t) / 0.6
+					: FADE.mid + ((FADE.low - FADE.mid) * (t - 0.6)) / 0.4;
+		}
+		if (haircut.strip) {
+			f = Math.max(
+				f,
+				FADE.mid * clamp01((Math.abs(dx) - STRIP.half) / STRIP.soft),
+			);
+		}
+		const c = f > 0 ? mixed(hairAt, faded, f) : hairAt;
+		const soft = 1 - clamp01((low - Y) / NAPE.soft);
+		return soft > 0 ? mixed(c, tone.skin, soft * soft) : c;
+	};
+	// (Bald on top: none of it over the top of his head, as drawn round his
+	// outline there.)
+	const baldAt = (X: number, Y: number) =>
+		!!haircut.crown &&
+		((X - HEAD_MID.x) / CROWN.rx) ** 2 + ((Y - CROWN.y) / CROWN.ry) ** 2 < 1;
+	const plainKnown = new Uint8Array(w * h);
 	const drawn = (x: number, y: number) => {
 		const s = ((y * 2 + 1) * fw + x * 2) * 4;
 		return [L.pic[s]!, L.pic[s + 1]!, L.pic[s + 2]!] as const;
@@ -522,35 +848,70 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			const k = y * w + x;
 			const o = (y * pw + backAt + x) * 4;
 			let c: readonly number[] = tone.skin;
+			let a = PIC_SKIN;
 			if (round) {
 				const u = clamp01((x - l) / Math.max(1, r - l));
 				c = [0, 1, 2].map((e) => round[0]![e]! * (1 - u) + round[1]![e]! * u);
+				a = PIC_CLOTH;
 			} else if (!tone.bald) {
 				const X = L.x0 + (x + 0.5) * px;
 				const side = clamp01(Math.abs(X - HEAD_MID.x) / NAPE.across);
-				if (Y < nape - NAPE.dip * side * side && (vol[k] || !all[k])) {
-					c = tone.hair;
+				const on =
+					vol[k] || !all[k]
+						? cutAt(X, Y, nape - NAPE.dip * side * side)
+						: undefined;
+				if (on) {
+					c = on;
+					a = PIC_HAIR;
 				}
 			}
 			data[o] = c[0]!;
 			data[o + 1] = c[1]!;
 			data[o + 2] = c[2]!;
-			data[o + 3] = 255;
+			data[o + 3] = a;
+			// THE SIDES OF HIS HEAD, under the back of it on the picture (see
+			// plainAt): his skin, his hair - nothing drawn on them, no line of
+			// his face drawn out down the side of his head as it turns away.
+			const q = ((h + y) * pw + backAt + x) * 4;
+			let pc: readonly number[] | undefined;
+			let pa = PIC_SKIN;
+			if (band[k]) {
+				pc = drawn(x, y);
+				pa = PIC_CLOTH;
+			} else if (
+				head[k] &&
+				(!hairOn[k] || baldAt(L.x0 + (x + 0.5) * px, L.y0 + (y + 0.5) * px))
+			) {
+				pc = tone.skin;
+			} else if (vol[k]) {
+				pc = tone.bald ? tone.hair : hairAt;
+				pa = hairy;
+			} else if (ear[k]) {
+				pc = tone.skin;
+			}
+			if (pc) {
+				data[q] = pc[0]!;
+				data[q + 1] = pc[1]!;
+				data[q + 2] = pc[2]!;
+				data[q + 3] = pa;
+				plainKnown[k] = 1;
+			}
 		}
 	}
-	// (Under the back of him, and between the two, more of the same:
-	// nothing dark beside either when the picture is drawn small.)
+	// (And past his edge - and under what is drawn past it, a beard under
+	// his chin, the arms of his glasses - the same carried out: his edge
+	// is colored from just there.)
+	plainOut(data, plainKnown, w, h, pw, backAt);
+	// (Between the drawing and the rest, more of the drawing: nothing dark
+	// beside either when the picture is drawn small.)
 	for (let y = 0; y < ph; y++) {
-		for (let x = fw; x < pw; x++) {
-			if (x >= backAt && y < h) {
-				continue;
-			}
+		for (let x = fw; x < backAt; x++) {
 			const o = (y * pw + x) * 4;
-			const s = x < backAt ? (y * pw + fw - 1) * 4 : ((h - 1) * pw + x) * 4;
+			const s = (y * pw + fw - 1) * 4;
 			data[o] = data[s]!;
 			data[o + 1] = data[s + 1]!;
 			data[o + 2] = data[s + 2]!;
-			data[o + 3] = 255;
+			data[o + 3] = data[s + 3]!;
 		}
 	}
 	return {
@@ -562,6 +923,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		all,
 		zf,
 		zb,
+		zm,
 		sdf,
 		gx,
 		gy,
@@ -577,7 +939,8 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 // left where the grid has them, each a little in or out of it by its own
 // amount, they are a ripple down the side of his head).
 const mesh = (F: Field, cell: number): HeadMesh => {
-	const { w, h, scale, all, zf, zb, sdf, gx, gy, pic, picScale, backAt } = F;
+	const { w, h, scale, all, zf, zb, zm, sdf, gx, gy, pic, picScale, backAt } =
+		F;
 	const px = 1 / scale;
 	const cols = Math.ceil((w * px) / cell);
 	const rows = Math.ceil((h * px) / cell);
@@ -669,7 +1032,7 @@ const mesh = (F: Field, cell: number): HeadMesh => {
 			const o = (i + side * n) * HEAD_POINT;
 			points[o] = x - HEAD_MID.x;
 			points[o + 1] = y - HEAD_MID.y;
-			points[o + 2] = nd.edge ? 0 : at(side ? zb : zf, x, y);
+			points[o + 2] = at(nd.edge ? zm : side ? zb : zf, x, y);
 			points[o + 6] = fu(x + ix * (side ? rimBy : inBy));
 			points[o + 7] = fv(y + iy * (side ? rimBy : inBy));
 			points[o + 8] = bu(x);

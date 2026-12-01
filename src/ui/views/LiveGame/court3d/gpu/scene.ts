@@ -1258,9 +1258,9 @@ export const prepGpu = (
 		if (sc.penGl) {
 			penDraw(gl, sc.penGl, pen, cam, W, H, penBack, penUnder);
 		}
-		lap("items", "hoops");
+		lap("hoops");
 		headsDraw(sc, f, hd.cells, m, W, H);
-		lap("items", "heads");
+		lap("heads");
 		// (What the page draws over it all, then what the card does: the
 		// flashes and the name tag, last of it all - see scene.ts overlays.)
 		if (fl) {
@@ -1270,7 +1270,7 @@ export const prepGpu = (
 			penDraw(gl, sc.penGl, pen, cam, W, H, penUnder);
 		}
 		gl.bindVertexArray(null);
-		lap("items", "over");
+		lap("over");
 		if (probe === "whole") {
 			const done = waitCard();
 			sc.whole = { ms: done - wholeFrom, px: W * H, at: done };
