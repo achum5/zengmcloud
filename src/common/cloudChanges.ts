@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 887,
+		date: "2026-12-01",
+		text: "3D games: when a player sits, his shorts now lie on top of his thighs the way cloth does, instead of standing open at the front with the inside showing.",
+	},
+	{
 		n: 886,
 		date: "2026-12-01",
 		text: "3D games: no more dent behind a player's shoulder when he raises his arms to shoot, pass or go up for a layup. The skin over his shoulder now stretches smoothly, and his jersey still sits where it should.",

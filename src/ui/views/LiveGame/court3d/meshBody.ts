@@ -398,6 +398,71 @@ export const TEE_HEM = { width: 0.011, line: 0.0016, tone: 0.05 } as const;
 // tools/court3d-body/clothes.py T_HEM - for where it is painted on him, not
 // made as cloth: see sculpt.ts.)
 export const TEE_SLEEVE = 0.52;
+// HIS SHORTS AS HE SITS: the cloth of their legs over the top of his thigh
+// lies on it, as cloth does - not stood off it as they hang when he stands,
+// open at the front. Each point of them is so far off his thigh at rest
+// (its Mesh.face fourth, heights x 100000 - see tools/court3d-body
+// drape.py): so much of that taken in, down to so near it (heights), as his
+// thigh lies flat (of the way from upright, from and to) and the point is
+// on top of it (of the way round it, up from its side).
+export const DRAPE = {
+	keep: 0.85,
+	gap: 0.003,
+	flat: [0.35, 0.85],
+	up: [0.0, 0.7],
+} as const;
+export const DRAPE_BONES = [
+	MESH_BONES.indexOf("thighR"),
+	MESH_BONES.indexOf("thighL"),
+] as const;
+const smoothIn = (a: number, b: number, x: number) => {
+	const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+	return t * t * (3 - 2 * t);
+};
+// (A point at p, so far off his thigh at rest (heights), so much his thigh's
+// (w): how far in toward the thigh's middle it goes - see DRAPE.)
+const drapeIn = (
+	PF: Float64Array,
+	bi: number,
+	w: number,
+	clear: number,
+	H: number,
+	pf: number,
+	ps: number,
+	pu: number,
+) => {
+	const o = bi * 14;
+	let af = PF[o + 5]!;
+	let as = PF[o + 6]!;
+	let au = PF[o + 7]!;
+	const al = Math.hypot(af, as, au) || 1;
+	af /= al;
+	as /= al;
+	au /= al;
+	const df = pf - PF[o + 2]!;
+	const ds = ps - PF[o + 3]!;
+	const du = pu - PF[o + 4]!;
+	const along = df * af + ds * as + du * au;
+	const rf = df - along * af;
+	const rs = ds - along * as;
+	const ru = du - along * au;
+	const rl = Math.hypot(rf, rs, ru);
+	if (rl < 1e-6) {
+		return;
+	}
+	const k =
+		w *
+		smoothIn(DRAPE.flat[0], DRAPE.flat[1], 1 - Math.abs(au)) *
+		smoothIn(DRAPE.up[0], DRAPE.up[1], ru / rl);
+	const pull = Math.min(
+		Math.max(0, clear * DRAPE.keep - DRAPE.gap) * H * k,
+		rl * 0.5,
+	);
+	DRAPED[0] = pf - (rf / rl) * pull;
+	DRAPED[1] = ps - (rs / rl) * pull;
+	DRAPED[2] = pu - (ru / rl) * pull;
+};
+const DRAPED = new Float64Array(3);
 export const garbOf = (m: Pick<Mesh, "face">, i: number) =>
 	m.face[i * 4 + 1] === 0 && m.face[i * 4]! >= GARB.jersey * 8
 		? m.face[i * 4]! / 8
@@ -2259,6 +2324,7 @@ export const skinned = (
 	const PIT = m.pit;
 	const PIT_SIDE = m.pitSide;
 	const DQ = dq;
+	const FACE = m.face;
 	const START = m.start;
 	const BONE = m.bone;
 	const WEIGHT = m.weight;
@@ -2407,6 +2473,27 @@ export const skinned = (
 			pf += (tf / tw - pf) * kept;
 			ps += (ts / tw - ps) * kept;
 			pu += (tu / tw - pu) * kept;
+		}
+		// (His shorts' legs lying on his thighs as he sits: see DRAPE.)
+		if (
+			i >= NB &&
+			FACE[i * 4 + 1] === 0 &&
+			FACE[i * 4] === GARB.shorts * 8 &&
+			FACE[i * 4 + 3]! > 0
+		) {
+			const clear = FACE[i * 4 + 3]! / 1e5;
+			for (let j = j0; j < j1; j++) {
+				const bi = BONE[j]!;
+				if (bi === DRAPE_BONES[0] || bi === DRAPE_BONES[1]) {
+					DRAPED[0] = pf;
+					DRAPED[1] = ps;
+					DRAPED[2] = pu;
+					drapeIn(PF, bi, WEIGHT[j]!, clear, H, pf, ps, pu);
+					pf = DRAPED[0]!;
+					ps = DRAPED[1]!;
+					pu = DRAPED[2]!;
+				}
+			}
 		}
 		out[i * 3] = pf;
 		out[i * 3 + 1] = ps;
