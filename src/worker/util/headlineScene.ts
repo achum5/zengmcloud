@@ -18,6 +18,10 @@ import {
 	type Slot,
 } from "../../common/draftNight.ts";
 import type { Player } from "../../common/types.ts";
+import {
+	appearanceForSeason,
+	latestAppearanceSeason,
+} from "../../common/playerAppearance.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import getOrder from "../core/draft/getOrder.ts";
 import g from "./g.ts";
@@ -164,6 +168,72 @@ const draftNight = async (p: Player, season: number) => {
 	};
 };
 
+// HIM, AS HIS FAMILY AT HIS TABLE TAKES AFTER HIM (see court3d/draftKin.ts):
+// his face, his size. And whoever of his family is in the game himself - his
+// father, his brothers, who played here or play here - and alive that
+// night: each as he looked then (a face of his own, not a photo), how old he
+// was. A brother not yet sixteen is not at it; a father known to have died
+// leaves nobody in his place.
+const BROTHER_FROM = 16;
+const likenessOf = async (p: Player, season: number) => {
+	const real: {
+		who: "dad" | "brother";
+		pid: number;
+		face: NonNullable<Player["face"]>;
+		hgt: number;
+		weight: number;
+		age: number;
+	}[] = [];
+	let noDad = false;
+	for (const r of p.relatives) {
+		if (r.type !== "father" && r.type !== "brother") {
+			continue;
+		}
+		const q = await idb.merged.players.get(r.pid);
+		if (!q) {
+			continue;
+		}
+		if (q.diedYear !== undefined && q.diedYear <= season) {
+			if (r.type === "father") {
+				noDad = true;
+			}
+			continue;
+		}
+		const age = season - q.born.year;
+		if (r.type === "brother" && age < BROTHER_FROM) {
+			continue;
+		}
+		const look = appearanceForSeason(
+			q,
+			season,
+			latestAppearanceSeason(q.ratings),
+		);
+		if (!look.face || look.imgURL) {
+			continue;
+		}
+		real.push({
+			who: r.type === "father" ? "dad" : "brother",
+			pid: q.pid,
+			face: look.face,
+			hgt: q.hgt,
+			weight: q.weight,
+			age,
+		});
+	}
+	// (His father, then his brothers - the eldest first.)
+	real.sort(
+		(a, b) =>
+			Number(b.who === "dad") - Number(a.who === "dad") || b.age - a.age,
+	);
+	return {
+		face: p.face,
+		hgt: p.hgt,
+		weight: p.weight,
+		...(real.length > 0 ? { real } : {}),
+		...(noDad ? { noDad: true as const } : {}),
+	};
+};
+
 // WHAT A HEADLINE'S SCENE IS MADE FROM (see HeadlineScene.tsx): for a draft
 // pick, the team that took him as it looked that year - its colors, logo
 // and floor, its building - and where he went. Nothing, if there is no scene
@@ -199,8 +269,8 @@ export const headlineScene = async (spec: HeadlineSceneSpec) => {
 			// (His family at his table looking like his family.)
 			race: p.face ? inferRaceFromFace(p.face) : undefined,
 		},
-		// (Each of them made from him: see court3d/draftKin.ts.)
-		likeness: { face: p.face, hgt: p.hgt, weight: p.weight },
+		// (Each of them made from him - or himself: see likenessOf.)
+		likeness: await likenessOf(p, season),
 		draftNight: await draftNight(p, season),
 	};
 };
@@ -242,20 +312,22 @@ export const draftClock = async () => {
 		best: bestAvailable(members, at, 5),
 		// (A face that is a photo is a silhouette in the room: not one of
 		// those the cameras go to.)
-		prospects: left
-			.filter((q) => !q.imgURL)
-			.slice(0, 3)
-			.map((q) => {
-				const r = q.ratings.find((x) => x.season === season) ?? q.ratings[0];
-				return {
-					pid: q.pid,
-					name: `${q.firstName} ${q.lastName}`,
-					pos: r?.pos,
-					college: q.college || undefined,
-					rank: board.get(q.pid),
-					race: q.face ? inferRaceFromFace(q.face) : undefined,
-					likeness: { face: q.face, hgt: q.hgt, weight: q.weight },
-				};
-			}),
+		prospects: await Promise.all(
+			left
+				.filter((q) => !q.imgURL)
+				.slice(0, 3)
+				.map(async (q) => {
+					const r = q.ratings.find((x) => x.season === season) ?? q.ratings[0];
+					return {
+						pid: q.pid,
+						name: `${q.firstName} ${q.lastName}`,
+						pos: r?.pos,
+						college: q.college || undefined,
+						rank: board.get(q.pid),
+						race: q.face ? inferRaceFromFace(q.face) : undefined,
+						likeness: await likenessOf(q, season),
+					};
+				}),
+		),
 	};
 };

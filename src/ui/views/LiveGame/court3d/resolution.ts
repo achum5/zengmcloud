@@ -294,6 +294,14 @@ const CARD_FINER_MS = 9.5;
 const CARD_MAX_FINER = 6;
 // (A size this much under the pixels found too slow, or less: not too slow.)
 const CEIL_UNDER = 0.97;
+// A size coarser held to - and kept for the next time - only once the page
+// has been in sight this long after it (ms): a step made just before the
+// page went out of sight is undone (see cardAway). (Alex's iPhone,
+// 2026-12-01: frames 32 ms apart for a second as he went to another app, a
+// picture drawn at 57 frames a second stepped two sizes coarser 0.6 s before
+// the page went out of sight - and his next game, and every game for days,
+// began that much coarser.)
+export const CARD_KEEP_MS = 5000;
 
 // THE PIXELS FOUND TOO SLOW ON THIS DEVICE, kept a few days: begun no finer
 // than that the next time, and the time after, not a second or two of slow
@@ -303,12 +311,15 @@ const CEIL_UNDER = 0.97;
 // a game can be drawn. (Alex's iPhone, 2026-12-01: the team's war room on
 // its roster stepped down to 0.23 million pixels, and his next game was
 // drawn at 0.21 million - not 0.61 - for days, with time to spare.)
-const CEIL_KEY = "court3dCardCeil";
+const CEIL_KEY = "court3dCardCeiling";
 const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
+// (Kept before, for every place at once and then each place's own, a step
+// made as the page went out of sight kept with the rest: let go of.)
+const CEIL_KEY_WAS = "court3dCardCeil";
 export const ceilKept = (place: string): number => {
 	try {
-		// (The one kept for every place at once, before: let go of.)
-		localStorage.removeItem(CEIL_KEY);
+		localStorage.removeItem(CEIL_KEY_WAS);
+		localStorage.removeItem(`${CEIL_KEY_WAS}:${place}`);
 		const kept = JSON.parse(
 			localStorage.getItem(`${CEIL_KEY}:${place}`) ?? "null",
 		) as {
@@ -368,6 +379,9 @@ export type CardRes = {
 	finer: number;
 	// Why it last changed, for the log.
 	why: string;
+	// A step coarser not yet held to (see CARD_KEEP_MS): when it was made,
+	// and the size and pixels found too slow before it.
+	step?: { at: number; level: number; ceil: number };
 };
 
 export const makeCardRes = (
@@ -431,6 +445,12 @@ export const adjustCard = (
 			res.readings.shift();
 		}
 	}
+	if (res.step && now - res.step.at >= CARD_KEEP_MS) {
+		if (res.keep !== false && res.ceil < res.step.ceil) {
+			ceilKeep(res.keep, res.ceil);
+		}
+		res.step = undefined;
+	}
 	if (res.level < 0 || now - res.since < CARD_SETTLE_MS) {
 		res.window = { from: now, frame: [], work: [] };
 		return false;
@@ -457,14 +477,15 @@ export const adjustCard = (
 		if (mid <= CARD_VERY_LATE_MS && !before) {
 			return false;
 		}
-		// Too slow at this many pixels: never again on this device, a while.
+		// Too slow at this many pixels: never again on this device, a while
+		// (once the page has stayed in sight after it).
+		res.step = {
+			at: now,
+			level: res.step?.level ?? was,
+			ceil: res.step?.ceil ?? res.ceil,
+		};
 		const slow = pxAt(res, was);
-		if (slow < res.ceil) {
-			res.ceil = slow;
-			if (res.keep !== false) {
-				ceilKeep(res.keep, slow);
-			}
-		}
+		res.ceil = Math.min(res.ceil, slow);
 		res.top = Math.max(res.top, topFor(res.px, res.ceil));
 		res.level = Math.min(last, was + (mid > CARD_HALF_MS ? 2 : 1));
 		res.why = `frames ${Math.round(mid)} ms apart (a quarter ${Math.round(late)}), the page's ${Math.round(work)}: never again ${millions(slow)}`;
@@ -495,6 +516,24 @@ export const adjustCard = (
 	res.since = now;
 	res.changes += 1;
 	res.said = [];
+	return true;
+};
+
+// The page went out of sight within CARD_KEEP_MS of a step coarser: the
+// slow frames before it were the page going (another app, the phone locked),
+// not the card - undone, and not kept. True if it was.
+export const cardAway = (res: CardRes, now: number): boolean => {
+	const s = res.step;
+	if (!s) {
+		return false;
+	}
+	res.step = undefined;
+	res.ceil = s.ceil;
+	res.top = topFor(res.px, res.ceil);
+	res.level = Math.max(res.top, Math.min(res.level, s.level));
+	res.since = now;
+	res.said = [];
+	res.window = { from: now, frame: [], work: [] };
 	return true;
 };
 

@@ -4725,6 +4725,56 @@ a.sb-bet-title:hover {
 .trading-card-flipper {
 	perspective: 1600px;
 	cursor: pointer;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-tap-highlight-color: transparent;
+}
+// The lean toward the pointer (--card-tilt-x/y, -1 to 1, set every frame by
+// CardViewer), around the flip.
+.trading-card-tilt {
+	width: 100%;
+	height: 100%;
+	transform-style: preserve-3d;
+	transform: rotateX(calc(var(--card-tilt-y, 0) * -9deg))
+		rotateY(calc(var(--card-tilt-x, 0) * 13deg));
+}
+.trading-card-flipper .trading-card {
+	box-shadow:
+		calc(var(--card-tilt-x, 0) * -16px)
+			calc(14px + var(--card-tilt-y, 0) * -10px) 34px rgba(0, 0, 0, 0.55),
+		0 2px 5px rgba(0, 0, 0, 0.5);
+}
+.trading-card-flipper img {
+	-webkit-user-drag: none;
+	pointer-events: none;
+}
+// The streak of light that crosses a glossy card as it leans.
+.trading-card-glare {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	border-radius: inherit;
+	pointer-events: none;
+}
+.trading-card-glare::before {
+	content: "";
+	position: absolute;
+	inset: -100%;
+	background: linear-gradient(
+		112deg,
+		rgba(255, 255, 255, 0) 40%,
+		rgba(255, 255, 255, 0.1) 46%,
+		rgba(255, 255, 255, 0.34) 50%,
+		rgba(255, 255, 255, 0.1) 54%,
+		rgba(255, 255, 255, 0) 60%
+	);
+	// At rest it sits toward the top left, off the player.
+	transform: translate3d(
+		calc(-11% + var(--card-tilt-x, 0) * -30%),
+		calc(-5% + var(--card-tilt-y, 0) * -16%),
+		0
+	);
 }
 .trading-card-flipper-inner {
 	position: relative;

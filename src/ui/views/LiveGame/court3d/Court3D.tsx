@@ -51,7 +51,9 @@ import { useWideFloor } from "../useWideFloor.ts";
 import {
 	adjust,
 	adjustCard,
+	cardAway,
 	cardHeld,
+	CARD_KEEP_MS,
 	CARD_SCALES,
 	fineNow,
 	makeCardRes,
@@ -238,8 +240,8 @@ import type {
 	GameLeader,
 	GamecastInfo,
 } from "../../../../worker/views/liveGameInfo.ts";
-import { copyLog, logLine, logRun, noteCut } from "./runLog.ts";
-import { renderBegins, renderEnds } from "./renderTime.ts";
+import { awayIn, copyLog, logLine, logRun, noteCut } from "./runLog.ts";
+import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import {
 	aimFor,
 	arenaAim,
@@ -352,8 +354,6 @@ const OTHER_LATE_MS = 3;
 const WARM_ON_TIME = 2;
 const WARM_GAP_MS = 100;
 const WARM_MOST_MS = 1500;
-// (A render of the page's this long or longer told in the log, ms.)
-const LONG_RENDER_MS = 40;
 
 // What goes across the back of his jersey: everything after his first name.
 const lastNameOf = (name: string | undefined): string => {
@@ -484,7 +484,7 @@ const Court3D = ({
 	onCut,
 }: Props) => {
 	// (Its own render timed for the frame rate meter - see renderTime.ts -
-	// and how long it took, for the log: see longSaid.)
+	// and how long it took, for the log: see renderLong.)
 	const timed = useRef(false);
 	timed.current = renderBegins();
 	const rendered = useRef<number | undefined>(undefined);
@@ -1002,6 +1002,7 @@ const Court3D = ({
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(spec.board);
+				boardFetch("clocks");
 			}
 			return makeJumbotron(
 				spec.style,
@@ -1207,18 +1208,11 @@ const Court3D = ({
 		(n, p) => n + (faces.current.has(p.pid) ? 0 : 1),
 		0,
 	);
-	// (A long render of its own told in the log, a second apart at most:
-	// how many of the men's heads were in by then.)
-	const longSaid = useRef(-Infinity);
+	// (A long render of its own told in the log: how many of the men's
+	// heads were in by then.)
 	useLayoutEffect(() => {
 		const ms = rendered.current;
-		const now = performance.now();
-		if (
-			ms !== undefined &&
-			ms >= LONG_RENDER_MS &&
-			now - longSaid.current > 1000
-		) {
-			longSaid.current = now;
+		if (renderLong(ms)) {
 			logLine(
 				`page render ${Math.round(ms)} ms (heads ${heads.current.size} of ${roster.length} in)`,
 			);
@@ -2224,6 +2218,8 @@ const Court3D = ({
 				Date.now(),
 				p.authored ? Infinity : undefined,
 			);
+			// (For the frame rate meter: the game stepped on.)
+			const stepMs = performance.now() - began;
 			sound.current?.tick({
 				tl,
 				t: s.t,
@@ -2730,6 +2726,19 @@ const Court3D = ({
 				if (whole) {
 					wholeSeen = whole.at;
 				}
+				// (A step coarser just before the page went out of sight: the
+				// page going, not the card - undone, see cardAway.)
+				const step = cardRes.step;
+				if (
+					card &&
+					step &&
+					awayIn(step.at, step.at + CARD_KEEP_MS) &&
+					cardAway(cardRes, shownAt)
+				) {
+					logLine(
+						`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
+					);
+				}
 				if (
 					card &&
 					!still &&
@@ -2749,7 +2758,12 @@ const Court3D = ({
 				}
 				cardShownAt = card && !still ? shownAt : undefined;
 				if (benchStep()?.free) {
-					benchTick(shownAt, work, staging ? "pregame" : (shotName ?? "play"));
+					benchTick(
+						shownAt,
+						work,
+						staging ? "pregame" : (shotName ?? "play"),
+						whole?.ms,
+					);
 				}
 				if (meter) {
 					const game = drawStart - began;
@@ -2772,7 +2786,8 @@ const Court3D = ({
 										: {}),
 									eval: evalMs,
 									warm: warmMs,
-									game: game - evalMs - warmMs,
+									step: stepMs,
+									game: game - evalMs - warmMs - stepMs,
 									...card.ms,
 								}
 							: { game, draw: done - drawStart },

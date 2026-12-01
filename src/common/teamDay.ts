@@ -18,6 +18,20 @@ export type TeamDayGame = {
 	awayTid: number;
 	// Played, as the pages show it (a game still being played live isn't).
 	played: boolean;
+	// Played: its score, home then away, and whether it was in the playoffs
+	// (none on a game still being played live).
+	pts?: [number, number];
+	playoffs?: boolean;
+};
+
+// HOW ITS LAST GAME WENT, as its pages show it: won or lost (by 0, tied), by
+// how many, and how many running have gone the same way, that one too. For
+// the mood in its rooms the days after (see court3d/teamDay).
+export type TeamDayLast = {
+	won: boolean;
+	by: number;
+	streak: number;
+	playoffs?: boolean;
 };
 
 export type TeamDayKind =
@@ -52,6 +66,8 @@ export type TeamDay = {
 	// Its season: nothing of it from before its time (see teamDayOf, and
 	// court3d/teamDay/scenes.ts).
 	season?: number;
+	// Its last game this season, in the season or the playoffs.
+	last?: TeamDayLast;
 };
 
 // Teams have had a shootaround the morning of a game since 1971, and
@@ -99,7 +115,49 @@ export const teamDayOf = (input: TeamDayInput): TeamDay => {
 	if (input.season !== undefined) {
 		day.season = input.season;
 	}
+	if (
+		input.phase >= PHASE.REGULAR_SEASON &&
+		input.phase <= PHASE.PLAYOFFS &&
+		day.kind !== "live"
+	) {
+		const last = lastOf(input.tid, input.games);
+		if (last) {
+			day.last = last;
+		}
+	}
 	return day;
+};
+
+// (Only games already shown, with their scores: never one still live.)
+const lastOf = (tid: number, games: TeamDayGame[]): TeamDayLast | undefined => {
+	const played = games
+		.filter((game) => game.played && game.pts !== undefined)
+		.toSorted((a, b) => a.at - b.at || a.gid - b.gid);
+	const margin = (game: TeamDayGame) => {
+		const [home, away] = game.pts!;
+		return game.homeTid === tid ? home - away : away - home;
+	};
+	const sign = (game: TeamDayGame) => Math.sign(margin(game));
+	const game = played.at(-1);
+	if (!game) {
+		return;
+	}
+	let streak = 0;
+	for (let i = played.length - 1; i >= 0; i--) {
+		if (sign(played[i]!) !== sign(game)) {
+			break;
+		}
+		streak += 1;
+	}
+	const last: TeamDayLast = {
+		won: margin(game) > 0,
+		by: Math.abs(margin(game)),
+		streak,
+	};
+	if (game.playoffs) {
+		last.playoffs = true;
+	}
+	return last;
 };
 
 const dayOf = (input: TeamDayInput): TeamDay => {

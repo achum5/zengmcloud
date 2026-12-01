@@ -206,6 +206,69 @@ describe("teamDayOf", () => {
 		).toBe("lockerRoom");
 	});
 
+	test("its last game: won or lost, by how many, the streak", () => {
+		const scored = (
+			date: string,
+			homeTid: number,
+			awayTid: number,
+			pts: [number, number],
+			playoffs = false,
+		): TeamDayGame => ({
+			...game(date, homeTid, awayTid, true),
+			pts,
+			...(playoffs ? { playoffs: true } : {}),
+		});
+		const next = game("2026-01-12", 0, 1, false, 100);
+		expect(teamDayOf(base({ games: [next] })).last).toBeUndefined();
+		const won = [
+			scored("2026-01-03", 0, 4, [99, 101]),
+			scored("2026-01-05", 0, 2, [110, 104]),
+			scored("2026-01-07", 3, 0, [96, 108]),
+			next,
+		];
+		expect(teamDayOf(base({ games: won })).last).toEqual({
+			won: true,
+			by: 12,
+			streak: 2,
+		});
+		const lost = [...won.slice(0, 3), scored("2026-01-09", 0, 1, [88, 120])];
+		expect(teamDayOf(base({ games: [...lost, next] })).last).toEqual({
+			won: false,
+			by: 32,
+			streak: 1,
+		});
+		// (A game still being played live: no score, nothing of it.)
+		const live = game("2026-01-10", 1, 0, false, 102);
+		expect(
+			teamDayOf(base({ games: [...lost, live], liveGid: 102 })).last,
+		).toBeUndefined();
+		expect(
+			teamDayOf(
+				base({
+					games: [...lost, { ...live, played: false }],
+					today: N("2026-01-11"),
+				}),
+			).last?.by,
+		).toBe(32);
+		// Knocked out: its exit interviews know the last one lost.
+		const out = scored("2026-04-25", 1, 0, [112, 97], true);
+		expect(
+			teamDayOf(
+				base({
+					games: [out],
+					phase: PHASE.PLAYOFFS,
+					alive: false,
+					today: N("2026-04-27"),
+					lastNight: N("2026-04-25"),
+				}),
+			).last,
+		).toEqual({ won: false, by: 15, streak: 1, playoffs: true });
+		// Not in the offseason.
+		expect(
+			teamDayOf(base({ games: lost, phase: PHASE.DRAFT })).last,
+		).toBeUndefined();
+	});
+
 	test("the offseason by phase", () => {
 		const kind = (phase: TeamDayInput["phase"], champion = false) =>
 			teamDayOf(base({ phase, champion })).kind;

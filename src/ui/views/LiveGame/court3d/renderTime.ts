@@ -32,6 +32,19 @@ export const renderEnds = (): number | undefined => {
 	return ms;
 };
 
+// A render this long (ms) or longer, not one told in the last second: to
+// be told in the 3D log.
+const LONG_MS = 40;
+let longSaid = -Infinity;
+export const renderLong = (ms: number | undefined): ms is number => {
+	const now = performance.now();
+	if (ms === undefined || ms < LONG_MS || now - longSaid < 1000) {
+		return false;
+	}
+	longSaid = now;
+	return true;
+};
+
 // Since the last look.
 export const renderTaken = (): number => {
 	const ms = took;

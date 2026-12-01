@@ -27,7 +27,8 @@
 # colors in it), the screens lighting the housing round them.
 #
 #   python runbpy.py tools/court3d-arena/scoreboard.py -- <out dir>
-#     STYLE=cube (or tower, halo, ring, wide)
+#     STYLE=cube (or tower, halo, ring, wide; or clocks: the clocks on
+#       the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
 #       board-cube-light.png beside it (LM, BAKE_SAMPLES)
@@ -86,7 +87,7 @@ SCREEN = MAT["screen"]
 RECESS = 0.12
 LIP = 0.28
 # Pixels a foot the game paints each kind of screen at.
-PX = {"main": 20, "bar": 30, "lower": 18, "belly": 10, "top": 18}
+PX = {"main": 20, "bar": 30, "lower": 18, "belly": 10, "top": 18, "clock": 56, "panel": 60}
 
 
 def hexrgb(h, a=1.0):
@@ -227,9 +228,9 @@ def region(name, w_ft, h_ft, kind):
     return name
 
 
-def pack():
-    """Rows of regions, tallest first, 2 px apart: the atlas's size."""
-    W = 2048
+def pack(W=2048):
+    """Rows of regions, tallest first, 2 px apart: the atlas's size (W
+    across)."""
     order = sorted(REGIONS, key=lambda k: -REGIONS[k]["h"])
     x = y = row = 0
     for k in order:
@@ -655,9 +656,87 @@ def build_wide():
     return main, z0
 
 
-BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide}
+# ---- THE CLOCKS ON THE BACKS OF THE STANCHIONS (STYLE=clocks): one over
+# each stanchion's post, where its arm leaves it (as props.py's POST and
+# ELBOW have them), on a short stem - the round face with the game clock
+# over the shot clock (as the one on top of the board: see arena.ts
+# drawShotClock), a bar under it and the little panel under that - its
+# faces toward the sidelines, both of them, for the benches, the table
+# and the seats along the side (off a real one: Charlotte's, 2025-26).
+CLOCK_UD = -8.7
+CLOCK_UZ = 14.0
+CLOCK_UR = 1.3
+CLOCK_UT = 0.36
+CLOCK_LIP = 0.09
+CLOCK_SINK = 0.05
+
+
+def clock_drum(X):
+    """The round face's drum, its axis across the court: the band round it,
+    on each face a lip, the face set back in it."""
+    n = 32
+    r_in = CLOCK_UR - CLOCK_LIP
+    xc = X(CLOCK_UD)
+
+    def ring(r, y):
+        return [(xc + r * math.cos(2 * math.pi * i / n), y, CLOCK_UZ + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+    y0, y1 = CY - CLOCK_UT / 2, CY + CLOCK_UT / 2
+    a, b = ring(CLOCK_UR, y0), ring(CLOCK_UR, y1)
+    for i in range(n):
+        j = (i + 1) % n
+        m = 2 * math.pi * (i + 0.5) / n
+        face([a[i], a[j], b[j], b[i]], "housing", (math.cos(m), 0, math.sin(m)))
+    region("clockFace", 2 * r_in, 2 * r_in, "clock")
+    for y, w in ((y1, 1), (y0, -1)):
+        outer, inner = ring(CLOCK_UR, y), ring(r_in, y)
+        sunk = ring(r_in, y - w * CLOCK_SINK)
+        for i in range(n):
+            j = (i + 1) % n
+            face([outer[i], outer[j], inner[j], inner[i]], "trim", (0, w, 0))
+            m = 2 * math.pi * (i + 0.5) / n
+            face([inner[i], inner[j], sunk[j], sunk[i]], "bezel", (-math.cos(m), 0, -math.sin(m)))
+        # (Read from in front of it: from the near side x runs to the right,
+        # from the far side to the left.)
+        uvs = [(((p[0] - (xc - r_in)) if w > 0 else ((xc + r_in) - p[0])) / (2 * r_in), (CLOCK_UZ + r_in - p[2]) / (2 * r_in)) for p in sunk]
+        SIDES.append((face(sunk, "screen", (0, w, 0), uvs=uvs), "clockFace"))
+
+
+def clock_unit(side):
+    X = (lambda d: d) if side == 0 else (lambda d: COURT_W - d)
+    lo = lambda d0, d1: (min(X(d0), X(d1)), max(X(d0), X(d1)))
+    u = CLOCK_UD
+    # The stem up off the top of the post (into it), and the plate it sits on.
+    x0, x1 = lo(u - 0.42, u + 0.42)
+    box((x0, CY - 0.4, 10.62), (x1, CY + 0.4, 10.74), "steel")
+    x0, x1 = lo(u - 0.13, u + 0.13)
+    box((x0, CY - 0.13, 10.74), (x1, CY + 0.13, 11.55), "housing")
+    # The little panel, its unlit game clock on each face.
+    pd, pz0, pz1, pt = 0.85, 11.55, 12.15, 0.17
+    x0, x1 = lo(u - pd, u + pd)
+    box((x0, CY - pt, pz0), (x1, CY + pt, pz1), "housing")
+    region("clockPanel", 2 * (pd - 0.07), pz1 - pz0 - 0.14, "panel")
+    for y, w in ((CY + pt + 0.012, 1), (CY - pt - 0.012, -1)):
+        xa, xb = (x0 + 0.07, x1 - 0.07) if w > 0 else (x1 - 0.07, x0 + 0.07)
+        pts = [(xa, y, pz1 - 0.07), (xb, y, pz1 - 0.07), (xb, y, pz0 + 0.07), (xa, y, pz0 + 0.07)]
+        SIDES.append((face(pts, "screen", (0, w, 0), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "clockPanel"))
+    # The bar between (no name on it), the neck up to the drum.
+    x0, x1 = lo(u - 0.95, u + 0.95)
+    box((x0, CY - 0.15, 12.15), (x1, CY + 0.15, 12.55), "trim")
+    x0, x1 = lo(u - 0.25, u + 0.25)
+    box((x0, CY - 0.12, 12.55), (x1, CY + 0.12, CLOCK_UZ - CLOCK_UR + 0.05), "housing")
+    clock_drum(X)
+
+
+def build_clocks():
+    for side in (0, 1):
+        clock_unit(side)
+    return None, None
+
+
+BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "clocks": build_clocks}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack()
+ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -809,6 +888,10 @@ CAMS = {
     "under": ((60, 40, 6), (47, 25, 32), 60),
     # Wide from the corner, high.
     "wide": ((120, 85, 55), (47, 25, 34), 40),
+    # The left stanchion's clock, from the near side, low.
+    "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),
+    # And from the far side, toward the right end.
+    "clockFar": ((90, 10, 12), (102.7, 25, 13), 30),
 }
 
 

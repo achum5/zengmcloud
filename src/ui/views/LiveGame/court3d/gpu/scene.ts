@@ -1,4 +1,9 @@
-import { type BoardScreen, drawGlints, FLOOR_EDGE } from "../arena.ts";
+import {
+	type BoardScreen,
+	drawGlints,
+	FLOOR_EDGE,
+	stanchionClockPicture,
+} from "../arena.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
 import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
@@ -9,6 +14,7 @@ import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
 import { atTable, isOfficial } from "../crew.ts";
 import { BENCH_SAT, BENCH_WATCHING } from "../benchLife.ts";
+import { HOLDING, heldBy } from "../benchHeld.ts";
 import {
 	benchStates,
 	boardAt,
@@ -332,8 +338,10 @@ type Scene = {
 	// all of it handed over - and the picture's pixels then, and when (see
 	// resolution.ts adjustCard: how fine a picture the card has time for).
 	whole?: { ms: number; px: number; at: number };
-	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.)
+	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.
+	// Frames drawn under test: every BENCH_CARD_EVERYth looked at.)
 	looks: number;
+	tested: number;
 	// (This frame's waits for it, if it was waited for: not the page's own
 	// time.)
 	waited: number;
@@ -345,6 +353,7 @@ type Scene = {
 // away and fetched back again for each part.)
 const CARD_EVERY = 2000;
 const CARD_PARTS_EVERY = 5;
+const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;
 
 // The card, on the canvas the game is shown on - undefined if there is
@@ -436,6 +445,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		ms: {},
 		cardAt: -Infinity,
 		looks: 0,
+		tested: 0,
 		waited: 0,
 		lost: false,
 	};
@@ -565,6 +575,9 @@ const floorPic = (
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 };
+
+// (Whose pictures the stanchions' clocks show: always the same.)
+const STANCHION_CLOCKS = {};
 
 // The court's picture onto the card (again, if it is a new one).
 const courtPic = (sc: Scene, pic: HTMLCanvasElement) => {
@@ -758,6 +771,22 @@ export const prepGpu = (
 		};
 		const kOf = new Map<number, number>();
 		for (const man of men) {
+			if (HOLDING.has(man.st.anim)) {
+				// What a man on the bench has in his hand (see benchHeld.ts):
+				// his bottle, his towel, in his team's color.
+				const at = ofOne();
+				const piece = heldBy(
+					man.st,
+					man.b.sk,
+					man.body,
+					benchRgb(f.arena.benchColors?.[man.st.team as 0 | 1]),
+					at,
+				);
+				if (piece) {
+					gearOnes.push({ piece, at });
+				}
+				continue;
+			}
 			if (!HELD.has(man.look)) {
 				continue;
 			}
@@ -858,6 +887,20 @@ export const prepGpu = (
 			owner: jb,
 		});
 	}
+	// And the clocks on the backs of the stanchions (with the baskets: not
+	// under test without them).
+	const clocks =
+		shown && penned && !f.venue && cut !== "props"
+			? boardReady(gl, "clocks")
+			: undefined;
+	if (clocks && boardInSight(m, clocks)) {
+		const game = f.clock ?? "";
+		const shot = f.shotClock;
+		boardPaint(gl, clocks, {
+			pic: (name) => stanchionClockPicture(name, game, shot),
+			owner: STANCHION_CLOCKS,
+		});
+	}
 	sheetBegin(sheet);
 	penBegin(pen);
 	// Somewhere else on the floor (draft night): the stands and its own
@@ -906,7 +949,17 @@ export const prepGpu = (
 		// or the frame before finished first, and the card waited for after
 		// each part of this one as well.
 		let wholeFrom = from;
-		if (!step && from - sc.cardAt > CARD_EVERY) {
+		if (step?.free) {
+			// (Under test, every so many frames: the frame before finished
+			// first, and this one waited for - the card's own time on it
+			// alone, each way: see bench.ts.)
+			sc.tested += 1;
+			if (sc.tested % BENCH_CARD_EVERY === 0) {
+				probe = "whole";
+				from = waitCard();
+				wholeFrom = from;
+			}
+		} else if (!step && from - sc.cardAt > CARD_EVERY) {
 			sc.looks += 1;
 			probe = sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
 			if (probe === "parts") {
@@ -1175,6 +1228,13 @@ export const prepGpu = (
 				menUnknown(sc.men, true);
 			}
 			lap("board");
+		}
+		if (clocks && boardInSight(m, clocks)) {
+			boardDraw(gl, clocks, m, cam);
+			if (sc.men) {
+				menUnknown(sc.men, true);
+			}
+			lap("clocks");
 		}
 		// The baskets built in Blender (see props.ts), solid: over the men's
 		// reflections and shadows on the floor, which run on in under them; in
@@ -1571,6 +1631,25 @@ const SLOW_TURN = 0.02;
 // Where each piece of the photographers' gear is drawn (see gearOnes): the
 // same arrays each frame.
 const GEAR_AT: Float32Array[] = [];
+// A bench's team color as the gear takes it (sRGB, 0 to 1), the same array
+// for the same color each frame.
+const BENCH_RGB = new Map<string, [number, number, number]>();
+const NO_TEAM: [number, number, number] = [0.2, 0.23, 0.27];
+const benchRgb = (
+	hex: string | undefined,
+): readonly [number, number, number] => {
+	if (!hex || !/^#[\da-f]{6}$/i.test(hex)) {
+		return NO_TEAM;
+	}
+	let c = BENCH_RGB.get(hex);
+	if (!c) {
+		c = [1, 3, 5].map(
+			(k) => Number.parseInt(hex.slice(k, k + 2), 16) / 255,
+		) as [number, number, number];
+		BENCH_RGB.set(hex, c);
+	}
+	return c;
+};
 
 // A photographer's look with no camera in it for the sculptor to make: his
 // camera drawn by gear.ts, in his hands (the same look each time for the

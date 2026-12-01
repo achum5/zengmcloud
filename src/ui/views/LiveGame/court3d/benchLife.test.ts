@@ -32,12 +32,19 @@ const UPS: ReadonlySet<AnimName> = new Set([
 	"benchUpFist",
 	"benchUpClap",
 	"benchUpHead",
+	"benchUpTowel",
+	"benchUpThree",
+	"benchUpSwat",
+	"benchUpProtest",
 ]);
 const REACTS: ReadonlySet<AnimName> = new Set([
 	...UPS,
 	"benchClap",
 	"benchFist",
 	"benchJolt",
+	"benchThree",
+	"benchPoint",
+	"benchSwat",
 ]);
 
 test("each man on the bench sits his own way, and keeps to it a while", () => {
@@ -123,10 +130,11 @@ test("his team's big play gets some of the bench up and the rest clapping; their
 			}
 		}
 	}
+	// (How many, by the moment each comes in - see benchMoment.test.ts.)
 	assert.isAtLeast(plays, 6);
-	assert.isAbove(mine / men, 0.6);
-	assert.isAbove(up / men, 0.3);
-	assert.isBelow(up / men, 0.7);
+	assert.isAbove(mine / men, 0.35);
+	assert.isAbove(up / men, 0.05);
+	assert.isBelow(up / men, 0.6);
 	assert.isBelow(theirs / others, 0.3);
 }, 240_000);
 
@@ -196,7 +204,12 @@ test("the bench never pops from one thing to the next", () => {
 	}
 	assert.isAbove(frames, 1000);
 	// (And all of it seen on the way.)
-	for (const a of ["benchClap", "benchTalk", "benchNod"] as const) {
+	for (const a of [
+		"benchClap",
+		"benchTalk",
+		"benchNod",
+		"benchDrink",
+	] as const) {
 		assert.isTrue(seen.has(a), a);
 	}
 }, 240_000);

@@ -2,7 +2,7 @@ import type { Authored } from "./authored.ts";
 import type { Rig } from "./camera.ts";
 import { dress, faceFor, type CrewMember } from "./crew.ts";
 import type { CourtTimeline, Move, Track } from "./director.ts";
-import { kinFace, type Kid } from "./draftKin.ts";
+import { kinFace, realFace, type Kid, type RealKin } from "./draftKin.ts";
 import { evalPlayer, withBody, type PlayerState } from "./evaluate.ts";
 import { dist, type Pt, type Pt3 } from "./geometry.ts";
 import {
@@ -71,6 +71,9 @@ export type FamilyTable = {
 	// Whose family it is, and what they take after (see draftKin.ts).
 	pid?: number;
 	kid?: Kid;
+	// Those of its guests who are in the game themselves (see kinAt): each
+	// in a guest's chair as himself.
+	real?: RealKin[];
 };
 // What the room needs to know of a scene (see draftVenue.ts): the families'
 // tables in it, when the one whose name is read is up on its feet, when the
@@ -273,6 +276,59 @@ export const takeOf = (pid: number): DraftTake => {
 	};
 };
 
+// WHO IS AT HIS TABLE WITH HIM: his family as his take has it - but whoever
+// of his father and his brothers is in the game himself, and alive, is there
+// as himself (see draftKin.ts RealKin). His father in a father's place:
+// hugging him first, or after his mother. A brother in a brother's, or with
+// nobody else to hug him; any more of them in the table's other chairs. And
+// no father at it if his is known to have died.
+export type DraftTable = {
+	take: DraftTake;
+	hugger?: RealKin;
+	other?: RealKin;
+	guests: RealKin[];
+};
+export const kinAt = (take: DraftTake, kid: Kid | undefined): DraftTable => {
+	const real = kid?.real ?? [];
+	const dad = real.find((r) => r.who === "dad");
+	const brothers = real.filter((r) => r.who === "brother");
+	let { hugger, other } = take;
+	let huggerIs: RealKin | undefined;
+	let otherIs: RealKin | undefined;
+	if (dad) {
+		if (hugger === "dad") {
+			huggerIs = dad;
+		} else {
+			other = "dad";
+			otherIs = dad;
+		}
+	} else if (kid?.noDad) {
+		if (hugger === "dad") {
+			hugger = "mom";
+			other = "none";
+		} else if (other === "dad") {
+			other = "none";
+		}
+	}
+	if (
+		!otherIs &&
+		brothers.length > 0 &&
+		(other === "brother" || other === "none")
+	) {
+		other = "brother";
+		otherIs = brothers.shift();
+	}
+	return {
+		take:
+			hugger === take.hugger && other === take.other
+				? take
+				: { ...take, hugger, other },
+		...(huggerIs ? { hugger: huggerIs } : {}),
+		...(otherIs ? { other: otherIs } : {}),
+		guests: brothers,
+	};
+};
+
 // ---- where it all is, for a take -------------------------------------------
 
 // Laid out in this frame for one table - and for his own turned end for end
@@ -434,12 +490,14 @@ export const familyOf = (
 	g: DraftPlaces,
 	pid?: number,
 	kid?: Kid,
+	real?: RealKin[],
 ): FamilyTable => ({
 	table: g.table,
 	guests: g.guests,
 	chairs: [g.seat, g.kinSeat, g.otherSeat],
 	...(pid === undefined ? {} : { pid }),
 	...(kid ? { kid } : {}),
+	...(real && real.length > 0 ? { real } : {}),
 });
 
 // ---- the pick, beat by beat (ms) --------------------------------------------
@@ -730,16 +788,21 @@ const DRESSES = [
 ];
 const TIES = ["#6b1f2a", "#24365c", "#3c4a2a", "#5a3a6e", "#8a6d1f"];
 // (As tall and as heavy as each of them always is, whoever he is: his arms
-// go round them where they are - see poses.ts EMBRACE.)
+// go round them where they are - see poses.ts EMBRACE. One who is in the
+// game himself his own size: taller than that, he bends to him - see
+// poses.ts bentTo.)
 export const kinOf = (
 	who: Exclude<DraftKin, "none">,
 	pid: number,
 	kid: Kid | undefined,
 	as: number = KIN_PID[who],
+	// (Himself, if he is in the game: see kinAt.)
+	real?: RealKin,
 ): CrewMember => {
 	const main = DRESSES[Math.floor(unit(pid * 31 + 5) * DRESSES.length)]!;
 	const tie = TIES[Math.floor(unit(pid * 17 + 9) * TIES.length)]!;
-	const face = (seed: string) => kinFace(kid, who, String(pid), 0, seed);
+	const face = (seed: string) =>
+		real ? realFace(real) : kinFace(kid, who, String(pid), 0, seed);
 	if (who === "mom") {
 		return {
 			pid: as,
@@ -756,8 +819,8 @@ export const kinOf = (
 			pid: as,
 			role: "staff",
 			team: 1,
-			hgt: 74,
-			weight: 215,
+			hgt: real?.hgt ?? 74,
+			weight: real?.weight ?? 215,
 			face: face(`father|${pid}`),
 			dress: dress("#2b2f38", "#2b2f38", {
 				sleeves: "long",
@@ -771,8 +834,8 @@ export const kinOf = (
 		pid: as,
 		role: "staff",
 		team: 1,
-		hgt: 75,
-		weight: 190,
+		hgt: real?.hgt ?? 75,
+		weight: real?.weight ?? 190,
 		face: face(`brother|${pid}`),
 		dress: dress("#20232b", "#20232b", {
 			sleeves: "long",
@@ -1204,7 +1267,9 @@ export const stageDraftNight = (
 	pid: number,
 	// What his family takes after (see draftKin.ts).
 	kid?: Kid,
-	take: DraftTake = takeOf(pid),
+	// (As it would go with a family nobody knows: who is at his table is
+	// from who of his is in the game - see kinAt.)
+	take0: DraftTake = takeOf(pid),
 ): Pick<
 	Authored,
 	"show" | "ms" | "moment" | "aim" | "crew" | "flashes" | "cast" | "castAt"
@@ -1218,6 +1283,8 @@ export const stageDraftNight = (
 	focus: (t: number) => Pt;
 	heedFrom: number;
 } => {
+	const table = kinAt(take0, kid);
+	const { take } = table;
 	const g = placesOf(take);
 	const N = nightOf(take, g);
 	const SEAT = g.seat;
@@ -1666,8 +1733,10 @@ export const stageDraftNight = (
 		flashes: flashesOf(g, N),
 		cast: [
 			commissioner(),
-			kinOf(take.hugger, pid, kid),
-			...(take.other === "none" ? [] : [kinOf(take.other, pid, kid)]),
+			kinOf(take.hugger, pid, kid, undefined, table.hugger),
+			...(take.other === "none"
+				? []
+				: [kinOf(take.other, pid, kid, undefined, table.other)]),
 			staffer(),
 			...press.map((p) => photographer(p.pid, pid * 11 + p.pid)),
 			...pit.map((p) => photographer(p.pid, p.pid)),
@@ -1694,7 +1763,7 @@ export const stageDraftNight = (
 		},
 		heedFrom: N.podium - 400,
 		room: {
-			families: [familyOf(g, pid, kid)],
+			families: [familyOf(g, pid, kid, table.guests)],
 			upAt: (t) => t >= N.call + 200,
 			clapAt: clapOf(N),
 			jetFrom: N.atFoot - 2600,

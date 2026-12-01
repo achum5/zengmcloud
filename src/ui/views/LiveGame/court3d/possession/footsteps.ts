@@ -634,7 +634,24 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	const planTo = (limit: number) => {
 		while (t < limit && guard++ < 1e6) {
-			const how = modeAt(t);
+			let how = modeAt(t);
+			// (Gone round across the way he faces by the time this step comes
+			// down, or back out of it - up on his feet, not down in his stance:
+			// stepped as he goes then - not a walking step out across in front
+			// of him, its toes round the way he goes, onto feet he is sliding
+			// on by then, his legs crossed.)
+			if (how === "walk" || how === "run" || how === "slide") {
+				const at = Math.min(to, t + beatOf(how, paceAt(t)).beat);
+				const then = modeAt(at);
+				if (
+					(then === "slide") !== (how === "slide") &&
+					(then === "walk" || then === "run" || then === "slide") &&
+					!stanceAt(t) &&
+					!stanceAt(at)
+				) {
+					how = then;
+				}
+			}
 			if (how === "stand") {
 				// Stood: a foot still up comes down under him; one down stays.
 				for (const f of [0, 1] as const) {

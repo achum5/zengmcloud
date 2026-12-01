@@ -25,6 +25,7 @@ import {
 	cleanPlayerGear,
 	type GearSeason,
 	type GearTeam,
+	piecesOf,
 	type PlayerGear,
 } from "../../common/playerGear.ts";
 
@@ -282,7 +283,9 @@ export default defineView({
 			const gearFrom: { pid: number; name: string; gear: PlayerGear }[] = [];
 			for (const other of await idb.cache.players.getAll()) {
 				const gear =
-					other.pid === p.pid ? undefined : cleanPlayerGear(other.gear);
+					other.pid === p.pid
+						? undefined
+						: piecesOf(cleanPlayerGear(other.gear));
 				if (gear) {
 					gearFrom.push({
 						pid: other.pid,
