@@ -60,7 +60,15 @@ export type PlayerGear = {
 	// hurt).
 	mask?: boolean;
 	goggles?: boolean;
+	// How long his shorts are, whatever the season's (see SHORTS_LENGTHS).
+	shorts?: ShortsLength;
 };
+
+// Where his shorts come down to: short (the seventies and eighties), to
+// mid-thigh, to just above the knee (today's), to the knee (the 2000s) -
+// the lengths themselves: court3d shortsEra.ts SHORTS_HEM.
+export const SHORTS_LENGTHS = ["short", "mid", "above", "knee"] as const;
+export type ShortsLength = (typeof SHORTS_LENGTHS)[number];
 
 // How high socks come: low on the ankle, a crew sock, to mid-calf, pulled up
 // long, to under the knee (the heights themselves: court3d gearEra.ts
@@ -171,6 +179,9 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 	}
 	if ((SHOE_CUTS as readonly unknown[]).includes(raw.cut)) {
 		out.cut = raw.cut as ShoeCutPick;
+	}
+	if ((SHORTS_LENGTHS as readonly unknown[]).includes(raw.shorts)) {
+		out.shorts = raw.shorts as ShortsLength;
 	}
 	for (const key of ["mask", "goggles"] as const) {
 		if (typeof raw[key] === "boolean") {

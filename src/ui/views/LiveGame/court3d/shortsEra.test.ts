@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { HEM_TODAY, shortsFlareFor, shortsHemFor } from "./shortsEra.ts";
+import { hemFor } from "./figure.ts";
+import {
+	HEM_TODAY,
+	SHORTS_HEM,
+	SHORTS_LAG,
+	shortsFlareFor,
+	shortsHemFor,
+	shortsHemOf,
+	shortsWorn,
+} from "./shortsEra.ts";
 
 // HIS SEASON'S SHORTS (see shortsEra.ts).
 describe("shorts by season", () => {
@@ -23,5 +32,84 @@ describe("shorts by season", () => {
 				Math.abs(shortsHemFor(y + 1) - shortsHemFor(y)),
 			).toBeLessThanOrEqual(0.06);
 		}
+	});
+});
+
+// HIS OWN SHORTS: ahead of the fashion or behind it, or as picked.
+describe("a player's own shorts", () => {
+	const hems = (season: number) => {
+		const seen = new Map<number, number>();
+		for (let pid = 0; pid < 2000; pid++) {
+			const hem = hemFor(pid, { season });
+			seen.set(hem, (seen.get(hem) ?? 0) + 1);
+		}
+		return seen;
+	};
+
+	test("everybody's the same while the length stood still", () => {
+		for (const season of [1980, 2004, 2026]) {
+			expect([...hems(season).keys()]).toEqual([
+				Math.round(shortsHemFor(season) * 100) / 100,
+			]);
+		}
+	});
+
+	test("some ahead of the change and some behind it, most with it", () => {
+		const SHARES = SHORTS_LAG.reduce((sum, [, share]) => sum + share, 0);
+		expect(SHARES).toBeCloseTo(1, 6);
+		// The late eighties, as the shorts came down: a few already in the
+		// longer ones of the nineties, a few still in the short ones.
+		const seen = hems(1989);
+		expect(seen.size).toBeGreaterThanOrEqual(3);
+		expect(seen.size).toBeLessThanOrEqual(SHORTS_LAG.length);
+		const season = Math.round(shortsHemFor(1989) * 100) / 100;
+		expect((seen.get(season) ?? 0) / 2000).toBeGreaterThan(0.45);
+		expect(Math.max(...seen.keys())).toBeGreaterThan(season);
+		expect(Math.min(...seen.keys())).toBeLessThan(season);
+		// Never shorter or longer than anybody's ever were.
+		for (const hem of seen.keys()) {
+			expect(hem).toBeGreaterThanOrEqual(SHORTS_HEM.short);
+			expect(hem).toBeLessThanOrEqual(SHORTS_HEM.knee);
+		}
+	});
+
+	test("the same man ahead of it all his career", () => {
+		for (let pid = 0; pid < 200; pid++) {
+			const r = (pid * 0.37) % 1;
+			const a = shortsHemOf(r, 1988);
+			const b = shortsHemOf(r, 1992);
+			// (Longer each year through the change.)
+			expect(b).toBeGreaterThanOrEqual(a);
+		}
+	});
+
+	test("a pick wins, then the real man's, then his own", () => {
+		expect(hemFor(7, { season: 1985, picks: { shorts: "knee" } })).toBe(
+			SHORTS_HEM.knee,
+		);
+		expect(
+			hemFor(7, {
+				season: 2003,
+				picks: { shorts: "above" },
+				real: { shorts: "short" },
+			}),
+		).toBe(SHORTS_HEM.above);
+		expect(hemFor(7, { season: 2003, real: { shorts: "short" } })).toBe(
+			SHORTS_HEM.short,
+		);
+		expect(hemFor(7, { season: 2003, picks: {} })).toBe(
+			shortsHemOf(Number.NaN, 2003),
+		);
+	});
+
+	test("a length nobody wore that season is said to be", () => {
+		expect(shortsWorn("short", 1985)).toBe(true);
+		expect(shortsWorn("knee", 1985)).toBe(false);
+		expect(shortsWorn("mid", 1989)).toBe(true);
+		expect(shortsWorn("knee", 2005)).toBe(true);
+		expect(shortsWorn("short", 2005)).toBe(false);
+		expect(shortsWorn("above", 2026)).toBe(true);
+		expect(shortsWorn("mid", 2026)).toBe(false);
+		expect(shortsWorn("above", undefined)).toBe(true);
 	});
 });

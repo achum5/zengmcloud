@@ -5,10 +5,15 @@ import { makeCamera, MAIN_RIG } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { HeadSprite } from "./faces.ts";
 import { headColors, loadHead, profileOf } from "./faces.ts";
-import { gearFor, kitsFor, type Look, type TeamDress } from "./figure.ts";
+import {
+	gearFor,
+	hemFor,
+	kitsFor,
+	type Look,
+	type TeamDress,
+} from "./figure.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";
-import { shortsHemFor } from "./shortsEra.ts";
 import { useShoeArts } from "./useShoeArts.ts";
 import { drawSprite, makeScratch, makeSpriteCache } from "./sprite.ts";
 
@@ -147,7 +152,7 @@ const GearPreview = ({
 			wordmark,
 			...(head ? { head } : {}),
 			...(mesh === "ok" ? { real: true as const } : {}),
-			hem: shortsHemFor(season),
+			hem: hemFor(pid, { season, picks, real }),
 		};
 	}, [
 		dress,

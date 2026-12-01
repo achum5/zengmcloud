@@ -60,7 +60,6 @@ import {
 } from "./resolution.ts";
 import { FAST, makePace } from "./pace.ts";
 import { makeFarm } from "./farm.ts";
-import { shortsHemFor } from "./shortsEra.ts";
 import { shoeArtOf } from "./shoeArt.ts";
 import { useShoeArts } from "./useShoeArts.ts";
 import {
@@ -85,7 +84,8 @@ import {
 	profileOf,
 	type HeadSprite,
 } from "./faces.ts";
-import { loadMesh, MESH_KINDS, meshReady } from "./meshBody.ts";
+import { loadMesh, MESH_KINDS, meshLocals, meshReady } from "./meshBody.ts";
+import { shortsFlareFor } from "./shortsEra.ts";
 
 const MESH_HEAD = MESH_KINDS.includes("head");
 // How much of posing a man drawn as one no coarser picture makes quicker
@@ -102,7 +102,14 @@ import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { playsHere } from "./floor/setting.ts";
-import { gearFor, kitsFor, shade, streetClothes, type Look } from "./figure.ts";
+import {
+	gearFor,
+	hemFor,
+	kitsFor,
+	shade,
+	streetClothes,
+	type Look,
+} from "./figure.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import { headbandWorn } from "./gearEra.ts";
 import { bareFace } from "./offCourt.ts";
@@ -1039,11 +1046,26 @@ const Court3D = ({
 			return;
 		}
 		let alive = true;
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		loadMesh().then(
 			() => {
-				if (alive) {
-					setMesh("ok");
-				}
+				// (The body made ready for each length of shorts on the floor
+				// tonight - each a few ms, see meshBody.ts meshLocals - a task
+				// at a time, before the first frame that would make them all.)
+				const hems = [...new Set(roster.map((p) => hemFor(p.pid, { season })))];
+				const next = () => {
+					if (!alive) {
+						return;
+					}
+					const hem = hems.pop();
+					if (hem === undefined) {
+						setMesh("ok");
+						return;
+					}
+					meshLocals(hem, shortsFlareFor(hem));
+					timer = setTimeout(next, 0);
+				};
+				next();
 			},
 			() => {
 				if (alive) {
@@ -1053,7 +1075,9 @@ const Court3D = ({
 		);
 		return () => {
 			alive = false;
+			clearTimeout(timer);
 		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [mesh]);
 	const real = mesh === "ok";
 	const meshWait = useRef(mesh === "loading");
@@ -1158,8 +1182,6 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [real, facesVersion]);
 	const dress = authored?.dress;
-	// His season's shorts (see shortsEra.ts).
-	const hem = shortsHemFor(season);
 	// (Each real shoe's picture, as it comes in - see shoeArt.ts.)
 	const shoeArts = useShoeArts();
 	const appearance = useMemo(() => {
@@ -1191,7 +1213,6 @@ const Court3D = ({
 				p.out,
 				p.ratings,
 				dress,
-				hem,
 				season,
 				shoeArtOf(f?.gear?.shoe?.art),
 				shoeArtOf(f?.gear?.shoeRoad?.art),
@@ -1245,8 +1266,12 @@ const Court3D = ({
 					"",
 				head: head?.sprite,
 				...(man ? { real: true as const } : {}),
-				// His shorts as long as they were worn that season.
-				hem,
+				// His shorts as long as he wore them that season.
+				hem: hemFor(p.pid, {
+					season,
+					picks: f?.gear,
+					real: f?.realGear,
+				}),
 			});
 			// Out hurt: in his street clothes - nothing of the uniform on him.
 			if (p.out) {
@@ -1292,7 +1317,6 @@ const Court3D = ({
 		dress,
 		real,
 		texVersion,
-		hem,
 		season,
 		shoeArts,
 	]);

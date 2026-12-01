@@ -38,6 +38,7 @@ import {
 } from "./gearEra.ts";
 import { isLefty } from "./lefty.ts";
 import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
+import { SHORTS_HEM, shortsHemOf } from "./shortsEra.ts";
 import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
 
 // WHAT HE LOOKS LIKE - and his head (see sprite.ts).
@@ -1674,6 +1675,24 @@ export const gearFor = (
 		}
 	}
 	return gear;
+};
+
+// HOW LONG HIS SHORTS ARE (Look.hem): as picked for him, as the real man
+// wore them that season (Real Team Info), or his season's - as far ahead of
+// the fashion or behind it as he is (see shortsEra.ts SHORTS_LAG), the same
+// all his career.
+export const hemFor = (
+	pid: number,
+	{
+		season,
+		picks,
+		real,
+	}: { season?: number; picks?: PlayerGear; real?: PlayerGear } = {},
+): number => {
+	const length = picks?.shorts ?? real?.shorts;
+	return length
+		? SHORTS_HEM[length]
+		: shortsHemOf(gearTrait(pid, "shorts-lag"), season);
 };
 
 const SOCK_WHITE = "#f1f1f1";
