@@ -669,6 +669,8 @@ export type ReplayLooks = {
 			realGear?: PlayerGear;
 			// Not a real player: his face is made up.
 			madeUp?: true;
+			// How old he was that season.
+			age?: number;
 		}
 	>;
 	teams: Record<

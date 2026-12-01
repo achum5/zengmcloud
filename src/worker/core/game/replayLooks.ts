@@ -110,6 +110,9 @@ export const takeReplayLooks = async (
 			...(p.real !== true && p.srID === undefined
 				? { madeUp: true as const }
 				: {}),
+			...(__SPORT === "basketball"
+				? { age: g.get("season") - p.born.year }
+				: {}),
 		};
 	}
 	for (const tid of tids) {

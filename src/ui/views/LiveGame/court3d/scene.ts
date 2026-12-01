@@ -101,6 +101,7 @@ import {
 	warmBall,
 	recentFx,
 	seatsAt,
+	pushOnto,
 	swipeOnto,
 	tensionAt,
 	withBody,
@@ -461,6 +462,11 @@ const momentNow = (
 	for (const p of players) {
 		if (p.pid === ball.holder) {
 			p.ballFace = ball.face - p.yaw;
+			// (The first bounce out of his hands, his hand on it.)
+			const push = pushOnto(tl, t, p, ball, bodyFor(p.pid));
+			if (push) {
+				p.push = push;
+			}
 		}
 		const dz = ball.z - p.z;
 		if (
@@ -800,11 +806,36 @@ export type Venue = {
 		cam: Camera,
 		W: number,
 		H: number,
+		floor: VenueFloor,
 	) => boolean;
+	// A room with the home court laid in it, its baskets stood on it (the
+	// team's practice gym): `room` draws its floor alone, the court's
+	// pictures on it; the court's lines, the men's shadows and what shows of
+	// them in the floor go over that; then the rest of the room (`roomOver`)
+	// and the baskets, the men among them.
+	court?: true;
+	roomOver?: (
+		gl: WebGL2RenderingContext,
+		cam: Camera,
+		W: number,
+		H: number,
+	) => void;
 	// The light on the people in it, over the court's (each of its colors
 	// so much of it - on the graphics card): a cabin at night's, dim and
 	// warm.
 	tint?: readonly [number, number, number];
+	// How much more of everybody shows in its floor than in the arena's (a
+	// gym's, polished and looked along from low down).
+	shine?: number;
+};
+
+// The home floor's pictures, for a room that lays them on its own floor
+// (see Venue.court): the court's, the floor round it, the apron's color
+// where that isn't made.
+export type VenueFloor = {
+	court?: CourtPicture;
+	around?: FloorAround;
+	apron: string;
 };
 
 const fxLevel = (
@@ -2487,7 +2518,7 @@ export const hoopsAndBalls = (
 	const atRim = loose.map((b) => ballAtRim(b));
 	// (The period's clock run out: the lights round both boards on.)
 	const out = isFinal(tl, t) || isBreak(tl, t);
-	for (const side of venue ? [] : ([0, 1] as const)) {
+	for (const side of venue && !venue.court ? [] : ([0, 1] as const)) {
 		const rx = side === 0 ? 5.25 : COURT_W - 5.25;
 		const fx: HoopFx = {
 			swish: fxLevel(tl, t, "swish", 520, side),
@@ -2575,7 +2606,7 @@ export const hoopsAndBalls = (
 				draw: (ctx) => {
 					// (In the floor too, as far under it as it is over it -
 					// fainter the higher it is.)
-					const shine = SHINE * (1 - b.z / BALL_SHINE_Z);
+					const shine = SHINE * (venue?.shine ?? 1) * (1 - b.z / BALL_SHINE_Z);
 					if (shine > 0.01) {
 						ctx.globalAlpha = shine;
 						drawBall(

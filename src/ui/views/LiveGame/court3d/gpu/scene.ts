@@ -684,8 +684,8 @@ export const prepGpu = (
 				extras.add(r);
 			}
 			// (In a room of its own - see Venue.room - nothing of him in its
-			// floor: carpet.)
-			if (!one.table && !f.venue?.room) {
+			// floor: carpet. Unless the court is laid in it - Venue.court.)
+			if (!one.table && (!f.venue?.room || f.venue.court)) {
 				pooled.add(r);
 				if (!SAT_ANIMS.has(one.st.anim)) {
 					shines.add(r);
@@ -723,8 +723,20 @@ export const prepGpu = (
 	// to the pen. (Not somewhere else on the floor, nor under test without
 	// them.)
 	const built =
-		shown && penned && !f.venue && cut !== "props" ? propsReady(gl) : undefined;
-	const builtLook = built ? propsLookOf(f, screen) : undefined;
+		shown && penned && (!f.venue || f.venue.court) && cut !== "props"
+			? propsReady(gl)
+			: undefined;
+	// (In a room's light, where they stand in one - see Venue.tint: as much
+	// less light on them as shows them that much dimmer.)
+	const tinted = f.venue?.tint;
+	const builtLook = built
+		? {
+				...propsLookOf(f, screen),
+				...(tinted
+					? { light: ((tinted[0] + tinted[1] + tinted[2]) / 3) ** 2.5 }
+					: {}),
+			}
+		: undefined;
 	// And the scorer's table, the rows behind it (see props.ts).
 	const tableLook =
 		shown && penned && !f.venue && cut !== "props"
@@ -803,7 +815,14 @@ export const prepGpu = (
 			paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
 		// Or a room of its own (see Venue.room), the men to go behind what of
 		// it is in front of them.
-		const roomed = !bowl && cut !== "bowl" && !!f.venue?.room?.(gl, cam, W, H);
+		const roomed =
+			!bowl &&
+			cut !== "bowl" &&
+			!!f.venue?.room?.(gl, cam, W, H, {
+				court: f.arena.court,
+				around: f.arena.around,
+				apron: f.apron ?? f.padColor,
+			});
 		if (!bowl && !roomed) {
 			gl.viewport(0, 0, W, H);
 			gl.clearColor(0.027, 0.024, 0.039, 1);
@@ -892,6 +911,9 @@ export const prepGpu = (
 			}
 			drawGlints(painter, cam);
 			floorDraw(gl, fl, m);
+		} else if (fl && roomed && f.venue?.court && f.lineColor) {
+			// (A room with the court in it - see Venue.court: its lines.)
+			linesDraw(gl, fl, m, f.lineColor);
 		}
 		lap("floor");
 		// The baskets built in Blender (see props.ts), solid: over the men's
@@ -899,9 +921,22 @@ export const prepGpu = (
 		// front of the men behind them, behind the men in front.
 		let propped = false;
 		const drawBuilt = () => {
-			if (built && builtLook && !propped) {
-				propped = true;
+			if (propped) {
+				return;
+			}
+			propped = true;
+			let drew = false;
+			// (All of a room but its floor - see Venue.court - first: the
+			// baskets stand in it.)
+			if (roomed && f.venue?.roomOver) {
+				f.venue.roomOver(gl, cam, W, H);
+				drew = true;
+			}
+			if (built && builtLook) {
 				propsDraw(gl, built, m, builtLook, false);
+				drew = true;
+			}
+			if (drew) {
 				if (sc.men) {
 					menUnknown(sc.men, true);
 				}
@@ -920,7 +955,12 @@ export const prepGpu = (
 			// all of his height off the floor.
 			for (const man of men) {
 				const lift = Math.max(0, man.st.z - man.ground) / (man.body.H * 1.05);
-				man.castA = shines.has(man) && lift < 1 ? CAST_ALPHA * (1 - lift) : 0;
+				// (Under a room's rows of lamps, none to speak of: the pool
+				// round his feet alone.)
+				man.castA =
+					shines.has(man) && lift < 1 && !f.venue?.room
+						? CAST_ALPHA * (1 - lift)
+						: 0;
 				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
 					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
 				}
@@ -988,7 +1028,13 @@ export const prepGpu = (
 			gl.depthFunc(gl.ALWAYS);
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(MIRRORED_CULL);
-			menPaint(gl, g, 3, glossy ? SHINE_SOFT : SHINE, cut === "plain");
+			menPaint(
+				gl,
+				g,
+				3,
+				(glossy ? SHINE_SOFT : SHINE) * (f.venue?.shine ?? 1),
+				cut === "plain",
+			);
 			for (let i = men.length - 1; i >= 0; i--) {
 				const man = men[i]!;
 				if (!shines.has(man) || cut === "shine") {
@@ -1021,7 +1067,9 @@ export const prepGpu = (
 					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 				}
 				gl.depthFunc(gl.NOTEQUAL);
-				drawCasts(gl, g, batches);
+				if (!f.venue?.room) {
+					drawCasts(gl, g, batches);
+				}
 				gl.depthMask(false);
 				gl.depthFunc(gl.LEQUAL);
 			} else {
@@ -1271,6 +1319,11 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"shootStand",
 	"crossed",
 	"mic",
+	// (Sat in a seat on the team's plane - see teamDay/planeScene.ts.)
+	"planeRest",
+	"planeSleep",
+	"planePhone",
+	"planeCards",
 ]);
 // Sat down - on the bench, in a chair at a table: not seen in the floor.
 const SAT_ANIMS: ReadonlySet<string> = new Set([

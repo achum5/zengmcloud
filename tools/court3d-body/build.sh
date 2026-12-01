@@ -1,6 +1,7 @@
 #!/bin/sh
 # The players' body, built in Blender from the court's Classic player and
-# baked for the court, his shoes modeled and put on it, his uniform -
+# baked for the court, his shoes modeled and put on it (and the same shoe
+# cut low and cut high, as offsets from it), his uniform -
 # jersey and shorts, hung as cloth - and last the shade of his creases (see
 # classic.py, weights.py, bake.py, shoe.py, shoes.py, clothes.py,
 # garments.py, shade.py):
@@ -16,8 +17,8 @@ COURT3D_BODY_OUT="$WORK/masses.json" npx vitest run --project basketball src/ui/
 blender -b --factory-startup --python "$HERE/classic.py" -- "$WORK/masses.json" "$WORK/out" "${FACES:-6000}"
 blender -b --factory-startup --python "$HERE/weights.py" -- "$WORK/masses.json" "$WORK/out/classic.blend" "$WORK/out/weights.npz"
 python3 "$HERE/bake.py" "$WORK/masses.json" "$WORK/out" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
-python3 "$HERE/shoe.py" "$WORK/out" mid
-python3 "$HERE/shoes.py" "$WORK/out/shoe-mid.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
+for CUT in low mid high; do python3 "$HERE/shoe.py" "$WORK/out" "$CUT"; done
+python3 "$HERE/shoes.py" "$WORK/out/shoe-mid.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts "$WORK/out/shoe-low.npz" "$WORK/out/shoe-high.npz"
 blender -b --factory-startup --python "$HERE/clothes.py" -- src/ui/views/LiveGame/court3d/bodyMesh.data.ts "$WORK/out"
 python3 "$HERE/garments.py" "$WORK/out/clothes.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 python3 "$HERE/shade.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts

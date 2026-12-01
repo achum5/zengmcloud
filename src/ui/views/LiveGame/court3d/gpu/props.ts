@@ -187,6 +187,9 @@ export type PropsLook = {
 	// this (feet - a camera in among the seats sees past them).
 	cooler?: string;
 	near?: number;
+	// How much of the light they were built in is on them (1): stood
+	// somewhere dimmer than the arena - see scene.ts Venue.tint.
+	light?: number;
 };
 
 // Their own colors (sRGB).
@@ -611,7 +614,7 @@ export const propsDraw = (
 	gl.useProgram(prog.p);
 	gl.uniformMatrix4fv(prog.u("uM"), false, m);
 	gl.uniform1f(prog.u("uUnit"), props.unit);
-	gl.uniform1f(prog.u("uBright"), props.brightest);
+	gl.uniform1f(prog.u("uBright"), props.brightest * (look.light ?? 1));
 	gl.uniform1f(prog.u("uHalf"), 0.5 / props.lmSize);
 	gl.uniform1f(prog.u("uOut"), look.out ? 1 : 0);
 	gl.uniform1f(prog.u("uNear"), look.near ?? 0);

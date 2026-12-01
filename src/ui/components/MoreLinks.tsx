@@ -203,6 +203,19 @@ const MoreLinksShown = (
 			}
 		}
 
+		// (What everybody on the team wears in the 3D game: its Team Gear page.)
+		if (
+			__SPORT === "basketball" &&
+			page === "roster" &&
+			tid >= 0 &&
+			(season === undefined || season === currentSeason)
+		) {
+			links.push({
+				url: ["edit_team_gear", tid],
+				name: "Gear",
+			});
+		}
+
 		if (page === "team_history") {
 			links.push({
 				url: [

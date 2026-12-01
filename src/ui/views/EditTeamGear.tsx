@@ -7,14 +7,21 @@ import type {
 } from "../../common/playerGear.ts";
 import type { View } from "../../common/types.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { confirm } from "../util/confirm.tsx";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
-import { usePlayerFace } from "../util/playerFaces.ts";
+import { refreshPlayerFace, usePlayerFace } from "../util/playerFaces.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { toWorker } from "../util/toWorker.ts";
-import { ColorPick, Row, Toggle } from "./CustomizePlayer/GearForm.tsx";
-import type { GearView } from "./LiveGame/court3d/GearPreview.tsx";
+import {
+	ColorPick,
+	GEAR_POSES,
+	GEAR_VIEWS,
+	Row,
+	Toggle,
+} from "./CustomizePlayer/GearForm.tsx";
+import type { GearPose, GearView } from "./LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("./LiveGame/court3d/GearPreview.tsx"));
 
@@ -143,6 +150,11 @@ const EditTeamGear = ({
 	const [saving, setSaving] = useState(false);
 	const [side, setSide] = useState<"home" | "away">("home");
 	const [view, setView] = useState<GearView>("full");
+	const [pose, setPose] = useState<GearPose>("stand");
+	// The players with gear of their own picked: it wins over the team's.
+	const [picked, setPicked] = useState(
+		() => new Set(players.filter((p) => p.picked).map((p) => p.pid)),
+	);
 	const [pid, setPid] = useState<number | undefined>(players[0]?.pid);
 	const shown = players.find((p) => p.pid === pid) ?? players[0];
 	const { lid } = useLocal(["lid"]);
@@ -180,6 +192,21 @@ const EditTeamGear = ({
 		}
 	};
 
+	const resetPlayers = async () => {
+		const proceed = await confirm(
+			`Reset the gear picked for ${picked.size} ${helpers.plural("player", picked.size)} on this team?`,
+			{ okText: "Reset" },
+		);
+		if (!proceed) {
+			return;
+		}
+		const pids = await toWorker("main", "resetTeamPlayersGear", { tid });
+		for (const reset of pids) {
+			refreshPlayerFace(reset);
+		}
+		setPicked(new Set());
+	};
+
 	return (
 		<>
 			<h2>
@@ -194,6 +221,7 @@ const EditTeamGear = ({
 							picks={face?.gear}
 							realShoe={face?.realShoe}
 							real={face?.realGear}
+							age={face?.age}
 							dress={{ colors, ...(jersey ? { jersey } : {}), gear }}
 							side={side}
 							wordmark={side === "home" ? name : region}
@@ -203,6 +231,7 @@ const EditTeamGear = ({
 							weight={face?.weight}
 							season={season}
 							view={view}
+							pose={pose}
 						/>
 					</Suspense>
 					<Toggle
@@ -216,13 +245,15 @@ const EditTeamGear = ({
 					/>
 					<Toggle
 						label="View"
-						options={[
-							["full", "Full"],
-							["upper", "Top"],
-							["lower", "Legs"],
-						]}
+						options={GEAR_VIEWS}
 						value={view}
 						onChange={setView}
+					/>
+					<Toggle
+						label="Pose"
+						options={GEAR_POSES}
+						value={pose}
+						onChange={setPose}
 					/>
 					{players.length > 0 ? (
 						<select
@@ -236,6 +267,7 @@ const EditTeamGear = ({
 							{players.map((p) => (
 								<option key={p.pid} value={p.pid}>
 									{p.name}
+									{picked.has(p.pid) ? " (own gear)" : ""}
 								</option>
 							))}
 						</select>
@@ -281,6 +313,15 @@ const EditTeamGear = ({
 				>
 					Cancel
 				</a>
+				{picked.size > 0 ? (
+					<button
+						type="button"
+						className="btn btn-light-bordered ms-auto"
+						onClick={resetPlayers}
+					>
+						Reset players' own gear
+					</button>
+				) : null}
 			</div>
 		</>
 	);

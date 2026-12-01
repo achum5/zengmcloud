@@ -12,6 +12,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 835,
+		date: "2026-12-01",
+		text: "Customize Player: the Gear section can set how long a player's shorts are: Short, Mid-thigh, Above the knee or To the knee. 3D game: in the years when shorts were getting longer or shorter, a few players are ahead of the change and a few behind it, like the long shorts some wore in the late eighties and the short ones a few kept into the nineties.",
+	},
+	{
+		n: 834,
+		date: "2026-12-01",
+		text: "3D game: dribbling looks more like the real thing. The hand stays on the ball as it pushes it down, the other arm hangs by the thigh instead of being held out in front, a ball handler sets a wide base with a defender in front of him, and he no longer squats into a defender's backpedal when he backs up with the ball.",
+	},
+	{
+		n: 833,
+		date: "2026-12-01",
+		text: "3D game: knee sleeves come with age. Players past 30 wear one about twice as often as before, young players a little less, and a player who has one keeps it as he gets older.",
+	},
+	{
+		n: 832,
+		date: "2026-12-01",
+		text: "Gear: the preview in Customize Player and Team Gear can show the player shooting or defending, and Copy from gives him the gear picked for another player. Each roster page has a Gear link to Team Gear, which can now reset its players' own picks. Team gear is kept when a league is exported and imported.",
+	},
+	{
 		n: 831,
 		date: "2026-12-01",
 		text: "3D game: the players' reflections in the floor are soft now, the way a polished floor shows them, and fade away smoothly up the body instead of stopping at a hard line.",

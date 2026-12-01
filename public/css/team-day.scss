@@ -8,6 +8,14 @@
 		border-radius: 6px;
 		overflow: hidden;
 		margin-bottom: 0.375rem;
+
+		// (What went wrong in it, if anything did.)
+		> p {
+			margin: 0;
+			padding: 0.5rem 0.75rem;
+			font-size: 0.8125rem;
+			color: #d6d6dc;
+		}
 	}
 
 	.team-day-caption {

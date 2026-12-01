@@ -9,6 +9,7 @@ import {
 	gearShare,
 	gearWorn,
 	headbandWorn,
+	kneeAge,
 	oneLegShare,
 	shoeCutFor,
 } from "./gearEra.ts";
@@ -414,5 +415,34 @@ describe("gear by season", () => {
 			}
 		}
 		assert.isAbove(same / N, 0.9);
+	});
+	test("a knee sleeve comes with the years", () => {
+		const knees = (age?: number) =>
+			share((pid) => !!gearFor(pid, home, { colors, season: 2027, age }).knee);
+		const anybody = knees();
+		assert.isBelow(knees(22), anybody);
+		assert.strictEqual(knees(28), anybody);
+		assert.isAbove(knees(34), anybody * 1.6);
+		assert.strictEqual(knees(Number.NaN), anybody);
+		// Once on, kept on as he gets older.
+		for (let pid = 0; pid < 500; pid++) {
+			if (gearFor(pid, home, { colors, season: 2027, age: 24 }).knee) {
+				assert.isDefined(
+					gearFor(pid, home, { colors, season: 2027, age: 33 }).knee,
+				);
+			}
+		}
+		// The league's own share about kept, made-up (two thirds young, an
+		// eighth past thirty) or real (older).
+		for (const [young, old] of [
+			[0.64, 0.13],
+			[0.55, 0.2],
+		] as const) {
+			const all =
+				young * kneeAge(22) +
+				(1 - young - old) * kneeAge(28) +
+				old * kneeAge(34);
+			assert.isBelow(Math.abs(all - 1), 0.07);
+		}
 	});
 });

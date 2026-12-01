@@ -263,10 +263,14 @@ export const seatCrowd = (
 		wants[j] = seat[j * 4 + 1]!;
 	}
 	wants.sort();
+	// (Nobody at all, where nobody came: the building with no game on in it
+	// - see teamDay/shootaroundScene.ts.)
 	const fill =
-		crowd?.att !== undefined && crowd.capacity
-			? Math.min(0.97, Math.max(0.04, crowd.att / crowd.capacity))
-			: 0.93;
+		crowd?.att === 0
+			? 0
+			: crowd?.att !== undefined && crowd.capacity
+				? Math.min(0.97, Math.max(0.04, crowd.att / crowd.capacity))
+				: 0.93;
 	return { pool, seat, wants, fill };
 };
 

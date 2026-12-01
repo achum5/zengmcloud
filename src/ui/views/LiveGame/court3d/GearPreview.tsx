@@ -5,10 +5,15 @@ import { makeCamera, MAIN_RIG } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { HeadSprite } from "./faces.ts";
 import { headColors, loadHead, profileOf } from "./faces.ts";
-import { gearFor, kitsFor, type Look, type TeamDress } from "./figure.ts";
+import {
+	gearFor,
+	hemFor,
+	kitsFor,
+	type Look,
+	type TeamDress,
+} from "./figure.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";
-import { shortsHemFor } from "./shortsEra.ts";
 import { useShoeArts } from "./useShoeArts.ts";
 import { drawSprite, makeScratch, makeSpriteCache } from "./sprite.ts";
 
@@ -21,6 +26,15 @@ const VIEWS: Record<GearView, { zoom: number; at: number }> = {
 	lower: { zoom: 1.9, at: 0.24 },
 };
 
+// How he stands: easy, up in his jump shot, or down in his stance on
+// defense - a sleeve on a raised arm, a knee sleeve on a bent knee.
+export type GearPose = "stand" | "shoot" | "defend";
+const POSES: Record<GearPose, { anim: PlayerState["anim"]; phase: number }> = {
+	stand: { anim: "ready", phase: 0.3 },
+	shoot: { anim: "shoot", phase: 0.42 },
+	defend: { anim: "guard", phase: 0.25 },
+};
+
 // A PLAYER IN HIS GEAR, turning slowly: his face, his build, his team's home
 // or road uniform, his own gear with whatever has been picked for him over
 // it (see common/playerGear.ts) - drawn the way the game draws him.
@@ -30,6 +44,7 @@ const GearPreview = ({
 	picks,
 	realShoe,
 	real,
+	age,
 	dress,
 	side,
 	wordmark,
@@ -39,6 +54,7 @@ const GearPreview = ({
 	weight,
 	season,
 	view,
+	pose = "stand",
 	width = 180,
 	height = 270,
 }: {
@@ -49,6 +65,7 @@ const GearPreview = ({
 	// the real man wore that season (common/realGear.ts).
 	realShoe?: string;
 	real?: PlayerGear;
+	age?: number;
 	dress: TeamDress | undefined;
 	side: "home" | "away";
 	wordmark: string;
@@ -58,6 +75,7 @@ const GearPreview = ({
 	weight: number | undefined;
 	season: number;
 	view: GearView;
+	pose?: GearPose;
 	width?: number;
 	height?: number;
 }) => {
@@ -121,6 +139,7 @@ const GearPreview = ({
 				season,
 				road: side === "away",
 				real,
+				age,
 			}),
 			skin: hc.skin,
 			hair: hc.hair,
@@ -133,7 +152,7 @@ const GearPreview = ({
 			wordmark,
 			...(head ? { head } : {}),
 			...(mesh === "ok" ? { real: true as const } : {}),
-			hem: shortsHemFor(season),
+			hem: hemFor(pid, { season, picks, real }),
 		};
 	}, [
 		dress,
@@ -144,6 +163,7 @@ const GearPreview = ({
 		picks,
 		realShoe,
 		real,
+		age,
 		jerseyNumber,
 		lastName,
 		wordmark,
@@ -175,6 +195,7 @@ const GearPreview = ({
 			cv.height,
 			MAIN_RIG,
 		);
+		const { anim, phase } = POSES[pose];
 		const scratch = makeScratch();
 		const cache = makeSpriteCache();
 		let raf = 0;
@@ -191,8 +212,8 @@ const GearPreview = ({
 				y: 25,
 				z: 0,
 				yaw,
-				anim: "ready",
-				phase: 0.3,
+				anim,
+				phase,
 				moving: false,
 				holding: false,
 			} as PlayerState;
@@ -203,7 +224,7 @@ const GearPreview = ({
 		return () => {
 			cancelAnimationFrame(raf);
 		};
-	}, [look, body, side, width, height, mesh, view, pid]);
+	}, [look, body, side, width, height, mesh, view, pose, pid]);
 
 	return (
 		<canvas

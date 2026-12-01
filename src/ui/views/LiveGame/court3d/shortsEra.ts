@@ -1,10 +1,12 @@
+import type { ShortsLength } from "../../../../common/playerGear.ts";
+
 // HOW LONG THE SHORTS WERE, season by season: where their hem comes down
 // to, of the way from his hip to his knee - mid-thigh and loose in the
 // forties and fifties, short and tight from the seventies to the late
 // eighties, longer from the early nineties, baggy to the knee through the
 // two-thousands, back up a little above it since. Between two of these the
-// way from one to the next. (Everybody in a game wears his season's; a
-// player's own length is for later.)
+// way from one to the next. (A player's own, as far ahead of the season or
+// behind it as he is, or as picked for him: see SHORTS_LAG, SHORTS_HEM.)
 
 // [season (the year it ends), hem]
 const ERAS: readonly (readonly [number, number])[] = [
@@ -50,3 +52,76 @@ export const shortsFlareFor = (hem: number): number =>
 		: hem <= HEM_TODAY
 			? 0.82 + (0.18 * (hem - 0.5)) / (HEM_TODAY - 0.5)
 			: 1 + (hem - HEM_TODAY);
+
+// THE LENGTHS TO PICK FOR A PLAYER (see common/playerGear.ts
+// SHORTS_LENGTHS): short, as in the seventies and eighties; to mid-thigh, as
+// in the sixties and the early nineties; just above the knee, today's; to
+// the knee, as in the 2000s.
+export const SHORTS_HEM = {
+	short: 0.42,
+	mid: 0.6,
+	above: HEM_TODAY,
+	knee: 0.96,
+} as const satisfies Record<ShortsLength, number>;
+
+// HOW FAR AHEAD OF THE FASHION, OR BEHIND IT, A PLAYER IS. As the length
+// changed some wore the new one years before the rest - one star's longer
+// shorts from 1984-85 - and some kept the old one years after, one guard's
+// short ones into the 2000s: [years ahead (+) or behind (-), of a hundred
+// players how many]. In the years it stood still, all of them the same.
+// (From the record, not yet counted from film.)
+export const SHORTS_LAG: readonly (readonly [number, number])[] = [
+	[4, 0.07],
+	[2, 0.15],
+	[0, 0.56],
+	[-2, 0.15],
+	[-4, 0.07],
+];
+
+const lagOf = (r: number): number => {
+	let sum = 0;
+	for (const [years, share] of SHORTS_LAG) {
+		sum += share;
+		if (r < sum) {
+			return years;
+		}
+	}
+	return 0;
+};
+
+// His shorts that season, `r` (0 - 1, a trait of his) placing him ahead of
+// it or behind - to a hundredth, the step the body is made again at (see
+// meshBody.ts localFor).
+export const shortsHemOf = (r: number, season: number | undefined): number =>
+	season === undefined || !Number.isFinite(season)
+		? shortsHemFor(season)
+		: Math.round(shortsHemFor(season + lagOf(r)) * 100) / 100;
+
+// The length to pick nearest a hem.
+const nearestLength = (hem: number): ShortsLength => {
+	let best: ShortsLength = "above";
+	for (const [length, at] of Object.entries(SHORTS_HEM) as [
+		ShortsLength,
+		number,
+	][]) {
+		if (Math.abs(at - hem) < Math.abs(SHORTS_HEM[best] - hem)) {
+			best = length;
+		}
+	}
+	return best;
+};
+
+// Whether anybody wore shorts that long that season (the Gear form says so
+// of a pick nobody did): the length nearest what somebody - ahead of the
+// season, behind it or with it - wore.
+export const shortsWorn = (
+	length: ShortsLength,
+	season: number | undefined,
+): boolean => {
+	if (season === undefined || !Number.isFinite(season)) {
+		return nearestLength(shortsHemFor(season)) === length;
+	}
+	return SHORTS_LAG.some(
+		([years]) => nearestLength(shortsHemFor(season + years)) === length,
+	);
+};

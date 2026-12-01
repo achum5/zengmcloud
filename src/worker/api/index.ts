@@ -2416,6 +2416,8 @@ const getPlayerFaces = async (
 			realGear?: PlayerGear;
 			// Not a real player: his face is made up.
 			madeUp?: true;
+			// How old he is that season.
+			age?: number;
 		}
 	>
 > => {
@@ -2434,6 +2436,7 @@ const getPlayerFaces = async (
 			hurt?: Hurt[];
 			realGear?: PlayerGear;
 			madeUp?: true;
+			age?: number;
 		}
 	> = {};
 	if (items.length === 0) {
@@ -2581,6 +2584,9 @@ const getPlayerFaces = async (
 		}
 		if (p.real !== true && p.srID === undefined) {
 			result[key].madeUp = true;
+		}
+		if (__SPORT === "basketball") {
+			result[key].age = (season ?? currentSeason) - p.born.year;
 		}
 		// (As he is today: nothing for a season gone by.)
 		const hurt =
@@ -4374,6 +4380,11 @@ const importPlayers = async ({
 		}
 		if (p.real) {
 			(p2 as any).real = p.real;
+		}
+		// (His gear in the 3D game, see common/playerGear.ts.)
+		const gear = cleanPlayerGear(p.gear);
+		if (gear) {
+			(p2 as any).gear = gear;
 		}
 
 		// Only add injury if the season wasn't changed by the user. These variables copied from ImportPlayers init
@@ -7601,6 +7612,20 @@ const updateTeamGear = async ({
 	return { ok: true };
 };
 
+// Team Gear: the players' own picks (see common/playerGear.ts) taken off
+// everybody on a team, so they all wear the team's. The players it was.
+const resetTeamPlayersGear = async ({ tid }: { tid: number }) => {
+	const pids = [];
+	for (const p of await idb.cache.players.indexGetAll("playersByTid", tid)) {
+		if (p.gear !== undefined) {
+			delete p.gear;
+			await idb.cache.players.put(p);
+			pids.push(p.pid);
+		}
+	}
+	return pids;
+};
+
 const updateConfsDivs = async ({
 	confs,
 	divs,
@@ -9317,6 +9342,7 @@ const api = {
 		updateNationalBroadcasts,
 		storeScoreBugFont,
 		updateTeamGear,
+		resetTeamPlayersGear,
 		updateTeamUniform,
 		setJerseySkin,
 		getJerseySkins,

@@ -14,8 +14,8 @@
 #
 #   python runbpy.py tools/team-day/plane.py -- <out dir>
 #     PREVIEW=aisle,club,window: Cycles pictures of it in a team's colors
-#     EXPORT=public/img/team-day/plane.bin: the game's room, plus
-#       plane-light.png beside it (LM: the lightmap's size, BAKE_SAMPLES)
+#     EXPORT=public/img/team-day/plane.bin.gz: the game's room, plus
+#       plane-light.webp beside it (LM: the lightmap's size, BAKE_SAMPLES)
 #
 # Feet, Blender's frame: x along the cabin from the front bulkhead (x 0)
 # aft, y across from the aisle's middle (the game's y is this turned round -
@@ -23,27 +23,12 @@
 import math
 import os
 import random
-import struct
 import sys
-import time
-import zlib
 
-import bmesh
-import bpy
-import numpy as np
-from mathutils import Matrix, Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from roomkit import *  # noqa: E402,F403 (Blender started empty, the mesh, the helpers)
 
-argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-OUT = argv[0] if argv else "/tmp/team-day-plane"
-os.makedirs(OUT, exist_ok=True)
-EXPORT = os.environ.get("EXPORT")
-PREVIEW = [c for c in os.environ.get("PREVIEW", "").split(",") if c]
-LM = int(os.environ.get("LM", "1024"))
-SAMPLES = int(os.environ.get("BAKE_SAMPLES", "96"))
 rng = random.Random(23)
-
-bpy.ops.wm.read_factory_settings(use_empty=True)
-scene = bpy.context.scene
 
 # THE MATERIALS, by number (as room.ts ROOM_MATERIALS has them) - for the
 # bake, each with about the share of light it gives back; the team's own
@@ -83,112 +68,10 @@ MATS = [
     ("pathLight", "#ffffff", 0.5, ("#ffcf8a", 3.0)),
     ("screen", "#0a0d12", 0.2, None),
 ]
-MAT_ID = {m[0]: i for i, m in enumerate(MATS)}
+set_materials(MATS)
 
 
-def hexrgb(h, a=1.0):
-    h = h.lstrip("#")
-    c = [int(h[i : i + 2], 16) / 255 for i in (0, 2, 4)]
-    c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
-    return (*c, a)
-
-
-# THE MESH: all of it in one, each face with its material, its own uv (for
-# the logo, the stitching) and - once it is unwrapped - the lightmap's.
-bm = bmesh.new()
-UV = bm.loops.layers.uv.new("uv")
-
-
-def face(pts, mat, toward=None, normal=None, uvs=None):
-    """A face of the points (each a 3-tuple), turned to face `toward` (a
-    point) or along `normal`."""
-    vs = [bm.verts.new(p) for p in pts]
-    f = bm.faces.new(vs)
-    f.material_index = MAT_ID[mat]
-    f.normal_update()
-    want = None
-    if normal is not None:
-        want = Vector(normal)
-    elif toward is not None:
-        c = sum((Vector(p) for p in pts), Vector()) / len(pts)
-        want = Vector(toward) - c
-    if want is not None and f.normal.dot(want) < 0:
-        f.normal_flip()
-    if uvs is not None:
-        by = dict(zip(vs, uvs))
-        for loop in f.loops:
-            loop[UV].uv = by[loop.vert]
-    return f
-
-
-def set_uvs(f, by_vert):
-    for loop in f.loops:
-        loop[UV].uv = by_vert(loop.vert.co)
-
-
-def box(c, size, mat, rot=None, bevel=0.0, segments=3, mats=None):
-    """A box of `size` (x, y, z) about `c`, turned by `rot` (a 3x3 Matrix),
-    its edges rounded by `bevel` - `mats` by side (top, bottom, side) if
-    they differ."""
-    m = Matrix.Translation(Vector(c))
-    if rot is not None:
-        m = m @ rot.to_4x4()
-    m = m @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
-    made = bmesh.ops.create_cube(bm, size=1.0, matrix=m)
-    vs = made["verts"]
-    fs = list({f for v in vs for f in v.link_faces})
-    up = (rot or Matrix.Identity(3)) @ Vector((0, 0, 1))
-    for f in fs:
-        f.normal_update()
-        if mats:
-            d = f.normal.dot(up)
-            f.material_index = MAT_ID[mats.get("top" if d > 0.7 else "bottom" if d < -0.7 else "side", mat)]
-        else:
-            f.material_index = MAT_ID[mat]
-    if bevel > 0:
-        es = list({e for f in fs for e in f.edges})
-        out = bmesh.ops.bevel(
-            bm,
-            geom=es + vs,
-            offset=bevel,
-            offset_type="OFFSET",
-            segments=segments,
-            profile=0.5,
-            affect="EDGES",
-            clamp_overlap=True,
-        )
-        for f in out.get("faces", []):
-            f.normal_update()
-            if mats:
-                d = f.normal.dot(up)
-                f.material_index = MAT_ID[mats.get("top" if d > 0.5 else "bottom" if d < -0.5 else "side", mat)]
-            else:
-                f.material_index = MAT_ID[mat]
-    return vs
-
-
-def cylinder(c, r, h, mat, n=16, axis=(0, 0, 1), cap=True):
-    a = Vector(axis).normalized()
-    rot = a.to_track_quat("Z", "Y").to_matrix().to_4x4()
-    m = Matrix.Translation(Vector(c)) @ rot
-    made = bmesh.ops.create_cone(bm, cap_ends=cap, segments=n, radius1=r, radius2=r, depth=h, matrix=m)
-    for f in {f for v in made["verts"] for f in v.link_faces}:
-        f.material_index = MAT_ID[mat]
-
-
-def ring(c, r0, r1, mat, n=20, normal=(0, 0, -1)):
-    """A flat ring (a disc if r0 is 0) about c, facing `normal`."""
-    nrm = Vector(normal).normalized()
-    a = nrm.orthogonal().normalized()
-    b = nrm.cross(a)
-    C = Vector(c)
-    for i in range(n):
-        t0, t1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
-        p = lambda r, t: tuple(C + a * (r * math.cos(t)) + b * (r * math.sin(t)))
-        if r0 <= 0:
-            face([tuple(C), p(r1, t0), p(r1, t1)], mat, normal=nrm)
-        else:
-            face([p(r0, t0), p(r1, t0), p(r1, t1), p(r0, t1)], mat, normal=nrm)
+# THE MESH: see roomkit (the logo's and the stitching's uv on it).
 
 
 # THE CABIN'S SECTION: its right half, from the middle of the aisle's floor
@@ -241,17 +124,6 @@ def shell(x0, x1):
     for side in (1, -1):
         for mat, pts in SECTION:
             sweep(pts, x0, x1, mat, side)
-
-
-def rounded_rect(cx, cz, w, h, r, n=6):
-    """Its edge (x, z), counterclockwise, n points a corner."""
-    pts = []
-    corners = [(cx + w / 2 - r, cz + h / 2 - r, 0), (cx - w / 2 + r, cz + h / 2 - r, 90), (cx - w / 2 + r, cz - h / 2 + r, 180), (cx + w / 2 - r, cz - h / 2 + r, 270)]
-    for x, z, a0 in corners:
-        for i in range(n):
-            t = math.radians(a0 + 90 * i / (n - 1))
-            pts.append((x + r * math.cos(t), z + r * math.sin(t)))
-    return pts
 
 
 def clip_above(poly, zc, keep_above):
@@ -631,73 +503,17 @@ for (x, y), what in LEFT.items():
 for x, y in ((14.0, 4.12), (24.0, -4.12), (CLUB_FWD, 4.12), (CLUB_AFT, -4.12), (43.5, -4.12)):
     reading_light(x, y, 5.15)
 
-# (One piece where pieces meet: the lightmap's islands are whole walls and
-# seats, not each face on its own.)
-bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.002)
-bm.normal_update()
-me = bpy.data.meshes.new("cabin")
-bm.to_mesh(me)
-bm.free()
-cabin = bpy.data.objects.new("cabin", me)
-scene.collection.objects.link(cabin)
-print("cabin", len(me.vertices), "verts", sum(len(p.vertices) - 2 for p in me.polygons), "tris", len(SEATS), "seats")
-
+cabin = finish("cabin")
+print(len(SEATS), "seats")
 
 # MATERIALS for Blender: the team's (Dallas's, for the pictures) on its
 # seats and cove.
 TEAM = {"seat": "#1d2a3a", "seatDark": "#111821", "stitch": "#c4ced4", "logo": "#c4ced4", "bag": "#0064b1", "cove": "#2f8fff"}
-for name, alb, rough, emit in MATS:
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    nt = m.node_tree
-    b = nt.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = hexrgb(TEAM.get(name, alb) if PREVIEW else alb)
-    b.inputs["Roughness"].default_value = rough
-    if emit:
-        col = TEAM.get(name, emit[0]) if name == "cove" else emit[0]
-        b.inputs["Emission Color"].default_value = hexrgb(col)
-        b.inputs["Emission Strength"].default_value = emit[1] if PREVIEW else 0.0
-    me.materials.append(m)
+materials(cabin, TEAM)
 
 
 # THE LIGHTS: night, the cabin dimmed - the cove glowing up off the bins,
 # the downlights low, a few reading lights on, the galley lit.
-COVE = []
-
-
-# (Blender takes a unit for a meter, and these are feet: a light's power
-# goes as the square of the distances it lights.)
-FT2 = (1 / 0.3048) ** 2
-
-
-def area(name, at, size, power, color, rot):
-    power *= FT2
-    l = bpy.data.lights.new(name, "AREA")
-    l.shape = "RECTANGLE"
-    l.size, l.size_y = size
-    l.energy = power
-    l.color = color
-    o = bpy.data.objects.new(name, l)
-    o.location = at
-    o.rotation_euler = rot
-    scene.collection.objects.link(o)
-    return o
-
-
-def spot(name, at, power, size_deg, color, blend=0.6, radius=0.05):
-    power *= FT2
-    l = bpy.data.lights.new(name, "SPOT")
-    l.energy = power
-    l.spot_size = math.radians(size_deg)
-    l.spot_blend = blend
-    l.color = color
-    l.shadow_soft_size = radius
-    o = bpy.data.objects.new(name, l)
-    o.location = at
-    scene.collection.objects.link(o)
-    return o
-
-
 DIM_AFT = 0.45
 for side in (1, -1):
     n = 13
@@ -706,8 +522,7 @@ for side in (1, -1):
         xb = FRONT + (END - FRONT) * (i + 1) / n
         k = DIM_AFT if xa >= PART else 1.0
         # (Lying along the lip, facing up and in.)
-        o = area(f"cove{side}{i}", ((xa + xb) / 2, side * 2.8, 6.34), ((xb - xa) * 0.98, 0.08), 14.0 * k, (1, 1, 1), (math.pi + math.radians(side * 40), 0, 0))
-        COVE.append(o)
+        area(f"cove{side}{i}", ((xa + xb) / 2, side * 2.8, 6.34), ((xb - xa) * 0.98, 0.08), 14.0 * k, (1, 1, 1), (math.pi + math.radians(side * 40), 0, 0), cove=True)
 WARM = (1.0, 0.86, 0.68)
 for x, y, z in DOWNLIGHTS:
     k = DIM_AFT if x >= PART else 1.0
@@ -715,19 +530,7 @@ for x, y, z in DOWNLIGHTS:
 for x, y, z in READING:
     spot(f"read{x:.1f}{y}", (x, y, z), 14.0, 38, (1.0, 0.93, 0.82), blend=0.45, radius=0.03)
 area("galley", (FRONT - 2.4, 0, 6.9), (3.0, 2.0), 18.0, (1.0, 0.92, 0.8), (0, 0, 0))
-world = bpy.data.worlds.new("night")
-world.use_nodes = True
-world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.02, 0.025, 0.04, 1)
-world.node_tree.nodes["Background"].inputs["Strength"].default_value = 1.0
-scene.world = world
-
-scene.render.engine = "CYCLES"
-scene.cycles.device = "CPU"
-scene.view_settings.view_transform = "AgX"
-try:
-    scene.view_settings.look = "AgX - Medium High Contrast"
-except Exception:
-    pass
+world((0.02, 0.025, 0.04))
 
 
 # THE PICTURES, to put by the photos.
@@ -741,265 +544,13 @@ CAMS = {
     # From the front, back down the cabin.
     "back": ((1.2, -0.4, 5.3), (30.0, 0.5, 3.4), 62),
 }
+previews(CAMS, "plane")
 
 
-def camera(name):
-    at, look, fov = CAMS[name]
-    c = bpy.data.cameras.new(name)
-    c.angle = math.radians(fov)
-    c.clip_start = 0.1
-    o = bpy.data.objects.new(name, c)
-    o.location = at
-    d = Vector(look) - Vector(at)
-    o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
-    scene.collection.objects.link(o)
-    return o
-
-
-if PREVIEW:
-    scene.cycles.samples = int(os.environ.get("SAMPLES", "48"))
-    try:
-        scene.cycles.use_denoising = True
-    except Exception:
-        pass
-    scene.render.resolution_x = int(os.environ.get("W", "960"))
-    scene.render.resolution_y = int(os.environ.get("H", "540"))
-    for name in PREVIEW:
-        scene.camera = camera(name)
-        scene.render.filepath = os.path.join(OUT, f"plane-{name}.png")
-        t0 = time.time()
-        bpy.ops.render.render(write_still=True)
-        print("rendered", name, round(time.time() - t0, 1), "s")
-
-
-# THE GAME'S ROOM (EXPORT): the cabin's light baked into a picture - the
-# light alone, no colors - its own lights in one half, the cove's in the
-# other (white: the team's color is the game's to give it), and the cabin
-# itself with where each point of it is in that picture.
-#
-# The file (see room.ts), little-endian:
-#   header: "ROOM", version, points, indices, seats (u32 each); feet a unit
-#     of position, the brightest light, the brightest of the cove's (f32
-#     each); bytes an index, the lightmap's size, anchors (u32 each)
-#   anchors (f32 each): see ANCHORS
-#   points: x, y, z (i16 each, in units) and a pad; u, v (u16 each: the
-#     logo's and the stitching's); its place in the lightmap (u16 each); its
-#     material (u8) and three pads
-#   indices: triangles, padded to 4
-#   seats: x, y, z of the pan (i16 each, in units), the way it faces (i16:
-#     -32767..32767 for -pi..pi); what is in it (u8: SEAT_KINDS) and pads
+# THE GAME'S ROOM (EXPORT): see roomkit. Its spots are the seats - what is
+# in each (SEAT_KINDS) - and its anchors the cabin's measures.
 SEAT_KINDS = ["row", "club", "pillow", "bag"]
 ANCHORS = [FRONT, PART, END, WALL_Y, 2.86, 6.3]
-
-
-def png(path, rgb):
-    """An 8-bit RGB picture, top row first."""
-    h, w, _ = rgb.shape
-    raw = b"".join(b"\0" + rgb[y].tobytes() for y in range(h))
-
-    def chunk(t, d):
-        c = struct.pack(">I", len(d)) + t + d
-        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-
-    with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n")
-        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
-        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
-        f.write(chunk(b"IEND", b""))
-
-
-def guides(me):
-    """Where each texel of the lightmap is on the cabin, and which way it
-    faces there (and whether it is on it at all): each triangle laid down
-    on the lightmap, as the bake had it (its texels' middles inside it)."""
-    pos = np.zeros((LM, LM, 3), dtype=np.float32)
-    nrm = np.zeros((LM, LM, 3), dtype=np.float32)
-    cov = np.zeros((LM, LM), dtype=bool)
-    me.calc_loop_triangles()
-    lml = me.uv_layers["lm"].data
-    for tri in me.loop_triangles:
-        P = np.array([me.vertices[me.loops[li].vertex_index].co for li in tri.loops], dtype=np.float64)
-        # (Rows down the picture, as pixels() has them.)
-        T = np.array([(lml[li].uv[0] * LM - 0.5, (1 - lml[li].uv[1]) * LM - 0.5) for li in tri.loops])
-        x0, y0 = np.floor(T.min(axis=0)).astype(int)
-        x1, y1 = np.ceil(T.max(axis=0)).astype(int)
-        x0, y0 = max(x0, 0), max(y0, 0)
-        x1, y1 = min(x1, LM - 1), min(y1, LM - 1)
-        if x1 < x0 or y1 < y0:
-            continue
-        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
-        (ax, ay), (bx, by), (cx, cy) = T
-        d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
-        if abs(d) < 1e-12:
-            continue
-        l0 = ((by - cy) * (xs - cx) + (cx - bx) * (ys - cy)) / d
-        l1 = ((cy - ay) * (xs - cx) + (ax - cx) * (ys - cy)) / d
-        l2 = 1 - l0 - l1
-        inside = (l0 >= -1e-4) & (l1 >= -1e-4) & (l2 >= -1e-4)
-        if not inside.any():
-            continue
-        w = np.stack([l0[inside], l1[inside], l2[inside]], axis=1)
-        yy, xx = ys[inside], xs[inside]
-        pos[yy, xx] = w @ P
-        nrm[yy, xx] = tuple(tri.normal)
-        cov[yy, xx] = True
-    return pos, nrm, cov
-
-
-def denoise(me, layers, R=5):
-    """The bake's grain smoothed out: each texel the mean of those round it
-    on the lightmap that are near it on the cabin and face the same way -
-    never across from one piece to another, or round a corner."""
-    pos, nrm, cov = guides(me)
-    # (How far apart two texels' middles are on the cabin, about.)
-    area3 = sum(p.area for p in me.polygons)
-    texel = math.sqrt(area3 / max(1, cov.sum()))
-    sp, ss = 2.5 * texel, R / 2.0
-    pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
-    P, Nn, C = pad(pos), pad(nrm), pad(cov.astype(np.float32))
-    Ls = [pad(L) for L in layers]
-    acc = [np.zeros_like(L) for L in layers]
-    wsum = np.zeros((LM, LM), dtype=np.float32)
-    for dy in range(-R, R + 1):
-        for dx in range(-R, R + 1):
-            if dx * dx + dy * dy > R * R:
-                continue
-            sl = (slice(R + dy, R + dy + LM), slice(R + dx, R + dx + LM))
-            d2 = ((P[sl] - pos) ** 2).sum(axis=2)
-            nn = np.clip((Nn[sl] * nrm).sum(axis=2), 0, 1) ** 16
-            w = np.exp(-(dx * dx + dy * dy) / (2 * ss * ss)) * np.exp(-d2 / (2 * sp * sp)) * nn * C[sl]
-            wsum += w
-            for a, L in zip(acc, Ls):
-                a += w[..., None] * L[sl]
-    out = []
-    for a, L in zip(acc, layers):
-        o = np.where(cov[..., None], a / np.maximum(wsum, 1e-6)[..., None], 0)
-        # Its margins again: each texel off the cabin the mean of those on
-        # it next to it, a ring at a time.
-        have = cov.copy()
-        for _ in range(6):
-            s = np.zeros_like(o)
-            n = np.zeros((LM, LM), dtype=np.float32)
-            for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-                sh = np.roll(np.roll(o * have[..., None], dy, axis=0), dx, axis=1)
-                hn = np.roll(np.roll(have, dy, axis=0), dx, axis=1)
-                s += sh
-                n += hn
-            grow = (~have) & (n > 0)
-            o[grow] = s[grow] / n[grow][..., None]
-            have |= grow
-        out.append(o.astype(np.float32))
-    print("texel", round(texel, 3), "ft; covered", int(cov.sum()))
-    return out
-
-
-def export_room(path):
-    me = cabin.data
-    lm = me.uv_layers.new(name="lm")
-    me.uv_layers.active = lm
-    bpy.context.view_layer.objects.active = cabin
-    cabin.select_set(True)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    t0 = time.time()
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    # (Packed close - a few texels between pieces, not a few round each of
-    # thousands - so the light has as many texels as it can.)
-    bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=2.5 / LM, shape_method="CONCAVE")
-    bpy.ops.object.mode_set(mode="OBJECT")
-    print("unwrapped", round(time.time() - t0, 1), "s")
-
-    imgs = {k: bpy.data.images.new(k, LM, LM, alpha=False, float_buffer=True) for k in ("base", "cove")}
-    nodes = []
-    for m in me.materials:
-        n = m.node_tree.nodes.new("ShaderNodeTexImage")
-        m.node_tree.nodes.active = n
-        nodes.append(n)
-
-    scene.cycles.samples = SAMPLES
-    scene.render.bake.margin = 3
-    scene.render.bake.target = "IMAGE_TEXTURES"
-    lights = [o for o in scene.objects if o.type == "LIGHT"]
-    bg = scene.world.node_tree.nodes["Background"].inputs["Strength"]
-    fill = bg.default_value
-    for key in ("base", "cove"):
-        for o in lights:
-            o.hide_render = (o in COVE) != (key == "cove")
-        bg.default_value = fill if key == "base" else 0.0
-        for n in nodes:
-            n.image = imgs[key]
-        t0 = time.time()
-        with bpy.context.temp_override(selected_objects=[cabin], selected_editable_objects=[cabin], active_object=cabin, object=cabin):
-            bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=3)
-        print("baked", key, round(time.time() - t0, 1), "s")
-
-    def pixels(img):
-        a = np.zeros(LM * LM * 4, dtype=np.float32)
-        img.pixels.foreach_get(a)
-        # (Blender's rows run up the picture.)
-        return a.reshape(LM, LM, 4)[::-1, :, :3]
-
-    base, cove = pixels(imgs["base"]), pixels(imgs["cove"])
-    t0 = time.time()
-    base, cove = denoise(me, [base, cove])
-    print("denoised", round(time.time() - t0, 1), "s")
-    bmax = float(np.percentile(base.max(axis=2), 99.7) * 1.15) or 1.0
-    cmax = float(np.percentile(cove.mean(axis=2), 99.7) * 1.15) or 1.0
-    enc = lambda v, top: np.clip(np.round(255 * np.sqrt(np.clip(v / top, 0, 1))), 0, 255).astype(np.uint8)
-    pic = np.zeros((LM, 2 * LM, 3), dtype=np.uint8)
-    pic[:, :LM] = enc(base, bmax)
-    pic[:, LM:] = enc(cove.mean(axis=2, keepdims=True).repeat(3, axis=2), cmax)
-    light_path = path[: -len(".bin")] + "-light.png"
-    png(light_path, pic)
-
-    me.calc_loop_triangles()
-    uvl = me.uv_layers["uv"].data
-    lml = me.uv_layers["lm"].data
-    index, pos, uvs, lms, mats, idx = {}, [], [], [], [], []
-    for tri in me.loop_triangles:
-        mid = me.polygons[tri.polygon_index].material_index
-        ids = []
-        for li in tri.loops:
-            vi = me.loops[li].vertex_index
-            uv = tuple(round(c, 5) for c in uvl[li].uv)
-            luv = tuple(round(c, 6) for c in lml[li].uv)
-            k = (vi, uv, luv, mid)
-            if k not in index:
-                index[k] = len(pos)
-                co = me.vertices[vi].co
-                pos.append((co.x, -co.y, co.z))
-                uvs.append((uv[0], 1 - uv[1]))
-                lms.append((luv[0], 1 - luv[1]))
-                mats.append(mid)
-            ids.append(index[k])
-        idx += list(reversed(ids))
-    nv = len(pos)
-    wide = nv > 65535
-    POS = 64.0
-    p = np.array(pos) * POS
-    assert np.abs(p).max() < 32767, "too big for its units"
-    with open(path, "wb") as f:
-        f.write(struct.pack("<4sIIIIfffIII", b"ROOM", 1, nv, len(idx), len(SEATS), 1 / POS, bmax, cmax, 4 if wide else 2, LM, len(ANCHORS)))
-        f.write(struct.pack(f"<{len(ANCHORS)}f", *ANCHORS))
-        pts = np.zeros((nv, 4), dtype="<i2")
-        pts[:, :3] = p.round()
-        f.write(pts.tobytes())
-        f.write((np.clip(np.array(uvs), 0, 1) * 65535).round().astype("<u2").tobytes())
-        f.write((np.clip(np.array(lms), 0, 1) * 65535).round().astype("<u2").tobytes())
-        mm = np.zeros((nv, 4), dtype=np.uint8)
-        mm[:, 0] = mats
-        f.write(mm.tobytes())
-        ia = np.array(idx, dtype="<u4" if wide else "<u2")
-        f.write(ia.tobytes())
-        if ia.nbytes % 4:
-            f.write(b"\0\0")
-        sp = np.array([(round(st["x"] * POS), round(-st["y"] * POS), round(st["z"] * POS), round(math.atan2(0.0, st["facing"]) / math.pi * 32767)) for st in SEATS], dtype="<i2")
-        f.write(sp.tobytes())
-        sk = np.zeros((len(SEATS), 4), dtype=np.uint8)
-        sk[:, 0] = [SEAT_KINDS.index(st["kind"]) for st in SEATS]
-        f.write(sk.tobytes())
-    print("wrote", path, "points", nv, "tris", len(idx) // 3, "bytes", os.path.getsize(path), "light", light_path, os.path.getsize(light_path), "bmax", round(bmax, 4), "cmax", round(cmax, 4))
-
-
 if EXPORT:
-    export_room(EXPORT)
+    spots = [{"x": st["x"], "y": st["y"], "z": st["z"], "angle": 0.0 if st["facing"] > 0 else math.pi, "kind": st["kind"]} for st in SEATS]
+    export_room(cabin, EXPORT, spots, SEAT_KINDS, ANCHORS)

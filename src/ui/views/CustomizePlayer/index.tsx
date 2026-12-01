@@ -1669,7 +1669,9 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 									season={season}
 									realShoe={props.realShoe}
 									realGear={props.realGear}
+									age={Number((p as any).age)}
 									realShoeList={props.realShoeList}
+									copyFrom={props.gearFrom}
 									onChange={(gear) => {
 										setState((prevState) => {
 											const next = { ...prevState.p };

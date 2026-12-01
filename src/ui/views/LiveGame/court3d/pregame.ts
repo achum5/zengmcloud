@@ -437,36 +437,32 @@ const handle = (
 	return part.timeline(WARMUP_MS);
 };
 
-// Both teams warming up: `players` the whole of both rosters, `seed` the
-// game's own (the same warm-up every time it is shown).
-export const stageWarmup = (players: CourtPlayer[], seed: number): Warmup => {
+// WHO IS OUT AT AN END: those under the rim feeding (one to a side of the
+// floor), each one's shooters, and those out toward half court on their
+// handle - `team` the end (the basket that side shoots at to start).
+export type Drill = {
+	team: Side;
+	feeders: number[];
+	// (Feeder k's: every man whose place in it is k more than a multiple of
+	// how many feed.)
+	shooters: number[];
+	handlers: number[];
+};
+
+// Each end's drills, staged: `seed` the game's own (the same every time it
+// is shown).
+export const stageDrills = (drills: Drill[], seed: number): Warmup => {
 	const rng = seeded(seed * 7919 + 17);
 	const parts: CourtTimeline[] = [];
-	for (const team of [0, 1] as const) {
-		const mine = players
-			.filter(
-				(p) => p.team === team && !p.out && !(p.injury && p.injury.games > 0),
-			)
-			.slice(0, 9);
-		const bigs = [...mine]
-			.sort((a, b) => rank(BIG, a.pos) - rank(BIG, b.pos))
-			.slice(0, mine.length >= 4 ? 2 : 1);
-		const rest = mine.filter((p) => !bigs.includes(p));
-		const guards =
-			rest.length >= 6
-				? [...rest]
-						.sort((a, b) => rank(GUARD, a.pos) - rank(GUARD, b.pos))
-						.slice(0, Math.min(HANDLES.length, rest.length - 4))
-				: [];
-		const shooters = rest.filter((p) => !guards.includes(p));
-		bigs.forEach((big, side) => {
-			const mineToo = shooters.filter((_, i) => i % bigs.length === side);
+	for (const { team, feeders, shooters, handlers } of drills) {
+		feeders.forEach((feeder, side) => {
+			const mineToo = shooters.filter((_, i) => i % feeders.length === side);
 			if (mineToo.length > 0) {
 				parts.push(
 					shootaround(
 						team,
-						big.pid,
-						mineToo.map((p) => p.pid),
+						feeder,
+						mineToo,
 						side as 0 | 1,
 						rng,
 						300 + side * 1700 + team * 900,
@@ -474,8 +470,8 @@ export const stageWarmup = (players: CourtPlayer[], seed: number): Warmup => {
 				);
 			}
 		});
-		guards.forEach((g, j) => {
-			parts.push(handle(team, g.pid, j, rng));
+		handlers.forEach((g, j) => {
+			parts.push(handle(team, g, j, rng));
 		});
 	}
 	const tracks = new Map<number, Track>();
@@ -503,6 +499,36 @@ export const stageWarmup = (players: CourtPlayer[], seed: number): Warmup => {
 		parts,
 	};
 };
+
+// Both teams warming up: `players` the whole of both rosters, `seed` the
+// game's own (the same warm-up every time it is shown).
+export const stageWarmup = (players: CourtPlayer[], seed: number): Warmup =>
+	stageDrills(
+		([0, 1] as const).map((team) => {
+			const mine = players
+				.filter(
+					(p) => p.team === team && !p.out && !(p.injury && p.injury.games > 0),
+				)
+				.slice(0, 9);
+			const bigs = [...mine]
+				.sort((a, b) => rank(BIG, a.pos) - rank(BIG, b.pos))
+				.slice(0, mine.length >= 4 ? 2 : 1);
+			const rest = mine.filter((p) => !bigs.includes(p));
+			const guards =
+				rest.length >= 6
+					? [...rest]
+							.sort((a, b) => rank(GUARD, a.pos) - rank(GUARD, b.pos))
+							.slice(0, Math.min(HANDLES.length, rest.length - 4))
+					: [];
+			return {
+				team,
+				feeders: bigs.map((p) => p.pid),
+				shooters: rest.filter((p) => !guards.includes(p)).map((p) => p.pid),
+				handlers: guards.map((p) => p.pid),
+			};
+		}),
+		seed,
+	);
 
 // The warm-ups at t: everyone in them, and every ball.
 export const warmupAt = (

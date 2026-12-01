@@ -25,6 +25,7 @@ import {
 	TEAM_GEAR_FROM,
 	gearHabit,
 	gearShare,
+	kneeAge,
 	gearTrait,
 	oneLegShare,
 	shoeCutFor,
@@ -37,6 +38,7 @@ import {
 } from "./gearEra.ts";
 import { isLefty } from "./lefty.ts";
 import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
+import { SHORTS_HEM, shortsHemOf } from "./shortsEra.ts";
 import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
 
 // WHAT HE LOOKS LIKE - and his head (see sprite.ts).
@@ -1638,6 +1640,7 @@ export const gearFor = (
 		road,
 		hurt,
 		real,
+		age,
 	}: {
 		colors?: readonly [string, string, string];
 		picks?: PlayerGear;
@@ -1653,10 +1656,12 @@ export const gearFor = (
 		// What the real man wore that season, from Real Team Info (see
 		// common/realGear.ts): over his own, under what is picked for him.
 		real?: PlayerGear;
+		// How old he is that season, for what comes with the years.
+		age?: number;
 	} = {},
 ): Gear => {
 	const shoe = shoePick(picks, road);
-	const [auto, own] = autoGear(pid, kit, season, hurt);
+	const [auto, own] = autoGear(pid, kit, season, hurt, age);
 	const his = real
 		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road), own)
 		: auto;
@@ -1670,6 +1675,24 @@ export const gearFor = (
 		}
 	}
 	return gear;
+};
+
+// HOW LONG HIS SHORTS ARE (Look.hem): as picked for him, as the real man
+// wore them that season (Real Team Info), or his season's - as far ahead of
+// the fashion or behind it as he is (see shortsEra.ts SHORTS_LAG), the same
+// all his career.
+export const hemFor = (
+	pid: number,
+	{
+		season,
+		picks,
+		real,
+	}: { season?: number; picks?: PlayerGear; real?: PlayerGear } = {},
+): number => {
+	const length = picks?.shorts ?? real?.shorts;
+	return length
+		? SHORTS_HEM[length]
+		: shortsHemOf(gearTrait(pid, "shorts-lag"), season);
 };
 
 const SOCK_WHITE = "#f1f1f1";
@@ -1723,6 +1746,7 @@ const autoGear = (
 	kit: Kit,
 	season?: number,
 	hurt?: readonly Hurt[],
+	age?: number,
 ): [Gear, () => string] => {
 	const s =
 		season === undefined || !Number.isFinite(season)
@@ -1923,10 +1947,11 @@ const autoGear = (
 		};
 	}
 	// A pad or a sleeve on a knee with no tights over it: the white pads of
-	// the sixties and seventies, the padded sleeves of the 2010s.
+	// the sixties and seventies, the padded sleeves of the 2010s - on more
+	// knees the older they are (see kneeAge).
 	if (
 		gear.tights?.legs !== "RL" &&
-		gearHabit(pid, "knee", s) < gearShare("knee", s)
+		gearHabit(pid, "knee", s) < gearShare("knee", s) * kneeAge(age)
 	) {
 		const r = gearTrait(pid, "knee-legs");
 		gear.knee = {
