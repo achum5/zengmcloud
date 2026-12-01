@@ -169,6 +169,29 @@ describe("teamDayOf", () => {
 		);
 	});
 
+	test("nothing from before its time", () => {
+		const games = [
+			game("2026-01-07", 0, 4, true),
+			game("2026-01-10", 0, 1, false, 100),
+		];
+		// (No shootaround till 1971: the locker room that night.)
+		expect(teamDayOf(base({ games, season: 1970 })).kind).toBe("lockerRoom");
+		expect(teamDayOf(base({ games, season: 1971 })).kind).toBe("shootaround");
+		expect(teamDayOf(base({ games, season: 1958 })).season).toBe(1958);
+		// (No exit interviews till 1990: the season over.)
+		const over = {
+			games: [game("2026-04-25", 1, 0, true)],
+			phase: PHASE.PLAYOFFS,
+			alive: false,
+			today: N("2026-04-27"),
+			lastNight: N("2026-04-25"),
+		};
+		expect(teamDayOf(base({ ...over, season: 1989 })).kind).toBe("seasonOver");
+		expect(teamDayOf(base({ ...over, season: 1990 })).kind).toBe(
+			"exitInterviews",
+		);
+	});
+
 	test("still in the playoffs: game days as in the season", () => {
 		const games = [game("2026-04-25", 1, 0, true), game("2026-04-27", 1, 0)];
 		expect(

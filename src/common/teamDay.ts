@@ -49,7 +49,16 @@ export type TeamDay = {
 	date?: string;
 	// The second of two nights running.
 	b2b?: boolean;
+	// Its season: nothing of it from before its time (see teamDayOf, and
+	// court3d/teamDay/scenes.ts).
+	season?: number;
 };
+
+// Teams have had a shootaround the morning of a game since 1971, and
+// exit-interview press conferences since about 1990 - before that, the
+// locker room that night, and the season simply over.
+export const SHOOTAROUND_FROM = 1971;
+export const EXIT_INTERVIEWS_FROM = 1990;
 
 // As a team's pages have it (see worker/util/teamDay.ts).
 export type TeamDayShown = {
@@ -79,12 +88,23 @@ export type TeamDayInput = {
 	champion?: boolean;
 	// The last night of the league's played, as shown.
 	lastNight?: number;
+	// The season it is (none: as things are now).
+	season?: number;
 	// Where a team plays (the same for two teams of one city).
 	cityOf: (tid: number) => string;
 };
 
 export const teamDayOf = (input: TeamDayInput): TeamDay => {
-	const { cityOf, phase, tid, today } = input;
+	const day = dayOf(input);
+	if (input.season !== undefined) {
+		day.season = input.season;
+	}
+	return day;
+};
+
+const dayOf = (input: TeamDayInput): TeamDay => {
+	const { cityOf, phase, season, tid, today } = input;
+	const since = (year: number) => season === undefined || season >= year;
 	if (
 		phase === PHASE.EXPANSION_DRAFT ||
 		phase === PHASE.FANTASY_DRAFT ||
@@ -136,7 +156,8 @@ export const teamDayOf = (input: TeamDayInput): TeamDay => {
 			kind:
 				last !== undefined &&
 				input.lastNight !== undefined &&
-				last.at >= input.lastNight
+				last.at >= input.lastNight &&
+				since(EXIT_INTERVIEWS_FROM)
 					? "exitInterviews"
 					: "seasonOver",
 			tid,
@@ -166,11 +187,13 @@ export const teamDayOf = (input: TeamDayInput): TeamDay => {
 		// The day of a game, home or away: at shootaround that morning or in
 		// the locker room before it - one game the one, the next the other
 		// (both are seen over a season); never shootaround the second night
-		// of a back-to-back.
+		// of a back-to-back, or before there was any.
 		const b2b = input.dated && last !== undefined && last.at === today - 1;
 		const day = about(
 			next,
-			!b2b && next.gid % 2 === 0 ? "shootaround" : "lockerRoom",
+			!b2b && next.gid % 2 === 0 && since(SHOOTAROUND_FROM)
+				? "shootaround"
+				: "lockerRoom",
 		);
 		if (b2b) {
 			day.b2b = true;

@@ -9,7 +9,9 @@
 # TV on a cart in the corner; the other end a wall of glass onto the
 # hallway, a frosted band across it; windows down the last wall, their
 # shades most of the way down; carpet, a ceiling of tiles with flat lights
-# in it.
+# in it. (What a season before its time had none of is a group of its own,
+# for the game to leave out: the laptops, the flat TVs, the phones on the
+# table - and the old TV on the cart a group too, there only then.)
 #
 # Built in Blender, its light baked by Cycles into a picture of the light
 # alone (see roomkit.py): the team's colors go on when the game draws it.
@@ -221,9 +223,10 @@ box(LEFT.at(0.02, -HY + 1.2, 4.0), (0.03, 0.24, 0.38), "plate", rot=LEFT.R)
 # THE BIG TV, on the long wall, a sound bar under it.
 TV = slot("screen", 0, 512, 288)
 TVX, TVZ, TVW, TVH = -7.0, 5.75, 7.5, 4.22
-box(FAR.at(0.12, TVX, TVZ), (0.2, TVW + 0.16, TVH + 0.16), "tvFrame", rot=FAR.R, bevel=0.03, segments=1)
-FAR.pic(0.24, TVX, TVZ, TVW, TVH, "screen", TV)
-box(FAR.at(0.14, TVX, TVZ - TVH / 2 - 0.42), (0.26, 3.6, 0.3), "tvFrame", rot=FAR.R, bevel=0.05, segments=1)
+with group(4):
+    box(FAR.at(0.12, TVX, TVZ), (0.2, TVW + 0.16, TVH + 0.16), "tvFrame", rot=FAR.R, bevel=0.03, segments=1)
+    FAR.pic(0.24, TVX, TVZ, TVW, TVH, "screen", TV)
+    box(FAR.at(0.14, TVX, TVZ - TVH / 2 - 0.42), (0.26, 3.6, 0.3), "tvFrame", rot=FAR.R, bevel=0.05, segments=1)
 # THE TEAM'S LOGO, on three dark panels along from it.
 for v in (1.6, 6.3, 11.0):
     box(FAR.at(0.08, v, TVZ), (0.14, 3.7, 4.6), "panel", rot=FAR.R, bevel=0.02, segments=1)
@@ -294,8 +297,18 @@ for s in (-1, 1):
     box(C2(-0.1, s * 1.3, 2.9), (0.16, 0.16, 5.3), "tvFrame", rot=CR)
 box(C2(-0.1, 0, 0.3), (0.16, 2.6, 0.14), "tvFrame", rot=CR)
 box(C2(0.25, 0, 1.6), (1.1, 2.4, 0.06), "tvFrame", rot=CR)
-box(C2(0.0, 0, 4.55), (0.2, 5.75, 3.3), "tvFrame", rot=CR, bevel=0.03, segments=1)
-panel(C2(0.12, 0, 4.55), tuple(to), (0, 0, 1), 5.55, 3.12, "screen", TV2)
+with group(5):
+    box(C2(0.0, 0, 4.55), (0.2, 5.75, 3.3), "tvFrame", rot=CR, bevel=0.03, segments=1)
+    panel(C2(0.12, 0, 4.55), tuple(to), (0, 0, 1), 5.55, 3.12, "screen", TV2)
+# (Before flat ones: a tube TV on a shelf of it.)
+TV3 = slot("screen", 3, 320, 240)
+with group(6):
+    box(C2(0.12, 0, 3.28), (2.2, 2.76, 0.1), "tvFrame", rot=CR)
+    box(C2(0.0, 0, 4.33), (1.9, 2.3, 2.0), "tvFrame", rot=CR, bevel=0.12, segments=2)
+    box(C2(-1.05, 0, 4.25), (0.5, 1.5, 1.3), "tvFrame", rot=CR, bevel=0.1, segments=1)
+    panel(C2(0.955, -0.08, 4.43), tuple(to), (0, 0, 1), 1.82, 1.37, "screen", TV3)
+    for k in range(2):
+        cylinder(C2(0.97, 0.98, 4.6 - 0.32 * k), 0.06, 0.06, "steel", n=8, axis=tuple(to))
 # (The box its picture comes out of, on the shelf.)
 box(C2(0.25, 0.3, 1.72), (0.7, 1.2, 0.16), "phone", rot=CR)
 
@@ -383,7 +396,8 @@ def place(c, R, lean):
 
     if rng.random() < lean:
         b = rng.uniform(-0.25, 0.25)
-        laptop(S, R, 1.72, b, rng.uniform(-0.2, 0.2), rng.random() < 0.35)
+        with group(3):
+            laptop(S, R, 1.72, b, rng.uniform(-0.2, 0.2), rng.random() < 0.35)
         used.extend([(1.72, b), (1.72, b - 0.4), (1.72, b + 0.4), (2.1, b)])
     # Stat sheets: a pile or two, fanned.
     for _ in range(rng.choice((1, 1, 2))):
@@ -403,7 +417,8 @@ def place(c, R, lean):
     if rng.random() < 0.55:
         at = spot_()
         if at:
-            box(S(at[0], at[1], TZ + 0.02), (0.5, 0.25, 0.03), "phone", rot=R @ Matrix.Rotation(rng.uniform(-0.6, 0.6), 3, "Z"))
+            with group(7):
+                box(S(at[0], at[1], TZ + 0.02), (0.5, 0.25, 0.03), "phone", rot=R @ Matrix.Rotation(rng.uniform(-0.6, 0.6), 3, "Z"))
     if rng.random() < 0.6:
         at = spot_()
         if at:
@@ -537,6 +552,7 @@ previews(CAMS, "warroom")
 # width, how high; the table's half length and width, how high its top.
 ANCHORS = [HX, HY, H, TX, TY, TZ]
 if EXPORT:
-    # (The caps and the boxes - a group each - are there some days only:
-    # nothing of them in the table's light.)
+    # (The caps and the boxes - a group each - are there some days only,
+    # the laptops, the TVs and the phones some seasons: nothing of them in
+    # the light round them.)
     export_room(room, EXPORT, SPOTS, SPOT_KINDS, ANCHORS, ghost_from=1)

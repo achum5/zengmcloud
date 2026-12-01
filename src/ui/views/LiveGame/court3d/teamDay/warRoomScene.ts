@@ -786,6 +786,31 @@ const paintSheet = (
 	}
 };
 
+// WHAT A SEASON BEFORE ITS TIME HAD NONE OF (see warroom.py): laptops
+// before 1995, flat TVs before 2000 (a tube TV on the cart instead), the
+// phones on the table before 2007 - each a group of the room's.
+export const LAPTOPS_FROM = 1995;
+export const FLAT_TVS_FROM = 2000;
+export const PHONES_FROM = 2007;
+const LAPTOPS = 3;
+const WALL_TV = 4;
+const CART_TV = 5;
+const OLD_TV = 6;
+const PHONES = 7;
+export const warHidden = (day: WarDay, season?: number) => {
+	const before = (year: number) => season !== undefined && season < year;
+	const out = [
+		// (The caps on draft night only; the pizza on draft night and the
+		// deadline's.)
+		...(day === "draft" ? [] : [1]),
+		...(day === "draft" || day === "deadline" ? [] : [2]),
+		...(before(LAPTOPS_FROM) ? [LAPTOPS] : []),
+		...(before(FLAT_TVS_FROM) ? [WALL_TV, CART_TV] : [OLD_TV]),
+		...(before(PHONES_FROM) ? [PHONES] : []),
+	];
+	return out.reduce((sum, g) => sum + 2 ** (g - 1), 0);
+};
+
 export const warLook = ({
 	room,
 	team,
@@ -793,6 +818,7 @@ export const warLook = ({
 	boards,
 	logo,
 	day,
+	season,
 	seed,
 }: {
 	room: Room;
@@ -801,6 +827,7 @@ export const warLook = ({
 	boards: WarBoards | undefined;
 	logo: HTMLCanvasElement | undefined;
 	day: WarDay;
+	season?: number;
 	seed: string;
 }): RoomLook => {
 	const dark = byDark(team.colors);
@@ -828,11 +855,7 @@ export const warLook = ({
 		},
 		// (The day, in at the windows: none after dark.)
 		cove: warNight(day) ? "#000000" : "#eef4ff",
-		// (The caps on draft night only; the pizza on draft night and the
-		// deadline's.)
-		hide:
-			(day === "draft" ? 0 : 1) +
-			(day === "draft" || day === "deadline" ? 0 : 2),
+		hide: warHidden(day, season),
 	};
 	const square = logoSquare(logo, 512, 0.84);
 	if (square) {
@@ -862,7 +885,7 @@ export const warLook = ({
 		} else if (s.kind === "screen") {
 			if (s.index === 0) {
 				paintLogoScreen(g, s, logo, dark[0]!);
-			} else if (s.index === 1) {
+			} else if (s.index === 1 || s.index === 3) {
 				if (boards) {
 					paintDayScreen(g, s, day, boards, team);
 				} else {

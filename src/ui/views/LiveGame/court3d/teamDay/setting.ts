@@ -14,6 +14,7 @@ export const TEST_SCENES = {
 	plane: "Plane",
 	locker: "Locker room",
 	visitors: "Visitors' locker room",
+	oldLocker: "Old locker room",
 	shootaround: "Shootaround",
 	gym: "Practice gym",
 	warRoom: "War room",

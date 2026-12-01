@@ -196,6 +196,7 @@ export const getTeamDay = async (
 				: undefined,
 		champion,
 		lastNight,
+		season,
 		cityOf: (tid2) => cities.get(tid2) ?? String(tid2),
 	});
 	const byTid = new Map(teams.map((team) => [team.tid, team]));
