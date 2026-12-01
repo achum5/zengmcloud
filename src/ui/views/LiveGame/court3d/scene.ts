@@ -22,6 +22,7 @@ import {
 	END_STANDS,
 	FLOOR_EDGE,
 	END_WALL,
+	COURTSIDE_NEAR,
 	drawCourtside,
 	drawPhotoBoxes,
 	TABLE_FRONT,
@@ -2311,6 +2312,8 @@ export const dressFloor = (
 	screen: BoardScreen,
 	atTable: () => void,
 	built = false,
+	// (The seats on the floor built too: only the people in them left.)
+	seated = false,
 ) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
@@ -2351,6 +2354,7 @@ export const dressFloor = (
 				return c?.team !== undefined && (c.team === 1) === home;
 			},
 			(end) => !!standOf(end).still,
+			seated,
 		);
 	}
 	// The scorer's table, the people behind it hidden from the waist down,
@@ -2395,6 +2399,25 @@ export const tableLookOf = (
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
 			}
 		: undefined;
+
+// THE SEATS ON THE FLOOR BUILT IN BLENDER (see gpu/props.ts): the chairs in
+// the building's color, the staff's behind each bench in their team's, the
+// coolers in theirs - none of it at the camera, if it is in among them.
+export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
+	const c = f.arena.courtside;
+	return c
+		? {
+				pad: c.chair,
+				print: undefined,
+				screen: undefined,
+				rings: [STILL_RING, STILL_RING],
+				out: false,
+				teams: c.staffChairs,
+				cooler: c.cooler,
+				near: COURTSIDE_NEAR,
+			}
+		: undefined;
+};
 
 // What the lit panels on the baskets show: the building's own, or the
 // sponsor the boards show (see boardAt).

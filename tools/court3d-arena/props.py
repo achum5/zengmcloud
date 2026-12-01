@@ -85,6 +85,7 @@ MATS = [
     ("cap", "#2d5fa8", 0.4),
     ("trim", "#1d428a", 0.45),
     ("towel", "#f2f2ef", 0.9),
+    ("cooler", "#f07c1c", 0.35),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 # How far out a picture or a screen is laid on what it is on (feet): a hair,
@@ -196,8 +197,9 @@ def beam(a, b, wa, ha, wb, hb, mat, part, W, bevel=0.0, segs=2):
     return add(t, mat, part, W)
 
 
-def rod(a, b, r, mat, part, W, n=10):
-    """A round bar from a to b, closed at its ends."""
+def rod(a, b, r, mat, part, W, n=10, caps=True):
+    """A round bar from a to b, closed at its ends (or open, `caps` off:
+    too thin to see into)."""
     a, b = Vector(a), Vector(b)
     ax = (b - a).normalized()
     u = ax.cross(Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))).normalized()
@@ -212,9 +214,20 @@ def rod(a, b, r, mat, part, W, n=10):
     for i in range(n):
         j = (i + 1) % n
         t.faces.new((ra[i], ra[j], rb[j], rb[i]))
-    t.faces.new(ra[::-1])
-    t.faces.new(rb)
-    return add(t, mat, part, W)
+    if caps:
+        t.faces.new(ra[::-1])
+        t.faces.new(rb)
+        return add(t, mat, part, W)
+    new = add(t, mat, part, W, closed=False)
+    # (Out from its axis.)
+    c0 = W(a)
+    axis = (W(b) - c0).normalized()
+    for f in new:
+        f.normal_update()
+        rel = f.calc_center_median() - c0
+        if f.normal.dot(rel - axis * rel.dot(axis)) < 0:
+            f.normal_flip()
+    return new
 
 
 def drum(cd, cy, cz, r, depth, mat, part, W, n=40, lip=0.06):
@@ -613,7 +626,7 @@ def bench_start(t):
     return BENCH_END - BENCH_LEN if t == 0 else COURT_W - BENCH_END
 
 
-def prism(outline, y0, y1, mat, part, W, bevel=0.0):
+def prism(outline, y0, y1, mat, part, W, bevel=0.0, segs=2):
     """A flat shape (x, z round its edge, convex, counterclockwise from the
     front) stood up from y0 to y1, its edges rounded off by bevel."""
     tmp = bmesh.new()
@@ -629,17 +642,17 @@ def prism(outline, y0, y1, mat, part, W, bevel=0.0):
     bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
     if bevel > 0:
         caps = [e for e in tmp.edges if abs(e.verts[0].co.y - e.verts[1].co.y) < 1e-6]
-        bmesh.ops.bevel(tmp, geom=caps, offset=bevel, segments=2, affect="EDGES", profile=0.5)
+        bmesh.ops.bevel(tmp, geom=caps, offset=bevel, segments=segs, affect="EDGES", profile=0.5)
     return add(tmp, mat, part, W)
 
 
-def back_outline(cx, z0, z1, hw):
+def back_outline(cx, z0, z1, hw, n=12):
     """The chair back's face: straight across its foot and up its sides,
     rounded over its top as the real one's."""
     zs = z0 + (z1 - z0) * 0.45
     pts = [(cx - hw, z0), (cx + hw, z0), (cx + hw, zs)]
-    for k in range(1, 12):
-        an = math.pi * k / 12
+    for k in range(1, n):
+        an = math.pi * k / n
         pts.append((cx + hw * math.cos(an), zs + (z1 - zs) * math.sin(an)))
     pts.append((cx - hw, zs))
     return pts
@@ -687,7 +700,162 @@ def benches():
             chair(bench_start(t) + 0.78 + i * SEAT_GAP, t, (i * 7 + 3) % 10 < 3)
 
 
-if SET == "sideline":
+# ---- THE SEATS ON THE FLOOR (as arena.ts courtsideSeats has them): rows of
+# the same padded folding chairs behind each baseline, the back row up a
+# step, and two rows in each far corner between the bench and the table;
+# behind each bench, up a step, its second row (the assistants', the
+# trainers' - their chairs the team's color); the bench's two drinks
+# coolers on their stands in that row, cups stacked on each; a pile of
+# towels on the floor at each end of the table. Each chair round the spot
+# the game has someone sitting (its seat's middle), facing the court; the
+# person in it the game's to draw. Lighter than the bench's (fewer sides to
+# its bars, its back's curve), there being a hundred of them.
+COURT_H = 50.0
+CS_FRONT, CS_ROW, CS_STEP = 8.0, 2.6, 1.1
+CS_Y0, CS_Y1 = -3.0, COURT_H + 3.0
+CS_AISLES = (8.5, COURT_H - 8.5)
+STANCHION_BACK, STANCHION_HALF = 11.6, 2.7
+CS_CHAIR = 2.05
+TABLE_X0, TABLE_X1 = TX0, TX1
+CS_BESIDE_Y = BENCH_Y + 0.6
+CS_BESIDE_W = TABLE_X0 - BENCH_END - 1.6
+STAFF_N, STAFF_Y, STAFF_Z = 12, BENCH_Y - 2.0, 0.6
+COOLER_AT = (7, 8)
+COOLER_W, COOLER_H, STAND_H = 1.25, 1.55, 1.0
+
+
+def courtside_seats():
+    """Each seat: its middle (x, y, z of the floor under it), the way it
+    faces (to the court), whose (None, or a team's staff), as arena.ts has
+    them; and the steps, each a box (x0, x1, y0, y1, z)."""
+    seats, steps = [], []
+    for side in (0, 1):
+        s = -1 if side == 0 else 1
+        line = 0.0 if side == 0 else COURT_W
+        for r in range(2):
+            x = line + s * (CS_FRONT + r * CS_ROW)
+            if r > 0:
+                a = line + s * (CS_FRONT + (r - 0.5) * CS_ROW)
+                b = line + s * (CS_FRONT + (r + 0.5) * CS_ROW)
+                steps.append((min(a, b), max(a, b), CS_Y0, CS_Y1, r * CS_STEP))
+            y = CS_Y0 + CS_CHAIR / 2 + (r % 2) * 0.5
+            while y < CS_Y1:
+                if not (any(abs(y - a) < 1.4 for a in CS_AISLES) or (abs(x - line) < STANCHION_BACK and abs(y - 25) < STANCHION_HALF + CS_CHAIR / 2)):
+                    seats.append(((x, y, r * CS_STEP), (-s, 0.0), None))
+                y += CS_CHAIR
+        x0 = BENCH_END + 0.8 if side == 0 else TABLE_X1 + 0.8
+        for r in range(2):
+            y = CS_BESIDE_Y - r * CS_ROW
+            if r > 0:
+                steps.append((x0, x0 + CS_BESIDE_W, y - CS_ROW / 2, y + CS_ROW / 2, r * CS_STEP))
+            n = math.floor(CS_BESIDE_W / CS_CHAIR)
+            x = x0 + (CS_BESIDE_W - n * CS_CHAIR) / 2 + CS_CHAIR / 2
+            while x < x0 + CS_BESIDE_W:
+                seats.append(((x, y, r * CS_STEP), (0.0, 1.0), None))
+                x += CS_CHAIR
+    for t in (0, 1):
+        x0, x1 = bench_start(t) + 1.5, bench_start(t) + BENCH_LEN - 1.5
+        steps.append((bench_start(t), bench_start(t) + BENCH_LEN, STAFF_Y - 1.1, STAFF_Y + 1.1, STAFF_Z))
+        for k in range(STAFF_N):
+            if (k if t == 0 else STAFF_N - 1 - k) in COOLER_AT:
+                continue
+            seats.append(((x0 + (x1 - x0) * k / (STAFF_N - 1), STAFF_Y, STAFF_Z), (0.0, 1.0), t))
+    return seats, steps
+
+
+def facing(at, f):
+    """A seat's own frame (across it, out its front, up) -> Blender's."""
+    rx, ry = f[1], -f[0]
+    return lambda p: game((at[0] + p[0] * rx + p[1] * f[0], at[1] + p[0] * ry + p[1] * f[1], at[2] + p[2]))
+
+
+def seat_chair(at, f, staff):
+    W = facing(at, f)
+    P = 0 if staff is None else part_of(staff, STILL)
+    mat = "pad" if staff is None else "trim"
+    yf, yb = 0.7, -0.64
+    box((-0.72, yb, SEAT_Z - 0.24), (0.72, yf, SEAT_Z), mat, P, W, bevel=0.06, segs=1)
+    lean = 0.12
+    b0, b1 = SEAT_Z + 0.8, SEAT_Z + 1.92
+    prism(back_outline(0.0, b0, b1, 0.76, n=8), yb - 0.26 - lean, yb - 0.06 - lean, mat, P, W)
+    for s_ in (-1, 1):
+        x = s_ * 0.7
+        rod((x, yb - 0.08, 0.0), (x, yb - 0.16 - lean, b0 + (b1 - b0) * 0.5), 0.032, "frame", P, W, n=3, caps=False)
+        rod((x, yf + 0.05, 0.0), (x, yb + 0.15, SEAT_Z - 0.24), 0.03, "frame", P, W, n=3, caps=False)
+        rod((x, yb + 0.1, 0.0), (x, yf - 0.1, SEAT_Z - 0.24), 0.03, "frame", P, W, n=3, caps=False)
+    rod((-0.7, yf - 0.12, 0.42), (0.7, yf - 0.12, 0.42), 0.026, "frame", P, W, n=3, caps=False)
+
+
+def step_box(x0, x1, y0, y1, z, cut=None):
+    """A step the back row is up on: a box on the floor, its top carpeted
+    black, a lip of steel along its front edge (`cut`: a stretch of y it
+    leaves out - the basket's base)."""
+    spans = [(y0, y1)] if cut is None else [(y0, cut[0]), (cut[1], y1)]
+    for a, b in spans:
+        box((x0, a, 0.0), (x1, b, z), "black", 0, game, bevel=0.03, segs=1)
+
+
+def cooler(x, y, z):
+    """A drinks cooler on its stand: four legs and a top, the drum in the
+    building's color for them, its white lid, its tap, a stack of cups on
+    top."""
+    P = 0
+    W = game
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((x + sx * 0.46, y + sy * 0.46, z), (x + sx * 0.46, y + sy * 0.46, z + STAND_H), 0.035, "frame", P, W, n=6)
+    box((x - 0.55, y - 0.55, z + STAND_H - 0.06), (x + 0.55, y + 0.55, z + STAND_H), "frame", P, W)
+    for sx, sy, ex, ey in ((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1)):
+        rod((x + sx * 0.46, y + sy * 0.46, z + 0.25), (x + ex * 0.46, y + ey * 0.46, z + 0.25), 0.025, "frame", P, W, n=6)
+    z0 = z + STAND_H
+    r = COOLER_W / 2
+    rod((x, y, z0), (x, y, z0 + COOLER_H - 0.12), r, "cooler", P, W, n=24)
+    rod((x, y, z0 + COOLER_H - 0.14), (x, y, z0 + COOLER_H), r + 0.03, "paint", P, W, n=24)
+    rod((x, y, z0 + COOLER_H), (x, y, z0 + COOLER_H + 0.06), r - 0.12, "paint", P, W, n=20)
+    # (Its handles, either side; its tap toward the court.)
+    for sx in (-1, 1):
+        box((x + sx * (r - 0.02), y - 0.16, z0 + COOLER_H - 0.42), (x + sx * (r + 0.06), y + 0.16, z0 + COOLER_H - 0.3), "paint", P, W, bevel=0.02, segs=1)
+    box((x - 0.07, y + r - 0.02, z0 + 0.22), (x + 0.07, y + r + 0.12, z0 + 0.34), "black", P, W, bevel=0.02, segs=1)
+    # (The cups: a stack upside down on the lid, a little off its middle.)
+    rod((x + 0.18, y - 0.08, z0 + COOLER_H + 0.06), (x + 0.18, y - 0.08, z0 + COOLER_H + 0.64), 0.13, "paint", P, W, n=12)
+
+
+def towel_pile(x, y):
+    """Towels folded and piled on the floor, each a little askew."""
+    z = 0.0
+    for i, (dx, dy, an) in enumerate(((0.0, 0.0, 0.0), (0.04, -0.03, 0.06), (-0.03, 0.02, -0.05), (0.02, 0.04, 0.03))):
+        c, s_ = math.cos(an), math.sin(an)
+        u = (1.5 * c, 1.5 * s_, 0.0)
+        v = (-0.9 * s_, 0.9 * c, 0.0)
+        o = (x + dx - (u[0] + v[0]) / 2, y + dy - (u[1] + v[1]) / 2, z)
+        plate(o, u, v, 0.13, "towel", 0, game, bevel=0.04)
+        z += 0.14
+
+
+def courtside():
+    seats, steps = courtside_seats()
+    for x0, x1, y0, y1, z in steps:
+        # (Behind a basket, its base comes back through where the step is.)
+        end = y1 - y0 > COURT_H
+        step_box(x0, x1, y0, y1, z, (25 - STANCHION_HALF - 0.1, 25 + STANCHION_HALF + 0.1) if end else None)
+    for at, f, staff in seats:
+        seat_chair(at, f, staff)
+    for t in (0, 1):
+        x0, x1 = bench_start(t) + 1.5, bench_start(t) + BENCH_LEN - 1.5
+
+        def slot(k):
+            return x0 + (x1 - x0) * (k if t == 0 else STAFF_N - 1 - k) / (STAFF_N - 1)
+
+        mid = (slot(COOLER_AT[0]) + slot(COOLER_AT[1])) / 2
+        for s_ in (-1, 1):
+            cooler(mid + s_ * (COOLER_W / 2 + 0.06), STAFF_Y, STAFF_Z)
+    towel_pile(TABLE_X0 - 0.75, -5.9)
+    towel_pile(TABLE_X1 + 0.75, -5.9)
+
+
+if SET == "courtside":
+    courtside()
+elif SET == "sideline":
     scorers_table()
     benches()
 else:
@@ -839,6 +1007,10 @@ CAMS = {
     "tableMain": ((47, 120, 62), (47, -6, 2), 22),
     # A bench from out on the floor.
     "bench": ((20, 4, 4.5), (10, -8, 2), 50),
+    # The seats behind the left basket from out on the floor; the corner
+    # between a bench and the table, the staff row and its coolers.
+    "end": ((18, 40, 8), (-10, 20, 2), 55),
+    "corner": ((34, 4, 5), (24, -10, 2), 55),
 }
 
 
@@ -884,8 +1056,24 @@ if PREVIEW:
 
 
 def png(path, rgb):
+    """An RGB picture as a PNG, each row filtered whichever way leaves the
+    least to store (as an optimizer would: the light is smooth, and
+    unfiltered it took half as much again)."""
     h, w, _ = rgb.shape
-    raw = b"".join(b"\0" + rgb[y].tobytes() for y in range(h))
+    a = rgb.astype(np.int32).reshape(h, w * 3)
+    left = np.zeros_like(a)
+    left[:, 3:] = a[:, :-3]
+    up = np.zeros_like(a)
+    up[1:] = a[:-1]
+    ul = np.zeros_like(a)
+    ul[1:, 3:] = a[:-1, :-3]
+    g = left + up - ul
+    pa, pb, pc = np.abs(g - left), np.abs(g - up), np.abs(g - ul)
+    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, ul))
+    ways = [((a - b) % 256).astype(np.uint8) for b in (0, left, up, (left + up) // 2, paeth)]
+    cost = np.stack([np.abs(f.astype(np.int8).astype(np.int32)).sum(axis=1) for f in ways])
+    best = cost.argmin(axis=0)
+    raw = b"".join(bytes([int(best[y])]) + ways[best[y]][y].tobytes() for y in range(h))
 
     def chunk(t, d):
         c = struct.pack(">I", len(d)) + t + d

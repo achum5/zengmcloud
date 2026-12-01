@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 817,
+		date: "2026-12-01",
+		text: "3D game: the courtside seats behind the baskets and in the corners by the table are real 3D chairs now, built in Blender like the bench chairs, with the back row up on a real step. The staff's row behind each bench has chairs in the team's color, and its drinks coolers, cups and the towel piles by the table are 3D too.",
+	},
+	{
 		n: 816,
 		date: "2026-12-01",
 		text: "3D game: passes off the dribble are timed like NBA passes. A player standing still picks the ball up and holds it a beat before he passes; on the move it goes on his next step or so. Before, every pass came straight out of the dribble.",

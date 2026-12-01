@@ -4,11 +4,12 @@ import { buffer, compile, css, type Prog } from "./gl.ts";
 
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
 // tools/court3d-arena/props.py) - the baskets (the stanchion, its steel arm
-// and boom, the backboard and the shot clock's housing) and the scorer's
-// table (its LED face, its rail, what is on it, the counter, the step and
-// the curtain behind it), each set its own file - drawn on the card among
-// the men (see scene.ts), each point as near the camera as it is, so a man
-// goes in front of the base or behind the column as he is.
+// and boom, the backboard and the shot clock's housing), the scorer's table
+// (its LED face, its rail, what is on it, the counter, the step and the
+// curtain behind it) and the benches' chairs, and the seats on the floor
+// (the chairs, the steps, the coolers), each set its own file - drawn on
+// the card among the men (see scene.ts), each point as near the camera as
+// it is, so a man goes in front of the base or behind the column as he is.
 // Their light was baked by Cycles under the bowl's court lights into a
 // picture of the light alone (no colors in it: the pads take the home
 // team's here). Left to the page's drawing (see scene.ts hoopsAndBalls):
@@ -48,6 +49,7 @@ export const PROP_MATERIALS = [
 	"cap",
 	"trim",
 	"towel",
+	"cooler",
 ] as const;
 export type PropMaterial = (typeof PROP_MATERIALS)[number];
 
@@ -118,6 +120,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 const FILES = {
 	baskets: { name: "props", v: 2 },
 	sideline: { name: "sideline", v: 2 },
+	courtside: { name: "courtside", v: 1 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: HTMLImageElement };
@@ -177,6 +180,10 @@ export type PropsLook = {
 	out: boolean;
 	// Each bench's team color (the road team's, the home team's).
 	teams?: [string, string];
+	// The drinks coolers' color; none of it drawn nearer the camera than
+	// this (feet - a camera in among the seats sees past them).
+	cooler?: string;
+	near?: number;
 };
 
 // Their own colors (sRGB).
@@ -202,6 +209,7 @@ const ALBEDO: Record<PropMaterial, string> = {
 	cap: "#2d5fa8",
 	trim: "#333a44",
 	towel: "#f2f2ef",
+	cooler: "#f07c1c",
 };
 // The lit box's picture given off this bright (as the bowl's boards are -
 // see bowlGl.ts BOARD_GLOW); the lights round the glass at the horn.
@@ -232,6 +240,7 @@ uniform float uUnit;
 uniform vec3 uRing[2];
 out vec2 vUv;
 out vec2 vLm;
+out float vDepth;
 flat out int vMat;
 flat out int vSide;
 void main() {
@@ -246,6 +255,7 @@ void main() {
 		w.z += r.x * s - r.z * b;
 	}
 	gl_Position = uM * vec4(w, 1.0);
+	vDepth = gl_Position.w;
 	vUv = aUv;
 	vLm = aLm;
 	vMat = int(aMat.x + 0.5);
@@ -254,6 +264,7 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec2 vLm;
+in float vDepth;
 flat in int vMat;
 flat in int vSide;
 uniform sampler2D uLight;
@@ -265,6 +276,7 @@ uniform vec3 uTeam[2];
 uniform float uBright;
 uniform float uHalf;
 uniform float uOut;
+uniform float uNear;
 uniform int uClear;
 out vec4 o;
 vec3 tone(vec3 c) {
@@ -272,6 +284,9 @@ vec3 tone(vec3 c) {
 	return texture(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}).rgb;
 }
 void main() {
+	if (vDepth < uNear) {
+		discard;
+	}
 	vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
 	vec3 light = b * b * uBright;
 	if (uClear == 1) {
@@ -560,6 +575,7 @@ export const propsDraw = (
 	gl.uniform1f(prog.u("uBright"), props.brightest);
 	gl.uniform1f(prog.u("uHalf"), 0.5 / props.lmSize);
 	gl.uniform1f(prog.u("uOut"), look.out ? 1 : 0);
+	gl.uniform1f(prog.u("uNear"), look.near ?? 0);
 	gl.uniform1i(prog.u("uClear"), glass ? 1 : 0);
 	gl.uniform3fv(
 		prog.u("uRing"),
@@ -568,7 +584,13 @@ export const propsDraw = (
 	const albedo = new Float32Array(N * 3);
 	PROP_MATERIALS.forEach((name, i) => {
 		albedo.set(
-			linear(name === "pad" || name === "print" ? look.pad : ALBEDO[name]),
+			linear(
+				name === "pad" || name === "print"
+					? look.pad
+					: name === "cooler"
+						? (look.cooler ?? ALBEDO.cooler)
+						: ALBEDO[name],
+			),
 			i * 3,
 		);
 	});

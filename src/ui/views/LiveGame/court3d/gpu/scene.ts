@@ -18,6 +18,7 @@ import {
 	hoopsAndBalls,
 	overlays,
 	propsLookOf,
+	courtsideLookOf,
 	tableLookOf,
 	warmupLook,
 } from "../scene.ts";
@@ -643,6 +644,12 @@ export const prepGpu = (
 			? tableLookOf(f, screen)
 			: undefined;
 	const table = tableLook ? propsReady(gl, "sideline") : undefined;
+	// And the seats on the floor: the chairs, the steps, the coolers.
+	const seatsLook =
+		shown && penned && !f.venue && cut !== "props"
+			? courtsideLookOf(f)
+			: undefined;
+	const seats = seatsLook ? propsReady(gl, "courtside") : undefined;
 	sheetBegin(sheet);
 	penBegin(pen);
 	// Somewhere else on the floor (draft night): the stands and its own
@@ -778,13 +785,19 @@ export const prepGpu = (
 			// (The table built in Blender first, so the people at it and
 			// behind it go behind what of it is in front of them.)
 			const tabled = !!(table && tableLook);
+			const seated = !!(seats && seatsLook);
 			if (table && tableLook) {
 				propsDraw(gl, table, m, tableLook, false);
+			}
+			if (seats && seatsLook) {
+				propsDraw(gl, seats, m, seatsLook, false);
+			}
+			if (tabled || seated) {
 				lap("props");
 			}
 			const painter = floorPainter(gl, fl, cam);
-			dressFloor(f, painter, screen, () => {}, tabled);
-			floorDraw(gl, fl, m, tabled);
+			dressFloor(f, painter, screen, () => {}, tabled, seated);
+			floorDraw(gl, fl, m, tabled || seated);
 			if (f.lineColor) {
 				linesDraw(gl, fl, m, f.lineColor);
 			}

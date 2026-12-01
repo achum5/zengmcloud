@@ -2,7 +2,7 @@
 // away (see Court3D.tsx): the picture drawn a few seconds each way, the
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then each part of what the card draws left out in
-// turn (the stands, the baskets, table and chairs built in Blender, the
+// turn (the stands, the baskets, table and seats built in Blender, the
 // men's reflections, their shadows, their edges, the men themselves, three
 // pixels in four), then as it is again - and the page's time in each
 // frame (the middle one of each way), frames a second and the shot it was
@@ -48,7 +48,7 @@ type BenchStep = {
 export const BENCH_STEPS: readonly BenchStep[] = [
 	{ name: "as is", free: true, ahead: true },
 	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
-	{ name: "no baskets, table, chairs", free: true, ahead: true, cut: "props" },
+	{ name: "no baskets, table, seats", free: true, ahead: true, cut: "props" },
 	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
 	{ name: "no shadows", free: true, ahead: true, cut: "casts" },
 	{ name: "no outlines", free: true, ahead: true, cut: "edges" },

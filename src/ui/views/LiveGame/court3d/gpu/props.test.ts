@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { COURT_W } from "../../courtSpots.ts";
-import { TABLE_Y } from "../arena.ts";
+import { courtsideSeats, TABLE_Y } from "../arena.ts";
+import { arenaSpecFor } from "../arenaSpec.ts";
 import { parseProps, PROP_MATERIALS, type Props } from "./props.ts";
 
 // A set as props.py exports it.
@@ -96,5 +97,58 @@ describe("the scorer's table and the benches built in Blender", () => {
 			}
 		}
 		assert.strictEqual(face, 4);
+	});
+});
+
+describe("the seats on the floor built in Blender", () => {
+	test("a chair at every seat the game sits someone in, none in the wall or the basket's base", async () => {
+		const p = await load("courtside");
+		assert.isAbove(p.solid, 0);
+		assert.strictEqual(p.clear, 0);
+		const pad = PROP_MATERIALS.indexOf("pad");
+		const trim = PROP_MATERIALS.indexOf("trim");
+		const at = (i: number) => ({
+			x: p.pos[i * 4]! * p.unit,
+			y: p.pos[i * 4 + 1]! * p.unit,
+			z: p.pos[i * 4 + 2]! * p.unit,
+		});
+		const tops: { x: number; y: number; z: number; mat: number }[] = [];
+		for (let i = 0; i < p.points; i++) {
+			const q = at(i);
+			const m = p.mat[i * 4]!;
+			// (The staff's chairs say whose they are, for their color; the
+			// others are nobody's.)
+			if (m === trim || m === pad) {
+				assert.strictEqual(p.mat[i * 4 + 1]! > 0, m === trim, `point ${i}`);
+			}
+			assert.strictEqual(p.mat[i * 4 + 2], 0);
+			assert.strictEqual(p.mat[i * 4 + 3], 0);
+			assert.isAtLeast(q.x, -13);
+			assert.isAtMost(q.x, COURT_W + 13);
+			assert.isAtLeast(q.y, -12);
+			assert.isAtLeast(q.z, -0.03);
+			const d = Math.min(q.x, COURT_W - q.x);
+			assert.isFalse(
+				d > -11.6 && d < -5 && Math.abs(q.y - 25) < 2.7 && q.z < 3,
+				`in a basket's base at ${q.x}, ${q.y}, ${q.z}`,
+			);
+			if (m === pad || m === trim) {
+				tops.push({ ...q, mat: m });
+			}
+		}
+		const { seats } = courtsideSeats(arenaSpecFor(undefined).courtside);
+		assert.isAbove(seats.length, 80);
+		for (const s of seats) {
+			const seat = tops.filter(
+				(q) =>
+					Math.hypot(q.x - s.at.x, q.y - s.at.y) < 1.1 &&
+					q.z > s.at.z + 1.2 &&
+					q.z < s.at.z + 1.5,
+			);
+			assert.isAbove(seat.length, 0, `no chair at ${s.at.x}, ${s.at.y}`);
+			for (const q of seat) {
+				assert.strictEqual(q.mat, s.staff === undefined ? pad : trim);
+			}
+		}
 	});
 });

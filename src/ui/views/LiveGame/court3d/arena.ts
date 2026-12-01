@@ -31,6 +31,7 @@ import {
 	SEAT_GAP,
 	TABLE_X0,
 	TABLE_X1,
+	type Pt,
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
@@ -1196,8 +1197,9 @@ const CS_STEP = 1.1;
 const CS_Y0 = -3;
 const CS_Y1 = COURT_H + 3;
 const CS_AISLES = [8.5, COURT_H - 8.5];
-// Beside the table: from the bench's end to the table's.
-const CS_BESIDE_Y = BENCH_Y - 0.4;
+// Beside the table: from the bench's end to the table's (the back row's
+// chair clear of the wall behind it).
+const CS_BESIDE_Y = BENCH_Y + 0.6;
 const CS_BESIDE_W = TABLE_X0 - BENCH_END - 1.6;
 // Behind each bench, up a step: its second row - the assistants, the
 // trainers, the video staff - so many places along it, this far back of the
@@ -1213,6 +1215,7 @@ const WAVE_MS = 260;
 const CLAP_MS = 140;
 // The nearest in front of the camera one is drawn (feet).
 const NEAREST = 2.5;
+export const COURTSIDE_NEAR = NEAREST;
 // A chair is this wide, and a seat this high off the floor (feet); and each
 // one's picture this big (feet), drawn this many px to the foot.
 const CS_CHAIR = 2.05;
@@ -1222,8 +1225,9 @@ const CS_CELL_H = 7.2;
 const CS_PX = 12;
 // (Space between the pictures, px - scaled down, none bleeds into the next.)
 const CS_GAP = 3;
-export type Courtside = {
-	// Each in his chair - and on his feet, arms up, both ways he waves them.
+// The pictures of them: each in his chair - and on his feet, arms up, both
+// ways he waves them.
+type CourtsideAtlases = {
 	atlas: HTMLCanvasElement;
 	atlasUp: HTMLCanvasElement;
 	atlasWave: HTMLCanvasElement;
@@ -1231,28 +1235,61 @@ export type Courtside = {
 	atlasStill: HTMLCanvasElement;
 	// Sat, his hands together at his chest - clapping.
 	atlasClap: HTMLCanvasElement;
+};
+export type Courtside = CourtsideAtlases & {
 	cols: number;
-	// Where each sits - his feet - and which picture is his; whether he is
-	// for the home team; the end he is at (if behind a basket); and how soon
-	// he is up when the building is (0 to 1, the first up first).
-	fans: { at: Pt3; cell: number; home: boolean; end?: Side; rise: number }[];
+	// Where each sits - his feet (or, with the chairs built, the middle of
+	// his chair's seat) - the way he faces, and which picture is his;
+	// whether he is for the home team; the end he is at (if behind a
+	// basket); and how soon he is up when the building is (0 to 1, the first
+	// up first).
+	fans: {
+		at: Pt3;
+		face: Pt;
+		cell: number;
+		home: boolean;
+		end?: Side;
+		rise: number;
+	}[];
 	// The steps the back rows are up on: each a box along the floor.
-	steps: { x0: number; x1: number; y0: number; y1: number; z: number }[];
+	steps: CourtsideStep[];
 	// Each bench's drinks coolers, and the towels by the table.
 	props: { at: Pt3; kind: "cooler" | "towels" }[];
 	cooler: string;
 	towels: string;
+	// The chairs' color; the staff's behind each bench (the road team's, the
+	// home team's).
+	chair: string;
+	staffChairs: [string, string];
+	// The people in them with no chairs in their pictures, for when the
+	// chairs are built in Blender (see gpu/props.ts): painted the first time
+	// they are wanted.
+	bare: () => CourtsideAtlases;
 };
-export const courtsideFor = (
-	home: ArenaTeam | undefined,
-	away: ArenaTeam | undefined,
-	spec: ArenaSpec,
-	faces?: CrowdFace[],
-): Courtside => {
-	const cs = spec.courtside;
-	const at: Pt3[] = [];
-	const endOf: (Side | undefined)[] = [];
-	const steps: Courtside["steps"] = [];
+type CourtsideStep = {
+	x0: number;
+	x1: number;
+	y0: number;
+	y1: number;
+	z: number;
+};
+export type CourtsideSeat = {
+	at: Pt3;
+	face: Pt;
+	end?: Side;
+	staff?: Side;
+};
+// Each seat on the floor - the middle of its seat (the floor under it), the
+// way it faces (the court), the end it is at (behind a basket), the team
+// whose staff sit in it (the second row behind a bench) - and the steps the
+// back rows are up on. (props.py's courtside_seats has them the same: its
+// chairs are built round these.)
+export const courtsideSeats = (cs: {
+	endRows: number;
+	cornerRows: number;
+}): { seats: CourtsideSeat[]; steps: CourtsideStep[] } => {
+	const seats: CourtsideSeat[] = [];
+	const steps: CourtsideStep[] = [];
 	for (const side of [0, 1] as const) {
 		const s = side === 0 ? -1 : 1;
 		const line = side === 0 ? 0 : COURT_W;
@@ -1281,8 +1318,11 @@ export const courtsideFor = (
 				) {
 					continue;
 				}
-				at.push({ x, y, z: r * CS_STEP });
-				endOf.push(side);
+				seats.push({
+					at: { x, y, z: r * CS_STEP },
+					face: { x: -s, y: 0 },
+					end: side,
+				});
 			}
 		}
 		const x0 = side === 0 ? BENCH_END + 0.8 : TABLE_X1 + 0.8;
@@ -1301,14 +1341,11 @@ export const courtsideFor = (
 			const n = Math.floor(CS_BESIDE_W / CS_CHAIR);
 			const first = x0 + (CS_BESIDE_W - n * CS_CHAIR) / 2 + CS_CHAIR / 2;
 			for (let x = first; x < x0 + CS_BESIDE_W; x += CS_CHAIR) {
-				at.push({ x, y, z: r * CS_STEP });
-				endOf.push(undefined);
+				seats.push({ at: { x, y, z: r * CS_STEP }, face: { x: 0, y: 1 } });
 			}
 		}
 	}
-	// The assistants, the trainers, the video staff, behind their bench -
-	// in the team's polo or black, a tablet in hand now and then.
-	const staffOf: (Side | undefined)[] = at.map(() => undefined);
+	// The assistants, the trainers, the video staff, behind their bench.
 	for (const t of [0, 1] as const) {
 		const x0 = benchStart(t) + 1.5;
 		const x1 = benchStart(t) + BENCH_LEN - 1.5;
@@ -1323,39 +1360,63 @@ export const courtsideFor = (
 			if (COOLER_AT.includes(t === 0 ? k : STAFF_N - 1 - k)) {
 				continue;
 			}
-			at.push({
-				x: x0 + ((x1 - x0) * k) / (STAFF_N - 1),
-				y: STAFF_Y,
-				z: STAFF_Z,
+			seats.push({
+				at: {
+					x: x0 + ((x1 - x0) * k) / (STAFF_N - 1),
+					y: STAFF_Y,
+					z: STAFF_Z,
+				},
+				face: { x: 0, y: 1 },
+				staff: t,
 			});
-			endOf.push(undefined);
-			staffOf.push(t);
 		}
 	}
-	// Each one's picture: his chair, his legs down to his shoes, him.
+	return { seats, steps };
+};
+// With the chairs built: how far in front of the middle of its seat each
+// one's feet are; how high its seat is (feet - props.py's SEAT_Z); and the
+// box round it (across, out its front and back from the middle, its top),
+// none of which is in front of him.
+const BUILT_FEET = 0.85;
+const BUILT_SEAT = 1.45;
+const BUILT_BOX = { half: 0.76, front: 0.75, back: -1.05, top: 3.4 };
+export const courtsideFor = (
+	home: ArenaTeam | undefined,
+	away: ArenaTeam | undefined,
+	spec: ArenaSpec,
+	faces?: CrowdFace[],
+): Courtside => {
+	const cs = spec.courtside;
+	const { seats, steps } = courtsideSeats(cs);
+	const at = seats.map((s) => s.at);
+	// The assistants, the trainers, the video staff - in the team's polo or
+	// black, a tablet in hand now and then.
+	const staffOf = seats.map((s) => s.staff);
+	// Each one's picture: his chair, his legs down to his shoes, him (or,
+	// bare, no chair: it is built).
 	const cols = 16;
 	const cw = Math.round(CS_CELL_W * CS_PX);
 	const ch = Math.round(CS_CELL_H * CS_PX);
-	const atlas = document.createElement("canvas");
-	atlas.width = cols * (cw + CS_GAP);
-	atlas.height = Math.ceil(at.length / cols) * (ch + CS_GAP);
-	const ctx = atlas.getContext("2d")!;
-	const atlasUp = document.createElement("canvas");
-	atlasUp.width = atlas.width;
-	atlasUp.height = atlas.height;
-	const up = atlasUp.getContext("2d")!;
-	const atlasWave = document.createElement("canvas");
-	atlasWave.width = atlas.width;
-	atlasWave.height = atlas.height;
-	const wave = atlasWave.getContext("2d")!;
-	const atlasClap = document.createElement("canvas");
-	atlasClap.width = atlas.width;
-	atlasClap.height = atlas.height;
-	const clap = atlasClap.getContext("2d")!;
-	const atlasStill = document.createElement("canvas");
-	atlasStill.width = atlas.width;
-	atlasStill.height = atlas.height;
-	const still = atlasStill.getContext("2d")!;
+	const sheet = () => {
+		const c = document.createElement("canvas");
+		c.width = cols * (cw + CS_GAP);
+		c.height = Math.ceil(at.length / cols) * (ch + CS_GAP);
+		return c;
+	};
+	const cells: ((bare: boolean, a: CourtsideAtlases) => void)[] = [];
+	const paint = (bare: boolean): CourtsideAtlases => {
+		const a: CourtsideAtlases = {
+			atlas: sheet(),
+			atlasUp: sheet(),
+			atlasWave: sheet(),
+			atlasStill: sheet(),
+			atlasClap: sheet(),
+		};
+		for (const cell of cells) {
+			cell(bare, a);
+		}
+		return a;
+	};
 	const homes: boolean[] = [];
 	const rng = makeCourtRng(
 		`courtside|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
@@ -1369,7 +1430,6 @@ export const courtsideFor = (
 		const oy = Math.floor(i / cols) * (ch + CS_GAP);
 		const x = ox + cw / 2;
 		const floor = oy + ch;
-		const yb = floor - CS_SEAT * px + 0.5 * px;
 		const staff = staffOf[i];
 		const crew = staff === undefined ? undefined : staff === 0 ? away : home;
 		const chair =
@@ -1400,118 +1460,135 @@ export const courtsideFor = (
 					? ("drink" as const)
 					: undefined;
 		homes.push(team);
-		// Sat in his chair - and clapping (see drawCourtside).
-		const seated = (g: CanvasRenderingContext2D, f: Fan) => {
-			g.fillStyle = chair;
-			g.beginPath();
-			g.roundRect(x - 0.85 * px, yb - 2.25 * px, 1.7 * px, 1.9 * px, 0.3 * px);
-			g.fill();
-			g.fillStyle = shade(cs.chair, -0.4);
-			g.fillRect(
-				x - 0.75 * px,
-				yb - 0.4 * px,
-				0.12 * px,
-				floor - yb + 0.4 * px,
-			);
-			g.fillRect(
-				x + 0.63 * px,
-				yb - 0.4 * px,
-				0.12 * px,
-				floor - yb + 0.4 * px,
-			);
-			for (const side of [-1, 1]) {
-				g.fillStyle = pants;
-				g.fillRect(
-					x + side * 0.08 * px - (side < 0 ? 0.42 * px : 0),
-					yb - 0.5 * px,
-					0.42 * px,
-					floor - yb + 0.3 * px,
-				);
-				g.fillStyle = shoes;
-				g.beginPath();
-				g.ellipse(
-					x + side * 0.3 * px,
-					floor - 0.14 * px,
-					0.28 * px,
-					0.14 * px,
-					0,
-					0,
-					Math.PI * 2,
-				);
-				g.fill();
-			}
-			drawFan(g, f, px);
-		};
-		const fan: Fan = {
-			x,
-			yb,
-			bodyW,
-			color,
-			skin,
-			...(face ? { face } : {}),
-			pants,
-			...(number === undefined ? {} : { number }),
-			...(holding ? { holding } : {}),
-		};
-		seated(ctx, fan);
-		seated(clap, { ...fan, holding: "clap" });
 		// On his feet: in front of his chair, legs straight, arms up - a
 		// towel going, some of the home fans - and waving them, the other
 		// way.
 		const arms = rng() < 0.5 ? 1 : 2;
 		const reach = 1.2 + rng() * 0.4;
 		const towel = team && rng() < 0.3;
-		for (const [g, a] of [
-			[up, arms],
-			[wave, 3 - arms],
-			[still, 0],
-		] as const) {
-			g.fillStyle = chair;
-			g.beginPath();
-			g.roundRect(x - 0.85 * px, yb - 2.25 * px, 1.7 * px, 1.9 * px, 0.3 * px);
-			g.fill();
-			const hips = floor - 3.05 * px;
-			for (const side of [-1, 1]) {
-				g.fillStyle = pants;
-				g.fillRect(
-					x + side * 0.06 * px - (side < 0 ? 0.4 * px : 0),
-					hips - 0.1 * px,
-					0.4 * px,
-					floor - hips,
-				);
-				g.fillStyle = shoes;
+		cells.push((bare, a) => {
+			// (Bare, sat as high as the built chair's seat.)
+			const yb = floor - (bare ? BUILT_SEAT : CS_SEAT - 0.5) * px;
+			const back = (g: CanvasRenderingContext2D) => {
+				g.fillStyle = chair;
 				g.beginPath();
-				g.ellipse(
-					x + side * 0.26 * px,
-					floor - 0.14 * px,
-					0.28 * px,
-					0.14 * px,
-					0,
-					0,
-					Math.PI * 2,
+				g.roundRect(
+					x - 0.85 * px,
+					yb - 2.25 * px,
+					1.7 * px,
+					1.9 * px,
+					0.3 * px,
 				);
 				g.fill();
+			};
+			// Sat in his chair - and clapping (see drawCourtside).
+			const seated = (g: CanvasRenderingContext2D, f: Fan) => {
+				if (!bare) {
+					back(g);
+					g.fillStyle = shade(cs.chair, -0.4);
+					g.fillRect(
+						x - 0.75 * px,
+						yb - 0.4 * px,
+						0.12 * px,
+						floor - yb + 0.4 * px,
+					);
+					g.fillRect(
+						x + 0.63 * px,
+						yb - 0.4 * px,
+						0.12 * px,
+						floor - yb + 0.4 * px,
+					);
+				}
+				for (const side of [-1, 1]) {
+					g.fillStyle = pants;
+					g.fillRect(
+						x + side * 0.08 * px - (side < 0 ? 0.42 * px : 0),
+						yb - 0.5 * px,
+						0.42 * px,
+						floor - yb + 0.3 * px,
+					);
+					g.fillStyle = shoes;
+					g.beginPath();
+					g.ellipse(
+						x + side * 0.3 * px,
+						floor - 0.14 * px,
+						0.28 * px,
+						0.14 * px,
+						0,
+						0,
+						Math.PI * 2,
+					);
+					g.fill();
+				}
+				drawFan(g, f, px);
+			};
+			const fan: Fan = {
+				x,
+				yb,
+				bodyW,
+				color,
+				skin,
+				...(face ? { face } : {}),
+				pants,
+				...(number === undefined ? {} : { number }),
+				...(holding ? { holding } : {}),
+			};
+			seated(a.atlas.getContext("2d")!, fan);
+			seated(a.atlasClap.getContext("2d")!, { ...fan, holding: "clap" });
+			for (const [pic, n] of [
+				[a.atlasUp, arms],
+				[a.atlasWave, 3 - arms],
+				[a.atlasStill, 0],
+			] as const) {
+				const g = pic.getContext("2d")!;
+				if (!bare) {
+					back(g);
+				}
+				const hips = floor - 3.05 * px;
+				for (const side of [-1, 1]) {
+					g.fillStyle = pants;
+					g.fillRect(
+						x + side * 0.06 * px - (side < 0 ? 0.4 * px : 0),
+						hips - 0.1 * px,
+						0.4 * px,
+						floor - hips,
+					);
+					g.fillStyle = shoes;
+					g.beginPath();
+					g.ellipse(
+						x + side * 0.26 * px,
+						floor - 0.14 * px,
+						0.28 * px,
+						0.14 * px,
+						0,
+						0,
+						Math.PI * 2,
+					);
+					g.fill();
+				}
+				drawFan(
+					g,
+					{
+						...fan,
+						holding: undefined,
+						yb: floor - 2 * px,
+						...(n === 0
+							? { stood: i % 4 === 0 ? ("head" as const) : ("down" as const) }
+							: {
+									arms: {
+										up: n as 1 | 2,
+										reach,
+										...(towel ? { towel: "#f4f4f2" } : {}),
+									},
+								}),
+					},
+					px,
+				);
 			}
-			drawFan(
-				g,
-				{
-					...fan,
-					holding: undefined,
-					yb: floor - 2 * px,
-					...(a === 0
-						? { stood: i % 4 === 0 ? ("head" as const) : ("down" as const) }
-						: {
-								arms: {
-									up: a as 1 | 2,
-									reach,
-									...(towel ? { towel: "#f4f4f2" } : {}),
-								},
-							}),
-				},
-				px,
-			);
-		}
+		});
 	});
+	const plain = paint(false);
+	let bare: CourtsideAtlases | undefined;
 	// Each bench's two coolers, side by side in its second row; the towels,
 	// a stack on the floor at each end of the table.
 	const props: Courtside["props"] = [];
@@ -1533,23 +1610,25 @@ export const courtsideFor = (
 		});
 	}
 	return {
-		atlas,
-		atlasUp,
-		atlasWave,
-		atlasStill,
-		atlasClap,
+		...plain,
 		cols,
-		fans: at.map((p, cell) => ({
-			at: p,
+		fans: seats.map((seat, cell) => ({
+			at: seat.at,
+			face: seat.face,
 			cell,
 			home: homes[cell]!,
-			...(endOf[cell] === undefined ? {} : { end: endOf[cell] }),
+			...(seat.end === undefined ? {} : { end: seat.end }),
 			rise: rng(),
 		})),
 		steps,
 		props,
 		cooler: spec.bench.cooler,
 		towels: spec.bench.towels,
+		chair: cs.chair,
+		staffChairs: [away, home].map((t) =>
+			shade(teamColor(t, 0, "#2d3a55"), -0.3),
+		) as [string, string],
+		bare: () => (bare ??= paint(true)),
 	};
 };
 // A cooler on its stand (feet): a drum this wide and tall, its white lid,
@@ -1660,6 +1739,27 @@ const propPicture = (
 	}
 	return cv;
 };
+// The nearest any of a built chair is to the camera (its corners'): the
+// person in it drawn nearer still, so none of it is in front of him.
+const chairDepth = (cam: Camera, f: Courtside["fans"][number]): number => {
+	const { half, front, back, top } = BUILT_BOX;
+	let d = Number.POSITIVE_INFINITY;
+	for (const a of [-half, half]) {
+		for (const b of [front, back]) {
+			for (const z of [0, top]) {
+				d = Math.min(
+					d,
+					depthOf(cam, {
+						x: f.at.x + f.face.y * a + f.face.x * b,
+						y: f.at.y - f.face.x * a + f.face.y * b,
+						z: f.at.z + z,
+					}),
+				);
+			}
+		}
+	}
+	return d;
+};
 // Each frame: the steps, then the people - the furthest first.
 // (`up`: how far up the building is - this end of it, or the side - 0 to
 // 1: the home fans up first, most of them by the time it is all the way;
@@ -1676,7 +1776,12 @@ export const drawCourtside = (
 	clapping: (home: boolean) => boolean = () => false,
 	// Up and still, arms down (see the crowd's `still`).
 	still: (end: Side | undefined) => boolean = () => false,
+	// The chairs, the steps, the coolers and the towels built in Blender and
+	// drawn already (see gpu/props.ts): the people alone, each in front of
+	// his chair.
+	built = false,
 ) => {
+	const pics = built ? c.bare() : c;
 	const cw = Math.round(CS_CELL_W * CS_PX);
 	const ch = Math.round(CS_CELL_H * CS_PX);
 	// (The people and the things at the benches, the furthest first.)
@@ -1697,14 +1802,23 @@ export const drawCourtside = (
 		if (depthOf(cam, f.at) < NEAREST) {
 			continue;
 		}
-		const p = project(cam, f.at);
+		const p = project(
+			cam,
+			built
+				? {
+						x: f.at.x + f.face.x * BUILT_FEET,
+						y: f.at.y + f.face.y * BUILT_FEET,
+						z: f.at.z,
+					}
+				: f.at,
+		);
 		const w = CS_CELL_W * p.k;
 		const h = CS_CELL_H * p.k;
 		if (p.x + w < 0 || p.x - w > cam.viewW || p.y < 0 || p.y - h > cam.viewH) {
 			continue;
 		}
 		placed.push({
-			d: p.depth,
+			d: built ? Math.min(p.depth, chairDepth(cam, f) - 0.05) : p.depth,
 			x: p.x,
 			y: p.y,
 			k: p.k,
@@ -1716,7 +1830,7 @@ export const drawCourtside = (
 				clapping(f.home) && Math.floor(now / CLAP_MS + f.rise * 5) % 2 === 1,
 		});
 	}
-	for (const p of c.props) {
+	for (const p of built ? [] : c.props) {
 		if (depthOf(cam, p.at) < NEAREST) {
 			continue;
 		}
@@ -1725,7 +1839,7 @@ export const drawCourtside = (
 	}
 	placed.sort((a, b) => b.d - a.d);
 	// (Each step a box: its top and its sides, dark.)
-	for (const s of c.steps) {
+	for (const s of built ? [] : c.steps) {
 		if (
 			[s.x0, s.x1].some((x) =>
 				[s.y0, s.y1].some((y) => depthOf(cam, { x, y, z: 0 }) < NEAREST),
@@ -1789,13 +1903,13 @@ export const drawCourtside = (
 		pr.sprite(
 			q.stood
 				? q.waving
-					? c.atlasWave
+					? pics.atlasWave
 					: q.still
-						? c.atlasStill
-						: c.atlasUp
+						? pics.atlasStill
+						: pics.atlasUp
 				: q.clapped
-					? c.atlasClap
-					: c.atlas,
+					? pics.atlasClap
+					: pics.atlas,
 			(q.cell % c.cols) * (cw + CS_GAP),
 			Math.floor(q.cell / c.cols) * (ch + CS_GAP),
 			cw,
