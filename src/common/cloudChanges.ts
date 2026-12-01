@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 806,
+		date: "2026-12-01",
+		text: "3D game: a player walking into a jump shot takes a quick last step to set both feet under him before he goes up, instead of jumping with one foot left out wide behind him.",
+	},
+	{
 		n: 805,
 		date: "2026-12-01",
 		text: '3D Plays "From NBA tracking": a shooter catches the pass where NBA shooters catch it before a jumper, so he less often takes it inside the arc and backs out to shoot a three. Passes are no longer caught out of bounds.',
