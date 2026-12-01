@@ -11,6 +11,7 @@ const BLACKLIST = {
 	worker: [...LODASH_BLACKLIST, /\/ui/, /^react/],
 	court: [...LODASH_BLACKLIST, /\/worker/, /^react/],
 	field: [...LODASH_BLACKLIST, /\/worker/, /^react/],
+	heads: [...LODASH_BLACKLIST, /\/worker/, /^react/],
 };
 
 const buildFile = async (

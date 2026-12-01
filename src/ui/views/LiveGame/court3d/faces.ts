@@ -8,6 +8,7 @@ import {
 	type HeadNose,
 	MOUTH_PART,
 } from "./headGeo.ts";
+import { buildHeadDeep } from "./headWorker.ts";
 
 // EACH PLAYER'S HEAD, ready to draw: his faces.js face drawn once into a
 // small canvas, cropped to the head, so the court can stamp it on
@@ -721,8 +722,11 @@ export const loadHeadDeep = async (
 	const svg = await layersSvg(drawn, colors, capOn);
 	const layers = await inTurn(() => layersOf(svg));
 	const tone = headColors(drawn);
-	const field = await inTurn(async () =>
-		headField(layers, {
+	// (His shape and its meshes off the page - see headWorker.ts; or here,
+	// each in its turn.)
+	const deep = await buildHeadDeep(
+		layers,
+		{
 			skin: bytes(tone.skin, DEFAULT_SKIN),
 			hair: bytes(tone.hair, DEFAULT_HAIR),
 			bald: tone.cut === "bald",
@@ -730,9 +734,12 @@ export const loadHeadDeep = async (
 			nose: noseOf(face),
 			cut: tone.style,
 			ear: face.ear?.id,
-		}),
+		},
+		async (l, t) => {
+			const field = await inTurn(async () => headField(l, t));
+			return field ? inTurn(async () => headMeshes(field)) : undefined;
+		},
 	);
-	const deep = field ? await inTurn(async () => headMeshes(field)) : undefined;
 	if (deep && bare) {
 		deep.bare = true;
 		deep.face = face;
