@@ -34,16 +34,21 @@ export type TightsLength = (typeof TIGHTS_LENGTHS)[number];
 export const WRIST_WIDTHS = ["thin", "wide", "long"] as const;
 export type WristWidth = (typeof WRIST_WIDTHS)[number];
 
+// What is on a knee: a thin sleeve (not said), a sleeve with a pad over the
+// kneecap, a brace hinged at each side, an old pad round the kneecap alone.
+export const KNEE_STYLES = ["sleeve", "padded", "brace", "pad"] as const;
+export type KneeStyle = (typeof KNEE_STYLES)[number];
+
 // Which arm or leg: right, left, both.
 export type GearSide = "R" | "L" | "RL";
 export const GEAR_SIDES: readonly GearSide[] = ["R", "L", "RL"];
 
 export type PlayerGear = {
 	// A sleeve on his shooting arm (whichever hand he shoots with), the other
-	// arm, or both: wrist to biceps, or wrist to elbow.
+	// arm, or both: wrist to biceps, wrist to elbow, or elbow to shoulder.
 	sleeve?: {
 		arm: "shoot" | "other" | "both";
-		length: "full" | "forearm";
+		length: "full" | "forearm" | "upper";
 		color?: GearColor;
 	} | null;
 	// (Its width: see WRIST_WIDTHS.)
@@ -54,7 +59,8 @@ export type PlayerGear = {
 		color?: GearColor;
 		length?: TightsLength;
 	} | null;
-	knee?: { legs: GearSide; color?: GearColor } | null;
+	// (Which kind: see KNEE_STYLES.)
+	knee?: { legs: GearSide; color?: GearColor; style?: KneeStyle } | null;
 	sock?: GearColor;
 	// How high his socks come (see SOCK_HEIGHTS), and stripes round their
 	// top: two of a color, or three with the middle one of its own color
@@ -74,7 +80,9 @@ export type PlayerGear = {
 	// A pad on an elbow, tape round the fingers of a hand, a brace on an
 	// ankle.
 	elbow?: { arms: GearSide; color?: GearColor } | null;
-	tape?: { hands: GearSide } | null;
+	// (Which fingers: bits, first finger 1 to little finger 8, thumb 16 - not
+	// said, his own; no color: white.)
+	tape?: { hands: GearSide; fingers?: number; color?: GearColor } | null;
 	ankle?: { legs: GearSide; color?: GearColor } | null;
 	// A clear mask over his nose, goggles (false: none, whatever he has
 	// hurt).
@@ -183,7 +191,7 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		const color = pieceColor(raw.sleeve.color);
 		if (
 			(arm === "shoot" || arm === "other" || arm === "both") &&
-			(length === "full" || length === "forearm") &&
+			(length === "full" || length === "forearm" || length === "upper") &&
 			color !== undefined
 		) {
 			out.sleeve = { arm, length, ...(color ? { color } : {}) };
@@ -213,8 +221,19 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		out.tape = null;
 	} else if (isObject(raw.tape)) {
 		const hands = sideOf(raw.tape.hands);
-		if (hands) {
-			out.tape = { hands };
+		const color = pieceColor(raw.tape.color);
+		const fingers = raw.tape.fingers;
+		if (hands && color !== undefined) {
+			out.tape = {
+				hands,
+				...(typeof fingers === "number" &&
+				Number.isInteger(fingers) &&
+				fingers > 0 &&
+				fingers < 32
+					? { fingers }
+					: {}),
+				...(color ? { color } : {}),
+			};
 		}
 	}
 
@@ -260,6 +279,12 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 					(TIGHTS_LENGTHS as readonly unknown[]).includes(v.length)
 				) {
 					out.tights!.length = v.length as TightsLength;
+				}
+				if (
+					key === "knee" &&
+					(KNEE_STYLES as readonly unknown[]).includes(v.style)
+				) {
+					out.knee!.style = v.style as KneeStyle;
 				}
 			}
 		}

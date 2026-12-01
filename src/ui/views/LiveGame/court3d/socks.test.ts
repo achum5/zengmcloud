@@ -85,6 +85,8 @@ describe("socks", () => {
 		assert.isTrue(tapedFinger(0b1100, 2));
 		assert.isFalse(tapedFinger(0b1100, 1));
 		assert.isFalse(tapedFinger(0b1111, 4));
+		assert.isTrue(tapedFinger(0b10000, 4));
+		assert.isFalse(tapedFinger(0b11111, 5));
 		assert.isFalse(tapedFinger(0b1111, -1));
 	});
 

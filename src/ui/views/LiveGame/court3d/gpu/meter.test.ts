@@ -1,0 +1,65 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+const lines: string[] = [];
+vi.mock("../runLog.ts", () => ({
+	logLine: (text: string) => {
+		lines.push(text);
+	},
+	awayIn: () => false,
+	sinceCut: () => undefined,
+}));
+
+const { makeMeter, meterTick } = await import("./meter.ts");
+
+// Frames every `gap` ms from `from` for `ms`, paused or not: the time after.
+const run = (
+	m: ReturnType<typeof makeMeter>,
+	from: number,
+	ms: number,
+	gap: number,
+	still = false,
+) => {
+	let t = from;
+	for (; t < from + ms; t += gap) {
+		meterTick(
+			m,
+			null,
+			t,
+			1,
+			{ eval: 1 },
+			{ gpu: true, fps: 60, w: 100, h: 100, where: "Q1", still },
+		);
+	}
+	return t;
+};
+
+describe("the frame rate meter", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	test("paused frames (drawn at 30 on purpose) are left out of the frame rate and told apart", () => {
+		const m = makeMeter();
+		let t = run(m, 1000, 3000, 1000 / 60);
+		t = run(m, t, 5000, 1000 / 30, true);
+		t = run(m, t, 4000, 1000 / 60);
+		const said = lines.filter((l) => l.includes("fps"));
+		expect(said.length).toBeGreaterThan(0);
+		for (const l of said) {
+			// (Never "30 fps" or late off the paused frames.)
+			expect(l).toMatch(/· (59|60|61) fps ·/);
+			expect(l).toMatch(/· 0% late ·/);
+		}
+		expect(said.at(-1)).toMatch(/s: (59|60|61) fps \(play 100%, paused 5 s\)/);
+	});
+
+	test("no line off the first moment played again after a pause", () => {
+		const m = makeMeter();
+		let t = run(m, 1000, 11_000, 1000 / 60, true);
+		expect(lines.filter((l) => l.includes("fps"))).toHaveLength(0);
+		t = run(m, t, 600, 1000 / 60);
+		expect(lines.filter((l) => l.includes("fps"))).toHaveLength(0);
+		run(m, t, 1000, 1000 / 60);
+		expect(lines.filter((l) => l.includes("fps"))).toHaveLength(1);
+	});
+});

@@ -3,6 +3,7 @@ import { type Camera, depthOf, project } from "../camera.ts";
 import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
 import { paintBowlOn } from "../bowlGl.ts";
 import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
+import { boardAlt, boardPicture } from "../jumbotron.ts";
 import { floorRing, floorShade } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
@@ -19,6 +20,7 @@ import {
 	overlays,
 	propsLookOf,
 	courtsideLookOf,
+	extrasLookOf,
 	tableLookOf,
 	warmupLook,
 } from "../scene.ts";
@@ -57,6 +59,22 @@ import {
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
 import { propsDraw, propsReady } from "./props.ts";
+import {
+	boardDraw,
+	boardInSight,
+	boardPaint,
+	boardReady,
+} from "./scoreboard.ts";
+import {
+	floorGearOf,
+	type GearOne,
+	gearDraw,
+	gearReady,
+	heldAt,
+	heldPiece,
+	isPhotographer,
+	PER_ONE,
+} from "./gear.ts";
 import { LOOK } from "./look.ts";
 import {
 	headsDeepDraw,
@@ -639,6 +657,13 @@ export const prepGpu = (
 	// nearest first.
 	sc.men ??= menOnto(gl);
 	const men: ManReady[] = [];
+	// The photographers' gear built in Blender, once it is in (see gear.ts):
+	// the camera in his hands drawn by it, not by the sculptor (see
+	// heldOff). (Not under test without the baskets, table and seats.)
+	const gearGl =
+		sc.men && fl && cut !== "sheet" && cut !== "props"
+			? gearReady(gl)
+			: undefined;
 	// Who shows in the floor (his shadows, his reflection) - not a man sat
 	// down, nor the four at the table - and who has a pool of shadow round
 	// his feet (not those four).
@@ -673,6 +698,7 @@ export const prepGpu = (
 			}),
 			...(f.crew ?? []).map((c) => ({
 				...c,
+				look: gearGl ? heldOff(c.look) : c.look,
 				table: atTable(c.st.pid),
 				slow: !isOfficial(c.st.pid),
 			})),
@@ -713,6 +739,44 @@ export const prepGpu = (
 		}
 		men.sort((a, b) => a.depth - b.depth);
 		men.length = Math.min(men.length, MEN_MAX);
+	}
+	// Where each piece of the gear is: each camera in its man's hands (those
+	// drawn), and what each photographer keeps on the floor behind him in
+	// the arena.
+	const gearOnes: GearOne[] = [];
+	if (gearGl) {
+		// (Each one's numbers in one of the same arrays each frame.)
+		const ofOne = (): Float32Array => {
+			const at = (GEAR_AT[gearOnes.length] ??= new Float32Array(PER_ONE));
+			at.fill(0);
+			return at;
+		};
+		const kOf = new Map<number, number>();
+		for (const man of men) {
+			if (!HELD.has(man.look)) {
+				continue;
+			}
+			const at = ofOne();
+			heldAt(man.st, man.b.sk.armR.end, man.b.q, at);
+			gearOnes.push({ piece: heldPiece(man.st.pid, man.b.k), at });
+			kOf.set(man.st.pid, man.b.k);
+		}
+		if (!f.venue) {
+			for (const c of f.crew ?? []) {
+				if (!isPhotographer(c.st.pid)) {
+					continue;
+				}
+				for (const it of floorGearOf(c.st.pid, c.st, kOf.get(c.st.pid))) {
+					const at = ofOne();
+					at[0] = it.x;
+					at[1] = it.y;
+					at[3] = it.yaw;
+					at[8] = 1;
+					at[14] = 1;
+					gearOnes.push({ piece: it.piece, at });
+				}
+			}
+		}
 	}
 	lap("men");
 	// What the page would draw over it all: the baskets, and the ball where
@@ -762,6 +826,33 @@ export const prepGpu = (
 			? courtsideLookOf(f)
 			: undefined;
 	const seats = seatsLook ? propsReady(gl, "courtside") : undefined;
+	// And what is on the table and round the benches: the monitors, the
+	// towels, the coolers, the bottles.
+	const thingsLook =
+		shown && penned && !f.venue && cut !== "props"
+			? extrasLookOf(f)
+			: undefined;
+	const things = thingsLook ? propsReady(gl, "extras") : undefined;
+	// The board over center court built in Blender (see scoreboard.ts), its
+	// screens brought up to date. (Not under test without the stands.)
+	const jb = f.arena.jumbotron;
+	const board =
+		shown && penned && !f.venue && jb?.board && cut !== "bowl"
+			? boardReady(gl, jb.board)
+			: undefined;
+	if (board && jb && boardInSight(m, board)) {
+		const live = {
+			...(f.score ? { score: f.score } : {}),
+			clock: f.clock ?? "",
+			period: f.period ?? "",
+		};
+		const alt = boardAlt(f.moment.t);
+		const ribbon = f.arena.boards.ribbon[screen];
+		boardPaint(gl, board, {
+			pic: (name, ft) => boardPicture(jb, name, ft, screen, alt, live, ribbon),
+			owner: jb,
+		});
+	}
 	sheetBegin(sheet);
 	penBegin(pen);
 	// Somewhere else on the floor (draft night): the stands and its own
@@ -777,7 +868,7 @@ export const prepGpu = (
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
-	const above = shown ? overlays(f, screen) : [];
+	const above = shown ? overlays(f, screen, !!board) : [];
 	const over = itemsPut(sheet, cam, penned ? penPut(pen, cam, above) : above);
 	lap("pen");
 	// (A man whose head is a shape with depth - see heads3d.ts - has none
@@ -1051,6 +1142,9 @@ export const prepGpu = (
 			if (seats && seatsLook) {
 				propsDraw(gl, seats, m, seatsLook, false);
 			}
+			if (things && thingsLook) {
+				propsDraw(gl, things, m, thingsLook, false);
+			}
 			if (tabled || seated) {
 				lap("props");
 			}
@@ -1067,6 +1161,16 @@ export const prepGpu = (
 			linesDraw(gl, fl, m, f.lineColor);
 		}
 		lap("floor");
+		// The board over center court (see scoreboard.ts), solid: after the
+		// floor (laid down flat over all else), before the men (who go in
+		// front of it from under it).
+		if (board && boardInSight(m, board)) {
+			boardDraw(gl, board, m, cam);
+			if (sc.men) {
+				menUnknown(sc.men, true);
+			}
+			lap("board");
+		}
 		// The baskets built in Blender (see props.ts), solid: over the men's
 		// reflections and shadows on the floor, which run on in under them; in
 		// front of the men behind them, behind the men in front.
@@ -1182,6 +1286,22 @@ export const prepGpu = (
 			gl.depthMask(true);
 			lap("under", "casts");
 			drawBuilt();
+			// The photographers' gear (see gear.ts): in front of the men behind
+			// it, behind the men in front.
+			if (gearGl && gearOnes.length > 0) {
+				const h = Math.hypot(cam.fwd.x, cam.fwd.y) || 1;
+				gearDraw(
+					gl,
+					gearGl,
+					m,
+					gearOnes,
+					[-cam.fwd.x / h, -cam.fwd.y / h, 0],
+					[cam.right.x, cam.right.y, cam.right.z],
+					f.venue?.tint ?? WHITE,
+				);
+				menUnknown(g, true);
+				lap("gear");
+			}
 			// Each man's dark edge round him, then him.
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(EDGE_CULL);
@@ -1399,6 +1519,7 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"tableClap",
 	"chairSit",
 	"kneel",
+	"kneelLap",
 	"kneelShoot",
 	"shootStand",
 	"crossed",
@@ -1423,6 +1544,27 @@ const SAT_ANIMS: ReadonlySet<string> = new Set([
 // (So far on the floor, ft, or round, radians, since: made ready again.)
 const SLOW_MOVE = 0.05;
 const SLOW_TURN = 0.02;
+// Where each piece of the photographers' gear is drawn (see gearOnes): the
+// same arrays each frame.
+const GEAR_AT: Float32Array[] = [];
+
+// A photographer's look with no camera in it for the sculptor to make: his
+// camera drawn by gear.ts, in his hands (the same look each time for the
+// same man, so he is made ready no more often for it).
+const HELD = new WeakSet<Look>();
+const heldOffs = new WeakMap<Look, Look>();
+const heldOff = (look: Look): Look => {
+	if (!look.outfit?.camera) {
+		return look;
+	}
+	let off = heldOffs.get(look);
+	if (!off) {
+		off = { ...look, outfit: { ...look.outfit, camera: false } };
+		heldOffs.set(look, off);
+		HELD.add(off);
+	}
+	return off;
+};
 const readied = (
 	sc: Scene,
 	cam: Camera,
