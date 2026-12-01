@@ -350,8 +350,11 @@ type Scene = {
 // (Every so often, ms: a frame waited for - see cardMs. Waited for once,
 // at the end of all of it, for its time in all; every so many times, after
 // each part of it too, for the log - each wait a stall, a phone's picture put
-// away and fetched back again for each part.)
-const CARD_EVERY = 2000;
+// away and fetched back again for each part. And each a frame late, most
+// likely: the page waits out the card's whole frame in the middle of its
+// own, and works out the next one after - every 2 s, a frame in 120 on
+// Alex's iPhone, 2026-12-01, of the 2 to 7 in 100 that came late.)
+const CARD_EVERY = 5000;
 const CARD_PARTS_EVERY = 5;
 const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;

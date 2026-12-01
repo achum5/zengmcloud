@@ -22,7 +22,10 @@ import {
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { useHideTitleBar } from "../../components/TeamBanner.tsx";
 import { MatchupLine } from "./MatchupLine.tsx";
-import WatchMenu, { type BroadcastPick } from "./WatchMenu.tsx";
+import WatchMenu, {
+	type BroadcastPick,
+	type FollowTeam,
+} from "./WatchMenu.tsx";
 import {
 	CONDENSED_KEYS,
 	getCondensed,
@@ -1769,6 +1772,23 @@ export const LiveGame = (props: View<"liveGame">) => {
 					onChange: (tid) => setBugPick({ gid: localGid, tid }),
 				}
 			: undefined;
+	// Whom the 3D camera can follow (see WatchMenu): each side's men,
+	// visitors first - any not out hurt, or who has played.
+	const followable: FollowTeam[] | undefined =
+		__SPORT === "basketball" && boxScore.current?.teams?.length === 2
+			? [boxScore.current.teams[1], boxScore.current.teams[0]].map(
+					(t: any) => ({
+						abbrev: t?.abbrev ?? "",
+						players: ((t?.players ?? []) as any[])
+							.filter(
+								(pl) =>
+									typeof pl?.pid === "number" &&
+									(!(pl.injury?.gamesRemaining > 0) || pl.min > 0),
+							)
+							.map((pl) => ({ pid: pl.pid as number, name: String(pl.name) })),
+					}),
+				)
+			: undefined;
 	const followerRef = useRef(isFollower);
 	followerRef.current = isFollower;
 	// Following in 3D a device that says where its court is: this one plays
@@ -3377,6 +3397,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 				setSpeed3d(String(s));
 			}}
 			broadcast={broadcastPick}
+			followable={followable}
 			label={
 				keyPlays.on ? (
 					<span className="small me-1">{keyPlays.minutes}m</span>

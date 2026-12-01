@@ -3582,6 +3582,10 @@ const aheadX = (tl: CourtTimeline, t: number): number => {
 	const x0 = at(k0);
 	return u > 0 ? x0 + (at(k0 + LEAD_STEP_MS) - x0) * u : x0;
 };
+// Where the ball is going along the floor (as the main camera leads the
+// play) - for the other cameras too (see cameraView.ts).
+export const playAhead = (tl: CourtTimeline, t: number): number =>
+	aheadX(tl, Math.min(tl.end, t + LEAD_MS));
 
 // A free throw's shot: about two thirds as wide as the whole floor's (but
 // never narrower than FT_MIN_W feet, and these widths without one), and

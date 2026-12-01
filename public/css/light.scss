@@ -1431,6 +1431,37 @@ tr.table-warning:hover > td {
 	color: rgba(255, 255, 255, 0.7);
 	white-space: nowrap;
 }
+.watch-menu-value {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+// A slider with its name and its value either side, lined up with the
+// ones over and under it.
+.watch-menu-slider {
+	.watch-menu-name {
+		flex: none;
+		width: 4.1rem;
+	}
+	.watch-menu-value {
+		flex: none;
+		width: 2.6rem;
+		text-align: right;
+	}
+}
+// A team's name over its men, in a list of them.
+.watch-menu-head {
+	min-height: 1.5rem;
+	padding-top: 0.5rem;
+	color: rgba(255, 255, 255, 0.55);
+	font-size: 0.75rem;
+	font-weight: 600;
+	cursor: default;
+	&:hover {
+		background: none;
+	}
+}
 .watch-menu-chevron {
 	flex: none;
 	color: rgba(255, 255, 255, 0.55);
