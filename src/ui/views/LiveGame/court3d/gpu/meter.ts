@@ -83,6 +83,7 @@ export const meterTick = (
 		h,
 		sheet,
 		card,
+		whole,
 		where,
 		shot,
 	}: {
@@ -94,6 +95,9 @@ export const meterTick = (
 		// The card's own time on each part of a frame, now and then (see
 		// GpuScene card).
 		card?: Record<string, number>;
+		// The card's own time on a whole frame, the last time it was looked
+		// at (see GpuScene whole), and the picture's pixels then.
+		whole?: { ms: number; px: number };
 		// Where in the game the picture is, for the log.
 		where?: string;
 		// What the picture is on: the play, a huddle, a replay...
@@ -171,6 +175,11 @@ export const meterTick = (
 		`between ${Math.max(0, 1000 / rate - mean).toFixed(1)}`,
 		...each,
 		...(card === undefined ? [] : [cardText(card)]),
+		...(whole === undefined
+			? []
+			: [
+					`frame on the card ${whole.ms.toFixed(1)} ms at ${(whole.px / 1e6).toFixed(2)} MP`,
+				]),
 		`worst ${Math.round(m.work[worst]!)}${wp ? ` (${wp[0]} ${Math.round(wp[1])})` : ""}`,
 		`${w}×${h}${sheet ? ` (sheet ${sheet.wide}×${sheet.tall})` : ""}`,
 		...(mem ? [`${Math.round(mem.usedJSHeapSize / 2 ** 20)} MB`] : []),

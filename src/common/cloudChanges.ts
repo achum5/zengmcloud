@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 836,
+		date: "2026-12-01",
+		text: "3D game: smoother on phones. When the players fill the screen and the phone starts falling behind, the picture gets a bit less sharp within a second or two instead of eight or more, and it stays at a sharpness the phone can keep up with instead of switching back and forth. The players, their reflections and their shadows are also quicker for a phone to draw.",
+	},
+	{
 		n: 835,
 		date: "2026-12-01",
 		text: "Customize Player: the Gear section can set how long a player's shorts are: Short, Mid-thigh, Above the knee or To the knee. 3D game: in the years when shorts were getting longer or shorter, a few players are ahead of the change and a few behind it, like the long shorts some wore in the late eighties and the short ones a few kept into the nineties.",

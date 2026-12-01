@@ -64,6 +64,7 @@ export const compileSoon = (
 	gl: WebGL2RenderingContext,
 	vert: string,
 	frag: string,
+	locs?: readonly string[],
 ): (() => Prog | null | undefined) => {
 	const ext = gl.getExtension("KHR_parallel_shader_compile") as {
 		COMPLETION_STATUS_KHR: number;
@@ -82,6 +83,9 @@ export const compileSoon = (
 		gl.compileShader(sh);
 		gl.attachShader(p, sh);
 		shaders.push(sh);
+	}
+	for (const [i, name] of (locs ?? []).entries()) {
+		gl.bindAttribLocation(p, i, name);
 	}
 	gl.linkProgram(p);
 	let made: Prog | null | undefined;

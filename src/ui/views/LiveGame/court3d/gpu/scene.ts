@@ -65,6 +65,7 @@ import {
 	drawEdges,
 	drawMan,
 	type ManReady,
+	type MenBatch,
 	menCamera,
 	menOnto,
 	type MenGl,
@@ -295,13 +296,23 @@ type Scene = {
 	// goes on the card itself, which the page's own time says nothing about.
 	card?: Record<string, number>;
 	cardAt: number;
+	// The card's own time on a whole frame, now and then - waited for once,
+	// all of it handed over - and the picture's pixels then, and when (see
+	// resolution.ts adjustCard: how fine a picture the card has time for).
+	whole?: { ms: number; px: number; at: number };
+	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.)
+	looks: number;
 	// (This frame's waits for it, if it was waited for: not the page's own
 	// time.)
 	waited: number;
 	lost: boolean;
 };
-// (Every so often, ms: a frame waited for - see cardMs.)
+// (Every so often, ms: a frame waited for - see cardMs. Waited for once,
+// at the end of all of it, for its time in all; every so many times, after
+// each part of it too, for the log - each wait a stall, a phone's picture put
+// away and fetched back again for each part.)
 const CARD_EVERY = 2000;
+const CARD_PARTS_EVERY = 5;
 export type GpuScene = Scene;
 
 // The card, on the canvas the game is shown on - undefined if there is
@@ -392,6 +403,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		ready: new Map(),
 		ms: {},
 		cardAt: -Infinity,
+		looks: 0,
 		waited: 0,
 		lost: false,
 	};
@@ -572,9 +584,10 @@ export const prepGpu = (
 	sc.ms = ms;
 	sc.waited = 0;
 	let from = performance.now();
-	// Now and then (see cardMs), the card waited for after each part as well:
-	// how long it took over each, the page's own time apart.
-	let probe = false;
+	// Now and then (see cardMs), the card waited for at the end of the frame:
+	// how long it took over all of it - or after each part as well: how long
+	// it took over each, the page's own time apart.
+	let probe: "whole" | "parts" | undefined;
 	const card: Record<string, number> = {};
 	const waitCard = () => {
 		gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, ONE_PIXEL);
@@ -587,7 +600,7 @@ export const prepGpu = (
 		const now = performance.now();
 		ms[part] = (ms[part] ?? 0) + now - from;
 		from = now;
-		if (probe) {
+		if (probe === "parts") {
 			const done = waitCard();
 			card[cardPart] = (card[cardPart] ?? 0) + done - now;
 			from = done;
@@ -780,11 +793,19 @@ export const prepGpu = (
 			return false;
 		}
 		from = performance.now();
-		// Now and then (see cardMs), the frame before finished first - and the
-		// card waited for after each part of this one as well.
+		// Now and then (see cardMs), this frame waited for once it is all
+		// handed over (from now: the frame before still on the card counted
+		// in it, the card's time on a frame not thought less of than it is) -
+		// or the frame before finished first, and the card waited for after
+		// each part of this one as well.
+		let wholeFrom = from;
 		if (!step && from - sc.cardAt > CARD_EVERY) {
-			probe = true;
-			from = waitCard();
+			sc.looks += 1;
+			probe = sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
+			if (probe === "parts") {
+				from = waitCard();
+			}
+			wholeFrom = from;
 		}
 		sheetSend(gl, sheet);
 		// (Which way it went - see floor.ts sheetWay.)
@@ -797,6 +818,136 @@ export const prepGpu = (
 			}
 		}
 		lap("keep");
+		// The men's reflections in the floor, each over each pixel once (see
+		// `once`: each a mark of his own where he is drawn, none drawn where
+		// it is), blended in.
+		const onceOf = () => {
+			let ref = 0;
+			return () => {
+				ref += 1;
+				if (ref > 255) {
+					gl.clear(gl.STENCIL_BUFFER_BIT);
+					ref = 1;
+				}
+				gl.stencilFunc(gl.NOTEQUAL, ref, 0xff);
+			};
+		};
+		const shineOn = (g: MenGl, glossy: boolean, once: () => void) => {
+			gl.enable(gl.STENCIL_TEST);
+			gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+			gl.depthMask(false);
+			gl.depthFunc(gl.ALWAYS);
+			gl.enable(gl.CULL_FACE);
+			gl.cullFace(MIRRORED_CULL);
+			const can = menPaint(
+				gl,
+				g,
+				3,
+				(glossy ? SHINE_SOFT : SHINE) * (f.venue?.shine ?? 1),
+				cut === "plain",
+			);
+			for (let i = can ? men.length - 1 : -1; i >= 0; i--) {
+				const man = men[i]!;
+				if (!shines.has(man) || cut === "shine") {
+					continue;
+				}
+				once();
+				drawMan(gl, g, man, true);
+			}
+			gl.disable(gl.CULL_FACE);
+			gl.depthFunc(gl.LEQUAL);
+			gl.disable(gl.STENCIL_TEST);
+		};
+		// THE MEN'S PART AHEAD OF THE PICTURE: their numbers for this frame
+		// sent (see menRows) and - lit as a render has them - their
+		// reflections and the shadows they cast drawn on the small sheet laid
+		// over the floor (see softOf), before any of the picture itself is
+		// drawn: the picture begun once and drawn through to its end, not
+		// put away for the sheet (or for the numbers, on a card that sends
+		// them by a copy of its own) and fetched back - on a phone's card, all
+		// of it each time: every pixel four times over and how near each is.
+		// (Drawn between the floor and the men, as they were till 2026-12-01,
+		// on Alex's iPhone: the men 11 to 16 ms of the card's time on a frame
+		// of 1.2 million pixels.)
+		let menAt:
+			| {
+					g: MenGl;
+					batches: MenBatch[];
+					soft: Soft | undefined;
+					glossy: boolean;
+			  }
+			| undefined;
+		if (sc.men && cut !== "men") {
+			const g = sc.men;
+			g.full = cut === "full";
+			g.coarse = cut === "coarse" ? 1 : 0;
+			g.unshaded = cut === "shade";
+			// (The page's sheet and the heads have had the card's texture
+			// units.)
+			menUnknown(g, true);
+			// Each man's shadows: so far across the floor and toward the camera
+			// for each foot up, and so dark - none for a man sat down, nor one
+			// all of his height off the floor.
+			for (const man of men) {
+				const lift = Math.max(0, man.st.z - man.ground) / (man.body.H * 1.05);
+				// (Under a room's rows of lamps, none to speak of: the pool
+				// round his feet alone.)
+				man.castA =
+					shines.has(man) && lift < 1 && !f.venue?.room
+						? CAST_ALPHA * (1 - lift)
+						: 0;
+				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
+					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
+				}
+			}
+			const batches = menRows(gl, g, men);
+			lap("under", "rows");
+			menCamera(gl, g, m);
+			// What is laid over the floor under them - their reflections in it,
+			// soft pools of shadow round their feet, the shadows they cast - each
+			// over each pixel once (see once), blended in, behind all of them.
+			// (The shadows drawn a third the size and laid over the floor drawn
+			// back up, soft-edged, as a shadow is - see softOf - all at once.
+			// Sharp, if that can't be: one at a time. Lit as a render has it -
+			// see look.ts - their reflections on that small sheet too, under
+			// the shadows: soft in the floor's polish, not a mirror's.)
+			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
+			// (The sheet, made anew, was on the card's first texture unit.)
+			menUnknown(g, false);
+			const glossy = soft !== undefined && LOOK.light;
+			if (glossy) {
+				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+				gl.viewport(0, 0, soft.w, soft.h);
+				gl.disable(gl.SCISSOR_TEST);
+				gl.clearColor(0, 0, 0, 0);
+				gl.clearDepth(1);
+				gl.clearStencil(0);
+				// (Cleared only where the depth may be written.)
+				gl.depthMask(true);
+				gl.clear(
+					gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT,
+				);
+				gl.enable(gl.DEPTH_TEST);
+				shineOn(g, true, onceOf());
+				lap("under", "shine");
+				// The shadows, over their reflections.
+				gl.enable(gl.BLEND);
+				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+				gl.depthMask(true);
+				gl.depthFunc(gl.NOTEQUAL);
+				if (!f.venue?.room) {
+					drawCasts(gl, g, batches);
+				}
+				gl.depthFunc(gl.LEQUAL);
+				gl.disable(gl.BLEND);
+				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+				gl.viewport(0, 0, W, H);
+				lap("under", "casts");
+			}
+			menAt = { g, batches, soft, glossy };
+		}
 		const look = bowlLookOf(f);
 		const bowl =
 			look !== undefined &&
@@ -933,42 +1084,10 @@ export const prepGpu = (
 			}
 		};
 
-		if (sc.men && cut !== "men") {
-			const g = sc.men;
-			g.full = cut === "full";
-			g.coarse = cut === "coarse" ? 1 : 0;
+		if (menAt) {
+			const { g, batches, soft, glossy } = menAt;
 			// (The bowl and the floor have had the card's texture units.)
 			menUnknown(g, true);
-			// Each man's shadows: so far across the floor and toward the camera
-			// for each foot up, and so dark - none for a man sat down, nor one
-			// all of his height off the floor.
-			for (const man of men) {
-				const lift = Math.max(0, man.st.z - man.ground) / (man.body.H * 1.05);
-				// (Under a room's rows of lamps, none to speak of: the pool
-				// round his feet alone.)
-				man.castA =
-					shines.has(man) && lift < 1 && !f.venue?.room
-						? CAST_ALPHA * (1 - lift)
-						: 0;
-				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
-					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
-				}
-			}
-			const batches = menRows(gl, g, men);
-			lap("under", "rows");
-			menCamera(gl, g, m);
-			// What is laid over the floor under them - their reflections in it,
-			// soft pools of shadow round their feet, the shadows they cast - each
-			// over each pixel once (see once), blended in, behind all of them.
-			// (The shadows drawn a third the size and laid over the floor drawn
-			// back up, soft-edged, as a shadow is - see softOf - all at once.
-			// Sharp, if that can't be: one at a time. Lit as a render has it -
-			// see look.ts - their reflections on that small sheet too, under
-			// the shadows: soft in the floor's polish, not a mirror's.)
-			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
-			// (The sheet, made anew, was on the card's first texture unit.)
-			menUnknown(g, false);
-			const glossy = soft !== undefined && LOOK.light;
 			const pool = () => {
 				if (fl) {
 					pools(
@@ -982,101 +1101,59 @@ export const prepGpu = (
 				lap("under", "pools");
 				menUnknown(g, false);
 			};
-			gl.clearStencil(0);
 			if (glossy) {
-				// (The pools first, then: the picture left for the sheet and
-				// come back to once a frame, not twice - each time is the whole
-				// of it put away and fetched again, on a phone's card.)
+				// (The pools, then the sheet over them - drawn ahead.)
 				pool();
-				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
-				gl.viewport(0, 0, soft.w, soft.h);
-				gl.clearColor(0, 0, 0, 0);
-				gl.clearDepth(1);
-				// (Cleared only where the depth may be written.)
-				gl.depthMask(true);
-				gl.clear(
-					gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT,
-				);
 			} else {
+				// (Sharp, on the picture itself - or the shadows soft on the
+				// sheet still, the reflections not: the picture put away for it.)
+				const once = onceOf();
+				gl.clearStencil(0);
 				gl.clear(gl.STENCIL_BUFFER_BIT);
-			}
-			gl.enable(gl.STENCIL_TEST);
-			let ref = 0;
-			const once = () => {
-				ref += 1;
-				if (ref > 255) {
-					gl.clear(gl.STENCIL_BUFFER_BIT);
-					ref = 1;
-				}
-				gl.stencilFunc(gl.NOTEQUAL, ref, 0xff);
-			};
-			gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-			gl.enable(gl.BLEND);
-			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-			gl.depthMask(false);
-			gl.depthFunc(gl.ALWAYS);
-			gl.enable(gl.CULL_FACE);
-			gl.cullFace(MIRRORED_CULL);
-			menPaint(
-				gl,
-				g,
-				3,
-				(glossy ? SHINE_SOFT : SHINE) * (f.venue?.shine ?? 1),
-				cut === "plain",
-			);
-			for (let i = men.length - 1; i >= 0; i--) {
-				const man = men[i]!;
-				if (!shines.has(man) || cut === "shine") {
-					continue;
-				}
-				once();
-				drawMan(gl, g, man, true);
-			}
-			lap("under", "shine");
-			gl.disable(gl.CULL_FACE);
-			gl.depthFunc(gl.LEQUAL);
-			gl.disable(gl.STENCIL_TEST);
-			if (!glossy) {
+				shineOn(g, false, once);
+				lap("under", "shine");
 				pool();
-			}
-			gl.enable(gl.BLEND);
-			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-			gl.depthMask(false);
-			if (cut === "casts") {
-				// (Under test, none.)
-			} else if (soft) {
-				gl.depthMask(true);
-				// (Over their reflections, on the sheet already.)
-				if (!glossy) {
+				gl.enable(gl.BLEND);
+				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+				gl.depthMask(false);
+				if (cut === "casts") {
+					// (Under test, none.)
+				} else if (soft) {
+					gl.depthMask(true);
 					gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
 					gl.viewport(0, 0, soft.w, soft.h);
 					gl.clearColor(0, 0, 0, 0);
 					gl.clearDepth(1);
 					// (Cleared only where the depth may be written.)
 					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-				}
-				gl.depthFunc(gl.NOTEQUAL);
-				if (!f.venue?.room) {
-					drawCasts(gl, g, batches);
-				}
-				gl.depthMask(false);
-				gl.depthFunc(gl.LEQUAL);
-			} else {
-				gl.enable(gl.STENCIL_TEST);
-				for (const man of men) {
-					if (man.castA <= 0) {
-						continue;
+					gl.depthFunc(gl.NOTEQUAL);
+					if (!f.venue?.room) {
+						drawCasts(gl, g, batches);
 					}
-					for (const k of [0, 1]) {
-						once();
-						drawCast(gl, g, man, k);
+					gl.depthMask(false);
+					gl.depthFunc(gl.LEQUAL);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.viewport(0, 0, W, H);
+				} else {
+					gl.enable(gl.STENCIL_TEST);
+					for (const man of men) {
+						if (man.castA <= 0) {
+							continue;
+						}
+						for (const k of [0, 1]) {
+							once();
+							drawCast(gl, g, man, k);
+						}
 					}
+					gl.disable(gl.STENCIL_TEST);
 				}
-				gl.disable(gl.STENCIL_TEST);
 			}
 			if (soft) {
-				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-				gl.viewport(0, 0, W, H);
+				gl.disable(gl.CULL_FACE);
+				gl.disable(gl.STENCIL_TEST);
+				gl.enable(gl.BLEND);
+				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+				gl.depthMask(false);
 				gl.depthFunc(gl.ALWAYS);
 				gl.useProgram(sc.soften.p);
 				gl.uniformMatrix4fv(sc.soften.u("uM"), false, WHOLE);
@@ -1111,7 +1188,9 @@ export const prepGpu = (
 			// Their hands, over them (blended in at their soft edges).
 			gl.enable(gl.BLEND);
 			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-			drawAllHands(gl, g, men, W, H);
+			if (cut !== "hands") {
+				drawAllHands(gl, g, men, W, H);
+			}
 			gl.disable(gl.BLEND);
 			lap("bodies", "hands");
 			// (Unbound, so nothing after can touch it.)
@@ -1146,9 +1225,14 @@ export const prepGpu = (
 		}
 		gl.bindVertexArray(null);
 		lap("items", "over");
-		if (probe) {
-			sc.cardAt = from;
+		if (probe === "whole") {
+			const done = waitCard();
+			sc.whole = { ms: done - wholeFrom, px: W * H, at: done };
+		} else if (probe === "parts") {
 			sc.card = card;
+		}
+		if (probe) {
+			sc.cardAt = wholeFrom;
 		}
 		if (timing) {
 			const done = waitCard();

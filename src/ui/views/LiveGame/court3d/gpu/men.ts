@@ -60,7 +60,7 @@ import {
 } from "../sculptGl.ts";
 import { shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
-import { attrib, buffer, compile, type Prog } from "./gl.ts";
+import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
 import { coarserBodies } from "./lod.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
@@ -343,8 +343,15 @@ void main() {
 	}
 	oCol = vec4(0.0, 0.0, 0.0, vMan.y);
 }`;
-// Him, and his reflection.
-const FRAG = `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
+// Him (`shine` false), and his reflection (true): two programs, so the one
+// that draws him has no pixel it may leave out - a phone's card (Apple's)
+// works out which of the men's pixels are hidden behind which before it
+// paints any of them, unless a program might leave one out, as the
+// reflection's does where it has faded away: then it paints every one of
+// them, those hidden too. (One program for both till 2026-12-01.)
+const menFrag = (
+	shine: boolean,
+) => `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
 in vec3 vP;
 in vec3 vT;
 in vec3 vN;
@@ -367,23 +374,24 @@ uniform vec3 uTint;
 uniform int uReal;
 out vec4 oCol;
 void main() {
-	// (Upside down under him, his feet plain in it, his head hardly: in
+${
+	shine
+		? `	// (Upside down under him, his feet plain in it, his head hardly: in
 	// steps, as today's picture of him is - see sprite.ts stamp. His
 	// picture today is as tall as all of him drawn. Lit as a render has
 	// him - see look.ts - fading away up him with no step in it, as a
 	// polished floor shows what stands on it: see SHINE_FADE.)
-	float a = 1.0;
-	if (uMode == 3) {
-		float h = vUp / (vMan.x * 1.05);
-		a = uShine * (
-			uReal == 1
-				? 1.0 - smoothstep(${SHINE_FADE[0]}, ${SHINE_FADE[1]}, h)
-				: h < ${SHINE_BANDS[0]![0]} ? 1.0 : h < ${SHINE_BANDS[0]![0] + SHINE_BANDS[1]![0]} ? ${SHINE_BANDS[1]![1]} : 0.0
-		);
-		if (a <= 0.0) {
-			discard;
-		}
-	}
+	float h = vUp / (vMan.x * 1.05);
+	float a = uShine * (
+		uReal == 1
+			? 1.0 - smoothstep(${SHINE_FADE[0]}, ${SHINE_FADE[1]}, h)
+			: h < ${SHINE_BANDS[0]![0]} ? 1.0 : h < ${SHINE_BANDS[0]![0] + SHINE_BANDS[1]![0]} ? ${SHINE_BANDS[1]![1]} : 0.0
+	);
+	if (a <= 0.0) {
+		discard;
+	}`
+		: "	const float a = 1.0;"
+}
 	if (uPlain == 1) {
 		oCol = vec4(vec3(0.5) * a, a);
 		return;
@@ -407,6 +415,8 @@ void main() {
 	}
 	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
 }`;
+const FRAG = menFrag(false);
+const SHINE_FRAG = menFrag(true);
 
 // HIS HANDS, and what is in them, as the sprite's sculptor makes them (see
 // sculptGl.ts SCULPT_AT): over a box of the picture round them, at its own
@@ -579,11 +589,16 @@ const UNITS = {
 const TABLES_UNIT = 8;
 
 export type MenGl = {
-	// Him drawn as himself and his reflection (painted: see FRAG); his edge
-	// and his shadows (see PLAIN_FRAG); his hands.
+	// Him drawn as himself (painted: see FRAG); his edge and his shadows
+	// (see PLAIN_FRAG); his hands. His reflection (see SHINE_FRAG), made
+	// while the card goes on drawing - none till then.
 	prog: Prog;
 	plain: Prog;
 	hands: Prog;
+	shine?: Prog;
+	shineSoon: () => Prog | null | undefined;
+	// The light where the men are, as last told (see menTint).
+	tint: readonly [number, number, number];
 	// What is the same of every point whatever the length of his shorts...
 	fixed: WebGLBuffer;
 	index: WebGLBuffer;
@@ -595,6 +610,8 @@ export type MenGl = {
 	// would be, under a test of the card - see bench.ts.)
 	full: boolean;
 	coarse: number;
+	// (None of his own shade on him as he is posed, under a test of the card.)
+	unshaded: boolean;
 	type: number;
 	// ... and a vertex array for each length (see meshLocals).
 	byHem: WeakMap<Float32Array, WebGLVertexArrayObject>;
@@ -764,6 +781,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		unable.add(gl);
 		return undefined;
 	}
+	const shineSoon = compileSoon(gl, VERT, owned(SHINE_FRAG), LOCS);
 	// (Lit as on the court, till somewhere else says otherwise.)
 	for (const p of [prog, hands]) {
 		gl.useProgram(p.p);
@@ -982,11 +1000,14 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		prog,
 		plain,
 		hands,
+		shineSoon,
+		tint: [1, 1, 1],
 		fixed,
 		index: ix,
 		wears,
 		full: false,
 		coarse: 0,
+		unshaded: false,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new WeakMap(),
 		from: new Uint32Array(from),
@@ -1445,10 +1466,36 @@ export const menCamera = (
 	g: MenGl,
 	m: Float32Array,
 ) => {
-	for (const pr of [g.plain, g.prog]) {
+	shineReady(gl, g);
+	for (const pr of [g.plain, g.prog, ...(g.shine ? [g.shine] : [])]) {
 		gl.useProgram(pr.p);
 		gl.uniformMatrix4fv(pr.u("uView"), false, m);
 	}
+};
+// His reflection's program, once the card has made it: told what never
+// changes, the first time (as menOnto tells the others).
+const shineReady = (gl: WebGL2RenderingContext, g: MenGl) => {
+	if (g.shine) {
+		return;
+	}
+	const pr = g.shineSoon();
+	if (!pr) {
+		return;
+	}
+	const k = gl.getUniformBlockIndex(pr.p, "Own");
+	if (k === gl.INVALID_INDEX) {
+		g.shineSoon = () => null;
+		return;
+	}
+	gl.uniformBlockBinding(pr.p, k, 0);
+	gl.useProgram(pr.p);
+	gl.uniform4fv(pr.u("uRest"), new Float32Array(MESH_REST));
+	for (const [name, unit] of Object.entries(UNITS)) {
+		gl.uniform1i(pr.u(name), unit);
+	}
+	gl.uniform3f(pr.u("uTint"), g.tint[0], g.tint[1], g.tint[2]);
+	gl.uniform1i(pr.u("uShade"), 0);
+	g.shine = pr;
 };
 
 // What he is painted from, onto the card (each the first time).
@@ -1673,26 +1720,33 @@ export const menTint = (
 		return;
 	}
 	tinted.set(g, key);
-	for (const p of [g.prog, g.hands]) {
+	g.tint = tint;
+	for (const p of [g.prog, g.hands, ...(g.shine ? [g.shine] : [])]) {
 		gl.useProgram(p.p);
 		gl.uniform3f(p.u("uTint"), tint[0], tint[1], tint[2]);
 	}
 };
+// (False: his reflection's program not made yet - none drawn.)
 export const menPaint = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	mode: 0 | 3,
 	shine = 0,
 	plain = false,
-) => {
-	const { u } = g.prog;
-	gl.useProgram(g.prog.p);
+): boolean => {
+	const pr = mode === 3 ? g.shine : g.prog;
+	if (!pr) {
+		return false;
+	}
+	const { u } = pr;
+	gl.useProgram(pr.p);
 	gl.uniform1i(u("uMode"), mode);
 	gl.uniform1i(u("uPlain"), plain ? 1 : 0);
 	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1f(u("uShine"), shine);
 	bind(gl, g, UNITS.uM, g.blank, g.blank);
+	return true;
 };
 // (`faint`: his reflection - see fainter.)
 export const drawMan = (
@@ -1705,8 +1759,12 @@ export const drawMan = (
 		return;
 	}
 	const { look } = man;
+	const pr = faint ? g.shine : g.prog;
+	if (!pr) {
+		return;
+	}
 	vaoFor(gl, g, man.local);
-	gl.uniform1i(g.prog.u("uFirst"), man.row);
+	gl.uniform1i(pr.u("uFirst"), man.row);
 	gl.bindBufferRange(
 		gl.UNIFORM_BUFFER,
 		0,
@@ -1723,8 +1781,9 @@ export const drawMan = (
 	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
 	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
 	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
-	const shade = LOOK.shade && !faint && man.shade > 0 ? 1 : 0;
-	if (g.shade !== shade) {
+	// (His reflection's: never - see shineReady.)
+	const shade = LOOK.shade && !g.unshaded && man.shade > 0 ? 1 : 0;
+	if (!faint && g.shade !== shade) {
 		gl.uniform1i(g.prog.u("uShade"), shade);
 		g.shade = shade;
 	}
@@ -1744,7 +1803,7 @@ export const drawAllHands = (
 	gl.useProgram(g.hands.p);
 	gl.uniform2f(u("uSize"), W, H);
 	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
-	gl.uniform1i(u("uShade"), LOOK.light && LOOK.shade ? 1 : 0);
+	gl.uniform1i(u("uShade"), LOOK.light && LOOK.shade && !g.unshaded ? 1 : 0);
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
 	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
 	g.active = TABLES_UNIT;
