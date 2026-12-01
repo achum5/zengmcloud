@@ -1165,6 +1165,7 @@ const Court3D = ({
 				hem,
 				season,
 				shoeArtOf(f?.gear?.shoe?.art),
+				shoeArtOf(f?.gear?.shoeRoad?.art),
 				shoeArtOf(f?.realShoe),
 			];
 			const was = kept.current.get(p.pid);
@@ -1177,7 +1178,15 @@ const Court3D = ({
 				kit,
 				...(art ? { kitArt: art } : {}),
 				...(crest ? { crest } : {}),
-				gear: gearFor(p.pid, kit, team?.colors, f?.gear, f?.realShoe, season),
+				gear: gearFor(
+					p.pid,
+					kit,
+					team?.colors,
+					f?.gear,
+					f?.realShoe,
+					season,
+					p.team === 0,
+				),
 				...(f?.imgURL
 					? // His face is a photo: a silhouette in the uniform.
 						{

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 825,
+		date: "2026-12-01",
+		text: "Customize Player: a player can have a second pair of shoes for road games. Pick it under Road shoes in the Gear section.",
+	},
+	{
 		n: 824,
 		date: "2026-12-01",
 		text: "3D game: players' gear follows the season being played. No arm sleeves before 2000-01 and no tights before the mid-2000s, white socks until the nineties, white or black shoes until any color was allowed in 2018-19. Today's players wear what NBA players wear now: tights on nearly half of them, bright shoes on half, and a team's gear all one color. In Customize Player, a pick nobody wore that season says so (\"Not worn in 1985\").",

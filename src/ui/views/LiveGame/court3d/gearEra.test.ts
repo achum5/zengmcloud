@@ -239,4 +239,26 @@ describe("gear by season", () => {
 		assert.isAtMost(shoes(2012).size, 3);
 		assert.isAbove(shoes(2024).size, 6);
 	});
+	test("a second pair of shoes for the road", () => {
+		const shoe = { color: "white", sole: "white", stripe: "black" } as const;
+		const shoeRoad = {
+			color: "black",
+			sole: "team1",
+			stripe: "white",
+		} as const;
+		const worn = (picks: Parameters<typeof gearFor>[3], away: boolean) =>
+			gearFor(1, away ? road : home, colors, picks, undefined, 2027, away);
+		// Both picked: each where it is worn.
+		assert.strictEqual(worn({ shoe, shoeRoad }, false).shoe, "#f4f1ea");
+		assert.strictEqual(worn({ shoe, shoeRoad }, true).shoe, "#1b1b20");
+		assert.strictEqual(worn({ shoe, shoeRoad }, true).sole, colors[0]);
+		// One pair: worn everywhere.
+		assert.strictEqual(worn({ shoe }, true).shoe, "#f4f1ea");
+		// A road pair alone: his own shoes at home.
+		assert.strictEqual(
+			worn({ shoeRoad }, false).shoe,
+			worn(undefined, false).shoe,
+		);
+		assert.strictEqual(worn({ shoeRoad }, true).shoe, "#1b1b20");
+	});
 });

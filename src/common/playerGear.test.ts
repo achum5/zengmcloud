@@ -54,6 +54,21 @@ describe("cleanPlayerGear", () => {
 		}
 	});
 
+	test("a second pair of shoes for the road", () => {
+		const shoe = { color: "white", sole: "white", stripe: "black" } as const;
+		const shoeRoad = {
+			color: "black",
+			sole: "team1",
+			stripe: "white",
+		} as const;
+		assert.deepEqual(cleanPlayerGear({ shoe, shoeRoad }), { shoe, shoeRoad });
+		// (On its own: his own shoes at home.)
+		assert.deepEqual(cleanPlayerGear({ shoeRoad }), { shoeRoad });
+		assert.deepEqual(cleanPlayerGear({ shoe, shoeRoad: { color: "black" } }), {
+			shoe,
+		});
+	});
+
 	test("colors follow his team", () => {
 		const colors = ["#010101", "#020202", "#030303"] as const;
 		assert.strictEqual(gearHex("team1", colors), "#010101");

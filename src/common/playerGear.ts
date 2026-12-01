@@ -38,14 +38,19 @@ export type PlayerGear = {
 	tights?: { legs: GearSide; color: GearColor } | null;
 	knee?: { legs: GearSide; color: GearColor } | null;
 	sock?: GearColor;
-	// `art`: a real shoe's picture painted over them (a link, or "pic:<id>" -
-	// a picture kept in the league), its colors standing in where it can't be.
-	shoe?: {
-		color: GearColor;
-		sole: GearColor;
-		stripe: GearColor;
-		art?: string;
-	};
+	// His shoes - and a second pair for the road, if he has one (`shoe` then
+	// worn at home only).
+	shoe?: GearShoe;
+	shoeRoad?: GearShoe;
+};
+
+// `art`: a real shoe's picture painted over them (a link, or "pic:<id>" - a
+// picture kept in the league), its colors standing in where it can't be.
+export type GearShoe = {
+	color: GearColor;
+	sole: GearColor;
+	stripe: GearColor;
+	art?: string;
 };
 
 // (The same black and white the automatic gear wears.)
@@ -127,18 +132,21 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		out.sock = sock;
 	}
 
-	if (isObject(raw.shoe)) {
-		const color = colorOf(raw.shoe.color);
-		const sole = colorOf(raw.shoe.sole);
-		const stripe = colorOf(raw.shoe.stripe);
-		if (color && sole && stripe) {
-			const art = raw.shoe.art;
-			out.shoe = {
-				color,
-				sole,
-				stripe,
-				...(typeof art === "string" && ART.test(art) ? { art } : {}),
-			};
+	for (const key of ["shoe", "shoeRoad"] as const) {
+		const v = raw[key];
+		if (isObject(v)) {
+			const color = colorOf(v.color);
+			const sole = colorOf(v.sole);
+			const stripe = colorOf(v.stripe);
+			if (color && sole && stripe) {
+				const art = v.art;
+				out[key] = {
+					color,
+					sole,
+					stripe,
+					...(typeof art === "string" && ART.test(art) ? { art } : {}),
+				};
+			}
 		}
 	}
 

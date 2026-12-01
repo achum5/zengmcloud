@@ -1,4 +1,8 @@
-import { gearHex, type PlayerGear } from "../../../../common/playerGear.ts";
+import {
+	gearHex,
+	type GearShoe,
+	type PlayerGear,
+} from "../../../../common/playerGear.ts";
 import { parseUniform } from "../../../../common/uniform.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { project, type Camera, type Projected } from "./camera.ts";
@@ -1598,11 +1602,14 @@ export const gearFor = (
 	realShoe?: string,
 	// The season being played (the year it ends): today's, if not said.
 	season?: number,
+	// Playing on the road: in his road shoes, if a second pair was picked.
+	road?: boolean,
 ): Gear => {
+	const shoe = shoePick(picks, road);
 	const gear = picks
-		? pickedGear(autoGear(pid, kit, season), pid, kit, colors, picks)
+		? pickedGear(autoGear(pid, kit, season), pid, kit, colors, picks, shoe)
 		: autoGear(pid, kit, season);
-	if (!picks?.shoe && realShoe !== undefined) {
+	if (!shoe && realShoe !== undefined) {
 		const art = shoeArtOf(realShoe);
 		if (art) {
 			gear.shoeArt = art;
@@ -1868,6 +1875,7 @@ const pickedGear = (
 	kit: Kit,
 	colors: readonly [string, string, string] | undefined,
 	picks: PlayerGear,
+	shoe: GearShoe | undefined,
 ): Gear => {
 	// (No colors of the team's to go by: the uniform's own.)
 	const team = colors ?? ([kit.trim, kit.number, kit.numberEdge] as const);
@@ -1902,14 +1910,21 @@ const pickedGear = (
 	if (picks.sock) {
 		gear.sock = hex(picks.sock);
 	}
-	if (picks.shoe) {
-		gear.shoe = hex(picks.shoe.color);
-		gear.sole = hex(picks.shoe.sole);
-		gear.accent = hex(picks.shoe.stripe);
-		const art = shoeArtOf(picks.shoe.art);
+	if (shoe) {
+		gear.shoe = hex(shoe.color);
+		gear.sole = hex(shoe.sole);
+		gear.accent = hex(shoe.stripe);
+		const art = shoeArtOf(shoe.art);
 		if (art) {
 			gear.shoeArt = art;
 		}
 	}
 	return gear;
 };
+
+// The shoes picked for him tonight: his road pair on the road, if he has
+// one.
+const shoePick = (
+	picks: PlayerGear | undefined,
+	road: boolean | undefined,
+): GearShoe | undefined => (road && picks?.shoeRoad) || picks?.shoe;

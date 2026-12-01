@@ -111,7 +111,7 @@ const GearPreview = ({
 		const hc = headColors(face);
 		return {
 			kit,
-			gear: gearFor(pid, kit, colors, picks, realShoe, season),
+			gear: gearFor(pid, kit, colors, picks, realShoe, season, side === "away"),
 			skin: hc.skin,
 			hair: hc.hair,
 			cut: hc.cut,
