@@ -162,6 +162,7 @@ type Kind =
 	| "andOne"
 	| "block"
 	| "charge"
+	| "stop"
 	| "travel"
 	| "theirs"
 	| "foul"
@@ -172,9 +173,9 @@ type Kind =
 // the lead changing hands, the man who did it (see heatOf).
 type Play = { t: number; kind: Kind; heat: number };
 // How much each means on its own: an ordinary basket next to nothing;
-// a three, a dunk, an and-one, a block, a charge drawn, more - a dunk on
-// somebody most; the other team's next to nothing, but for the moment
-// (see heatOf).
+// a three, a dunk, an and-one, a block, a charge drawn, a stop (the shot
+// clock run out on them), more - a dunk on somebody most; the other team's
+// next to nothing, but for the moment (see heatOf).
 const KIND_HEAT: Record<Kind, number> = {
 	make: 0.08,
 	three: 0.28,
@@ -182,6 +183,7 @@ const KIND_HEAT: Record<Kind, number> = {
 	andOne: 0.42,
 	block: 0.32,
 	charge: 0.36,
+	stop: 0.3,
 	travel: 0.16,
 	theirs: 0.04,
 	foul: 0.14,
@@ -386,6 +388,10 @@ const plays = (tl: CourtTimeline, team: 0 | 1): Play[] => {
 					add(f.team, "charge");
 				} else if (f.call === "travel") {
 					add(f.team, "travel");
+				} else if (f.call === "clock") {
+					// (A stop: the clock run out on them, or no inbound in
+					// five seconds.)
+					add(f.team, "stop");
 				} else if (
 					f.call === "foul" ||
 					f.call === "shootingFoul" ||
@@ -524,6 +530,11 @@ const DOES: Record<Kind, [AnimName[], AnimName[], AnimName[]]> = {
 		["benchPoint", "benchClap", "benchFist"],
 		["benchUpPoint", "benchUpClap", "benchUpFist"],
 	],
+	stop: [
+		["benchClap"],
+		["benchClap", "benchClap", "benchFist"],
+		["benchUpClap", "benchUpArms", "benchUpFist"],
+	],
 	travel: [["benchTravel"], ["benchTravel"], ["benchTravel"]],
 	theirs: [["benchDrop"], ["benchHead", "benchDrop"], ["benchUpHead"]],
 	foul: [["benchProtest"], ["benchProtest"], ["benchUpProtest"]],
@@ -661,6 +672,7 @@ const FIVE_KINDS: ReadonlySet<Kind> = new Set<Kind>([
 	"andOne",
 	"block",
 	"charge",
+	"stop",
 ]);
 // (Up for it: out of his chair for it - or, on his feet already, more than
 // a little into it.)
