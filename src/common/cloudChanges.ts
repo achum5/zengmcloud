@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 804,
+		date: "2026-11-30",
+		text: "3D game: players dribble at an NBA rhythm. The ball bounces slower when nobody is near the handler and quicker with a defender up on him, instead of one quick beat every time, and it comes up into his hands as he picks it up to pass or shoot. Crossovers are quick and low and go with the way he cuts.",
+	},
+	{
 		n: 803,
 		date: "2026-11-30",
 		text: "Customize Player has a new Gear section. Pick a player's arm sleeve, wristbands, tights, knee sleeves, socks and shoes for the 3D game, and see him in them, turning, in his team's home or road uniform. Anything left on Auto stays his own, and colors can be his team's, so they change with him when he moves. Anyone in a shared league can set any player's gear.",

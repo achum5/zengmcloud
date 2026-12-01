@@ -133,7 +133,7 @@ import {
 	spotXY,
 } from "./plays.ts";
 import { BREAK_SHARE } from "./nbaRates.ts";
-import { stepTimeline } from "./stepper.ts";
+import { dribbleBeat, dribbleOwn, stepTimeline } from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
@@ -1674,14 +1674,6 @@ const DAP_SPOTS: Pt[] = [-7.5, 0, 7.5].flatMap((dy) =>
 );
 // The ball held in front of him, both hands on it, at the line.
 const FT_HOLD = releaseAt("hold", 0);
-// His dribble's bounces a second (see dribbleRate): walking it up easy, his
-// man no nearer than this (feet); and his man up on him, this near; each
-// man's own beat to it, this much either way (of the whole).
-const DRIBBLE_EASY = 1.75;
-const DRIBBLE_ALONE = 10;
-const DRIBBLE_PRESSED = 2.45;
-const DRIBBLE_UP_ON = 4;
-const DRIBBLE_OWN = 0.08;
 // Lost with no set run: how far off him (feet) the man he means the pass
 // for most likely is (see loseItOwn).
 const PASS_MEANT = 18;
@@ -6199,27 +6191,20 @@ class Director {
 		return this.ball[j]!.t0;
 	}
 
-	// HOW QUICK HIS DRIBBLE IS (bounces a second): walking it up his own end
-	// with nobody near him, slower and easy; his man up on him, quicker; and
-	// each his own beat to it, the same every time - a fine handler's a
-	// touch quicker. (A piece at another rate takes over at the next top -
-	// see beatsAt.)
+	// HOW QUICK HIS DRIBBLE IS (bounces a second), as NBA handlers' went:
+	// slower the more room he has from the nearest man of theirs, quicker
+	// with a man up on him - and each his own beat to it, the same every
+	// time, a fine handler's a touch quicker (see dribbleBeat; his run is
+	// laid after his dribble, so by the room alone). (A piece at another
+	// rate takes over at the next top - see beatsAt.)
 	private dribbleRate(pid: number, t: number): number {
-		const team = this.teamOf(pid);
 		const P = this.posAt(pid, t);
-		const d = this.defenderOf(pid);
-		const off = d === undefined ? Infinity : dist(this.posAt(d, t), P);
-		const base =
-			off <= DRIBBLE_UP_ON
-				? DRIBBLE_PRESSED
-				: this.inBackcourt(team, P) && off >= DRIBBLE_ALONE
-					? DRIBBLE_EASY
-					: DRIBBLE_RATE;
-		const own =
-			1 +
-			DRIBBLE_OWN * (2 * hash01(pid, 9917) - 1) +
-			this.byHandle(pid, 0, -0.03, 0.05);
-		return Math.round(base * own * 100) / 100;
+		let room = Infinity;
+		for (const o of this.slots(other(this.teamOf(pid)))) {
+			room = Math.min(room, dist(this.posAt(o, t), P));
+		}
+		const rate = dribbleBeat(room) * dribbleOwn(pid, this.level(pid, "drb"));
+		return Math.round(rate * 100) / 100;
 	}
 
 	// HIS DRIBBLE'S BEAT (see beatsAt): the run of it in play at t, if he is
@@ -29423,7 +29408,7 @@ class Director {
 				}
 				return soft;
 			};
-			for (let k = 0; k < at.length;) {
+			for (let k = 0; k < at.length; ) {
 				let e = k;
 				while (e + 1 < at.length && at[e + 1]! - at[e]! <= 2 * (AHEAD + R)) {
 					e++;
@@ -30733,7 +30718,7 @@ class Director {
 		}
 		const t0Of = (x: { tr: Track; k: number }) => x.tr.moves[x.k]!.t0;
 		starts.sort((a, b) => t0Of(a) - t0Of(b));
-		for (let i = 0; i < starts.length;) {
+		for (let i = 0; i < starts.length; ) {
 			let n = 1;
 			while (
 				i + n < starts.length &&

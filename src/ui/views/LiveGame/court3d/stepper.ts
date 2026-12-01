@@ -13,7 +13,14 @@
 // the spot at a run). What each man wants comes next, a part at a time.
 
 import type { BallSeg, CourtTimeline, Move } from "./director.ts";
-import { beatsAt, beatTime, dribbleStart, floorSpotOf } from "./evaluate.ts";
+import {
+	beatsAt,
+	beatTime,
+	CROSS_RATE,
+	dribbleStart,
+	floorSpotOf,
+	rateOf,
+} from "./evaluate.ts";
 import type { DribbleMove, Hand } from "./poses.ts";
 import { COURT_H, COURT_W, inPlay, rimX, type Pt } from "./geometry.ts";
 import { RIM_INSET } from "../courtSpots.ts";
@@ -964,6 +971,8 @@ const PROBE_MOVE: [number, number] = [480, 640];
 // set for the rest. Straight on into one from going - or the first - the
 // one move over all of it, eased out of what he was doing.)
 const PROBE_BEAT: [number, number] = [700, 1100];
+// (Each on a bounce of his - but this long, ms, after the last at the least.)
+const PROBE_SET = 250;
 // (Across his man, in at him and back - feet, his own way of it.)
 const PROBE_MOVES: [number, number][] = [
 	[1.2, 0],
@@ -1001,7 +1010,24 @@ const CUT_ACROSS = 0.8;
 // The crossover done this long (ms) before his next piece of the ball, and
 // the stretch, at the least.
 const CROSS_CLEAR = 150;
-type Crossed = { at: number; pieces: BallSeg[]; was: [BallSeg, Hand][] };
+const CROSS_MS = 1000 / CROSS_RATE;
+// (`gone`: pieces of his dribble it took the place of - see crossOnCuts.)
+type Crossed = {
+	at: number;
+	pieces: BallSeg[];
+	was: [BallSeg, Hand][];
+	gone: BallSeg[];
+};
+// A crossover taken back out: the ball as it was without it.
+const uncross = (ball: BallSeg[], c: Crossed) => {
+	const k = ball.indexOf(c.pieces[0]!);
+	if (k >= 0) {
+		ball.splice(k, c.pieces.length, ...c.gone);
+	}
+	for (const [s, hand] of c.was) {
+		(s as { hand?: Hand }).hand = hand;
+	}
+};
 // (`move`: how he takes it across - in front of him unless said; `late`: on
 // the last beat that is done in time, not the first.)
 type Cut = {
@@ -1055,7 +1081,11 @@ const crossOnCuts = (
 	let h = h0;
 	const done: Crossed[] = [];
 	// Across from `h`, the first top of his dribble from t on - done by
-	// `until`, and clear of the next piece of the ball.
+	// `until`, and clear of the next piece of the ball. (A beat's time to
+	// find it in, at the least - his beat, slow or quick, so one always
+	// falls in it: on to a beat after t; or, on the last, from two beats
+	// before `until`. And a bounce in the hand he took it to first, after
+	// the last.)
 	const cross = (
 		t: number,
 		latest: number,
@@ -1064,6 +1094,14 @@ const crossOnCuts = (
 		late = false,
 		away = false,
 	): Crossed | undefined => {
+		const after = (done.at(-1)?.pieces[1]!.t0 ?? a - 1) + 1;
+		const g = 1000 / rateOf(ball[indexAt(Math.max(t, after))]);
+		if (late) {
+			t = Math.max(after, Math.min(t, until - 2 * g - CROSS_CLEAR));
+		} else {
+			latest = Math.max(latest, t + g);
+			t = Math.max(t, after);
+		}
 		const j = indexAt(t);
 		if (!plain(ball[j])) {
 			return undefined;
@@ -1082,18 +1120,31 @@ const crossOnCuts = (
 		if (T > latest) {
 			return undefined;
 		}
-		const jj = indexAt(T);
+		const jj = indexAt(T - 1);
 		const seg = ball[jj];
-		if (!plain(seg) || seg!.kind !== "hold" || T - seg!.t0 < 1) {
+		if (!plain(seg) || seg!.kind !== "hold") {
 			return undefined;
 		}
 		// (A bounce of his dribble's beat - so it comes up on the beat it
 		// was always going to, whatever was timed to it after.)
 		const end = beatTime(ball, start, n + 1);
-		if (end > until || (ball[jj + 1]?.t0 ?? Infinity) < end + CROSS_CLEAR) {
+		// (Pieces of his dribble from then till it is back up - another
+		// beat, from the next top: from `end`, then - gone into it, the
+		// last of their rates on after it.)
+		let rate = seg.rate;
+		let k = jj + 1;
+		for (; plain(ball[k]) && ball[k]!.t0 <= end; k++) {
+			rate = (ball[k] as { rate?: number }).rate;
+		}
+		const next = ball[k];
+		if (end > until || (next && !plain(next) && next.t0 < end + CROSS_CLEAR)) {
 			return undefined;
 		}
 		const to: Hand = h === "R" ? "L" : "R";
+		// (Low and quick across, as the director's are, and a bounce on into
+		// the beat again - unless his beat is too quick for two: the one
+		// bounce across, then.)
+		const quick = end - T >= 2 * CROSS_MS;
 		const pieces: BallSeg[] = [
 			{
 				kind: "hold",
@@ -1102,29 +1153,45 @@ const crossOnCuts = (
 				style: "cross",
 				hand: h,
 				move,
-				rate: 1000 / (end - T),
+				rate: 1000 / (quick ? CROSS_MS : end - T),
 				...(away ? { away: true as const } : {}),
 			},
+			...(quick
+				? [
+						{
+							kind: "hold" as const,
+							t0: T + CROSS_MS,
+							pid,
+							style: "dribble" as const,
+							hand: to,
+							rate: 1000 / (end - T - CROSS_MS),
+						},
+					]
+				: []),
 			{
 				kind: "hold",
 				t0: end,
 				pid,
 				style: "dribble",
 				hand: to,
-				...(seg.rate !== undefined ? { rate: seg.rate } : {}),
+				...(rate !== undefined ? { rate } : {}),
 			},
 		];
-		ball.splice(jj + 1, 0, ...pieces);
+		const gone = ball.splice(jj + 1, k - jj - 1, ...pieces);
 		// (The rest of his dribble through the stretch in that hand now.)
 		const was: [BallSeg, Hand][] = [];
-		for (let k = jj + 3; k < ball.length && ball[k]!.t0 < b; k++) {
+		for (
+			let k = jj + 1 + pieces.length;
+			k < ball.length && ball[k]!.t0 < b;
+			k++
+		) {
 			const s = ball[k]!;
 			if (s.kind === "hold") {
 				was.push([s, s.hand ?? "R"]);
 				s.hand = to;
 			}
 		}
-		return { at: T, pieces, was };
+		return { at: T, pieces, was, gone };
 	};
 	for (const cut of cuts) {
 		if (cut.to === h) {
@@ -1147,11 +1214,7 @@ const crossOnCuts = (
 	if (h !== h0 && !endFree) {
 		// (Not back in the hand he started in: not taken across the last
 		// time.)
-		const c0 = done.pop()!;
-		for (const [s, hand] of c0.was) {
-			(s as { hand?: Hand }).hand = hand;
-		}
-		ball.splice(ball.indexOf(c0.pieces[0]!), 2);
+		uncross(ball, done.pop()!);
 	}
 	if (kept && done.length > 0) {
 		kept.push(done);
@@ -1206,7 +1269,7 @@ const ballAway = (tl: Stepped) => {
 	// Each stretch of nothing but one man's plain dribble in the one hand,
 	// and something of the ball's after it.
 	const stretches: { pid: number; a: number; b: number; free: boolean }[] = [];
-	for (let k = 0; k < ball.length;) {
+	for (let k = 0; k < ball.length; ) {
 		const s = ball[k]!;
 		if (s.kind !== "hold" || s.style !== "dribble" || s.still) {
 			k += 1;
@@ -1295,7 +1358,7 @@ const ballAway = (tl: Stepped) => {
 			wants.push({ t, to, d: near, sp });
 		}
 		const cuts: Cut[] = [];
-		for (let i = 0; i < wants.length;) {
+		for (let i = 0; i < wants.length; ) {
 			const w = wants[i]!;
 			let j = i + 1;
 			let tight = w.d;
@@ -1362,6 +1425,176 @@ const FLOOR_KEEPS = 0.5;
 // (Tight on him and all but stood, through his legs only with this much
 // handle at the least - otherwise across in front, as a big man does.)
 const FLOOR_TIGHT_LEGS = 0.3;
+
+// HOW QUICK HIS DRIBBLE IS, bounces a second, as NBA handlers' went (SportVU,
+// 17 games, 7,000 bounces in the half court, fitted to the time from one
+// bounce to the next): the more room he has, the slower - each foot out to
+// the nearest man of theirs, up to BEAT_ROOM_TOP, BEAT_ROOM s more a bounce
+// - and the faster he goes, the quicker - BEAT_PACE s less a foot a
+// second, up to BEAT_PACE_TOP. Driving with a man on him, a bounce in half
+// a second; stood with nobody near, nearer nine tenths. Without his pace
+// (his dribble laid before his run is), by the room alone.
+const BEAT_S = 0.667;
+const BEAT_ROOM = 0.0181;
+const BEAT_PACE = -0.0097;
+const BEAT_S_ROOM = 0.545;
+const BEAT_ROOM_ONLY = 0.0261;
+const BEAT_ROOM_TOP = 12;
+const BEAT_PACE_TOP = 20;
+export const dribbleBeat = (room: number, pace?: number): number => {
+	const r = Math.min(room, BEAT_ROOM_TOP);
+	return (
+		1 /
+		(pace === undefined
+			? BEAT_S_ROOM + BEAT_ROOM_ONLY * r
+			: BEAT_S + BEAT_ROOM * r + BEAT_PACE * Math.min(pace, BEAT_PACE_TOP))
+	);
+};
+// Each man his own beat to it, the same every time: this much either way of
+// the whole (NBA handlers' own run about 5% either side of the rest), and a
+// fine handler a touch quicker, a poor one a touch slower.
+const BEAT_OWN = 0.08;
+const BEAT_HANDLE: [number, number] = [-0.03, 0.05];
+export const dribbleOwn = (pid: number, handle: number | undefined): number =>
+	1 +
+	BEAT_OWN * (2 * hash01(pid, 9917) - 1) +
+	(handle === undefined
+		? 0
+		: BEAT_HANDLE[0] + (BEAT_HANDLE[1] - BEAT_HANDLE[0]) * handle);
+
+// His beat through a stretch of his dribble on the floor, a piece at a
+// time: a new piece when the room he has or his pace has it this much off
+// the one he is on, held so long at the least (ms); and the last piece a
+// touch quicker or slower, so the ball comes up into his hands as he picks
+// it up - never taken off the floor - if no more than this far off.
+const BEAT_DRIFT = 0.06;
+const BEAT_HOLD = 500;
+const BEAT_FIT = 0.15;
+const beatOnFloor = (
+	tl: Stepped,
+	pid: number,
+	a: number,
+	b: number,
+	own: number,
+	end: boolean,
+) => {
+	const tr = tl.tracks.get(pid);
+	if (!tr) {
+		return;
+	}
+	const them = [...tl.tracks.values()].filter(
+		(o) => o.pid >= 0 && o.team !== tr.team,
+	);
+	const raw: { t: number; r: number }[] = [];
+	for (let t = a; t < b; t += 100) {
+		const H = floorSpotOf(tr, t);
+		const H0 = floorSpotOf(tr, t - 150);
+		const H1 = floorSpotOf(tr, t + 150);
+		if (!H || !H0 || !H1) {
+			continue;
+		}
+		let room = Infinity;
+		for (const o of them) {
+			const D = floorSpotOf(o, t);
+			if (D) {
+				room = Math.min(room, Math.hypot(D.x - H.x, D.y - H.y));
+			}
+		}
+		const pace = Math.hypot(H1.x - H0.x, H1.y - H0.y) / 0.3;
+		raw.push({ t, r: dribbleBeat(room, pace) * own });
+	}
+	if (raw.length === 0) {
+		return;
+	}
+	// (Over a bounce or so either side: not every flicker of his pace.)
+	const smooth = raw.map(({ t }) => {
+		let sum = 0;
+		let n = 0;
+		for (const q of raw) {
+			if (Math.abs(q.t - t) <= 300) {
+				sum += q.r;
+				n += 1;
+			}
+		}
+		return { t, r: sum / n };
+	});
+	const ball = tl.ball;
+	const first = ball.findIndex(
+		(s) => s.t0 === a && s.kind === "hold" && s.pid === pid,
+	);
+	if (first < 0) {
+		return;
+	}
+	const at = (r: number) => Math.round(r * 100) / 100;
+	let cur = at(smooth[0]!.r);
+	let since = a;
+	const pieces: { t0: number; rate: number }[] = [{ t0: a, rate: cur }];
+	for (const { t, r } of smooth) {
+		if (t - since >= BEAT_HOLD && Math.abs(r - cur) > BEAT_DRIFT * cur) {
+			cur = at(r);
+			since = t;
+			pieces.push({ t0: t, rate: cur });
+		}
+	}
+	// (Every piece of his already there takes the rate in force where it
+	// starts; the new ones go in among them.)
+	const rateAt = (t: number) => {
+		let r = pieces[0]!.rate;
+		for (const p of pieces) {
+			if (p.t0 <= t) {
+				r = p.rate;
+			}
+		}
+		return r;
+	};
+	for (let k = first; k < ball.length && ball[k]!.t0 < b; k++) {
+		const s = ball[k]!;
+		if (s.kind === "hold" && s.pid === pid && s.style === "dribble") {
+			s.rate = rateAt(s.t0);
+		}
+	}
+	const hand = (ball[first] as { hand?: Hand }).hand;
+	for (const p of pieces.slice(1)) {
+		const k = ball.findIndex((s) => s.t0 > p.t0);
+		const at0 = k < 0 ? ball.length : k;
+		const prev = ball[at0 - 1];
+		if (prev?.kind === "hold" && prev.t0 === p.t0) {
+			continue;
+		}
+		ball.splice(at0, 0, {
+			kind: "hold",
+			t0: p.t0,
+			pid,
+			style: "dribble",
+			...(hand ? { hand } : {}),
+			rate: p.rate,
+		});
+	}
+	// (Up into his hands at the end, on a top: the last piece's beat eased
+	// to fit, if it takes little.)
+	if (!end) {
+		return;
+	}
+	let k = ball.findIndex((s) => s.t0 >= b);
+	k = (k < 0 ? ball.length : k) - 1;
+	const lastSeg = ball[k];
+	if (lastSeg?.kind !== "hold" || lastSeg.pid !== pid) {
+		return;
+	}
+	const start = dribbleStart(ball, k);
+	const nk = Math.ceil(beatsAt(ball, start, lastSeg.t0) - 1e-6);
+	const Tk = beatTime(ball, start, nk);
+	const r = lastSeg.rate ?? cur;
+	if (b - Tk < 1000 / r) {
+		return;
+	}
+	const go = Math.round(((b - Tk) / 1000) * r);
+	const fit = (go * 1000) / (b - Tk);
+	if (go >= 1 && Math.abs(fit / r - 1) <= BEAT_FIT) {
+		lastSeg.rate = Math.round(fit * 1000) / 1000;
+	}
+};
+
 export const handsOnFloor = (
 	tl: Stepped,
 	A: number,
@@ -1393,6 +1626,7 @@ export const handsOnFloor = (
 		k = j - 1;
 	}
 	for (const { pid, a, b, own } of stretches) {
+		beatOnFloor(tl, pid, a, b, dribbleOwn(pid, handle(pid)), b < R);
 		const tr = tl.tracks.get(pid);
 		if (!tr || b - a < AWAY_SETTLE + AWAY_FREE + AWAY_MS) {
 			continue;
@@ -1457,7 +1691,7 @@ export const handsOnFloor = (
 		}
 		const cuts: Cut[] = [];
 		let held: Hand = own;
-		for (let i = 0; i < wants.length;) {
+		for (let i = 0; i < wants.length; ) {
 			const w = wants[i]!;
 			let j = i + 1;
 			let tight = w.d;
@@ -1562,15 +1796,8 @@ const crossesWithHim = (
 			) {
 				continue;
 			}
-			for (const [s, hand] of out.was) {
-				(s as { hand?: Hand }).hand = hand;
-			}
-			for (const p of [...out.pieces, ...back.pieces]) {
-				const k = tl.ball.indexOf(p);
-				if (k >= 0) {
-					tl.ball.splice(k, 1);
-				}
-			}
+			uncross(tl.ball, back);
+			uncross(tl.ball, out);
 		}
 	}
 };
@@ -1596,6 +1823,26 @@ const probesOf = (
 		}
 	});
 	const on = spansAt(dribbling);
+	// (Each move set off as the ball comes up - on a top of his dribble, the
+	// nearest, and not before `least`: so the crossover goes with it, see
+	// crossOnCuts.)
+	const onBeat = (t: number, least: number): number => {
+		const j = tl.ball.findLastIndex((s) => s.t0 <= t);
+		const s = tl.ball[j];
+		if (s?.kind !== "hold" || s.pid !== pid || s.style !== "dribble") {
+			return t;
+		}
+		const start = dribbleStart(tl.ball, j);
+		const n = beatsAt(tl.ball, start, t);
+		const T = beatTime(tl.ball, start, Math.round(n));
+		return T >= least
+			? T
+			: beatTime(
+					tl.ball,
+					start,
+					Math.ceil(beatsAt(tl.ball, start, least) - 1e-6),
+				);
+	};
 	// Each stretch of it with nothing of his on: his moves through it.
 	const stretches: Keyed[] = [];
 	const begin = laid.from;
@@ -1619,7 +1866,14 @@ const probesOf = (
 			// the first, or into one from going, crossing over as he pulls
 			// up: see cuts below.)
 			let stood = false;
-			while (t < b - PROBE_EASE - 500) {
+			for (;;) {
+				t = onBeat(
+					t,
+					keys.length === 1 ? a + PROBE_EASE : keys.at(-1)![0] + PROBE_SET,
+				);
+				if (t >= b - PROBE_EASE - 500) {
+					break;
+				}
 				const r = hash01(pid * 31 + n, Math.round(t / 50));
 				const pick = hash01(pid * 7 + n, Math.round(a));
 				const v = goingAt(t);
@@ -2616,7 +2870,7 @@ export const stepTimeline = <T extends Stepped>(
 							hash01(tr.pid * 17 + 3, Math.round(t / 100)),
 					seeAt,
 					his,
-					before && a - before.t <= STEP_MS ? before : undefined,
+					before && a - before.t <= STEP_MS + 1 ? before : undefined,
 				)) {
 					samples.push(q);
 					stagingTick();
@@ -2642,7 +2896,7 @@ export const stepTimeline = <T extends Stepped>(
 				};
 				const dt = STEP_MS / 1000;
 				const last = samples.at(-1);
-				const going = last && a - last.t <= STEP_MS;
+				const going = last && a - last.t <= STEP_MS + 1;
 				let p: Pt | undefined = going ? { x: last.x, y: last.y } : undefined;
 				let vx = going ? last.vx : 0;
 				let vy = going ? last.vy : 0;

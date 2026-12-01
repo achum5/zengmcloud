@@ -427,18 +427,28 @@ describe("3D: the ten stepped", () => {
 		};
 		let ends = 0;
 		// (Picked up into both hands and passed on, it can come up from either
-		// - from the one away from his man, say.)
+		// - from the one away from his man, say. Bounced to him too: off the
+		// floor and on to the man.)
 		const passedOn = (t: number) => {
 			const k = stepped.ball.findIndex(
 				(x) => x.kind === "hold" && x.style === "hold" && x.t0 === t,
 			);
 			const n = stepped.ball[k + 1];
+			const m = stepped.ball[k + 2];
+			const to =
+				n?.kind !== "fly"
+					? undefined
+					: "pid" in n.to
+						? n.to
+						: m?.kind === "fly" && !("pid" in m.from) && "pid" in m.to
+							? m.to
+							: undefined;
 			return (
 				k >= 0 &&
 				n?.kind === "fly" &&
 				"pid" in n.from &&
-				"pid" in n.to &&
-				n.to.pid !== n.from.pid
+				to !== undefined &&
+				to.pid !== n.from.pid
 			);
 		};
 		laid.ball.forEach((s) => {
@@ -466,13 +476,33 @@ describe("3D: the ten stepped", () => {
 		const exposed = (tl: typeof laid) => {
 			let n = 0;
 			let on = 0;
+			let k = 0;
 			for (let t = 20_000; t < tl.end - 1000; t += 100) {
 				if (fastAt(tl, t) > 1) {
 					continue;
 				}
+				// (Not on its way across from one hand to the other: in neither
+				// hand, then.)
+				while (k + 1 < tl.ball.length && tl.ball[k + 1]!.t0 <= t) {
+					k += 1;
+				}
+				const crossing = (pid: number) => {
+					for (let j = k; j >= 0 && j > k - 12; j--) {
+						const s = tl.ball[j]!;
+						if (s.kind === "hold" && s.pid === pid) {
+							return s.style === "cross";
+						}
+					}
+					return false;
+				};
 				for (const tr of tl.tracks.values()) {
 					const H = evalPlayer(tl, tr.pid, t);
-					if (!H.shown || H.dribbleHand === undefined || H.holding) {
+					if (
+						!H.shown ||
+						H.dribbleHand === undefined ||
+						H.holding ||
+						crossing(tr.pid)
+					) {
 						continue;
 					}
 					// (The way he faces: the way he is going, going; else the
