@@ -4,6 +4,8 @@ import { PHASE } from "../../../common/constants.ts";
 import { ALL_STAR_GAME_TIDS } from "../../../common/specialGames.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { slimGame } from "../../../common/recapGame.ts";
+import { decompressSerialized } from "../sync/serialize.ts";
 import {
 	RECAP_NIGHTS,
 	saveRecapReels,
@@ -70,6 +72,13 @@ describe("saveRecapReels", () => {
 		const row = rows.find((row) => row.gid === 110)!;
 		assert.strictEqual(row.season, season);
 		assert.isAbove(row.reel.plays.length, 10);
+		// The whole game kept with it, slim and packed: its plays shown as they
+		// happened in it (see common/recapGame.ts).
+		assert.deepEqual(
+			JSON.parse(await decompressSerialized(row.game!)),
+			JSON.parse(JSON.stringify(slimGame(result.playByPlay))),
+		);
+		assert.isBelow(row.game!.length, JSON.stringify(row.reel).length * 2);
 
 		// Each team's best player is one of its stars: their best plays are in.
 		const pids = new Set(row.reel.plays.map((p) => p.pid));

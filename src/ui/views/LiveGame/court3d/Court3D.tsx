@@ -162,6 +162,7 @@ import {
 } from "./broadcast.ts";
 import { spawnCourtWorker, stageCourt } from "./stageCourt.ts";
 import { goesOn, type Staged } from "./parts.ts";
+import { planPicks, type RecapPick } from "./recapPlays.ts";
 import {
 	stageWarmup,
 	WARMUP_MS,
@@ -500,6 +501,10 @@ type Props = {
 	until?: number;
 	// A reel's cut to its next clip (the kth), as the picture gets there.
 	onCut?: (k: number) => void;
+	// A recap's plays of the game (see recapPlays.ts): only these shown, one
+	// after another, as they happened in it - `until` one past the last's
+	// last line.
+	picks?: RecapPick[];
 };
 
 // Where the picture is, for how fine it is found it can be drawn there (see
@@ -537,6 +542,7 @@ const Court3D = ({
 	onStaged,
 	until,
 	onCut,
+	picks,
 }: Props) => {
 	// (Its own render timed for the frame rate meter - see renderTime.ts -
 	// and how long it took, for the log: see renderLong.)
@@ -658,12 +664,14 @@ const Court3D = ({
 	);
 	// A clip to a line: not started till the game is staged through it. (Key
 	// plays start on the first part, each part's planned as it comes in - see
-	// planKeyPlays.)
+	// planKeyPlays. A recap's plays, once the first of them is in.)
+	const readyAt =
+		until !== undefined && picks?.[0] ? Math.min(until, picks[0].to) : until;
 	const stagedTl =
 		latestTl &&
-		(until === undefined ||
+		(readyAt === undefined ||
 			latestTl.upTo === undefined ||
-			latestTl.upTo >= until)
+			latestTl.upTo >= readyAt)
 			? latestTl
 			: undefined;
 	// THE GAME SO FAR, AND THE NEXT PART OF IT. A part comes in while the one
@@ -818,22 +826,25 @@ const Court3D = ({
 	const neutralSite = !!boxScore?.neutralSite;
 	const keyPlan = useMemo(
 		(): KeySegment[] | undefined =>
-			timeline && events && condensed
-				? planCondensed(timeline, events)
-				: timeline && events && keyPlays?.settings.on
-					? planKeyPlays(timeline, events, keyPlays.settings, {
-							rate,
-							numPeriods,
-							mine: keyPlays.mine,
-							// (Who was expected to win, by how much - see winProb.ts. No
-							// home team on a neutral floor.)
-							...(typeof spread === "number" ? { spread } : {}),
-							...(neutralSite ? { edge: 0 } : {}),
-						})
-					: undefined,
+			timeline && events && picks
+				? planPicks(timeline, events, picks)
+				: timeline && events && condensed
+					? planCondensed(timeline, events)
+					: timeline && events && keyPlays?.settings.on
+						? planKeyPlays(timeline, events, keyPlays.settings, {
+								rate,
+								numPeriods,
+								mine: keyPlays.mine,
+								// (Who was expected to win, by how much - see winProb.ts. No
+								// home team on a neutral floor.)
+								...(typeof spread === "number" ? { spread } : {}),
+								...(neutralSite ? { edge: 0 } : {}),
+							})
+						: undefined,
 		[
 			timeline,
 			events,
+			picks,
 			keyPlays,
 			condensed,
 			rate,
@@ -842,6 +853,12 @@ const Court3D = ({
 			neutralSite,
 		],
 	);
+	// The reel goes on in a part still to come (see show.ts keyMore): a
+	// game staged only so far - a recap's, if its last play isn't in yet.
+	const keyMore =
+		picks && until !== undefined
+			? (timeline?.upTo ?? Infinity) < until
+			: timeline?.upTo !== undefined;
 	// What this court staged, for whoever plays along with it to check
 	// against their own (see stagedAs).
 	const fp = useMemo(
@@ -1625,11 +1642,13 @@ const Court3D = ({
 				`${away?.abbrev ?? "?"} @ ${home?.abbrev ?? "?"}`,
 				`game ${gid}`,
 				`drawing ${gpuOn ? "gpu" : "off"}`,
-				condensed
-					? "condensed"
-					: keyPlays?.settings.on
-						? `key plays ${keyPlays.settings.minutes} min`
-						: "whole game",
+				picks
+					? `recap plays ${picks.length}`
+					: condensed
+						? "condensed"
+						: keyPlays?.settings.on
+							? `key plays ${keyPlays.settings.minutes} min`
+							: "whole game",
 				`${rate}x`,
 				...(along ? ["along"] : follower ? ["follower"] : []),
 				introKind ? `intro ${introKind}` : "no intro",
@@ -2000,7 +2019,7 @@ const Court3D = ({
 		onJump,
 		onLost,
 		keyPlan,
-		keyMore: timeline?.upTo !== undefined,
+		keyMore,
 		keyQuick: condensed,
 		fp: saidAs(fp, whole),
 		whole,
@@ -2042,7 +2061,7 @@ const Court3D = ({
 		onJump,
 		onLost,
 		keyPlan,
-		keyMore: timeline?.upTo !== undefined,
+		keyMore,
 		keyQuick: condensed,
 		fp: saidAs(fp, whole),
 		whole,
