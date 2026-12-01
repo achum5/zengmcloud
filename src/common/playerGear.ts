@@ -45,7 +45,7 @@ export type PlayerGear = {
 	// (no color: his team's, one that shows on his socks; no middle color:
 	// one that shows on the others).
 	sockTop?: SockHeight;
-	sockStripes?: { n: 2 | 3; color?: GearColor; middle?: GearColor } | null;
+	sockStripes?: SockStripes | null;
 	// A sleeve on a calf, knee to ankle.
 	calf?: { legs: GearSide; color?: GearColor } | null;
 	// A T-shirt under his jersey, its sleeves showing.
@@ -73,6 +73,12 @@ export type PlayerGear = {
 // the lengths themselves: court3d shortsEra.ts SHORTS_HEM.
 export const SHORTS_LENGTHS = ["short", "mid", "above", "knee"] as const;
 export type ShortsLength = (typeof SHORTS_LENGTHS)[number];
+
+export type SockStripes = {
+	n: 2 | 3;
+	color?: GearColor;
+	middle?: GearColor;
+};
 
 // How high socks come: low on the ankle, a crew sock, to mid-calf, pulled up
 // long, to under the knee (the heights themselves: court3d gearEra.ts
@@ -123,6 +129,27 @@ const sideOf = (raw: unknown): GearSide | undefined =>
 
 const isObject = (raw: unknown): raw is Record<string, unknown> =>
 	typeof raw === "object" && raw !== null && !Array.isArray(raw);
+
+// Sock stripes, or none (null) - or, not stripes, nothing (undefined).
+const stripesOf = (raw: unknown): SockStripes | null | undefined => {
+	if (raw === null) {
+		return null;
+	}
+	if (!isObject(raw)) {
+		return undefined;
+	}
+	const { n } = raw;
+	const color = pieceColor(raw.color);
+	const middle = pieceColor(raw.middle);
+	if ((n !== 2 && n !== 3) || color === undefined || middle === undefined) {
+		return undefined;
+	}
+	return {
+		n,
+		...(color ? { color } : {}),
+		...(middle && n === 3 ? { middle } : {}),
+	};
+};
 
 // Kept to what it can be: anything else - an unknown key, a value no option
 // has, a color that is not one - dropped; nothing left, nothing at all. Run
@@ -181,19 +208,9 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 	if ((SOCK_HEIGHTS as readonly unknown[]).includes(raw.sockTop)) {
 		out.sockTop = raw.sockTop as SockHeight;
 	}
-	if (raw.sockStripes === null) {
-		out.sockStripes = null;
-	} else if (isObject(raw.sockStripes)) {
-		const { n } = raw.sockStripes;
-		const color = pieceColor(raw.sockStripes.color);
-		const middle = pieceColor(raw.sockStripes.middle);
-		if ((n === 2 || n === 3) && color !== undefined && middle !== undefined) {
-			out.sockStripes = {
-				n,
-				...(color ? { color } : {}),
-				...(middle && n === 3 ? { middle } : {}),
-			};
-		}
+	const stripes = stripesOf(raw.sockStripes);
+	if (stripes !== undefined) {
+		out.sockStripes = stripes;
 	}
 	if ((SHOE_CUTS as readonly unknown[]).includes(raw.cut)) {
 		out.cut = raw.cut as ShoeCutPick;
@@ -253,6 +270,8 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 export type TeamGearSet = {
 	gear?: GearColor;
 	sock?: GearColor;
+	// Stripes round the top of their socks, or none (null).
+	sockStripes?: SockStripes | null;
 	shoe?: { color: GearColor; sole: GearColor; stripe: GearColor };
 };
 export type TeamGear = { home?: TeamGearSet; road?: TeamGearSet };
@@ -275,6 +294,10 @@ export const cleanTeamGear = (raw: unknown): TeamGear | undefined => {
 		const sock = colorOf(v.sock);
 		if (sock) {
 			set.sock = sock;
+		}
+		const stripes = stripesOf(v.sockStripes);
+		if (stripes !== undefined) {
+			set.sockStripes = stripes;
 		}
 		if (isObject(v.shoe)) {
 			const color = colorOf(v.shoe.color);

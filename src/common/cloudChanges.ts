@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 844,
+		date: "2026-12-01",
+		text: "Team Gear: give a whole team stripes round the top of its socks (two or three, in any colors), or none, for its home and road looks. A player's own pick in Customize Player still wins.",
+	},
+	{
 		n: 843,
 		date: "2026-12-01",
 		text: "Gear: socks in the 3D game now come up as high as players wore them in their era: to under the knee with stripes round the top in the seventies, mid-calf in the eighties, lower in the nineties, and long on some players today. Customize Player has Sock height and Sock stripes to pick them for any player.",

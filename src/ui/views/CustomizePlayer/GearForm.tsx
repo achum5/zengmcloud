@@ -11,6 +11,7 @@ import {
 	type ShoeCutPick,
 	type ShortsLength,
 	type SockHeight,
+	type SockStripes,
 	type TeamGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
@@ -178,6 +179,81 @@ const SOCK_NAMES: Record<SockHeight, string> = {
 	high: "To the knee",
 };
 
+// Stripes round the top of the socks: Auto (undefined), none (null), or two
+// or three, in colors of their own or Auto.
+export const SockStripesPick = ({
+	id,
+	value,
+	colors,
+	season,
+	onChange,
+}: {
+	id: string;
+	value: SockStripes | null | undefined;
+	colors: [string, string, string];
+	// (Said to be out of its time, if nobody's then had them.)
+	season?: number;
+	onChange: (value: SockStripes | null | undefined) => void;
+}) => (
+	<>
+		<select
+			id={id}
+			className="form-select form-select-sm"
+			style={{ width: "auto" }}
+			value={value === null ? "none" : value ? String(value.n) : "auto"}
+			onChange={(event) => {
+				const to = event.target.value;
+				if (to === "auto") {
+					onChange(undefined);
+				} else if (to === "none") {
+					onChange(null);
+				} else {
+					const n = to === "3" ? 3 : 2;
+					onChange({
+						n,
+						...(value?.color ? { color: value.color } : {}),
+						...(n === 3 && value?.middle ? { middle: value.middle } : {}),
+					});
+				}
+			}}
+		>
+			<option value="auto">Auto</option>
+			<option value="none">None</option>
+			<option value="2">Two</option>
+			<option value="3">Three</option>
+		</select>
+		{value ? (
+			<>
+				<ColorPick
+					auto
+					value={value.color}
+					colors={colors}
+					label="Sock stripes color"
+					onChange={(c) => {
+						const { color: _, ...rest } = value;
+						onChange({ ...rest, ...(c ? { color: c } : {}) });
+					}}
+				/>
+				{value.n === 3 ? (
+					<ColorPick
+						auto
+						value={value.middle}
+						colors={colors}
+						label="Middle stripe color"
+						onChange={(c) => {
+							const { middle: _, ...rest } = value;
+							onChange({ ...rest, ...(c ? { middle: c } : {}) });
+						}}
+					/>
+				) : null}
+				{season !== undefined ? (
+					<NotWorn worn={sockStripeShare(season) > 0} season={season} />
+				) : null}
+			</>
+		) : null}
+	</>
+);
+
 const CUT_NAMES: Record<ShoeCutPick, string> = {
 	low: "Low",
 	mid: "Mid",
@@ -321,7 +397,6 @@ export const GearForm = ({
 	}, [realShoeList]);
 	const sleeve = picks.sleeve;
 	const sleeveColor = sleeve?.color;
-	const stripes = picks.sockStripes;
 	const sided = (
 		key: "wrist" | "tights" | "knee",
 		which: "arms" | "legs",
@@ -662,66 +737,15 @@ export const GearForm = ({
 					</select>
 				</Row>
 				<Row id="customize-player-gear-sock-stripes" label="Sock stripes">
-					<select
+					<SockStripesPick
 						id="customize-player-gear-sock-stripes"
-						className="form-select form-select-sm"
-						style={{ width: "auto" }}
-						value={
-							stripes === null ? "none" : stripes ? String(stripes.n) : "auto"
-						}
-						onChange={(event) => {
-							const to = event.target.value;
-							if (to === "auto") {
-								set("sockStripes", "auto");
-							} else if (to === "none") {
-								set("sockStripes", null);
-							} else {
-								const n = to === "3" ? 3 : 2;
-								set("sockStripes", {
-									n,
-									...(stripes?.color ? { color: stripes.color } : {}),
-									...(n === 3 && stripes?.middle
-										? { middle: stripes.middle }
-										: {}),
-								});
-							}
+						value={picks.sockStripes}
+						colors={colors}
+						season={season}
+						onChange={(v) => {
+							set("sockStripes", v === undefined ? "auto" : v);
 						}}
-					>
-						<option value="auto">Auto</option>
-						<option value="none">None</option>
-						<option value="2">Two</option>
-						<option value="3">Three</option>
-					</select>
-					{stripes ? (
-						<>
-							<ColorPick
-								auto
-								value={stripes.color}
-								colors={colors}
-								label="Sock stripes color"
-								onChange={(c) => {
-									const { color: _, ...rest } = stripes;
-									set("sockStripes", { ...rest, ...(c ? { color: c } : {}) });
-								}}
-							/>
-							{stripes.n === 3 ? (
-								<ColorPick
-									auto
-									value={stripes.middle}
-									colors={colors}
-									label="Middle stripe color"
-									onChange={(c) => {
-										const { middle: _, ...rest } = stripes;
-										set("sockStripes", {
-											...rest,
-											...(c ? { middle: c } : {}),
-										});
-									}}
-								/>
-							) : null}
-							<NotWorn worn={sockStripeShare(season) > 0} season={season} />
-						</>
-					) : null}
+					/>
 				</Row>
 
 				{shoes("shoe", "customize-player-gear-shoes", "Shoes", "Auto")}

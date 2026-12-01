@@ -146,6 +146,16 @@ describe("cleanTeamGear", () => {
 				road: { gear: "#101010" },
 			},
 		);
+		assert.deepEqual(
+			cleanTeamGear({
+				home: { sockStripes: null },
+				road: { sockStripes: { n: 3, middle: "black" } },
+			}),
+			{
+				home: { sockStripes: null },
+				road: { sockStripes: { n: 3, middle: "black" } },
+			},
+		);
 		assert.isUndefined(cleanTeamGear({ home: {}, road: { sock: 3 } }));
 		assert.isUndefined(cleanTeamGear(null));
 	});
