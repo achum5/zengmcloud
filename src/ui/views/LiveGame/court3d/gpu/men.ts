@@ -3,7 +3,7 @@ import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import { bowOf, headOf, type Look } from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
-import { ART_W, type KitArt, laidPixels } from "../kitArt.ts";
+import type { KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
 	CLOTH_ON,
@@ -69,6 +69,7 @@ import {
 	massTable,
 	PAINT_COMMON,
 	PAINT_HEAD,
+	artTexImage,
 	paintParams,
 	SCULPT_AT,
 } from "../sculptGl.ts";
@@ -451,6 +452,9 @@ uniform vec3 uTint;
 uniform int uReal;
 out vec4 oCol;
 void main() {
+	// (How wide a pixel is on him, for his team's picture: see sculptGl.ts
+	// artPx.)
+	artPx = max(length(dFdx(vT)), length(dFdy(vT)));
 ${
 	shine
 		? `	// (Upside down under him, his feet plain in it, his head hardly: in
@@ -1773,20 +1777,8 @@ const sheetTex = (gl: WebGL2RenderingContext, g: MenGl, sheet: object) => {
 const artTex = (gl: WebGL2RenderingContext, g: MenGl, art: KitArt) => {
 	let t = g.arts.get(art);
 	if (!t) {
-		const aw = ART_W * art.scale;
-		const px = laidPixels(art);
-		t = tex(gl, g, UNITS.uArt, gl.NEAREST);
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.RGBA,
-			aw,
-			Math.floor(px.length / 4 / aw),
-			0,
-			gl.RGBA,
-			gl.UNSIGNED_BYTE,
-			new Uint8Array(px.buffer, px.byteOffset, px.length),
-		);
+		t = tex(gl, g, UNITS.uArt, gl.LINEAR);
+		artTexImage(gl, art);
 		g.arts.set(art, t);
 	}
 	return t;

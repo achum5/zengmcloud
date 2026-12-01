@@ -651,7 +651,7 @@ export const templateSeen = (): Uint8Array => {
 	if (!seenOnTemplate) {
 		const seen = new Uint8Array(ART_W * ART_H);
 		let i = 0;
-		for (const [, v, n] of TEMPLATE_SEEN.matchAll(/([XYZ])([\da-z]+)/g)) {
+		for (const [, v, n] of TEMPLATE_SEEN.matchAll(/([X-Z])([\da-z]+)/g)) {
 			const k = Number.parseInt(n!, 36);
 			seen.fill(v === "X" ? 0 : v === "Y" ? 1 : 2, i, i + k);
 			i += k;
@@ -673,6 +673,25 @@ export const templateSeen = (): Uint8Array => {
 // edges (see sculptGl.ts torsoAt) - its bands as the trim swatch has them,
 // or the picture's own trim's, with that swatch left clear.
 const laid = new WeakMap<KitArt, Uint8ClampedArray>();
+// ... each pixel's color times how much of it there is (see sculptGl.ts
+// artTexImage).
+const premultiplied = new WeakMap<KitArt, Uint8Array>();
+export const laidPremultiplied = (art: KitArt): Uint8Array => {
+	let data = premultiplied.get(art);
+	if (!data) {
+		const px = laidPixels(art);
+		data = new Uint8Array(px.length);
+		for (let i = 0; i < px.length; i += 4) {
+			const a = px[i + 3]!;
+			data[i] = Math.round((px[i]! * a) / 255);
+			data[i + 1] = Math.round((px[i + 1]! * a) / 255);
+			data[i + 2] = Math.round((px[i + 2]! * a) / 255);
+			data[i + 3] = a;
+		}
+		premultiplied.set(art, data);
+	}
+	return data;
+};
 export const laidPixels = (art: KitArt): Uint8ClampedArray => {
 	let data = laid.get(art);
 	if (!data) {
