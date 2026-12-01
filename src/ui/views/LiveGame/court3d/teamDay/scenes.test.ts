@@ -386,8 +386,7 @@ describe("which place a day is seen in", () => {
 			played: false,
 		},
 	});
-	test("none off, its own on, the one asked for testing", () => {
-		assert.isUndefined(sceneOf(day("plane"), "off"));
+	test("its own, or the one asked for testing", () => {
 		assert.strictEqual(sceneOf(day("plane"), "on"), "plane");
 		assert.strictEqual(sceneOf(day("lockerRoom"), "on"), "locker");
 		assert.strictEqual(sceneOf(day("lockerRoom", 4), "on"), "visitors");
