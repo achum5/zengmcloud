@@ -15659,6 +15659,21 @@ const bentReach = (b: Body): number =>
 export const FOOT_OUT_MOST = 32;
 export const FOOT_IN_MOST = 10;
 const FOOT_SOFT = 10;
+// (Pointing on round past his side toward straight back behind him - left
+// planted as he turned right round, or coming round through the air as it
+// swings - the way it is drawn goes over from as far out (or in) as it turns
+// to halfway between the two, so it is the same either side of straight
+// back: not thrown from turned all the way in to all the way out, his knee
+// with it, as it goes past straight back from the one side to the other.
+// `out` how far round it points, `to` how far it is drawn so - degrees.)
+export const pastBack = (out: number, to: number, mid: number): number => {
+	const a = Math.abs(out);
+	if (a <= 90) {
+		return to;
+	}
+	const u = Math.min(1, (a - 90) / 90);
+	return to + (mid - to) * u * u * (3 - 2 * u);
+};
 // (Over this much of its swing, at each end of it - see turnedOn.)
 const PIVOT_ENDS = 0.3;
 const pivotEnds = (u: number): number => {
@@ -15686,7 +15701,11 @@ const turnedOn = (
 			Math.atan2(Math.sin(p.yaw - hips * rad), Math.cos(p.yaw - hips * rad)) /
 			rad;
 		const out = rel * side;
-		const to = out >= 0 ? soft(out, FOOT_OUT_MOST) : -soft(-out, FOOT_IN_MOST);
+		const to = pastBack(
+			out,
+			out >= 0 ? soft(out, FOOT_OUT_MOST) : -soft(-out, FOOT_IN_MOST),
+			(FOOT_OUT_MOST - FOOT_IN_MOST) / 2,
+		);
 		if (to === out) {
 			return p;
 		}
