@@ -1,9 +1,9 @@
 // THE FRAME RATE OVER THE PICTURE (see setting.ts) - and, into the log
 // (see runLog.ts) every so often: over the last couple of seconds, frames a
-// second, how many came late, the time the page's own thread spent on each
-// (the mean, and the slowest twentieth) and on each part of it (the game
-// worked out - where everybody is, the camera, the clocks - then the men's
-// poses and the drawing, or today's drawing), the
+// second, how many came late (and what kept each), the time the page's own
+// thread spent on each (the mean, and the slowest twentieth) and on each
+// part of it (the game worked out - where everybody is, the camera, the
+// clocks - then the men's poses and the drawing, or today's drawing), the
 // time between frames off the page's own (the card, the browser), how long
 // the card itself took over a frame now and then, the slowest frame and the
 // part of it that took longest, the picture's size (and the page's sheet's -
@@ -174,9 +174,25 @@ export const meterTick = (
 	const rate = (m.at.length - 1) / span;
 	const due = 1000 / fps;
 	let late = 0;
+	// (Each late one: the page's own thread kept from it more than a frame's
+	// time - the frame before's work, the wait before the next was worked
+	// out, the working out, what else came after - by the most of it; or
+	// not the page: the card, the browser.)
+	const lateBy = new Map<string, number>();
 	for (let i = 1; i < m.at.length; i++) {
 		if (m.at[i]! - m.at[i - 1]! > due * 1.5) {
 			late++;
+			const p = m.parts[i]!;
+			const kept: [string, number][] = [
+				["work", m.work[i - 1]!],
+				["held", p.held ?? 0],
+				["ahead", p.ahead ?? 0],
+				["other", p.other ?? 0],
+			];
+			const page = kept.reduce((a, [, ms]) => a + ms, 0);
+			const by =
+				page > due ? kept.sort((a, b) => b[1] - a[1])[0]![0] : "not the page";
+			lateBy.set(by, (lateBy.get(by) ?? 0) + 1);
 		}
 	}
 	const n = m.work.length;
@@ -200,7 +216,7 @@ export const meterTick = (
 	const text = [
 		gpu === undefined ? "Today" : gpu ? "GPU" : "GPU: none, today's",
 		`${Math.round(rate)} fps${fps < 60 ? ` (held to ${fps})` : ""}`,
-		`${Math.round((late / (m.at.length - 1)) * 100)}% late`,
+		`${Math.round((late / (m.at.length - 1)) * 100)}% late${late > 0 ? ` (${[...lateBy].map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}`,
 		`${mean.toFixed(1)} ms (${p95.toFixed(1)})`,
 		// (Between frames, off the page's own time: the card, the browser.)
 		`between ${Math.max(0, 1000 / rate - mean).toFixed(1)}`,
