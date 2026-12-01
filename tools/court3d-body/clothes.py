@@ -1,0 +1,779 @@
+# A TOOL, not part of the game: the players' uniform - his jersey and his
+# shorts - made in Blender as cloth of its own over the body as baked
+# (bake.py, shoes.py), for garments.py to put on him.
+#
+# Each garment is a solid round him, its skin taken off a grid (surface
+# nets, as classic.py takes his): the jersey his trunk let out a little and
+# hanging straight down from his chest and his shoulder blades to his
+# waistband, gathered in under it; the shorts his hips let out and a leg
+# round each thigh, down to the hem. Then cut where the game cuts them (his
+# jersey's neck and armholes, sculpt.ts cut; his shorts' waist and hems),
+# smoothed and brought down to so many faces - and hung, as cloth, from his
+# shoulders and his waist, so it falls and folds as cloth does. Saved as an
+# .npz (heights, his own frame: f forward, s his left, u up): each
+# garment's points and faces, what each face is (the body's kinds), each
+# point's part of it and how far from its open edges, the point of his skin
+# under each (for its weights: see garments.py), and where each was as made,
+# before it hung (where its print is).
+#
+#   blender -b --factory-startup --python tools/court3d-body/clothes.py -- \
+#     src/ui/views/LiveGame/court3d/bodyMesh.data.ts out_dir
+import os
+import sys
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cut  # noqa: E402
+import rest  # noqa: E402
+
+argv = sys.argv[sys.argv.index("--") + 1 :]
+DATA, OUT = argv[0], argv[1]
+os.makedirs(OUT, exist_ok=True)
+B = rest.Body(DATA)
+J = B.J
+HF = cut.H
+# Blender's units: meters, for the cloth (his height 6.5 ft).
+M = HF * 0.3048
+# The grid the solids are taken off (heights).
+G = float(os.environ.get("GRID", "0.0028"))
+SIM = os.environ.get("SIM", "1") == "1"
+
+# ---- heights up him (his height 1) -------------------------------------------
+PELVIS_U = J["pelvis"][2]
+WAIST_U = PELVIS_U + cut.CUT["waist"] / HF
+BAND_U = WAIST_U + cut.CUT["band"] / HF
+THIGH_R = cut.THIGH_R / HF
+
+
+def kinds_mask(names):
+	return np.array([k in names for k in B.kind_name])
+
+
+def tree_of(mask):
+	tris = B.tris[mask]
+	used = np.unique(tris)
+	remap = -np.ones(B.N, np.int64)
+	remap[used] = np.arange(len(used))
+	t = BVHTree.FromPolygons([tuple(p) for p in B.P[used]], [tuple(int(x) for x in f) for f in remap[tris]])
+	return t, np.nonzero(mask)[0]
+
+
+def signed(tree, X):
+	"""Signed distance (heights) from each of X to the faces in tree, out of him > 0."""
+	fn = tree.find_nearest
+	d = np.empty(len(X))
+	face = np.empty(len(X), np.int64)
+	for i, p in enumerate(X):
+		loc, nrm, idx, dist = fn(Vector(p))
+		if loc is None:
+			d[i] = 1.0
+			face[i] = -1
+			continue
+		s = (p[0] - loc[0]) * nrm[0] + (p[1] - loc[1]) * nrm[1] + (p[2] - loc[2]) * nrm[2]
+		d[i] = dist if s >= 0 else -dist
+		face[i] = idx
+	return d, face
+
+
+def smin(a, b, k):
+	h = np.maximum(k - np.abs(a - b), 0) / k
+	return np.minimum(a, b) - h * h * k / 4
+
+
+def smax(a, b, k):
+	return -smin(-a, -b, k)
+
+
+def grid(lo, hi):
+	lo = np.array(lo, float)
+	hi = np.array(hi, float)
+	shape = np.ceil((hi - lo) / G).astype(int) + 1
+	ax = [lo[d] + G * np.arange(shape[d]) for d in range(3)]
+	X = np.stack(np.meshgrid(*ax, indexing="ij"), axis=-1).reshape(-1, 3)
+	return lo, shape, X
+
+
+def nets(F, lo, shape):
+	"""Surface nets: the skin where F comes to nothing (classic.py's)."""
+	inside = F < 0
+	nx, ny, nz = shape
+	corner = [(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
+	cs = np.zeros((nx - 1, ny - 1, nz - 1), np.int8)
+	for i, j, k in corner:
+		cs += inside[i : nx - 1 + i, j : ny - 1 + j, k : nz - 1 + k]
+	active = (cs > 0) & (cs < 8)
+	cells = np.argwhere(active)
+	vid = np.full(active.shape, -1, np.int64)
+	vid[active] = np.arange(len(cells))
+	EDGES = [(a, b) for a in range(8) for b in range(a + 1, 8) if sum(x != y for x, y in zip(corner[a], corner[b])) == 1]
+	vals = np.stack([F[cells[:, 0] + i, cells[:, 1] + j, cells[:, 2] + k] for i, j, k in corner], axis=1)
+	cpos = np.array(corner, float)
+	acc = np.zeros((len(cells), 3))
+	cnt = np.zeros(len(cells))
+	for a, b in EDGES:
+		va, vb = vals[:, a], vals[:, b]
+		cross = (va < 0) != (vb < 0)
+		t = np.where(cross, va / np.where(cross, va - vb, 1), 0)
+		p = cpos[a][None, :] + t[:, None] * (cpos[b] - cpos[a])[None, :]
+		acc += p * cross[:, None]
+		cnt += cross
+	V = lo + G * (cells + acc / cnt[:, None])
+	quads = []
+	for axis in range(3):
+		o = [0, 0, 0]
+		o[axis] = 1
+		a_in = inside[: nx - o[0], : ny - o[1], : nz - o[2]]
+		b_in = inside[o[0] :, o[1] :, o[2] :]
+		flip = a_in & ~b_in
+		edge = flip | (~a_in & b_in)
+		e = np.argwhere(edge)
+		u_ax, w_ax = [d for d in range(3) if d != axis]
+		keep = (e[:, u_ax] > 0) & (e[:, w_ax] > 0) & (e[:, u_ax] < shape[u_ax] - 1) & (e[:, w_ax] < shape[w_ax] - 1)
+		e = e[keep]
+		fl = flip[tuple(e.T)]
+
+		def cell(du, dw):
+			c = e.copy()
+			c[:, u_ax] -= du
+			c[:, w_ax] -= dw
+			return vid[tuple(c.T)]
+
+		q = np.stack([cell(1, 1), cell(0, 1), cell(0, 0), cell(1, 0)], axis=1)
+		q = np.where(fl[:, None] ^ (axis == 1), q[:, ::-1], q)
+		quads.append(q)
+	Q = np.concatenate(quads)
+	Q = Q[(Q >= 0).all(axis=1)]
+	return V, Q
+
+
+def clip(V, T, f):
+	"""The faces of (V, T) where f >= 0, cut exactly where it comes to 0."""
+	V = list(map(tuple, V))
+	f = list(f)
+	cut_at = {}
+
+	def mid(a, b):
+		key = (min(a, b), max(a, b))
+		if key not in cut_at:
+			t = f[a] / (f[a] - f[b])
+			pa, pb = np.array(V[a]), np.array(V[b])
+			V.append(tuple(pa + (pb - pa) * t))
+			f.append(0.0)
+			cut_at[key] = len(V) - 1
+		return cut_at[key]
+
+	out = []
+	for tri in T:
+		ins = [f[v] >= 0 for v in tri]
+		n = sum(ins)
+		if n == 3:
+			out.append(tuple(tri))
+		elif n == 0:
+			continue
+		else:
+			# Round the face from a corner kept: the polygon of it kept.
+			poly = []
+			for k in range(3):
+				a, b = tri[k], tri[(k + 1) % 3]
+				if f[a] >= 0:
+					poly.append(a)
+				if (f[a] >= 0) != (f[b] >= 0):
+					poly.append(mid(a, b))
+			for k in range(1, len(poly) - 1):
+				out.append((poly[0], poly[k], poly[k + 1]))
+	V = np.array(V)
+	T = np.array(out, np.int64)
+	used = np.unique(T)
+	remap = -np.ones(len(V), np.int64)
+	remap[used] = np.arange(len(used))
+	return V[used], remap[T]
+
+
+def split(V, T, f, *more):
+	"""(V, T) cut along where f comes to 0, both sides kept - each face
+	wholly on one side of it - and what else each point carries (`more`, as
+	V) carried to the points made on the cut. Which side each face is on."""
+	arrs = [list(map(tuple, V))] + [list(map(tuple, m)) for m in more]
+	f = list(f)
+	cut_at = {}
+
+	def mid(a, b):
+		key = (min(a, b), max(a, b))
+		if key not in cut_at:
+			t = f[a] / (f[a] - f[b])
+			for arr in arrs:
+				pa, pb = np.array(arr[a]), np.array(arr[b])
+				arr.append(tuple(pa + (pb - pa) * t))
+			f.append(0.0)
+			cut_at[key] = len(f) - 1
+		return cut_at[key]
+
+	out, side = [], []
+	for tri in T:
+		pos = [f[v] > 0 for v in tri]
+		neg = [f[v] < 0 for v in tri]
+		if not any(pos) or not any(neg):
+			out.append(tuple(tri))
+			side.append(any(pos))
+			continue
+		for keep in (True, False):
+			poly = []
+			for k in range(3):
+				a, b = tri[k], tri[(k + 1) % 3]
+				if (f[a] > 0) == keep or f[a] == 0:
+					poly.append(a)
+				if (f[a] > 0 and f[b] < 0) or (f[a] < 0 and f[b] > 0):
+					poly.append(mid(a, b))
+			for k in range(1, len(poly) - 1):
+				out.append((poly[0], poly[k], poly[k + 1]))
+				side.append(keep)
+	return [np.array(arr) for arr in arrs], np.array(out, np.int64), np.array(side)
+
+
+# ---- into Blender and back ---------------------------------------------------------
+def to_b(P):
+	return np.stack([P[:, 1], -P[:, 0], P[:, 2]], axis=1) * M
+
+
+def from_b(Pb):
+	Pb = np.asarray(Pb) / M
+	return np.stack([-Pb[:, 1], Pb[:, 0], Pb[:, 2]], axis=1)
+
+
+def make(name, V, F):
+	me = bpy.data.meshes.new(name)
+	me.from_pydata(to_b(np.asarray(V)).tolist(), [], [tuple(int(x) for x in f) for f in F])
+	me.update()
+	ob = bpy.data.objects.new(name, me)
+	bpy.context.collection.objects.link(ob)
+	return ob
+
+
+def select_only(ob):
+	bpy.ops.object.select_all(action="DESELECT")
+	ob.select_set(True)
+	bpy.context.view_layer.objects.active = ob
+
+
+def apply(ob, mod):
+	select_only(ob)
+	bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def tidy(ob, faces, smooth=2):
+	"""Outward, smoothed a touch, brought down to about so many triangles."""
+	select_only(ob)
+	bpy.ops.object.mode_set(mode="EDIT")
+	bpy.ops.mesh.select_all(action="SELECT")
+	bpy.ops.mesh.normals_make_consistent(inside=False)
+	bpy.ops.object.mode_set(mode="OBJECT")
+	if smooth:
+		lap = ob.modifiers.new("lap", "LAPLACIANSMOOTH")
+		lap.iterations = smooth
+		lap.lambda_factor = 0.5
+		lap.use_volume_preserve = True
+		apply(ob, lap)
+	n = len(ob.data.polygons)
+	dec = ob.modifiers.new("dec", "DECIMATE")
+	dec.ratio = min(1.0, faces / max(1, n))
+	apply(ob, dec)
+	select_only(ob)
+	bpy.ops.object.mode_set(mode="EDIT")
+	bpy.ops.mesh.select_all(action="SELECT")
+	bpy.ops.mesh.quads_convert_to_tris(quad_method="BEAUTY", ngon_method="BEAUTY")
+	bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def mesh_of(ob):
+	me = ob.data
+	V = from_b([v.co[:] for v in me.vertices])
+	T = np.array([p.vertices[:] for p in me.polygons], np.int64)
+	return V, T
+
+
+# ---- his jersey --------------------------------------------------------------------
+# (Let out from his skin; hanging straight down from his chest and his
+# shoulder blades - round him as they are, across the hollows between them
+# - narrowing a little toward his waist, and gathered in over his
+# waistband; tucked in under it this far.)
+J_EASE = 0.0032
+J_CHEST = (0.585, 0.665)
+J_HANG_TOP = 0.635
+J_TAPER = 0.03
+J_BLOUSE = BAND_U + 0.024
+J_TUCK = 0.01
+J_FACES = int(os.environ.get("J_FACES", "2400"))
+
+
+def hull2(P):
+	"""The convex hull of points in a plane, counterclockwise."""
+	P = sorted(map(tuple, P))
+
+	def half(pts):
+		h = []
+		for p in pts:
+			while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
+				h.pop()
+			h.append(p)
+		return h
+
+	lo, hi = half(P), half(P[::-1])
+	return np.array(lo[:-1] + hi[:-1])
+
+
+def hull_round(H2, th):
+	"""How far from his spine the hull is, each way th."""
+	d = np.stack([np.cos(th), np.sin(th)], axis=1)
+	best = np.full(len(th), 0.0)
+	for k in range(len(H2)):
+		a, b = H2[k], H2[(k + 1) % len(H2)]
+		e = b - a
+		# a + e s = d t: solve for t, s.
+		den = d[:, 0] * (-e[1]) - d[:, 1] * (-e[0])
+		ok = np.abs(den) > 1e-12
+		den = np.where(ok, den, 1)
+		t = (a[0] * (-e[1]) - a[1] * (-e[0])) / den
+		s = (d[:, 0] * a[1] - d[:, 1] * a[0]) / den
+		hit = ok & (s >= -1e-9) & (s <= 1 + 1e-9) & (t > 0)
+		best = np.where(hit, np.maximum(best, t), best)
+	return best
+
+
+def ring(lo_u, hi_u):
+	"""His trunk (not his arms) between these heights, as a hull round his spine."""
+	on = kinds_mask({"torso"})
+	pts = np.unique(B.tris[on])
+	P = B.P[pts]
+	keep = (B.arm[pts] < 128) & (P[:, 2] >= lo_u) & (P[:, 2] <= hi_u)
+	return hull2(P[keep][:, :2])
+
+
+def smooth01(a, b, x):
+	t = np.clip((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+
+
+def jersey():
+	tree, _ = tree_of(kinds_mask({"torso", "neck"}))
+	chest = ring(*J_CHEST)
+	waist = ring(BAND_U - 0.01, BAND_U + 0.01)
+	hem = WAIST_U - J_TUCK
+	lo, shape, X = grid((-0.16, -0.19, hem - 0.03), (0.16, 0.19, cut.CUT["top"] / HF + PELVIS_U + 0.03))
+	print("jersey grid", shape, len(X), flush=True)
+	d, _ = signed(tree, X)
+	body = d - J_EASE
+	r = np.hypot(X[:, 0], X[:, 1])
+	th = np.arctan2(X[:, 1], X[:, 0])
+	u = X[:, 2]
+	ths = np.linspace(-np.pi, np.pi, 721)
+	Rc = np.interp(th, ths, hull_round(chest, ths)) + J_EASE
+	Rw = np.interp(th, ths, hull_round(waist, ths)) + J_EASE
+	down = np.clip((J_HANG_TOP - u) / (J_HANG_TOP - J_BLOUSE), 0, 1)
+	R = Rc * (1 - J_TAPER * down)
+	# (Over his waistband, gathered in to it.)
+	R = Rw + (R - Rw) * smooth01(BAND_U - 0.004, J_BLOUSE, u)
+	hang = smax(r - R, u - J_HANG_TOP, 0.012)
+	F = smin(body, hang, 0.006).reshape(shape)
+	V, Q = nets(F.astype(np.float32), lo, shape)
+	T = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
+	# Cut: his neck and armholes, and his hem (tucked).
+	U, S, Fw = cut.usf(V, J)
+	f = np.minimum(cut.edge(U, S, Fw), (V[:, 2] - hem) * HF)
+	V, T = clip(V, T, f)
+	ob = make("jersey", V, T)
+	tidy(ob, J_FACES)
+	return ob
+
+
+# ---- his shorts -------------------------------------------------------------------
+# (His hips let out; a leg round each thigh, from his hip down to the hem -
+# today's, of the way to his knee (shortsEra.ts HEM_TODAY) - as loose at
+# its top and at its hem as these, of his thigh's radius.)
+S_EASE = 0.0045
+HEM = 0.84
+LEG_R = (1.08, 1.25)
+S_FACES = int(os.environ.get("S_FACES", "2200"))
+S_CROTCH = 0.03
+LEG_FROM = 0.02
+S_SEAT = 1.4
+
+
+def legs_axis(side):
+	hip, knee = J["hip" + side], J["knee" + side]
+	ax = knee - hip
+	L = np.linalg.norm(ax)
+	return hip, ax / L, L
+
+
+def circle_pts(c, r, n=48):
+	t = np.linspace(0, 2 * np.pi, n, endpoint=False)
+	return np.stack([c[0] + r * np.cos(t), c[1] + r * np.sin(t)], axis=1)
+
+
+def shorts():
+	knee_u = min(J["kneeR"][2], J["kneeL"][2])
+	hip_u = J["hipR"][2]
+	hem_u = hip_u + (knee_u - hip_u) * HEM
+	lo, shape, X = grid((-0.13, -0.22, hem_u - 0.04), (0.13, 0.22, BAND_U + 0.02))
+	print("shorts grid", shape, len(X), flush=True)
+	r = np.hypot(X[:, 0], X[:, 1])
+	th = np.arctan2(X[:, 1], X[:, 0])
+	u = X[:, 2]
+	# His seat: from round both his legs at his crotch up to his waistband,
+	# snug round him there.
+	ths = np.linspace(-np.pi, np.pi, 721)
+	crotch_u = hip_u - S_CROTCH
+	legs = np.concatenate([circle_pts(J["hip" + sd][:2], THIGH_R * LEG_R[0]) for sd in "RL"])
+	Rc = np.interp(th, ths, hull_round(hull2(legs), ths))
+	Rw = np.interp(th, ths, hull_round(ring(BAND_U - 0.008, BAND_U + 0.008), ths)) + S_EASE
+	t = smooth01(crotch_u, BAND_U + 0.01, u) ** S_SEAT
+	F = np.maximum(r - (Rc + (Rw - Rc) * t), crotch_u - 0.02 - u)
+	for side in "RL":
+		hip, ax, L = legs_axis(side)
+		dd = X - hip
+		a = dd @ ax / L
+		o = dd - np.outer(dd @ ax, ax)
+		rr = np.linalg.norm(o, axis=1)
+		t = np.clip(a / HEM, 0, 1)
+		R = THIGH_R * (LEG_R[0] + (LEG_R[1] - LEG_R[0]) * t)
+		leg = np.maximum(rr - R, np.maximum(-0.1 - a, a - HEM - 0.08) * L)
+		F = smin(F, leg, 0.02)
+	F = F.reshape(shape)
+	V, Q = nets(F.astype(np.float32), lo, shape)
+	T = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
+	# Cut: the top of his waistband, and each hem.
+	f = (BAND_U - V[:, 2]) * HF
+	for side in "RL":
+		hip, ax, L = legs_axis(side)
+		a = (V - hip) @ ax / L
+		on = V[:, 1] < 0 if side == "R" else V[:, 1] >= 0
+		f = np.where(on, np.minimum(f, (HEM - a) * L * HF), f)
+	V, T = clip(V, T, f)
+	ob = make("shorts", V, T)
+	tidy(ob, S_FACES)
+	return ob
+
+
+# ---- his thighs under them ---------------------------------------------------------
+# The body is made in shorts - his thighs under them never made: in these,
+# a thigh round each, from his hip down to where his own begins (past the
+# hem of the longest), as round as a thigh is (thicker up toward his hip).
+THIGH_RINGS = 14
+THIGH_ROUND = 18
+THIGH_A = (0.0, 0.97)
+
+
+def thigh_r(a):
+	return THIGH_R * (0.98 - 0.24 * np.clip(a, 0, 1) ** 1.3)
+
+
+def thighs():
+	V = []
+	T = []
+	for side in "RL":
+		hip, ax, L = legs_axis(side)
+		f = np.array([1.0, 0, 0]) - ax * ax[0]
+		f /= np.linalg.norm(f)
+		s_ = np.cross(ax, f)
+		first = len(V)
+		for i in range(THIGH_RINGS):
+			a = THIGH_A[0] + (THIGH_A[1] - THIGH_A[0]) * i / (THIGH_RINGS - 1)
+			for k in range(THIGH_ROUND):
+				t = 2 * np.pi * k / THIGH_ROUND
+				V.append(hip + ax * a * L + (f * np.cos(t) + s_ * np.sin(t)) * thigh_r(a))
+		for i in range(THIGH_RINGS - 1):
+			for k in range(THIGH_ROUND):
+				a = first + i * THIGH_ROUND + k
+				b = first + i * THIGH_ROUND + (k + 1) % THIGH_ROUND
+				c, d = a + THIGH_ROUND, b + THIGH_ROUND
+				T += [(a, b, d), (a, d, c)]
+	ob = make("thighs", np.array(V), np.array(T))
+	select_only(ob)
+	bpy.ops.object.mode_set(mode="EDIT")
+	bpy.ops.mesh.select_all(action="SELECT")
+	bpy.ops.mesh.normals_make_consistent(inside=False)
+	bpy.ops.object.mode_set(mode="OBJECT")
+	return ob
+
+
+# ---- the body, for the cloth to hang on ------------------------------------------
+# (As he is in them: his own shorts off, his thighs under them on.)
+def body_ob():
+	low = (B.P[B.tris][:, :, 2].max(axis=1) < BAND_U - 0.01) & kinds_mask({"torso"})
+	keep = ~kinds_mask({"shortsR", "shortsL"}) & ~low
+	ob = make("body", B.P, B.tris[keep])
+	for p in ob.data.polygons:
+		p.use_smooth = True
+	return ob
+
+
+# ---- hung as cloth ---------------------------------------------------------------
+# Each garment let fall from where it is held - the jersey from the tops of
+# his shoulders and its tucked hem, the shorts from their waistband - onto
+# him (his skin, arms and all, a collision), with gravity, a little fuller
+# than it was made where it hangs (so it falls into folds): so many frames
+# of a second's 24.
+FRAMES = int(os.environ.get("FRAMES", "48"))
+
+
+def hang(ob, held, fuller, mass=0.12, tension=12.0, bend=float(os.environ.get('BEND', '2.0')), shrink=-0.035):
+	V, _ = mesh_of(ob)
+	g = ob.vertex_groups.new(name="held")
+	f = ob.vertex_groups.new(name="fuller")
+	for i, p in enumerate(V):
+		w = float(held(p))
+		if w > 0:
+			g.add([i], w, "REPLACE")
+		w = float(fuller(p))
+		if w > 0:
+			f.add([i], w, "REPLACE")
+	cl = ob.modifiers.new("cloth", "CLOTH")
+	st = cl.settings
+	st.quality = 10
+	st.mass = mass
+	st.tension_stiffness = tension
+	st.compression_stiffness = tension
+	st.shear_stiffness = tension * 0.5
+	st.bending_stiffness = bend
+	st.air_damping = 2.0
+	st.vertex_group_mass = "held"
+	st.pin_stiffness = 1.0
+	st.vertex_group_shrink = "fuller"
+	st.shrink_min = shrink
+	cs = cl.collision_settings
+	cs.use_collision = True
+	cs.distance_min = 0.004
+	cs.use_self_collision = True
+	cs.self_distance_min = 0.003
+	cl.point_cache.frame_start = 1
+	cl.point_cache.frame_end = FRAMES
+	return cl
+
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+body = body_ob()
+col = body.modifiers.new("col", "COLLISION")
+body.collision.thickness_outer = 0.003
+body.collision.cloth_friction = 5.0
+jer = jersey()
+sho = shorts()
+thi = thighs()
+tc = thi.modifiers.new("col", "COLLISION")
+thi.collision.thickness_outer = 0.003
+
+
+def seat_of(sho):
+	"""What his shorts' seat hangs on (his hips, in them): the seat as made, a
+	little in from it."""
+	me = sho.data.copy()
+	ob = bpy.data.objects.new("seat", me)
+	bpy.context.collection.objects.link(ob)
+	bm = bmesh.new()
+	bm.from_mesh(me)
+	lowest = (J["hipR"][2] - S_CROTCH + 0.01) * M
+	bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < lowest], context="VERTS")
+	bm.normal_update()
+	for v in bm.verts:
+		v.co -= v.normal * 0.005
+	bm.to_mesh(me)
+	bm.free()
+	ob.modifiers.new("col", "COLLISION")
+	ob.collision.thickness_outer = 0.002
+	return ob
+
+
+seat = seat_of(sho)
+TOP_U = cut.CUT["top"] / HF + PELVIS_U
+# (Where each point of each garment was as made, before it hung: its print
+# goes there - see garments.py paint.)
+made = {ob.name: mesh_of(ob)[0] for ob in (jer, sho, thi)}
+if SIM:
+	jc = hang(
+		jer,
+		lambda p: max(smooth01(TOP_U - 0.03, TOP_U - 0.012, p[2]), 1 - smooth01(BAND_U - 0.004, BAND_U + 0.004, p[2])),
+		lambda p: smooth01(J_HANG_TOP, J_BLOUSE, p[2]) * smooth01(BAND_U, J_BLOUSE, p[2]),
+	)
+	sc = hang(
+		sho,
+		lambda p: smooth01(BAND_U - 0.02, BAND_U - 0.008, p[2]),
+		lambda p: 0.0,
+	)
+	scene = bpy.context.scene
+	scene.frame_start = 1
+	scene.frame_end = FRAMES
+	for fr in range(1, FRAMES + 1):
+		scene.frame_set(fr)
+	for ob, cl in ((jer, jc), (sho, sc)):
+		apply(ob, cl)
+	print("hung", FRAMES, "frames", flush=True)
+# ---- out --------------------------------------------------------------------------
+# Each garment's parts (see sculptGl.ts garb): what the game paints it as.
+PART = {"jersey": 16, "shorts": 17, "thighs": 18}
+# The faces of him each is held by (its weights his there - garments.py).
+HELD_BY = {
+	"jersey": {"torso", "neck"},
+	"shorts": {"torso", "shortsR", "shortsL"},
+	"thighs": {"shortsR", "shortsL", "thighR", "thighL"},
+}
+
+
+def bound(V, T, names):
+	"""The face of him under each point, and where on it (barycentric)."""
+	mask = kinds_mask(names)
+	faces = np.nonzero(mask)[0]
+	tree = BVHTree.FromPolygons([tuple(p) for p in B.P], [tuple(int(x) for x in B.tris[f]) for f in faces])
+	bf = np.zeros(len(V), np.int64)
+	bc = np.zeros((len(V), 3))
+	for i, p in enumerate(V):
+		loc, _, idx, _ = tree.find_nearest(Vector(p))
+		f = faces[idx]
+		a, b, c = B.P[B.tris[f]]
+		q = np.array(loc)
+		v0, v1, v2 = b - a, c - a, q - a
+		d00, d01, d11 = v0 @ v0, v0 @ v1, v1 @ v1
+		d20, d21 = v2 @ v0, v2 @ v1
+		den = d00 * d11 - d01 * d01
+		w1 = (d11 * d20 - d01 * d21) / den
+		w2 = (d00 * d21 - d01 * d20) / den
+		w = np.clip([1 - w1 - w2, w1, w2], 0, 1)
+		bf[i] = f
+		bc[i] = w / w.sum()
+	return bf, bc
+
+
+def edge_dist(V, T, from_edge):
+	"""How far over the garment each point is from its open edges where
+	from_edge(point) (heights; Dijkstra along its edges)."""
+	import heapq
+
+	es = {}
+	for t in T:
+		for k in range(3):
+			a, b = int(t[k]), int(t[(k + 1) % 3])
+			key = (min(a, b), max(a, b))
+			es[key] = es.get(key, 0) + 1
+	nb = [[] for _ in range(len(V))]
+	for (a, b), n in es.items():
+		L = float(np.linalg.norm(V[a] - V[b]))
+		nb[a].append((b, L))
+		nb[b].append((a, L))
+	edge_pts = {v for (a, b), n in es.items() if n == 1 for v in (a, b) if from_edge(V[v])}
+	dist = np.full(len(V), 9.0)
+	h = [(0.0, v) for v in edge_pts]
+	for _, v in h:
+		dist[v] = 0.0
+	heapq.heapify(h)
+	while h:
+		d, v = heapq.heappop(h)
+		if d > dist[v]:
+			continue
+		for w, L in nb[v]:
+			if d + L < dist[w]:
+				dist[w] = d + L
+				heapq.heappush(h, (d + L, w))
+	return dist
+
+
+def neighbours(T, n):
+	"""Each point's neighbours over the faces, and along its open edge if it
+	is on one."""
+	es = {}
+	for t in T:
+		for k in range(3):
+			a, b = int(t[k]), int(t[(k + 1) % 3])
+			key = (min(a, b), max(a, b))
+			es[key] = es.get(key, 0) + 1
+	nb = [[] for _ in range(n)]
+	rim = [[] for _ in range(n)]
+	for (a, b), c in es.items():
+		nb[a].append(b)
+		nb[b].append(a)
+		if c == 1:
+			rim[a].append(b)
+			rim[b].append(a)
+	return nb, rim
+
+
+def taubin(F, nbs, n, lam=0.5, mu=-0.53):
+	"""F (a point's worth each) smoothed over nbs (Taubin: no smaller for
+	it); a point with none kept."""
+	F = F.copy()
+	for _ in range(n):
+		for f in (lam, mu):
+			L = np.array([F[w].mean(axis=0) - F[v] if w else np.zeros(3) for v, w in enumerate(nbs)])
+			F = F + f * L
+	return F
+
+
+SMOOTH = int(os.environ.get("SMOOTH", "10"))
+
+
+def settled(V, made, T):
+	"""The cloth as hung with its crinkles smoothed out, its folds kept -
+	and as made with its open edges smoothed along themselves. Only how far
+	each point fell from where it was made is smoothed, never where it is
+	over the cloth: what is printed on it (painted where it was made - see
+	garments.py paint) goes over its folds unbroken."""
+	nb, rim = neighbours(T, len(V))
+	edge = taubin(made, [r if r else [] for r in rim], SMOOTH)
+	V = V + (edge - made)
+	made = edge
+	fell = taubin(V - made, [r if r else w for w, r in zip(nb, rim)], SMOOTH)
+	return made + fell, made
+
+
+KIND_NAMES = list(B.KINDS)
+garments = {}
+hip_u = J["hipR"][2]
+for ob in (jer, sho, thi):
+	for p in ob.data.polygons:
+		p.use_smooth = True
+	V, T = mesh_of(ob)
+	if SIM and ob is not thi:
+		V, made[ob.name] = settled(V, made[ob.name], T)
+		ob.data.vertices.foreach_set("co", np.asarray(to_b(V), np.float32).ravel())
+	name = ob.name
+	bf, bc = bound(V, T, HELD_BY[name])
+	cen = V[T].mean(axis=1)
+	if name == "jersey":
+		kind = np.full(len(T), KIND_NAMES.index("torso"))
+		dist = edge_dist(V, T, lambda p: p[2] > BAND_U + 0.01)
+	elif name == "shorts":
+		# (Its legs from just below his hips - each down its own thigh - as the
+		# body's shorts are; its seat his trunk's, painted by how high it is.
+		# Cut where they meet as made, so that what is painted on each meets
+		# what is on the other along a seam, as it is sewn.)
+		def leg_a(p):
+			out = np.empty(len(p))
+			for side in "RL":
+				hip, ax, L = legs_axis(side)
+				on = (p[:, 1] < 0) if side == "R" else (p[:, 1] >= 0)
+				out[on] = ((p[on] - hip) @ ax / L) - LEG_FROM
+			return out
+
+		mk = made[name]
+		(V, mk), T, _ = split(V, T, mk[:, 1], mk)
+		(V, mk), T, leg = split(V, T, leg_a(mk), mk)
+		made[name] = mk
+		bf, bc = bound(V, T, HELD_BY[name])
+		mc = mk[T].mean(axis=1)
+		kind = np.where(leg & (mc[:, 1] < 0), KIND_NAMES.index("shortsR"), KIND_NAMES.index("torso"))
+		kind = np.where(leg & (mc[:, 1] >= 0), KIND_NAMES.index("shortsL"), kind)
+		dist = edge_dist(V, T, lambda p: p[2] < hip_u)
+	else:
+		kind = np.where(cen[:, 1] < 0, KIND_NAMES.index("thighR"), KIND_NAMES.index("thighL"))
+		dist = np.full(len(V), 9.0)
+	garments[name] = dict(V=V, T=T, kind=kind, part=np.full(len(V), PART[name]), dist=dist, bface=bf, bary=bc, made=made[name])
+	print(name, "points", len(V), "faces", len(T), "kinds", sorted({KIND_NAMES[k] for k in kind}), flush=True)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "clothes.blend"))
+np.savez(
+	os.path.join(OUT, "clothes.npz"),
+	names=np.array(list(garments)),
+	**{f"{g}_{k}": v for g, d in garments.items() for k, v in d.items()},
+)
+print("saved", OUT)

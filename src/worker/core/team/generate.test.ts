@@ -58,9 +58,22 @@ describe("team.generate import round-trip", () => {
 		assert.deepStrictEqual(t.court, court, "court must survive import");
 	});
 
+	test("preserves team gear, and only what a team can wear", () => {
+		const gear = {
+			home: { gear: "white" },
+			road: { sock: "black" },
+		} as const;
+		const t = generate({
+			...baseTeam,
+			gear: { ...gear, third: { gear: "black" } },
+		} as any);
+		assert.deepStrictEqual(t.gear, gear, "team gear must survive import");
+	});
+
 	test("omits both when absent (a brand-new team has neither)", () => {
 		const t = generate({ ...baseTeam } as any);
 		assert.strictEqual(t.sportsbook, undefined);
 		assert.strictEqual(t.court, undefined);
+		assert.strictEqual(t.gear, undefined);
 	});
 });

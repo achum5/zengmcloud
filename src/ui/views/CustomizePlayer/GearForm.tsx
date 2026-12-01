@@ -8,9 +8,11 @@ import {
 	type GearRole,
 	type GearSide,
 	type PlayerGear,
+	type TeamGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
-import type { GearView } from "../LiveGame/court3d/GearPreview.tsx";
+import { gearWorn, type GearPiece } from "../LiveGame/court3d/gearEra.ts";
+import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
 
@@ -18,6 +20,7 @@ export type GearTeam =
 	| {
 			colors: [string, string, string];
 			jersey?: string;
+			gear?: TeamGear;
 			region: string;
 			name: string;
 	  }
@@ -34,7 +37,7 @@ const ROLE_NAMES: Record<GearRole, string> = {
 const isRole = (c: GearColor): c is GearRole =>
 	(GEAR_ROLES as readonly string[]).includes(c);
 
-const Toggle = <T extends string>({
+export const Toggle = <T extends string>({
 	options,
 	value,
 	onChange,
@@ -63,7 +66,7 @@ const Toggle = <T extends string>({
 
 // A color: one of his team's, black, white, or one of its own - or, where
 // `auto` is given, his own (undefined).
-const ColorPick = ({
+export const ColorPick = ({
 	id,
 	value,
 	onChange,
@@ -128,7 +131,7 @@ const ColorPick = ({
 	);
 };
 
-const Row = ({
+export const Row = ({
 	id,
 	label,
 	children,
@@ -144,6 +147,13 @@ const Row = ({
 		<div className="d-flex flex-wrap align-items-center gap-2">{children}</div>
 	</div>
 );
+
+// A piece picked that nobody wore that season: it is shown as picked, and
+// said to be out of its time.
+const NotWorn = ({ piece, season }: { piece: GearPiece; season: number }) =>
+	gearWorn(piece, season) ? null : (
+		<span className="text-body-secondary small">Not worn in {season}</span>
+	);
 
 // "auto" (his own), "none", or the sides he wears it on.
 const sideSelect = <T extends string>({
@@ -176,6 +186,17 @@ const sideSelect = <T extends string>({
 	</select>
 );
 
+export const GEAR_VIEWS = [
+	["full", "Full"],
+	["upper", "Top"],
+	["lower", "Legs"],
+] as const;
+export const GEAR_POSES = [
+	["stand", "Stand"],
+	["shoot", "Shoot"],
+	["defend", "Defend"],
+] as const;
+
 const ARMS = [
 	["R", "Right arm"],
 	["L", "Left arm"],
@@ -200,7 +221,10 @@ export const GearForm = ({
 	weight,
 	season,
 	realShoe,
+	realGear,
+	age,
 	realShoeList,
+	copyFrom,
 	onChange,
 }: {
 	pid: number | undefined;
@@ -216,7 +240,13 @@ export const GearForm = ({
 	// The real shoes Real Team Info has him in (his own, on Auto), and those
 	// it lists to pick from (see common/realShoes.ts).
 	realShoe: string | undefined;
+	// What the real man wore this season, from Real Team Info (his own, on
+	// Auto).
+	realGear?: PlayerGear;
+	age?: number;
 	realShoeList: Record<string, RealShoe>;
+	// Whose gear his can be copied from: the players with picks of their own.
+	copyFrom?: { pid: number; name: string; gear: PlayerGear }[];
 	onChange: (gear: PlayerGear | undefined) => void;
 }) => {
 	const face = useMemo((): FaceConfig | undefined => {
@@ -231,6 +261,7 @@ export const GearForm = ({
 	}, [faceJSON]);
 	const [side, setSide] = useState<"home" | "away">("home");
 	const [view, setView] = useState<GearView>("full");
+	const [pose, setPose] = useState<GearPose>("stand");
 	const colors = gearTeam?.colors ?? DEFAULT_TEAM_COLORS;
 	const picks = gear ?? {};
 
@@ -257,24 +288,8 @@ export const GearForm = ({
 		}
 		return [...byBrand].sort(([a], [b]) => a.localeCompare(b));
 	}, [realShoeList]);
-	const shoeArt = picks.shoe?.art;
-	const realId =
-		shoeArt === undefined
-			? undefined
-			: Object.keys(realShoeList).find(
-					(id) => realShoeList[id]!.picture === shoeArt,
-				);
-	const shoeValue =
-		picks.shoe === undefined
-			? "auto"
-			: shoeArt === undefined
-				? "picked"
-				: realId !== undefined
-					? `real:${realId}`
-					: "art";
-
 	const sleeve = picks.sleeve;
-	const sleeveColor = sleeve?.color ?? "black";
+	const sleeveColor = sleeve?.color;
 	const sided = (
 		key: "wrist" | "tights" | "knee",
 		which: "arms" | "legs",
@@ -283,7 +298,7 @@ export const GearForm = ({
 		options: typeof ARMS | typeof LEGS,
 	) => {
 		const v = picks[key];
-		const color = v?.color ?? "black";
+		const color = v?.color;
 		const at: GearSide | "auto" | "none" =
 			v === null
 				? "none"
@@ -302,21 +317,124 @@ export const GearForm = ({
 						if (to === "auto" || to === "none") {
 							set(key, to === "none" ? null : "auto");
 						} else {
-							set(key, { [which]: to, color } as PlayerGear[typeof key]);
+							set(key, {
+								[which]: to,
+								...(color ? { color } : {}),
+							} as PlayerGear[typeof key]);
 						}
 					},
 				})}
 				{v ? (
 					<ColorPick
+						auto
 						value={color}
 						colors={colors}
 						label={`${label} color`}
 						onChange={(c) => {
-							set(key, { ...v, color: c ?? color } as PlayerGear[typeof key]);
+							const { color: _, ...rest } = v;
+							set(key, {
+								...rest,
+								...(c ? { color: c } : {}),
+							} as PlayerGear[typeof key]);
 						}}
 					/>
 				) : null}
+				{v ? <NotWorn piece={key} season={season} /> : null}
 			</Row>
+		);
+	};
+
+	// A pair of shoes: his own, the road pair the same as the first.
+	const shoes = (
+		key: "shoe" | "shoeRoad",
+		id: string,
+		label: string,
+		unset: string,
+	) => {
+		const pick = picks[key];
+		const art = pick?.art;
+		const realId =
+			art === undefined
+				? undefined
+				: Object.keys(realShoeList).find(
+						(i) => realShoeList[i]!.picture === art,
+					);
+		const value =
+			pick === undefined
+				? "auto"
+				: art === undefined
+					? "picked"
+					: realId !== undefined
+						? `real:${realId}`
+						: "art";
+		return (
+			<>
+				<Row id={id} label={label}>
+					<select
+						id={id}
+						className="form-select form-select-sm"
+						style={{ width: "auto", maxWidth: "100%" }}
+						value={value}
+						onChange={(event) => {
+							const to = event.target.value;
+							if (to === "auto") {
+								set(key, "auto");
+							} else if (to === "picked") {
+								set(key, { color: "black", sole: "white", stripe: "team1" });
+							} else if (to.startsWith("real:")) {
+								const shoe = realShoeList[to.slice(5)];
+								if (shoe) {
+									set(key, {
+										color: "white",
+										sole: "white",
+										stripe: "black",
+										art: shoe.picture,
+									});
+								}
+							}
+						}}
+					>
+						<option value="auto">{unset}</option>
+						<option value="picked">Custom</option>
+						{value === "art" ? <option value="art">Picture</option> : null}
+						{brands.map(([brand, list]) => (
+							<optgroup key={brand} label={brand}>
+								{list.map(([i, shoe]) => (
+									<option key={i} value={`real:${i}`}>
+										{shoe.name}
+									</option>
+								))}
+							</optgroup>
+						))}
+					</select>
+				</Row>
+				{pick && art === undefined ? (
+					<div className="d-flex flex-wrap gap-3 mb-2">
+						{(
+							[
+								["color", "Upper"],
+								["sole", "Sole"],
+								["stripe", "Stripe"],
+							] as const
+						).map(([part, text]) => (
+							<span
+								key={part}
+								className="d-inline-flex align-items-center gap-1"
+							>
+								<span className="text-body-secondary small">{text}</span>
+								<ColorPick
+									value={pick[part]}
+									colors={colors}
+									label={`${label} ${text.toLowerCase()} color`}
+									onChange={(c) => {
+										set(key, { ...pick, [part]: c ?? pick[part] });
+									}}
+								/>
+							</span>
+						))}
+					</div>
+				) : null}
+			</>
 		);
 	};
 
@@ -329,6 +447,8 @@ export const GearForm = ({
 						face={face}
 						picks={gear}
 						realShoe={realShoe}
+						real={realGear}
+						age={age}
 						dress={gearTeam}
 						side={side}
 						wordmark={
@@ -342,6 +462,7 @@ export const GearForm = ({
 						weight={weight}
 						season={season}
 						view={view}
+						pose={pose}
 					/>
 				</Suspense>
 				<Toggle
@@ -355,13 +476,15 @@ export const GearForm = ({
 				/>
 				<Toggle
 					label="View"
-					options={[
-						["full", "Full"],
-						["upper", "Top"],
-						["lower", "Legs"],
-					]}
+					options={GEAR_VIEWS}
 					value={view}
 					onChange={setView}
+				/>
+				<Toggle
+					label="Pose"
+					options={GEAR_POSES}
+					value={pose}
+					onChange={setPose}
 				/>
 			</div>
 
@@ -388,7 +511,7 @@ export const GearForm = ({
 								set("sleeve", {
 									arm: to as "shoot" | "other" | "both",
 									length: sleeve?.length ?? "full",
-									color: sleeveColor,
+									...(sleeveColor ? { color: sleeveColor } : {}),
 								});
 							}
 						}}
@@ -417,13 +540,16 @@ export const GearForm = ({
 								<option value="forearm">Forearm</option>
 							</select>
 							<ColorPick
+								auto
 								value={sleeveColor}
 								colors={colors}
 								label="Arm sleeve color"
 								onChange={(c) => {
-									set("sleeve", { ...sleeve, color: c ?? sleeveColor });
+									const { color: _, ...rest } = sleeve;
+									set("sleeve", { ...rest, ...(c ? { color: c } : {}) });
 								}}
 							/>
+							<NotWorn piece="sleeve" season={season} />
 						</>
 					) : null}
 				</Row>
@@ -463,86 +589,50 @@ export const GearForm = ({
 					/>
 				</Row>
 
-				<Row id="customize-player-gear-shoes" label="Shoes">
-					<select
-						id="customize-player-gear-shoes"
-						className="form-select form-select-sm"
-						style={{ width: "auto", maxWidth: "100%" }}
-						value={shoeValue}
-						onChange={(event) => {
-							const to = event.target.value;
-							if (to === "auto") {
-								set("shoe", "auto");
-							} else if (to === "picked") {
-								set("shoe", { color: "black", sole: "white", stripe: "team1" });
-							} else if (to.startsWith("real:")) {
-								const shoe = realShoeList[to.slice(5)];
-								if (shoe) {
-									set("shoe", {
-										color: "white",
-										sole: "white",
-										stripe: "black",
-										art: shoe.picture,
-									});
-								}
-							}
-						}}
-					>
-						<option value="auto">Auto</option>
-						<option value="picked">Custom</option>
-						{shoeValue === "art" ? <option value="art">Picture</option> : null}
-						{brands.map(([brand, shoes]) => (
-							<optgroup key={brand} label={brand}>
-								{shoes.map(([id, shoe]) => (
-									<option key={id} value={`real:${id}`}>
-										{shoe.name}
-									</option>
-								))}
-							</optgroup>
-						))}
-					</select>
-				</Row>
-				{picks.shoe && shoeArt === undefined ? (
-					<div className="d-flex flex-wrap gap-3 mb-2">
-						{(
-							[
-								["color", "Upper"],
-								["sole", "Sole"],
-								["stripe", "Stripe"],
-							] as const
-						).map(([part, text]) => (
-							<span
-								key={part}
-								className="d-inline-flex align-items-center gap-1"
-							>
-								<span className="text-body-secondary small">{text}</span>
-								<ColorPick
-									value={picks.shoe![part]}
-									colors={colors}
-									label={`Shoes ${text.toLowerCase()} color`}
-									onChange={(c) => {
-										set("shoe", {
-											...picks.shoe!,
-											[part]: c ?? picks.shoe![part],
-										});
-									}}
-								/>
-							</span>
-						))}
-					</div>
-				) : null}
+				{shoes("shoe", "customize-player-gear-shoes", "Shoes", "Auto")}
+				{shoes(
+					"shoeRoad",
+					"customize-player-gear-shoes-road",
+					"Road shoes",
+					"Same",
+				)}
 
-				{gear ? (
-					<button
-						type="button"
-						className="btn btn-light-bordered btn-sm mt-1"
-						onClick={() => {
-							onChange(undefined);
-						}}
-					>
-						Reset to auto
-					</button>
-				) : null}
+				<div className="d-flex flex-wrap gap-2 mt-1">
+					{gear ? (
+						<button
+							type="button"
+							className="btn btn-light-bordered btn-sm"
+							onClick={() => {
+								onChange(undefined);
+							}}
+						>
+							Reset to auto
+						</button>
+					) : null}
+					{copyFrom && copyFrom.length > 0 ? (
+						<select
+							className="form-select form-select-sm"
+							aria-label="Copy gear from"
+							style={{ width: "auto", maxWidth: "100%" }}
+							value=""
+							onChange={(event) => {
+								const from = copyFrom.find(
+									(other) => String(other.pid) === event.target.value,
+								);
+								if (from) {
+									onChange(from.gear);
+								}
+							}}
+						>
+							<option value="">Copy from…</option>
+							{copyFrom.map((other) => (
+								<option key={other.pid} value={other.pid}>
+									{other.name}
+								</option>
+							))}
+						</select>
+					) : null}
+				</div>
 			</div>
 		</div>
 	);

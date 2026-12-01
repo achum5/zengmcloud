@@ -19,7 +19,7 @@ import {
 	type ArtWrap,
 	type KitArt,
 } from "./kitArt.ts";
-import { MESH_KINDS, MESH_SS, meshReady, SHOE_PART } from "./meshBody.ts";
+import { GARB, MESH_KINDS, MESH_SS, meshReady, SHOE_PART } from "./meshBody.ts";
 import {
 	MESH_COL_UNIT,
 	MESH_LAY,
@@ -120,7 +120,7 @@ const names = [
 	"DN",
 	// (w: kap.)
 	"TW",
-	// zs, the fine line's width, how far a mass reaches, -
+	// zs, the fine line's width, how far a mass reaches, his height
 	"MISC",
 	// waist, band, strap, side
 	"CUT0",
@@ -446,6 +446,12 @@ float tone;
 // a shoe of masses, painted round its axis.
 int shoePart = -1;
 float shoeTread = 0.0;
+// Which garment of his uniform a point of the mesh is in (meshBody.ts
+// GARB): his jersey, his shorts, his thigh under them - -1, his body. And
+// how far it is from the garment's open edges (heights: its neck and
+// armholes, a jersey's).
+int garb = -1;
+float garbEdge = 9.0;
 
 // The jersey, shirt or jacket at a point on his torso.
 void torsoAt(float U_, float S, float F) {
@@ -466,7 +472,11 @@ void torsoAt(float U_, float S, float F) {
 	vec3 c;
 	float hem = shirt ? -waist : waist;
 	float round = atan2s(S, F);
-	if (U_ < hem) {
+	// (His uniform's jersey all jersey, tucked in or hanging over his
+	// waistband; its shorts all shorts, up to the top of their band.)
+	bool jersey = garb == ${GARB.jersey};
+	bool shorts = garb == ${GARB.shorts};
+	if (U_ < hem && !jersey) {
 		tone = ${f1(CLOTH.shorts * 0.6)}
 			* sin(round * ${f1(CLOTH.seat[0])} + U_ * ${f1(CLOTH.seat[1])});
 		c = uP[C_SHORTS].rgb;
@@ -475,7 +485,7 @@ void torsoAt(float U_, float S, float F) {
 		} else if (!outfit && abs(F) < 0.08 && abs(S) > uP[CUT3].x) {
 			c = uP[C_STRIPE].rgb;
 		}
-	} else if (U_ < waist + band && !shirt) {
+	} else if ((U_ < waist + band || shorts) && !shirt && !jersey) {
 		c = wraps
 			? artOver(WS0, U_, S, F, false, uP[C_BAND].rgb)
 			: uP[C_BAND].rgb;
@@ -510,6 +520,10 @@ void torsoAt(float U_, float S, float F) {
 			dArm = g / (gl == 0.0 ? 1.0 : gl);
 		}
 		float edge = min(dArm, dNeck);
+		if (jersey) {
+			// (Cut where it is cut: its trim along its own edges.)
+			edge = garbEdge * uP[MISC].w;
+		}
 		if (edge >= 0.0) {
 			float low = clamp((top - U_) / (top - waist), 0.0, 1.0);
 			float drape = sin(
@@ -983,6 +997,31 @@ float sculptAt(vec2 p, out vec3 c, out float near, out int gf) {
 		);
 		lift += e4 * e4 * (3.0 - 2.0 * e4) * ${f1(RICH.shine)};
 	}
+#ifdef REAL_HANDS
+	// (Lit as the building's lights light him, on the card - see gpu/look.ts:
+	// no line round them.)
+	if (uReal == 1) {
+		vec3 upC = vec3(uP[RT].z, uP[DN].z, uP[TW].z);
+		c = realLit(
+			ink * (1.0 + tone - groove * (cloth ? ${f1(RICH.groove[0])} : ${f1(RICH.groove[1])})),
+			sn,
+			vec3(0.0, 0.0, 1.0),
+			vec3(1.0, 0.0, 0.0),
+			normalize(upC),
+			cloth ? 1 : 0,
+			// (His hands in the rest of him's shade, as the rest of him is:
+			// see gpu/men.ts HANDS_FRAG.)
+			int(mf.z + 0.5) == ${HAND} || int(mf.z + 0.5) == ${NAIL}
+				? handShade(
+					P,
+					normalize(sn.x * uP[RT].xyz + sn.y * uP[DN].xyz + sn.z * uP[TW].xyz),
+					mf.w
+				)
+				: vec2(1.0)
+		) * dark;
+		return cover;
+	}
+#endif
 	c = cloth
 		? ink * ((0.79 + 0.21 * lit - ${f1(RICH.deep[0])} * deep) * dark)
 		// Skin in shadow warms.
@@ -1543,7 +1582,7 @@ export const paintParams = (
 	set(U.RT, rt.f, rt.s, rt.u);
 	set(U.DN, dn.f, dn.s, dn.u);
 	set(U.TW, tw.f, tw.s, tw.u, kap);
-	set(U.MISC, zs, lineW, margin);
+	set(U.MISC, zs, lineW, margin, body.H);
 	set(U.CUT0, cut.waist, cut.band, cut.strap, cut.side);
 	set(U.CUT1, cut.top, cut.pit, cut.neckIn, cut.vAt);
 	set(U.CUT2, cut.backAt, cut.trim, cut.sockTop, cut.sole);

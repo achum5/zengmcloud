@@ -3,6 +3,7 @@ import type { PlayerState } from "./evaluate.ts";
 import type { FaceTex } from "./faces.ts";
 import type { Look } from "./figure.ts";
 import {
+	GARB,
 	MESH_KINDS,
 	MESH_LIGHTS,
 	MESH_SS,
@@ -11,6 +12,7 @@ import {
 	restOf,
 	type Mesh,
 } from "./meshBody.ts";
+import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
 import type { Body } from "./poses.ts";
 import {
 	type Built,
@@ -199,13 +201,15 @@ int massAt(int k, vec3 P, float arm) {
 	if (${MESH_PAINTED} && (mk == ${UPPER} || mk == ${TORSO} || mk == ${NECK}) && k != ${HEAD_K}) {
 		mi = arm < 0.5 ? ${TORSO_K} : P.y > 0.0 ? ${UPPER_L_K} : ${UPPER_R_K};
 	}
+	// (His uniform's shorts, and his thighs under them, what they are:
+	// not as the one skin is painted, his thigh where it is.)
 	if (
-		${MESH_PAINTED} && SHELL[k] == 1 && uOpt.x < 0.5
+		${MESH_PAINTED} && SHELL[k] == 1 && uOpt.x < 0.5 && garb < 0
 		&& ${THIGH_R_K} >= 0 && ${THIGH_L_K} >= 0 && raw(mi, P) > 1.0
 	) {
 		mi = mSide(mi) > 0.5 ? ${THIGH_L_K} : ${THIGH_R_K};
 	}
-	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5) {
+	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5 && garb < 0) {
 		int sh = ${SHORTS_AT} + k;
 		float r = raw(sh, P);
 		if (r <= 1.0) {
@@ -309,6 +313,17 @@ void faceOn(vec4 at) {
 float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	along = 0.0;
 	int mi;
+	// (Which garment of his uniform, and how far from its open edges - see
+	// meshBody.ts GARB.)
+	garb = -1;
+	garbEdge = 9.0;
+	if (
+		SHELL[k] != 3 && k != ${HEAD_K} && k != ${NECK_K}
+		&& face.y < 0.5 && face.x > ${f1(GARB.jersey - 0.5)}
+	) {
+		garb = int(face.x + 0.5);
+		garbEdge = face.z * 0.01;
+	}
 	if (!${MESH_LAYERED} && SHELL[k] == 3) {
 		// His shoe, painted where each point is on it as it stands at rest.
 		int o = SIDE[k] * 8;
@@ -343,6 +358,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		0.0
 	);
 	shoePart = -1;
+	garb = -1;
 	if (uHair.w > 0.5 && (k == ${HEAD_K} || k == ${NECK_K})) {
 		faceOn(face);
 	}
@@ -373,6 +389,65 @@ vec3 meshLit(vec3 N) {
 		col += (255.0 - col) * min(1.0, lift);
 	}
 	return col;
+}
+`;
+// LIT AS THE BUILDING'S LIGHTS LIGHT HIM, as a render of him would be (the
+// game on the graphics card - see gpu/look.ts): `c` what is painted there
+// (0 - 255), `n` his normal there, `v` toward the camera, `up` up - all in
+// any one frame - and what it is (REAL_SKIN...). Rows of lights over the
+// floor, brightest toward the camera's side of it (as a broadcast lights
+// it), the lights across the court catching his far edge; the roof's light
+// all round him and the floor's warm light from under him; skin and
+// leather shining as they do under them, cloth hardly. Worked out as light
+// is (not on the painted colors as they are), its brightest kept in.
+// `shade`: how much of the light the rest of him leaves it - of the light
+// from all round it, and of the lights over him (see meshOcclude.ts; 1,
+// all of it). 0 - 255.
+export const REAL_SKIN = 0;
+export const REAL_CLOTH = 1;
+export const REAL_LEATHER = 2;
+export const REAL_FOAM = 3;
+export const REAL_LIT = `
+vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
+	float nl = length(n);
+	n = nl > 0.0 ? n / nl : up;
+	v = normalize(v);
+	vec3 hv = v - up * dot(v, up);
+	float hl = length(hv);
+	hv = hl > 1e-4 ? hv / hl : vec3(0.0);
+	vec3 side = normalize(right - up * dot(right, up));
+	// The lights over him, a little to the camera's left and toward it (see
+	// meshOcclude.ts keyWay: the same); the light toward the camera, lower;
+	// the lights across the court, behind him.
+	vec3 K = normalize(up + hv * ${f1(KEY_TOWARD)} - side * ${f1(KEY_LEFT)});
+	vec3 F = normalize(hv + up * 0.3);
+	vec3 B = normalize(up * 0.7 - hv);
+	vec3 alb = pow(clamp(c / 255.0, 0.0, 1.0), vec3(2.2));
+	bool skin = mat == ${REAL_SKIN};
+	float wrap = skin ? 0.3 : 0.1;
+	float nk = dot(n, K);
+	float key = max(0.0, (nk + wrap) / (1.0 + wrap)) * shade.y;
+	float fill = max(0.0, (dot(n, F) + 0.25) / 1.25);
+	float u = dot(n, up);
+	vec3 amb = mix(vec3(0.075, 0.06, 0.045), vec3(0.17, 0.175, 0.19), u * 0.5 + 0.5);
+	vec3 light = (amb + vec3(0.3, 0.3, 0.31) * fill) * shade.x
+		+ vec3(0.86, 0.84, 0.8) * key;
+	vec3 col = alb * light * 1.12;
+	// (Skin in the shade of the light warms, the light through it.)
+	if (skin) {
+		col += alb * vec3(0.12, 0.035, 0.02) * (1.0 - key) * clamp(nk + 0.6, 0.0, 1.0) * shade.x;
+	}
+	float ndv = max(0.0, dot(n, v));
+	float fr = pow(1.0 - ndv, 4.0);
+	col += (alb * 0.6 + 0.4) * fr * max(0.0, dot(n, B)) * (skin ? 0.3 : 0.16) * shade.x;
+	vec3 h = normalize(K + v);
+	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? 26.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
+	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? 0.09 : mat == ${REAL_FOAM} ? 0.04 : 0.03;
+	float sp = pow(max(0.0, dot(n, h)), gl) * ks * (gl + 8.0) / 25.0;
+	col += vec3(sp * (0.75 + 0.25 * fr)) * step(0.0, nk) * shade.y;
+	vec3 over = max(col - 0.75, 0.0);
+	col = min(col, 0.75) + 0.25 * (1.0 - exp(-over / 0.25));
+	return pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)) * 255.0;
 }
 `;
 export const MESH_MAIN = `${MESH_PAINT}
@@ -857,7 +932,7 @@ export const meshDraw = (
 		flare: shortsFlareFor(hem),
 	});
 	// His points, as numbers; how near and far he is, and his box.
-	const n = me.n;
+	const n = me.nBare;
 	if (up.length < ROW * m.rows * 4) {
 		up = new Float32Array(ROW * m.rows * 4);
 	}

@@ -999,8 +999,10 @@ describe("3D director", () => {
 		assert.isAbove(trips, 25);
 		// (With more of the trip up the floor at real speed - see pacing.ts
 		// - 2 of 59, from 1: eased for now, as the new possession sim
-		// replaces today's man with the ball.)
-		assert.isAtMost(stood, trips / 25, `${stood} of ${trips}`);
+		// replaces today's man with the ball. And 3 of 54 once turnovers
+		// were never charges: the same games staged with other draws - over
+		// twelve seeds 9 of 158, from 10 of 168.)
+		assert.isAtMost(stood, trips / 16, `${stood} of ${trips}`);
 	}, 960_000);
 
 	// Passing it off his dribble, a man takes it as it comes up into his

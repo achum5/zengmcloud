@@ -49,10 +49,14 @@ import { type FloorAround, floorAround } from "./floorAround.ts";
 import { useWideFloor } from "../useWideFloor.ts";
 import {
 	adjust,
+	adjustCard,
+	CARD_SCALES,
 	fineNow,
+	makeCardRes,
 	makeFine,
 	makeResolution,
 	sizeCanvas,
+	sizeCard,
 } from "./resolution.ts";
 import { FAST, makePace } from "./pace.ts";
 import { makeFarm } from "./farm.ts";
@@ -99,6 +103,9 @@ import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { playsHere } from "./floor/setting.ts";
 import { gearFor, kitsFor, shade, streetClothes, type Look } from "./figure.ts";
+import type { PlayerFace } from "../../../util/playerFaces.ts";
+import { headbandWorn } from "./gearEra.ts";
+import { bareFace } from "./offCourt.ts";
 import { courtRosterOf, courtTeamsOf, introKindOf } from "./courtInput.ts";
 import { dressKit } from "./kitArt.ts";
 import { logoPicture } from "./logoPicture.ts";
@@ -1055,6 +1062,9 @@ const Court3D = ({
 	const heads = useRef(
 		new Map<number, { sprite?: HeadSprite; skin?: string }>(),
 	);
+	// (A made-up player's headband comes off in a season hardly anybody wore
+	// one - see gearEra.ts headbandWorn.)
+	const eraFaces = useRef(new WeakMap<PlayerFace, PlayerFace>());
 	const { faces, facesVersion, onFace } = useFaces(
 		looksThen,
 		roster,
@@ -1083,6 +1093,22 @@ const Court3D = ({
 					bump();
 				}
 			});
+		},
+		(pid, face) => {
+			if (
+				!face.madeUp ||
+				!face.face ||
+				face.face.accessories?.id === "none" ||
+				headbandWorn(pid, season)
+			) {
+				return face;
+			}
+			let bare = eraFaces.current.get(face);
+			if (!bare) {
+				bare = { ...face, face: bareFace(face.face) };
+				eraFaces.current.set(face, bare);
+			}
+			return bare;
 		},
 	);
 
@@ -1166,7 +1192,9 @@ const Court3D = ({
 				p.ratings,
 				dress,
 				hem,
+				season,
 				shoeArtOf(f?.gear?.shoe?.art),
+				shoeArtOf(f?.gear?.shoeRoad?.art),
 				shoeArtOf(f?.realShoe),
 			];
 			const was = kept.current.get(p.pid);
@@ -1179,7 +1207,16 @@ const Court3D = ({
 				kit,
 				...(art ? { kitArt: art } : {}),
 				...(crest ? { crest } : {}),
-				gear: gearFor(p.pid, kit, team?.colors, f?.gear, f?.realShoe),
+				gear: gearFor(p.pid, kit, {
+					colors: team?.colors,
+					picks: f?.gear,
+					realShoe: f?.realShoe,
+					season,
+					road: p.team === 0,
+					hurt: f?.hurt,
+					real: f?.realGear,
+					age: f?.age,
+				}),
 				...(f?.imgURL
 					? // His face is a photo: a silhouette in the uniform.
 						{
@@ -1256,6 +1293,7 @@ const Court3D = ({
 		real,
 		texVersion,
 		hem,
+		season,
 		shoeArts,
 	]);
 	// The officials, the coaches and the photographers, picked once a game,
@@ -1870,15 +1908,18 @@ const Court3D = ({
 		// When finer poses were last taken up, and last given up for want of
 		// time.
 		const fine = makeFine();
-		// How fine the picture is: as fine as this device can draw it.
+		// How fine the picture is: as fine as this device can draw it - on the
+		// card, as fine as the screen where it can (see sizeCard).
 		const res = makeResolution(performance.now() + 1500);
+		const cardRes = makeCardRes(performance.now() + 1500);
+		const touch =
+			typeof matchMedia !== "undefined" &&
+			matchMedia("(pointer: coarse)").matches;
+		// (When the card's last frame was shown - see adjustCard.)
+		let cardShownAt: number | undefined;
 		// How often it is drawn (see pace.ts) - and whether this frame says
 		// anything about how fast the device draws (not held back, paused).
-		const pacing = makePace(
-			performance.now() + 1500,
-			typeof matchMedia !== "undefined" &&
-				matchMedia("(pointer: coarse)").matches,
-		);
+		const pacing = makePace(performance.now() + 1500, touch);
 		// (Drawn on the card, a test: at 60 whatever, for the readout to say
 		// whether it keeps up.)
 		pacing.fixed = gpu !== undefined;
@@ -2074,10 +2115,10 @@ const Court3D = ({
 				}
 			}
 			// The picture: fine (see resolution.ts), each of its pixels a whole
-			// number of the screen's.
+			// number of the screen's - on the card, as fine as the screen.
 			const { art, dpr, fw, fh } =
 				card && gpuCanvas
-					? sizeCanvas(gpuCanvas, p.size, res, gpuLaid)
+					? sizeCard(gpuCanvas, p.size, cardRes, gpuLaid, touch)
 					: sizeCanvas(canvas, p.size, res, laid);
 
 			const replay = s.replay;
@@ -2473,6 +2514,18 @@ const Court3D = ({
 				const done = performance.now();
 				// (The page's work in the frame itself.)
 				const work = done - (early ? from : began) - (card?.waited ?? 0);
+				// On the card: its picture a size coarser if the card is what
+				// keeps frames apart, finer if there is time (see adjustCard).
+				if (card && !still && cardShownAt !== undefined && !benchStep()) {
+					const all = work + (early ? prepped - began : 0);
+					const was = cardRes.level;
+					if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt)) {
+						logLine(
+							`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across`,
+						);
+					}
+				}
+				cardShownAt = card && !still ? shownAt : undefined;
 				if (benchStep()?.free) {
 					benchTick(shownAt, work, staging ? "pregame" : (shotName ?? "play"));
 				}
@@ -2539,10 +2592,10 @@ const Court3D = ({
 			// (What the court is doing on this device, for a capture of the
 			// log - see court3dReport.)
 			doing.rows = fh;
-			doing.art = art;
+			doing.art = Math.round(art * 100) / 100;
 			doing.dpr = dpr;
-			doing.coarser = res.coarser;
-			doing.changes = res.changes;
+			doing.coarser = card ? cardRes.level - cardRes.top : res.coarser;
+			doing.changes = card ? cardRes.changes : res.changes;
 			doing.drawMs = res.drawMs;
 			doing.fine = sprites.fine === true;
 			doing.fps = pacing.fps;
@@ -2760,7 +2813,9 @@ const Court3D = ({
 				/>
 			</div>
 			<PictureCanvas canvasRef={canvasRef} label="Live court" />
-			{gpuOn ? <PictureCanvas canvasRef={gpuRef} label="Live court" /> : null}
+			{gpuOn ? (
+				<PictureCanvas canvasRef={gpuRef} label="Live court" smooth />
+			) : null}
 			{meterOn ? (
 				<div
 					style={{

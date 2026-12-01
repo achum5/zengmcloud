@@ -370,8 +370,11 @@ describe("a team's own jersey on the 3D floor", () => {
 				}
 			}
 			// Picked for his shooting arm: whichever hand he shoots with.
-			const picked = gearFor(pid, kit, colors, {
-				sleeve: { arm: "shoot", length: "full", color: "team1" },
+			const picked = gearFor(pid, kit, {
+				colors,
+				picks: {
+					sleeve: { arm: "shoot", length: "full", color: "team1" },
+				},
 			}).sleeve;
 			assert.strictEqual(picked?.arms, shoot);
 		}
@@ -384,11 +387,14 @@ describe("a team's own jersey on the 3D floor", () => {
 		const kit = kitsFor({ colors }, { colors })[1];
 		for (let pid = 0; pid < 40; pid++) {
 			const own = gearFor(pid, kit);
-			const picked = gearFor(pid, kit, colors, {
-				sleeve: null,
-				knee: { legs: "RL", color: "team2" },
-				sock: "white",
-				shoe: { color: "team1", sole: "black", stripe: "#123456" },
+			const picked = gearFor(pid, kit, {
+				colors,
+				picks: {
+					sleeve: null,
+					knee: { legs: "RL", color: "team2" },
+					sock: "white",
+					shoe: { color: "team1", sole: "black", stripe: "#123456" },
+				},
 			});
 			assert.isUndefined(picked.sleeve);
 			assert.deepEqual(picked.knee, { legs: "RL", color: colors[1] });
@@ -399,7 +405,7 @@ describe("a team's own jersey on the 3D floor", () => {
 			assert.deepEqual(picked.wrist, own.wrist);
 		}
 		// Nothing picked: nothing changed.
-		assert.deepEqual(gearFor(5, kit, colors, {}), gearFor(5, kit));
+		assert.deepEqual(gearFor(5, kit, { colors, picks: {} }), gearFor(5, kit));
 	});
 
 	test("no custom jersey: the usual uniforms", () => {

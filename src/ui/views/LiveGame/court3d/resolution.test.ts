@@ -1,5 +1,14 @@
 import { assert, describe, test } from "vitest";
-import { adjust, artFor, makeResolution } from "./resolution.ts";
+import {
+	adjust,
+	adjustCard,
+	artFor,
+	CARD_SCALES,
+	type CardRes,
+	cardTop,
+	makeCardRes,
+	makeResolution,
+} from "./resolution.ts";
 
 // Frames for `ms` of screen time, each drawn in `drawMs` and `frameMs` apart.
 const run = (
@@ -188,5 +197,78 @@ describe("3D picture resolution", () => {
 		run(res, 720, 0, 30_000, 16.7, 9);
 		assert.strictEqual(artFor(720, res), 1);
 		assert.strictEqual(res.changes, 0);
+	});
+});
+
+// Frames on the card for `ms` of screen time, `frameMs` apart, the page's
+// own work on each `workMs`.
+const runCard = (
+	res: CardRes,
+	from: number,
+	ms: number,
+	frameMs: number,
+	workMs: number,
+) => {
+	let t = from;
+	for (; t < from + ms; t += frameMs) {
+		adjustCard(res, frameMs, workMs, t);
+	}
+	return t;
+};
+const started = (level: number) => {
+	const res = makeCardRes(0);
+	res.level = level;
+	return res;
+};
+
+describe("3D picture on the graphics card", () => {
+	test("as fine as the screen, up to so many pixels to begin with", () => {
+		// A big desktop picture at 2x: all of it.
+		assert.strictEqual(cardTop(1664 * 936, false), 0);
+		// A phone's 4:3 picture at 3x: a size coarser; laid on its side, full
+		// size, coarser again - never blocks, and never past a million pixels.
+		const phone = cardTop(1122 * 841, true);
+		const side = cardTop(1506 * 1131, true);
+		assert.strictEqual(phone, 1);
+		assert.isAbove(side, phone);
+		const s = CARD_SCALES[side]!;
+		assert.isAtMost(1506 * 1131 * s * s, 1e6);
+	});
+
+	test("the card keeping frames apart: coarser, a size at a time", () => {
+		const res = started(1);
+		// 40 frames a second, the page's own work on each only 6 ms.
+		runCard(res, 0, 20_000, 25, 6);
+		assert.isAbove(res.level, 1);
+	});
+
+	test("the page keeping frames apart: no coarser for it", () => {
+		const res = started(1);
+		// 40 frames a second, all of each frame the page's own work.
+		runCard(res, 0, 20_000, 25, 23);
+		assert.strictEqual(res.level, 1);
+		assert.strictEqual(res.changes, 0);
+	});
+
+	test("on time: finer, but never back to a size it was too slow at", () => {
+		const res = started(2);
+		let t = runCard(res, 0, 12_000, 16.7, 6);
+		assert.strictEqual(res.level, 1);
+		// Too slow there: back a size, and kept there.
+		t = runCard(res, t, 10_000, 25, 6);
+		assert.strictEqual(res.level, 2);
+		assert.strictEqual(res.top, 2);
+		runCard(res, t, 30_000, 16.7, 6);
+		assert.strictEqual(res.level, 2);
+	});
+
+	test("never a flicker back and forth for good", () => {
+		const res = started(3);
+		let t = 0;
+		for (let i = 0; i < 10; i++) {
+			t = runCard(res, t, 8_000, 16.7, 6);
+			t = runCard(res, t, 8_000, 25, 6);
+		}
+		assert.isAtMost(res.changes, 6);
 	});
 });

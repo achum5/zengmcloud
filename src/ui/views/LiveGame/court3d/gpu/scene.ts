@@ -23,6 +23,7 @@ import {
 	warmupLook,
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
+import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
 import {
@@ -56,6 +57,7 @@ import {
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
 import { propsDraw, propsReady } from "./props.ts";
+import { LOOK } from "./look.ts";
 import {
 	drawAllHands,
 	drawCast,
@@ -102,6 +104,22 @@ void main() {
 	o = uPicOn > 0.5 ? texture(uPic, vUv) : uColor;
 }`;
 
+// The men's shadows, drawn small (see softOf), laid over the floor soft -
+// each pixel of them the mean of four round it, a little apart - not in
+// the steps of their small pixels, sharp as the rest of the picture now is.
+const SOFT_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uPic;
+out vec4 o;
+void main() {
+	vec2 t = 0.75 / vec2(textureSize(uPic, 0));
+	o = 0.25 * (
+		texture(uPic, vUv + vec2(t.x, t.y)) + texture(uPic, vUv + vec2(-t.x, t.y)) +
+		texture(uPic, vUv + vec2(t.x, -t.y)) + texture(uPic, vUv - t)
+	);
+}`;
+
 // A head: today's, drawn on a sheet of them (see heads), stood up where his
 // head is - its front as near the camera as the front of his head, round
 // to its edge (so his own arm up in front of his face is in front of it).
@@ -126,6 +144,11 @@ void main() {
 		1.0
 	);
 }`;
+// (His head taken to be a ball this many times his head's radius, lit - see
+// HEAD_FRAG.)
+const HEAD_BALL = 1.25;
+// (A point of his picture within this of his skin's color is his skin.)
+const HEAD_SKIN_NEAR = 0.22;
 const HEAD_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -135,13 +158,23 @@ uniform vec3 uC;
 uniform vec2 uZ;
 // The light where he is (see men.ts menTint).
 uniform vec3 uTint;
+// The dark rim round him, or none (see look.ts).
+uniform float uRim;
+// Lit as the building's lights light the rest of him (see look.ts,
+// meshGl.ts realLit); which way up is from where the camera sees him (its
+// right, down, toward it); and the color of his skin - what is not his
+// skin (his hair, a headband, a cap) shines no more than cloth.
+uniform int uReal;
+uniform vec3 uUp;
+uniform vec3 uSkin;
 out vec4 o;
+${REAL_LIT}
 const float SOLID = ${SOLID / 255};
 const vec3 RIM = vec3(${OUTLINE.map((c) => (c / 255).toFixed(4)).join(", ")});
 void main() {
 	o = texture(uPic, vUv);
 	vec2 d = (vPx - uC.xy) / uC.z;
-	if (o.a < SOLID) {
+	if (uRim > 0.5 && o.a < SOLID) {
 		// The dark rim round him (see sprite.ts rim): a pixel wide, under the
 		// edge's own soft pixels - as far back as the back of his head, so his
 		// own neck in front of it is not rimmed.
@@ -158,6 +191,29 @@ void main() {
 	}
 	if (o.a < 0.004) {
 		discard;
+	}
+	if (uReal == 1) {
+		// (His head a ball - a little bigger than his skull, his hair and his
+		// jaw on it, round the middle of his face: each point of his picture
+		// lit as that point of the ball is.)
+		vec2 q = (d + vec2(0.0, ${FACE_LIFT})) / ${HEAD_BALL};
+		float q2 = dot(q, q);
+		if (q2 > 1.0) {
+			q /= sqrt(q2);
+			q2 = 1.0;
+		}
+		vec3 n = vec3(q, sqrt(1.0 - q2));
+		vec3 c = o.rgb / o.a;
+		vec3 lit = realLit(
+			c * 255.0,
+			n,
+			vec3(0.0, 0.0, 1.0),
+			vec3(1.0, 0.0, 0.0),
+			uUp,
+			distance(c, uSkin) < ${HEAD_SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
+			vec2(1.0)
+		);
+		o.rgb = lit / 255.0 * o.a;
 	}
 	o.rgb *= uTint;
 	// (Below the middle of his face - his jaw, his chin - as near as the
@@ -183,12 +239,16 @@ const MIRRORED_CULL = WebGL2RenderingContext.FRONT;
 // The floor is polished: everybody on it shows in it this faintly (see
 // scene.ts SHINE).
 const SHINE = 0.24;
+// (Soft in it, as a render has them - see look.ts: spread out, so stronger
+// to show as much.)
+const SHINE_SOFT = 0.36;
 // (As many men as the card has rows for - see men.ts menRows.)
 const MEN_MAX = MEN_ROWS;
 
 type Scene = {
 	gl: WebGL2RenderingContext;
 	flat: Prog;
+	soften: Prog;
 	flatVao: WebGLVertexArrayObject;
 	flatBuf: WebGLBuffer;
 	court: WebGLTexture;
@@ -264,6 +324,23 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 	if (!flat || !head) {
 		return undefined;
 	}
+	// (Its inputs where the flat one's are, so the same vertex array serves.)
+	const at: string[] = [];
+	for (const name of ["aPos", "aUv"]) {
+		const loc = gl.getAttribLocation(flat.p, name);
+		if (loc >= 0) {
+			at[loc] = name;
+		}
+	}
+	const soften = compile(
+		gl,
+		FLAT_VERT,
+		SOFT_FRAG,
+		Array.from(at, (name, i) => name ?? `unused${i}`),
+	);
+	if (!soften) {
+		return undefined;
+	}
 	const flatVao = gl.createVertexArray();
 	gl.bindVertexArray(flatVao);
 	const flatBuf = gl.createBuffer();
@@ -295,6 +372,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 	const sc: Scene = {
 		gl,
 		flat,
+		soften,
 		flatVao,
 		flatBuf,
 		court,
@@ -842,9 +920,47 @@ export const prepGpu = (
 			// What is laid over the floor under them - their reflections in it,
 			// soft pools of shadow round their feet, the shadows they cast - each
 			// over each pixel once (see once), blended in, behind all of them.
-			gl.enable(gl.STENCIL_TEST);
+			// (The shadows drawn a third the size and laid over the floor drawn
+			// back up, soft-edged, as a shadow is - see softOf - all at once.
+			// Sharp, if that can't be: one at a time. Lit as a render has it -
+			// see look.ts - their reflections on that small sheet too, under
+			// the shadows: soft in the floor's polish, not a mirror's.)
+			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
+			// (The sheet, made anew, was on the card's first texture unit.)
+			menUnknown(g, false);
+			const glossy = soft !== undefined && LOOK.light;
+			const pool = () => {
+				if (fl) {
+					pools(
+						sc,
+						fl,
+						f,
+						men.filter((man) => pooled.has(man)),
+						m,
+					);
+				}
+				lap("under", "pools");
+				menUnknown(g, false);
+			};
 			gl.clearStencil(0);
-			gl.clear(gl.STENCIL_BUFFER_BIT);
+			if (glossy) {
+				// (The pools first, then: the picture left for the sheet and
+				// come back to once a frame, not twice - each time is the whole
+				// of it put away and fetched again, on a phone's card.)
+				pool();
+				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+				gl.viewport(0, 0, soft.w, soft.h);
+				gl.clearColor(0, 0, 0, 0);
+				gl.clearDepth(1);
+				// (Cleared only where the depth may be written.)
+				gl.depthMask(true);
+				gl.clear(
+					gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT,
+				);
+			} else {
+				gl.clear(gl.STENCIL_BUFFER_BIT);
+			}
+			gl.enable(gl.STENCIL_TEST);
 			let ref = 0;
 			const once = () => {
 				ref += 1;
@@ -861,7 +977,7 @@ export const prepGpu = (
 			gl.depthFunc(gl.ALWAYS);
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(MIRRORED_CULL);
-			menPaint(gl, g, 3, SHINE, cut === "plain");
+			menPaint(gl, g, 3, glossy ? SHINE_SOFT : SHINE, cut === "plain");
 			for (let i = men.length - 1; i >= 0; i--) {
 				const man = men[i]!;
 				if (!shines.has(man) || cut === "shine") {
@@ -874,34 +990,25 @@ export const prepGpu = (
 			gl.disable(gl.CULL_FACE);
 			gl.depthFunc(gl.LEQUAL);
 			gl.disable(gl.STENCIL_TEST);
-			if (fl) {
-				pools(
-					sc,
-					fl,
-					f,
-					men.filter((man) => pooled.has(man)),
-					m,
-				);
+			if (!glossy) {
+				pool();
 			}
-			lap("under", "pools");
 			gl.enable(gl.BLEND);
 			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 			gl.depthMask(false);
-			menUnknown(g, false);
-			// (Drawn a third the size and laid over the floor drawn back up,
-			// soft-edged, as a shadow is - see softOf - all at once. Sharp, if
-			// that can't be: one at a time.)
-			const soft = cut === "casts" ? undefined : softOf(sc, W, H);
 			if (cut === "casts") {
 				// (Under test, none.)
 			} else if (soft) {
-				gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
-				gl.viewport(0, 0, soft.w, soft.h);
-				gl.clearColor(0, 0, 0, 0);
-				gl.clearDepth(1);
-				// (Cleared only where the depth may be written.)
 				gl.depthMask(true);
-				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				// (Over their reflections, on the sheet already.)
+				if (!glossy) {
+					gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+					gl.viewport(0, 0, soft.w, soft.h);
+					gl.clearColor(0, 0, 0, 0);
+					gl.clearDepth(1);
+					// (Cleared only where the depth may be written.)
+					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				}
 				gl.depthFunc(gl.NOTEQUAL);
 				drawCasts(gl, g, batches);
 				gl.depthMask(false);
@@ -923,12 +1030,15 @@ export const prepGpu = (
 				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 				gl.viewport(0, 0, W, H);
 				gl.depthFunc(gl.ALWAYS);
-				gl.useProgram(sc.flat.p);
-				gl.uniformMatrix4fv(sc.flat.u("uM"), false, WHOLE);
+				gl.useProgram(sc.soften.p);
+				gl.uniformMatrix4fv(sc.soften.u("uM"), false, WHOLE);
+				gl.uniform1i(sc.soften.u("uPic"), 0);
 				gl.bindVertexArray(sc.flatVao);
 				gl.activeTexture(gl.TEXTURE0);
 				gl.bindTexture(gl.TEXTURE_2D, soft.tex);
-				flatQuad(sc, -1, -1, 1, 1);
+				gl.bindBuffer(gl.ARRAY_BUFFER, sc.flatBuf);
+				gl.bufferSubData(gl.ARRAY_BUFFER, 0, WHOLE_QUAD);
+				gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 				gl.depthFunc(gl.LEQUAL);
 				menUnknown(g, false);
 			}
@@ -939,7 +1049,7 @@ export const prepGpu = (
 			// Each man's dark edge round him, then him.
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(EDGE_CULL);
-			if (cut !== "edges") {
+			if (cut !== "edges" && LOOK.edge) {
 				drawEdges(gl, g, batches, W, H);
 			}
 			gl.cullFace(BODY_CULL);
@@ -1070,6 +1180,10 @@ const softOf = (sc: Scene, W: number, H: number): Soft | undefined => {
 	}
 	return s.ok ? s : undefined;
 };
+// (Corner to corner of it, and of the picture drawn: see flatQuad.)
+const WHOLE_QUAD = new Float32Array([
+	-1, -1, 0, 0, 0, 1, -1, 0, 1, 0, 1, 1, 0, 1, 1, -1, 1, 0, 0, 1,
+]);
 // (The whole picture, corner to corner.)
 const WHOLE = new Float32Array([
 	1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
@@ -1373,8 +1487,12 @@ const HEAD_REDRAWS = 8;
 // ms.)
 const HEAD_MS = 2.5;
 const HEAD_FAR_MS = 5;
-// (The biggest a head of theirs is drawn - its radius, px - see headsPut.)
+// (The biggest a head of theirs is drawn - its radius, px - see headsPut.
+// Anybody's: in close, on a picture as fine as the screen, a head as big
+// as a quarter of it drawn by the page - stretched to his size instead,
+// soft as a close-up's would be.)
 const HEAD_R_EXTRA = 36;
+const HEAD_R_MOST = 64;
 const HEAD_COST = 0.5;
 const HEAD_FAR = 8;
 const HEAD_OLD = 5;
@@ -1528,7 +1646,8 @@ const headsPut = (
 		// somebody else, the people behind him - drawn no bigger than so
 		// much, and stretched to his size on the card: soft, as they would
 		// be out of focus, and a fraction of the drawing.)
-		const scale = extras.has(c.man) && r > HEAD_R_EXTRA ? HEAD_R_EXTRA / r : 1;
+		const rMost = extras.has(c.man) ? HEAD_R_EXTRA : HEAD_R_MOST;
+		const scale = r > rMost ? rMost / r : 1;
 		const rs = r * scale;
 		const x0 = Math.floor(x - rs * 1.9) - 2;
 		const y0 = Math.floor(y - rs * 2) - 2;
@@ -1633,6 +1752,8 @@ const headsDraw = (
 	gl.uniform2f(head.u("uSize"), W, H);
 	const tint = f.venue?.tint ?? WHITE;
 	gl.uniform3f(head.u("uTint"), tint[0], tint[1], tint[2]);
+	gl.uniform1f(head.u("uRim"), LOOK.edge ? 1 : 0);
+	gl.uniform1i(head.u("uReal"), LOOK.light && LOOK.head ? 1 : 0);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthMask(false);
@@ -1664,6 +1785,12 @@ const headsDraw = (
 		gl.uniform4f(head.u("uUv"), 0, 0, pic.w / pic.tw, pic.h / pic.th);
 		gl.uniform3f(head.u("uC"), c.x, c.y, c.r);
 		gl.uniform2f(head.u("uZ"), zc, zf);
+		// (Up, from where the camera sees him: as his body is lit - see
+		// men.ts readyMan `see`.)
+		const { see } = c.man;
+		gl.uniform3f(head.u("uUp"), see[2]!, see[5]!, see[8]!);
+		const skin = css(c.man.look.skin);
+		gl.uniform3f(head.u("uSkin"), skin[0], skin[1], skin[2]);
 		gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 	}
 	gl.depthMask(true);

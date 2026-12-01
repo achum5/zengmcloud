@@ -1,4 +1,10 @@
-import { gearHex, type PlayerGear } from "../../../../common/playerGear.ts";
+import type { Hurt, HurtPart } from "../../../../common/hurtGear.ts";
+import {
+	gearHex,
+	type GearShoe,
+	type PlayerGear,
+	type TeamGear,
+} from "../../../../common/playerGear.ts";
 import { parseUniform } from "../../../../common/uniform.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { project, type Camera, type Projected } from "./camera.ts";
@@ -13,6 +19,23 @@ import type {
 import type { KitArt } from "./kitArt.ts";
 import { capBack, capSide, type Cap } from "./cap.ts";
 import { cutTo, type Cut } from "./cut.ts";
+import {
+	GEAR_NOW,
+	SOCK_TOP,
+	TEAM_GEAR_FROM,
+	gearHabit,
+	gearShare,
+	kneeAge,
+	gearTrait,
+	oneLegShare,
+	shoeCutFor,
+	sockStripeShare,
+	sockTopFor,
+	socksDownShare,
+	socksUpShare,
+	teamTrait,
+	type ShoeCut,
+} from "./gearEra.ts";
 import { isLefty } from "./lefty.ts";
 import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
 import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
@@ -40,6 +63,10 @@ export type Kit = {
 	// the stripe down their side, if it has one.
 	teamShoes?: true;
 	shoeStripe?: string;
+	// The team's own gear (Team Gear - see common/playerGear.ts): the color
+	// of everybody's sleeves, tights and bands, and of their socks.
+	teamGear?: string;
+	teamSock?: string;
 	// His name across his back, if not in his number's color.
 	name?: string;
 	// The team's name across his chest: its color, if not his number's, and
@@ -62,7 +89,29 @@ export type Gear = {
 	accent?: string;
 	// A real shoe's picture over them, once it is in (see shoeArt.ts).
 	shoeArt?: ShoeArt;
+	// Their cut: low under his ankle bone, mid at it (the one the body is
+	// built with, if not said), high over it, canvas an old high-top with a
+	// rubber toe cap. (See gearEra.ts for these four; not yet drawn.)
+	cut?: ShoeCut;
 	sock: string;
+	// How high his socks come: their top above the floor, of his height
+	// (gearEra.ts SOCK_TOP - a crew sock's 0.115 if not said), and the
+	// stripes round their top, from the top down. (Not yet drawn.)
+	sockTop?: number;
+	sockStripes?: string[];
+	// A sleeve on his calf, from under his knee to his ankle. (Not yet drawn.)
+	calf?: { legs: "R" | "L" | "RL"; color: string };
+	// A T-shirt under his jersey, its short sleeves showing: its color. (Not
+	// yet drawn.)
+	tee?: string;
+	// Worn for an injury (see hurtGear below; none of them drawn yet): a pad
+	// on his elbow, tape round the fingers of a hand, a brace on his ankle
+	// over the sock, a clear mask over a broken nose, goggles.
+	elbow?: { arms: "R" | "L" | "RL"; color: string };
+	tape?: { hands: "R" | "L" | "RL" };
+	ankle?: { legs: "R" | "L" | "RL"; color: string };
+	mask?: true;
+	goggles?: true;
 };
 
 // Not a uniform: what the people on the floor who don't play wear (see
@@ -1447,6 +1496,8 @@ const hex6 = (c: string): string => {
 export type TeamDress = {
 	colors?: [string, string, string];
 	jersey?: string;
+	// Its own gear, home and road (Team Gear).
+	gear?: TeamGear;
 };
 
 // A team's uniform. Its own jersey, if it has made one, is worn on the side
@@ -1458,18 +1509,37 @@ const kitOf = (
 	fallback: [string, string, string],
 	edition: Edition,
 ): Kit => {
-	const kit = uniformOf(dress, fallback, edition);
+	const made = uniformOf(dress, fallback, edition);
 	// The team's shoes, home and away.
 	const shoes = parseUniform(dress?.jersey)?.shoes;
-	if (!shoes) {
+	const kit: Kit = shoes
+		? {
+				...made,
+				shoe: hex6(shoes.color),
+				sole: shoes.sole ? hex6(shoes.sole) : WHITE,
+				...(shoes.stripe ? { shoeStripe: hex6(shoes.stripe) } : {}),
+				teamShoes: true,
+			}
+		: made;
+	// Its own gear with this uniform (Team Gear), over all of that.
+	const own = dress?.gear?.[edition];
+	if (!own) {
 		return kit;
 	}
+	const hex = (c: Parameters<typeof gearHex>[0]) =>
+		hex6(gearHex(c, dress?.colors ?? fallback));
 	return {
 		...kit,
-		shoe: hex6(shoes.color),
-		sole: shoes.sole ? hex6(shoes.sole) : WHITE,
-		...(shoes.stripe ? { shoeStripe: hex6(shoes.stripe) } : {}),
-		teamShoes: true,
+		...(own.gear ? { teamGear: hex(own.gear) } : {}),
+		...(own.sock ? { teamSock: hex(own.sock) } : {}),
+		...(own.shoe
+			? {
+					shoe: hex(own.shoe.color),
+					sole: hex(own.shoe.sole),
+					shoeStripe: hex(own.shoe.stripe),
+					teamShoes: true as const,
+				}
+			: {}),
 	};
 };
 const uniformOf = (
@@ -1553,23 +1623,51 @@ export const streetClothes = (
 	};
 };
 
-// A player's own gear, the same every game he plays: decided by who he is,
-// in the colors of whatever his team wears tonight - and over it, whatever
-// someone picked for him (see common/playerGear.ts), piece by piece, in his
-// team's colors (`colors`) where a pick asks for them.
+// A player's own gear: decided by who he is and the season it is (see
+// gearEra.ts) - what was worn then, and how many wore it - in the colors of
+// whatever his team wears tonight; and over it, whatever someone picked for
+// him (see common/playerGear.ts), piece by piece, in his team's colors
+// (`colors`) where a pick asks for them.
 export const gearFor = (
 	pid: number,
 	kit: Kit,
-	colors?: readonly [string, string, string],
-	picks?: PlayerGear,
-	// The real shoes Real Team Info has him in (a picture's link - see
-	// common/realShoes.ts): worn unless someone picked his shoes.
-	realShoe?: string,
+	{
+		colors,
+		picks,
+		realShoe,
+		season,
+		road,
+		hurt,
+		real,
+		age,
+	}: {
+		colors?: readonly [string, string, string];
+		picks?: PlayerGear;
+		// The real shoes Real Team Info has him in (a picture's link - see
+		// common/realShoes.ts): worn unless someone picked his shoes.
+		realShoe?: string;
+		// The season being played (the year it ends): today's, if not said.
+		season?: number;
+		// Playing on the road: in his road shoes, if a second pair was picked.
+		road?: boolean;
+		// What he has been hurt lately (see common/hurtGear.ts).
+		hurt?: readonly Hurt[];
+		// What the real man wore that season, from Real Team Info (see
+		// common/realGear.ts): over his own, under what is picked for him.
+		real?: PlayerGear;
+		// How old he is that season, for what comes with the years.
+		age?: number;
+	} = {},
 ): Gear => {
+	const shoe = shoePick(picks, road);
+	const [auto, own] = autoGear(pid, kit, season, hurt, age);
+	const his = real
+		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road), own)
+		: auto;
 	const gear = picks
-		? pickedGear(autoGear(pid, kit), pid, kit, colors, picks)
-		: autoGear(pid, kit);
-	if (!picks?.shoe && realShoe !== undefined) {
+		? pickedGear(his, pid, kit, colors, picks, shoe, own)
+		: his;
+	if (!shoe && realShoe !== undefined) {
 		const art = shoeArtOf(realShoe);
 		if (art) {
 			gear.shoeArt = art;
@@ -1578,75 +1676,389 @@ export const gearFor = (
 	return gear;
 };
 
-const autoGear = (pid: number, kit: Kit): Gear => {
-	const rng = makeCourtRng(`gear|${pid}`);
-	// Gear comes in his uniform's color, black or white.
-	const color = () => {
-		const r = rng();
-		return r < 0.45 ? kit.trim : r < 0.75 ? INK_DARK : WHITE;
+const SOCK_WHITE = "#f1f1f1";
+const SHOE_WHITE = "#f4f4f4";
+const SOLE_DARK = "#2a2a2c";
+// The rubber of a canvas shoe.
+const SOLE_CANVAS = "#ece8dc";
+// Shoes of any color, as the league has let them be since 2018-19: about
+// half the shoes on the floor (see gearEra.ts).
+const ANY_COLOR_FROM = 2019;
+const LOUD_SHOES = [
+	"#ff3d7f",
+	"#ff7a00",
+	"#e63946",
+	"#8a4fff",
+	"#19c9b4",
+	"#f4d000",
+	"#6fc3ff",
+	"#9be22d",
+];
+
+// How likely he is to come back from an injury to each part of him with
+// something on it, if it kept him out no time at all (and surely, if it kept
+// him out 30 games): he wears it for the rest of that season - and through
+// the next, most of those a knee or an ankle kept out 25 games or more.
+const HURT_ODDS: Record<HurtPart, number> = {
+	knee: 0.3,
+	ankle: 0.3,
+	thigh: 0.5,
+	calf: 0.5,
+	wrist: 0.6,
+	hand: 0.8,
+	elbow: 0.5,
+	shoulder: 0.3,
+	nose: 1,
+	eye: 0.5,
+};
+const NEXT_SEASON = 0.7;
+// Of those who ever wore goggles for an eye, the ones who kept them on for
+// good.
+const GOGGLES_KEPT = 0.2;
+
+type Sides = "R" | "L" | "RL";
+const withSide = (had: Sides | undefined, side: "R" | "L"): Sides =>
+	had === undefined || had === side ? side : "RL";
+
+// His own gear - and the color of it (a piece picked with no color of its
+// own is in that).
+const autoGear = (
+	pid: number,
+	kit: Kit,
+	season?: number,
+	hurt?: readonly Hurt[],
+	age?: number,
+): [Gear, () => string] => {
+	const s =
+		season === undefined || !Number.isFinite(season)
+			? GEAR_NOW
+			: Math.min(Math.round(season), GEAR_NOW);
+	const lum = luminance(kit.jersey);
+	const light = lum >= 0.6;
+	// The team's own color: the one its road uniform is made in.
+	const main = light ? kit.trim : kit.jersey;
+	const team = `${kit.jersey}|${kit.trim}`;
+
+	// THE COLOR OF HIS GEAR. One color for the whole team since 2013-14:
+	// white with nearly every uniform these days, black with a black one -
+	// and black as often as white with a team's color through the 2010s.
+	// Before that each man's was his own: white, black, or his team's color.
+	const teamGear = (): string => {
+		// (The team's own, if it has picked one.)
+		if (kit.teamGear) {
+			return kit.teamGear;
+		}
+		const r = teamTrait(team, "gear", s);
+		if (light) {
+			return r < (s >= 2021 ? 0.92 : 0.75) ? WHITE : INK_DARK;
+		}
+		if (lum < 0.12) {
+			return r < 0.8 ? INK_DARK : WHITE;
+		}
+		if (s >= 2021) {
+			return r < 0.75 ? WHITE : r < 0.92 ? INK_DARK : main;
+		}
+		return r < 0.5 ? INK_DARK : r < 0.88 ? WHITE : main;
 	};
-	const arms = (): "R" | "L" | "RL" => {
-		const r = rng();
-		return r < 0.7 ? "R" : r < 0.85 ? "L" : "RL";
+	const color = (): string => {
+		if (s >= TEAM_GEAR_FROM || kit.teamGear) {
+			return teamGear();
+		}
+		const r = gearTrait(pid, "color");
+		return r < 0.45 ? WHITE : r < 0.7 ? INK_DARK : main;
 	};
+
+	// HIS SOCKS: the team's, everybody's the same. White until black ones
+	// came in with the nineties; in the team's colors as often as not in
+	// 2015-17; since then white, or black with black gear.
+	const sock = (): string => {
+		if (kit.teamSock) {
+			return kit.teamSock;
+		}
+		if (s < 1993) {
+			return SOCK_WHITE;
+		}
+		if (s >= 2018) {
+			return teamGear() === INK_DARK ? INK_DARK : SOCK_WHITE;
+		}
+		const r = teamTrait(team, "sock", s);
+		if (s >= 2015) {
+			if (light) {
+				return r < 0.7 ? SOCK_WHITE : main;
+			}
+			return r < 0.4 ? main : r < 0.7 ? INK_DARK : SOCK_WHITE;
+		}
+		if (light) {
+			return r < 0.88 ? SOCK_WHITE : INK_DARK;
+		}
+		return r < (s >= 2006 ? 0.45 : 0.35) ? INK_DARK : SOCK_WHITE;
+	};
+
 	const gear: Gear = {
 		shoe: kit.shoe,
 		sole: kit.sole,
-		sock: kit.sock,
+		sock: sock(),
 	};
-	// His own shoes - unless his team has its own, worn by everybody.
-	const shoe = kit.teamShoes ? 1 : rng();
-	if (shoe < 0.3) {
-		gear.shoe = INK_DARK;
-		gear.sole = WHITE;
-	} else if (shoe < 0.55) {
-		gear.shoe = "#f4f4f4";
-		gear.sole = shoe < 0.42 ? kit.trim : INK_DARK;
-	} else if (shoe < 0.75) {
-		gear.shoe = kit.trim;
-		gear.sole = WHITE;
-	} else if (shoe < 0.83) {
-		// Loud ones.
-		gear.shoe = ["#e63946", "#f4b400", "#3ddc84", "#ff7a00"][
-			Math.floor(rng() * 4)
-		]!;
-		gear.sole = WHITE;
+
+	// Most teams' with stripes round the top in the team's colors, in the
+	// tube-sock years.
+	if (
+		gear.sock === SOCK_WHITE &&
+		teamTrait(main, "sock-stripes", s >= 1975 ? 1975 : 1968) <
+			sockStripeShare(s)
+	) {
+		const second = [kit.numberEdge, INK_DARK].find(
+			(c) => contrast(c, main) > 0.15 && contrast(c, SOCK_WHITE) > 0.15,
+		);
+		gear.sockStripes =
+			teamTrait(main, "sock-stripe-count") < 0.5 || !second
+				? [main, main]
+				: [main, second, main];
 	}
-	const sock = rng();
-	gear.sock = sock < 0.45 ? kit.sock : sock < 0.75 ? "#f1f1f1" : INK_DARK;
-	if (rng() < 0.3) {
-		// On his shooting arm, mostly - a left-hander's left.
-		const on = arms();
+	// The cut of his shoes that season: the canvas ones the whole team's.
+	const cut = shoeCutFor(gearHabit(pid, "cut", s), s);
+	if (cut !== "mid") {
+		gear.cut = cut;
+	}
+	// A T-shirt under his jersey: white, or the color of the team's gear.
+	if (gearHabit(pid, "tee", s) < gearShare("tee", s)) {
+		gear.tee = s >= TEAM_GEAR_FROM ? teamGear() : WHITE;
+	}
+
+	// HIS SHOES - unless his team has its own, worn by everybody.
+	if (!kit.teamShoes) {
+		if (cut === "canvas") {
+			// Canvas: a whole team in white, or in black.
+			gear.shoe = teamTrait(main, "canvas") < 0.2 ? INK_DARK : SHOE_WHITE;
+			gear.sole = SOLE_CANVAS;
+		} else if (s < ANY_COLOR_FROM) {
+			// Leather, white or black as the team wears them, with its color
+			// on them: a few in the other, and in the team's color more and
+			// more of them as the years went.
+			const base =
+				teamTrait(team, "shoe", s) < (s <= 1988 ? 0.15 : light ? 0.3 : 0.55)
+					? INK_DARK
+					: SHOE_WHITE;
+			const colored =
+				s <= 1988 ? 0.03 : 0.03 + (0.17 * (s - 1989)) / (2018 - 1989);
+			const r = gearHabit(pid, "shoe", s);
+			gear.shoe =
+				r < colored
+					? main
+					: r < colored + 0.12
+						? base === INK_DARK
+							? SHOE_WHITE
+							: INK_DARK
+						: base;
+		} else {
+			// Any color: bright ones on about half of them, white on a
+			// quarter, black on a fifth, the team's on the rest.
+			const r = gearHabit(pid, "shoe", s);
+			gear.shoe =
+				r < 0.45
+					? LOUD_SHOES[
+							Math.floor(gearTrait(pid, `loud|${s}`) * LOUD_SHOES.length)
+						]!
+					: r < 0.7
+						? SHOE_WHITE
+						: r < 0.88
+							? INK_DARK
+							: main;
+		}
+		if (cut !== "canvas") {
+			const r = gearTrait(pid, "sole");
+			gear.sole =
+				gear.shoe === SHOE_WHITE
+					? r < 0.5
+						? WHITE
+						: r < 0.8
+							? main
+							: INK_DARK
+					: gear.shoe === INK_DARK
+						? r < 0.6
+							? WHITE
+							: SOLE_DARK
+						: r < 0.75
+							? WHITE
+							: SOLE_DARK;
+		}
+	}
+
+	// A sleeve: on his shooting arm, nearly always - a left-hander's left -
+	// and to the biceps.
+	const shoot = isLefty(pid) ? "L" : "R";
+	if (gearHabit(pid, "sleeve", s) < gearShare("sleeve", s)) {
+		const r = gearTrait(pid, "sleeve-arm");
 		gear.sleeve = {
-			arms: isLefty(pid) && on !== "RL" ? other(on) : on,
+			arms: r < 0.85 ? shoot : r < 0.95 ? "RL" : other(shoot),
 			color: color(),
-			elbow: rng() < 0.35,
+			elbow: gearTrait(pid, "sleeve-length") < 0.15,
 		};
 	}
-	if (rng() < 0.24) {
-		const r = rng();
+	// Tights: down both legs, or - these last few years - down one.
+	if (gearHabit(pid, "tights", s) < gearShare("tights", s)) {
 		gear.tights = {
-			legs: r < 0.45 ? "R" : r < 0.8 ? "L" : "RL",
+			legs:
+				gearTrait(pid, "tights-one") < oneLegShare(s)
+					? gearTrait(pid, "tights-leg") < 0.5
+						? "R"
+						: "L"
+					: "RL",
 			color: color(),
 		};
 	}
-	if (rng() < 0.32) {
-		gear.wrist = { arms: arms(), color: color() };
+	// How high he wears his socks: the season's height - pushed down to
+	// mid-calf by some in the tube-sock years, pulled up to under the knee
+	// since by some of those with no tights on.
+	const pull = gearHabit(pid, "sock-top", s);
+	const sockTop =
+		pull < socksDownShare(s)
+			? SOCK_TOP.mid
+			: !gear.tights && pull < socksUpShare(s)
+				? SOCK_TOP.long
+				: sockTopFor(s);
+	if (Math.abs(sockTop - SOCK_TOP.crew) > 0.004) {
+		gear.sockTop = sockTop;
 	}
-	if (rng() < 0.12) {
-		gear.knee = {
-			legs: rng() < 0.5 ? "R" : "L",
-			color: rng() < 0.5 ? INK_DARK : WHITE,
+	if (gearHabit(pid, "wrist", s) < gearShare("wrist", s)) {
+		const r = gearTrait(pid, "wrist-arms");
+		gear.wrist = {
+			arms: r < 0.4 ? "RL" : r < 0.7 ? "R" : "L",
+			color: color(),
 		};
 	}
+	// A pad or a sleeve on a knee with no tights over it: the white pads of
+	// the sixties and seventies, the padded sleeves of the 2010s - on more
+	// knees the older they are (see kneeAge).
+	if (
+		gear.tights?.legs !== "RL" &&
+		gearHabit(pid, "knee", s) < gearShare("knee", s) * kneeAge(age)
+	) {
+		const r = gearTrait(pid, "knee-legs");
+		gear.knee = {
+			legs: gear.tights
+				? other(gear.tights.legs as "R" | "L")
+				: r < 0.55
+					? "RL"
+					: r < 0.78
+						? "R"
+						: "L",
+			color:
+				s < 2000
+					? gearTrait(pid, "knee-color") < 0.8
+						? WHITE
+						: INK_DARK
+					: color(),
+		};
+	}
+
+	// WHAT HE WEARS FOR AN INJURY: playing through one, or back from one
+	// this season (see HURT_ODDS) - a sleeve on the knee, tights down the
+	// leg of a pulled muscle, tape round a wrist, a sleeve over an elbow, and
+	// so on, on the side of him it was to.
+	for (const h of hurt ?? []) {
+		const odds = HURT_ODDS[h.part];
+		const r = gearTrait(pid, `hurt|${h.n}`);
+		const wears =
+			h.now ||
+			(h.ago === 0
+				? r < odds + (1 - odds) * Math.min(1, h.games / 30)
+				: h.ago === 1
+					? (h.part === "knee" || h.part === "ankle") &&
+						h.games >= 25 &&
+						r < NEXT_SEASON
+					: h.part === "eye" && gearTrait(pid, "goggles-kept") < GOGGLES_KEPT);
+		if (!wears) {
+			continue;
+		}
+		const side = gearTrait(pid, `hurt-side|${h.n}`) < 0.5 ? "R" : "L";
+		const covered = gear.tights?.legs === "RL" || gear.tights?.legs === side;
+		switch (h.part) {
+			case "knee":
+				if (!covered) {
+					gear.knee = {
+						legs: withSide(gear.knee?.legs, side),
+						color: gear.knee?.color ?? (s < 2000 ? WHITE : color()),
+					};
+				}
+				break;
+			case "thigh":
+				if (s >= 2006 && !covered) {
+					gear.tights = {
+						legs: withSide(gear.tights?.legs, side),
+						color: gear.tights?.color ?? color(),
+					};
+					// (No sleeve on a knee under them.)
+					if (gear.knee?.legs === side || gear.tights.legs === "RL") {
+						delete gear.knee;
+					} else if (gear.knee?.legs === "RL") {
+						gear.knee = { ...gear.knee, legs: other(side) };
+					}
+				}
+				break;
+			case "calf":
+				if (s >= 2008 && !covered) {
+					gear.calf = {
+						legs: withSide(gear.calf?.legs, side),
+						color: gear.calf?.color ?? color(),
+					};
+				}
+				break;
+			case "ankle":
+				gear.ankle = {
+					legs: withSide(gear.ankle?.legs, side),
+					color: gear.sock === INK_DARK ? INK_DARK : WHITE,
+				};
+				break;
+			case "wrist":
+				// (Tape: white.)
+				gear.wrist = {
+					arms: withSide(gear.wrist?.arms, side),
+					color: gear.wrist?.color ?? WHITE,
+				};
+				break;
+			case "hand":
+				gear.tape = { hands: withSide(gear.tape?.hands, side) };
+				break;
+			case "elbow":
+				if (s >= 2001) {
+					// (Over the elbow: to his biceps.)
+					gear.sleeve = {
+						arms: withSide(gear.sleeve?.arms, side),
+						color: gear.sleeve?.color ?? color(),
+						elbow: false,
+					};
+				} else {
+					gear.elbow = {
+						arms: withSide(gear.elbow?.arms, side),
+						color: gearTrait(pid, "knee-color") < 0.8 ? WHITE : INK_DARK,
+					};
+				}
+				break;
+			case "shoulder":
+				if (s >= 2008) {
+					gear.tee ??= color();
+				}
+				break;
+			case "nose":
+				gear.mask = true;
+				break;
+			case "eye":
+				gear.goggles = true;
+				break;
+		}
+	}
+
 	// The stripe down the side of his shoes: his uniform's color, or black
 	// or white, whichever shows on them.
 	const accents = [kit.trim, INK_DARK, WHITE].filter(
 		(c) => contrast(c, gear.shoe) > 0.25,
 	);
 	gear.accent =
-		kit.shoeStripe ?? accents[Math.floor(rng() * accents.length)] ?? WHITE;
-	return gear;
+		kit.shoeStripe ??
+		accents[Math.floor(gearTrait(pid, "accent") * accents.length)] ??
+		WHITE;
+	return [gear, color];
 };
 
 const other = (side: "R" | "L"): "R" | "L" => (side === "R" ? "L" : "R");
@@ -1659,10 +2071,14 @@ const pickedGear = (
 	kit: Kit,
 	colors: readonly [string, string, string] | undefined,
 	picks: PlayerGear,
+	shoe: GearShoe | undefined,
+	// The color of his own gear, for a piece picked with none.
+	own: () => string,
 ): Gear => {
 	// (No colors of the team's to go by: the uniform's own.)
 	const team = colors ?? ([kit.trim, kit.number, kit.numberEdge] as const);
-	const hex = (c: Parameters<typeof gearHex>[0]) => gearHex(c, team);
+	const hex = (c: Parameters<typeof gearHex>[0] | undefined) =>
+		c === undefined ? own() : gearHex(c, team);
 	const gear: Gear = { ...auto };
 	if (picks.sleeve === null) {
 		delete gear.sleeve;
@@ -1693,14 +2109,70 @@ const pickedGear = (
 	if (picks.sock) {
 		gear.sock = hex(picks.sock);
 	}
-	if (picks.shoe) {
-		gear.shoe = hex(picks.shoe.color);
-		gear.sole = hex(picks.shoe.sole);
-		gear.accent = hex(picks.shoe.stripe);
-		const art = shoeArtOf(picks.shoe.art);
+	if (picks.sockTop) {
+		if (picks.sockTop === "crew") {
+			delete gear.sockTop;
+		} else {
+			gear.sockTop = SOCK_TOP[picks.sockTop];
+		}
+	}
+	if (picks.calf === null) {
+		delete gear.calf;
+	} else if (picks.calf) {
+		gear.calf = { legs: picks.calf.legs, color: hex(picks.calf.color) };
+	}
+	if (picks.tee === null) {
+		delete gear.tee;
+	} else if (picks.tee) {
+		gear.tee = hex(picks.tee);
+	}
+	if (picks.cut) {
+		if (picks.cut === "mid") {
+			delete gear.cut;
+		} else {
+			gear.cut = picks.cut;
+		}
+	}
+	if (picks.elbow === null) {
+		delete gear.elbow;
+	} else if (picks.elbow) {
+		gear.elbow = { arms: picks.elbow.arms, color: hex(picks.elbow.color) };
+	}
+	if (picks.tape === null) {
+		delete gear.tape;
+	} else if (picks.tape) {
+		gear.tape = { hands: picks.tape.hands };
+	}
+	if (picks.ankle === null) {
+		delete gear.ankle;
+	} else if (picks.ankle) {
+		gear.ankle = { legs: picks.ankle.legs, color: hex(picks.ankle.color) };
+	}
+	for (const key of ["mask", "goggles"] as const) {
+		if (picks[key] === true) {
+			gear[key] = true;
+		} else if (picks[key] === false) {
+			delete gear[key];
+		}
+	}
+	if (shoe) {
+		gear.shoe = hex(shoe.color);
+		gear.sole = hex(shoe.sole);
+		gear.accent = hex(shoe.stripe);
+		// (Their own picture, or none: not one from under them.)
+		const art = shoeArtOf(shoe.art);
 		if (art) {
 			gear.shoeArt = art;
+		} else {
+			delete gear.shoeArt;
 		}
 	}
 	return gear;
 };
+
+// The shoes picked for him tonight: his road pair on the road, if he has
+// one.
+const shoePick = (
+	picks: PlayerGear | undefined,
+	road: boolean | undefined,
+): GearShoe | undefined => (road && picks?.shoeRoad) || picks?.shoe;

@@ -12,6 +12,71 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 833,
+		date: "2026-12-01",
+		text: "3D game: knee sleeves come with age. Players past 30 wear one about twice as often as before, young players a little less, and a player who has one keeps it as he gets older.",
+	},
+	{
+		n: 832,
+		date: "2026-12-01",
+		text: "Gear: the preview in Customize Player and Team Gear can show the player shooting or defending, and Copy from gives him the gear picked for another player. Each roster page has a Gear link to Team Gear, which can now reset its players' own picks. Team gear is kept when a league is exported and imported.",
+	},
+	{
+		n: 831,
+		date: "2026-12-01",
+		text: "3D game: the players' reflections in the floor are soft now, the way a polished floor shows them, and fade away smoothly up the body instead of stopping at a hard line.",
+	},
+	{
+		n: 830,
+		date: "2026-12-01",
+		text: "3D game: in seasons before 2002, made-up players mostly play without the headband their face is drawn with, since few players wore one then, and nobody before 1969. Real players keep theirs.",
+	},
+	{
+		n: 829,
+		date: "2026-12-01",
+		text: "Customize Player: a sleeve, wristband, tights or knee sleeve you pick can stay on Auto color. It then matches the rest of the team's gear, home and road.",
+	},
+	{
+		n: 828,
+		date: "2026-12-01",
+		text: "Team Gear: each team in Manage Teams has a Team gear button. Pick the color of everybody's sleeves, tights and bands, their socks and their shoes, for the home uniform and for the road one. A player's own picks in Customize Player still win.",
+	},
+	{
+		n: 827,
+		date: "2026-12-01",
+		text: "3D game: players come back from injuries wearing something for them. A sleeve on the knee after a knee injury, tights down the leg of a pulled hamstring, tape on a sprained wrist, a sleeve over a hurt elbow. More often after long injuries than short ones, for the rest of that season.",
+	},
+	{
+		n: 826,
+		date: "2026-12-01",
+		text: "3D game: players shade themselves the way a render would. An arm down the side darkens the ribs under it, the shorts shade the legs below the hem, the head shades the neck and shoulders, and it all moves with them. The creases are darker too: under the laces, where the sock goes into the shoe, and inside the hem of the shorts.",
+	},
+	{
+		n: 825,
+		date: "2026-12-01",
+		text: "Customize Player: a player can have a second pair of shoes for road games. Pick it under Road shoes in the Gear section.",
+	},
+	{
+		n: 824,
+		date: "2026-12-01",
+		text: "3D game: players' gear follows the season being played. No arm sleeves before 2000-01 and no tights before the mid-2000s, white socks until the nineties, white or black shoes until any color was allowed in 2018-19. Today's players wear what NBA players wear now: tights on nearly half of them, bright shoes on half, and a team's gear all one color. In Customize Player, a pick nobody wore that season says so (\"Not worn in 1985\").",
+	},
+	{
+		n: 823,
+		date: "2026-12-01",
+		text: "3D game: smoother cuts in condensed games and key plays. Cutting on to the next play no longer freezes the picture for a moment on phones, most of all late in a game.",
+	},
+	{
+		n: 822,
+		date: "2026-12-01",
+		text: "3D game: a plain turnover no longer looks like a charge. The game's turnovers are never offensive fouls, so no defender falls down drawing one and no official signals one. Those turnovers now show as a travel.",
+	},
+	{
+		n: 821,
+		date: "2026-12-01",
+		text: "3D game: the picture is sharp now, as fine as your screen with smooth edges instead of blown-up pixel blocks. Players are lit by the arena lights overhead, with skin and shoes catching a little shine, their shadows on the floor are soft, and the dark cartoon outline around them is gone. If a phone can't keep up, the picture steps down a size on its own.",
+	},
+	{
 		n: 820,
 		date: "2026-12-01",
 		text: "3D game: no more stutter on phones when a game first opens. The new baskets, scorer's table and courtside seats now get ready one piece at a time instead of all in one frame.",

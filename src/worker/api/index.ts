@@ -280,6 +280,7 @@ import {
 	realTrophySchema,
 	splitRealTeamInfo,
 } from "../../common/realTeamLooks.ts";
+import { realGearFor, realGearSchema } from "../../common/realGear.ts";
 import { realShoeFor, realShoesSchema } from "../../common/realShoes.ts";
 import {
 	placeBet as sportsbookPlaceBetCore,
@@ -351,7 +352,12 @@ import { getNumPlayersTradedAwayNormalizedAll } from "../core/player/getNumPlaye
 import { getAdjustedTicketPrice } from "../../common/getAdjustedTicketPrice.ts";
 import { gameAttributesArrayToObject } from "../../common/gameAttributesArrayToObject.ts";
 import { bySport } from "../../common/sportFunctions.ts";
-import { cleanPlayerGear, type PlayerGear } from "../../common/playerGear.ts";
+import { hurtsOf, type Hurt } from "../../common/hurtGear.ts";
+import {
+	cleanPlayerGear,
+	cleanTeamGear,
+	type PlayerGear,
+} from "../../common/playerGear.ts";
 import { generateContractOptions } from "../core/contractNegotiation/generateContractOptions.ts";
 import {
 	realisticFreeAgencyOn,
@@ -2404,6 +2410,14 @@ const getPlayerFaces = async (
 			// The real shoes he wore that season, from Real Team Info (see
 			// common/realShoes.ts): a picture's link.
 			realShoe?: string;
+			// What he has been hurt lately (see common/hurtGear.ts).
+			hurt?: Hurt[];
+			// What the real man wore that season (see common/realGear.ts).
+			realGear?: PlayerGear;
+			// Not a real player: his face is made up.
+			madeUp?: true;
+			// How old he is that season.
+			age?: number;
 		}
 	>
 > => {
@@ -2419,6 +2433,10 @@ const getPlayerFaces = async (
 			weight?: number;
 			gear?: PlayerGear;
 			realShoe?: string;
+			hurt?: Hurt[];
+			realGear?: PlayerGear;
+			madeUp?: true;
+			age?: number;
 		}
 	> = {};
 	if (items.length === 0) {
@@ -2559,6 +2577,24 @@ const getPlayerFaces = async (
 		const realShoe = realShoeFor(p.realShoes, season ?? currentSeason);
 		if (realShoe !== undefined) {
 			result[key].realShoe = realShoe;
+		}
+		const realGear = realGearFor(p.realGear, season ?? currentSeason);
+		if (realGear) {
+			result[key].realGear = realGear;
+		}
+		if (p.real !== true && p.srID === undefined) {
+			result[key].madeUp = true;
+		}
+		if (__SPORT === "basketball") {
+			result[key].age = (season ?? currentSeason) - p.born.year;
+		}
+		// (As he is today: nothing for a season gone by.)
+		const hurt =
+			__SPORT === "basketball" && (season ?? currentSeason) === currentSeason
+				? hurtsOf(p, currentSeason)
+				: undefined;
+		if (hurt) {
+			result[key].hurt = hurt;
 		}
 	}
 	return result;
@@ -4344,6 +4380,11 @@ const importPlayers = async ({
 		}
 		if (p.real) {
 			(p2 as any).real = p.real;
+		}
+		// (His gear in the 3D game, see common/playerGear.ts.)
+		const gear = cleanPlayerGear(p.gear);
+		if (gear) {
+			(p2 as any).gear = gear;
 		}
 
 		// Only add injury if the season wasn't changed by the user. These variables copied from ImportPlayers init
@@ -6496,6 +6537,7 @@ const updateOptions = async (
 	let realNational;
 	let realTrophy;
 	let realShoes;
+	let realGear;
 	if (options.realPlayerPhotos !== "") {
 		let parsedJson;
 		try {
@@ -6525,7 +6567,17 @@ const updateOptions = async (
 
 		// (Its national networks, trophy and shoes, if it lists them, kept
 		// apart.)
-		const { teams, national, trophy, shoes } = splitRealTeamInfo(parsedJson);
+		const { teams, national, trophy, shoes, gear } =
+			splitRealTeamInfo(parsedJson);
+		if (gear !== undefined) {
+			const parsed = realGearSchema.safeParse(gear);
+			if (!parsed.success) {
+				throw new Error(
+					`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+				);
+			}
+			realGear = parsed.data;
+		}
 		if (shoes !== undefined) {
 			const parsed = realShoesSchema.safeParse(shoes);
 			if (!parsed.success) {
@@ -6610,6 +6662,7 @@ const updateOptions = async (
 	await attributesStore.put(realNational, "realNational");
 	await attributesStore.put(realTrophy, "realTrophy");
 	await attributesStore.put(realShoes, "realShoes");
+	await attributesStore.put(realGear, "realGear");
 	await toUI("updateLocal", [
 		{
 			units: options.units,
@@ -7533,6 +7586,44 @@ const updateTeamUniform = async ({
 		}
 	}
 	return { ok: true };
+};
+
+// Team Gear: what everybody on a team wears with its home uniform and its
+// road one (see common/playerGear.ts) - kept to what it can be, and nothing
+// kept where nothing is picked.
+const updateTeamGear = async ({
+	tid,
+	gear,
+}: {
+	tid: number;
+	gear: unknown;
+}) => {
+	const t = await idb.cache.teams.get(tid);
+	if (!t) {
+		throw new Error(`Team not found for tid ${tid}`);
+	}
+	const clean = cleanTeamGear(gear);
+	if (clean) {
+		t.gear = clean;
+	} else {
+		delete t.gear;
+	}
+	await idb.cache.teams.put(t);
+	return { ok: true };
+};
+
+// Team Gear: the players' own picks (see common/playerGear.ts) taken off
+// everybody on a team, so they all wear the team's. The players it was.
+const resetTeamPlayersGear = async ({ tid }: { tid: number }) => {
+	const pids = [];
+	for (const p of await idb.cache.players.indexGetAll("playersByTid", tid)) {
+		if (p.gear !== undefined) {
+			delete p.gear;
+			await idb.cache.players.put(p);
+			pids.push(p.pid);
+		}
+	}
+	return pids;
 };
 
 const updateConfsDivs = async ({
@@ -9250,6 +9341,8 @@ const api = {
 		updateScoreBug,
 		updateNationalBroadcasts,
 		storeScoreBugFont,
+		updateTeamGear,
+		resetTeamPlayersGear,
 		updateTeamUniform,
 		setJerseySkin,
 		getJerseySkins,

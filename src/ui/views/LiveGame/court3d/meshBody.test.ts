@@ -2,14 +2,20 @@ import { beforeAll, describe, expect, test } from "vitest";
 import {
 	boneIndex,
 	drawMesh,
+	GARB,
+	garbOf,
 	loadMesh,
 	MESH_KINDS,
 	meshData,
+	meshLocals,
 	meshReady,
 	poseBones,
 	skinned,
 } from "./meshBody.ts";
+import { BODY_META } from "./bodyMesh.meta.ts";
 import { bodyOf, MESH_BUILD, poseAt, skeleton, type V3 } from "./poses.ts";
+
+const BODY_BONES: readonly string[] = BODY_META.bones;
 
 // A MAN DRAWN AS ONE (see meshBody.ts): his mesh on his skeleton, whatever
 // he does - all of him where a man is, and drawn whole: no gaps through
@@ -251,5 +257,51 @@ describe("mesh bodies", () => {
 				expect(wide(anim, phase), `${hgt} ${anim}`).toBeLessThan(down * 1.08);
 			}
 		}
+	});
+
+	// His uniform (tools/court3d-body clothes.py): cloth of its own over him,
+	// drawn in it only - the body out of it as it was made.
+	test("his uniform: its own points, held as his skin under it is", () => {
+		const m = meshData()!;
+		expect(m.nBare).toBeLessThan(m.n);
+		for (let k = 0; k < m.tris.length; k++) {
+			expect(m.tris[k]!).toBeLessThan(m.nBare);
+		}
+		expect(m.uniform.kind.length).toBeGreaterThan(m.kind.length);
+		const seen = new Set<number>();
+		const arm = /^(upper|fore|hand)/;
+		for (let i = m.nBare; i < m.n; i++) {
+			const g = garbOf(m, i);
+			expect(g).toBeGreaterThanOrEqual(GARB.jersey);
+			seen.add(g);
+			let w = 0;
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				w += m.weight[j]!;
+				if (g === GARB.jersey) {
+					expect(arm.test(BODY_BONES[m.bone[j]!]!)).toBe(false);
+				}
+			}
+			expect(w).toBeCloseTo(1, 3);
+		}
+		expect([...seen].sort()).toEqual([GARB.jersey, GARB.shorts, GARB.thigh]);
+	});
+
+	test("his uniform's shorts as long as his season's", () => {
+		const m = meshData()!;
+		const lowest = (local: Float32Array) => {
+			let low = Infinity;
+			for (let i = m.nBare; i < m.n; i++) {
+				if (garbOf(m, i) !== GARB.shorts) {
+					continue;
+				}
+				// (Where its first piece has it: his thigh's, at the hem.)
+				const j = m.start[i]!;
+				low = Math.min(low, local[j * 3]! > 0 ? -local[j * 3]! : 0);
+			}
+			return low;
+		};
+		const short = meshLocals(0.42, 0.82);
+		const long = meshLocals(0.96, 1.12);
+		expect(lowest(long)).toBeLessThan(lowest(short));
 	});
 });

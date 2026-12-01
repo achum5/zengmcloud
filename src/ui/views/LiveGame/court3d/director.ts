@@ -20914,8 +20914,10 @@ class Director {
 		const oob = e.outOfBounds === true;
 		// How it gets lost, in the shares the NBA loses it: a steal is a pass
 		// picked off or the ball stripped; without one, it goes out of bounds
-		// or a whistle stops it - a travel, an offensive foul (a charge, now
-		// and then a moving screen: about one a game), the shot clock.
+		// or a whistle stops it - a travel, the shot clock. Never an offensive
+		// foul (a charge, a moving screen): the sim's turnovers are no fouls -
+		// nobody is charged with one - and the line says only that he turned
+		// it over (Alex 2026-12-01).
 		const kinds: Partial<Record<TurnoverKind, number>> = stl
 			? oob
 				? { lost: 0.6, pass: 0.4 }
@@ -20923,8 +20925,6 @@ class Director {
 			: oob
 				? { pass: 0.59, lost: 0.41 }
 				: {
-						screen: 0.3,
-						charge: 0.15,
 						travel: 0.35,
 						fiveSeconds: 0.03,
 						shotClock: gap !== undefined && gap >= 20 ? 2 : 0,
@@ -21139,8 +21139,8 @@ class Director {
 	// most often a pass jumped in the lane, or stripped off his dribble. Out
 	// of bounds without one: a pass thrown away past the man it was meant
 	// for, or off his own knee and out. With no steal and in bounds: the
-	// charge, or the extra step. (The way of it drawn off him and the
-	// moment, not off the game's dice.)
+	// extra step (never a charge: see beatTurnover). (The way of it drawn
+	// off him and the moment, not off the game's dice.)
 	private loseItOwn(
 		e: RawEvent,
 		i: number,
@@ -21163,9 +21163,7 @@ class Director {
 				? r < 0.6
 					? "pass"
 					: "lost"
-				: r < 0.4
-					? "charge"
-					: "travel";
+				: "travel";
 		// The man he would mean it for first: a pass's length off him - and,
 		// thrown away, one out by a line it can sail on over.
 		const V = this.posOf(victim);

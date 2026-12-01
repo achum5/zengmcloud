@@ -19,7 +19,13 @@ import { defineView } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { upgradeFace } from "../util/face.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { realGearFor } from "../../common/realGear.ts";
 import { realShoeFor } from "../../common/realShoes.ts";
+import {
+	cleanPlayerGear,
+	type PlayerGear,
+	type TeamGear,
+} from "../../common/playerGear.ts";
 
 const processInputs = (params: RouteParams<"customizePlayer">) => {
 	let pid: number | null = null;
@@ -209,6 +215,7 @@ export default defineView({
 				| {
 						colors: [string, string, string];
 						jersey?: string;
+						gear?: TeamGear;
 						region: string;
 						name: string;
 				  }
@@ -221,9 +228,25 @@ export default defineView({
 					gearTeam = {
 						colors: t.colors,
 						...(t.jersey ? { jersey: t.jersey } : {}),
+						...(t.gear ? { gear: t.gear } : {}),
 						region: t.region,
 						name: t.name,
 					};
+				}
+			}
+
+			// Whose gear his can be copied from: the players with picks of
+			// their own.
+			const gearFrom: { pid: number; name: string; gear: PlayerGear }[] = [];
+			for (const other of await idb.cache.players.getAll()) {
+				const gear =
+					other.pid === p.pid ? undefined : cleanPlayerGear(other.gear);
+				if (gear) {
+					gearFrom.push({
+						pid: other.pid,
+						name: `${other.firstName} ${other.lastName}`,
+						gear,
+					});
 				}
 			}
 
@@ -250,11 +273,14 @@ export default defineView({
 				contractSeasons,
 				contractVariable: !isFlatContract(contractSeasons),
 				faceCount,
+				gearFrom: orderBy(gearFrom, "name"),
 				gearTeam,
 				hasCurrentContract,
 				// The real shoes Real Team Info has him in this season, and those
 				// it lists to pick from (see common/realShoes.ts).
 				realShoe: realShoeFor(p.realShoes, g.get("season")),
+				// And what the real man wore this season (common/realGear.ts).
+				realGear: realGearFor(p.realGear, g.get("season")),
 				realShoeList: Object.hasOwn(g, "realShoeList")
 					? g.get("realShoeList")
 					: {},
