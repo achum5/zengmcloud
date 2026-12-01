@@ -21,6 +21,8 @@ import {
 	LOCKER_STYLE,
 	lockerDress,
 	lockerLook,
+	OLD_LOCKER_STYLE,
+	oldLockerDress,
 	stageLocker,
 	VISITORS_STYLE,
 } from "./lockerScene.ts";
@@ -182,6 +184,34 @@ const SCENES: Record<SceneId, SceneParts> = {
 		dress: ({ pid, seed, made, hurt, look }) =>
 			lockerDress(pid, seed, made.team, false, hurt, look),
 	},
+	// Before 1980, home or away (see scenes.ts).
+	oldLocker: {
+		room: {
+			name: "locker-old",
+			style: OLD_LOCKER_STYLE,
+			// (Under its globes: warm.)
+			tint: [1, 0.94, 0.86],
+			look: ({ room, made, logo, day, seed }) =>
+				lockerLook({
+					room,
+					team: made.team,
+					players: made.players,
+					logo,
+					home: !day.game || day.game.homeTid === day.tid,
+					old: true,
+					seed,
+				}),
+		},
+		stage: ({ room, made, seed }) =>
+			stageLocker({
+				room: room!,
+				players: made.players,
+				team: made.team,
+				seed,
+				old: true,
+			}),
+		dress: ({ pid, seed, hurt, look }) => oldLockerDress(pid, seed, hurt, look),
+	},
 	gym: {
 		room: {
 			name: "gym",
@@ -232,6 +262,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 					boards: made.war,
 					logo,
 					day: warDayOf(day.kind),
+					season: made.season,
 					seed,
 				}),
 		},

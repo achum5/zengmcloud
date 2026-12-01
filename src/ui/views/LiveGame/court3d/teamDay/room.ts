@@ -182,7 +182,7 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: HTMLImageElement };
-const ROOM_V = 2;
+const ROOM_V = 3;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);
@@ -237,6 +237,9 @@ export type RoomStyle = {
 	strip?: readonly string[];
 	pic?: readonly string[];
 	screen?: readonly string[];
+	// Laid in small square tiles (a wall, a floor): how big each is (feet),
+	// the color of the grout between them.
+	tile?: Readonly<Record<string, readonly [size: number, grout: string]>>;
 	// (In stops, the whole room.)
 	exposure?: number;
 	// Its polished floor, the home court laid on it (a practice gym's).
@@ -296,6 +299,7 @@ const ROLE_STRIP = 3;
 const ROLE_PIC = 4;
 const ROLE_SCREEN = 5;
 const ROLE_FLOOR = 6;
+const ROLE_TILE = 7;
 
 // HOW IT LOOKS FOR A TEAM: each material's color ("#rrggbb") where it isn't
 // the room's own, the glow of its cove, its logo (transparent round it), its
@@ -320,6 +324,11 @@ const FLECK_MID = 3.7;
 const COVE_GLOW = 3.2;
 // A screen's picture, this bright.
 const SCREEN_GLOW = 1.4;
+// Tiles: the grout between two, this much of each one's width either side
+// of the line; each tile a little lighter or darker than the next, by up
+// to this much.
+const GROUT = 0.035;
+const TILE_VARY = 0.07;
 
 const linear = (hex: string): [number, number, number] =>
 	rgb(hex, "#000000").map((v) =>
@@ -488,7 +497,12 @@ vec4 floorShows(vec3 P) {
 }
 `;
 
-const fragOf = (n: number, exposure: number, floor: boolean) => `#version 300 es
+const fragOf = (
+	n: number,
+	exposure: number,
+	floor: boolean,
+	tile: boolean,
+) => `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec2 vLm;
@@ -501,6 +515,7 @@ uniform highp sampler3D uTone;
 // Each material: its color and what it is (ROLE_*), the light it gives off.
 uniform vec4 uMat[${n}];
 uniform vec3 uEmit[${n}];
+${tile ? `uniform vec4 uTile[${n}];` : ""}
 uniform float uBaseMax;
 uniform float uCoveMax;
 uniform vec3 uCove;
@@ -558,6 +573,24 @@ void main() {
 	} else if (role == ${ROLE_SCREEN}) {
 		vec4 l = texture(uPic, vUv);
 		glow += lin(l.rgb) * l.a * ${SCREEN_GLOW.toFixed(2)};
+	}${
+		tile
+			? ` else if (role == ${ROLE_TILE}) {
+		// Its tiles, in the plane it is in (a floor, or a wall along x or
+		// y), the grout between them - all of it let go to the grout's
+		// share of it where it is too far off to see (it would only crawl).
+		vec4 t = uTile[vMat];
+		vec3 nrm = abs(normalize(cross(dFdx(vW), dFdy(vW))));
+		vec2 q = (nrm.z > 0.7 ? vW.xy : nrm.x > nrm.y ? vW.yz : vW.xz) / t.a;
+		vec2 px = fwidth(q);
+		vec2 f = abs(fract(q) - 0.5);
+		vec2 line = smoothstep(vec2(0.5 - ${GROUT.toFixed(3)}) - px, vec2(0.5 - ${GROUT.toFixed(3)}) + px, f);
+		float near = clamp((0.4 - max(px.x, px.y)) / 0.25, 0.0, 1.0);
+		float grout = mix(${(1 - (1 - 2 * GROUT) ** 2).toFixed(4)}, max(line.x, line.y), near);
+		alb *= 1.0 + (hash(floor(q)) - 0.5) * ${(2 * TILE_VARY).toFixed(3)} * near;
+		alb = mix(alb, t.rgb, grout);
+	}`
+			: ""
 	}
 	${floor ? `else if (role == ${ROLE_FLOOR}) { alb = floorColor(vW.xy); }` : ""}
 	vec3 c = alb * light + glow;
@@ -634,7 +667,9 @@ const roleOf = (style: RoomStyle, name: string) =>
 						? ROLE_PIC
 						: style.screen?.includes(name)
 							? ROLE_SCREEN
-							: 0;
+							: style.tile?.[name]
+								? ROLE_TILE
+								: 0;
 
 const start = (
 	gl: WebGL2RenderingContext,
@@ -649,6 +684,7 @@ const start = (
 			Math.max(1, room.materials.length),
 			style.exposure ?? 0.35,
 			!!style.floor,
+			Object.keys(style.tile ?? {}).length > 0,
 		),
 	);
 	if (!prog) {
@@ -874,7 +910,12 @@ export const paintRoomOn = (
 	const n = room.materials.length;
 	const mat = new Float32Array(Math.max(1, n) * 4);
 	const emit = new Float32Array(Math.max(1, n) * 3);
+	const tile = new Float32Array(Math.max(1, n) * 4);
 	room.materials.forEach((name, i) => {
+		const t = style.tile?.[name];
+		if (t) {
+			tile.set([...linear(t[1]), t[0]], i * 4);
+		}
 		mat.set(
 			linear(look.colors[name] ?? style.albedo[name] ?? "#808080"),
 			i * 4,
@@ -889,6 +930,9 @@ export const paintRoomOn = (
 	});
 	gl.uniform4fv(c.prog.u("uMat"), mat);
 	gl.uniform3fv(c.prog.u("uEmit"), emit);
+	if (style.tile) {
+		gl.uniform4fv(c.prog.u("uTile"), tile);
+	}
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_3D, tone);
 	gl.uniform1i(c.prog.u("uTone"), 0);

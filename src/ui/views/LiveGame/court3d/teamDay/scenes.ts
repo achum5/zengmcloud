@@ -7,22 +7,37 @@ import type { TeamDayMode, TestScene } from "./setting.ts";
 // asked for (Global Settings).
 export type SceneId = TestScene;
 
+// THE PLACES OF ITS TIME: before 1980 its locker room is an old one (tile,
+// wood stalls, a bench, home or away - see lockerScene.ts); before 1990 no
+// team flew its own plane or had a practice facility of its own, and those
+// days are their line alone, till what they looked like is built.
+export const OLD_ROOM_BEFORE = 1980;
+export const OWN_PLANE_FROM = 1990;
+export const OWN_GYM_FROM = 1990;
+const before = (day: TeamDay, year: number) =>
+	day.season !== undefined && day.season < year;
+const gym = (day: TeamDay) => (before(day, OWN_GYM_FROM) ? undefined : "gym");
+
 const SCENE_OF: Partial<
 	Record<TeamDay["kind"], (day: TeamDay) => SceneId | undefined>
 > = {
-	plane: () => "plane",
+	plane: (day) => (before(day, OWN_PLANE_FROM) ? undefined : "plane"),
 	// (Its own, at home; the visitors' room in somebody else's building.)
 	lockerRoom: (day) =>
-		!day.game || day.game.homeTid === day.tid ? "locker" : "visitors",
+		before(day, OLD_ROOM_BEFORE)
+			? "oldLocker"
+			: !day.game || day.game.homeTid === day.tid
+				? "locker"
+				: "visitors",
 	shootaround: () => "shootaround",
 	// Its own gym: at practice, at camp; a few of them working out in the
 	// offseason and over the All-Star break; nobody, its season over (see
 	// gymScene.ts gymDayOf).
-	practice: () => "gym",
-	trainingCamp: () => "gym",
-	workouts: () => "gym",
-	allStarBreak: () => "gym",
-	seasonOver: () => "gym",
+	practice: gym,
+	trainingCamp: gym,
+	workouts: gym,
+	allStarBreak: gym,
+	seasonOver: gym,
 	// Its front office in its war room, the days its work is done there
 	// (see warRoomScene.ts warDayOf).
 	tradeDeadline: () => "warRoom",

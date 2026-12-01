@@ -755,7 +755,10 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0):
         idx += list(reversed(ids))
     nv = len(pos)
     wide = nv > 65535
-    POS = 64.0
+    # (As fine as the room's size lets it be: a sheet of paper on a table,
+    # a plate on a wall - a hundredth of a foot off what it is on - is
+    # still off it, not in it, flashing through it as the camera moves.)
+    POS = 4096.0
     while np.abs(np.array(pos)).max() * POS >= 32767:
         POS /= 2
     p = np.array(pos) * POS

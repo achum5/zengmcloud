@@ -11,6 +11,8 @@ import {
 import {
 	LOCKER_STYLE,
 	lockerLook,
+	OLD_LOCKER_STYLE,
+	oldLockerDress,
 	stageLocker,
 	stallsOf,
 	VISITORS_STYLE,
@@ -159,10 +161,14 @@ describe("the team's plane", () => {
 
 // A locker room: a chair, a plate and a jersey to a stall - and each
 // stall's jersey a group of the room's, to leave out of a stall nobody has.
-const stalled = (room: Room, style: RoomStyle) => {
+const stalled = (
+	room: Room,
+	style: RoomStyle,
+	{ stalls = 20, screens = 1, groups: more = 0 } = {},
+) => {
 	whole(room, style);
 	const n = room.spots.filter((s) => s.kind === 0).length;
-	assert.strictEqual(n, 20);
+	assert.strictEqual(n, stalls);
 	assert.strictEqual(room.spots.filter((s) => s.kind === 1).length, n);
 	for (const kind of ["jersey", "nameplate"] as const) {
 		assert.deepStrictEqual(
@@ -174,7 +180,10 @@ const stalled = (room: Room, style: RoomStyle) => {
 		);
 	}
 	assert.strictEqual(room.slots.filter((s) => s.kind === "board").length, 1);
-	assert.strictEqual(room.slots.filter((s) => s.kind === "screen").length, 1);
+	assert.strictEqual(
+		room.slots.filter((s) => s.kind === "screen").length,
+		screens,
+	);
 	// (Where a man goes for a drink.)
 	assert.strictEqual(room.spots.filter((s) => s.kind === 6).length, 1);
 	const jersey = room.materials.indexOf("jersey");
@@ -182,7 +191,7 @@ const stalled = (room: Room, style: RoomStyle) => {
 	const groups = new Set<number>();
 	for (let i = 0; i < room.points; i++) {
 		const group = bytes[i * 8 + 7]!;
-		assert.isAtMost(group, n);
+		assert.isAtMost(group, n + more);
 		if (bytes[i * 8 + 6] === jersey) {
 			assert.isAbove(group, 0);
 			groups.add(group);
@@ -287,6 +296,84 @@ describe("the locker room", () => {
 	});
 });
 
+describe("the old locker room", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await roomOf("locker-old");
+	});
+	test("is all there", () => {
+		// (No TV; its pennant a group of its own, after the stalls'.)
+		stalled(room, OLD_LOCKER_STYLE, { stalls: 19, screens: 0, groups: 1 });
+	});
+	test("has its pennant up at home, not on the road", () => {
+		const look = (home: boolean) =>
+			lockerLook({
+				room,
+				team,
+				players,
+				logo: undefined,
+				home,
+				old: true,
+				seed: "1|lockerRoom|7",
+			}).hide!;
+		// (Fifteen men, nineteen stalls: the last four's groups left out.)
+		assert.strictEqual(look(true), 2 ** 19 - 2 ** 15);
+		assert.strictEqual(look(false), 2 ** 20 - 2 ** 15);
+	});
+	test("has them on its benches, nobody on a phone, round the loop", () => {
+		for (const seed of ["1|lockerRoom|7", "2|lockerRoom|9", "3|lockerRoom|3"]) {
+			const staged = stageLocker({ room, players, team, seed, old: true });
+			assert.isAtLeast(staged.seated.length, 6);
+			const body = bodyOf(78, 215);
+			for (let t = 0; t < DAY_LOOP; t += 1000) {
+				for (const p of staged.moment(t, () => body).players) {
+					assert.notInclude(String(p.anim), "Phone", `${p.pid} at ${t}`);
+				}
+			}
+			// (The coach in a jacket and tie.)
+			const coach = staged.cast!.find((m) => m.pid === -11)!;
+			assert.isString(coach.dress.outfit?.tie);
+			goesRound(staged);
+		}
+	});
+	test("dresses them as they were then", () => {
+		const look = {
+			kit: {
+				jersey: "#00538c",
+				trim: "#ffffff",
+				number: "#ffffff",
+				numberEdge: "#00538c",
+				shorts: "#00538c",
+				stripe: "#ffffff",
+				sock: "#ffffff",
+				shoe: "#ffffff",
+				sole: "#ffffff",
+			},
+			skin: "#8d5524",
+		} as unknown as Parameters<typeof oldLockerDress>[3];
+		const kinds = new Set<string>();
+		for (let pid = 0; pid < 60; pid++) {
+			const worn = oldLockerDress(pid, "1|lockerRoom|7", false, look);
+			kinds.add(
+				worn === look
+					? "uniform"
+					: worn.outfit?.tie
+						? "tie"
+						: worn.kit.jersey === "#f1f0ea"
+							? "undershirt"
+							: "other",
+			);
+		}
+		assert.deepStrictEqual([...kinds].toSorted(), [
+			"tie",
+			"undershirt",
+			"uniform",
+		]);
+		// (Hurt: in his jacket and tie.)
+		assert.isString(oldLockerDress(1, "x", true, look).outfit?.tie);
+	});
+});
+
 describe("which place a day is seen in", () => {
 	const day = (kind: TeamDay["kind"], homeTid = 3): TeamDay => ({
 		kind,
@@ -307,6 +394,22 @@ describe("which place a day is seen in", () => {
 		assert.isUndefined(sceneOf(day("live"), "on"));
 		assert.strictEqual(sceneOf(day("practice"), "locker"), "locker");
 		assert.strictEqual(sceneOf(day("shootaround"), "on"), "shootaround");
+	});
+	test("nothing from before its time", () => {
+		const then = (kind: TeamDay["kind"], season: number, homeTid = 3) => ({
+			...day(kind, homeTid),
+			season,
+		});
+		assert.strictEqual(sceneOf(then("lockerRoom", 1958), "on"), "oldLocker");
+		assert.strictEqual(sceneOf(then("lockerRoom", 1979, 4), "on"), "oldLocker");
+		assert.strictEqual(sceneOf(then("lockerRoom", 1980), "on"), "locker");
+		assert.strictEqual(sceneOf(then("lockerRoom", 1980, 4), "on"), "visitors");
+		for (const kind of ["plane", "practice", "seasonOver"] as const) {
+			assert.isUndefined(sceneOf(then(kind, 1989), "on"), kind);
+			assert.isDefined(sceneOf(then(kind, 1990), "on"), kind);
+		}
+		// (Asked for, any day.)
+		assert.strictEqual(sceneOf(then("plane", 1958), "plane"), "plane");
 	});
 	test("its own gym for practice, workouts and a season over", () => {
 		for (const kind of [
@@ -364,11 +467,11 @@ describe("the war room", () => {
 		);
 		assert.deepStrictEqual(
 			room.slots.map((s) => `${s.kind} ${s.index}`).toSorted(),
-			["board 0", "screen 0", "screen 1", "screen 2", "sheet 0"],
+			["board 0", "screen 0", "screen 1", "screen 2", "screen 3", "sheet 0"],
 		);
 	});
 	test("leaves the caps out but on draft night, the pizza but then and at the deadline", () => {
-		const hide = (day: WarDay) =>
+		const hide = (day: WarDay, season?: number) =>
 			warLook({
 				room,
 				team: { tid: 3, ...team },
@@ -376,12 +479,30 @@ describe("the war room", () => {
 				boards: undefined,
 				logo: undefined,
 				day,
+				...(season === undefined ? {} : { season }),
 				seed: "3|7",
 			}).hide;
-		assert.strictEqual(hide("draft"), 0);
-		assert.strictEqual(hide("deadline"), 1);
-		assert.strictEqual(hide("lottery"), 3);
-		assert.strictEqual(hide("freeAgency"), 3);
+		// (The old TV on its cart, group 6, never now.)
+		assert.strictEqual(hide("draft"), 32);
+		assert.strictEqual(hide("deadline"), 32 + 1);
+		assert.strictEqual(hide("lottery"), 32 + 3);
+		assert.strictEqual(hide("freeAgency"), 32 + 3);
+		// Nothing from after its time: the laptops (group 3) till 1995, the
+		// flat TVs (4, 5) till 2000 - the old one then - the phones on the
+		// table (7) till 2007.
+		assert.strictEqual(hide("draft", 2007), 32);
+		assert.strictEqual(hide("draft", 2006), 32 + 64);
+		assert.strictEqual(hide("draft", 1999), 4 + 8 + 16 + 64 - 4);
+		assert.strictEqual(hide("draft", 1994), 4 + 8 + 16 + 64);
+		// (Each of those groups is in the room.)
+		const bytes = new Uint8Array(room.pos.buffer);
+		const groups = new Set<number>();
+		for (let i = 0; i < room.points; i++) {
+			groups.add(bytes[i * 8 + 7]!);
+		}
+		for (const g of [1, 2, 3, 4, 5, 6, 7]) {
+			assert.isTrue(groups.has(g), `group ${g}`);
+		}
 	});
 	test("has its front office in it, in the room, nobody on anybody", () => {
 		const [hx = 0, hy = 0, h = 0, tx = 0, ty = 0] = room.anchors;

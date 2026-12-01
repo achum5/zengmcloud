@@ -1,5 +1,6 @@
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
+import { dress as crewDress } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
 import { kitsFor, lightness, shade, type Look } from "../figure.ts";
 import type { AnimName } from "../poses.ts";
@@ -116,6 +117,69 @@ export const VISITORS_STYLE: RoomStyle = {
 	fleck: ["carpet"],
 	pic: ["jersey", "plate", "board"],
 	screen: ["screen"],
+	exposure: -0.8,
+};
+
+// THE OLD ROOM, home or away (locker.py ROOM=old, from the 1960s and 70s
+// photos): small square tile, cream plaster, dark-stained wood, milk-glass
+// globes; the team's only in its pennant over the chalkboard, at home.
+export const OLD_LOCKER_STYLE: RoomStyle = {
+	albedo: {
+		floor: "#6a665e",
+		tileWall: "#cfc8b4",
+		tileCap: "#2e4a3a",
+		plaster: "#e2d9c3",
+		ceiling: "#e9e4d6",
+		wood: "#5f3b20",
+		woodDark: "#3f2816",
+		plate: "#5f3b20",
+		jersey: "#c8c8c8",
+		hanger: "#9a9da2",
+		metal: "#a3a6ab",
+		brass: "#a8864a",
+		coatA: "#5a4632",
+		coatB: "#3b3d42",
+		coatC: "#2a3346",
+		coatD: "#8e7f66",
+		hat: "#4a4038",
+		hatBand: "#1c1a19",
+		towel: "#f1f0ec",
+		leather: "#4a2e1c",
+		shoeDark: "#19191b",
+		canvas: "#cfc6ad",
+		ball: "#8a4a26",
+		seam: "#1d1a18",
+		board: "#27302b",
+		chalk: "#efede4",
+		eraser: "#3a3633",
+		door: "#5b3a20",
+		frosted: "#b9c1c4",
+		trim: "#2e4a3a",
+		pad: "#4b2a1e",
+		radiator: "#b9bab5",
+		pipe: "#dcd7c9",
+		globe: "#f4f1ea",
+		glass: "#a9cbd6",
+		water: "#cfe2ec",
+		cooler: "#dedcd4",
+		cup: "#f3f2ee",
+		clockFace: "#f4f2ea",
+		plinth: "#151517",
+		pennant: "#1b2433",
+		pennantLogo: "#1b2433",
+		trunk: "#33465a",
+		tape: "#efe9d6",
+		drain: "#1c1d1f",
+	},
+	emit: {
+		globe: ["#fff0d6", 3],
+	},
+	logo: ["pennantLogo"],
+	pic: ["jersey", "plate", "board"],
+	tile: {
+		tileWall: [0.36, "#ebe8df"],
+		floor: [0.75, "#5d5a53"],
+	},
 	exposure: -0.8,
 };
 
@@ -236,20 +300,106 @@ const paintPlate = (
 	g.fillText(name, x, mid + 1);
 };
 
+// IN THE OLD ROOM, the board across the top of the stall its ground: at
+// home, his number on a small enamel plate screwed to it; on the road, his
+// name in marker on a strip of tape.
+const paintOldPlate = (
+	g: CanvasRenderingContext2D,
+	s: PicSlot,
+	p: LockerPlayer | undefined,
+	home: boolean,
+) => {
+	g.clearRect(s.x, s.y, s.w, s.h);
+	if (!p) {
+		return;
+	}
+	const cx = s.x + s.w / 2;
+	const cy = s.y + s.h / 2;
+	g.save();
+	g.textAlign = "center";
+	g.textBaseline = "middle";
+	if (home) {
+		if (!p.jerseyNumber) {
+			g.restore();
+			return;
+		}
+		const w = s.w * 0.46;
+		const h = s.h * 0.74;
+		g.fillStyle = "#1c1d1f";
+		g.beginPath();
+		g.roundRect(cx - w / 2 - 1.5, cy - h / 2 - 1.5, w + 3, h + 3, 6);
+		g.fill();
+		g.fillStyle = "#efede4";
+		g.beginPath();
+		g.roundRect(cx - w / 2, cy - h / 2, w, h, 5);
+		g.fill();
+		g.fillStyle = "#8f8c84";
+		for (const x of [cx - w / 2 + 5, cx + w / 2 - 5]) {
+			g.beginPath();
+			g.arc(x, cy, 1.6, 0, Math.PI * 2);
+			g.fill();
+		}
+		g.fillStyle = "#18191b";
+		fitFont(g, p.jerseyNumber, 800, Math.round(h * 0.78), w * 0.66);
+		g.fillText(p.jerseyNumber, cx, cy + 1);
+	} else {
+		const rng = makeCourtRng(`tape|${p.pid}`);
+		g.translate(cx, cy);
+		g.rotate((rng() - 0.5) * 0.06);
+		const w = s.w * (0.78 + rng() * 0.12);
+		const h = s.h * 0.46;
+		g.fillStyle = "#e6dcc0";
+		g.beginPath();
+		g.moveTo(-w / 2, -h / 2);
+		g.lineTo(w / 2, -h / 2);
+		for (let k = 0; k <= 4; k++) {
+			g.lineTo(w / 2 + (rng() - 0.5) * 4, -h / 2 + (h * k) / 4);
+		}
+		g.lineTo(-w / 2, h / 2);
+		for (let k = 4; k >= 0; k--) {
+			g.lineTo(-w / 2 + (rng() - 0.5) * 4, -h / 2 + (h * k) / 4);
+		}
+		g.fill();
+		g.fillStyle = "#1d1e22";
+		const name = lastName(p.name).toUpperCase();
+		fitFont(g, name, 700, Math.round(h * 0.72), w * 0.86);
+		g.fillText(name, 0, 1);
+	}
+	g.restore();
+};
+
+// (A whiteboard's marker - or, in an old room, a chalkboard's chalk.)
+const MARKER = {
+	ground: "#f4f5f2",
+	wiped: "rgba(120, 130, 150, 0.06)",
+	court: "#1d1f24",
+	o: "#1f4fae",
+	x: "#b8262b",
+};
+const CHALK = {
+	ground: "#27302b",
+	wiped: "rgba(225, 228, 220, 0.07)",
+	court: "rgba(236, 236, 228, 0.82)",
+	o: "rgba(240, 240, 232, 0.9)",
+	x: "rgba(236, 222, 150, 0.85)",
+};
+
 export const paintBoard = (
 	g: CanvasRenderingContext2D,
 	s: PicSlot,
 	seed: string,
+	chalk = false,
 ) => {
 	const rng = makeCourtRng(`board|${seed}`);
+	const ink = chalk ? CHALK : MARKER;
 	g.save();
 	g.beginPath();
 	g.rect(s.x, s.y, s.w, s.h);
 	g.clip();
-	g.fillStyle = "#f4f5f2";
+	g.fillStyle = ink.ground;
 	g.fillRect(s.x, s.y, s.w, s.h);
-	// Old marker, wiped off not quite clean.
-	g.fillStyle = "rgba(120, 130, 150, 0.06)";
+	// Old marker (chalk), wiped off not quite clean.
+	g.fillStyle = ink.wiped;
 	for (let k = 0; k < 9; k++) {
 		g.fillRect(
 			s.x + rng() * s.w,
@@ -269,7 +419,7 @@ export const paintBoard = (
 	const ch = H * k;
 	g.lineCap = "round";
 	g.lineJoin = "round";
-	g.strokeStyle = "#1d1f24";
+	g.strokeStyle = ink.court;
 	g.lineWidth = Math.max(1.5, s.w * 0.006);
 	g.strokeRect(x0, y0, cw, ch);
 	const bx = x0 + cw / 2;
@@ -302,7 +452,7 @@ export const paintBoard = (
 		x + (rng() - 0.5) * 2,
 		y + (rng() - 0.5) * 2,
 	];
-	g.strokeStyle = "#1f4fae";
+	g.strokeStyle = ink.o;
 	g.lineWidth = Math.max(1.5, s.w * 0.007);
 	const os = spots.map(at);
 	const r = cw * 0.04;
@@ -329,7 +479,7 @@ export const paintBoard = (
 		g.lineTo(ex! - Math.cos(ang + 0.5) * r, ey! - Math.sin(ang + 0.5) * r);
 		g.stroke();
 	}
-	g.strokeStyle = "#b8262b";
+	g.strokeStyle = ink.x;
 	for (const [x, y] of os) {
 		const dx = x + r * 1.6;
 		const dy = y - r * 1.4;
@@ -341,7 +491,7 @@ export const paintBoard = (
 		g.stroke();
 	}
 	// Notes down the side: scribbles, not words, from across the room.
-	g.strokeStyle = "#1d1f24";
+	g.strokeStyle = ink.court;
 	g.lineWidth = Math.max(1, s.w * 0.004);
 	const nx = x0 + cw + s.w * 0.05;
 	for (let line = 0; line < 7; line++) {
@@ -393,6 +543,7 @@ export const lockerLook = ({
 	players,
 	logo,
 	home,
+	old = false,
 	seed,
 }: {
 	room: Room;
@@ -400,6 +551,8 @@ export const lockerLook = ({
 	players: LockerPlayer[];
 	logo: HTMLCanvasElement | undefined;
 	home: boolean;
+	// The old room (locker.py ROOM=old), home or away.
+	old?: boolean;
 	seed: string;
 }): RoomLook => {
 	const dark = byDark(team.colors);
@@ -414,19 +567,23 @@ export const lockerLook = ({
 	const leather = hex(shade(muted(leatherOf(team.colors), 0.15), -0.15));
 	// (The chairs black, as in most rooms: the logo on them is the color.)
 	const chair = "#17181b";
-	// (Somebody else's building: nothing of the room is in its colors.)
-	const look: RoomLook = home
-		? {
-				colors: {
-					carpet,
-					rug: hex(shade(carpet, -0.3)),
-					cushion: leather,
-					chair,
-					chairLogo: chair,
-				},
-				cove: glowOf(team.colors),
-			}
-		: { colors: {}, cove: "#ffffff" };
+	// (Somebody else's building: nothing of the room is in its colors. The
+	// old room: its pennant, at home.)
+	const pennant = hex(shade(muted(dark[0]!, 0.1), -0.05));
+	const look: RoomLook = old
+		? { colors: { pennant, pennantLogo: pennant }, cove: "#ffffff" }
+		: home
+			? {
+					colors: {
+						carpet,
+						rug: hex(shade(carpet, -0.3)),
+						cushion: leather,
+						chair,
+						chairLogo: chair,
+					},
+					cove: glowOf(team.colors),
+				}
+			: { colors: {}, cove: "#ffffff" };
 	// (A stall nobody has: none of a man's things in it - each stall's are
 	// a group of the room's, stall i's group i + 1.)
 	const nStalls = spotsOf(room).n;
@@ -434,6 +591,10 @@ export const lockerLook = ({
 	look.hide = 0;
 	for (let i = byStall.length; i < Math.min(nStalls, 31); i++) {
 		look.hide += 2 ** i;
+	}
+	// (The old room's pennant the group after its stalls': see locker.py.)
+	if (old && !home && nStalls < 31) {
+		look.hide += 2 ** nStalls;
 	}
 	const square = home ? logoSquare(logo) : undefined;
 	if (square) {
@@ -475,14 +636,17 @@ export const lockerLook = ({
 			}
 		} else if (s.kind === "nameplate") {
 			// (At home his number in the team's color and his name on the
-			// dark band; away, printed on a slip of paper.)
-			if (home) {
+			// dark band; away, printed on a slip of paper. The old room's,
+			// see paintOldPlate.)
+			if (old) {
+				paintOldPlate(g, s, byStall[s.index], home);
+			} else if (home) {
 				paintPlate(g, s, byStall[s.index], plateGround, accent, "#f4f4f2");
 			} else {
 				paintPlate(g, s, byStall[s.index], "#f3f2ee", "#15161a", "#15161a");
 			}
 		} else if (s.kind === "board") {
-			paintBoard(g, s, seed);
+			paintBoard(g, s, seed, old);
 		} else if (s.kind === "screen") {
 			// (Its own logo up on its own TV; away, the set left dark.)
 			paintScreen(g, s, home ? logo : undefined, home ? dark[0]! : "#14161a");
@@ -563,6 +727,116 @@ export const lockerDress = (
 		...(look.crest ? { crest: look.crest } : {}),
 		wordmark: look.wordmark,
 	};
+};
+
+// WHAT THEY WEAR IN THE OLD ROOM (the 1960s and 70s photos): their
+// uniforms on already, or a white undershirt over the game's shorts, or
+// still in the jacket and tie they came in (hurt, that).
+export const oldLockerDress = (
+	pid: number,
+	seed: string,
+	hurt: boolean,
+	look: Look,
+): Look => {
+	const rng = makeCourtRng(`locker|old|${seed}|${pid}`);
+	const roll = hurt ? 1 : rng();
+	if (roll < 0.42) {
+		return look;
+	}
+	if (roll < 0.72) {
+		// (Plain: nothing on its front or back, as undershirts were.)
+		const tee = "#f1f0ea";
+		return {
+			...look,
+			jerseyNumber: "",
+			wordmark: "",
+			crest: undefined,
+			kit: {
+				...look.kit,
+				jersey: tee,
+				trim: tee,
+				number: tee,
+				numberEdge: tee,
+			},
+			outfit: { sleeves: "short", plain: true },
+		};
+	}
+	let eid = Math.floor(rng() * 100_000);
+	for (
+		let k = 0;
+		k < 60 && pressFitOf(pid, eid, look.skin).kind !== "suitTie";
+		k++
+	) {
+		eid += 1;
+	}
+	// (A dark suit, as they wore then - none of today's light ones.)
+	const worn = pressLook(pid, eid, look);
+	const suit = OLD_SUITS[Math.floor(rng() * OLD_SUITS.length)]!;
+	return {
+		...worn,
+		kit: {
+			...worn.kit,
+			jersey: suit,
+			trim: suit,
+			number: suit,
+			numberEdge: suit,
+			shorts: suit,
+			stripe: suit,
+			sock: suit,
+		},
+		...(worn.gear
+			? {
+					gear: {
+						...worn.gear,
+						tights: { legs: "RL", color: suit },
+						sock: suit,
+					},
+				}
+			: {}),
+	};
+};
+const OLD_SUITS = [
+	"#2b2e35",
+	"#1d2433",
+	"#3a3c42",
+	"#463e33",
+	"#24262c",
+	"#55565b",
+];
+
+// The old room's coach in a sport coat and tie; by him a trainer in his
+// white shirt, sleeves short, a tie.
+const OLD_COATS = ["#5b5348", "#3e4046", "#4a4436", "#2f3440", "#6a5a46"];
+const OLD_TIES = ["#2a2a30", "#5a1f24", "#1e2c4a", "#3a3328"];
+const oldCoaches = (cast: ReturnType<typeof coachesOf>, key: string) => {
+	const r = makeCourtRng(`coaches|old|${key}`);
+	const pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
+	return cast.map((c) =>
+		c.pid === -11
+			? {
+					...c,
+					dress: crewDress(
+						pick(OLD_COATS),
+						pick(["#3a3a3e", "#4b4a46", "#2c2d31"]),
+						{
+							sleeves: "long",
+							shirt: "#f2f1ec",
+							tie: pick(OLD_TIES),
+							trousers: true,
+						},
+						"#1a1715",
+					),
+				}
+			: {
+					...c,
+					dress: crewDress(
+						"#f2f1ec",
+						pick(["#5a5852", "#3b3c40", "#6e6a5e"]),
+						{ sleeves: "short", plain: true, trousers: true },
+						"#1a1715",
+					),
+				},
+	);
 };
 
 // Sat in a chair: his hips this high over the top of its seat (sat into
@@ -687,6 +961,35 @@ const SIT_LOOPS: [AnimName, number][][] = [
 		["planePhone", 6000],
 	],
 ];
+// (In the old room: no phones.)
+const OLD_SIT_LOOPS: [AnimName, number][][] = [
+	[
+		["sitListen", 14_000],
+		["sitTalk", 6000],
+		["sitListen", 10_000],
+	],
+	[
+		["planeRest", 12_000],
+		["sitListen", 10_000],
+		["planeRest", 6000],
+	],
+	[
+		["sitTalk", 8000],
+		["sitLaugh", 2500],
+		["sitListen", 9000],
+		["sitTalk", 6000],
+	],
+	[
+		["sitListen", 18_000],
+		["sitSmile", 2500],
+		["sitListen", 9000],
+	],
+	[
+		["planeRest", 16_000],
+		["sitTalk", 5000],
+		["planeRest", 8000],
+	],
+];
 // Stood at his stall: facing into it, or out at the room.
 const STAND_LOOPS: { facing: boolean; steps: [AnimName, number][] }[] = [
 	{
@@ -722,11 +1025,14 @@ export const stageLocker = ({
 	players,
 	team,
 	seed,
+	old = false,
 }: {
 	room: Room;
 	players: LockerPlayer[];
 	team: LockerTeam;
 	seed: string;
+	// The old room: its men as they were then (see oldLockerDress).
+	old?: boolean;
 }): Staged => {
 	const rng = makeCourtRng(`locker|${seed}`);
 	const sp = spotsOf(room);
@@ -736,7 +1042,13 @@ export const stageLocker = ({
 
 	// THE COACHES: the head coach at the whiteboard by the doors, going over
 	// it with them; an assistant by him, arms folded.
-	const cast = coachesOf(team, 1);
+	const coaches = coachesOf(team, 1);
+	const cast = old
+		? oldCoaches(
+				coaches,
+				`${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`,
+			)
+		: coaches;
 	if (sp.board) {
 		const b = sp.board;
 		const n = dirOf(b);
@@ -776,7 +1088,8 @@ export const stageLocker = ({
 	const nStand = Math.min(here.length - nSit, 2);
 	here.slice(0, nSit).forEach((p, k) => {
 		const chair = sp.chairs[stallOf.get(p.pid)!]!;
-		const steps = SIT_LOOPS[(k + Math.floor(rng() * 5)) % SIT_LOOPS.length]!;
+		const loops = old ? OLD_SIT_LOOPS : SIT_LOOPS;
+		const steps = loops[(k + Math.floor(rng() * 5)) % loops.length]!;
 		placed.push({
 			pid: p.pid,
 			beats: loopBeats(
