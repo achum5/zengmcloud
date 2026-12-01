@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 869,
+		date: "2026-12-01",
+		text: "3D games: a defender sliding over to help while he watches the ball now side-steps, the way his feet were already going, instead of walking or jogging sideways with his arms swinging and his legs twisted under him.",
+	},
+	{
 		n: 868,
 		date: "2026-12-01",
 		text: "3D games: the bench now acts like a real one. Each man sits his own way (leaning on his knees, arms folded, chin in his hand) and now and then two of them turn to talk. On his team's threes, dunks and blocks some jump up with their arms raised, point or pump a fist while the rest clap from their seats; on the other team's big plays a man or two put their hands on their heads.",
