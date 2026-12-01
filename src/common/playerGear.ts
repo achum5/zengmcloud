@@ -153,6 +153,51 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 	return Object.keys(out).length > 0 ? out : undefined;
 };
 
+// A TEAM'S OWN GEAR (Team Gear): what everybody on it wears with its home
+// uniform, and with its road one - the color of their sleeves, tights and
+// bands, their socks, their shoes - where it is set; what is not is each
+// player's own, by the season. A player's own picks still win.
+export type TeamGearSet = {
+	gear?: GearColor;
+	sock?: GearColor;
+	shoe?: { color: GearColor; sole: GearColor; stripe: GearColor };
+};
+export type TeamGear = { home?: TeamGearSet; road?: TeamGearSet };
+
+export const cleanTeamGear = (raw: unknown): TeamGear | undefined => {
+	if (!isObject(raw)) {
+		return undefined;
+	}
+	const out: TeamGear = {};
+	for (const side of ["home", "road"] as const) {
+		const v = raw[side];
+		if (!isObject(v)) {
+			continue;
+		}
+		const set: TeamGearSet = {};
+		const gear = colorOf(v.gear);
+		if (gear) {
+			set.gear = gear;
+		}
+		const sock = colorOf(v.sock);
+		if (sock) {
+			set.sock = sock;
+		}
+		if (isObject(v.shoe)) {
+			const color = colorOf(v.shoe.color);
+			const sole = colorOf(v.shoe.sole);
+			const stripe = colorOf(v.shoe.stripe);
+			if (color && sole && stripe) {
+				set.shoe = { color, sole, stripe };
+			}
+		}
+		if (Object.keys(set).length > 0) {
+			out[side] = set;
+		}
+	}
+	return Object.keys(out).length > 0 ? out : undefined;
+};
+
 // A color as drawn, his team's colors standing in for the roles.
 export const gearHex = (
 	c: GearColor,

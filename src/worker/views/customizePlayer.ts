@@ -20,6 +20,7 @@ import { last, orderBy } from "../../common/utils.ts";
 import { upgradeFace } from "../util/face.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { realShoeFor } from "../../common/realShoes.ts";
+import type { TeamGear } from "../../common/playerGear.ts";
 
 const processInputs = (params: RouteParams<"customizePlayer">) => {
 	let pid: number | null = null;
@@ -209,6 +210,7 @@ export default defineView({
 				| {
 						colors: [string, string, string];
 						jersey?: string;
+						gear?: TeamGear;
 						region: string;
 						name: string;
 				  }
@@ -221,6 +223,7 @@ export default defineView({
 					gearTeam = {
 						colors: t.colors,
 						...(t.jersey ? { jersey: t.jersey } : {}),
+						...(t.gear ? { gear: t.gear } : {}),
 						region: t.region,
 						name: t.name,
 					};

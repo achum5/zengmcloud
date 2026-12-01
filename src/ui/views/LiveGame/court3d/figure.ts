@@ -3,6 +3,7 @@ import {
 	gearHex,
 	type GearShoe,
 	type PlayerGear,
+	type TeamGear,
 } from "../../../../common/playerGear.ts";
 import { parseUniform } from "../../../../common/uniform.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -61,6 +62,10 @@ export type Kit = {
 	// the stripe down their side, if it has one.
 	teamShoes?: true;
 	shoeStripe?: string;
+	// The team's own gear (Team Gear - see common/playerGear.ts): the color
+	// of everybody's sleeves, tights and bands, and of their socks.
+	teamGear?: string;
+	teamSock?: string;
 	// His name across his back, if not in his number's color.
 	name?: string;
 	// The team's name across his chest: its color, if not his number's, and
@@ -1490,6 +1495,8 @@ const hex6 = (c: string): string => {
 export type TeamDress = {
 	colors?: [string, string, string];
 	jersey?: string;
+	// Its own gear, home and road (Team Gear).
+	gear?: TeamGear;
 };
 
 // A team's uniform. Its own jersey, if it has made one, is worn on the side
@@ -1501,18 +1508,37 @@ const kitOf = (
 	fallback: [string, string, string],
 	edition: Edition,
 ): Kit => {
-	const kit = uniformOf(dress, fallback, edition);
+	const made = uniformOf(dress, fallback, edition);
 	// The team's shoes, home and away.
 	const shoes = parseUniform(dress?.jersey)?.shoes;
-	if (!shoes) {
+	const kit: Kit = shoes
+		? {
+				...made,
+				shoe: hex6(shoes.color),
+				sole: shoes.sole ? hex6(shoes.sole) : WHITE,
+				...(shoes.stripe ? { shoeStripe: hex6(shoes.stripe) } : {}),
+				teamShoes: true,
+			}
+		: made;
+	// Its own gear with this uniform (Team Gear), over all of that.
+	const own = dress?.gear?.[edition];
+	if (!own) {
 		return kit;
 	}
+	const hex = (c: Parameters<typeof gearHex>[0]) =>
+		hex6(gearHex(c, dress?.colors ?? fallback));
 	return {
 		...kit,
-		shoe: hex6(shoes.color),
-		sole: shoes.sole ? hex6(shoes.sole) : WHITE,
-		...(shoes.stripe ? { shoeStripe: hex6(shoes.stripe) } : {}),
-		teamShoes: true,
+		...(own.gear ? { teamGear: hex(own.gear) } : {}),
+		...(own.sock ? { teamSock: hex(own.sock) } : {}),
+		...(own.shoe
+			? {
+					shoe: hex(own.shoe.color),
+					sole: hex(own.shoe.sole),
+					shoeStripe: hex(own.shoe.stripe),
+					teamShoes: true as const,
+				}
+			: {}),
 	};
 };
 const uniformOf = (
@@ -1702,6 +1728,10 @@ const autoGear = (
 	// and black as often as white with a team's color through the 2010s.
 	// Before that each man's was his own: white, black, or his team's color.
 	const teamGear = (): string => {
+		// (The team's own, if it has picked one.)
+		if (kit.teamGear) {
+			return kit.teamGear;
+		}
 		const r = teamTrait(team, "gear", s);
 		if (light) {
 			return r < (s >= 2021 ? 0.92 : 0.75) ? WHITE : INK_DARK;
@@ -1715,7 +1745,7 @@ const autoGear = (
 		return r < 0.5 ? INK_DARK : r < 0.88 ? WHITE : main;
 	};
 	const color = (): string => {
-		if (s >= TEAM_GEAR_FROM) {
+		if (s >= TEAM_GEAR_FROM || kit.teamGear) {
 			return teamGear();
 		}
 		const r = gearTrait(pid, "color");
@@ -1726,6 +1756,9 @@ const autoGear = (
 	// came in with the nineties; in the team's colors as often as not in
 	// 2015-17; since then white, or black with black gear.
 	const sock = (): string => {
+		if (kit.teamSock) {
+			return kit.teamSock;
+		}
 		if (s < 1993) {
 			return SOCK_WHITE;
 		}

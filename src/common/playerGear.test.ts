@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { cleanPlayerGear, gearHex } from "./playerGear.ts";
+import { cleanPlayerGear, cleanTeamGear, gearHex } from "./playerGear.ts";
 
 describe("cleanPlayerGear", () => {
 	test("keeps what can be worn", () => {
@@ -74,5 +74,24 @@ describe("cleanPlayerGear", () => {
 		assert.strictEqual(gearHex("team1", colors), "#010101");
 		assert.strictEqual(gearHex("team3", colors), "#030303");
 		assert.strictEqual(gearHex("#abcdef", colors), "#abcdef");
+	});
+});
+
+describe("cleanTeamGear", () => {
+	test("keeps what a team can wear, home and road", () => {
+		const shoe = { color: "black", sole: "white", stripe: "team1" } as const;
+		assert.deepEqual(
+			cleanTeamGear({
+				home: { gear: "white", sock: "white", shoe },
+				road: { gear: "#101010", sock: "purple", shoe: { color: "black" } },
+				third: { gear: "black" },
+			}),
+			{
+				home: { gear: "white", sock: "white", shoe },
+				road: { gear: "#101010" },
+			},
+		);
+		assert.isUndefined(cleanTeamGear({ home: {}, road: { sock: 3 } }));
+		assert.isUndefined(cleanTeamGear(null));
 	});
 });

@@ -26,7 +26,8 @@ export const courtTeamsOf = (
 	const teams: any[] = Array.isArray(teamsNow) ? teamsNow : [];
 	return teams.map((t) => {
 		const then = looksThen?.teams[t?.tid];
-		return then ? { ...t, ...then, court: then.court } : t;
+		// (Its gear as it was that night too: none, if the replay kept none.)
+		return then ? { ...t, ...then, court: then.court, gear: then.gear } : t;
 	});
 };
 

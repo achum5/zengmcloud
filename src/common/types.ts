@@ -21,7 +21,7 @@ import type { IsExact } from "conditional-type-checks";
 import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
 import type { Hurt } from "./hurtGear.ts";
-import type { PlayerGear } from "./playerGear.ts";
+import type { PlayerGear, TeamGear } from "./playerGear.ts";
 import type { RealShoe } from "./realShoes.ts";
 import type { ReactNode } from "react";
 import type { LiveGameChatMessage } from "./liveGameChat.ts";
@@ -678,6 +678,8 @@ export type ReplayLooks = {
 			jersey?: string;
 			court?: CourtStyle;
 			jerseySkins?: JerseySkinIds;
+			// Its own gear that night (Team Gear - see common/playerGear.ts).
+			gear?: TeamGear;
 			// (Football: its helmet and uniform, and its stadium.)
 			helmet?: HelmetLook;
 			stadium?: StadiumLook;
@@ -3416,6 +3418,10 @@ export type Team = {
 	// Its home and away uniforms for the 3D live game, drawn from pictures:
 	// ids of JerseySkin rows. Optional (no upgrade).
 	jerseySkins?: JerseySkinIds;
+
+	// Its own gear in the 3D game, home and road (Team Gear - see
+	// common/playerGear.ts). Optional (no upgrade).
+	gear?: TeamGear;
 
 	// Play-money sportsbook wallet for this team (see worker/core/sportsbook).
 	// Purely a fun side feature, completely separate from the real game economy:

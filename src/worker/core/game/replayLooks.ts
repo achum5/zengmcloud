@@ -124,6 +124,7 @@ export const takeReplayLooks = async (
 			jersey: t.jersey,
 			court: __SPORT === "basketball" ? courtOf(t) : t.court,
 			jerseySkins: t.jerseySkins,
+			...(t.gear ? { gear: t.gear } : {}),
 			...(__SPORT === "football"
 				? { helmet: t.helmet, stadium: t.stadium }
 				: {}),

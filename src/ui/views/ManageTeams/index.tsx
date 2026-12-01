@@ -384,6 +384,12 @@ const ManageTeams = (props: View<"manageTeams">) => {
 									>
 										Customize jersey
 									</a>
+									<a
+										className="btn btn-sm btn-light-bordered"
+										href={helpers.leagueUrl(["edit_team_gear", t.tid])}
+									>
+										Team gear
+									</a>
 									<button
 										type="button"
 										className="btn btn-sm btn-light-bordered"

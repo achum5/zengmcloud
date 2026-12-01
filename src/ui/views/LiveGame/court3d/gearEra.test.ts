@@ -319,4 +319,32 @@ describe("gear by season", () => {
 			gearFor(4, home, { colors, hurt: [wrist], picks: { wrist: null } }).wrist,
 		);
 	});
+	test("a team's own gear, on everybody", () => {
+		const gear = {
+			home: {
+				gear: "team2",
+				sock: "black",
+				shoe: { color: "team1", sole: "white", stripe: "team2" },
+			},
+		} as const;
+		const [away, own] = kitsFor({ colors, gear }, { colors, gear });
+		for (const season of [1998, GEAR_NOW]) {
+			for (let pid = 0; pid < 300; pid++) {
+				const g = gearFor(pid, own, { colors, season });
+				assert.strictEqual(g.sock, "#1b1b20");
+				assert.strictEqual(g.shoe, colors[0]);
+				assert.strictEqual(g.accent, colors[1]);
+				for (const piece of [g.sleeve, g.tights, g.wrist]) {
+					assert.include([undefined, colors[1]], piece?.color);
+				}
+				// His own pick still wins.
+				assert.strictEqual(
+					gearFor(pid, own, { colors, season, picks: { sock: "white" } }).sock,
+					"#f4f1ea",
+				);
+			}
+		}
+		// Nothing picked for the road: as ever.
+		assert.deepEqual(away, kitsFor({ colors }, { colors })[0]);
+	});
 });

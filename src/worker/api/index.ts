@@ -352,7 +352,11 @@ import { getAdjustedTicketPrice } from "../../common/getAdjustedTicketPrice.ts";
 import { gameAttributesArrayToObject } from "../../common/gameAttributesArrayToObject.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { hurtsOf, type Hurt } from "../../common/hurtGear.ts";
-import { cleanPlayerGear, type PlayerGear } from "../../common/playerGear.ts";
+import {
+	cleanPlayerGear,
+	cleanTeamGear,
+	type PlayerGear,
+} from "../../common/playerGear.ts";
 import { generateContractOptions } from "../core/contractNegotiation/generateContractOptions.ts";
 import {
 	realisticFreeAgencyOn,
@@ -7547,6 +7551,30 @@ const updateTeamUniform = async ({
 	return { ok: true };
 };
 
+// Team Gear: what everybody on a team wears with its home uniform and its
+// road one (see common/playerGear.ts) - kept to what it can be, and nothing
+// kept where nothing is picked.
+const updateTeamGear = async ({
+	tid,
+	gear,
+}: {
+	tid: number;
+	gear: unknown;
+}) => {
+	const t = await idb.cache.teams.get(tid);
+	if (!t) {
+		throw new Error(`Team not found for tid ${tid}`);
+	}
+	const clean = cleanTeamGear(gear);
+	if (clean) {
+		t.gear = clean;
+	} else {
+		delete t.gear;
+	}
+	await idb.cache.teams.put(t);
+	return { ok: true };
+};
+
 const updateConfsDivs = async ({
 	confs,
 	divs,
@@ -9262,6 +9290,7 @@ const api = {
 		updateScoreBug,
 		updateNationalBroadcasts,
 		storeScoreBugFont,
+		updateTeamGear,
 		updateTeamUniform,
 		setJerseySkin,
 		getJerseySkins,

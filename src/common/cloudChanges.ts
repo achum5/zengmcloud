@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 828,
+		date: "2026-12-01",
+		text: "Team Gear: each team in Manage Teams has a Team gear button. Pick the color of everybody's sleeves, tights and bands, their socks and their shoes, for the home uniform and for the road one. A player's own picks in Customize Player still win.",
+	},
+	{
 		n: 827,
 		date: "2026-12-01",
 		text: "3D game: players come back from injuries wearing something for them. A sleeve on the knee after a knee injury, tights down the leg of a pulled hamstring, tape on a sprained wrist, a sleeve over a hurt elbow. More often after long injuries than short ones, for the rest of that season.",

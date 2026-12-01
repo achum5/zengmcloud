@@ -8,6 +8,7 @@ import {
 	type GearRole,
 	type GearSide,
 	type PlayerGear,
+	type TeamGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
 import { gearWorn, type GearPiece } from "../LiveGame/court3d/gearEra.ts";
@@ -19,6 +20,7 @@ export type GearTeam =
 	| {
 			colors: [string, string, string];
 			jersey?: string;
+			gear?: TeamGear;
 			region: string;
 			name: string;
 	  }
@@ -35,7 +37,7 @@ const ROLE_NAMES: Record<GearRole, string> = {
 const isRole = (c: GearColor): c is GearRole =>
 	(GEAR_ROLES as readonly string[]).includes(c);
 
-const Toggle = <T extends string>({
+export const Toggle = <T extends string>({
 	options,
 	value,
 	onChange,
@@ -64,7 +66,7 @@ const Toggle = <T extends string>({
 
 // A color: one of his team's, black, white, or one of its own - or, where
 // `auto` is given, his own (undefined).
-const ColorPick = ({
+export const ColorPick = ({
 	id,
 	value,
 	onChange,
@@ -129,7 +131,7 @@ const ColorPick = ({
 	);
 };
 
-const Row = ({
+export const Row = ({
 	id,
 	label,
 	children,

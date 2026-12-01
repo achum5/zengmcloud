@@ -27,6 +27,7 @@ import type {
 	JerseySkinIds,
 	Game,
 } from "../../common/types.ts";
+import type { TeamGear } from "../../common/playerGear.ts";
 import { defineView } from "../util/defineView.ts";
 import {
 	COURT_RATING_KEYS,
@@ -298,11 +299,17 @@ export const boxScoreToLiveSim = async ({
 			const override = teamSeasonOverrides?.[i];
 			let teamCourt: CourtStyle | undefined;
 			let worn: { jersey?: string; jerseySkins?: JerseySkinIds } | undefined;
+			let teamGear: TeamGear | undefined;
 			// Only worth asking when the tid is a real team AND nothing has
 			// already said otherwise - the lookup is the whole fault above.
 			if (!override && t.tid >= 0) {
 				try {
 					const team = await idb.cache.teams.get(t.tid);
+					// (This season's games only: a replay keeps its own, and an
+					// older game with none kept wears none.)
+					if (boxScore.season === g.get("season")) {
+						teamGear = team?.gear;
+					}
 					// (Its own court, or its stock floor - see stockCourts. Or,
 					// a past season Apply Team Info has the look of, as then: a
 					// replay saved before replays kept their own - see
@@ -337,6 +344,10 @@ export const boxScoreToLiveSim = async ({
 			}
 			if (worn?.jerseySkins !== undefined) {
 				t.jerseySkins = worn.jerseySkins;
+			}
+			// Its own gear (Team Gear), as it is now.
+			if (teamGear) {
+				t.gear = teamGear;
 			}
 		}
 		// Football: the team's home stadium, helmet and uniforms drawn from
