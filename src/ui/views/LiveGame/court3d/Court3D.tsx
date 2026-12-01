@@ -1163,6 +1163,7 @@ const Court3D = ({
 				p.ratings,
 				dress,
 				hem,
+				season,
 				shoeArtOf(f?.gear?.shoe?.art),
 				shoeArtOf(f?.realShoe),
 			];
@@ -1176,7 +1177,7 @@ const Court3D = ({
 				kit,
 				...(art ? { kitArt: art } : {}),
 				...(crest ? { crest } : {}),
-				gear: gearFor(p.pid, kit, team?.colors, f?.gear, f?.realShoe),
+				gear: gearFor(p.pid, kit, team?.colors, f?.gear, f?.realShoe, season),
 				...(f?.imgURL
 					? // His face is a photo: a silhouette in the uniform.
 						{
@@ -1253,6 +1254,7 @@ const Court3D = ({
 		real,
 		texVersion,
 		hem,
+		season,
 		shoeArts,
 	]);
 	// The officials, the coaches and the photographers, picked once a game,

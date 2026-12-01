@@ -10,6 +10,7 @@ import {
 	type PlayerGear,
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
+import { gearWorn, type GearPiece } from "../LiveGame/court3d/gearEra.ts";
 import type { GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
@@ -144,6 +145,13 @@ const Row = ({
 		<div className="d-flex flex-wrap align-items-center gap-2">{children}</div>
 	</div>
 );
+
+// A piece picked that nobody wore that season: it is shown as picked, and
+// said to be out of its time.
+const NotWorn = ({ piece, season }: { piece: GearPiece; season: number }) =>
+	gearWorn(piece, season) ? null : (
+		<span className="text-body-secondary small">Not worn in {season}</span>
+	);
 
 // "auto" (his own), "none", or the sides he wears it on.
 const sideSelect = <T extends string>({
@@ -316,6 +324,7 @@ export const GearForm = ({
 						}}
 					/>
 				) : null}
+				{v ? <NotWorn piece={key} season={season} /> : null}
 			</Row>
 		);
 	};
@@ -424,6 +433,7 @@ export const GearForm = ({
 									set("sleeve", { ...sleeve, color: c ?? sleeveColor });
 								}}
 							/>
+							<NotWorn piece="sleeve" season={season} />
 						</>
 					) : null}
 				</Row>
