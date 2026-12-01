@@ -396,6 +396,23 @@ describe("a head with depth, from a face's drawing in layers", () => {
 		expect(reliefAt(140, 314, nose)).toBeLessThan(reliefAt(140, 284, nose) - 6);
 		expect(reliefAt(200, 482, nose)).toBeGreaterThan(reliefAt(200, 462, nose));
 	});
+	test("side on, his lips and chin as a man's are: his lips out, the fold under them, his chin out again - where they are drawn", () => {
+		const nose = NOSE_AVERAGE;
+		// (Down his middle, his face's front: its shape and its relief.)
+		const at = (Y: number, low = parts.HEAD_LOW) =>
+			headShapeAt(Y, low).front + reliefAt(200, Y, nose, low);
+		const { mouth, chin } = parts.HEAD_LOW;
+		const lips = Math.max(at(mouth - 12), at(mouth + 8));
+		const fold = at(mouth + 0.45 * (chin - mouth));
+		// (His lips out past the fold under them, his chin out past it too.)
+		expect(lips).toBeGreaterThan(fold + 6);
+		expect(at(chin - 22)).toBeGreaterThan(fold + 2);
+		// (His lower lip no further back of his upper one than a man's is.)
+		expect(at(mouth + 8)).toBeGreaterThan(at(mouth - 12) - 8);
+		// (A mouth drawn lower: his lips lower with it.)
+		const lower = { mouth: mouth + 14, chin };
+		expect(at(mouth + 22, lower)).toBeGreaterThan(at(mouth + 22) + 3);
+	});
 	test("his head side on, a man's: his forehead back over his crown, his skull out over his nape, his jaw forward to his chin", () => {
 		const at = headShapeAt;
 		// (His brow - glabella - as far forward of his ear canal as the back
