@@ -109,6 +109,7 @@ const FIT_SLIDERS: [keyof KitFit, string, number, number, number][] = [
 	["nameSize", "Name size", 0.6, 1.8, 0.02],
 	["nameUp", "Name height", -0.35, 0.1, 0.005],
 	["nameArch", "Name arch", -1, 3, 0.05],
+	["trimWidth", "Trim width", 0, 3, 0.05],
 ];
 
 const FitControls = ({

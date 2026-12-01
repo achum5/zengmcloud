@@ -166,6 +166,8 @@ describe("uniforms drawn from a picture", () => {
 			nameUp: -0.02,
 			nameArch: 0.6,
 			trim: "picture",
+			trimWidth: 1.45,
+			neckTrim: true,
 		};
 		for (const scale of [1, 2, 4]) {
 			const W = ART_W * scale;
@@ -176,6 +178,8 @@ describe("uniforms drawn from a picture", () => {
 			for (const key of Object.keys(fit) as (keyof KitFit)[]) {
 				if (key === "trim") {
 					assert.strictEqual(read.trim, "picture");
+				} else if (key === "neckTrim") {
+					assert.isTrue(read.neckTrim);
 				} else {
 					assert.closeTo(read[key], fit[key], 0.01, key);
 				}
@@ -204,7 +208,7 @@ describe("uniforms drawn from a picture", () => {
 		assert.closeTo(read.numberAcross, -0.5, 0.01);
 		// Without the newer squares (a picture made before them): the
 		// number in the middle, no smaller than the older range.
-		for (const i of [5, 4, 3, 2, 1].map((k) => FIT_SQUARES - k)) {
+		for (const i of [6, 5, 4, 3, 2].map((k) => FIT_SQUARES - k)) {
 			for (let y = 308 * scale; y < 316 * scale; y++) {
 				for (let x = (8 + i * 8) * scale; x < (16 + i * 8) * scale; x++) {
 					data[(y * W + x) * 4 + 3] = 0;
@@ -230,7 +234,7 @@ describe("uniforms drawn from a picture", () => {
 		assert.closeTo(read.backUp, 0.38, 0.005);
 		assert.closeTo(read.nameUp, -0.3, 0.005);
 		assert.closeTo(read.nameArch, 2.3, 0.04);
-		for (const i of [3, 2, 1].map((k) => FIT_SQUARES - k)) {
+		for (const i of [4, 3, 2].map((k) => FIT_SQUARES - k)) {
 			for (let y = 308 * scale; y < 316 * scale; y++) {
 				for (let x = (8 + i * 8) * scale; x < (16 + i * 8) * scale; x++) {
 					data[(y * W + x) * 4 + 3] = 0;
@@ -241,6 +245,61 @@ describe("uniforms drawn from a picture", () => {
 		assert.closeTo(old.backUp, 0.248, 0.005);
 		assert.closeTo(old.nameUp, -0.25, 0.005);
 		assert.strictEqual(old.nameArch, 1);
+	});
+
+	test("a trim drawn by the game: its width, a neck trim of its own; an older strip, one of the usual width", () => {
+		const scale = 4;
+		const W = ART_W * scale;
+		const data = new Uint8ClampedArray(W * ART_H_LETTERED * scale * 4);
+		writeFit(data, W, scale, {
+			...DEFAULT_FIT,
+			trimWidth: 1.45,
+			neckTrim: true,
+		});
+		const read = readFit(data, W, scale)!;
+		assert.strictEqual(read.trim, "game");
+		assert.closeTo(read.trimWidth, 1.45, 0.01);
+		assert.isTrue(read.neckTrim);
+		writeFit(data, W, scale, { ...DEFAULT_FIT, trimWidth: 0 });
+		assert.strictEqual(readFit(data, W, scale)!.trimWidth, 0);
+		const i = FIT_SQUARES - 1;
+		for (let y = 308 * scale; y < 316 * scale; y++) {
+			for (let x = (8 + i * 8) * scale; x < (16 + i * 8) * scale; x++) {
+				data[(y * W + x) * 4 + 3] = 0;
+			}
+		}
+		const old = readFit(data, W, scale)!;
+		assert.strictEqual(old.trimWidth, 1);
+		assert.isFalse(old.neckTrim);
+	});
+
+	test("a striped trim swatch: the trim's one color its outermost band", () => {
+		const scale = 2;
+		const W = ART_W * scale;
+		const data = new Uint8ClampedArray(W * ART_H * scale * 4);
+		// Red, black, white, black, red, top to bottom.
+		const bands: [number, number, number, number][] = [
+			[206, 17, 65, 255],
+			[0, 0, 0, 255],
+			[255, 255, 255, 255],
+			[0, 0, 0, 255],
+			[206, 17, 65, 255],
+		];
+		const S = ART_SWATCHES.size * scale;
+		for (let y = 0; y < S; y++) {
+			const band = bands[Math.floor((y / S) * bands.length)]!;
+			for (let x = 0; x < S; x++) {
+				data.set(
+					band,
+					((ART_SWATCHES.y * scale + y) * W + ART_SWATCHES.trim * scale + x) *
+						4,
+				);
+			}
+		}
+		assert.strictEqual(
+			kitArtFromPixels(data, W, ART_H * scale, "x")!.trim,
+			"#ce1141",
+		);
 	});
 
 	test("a lettered picture's characters: as wide as painted, standing on one line", () => {
