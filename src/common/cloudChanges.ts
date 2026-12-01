@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 874,
+		date: "2026-12-01",
+		text: "Trading cards now look like real ones. Their card stock, wood, gold and chrome, the gloss on them and every shiny version's foil are rendered in Blender, and each version has its own foil pattern. Open a card and it leans toward your pointer or your finger, and the foil shifts as it moves.",
+	},
+	{
 		n: 873,
 		date: "2026-12-01",
 		text: "Customize Player has a Shooting hand pick (Auto, Right or Left). A left-hander shoots, dribbles and finishes with his left in the 3D game, and a sleeve on his shooting arm goes on his left arm. Auto keeps about one player in ten a lefty, the same players every game. Reset to auto and Copy from leave his hand alone.",

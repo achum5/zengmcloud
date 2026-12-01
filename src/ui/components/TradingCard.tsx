@@ -73,21 +73,131 @@ const useTemplateFonts = (fonts: CardTemplate["fonts"]) => {
 
 type Paint = (css: string | undefined) => string | undefined;
 
-// The shine over a shiny version's front: a rainbow refractor on Silver and
-// the numbered colors, warm light on Gold, a dark gloss on the 1/1, a band
-// of light on award and honor cards.
-const REFRACTOR =
-	"linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.55) 45%, transparent 60%), conic-gradient(from 200deg at 65% 35%, rgba(255, 80, 80, 0.55), rgba(255, 220, 80, 0.55), rgba(100, 255, 140, 0.55), rgba(80, 200, 255, 0.55), rgba(170, 100, 255, 0.55), rgba(255, 80, 200, 0.55), rgba(255, 80, 80, 0.55))";
-const SHINES: Record<string, string> = {
-	silver: REFRACTOR,
-	blue: REFRACTOR,
-	green: REFRACTOR,
-	orange: REFRACTOR,
-	gold: "linear-gradient(125deg, transparent 15%, rgba(255, 236, 160, 0.8) 42%, rgba(255, 210, 110, 0.35) 55%, transparent 75%), linear-gradient(rgba(214, 160, 50, 0.45), rgba(214, 160, 50, 0.45))",
-	black:
-		"radial-gradient(circle at 28% 18%, rgba(255, 255, 255, 0.4), transparent 42%), linear-gradient(160deg, transparent 55%, rgba(0, 0, 0, 0.3))",
-	insert:
-		"linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.6) 38%, rgba(255, 244, 200, 0.3) 46%, transparent 62%), repeating-linear-gradient(115deg, transparent 0 14px, rgba(255, 255, 255, 0.12) 14px 15px)",
+// A shiny version's foil: rendered in Blender (tools/cards), each lit from
+// the left, straight on and the right, so a tilted card can lean from one
+// to the next.
+const FOILS = new Set([
+	"silver",
+	"blue",
+	"green",
+	"orange",
+	"gold",
+	"black",
+	"insert",
+]);
+const FOIL_SIDES = ["l", "c", "r"] as const;
+const foilSrc = (id: string, side: string, small: boolean) =>
+	`/img/cards/foil/${FOILS.has(id) ? id : "silver"}-${side}${small ? "-s" : ""}.webp`;
+
+// What a face is drawn with, besides the player: its colors, whether it is
+// drawn small (the half-size pictures do) and whether it is the one big
+// card that tilts.
+type Draw = {
+	paint: Paint;
+	small: boolean;
+	live: boolean;
+};
+
+const FULL: CSSProperties = {
+	position: "absolute",
+	left: 0,
+	top: 0,
+	width: "100%",
+	height: "100%",
+	display: "block",
+	objectFit: "cover",
+};
+
+// A picture with a smaller copy: a small card draws the copy; a big one
+// shows the copy (a small card usually loaded it already) until the full
+// picture has come.
+const Picture = ({
+	src,
+	small,
+	useSmall,
+	style,
+}: {
+	src: string | undefined;
+	small: string | undefined;
+	useSmall: boolean;
+	style: CSSProperties;
+}) => {
+	const [loaded, setLoaded] = useState<string | undefined>();
+	if (!small || small === src) {
+		return <img alt="" src={src} style={style} />;
+	}
+	if (useSmall) {
+		return <img alt="" src={small} style={style} />;
+	}
+	const ready = loaded === src;
+	return (
+		<>
+			{ready ? null : <img alt="" src={small} style={style} />}
+			<img
+				alt=""
+				src={src}
+				style={ready ? style : { ...style, opacity: 0 }}
+				onLoad={() => {
+					setLoaded(src);
+				}}
+			/>
+		</>
+	);
+};
+
+const Foil = ({
+	id,
+	draw,
+	strength = 1,
+}: {
+	id: string;
+	draw: Draw;
+	strength?: number;
+}) => {
+	const [loaded, setLoaded] = useState<string | undefined>();
+	if (!draw.live) {
+		return (
+			<img
+				alt=""
+				src={foilSrc(id, "c", draw.small)}
+				style={{ ...FULL, opacity: strength }}
+			/>
+		);
+	}
+	// The big card: the small copy until the straight-on render has come,
+	// then the three it leans between.
+	const ready = loaded === id;
+	return (
+		<>
+			{ready ? null : (
+				<img
+					alt=""
+					src={foilSrc(id, "c", true)}
+					style={{ ...FULL, opacity: strength }}
+				/>
+			)}
+			{FOIL_SIDES.map((side) => (
+				<img
+					key={side}
+					alt=""
+					src={foilSrc(id, side, false)}
+					style={{
+						...FULL,
+						opacity: ready
+							? `calc(var(--card-foil-${side}, ${side === "c" ? 1 : 0}) * ${strength})`
+							: 0,
+					}}
+					onLoad={
+						side === "c"
+							? () => {
+									setLoaded(id);
+								}
+							: undefined
+					}
+				/>
+			))}
+		</>
+	);
 };
 
 const pieceBox = (piece: CardPiece, paint: Paint): CSSProperties => ({
@@ -105,12 +215,18 @@ const pieceBox = (piece: CardPiece, paint: Paint): CSSProperties => ({
 	mixBlendMode: piece.blend as CSSProperties["mixBlendMode"],
 	maskImage: paint(piece.mask),
 	WebkitMaskImage: paint(piece.mask),
+	maskSize: piece.mask ? "100% 100%" : undefined,
+	WebkitMaskSize: piece.mask ? "100% 100%" : undefined,
+	maskRepeat: piece.mask ? "no-repeat" : undefined,
+	WebkitMaskRepeat: piece.mask ? "no-repeat" : undefined,
 	filter: piece.filter,
 	boxSizing: "border-box",
 	transform: piece.rotate ? `rotate(${piece.rotate}deg)` : undefined,
 	padding: piece.padding,
 	overflow:
-		piece.show === "picture" || piece.show === "image" ? "hidden" : undefined,
+		piece.show === "picture" || piece.show === "image" || piece.show === "foil"
+			? "hidden"
+			: undefined,
 });
 
 const lettering = (piece: CardPiece, paint: Paint): CSSProperties => ({
@@ -495,12 +611,13 @@ const FactsPiece = ({
 const Piece = ({
 	piece,
 	subject,
-	paint,
+	draw,
 }: {
 	piece: CardPiece;
 	subject: CardSubject;
-	paint: Paint;
+	draw: Draw;
 }) => {
+	const { paint } = draw;
 	switch (piece.show) {
 		case "box":
 			return <div style={pieceBox(piece, paint)} />;
@@ -511,19 +628,32 @@ const Piece = ({
 		case "picture":
 			return <PicturePiece piece={piece} subject={subject} paint={paint} />;
 		case "image":
-			return (
+			return piece.tile ? (
+				<div
+					style={{
+						...pieceBox(piece, paint),
+						backgroundImage: `url(${JSON.stringify(
+							draw.small && piece.small ? piece.small : (piece.src ?? ""),
+						)})`,
+						backgroundSize: `${piece.tile}px ${piece.tile}px`,
+					}}
+				/>
+			) : (
 				<div style={pieceBox(piece, paint)}>
-					<img
-						alt=""
+					<Picture
 						src={piece.src}
-						style={{
-							width: "100%",
-							height: "100%",
-							objectFit: piece.fit ?? "cover",
-						}}
+						small={piece.small}
+						useSmall={draw.small}
+						style={{ ...FULL, objectFit: piece.fit ?? "cover" }}
 					/>
 				</div>
 			);
+		case "foil":
+			return subject.tier && subject.tier.id !== "base" ? (
+				<div style={pieceBox(piece, paint)}>
+					<Foil id={subject.tier.id} draw={draw} />
+				</div>
+			) : null;
 		case "stats":
 			return <StatsPiece piece={piece} subject={subject} paint={paint} />;
 		case "line":
@@ -535,16 +665,23 @@ const Piece = ({
 	}
 };
 
+// Small cards take the half-size pictures (400 wide).
+const SMALL_PX = 480;
+
 export const TradingCardFace = ({
 	template,
 	subject,
 	side = "front",
 	width,
+	live = false,
 }: {
 	template: CardTemplate;
 	subject: CardSubject;
 	side?: "front" | "back";
 	width: number;
+	// The one big card: its foil and gloss follow the tilt (the
+	// --card-tilt-x/y and --card-foil-l/c/r properties, set by CardViewer).
+	live?: boolean;
 }) => {
 	useTemplateFonts(template.fonts);
 	const face: CardFace = side === "front" ? template.front : template.back;
@@ -555,9 +692,18 @@ export const TradingCardFace = ({
 	const foilColor = numbered ? subject.tier?.foil : undefined;
 	const paint: Paint = (css) => teamCSS(css, colors, tierColor, foilColor);
 	const scale = width / template.width;
-	const shine =
-		side === "front" && subject.tier && subject.tier.id !== "base"
-			? (SHINES[subject.tier.id] ?? SHINES.silver!)
+	const draw: Draw = {
+		paint,
+		small: width * (window.devicePixelRatio || 1) <= SMALL_PX,
+		live,
+	};
+	// A design that places no foil gets it laid over its front, lighter.
+	const foilOver =
+		side === "front" &&
+		subject.tier &&
+		subject.tier.id !== "base" &&
+		!face.pieces.some((piece) => piece.show === "foil")
+			? subject.tier.id
 			: undefined;
 	const shineBox = template.shine ?? {
 		x: 0,
@@ -566,6 +712,7 @@ export const TradingCardFace = ({
 		h: template.height,
 		radius: template.radius,
 	};
+	const gloss = template.gloss ?? 0.5;
 	return (
 		<div
 			className="trading-card"
@@ -592,11 +739,10 @@ export const TradingCardFace = ({
 				}}
 			>
 				{face.pieces.map((piece, i) => (
-					<Piece key={i} piece={piece} subject={subject} paint={paint} />
+					<Piece key={i} piece={piece} subject={subject} draw={draw} />
 				))}
-				{shine ? (
+				{foilOver ? (
 					<div
-						className="trading-card-shine"
 						style={{
 							position: "absolute",
 							left: shineBox.x,
@@ -604,13 +750,17 @@ export const TradingCardFace = ({
 							width: shineBox.w,
 							height: shineBox.h,
 							borderRadius: shineBox.radius,
-							background: shine,
-							mixBlendMode: "overlay",
+							overflow: "hidden",
 							pointerEvents: "none",
 						}}
-					/>
+					>
+						<Foil id={foilOver} draw={draw} strength={0.7} />
+					</div>
 				) : null}
 			</div>
+			{live && gloss > 0 ? (
+				<div className="trading-card-glare" style={{ opacity: gloss }} />
+			) : null}
 		</div>
 	);
 };

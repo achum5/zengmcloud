@@ -18,6 +18,9 @@ export type CardPieceShow =
 	| "picture"
 	// A picture the template brings (`src`): art, a logo, a texture.
 	| "image"
+	// A shiny version's foil (Silver and up, award cards), nothing on a base
+	// card. What comes after it in the list is printed over the foil.
+	| "foil"
 	// A table of his seasons up to the card's season, and his career line.
 	| "stats"
 	// The card's season in a few big numbers (PTS 27.4 · REB 12.8 ...).
@@ -74,9 +77,13 @@ export type CardPiece = {
 	text?: string;
 	// "text": shrink a longer name to fit, at most this many letters at `size`.
 	letters?: number;
-	// "image": a URL.
+	// "image": a URL, and a smaller copy of it for small cards if there is one.
+	// With `tile` the picture repeats across the box, each copy that many
+	// card units wide and high (a paper grain).
 	src?: string;
+	small?: string;
 	fit?: "contain" | "cover";
+	tile?: number;
 	// "picture": how wide the face is, as a share of the box (1, the box's
 	// width), and how far it sits up from the box's bottom, in card units.
 	zoom?: number;
@@ -124,9 +131,12 @@ export type CardTemplate = {
 	fonts?: CardFont[];
 	front: CardFace;
 	back: CardFace;
-	// Where a shiny version's shine goes on the front (the whole card if
-	// left out).
+	// Where a shiny version's foil goes on the front when no "foil" piece
+	// places it (the whole card if left out). It is laid over everything.
 	shine?: { x: number; y: number; w: number; h: number; radius?: number };
+	// How much the card glints when it is tilted: 0 for matte stock, 1 for
+	// a full gloss (0.5 if left out).
+	gloss?: number;
 	// The seasons an imported design is used for (every season if left out).
 	// Where several fit a season, each player's card gets one of them.
 	seasons?: { from?: number; to?: number };
@@ -405,6 +415,7 @@ const SHOWS = new Set<CardPieceShow>([
 	"text",
 	"picture",
 	"image",
+	"foil",
 	"stats",
 	"line",
 	"ratings",
@@ -429,6 +440,7 @@ const PIECE_NUMBERS = new Set([
 	"lift",
 	"rows",
 	"max",
+	"tile",
 ]);
 const PIECE_STRINGS = new Set([
 	"color",
@@ -440,6 +452,7 @@ const PIECE_STRINGS = new Set([
 	"blend",
 	"text",
 	"src",
+	"small",
 	"labelColor",
 	"labelBackground",
 	"rule",
@@ -566,6 +579,7 @@ export const parseCardTemplate = (raw: unknown): CardTemplate | string => {
 				"front",
 				"back",
 				"shine",
+				"gloss",
 				"seasons",
 			].includes(key)
 		) {
@@ -626,6 +640,12 @@ export const parseCardTemplate = (raw: unknown): CardTemplate | string => {
 			!isNumber(raw.shine.h))
 	) {
 		return `"shine" should have numbers "x", "y", "w" and "h".`;
+	}
+	if (
+		raw.gloss !== undefined &&
+		(!isNumber(raw.gloss) || raw.gloss < 0 || raw.gloss > 1)
+	) {
+		return `"gloss" should be a number from 0 to 1.`;
 	}
 	if (
 		raw.seasons !== undefined &&
