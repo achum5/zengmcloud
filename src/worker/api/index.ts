@@ -188,6 +188,7 @@ import { resetSingleGameSims } from "../core/sync/afterActionHook.ts";
 import { releaseLiveSimNotifications } from "../core/sync/liveSimNotificationHold.ts";
 import { liveSimBlocksDaySim } from "../core/sync/liveSimDayCollision.ts";
 import { setSyncDebugLogging, syncDebugLog } from "../core/sync/debugLog.ts";
+import { decompressSerialized } from "../core/sync/serialize.ts";
 import { getDayGamesForRecap } from "../util/getDayGamesForRecap.ts";
 import { getSeasonRecapData } from "../util/getSeasonRecapData.ts";
 import {
@@ -8833,7 +8834,18 @@ const getRecapFeed = async (gid: number) => {
 	if (!out) {
 		return undefined;
 	}
-	return { ...out, plays: row.reel.plays };
+	// The whole game, if the row kept it (see common/recapGame.ts): each play
+	// shown as it happened in it.
+	let game: unknown[] | undefined;
+	if (row.game !== undefined) {
+		try {
+			const read = JSON.parse(await decompressSerialized(row.game));
+			game = Array.isArray(read) ? read : undefined;
+		} catch (error) {
+			console.error("Recap game unreadable; its plays staged alone", error);
+		}
+	}
+	return { ...out, plays: row.reel.plays, ...(game ? { game } : {}) };
 };
 
 // The night's games with recap plays, the biggest first, as their graphics

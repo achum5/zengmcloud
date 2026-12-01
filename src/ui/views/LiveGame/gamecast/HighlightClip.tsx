@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { isLine, spanOfPlay } from "../../../util/filterPlayerHighlights.ts";
 import { helpers } from "../../../util/helpers.ts";
 import processLiveGameEventsBasketball from "../../../util/processLiveGameEvents.basketball.tsx";
+import type { RecapPick } from "../court3d/recapPlays.ts";
 import type { ShotSpot } from "./shots.ts";
 
 // The court's code, fetched the first time a court is wanted - or ahead of
@@ -16,6 +17,18 @@ const LazyCourt3D = lazy(loadCourt);
 // is on the screen: see Court3D's warmCourt.)
 export const warmClipCourt = async (all: () => boolean) => {
 	(await loadCourt()).warmCourt(all());
+};
+
+// A clip's part of the game staged ahead of its turn (a recap's next game:
+// see the Nightly Recap) - the court's code fetched for it, as for a court.
+export const prestageClip = async (
+	events: any[],
+	initialBoxScore: any,
+	gender: "female" | "male" | undefined,
+	lines: { from: number; to: number },
+) => {
+	const { prestageCourt } = await import("../court3d/prestage.ts");
+	prestageCourt(events, initialBoxScore, gender, lines);
 };
 
 // The game a highlight is cut from: its play-by-play and the box score it
@@ -93,6 +106,7 @@ export const ClipCourt = ({
 	events,
 	start,
 	end,
+	picks,
 	initialBoxScore,
 	paused = false,
 	rate = 1,
@@ -104,6 +118,10 @@ export const ClipCourt = ({
 	events: any[];
 	start: number;
 	end: number;
+	// Only these plays of it, one after another (a recap's - see
+	// recapPlays.ts): `events` the whole game, `start` the first's first
+	// line, `end` one past the last's last.
+	picks?: RecapPick[];
 	initialBoxScore: any;
 	paused?: boolean;
 	// How fast the court plays it (1: real time).
@@ -167,6 +185,18 @@ export const ClipCourt = ({
 		setCursor(at);
 		onLineRef.current?.(events[at - 1]);
 	}, [run, total, end, events]);
+	// On to the next of the plays: the page caught up to it, each line on
+	// the way told (a period begun among them).
+	const onJump = useCallback(
+		(to: number) => {
+			while (run.queue.length > 0 && total - run.queue.length < to) {
+				step(run);
+				onLineRef.current?.(events[total - run.queue.length - 1]);
+			}
+			setCursor(total - run.queue.length);
+		},
+		[run, total, events],
+	);
 	// Cut to the next clip: the score as it stands there, the stretch cut out
 	// before it on the board.
 	const [, setCuts] = useState(0);
@@ -196,6 +226,7 @@ export const ClipCourt = ({
 				rate={rate}
 				follower={false}
 				until={end}
+				{...(picks ? { picks, onJump } : {})}
 				onReady={onReady}
 				onCut={marked ? onCut : undefined}
 				onFail={onFail}
