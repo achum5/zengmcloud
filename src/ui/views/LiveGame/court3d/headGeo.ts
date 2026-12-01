@@ -152,17 +152,20 @@ export type HeadDeep = {
 export const HEAD_MID = { x: 200, y: 300 };
 // How deep his head is in front of its middle, and how far in from its
 // edge it is as deep as it gets (faces.js units: his head is 400 of them,
-// crown to chin); the back of it as deep as his head and hair are wide,
-// between so much.
+// crown to chin); the back of it so much deeper than half as wide as his
+// head and hair are, between so much - a head a quarter longer, brow to
+// back, than it is wide, as a man's is (not as deep as it is wide: thin
+// side on and from behind).
 const D_FRONT = 118;
 const RISE = 92;
-const D_BACK = [128, 190] as const;
-// (The back of his head round all the way over, not flat behind: as
-// deep as it gets so far in from his edge - no nearer than his middle.)
-const BACK_RISE = 170;
+const D_BACK = { more: 82, least: 175, most: 250 };
+// (The back of his head round all the way over, not flat behind or to a
+// point: as deep as it gets at his middle - the furthest in from his edge
+// - and no nearer his edge than so much.)
+const BACK_RISE = 110;
 // (And fullest behind, so high up - round from there over his crown and
 // down to his nape, as an egg is: so much of its depth so, so tall.)
-const OCCIPUT = { y: 285, ry: 260, round: 0.4 };
+const OCCIPUT = { y: 285, ry: 240, round: 0.65 };
 // (His hair as far forward as his face over his forehead, well back of it
 // by his cheeks: so much of D_FRONT, from so far down the drawing to so
 // far.)
@@ -1920,7 +1923,8 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	for (let k = 0; k < n; k++) {
 		inR = Math.max(inR, dMain[k]!);
 	}
-	const back = Math.min(D_BACK[1], Math.max(D_BACK[0], 1.05 * inR));
+	const back = Math.min(D_BACK.most, Math.max(D_BACK.least, inR + D_BACK.more));
+	const backRise = Math.max(BACK_RISE, inR);
 	const nose = tone.nose ?? NOSE_AVERAGE;
 	// (His hair over his forehead, a little off it.)
 	const bangs = softened(hairOn, w, h, 3 * scale);
@@ -1964,7 +1968,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				const skullBack = Math.sqrt(Math.max(0, 1 - bx * bx - by2 * by2));
 				zb[i] =
 					-back *
-					prof(dMain[i]! / BACK_RISE) *
+					prof(dMain[i]! / backRise) *
 					(1 - OCCIPUT.round + OCCIPUT.round * skullBack) *
 					tuck;
 			} else if (behind[i]) {
