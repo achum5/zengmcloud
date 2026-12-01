@@ -9,6 +9,7 @@ import {
 	MOUTH_PART,
 } from "./headGeo.ts";
 import { buildHeadDeep } from "./headWorker.ts";
+import { LOOK } from "./gpu/look.ts";
 
 // EACH PLAYER'S HEAD, ready to draw: his faces.js face drawn once into a
 // small canvas, cropped to the head, so the court can stamp it on
@@ -921,8 +922,9 @@ export const loadHead = async (
 	capOn = false,
 	// (His face for his head too, if he is drawn as a man - see sculpt.ts.)
 	withTex = false,
-	// (And his head with depth - see headGeo.ts.)
-	withDeep = false,
+	// (And his head with depth - see headGeo.ts: wherever he is drawn, a
+	// game or any scene, once they are on - see gpu/look.ts `head3d`.)
+	withDeep = LOOK.head3d,
 ): Promise<{ sprite?: HeadSprite; skin?: string }> => {
 	try {
 		if (face) {
