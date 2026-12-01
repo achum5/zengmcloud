@@ -71,6 +71,15 @@ import {
 	SHINE_AT,
 	SOCK_STRIPE,
 	sockLines,
+	BRACE_EDGE,
+	CALF_HEM,
+	CALF_TOP,
+	ELBOW_PAD,
+	FINGER_LENS,
+	HAND_L,
+	TAPE,
+	TAPE_RGB,
+	TAPED_BONE,
 	SHOE,
 	SHORTS,
 	T_ZIP,
@@ -161,7 +170,8 @@ const names = [
 	"SKIN_L",
 	// a wristband his skin's color (R, L); a knee pad (R, L)
 	"BANDS",
-	// a knee pad his skin's color (R, L); -, -
+	// a knee pad his skin's color (R, L); how far up his shin a brace on his
+	// ankle comes (sculpt.ts Cut.braceUp); -
 	"PADS",
 	"C_JERSEY",
 	"C_TRIM",
@@ -223,6 +233,11 @@ const names = [
 	// how far up his shin they come, how many stripes round their top, the
 	// first's color and the second's (each 0xRRGGBB)
 	"SOCK",
+	// On his right, then his left (each 0xRRGGBB and 1 more, 0 none): a sleeve
+	// on his calf, a pad on his elbow, a brace on his ankle; and the fingers
+	// taped (see sculpt.ts tapedFinger)
+	"GEAR_R",
+	"GEAR_L",
 ] as const;
 type Name = (typeof names)[number];
 const U = Object.fromEntries(names.map((n, i) => [n, i])) as Record<
@@ -677,11 +692,22 @@ vec4 shoeArtColor(float u, float v) {
 	);
 }
 
+// A color told as 0xRRGGBB; a shade off one (see sculpt.ts shadeOff).
+vec3 rgbOf(float v) {
+	return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
+}
+vec3 shadeOff(vec3 c) {
+	return dot(c, vec3(0.2126, 0.7152, 0.0722)) > 128.0
+		? c * 0.8
+		: c + (255.0 - c) * 0.22;
+}
+
 void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	int kind = int(m2.z + 0.5);
 	int side = int(m2.w + 0.5);
 	float t = h.t;
 	vec4 skinOf = side == 0 ? uP[SKIN_R] : uP[SKIN_L];
+	vec4 gear = side == 0 ? uP[GEAR_R] : uP[GEAR_L];
 	if (kind == ${TORSO}) {
 		vec3 r0 = P - uP[PEL].xyz;
 		vec3 spine = uP[SPINE].xyz;
@@ -751,6 +777,11 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			c = side == 0 ? uP[C_WRIST_R].rgb : uP[C_WRIST_L].rgb;
 			skin = (side == 0 ? uP[BANDS].x : uP[BANDS].y) > 0.5;
 		}
+		// A pad round his elbow.
+		if (gear.y > 0.0 && (upper ? t > ${f1(ELBOW_PAD.upper)} : t < ${f1(ELBOW_PAD.fore)})) {
+			c = rgbOf(gear.y - 1.0);
+			skin = false;
+		}
 		if (uP[FLAG1].z > 0.5 && upper && t > 0.55) {
 			c = uP[C_SKIN].rgb;
 			skin = true;
@@ -781,10 +812,24 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 					x >= 0.0 && i < uP[SOCK].y
 					&& x - i * ${f1(SOCK_STRIPE.width + SOCK_STRIPE.gap)} < ${f1(SOCK_STRIPE.width)}
 				) {
-					float v = i == 1.0 ? uP[SOCK].w : uP[SOCK].z;
-					c = vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
+					c = rgbOf(i == 1.0 ? uP[SOCK].w : uP[SOCK].z);
 					skin = false;
 				}
+			} else if (gear.x > 0.0 && up < uP[CUT2].z * ${f1(CALF_TOP)}) {
+				// A sleeve on his calf, its bottom under his sock.
+				c = rgbOf(gear.x - 1.0);
+				if (up > uP[CUT2].z * ${f1(CALF_TOP - CALF_HEM)}) {
+					c = shadeOff(c);
+				}
+				skin = false;
+			}
+			// A brace on his ankle, over his sock.
+			if (gear.z > 0.0 && up < uP[PADS].z) {
+				c = rgbOf(gear.z - 1.0);
+				if (up > uP[PADS].z - uP[CUT2].z * ${f1(BRACE_EDGE)}) {
+					c = shadeOff(c);
+				}
+				skin = false;
 			}
 		}
 		bool pad = (side == 0 ? uP[BANDS].z : uP[BANDS].w) > 0.5;
@@ -897,6 +942,22 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		vec3 c = uP[C_SKIN].rgb;
 		float e = inPalm > 0.15 ? min(1.0, (inPalm - 0.15) / 0.25) * 0.42 : 0.0;
 		ink = c + (uP[C_PALM].rgb - c) * e;
+		// Tape round a finger: its two bones nearest the knuckle.
+		int finger = int(m2.y + 0.5) - ${G_FINGER} - side * 5;
+		if (
+			finger >= 0 && finger < 4
+			&& ((int(gear.w + 0.5) >> finger) & 1) == 1
+			&& t > ${f1(TAPE.from)} && t < ${f1(TAPE.to)}
+		) {
+			float l = finger == 0 ? ${f1(FINGER_LENS[0])}
+				: finger == 1 ? ${f1(FINGER_LENS[1])}
+				: finger == 2 ? ${f1(FINGER_LENS[2])}
+				: ${f1(FINGER_LENS[3])};
+			if (length(B - A) > uP[MISC].w * ${f1(HAND_L * TAPED_BONE)} * l) {
+				ink = ${v3(TAPE_RGB)};
+				cloth = true;
+			}
+		}
 	} else if (kind == ${CAM_LENS}) {
 		ink = ${v3(CAM_LENS_RGB)};
 	} else {
@@ -1702,7 +1763,12 @@ export const paintParams = (
 		on(pal.knee[0]),
 		on(pal.knee[1]),
 	);
-	set(U.PADS, same(pal.knee[0], pal.skin), same(pal.knee[1], pal.skin));
+	set(
+		U.PADS,
+		same(pal.knee[0], pal.skin),
+		same(pal.knee[1], pal.skin),
+		cut.braceUp,
+	);
 	col(U.C_JERSEY, pal.jersey);
 	col(U.C_TRIM, pal.trim);
 	col(U.C_SHORTS, pal.shorts);
@@ -1726,6 +1792,17 @@ export const paintParams = (
 		hex(stripes?.[0]),
 		hex(stripes?.[1] ?? stripes?.[0]),
 	);
+	// (1 more: 0 is none.)
+	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
+	for (const s of [0, 1] as const) {
+		set(
+			s === 0 ? U.GEAR_R : U.GEAR_L,
+			worn(pal.calf[s]),
+			worn(pal.elbow[s]),
+			worn(pal.ankle[s]),
+			pal.tape[s],
+		);
+	}
 	col(U.C_SHOE, pal.shoe);
 	col(U.C_SOLE, pal.sole);
 	col(U.C_TREAD, pal.tread);

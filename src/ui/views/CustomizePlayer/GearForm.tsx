@@ -16,6 +16,7 @@ import {
 } from "../../../common/playerGear.ts";
 import type { RealShoe } from "../../../common/realShoes.ts";
 import {
+	CALF_SLEEVES_FROM,
 	gearWorn,
 	shoeCutWorn,
 	sockStripeShare,
@@ -314,6 +315,11 @@ const LEGS = [
 	["L", "Left leg"],
 	["RL", "Both legs"],
 ] as const;
+const HANDS = [
+	["R", "Right hand"],
+	["L", "Left hand"],
+	["RL", "Both hands"],
+] as const;
 
 // THE GEAR HE WEARS IN THE 3D GAME: each piece his own (Auto) unless picked
 // here (see common/playerGear.ts), shown on him as it is picked.
@@ -398,14 +404,16 @@ export const GearForm = ({
 	const sleeve = picks.sleeve;
 	const sleeveColor = sleeve?.color;
 	const sided = (
-		key: "wrist" | "tights" | "knee",
-		which: "arms" | "legs",
+		key: "wrist" | "tights" | "knee" | "calf" | "elbow" | "ankle" | "tape",
+		which: "arms" | "legs" | "hands",
 		id: string,
 		label: string,
-		options: typeof ARMS | typeof LEGS,
+		options: typeof ARMS | typeof LEGS | typeof HANDS,
+		// Whether anybody wore it the season shown.
+		worn = true,
 	) => {
 		const v = picks[key];
-		const color = v?.color;
+		const color = v && "color" in v ? v.color : undefined;
 		const at: GearSide | "auto" | "none" =
 			v === null
 				? "none"
@@ -413,7 +421,9 @@ export const GearForm = ({
 					? "auto"
 					: "arms" in v
 						? v.arms
-						: v.legs;
+						: "legs" in v
+							? v.legs
+							: v.hands;
 		return (
 			<Row id={id} label={label}>
 				{sideSelect({
@@ -431,14 +441,14 @@ export const GearForm = ({
 						}
 					},
 				})}
-				{v ? (
+				{v && key !== "tape" ? (
 					<ColorPick
 						auto
 						value={color}
 						colors={colors}
 						label={`${label} color`}
 						onChange={(c) => {
-							const { color: _, ...rest } = v;
+							const { color: _, ...rest } = v as { color?: string };
 							set(key, {
 								...rest,
 								...(c ? { color: c } : {}),
@@ -446,7 +456,7 @@ export const GearForm = ({
 						}}
 					/>
 				) : null}
-				{v ? <NotWorn worn={gearWorn(key, season)} season={season} /> : null}
+				{v ? <NotWorn worn={worn} season={season} /> : null}
 			</Row>
 		);
 	};
@@ -667,6 +677,21 @@ export const GearForm = ({
 					"customize-player-gear-wrist",
 					"Wristband",
 					ARMS,
+					gearWorn("wrist", season),
+				)}
+				{sided(
+					"elbow",
+					"arms",
+					"customize-player-gear-elbow",
+					"Elbow pad",
+					ARMS,
+				)}
+				{sided(
+					"tape",
+					"hands",
+					"customize-player-gear-tape",
+					"Finger tape",
+					HANDS,
 				)}
 				<Row id="customize-player-gear-shorts" label="Shorts">
 					<select
@@ -696,6 +721,7 @@ export const GearForm = ({
 					"customize-player-gear-tights",
 					"Tights",
 					LEGS,
+					gearWorn("tights", season),
 				)}
 				{sided(
 					"knee",
@@ -703,6 +729,15 @@ export const GearForm = ({
 					"customize-player-gear-knee",
 					"Knee sleeve",
 					LEGS,
+					gearWorn("knee", season),
+				)}
+				{sided(
+					"calf",
+					"legs",
+					"customize-player-gear-calf",
+					"Calf sleeve",
+					LEGS,
+					season >= CALF_SLEEVES_FROM,
 				)}
 
 				<Row id="customize-player-gear-socks" label="Socks">
@@ -747,6 +782,13 @@ export const GearForm = ({
 						}}
 					/>
 				</Row>
+				{sided(
+					"ankle",
+					"legs",
+					"customize-player-gear-ankle",
+					"Ankle brace",
+					LEGS,
+				)}
 
 				{shoes("shoe", "customize-player-gear-shoes", "Shoes", "Auto")}
 				{shoes(
