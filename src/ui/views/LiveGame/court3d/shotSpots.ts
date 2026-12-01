@@ -7,6 +7,7 @@ import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import type { Staged } from "./parts.ts";
+import { sameEverywhere } from "./sameMath.ts";
 
 export const shotSpots = (tl: CourtTimeline): ShotSpot[] => {
 	const out: ShotSpot[] = [];
@@ -71,6 +72,7 @@ export const shotSpots = (tl: CourtTimeline): ShotSpot[] => {
 // page as each part comes in, the whole game so far's again each time - a
 // tenth of a second and more, the picture stopped for it.
 export const withSpots = (tl: Staged): Staged => {
-	tl.spots = shotSpots(tl);
+	// (In the same sums as the staging: the same spots on every device.)
+	tl.spots = sameEverywhere(() => shotSpots(tl));
 	return tl;
 };

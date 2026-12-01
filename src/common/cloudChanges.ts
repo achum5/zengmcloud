@@ -12,6 +12,111 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 899,
+		date: "2026-12-01",
+		text: "3D games: long last names on the back of jerseys no longer lose their middle letters under the collar. Every name now sits below the collar and above the number, and the longest ones are arched a little flatter to fit, like real jerseys.",
+	},
+	{
+		n: 898,
+		date: "2026-12-01",
+		text: "3D games: the rims and nets are now real 3D objects. The net is woven from real cords and knots that hang from loops round the iron, still whip up after a make, shake on a dunk and wrap round the ball as it drops through.",
+	},
+	{
+		n: 897,
+		date: "2026-12-01",
+		text: "3D games: the Baseline and Corner cameras now stand where real broadcast cameras do. Baseline is down low beside the basket with the play coming right at you, and Corner is up in the lower stands toward the ball's end. There's also a new End camera, up behind the far basket looking down the floor.",
+	},
+	{
+		n: 896,
+		date: "2026-12-01",
+		text: "3D highlight clips (the play-by-play's plays, the shot chart, Game Recap, the headline play) now show the play exactly as it happened in the game, the same as the live game showed it, instead of a version staged from the play alone. A clip can take a few seconds longer to start the first time. Also, the bench now reacts to the real score after the first quarter.",
+	},
+	{
+		n: 895,
+		date: "2026-12-01",
+		text: "3D games: the arena is now built all the way round, so a camera on the floor looking back sees the near side's seats, suites and upper deck instead of a dark gap. The light in the stands is sharper too, with pools of light in the suites, shade under each row and real seat shapes, and two rows of courtside seats now run along the near sideline.",
+	},
+	{
+		n: 894,
+		date: "2026-12-01",
+		text: "3D games: the bench now claps when its team's defense forces a shot-clock or five-second violation, and jumps up for one late in a close game.",
+	},
+	{
+		n: 893,
+		date: "2026-12-01",
+		text: "3D games: players just out of the game often sit on the bench with a white towel draped round their neck for a few minutes, and take it off to wipe their face with it.",
+	},
+	{
+		n: 892,
+		date: "2026-12-01",
+		text: "Trading cards: nothing is printed over a player's face any more. On every design the whole head shows, tall hair and long beards included, and the name bar, award label, card number and rookie mark sit under or beside him. The lines pressed into the Chrome and Clean cards now run behind the player instead of across him.",
+	},
+	{
+		n: 891,
+		date: "2026-12-01",
+		text: "3D games: you can now move the camera. Under the gear, Camera lets you pick where it stands (Broadcast, High, Courtside, Baseline, Corner or Overhead), then move it higher or lower, further back or closer, around to any side of the floor, and zoom in or out. You can also have it follow one player up close wherever he goes. It's saved on your device and only changes your own view.",
+	},
+	{
+		n: 890,
+		date: "2026-12-01",
+		text: "3D games: head coaches in suits now show a white shirt and tie in the opening of the jacket, where there was a dark patch before. Coaches in quarter-zips and referees in V-neck shirts show the skin at the collar instead of the inside of the shirt.",
+	},
+	{
+		n: 889,
+		date: "2026-12-01",
+		text: "3D games: on a big play, teammates sitting next to each other on the bench now jump up together and slap hands up high, turned to each other, palm to palm.",
+	},
+	{
+		n: 888,
+		date: "2026-12-01",
+		text: "3D games: after a shot, players getting back into the play take the shortest way to where it is going instead of running out to meet it and turning back, and they are on the spot for every pass and loose ball, so the ball no longer jumps a few feet into the hands of the man taking it out. Short passes also stay in the air as long as real ones do instead of being flicked across in a blink.",
+	},
+	{
+		n: 887,
+		date: "2026-12-01",
+		text: "3D games: when a player sits, his shorts now lie on top of his thighs the way cloth does, instead of standing open at the front with the inside showing.",
+	},
+	{
+		n: 886,
+		date: "2026-12-01",
+		text: "3D games: no more dent behind a player's shoulder when he raises his arms to shoot, pass or go up for a layup. The skin over his shoulder now stretches smoothly, and his jersey still sits where it should.",
+	},
+	{
+		n: 885,
+		date: "2026-12-01",
+		text: "3D game: fixed head coaches in suits looking like their whole neck was painted white with the tie running up to the chin. The neck is bare above the shirt collar now, with the tie's knot sitting at the collar and the collar's points beside it.",
+	},
+	{
+		n: 884,
+		date: "2026-12-01",
+		text: "3D game: a full arm sleeve now goes all the way up under the jersey, with no strip of bare shoulder showing between the jersey and the sleeve.",
+	},
+	{
+		n: 883,
+		date: "2026-12-01",
+		text: "A game you already have open no longer breaks when an update comes out. The parts that load later, like 3D games and previews, stay available from the version you opened for half a day, and if one is still missing the page reloads itself into the new version.",
+	},
+	{
+		n: 882,
+		date: "2026-12-01",
+		text: "3D games: the bench now reacts to the moment. Early on a basket gets next to nothing, a three gets a few claps or three fingers held up, and a dunk on somebody, a run or the lead taken late brings men up out of their chairs; in a close finish they are on their feet for everything, and in a blowout the starters go wild for the deep bench. They argue fouls called on them, point at a charge drawn, signal the other team's travels, swat away a block, and men just out of the game take a drink from a squeeze bottle and towel off, both in their team's colors.",
+	},
+	{
+		n: 881,
+		date: "2026-12-01",
+		text: "Customize Player has an Undershirt pick (Auto, None or Worn, in any color) for the T-shirt under the jersey in the 3D game. Also fixed the gear preview, which showed nothing after today's T-shirt update.",
+	},
+	{
+		n: 880,
+		date: "2026-12-01",
+		text: "3D games: the ball no longer jumps from one player's hands to another's. Some possessions left it with one player the whole way and then sent it up from a teammate's hands with no pass; every pass is thrown now. Nobody walks with the ball any more either: a player who grabs a rebound or catches it on the move and keeps going puts it on the floor a step later, and picks it up only for his last two steps before he passes or goes up. And after each shot, players getting back into the play run at real NBA speeds and cut across to where the play is going, instead of sprinting faster than anyone in the league to catch up.",
+	},
+	{
+		n: 879,
+		date: "2026-12-01",
+		text: "3D games: arm sleeves now end in a clean line around the elbow instead of a jagged edge.",
+	},
+	{
 		n: 878,
 		date: "2026-12-01",
 		text: "3D game: each basket's stanchion now has a round clock standing on its back, the game clock over the shot clock, facing both sidelines like the real ones. It runs live with the game, the same as the clock on top of the backboard.",

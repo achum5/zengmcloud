@@ -633,6 +633,26 @@ export type LiveGamePlayByPlay = {
 	// meant to be watched before it is read, on every device in the room (see
 	// noticeLiveResults). Missing on games that were not watched live.
 	liveAt?: number;
+	// Each man's ratings for the 3D game as they stood at tip-off (see
+	// worker/util/courtRatings.ts): every device, and every later look at it,
+	// stages the game from the same men. Missing on games saved before.
+	ratings?: FrozenRatings;
+};
+
+// A game's 3D ratings, as of its tip-off: each man's, in `keys` order - and
+// how the device that simmed it stages a game (see CourtSwitches).
+export type FrozenRatings = {
+	keys: string[];
+	of: Record<number, number[]>;
+	switches?: CourtSwitches;
+};
+
+// The simming device's own 3D switches (Global Settings "3D Game Sim", the
+// hidden "not stepped"): kept with the game, so every device stages it the
+// way that one did. Missing: each device its own.
+export type CourtSwitches = {
+	possession: boolean;
+	step: boolean;
 };
 
 // A GAME'S RECAP PLAYS, for the Nightly Recap (see recapReel.ts): cut as it
@@ -643,6 +663,8 @@ export type RecapReelRow = {
 	season: number;
 	day: number;
 	reel: RecapReel;
+	// (See LiveGamePlayByPlay.ratings.)
+	ratings?: FrozenRatings;
 };
 
 // HOW A GAME LOOKED THE NIGHT IT WAS PLAYED.

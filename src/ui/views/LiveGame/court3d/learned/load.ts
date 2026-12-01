@@ -9,23 +9,34 @@ export const ENGINE_URL = "/img/possessions/engine.bin?v=1";
 
 let loading: Promise<Nets> | undefined;
 let loaded: Nets | undefined;
-export const loadNets = (): Promise<Nets> => {
-	loading ??= fetch(ENGINE_URL)
-		.then((r) => {
+// (A dropped connection, a server that stumbled: tried again a moment later,
+// and again - the warm-ups up meanwhile.)
+const RETRY_MS = [1000, 3000];
+const fetchNets = async (): Promise<Nets> => {
+	let last: unknown;
+	for (let k = 0; k <= RETRY_MS.length; k++) {
+		if (k > 0) {
+			await new Promise((resolve) => setTimeout(resolve, RETRY_MS[k - 1]));
+		}
+		try {
+			const r = await fetch(ENGINE_URL);
 			if (!r.ok) {
 				throw new Error(`possession engine: ${r.status}`);
 			}
-			return r.arrayBuffer();
-		})
-		.then((buf) => {
-			loaded = parseNets(buf);
+			loaded = parseNets(await r.arrayBuffer());
 			return loaded;
-		})
-		.catch((error: unknown) => {
-			// (Not to be had: tried again the next time it is asked for.)
-			loading = undefined;
-			throw error;
-		});
+		} catch (error) {
+			last = error;
+		}
+	}
+	throw last;
+};
+export const loadNets = (): Promise<Nets> => {
+	loading ??= fetchNets().catch((error: unknown) => {
+		// (Not to be had: tried again the next time it is asked for.)
+		loading = undefined;
+		throw error;
+	});
 	return loading;
 };
 // The weights, if they are in yet.
@@ -36,16 +47,15 @@ export const setNets = (nets: Nets | undefined) => {
 	loading = nets ? Promise.resolve(nets) : undefined;
 };
 
-// Staged once the weights are in, when the game is to be played by them
-// (not to be had: staged without - the director's own plays).
+// Staged once the weights are in, when the game is to be played by them.
+// Not to be had, it is not staged at all: staged without them - the
+// director's own plays - it is another game than every other device's (see
+// sameMath.ts), each man some 10 ft off from the first possession on.
 export const withNetsAsked =
 	<T>(compile: (input: StageInput) => T | Promise<T>) =>
 	(input: StageInput): T | Promise<T> => {
 		if (!input.learned || loaded) {
 			return compile(input);
 		}
-		return loadNets().then(
-			() => compile(input),
-			() => compile(input),
-		);
+		return loadNets().then(() => compile(input));
 	};

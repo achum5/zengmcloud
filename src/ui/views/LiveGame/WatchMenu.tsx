@@ -12,15 +12,30 @@ import {
 	setKeyPlays,
 	type KeyPlaySettings,
 } from "./court3d/keyPlays.ts";
-import { CAMERA_ZOOM, getCamera, setCamera } from "./court3d/cameraSetting.ts";
+import {
+	CAMERA_AROUND,
+	CAMERA_BACK,
+	CAMERA_HEIGHT,
+	CAMERA_LENS,
+	CAMERA_SPOTS,
+	CAMERA_ZOOM,
+	getCamera,
+	onCamera,
+	setCamera,
+	tweakCamera,
+	type CameraSettings,
+	type CameraTweak,
+} from "./court3d/cameraSetting.ts";
+import { lensOf, SPOT_NAMES, standOf } from "./court3d/cameraView.ts";
 import { setPacing, usePacing } from "./court3d/pacing.ts";
 import { COURT3D_SPEEDS, type Court3DSpeed } from "./court3d/setting.ts";
 
 // THE 3D GAME'S SETTINGS, under the gear, the way a video player has them: a
 // short list of what is set to what, each opening the list of what it can
 // be. How to watch it (every play, the key plays, the condensed game), how
-// fast, how far in the camera is, whose broadcast it's on. Saved on this
-// device - the broadcast, for this game only.
+// fast, the camera (where it stands, what it follows, how far in), whose
+// broadcast it's on. Saved on this device - the broadcast, for this game
+// only.
 
 export type BroadcastPick = {
 	// The game's teams, visitors first.
@@ -30,7 +45,22 @@ export type BroadcastPick = {
 	onChange: (tid: number) => void;
 };
 
-type Page = "main" | "watch" | "minutes" | "close" | "speed" | "zoom" | "tv";
+// The men the camera can follow, each side's (visitors first).
+export type FollowTeam = {
+	abbrev: string;
+	players: { pid: number; name: string }[];
+};
+
+type Page =
+	| "main"
+	| "watch"
+	| "minutes"
+	| "close"
+	| "speed"
+	| "camera"
+	| "spot"
+	| "follow"
+	| "tv";
 
 const Chevron = () => (
 	<svg
@@ -70,6 +100,7 @@ const GearIcon = () => (
 );
 
 const zoomText = (z: number) => `${z.toFixed(2).replace(/0$/, "")}x`;
+const lastName = (name: string) => name.split(" ").slice(1).join(" ") || name;
 
 const WatchMenu = ({
 	keyPlays,
@@ -79,6 +110,7 @@ const WatchMenu = ({
 	speed,
 	onSpeed,
 	broadcast,
+	followable,
 	label,
 	buttonClassName = "btn btn-link p-0 ms-2 border-0 text-body-secondary lh-1 d-inline-flex align-items-center",
 }: {
@@ -91,6 +123,8 @@ const WatchMenu = ({
 	onSpeed: (speed: Court3DSpeed) => void;
 	// A game on its teams' own broadcasts: whose to watch it on.
 	broadcast?: BroadcastPick;
+	// Whom the camera can follow.
+	followable?: FollowTeam[];
 	// Beside the gear.
 	label?: ReactNode;
 	buttonClassName?: string;
@@ -111,9 +145,10 @@ const WatchMenu = ({
 	const [typed, setTyped] = useState<
 		Partial<Record<"closePoints" | "closeMinutes", string>>
 	>({});
-	// How far in the court's camera is (see cameraSetting.ts) - the court
-	// reads it as it draws, so it moves as the slider does.
-	const [zoom, setZoom] = useState(() => getCamera().zoom);
+	// The court's camera (see cameraSetting.ts) - the court reads it as it
+	// draws, so it moves as the sliders do.
+	const [cam, setCam] = useState<CameraSettings>(getCamera);
+	useEffect(() => onCamera(setCam), []);
 	// Whole possessions, or on to the last seconds before the action (see
 	// pacing.ts) - read by the court as it draws.
 	const { whole } = usePacing();
@@ -212,12 +247,12 @@ const WatchMenu = ({
 		</button>
 	);
 	// A list's heading, and back out of it.
-	const back = (name: string) => (
+	const back = (name: string, to: Page = "main") => (
 		<button
 			type="button"
 			className="watch-menu-row watch-menu-back"
 			onClick={() => {
-				setPage("main");
+				setPage(to);
 			}}
 		>
 			<svg
@@ -238,6 +273,7 @@ const WatchMenu = ({
 		text: ReactNode,
 		on: boolean,
 		onPick: () => void,
+		then: Page = "main",
 	) => (
 		<button
 			key={key}
@@ -247,7 +283,7 @@ const WatchMenu = ({
 			className="watch-menu-row"
 			onClick={() => {
 				onPick();
-				setPage("main");
+				setPage(then);
 			}}
 		>
 			<Check on={on} />
@@ -284,6 +320,44 @@ const WatchMenu = ({
 				}}
 			/>
 			<span className="watch-menu-unit">{unit}</span>
+		</label>
+	);
+
+	// The camera: where it stands (and as moved), what it follows.
+	const stand = standOf(cam);
+	const lens = lensOf(cam);
+	const broadcastCam = cam.spot === "broadcast";
+	const tweaked = cam.tweaks[cam.spot] !== undefined;
+	const followed =
+		cam.follow === undefined
+			? undefined
+			: followable
+					?.flatMap((t) => t.players)
+					.find((pl) => pl.pid === cam.follow);
+	const tweak = (t: CameraTweak) => {
+		tweakCamera(cam.spot, t);
+	};
+	const slider = (
+		name: string,
+		range: { min: number; max: number; step: number },
+		value: number,
+		text: string,
+		onChange: (v: number) => void,
+	) => (
+		<label className="watch-menu-row watch-menu-field watch-menu-slider">
+			<span className="watch-menu-name">{name}</span>
+			<input
+				type="range"
+				className="form-range"
+				min={range.min}
+				max={range.max}
+				step={range.step}
+				value={value}
+				onChange={(e) => {
+					onChange(Number(e.target.value));
+				}}
+			/>
+			<span className="watch-menu-value">{text}</span>
 		</label>
 	);
 
@@ -345,27 +419,133 @@ const WatchMenu = ({
 				)}
 			</>
 		);
-	} else if (page === "zoom") {
+	} else if (page === "camera") {
 		body = (
 			<>
-				{back("Camera zoom")}
-				<div className="watch-menu-row watch-menu-field">
-					<input
-						type="range"
-						className="form-range"
-						aria-label="Camera zoom"
-						min={CAMERA_ZOOM.min}
-						max={CAMERA_ZOOM.max}
-						step={CAMERA_ZOOM.step}
-						value={zoom}
-						onChange={(e) => {
-							const z = Number(e.target.value);
-							setZoom(z);
+				{back("Camera")}
+				{row("spot", "Spot", SPOT_NAMES[cam.spot])}
+				{followable
+					? row(
+							"follow",
+							"Follow",
+							followed ? lastName(followed.name) : "The play",
+						)
+					: null}
+				{broadcastCam
+					? slider("Zoom", CAMERA_ZOOM, cam.zoom, zoomText(cam.zoom), (z) => {
 							setCamera({ zoom: z });
-						}}
-					/>
-					<span className="watch-menu-value">{zoomText(zoom)}</span>
-				</div>
+						})
+					: slider("Zoom", CAMERA_LENS, lens, zoomText(lens), (z) => {
+							tweak({ lens: z });
+						})}
+				{stand ? (
+					<>
+						{slider(
+							"Height",
+							CAMERA_HEIGHT,
+							stand.height,
+							`${Math.round(stand.height)} ft`,
+							(v) => {
+								tweak({ height: v });
+							},
+						)}
+						{slider(
+							"Distance",
+							CAMERA_BACK,
+							stand.back,
+							`${Math.round(stand.back)} ft`,
+							(v) => {
+								tweak({ back: v });
+							},
+						)}
+						{slider(
+							"Angle",
+							CAMERA_AROUND,
+							stand.around,
+							`${Math.round(stand.around)}°`,
+							(v) => {
+								tweak({ around: v });
+							},
+						)}
+						{stand.over ? null : (
+							<label className="watch-menu-row watch-menu-field">
+								<span className="watch-menu-name">Switch ends</span>
+								<span className="form-switch d-flex">
+									<input
+										type="checkbox"
+										role="switch"
+										className="form-check-input m-0"
+										checked={!!stand.ends}
+										onChange={(e) => {
+											tweak({ ends: e.target.checked });
+										}}
+									/>
+								</span>
+							</label>
+						)}
+						{tweaked ? (
+							<button
+								type="button"
+								className="watch-menu-row watch-menu-split"
+								onClick={() => {
+									tweakCamera(cam.spot, undefined);
+								}}
+							>
+								<span className="watch-menu-name">
+									Reset {SPOT_NAMES[cam.spot]}
+								</span>
+							</button>
+						) : null}
+					</>
+				) : null}
+			</>
+		);
+	} else if (page === "spot") {
+		body = (
+			<>
+				{back("Spot", "camera")}
+				{CAMERA_SPOTS.map((spot) =>
+					choice(
+						spot,
+						SPOT_NAMES[spot],
+						spot === cam.spot,
+						() => {
+							setCamera({ spot });
+						},
+						"camera",
+					),
+				)}
+			</>
+		);
+	} else if (page === "follow" && followable) {
+		body = (
+			<>
+				{back("Follow", "camera")}
+				{choice(
+					"play",
+					"The play",
+					cam.follow === undefined,
+					() => {
+						setCamera({ follow: undefined });
+					},
+					"camera",
+				)}
+				{followable.map((t) => (
+					<div key={t.abbrev} role="group" aria-label={t.abbrev}>
+						<div className="watch-menu-row watch-menu-head">{t.abbrev}</div>
+						{t.players.map((pl) =>
+							choice(
+								pl.pid,
+								pl.name,
+								pl.pid === cam.follow,
+								() => {
+									setCamera({ follow: pl.pid });
+								},
+								"camera",
+							),
+						)}
+					</div>
+				))}
 			</>
 		);
 	} else if (page === "tv" && broadcast) {
@@ -394,7 +574,15 @@ const WatchMenu = ({
 					</>
 				) : null}
 				{row("speed", "Speed", `${speed}x`)}
-				{basketball ? row("zoom", "Camera zoom", zoomText(zoom)) : null}
+				{basketball
+					? row(
+							"camera",
+							"Camera",
+							followed
+								? `${SPOT_NAMES[cam.spot]}, ${lastName(followed.name)}`
+								: SPOT_NAMES[cam.spot],
+						)
+					: null}
 				{broadcast && tvTeam ? row("tv", "Broadcast", tvTeam.abbrev) : null}
 			</>
 		);

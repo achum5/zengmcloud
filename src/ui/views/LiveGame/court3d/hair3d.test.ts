@@ -1,9 +1,16 @@
 import { describe, expect, test } from "vitest";
 import { HEAD_POINT } from "./headGeo.ts";
 import {
+	BAND,
+	BAND_ROUND,
+	bandMesh,
+	bandOf,
 	fitHair,
+	HAIR_FILES,
 	type HairData,
 	hairIdOf,
+	hairPartsOf,
+	hairUnderBand,
 	hairWide,
 	parseHair,
 	SKULL_N,
@@ -158,5 +165,105 @@ describe("hair3d", () => {
 	test("only haircuts made here", () => {
 		expect(hairIdOf(undefined)).toBeUndefined();
 		expect(hairIdOf({ hair: { id: "no-such-cut" } } as never)).toBeUndefined();
+	});
+
+	test("a headband: on him as faces.js draws it, his hair pressed under it", () => {
+		expect(bandOf({ accessories: { id: "headband" } } as never)).toBe("low");
+		expect(bandOf({ accessories: { id: "headband-high" } } as never)).toBe(
+			"high",
+		);
+		expect(bandOf({ accessories: { id: "eye-black" } } as never)).toBe(
+			undefined,
+		);
+		// (Bald under it: drawn here, nothing else of his hair.)
+		expect(
+			hairPartsOf({
+				hair: { id: "bald" },
+				hairBg: { id: "none" },
+				accessories: { id: "headband" },
+			} as never),
+		).toEqual([]);
+		expect(
+			hairPartsOf({
+				hair: { id: "bald" },
+				accessories: { id: "none" },
+			} as never),
+		).toBeUndefined();
+
+		const R = skullRadii(ball(150).points, ball(150).idx);
+		const none = new Float32Array(BAND_ROUND);
+		const m = bandMesh(R, "low", none);
+		const rows = m.pos.length / 3 / (BAND_ROUND + 1);
+		// Round his head at faces.js's height in front, and at his sides.
+		const ys = (k: number) =>
+			Array.from({ length: rows }, (_, j) => m.pos[(k * rows + j) * 3 + 1]!);
+		const front = ys(0);
+		expect(Math.min(...front)).toBeCloseTo(
+			BAND.low.front - BAND.wide[0] / 2,
+			0,
+		);
+		expect(Math.max(...front)).toBeCloseTo(
+			BAND.low.front + BAND.wide[0] / 2,
+			0,
+		);
+		const side = ys(BAND_ROUND / 4);
+		const mid = (Math.min(...side) + Math.max(...side)) / 2;
+		expect(Math.abs(mid - BAND.low.side)).toBeLessThan(3);
+		// Lying on his skin, a little out, all of it facing out.
+		for (let i = 0; i < m.pos.length / 3; i++) {
+			const d = [
+				m.pos[i * 3]! - MID[0]!,
+				m.pos[i * 3 + 1]! - MID[1]!,
+				m.pos[i * 3 + 2]! - MID[2]!,
+			];
+			const r = Math.hypot(d[0]!, d[1]!, d[2]!);
+			expect(r).toBeGreaterThan(150);
+			expect(r).toBeLessThan(150 + 0.6 + BAND.thick + 0.6);
+			const out =
+				(d[0]! * m.nor[i * 3]! +
+					d[1]! * m.nor[i * 3 + 1]! +
+					d[2]! * m.nor[i * 3 + 2]!) /
+				r;
+			expect(out).toBeGreaterThan(0);
+		}
+
+		// Hair 30 out over his brow under it, pressed down; above it, not.
+		const under = [0, BAND.low.front, 150 + 30 - 20];
+		const over = [0, -230, 60];
+		const data = parseHair(file(R, [under, over, [0, -200, -150]]));
+		const lod = data.lods[0]!;
+		const free = fitHair(data, lod, R, 1, false);
+		const out = fitHair(data, lod, R, 1, false, "low");
+		const rOf = (a: Float32Array, k: number) =>
+			Math.hypot(
+				a[k * 3]! - MID[0]!,
+				a[k * 3 + 1]! - MID[1]!,
+				a[k * 3 + 2]! - MID[2]!,
+			);
+		expect(rOf(out, 0)).toBeCloseTo(150 + BAND.pressed, 0);
+		expect(rOf(out, 1)).toBeCloseTo(rOf(free, 1), 3);
+		const had = new Float32Array(BAND_ROUND);
+		hairUnderBand(out, lod, R, "low", had);
+		expect(had[0]).toBe(1);
+		expect(had[BAND_ROUND / 2]).toBe(0);
+	});
+
+	test("every haircut made here has its file and picture, and they read", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		for (const id of Object.keys(HAIR_FILES)) {
+			expect(fs.existsSync(`public/img/hair/${id}.webp`), id).toBe(true);
+			const buf: Uint8Array = fs.readFileSync(`public/img/hair/${id}.bin`);
+			const data = parseHair(
+				buf.buffer.slice(
+					buf.byteOffset,
+					buf.byteOffset + buf.byteLength,
+				) as ArrayBuffer,
+			);
+			expect(data.lods.length, id).toBe(3);
+			expect(data.lods[0]!.idx.length / 3, id).toBeLessThanOrEqual(6000);
+			for (const lod of data.lods) {
+				expect(Math.max(...lod.idx), id).toBeLessThan(lod.n);
+			}
+		}
 	});
 });

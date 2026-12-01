@@ -44,6 +44,24 @@ export const STAFF_PAINT = {
 	trim: 0.0075,
 	lapelEdge: 0.0018,
 } as const;
+// A SUIT'S SHIRT FRONT AND TIE (heights, from the top of his jersey's
+// neckline - see staff.py collar): his collar's front comes down to the top
+// of his tie's knot, so far under it - his neck bare above it; the knot so
+// tall, so wide at its top and at its foot (half widths); the tie under it
+// so wide where it comes out of it, wider down him so much a foot, no wider
+// than so much; each of his collar's points out and down from beside the
+// knot this far, its edge a line so wide.
+export const STAFF_TIE = {
+	knotAt: 0.006,
+	knot: 0.016,
+	knotTop: 0.0105,
+	knotFoot: 0.0065,
+	blade: 0.0072,
+	widens: 0.07,
+	widest: 0.0185,
+	point: 0.026,
+	pointLine: 0.0016,
+} as const;
 // How far their trousers stand off a thigh, over the knee, for his height
 // (staff.py T_LEG against the body there): a hand rests on them so far out
 // (see crew.ts crewBody).

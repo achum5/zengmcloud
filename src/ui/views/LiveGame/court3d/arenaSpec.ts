@@ -12,11 +12,12 @@ import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";
 
 export type ArenaSpec = {
 	// The seats on the floor (see paintCourtside): rows of padded chairs
-	// behind each baseline, the back row up a step, and in the far corners
-	// past the benches.
+	// behind each baseline, the back row up a step, in the far corners
+	// past the benches, and all along the near sideline.
 	courtside: {
 		endRows: number;
 		cornerRows: number;
+		nearRows: number;
 		chair: string;
 		// Of the people in them, how many wear the home team's colors (the
 		// rest dressed for a night out), and how many of those a jersey.
@@ -74,6 +75,7 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 		courtside: {
 			endRows: 2,
 			cornerRows: 2,
+			nearRows: 2,
 			chair: r() < 0.5 ? "#16171b" : shade(main, -0.38),
 			homeShare: 0.25,
 			jerseyShare: 0.35,

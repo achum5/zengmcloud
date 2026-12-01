@@ -15,9 +15,52 @@ import { HEAD_POINT, type HeadMesh } from "./headGeo.ts";
 // has seen it.
 export const HAIR3D = { on: false };
 
-// The haircuts made so far (faces.js hair ids), each file's version (bump it
-// when the file is made again: the browser keeps the old one otherwise).
-export const HAIR_FILES: Readonly<Record<string, number>> = {};
+// The haircuts made so far (faces.js hair ids; what hangs behind his head,
+// "bg-" and its hairBg id), each file's version (bump it when the file is
+// made again: the browser keeps the old one otherwise). Every one a man
+// can have; women's cuts to come.
+export const HAIR_FILES: Readonly<Record<string, number>> = {
+	afro: 1,
+	afro2: 1,
+	blowoutFade: 1,
+	cornrows: 1,
+	crop: 1,
+	"crop-fade": 1,
+	"crop-fade2": 1,
+	curly: 1,
+	curly2: 1,
+	curly3: 1,
+	curlyFade1: 1,
+	curlyFade2: 1,
+	dreads: 1,
+	emo: 1,
+	"faux-hawk": 1,
+	"fauxhawk-fade": 1,
+	hair: 1,
+	high: 1,
+	juice: 1,
+	longHair: 1,
+	messy: 1,
+	"messy-short": 1,
+	"middle-part": 1,
+	parted: 1,
+	shaggy1: 1,
+	shaggy2: 1,
+	short: 1,
+	"short-bald": 1,
+	"short-fade": 1,
+	"short-fade-2": 1,
+	short2: 1,
+	short3: 1,
+	shortBangs: 1,
+	spike: 1,
+	spike2: 1,
+	spike3: 1,
+	spike4: 1,
+	"tall-fade": 1,
+	"bg-longHair": 1,
+	"bg-shaggy": 1,
+};
 
 // The middle of his skull, which his hair is fitted round (faces.js units
 // from the middle of his face: across, down, toward whoever looks at him).
@@ -185,7 +228,8 @@ export const skullAt = (
 // was made on (as skullRadii has it, 16 to a unit); then each mesh, finest
 // first: its points (POS to a unit), their normals and how much of him is
 // hair there (the rest his skin: a fade), where on the picture, which way
-// the hair runs, and its triangles.
+// the hair runs and how much of it is seen (none where it goes under his
+// skin), and its triangles.
 export type HairLod = {
 	n: number;
 	pos: Int16Array;
@@ -258,16 +302,80 @@ export const parseHair = (buf: ArrayBuffer): HairData => {
 export const hairWide = (fatness: number | undefined) =>
 	0.8 + 0.2 * Math.max(0, Math.min(1, fatness ?? 0.5));
 
+// A HEADBAND (faces.js's "headband", low on his brow, and "headband-high"):
+// round his head over his hair, pressing it down under it - where faces.js
+// draws it, in front and at his sides (the middle of it so far down his
+// head, faces.js y, all the way out to his sides as faces.js's curves), and
+// behind him so far down. It is so wide in front and behind (a little wider
+// than faces.js's, over anything of it drawn on his head) and so thick, a
+// stripe of his team's second color along the middle of it as faces.js's
+// (so much of half its width); the hair under it is pressed to so far over
+// his skull, and comes back up to as it was so far past its edge.
+export const BAND = {
+	low: { front: -95, side: -45, back: -15 },
+	high: { front: -135, side: -45, back: -15 },
+	wide: [52, 44],
+	stripe: 0.2,
+	thick: 4.5,
+	pressed: 4,
+	ease: 24,
+} as const;
+export type BandKind = "low" | "high";
+export const bandOf = (face: FaceConfig | undefined): BandKind | undefined => {
+	const id = face?.accessories?.id;
+	return id === "headband"
+		? "low"
+		: id === "headband-high"
+			? "high"
+			: undefined;
+};
+
+// Its middle and half its width, so far round his head (th: 0 in front).
+const bandRound = (kind: BandKind, th: number) => {
+	const b = BAND[kind];
+	const s = Math.abs(Math.sin(th));
+	const front = Math.cos(th) >= 0;
+	const t = (1 - Math.cos(th)) / 2;
+	return {
+		mid: front
+			? b.front + (b.side - b.front) * s ** 2.5
+			: b.side + (b.back - b.side) * (1 - s * s),
+		half: (BAND.wide[0] + (BAND.wide[1] - BAND.wide[0]) * t) / 2,
+	};
+};
+
+// Where a way out from the middle of his skull meets it, against his band:
+// how far down from its middle (v, faces.js y on his skull; the band is
+// half each way), and how far round his head (th).
+const bandAt = (
+	kind: BandKind,
+	skull: Float32Array,
+	dx: number,
+	dy: number,
+	dz: number,
+) => {
+	const r = Math.max(Math.hypot(dx, dy, dz), 1e-6);
+	const th = Math.atan2(dx, dz);
+	const { mid, half } = bandRound(kind, th);
+	return {
+		v: MID[1] + (dy / r) * skullAt(skull, dx, dy, dz) - mid,
+		half,
+		th,
+	};
+};
+
 // HIS HAIR'S POINTS ON HIM (faces.js units, as his head's are): widened
 // and turned as his drawing is, then each moved out or in from the middle
 // of his skull by as much as his skull is further out or in there than the
-// one it was made on (widened as he is).
+// one it was made on (widened as he is) - and pressed down under his
+// headband, if he wears one.
 export const fitHair = (
 	data: HairData,
 	lod: HairLod,
 	skull: Float32Array,
 	fatness: number | undefined,
 	flip: boolean,
+	band?: BandKind,
 ): Float32Array => {
 	const fs = hairWide(fatness);
 	const out = new Float32Array(lod.n * 3);
@@ -299,12 +407,170 @@ export const fitHair = (
 			gx += (dx / r) * move;
 			gy += (dy / r) * move;
 			gz += (dz / r) * move;
+			if (band) {
+				const ex = gx - MID[0];
+				const ey = gy - MID[1];
+				const ez = gz - MID[2];
+				const { v, half } = bandAt(band, skull, ex, ey, ez);
+				const past = Math.abs(v) - half;
+				if (past < BAND.ease) {
+					const R = Math.hypot(ex, ey, ez);
+					const sk = skullAt(skull, ex, ey, ez) + BAND.pressed;
+					const t = Math.max(0, past) / BAND.ease;
+					const to = sk + Math.max(0, R - sk) * t * t * (3 - 2 * t);
+					if (to < R && R > 1e-6) {
+						gx = MID[0] + (ex / R) * to;
+						gy = MID[1] + (ey / R) * to;
+						gz = MID[2] + (ez / R) * to;
+					}
+				}
+			}
 		}
 		out[k * 3] = gx;
 		out[k * 3 + 1] = gy;
 		out[k * 3 + 2] = gz;
 	}
 	return out;
+};
+
+// HOW MUCH HAIR IS UNDER HIS HEADBAND, all the way round it (BAND_ROUND
+// ways, 0 in front): 1 where any of it is seen there (added into had, for
+// each part of his hair), so the band lies on it, or on his skin where none.
+export const BAND_ROUND = 48;
+export const hairUnderBand = (
+	fitted: Float32Array,
+	lod: HairLod,
+	skull: Float32Array,
+	kind: BandKind,
+	had: Float32Array,
+) => {
+	for (let k = 0; k < lod.n; k++) {
+		// (Only what is seen: not where it thins out to nothing.)
+		if (lod.flow[k * 4 + 3]! < 0) {
+			continue;
+		}
+		const ex = fitted[k * 3]! - MID[0];
+		const ey = fitted[k * 3 + 1]! - MID[1];
+		const ez = fitted[k * 3 + 2]! - MID[2];
+		const { v, half, th } = bandAt(kind, skull, ex, ey, ez);
+		if (Math.abs(v) > half + 6) {
+			continue;
+		}
+		if (Math.hypot(ex, ey, ez) < skullAt(skull, ex, ey, ez) + 1.5) {
+			continue;
+		}
+		const i =
+			Math.round(
+				((th / (2 * Math.PI)) * BAND_ROUND + BAND_ROUND) % BAND_ROUND,
+			) % BAND_ROUND;
+		had[i] = 1;
+	}
+};
+
+// ITS MESH, as his head's (faces.js units), round his skull as it is: rows
+// across it top to bottom (how far across, of half its width; how far out,
+// of its thickness; its stripe or not), all the way round.
+const S = BAND.stripe;
+const BAND_ROWS = [
+	[-1, 0, 0],
+	[-0.9, 1, 0],
+	[-S, 1, 0],
+	[-S, 1, 1],
+	[S, 1, 1],
+	[S, 1, 0],
+	[0.9, 1, 0],
+	[1, 0, 0],
+] as const;
+export const bandMesh = (
+	skull: Float32Array,
+	kind: BandKind,
+	had: Float32Array,
+) => {
+	const K = BAND_ROUND;
+	const nr = BAND_ROWS.length;
+	const pos = new Float32Array((K + 1) * nr * 3);
+	const nor = new Float32Array((K + 1) * nr * 3);
+	// (Its stripe or not, and out off what it lies on or not: 0 or 255.)
+	const look = new Uint8Array((K + 1) * nr * 2);
+	for (let k = 0; k <= K; k++) {
+		const th = (k / K) * 2 * Math.PI;
+		const { mid, half } = bandRound(kind, th);
+		const hx = Math.sin(th);
+		const hz = Math.cos(th);
+		// (On his hair pressed down, or his skin: eased between, round.)
+		const i = k % K;
+		const on = (had[i]! * 2 + had[(i + 1) % K]! + had[(i + K - 1) % K]!) / 4;
+		const lift = 0.6 + on * BAND.pressed;
+		for (let j = 0; j < nr; j++) {
+			const [a, out, st] = BAND_ROWS[j]!;
+			// (The way out from the middle of his skull that meets it as far
+			// down as this row: found as near as need be in a few goes.)
+			const want = mid + a * half - MID[1];
+			let up = want / 150;
+			let r = 150;
+			for (let it = 0; it < 4; it++) {
+				r = skullAt(skull, hx, up, hz);
+				const q = Math.max(-0.95, Math.min(0.95, want / r));
+				up = q / Math.sqrt(1 - q * q);
+			}
+			const l = Math.hypot(1, up);
+			r = skullAt(skull, hx, up, hz) + lift + out * BAND.thick;
+			const o = (k * nr + j) * 3;
+			pos[o] = MID[0] + (hx / l) * r;
+			pos[o + 1] = MID[1] + (up / l) * r;
+			pos[o + 2] = MID[2] + (hz / l) * r;
+			look[(k * nr + j) * 2] = st * 255;
+			look[(k * nr + j) * 2 + 1] = out * 255;
+		}
+	}
+	// (Its normals from its points: round it, and across it.)
+	for (let k = 0; k <= K; k++) {
+		const kp = k === K ? 1 : k + 1;
+		const km = k === 0 ? K - 1 : k - 1;
+		for (let j = 0; j < nr; j++) {
+			const at = (kk: number, jj: number, c: number) =>
+				pos[(kk * nr + jj) * 3 + c]!;
+			const jp = Math.min(nr - 1, j + 1);
+			const jm = Math.max(0, j - 1);
+			const ux = at(kp, j, 0) - at(km, j, 0);
+			const uy = at(kp, j, 1) - at(km, j, 1);
+			const uz = at(kp, j, 2) - at(km, j, 2);
+			const vx = at(k, jp, 0) - at(k, jm, 0);
+			const vy = at(k, jp, 1) - at(k, jm, 1);
+			const vz = at(k, jp, 2) - at(k, jm, 2);
+			let nx = uy * vz - uz * vy;
+			let ny = uz * vx - ux * vz;
+			let nz = ux * vy - uy * vx;
+			const o = (k * nr + j) * 3;
+			// (Facing out from his head.)
+			const ox = pos[o]! - MID[0];
+			const oy = pos[o + 1]! - MID[1];
+			const oz = pos[o + 2]! - MID[2];
+			const s = nx * ox + ny * oy + nz * oz < 0 ? -1 : 1;
+			const l = Math.hypot(nx, ny, nz) || 1;
+			nx *= s / l;
+			ny *= s / l;
+			nz *= s / l;
+			nor[o] = nx;
+			nor[o + 1] = ny;
+			nor[o + 2] = nz;
+		}
+	}
+	const idx = new Uint16Array(K * (nr - 1) * 6);
+	let n = 0;
+	for (let k = 0; k < K; k++) {
+		for (let j = 0; j < nr - 1; j++) {
+			const a = k * nr + j;
+			const c = (k + 1) * nr + j;
+			idx[n++] = a;
+			idx[n++] = c;
+			idx[n++] = a + 1;
+			idx[n++] = a + 1;
+			idx[n++] = c;
+			idx[n++] = c + 1;
+		}
+	}
+	return { pos, nor, look, idx };
 };
 
 // WHICH OF HIS HEAD'S MESHES his skull is read from: the finest.
@@ -317,6 +583,37 @@ export const skullOfHead = (meshes: readonly HeadMesh[]) => {
 export const hairIdOf = (face: FaceConfig | undefined) => {
 	const id = face?.hair?.id;
 	return id && HAIR_FILES[id] !== undefined ? id : undefined;
+};
+
+// ALL OF HIS HAIR, if all of it is made here: his haircut, and what hangs
+// behind his head (faces.js's hairBg, its file "bg-" and its id) - or none,
+// bald under a headband (it is drawn here). (Kept for
+// each face, as it is asked every frame.)
+// (Bald, under a headband: nothing of his hair here but that.)
+const NO_HAIR = new Set(["bald", "none"]);
+const parts = new WeakMap<object, readonly string[] | null>();
+export const hairPartsOf = (face: FaceConfig | undefined) => {
+	if (!face) {
+		return undefined;
+	}
+	let got = parts.get(face);
+	if (got === undefined) {
+		const id = hairIdOf(face);
+		const bg = face.hairBg?.id;
+		const none = !face.hair?.id || NO_HAIR.has(face.hair.id);
+		got =
+			none && bandOf(face) && (!bg || bg === "none")
+				? []
+				: id === undefined
+					? null
+					: !bg || bg === "none"
+						? [id]
+						: HAIR_FILES[`bg-${bg}`] !== undefined
+							? [id, `bg-${bg}`]
+							: null;
+		parts.set(face, got);
+	}
+	return got ?? undefined;
 };
 
 // FETCHED ONCE A VISIT: each haircut's file and its picture.

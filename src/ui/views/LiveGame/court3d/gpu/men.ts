@@ -7,6 +7,8 @@ import { ART_W, type KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
 	CLOTH_ON,
+	DRAPE,
+	DRAPE_BONES,
 	facesIn,
 	GARB,
 	inStaffWear,
@@ -244,6 +246,23 @@ vec3 restAt(int b, vec3 l) {
 	return (r0.xyz + vec3(r0.w, r1.xy) * (l.x * st.x) +
 		vec3(r1.zw, r2.x) * (l.y * st.y) + r2.yzw * (l.z * st.y)) * H;
 }
+// (A point of his shorts at p, so far off his thigh at rest - heights - and
+// so much his thigh b's: in toward its middle as he sits - see meshBody.ts
+// DRAPE.)
+vec3 draped(vec3 p, int b, float w, float clear) {
+	vec3 a = normalize(bt(b, 3).xyz);
+	vec3 d = p - bt(b, 2).xyz;
+	vec3 r = d - a * dot(d, a);
+	float rl = length(r);
+	if (rl < 1e-6) {
+		return p;
+	}
+	float k = w
+		* smoothstep(${DRAPE.flat[0]}, ${DRAPE.flat[1]}, 1.0 - abs(a.z))
+		* smoothstep(${DRAPE.up[0].toFixed(1)}, ${DRAPE.up[1]}, r.z / rl);
+	float pull = min(max(0.0, clear * ${DRAPE.keep} - ${DRAPE.gap}) * H * k, rl * 0.5);
+	return p - r / rl * pull;
+}
 vec3 frameAt(int b, vec3 l) {
 	vec4 h = bt(b, 2);
 	vec4 a = bt(b, 3);
@@ -299,6 +318,15 @@ void main() {
 	// (Under a raised arm, his ribs where his trunk has them.)
 	float kept = aMisc.z * (aMisc.w > 0.5 ? mi.z : mi.y);
 	p += (T - p) * kept;
+	// (His shorts' legs lying on his thighs as he sits: see draped.)
+	if (aFace.w > 0.0 && aFace.y < 0.5 && abs(aFace.x - ${GARB.shorts}.0) < 0.5) {
+		for (int k = 0; k < 4; k++) {
+			int b = int(aBone[k] + 0.5);
+			if (aW[k] > 0.0 && (b == ${DRAPE_BONES[0]} || b == ${DRAPE_BONES[1]})) {
+				p = draped(p, b, aW[k], aFace.w * 0.01);
+			}
+		}
+	}
 	vec3 tn = 2.0 * cross(qv, aN);
 	vec3 nn = aN + R.x * tn + cross(qv, tn);
 	vec3 tp = 2.0 * cross(qv, aPaint);
@@ -1536,10 +1564,13 @@ export type MenBatch = {
 	first: number;
 	n: number;
 };
+// (`send`: false, under test - see bench.ts - their numbers not sent to the
+// card this frame, the last frame's drawn.)
 export const menRows = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	men: readonly ManReady[],
+	send = true,
 ): MenBatch[] => {
 	const n = Math.min(ROWS, men.length);
 	const batches: MenBatch[] = [];
@@ -1565,7 +1596,7 @@ export const menRows = (
 	for (let i = n; i < men.length; i++) {
 		men[i]!.row = -1;
 	}
-	if (n === 0) {
+	if (n === 0 || !send) {
 		return batches;
 	}
 	const T = MASS_TABLE.w * MASS_TABLE.h * 4;

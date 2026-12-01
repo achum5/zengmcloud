@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { COURT_W } from "../../courtSpots.ts";
+import { COURT_H, COURT_W } from "../../courtSpots.ts";
 import { courtsideSeats, TABLE_Y } from "../arena.ts";
 import { arenaSpecFor } from "../arenaSpec.ts";
 import { parseProps, PROP_MATERIALS, type Props } from "./props.ts";
@@ -138,6 +138,13 @@ describe("the seats on the floor built in Blender", () => {
 		}
 		const { seats } = courtsideSeats(arenaSpecFor(undefined).courtside);
 		assert.isAbove(seats.length, 80);
+		// (All along the near sideline too, facing the benches.)
+		const near = seats.filter((s) => s.near);
+		assert.isAbove(near.length, 60);
+		for (const s of near) {
+			assert.isAbove(s.at.y, COURT_H + 4);
+			assert.strictEqual(s.face.y, -1);
+		}
 		for (const s of seats) {
 			const seat = tops.filter(
 				(q) =>

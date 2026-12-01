@@ -63,6 +63,7 @@ import {
 	type Rig,
 	type Shot,
 } from "./camera.ts";
+import { nearInSight } from "./cameraView.ts";
 import { drawCourtLines } from "./courtLines.ts";
 import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
@@ -115,6 +116,7 @@ import {
 	benchLife,
 	type BenchPose,
 	type BenchSeat,
+	benchWorn,
 	underEase,
 } from "./benchLife.ts";
 import {
@@ -1543,8 +1545,8 @@ const benchMood = (
 	tl: CourtTimeline,
 	t: number,
 	team: Side,
-	// (Or as each man is sat there through the plays, his own way - see
-	// benchLife.ts: all up only already on their feet.)
+	// (Or as each man is there through the plays, his own way - see
+	// benchLife.ts: sat, or on his feet for a close finish.)
 	plays = true,
 ): BenchMood => {
 	// A big play brings the bench to its feet for a moment - a block too -
@@ -1555,7 +1557,7 @@ const benchMood = (
 	const horn = finalHorn(tl, t);
 	const won = horn?.winner === team;
 	const stood = won || (!horn && tensionAt(tl, t) >= 1);
-	return (roar?.team === team && (plays || stood)) ||
+	return (roar?.team === team && plays) ||
 		callAt(tl.intro, t)?.team === team ||
 		(won && horn.since < HORN_WAVE_MS)
 		? "up"
@@ -2032,6 +2034,15 @@ export const benchStates = (
 		let life: ReturnType<typeof benchLife> | undefined;
 		const rest = () =>
 			(life ??= benchLife(tl, p.pid, p.team, i, t, now, satIn[p.team]!));
+		// And on his feet for a close finish, his own way of standing there -
+		// and what he does about each play up there (see benchLife.ts).
+		let up: ReturnType<typeof benchLife> | undefined;
+		const standing = STANDING[Math.abs(p.pid) % STANDING.length]!;
+		const onFeet = () =>
+			(up ??= benchLife(tl, p.pid, p.team, i, t, now, satIn[p.team]!, {
+				anim: standing,
+				phase: benchPhase(standing, now, p.pid),
+			}));
 		const ring = ringState(f, p.pid, p.team, at, t, rest);
 		if (ring) {
 			out.push({ st: ring, warm });
@@ -2048,9 +2059,11 @@ export const benchStates = (
 				const { look: _, lookW: __, ...pose } = rest();
 				return pose;
 			}
-			const a: AnimName =
-				m === "up" ? "cheer" : STANDING[Math.abs(p.pid) % STANDING.length]!;
-			return { anim: a, phase: benchPhase(a, now, p.pid) };
+			if (m === "stood") {
+				const { look: _, lookW: __, ...pose } = onFeet();
+				return pose;
+			}
+			return { anim: "cheer", phase: benchPhase("cheer", now, p.pid) };
 		};
 		const easeOf = (e: BenchEase): Blend => ({
 			...(e.from ? underEase(poseOf(e.mood), easeOf(e.from)) : poseOf(e.mood)),
@@ -2060,14 +2073,17 @@ export const benchStates = (
 			? underEase(poseOf(mood.now), easeOf(mood.from))
 			: poseOf(mood.now);
 		// (Following the play, sat or stood watching it - not up cheering -
-		// or turned to the man next to him, talking.)
+		// or turned to the man next to him, talking or slapping hands.)
 		const watching = benchShare(mood, (m) => (m === "up" ? 0 : 1));
 		const sat = benchShare(mood, (m) => (m === "sat" ? 1 : 0));
+		const standW = benchShare(mood, (m) => (m === "stood" ? 1 : 0));
 		const talk = sat > 0 ? rest().lookW * sat : 0;
+		const turned = standW > 0 ? onFeet().lookW * standW : 0;
 		const look =
 			(watching > 0 ? benchLook(tl, t, at, Math.PI / 2) * watching : 0) *
-				(1 - talk) +
-			(talk > 0 ? rest().look * talk : 0);
+				(1 - talk - turned) +
+			(talk > 0 ? rest().look * talk : 0) +
+			(turned > 0 ? onFeet().look * turned : 0);
 		out.push({
 			st: {
 				pid: p.pid,
@@ -2080,6 +2096,7 @@ export const benchStates = (
 				...pose,
 				moving: false,
 				...(look !== 0 ? { look } : {}),
+				...(benchWorn(tl, p.pid, t) ? { towel: true } : {}),
 			},
 			warm,
 		});
@@ -2602,39 +2619,59 @@ export type FrameItem = {
 	// so the graphics card can draw it itself (see gpu/pen.ts).
 	pen?: true;
 };
-// (`built`: the baskets built in Blender drawn by the card - see
-// gpu/props.ts - the rims, nets and clocks' faces left to these.)
-export const hoopsAndBalls = (
-	f: Frame,
-	screen: BoardScreen,
-	built = false,
-): FrameItem[] => {
-	const { cam, tl } = f;
-	const { t, players, ball } = f.moment;
-	const venue = f.venue;
-	const balls = [ball, ...(f.moment.balls ?? [])];
-	const items: FrameItem[] = [];
-	// In somebody's hands it is drawn with him (see drawSprite); at the rim,
-	// with the rim (in front of its back, behind its front).
-	const loose = balls.filter(
+// The balls nobody has hold of this moment, and the rim each is at (if it
+// is at one).
+const looseBalls = (f: Frame) => {
+	const { players, ball } = f.moment;
+	const loose = [ball, ...(f.moment.balls ?? [])].filter(
 		(b) =>
 			b.holder === undefined ||
 			!players.some((p) => p.pid === b.holder && p.holding),
 	);
-	const atRim = loose.map((b) => ballAtRim(b));
-	// (The period's clock run out: the lights round both boards on.)
-	const out = isFinal(tl, t) || isBreak(tl, t);
+	return { loose, atRim: loose.map((b) => ballAtRim(b)) };
+};
+// What is going on at each basket this moment (see HoopFx): the net
+// snapping up after a make, the iron ringing, the rim bent by a dunk, the
+// ball at it.
+export const hoopFxOf = (
+	f: Frame,
+	side: Side,
+	{ loose, atRim } = looseBalls(f),
+): HoopFx => {
+	const { tl } = f;
+	const { t } = f.moment;
+	return {
+		swish: fxLevel(tl, t, "swish", 520, side),
+		clank: fxLevel(tl, t, "clank", 420, side),
+		dunk: fxLevel(tl, t, "dunk", 1100, side),
+		big: recentFx(tl, t, ["dunk"], 1100, side)?.big,
+		// (The period's clock run out: the lights round both boards on.)
+		out: isFinal(tl, t) || isBreak(tl, t),
+		...(atRim.includes(side) ? { ball: loose[atRim.indexOf(side)]! } : {}),
+		t,
+	};
+};
+// (`built`: the baskets built in Blender drawn by the card - see
+// gpu/props.ts - the rims, nets and clocks' faces left to these; `netted`:
+// the rims and nets too - see gpu/net.ts - the ball at a rim drawn as any
+// loose ball is, as far off as it is.)
+export const hoopsAndBalls = (
+	f: Frame,
+	screen: BoardScreen,
+	built = false,
+	netted = false,
+): FrameItem[] => {
+	const { cam } = f;
+	const venue = f.venue;
+	const items: FrameItem[] = [];
+	// In somebody's hands it is drawn with him (see drawSprite); at the rim,
+	// with the rim (in front of its back, behind its front).
+	const balls = looseBalls(f);
+	const loose = balls.loose;
+	const atRim = netted ? loose.map(() => undefined) : balls.atRim;
 	for (const side of venue && !venue.court ? [] : ([0, 1] as const)) {
 		const rx = side === 0 ? 5.25 : COURT_W - 5.25;
-		const fx: HoopFx = {
-			swish: fxLevel(tl, t, "swish", 520, side),
-			clank: fxLevel(tl, t, "clank", 420, side),
-			dunk: fxLevel(tl, t, "dunk", 1100, side),
-			big: recentFx(tl, t, ["dunk"], 1100, side)?.big,
-			out,
-			...(atRim.includes(side) ? { ball: loose[atRim.indexOf(side)]! } : {}),
-			t,
-		};
+		const fx = hoopFxOf(f, side, balls);
 		const X = (d: number) => (side === 0 ? d : COURT_W - d);
 		if (built) {
 			const ring = hoopRing(fx);
@@ -2646,6 +2683,9 @@ export const hoopsAndBalls = (
 				draw: (ctx) =>
 					drawClockFace(ctx, cam, side, ring, f.shotClock, f.clock),
 			});
+			if (netted) {
+				continue;
+			}
 		}
 		items.push({
 			depth: depthOf(cam, { x: rx, y: 25, z: RIM_Z }),
@@ -2943,8 +2983,9 @@ export const drawStands = (
 	}
 	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters, 24, 2);
 	drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
-	// (And round the near side, if the cameras look back at it.)
-	if (f.venue?.round) {
+	// (And round the near side, if the cameras look back at it - a scene's,
+	// or one moved round the floor by whoever is watching.)
+	if (f.venue?.round || nearInSight(cam)) {
 		drawTexturedPlane(
 			ctx,
 			cam,
@@ -3568,6 +3609,10 @@ const aheadX = (tl: CourtTimeline, t: number): number => {
 	const x0 = at(k0);
 	return u > 0 ? x0 + (at(k0 + LEAD_STEP_MS) - x0) * u : x0;
 };
+// Where the ball is going along the floor (as the main camera leads the
+// play) - for the other cameras too (see cameraView.ts).
+export const playAhead = (tl: CourtTimeline, t: number): number =>
+	aheadX(tl, Math.min(tl.end, t + LEAD_MS));
 
 // A free throw's shot: about two thirds as wide as the whole floor's (but
 // never narrower than FT_MIN_W feet, and these widths without one), and

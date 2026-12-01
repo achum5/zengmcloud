@@ -45,6 +45,9 @@ export type HeadLayers = {
 	// paintBeard), and their colors (RGBA).
 	facialHair?: Uint8Array;
 	beard?: Uint8ClampedArray;
+	// His nose's line as drawn, by itself (see NOSE_SHADE): not drawn on
+	// him, the shade down the side of his nose there.
+	noseLine?: Uint8Array;
 };
 // THE PARTS OF HIS MOUTH AS DRAWN (see HeadLayers `mouth`).
 export const MOUTH_PART = { lips: 1, teeth: 2, inside: 3, line: 4 } as const;
@@ -158,6 +161,10 @@ export const HEAD_MID = { x: 200, y: 300 };
 // side on and from behind).
 const D_FRONT = 118;
 const RISE = 92;
+// (His chin, the front of it facing ahead, not rounded off under him: as
+// deep as it gets so much nearer his edge, from so far down the drawing to
+// so far - what is drawn on it, a goatee, seen from in front.)
+const CHIN = { rise: 40, y0: 390, y1: 470 };
 const D_BACK = { more: 82, least: 175, most: 250 };
 // (The back of his head round all the way over, not flat behind or to a
 // point: as deep as it gets at his middle - the furthest in from his edge
@@ -290,6 +297,11 @@ export const PIC_CLOTH = 32;
 // behind his ears, where the sides of his head go on round the back of
 // him, it is left off: his skin there - see gpu/heads3d.ts.)
 export const PIC_BEARD = 160;
+// HIS BEARD ON THE SIDES OF HIS HEAD (see the picture's sides, under the
+// back of it): no higher than so far down the drawing by his edge, so much
+// lower so far in from it (faces.js units) - softly, over so much - and
+// none right at his edge, fading in over so much.
+const SIDE_BEARD = { top: 300, drop: 120, forward: 28, soft: 26, rim: 8 };
 // HOW STEEP THE FINE OF HIS FACE IS, over his head's own shape, in a byte
 // (see HeadDeep.bump): 128 level, so much steeper a step (faces.js units
 // out of him a unit across or down).
@@ -299,35 +311,43 @@ export const BUMP_STEP = 1 / 32;
 // darker in them; his face's hollows darker (so much a unit deep, at the
 // most so much), over so much round them.
 const CREASE = { deep: 2.6, soft: 2.2, dark: 0.14 };
+// HIS NOSE'S LINE AS DRAWN, the shade down the side of his nose and round
+// its wings instead (see HeadLayers `noseLine`): its shape as drawn, seen
+// from in front as the drawing has it - as wide as so much of the line
+// either side, so much darker, so far into his face.
+const NOSE_SHADE = { soft: 5.5, dark: 0.42, deep: 2 };
 const HOLLOW = { dark: 0.045, most: 0.42, round: 6 };
 // HIS EYES, real ones in place of their drawing (see paintEyes), each where
-// and the shape it is drawn open (faces.js units): his upper lid down over
-// so much of it - more on an eye drawn wide open, so it is open no more
-// than so much; the white of it, darker under his lid (so much at the
-// most) and pinker at its corners (so much of its width); his iris so big
-// (at the most so much of how wide his eye is: his lids over it where his
-// eye is narrow), tucked so much of it under his upper lid, its colors
-// and its pupil (so much of it);
+// and the shape it is drawn open (faces.js units) - as wide open as drawn,
+// his face's own look: his upper lid's edge down over so much of it, so it
+// is open no more than so much; the white of it, darker under his lid (so
+// much at the most) and pinker at its corners (so much of its width); his
+// iris as big as his pupil is drawn, a little more (no smaller than so
+// much, no more than so much of how wide his eye is) and where it is
+// drawn - else so big (at the most so much of how wide his eye is), tucked
+// so much of it under his upper lid; its colors (dark, as drawn) and its
+// pupil (so much of it);
 // a glint in it; his lashes along his upper lid so thick (thinner to the
 // inner corner) and along his lower one so thick, so dark; the crease over
 // his lid so far over it (and so much of how far his lid is down over his
 // eye as drawn), so deep, so much darker, so wide; his eyeball
 // standing out of its opening so much, his lids so much round it.
 const EYE = {
-	lid: 0.24,
-	open: 21,
-	white: [212, 203, 190] as const,
-	shade: 0.55,
+	lid: 0.06,
+	open: 80,
+	white: [238, 234, 226] as const,
+	shade: 0.8,
 	corner: 0.16,
+	drawnIris: { more: 1.1, least: 3, wide: 0.45 },
 	iris: 12.5,
 	irisWide: 0.3,
 	tuck: 0.22,
-	irisC: [64, 42, 27] as const,
-	ring: [30, 20, 13] as const,
+	irisC: [44, 30, 21] as const,
+	ring: [16, 11, 8] as const,
 	pupilC: [10, 8, 7] as const,
-	pupil: 0.42,
+	pupil: 0.55,
 	glint: { at: 0.36, r: 0.2, k: 0.75, c: [246, 242, 236] as const },
-	lash: { top: 2.2, low: 0.9, lowK: 0.35, c: [26, 18, 14] as const },
+	lash: { top: 3, low: 0.9, lowK: 0.35, c: [26, 18, 14] as const },
 	crease: { above: 6, lift: 0.5, deep: 0.8, dark: 0.08, wide: 2.6 },
 	ball: 2.6,
 	span: 6,
@@ -370,8 +390,11 @@ const BEARD = {
 // mustache; their edges soft over so much; standing out of his face so
 // much, the upper, the lower. Where it is not open, the line between them
 // a crease so deep, so much darker, so wide; where it is, his teeth so
-// colored, each so wide (in two rows where it is open so tall), the inside
-// of his mouth so colored, all so far in.
+// colored, each so wide (in two rows where it is open so tall), lit so
+// much at the least (at its edge, to its corners), the inside of his mouth
+// so colored, its edge (the line drawn round it, so wide at the most - the
+// inner half of it) so colored, all so far in; and its lips past its
+// corners by so much.
 const MOUTH = {
 	wide: 30,
 	upper: 6,
@@ -383,12 +406,15 @@ const MOUTH = {
 	soft: 1.3,
 	up: 1.2,
 	low: 1.8,
-	seam: { deep: 1.4, dark: 0.45, wide: 1.4 },
-	teeth: [226, 218, 202] as const,
+	seam: { deep: 1.8, dark: 0.72, wide: 2.2 },
+	teeth: [238, 233, 220] as const,
 	tooth: 7,
 	rows: 10,
+	lit: { edge: 0.8, corners: 0.3 },
 	inside: [72, 28, 24] as const,
+	edge: { color: [48, 18, 16] as const, wide: 5 },
 	sunk: 2,
+	past: 2,
 };
 
 // HIS FACE IN RELIEF, over the drawing's front (faces.js units out of his
@@ -738,6 +764,7 @@ const SOME = [
 	"brows",
 	"mouth",
 	"facialHair",
+	"noseLine",
 ] as const;
 // The layers cut down to him (an even number of pixels each way).
 const cut = (L: HeadLayers): HeadLayers | undefined => {
@@ -1228,36 +1255,37 @@ const paintMouth = (
 		open ||= p === MOUTH_PART.teeth || p === MOUTH_PART.inside;
 		drawnLips ||= p === MOUTH_PART.lips;
 	}
-	// (Its line drawn round where it is open: the edge of his lips.)
-	const near = Math.ceil(3 * S) + 1;
+	// (Its line drawn round where it is open: the edge of the opening out
+	// to the middle of that line, as big as the shape drawn; his lips past
+	// it - the line itself, out from the opening pixel by pixel as far as
+	// a line drawn round it goes, not across to any other line.)
+	const edge = new Float32Array(n);
 	if (open) {
-		const was = Float32Array.from(teeth, (t, k) => t + inside[k]!);
-		for (let y = 0; y < h; y++) {
-			for (let x = 0; x < w; x++) {
-				if (line[y * w + x] === 0) {
-					continue;
-				}
-				let by = false;
-				for (
-					let yy = Math.max(0, y - near);
-					yy <= Math.min(h - 1, y + near) && !by;
-					yy++
-				) {
-					for (
-						let xx = Math.max(0, x - near);
-						xx <= Math.min(w - 1, x + near);
-						xx++
+		let was = Uint8Array.from(teeth, (t, k) => Number(t + inside[k]! > 0));
+		const steps = Math.ceil(MOUTH.edge.wide * S);
+		for (let step = 0; step < steps; step++) {
+			const into = step < steps / 2 ? edge : lips;
+			const now = was.slice();
+			for (let y = 0; y < h; y++) {
+				for (let x = 0; x < w; x++) {
+					const k = y * w + x;
+					if (
+						line[k] === 0 ||
+						was[k] === 1 ||
+						!(
+							(x > 0 && was[k - 1] === 1) ||
+							(x < w - 1 && was[k + 1] === 1) ||
+							(y > 0 && was[k - w] === 1) ||
+							(y < h - 1 && was[k + w] === 1)
+						)
 					) {
-						if (was[yy * w + xx]! > 0) {
-							by = true;
-							break;
-						}
+						continue;
 					}
-				}
-				if (by) {
-					lips[y * w + x] = 1;
+					now[k] = 1;
+					into[k] = 1;
 				}
 			}
+			was = now;
 		}
 	}
 	// (Where his lips are drawn, how far down each column of them goes.)
@@ -1278,7 +1306,7 @@ const paintMouth = (
 		for (let x = 0; x < w; x++) {
 			const k = y * w + x;
 			if (open) {
-				seam[k] = Math.min(1, teeth[k]! + inside[k]!);
+				seam[k] = Math.min(1, teeth[k]! + inside[k]! + edge[k]!);
 			} else if (line[k]! > 0) {
 				const tall = lBot[x]! - lTop[x]!;
 				seam[k] = Number(
@@ -1380,7 +1408,15 @@ const paintMouth = (
 	}
 	const xc = sn > 0 ? sx / sn : (bx0 + bx1 + 1) / 2;
 	const yc = sn > 0 ? sy / sn : (by0 + by1 + 1) / 2;
-	const half = MOUTH.wide * S;
+	// (Its lips no wider than so much - open, past its corners by so much.)
+	let half = MOUTH.wide * S;
+	if (open) {
+		for (let x = 0; x < w; x++) {
+			if (Number.isFinite(sTop[x]!)) {
+				half = Math.max(half, Math.abs(x + 0.5 - xc) + MOUTH.past * S);
+			}
+		}
+	}
 	// (Lips round the line of it, where none are drawn: each as tall as it
 	// is in the middle of his mouth, less to its corners.)
 	if (!drawnLips) {
@@ -1411,6 +1447,7 @@ const paintMouth = (
 	const seamS = softened(crease, w, h, 0.45);
 	const teethS = open ? softened(teeth, w, h, 0.7 * S) : undefined;
 	const insideS = open ? softened(inside, w, h, 0.7 * S) : undefined;
+	const edgeS = open ? softened(edge, w, h, 0.7 * S) : undefined;
 	const openS = open ? softened(seam, w, h, 1.6 * S) : undefined;
 	const fh = L.facialHair;
 	const lipC = skin.map((v, i) => v * MOUTH.lip[i]!);
@@ -1436,13 +1473,15 @@ const paintMouth = (
 				data[o + 2] = data[o + 2]! + (lipC[2]! * f - data[o + 2]!) * a;
 				z[k]! += (upper ? MOUTH.up : MOUTH.low) * l ** 0.7;
 			}
-			if (teethS && insideS && openS) {
+			if (teethS && insideS && edgeS && openS) {
 				// (His mouth open: his teeth - in the shade of his lips, to
 				// its corners, between his upper and his lower ones, between
-				// each - and the inside of it; all in under his lips.)
+				// each - the inside of it and its edge; all in under his
+				// lips.)
 				const t = teethS[k]!;
 				const i = insideS[k]!;
-				const a = Math.min(1, (t + i) * 1.25);
+				const e = edgeS[k]!;
+				const a = Math.min(1, (t + i + e) * 1.25);
 				if (a > 0.01) {
 					const tall = sBot[x]! - sTop[x]!;
 					const v = tall > 0 ? (yy - sTop[x]!) / tall : 0.3;
@@ -1454,17 +1493,20 @@ const paintMouth = (
 								: v < 0.48
 									? 1
 									: v < 0.56
-										? 0.55
-										: 0.82;
+										? 0.72
+										: 0.86;
 					const u = Math.abs(dx) / (tooth * (1 - 0.35 * across));
 					const d = Math.min(u % 1, 1 - (u % 1));
 					const lit =
-						(0.55 + 0.45 * smooth((openS[k]! - 0.35) / 0.5)) *
-						(1 - 0.5 * across * across) *
+						(MOUTH.lit.edge +
+							(1 - MOUTH.lit.edge) * smooth((openS[k]! - 0.35) / 0.5)) *
+						(1 - MOUTH.lit.corners * across * across) *
 						rows *
 						(1 - 0.12 * (1 - smooth(d / 0.18)));
 					const c = MOUTH.teeth.map(
-						(v2, j) => (v2 * lit * t + MOUTH.inside[j]! * i) / (t + i),
+						(v2, j) =>
+							(v2 * lit * t + MOUTH.inside[j]! * i + MOUTH.edge.color[j]! * e) /
+							(t + i + e),
 					);
 					data[o] = data[o]! + (c[0]! - data[o]!) * a;
 					data[o + 1] = data[o + 1]! + (c[1]! - data[o + 1]!) * a;
@@ -1660,11 +1702,13 @@ const paintEyes = (
 		bot.set(across0(bot, (x) => Number.isFinite(bot[x]!) && !hasP(x)));
 		// (Where he looks: the middle of his pupil as drawn, in his eye.)
 		let px = 0;
+		let py = 0;
 		let pn = 0;
 		for (let x = x0; x <= x1; x++) {
 			for (let y = pTop[x]!; y < pBot[x]!; y++) {
 				if (y >= top[x]! && y < bot[x]! && pupil(x, y)) {
 					px += x + 0.5;
+					py += y + 0.5;
 					pn++;
 				}
 			}
@@ -1708,16 +1752,27 @@ const paintEyes = (
 					: Infinity;
 		}
 		const xc = (x0 + x1 + 1) / 2;
-		const rI = Math.min(EYE.iris * S, EYE.irisWide * W);
+		const D = EYE.drawnIris;
+		const rI =
+			pn > 0
+				? Math.min(
+						Math.max(Math.sqrt(pn / Math.PI) * D.more, D.least * S),
+						D.wide * W,
+					)
+				: Math.min(EYE.iris * S, EYE.irisWide * W);
 		let cx = pn > 0 ? px / pn : xc;
 		cx = Math.min(x1 + 1 - rI * 0.8, Math.max(x0 + rI * 0.8, cx));
 		const at = Math.round(Math.min(x1, Math.max(x0, cx - 0.5)));
-		// (Tucked under his upper lid - in an eye open no more than his iris
-		// is wide, a little low of the middle of it.)
-		const cy = Math.min(
-			lid[at]! + rI * (1 - EYE.tuck),
-			(lid[at]! + bot[at]!) / 2 + 0.15 * (bot[at]! - lid[at]!),
-		);
+		// (Where his pupil is drawn, inside his eye; none drawn: tucked under
+		// his upper lid - in an eye open no more than his iris is wide, a
+		// little low of the middle of it.)
+		const cy =
+			pn > 0
+				? Math.min(Math.max(py / pn, lid[at]! + rI * 0.5), bot[at]! - rI * 0.5)
+				: Math.min(
+						lid[at]! + rI * (1 - EYE.tuck),
+						(lid[at]! + bot[at]!) / 2 + 0.15 * (bot[at]! - lid[at]!),
+					);
 		const gx = cx - EYE.glint.at * rI;
 		const gy = cy - EYE.glint.at * rI;
 		const crease = EYE.crease.above * S;
@@ -2003,7 +2058,12 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				let skull = 0;
 				if (head[i]) {
 					// (His face in relief, none of it at his edge.)
-					const inside = prof(dHead[i]! / RISE);
+					const inside = prof(
+						dHead[i]! /
+							(RISE -
+								(RISE - CHIN.rise) *
+									smooth((Y - CHIN.y0) / (CHIN.y1 - CHIN.y0))),
+					);
 					skull =
 						D_FRONT * (0.72 * inside + 0.28 * ball) +
 						reliefAt(X, Y, nose) * inside +
@@ -2178,6 +2238,14 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		}
 		creases = softened(m, fw, ph, CREASE.soft * L.scale);
 	}
+	let noseShade: Float32Array | undefined;
+	if (L.noseLine) {
+		const m = new Float32Array(fine);
+		for (let k = 0; k < fine; k++) {
+			m[k] = L.noseLine[k]! / 255;
+		}
+		noseShade = softened(m, fw, ph, NOSE_SHADE.soft * L.scale);
+	}
 	for (let y = 0; y < ph; y++) {
 		const Y = L.y0 + (y + 0.5) * fpx;
 		for (let x = 0; x < fw; x++) {
@@ -2196,6 +2264,11 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				const c = Math.min(1, creases[k]! * 2.2);
 				z -= CREASE.deep * c;
 				d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
+			}
+			if (noseShade) {
+				const c = Math.min(1, noseShade[k]! * 2);
+				z -= NOSE_SHADE.deep * c;
+				d = 1 - (1 - d) * (1 - NOSE_SHADE.dark * c);
 			}
 			detail[k] = z * inside * bare;
 			dark[k] = d * bare;
@@ -2407,7 +2480,19 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			} else if (ear[k]) {
 				pc = tone.skin;
 			}
-			const bs = band[k] ? 0 : (beardSoft?.[k] ?? 0);
+			// (A beard as it is on the side of a man's face: up to the top of
+			// his sideburn by his ear, its top lower further forward on his
+			// cheek - and soft where his face turns away, not cut off there.)
+			const dIn = dHead[k]!;
+			const top =
+				SIDE_BEARD.top + SIDE_BEARD.drop * smooth(dIn / SIDE_BEARD.forward);
+			const bs = band[k]
+				? 0
+				: (beardSoft?.[k] ?? 0) *
+					(head[k]
+						? smooth((Y - top) / SIDE_BEARD.soft + 0.5) *
+							smooth(dIn / SIDE_BEARD.rim)
+						: 1);
 			if (bs > 0.02) {
 				const bare = pc === undefined || pc === tone.skin;
 				const under = pc ?? tone.skin;

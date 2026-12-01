@@ -13,15 +13,24 @@ import type { Camera } from "./camera.ts";
 //     seats (u32 each); feet per unit of position, of uv, the brightest
 //     light (f32 each); bytes an index (u32)
 //   anchors: how many (u32), then each (f32) - see ANCHORS
+//   version 2: how many numbers (u32), then the near side's share of the
+//     opaque indices, the see-through ones and the seats (u32 each): the
+//     last of each (see Bowl near)
 //   points: x, y, z (i16 each, in units), padded to 4 bytes
 //           u, v (u16 each)
 //           light r, g, b (u8 each: the square root of its share of the
 //             brightest) and its material (u8: see BOWL_MATERIALS)
+//           version 2: its place on the lightmap (bowl-light.webp), u, v
+//             (u16 each; 65535 on none of it)
 //   indices: triangles, the opaque first then the see-through, padded to 4
 //   seats: x, y, z of the pan (i16 each, in units) and the way it faces
 //          (i16: its angle, -32767..32767 for -pi..pi)
 //          light r, g, b (u8 each, as the points') and its deck (u8: see
 //          SEAT_DECKS)
+//   version 2, the seat as modeled: its corners and triangles (u32 each),
+//     each corner along the row, out toward the floor and up from the pan
+//     (f32 each, feet), each its light over the seat's (u8, 255 for twice
+//     it) padded to 4, the triangles (u16 each) padded to 4
 
 // The materials, by number (as bowl.py's GAME_MATS has them).
 export const BOWL_MATERIALS = [
@@ -95,6 +104,9 @@ export type Bowl = {
 	uv: Uint16Array;
 	// Light and material, four bytes a point.
 	lightMat: Uint8Array;
+	// Its place on the lightmap, u and v a point (65535: on none), if the
+	// light is baked into one too (see LIGHT_URL).
+	lm?: Uint16Array;
 	index: Uint16Array | Uint32Array;
 	opaque: number;
 	clear: number;
@@ -103,8 +115,15 @@ export type Bowl = {
 	seat: Int16Array;
 	// Light and deck, four bytes a seat.
 	seatLight: Uint8Array;
+	// The seat as modeled (if it is): its corners, x, y, z each; their light
+	// over the seat's (a byte each, 255 for twice it); its triangles.
+	seatModel?: { pos: Float32Array; shade: Uint8Array; index: Uint16Array };
 	// The light a byte of 255 stands for.
 	brightest: number;
+	// How many of the opaque indices, the see-through ones and the seats
+	// are the near side's - past the near sideline's stands' front, the
+	// last of each.
+	near: { opaque: number; clear: number; seats: number };
 	anchors: BowlAnchors;
 };
 
@@ -116,7 +135,8 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		dv.getUint8(2),
 		dv.getUint8(3),
 	);
-	if (magic !== "BOWL" || dv.getUint32(4, true) !== 1) {
+	const version = dv.getUint32(4, true);
+	if (magic !== "BOWL" || (version !== 1 && version !== 2)) {
 		throw new Error("not a bowl");
 	}
 	const points = dv.getUint32(8, true);
@@ -134,6 +154,16 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		anchors[name] = i < nAnchors ? dv.getFloat32(at + i * 4, true) : 0;
 	});
 	at += nAnchors * 4;
+	const near = { opaque: 0, clear: 0, seats: 0 };
+	if (version === 2) {
+		const n = dv.getUint32(at, true);
+		const part = (i: number) =>
+			i < n ? dv.getUint32(at + 4 + i * 4, true) : 0;
+		near.opaque = part(0);
+		near.clear = part(1);
+		near.seats = part(2);
+		at += 4 + n * 4;
+	}
 	const pad4 = (n: number) => Math.ceil(n / 4) * 4;
 	// (Copied out: an Int16Array has to start on an even byte, and the rest
 	// on a fourth.)
@@ -143,6 +173,11 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 	at += points * 4;
 	const lightMat = new Uint8Array(buf.slice(at, at + points * 4));
 	at += points * 4;
+	let lm: Uint16Array | undefined;
+	if (version === 2) {
+		lm = new Uint16Array(buf.slice(at, at + points * 4));
+		at += points * 4;
+	}
 	const nIdx = opaque + clear;
 	const index =
 		indexBytes === 4
@@ -152,27 +187,46 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 	const seat = new Int16Array(buf.slice(at, at + seats * 8));
 	at += seats * 8;
 	const seatLight = new Uint8Array(buf.slice(at, at + seats * 4));
+	at += seats * 4;
+	let seatModel: Bowl["seatModel"];
+	if (version === 2) {
+		const n = dv.getUint32(at, true);
+		const ni = dv.getUint32(at + 4, true);
+		at += 8;
+		const pos = new Float32Array(buf.slice(at, at + n * 12));
+		at += n * 12;
+		const shade = new Uint8Array(buf.slice(at, at + n));
+		at += pad4(n);
+		const index = new Uint16Array(buf.slice(at, at + ni * 2));
+		seatModel = { pos, shade, index };
+	}
 	return {
 		points,
 		unit,
 		pos,
 		uv,
 		lightMat,
+		lm,
 		index,
 		opaque,
 		clear,
 		seats,
 		seat,
 		seatLight,
+		seatModel,
 		brightest,
+		near,
 		anchors,
 	};
 };
 
 // Fetched once a visit (bump the v when bowl.py's export is run again: the
 // browser keeps the old one otherwise).
-const URL = "/img/arena/bowl.bin?v=3";
+const URL = "/img/arena/bowl.bin?v=4";
 export const TONE_URL = "/img/arena/bowl-tone.png?v=1";
+// The light of the stands and the suites as a picture (the square root of
+// its share of the brightest, as the points'), sharper than the points'.
+export const LIGHT_URL = "/img/arena/bowl-light.webp?v=1";
 let loading: Promise<Bowl | undefined> | undefined;
 let loaded: Bowl | undefined;
 export const loadBowl = (): Promise<Bowl | undefined> =>

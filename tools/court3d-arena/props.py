@@ -17,8 +17,8 @@
 # consoles, bottles - and round the benches - the towels, the coolers, the
 # bottles - is extras.py's, its own set.)
 #
-# Not here, as they move or change: the rim and net (they ring, bend and
-# take the ball), the clock's faces (its digits), the panels' pictures (the
+# Not here, as they move or change: the net (it takes the ball - see
+# net.py), the clock's faces (its digits), the panels' pictures (the
 # team's, the sponsors' - laid on as the game draws), what shakes after a
 # dunk (each point says how much it goes with it).
 #
@@ -237,6 +237,34 @@ def rod(a, b, r, mat, part, W, n=10, caps=True):
     return new
 
 
+def torus(cd, cy, cz, R, r, mat, part, W, nu=48, nv=10):
+    """A ring of round bar (the rim): its middle, how far round its bar's
+    middle runs, the bar this thick (its radius) - level."""
+    t = bmesh.new()
+    rows = []
+    for i in range(nu):
+        a = 2 * math.pi * i / nu
+        out = Vector((math.cos(a), math.sin(a), 0))
+        mid = Vector((cd, cy, cz)) + out * R
+        rows.append([t.verts.new(mid + (out * math.cos(b) + Vector((0, 0, math.sin(b)))) * r) for b in (2 * math.pi * j / nv for j in range(nv))])
+    for i in range(nu):
+        for j in range(nv):
+            i1, j1 = (i + 1) % nu, (j + 1) % nv
+            t.faces.new((rows[i][j], rows[i1][j], rows[i1][j1], rows[i][j1]))
+    new = add(t, mat, part, W, closed=False)
+    # (Out from its bar's middle.)
+    c = W(Vector((cd, cy, cz)))
+    for f in new:
+        f.normal_update()
+        m = f.calc_center_median()
+        flat = Vector((m.x - c.x, m.y - c.y, 0))
+        if flat.length > 1e-9:
+            mid = c + flat.normalized() * R
+            if f.normal.dot(m - mid) < 0:
+                f.normal_flip()
+    return new
+
+
 def drum(cd, cy, cz, r, depth, mat, part, W, n=40, lip=0.06):
     """The shot clock's drum: round, its axis along d - its band, and a lip
     round the front and back of it (its faces left open: the clock's
@@ -343,6 +371,9 @@ BOOM_D = (-6.6, -0.1)
 ADBOX = (-4.3, -0.5, 24.56, 25.44, BOOM_Z + 0.52, BOOM_Z + 1.72)
 BOOM_PAD = (-0.1, 3.62, 24.38, 25.62, BOOM_Z - 0.68, BOOM_Z + 0.62)
 GLASS = (3.958, 4.0, 22.0, 28.0, 9.5, 13.0)
+# The rim: its middle this far out from the baseline, this high (geometry.ts
+# RIM_Z), its bar's middle this far round (RIM_R), the bar this thick.
+RIM_D, RIM_Z, RIM_R, RIM_T = 5.25, 10.0, 0.75, 0.028
 FRAME_W = 0.1
 BORDER = 0.167
 HORN_W = 0.05
@@ -443,10 +474,12 @@ def basket(side):
     box((g0 - 0.1, gy0 - 0.06, gz0 - 0.2), (g1 + 0.09, gy1 + 0.06, gz0 + 0.07), "black", P(BOARD), W, bevel=0.06, segs=2)
     for ya, yb in ((gy0 - 0.06, gy0 + 0.05), (gy1 - 0.05, gy1 + 0.06)):
         box((g0 - 0.1, ya, gz0), (g1 + 0.09, yb, gz0 + 1.25), "black", P(BOARD), W, bevel=0.04, segs=2)
-    # The rim's bracket: the plate on the glass and the box out to the rim
-    # (the rim itself the game's to draw: it bends and rings).
+    # The rim's bracket: the plate on the glass and the box out to the rim;
+    # the rim (bending down with its front and ringing as the game has it -
+    # see weights); its net the game's (see net.py).
     box((g1, 24.62, 9.42), (g1 + 0.06, 25.38, 10.06), "bracket", P(BOARD), W, bevel=0.02, segs=1)
     frustum((g1 + 0.06, 4.5, 24.72, 25.28, 9.72), (g1 + 0.06, 4.5, 24.8, 25.2, 9.98), "bracket", P(RIM), W, bevel=0.015, segs=1)
+    torus(RIM_D, 25.0, RIM_Z, RIM_R, RIM_T, "bracket", P(RIM), W)
     # THE SHOT CLOCK on top: a neck up off the frame, the box with the
     # maker's name and the little game clock on its faces, the round drum on
     # that (its faces the game's: the clocks), the struts from the drum's
@@ -659,6 +692,11 @@ CS_BESIDE_Y = BENCH_Y + 0.6
 CS_BESIDE_W = TABLE_X0 - BENCH_END - 1.6
 STAFF_N, STAFF_Y, STAFF_Z = 12, BENCH_Y - 2.0, 0.6
 COOLER_AT = (7, 8)
+# All along the near sideline: the front row's middles this far off the
+# floor, from past one baseline to past the other, the aisles through them.
+CS_NEAR_Y = COURT_H + 6.0
+CS_NEAR_X0, CS_NEAR_X1 = -2.0, COURT_W + 2.0
+CS_NEAR_AISLES = (19.0, COURT_W / 2, COURT_W - 19.0)
 
 
 def courtside_seats():
@@ -697,6 +735,15 @@ def courtside_seats():
             if (k if t == 0 else STAFF_N - 1 - k) in COOLER_AT:
                 continue
             seats.append(((x0 + (x1 - x0) * k / (STAFF_N - 1), STAFF_Y, STAFF_Z), (0.0, 1.0), t))
+    for r in range(2):
+        y = CS_NEAR_Y + r * CS_ROW
+        if r > 0:
+            steps.append((CS_NEAR_X0, CS_NEAR_X1, y - CS_ROW / 2, y + CS_ROW / 2, r * CS_STEP))
+        x = CS_NEAR_X0 + CS_CHAIR / 2 + (r % 2) * 0.5
+        while x < CS_NEAR_X1:
+            if not any(abs(x - a) < 1.4 for a in CS_NEAR_AISLES):
+                seats.append(((x, y, r * CS_STEP), (0.0, -1.0), None))
+            x += CS_CHAIR
     return seats, steps
 
 

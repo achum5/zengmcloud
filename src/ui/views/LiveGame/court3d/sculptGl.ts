@@ -51,7 +51,7 @@ import {
 } from "./meshGl.ts";
 import type { Body } from "./poses.ts";
 import { type ShoeArt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
-import { STAFF_GARB, STAFF_PAINT } from "./staffWear.ts";
+import { STAFF_GARB, STAFF_PAINT, STAFF_TIE } from "./staffWear.ts";
 import {
 	BACK_LIGHT,
 	BALL,
@@ -741,25 +741,49 @@ void torsoAt(float U_, float S, float F) {
 		ink = garbMark < ${f1(STAFF_PAINT.belt)} ? uP[C_BAND].rgb : uP[C_SHORTS].rgb;
 		return;
 	}
-	if (garb == ${STAFF_GARB.collar}) {
-		ink = F > 0.0 && abs(S) < neckIn * 0.22 && uP[FLAG0].z > 0.5
-			? uP[C_TIE].rgb
-			: uP[C_SHIRT].rgb;
+	// (A suit's collar and the shirt front in its jacket's V: white, his
+	// tie's knot at the foot of his neck where his collar meets in front,
+	// the tie down from it to his belt, each of his collar's points out and
+	// down from beside the knot - and his neck above the collar bare, never
+	// the shirt's.)
+	float hgt = uP[MISC].w;
+	float knotAt = top - ${f1(STAFF_TIE.knotAt)} * hgt;
+	if (garb == ${STAFF_GARB.collar} || (staff == 2 && garb < 0 && U_ < knotAt)) {
+		float aS = abs(S);
+		float under = (knotAt - U_) / hgt;
+		float knot = under / ${f1(STAFF_TIE.knot)};
+		float wide = knot < 1.0
+			? mix(${f1(STAFF_TIE.knotTop)}, ${f1(STAFF_TIE.knotFoot)}, max(0.0, knot))
+			: min(
+					${f1(STAFF_TIE.widest)},
+					${f1(STAFF_TIE.blade)} + (under - ${f1(STAFF_TIE.knot)}) * ${f1(STAFF_TIE.widens)}
+				);
+		bool tie = F > 0.0
+			&& under > -0.002
+			&& aS < wide * hgt
+			&& U_ > waist + band
+			&& uP[FLAG0].z > 0.5;
+		ink = tie ? uP[C_TIE].rgb : uP[C_SHIRT].rgb;
+		if (tie && knot < 1.0) {
+			// (The knot's foot in shadow, the tie out from under it.)
+			ink *= 0.82 + 0.18 * smoothstep(1.0, 0.55, knot);
+		} else if (!tie && F > 0.0 && garb == ${STAFF_GARB.collar}) {
+			float edge = abs(
+				aS / hgt - ${f1(STAFF_TIE.knotTop)} - max(0.0, under) * 0.75
+			);
+			float px = max(staffPx / hgt, 1e-5);
+			float line = clamp(
+				(${f1(STAFF_TIE.pointLine)} * 0.5 - edge) / px + 0.5,
+				0.0,
+				1.0
+			) * step(under, ${f1(STAFF_TIE.point)});
+			ink *= 1.0 - 0.3 * line;
+		}
 		return;
 	}
 	if (staff > 0 && garb < 0) {
-		float depth = top - U_;
-		if (staff == 2 && F > 0.0) {
-			ink = abs(S) < neckIn * 0.16 + max(0.0, depth) * 0.06
-				&& U_ > waist + band && uP[FLAG0].z > 0.5
-				? uP[C_TIE].rgb
-				: uP[C_SHIRT].rgb;
-		} else if (staff == 2) {
-			ink = uP[C_SHIRT].rgb;
-		} else {
-			ink = uP[C_SKIN].rgb;
-			cloth = false;
-		}
+		ink = uP[C_SKIN].rgb;
+		cloth = false;
 		return;
 	}
 	if (U_ < hem && !jersey && !staffTop) {
@@ -835,6 +859,14 @@ void torsoAt(float U_, float S, float F) {
 		if (edge < 0.0) {
 			c = uP[C_SKIN].rgb;
 			cloth = false;
+			// (A sleeve on his arm is worn up under his jersey: what shows of
+			// his shoulder in its armhole, down to his armpit, is the sleeve -
+			// see sculpt.ts.)
+			bool sleeved = (S > 0.0 ? uP[SKIN_L].x : uP[SKIN_R].x) < 0.5;
+			if (!outfit && sleeved && dArm <= dNeck && U_ >= pit) {
+				c = S > 0.0 ? uP[C_UPPER_L].rgb : uP[C_UPPER_R].rgb;
+				cloth = true;
+			}
 		} else if (edge < trim * abs(uP[FLAG2].w) && !outfit && uP[FLAG2].x < 0.5) {
 			c = uP[C_TRIM].rgb;
 			if (wraps) {
