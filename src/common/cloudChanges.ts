@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 872,
+		date: "2026-12-01",
+		text: "3D games: players have real hands now, with fingers, knuckles and nails, in place of the old mitten hands. Their fingers wrap the ball when they hold it, spread on it as they shoot and dribble, and make a fist or point when they celebrate. Photographers keep a finger on the shutter, interviewers grip the mic, and finger tape from a player's gear shows on his fingers.",
+	},
+	{
 		n: 871,
 		date: "2026-12-01",
 		text: "Draft night: if a prospect's father or brothers played in the league, or still do, and are alive, they are at his table as themselves, with their own faces and size (an older father gray and lined). They take the place of the made-up father and brother, and he hugs them when his name is read. A father who has died is not replaced by anyone. The same goes for the room on the Draft page while a team is on the clock.",

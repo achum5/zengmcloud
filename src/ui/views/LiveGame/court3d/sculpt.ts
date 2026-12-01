@@ -60,6 +60,7 @@ import {
 	type ShoeShape,
 	shoeShapeOf,
 } from "./meshBody.ts";
+import type { FingersOn } from "./handRig.ts";
 import {
 	bodyOf,
 	gripOf,
@@ -810,8 +811,10 @@ export type Built = {
 	head: { x: number; y: number; r: number };
 	// Which way each palm faces.
 	pn: [V3, V3];
-	// And which way each hand points, wrist to fingers.
+	// And which way each hand points, wrist to fingers; and how each is held
+	// (see handRig.ts).
 	hd: [V3, V3];
+	fingers: [FingersOn, FingersOn];
 	// Undoing his upper body's turn (see turnUpper), by how far up his
 	// torso: TURN_STEPS + 1 matrices about his hips, if he is turned.
 	untwist?: Float64Array;
@@ -2161,6 +2164,11 @@ export const build = (
 	// and thumb grow from.
 	const pn: [V3, V3] = [v3(0, 1, 0), v3(0, -1, 0)];
 	const hd: [V3, V3] = [v3(0, 0, -1), v3(0, 0, -1)];
+	// (And how each is held, for his own hands - see handRig.ts.)
+	const fingers: [FingersOn, FingersOn] = [
+		{ grip: "relaxed" },
+		{ grip: "relaxed" },
+	];
 	const knuckleAt: V3[] = [];
 	const thumbAt: V3[] = [];
 	// A MICROPHONE in his right hand (see look.outfit.mic): his fist round
@@ -2319,6 +2327,25 @@ export const build = (
 		const g = G_HAND + side;
 		pn[side] = palmN;
 		hd[side] = h;
+		// (His own fingers round what he holds: a camera, its grip in his
+		// right hand, its lens up in his left palm - or his left laid over
+		// it, rested on his knee; a microphone. As his pose has it, whatever
+		// is drawn of it here - see gpu/gear.ts.)
+		const camera = q.camera > 0.5 ? 1 : q.cameraLap > 0.5 ? 2 : 0;
+		fingers[side] = cup
+			? { grip, ball: cup, ballR: HELD_BALL_R }
+			: {
+					grip:
+						camera > 0
+							? which === "R"
+								? "shutter"
+								: camera === 1
+									? "cradle"
+									: "drape"
+							: mic
+								? "mic"
+								: grip,
+				};
 		// (See handMasses: on the ball, each finger laid round it.)
 		const ball = cup;
 		const made = handMasses({
@@ -2651,6 +2678,7 @@ export const build = (
 		headDepth: headC.depth - body.headR * 0.4,
 		pn,
 		hd,
+		fingers,
 		...(turned ? { untwist: untwistTable(q, pel) } : {}),
 		head: {
 			x: headC.x,

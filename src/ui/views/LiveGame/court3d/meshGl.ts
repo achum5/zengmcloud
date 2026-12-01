@@ -15,6 +15,7 @@ import {
 	WEAR,
 	wearOf,
 } from "./meshBody.ts";
+import { HAND_META } from "./handMesh.meta.ts";
 import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
 import type { Body } from "./poses.ts";
 import {
@@ -30,7 +31,10 @@ import {
 	meshRig,
 	NECK,
 	rgb,
+	TAPE,
+	TAPE_RGB,
 	THIGH,
+	THUMB,
 	TORSO,
 	UPPER,
 } from "./sculpt.ts";
@@ -70,6 +74,10 @@ const THIGH_R_K = kindIx("thighR");
 const THIGH_L_K = kindIx("thighL");
 const HEAD_K = kindIx("head");
 const NECK_K = kindIx("neck");
+const HAND_R_K = kindIx("handR");
+const HAND_L_K = kindIx("handL");
+const FORE_R_K = kindIx("foreR");
+const FORE_L_K = kindIx("foreL");
 const SHELL_CODE = {
 	"": 0,
 	shorts: 1,
@@ -97,6 +105,11 @@ export const meshGlOk = (): boolean =>
 
 const f1 = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c: readonly number[]) => `vec3(${c.map(f1).join(", ")})`;
+// His hands' thumb and fingers at rest, in the hand's frame (see
+// handMesh.meta.ts): four joints each, and which way each pad faces.
+const CHAINS = Object.values(HAND_META.chains);
+const HAND_JOINTS = CHAINS.flatMap((c) => c.joints.map((j) => v3(j)));
+const HAND_PADS = CHAINS.map((c) => v3(c.pad));
 const ints = (a: readonly number[]) =>
 	`int[${Math.max(1, a.length)}](${(a.length ? a : [0]).join(", ")})`;
 
@@ -333,6 +346,71 @@ void faceOn(vec4 at) {
 // What a point of him is painted (into ink, cloth and tone): of face kind
 // k, at P as posed - T where his trunk alone carries it - so much with his
 // arm, and where on his face it is. And which group of him it is.
+// HIS HAND (see meshBody.ts withHands): each point of it painted where it is
+// on the hand at rest (its face: -10, then along it from his wrist x 1000,
+// out of his palm and to his thumb's side x 400 - see tools/court3d-body/
+// hand.py) - his palm and the inside of his fingers lighter, his nails, tape
+// round his fingers.
+const vec3 HJ[20] = vec3[20](${HAND_JOINTS.join(", ")});
+const vec3 HPAD[5] = vec3[5](${HAND_PADS.join(", ")});
+void handPaint(vec4 face, int side) {
+	vec3 r = vec3(face.y * 0.001, face.z * 0.0025, face.w * 0.0025);
+	// The bone of his thumb or a finger it is nearest, how far along that
+	// (0 where it leaves his palm, 1 its next joint ... 3 its tip) and which
+	// way off it.
+	float best = 1e9;
+	float u = 0.0;
+	int fc = 0;
+	vec3 off = vec3(0.0, 1.0, 0.0);
+	for (int c = 0; c < 5; c++) {
+		for (int k = 0; k < 3; k++) {
+			vec3 a = HJ[c * 4 + k];
+			vec3 ab = HJ[c * 4 + k + 1] - a;
+			float t = clamp(
+				dot(r - a, ab) / dot(ab, ab),
+				k == 0 ? -0.6 : 0.0,
+				k == 2 ? 1.4 : 1.0
+			);
+			vec3 d = r - (a + ab * t);
+			float l = dot(d, d);
+			if (l < best) {
+				best = l;
+				u = float(k) + t;
+				fc = c;
+				off = d;
+			}
+		}
+	}
+	float pad = dot(normalize(off + vec3(0.0, 1e-6, 0.0)), HPAD[fc]);
+	// (His palm itself: its inside, out of it - from the heel of his hand,
+	// none of it round his wrist.)
+	float inPalm = smoothstep(0.0, 0.006, r.y) * smoothstep(-0.004, 0.014, r.x);
+	float onFinger = smoothstep(0.15, 0.45, u);
+	float palm = mix(inPalm, smoothstep(0.1, 0.6, pad), fc == 0 ? smoothstep(0.6, 1.0, u) : onFinger);
+	vec3 c = uP[C_SKIN].rgb;
+	ink = c + (uP[C_PALM].rgb - c) * palm * 0.42;
+	tone = 0.0;
+	cloth = false;
+	// His nail: on the back of his last bone, from a little before its middle
+	// out to its end.
+	float nail = smoothstep(2.38, 2.46, u) * smoothstep(-0.45, -0.6, pad);
+	if (nail > 0.0) {
+		ink = mix(ink, c + (uP[C_PALM].rgb - c) * 0.62 + vec3(6.0, 0.0, 0.0), nail);
+	}
+	// Tape round a finger: its two bones nearest his palm, the joints left
+	// bare (his thumb's two past his palm) - see sculpt.ts tapedFinger.
+	int finger = fc == 0 ? ${THUMB} : fc - 1;
+	float bone = fc == 0 ? u - 1.0 : u;
+	float inBone = fract(bone);
+	if (
+		((int((side == 0 ? uP[GEAR_R] : uP[GEAR_L]).w + 0.5) >> finger) & 1) == 1
+		&& bone >= 0.0 && bone < 2.0
+		&& inBone > ${f1(TAPE.from)} && inBone < ${f1(TAPE.to)}
+	) {
+		ink = uP[MORE].x > 0.0 ? rgbOf(uP[MORE].x - 1.0) : ${v3(TAPE_RGB)};
+		cloth = true;
+	}
+}
 float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	along = 0.0;
 	int mi;
@@ -371,7 +449,10 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		shoeTread = face.z;
 		shoeUp = face.w;
 	} else {
-		mi = massAt(k, P, arm);
+		// (The sleeve of his hand over his wrist painted as his forearm is:
+		// its band, his sleeve.)
+		bool sleeve = (k == ${HAND_R_K} || k == ${HAND_L_K}) && face.y < -1.0;
+		mi = massAt(sleeve ? (k == ${HAND_R_K} ? ${FORE_R_K} : ${FORE_L_K}) : k, P, arm);
 		// (His kit on his torso painted where it is on his torso.)
 		if (mi == ${TORSO_K}) {
 			mi = massAt(k, T, arm);
@@ -391,6 +472,9 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		// (Seen along it: see paint's wristband.)
 		1.0
 	);
+	if ((k == ${HAND_R_K} || k == ${HAND_L_K}) && face.y >= -1.0) {
+		handPaint(face, SIDE[k]);
+	}
 	shoePart = -1;
 	garb = -1;
 	if (uHair.w > 0.5 && (k == ${HEAD_K} || k == ${NECK_K})) {

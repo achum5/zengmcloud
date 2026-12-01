@@ -1,7 +1,7 @@
-import { BODY_META } from "./bodyMesh.meta.ts";
 import {
 	boneIndex,
 	type Mesh,
+	MESH_BONES,
 	MESH_KINDS,
 	type Posed,
 	restJoint,
@@ -24,7 +24,7 @@ import {
 // instead (tools/court3d-body/shade.py: Mesh.shade), reckoned without what
 // the rods account for.
 
-const BONES: readonly string[] = BODY_META.bones;
+const BONES: readonly string[] = MESH_BONES;
 
 // The parts of him: which pieces each is (a point is of a part when its
 // pieces hold PART_HOLD of it - and, of his shorts, when it is one of
@@ -39,10 +39,10 @@ export const PARTS: readonly { name: string; of: RegExp }[] = [
 	{ name: "head", of: /^head$/ },
 	{ name: "upperR", of: /^(upperR|shoulderR)$/ },
 	{ name: "upperL", of: /^(upperL|shoulderL)$/ },
-	{ name: "foreR", of: /^(foreR|handR)$/ },
-	{ name: "foreL", of: /^(foreL|handL)$/ },
-	{ name: "handR", of: /^handR$/ },
-	{ name: "handL", of: /^handL$/ },
+	{ name: "foreR", of: /^(foreR|handR|(thumb|index|middle|ring|little)\dR)$/ },
+	{ name: "foreL", of: /^(foreL|handL|(thumb|index|middle|ring|little)\dL)$/ },
+	{ name: "handR", of: /^(handR|(thumb|index|middle|ring|little)\dR)$/ },
+	{ name: "handL", of: /^(handL|(thumb|index|middle|ring|little)\dL)$/ },
 	{ name: "thighR", of: /^thighR$/ },
 	{ name: "thighL", of: /^thighL$/ },
 	{ name: "shinR", of: /^shinR$/ },

@@ -20,6 +20,7 @@ import {
 	UNDER_IN,
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
+import { HAND_META } from "./handMesh.meta.ts";
 import { STAFF_GARB, STAFF_WEAR } from "./staffWear.ts";
 import { bodyOf, MESH_BUILD, poseAt, skeleton, type V3 } from "./poses.ts";
 
@@ -137,6 +138,44 @@ describe("mesh bodies", () => {
 			}
 			expect(gaps, anim).toBe(0);
 		}
+	});
+
+	test("his hands joined to his forearms: one skin at each wrist", () => {
+		const m = meshData()!;
+		const T = m.all.tris;
+		// (Each edge of his forearms' and hands' faces, and how many faces
+		// have it.)
+		const kinds = new Set(
+			["foreR", "foreL", "handR", "handL"].map((k) => MESH_KINDS.indexOf(k)),
+		);
+		const uses = new Map<string, number>();
+		const handOf = new Map<number, number>();
+		for (let t = 0; t < T.length / 3; t++) {
+			const k = m.all.kind[t]!;
+			if (!kinds.has(k)) {
+				continue;
+			}
+			for (let c = 0; c < 3; c++) {
+				const a = T[t * 3 + c]!;
+				const b = T[t * 3 + ((c + 1) % 3)]!;
+				const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+				uses.set(key, (uses.get(key) ?? 0) + 1);
+				if (MESH_KINDS[k]!.startsWith("hand")) {
+					handOf.set(a, k);
+				}
+			}
+		}
+		// Near his hands (an edge with a point of a hand in it), each edge two
+		// faces': none open, none folded over another.
+		let near = 0;
+		for (const [key, n] of uses) {
+			const [a, b] = key.split(" ").map(Number);
+			if (handOf.has(a!) || handOf.has(b!)) {
+				near += 1;
+				expect(n, key).toBe(2);
+			}
+		}
+		expect(near).toBeGreaterThan(2000);
 	});
 
 	test("his shorts as long as his season's", () => {
@@ -628,11 +667,17 @@ describe("mesh bodies", () => {
 
 	// The officials' and the coaches' clothes (staffWear.ts): cloth of their
 	// own after the body's points, each outfit the body's faces it leaves
-	// showing and its own.
+	// showing and its own - his hands after the body's points, and in each.
 	test("an official's and a coach's clothes made as cloth", () => {
 		const m = meshData()!;
 		expect(m.staff).toBeDefined();
-		expect(m.staffFrom).toBe(BODY_META.points);
+		expect(m.staffFrom).toBe(BODY_META.points + 2 * HAND_META.points);
+		const handR = MESH_KINDS.indexOf("handR");
+		const handL = MESH_KINDS.indexOf("handL");
+		let hands = 0;
+		for (let t = 0; t < m.kind.length; t++) {
+			hands += m.kind[t] === handR || m.kind[t] === handL ? 1 : 0;
+		}
 		const seen = new Set<number>();
 		for (let i = m.staffFrom; i < m.n; i++) {
 			seen.add(garbOf(m, i));
@@ -650,6 +695,7 @@ describe("mesh bodies", () => {
 			let own = 0;
 			let bareTorso = 0;
 			let bareShin = 0;
+			let bareHands = 0;
 			const garbs = new Set<number>();
 			for (let t = 0; t < f.kind.length; t++) {
 				const v = f.tris[t * 3]!;
@@ -662,6 +708,7 @@ describe("mesh bodies", () => {
 					expect(v).toBeLessThan(m.nBare);
 					bareTorso += f.kind[t] === torso ? 1 : 0;
 					bareShin += f.kind[t] === shin ? 1 : 0;
+					bareHands += f.kind[t] === handR || f.kind[t] === handL ? 1 : 0;
 				}
 			}
 			expect(own, cloth).toBeGreaterThan(4000);
@@ -670,6 +717,7 @@ describe("mesh bodies", () => {
 			// but for his skin in an official's V-neck, his shirt in a suit's
 			// open front.)
 			expect(bareShin, cloth).toBeLessThan(80);
+			expect(bareHands, cloth).toBe(hands);
 			expect(bareTorso, cloth).toBeLessThan(cloth === "quarterZip" ? 60 : 500);
 		}
 	});

@@ -1,4 +1,3 @@
-import { BODY_META } from "../bodyMesh.meta.ts";
 import type { Camera } from "../camera.ts";
 import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
@@ -11,6 +10,7 @@ import {
 	facesIn,
 	GARB,
 	type Mesh,
+	MESH_BONES,
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
@@ -75,17 +75,18 @@ import { coarserBodies } from "./lod.ts";
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
 // the pieces that hold it and where in each - and each frame only each
-// man's 23 pieces as posed (a row of numbers each: see BONE). The card does
-// for every point of him what meshBody.ts skinned does - where it is, where
-// his trunk alone carries it, his ribs kept under a raised arm - and for
-// every pixel of him what the sprite's card does (see meshGl.ts MESH_PAINT):
+// man's pieces as posed, his body's and his fingers' (a row of numbers
+// each: see BONE). The card does for every point of him what meshBody.ts
+// skinned does - where it is, where his trunk alone carries it, his ribs
+// kept under a raised arm - and for every pixel of him what the sprite's
+// card does (see meshGl.ts MESH_PAINT):
 // what he wears there, painted as sculpt.ts paints it (his jersey's cut and
 // trim, his team's picture, his number and name, his shorts, socks, shoes,
 // sleeves and bands), and lit the same.
 
-const B = BODY_META.bones.length;
+const B = MESH_BONES.length;
 // (His head's piece: his neck, as posed - see meshBody.ts poseBones.)
-const HEAD_BONE = BODY_META.bones.indexOf("head");
+const HEAD_BONE = MESH_BONES.indexOf("head");
 // His reflection in the floor, lit as a render has him: all of it from the
 // floor to this far up him (of his height), none from this far - about as
 // much of him in all as the steps of sprite.ts SHINE_BANDS show.
@@ -806,8 +807,40 @@ const lodOf = (g: MenGl, wear: number, lod: number) => {
 };
 // What else it costs for a point to go onto another (see lod.ts): unlike
 // bones moving them (so he bends where he did), unlike in how much they go
-// with his arm (where his jersey is cut) or his chest as it goes up.
+// with his arm (where his jersey is cut) or his chest as it goes up. (His
+// fingers' bones his hand's, here: a man that small, his fingers as one.)
 const UNLIKE = 2e-4;
+const LIKE_BONE = MESH_BONES.map((name, b) =>
+	/^(thumb|index|middle|ring|little)\d[LR]$/.test(name)
+		? MESH_BONES.indexOf(`hand${name.slice(-1)}`)
+		: b,
+);
+// (And his hands - each point as much as his hand and fingers hold it -
+// made so much smaller round his wrist, as they are let go: in coarser
+// bodies their faces go before his body's. Their points stay where they
+// are.)
+const HANDS_SMALLER = 0.3;
+const HAND_BONES = [MESH_BONES.indexOf("handR"), MESH_BONES.indexOf("handL")];
+const smallerHands = (m: Mesh, rest: Float32Array) => {
+	const pos = rest.slice();
+	for (let i = 0; i < m.n; i++) {
+		for (const hb of HAND_BONES) {
+			let w = 0;
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				w += LIKE_BONE[m.bone[j]!] === hb ? m.weight[j]! : 0;
+			}
+			if (w <= 0) {
+				continue;
+			}
+			const k = 1 - (1 - HANDS_SMALLER) * w;
+			for (let c = 0; c < 3; c++) {
+				const at = MESH_REST[hb * 12 + c]!;
+				pos[i * 3 + c] = at + (rest[i * 3 + c]! - at) * k;
+			}
+		}
+	}
+	return pos;
+};
 // (Made once for the mesh, in and out of his uniform.)
 const coarser = new WeakMap<Mesh, ReturnType<typeof coarserBodies>[]>();
 const SHOE_KIND = MESH_KINDS.map((k) => k.startsWith("shoe"));
@@ -825,7 +858,7 @@ const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 	const w = new Float32Array(m.n * B);
 	for (let i = 0; i < m.n; i++) {
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-			w[i * B + m.bone[j]!]! += m.weight[j]!;
+			w[i * B + LIKE_BONE[m.bone[j]!]!]! += m.weight[j]!;
 		}
 	}
 	const unlike = (i: number, j: number) => {
@@ -854,7 +887,7 @@ const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 	}
 	const T = tris.length / 3;
 	const made = coarserBodies(
-		rest,
+		smallerHands(m, rest),
 		tris,
 		kind,
 		unlike,
