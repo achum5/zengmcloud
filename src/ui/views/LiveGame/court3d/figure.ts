@@ -21,6 +21,7 @@ import { capBack, capSide, type Cap } from "./cap.ts";
 import { cutTo, type Cut } from "./cut.ts";
 import {
 	GEAR_NOW,
+	CALF_SLEEVES_FROM,
 	SOCK_TOP,
 	TEAM_GEAR_FROM,
 	gearHabit,
@@ -102,16 +103,17 @@ export type Gear = {
 	// stripes round their top, from the top down.
 	sockTop?: number;
 	sockStripes?: string[];
-	// A sleeve on his calf, from under his knee to his ankle. (Not yet drawn.)
+	// A sleeve on his calf, from under his knee to his ankle.
 	calf?: { legs: "R" | "L" | "RL"; color: string };
 	// A T-shirt under his jersey, its short sleeves showing: its color. (Not
 	// yet drawn.)
 	tee?: string;
-	// Worn for an injury (see hurtGear below; none of them drawn yet): a pad
-	// on his elbow, tape round the fingers of a hand, a brace on his ankle
-	// over the sock, a clear mask over a broken nose, goggles.
+	// Worn for an injury (see hurtGear below): a pad on his elbow, tape round
+	// fingers of a hand (which: see tapeFingers), a brace on his ankle over
+	// the sock, a clear mask over a broken nose, goggles (the last two not
+	// yet drawn).
 	elbow?: { arms: "R" | "L" | "RL"; color: string };
-	tape?: { hands: "R" | "L" | "RL" };
+	tape?: { hands: "R" | "L" | "RL"; fingers: number };
 	ankle?: { legs: "R" | "L" | "RL"; color: string };
 	mask?: true;
 	goggles?: true;
@@ -1757,6 +1759,22 @@ type Sides = "R" | "L" | "RL";
 const withSide = (had: Sides | undefined, side: "R" | "L"): Sides =>
 	had === undefined || had === side ? side : "RL";
 
+// Which fingers of a hand he tapes (bits, his first finger 1 to his little
+// finger 8: see sculpt.ts tapedFinger) - the same ones every time. Mostly two
+// taped together, the little finger to the one beside it most; or one alone.
+const TAPED: readonly (readonly [number, number])[] = [
+	[0.4, 0b1100],
+	[0.6, 0b0110],
+	[0.75, 0b0011],
+	[0.85, 0b1000],
+	[0.93, 0b0100],
+	[1, 0b0010],
+];
+export const tapeFingers = (pid: number): number => {
+	const r = gearTrait(pid, "tape-fingers");
+	return TAPED.find(([upTo]) => r < upTo)![1];
+};
+
 // His own gear - and the color of it (a piece picked with no color of its
 // own is in that).
 const autoGear = (
@@ -2047,7 +2065,7 @@ const autoGear = (
 				}
 				break;
 			case "calf":
-				if (s >= 2008 && !covered) {
+				if (s >= CALF_SLEEVES_FROM && !covered) {
 					gear.calf = {
 						legs: withSide(gear.calf?.legs, side),
 						color: gear.calf?.color ?? color(),
@@ -2068,7 +2086,10 @@ const autoGear = (
 				};
 				break;
 			case "hand":
-				gear.tape = { hands: withSide(gear.tape?.hands, side) };
+				gear.tape = {
+					hands: withSide(gear.tape?.hands, side),
+					fingers: tapeFingers(pid),
+				};
 				break;
 			case "elbow":
 				if (s >= 2001) {
@@ -2259,7 +2280,7 @@ const pickedGear = (
 	if (picks.tape === null) {
 		delete gear.tape;
 	} else if (picks.tape) {
-		gear.tape = { hands: picks.tape.hands };
+		gear.tape = { hands: picks.tape.hands, fingers: tapeFingers(pid) };
 	}
 	if (picks.ankle === null) {
 		delete gear.ankle;

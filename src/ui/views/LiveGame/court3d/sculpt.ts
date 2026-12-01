@@ -760,6 +760,8 @@ export type Cut = {
 	// How far up his shin from his ankle his socks come, as he stands (see
 	// sockLines).
 	sockUp: number;
+	// How far up it a brace on his ankle comes (see BRACE_TOP).
+	braceUp: number;
 	sole: number;
 	// How high a sneaker comes up his ankle (the mesh's: see meshBody.ts).
 	shoeTop: number;
@@ -998,6 +1000,12 @@ const DRIBBLE_TOUCH = 0.12;
 const MEET_REACH = 0.05;
 // Fingertips this wide (pixels, the radius) and more show their nails.
 const NAIL_PX = 2.2;
+// A hand: how long, of his height, wrist to knuckles and on; each finger's
+// length of that (first finger to little finger); each of a finger's three
+// bones' share of it, from the knuckle out.
+export const HAND_L = 0.118;
+export const FINGER_LENS = [0.4, 0.44, 0.41, 0.33] as const;
+export const FINGER_BONES = [0.47, 0.3, 0.23] as const;
 export const BEND_HI = [1.6, 1.9, 1.3];
 
 // A finger on a ball: the bend at a joint - at (x, y) in the finger's plane,
@@ -1441,7 +1449,7 @@ export const handMasses = ({
 	// `r` thick, on it (none, it does not reach).
 	onto?: (base: V3, d: V3, r: number) => Bend | undefined;
 }): { knuckles: V3; thumb: V3 } => {
-	const L = H * 0.118;
+	const L = H * HAND_L;
 	const halfW = H * b.halfW;
 	const palmR = H * b.palmR;
 	const thin = b.thin === undefined ? undefined : H * b.thin;
@@ -1462,7 +1470,7 @@ export const handMasses = ({
 		);
 	}
 	const fingerR = H * b.fingerR;
-	const lens = [0.4, 0.44, 0.41, 0.33];
+	const lens = FINGER_LENS;
 	// The joints of a finger (or the thumb) from base, set off along d: each
 	// bone's length, its bend at rest, and how far it bends back and forward
 	// - on the ball, as far as lays it on the ball instead.
@@ -1565,7 +1573,7 @@ export const handMasses = ({
 			const pts = lay(
 				addV(knuckles, ts, o * halfW * 0.85),
 				h,
-				[0.47, 0.3, 0.23].map((k) => k * L * 0.42),
+				FINGER_BONES.map((k) => k * L * 0.42),
 				restOf(1),
 				palmR * 0.8,
 			);
@@ -1584,7 +1592,7 @@ export const handMasses = ({
 			const pts = lay(
 				base,
 				unit(addV(h, ts, across * spread)),
-				[0.47, 0.3, 0.23].map((k) => k * len),
+				FINGER_BONES.map((k) => k * len),
 				restOf(i),
 				fingerR,
 			);
@@ -2577,6 +2585,7 @@ export const build = (
 		backAt: H * (look.real ? 0.036 : 0.03),
 		trim: Math.max(H * 0.0085, 1.2 / kMid),
 		sockUp: sockUpOf(look.gear?.sockTop ?? SOCK_TOP.crew, body),
+		braceUp: sockUpOf(BRACE_TOP, body),
 		sole: body.ankleR * 0.6,
 		shoeTop: body.ankleH + body.ankleR * 1.4,
 		hipStripe: body.hipW + body.thighR * 0.8,
@@ -2681,6 +2690,38 @@ export const sockStripeAt = (down: number, shin: number, n: number): number => {
 	return i < n && x - i * pitch < SOCK_STRIPE.width ? i : -1;
 };
 
+// THE REST OF WHAT HE WEARS ON HIS ARMS AND LEGS. A sleeve on his calf: up
+// his shin to just under his knee (of its length, from his ankle), its top
+// a hem a shade off it; the bottom of it under his sock. A brace on his
+// ankle, over his sock: its top so high on a real man (of his height, as
+// SOCK_TOP), bound with a strip a shade off it so wide (of his shin). A pad
+// round his elbow: so far down his upper arm (of it), and so far down his
+// forearm. Tape round a finger (each a bit of GearTape fingers, first finger
+// 1 to little finger 8): its two bones nearest the knuckle, all but their
+// ends, white.
+export const CALF_TOP = 0.86;
+export const CALF_HEM = 0.035;
+export const BRACE_TOP = 0.1;
+export const BRACE_EDGE = 0.035;
+export const ELBOW_PAD = { upper: 0.78, fore: 0.24 } as const;
+export const TAPE = { from: 0.14, to: 0.86 } as const;
+export const TAPE_RGB: RGB = [242, 240, 233];
+// (Of a bone of a finger, how long it is of the finger: past this, one of
+// the two nearest the knuckle.)
+export const TAPED_BONE = (FINGER_BONES[1] + FINGER_BONES[2]) / 2;
+// A shade off a color: darker if it is light, lighter if dark.
+export const shadeOff = (c: RGB): RGB =>
+	0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 128
+		? scaled(c, 0.8)
+		: [
+				c[0] + (255 - c[0]) * 0.22,
+				c[1] + (255 - c[1]) * 0.22,
+				c[2] + (255 - c[2]) * 0.22,
+			];
+// Whether a finger (0 the first, 3 the little one) is taped.
+export const tapedFinger = (fingers: number, i: number) =>
+	i >= 0 && i < 4 && ((fingers >> i) & 1) === 1;
+
 // ---- painting him -------------------------------------------------------------
 
 // What he is made of, by part, in this light.
@@ -2709,6 +2750,12 @@ export type Palette = {
 	fore: [RGB, RGB];
 	wrist: [RGB | undefined, RGB | undefined];
 	knee: [RGB | undefined, RGB | undefined];
+	// A sleeve on a calf, a pad on an elbow, a brace on an ankle; the fingers
+	// taped on each hand (see tapedFinger).
+	calf: [RGB | undefined, RGB | undefined];
+	elbow: [RGB | undefined, RGB | undefined];
+	ankle: [RGB | undefined, RGB | undefined];
+	tape: [number, number];
 	shirt?: RGB;
 	tie?: RGB;
 	stripes?: RGB;
@@ -2787,6 +2834,26 @@ export const paletteOf = (look: Look): Palette => {
 		),
 		knee: both((w) =>
 			gear?.knee?.legs.includes(w) ? rgb(gear.knee.color) : undefined,
+		),
+		calf: both((w) =>
+			gear?.calf?.legs.includes(w) && !outfit && !look.street
+				? rgb(gear.calf.color)
+				: undefined,
+		),
+		elbow: both((w) =>
+			gear?.elbow?.arms.includes(w) && !outfit && !look.street
+				? rgb(gear.elbow.color)
+				: undefined,
+		),
+		ankle: both((w) =>
+			gear?.ankle?.legs.includes(w) && !outfit && !look.street
+				? rgb(gear.ankle.color)
+				: undefined,
+		),
+		tape: both((w) =>
+			gear?.tape?.hands.includes(w) && !outfit && !look.street
+				? gear.tape.fingers
+				: 0,
 		),
 		...(outfit?.shirt
 			? { shirt: rgb(outfit.shirt), lapel: scaled(jersey, 0.7) }
@@ -3377,8 +3444,9 @@ export const meshRig = (
 		const leg = side ? sk.legL : sk.legR;
 		const arm = side ? sk.armL : sk.armR;
 		const tip = leg.tip ?? leg.end;
+		// (len: seen along it, not end on - see paint's wristband.)
 		const m = (kind: number, group: number, A: V3, B: V3) =>
-			({ kind, group, side, A, B }) as unknown as Mass;
+			({ kind, group, side, A, B, len: 1 }) as unknown as Mass;
 		if (name.startsWith("upper")) {
 			return m(UPPER, G_ARM + side, arm.root, arm.mid);
 		}
@@ -3947,6 +4015,14 @@ export const sculpt = (
 				if (fc.kind === FORE && band && t > 0.76 && t < 0.97 && fc.len > 0) {
 					c = band;
 				}
+				// A pad round his elbow.
+				const pad = pal.elbow[side];
+				if (
+					pad &&
+					(fc.kind === UPPER ? t > ELBOW_PAD.upper : t < ELBOW_PAD.fore)
+				) {
+					c = pad;
+				}
 				if (look.outfit?.sleeves === "short" && fc.kind === UPPER && t > 0.55) {
 					c = pal.skin;
 				}
@@ -3969,6 +4045,7 @@ export const sculpt = (
 				if (fc.kind === SHIN) {
 					const l = shins[side]!;
 					const up = Pf * l[0] + Ps * l[1] + Pu * l[2] - l[3];
+					const calf = pal.calf[side];
 					if (up < cut.sockUp) {
 						c = pal.sock;
 						const stripes = pal.sockStripes;
@@ -3978,6 +4055,15 @@ export const sculpt = (
 						if (i >= 0) {
 							c = stripes![i]!;
 						}
+					} else if (calf && up < body.shin * CALF_TOP) {
+						c = up > body.shin * (CALF_TOP - CALF_HEM) ? shadeOff(calf) : calf;
+					}
+					const brace = pal.ankle[side];
+					if (brace && up < cut.braceUp) {
+						c =
+							up > cut.braceUp - body.shin * BRACE_EDGE
+								? shadeOff(brace)
+								: brace;
 					}
 				}
 				// A pad round the knee.
@@ -4136,6 +4222,20 @@ export const sculpt = (
 				ink.r = c[0] + (pal.palm[0] - c[0]) * e;
 				ink.g = c[1] + (pal.palm[1] - c[1]) * e;
 				ink.b = c[2] + (pal.palm[2] - c[2]) * e;
+				// Tape round a finger.
+				const finger = fc.group - G_FINGER - side * 5;
+				if (
+					tapedFinger(pal.tape[side]!, finger) &&
+					t > TAPE.from &&
+					t < TAPE.to &&
+					Math.hypot(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u) >
+						body.H * HAND_L * FINGER_LENS[finger]! * TAPED_BONE
+				) {
+					ink.r = TAPE_RGB[0];
+					ink.g = TAPE_RGB[1];
+					ink.b = TAPE_RGB[2];
+					ink.cloth = true;
+				}
 				break;
 			}
 			default: {

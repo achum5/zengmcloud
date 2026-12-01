@@ -361,7 +361,8 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		P,
 		mA(mi),
 		mB(mi),
-		0.0
+		// (Seen along it: see paint's wristband.)
+		1.0
 	);
 	shoePart = -1;
 	garb = -1;

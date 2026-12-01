@@ -228,6 +228,9 @@ export const headbandWorn = (
 	return share >= 1 || gearHabit(pid, "headband", season) < share;
 };
 
+// The first season anybody wore a sleeve on his calf.
+export const CALF_SLEEVES_FROM = 2008;
+
 // The last season there is anything to go by: a season with no year, or one
 // still to come, is dressed as this one.
 export const GEAR_NOW = 2027;

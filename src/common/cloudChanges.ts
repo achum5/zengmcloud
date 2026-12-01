@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 847,
+		date: "2026-12-01",
+		text: "3D game: wristbands show on players again. Players coming back from an injury can now wear a calf sleeve, a pad on the elbow, white tape round a finger or two, or a brace on the ankle over the sock, and Customize Player has a row for each so you can put them on anyone, on either side, in any color.",
+	},
+	{
 		n: 846,
 		date: "2026-12-01",
 		text: "Draft night: a prospect's family at his table now looks like him. His mother, father and brother share his skin tone, his hair color and some of his features, and his parents look their age, with gray in their hair and lines on their faces. The other tables in the room are families too. The same goes for the room on the Draft page while a team is on the clock.",
