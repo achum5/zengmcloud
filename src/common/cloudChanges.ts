@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 908,
+		date: "2026-12-01",
+		text: "3D games: players' hips no longer drop and pop back up in a frame when a foot planted far out lifts, lands or leaves the floor; a defender backing off at an angle side-steps instead of backpedalling; arms no longer swap sides as a move starts off a player's last steps; and the picture no longer stalls for a moment just after a cut to a key play.",
+	},
+	{
 		n: 907,
 		date: "2026-12-01",
 		text: "3D games: players now play to their ratings. Learned from real NBA tracking of players with known ratings, stars keep the ball longer, attack more and get deeper into the defense, while low-rated players move it on quickly; spacing, screens and movement read every man's ratings too.",
