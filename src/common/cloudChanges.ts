@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 841,
+		date: "2026-12-01",
+		text: "Gear: pick a player's shoe cut (low, mid, high or old canvas) in Customize Player. Canvas picked on a modern player turns his shoes into plain white or black canvas ones, and the preview shows the cut.",
+	},
+	{
 		n: 840,
 		date: "2026-12-01",
 		text: "3D game: players' shoes now come in three cuts. Low-tops sit under the ankle, high-tops (and the old canvas sneakers) come up over it, and the rest are mids, as each player wore them in his era. About half the players today wear low-tops, and high-tops were the shoe of the eighties.",

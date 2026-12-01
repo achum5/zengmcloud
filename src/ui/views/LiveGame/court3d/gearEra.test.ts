@@ -12,6 +12,7 @@ import {
 	kneeAge,
 	oneLegShare,
 	shoeCutFor,
+	shoeCutWorn,
 } from "./gearEra.ts";
 
 const colors: [string, string, string] = ["#0b3d91", "#f2a900", "#ffffff"];
@@ -213,6 +214,35 @@ describe("gear by season", () => {
 		assert.strictEqual(now.canvas, 0);
 		assert.strictEqual(shoeCutFor(0.99, 1960), "canvas");
 		assert.strictEqual(shoeCutFor(0.99, 2000), "mid");
+		// Picked out of their time: canvas after the seventies, a low cut
+		// before them, a mid one before the late seventies.
+		assert.isTrue(shoeCutWorn("canvas", 1965));
+		assert.isFalse(shoeCutWorn("canvas", 1985));
+		assert.isFalse(shoeCutWorn("low", 1965));
+		assert.isFalse(shoeCutWorn("mid", 1970));
+		assert.isTrue(shoeCutWorn("mid", 2000));
+		assert.isTrue(shoeCutWorn("low", GEAR_NOW));
+		assert.isTrue(shoeCutWorn("high", GEAR_NOW));
+		// Canvas picked on a man in leather: white or black canvas, and no
+		// picture on them; leather picked on a man in canvas: a white sole.
+		for (let pid = 0; pid < 40; pid++) {
+			const canvas = gearFor(pid, home, {
+				colors,
+				season: GEAR_NOW,
+				picks: { cut: "canvas" },
+			});
+			assert.strictEqual(canvas.cut, "canvas");
+			assert.include(["#1b1b20", "#f4f4f4"], canvas.shoe);
+			assert.strictEqual(canvas.sole, "#ece8dc");
+			assert.isUndefined(canvas.shoeArt);
+			const leather = gearFor(pid, home, {
+				colors,
+				season: 1965,
+				picks: { cut: "high" },
+			});
+			assert.strictEqual(leather.cut, "high");
+			assert.strictEqual(leather.sole, "#f4f1ea");
+		}
 		// Nobody in a T-shirt under his jersey in 2010; a few now.
 		let tees = 0;
 		for (let pid = 0; pid < N; pid++) {
