@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 860,
+		date: "2026-12-01",
+		text: "3D games: the suites above the lower bowl are rebuilt. Each is now a warm, lit room behind glass, with lights in the ceiling, a counter and a TV on the back wall and some with a colored wall, and the rooms round the corners are the same size as the rest instead of one long dark room.",
+	},
+	{
 		n: 859,
 		date: "2026-12-01",
 		text: "Customize Player and Team Gear: the player in the gear preview now wears his team's real 3D jersey from Team Info, as in the game. And Customize Player has a season pick under the preview: he is shown in that season's team, colors and number, with the gear his era wore.",
