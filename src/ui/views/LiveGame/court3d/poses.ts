@@ -154,6 +154,11 @@ export type Pose = {
 	faceN: number;
 	faceF: number;
 	faceHi: number;
+	// Each hand holding a squeeze bottle up to his mouth (0 to 1): out in
+	// front of it and a little over it, the spout in his mouth, its end
+	// tipped up (see DRINK, benchHeld.ts).
+	drinkN: number;
+	drinkF: number;
 	// Each hand flat on his chest, over his heart (0 to 1).
 	heartN: number;
 	heartF: number;
@@ -242,6 +247,8 @@ const BASE: Pose = {
 	faceN: 0,
 	faceF: 0,
 	faceHi: 0,
+	drinkN: 0,
+	drinkF: 0,
 	heartN: 0,
 	heartF: 0,
 	clasp: 0,
@@ -277,6 +284,7 @@ const SIDES: [keyof Pose, keyof Pose][] = [
 	["flexN", "flexF"],
 	["hugN", "hugF"],
 	["faceN", "faceF"],
+	["drinkN", "drinkF"],
 	["heartN", "heartF"],
 ];
 export const mirror = (q: Pose): Pose => {
@@ -3513,25 +3521,61 @@ const BENCH_SLUMP = benched({
 	wide: 0.45,
 	nod: 8,
 });
+// Down beside his chair for his bottle, his near hand on the floor by it, his
+// other on his knee; back over his near shoulder for his towel off the back
+// of his chair.
+const BENCH_REACH_DOWN = benched({
+	lean: 38,
+	tilt: -14,
+	twist: -10,
+	shN: 8,
+	elN: 12,
+	abN: 24,
+	nod: 18,
+	onKneeF: 1,
+});
+const BENCH_REACH_BACK = benched({
+	lean: -4,
+	twist: -28,
+	tilt: 6,
+	shN: -38,
+	elN: 50,
+	abN: 34,
+	nod: 4,
+	onKneeF: 1,
+});
 // (Each way of sitting breathes: two frames a little apart, slowly.)
 const breathing = (q: Pose) => (i: number) =>
 	i ? { ...q, lean: q.lean + 2, nod: q.nod - 2 } : q;
-// A fist pumped, from his shoulder down to his hip and up: so many times,
-// from `from` to `to` of the way through.
-const pumps = (
-	base: Pose,
-	n: number,
-	from: number,
-	to: number,
-): [number, Pose][] => {
+// A TOWEL WAVED over his head (see benchUpTowel): from and to how far
+// through, swung side to side so many times - his arm out to his side and
+// back in, the towel hanging from his fist the other way (see benchHeld.ts).
+export const TOWEL_WAVE = { from: 0.14, to: 0.84, swings: 3, out: 16 };
+export const towelSwing = (phase: number): number => {
+	const u = (phase - TOWEL_WAVE.from) / (TOWEL_WAVE.to - TOWEL_WAVE.from);
+	return u <= 0 || u >= 1
+		? 0
+		: Math.sin(u * TOWEL_WAVE.swings * 2 * Math.PI) * Math.sin(u * Math.PI);
+};
+const towelWave = (): [number, Pose][] => {
 	const keys: [number, Pose][] = [];
-	const step = (to - from) / (n * 2);
-	for (let i = 0; i < n * 2; i++) {
+	const n = TOWEL_WAVE.swings * 4;
+	for (let i = 1; i < n; i++) {
+		const u = TOWEL_WAVE.from + ((TOWEL_WAVE.to - TOWEL_WAVE.from) * i) / n;
+		const w = towelSwing(u);
 		keys.push([
-			from + step * (i + 1),
-			i % 2 === 0
-				? { ...base, shN: 62, elN: 128, abN: 16, nod: base.nod - 6 }
-				: { ...base, shN: 22, elN: 98, abN: 12, lean: base.lean + 8 },
+			u,
+			stood({
+				shN: 168 - 4 * Math.abs(w),
+				elN: 18,
+				abN: 24 + TOWEL_WAVE.out * w,
+				shF: 118,
+				elF: 34,
+				abF: 32,
+				yell: 1,
+				nod: -8,
+				lean: -3,
+			}),
 		]);
 	}
 	return keys;
@@ -13525,7 +13569,8 @@ export const ANIMS = {
 		fps: 1.2,
 		pose: (i) => ({ ...BENCH_LEAN, nod: i ? -12 : -2 }),
 	},
-	// His team's basket: clapping in his chair; a fist pumped, shouting.
+	// His team's basket: clapping in his chair; a fist pumped (a big one, a
+	// big moment - see benchLife.ts).
 	benchClap: {
 		kind: "act",
 		n: 10,
@@ -13535,13 +13580,75 @@ export const ANIMS = {
 			[1, benched({ lean: 8, grin: 1 })],
 		],
 	},
+	// "Yes!": his fist up in front of his chin, then pulled down hard to
+	// his hip, his elbow driven back, his head with it, shouting - once,
+	// and a smaller one after; his other hand on his knee.
 	benchFist: {
 		kind: "act",
-		n: 10,
+		n: 12,
 		keys: [
-			[0, benched({ lean: 8 })],
-			...pumps(benched({ lean: 10, yell: 1 }), 2, 0.05, 0.75),
-			[1, benched({ lean: 8, grin: 1 })],
+			[0, benched({ lean: 8, onKneeF: 1 })],
+			[
+				0.16,
+				benched({
+					lean: 12,
+					nod: -8,
+					shN: 64,
+					elN: 124,
+					abN: 16,
+					onKneeF: 1,
+					yell: 0.4,
+				}),
+			],
+			[
+				0.28,
+				benched({
+					lean: 24,
+					nod: 10,
+					shN: -6,
+					elN: 104,
+					abN: 12,
+					onKneeF: 1,
+					yell: 1,
+				}),
+			],
+			[
+				0.44,
+				benched({
+					lean: 18,
+					nod: 0,
+					shN: 22,
+					elN: 112,
+					abN: 14,
+					onKneeF: 1,
+					yell: 0.8,
+				}),
+			],
+			[
+				0.56,
+				benched({
+					lean: 22,
+					nod: 8,
+					shN: -2,
+					elN: 100,
+					abN: 12,
+					onKneeF: 1,
+					yell: 0.7,
+				}),
+			],
+			[
+				0.8,
+				benched({
+					lean: 14,
+					nod: -2,
+					shN: 24,
+					elN: 70,
+					abN: 14,
+					onKneeF: 1,
+					grin: 1,
+				}),
+			],
+			[1, benched({ lean: 10, grin: 0.6 })],
 		],
 	},
 	// Thrown back in his chair by one of theirs (a dunk, a three), his arms
@@ -13594,6 +13701,209 @@ export const ANIMS = {
 			[1, benched({ lean: 20, nod: 4, onKneeN: 0.6, onKneeF: 0.6 })],
 		],
 	},
+	// A three: his arm up, three fingers up.
+	benchThree: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, benched({ lean: 8 })],
+			[
+				0.18,
+				benched({
+					lean: 0,
+					nod: -10,
+					shN: 150,
+					elN: 30,
+					abN: 22,
+					onKneeF: 1,
+					yell: 0.6,
+				}),
+			],
+			[
+				0.7,
+				benched({
+					lean: 2,
+					nod: -6,
+					shN: 156,
+					elN: 24,
+					abN: 18,
+					onKneeF: 1,
+					grin: 1,
+				}),
+			],
+			[1, benched({ lean: 8, grin: 0.6 })],
+		],
+	},
+	// Pointing out at the man who did it (a charge he took, a basket).
+	benchPoint: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, benched({ lean: 8 })],
+			[
+				0.18,
+				benched({
+					lean: 14,
+					nod: -6,
+					shN: 84,
+					elN: 8,
+					abN: 8,
+					onKneeF: 1,
+					yell: 0.7,
+				}),
+			],
+			[
+				0.62,
+				benched({
+					lean: 12,
+					nod: -4,
+					shN: 90,
+					elN: 6,
+					abN: 6,
+					onKneeF: 1,
+					grin: 1,
+				}),
+			],
+			[1, benched({ lean: 8, grin: 0.6 })],
+		],
+	},
+	// A block: his arm swung down through the air, swatting it away - get
+	// that out of here - and again.
+	benchSwat: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, benched({ lean: 8 })],
+			[
+				0.14,
+				benched({
+					lean: 0,
+					nod: -8,
+					shN: 140,
+					elN: 40,
+					abN: 22,
+					onKneeF: 1,
+					yell: 0.8,
+				}),
+			],
+			[
+				0.3,
+				benched({
+					lean: 20,
+					nod: 6,
+					shN: 36,
+					elN: 18,
+					abN: 12,
+					onKneeF: 1,
+					yell: 1,
+				}),
+			],
+			[
+				0.46,
+				benched({
+					lean: 8,
+					nod: -4,
+					shN: 104,
+					elN: 36,
+					abN: 18,
+					onKneeF: 1,
+					yell: 0.6,
+				}),
+			],
+			[
+				0.6,
+				benched({
+					lean: 18,
+					nod: 4,
+					shN: 30,
+					elN: 24,
+					abN: 10,
+					onKneeF: 1,
+					grin: 1,
+				}),
+			],
+			[1, benched({ lean: 10, grin: 0.6 })],
+		],
+	},
+	// A foul called on his team: his hands out by his hips, palms up -
+	// what? - and his head shaken, turned to the man next to him.
+	benchProtest: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, benched({ lean: 8 })],
+			[
+				0.18,
+				benched({
+					lean: 4,
+					nod: -8,
+					shN: 30,
+					elN: 80,
+					abN: 38,
+					shF: 30,
+					elF: 80,
+					abF: 38,
+					yell: 0.7,
+				}),
+			],
+			[
+				0.42,
+				benched({
+					lean: 2,
+					nod: -6,
+					twist: 8,
+					shN: 34,
+					elN: 74,
+					abN: 44,
+					shF: 34,
+					elF: 74,
+					abF: 44,
+					yell: 0.5,
+				}),
+			],
+			[
+				0.62,
+				benched({
+					lean: 10,
+					nod: 4,
+					twist: -6,
+					shN: 24,
+					elN: 72,
+					abN: 26,
+					shF: 24,
+					elF: 72,
+					abF: 26,
+				}),
+			],
+			[0.8, benched({ lean: 14, nod: 6, twist: 4 })],
+			[1, benched({ lean: 10 })],
+		],
+	},
+	// A travel called on the other team: his fists rolled over each other in
+	// front of him, the official's signal - grinning.
+	benchTravel: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, benched({ lean: 8 })],
+			...[0.16, 0.26, 0.36, 0.46, 0.56, 0.66].map((u, i): [number, Pose] => [
+				u,
+				benched({
+					lean: 12,
+					nod: -4,
+					shN: i % 2 ? 46 : 62,
+					elN: i % 2 ? 116 : 104,
+					abN: 10,
+					shF: i % 2 ? 62 : 46,
+					elF: i % 2 ? 104 : 116,
+					abF: 10,
+					grin: 0.7,
+				}),
+			]),
+			[0.84, benched({ lean: 10, grin: 1 })],
+			[1, benched({ lean: 8, grin: 0.5 })],
+		],
+	},
 	// A dead ball: his arms up over his head, stretching, and down; his
 	// hands down over his face, wiping it.
 	benchStretch: {
@@ -13640,6 +13950,54 @@ export const ANIMS = {
 			[0.5, benched({ lean: 18, nod: 16, faceN: 1, faceF: 1, faceHi: 0.1 })],
 			[0.7, benched({ lean: 14, nod: 8, faceN: 0.4, faceF: 0.4, faceHi: 0 })],
 			[1, benched({ lean: 12 })],
+		],
+	},
+	// A drink: down beside his chair for his bottle, up to his mouth, his
+	// head back, and down again (the bottle in his hand from the bottom of
+	// the reach to the bottom of it again - see benchHeld.ts).
+	benchDrink: {
+		kind: "act",
+		n: 16,
+		keys: [
+			[0, ON_BENCH],
+			[0.14, BENCH_REACH_DOWN],
+			[0.24, { ...BENCH_REACH_DOWN, lean: 42, shN: 2, elN: 6 }],
+			[0.42, benched({ lean: -2, nod: -18, drinkN: 1, onKneeF: 1 })],
+			[0.64, benched({ lean: -6, nod: -26, drinkN: 1, onKneeF: 1 })],
+			[
+				0.76,
+				benched({
+					lean: 16,
+					nod: 4,
+					drinkN: 0.25,
+					shN: 30,
+					elN: 60,
+					onKneeF: 1,
+				}),
+			],
+			[0.86, { ...BENCH_REACH_DOWN, lean: 42, shN: 2, elN: 6 }],
+			[0.94, BENCH_REACH_DOWN],
+			[1, ON_BENCH],
+		],
+	},
+	// His towel: back over his shoulder for it off his chair, wiping his
+	// face with it in both hands, and back over his shoulder with it (in his
+	// hand from the back of his chair to the back of it again - see
+	// benchHeld.ts).
+	benchTowel: {
+		kind: "act",
+		n: 18,
+		keys: [
+			[0, ON_BENCH],
+			[0.13, BENCH_REACH_BACK],
+			[0.21, { ...BENCH_REACH_BACK, twist: -34, shN: -48, elN: 58 }],
+			[0.34, benched({ lean: 16, nod: 14, faceN: 1, faceF: 1, faceHi: 0.9 })],
+			[0.46, benched({ lean: 22, nod: 20, faceN: 1, faceF: 1, faceHi: 0.15 })],
+			[0.58, benched({ lean: 20, nod: 18, faceN: 1, faceF: 1, faceHi: 0.8 })],
+			[0.68, benched({ lean: 18, nod: 12, faceN: 1, faceF: 1, faceHi: 0.2 })],
+			[0.8, { ...BENCH_REACH_BACK, twist: -34, shN: -48, elN: 58 }],
+			[0.9, BENCH_REACH_BACK],
+			[1, ON_BENCH],
 		],
 	},
 	// Up out of his chair for a big one of theirs (see benchLife.ts): his
@@ -13717,12 +14075,86 @@ export const ANIMS = {
 			[1, stood({ grin: 1 })],
 		],
 	},
+	// "Let's go!": down in a crouch, both fists pulled in to his hips,
+	// shouting; then one punched up over his head and shaken.
 	benchUpFist: {
 		kind: "act",
-		n: 10,
+		n: 14,
 		keys: [
 			[0, stood({})],
-			...pumps(stood({ yell: 1, kneeN: 14, kneeF: 14 }), 2, 0.05, 0.7),
+			[
+				0.14,
+				stood({
+					kneeN: 18,
+					kneeF: 18,
+					lean: 14,
+					nod: 6,
+					shN: -10,
+					elN: 96,
+					abN: 18,
+					shF: -10,
+					elF: 96,
+					abF: 18,
+					yell: 1,
+				}),
+			],
+			[
+				0.32,
+				stood({
+					kneeN: 22,
+					kneeF: 22,
+					lean: 18,
+					nod: 10,
+					shN: -14,
+					elN: 92,
+					abN: 16,
+					shF: -14,
+					elF: 92,
+					abF: 16,
+					yell: 1,
+				}),
+			],
+			[
+				0.48,
+				stood({
+					kneeN: 6,
+					kneeF: 6,
+					lean: 0,
+					nod: -10,
+					shN: 164,
+					elN: 24,
+					abN: 16,
+					shF: 20,
+					elF: 84,
+					abF: 14,
+					yell: 0.9,
+				}),
+			],
+			[
+				0.6,
+				stood({
+					nod: -8,
+					shN: 156,
+					elN: 40,
+					abN: 16,
+					shF: 20,
+					elF: 84,
+					yell: 0.8,
+				}),
+			],
+			[
+				0.72,
+				stood({
+					nod: -8,
+					shN: 166,
+					elN: 20,
+					abN: 16,
+					shF: 20,
+					elF: 84,
+					yell: 0.7,
+				}),
+			],
+			[0.88, stood({ shN: 40, elN: 70, abN: 14, shF: 20, elF: 60, grin: 1 })],
 			[1, stood({ grin: 1 })],
 		],
 	},
@@ -13742,6 +14174,196 @@ export const ANIMS = {
 			[0, stood({})],
 			[0.16, stood({ onHeadN: 1, onHeadF: 1, nod: -14, yell: 0.8, lean: -4 })],
 			[0.7, stood({ onHeadN: 1, onHeadF: 1, nod: -8, grin: 1 })],
+			[1, stood({ grin: 1 })],
+		],
+	},
+	// A three: both arms up, three fingers up on each hand.
+	benchUpThree: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, stood({})],
+			[
+				0.16,
+				stood({
+					shN: 158,
+					elN: 26,
+					abN: 30,
+					shF: 158,
+					elF: 26,
+					abF: 30,
+					yell: 1,
+					nod: -10,
+					lean: -4,
+				}),
+			],
+			[
+				0.5,
+				stood({
+					shN: 166,
+					elN: 16,
+					abN: 24,
+					shF: 166,
+					elF: 16,
+					abF: 24,
+					yell: 0.8,
+					nod: -8,
+				}),
+			],
+			[
+				0.8,
+				stood({
+					shN: 150,
+					elN: 30,
+					abN: 28,
+					shF: 150,
+					elF: 30,
+					abF: 28,
+					grin: 1,
+				}),
+			],
+			[1, stood({ grin: 1 })],
+		],
+	},
+	// A block: up, his arm swung down through the air - get that out of here.
+	benchUpSwat: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, stood({})],
+			[
+				0.14,
+				stood({
+					lean: -2,
+					nod: -10,
+					shN: 160,
+					elN: 30,
+					abN: 20,
+					shF: 40,
+					elF: 60,
+					yell: 0.9,
+				}),
+			],
+			[
+				0.3,
+				stood({
+					lean: 16,
+					nod: 6,
+					kneeN: 10,
+					kneeF: 10,
+					shN: 30,
+					elN: 16,
+					abN: 12,
+					shF: 30,
+					elF: 60,
+					yell: 1,
+				}),
+			],
+			[
+				0.48,
+				stood({
+					lean: 2,
+					nod: -6,
+					shN: 120,
+					elN: 34,
+					abN: 18,
+					shF: 34,
+					elF: 60,
+					yell: 0.6,
+				}),
+			],
+			[
+				0.62,
+				stood({
+					lean: 12,
+					nod: 2,
+					shN: 32,
+					elN: 22,
+					abN: 12,
+					shF: 30,
+					elF: 60,
+					grin: 1,
+				}),
+			],
+			[1, stood({ grin: 1 })],
+		],
+	},
+	// A foul called on his team, a close one late: up, his hands out, palms
+	// up - what was that? - and then on his head.
+	benchUpProtest: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, stood({})],
+			[
+				0.16,
+				stood({
+					lean: 2,
+					nod: -10,
+					shN: 34,
+					elN: 74,
+					abN: 44,
+					shF: 34,
+					elF: 74,
+					abF: 44,
+					yell: 1,
+				}),
+			],
+			[
+				0.4,
+				stood({
+					lean: 0,
+					nod: -8,
+					twist: 10,
+					shN: 40,
+					elN: 66,
+					abN: 50,
+					shF: 40,
+					elF: 66,
+					abF: 50,
+					yell: 0.8,
+				}),
+			],
+			[0.62, stood({ nod: -12, onHeadN: 1, onHeadF: 1, yell: 0.4 })],
+			[0.84, stood({ nod: 4, lean: 4, onHeadN: 0.3, onHeadF: 0.3 })],
+			[1, stood({})],
+		],
+	},
+	// His towel waved over his head (in his hand all through it - see
+	// benchHeld.ts): his arm up with it, swung side to side, his other hand
+	// up too.
+	benchUpTowel: {
+		kind: "act",
+		n: 14,
+		keys: [
+			[0, stood({})],
+			[
+				TOWEL_WAVE.from,
+				stood({
+					shN: 166,
+					elN: 22,
+					abN: 24,
+					shF: 110,
+					elF: 40,
+					abF: 30,
+					yell: 0.9,
+					nod: -10,
+					lean: -4,
+				}),
+			],
+			...towelWave(),
+			[
+				0.92,
+				stood({
+					shN: 120,
+					elN: 40,
+					abN: 26,
+					shF: 70,
+					elF: 50,
+					abF: 24,
+					grin: 1,
+				}),
+			],
 			[1, stood({ grin: 1 })],
 		],
 	},
@@ -14246,7 +14868,7 @@ const DRIVE: Partial<Record<GaitMode, number>> = {
 const DRIVE_AT = 0.7;
 const DRIVE_POW = Math.log(0.5) / Math.log(DRIVE_AT);
 const driveAt = (s: number): number =>
-	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * s ** DRIVE_POW);
+	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * Math.pow(s, DRIVE_POW));
 // And on steps of his own, running, his heel folded up behind him less than
 // his stride pictures have it (fit to men in motion capture on a track):
 // NBA men on film jogging and running the floor swing each leg through with
@@ -16384,8 +17006,34 @@ const gestured = (
 			face,
 		);
 	}
+	const drink = side < 0 ? q.drinkN : q.drinkF;
+	if (drink > 0) {
+		// The wrist out from his mouth up the way the bottle goes, the
+		// fingers round it, across.
+		const m = mouthOf(b, head);
+		const a = (DRINK.up * Math.PI) / 180;
+		const at = v3(
+			m.f + DRINK.out * Math.cos(a),
+			m.s + side * DRINK.s,
+			m.u + DRINK.out * Math.sin(a),
+		);
+		out = mixArm(
+			out,
+			handAt(b, chest, at, v3(-0.2, -side, 0.35), 25, side),
+			drink,
+		);
+	}
 	return out;
 };
+// His mouth (his frame): so many head radii out in front of his head's
+// middle and down from it.
+const MOUTH = { f: 0.92, u: -0.5 };
+export const mouthOf = (b: Body, head: V3): V3 =>
+	v3(head.f + b.headR * MOUTH.f, head.s, head.u + b.headR * MOUTH.u);
+// A bottle up to his mouth: his wrist so far out from it (feet), the way up
+// it is tipped (degrees over level), and over to his side (feet) - its
+// spout in his mouth from where his hand has it (see benchHeld.ts).
+export const DRINK = { out: 0.46, up: 32, s: 0.05 };
 // (A wrapped arm's wrist: the left so far under the right - feet; its
 // elbow out to his side and down, so much down for out; and its fingers
 // turned down their back, so much down for across.)

@@ -118,6 +118,12 @@ export const getTeamDay = async (
 			homeTid: home.tid,
 			awayTid: away.tid,
 			played: !hidden,
+			...(hidden
+				? {}
+				: {
+						pts: [home.pts, away.pts] as [number, number],
+						...(game.playoffs ? { playoffs: true } : {}),
+					}),
 		});
 	}
 	let today: number | undefined;
@@ -246,6 +252,15 @@ export const getTeamDayScene = async ({
 				age: season - p.born.year,
 				// (Hurt: he travels all the same, in his own clothes.)
 				hurt: p.injury.gamesRemaining > 0,
+				// What it is and how long he is out, as his page has it.
+				...(p.injury.gamesRemaining > 0
+					? {
+							injury: {
+								type: p.injury.type,
+								out: p.injury.gamesRemaining,
+							},
+						}
+					: {}),
 				race: p.face ? inferRaceFromFace(p.face) : undefined,
 			};
 		});

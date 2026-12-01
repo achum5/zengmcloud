@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import { Dropdown } from "react-bootstrap";
 import { clearCourtRng, seedCourtRng } from "./courtRng.ts";
-import { renderBegins, renderEnds } from "./court3d/renderTime.ts";
+import { renderBegins, renderEnds, renderLong } from "./court3d/renderTime.ts";
+import { logLine } from "./court3d/runLog.ts";
 import {
 	Component,
 	type ChangeEvent,
@@ -480,11 +481,6 @@ export const LiveGame = (props: View<"liveGame">) => {
 	// court3d/renderTime.ts.)
 	const timed = useRef(false);
 	timed.current = renderBegins();
-	useLayoutEffect(() => {
-		if (timed.current) {
-			renderEnds();
-		}
-	});
 	const [paused, setPaused] = useState(false);
 	const pausedRef = useRef(paused);
 	// This device's picture for basketball or football: the 3D one (see
@@ -503,6 +499,21 @@ export const LiveGame = (props: View<"liveGame">) => {
 	// The 3D court could not play this game (see Court3D's onFail): the 2D
 	// court plays it instead.
 	const [court3dLost, setCourt3dLost] = useState(false);
+	useLayoutEffect(() => {
+		if (timed.current) {
+			// (A long one told in the 3D court's log: the whole page's, the
+			// box score and all.)
+			const ms = renderEnds();
+			if (
+				renderLong(ms) &&
+				__SPORT === "basketball" &&
+				court3dRef.current &&
+				!court3dLost
+			) {
+				logLine(`page render ${Math.round(ms)} ms (the whole page)`);
+			}
+		}
+	});
 	const [speed, setSpeed] = useLocalStorageState("live-game-speed", {
 		defaultValue: String(DEFAULT_SPEED),
 	});

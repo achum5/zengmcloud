@@ -1193,6 +1193,124 @@ export function sameHypot(x?: number, y?: number, z?: number): number {
 	}
 }
 
+// ---- expm1, tanh: fdlibm's, as V8 has them ---------------------------------
+
+const EM1_HUGE = 1e300;
+const EM1_TINY = 1e-300;
+const Q1 = -3.33333333333331316428e-2;
+const Q2 = 1.58730158725481460165e-3;
+const Q3 = -7.93650757867487942473e-5;
+const Q4 = 4.00821782732936239552e-6;
+const Q5 = -2.01099218183624371326e-7;
+// 2^k, from its high word alone (k within a number's own range).
+const twoToHi = (k: number) => {
+	u32[LO] = 0;
+	u32[HI] = (0x3ff00000 + (k << 20)) >>> 0;
+	return f64[0]!;
+};
+export const sameExpm1 = (x0: number): number => {
+	let x = x0;
+	const hx0 = highOf(x) >>> 0;
+	const neg = (hx0 & 0x80000000) !== 0;
+	const hx = hx0 & 0x7fffffff;
+	if (hx >= 0x4043687a) {
+		if (hx >= 0x40862e42) {
+			if (hx >= 0x7ff00000) {
+				if (((hx & 0xfffff) | lowOf(x)) !== 0) {
+					return x + x;
+				}
+				return neg ? -1 : x;
+			}
+			if (x > 7.09782712893383973096e2) {
+				return Infinity;
+			}
+		}
+		if (neg && x + EM1_TINY < 0) {
+			return EM1_TINY - 1;
+		}
+	}
+	let hi = 0;
+	let lo = 0;
+	let k = 0;
+	let c = 0;
+	if (hx > 0x3fd62e42) {
+		if (hx < 0x3ff0a2b2) {
+			if (!neg) {
+				hi = x - LN2_HI;
+				lo = LN2_LO;
+				k = 1;
+			} else {
+				hi = x + LN2_HI;
+				lo = -LN2_LO;
+				k = -1;
+			}
+		} else {
+			k = Math.trunc(INV_LN2 * x + (neg ? -0.5 : 0.5));
+			hi = x - k * LN2_HI;
+			lo = k * LN2_LO;
+		}
+		x = hi - lo;
+		c = hi - x - lo;
+	} else if (hx < 0x3c900000) {
+		const t = EM1_HUGE + x;
+		return x - (t - (EM1_HUGE + x));
+	}
+	const hfx = 0.5 * x;
+	const hxs = x * hfx;
+	const r1 = 1 + hxs * (Q1 + hxs * (Q2 + hxs * (Q3 + hxs * (Q4 + hxs * Q5))));
+	let t = 3 - r1 * hfx;
+	let e = hxs * ((r1 - t) / (6 - x * t));
+	if (k === 0) {
+		return x - (x * e - hxs);
+	}
+	e = x * (e - c) - c;
+	e -= hxs;
+	if (k === -1) {
+		return 0.5 * (x - e) - 0.5;
+	}
+	if (k === 1) {
+		return x < -0.25 ? -2 * (e - (x + 0.5)) : 1 + 2 * (x - e);
+	}
+	let y: number;
+	if (k <= -2 || k > 56) {
+		y = 1 - (e - x);
+		y = k === 1024 ? y * 2 * 8.98846567431158e307 : y * twoToHi(k);
+		return y - 1;
+	}
+	if (k < 20) {
+		t = withHigh(1, 0x3ff00000 - (0x200000 >> k));
+		y = t - (e - x);
+	} else {
+		t = withHigh(1, (0x3ff - k) << 20);
+		y = x - (e + t);
+		y += 1;
+	}
+	return y * twoToHi(k);
+};
+export const sameTanh = (x: number): number => {
+	const jx = highOf(x);
+	const ix = jx & 0x7fffffff;
+	if (ix >= 0x7ff00000) {
+		return jx >= 0 ? 1 / x + 1 : 1 / x - 1;
+	}
+	let z: number;
+	if (ix < 0x40360000) {
+		if (ix < 0x3e300000) {
+			return x;
+		}
+		if (ix >= 0x3ff00000) {
+			const t = sameExpm1(2 * Math.abs(x));
+			z = 1 - 2 / (t + 2);
+		} else {
+			const t = sameExpm1(-2 * Math.abs(x));
+			z = -t / (t + 2);
+		}
+	} else {
+		z = 1 - EM1_TINY;
+	}
+	return jx >= 0 ? z : -z;
+};
+
 // While `f` runs - a game being staged - the browser's own sums of these
 // are these instead: to the bit the same in any browser. (Nothing else runs
 // meanwhile: staging is all of a piece, nothing awaited in it.)
@@ -1205,6 +1323,8 @@ const SAME = {
 	asin: sameAsin,
 	acos: sameAcos,
 	exp: sameExp,
+	expm1: sameExpm1,
+	tanh: sameTanh,
 	log: sameLog,
 	log2: sameLog2,
 	pow: samePow,

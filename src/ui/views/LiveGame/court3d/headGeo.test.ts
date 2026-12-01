@@ -459,6 +459,18 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			return least;
 		};
 		expect(darkest(lined)).toBeLessThan(darkest(deep) - 4);
+		// His nose's line as drawn, down the side of it: shade there, soft -
+		// darker on it, a little either side of it, none well off it.
+		const N = drawn();
+		N.noseLine = new Uint8Array(N.w * N.h);
+		for (let Y = 320; Y < 380; Y++) {
+			N.noseLine[Math.floor(Y * 0.6) * N.w + Math.floor(186 * 0.6)] = 255;
+		}
+		const nosed = headDeep(N, TONE)!;
+		expect(red(nosed, 186, 350)).toBeLessThan(red(deep, 186, 350) - 12);
+		expect(red(nosed, 180, 350)).toBeLessThan(red(deep, 180, 350) - 4);
+		expect(red(nosed, 186, 350)).toBeLessThan(red(nosed, 180, 350));
+		expect(red(nosed, 150, 350)).toBe(red(deep, 150, 350));
 	});
 	test("his eyes: real ones where they are drawn open, not the drawing of them", () => {
 		// (An eye drawn each side: an almond open, its pupil dark in it - and
@@ -503,14 +515,15 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			const [sx, sy] = tilt(cx - 14, 326);
 			expect(Math.abs(sx! - 128) + Math.abs(sy! - 128)).toBeGreaterThan(2);
 		}
-		// (The top of each, under his upper lid: his skin, not white - and the
-		// lid drawn dark over his left one his skin too, not black.)
-		for (const cx of [145, 255]) {
-			const lid = color(cx - 6, 311);
-			const skin = plain(cx - 6, 311);
-			expect(Math.abs(lid[0]! - skin[0]!)).toBeLessThan(30);
-			expect(Math.abs(lid[1]! - skin[1]!)).toBeLessThan(30);
-		}
+		// (As wide open as drawn: the white of his right one just under its top
+		// - and the lid drawn dark over his left one his skin, not black.)
+		const top = color(145 - 10, 314);
+		expect(top[1]!).toBeGreaterThan(150);
+		expect(Math.abs(top[0]! - top[2]!)).toBeLessThan(40);
+		const lid = color(255 - 6, 311);
+		const skin = plain(255 - 6, 311);
+		expect(Math.abs(lid[0]! - skin[0]!)).toBeLessThan(30);
+		expect(Math.abs(lid[1]! - skin[1]!)).toBeLessThan(30);
 		// (Between his eyes, and over his brow: as they were.)
 		expect(color(200, 320)).toEqual(plain(200, 320));
 		expect(color(145, 280)).toEqual(plain(145, 280));
