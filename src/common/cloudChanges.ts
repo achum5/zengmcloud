@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 894,
+		n: 895,
 		date: "2026-12-01",
 		text: "3D games: the arena is now built all the way round, so a camera on the floor looking back sees the near side's seats, suites and upper deck instead of a dark gap. The light in the stands is sharper too, with pools of light in the suites, shade under each row and real seat shapes, and two rows of courtside seats now run along the near sideline.",
+	},
+	{
+		n: 894,
+		date: "2026-12-01",
+		text: "3D games: the bench now claps when its team's defense forces a shot-clock or five-second violation, and jumps up for one late in a close game.",
 	},
 	{
 		n: 893,

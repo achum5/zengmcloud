@@ -279,6 +279,24 @@ describe("the bench takes each play as the moment has it", () => {
 		}
 	});
 
+	test("the shot clock run out on them: claps; late in a close one, up for it", () => {
+		const stop = (t: number): Fx[] => [
+			{ kind: "whistle", t, team: 0, call: "clock" },
+		];
+		const mid = take(stop, board(2, 2, 400));
+		assert.isAbove(mid.moved, 0.2);
+		assert.isTrue(mid.did.has("benchClap"));
+		assert.isBelow(mid.up, 0.1);
+		const late = take(stop, board(-1, 4, 45));
+		assert.isAbove(late.up, 0.5);
+		// (Not for the other bench.)
+		const theirs = take(
+			(t) => [{ kind: "whistle", t, team: 1, call: "clock" }],
+			board(2, 2, 400),
+		);
+		assert.strictEqual(theirs.moved, 0);
+	});
+
 	test("a man just off the floor stays sat for what brings the rest up", () => {
 		// (All of them just come off, a few seconds before.)
 		const off = (t: number) => new Map(BENCH.map((pid) => [pid, t - 20_000]));
