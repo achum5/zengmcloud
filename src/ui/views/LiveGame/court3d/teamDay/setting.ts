@@ -12,11 +12,14 @@ const TEST_KEY = "teamDayTest";
 // Each place a team can be seen in: what it is called there.
 export const TEST_SCENES = {
 	plane: "Plane",
+	bus: "Team bus",
+	hotel: "Hotel lobby",
 	locker: "Locker room",
 	visitors: "Visitors' locker room",
 	oldLocker: "Old locker room",
 	shootaround: "Shootaround",
 	gym: "Practice gym",
+	roadGym: "Practice on the road",
 	warRoom: "War room",
 	podium: "Exit interviews",
 } as const;

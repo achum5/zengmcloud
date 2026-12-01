@@ -14,26 +14,49 @@ export type SceneId = TestScene;
 export const OLD_ROOM_BEFORE = 1980;
 export const OWN_PLANE_FROM = 1990;
 export const OWN_GYM_FROM = 1990;
+// (A coach as it is now - see bus.py - from when they were.)
+export const BUS_FROM = 1990;
 const before = (day: TeamDay, year: number) =>
 	day.season !== undefined && day.season < year;
 const gym = (day: TeamDay) => (before(day, OWN_GYM_FROM) ? undefined : "gym");
+// A game day on the road, one in three: on the bus to the building (one
+// game the shootaround, one the locker room, one the bus - each seen over a
+// season).
+const onTheBus = (day: TeamDay) =>
+	day.road === true &&
+	day.game !== undefined &&
+	day.game.gid % 3 === 2 &&
+	!before(day, BUS_FROM);
+
+// A day flying out, one in three: the lobby of its hotel that night, in
+// (see hotelScene.ts).
+const atTheHotel = (day: TeamDay) =>
+	day.game !== undefined && day.game.gid % 3 === 0;
 
 const SCENE_OF: Partial<
 	Record<TeamDay["kind"], (day: TeamDay) => SceneId | undefined>
 > = {
-	plane: (day) => (before(day, OWN_PLANE_FROM) ? undefined : "plane"),
+	plane: (day) =>
+		before(day, OWN_PLANE_FROM)
+			? undefined
+			: atTheHotel(day)
+				? "hotel"
+				: "plane",
 	// (Its own, at home; the visitors' room in somebody else's building.)
 	lockerRoom: (day) =>
-		before(day, OLD_ROOM_BEFORE)
-			? "oldLocker"
-			: !day.game || day.game.homeTid === day.tid
-				? "locker"
-				: "visitors",
-	shootaround: () => "shootaround",
+		onTheBus(day)
+			? "bus"
+			: before(day, OLD_ROOM_BEFORE)
+				? "oldLocker"
+				: !day.game || day.game.homeTid === day.tid
+					? "locker"
+					: "visitors",
+	shootaround: (day) => (onTheBus(day) ? "bus" : "shootaround"),
 	// Its own gym: at practice, at camp; a few of them working out in the
 	// offseason and over the All-Star break; nobody, its season over (see
 	// gymScene.ts gymDayOf).
-	practice: gym,
+	// (On the road, a college's - see roadGymScene.ts.)
+	practice: (day) => (gym(day) && day.road ? "roadGym" : gym(day)),
 	trainingCamp: gym,
 	workouts: gym,
 	allStarBreak: gym,

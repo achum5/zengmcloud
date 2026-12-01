@@ -49,7 +49,7 @@ import {
 // or two; the season over, nobody, and its lamps off.
 
 // THE HALL'S OWN (see gym.py MATS).
-const hallOf = (a: number[]): Hall => ({
+export const hallOf = (a: number[]): Hall => ({
 	box: [a[0]!, a[1]!, a[2]!, a[3]!],
 	pad: a[5]!,
 	windows: [a[6]!, a[7]!],
@@ -158,7 +158,7 @@ export const gymDayOf = (kind: TeamDay["kind"]): GymDay =>
 const FONT = `"Arial Narrow", "Roboto Condensed", sans-serif`;
 // The scoreboard on the wall: nothing on it but a clock stopped and no
 // score, lit.
-const paintScore = (
+export const paintScore = (
 	g: CanvasRenderingContext2D,
 	s: { x: number; y: number; w: number; h: number },
 	on: boolean,

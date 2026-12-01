@@ -33,6 +33,10 @@ export type Meter = {
 	// (Calls to the card, and draws, each frame - with `at`.)
 	calls: number[];
 	draws: number[];
+	// The card's time on a whole frame each time it was looked at since the
+	// log's last line (see GpuScene whole), and when the last was.
+	wholes: number[];
+	wholeAt: number;
 	shownAt: number;
 	loggedAt: number;
 	slow: { n: number; gap: number; text: string; at: number };
@@ -53,6 +57,8 @@ export const makeMeter = (): Meter => ({
 	parts: [],
 	calls: [],
 	draws: [],
+	wholes: [],
+	wholeAt: -Infinity,
 	shownAt: 0,
 	loggedAt: 0,
 	slow: { n: 0, gap: 0, text: "", at: 0 },
@@ -120,7 +126,7 @@ export const meterTick = (
 		card?: Record<string, number>;
 		// The card's own time on a whole frame, the last time it was looked
 		// at (see GpuScene whole), and the picture's pixels then.
-		whole?: { ms: number; px: number };
+		whole?: { ms: number; px: number; at?: number };
 		// Where in the game the picture is, for the log.
 		where?: string;
 		// What the picture is on: the play, a huddle, a replay...
@@ -174,6 +180,10 @@ export const meterTick = (
 		}
 	}
 	slowOut(m, now);
+	if (whole?.at !== undefined && whole.at > m.wholeAt) {
+		m.wholeAt = whole.at;
+		m.wholes.push(whole.ms);
+	}
 	m.since.n += 1;
 	const named = shot ?? "play";
 	m.since.shots.set(named, (m.since.shots.get(named) ?? 0) + 1);
@@ -259,7 +269,11 @@ export const meterTick = (
 		...(whole === undefined
 			? []
 			: [
-					`frame on the card ${whole.ms.toFixed(1)} ms at ${(whole.px / 1e6).toFixed(2)} MP`,
+					// (Each look told to the ms alone by a phone's clock: the
+					// mean of those since the log's last line finer than that.)
+					m.wholes.length > 1
+						? `frame on the card ${(m.wholes.reduce((a, b) => a + b, 0) / m.wholes.length).toFixed(1)} ms (${m.wholes.length} looks, ${Math.min(...m.wholes).toFixed(0)}-${Math.max(...m.wholes).toFixed(0)}) at ${(whole.px / 1e6).toFixed(2)} MP`
+						: `frame on the card ${whole.ms.toFixed(1)} ms at ${(whole.px / 1e6).toFixed(2)} MP`,
 				]),
 		...(gl === undefined
 			? []
@@ -282,6 +296,7 @@ export const meterTick = (
 			`${where ? `${where} · ` : ""}${text}${since ? ` · ${since}` : ""}`,
 		);
 		m.since = { from: now, n: 0, shots: new Map(), paused: 0 };
+		m.wholes = [];
 	}
 };
 

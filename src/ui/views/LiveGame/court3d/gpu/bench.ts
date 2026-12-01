@@ -1,27 +1,30 @@
 // THE CARD PUT TO THE TEST, a tap on the Test button under the frame rate
 // away (see Court3D.tsx): the picture drawn a few seconds each way, the
 // frames not waited for and the page's work on each worked out ahead, as
-// in a game - as it is, then each part of what the card draws left out in
-// turn (the stands, the baskets, table and seats built in Blender, the
-// men's reflections, their shadows, their hands, their heads, their bodies,
-// their numbers for the frame - how each is posed - not sent to the card,
-// each a body coarser, the men themselves), then as it is again - and the
-// page's time in each
-// frame (the middle one of each way), frames a second, the card's own time
-// on a frame (the middle one of those it was waited for, every few frames:
-// at sixty frames a second, how much of a frame it leaves to spare) and the
-// shot it was mostly on told. Whatever is left out and brings the
-// frames back up is what holds them back, on the device in hand, on that
-// shot - or, paused, on one moment drawn over and over at the full rate,
-// the same for each way (see Court3D's still). (The other ways - each
-// frame waited for, ahead in the frame itself once what the card is to
-// draw is sent on its way, the page kept busy a few ms in each frame or
-// just after it, each man's whole body, every man made ready every frame
-// or none again at all, without the page's sheet or with it drawn as it
-// was, the men painted plain or without their own shade, three pixels in
-// four - there for when they are wanted again: on Alex's iPhone,
-// 2026-12-01, the card's time on a frame none the less for the last
-// three, nor for a body coarser, and the men's part of it 5 ms of 9.)
+// in a game - as it is, then a part of what the card draws left out or
+// drawn more simply, as it is again, the next part, as it is again... (the
+// men painted plain - each pixel of them one color, their bodies left out,
+// three pixels in four left out, the men left out, the stands left out,
+// the men's own shade not worked out) - and the page's time in each frame
+// (the middle one of each way), frames a second, the card's own time on a
+// frame (of those it was waited for, every few frames, the mean - the
+// longest and shortest tenth left out: a phone's clock tells it to the ms
+// alone, the mean of many finer than that; at sixty frames a second, how
+// much of a frame it leaves to spare), what a way saved of it (against the
+// mean of the two as it is either side: a phone's card is quicker or
+// slower from one minute to the next on the same picture, 9.5 to 12.5 ms
+// in Alex's 22:00 test, 2026-12-01) and the shot it was mostly on told.
+// Whatever is left out and brings the frames back up is what holds them
+// back, on the device in hand, on that shot - or, paused, on one moment
+// drawn over and over at the full rate, the same for each way (see
+// Court3D's still). (The other ways - each frame waited for, ahead in the
+// frame itself once what the card is to draw is sent on its way, the page
+// kept busy a few ms in each frame or just after it, each man's whole
+// body, every man made ready every frame or none again at all, without the
+// page's sheet or with it drawn as it was, the baskets, table and seats,
+// the men's reflections, shadows, hands, heads, numbers, a body coarser -
+// there for when they are wanted again: in that test, none of the last
+// eight saved any of it.)
 
 import { logLine } from "../runLog.ts";
 
@@ -58,22 +61,24 @@ type BenchStep = {
 	flush?: true;
 	busy?: "in" | "after";
 };
+const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
 export const BENCH_STEPS: readonly BenchStep[] = [
-	{ name: "as is", free: true, ahead: true },
-	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
-	{ name: "no baskets, table, seats", free: true, ahead: true, cut: "props" },
-	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
-	{ name: "no shadows", free: true, ahead: true, cut: "casts" },
-	{ name: "no hands", free: true, ahead: true, cut: "hands" },
-	{ name: "no heads", free: true, ahead: true, cut: "heads" },
+	AS_IS,
+	{ name: "men plain", free: true, ahead: true, cut: "plain" },
+	AS_IS,
 	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
-	{ name: "men's numbers not sent", free: true, ahead: true, cut: "rows" },
-	{ name: "men coarser", free: true, ahead: true, cut: "coarse" },
+	AS_IS,
+	{ name: "quarter pixels", free: true, ahead: true, cut: "pixels" },
+	AS_IS,
 	{ name: "no men", free: true, ahead: true, cut: "men" },
-	{ name: "as is", free: true, ahead: true },
+	AS_IS,
+	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
+	AS_IS,
+	{ name: "men's shade off", free: true, ahead: true, cut: "shade" },
+	AS_IS,
 ];
 // (Each way so long, ms, the first of it let go by.)
-const STEP_MS = 2500;
+const STEP_MS = 3500;
 const SETTLE_MS = 600;
 // (What each way's numbers are.)
 const TOLD = "page ms/fps/card ms";
@@ -127,6 +132,13 @@ const middle = (xs: readonly number[]) => {
 	const s = [...xs].sort((a, b) => a - b);
 	return s.length === 0 ? 0 : s[Math.floor(s.length / 2)]!;
 };
+// (The longest and shortest tenth left out.)
+const trimmedMean = (xs: readonly number[]) => {
+	const s = [...xs].sort((a, b) => a - b);
+	const cut = Math.floor(s.length / 10);
+	const kept = s.slice(cut, s.length - cut);
+	return kept.length === 0 ? 0 : kept.reduce((a, b) => a + b, 0) / kept.length;
+};
 // The shot a way was mostly on.
 const mostly = (shots: Map<string, number> | undefined) =>
 	[...(shots ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -168,7 +180,17 @@ export const benchTick = (
 			at.length > 1 ? (at.length - 1) / ((at.at(-1)! - at[0]!) / 1000) : 0;
 		const shot = mostly(bench.shots[i]);
 		const card = bench.card[i]!;
-		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${card.length > 0 ? `/${middle(card).toFixed(1)}` : ""}${shot ? ` (${shot})` : ""}`;
+		// (What it saved: against as it is either side.)
+		const either = [i - 1, i + 1]
+			.filter((j) => BENCH_STEPS[j]?.cut === undefined && s.cut)
+			.map((j) => bench.card[j]!)
+			.filter((c) => c.length > 0)
+			.map(trimmedMean);
+		const saved =
+			card.length > 0 && either.length > 0
+				? either.reduce((a, b) => a + b, 0) / either.length - trimmedMean(card)
+				: undefined;
+		return `${s.name} ${middle(bench.ms[i]!).toFixed(1)}/${Math.round(fps)}${card.length > 0 ? `/${trimmedMean(card).toFixed(1)}` : ""}${saved === undefined ? "" : ` (saved ${saved.toFixed(1)})`}${shot ? ` (${shot})` : ""}`;
 	}).join(" · ");
 	logLine(`test (${TOLD}): ${bench.result}`);
 };

@@ -27,11 +27,26 @@ import {
 	VISITORS_STYLE,
 } from "./lockerScene.ts";
 import {
+	BUS_STYLE,
+	busDress,
+	busLook,
+	busSeatsOf,
+	stageBus,
+} from "./busScene.ts";
+import {
+	HOTEL_STYLE,
+	hotelDress,
+	hotelLook,
+	stageHotel,
+} from "./hotelScene.ts";
+import {
+	cardSideOf,
 	PLANE_STYLE,
 	planeDress,
 	planeLook,
 	seatsOf,
 	stagePlane,
+	tablesHidden,
 } from "./planeScene.ts";
 import {
 	loadRoom,
@@ -48,6 +63,12 @@ import {
 	stagePodium,
 } from "./podiumScene.ts";
 import type { SceneId } from "./scenes.ts";
+import {
+	hostOf,
+	hostTeam,
+	ROAD_GYM_STYLE,
+	roadGymLook,
+} from "./roadGymScene.ts";
 import { practiceDress, stageShootaround } from "./shootaroundScene.ts";
 import {
 	stageWarRoom,
@@ -104,6 +125,11 @@ type SceneParts = {
 	// nothing - see offCourt.ts). With a room, the court laid in it and the
 	// game's baskets stood on it (see scene.ts Venue.court).
 	court?: true;
+	// (Not its own court and baskets: whose they are - see roadGymScene.ts.)
+	hostOf?: (a: {
+		made: Made;
+		day: TeamDayOf;
+	}) => Pick<Made["team"], "name" | "colors"> & { court: object };
 	dress: (a: {
 		pid: number;
 		seed: string;
@@ -120,7 +146,12 @@ const SCENES: Record<SceneId, SceneParts> = {
 			style: PLANE_STYLE,
 			// (The cabin at night: lit low and warm.)
 			tint: [0.74, 0.67, 0.6],
-			look: ({ made, logo }) => planeLook(made.team.colors, logo),
+			look: ({ made, logo, day, seed }) =>
+				planeLook(
+					made.team.colors,
+					logo,
+					tablesHidden(cardSideOf(seed), day.last?.won === true),
+				),
 		},
 		stage: ({ room, made, seed }) =>
 			stagePlane({
@@ -131,6 +162,43 @@ const SCENES: Record<SceneId, SceneParts> = {
 			}),
 		dress: ({ pid, seed, made, hurt, look }) =>
 			planeDress(pid, seed, made.team.colors, hurt, look),
+	},
+	bus: {
+		room: {
+			name: "bus",
+			style: BUS_STYLE,
+			// (The day through big tinted windows: bright, a little cool.)
+			tint: [0.98, 1, 1.03],
+			look: ({ made }) => busLook(made.team.colors),
+		},
+		stage: ({ room, made, seed }) =>
+			stageBus({
+				seats: busSeatsOf(room!),
+				players: made.players,
+				team: made.team,
+				seed,
+			}),
+		dress: ({ pid, seed, made, hurt, look }) =>
+			busDress(pid, seed, made.team.colors, hurt, look),
+	},
+	// The night it gets in (see scenes.ts): its hotel's lobby.
+	hotel: {
+		room: {
+			name: "hotel",
+			style: HOTEL_STYLE,
+			// (Chandeliers and sconces, warm.)
+			tint: [1, 0.93, 0.84],
+			look: ({ made }) => hotelLook(made.team.colors),
+		},
+		stage: ({ room, made, seed }) =>
+			stageHotel({
+				room: room!,
+				players: made.players,
+				team: made.team,
+				seed,
+			}),
+		dress: ({ pid, seed, made, hurt, look }) =>
+			hotelDress(pid, seed, made.team.colors, hurt, look),
 	},
 	locker: {
 		room: {
@@ -238,6 +306,35 @@ const SCENES: Record<SceneId, SceneParts> = {
 				players: made.players,
 				team: made.team,
 				day: gymDayOf(day.kind),
+				seed,
+			}),
+		dress: ({ pid, seed, made, hurt, look }) =>
+			gymDress(pid, seed, made.team, hurt, look),
+	},
+	// On the road, a college's (see scenes.ts): practice as at home.
+	roadGym: {
+		room: {
+			name: "roadgym",
+			style: ROAD_GYM_STYLE,
+			// (Rows of white panels, no daylight: as it is.)
+			tint: [1, 1, 1],
+			look: ({ room, made, day, seed }) =>
+				roadGymLook({
+					room,
+					host: hostOf(day.city ?? made.vs?.team.region, made.team.colors),
+					colors: made.team.colors,
+					seed,
+				}),
+		},
+		court: true,
+		hostOf: ({ made, day }) =>
+			hostTeam(hostOf(day.city ?? made.vs?.team.region, made.team.colors)),
+		stage: ({ room, made, seed }) =>
+			stageGym({
+				room: room!,
+				players: made.players,
+				team: made.team,
+				day: "practice",
 				seed,
 			}),
 		dress: ({ pid, seed, made, hurt, look }) =>
@@ -495,11 +592,17 @@ const TeamDayStage = ({
 			playoffs: false,
 		};
 		if (parts.room) {
+			// (Somebody else's floor: theirs, and their baskets - none of its
+			// own building's.)
+			const host = parts.hostOf?.({ made, day });
 			return {
 				...box,
 				gid: -400_000 - tid,
-				arena: made.arena,
-				teams: [mine, undefined],
+				arena: host ? undefined : made.arena,
+				teams: [
+					host ? { ...mine, ...host, imgURL: undefined } : mine,
+					undefined,
+				],
 			};
 		}
 		// On a floor: the building of the team whose it is that day (on the
@@ -515,7 +618,7 @@ const TeamDayStage = ({
 			att: 0,
 			teams: away ? [them, mine] : [mine, them],
 		};
-	}, [parts, made, staged, tid, atHome]);
+	}, [parts, made, staged, tid, atHome, day]);
 
 	if (!authored || !boxScore) {
 		return null;

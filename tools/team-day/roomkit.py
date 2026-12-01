@@ -220,7 +220,7 @@ def slot(kind, index, w, h):
     return r
 
 
-PIC_KINDS = ["nameplate", "jersey", "board", "banner", "screen", "plate", "sheet", "backdrop", "skirt"]
+PIC_KINDS = ["nameplate", "jersey", "board", "banner", "screen", "plate", "sheet", "backdrop", "skirt", "mural"]
 
 
 def picture(f, r, at):
@@ -466,6 +466,7 @@ def previews(cams, prefix):
         pass
     scene.render.resolution_x = int(os.environ.get("W", "960"))
     scene.render.resolution_y = int(os.environ.get("H", "540"))
+    scene.view_settings.exposure = float(os.environ.get("EXPOSE", "0"))
     for name in PREVIEW:
         at, look, fov = cams[name]
         c = bpy.data.cameras.new(name)
