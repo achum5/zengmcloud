@@ -312,9 +312,13 @@ MATS = {
     "fascia": mat_diffuse("fascia", hexrgb("#15161a")),
     "seat": mat_diffuse("seat", hexrgb("#24262c"), 0.7),
     "suiteWall": mat_diffuse("suiteWall", hexrgb("#b89a74")),
-    "suiteFloor": mat_diffuse("suiteFloor", hexrgb("#4a3a2e")),
+    "suiteFloor": mat_diffuse("suiteFloor", hexrgb("#6a5847")),
     "suiteCeil": mat_diffuse("suiteCeil", hexrgb("#d8d0c4")),
-    "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), 9.0),
+    "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), float(os.environ.get("SUITE_POWER", "2.0"))),
+    "suiteAccent": mat_diffuse("suiteAccent", hexrgb("#7a2b25")),
+    "counter": mat_diffuse("counter", hexrgb("#3b2a20")),
+    "counterTop": mat_diffuse("counterTop", hexrgb("#cfc8bb")),
+    "tv": mat_emit("tv", (0.45, 0.58, 0.8, 1), float(os.environ.get("TV", "0.4"))),
     "mullion": mat_diffuse("mullion", hexrgb("#1a1b1f")),
     "glass": mat_glass("glass"),
     "rail": mat_glass("rail", strength=0.2),
@@ -488,8 +492,50 @@ for a in AISLES:
 
 
 # ---- The suites ----
+# Along a row as far out as `d`: each u, how far along it is there (feet) -
+# round the corners a foot of u is many feet of a row far back.
+_US = np.arange(0.0, L + 0.25, 0.25)
+
+
+def run_at(d):
+    pts = np.array([P(u, d, 0)[:2] for u in _US])
+    s = np.concatenate([[0.0], np.cumsum(np.hypot(*(pts[1:] - pts[:-1]).T))])
+    return s
+
+
+def u_at(run, s):
+    return float(np.interp(s, run, _US))
+
+
+def feet_to_u(u, d, ft):
+    # So many feet along a row as far out as d, at u, in u.
+    a, b = P(u - 0.05, d, 0), P(u + 0.05, d, 0)
+    return ft * 0.1 / max(1e-6, math.hypot(b[0] - a[0], b[1] - a[1]))
+
+
+def strip(name, run, s0, s1, d0, z0, d1, z1):
+    # A band from s0 to s1 feet along a row (`run` at its depth): its
+    # points every 4 feet and at the corners' samples.
+    u0, u1 = u_at(run, s0), u_at(run, s1)
+    band(name, samples(u0, u1, 4.0), d0, z0, d1, z1)
+
+
+def bands(name, us, d0, z0, d1, z1, n):
+    # A band in n strips across it (its light baked at each, not only at
+    # its edges).
+    for k in range(n):
+        a, b = k / n, (k + 1) / n
+        band(name, us, d0 + (d1 - d0) * a, z0 + (z1 - z0) * a, d0 + (d1 - d0) * b, z0 + (z1 - z0) * b)
+
+
+SUITE_ROOMS = []  # (upper level, s0, s1 along the glass, accent, lights)
+SRNG = random.Random(11)
+SUITE_LAMPS = []  # (x, y, z, how much of it is on)
+
+
 def suites(sl, ribbon_mat):
     zb, za, zb2, dg, zc = sl["zb"], sl["za"], sl["zb2"], sl["dg"], sl["zc"]
+    db = dg + SUITE_DEPTH
     # The balcony's front, its two rows of seats, the glass of the rooms.
     band("fascia", ALL, DB, zb, DB, za + 1.3)
     band("rail", ALL, DB, za + 1.3, DB, za + 3.6)
@@ -497,26 +543,64 @@ def suites(sl, ribbon_mat):
     band("riser", ALL, DB + 3.0, za, DB + 3.0, zb2)
     band("tread", ALL, DB + 3.0, zb2, dg, zb2)
     band("glass", ALL, dg, zb2, dg, zc)
-    # Inside: the floor, the back wall, the ceiling and its lights.
-    band("suiteFloor", ALL, dg, zb2, dg + SUITE_DEPTH, zb2)
-    band("suiteWall", ALL, dg + SUITE_DEPTH, zb2, dg + SUITE_DEPTH, zc)
-    band("suiteCeil", ALL, dg, zc, dg + SUITE_DEPTH, zc)
+    # Inside: the floor, the ceiling (each in strips, so the pools of the
+    # lights over them show).
+    # (A band out from the floor faces down, one up a wall faces away from
+    # the floor: the room's floor, counter and walls are laid the other way,
+    # to face into it, lit from in it.)
+    bands("suiteFloor", ALL, db, zb2, dg, zb2, 4)
+    bands("suiteCeil", ALL, dg, zc, db, zc, 4)
     # The slab over them, its soffit out over the balcony, and its face -
     # the ribbon board.
     band("fascia", ALL, DB, zc, dg, zc)
     band(ribbon_mat, RIB_ALL, DB, zc + 0.4, DB, zc + 3.8, period=BOARD_P)
     band("fascia", ALL, DB, zc, DB, zc + 0.4)
     band("fascia", ALL, DB, zc + 3.8, DB, zc + 4.2)
-    # Each room: walls between, frames up the glass, a light in the middle.
-    u = 0.0
-    while u < L - SUITE_W * 0.5:
-        side_poly("suiteWall", u, [(dg, zb2), (dg + SUITE_DEPTH, zb2), (dg + SUITE_DEPTH, zc), (dg, zc)])
-        band("mullion", [u - 0.25, u + 0.25], dg - 0.05, zb2, dg - 0.05, zc)
-        band("mullion", [u + SUITE_W / 2 - 0.12, u + SUITE_W / 2 + 0.12], dg - 0.05, zb2, dg - 0.05, zc)
-        for k in (0.3, 0.7):
-            uc = u + SUITE_W * k
-            band("suiteLight", [uc - 1.2, uc + 1.2], dg + 4, zc - 0.05, dg + 6.5, zc - 0.05)
-        u += SUITE_W
+    # Each room as wide as a real one at the glass (round the corners
+    # too): the walls between, frames up the glass, its back wall (a color
+    # of its own in some), the counter along it and a TV over that, the
+    # lights in its ceiling (a few rooms with only half of them on).
+    glass = run_at(dg)
+    back = run_at(db)
+    n = max(1, int(round(glass[-1] / SUITE_W)))
+    w = glass[-1] / n
+    for k in range(n):
+        s0, s1 = k * w, (k + 1) * w
+        u0, u1 = u_at(glass, s0), u_at(glass, s1)
+        side_poly("suiteWall", u0, [(dg, zb2), (db, zb2), (db, zc), (dg, zc)])
+        strip("mullion", glass, s0 - 0.25, s0 + 0.25, dg - 0.05, zb2, dg - 0.05, zc)
+        strip("mullion", glass, (s0 + s1) / 2 - 0.12, (s0 + s1) / 2 + 0.12, dg - 0.05, zb2, dg - 0.05, zc)
+        # (The rail across the glass at the height of a hand.)
+        strip("mullion", glass, s0, s1, dg - 0.06, zb2 + 3.4, dg - 0.06, zb2 + 3.6)
+        accent = SRNG.random() < 0.22
+        bands("suiteAccent" if accent else "suiteWall", samples(u0, u1, 4.0), db, zc, db, zb2, 3)
+        # The counter along the back wall, 3.2 ft high, 2 deep; its top.
+        b0, b1 = back[0] + (s0 / glass[-1]) * back[-1], back[0] + (s1 / glass[-1]) * back[-1]
+        strip("counter", back, b0 + 1.0, b1 - 1.0, db - 2.0, zb2 + 3.2, db - 2.0, zb2)
+        strip("counterTop", back, b0 + 1.0, b1 - 1.0, db, zb2 + 3.2, db - 2.0, zb2 + 3.2)
+        # The TV over it.
+        bm = (b0 + b1) / 2
+        strip("tv", back, bm - 1.9, bm + 1.9, db - 0.06, zb2 + 7.0, db - 0.06, zb2 + 4.9)
+        # Its lights: two rows of downlights.
+        half = SRNG.random() < 0.12
+        lit = 0
+        for row, dd in enumerate((dg + 3.5, dg + 8.5)):
+            for j in range(4):
+                if half and (j + row) % 2:
+                    continue
+                uc = u_at(glass, s0 + w * (j + 0.5) / 4)
+                du = feet_to_u(uc, dd, 0.35)
+                band("suiteLight", [uc - du, uc + du], dd - 0.35, zc - 0.05, dd + 0.35, zc - 0.05)
+                lit += 1
+        SUITE_ROOMS.append((sl is SL2, s0, s1, accent, lit))
+        # (For the bake: the light of its downlights, a panel under its
+        # ceiling shining down.)
+        um = u_at(glass, (s0 + s1) / 2)
+        x, y, _ = P(um, dg + SUITE_DEPTH / 2, 0)
+        SUITE_LAMPS.append((x, y, zc - 0.3, lit / 8, None))
+        # And the lights washing its back wall, from over the glass.
+        x, y, _ = P(um, dg + 1.5, 0)
+        SUITE_LAMPS.append((x, y, zc - 0.4, lit / 8, P(um, db, zb2 + 4.0)))
     # Seats for both balcony rows (fans placed with the rest).
     return [(DB + 3.0, za, "balA"), (dg, zb2, "balB")]
 
@@ -828,6 +912,17 @@ for (cx, cy, sx, sy) in [
 ]:
     add_area("houseUp", (cx, cy, ZROOF - 8), (sx, sy), 160000 * HOUSE)
 
+# The suites' downlights (warm, as a room's are), in the rooms the game
+# draws.
+SUITE_LAMP = float(os.environ.get("SUITE_LAMP", "250"))
+SUITE_WASH = float(os.environ.get("SUITE_WASH", "300"))
+for i, (x, y, z, on, aim) in enumerate(SUITE_LAMPS):
+    if y <= Y1 + 0.5:
+        if aim:
+            add_area(f"wash{i}", (x, y, z), (6.0, 1.0), SUITE_WASH * on, color=(1.0, 0.78, 0.56), aim=aim)
+        else:
+            add_area(f"suite{i}", (x, y, z), (8.0, 8.0), SUITE_LAMP * on, color=(1.0, 0.8, 0.6), aim=(x, y, z - 10))
+
 world = bpy.data.worlds.new("world")
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.004, 0.004, 0.005, 1)
@@ -854,10 +949,68 @@ GAME_MATS = [
     "suiteFloor", "suiteCeil", "suiteLight", "mullion", "glass", "rail",
     "floor", "apron", "stepLight", "tunnelLight", "concourse", "tunnelWall",
     "roof", "steel", "fixture", "portal", "banner0", "banner1", "ribbon",
-    "wall", "tunnelFloor",
+    "wall", "tunnelFloor", "suiteAccent", "counter", "counterTop", "tv",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2}
+
+
+# FACE_FIX=1: every face of the shell turned to the side it is seen from
+# (bands are laid facing down, or away from the floor, so the bake lit
+# their backs). The side that sees more of a few points over the floor -
+# where the cameras are - through what is solid (the glass seen through)
+# is its front.
+FACE_FIX = os.environ.get("FACE_FIX") == "1"
+SEEN_FROM = [(47, 25, 10), (47, 25, 35), (12, 25, 20), (82, 25, 20), (47, 2, 22), (47, 48, 22), (22, 40, 50), (72, 10, 50), (47, 25, 70)]
+
+
+def face_the_floor(objs):
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+
+    solid = [o for o in objs if o.name.split(".")[0] not in SEE_THROUGH]
+    verts, polys = [], []
+    for o in solid:
+        k = len(verts)
+        verts += [v.co.copy() for v in o.data.vertices]
+        polys += [[k + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(verts, polys)
+    eyes = [Vector((x, -y, z)) for x, y, z in SEEN_FROM]
+    flipped = total = 0
+    for o in objs:
+        if o.name.split(".")[0] in SEE_THROUGH:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.faces.ensure_lookup_table()
+        turn = []
+        for f in bm.faces:
+            c = f.calc_center_median()
+            n = f.normal
+            front = back = 0
+            for e in eyes:
+                d = e - c
+                dist = d.length
+                d.normalize()
+                side = n.dot(d)
+                if abs(side) < 1e-3:
+                    continue
+                start = c + d * 0.02
+                hit = tree.ray_cast(start, d, dist - 0.05)
+                if hit[0] is None:
+                    if side > 0:
+                        front += 1
+                    else:
+                        back += 1
+            total += 1
+            if back > front:
+                turn.append(f)
+        if turn:
+            bmesh.ops.reverse_faces(bm, faces=turn)
+            flipped += len(turn)
+        bm.to_mesh(o.data)
+        bm.free()
+    print("faced the floor:", flipped, "of", total, "faces turned")
 
 
 def export_bowl(path):
@@ -900,6 +1053,9 @@ def export_bowl(path):
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.002)
             bm.to_mesh(o.data)
             bm.free()
+    if FACE_FIX:
+        face_the_floor([o for o in objs if o is not probe])
+    for o in objs:
         # (On each face's corners: where a row's tread meets its riser the
         # two are lit differently.)
         a = o.data.color_attributes.new("light", "FLOAT_COLOR", "CORNER")
@@ -982,7 +1138,7 @@ def export_bowl(path):
             for k in range(1, len(ids) - 1):
                 out += [ids[0], ids[k], ids[k + 1]]
     L_ALL = np.array(lights + [tuple(c) for c in pl], dtype=np.float64)
-    lmax = float(np.percentile(L_ALL.max(axis=1), 99.5) * 1.1) or 1.0
+    lmax = float(os.environ.get("LMAX") or np.percentile(L_ALL.max(axis=1), 99.5) * 1.1) or 1.0
     enc = lambda c: [int(round(255 * math.sqrt(min(1.0, max(0.0, v / lmax))))) for v in c]
     nv = len(pos)
     wide = nv > 65535

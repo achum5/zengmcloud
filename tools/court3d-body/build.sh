@@ -2,9 +2,10 @@
 # The players' body, built in Blender from the court's Classic player and
 # baked for the court, his shoes modeled and put on it (and the same shoe
 # cut low and cut high, as offsets from it), his uniform -
-# jersey and shorts, hung as cloth - and last the shade of his creases (see
+# jersey and shorts, hung as cloth - and the shade of his creases; then the
+# officials' and the coaches' clothes on him, a file of their own (see
 # classic.py, weights.py, bake.py, shoe.py, shoes.py, clothes.py,
-# garments.py, shade.py):
+# garments.py, shade.py, staff.py, staffwear.py):
 #
 #   sh tools/court3d-body/build.sh [work_dir]
 set -e
@@ -22,3 +23,5 @@ python3 "$HERE/shoes.py" "$WORK/out/shoe-mid.npz" src/ui/views/LiveGame/court3d/
 blender -b --factory-startup --python "$HERE/clothes.py" -- src/ui/views/LiveGame/court3d/bodyMesh.data.ts "$WORK/out"
 python3 "$HERE/garments.py" "$WORK/out/clothes.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 python3 "$HERE/shade.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
+blender -b --factory-startup --python "$HERE/staff.py" -- src/ui/views/LiveGame/court3d/bodyMesh.data.ts "$WORK/out"
+blender -b --factory-startup --python "$HERE/staffwear.py" -- "$WORK/out/staff.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts src/ui/views/LiveGame/court3d/staffMesh.data.ts

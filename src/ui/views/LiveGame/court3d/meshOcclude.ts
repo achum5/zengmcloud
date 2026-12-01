@@ -548,6 +548,9 @@ export const HAND_OF = [
 	(1 << PART.handL!) | (1 << PART.foreL!),
 ] as const;
 
+// (The parts a point of his head with depth is of: see gpu/heads3d.ts.)
+export const HEAD_OF = 1 << PART.head!;
+
 // The same, for the card (gpu/men.ts VERT): `cap(k, e)` each part's end
 // there - where it is, and how thick.
 const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);

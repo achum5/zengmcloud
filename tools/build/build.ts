@@ -1,5 +1,6 @@
 import { buildCss } from "./buildCss.ts";
 import { buildJs } from "./buildJs.ts";
+import { checkSyntax } from "./checkSyntax.ts";
 import { buildSw } from "./buildSw.ts";
 import { copyFiles } from "./copyFiles.ts";
 import { buildIndexHtml } from "./buildIndexHtml.ts";
@@ -15,6 +16,7 @@ export const build = async (sport: Sport, versionNumber: string) => {
 	await createJsonSchemaFile(sport);
 
 	const modulepreloadPaths = await buildJs(sport, versionNumber);
+	await checkSyntax();
 
 	const cssReplaces = (await buildCss()) ?? [];
 	await buildIndexHtml({

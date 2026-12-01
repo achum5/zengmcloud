@@ -1328,6 +1328,7 @@ export const prepGpu = (
 						? [
 								{
 									deep,
+									row: man.row,
 									at: [man.st.x, man.st.y, man.st.z, man.st.yaw],
 									pose: man.head,
 									see: man.see,
@@ -1349,6 +1350,7 @@ export const prepGpu = (
 							m,
 							f.venue?.tint ?? WHITE,
 							LOOK.light,
+							LOOK.shade && !g.unshaded ? g.bones : null,
 						);
 						// Their hair, for those whose heads were built bald for
 						// it (see hair3d.ts).

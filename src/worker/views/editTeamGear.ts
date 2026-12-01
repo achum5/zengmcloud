@@ -42,6 +42,7 @@ const editTeamGear = async (inputs: ViewInput<typeof processInputs>) => {
 		name: t.name,
 		colors: t.colors,
 		jersey: t.jersey,
+		jerseySkins: t.jerseySkins,
 		gear: cleanTeamGear(t.gear),
 		players,
 		season: g.get("season"),

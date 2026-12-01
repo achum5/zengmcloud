@@ -1,10 +1,18 @@
 import type { FaceConfig } from "facesjs";
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import {
+	type ChangeEvent,
+	lazy,
+	Suspense,
+	useMemo,
+	useState,
+	type ReactNode,
+} from "react";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
 import {
 	GEAR_ROLES,
 	gearHex,
 	type GearColor,
+	type GearTeam,
 	type GearRole,
 	type GearSide,
 	KNEE_STYLES,
@@ -14,7 +22,6 @@ import {
 	type ShortsLength,
 	type SockHeight,
 	type SockStripes,
-	type TeamGear,
 	TIGHTS_LENGTHS,
 	type TightsLength,
 	WRIST_WIDTHS,
@@ -31,16 +38,6 @@ import { shortsWorn } from "../LiveGame/court3d/shortsEra.ts";
 import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
-
-export type GearTeam =
-	| {
-			colors: [string, string, string];
-			jersey?: string;
-			gear?: TeamGear;
-			region: string;
-			name: string;
-	  }
-	| undefined;
 
 const ROLE_NAMES: Record<GearRole, string> = {
 	team1: "Team 1",
@@ -371,6 +368,7 @@ export const GearForm = ({
 	hgt,
 	weight,
 	season,
+	seasonPick,
 	realShoe,
 	realGear,
 	age,
@@ -382,12 +380,19 @@ export const GearForm = ({
 	// His face as it stands in the editor (JSON), if he has a cartoon face.
 	faceJSON: string | undefined;
 	gear: PlayerGear | undefined;
-	gearTeam: GearTeam;
+	gearTeam: GearTeam | undefined;
 	jerseyNumber: string;
 	lastName: string;
 	hgt: number;
 	weight: number;
 	season: number;
+	// The seasons before this one he can be shown in (his looks' seasons -
+	// see CustomizePlayer's), and which is shown (undefined: the latest).
+	seasonPick?: {
+		value: number | undefined;
+		options: number[];
+		onChange: (event: ChangeEvent<HTMLSelectElement>) => void;
+	};
 	// The real shoes Real Team Info has him in (his own, on Auto), and those
 	// it lists to pick from (see common/realShoes.ts).
 	realShoe: string | undefined;
@@ -694,6 +699,7 @@ export const GearForm = ({
 						real={realGear}
 						age={age}
 						dress={gearTeam}
+						skins={gearTeam?.jerseySkins}
 						side={side}
 						wordmark={
 							side === "home"
@@ -718,6 +724,22 @@ export const GearForm = ({
 					value={side}
 					onChange={setSide}
 				/>
+				{seasonPick && seasonPick.options.length > 0 ? (
+					<select
+						className="form-select form-select-sm"
+						aria-label="Season"
+						title="Season"
+						value={seasonPick.value ?? "current"}
+						onChange={seasonPick.onChange}
+					>
+						<option value="current">Current</option>
+						{seasonPick.options.map((year) => (
+							<option key={year} value={year}>
+								{year}
+							</option>
+						))}
+					</select>
+				) : null}
 				<Toggle
 					label="View"
 					options={GEAR_VIEWS}
