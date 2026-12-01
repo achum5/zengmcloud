@@ -17,7 +17,9 @@ import {
 	restJoint,
 	restOf,
 	skinned,
+	TEE_WEAR,
 	UNDER_IN,
+	WEAR,
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
 import { HAND_META } from "./handMesh.meta.ts";
@@ -337,7 +339,67 @@ describe("mesh bodies", () => {
 			expect(w).toBeCloseTo(1, 3);
 		}
 		expect(edges).toBeGreaterThan(0);
-		expect([...seen].sort()).toEqual([GARB.jersey, GARB.shorts, GARB.thigh]);
+		expect([...seen].sort()).toEqual([
+			GARB.jersey,
+			GARB.shorts,
+			GARB.thigh,
+			GARB.tee,
+		]);
+	});
+
+	// A T-shirt under his jersey (clothes.py tee, garments.py): its own
+	// points last of his uniform's, drawn only on him in it with one - and
+	// his skin under it then not; his sleeves carried by his upper arms.
+	test("a T-shirt under his jersey: worn only with it, over his skin", () => {
+		const m = meshData()!;
+		expect(m.teeFrom).toBeGreaterThan(m.nBare);
+		expect(m.teeFrom).toBeLessThan(m.staffFrom);
+		const faces = (f: { tris: Uint16Array }) => {
+			const set = new Set<string>();
+			for (let t = 0; t < f.tris.length / 3; t++) {
+				set.add([...f.tris.subarray(t * 3, t * 3 + 3)].join(","));
+			}
+			return set;
+		};
+		const tee = facesIn(m, TEE_WEAR);
+		expect(tee).toBe(m.tee);
+		const inTee = faces(tee);
+		const inUniform = faces(m.uniform);
+		const bare = faces(m);
+		let own = 0;
+		let under = 0;
+		for (let t = 0; t < m.wear.length; t++) {
+			const key = [...m.all.tris.subarray(t * 3, t * 3 + 3)].join(",");
+			const w = m.wear[t]!;
+			if (w === WEAR.tee) {
+				own += 1;
+				expect(inTee.has(key)).toBe(true);
+				expect(inUniform.has(key) || bare.has(key)).toBe(false);
+				for (let j = 0; j < 3; j++) {
+					const i = m.all.tris[t * 3 + j]!;
+					expect(i).toBeGreaterThanOrEqual(m.teeFrom);
+					expect(garbOf(m, i)).toBe(GARB.tee);
+				}
+			} else if (w === WEAR.untee) {
+				under += 1;
+				expect(inTee.has(key)).toBe(false);
+				expect(inUniform.has(key) && bare.has(key)).toBe(true);
+			} else if (w === WEAR.uniform) {
+				expect(inTee.has(key)).toBe(true);
+			}
+		}
+		expect(own).toBeGreaterThan(1000);
+		expect(under).toBeGreaterThan(300);
+		// (Its sleeves: on his upper arms, held by them.)
+		let sleeve = 0;
+		for (let i = m.teeFrom; i < m.staffFrom; i++) {
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				if (/^upper/.test(BODY_BONES[m.bone[j]!]!) && m.weight[j]! > 0.5) {
+					sleeve += 1;
+				}
+			}
+		}
+		expect(sleeve).toBeGreaterThan(100);
 	});
 
 	// (See meshBody.ts UNDER_IN, garments.py cover.)

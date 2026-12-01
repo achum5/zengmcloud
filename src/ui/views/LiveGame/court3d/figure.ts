@@ -114,8 +114,8 @@ export type Gear = {
 	sockStripes?: string[];
 	// A sleeve on his calf, from under his knee to his ankle.
 	calf?: { legs: "R" | "L" | "RL"; color: string };
-	// A T-shirt under his jersey, its short sleeves showing: its color. (Not
-	// yet drawn.)
+	// A T-shirt under his jersey, its short sleeves showing: its color (made
+	// as cloth: see meshBody.ts WEAR.tee).
 	tee?: string;
 	// Worn for an injury (see hurtGear below): a pad on his elbow, tape round
 	// fingers of a hand (which: see tapeFingers), a brace on his ankle over

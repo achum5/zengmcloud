@@ -9,6 +9,7 @@ import {
 	CLOTH_ON,
 	facesIn,
 	GARB,
+	inStaffWear,
 	type Mesh,
 	MESH_BONES,
 	MESH_KINDS,
@@ -22,6 +23,7 @@ import {
 	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
+	TEE_WEAR,
 	wearOf,
 } from "../meshBody.ts";
 import {
@@ -312,10 +314,12 @@ void main() {
 	// only himself - not his reflection.)
 	vec4 lit = own(4);
 	vec4 more = own(3);
-	// (In his uniform, its own; in anything else, out of it - an official's
-	// or a coach's clothes made as cloth their own either way: see
-	// meshBody.ts loadMesh.)
-	float crease = abs(lit.w - 1.0) < 0.5 ? aShade.y : aShade.x;
+	// (In his uniform, its own - a T-shirt under it or not; in anything
+	// else, out of it - an official's or a coach's clothes made as cloth
+	// their own either way: see meshBody.ts loadMesh.)
+	float crease = abs(lit.w - 1.0) < 0.5 || abs(lit.w - ${TEE_WEAR}.0) < 0.5
+		? aShade.y
+		: aShade.x;
 	// (In trousers, none of his shorts' creases or his bare legs': they hang
 	// smooth over them.)
 	if (more.z > 0.5 && (${LEG_KINDS.map((k) => `vKind == ${k}`).join(" || ")})) {
@@ -441,7 +445,9 @@ ${
 			? uP[C_SHORTS].rgb
 			: g == ${GARB.thigh}
 				? uP[C_SKIN].rgb
-				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
+				: g == ${GARB.tee}
+					? rgbOf(uP[MORE].w - 1.0)
+					: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
 		oCol = vec4(clamp(c * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
 		return;
 	}
@@ -1044,13 +1050,20 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	};
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
-	for (const [w, faces] of [m, m.uniform, ...(m.staff ?? [])].entries()) {
-		if (w === 1 && !CLOTH_ON) {
-			// (Nobody in it: see meshBody.ts inUniform.)
-			wears.push(wears[0]!);
+	// (And his uniform with a T-shirt under it, after those - see
+	// meshBody.ts TEE_WEAR: none made for a body baked without it, nor
+	// those outfits for one baked without theirs.)
+	for (let w = 0; w <= TEE_WEAR; w++) {
+		if (
+			(w === 1 && !CLOTH_ON) ||
+			(inStaffWear(w) && !m.staff?.[w - 2]) ||
+			(w === TEE_WEAR && (!m.tee || !CLOTH_ON))
+		) {
+			// (Nobody in it: see meshBody.ts inUniform, wearOf.)
+			wears.push(wears[w === TEE_WEAR ? 1 : 0]!);
 			continue;
 		}
-		wears.push([listed(faces), ...coarserOf(m, rest, w).map(listed)]);
+		wears.push([listed(facesIn(m, w)), ...coarserOf(m, rest, w).map(listed)]);
 	}
 	const wide = at.size > 65535;
 	// (Where each list starts in the faces: bytes.)
@@ -1421,7 +1434,7 @@ export const readyMan = (
 	// What he wears (see meshBody.ts wearOf): in an official's or a
 	// coach's clothes made as cloth, all of him as it was made under them.
 	r.wear = wearOf(look);
-	const cloth = r.wear >= 2;
+	const cloth = inStaffWear(r.wear);
 	// (In trousers, his legs as they hang: see meshBody.ts hangTrousers.)
 	r.trousers = look.outfit?.trousers === true && !cloth;
 	// (His shoes as cut: see meshBody.ts ShoeShape.)
@@ -1636,7 +1649,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	put("uTex0", face.tex0);
 	put("uTex1", face.tex1);
 	put("uHair", face.hair);
-	put("uOpt", man.wear >= 2 ? staffOpt(look) : face.opt);
+	put("uOpt", inStaffWear(man.wear) ? staffOpt(look) : face.opt);
 	put("uSee", man.see, 3);
 	const masses = g.ownAt.uN;
 	if (masses) {

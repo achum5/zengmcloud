@@ -21,7 +21,10 @@
 #
 # And on each face of him what he wears it in (see meshBody.ts WEAR): 0
 # whatever he wears; 1 not in his uniform (his skin under it - his own
-# shorts as the body is made, his trunk under his jersey); 2 only in it.
+# shorts as the body is made, his trunk under his jersey); 2 only in it;
+# 4 only in it with a T-shirt under his jersey (the tee: clothes.py); 5
+# not in that (his skin under the tee - his shoulders, upper arms, the
+# bottom of his neck).
 #
 #   python3 tools/court3d-body/garments.py clothes.npz src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 import base64
@@ -175,6 +178,33 @@ for t, (tri, kn) in enumerate(zip(B.tris, B.kind_name)):
 	elif kn == "torso" and cover[tri].min() >= UNDER_IN:
 		wear[t] = 1
 print(f"his thighs' tops: {kept} faces of his shorts kept", file=sys.stderr)
+# (Under a T-shirt, as under his jersey: what of him is this far in under
+# it from its collar and its sleeves' hems is not drawn in it - his skin
+# shown in his uniform, of his trunk, neck and upper arms.)
+TEE_ON = {"torso", "neck", "upperR", "upperL"}
+if "tee" in NAMES:
+	V, T, d = Z["tee_V"], Z["tee_T"], Z["tee_dist"]
+	A, Bq, C = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+	nrm = np.cross(Bq - A, C - A)
+	nrm /= np.maximum(np.linalg.norm(nrm, axis=1), 1e-12)[:, None]
+	under_tee = np.full(B.N, -9.0)
+	on = np.zeros(B.N, bool)
+	for tri, kn in zip(B.tris, B.kind_name):
+		if kn in TEE_ON:
+			on[tri] = True
+	for i in np.where(on)[0]:
+		pt = B.P[i]
+		w = nearest(pt, A, Bq, C)
+		q = w[:, :1] * A + w[:, 1:2] * Bq + w[:, 2:] * C
+		gap = np.linalg.norm(pt - q, axis=1)
+		f = int(gap.argmin())
+		off = pt - q[f]
+		along = np.sqrt(max(0.0, float(off @ off) - float(off @ nrm[f]) ** 2))
+		under_tee[i] = float(w[f] @ d[T[f]]) - along
+	for t, (tri, kn) in enumerate(zip(B.tris, B.kind_name)):
+		if wear[t] == 0 and kn in TEE_ON and under_tee[tri].min() >= UNDER_IN:
+			wear[t] = 5
+	print(f"under his tee: {(wear == 5).sum()} faces of him", file=sys.stderr)
 
 # ---- his garments' points ----------------------------------------------------------
 # (None of a jersey with his arm: so much of it as his upper arm, forearm or
@@ -200,7 +230,7 @@ for s in "RL":
 	for b in ("thigh", "shin", "foot"):
 		LEG_TO[BI[b + s]] = BI["pelvis"]
 BAND_OWN = (0.055, 0.015)
-OWN_TO = {"jersey": LEG_TO, "shorts": LEG_TO, "thighs": {}}
+OWN_TO = {"jersey": LEG_TO, "shorts": LEG_TO, "thighs": {}, "tee": {}}
 # (What his arm would have of a point of his jersey his shoulder's, where
 # the rest of what holds it has less than this of it.)
 ARM_ALL = 0.25
@@ -319,7 +349,7 @@ for name in NAMES:
 		paint.append(np.round((made[v] - p) / B.STEP))
 	T_out += [tuple(int(x) + first for x in t) for t in T]
 	K_out += [int(k) for k in kind]
-	W_out += [2] * len(T)
+	W_out += [4 if name == "tee" else 2] * len(T)
 	print(f"{name}: {len(V)} points, {len(T)} faces", file=sys.stderr)
 
 # ---- out -------------------------------------------------------------------------
@@ -369,6 +399,6 @@ with open(OUT, "w") as o:
 	o.write(f'\twear: "{b64(wear_o)}",\n\tpaint: "{b64(paint_o)}",\n')
 	o.write("};\n")
 print(
-	f"garments: {B.N} -> {n} points, {len(B.tris)} -> {len(tris_o)} faces ({(wear_o == 1).sum()} of his not in his uniform, {(wear_o == 2).sum()} only in it)",
+	f"garments: {B.N} -> {n} points, {len(B.tris)} -> {len(tris_o)} faces ({(wear_o == 1).sum()} of his not in his uniform, {(wear_o == 2).sum()} only in it, {(wear_o == 4).sum()} only with his tee, {(wear_o == 5).sum()} not with it)",
 	file=sys.stderr,
 )
