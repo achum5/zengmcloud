@@ -1990,6 +1990,8 @@ export const glSculpt = (
 	oy: number,
 	w: number,
 	h: number,
+	// (His uniform as cloth: see meshGl.ts meshDraw.)
+	cloth = true,
 ): GlSculpted | undefined => {
 	const g = glCard();
 	if (!g || w > MAX_SIDE / 2 || h > MAX_SIDE) {
@@ -2176,6 +2178,7 @@ export const glSculpt = (
 			h,
 			params,
 			twists,
+			cloth,
 		);
 		if (drawn) {
 			box.x0 = Math.min(box.x0, drawn.box.x0);

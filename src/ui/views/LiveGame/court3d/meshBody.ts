@@ -45,6 +45,8 @@ export type Mesh = {
 	kind: Uint8Array;
 	uniform: { tris: Uint16Array; kind: Uint8Array };
 	all: { tris: Uint16Array; kind: Uint8Array };
+	// What each face of `all` is worn in (see WEAR).
+	wear: Uint8Array;
 	arm: Uint8Array;
 	// How much each point stays with his trunk as his arm goes up (0 - 1),
 	// and which arm's (0 his right, 1 his left) - see underArm.
@@ -162,6 +164,7 @@ export const loadMesh = (): Promise<void> =>
 			kind: bare.kind,
 			uniform: wornIn(all, wear, WEAR.bare),
 			all,
+			wear,
 			arm,
 			pit: pit.pit,
 			pitSide: pit.side,
@@ -904,6 +907,19 @@ export const meshTrunkOf = (LOCAL: Float32Array) => {
 	}
 	return { local, bone };
 };
+// (Each shape of him's, worked out once.)
+const trunks = new WeakMap<
+	Float32Array,
+	{ local: Float32Array; bone: Uint8Array }
+>();
+const trunkOfLocal = (LOCAL: Float32Array) => {
+	let t = trunks.get(LOCAL);
+	if (!t) {
+		t = meshTrunkOf(LOCAL);
+		trunks.set(LOCAL, t);
+	}
+	return t;
+};
 // How far each arm is raised (his right, his left - see raisedOf): his
 // ribs under it kept where his trunk has them so much.
 export const meshRaised = (bones: readonly Posed[]): [number, number] => {
@@ -1443,9 +1459,14 @@ export const skinned = (
 	hem = HEM_TODAY,
 	flare = 1,
 	// (His uniform's points too: the card's own work - see gpu/men.ts -
-	// done here to be looked at.)
+	// done here to be looked at, or drawn on a sprite - see meshGl.ts.)
 	all = false,
 	shoe: ShoeShape = "mid",
+	// (And, of those, where each is painted: where it was as made - see
+	// Mesh.paint - turned as he is there; and `trunk` where his trunk alone
+	// carries that, as the card has it - see meshTrunkOf. His body's own
+	// points where they are.)
+	paintAt?: Float32Array,
 ) => {
 	const m = meshOf();
 	turnsOf(bones, H);
@@ -1485,6 +1506,10 @@ export const skinned = (
 	const C = CHEST * 14;
 	// (The body's own points: his uniform is drawn on the card - gpu/men.ts.)
 	const n = all ? m.n : m.nBare;
+	const NB = m.nBare;
+	const PA = all ? paintAt : undefined;
+	const MADE = PA ? meshMadeOf(LOCAL) : undefined;
+	const TK = PA && trunk ? trunkOfLocal(LOCAL) : undefined;
 	for (let i = 0; i < n; i++) {
 		// Him at rest, each piece stretched as it is posed - and the turns
 		// that carry him, blended.
@@ -1632,6 +1657,65 @@ export const skinned = (
 			trunk[i * 3 + 1] = ts / tw;
 			trunk[i * 3 + 2] = tu / tw;
 		}
+		if (!PA) {
+			continue;
+		}
+		if (i < NB) {
+			PA[i * 3] = pf;
+			PA[i * 3 + 1] = ps;
+			PA[i * 3 + 2] = pu;
+			continue;
+		}
+		// A point of his uniform, painted where it was as made, turned as he
+		// is there (as the card's men are: see gpu/men.ts aPaint).
+		const ax = MADE![i * 3]!;
+		const ay = MADE![i * 3 + 1]!;
+		const az = MADE![i * 3 + 2]!;
+		const tx = 2 * (ry * az - rz * ay);
+		const ty = 2 * (rz * ax - rx * az);
+		const tz = 2 * (rx * ay - ry * ax);
+		const qf = (ax + rw * tx + (ry * tz - rz * ty)) * H;
+		const qs = (ay + rw * ty + (rz * tx - rx * tz)) * H;
+		const qu = (az + rw * tz + (rx * ty - ry * tx)) * H;
+		PA[i * 3] = pf + qf;
+		PA[i * 3 + 1] = ps + qs;
+		PA[i * 3 + 2] = pu + qu;
+		if (!trunk || !TK) {
+			continue;
+		}
+		// (And where his trunk alone carries that: each piece that holds it
+		// by the frame that carries it - see meshTrunkOf, CARRIED_MADE.)
+		let cf = 0;
+		let cs = 0;
+		let cu = 0;
+		let cw = 0;
+		let made = false;
+		for (let j = j0; j < j1; j++) {
+			const b = TK.bone[j]!;
+			made = b >= CARRIED_MADE;
+			const pb = (b & (CARRIED_MADE - 1)) * 14;
+			const w = WEIGHT[j]!;
+			const la = TK.local[j * 3]! * PF[pb]! * H;
+			const lf = TK.local[j * 3 + 1]! * PF[pb + 1]! * H;
+			const ls = TK.local[j * 3 + 2]! * PF[pb + 1]! * H;
+			cf +=
+				w *
+				(PF[pb + 2]! + PF[pb + 5]! * la + PF[pb + 8]! * lf + PF[pb + 11]! * ls);
+			cs +=
+				w *
+				(PF[pb + 3]! + PF[pb + 6]! * la + PF[pb + 9]! * lf + PF[pb + 12]! * ls);
+			cu +=
+				w *
+				(PF[pb + 4]! +
+					PF[pb + 7]! * la +
+					PF[pb + 10]! * lf +
+					PF[pb + 13]! * ls);
+			cw += w;
+		}
+		cw = cw || 1;
+		trunk[i * 3] = cf / cw + (made ? 0 : qf);
+		trunk[i * 3 + 1] = cs / cw + (made ? 0 : qs);
+		trunk[i * 3 + 2] = cu / cw + (made ? 0 : qu);
 	}
 };
 
@@ -1717,6 +1801,7 @@ const SS = 2;
 const BOX_HAIR = 1e-3;
 let pos = new Float32Array(0);
 let posT = new Float32Array(0);
+let posP = new Float32Array(0);
 let away = new Uint8Array(0);
 
 let nrm = new Float32Array(0);
@@ -1729,10 +1814,14 @@ let wb = new Float32Array(0);
 // and how far from the camera (`scr`), his normal there in the camera's
 // frame (`nrm`) - and which of his faces are turned away (`away`). Held
 // here until the next of him: drawn here (see drawMesh), or on the card
-// (see sculptGl.ts).
+// (see sculptGl.ts). Drawn in what he wears (`wear`, see WEAR - on the
+// card): of every face of the mesh, those not worn so turned away, his
+// uniform's cloth never (seen from either side); each point painted where
+// `posP` has it (see skinned paintAt).
 export type MeshPoints = {
 	pos: Float32Array;
 	posT: Float32Array;
+	posP: Float32Array;
 	nrm: Float32Array;
 	scr: Float32Array;
 	away: Uint8Array;
@@ -1744,20 +1833,33 @@ export const meshPoints = (
 	m: Pick<
 		MeshDraw,
 		"see" | "lens" | "rt" | "dn" | "toward" | "hem" | "flare" | "shoe"
-	>,
+	> & { wear?: number },
 ): MeshPoints => {
 	const me = meshOf();
-	const n = me.nBare;
+	const worn = m.wear;
+	const cloth = worn === WEAR.uniform;
+	const n = cloth ? me.n : me.nBare;
 	if (pos.length < n * 3) {
 		pos = new Float32Array(n * 3);
 		posT = new Float32Array(n * 3);
+		posP = new Float32Array(n * 3);
 		nrm = new Float32Array(n * 3);
 		scr = new Float32Array(n * 3);
 	}
-	skinned(bones, H, pos, posT, m.hem, m.flare, false, m.shoe);
+	skinned(
+		bones,
+		H,
+		pos,
+		posT,
+		m.hem,
+		m.flare,
+		cloth,
+		m.shoe,
+		cloth ? posP : undefined,
+	);
 	// Normals, from his faces as they are now.
 	nrm.fill(0, 0, n * 3);
-	const T = me.tris;
+	const T = worn === undefined ? me.tris : me.all.tris;
 	const nt = T.length / 3;
 	if (away.length < nt) {
 		away = new Uint8Array(nt);
@@ -1768,7 +1870,14 @@ export const meshPoints = (
 	const NRM = nrm;
 	const SCR = scr;
 	const AWAY = away;
+	const WORN = me.wear;
 	for (let t = 0; t < nt; t++) {
+		// (Not in what he wears: not drawn.)
+		const wt = worn === undefined ? WEAR.always : WORN[t]!;
+		if (wt !== WEAR.always && wt !== worn) {
+			AWAY[t] = 1;
+			continue;
+		}
 		const a = T[t * 3]!;
 		const b = T[t * 3 + 1]!;
 		const c = T[t * 3 + 2]!;
@@ -1793,7 +1902,10 @@ export const meshPoints = (
 		// (Turned away from the camera, the face itself - not its corners'
 		// normals, which a fold of him can turn: behind the rest of him.)
 		const tw = nx * m.toward.f + ny * m.toward.s + nz * m.toward.u;
-		AWAY[t] = tw < -0.15 * Math.sqrt(nx * nx + ny * ny + nz * nz) ? 1 : 0;
+		AWAY[t] =
+			wt !== WEAR.uniform && tw < -0.15 * Math.sqrt(nx * nx + ny * ny + nz * nz)
+				? 1
+				: 0;
 	}
 	// Onto the sprite (at SS times its pixels), and the normals into the
 	// camera's frame.
@@ -1830,7 +1942,7 @@ export const meshPoints = (
 		NRM[i * 3 + 1] = y / l;
 		NRM[i * 3 + 2] = zz / l;
 	}
-	return { pos, posT, nrm, scr, away };
+	return { pos, posT, posP: cloth ? posP : pos, nrm, scr, away };
 };
 // Him drawn into the sheet `d` (w x h, RGBA): `z` takes how far each pixel
 // of him is from the camera (Infinity where he isn't), `owner` its group.
