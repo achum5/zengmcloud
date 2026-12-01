@@ -12,6 +12,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 914,
+		date: "2026-12-01",
+		text: "3D games: jerseys no longer look like they have colored shoulders from far away. A Celtics white jersey showed green across the top of the shoulders when the camera was pulled back. Players far off now keep the same thin trim along the neck and armholes they have up close.",
+	},
+	{
+		n: 913,
+		date: "2026-12-01",
+		text: "3D games on phones stay sharp: the picture is only drawn smaller when that actually makes the game smoother. If it doesn't help, the picture goes back to full sharpness. Phones that had been stuck on a blurrier picture are back to the sharp one.",
+	},
+	{
+		n: 912,
+		date: "2026-12-01",
+		text: "3D games: names on the back of jerseys are now set like real ones, in tall narrow letters round a curve over the number. A long name like Alexander-Walker bends down either side of the number instead of being squeezed flat, the number sits a little lower to leave room for it, and a name stays under the league logo some jerseys have below the collar.",
+	},
+	{
+		n: 911,
+		date: "2026-12-01",
+		text: "Trading cards: each season's set now has its own look, so a player's cards change from year to year. Five new designs join Clean for the seasons from 2019 on: Rafters (the team's banner hanging beside the player), Arch (cream stock with an arched window), Mesh (a jersey with a stitched name tag), Disc (a round portrait on white) and Slate (dark, with the season's numbers on the front). 2026 stays Clean, 2027 is Rafters, and after six seasons the looks come round again.",
+	},
+	{
 		n: 910,
 		date: "2026-12-01",
 		text: "3D games: a team's own jersey picture no longer shows white (or any other color) patches coming through at the neck and armholes. The jersey's edges now always carry a clean trim along where the jersey really ends, the inside of a jersey or shorts is the picture's own color instead of the team's, and the body under the jersey no longer shows a second collar above the real one.",

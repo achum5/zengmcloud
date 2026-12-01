@@ -42,6 +42,7 @@ import {
 	warmupLook,
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
+import { CARD_LOOK_MS } from "../resolution.ts";
 import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
@@ -394,6 +395,8 @@ type Scene = {
 	// all of it handed over - and the picture's pixels then, and when (see
 	// resolution.ts adjustCard: how fine a picture the card has time for).
 	whole?: { ms: number; px: number; at: number };
+	// (Wanted every CARD_LOOK_MS for now, not every CARD_EVERY.)
+	soon: boolean;
 	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.
 	// Frames drawn under test: every BENCH_CARD_EVERYth looked at.)
 	looks: number;
@@ -411,6 +414,8 @@ type Scene = {
 // own, and works out the next one after - every 2 s, a frame in 120 on
 // Alex's iPhone, 2026-12-01, of the 2 to 7 in 100 that came late.)
 const CARD_EVERY = 5000;
+// (Sooner while the picture's size is in question: see resolution.ts
+// CARD_LOOK_MS.)
 const CARD_PARTS_EVERY = 5;
 const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;
@@ -515,6 +520,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		ready: new Map(),
 		ms: {},
 		cardAt: -Infinity,
+		soon: false,
 		looks: 0,
 		tested: 0,
 		waited: 0,
@@ -1060,7 +1066,10 @@ export const prepGpu = (
 				from = waitCard();
 				wholeFrom = from;
 			}
-		} else if (!step && from - sc.cardAt > CARD_EVERY) {
+		} else if (
+			!step &&
+			from - sc.cardAt > (sc.soon ? CARD_LOOK_MS : CARD_EVERY)
+		) {
 			sc.looks += 1;
 			probe = sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
 			if (probe === "parts") {
@@ -1145,6 +1154,7 @@ export const prepGpu = (
 			g.full = cut === "full";
 			g.coarse = cut === "coarse" ? 1 : 0;
 			g.unshaded = cut === "shade";
+			g.shadeHalf = cut === "shadeHalf";
 			// (The page's sheet and the heads have had the card's texture
 			// units.)
 			menUnknown(g, true);

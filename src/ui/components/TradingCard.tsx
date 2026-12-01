@@ -261,7 +261,13 @@ const TextPiece = ({
 	const style = lettering(piece, paint);
 	// A longer name set smaller to fit.
 	if (piece.letters && piece.size && text.length > piece.letters) {
-		style.fontSize = (piece.size * piece.letters) / text.length;
+		const fit = piece.letters / text.length;
+		style.fontSize = piece.size * fit;
+		// (The space between its letters with it, or tight letters run
+		// together.)
+		if (piece.spacing !== undefined) {
+			style.letterSpacing = piece.spacing * fit;
+		}
 	}
 	const justify =
 		piece.align === "center"
