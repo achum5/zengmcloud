@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 884,
+		date: "2026-12-01",
+		text: "3D game: a full arm sleeve now goes all the way up under the jersey, with no strip of bare shoulder showing between the jersey and the sleeve.",
+	},
+	{
 		n: 883,
 		date: "2026-12-01",
 		text: "A game you already have open no longer breaks when an update comes out. The parts that load later, like 3D games and previews, stay available from the version you opened for half a day, and if one is still missing the page reloads itself into the new version.",

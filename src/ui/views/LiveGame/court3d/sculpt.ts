@@ -3885,6 +3885,14 @@ export const sculpt = (
 			} else if (edge < 0) {
 				c = pal.skin;
 				ink.cloth = false;
+				// (A sleeve on his arm is worn up under his jersey: what shows
+				// of his shoulder in its armhole, down to his armpit, is the
+				// sleeve - no sliver of him between the two.)
+				const upper = pal.upper[S > 0 ? 1 : 0]!;
+				if (!outfit && upper !== pal.skin && dArm <= dNeck && U >= cut.pit) {
+					c = upper;
+					ink.cloth = true;
+				}
 			} else if (edge < trimW && !outfit && !trimFromArt) {
 				c = pal.trim;
 				if (seen && wraps) {
