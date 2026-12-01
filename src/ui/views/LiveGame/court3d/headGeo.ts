@@ -48,6 +48,11 @@ export type HeadLayers = {
 	// His nose's line as drawn, by itself (see NOSE_SHADE): not drawn on
 	// him, the shade down the side of his nose there.
 	noseLine?: Uint8Array;
+	// The lines on his hair as drawn, and on the hair behind his head, by
+	// themselves (see HAIR_SHADE): not drawn on him, shade between its
+	// locks and under its edge there.
+	hairLine?: Uint8Array;
+	hairBgLine?: Uint8Array;
 };
 // THE PARTS OF HIS MOUTH AS DRAWN (see HeadLayers `mouth`).
 export const MOUTH_PART = { lips: 1, teeth: 2, inside: 3, line: 4 } as const;
@@ -170,6 +175,98 @@ const D_BACK = { more: 82, least: 175, most: 250 };
 // point: as deep as it gets at his middle - the furthest in from his edge
 // - and no nearer his edge than so much.)
 const BACK_RISE = 110;
+// HIS HEAD'S SHAPE, a man's as measured (see headShapeAt): his head 400
+// faces.js units crown to chin, as a man's is 232 mm (the US Army's ANSUR
+// II survey: menton-sellion 123 mm of it; head length 200 mm, breadth
+// 155) - and faces.js draws his brows, eyes, nose and mouth where a man's
+// are on that, so only his depth is from here, his width from the drawing.
+const MM = 400 / 232;
+// Down the middle of him, so far down from his crown (mm), so far forward
+// of his ear canal (mm) - his face as it is under his nose, lips and chin
+// (see reliefAt): his forehead back over his crown; his brow (glabella)
+// 100 forward, his ear canal halfway along his head (glabella to the back
+// of his skull 200 - ANSUR II), his nose's bridge 96 and its foot 108 (of
+// it straight back to his ear canal: Farkas's tragion-nasion 123,
+// -subnasale 133 less his head's half breadth), his mouth, his chin 90
+// forward at its foot (tragion-gnathion 150).
+const HEAD_FRONT: readonly (readonly [number, number])[] = [
+	[0, 5],
+	[3, 29],
+	[8, 44],
+	[15, 57],
+	[25, 69],
+	[40, 80],
+	[55, 88],
+	[75, 96],
+	[99, 100],
+	[109, 96],
+	[130, 99],
+	[150, 103],
+	[165, 106],
+	[187, 108],
+	[207, 99],
+	[220, 101],
+	[228, 94],
+	[232, 85],
+];
+// And behind: the back of his skull fullest at his brow's height, 100 back
+// of his ear canal; in under it to his nape (the knob of it, the inion,
+// level with his ear canal) - his skull standing out over his neck by an
+// inch or more; down the back of his neck; then forward in under his jaw
+// to his throat (in his neck - see the body's) and along under his chin
+// (the angle at his throat a right angle and a little more - 100 degrees,
+// as measured of men's profiles) to its foot.
+const HEAD_BACK: readonly (readonly [number, number])[] = [
+	[0, 5],
+	[3, -19],
+	[8, -34],
+	[15, -47],
+	[25, -62],
+	[40, -78],
+	[65, -94],
+	[97, -100],
+	[120, -97],
+	[135, -90],
+	[150, -78],
+	[165, -68],
+	[190, -64],
+	[205, -48],
+	[218, -8],
+	[226, 32],
+	[232, 85],
+];
+// Where he is widest across, so far forward of his ear canal: his skull,
+// just behind it, down to his ears' lobes (his ears over it there); then
+// along the lower edge of his jaw - its angle 5 in front of his ear canal
+// at his mouth's height, then forward and down to his chin (25 degrees, a
+// man's jaw is, off level - its angle 124 degrees).
+const HEAD_SIDE: readonly (readonly [number, number])[] = [
+	[0, 5],
+	[15, -5],
+	[40, -12],
+	[150, -10],
+	[168, -3],
+	[190, 5],
+	[205, 30],
+	[218, 56],
+	[228, 78],
+	[232, 85],
+];
+// How round each slice across him is, in front of where he is widest and
+// behind it (a superellipse's: 2 round as an egg is; less, more of a
+// wedge; more, squarer): his crown round, his forehead broad, his face
+// wrapping round from his nose back to his cheekbones, round his mouth
+// more yet (the arch of his teeth); his skull round behind.
+const HEAD_ROUND: readonly (readonly [number, number, number])[] = [
+	[0, 2, 2],
+	[40, 2.2, 2],
+	[90, 2.3, 2.1],
+	[120, 2, 2.1],
+	[160, 1.8, 2],
+	[195, 1.65, 2],
+	[225, 1.8, 2],
+	[232, 2, 2],
+];
 // (And fullest behind, so high up - round from there over his crown and
 // down to his nape, as an egg is: so much of its depth so, so tall.)
 const OCCIPUT = { y: 285, ry: 240, round: 0.65 };
@@ -316,7 +413,14 @@ const CREASE = { deep: 2.6, soft: 2.2, dark: 0.14 };
 // from in front as the drawing has it - as wide as so much of the line
 // either side, so much darker, so far into his face.
 const NOSE_SHADE = { soft: 5.5, dark: 0.42, deep: 2 };
-const HOLLOW = { dark: 0.045, most: 0.42, round: 6 };
+// THE LINES ON HIS HAIR AS DRAWN, shade between its locks and under its
+// edge instead (see HeadLayers `hairLine`): as wide as so much of a line
+// either side, so much darker.
+const HAIR_SHADE = { soft: 2.4, dark: 0.32 };
+// HIS FACE'S HOLLOWS darker (see CREASE): so much a unit deep, at the most
+// so much, over so much round them - from his brows down (none on his
+// forehead, nor where his hair stands off it), over so much.
+const HOLLOW = { dark: 0.045, most: 0.42, round: 6, from: 250, over: 30 };
 // HIS EYES, real ones in place of their drawing (see paintEyes), each where
 // and the shape it is drawn open (faces.js units) - as wide open as drawn,
 // his face's own look: his upper lid's edge down over so much of it, so it
@@ -418,12 +522,12 @@ const MOUTH = {
 };
 
 // HIS FACE IN RELIEF, over the drawing's front (faces.js units out of his
-// face, under 0 into it): his forehead going back up to his hair, his brow
-// over his eyes and his eyes set in under it, his cheekbones, his lips, his
-// chin - and his nose (see noseAt). The big shapes of it, in his head's
-// shape itself; the fine ones (see detailAt) only in the light on it.
+// face, under 0 into it - his forehead going back up to his hair is his
+// head's shape, see HEAD_FRONT): his brow over his eyes and his eyes set in
+// under it, his cheekbones, his lips, his chin - and his nose (see
+// noseAt). The big shapes of it, in his head's shape itself; the fine ones
+// (see detailAt) only in the light on it.
 const RELIEF = {
-	forehead: { from: 284, to: 150, back: 18 },
 	brow: { y: 284, tall: 13, wide: 92, out: 6 },
 	eyes: { x: 60, y: 314, wide: 28, tall: 17, back: 8 },
 	cheeks: { x: 80, y: 356, wide: 30, tall: 22, out: 5 },
@@ -525,9 +629,6 @@ export const reliefAt = (X: number, Y: number, nose: HeadNose): number => {
 	const ax = Math.abs(dx);
 	const R = RELIEF;
 	let z =
-		-R.forehead.back *
-		smooth((R.forehead.from - Y) / (R.forehead.from - R.forehead.to));
-	z +=
 		R.brow.out * gauss((Y - R.brow.y) / R.brow.tall) * gauss(ax / R.brow.wide);
 	z -=
 		R.eyes.back *
@@ -545,6 +646,62 @@ export const reliefAt = (X: number, Y: number, nose: HeadNose): number => {
 };
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
+// (Along a table of points, smoothly through them - by the first number
+// of each, the rest each its own curve; flat past its ends.)
+const along = (
+	table: readonly (readonly number[])[],
+	at: number,
+	k: number,
+): number => {
+	const last = table.length - 1;
+	if (at <= table[0]![0]!) {
+		return table[0]![k]!;
+	}
+	if (at >= table[last]![0]!) {
+		return table[last]![k]!;
+	}
+	let i = 0;
+	while (table[i + 1]![0]! < at) {
+		i++;
+	}
+	const slope = (j: number) => {
+		const a = table[Math.max(0, j - 1)]!;
+		const b = table[Math.min(last, j + 1)]!;
+		return (b[k]! - a[k]!) / (b[0]! - a[0]!);
+	};
+	const a = table[i]!;
+	const b = table[i + 1]!;
+	const span = b[0]! - a[0]!;
+	const t = (at - a[0]!) / span;
+	const t2 = t * t;
+	const t3 = t2 * t;
+	return (
+		(2 * t3 - 3 * t2 + 1) * a[k]! +
+		(t3 - 2 * t2 + t) * span * slope(i) +
+		(-2 * t3 + 3 * t2) * b[k]! +
+		(t3 - t2) * span * slope(i + 1)
+	);
+};
+// HIS HEAD'S SHAPE SO FAR DOWN THE DRAWING (see HEAD_FRONT): how far
+// forward the front of him is down his middle, the back of him, where he is
+// widest across (faces.js units, out of the drawing - his ear canal at 0),
+// and how round he is across, in front of that and behind it.
+export const headShapeAt = (Y: number) => {
+	const mm = (Y - (HEAD_MID.y - 200)) / MM;
+	return {
+		front: along(HEAD_FRONT, mm, 1) * MM,
+		back: along(HEAD_BACK, mm, 1) * MM,
+		side: along(HEAD_SIDE, mm, 1) * MM,
+		roundFront: along(HEAD_ROUND, mm, 1),
+		roundBack: along(HEAD_ROUND, mm, 2),
+	};
+};
+// (How far up and down his head's width across is eased, faces.js units.)
+const ROW_EASE = 8;
+// (So far round a superellipse's quarter, so far across it: 1 at its
+// middle, none at its end.)
+const roundAcross = (u: number, p: number) =>
+	Math.max(0, 1 - Math.min(1, u) ** p) ** (1 / p);
 const prof = (t: number) => {
 	const u = 1 - clamp01(t);
 	return Math.sqrt(Math.max(0, 1 - u * u));
@@ -765,6 +922,8 @@ const SOME = [
 	"mouth",
 	"facialHair",
 	"noseLine",
+	"hairLine",
+	"hairBgLine",
 ] as const;
 // The layers cut down to him (an even number of pixels each way).
 const cut = (L: HeadLayers): HeadLayers | undefined => {
@@ -2030,6 +2189,55 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	const nose = tone.nose ?? NOSE_AVERAGE;
 	// (His hair over his forehead, a little off it.)
 	const bangs = softened(hairOn, w, h, 3 * scale);
+	// (Each row of his head: his shape there - see headShapeAt - and how
+	// far across it his head goes, its middle and half of it.)
+	const shapes = Array.from({ length: h }, (_, y) =>
+		headShapeAt(L.y0 + (y + 0.5) * px),
+	);
+	// (From the drawing's own soft edge, not whole pixels, and eased from
+	// row to row: no rows of light across the side of his head.)
+	const rowMid = new Float32Array(h);
+	const rowHalf = new Float32Array(h);
+	const across = new Float32Array(h);
+	const acrossX = new Float32Array(h);
+	for (let y = 0; y < h; y++) {
+		for (let yy = y * 2; yy < y * 2 + 2; yy++) {
+			for (let x = 0; x < L.w; x++) {
+				const c = L.head[yy * L.w + x]! / 255;
+				across[y]! += c;
+				acrossX[y]! += c * (x + 0.5);
+			}
+		}
+	}
+	const ease = Math.max(1, Math.round(ROW_EASE * scale));
+	for (let y = 0; y < h; y++) {
+		let a = 0;
+		let ax = 0;
+		let wt = 0;
+		for (let j = -ease; j <= ease; j++) {
+			const yy = y + j;
+			if (yy < 0 || yy >= h || across[yy]! <= 0) {
+				continue;
+			}
+			const k = 1 - Math.abs(j) / (ease + 1);
+			a += across[yy]! * k;
+			ax += acrossX[yy]! * k;
+			wt += k;
+		}
+		// (Two rows of the drawing's pixels, each half of one of ours.)
+		rowMid[y] = a > 0 ? L.x0 + (ax / a) * (px / 2) : L.x0;
+		rowHalf[y] = Math.max(px, wt > 0 ? ((a / wt) * px) / 8 : px);
+	}
+	// (Where his skull is widest, down by his ears: where his hair is, and
+	// what is behind him.)
+	const skullSide = headShapeAt(HEAD_MID.y).side;
+	// (Off his head - a beard under his chin: as far forward as his head is
+	// next to it.)
+	const sideOf = new Float32Array(n);
+	for (let k = 0; k < n; k++) {
+		sideOf[k] = head[k] ? shapes[Math.floor(k / w)]!.side : skullSide;
+	}
+	const sideNear = carried(sideOf, head, w, h, Math.ceil(40 * scale));
 	let zf: Float32Array = new Float32Array(n);
 	let zb: Float32Array = new Float32Array(n);
 	let zm: Float32Array = new Float32Array(n);
@@ -2049,30 +2257,38 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			}
 			raw[i] = dAll[i]!;
 			const X = L.x0 + (x + 0.5) * px;
-			if (main[i]) {
-				// (A head is rounder than a pillow: some of its depth by how far
-				// from its middle, the rest by how far in from its edge.)
-				const bx = (X - HEAD_MID.x) / 160;
-				const by = (Y - HEAD_MID.y) / 235;
-				const ball = Math.sqrt(Math.max(0, 1 - bx * bx - by * by));
-				let skull = 0;
-				if (head[i]) {
-					// (His face in relief, none of it at his edge.)
-					const inside = prof(
-						dHead[i]! /
-							(RISE -
-								(RISE - CHIN.rise) *
-									smooth((Y - CHIN.y0) / (CHIN.y1 - CHIN.y0))),
+			if (head[i]) {
+				// (His head, a man's - see headShapeAt: each slice across him
+				// round from where he is widest to the front of him down his
+				// middle, and to the back of him; his face in relief on it,
+				// none of it at his edge.)
+				const sh = shapes[y]!;
+				const u = Math.abs(X - rowMid[y]!) / rowHalf[y]!;
+				const inside = prof(
+					dHead[i]! /
+						(RISE -
+							(RISE - CHIN.rise) * smooth((Y - CHIN.y0) / (CHIN.y1 - CHIN.y0))),
+				);
+				zm[i] = sh.side;
+				zf[i] =
+					(sh.front - sh.side) * roundAcross(u, sh.roundFront) +
+					reliefAt(X, Y, nose) * inside +
+					bangs[i]! * 7;
+				zb[i] = (sh.back - sh.side) * roundAcross(u, sh.roundBack);
+				// (His hair over it, standing off it.)
+				if (hairOn[i]) {
+					zf[i] = Math.max(
+						zf[i]!,
+						(sh.front - sh.side) * fwd * prof(dMain[i]! / RISE),
 					);
-					skull =
-						D_FRONT * (0.72 * inside + 0.28 * ball) +
-						reliefAt(X, Y, nose) * inside +
-						bangs[i]! * 7;
 				}
-				const round = prof(dMain[i]! / RISE);
-				zf[i] = Math.max(skull, D_FRONT * fwd * round);
+			} else if (main[i]) {
+				// (His hair past his head: a pillow of it, round from its edge.)
+				const bx = (X - HEAD_MID.x) / 160;
 				const by2 = (Y - OCCIPUT.y) / OCCIPUT.ry;
 				const skullBack = Math.sqrt(Math.max(0, 1 - bx * bx - by2 * by2));
+				zm[i] = skullSide;
+				zf[i] = D_FRONT * fwd * prof(dMain[i]! / RISE);
 				zb[i] =
 					-back *
 					prof(dMain[i]! / backRise) *
@@ -2080,11 +2296,12 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 					tuck;
 			} else if (behind[i]) {
 				const e = prof(dBehind[i]! / HAIR_BEHIND.rise);
-				zm[i] = -Math.min(BEHIND.most, BEHIND.sweep * dOffMain[i]!);
+				zm[i] = skullSide - Math.min(BEHIND.most, BEHIND.sweep * dOffMain[i]!);
 				zf[i] = HAIR_BEHIND.front * e;
 				zb[i] = -HAIR_BEHIND.back * e;
 			} else {
 				const t = THIN.deep * prof(dAll[i]! / THIN.rise);
+				zm[i] = sideNear[i]!;
 				zf[i] = t;
 				zb[i] = -t;
 			}
@@ -2272,7 +2489,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			}
 			detail[k] = z * inside * bare;
 			dark[k] = d * bare;
-			faceOf[k] = inside * bare;
+			faceOf[k] = inside * bare * smooth((Y - HOLLOW.from) / HOLLOW.over);
 		}
 	}
 	const bump = new Uint8Array(fine * 2);
@@ -2312,6 +2529,32 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				data[o + 1] = data[o + 1]! * f;
 				data[o + 2] = data[o + 2]! * f;
 			}
+		}
+	}
+	// (The lines on his hair: shade in it, and on him under its edge - and
+	// on the hair behind his head where it shows, not behind his head, his
+	// ears or his hair.)
+	if (L.hairLine || L.hairBgLine) {
+		const m = new Float32Array(fine);
+		for (let k = 0; k < fine; k++) {
+			const bg =
+				((L.hairBgLine?.[k] ?? 0) / 255) *
+				(1 - L.head[k]! / 255) *
+				(1 - L.ear[k]! / 255) *
+				(1 - L.hair[k]! / 255);
+			m[k] = Math.max((L.hairLine?.[k] ?? 0) / 255, bg);
+		}
+		const shade = softened(m, fw, ph, HAIR_SHADE.soft * L.scale);
+		for (let k = 0; k < fine; k++) {
+			const c = Math.min(1, shade[k]! * 1.6);
+			if (!known[k] || c < 0.01) {
+				continue;
+			}
+			const f = 1 - HAIR_SHADE.dark * c;
+			const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
+			data[o] = data[o]! * f;
+			data[o + 1] = data[o + 1]! * f;
+			data[o + 2] = data[o + 2]! * f;
 		}
 	}
 	// The back of his head: his hair down to his nape (none, bald), his

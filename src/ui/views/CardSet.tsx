@@ -3,6 +3,7 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import { useLocal } from "../util/local.ts";
 import type { View } from "../../common/types.ts";
 import { CARD_TIERS } from "../../common/cardTiers.ts";
+import { CARD_KINDS } from "../../common/cardKinds.ts";
 import {
 	CardTile,
 	CardViewer,
@@ -11,14 +12,15 @@ import {
 	type CardNoLook,
 } from "../components/PlayerTradingCards.tsx";
 
-// A season's set: every player's card for it, rarest first, then its award
-// and honor cards. Filter by version; tap a card to see it big.
+// A season's set: every player's card for it, rarest first, then its other
+// cards (awards, milestones, big games, the playoffs, the draft, traded
+// players). Filter by version or kind; tap a card to see it big.
 
 const PAGE = 60;
 
 const VERSIONS = [
 	...CARD_TIERS.map((tier) => ({ id: tier.id as string, label: tier.label })),
-	{ id: "insert", label: "Awards" },
+	...CARD_KINDS.map((kind) => ({ id: kind.id as string, label: kind.label })),
 ];
 
 const caption = (card: CardNoLook) =>
@@ -99,7 +101,7 @@ const CardSet = ({ cards, season, seasons, team }: View<"cardSet">) => {
 
 	return (
 		<>
-			<div className="d-flex flex-wrap gap-1 mb-3">
+			<div className="trading-card-chips">
 				{chip("all", "All", cards.length)}
 				{VERSIONS.filter((v) => counts.has(v.id)).map((v) =>
 					chip(v.id, v.label, counts.get(v.id)!),

@@ -665,6 +665,10 @@ export type RecapReelRow = {
 	reel: RecapReel;
 	// (See LiveGamePlayByPlay.ratings.)
 	ratings?: FrozenRatings;
+	// The whole game's play-by-play, slim and packed (see recapGame.ts): each
+	// play shown as it happened in the game. (A row saved before: its plays
+	// staged from the reel alone.)
+	game?: string;
 };
 
 // HOW A GAME LOOKED THE NIGHT IT WAS PLAYED.

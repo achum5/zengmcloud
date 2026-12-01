@@ -4730,6 +4730,27 @@ a.sb-bet-title:hover {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+// The set's filters: one row that scrolls sideways on a phone (a dozen and
+// more of them would take four rows), wrapped on anything wider.
+.trading-card-chips {
+	display: flex;
+	gap: 0.25rem;
+	margin: -2px -2px calc(1rem - 2px);
+	padding: 2px;
+	overflow-x: auto;
+	scrollbar-width: none;
+	-webkit-overflow-scrolling: touch;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+	.btn {
+		flex: none;
+	}
+	@include media-breakpoint-up(sm) {
+		flex-wrap: wrap;
+		overflow-x: visible;
+	}
+}
 .trading-card-grid {
 	display: flex;
 	flex-wrap: wrap;

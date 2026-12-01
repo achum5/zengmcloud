@@ -25,8 +25,10 @@ import {
 	COURTSIDE_NEAR,
 	drawCourtside,
 	drawPhotoBoxes,
+	photoTape,
 	TABLE_FRONT,
 	TABLE_TOP,
+	type BannerSheet,
 	type BoardScreen,
 	type Courtside,
 	type HoopFx,
@@ -695,6 +697,9 @@ export type ArenaPaint = {
 	// The board over center court (see jumbotron.ts).
 	jumbotron?: Jumbotron;
 	rafters: HTMLCanvasElement;
+	// What is on each of the banners in the rafters, for the cloth ones
+	// built in Blender (see bowlGl.ts) - none where none hang.
+	banners?: BannerSheet;
 	tableTop: HTMLCanvasElement;
 	tableFront: HTMLCanvasElement;
 	bench: [HTMLCanvasElement, HTMLCanvasElement];
@@ -2427,7 +2432,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 					},
 				}
 			: {}),
-		rafters: arena.rafters,
+		...(arena.banners ? { banners: arena.banners } : {}),
 	};
 };
 
@@ -2450,7 +2455,10 @@ export const dressFloor = (
 ) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
-	drawPhotoBoxes(p, cam, arena.around?.ends ?? f.apron ?? f.padColor);
+	// (Built with the seats, its tape: see courtsideLookOf.)
+	if (!seated) {
+		drawPhotoBoxes(p, cam, photoFloorOf(f));
+	}
 	// The lit boards along the far side - the front of the scorer's table,
 	// the wall behind the benches - shine back off the floor in front of
 	// them (under the table, the benches and everybody stood there): their
@@ -2548,9 +2556,14 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 				teams: c.staffChairs,
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
+				tape: photoTape(photoFloorOf(f)),
 			}
 		: undefined;
 };
+// The floor the photographers' boxes are marked out on: the floor's round
+// the ends.
+const photoFloorOf = (f: Frame) =>
+	f.arena.around?.ends ?? f.apron ?? f.padColor;
 
 // WHAT IS ON THE TABLE AND ROUND THE BENCHES, BUILT IN BLENDER (see
 // gpu/props.ts): each bench's towels' stripe, bottles' caps and its

@@ -19,6 +19,8 @@ import {
 	type RecapPlay,
 	type RecapReel,
 } from "../../../common/recapReel.ts";
+import type { RecapPick } from "../../views/LiveGame/court3d/recapPlays.ts";
+import { useLocal } from "../../util/local.ts";
 import type {
 	RecapNight,
 	RecapNightGame,
@@ -27,6 +29,7 @@ import { isLine } from "../../util/filterPlayerHighlights.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import {
 	ClipCourt,
+	prestageClip,
 	warmClipCourt,
 } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
 import { toWorker } from "../../util/toWorker.ts";
@@ -79,7 +82,40 @@ type Feed = {
 	events: any[];
 	initialBoxScore: any;
 	plays: RecapPlay[];
+	// The whole game, slim (see common/recapGame.ts) - a game saved before
+	// kept only its reel.
+	game?: any[];
 };
+
+// The plays picked for a game at a length (see pickRecapPlays).
+const pickedOf = (feed: Feed, length: RecapLength, mvp: number | undefined) =>
+	pickRecapPlays(feed.plays, playsPerGame(length), mvp);
+
+// The plays picked, where they are in the whole game, in order - if the
+// game is kept whole and every one of them says where (see
+// common/recapGame.ts): shown as they happened in it. (If not, staged from
+// the reel alone.)
+const picksOf = (
+	feed: Feed,
+	picked: readonly RecapPlay[],
+): RecapPick[] | undefined => {
+	if (!feed.game || picked.length === 0) {
+		return undefined;
+	}
+	const out: RecapPick[] = [];
+	for (const p of picked) {
+		if (!p.inGame) {
+			return undefined;
+		}
+		out.push({ from: p.inGame[1], to: p.inGame[2] });
+	}
+	return out.sort((a, b) => a.from - b.from);
+};
+// (From the first's first line to one past the last's last.)
+const picksSpan = (picks: readonly RecapPick[]): [number, number] => [
+	picks[0]!.from,
+	Math.max(...picks.map((p) => p.to)),
+];
 
 // The night's games' plays, each fetched once, and fetched ahead.
 type Feeds = Map<number, Promise<Feed | null>>;
@@ -243,25 +279,34 @@ const RecapGame = ({
 }) => {
 	const feed = useFeed(feeds, game.gid);
 
+	const picked = useMemo(
+		() => (feed ? pickedOf(feed, length, game.mvp) : undefined),
+		[feed, length, game.mvp],
+	);
+	// As they happened in the game - or staged from the reel alone.
+	const picks = useMemo(
+		() => (feed && picked ? picksOf(feed, picked) : undefined),
+		[feed, picked],
+	);
 	const clip = useMemo((): RecapReel | undefined => {
-		if (!feed) {
+		if (!feed || !picked || picks) {
 			return;
 		}
-		const picked = new Set(
-			pickRecapPlays(feed.plays, playsPerGame(length), game.mvp).map(
-				(p) => p.i,
-			),
-		);
+		const ids = new Set(picked.map((p) => p.i));
 		return subReel({ events: feed.events, plays: feed.plays }, (p) =>
-			picked.has(p.i),
+			ids.has(p.i),
 		);
-	}, [feed, length, game.mvp]);
+	}, [feed, picked, picks]);
 
-	const [start, end] = useMemo(() => spanOf(clip), [clip]);
+	const [start, end] = useMemo(
+		() => (picks ? picksSpan(picks) : spanOf(clip)),
+		[picks, clip],
+	);
+	const events = picks ? feed?.game : clip?.events;
 
 	const [phase, setPhase] = useState<"card" | "plays" | "final">("card");
 	useHold(phase === "card" && feed !== undefined, CARD_MS, paused, () =>
-		setPhase(clip ? "plays" : "final"),
+		setPhase(events ? "plays" : "final"),
 	);
 	useHold(phase === "final", FINAL_MS, paused, onDone);
 
@@ -276,12 +321,13 @@ const RecapGame = ({
 	const [home, away] = game.teams;
 	return (
 		<div style={{ position: "relative" }}>
-			{clip && feed && settled && phase !== "final" ? (
+			{events && feed && settled && phase !== "final" ? (
 				<Suspense fallback={<Frame narrow={narrow} />}>
 					<ClipCourt
-						events={clip.events}
+						events={events}
 						start={start}
 						end={end}
+						{...(picks ? { picks } : {})}
 						initialBoxScore={feed.initialBoxScore}
 						paused={paused || phase === "card" || sting !== undefined}
 						rate={rate}
@@ -443,13 +489,33 @@ const NightlyRecap = ({
 		};
 	}, [hasGames]);
 
-	// (The next game's plays fetched while this one plays.)
+	// (The next game's plays fetched while this one plays - and, kept whole,
+	// the part of it they are in staged, once this one's is in: see
+	// prestageClip.)
+	const { gender } = useLocal(["gender"]);
 	useEffect(() => {
 		const next = at === undefined ? undefined : segments[at + 1];
-		if (next?.kind === "game") {
-			void loadFeed(feeds, next.game.gid);
+		if (next?.kind !== "game") {
+			return;
 		}
-	}, [at, segments, feeds]);
+		let live = true;
+		void loadFeed(feeds, next.game.gid).then((feed) => {
+			const picks =
+				feed && live
+					? picksOf(feed, pickedOf(feed, length, next.game.mvp))
+					: undefined;
+			if (feed?.game && picks) {
+				const [from, to] = picksSpan(picks);
+				prestageClip(feed.game, feed.initialBoxScore, gender, {
+					from,
+					to: to - 1,
+				}).catch(() => {});
+			}
+		});
+		return () => {
+			live = false;
+		};
+	}, [at, segments, feeds, length, gender]);
 
 	const onEndRef = useRef(onEnd);
 	onEndRef.current = onEnd;

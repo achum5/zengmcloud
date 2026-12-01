@@ -122,6 +122,9 @@ export type Settings = {
 	nbPlanner: number;
 	formGrid: [number, number, number];
 	formKernBins: number;
+	// (Nets fitted with each man's ratings beside him: which, in order, and
+	// the league's mean and spread of each - see ../rated/inputs.ts.)
+	rt?: { keys: string[]; mu: number[]; sd: number[] };
 	// (Ball screens: how near the man screened one starts, ft; how long one
 	// is held, tenths - each a tenth of the real ones, shortest to longest.)
 	screenAt: number;

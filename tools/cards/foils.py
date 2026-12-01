@@ -137,6 +137,65 @@ def insert(c):
 	return face
 
 
+def milestone(c):
+	"""Career milestones: rows of chevrons, like service stripes, folded so
+	each arm leans its own way."""
+	face = sheet(c, "#f7d6cc", 0.13)
+	band, arm, steep = 16.0, 36.0, 0.7
+	zig = np.abs(((c.x - 125) / arm) % 1.0 - 0.5) * arm * steep
+	v = (c.y + zig) / band
+	face.height += 0.5 * np.abs((v % 1.0) * 2 - 1)
+	face.height += 4.0 * (noise(c, 120, 81) - 0.5)
+	return face
+
+
+def game(c):
+	"""Big games: bars of light struck across the card, no two as wide or
+	tipped alike."""
+	face = sheet(c, "#ecd6ff", 0.11)
+	rng = np.random.default_rng(91)
+	t = math.radians(62)
+	u = c.x * math.cos(t) + c.y * math.sin(t)
+	v = -c.x * math.sin(t) + c.y * math.cos(t)
+	edges = np.cumsum(rng.uniform(2.5, 9.5, 160).astype(np.float32)) - 40
+	index = np.clip(np.searchsorted(edges, u), 1, len(edges) - 1)
+	mid = (edges[index - 1] + edges[index]) / 2
+	lean = (rng.random(len(edges), dtype=np.float32) - 0.5) * 0.26
+	along = (rng.random(len(edges), dtype=np.float32) - 0.5) * 0.05
+	face.height += lean[index] * (u - mid) + along[index] * (v / 10)
+	face.height += 4.0 * (noise(c, 120, 92) - 0.5)
+	return face
+
+
+def playoffs(c):
+	"""The playoffs: a field of small domes, each a point of light, like the
+	bulbs round an arena's board."""
+	face = sheet(c, "#ffd2d2", 0.1)
+	pitch, radius = 11.0, 4.7
+	row = np.round(c.y / (pitch * 0.866))
+	x = c.x - (row % 2) * pitch / 2
+	dx = x - np.round(x / pitch) * pitch
+	dy = c.y - row * pitch * 0.866
+	d2 = (dx * dx + dy * dy) / (radius * radius)
+	face.height += 0.5 * np.maximum(0, 1 - d2)
+	face.height += 2.5 * (noise(c, 150, 101) - 0.5)
+	return face
+
+
+def draft(c):
+	"""Draft picks: a checkerboard, the squares tipped two ways by turns."""
+	face = sheet(c, "#c9f0f0", 0.12)
+	size = 12.0
+	i = np.floor(c.x / size)
+	j = np.floor(c.y / size)
+	way = np.where((i + j) % 2 == 0, 1.0, -1.0).astype(np.float32)
+	mx = (i + 0.5) * size
+	my = (j + 0.5) * size
+	face.height += way * (0.04 * (c.x - mx) + 0.018 * (c.y - my))
+	face.height += 4.0 * (noise(c, 120, 111) - 0.5)
+	return face
+
+
 # name: (paint, the room's light, how the render is laid over the printing
 # and, if not as the rest, how finely its picture is saved)
 FOILS = {
@@ -175,6 +234,27 @@ FOILS = {
 		insert,
 		room(hue=(0.08, 0.1), sat=0.45, dim=0.3, bars=1.4, white=0.35),
 		dict(floor=0.4, gain=0.8, dark=0.03),
+	),
+	# The other kinds of special cards (src/common/cardKinds.ts).
+	"milestone": (
+		milestone,
+		room(hue=(0.96, 0.07), sat=0.4, dim=0.24, bars=1.3, white=0.2),
+		dict(floor=0.32, gain=0.9, dark=0.08, wash="#d98f84", wash_alpha=0.2),
+	),
+	"game": (
+		game,
+		room(hue=(0.76, 0.2), sat=0.78, bars=1.3),
+		dict(floor=0.3, gain=0.9, dark=0.12, wash="#9b2fd0", wash_alpha=0.2),
+	),
+	"playoffs": (
+		playoffs,
+		room(hue=(0.94, 0.08), sat=0.8, dim=0.05, bars=2.2, white=0.12),
+		dict(floor=0.3, gain=1.0, dark=0.16, wash="#c2182f", wash_alpha=0.22, quality=44),
+	),
+	"draft": (
+		draft,
+		room(hue=(0.42, 0.12), sat=0.7, bars=1.2),
+		dict(floor=0.3, gain=0.9, dark=0.12, wash="#16a2b0", wash_alpha=0.2),
 	),
 }
 

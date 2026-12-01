@@ -1970,12 +1970,14 @@ export const menPaint = (
 	bind(gl, g, UNITS.uM, g.blank, g.blank);
 	return true;
 };
-// (`faint`: his reflection - see fainter.)
+// (`faint`: his reflection - see fainter. `cull`: whether the faces away
+// from the camera are left out now - see drawMen.)
 export const drawMan = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	man: ManReady,
 	faint = false,
+	cull?: { on: boolean },
 ) => {
 	if (man.row < 0) {
 		return;
@@ -2015,12 +2017,70 @@ export const drawMan = (
 	// jersey. (The rest of him, as each man is drawn: the faces toward the
 	// camera only.)
 	const cloth = faint ? 0 : l.cloth;
+	if (cull && !cull.on) {
+		// (None left out after the man before's cloth: his own first.)
+		if (cloth > 0) {
+			gl.drawElements(gl.TRIANGLES, cloth, g.type, l.clothAt);
+		}
+		gl.enable(gl.CULL_FACE);
+		cull.on = true;
+		gl.drawElements(gl.TRIANGLES, l.count - cloth, g.type, l.at);
+		return;
+	}
 	gl.drawElements(gl.TRIANGLES, l.count - cloth, g.type, l.at);
 	if (cloth > 0) {
 		gl.disable(gl.CULL_FACE);
 		gl.drawElements(gl.TRIANGLES, cloth, g.type, l.clothAt);
-		gl.enable(gl.CULL_FACE);
+		if (cull) {
+			cull.on = false;
+		} else {
+			gl.enable(gl.CULL_FACE);
+		}
 	}
+};
+
+// ALL THEIR BODIES (as drawMan, each; the faces away from the camera left
+// out to begin with, and maybe not at the end): those drawn from the same
+// points (see arrayFor), with their own shade or not, in the same uniform,
+// one after the other - and each one's cloth drawn last or first, whichever
+// leaves the card as the man before left it. (What each of them is told
+// the card, and how it is set, sent it only when it is another: on a
+// phone's card each costs more than the faces it draws.)
+const inTurn: ManReady[] = [];
+const turnOf = new Map<unknown, number>();
+export const drawMen = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	men: readonly ManReady[],
+) => {
+	inTurn.length = 0;
+	turnOf.clear();
+	const turn = (k: unknown) => {
+		let n = turnOf.get(k);
+		if (n === undefined) {
+			n = turnOf.size;
+			turnOf.set(k, n);
+		}
+		return n;
+	};
+	for (const man of men) {
+		turn(man.local);
+		turn(man.sheet);
+		inTurn.push(man);
+	}
+	// (A sort keeps the order of those it finds the same.)
+	inTurn.sort(
+		(a, b) =>
+			turnOf.get(a.local)! - turnOf.get(b.local)! ||
+			(a.shade > 0 ? 1 : 0) - (b.shade > 0 ? 1 : 0) ||
+			turnOf.get(a.sheet)! - turnOf.get(b.sheet)!,
+	);
+	const cull = { on: true };
+	for (const man of inTurn) {
+		drawMan(gl, g, man, false, cull);
+	}
+	inTurn.length = 0;
+	turnOf.clear();
 };
 
 // All their hands, and what is in them, over all of them (blended in at

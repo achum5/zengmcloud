@@ -158,6 +158,37 @@ describe("the seats on the floor built in Blender", () => {
 			}
 		}
 	});
+
+	test("the photographers' boxes taped out on the floor behind each baseline", async () => {
+		const p = await load("courtside");
+		const tape = PROP_MATERIALS.indexOf("tape");
+		// (Each end's two boxes, either side of the basket: their tape flat
+		// on the floor, 1.2 to 6.8 ft back from the baseline.)
+		const boxes = [0, 1].flatMap((end) =>
+			[2.6, COURT_H - 14.4].map((y0) => ({ end, y0, y1: y0 + 11.8, n: 0 })),
+		);
+		for (let i = 0; i < p.points; i++) {
+			if (p.mat[i * 4] !== tape) {
+				continue;
+			}
+			const x = p.pos[i * 4]! * p.unit;
+			const y = p.pos[i * 4 + 1]! * p.unit;
+			const z = p.pos[i * 4 + 2]! * p.unit;
+			assert.isAtMost(z, 0.02);
+			const end = x < COURT_W / 2 ? 0 : 1;
+			const d = end === 0 ? -x : x - COURT_W;
+			assert.isAtLeast(d, 1.2 - 0.01);
+			assert.isAtMost(d, 6.8 + 0.01);
+			const box = boxes.find(
+				(b) => b.end === end && y >= b.y0 - 0.01 && y <= b.y1 + 0.01,
+			);
+			assert.isDefined(box, `tape at ${x}, ${y}`);
+			box!.n++;
+		}
+		for (const b of boxes) {
+			assert.isAbove(b.n, 0);
+		}
+	});
 });
 
 describe("what is on the table and round the benches built in Blender", () => {
