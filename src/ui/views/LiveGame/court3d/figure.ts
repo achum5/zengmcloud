@@ -358,7 +358,7 @@ export const headKey = (
 // How far his head is bowed (to 1) or tipped back (to -1) for his face: as
 // far as his neck has it - and, bowing it, as far over as all of him is
 // with it (bent forward in his chair, his head down too).
-const bowOf = (q: Pose, body: Body): number => {
+export const bowOf = (q: Pose, body: Body): number => {
 	if (q.nod <= 0) {
 		return Math.max(-1, q.nod / BOW_MOST);
 	}

@@ -2,7 +2,7 @@ import { BODY_META } from "../bodyMesh.meta.ts";
 import type { Camera } from "../camera.ts";
 import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
-import type { Look } from "../figure.ts";
+import { bowOf, headOf, type Look } from "../figure.ts";
 import type { PrintLevel } from "../gameBall.ts";
 import { ART_W, type KitArt } from "../kitArt.ts";
 import {
@@ -61,6 +61,7 @@ import {
 import { shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { attrib, buffer, compile, type Prog } from "./gl.ts";
+import { headPose } from "./heads3d.ts";
 import { coarserBodies } from "./lod.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
@@ -75,6 +76,8 @@ import { coarserBodies } from "./lod.ts";
 // sleeves and bands), and lit the same.
 
 const B = BODY_META.bones.length;
+// (His head's piece: his neck, as posed - see meshBody.ts poseBones.)
+const HEAD_BONE = BODY_META.bones.indexOf("head");
 // His reflection in the floor, lit as a render has him: all of it from the
 // floor to this far up him (of his height), none from this far - about as
 // much of him in all as the steps of sprite.ts SHINE_BANDS show.
@@ -1167,6 +1170,11 @@ export type ManReady = {
 	castA: number;
 	// How high the floor under him is (feet): a stage's.
 	ground: number;
+	// His head with depth, if his face has one (see heads3d.ts headPose):
+	// where it is and how it is turned, and how big on the picture (its
+	// radius, px; 0: his head as the page draws it).
+	head: Float32Array;
+	headR: number;
 	// His parts as rods, as posed, and the way to the key light (his frame):
 	// his own shade on him worked out from them (see meshOcclude.ts) - so
 	// much of it (see SHADE_TALL).
@@ -1224,6 +1232,8 @@ export const readyMan = (
 		cast: new Float32Array(4),
 		castA: 0,
 		ground: 0,
+		head: new Float32Array(12),
+		headR: 0,
 		caps: new Float32Array(CAPSULES * CAPSULE_FLOATS),
 		key: new Float32Array(3),
 		shade: 0,
@@ -1275,6 +1285,21 @@ export const readyMan = (
 		);
 	}
 	keyWay([tw.f, tw.s, tw.u], [rt.f, rt.s, rt.u], [0, 0, 1], r.key);
+	// (His face has one only where they are wanted: see look.ts `head3d`.)
+	r.headR = 0;
+	const neck = rig.posed[HEAD_BONE];
+	if (look.head?.deep && neck && !look.cap && !look.silhouette) {
+		headPose(
+			neck.fr,
+			st.look ?? 0,
+			rig.toward,
+			bowOf(b.q, body),
+			headOf(st, body, b.q),
+			body.headR,
+			r.head,
+		);
+		r.headR = body.headR * b.k;
+	}
 	// His pieces as posed, a row of numbers (see BONE): `bones`, on the card
 	// with the rest of the men's (see menRows).
 	rowOf(r, meshTurns(rig.posed, body.H), rig.posed);

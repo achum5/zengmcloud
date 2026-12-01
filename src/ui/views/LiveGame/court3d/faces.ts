@@ -1,5 +1,11 @@
 import { display, type FaceConfig } from "facesjs";
 import { stubbleShave } from "../../../../common/stubbleShade.ts";
+import {
+	headField,
+	headMeshes,
+	type HeadDeep,
+	type HeadLayers,
+} from "./headGeo.ts";
 
 // EACH PLAYER'S HEAD, ready to draw: his faces.js face drawn once into a
 // small canvas, cropped to the head, so the court can stamp it on
@@ -14,6 +20,9 @@ export type HeadSprite = {
 	// His face as it goes onto his head, if he is drawn as a man (see
 	// meshBody.ts).
 	tex?: FaceTex;
+	// His head with depth, made from his face's drawing (a trial - see
+	// headGeo.ts, gpu/look.ts `head3d`).
+	deep?: HeadDeep;
 };
 
 // HIS FACE FOR HIS HEAD (see sculpt.ts): faces.js's drawing of him, as
@@ -80,18 +89,14 @@ const overridesOf = (
 	return overrides;
 };
 
-// faces.js's drawing of a face, as a picture.
-const faceImage = async (
-	face: FaceConfig,
-	overrides: Record<string, unknown>,
-) => {
+// faces.js's drawing of a face, as it writes it (an SVG, 400 x 600).
+const faceSvg = (face: FaceConfig, overrides: Record<string, unknown>) => {
 	// faces.js measures its parts as it draws, so it draws into the page (out
-	// of sight), and the result is copied out as an image.
+	// of sight), and the result is copied out.
 	const holder = document.createElement("div");
 	holder.style.cssText =
 		"position:fixed;left:-10000px;top:0;width:400px;height:600px;visibility:hidden;pointer-events:none";
 	document.body.append(holder);
-	let svg: string;
 	try {
 		// display() writes the overrides into the face it is given.
 		// Just his head: no shoulders or jersey, no neck - the body draws its own.
@@ -100,12 +105,14 @@ const faceImage = async (
 			body: { id: "none" },
 			jersey: { id: "none" },
 		} as any);
-		svg = holder.innerHTML
+		return holder.innerHTML
 			.replace('width="100%"', 'width="400"')
 			.replace('height="100%"', 'height="600"');
 	} finally {
 		holder.remove();
 	}
+};
+const svgImage = async (svg: string) => {
 	if (!svg.includes("xmlns=")) {
 		svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
 	}
@@ -118,6 +125,9 @@ const faceImage = async (
 		URL.revokeObjectURL(url);
 	}
 };
+// And as a picture.
+const faceImage = (face: FaceConfig, overrides: Record<string, unknown>) =>
+	svgImage(faceSvg(face, overrides));
 
 const faceSprite = async (
 	face: FaceConfig,
@@ -234,6 +244,148 @@ export const faceTex = async (
 		hairFront: lowest(176, 224, 300),
 		hairSide: Math.max(lowest(84, 96, 330), lowest(304, 316, 330)),
 	};
+};
+
+// HIS FACE'S DRAWING IN LAYERS, for his head with depth (see headGeo.ts):
+// all of him as drawn (the line round his head left out - at its edge his
+// head turns away, a shape with no line round it), his head alone, his
+// ears, his hair in front of his head, his hair behind it, and what he
+// wears round his head - side by side in one picture.
+const DEEP = { scale: 0.6, w: 400, h: 600 };
+const NO_FEATURES = {
+	eye: NONE,
+	eyebrow: NONE,
+	eyeLine: NONE,
+	smileLine: NONE,
+	miscLine: NONE,
+	facialHair: NONE,
+	mouth: NONE,
+	nose: NONE,
+	glasses: NONE,
+	accessories: NONE,
+};
+const BANDS = new Set(["headband", "headband-high"]);
+const TILES = 6;
+// (The six drawings of him, side by side in one: faces.js's own work, in
+// the page - a gap between frames each, see inTurn.)
+const layersSvg = async (
+	face: FaceConfig,
+	colors: [string, string, string] | undefined,
+	capOn: boolean,
+) => {
+	const base = overridesOf(face, colors, capOn);
+	// (Only so much of him: his head, or one more thing of his and no head.)
+	const only = (keep?: "ear" | "hair" | "hairBg" | "accessories") => {
+		const o: Record<string, unknown> = {
+			...base,
+			...NO_FEATURES,
+			ear: NONE,
+			hair: NONE,
+			hairBg: NONE,
+		};
+		if (keep) {
+			// (Nothing of it on him: nothing to draw.)
+			if ((face[keep]?.id ?? "none") === "none") {
+				return "";
+			}
+			if (keep in base) {
+				o[keep] = base[keep];
+			} else {
+				delete o[keep];
+			}
+			o.head = { ...(base.head as object), id: "none" };
+		}
+		return inTurn(async () => faceSvg(face, o));
+	};
+	const head = await only();
+	let whole = await inTurn(async () => faceSvg(face, base));
+	const line = /<path[^>]*>/.exec(head)?.[0];
+	if (line) {
+		whole = whole.replace(
+			line,
+			line.replace(/stroke-width="[^"]*"/, 'stroke-width="0"'),
+		);
+	}
+	const tiles = [
+		whole,
+		head,
+		await only("ear"),
+		await only("hair"),
+		await only("hairBg"),
+		BANDS.has(face.accessories?.id) ? await only("accessories") : "",
+	];
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${DEEP.w * TILES}" height="${DEEP.h}" viewBox="0 0 ${DEEP.w * TILES} ${DEEP.h}">${tiles
+		.map((t, i) =>
+			t.replace(/\swidth="[^"]*"/, ` x="${DEEP.w * i}" width="${DEEP.w}"`),
+		)
+		.join("")}</svg>`;
+};
+// (And as plain pixels, each apart.)
+const layersOf = async (svg: string): Promise<HeadLayers> => {
+	const img = await svgImage(svg);
+	const w = Math.round(DEEP.w * DEEP.scale);
+	const h = Math.round(DEEP.h * DEEP.scale);
+	const canvas = document.createElement("canvas");
+	canvas.width = w * TILES;
+	canvas.height = h;
+	const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+	ctx.drawImage(img, 0, 0, canvas.width, h);
+	const all = ctx.getImageData(0, 0, canvas.width, h).data;
+	const pic = new Uint8ClampedArray(w * h * 4);
+	const masks = [1, 2, 3, 4, 5].map(() => new Uint8Array(w * h));
+	for (let y = 0; y < h; y++) {
+		const row = y * canvas.width * 4;
+		pic.set(all.subarray(row, row + w * 4), y * w * 4);
+		for (let k = 0; k < 5; k++) {
+			const m = masks[k]!;
+			const from = row + (k + 1) * w * 4 + 3;
+			for (let x = 0; x < w; x++) {
+				m[y * w + x] = all[from + x * 4]!;
+			}
+		}
+	}
+	return {
+		w,
+		h,
+		x0: 0,
+		y0: 0,
+		scale: DEEP.scale,
+		pic,
+		head: masks[0]!,
+		ear: masks[1]!,
+		hair: masks[2]!,
+		hairBg: masks[3]!,
+		band: masks[4]!,
+	};
+};
+const bytes = (hex: string | undefined, or: string) => {
+	const h = hex && /^#[\da-f]{6}$/i.test(hex) ? hex : or;
+	return [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as [
+		number,
+		number,
+		number,
+	];
+};
+// His head with depth, in its turns (see inTurn): each of his layers drawn,
+// all made plain pixels, his shape worked out, the meshes of it made - a gap
+// between frames each.
+export const loadHeadDeep = async (
+	face: FaceConfig,
+	colors: [string, string, string] | undefined,
+	capOn = false,
+): Promise<HeadDeep | undefined> => {
+	const svg = await layersSvg(face, colors, capOn);
+	const layers = await inTurn(() => layersOf(svg));
+	const tone = headColors(face);
+	const field = await inTurn(async () =>
+		headField(layers, {
+			skin: bytes(tone.skin, DEFAULT_SKIN),
+			hair: bytes(tone.hair, DEFAULT_HAIR),
+			bald: tone.cut === "bald",
+			long: tone.cut === "long",
+		}),
+	);
+	return field ? inTurn(async () => headMeshes(field)) : undefined;
 };
 
 // How his hair sits on the back of his head, for drawing it from the side
@@ -409,12 +561,24 @@ export const loadHead = async (
 	capOn = false,
 	// (His face for his head too, if he is drawn as a man - see sculpt.ts.)
 	withTex = false,
+	// (And his head with depth - see headGeo.ts.)
+	withDeep = false,
 ): Promise<{ sprite?: HeadSprite; skin?: string }> => {
 	try {
 		if (face) {
 			const sprite = await inTurn(() => faceSprite(face, colors, capOn));
 			if (withTex) {
 				sprite.tex = await inTurn(() => faceTex(face, colors, capOn));
+			}
+			if (withDeep) {
+				// (After his head's picture, and everybody else's: his head as it
+				// always was until it is in.)
+				void loadHeadDeep(face, colors, capOn).then(
+					(deep) => {
+						sprite.deep = deep;
+					},
+					() => undefined,
+				);
 			}
 			return { sprite };
 		}

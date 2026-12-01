@@ -97,6 +97,7 @@ import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
+import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
 import { makeMeter, meterTick } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
@@ -1079,6 +1080,8 @@ const Court3D = ({
 							// (His face painted on a head of the mesh's own, if it
 							// has one: the court's drawn head on him otherwise.)
 							MESH_HEAD,
+							// (His head with depth: a trial - see gpu/look.ts.)
+							LOOK.head3d,
 						)
 			).then((head) => {
 				if (current()) {
@@ -1318,7 +1321,10 @@ const Court3D = ({
 				}
 				const team =
 					m.role === "coach" ? (m.team === 0 ? away : home) : undefined;
-				crewHeads.current.set(m.pid, await loadHead(m.face, team?.colors));
+				crewHeads.current.set(
+					m.pid,
+					await loadHead(m.face, team?.colors, false, false, LOOK.head3d),
+				);
 				// (A scene of its own: each face on as soon as it is drawn - the
 				// commissioner at the podium first, not a blank head till the
 				// last photographer's is in.)
