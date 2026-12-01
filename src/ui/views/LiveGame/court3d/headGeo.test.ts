@@ -592,6 +592,68 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			Math.abs(redder(under.color(200, 437), plain(200, 437))),
 		).toBeLessThan(redder(shut.color(200, 437), plain(200, 437)) / 3);
 	});
+	test("his beard: hair on his face, out to his edge round the side of his head - not on round behind his ears", () => {
+		const L = drawn();
+		L.facialHair = new Uint8Array(L.w * L.h);
+		L.beard = new Uint8ClampedArray(L.w * L.h * 4);
+		// (A sideburn down his left side, a little in from his edge.)
+		for (let y = 0; y < L.h; y++) {
+			for (let x = 0; x < L.w; x++) {
+				const X = (x + 0.5) / 0.6;
+				const Y = (y + 0.5) / 0.6;
+				const i = y * L.w + x;
+				if (X > 80 && X < 100 && Y > 300 && Y < 400 && L.head[i]) {
+					L.facialHair[i] = 255;
+					L.beard.set([HAIR[0], HAIR[1], HAIR[2], 255], i * 4);
+				}
+			}
+		}
+		const d = headDeep(L, TONE)!;
+		const plain = lookAt(deep).color;
+		// (On his face: hair, darker than his skin.)
+		expect(lookAt(d).color(90, 370)[0]!).toBeLessThan(plain(90, 370)[0]! - 60);
+		// (The side of his head - colored from his edge - on the rows of it:
+		// his beard, marked as on his skin; under them, his skin.)
+		const m = d.meshes[0]!;
+		const n = m.points.length / HEAD_POINT / 2;
+		const side = (o: number) => {
+			const x = Math.floor(m.points[o + 8]! * d.pic.w);
+			const y = Math.floor((m.points[o + 9]! + 0.5) * d.pic.h);
+			return [
+				...d.pic.data.subarray(
+					(y * d.pic.w + x) * 4,
+					(y * d.pic.w + x) * 4 + 4,
+				),
+			];
+		};
+		let beards = 0;
+		let skins = 0;
+		for (let i = 0; i < n; i++) {
+			const f = i * HEAD_POINT;
+			const X = m.points[f]! + HEAD_MID.x;
+			const Y = m.points[f + 1]! + HEAD_MID.y;
+			if (X > 120 || m.points[f + 2] !== m.points[(i + n) * HEAD_POINT + 2]) {
+				continue;
+			}
+			const c = side(f);
+			if (Y > 330 && Y < 380) {
+				expect(c[0]!).toBeLessThan(SKIN[0] - 60);
+				// (Lit as hair - see gpu/heads3d.ts.)
+				expect(c[3]).toBeGreaterThanOrEqual(parts.PIC_BEARD);
+				expect(c[3]).toBeLessThan((PIC_SKIN + PIC_HAIR) / 2);
+				beards++;
+			} else if (Y > 430 && Y < 470) {
+				expect(c.slice(0, 3)).toEqual([...SKIN]);
+				expect(c[3]).toBe(PIC_SKIN);
+				skins++;
+			}
+			// (The back of him, round from his edge: so marked - see
+			// gpu/heads3d.ts, his beard left off it.)
+			expect(m.points[(i + n) * HEAD_POINT + 10]).toBeGreaterThanOrEqual(1);
+		}
+		expect(beards).toBeGreaterThan(1);
+		expect(skins).toBeGreaterThan(0);
+	});
 	test("his edge on his outline, not where the grid's corners were", () => {
 		// (The drawing's outline here: the hair's oval over the top of him.)
 		const m = deep.meshes[1]!;
@@ -620,7 +682,7 @@ describe("a head with depth, from a face's drawing in layers", () => {
 				edgeOf.points[i * HEAD_POINT + 2] ===
 				edgeOf.points[(i - half) * HEAD_POINT + 2]
 			) {
-				expect(edgeOf.points[i * HEAD_POINT + 10]).toBe(0);
+				expect(edgeOf.points[i * HEAD_POINT + 10]).toBe(1);
 			}
 		}
 		// (What each pixel is - skin, hair, cloth - in place of how solid:
@@ -679,7 +741,7 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			}
 			// (All its own, well in from his edge.)
 			if (m.points[b + 2]! < -120) {
-				expect(m.points[b + 10]).toBeGreaterThan(0.9);
+				expect(m.points[b + 10]).toBeGreaterThan(1.9);
 			}
 		}
 		expect(hairs).toBeGreaterThan(20);

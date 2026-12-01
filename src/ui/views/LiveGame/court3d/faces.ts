@@ -293,7 +293,6 @@ const LOOK_OF: Record<string, (s: string, id: string) => string> = {
 	head: unlined,
 	hair: (s) => `<g stroke-opacity=".3">${s}</g>`,
 	hairBg: (s) => `<g stroke-opacity=".3">${s}</g>`,
-	facialHair: (s) => `<g stroke-opacity=".25">${s}</g>`,
 	accessories: (s) => `<g stroke-opacity=".4">${s}</g>`,
 	// (Blush as a flush of color, not hatched; freckles as spots.)
 	miscLine: (s, id) =>
@@ -320,6 +319,14 @@ const lookId = (name: string, id: string, how = LOOK_OF[name], look = LOOK) => {
 const EYE_OPEN = "~open";
 // (His brows as drawn, by themselves, in their own color.)
 const BROWS = "~brows";
+// (His beard and his mustache as drawn, by themselves: their lines his
+// hair's color too - a thin mustache is only a line.)
+const BEARD = "~own";
+const beardOwn = (s: string) =>
+	s.replaceAll(
+		/stroke(:|=")#000\b/gi,
+		(_, by: string) => `stroke${by}$[hairColor]`,
+	);
 // (His mouth as drawn, by itself, each part of it its own color - see
 // headGeo.ts MOUTH_PART: his lips, his teeth, the inside of his mouth,
 // the lines of it - all of them solid.)
@@ -361,6 +368,7 @@ const lookOf = (
 		eye: NONE,
 		eyebrow: NONE,
 		mouth: NONE,
+		facialHair: NONE,
 		eyeLine: NONE,
 		smileLine: NONE,
 	};
@@ -403,8 +411,7 @@ const layersSvg = async (
 		| "accessories"
 		| "eyeLine"
 		| "smileLine"
-		| "miscLine"
-		| "facialHair";
+		| "miscLine";
 	const only = (...asked: Kept[]) => {
 		const o: Record<string, unknown> = {
 			...base,
@@ -498,7 +505,22 @@ const layersSvg = async (
 						},
 					}),
 				),
-		await only("facialHair"),
+		(face.facialHair?.id ?? "none") === "none"
+			? ""
+			: await inTurn(async () =>
+					faceSvg(face, {
+						...base,
+						...NO_FEATURES,
+						ear: NONE,
+						hair: NONE,
+						hairBg: NONE,
+						head: { ...(base.head as object), id: "none" },
+						facialHair: {
+							...(base.facialHair as object | undefined),
+							id: lookId("facialHair", face.facialHair.id, beardOwn, BEARD),
+						},
+					}),
+				),
 	];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${DEEP.w * TILES}" height="${DEEP.h}" viewBox="0 0 ${DEEP.w * TILES} ${DEEP.h}">${tiles
 		.map((t, i) =>
@@ -534,8 +556,10 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 	const all = ctx.getImageData(0, 0, canvas.width, h).data;
 	const pic = new Uint8ClampedArray(w * h * 4);
 	const masks = Array.from({ length: TILES - 1 }, () => new Uint8Array(w * h));
-	// (And in his mouth's picture, which part of it each pixel is.)
+	// (And in his mouth's picture, which part of it each pixel is; his
+	// beard's, its colors.)
 	const mouth = new Uint8Array(w * h);
+	const beard = new Uint8ClampedArray(w * h * 4);
 	// (And in his brows' picture, their color: the mean of it where solid.)
 	const brow = [0, 0, 0, 0];
 	// (And in his eyes' picture, where it is dark: his pupils.)
@@ -548,6 +572,9 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 			const from = row + (k + 1) * w * 4 + 3;
 			for (let x = 0; x < w; x++) {
 				m[y * w + x] = all[from + x * 4]!;
+			}
+			if (k === 9) {
+				beard.set(all.subarray(from - 3, from - 3 + w * 4), y * w * 4);
 			}
 			if (k === 8) {
 				for (let x = 0; x < w; x++) {
@@ -592,6 +619,7 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 		brows: masks[7]!,
 		mouth,
 		facialHair: masks[9]!,
+		beard,
 		...(brow[3]! > 0 && {
 			browColor: [0, 1, 2].map((i) => brow[i]! / brow[3]!) as [
 				number,
@@ -707,6 +735,8 @@ export const loadHeadDeep = async (
 	const deep = field ? await inTurn(async () => headMeshes(field)) : undefined;
 	if (deep && bare) {
 		deep.bare = true;
+		deep.face = face;
+		deep.colors = colors;
 	}
 	return deep;
 };

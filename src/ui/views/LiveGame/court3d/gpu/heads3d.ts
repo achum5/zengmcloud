@@ -3,6 +3,7 @@ import {
 	BUMP_STEP,
 	HEAD_POINT,
 	type HeadDeep,
+	PIC_BEARD,
 	PIC_CLOTH,
 	PIC_HAIR,
 	PIC_SKIN,
@@ -191,13 +192,20 @@ uniform int uReal;
 out vec4 oCol;
 ${REAL_LIT}
 void main() {
-	// (The sides of his head under the back of it on the picture.)
+	// (The sides of his head under the back of it on the picture - behind
+	// his ears, the back of him, with no beard: see PIC_BEARD.)
 	float front = smoothstep(${FACE_SIDE[0]}, ${FACE_SIDE[1]}, vFace);
-	vec4 t = mix(
-		mix(texture(uPic, vUv.zw + vec2(0.0, 0.5)), texture(uPic, vUv.xy), front),
-		texture(uPic, vUv.zw),
-		vBack
-	);
+	float behind = step(0.5, vBack);
+	float back = vBack - behind;
+	vec4 side = texture(uPic, vUv.zw + vec2(0.0, 0.5));
+	float shorn = behind *
+		smoothstep(${pic(PIC_BEARD - 22)}, ${pic(PIC_BEARD - 8)}, side.a) *
+		smoothstep(0.0, 0.1, (1.0 - side.a) * ${(255 / (PIC_SKIN - PIC_BEARD)).toFixed(4)});
+	// (His skin as on the picture: its top right - see headGeo.ts
+	// EAR_SWATCH.)
+	vec3 skin = texelFetch(uPic, ivec2(textureSize(uPic, 0).x - 1, 0), 0).rgb;
+	side = mix(side, vec4(skin, 1.0), shorn);
+	vec4 t = mix(mix(side, texture(uPic, vUv.xy), front), texture(uPic, vUv.zw), back);
 	vec3 c = t.rgb;
 	int mat = t.a > ${pic((PIC_SKIN + PIC_HAIR) / 2)}
 		? (distance(c, uSkin) < ${SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH})
@@ -208,7 +216,7 @@ void main() {
 	if (uFine > 0.0) {
 		vec2 g = (texture(uBump, vec2(vUv.x * uBumpU, vUv.y)).rg * 255.0 - 128.0) *
 			${BUMP_STEP.toFixed(6)};
-		n = normalize(n - uTurn * vec3(g * (uFine * front * (1.0 - vBack)), 0.0));
+		n = normalize(n - uTurn * vec3(g * (uFine * front * (1.0 - back)), 0.0));
 	}
 	// (A sheet of him - an ear, a lock of hair - seen from behind.)
 	if (dot(n, uSee[2]) < -0.25) {
