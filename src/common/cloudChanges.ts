@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 905,
+		date: "2026-12-01",
+		text: "3D games: the photographers' spots behind each basket are now marked out in real tape on the floor, dark on a light floor and light on a dark one, instead of being drawn on.",
+	},
+	{
 		n: 904,
 		date: "2026-12-01",
 		text: "Trading cards: a season now brings players more kinds of cards besides their own. There are milestone cards (10,000 career points and the like), big-game cards (50-point games, quadruple-doubles and the other Statistical Feats), playoff cards named for how far the team went, draft pick cards for rookies in the uniform of the team that picked them, and traded cards in the uniform of the team a player left in mid-season. Each kind has its own look, and the Trading Cards page has a filter for each.",
