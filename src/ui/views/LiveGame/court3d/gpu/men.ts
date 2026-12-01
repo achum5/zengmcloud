@@ -17,6 +17,7 @@ import {
 } from "../meshBody.ts";
 import { MESH_PAINT, meshFaceOf, meshPaintOf } from "../meshGl.ts";
 import type { Body } from "../poses.ts";
+import type { ShoeArt } from "../shoeArt.ts";
 import { build, type Built, hemOf, MESH_KEEPS, meshRig } from "../sculpt.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import {
@@ -431,6 +432,8 @@ const UNITS = {
 	uHairA: 5,
 	uBones: 6,
 	uM: 7,
+	// (Past the masses' tables, on 8.)
+	uShoe: 9,
 } as const;
 // (And every man's masses' table: see menRows.)
 const TABLES_UNIT = 8;
@@ -477,6 +480,7 @@ export type MenGl = {
 	arts: WeakMap<KitArt, WebGLTexture>;
 	prints: WeakMap<PrintLevel, WebGLTexture>;
 	faces: WeakMap<FaceTex, { feat: WebGLTexture; hair: WebGLTexture }>;
+	shoes: WeakMap<ShoeArt, WebGLTexture>;
 	// The vertex array bound, as far as is known (see menUnknown).
 	vao?: WebGLVertexArrayObject;
 	// What is on each of the men's texture units, and the unit last made
@@ -822,6 +826,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		arts: new WeakMap(),
 		prints: new WeakMap(),
 		faces: new WeakMap(),
+		shoes: new WeakMap(),
 		bound: Object.values(UNITS)
 			.map(() => null)
 			.concat([null]),
@@ -955,6 +960,7 @@ export type ManReady = {
 	sheet?: HTMLCanvasElement;
 	art?: KitArt;
 	print?: PrintLevel;
+	shoe?: ShoeArt;
 	// His hands' masses (see massTable): how many, and the box round them
 	// on the picture (none: x1 < x0).
 	table: Float32Array;
@@ -1048,6 +1054,7 @@ export const readyMan = (
 	r.sheet = p.sheet?.big;
 	r.art = p.art;
 	r.print = p.print;
+	r.shoe = p.shoe;
 	r.masses = t?.n ?? 0;
 	r.ball = t?.ball ?? 0;
 	if (t && t.n > 0) {
@@ -1274,6 +1281,25 @@ const artTex = (gl: WebGL2RenderingContext, g: MenGl, art: KitArt) => {
 	}
 	return t;
 };
+const shoeTex = (gl: WebGL2RenderingContext, g: MenGl, shoe: ShoeArt) => {
+	let t = g.shoes.get(shoe);
+	if (!t) {
+		t = tex(gl, g, UNITS.uShoe, gl.NEAREST);
+		gl.texImage2D(
+			gl.TEXTURE_2D,
+			0,
+			gl.RGBA,
+			shoe.w,
+			shoe.h,
+			0,
+			gl.RGBA,
+			gl.UNSIGNED_BYTE,
+			shoe.data,
+		);
+		g.shoes.set(shoe, t);
+	}
+	return t;
+};
 const printTex = (gl: WebGL2RenderingContext, g: MenGl, print: PrintLevel) => {
 	let t = g.prints.get(print);
 	if (!t) {
@@ -1476,6 +1502,7 @@ export const drawMan = (
 	bind(gl, g, UNITS.uSheet, man.sheet && sheetTex(gl, g, man.sheet), g.blank);
 	bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
 	bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
+	bind(gl, g, UNITS.uShoe, man.shoe && shoeTex(gl, g, man.shoe), g.blank);
 	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
 	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
 	const l = faint ? g.lods[fainter(g, man.lod)]! : lodOf(g, man.lod);

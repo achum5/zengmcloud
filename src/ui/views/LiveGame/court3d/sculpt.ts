@@ -22,6 +22,7 @@ import {
 } from "./evaluate.ts";
 import { CAMERA_BODY, CAMERA_LENS, type Look } from "./figure.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
+import { SHOE_TOP, shoeArtAt, type ShoeArt } from "./shoeArt.ts";
 import {
 	ballSurface,
 	type BallSurface,
@@ -132,6 +133,8 @@ const PIN = { pitch: 0.075, line: 0.008, fewest: 5 };
 // ---- colors -----------------------------------------------------------------
 
 export type RGB = [number, number, number];
+// (A shoe picture's pixel, read into - see shoeArtAt.)
+const shoePx: [number, number, number, number] = [0, 0, 0, 0];
 const rgbs = new Map<string, RGB>();
 export const rgb = (c: string): RGB => {
 	let out = rgbs.get(c);
@@ -2637,6 +2640,9 @@ export type Palette = {
 	tread: RGB;
 	accent: RGB;
 	laces: RGB;
+	// A real shoe's picture over his shoes (see shoeArt.ts): on the mesh's
+	// shoes only, in his uniform.
+	shoeArt?: ShoeArt;
 	legs: [RGB, RGB];
 	upper: [RGB, RGB];
 	fore: [RGB, RGB];
@@ -2690,6 +2696,9 @@ export const paletteOf = (look: Look): Palette => {
 		tread: scaled(rgb(gear?.sole ?? kit.sole), 0.55),
 		accent: rgb(gear?.accent ?? kit.shoeStripe ?? gear?.sole ?? kit.sole),
 		laces: lacesOn(rgb(gear?.shoe ?? kit.shoe)),
+		...(gear?.shoeArt && look.real === true && !look.street && !outfit
+			? { shoeArt: gear.shoeArt }
+			: {}),
 		legs: both((w) =>
 			gear?.tights?.legs.includes(w) ? rgb(gear.tights.color) : skin,
 		),
@@ -3882,6 +3891,21 @@ export const sculpt = (
 						} else if (up > 0.78 && t > 0.38 && t < 0.72) {
 							c = pal.laces;
 						}
+					}
+				}
+				if (pal.shoeArt) {
+					const a = shoeArtAt(
+						pal.shoeArt,
+						Math.min(1, Math.max(0, t)),
+						Pu / (body.H * SHOE_TOP),
+						shoePx,
+					);
+					if (a[3] > 0) {
+						c = [
+							c[0] + (a[0] - c[0]) * a[3],
+							c[1] + (a[1] - c[1]) * a[3],
+							c[2] + (a[2] - c[2]) * a[3],
+						];
 					}
 				}
 				ink.cloth = true;

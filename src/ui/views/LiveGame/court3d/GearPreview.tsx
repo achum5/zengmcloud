@@ -9,6 +9,7 @@ import { gearFor, kitsFor, type Look, type TeamDress } from "./figure.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";
 import { shortsHemFor } from "./shortsEra.ts";
+import { useShoeArts } from "./useShoeArts.ts";
 import { drawSprite, makeScratch, makeSpriteCache } from "./sprite.ts";
 
 // What part of him is shown: all of him, or closer in on his top half or
@@ -94,7 +95,11 @@ const GearPreview = ({
 		};
 	}, [face, colors]);
 
+	// (A real shoe's picture, once it is in - see shoeArt.ts.)
+	const shoeArts = useShoeArts();
 	const look = useMemo((): Look => {
+		// (Made again once his shoe's picture is in: gearFor puts it on.)
+		void shoeArts;
 		const kits = kitsFor(
 			side === "away" ? dress : undefined,
 			side === "home" ? dress : undefined,
@@ -130,6 +135,7 @@ const GearPreview = ({
 		head,
 		mesh,
 		season,
+		shoeArts,
 	]);
 
 	const body = useMemo(

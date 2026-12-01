@@ -30,8 +30,10 @@ import {
 	type MeshGl,
 	meshGlOk,
 	meshGlStart,
+	SHOE_UNIT,
 } from "./meshGl.ts";
 import type { Body } from "./poses.ts";
+import { SHOE_TOP, type ShoeArt } from "./shoeArt.ts";
 import {
 	BACK_LIGHT,
 	BALL,
@@ -202,6 +204,9 @@ const names = [
 	"SHEET0",
 	// u0, a row of the sheet on the big one, how many times it is shrunk
 	"SHEET1",
+	// A real shoe's picture (see shoeArt.ts): how high his shoe stands at
+	// its collar (0: none), the picture's width and height
+	"SHOE_ART",
 ] as const;
 type Name = (typeof names)[number];
 const U = Object.fromEntries(names.map((n, i) => [n, i])) as Record<
@@ -302,6 +307,7 @@ uniform sampler2D uM;
 uniform sampler2D uSheet;
 uniform sampler2D uArt;
 uniform sampler2D uPrint;
+uniform sampler2D uShoe;
 uniform vec4 uP[${NP}];
 uniform vec3 uT[${(TURN_STEPS + 1) * 3}];
 uniform int uN;
@@ -586,6 +592,38 @@ void torsoAt(float U_, float S, float F) {
 	ink = c;
 }
 
+// A real shoe's picture where a point of his shoe is: so far from heel (0)
+// to toe (1), so high from the floor to his collar (1). (rgb as it is
+// painted, 0-255; a how much of it there is.)
+vec4 shoeArtColor(float u, float v) {
+	float W = uP[SHOE_ART].y;
+	float Hh = uP[SHOE_ART].z;
+	float px = clamp(u * W - 0.5, 0.0, W - 1.0);
+	float py = clamp((1.0 - v) * Hh - 0.5, 0.0, Hh - 1.0);
+	float x0 = floor(px);
+	float y0 = floor(py);
+	float x1 = min(W - 1.0, x0 + 1.0);
+	float y1 = min(Hh - 1.0, y0 + 1.0);
+	float fx = px - x0;
+	float fy = py - y0;
+	vec4 c00 = texelFetch(uShoe, ivec2(int(x0), int(y0)), 0);
+	vec4 c10 = texelFetch(uShoe, ivec2(int(x1), int(y0)), 0);
+	vec4 c01 = texelFetch(uShoe, ivec2(int(x0), int(y1)), 0);
+	vec4 c11 = texelFetch(uShoe, ivec2(int(x1), int(y1)), 0);
+	float w00 = (1.0 - fx) * (1.0 - fy) * c00.a;
+	float w10 = fx * (1.0 - fy) * c10.a;
+	float w01 = (1.0 - fx) * fy * c01.a;
+	float w11 = fx * fy * c11.a;
+	float a = w00 + w10 + w01 + w11;
+	if (a < 0.004) {
+		return vec4(0.0);
+	}
+	return vec4(
+		(c00.rgb * w00 + c10.rgb * w10 + c01.rgb * w01 + c11.rgb * w11) * 255.0 / a,
+		a
+	);
+}
+
 void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	int kind = int(m2.z + 0.5);
 	int side = int(m2.w + 0.5);
@@ -707,6 +745,10 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 					c = uP[C_LACES].rgb;
 				}
 			}
+		}
+		if (uP[SHOE_ART].x > 0.0) {
+			vec4 a = shoeArtColor(clamp(t, 0.0, 1.0), P.z / uP[SHOE_ART].x);
+			c += (a.rgb - c) * a.a;
 		}
 		cloth = true;
 		ink = c;
@@ -1061,6 +1103,7 @@ type Gl = {
 	fh: number;
 	sheets: WeakMap<HTMLCanvasElement, WebGLTexture>;
 	arts: WeakMap<KitArt, WebGLTexture>;
+	shoes: WeakMap<ShoeArt, WebGLTexture>;
 	prints: WeakMap<PrintLevel, WebGLTexture>;
 };
 
@@ -1210,6 +1253,7 @@ const start = (): Gl | null => {
 	// (Past the mesh's own - see meshGl.ts.)
 	gl.uniform1i(gl.getUniformLocation(shade, "uMC"), MESH_COL_UNIT);
 	gl.uniform1i(gl.getUniformLocation(shade, "uMZ"), MESH_COL_UNIT + 1);
+	gl.uniform1i(gl.getUniformLocation(shade, "uShoe"), SHOE_UNIT);
 	gl.useProgram(rim);
 	gl.uniform1i(gl.getUniformLocation(rim, "uC"), 0);
 	gl.uniform1i(gl.getUniformLocation(rim, "uL"), 1);
@@ -1236,6 +1280,7 @@ const start = (): Gl | null => {
 		fh: 0,
 		sheets: new WeakMap(),
 		arts: new WeakMap(),
+		shoes: new WeakMap(),
 		prints: new WeakMap(),
 	};
 };
@@ -1578,6 +1623,17 @@ export const paintParams = (
 	if (b.untwist) {
 		twists.set(b.untwist);
 	}
+	// (Not in his street clothes, nor on the sculpted body: on that, a
+	// shoe's points aren't where they are on the shoe.)
+	const shoe =
+		look.real === true && !look.street && !outfit
+			? look.gear?.shoeArt
+			: undefined;
+	if (shoe) {
+		set(U.SHOE_ART, body.H * SHOE_TOP, shoe.w, shoe.h);
+	} else {
+		set(U.SHOE_ART);
+	}
 
 	return {
 		params,
@@ -1585,6 +1641,7 @@ export const paintParams = (
 		sheet,
 		art: wraps && art ? art : undefined,
 		print,
+		shoe,
 	};
 };
 
@@ -1651,6 +1708,7 @@ export const glSculpt = (
 		sheet,
 		art: artOn,
 		print,
+		shoe,
 	} = paintParams(cam, st, body, look, b, late, lineW, margin, ball);
 	const art = artOn;
 	const wraps = artOn ? b.wraps : undefined;
@@ -1681,6 +1739,26 @@ export const glSculpt = (
 			g.sheets.set(sheet.big, t);
 		}
 		sheetTex = t;
+	}
+	let shoeTex = g.blank;
+	if (shoe) {
+		let t = g.shoes.get(shoe);
+		if (!t) {
+			t = texture(gl, gl.NEAREST);
+			gl.texImage2D(
+				gl.TEXTURE_2D,
+				0,
+				gl.RGBA,
+				shoe.w,
+				shoe.h,
+				0,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				shoe.data,
+			);
+			g.shoes.set(shoe, t);
+		}
+		shoeTex = t;
 	}
 	let artTex = g.blank;
 	if (wraps && art) {
@@ -1764,6 +1842,8 @@ export const glSculpt = (
 	gl.bindTexture(gl.TEXTURE_2D, artTex);
 	gl.activeTexture(gl.TEXTURE3);
 	gl.bindTexture(gl.TEXTURE_2D, printTex);
+	gl.activeTexture(gl.TEXTURE0 + SHOE_UNIT);
+	gl.bindTexture(gl.TEXTURE_2D, shoeTex);
 	// His body from the mesh, first.
 	let drawn: MeshDrawn | undefined;
 	if (mesh) {

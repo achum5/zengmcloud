@@ -56,6 +56,8 @@ import {
 import { FAST, makePace } from "./pace.ts";
 import { makeFarm } from "./farm.ts";
 import { shortsHemFor } from "./shortsEra.ts";
+import { shoeArtOf } from "./shoeArt.ts";
+import { useShoeArts } from "./useShoeArts.ts";
 import {
 	glReady,
 	makeScratch,
@@ -1120,6 +1122,8 @@ const Court3D = ({
 	const dress = authored?.dress;
 	// His season's shorts (see shortsEra.ts).
 	const hem = shortsHemFor(season);
+	// (Each real shoe's picture, as it comes in - see shoeArt.ts.)
+	const shoeArts = useShoeArts();
 	const appearance = useMemo(() => {
 		const looks = new Map<number, Look>();
 		const bodies = new Map<number, Body>();
@@ -1150,6 +1154,7 @@ const Court3D = ({
 				p.ratings,
 				dress,
 				hem,
+				shoeArtOf(f?.gear?.shoe?.art),
 			];
 			const was = kept.current.get(p.pid);
 			if (was && was.made.every((x, i) => x === made[i])) {
@@ -1238,6 +1243,7 @@ const Court3D = ({
 		real,
 		texVersion,
 		hem,
+		shoeArts,
 	]);
 	// The officials, the coaches and the photographers, picked once a game,
 	// and their heads drawn from their faces as they come.

@@ -14,6 +14,7 @@ import type { KitArt } from "./kitArt.ts";
 import { capBack, capSide, type Cap } from "./cap.ts";
 import { cutTo, type Cut } from "./cut.ts";
 import { isLefty } from "./lefty.ts";
+import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
 import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
 
 // WHAT HE LOOKS LIKE - and his head (see sprite.ts).
@@ -59,6 +60,8 @@ export type Gear = {
 	sole: string;
 	// The stripe down the side of his shoes.
 	accent?: string;
+	// A real shoe's picture over them, once it is in (see shoeArt.ts).
+	shoeArt?: ShoeArt;
 	sock: string;
 };
 
@@ -1683,6 +1686,10 @@ const pickedGear = (
 		gear.shoe = hex(picks.shoe.color);
 		gear.sole = hex(picks.shoe.sole);
 		gear.accent = hex(picks.shoe.stripe);
+		const art = shoeArtOf(picks.shoe.art);
+		if (art) {
+			gear.shoeArt = art;
+		}
 	}
 	return gear;
 };

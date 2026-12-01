@@ -38,7 +38,14 @@ export type PlayerGear = {
 	tights?: { legs: GearSide; color: GearColor } | null;
 	knee?: { legs: GearSide; color: GearColor } | null;
 	sock?: GearColor;
-	shoe?: { color: GearColor; sole: GearColor; stripe: GearColor };
+	// `art`: a real shoe's picture painted over them (a link, or "pic:<id>" -
+	// a picture kept in the league), its colors standing in where it can't be.
+	shoe?: {
+		color: GearColor;
+		sole: GearColor;
+		stripe: GearColor;
+		art?: string;
+	};
 };
 
 // (The same black and white the automatic gear wears.)
@@ -56,6 +63,9 @@ const colorOf = (raw: unknown): GearColor | undefined => {
 	}
 	return HEX.test(raw) ? (raw.toLowerCase() as GearColor) : undefined;
 };
+
+// (A picture: a link, or one kept in the league.)
+const ART = /^(?:https?:\/\/\S{1,2000}|pic:[\w-]{1,100})$/;
 
 const sideOf = (raw: unknown): GearSide | undefined =>
 	GEAR_SIDES.includes(raw as GearSide) ? (raw as GearSide) : undefined;
@@ -122,7 +132,13 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		const sole = colorOf(raw.shoe.sole);
 		const stripe = colorOf(raw.shoe.stripe);
 		if (color && sole && stripe) {
-			out.shoe = { color, sole, stripe };
+			const art = raw.shoe.art;
+			out.shoe = {
+				color,
+				sole,
+				stripe,
+				...(typeof art === "string" && ART.test(art) ? { art } : {}),
+			};
 		}
 	}
 

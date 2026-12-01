@@ -500,6 +500,8 @@ const UNITS = ["uV", "uRest", "uTri", "uI", "uD", "uFeat", "uHairA"] as const;
 const unit = (name: (typeof UNITS)[number]) => 4 + UNITS.indexOf(name);
 // Where the sculptor finds him painted (see sculptGl.ts): past these.
 export const MESH_COL_UNIT = 4 + UNITS.length;
+// And a real shoe's picture (see shoeArt.ts): past those two.
+export const SHOE_UNIT = MESH_COL_UNIT + 2;
 
 // The mesh handed to the card, once: each corner of each of his faces, and
 // what is the same about him whatever he does.
@@ -623,6 +625,7 @@ export const meshGlStart = (
 	for (const name of UNITS) {
 		gl.uniform1i(gl.getUniformLocation(shade, name), unit(name));
 	}
+	gl.uniform1i(gl.getUniformLocation(shade, "uShoe"), SHOE_UNIT);
 	const at = (p: WebGLProgram) => (n: string) => gl.getUniformLocation(p, n);
 	const ul = at(lay);
 	const u = at(shade);

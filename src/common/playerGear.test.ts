@@ -40,6 +40,20 @@ describe("cleanPlayerGear", () => {
 		assert.isUndefined(cleanPlayerGear([]));
 	});
 
+	test("a real shoe's picture, by link or kept picture", () => {
+		const shoe = { color: "white", sole: "white", stripe: "black" };
+		for (const art of ["pic:abc-12", "https://example.com/shoe.png"]) {
+			assert.deepEqual(cleanPlayerGear({ shoe: { ...shoe, art } }), {
+				shoe: { ...shoe, art },
+			});
+		}
+		for (const art of ["pic:", "javascript:alert(1)", "pic:a b", 5]) {
+			assert.deepEqual(cleanPlayerGear({ shoe: { ...shoe, art } }), {
+				shoe,
+			});
+		}
+	});
+
 	test("colors follow his team", () => {
 		const colors = ["#010101", "#020202", "#030303"] as const;
 		assert.strictEqual(gearHex("team1", colors), "#010101");
