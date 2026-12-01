@@ -566,6 +566,7 @@ export const loadHeadDeep = async (
 			long: tone.cut === "long",
 			nose: noseOf(face),
 			cut: tone.style,
+			ear: face.ear?.id,
 		}),
 	);
 	return field ? inTurn(async () => headMeshes(field)) : undefined;

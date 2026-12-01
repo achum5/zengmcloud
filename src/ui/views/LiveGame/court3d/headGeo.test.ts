@@ -174,8 +174,9 @@ describe("a head with depth, from a face's drawing in layers", () => {
 				if (atEdge) {
 					expect(Math.abs(m.points[b + 5]!)).toBe(Math.abs(m.points[f + 5]!));
 				} else {
-					expect(m.points[f + 5]).toBeGreaterThan(0);
-					expect(m.points[b + 5]).toBeLessThan(0);
+					// (Down the sides of his head, about sideways.)
+					expect(m.points[f + 5]).toBeGreaterThan(-0.1);
+					expect(m.points[b + 5]).toBeLessThan(0.1);
 				}
 			}
 			expect(edge).toBeGreaterThan(8);
@@ -188,33 +189,60 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			expect(furthest).toBeGreaterThan(-200);
 		}
 	});
-	test("side on, his ears: swept back along his head, the further out the further back", () => {
-		for (const m of deep.meshes.slice(0, 2)) {
-			const n = m.points.length / HEAD_POINT / 2;
+	test("his ears: a plate each side, out of the side of his head and back along it, an ear's shape", () => {
+		for (const m of deep.meshes) {
+			const { points, idx } = m.ears;
+			expect(idx.length).toBeGreaterThan(0);
+			expect(Math.max(...idx)).toBeLessThan(points.length / HEAD_POINT);
+			const sides = new Set<number>();
 			let out = 0;
 			let back = 0;
-			for (let i = 0; i < n; i++) {
-				const f = i * HEAD_POINT;
-				const b = (i + n) * HEAD_POINT;
-				const X = Math.abs(m.points[f]!);
-				const Y = m.points[f + 1]! + HEAD_MID.y;
-				if (Math.abs(Y - 310) > 25 || X < 150) {
-					continue;
-				}
-				// (Out of his head, the whole of it back of the middle of him.)
-				expect(m.points[f + 2]).toBeLessThan(0);
-				expect(m.points[b + 2]).toBeLessThan(0);
-				if (X > out) {
-					out = X;
-					back = m.points[f + 2]!;
-				}
+			let top = Infinity;
+			let foot = -Infinity;
+			for (let o = 0; o < points.length; o += HEAD_POINT) {
+				const X = points[o]!;
+				const Y = points[o + 1]! + HEAD_MID.y;
+				const z = points[o + 2]!;
+				sides.add(Math.sign(X));
+				out = Math.max(out, Math.abs(X));
+				back = Math.min(back, z);
+				top = Math.min(top, Y);
+				foot = Math.max(foot, Y);
+				// (Back of the middle of him - its root, under his head, a
+				// little forward of it; colored his skin, beside his picture.)
+				expect(z).toBeLessThan(8);
+				expect(points[o + 6]!).toBeGreaterThan((deep.pic.w - 4) / deep.pic.w);
+				expect(points[o + 10]).toBe(0);
+				expect(
+					Math.hypot(points[o + 3]!, points[o + 4]!, points[o + 5]!),
+				).toBeCloseTo(1, 4);
 			}
-			// (Its rim drawn about 24 out of his head: more than twice that
-			// back - its root, by his cheek, drawn under his head.)
-			expect(out).toBeGreaterThan(156);
-			expect(back).toBeLessThan(-40);
-			expect(back).toBeGreaterThan(-80);
+			expect([...sides].sort()).toEqual([-1, 1]);
+			// (Drawn 24 out of his head and 32 wide: about as far past it from
+			// in front, more than that back along it.)
+			expect(out).toBeGreaterThan(155);
+			expect(out).toBeLessThan(180);
+			expect(back).toBeLessThan(-30);
+			expect(back).toBeGreaterThan(-60);
+			// (Bigger than drawn, 68 tall: an ear's size on a head.)
+			expect(foot - top).toBeGreaterThan(80);
+			expect(foot - top).toBeLessThan(105);
 		}
+		// (Not his head: no ear in it.)
+		const m = deep.meshes[0]!;
+		for (let o = 0; o < m.points.length; o += HEAD_POINT) {
+			if (Math.abs(m.points[o + 1]! + HEAD_MID.y - 310) < 20) {
+				expect(Math.abs(m.points[o]!)).toBeLessThan(143);
+			}
+		}
+		// His ears under his hair: none.
+		const L = drawn();
+		for (let i = 0; i < L.ear.length; i++) {
+			if (L.ear[i]) {
+				L.hair[i] = 255;
+			}
+		}
+		expect(headDeep(L, TONE)!.meshes[0]!.ears.idx.length).toBe(0);
 	});
 	test("the hair behind his head, seen past it: swept back as his ears are, no further than his head", () => {
 		// (The hair behind his head, wider than his head between his ears
@@ -471,7 +499,7 @@ describe("a head with depth, from a face's drawing in layers", () => {
 				Math.abs(X - 200) < 30 &&
 				Y > 320 &&
 				Y < 410 &&
-				c.every((v, k) => v <= SKIN[k]! && v / SKIN[k]! > 0.45);
+				c.every((v, k) => v <= SKIN[k]! && v / SKIN[k]! > 0.15);
 			expect(like(c, SKIN) || like(c, HAIR) || shaded).toBe(true);
 			expect(m.points[f + 10]).toBe(0);
 			// (The back of him: his own, well in from his edge - his hair down

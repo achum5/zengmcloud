@@ -321,15 +321,25 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 	const lods = deep.meshes.map((m) => {
 		const vao = gl.createVertexArray();
 		gl.bindVertexArray(vao);
-		const pts = buffer(gl, m.points);
+		// (His ears with his head, after it.)
+		const all = new Float32Array(m.points.length + m.ears.points.length);
+		all.set(m.points);
+		all.set(m.ears.points, m.points.length);
+		const at = m.points.length / HEAD_POINT;
+		const order = new Uint16Array(m.idx.length + m.ears.idx.length);
+		order.set(m.idx);
+		for (let i = 0; i < m.ears.idx.length; i++) {
+			order[m.idx.length + i] = m.ears.idx[i]! + at;
+		}
+		const pts = buffer(gl, all);
 		const stride = HEAD_POINT * 4;
 		attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
 		attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
 		attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
 		attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
-		const idx = buffer(gl, m.idx, gl.ELEMENT_ARRAY_BUFFER);
+		const idx = buffer(gl, order, gl.ELEMENT_ARRAY_BUFFER);
 		bufs.push(pts, idx);
-		return { vao, n: m.idx.length };
+		return { vao, n: order.length };
 	});
 	gl.bindVertexArray(null);
 	return { tex, bump, bufs, lods, seen: h.frame };

@@ -42,6 +42,8 @@ export type HeadTone = {
 	// on top, a fringe round the back; thin all over; faded low at the back
 	// and sides; a strip down the middle, faded either side of it.
 	cut?: { crown?: boolean; thin?: boolean; fade?: boolean; strip?: boolean };
+	// Which of faces.js's ears his are (see EAR_SHAPES).
+	ear?: string;
 };
 // HIS NOSE, A REAL ONE IN PLACE OF ITS DRAWING (faces.js units; each of
 // faces.js's noses its own - see faces.ts noseOf): how far down the drawing
@@ -86,6 +88,9 @@ export type HeadMesh = {
 	cell: number;
 	points: Float32Array;
 	idx: Uint16Array;
+	// His ears, as fine (see earMesh): points as his head's are, drawn with
+	// it.
+	ears: { points: Float32Array; idx: Uint16Array };
 };
 export type HeadDeep = {
 	// The picture its points are colored from: the drawing, and the back of
@@ -117,14 +122,89 @@ const D_BACK = [128, 190] as const;
 const HAIR_FWD = { y0: 170, y1: 400, at0: 1.02, at1: 0.42 };
 // (The back of him drawn in under his skull to his nape.)
 const TUCK = { y0: 370, y1: 470, at1: 0.3 };
-// What is seen past his head and the hair over it - his ears, the hair
-// behind his head (a mullet, a shag down his neck): thin, and swept back
-// along the side of his head, so much further back as it is out from it
-// (from in front, an ear stands out of his head; side on, it lies along
-// it, all of its shape to see) - to no further back than so much.
+// What is seen past his head and the hair over it - the hair behind his
+// head (a mullet, a shag down his neck): thin, and swept back along the
+// side of his head, so much further back as it is out from it (from in
+// front, it stands out of his head; side on, it lies along it, all of its
+// shape to see) - to no further back than so much.
 const BEHIND = { sweep: 2.6, most: 80 };
-const EAR = { front: 5, back: 10, rise: 7 };
 const HAIR_BEHIND = { front: 8, back: 26, rise: 20 };
+// HIS EARS, each its own (see earsOf, earMeshes): a plate standing out of
+// the side of his head at an angle, an ear's shape side on (see EAR_SHAPES)
+// - as tall as drawn (so much bigger, so much lower: faces.js draws them
+// small, high), its rim as far out of his head as so much of how far out
+// of it it is drawn (no less than so much; at the most at so steep an
+// angle); its root so far in from his edge, out of his head (so much
+// more, over its first so much) a bend steeper than the rest of it, so far
+// back of the middle of him, and so far under his head. As thick as so
+// much, thinner to nothing
+// round its edge; the rim round its top and back standing out so much, so
+// far in from its edge, so wide (down to its lobe); the bowl in it (so far
+// along it and down it, so big - of how deep and tall it is) so deep, a
+// ridge round the top and back of it (so far out from it, of its size, so
+// wide) standing out so much; and its color so much darker in its hollows
+// (see EAR_SWATCH). An ear so little of which is seen past his hair: under
+// it, none.
+const EAR3D = {
+	big: 1.35,
+	low: 10,
+	out: 0.9,
+	least: 6,
+	steep: 0.65,
+	sink: 4,
+	lift: 9,
+	z: -4,
+	under: 5,
+	thick: 2.4,
+	rim: { up: 2.8, at: 2.6, wide: 1.8, lobe: 0.7 },
+	bowl: { u: 0.27, v: 0.53, ru: 0.22, rv: 0.18, deep: 6 },
+	ridge: { up: 1.4, at: 1.65, wide: 0.35 },
+	shade: 0.2,
+	seen: 0.15,
+};
+// An ear side on, each of faces.js's its own (of how deep it is back along
+// his head and how tall, from its root and its top): the round of it up
+// top and its lobe (each its middle and half its size); how deep it is, of
+// how tall.
+type EarShape = {
+	top: readonly [number, number, number, number];
+	lobe: readonly [number, number, number, number];
+	deep: number;
+};
+const EAR_SHAPES: Record<string, EarShape> = {
+	ear1: {
+		top: [0.45, 0.38, 0.55, 0.4],
+		lobe: [0.34, 0.8, 0.32, 0.2],
+		deep: 0.6,
+	},
+	ear2: {
+		top: [0.45, 0.4, 0.5, 0.42],
+		lobe: [0.27, 0.82, 0.26, 0.18],
+		deep: 0.52,
+	},
+	ear3: {
+		top: [0.52, 0.34, 0.48, 0.36],
+		lobe: [0.3, 0.76, 0.3, 0.24],
+		deep: 0.6,
+	},
+};
+// (Where it is across, side on, at so far down it: from, to - none there.)
+const earAcross = (e: EarShape, v: number): [number, number] | undefined => {
+	let a = Infinity;
+	let b = -Infinity;
+	for (const [cu, cv, ru, rv] of [e.top, e.lobe]) {
+		const t = (v - cv) / rv;
+		if (Math.abs(t) < 1) {
+			const half = ru * Math.sqrt(1 - t * t);
+			a = Math.min(a, cu - half);
+			b = Math.max(b, cu + half);
+		}
+	}
+	return b > a ? [a, b] : undefined;
+};
+// (His ears' color, beside the rest of his picture: his skin, darker down
+// it - so many pixels across.)
+const EAR_SWATCH = 4;
 // What is drawn past his head, his hair and his ears (a beard under his
 // chin, the arms of his glasses): thin.
 const THIN = { deep: 8, rise: 6 };
@@ -474,15 +554,32 @@ type Field = {
 	sdf: Float32Array;
 	gx: Float32Array;
 	gy: Float32Array;
+	ears: Ear[];
 	// The picture: the front of him its left (the layers' own pixels), the
-	// back of him beside it, from `backAt` across, at half the size.
+	// back of him beside it, from `backAt` across, at half the size; his
+	// ears' color at its right (see EAR_SWATCH).
 	pic: HeadDeep["pic"];
 	bump: HeadDeep["bump"];
 	picScale: number;
 	backAt: number;
 };
+// An ear of his as drawn: which side of him (-1 the drawing's left), from
+// so far down the drawing, a row of it each so much further down - how far
+// out from the middle of his face his head's edge is there, and where the
+// ear is drawn across, from the furthest in it is drawn anywhere (faces.js
+// units).
+type Ear = {
+	s: -1 | 1;
+	y0: number;
+	step: number;
+	inmost: number;
+	rows: { x: number; a0: number; a1: number }[];
+	shape: EarShape;
+};
 const SOLID = 128;
 const ROUND = [1, 0, -1, 0, 0, 1, 0, -1] as const;
+// (How many times the sides of his head are smoothed - see mesh.)
+const SIDE_SMOOTH = 2;
 // (So much of nothing kept round him, pixels: his edge an edge on every
 // side - his long hair's too, cut off at the foot of the drawing.)
 const PAD = 4;
@@ -614,6 +711,86 @@ const plainOut = (
 		data[o + 3] = PIC_SKIN;
 	}
 };
+// His ears as drawn, each side of his head (see Ear): the one blob of each
+// - none if all but so little of it is under his hair.
+const earsOf = (L: HeadLayers, id: string | undefined): Ear[] => {
+	const shape = EAR_SHAPES[id ?? ""] ?? EAR_SHAPES.ear1!;
+	const { w, h } = L;
+	const px = 1 / L.scale;
+	const ears: Ear[] = [];
+	for (const s of [-1, 1] as const) {
+		const rows: Ear["rows"] = [];
+		let y0 = 0;
+		let past = 0;
+		let seen = 0;
+		for (let y = 0; y < h; y++) {
+			let e0 = Infinity;
+			let e1 = -Infinity;
+			let edge = -Infinity;
+			for (let x = 0; x < w; x++) {
+				const o = s * (L.x0 + (x + 0.5) * px - HEAD_MID.x);
+				if (o <= 0) {
+					continue;
+				}
+				const i = y * w + x;
+				const hd = L.head[i]! >= SOLID;
+				if (hd) {
+					edge = Math.max(edge, o);
+				}
+				if (L.ear[i]! >= SOLID) {
+					e0 = Math.min(e0, o);
+					e1 = Math.max(e1, o);
+					if (!hd) {
+						past++;
+						if (L.hair[i]! < SOLID) {
+							seen++;
+						}
+					}
+				}
+			}
+			if (e1 < e0) {
+				if (rows.length > 0) {
+					break;
+				}
+				continue;
+			}
+			if (rows.length === 0) {
+				y0 = L.y0 + (y + 0.5) * px;
+			}
+			const x = edge > -Infinity ? Math.min(edge, e1) : e0;
+			rows.push({ x, a0: e0, a1: e1 });
+		}
+		if (rows.length >= 3 && past > 0 && seen >= EAR3D.seen * past) {
+			let inmost = Infinity;
+			for (const r of rows) {
+				inmost = Math.min(inmost, r.a0);
+			}
+			// (His head's edge down it smoothed: as drawn, it steps a pixel at
+			// a time.)
+			const xs = rows.map((r) => r.x);
+			const reach = Math.max(1, Math.round(6 / px));
+			for (let k = 0; k < rows.length; k++) {
+				let sum = 0;
+				let n = 0;
+				for (
+					let j = Math.max(0, k - reach);
+					j <= Math.min(rows.length - 1, k + reach);
+					j++
+				) {
+					sum += xs[j]!;
+					n++;
+				}
+				rows[k]!.x = sum / n;
+			}
+			for (const r of rows) {
+				r.a0 -= inmost;
+				r.a1 -= inmost;
+			}
+			ears.push({ s, y0, step: px, inmost, rows, shape });
+		}
+	}
+	return ears;
+};
 const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	const L = cut(whole);
 	if (!L) {
@@ -658,8 +835,9 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			vol[i] = v ? 1 : 0;
 			main[i] = hd || hr ? 1 : 0;
 			offMain[i] = 1 - main[i]!;
-			behind[i] = !main[i] && (e || bg) ? 1 : 0;
-			all[i] = v || e || most(L.pic, x, y, 4) ? 1 : 0;
+			// (His ears his own - see earsOf.)
+			behind[i] = !main[i] && bg ? 1 : 0;
+			all[i] = v || (!e && most(L.pic, x, y, 4)) ? 1 : 0;
 			out[i] = 1 - all[i]!;
 			band[i] = most(L.band, x, y, 1) ? 1 : 0;
 			if (bg) {
@@ -724,11 +902,10 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				zf[i] = Math.max(skull, D_FRONT * fwd * round);
 				zb[i] = -back * round * (0.75 + 0.25 * ball) * tuck;
 			} else if (behind[i]) {
-				const of = ear[i] ? EAR : HAIR_BEHIND;
-				const e = prof(dBehind[i]! / of.rise);
+				const e = prof(dBehind[i]! / HAIR_BEHIND.rise);
 				zm[i] = -Math.min(BEHIND.most, BEHIND.sweep * dOffMain[i]!);
-				zf[i] = of.front * e;
-				zb[i] = -of.back * e;
+				zf[i] = HAIR_BEHIND.front * e;
+				zb[i] = -HAIR_BEHIND.back * e;
 			} else {
 				const t = THIN.deep * prof(dAll[i]! / THIN.rise);
 				zf[i] = t;
@@ -764,7 +941,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	// the back of his head beside it.
 	const fw = L.w;
 	const backAt = fw + 2;
-	const pw = backAt + w;
+	const pw = backAt + w + EAR_SWATCH;
 	const ph = L.h;
 	const data = new Uint8ClampedArray(pw * ph * 4);
 	const known = new Uint8Array(fw * ph);
@@ -1103,6 +1280,17 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			data[o + 3] = data[s + 3]!;
 		}
 	}
+	// (His ears' color: his skin, darker down it.)
+	for (let y = 0; y < ph; y++) {
+		const f = 1 - (EAR3D.shade * y) / Math.max(1, ph - 1);
+		for (let x = pw - EAR_SWATCH; x < pw; x++) {
+			const o = (y * pw + x) * 4;
+			data[o] = tone.skin[0] * f;
+			data[o + 1] = tone.skin[1] * f;
+			data[o + 2] = tone.skin[2] * f;
+			data[o + 3] = PIC_SKIN;
+		}
+	}
 	return {
 		w,
 		h,
@@ -1116,6 +1304,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		sdf,
 		gx,
 		gy,
+		ears: earsOf(L, tone.ear),
 		pic: { w: pw, h: ph, data },
 		bump: { w: fw, h: ph, data: bump },
 		picScale: L.scale,
@@ -1320,7 +1509,238 @@ const mesh = (F: Field, cell: number): HeadMesh => {
 			}
 		}
 	}
-	return { cell, points, idx: new Uint16Array(idx) };
+	// (Down the sides of his head - where his edge ripples - which way each
+	// point faces, as its neighbors do too: no stripes of light across it.
+	// His face and the back of his head as they are.)
+	for (let pass = 0; pass < SIDE_SMOOTH; pass++) {
+		const was = points.slice();
+		for (let ny = 0; ny <= rows; ny++) {
+			for (let nx = 0; nx <= cols; nx++) {
+				const i = index[ny * nw + nx]!;
+				if (i < 0) {
+					continue;
+				}
+				const edge = nodes[i]!.edge;
+				for (let side = 0; side < (edge ? 1 : 2); side++) {
+					const o = (i + side * n) * HEAD_POINT;
+					const k = 1 - smooth((Math.abs(was[o + 5]!) - 0.45) / 0.4);
+					if (k <= 0) {
+						continue;
+					}
+					let sx = was[o + 3]!;
+					let sy = was[o + 4]!;
+					let sz = was[o + 5]!;
+					for (let r = 0; r < 4; r++) {
+						const j = index[(ny + ROUND[r * 2 + 1]!) * nw + nx + ROUND[r * 2]!];
+						if (
+							j === undefined ||
+							j < 0 ||
+							nx + ROUND[r * 2]! < 0 ||
+							nx + ROUND[r * 2]! > cols
+						) {
+							continue;
+						}
+						for (const t of edge ? [0, 1] : [side]) {
+							const q = (j + t * n) * HEAD_POINT;
+							sx += was[q + 3]!;
+							sy += was[q + 4]!;
+							sz += was[q + 5]!;
+						}
+					}
+					const l = Math.hypot(sx, sy, sz) || 1;
+					let mx = was[o + 3]! + (sx / l - was[o + 3]!) * k;
+					let my = was[o + 4]! + (sy / l - was[o + 4]!) * k;
+					let mz = was[o + 5]! + (sz / l - was[o + 5]!) * k;
+					const m = Math.hypot(mx, my, mz) || 1;
+					mx /= m;
+					my /= m;
+					mz /= m;
+					for (const t of edge ? [0, 1] : [side]) {
+						const q = (i + t * n) * HEAD_POINT;
+						points[q + 3] = mx;
+						points[q + 4] = my;
+						points[q + 5] = mz;
+					}
+				}
+			}
+		}
+	}
+	return {
+		cell,
+		points,
+		idx: new Uint16Array(idx),
+		ears: earMeshes(F, cell),
+	};
+};
+
+// HIS EARS' MESHES (see EAR3D): each a grid laid along it side on - a row
+// of points across it each so far down it, from its root under his head
+// (or its front, where it is clear of his head) to its rim - its outside
+// and its inside, apart by how thick it is there, meeting round its edge;
+// colored his skin, darker in its hollows.
+const earMeshes = (F: Field, cell: number): HeadMesh["ears"] => {
+	const pts: number[] = [];
+	const idx: number[] = [];
+	const E = EAR3D;
+	const su = (F.pic.w - EAR_SWATCH / 2) / F.pic.w;
+	for (const ear of F.ears) {
+		const { s, rows, shape } = ear;
+		const drawnTall = (rows.length - 1) * ear.step;
+		const tall = drawnTall * E.big;
+		const top = ear.y0 + drawnTall / 2 + E.low - tall / 2;
+		const long = tall * shape.deep;
+		let drawnOut = 0;
+		for (const r of rows) {
+			drawnOut = Math.max(drawnOut, (r.a1 + ear.inmost - r.x) * E.big);
+		}
+		const vt = Math.min(
+			shape.top[1] - shape.top[3],
+			shape.lobe[1] - shape.lobe[3],
+		);
+		const vb = Math.max(
+			shape.top[1] + shape.top[3],
+			shape.lobe[1] + shape.lobe[3],
+		);
+		const ec = Math.max(2.6, cell * 0.4);
+		const nr = Math.max(4, Math.ceil(tall / ec));
+		const nc = Math.max(3, Math.ceil((long + E.under) / ec));
+		// (Along it, out of his head and back; and the way its outside faces
+		// - out from his head, a little forward.)
+		const sin = Math.min(
+			E.steep,
+			Math.max(E.least, E.out * drawnOut) / Math.max(1, long),
+		);
+		const cos = Math.sqrt(1 - sin * sin);
+		const tx = s * sin;
+		const tz = -cos;
+		const nx = s * cos;
+		const nz = sin;
+		const B = E.bowl;
+		const first = pts.length / HEAD_POINT;
+		for (let side = 0; side < 2; side++) {
+			for (let j = 0; j <= nr; j++) {
+				// (Just in from its very top and foot: a row of it there.)
+				const v = vt + (vb - vt) * (0.002 + (0.996 * j) / nr);
+				const Y = top + ((v - vt) / (vb - vt)) * tall;
+				// (His head's edge there, as drawn.)
+				const drawnY = (Y - top - tall / 2) / E.big + drawnTall / 2;
+				const f = Math.min(rows.length - 1, Math.max(0, drawnY / ear.step));
+				const r0 = rows[Math.floor(f)]!;
+				const r1 = rows[Math.min(rows.length - 1, Math.floor(f) + 1)]!;
+				const x = r0.x + (r1.x - r0.x) * (f - Math.floor(f));
+				const [u0, u1] = earAcross(shape, v) ?? [0, 0];
+				// (Its front clear of his head - its top, its lobe - or its root
+				// under it: the one into the other.)
+				const free = smooth((u0 - 0.02) / 0.12);
+				const a1 = u1 * long;
+				const a0 = -E.under + (u0 * long + E.under) * free;
+				for (let i = 0; i <= nc; i++) {
+					const a = a0 + (i / nc) * (a1 - a0);
+					const u = a / long;
+					// (How far in from its edge - its root is under his head.)
+					const d = Math.min(a1 - a, a - a0 + (1 - free) * 40);
+					const edge = smooth(d / 1.5);
+					const thick = E.thick * smooth(d / 4);
+					// (Its rim round the back of it - and its top, all of it near
+					// its back - not its front.)
+					const rim =
+						E.rim.up *
+						gauss((a1 - a - E.rim.at) / E.rim.wide) *
+						(1 - smooth((v - E.rim.lobe) / 0.12));
+					const q = ((u - B.u) / B.ru) ** 2 + ((v - B.v) / B.rv) ** 2;
+					const bowl = q < 1 ? -B.deep * (1 - q) ** 2 : 0;
+					const ridge =
+						E.ridge.up *
+						gauss((Math.sqrt(q) - E.ridge.at) / E.ridge.wide) *
+						smooth(((B.v - v) / B.rv + (u - B.u) / B.ru + 0.4) / 0.8);
+					const zl = side
+						? -thick + bowl * 0.8 * edge
+						: thick + (rim + bowl + ridge) * edge;
+					// (Its hollows darker: its bowl, and in by his head.)
+					const c = clamp01((-bowl / B.deep) * 0.8 + 0.6 * (1 - smooth(a / 6)));
+					const lift = -E.sink + (E.sink + 2) * smooth((a + E.under) / E.lift);
+					pts.push(
+						s * (x + lift) + tx * a + nx * zl,
+						Y - HEAD_MID.y,
+						E.z + tz * a + nz * zl,
+						0,
+						0,
+						0,
+						su,
+						(0.5 + c * (F.pic.h - 1)) / F.pic.h,
+						su,
+						(0.5 + c * (F.pic.h - 1)) / F.pic.h - 0.5,
+						0,
+					);
+				}
+			}
+		}
+		const per = (nr + 1) * (nc + 1);
+		const at = (side: number, j: number, i: number) =>
+			first + side * per + j * (nc + 1) + i;
+		const P = (k: number, o: number) => pts[k * HEAD_POINT + o]!;
+		const tri = (a: number, b: number, c: number) => {
+			idx.push(a, b, c);
+			const ux = P(b, 0) - P(a, 0);
+			const uy = P(b, 1) - P(a, 1);
+			const uz = P(b, 2) - P(a, 2);
+			const vx = P(c, 0) - P(a, 0);
+			const vy = P(c, 1) - P(a, 1);
+			const vz = P(c, 2) - P(a, 2);
+			const fx = uy * vz - uz * vy;
+			const fy = uz * vx - ux * vz;
+			const fz = ux * vy - uy * vx;
+			for (const k of [a, b, c]) {
+				pts[k * HEAD_POINT + 3]! += fx;
+				pts[k * HEAD_POINT + 4]! += fy;
+				pts[k * HEAD_POINT + 5]! += fz;
+			}
+		};
+		// (Its outside facing out of it, its inside the other way: which
+		// way round its corners go to do so, worked out on its middle.)
+		const jm = Math.floor(nr / 2);
+		const im = Math.floor(nc / 2);
+		const a = at(0, jm, im);
+		const b = at(0, jm, im + 1);
+		const d = at(0, jm + 1, im);
+		const cx =
+			(P(b, 1) - P(a, 1)) * (P(d, 2) - P(a, 2)) -
+			(P(b, 2) - P(a, 2)) * (P(d, 1) - P(a, 1));
+		const cz =
+			(P(b, 0) - P(a, 0)) * (P(d, 1) - P(a, 1)) -
+			(P(b, 1) - P(a, 1)) * (P(d, 0) - P(a, 0));
+		const turn = cx * nx + cz * nz > 0;
+		for (let side = 0; side < 2; side++) {
+			const out = turn === (side === 0);
+			for (let j = 0; j < nr; j++) {
+				for (let i = 0; i < nc; i++) {
+					const p = at(side, j, i);
+					const q = at(side, j, i + 1);
+					const r = at(side, j + 1, i + 1);
+					const t = at(side, j + 1, i);
+					if (out) {
+						tri(p, q, r);
+						tri(p, r, t);
+					} else {
+						tri(r, q, p);
+						tri(t, r, p);
+					}
+				}
+			}
+		}
+	}
+	const points = new Float32Array(pts);
+	for (let o = 0; o < points.length; o += HEAD_POINT) {
+		const l = Math.hypot(points[o + 3]!, points[o + 4]!, points[o + 5]!);
+		if (l > 0) {
+			points[o + 3]! /= l;
+			points[o + 4]! /= l;
+			points[o + 5]! /= l;
+		} else {
+			points[o + 3] = 1;
+		}
+	}
+	return { points, idx: new Uint16Array(idx) };
 };
 
 // His head from his layers: his shape (`headField`), then the meshes of it
@@ -1334,12 +1754,13 @@ export const headMeshes = (
 ): HeadDeep => {
 	const meshes = cells.map((cell) => mesh(F, cell));
 	let reach = 0;
-	const { points } = meshes[0]!;
-	for (let i = 0; i < points.length; i += HEAD_POINT) {
-		reach = Math.max(
-			reach,
-			Math.hypot(points[i]!, points[i + 1]!, points[i + 2]!),
-		);
+	for (const points of [meshes[0]!.points, meshes[0]!.ears.points]) {
+		for (let i = 0; i < points.length; i += HEAD_POINT) {
+			reach = Math.max(
+				reach,
+				Math.hypot(points[i]!, points[i + 1]!, points[i + 2]!),
+			);
+		}
 	}
 	return { pic: F.pic, bump: F.bump, meshes, reach };
 };
