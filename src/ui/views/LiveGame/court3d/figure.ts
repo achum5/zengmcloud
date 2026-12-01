@@ -1,3 +1,4 @@
+import { gearHex, type PlayerGear } from "../../../../common/playerGear.ts";
 import { parseUniform } from "../../../../common/uniform.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { project, type Camera, type Projected } from "./camera.ts";
@@ -12,6 +13,7 @@ import type {
 import type { KitArt } from "./kitArt.ts";
 import { capBack, capSide, type Cap } from "./cap.ts";
 import { cutTo, type Cut } from "./cut.ts";
+import { isLefty } from "./lefty.ts";
 import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
 
 // WHAT HE LOOKS LIKE - and his head (see sprite.ts).
@@ -52,7 +54,7 @@ export type Gear = {
 	sleeve?: { arms: "R" | "L" | "RL"; color: string; elbow: boolean };
 	tights?: { legs: "R" | "L" | "RL"; color: string };
 	wrist?: { arms: "R" | "L" | "RL"; color: string };
-	knee?: { legs: "R" | "L"; color: string };
+	knee?: { legs: "R" | "L" | "RL"; color: string };
 	shoe: string;
 	sole: string;
 	// The stripe down the side of his shoes.
@@ -1549,8 +1551,20 @@ export const streetClothes = (
 };
 
 // A player's own gear, the same every game he plays: decided by who he is,
-// in the colors of whatever his team wears tonight.
-export const gearFor = (pid: number, kit: Kit): Gear => {
+// in the colors of whatever his team wears tonight - and over it, whatever
+// someone picked for him (see common/playerGear.ts), piece by piece, in his
+// team's colors (`colors`) where a pick asks for them.
+export const gearFor = (
+	pid: number,
+	kit: Kit,
+	colors?: readonly [string, string, string],
+	picks?: PlayerGear,
+): Gear => {
+	const gear = autoGear(pid, kit);
+	return picks ? pickedGear(gear, pid, kit, colors, picks) : gear;
+};
+
+const autoGear = (pid: number, kit: Kit): Gear => {
 	const rng = makeCourtRng(`gear|${pid}`);
 	// Gear comes in his uniform's color, black or white.
 	const color = () => {
@@ -1587,7 +1601,13 @@ export const gearFor = (pid: number, kit: Kit): Gear => {
 	const sock = rng();
 	gear.sock = sock < 0.45 ? kit.sock : sock < 0.75 ? "#f1f1f1" : INK_DARK;
 	if (rng() < 0.3) {
-		gear.sleeve = { arms: arms(), color: color(), elbow: rng() < 0.35 };
+		// On his shooting arm, mostly - a left-hander's left.
+		const on = arms();
+		gear.sleeve = {
+			arms: isLefty(pid) && on !== "RL" ? other(on) : on,
+			color: color(),
+			elbow: rng() < 0.35,
+		};
 	}
 	if (rng() < 0.24) {
 		const r = rng();
@@ -1612,5 +1632,57 @@ export const gearFor = (pid: number, kit: Kit): Gear => {
 	);
 	gear.accent =
 		kit.shoeStripe ?? accents[Math.floor(rng() * accents.length)] ?? WHITE;
+	return gear;
+};
+
+const other = (side: "R" | "L"): "R" | "L" => (side === "R" ? "L" : "R");
+
+// The pieces someone picked, over his own: a piece picked is worn as picked,
+// one picked as none taken off, the rest left as they were.
+const pickedGear = (
+	auto: Gear,
+	pid: number,
+	kit: Kit,
+	colors: readonly [string, string, string] | undefined,
+	picks: PlayerGear,
+): Gear => {
+	// (No colors of the team's to go by: the uniform's own.)
+	const team = colors ?? ([kit.trim, kit.number, kit.numberEdge] as const);
+	const hex = (c: Parameters<typeof gearHex>[0]) => gearHex(c, team);
+	const gear: Gear = { ...auto };
+	if (picks.sleeve === null) {
+		delete gear.sleeve;
+	} else if (picks.sleeve) {
+		const shoot = isLefty(pid) ? "L" : "R";
+		const arm = picks.sleeve.arm;
+		gear.sleeve = {
+			arms: arm === "both" ? "RL" : arm === "shoot" ? shoot : other(shoot),
+			color: hex(picks.sleeve.color),
+			elbow: picks.sleeve.length === "forearm",
+		};
+	}
+	if (picks.wrist === null) {
+		delete gear.wrist;
+	} else if (picks.wrist) {
+		gear.wrist = { arms: picks.wrist.arms, color: hex(picks.wrist.color) };
+	}
+	if (picks.tights === null) {
+		delete gear.tights;
+	} else if (picks.tights) {
+		gear.tights = { legs: picks.tights.legs, color: hex(picks.tights.color) };
+	}
+	if (picks.knee === null) {
+		delete gear.knee;
+	} else if (picks.knee) {
+		gear.knee = { legs: picks.knee.legs, color: hex(picks.knee.color) };
+	}
+	if (picks.sock) {
+		gear.sock = hex(picks.sock);
+	}
+	if (picks.shoe) {
+		gear.shoe = hex(picks.shoe.color);
+		gear.sole = hex(picks.shoe.sole);
+		gear.accent = hex(picks.shoe.stripe);
+	}
 	return gear;
 };

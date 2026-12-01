@@ -38,9 +38,12 @@ import { last, orderBy } from "../../../common/utils.ts";
 import CustomMoodItemsForm from "./CustomMoodItemsForm.tsx";
 import { roundContract } from "../../../common/roundContract.ts";
 import { Face } from "./Face.tsx";
+import { GearForm } from "./GearForm.tsx";
+import { cleanPlayerGear } from "../../../common/playerGear.ts";
 import ImageUploader from "../../components/ImageUploader.tsx";
 import { CurrencyInputGroup } from "../../components/CurrencyInputGroup.tsx";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
+import { refreshPlayerFace } from "../../util/playerFaces.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { useLocal } from "../../util/local.ts";
 import clsx from "clsx";
@@ -247,6 +250,14 @@ const copyValidValues = (
 	// other field here, or editing anything else on the player would silently
 	// wipe his history.
 	target.appearances = source.appearances;
+
+	// His gear in the 3D game (common/playerGear.ts): only what was picked.
+	const gear = cleanPlayerGear(source.gear);
+	if (gear) {
+		target.gear = gear;
+	} else {
+		delete target.gear;
+	}
 
 	target.relatives = source.relatives
 		.map((rel) => {
@@ -488,6 +499,8 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 				recomputePosOvrPot,
 			});
 
+			// His face and gear, wherever they are shown.
+			refreshPlayerFace(pid);
 			realtimeUpdate([], helpers.leagueUrl(["player", pid]));
 		} catch (error) {
 			showNotification({
@@ -1636,6 +1649,38 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 								</span>
 							</div>
 						)}
+
+						{__SPORT === "basketball" ? (
+							<>
+								<h2 className="mt-3">Gear</h2>
+								<GearForm
+									pid={p.pid}
+									faceJSON={
+										appearanceOption === "Cartoon Face"
+											? (p.face as unknown as string)
+											: undefined
+									}
+									gear={p.gear}
+									gearTeam={props.gearTeam}
+									jerseyNumber={p.jerseyNumber ?? ""}
+									lastName={p.lastName}
+									hgt={Number(p.hgt)}
+									weight={Number(p.weight)}
+									season={season}
+									onChange={(gear) => {
+										setState((prevState) => {
+											const next = { ...prevState.p };
+											if (gear) {
+												next.gear = gear;
+											} else {
+												delete next.gear;
+											}
+											return { ...prevState, p: next };
+										});
+									}}
+								/>
+							</>
+						) : null}
 					</div>
 
 					<div className="col-md-5 mb-3">

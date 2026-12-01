@@ -3,6 +3,7 @@ import { g } from "../../util/index.ts";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
 import type { ArenaLooks, ReplayLooks } from "../../../common/types.ts";
 import { courtOf } from "../../../common/stockCourts.ts";
+import { cleanPlayerGear } from "../../../common/playerGear.ts";
 
 // The home team's building for a game in `season` (see ArenaLooks): its
 // capacity that season, the titles it won before it, and the numbers it had
@@ -89,11 +90,13 @@ export const takeReplayLooks = async (
 		if (!p) {
 			continue;
 		}
+		const gear = cleanPlayerGear(p.gear);
 		looks.players[pid] = {
 			face: p.face,
 			imgURL: p.imgURL || undefined,
 			hgt: p.hgt,
 			weight: p.weight,
+			...(gear ? { gear } : {}),
 		};
 	}
 	for (const tid of tids) {

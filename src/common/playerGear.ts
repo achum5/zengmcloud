@@ -1,0 +1,151 @@
+// A PLAYER'S OWN GEAR, AS SOMEONE SET IT (Customize Player, Gear).
+//
+// The 3D game dresses every player in gear of his own, worked out the same
+// way on every device from who he is (see court3d figure.ts gearFor), and
+// never saved. Only what a user picks is saved, here: each piece set wins
+// over the automatic one, and a piece left out stays automatic - following
+// the era and his team. A piece set to null is none at all.
+//
+// Colors are kept as roles - his team's three colors, black, white - so they
+// follow him to a new team and onto any uniform; or a color of its own.
+//
+// Each game's replay keeps the gear of that night (see ReplayLooks), so an
+// edit never changes a game already played.
+
+export const GEAR_ROLES = [
+	"team1",
+	"team2",
+	"team3",
+	"black",
+	"white",
+] as const;
+export type GearRole = (typeof GEAR_ROLES)[number];
+export type GearColor = GearRole | `#${string}`;
+
+// Which arm or leg: right, left, both.
+export type GearSide = "R" | "L" | "RL";
+export const GEAR_SIDES: readonly GearSide[] = ["R", "L", "RL"];
+
+export type PlayerGear = {
+	// A sleeve on his shooting arm (whichever hand he shoots with), the other
+	// arm, or both: wrist to biceps, or wrist to elbow.
+	sleeve?: {
+		arm: "shoot" | "other" | "both";
+		length: "full" | "forearm";
+		color: GearColor;
+	} | null;
+	wrist?: { arms: GearSide; color: GearColor } | null;
+	tights?: { legs: GearSide; color: GearColor } | null;
+	knee?: { legs: GearSide; color: GearColor } | null;
+	sock?: GearColor;
+	shoe?: { color: GearColor; sole: GearColor; stripe: GearColor };
+};
+
+// (The same black and white the automatic gear wears.)
+export const GEAR_BLACK = "#1b1b20";
+export const GEAR_WHITE = "#f4f1ea";
+
+const HEX = /^#[\da-f]{6}$/i;
+
+const colorOf = (raw: unknown): GearColor | undefined => {
+	if (typeof raw !== "string") {
+		return undefined;
+	}
+	if ((GEAR_ROLES as readonly string[]).includes(raw)) {
+		return raw as GearRole;
+	}
+	return HEX.test(raw) ? (raw.toLowerCase() as GearColor) : undefined;
+};
+
+const sideOf = (raw: unknown): GearSide | undefined =>
+	GEAR_SIDES.includes(raw as GearSide) ? (raw as GearSide) : undefined;
+
+const isObject = (raw: unknown): raw is Record<string, unknown> =>
+	typeof raw === "object" && raw !== null && !Array.isArray(raw);
+
+// Kept to what it can be: anything else - an unknown key, a value no option
+// has, a color that is not one - dropped; nothing left, nothing at all. Run
+// on whatever comes from a form, a league file or another device.
+export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
+	if (!isObject(raw)) {
+		return undefined;
+	}
+	const out: PlayerGear = {};
+
+	if (raw.sleeve === null) {
+		out.sleeve = null;
+	} else if (isObject(raw.sleeve)) {
+		const { arm, length } = raw.sleeve;
+		const color = colorOf(raw.sleeve.color);
+		if (
+			(arm === "shoot" || arm === "other" || arm === "both") &&
+			(length === "full" || length === "forearm") &&
+			color
+		) {
+			out.sleeve = { arm, length, color };
+		}
+	}
+
+	for (const key of ["wrist"] as const) {
+		const v = raw[key];
+		if (v === null) {
+			out[key] = null;
+		} else if (isObject(v)) {
+			const arms = sideOf(v.arms);
+			const color = colorOf(v.color);
+			if (arms && color) {
+				out[key] = { arms, color };
+			}
+		}
+	}
+
+	for (const key of ["tights", "knee"] as const) {
+		const v = raw[key];
+		if (v === null) {
+			out[key] = null;
+		} else if (isObject(v)) {
+			const legs = sideOf(v.legs);
+			const color = colorOf(v.color);
+			if (legs && color) {
+				out[key] = { legs, color };
+			}
+		}
+	}
+
+	const sock = colorOf(raw.sock);
+	if (sock) {
+		out.sock = sock;
+	}
+
+	if (isObject(raw.shoe)) {
+		const color = colorOf(raw.shoe.color);
+		const sole = colorOf(raw.shoe.sole);
+		const stripe = colorOf(raw.shoe.stripe);
+		if (color && sole && stripe) {
+			out.shoe = { color, sole, stripe };
+		}
+	}
+
+	return Object.keys(out).length > 0 ? out : undefined;
+};
+
+// A color as drawn, his team's colors standing in for the roles.
+export const gearHex = (
+	c: GearColor,
+	teamColors: readonly [string, string, string],
+): string => {
+	switch (c) {
+		case "team1":
+			return teamColors[0];
+		case "team2":
+			return teamColors[1];
+		case "team3":
+			return teamColors[2];
+		case "black":
+			return GEAR_BLACK;
+		case "white":
+			return GEAR_WHITE;
+		default:
+			return c;
+	}
+};

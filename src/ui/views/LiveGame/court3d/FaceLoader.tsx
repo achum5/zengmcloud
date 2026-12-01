@@ -1,5 +1,9 @@
 import { useEffect } from "react";
-import { usePlayerFace, type PlayerFace } from "../../../util/playerFaces.ts";
+import {
+	refreshPlayerFace,
+	usePlayerFace,
+	type PlayerFace,
+} from "../../../util/playerFaces.ts";
 
 // Loads one player's face and build, and hands it back once it has it (null:
 // he has none to load). Rendered once per player, out of sight, by whichever
@@ -16,6 +20,11 @@ export const FaceLoader = ({
 	onFace: (pid: number, face: PlayerFace | null) => void;
 }) => {
 	const face = usePlayerFace(pid, season, lid);
+	// Asked again as the picture opens: his gear may have been picked since
+	// it was cached (see refreshPlayerFace).
+	useEffect(() => {
+		refreshPlayerFace(pid);
+	}, [pid]);
 	useEffect(() => {
 		if (face !== undefined) {
 			onFace(pid, face);

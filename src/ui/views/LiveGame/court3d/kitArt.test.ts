@@ -3,6 +3,7 @@ import { STORES } from "../../../../worker/db/Cache.ts";
 import { SIM_INERT_STORES } from "../../../../worker/core/sync/publishGuards.ts";
 import { serializeUniform } from "../../../../common/uniform.ts";
 import { gearFor, kitsFor } from "./figure.ts";
+import { isLefty } from "./lefty.ts";
 import {
 	ART_DIGITS,
 	ART_H,
@@ -349,6 +350,56 @@ describe("a team's own jersey on the 3D floor", () => {
 			Array.from({ length: 40 }, (_, pid) => gearFor(pid, kit).shoe),
 		);
 		assert.isAbove(own.size, 2);
+	});
+
+	test("a sleeve goes on his shooting arm", () => {
+		const kit = kitsFor({ colors }, { colors })[1];
+		let one = 0;
+		let shooting = 0;
+		let lefties = 0;
+		for (let pid = 0; pid < 600; pid++) {
+			const shoot = isLefty(pid) ? "L" : "R";
+			const sleeve = gearFor(pid, kit).sleeve;
+			if (sleeve && sleeve.arms !== "RL") {
+				one += 1;
+				if (sleeve.arms === shoot) {
+					shooting += 1;
+					if (shoot === "L") {
+						lefties += 1;
+					}
+				}
+			}
+			// Picked for his shooting arm: whichever hand he shoots with.
+			const picked = gearFor(pid, kit, colors, {
+				sleeve: { arm: "shoot", length: "full", color: "team1" },
+			}).sleeve;
+			assert.strictEqual(picked?.arms, shoot);
+		}
+		// Mostly the arm he shoots with - a left-hander's left too.
+		assert.isAbove(shooting / one, 0.75);
+		assert.isAbove(lefties, 0);
+	});
+
+	test("what is picked is worn, the rest his own", () => {
+		const kit = kitsFor({ colors }, { colors })[1];
+		for (let pid = 0; pid < 40; pid++) {
+			const own = gearFor(pid, kit);
+			const picked = gearFor(pid, kit, colors, {
+				sleeve: null,
+				knee: { legs: "RL", color: "team2" },
+				sock: "white",
+				shoe: { color: "team1", sole: "black", stripe: "#123456" },
+			});
+			assert.isUndefined(picked.sleeve);
+			assert.deepEqual(picked.knee, { legs: "RL", color: colors[1] });
+			assert.strictEqual(picked.shoe, colors[0]);
+			assert.strictEqual(picked.accent, "#123456");
+			// Untouched: as they were.
+			assert.deepEqual(picked.tights, own.tights);
+			assert.deepEqual(picked.wrist, own.wrist);
+		}
+		// Nothing picked: nothing changed.
+		assert.deepEqual(gearFor(5, kit, colors, {}), gearFor(5, kit));
 	});
 
 	test("no custom jersey: the usual uniforms", () => {

@@ -20,6 +20,7 @@ import {
 import type { IsExact } from "conditional-type-checks";
 import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
+import type { PlayerGear } from "./playerGear.ts";
 import type { ReactNode } from "react";
 import type { LiveGameChatMessage } from "./liveGameChat.ts";
 import type { RecapReel } from "./recapReel.ts";
@@ -650,7 +651,14 @@ export type RecapReelRow = {
 export type ReplayLooks = {
 	players: Record<
 		number,
-		{ face?: FaceConfig; imgURL?: string; hgt?: number; weight?: number }
+		{
+			face?: FaceConfig;
+			imgURL?: string;
+			hgt?: number;
+			weight?: number;
+			// His picked gear that night (see common/playerGear.ts).
+			gear?: PlayerGear;
+		}
 	>;
 	teams: Record<
 		number,
@@ -2240,6 +2248,10 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// look actually changed. Absent for anyone who has always looked the
 	// same, which is most players. See common/playerAppearance.ts.
 	appearances?: PlayerAppearance[];
+	// His gear in the 3D game, the pieces someone picked for him (Customize
+	// Player). Absent for a player all of whose gear is automatic, which is
+	// most players. See common/playerGear.ts.
+	gear?: PlayerGear;
 	firstName: string;
 	gamesUntilTradable: number;
 	// On the NBA calendar: the calendar days gamesUntilTradable comes to.

@@ -1,0 +1,495 @@
+import type { FaceConfig } from "facesjs";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
+import {
+	GEAR_ROLES,
+	gearHex,
+	type GearColor,
+	type GearRole,
+	type GearSide,
+	type PlayerGear,
+} from "../../../common/playerGear.ts";
+import type { GearView } from "../LiveGame/court3d/GearPreview.tsx";
+
+const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
+
+export type GearTeam =
+	| {
+			colors: [string, string, string];
+			jersey?: string;
+			region: string;
+			name: string;
+	  }
+	| undefined;
+
+const ROLE_NAMES: Record<GearRole, string> = {
+	team1: "Team 1",
+	team2: "Team 2",
+	team3: "Team 3",
+	black: "Black",
+	white: "White",
+};
+
+const isRole = (c: GearColor): c is GearRole =>
+	(GEAR_ROLES as readonly string[]).includes(c);
+
+const Toggle = <T extends string>({
+	options,
+	value,
+	onChange,
+	label,
+}: {
+	options: readonly (readonly [T, string])[];
+	value: T;
+	onChange: (value: T) => void;
+	label: string;
+}) => (
+	<div className="btn-group btn-group-sm" role="group" aria-label={label}>
+		{options.map(([option, text]) => (
+			<button
+				key={option}
+				type="button"
+				className={`btn ${option === value ? "btn-secondary" : "btn-light-bordered"}`}
+				onClick={() => {
+					onChange(option);
+				}}
+			>
+				{text}
+			</button>
+		))}
+	</div>
+);
+
+// A color: one of his team's, black, white, or one of its own - or, where
+// `auto` is given, his own (undefined).
+const ColorPick = ({
+	id,
+	value,
+	onChange,
+	colors,
+	label,
+	auto,
+}: {
+	id?: string;
+	value: GearColor | undefined;
+	onChange: (value: GearColor | undefined) => void;
+	colors: [string, string, string];
+	label: string;
+	auto?: boolean;
+}) => {
+	const hex = value === undefined ? undefined : gearHex(value, colors);
+	return (
+		<span className="d-inline-flex align-items-center gap-1">
+			{hex !== undefined ? (
+				<span
+					aria-hidden="true"
+					className="border rounded-1 flex-shrink-0"
+					style={{ background: hex, width: 18, height: 18 }}
+				/>
+			) : null}
+			<select
+				id={id}
+				className="form-select form-select-sm"
+				aria-label={id ? undefined : label}
+				style={{ width: "auto" }}
+				value={value === undefined ? "auto" : isRole(value) ? value : "custom"}
+				onChange={(event) => {
+					const v = event.target.value;
+					onChange(
+						v === "auto"
+							? undefined
+							: v === "custom"
+								? ((hex ?? "#808080").toLowerCase() as GearColor)
+								: (v as GearRole),
+					);
+				}}
+			>
+				{auto ? <option value="auto">Auto</option> : null}
+				{GEAR_ROLES.map((role) => (
+					<option key={role} value={role}>
+						{ROLE_NAMES[role]}
+					</option>
+				))}
+				<option value="custom">Custom</option>
+			</select>
+			{value === undefined || isRole(value) ? null : (
+				<input
+					type="color"
+					className="form-control form-control-sm form-control-color"
+					aria-label={`${label}, custom`}
+					value={hex}
+					onChange={(event) => {
+						onChange(event.target.value.toLowerCase() as GearColor);
+					}}
+				/>
+			)}
+		</span>
+	);
+};
+
+const Row = ({
+	id,
+	label,
+	children,
+}: {
+	id: string;
+	label: string;
+	children: ReactNode;
+}) => (
+	<div className="mb-2">
+		<label className="form-label mb-1" htmlFor={id}>
+			{label}
+		</label>
+		<div className="d-flex flex-wrap align-items-center gap-2">{children}</div>
+	</div>
+);
+
+// "auto" (his own), "none", or the sides he wears it on.
+const sideSelect = <T extends string>({
+	id,
+	value,
+	options,
+	onChange,
+}: {
+	id: string;
+	value: T | "auto" | "none";
+	options: readonly (readonly [T, string])[];
+	onChange: (value: T | "auto" | "none") => void;
+}) => (
+	<select
+		id={id}
+		className="form-select form-select-sm"
+		style={{ width: "auto" }}
+		value={value}
+		onChange={(event) => {
+			onChange(event.target.value as T | "auto" | "none");
+		}}
+	>
+		<option value="auto">Auto</option>
+		<option value="none">None</option>
+		{options.map(([option, text]) => (
+			<option key={option} value={option}>
+				{text}
+			</option>
+		))}
+	</select>
+);
+
+const ARMS = [
+	["R", "Right arm"],
+	["L", "Left arm"],
+	["RL", "Both arms"],
+] as const;
+const LEGS = [
+	["R", "Right leg"],
+	["L", "Left leg"],
+	["RL", "Both legs"],
+] as const;
+
+// THE GEAR HE WEARS IN THE 3D GAME: each piece his own (Auto) unless picked
+// here (see common/playerGear.ts), shown on him as it is picked.
+export const GearForm = ({
+	pid,
+	faceJSON,
+	gear,
+	gearTeam,
+	jerseyNumber,
+	lastName,
+	hgt,
+	weight,
+	season,
+	onChange,
+}: {
+	pid: number | undefined;
+	// His face as it stands in the editor (JSON), if he has a cartoon face.
+	faceJSON: string | undefined;
+	gear: PlayerGear | undefined;
+	gearTeam: GearTeam;
+	jerseyNumber: string;
+	lastName: string;
+	hgt: number;
+	weight: number;
+	season: number;
+	onChange: (gear: PlayerGear | undefined) => void;
+}) => {
+	const face = useMemo((): FaceConfig | undefined => {
+		if (faceJSON === undefined) {
+			return undefined;
+		}
+		try {
+			return JSON.parse(faceJSON);
+		} catch {
+			return undefined;
+		}
+	}, [faceJSON]);
+	const [side, setSide] = useState<"home" | "away">("home");
+	const [view, setView] = useState<GearView>("full");
+	const colors = gearTeam?.colors ?? DEFAULT_TEAM_COLORS;
+	const picks = gear ?? {};
+
+	const set = <K extends keyof PlayerGear>(
+		key: K,
+		value: PlayerGear[K] | "auto",
+	) => {
+		const next: PlayerGear = { ...picks };
+		if (value === "auto") {
+			delete next[key];
+		} else {
+			next[key] = value;
+		}
+		onChange(Object.keys(next).length > 0 ? next : undefined);
+	};
+
+	const sleeve = picks.sleeve;
+	const sleeveColor = sleeve?.color ?? "black";
+	const sided = (
+		key: "wrist" | "tights" | "knee",
+		which: "arms" | "legs",
+		id: string,
+		label: string,
+		options: typeof ARMS | typeof LEGS,
+	) => {
+		const v = picks[key];
+		const color = v?.color ?? "black";
+		const at: GearSide | "auto" | "none" =
+			v === null
+				? "none"
+				: v === undefined
+					? "auto"
+					: "arms" in v
+						? v.arms
+						: v.legs;
+		return (
+			<Row id={id} label={label}>
+				{sideSelect({
+					id,
+					value: at,
+					options,
+					onChange: (to) => {
+						if (to === "auto" || to === "none") {
+							set(key, to === "none" ? null : "auto");
+						} else {
+							set(key, { [which]: to, color } as PlayerGear[typeof key]);
+						}
+					},
+				})}
+				{v ? (
+					<ColorPick
+						value={color}
+						colors={colors}
+						label={`${label} color`}
+						onChange={(c) => {
+							set(key, { ...v, color: c ?? color } as PlayerGear[typeof key]);
+						}}
+					/>
+				) : null}
+			</Row>
+		);
+	};
+
+	return (
+		<div className="d-flex flex-wrap gap-3 mb-3">
+			<div className="d-flex flex-column gap-2" style={{ width: 180 }}>
+				<Suspense fallback={<div style={{ width: 180, height: 270 }} />}>
+					<GearPreview
+						pid={pid ?? 0}
+						face={face}
+						picks={gear}
+						dress={gearTeam}
+						side={side}
+						wordmark={
+							side === "home"
+								? (gearTeam?.name ?? "")
+								: (gearTeam?.region ?? "")
+						}
+						jerseyNumber={jerseyNumber}
+						lastName={lastName}
+						hgt={hgt}
+						weight={weight}
+						season={season}
+						view={view}
+					/>
+				</Suspense>
+				<Toggle
+					label="Uniform"
+					options={[
+						["home", "Home"],
+						["away", "Road"],
+					]}
+					value={side}
+					onChange={setSide}
+				/>
+				<Toggle
+					label="View"
+					options={[
+						["full", "Full"],
+						["upper", "Top"],
+						["lower", "Legs"],
+					]}
+					value={view}
+					onChange={setView}
+				/>
+			</div>
+
+			<div style={{ flex: "1 1 240px", minWidth: 0 }}>
+				<Row id="customize-player-gear-sleeve" label="Arm sleeve">
+					<select
+						id="customize-player-gear-sleeve"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={
+							sleeve === null
+								? "none"
+								: sleeve === undefined
+									? "auto"
+									: sleeve.arm
+						}
+						onChange={(event) => {
+							const to = event.target.value;
+							if (to === "auto") {
+								set("sleeve", "auto");
+							} else if (to === "none") {
+								set("sleeve", null);
+							} else {
+								set("sleeve", {
+									arm: to as "shoot" | "other" | "both",
+									length: sleeve?.length ?? "full",
+									color: sleeveColor,
+								});
+							}
+						}}
+					>
+						<option value="auto">Auto</option>
+						<option value="none">None</option>
+						<option value="shoot">Shooting arm</option>
+						<option value="other">Other arm</option>
+						<option value="both">Both arms</option>
+					</select>
+					{sleeve ? (
+						<>
+							<select
+								className="form-select form-select-sm"
+								aria-label="Arm sleeve length"
+								style={{ width: "auto" }}
+								value={sleeve.length}
+								onChange={(event) => {
+									set("sleeve", {
+										...sleeve,
+										length: event.target.value as "full" | "forearm",
+									});
+								}}
+							>
+								<option value="full">Full</option>
+								<option value="forearm">Forearm</option>
+							</select>
+							<ColorPick
+								value={sleeveColor}
+								colors={colors}
+								label="Arm sleeve color"
+								onChange={(c) => {
+									set("sleeve", { ...sleeve, color: c ?? sleeveColor });
+								}}
+							/>
+						</>
+					) : null}
+				</Row>
+
+				{sided(
+					"wrist",
+					"arms",
+					"customize-player-gear-wrist",
+					"Wristband",
+					ARMS,
+				)}
+				{sided(
+					"tights",
+					"legs",
+					"customize-player-gear-tights",
+					"Tights",
+					LEGS,
+				)}
+				{sided(
+					"knee",
+					"legs",
+					"customize-player-gear-knee",
+					"Knee sleeve",
+					LEGS,
+				)}
+
+				<Row id="customize-player-gear-socks" label="Socks">
+					<ColorPick
+						id="customize-player-gear-socks"
+						auto
+						value={picks.sock}
+						colors={colors}
+						label="Socks"
+						onChange={(c) => {
+							set("sock", c ?? "auto");
+						}}
+					/>
+				</Row>
+
+				<Row id="customize-player-gear-shoes" label="Shoes">
+					<select
+						id="customize-player-gear-shoes"
+						className="form-select form-select-sm"
+						style={{ width: "auto" }}
+						value={picks.shoe === undefined ? "auto" : "picked"}
+						onChange={(event) => {
+							set(
+								"shoe",
+								event.target.value === "auto"
+									? "auto"
+									: { color: "black", sole: "white", stripe: "team1" },
+							);
+						}}
+					>
+						<option value="auto">Auto</option>
+						<option value="picked">Custom</option>
+					</select>
+				</Row>
+				{picks.shoe ? (
+					<div className="d-flex flex-wrap gap-3 mb-2">
+						{(
+							[
+								["color", "Upper"],
+								["sole", "Sole"],
+								["stripe", "Stripe"],
+							] as const
+						).map(([part, text]) => (
+							<span
+								key={part}
+								className="d-inline-flex align-items-center gap-1"
+							>
+								<span className="text-body-secondary small">{text}</span>
+								<ColorPick
+									value={picks.shoe![part]}
+									colors={colors}
+									label={`Shoes ${text.toLowerCase()} color`}
+									onChange={(c) => {
+										set("shoe", {
+											...picks.shoe!,
+											[part]: c ?? picks.shoe![part],
+										});
+									}}
+								/>
+							</span>
+						))}
+					</div>
+				) : null}
+
+				{gear ? (
+					<button
+						type="button"
+						className="btn btn-light-bordered btn-sm mt-1"
+						onClick={() => {
+							onChange(undefined);
+						}}
+					>
+						Reset to auto
+					</button>
+				) : null}
+			</div>
+		</div>
+	);
+};

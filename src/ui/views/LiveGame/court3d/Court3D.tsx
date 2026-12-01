@@ -1161,7 +1161,7 @@ const Court3D = ({
 				kit,
 				...(art ? { kitArt: art } : {}),
 				...(crest ? { crest } : {}),
-				gear: gearFor(p.pid, kit),
+				gear: gearFor(p.pid, kit, team?.colors, f?.gear),
 				...(f?.imgURL
 					? // His face is a photo: a silhouette in the uniform.
 						{

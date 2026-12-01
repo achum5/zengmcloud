@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from "react";
 import type { FaceConfig } from "facesjs";
+import type { PlayerGear } from "../../common/playerGear.ts";
 import { toWorker } from "./toWorker.ts";
 
 // A tiny DataLoader for player faces: PlayerNameLabels asks for a (pid, season)'s
@@ -21,6 +22,8 @@ export type PlayerFace = {
 	// Real height (inches) and weight (lbs), for sizing a player by his build.
 	hgt?: number;
 	weight?: number;
+	// The gear someone picked for him (see common/playerGear.ts).
+	gear?: PlayerGear;
 };
 
 const keyOf = (pid: number, season: number | undefined) =>
@@ -70,7 +73,17 @@ const flush = async () => {
 		return;
 	}
 	for (const key of keys) {
-		cache.set(key, result[key] ?? null);
+		const next = result[key] ?? null;
+		// Asked again (see refreshPlayerFace) and nothing changed: keep what is
+		// shown, so nothing that draws him starts over.
+		const previous = cache.get(key);
+		if (
+			previous !== undefined &&
+			JSON.stringify(previous) === JSON.stringify(next)
+		) {
+			continue;
+		}
+		cache.set(key, next);
 		notify(key);
 	}
 };
@@ -89,6 +102,26 @@ const request = (key: string, pid: number, season: number | undefined) => {
 	}
 	pending.set(key, { pid, season });
 	if (flushTimer === undefined) {
+		flushTimer = setTimeout(flush, 0);
+	}
+};
+
+// Asks again for a player's face data, everything cached for him, in case
+// it changed since (his gear, picked in Customize Player here or by a league
+// mate) - what is cached stays on show till the answer comes.
+export const refreshPlayerFace = (pid: number) => {
+	const prefix = `${pid}:`;
+	for (const key of cache.keys()) {
+		if (!key.startsWith(prefix) || pending.has(key)) {
+			continue;
+		}
+		const season = key.slice(prefix.length);
+		pending.set(key, {
+			pid,
+			...(season === "" ? {} : { season: Number(season) }),
+		});
+	}
+	if (pending.size > 0 && flushTimer === undefined) {
 		flushTimer = setTimeout(flush, 0);
 	}
 };

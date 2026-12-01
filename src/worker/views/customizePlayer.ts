@@ -202,6 +202,30 @@ export default defineView({
 
 			const initialAutoPos = player.pos(last(p.ratings));
 
+			// The team whose uniform he is shown in with his gear: his own, or
+			// the last he played for.
+			let gearTeam:
+				| {
+						colors: [string, string, string];
+						jersey?: string;
+						region: string;
+						name: string;
+				  }
+				| undefined;
+			const gearTid =
+				p.tid >= 0 ? p.tid : p.stats.findLast((row) => row.tid >= 0)?.tid;
+			if (gearTid !== undefined) {
+				const t = await idb.cache.teams.get(gearTid);
+				if (t) {
+					gearTeam = {
+						colors: t.colors,
+						...(t.jersey ? { jersey: t.jersey } : {}),
+						region: t.region,
+						name: t.name,
+					};
+				}
+			}
+
 			faceCount += 1;
 
 			contract ??= {
@@ -225,6 +249,7 @@ export default defineView({
 				contractSeasons,
 				contractVariable: !isFlatContract(contractSeasons),
 				faceCount,
+				gearTeam,
 				hasCurrentContract,
 				initialAutoPos,
 				originalTid,

@@ -350,6 +350,7 @@ import { getNumPlayersTradedAwayNormalizedAll } from "../core/player/getNumPlaye
 import { getAdjustedTicketPrice } from "../../common/getAdjustedTicketPrice.ts";
 import { gameAttributesArrayToObject } from "../../common/gameAttributesArrayToObject.ts";
 import { bySport } from "../../common/sportFunctions.ts";
+import { cleanPlayerGear, type PlayerGear } from "../../common/playerGear.ts";
 import { generateContractOptions } from "../core/contractNegotiation/generateContractOptions.ts";
 import {
 	realisticFreeAgencyOn,
@@ -2397,6 +2398,8 @@ const getPlayerFaces = async (
 			// by his actual build - e.g. the live-game court scales each body.
 			hgt?: number;
 			weight?: number;
+			// The gear someone picked for him (see common/playerGear.ts).
+			gear?: PlayerGear;
 		}
 	>
 > => {
@@ -2410,6 +2413,7 @@ const getPlayerFaces = async (
 			jerseyNumber?: string;
 			hgt?: number;
 			weight?: number;
+			gear?: PlayerGear;
 		}
 	> = {};
 	if (items.length === 0) {
@@ -2543,6 +2547,10 @@ const getPlayerFaces = async (
 			hgt: p.hgt,
 			weight: p.weight,
 		};
+		const gear = cleanPlayerGear(p.gear);
+		if (gear) {
+			result[key].gear = gear;
+		}
 	}
 	return result;
 };
@@ -7806,6 +7814,14 @@ const upsertCustomizedPlayer = async (
 	}
 
 	p.imgURL = helpers.stripBbcode(p.imgURL);
+
+	// His gear, kept to what it can be - nothing picked, nothing kept.
+	const gear = cleanPlayerGear(p.gear);
+	if (gear) {
+		p.gear = gear;
+	} else {
+		delete p.gear;
+	}
 
 	// Fix draft and ratings season
 	if (p.tid === PLAYER.UNDRAFTED) {

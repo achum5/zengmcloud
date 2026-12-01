@@ -1,0 +1,49 @@
+import { assert, describe, test } from "vitest";
+import { cleanPlayerGear, gearHex } from "./playerGear.ts";
+
+describe("cleanPlayerGear", () => {
+	test("keeps what can be worn", () => {
+		const gear = {
+			sleeve: { arm: "shoot", length: "forearm", color: "team2" },
+			wrist: null,
+			tights: { legs: "L", color: "#AABBCC" },
+			knee: { legs: "RL", color: "white" },
+			sock: "black",
+			shoe: { color: "team1", sole: "white", stripe: "#112233" },
+		};
+		assert.deepEqual(cleanPlayerGear(gear), {
+			sleeve: { arm: "shoot", length: "forearm", color: "team2" },
+			wrist: null,
+			tights: { legs: "L", color: "#aabbcc" },
+			knee: { legs: "RL", color: "white" },
+			sock: "black",
+			shoe: { color: "team1", sole: "white", stripe: "#112233" },
+		});
+	});
+
+	test("drops what can't", () => {
+		assert.deepEqual(
+			cleanPlayerGear({
+				sleeve: { arm: "left", length: "full", color: "black" },
+				wrist: { arms: "RL", color: "red" },
+				tights: { legs: "R" },
+				sock: "#12345",
+				shoe: { color: "black", sole: "white" },
+				cape: { color: "black" },
+				knee: { legs: "R", color: "team3" },
+			}),
+			{ knee: { legs: "R", color: "team3" } },
+		);
+		assert.isUndefined(cleanPlayerGear({ sleeve: { arm: "both" } }));
+		assert.isUndefined(cleanPlayerGear("sleeve"));
+		assert.isUndefined(cleanPlayerGear(null));
+		assert.isUndefined(cleanPlayerGear([]));
+	});
+
+	test("colors follow his team", () => {
+		const colors = ["#010101", "#020202", "#030303"] as const;
+		assert.strictEqual(gearHex("team1", colors), "#010101");
+		assert.strictEqual(gearHex("team3", colors), "#030303");
+		assert.strictEqual(gearHex("#abcdef", colors), "#abcdef");
+	});
+});

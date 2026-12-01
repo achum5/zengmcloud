@@ -2713,7 +2713,7 @@ export const paletteOf = (look: Look): Palette => {
 			gear?.wrist?.arms.includes(w) ? rgb(gear.wrist.color) : undefined,
 		),
 		knee: both((w) =>
-			gear?.knee?.legs === w ? rgb(gear.knee.color) : undefined,
+			gear?.knee?.legs.includes(w) ? rgb(gear.knee.color) : undefined,
 		),
 		...(outfit?.shirt
 			? { shirt: rgb(outfit.shirt), lapel: scaled(jersey, 0.7) }
