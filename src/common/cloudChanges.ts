@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 849,
+		date: "2026-12-01",
+		text: "Customize Player and Team Gear: the player in the preview now stands easy, his weight on one leg and his arms hanging, instead of crouched with his arms held out.",
+	},
+	{
 		n: 848,
 		date: "2026-12-01",
 		text: "Customize Player: tights can now be full length, three-quarter, to the knee, or compression shorts showing a little under the shorts, and wristbands can be thin, wide or long up the forearm.",
