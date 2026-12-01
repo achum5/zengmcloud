@@ -161,6 +161,10 @@ export const HEAD_MID = { x: 200, y: 300 };
 // side on and from behind).
 const D_FRONT = 118;
 const RISE = 92;
+// (His chin, the front of it facing ahead, not rounded off under him: as
+// deep as it gets so much nearer his edge, from so far down the drawing to
+// so far - what is drawn on it, a goatee, seen from in front.)
+const CHIN = { rise: 40, y0: 390, y1: 470 };
 const D_BACK = { more: 82, least: 175, most: 250 };
 // (The back of his head round all the way over, not flat behind or to a
 // point: as deep as it gets at his middle - the furthest in from his edge
@@ -293,6 +297,11 @@ export const PIC_CLOTH = 32;
 // behind his ears, where the sides of his head go on round the back of
 // him, it is left off: his skin there - see gpu/heads3d.ts.)
 export const PIC_BEARD = 160;
+// HIS BEARD ON THE SIDES OF HIS HEAD (see the picture's sides, under the
+// back of it): no higher than so far down the drawing by his edge, so much
+// lower so far in from it (faces.js units) - softly, over so much - and
+// none right at his edge, fading in over so much.
+const SIDE_BEARD = { top: 300, drop: 120, forward: 28, soft: 26, rim: 8 };
 // HOW STEEP THE FINE OF HIS FACE IS, over his head's own shape, in a byte
 // (see HeadDeep.bump): 128 level, so much steeper a step (faces.js units
 // out of him a unit across or down).
@@ -394,7 +403,7 @@ const MOUTH = {
 	soft: 1.3,
 	up: 1.2,
 	low: 1.8,
-	seam: { deep: 1.4, dark: 0.45, wide: 1.4 },
+	seam: { deep: 1.8, dark: 0.72, wide: 2.2 },
 	teeth: [226, 218, 202] as const,
 	tooth: 7,
 	rows: 10,
@@ -2028,7 +2037,12 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				let skull = 0;
 				if (head[i]) {
 					// (His face in relief, none of it at his edge.)
-					const inside = prof(dHead[i]! / RISE);
+					const inside = prof(
+						dHead[i]! /
+							(RISE -
+								(RISE - CHIN.rise) *
+									smooth((Y - CHIN.y0) / (CHIN.y1 - CHIN.y0))),
+					);
 					skull =
 						D_FRONT * (0.72 * inside + 0.28 * ball) +
 						reliefAt(X, Y, nose) * inside +
@@ -2445,7 +2459,19 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			} else if (ear[k]) {
 				pc = tone.skin;
 			}
-			const bs = band[k] ? 0 : (beardSoft?.[k] ?? 0);
+			// (A beard as it is on the side of a man's face: up to the top of
+			// his sideburn by his ear, its top lower further forward on his
+			// cheek - and soft where his face turns away, not cut off there.)
+			const dIn = dHead[k]!;
+			const top =
+				SIDE_BEARD.top + SIDE_BEARD.drop * smooth(dIn / SIDE_BEARD.forward);
+			const bs = band[k]
+				? 0
+				: (beardSoft?.[k] ?? 0) *
+					(head[k]
+						? smooth((Y - top) / SIDE_BEARD.soft + 0.5) *
+							smooth(dIn / SIDE_BEARD.rim)
+						: 1);
 			if (bs > 0.02) {
 				const bare = pc === undefined || pc === tone.skin;
 				const under = pc ?? tone.skin;

@@ -366,6 +366,18 @@ const eyeOpen = (s: string, id: string) => {
 	for (const w of WHITES) {
 		t = paint(t, "fill", w, "#ffffff");
 	}
+	// (As big as drawn: the line round it his eye open out to its edge, and
+	// his pupil as big as drawn, its line and all - none of the rest of the
+	// lines drawn on it.)
+	t = t
+		.replace(
+			/style="([^"]*fill:#ffffff;[^"]*stroke:#000[^"]*)"/gi,
+			(_, st: string) => `style="${st};stroke:#ffffff;stroke-opacity:1"`,
+		)
+		.replace(
+			/style="([^"]*fill:#000;[^"]*stroke:#000[^"]*)"/gi,
+			(_, st: string) => `style="${st};stroke-opacity:1"`,
+		);
 	return unlined(t);
 };
 const lookOf = (
