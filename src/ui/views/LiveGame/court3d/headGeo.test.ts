@@ -459,6 +459,18 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			return least;
 		};
 		expect(darkest(lined)).toBeLessThan(darkest(deep) - 4);
+		// His nose's line as drawn, down the side of it: shade there, soft -
+		// darker on it, a little either side of it, none well off it.
+		const N = drawn();
+		N.noseLine = new Uint8Array(N.w * N.h);
+		for (let Y = 320; Y < 380; Y++) {
+			N.noseLine[Math.floor(Y * 0.6) * N.w + Math.floor(186 * 0.6)] = 255;
+		}
+		const nosed = headDeep(N, TONE)!;
+		expect(red(nosed, 186, 350)).toBeLessThan(red(deep, 186, 350) - 12);
+		expect(red(nosed, 180, 350)).toBeLessThan(red(deep, 180, 350) - 4);
+		expect(red(nosed, 186, 350)).toBeLessThan(red(nosed, 180, 350));
+		expect(red(nosed, 150, 350)).toBe(red(deep, 150, 350));
 	});
 	test("his eyes: real ones where they are drawn open, not the drawing of them", () => {
 		// (An eye drawn each side: an almond open, its pupil dark in it - and

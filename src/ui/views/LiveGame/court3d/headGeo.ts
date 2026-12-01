@@ -45,6 +45,9 @@ export type HeadLayers = {
 	// paintBeard), and their colors (RGBA).
 	facialHair?: Uint8Array;
 	beard?: Uint8ClampedArray;
+	// His nose's line as drawn, by itself (see NOSE_SHADE): not drawn on
+	// him, the shade down the side of his nose there.
+	noseLine?: Uint8Array;
 };
 // THE PARTS OF HIS MOUTH AS DRAWN (see HeadLayers `mouth`).
 export const MOUTH_PART = { lips: 1, teeth: 2, inside: 3, line: 4 } as const;
@@ -299,6 +302,11 @@ export const BUMP_STEP = 1 / 32;
 // darker in them; his face's hollows darker (so much a unit deep, at the
 // most so much), over so much round them.
 const CREASE = { deep: 2.6, soft: 2.2, dark: 0.14 };
+// HIS NOSE'S LINE AS DRAWN, the shade down the side of his nose and round
+// its wings instead (see HeadLayers `noseLine`): its shape as drawn, seen
+// from in front as the drawing has it - as wide as so much of the line
+// either side, so much darker, so far into his face.
+const NOSE_SHADE = { soft: 5.5, dark: 0.42, deep: 2 };
 const HOLLOW = { dark: 0.045, most: 0.42, round: 6 };
 // HIS EYES, real ones in place of their drawing (see paintEyes), each where
 // and the shape it is drawn open (faces.js units) - as wide open as drawn,
@@ -741,6 +749,7 @@ const SOME = [
 	"brows",
 	"mouth",
 	"facialHair",
+	"noseLine",
 ] as const;
 // The layers cut down to him (an even number of pixels each way).
 const cut = (L: HeadLayers): HeadLayers | undefined => {
@@ -2194,6 +2203,14 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		}
 		creases = softened(m, fw, ph, CREASE.soft * L.scale);
 	}
+	let noseShade: Float32Array | undefined;
+	if (L.noseLine) {
+		const m = new Float32Array(fine);
+		for (let k = 0; k < fine; k++) {
+			m[k] = L.noseLine[k]! / 255;
+		}
+		noseShade = softened(m, fw, ph, NOSE_SHADE.soft * L.scale);
+	}
 	for (let y = 0; y < ph; y++) {
 		const Y = L.y0 + (y + 0.5) * fpx;
 		for (let x = 0; x < fw; x++) {
@@ -2212,6 +2229,11 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				const c = Math.min(1, creases[k]! * 2.2);
 				z -= CREASE.deep * c;
 				d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
+			}
+			if (noseShade) {
+				const c = Math.min(1, noseShade[k]! * 2);
+				z -= NOSE_SHADE.deep * c;
+				d = 1 - (1 - d) * (1 - NOSE_SHADE.dark * c);
 			}
 			detail[k] = z * inside * bare;
 			dark[k] = d * bare;
