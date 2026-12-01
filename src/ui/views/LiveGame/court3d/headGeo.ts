@@ -187,8 +187,12 @@ const MM = 400 / 232;
 // 100 forward, his ear canal halfway along his head (glabella to the back
 // of his skull 200 - ANSUR II), his nose's bridge 96 and its foot 108 (of
 // it straight back to his ear canal: Farkas's tragion-nasion 123,
-// -subnasale 133 less his head's half breadth), his mouth, his chin 90
-// forward at its foot (tragion-gnathion 150).
+// -subnasale 133 less his head's half breadth), the arch of his teeth
+// under his mouth (his lips, the fold under them and his chin over it in
+// relief - see reliefAt), his chin round under to its foot, 91 forward
+// (tragion-gnathion 150) - a curve, not a point. From his nose's foot down,
+// as far down his own drawing as his mouth and chin are drawn (see
+// headLowOf).
 const HEAD_FRONT: readonly (readonly [number, number])[] = [
 	[0, 5],
 	[3, 29],
@@ -202,12 +206,17 @@ const HEAD_FRONT: readonly (readonly [number, number])[] = [
 	[109, 96],
 	[130, 99],
 	[150, 103],
-	[165, 106],
-	[187, 108],
-	[207, 99],
-	[220, 101],
-	[228, 94],
-	[232, 85],
+	[165, 105.5],
+	[174, 106.5],
+	[186, 107.5],
+	[195, 107],
+	[205, 105.5],
+	[214, 103.5],
+	[222, 101.5],
+	[226, 100.7],
+	[229, 98.4],
+	[231, 95.6],
+	[232, 91.5],
 ];
 // And behind: the back of his skull fullest at his brow's height, 100 back
 // of his ear canal; in under it to his nape (the knob of it, the inion,
@@ -215,7 +224,7 @@ const HEAD_FRONT: readonly (readonly [number, number])[] = [
 // inch or more; down the back of his neck; then forward in under his jaw
 // to his throat (in his neck - see the body's) and along under his chin
 // (the angle at his throat a right angle and a little more - 100 degrees,
-// as measured of men's profiles) to its foot.
+// as measured of men's profiles), all but level under its foot.
 const HEAD_BACK: readonly (readonly [number, number])[] = [
 	[0, 5],
 	[3, -19],
@@ -232,8 +241,11 @@ const HEAD_BACK: readonly (readonly [number, number])[] = [
 	[190, -64],
 	[205, -48],
 	[218, -8],
-	[226, 32],
-	[232, 85],
+	[223, 10],
+	[227, 35],
+	[229.5, 60],
+	[231, 80],
+	[232, 91.5],
 ];
 // Where he is widest across, so far forward of his ear canal: his skull,
 // just behind it, down to his ears' lobes (his ears over it there); then
@@ -249,8 +261,8 @@ const HEAD_SIDE: readonly (readonly [number, number])[] = [
 	[190, 5],
 	[205, 30],
 	[218, 56],
-	[228, 78],
-	[232, 85],
+	[228, 80],
+	[232, 91.5],
 ];
 // How round each slice across him is, in front of where he is widest and
 // behind it (a superellipse's: 2 round as an egg is; less, more of a
@@ -531,8 +543,15 @@ const RELIEF = {
 	brow: { y: 284, tall: 13, wide: 92, out: 6 },
 	eyes: { x: 60, y: 314, wide: 28, tall: 17, back: 8 },
 	cheeks: { x: 80, y: 356, wide: 30, tall: 22, out: 5 },
-	lips: { y: 441, wide: 36, tall: 13, out: 5 },
-	chin: { y: 482, wide: 34, tall: 15, out: 8 },
+	// (His lips, the fold under them and his chin: so far up from the middle
+	// of his mouth as drawn, or down, or up from his chin's foot - see
+	// HeadLow - his lips standing out past a line from his nose's foot to
+	// his chin by a little, the fold under them so far into it, as men's
+	// profiles are measured: Legan and Burstone, Arnett.)
+	upperLip: { at: -13, wide: 30, tall: 9, out: 4.6 },
+	lowerLip: { at: 9, wide: 28, tall: 8, out: 3.2 },
+	fold: { at: 0.45, wide: 24, tall: 8, in: 4.5 },
+	chin: { up: 22, wide: 30, tall: 12, out: 3 },
 } as const;
 // HIS NOSE: from between his eyes (`top`) down its bridge to its tip, so
 // far up from the drawing's foot (between so high and so low); so far out
@@ -624,7 +643,12 @@ export const noseDetailAt = (
 		dark,
 	};
 };
-export const reliefAt = (X: number, Y: number, nose: HeadNose): number => {
+export const reliefAt = (
+	X: number,
+	Y: number,
+	nose: HeadNose,
+	low: HeadLow = HEAD_LOW,
+): number => {
 	const dx = X - HEAD_MID.x;
 	const ax = Math.abs(dx);
 	const R = RELIEF;
@@ -638,10 +662,18 @@ export const reliefAt = (X: number, Y: number, nose: HeadNose): number => {
 		R.cheeks.out *
 		gauss((ax - R.cheeks.x) / R.cheeks.wide) *
 		gauss((Y - R.cheeks.y) / R.cheeks.tall);
+	const lip = (l: { at: number; wide: number; tall: number; out: number }) =>
+		l.out * gauss(dx / l.wide) * gauss((Y - (low.mouth + l.at)) / l.tall);
+	z += lip(R.upperLip) + lip(R.lowerLip);
+	const F = R.fold;
+	z -=
+		F.in *
+		gauss(dx / F.wide) *
+		gauss((Y - (low.mouth + F.at * (low.chin - low.mouth))) / F.tall);
 	z +=
-		R.lips.out * gauss(dx / R.lips.wide) * gauss((Y - R.lips.y) / R.lips.tall);
-	z +=
-		R.chin.out * gauss(dx / R.chin.wide) * gauss((Y - R.chin.y) / R.chin.tall);
+		R.chin.out *
+		gauss(dx / R.chin.wide) *
+		gauss((Y - (low.chin - R.chin.up)) / R.chin.tall);
 	return z + noseAt(dx, Y, nose);
 };
 
@@ -682,12 +714,42 @@ const along = (
 		(t3 - t2) * span * slope(i + 1)
 	);
 };
+// WHERE HIS MOUTH AND CHIN ARE DRAWN (faces.js units down the drawing):
+// the middle of his mouth, the foot of his chin - as a man's are on the
+// measured head (see HEAD_FRONT) unless drawn higher or lower.
+export type HeadLow = { mouth: number; chin: number };
+export const HEAD_LOW: HeadLow = { mouth: 436, chin: 500 };
+// (Down his head, mm from his crown: as measured down to his nose's foot,
+// then from it to his mouth and from his mouth to his chin's foot as far
+// as they are drawn - the measured head's lips on his, its chin on his.)
+const LOW_MM = { nose: 174, mouth: 195, chin: 232 };
+const mmDown = (Y: number, low: HeadLow): number => {
+	const top = HEAD_MID.y - 200;
+	const nose = top + LOW_MM.nose * MM;
+	if (Y <= nose) {
+		return (Y - top) / MM;
+	}
+	const chin = Math.min(545, Math.max(nose + 50, low.chin));
+	const mouth = Math.min(chin - 20, Math.max(nose + 15, low.mouth));
+	if (Y <= mouth) {
+		return (
+			LOW_MM.nose + ((Y - nose) / (mouth - nose)) * (LOW_MM.mouth - LOW_MM.nose)
+		);
+	}
+	if (Y <= chin) {
+		return (
+			LOW_MM.mouth +
+			((Y - mouth) / (chin - mouth)) * (LOW_MM.chin - LOW_MM.mouth)
+		);
+	}
+	return LOW_MM.chin + (Y - chin) / MM;
+};
 // HIS HEAD'S SHAPE SO FAR DOWN THE DRAWING (see HEAD_FRONT): how far
 // forward the front of him is down his middle, the back of him, where he is
 // widest across (faces.js units, out of the drawing - his ear canal at 0),
 // and how round he is across, in front of that and behind it.
-export const headShapeAt = (Y: number) => {
-	const mm = (Y - (HEAD_MID.y - 200)) / MM;
+export const headShapeAt = (Y: number, low: HeadLow = HEAD_LOW) => {
+	const mm = mmDown(Y, low);
 	return {
 		front: along(HEAD_FRONT, mm, 1) * MM,
 		back: along(HEAD_BACK, mm, 1) * MM,
@@ -2105,6 +2167,38 @@ const earsOf = (L: HeadLayers, id: string | undefined): Ear[] => {
 	}
 	return ears;
 };
+// (Where his mouth and his chin are drawn - see HeadLow: the middle of his
+// mouth, the foot of his chin down his middle.)
+export const headLowOf = (L: HeadLayers): HeadLow => {
+	const unit = 1 / L.scale;
+	let n = 0;
+	let sum = 0;
+	if (L.mouth) {
+		for (let y = 0; y < L.h; y++) {
+			for (let x = 0; x < L.w; x++) {
+				if (L.mouth[y * L.w + x]) {
+					n++;
+					sum += y;
+				}
+			}
+		}
+	}
+	const x0 = Math.max(0, Math.floor((HEAD_MID.x - 25 - L.x0) * L.scale));
+	const x1 = Math.min(L.w - 1, Math.ceil((HEAD_MID.x + 25 - L.x0) * L.scale));
+	let foot = -1;
+	for (let y = L.h - 1; y >= 0 && foot < 0; y--) {
+		for (let x = x0; x <= x1; x++) {
+			if (L.head[y * L.w + x]! >= SOLID) {
+				foot = y;
+				break;
+			}
+		}
+	}
+	return {
+		mouth: n > 20 ? L.y0 + (sum / n + 0.5) * unit : HEAD_LOW.mouth,
+		chin: foot >= 0 ? L.y0 + (foot + 1) * unit : HEAD_LOW.chin,
+	};
+};
 const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	const L = cut(whole);
 	if (!L) {
@@ -2191,8 +2285,9 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	const bangs = softened(hairOn, w, h, 3 * scale);
 	// (Each row of his head: his shape there - see headShapeAt - and how
 	// far across it his head goes, its middle and half of it.)
+	const low = headLowOf(L);
 	const shapes = Array.from({ length: h }, (_, y) =>
-		headShapeAt(L.y0 + (y + 0.5) * px),
+		headShapeAt(L.y0 + (y + 0.5) * px, low),
 	);
 	// (From the drawing's own soft edge, not whole pixels, and eased from
 	// row to row: no rows of light across the side of his head.)
@@ -2272,7 +2367,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				zm[i] = sh.side;
 				zf[i] =
 					(sh.front - sh.side) * roundAcross(u, sh.roundFront) +
-					reliefAt(X, Y, nose) * inside +
+					reliefAt(X, Y, nose, low) * inside +
 					bangs[i]! * 7;
 				zb[i] = (sh.back - sh.side) * roundAcross(u, sh.roundBack);
 				// (His hair over it, standing off it.)

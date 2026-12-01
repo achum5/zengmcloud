@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 916,
+		date: "2026-12-01",
+		text: "3D games: jerseys and shorts on players far from the camera no longer sparkle with stray specks of color. The team's lettering and trim are now shrunk smoothly with distance, so they stay clean from far away and look the same as before up close.",
+	},
+	{
 		n: 915,
 		date: "2026-12-01",
 		text: "3D games: after a pass, a shot or a catch, players' hands now come back down at a natural pace instead of flying down in a couple of frames; a knee no longer jumps across when a player turns right round on a planted foot in a backpedal or a box-out; and a pass made on the run no longer kicks a knee out as he goes back into his run.",
