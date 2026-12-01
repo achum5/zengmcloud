@@ -73,6 +73,31 @@ export type Settings = {
 	// spot (less than 0 inside it) - and how hard; off if unsaid.)
 	catchQ?: number[][];
 	catchW?: number;
+	// (Room for the catch, as NBA passes had it: a pass is caught where
+	// the nearest other mate is no nearer than all but the nearest few NBA
+	// catchers had theirs (catchRoom), and the other mates - not him, not
+	// the passer - stay no nearer it than all but the nearest few NBA mates
+	// did (catchKeep), each [tenth before the catch, out to 2 s], ft; and
+	// how hard; off if unsaid.)
+	catchRoom?: number[];
+	catchKeep?: number[];
+	keepW?: number;
+	// (Room for the shot: the shooter's mates no nearer where he shoots than
+	// all but the nearest few NBA mates were, [kind: rim, post, mid,
+	// three][tenth before the shot, out to 3 s], ft; off if unsaid.)
+	spotKeep?: number[][];
+	// (Room between men, as NBA men kept it: a move that takes him within
+	// `max` ft of another is the less likely the nearer, by the kind of
+	// pair - the man with it and a mate (oh), two other mates (oo), two
+	// defenders (dd) - every `step` ft out from 0, in logits; fitted so the
+	// play's pairs come as near each other as NBA pairs did. Off if unsaid.)
+	pairRoom?: {
+		step: number;
+		max: number;
+		oh: number[];
+		oo: number[];
+		dd: number[];
+	};
 	// (His way in to his shot, as NBA men with the ball went: how far from
 	// where he shoots an NBA shooter with the ball still was each tenth
 	// before it, out to 5 s - [kind: rim, post, mid, three][tenth][5%, 10%,

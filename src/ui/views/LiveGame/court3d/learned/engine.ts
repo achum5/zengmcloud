@@ -890,7 +890,26 @@ export const playLearned = (
 			rem - dtf <= (cfg.catchShoot ?? -1);
 		const CQ = j === shooter ? cfg.catchQ?.[kind] : undefined;
 		const floored = CQ !== undefined && CQ.length > 0;
-		if (draws > 1 && (setFor || floored)) {
+		// (His nearest other mate as it comes - not the passer - as each is
+		// going, half a second on at the most.)
+		const CR = cfg.catchRoom;
+		const ahead = Math.min(dtf, 5) / 10;
+		const roomAt = (x: number, y: number): number => {
+			let best = Infinity;
+			for (let m = 0; m < 10; m++) {
+				if (m !== j && m !== holder && off[m]) {
+					best = Math.min(
+						best,
+						Math.hypot(
+							x - xy[2 * m]! - v[2 * m]! * ahead,
+							y - xy[2 * m + 1]! - v[2 * m + 1]! * ahead,
+						),
+					);
+				}
+			}
+			return best;
+		};
+		if (draws > 1 && (setFor || floored || CR !== undefined)) {
 			const tau = Math.max(0, rem - dtf) / 10;
 			const reach = setFor ? (cfg.brakeA! * tau * tau) / 4 : Infinity;
 			const floor = floored
@@ -898,6 +917,8 @@ export const playLearned = (
 				: -Infinity;
 			const rSpot = Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y);
 			const cw = cfg.catchW ?? 1;
+			const room = CR ? CR[Math.min(CR.length - 1, dtf)]! : 0;
+			const kw = cfg.keepW ?? 1;
 			const cand: [number, number][] = [[lx, ly]];
 			for (let q = 1; q < draws; q++) {
 				cand.push(draw());
@@ -908,8 +929,10 @@ export const playLearned = (
 					0,
 					floor - (Math.hypot(x - RIM_X, y - RIM_Y) - rSpot),
 				);
+				const crowd = CR ? Math.max(0, room - roomAt(x, y)) : 0;
 				return (
-					-(miss * miss + cw * inside * inside) / (2 * cfg.gsig * cfg.gsig)
+					-(miss * miss + cw * inside * inside + kw * crowd * crowd) /
+					(2 * cfg.gsig * cfg.gsig)
 				);
 			});
 			[lx, ly] = cand[pickFrom(lw, rng)]!;
@@ -1169,6 +1192,12 @@ export const playLearned = (
 	}
 	// (Each move's nearest to another man, squared; and its score.)
 	const near2 = new Float64Array(K);
+	const keep = new Float64Array(K);
+	const pairs = new Float64Array(K);
+	const PR = cfg.pairRoom;
+	// (The farthest out each keeps a man, ft.)
+	const spotKeepMax = Math.max(0, ...(cfg.spotKeep?.[kind] ?? []));
+	const catchKeepMax = Math.max(0, ...(cfg.catchKeep ?? []));
 	const l = new Float64Array(K);
 	for (let t = t0; t < T; t++) {
 		// The ball.
@@ -1354,6 +1383,102 @@ export const playLearned = (
 			// (Off the floor only from this near a line; into another man only
 			// from this near him.)
 			const edge = Math.min(x0, y0, 50 - y0) < reach + 0.3;
+			// (Out of the way: a mate kept off where the pass is to be caught,
+			// and off where the shot goes up, as NBA mates were that long
+			// before - the most any of his next tenths comes inside.)
+			keep.fill(0);
+			const keepOf = (
+				px: number,
+				py: number,
+				from: number,
+				R: (tf: number) => number,
+			) => {
+				const rx = px - x0;
+				const ry = py - y0;
+				const ax = rx * c + ry * s;
+				const ay = -rx * s + ry * c;
+				for (let k = 0; k < K; k++) {
+					let into = 0;
+					for (let d = 0; d < AHEAD; d++) {
+						const tf = from - t - d - 1;
+						if (tf >= 0) {
+							const dx = C4[k * 8 + 2 * d]! - ax;
+							const dy = C4[k * 8 + 2 * d + 1]! - ay;
+							into = Math.max(into, R(tf) - Math.sqrt(dx * dx + dy * dy));
+						}
+					}
+					keep[k] = Math.max(keep[k]!, into);
+				}
+			};
+			const SK = cfg.spotKeep?.[kind];
+			if (
+				SK &&
+				SK.length > 0 &&
+				off[i] &&
+				i !== shooter &&
+				rel - t <= SK.length &&
+				Math.hypot(x0 - spot[0], y0 - spot[1]) <
+					spotKeepMax + reachAt[AHEAD - 1]!
+			) {
+				keepOf(spot[0], spot[1], rel, (tf) => (tf < SK.length ? SK[tf]! : 0));
+			}
+			const CK = cfg.catchKeep;
+			if (
+				CK &&
+				plan &&
+				t < plan.c &&
+				off[i] &&
+				i !== plan.j &&
+				i !== holder &&
+				!(holder < 0 && i === lastPasser) &&
+				Math.hypot(x0 - plan.lx, y0 - plan.ly) <
+					catchKeepMax + reachAt[AHEAD - 1]!
+			) {
+				keepOf(
+					plan.lx,
+					plan.ly,
+					plan.c,
+					(tf) => CK[Math.min(CK.length - 1, tf)]!,
+				);
+			}
+			// (Room from each man near: for every tenth of the move, by how
+			// near it takes him to where the other is going.)
+			pairs.fill(0);
+			for (let j = 0; PR && j < 10; j++) {
+				const tab =
+					j === i || off[i] !== off[j]
+						? undefined
+						: !off[i]
+							? PR.dd
+							: i === holder || j === holder
+								? PR.oh
+								: PR.oo;
+				if (!tab) {
+					continue;
+				}
+				const top = tab.length - 1;
+				for (let d = 0; d < AHEAD; d++) {
+					const rx = wayAt(j, t + d + 1, 0) - x0;
+					const ry = wayAt(j, t + d + 1, 1) - y0;
+					if (Math.hypot(rx, ry) >= reachAt[d]! + PR.max) {
+						continue;
+					}
+					const ax = rx * c + ry * s;
+					const ay = -rx * s + ry * c;
+					for (let k = 0; k < K; k++) {
+						const dx = C4[k * 8 + 2 * d]! - ax;
+						const dy = C4[k * 8 + 2 * d + 1]! - ay;
+						const e = Math.sqrt(dx * dx + dy * dy);
+						if (e < PR.max) {
+							const u = Math.min(top - 1e-6, e / PR.step);
+							const b = Math.floor(u);
+							pairs[k] =
+								pairs[k]! +
+								(tab[b]! + (tab[b + 1]! - tab[b]!) * (u - b)) / AHEAD;
+						}
+					}
+				}
+			}
 			near2.fill(Infinity);
 			for (let d = 0; d < AHEAD; d++) {
 				const R = gR[d]!;
@@ -1391,7 +1516,13 @@ export const playLearned = (
 				}
 			}
 			for (let k = 0; k < K; k++) {
-				l[k] = lg[k]! / temp;
+				l[k] = lg[k]! / temp + pairs[k]!;
+				if (keep[k]! > 0) {
+					l[k] =
+						l[k]! -
+						((cfg.keepW ?? 1) * keep[k]! * keep[k]!) /
+							(2 * cfg.gsig * cfg.gsig);
+				}
 				if (near2[k]! < gap * gap) {
 					const into = gap - Math.sqrt(near2[k]!);
 					l[k] = l[k]! - (into * into) / (2 * BODY_SIG * BODY_SIG);

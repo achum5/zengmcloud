@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 808,
+		date: "2026-12-01",
+		text: '3D Plays "From NBA tracking": teammates keep out of each other\'s way more like NBA players do. They bump into the man with the ball and bunch up about half as often, a pass is caught with room around the catcher, and teammates clear out as a shot goes up instead of crowding the shooter at the rim.',
+	},
+	{
 		n: 807,
 		date: "2026-12-01",
 		text: "3D game: the dribble with room around the player is back up a little (most of the way to where it was before update 801). Checked on the plays the game actually shows, it now matches NBA tracking at every defender distance.",
