@@ -1735,7 +1735,7 @@ export const handsOnFloor = (
 			const need = w.away ? AWAY_MS : HAND_SETTLE;
 			if (w.to !== undefined && w.to !== held && end - w.t >= need) {
 				const r = hash01(pid * 13 + cuts.length, Math.round(w.t));
-				const legs = FLOOR_LEGS * h ** 1.5;
+				const legs = FLOOR_LEGS * Math.pow(h, 1.5);
 				const back = FLOOR_BACK * h * h;
 				if (hash01(pid * 17 + 3, Math.round(w.t)) < FLOOR_KEEPS * (1 - h)) {
 					i = j;

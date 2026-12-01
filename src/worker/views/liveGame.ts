@@ -35,6 +35,8 @@ import {
 	COURT_RATING_KEYS,
 	courtRatingsFor,
 	FIELD_RATING_KEYS,
+	frozenRatingsOf,
+	thawRatings,
 } from "../util/courtRatings.ts";
 import { STARTING_NUM_TIMEOUTS } from "../../common/constants.ts";
 import { formatClock } from "../../common/formatClock.ts";
@@ -218,13 +220,21 @@ export const boxScoreToLiveSim = async ({
 	// Each man's ratings, for the 3D game to play him by.
 	if (__SPORT === "basketball" || __SPORT === "football") {
 		try {
-			const rated = await courtRatingsFor(
-				initialBoxScore.teams.flatMap((t: any) =>
-					(t.players ?? []).map((p: any) => p.pid),
-				),
-				initialBoxScore.season ?? g.get("season"),
-				__SPORT === "football" ? FIELD_RATING_KEYS : COURT_RATING_KEYS,
-			);
+			// (As they were at tip-off, where the game kept them: the same men
+			// on every device and every time - see courtRatings.ts.)
+			const frozen =
+				__SPORT === "basketball" && typeof initialBoxScore.gid === "number"
+					? await frozenRatingsOf(initialBoxScore.gid)
+					: undefined;
+			const rated = frozen
+				? thawRatings(frozen)
+				: await courtRatingsFor(
+						initialBoxScore.teams.flatMap((t: any) =>
+							(t.players ?? []).map((p: any) => p.pid),
+						),
+						initialBoxScore.season ?? g.get("season"),
+						__SPORT === "football" ? FIELD_RATING_KEYS : COURT_RATING_KEYS,
+					);
 			for (const t of initialBoxScore.teams) {
 				for (const p of t.players ?? []) {
 					if (rated[p.pid]) {

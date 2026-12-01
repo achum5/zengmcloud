@@ -7,12 +7,14 @@ import {
 	sameCos,
 	sameEverywhere,
 	sameExp,
+	sameExpm1,
 	sameHypot,
 	sameLog,
 	sameLog2,
 	samePow,
 	sameSin,
 	sameTan,
+	sameTanh,
 } from "./sameMath.ts";
 
 // The same game on every device (see sameMath): its sums are its own - to
@@ -20,6 +22,21 @@ import {
 // node builds it): the tests' games are staged as they always were.
 const same = (got: number, want: number, what: string) => {
 	assert.isTrue(Object.is(got, want), `${what}: ${got} vs ${want}`);
+};
+// (Node's own pow is no longer fdlibm's as of V8 13 - node 24 - and is a
+// bit off it now and then: within one bit of it, then, and to the bit the
+// same everywhere all the same, being sums alone.)
+const ulps = (a: number, b: number) => {
+	const f = new Float64Array([a, b]);
+	const i = new BigInt64Array(f.buffer);
+	return Number(i[0]! - i[1]!);
+};
+const near = (got: number, want: number, what: string) => {
+	assert.isTrue(
+		Object.is(got, want) ||
+			(Number.isFinite(want) && Math.abs(ulps(got, want)) <= 1),
+		`${what}: ${got} vs ${want}`,
+	);
 };
 
 describe("the same sums everywhere", () => {
@@ -51,11 +68,15 @@ describe("the same sums everywhere", () => {
 			same(sameAsin(u), Math.asin(u), `asin ${u}`);
 			same(sameAcos(u), Math.acos(u), `acos ${u}`);
 			same(sameExp(e), Math.exp(e), `exp ${e}`);
+			same(sameExpm1(e), Math.expm1(e), `expm1 ${e}`);
+			same(sameExpm1(a), Math.expm1(a), `expm1 ${a}`);
+			same(sameTanh(a), Math.tanh(a), `tanh ${a}`);
+			same(sameTanh(e / 10), Math.tanh(e / 10), `tanh ${e / 10}`);
 			same(sameLog(p), Math.log(p), `log ${p}`);
 			same(sameLog2(p), Math.log2(p), `log2 ${p}`);
 			const y = i % 2 ? Math.floor(rand() * 9) - 4 : (rand() - 0.5) * 6;
-			same(samePow(a, y), Math.pow(a, y), `pow ${a} ${y}`);
-			same(samePow(p, y), Math.pow(p, y), `pow ${p} ${y}`);
+			near(samePow(a, y), Math.pow(a, y), `pow ${a} ${y}`);
+			near(samePow(p, y), Math.pow(p, y), `pow ${p} ${y}`);
 			same(sameHypot(a, b), Math.hypot(a, b), `hypot ${a} ${b}`);
 			same(sameHypot(a, b, u), Math.hypot(a, b, u), `hypot ${a} ${b} ${u}`);
 		}
@@ -70,17 +91,19 @@ describe("the same sums everywhere", () => {
 			same(sameAsin(x), Math.asin(x), `asin ${x}`);
 			same(sameAcos(x), Math.acos(x), `acos ${x}`);
 			same(sameExp(x), Math.exp(x), `exp ${x}`);
+			same(sameExpm1(x), Math.expm1(x), `expm1 ${x}`);
+			same(sameTanh(x), Math.tanh(x), `tanh ${x}`);
 			same(sameLog(x), Math.log(x), `log ${x}`);
 			same(sameLog2(x), Math.log2(x), `log2 ${x}`);
 			same(sameHypot(x), Math.hypot(x), `hypot ${x}`);
 			for (const y of edges) {
 				same(sameAtan2(x, y), Math.atan2(x, y), `atan2 ${x} ${y}`);
-				same(samePow(x, y), Math.pow(x, y), `pow ${x} ${y}`);
+				near(samePow(x, y), Math.pow(x, y), `pow ${x} ${y}`);
 				same(sameHypot(x, y), Math.hypot(x, y), `hypot ${x} ${y}`);
 			}
 		}
 		same(sameHypot(), Math.hypot(), "hypot");
-	});
+	}, 60_000);
 
 	test("the browser's own back once a game is staged - even one that throws", () => {
 		const sin = Math.sin;
