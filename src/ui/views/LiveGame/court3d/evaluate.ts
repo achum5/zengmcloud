@@ -246,6 +246,9 @@ export type PlayerState = {
 	// and how near the nearest of theirs is - his hand works it over there
 	// (see bounceSpot).
 	bounceTo?: BounceSpot;
+	// That much higher (feet) at the top of his bounce, by how long it
+	// takes (see liftAt).
+	lift?: number;
 	// How much room there is in front of him (feet), with anybody that near
 	// the way he faces: he leans in no further than that leaves (see
 	// leanRoom).
@@ -350,6 +353,7 @@ export type Blend = {
 	ready?: number;
 	open?: number;
 	bounceTo?: BounceSpot;
+	lift?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -689,6 +693,42 @@ const bounceOf = (tl: CourtTimeline, i: number, t: number): Bounce => {
 					"pid" in before.to &&
 					before.to.pid === pid)),
 	};
+};
+
+// HOW HIGH EACH BOUNCE COMES UP, by how long it takes from the floor to
+// the floor round it: one that runs long of those either side of it comes
+// up that much higher (feet a second), a quick one lower - eased from the
+// top he is on to the next as his hand goes down and back up. (NBA
+// tracking, 17 games: a bounce 0.1 s longer, its top 0.24 ft higher, his
+// room and pace the same - 2.0 on our shorter men. Each bounce of a
+// handler's runs its own length, round his beat: see beatOnFloor in
+// stepper.ts.)
+const LIFT_BY = 2;
+const LIFT_ROUND = 3;
+const gapIn = (beat: BeatPiece[], n: number): number => {
+	let p = beat[0]!;
+	for (const q of beat) {
+		if (q.n > n + 1e-6) {
+			break;
+		}
+		p = q;
+	}
+	return 1 / p.r;
+};
+const longBy = (beat: BeatPiece[], n: number): number => {
+	let sum = 0;
+	for (let i = -LIFT_ROUND; i <= LIFT_ROUND; i++) {
+		sum += Math.log(gapIn(beat, n + i));
+	}
+	return gapIn(beat, n) - Math.exp(sum / (2 * LIFT_ROUND + 1));
+};
+const liftAt = (tl: CourtTimeline, bounce: Bounce): number => {
+	const beat = piecesOf(tl.ball, bounce.start);
+	const k = Math.round(nAt(beat, bounce.top));
+	const a = longBy(beat, k);
+	const b = longBy(beat, k + 1);
+	const u = bounce.ph * bounce.ph * (3 - 2 * bounce.ph);
+	return LIFT_BY * (a + (b - a) * u);
 };
 
 const jumpZ = (act: Act, u: number): number => {
@@ -3214,6 +3254,7 @@ type Doing = {
 	ready?: number;
 	open?: number;
 	bounceTo?: BounceSpot;
+	lift?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -4133,12 +4174,8 @@ const doingNow = (
 	// Where his dribble is, and the hand on the ball: through a bounce that
 	// changes hands, the one it left on the way down, the one it goes to on
 	// the way up.
-	const beat =
-		has?.style === "cross"
-			? crossAt(has, t)
-			: has?.style === "dribble"
-				? bounceOf(tl, bi, t)
-				: undefined;
+	const bounce = has?.style === "dribble" ? bounceOf(tl, bi, t) : undefined;
+	const beat = has?.style === "cross" ? crossAt(has, t) : bounce;
 	// (Through a crossover as through the dribble either side of it: his
 	// hands as high, his stance the same - not dropped a foot for it and
 	// thrown back up into the next bounce in a frame.)
@@ -4162,6 +4199,8 @@ const doingNow = (
 					hash01(tr.pid, SPOT_KEY + 1) - 0.5,
 				)
 			: undefined;
+	// As high as the length of this bounce and the next has it (see liftAt).
+	const lift = bounce ? liftAt(tl, bounce) : 0;
 	// (Not easy about it, working his man.)
 	const easy = bouncing ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
 	// Since it came into his hands - or went out of them.
@@ -4220,6 +4259,7 @@ const doingNow = (
 		...(ready > 0 ? { ready } : {}),
 		...(front.open > 0 ? { open: front.open } : {}),
 		...(spot ? { bounceTo: spot } : {}),
+		...(lift ? { lift } : {}),
 		...(easy > 0 ? { calm: easy } : {}),
 		...(bouncing ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
 		...(low ? { low } : {}),
@@ -4705,6 +4745,7 @@ const blendInto = (
 		...(before.ready ? { ready: before.ready } : {}),
 		...(before.open ? { open: before.open } : {}),
 		...(before.bounceTo ? { bounceTo: before.bounceTo } : {}),
+		...(before.lift ? { lift: before.lift } : {}),
 		...(before.low ? { low: before.low } : {}),
 		...(before.calm ? { calm: before.calm } : {}),
 		...(before.flair !== undefined ? { flair: before.flair } : {}),
@@ -8713,6 +8754,7 @@ const blendPose = (
 		f.ready,
 		f.open,
 		f.bounceTo,
+		f.lift,
 	);
 	const as =
 		pid === undefined ? posedAs : guideHand(posedAs, f.anim, f.phase, pid);
@@ -8786,6 +8828,7 @@ const standRef = (x: {
 	ready?: number;
 	open?: number;
 	bounceTo?: BounceSpot;
+	lift?: number;
 	low?: number;
 	calm?: number;
 	flair?: number;
@@ -8805,6 +8848,7 @@ const standRef = (x: {
 		x.ready,
 		x.open,
 		x.bounceTo,
+		x.lift,
 	);
 	return x.mirror ? mirror(q) : q;
 };
@@ -9019,6 +9063,7 @@ const legsKept = (
 		ready?: number;
 		open?: number;
 		bounceTo?: BounceSpot;
+		lift?: number;
 		low?: number;
 		calm?: number;
 		flair?: number;
@@ -9046,6 +9091,7 @@ const legsKept = (
 		x.ready,
 		x.open,
 		x.bounceTo,
+		x.lift,
 	);
 	const out = { ...q };
 	for (const k of LEG_KEYS) {
@@ -9862,6 +9908,7 @@ const poseFor = (st: PlayerState): Pose => {
 			st.ready,
 			st.open,
 			st.bounceTo,
+			st.lift,
 		),
 		st.anim,
 		st.phase,
@@ -11412,7 +11459,8 @@ const ballOn = (
 									ph,
 									ahead,
 									st.low ?? 0,
-									dribbleUp(st.calm ?? 0, st.open ?? 0, st.flair ?? 0.5),
+									dribbleUp(st.calm ?? 0, st.open ?? 0, st.flair ?? 0.5) +
+										(st.lift ?? 0),
 								) *
 									(1 - Math.min(1, st.from?.w ?? 0)),
 						}

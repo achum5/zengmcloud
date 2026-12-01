@@ -16879,18 +16879,21 @@ export type Hand = "R" | "L";
 // ahead as he goes - a 2K26 speed dribble: taken up out in front of his
 // hip at his waist, then pushed on out ahead of him and down, his arm all
 // but straight as it lets it go.
-// (NBA tracking: even with a man up on him, the ball comes up to his hip -
-// 3.3 ft - not his thigh, as ours did at 2.8; see DRIBBLE_OPEN_UP.)
-const DRIBBLE_TOP = { f: 0.72, s: 1.12, u: 1.12 };
+// (NBA tracking: the ball comes up to his hip with a man up on him, round
+// his waist with nobody near - see DRIBBLE_OPEN_UP. Up 1.12 ft over his
+// hips, as it was, his hand was level with our men's shoulders.)
+const DRIBBLE_TOP = { f: 0.72, s: 1.12, u: 0.67 };
 const DRIBBLE_LOW = { f: 0.82, s: 1.18, u: 0.12 };
-const DRIBBLE_TOP_AHEAD = { f: 1.3, s: 0.88, u: 1.32 };
+const DRIBBLE_TOP_AHEAD = { f: 1.3, s: 0.88, u: 0.87 };
 const DRIBBLE_LOW_AHEAD = { f: 1.72, s: 0.96, u: 0.3 };
 // With room to dribble in (see open in posed), the top of the bounce that
 // much higher (feet): up round his waist with nobody near him. (NBA
 // tracking, 17 games: the ball's top 3.3 ft with a man within 3 ft, 3.4 at
-// 3 to 6, 3.9 at 6 to 10, 4.2 further - ours, on the learned plays the game
-// draws, 3.3, 3.3, 3.8, 4.2. At 0.4 it was 3.6 and 4.0 with room.)
-const DRIBBLE_OPEN_UP = 0.7;
+// 3 to 6, 3.9 at 6 to 10, 4.2 further, on men 5.4 ft to the shoulder - on
+// ours, 4.6, that is 2.8, 2.9, 3.3, 3.5. Ours, on the learned plays the
+// game draws: 2.84, 2.81, 3.10, 3.37. Each bounce higher or lower again by
+// how long it takes: see liftAt in evaluate.ts.)
+const DRIBBLE_OPEN_UP = 0.9;
 // The top of a fine handler's bounce, that much lower (feet) - and a poor
 // one's that much higher (see dribbleArm).
 const DRIBBLE_LOWER = 0.2;
@@ -17082,8 +17085,8 @@ export const dribbleUp = (calm: number, open: number, flair: number): number =>
 // under a shoulder 5.4 ft up - ours is 4.6, arms a foot shorter, and at 4.2
 // his hand was up level with it, the arm folded double and flipping over
 // as the ball came in by his hip.)
-const HAND_UNDER = 0.55;
-const HAND_EASE = 0.35;
+const HAND_UNDER = 0.3;
+const HAND_EASE = 0.25;
 const underShoulder = (p: V3, shoulder: V3): V3 => {
 	const from = shoulder.u - HAND_UNDER - HAND_EASE;
 	return p.u <= from
@@ -17456,6 +17459,8 @@ export const posed = (
 	open = 0,
 	// Where his bounce hits the floor (see bounceSpot).
 	spot?: BounceSpot,
+	// That much higher at the top, by how long the bounce takes (feet).
+	lift = 0,
 ): Pose => {
 	const q = poseNow(anim === "dribbleIdle" ? idleWith(flair) : anim, phase);
 	if (dribble !== undefined && !MOVES.has(anim)) {
@@ -17483,7 +17488,7 @@ export const posed = (
 			leaves,
 			dribbleIn(anim, phase),
 			low,
-			dribbleUp(calm, open, flair),
+			dribbleUp(calm, open, flair) + lift,
 			own,
 			spot,
 		);

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 819,
+		date: "2026-12-01",
+		text: "3D game: each dribble comes up as high as its rhythm, like NBA handlers: a slower bounce comes up higher, a quick one stays low. The whole dribble also sits lower on the body, at the hip when guarded and around the waist in open floor.",
+	},
+	{
 		n: 818,
 		date: "2026-12-01",
 		text: "3D game: dribbling looks like NBA dribbling. Guarded, the ball bounces by the hip on the side away from the defender instead of a foot out in front into him, and it only goes out ahead on the move. The dribbling hand hangs below the shoulder instead of coming up level with it, crossovers bounce between the feet, and the ball goes around the shorts instead of through them.",
