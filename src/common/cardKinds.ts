@@ -1,14 +1,18 @@
 // THE OTHER CARDS A SEASON CAN BRING A PLAYER besides his own card for it,
-// the way a real set has its subsets: award cards, career milestones, big
-// games, the playoffs, draft picks, and a card with the team he left when he
-// changed teams in the middle of a season. Every one is worked out from
-// records the game keeps, in fixed words.
+// the way a real set has its subsets: award cards, team leaders, career
+// milestones, big games, big seasons, the playoffs, a farewell, draft picks,
+// and a card with the team he left when he changed teams in the middle of a
+// season. Every one is worked out from records the game keeps, in fixed
+// words.
 
 export type CardKindId =
 	| "insert"
+	| "leader"
 	| "milestone"
 	| "game"
+	| "feat"
 	| "playoffs"
+	| "farewell"
 	| "draft"
 	| "traded";
 
@@ -24,9 +28,12 @@ export type CardKind = {
 // In the order they are shown, after a season's own cards.
 export const CARD_KINDS: CardKind[] = [
 	{ id: "insert", label: "Awards" },
+	{ id: "leader", label: "Team Leaders" },
 	{ id: "milestone", label: "Milestones" },
 	{ id: "game", label: "Big Games" },
+	{ id: "feat", label: "Big Seasons" },
 	{ id: "playoffs", label: "Playoffs" },
+	{ id: "farewell", label: "Farewells" },
 	{ id: "draft", label: "Draft" },
 	{ id: "traded", label: "Traded", plain: true },
 ];
@@ -59,6 +66,68 @@ const ordinal = (n: number) => {
 						? "rd"
 						: "th";
 	return `${commas(n)}${end}`;
+};
+
+// ---------------------------------------------------------- team leaders
+
+export type LeaderStat = "pts" | "trb" | "ast";
+
+// What one player did for one team in a season, in all.
+export type TeamLine = { pid: number; gp: number } & Record<LeaderStat, number>;
+
+// Something he led his team in, and how many a game.
+export type Led = { stat: LeaderStat; perGame: number };
+
+const LEADER_STATS: { key: LeaderStat; column: string; unit: string }[] = [
+	{ key: "pts", column: "PTS", unit: "pts" },
+	{ key: "trb", column: "REB", unit: "reb" },
+	{ key: "ast", column: "AST", unit: "ast" },
+];
+
+// Who led a team in points, rebounds and assists a game, by player. Only
+// the players who were in at least half as many games for it as its busiest
+// player count (a few big nights before a trade lead nobody).
+export const teamLeaders = (lines: TeamLine[]): Map<number, Led[]> => {
+	const most = Math.max(0, ...lines.map((line) => line.gp));
+	const enough = lines.filter((line) => line.gp > 0 && line.gp >= most / 2);
+	const leaders = new Map<number, Led[]>();
+	for (const { key } of LEADER_STATS) {
+		let best: TeamLine | undefined;
+		for (const line of enough) {
+			if (
+				!best ||
+				line[key] / line.gp > best[key] / best.gp ||
+				(line[key] / line.gp === best[key] / best.gp &&
+					(line[key] > best[key] ||
+						(line[key] === best[key] && line.pid < best.pid)))
+			) {
+				best = line;
+			}
+		}
+		if (best && best[key] > 0) {
+			leaders.set(best.pid, [
+				...(leaders.get(best.pid) ?? []),
+				{ stat: key, perGame: best[key] / best.gp },
+			]);
+		}
+	}
+	return leaders;
+};
+
+// One card for everything he led a team in: what it is called, what its
+// banner says and the line on its back.
+export const leaderCard = (led: Led[], abbrev: string) => {
+	const stats = led.map(
+		({ stat, perGame }) =>
+			[LEADER_STATS.find((row) => row.key === stat)!, perGame] as const,
+	);
+	return {
+		label: "Team Leader",
+		special: `Team Leader · ${stats.map(([row]) => row.column).join(", ")}`,
+		fact: `Led ${abbrev}: ${stats
+			.map(([row, perGame]) => `${perGame.toFixed(1)} ${row.unit}`)
+			.join(", ")}`,
+	};
 };
 
 // ------------------------------------------------------------ milestones
@@ -197,6 +266,112 @@ export const bigGames = (
 	return games;
 };
 
+// ----------------------------------------------------------- big seasons
+
+// What he did in one regular season in all, for every team he played for.
+export type SeasonTotals = {
+	gp: number;
+	pts: number;
+	trb: number;
+	ast: number;
+	stl: number;
+	blk: number;
+	fg: number;
+	fga: number;
+	tp: number;
+	tpa: number;
+	ft: number;
+	fta: number;
+};
+
+// The averages that make a season a big one...
+const BIG_AVERAGES: {
+	key: "pts" | "trb" | "ast" | "stl" | "blk";
+	min: number;
+	many: string;
+}[] = [
+	{ key: "pts", min: 30, many: "Points" },
+	{ key: "trb", min: 13, many: "Rebounds" },
+	{ key: "ast", min: 10, many: "Assists" },
+	{ key: "stl", min: 2.5, many: "Steals" },
+	{ key: "blk", min: 2.5, many: "Blocks" },
+];
+// ...for a player who was in this share of the season's games...
+const ENOUGH_GAMES = 0.7;
+// ...and what he can pile up in 82 games of 48 minutes.
+const BIG_POINTS = 2000;
+const BIG_SEASON_THREES = 300;
+// A 50-40-90 season: these percentages from the field, from three and at
+// the line, on at least this many makes of each.
+const SHOOTING = [
+	{ made: "fg", tried: "fga", pct: 50, makes: 300 },
+	{ made: "tp", tried: "tpa", pct: 40, makes: 82 },
+	{ made: "ft", tried: "fta", pct: 90, makes: 125 },
+] as const;
+
+// The big seasons: a card for each mark his season reached. `numGames` is
+// how long that season was and `factor` scales the marks in a league whose
+// games are shorter or longer than 48 minutes.
+export const bigSeasons = (
+	totals: SeasonTotals,
+	season: number,
+	{ numGames = 82, factor = 1 }: { numGames?: number; factor?: number } = {},
+): CardExtra[] => {
+	const seasons: CardExtra[] = [];
+	const { gp } = totals;
+	if (!(gp > 0)) {
+		return seasons;
+	}
+	const inAll = (numGames / 82) * factor;
+	const regular = gp >= ENOUGH_GAMES * numGames;
+	const each = (key: (typeof BIG_AVERAGES)[number]["key"]) => totals[key] / gp;
+
+	for (const { key, min, many } of BIG_AVERAGES) {
+		if (regular && each(key) >= min * factor) {
+			const shown = each(key).toFixed(1);
+			seasons.push({
+				label: `${shown} ${many} a Game`,
+				fact: `${shown} ${many.toLowerCase()} a game in ${season}`,
+			});
+		} else if (key === "pts" && totals.pts >= BIG_POINTS * inAll) {
+			// (One card for his scoring: the average if it is a big one,
+			// or else the pile.)
+			seasons.push({
+				label: `${commas(totals.pts)}-Point Season`,
+				fact: `${commas(totals.pts)} points in ${season}`,
+			});
+		}
+	}
+	if (totals.tp >= BIG_SEASON_THREES * inAll) {
+		seasons.push({
+			label: `${commas(totals.tp)} Threes in a Season`,
+			fact: `${commas(totals.tp)} threes in ${season}`,
+		});
+	}
+	if (
+		regular &&
+		(["pts", "trb", "ast"] as const).every((key) => each(key) >= 10 * factor)
+	) {
+		seasons.push({
+			label: "Triple-Double Average",
+			fact: `Averaged a triple-double in ${season}`,
+		});
+	}
+	if (
+		SHOOTING.every(
+			({ made, tried, pct, makes }) =>
+				totals[made] >= makes * inAll &&
+				totals[made] * 100 >= pct * totals[tried],
+		)
+	) {
+		seasons.push({
+			label: "50-40-90 Season",
+			fact: `A 50-40-90 season in ${season}`,
+		});
+	}
+	return seasons;
+};
+
 // ---------------------------------------------------------------- others
 
 // How far his team went, as the game names the round ("conference finals",
@@ -207,6 +382,50 @@ export const playoffCardLabel = (season: number, round: string | undefined) => {
 			? "Playoffs"
 			: round.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 	return `${season} ${named}`;
+};
+
+// A farewell card comes with the last season of a player who retired after
+// this many years in the league, counted from his draft - or after fewer, if
+// he was ever an All-Star.
+const FAREWELL_YEARS = 12;
+
+export const farewellCard = ({
+	lastSeason,
+	draftYear,
+	retiredYear,
+	bornYear,
+	diedYear,
+	allStar = false,
+}: {
+	lastSeason: number;
+	draftYear: number | undefined;
+	retiredYear: number | undefined;
+	bornYear: number | undefined;
+	diedYear?: number;
+	allStar?: boolean;
+}): CardExtra | undefined => {
+	const years = draftYear === undefined ? 0 : lastSeason - draftYear;
+	if (years < FAREWELL_YEARS && !allStar) {
+		return undefined;
+	}
+	// (When he stopped, if the game has a year for it that makes sense.)
+	const year =
+		retiredYear !== undefined &&
+		Number.isFinite(retiredYear) &&
+		retiredYear >= lastSeason
+			? retiredYear
+			: lastSeason;
+	// None for a player who died while he was still playing.
+	if (diedYear !== undefined && diedYear <= year) {
+		return undefined;
+	}
+	return {
+		label: "Final Season",
+		fact:
+			bornYear === undefined
+				? `Retired in ${year}`
+				: `Retired in ${year} at age ${year - bornYear}`,
+	};
 };
 
 export const draftCardLabel = (draft: {

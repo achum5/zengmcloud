@@ -86,9 +86,12 @@ const FOILS = new Set([
 	"gold",
 	"black",
 	"insert",
+	"leader",
 	"milestone",
 	"game",
+	"feat",
 	"playoffs",
+	"farewell",
 	"draft",
 ]);
 const FOIL_SIDES = ["l", "c", "r"] as const;

@@ -381,6 +381,13 @@ void main() {
 	if (em > 0.004) {
 		n = normalize(mix(n, normalize(uTurn * en), em * ${EYE_ROUND.toFixed(2)}));
 	}
+	// (A sculpted head's eyeball - see headSculpt.ts: a ball of its own, a
+	// glint of the light over him off it.)
+	if (vBack < -1.5) {
+		vec3 key = normalize(vec3(0.0, 0.0, 1.0) + uSee[2] * 0.8);
+		glint = pow(max(dot(reflect(-uSee[2], n), key), 0.0), ${IRIS.glint.sharp.toFixed(1)});
+		mat = ${REAL_CLOTH};
+	}
 	// (A sheet of him - a lock of hair - seen from behind; not his ears,
 	// each with its own back - see headGeo.ts earMeshes.)
 	if (vBack > -0.5 && dot(n, uSee[2]) < -0.25) {
@@ -740,10 +747,13 @@ export const headsDeepDraw = (
 		}
 		m.seen = h.frame;
 		const lod = m.lods[headLod(head.r, m.lods.length)]!;
-		const fine = Math.max(
-			0,
-			Math.min(1, (head.r - FINE_R[0]) / (FINE_R[1] - FINE_R[0])),
-		);
+		// (None on a sculpted head: as fine as its meshes.)
+		const fine = head.deep.sculpted
+			? 0
+			: Math.max(
+					0,
+					Math.min(1, (head.r - FINE_R[0]) / (FINE_R[1] - FINE_R[0])),
+				);
 		// (The fine of his face - and the openings of his eyes, seen at any
 		// size.)
 		gl.activeTexture(gl.TEXTURE0 + BUMP_UNIT);

@@ -8,6 +8,7 @@ import {
 	type HeadNose,
 	MOUTH_PART,
 } from "./headGeo.ts";
+import { HEAD_SCULPT, loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { buildHeadDeep } from "./headWorker.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 
@@ -794,8 +795,21 @@ export const loadHeadDeep = async (
 			nose: noseOf(face),
 			cut: tone.style,
 			ear: face.ear?.id,
+			earSize: face.ear?.size,
+			sculpt: HEAD_SCULPT.on,
 		},
 		async (l, t) => {
+			if (t.sculpt) {
+				const base = await loadSculpt();
+				const deep = base
+					? await inTurn(async () => sculptDeep(base, l, t)).catch(
+							() => undefined,
+						)
+					: undefined;
+				if (deep) {
+					return deep;
+				}
+			}
 			const field = await inTurn(async () => headField(l, t));
 			return field ? inTurn(async () => headMeshes(field)) : undefined;
 		},

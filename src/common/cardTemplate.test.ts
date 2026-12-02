@@ -80,15 +80,31 @@ describe("card text", () => {
 });
 
 describe("a season's design", () => {
-	test("by era, then a different one every season from 2019 on", () => {
-		assert.strictEqual(templateForSeason(1975).id, "classic");
-		assert.strictEqual(templateForSeason(1995).id, "hardwood");
+	test("by era, an era's designs taking turns", () => {
+		assert.strictEqual(templateForSeason(1988).id, "classic");
+		assert.strictEqual(templateForSeason(1987).id, "album");
+		assert.strictEqual(templateForSeason(1986).id, "newsprint");
+		assert.strictEqual(templateForSeason(1985).id, "classic");
+		assert.strictEqual(templateForSeason(2002).id, "hardwood");
+		assert.strictEqual(templateForSeason(1989).id, "zigzag");
 		assert.strictEqual(templateForSeason(2018).id, "chrome");
+		assert.strictEqual(templateForSeason(2003).id, "chrome");
 		assert.strictEqual(templateForSeason(2026).id, "clean");
+	});
+
+	test("never the same two seasons running", () => {
+		for (let season = 1940; season < 2060; season++) {
+			assert.notStrictEqual(
+				templateForSeason(season).id,
+				templateForSeason(season + 1).id,
+				String(season),
+			);
+		}
 		for (let season = 2019; season < 2060; season++) {
-			const id = templateForSeason(season).id;
-			assert.notStrictEqual(id, templateForSeason(season + 1).id);
-			assert.strictEqual(id, templateForSeason(season + 6).id);
+			assert.strictEqual(
+				templateForSeason(season).id,
+				templateForSeason(season + 6).id,
+			);
 		}
 	});
 

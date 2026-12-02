@@ -14,20 +14,34 @@
 
 // mulberry32 over an FNV-1a hash of the seed string. Small, fast, and stable
 // across engines - which matters, since two devices must agree exactly.
-export const makeCourtRng = (seed: string): (() => number) => {
+//
+// A stream can be put back to where it was (`at` says where it is, `to` puts
+// it there): the 3D director stages a trip, and may take it back and stage
+// it again from the same draws (see court3d/takeBack.ts).
+export type CourtRng = (() => number) & {
+	at: () => number;
+	to: (a: number) => void;
+};
+export const makeCourtRng = (seed: string): CourtRng => {
 	let h = 2166136261;
 	for (let i = 0; i < seed.length; i += 1) {
 		h ^= seed.charCodeAt(i);
 		h = Math.imul(h, 16777619);
 	}
 	let a = h >>> 0;
-	return () => {
+	const next = () => {
 		a |= 0;
 		a = (a + 0x6d2b79f5) | 0;
 		let t = Math.imul(a ^ (a >>> 15), 1 | a);
 		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
 		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 	};
+	return Object.assign(next, {
+		at: () => a,
+		to: (was: number) => {
+			a = was;
+		},
+	});
 };
 
 // The stream the synth*Spot helpers draw from. It is module-level rather than

@@ -232,7 +232,7 @@ describe("the bowl all round", () => {
 });
 
 describe("the building round the stands", () => {
-	test("a doorway out of the top of every upper aisle, EXIT over it and over each tunnel, the banners' pipe where their cables end", async () => {
+	test("a tunnel at the foot of every upper section, EXIT in each and in each lower tunnel, the banners' pipe where their cables end", async () => {
 		const bowl = await load();
 		const a = bowl.anchors;
 		const of = (m: BowlMaterial) => BOWL_MATERIALS.indexOf(m);
@@ -243,7 +243,7 @@ describe("the building round the stands", () => {
 				number,
 			];
 		const signs: [number, number, number][] = [];
-		const doors: [number, number, number][] = [];
+		const lights: [number, number, number][] = [];
 		let pipeTop = -Infinity;
 		const banners = a.y0 - a.balcony - 18;
 		for (let i = 0; i < bowl.points; i++) {
@@ -255,8 +255,8 @@ describe("the building round the stands", () => {
 			) {
 				signs.push(p);
 			}
-			if (m === of("portal")) {
-				doors.push(p);
+			if (m === of("tunnelLight")) {
+				lights.push(p);
 			}
 			if (
 				m === of("steel") &&
@@ -267,19 +267,24 @@ describe("the building round the stands", () => {
 				pipeTop = Math.max(pipeTop, p[2]);
 			}
 		}
-		const up = signs.filter((s) => s[2] > a.upperTop);
+		const upper = signs.filter((s) => s[2] > a.upperFront && s[2] < a.upperTop);
 		const tunnels = signs.filter((s) => s[2] < a.ribbon1Bottom);
-		assert.isAtLeast(up.length, 24);
+		assert.isAtLeast(upper.length, 24);
 		assert.strictEqual(tunnels.length, 6);
-		// (Each over a doorway through to the lit concourse, just under it.)
-		for (const s of up) {
-			assert.closeTo(s[2], a.upperTop + 8.3, 0.5);
+		// (None up at the top of the upper deck: its way out is down at the
+		// foot of it, as it is in the lower bowl.)
+		assert.strictEqual(signs.filter((s) => s[2] >= a.upperTop).length, 0);
+		// (Each hung just inside its tunnel's mouth, a tunnel's height over
+		// the walkway along the front, its light strip down the ceiling
+		// behind it.)
+		for (const s of upper) {
+			assert.closeTo(s[2], a.upperFront + 7.15, 0.3);
 			assert.isTrue(
-				doors.some(
+				lights.some(
 					(d) =>
 						Math.hypot(d[0] - s[0], d[1] - s[1]) < 12 &&
-						d[2] >= a.upperTop - 0.1 &&
-						d[2] < s[2],
+						d[2] > s[2] &&
+						d[2] < s[2] + 1,
 				),
 			);
 		}
@@ -300,7 +305,7 @@ describe("the building round the stands", () => {
 			rows.set(z, row);
 		}
 		assert.isAtLeast(rows.size, 18);
-		const top = Math.max(...rows.keys());
+		const low = [...rows.keys()].sort((p, q) => p - q).slice(0, 4);
 		for (const [z, row] of rows) {
 			row.sort(
 				(p, q) =>
@@ -312,9 +317,9 @@ describe("the building round the stands", () => {
 				widest = Math.max(widest, Math.hypot(q[0] - p[0], q[1] - p[1]));
 			});
 			// (An aisle is under 7.5 ft between the seats either side of it,
-			// a doorway on the top row under 9 - round the corners too: none
-			// sat on another there either.)
-			assert.isBelow(widest, z === top ? 9 : 7.5);
+			// a tunnel through the four rows at the foot of a section under
+			// 12.5 - round the corners too: none sat on another there either.)
+			assert.isBelow(widest, low.includes(z) ? 12.5 : 7.5);
 			assert.isAbove(
 				Math.min(
 					...row.map((p, k) => {

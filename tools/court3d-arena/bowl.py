@@ -180,11 +180,15 @@ ZU = SL2["zc"] + 4.2
 # THE UPPER DECK.
 UR = 18
 URD = 2.75
-UD = [DB + 0.8 + r * URD for r in range(UR + 1)]
+# (A walkway across the front of it, behind the rail: the way along to the
+# tunnels at the foot of its sections.)
+UFRONT = 4.0
+UD = [DB + UFRONT + r * URD for r in range(UR + 1)]
 UZ = [ZU + 1.0]
 for r in range(1, UR):
     UZ.append(UZ[-1] + 1.75 + 0.02 * r)
 ZROOF = UZ[-1] + 36
+RAIL_H = 2.9  # a handrail's height over the step it is on
 
 print("lower top", round(Z[-1], 1), "suites", round(SL1["zb"], 1), round(SL2["zb"], 1), "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
 
@@ -632,51 +636,114 @@ bal1 = suites(SL1, "ribbon")
 bal2 = suites(SL2, "ribbon")
 
 # ---- The upper deck ----
+# Its tunnels: one at the foot of each section, halfway between its
+# aisles - a trench in through its first rows from the walkway along its
+# front, under the rows over it out to the lit concourse behind (as the
+# lower bowl's). From the top row a fan goes down the aisle's steps to the
+# walkway, along it and out.
+U_T1 = 4  # rows 0-3 cut for it
+VW = 8.0
+VOMS = []  # (u of its middle, half its width in u)
+VOM_SEATS = []  # (the same, with a little room either side for the seats)
+
+
+def u_walk(u, d, ft):
+    # The u so many feet on along a row as far out as d (back, if ft is
+    # less than 0) - round the end of a straight into a corner too, where
+    # a step of u is a foot of the straight but many of the corner.
+    step = 0.01 if ft >= 0 else -0.01
+    gone, last = 0.0, P(u, d, 0)
+    while gone < abs(ft):
+        u += step
+        p = P(u, d, 0)
+        gone += math.hypot(p[0] - last[0], p[1] - last[1])
+        last = p
+    return u
+
+
+for i, a in enumerate(UPPER_AISLES):
+    b = UPPER_AISLES[(i + 1) % len(UPPER_AISLES)] + (L if i + 1 == len(UPPER_AISLES) else 0)
+    # (Halfway between them in feet along the row, not in u: a section
+    # half on a straight, half round a corner, is most of its length
+    # round the corner.)
+    n = 200
+    run = [P(a + (b - a) * k / n, UD[2], 0) for k in range(n + 1)]
+    lens = np.cumsum([0.0] + [math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(run, run[1:])])
+    k = int(np.searchsorted(lens, lens[-1] / 2))
+    mid = a + (b - a) * k / n
+    lo, hi = u_walk(mid, UD[2], -VW / 2), u_walk(mid, UD[2], VW / 2)
+    VOMS.append((((lo + hi) / 2) % L, (hi - lo) / 2))
+    lo, hi = u_walk(lo, UD[2], -0.8), u_walk(hi, UD[2], 0.8)
+    VOM_SEATS.append((((lo + hi) / 2) % L, (hi - lo) / 2))
+
+
+def wrapped(holes):
+    # (A hole across the path's start cut at both its ends.)
+    return [(c + k, hw) for c, hw in holes for k in (-L, 0.0, L)]
+
+
+vom_cut = wrapped(VOMS)
 band("fascia", ALL, DB, ZU, DB, ZU + 1.6)
 band("rail", ALL, DB, ZU + 1.6, DB, ZU + 4.2)
 band("tread", ALL, DB, ZU, UD[0], ZU)
-band("riser", ALL, UD[0], ZU, UD[0], UZ[0])
+for run in cut(ALL, vom_cut):
+    band("riser", run, UD[0], ZU, UD[0], UZ[0])
 for r in range(UR):
-    band("tread", ALL, UD[r], UZ[r], UD[r + 1], UZ[r])
-    if r + 1 < UR:
-        band("riser", ALL, UD[r + 1], UZ[r], UD[r + 1], UZ[r + 1])
-# The back wall, a doorway at the top of each aisle: through it a short
-# passage out to the lit concourse, an EXIT sign over it (see exit_sign).
+    for run in cut(ALL, vom_cut) if r < U_T1 else [ALL]:
+        band("tread", run, UD[r], UZ[r], UD[r + 1], UZ[r])
+        if r + 1 < UR:
+            band("riser", run, UD[r + 1], UZ[r], UD[r + 1], UZ[r + 1])
+UDT1 = UD[U_T1]
+UDBACK = UDT1 + 12.0
+UZCEIL = UZ[U_T1] - 0.5
+PORTAL_LAMPS = []  # (where, what it lights, size, kind)
+VOM_RAILS = []  # (from, to, radius): made with the rest of the steel
+for v, hu in VOMS:
+    us = [v - hu, v + hu]
+    # Its floor (the walkway's, on in under the rows), ceiling, the
+    # concourse's lit wall across its end, its sides - in pieces, each lit
+    # at its own corners.
+    bands("tunnelFloor", us, UD[0], ZU, UDBACK, ZU, 4)
+    bands("tunnelWall", us, UDT1, UZCEIL, UDBACK, UZCEIL, 3)
+    band("concourse", us, UDBACK, ZU, UDBACK, UZCEIL)
+    for e in us:
+        for r in range(U_T1):
+            side_poly("tunnelWall", e, [(UD[r], ZU), (UD[r + 1], ZU), (UD[r + 1], UZ[r]), (UD[r], UZ[r])])
+        for k in range(3):
+            d0, d1 = UDT1 + (UDBACK - UDT1) * k / 3, UDT1 + (UDBACK - UDT1) * (k + 1) / 3
+            side_poly("tunnelWall", e, [(d0, ZU), (d1, ZU), (d1, UZCEIL), (d0, UZCEIL)])
+    # The face over its mouth: the riser of the row over it down to its
+    # ceiling. A light strip down its ceiling, an EXIT sign hung just inside.
+    band("riser", us, UDT1, UZCEIL, UDT1, UZ[U_T1])
+    band("tunnelLight", arc_us(v, 0.5, UDT1 + 4), UDT1 + 3, UZCEIL - 0.05, UDBACK - 1, UZCEIL - 0.05)
+    (_, _), (nx, ny), _ = base(v)
+    x, y, _ = P(v, UDT1 + 0.45, 0)
+    EXITS.append((x, y, UZCEIL - 0.55, -nx, -ny))
+    # Railings: along each side of the trench, a foot in from its edge on
+    # the rows beside it, and across the top of its mouth in front of the
+    # row over it.
+    for e in (u_walk(v - hu, UD[2], -0.35), u_walk(v + hu, UD[2], 0.35)):
+        pts = [P(e, UD[r] + URD * 0.5, UZ[r] + RAIL_H) for r in range(U_T1)]
+        pts.append(P(e, UDT1 + 0.35, UZ[U_T1] + RAIL_H))
+        for p, q in zip(pts, pts[1:]):
+            VOM_RAILS.append((p, q, 0.07))
+        for r, p in zip(list(range(U_T1)) + [U_T1], pts):
+            if r in (0, 2, U_T1):
+                VOM_RAILS.append(((p[0], p[1], UZ[r]), p, 0.06))
+    a, b = P(v - hu, UDT1 + 0.35, UZ[U_T1] + RAIL_H), P(v + hu, UDT1 + 0.35, UZ[U_T1] + RAIL_H)
+    VOM_RAILS.append((a, b, 0.07))
+    m = P(v, UDT1 + 0.35, UZ[U_T1] + RAIL_H)
+    VOM_RAILS.append(((m[0], m[1], UZ[U_T1]), m, 0.06))
+    # (Its light: down the passage, on the concourse's wall, out of its
+    # mouth over the walkway.)
+    PORTAL_LAMPS.append((P(v, (UD[0] + UDBACK) / 2, UZCEIL - 0.3), P(v, (UD[0] + UDBACK) / 2, ZU), (2.0, 6.0), "down"))
+    PORTAL_LAMPS.append((P(v, UDBACK - 1.5, UZCEIL - 0.8), P(v, UDBACK, ZU + 2.0), (4.0, 1.0), "wall"))
+    PORTAL_LAMPS.append((P(v, UD[1], UZCEIL - 0.5), P(v, DB - 6, ZU - 4), (4.0, 2.0), "out"))
+# The back wall behind the top row, up to the roof.
 DTOP = UD[UR]
 ZP = UZ[-1]
-PORTAL_HW, PORTAL_H, PORTAL_DEEP = 2.75, 7.5, 9.0
-PORTALS = [(a, feet_to_u(a, DTOP, PORTAL_HW)) for a in UPPER_AISLES]
-for run in cut(ALL, PORTALS):
-    band("concrete", run, DTOP, ZP, DTOP, ZP + 14)
+band("concrete", ALL, DTOP, ZP, DTOP, ZP + 14)
 band("black", ALL, DTOP, ZP + 14, DTOP + 30, ZROOF)
-PORTAL_LAMPS = []  # (where, what it lights)
-for a, hu in PORTALS:
-    us = [a - hu, a + hu]
-    back = DTOP + PORTAL_DEEP
-    band("concrete", us, DTOP, ZP + PORTAL_H, DTOP, ZP + 14)
-    # The passage: its floor, ceiling and walls in pieces (each lit at its
-    # own corners), out to the concourse.
-    bands("tunnelFloor", us, DTOP, ZP, back, ZP, 3)
-    bands("tunnelWall", us, DTOP, ZP + PORTAL_H, back, ZP + PORTAL_H, 3)
-    for e in us:
-        for k in range(3):
-            d0, d1 = DTOP + PORTAL_DEEP * k / 3, DTOP + PORTAL_DEEP * (k + 1) / 3
-            for j in range(2):
-                z0, z1 = ZP + PORTAL_H * j / 2, ZP + PORTAL_H * (j + 1) / 2
-                side_poly("concrete", e, [(d0, z0), (d1, z0), (d1, z1), (d0, z1)])
-    # The concourse's wall across the end of it, a light along its top; the
-    # light down the passage's ceiling.
-    bands("suiteWall", us, back, ZP, back, ZP + PORTAL_H - 0.6, 3)
-    band("portal", us, back, ZP + PORTAL_H - 0.6, back, ZP + PORTAL_H)
-    band("tunnelLight", arc_us(a, 0.5, DTOP + 4), DTOP + 1.5, ZP + PORTAL_H - 0.05, back - 0.5, ZP + PORTAL_H - 0.05)
-    (_, _), (nx, ny), _ = base(a)
-    x, y, _ = P(a, DTOP - 0.2, 0)
-    EXITS.append((x, y, ZP + PORTAL_H + 0.8, -nx, -ny))
-    # (Its light out over the top rows, down the passage, on the
-    # concourse's wall.)
-    PORTAL_LAMPS.append((P(a, back - 1.0, ZP + PORTAL_H * 0.6), P(a, DTOP - 24, ZP - 8), (4.0, 5.0), "out"))
-    PORTAL_LAMPS.append((P(a, DTOP + PORTAL_DEEP / 2, ZP + PORTAL_H - 0.3), P(a, DTOP + PORTAL_DEEP / 2, ZP), (2.0, 6.0), "down"))
-    PORTAL_LAMPS.append((P(a, back - 1.5, ZP + PORTAL_H - 0.8), P(a, back, ZP + 2.0), (4.0, 1.0), "wall"))
 for a in UPPER_AISLES:
     for r in range(UR - 1):
         rise = UZ[r + 1] - UZ[r]
@@ -765,7 +832,6 @@ def pipe(name, a, b, r, n=6, step=None):
 # A handrail up the middle of each of the upper deck's aisles (it is
 # steep): in runs of five rows a row apart, a post at each end of a run and
 # in its middle.
-RAIL_H = 2.9
 for a in UPPER_AISLES:
     for r0 in range(0, UR - 1, 6):
         rows = list(range(r0, min(r0 + 5, UR - 1)))
@@ -777,6 +843,8 @@ for a in UPPER_AISLES:
         for k in sorted({0, len(rows) // 2, len(rows) - 1}):
             p = pts[k]
             pipe("steel", (p[0], p[1], UZ[rows[k]]), p, 0.06, 4)
+for a, b, r in VOM_RAILS:
+    pipe("steel", a, b, r, 4)
 
 
 # The deck, in squares (its light baked at each corner: brighter over the
@@ -961,11 +1029,12 @@ SEAT_W = 1.75
 SEATS = []  # (x, y, z of the seat pan, facing (nx, ny))
 
 
-def row_seats(d_back, z_tread, holes, kind):
+def row_seats(d_back, z_tread, holes, kind, holes_u=()):
     # Seats along the path at this offset, every SEAT_W along the row
     # (measured on the row itself, round the corners too), none in the
-    # aisles or over a tunnel (holes: (u, half its width in feet)).
-    holes_u = [(c, feet_to_u(c, d_back, hw)) for c, hw in holes]
+    # aisles or over a tunnel (holes: (u, half its width in feet); holes_u:
+    # in u).
+    holes_u = [(c, feet_to_u(c, d_back, hw)) for c, hw in holes] + list(holes_u)
     # (Each seat where its share of the row's length falls between two of
     # the points measured - not at the nearer: round a corner far back a
     # step of u is several feet of the row, and seats snapped to them sat
@@ -1011,9 +1080,8 @@ for sl in (SL1, SL2):
     for d, z, kind in ((DB + 3.0 - 1.1, sl["za"], "bal"), (sl["dg"] - 1.1, sl["zb2"], "bal")):
         row_seats(d, z, aisle_holes, kind)
 for r in range(UR):
-    # (The top row: none in front of the doorways.)
-    hw = PORTAL_HW + 0.5 if r == UR - 1 else AW / 2 + 0.6
-    row_seats(UD[r + 1] - 1.1, UZ[r], [(a, hw) for a in UPPER_AISLES], "upper")
+    holes = [(a, AW / 2 + 0.6) for a in UPPER_AISLES]
+    row_seats(UD[r + 1] - 1.1, UZ[r], holes, "upper", VOM_SEATS if r < U_T1 else ())
 print("seats", len(SEATS))
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
@@ -1209,8 +1277,8 @@ for i, (x, y, z, on, aim) in enumerate(SUITE_LAMPS):
         else:
             add_area(f"suite{i}", (x, y, z), (8.0, 8.0), SUITE_LAMP * on, color=(1.0, 0.8, 0.6), aim=(x, y, z - 10))
 
-# The light out of each doorway at the top of the upper deck (the
-# concourse's, warm), over the top rows.
+# The light in each of the upper deck's tunnels (the concourse's, warm),
+# and out of its mouth over the walkway.
 PORTAL_POWER = {
     "out": float(os.environ.get("PORTAL_LAMP", "120")),
     "down": float(os.environ.get("PASSAGE_LAMP", "200")),

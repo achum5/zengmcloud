@@ -29,7 +29,7 @@ const RESET_ORB = 14;
 const LEAD_TRUE = 3.5;
 // How far (seconds) the clock on screen may run ahead of the sim's - and, a
 // shot still to go up, never out before it is (see buildClocks).
-export const LEAD_MOST = 2;
+export const LEAD_MOST = 2.5;
 const SHOT_UP = 0.1;
 // The shot clock runs at most this much faster (or slower) than the game
 // clock on screen, catching up with the sim's (see shotClockAt).
@@ -37,10 +37,90 @@ const RATE_MOST = 1.5;
 // (In the last few seconds, no more than this share of what is left: what
 // comes next gets the time the sim gives it.)
 const LEAD_SHARE = 0.25;
+// (The shot up already, or come down: more of it - what comes next is the
+// ball taken out, or a board fought for.)
+const LEAD_SHARE_GONE = 0.5;
+// The clock ahead of the sim's gives that back over what comes after no
+// faster than this share of the sim's time for it: it never runs visibly
+// quick to (see the director's late).
+const LEAD_BACK = 0.12;
+// And down to this much (s) only - which it is brought up to, less ahead
+// than that: staged as near as staging gets, a trip comes out a little
+// early as often as a little late, and early with nothing in hand is the
+// clock run quick to it.
+const LEAD_REST = 0.35;
+// What the director aims to leave the clock ahead by on a line, from what
+// it is ahead by on the last, the sim's time between them, and the most it
+// may be (see leadMost).
+export const leadTo = (lead: number, gap: number, most: number): number =>
+	Math.min(most, Math.max(LEAD_REST, lead - gap * LEAD_BACK));
 // A whistle on a shot: the and-one, or the free throws.
-const SHOT_FOUL = /AndOne$|^pf(FG|TP)$/;
+export const SHOT_FOUL = /AndOne$|^pf(FG|TP)$/;
+// A free throw: the clock stopped for it, the ball live off the last one
+// missed or not.
+const FREE_THROW = /^(ft|missFt)$/;
+// A line with the shot already up, or come down: what its shot clock read
+// holds nothing back.
+const SHOT_GONE = /^(fg(?!a)|tp|miss|blk|drb|orb)/;
+// What happens with the ball in play - what a trip thrown in after a dead
+// ball can end in.
+const IN_PLAY = /^(fga|tov$|stl$|pfNonShooting$|pfBonus$|outOfBounds$)/;
+
+// HOW FAR AHEAD of the sim's the clock on screen is as a line leaves it,
+// the picture `shown` seconds over the stretch up to it, the clock reading
+// `was` as that began (`last`, the sim's on the line before, less the
+// `lead` it had there). No less than it was (it never goes back up), and -
+// the ball in play all the while, the picture taking longer than the sim
+// - as far as it gets running true: a little at most, and never so far
+// that the period, or the shot clock with a shot still to go up, is out
+// before the sim has it. (Not after a dead ball nothing was seen thrown
+// in after - whatever is thrown about before it is put back in play - nor
+// on past a whistle on the shot: it stops as he is hit.) One sum, for the
+// clock and for the director staging to it (see Director.onTime).
+export const leadOn = (
+	e: RawEvent & { clock: number },
+	o: {
+		last: number;
+		lead: number;
+		was: number;
+		shown: number;
+		// The ball live since the last line - or thrown in and caught (`caught`).
+		live: boolean;
+		caught: boolean;
+		shot: number | undefined;
+	},
+): number => {
+	const kept = Math.max(0, o.lead - (o.last - e.clock));
+	if (
+		!(o.live || (o.caught && IN_PLAY.test(e.type))) ||
+		SHOT_FOUL.test(e.type) ||
+		FREE_THROW.test(e.type)
+	) {
+		return kept;
+	}
+	return Math.max(
+		kept,
+		Math.min(o.shown - (o.was - e.clock), leadMost(e, o.shot)),
+	);
+};
+// (The most it may be ahead as a line leaves it.)
+export const leadMost = (
+	e: RawEvent & { clock: number },
+	shot: number | undefined,
+): number =>
+	SHOT_GONE.test(e.type)
+		? Math.min(LEAD_MOST, Math.max(0, e.clock - SHOT_UP) * LEAD_SHARE_GONE)
+		: Math.min(
+				LEAD_MOST,
+				Math.max(0, e.clock - SHOT_UP) * LEAD_SHARE,
+				Math.max(0, (shot ?? Infinity) - SHOT_UP) * LEAD_SHARE,
+			);
+// The line after a shot's that says how it went.
+const SHOT_OVER = /^(fg(?!a)|tp|miss|blk|pf(FG|TP)$)/;
 // A shot is let go this soon after its line, if at all (ms).
 const RELEASE_MOST = 2000;
+// (And its line's time read no sooner than this (ms) before he gathers it.)
+const GATHER_BACK = 500;
 
 type Mark = { t: number; clock: number; period: number };
 
@@ -49,11 +129,23 @@ type Mark = { t: number; clock: number; period: number };
 const madeBasket = (e: RawEvent): boolean =>
 	/^fg(?!a)/.test(e.type) || /^tp/.test(e.type) || e.type === "ft";
 
-// A line the ball stays live through.
+// The sim stops its clock on a made field goal this late in a period
+// (seconds left): it starts again when the ball is inbounded.
+const MAKE_STOPS = 120;
+
+// A line the clock runs on through: the ball live. Not a turnover with no
+// steal - the sim's are a whistle or the ball out of bounds, and the next
+// trip's time starts when it is put back in play - nor a basket in the
+// last two minutes of a period.
 export const runsOn = (e: RawEvent): boolean =>
 	(/^(fga|fg|tp|miss|blk|drb|orb)/.test(e.type) &&
-		!e.type.endsWith("AndOne")) ||
-	((e.type === "stl" || e.type === "tov") && e.outOfBounds !== true) ||
+		!e.type.endsWith("AndOne") &&
+		!(
+			(/^fg(?!a)/.test(e.type) || /^tp/.test(e.type)) &&
+			typeof e.clock === "number" &&
+			e.clock <= MAKE_STOPS
+		)) ||
+	(e.type === "stl" && e.outOfBounds !== true) ||
 	e.type === "jumpBall";
 
 export type Clocks = {
@@ -129,17 +221,14 @@ export const buildClocks = (tl: CourtTimeline, events: RawEvent[]): Clocks => {
 				...(shot === undefined ? {} : { shot }),
 			});
 		}
-		// The reading on the line - a shot the period ends on, as it is let go
-		// (it is up before the horn).
-		let at = b.actionStart;
-		if (/^fga/.test(e.type)) {
-			const next = nextTimed(tl, events, j);
-			const out = next !== undefined && events[next.i]!.clock === 0;
-			const release = out ? releaseOf(tl, b.actionStart, e.pid) : undefined;
-			if (release !== undefined) {
-				at = Math.min(release, (b.actionStart + next!.actionStart) / 2);
-			}
-		}
+		// The reading on the line - a shot's, as it goes up (see shotAt).
+		const after = /^fga/.test(e.type) ? nextTimed(tl, events, j) : undefined;
+		const at = shotAt(
+			tl.ball,
+			b,
+			e,
+			after ? { e: events[after.i]!, at: after.actionStart } : undefined,
+		);
 		// The lead-in runs the clock from the last line's reading to this one's -
 		// unless the clock went up, which is a new period starting.
 		if (last !== undefined && e.clock <= last) {
@@ -164,6 +253,7 @@ export const buildClocks = (tl: CourtTimeline, events: RawEvent[]): Clocks => {
 				was = Math.min(was, e.clock + Math.max(0, (at - goes) / 1000));
 				from = jump;
 			}
+			let caught = false;
 			if (live === undefined) {
 				// A dead ball: the clock waits for it to be put back in play -
 				// the inbound caught.
@@ -171,6 +261,7 @@ export const buildClocks = (tl: CourtTimeline, events: RawEvent[]): Clocks => {
 				if (inbound !== undefined) {
 					marks.push({ t: from, clock: was, period });
 					from = inbound;
+					caught = true;
 				}
 			}
 			marks.push({ t: from, clock: was, period });
@@ -183,28 +274,21 @@ export const buildClocks = (tl: CourtTimeline, events: RawEvent[]): Clocks => {
 			const fast = fastIn(shownFast(tl), from, at);
 			const cut = jump === undefined ? lastCutIn(tl.cuts, from, at) : undefined;
 			const shown = (at - from) / 1000;
-			// Ahead of the sim's: no less than it was (it never goes back up),
-			// and - the ball live all the while, the picture taking longer
-			// than the sim - as far as it gets running true. (Not after a
-			// dead ball - whatever is thrown about before it is put back in
-			// play - nor on past a whistle on the shot: it stops as he is
-			// hit.)
-			const kept = Math.max(0, lead - (last - e.clock));
+			// (The same whether the picture runs through part of it fast or
+			// not: each trip is staged to the clock as this leaves it, whichever
+			// way it is watched.)
 			lead =
-				live === undefined ||
-				fast ||
-				cut !== undefined ||
-				SHOT_FOUL.test(e.type)
-					? kept
-					: Math.max(
-							kept,
-							Math.min(
-								shown - (was - e.clock),
-								LEAD_MOST,
-								Math.max(0, e.clock - SHOT_UP) * LEAD_SHARE,
-								Math.max(0, (shot ?? Infinity) - SHOT_UP) * LEAD_SHARE,
-							),
-						);
+				cut !== undefined
+					? Math.max(0, lead - (last - e.clock))
+					: leadOn(e as RawEvent & { clock: number }, {
+							last,
+							lead,
+							was,
+							shown,
+							live: live !== undefined,
+							caught,
+							shot,
+						});
 			const now = e.clock - lead;
 			const gap = was - now;
 			if (
@@ -401,22 +485,22 @@ const nextTimed = (
 // When the shot on a line at t is let go by him - the ball off his hands -
 // if it is soon enough.
 const releaseOf = (
-	tl: CourtTimeline,
+	ball: CourtTimeline["ball"],
 	t: number,
 	pid: unknown,
 ): number | undefined => {
 	let lo = 0;
-	let hi = tl.ball.length;
+	let hi = ball.length;
 	while (lo < hi) {
 		const mid = (lo + hi) >> 1;
-		if (tl.ball[mid]!.t0 < t) {
+		if (ball[mid]!.t0 < t) {
 			lo = mid + 1;
 		} else {
 			hi = mid;
 		}
 	}
-	for (let i = lo; i < tl.ball.length; i++) {
-		const s = tl.ball[i]!;
+	for (let i = lo; i < ball.length; i++) {
+		const s = ball[i]!;
 		if (s.t0 > t + RELEASE_MOST) {
 			break;
 		}
@@ -425,6 +509,47 @@ const releaseOf = (
 		}
 	}
 	return undefined;
+};
+
+// WHEN A LINE IS, FOR THE CLOCK: its own moment - but a shot's is as it
+// goes up. The sim has a shot up on its line and in, or off, on the next,
+// so long after; the picture has him gather it (the line's moment), let
+// it go, and the ball get there - longer. The clock reads the line's time
+// at the moment that leaves the ball the sim's time to get there: that
+// long before it does, wherever the ball is then - on its way up already,
+// the picture's shot longer in the air than the sim's - and no sooner
+// than a moment before he gathers it. A shot the period ends on: as it
+// is let go (it is up before the horn).
+export const shotAt = (
+	ball: CourtTimeline["ball"],
+	b: { actionStart: number; preStart?: number },
+	e: RawEvent,
+	// The next line that carries the clock, and its moment (ms).
+	next: { e: RawEvent; at: number } | undefined,
+): number => {
+	if (
+		!/^fga/.test(e.type) ||
+		!next ||
+		typeof e.clock !== "number" ||
+		typeof next.e.clock !== "number"
+	) {
+		return b.actionStart;
+	}
+	const release = releaseOf(ball, b.actionStart, e.pid);
+	if (next.e.clock === 0) {
+		return release === undefined
+			? b.actionStart
+			: Math.min(release, (b.actionStart + next.at) / 2);
+	}
+	const gap = e.clock - next.e.clock;
+	if (!SHOT_OVER.test(next.e.type) || gap < 0) {
+		return b.actionStart;
+	}
+	return Math.max(
+		b.preStart ?? -Infinity,
+		b.actionStart - GATHER_BACK,
+		next.at - gap * 1000,
+	);
 };
 
 // The part of the last fast stretch in [a, b) that is in it, if any.
@@ -446,7 +571,7 @@ const fastIn = (
 };
 
 // The last cut in [a, b), if any.
-const lastCutIn = (
+export const lastCutIn = (
 	cuts: number[],
 	a: number,
 	b: number,

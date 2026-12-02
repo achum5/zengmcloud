@@ -837,12 +837,17 @@ const tex = (
 };
 
 // HOW COARSE A BODY HE IS DRAWN WITH: the whole body's faces (his shoes'
-// laces and all, for him up close), then 3000 of them, 1500, 750 (see
-// lod.ts) - by how tall he is on the picture, so many pixels for each step.
-// His reflection and his shadows a step coarser than him (faint, soft, a
-// third the size: see scene.ts).
-const COARSER = [3000, 1500, 750];
-const LOD_TALL = [200, 120, 65];
+// laces and all, for him up close - 14,000 to 19,000 of them), then 6000,
+// 3000 (his fingers still), 1500, 750 (see lod.ts) - by how tall he is on
+// the picture, so many pixels for each step: none of them faces over only
+// a pixel or two, which cost a phone's card as much as faces over a dozen.
+// (Alex's iPhone, 2026-12-02: thirty-odd men 70 to 130 pixels tall, at
+// 1500 and 3000 faces each, were 8 of the 17 ms the card spent on a frame
+// - a step coarser each, 4.5 ms less, hardly to be told apart.) His
+// reflection and his shadows two steps coarser than him (faint, soft,
+// drawn on a sheet a third the size: see scene.ts).
+const COARSER = [6000, 3000, 1500, 750];
+const LOD_TALL = [300, 210, 130, 95];
 // (Held till he is a tenth past a step, so as not to flick between two.)
 const LOD_HOLD = 1.1;
 const levelAt = (tall: number) => {
@@ -873,7 +878,7 @@ const shadeAt = (tall: number) =>
 	);
 const fainter = (g: MenGl, wear: number, lod: number) => {
 	const lods = g.wears[wear] ?? g.wears[0]!;
-	return lods[g.full ? 0 : Math.min(lods.length - 1, lod + g.coarse + 1)]!;
+	return lods[g.full ? 0 : Math.min(lods.length - 1, lod + g.coarse + 2)]!;
 };
 const lodOf = (g: MenGl, wear: number, lod: number) => {
 	const lods = g.wears[wear] ?? g.wears[0]!;

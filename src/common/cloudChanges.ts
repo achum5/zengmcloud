@@ -12,6 +12,61 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 931,
+		date: "2026-12-02",
+		text: "3D arena: the fans in the seats along the floor and the people working behind the scorer's table are now real 3D people made in Blender too, like the crowd in the stands. The fans sit, stand, clap and wave in their chairs, and seen from behind they show their backs. At the table they work at their laptops, some with headsets on.",
+	},
+	{
+		n: 930,
+		date: "2026-12-02",
+		text: "3D players: going up to contest a shot or reach in, a player leaves the floor off his toes smoothly instead of a foot dropping flat in one frame. A player who has the ball knocked away as he starts to dribble no longer has both hands thrown off it in one frame.",
+	},
+	{
+		n: 929,
+		date: "2026-12-02",
+		text: "3D arena: the crowd in the stands is now real 3D people made in Blender instead of drawn ones. Men, women and kids of every build, in team jerseys, T-shirts, jackets and suits, sitting, standing, clapping, waving their arms and towels, and holding up their phones as the game goes.",
+	},
+	{
+		n: 928,
+		date: "2026-12-02",
+		text: "Trading cards: Big Season cards. A player gets one for a season of 30 points, 13 rebounds, 10 assists, 2.5 steals or 2.5 blocks a game, for 2,000 points or 300 threes, for averaging a triple-double and for a 50-40-90 season. The marks are lower in leagues with shorter seasons or shorter games. They have their own foil and their own filter on the Trading Cards page.",
+	},
+	{
+		n: 927,
+		date: "2026-12-02",
+		text: "3D arena: the upper deck's way out is now at the bottom of each section, like a real arena. Every section has a lit tunnel cut in under its first few rows, with railings round it and an EXIT sign, so fans in the top row walk down the stairs to row 1 to leave. The doorways at the very top are gone.",
+	},
+	{
+		n: 926,
+		date: "2026-12-02",
+		text: "3D games: players no longer slide across the floor faster than anyone can run to get to a catch or a shot. A player who can't make it in time gets there a moment late, running as hard as he can.",
+	},
+	{
+		n: 925,
+		date: "2026-12-02",
+		text: "3D players: a player spinning round no longer puts a foot down pointing behind him. It lands as far round as his hips turn, and he pivots on it. Going up for a layup or a rebound, his feet rise with him instead of a foot being thrown up to his knee in one frame, and coming down they ease back to the floor.",
+	},
+	{
+		n: 924,
+		date: "2026-12-02",
+		text: "Trading cards: two more kinds of cards. A Team Leader card goes to each team's leader in points, rebounds and assists a game. A Final Season card comes with the last season of a player who retires after twelve years or more in the league, or after fewer if he was ever an All-Star. Each has its own foil, and the Trading Cards page has a filter for each.",
+	},
+	{
+		n: 923,
+		date: "2026-12-02",
+		text: "3D games run smoother on phones. Players far enough from the camera are now drawn with simpler shapes that look the same at that size, which takes a big load off the phone's graphics chip. Up close they keep all their detail.",
+	},
+	{
+		n: 922,
+		date: "2026-12-02",
+		text: "3D games: the game clock now runs at real speed the whole game, instead of slowing down or stopping while the play catches up to the play-by-play. Late in close games, the team that needs to foul goes after its man while a missed shot is in the air, so the foul comes right after the rebound like in a real game.",
+	},
+	{
+		n: 921,
+		date: "2026-12-02",
+		text: "Trading cards: the seasons before 2019 now change their look from year to year too, with six new designs. Album (a photo held in an album by corner mounts, the name on label tape) and Newsprint (a clipping from the sports page) take turns with Classic up to 1988. Zigzag (loud shapes and a tilted name slab) and Marble (polished stone and a gold-lettered plaque) take turns with Hardwood from 1989 to 2002. Carbon (woven carbon, a metal bezel and a brushed nameplate) and Facet (the team's color cut into facets) take turns with Chrome from 2003 to 2018.",
+	},
+	{
 		n: 920,
 		date: "2026-12-02",
 		text: "3D games: injured players on the bench now wear real everyday clothes built in Blender: a hoodie, crewneck or tee over joggers, jeans or shorts, each player in his own outfit every game. Sitting down, the top hangs over the waistband the way real clothes do.",
