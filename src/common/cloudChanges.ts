@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 941,
+		date: "2026-12-02",
+		text: "3D players: a foot leaving the floor now rises smoothly instead of being thrown up in one frame, and quick steps swing the foot lower. A player turning his head far round to watch the ball now turns his shoulders a little with it instead of twisting only his neck.",
+	},
+	{
 		n: 940,
 		date: "2026-12-02",
 		text: "3D games: injured players' street clothes on the bench come in more styles: zip-up hoodies, long-sleeve T-shirts, quarter-zips, flannel shirts open over a T-shirt, striped T-shirts and T-shirts with a pocket, track pants with stripes down the legs, cargo pants and shorts with pockets on the thighs, and chinos. Track jackets now have two stripes down each sleeve.",
