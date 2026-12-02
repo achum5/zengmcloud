@@ -305,6 +305,12 @@ const run = async (
 		}
 		const sofar = st.sofar ? mergeCourt(st.sofar, tl) : tl;
 		sofar.staging = id;
+		// (The first part in, told already, let go of once there is more: a
+		// quarter of a game's moves kept for nothing - and on a phone gone
+		// through again at every clear-up of the page's memory, all game.)
+		if (st.sofar) {
+			st.first = Promise.resolve(sofar);
+		}
 		st.sofar = sofar;
 		if (final) {
 			st.done = true;
