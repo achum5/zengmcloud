@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 943,
+		date: "2026-12-02",
+		text: "3D games: injured players wearing shorts on the bench no longer look hollow up close. Looking up the legs of the shorts as they sit, you now see their legs inside instead of seeing into and through the shorts.",
+	},
+	{
 		n: 942,
 		date: "2026-12-02",
 		text: "The Team Day picture on the roster comes up much sooner on iPhones (it could take a minute), and there's no more black box while it gets ready: it fades in once it's ready, and it no longer starts over each time a pick is made in the draft.",

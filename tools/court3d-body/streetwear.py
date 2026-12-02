@@ -374,7 +374,28 @@ def nearest(p, A, Bq, C):
 	return w
 
 
+# How far over the top of its hem his own leg is still drawn up a leg of the
+# shorts (in their color, as a lining would be): looking up a loose leg as he
+# sits, you see a leg in there - not a hollow, nor out through it.
+SEEN_UP = 0.06
+
+
+def over_hem(name):
+	"""Which faces of him the garment may still hide: for the shorts, those
+	whose lowest corner is SEEN_UP or more over the top of their legs' hems;
+	for anything else, all of them."""
+	if name != "shorts":
+		return np.ones(len(B.tris), bool)
+	V, d = Z[name + "_V"], Z[name + "_dist"]
+	hems = (d < 0.002) & (V[:, 2] < PELVIS_U - 0.05)
+	top = float(V[hems, 2].max())
+	return B.P[B.tris, 2].min(axis=1) >= top + SEEN_UP
+
+
 hide = np.zeros(len(B.tris), np.uint32)
+# (Each garment's creases' shade is baked as before, with all of him under it
+# left out - his legs up the shorts too.)
+hide_shade = np.zeros(len(B.tris), np.uint32)
 for gi, name in enumerate(GARMENTS):
 	if not UNDER[name]:
 		continue
@@ -398,6 +419,8 @@ for gi, name in enumerate(GARMENTS):
 	if name in BOTTOMS:
 		# (The body's own shorts - out past any bottom - whatever.)
 		under |= BARE & np.isin(np.array(B.kind_name), ["shortsR", "shortsL"])
+	hide_shade[under] |= np.uint32(1 << gi)
+	under &= over_hem(name)
 	hide[under] |= np.uint32(1 << gi)
 	print(f"{name} hides {under.sum()} faces of him", file=sys.stderr)
 
@@ -501,7 +524,7 @@ OUTFITS = {t: [t, "joggers"] for t in TOPS}
 OUTFITS.update({b: ["tee", b] for b in BOTTOMS})
 for outfit, worn in OUTFITS.items():
 	bits = sum(1 << GARMENTS.index(g) for g in worn)
-	body = B.tris[BARE & ((hide & bits) == 0)]
+	body = B.tris[BARE & ((hide_shade & bits) == 0)]
 	cloth = [T_staff[ranges[g]["faces"][0] : ranges[g]["faces"][0] + ranges[g]["faces"][1]] + B.N for g in worn]
 	tris = np.concatenate([body] + cloth)
 	which = [B.N + i for g in worn if g not in done for i in range(ranges[g]["points"][0], sum(ranges[g]["points"]))]
