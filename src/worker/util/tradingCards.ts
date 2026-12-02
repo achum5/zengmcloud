@@ -10,10 +10,15 @@ import {
 	CARD_KINDS,
 	careerMilestones,
 	draftCardLabel,
+	farewellCard,
+	leaderCard,
 	playoffCardLabel,
+	teamLeaders,
 	type CardKindId,
 	type CareerCounts,
+	type Led,
 	type SeasonHighs,
+	type TeamLine,
 } from "../../common/cardKinds.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
@@ -32,11 +37,17 @@ import helpers from "./helpers.ts";
 // A season's cards are ranked by the value each player added that season
 // (win shares) - the rank picks the version (cardTiers.ts) - and numbered
 // in set order: by team, then by name. A season can bring him more cards
-// besides (cardKinds.ts): for an award, a career milestone, a big game, the
-// playoffs, the draft, and the team he left in the middle of it.
+// besides (cardKinds.ts): for an award, leading his team, a career
+// milestone, a big game, the playoffs, his farewell, the draft, and the team
+// he left in the middle of it.
 
 type SeasonEntry = { rank: number; card: number };
-type SeasonIndex = { total: number; byPid: Map<number, SeasonEntry> };
+type SeasonIndex = {
+	total: number;
+	byPid: Map<number, SeasonEntry>;
+	// The teams a player led in points, rebounds or assists a game.
+	leaders: Map<number, { tid: number; led: Led[] }[]>;
+};
 
 // Finished seasons never change, so their index is kept; the season being
 // played is worked out fresh each time.
@@ -68,6 +79,8 @@ export const seasonCardIndex = async (season: number): Promise<SeasonIndex> => {
 		ws: number;
 		min: number;
 	}[] = [];
+	// What every player did for each team he played for.
+	const teams = new Map<number, Map<number, TeamLine>>();
 	for (const p of players) {
 		const rows = regularRows(p, season);
 		if (rows.length === 0) {
@@ -78,6 +91,23 @@ export const seasonCardIndex = async (season: number): Promise<SeasonIndex> => {
 		for (const row of rows) {
 			ws += (row.ows ?? 0) + (row.dws ?? 0);
 			min += row.min ?? 0;
+			if (row.tid < 0 || !((row.gp ?? 0) > 0)) {
+				continue;
+			}
+			const team = teams.get(row.tid) ?? new Map<number, TeamLine>();
+			teams.set(row.tid, team);
+			const line = team.get(p.pid) ?? {
+				pid: p.pid,
+				gp: 0,
+				pts: 0,
+				trb: 0,
+				ast: 0,
+			};
+			team.set(p.pid, line);
+			line.gp += row.gp ?? 0;
+			line.pts += row.pts ?? 0;
+			line.trb += (row.orb ?? 0) + (row.drb ?? 0);
+			line.ast += row.ast ?? 0;
 		}
 		entries.push({
 			pid: p.pid,
@@ -105,7 +135,14 @@ export const seasonCardIndex = async (season: number): Promise<SeasonIndex> => {
 		byPid.get(e.pid)!.rank = i + 1;
 	}
 
-	const index = { total: ranked.length, byPid };
+	const leaders: SeasonIndex["leaders"] = new Map();
+	for (const [tid, team] of teams) {
+		for (const [pid, led] of teamLeaders([...team.values()])) {
+			leaders.set(pid, [...(leaders.get(pid) ?? []), { tid, led }]);
+		}
+	}
+
+	const index = { total: ranked.length, byPid, leaders };
 	if (!open) {
 		finished.set(key, index);
 	}
@@ -348,11 +385,19 @@ const PLAYOFF_MINUTES = 15;
 const upperFirst = (text: string) =>
 	text.charAt(0).toUpperCase() + text.slice(1);
 
+// A team leader's card, as the cards are made below: what it is called, then
+// its banner and the line on its back.
+const leaderParts = (led: Led[], abbrev: string) => {
+	const { label, special, fact } = leaderCard(led, abbrev);
+	return [label, { special, fact }] as const;
+};
+
 // A player's cards for some of his seasons, newest first: each season's card,
 // then one for every award that season, his Hall of Fame (last season) and
-// each number a team retired for him (last season there), then the season's
-// milestones, big games, playoffs, his draft (rookie season) and the teams he
-// left in the middle of it.
+// each number a team retired for him (last season there), then the teams he
+// led, the season's milestones, big games, playoffs, his farewell (last
+// season), his draft (rookie season) and the teams he left in the middle of
+// it.
 const buildCards = async (
 	raw: Player,
 	wanted: number[],
@@ -542,6 +587,33 @@ const buildCards = async (
 			another("insert", honor, { special: `${season} ${honor}` });
 		}
 
+		// The teams he led in points, rebounds or assists a game - one he
+		// has left since, in its uniform.
+		for (const { tid: ledTid, led } of index.leaders.get(pid) ?? []) {
+			if (ledTid === tid) {
+				another("leader", ...leaderParts(led, card.team.abbrev));
+				continue;
+			}
+			const old = await getTeamInfoBySeason(ledTid, season);
+			if (!old) {
+				continue;
+			}
+			const [label, more] = leaderParts(led, old.abbrev);
+			another("leader", label, {
+				...more,
+				jerseyNumber:
+					regularRows(raw, season).findLast((row) => row.tid === ledTid)
+						?.jerseyNumber ?? card.jerseyNumber,
+				team: {
+					region: old.region,
+					name: old.name,
+					abbrev: old.abbrev,
+					colors: old.colors,
+				},
+				wear: { colors: old.colors, jersey: old.jersey },
+			});
+		}
+
 		// The round numbers his career passed this season.
 		const before = noCounts();
 		const after = noCounts();
@@ -607,6 +679,21 @@ const buildCards = async (
 			factor,
 		})) {
 			another("game", label, { fact });
+		}
+
+		// His farewell.
+		if (season === lastSeason && raw.tid === PLAYER.RETIRED) {
+			const farewell = farewellCard({
+				lastSeason,
+				draftYear: raw.draft?.year,
+				retiredYear: raw.retiredYear,
+				bornYear: raw.born?.year,
+				diedYear: raw.diedYear,
+				allStar: awards.some((award) => award.type === "All-Star"),
+			});
+			if (farewell) {
+				another("farewell", farewell.label, { fact: farewell.fact });
+			}
 		}
 
 		// His draft, in the uniform of the team that picked him.

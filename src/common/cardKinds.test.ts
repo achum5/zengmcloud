@@ -5,8 +5,12 @@ import {
 	cardShines,
 	careerMilestones,
 	draftCardLabel,
+	farewellCard,
+	leaderCard,
 	playoffCardLabel,
+	teamLeaders,
 	type CareerCounts,
+	type TeamLine,
 } from "./cardKinds.ts";
 import { CARD_TIERS } from "./cardTiers.ts";
 
@@ -34,9 +38,179 @@ describe("kinds of cards", () => {
 		assert.isFalse(cardShines(undefined));
 		assert.isFalse(cardShines("base"));
 		assert.isFalse(cardShines("traded"));
-		for (const id of ["silver", "black", "insert", "milestone", "playoffs"]) {
+		for (const id of [
+			"silver",
+			"black",
+			"insert",
+			"leader",
+			"milestone",
+			"playoffs",
+			"farewell",
+		]) {
 			assert.isTrue(cardShines(id), id);
 		}
+	});
+});
+
+const line = (
+	pid: number,
+	gp: number,
+	pts: number,
+	trb: number,
+	ast: number,
+): TeamLine => ({ pid, gp, pts, trb, ast });
+
+describe("team leaders", () => {
+	test("the most a game in points, rebounds and assists", () => {
+		const leaders = teamLeaders([
+			line(1, 80, 2000, 400, 300),
+			line(2, 82, 1200, 900, 150),
+			line(3, 70, 700, 200, 630),
+			line(4, 60, 300, 100, 60),
+		]);
+		assert.deepStrictEqual(
+			[...leaders],
+			[
+				[1, [{ stat: "pts", perGame: 25 }]],
+				[2, [{ stat: "trb", perGame: 900 / 82 }]],
+				[3, [{ stat: "ast", perGame: 9 }]],
+			],
+		);
+	});
+
+	test("one player can lead in more than one", () => {
+		const leaders = teamLeaders([
+			line(1, 82, 2050, 820, 410),
+			line(2, 82, 820, 410, 574),
+		]);
+		assert.deepStrictEqual(leaders.get(1), [
+			{ stat: "pts", perGame: 25 },
+			{ stat: "trb", perGame: 10 },
+		]);
+		assert.deepStrictEqual(leaders.get(2), [{ stat: "ast", perGame: 7 }]);
+	});
+
+	test("a few games for the team lead nobody", () => {
+		// 30 a game in 20 games, on a team whose busiest player was in 82.
+		const leaders = teamLeaders([
+			line(1, 20, 600, 60, 40),
+			line(2, 82, 1640, 500, 300),
+			line(3, 41, 410, 451, 100),
+		]);
+		assert.isUndefined(leaders.get(1));
+		assert.deepStrictEqual(leaders.get(2), [
+			{ stat: "pts", perGame: 20 },
+			{ stat: "ast", perGame: 300 / 82 },
+		]);
+		// Half as many games is enough.
+		assert.deepStrictEqual(leaders.get(3), [{ stat: "trb", perGame: 11 }]);
+	});
+
+	test("early in a season, the games so far are what count", () => {
+		const leaders = teamLeaders([line(1, 2, 50, 10, 4), line(2, 3, 60, 30, 9)]);
+		assert.deepStrictEqual(leaders.get(1), [{ stat: "pts", perGame: 25 }]);
+		assert.strictEqual(leaders.get(2)!.length, 2);
+	});
+
+	test("a tie goes to the one with more in all", () => {
+		const leaders = teamLeaders([
+			line(1, 60, 1200, 0, 0),
+			line(2, 80, 1600, 0, 0),
+		]);
+		assert.deepStrictEqual([...leaders.keys()], [2]);
+	});
+
+	test("nobody before a game is played, nobody for a stat at zero", () => {
+		assert.strictEqual(teamLeaders([]).size, 0);
+		assert.strictEqual(teamLeaders([line(1, 0, 0, 0, 0)]).size, 0);
+		assert.deepStrictEqual(teamLeaders([line(1, 1, 8, 0, 0)]).get(1), [
+			{ stat: "pts", perGame: 8 },
+		]);
+	});
+
+	test("what the card says", () => {
+		assert.deepStrictEqual(
+			leaderCard([{ stat: "pts", perGame: 24.26 }], "CHI"),
+			{
+				label: "Team Leader",
+				special: "Team Leader · PTS",
+				fact: "Led CHI: 24.3 pts",
+			},
+		);
+		assert.deepStrictEqual(
+			leaderCard(
+				[
+					{ stat: "pts", perGame: 31 },
+					{ stat: "trb", perGame: 11.04 },
+					{ stat: "ast", perGame: 8.96 },
+				],
+				"DEN",
+			),
+			{
+				label: "Team Leader",
+				special: "Team Leader · PTS, REB, AST",
+				fact: "Led DEN: 31.0 pts, 11.0 reb, 9.0 ast",
+			},
+		);
+	});
+});
+
+describe("a farewell card", () => {
+	const career = {
+		lastSeason: 2031,
+		draftYear: 2016,
+		retiredYear: 2031,
+		bornYear: 1995,
+	};
+
+	test("with the last season of a long career", () => {
+		assert.deepStrictEqual(farewellCard(career), {
+			label: "Final Season",
+			fact: "Retired in 2031 at age 36",
+		});
+	});
+
+	test("twelve years from his draft, no fewer", () => {
+		assert.isDefined(farewellCard({ ...career, draftYear: 2019 }));
+		assert.isUndefined(farewellCard({ ...career, draftYear: 2020 }));
+		assert.isUndefined(farewellCard({ ...career, draftYear: undefined }));
+	});
+
+	test("an All-Star gets one however short his career", () => {
+		assert.isDefined(
+			farewellCard({ ...career, draftYear: 2026, allStar: true }),
+		);
+		assert.isDefined(
+			farewellCard({ ...career, draftYear: undefined, allStar: true }),
+		);
+	});
+
+	test("the year he retired, if he sat out before it", () => {
+		assert.strictEqual(
+			farewellCard({ ...career, retiredYear: 2033 })!.fact,
+			"Retired in 2033 at age 38",
+		);
+	});
+
+	test("his last season if the year he retired is missing or wrong", () => {
+		for (const retiredYear of [undefined, Infinity, 2020]) {
+			assert.strictEqual(
+				farewellCard({ ...career, retiredYear })!.fact,
+				"Retired in 2031 at age 36",
+			);
+		}
+		assert.strictEqual(
+			farewellCard({ ...career, bornYear: undefined })!.fact,
+			"Retired in 2031",
+		);
+	});
+
+	test("none for a player who died while he was playing", () => {
+		assert.isUndefined(farewellCard({ ...career, diedYear: 2031 }));
+		assert.isUndefined(
+			farewellCard({ ...career, diedYear: 2031, allStar: true }),
+		);
+		assert.isDefined(farewellCard({ ...career, diedYear: 2060 }));
 	});
 });
 
