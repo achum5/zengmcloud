@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 944,
+		date: "2026-12-02",
+		text: "Player pages: in the Ratings table, a rating that went up since the year before is now shaded green and one that went down is shaded red, so a player's progs stand out without comparing numbers. It goes by the numbers shown, so it gives away nothing the table didn't already.",
+	},
+	{
 		n: 943,
 		date: "2026-12-02",
 		text: "3D games: injured players wearing shorts on the bench no longer look hollow up close. Looking up the legs of the shorts as they sit, you now see their legs inside instead of seeing into and through the shorts.",
