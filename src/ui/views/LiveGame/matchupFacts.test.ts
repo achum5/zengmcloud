@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import type { GamecastInfo } from "../../../worker/views/liveGameInfo.ts";
-import { matchupFacts, seasonSeriesText } from "./matchupFacts.ts";
+import { matchupBar, matchupFacts, seasonSeriesText } from "./matchupFacts.ts";
 
 const NOP = { tid: 1, abbrev: "NOP" };
 const CLE = { tid: 2, abbrev: "CLE" };
@@ -127,5 +127,110 @@ test("a playoff game: its round, which game, the series going into it", () => {
 			}),
 		}),
 		["1st round · Game 3 · NOP leads 2-0"],
+	);
+});
+
+test("the header's middle: what game it is over the series, the line and the total", () => {
+	// The regular season, the season's meetings going in.
+	assert.deepEqual(
+		matchupBar({
+			gid: 12,
+			season: 2026,
+			teams: [NOP, CLE],
+			spread: -3.5,
+			gamecast: info(2, { total: 228.5 }),
+		}),
+		{
+			kind: "2026 Regular season",
+			series: "NOP leads season series 2-0",
+			lines: ["CLE -3.5", "O/U 228.5"],
+		},
+	);
+	// A playoff game: its round and which game, BBGM's "leads series".
+	assert.deepEqual(
+		matchupBar({
+			gid: 12,
+			season: 2026,
+			playoffs: true,
+			teams: [NOP, CLE],
+			gamecast: info(2, {
+				bracket: [
+					{
+						name: "1st round",
+						toWin: 4,
+						series: [{ teams: [undefined, undefined], now: true }],
+					},
+				],
+			}),
+		}),
+		{
+			kind: "2026 1st round · Game 3",
+			series: "NOP leads series 2-0",
+			lines: [],
+		},
+	);
+	// Game 1: nothing to say about the series yet.
+	assert.deepEqual(
+		matchupBar({
+			gid: 10,
+			playoffs: true,
+			teams: [NOP, CLE],
+			gamecast: info(0),
+		}),
+		{ kind: "Game 1", series: undefined, lines: [] },
+	);
+});
+
+test("the header's middle: a play-in game's stakes", () => {
+	const playIn = (stage: number, spot?: number) =>
+		matchupBar({
+			gid: 50,
+			season: 2026,
+			playoffs: true,
+			teams: [NOP, CLE],
+			gamecast: {
+				series: [{ gid: 50, tids: [1, 2], now: true }],
+				standings: [],
+				recent: [],
+				playIn: { seeds: { 1: 7, 2: 8 }, stage, spot },
+				total: 210.5,
+			},
+		});
+	assert.deepEqual(playIn(0, 7), {
+		kind: "2026 Play-In",
+		series: "Winner is the 7 seed",
+		lines: ["O/U 210.5"],
+	});
+	assert.strictEqual(playIn(1).series, "Loser is out");
+	assert.strictEqual(playIn(2, 8).series, "Winner is the 8 seed");
+});
+
+test("the header's middle: the All-Star Game, an exhibition, a scrimmage", () => {
+	assert.deepEqual(
+		matchupBar({
+			gid: 1,
+			season: 2026,
+			teams: [
+				{ tid: -1, abbrev: "LEB" },
+				{ tid: -2, abbrev: "STE" },
+			],
+		}),
+		{ kind: "2026 All-Star Game", lines: [] },
+	);
+	assert.strictEqual(
+		matchupBar({
+			gid: 1,
+			season: 2026,
+			exhibition: true,
+			teams: [
+				{ ...NOP, season: 2016 },
+				{ ...CLE, season: 1996 },
+			],
+		}).kind,
+		"Exhibition",
+	);
+	assert.strictEqual(
+		matchupBar({ gid: 1, exhibition: true, teams: [NOP, CLE] }).kind,
+		"Intrasquad scrimmage",
 	);
 });

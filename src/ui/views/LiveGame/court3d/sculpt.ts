@@ -70,6 +70,7 @@ import { HAND_META } from "./handMesh.meta.ts";
 import type { FingersOn } from "./handRig.ts";
 import {
 	bodyOf,
+	DEFAULT_HGT,
 	gripOf,
 	MESH_BUILD,
 	skeleton,
@@ -377,11 +378,37 @@ const sheets = new WeakMap<
 // wanted for every man each time the camera took him a step bigger or
 // smaller: a dozen of them at a cut, or as the warm-ups started, in one
 // frame. So it is laid out once a look, at this size (sheet pixels to a
-// foot: 1.25 ** 19, about 69 - a replay close-up's), and each smaller sheet
-// shrunk from it, smoothly; only a camera in closer still has his laid out
-// at its own size. (The same sheet whatever size was wanted first - so a
-// hand off the page's thread paints him exactly as the page would.)
-const SHEET_BIG = 19;
+// foot: 1.25 ** 22, about 135 - a back number some 70 of them tall, sharp
+// in a close-up on a phone's screen), and each smaller sheet shrunk from
+// it, smoothly; only a camera in closer still has his laid out at its own
+// size. (The same sheet whatever size was wanted first - so a hand off the
+// page's thread paints him exactly as the page would.)
+const SHEET_BIG = 22;
+// A big sheet's pixels let go once the graphics card has them (see
+// sheetUploaded): its canvas kept, as what the card's copy goes by, and
+// laid out again on a canvas of its own only for whatever else wants them
+// after (see sheetPixels) - a phone's browser clears the page's memory the
+// more often the more of it canvases hold, and thirty of these are 20 MB.
+const relaid = new WeakMap<
+	HTMLCanvasElement,
+	() => HTMLCanvasElement | undefined
+>();
+export const sheetPixels = (
+	big: HTMLCanvasElement,
+): HTMLCanvasElement | undefined => (big.width > 0 ? big : relaid.get(big)?.());
+export const sheetUploaded = (big: HTMLCanvasElement) => {
+	if (relaid.has(big)) {
+		big.width = 0;
+		big.height = 0;
+	}
+};
+// How much bigger a picture's own name and number are on his back than it
+// sets them: its sizes were measured off real jerseys against the length
+// of his back, and his back is wider for its length than a real one's. In
+// game photos a number some 0.4 of the back's length fills over half its
+// width (Brunson, 6'2": 0.57); his filled 0.37 to 0.47 of it, the name
+// with it (Alex 2026-12-02: "too small ... especially name").
+const ON_BACK = { number: 1.38, name: 1.4 } as const;
 // A canvas to lay a sheet out on (in a worker making pictures for the page
 // - see farm.ts - an offscreen one).
 const sheetCanvas = (w: number, h: number) => {
@@ -438,10 +465,14 @@ const NAME_RADIUS_LEAST = 0.58;
 const NAME_GAP = 0.1;
 const NAME_TURN = 1.85;
 // How far under the middle of a name's top letters a real number's top is,
-// in its heights; and how wide a jersey's letters are, each as wide as it
+// in its heights, each tried in turn - in game photos the Knicks' 0.31, the
+// Raptors' 0.35, the Jazz's 0.46, the Hawks' (round a long name) 0.61; how
+// much smaller than ON_BACK sets them a long name's letters may be, to come
+// round the number; and how wide a jersey's letters are, each as wide as it
 // stands tall this many times, on average (the game's own type narrowed to
 // it).
-const NAME_ROOM = 0.59;
+const NAME_ROOMS = [0.4, 0.47, 0.54, 0.61];
+const NAME_SMALLER = [1, 0.93, 0.86, 0.8];
 const NAME_WIDE = 0.57;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -489,11 +520,14 @@ const jerseySheet = (
 		// for a camera in closer still.)
 		const cv =
 			step === SHEET_BIG && mine.big
-				? mine.big
+				? sheetPixels(mine.big)
 				: letterSheet(look, body, sizeOf(step), aS, u0, warmup);
 		g = cv ? cv.getContext("2d", { willReadFrequently: true }) : null;
-		if (cv && step === SHEET_BIG) {
+		if (cv && step === SHEET_BIG && !mine.big) {
 			mine.big = cv;
+			relaid.set(cv, () =>
+				letterSheet(look, body, sizeOf(SHEET_BIG), aS, u0, warmup),
+			);
 		}
 	} else {
 		if (!mine.big) {
@@ -503,14 +537,19 @@ const jerseySheet = (
 				return undefined;
 			}
 			mine.big = cv;
+			relaid.set(cv, () =>
+				letterSheet(look, body, sizeOf(SHEET_BIG), aS, u0, warmup),
+			);
 		}
-		g = sheetCanvas(w, h).getContext("2d", { willReadFrequently: true });
-		if (g) {
+		const from = sheetPixels(mine.big);
+		g = from
+			? sheetCanvas(w, h).getContext("2d", { willReadFrequently: true })
+			: null;
+		if (g && from) {
 			// (All the way round his torso the same: across, to this sheet's
 			// width; down, at its size.)
 			g.imageSmoothingEnabled = true;
 			g.imageSmoothingQuality = "high";
-			const from = mine.big;
 			g.drawImage(from, 0, 0, w, from.height * (ppf / 1.25 ** SHEET_BIG));
 		}
 	}
@@ -541,6 +580,8 @@ export type BigSheet = {
 	h: number;
 	ppf: number;
 	bigPpf: number;
+	// (The big one's height: its canvas may have let its pixels go.)
+	bigH: number;
 	aS: number;
 	u0: number;
 };
@@ -579,12 +620,16 @@ export const bigSheet = (
 			return undefined;
 		}
 		mine.big = cv;
+		relaid.set(cv, () =>
+			letterSheet(look, body, sizeOf(SHEET_BIG), aS, u0, warmup),
+		);
 	}
 	const step = Math.round(Math.log(Math.max(6, ppf0)) / Math.log(1.25));
 	return {
 		big: mine.big,
 		...sizeOf(step),
 		bigPpf: 1.25 ** SHEET_BIG,
+		bigH: sizeOf(SHEET_BIG).h,
 		aS,
 		u0,
 	};
@@ -801,9 +846,11 @@ const letterSheet = (
 		numberH: number,
 		yTop: number,
 		bendTeam: number,
-	) => {
+		dry = false,
+	): number | undefined => {
 		// Its letters: each one's middle along the line, its width, and how
-		// it is drawn there (upright, narrowed `s`).
+		// it is drawn there (upright, narrowed `s`). (Dry: how narrowed it
+		// would be, nothing drawn.)
 		type Letter = { at: number; w: number; draw: (s: number) => void };
 		const letters: Letter[] = [];
 		let length = 0;
@@ -872,7 +919,7 @@ const letterSheet = (
 			}
 		}
 		if (letters.length === 0) {
-			return;
+			return undefined;
 		}
 		// The circle: how sharply it may bend, at most - the least circle
 		// that clears the number. (The team's, and where its top is: see
@@ -885,26 +932,22 @@ const letterSheet = (
 				(number ? number.half : 0) + cap / 2 + gap,
 			);
 		// How far out across his back a letter may come, at row y: clear of
-		// the trim round his armholes, in from their edge the trim's width
-		// square to it and a little (on a warm-up top, as wide as a name is
-		// set).
+		// the trim round his armholes by a little more than its width, every
+		// way - outside each armhole grown by that all round, and as far in
+		// from his side under it (on a warm-up top, as wide as a name is set).
 		const hole = armholesOf(body, look.real === true);
-		const ea = hole.side - hole.strap;
-		const eb = hole.top - hole.pit;
+		const clear = body.H * (TRIM * fit.trimWidth + UNDER_TRIM);
+		const ea = hole.side - hole.strap + clear;
+		const eb = hole.top - hole.pit + clear;
 		const roomAt = (y: number) => {
 			if (warmup) {
 				return (aS * L.name.maxW * ppf) / 2;
 			}
-			const up =
-				(Math.min(hole.top, Math.max(hole.pit, u0 - y / ppf)) - hole.top) / eb;
-			const across = Math.sqrt(Math.max(0, 1 - up * up));
-			// (Square to the edge, against straight across: by its slope there.)
-			const slope =
-				Math.hypot(across / ea, up / eb) / Math.max(1e-6, across / ea);
-			const room =
-				hole.side -
-				ea * across -
-				body.H * (TRIM * fit.trimWidth * Math.min(3, slope) + UNDER_TRIM);
+			const up = Math.min(0, u0 - y / ppf - hole.top) / eb;
+			const room = Math.min(
+				hole.side - clear,
+				hole.side - ea * Math.sqrt(Math.max(0, 1 - up * up)),
+			);
 			return aS * Math.asin(Math.max(0, Math.min(1, room / aS))) * ppf;
 		};
 		// Where a letter goes: its middle, `a` along the line from the line's
@@ -1013,6 +1056,9 @@ const letterSheet = (
 			bend = bendFor(lo);
 		}
 		bend ??= Math.min(bendTeam, bendMost);
+		if (dry) {
+			return s;
+		}
 		g.save();
 		g.textAlign = "center";
 		g.textBaseline = "middle";
@@ -1028,6 +1074,7 @@ const letterSheet = (
 			}
 		}
 		g.restore();
+		return s;
 	};
 	// The chest: the team's name over the number - unless his uniform is a
 	// picture, which has its own. A warm-up top: the team's logo alone, or
@@ -1137,9 +1184,15 @@ const letterSheet = (
 	// The back, across the ends of the sheet: his name over a bigger number
 	// (on a warm-up top, plain, in the color its front is lettered in).
 	const nameU = T * (L.name.u + fit.nameUp);
-	const nameSize = body.H * L.name.size * fit.nameSize;
+	const onBack = !warmup && art?.fit ? ON_BACK : { number: 1, name: 1 };
+	// (A real jersey's lettering is the one size whoever wears it: on a man
+	// taller than most a little smaller for him, on a small one bigger - his
+	// height against the usual, as bodyOf draws him.)
+	const ofHim = (DEFAULT_HGT / 12 / body.H) ** 0.8;
+	const nameSize = body.H * L.name.size * fit.nameSize * onBack.name * ofHim;
 	const nameColor = warmup ? kit.chest : kit.name;
-	const numberSize = body.H * L.backNumber.size * fit.backSize;
+	const numberSize =
+		body.H * L.backNumber.size * fit.backSize * onBack.number * ofHim;
 	let numberU = T * (L.backNumber.u + fit.backUp);
 	// (A picture's name over the number bent the other way, as no real one
 	// is, is set round the circle too - straight, if it fits.)
@@ -1154,12 +1207,14 @@ const letterSheet = (
 	const nameCap = nameSize * CAP * ppf;
 	const bendTeam =
 		fit.nameArch > 0 ? fit.nameArch / (USUAL_ARCH * NAME_RADIUS * numberH) : 0;
-	const sixth = Math.min(Math.PI / 2, 2.1 * nameCap * bendTeam);
-	const nameAt = (highest: number) =>
+	const nameAt = (highest: number, cap = nameCap) =>
 		Math.max(
-			highest + nameCap / 2,
+			highest + cap / 2,
 			(u0 - nameU) * ppf -
-				(bendTeam > 0 ? (1 - Math.cos(sixth)) / bendTeam : 0),
+				(bendTeam > 0
+					? (1 - Math.cos(Math.min(Math.PI / 2, 2.1 * cap * bendTeam))) /
+						bendTeam
+					: 0),
 		);
 	// (Under anything painted on his back where its top letters would be -
 	// a league's logo under his collar.)
@@ -1169,35 +1224,70 @@ const letterSheet = (
 				numberU + numberSize * CAP * 0.5,
 			)
 		: undefined;
-	const nameTop = nameAt(
+	const highest =
 		logo === undefined
 			? backTop
-			: Math.max(backTop, (u0 - logo + body.H * UNDER_TRIM * 0.5) * ppf),
-	);
-	if (over) {
-		numberU = Math.min(
-			numberU,
-			u0 - (nameTop + numberH * (NAME_ROOM + 0.5)) / ppf,
-		);
-	}
-	let number: LineBox | undefined;
-	for (const x of [0, w]) {
-		number = text(
+			: Math.max(backTop, (u0 - logo + body.H * UNDER_TRIM * 0.5) * ppf);
+	let nameTop = nameAt(highest);
+	// His number, its middle u up his back (at x -w: off the sheet, only
+	// to see where it would be).
+	const numberAt = (u: number, x: number) =>
+		text(
 			look.jerseyNumber,
 			x,
-			numberU,
+			u,
 			numberSize,
 			!warmup,
-			aS * L.backNumber.maxW * Math.max(1, fit.backSize),
+			aS * L.backNumber.maxW * Math.max(1, fit.backSize * onBack.number),
 			warmup ? kit.chest : kit.number,
 			0,
 			backTop,
 		);
+	const lastName = look.lastName.toUpperCase();
+	let nameK = 1;
+	if (over) {
+		// As close under his name as most teams set it - or lower, as far as
+		// the Hawks', if that lets a long name come round it in letters as
+		// big as ever; or, failing that, the name a little smaller (no
+		// smaller than names were before they grew - see ON_BACK); and only
+		// then narrowed (see backName).
+		let best: { u: number; top: number; k: number; s: number } | undefined;
+		search: for (const k of NAME_SMALLER) {
+			for (const room of NAME_ROOMS) {
+				const top = nameAt(highest, nameCap * k);
+				const u = Math.min(numberU, u0 - (top + numberH * (room + 0.5)) / ppf);
+				const box = numberAt(u, -w);
+				const s =
+					backName(
+						lastName,
+						nameSize * k,
+						nameColor,
+						box,
+						box ? box.bottom - box.top : numberH,
+						top,
+						bendTeam,
+						true,
+					) ?? 1;
+				if (!best || s > best.s) {
+					best = { u, top, k, s };
+				}
+				if (s >= 1) {
+					break search;
+				}
+			}
+		}
+		numberU = best!.u;
+		nameTop = best!.top;
+		nameK = best!.k;
+	}
+	let number: LineBox | undefined;
+	for (const x of [0, w]) {
+		number = numberAt(numberU, x);
 	}
 	if (over) {
 		backName(
-			look.lastName.toUpperCase(),
-			nameSize,
+			lastName,
+			nameSize * nameK,
 			nameColor,
 			number,
 			number ? number.bottom - number.top : numberH,

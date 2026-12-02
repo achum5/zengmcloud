@@ -20,6 +20,7 @@ export const TEST_SCENES = {
 	shootaround: "Shootaround",
 	gym: "Practice gym",
 	roadGym: "Practice on the road",
+	training: "Training room",
 	warRoom: "War room",
 	podium: "Exit interviews",
 } as const;

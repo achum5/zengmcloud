@@ -66,6 +66,8 @@ import {
 	BACK_LIGHT,
 	BALL,
 	bigSheet,
+	sheetPixels,
+	sheetUploaded,
 	build,
 	CAM_BODY,
 	CAM_BODY_RGB,
@@ -2913,7 +2915,7 @@ export const paintParams = (
 		set(
 			U.SHEET1,
 			sheet.u0,
-			sheet.bigPpf / sheet.ppf / sheet.big.height,
+			sheet.bigPpf / sheet.ppf / sheet.bigH,
 			Math.max(0, Math.log2(sheet.bigPpf / sheet.ppf)),
 		);
 	}
@@ -3021,7 +3023,8 @@ export const glSculpt = (
 	let sheetTex = g.blank;
 	if (sheet) {
 		let t = g.sheets.get(sheet.big);
-		if (!t) {
+		const pixels = t ? undefined : sheetPixels(sheet.big);
+		if (!t && pixels) {
 			t = texture(gl, gl.LINEAR);
 			gl.texParameteri(
 				gl.TEXTURE_2D,
@@ -3036,13 +3039,14 @@ export const glSculpt = (
 				gl.RGBA,
 				gl.RGBA,
 				gl.UNSIGNED_BYTE,
-				sheet.big,
+				pixels,
 			);
 			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 			gl.generateMipmap(gl.TEXTURE_2D);
 			g.sheets.set(sheet.big, t);
+			sheetUploaded(sheet.big);
 		}
-		sheetTex = t;
+		sheetTex = t ?? g.blank;
 	}
 	let shoeTex = g.blank;
 	if (shoe) {

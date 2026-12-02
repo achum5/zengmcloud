@@ -12,6 +12,56 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 962,
+		date: "2026-12-02",
+		text: "Player pictures now wear their team's real jersey, stripes, trim and all, when the league has jersey pictures from Team Info. Teams without one keep the usual drawn jersey. The Celtics, Bulls, Blazers, Knicks, Thunder, Pacers and Wizards jerseys also have the right stripes now, in 3D games too.",
+	},
+	{
+		n: 961,
+		date: "2026-12-02",
+		text: 'Trade rumors in the News Feed now draw the player in his own team\'s jersey instead of the team that wants him, and the top of the card reads from his team to the team after him with logos, like "SAC/PHI → TOR" when a team is calling about players on several teams.',
+	},
+	{
+		n: 960,
+		date: "2026-12-02",
+		text: "On a wide screen the live game's header bar now sits over the 3D window only, like on phones, with the score by quarter beside it. Team names show in full whenever they fit.",
+	},
+	{
+		n: 959,
+		date: "2026-12-02",
+		text: "In 3D games, a pass no longer looks like a player throwing the ball up to himself: whoever catches a pass holds it for a moment before moving it on, and a shooter has the ball in his hands before his jump shot starts instead of catching it at the top of the shot.",
+	},
+	{
+		n: 958,
+		date: "2026-12-02",
+		text: "Days off on the roster's Team Day picture now show the team's training room, built from real NBA training facility tours: whoever is hurt is in for treatment on the tables with the trainers, and the rest are getting loose in a cold tub, a recliner or stretching on the mat, with the practice court through the window. The All-Star break is spent there too, and about one day off in three they hang out in the locker room instead.",
+	},
+	{
+		n: 957,
+		date: "2026-12-02",
+		text: "3D games: the names and numbers on the backs of jerseys are bigger, sized like real ones in play, and the same real size on every player. The lettering is twice as sharp up close, and long names still bend round the number.",
+	},
+	{
+		n: 956,
+		date: "2026-12-02",
+		text: 'The live game\'s header bar now puts the season in front of what game it is, like "2026 Regular Season" or "2026 1st Round · Game 3".',
+	},
+	{
+		n: 955,
+		date: "2026-12-02",
+		text: "The live game's new header bar now sits right on top of the 3D window with no gap, and its bottom is no longer cut off.",
+	},
+	{
+		n: 954,
+		date: "2026-12-02",
+		text: "The live game's header is now a bar in the game log's look: each team's half in its colors with its logo, name and record, and in the middle what game it is (regular season, the playoff round and game number, the Play-In) with the series going in, the line and the total. In the Play-In it says what's at stake, like \"Winner is the 7 seed\" or \"Loser is out\". It takes no more room than before, and a little less on phones.",
+	},
+	{
+		n: 953,
+		date: "2026-12-02",
+		text: "The roster's Team Day picture follows the days between games the way real teams spend them: the postgame locker room only while the game's own day is still on, a recovery day in the locker room after a game with days off ahead and through the All-Star break, the plane the day they fly to a road game, and practice in a gym in that city the day before it. The practice gym's floor is less of a mirror, so a team's own court picture shows clearly, the away locker room no longer opens behind its whiteboard, and the picture no longer holds up the page for a moment now and then.",
+	},
+	{
 		n: 952,
 		date: "2026-12-02",
 		text: "The team plane on the roster's Team Day picture is rebuilt to look like a real team charter: a white cabin with lights along the bins, leather seats round black-clothed tables up front where the vets play cards with cash, food and a speaker out, rows of blue seats behind, the captain and a flight attendant at the front door, and players in their own street clothes and team hoodies. Day flights have sky in the windows, and the card game is quiet after a loss and loud after a big win.",

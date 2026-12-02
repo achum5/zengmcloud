@@ -402,6 +402,10 @@ type Scene = {
 	whole?: { ms: number; px: number; at: number };
 	// (Wanted every CARD_LOOK_MS for now, not every CARD_EVERY.)
 	soon: boolean;
+	// (Never waited for, to time it, on a page it must never slow - the
+	// roster's Team Day picture: each wait the page's own thread stopped
+	// till the card is done, 400 ms on Alex's Mac, 2026-12-02.)
+	waits: boolean;
 	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.
 	// Frames drawn under test: every BENCH_CARD_EVERYth looked at.)
 	looks: number;
@@ -534,6 +538,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		menCount: { made: 0, seen: 0 },
 		cardAt: -Infinity,
 		soon: false,
+		waits: true,
 		looks: 0,
 		tested: 0,
 		waited: 0,
@@ -1113,6 +1118,7 @@ export const prepGpu = (
 		} else if (
 			!step &&
 			!f.warm &&
+			sc.waits &&
 			from - sc.cardAt > (sc.soon ? CARD_LOOK_MS : CARD_EVERY)
 		) {
 			// (Never one of its first frames, under black: the card still

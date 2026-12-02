@@ -9,7 +9,7 @@ vi.mock("../runLog.ts", () => ({
 	sinceCut: () => undefined,
 }));
 
-const { makeMeter, meterTick } = await import("./meter.ts");
+const { makeMeter, meterHeld, meterTick } = await import("./meter.ts");
 
 // Frames every `gap` ms from `from` for `ms`, paused or not: the time after.
 const run = (
@@ -51,6 +51,25 @@ describe("the frame rate meter", () => {
 			expect(l).toMatch(/· 0% late ·/);
 		}
 		expect(said.at(-1)).toMatch(/s: (59|60|61) fps \(play 100%, paused 5 s\)/);
+	});
+
+	test("held a while (the page round it busy), no slow frame and no frames lost", () => {
+		const m = makeMeter();
+		let t = run(m, 1000, 3000, 1000 / 60);
+		// (Held 800 ms, not a frame drawn; on again.)
+		t += 800;
+		meterHeld(m, t);
+		t = run(m, t, 3000, 1000 / 60);
+		t += 900;
+		meterHeld(m, t);
+		run(m, t, 4000, 1000 / 60);
+		expect(lines.filter((l) => l.includes("slow frame"))).toHaveLength(0);
+		for (const l of lines.filter((l) => l.includes("fps"))) {
+			expect(l).toMatch(/· 0% late ·/);
+		}
+		expect(lines.filter((l) => l.includes("fps")).at(-1)).toMatch(
+			/s: (59|60|61) fps/,
+		);
 	});
 
 	test("no line off the first moment played again after a pause", () => {

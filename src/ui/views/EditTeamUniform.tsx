@@ -273,7 +273,12 @@ const EditTeamUniform = ({
 										setFaceCount((c) => c + 1);
 									}}
 								>
-									<MyFace colors={colors} face={face} jersey={previewJersey} />
+									<MyFace
+										colors={colors}
+										face={face}
+										jersey={previewJersey}
+										plainJersey
+									/>
 								</div>
 								{/* The jersey up close - it's a sliver of the full face. */}
 								<div
@@ -291,6 +296,7 @@ const EditTeamUniform = ({
 											colors={colors}
 											face={face}
 											jersey={previewJersey}
+											plainJersey
 										/>
 									</div>
 								</div>

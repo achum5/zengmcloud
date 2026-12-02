@@ -303,14 +303,19 @@ export const runFrames = ({
 	still,
 	tick,
 	held,
+	resumed,
 }: {
 	canvas: HTMLCanvasElement | null;
 	pacing: Pace;
 	still: () => boolean;
 	tick: (now: number, draw: boolean, still: boolean) => void;
 	held?: () => boolean;
+	// On again after it was held (the time held not a slow frame - see
+	// meter.ts meterHeld).
+	resumed?: (now: number) => void;
 }): (() => void) => {
 	let onScreen = true;
+	let wasHeld = false;
 	const seen =
 		typeof IntersectionObserver === "undefined"
 			? undefined
@@ -323,7 +328,12 @@ export const runFrames = ({
 	let raf = requestAnimationFrame(function frame(now) {
 		raf = requestAnimationFrame(frame);
 		if (held?.()) {
+			wasHeld = true;
 			return;
+		}
+		if (wasHeld) {
+			wasHeld = false;
+			resumed?.(now);
 		}
 		if (!onScreen) {
 			tick(now, false, true);

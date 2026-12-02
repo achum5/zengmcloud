@@ -664,7 +664,14 @@ export const tellRumors = async (made: readonly SmartDeal[]) => {
 				tids: [tid],
 				pids: targets.map((p) => p.pid),
 				weight: targets[0]!.value + 6 * RANK_OF.team - penalty([tid]),
-				rumor: { tier: 1, kind: "team", team: tid },
+				rumor: {
+					tier: 1,
+					kind: "team",
+					team: tid,
+					// Where the players it names play now, for the header and
+					// the jersey on the face (owner, 2026-12-02).
+					from: [...new Set(targets.map((p) => p.tid))],
+				},
 				text: (seed) => teamStory(tid, ps.length, targets, seed),
 			});
 		}

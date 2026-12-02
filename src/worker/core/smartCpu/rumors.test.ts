@@ -187,6 +187,8 @@ test("a team after many players is a story of its own, then quiet a while", asyn
 	assert.deepEqual(r.tids, [3]);
 	assert.deepEqual(r.pids, [0, 1]);
 	assert.strictEqual(r.rumor?.team, 3);
+	// Where the two it names play now, for the card's "LAC/POR → MIA".
+	assert.deepEqual(r.rumor?.from, [0, 1]);
 	assert.include(strip(r.text), "six players");
 	assert.strictEqual((await moment(busy)).length, 1);
 });

@@ -113,7 +113,7 @@ import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
 import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
-import { makeMeter, meterTick } from "./gpu/meter.ts";
+import { makeMeter, meterHeld, meterTick } from "./gpu/meter.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { glCounted } from "./gpu/glCount.ts";
@@ -505,6 +505,9 @@ type Props = {
 	// Not a frame drawn or stepped for now - the page round it busy (see
 	// TeamDay.tsx): held where it is, on again from there.
 	held?: boolean;
+	// On a page it must never slow (the roster's - see TeamDay.tsx): the
+	// card never waited for to time it (see GpuScene waits).
+	noCardWait?: boolean;
 	// Its picture up out of black the first time (its first frames made
 	// ready under it - see warming): told once.
 	onShown?: () => void;
@@ -679,6 +682,7 @@ const Court3D = ({
 	onLost,
 	preview = false,
 	held = false,
+	noCardWait = false,
 	onShown,
 	authored: authoredProp,
 	replayAsk,
@@ -2184,6 +2188,7 @@ const Court3D = ({
 		preview,
 		authored,
 		held,
+		noCardWait,
 		onShown,
 	});
 	live.current = {
@@ -2228,6 +2233,7 @@ const Court3D = ({
 		preview,
 		authored,
 		held,
+		noCardWait,
 		onShown,
 	};
 
@@ -2261,6 +2267,9 @@ const Court3D = ({
 		// gpu/setting.ts) and has one - and the frame rate over it.
 		const drawn = gpuHere();
 		let gpu = drawn && gpuRef.current ? gpuScene(gpuRef.current) : undefined;
+		if (gpu && live.current.noCardWait) {
+			gpu.waits = false;
+		}
 		const gpuMade = gpu;
 		if (drawn && !gpu) {
 			logLine("no graphics card fit to draw on: today's drawing");
@@ -3187,6 +3196,14 @@ const Court3D = ({
 			canvas: canvasRef.current,
 			pacing,
 			held: () => live.current.held,
+			// (The time held not a frame late: neither for the log nor for
+			// the picture's size.)
+			resumed: (now) => {
+				cardShownAt = undefined;
+				if (meter) {
+					meterHeld(meter, now);
+				}
+			},
 			// (Paused, under a test of the card - see bench.ts: the moment
 			// it is paused on drawn at the full rate, the same for each way
 			// it is drawn.)

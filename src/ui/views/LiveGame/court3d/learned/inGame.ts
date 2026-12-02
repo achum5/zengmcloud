@@ -26,6 +26,14 @@ const SPOT_OFF = 2;
 // The engine's frames are a tenth apart; the floor's half that.
 const FRAME = 100;
 const HALF = 50;
+// The shooter caught it this long before his shot at the most (tenths), he
+// shoots it off the catch, no bounce first. (NBA, 13 games: of shots caught
+// from a mate 0.6 to 1.2 s before the shot 7% had a dribble first, 1.2 to
+// 1.5 s 56%, 1.5 to 2 s 89%.)
+const CATCH_SHOOT = 12;
+// (His shot begun no longer than this before he lets it go, ms: a dunk's
+// gather and rise, the slowest stroke's dip and rise.)
+const SHOT_LEAD = 1200;
 
 // Where he plays, as the tracking had it (0 a guard, 2 a center).
 const poscOf = (pos: string | undefined): number => {
@@ -82,7 +90,11 @@ const shotClockAt = (
 // What his legs and hands are doing, in the floor's words (see inGame.ts's
 // animOf): the man with it dribbling or holding it, a screen set, a
 // defender on his man or helping off him, anybody going flat out running.
-const wordsOf = (frames: LearnedFrame[], off: boolean[]): string[][] => {
+const wordsOf = (
+	frames: LearnedFrame[],
+	off: boolean[],
+	shooter: number,
+): string[][] => {
 	const n = frames.length;
 	const pace = (f: number, m: number) => {
 		const a = frames[Math.max(0, f - 1)]!.xy;
@@ -135,7 +147,18 @@ const wordsOf = (frames: LearnedFrame[], off: boolean[]): string[][] => {
 		}
 	}
 	// (Caught and still: held, a beat; on the move, or after it, bounced
-	// till he lets it go. The man it starts with is already dribbling.)
+	// till he lets it go. The man it starts with is already dribbling. The
+	// shooter's own last catch, his shot that soon after it: caught and
+	// shot, not bounced first - what steps he takes with it are seen to by
+	// noCarry.ts.)
+	let caught = -1;
+	for (let f = n - 1; f > 0; f--) {
+		if (frames[f]!.holder === shooter && frames[f - 1]!.holder !== shooter) {
+			caught = f;
+			break;
+		}
+	}
+	const shotOff = caught > 0 && n - 1 - caught <= CATCH_SHOOT;
 	let had = frames[0]?.holder ?? -1;
 	let since = 0;
 	let bounced = true;
@@ -149,6 +172,9 @@ const wordsOf = (frames: LearnedFrame[], off: boolean[]): string[][] => {
 			const v = pace(f, m);
 			if (o) {
 				if (fr.holder === m) {
+					if (shotOff && m === shooter && f >= caught) {
+						return "hold";
+					}
 					bounced ||= f - since >= 6 || v >= 3;
 					return bounced ? "dribble" : "hold";
 				}
@@ -225,12 +251,35 @@ export const learnedFrames = (
 				: Math.max(n / 10 + 0.5, Math.min(24, win.scShot + n / 10)),
 	};
 	const ast = win.ast === undefined ? -1 : (idx.get(win.ast) ?? -1);
+	// (Caught by the time the director has his shot begin - down into his
+	// jumper, gathered into his last strides - not flying in to his hands
+	// up at his set point, the shot already on its way up. Unless the
+	// director has it caught up there: a lob he goes up to meet.)
+	const shot = tl.tracks
+		.get(win.shooter)
+		?.acts.find(
+			(a) =>
+				a.t0 < win.release &&
+				a.t1 > win.release &&
+				win.release - a.t0 <= SHOT_LEAD,
+		);
+	const caughtUp =
+		!!shot &&
+		tl.ball.some(
+			(s) =>
+				s.kind === "fly" &&
+				"pid" in s.to &&
+				s.to.pid === win.shooter &&
+				s.t1 > shot.t0 + 1 &&
+				s.t1 < win.release,
+		);
 	const result: LearnedResult = {
 		shooter,
 		ast: ast >= 0 && men[ast]!.off ? ast : -1,
 		kind: win.kind,
 		t: n / 10,
 		spot: toE(win.at),
+		...(shot && !caughtUp ? { catchBy: (win.release - shot.t0) / 1000 } : {}),
 	};
 	let got: LearnedFrame[] | undefined;
 	for (let k = 0; k < TRIES && !got; k++) {
@@ -238,6 +287,7 @@ export const learnedFrames = (
 		if (
 			g.endHolder === shooter &&
 			g.shotMiss <= SPOT_OFF &&
+			!g.caughtLate &&
 			g.frames.length === n + 1
 		) {
 			got = g.frames;
@@ -254,6 +304,7 @@ export const learnedFrames = (
 	const words = wordsOf(
 		got,
 		men.map((m) => m.off),
+		shooter,
 	);
 	const at = (f: number, m: number, c: 0 | 1) =>
 		got[Math.max(0, Math.min(n, f))]!.xy[2 * m + c]!;

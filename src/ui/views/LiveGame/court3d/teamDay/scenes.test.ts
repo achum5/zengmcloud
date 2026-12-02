@@ -44,6 +44,12 @@ import { sceneOf } from "./scenes.ts";
 import { stageShootaround } from "./shootaroundScene.ts";
 import { DAY_LOOP, type Staged } from "./stageKit.ts";
 import {
+	stageTraining,
+	TRAINING_STYLE,
+	trainingLook,
+	trainingRoom,
+} from "./trainingScene.ts";
+import {
 	FRONT_PID,
 	stageWarRoom,
 	WAR_CLAP,
@@ -401,6 +407,43 @@ describe("the visitors' locker room", () => {
 	test("has them in it, round the loop", () => {
 		goesRound(stageLocker({ room, players, team, seed: "1|lockerRoom|9" }));
 	});
+	// (Its board out on its wheels by the doors: a camera behind it saw
+	// nothing but its back - Alex 2026-12-02.)
+	test("never looks from behind its board", () => {
+		const board = room.spots.find((s) => s.kind === 2)!;
+		const n = { x: Math.cos(board.angle), y: Math.sin(board.angle) };
+		const body = bodyOf(78, 215);
+		const moods = [undefined, "calm", "happy", "elated"] as const;
+		for (const [k, mood] of moods.entries()) {
+			for (const seed of [
+				"1|lockerRoom|9",
+				"2|postgame|4",
+				`${k}|postgame|7`,
+			]) {
+				const staged = stageLocker({
+					room,
+					players,
+					team,
+					seed,
+					...(mood ? { after: { mood } } : {}),
+				});
+				for (let t = 0; t < DAY_LOOP; t += 250) {
+					const m = staged.moment(t, () => body);
+					for (const narrow of [false, true]) {
+						const at = staged.aim(t, narrow, m).rig.at!;
+						const x = at.x - board.x;
+						const y = at.y - board.y;
+						const behind = x * n.x + y * n.y < 1;
+						const by = Math.abs(-x * n.y + y * n.x) < 4.9;
+						assert.isFalse(
+							behind && by && at.z < 9.2,
+							`${seed} ${mood} at ${t}`,
+						);
+					}
+				}
+			}
+		}
+	});
 	// (A room with fewer stalls than chairs - the plane's cabin, as a
 	// phone once staged the locker room in it, the day after a flight: each
 	// man with a stall has both, nobody without a stall to go to.)
@@ -461,6 +504,27 @@ describe("the locker room", () => {
 			by,
 			by.toSorted((a, b) => a - b),
 		);
+	});
+	// (A day off - Alex 2026-12-02: in hanging out, no game to go over.)
+	test("has a few of them in on a day off, nobody at the board", () => {
+		const body = bodyOf(78, 215);
+		for (const seed of ["1|recovery|7", "2|allStarBreak|9"]) {
+			const staged = stageLocker({
+				room,
+				players,
+				team,
+				seed,
+				dayOff: true,
+			});
+			assert.deepStrictEqual(staged.cast, []);
+			assert.deepStrictEqual(staged.castAt!(0), []);
+			const sat = staged.seated.length;
+			assert.isAtLeast(sat, 4);
+			assert.isBelow(sat, 10);
+			for (const p of staged.moment(0, () => body).players) {
+				assert.isUndefined(p.towel, `${p.pid}`);
+			}
+		}
 	});
 	test("has men in their own chairs, the coach at the board", () => {
 		const staged = stageLocker({ room, players, team, seed: "1|lockerRoom|7" });
@@ -705,6 +769,30 @@ describe("which place a day is seen in", () => {
 			sceneOf({ ...day("postgame"), season: 1975 }, "on"),
 			"oldLocker",
 		);
+		// (A day off: its training room, whoever is next - one in three its
+		// locker room; the All-Star break, its training room. Before its own
+		// facility, its locker room.)
+		const gid = (kind: TeamDay["kind"], n: number): TeamDay => ({
+			...day(kind),
+			game: { ...day(kind).game!, gid: n },
+		});
+		assert.strictEqual(sceneOf(day("recovery", 4), "on"), "training");
+		assert.strictEqual(sceneOf(gid("recovery", 2), "on"), "training");
+		assert.strictEqual(sceneOf(gid("recovery", 3), "on"), "locker");
+		assert.strictEqual(sceneOf(gid("allStarBreak", 3), "on"), "training");
+		for (const kind of ["recovery", "allStarBreak"] as const) {
+			assert.strictEqual(sceneOf(day(kind, 4), "on"), "training", kind);
+			assert.strictEqual(
+				sceneOf({ ...day(kind), season: 1985 }, "on"),
+				"locker",
+				kind,
+			);
+			assert.strictEqual(
+				sceneOf({ ...day(kind), season: 1975 }, "on"),
+				"oldLocker",
+				kind,
+			);
+		}
 	});
 	test("nothing from before its time", () => {
 		const then = (kind: TeamDay["kind"], season: number, homeTid = 3) => ({
@@ -782,7 +870,6 @@ describe("which place a day is seen in", () => {
 			"practice",
 			"trainingCamp",
 			"workouts",
-			"allStarBreak",
 			"seasonOver",
 		] as const) {
 			assert.strictEqual(sceneOf(day(kind), "on"), "gym", kind);
@@ -792,6 +879,97 @@ describe("which place a day is seen in", () => {
 		assert.strictEqual(gymDayOf("workouts"), "workout");
 		assert.strictEqual(gymDayOf("allStarBreak"), "workout");
 		assert.strictEqual(gymDayOf("seasonOver"), "empty");
+	});
+});
+
+describe("the training room", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await roomOf("training");
+	});
+	const body = bodyOf(78, 215);
+	test("is all there", () => {
+		whole(room, TRAINING_STYLE);
+		// (Its tables, recliners, tubs, mat, trainers' places, door,
+		// counter, boots' cart, stools.)
+		const count = (kind: number) =>
+			room.spots.filter((s) => s.kind === kind).length;
+		assert.deepStrictEqual(
+			[0, 1, 2, 3, 4, 5, 6, 7, 8].map(count),
+			[6, 2, 2, 1, 6, 1, 2, 1, 6],
+		);
+		assert.strictEqual(room.slots.filter((s) => s.kind === "screen").length, 1);
+		// The window in the far wall, the tables' tops at a table's height.
+		const R = trainingRoom(room);
+		assert.isBelow(R.y0, 0);
+		assert.isBelow(R.w0, R.w1);
+		assert.isTrue(R.sill > 2.5 && R.head < R.h);
+		assert.closeTo(R.top, 2.75, 0.01);
+		for (const s of room.spots.filter((s) => s.kind === 0)) {
+			assert.closeTo(s.z, R.top, 0.05);
+		}
+		// (The team's colors on the mat and the court's paint and pads.)
+		const look = trainingLook({ room, team, logo: undefined });
+		for (const name of ["mat", "courtPaint", "gymPad"]) {
+			assert.property(look.colors, name);
+		}
+	});
+	test("has whoever is hurt in, a few more, the trainers with them", () => {
+		for (const seed of ["1|recovery|7", "2|allStarBreak|9", "5|recovery|3"]) {
+			const staged = stageTraining({ room, players, team, seed });
+			const at = staged.moment(0, () => body).players;
+			const men = at.map((p) => p.pid);
+			// (The hurt man in, 5 to 8 of them in all.)
+			assert.include(men, 114, seed);
+			assert.isAtLeast(men.length, 5, seed);
+			assert.isAtMost(men.length, 8, seed);
+			// Nobody on another; inside the walls.
+			const R = trainingRoom(room);
+			const crew = staged.castAt!(0);
+			const all = [...at, ...crew];
+			for (const [i, p] of all.entries()) {
+				assert.isTrue(p.x > R.x0 && p.x < R.x1, `${seed} ${p.pid}`);
+				assert.isTrue(p.y > R.y0 && p.y < R.y1, `${seed} ${p.pid}`);
+				for (const q of all.slice(i + 1)) {
+					assert.isAbove(
+						Math.hypot(p.x - q.x, p.y - q.y),
+						1.2,
+						`${seed} ${p.pid} ${q.pid}`,
+					);
+				}
+			}
+			// Up on a table: sat up on it, the first of them the hurt man.
+			const tables = room.spots.filter((s) => s.kind === 0);
+			const onTable = at.filter((p) =>
+				tables.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < 0.2),
+			);
+			assert.isAtLeast(onTable.length, 2, seed);
+			assert.strictEqual(onTable[0]!.pid, 114, seed);
+			for (const p of onTable) {
+				assert.isAbove(p.z, 0.6, `${seed} ${p.pid}`);
+			}
+			assert.isAtLeast(crew.length, 2, seed);
+			assert.deepStrictEqual(
+				stageTraining({ room, players, team, seed })
+					.moment(0, () => body)
+					.players.map((p) => [p.pid, p.x, p.y]),
+				at.map((p) => [p.pid, p.x, p.y]),
+			);
+			goesRound(staged);
+			// The camera inside the room, all the way round.
+			for (let t = 0; t < DAY_LOOP; t += 500) {
+				for (const narrow of [false, true]) {
+					const cam = staged.aim(
+						t,
+						narrow,
+						staged.moment(t, () => body),
+					).rig.at!;
+					assert.isTrue(cam.x > R.x0 + 1 && cam.x < R.x1 - 1, `x at ${t}`);
+					assert.isTrue(cam.y > R.y0 + 1 && cam.y < R.y1 - 1, `y at ${t}`);
+					assert.isTrue(cam.z > 2 && cam.z < R.h - 1, `z at ${t}`);
+				}
+			}
+		}
 	});
 });
 

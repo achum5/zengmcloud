@@ -111,3 +111,95 @@ test("the learned engine plays a game's shots to the game's word", () => {
 	}
 	expect(notHis).toEqual([]);
 }, 600_000);
+
+// Every pass caught before it goes on - in his hands a beat, never thrown
+// on the tick it gets to him (which left the ball going from the passer
+// back to the passer, the man between never seen to have it) - and the
+// shooter with it as his shot begins, not caught up at his set point as
+// the shot goes up (Alex's clip, 2026-12-02: "throwing the ball up to
+// himself then shooting").
+test("each catch held before it goes on, each shot begun with the ball", () => {
+	const toSelf: string[] = [];
+	const quick: string[] = [];
+	const late: string[] = [];
+	let shots = 0;
+	for (const seed of ["a1", "c3"]) {
+		const { events, players } = fakeGame(seed, 120);
+		const input = {
+			events,
+			players,
+			gid: gidOf(seed),
+			step: true,
+			possession: true,
+		};
+		const plain = compileCourt(input);
+		const wins = shotWindows(plain, events, 24_000);
+		const tl = compileCourt({ ...input, learned: true });
+		const ball = tl.ball;
+		for (let i = 0; i < ball.length; i++) {
+			const s = ball[i]!;
+			if (s.kind !== "fly" || s.dead || !("pid" in s.from)) {
+				continue;
+			}
+			if ("pid" in s.to && s.to.pid === s.from.pid) {
+				toSelf.push(`${seed} ${Math.round(s.t0)}: ${s.from.pid}`);
+			}
+			// (Caught from a mate, thrown on to the next.)
+			const before = ball.slice(0, i).findLast((q) => q.kind !== "hold");
+			const team = (pid: number) => tl.tracks.get(pid)?.team;
+			if (
+				before?.kind === "fly" &&
+				!before.dead &&
+				"pid" in before.to &&
+				before.to.pid === s.from.pid &&
+				"pid" in s.to &&
+				team(s.to.pid) === team(s.from.pid) &&
+				s.t0 - before.t1 < 150
+			) {
+				quick.push(
+					`${seed} ${Math.round(s.t0)}: ${s.from.pid} ${Math.round(s.t0 - before.t1)} ms`,
+				);
+			}
+		}
+		for (const w of wins) {
+			if (w.lose) {
+				continue;
+			}
+			const shot = tl.tracks
+				.get(w.shooter)
+				?.acts.find(
+					(a) =>
+						a.t0 < w.release && a.t1 > w.release && w.release - a.t0 <= 1200,
+				);
+			const pass = ball.findLast(
+				(s) =>
+					s.kind === "fly" &&
+					"pid" in s.to &&
+					s.to.pid === w.shooter &&
+					s.t1 < w.release,
+			);
+			if (!shot || pass?.kind !== "fly") {
+				continue;
+			}
+			// (Not one the director has him go up to meet: a lob.)
+			const lob = plain.ball.some(
+				(s) =>
+					s.kind === "fly" &&
+					"pid" in s.to &&
+					s.to.pid === w.shooter &&
+					s.t1 > shot.t0 + 1 &&
+					s.t1 < w.release,
+			);
+			shots++;
+			if (!lob && pass.t1 > shot.t0 + 1) {
+				late.push(
+					`${seed} ${Math.round(w.release)}: ${w.shooter} ${shot.anim}, caught ${Math.round(pass.t1 - shot.t0)} ms into it`,
+				);
+			}
+		}
+	}
+	expect(shots).toBeGreaterThan(100);
+	expect(toSelf).toEqual([]);
+	expect(quick).toEqual([]);
+	expect(late).toEqual([]);
+}, 600_000);

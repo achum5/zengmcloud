@@ -1,0 +1,1141 @@
+import { JERSEY_NECK, JERSEY_SILHOUETTE } from "../../common/uniform.ts";
+import {
+	ART_JERSEY,
+	ART_PANELS,
+	ART_SWATCHES,
+	ART_W,
+	artColor,
+	type KitArt,
+	laidPixels,
+	madeInOf,
+	templateSeen,
+} from "../views/LiveGame/court3d/kitArt.ts";
+
+// A TEAM'S JERSEY PICTURE ON A PLAYER'S PORTRAIT: the picture a league
+// uploaded for its 3D uniforms (see kitArt.ts), worn by the faces.js jersey -
+// its cut, its place on him - in place of the plain jersey
+// faces.js would draw in the team's colors.
+//
+// The picture is laid flat for a body (front panel: his chest, as you face
+// him), and the portrait's jersey is a cartoon's, its straps set wider apart
+// and its neck cut deeper, so the picture is fitted to it row by row: each
+// row on the portrait, from his armhole to his middle, is that row of the
+// picture from its armhole to its middle - the same jersey with more of the
+// neck cut away. Down him, the top of his strap is the top of the picture's
+// and the bottom of the portrait is just above the lettering, so what is
+// printed by the neck (the maker's mark, a patch) shows whole, beside his
+// neck by his armhole, where it is on him.
+// The trim is drawn the way the 3D game draws it (sculptGl.ts torsoAt):
+// along the jersey's own edges, in the bands the picture's trim swatch has
+// from the edge in, none of the picture under it.
+
+// The box on the face (400 x 600 units) the fitted picture covers: the
+// jersey and a little round it. Drawn this many pixels a unit.
+export const PORTRAIT_BOX = { x: 76, y: 504, w: 248, h: 100 } as const;
+const RES = 3;
+
+// How wide the trim is on the portrait, in face units, at a picture's usual
+// width (KitFit.trimWidth 1): as wide against the strap it runs along as on
+// a player (sculpt.ts TRIM, 4.5 of the picture's pixels; a strap on the
+// portrait is about 1.5 units to the picture's pixel across - the cartoon's
+// neck is cut wider). It starts at the jersey's edge: there is no black
+// outline round a picture's jersey, the pictures have none.
+const TRIM_UNITS = 11;
+
+// --- The portrait's jersey, as faces.js draws it (common/uniform.ts) ---
+
+type Pt = readonly [number, number];
+const bezier = (p0: Pt, p1: Pt, p2: Pt, p3: Pt, n = 256): Pt[] => {
+	const out: Pt[] = [];
+	for (let i = 0; i <= n; i++) {
+		const t = i / n;
+		const u = 1 - t;
+		const a = u * u * u;
+		const b = 3 * u * u * t;
+		const c = 3 * u * t * t;
+		const d = t * t * t;
+		out.push([
+			a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
+			a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
+		]);
+	}
+	return out;
+};
+
+// x along a curve that only goes down, at y (its ends beyond it).
+const xAt = (pts: Pt[], y: number): number => {
+	const first = pts[0]!;
+	const last = pts.at(-1)!;
+	if (y <= first[1]) {
+		return first[0];
+	}
+	if (y >= last[1]) {
+		return last[0];
+	}
+	let lo = 0;
+	let hi = pts.length - 1;
+	while (hi - lo > 1) {
+		const mid = (lo + hi) >> 1;
+		if (pts[mid]![1] <= y) {
+			lo = mid;
+		} else {
+			hi = mid;
+		}
+	}
+	const a = pts[lo]!;
+	const b = pts[hi]!;
+	return b[1] === a[1]
+		? a[0]
+		: a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
+};
+
+// His right armhole (on the left as you face him), from the top of his
+// strap down: M90 520c0 60-10 90-10 90 (see JERSEY_ARMS).
+const ARM = bezier([90, 520], [90, 580], [80, 610], [80, 610]);
+// The top of his strap, from the armhole to the neck.
+const STRAP_TOP: readonly [Pt, Pt] = [
+	[90, 520],
+	[110, 510],
+];
+// The portrait from the top of his strap to its bottom (faces.js draws 600
+// high), and the picture's row that bottom is: the last before any front
+// lettering begins (row 43 at the highest, on the pictures there are).
+const FACE_TOP = 510;
+const FACE_BOTTOM = 600;
+const PICTURE_BOTTOM = 42.5;
+const MIDDLE = 200;
+
+const faceArm = (y: number) => {
+	if (y < STRAP_TOP[0][1]) {
+		const [a, b] = STRAP_TOP;
+		return a[0] + ((a[1] - y) / (a[1] - b[1])) * (b[0] - a[0]);
+	}
+	return xAt(ARM, y);
+};
+
+// --- The same on the picture: where its armholes are ---
+
+type PictureCut = {
+	// The first row of the front panel any of the jersey shows on.
+	top: number;
+	// For each row of the jersey band, his right armhole and his left (in
+	// the picture's pixels, from its left).
+	armR: Float64Array;
+	armL: Float64Array;
+};
+
+let cutOnPicture: PictureCut | undefined;
+const pictureCut = (): PictureCut => {
+	if (cutOnPicture) {
+		return cutOnPicture;
+	}
+	const seen = templateSeen();
+	const { x: x0, w } = ART_PANELS.front;
+	const n = ART_JERSEY.h;
+	const raw = [0, 1].map(() => new Float64Array(n).fill(Number.NaN));
+	let top = -1;
+	for (let y = 0; y < n; y++) {
+		let first = -1;
+		let last = -1;
+		for (let x = x0; x < x0 + w; x++) {
+			if (seen[(ART_JERSEY.y + y) * ART_W + x]! !== 0) {
+				if (first < 0) {
+					first = x;
+				}
+				last = x;
+			}
+		}
+		if (first < 0) {
+			continue;
+		}
+		if (top < 0) {
+			top = y;
+		}
+		raw[0]![y] = first;
+		raw[1]![y] = last + 1;
+	}
+	// Rows above the first the jersey shows on are that row; a row is
+	// smoothed with the ones either side of it (the template's edges step a
+	// pixel at a time).
+	const [armR, armL] = raw.map((edge) => {
+		const filled = new Float64Array(n);
+		for (let y = 0; y < n; y++) {
+			filled[y] = edge[Math.max(y, top)]!;
+			if (Number.isNaN(filled[y]!)) {
+				filled[y] = filled[y - 1]!;
+			}
+		}
+		const smooth = new Float64Array(n);
+		for (let y = 0; y < n; y++) {
+			let sum = 0;
+			let k = 0;
+			for (let d = -2; d <= 2; d++) {
+				const yy = y + d;
+				if (yy >= top && yy < n) {
+					sum += filled[yy]!;
+					k++;
+				}
+			}
+			smooth[y] = sum / k;
+		}
+		return smooth;
+	});
+	cutOnPicture = { top, armR: armR!, armL: armL! };
+	return cutOnPicture;
+};
+
+const rowOf = (edge: Float64Array, y: number) => {
+	const y0 = Math.max(0, Math.min(edge.length - 1, Math.floor(y)));
+	const y1 = Math.min(edge.length - 1, y0 + 1);
+	const f = Math.max(0, Math.min(1, y - y0));
+	return edge[y0]! + (edge[y1]! - edge[y0]!) * f;
+};
+
+// Where on the picture (in its pixels from its left and its top, a pixel
+// from x to x + 1) the portrait's jersey is at face point (x, y).
+export const pictureAt = (x: number, y: number, out: Float64Array) => {
+	const cut = pictureCut();
+	const py =
+		cut.top +
+		((y - FACE_TOP) * (PICTURE_BOTTOM - cut.top)) / (FACE_BOTTOM - FACE_TOP);
+	const row = Math.max(cut.top, py);
+	// Across him: from his armhole to his middle.
+	const left = x < MIDDLE;
+	const a = left ? faceArm(y) : 2 * MIDDLE - faceArm(y);
+	const u = (x - a) / (MIDDLE - a);
+	const pa = rowOf(left ? cut.armR : cut.armL, row - 0.5);
+	const mid = ART_PANELS.front.x + ART_PANELS.front.w / 2;
+	out[0] = pa + u * (mid - pa);
+	out[1] = ART_JERSEY.y + row;
+};
+
+// The picture fitted to the portrait's jersey: RGBA, PORTRAIT_BOX at RES
+// pixels a unit. `laid` is the picture as it is laid on him (laidPixels).
+type PlacedMark = {
+	decal: Decal;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+};
+
+export const portraitPixels = (
+	laid: Pick<KitArt, "data" | "scale">,
+	marks: PlacedMark[] = [],
+) => {
+	const w = PORTRAIT_BOX.w * RES;
+	const h = PORTRAIT_BOX.h * RES;
+	const out = new Uint8ClampedArray(w * h * 4);
+	const at = new Float64Array(2);
+	const rgb = new Float64Array(3);
+	for (let j = 0; j < h; j++) {
+		const y = PORTRAIT_BOX.y + (j + 0.5) / RES;
+		for (let i = 0; i < w; i++) {
+			const x = PORTRAIT_BOX.x + (i + 0.5) / RES;
+			pictureAt(x, y, at);
+			// (artColor reads a pixel at its middle.)
+			const a = artColor(laid, at[0]! - 0.5, at[1]! - 0.5, rgb);
+			const o = (j * w + i) * 4;
+			out[o] = rgb[0]!;
+			out[o + 1] = rgb[1]!;
+			out[o + 2] = rgb[2]!;
+			out[o + 3] = Math.round(a * 255);
+		}
+	}
+	// The marks drawn whole, over it.
+	for (const { decal, ...box } of marks) {
+		const i0 = Math.max(0, Math.floor((box.x - PORTRAIT_BOX.x) * RES));
+		const i1 = Math.min(w, Math.ceil((box.x + box.w - PORTRAIT_BOX.x) * RES));
+		const j0 = Math.max(0, Math.floor((box.y - PORTRAIT_BOX.y) * RES));
+		const j1 = Math.min(h, Math.ceil((box.y + box.h - PORTRAIT_BOX.y) * RES));
+		for (let j = j0; j < j1; j++) {
+			const v = ((PORTRAIT_BOX.y + (j + 0.5) / RES - box.y) / box.h) * decal.h;
+			for (let i = i0; i < i1; i++) {
+				const u =
+					((PORTRAIT_BOX.x + (i + 0.5) / RES - box.x) / box.w) * decal.w;
+				const c = decalAt(decal, u - 0.5, v - 0.5, rgb);
+				if (c <= 0) {
+					continue;
+				}
+				const o = (j * w + i) * 4;
+				for (let n = 0; n < 3; n++) {
+					out[o + n] = out[o + n]! + (rgb[n]! - out[o + n]!) * c;
+				}
+			}
+		}
+	}
+	return { data: out, width: w, height: h };
+};
+
+// A mark's color at (x, y) of its pixels (a pixel's middle at its whole
+// number), premultiplied for the blend, and how much of it there is.
+const decalAt = (
+	d: Pick<Decal, "data" | "w" | "h">,
+	x: number,
+	y: number,
+	out: Float64Array,
+): number => {
+	const x0 = Math.floor(x);
+	const y0 = Math.floor(y);
+	const fx = x - x0;
+	const fy = y - y0;
+	let a = 0;
+	out.fill(0);
+	for (const [xx, yy, f] of [
+		[x0, y0, (1 - fx) * (1 - fy)],
+		[x0 + 1, y0, fx * (1 - fy)],
+		[x0, y0 + 1, (1 - fx) * fy],
+		[x0 + 1, y0 + 1, fx * fy],
+	] as const) {
+		if (xx < 0 || yy < 0 || xx >= d.w || yy >= d.h || f <= 0) {
+			continue;
+		}
+		const o = (yy * d.w + xx) * 4;
+		const pa = (d.data[o + 3]! / 255) * f;
+		a += pa;
+		out[0] = out[0]! + d.data[o]! * pa;
+		out[1] = out[1]! + d.data[o + 1]! * pa;
+		out[2] = out[2]! + d.data[o + 2]! * pa;
+	}
+	if (a > 0) {
+		out[0] = out[0]! / a;
+		out[1] = out[1]! / a;
+		out[2] = out[2]! / a;
+	}
+	return a;
+};
+
+// --- The trim ---
+
+export type TrimBand = { color: string; depth: number };
+
+const toHex = (r: number, g: number, b: number) =>
+	`#${[r, g, b]
+		.map((v) =>
+			Math.max(0, Math.min(255, Math.round(v)))
+				.toString(16)
+				.padStart(2, "0"),
+		)
+		.join("")}`;
+
+// The trim's bands, from the jersey's edge in, as the swatch at `x` has
+// them (see sculptGl.ts torsoAt: its rows from the second down, the edge to
+// the trim's full width): each band's color and how deep in it reaches, in
+// face units - read a pixel of the picture at a time, so a band ends where
+// it is painted to. A clear pixel is `plain`, the trim the team's colors
+// give it.
+const SWATCH_ROWS = ART_SWATCHES.size - 3;
+const bandsOf = (
+	laid: Pick<KitArt, "data" | "scale">,
+	x: number,
+	width: number,
+	plain: string,
+): TrimBand[] => {
+	const s = laid.scale;
+	const W = ART_W * s;
+	const px = Math.floor((x + 0.5) * s);
+	const top = (ART_SWATCHES.y + 1) * s;
+	const n = SWATCH_ROWS * s;
+	const bands: TrimBand[] = [];
+	for (let r = 0; r < n; r++) {
+		const o = ((top + r) * W + px) * 4;
+		const d = laid.data;
+		const color = d[o + 3]! > 127 ? toHex(d[o]!, d[o + 1]!, d[o + 2]!) : plain;
+		const depth = ((r + 1) / n) * width;
+		const last = bands.at(-1);
+		if (last && last.color === color) {
+			last.depth = depth;
+		} else {
+			bands.push({ color, depth });
+		}
+	}
+	return bands;
+};
+
+// How deep in from the edge the trim reaches, in face units.
+const deepestOf = (bands: TrimBand[]) =>
+	Math.max(0, ...bands.map((b) => b.depth));
+
+export type PortraitTrim = {
+	arms: TrimBand[];
+	neck: TrimBand[];
+};
+
+export const portraitTrimOf = (
+	art: KitArt,
+	laid: Pick<KitArt, "data" | "scale">,
+	plain: string,
+): PortraitTrim => {
+	const width = TRIM_UNITS * (art.fit?.trimWidth ?? 1);
+	if (width <= 0) {
+		return { arms: [], neck: [] };
+	}
+	const mid = ART_SWATCHES.size / 2;
+	const arms = bandsOf(laid, ART_SWATCHES.trim + mid, width, plain);
+	const neck = art.fit?.neckTrim
+		? bandsOf(laid, ART_SWATCHES.neckTrim + mid, width, plain)
+		: arms;
+	return { arms, neck };
+};
+
+// --- The jersey, for faces.js ---
+
+const num = (v: number) => String(Math.round(v * 100) / 100);
+
+// The armholes' trim (JERSEY_ARMS) run on up past the strap's corner to its
+// top, cut off there with the jersey: no corner of the strap without it.
+const ARMS_TO_TOP =
+	"M90 500L90 520c0 60-10 90-10 90M310 500L310 520c0 60 10 90 10 90";
+
+// The portrait's jersey as an SVG string for the faces.js table (see
+// uniformJersey.ts): the fitted picture `href` (a PNG of portraitPixels)
+// over the color the jersey is made in and the trim along its edges. No
+// black outline (faces.js draws one round its own jerseys): the trim's edge
+// band meets his skin, as on the picture. idBase keys its ids.
+export const portraitJerseySvg = ({
+	href,
+	madeIn,
+	trim,
+	idBase,
+}: {
+	href: string;
+	madeIn: string;
+	trim: PortraitTrim;
+	idBase: string;
+}): string => {
+	const box = PORTRAIT_BOX;
+	// The picture stops short of his skin, under the trim: where the trim
+	// meets his skin, only the trim is there to blend into it (no line of
+	// the picture's color along the edge).
+	const under = [
+		{ d: ARMS_TO_TOP, w: deepestOf(trim.arms) - 1 },
+		{ d: JERSEY_NECK, w: deepestOf(trim.neck) - 1 },
+	].filter((u) => u.w > 0);
+	let s = "";
+	if (under.length > 0) {
+		s += `<mask id="${idBase}m"><path fill="#fff" d="${JERSEY_SILHOUETTE}"/>`;
+		for (const u of under) {
+			s += `<path fill="none" stroke="#000" stroke-width="${num(u.w * 2)}" d="${u.d}"/>`;
+		}
+		s += `</mask><g mask="url(#${idBase}m)">`;
+	}
+	s +=
+		`<path fill="${madeIn}" d="${JERSEY_SILHOUETTE}"/>` +
+		// (A pattern, not a clipped <image>: faces.js centers its body-size
+		// stretch on the jersey's bounding box - see uniform.ts.)
+		`<pattern id="${idBase}p" patternUnits="userSpaceOnUse" x="0" y="0" width="400" height="700">` +
+		`<image href="${href}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="none"/>` +
+		`</pattern>` +
+		`<path fill="url(#${idBase}p)" d="${JERSEY_SILHOUETTE}"/>`;
+	if (under.length > 0) {
+		s += `</g>`;
+	}
+	// Each band a stroke along its edge twice as wide as it reaches in, the
+	// half outside the jersey cut off - the deepest first, so each band is
+	// the nearest edge's.
+	const strokes = [
+		...trim.arms.map((b) => ({ ...b, d: ARMS_TO_TOP })),
+		...trim.neck.map((b) => ({ ...b, d: JERSEY_NECK })),
+	].sort((a, b) => b.depth - a.depth);
+	if (strokes.length > 0) {
+		s += `<clipPath id="${idBase}c"><path d="${JERSEY_SILHOUETTE}"/></clipPath><g clip-path="url(#${idBase}c)">`;
+		for (const b of strokes) {
+			s += `<path fill="none" stroke="${b.color}" stroke-width="${num(b.depth * 2)}" d="${b.d}"/>`;
+		}
+		s += `</g>`;
+	}
+	return s;
+};
+
+// Everything the portrait needs from a picture, worked out once: the fitted
+// picture's pixels, the color the jersey is made in and its trim. `team` is
+// the jersey and trim the team's colors give, where the picture doesn't say
+// (as dressKit has them).
+// --- What is printed by his neck ---
+//
+// On his chest by his neck are marks: a maker's mark on one strap (the
+// swoosh), a patch on the other, the top of his lettering. Fitted row by row
+// like the rest, a small mark is bent and its end by the armhole is lost
+// under the trim, so a small one is lifted off the picture and drawn whole -
+// its own shape, at the picture's size if it fits - on its strap, centered
+// between the trims there, clear of both. One the portrait's bottom would cut
+// through (lettering) is left off, so what shows of a mark shows whole. One
+// from up his straps (a pattern, a side panel) stays where it is.
+
+// Marks start under the tops of his straps, and a small one is this small
+// (the picture's pixels): the swoosh is 17 x 5, a patch 10 x 10.
+const MARKS_FROM = 26;
+const CUT_FROM = 30;
+const SMALL = { w: 28, h: 12 };
+// Space kept clear round a mark drawn whole, inside the trim (face units),
+// and how far past where it shows on the jersey it may run, under the trim
+// (the picture's pixels: the swoosh's round end is drawn into the armhole's).
+const MARK_ROOM = 3;
+const MARK_REACH = 5;
+
+type Decal = {
+	// RGBA, `w` x `h` of the picture's own pixels (`scale` to one of its
+	// template's), and where on the template it is.
+	data: Uint8ClampedArray;
+	w: number;
+	h: number;
+	scale: number;
+	x: number;
+	y: number;
+};
+
+const rgbOf = (hex: string) => {
+	const m = /^#([\da-f]{6})$/i.exec(hex);
+	if (!m) {
+		return undefined;
+	}
+	const n = Number.parseInt(m[1]!, 16);
+	return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
+};
+
+// The picture as laid (see laidPixels) without the marks it has by his neck
+// that are drawn whole or left off (a copy: the laid picture is the 3D
+// game's too), and those drawn whole.
+const marksOff = (
+	raw: Uint8ClampedArray,
+	data: Uint8ClampedArray,
+	s: number,
+	jersey: string,
+): { data: Uint8ClampedArray; decals: Decal[] } => {
+	const rgb = rgbOf(jersey);
+	if (!rgb) {
+		return { data: data.slice(), decals: [] };
+	}
+	const W = ART_W * s;
+	const x0 = ART_PANELS.front.x * s;
+	const w = ART_PANELS.front.w * s;
+	const y0 = (ART_JERSEY.y + MARKS_FROM - 4) * s;
+	const below = (ART_JERSEY.y + PICTURE_BOTTOM) * s;
+	const h = Math.ceil(below) + 2 * s - y0;
+	const at = (i: number) => ((y0 + Math.floor(i / w)) * W + x0 + (i % w)) * 4;
+	// (On the jersey as the template shows it: what is laid past its edges
+	// and under its trim is smeared from inside, so a mark by the armhole
+	// runs on up it there.)
+	const seen = templateSeen();
+	const shown = (i: number) =>
+		seen[
+			Math.floor((y0 + Math.floor(i / w)) / s) * ART_W +
+				Math.floor((x0 + (i % w)) / s)
+		] === 1;
+	// 1: a mark on the jersey; 2: one past its edges or under its trim.
+	const marked = new Uint8Array(w * h);
+	for (let i = 0; i < w * h; i++) {
+		const o = at(i);
+		const other =
+			data[o + 3]! >= 128 &&
+			Math.abs(data[o]! - rgb[0]) +
+				Math.abs(data[o + 1]! - rgb[1]) +
+				Math.abs(data[o + 2]! - rgb[2]) >
+				90;
+		marked[i] = other ? (shown(i) ? 1 : 2) : 0;
+	}
+	// Each mark (its box: where it is on the jersey), with what's smeared
+	// from it past the jersey's edges.
+	type Mark = {
+		pixels: number[];
+		seeds: number[];
+		top: number;
+		low: number;
+		left: number;
+		right: number;
+	};
+	const label = new Int32Array(w * h).fill(-1);
+	const marks: Mark[] = [];
+	const stack: number[] = [];
+	const near = (j: number) => {
+		const x = j % w;
+		return [
+			x > 0 ? j - 1 : -1,
+			x < w - 1 ? j + 1 : -1,
+			j - w,
+			j + w < w * h ? j + w : -1,
+		];
+	};
+	for (let i = 0; i < w * h; i++) {
+		if (marked[i] !== 1 || label[i]! >= 0) {
+			continue;
+		}
+		const pixels: number[] = [];
+		label[i] = marks.length;
+		stack.push(i);
+		while (stack.length > 0) {
+			const j = stack.pop()!;
+			pixels.push(j);
+			for (const k of near(j)) {
+				if (k >= 0 && marked[k] === 1 && label[k]! < 0) {
+					label[k] = marks.length;
+					stack.push(k);
+				}
+			}
+		}
+		let top = Infinity;
+		let low = -Infinity;
+		let left = Infinity;
+		let right = -Infinity;
+		for (const j of pixels) {
+			top = Math.min(top, Math.floor(j / w));
+			low = Math.max(low, Math.floor(j / w));
+			left = Math.min(left, j % w);
+			right = Math.max(right, j % w);
+		}
+		const seeds = [...pixels];
+		for (let p = 0; p < pixels.length; p++) {
+			for (const k of near(pixels[p]!)) {
+				if (k >= 0 && marked[k] === 2 && label[k]! < 0) {
+					label[k] = marks.length;
+					pixels.push(k);
+				}
+			}
+		}
+		marks.push({ pixels, seeds, top, low, left, right });
+	}
+	// (A mark in pieces - a logo of several colors on one in the jersey's -
+	// is one: pieces a pixel apart.)
+	const one: Mark[] = [];
+	for (const mark of marks) {
+		let into: Mark | undefined;
+		for (const m of one) {
+			if (
+				mark.left <= m.right + s &&
+				mark.right >= m.left - s &&
+				mark.top <= m.low + s &&
+				mark.low >= m.top - s
+			) {
+				into = m;
+				break;
+			}
+		}
+		if (into) {
+			into.pixels.push(...mark.pixels);
+			into.seeds.push(...mark.seeds);
+			into.top = Math.min(into.top, mark.top);
+			into.low = Math.max(into.low, mark.low);
+			into.left = Math.min(into.left, mark.left);
+			into.right = Math.max(into.right, mark.right);
+		} else {
+			one.push({ ...mark, pixels: [...mark.pixels], seeds: [...mark.seeds] });
+		}
+	}
+	const out = data.slice();
+	const decals: Decal[] = [];
+	const reach = Math.max(1, Math.round(s / 2));
+	const mid = (ART_PANELS.front.x + ART_PANELS.front.w / 2) * s - x0;
+	for (const mark of one) {
+		const top = (y0 + mark.top) / s;
+		const low = (y0 + mark.low + 1) / s;
+		const wide = (mark.right + 1 - mark.left) / s;
+		const cut = top >= CUT_FROM && low * s > below;
+		const small =
+			top >= MARKS_FROM &&
+			low * s <= below &&
+			wide <= SMALL.w &&
+			low - top <= SMALL.h &&
+			mark.seeds.length >= 6 * s * s &&
+			// (Not one under his neck, which hides it.)
+			Math.abs((mark.left + mark.right + 1) / 2 - mid) > 6 * s;
+		if (!cut && !small) {
+			continue;
+		}
+		const mine = new Uint8Array(w * h);
+		for (const j of mark.pixels) {
+			mine[j] = 1;
+		}
+		if (small) {
+			// Lifted off the picture as it was drawn: what of it is in other
+			// colors than the jersey's (its soft edges too), from where it shows
+			// on the jersey on into its edges, where the picture as laid has
+			// smeared it, a little round its box.
+			const m = MARK_REACH * s;
+			const l = Math.max(0, mark.left - m);
+			const r = Math.min(w - 1, mark.right + m);
+			const t = Math.max(0, mark.top - m);
+			const b = Math.min(h - 1, mark.low + m);
+			const dw = r - l + 1;
+			const dh = b - t + 1;
+			// (Its colors, and what's between them and the jersey's - its soft
+			// edges - but not a trim painted beside it in another color.)
+			const inks: [number, number, number][] = [];
+			for (const j of mark.seeds) {
+				const o = at(j);
+				const c: [number, number, number] = [raw[o]!, raw[o + 1]!, raw[o + 2]!];
+				if (
+					Math.hypot(c[0] - rgb[0], c[1] - rgb[1], c[2] - rgb[2]) > 120 &&
+					inks.length < 8 &&
+					!inks.some(
+						(k) => Math.hypot(k[0] - c[0], k[1] - c[1], k[2] - c[2]) < 40,
+					)
+				) {
+					inks.push(c);
+				}
+			}
+			const differs = (j: number) => {
+				const o = at(j);
+				if (
+					raw[o + 3]! < 32 ||
+					Math.abs(raw[o]! - rgb[0]) +
+						Math.abs(raw[o + 1]! - rgb[1]) +
+						Math.abs(raw[o + 2]! - rgb[2]) <=
+						30
+				) {
+					return false;
+				}
+				for (const k of inks) {
+					// (Nearest it on the way from the jersey's color to the ink.)
+					const d = [k[0] - rgb[0], k[1] - rgb[1], k[2] - rgb[2]];
+					const p = [
+						raw[o]! - rgb[0],
+						raw[o + 1]! - rgb[1],
+						raw[o + 2]! - rgb[2],
+					];
+					const dd = d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2;
+					const f = Math.max(
+						0,
+						Math.min(1, (p[0]! * d[0]! + p[1]! * d[1]! + p[2]! * d[2]!) / dd),
+					);
+					if (
+						Math.hypot(
+							p[0]! - f * d[0]!,
+							p[1]! - f * d[1]!,
+							p[2]! - f * d[2]!,
+						) < 48
+					) {
+						return true;
+					}
+				}
+				return inks.length === 0;
+			};
+			const taken = new Uint8Array(dw * dh);
+			const todo = mark.seeds.filter((j) => differs(j));
+			for (const j of todo) {
+				taken[(Math.floor(j / w) - t) * dw + (j % w) - l] = 1;
+			}
+			while (todo.length > 0) {
+				const j = todo.pop()!;
+				const y = Math.floor(j / w);
+				const x = j % w;
+				for (let dy = -1; dy <= 1; dy++) {
+					for (let dx = -1; dx <= 1; dx++) {
+						const xx = x + dx;
+						const yy = y + dy;
+						if (xx < l || xx > r || yy < t || yy > b) {
+							continue;
+						}
+						const q = (yy - t) * dw + xx - l;
+						if (!taken[q] && differs(yy * w + xx)) {
+							taken[q] = 1;
+							todo.push(yy * w + xx);
+						}
+					}
+				}
+			}
+			// (Its box: just what was taken.)
+			let tl = dw;
+			let tr = -1;
+			let tt = dh;
+			let tb = -1;
+			for (let q = 0; q < dw * dh; q++) {
+				if (taken[q]) {
+					tl = Math.min(tl, q % dw);
+					tr = Math.max(tr, q % dw);
+					tt = Math.min(tt, Math.floor(q / dw));
+					tb = Math.max(tb, Math.floor(q / dw));
+				}
+			}
+			if (tr >= 0) {
+				const cw = tr - tl + 1;
+				const ch = tb - tt + 1;
+				const decal = new Uint8ClampedArray(cw * ch * 4);
+				for (let y = tt; y <= tb; y++) {
+					for (let x = tl; x <= tr; x++) {
+						if (taken[y * dw + x]) {
+							const o = at((y + t) * w + x + l);
+							decal.set(raw.subarray(o, o + 4), ((y - tt) * cw + x - tl) * 4);
+						}
+					}
+				}
+				decals.push({
+					data: decal,
+					w: cw,
+					h: ch,
+					scale: s,
+					x: (x0 + l + tl) / s,
+					y: (y0 + t + tt) / s - ART_JERSEY.y,
+				});
+			}
+		}
+		// Off the picture, soft edges too (not into another mark).
+		for (const j of mark.pixels) {
+			const y = Math.floor(j / w);
+			const x = j % w;
+			for (let dy = -reach; dy <= reach; dy++) {
+				for (let dx = -reach; dx <= reach; dx++) {
+					const xx = x + dx;
+					const yy = y + dy;
+					if (xx < 0 || xx >= w || yy < 0 || yy >= h) {
+						continue;
+					}
+					const k = yy * w + xx;
+					if (label[k]! >= 0 && mine[k] !== 1 && marked[k] === 1) {
+						continue;
+					}
+					const o = at(k);
+					out[o] = rgb[0];
+					out[o + 1] = rgb[1];
+					out[o + 2] = rgb[2];
+					out[o + 3] = 255;
+				}
+			}
+		}
+	}
+	return { data: out, decals };
+};
+
+// --- What a picture paints along its own neck ---
+//
+// A picture's neck is cut higher than the portrait's, and his straps are
+// fitted from the armhole in (see pictureAt), so the trim a picture paints
+// along its own neck - often wider than the template's, filling the tops of
+// its straps - would show inside his strap, away from his neck: a stripe or
+// a patch in the trim's colors. On the straps, what is in the neck trim's
+// colors from the neck in is painted over in the straps' own color (the
+// commonest there that isn't one of the trim's). A picture whose straps are
+// in one of the trim's colors keeps its straps as they are.
+const NEAR_TRIM = 120;
+const NEAR_STRAP = 60;
+const NEAR_BLEND = 40;
+const ARM_PAST = 8;
+const STRAP_SHARE = 0.3;
+// The straps' rows of the template: the front shows there, but not across
+// the middle.
+let strapRowsOnTemplate: number[] | undefined;
+const strapRows = () => {
+	if (!strapRowsOnTemplate) {
+		const seen = templateSeen();
+		const { x: x0, w } = ART_PANELS.front;
+		const mid = x0 + w / 2;
+		const rows: number[] = [];
+		for (let r = ART_JERSEY.y; r < ART_JERSEY.y + ART_JERSEY.h; r++) {
+			if (seen[r * ART_W + mid] === 1) {
+				break;
+			}
+			for (let x = x0; x < x0 + w; x++) {
+				if (seen[r * ART_W + x] === 1) {
+					rows.push(r);
+					break;
+				}
+			}
+		}
+		strapRowsOnTemplate = rows;
+	}
+	return strapRowsOnTemplate;
+};
+
+// How far a pixel of `data` is from a color, and whether it's near one of
+// the trim's.
+const apartAt = (data: Uint8ClampedArray, o: number, c: readonly number[]) =>
+	Math.abs(data[o]! - c[0]!) +
+	Math.abs(data[o + 1]! - c[1]!) +
+	Math.abs(data[o + 2]! - c[2]!);
+// How far a pixel's color is from the line between two colors.
+const offLine = (
+	data: Uint8ClampedArray,
+	o: number,
+	a: readonly number[],
+	b: readonly number[],
+) => {
+	let ab = 0;
+	let t = 0;
+	for (let k = 0; k < 3; k++) {
+		ab += (b[k]! - a[k]!) ** 2;
+		t += (data[o + k]! - a[k]!) * (b[k]! - a[k]!);
+	}
+	t = ab > 0 ? Math.max(0, Math.min(1, t / ab)) : 0;
+	let d = 0;
+	for (let k = 0; k < 3; k++) {
+		d += (data[o + k]! - (a[k]! + t * (b[k]! - a[k]!))) ** 2;
+	}
+	return Math.sqrt(d);
+};
+const trimColors = (bands: readonly TrimBand[]) =>
+	bands.flatMap((b) => {
+		const c = rgbOf(b.color);
+		return c ? [c] : [];
+	});
+
+// The straps' own color, if they have one: most of what isn't the neck
+// trim's. Straps in one of the trim's colors have none.
+const strapColorOf = (
+	data: Uint8ClampedArray,
+	s: number,
+	neck: readonly TrimBand[],
+): number[] | undefined => {
+	const seen = templateSeen();
+	const W = ART_W * s;
+	const { x: x0, w } = ART_PANELS.front;
+	const trims = trimColors(neck);
+	// (Each color, to a few levels, with how often it's there and its sum.)
+	const counts = new Map<number, [number, number, number, number]>();
+	let all = 0;
+	for (const r of strapRows()) {
+		for (let x = x0; x < x0 + w; x++) {
+			if (seen[r * ART_W + x] !== 1) {
+				continue;
+			}
+			const o = ((r * s + (s >> 1)) * W + x * s + (s >> 1)) * 4;
+			if (data[o + 3]! < 128) {
+				continue;
+			}
+			all++;
+			if (trims.some((c) => apartAt(data, o, c) < NEAR_STRAP)) {
+				continue;
+			}
+			const key =
+				((data[o]! >> 3) << 10) |
+				((data[o + 1]! >> 3) << 5) |
+				(data[o + 2]! >> 3);
+			const c = counts.get(key) ?? [0, 0, 0, 0];
+			c[0]++;
+			c[1] += data[o]!;
+			c[2] += data[o + 1]!;
+			c[3] += data[o + 2]!;
+			counts.set(key, c);
+		}
+	}
+	let best: [number, number, number, number] | undefined;
+	for (const c of counts.values()) {
+		if (!best || c[0] > best[0]) {
+			best = c;
+		}
+	}
+	if (!best || best[0] < STRAP_SHARE * all) {
+		return undefined;
+	}
+	const n = best[0];
+	return [
+		Math.round(best[1] / n),
+		Math.round(best[2] / n),
+		Math.round(best[3] / n),
+	];
+};
+
+const neckPaintOff = (
+	data: Uint8ClampedArray,
+	s: number,
+	neck: readonly TrimBand[],
+	strap: readonly number[],
+) => {
+	const seen = templateSeen();
+	const W = ART_W * s;
+	const { x: x0, w } = ART_PANELS.front;
+	const mid = x0 + w / 2;
+	const trims = trimColors(neck);
+	// (In one of the trim's colors, or between two of them or one and the
+	// strap's - a pixel the bands' edges blend.)
+	const ends = [...trims, strap];
+	const trimmedAt = (d: Uint8ClampedArray, o: number) => {
+		if (trims.some((c) => apartAt(d, o, c) < NEAR_TRIM)) {
+			return true;
+		}
+		for (let i = 0; i < trims.length; i++) {
+			for (let j = i + 1; j < ends.length; j++) {
+				if (offLine(d, o, trims[i]!, ends[j]!) < NEAR_BLEND) {
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+	const rows = strapRows();
+	if (rows.length === 0) {
+		return;
+	}
+	// (Over the straps' tops, what's laid there is theirs too: his straps'
+	// tops are drawn from their first rows.)
+	for (let y = Math.max(0, rows[0]! - 2) * s; y < rows[0]! * s; y++) {
+		for (let px = x0 * s; px < (x0 + w) * s; px++) {
+			data.set(strap, (y * W + px) * 4);
+		}
+	}
+	// From each strap's neck edge in, row by row of the picture's pixels.
+	for (const r of rows) {
+		for (let y = r * s; y < (r + 1) * s; y++) {
+			for (const dir of [-1, 1]) {
+				const from = dir < 0 ? mid - 1 : mid;
+				const to = dir < 0 ? x0 : x0 + w - 1;
+				let x = from;
+				while (x !== to && seen[r * ART_W + x] !== 1) {
+					x += dir;
+				}
+				if (seen[r * ART_W + x] !== 1) {
+					continue;
+				}
+				const edge = dir < 0 ? (x + 1) * s - 1 : x * s;
+				// (What's laid in the neck hole is the strap's too: the
+				// portrait's strap reaches past the picture's at the top.)
+				for (let px = dir < 0 ? mid * s - 1 : mid * s; px !== edge; px += dir) {
+					data.set(strap, (y * W + px) * 4);
+				}
+				for (let px = edge; px >= x0 * s && px < (x0 + w) * s; px += dir) {
+					const o = (y * W + px) * 4;
+					if (
+						apartAt(data, o, strap) < NEAR_STRAP ||
+						!trimmedAt(data, o) ||
+						seen[r * ART_W + Math.floor(px / s)] !== 1
+					) {
+						break;
+					}
+					data.set(strap, o);
+				}
+				// (What's laid past its armhole is what's on the strap by it
+				// now, or the strap's own color if that's still trim: it was
+				// laid from the trim painted over.)
+				let arm = edge;
+				while (
+					arm + dir >= x0 * s &&
+					arm + dir < (x0 + w) * s &&
+					seen[r * ART_W + Math.floor((arm + dir) / s)] === 1
+				) {
+					arm += dir;
+				}
+				if (seen[r * ART_W + Math.floor(arm / s)] === 1) {
+					const o = (y * W + arm) * 4;
+					const c =
+						apartAt(data, o, strap) >= NEAR_STRAP && trimmedAt(data, o)
+							? strap
+							: data.slice(o, o + 3);
+					for (
+						let n = 0, q = arm + dir;
+						n < ARM_PAST * s &&
+						q >= x0 * s &&
+						q < (x0 + w) * s &&
+						seen[r * ART_W + Math.floor(q / s)] !== 1;
+						n++, q += dir
+					) {
+						data.set(c, (y * W + q) * 4);
+					}
+				}
+			}
+		}
+	}
+};
+
+// Where a mark drawn whole goes on the portrait: on its strap, as low as its
+// rows on the picture are (or lower, where there's more room), centered
+// between the trims there with MARK_ROOM round it (and above the
+// portrait's bottom), at the picture's size if
+// it fits (as far down as half that if not). Its box on the face, or none if
+// it can't fit.
+const NECK = bezier([110, 510], [110, 510], [120, 590], [200, 590]);
+const apartFrom = (
+	pts: Pt[],
+	x0: number,
+	y0: number,
+	x1: number,
+	y1: number,
+) => {
+	let best = Infinity;
+	for (const [x, y] of pts) {
+		const dx = Math.max(x0 - x, 0, x - x1);
+		const dy = Math.max(y0 - y, 0, y - y1);
+		best = Math.min(best, Math.hypot(dx, dy));
+	}
+	return best;
+};
+export const placeMark = (
+	decal: Pick<Decal, "w" | "h" | "scale" | "x" | "y">,
+	clear: { arm: number; neck: number },
+): { x: number; y: number; w: number; h: number } | undefined => {
+	const cut = pictureCut();
+	const k0 = (FACE_BOTTOM - FACE_TOP) / (PICTURE_BOTTOM - cut.top);
+	const tw = decal.w / decal.scale;
+	const th = decal.h / decal.scale;
+	const right = decal.x + tw / 2 > ART_PANELS.front.x + ART_PANELS.front.w / 2;
+	const want = FACE_TOP + (decal.y + th / 2 - cut.top) * k0;
+	for (let k = k0; k >= k0 / 2; k -= k0 / 20) {
+		const w = tw * k;
+		const h = th * k;
+		for (let yc = want; yc + h / 2 <= FACE_BOTTOM - MARK_ROOM; yc += 0.5) {
+			const y0 = yc - h / 2;
+			const y1 = yc + h / 2;
+			// (As on his right strap, the left as you face him.)
+			let lo = faceArm(y0);
+			let hi = MIDDLE - w;
+			if (apartFrom(ARM, hi, y0, hi + w, y1) < clear.arm) {
+				continue;
+			}
+			// The leftmost it can be clear of his armhole, and the rightmost
+			// clear of his neck.
+			let a = lo;
+			let b = hi;
+			for (let n = 0; n < 24; n++) {
+				const m = (a + b) / 2;
+				if (apartFrom(ARM, m, y0, m + w, y1) >= clear.arm) {
+					b = m;
+				} else {
+					a = m;
+				}
+			}
+			lo = b;
+			if (apartFrom(NECK, lo, y0, lo + w, y1) < clear.neck) {
+				continue;
+			}
+			a = lo;
+			b = hi;
+			for (let n = 0; n < 24; n++) {
+				const m = (a + b) / 2;
+				if (apartFrom(NECK, m, y0, m + w, y1) >= clear.neck) {
+					a = m;
+				} else {
+					b = m;
+				}
+			}
+			hi = a;
+			const x = (lo + hi) / 2;
+			return { x: right ? 2 * MIDDLE - x - w : x, y: y0, w, h };
+		}
+	}
+	return undefined;
+};
+
+export const portraitOf = (
+	art: KitArt,
+	team: { jersey: string; trim: string },
+) => {
+	const madeIn = madeInOf(art, ART_JERSEY);
+	const laid = { data: laidPixels(art), scale: art.scale };
+	const trim = portraitTrimOf(art, laid, art.trim ?? team.trim);
+	// (The neck's own trim painted over first, the marks by his neck are
+	// told from the straps' own color - where they aren't in the color the
+	// jersey is mostly made in, a maker's mark on them is still one.)
+	const strap = strapColorOf(laid.data, art.scale, trim.neck);
+	let painted = laid.data;
+	if (strap) {
+		painted = laid.data.slice();
+		neckPaintOff(painted, art.scale, trim.neck, strap);
+	}
+	const around = strap ? toHex(strap[0]!, strap[1]!, strap[2]!) : madeIn;
+	const { data, decals } = around
+		? marksOff(art.data, painted, art.scale, around)
+		: { data: painted.slice(), decals: [] };
+	const clear = {
+		arm: deepestOf(trim.arms) + MARK_ROOM,
+		neck: deepestOf(trim.neck) + MARK_ROOM,
+	};
+	const marks: PlacedMark[] = [];
+	for (const decal of decals) {
+		const box = placeMark(decal, clear);
+		if (box) {
+			marks.push({ decal, ...box });
+		}
+	}
+	return {
+		pixels: portraitPixels({ data, scale: art.scale }, marks),
+		madeIn: madeIn ?? team.jersey,
+		trim,
+	};
+};

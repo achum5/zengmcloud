@@ -1189,113 +1189,338 @@ tr.table-warning:hover > td {
 }
 
 // The live game's header in place of the title bar (see MatchupLine): the
-// teams and their records, the network's logo at the right. The line, the
-// total and the series go under the teams on a phone; on a wide screen
-// beside them when there's room, else under them, never over them.
+// game's banner (.mb-banner) as a bar - each team's half in its colors with
+// the weave, split on a slant, its stripes at its end, its logo, the city
+// small over the name and its record toward the middle - and over the split
+// the dark box: what game it is over the series going in, the line and the
+// total. No taller than the line of words it took the place of: 2.25rem and
+// a smaller gap under it; in a narrow header (a phone) 3rem, the teams'
+// abbreviations with their records under them, each fact on a line of its
+// own. Sized to its own width (the page's column), not the window's.
+.live-matchup-wrap {
+	container-type: inline-size;
+}
 .live-matchup {
-	display: flex;
-	flex-wrap: wrap;
+	--weave: repeating-linear-gradient(
+		135deg,
+		rgba(255, 255, 255, 0.035) 0 2px,
+		transparent 2px 6px
+	);
+	--lm-slant: 0.6rem;
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 	align-items: center;
-	column-gap: 12px;
-	row-gap: 2px;
-	margin-bottom: 0.75rem;
+	height: 2.25rem;
+	margin-bottom: 0.375rem;
+	border-radius: 0.375rem;
+	overflow: hidden;
+
+	// (Each half's ground, under the words: the split down the middle, on
+	// a slant.)
+	&::before,
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+	}
+	&::before {
+		background: var(--weave), var(--tb0-bg);
+		clip-path: polygon(
+			0 0,
+			calc(50% + var(--lm-slant)) 0,
+			calc(50% - var(--lm-slant)) 100%,
+			0 100%
+		);
+	}
+	&::after {
+		background: var(--weave), var(--tb1-bg);
+		clip-path: polygon(
+			calc(50% + var(--lm-slant)) 0,
+			100% 0,
+			100% 100%,
+			calc(50% - var(--lm-slant)) 100%
+		);
+	}
 }
-// (On a phone its pieces sit in the row above as if it weren't there.)
-.live-matchup-main {
-	display: contents;
-}
-.live-matchup-teams {
+.live-matchup-half {
+	position: relative;
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	column-gap: 8px;
+	gap: 0.5rem;
+	height: 100%;
 	min-width: 0;
-	margin: 0;
-	font-size: 20px;
-	line-height: 1.25;
+	padding: 0 0.6rem 0 2.35rem;
 }
-.live-matchup-team {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	white-space: nowrap;
+.live-matchup-half-0 {
+	--tb-accent: var(--tb0-accent);
+	color: var(--tb0-fg);
+}
+.live-matchup-half-1 {
+	--tb-accent: var(--tb1-accent);
+	color: var(--tb1-fg);
+	flex-direction: row-reverse;
+	padding: 0 2.35rem 0 0.6rem;
+	text-align: right;
+}
+// The banner's stripes (.tb-stripes), the bar's height, at each end.
+.live-matchup-stripes {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0.55rem;
+	display: flex;
+	gap: 0.22rem;
+	pointer-events: none;
+	span {
+		display: block;
+		width: 0.3rem;
+		background: var(--tb-accent);
+		transform: skewX(-18deg);
+	}
+}
+.live-matchup-half-1 .live-matchup-stripes {
+	left: auto;
+	right: 0.55rem;
 }
 .live-matchup-logo {
 	flex-shrink: 0;
+	filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.3));
 }
-.live-matchup-seed,
-.live-matchup-record,
-.live-matchup-at {
-	color: var(--bs-secondary-color);
-	font-weight: 400;
+// The city over the name, the record by the name toward the middle.
+.live-matchup-words {
+	display: grid;
+	grid-template-columns: minmax(0, auto) auto;
+	grid-template-areas:
+		"k k"
+		"n r";
+	align-items: baseline;
+	column-gap: 0.5rem;
+	min-width: 0;
+}
+.live-matchup-half-1 .live-matchup-words {
+	grid-template-columns: auto minmax(0, auto);
+	grid-template-areas:
+		"k k"
+		"r n";
+}
+.live-matchup-kicker {
+	grid-area: k;
+	overflow: hidden;
+	font-size: 0.6rem;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	line-height: 1.1;
+	text-overflow: ellipsis;
+	text-transform: uppercase;
+	white-space: nowrap;
+	opacity: 0.85;
+}
+.live-matchup-name {
+	grid-area: n;
+	overflow: hidden;
+	font-size: 1.05rem;
+	font-weight: 900;
+	letter-spacing: -0.01em;
+	line-height: 1.1;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.live-matchup-name-short {
+	display: none;
 }
 .live-matchup-seed {
+	margin-right: 0.3em;
 	font-size: 0.8em;
+	font-weight: 700;
+	opacity: 0.85;
+}
+.live-matchup-record {
+	grid-area: r;
+	font-size: 0.95rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	opacity: 0.85;
+}
+// The middle: the banner's dark box (.mb-extra), what game it is in its
+// FINAL's capitals over the facts, the network's logo at its left.
+.live-matchup-mid {
+	display: flex;
+	justify-content: center;
+	min-width: 0;
+}
+.live-matchup-box {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	padding: 0.12rem 0.55rem 0.14rem;
+	border-radius: var(--bs-border-radius-sm);
+	background: rgba(12, 14, 18, 0.55);
+	color: #fff;
+	text-align: center;
+	white-space: nowrap;
 }
 .live-matchup-national {
 	flex-shrink: 0;
-	margin-left: auto;
-	height: 24px;
-	font-size: 0.65rem;
-
+	height: 1.35rem;
+	padding-right: 0.45rem;
+	border-right: 1px solid rgba(255, 255, 255, 0.16);
+	color: #fff;
 	img {
 		height: 100%;
 		width: auto;
-		max-width: 72px;
+		max-width: 3.5rem;
+	}
+	.national-logo-light {
+		display: none;
+	}
+	.national-logo-dark {
+		display: block;
 	}
 }
-// A dot before every fact, the dot that starts a line cut off (the row is
-// pulled left by one dot and clipped there), so a line that wraps never
-// opens with one.
+.live-matchup-kind {
+	font-size: 0.6rem;
+	font-weight: 800;
+	letter-spacing: 0.1em;
+	line-height: 1.2;
+	text-transform: uppercase;
+}
 .live-matchup-facts {
-	display: flex;
-	flex-wrap: wrap;
-	flex-basis: calc(100% + 1.2em);
-	order: 1;
-	min-width: 0;
-	margin-left: -1.2em;
-	clip-path: inset(0 0 0 1.2em);
-	color: var(--bs-secondary-color);
-	font-size: 0.875rem;
+	font-size: 0.7rem;
+	font-weight: 600;
+	line-height: 1.25;
+	font-variant-numeric: tabular-nums;
+	color: rgba(255, 255, 255, 0.8);
 }
-.live-matchup-fact {
-	white-space: nowrap;
-
-	&::before {
-		content: "·";
-		display: inline-block;
-		width: 1.2em;
-		text-align: center;
+.live-matchup-series {
+	color: #fff;
+	font-weight: 700;
+}
+// Right on top of the game under it (nothing between them): no gap, the
+// bar's foot and the 3D window's top square, joined. (And no gutter over
+// the pinned part on a phone: its row's, a band of page over the bar's
+// foot.)
+.live-matchup-wrap:has(+ .gamecast) .live-matchup {
+	margin-bottom: 0;
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+.live-matchup-wrap + .gamecast > .gamecast-pin > .row {
+	--bs-gutter-y: 0;
+}
+.live-matchup-wrap + .gamecast .gamecast-court-picture > .mb-3 {
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+// A wide screen: the bar over the 3D window alone, as wide as it, the score
+// by quarter beside them from the bar's top.
+@include media-breakpoint-up(lg) {
+	.live-matchup-wrap:has(~ .gamecast) {
+		// (The 3D window's column: .col-lg-8 of a .g-3 row.)
+		width: calc((100% + 1rem) * 2 / 3 - 1rem);
+	}
+	.live-matchup-wrap + .gamecast > .gamecast-pin > .row > .col-lg-4 {
+		margin-top: -2.25rem;
 	}
 }
-@include media-breakpoint-up(md) {
+// (The full names cut off: their abbreviations - see useShortNames.)
+.live-matchup-short {
+	.live-matchup-kicker,
+	.live-matchup-name-full {
+		display: none;
+	}
+	.live-matchup-name-short {
+		display: inline;
+	}
+}
+// A phone: the bar 3rem, no stripes; each team's abbreviation over its
+// record; in the box, each fact on a line of its own.
+@container (max-width: 599.98px) {
 	.live-matchup {
-		flex-wrap: nowrap;
-		column-gap: 16px;
+		--lm-slant: 0.45rem;
+		height: 3rem;
+		margin-bottom: 0.5rem;
 	}
-	.live-matchup-main {
-		display: flex;
-		flex: 1 1 auto;
-		flex-wrap: wrap;
+	.live-matchup-half {
+		gap: 0.4rem;
+		padding: 0 0.4rem 0 0.55rem;
+	}
+	.live-matchup-half-1 {
+		padding: 0 0.55rem 0 0.4rem;
+	}
+	.live-matchup-stripes {
+		display: none;
+	}
+	.live-matchup-words,
+	.live-matchup-half-1 .live-matchup-words {
+		grid-template-columns: minmax(0, auto);
+		grid-template-areas:
+			"n"
+			"r";
+		row-gap: 0.05rem;
+	}
+	.live-matchup-name {
+		font-size: 1.05rem;
+	}
+	.live-matchup-record {
+		font-size: 0.72rem;
+		line-height: 1.1;
+	}
+	// (The network's logo by what game it is, over the facts.)
+	.live-matchup-box {
+		max-width: calc(100cqw - 12.5rem);
+		white-space: normal;
+		display: grid;
+		grid-template-columns: auto auto;
+		grid-template-areas:
+			"net kind"
+			"facts facts";
+		justify-content: center;
 		align-items: center;
-		column-gap: 16px;
-		row-gap: 2px;
-		min-width: 0;
+		gap: 0.05rem 0.3rem;
+		padding: 0.12rem 0.45rem 0.15rem;
 	}
-	.live-matchup-teams {
-		column-gap: 10px;
-		font-size: 24px;
-	}
-	.live-matchup-facts {
-		flex-basis: auto;
-		font-size: 0.95rem;
+	.live-matchup-text {
+		display: contents;
 	}
 	.live-matchup-national {
-		height: 28px;
-
-		img {
-			max-width: 88px;
-		}
+		grid-area: net;
+		height: 0.75rem;
+		padding-right: 0;
+		border-right: 0;
+	}
+	.live-matchup-kind {
+		grid-area: kind;
+	}
+	.live-matchup-facts {
+		grid-area: facts;
+	}
+	// (Too long for the room the teams leave it: onto another line, the
+	// lines closer.)
+	.live-matchup-kind {
+		font-size: 0.55rem;
+		letter-spacing: 0.06em;
+		line-height: 1.1;
+		text-wrap: balance;
+	}
+	.live-matchup-facts {
+		font-size: 0.62rem;
+		line-height: 1.12;
+		text-wrap: balance;
+	}
+	// (Nothing by the kind but the kind: in the middle.)
+	.live-matchup-box:not(:has(.live-matchup-national)) .live-matchup-kind {
+		grid-column: 1 / -1;
+	}
+	.live-matchup-series,
+	.live-matchup-lines {
+		display: block;
+	}
+	.live-matchup-dot {
+		display: none;
 	}
 }
 

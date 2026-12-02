@@ -24,6 +24,7 @@ import {
 	stadiumPictureIds,
 	storePicture,
 } from "../util/courtPictures.ts";
+import { portraitJerseys } from "../util/portraitJerseys.ts";
 import { takeArenaLooks } from "../core/game/replayLooks.ts";
 import {
 	draftClock as getDraftClock,
@@ -7557,6 +7558,10 @@ const getJerseySkins = async (ids: string[]) => {
 	return out;
 };
 
+// Which jersey pictures players' portraits wear, by the look they're drawn
+// in (see util/portraitJerseys.ts).
+const getPortraitJerseys = async () => portraitJerseys();
+
 // Save a team's uniform. The spec travels inside the same jersey string the
 // Manage Teams dropdown writes, so it flows through season snapshots, sync and
 // export like any preset - this just validates it and updates the current
@@ -9384,6 +9389,7 @@ const api = {
 		updateTeamUniform,
 		setJerseySkin,
 		getJerseySkins,
+		getPortraitJerseys,
 		updateTeamInfo,
 		applyRealTeamInfoNow,
 		realTeamInfoListed,

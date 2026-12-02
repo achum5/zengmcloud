@@ -2,6 +2,7 @@ import type { UpdateEvents } from "../../common/types.ts";
 import { isRefreshNavigation } from "./refreshNavigation.ts";
 import { router } from "../router/index.ts";
 import { viewManager } from "./viewManager.tsx";
+import { portraitJerseysOnUpdate } from "./portraitJerseys.ts";
 
 /**
  * Smartly update the currently loaded view or redirect to a new one.
@@ -19,6 +20,8 @@ export const realtimeUpdate = async (
 	raw?: Record<string, unknown>,
 	replace?: boolean,
 ) => {
+	portraitJerseysOnUpdate(updateEvents);
+
 	const refresh = isRefreshNavigation({
 		url,
 		pathname: router.location.pathname,

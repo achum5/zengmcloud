@@ -515,12 +515,12 @@ test("his lettering is laid out once, however many sizes he is drawn at", () => 
 		at(width);
 	}
 	assert.strictEqual(lettered, once);
-	// In closer than any of that: laid out at that size.
+	// In closer than any of that, and closer still (drawn coarser - see
+	// pxForScale): the big sheet is as fine as he is ever drawn (see
+	// SHEET_BIG), so never laid out again.
 	at(17);
-	assert.strictEqual(lettered, once * 2);
-	// And closer still, drawn coarser (see pxForScale): at no size bigger.
 	at(9);
-	assert.strictEqual(lettered, once * 2);
+	assert.strictEqual(lettered, once);
 });
 
 // Out of time for new pictures, a man may be drawn a frame or two as he

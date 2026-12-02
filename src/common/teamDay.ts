@@ -58,6 +58,7 @@ export type TeamDayKind =
 	| "postgame"
 	| "plane"
 	| "practice"
+	| "recovery"
 	| "allStarBreak"
 	| "tradeDeadline"
 	| "exitInterviews"
@@ -253,13 +254,11 @@ const dayOf = (input: TeamDayInput): TeamDay => {
 	if (today !== undefined && input.tradeDeadline === today) {
 		return about(next, "tradeDeadline");
 	}
-	// Its game the last night played, over as the pages show it: in the
-	// locker room after it, till the next night is played.
-	if (
-		last !== undefined &&
-		input.lastNight !== undefined &&
-		last.at >= input.lastNight
-	) {
+	// Its game played today, the day itself not over yet - played on its own
+	// (live, in a shared league), the rest of the league's still to come: in
+	// the locker room after it. Once the day is over they are gone, home or
+	// on to the next city that night (Alex 2026-12-02).
+	if (last !== undefined && today !== undefined && last.at === today) {
 		const day = about(last, "postgame");
 		delete day.inNights;
 		if (cityOf(last.homeTid) !== cityOf(tid)) {
@@ -303,7 +302,7 @@ const dayOf = (input: TeamDayInput): TeamDay => {
 		return day;
 	}
 
-	// No game tonight.
+	// No game today.
 	if (
 		input.allStar !== undefined &&
 		next !== undefined &&
@@ -312,16 +311,54 @@ const dayOf = (input: TeamDayInput): TeamDay => {
 	) {
 		return about(next, "allStarBreak");
 	}
-	// The day before a game somewhere else.
-	if (next && next.at === today + 1 && cityOf(next.homeTid) !== here) {
+	const practice = (city: string) => {
+		const day = about(next, "practice");
+		if (city !== cityOf(tid)) {
+			day.road = true;
+			day.city = city;
+		}
+		return day;
+	};
+	// DAYS BETWEEN GAMES (Alex 2026-12-02, and how teams go about them: a
+	// charter out the night of a road game; two practices a week or so; a
+	// day after a game with more days off to come for treatment and rest).
+	// Days since its last game, days to its next, and the days off between.
+	const daysSince = last ? today - last.at : Infinity;
+	const daysTo = next ? next.at - today : Infinity;
+	const off = daysSince + daysTo - 1;
+	// The first of two or more days off: its recovery day, at home - home
+	// that night from a road game.
+	const recovery = daysSince === 1 && off >= 2;
+	if (!input.dated) {
+		// (Off the NBA calendar: practice where it last played, but for
+		// that.)
+		return recovery ? about(next, "recovery") : practice(here);
+	}
+	const homeCity = cityOf(tid);
+	const there = next ? cityOf(next.homeTid) : homeCity;
+	if (there === homeCity) {
+		// Its next game at home: home that night from a road game.
+		return recovery ? about(next, "recovery") : practice(homeCity);
+	}
+	// Its next game away. Still there between two games in one city; with
+	// a day between from a road game somewhere else, on there that night.
+	if (last && cityOf(last.homeTid) === there) {
+		return practice(there);
+	}
+	if (last && here !== homeCity && off === 1) {
+		return practice(there);
+	}
+	// Otherwise flown there from home: the day before it, two days off or
+	// fewer (or before its first game); the day before that, more - and
+	// at practice in somebody else's gym there the day before the game.
+	const fly = last === undefined || off <= 2 ? 1 : 2;
+	if (daysTo === fly) {
 		return about(next, "plane");
 	}
-	const day = about(next, "practice");
-	if (here !== cityOf(tid)) {
-		day.road = true;
-		day.city = here;
+	if (daysTo < fly) {
+		return practice(there);
 	}
-	return day;
+	return recovery ? about(next, "recovery") : practice(homeCity);
 };
 
 // Its line under the picture: "Flying to Denver · at Nuggets tomorrow".
@@ -373,6 +410,8 @@ export const teamDayCaption = (
 		}
 		case "practice":
 			return and("Practice", vs && `next: ${vs}${when}`);
+		case "recovery":
+			return and("Recovery day", vs && `next: ${vs}${when}`);
 		case "allStarBreak":
 			return "All-Star break";
 		case "tradeDeadline":

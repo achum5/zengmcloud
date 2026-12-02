@@ -36,6 +36,17 @@ const SCREEN_SIG = 0.5;
 // (Another man's way on, past what he has decided: as he was going, this
 // many tenths at the most.)
 const ON_MOST = 4;
+// A pass caught is in his hands this long at the least (tenths) before it
+// goes on again: the catch and the throw each take his hands a beat. (NBA,
+// 13 games, 6,799 catches passed on: 3.6% within 0.2 s, most of those a
+// pass going by a man, not touched.) Caught and thrown on the one tick, he
+// was never seen to have it: the ball went from the passer back to the
+// passer.
+const HOLD_LEAST = 2;
+// A pass is in the air this long at the least (tenths): 0.2 s, and no
+// quicker than 48 ft a second (an NBA pass at its fastest) - as the floor's
+// splice draws it (see floor/inGame.ts AIR_LEAST, PASS_TOP).
+const airLeast = (d: number) => Math.max(2, Math.ceil(d / 4.8 - 1e-9));
 
 export type Kind = "rim" | "post" | "mid" | "three";
 const KINDS: Kind[] = ["rim", "post", "mid", "three"];
@@ -60,6 +71,11 @@ export type LearnedResult = {
 	kind: Kind;
 	t: number; // s from the start to the release
 	spot: [number, number];
+	// The shooter's last catch no later than this before the release (s):
+	// his jump shot begins then, the game's way (see learned/inGame.ts) - so
+	// the ball is in his hands as he dips into it, not flying in to them up
+	// at his set point.
+	catchBy?: number;
 };
 
 export type LearnedFrame = {
@@ -622,6 +638,9 @@ export const playLearned = (
 	frames: LearnedFrame[];
 	endHolder: number;
 	shotMiss: number;
+	// The shooter's last catch later than it may be (see lastF): there the
+	// ball would be coming to him as he goes up with it.
+	caughtLate: boolean;
 	// (The ball screens the plan asked for: when, from the start, by whom, for
 	// whom.)
 	screens: { t: number; s: number; u: number }[];
@@ -863,6 +882,11 @@ export const playLearned = (
 	let plan: { j: number; c: number; lx: number; ly: number } | undefined;
 	let npass = 0;
 	let lastPasser = -1;
+	// (When the man with it caught it - the one it starts with has had it.)
+	let caughtAt = -Infinity;
+	// The shooter's last catch this long before the shot at the latest
+	// (tenths): as soon as an NBA one ever is, or as his jumper begins.
+	const lastF = Math.max(cfg.minLast, Math.ceil((r.catchBy ?? 0) * 10 - 1e-6));
 	const hd = new Int8Array(n).fill(-1);
 	const flightFrames = (d: number) =>
 		d < 6 ? 0 : Math.round((cfg.flightA + cfg.flightB * d) * 10);
@@ -906,13 +930,37 @@ export const playLearned = (
 			true,
 			holder === shooter && (ast < 0 || lastPasser === ast),
 		];
-		const needF = cfg.minLast + 3;
+		const needF = lastF + 3;
 		if (rem < needF) {
 			if (holder === shooter && allow[4]) {
 				return { ctx, per, mates, plan: undefined };
 			}
 			for (let k = 0; k < 4; k++) {
 				allow[k] = mates[k] === shooter;
+			}
+		}
+		// Each mate's catch: no sooner than the ball can be there (his hands
+		// through the catch he made, the least air to him); no later than
+		// leaves the shooter his last catch in time - after any other man's,
+		// that man's hands through it and the least air on to the shooter.
+		// (A pass to a man who could not have it in time is not thrown; the
+		// shooter's own always may be, as soon as it can be.)
+		const wait = Math.max(0, caughtAt + HOLD_LEAST - t);
+		const apart = (a: number, b: number) =>
+			Math.hypot(xy[2 * a]! - xy[2 * b]!, xy[2 * a + 1]! - xy[2 * b + 1]!);
+		const soon = mates.map((j) => wait + airLeast(apart(holder, j)));
+		const late = mates.map((j) =>
+			j === shooter
+				? rem - lastF
+				: rem - lastF - HOLD_LEAST - airLeast(apart(j, shooter)),
+		);
+		for (let k = 0; k < 4; k++) {
+			if (
+				allow[k] &&
+				soon[k]! > late[k]! &&
+				!(mates[k] === shooter && holder !== shooter)
+			) {
+				allow[k] = false;
 			}
 		}
 		if (!allow.some(Boolean)) {
@@ -927,20 +975,27 @@ export const playLearned = (
 		if (k === 4) {
 			return { ctx, per, mates, plan: undefined };
 		}
+		// (When, by 0.2 s: the b-th caught 2b to 2b + 2 tenths on - within
+		// the soonest and latest above, as far as the 0.2 s allow.)
 		const dl = Float64Array.from(dt[k]!);
-		const hi = Math.max(1, Math.floor((rem - cfg.minLast) / 2));
+		const hi = Math.max(1, Math.floor(late[k]! / 2));
 		for (let b = hi; b < dl.length; b++) {
 			dl[b] = -Infinity;
 		}
-		dl[0] = -Infinity;
+		const lo = Math.max(1, Math.ceil(soon[k]! / 2) - 1);
+		for (let b = 0; b < Math.min(lo, dl.length); b++) {
+			dl[b] = -Infinity;
+		}
 		if (!dl.some(Number.isFinite)) {
-			dl[1] = 0;
+			dl[Math.min(lo, dl.length - 1)] = 0;
 		}
 		const b = pickFrom(dl, rng);
-		const dts = (b + rng.next()) * 0.2;
-		const w = plannerWhere(N, m[k]!, dts);
+		const drawn = (b + rng.next()) * 0.2;
 		const j = mates[k]!;
-		const dtf = Math.max(2, Math.round(dts * 10));
+		const dtf0 = Math.max(2, Math.round(drawn * 10));
+		const dtf = Math.max(soon[k]!, Math.min(dtf0, late[k]!), 2);
+		const dts = dtf === dtf0 ? drawn : dtf / 10;
+		const w = plannerWhere(N, m[k]!, dts);
 		// (Caught on the floor: no NBA man takes a pass out of bounds.)
 		const draw = (): [number, number] => {
 			const c = pickFrom(w.lw, rng);
@@ -1018,11 +1073,14 @@ export const playLearned = (
 			});
 			[lx, ly] = cand[pickFrom(lw, rng)]!;
 		}
+		// (Thrown to where he is to catch it: there no sooner than that far
+		// a pass can be.)
+		const dAt = Math.hypot(lx - xy[2 * holder]!, ly - xy[2 * holder + 1]!);
 		return {
 			ctx,
 			per,
 			mates,
-			plan: { j, dtf, lx, ly },
+			plan: { j, dtf: Math.max(dtf, wait + airLeast(dAt)), lx, ly },
 		};
 	};
 
@@ -1302,6 +1360,7 @@ export const playLearned = (
 		// The ball.
 		if (flight && t >= flight.c) {
 			holder = flight.to;
+			caughtAt = t;
 			lastPasser = flight.from;
 			npass++;
 			flight = undefined;
@@ -1343,8 +1402,15 @@ export const playLearned = (
 				plan.lx - gen[(t * 10 + holder) * 2]!,
 				plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
 			);
-			if (t >= plan.c - flightFrames(d)) {
-				const c = Math.max(plan.c, t + 1);
+			// (Let go as long before the catch as a pass that far flies - and
+			// no sooner than his hands are through his own catch of it - to
+			// get there as soon as it can after that.)
+			const air = airLeast(d);
+			if (
+				t >= plan.c - Math.max(flightFrames(d), air) &&
+				t >= caughtAt + HOLD_LEAST
+			) {
+				const c = Math.max(plan.c, t + air);
 				flight = {
 					f0: t,
 					x0: gen[(t * 10 + holder) * 2]!,
@@ -1758,5 +1824,11 @@ export const playLearned = (
 					gen[(rel * 10 + shooter) * 2 + 1]! - spot[1],
 				)
 			: Infinity;
-	return { frames, endHolder: holder, shotMiss, screens };
+	return {
+		frames,
+		endHolder: holder,
+		shotMiss,
+		caughtLate: holder === shooter && caughtAt > rel - lastF,
+		screens,
+	};
 };
