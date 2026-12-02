@@ -278,6 +278,11 @@ export const stridesThen = (
 			: n;
 	const i = Math.max(0, Math.min(n - 1, Math.floor(f)));
 	const u = n > 0 ? f - i : 0;
-	const at = (a: number[]) => (n > 0 ? a[i]! + (a[i + 1]! - a[i]!) * u : a[0]!);
-	return { ph: at(st.ph), len: [at(st.r), at(st.l)] };
+	return {
+		ph: lerpAt(st.ph, n, i, u),
+		len: [lerpAt(st.r, n, i, u), lerpAt(st.l, n, i, u)],
+	};
 };
+// (A list of `n` + 1 read `u` of the way from its `i`th to the next.)
+const lerpAt = (a: number[], n: number, i: number, u: number): number =>
+	n > 0 ? a[i]! + (a[i + 1]! - a[i]!) * u : a[0]!;

@@ -1651,7 +1651,12 @@ export const massesFor = (
 	P: (v: V3) => Seen,
 	// (Only these kinds, if said: the rest not wanted.)
 	keep?: ReadonlySet<number>,
-): { masses: Mass[]; add: AddMass } => {
+): {
+	masses: Mass[];
+	add: AddMass;
+	// (Whether masses of this kind are kept: what makes none not worked out.)
+	wants: (kind: number) => boolean;
+} => {
 	const masses: Mass[] = [];
 	const add: AddMass = (
 		A,
@@ -1702,7 +1707,7 @@ export const massesFor = (
 			y1: Math.max(a.y, b.y) + rmax,
 		});
 	};
-	return { masses, add };
+	return { masses, add, wants: (kind) => !keep || keep.has(kind) };
 };
 
 // His torso's own frame: up his spine from his hips (`pel`) at his lean,
@@ -1935,6 +1940,7 @@ export const handMasses = ({
 	grip,
 	b,
 	onto,
+	wants,
 }: {
 	add: AddMass;
 	H: number;
@@ -1955,6 +1961,9 @@ export const handMasses = ({
 	// Laid on a ball: the bend that keeps a finger from `base`, along `d`,
 	// `r` thick, on it (none, it does not reach).
 	onto?: (base: V3, d: V3, r: number) => Bend | undefined;
+	// (Whether masses of a kind are kept - see massesFor: none of the
+	// hand's, only where his knuckles and thumb grow from worked out.)
+	wants?: (kind: number) => boolean;
 }): { knuckles: V3; thumb: V3 } => {
 	const L = H * HAND_L;
 	const halfW = H * b.halfW;
@@ -1963,6 +1972,12 @@ export const handMasses = ({
 	// The palm: two masses side by side - or, thin through as a real one
 	// is (see HandBuild), three, narrower out of the wrist.
 	const knuckles = addV(wrist, h, L * 0.5);
+	if (wants && !wants(kind) && (nail === undefined || !wants(nail))) {
+		return {
+			knuckles,
+			thumb: addV(addV(wrist, h, L * 0.16), ts, halfW * 1.05),
+		};
+	}
 	for (const o of thin === undefined ? [-1, 1] : [-1, 0, 1]) {
 		add(
 			addV(addV(wrist, h, L * 0.1), ts, o * halfW * (thin ? 0.7 : 0.8)),
@@ -2582,7 +2597,7 @@ export const build = (
 		body,
 	);
 	const P = seerOf(cam, st, px, ox, oy);
-	const { masses, add } = massesFor(P, keep);
+	const { masses, add, wants } = massesFor(P, keep);
 	const sw = body.shoulderW;
 	const dp = body.depth;
 	const H = body.H;
@@ -2597,51 +2612,55 @@ export const build = (
 	const torso = (A: V3, B: V3, prof: Station[]) =>
 		add(A, B, prof, TORSO, G_TORSO);
 	const mine = buildsOf(body);
-	torsoMasses(torso, up, body, mine.torso, () => {
-		torso(up(0.86, -sw * 0.6), up(0.86, sw * 0.6), [
-			[0, dp * 0.38],
-			[0.5, dp * 0.42],
-			[1, dp * 0.38],
-		]);
-	});
+	if (wants(TORSO)) {
+		torsoMasses(torso, up, body, mine.torso, () => {
+			torso(up(0.86, -sw * 0.6), up(0.86, sw * 0.6), [
+				[0, dp * 0.38],
+				[0.5, dp * 0.42],
+				[1, dp * 0.38],
+			]);
+		});
+	}
 	// The neck, thick at the base, up into his head - wherever his head is,
 	// tipped to one side or turned with his shoulders as well (his head drawn
 	// there - see figure.ts - never off the top of his neck); the traps
 	// sloping up either side of it from his shoulders. Into his head the way
 	// it goes from his shoulders - bent right over, in at the back of it -
 	// not on round under his chin, a long neck out in front of him.
-	const neckFrom = up(0.9, 0, -dp * 0.05);
-	const toHead = v3(
-		sk.head.f - neckFrom.f,
-		sk.head.s - neckFrom.s,
-		sk.head.u - neckFrom.u,
-	);
-	const neckLong = Math.hypot(toHead.f, toHead.s, toHead.u) || 1;
-	const intoHead = (body.headR * 0.6) / neckLong;
-	add(
-		neckFrom,
-		v3(
-			sk.head.f - toHead.f * intoHead,
-			sk.head.s - toHead.s * intoHead,
-			sk.head.u - toHead.u * intoHead,
-		),
-		[
-			[0, sw * 0.43],
-			[0.5, sw * 0.35],
-			[1, sw * 0.33],
-		],
-		NECK,
-		G_NECK,
-	);
-	for (const sd of [-1, 1]) {
-		torso(
-			up(1.02, sd * sw * 0.14, -dp * 0.12),
-			up(0.88, sd * sw * 0.64, -dp * 0.04),
-			[
-				[0, dp * 0.3],
-				[1, dp * 0.4],
-			],
+	if (wants(NECK) || wants(TORSO)) {
+		const neckFrom = up(0.9, 0, -dp * 0.05);
+		const toHead = v3(
+			sk.head.f - neckFrom.f,
+			sk.head.s - neckFrom.s,
+			sk.head.u - neckFrom.u,
 		);
+		const neckLong = Math.hypot(toHead.f, toHead.s, toHead.u) || 1;
+		const intoHead = (body.headR * 0.6) / neckLong;
+		add(
+			neckFrom,
+			v3(
+				sk.head.f - toHead.f * intoHead,
+				sk.head.s - toHead.s * intoHead,
+				sk.head.u - toHead.u * intoHead,
+			),
+			[
+				[0, sw * 0.43],
+				[0.5, sw * 0.35],
+				[1, sw * 0.33],
+			],
+			NECK,
+			G_NECK,
+		);
+		for (const sd of [-1, 1]) {
+			torso(
+				up(1.02, sd * sw * 0.14, -dp * 0.12),
+				up(0.88, sd * sw * 0.64, -dp * 0.04),
+				[
+					[0, dp * 0.3],
+					[1, dp * 0.4],
+				],
+			);
+		}
 	}
 
 	const fwd = v3(1, 0, 0);
@@ -2679,7 +2698,10 @@ export const build = (
 		hand(
 			limb,
 			side,
-			armMasses(add, body, limb, side, G_ARM + side, UPPER, FORE, mine.arm),
+			wants(UPPER) || wants(FORE)
+				? armMasses(add, body, limb, side, G_ARM + side, UPPER, FORE, mine.arm)
+				: // (Which way his forearm goes, as armMasses has it.)
+					unit(subV(limb.end, limb.mid)),
 		);
 	};
 
@@ -2858,6 +2880,7 @@ export const build = (
 			nail: look.silhouette ? undefined : NAIL,
 			grip,
 			b: HAND_BUILD,
+			wants,
 			onto: ball
 				? (base, d, r) => {
 						const c = subV(ball, base);
@@ -2985,8 +3008,16 @@ export const build = (
 			},
 		);
 	};
-	leg(sk.legR, 0);
-	leg(sk.legL, 1);
+	if (
+		wants(THIGH) ||
+		wants(SHIN) ||
+		wants(SHOE) ||
+		wants(TONGUE) ||
+		wants(SHORTS)
+	) {
+		leg(sk.legR, 0);
+		leg(sk.legL, 1);
+	}
 
 	// (Letting go of it, his hands are only coming off where it was: it is
 	// gone from them, drawn where it is.)
@@ -4037,6 +4068,10 @@ export type MeshRig = {
 	restShoes: Mass[];
 	feet: number[];
 };
+// (A piece of the mesh's rig, as a mass. len: seen along it, not end on -
+// see paint's wristband.)
+const rigMass = (kind: number, group: number, side: number, A: V3, B: V3) =>
+	({ kind, group, side, A, B, len: 1 }) as unknown as Mass;
 // (`hem`: how far down his thighs his shorts come - see hemOf.)
 export const meshRig = (
 	b: Built,
@@ -4050,36 +4085,35 @@ export const meshRig = (
 		const leg = side ? sk.legL : sk.legR;
 		const arm = side ? sk.armL : sk.armR;
 		const tip = leg.tip ?? leg.end;
-		// (len: seen along it, not end on - see paint's wristband.)
-		const m = (kind: number, group: number, A: V3, B: V3) =>
-			({ kind, group, side, A, B, len: 1 }) as unknown as Mass;
 		if (name.startsWith("upper")) {
-			return m(UPPER, G_ARM + side, arm.root, arm.mid);
+			return rigMass(UPPER, G_ARM + side, side, arm.root, arm.mid);
 		}
 		if (name.startsWith("fore")) {
-			return m(FORE, G_ARM + side, arm.mid, arm.end);
+			return rigMass(FORE, G_ARM + side, side, arm.mid, arm.end);
 		}
 		if (name.startsWith("thigh")) {
-			return m(THIGH, G_LEG + side, leg.root, leg.mid);
+			return rigMass(THIGH, G_LEG + side, side, leg.root, leg.mid);
 		}
 		if (name.startsWith("hand")) {
-			return { ...m(NECK, G_HAND + side, arm.end, arm.tip ?? arm.end) };
+			return rigMass(NECK, G_HAND + side, side, arm.end, arm.tip ?? arm.end);
 		}
 		if (name.startsWith("shin")) {
-			return m(SHIN, G_LEG + side, leg.mid, leg.end);
+			return rigMass(SHIN, G_LEG + side, side, leg.mid, leg.end);
 		}
 		if (name === "shortsR" || name === "shortsL") {
-			return m(
+			return rigMass(
 				SHORTS,
 				G_SHORTS + side,
+				side,
 				lerpV(leg.root, leg.mid, 0.16),
 				lerpV(leg.root, leg.mid, MESH_HEM + hem - HEM_TODAY),
 			);
 		}
 		if (name.startsWith("foot") || name.startsWith("shoe")) {
-			return m(
+			return rigMass(
 				SHOE,
 				G_SHOE + side,
+				side,
 				lerpV(leg.end, tip, -0.32),
 				lerpV(leg.end, tip, 1.02),
 			);
@@ -4092,12 +4126,15 @@ export const meshRig = (
 			name === "head" ||
 			(!MESH_PAINTED && (name === "neck" || name === "torso"))
 		) {
-			return {
-				...m(NECK, name === "neck" ? G_NECK : G_TORSO, sk.chest, sk.head),
-				side: 0,
-			};
+			return rigMass(
+				NECK,
+				name === "neck" ? G_NECK : G_TORSO,
+				0,
+				sk.chest,
+				sk.head,
+			);
 		}
-		return { ...m(TORSO, G_TORSO, sk.pelvis, sk.chest), side: 0 };
+		return rigMass(TORSO, G_TORSO, 0, sk.pelvis, sk.chest);
 	});
 	// (His shorts, painted down his thighs to their hem.)
 	const mkShorts = MESH_KINDS.map((name) => {

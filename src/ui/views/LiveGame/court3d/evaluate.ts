@@ -88,6 +88,7 @@ import {
 	shotWith,
 	styledRun,
 	styledStance,
+	headOf,
 	skeleton,
 	SLIDE_NARROW,
 	standingReach,
@@ -2860,13 +2861,14 @@ const yawFrom = (
 		kept = new Map();
 		beatYaws.set(tr, kept);
 	}
-	const key = (k: number) => k * 3 + tag;
 	let k = g;
-	while (k > from && !kept.has(key(k))) {
+	while (k > from && !kept.has(k * 3 + tag)) {
 		k -= TURN_STEP;
 	}
 	let turning: Turning =
-		k > from ? kept.get(key(k))! : { yaw: yawTarget(tl, tr, from), sense: 0 };
+		k > from
+			? kept.get(k * 3 + tag)!
+			: { yaw: yawTarget(tl, tr, from), sense: 0 };
 	if (kept.size > 4096) {
 		kept.clear();
 	}
@@ -2887,7 +2889,7 @@ const yawFrom = (
 							? TURN_MAX * BODY_TURN
 							: TURN_MAX,
 		);
-		kept.set(key(k), turning);
+		kept.set(k * 3 + tag, turning);
 	}
 	return turning.yaw;
 };
@@ -3538,6 +3540,7 @@ type Doing = {
 	down?: number;
 	stepLen?: [number, number];
 	drive?: number;
+	bank?: number;
 	// On the strides of one of his runs - his legs, or under whatever his
 	// arms are doing, his stride's: which, and when on it (in a moment's
 	// stand between it and the next, its end).
@@ -3655,6 +3658,28 @@ const FORWARD = new Set<AnimName>([
 	"dribble",
 	"dribbleWalk",
 ]);
+// How far round he is turned off the way he goes, at `when` (radians) -
+// the way he goes at t, `heading`; the new possession sim's men's (`own`),
+// the way he goes then, not now: a corner rounded from one run into the
+// next turns it for a moment. (See shownSteps.)
+const offWay = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	own: boolean,
+	heading: number,
+	when: number,
+): number => {
+	const yaw = yawAt(tl, tr, when);
+	let way = heading;
+	if (own && when !== t) {
+		const there = spotAt(tr, when);
+		if (there.moving && there.hx * there.hx + there.hy * there.hy > 1e-6) {
+			way = Math.atan2(there.hy, there.hx);
+		}
+	}
+	return Math.abs(wrapAngle(yaw - way));
+};
 // The steps he shows on a run at t: its own - or, turned far enough from
 // the way he goes, a backpedal; or, round far enough, forward again.
 const shownSteps = (
@@ -3689,38 +3714,28 @@ const shownSteps = (
 			? carried
 			: Math.atan2(here.hy, here.hx);
 	const own = tl.gaits?.has(tr.pid) === true;
-	// (The new possession sim's men: against the way he goes then, not now -
-	// a corner rounded from one run into the next turns it for a moment.)
-	const headingAt = (when: number) => {
-		if (!own || when === t) {
-			return heading;
-		}
-		const there = spotAt(tr, when);
-		return there.moving && there.hx * there.hx + there.hy * there.hy > 1e-6
-			? Math.atan2(there.hy, there.hx)
-			: heading;
-	};
-	const offAt = (when: number) =>
-		Math.abs(wrapAngle(yawAt(tl, tr, when) - headingAt(when)));
-	const off0 = offAt(t);
+	const off0 = offWay(tl, tr, t, own, heading, t);
 	const hold = own ? GAIT_HOLD_OWN : GAIT_HOLD;
-	const offs = () =>
-		own
-			? [
-					off0,
-					offAt(t - hold),
-					offAt(t - hold / 2),
-					offAt(t + hold / 2),
-					offAt(t + hold),
-				]
-			: [off0, offAt(t - hold), offAt(t + hold)];
-	const off =
+	let off = off0;
+	if (
 		(anim !== "back" && off0 > OPEN_UP && !own) ||
 		(anim === "back" && off0 < TURN_ROUND)
-			? anim === "back"
-				? Math.max(...offs())
-				: Math.min(...offs())
-			: off0;
+	) {
+		const pick = anim === "back" ? Math.max : Math.min;
+		off = own
+			? pick(
+					off0,
+					offWay(tl, tr, t, own, heading, t - hold),
+					offWay(tl, tr, t, own, heading, t - hold / 2),
+					offWay(tl, tr, t, own, heading, t + hold / 2),
+					offWay(tl, tr, t, own, heading, t + hold),
+				)
+			: pick(
+					off0,
+					offWay(tl, tr, t, own, heading, t - hold),
+					offWay(tl, tr, t, own, heading, t + hold),
+				);
+	}
 	if (
 		anim !== "back" &&
 		(own ? off0 > OPEN_UP - BACK_BAND && backHeld(tl, tr, t) : off > OPEN_UP) &&
@@ -3730,7 +3745,14 @@ const shownSteps = (
 		// he comes round.)
 		!(
 			t - run.mv.t0 < SET_OFF_TURN_MS &&
-			offAt(Math.min(run.mv.t1, run.mv.t0 + SET_OFF_TURN_MS)) <= OPEN_UP
+			offWay(
+				tl,
+				tr,
+				t,
+				own,
+				heading,
+				Math.min(run.mv.t1, run.mv.t0 + SET_OFF_TURN_MS),
+			) <= OPEN_UP
 		)
 	) {
 		// (The new possession sim's men, at a walk: walking backward, up on
@@ -3924,21 +3946,29 @@ const gaitOf = (
 	// (Short steps, slow - see shortSteps. On the other gait's, each as long
 	// in feet.)
 	const most = tl.gaits?.has(tr.pid) ? lenMost(shown) : 1;
-	const as = (len: number) =>
-		Math.min(most, Math.max(LEN_MIN, (len * strideOf(anim)) / strideOf(shown)));
-	const len: [number, number] = shown === anim ? own : [as(own[0]), as(own[1])];
+	const len: [number, number] =
+		shown === anim
+			? own
+			: [lenIn(own[0], most, anim, shown), lenIn(own[1], most, anim, shown)];
 	const short = len[0] !== 1 || len[1] !== 1;
 	// (At the other gait's stride, so his feet stay planted - over this run
 	// only: where it starts, his feet are where the one before left them.)
-	return {
+	const out: { anim: AnimName; phase: number; len?: [number, number] } = {
 		anim: shown,
 		phase:
 			shown === anim
 				? phase
 				: phase + alongRun(run, t) * (1 / strideOf(shown) - 1 / strideOf(anim)),
-		...(short ? { len } : {}),
 	};
+	if (short) {
+		out.len = len;
+	}
+	return out;
 };
+// (A step as long in feet at another stride - `a`'s laid at `b`'s - no
+// shorter than LEN_MIN, no longer than `most`.)
+const lenIn = (len: number, most: number, a: AnimName, b: AnimName) =>
+	Math.min(most, Math.max(LEN_MIN, (len * strideOf(a)) / strideOf(b)));
 // UP ON THE BALL: this near the man with it, and still in front of him -
 // nearer the rim he goes at than he is - at no more than a slide's pace, a
 // defender stays down in his stance through every step: across with him,
@@ -4181,6 +4211,8 @@ const footDownAt = (tr: Track, k: number, t: number): number => {
 		start === undefined ? 0 : 1 - smooth01((t - start.s0) / STOP_STEP_MS),
 	);
 };
+// (One run handing on to the next: where it ends, the next begins.)
+const runsMeet = (a: Run, b: Run) => Math.abs(a.s1 - b.s0) <= 1;
 // The run he pulls up to a stop at the end of, and the one he set off from
 // a stop at the start of, round t: this run's own ends - or, his pace
 // across a join still a stop's (a run handing on to one going on at more
@@ -4192,12 +4224,11 @@ const stopsAbout = (
 	t: number,
 	within: number,
 ): { stop?: Run; start?: Run } => {
-	const near = (a: Run, b: Run) => Math.abs(a.s1 - b.s0) <= 1;
 	let stop: Run | undefined;
 	for (let j = k; ; j++) {
 		const r = runOf(tr, j);
 		const next = j + 1 < tr.moves.length ? runOf(tr, j + 1) : undefined;
-		const on = next !== undefined && near(r, next);
+		const on = next !== undefined && runsMeet(r, next);
 		if ((on ? Math.max(r.v1, next.v0) : r.v1) < LEGS_FTPS) {
 			stop = r;
 			break;
@@ -4210,7 +4241,7 @@ const stopsAbout = (
 	for (let j = k; ; j--) {
 		const r = runOf(tr, j);
 		const prev = j > 0 ? runOf(tr, j - 1) : undefined;
-		const on = prev !== undefined && near(prev, r);
+		const on = prev !== undefined && runsMeet(prev, r);
 		if ((on ? Math.max(r.v0, prev.v1) : r.v0) < LEGS_FTPS) {
 			start = r;
 			break;
@@ -4219,10 +4250,14 @@ const stopsAbout = (
 			break;
 		}
 	}
-	return {
-		...(stop ? { stop } : {}),
-		...(start ? { start } : {}),
-	};
+	const out: { stop?: Run; start?: Run } = {};
+	if (stop) {
+		out.stop = stop;
+	}
+	if (start) {
+		out.start = start;
+	}
+	return out;
 };
 
 // A defender up on the man dribbling, in front of him (feet): from the
@@ -4305,6 +4340,13 @@ const frontAt = (
 		near,
 	};
 };
+// (No one in front of him: one for every man, never changed.)
+const NO_FRONT: Readonly<{
+	tight: number;
+	ready: number;
+	open: number;
+	near: number;
+}> = { tight: 0, ready: 0, open: 0, near: Infinity };
 // SIDE ON TO HIS MAN. Up on a man in front of him, stood or walking it, a
 // man with the ball turns side on to him: all of him round away from the
 // man by up to SIDE_MOST (radians) - his hips, his shoulders and his feet
@@ -4744,14 +4786,14 @@ const doingNow = (
 				? guardHands(tl, seg.pid, t)
 				: loopPhase(t, fps / a.n, pid);
 		const life:
-			| { anim: AnimName; phase: number; mirror?: boolean }
-			| undefined = jumpBallAt(tl, t)
-			? undefined
-			: anim === "ready" || anim === "stance" || anim === "help"
-				? offBall(tl, tr, t, anim)
-				: anim === "guard" && seg?.kind === "hold"
-					? swipeAt(tl, tr, t, seg.pid)
-					: undefined;
+			{ anim: AnimName; phase: number; mirror?: boolean } | undefined =
+			jumpBallAt(tl, t)
+				? undefined
+				: anim === "ready" || anim === "stance" || anim === "help"
+					? offBall(tl, tr, t, anim)
+					: anim === "guard" && seg?.kind === "hold"
+						? swipeAt(tl, tr, t, seg.pid)
+						: undefined;
 		if (
 			(anim === "ready" ||
 				anim === "stance" ||
@@ -4807,9 +4849,7 @@ const doingNow = (
 	// hands as high, his stance the same - not dropped a foot for it and
 	// thrown back up into the next bounce in a frame.)
 	const bouncing = has?.style === "dribble" || has?.style === "cross";
-	const front = bouncing
-		? frontAt(tl, tr, t, here)
-		: { tight: 0, ready: 0, open: 0, near: Infinity };
+	const front = bouncing ? frontAt(tl, tr, t, here) : NO_FRONT;
 	const tight = front.tight;
 	// (The new sim's men only: today's 3D as it was.)
 	const ready = tl.gaits?.has(pid) ? front.ready : 0;
@@ -4882,37 +4922,79 @@ const doingNow = (
 			grip = closedOn(tl, pid, k, off) * (1 - smooth01((t - off) / LET_GO_MS));
 		}
 	}
-	return {
-		anim,
-		phase,
-		z,
-		...(mirrored ? { mirror: true } : {}),
-		...(aside ? { aside: true } : {}),
-		...(dunk ? { dunk } : {}),
-		...(tap ? { tap } : {}),
-		...(reach ? { reach } : {}),
-		holding:
-			has?.style === "hold" && !(t < (takenOver(tl, bi)?.until ?? -Infinity)),
-		...(grip === undefined ? {} : { grip }),
-		dribble: beat?.ph,
-		dribbleHand: beat ? (beat.ph < DOWN ? beat.from : beat.to) : undefined,
-		...(beat && beat.from !== beat.to ? { dribbleFrom: beat.from } : {}),
-		...(tight > 0 ? { tight } : {}),
-		...(ready > 0 ? { ready } : {}),
-		...(front.open > 0 ? { open: front.open } : {}),
-		...(spot ? { bounceTo: spot } : {}),
-		...(lift ? { lift } : {}),
-		...(easy > 0 ? { calm: easy } : {}),
-		...(bouncing ? { flair: hash01(tr.pid, FLAIR_KEY) } : {}),
-		...(low ? { low } : {}),
-		...(stride ? { stride } : {}),
-		...(down > 0 ? { down } : {}),
-		...(stepLen ? { stepLen } : {}),
-		...(drive !== 0 ? { drive } : {}),
-		...(bank !== 0 ? { bank } : {}),
-		...(gait ? { gait } : {}),
-		target: act || has ? undefined : targetAt(tl, pid, t) || undefined,
-	};
+	// (Each only if he has it - laid in the same order every time, and
+	// nothing made for the ones he hasn't: this is worked out for every man
+	// a few times a frame.)
+	const d: Doing = { anim, phase, z } as Doing;
+	if (mirrored) {
+		d.mirror = true;
+	}
+	if (aside) {
+		d.aside = true;
+	}
+	if (dunk) {
+		d.dunk = dunk;
+	}
+	if (tap) {
+		d.tap = tap;
+	}
+	if (reach) {
+		d.reach = reach;
+	}
+	d.holding =
+		has?.style === "hold" && !(t < (takenOver(tl, bi)?.until ?? -Infinity));
+	if (grip !== undefined) {
+		d.grip = grip;
+	}
+	d.dribble = beat?.ph;
+	d.dribbleHand = beat ? (beat.ph < DOWN ? beat.from : beat.to) : undefined;
+	if (beat && beat.from !== beat.to) {
+		d.dribbleFrom = beat.from;
+	}
+	if (tight > 0) {
+		d.tight = tight;
+	}
+	if (ready > 0) {
+		d.ready = ready;
+	}
+	if (front.open > 0) {
+		d.open = front.open;
+	}
+	if (spot) {
+		d.bounceTo = spot;
+	}
+	if (lift) {
+		d.lift = lift;
+	}
+	if (easy > 0) {
+		d.calm = easy;
+	}
+	if (bouncing) {
+		d.flair = hash01(tr.pid, FLAIR_KEY);
+	}
+	if (low) {
+		d.low = low;
+	}
+	if (stride) {
+		d.stride = stride;
+	}
+	if (down > 0) {
+		d.down = down;
+	}
+	if (stepLen) {
+		d.stepLen = stepLen;
+	}
+	if (drive !== 0) {
+		d.drive = drive;
+	}
+	if (bank !== 0) {
+		d.bank = bank;
+	}
+	if (gait) {
+		d.gait = gait;
+	}
+	d.target = act || has ? undefined : targetAt(tl, pid, t) || undefined;
+	return d;
 };
 
 // HOW HARD HE IS GOING AT IT on his strides, getting going or pulling up
@@ -4941,26 +5023,35 @@ export const driveFrom = (
 	t: number,
 	ms = DRIVE_MS,
 	lags = DRIVE_LAGS,
+): number => driveBy(paceBy, pace, t, ms, lags);
+// (The same, his pace `pace(of, t)` - nothing made to ask it: every man,
+// every frame.)
+const driveBy = <C>(
+	pace: (of: C, t: number) => number,
+	of: C,
+	t: number,
+	ms: number,
+	lags: number[],
 ): number => {
-	const d =
-		lags.reduce(
-			(sum, lag) =>
-				sum +
-				Math.max(
-					-1,
-					Math.min(
-						1,
-						((pace(t - lag) - pace(t - lag - ms)) * 1000) / ms / DRIVE_FULL,
-					),
-				),
-			0,
-		) / lags.length;
+	let sum = 0;
+	for (let i = 0; i < lags.length; i++) {
+		const lag = lags[i]!;
+		sum += Math.max(
+			-1,
+			Math.min(
+				1,
+				((pace(of, t - lag) - pace(of, t - lag - ms)) * 1000) / ms / DRIVE_FULL,
+			),
+		);
+	}
+	const d = sum / lags.length;
 	return (
 		(Math.sign(d) * Math.max(0, Math.abs(d) - DRIVE_MIN)) / (1 - DRIVE_MIN)
 	);
 };
+const paceBy = (pace: (t: number) => number, t: number) => pace(t);
 const driveOf = (tr: Track, anim: AnimName, t: number): number =>
-	DRIVES.has(anim) ? driveFrom((u) => paceAt(tr, u), t) : 0;
+	DRIVES.has(anim) ? driveBy(paceAt, tr, t, DRIVE_MS, DRIVE_LAGS) : 0;
 
 // HOW HARD HE IS TURNING on the run (see PlayerState's bank): a man coming
 // round a corner at speed is pushed out of it, and leans into it to stay on
@@ -4981,13 +5072,23 @@ export const bankFrom = (
 	t: number,
 	ms = BANK_MS,
 	lags = BANK_LAGS,
+): number => bankBy(spotBy, spot, t, ms, lags);
+// (The same, where he is `spot(of, t)` - nothing made to ask it: every man,
+// every frame.)
+const bankBy = <C>(
+	spot: (of: C, t: number) => Pt,
+	of: C,
+	t: number,
+	ms: number,
+	lags: number[],
 ): number => {
 	const dt = ms / 1000;
 	let sum = 0;
-	for (const lag of lags) {
-		const a = spot(t - lag - 2 * ms);
-		const b = spot(t - lag - ms);
-		const c = spot(t - lag);
+	for (let i = 0; i < lags.length; i++) {
+		const lag = lags[i]!;
+		const a = spot(of, t - lag - 2 * ms);
+		const b = spot(of, t - lag - ms);
+		const c = spot(of, t - lag);
 		const ux = (b.x - a.x) / dt;
 		const uy = (b.y - a.y) / dt;
 		const vx = (c.x - b.x) / dt;
@@ -5006,8 +5107,10 @@ export const bankFrom = (
 		(Math.sign(d) * Math.max(0, Math.abs(d) - BANK_MIN)) / (1 - BANK_MIN) || 0
 	);
 };
+const spotBy = (spot: (t: number) => Pt, t: number) => spot(t);
+const spotOn = (tr: Track, t: number): Pt => spotAt(tr, t);
 const bankOf = (tr: Track, anim: AnimName, t: number): number =>
-	DRIVES.has(anim) ? bankFrom((u) => spotAt(tr, u), t) : 0;
+	DRIVES.has(anim) ? bankBy(spotOn, tr, t, BANK_MS, BANK_LAGS) : 0;
 // How far off the floor his stride takes him (short steps: see shortLift).
 const liftOf = (
 	anim: AnimName,
@@ -5154,6 +5257,39 @@ const armsDown = (
 	}
 	return undefined;
 };
+// (Doing the same as `now`, to blend out of: the same move - not stepping
+// over off a man into strides he set off on, nor dribbling it into holding
+// it, his feet and hands not where they were either; and not, `once`, the
+// same act done over - a second contest straight off the first: further
+// through it a moment ago than now, it is a new one.)
+const sameDoing = (d: Doing, now: Doing, once: boolean): boolean =>
+	d.anim === now.anim &&
+	(d.aside === true) === (now.aside === true) &&
+	(d.dribble === undefined) === (now.dribble === undefined) &&
+	d.stride?.anim === now.stride?.anim &&
+	!(once && d.phase > now.phase + 0.02);
+// (The first of the two moments `a` and `b` he was doing something else
+// at - `dropping`, down into his stance off it or up out of it too - and
+// what.)
+const unlike = (
+	tl: CourtTimeline,
+	tr: Track,
+	now: Doing,
+	once: boolean,
+	a: number,
+	b: number,
+	dropping = false,
+): { at: number; d: Doing } | undefined => {
+	const da = doingAt(tl, tr, a);
+	const db = doingAt(tl, tr, b);
+	if (!sameDoing(da, now, once) && (!dropping || dropsIn(da.anim, now.anim))) {
+		return { at: a, d: da };
+	}
+	if (!sameDoing(db, now, once) && (!dropping || dropsIn(db.anim, now.anim))) {
+		return { at: b, d: db };
+	}
+	return undefined;
+};
 const blendInto = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -5168,19 +5304,13 @@ const blendInto = (
 	// (And the same move done over - a second contest straight off the
 	// first: further through it a moment ago than now, it is a new one.)
 	const once = ANIMS[now.anim].kind === "act";
-	const same = (d: Doing) =>
-		d.anim === now.anim &&
-		(d.aside === true) === (now.aside === true) &&
-		(d.dribble === undefined) === (now.dribble === undefined) &&
-		d.stride?.anim === now.stride?.anim &&
-		!(once && d.phase > now.phase + 0.02);
 	const anim = now.anim;
 	// (Back as far as the longest of these eases goes - stepping off, too.)
 	let lo = t - Math.max(BLEND_MS, START_MS);
 	let before = doingAt(tl, tr, lo);
 	let settling = false;
 	let stancing = false;
-	if (same(before)) {
+	if (sameDoing(before, now, once)) {
 		// The same as a moment ago - but maybe something else in between,
 		// and back: out of that, then. (Looked for at the same moments of
 		// the game whatever the frame, and all the way back to BLEND_MS ago
@@ -5190,7 +5320,7 @@ const blendInto = (
 		let flick: { at: number; d: Doing } | undefined;
 		for (let at = g; at > lo - FLICK_MS && !flick; at -= FLICK_MS) {
 			const d = doingAt(tl, tr, at);
-			if (!same(d)) {
+			if (!sameDoing(d, now, once)) {
 				flick = { at, d };
 			}
 		}
@@ -5201,18 +5331,22 @@ const blendInto = (
 		const settle =
 			flick || !(PIVOTS.has(anim) || SETTLE_FROM.has(anim))
 				? undefined
-				: [t - back, t - (back + BLEND_MS) / 2]
-						.map((at) => ({ at, d: doingAt(tl, tr, at) }))
-						.find((x) => !same(x.d));
+				: unlike(tl, tr, now, once, t - back, t - (back + BLEND_MS) / 2);
 		// (The new possession sim's men, down into their stance off a run or
 		// up out of it: looked for as far back as that takes - see
 		// STANCE_MS.)
 		const down =
 			flick || settle || !tl.gaits?.has(tr.pid)
 				? undefined
-				: [t - STANCE_MS, t - (STANCE_MS + BLEND_MS) / 2]
-						.map((at) => ({ at, d: doingAt(tl, tr, at) }))
-						.find((x) => !same(x.d) && dropsIn(x.d.anim, anim));
+				: unlike(
+						tl,
+						tr,
+						now,
+						once,
+						t - STANCE_MS,
+						t - (STANCE_MS + BLEND_MS) / 2,
+						true,
+					);
 		if (flick) {
 			lo = flick.at;
 			before = flick.d;
@@ -5249,7 +5383,7 @@ const blendInto = (
 		at -= BLIP_MS
 	) {
 		const d = doingAt(tl, tr, at);
-		if (!same(d)) {
+		if (!sameDoing(d, now, once)) {
 			lo = at;
 			before = d;
 			break;
@@ -5259,7 +5393,7 @@ const blendInto = (
 	for (let k = 0; k < 12 && hi - lo > 0.5; k++) {
 		const mid = (lo + hi) / 2;
 		const d = doingAt(tl, tr, mid);
-		if (same(d)) {
+		if (sameDoing(d, now, once)) {
 			hi = mid;
 		} else {
 			lo = mid;
@@ -7798,7 +7932,9 @@ const playerAt = (
 					up,
 				)
 			: undefined;
-	return {
+	// (Each of the rest only if he has it, in this order: set one by one,
+	// not spread in from a little object made for each.)
+	const out: PlayerState = {
 		pid,
 		team: tr.team,
 		shown,
@@ -7807,19 +7943,44 @@ const playerAt = (
 		yaw,
 		moving: here.moving,
 		...now,
-		...(over ? { over } : {}),
-		...(legs !== 0 ? { legs } : {}),
-		...(lock ? { lock } : {}),
-		...(slip ? { slip } : {}),
-		...(look !== 0 ? { look } : {}),
-		...(way === undefined ? {} : { way }),
-		...(pivot ? { pivot } : {}),
-		...(from ? { from } : {}),
-		...(arm ? { arm } : {}),
-		...(room === undefined ? {} : { room }),
-		...(roomSide ? { roomSide } : {}),
-		...(armsIn ? { armsIn } : {}),
 	};
+	if (over) {
+		out.over = over;
+	}
+	if (legs !== 0) {
+		out.legs = legs;
+	}
+	if (lock) {
+		out.lock = lock;
+	}
+	if (slip) {
+		out.slip = slip;
+	}
+	if (look !== 0) {
+		out.look = look;
+	}
+	if (way !== undefined) {
+		out.way = way;
+	}
+	if (pivot) {
+		out.pivot = pivot;
+	}
+	if (from) {
+		out.from = from;
+	}
+	if (arm) {
+		out.arm = arm;
+	}
+	if (room !== undefined) {
+		out.room = room;
+	}
+	if (roomSide) {
+		out.roomSide = roomSide;
+	}
+	if (armsIn) {
+		out.armsIn = armsIn;
+	}
+	return out;
 };
 
 // KEPT OFF THE MAN IN FRONT OF HIM. Two men face to face - a man up on the
@@ -7989,7 +8150,7 @@ const headKept = (
 	// (His head in his own frame: how far past each it is - forward, to his
 	// left, to his right.)
 	const past = (q: Posed): [number, number, number] => {
-		const h = skeleton(TYPICAL, { ...q, feetAt: undefined }).head;
+		const h = headOf(TYPICAL, q);
 		return [h.f - most[0], h.s - most[1], -h.s - most[2]];
 	};
 	const now = past(p);

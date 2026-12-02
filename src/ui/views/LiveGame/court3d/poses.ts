@@ -1602,11 +1602,11 @@ const plantedAt = (g: Gait, b: Body, phi: number): Leg => {
 	const point = Math.asin(Math.min(1, Math.max(0, z - lift) / drop));
 	const f =
 		g.ahead * g.stride * g.duty - g.stride * phi + toe * (1 - Math.cos(point));
-	return {
-		...legTo(b, f, z + b.ankleH - hipsAt(g, phi)),
-		z,
-		toe: point / RAD / POINT,
-	};
+	// (Onto the hip and knee worked out for it, made just now.)
+	const leg = legTo(b, f, z + b.ankleH - hipsAt(g, phi)) as Leg;
+	leg.z = z;
+	leg.toe = point / RAD / POINT;
+	return leg;
 };
 const fits = new Map<GaitMode, GaitFit>();
 const gaitFit = (mode: GaitMode): GaitFit => {
@@ -1660,24 +1660,30 @@ const spline = (
 	}
 	const [s0, v0] = keys[i]!;
 	const [s1, v1] = keys[i + 1]!;
-	const slope = (j: number) =>
-		j === 0
-			? out
-			: j === keys.length - 1
-				? into
-				: (keys[j + 1]![1] - keys[j - 1]![1]) /
-					(keys[j + 1]![0] - keys[j - 1]![0]);
 	const h = s1 - s0;
 	const t = (s - s0) / h;
 	const t2 = t * t;
 	const t3 = t2 * t;
 	return (
 		(2 * t3 - 3 * t2 + 1) * v0 +
-		(t3 - 2 * t2 + t) * h * slope(i) +
+		(t3 - 2 * t2 + t) * h * splineSlope(keys, i, out, into) +
 		(-2 * t3 + 3 * t2) * v1 +
-		(t3 - t2) * h * slope(i + 1)
+		(t3 - t2) * h * splineSlope(keys, i + 1, out, into)
 	);
 };
+// (How steep the spline is at its `j`th key.)
+const splineSlope = (
+	keys: [number, number][],
+	j: number,
+	out: number,
+	into: number,
+): number =>
+	j === 0
+		? out
+		: j === keys.length - 1
+			? into
+			: (keys[j + 1]![1] - keys[j - 1]![1]) /
+				(keys[j + 1]![0] - keys[j - 1]![0]);
 const legAt = (mode: GaitMode, phi: number): Leg => {
 	const g = GAITS[mode];
 	const fit = gaitFit(mode);
@@ -16301,72 +16307,153 @@ const movedSkeleton = (
 	};
 };
 
+// (A leg of `skeleton`'s, from his hip down: the hip `hipDeg` round from
+// straight down, the knee bent `kneeDeg`, on his `side`; swung round at the
+// hip, a man not a typical one's height, to put his foot out in front of
+// his hips as far as a typical man's would be - see TYPICAL - at `at`.)
+const skeletonLeg = (
+	b: Body,
+	q: Pose,
+	hipDeg: number,
+	kneeDeg: number,
+	side: 1 | -1,
+	at: number,
+) => {
+	const wide = q.wide + (side < 0 ? q.wideN : q.wideF);
+	const thigh = inPlane(b.thigh, wide);
+	const shin = inPlane(b.shin, wide);
+	// (Each along the facing plane: 0 straight down, 90 straight ahead.)
+	let aF = Math.sin(hipDeg * RAD);
+	let aU = -Math.cos(hipDeg * RAD);
+	let cF = Math.sin((hipDeg - kneeDeg) * RAD);
+	let cU = -Math.cos((hipDeg - kneeDeg) * RAD);
+	const u = aU * thigh + cU * shin;
+	const w = Math.min(1, Math.max(0, (-u / (thigh + shin) - 0.55) / 0.25));
+	if (b.H !== TYPICAL.H && w > 0) {
+		// Where a typical man's foot would be: his own, out in front of his
+		// hips that far.
+		const f0 =
+			Math.sin(at * RAD) * inPlane(TYPICAL.thigh, wide) +
+			Math.sin((at - kneeDeg) * RAD) * inPlane(TYPICAL.shin, wide);
+		// The leg swung round at the hip to put it there, its knee bent
+		// as much - only straightened if it can't reach.
+		const f1 = aF * thigh + cF * shin;
+		const want = f1 + (f0 - f1) * w;
+		const d = Math.min(
+			(thigh + shin) * 0.9999,
+			Math.max(Math.hypot(f1, u), Math.abs(want) / REACH),
+		);
+		const f = Math.sign(want) * Math.min(Math.abs(want), d * REACH);
+		const knee = Math.acos(
+			Math.max(
+				-1,
+				Math.min(1, (d * d - thigh * thigh - shin * shin) / (2 * thigh * shin)),
+			),
+		);
+		const hip =
+			Math.atan2(f, Math.sqrt(d * d - f * f)) +
+			Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
+		aF = Math.sin(hip);
+		aU = -Math.cos(hip);
+		cF = Math.sin(hip - knee);
+		cU = -Math.cos(hip - knee);
+	}
+	const root = v3(0, side * b.hipW, b.hipH);
+	const mid = v3(aF * thigh, side * (b.hipW + wide * 0.5), b.hipH + aU * thigh);
+	const end = v3(mid.f + cF * shin, side * (b.hipW + wide), mid.u + cU * shin);
+	return { root, mid, end };
+};
+// (A point turned round his hips' upright line: `c` and `sn` the cosine and
+// sine of the turn.)
+const spinAround = (p: V3, c: number, sn: number) => {
+	const f = p.f * c - p.s * sn;
+	p.s = p.f * sn + p.s * c;
+	p.f = f;
+};
+// (Eased in and out, 0 to 1 - and no further either way.)
+const smoothIn = (x: number) => {
+	const c = Math.min(1, Math.max(0, x));
+	return c * c * (3 - 2 * c);
+};
+// (skeleton's trunk, before any turn of his upper body or tip over his
+// feet: his hips `hipsU` up, his chest up his lean, his head on his neck.)
+const trunkOf = (
+	b: Body,
+	q: Pose,
+	hipsU: number,
+): { pelvis: V3; chest: V3; head: V3 } => {
+	const rad = Math.PI / 180;
+	const L = q.lean * rad;
+	const pelvis = v3(0, 0, hipsU);
+	const chest = v3(
+		pelvis.f + Math.sin(L) * b.torso,
+		0,
+		pelvis.u + Math.cos(L) * b.torso,
+	);
+	// His head over his shoulders, not out in front of them: leaning into a
+	// run - up on his feet, driving, in his stance - his neck comes back up
+	// off his trunk's lean so he looks where he goes, as far as a neck does.
+	// Bent right over, hands on his knees, or sat down, his head goes down
+	// with him.
+	const up = b.neck + b.headR;
+	const upright =
+		(1 - Math.max(q.onKneeN, q.onKneeF)) *
+		(1 -
+			smoothIn(
+				((q.hipN + q.hipF) / 2 - NECK_SAT[0]) / (NECK_SAT[1] - NECK_SAT[0]),
+			)) *
+		(1 - smoothIn((q.lean - NECK_BENT[0]) / (NECK_BENT[1] - NECK_BENT[0])));
+	const down =
+		NECK_DOWN *
+		rad *
+		(1 - Math.max(q.onKneeN, q.onKneeF)) *
+		smoothIn(
+			(q.lean - NECK_DOWN_LEAN[0]) / (NECK_DOWN_LEAN[1] - NECK_DOWN_LEAN[0]),
+		);
+	const N =
+		(L > 0
+			? L - Math.min(L * NECK_BACK, NECK_BACK_MOST * rad) * upright + down
+			: L) +
+		q.nod * rad;
+	const head = v3(
+		chest.f + Math.sin(N) * up + b.headR * 0.12,
+		0,
+		chest.u + Math.cos(N) * up,
+	);
+	return { pelvis, chest, head };
+};
+// HIS HEAD ALONE, as skeleton has it with no feet of his own set down
+// (feetAt none) - skeleton(b, { ...q0, feetAt: undefined }).head - without
+// the rest of him made and thrown away.
+export const headOf = (b: Body, q0: Posed): V3 => {
+	if (q0.moved) {
+		return skeleton(b, { ...q0, feetAt: undefined }).head;
+	}
+	const q = q0.hugHead > 0 && (q0.hugN > 0 || q0.hugF > 0) ? bentTo(b, q0) : q0;
+	const flex = flexOf(q, b);
+	const flex0 = b.H === TYPICAL.H ? flex : flexOf(q, TYPICAL);
+	const downR = skeletonLeg(b, q, q.hipN + flex, q.kneeN, -1, q.hipN + flex0);
+	const downL = skeletonLeg(b, q, q.hipF + flex, q.kneeF, 1, q.hipF + flex0);
+	const off = b.ankleH - Math.min(downR.end.u, downL.end.u);
+	const sink = 0;
+	const { pelvis, head } = trunkOf(b, q, b.hipH + off - sink);
+	const turned =
+		q.twist === 0 && q.tilt === 0
+			? head
+			: upperTurned(pelvis, turnSums(q, 1, false, SKELETON_TURN), head);
+	const t = overFeetTip(b, q);
+	return t ? tippedOver(t, turned) : turned;
+};
 export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	if (q0.moved) {
 		return movedSkeleton(b, q0, q0.moved);
 	}
 	const q = q0.hugHead > 0 && (q0.hugN > 0 || q0.hugF > 0) ? bentTo(b, q0) : q0;
 	const rad = Math.PI / 180;
-	// An angle in the facing plane: 0 straight down, 90 straight ahead.
-	const dir = (deg: number) => ({
-		f: Math.sin(deg * rad),
-		u: -Math.cos(deg * rad),
-	});
-	const leg = (hipDeg: number, kneeDeg: number, side: 1 | -1, at: number) => {
-		const wide = q.wide + (side < 0 ? q.wideN : q.wideF);
-		const thigh = inPlane(b.thigh, wide);
-		const shin = inPlane(b.shin, wide);
-		let a = dir(hipDeg);
-		let c = dir(hipDeg - kneeDeg);
-		const u = a.u * thigh + c.u * shin;
-		const w = Math.min(1, Math.max(0, (-u / (thigh + shin) - 0.55) / 0.25));
-		if (b.H !== TYPICAL.H && w > 0) {
-			// Where a typical man's foot would be: his own, out in front of his
-			// hips that far.
-			const f0 =
-				dir(at).f * inPlane(TYPICAL.thigh, wide) +
-				dir(at - kneeDeg).f * inPlane(TYPICAL.shin, wide);
-			// The leg swung round at the hip to put it there, its knee bent
-			// as much - only straightened if it can't reach.
-			const f1 = a.f * thigh + c.f * shin;
-			const want = f1 + (f0 - f1) * w;
-			const d = Math.min(
-				(thigh + shin) * 0.9999,
-				Math.max(Math.hypot(f1, u), Math.abs(want) / REACH),
-			);
-			const f = Math.sign(want) * Math.min(Math.abs(want), d * REACH);
-			const knee = Math.acos(
-				Math.max(
-					-1,
-					Math.min(
-						1,
-						(d * d - thigh * thigh - shin * shin) / (2 * thigh * shin),
-					),
-				),
-			);
-			const hip =
-				Math.atan2(f, Math.sqrt(d * d - f * f)) +
-				Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
-			a = { f: Math.sin(hip), u: -Math.cos(hip) };
-			c = { f: Math.sin(hip - knee), u: -Math.cos(hip - knee) };
-		}
-		const root = v3(0, side * b.hipW, b.hipH);
-		const mid = v3(
-			a.f * thigh,
-			side * (b.hipW + wide * 0.5),
-			b.hipH + a.u * thigh,
-		);
-		const end = v3(
-			mid.f + c.f * shin,
-			side * (b.hipW + wide),
-			mid.u + c.u * shin,
-		);
-		return { root, mid, end };
-	};
 	const flex = flexOf(q, b);
 	const flex0 = b.H === TYPICAL.H ? flex : flexOf(q, TYPICAL);
-	const downR = leg(q.hipN + flex, q.kneeN, -1, q.hipN + flex0);
-	const downL = leg(q.hipF + flex, q.kneeF, 1, q.hipF + flex0);
+	const downR = skeletonLeg(b, q, q.hipN + flex, q.kneeN, -1, q.hipN + flex0);
+	const downL = skeletonLeg(b, q, q.hipF + flex, q.kneeF, 1, q.hipF + flex0);
 	// Down onto the floor: the lower ankle sits at ankle height. (Stepping
 	// on his own feet, his hips ride as his stride has them, as much as it
 	// does: see strideHips.)
@@ -16381,7 +16468,9 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	// man hanging in the air draws his feet up under him, and doesn't sink.)
 	const legR =
 		q.curlN || q.raiseN
-			? leg(
+			? skeletonLeg(
+					b,
+					q,
 					q.hipN + flex + q.raiseN,
 					q.kneeN + q.curlN,
 					-1,
@@ -16390,7 +16479,9 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 			: downR;
 	const legL =
 		q.curlF || q.raiseF
-			? leg(
+			? skeletonLeg(
+					b,
+					q,
 					q.hipF + flex + q.raiseF,
 					q.kneeF + q.curlF,
 					1,
@@ -16401,10 +16492,9 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	// ankles still sit where they would on the floor) - or, up on its toes,
 	// rests on them.
 	const toe = b.foot * 0.72;
-	for (const [l, own] of [
-		[legR, q.toeN],
-		[legL, q.toeF],
-	] as const) {
+	for (let side = 0; side < 2; side++) {
+		const l = side === 0 ? legR : legL;
+		const own = side === 0 ? q.toeN : q.toeF;
 		const point = Math.min(1, q.toe + own) * POINT * rad;
 		l.root.u += off;
 		l.mid.u += off;
@@ -16418,53 +16508,49 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	}
 	// His legs turned under him, round his hips - each with its own turn on
 	// top.
-	for (const [l, own] of [
-		[legR, q.spinN],
-		[legL, q.spinF],
-	] as const) {
-		const turn = q.legs + own;
+	for (let side = 0; side < 2; side++) {
+		const l = side === 0 ? legR : legL;
+		const turn = q.legs + (side === 0 ? q.spinN : q.spinF);
 		if (turn === 0) {
 			continue;
 		}
 		const c = Math.cos(turn * rad);
 		const sn = Math.sin(turn * rad);
-		const spin = (p: V3) => {
-			const f = p.f * c - p.s * sn;
-			p.s = p.f * sn + p.s * c;
-			p.f = f;
-		};
-		spin(l.root);
-		spin(l.mid);
-		spin(l.end);
+		spinAround(l.root, c, sn);
+		spinAround(l.mid, c, sn);
+		spinAround(l.end, c, sn);
 		if ((l as Limb).tip) {
-			spin((l as Limb).tip!);
+			spinAround((l as Limb).tip!, c, sn);
 		}
 	}
 	// Each foot turned on its own: round on its heel, flat on the floor, and
 	// his knee round with it about the line from his hip down to his ankle.
-	for (const [l, own] of [
-		[legR, q.footN],
-		[legL, q.footF],
-	] as const) {
+	for (let side = 0; side < 2; side++) {
+		const l = side === 0 ? legR : legL;
+		const own = side === 0 ? q.footN : q.footF;
 		if (own === 0) {
 			continue;
 		}
 		const c = Math.cos(own * rad);
 		const sn = Math.sin(own * rad);
-		const ax = v3(l.root.f - l.end.f, l.root.s - l.end.s, l.root.u - l.end.u);
-		const n = Math.hypot(ax.f, ax.s, ax.u);
+		const axF = l.root.f - l.end.f;
+		const axS = l.root.s - l.end.s;
+		const axU = l.root.u - l.end.u;
+		const n = Math.hypot(axF, axS, axU);
 		if (n > 1e-6) {
-			const k = v3(ax.f / n, ax.s / n, ax.u / n);
-			const v = v3(l.mid.f - l.end.f, l.mid.s - l.end.s, l.mid.u - l.end.u);
-			const kv = k.f * v.f + k.s * v.s + k.u * v.u;
-			const x = v3(
-				k.s * v.u - k.u * v.s,
-				k.u * v.f - k.f * v.u,
-				k.f * v.s - k.s * v.f,
-			);
-			l.mid.f = l.end.f + v.f * c + x.f * sn + k.f * kv * (1 - c);
-			l.mid.s = l.end.s + v.s * c + x.s * sn + k.s * kv * (1 - c);
-			l.mid.u = l.end.u + v.u * c + x.u * sn + k.u * kv * (1 - c);
+			const kF = axF / n;
+			const kS = axS / n;
+			const kU = axU / n;
+			const vF = l.mid.f - l.end.f;
+			const vS = l.mid.s - l.end.s;
+			const vU = l.mid.u - l.end.u;
+			const kv = kF * vF + kS * vS + kU * vU;
+			const xF = kS * vU - kU * vS;
+			const xS = kU * vF - kF * vU;
+			const xU = kF * vS - kS * vF;
+			l.mid.f = l.end.f + vF * c + xF * sn + kF * kv * (1 - c);
+			l.mid.s = l.end.s + vS * c + xS * sn + kS * kv * (1 - c);
+			l.mid.u = l.end.u + vU * c + xU * sn + kU * kv * (1 - c);
 		}
 		const tip = (l as Limb).tip;
 		if (tip) {
@@ -16480,52 +16566,14 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 				q.roll,
 			])
 		: 0;
-	const L = q.lean * rad;
-	const pelvis = v3(0, 0, b.hipH + off - sink);
-	const chest = v3(
-		pelvis.f + Math.sin(L) * b.torso,
-		0,
-		pelvis.u + Math.cos(L) * b.torso,
-	);
-	// His head over his shoulders, not out in front of them: leaning into a
-	// run - up on his feet, driving, in his stance - his neck comes back up
-	// off his trunk's lean so he looks where he goes, as far as a neck does.
-	// Bent right over, hands on his knees, or sat down, his head goes down
-	// with him.
-	const up = b.neck + b.headR;
-	const ease = (x: number) => {
-		const c = Math.min(1, Math.max(0, x));
-		return c * c * (3 - 2 * c);
-	};
-	const upright =
-		(1 - Math.max(q.onKneeN, q.onKneeF)) *
-		(1 -
-			ease(
-				((q.hipN + q.hipF) / 2 - NECK_SAT[0]) / (NECK_SAT[1] - NECK_SAT[0]),
-			)) *
-		(1 - ease((q.lean - NECK_BENT[0]) / (NECK_BENT[1] - NECK_BENT[0])));
-	const down =
-		NECK_DOWN *
-		rad *
-		(1 - Math.max(q.onKneeN, q.onKneeF)) *
-		ease(
-			(q.lean - NECK_DOWN_LEAN[0]) / (NECK_DOWN_LEAN[1] - NECK_DOWN_LEAN[0]),
-		);
-	const N =
-		(L > 0
-			? L - Math.min(L * NECK_BACK, NECK_BACK_MOST * rad) * upright + down
-			: L) +
-		q.nod * rad;
-	const head = v3(
-		chest.f + Math.sin(N) * up + b.headR * 0.12,
-		0,
-		chest.u + Math.cos(N) * up,
-	);
+	const { pelvis, chest, head } = trunkOf(b, q, b.hipH + off - sink);
 	// (Sat down in trousers made as cloth - see Body.over - his arms folded,
 	// or his hands clasped low, rest on them: so much higher.)
 	const lap =
 		(b.over ?? 0) *
-		ease(((q.hipN + q.hipF) / 2 - NECK_SAT[0]) / (NECK_SAT[1] - NECK_SAT[0]));
+		smoothIn(
+			((q.hipN + q.hipF) / 2 - NECK_SAT[0]) / (NECK_SAT[1] - NECK_SAT[0]),
+		);
 	let armR = shapedArm(
 		b,
 		chest,
@@ -16585,22 +16633,35 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		return overFeet(b, q, { pelvis, chest, head, legR, legL, armR, armL });
 	}
 	// His shoulders, arms and head turned on his hips.
-	const turn = turnUpper(q, pelvis);
-	const limb = (l: Limb): Limb => ({
-		root: turn(l.root),
-		mid: turn(l.mid),
-		end: turn(l.end),
-		...(l.tip ? { tip: turn(l.tip) } : {}),
-	});
+	const turns = turnSums(q, 1, false, SKELETON_TURN);
 	return overFeet(b, q, {
 		pelvis,
-		chest: turn(chest),
-		head: turn(head),
+		chest: upperTurned(pelvis, turns, chest),
+		head: upperTurned(pelvis, turns, head),
 		legR,
 		legL,
-		armR: limb(armR),
-		armL: limb(armL),
+		armR: limbUpperTurned(pelvis, turns, armR),
+		armL: limbUpperTurned(pelvis, turns, armL),
 	});
+};
+// (skeleton's turn of his upper body - see turnUpper - its sums worked out
+// once into SKELETON_TURN, and a point carried round by it: or, `turns`
+// false, left as it is.)
+const SKELETON_TURN = new Float64Array(6);
+const upperTurned = (pelvis: V3, turns: boolean, p: V3): V3 =>
+	turns
+		? turnInto(pelvis, SKELETON_TURN, false, p.f, p.s, p.u, v3(0, 0, 0))
+		: p;
+const limbUpperTurned = (pelvis: V3, turns: boolean, l: Limb): Limb => {
+	const out: Limb = {
+		root: upperTurned(pelvis, turns, l.root),
+		mid: upperTurned(pelvis, turns, l.mid),
+		end: upperTurned(pelvis, turns, l.end),
+	};
+	if (l.tip) {
+		out.tip = upperTurned(pelvis, turns, l.tip);
+	}
+	return out;
 };
 
 // ALL OF HIM OVER HIS FEET. Getting going hard a man's weight is out ahead
@@ -16612,42 +16673,73 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 // His feet stay just where they were, his legs bent or straightened to
 // reach them (see reachDown).
 const overFeet = (b: Body, q: Pose, sk: Skeleton): Skeleton => {
-	const { pitch, roll } = q;
-	if (pitch === 0 && roll === 0) {
+	const t = overFeetTip(b, q);
+	if (!t) {
 		return sk;
 	}
-	const o = v3(0, 0, b.ankleH);
-	const cp = Math.cos(pitch * RAD);
-	const sp = Math.sin(pitch * RAD);
-	const cr = Math.cos(roll * RAD);
-	const sr = Math.sin(roll * RAD);
-	const tip = (p: V3): V3 => {
-		const df = p.f - o.f;
-		const ds = p.s - o.s;
-		const du = p.u - o.u;
-		// Forward over his feet, then over to his left.
-		const f = df * cp + du * sp;
-		const u1 = -df * sp + du * cp;
-		return v3(o.f + f, o.s + ds * cr + u1 * sr, o.u - ds * sr + u1 * cr);
-	};
-	const limb = (m: Limb): Limb => ({
-		root: tip(m.root),
-		mid: tip(m.mid),
-		end: tip(m.end),
-		...(m.tip ? { tip: tip(m.tip) } : {}),
-	});
 	// (His feet where they were - down on the floor, or up in a stride - his
 	// legs reaching from his hips, leant over, down to them.)
-	const leg = (m: Limb): Limb => reachDown(m, tip(m.root), tip(m.mid));
 	return {
-		pelvis: tip(sk.pelvis),
-		chest: tip(sk.chest),
-		head: tip(sk.head),
-		legR: leg(sk.legR),
-		legL: leg(sk.legL),
-		armR: limb(sk.armR),
-		armL: limb(sk.armL),
+		pelvis: tippedOver(t, sk.pelvis),
+		chest: tippedOver(t, sk.chest),
+		head: tippedOver(t, sk.head),
+		legR: reachDown(
+			sk.legR,
+			tippedOver(t, sk.legR.root),
+			tippedOver(t, sk.legR.mid),
+		),
+		legL: reachDown(
+			sk.legL,
+			tippedOver(t, sk.legL.root),
+			tippedOver(t, sk.legL.mid),
+		),
+		armR: limbTippedOver(t, sk.armR),
+		armL: limbTippedOver(t, sk.armL),
 	};
+};
+// (overFeet's tip: round the floor under his hips, at the height of his
+// ankle `t[0]`, by his pitch's cosine and sine `t[1]`, `t[2]` and his
+// roll's `t[3]`, `t[4]`.)
+const OVER_FEET = new Float64Array(5);
+const overFeetTip = (b: Body, q: Pose): Float64Array | undefined => {
+	const { pitch, roll } = q;
+	if (pitch === 0 && roll === 0) {
+		return undefined;
+	}
+	const t = OVER_FEET;
+	t[0] = b.ankleH;
+	t[1] = Math.cos(pitch * RAD);
+	t[2] = Math.sin(pitch * RAD);
+	t[3] = Math.cos(roll * RAD);
+	t[4] = Math.sin(roll * RAD);
+	return t;
+};
+const tippedOver = (t: Float64Array, p: V3): V3 => {
+	const oF = 0;
+	const oS = 0;
+	const oU = t[0]!;
+	const cp = t[1]!;
+	const sp = t[2]!;
+	const cr = t[3]!;
+	const sr = t[4]!;
+	const df = p.f - oF;
+	const ds = p.s - oS;
+	const du = p.u - oU;
+	// Forward over his feet, then over to his left.
+	const f = df * cp + du * sp;
+	const u1 = -df * sp + du * cp;
+	return v3(oF + f, oS + ds * cr + u1 * sr, oU - ds * sr + u1 * cr);
+};
+const limbTippedOver = (t: Float64Array, m: Limb): Limb => {
+	const out: Limb = {
+		root: tippedOver(t, m.root),
+		mid: tippedOver(t, m.mid),
+		end: tippedOver(t, m.end),
+	};
+	if (m.tip) {
+		out.tip = tippedOver(t, m.tip);
+	}
+	return out;
 };
 // A leg from his hip, moved, down to its foot where it was on the floor:
 // as long in the thigh and the shin as ever, the knee bent the way it was
@@ -16700,12 +16792,11 @@ const reachDown = (m: Limb, root: V3, knee: V3): Limb => {
 	const sf = end.f - e.f;
 	const ss = end.s - e.s;
 	const su = end.u - e.u;
-	return {
-		root,
-		mid,
-		end,
-		...(m.tip ? { tip: v3(m.tip.f + sf, m.tip.s + ss, m.tip.u + su) } : {}),
-	};
+	const out: Limb = { root, mid, end };
+	if (m.tip) {
+		out.tip = v3(m.tip.f + sf, m.tip.s + ss, m.tip.u + su);
+	}
+	return out;
 };
 
 const RAD = Math.PI / 180;
