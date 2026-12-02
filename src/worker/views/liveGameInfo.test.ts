@@ -223,6 +223,13 @@ describe("a play-in game", () => {
 		assert.deepEqual(playInOf(game(102, 2, [7, 0], [9, 0], true), playIns), {
 			seeds: { 7: 7, 9: 9 },
 			stage: 2,
+			spot: 8,
+		});
+		// (The top two: its winner the 7th seed.)
+		assert.deepEqual(playInOf(game(100, 1, [7, 0], [8, 0], true), playIns), {
+			seeds: { 7: 7, 8: 8 },
+			stage: 0,
+			spot: 7,
 		});
 	});
 	test("not a play-in game: a series between two other teams, or none", () => {

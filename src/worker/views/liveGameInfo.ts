@@ -91,9 +91,12 @@ export type BracketRound = {
 // A play-in game: each team's seed (by tid), and which of the play-in's
 // games it is (0 the 7th seed against the 8th, 1 the 9th against the 10th,
 // 2 the last one, for the final playoff spot - as PlayInTournament has them).
+// `spot`: the seed its winner takes (the first game's and the last's; the
+// 9th against the 10th sends nobody straight in).
 export type PlayInGame = {
 	seeds: Record<number, number>;
 	stage: number;
+	spot?: number;
 };
 
 export type GamecastInfo = {
@@ -767,9 +770,19 @@ export const playInOf = (
 			) {
 				continue;
 			}
+			// (The top two's winner takes the first game's home side's spot, the
+			// last game's winner its away side's - see playoffBracket.ts.)
+			const first = tournament[0];
+			const spot =
+				stage === 0
+					? first?.home.seed
+					: stage === 2
+						? first?.away.seed
+						: undefined;
 			return {
 				seeds: { [m.home.tid]: m.home.seed, [m.away.tid]: m.away.seed },
 				stage,
+				...(spot !== undefined ? { spot } : {}),
 			};
 		}
 	}

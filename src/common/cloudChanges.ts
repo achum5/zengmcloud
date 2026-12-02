@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 954,
+		date: "2026-12-02",
+		text: "The live game's header is now a bar in the game log's look: each team's half in its colors with its logo, name and record, and in the middle what game it is (regular season, the playoff round and game number, the Play-In) with the series going in, the line and the total. In the Play-In it says what's at stake, like \"Winner is the 7 seed\" or \"Loser is out\". It takes no more room than before, and a little less on phones.",
+	},
+	{
 		n: 953,
 		date: "2026-12-02",
 		text: "The roster's Team Day picture follows the days between games the way real teams spend them: the postgame locker room only while the game's own day is still on, a recovery day in the locker room after a game with days off ahead and through the All-Star break, the plane the day they fly to a road game, and practice in a gym in that city the day before it. The practice gym's floor is less of a mirror, so a team's own court picture shows clearly, the away locker room no longer opens behind its whiteboard, and the picture no longer holds up the page for a moment now and then.",
