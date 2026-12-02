@@ -1289,7 +1289,8 @@ tr.table-warning:hover > td {
 	flex-shrink: 0;
 	filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.3));
 }
-// The city over the name, the record by the name toward the middle.
+// An exhibition's season over the name, the record by the name toward the
+// middle.
 .live-matchup-words {
 	display: grid;
 	grid-template-columns: minmax(0, auto) auto;
@@ -1458,6 +1459,7 @@ tr.table-warning:hover > td {
 	.live-matchup-half-1 .live-matchup-words {
 		grid-template-columns: minmax(0, auto);
 		grid-template-areas:
+			"k"
 			"n"
 			"r";
 		row-gap: 0.05rem;
