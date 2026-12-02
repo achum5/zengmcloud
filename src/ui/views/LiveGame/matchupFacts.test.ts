@@ -135,12 +135,13 @@ test("the header's middle: what game it is over the series, the line and the tot
 	assert.deepEqual(
 		matchupBar({
 			gid: 12,
+			season: 2026,
 			teams: [NOP, CLE],
 			spread: -3.5,
 			gamecast: info(2, { total: 228.5 }),
 		}),
 		{
-			kind: "Regular season",
+			kind: "2026 Regular season",
 			series: "NOP leads season series 2-0",
 			lines: ["CLE -3.5", "O/U 228.5"],
 		},
@@ -149,6 +150,7 @@ test("the header's middle: what game it is over the series, the line and the tot
 	assert.deepEqual(
 		matchupBar({
 			gid: 12,
+			season: 2026,
 			playoffs: true,
 			teams: [NOP, CLE],
 			gamecast: info(2, {
@@ -161,7 +163,11 @@ test("the header's middle: what game it is over the series, the line and the tot
 				],
 			}),
 		}),
-		{ kind: "1st round · Game 3", series: "NOP leads series 2-0", lines: [] },
+		{
+			kind: "2026 1st round · Game 3",
+			series: "NOP leads series 2-0",
+			lines: [],
+		},
 	);
 	// Game 1: nothing to say about the series yet.
 	assert.deepEqual(
@@ -179,6 +185,7 @@ test("the header's middle: a play-in game's stakes", () => {
 	const playIn = (stage: number, spot?: number) =>
 		matchupBar({
 			gid: 50,
+			season: 2026,
 			playoffs: true,
 			teams: [NOP, CLE],
 			gamecast: {
@@ -190,7 +197,7 @@ test("the header's middle: a play-in game's stakes", () => {
 			},
 		});
 	assert.deepEqual(playIn(0, 7), {
-		kind: "Play-In",
+		kind: "2026 Play-In",
 		series: "Winner is the 7 seed",
 		lines: ["O/U 210.5"],
 	});
@@ -202,16 +209,18 @@ test("the header's middle: the All-Star Game, an exhibition, a scrimmage", () =>
 	assert.deepEqual(
 		matchupBar({
 			gid: 1,
+			season: 2026,
 			teams: [
 				{ tid: -1, abbrev: "LEB" },
 				{ tid: -2, abbrev: "STE" },
 			],
 		}),
-		{ kind: "All-Star Game", lines: [] },
+		{ kind: "2026 All-Star Game", lines: [] },
 	);
 	assert.strictEqual(
 		matchupBar({
 			gid: 1,
+			season: 2026,
 			exhibition: true,
 			teams: [
 				{ ...NOP, season: 2016 },

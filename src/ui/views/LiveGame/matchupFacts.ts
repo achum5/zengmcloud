@@ -28,6 +28,7 @@ export type MatchupBoxScore = {
 	gid: number;
 	playoffs?: boolean;
 	exhibition?: boolean;
+	season?: number;
 	// Box score order: home first.
 	teams: [MatchupTeam, MatchupTeam];
 	// The pregame line, home's side (Game.spread).
@@ -92,8 +93,10 @@ export const playInStakes = (playIn: PlayInGame): string | undefined => {
 		: undefined;
 };
 
-// THE LIVE GAME HEADER'S MIDDLE (see MatchupLine): what game it is - "1st
-// round · Game 3", "Play-In", "Regular season" - over its facts: where the
+// THE LIVE GAME HEADER'S MIDDLE (see MatchupLine): what game it is, its
+// season first - "2026 1st round · Game 3", "2026 Play-In", "2026 Regular
+// season" (not an exhibition's: its sides' own seasons are by their
+// names) - over its facts: where the
 // series stands going in (a playoff series, the play-in's stakes, the
 // season's meetings), the line and the total. `series` and `lines` apart,
 // so a narrow header can put each on a line of its own.
@@ -101,9 +104,11 @@ export const matchupBar = (
 	boxScore: MatchupBoxScore,
 ): { kind: string; series?: string; lines: string[] } => {
 	const [home, away] = boxScore.teams;
+	const ofSeason = (kind: string) =>
+		boxScore.season !== undefined ? `${boxScore.season} ${kind}` : kind;
 	const allStar = (ALL_STAR_GAME_TIDS as readonly number[]).includes(home.tid);
 	if (allStar) {
-		return { kind: "All-Star Game", lines: [] };
+		return { kind: ofSeason("All-Star Game"), lines: [] };
 	}
 	if (boxScore.exhibition) {
 		// (An intrasquad scrimmage's two squads are from no season.)
@@ -126,21 +131,26 @@ export const matchupBar = (
 	}
 	if (!boxScore.playoffs) {
 		return {
-			kind: "Regular season",
+			kind: ofSeason("Regular season"),
 			series: seasonSeriesText(info, [away, home]),
 			lines,
 		};
 	}
 	if (info?.playIn) {
-		return { kind: "Play-In", series: playInStakes(info.playIn), lines };
+		return {
+			kind: ofSeason("Play-In"),
+			series: playInStakes(info.playIn),
+			lines,
+		};
 	}
 	// The round and which game of it, BBGM's "DAL leads series 1-0" going in.
 	const round = info?.bracket?.find((r) => r.series.some((s) => s.now));
 	const k = info ? info.series.findIndex((s) => s.now) : -1;
-	const kind =
+	const kind = ofSeason(
 		[round?.name, k >= 0 ? `Game ${k + 1}` : undefined]
 			.filter((x) => x !== undefined && x !== "")
-			.join(" · ") || "Playoffs";
+			.join(" · ") || "Playoffs",
+	);
 	let series: string | undefined;
 	if (info) {
 		const w = seriesWins(info, away.tid, home.tid, true);

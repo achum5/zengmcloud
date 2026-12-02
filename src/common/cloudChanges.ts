@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 956,
+		date: "2026-12-02",
+		text: "The live game's header bar now puts the season in front of what game it is, like \"2026 Regular Season\" or \"2026 1st Round · Game 3\".",
+	},
+	{
 		n: 955,
 		date: "2026-12-02",
 		text: "The live game's new header bar now sits right on top of the 3D window with no gap, and its bottom is no longer cut off.",

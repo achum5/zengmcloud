@@ -115,7 +115,14 @@ export const MatchupLine = ({ boxScore }: { boxScore: MatchupBoxScore }) => {
 							/>
 						) : null}
 						<div className="live-matchup-text">
-							<div className="live-matchup-kind">{kind}</div>
+							<div className="live-matchup-kind">
+								{/* (Too long for a phone: onto two lines between its
+								    parts, not inside one.) */}
+								{kind
+									.split(" · ")
+									.map((x) => x.replaceAll(" ", "\u00a0"))
+									.join("\u00a0· ")}
+							</div>
 							{series || lines.length > 0 ? (
 								<div className="live-matchup-facts">
 									{series ? (
