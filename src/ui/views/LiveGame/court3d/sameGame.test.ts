@@ -3,6 +3,7 @@ import { compileStaged, type StageInput } from "./director.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { evalPlayer } from "./evaluate.ts";
+import { switchedAt, withBaskets } from "./geometry.ts";
 import { mergeCourt, partsOf } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
 import { startsOf } from "./starts.ts";
@@ -282,8 +283,14 @@ describe("3D: the same game staged on every device", () => {
 			let round = 0;
 			for (let t = at + 1200; t < at + 12_000; t += 100) {
 				for (const pid of alone.tracks.keys()) {
-					const a = evalPlayer(alone, pid, t);
-					const b = evalPlayer(into, pid, t);
+					// (Shown with the baskets as they are then - see
+					// geometry.ts.)
+					const a = withBaskets(switchedAt(alone, t), () =>
+						evalPlayer(alone, pid, t),
+					);
+					const b = withBaskets(switchedAt(into, t), () =>
+						evalPlayer(into, pid, t),
+					);
 					if (a.shown) {
 						far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
 						round = Math.max(

@@ -19,11 +19,24 @@ export const degToRad = (deg: number) => (deg * Math.PI) / 180;
 
 export const rand = (lo: number, hi: number) => lo + courtRandom() * (hi - lo);
 
+// The baskets switched at halftime (NBA rule 4, section I - see the 3D
+// court's geometry.ts): set as the 2D court goes through the game, from the
+// period after halftime on (overtime too).
+let endsSwitched = false;
+export const setEndsSwitched = (on: boolean) => {
+	endsSwitched = on;
+};
+// Whether a period is in the second half of a game of this many.
+export const secondHalfPeriod = (period: number, numPeriods: number) =>
+	numPeriods >= 2 && period > numPeriods / 2;
+// The end team t attacks: 0 the left, 1 the right.
+const endOf = (t: 0 | 1): 0 | 1 => (endsSwitched ? (t === 0 ? 1 : 0) : t);
+
 // Convert a spot expressed as (depth from the attacked baseline, position
 // across the court) into full-court coordinates for team t. Away attacks the
-// LEFT rim, home the RIGHT.
+// LEFT rim in the first half, home the RIGHT - the other way round after it.
 export const toCourt = (t: 0 | 1, depth: number, across: number) => ({
-	x: t === 0 ? depth : COURT_W - depth,
+	x: endOf(t) === 0 ? depth : COURT_W - depth,
 	y: across,
 });
 
@@ -81,7 +94,7 @@ export const synthOutOfBoundsPath = (
 export const RIM_INSET = 5.25;
 
 export const rimXFor = (t: 0 | 1): number =>
-	t === 0 ? RIM_INSET : COURT_W - RIM_INSET;
+	endOf(t) === 0 ? RIM_INSET : COURT_W - RIM_INSET;
 
 // Deterministic half-court formation slots (depth from the attacked baseline,
 // across the width), ordered guard→wing→big. Both clusters live in the

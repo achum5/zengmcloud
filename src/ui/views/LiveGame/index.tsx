@@ -102,6 +102,8 @@ import {
 	HEAVE_MAX_SECONDS,
 	motionHandlerSpot,
 	possessionBeats,
+	secondHalfPeriod,
+	setEndsSwitched,
 	setupBeatMs,
 	synthHeaveSpot,
 	synthOutOfBoundsPath,
@@ -2049,6 +2051,10 @@ export const LiveGame = (props: View<"liveGame">) => {
 			const text = output.text;
 			if (__SPORT === "basketball") {
 				const now = boxScore.current.teams[0].ptsQtrs?.length ?? 0;
+				// (The 2D court with the baskets switched after halftime.)
+				setEndsSwitched(
+					secondHalfPeriod(now, boxScore.current.numPeriods ?? 4),
+				);
 				if (now > periodSeen.current) {
 					if (periodSeen.current > 0) {
 						periodEnds.current.push(linesOf(boxScore.current));
@@ -2646,6 +2652,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 				playByPlayEntries.current = [];
 				periodEnds.current = [];
 				periodSeen.current = 0;
+				setEndsSwitched(false);
 				playHistory.current = [];
 				courtScene.current = undefined;
 				courtSceneCount.current = 0;

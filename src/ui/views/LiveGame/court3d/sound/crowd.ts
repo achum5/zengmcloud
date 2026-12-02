@@ -1,6 +1,6 @@
 import type { CourtTimeline, Fx } from "../director.ts";
 import { endSpotAt, seatsAt, tensionAt } from "../evaluate.ts";
-import { rimPt, type Side } from "../geometry.ts";
+import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
 
 // THE CROWD: how loud the building is and what it lets out, from what the
 // game already knows - how tense it is late (the timeline's tension), how
@@ -93,7 +93,7 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 			(c) => c.team === team && c.t >= a.t0 && c.t <= b.t1 + MADE_WITHIN,
 		);
 		const from = endSpotAt(tl, a.from, a.t0);
-		const rim = rimPt(team);
+		const rim = withBaskets(switchedAt(tl, a.t0), () => rimPt(team));
 		const three =
 			!!from && Math.hypot(from.x - rim.x, from.y - rim.y) >= THREE_FROM;
 		out.push({ t0: a.t0, t1: b.t1, team, made, three });

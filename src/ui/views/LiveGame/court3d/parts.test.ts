@@ -11,7 +11,9 @@ import { shotSpots, withSpots } from "./shotSpots.ts";
 // nobody anywhere else at a join than he would be.
 describe("3D: a game staged a period at a time", () => {
 	const { events, players } = fakeGame("parts", 50);
-	const input = { events, players, gid: 3, step: stepped };
+	// (The baskets kept at the one end, as the whole game staged in one
+	// piece has them - see halftime.test.ts for them switched.)
+	const input = { events, players, gid: 3, step: stepped, oneEnd: true };
 	const parts = partsOf(events);
 
 	test("a part a period, each through the line that starts the next", () => {

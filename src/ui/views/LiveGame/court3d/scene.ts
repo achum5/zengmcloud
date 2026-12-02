@@ -122,6 +122,7 @@ import {
 	underEase,
 } from "./benchLife.ts";
 import {
+	attacks,
 	benchLaneY,
 	benchX,
 	pathAt,
@@ -1147,7 +1148,9 @@ const endsAt = (tl: CourtTimeline, t: number, now: number): Crowd["ends"] => {
 		["swish", "clank"],
 		beat.end - beat.preStart,
 	);
-	if (shot?.rim !== 0) {
+	// (The visitors' rim - the left in the first half, the right after it.)
+	const rim = attacks(0);
+	if (shot?.rim !== rim) {
 		return undefined;
 	}
 	const from = beat.preStart + FT_WAVE_FROM;
@@ -1159,7 +1162,7 @@ const endsAt = (tl: CourtTimeline, t: number, now: number): Crowd["ends"] => {
 		return undefined;
 	}
 	const end = { up, wave: Math.floor(now / FT_WAVE_EVERY) % 2 === 0 };
-	return [end, undefined];
+	return rim === 0 ? [end, undefined] : [undefined, end];
 };
 
 // THE OPENING TIP: the building on its feet for it, from a moment before

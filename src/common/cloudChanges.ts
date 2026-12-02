@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 970,
+		date: "2026-12-02",
+		text: "3D games: teams now switch baskets at halftime, like the NBA. Each team starts at the end its bench is on and defends in front of its own bench after the break, overtime included. The benches stay put, and the 2D court and shot charts follow along.",
+	},
+	{
 		n: 969,
 		date: "2026-12-02",
 		text: "3D games: two-digit numbers on the backs of jerseys are no longer too big. They are set a little smaller and narrower, like real ones, so they don't run from armhole to armhole. Single-digit numbers stay the same size.",

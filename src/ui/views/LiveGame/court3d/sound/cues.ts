@@ -7,7 +7,7 @@ import {
 	floorSpotOf,
 } from "../evaluate.ts";
 import { floorTouches } from "../floorRoll.ts";
-import { rimX } from "../geometry.ts";
+import { endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
 
 // WHAT IS HEARD ON THE FLOOR, AND WHEN: every sound the picture makes, read
@@ -263,7 +263,7 @@ const fxCues = (tl: CourtTimeline, out: Cue[]) => {
 	let lastDunk = -Infinity;
 	let hornedBeat: Beat | undefined;
 	for (const f of tl.fx) {
-		const rx = f.rim !== undefined ? rimX(f.rim) : undefined;
+		const rx = f.rim !== undefined ? endX(f.rim) : undefined;
 		switch (f.kind) {
 			case "swish":
 				if (f.t - lastDunk > DUNK_NET_MS) {

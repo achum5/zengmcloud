@@ -1,3 +1,4 @@
+import { withBaskets } from "./geometry.ts";
 import type { KeptSteps } from "./director.ts";
 import { keptStepsOf, stageStarts } from "./evaluate.ts";
 import type { Staged } from "./parts.ts";
@@ -30,7 +31,11 @@ const PER_RUN = 7;
 
 // In the worker, the part just staged and sent.
 export const startsOf = (tl: Staged): Starts => {
-	sameEverywhere(() => stageStarts(tl));
+	// (A part in the second half: worked out with the baskets switched, as
+	// it was staged - see geometry.ts.)
+	withBaskets(tl.switchedFrom !== undefined, () =>
+		sameEverywhere(() => stageStarts(tl)),
+	);
 	const pids: number[] = [];
 	const legs: Float64Array[] = [];
 	const steps: (Float64Array | undefined)[] = [];

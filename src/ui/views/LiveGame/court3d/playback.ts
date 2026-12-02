@@ -2,7 +2,13 @@ import type { CourtTimeline, Fx } from "./director.ts";
 import { cameraCuts, fastAt } from "./evaluate.ts";
 import type { Follow } from "./follow.ts";
 import { WARMUP_MS } from "./pregame.ts";
-import type { Side } from "./geometry.ts";
+import {
+	attacks,
+	other,
+	type Side,
+	switchedAt,
+	withBaskets,
+} from "./geometry.ts";
 import {
 	onCursor as onShowCursor,
 	stepShow,
@@ -96,9 +102,13 @@ export const replayOf = (tl: CourtTimeline, f: Fx): Replay => {
 				? REPLAY_FROM_BLOCK
 				: REPLAY_FROM);
 	const pid = lastHolder(tl, f.t);
-	// (A block's rim: the one the shot went at - the other side's than the
-	// blocker's.)
-	const rim = block && f.team !== undefined ? (f.team === 0 ? 1 : 0) : f.rim;
+	// (A block's rim: the one the shot went at - the end the blocker's
+	// team defends, as the baskets were then.)
+	const blocker = f.team;
+	const rim =
+		block && blocker !== undefined
+			? withBaskets(switchedAt(tl, f.t), () => attacks(other(blocker)))
+			: f.rim;
 	return {
 		at: from,
 		from,
