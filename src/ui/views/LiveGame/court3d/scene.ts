@@ -1524,6 +1524,14 @@ const RING_CLEAR = 1.4;
 const RING_LOOK = 100;
 const RING_TRIES = 40;
 const ringPlans = new WeakMap<Huddle, Map<number, RingWalk>>();
+// When the last of a huddle's ring is back sat in his chair.
+const ringDone = (f: BenchFrame, h: Huddle, chairs: Chairs): number => {
+	let done = h.t1;
+	for (const w of ringPlan(f, h, chairs).values()) {
+		done = Math.max(done, w.back + w.walk + BENCH_EASE);
+	}
+	return done;
+};
 const ringPlan = (
 	f: BenchFrame,
 	h: Huddle,
@@ -1646,8 +1654,12 @@ const ringPlan = (
 		(a, b) => passes(b, a),
 		(w) => w.back,
 	)) {
+		// (Back in his chair while the huddle is still kept - RING_KEEP.)
 		for (let n = 0; n < RING_TRIES; n++) {
-			if (clear(w, w.back, w.back + w.walk, backSet)) {
+			if (
+				clear(w, w.back, w.back + w.walk, backSet) ||
+				w.back + RING_LOOK * 2 + w.walk + BENCH_EASE >= h.t1 + RING_KEEP
+			) {
 				break;
 			}
 			w.back += RING_LOOK * 2;
@@ -1938,12 +1950,18 @@ export const greetsFor = (
 			const m = benchMoodAt(tl, t, team);
 			return m.now === "sat" && !m.from;
 		};
+		// (Nor a huddle on, or its ring not all back in their chairs yet -
+		// see ringPlan.)
+		const frame = { tl, roster, now: sd.t, moment: { t: sd.t } };
 		if (
 			!calm(from) ||
 			!calm(sd.t) ||
 			!calm(to) ||
 			(tl.huddles ?? []).some(
-				(h) => h.team === team && h.called < to + 1000 && h.t1 > from - 1000,
+				(h) =>
+					h.team === team &&
+					h.called < to + 1000 &&
+					(h.t1 > from - 1000 || ringDone(frame, h, chairs) > from - 1000),
 			)
 		) {
 			continue;
