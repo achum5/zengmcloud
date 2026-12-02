@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 947,
+		date: "2026-12-02",
+		text: "New in Global Settings: 3D Heads. Pick Sculpted to see players in 3D games with real sculpted heads, each one shaped from the player's face, with 3D hair. It's off (Drawn) unless you turn it on, and it's still being worked on.",
+	},
+	{
 		n: 946,
 		date: "2026-12-02",
 		text: "3D games: players' legs no longer flicker into a walk for a frame or two between running strides, a player turning this way and that with the ball no longer flips between walking forward and backpedaling, and arms ease out of a tucked position instead of dropping all at once.",

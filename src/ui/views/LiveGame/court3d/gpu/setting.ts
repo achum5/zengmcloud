@@ -46,3 +46,31 @@ export const setMeter = (on: boolean) => {
 		// (Nowhere to keep it: not shown.)
 	}
 };
+
+// THE PLAYERS' HEADS ON THIS DEVICE (Global Settings, "3D Heads"): sculpted,
+// each shaped to his face, his hair in 3D on it (see headSculpt.ts,
+// hair3d.ts) - or his face's drawing, as ever (off, till it is turned on).
+// (Read once, kept: asked for each man each frame.)
+const HEADS_KEY = "court3dHeads";
+export const HEADS = {
+	on: (() => {
+		try {
+			return localStorage.getItem(HEADS_KEY) === "1";
+		} catch {
+			return false;
+		}
+	})(),
+};
+
+export const setHeads = (on: boolean) => {
+	HEADS.on = on;
+	try {
+		if (on) {
+			localStorage.setItem(HEADS_KEY, "1");
+		} else {
+			localStorage.removeItem(HEADS_KEY);
+		}
+	} catch {
+		// (Nowhere to keep it: for now only.)
+	}
+};

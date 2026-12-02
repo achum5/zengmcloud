@@ -40,6 +40,30 @@ describe("where a head with depth is, and how it is turned", () => {
 		// (The middle of his face a little above the middle of his head.)
 		near(p.mid, [0.2, 0, 6 + FACE_LIFT * R]);
 	});
+	test("smaller than his drawing's head (sculpted): so much smaller round the foot of its neck, that where it was", () => {
+		const size = { k: 0.7, y: 190, z: -28 };
+		const big = new Float32Array(12);
+		const small = new Float32Array(12);
+		const turned = { a: v(0, 0.3, 0.95), f: v(1, 0, 0), s: v(0, 0.95, -0.3) };
+		headPose(turned, 20, v(1, 0.2, 0.1), 0.4, v(0.2, 0, 6), R, big);
+		headPose(turned, 20, v(1, 0.2, 0.1), 0.4, v(0.2, 0, 6), R, small, size);
+		const at = (o: Float32Array, p: number[]) =>
+			[0, 1, 2].map(
+				(i) =>
+					o[i]! + p[0]! * o[3 + i]! + p[1]! * o[6 + i]! + p[2]! * o[9 + i]!,
+			);
+		near(at(small, [0, size.y, size.z]), at(big, [0, size.y, size.z]));
+		for (let i = 3; i < 12; i++) {
+			expect(small[i]).toBeCloseTo(big[i]! * size.k, 6);
+		}
+		// (His crown that much nearer the foot of his neck.)
+		const foot = at(big, [0, size.y, size.z]);
+		const d = (p: number[]) => Math.hypot(...p.map((c, i) => c - foot[i]!));
+		expect(d(at(small, [0, -200, 0]))).toBeCloseTo(
+			d(at(big, [0, -200, 0])) * size.k,
+			5,
+		);
+	});
 	test("turned on his neck: his face the way his head is turned, his head still upright", () => {
 		const p = pose(UP, 90);
 		// (As the court's own head turns - see figure.ts drawHead: toward his

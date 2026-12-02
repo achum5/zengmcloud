@@ -20,7 +20,12 @@ import {
 	possessionSimHere,
 	setPossessionSim,
 } from "../LiveGame/court3d/possession/setting.ts";
-import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
+import {
+	HEADS,
+	meterHere,
+	setHeads,
+	setMeter,
+} from "../LiveGame/court3d/gpu/setting.ts";
 import { tellCourtSwitches } from "../../util/tellCourtSwitches.ts";
 import {
 	SOUND_SHOWN,
@@ -64,6 +69,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				: ("hide" as const),
 			possessionSim: possessionSimHere() ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
+			heads3d: HEADS.on ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
 			phaseChangeRedirects: props.phaseChangeRedirects,
 			cardTemplates: props.cardTemplates,
@@ -134,6 +140,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			tellCourtSwitches();
 		}
 		setMeter(state.frameRate === "show");
+		setHeads(state.heads3d === "show");
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");
 			if (state.gameSound !== "show") {
@@ -215,6 +222,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							| "refreshedLook"
 							| "possessionSim"
 							| "frameRate"
+							| "heads3d"
 							| "gameSound"
 							| "tradingCards"
 					]
@@ -349,6 +357,12 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 						: null}
 					{__SPORT === "basketball"
 						? showHide("frameRate", "3D Frame Rate", "On this device")
+						: null}
+					{__SPORT === "basketball"
+						? showHide("heads3d", "3D Heads", "On this device", [
+								"Sculpted",
+								"Drawn",
+							])
 						: null}
 					{__SPORT === "basketball" && SOUND_SHOWN
 						? showHide("gameSound", "Game Sound", "On this device", [
