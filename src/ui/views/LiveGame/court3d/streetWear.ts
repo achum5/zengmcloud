@@ -13,20 +13,39 @@ import type { STREET_DATA } from "./streetMesh.data.ts";
 // time a man wears them, not before.
 
 // Which garment a point is in (see meshBody.ts GARB: the players' are
-// 16 - 23, the officials' and the coaches' 24 - 31): tops from 32, bottoms
-// from 40.
+// 16 - 23, the officials' and the coaches' 24 - 31): tops from 32 (jackets
+// from 35), bottoms from 48.
 export const STREET_GARB = {
 	tee: 32,
 	crew: 33,
 	hoodie: 34,
-	joggers: 40,
-	jeans: 41,
-	shorts: 42,
+	track: 35,
+	bomber: 36,
+	puffer: 37,
+	varsity: 38,
+	denim: 39,
+	vest: 40,
+	joggers: 48,
+	jeans: 49,
+	shorts: 50,
 } as const;
-export const STREET_TOP_GARB = [32, 40] as const;
-export const STREET_BOTTOM_GARB = [40, 48] as const;
+export const STREET_TOP_GARB = [32, 48] as const;
+export const STREET_BOTTOM_GARB = [48, 56] as const;
 export type { StreetBottom, StreetFit, StreetTop };
-export const STREET_TOPS: readonly StreetTop[] = ["tee", "crew", "hoodie"];
+export const STREET_TOPS: readonly StreetTop[] = [
+	"tee",
+	"crew",
+	"hoodie",
+	"track",
+	"bomber",
+	"puffer",
+	"varsity",
+	"denim",
+	"vest",
+];
+// (Made with what they are worn over: a T-shirt, a long-sleeve - see
+// street.py inner_mark.)
+export const STREET_OVER: readonly StreetTop[] = ["denim", "vest"];
 export const STREET_BOTTOMS: readonly StreetBottom[] = [
 	"joggers",
 	"jeans",
@@ -52,6 +71,44 @@ export const STREET_ON = (() => {
 // its openings slanting in from its sides so far).
 export const STREET_PAINT = {
 	band: 0.022,
+	// A jacket's (tools/court3d-body street.py TOP): its collar standing up
+	// from where a crew collar is cut (CREW: so high at his throat, so much
+	// lower for each forward of his neck's middle) so tall; ribbed at its
+	// hem and cuffs so tall; a zip down his middle so wide; a track jacket's
+	// stripes down each sleeve (each so wide, so far apart); a varsity's
+	// snaps (so far apart up him, so big) and the stripes round its ribbing
+	// (so far from its edge, so wide); a jean jacket's open front (so wide
+	// either side of his middle at its top, so high, and at its hem, so
+	// high), the seam across his chest and his back (so high), its
+	// pockets' flaps (from so far from his middle, so wide, so tall, so far
+	// below that seam). (Heights up him; his hips at hipU.)
+	hipU: 0.4397,
+	crew: [0.7275, 0.32],
+	collar: {
+		track: 0.03,
+		bomber: 0.02,
+		puffer: 0.037,
+		varsity: 0.018,
+		denim: 0.024,
+		vest: 0.037,
+	},
+	ribs: {
+		track: 0.014,
+		bomber: 0.026,
+		puffer: 0.012,
+		varsity: 0.024,
+		denim: 0.016,
+		vest: 0.012,
+	},
+	zip: 0.0034,
+	stripes: { wide: 0.0042, apart: 0.0072 },
+	snaps: { apart: 0.05, r: 0.0036 },
+	varsityStripes: [0.006, 0.0105, 0.0035],
+	denim: {
+		open: [0.024, 0.7116, 0.05, 0.4737],
+		yoke: 0.668,
+		flap: [0.045, 0.058, 0.024, 0.02],
+	},
 	rib: 0.016,
 	cuff: 0.024,
 	strings: { apart: 0.013, from: 0.016, long: 0.085, thick: 0.0028 },
@@ -60,8 +117,8 @@ export const STREET_PAINT = {
 } as const;
 
 // Told to the paint for him (uOpt: see meshGl.ts MESH_PAINT, staffWear.ts
-// staffOpt): street clothes (4), and a hoodie's strings' color (0xRRGGBB and
-// 1 more; 0 none).
+// staffOpt): street clothes (4), and a hoodie's strings' color - or what a
+// jacket is worn over's (0xRRGGBB and 1 more; 0 none).
 export const STREET_CODE = 4;
 const hexOf = (c: string | undefined) => {
 	const m = c ? /^#?([\da-f]{6})$/i.exec(c.trim()) : null;
@@ -71,7 +128,7 @@ const opts = new WeakMap<Look, number[]>();
 export const streetOpt = (look: Look): number[] => {
 	let o = opts.get(look);
 	if (!o) {
-		o = [0, STREET_CODE, hexOf(look.outfit?.strings), 0];
+		o = [0, STREET_CODE, hexOf(look.outfit?.strings ?? look.outfit?.under), 0];
 		opts.set(look, o);
 	}
 	return o;

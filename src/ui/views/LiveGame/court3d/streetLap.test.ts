@@ -14,8 +14,9 @@ import { STREET_BOTTOMS, STREET_TOPS } from "./streetWear.ts";
 // its way out, the top met), or out from under it (its hem gone up off it -
 // as it may), or through it (the top's nearest point of its body, not its
 // sleeves, just outside it - a ragged hem, the bottom showing through in
-// bits). As made, before the top was put out over them, some 800 through,
-// as deep as 0.013 of his height; 30 and 0.004 after.
+// bits). As made, before the top was put out over them, some 800 through
+// of the first 9 outfits, as deep as 0.013 of his height; of all 27, 7 and
+// 0.002 after.
 
 const SITTING = [
 	"sit",
@@ -225,8 +226,8 @@ describe("street clothes sat down", () => {
 				}
 			}
 		}
-		expect(looked).toBeGreaterThan(20000);
-		expect(through).toBeLessThan(60);
-		expect(deepest).toBeLessThan(0.008);
+		expect(looked).toBeGreaterThan(100000);
+		expect(through).toBeLessThan(30);
+		expect(deepest).toBeLessThan(0.005);
 	}, 120_000);
 });
