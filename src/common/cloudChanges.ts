@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 926,
+		date: "2026-12-02",
+		text: "3D games: players no longer slide across the floor faster than anyone can run to get to a catch or a shot. A player who can't make it in time gets there a moment late, running as hard as he can.",
+	},
+	{
 		n: 925,
 		date: "2026-12-02",
 		text: "3D players: a player spinning round no longer puts a foot down pointing behind him. It lands as far round as his hips turn, and he pivots on it. Going up for a layup or a rebound, his feet rise with him instead of a foot being thrown up to his knee in one frame, and coming down they ease back to the floor.",

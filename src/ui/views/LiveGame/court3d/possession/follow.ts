@@ -68,6 +68,12 @@ const SLACK = 2.5;
 const PULL = 5;
 const PULL_OVER = 0.3;
 const PULL_BUILD = 7;
+// And never, all told, quicker than that: flat out and pulled along on top
+// (real men in games: 22 ft/s at the very most - see body.ts). Asked for
+// more - onto something of his further off than he can get in the time -
+// he gets there late, going as hard as he can: never dragged over the floor
+// faster than legs go.
+const fastestOf = (body: Body) => body.top + PULL;
 // Something of his coming: over this long (ms) before it, less and less
 // behind the play; over the last of that, whatever gap is left closed -
 // time enough that he eases onto it, not snatched there in a few steps.
@@ -226,6 +232,7 @@ export const followWith = (body: Body): Follow => {
 		before,
 	) => {
 		const dt = STEP_S;
+		const fastest = fastestOf(body);
 		const out: Sample[] = [];
 		// The play as he takes it: from far enough back to take in what he
 		// comes in on, to as far on as he reads.
@@ -262,13 +269,45 @@ export const followWith = (body: Body): Follow => {
 			const W1 = want(t + STEP_MS) ?? W;
 			const wx = (W1.x - W.x) / dt;
 			const wy = (W1.y - W.y) / dt;
+			const jumped = !was || Math.hypot(W.x - was.x, W.y - was.y) > JUMP;
 			if (
-				!m ||
-				!was ||
-				held.hit(t - STEP_MS, t) ||
-				cut.hit(t - STEP_MS, t) ||
-				Math.hypot(W.x - was.x, W.y - was.y) > JUMP
+				m &&
+				!jumped &&
+				held.hit(t - STEP_MS, t) &&
+				!cut.hit(t - STEP_MS, t)
 			) {
+				// Still short of it as it starts: on to it as hard as he can go
+				// - his pace built up no quicker than his legs build it - not
+				// put there.
+				const gx = W.x - m.x;
+				const gy = W.y - m.y;
+				const g = Math.hypot(gx, gy);
+				const last = out.at(-1);
+				const now =
+					last && last.t === t - STEP_MS ? Math.hypot(last.vx, last.vy) : 0;
+				const pace = Math.min(
+					fastest,
+					Math.max(Math.hypot(wx, wy), now + body.go * dt),
+				);
+				if (g > pace * dt) {
+					const vx = (gx / g) * pace;
+					const vy = (gy / g) * pace;
+					was = W;
+					m = {
+						x: m.x + vx * dt,
+						y: m.y + vy * dt,
+						vx,
+						vy,
+						ax: 0,
+						ay: 0,
+						yaw: m.yaw,
+					};
+					pull = 0;
+					out.push({ t, x: m.x, y: m.y, vx, vy });
+					continue;
+				}
+			}
+			if (!m || jumped || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
 				// Doing something, the picture cutting, or just put on the
 				// floor: where the play has him, going as it has him going.
 				was = W;
@@ -286,6 +325,9 @@ export const followWith = (body: Body): Follow => {
 				continue;
 			}
 			was = W;
+			// (Where he was, the step before.)
+			const x0 = m.x;
+			const y0 = m.y;
 			// Where he means to be: the play as he takes it.
 			const G = go(t) ?? W;
 			const G1 = go(t + STEP_MS) ?? G;
@@ -405,6 +447,27 @@ export const followWith = (body: Body): Follow => {
 				if (over > 0) {
 					const k = Math.min(1, (LINE_PULL * dt) / over);
 					m = { ...m, x: m.x + (ix - m.x) * k, y: m.y + (iy - m.y) * k };
+				}
+			}
+			// No quicker, all told, than a man goes (see fastestOf): the rest
+			// of the way left for the steps after.
+			{
+				const sx = m.x - x0;
+				const sy = m.y - y0;
+				const sv = Math.hypot(sx, sy) / dt;
+				if (sv > fastest) {
+					const k = fastest / sv;
+					const v = Math.hypot(m.vx, m.vy);
+					const kv = v > fastest ? fastest / v : 1;
+					m = {
+						...m,
+						x: x0 + sx * k,
+						y: y0 + sy * k,
+						vx: m.vx * kv,
+						vy: m.vy * kv,
+					};
+					px = sx * k - m.vx * dt;
+					py = sy * k - m.vy * dt;
 				}
 			}
 			out.push({ t, x: m.x, y: m.y, vx: m.vx + px / dt, vy: m.vy + py / dt });

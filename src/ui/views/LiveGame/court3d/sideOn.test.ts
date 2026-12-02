@@ -19,7 +19,9 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]!;
 
 test("up on a man in front of him, stood with it, he turns side on to him", () => {
 	const seed = "side";
-	const { events, players } = fakeGame(seed, 40);
+	// (Sixty trips: each on the clock's time, they have fewer moments stood
+	// with it than they did - see director.ts onTime.)
+	const { events, players } = fakeGame(seed, 60);
 	// (Each with ratings, so each is the new possession sim's - see
 	// CourtTimeline.gaits.)
 	const rated = players.map((p, i) => {
@@ -102,7 +104,11 @@ test("up on a man in front of him, stood with it, he turns side on to him", () =
 		shoulders.push(ball * wrap(shAt - man.at));
 		neck.push(ball * wrap(yaw + (st.look ?? 0) - shAt));
 	}
-	assert.isAbove(hips.length, 150, "moments up on a man, stood with it");
+	assert.isAbove(
+		hips.length,
+		150,
+		`moments up on a man, stood with it: ${hips.length}`,
+	);
 	// Side on: his hips and his shoulders 20 to 60 degrees round from him.
 	const h = median(hips);
 	const s = median(shoulders);
