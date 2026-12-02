@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 967,
+		date: "2026-12-02",
+		text: "Player pictures in real jerseys look cleaner at small sizes: thin trim stripes that used to blur together are now drawn as fewer, wider ones. The Nike logo is also whole again on 97 current-day jerseys instead of cut off at the armhole, in 3D games too. Load the latest Team Info and Apply Team Info to see it.",
+	},
+	{
 		n: 966,
 		date: "2026-12-02",
 		text: "3D games: when a shot goes up, the other players no longer all lurch into motion at the same instant. Each one now reacts on his own beat, some right away and some a second or so later, the way real NBA players do in tracking data.",

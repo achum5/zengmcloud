@@ -361,6 +361,91 @@ export type PortraitTrim = {
 	neck: TrimBand[];
 };
 
+// The trim as it can be seen on a portrait a few hundred pixels wide or
+// less: a band thinner than MIN_BAND (about a screen pixel on a small
+// portrait) blurs into its neighbors, and a trim of thin stripes into mush.
+// So a thin band in the jersey's own color, or near its neighbor's, is that
+// neighbor's; the deepest bands in the jersey's own color are the jersey;
+// and a thin band left is made MIN_BAND wide, out of the wider ones - the
+// trim as deep as it was.
+const MIN_BAND = 3;
+// Colors this near are one (anti-aliased edges, two whites), and a thin band
+// this near the jersey's or a neighbor's is a shade of it.
+const SAME = 24;
+const NEAR = 64;
+const apart = (a: string, b: string) => {
+	const p = rgbOf(a);
+	const q = rgbOf(b);
+	return p && q
+		? Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+		: a === b
+			? 0
+			: Infinity;
+};
+export const legibleBands = (
+	bands: readonly TrimBand[],
+	body: string,
+): TrimBand[] => {
+	// (As widths, from the edge in.)
+	let list = bands.map((b, i) => ({
+		color: b.color,
+		width: b.depth - (i > 0 ? bands[i - 1]!.depth : 0),
+	}));
+	const tidy = () => {
+		const out: typeof list = [];
+		for (const b of list) {
+			const last = out.at(-1);
+			if (last && apart(last.color, b.color) < SAME) {
+				last.width += b.width;
+			} else if (b.width > 0) {
+				out.push({ ...b });
+			}
+		}
+		list = out;
+		while (list.length > 1 && apart(list.at(-1)!.color, body) < NEAR) {
+			list.pop();
+		}
+	};
+	tidy();
+	for (let merged = true; merged;) {
+		merged = false;
+		for (let i = 0; i < list.length && list.length > 1; i++) {
+			const b = list[i]!;
+			if (b.width >= MIN_BAND) {
+				continue;
+			}
+			const out = list[i - 1];
+			const inn = list[i + 1];
+			const toOut = out ? apart(out.color, b.color) : Infinity;
+			const toIn = inn ? apart(inn.color, b.color) : Infinity;
+			const onBody = apart(body, b.color) < NEAR;
+			if (!onBody && Math.min(toOut, toIn) >= NEAR) {
+				continue;
+			}
+			(out && (!inn || toOut <= toIn) ? out : inn)!.width += b.width;
+			b.width = 0;
+			tidy();
+			merged = true;
+			break;
+		}
+	}
+	// The thin bands made MIN_BAND wide, the wider ones narrowed by their
+	// share of what that takes, so the trim is no deeper (unless it is all
+	// thin bands).
+	const thin = list.filter((b) => b.width < MIN_BAND);
+	const need = thin.reduce((sum, b) => sum + MIN_BAND - b.width, 0);
+	const spare = list.reduce(
+		(sum, b) => sum + Math.max(0, b.width - MIN_BAND),
+		0,
+	);
+	const take = spare > 0 ? Math.min(1, need / spare) : 0;
+	let depth = 0;
+	return list.map((b) => {
+		depth +=
+			b.width < MIN_BAND ? MIN_BAND : b.width - (b.width - MIN_BAND) * take;
+		return { color: b.color, depth };
+	});
+};
 export const portraitTrimOf = (
 	art: KitArt,
 	laid: Pick<KitArt, "data" | "scale">,
@@ -1122,9 +1207,14 @@ export const portraitOf = (
 	const { data, decals } = around
 		? marksOff(art.data, painted, art.scale, around)
 		: { data: painted.slice(), decals: [] };
+	const body = madeIn ?? team.jersey;
+	const shown = {
+		arms: legibleBands(trim.arms, body),
+		neck: legibleBands(trim.neck, body),
+	};
 	const clear = {
-		arm: deepestOf(trim.arms) + MARK_ROOM,
-		neck: deepestOf(trim.neck) + MARK_ROOM,
+		arm: deepestOf(shown.arms) + MARK_ROOM,
+		neck: deepestOf(shown.neck) + MARK_ROOM,
 	};
 	const marks: PlacedMark[] = [];
 	for (const decal of decals) {
@@ -1135,7 +1225,7 @@ export const portraitOf = (
 	}
 	return {
 		pixels: portraitPixels({ data, scale: art.scale }, marks),
-		madeIn: madeIn ?? team.jersey,
-		trim,
+		madeIn: body,
+		trim: shown,
 	};
 };
