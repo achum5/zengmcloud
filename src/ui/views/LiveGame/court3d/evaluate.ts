@@ -8304,8 +8304,8 @@ const lookAt = (
 // EYES ON THE PASS. With the ball, a man's head comes round to the one he
 // is about to pass it to - over the last PASS_LOOK ms before it goes, all
 // the way by PASS_LOOK_SET before, and back once it is gone - as far as a
-// neck goes; not with it on its way to him still, and not while the
-// picture runs through fast.
+// neck and shoulders go (PASS_LOOK_MOST); not with it on its way to him
+// still, and not while the picture runs through fast.
 const PASS_LOOK = 700;
 const PASS_LOOK_SET = 250;
 const PASS_LOOK_OFF = 250;
@@ -8316,6 +8316,11 @@ const STARE_MORE = 0.9;
 const SEE_LATE = 0.45;
 const NO_LOOK_FROM = 0.3;
 const NO_LOOK_MOST = 0.3;
+// (As far round as he can see behind him without his feet: his head over
+// his shoulder, his shoulders turned with it - see lookTwist - past where
+// a look at the ball goes, LOOK_MOST: about to throw it to a man behind
+// him, he looks back to him over his shoulder.)
+const PASS_LOOK_MOST = 110;
 const NO_PASS_LOOK = { deg: 0, w: 0 } as const;
 const passLook = (
 	tl: CourtTimeline,
@@ -8411,7 +8416,7 @@ const passLook = (
 	const a = Math.abs(rel);
 	const reach = a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK));
 	return {
-		deg: Math.sign(rel) * Math.min(a, LOOK_MOST) * reach * w * fast,
+		deg: Math.sign(rel) * Math.min(a, PASS_LOOK_MOST) * reach * w * fast,
 		w: w * fast,
 	};
 };
