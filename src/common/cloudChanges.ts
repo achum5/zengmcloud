@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 940,
+		date: "2026-12-02",
+		text: "3D games: injured players' street clothes on the bench come in more styles: zip-up hoodies, long-sleeve T-shirts, quarter-zips, flannel shirts open over a T-shirt, striped T-shirts and T-shirts with a pocket, track pants with stripes down the legs, cargo pants and shorts with pockets on the thighs, and chinos. Track jackets now have two stripes down each sleeve.",
+	},
+	{
 		n: 939,
 		date: "2026-12-02",
 		text: "Team Day pictures on the roster no longer slow the page down: the picture waits until the page has loaded and is quiet, gets itself ready in spare moments, and holds still while you scroll, tap or sim. After your team's game it now shows the team in the locker room after the game, with the score, and a day of flying always shows the plane.",
