@@ -1,9 +1,9 @@
 name: Node CI
 
+# By hand only (Run workflow in the Actions tab); Alex chose this 2026-12-02
+# so pushes don't send a failure email each time. Deploys are deploy.yml.
 on:
-  push:
-  pull_request:
-    branches: [master]
+  workflow_dispatch:
 
 jobs:
   build:
