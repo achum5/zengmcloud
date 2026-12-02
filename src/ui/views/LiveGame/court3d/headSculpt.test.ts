@@ -10,6 +10,7 @@ import {
 } from "./headGeo.ts";
 import {
 	drawnMarks,
+	HEAD_SIZE,
 	parseSculpt,
 	SCULPT,
 	sculptDeep,
@@ -242,6 +243,28 @@ describe("his sculpted head to draw", () => {
 		}
 		expect(m.points[tip * HEAD_POINT + 5]).toBeGreaterThan(0.5);
 		expect(m.points[top * HEAD_POINT + 4]).toBeLessThan(-0.5);
+	});
+	test("a man's head on his body, smaller than drawn: the foot of its neck as big round as his body's neck, once drawn that much smaller", () => {
+		expect(HEAD_SIZE).toBeGreaterThan(0.6);
+		expect(HEAD_SIZE).toBeLessThan(0.9);
+		const size = deep.size!;
+		expect(size.k).toBe(HEAD_SIZE);
+		expect(size.z).toBe(SCULPT.neckIn.z);
+		const p = deep.meshes[0]!.points;
+		let foot = -Infinity;
+		for (let o = 0; o < p.length; o += HEAD_POINT) {
+			foot = Math.max(foot, p[o + 1]!);
+		}
+		expect(size.y).toBeCloseTo(foot, 0);
+		let r = 0;
+		let n = 0;
+		for (let o = 0; o < p.length; o += HEAD_POINT) {
+			if (p[o + 1]! > foot - 2) {
+				r += Math.hypot(p[o]!, p[o + 2]! - size.z);
+				n++;
+			}
+		}
+		expect((r / n) * size.k).toBeCloseTo(SCULPT.neckIn.r, -1);
 	});
 	test("his picture: his skin and brows, nothing else drawn; his eyeball", () => {
 		const { w, data } = deep.pic;

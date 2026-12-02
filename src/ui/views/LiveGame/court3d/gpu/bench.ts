@@ -97,7 +97,7 @@ const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
 // of them. Then the crowd in the stands drawn as the painted people, not
 // the 3D ones: 3.1 ms for all the stands in Alex's 02:08 test, 0.4 before
 // the 3D crowd.)
-export const BENCH_STEPS: readonly BenchStep[] = [
+const STEPS: readonly BenchStep[] = [
 	AS_IS,
 	{ name: "numbers held", free: true, ahead: true, cut: "rows" },
 	AS_IS,
@@ -109,14 +109,19 @@ export const BENCH_STEPS: readonly BenchStep[] = [
 	AS_IS,
 	{ name: "painted fans", free: true, ahead: true, cut: "fans" },
 	AS_IS,
-	// (Their hair, once it is on: see hair3d.ts.)
-	...(HAIR3D.on
-		? [
-				{ name: "no hair", free: true, ahead: true, cut: "hair" } as const,
-				AS_IS,
-			]
-		: []),
 ];
+// (Their hair too, when it is on as the test starts - the 3D Heads setting
+// can turn it on or off at any time: see hair3d.ts.)
+const HAIR_STEPS: readonly BenchStep[] = [
+	{ name: "no hair", free: true, ahead: true, cut: "hair" },
+	AS_IS,
+];
+const steps: BenchStep[] = [];
+const stepsNow = () => {
+	steps.splice(0, steps.length, ...STEPS, ...(HAIR3D.on ? HAIR_STEPS : []));
+};
+stepsNow();
+export const BENCH_STEPS: readonly BenchStep[] = steps;
 // (Each way so long, ms, the first of it let go by.)
 const STEP_MS = 3500;
 const SETTLE_MS = 600;
@@ -148,6 +153,7 @@ export const bench: Bench = {
 };
 
 export const benchStart = (now: number) => {
+	stepsNow();
 	bench.step = 0;
 	bench.from = now;
 	bench.ms = BENCH_STEPS.map(() => []);

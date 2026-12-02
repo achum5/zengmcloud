@@ -463,6 +463,12 @@ export const SCULPT = {
 	neckIn: { under: 12, r: 80, z: -28 },
 };
 
+// HOW BIG HIS HEAD IS ON HIM: so much of his drawing's head - a man's head
+// on his body, not the drawing's big one (see gpu/heads3d.ts headPose) -
+// smaller toward the foot of his neck, which stays as big round as his
+// body's neck, where it is.
+export const HEAD_SIZE = 0.72;
+
 // His head shaped to his drawing: its points in his meshes' frame (faces.js
 // units: across, down, forward of his ear canal), his eyeballs (the middle
 // of each, how big round).
@@ -802,7 +808,7 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 			const t = u * u * (3 - 2 * u);
 			const x = points[i * 3]!;
 			const z = points[i * 3 + 2]!;
-			const k = Ni.r / fr;
+			const k = Ni.r / HEAD_SIZE / fr;
 			points[i * 3] = x + t * ((x - fx) * k - x);
 			points[i * 3 + 2] = z + t * (Ni.z + (z - fz) * k - z);
 		}
@@ -825,7 +831,7 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 			drawn,
 		};
 	});
-	return { points, balls, scale: s, marks: moved };
+	return { points, balls, scale: s, marks: moved, foot };
 };
 
 // HIS PICTURE (see heads3d.ts FRAG): his face's front as drawn - his skin,
@@ -1556,5 +1562,6 @@ export const sculptDeep = (
 		meshes,
 		reach,
 		sculpted: true,
+		size: { k: HEAD_SIZE, y: fit.foot, z: SCULPT.neckIn.z },
 	};
 };

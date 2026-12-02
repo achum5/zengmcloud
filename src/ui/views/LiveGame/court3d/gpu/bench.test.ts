@@ -9,6 +9,7 @@ vi.mock("../runLog.ts", () => ({
 
 const { BENCH_STEPS, bench, benchStart, benchTick } =
 	await import("./bench.ts");
+const { HAIR3D } = await import("../hair3d.ts");
 
 describe("the Test", () => {
 	test("each way left out against as it is either side: what it saved", () => {
@@ -32,5 +33,18 @@ describe("the Test", () => {
 		expect(said!.match(/saved 3\.0/g)).toHaveLength(
 			BENCH_STEPS.filter((s) => s.cut !== undefined).length,
 		);
+	});
+
+	test("hair left out a while only when it is on as the test starts", () => {
+		const hair = () => BENCH_STEPS.some((s) => s.cut === "hair");
+		HAIR3D.on = false;
+		benchStart(0);
+		expect(hair()).toBe(false);
+		HAIR3D.on = true;
+		benchStart(0);
+		expect(hair()).toBe(true);
+		expect(BENCH_STEPS.at(-1)!.cut).toBeUndefined();
+		HAIR3D.on = false;
+		bench.step = -1;
 	});
 });

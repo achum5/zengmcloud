@@ -282,13 +282,29 @@ const aboutTo = (x: number, y: number, z: number, t: number, o: F) => {
 const bentTo = (t: number, o: F) => {
 	const c = Math.cos(t);
 	const s = Math.sin(t);
-	o.set([c, -s, 0, s, c, 0, 0, 0, 1]);
+	o[0] = c;
+	o[1] = -s;
+	o[2] = 0;
+	o[3] = s;
+	o[4] = c;
+	o[5] = 0;
+	o[6] = 0;
+	o[7] = 0;
+	o[8] = 1;
 	return o;
 };
 const turnedOutTo = (t: number, o: F) => {
 	const c = Math.cos(t);
 	const s = Math.sin(t);
-	o.set([c, 0, -s, 0, 1, 0, s, 0, c]);
+	o[0] = c;
+	o[1] = 0;
+	o[2] = -s;
+	o[3] = 0;
+	o[4] = 1;
+	o[5] = 0;
+	o[6] = s;
+	o[7] = 0;
+	o[8] = c;
 	return o;
 };
 // His fingers and thumb, posed onto his hand as posed (`hand`: his wrist,
@@ -312,11 +328,11 @@ export const poseFingers = (
 		const df = on.ball.f - hand.h.f;
 		const ds = on.ball.s - hand.h.s;
 		const du = on.ball.u - hand.h.u;
-		const dot = (v: V3) => (df * v.f + ds * v.s + du * v.u) / H;
+		const { a, f, s } = hand;
 		ball = BALL;
-		ball[0] = dot(hand.a);
-		ball[1] = dot(hand.f);
-		ball[2] = dot(hand.s) * mz;
+		ball[0] = (df * a.f + ds * a.s + du * a.u) / H;
+		ball[1] = (df * f.f + ds * f.s + du * f.u) / H;
+		ball[2] = ((df * s.f + ds * s.s + du * s.u) / H) * mz;
 		ballR = on.ballR / H;
 	}
 	const rb = HAND_META.restBend;
@@ -382,24 +398,33 @@ export const poseFingers = (
 			mp = m;
 		}
 	}
-	// Onto his hand as posed.
-	const toward = (x: number, y: number, z: number): V3 => ({
-		f: hand.a.f * x + hand.f.f * y + hand.s.f * z * mz,
-		s: hand.a.s * x + hand.f.s * y + hand.s.s * z * mz,
-		u: hand.a.u * x + hand.f.u * y + hand.s.u * z * mz,
-	});
+	// Onto his hand as posed (made only what is kept: on a phone the page's
+	// own time goes on clearing away what each frame made).
+	const ha = hand.a;
+	const hf = hand.f;
+	const hs = hand.s;
 	for (let b = 0; b < RIGHT; b++) {
 		const h = atH[b]!;
 		const m = atM[b]!;
-		const p = toward(h[0]!, h[1]!, h[2]!);
-		const a = toward(m[0]!, m[3]!, m[6]!);
-		const f = toward(m[1]!, m[4]!, m[7]!);
+		const x = h[0]!;
+		const y = h[1]!;
+		const z = h[2]!;
+		const a = {
+			f: ha.f * m[0]! + hf.f * m[3]! + hs.f * m[6]! * mz,
+			s: ha.s * m[0]! + hf.s * m[3]! + hs.s * m[6]! * mz,
+			u: ha.u * m[0]! + hf.u * m[3]! + hs.u * m[6]! * mz,
+		};
+		const f = {
+			f: ha.f * m[1]! + hf.f * m[4]! + hs.f * m[7]! * mz,
+			s: ha.s * m[1]! + hf.s * m[4]! + hs.s * m[7]! * mz,
+			u: ha.u * m[1]! + hf.u * m[4]! + hs.u * m[7]! * mz,
+		};
 		out[at + b] = {
 			fr: {
 				h: {
-					f: hand.h.f + p.f * H,
-					s: hand.h.s + p.s * H,
-					u: hand.h.u + p.u * H,
+					f: hand.h.f + (ha.f * x + hf.f * y + hs.f * z * mz) * H,
+					s: hand.h.s + (ha.s * x + hf.s * y + hs.s * z * mz) * H,
+					u: hand.h.u + (ha.u * x + hf.u * y + hs.u * z * mz) * H,
 				},
 				a,
 				f,

@@ -307,9 +307,14 @@ export const mirror = (q: Pose): Pose => {
 	return out;
 };
 
+// (Its keys gone through in place, not made into a list each time: on a
+// phone the page's own time goes on clearing away what each frame made.
+// A pose is a plain object - nothing of its own to go through but its
+// angles, in the same order.)
 export const lerpPose = (a: Pose, b: Pose, f: number): Pose => {
 	const out = { ...a };
-	for (const key of Object.keys(a) as (keyof Pose)[]) {
+	for (const k in a) {
+		const key = k as keyof Pose;
 		out[key] = a[key] + (b[key] - a[key]) * f;
 	}
 	return out;
@@ -347,7 +352,8 @@ export const keyedSmooth = (keys: [number, Pose][], u: number): Pose => {
 			const c = (3 - 2 * t) * t * t;
 			const d = (t - 1) * t * t * h;
 			const out = { ...p0 };
-			for (const k of Object.keys(p0) as (keyof Pose)[]) {
+			for (const n in p0) {
+				const k = n as keyof Pose;
 				out[k] = a * p0[k] + b * m0[k] + c * p1[k] + d * m1[k];
 			}
 			return out;
@@ -14701,7 +14707,8 @@ const loopSmooth = (
 	const h01 = (3 - 2 * t) * t * t;
 	const h11 = (t - 1) * t * t;
 	const out = { ...p0 };
-	for (const k of Object.keys(p0) as (keyof Pose)[]) {
+	for (const n in p0) {
+		const k = n as keyof Pose;
 		out[k] = h00 * p0[k] + h10 * m0[k] + h01 * p1[k] + h11 * m1[k];
 	}
 	return out;
@@ -15342,6 +15349,11 @@ export const bodyOf = (
 	};
 };
 
+// (A typical man's, made once: what a leg's reach is worked out on when no
+// man's own is given - asked for many times a frame. Never changed.)
+let typical: Body | undefined;
+const typicalBody = (): Body => (typical ??= bodyOf());
+
 // A raised arm's cartoon stretch, over its own length (see stretchOf).
 const STRETCH = 0.16;
 
@@ -15397,35 +15409,77 @@ const mirrorSkeleton = (sk: Skeleton): Skeleton => ({
 // his spine by the twist, then tipped to his side by the tilt - `w` of the
 // way (his chest all of it, his hips none). Or, `back`, undone.
 export const turnUpper = (q: Pose, pelvis: V3, w = 1, back = false) => {
+	const t = new Float64Array(6);
+	const turns = turnSums(q, w, back, t);
+	return (p: V3): V3 =>
+		turns ? turnInto(pelvis, t, back, p.f, p.s, p.u, v3(0, 0, 0)) : p;
+};
+// (Its sines and cosines - his lean, the twist and the tilt so far - into
+// `o`; and whether it turns him at all. Worked out once for every point it
+// carries round: see turnInto.)
+export const turnSums = (
+	q: Pose,
+	w: number,
+	back: boolean,
+	o: Float64Array,
+): boolean => {
 	const rad = Math.PI / 180;
 	const L = q.lean * rad;
-	const df = Math.sin(L);
-	const du = Math.cos(L);
 	const tw = q.twist * rad * w * (back ? -1 : 1);
 	const tl = q.tilt * rad * w * (back ? -1 : 1);
-	const ct = Math.cos(tw);
-	const st = Math.sin(tw);
-	const cl = Math.cos(tl);
-	const sl = Math.sin(tl);
-	const twist = (v: V3): V3 => {
-		// Round the spine (Rodrigues), the spine leaning forward.
-		const along = v.f * df + v.u * du;
-		return v3(
-			v.f * ct + -du * v.s * st + df * along * (1 - ct),
-			v.s * ct + (du * v.f - df * v.u) * st,
-			v.u * ct + df * v.s * st + du * along * (1 - ct),
-		);
-	};
-	const tilt = (v: V3): V3 =>
-		v3(v.f, v.s * cl + v.u * sl, -v.s * sl + v.u * cl);
-	return (p: V3): V3 => {
-		if (tw === 0 && tl === 0) {
-			return p;
-		}
-		const v = v3(p.f - pelvis.f, p.s - pelvis.s, p.u - pelvis.u);
-		const r = back ? twist(tilt(v)) : tilt(twist(v));
-		return v3(pelvis.f + r.f, pelvis.s + r.s, pelvis.u + r.u);
-	};
+	o[0] = Math.sin(L);
+	o[1] = Math.cos(L);
+	o[2] = Math.cos(tw);
+	o[3] = Math.sin(tw);
+	o[4] = Math.cos(tl);
+	o[5] = Math.sin(tl);
+	return !(tw === 0 && tl === 0);
+};
+// (A point (pf, ps, pu) so turned, into `o` - nothing made on the way: on a
+// phone the page's own time goes on clearing away what each frame made.)
+export const turnInto = (
+	pelvis: V3,
+	t: Float64Array,
+	back: boolean,
+	pf: number,
+	ps: number,
+	pu: number,
+	o: V3,
+): V3 => {
+	const df = t[0]!;
+	const du = t[1]!;
+	const ct = t[2]!;
+	const st = t[3]!;
+	const cl = t[4]!;
+	const sl = t[5]!;
+	let f = pf - pelvis.f;
+	let s = ps - pelvis.s;
+	let u = pu - pelvis.u;
+	// (Undone: the tilt first.)
+	if (back) {
+		const ts = s * cl + u * sl;
+		const tu = -s * sl + u * cl;
+		s = ts;
+		u = tu;
+	}
+	// Round the spine (Rodrigues), the spine leaning forward.
+	const along = f * df + u * du;
+	const rf = f * ct + -du * s * st + df * along * (1 - ct);
+	const rs = s * ct + (du * f - df * u) * st;
+	const ru = u * ct + df * s * st + du * along * (1 - ct);
+	f = rf;
+	s = rs;
+	u = ru;
+	if (!back) {
+		const ts = s * cl + u * sl;
+		const tu = -s * sl + u * cl;
+		s = ts;
+		u = tu;
+	}
+	o.f = pelvis.f + f;
+	o.s = pelvis.s + s;
+	o.u = pelvis.u + u;
+	return o;
 };
 
 // Spread wide, his legs angle out from his hips - each bone its own length
@@ -15442,7 +15496,7 @@ export const legDown = (
 	hip: number,
 	knee: number,
 	wide: number,
-	b: Body = bodyOf(),
+	b: Body = typicalBody(),
 ): number => {
 	const rad = Math.PI / 180;
 	return (
@@ -15458,7 +15512,7 @@ export const legReachTo = (
 	knee: number,
 	wide: number,
 	down: number,
-	b: Body = bodyOf(),
+	b: Body = typicalBody(),
 ): [number, number] => {
 	const rad = Math.PI / 180;
 	const thigh = inPlane(b.thigh, wide);
@@ -15479,7 +15533,7 @@ export const legReachTo = (
 		Math.atan2(shin * Math.sin(k), thigh + shin * Math.cos(k));
 	return [h / rad, k / rad];
 };
-export const flexOf = (q: Pose, b: Body = bodyOf()): number => {
+export const flexOf = (q: Pose, b: Body = typicalBody()): number => {
 	if (q.plant === 0) {
 		return 0;
 	}
@@ -15505,7 +15559,7 @@ export const flexOf = (q: Pose, b: Body = bodyOf()): number => {
 // Pulled up mid-stride - or stood a moment between one run and the next -
 // the foot up off the floor comes down where it is, `w` of the way (0 to 1):
 // not left hanging in the air. (The one already down stays as it is.)
-export const footDown = (q: Pose, w: number, b: Body = bodyOf()): Pose => {
+export const footDown = (q: Pose, w: number, b: Body = typicalBody()): Pose => {
 	if (w <= 0) {
 		return q;
 	}

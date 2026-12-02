@@ -64,7 +64,9 @@ const off3 = (a: V3, d: V3): V3 => {
 // `out`. `neck`: his neck as posed - along it, forward, his left (see
 // meshBody.ts poseBones); `look`: how far his head is turned on it
 // (degrees); `toward`: the way to the camera; `bow`: his head bowed (to 1)
-// or tipped back (to -1); `mid`: the middle of his head.
+// or tipped back (to -1); `mid`: the middle of his head; `size`: his head
+// so much smaller than his drawing's, round the foot of its neck (see
+// HeadDeep `size`).
 export const headPose = (
 	neck: { a: V3; f: V3; s: V3 },
 	look: number,
@@ -73,6 +75,7 @@ export const headPose = (
 	mid: V3,
 	headR: number,
 	out: Float32Array,
+	size?: { k: number; y: number; z: number },
 ) => {
 	const th = (look * Math.PI) / 180;
 	const c = Math.cos(th);
@@ -119,11 +122,16 @@ export const headPose = (
 		u: neck.s.u * c + neck.f.u * sn,
 	};
 	const l = unit3(off3(off3(l0, a), f), { f: 0, s: 1, u: 0 });
-	const S = (FACE_TALL * headR) / 400;
+	const S0 = (FACE_TALL * headR) / 400;
+	const k = size?.k ?? 1;
+	const S = S0 * k;
 	const lift = FACE_LIFT * headR;
-	out[0] = mid.f + a.f * lift;
-	out[1] = mid.s + a.s * lift;
-	out[2] = mid.u + a.u * lift;
+	// (Smaller round the foot of his neck: that where it was.)
+	const fy = size ? (1 - k) * S0 * size.y : 0;
+	const fz = size ? (1 - k) * S0 * size.z : 0;
+	out[0] = mid.f + a.f * lift - a.f * fy + f.f * fz;
+	out[1] = mid.s + a.s * lift - a.s * fy + f.s * fz;
+	out[2] = mid.u + a.u * lift - a.u * fy + f.u * fz;
 	// (Across his face's drawing is his left; down it, down him; out of it,
 	// the way he faces.)
 	out.set([l.f * S, l.s * S, l.u * S], 3);

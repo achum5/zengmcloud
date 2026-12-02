@@ -139,6 +139,10 @@ export type HeadDeep = {
 	// nothing of `bump`, no eyes of `eyes` (his eyeballs his own, with his
 	// ears in his meshes).
 	sculpted?: boolean;
+	// Sculpted: drawn so much smaller than his drawing's head (see
+	// headSculpt.ts HEAD_SIZE), round the foot of its neck (faces.js units:
+	// down his drawing, forward), which stays where his body's neck is.
+	size?: { k: number; y: number; z: number };
 	// How far it reaches from the middle of his face (faces.js units).
 	reach: number;
 	// His hair drawn elsewhere, over it: his head bald (see faces.ts
