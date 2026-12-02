@@ -7,9 +7,9 @@ import { useCardTemplate } from "../util/cardTemplates.ts";
 import { TradingCardFace } from "./TradingCard.tsx";
 
 // A player's cards, newest first: one for each season he played, and that
-// season's other cards (awards, a team he led, milestones, big games, the
-// playoffs, his farewell, his draft, a team he left). Tap one to see it big;
-// tap it again to turn it over.
+// season's other cards (awards, a team he led, milestones, big games, a big
+// season, the playoffs, his farewell, his draft, a team he left). Tap one to
+// see it big; tap it again to turn it over.
 
 export type CardNoLook = Omit<CardSubject, "look">;
 
