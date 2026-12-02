@@ -568,7 +568,15 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 		src.push([a[0], a[1]]);
 		dst.push([g[0] + k * (b[0] - g[0]), g[1] + k * (b[1] - g[1])]);
 	};
+	// (Where on his drawing each of these is: so that what is drawn on him
+	// - his brows, his beard - goes where its feature went.)
+	const marks: { at: [number, number]; drawn: readonly [number, number] }[] =
+		[];
+	const mark = (a: readonly [number, number], X: number, Y: number) => {
+		marks.push({ at: [a[0], a[1]], drawn: [X, Y] });
+	};
 	pair([0, menton[1]], D(200, d.chin));
+	mark([0, menton[1]], 200, d.chin);
 	// 2. Each feature, as far as a man's can be.
 	const wider: number[] = [];
 	for (let i = 0; i < 2; i++) {
@@ -576,6 +584,8 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 		const de = d.eyes[i]!;
 		pair(o.inner, D(...de.inner));
 		pair(o.outer, D(...de.outer));
+		mark(o.inner, ...de.inner);
+		mark(o.outer, ...de.outer);
 		wider.push(
 			Math.abs(de.outer[0] - de.inner[0]) /
 				Math.max(1e-6, Math.abs(o.outer[0] - o.inner[0]) * s),
@@ -586,12 +596,15 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 		const cx = (de.inner[0] + de.outer[0]) / 2;
 		pair([o.cx, o.top], D(cx, cy - open / 2));
 		pair([o.cx, o.bot], D(cx, cy + open / 2));
+		mark([o.cx, o.top], cx, de.top);
+		mark([o.cx, o.bot], cx, de.bot);
 		const brow = d.brows.reduce<[number, number] | undefined>(
 			(b, c) => (!b || Math.abs(c[0] - cx) < Math.abs(b[0] - cx) ? c : b),
 			undefined,
 		);
 		if (brow) {
 			pair([o.cx, o.top + SCULPT.browOver], D(...brow), SCULPT.brows);
+			mark([o.cx, o.top + SCULPT.browOver], ...brow);
 		}
 	}
 	const eyeUp = D(200, eyeD)[1];
@@ -627,9 +640,11 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 	const stMh = sim(0, st[1])[1];
 	const subMh = sim(0, sub[1])[1];
 	const stUp = subUp - ((subMh - stMh) / (subMh - chinUp)) * (subUp - chinUp);
+	mark([sub[0], sub[1]], 200, n.foot);
 	if (d.mouth) {
 		src.push([0, st[1]]);
 		dst.push([0, stUp]);
+		mark([0, st[1]], 200, d.mouth.cy);
 		for (const [j, c] of [
 			[0, d.mouth.left],
 			[1, d.mouth.right],
@@ -637,6 +652,7 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 			const a = avg(base.mouth[j]!);
 			const g = sim(a[0], a[1]);
 			src.push(a);
+			mark(a, ...c);
 			dst.push([
 				g[0] +
 					(Math.abs(D(...c)[0]) >= Math.abs(g[0])
@@ -694,6 +710,8 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 		const k = O.most * Math.min(1, Math.max(0, (Y - from) / (eyeD - from)));
 		pair([b[0]!, y], D(row.left, Y), k);
 		pair([b[1]!, y], D(row.right, Y), k);
+		mark([b[0]!, y], row.left, Y);
+		mark([b[1]!, y], row.right, Y);
 	}
 	// 4. His neck a man's, and all round him well away from his face.
 	for (const dy of SCULPT.neck) {
@@ -798,7 +816,16 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 		const k = Math.min(SCULPT.ballMost, Math.max(1, wider[i] ?? 1));
 		return { x: c[0]!, y: c[1]!, z: c[2]! - (k - 1) * r, r: r * k, k };
 	});
-	return { points, balls, scale: s };
+	// (Each, where it went - faces.js units, down the drawing.)
+	const moved = marks.map(({ at, drawn }) => {
+		const g = sim(at[0], at[1]);
+		const w = off(at[0], at[1]);
+		return {
+			at: [g[0] + w[0] + 200, 300 - (g[1] + w[1])] as [number, number],
+			drawn,
+		};
+	});
+	return { points, balls, scale: s, marks: moved };
 };
 
 // HIS PICTURE (see heads3d.ts FRAG): his face's front as drawn - his skin,
@@ -1385,6 +1412,79 @@ const meshOf = (
 // HIS HEAD SCULPTED (see above): his meshes, his picture - none, if his
 // drawing has no eyes to shape it by.
 const FLAT = { w: 1, h: 1, data: new Uint8Array([128, 128, 0]) };
+// HIS DRAWING ONTO HIS SCULPTED HEAD (see sculptFit `marks`): each pixel
+// of it from where on his drawing that spot of him was drawn - his
+// features where they went, smooth between them, as drawn far round him -
+// so that his brows are on his brow, his beard round his mouth.
+const drawnOnto = (
+	L: HeadLayers,
+	marks: readonly {
+		at: readonly [number, number];
+		drawn: readonly [number, number];
+	}[],
+): HeadLayers => {
+	const { w, h, x0, y0, scale } = L;
+	const x1 = x0 + w / scale;
+	const y1 = y0 + h / scale;
+	const at: [number, number][] = marks.map((m) => [m.at[0], m.at[1]]);
+	const by: [number, number][] = marks.map((m) => [
+		m.drawn[0] - m.at[0],
+		m.drawn[1] - m.at[1],
+	]);
+	for (const X of [x0, (x0 + x1) / 2, x1]) {
+		for (const Y of [y0, (y0 + y1) / 2, y1]) {
+			if (X !== (x0 + x1) / 2 || Y !== (y0 + y1) / 2) {
+				at.push([X, Y]);
+				by.push([0, 0]);
+			}
+		}
+	}
+	const f = thinPlate(at, by, SCULPT.reg);
+	const from = new Int32Array(w * h);
+	for (let y = 0; y < h; y++) {
+		const Y = y0 + (y + 0.5) / scale;
+		for (let x = 0; x < w; x++) {
+			const X = x0 + (x + 0.5) / scale;
+			const [dx, dy] = f(X, Y);
+			const sx = Math.round((X + dx - x0) * scale - 0.5);
+			const sy = Math.round((Y + dy - y0) * scale - 0.5);
+			from[y * w + x] =
+				sx < 0 || sy < 0 || sx >= w || sy >= h ? -1 : sy * w + sx;
+		}
+	}
+	const moved = <A extends Uint8Array | Uint8ClampedArray>(
+		a: A,
+		make: (n: number) => A,
+	): A => {
+		const n = a.length / (w * h);
+		const out = make(a.length);
+		for (let i = 0; i < w * h; i++) {
+			const j = from[i]!;
+			if (j >= 0) {
+				for (let c = 0; c < n; c++) {
+					out[i * n + c] = a[j * n + c]!;
+				}
+			}
+		}
+		return out;
+	};
+	const u8 = (a: Uint8Array) => moved(a, (n) => new Uint8Array(n));
+	const u8c = (a: Uint8ClampedArray) =>
+		moved(a, (n) => new Uint8ClampedArray(n));
+	return {
+		...L,
+		pic: u8c(L.pic),
+		head: u8(L.head),
+		ear: u8(L.ear),
+		hair: u8(L.hair),
+		hairBg: u8(L.hairBg),
+		band: u8(L.band),
+		brows: L.brows && u8(L.brows),
+		facialHair: L.facialHair && u8(L.facialHair),
+		beard: L.beard && u8c(L.beard),
+	};
+};
+
 export const sculptDeep = (
 	base: SculptBase,
 	L: HeadLayers,
@@ -1431,7 +1531,7 @@ export const sculptDeep = (
 		}
 	}
 	const pic = pictureOf(
-		L,
+		drawnOnto(L, fit.marks),
 		tone,
 		pts,
 		nor,
