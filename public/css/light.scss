@@ -1415,19 +1415,19 @@ tr.table-warning:hover > td {
 	border-top-left-radius: 0;
 	border-top-right-radius: 0;
 }
-// (A wide screen: the 3D window under the bar's left two thirds, the score
-// by quarter beside it a little clear of the bar - the bar's corner over it
-// round.)
+// A wide screen: the bar over the 3D window alone, as wide as it, the score
+// by quarter beside them from the bar's top.
 @include media-breakpoint-up(lg) {
-	.live-matchup-wrap:has(+ .gamecast) .live-matchup {
-		border-bottom-right-radius: 0.375rem;
+	.live-matchup-wrap:has(~ .gamecast) {
+		// (The 3D window's column: .col-lg-8 of a .g-3 row.)
+		width: calc((100% + 1rem) * 2 / 3 - 1rem);
 	}
 	.live-matchup-wrap + .gamecast > .gamecast-pin > .row > .col-lg-4 {
-		padding-top: 0.75rem;
+		margin-top: -2.25rem;
 	}
 }
-// (A header too narrow for the full names: their abbreviations.)
-@container (max-width: 819.98px) {
+// (The full names cut off: their abbreviations - see useShortNames.)
+.live-matchup-short {
 	.live-matchup-kicker,
 	.live-matchup-name-full {
 		display: none;

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 960,
+		date: "2026-12-02",
+		text: "On a wide screen the live game's header bar now sits over the 3D window only, like on phones, with the score by quarter beside it. Team names show in full whenever they fit.",
+	},
+	{
 		n: 959,
 		date: "2026-12-02",
 		text: "In 3D games, a pass no longer looks like a player throwing the ball up to himself: whoever catches a pass holds it for a moment before moving it on, and a shooter has the ball in his hands before his jump shot starts instead of catching it at the top of the shot.",

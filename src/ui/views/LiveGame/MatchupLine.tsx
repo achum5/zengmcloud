@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { NationalTag } from "../../components/NationalTag.tsx";
 import { matchupVars } from "../../components/TeamBanner.tsx";
@@ -60,6 +61,59 @@ const MatchupTeam = ({
 	</div>
 );
 
+// THE TEAMS' NAMES OR THEIR ABBREVIATIONS: the names (the city over them)
+// whenever they fit whole in their halves, the abbreviations when one would
+// be cut off - the names tried again once the bar is wider than where they
+// were cut off. (The bar's room is the 3D window's, not the page's, and the
+// middle's facts take what they need first.)
+const isCut = (el: HTMLElement) =>
+	[...el.querySelectorAll(".live-matchup-name, .live-matchup-kicker")].some(
+		(x) => x.scrollWidth > x.clientWidth + 1,
+	);
+const useShortNames = (key: string) => {
+	const ref = useRef<HTMLDivElement>(null);
+	const [on, setOn] = useState(false);
+	const cutAt = useRef<number | undefined>(undefined);
+	// (New words: the names tried again.)
+	useLayoutEffect(() => {
+		cutAt.current = undefined;
+		setOn(false);
+	}, [key]);
+	// (Drawn with the names and one cut off: the abbreviations.)
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (el && !on && isCut(el)) {
+			cutAt.current = el.clientWidth;
+			setOn(true);
+		}
+	}, [on, key]);
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el || typeof ResizeObserver === "undefined") {
+			return;
+		}
+		const observer = new ResizeObserver(() => {
+			if (!el.classList.contains("live-matchup-short")) {
+				if (isCut(el)) {
+					cutAt.current = el.clientWidth;
+					setOn(true);
+				}
+			} else if (
+				cutAt.current !== undefined &&
+				el.clientWidth > cutAt.current
+			) {
+				cutAt.current = undefined;
+				setOn(false);
+			}
+		});
+		observer.observe(el);
+		return () => {
+			observer.disconnect();
+		};
+	}, []);
+	return { ref, on };
+};
+
 // THE LIVE GAME'S HEADER, in place of the title bar: the game's banner (see
 // MatchupBanner) as a bar - each team's half in its colors, split on a slant,
 // with its record as it came in (a playoff game: its seed) - and in the dark
@@ -89,11 +143,17 @@ export const MatchupLine = ({ boxScore }: { boxScore: MatchupBoxScore }) => {
 	const { kind, series, lines } = matchupBar(boxScore);
 	const fullName = (t: Team) =>
 		[t.region, t.name].filter(Boolean).join(" ") || t.abbrev;
+	const short = useShortNames(
+		JSON.stringify([fullName(away), fullName(home), kind, series, lines]),
+	);
 	// (In a wrapper: the bar is sized to its own width - see light.scss.)
 	return (
 		<div className="live-matchup-wrap">
 			<div
-				className="live-matchup"
+				ref={short.ref}
+				className={
+					short.on ? "live-matchup live-matchup-short" : "live-matchup"
+				}
 				style={matchupVars(away.colors, home.colors)}
 			>
 				<h1 className="visually-hidden">
