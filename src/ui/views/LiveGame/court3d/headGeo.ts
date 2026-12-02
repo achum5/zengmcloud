@@ -66,8 +66,11 @@ export type HeadTone = {
 	// on top, a fringe round the back; thin all over; faded low at the back
 	// and sides; a strip down the middle, faded either side of it.
 	cut?: { crown?: boolean; thin?: boolean; fade?: boolean; strip?: boolean };
-	// Which of faces.js's ears his are (see EAR_SHAPES).
+	// Which of faces.js's ears his are (see EAR_SHAPES), and how big.
 	ear?: string;
+	earSize?: number;
+	// His head sculpted (see headSculpt.ts), not his drawing blown up.
+	sculpt?: boolean;
 };
 // HIS NOSE, A REAL ONE IN PLACE OF ITS DRAWING (faces.js units; each of
 // faces.js's noses its own - see faces.ts noseOf): how far down the drawing
@@ -132,6 +135,10 @@ export type HeadDeep = {
 	eyes?: readonly HeadEye[];
 	// The finest first.
 	meshes: HeadMesh[];
+	// Sculpted (see headSculpt.ts): its meshes as fine as it is shaped -
+	// nothing of `bump`, no eyes of `eyes` (his eyeballs his own, with his
+	// ears in his meshes).
+	sculpted?: boolean;
 	// How far it reaches from the middle of his face (faces.js units).
 	reach: number;
 	// His hair drawn elsewhere, over it: his head bald (see faces.ts
@@ -890,7 +897,7 @@ export const distances = (
 
 // A picture's numbers softened: each the mean of those round it, the
 // nearer the more (`sigma` pixels).
-const softened = (
+export const softened = (
 	src: Float32Array,
 	w: number,
 	h: number,
@@ -1357,7 +1364,7 @@ const paintBrows = (
 // the side of his head to his ear - not stopping short of his edge, his
 // skin past it all down the side of his head.
 const BEARD_ROUND = 42;
-const beardRound = (L: HeadLayers): HeadDeep["beardTop"] => {
+export const beardRound = (L: HeadLayers): HeadDeep["beardTop"] => {
 	const fh = L.facialHair;
 	const c = L.beard;
 	if (!fh || !c) {
@@ -1429,7 +1436,7 @@ const beardRound = (L: HeadLayers): HeadDeep["beardTop"] => {
 // across) where it is drawn, hair - soft at its edges, in hairs growing
 // down, lit as hair; and in the fine of his face (`z`) standing out of it.
 // Not under the hair of his head.
-const paintBeard = (
+export const paintBeard = (
 	L: HeadLayers,
 	data: Uint8ClampedArray,
 	pw: number,
