@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 972,
+		date: "2026-12-02",
+		text: "3D games: a shooter no longer stops dead when he comes down from his shot. He carries on through the air the way he went up and lands on the move, so layups and runners flow on like real ones. And as a shot goes up, the other players keep their pace until they react to it instead of all pulling up at once.",
+	},
+	{
 		n: 971,
 		date: "2026-12-02",
 		text: "Player pictures in real team jerseys now fit him like the regular cartoon jersey does: the same width at the shoulders and the same neckline, at every body size, instead of sitting narrower and lower. The trim along the edges is a little wider to match.",
