@@ -2975,7 +2975,13 @@ const Court3D = ({
 					cardShownAt !== undefined &&
 					!benchStep()
 				) {
-					const all = work + (early ? prepped - began : 0);
+					// (The page's: its work on the frame, worked out ahead or
+					// not, and the browser's own on the page after the frame
+					// before - see aheadHeld. Without that, frames 19 ms apart
+					// with the page on them 15 of it read as the card's, and
+					// the picture went coarser for nothing: Alex's phone,
+					// 2026-12-02.)
+					const all = work + (early ? prepped - began + aheadHeld : 0);
 					const was = cardRes.level;
 					if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole)) {
 						logLine(
@@ -3035,6 +3041,7 @@ const Court3D = ({
 							sheet: card?.sheet,
 							card: card?.card,
 							faces: card?.faces,
+							men: card?.menCount,
 							whole: card?.whole,
 							where: `${
 								staging

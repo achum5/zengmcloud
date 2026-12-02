@@ -1850,20 +1850,26 @@ const turnsOf = (bones: Posed[], H: number) => {
 	for (let i = 0; i < bones.length; i++) {
 		const P = bones[i]!.fr;
 		const R0 = REST_OF[i]!;
-		// R = posed axes x rest axes, transposed (f, s, u as x, y, z).
-		const col = (k: "a" | "f" | "s", r: "f" | "s" | "u", c: "f" | "s" | "u") =>
-			P[k][r] * R0[k][c];
-		const m = (r: "f" | "s" | "u", c: "f" | "s" | "u") =>
-			col("a", r, c) + col("f", r, c) + col("s", r, c);
-		const m00 = m("f", "f");
-		const m01 = m("f", "s");
-		const m02 = m("f", "u");
-		const m10 = m("s", "f");
-		const m11 = m("s", "s");
-		const m12 = m("s", "u");
-		const m20 = m("u", "f");
-		const m21 = m("u", "s");
-		const m22 = m("u", "u");
+		// R = posed axes x rest axes, transposed (f, s, u as x, y, z): each
+		// entry the posed axes' r against the rest axes' c, a then f then s.
+		// (Written out, not as little functions of r and c made afresh for
+		// every piece of every man every frame: the most the page made and
+		// threw away of anything, and a phone slowed clearing up after it.)
+		const Pa = P.a;
+		const Pf = P.f;
+		const Ps = P.s;
+		const Ra = R0.a;
+		const Rf = R0.f;
+		const Rs = R0.s;
+		const m00 = Pa.f * Ra.f + Pf.f * Rf.f + Ps.f * Rs.f;
+		const m01 = Pa.f * Ra.s + Pf.f * Rf.s + Ps.f * Rs.s;
+		const m02 = Pa.f * Ra.u + Pf.f * Rf.u + Ps.f * Rs.u;
+		const m10 = Pa.s * Ra.f + Pf.s * Rf.f + Ps.s * Rs.f;
+		const m11 = Pa.s * Ra.s + Pf.s * Rf.s + Ps.s * Rs.s;
+		const m12 = Pa.s * Ra.u + Pf.s * Rf.u + Ps.s * Rs.u;
+		const m20 = Pa.u * Ra.f + Pf.u * Rf.f + Ps.u * Rs.f;
+		const m21 = Pa.u * Ra.s + Pf.u * Rf.s + Ps.u * Rs.s;
+		const m22 = Pa.u * Ra.u + Pf.u * Rf.u + Ps.u * Rs.u;
 		let w: number;
 		let x: number;
 		let y: number;
