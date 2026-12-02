@@ -74,6 +74,8 @@ export const KEPT = new Set([
 	"dunkTurns",
 	"deepTurns",
 	"seat",
+	"chair",
+	"home",
 	"lineup",
 	"replaced",
 	"periodNo",
@@ -119,6 +121,16 @@ export const KEPT = new Set([
 	"lastFtShooter",
 	"outOffMiss",
 	"interview",
+	// (The sim's own time for the trip in hand - see director's onTime.)
+	"shownClock",
+	"tempo",
+	"inAt",
+	"upAt",
+	"runTo",
+	"paceK",
+	"pacedMs",
+	"simGap",
+	"goOn",
 ]);
 // Stretches, from [0] to [1].
 const SPANS = new Set([
@@ -150,6 +162,7 @@ export const CUT = new Set([
 	"breaks",
 	"checkIns",
 	"sitDowns",
+	"chairLog",
 	"huddles",
 	"clears",
 	"shots",
@@ -326,6 +339,14 @@ export type Staged = CourtTimeline & {
 	// it brought differs from what was there before it (see Court3D's
 	// going on into the next part).
 	seams?: { at: number; since: number }[];
+	// Where each part put on the end of it took over (see mergeCourt): a
+	// moment on from each, the same game whether it was played straight on
+	// into it or the part was staged on its own - a clip of it (see
+	// evaluate.ts's tookOver).
+	took?: number[];
+	// A clip's first part's own `from`, once another is put on its end:
+	// there is nothing before it.
+	fresh?: number;
 	// Its shots and where each was let go from (see shotSpots.ts), worked
 	// out where it was staged - off the page.
 	spots?: ShotSpot[];
@@ -359,18 +380,25 @@ const joinedSpans = (
 		.map(([s, e]): [number, number] => [Math.max(s, at), e]),
 ];
 // How things stood, on from the join: what stood as the part began, as of
-// the join.
+// the join. (`said`: when it was said goes with it - a man told where to
+// look, which holds only on the run he was on then, or one after it (see
+// evaluate.ts's watchYaw) - as early as it can go and stay in order: as
+// the part has it, staged on its own.)
 const joinedStanding = <T>(
 	a: [number, T][] | undefined,
 	b: [number, T][] | undefined,
 	at: number,
+	said = false,
 ): [number, T][] => {
 	const out = before(a, at);
 	const rest = b ?? [];
 	const k = rest.findIndex(([t]) => t >= at);
 	const first = k < 0 ? rest.at(-1) : k > 0 ? rest[k - 1] : undefined;
 	if (first) {
-		out.push([at, first[1]]);
+		out.push([
+			said ? Math.max(first[0], out.at(-1)?.[0] ?? -Infinity) : at,
+			first[1],
+		]);
 	}
 	return [...out, ...(k < 0 ? [] : rest.slice(k))];
 };
@@ -427,7 +455,7 @@ const joinTrack = (
 		acts: joined(a.acts, b.acts, c),
 		arms: joined(a.arms, b.arms, c),
 		faces: joinedStanding(a.faces, b.faces, c),
-		looks: joinedStanding(a.looks, b.looks, c),
+		looks: joinedStanding(a.looks, b.looks, c, true),
 		shown: joinedStanding(a.shown, b.shown, c),
 	};
 	// (Eased aside off a man, kept off him: going on from before the join,
@@ -530,6 +558,11 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		...(a.gaits || b.gaits
 			? { gaits: new Map([...(b.gaits ?? []), ...(a.gaits ?? [])]) }
 			: {}),
+		// (Each part's own steps, kept - the part's, as they come in after
+		// it: see starts.ts.)
+		...(a.keptSteps || b.keptSteps
+			? { keptSteps: [...(a.keptSteps ?? []), ...(b.keptSteps ?? [])] }
+			: {}),
 		ball: joined(a.ball, b.ball, at),
 		fx: joined(a.fx, b.fx, at),
 		beats: joined(a.beats, b.beats, at),
@@ -546,6 +579,7 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		calm: joinedSpans(a.calm, b.calm, at),
 		checkIns: checkIns.list,
 		sitDowns: joined(a.sitDowns, b.sitDowns, at),
+		...(a.chairs || b.chairs ? { chairs: joined(a.chairs, b.chairs, at) } : {}),
 		huddles: joined(a.huddles, b.huddles, at),
 		closeUps: joined(a.closeUps, b.closeUps, at),
 		hurts: joined(a.hurts, b.hurts, at),
@@ -573,6 +607,10 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		delete out.moves;
 	}
 	out.seams = [...(a.seams ?? []), { at, since }];
+	out.took = [...(a.took ?? []), at];
+	if (a.from !== undefined) {
+		out.fresh = a.from;
+	}
 	delete out.ownFrom;
 	if (b.upTo === undefined) {
 		delete out.upTo;

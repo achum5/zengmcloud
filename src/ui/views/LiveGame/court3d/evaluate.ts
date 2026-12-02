@@ -7,10 +7,12 @@ import type {
 	Fx,
 	CourtTimeline,
 	Gesture,
+	KeptSteps,
 	Move,
 	Sep,
 	Track,
 } from "./director.ts";
+import type { Staged } from "./parts.ts";
 import { COURT_H, rimX, type Pt, type Pt3, type Side } from "./geometry.ts";
 import {
 	alongShape,
@@ -61,7 +63,9 @@ import {
 	IN_AHEAD,
 	IN_BY,
 	isGait,
+	legDown,
 	legPhases,
+	legReachTo,
 	carried,
 	holdBall,
 	isMove,
@@ -93,6 +97,7 @@ import {
 	type DribbleMove,
 	FOOT_IN_MOST,
 	FOOT_OUT_MOST,
+	pastBack,
 	type FootAt,
 	type Hand,
 	type Limb,
@@ -109,6 +114,7 @@ import {
 	SLIDE_UNDER,
 } from "./possession/footsteps.ts";
 import { libraryNow } from "./moves/load.ts";
+import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
 
@@ -1637,7 +1643,23 @@ export const KEPT_MOST = 3 * KEEP_RUNS + KEEP_FOOTFALLS;
 
 // HIS STRIDES THROUGH A RUN (see stepping.ts), once a run - carried on
 // from the run before, where he goes straight on from it.
+//
+// THE SAME STRIDES, HOWEVER THE GAME IS SHOWN. Carried on from the run
+// before, and that from the one before it, his legs at a moment were as
+// far back as they had been worked out from: played straight through, from
+// the last time he stood; just cut to (the next key play, a league-mate's
+// game joined late - see fromCut), from a moment back; a clip, from where
+// it starts. Each showed him on another stride - on one leg here, the
+// other there, the ball he dribbles up at his hand here and down on the
+// floor there - for the rest of a trip down the floor. So how his strides
+// are as each run begins is worked out once, as the part of the game it is
+// in is staged (see stageStarts: straight through from the part's first
+// run, in the same sums on every device - see starts.ts), and kept on the
+// run's move; shown, each run goes on from that - however it is shown, on
+// any device.
 const steppings = new WeakMap<Track, Map<Move, Stepping>>();
+// (Working them out to keep: see stageStarts.)
+let staging = false;
 const stepped = (byMove: Map<Move, Stepping>, run: Run): boolean => {
 	const had = byMove.get(run.mv);
 	return had !== undefined && had.s0 === run.s0 && had.s1 === run.s1;
@@ -1672,7 +1694,8 @@ const steppingOf = (
 	// out - they are begun afresh that far back, as cut to, not worked out
 	// all the way from the last he was shown going through, a minute or
 	// more of runs in one frame: a third of a second on a phone.)
-	if (!cutTo) {
+	const kept = staging ? undefined : run.mv.strides;
+	if (!cutTo && !kept) {
 		let j = k;
 		while (
 			j > 0 &&
@@ -1707,7 +1730,11 @@ const steppingOf = (
 	let { ph, R, L } = freshStart(anim, stretch);
 	const first = legPhases(anim, ph);
 	const before = k > 0 ? runOf(tr, k - 1) : undefined;
-	if (
+	if (kept) {
+		ph = kept[0]!;
+		R = keptLeg(kept, 1, 3);
+		L = keptLeg(kept, 2, 5);
+	} else if (
 		before &&
 		goesOnFrom(tr, k, run) &&
 		// (Just cut to, his strides through the run before not worked out
@@ -1740,9 +1767,40 @@ const steppingOf = (
 			L = { ...R };
 		}
 	}
+	// (Kept where they go on from the run before: a run begun afresh begins
+	// the same however it is shown.)
+	if (staging && before && goesOnFrom(tr, k, run)) {
+		run.mv.strides =
+			R.up === undefined &&
+			R.from === undefined &&
+			L.up === undefined &&
+			L.from === undefined
+				? [ph, R.len, L.len]
+				: [
+						ph,
+						R.len,
+						L.len,
+						R.up ?? Number.NaN,
+						R.from ?? Number.NaN,
+						L.up ?? Number.NaN,
+						L.from ?? Number.NaN,
+					];
+	}
 	const out = stepThrough(anim, stretch, ph, R, L);
 	keepIn(byMove, run.mv, out, KEEP_RUNS);
 	return out;
+};
+
+// (A leg as kept - see Move's strides.)
+const keptLeg = (a: number[], len: number, up: number): StepLeg => {
+	const leg: StepLeg = { len: a[len]! };
+	if (a.length > 3 && !Number.isNaN(a[up]!)) {
+		leg.up = a[up]!;
+	}
+	if (a.length > 3 && !Number.isNaN(a[up + 1]!)) {
+		leg.from = a[up + 1]!;
+	}
+	return leg;
 };
 
 // Hands up for the ball: from a moment before it leaves the passer (or
@@ -1978,7 +2036,7 @@ const passComing = (tl: CourtTimeline, pid: number, t: number): boolean => {
 // (see spotAt) - more than by the run, and faster than a step: the way he is
 // really going (radians). Undefined when his run is what takes him.
 const carriedHeading = (tr: Track, t: number): number | undefined => {
-	if (!tr.nudges?.length && !tr.sep?.length) {
+	if (!asideAround(tr, t - OFFSET_DT, t + OFFSET_DT)) {
 		return undefined;
 	}
 	const a = spotAt(tr, t - OFFSET_DT, false);
@@ -2003,6 +2061,31 @@ const carriedHeading = (tr: Track, t: number): number | undefined => {
 	return v2 >= OFFSET_GO_FTPS * OFFSET_GO_FTPS || vx * px + vy * py < 0
 		? Math.atan2(vy, vx)
 		: undefined;
+};
+// (Whether anything but his runs could have him anywhere at a or b - a
+// nudge under way then (see nudgedAt), or kept off a man (see keptOff).
+// Nothing: he is where his runs have him at both, carried by nothing else -
+// found out without working out where he is four times over, for every
+// turn of every man.)
+const asideAround = (tr: Track, a: number, b: number): boolean => {
+	const list = tr.nudges;
+	if (list) {
+		for (let i = lastT0(list, b); i >= 0; i--) {
+			const n = list[i]!;
+			if (a - n.t0 > NUDGE_LONGEST) {
+				break;
+			}
+			if (n.t1 > a) {
+				return true;
+			}
+		}
+	}
+	const sep = tr.sep;
+	return sep !== undefined && (keptOffAt(sep, a) || keptOffAt(sep, b));
+};
+const keptOffAt = (list: Sep[], t: number): boolean => {
+	const k = lastT0(list, t);
+	return k >= 0 && (t - list[k]!.t0) / SEP_MS < list[k]!.dx.length - 1;
 };
 
 // Which way he means to face at t: at what he is doing (a shot faces the rim),
@@ -2076,9 +2159,12 @@ const plannedYaw = (
 			here.moving &&
 			here.hx * here.hx + here.hy * here.hy > 1e-6
 		) {
-			const was = spotAt(tr, t - TURN_STEP, false);
+			const from = readFrom(tl, t, TURN_STEP);
+			const was = spotAt(tr, from, false);
+			const now =
+				from === t - TURN_STEP ? here : spotAt(tr, from + TURN_STEP, false);
 			if (
-				Math.hypot(here.x - was.x, here.y - was.y) / (TURN_STEP / 1000) >=
+				Math.hypot(now.x - was.x, now.y - was.y) / (TURN_STEP / 1000) >=
 				RUSH_FTPS
 			) {
 				const heading = Math.atan2(here.hy, here.hx);
@@ -2330,8 +2416,9 @@ const watching = (
 	yawNow: number | undefined,
 ): number => {
 	const watch = watchYaw(tl, tr, t, here, mv, fallback);
-	const a = spotAt(tr, t - WATCH_DT, false);
-	const b = spotAt(tr, t + WATCH_DT, false);
+	const from = readFrom(tl, t, WATCH_DT);
+	const a = spotAt(tr, from, false);
+	const b = spotAt(tr, from + 2 * WATCH_DT, false);
 	const v = Math.hypot(b.x - a.x, b.y - a.y) / ((2 * WATCH_DT) / 1000);
 	const most = alongPts(
 		offenseAt(tl, t) === tr.team ? WATCH_OFFENSE : WATCH_DEFENSE,
@@ -2500,7 +2587,13 @@ const turnStep = (
 // turns where he stands: not run on with his legs going the wrong way.
 const RUSH_TURN = 1.25;
 const RUSH_FTPS = 5;
-const rushed = (tr: Track, k: number, yaw: number, target: number): boolean => {
+const rushed = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	yaw: number,
+	target: number,
+): boolean => {
 	if (Math.abs(wrapAngle(target - yaw)) < Math.PI / 2) {
 		return false;
 	}
@@ -2512,8 +2605,10 @@ const rushed = (tr: Track, k: number, yaw: number, target: number): boolean => {
 	if (Math.abs(wrapAngle(target - Math.atan2(b.hy, b.hx))) > 0.5) {
 		return false;
 	}
-	const a = spotAt(tr, k - TURN_STEP, false);
-	return Math.hypot(b.x - a.x, b.y - a.y) / (TURN_STEP / 1000) >= RUSH_FTPS;
+	const from = readFrom(tl, k, TURN_STEP);
+	const a = spotAt(tr, from, false);
+	const c = from === k - TURN_STEP ? b : spotAt(tr, from + TURN_STEP, false);
+	return Math.hypot(c.x - a.x, c.y - a.y) / (TURN_STEP / 1000) >= RUSH_FTPS;
 };
 // Stood off the ball with nothing coming to him, a man on the offense
 // follows it round at an easier pace - his eyes do the quick part - not
@@ -2595,14 +2690,86 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 // apart left out, not the nearer way round each moment: two half a turn
 // apart, that flips side from one moment to the next.)
 const TURN_BLEND = 1000;
+// Where the part of the game `g` is in took over (see parts.ts), if it did
+// (and before `below`): on the beat, the first at or after it. (None:
+// -Infinity.) Nobody's turning is worked out from before then: what came
+// before it in the game so far is not what the part has of it, staged on
+// its own - a clip of it, on any device - and so a moment on from the part
+// taking over he turns the same, however it is played.
+const turnBeat = (t: number) => Math.ceil(t / TURN_STEP) * TURN_STEP;
+const tookOver = (tl: CourtTimeline, g: number, below = Infinity): number => {
+	const s = tl as Staged;
+	let at = -Infinity;
+	if (s.from !== undefined && s.from <= g && turnBeat(s.from) < below) {
+		at = turnBeat(s.from);
+	}
+	if (s.fresh !== undefined && s.fresh <= g && turnBeat(s.fresh) < below) {
+		at = Math.max(at, turnBeat(s.fresh));
+	}
+	for (const x of s.took ?? []) {
+		if (x <= g && turnBeat(x) < below) {
+			at = Math.max(at, turnBeat(x));
+		}
+	}
+	return at;
+};
+// Taken over there by a part put on the end of the game so far - not the
+// start of a part staged on its own, nothing before it (see tookOver).
+const seamAt = (tl: CourtTimeline, at: number): boolean => {
+	for (const x of (tl as Staged).took ?? []) {
+		if (turnBeat(x) === at) {
+			return true;
+		}
+	}
+	return false;
+};
+// Where the part `t` is in took over, if there is nothing before it - not
+// put on the end of the game so far, where he turns on smoothly into it
+// (see yawOnBeat).
+const freshAt = (tl: CourtTimeline, t: number): number => {
+	const took = tookOver(tl, t);
+	return seamAt(tl, took) ? -Infinity : took;
+};
+// Where to read how fast he goes from, `back` ms before `t` (and as far on
+// past it): not from before where his part took over (see tookOver) - the
+// stretch moved on past it.
+const readFrom = (tl: CourtTimeline, t: number, back: number): number =>
+	Math.max(t - back, tookOver(tl, t));
 const yawOnBeat = (tl: CourtTimeline, tr: Track, g: number): number => {
-	const from = Math.floor((g - TURN_SETTLE) / TURN_ANCHOR) * TURN_ANCHOR;
-	const now = yawFrom(tl, tr, g, from);
-	const u = (g - from - TURN_SETTLE) / TURN_BLEND;
-	if (u >= 1) {
+	const took = tookOver(tl, g);
+	const now = yawSince(tl, tr, g, took);
+	const u = (g - took) / TURN_BLEND;
+	if (u >= 1 || !seamAt(tl, took)) {
 		return now;
 	}
-	const before = from - TURN_ANCHOR;
+	// (On the end of the game so far: eased over from the way it had him
+	// turning, over TURN_BLEND - not snapped round as the part takes over.)
+	const before = tookOver(tl, took, took);
+	const was = yawSince(tl, tr, g, before);
+	const laps =
+		TAU *
+		Math.round(
+			(yawSince(tl, tr, took, took) - yawSince(tl, tr, took, before)) / TAU,
+		);
+	return was + (now - was - laps) * smooth01(u);
+};
+// (Worked out from no further back than `took`.)
+const yawSince = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	took: number,
+): number => {
+	const from = Math.max(
+		took,
+		Math.floor((g - TURN_SETTLE) / TURN_ANCHOR) * TURN_ANCHOR,
+	);
+	const now = yawFrom(tl, tr, g, from);
+	const u = (g - from - TURN_SETTLE) / TURN_BLEND;
+	const before = Math.max(took, from - TURN_ANCHOR);
+	if (u >= 1 || before >= from) {
+		return now;
+	}
 	const was = yawFrom(tl, tr, g, before);
 	const g0 = from + TURN_SETTLE;
 	const laps =
@@ -2616,13 +2783,16 @@ const yawFrom = (
 	g: number,
 	from: number,
 ): number => {
-	const tag = Math.abs(Math.round(from / TURN_ANCHOR)) % 2;
+	// (Which of the two moments it is worked out from: or a part's taking
+	// over, off the steady beat of them.)
+	const tag =
+		from % TURN_ANCHOR === 0 ? Math.abs(Math.round(from / TURN_ANCHOR)) % 2 : 2;
 	let kept = beatYaws.get(tr);
 	if (!kept) {
 		kept = new Map();
 		beatYaws.set(tr, kept);
 	}
-	const key = (k: number) => k * 2 + tag;
+	const key = (k: number) => k * 3 + tag;
 	let k = g;
 	while (k > from && !kept.has(key(k))) {
 		k -= TURN_STEP;
@@ -2635,11 +2805,11 @@ const yawFrom = (
 	const own = tl.gaits?.has(tr.pid) === true;
 	for (k = Math.max(k, from) + TURN_STEP; k <= g; k += TURN_STEP) {
 		const want = yawTarget(tl, tr, k, turning.yaw);
-		const target = own ? openedUp(tr, k, turning.yaw, want) : want;
+		const target = own ? openedUp(tl, tr, k, turning.yaw, want) : want;
 		turning = turnStep(
 			turning,
 			target,
-			target !== want || rushed(tr, k, turning.yaw, target)
+			target !== want || rushed(tl, tr, k, turning.yaw, target)
 				? TURN_MAX * RUSH_TURN
 				: calm(tl, tr, k)
 					? TURN_MAX * CALM_TURN
@@ -2664,12 +2834,19 @@ const yawFrom = (
 const OPEN_FROM = 10;
 const OPEN_BY = 13;
 const OPEN_DT = 100;
-const openedUp = (tr: Track, k: number, yaw: number, want: number): number => {
+const openedUp = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	yaw: number,
+	want: number,
+): number => {
 	if (actAt(tr, k)?.look) {
 		return want;
 	}
-	const a = spotAt(tr, k - OPEN_DT, false);
-	const b = spotAt(tr, k + OPEN_DT, false);
+	const from = readFrom(tl, k, OPEN_DT);
+	const a = spotAt(tr, from, false);
+	const b = spotAt(tr, from + 2 * OPEN_DT, false);
 	const vx = b.x - a.x;
 	const vy = b.y - a.y;
 	const u = clamp01(
@@ -2716,18 +2893,23 @@ const TURN_EASE_SUM = 16;
 const yawEased = (tl: CourtTimeline, tr: Track, g: number): number => {
 	const c = yawOnBeat(tl, tr, g);
 	const half = (TURN_EASE.length - 1) / 2;
+	// (Not back past where his part took over, if there is nothing before
+	// it: see tookOver.)
+	const took = freshAt(tl, g);
 	let off = 0;
 	for (let i = 0; i < TURN_EASE.length; i++) {
 		if (i !== half) {
 			off +=
 				TURN_EASE[i]! *
-				wrapAngle(yawOnBeat(tl, tr, g + (i - half) * TURN_STEP) - c);
+				wrapAngle(
+					yawOnBeat(tl, tr, Math.max(took, g + (i - half) * TURN_STEP)) - c,
+				);
 		}
 	}
 	return c + off / TURN_EASE_SUM;
 };
 const yawAt = (tl: CourtTimeline, tr: Track, t: number): number => {
-	const g = Math.floor(t / TURN_STEP) * TURN_STEP;
+	const g = Math.max(freshAt(tl, t), Math.floor(t / TURN_STEP) * TURN_STEP);
 	const a = yawEased(tl, tr, g);
 	const u = (t - g) / TURN_STEP;
 	return u <= 0 ? a : a + wrapAngle(yawEased(tl, tr, g + TURN_STEP) - a) * u;
@@ -4270,6 +4452,24 @@ const doingAt = (
 	}
 	return d;
 };
+// AN ACT'S WAY BACK OUT. Most acts end going back into a stand over their
+// last stretch - the ball gone, the shot up, the hand back from a reach.
+// Laid short (a pass is about 0.3 s, its way back 90 ms), that way back is
+// tens of feet a second for his hands: arms flung down to his sides in two
+// frames. Given less than BACK_MS for it, he gets only as far back as a
+// body does in the time there is; the rest of the way he comes out of it
+// into whatever he does next, as any move eases into the next. (`u` how far
+// through the act, `ms` how long it is laid.)
+const BACK_MS = 240;
+const actPhase = (anim: AnimName, u: number, ms: number): number => {
+	const a = ANIMS[anim];
+	if (a.kind !== "act" || a.keys.length < 3) {
+		return u;
+	}
+	const k0 = a.keys.at(-2)![0];
+	const tail = (1 - k0) * ms;
+	return u <= k0 || tail >= BACK_MS ? u : k0 + ((u - k0) * tail) / BACK_MS;
+};
 const doingNow = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -4310,7 +4510,7 @@ const doingNow = (
 		// defender's stance, say, goes on as it was, not to another frame.)
 		phase =
 			a.kind === "act"
-				? clamp01(u)
+				? actPhase(anim, clamp01(u), act.t1 - act.t0)
 				: anim === "guard"
 					? guardWave(tl, act, u)
 					: a.kind === "loop"
@@ -4488,24 +4688,38 @@ const doingNow = (
 		// both hands on it for a frame and off it the next.)
 		const from = Math.max(seg.t0, seg.t1 - GRIP_MS);
 		grip = smooth01((t - from) / Math.max(1, seg.t1 - from));
-	} else if (seg && t - seg.t0 < LET_GO_MS) {
+	} else if (seg) {
 		// (Gone from him - or put on the floor: his hands come off it as he
 		// pushes it down, not out of the air.)
 		// (From as far as they had closed on it: picked up and put straight
 		// back down, not all the way.)
 		// (Not off one hand - pulled round in a spin, laid up, say - as if
 		// he had had it in both.)
-		const was = tl.ball[bi - 1];
-		const by = actAt(tr, seg.t0 - 1);
+		// (And from when it left his hold, past a dribble begun and lost
+		// before his hands were off it - knocked away as he puts it down: not
+		// both hands thrown off it in a frame as it goes.)
+		let k = bi - 1;
+		let off = seg.t0;
+		const put = tl.ball[k];
 		if (
+			put?.kind === "hold" &&
+			put.pid === pid &&
+			put.style !== "hold" &&
+			seg.t0 - put.t0 < LET_GO_MS
+		) {
+			off = put.t0;
+			k -= 1;
+		}
+		const was = tl.ball[k];
+		const by = t - off < LET_GO_MS ? actAt(tr, off - 1) : undefined;
+		if (
+			t - off < LET_GO_MS &&
 			was?.kind === "hold" &&
 			was.pid === pid &&
 			was.style === "hold" &&
 			!(by && gripOf(by.anim) !== "two")
 		) {
-			grip =
-				closedOn(tl, pid, bi - 1, seg.t0) *
-				(1 - smooth01((t - seg.t0) / LET_GO_MS));
+			grip = closedOn(tl, pid, k, off) * (1 - smooth01((t - off) / LET_GO_MS));
 		}
 	}
 	return {
@@ -5990,15 +6204,21 @@ export const evalPlayer = (
 				};
 			}
 			const pace = paceOver(tr, t);
-			const ride = aloft
-				? undefined
-				: ridingOf(st, feet.ease ?? 0, feet.duty, pace);
+			// (Up off the floor between two stretches, out of riding as his
+			// steps had him only as fast as his legs go over to his move's own
+			// - see feetUp - not his hips dropped to where those put them in a
+			// frame as he leaves the floor, a foot left hanging under him
+			// dropped with them; and back into it as fast, coming down.)
+			const ride =
+				aloft && !feet.up
+					? undefined
+					: ridingOf(st, feet.ease ?? 0, feet.duty, pace);
 			if (ride) {
 				st = {
 					...st,
 					ride,
-					...(pace > BACK_UP_FROM ? uprightOf(st, pace) : {}),
-					...(striding && feet.beat
+					...(!aloft && pace > BACK_UP_FROM ? uprightOf(st, pace) : {}),
+					...(!aloft && striding && feet.beat
 						? { feet: hipsThen(st, feet.beat, ride[1], feet.duty) }
 						: {}),
 				};
@@ -6128,6 +6348,8 @@ type FootPlan = {
 	from: number[];
 	// And how far on each has been worked out (ms).
 	upTo: number[];
+	// Which are the steps kept with the game (see keptSteps).
+	kept?: boolean[];
 };
 // (Just cut to more than so far into a stretch, ms: his steps begun this
 // long before the moment shown.)
@@ -6445,7 +6667,10 @@ const ownFeetAt = (
 		return undefined;
 	}
 	const anim = actAnimOf(tl, tr.pid, act);
-	const q = poseNow(anim, ANIMS[anim].kind === "act" ? u : 0);
+	const q = poseNow(
+		anim,
+		ANIMS[anim].kind === "act" ? actPhase(anim, u, act.t1 - act.t0) : 0,
+	);
 	const sk = skeleton(
 		ownBody(inches),
 		act.mirror === true || act.oneHand === "L" ? mirror(q) : q,
@@ -6589,6 +6814,10 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 	return plan;
 };
 // His steps through t in the k'th stretch: each foot's, right, left.
+// (Planned once the part of the game it is in was staged, and kept - see
+// stageStarts - the very steps, however the game is shown, on any device:
+// not begun afresh a moment back when cut to far into a stretch, his feet
+// somewhere else for the rest of it.)
 const stepsIn = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -6596,6 +6825,9 @@ const stepsIn = (
 	k: number,
 	t: number,
 ): [FootStep[], FootStep[]] => {
+	if (keptSteps(tl, tr, plan, k)) {
+		return plan.plans[k]!.feet;
+	}
 	let planner = plan.plans[k];
 	// (Begun after it, just cut to - and now wanted before that: from the
 	// stretch's start this time. Or worked out up to a moment shown a while
@@ -6645,6 +6877,60 @@ const stepsIn = (
 	planner.through(t);
 	plan.upTo[k] = Math.max(plan.upTo[k]!, t);
 	return planner.feet;
+};
+const keptSteps = (
+	tl: CourtTimeline,
+	tr: Track,
+	plan: FootPlan,
+	k: number,
+): boolean => {
+	if (plan.kept?.[k]) {
+		return true;
+	}
+	if (staging || !tl.keptSteps) {
+		return false;
+	}
+	const span = plan.spans[k]!;
+	const key = `${span.t0}|${span.t1}`;
+	for (const part of tl.keptSteps) {
+		const his = part.get(tr.pid);
+		const i = his?.at.get(key);
+		if (his && i !== undefined) {
+			const { a } = his;
+			let j = i + 4;
+			const step = (foot: 0 | 1): FootStep => {
+				const x: FootStep = {
+					foot,
+					t0: a[j]!,
+					t1: a[j + 1]!,
+					x: a[j + 2]!,
+					y: a[j + 3]!,
+					yaw: a[j + 4]!,
+				};
+				j += KEPT_STEP;
+				return x;
+			};
+			const R = Array.from({ length: a[i + 2]! }, () => step(0));
+			const L = Array.from({ length: a[i + 3]! }, () => step(1));
+			plan.plans[k] = { steps: [], feet: [R, L], through: () => {} };
+			plan.from[k] = span.t0;
+			plan.upTo[k] = Infinity;
+			(plan.kept ??= [])[k] = true;
+			return true;
+		}
+	}
+	return false;
+};
+const KEPT_STEP = 5;
+// (A man's stretches as kept - see KeptSteps - and where each is in them.)
+export const keptStepsOf = (
+	a: Float64Array,
+): { a: Float64Array; at: Map<string, number> } => {
+	const at = new Map<string, number>();
+	for (let i = 0; i < a.length; i += 4 + KEPT_STEP * (a[i + 2]! + a[i + 3]!)) {
+		at.set(`${a[i]}|${a[i + 1]}`, i);
+	}
+	return { a, at };
 };
 // (Coming up off the floor and down onto it over this share of its swing,
 // each - a stride's foot up off it quicker: once it leaves the floor behind
@@ -6873,7 +7159,9 @@ const feetUp = (
 	k: number,
 	w: number,
 	roll: number,
-): { feet: [FootHere, FootHere]; pace: number } | undefined => {
+):
+	| { feet: [FootHere, FootHere]; pace: number; ease: number; up: true }
+	| undefined => {
 	const span = plan.spans[k]!;
 	const at = roll > 0 ? span.t1 : span.t0;
 	const [R, L] = stepsIn(tl, tr, plan, k, at);
@@ -6883,12 +7171,15 @@ const feetUp = (
 	if (!r || !l || w <= 0) {
 		return undefined;
 	}
+	// (Rolled onto its toes - or back off them - from as it was at the edge,
+	// as his legs go over to his move's: not up onto them, or flat, in a
+	// frame as he leaves the floor or comes down.)
 	const up = (p: FootHere): FootHere => ({
 		...aloftFoot(p),
-		roll,
+		roll: p.roll + (roll - p.roll) * (1 - w),
 		w: p.w * w,
 	});
-	return { feet: [up(r), up(l)], pace: 0 };
+	return { feet: [up(r), up(l)], pace: 0, ease: w, up: true };
 };
 // Where his stride would be at t on the beat of his last steps, past the
 // end of the stretch they were in (up in a jump off them, or into a move
@@ -6908,7 +7199,7 @@ const beatPast = (
 		k--;
 	}
 	const span = plan.spans[k];
-	if (!span || !plan.plans[k]) {
+	if (!span || (!keptSteps(tl, tr, plan, k) && !plan.plans[k])) {
 		return undefined;
 	}
 	const at = Math.min(t, span.t1);
@@ -6937,6 +7228,8 @@ const feetAt = (
 			duty?: number;
 			pace: number;
 			ease?: number;
+			// (Between two stretches, up in his jump - see feetUp.)
+			up?: boolean;
 	  }
 	| undefined => {
 	const plan = footPlanOf(tl, tr);
@@ -7264,7 +7557,7 @@ const playerAt = (
 	// he looks at instead: see sideOnAt.)
 	const side = shown ? sideOnAt(tl, tr, t) : 0;
 	const look = shown
-		? lookAt(tl, t, here, yaw, now, from) +
+		? lookAt(tl, t, here, yaw, now, from, tr) +
 			pl.deg +
 			(scanLook(tl, tr, t, here, yaw - side, now) - (side * 180) / Math.PI) *
 				(1 - pl.w)
@@ -7877,6 +8170,7 @@ const lookAt = (
 	yaw: number,
 	now: Doing,
 	from: Blend | undefined,
+	tr?: Track,
 ): number => {
 	// (Easing out of one move, itself easing out of another: as free as
 	// each of them, as much as each still shows.)
@@ -7891,7 +8185,7 @@ const lookAt = (
 		freed(from, free(now.anim, now.holding, now.dribbleHand)) *
 		(1 - huddledAt(tl, t)) *
 		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
-	return w > 0 ? lookToward(tl, t, here, yaw) * w : 0;
+	return w > 0 ? lookToward(tl, t, here, yaw, tr) * w : 0;
 };
 // EYES ON THE PASS. With the ball, a man's head comes round to the one he
 // is about to pass it to - over the last PASS_LOOK ms before it goes, all
@@ -8121,12 +8415,38 @@ export const benchLook = (
 		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
 	return w > 0 ? lookToward(tl, t, at, yaw) * w : 0;
 };
+// GLANCING BACK. The ball round behind him, further than his neck takes
+// his eyes (LOOK_BACK) - running back up the floor ahead of it, say - now
+// and then a look back at it over his shoulder: GLANCE_ON ms of every
+// GLANCE_EVERY, each man on his own beat, eased round and back over
+// GLANCE_EASE - over the shoulder it was nearer as the look began, and held
+// over that one for the look, not swung across to the other as it goes by
+// straight behind him (see glanceOf). Between, his eyes up the floor.
+// (Eased in over the GLANCE_FROM degrees before LOOK_BACK: not a look over
+// the one shoulder thrown to the other in a frame as the ball comes round.)
+const GLANCE_EVERY = 1500;
+const GLANCE_ON = 1000;
+const GLANCE_EASE = 200;
+const GLANCE_FROM = 45;
+const GLANCE_KEY = 41;
+// (Round as far as a neck goes, looking back over a shoulder.)
+const GLANCE_MOST = 80;
+const GLANCE_PAST = 60;
+// (Turning, degrees a second: up to the first, glancing back as ever; from
+// the second on, not.)
+const GLANCE_TURN = [200, 400] as const;
+// (Looked at every GLANCE_EVERY_LOOK ms of it; turning, over any
+// GLANCE_TURN_LOOKS of those.)
+const GLANCE_EVERY_LOOK = 100;
+const GLANCE_TURN_LOOKS = 5;
+const GLANCES_KEPT = 16;
 // His head's turn to the ball, as far as it goes (degrees).
 const lookToward = (
 	tl: CourtTimeline,
 	t: number,
 	here: Pt,
 	yaw: number,
+	tr?: Track,
 ): number => {
 	const b = ballBearing(tl, t, here);
 	if (!b) {
@@ -8135,7 +8455,83 @@ const lookToward = (
 	const rel = (wrapAngle(b.yaw - yaw) * 180) / Math.PI;
 	const a = Math.abs(rel);
 	const reach = a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK));
-	return Math.sign(rel) * Math.min(a, LOOK_MOST) * reach * b.near;
+	const front = Math.sign(rel) * Math.min(a, LOOK_MOST) * reach * b.near;
+	const back = smooth01((a - LOOK_BACK + GLANCE_FROM) / GLANCE_FROM);
+	if (tr === undefined || back <= 0) {
+		return front;
+	}
+	const ph =
+		(((t + hash01(tr.pid, GLANCE_KEY) * GLANCE_EVERY) % GLANCE_EVERY) +
+			GLANCE_EVERY) %
+		GLANCE_EVERY;
+	const g =
+		ph < GLANCE_ON
+			? smooth01(ph / GLANCE_EASE) * smooth01((GLANCE_ON - ph) / GLANCE_EASE)
+			: 0;
+	if (g <= 0) {
+		return front;
+	}
+	const { side, w } = glanceOf(tl, tr, t - ph);
+	return w > 0
+		? front + (side * GLANCE_MOST * b.near - front) * g * Math.min(back, w)
+		: front;
+};
+type Glance = { side: number; w: number };
+const glances = new WeakMap<Track, Map<number, Glance>>();
+// One look back, from `t0` on: over which shoulder, and how much of it - as
+// it is all the way through, decided at its start, not given up partway
+// (a head thrown back round in a frame): the ball behind him at its start,
+// halfway and end (see `back`), over that one shoulder or not come round
+// past straight back the other way by more than GLANCE_PAST, and him not
+// turning hard (GLANCE_TURN, the faster half) - a man coming round has his
+// head come round with him, not thrown over a shoulder and back.
+const glanceOf = (tl: CourtTimeline, tr: Track, t0: number): Glance => {
+	let kept = glances.get(tr);
+	const was = kept?.get(t0);
+	if (was) {
+		return was;
+	}
+	let side = 0;
+	let held = 1;
+	let turn = 0;
+	const yaws: number[] = [];
+	for (let s = t0; s <= t0 + GLANCE_ON && held > 0; s += GLANCE_EVERY_LOOK) {
+		const yaw = yawAt(tl, tr, s);
+		const b = ballBearing(tl, s, spotAt(tr, s, false));
+		if (!b) {
+			held = 0;
+			break;
+		}
+		const rel = (wrapAngle(b.yaw - yaw) * 180) / Math.PI;
+		if (yaws.length === 0) {
+			side = Math.sign(rel) || 1;
+		}
+		yaws.push(yaw);
+		if (yaws.length > GLANCE_TURN_LOOKS) {
+			turn = Math.max(
+				turn,
+				Math.abs(wrapAngle(yaw - yaws[yaws.length - 1 - GLANCE_TURN_LOOKS]!)),
+			);
+		}
+		const mine = side * rel;
+		if (mine < 0) {
+			held = Math.min(held, smooth01((GLANCE_PAST - 180 - mine) / GLANCE_PAST));
+		}
+	}
+	const rate =
+		(turn * 180 * 1000) / Math.PI / (GLANCE_TURN_LOOKS * GLANCE_EVERY_LOOK);
+	const w =
+		held *
+		(1 - smooth01((rate - GLANCE_TURN[0]) / (GLANCE_TURN[1] - GLANCE_TURN[0])));
+	const out = { side, w };
+	if (!kept) {
+		kept = new Map();
+		glances.set(tr, kept);
+	} else if (kept.size > GLANCES_KEPT) {
+		kept.clear();
+	}
+	kept.set(t0, out);
+	return out;
 };
 // Which way the ball is from `here` as he sees it - a moment behind it,
 // over a moment (see LOOK_LAG): its way (radians), and how far off it is
@@ -9226,6 +9622,8 @@ const blendPose = (
 	style?: RunStyle,
 	ownW = 0,
 	pid?: number,
+	// (On no steps of his own: see settleLegs.)
+	floor = false,
 ): Pose => {
 	const posedAs = posed(
 		f.anim,
@@ -9258,7 +9656,7 @@ const blendPose = (
 	if (!g || (g.w <= 0 && (g.arms ?? 0) <= 0)) {
 		return own;
 	}
-	const eased = blendFrom(own, g, style, ownW, pid);
+	const eased = blendFrom(own, g, style, ownW, pid, floor);
 	// (Itself still settling out of a run, his feet stepping into it, as he
 	// went on into something else: from there - as he was - not from the two
 	// eased together, both feet slid over to it in a frame. A foot still
@@ -9268,13 +9666,13 @@ const blendPose = (
 		g.w < 1 &&
 		(g.step === true || (!g.paced && stepsOver(g.anim, f.anim)))
 	) {
-		const was = blendPose(g, style, ownW, pid);
+		const was = blendPose(g, style, ownW, pid, floor);
 		const ref = standRef(f);
-		const p = settleStep(eased, own, was, 1 - g.w, ref);
+		const p = settleStep(eased, own, was, 1 - g.w, ref, floor);
 		if (!f.slip) {
 			return p;
 		}
-		const legs = settleLegs(own, was, 1 - g.w, ref);
+		const legs = settleLegs(own, was, 1 - g.w, ref, floor);
 		return slipped(p, f.slip, 1 - legs.n.on, 1 - legs.f.on, f.turns ?? [0, 0]);
 	}
 	return eased;
@@ -9302,7 +9700,8 @@ const blendFrom = (
 	style?: RunStyle,
 	ownW = 0,
 	pid?: number,
-): Pose => easedFrom(q, blendPose(f, style, ownW, pid), f.w, f.arms);
+	floor = false,
+): Pose => easedFrom(q, blendPose(f, style, ownW, pid, floor), f.w, f.arms);
 
 // Where he stands, as it starts: its pose at the top of its cycle.
 const standRef = (x: {
@@ -9428,8 +9827,13 @@ const SETTLE_KNEE = 30;
 // foot.)
 const SETTLE_FULL = 30;
 const SETTLE_SPREAD = 40;
-// Each step's share of the way, overlapping.
+// Each step's share of the way, overlapping - or, on no steps of his own
+// (`floor`), the one and then the other: not both up off the floor at once
+// over the middle of it, a hop, his hips let down onto whichever foot is
+// lower as both are up. (On steps of his own his feet are where they are
+// planned, and his hips over them - see reachFeet.)
 const SETTLE_STEP = 0.6;
+const SETTLE_STEP_FLOOR = 0.5;
 // Two legs this near to as far to go (degrees, see settleLegs) go over
 // from the one first to the other first gradually.
 const SETTLE_TIE = 6;
@@ -9452,7 +9856,9 @@ const settleLegs = (
 	// it - not the stand's own breathing, which would have them swap over
 	// halfway.)
 	toRef: Pose = to,
+	floor = false,
 ): { n: SettleLeg; f: SettleLeg } => {
+	const share = floor ? SETTLE_STEP_FLOOR : SETTLE_STEP;
 	const away = (q: Pose) => {
 		const spread = Math.abs(was.wide - q.wide) * SETTLE_SPREAD;
 		return [
@@ -9469,7 +9875,7 @@ const settleLegs = (
 	// (Each leg gets there only while it is up: not slid the rest of the
 	// way once it is down again.)
 	const leg = (d: number, from: number) => {
-		const v = clamp01((u - from) / SETTLE_STEP);
+		const v = clamp01((u - from) / share);
 		return {
 			on: smooth01(v),
 			up: Math.sin(Math.PI * v) * Math.min(1, d / SETTLE_FULL),
@@ -9491,8 +9897,8 @@ const settleLegs = (
 	const lifted = Math.min(1, Math.abs(up) / SETTLE_UP);
 	const first = byFar + ((up > 0 ? 1 : 0) - byFar) * lifted;
 	return {
-		n: leg(dn, (1 - first) * (1 - SETTLE_STEP)),
-		f: leg(df, first * (1 - SETTLE_STEP)),
+		n: leg(dn, (1 - first) * (1 - share)),
+		f: leg(df, first * (1 - share)),
 	};
 };
 export const settleStep = (
@@ -9501,24 +9907,79 @@ export const settleStep = (
 	was: Pose,
 	u: number,
 	toRef: Pose = to,
+	floor = false,
 ): Pose => {
-	const { n, f } = settleLegs(to, was, u, toRef);
+	const { n, f } = settleLegs(to, was, u, toRef, floor);
 	const wasFlex = flexOf(was);
 	const toFlex = flexOf(to);
 	const at = (a: number, b: number, w: number) => a + (b - a) * w;
+	const wN = at(was.wide + was.wideN, to.wide + to.wideN, n.on);
+	const wF = at(was.wide + was.wideF, to.wide + to.wideF, f.on);
+	// His hips go from as high as the one had them to as high as the other
+	// does as his first foot steps over, the foot still waiting bent (or
+	// straightened) under him as they go to stay on the floor: not left
+	// standing him up as high as before till its own turn - the foot that
+	// stepped over come down short of the floor, then dropped onto it, his
+	// hips with it, the moment the other comes up.
+	// (On steps of his own, his hips are over his planned feet anyway - see
+	// reachFeet: the legs only eased over as they were.)
+	const wasN = floor
+		? legDown(was.hipN + wasFlex, was.kneeN, was.wide + was.wideN)
+		: 0;
+	const wasF = floor
+		? legDown(was.hipF + wasFlex, was.kneeF, was.wide + was.wideF)
+		: 0;
+	const by = floor
+		? (Math.max(
+				legDown(to.hipN + toFlex, to.kneeN, to.wide + to.wideN),
+				legDown(to.hipF + toFlex, to.kneeF, to.wide + to.wideF),
+			) -
+				Math.max(wasN, wasF)) *
+			Math.max(n.on, f.on)
+		: 0;
+	const kept = (
+		hip: number,
+		knee: number,
+		wide: number,
+		from: number,
+		on: number,
+	): [number, number] => {
+		if (!floor || on >= 1) {
+			return [hip, knee];
+		}
+		const now = legDown(hip, knee, wide);
+		const want = now + (from + by - now) * (1 - on);
+		return Math.abs(want - now) < 1e-4
+			? [hip, knee]
+			: legReachTo(hip, knee, wide, want);
+	};
+	const [hN, kN] = kept(
+		at(was.hipN + wasFlex, to.hipN + toFlex, n.on),
+		at(was.kneeN, to.kneeN, n.on),
+		wN,
+		wasN,
+		n.on,
+	);
+	const [hF, kF] = kept(
+		at(was.hipF + wasFlex, to.hipF + toFlex, f.on),
+		at(was.kneeF, to.kneeF, f.on),
+		wF,
+		wasF,
+		f.on,
+	);
 	// (His hips' bend over his feet goes with each leg as it steps, not
 	// with both at once - which would slide the one still down.)
 	return {
 		...p,
 		plant: 0,
-		hipN: at(was.hipN + wasFlex, to.hipN + toFlex, n.on) + SETTLE_HIP * n.up,
-		kneeN: at(was.kneeN, to.kneeN, n.on) + SETTLE_KNEE * n.up,
+		hipN: hN + SETTLE_HIP * n.up,
+		kneeN: kN + SETTLE_KNEE * n.up,
 		toeN: at(was.toeN, to.toeN, n.on),
-		wideN: at(was.wide + was.wideN, to.wide + to.wideN, n.on) - p.wide,
-		hipF: at(was.hipF + wasFlex, to.hipF + toFlex, f.on) + SETTLE_HIP * f.up,
-		kneeF: at(was.kneeF, to.kneeF, f.on) + SETTLE_KNEE * f.up,
+		wideN: wN - p.wide,
+		hipF: hF + SETTLE_HIP * f.up,
+		kneeF: kF + SETTLE_KNEE * f.up,
 		toeF: at(was.toeF, to.toeF, f.on),
-		wideF: at(was.wide + was.wideF, to.wide + to.wideF, f.on) - p.wide,
+		wideF: wF - p.wide,
 	};
 };
 
@@ -10293,12 +10754,21 @@ export const hipsOver = (
 	// swing from one to the other of two feet pointing near opposite ways
 	// as one of them comes up.)
 	const rad = Math.PI / 180;
-	const reach = (yaw: number, side: number) =>
-		side *
-		Math.min(
-			(LEGS_MOST + FOOT_OUT_MOST) * rad,
-			Math.max(-(LEGS_MOST + FOOT_IN_MOST) * rad, side * wrapAngle(yaw)),
+	const reach = (yaw: number, side: number) => {
+		const out = side * wrapAngle(yaw);
+		return (
+			side *
+			pastBack(
+				out / rad,
+				Math.min(
+					LEGS_MOST + FOOT_OUT_MOST,
+					Math.max(-(LEGS_MOST + FOOT_IN_MOST), out / rad),
+				),
+				(FOOT_OUT_MOST - FOOT_IN_MOST) / 2,
+			) *
+			rad
 		);
+	};
 	const yR = reach(R.yaw, -1);
 	const yL = reach(L.yaw, 1);
 	const mid =
@@ -10435,7 +10905,7 @@ const poseFor = (st: PlayerState): Pose => {
 	const f = st.from;
 	const blended =
 		f && (f.w > 0 || (f.arms ?? 0) > 0)
-			? blendFrom(q, f, style, ownW, st.pid)
+			? blendFrom(q, f, style, ownW, st.pid, !st.feet)
 			: q;
 	// (Backpedalling at a pace, up out of its crouch - see BACK_UP.)
 	const eased = st.upright
@@ -10443,21 +10913,25 @@ const poseFor = (st: PlayerState): Pose => {
 		: blended;
 	const fw = f && f.w > 0 ? f.w : 0;
 	const ground = groundedAt(st.z);
-	// (Not on steps of his own from one of his stance's gaits into another -
-	// a slide into a backpedal: his feet step as they are planned, and the
-	// one still going on as he eases out of it is no stand to step over
-	// from, each leg stepped across as it goes and thrown back the moment
-	// the other is up first.)
+	// (Not on steps of his own out of a move whose legs were still going -
+	// a slide into a backpedal, a pass let go on the run back into the run:
+	// his feet step as they are planned, and the one still going on as he
+	// eases out of it is no stand to step over from, each leg stepped
+	// across as it goes and thrown back the moment the other is up first.)
 	const was =
 		fw > 0 &&
 		fw < 1 &&
 		ground > 0 &&
 		(f!.step === true || (!f!.paced && stepsOver(f!.anim, st.anim))) &&
-		!(st.feet && FOOTWORK.has(f!.anim) && FOOTWORK.has(st.anim))
-			? blendPose(f!, style, ownW, st.pid)
+		!(st.feet && (SETTLE_FROM.has(f!.anim) || (f!.stride?.w ?? 0) > 0))
+			? blendPose(f!, style, ownW, st.pid, !st.feet)
 			: undefined;
-	const steps = was ? settleLegs(q, was, 1 - fw, standRef(st)) : undefined;
-	let p = steps ? settleStep(eased, q, was!, 1 - fw, standRef(st)) : eased;
+	const steps = was
+		? settleLegs(q, was, 1 - fw, standRef(st), !st.feet)
+		: undefined;
+	let p = steps
+		? settleStep(eased, q, was!, 1 - fw, standRef(st), !st.feet)
+		: eased;
 	if (steps && ground < 1) {
 		p = lerpPose(eased, p, ground);
 	}
@@ -11463,8 +11937,15 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 	// On from the last piece worked out before it - or, just cut to far on
 	// from that, from a few pieces back, as if it had just been tipped (see
 	// fromCut).
+	// (Or kept with the piece as the part of the game it is in was staged:
+	// from that alone - see stageStarts.)
+	const keptAt = (j: number) => (staging ? undefined : tl.ball[j]!.faces);
 	let from = i;
-	while (from > 0 && f.segs[from - 1] === undefined) {
+	while (
+		keptAt(i) === undefined &&
+		from > 0 &&
+		f.segs[from - 1] === undefined
+	) {
 		from--;
 	}
 	const fresh = cutTo && i - from > FACES_BACK ? i - FACES_BACK : -1;
@@ -11474,11 +11955,13 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 	for (let j = from; j <= i; j++) {
 		const seg = tl.ball[j]!;
 		const prev = j === fresh ? undefined : tl.ball[j - 1];
-		const inn = !prev
-			? FIRST_FACE
-			: prev.kind === "hold"
-				? f.off[j - 1]! + facingAt(tl, prev.pid, seg.t0)
-				: f.inn[j - 1]!;
+		const inn =
+			keptAt(j) ??
+			(!prev
+				? FIRST_FACE
+				: prev.kind === "hold"
+					? f.off[j - 1]! + facingAt(tl, prev.pid, seg.t0)
+					: f.inn[j - 1]!);
 		f.segs[j] = seg;
 		f.inn[j] = inn;
 		f.off[j] =
@@ -11500,6 +11983,53 @@ export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 		i = Math.min(n, i + WARM_FACES);
 		facesTo(tl, i - 1);
 	}
+};
+
+// WORKED OUT ONCE, A PART STAGED (see starts.ts): how each man's strides
+// are as each of his runs begins, which way the ball's print faces as each
+// piece of it begins - straight through from the part's start, and kept
+// with them - and a possession-sim man's every step. Every device then shows the same legs and the same ball from
+// them, played straight through or cut to, in a clip or the whole game (see
+// steppingOf, facesTo).
+export const stageStarts = <T extends CourtTimeline>(tl: T): T => {
+	staging = true;
+	try {
+		const steps: KeptSteps = new Map();
+		for (const tr of tl.tracks.values()) {
+			steppings.delete(tr);
+			for (let k = 0; k < tr.moves.length; k++) {
+				// (A run's spots kept while it is worked out - see inOneFrame.)
+				inOneFrame(() => steppingOf(tl, tr, k, runOf(tr, k)));
+			}
+			// (And a possession-sim man's steps, each stretch of them planned
+			// through to its end - see stepsIn.)
+			footPlans.delete(tr);
+			const plan = footPlanOf(tl, tr);
+			if (plan) {
+				const a: number[] = [];
+				plan.spans.forEach((span, k) => {
+					const [R, L] = inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
+					a.push(span.t0, span.t1, R.length, L.length);
+					for (const x of [...R, ...L]) {
+						a.push(x.t0, x.t1, x.x, x.y, x.yaw);
+					}
+				});
+				steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
+			}
+			stagingBeat();
+		}
+		tl.keptSteps = [steps];
+		facesMemo.delete(tl);
+		if (tl.ball.length > 0) {
+			const f = facesTo(tl, tl.ball.length - 1);
+			tl.ball.forEach((seg, j) => {
+				seg.faces = f.inn[j]!;
+			});
+		}
+	} finally {
+		staging = false;
+	}
+	return tl;
 };
 
 // THE SAME GAME, FURTHER ON (see parts.ts): the way the ball faced through

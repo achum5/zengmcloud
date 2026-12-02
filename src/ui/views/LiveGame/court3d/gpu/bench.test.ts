@@ -28,7 +28,7 @@ describe("the Test", () => {
 		const said = lines.find((l) => l.startsWith("test ("));
 		expect(said).toBeDefined();
 		expect(said).toContain("as is 1.0/60/10.0 (play)");
-		expect(said).toContain("no bodies 1.0/60/");
+		expect(said).toContain(`${BENCH_STEPS[1]!.name} 1.0/60/`);
 		expect(said!.match(/saved 3\.0/g)).toHaveLength(
 			BENCH_STEPS.filter((s) => s.cut !== undefined).length,
 		);

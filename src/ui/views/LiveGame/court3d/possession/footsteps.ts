@@ -239,6 +239,13 @@ export const SLIDE_OFF = [Math.PI * 0.3, Math.PI * 0.72] as const;
 // Toes turned out (radians): a little going, more in his stance.
 const TOE_OUT = (8 * Math.PI) / 180;
 const TOE_OUT_STANCE = (14 * Math.PI) / 180;
+// A foot comes down no further round off the way he faces as it lands than
+// so far out (radians), or in across him: not set down pointing where he
+// will be going once he has come round, behind him as he still faces the old
+// way - down as far round as his hips turn over it, to turn on round on its
+// ball as he comes round over it.
+const LAND_OUT_MOST = (80 * Math.PI) / 180;
+const LAND_IN_MOST = (60 * Math.PI) / 180;
 
 const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -428,6 +435,15 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		// (Turned out: the right foot round to his right - a yaw turned on,
 		// as the floor's y runs toward the camera.)
 		return wrap(dir + (foot === 0 ? out : -out));
+	};
+	// Its toes as it comes down at t: kept within LAND_OUT_MOST/LAND_IN_MOST
+	// of the way he faces then.
+	const landYaw = (yaw: number, t: number, foot: 0 | 1) => {
+		const face = yawAt(t);
+		const side = foot === 0 ? 1 : -1;
+		const off = wrap(yaw - face) * side;
+		const kept = Math.max(-LAND_IN_MOST, Math.min(LAND_OUT_MOST, off));
+		return kept === off ? yaw : wrap(face + kept * side);
 	};
 	// Where a foot comes down for a time down over [t0, t1]: under him
 	// halfway through it, out to its side, and leaned off how hard his going
@@ -640,6 +656,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// stepped as he goes then - not a walking step out across in front
 			// of him, its toes round the way he goes, onto feet he is sliding
 			// on by then, his legs crossed.)
+			// (Nor, turned round to back off by the time it comes down, a running
+			// step pointing the way he goes - back behind him, his foot down
+			// the wrong way round: backpedalled, his toes the way he faces.)
 			if (how === "walk" || how === "run" || how === "slide") {
 				const at = Math.min(to, t + beatOf(how, paceAt(t)).beat);
 				const then = modeAt(at);
@@ -649,6 +668,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					!stanceAt(t) &&
 					!stanceAt(at)
 				) {
+					how = then;
+				} else if (then === "back" && how !== "slide") {
 					how = then;
 				}
 			}
@@ -1015,7 +1036,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				t1: Math.min(land + down, outrun(at, land, trailOf(mode) * scale)),
 				x: at.x,
 				y: at.y,
-				yaw: toeAt(land + down / 2, mode, foot),
+				yaw: landYaw(toeAt(land + down / 2, mode, foot), land, foot),
 			});
 			landed = land;
 			next = foot === 0 ? 1 : 0;

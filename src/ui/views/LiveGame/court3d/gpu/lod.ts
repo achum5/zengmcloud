@@ -77,26 +77,30 @@ const heapPop = (h: Heap): [number, number] | undefined => {
 // point i to go onto j (0: nothing). `targets`: how many faces each coarser
 // body is to have, most first - each made from the one before.
 export const coarserBodies = (
-	...args: Parameters<typeof coarserSteps>
+	pos: Float32Array,
+	tris: ArrayLike<number>,
+	kind: ArrayLike<number>,
+	unlike: (i: number, j: number) => number,
+	targets: readonly number[],
 ): Coarser[] => {
-	const steps = coarserSteps(...args);
+	const steps = coarserSteps(pos, tris, kind, unlike, targets);
 	for (;;) {
-		const step = steps.next();
-		if (step.done) {
-			return step.value;
+		const r = steps.next();
+		if (r.done) {
+			return r.value;
 		}
 	}
 };
-
-// The same, a little at a time: stopping every so often (`yield`) for the
-// page to get on with its own work in between - see men.ts coarserSoon.
+// The same, a little at a time: stopping every so often (each `next`
+// another little of it), its bodies what it returns at the end - made
+// while the card goes on drawing, not all at once.
 export function* coarserSteps(
 	pos: Float32Array,
 	tris: ArrayLike<number>,
 	kind: ArrayLike<number>,
 	unlike: (i: number, j: number) => number,
 	targets: readonly number[],
-): Generator<void, Coarser[], void> {
+): Generator<undefined, Coarser[], undefined> {
 	const n = pos.length / 3;
 	const T = tris.length / 3;
 	const tv = Int32Array.from(tris);
@@ -109,7 +113,6 @@ export function* coarserSteps(
 			faces[tv[t * 3 + c]!]!.push(t);
 		}
 	}
-	yield;
 	// The kinds each point is in (a bit each).
 	const kinds = new Uint32Array(n);
 	for (let t = 0; t < T; t++) {
@@ -360,11 +363,12 @@ export function* coarserSteps(
 	yield;
 	for (let v = 0; v < n; v++) {
 		weigh(v);
-		if ((v & 255) === 255) {
+		if ((v & 511) === 511) {
 			yield;
 		}
 	}
 	const out: Coarser[] = [];
+	let since = 0;
 	const take = () => {
 		const ts = new Uint32Array(left * 3);
 		const ks = new Uint8Array(left);
@@ -380,11 +384,11 @@ export function* coarserSteps(
 		}
 		out.push({ tris: ts, kind: ks });
 	};
-	let steps = 0;
 	for (const target of targets) {
 		while (left > target) {
-			steps += 1;
-			if ((steps & 63) === 0) {
+			since += 1;
+			if (since === 128) {
+				since = 0;
 				yield;
 			}
 			const top = heapPop(heap);

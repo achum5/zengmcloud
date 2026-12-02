@@ -11,7 +11,10 @@ import {
 	type CardSubject,
 	type CardTemplate,
 } from "./cardTemplate.ts";
-import { DEFAULT_CARD_TEMPLATES } from "./cardTemplateDefaults.ts";
+import {
+	DEFAULT_CARD_TEMPLATES,
+	templateForSeason,
+} from "./cardTemplateDefaults.ts";
 import { HEAD_REACH, headReaches, pictureBox } from "./cardHead.ts";
 
 const subject: CardSubject = {
@@ -72,6 +75,47 @@ describe("card text", () => {
 		assert.strictEqual(
 			teamCSS(css, subject.team.colors, "#121212", "#d4d9dd"),
 			"border: #121212; color: #d4d9dd; background: #f0c000",
+		);
+	});
+});
+
+describe("a season's design", () => {
+	test("by era, an era's designs taking turns", () => {
+		assert.strictEqual(templateForSeason(1988).id, "classic");
+		assert.strictEqual(templateForSeason(1987).id, "album");
+		assert.strictEqual(templateForSeason(1986).id, "newsprint");
+		assert.strictEqual(templateForSeason(1985).id, "classic");
+		assert.strictEqual(templateForSeason(2002).id, "hardwood");
+		assert.strictEqual(templateForSeason(1989).id, "zigzag");
+		assert.strictEqual(templateForSeason(2018).id, "chrome");
+		assert.strictEqual(templateForSeason(2003).id, "chrome");
+		assert.strictEqual(templateForSeason(2026).id, "clean");
+	});
+
+	test("never the same two seasons running", () => {
+		for (let season = 1940; season < 2060; season++) {
+			assert.notStrictEqual(
+				templateForSeason(season).id,
+				templateForSeason(season + 1).id,
+				String(season),
+			);
+		}
+		for (let season = 2019; season < 2060; season++) {
+			assert.strictEqual(
+				templateForSeason(season).id,
+				templateForSeason(season + 6).id,
+			);
+		}
+	});
+
+	test("every design is some season's", () => {
+		const used = new Set<string>();
+		for (let season = 1950; season < 2040; season++) {
+			used.add(templateForSeason(season).id);
+		}
+		assert.deepStrictEqual(
+			[...used].sort(),
+			DEFAULT_CARD_TEMPLATES.map((template) => template.id).sort(),
 		);
 	});
 });

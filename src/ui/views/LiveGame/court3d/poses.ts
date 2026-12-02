@@ -15184,7 +15184,9 @@ export type Body = {
 	belly?: number;
 	// How far what he wears stands off his thigh, over his knee (feet): an
 	// official's or a coach's trousers made as cloth (see crew.ts
-	// crewBody) - a hand on his knee rests on them, not in them.
+	// crewBody), or a player's street clothes (see Court3D.tsx) - a hand on
+	// his knee rests on them, not in them, and sat down his arms folded or
+	// his hands clasped low.
 	over?: number;
 };
 
@@ -15433,6 +15435,50 @@ const inPlane = (len: number, wide: number) =>
 // Balanced: a bend at the knees is a bend at the hips too, the way a body
 // crouches - so his feet stay under him instead of trailing behind. (How
 // far, in degrees at both hips, as far as the pose plants him.)
+// A leg's reach down from his hip (feet), bent so far at the hip and knee
+// (degrees: the hip from straight down, the knee from straight) with his
+// feet so far apart - as skeleton lays it.
+export const legDown = (
+	hip: number,
+	knee: number,
+	wide: number,
+	b: Body = bodyOf(),
+): number => {
+	const rad = Math.PI / 180;
+	return (
+		inPlane(b.thigh, wide) * Math.cos(hip * rad) +
+		inPlane(b.shin, wide) * Math.cos((hip - knee) * rad)
+	);
+};
+// The same leg bent (or straightened) at the hip and knee to reach `down`
+// below his hip instead, its foot kept as far out in front of him - as far
+// as it reaches: [hip, knee].
+export const legReachTo = (
+	hip: number,
+	knee: number,
+	wide: number,
+	down: number,
+	b: Body = bodyOf(),
+): [number, number] => {
+	const rad = Math.PI / 180;
+	const thigh = inPlane(b.thigh, wide);
+	const shin = inPlane(b.shin, wide);
+	const f = thigh * Math.sin(hip * rad) + shin * Math.sin((hip - knee) * rad);
+	const d = Math.min(
+		(thigh + shin) * 0.9999,
+		Math.max(Math.abs(thigh - shin) + 1e-3, Math.hypot(f, down)),
+	);
+	const k = Math.acos(
+		Math.max(
+			-1,
+			Math.min(1, (d * d - thigh * thigh - shin * shin) / (2 * thigh * shin)),
+		),
+	);
+	const h =
+		Math.atan2(f, Math.sqrt(Math.max(0, d * d - f * f))) +
+		Math.atan2(shin * Math.sin(k), thigh + shin * Math.cos(k));
+	return [h / rad, k / rad];
+};
 export const flexOf = (q: Pose, b: Body = bodyOf()): number => {
 	if (q.plant === 0) {
 		return 0;
@@ -15659,6 +15705,21 @@ const bentReach = (b: Body): number =>
 export const FOOT_OUT_MOST = 32;
 export const FOOT_IN_MOST = 10;
 const FOOT_SOFT = 10;
+// (Pointing on round past his side toward straight back behind him - left
+// planted as he turned right round, or coming round through the air as it
+// swings - the way it is drawn goes over from as far out (or in) as it turns
+// to halfway between the two, so it is the same either side of straight
+// back: not thrown from turned all the way in to all the way out, his knee
+// with it, as it goes past straight back from the one side to the other.
+// `out` how far round it points, `to` how far it is drawn so - degrees.)
+export const pastBack = (out: number, to: number, mid: number): number => {
+	const a = Math.abs(out);
+	if (a <= 90) {
+		return to;
+	}
+	const u = Math.min(1, (a - 90) / 90);
+	return to + (mid - to) * u * u * (3 - 2 * u);
+};
 // (Over this much of its swing, at each end of it - see turnedOn.)
 const PIVOT_ENDS = 0.3;
 const pivotEnds = (u: number): number => {
@@ -15686,7 +15747,11 @@ const turnedOn = (
 			Math.atan2(Math.sin(p.yaw - hips * rad), Math.cos(p.yaw - hips * rad)) /
 			rad;
 		const out = rel * side;
-		const to = out >= 0 ? soft(out, FOOT_OUT_MOST) : -soft(-out, FOOT_IN_MOST);
+		const to = pastBack(
+			out,
+			out >= 0 ? soft(out, FOOT_OUT_MOST) : -soft(-out, FOOT_IN_MOST),
+			(FOOT_OUT_MOST - FOOT_IN_MOST) / 2,
+		);
 		if (to === out) {
 			return p;
 		}
@@ -15791,17 +15856,23 @@ const reachFeet = (
 		lift: number,
 		yaw: number,
 		deg: number,
-		air?: boolean,
 	): V3 => {
-		const a = air ? 0 : deg * rad;
+		// (Up in the air with him too, rolled as it was: off the floor from
+		// up on its toes, its ankle up over them as it left - not dropped flat
+		// in a frame.)
+		const a = deg * rad;
 		const over = toe * (1 - Math.cos(a)) + b.ankleH * Math.sin(a);
 		const up = toe * Math.sin(a) + b.ankleH * (Math.cos(a) - 1);
 		const f = f0 + over * Math.cos(yaw);
 		const s = s0 + over * Math.sin(yaw);
+		// (Up in the air with him, as high over his own floor as it was going
+		// up off the floor - eased up to as high as his move has it as his
+		// legs go over to it, not thrown up there in a frame as he leaves the
+		// floor, or dropped from there to the floor in a frame as he lands.)
 		return v3(
 			o.f + (f - o.f) * w,
 			o.s + (s - o.s) * w,
-			air ? o.u : o.u + (b.ankleH + lift + up - o.u) * w,
+			o.u + (b.ankleH + lift + up - o.u) * w,
 		);
 	};
 	// (Down behind him, further back than his leg reaches: on up over its
@@ -15841,8 +15912,7 @@ const reachFeet = (
 	const at = feet.map((p, i) => {
 		const o = legs[i]!.end;
 		const w = Math.min(1, Math.max(0, p.w));
-		const spot = (deg: number) =>
-			place(o, w, p.f, p.s, p.lift, p.yaw, deg, p.air);
+		const spot = (deg: number) => place(o, w, p.f, p.s, p.lift, p.yaw, deg);
 		if (!p.down) {
 			const deg0 = rolls[i]!;
 			if (
@@ -16397,6 +16467,11 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		0,
 		chest.u + Math.cos(N) * up,
 	);
+	// (Sat down in trousers made as cloth - see Body.over - his arms folded,
+	// or his hands clasped low, rest on them: so much higher.)
+	const lap =
+		(b.over ?? 0) *
+		ease(((q.hipN + q.hipF) / 2 - NECK_SAT[0]) / (NECK_SAT[1] - NECK_SAT[0]));
 	let armR = shapedArm(
 		b,
 		chest,
@@ -16416,6 +16491,7 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		q.onHeadN,
 		q.hugN,
 		q,
+		lap,
 	);
 	let armL = shapedArm(
 		b,
@@ -16436,6 +16512,7 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		q.onHeadF,
 		q.hugF,
 		q,
+		lap,
 	);
 	if (
 		q.faceN ||
@@ -16447,8 +16524,8 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		q.camera ||
 		q.cameraLap
 	) {
-		armR = gestured(b, q, chest, head, armR, -1, legL);
-		armL = gestured(b, q, chest, head, armL, 1, legL);
+		armR = gestured(b, q, chest, head, armR, -1, legL, lap);
+		armL = gestured(b, q, chest, head, armL, 1, legL, lap);
 	}
 	if (q.twist === 0 && q.tilt === 0) {
 		return overFeet(b, q, { pelvis, chest, head, legR, legL, armR, armL });
@@ -16884,6 +16961,7 @@ const shapedArm = (
 	head = 0,
 	hug = 0,
 	wrap?: Pick<Pose, "hugFwd" | "hugSide" | "hugUp" | "hugWide">,
+	lap = 0,
 ): Limb => {
 	let out = arm;
 	if (flex > 0) {
@@ -16917,7 +16995,7 @@ const shapedArm = (
 		const at = v3(
 			chest.f + FOLD.f,
 			-side * FOLD.s,
-			sh.u - FOLD.u - (side > 0 ? FOLD.under : 0),
+			sh.u - FOLD.u - (side > 0 ? FOLD.under : 0) + lap,
 		);
 		out = mixArm(out, flared(armTo(b, chest, at, 40, side), 70, side), fold);
 	}
@@ -17000,6 +17078,7 @@ const gestured = (
 	arm: Limb,
 	side: 1 | -1,
 	thigh: Limb,
+	lap = 0,
 ): Limb => {
 	let out = arm;
 	const face = side < 0 ? q.faceN : q.faceF;
@@ -17026,14 +17105,14 @@ const gestured = (
 		);
 	}
 	if (q.clasp > 0) {
-		const at = v3(
-			chest.f + q.claspOut,
-			side * (CLASP_S + q.claspApart / 2),
-			chest.u - b.shoulderDrop + q.claspUp,
-		);
 		// (Up at his chin, pressed together, the fingers up; down at his
 		// middle, at the buttons of his jacket, across.)
 		const low = Math.min(1, Math.max(0, (-q.claspUp - 0.4) / 0.5));
+		const at = v3(
+			chest.f + q.claspOut,
+			side * (CLASP_S + q.claspApart / 2),
+			chest.u - b.shoulderDrop + q.claspUp + lap * low,
+		);
 		// (Gripping something by its top: the fingers over it and down.)
 		const g = q.claspGrip;
 		out = mixArm(

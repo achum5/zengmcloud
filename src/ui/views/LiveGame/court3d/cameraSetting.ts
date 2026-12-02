@@ -162,6 +162,25 @@ export const tweakCamera = (
 	}
 	setCamera({ tweaks });
 };
+// The camera as it is, for the 3D log (see runLog.ts): where it stands,
+// how it is moved from there, how far in, whom it follows.
+export const cameraText = (c: CameraSettings): string => {
+	const t = c.spot === "broadcast" ? undefined : c.tweaks[c.spot];
+	const moved = t
+		? [
+				t.height === undefined ? "" : `height ${t.height}`,
+				t.back === undefined ? "" : `back ${t.back}`,
+				t.around === undefined ? "" : `round ${t.around}`,
+				t.lens === undefined ? "" : `lens ${t.lens}`,
+				t.ends === undefined ? "" : t.ends ? "to the ball's end" : "one end",
+			].filter((x) => x !== "")
+		: [];
+	return [
+		`camera ${c.spot}${moved.length > 0 ? ` (${moved.join(", ")})` : ""}`,
+		...(c.spot === "broadcast" && c.zoom !== 1 ? [`zoom ${c.zoom}`] : []),
+		...(c.follow === undefined ? [] : ["on one man"]),
+	].join(", ");
+};
 // Told whenever it changes (the settings under the gear show it).
 export const onCamera = (f: (settings: CameraSettings) => void) => {
 	heard.add(f);

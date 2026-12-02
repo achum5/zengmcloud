@@ -33,6 +33,13 @@ const WALK_TOP = 6.5;
 // picked up, this long at least before it leaves them (the throw's wind).
 const SETTLE = 150;
 const LET_GO = 150;
+// (Up off the floor for it and down with it - chinned till he is through
+// that, not bounced in the middle of it.)
+const CHINNED = /^(board|rebound)$/;
+// No quicker a bounce than this, ms: NBA handlers' quickest beat (0.47 s,
+// flat out with a man on him - see dribbleBeat) at the twentieth of their
+// bounces that ran shortest of it (0.61 of it - see the stepper's rhythm).
+const BOUNCE_LEAST = 290;
 
 // (A whistle - or the ball through the net: dead till it is thrown back
 // in.)
@@ -145,6 +152,14 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			continue;
 		}
 		const whenSteps = (k: number) => T[S.findIndex((x) => x >= k)] ?? t1;
+		// (Off the boards with it: in his hands till he is down and through
+		// it.)
+		let held = s.t0;
+		for (const a of tr.acts) {
+			if (CHINNED.test(a.anim) && a.t0 <= s.t0 + SETTLE && a.t1 > held) {
+				held = a.t1;
+			}
+		}
 		// No sooner than this does he pick it up for good: two steps (and the
 		// gather) out from where it leaves his hands.
 		const need = T[S.findIndex((x) => total - x <= GATHER_STEPS)] ?? t1;
@@ -164,7 +179,7 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			// Caught and away on the dribble - into it a step on from the catch,
 			// not walked with first: on the beat his dribble keeps from there.
 			const ms = 1000 / ((n.kind === "hold" && n.rate) || 2.1);
-			const want = Math.max(s.t0 + SETTLE, whenSteps(1));
+			const want = Math.max(s.t0 + SETTLE, whenSteps(1), held);
 			const m = Math.floor((t1 - want) / ms + 1e-6);
 			if (m >= 1 && t1 - m * ms >= s.t0 + SETTLE && n.kind === "hold") {
 				out.push({
@@ -212,11 +227,19 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 				}
 			}
 		}
-		const rate = dribbleBeat(room, pace);
-		const ms = 1000 / rate;
-		const a = Math.min(whenSteps(1), latest - ms);
+		let rate = dribbleBeat(room, pace);
+		let ms = 1000 / rate;
+		const a = Math.max(Math.min(whenSteps(1), latest - ms), held);
 		if (a < s.t0 + SETTLE) {
 			continue;
+		}
+		if (a + ms > latest) {
+			// (Only just through chinning it: the one bounce, quick.)
+			ms = latest - a;
+			rate = 1000 / ms;
+			if (ms < BOUNCE_LEAST) {
+				continue;
+			}
 		}
 		const k = Math.max(
 			1,

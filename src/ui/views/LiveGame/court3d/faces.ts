@@ -8,6 +8,7 @@ import {
 	type HeadNose,
 	MOUTH_PART,
 } from "./headGeo.ts";
+import { HEAD_SCULPT, loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { buildHeadDeep } from "./headWorker.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 
@@ -269,7 +270,7 @@ const NO_FEATURES = {
 	accessories: NONE,
 };
 const BANDS = new Set(["headband", "headband-high"]);
-const TILES = 14;
+const TILES = 13;
 
 // HOW HIS FACE IS DRAWN FOR HIS HEAD WITH DEPTH: not in lines. His nose,
 // his eyes and his brows are left off (his head's own - see headGeo.ts
@@ -327,8 +328,8 @@ const lookId = (
 const EYE_OPEN = "~open";
 // (His brows as drawn, by themselves, in their own color.)
 const BROWS = "~brows";
-// (His nose's line as drawn, by itself, and his hair's: its lines only, not
-// what they fill - see headGeo.ts HeadLayers `noseLine`, `hairLine`.)
+// (His hair's lines as drawn, by themselves: its lines only, not what they
+// fill - see headGeo.ts HeadLayers `hairLine`.)
 const LINES = "~line";
 const linesOnly = (s: string) => `<g fill-opacity="0">${s}</g>`;
 // (His beard and his mustache as drawn, by themselves: their lines his
@@ -567,19 +568,6 @@ const layersSvg = async (
 						},
 					}),
 				),
-		(face.nose?.id ?? "none") === "none"
-			? ""
-			: await inTurn(async () =>
-					faceSvg(face, {
-						...base,
-						...NO_FEATURES,
-						ear: NONE,
-						hair: NONE,
-						hairBg: NONE,
-						head: { ...(base.head as object), id: "none" },
-						nose: { id: lookId("nose", face.nose.id, linesOnly, LINES) },
-					}),
-				),
 		await hairLines("hair"),
 		await hairLines("hairBg"),
 	];
@@ -688,9 +676,8 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 		mouth,
 		facialHair: masks[9]!,
 		beard,
-		noseLine: masks[10]!,
-		hairLine: masks[11]!,
-		hairBgLine: masks[12]!,
+		hairLine: masks[10]!,
+		hairBgLine: masks[11]!,
 		...(brow[3]! > 0 && {
 			browColor: [0, 1, 2].map((i) => brow[i]! / brow[3]!) as [
 				number,
@@ -808,8 +795,21 @@ export const loadHeadDeep = async (
 			nose: noseOf(face),
 			cut: tone.style,
 			ear: face.ear?.id,
+			earSize: face.ear?.size,
+			sculpt: HEAD_SCULPT.on,
 		},
 		async (l, t) => {
+			if (t.sculpt) {
+				const base = await loadSculpt();
+				const deep = base
+					? await inTurn(async () => sculptDeep(base, l, t)).catch(
+							() => undefined,
+						)
+					: undefined;
+				if (deep) {
+					return deep;
+				}
+			}
 			const field = await inTurn(async () => headField(l, t));
 			return field ? inTurn(async () => headMeshes(field)) : undefined;
 		},

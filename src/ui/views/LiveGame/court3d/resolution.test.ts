@@ -6,6 +6,7 @@ import {
 	CARD_SCALES,
 	cardAway,
 	cardHeld,
+	cardLooking,
 	type CardRes,
 	cardTop,
 	makeCardRes,
@@ -204,14 +205,15 @@ describe("3D picture resolution", () => {
 
 // Frames on the card for `ms` of screen time, `frameMs` apart, the page's
 // own work on each `workMs` - and, every `everyMs`, the card's time on a
-// whole frame (`cardMs`) at the size it is then.
+// whole frame (`cardMs`, or so much for so many pixels) at the size it is
+// then.
 const runCard = (
 	res: CardRes,
 	from: number,
 	ms: number,
 	frameMs: number,
 	workMs: number,
-	cardMs?: number,
+	cardMs?: number | ((px: number) => number),
 	everyMs = 2000,
 ) => {
 	let t = from;
@@ -221,7 +223,11 @@ const runCard = (
 		if (cardMs !== undefined && t - readAt >= everyMs) {
 			readAt = t;
 			const s = CARD_SCALES[res.level]!;
-			reading = { ms: cardMs, px: res.px * s * s };
+			const px = res.px * s * s;
+			reading = {
+				ms: typeof cardMs === "number" ? cardMs : cardMs(px),
+				px,
+			};
 		}
 		adjustCard(res, frameMs, workMs, t, reading);
 	}
@@ -279,13 +285,20 @@ describe("3D picture on the graphics card", () => {
 	});
 
 	test("much too slow: coarser at once, two sizes at under 33 frames a second", () => {
-		const res = started(1);
 		// 40 a second: a size, a second after settling.
+		const res = started(1);
 		runCard(res, 0, 2600, 25, 3);
 		assert.strictEqual(res.level, 2);
 		const res2 = started(1);
 		runCard(res2, 0, 2600, 34, 3);
 		assert.strictEqual(res2.level, 3);
+		// The card's time looked at (every second, as it is once frames are
+		// slow - see cardLooking): three slow seconds of it first.
+		const res3 = started(1);
+		let t = runCard(res3, 0, 3600, 34, 3, 30, 1000);
+		assert.strictEqual(res3.level, 1);
+		t = runCard(res3, t, 1000, 34, 3, 30, 1000);
+		assert.strictEqual(res3.level, 3);
 	});
 
 	test("the page keeping frames apart: no coarser for it", () => {
@@ -342,7 +355,7 @@ describe("3D picture on the graphics card", () => {
 		const fine = res.level;
 		// The camera in close, too slow there: back a size, kept there,
 		// however light the card's frames are after.
-		t = runCard(res, t, 3000, 25, 3);
+		t = runCard(res, t, 4500, 25, 3, 12, 1000);
 		assert.strictEqual(res.level, fine + 1);
 		assert.strictEqual(res.top, fine + 1);
 		runCard(res, t, 60_000, 16.7, 3, 2);
@@ -422,19 +435,94 @@ describe("the pixels found too slow, kept", () => {
 			res.px = SIDE;
 			res.level = 1;
 			let t = runCard(res, 0, 3000, 16.7, 3);
-			t = runCard(res, t, 1600, 32, 3);
+			t = runCard(res, t, 3600, 32, 3, 30, 500);
 			assert.strictEqual(res.level, 3);
 			assert.isTrue(cardAway(res, t + 30_000, true));
 			assert.strictEqual(res.level, 1);
 			assert.strictEqual(res.top, 0);
 			assert.strictEqual(res.ceil, Infinity);
 			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
-			// Too slow with the page in sight after: held to, and kept.
-			t = runCard(res, t + 30_000, 4500, 32, 3);
+			// Too slow with the page in sight after, the card faster for
+			// fewer pixels: held to, and kept.
+			const card = (px: number) => (30 * px) / (SIDE * 0.85 * 0.85);
+			t = runCard(res, t + 30_000, 7500, 32, 3, card, 500);
 			assert.strictEqual(res.level, 3);
-			runCard(res, t, 6000, 16.7, 3);
+			runCard(res, t, 6000, 16.7, 3, card, 500);
 			assert.isFalse(cardAway(res, t + 6000, true));
 			assert.strictEqual(res.level, 3);
+			assert.isBelow(makeCardRes(0, "game").ceil, Infinity);
+		});
+	});
+
+	test("a size coarser the card is no faster at: back, none again this game, nothing kept", () => {
+		storing(() => {
+			// Alex's iPhone zoomed in on the players, 2026-12-01: frames 22 ms
+			// apart, the card 14 ms a frame whatever the pixels.
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			let t = runCard(res, 0, 3000, 16.7, 3, 9, 1000);
+			assert.isFalse(cardLooking(res, t));
+			t = runCard(res, t, 3000, 22, 3, 14, 1000);
+			assert.strictEqual(res.level, 2);
+			assert.isTrue(cardLooking(res, t));
+			// A few seconds there, the card no faster: back.
+			t = runCard(res, t, 5000, 22, 3, 14, 1000);
+			assert.strictEqual(res.level, 1);
+			assert.include(res.why, "not its pixels");
+			// Slow a good while after: as fine as it is, and the card not
+			// looked at every second for it.
+			t = runCard(res, t, 20_000, 22, 3, 14, 1000);
+			assert.strictEqual(res.level, 1);
+			assert.isFalse(cardLooking(res, t));
+			assert.strictEqual(res.ceil, Infinity);
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+		});
+	});
+
+	test("the card slow a moment, then not: no coarser for it", () => {
+		// Two slow seconds (a crowd shot, say), the card 18 ms a frame, then
+		// on time again at 9.
+		const res = started(1);
+		let t = runCard(res, 0, 3000, 16.7, 3, 9, 1000);
+		t = runCard(res, t, 2000, 22, 3, 18, 1000);
+		runCard(res, t, 10_000, 16.7, 3, 9, 1000);
+		assert.strictEqual(res.level, 1);
+		assert.strictEqual(res.changes, 0);
+	});
+
+	test("slow frames with the card's time to spare: no coarser for them", () => {
+		// Alex's iPhone, 2026-12-02: frames 21 ms apart, the page's work 3 ms
+		// a frame and the card's 7.5 - something else holding them up.
+		const res = started(1);
+		const card = (px: number) => (7.5 * px) / (SIDE * 0.85 * 0.85);
+		runCard(res, 0, 20_000, 21, 3, card, 1000);
+		assert.strictEqual(res.level, 1);
+		assert.strictEqual(res.changes, 0);
+	});
+
+	test("a size coarser the card is faster at: held to, and kept", () => {
+		storing((kept) => {
+			// (Kept before, whether the card was faster for it or not, or on
+			// too few looks at it.)
+			for (const was of [
+				"court3dCardCeiling:game",
+				"court3dCardSlow:game",
+				"court3dCardTried:game",
+			]) {
+				kept.set(was, JSON.stringify({ px: 1, at: Date.now() }));
+			}
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+			// A card slow for its pixels: 25 ms a frame at 1.2 million.
+			const card = (px: number) => (25 * px) / (SIDE * 0.85 * 0.85);
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			let t = runCard(res, 0, 5000, 25, 3, card, 1000);
+			assert.strictEqual(res.level, 2);
+			t = runCard(res, t, 8000, 16.7, 3, card, 1000);
+			assert.strictEqual(res.level, 2);
+			assert.isUndefined(res.trial);
 			assert.isBelow(makeCardRes(0, "game").ceil, Infinity);
 		});
 	});

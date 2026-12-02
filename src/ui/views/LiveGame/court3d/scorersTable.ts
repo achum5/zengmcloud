@@ -1,4 +1,15 @@
 import { makeCourtRng } from "../courtRng.ts";
+import type { FAN_PARTS } from "./bowlFanModels.ts";
+import { COURTSIDE_SHEET } from "./courtsideFanSheet.ts";
+import {
+	FAN_SHOES,
+	fanHair,
+	fanModelOf,
+	fanPicture,
+	paintedFansAsked,
+	sheetAsked,
+	sheetPixels,
+} from "./fanPictures.ts";
 import {
 	type ArenaTeam,
 	drawFan,
@@ -70,12 +81,25 @@ type Item = {
 export type ScorersTable = {
 	atlas: HTMLCanvasElement;
 	cols: number;
+	// Them as the people rendered in Blender (courtsideFanSheet.ts), once
+	// their pictures are in: their atlas, each cell this big (feet) and so
+	// many px to the foot.
+	real: () => TablePics | undefined;
 	people: { at: Pt3; cell: number; back: boolean }[];
 	items: Item[];
 	curtain: HTMLCanvasElement;
 	// The counter's top.
 	felt: string;
 };
+
+type TablePics = {
+	atlas: HTMLCanvasElement;
+	w: number;
+	h: number;
+	px: number;
+};
+// (The people rendered in Blender this bright.)
+const REAL_LIGHT = 1.35;
 
 const CURTAIN: TexturedPlane = {
 	origin: { x: CURTAIN_X0, y: CURTAIN_Y, z: CURTAIN_H },
@@ -112,6 +136,19 @@ export const scorersTableFor = (
 	const homeC = home?.colors?.[0] || "#8c1d40";
 	const homeC2 = home?.colors?.[1] || "#f2c14e";
 	const people: ScorersTable["people"] = [];
+	// (Who each is among the people rendered in Blender, decided apart
+	// from the rest.)
+	const realRng = makeCourtRng(
+		`scorersTable real|${home?.abbrev ?? home?.name ?? ""}`,
+	);
+	const reals: {
+		cell: number;
+		back: boolean;
+		pic: "satTable" | "satHeadset" | "satPhone";
+		model: number;
+		colors: Record<(typeof FAN_PARTS)[number], string>;
+	}[] = [];
+	sheetAsked("courtside", COURTSIDE_SHEET);
 	for (const x of FRONT_X) {
 		people.push({
 			at: { x: x + (rng() - 0.5) * 0.3, y: TABLE_SEAT_Y, z: 0 },
@@ -164,6 +201,9 @@ export const scorersTableFor = (
 					: r < 0.82
 						? { color: rng() < 0.75 ? homeC : homeC2 }
 						: { color: pick(POLOS) };
+		const bodyW = (1.3 + rng() * 0.3) * PX;
+		const headset = rng() < (p.back ? 0.3 : 0.45);
+		const phone = p.back && rng() < 0.15;
 		// His legs down to the floor, his shoes (seen only from low down).
 		g.fillStyle = pants;
 		for (const side of [-1, 1]) {
@@ -181,17 +221,91 @@ export const scorersTableFor = (
 			{
 				x,
 				yb,
-				bodyW: (1.3 + rng() * 0.3) * PX,
+				bodyW,
 				skin,
 				...(face ? { face } : {}),
 				pants,
 				...dress,
-				...(rng() < (p.back ? 0.3 : 0.45) ? { headset: true } : {}),
-				...(p.back && rng() < 0.15 ? { holding: "phone" as const } : {}),
+				...(headset ? { headset: true } : {}),
+				...(phone ? { holding: "phone" as const } : {}),
 			},
 			PX,
 		);
+		// The same as one of the people rendered in Blender: a suit, a
+		// sweater (a quarter-zip), a polo.
+		const female = face?.female ?? realRng() < 0.3;
+		const suit = dress.jacket !== undefined && SUITS.includes(dress.jacket);
+		const outfit = suit ? "suit" : dress.jacket ? "zip" : "tee";
+		reals.push({
+			cell: p.cell,
+			back: p.back,
+			pic: phone ? "satPhone" : headset ? "satHeadset" : "satTable",
+			model: fanModelOf({ kid: false, female, outfit, cap: false }, realRng()),
+			colors: {
+				skin,
+				top: dress.jacket ?? dress.color,
+				top2: dress.jacket ? dress.color : shade(dress.color, -0.15),
+				pants: suit ? dress.jacket! : pants,
+				hair: fanHair(realRng(), female, false),
+				shoes: FAN_SHOES[2 + Math.floor(realRng() * 3)]!,
+				cap: "#1c1f26",
+				extra: "#16171b",
+			},
+		});
 	}
+	// Them all as the people rendered in Blender, once their pictures are
+	// in: each on a chair, his feet on the floor (or the step), as the four
+	// of the game's own at the table sit.
+	const realPx = COURTSIDE_SHEET.px;
+	const sheetCell = (name: string) =>
+		COURTSIDE_SHEET.cells.find((c) => c.cell === name);
+	const realW = Math.max(
+		CELL_W,
+		...(["satTable", "satHeadset", "satPhone"] as const).map(
+			(n) => sheetCell(n)?.w ?? 0,
+		),
+	);
+	const realH = Math.max(
+		CELL_H,
+		...(["satTable", "satHeadset", "satPhone"] as const).map(
+			(n) => sheetCell(n)?.h ?? 0,
+		),
+	);
+	let real: TablePics | undefined;
+	const paintReal = (): TablePics | undefined => {
+		const px3 = sheetPixels("courtside", COURTSIDE_SHEET);
+		if (!px3) {
+			return undefined;
+		}
+		const rw = Math.round(realW * realPx);
+		const rh = Math.round(realH * realPx);
+		const c = document.createElement("canvas");
+		c.width = cols * (rw + GAP);
+		c.height = Math.ceil(people.length / cols) * (rh + GAP);
+		const g = c.getContext("2d")!;
+		const scratch = document.createElement("canvas");
+		const sg = scratch.getContext("2d")!;
+		for (const r of reals) {
+			const pic = fanPicture(
+				px3,
+				COURTSIDE_SHEET,
+				sheetCell(r.pic) ? r.pic : "sat",
+				r.model,
+				r.colors,
+				REAL_LIGHT,
+			);
+			if (!pic) {
+				continue;
+			}
+			scratch.width = pic.width;
+			scratch.height = pic.height;
+			sg.putImageData(pic, 0, 0);
+			const ox = (r.cell % cols) * (rw + GAP);
+			const oy = Math.floor(r.cell / cols) * (rh + GAP);
+			g.drawImage(scratch, ox + (rw - pic.width) / 2, oy + rh - pic.height);
+		}
+		return { atlas: c, w: realW, h: realH, px: realPx };
+	};
 
 	// On the table: in front of each seat a monitor, its back to the floor,
 	// or a laptop, open; water bottles here and there. On the counter: a
@@ -274,6 +388,7 @@ export const scorersTableFor = (
 	return {
 		atlas,
 		cols,
+		real: () => (real ??= paintReal()),
 		people,
 		items,
 		curtain,
@@ -347,8 +462,14 @@ const drawPeople = (
 	t: ScorersTable,
 	back: boolean,
 ) => {
-	const cw = Math.round(CELL_W * PX);
-	const ch = Math.round(CELL_H * PX);
+	const pics = (!paintedFansAsked() && t.real()) || {
+		atlas: t.atlas,
+		w: CELL_W,
+		h: CELL_H,
+		px: PX,
+	};
+	const cw = Math.round(pics.w * pics.px);
+	const ch = Math.round(pics.h * pics.px);
 	const placed: { d: number; x: number; y: number; k: number; cell: number }[] =
 		[];
 	for (const p of t.people) {
@@ -356,8 +477,8 @@ const drawPeople = (
 			continue;
 		}
 		const q = project(cam, p.at);
-		const w = CELL_W * q.k;
-		const h = CELL_H * q.k;
+		const w = pics.w * q.k;
+		const h = pics.h * q.k;
 		if (q.x + w < 0 || q.x - w > cam.viewW || q.y < 0 || q.y - h > cam.viewH) {
 			continue;
 		}
@@ -365,10 +486,10 @@ const drawPeople = (
 	}
 	placed.sort((a, b) => b.d - a.d);
 	for (const q of placed) {
-		const w = CELL_W * q.k;
-		const h = CELL_H * q.k;
+		const w = pics.w * q.k;
+		const h = pics.h * q.k;
 		pr.sprite(
-			t.atlas,
+			pics.atlas,
 			(q.cell % t.cols) * (cw + GAP),
 			Math.floor(q.cell / t.cols) * (ch + GAP),
 			cw,

@@ -12,6 +12,15 @@ import {
 	STAFF_WEAR,
 	staffOf,
 } from "./staffWear.ts";
+import {
+	STREET_BOTTOMS,
+	STREET_ON,
+	STREET_TOPS,
+	type StreetFit,
+	streetFaces,
+	type StreetMesh,
+	streetOf,
+} from "./streetWear.ts";
 
 // HIS BODY AS ONE SKIN - a mesh of him (the court's own player built in
 // Blender: see tools/court3d-body), not masses laid along his bones.
@@ -94,6 +103,14 @@ export type Mesh = {
 	// them.
 	staffFrom: number;
 	staff?: { tris: Uint16Array; kind: Uint8Array; shown: Uint8Array }[];
+	// A player's street clothes (see streetWear.ts): their points, from
+	// `streetFrom` on - after the officials' and the coaches' - and his
+	// faces in each top with each bottom of them, put together the first
+	// time a man wears them (see streetIn) - none if the body was baked
+	// again without them.
+	streetFrom: number;
+	street?: StreetMesh;
+	streetWorn: Map<number, ReturnType<typeof streetFaces>>;
 	// His faces in his uniform with a T-shirt under his jersey (see WEAR),
 	// and where its points start - after the rest of his uniform's (none:
 	// staffFrom) - if the body was baked with one.
@@ -110,7 +127,8 @@ export const loadMesh = (): Promise<void> =>
 		import("./bodyMesh.data.ts"),
 		import("./staffMesh.data.ts"),
 		import("./handMesh.data.ts"),
-	]).then(async ([{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }]) => {
+		import("./streetMesh.data.ts"),
+	]).then(async ([{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }, SD]) => {
 		// (Made in a few pieces, the page's thread let go between them: on a
 		// phone, all of it at once is a long moment of the page held up.)
 		const breath = () =>
@@ -130,16 +148,23 @@ export const loadMesh = (): Promise<void> =>
 					counts: bodyCounts,
 				})
 			: undefined;
+		const st = STREET_ON
+			? streetOf(SD.STREET_DATA, {
+					tris: all0.tris,
+					local: bodyLq,
+					counts: bodyCounts,
+				})
+			: undefined;
 		await breath();
 		// (The officials' and the coaches' clothes' points after the body's
-		// and his uniform's.)
+		// and his uniform's; a player's street clothes' after theirs.)
 		const bodyBone = unpack(D.bone, (b) => new Uint8Array(b));
 		const bodyWq = unpack(D.weight, (b) => new Uint8Array(b));
 		const body = {
-			counts: sm ? joined(bodyCounts, sm.counts) : bodyCounts,
-			bone: sm ? joined(bodyBone, sm.bone) : bodyBone,
-			weight: sm ? joined(bodyWq, sm.weightQ) : bodyWq,
-			local: sm ? joined(bodyLq, sm.localQ) : bodyLq,
+			counts: joinedAll(bodyCounts, sm?.counts, st?.counts),
+			bone: joinedAll(bodyBone, sm?.bone, st?.bone),
+			weight: joinedAll(bodyWq, sm?.weightQ, st?.weightQ),
+			local: joinedAll(bodyLq, sm?.localQ, st?.localQ),
 			step: BODY_META.localStep,
 		};
 		const worn: Record<string, string> = D;
@@ -160,6 +185,11 @@ export const loadMesh = (): Promise<void> =>
 			shade0[(BODY_META.points + i) * 2] = sm!.shade[i]!;
 			shade0[(BODY_META.points + i) * 2 + 1] = sm!.shade[i]!;
 		}
+		const smN = sm?.n ?? 0;
+		for (let i = 0; i < (st?.n ?? 0); i++) {
+			shade0[(BODY_META.points + smN + i) * 2] = st!.shade[i]!;
+			shade0[(BODY_META.points + smN + i) * 2 + 1] = st!.shade[i]!;
+		}
 		const bodyFace = unpack(D.face, (b) => new Int16Array(b));
 		await breath();
 		// His hands put on him at his wrists (see withHands): his body's own
@@ -169,7 +199,7 @@ export const loadMesh = (): Promise<void> =>
 			body,
 			all0,
 			wear0,
-			sm ? joined(bodyFace, sm.face) : bodyFace,
+			joinedAll(bodyFace, sm?.face, st?.face),
 			shade0,
 			{
 				counts: unpack(HD.counts, (b) => new Uint8Array(b)),
@@ -181,12 +211,15 @@ export const loadMesh = (): Promise<void> =>
 				face: unpack(HD.face, (b) => new Int16Array(b)),
 				shade: unpack(HD.shade, (b) => new Uint8Array(b)),
 			},
-			sm?.hide,
+			[sm?.hide, st?.hide],
 		);
 		const { counts, start, bone, weight, local, all, wear, face, shade } =
 			hands;
-		if (sm && hands.hide) {
-			sm.hide = hands.hide;
+		if (sm && hands.hides[0]) {
+			sm.hide = hands.hides[0] as Uint8Array;
+		}
+		if (st && hands.hides[1]) {
+			st.hide = hands.hides[1] as Uint32Array;
 		}
 		await breath();
 		const n = counts.length;
@@ -211,6 +244,12 @@ export const loadMesh = (): Promise<void> =>
 				paint[staffFrom * 3 + i] = sm.paintQ[i]! * BODY_META.localStep;
 			}
 		}
+		const streetFrom = staffFrom + smN;
+		if (st) {
+			for (let i = 0; i < st.paintQ.length; i++) {
+				paint[streetFrom * 3 + i] = st.paintQ[i]! * BODY_META.localStep;
+			}
+		}
 		// (Each of their outfits: the body's faces out of his uniform it
 		// leaves showing, and its own.)
 		const staff = sm
@@ -224,18 +263,21 @@ export const loadMesh = (): Promise<void> =>
 					),
 				)
 			: undefined;
-		if (sm) {
-			// (Their faces drawn among every face of the mesh, once: see
-			// gpu/men.ts menOnto.)
-			all.tris = joined(
-				all.tris,
-				sm.tris.map((v) => v + staffFrom),
-			);
-			all.kind = joined(all.kind, sm.kind);
-		}
-		const wearAll = sm
-			? joined(wear, new Uint8Array(sm.kind.length).fill(WEAR.staff))
-			: wear;
+		// (Their faces drawn among every face of the mesh, once - see
+		// gpu/men.ts menOnto - a player's street clothes' last: see
+		// streetWear.ts streetFaces.)
+		all.tris = joinedAll(
+			all.tris,
+			sm?.tris.map((v) => v + staffFrom),
+			st?.tris.map((v) => v + streetFrom),
+		);
+		all.kind = joinedAll(all.kind, sm?.kind, st?.kind);
+		const wearAll = joinedAll(
+			wear,
+			new Uint8Array((sm?.kind.length ?? 0) + (st?.kind.length ?? 0)).fill(
+				WEAR.staff,
+			),
+		);
 		// (His shoes' other cuts - see tools/court3d-body/shoes.py.)
 		const cutOf = (b64: string | undefined) => {
 			if (!b64) {
@@ -299,9 +341,13 @@ export const loadMesh = (): Promise<void> =>
 			shoeCuts: Object.keys(shoeCuts).length > 0 ? shoeCuts : undefined,
 			staffFrom,
 			staff,
+			streetFrom,
+			street: st,
+			streetWorn: new Map(),
 		};
+		edgesApart(mesh);
 	}));
-// (Two runs of numbers as one.)
+// (Two runs of numbers as one - or more, those there are.)
 const joined = <T extends Uint8Array | Int16Array | Uint16Array>(
 	a: T,
 	b: ArrayLike<number>,
@@ -309,6 +355,18 @@ const joined = <T extends Uint8Array | Int16Array | Uint16Array>(
 	const out = new (a.constructor as new (n: number) => T)(a.length + b.length);
 	out.set(a);
 	out.set(b, a.length);
+	return out;
+};
+const joinedAll = <T extends Uint8Array | Int16Array | Uint16Array>(
+	a: T,
+	...more: (ArrayLike<number> | undefined)[]
+): T => {
+	let out = a;
+	for (const b of more) {
+		if (b && b.length > 0) {
+			out = joined(out, b);
+		}
+	}
 	return out;
 };
 // WHAT HE WEARS: his uniform - his jersey and shorts, made in Blender as
@@ -343,9 +401,49 @@ export const inUniform = (look: Look) =>
 // What he is drawn in (gpu/men.ts: 0 none of his own, 1 his uniform, from
 // 2 an official's or a coach's clothes made as cloth - see staffWear.ts -
 // and after those his uniform with a T-shirt under his jersey, if his gear
-// has one).
+// has one; and after that, a player's street clothes made as cloth, each
+// top with each bottom - see streetWear.ts).
 export const TEE_WEAR = 2 + STAFF_CLOTHS.length;
 export const inStaffWear = (wear: number) => wear >= 2 && wear < TEE_WEAR;
+export const STREET_WEAR = TEE_WEAR + 1;
+// (How many there are of what he is drawn in.)
+export const WEARS = STREET_WEAR + STREET_TOPS.length * STREET_BOTTOMS.length;
+export const inStreetWear = (wear: number) =>
+	wear >= STREET_WEAR && wear < WEARS;
+// (Clothes of his own made as cloth on him as he is, not his uniform: an
+// official's or a coach's, or his street clothes.)
+export const inOwnCloth = (wear: number) =>
+	inStaffWear(wear) || inStreetWear(wear);
+const streetWearOf = (fit: StreetFit) =>
+	STREET_WEAR +
+	STREET_TOPS.indexOf(fit.top) * STREET_BOTTOMS.length +
+	STREET_BOTTOMS.indexOf(fit.bottom);
+// His faces in a top and a bottom of his street clothes, and the points of
+// the mesh he is drawn with in them (see streetWear.ts streetFaces): put
+// together the first time a man wears them.
+export const streetIn = (m: Mesh, wear: number) => {
+	const s = m.street;
+	if (!s || !inStreetWear(wear)) {
+		return undefined;
+	}
+	let f = m.streetWorn.get(wear);
+	if (!f) {
+		const k = wear - STREET_WEAR;
+		const top = STREET_TOPS[Math.floor(k / STREET_BOTTOMS.length)]!;
+		const bottom = STREET_BOTTOMS[k % STREET_BOTTOMS.length]!;
+		const bare = SHOWN[0]!;
+		f = streetFaces(
+			s,
+			[top, bottom],
+			m.all,
+			(t) => bare.includes(m.wear[t]!),
+			m.streetFrom,
+			s.hide.length,
+		);
+		m.streetWorn.set(wear, f);
+	}
+	return f;
+};
 // (His uniform's cloth on him, a T-shirt under it or not.)
 export const inKitWear = (wear: number) => wear === 1 || wear === TEE_WEAR;
 // The faces each of those of his own shows, by what they are worn in (see
@@ -358,6 +456,10 @@ const SHOWN: Record<number, readonly number[]> = {
 export const wearOf = (look: Look): number => {
 	if (inUniform(look)) {
 		return look.gear?.tee && mesh?.tee ? TEE_WEAR : 1;
+	}
+	const fit = look.outfit?.street;
+	if (fit && mesh?.street) {
+		return streetWearOf(fit);
 	}
 	const cloth = look.outfit?.cloth;
 	return cloth && mesh?.staff && !look.street ? STAFF_WEAR[cloth] : 0;
@@ -373,7 +475,7 @@ export const facesIn = (
 			? (m.tee ?? m.uniform)
 			: inStaffWear(wear)
 				? (m.staff?.[wear - 2] ?? m)
-				: m;
+				: (streetIn(m, wear) ?? m);
 // His faces worn in one of `shown`.
 const wornIn = (
 	all: { tris: Uint16Array; kind: Uint8Array },
@@ -477,6 +579,191 @@ export const garbOf = (m: Pick<Mesh, "face">, i: number) =>
 	m.face[i * 4 + 1] === 0 && m.face[i * 4]! >= GARB.jersey * 8
 		? m.face[i * 4]! / 8
 		: -1;
+// HIS JERSEY'S NECK AND ARMHOLES APART: baked, each point of it has how far
+// it is from the nearest of them (Mesh.face's third, heights x 100000 - see
+// garments.py). Made here into how far from its neck (its third) and how far
+// from the nearer of its armholes (its fourth), each on its own: what is
+// painted in from its edges (its trim - see sculptGl.ts torsoAt) is the
+// nearer of the two, each as a face's points have it across the face. So a
+// face from his neck to his armhole across a strap, its points all on its
+// edges - as in the coarser bodies of a man far off (see gpu/lod.ts) - is
+// trim along each edge, the strap between them the jersey; one nearest of
+// them, across it, was trim all over (the whole of a Celtics' white
+// jersey's shoulders green far off, 2026-12-01). Left as baked (the nearest
+// in both) if its edges are not a neck and two armholes.
+const edgesApart = (m: Mesh) => {
+	const isJ = (i: number) => garbOf(m, i) === GARB.jersey;
+	const tris = m.uniform.tris;
+	const edgeKey = (a: number, b: number) => (a < b ? a * m.n + b : b * m.n + a);
+	const onFaces = new Map<number, number>();
+	const next = new Map<number, number[]>();
+	const link = (a: number, b: number) => {
+		const l = next.get(a);
+		if (!l) {
+			next.set(a, [b]);
+		} else if (!l.includes(b)) {
+			l.push(b);
+		}
+	};
+	for (let t = 0; t < tris.length / 3; t++) {
+		const a = tris[t * 3]!;
+		const b = tris[t * 3 + 1]!;
+		const c = tris[t * 3 + 2]!;
+		if (!isJ(a) || !isJ(b) || !isJ(c)) {
+			continue;
+		}
+		for (const [x, y] of [
+			[a, b],
+			[b, c],
+			[c, a],
+		] as const) {
+			const k = edgeKey(x, y);
+			onFaces.set(k, (onFaces.get(k) ?? 0) + 1);
+			link(x, y);
+			link(y, x);
+		}
+	}
+	// Its open edges, each a loop of points; those painted in from (each
+	// point on it 0 from an edge - not its hem).
+	const along = new Map<number, number[]>();
+	for (const [k, count] of onFaces) {
+		if (count === 1) {
+			const a = Math.floor(k / m.n);
+			const b = k % m.n;
+			along.set(a, [...(along.get(a) ?? []), b]);
+			along.set(b, [...(along.get(b) ?? []), a]);
+		}
+	}
+	const seen = new Set<number>();
+	const loops: number[][] = [];
+	for (const v of along.keys()) {
+		if (seen.has(v)) {
+			continue;
+		}
+		const loop: number[] = [];
+		const todo = [v];
+		seen.add(v);
+		while (todo.length > 0) {
+			const x = todo.pop()!;
+			loop.push(x);
+			for (const y of along.get(x)!) {
+				if (!seen.has(y)) {
+					seen.add(y);
+					todo.push(y);
+				}
+			}
+		}
+		if (loop.every((i) => m.face[i * 4 + 2] === 0)) {
+			loops.push(loop);
+		}
+	}
+	if (loops.length !== 3) {
+		return;
+	}
+	// Each point at rest, and his neck's the loop nearest his middle (across
+	// him: the second).
+	const local = meshLocals();
+	const R = MESH_REST;
+	const rest = new Float64Array(m.n * 3);
+	for (const i of next.keys()) {
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			const b = m.bone[j]! * 12;
+			const w = m.weight[j]!;
+			for (let k = 0; k < 3; k++) {
+				rest[i * 3 + k]! +=
+					w *
+					(R[b + k]! +
+						R[b + 3 + k]! * local[j * 3]! +
+						R[b + 6 + k]! * local[j * 3 + 1]! +
+						R[b + 9 + k]! * local[j * 3 + 2]!);
+			}
+		}
+	}
+	const across = (loop: number[]) =>
+		Math.abs(loop.reduce((sum, i) => sum + rest[i * 3 + 1]!, 0) / loop.length);
+	loops.sort((a, b) => across(a) - across(b));
+	// How far from each, over the jersey (as garments.py: along its edges).
+	const from = (starts: number[]) => {
+		const d = new Map<number, number>();
+		const heap: [number, number][] = [];
+		const push = (at: number, v: number) => {
+			heap.push([at, v]);
+			let i = heap.length - 1;
+			while (i > 0) {
+				const p = (i - 1) >> 1;
+				if (heap[p]![0] <= at) {
+					break;
+				}
+				[heap[p], heap[i]] = [heap[i]!, heap[p]!];
+				i = p;
+			}
+		};
+		const pop = () => {
+			const top = heap[0]!;
+			const last = heap.pop()!;
+			if (heap.length > 0) {
+				heap[0] = last;
+				let i = 0;
+				for (;;) {
+					const l = i * 2 + 1;
+					const r = l + 1;
+					let s = i;
+					if (l < heap.length && heap[l]![0] < heap[s]![0]) {
+						s = l;
+					}
+					if (r < heap.length && heap[r]![0] < heap[s]![0]) {
+						s = r;
+					}
+					if (s === i) {
+						break;
+					}
+					[heap[s], heap[i]] = [heap[i]!, heap[s]!];
+					i = s;
+				}
+			}
+			return top;
+		};
+		for (const v of starts) {
+			d.set(v, 0);
+			push(0, v);
+		}
+		while (heap.length > 0) {
+			const [at, v] = pop();
+			if (at > d.get(v)!) {
+				continue;
+			}
+			for (const y of next.get(v)!) {
+				const l = Math.hypot(
+					rest[v * 3]! - rest[y * 3]!,
+					rest[v * 3 + 1]! - rest[y * 3 + 1]!,
+					rest[v * 3 + 2]! - rest[y * 3 + 2]!,
+				);
+				if (at + l < (d.get(y) ?? Infinity)) {
+					d.set(y, at + l);
+					push(at + l, y);
+				}
+			}
+		}
+		return d;
+	};
+	const neck = from(loops[0]!);
+	const arms = from([...loops[1]!, ...loops[2]!]);
+	// (Only if the two agree with what was baked: the nearer of them.)
+	const q = (x: number | undefined) =>
+		Math.min(32767, Math.round((x ?? Infinity) * 100000));
+	for (const i of next.keys()) {
+		if (
+			Math.abs(Math.min(q(neck.get(i)), q(arms.get(i))) - m.face[i * 4 + 2]!) >
+			50
+		) {
+			return;
+		}
+	}
+	for (const i of next.keys()) {
+		m.face[i * 4 + 2] = q(neck.get(i));
+		m.face[i * 4 + 3] = q(arms.get(i));
+	}
+};
 // What of his trunk is under his uniform: each of its points has how far
 // under the cloth it is as the cloth hangs (heights, in Mesh.face's third,
 // x 100000; less than none, out from under it - see garments.py cover).
@@ -550,8 +837,9 @@ const withHands = (
 	shade0: Uint8Array,
 	hand: Held & { tris: Uint16Array; face: Int16Array; shade: Uint8Array },
 	// (Which of the officials' and coaches' garments hide each face of the
-	// body - see staffWear.ts: for his faces as they are after this.)
-	hide0?: Uint8Array,
+	// body - see staffWear.ts - and which of a player's street clothes - see
+	// streetWear.ts: for his faces as they are after this.)
+	hides0: readonly (Uint8Array | Uint32Array | undefined)[] = [],
 ) => {
 	const FORE_KINDS = [MESH_KIND_OF("foreR"), MESH_KIND_OF("foreL")];
 	const N = body.counts.length;
@@ -643,7 +931,9 @@ const withHands = (
 	const joins: number[][] = [];
 	// (What hides the faces each side closes his forearm with: whatever hid
 	// all of those it took the place of.)
-	const joinHide = [0, 0];
+	const allOf = (h: Uint8Array | Uint32Array) =>
+		h instanceof Uint32Array ? 0xffffffff : 0xff;
+	const joinHide = hides0.map(() => [0, 0]);
 	for (const [side, s] of (["R", "L"] as const).entries()) {
 		const R = REST[`hand${s}`]!;
 		// (Each of his forearm's points where it is at rest, in his hand's
@@ -736,10 +1026,15 @@ const withHands = (
 			// forearm left whole, the hand over it.)
 			continue;
 		}
-		joinHide[side] = gone.length > 0 ? 0xff : 0;
+		for (const [i, h] of hides0.entries()) {
+			let k = h && gone.length > 0 ? allOf(h) : 0;
+			for (const t of gone) {
+				k = (k & (h?.[t] ?? 0)) >>> 0;
+			}
+			joinHide[i]![side] = k;
+		}
 		for (const t of gone) {
 			keep[t] = 0;
-			joinHide[side]! &= hide0?.[t] ?? 0;
 		}
 		const turn = (q: readonly number[]) => Math.atan2(q[2]!, q[1]!);
 		let spin = 0;
@@ -808,7 +1103,7 @@ const withHands = (
 			if (outward(f[0]!.q, f[1]!.q, f[2]!.q) * way < 0) {
 				f = [f[0]!, f[2]!, f[1]!];
 			}
-			joins.push([...f.map((p) => p.v), FORE_KINDS[side]!, joinHide[side]!]);
+			joins.push([...f.map((p) => p.v), FORE_KINDS[side]!, side]);
 		}
 	}
 	let kept = 0;
@@ -821,7 +1116,9 @@ const withHands = (
 	const wear = new Uint8Array(T);
 	// (A face of the body baked after their clothes were made on it, hidden
 	// in all of them - see outfitFaces; his hands in none.)
-	const hide = hide0 ? new Uint8Array(T) : undefined;
+	const hides = hides0.map((h) =>
+		h ? new (h.constructor as new (n: number) => typeof h)(T) : undefined,
+	);
 	let k = 0;
 	for (let t = 0; t < T0; t++) {
 		if (!keep[t]) {
@@ -833,8 +1130,11 @@ const withHands = (
 		}
 		kind[k] = all0.kind[t]!;
 		wear[k] = wear0[t]!;
-		if (hide) {
-			hide[k] = t < hide0!.length ? hide0![t]! : 0xff;
+		for (const [i, h] of hides.entries()) {
+			if (h) {
+				const h0 = hides0[i]!;
+				h[k] = t < h0.length ? h0[t]! : allOf(h0);
+			}
 		}
 		k += 1;
 	}
@@ -854,12 +1154,14 @@ const withHands = (
 			k += 1;
 		}
 	}
-	for (const [a, b, c, fk, hk] of joins) {
+	for (const [a, b, c, fk, side] of joins) {
 		tris.set([a!, b!, c!], k * 3);
 		kind[k] = fk!;
 		wear[k] = WEAR.always;
-		if (hide) {
-			hide[k] = hk!;
+		for (const [i, h] of hides.entries()) {
+			if (h) {
+				h[k] = joinHide[i]![side!]!;
+			}
 		}
 		k += 1;
 	}
@@ -887,7 +1189,7 @@ const withHands = (
 		wear,
 		face,
 		shade,
-		hide,
+		hides,
 		at,
 		added,
 	};
@@ -2693,17 +2995,27 @@ export const meshPoints = (
 ): MeshPoints => {
 	const me = meshOf();
 	// (Or an official's or a coach's outfit made as cloth - see wearOf: of
-	// every face of the mesh, those Mesh.staff has shown in it.)
+	// every face of the mesh, those Mesh.staff has shown in it - or his
+	// street clothes, those shown in them: see streetIn.)
+	const street = m.outfit !== undefined ? streetIn(me, m.outfit) : undefined;
 	const shown =
 		m.outfit !== undefined && inStaffWear(m.outfit)
 			? me.staff?.[m.outfit - 2]?.shown
-			: undefined;
+			: street?.shown;
 	const worn = shown ? WEAR.staff : m.wear;
 	const cloth = worn === WEAR.uniform || shown !== undefined;
 	// (In his uniform with a T-shirt under it: its faces, not those of his
 	// skin under it - see WEAR.)
 	const tee = worn === WEAR.uniform && m.outfit === TEE_WEAR && !!me.tee;
-	const n = shown ? me.n : tee ? me.staffFrom : cloth ? me.teeFrom : me.nBare;
+	const n = street
+		? street.upTo
+		: shown
+			? me.streetFrom
+			: tee
+				? me.staffFrom
+				: cloth
+					? me.teeFrom
+					: me.nBare;
 	if (pos.length < n * 3) {
 		pos = new Float32Array(n * 3);
 		posT = new Float32Array(n * 3);

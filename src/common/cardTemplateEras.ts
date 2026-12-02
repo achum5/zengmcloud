@@ -1,0 +1,1263 @@
+import type { CardPiece, CardTemplate } from "./cardTemplate.ts";
+import {
+	ARCHIVO,
+	back,
+	CINZEL,
+	fonts,
+	INTER,
+	OSWALD,
+	OUTFIT,
+	PLAYFAIR,
+	PLEX,
+	PLEX_MONO,
+	pressed,
+	PRINT_DOTS,
+	rendered,
+	SAIRA,
+	tiled,
+} from "./cardTemplateParts.ts";
+
+// MORE OF THE GAME'S OWN CARD DESIGNS, for the seasons before 2019: two more
+// for each era, so that a set from 1974 does not look like the one from 1975
+// (cardTemplateDefaults.ts says which season gets which). Original designs,
+// like the others: no brand names, no real set's layout.
+//
+// Nothing a design prints goes over a player's head (cardHead.ts): every
+// front says where the head can be, and what is laid out around it.
+
+// ------------------------------------------------------------------ Album
+//
+// To 1988. A page of a photograph album: a print with a white border held
+// to dark paper by four corner mounts, his name on label tape under it.
+
+// A corner mount: a triangle over one corner of the print (at 20,16, 210 by
+// 258). The drawing stays 16 inside the print's sides, so no mount is near
+// his head.
+const mount = (x: number, y: number, clip: string): CardPiece => ({
+	show: "box",
+	x,
+	y,
+	w: 18,
+	h: 18,
+	background: "tier(#171615)",
+	clip,
+});
+// Label tape: a strip of plastic, lighter along its top edge.
+const tape = (color: string) =>
+	`linear-gradient(rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 22%, rgba(0, 0, 0, 0) 78%, rgba(0, 0, 0, 0.22)), ${color}`;
+
+const ALBUM: CardTemplate = {
+	id: "album",
+	name: "Album",
+	width: 250,
+	height: 350,
+	radius: 8,
+	fonts: fonts(PLEX_MONO, PLEX),
+	gloss: 0.2,
+	front: {
+		background: "#2c2b29",
+		pieces: [
+			// The print, and the photograph on it: a studio backdrop of the
+			// team's color.
+			{
+				show: "box",
+				x: 20,
+				y: 16,
+				w: 210,
+				h: 258,
+				radius: 1.5,
+				background: "#f3efe6",
+				shadow: "0 1.5px 3px rgba(0, 0, 0, 0.55)",
+			},
+			{ show: "box", x: 28, y: 24, w: 194, h: 242, background: "team0" },
+			{
+				show: "box",
+				x: 28,
+				y: 24,
+				w: 194,
+				h: 242,
+				background:
+					"radial-gradient(120% 90% at 50% 30%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%), linear-gradient(rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.28))",
+			},
+			{ show: "foil", x: 28, y: 24, w: 194, h: 242 },
+			// 161 by 241.5, standing on the photograph's bottom edge: the
+			// tallest hair ends just under its top.
+			{ show: "picture", x: 28, y: 24, w: 194, h: 242, zoom: 0.83 },
+			mount(18.5, 14.5, "polygon(0 0, 100% 0, 0 100%)"),
+			mount(213.5, 14.5, "polygon(0 0, 100% 0, 100% 100%)"),
+			mount(18.5, 257.5, "polygon(0 0, 100% 100%, 0 100%)"),
+			mount(213.5, 257.5, "polygon(100% 0, 100% 100%, 0 100%)"),
+			// An award, typed on a slip gummed over the print's foot: under
+			// the last row a beard can reach.
+			{
+				show: "text",
+				text: "{special}",
+				x: 48,
+				y: 261.5,
+				w: 154,
+				h: 14,
+				rotate: -0.6,
+				background: "#f3efe6",
+				shadow: "0 1px 2px rgba(0, 0, 0, 0.45)",
+				color: "#171615",
+				font: "Card Plex Mono",
+				weight: 700,
+				size: 7.4,
+				upper: true,
+				spacing: 0.6,
+				align: "center",
+				letters: 26,
+			},
+			// His name on label tape, the team's on a second strip, each put
+			// on by hand and not quite level.
+			{
+				show: "text",
+				text: "{name}",
+				x: 20,
+				y: 284,
+				w: 210,
+				h: 20,
+				rotate: -1.2,
+				padding: 8,
+				background: tape("team0"),
+				shadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
+				color: "teamInk",
+				font: "Card Plex Mono",
+				weight: 700,
+				size: 12.5,
+				upper: true,
+				spacing: 1.6,
+				letters: 17,
+			},
+			{
+				show: "text",
+				text: "{team} · {pos} · {season}",
+				x: 20,
+				y: 309,
+				w: 176,
+				h: 14,
+				rotate: 0.9,
+				padding: 6,
+				background: tape("#1a1a19"),
+				shadow: "0 1px 2px rgba(0, 0, 0, 0.5)",
+				color: "#f3efe6",
+				font: "Card Plex Mono",
+				weight: 500,
+				size: 8.2,
+				upper: true,
+				spacing: 1,
+				letters: 26,
+			},
+			{
+				show: "text",
+				text: "{rc}",
+				x: 202,
+				y: 308,
+				w: 28,
+				h: 15,
+				rotate: 3,
+				background: "#f3efe6",
+				shadow: "0 1px 2px rgba(0, 0, 0, 0.45)",
+				color: "#171615",
+				font: "Card Plex Mono",
+				weight: 700,
+				size: 9,
+				align: "center",
+			},
+			{
+				show: "text",
+				text: "{serial}",
+				x: 150,
+				y: 329,
+				w: 80,
+				h: 12,
+				color: "foil(#f3efe6)",
+				font: "Card Plex Mono",
+				weight: 700,
+				size: 9,
+				spacing: 0.5,
+				align: "right",
+			},
+			// The paper's grain, the print's edge, the mounts and the tape.
+			tiled("paper", 100, 0.45),
+			rendered("album/front-light"),
+		],
+	},
+	back: back({
+		paper: "#efe9da",
+		ink: "#1d1b18",
+		soft: "#6a6458",
+		faint: "#d8d0bd",
+		head: "Card Plex Mono",
+		headWeight: 700,
+		body: "Card Plex Condensed",
+		numbers: "outlined",
+		radius: 0,
+		over: [tiled("board", 100, 0.6), rendered("album/back-light")],
+	}),
+};
+
+// -------------------------------------------------------------- Newsprint
+//
+// To 1988. A clipping from the sports page: the team across the top, his
+// picture over a coarse screen, a caption, his name as the headline and the
+// season's line under it like a box score.
+
+const INK = "#1c1a17";
+const NEWSPRINT_PAPER = "#e6e0d2";
+// The photograph's screen: two sets of dots, one between the other's.
+const SCREEN =
+	"radial-gradient(rgba(0, 0, 0, 0.2) 0.85px, transparent 1.15px) 0 0 / 3.2px 3.2px, radial-gradient(rgba(0, 0, 0, 0.2) 0.85px, transparent 1.15px) 1.6px 1.6px / 3.2px 3.2px, linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.2))";
+
+const NEWSPRINT: CardTemplate = {
+	id: "newsprint",
+	name: "Newsprint",
+	width: 250,
+	height: 350,
+	radius: 6,
+	fonts: fonts(PLAYFAIR, OSWALD),
+	gloss: 0.08,
+	front: {
+		background: NEWSPRINT_PAPER,
+		pieces: [
+			// The top of the page.
+			{
+				show: "text",
+				text: "{region} {team}",
+				x: 44,
+				y: 8,
+				w: 162,
+				h: 18,
+				color: INK,
+				font: "Card Playfair",
+				weight: 800,
+				size: 12.5,
+				upper: true,
+				spacing: 1.1,
+				align: "center",
+				letters: 15,
+			},
+			{
+				show: "text",
+				text: "No. {num}",
+				x: 16,
+				y: 13,
+				w: 40,
+				h: 10,
+				color: INK,
+				font: "Card Oswald",
+				weight: 500,
+				size: 7.6,
+				upper: true,
+				spacing: 1,
+			},
+			{
+				show: "text",
+				text: "{season}",
+				x: 194,
+				y: 13,
+				w: 40,
+				h: 10,
+				color: INK,
+				font: "Card Oswald",
+				weight: 500,
+				size: 7.6,
+				spacing: 1,
+				align: "right",
+			},
+			{
+				show: "box",
+				x: 16,
+				y: 28,
+				w: 218,
+				h: 1.4,
+				background: "tier(#1c1a17)",
+			},
+			{
+				show: "box",
+				x: 16,
+				y: 30.6,
+				w: 218,
+				h: 0.5,
+				background: "tier(#1c1a17)",
+			},
+			// The photograph.
+			{ show: "box", x: 16, y: 36, w: 218, h: 214, background: "team0" },
+			{ show: "box", x: 16, y: 36, w: 218, h: 214, background: SCREEN },
+			{ show: "foil", x: 16, y: 36, w: 218, h: 214 },
+			// 142.6 by 213.9, in the middle of it.
+			{ show: "picture", x: 16, y: 36, w: 218, h: 214, zoom: 0.654 },
+			{
+				show: "box",
+				x: 16,
+				y: 36,
+				w: 218,
+				h: 214,
+				border: "0.8px solid tier(#1c1a17)",
+			},
+			// In the photograph's top corners, beside the narrow top of the
+			// tallest hair.
+			{
+				show: "text",
+				text: "{rc}",
+				x: 16,
+				y: 36,
+				w: 22,
+				h: 13,
+				background: INK,
+				color: NEWSPRINT_PAPER,
+				font: "Card Oswald",
+				weight: 600,
+				size: 8.5,
+				align: "center",
+			},
+			{
+				show: "text",
+				text: "{serial}",
+				x: 190,
+				y: 36,
+				w: 44,
+				h: 13,
+				background: INK,
+				color: "foil(#e6e0d2)",
+				font: "Card Oswald",
+				weight: 600,
+				size: 8.5,
+				align: "center",
+				letters: 6,
+			},
+			// The caption; an award is set over it in a reversed bar.
+			{
+				show: "text",
+				text: "{first} {last}, {posLong}",
+				x: 16,
+				y: 252,
+				w: 218,
+				h: 11,
+				color: "#3a362f",
+				font: "Card Playfair",
+				weight: 500,
+				size: 7.4,
+				letters: 52,
+			},
+			{
+				show: "text",
+				text: "{special}",
+				x: 16,
+				y: 251.5,
+				w: 218,
+				h: 12,
+				background: INK,
+				color: NEWSPRINT_PAPER,
+				font: "Card Oswald",
+				weight: 600,
+				size: 7.8,
+				upper: true,
+				spacing: 1.6,
+				align: "center",
+				letters: 34,
+			},
+			// The headline.
+			{
+				show: "text",
+				text: "{last}",
+				x: 16,
+				y: 263,
+				w: 218,
+				h: 42,
+				color: INK,
+				font: "Card Oswald",
+				weight: 700,
+				size: 38,
+				upper: true,
+				spacing: -0.3,
+				lineHeight: 1,
+				letters: 11,
+			},
+			{ show: "box", x: 16, y: 306, w: 218, h: 0.6, background: INK },
+			{
+				show: "line",
+				x: 16,
+				y: 308,
+				w: 218,
+				h: 26,
+				columns: ["pts", "trb", "ast", "fgp"],
+				color: INK,
+				labelColor: "#5b554b",
+				font: "Card Oswald",
+				weight: 600,
+				size: 13,
+			},
+			{ show: "box", x: 16, y: 335.5, w: 218, h: 0.6, background: INK },
+			// The press's dot screen, the paper's grain, the light.
+			{ show: "box", x: 0, y: 0, w: 250, h: 350, background: PRINT_DOTS },
+			tiled("paper", 100, 0.8),
+			rendered("newsprint/front-light"),
+		],
+	},
+	back: back({
+		paper: NEWSPRINT_PAPER,
+		ink: INK,
+		soft: "#5b554b",
+		faint: "#cfc8b6",
+		head: "Card Playfair",
+		headWeight: 800,
+		body: "Card Oswald",
+		numbers: "ruled",
+		radius: 0,
+		accent: INK,
+		over: [
+			{ show: "box", x: 0, y: 0, w: 250, h: 350, background: PRINT_DOTS },
+			tiled("paper", 100, 0.8),
+			rendered("newsprint/back-light"),
+		],
+	}),
+};
+
+// ----------------------------------------------------------------- Zigzag
+//
+// 1989 to 2002. Loud shapes in the team's colors behind him, and his name
+// on a black slab, everything below him tilted the same four degrees.
+
+// A zigzag `teeth` teeth long, as thick as `thick` of its box.
+const zigzag = (teeth: number, thick: number) => {
+	const top: string[] = [];
+	const bottom: string[] = [];
+	for (let i = 0; i <= teeth * 2; i++) {
+		const x = ((i / (teeth * 2)) * 100).toFixed(2);
+		const up = i % 2 === 1;
+		top.push(`${x}% ${up ? 0 : (100 - thick * 100).toFixed(1)}%`);
+		bottom.unshift(`${x}% ${up ? (thick * 100).toFixed(1) : 100}%`);
+	}
+	return `polygon(${[...top, ...bottom].join(", ")})`;
+};
+const PLUS =
+	"polygon(36% 0, 64% 0, 64% 36%, 100% 36%, 100% 64%, 64% 64%, 64% 100%, 36% 100%, 36% 64%, 0 64%, 0 36%, 36% 36%)";
+const TRIANGLE = "polygon(50% 0, 100% 100%, 0 100%)";
+// A twelve-point burst.
+const BURST = `polygon(${Array.from({ length: 24 }, (_, i) => {
+	const r = i % 2 === 0 ? 50 : 36;
+	const a = (i / 24) * 2 * Math.PI;
+	return `${(50 + r * Math.sin(a)).toFixed(1)}% ${(50 - r * Math.cos(a)).toFixed(1)}%`;
+}).join(", ")})`;
+const TILT = -4;
+
+const ZIGZAG: CardTemplate = {
+	id: "zigzag",
+	name: "Zigzag",
+	width: 250,
+	height: 350,
+	radius: 10,
+	fonts: ARCHIVO,
+	gloss: 0.65,
+	front: {
+		background: "team0",
+		pieces: [
+			{ show: "foil", x: 0, y: 0, w: 250, h: 350 },
+			// The shapes, all behind him.
+			{
+				show: "box",
+				x: -46,
+				y: -36,
+				w: 170,
+				h: 170,
+				radius: 85,
+				background: "team1",
+			},
+			{
+				show: "box",
+				x: 150,
+				y: 96,
+				w: 130,
+				h: 124,
+				background: "team2",
+				clip: "polygon(100% 0, 100% 100%, 0 62%)",
+			},
+			{
+				show: "box",
+				x: 178,
+				y: 12,
+				w: 60,
+				h: 60,
+				opacity: 0.6,
+				background:
+					"radial-gradient(teamInk 1.6px, transparent 2px) 0 0 / 8px 8px",
+			},
+			{
+				show: "box",
+				x: -10,
+				y: 198,
+				w: 270,
+				h: 30,
+				rotate: -9,
+				background: "#0c0c0c",
+				clip: zigzag(10, 0.62),
+			},
+			{
+				show: "box",
+				x: 6,
+				y: 236,
+				w: 74,
+				h: 13,
+				rotate: 12,
+				background: "team2",
+				clip: zigzag(5, 0.4),
+			},
+			{
+				show: "box",
+				x: 20,
+				y: 150,
+				w: 16,
+				h: 14,
+				rotate: 20,
+				background: "teamInk",
+				clip: TRIANGLE,
+			},
+			{
+				show: "box",
+				x: 216,
+				y: 236,
+				w: 15,
+				h: 13,
+				rotate: -18,
+				background: "team1",
+				clip: TRIANGLE,
+			},
+			{
+				show: "box",
+				x: 24,
+				y: 176,
+				w: 11,
+				h: 11,
+				background: "team2",
+				clip: PLUS,
+			},
+			{
+				show: "box",
+				x: 222,
+				y: 84,
+				w: 12,
+				h: 12,
+				rotate: 15,
+				background: "teamInk",
+				clip: PLUS,
+			},
+			// The shapes' spot gloss.
+			pressed("zigzag"),
+			// 174.5 by 261.75, standing on the wedge's level top edge.
+			{ show: "picture", x: 0, y: 6, w: 250, h: 262, zoom: 0.698 },
+			// A wedge of the team's second color between him and the slab,
+			// thick at the left where his first name goes, a point at the
+			// right: its foot is under the slab's tilted top edge.
+			{
+				show: "box",
+				x: -6,
+				y: 268,
+				w: 262,
+				h: 20,
+				background: "team1",
+				clip: "polygon(0 0, 100% 0, 100% 8.5%, 0 100%)",
+			},
+			// A rookie's burst, in the corner beside the narrow top of the
+			// tallest hair.
+			{
+				show: "text",
+				text: "{rc}",
+				x: 204,
+				y: 10,
+				w: 36,
+				h: 36,
+				background: "#0c0c0c",
+				clip: BURST,
+				color: "#ffffff",
+				font: "Card Archivo",
+				weight: 900,
+				italic: true,
+				size: 12,
+				align: "center",
+			},
+			// An award on a white strap sitting on the slab, right of his
+			// first name: its top edge, tilted, stays under the last row a
+			// beard can reach.
+			{
+				show: "text",
+				text: "{special}",
+				x: 80,
+				y: 262.6,
+				w: 150,
+				h: 12.5,
+				rotate: TILT,
+				background: "#ffffff",
+				color: "#0c0c0c",
+				font: "Card Archivo",
+				weight: 800,
+				italic: true,
+				size: 7.4,
+				upper: true,
+				spacing: 1,
+				align: "center",
+				letters: 28,
+			},
+			{
+				show: "text",
+				text: "{first}",
+				x: 13,
+				y: 270.2,
+				w: 62,
+				h: 13,
+				rotate: TILT,
+				color: "team1Ink",
+				font: "Card Archivo",
+				weight: 800,
+				italic: true,
+				size: 8.6,
+				upper: true,
+				spacing: 0.4,
+				letters: 9,
+			},
+			{
+				show: "box",
+				x: -6,
+				y: 279,
+				w: 230,
+				h: 38,
+				rotate: TILT,
+				background: "#0c0c0c",
+				clip: "polygon(0 0, 100% 0, 94% 100%, 0 100%)",
+			},
+			{
+				show: "text",
+				text: "{last}",
+				x: 12,
+				y: 280,
+				w: 194,
+				h: 36,
+				rotate: TILT,
+				color: "#ffffff",
+				font: "Card Archivo",
+				weight: 900,
+				italic: true,
+				size: 30,
+				upper: true,
+				spacing: -0.8,
+				letters: 8,
+			},
+			{
+				show: "text",
+				text: "{team} · {pos} · {season}",
+				x: 12,
+				y: 320,
+				w: 168,
+				h: 13,
+				rotate: TILT,
+				color: "teamInk",
+				font: "Card Archivo",
+				weight: 800,
+				italic: true,
+				size: 8.4,
+				upper: true,
+				spacing: 1.1,
+				letters: 26,
+			},
+			{
+				show: "text",
+				text: "{serial}",
+				x: 190,
+				y: 322,
+				w: 50,
+				h: 14,
+				rotate: TILT,
+				background: "#0c0c0c",
+				color: "foil(#ffffff)",
+				font: "Card Archivo",
+				weight: 800,
+				italic: true,
+				size: 8.6,
+				align: "center",
+				letters: 6,
+			},
+			rendered("zigzag/front-light"),
+		],
+	},
+	back: back({
+		paper: "#fbfbf8",
+		ink: "#141414",
+		soft: "#63635e",
+		faint: "#dcdcd6",
+		head: "Card Archivo",
+		headWeight: 900,
+		body: "Card Archivo",
+		band: true,
+		numbers: "filled",
+		radius: 0,
+		over: [tiled("paper", 100, 0.4), rendered("zigzag/back-light")],
+	}),
+};
+
+// ----------------------------------------------------------------- Marble
+//
+// 1989 to 2002. Polished stone of the team's color round a framed portrait,
+// his name in gold letters on a dark plaque.
+
+const GOLD = "linear-gradient(90deg, #8a6a1f, #f3d27a 45%, #b8892e)";
+
+const MARBLE: CardTemplate = {
+	id: "marble",
+	name: "Marble",
+	width: 250,
+	height: 350,
+	radius: 9,
+	fonts: fonts(CINZEL, INTER),
+	gloss: 0.7,
+	front: {
+		background: "team0",
+		pieces: [
+			{
+				show: "box",
+				x: 0,
+				y: 0,
+				w: 250,
+				h: 350,
+				background:
+					"linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.22))",
+			},
+			// The frame and the portrait's backdrop.
+			{
+				show: "box",
+				x: 12,
+				y: 12,
+				w: 226,
+				h: 266,
+				radius: 2,
+				background: "tier(team1)",
+				shadow: "0 1px 3px rgba(0, 0, 0, 0.5)",
+			},
+			{ show: "box", x: 14.5, y: 14.5, w: 221, h: 261, background: "team1" },
+			{
+				show: "box",
+				x: 14.5,
+				y: 14.5,
+				w: 221,
+				h: 261,
+				background:
+					"radial-gradient(85% 70% at 50% 38%, rgba(255, 255, 255, 0.2), rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.5) 100%)",
+			},
+			{ show: "foil", x: 14.5, y: 14.5, w: 221, h: 261 },
+			// 173.7 by 260.6, standing on the frame's foot.
+			{ show: "picture", x: 14.5, y: 14.5, w: 221, h: 261, zoom: 0.786 },
+			// A rookie's plate in the corner beside the narrow top of the
+			// tallest hair.
+			{
+				show: "text",
+				text: "{rc}",
+				x: 205,
+				y: 19,
+				w: 26,
+				h: 13,
+				radius: 1,
+				background: GOLD,
+				color: "#1d1608",
+				font: "Card Cinzel",
+				weight: 800,
+				size: 8,
+				align: "center",
+			},
+			// An award on a gold bar across the frame's foot, under the last
+			// row a beard can reach.
+			{
+				show: "text",
+				text: "{special}",
+				x: 34,
+				y: 270,
+				w: 182,
+				h: 13,
+				radius: 1,
+				background: GOLD,
+				shadow: "0 1px 2px rgba(0, 0, 0, 0.45)",
+				color: "#1d1608",
+				font: "Card Cinzel",
+				weight: 800,
+				size: 6.8,
+				spacing: 1,
+				align: "center",
+				letters: 26,
+			},
+			// The plaque.
+			{
+				show: "box",
+				x: 26,
+				y: 288,
+				w: 198,
+				h: 32,
+				radius: 2,
+				background: "linear-gradient(#1a1b1e, #0b0b0d)",
+				border: "1px solid tier(#b8963f)",
+				shadow: "0 1.5px 3px rgba(0, 0, 0, 0.5)",
+			},
+			{
+				show: "text",
+				text: "{first}",
+				x: 30,
+				y: 291,
+				w: 190,
+				h: 8,
+				color: "#b9a66f",
+				font: "Card Cinzel",
+				weight: 600,
+				size: 6.4,
+				upper: true,
+				spacing: 2.4,
+				align: "center",
+				letters: 30,
+			},
+			{
+				show: "text",
+				text: "{last}",
+				x: 30,
+				y: 298,
+				w: 190,
+				h: 20,
+				color: "#e3c46a",
+				font: "Card Cinzel",
+				weight: 800,
+				size: 18,
+				upper: true,
+				spacing: 1.2,
+				align: "center",
+				letters: 11,
+			},
+			{
+				show: "text",
+				text: "{team} · {pos} · {season}",
+				x: 26,
+				y: 325,
+				w: 150,
+				h: 12,
+				color: "teamInk",
+				font: "Card Cinzel",
+				weight: 800,
+				size: 7,
+				upper: true,
+				spacing: 1.2,
+				letters: 26,
+			},
+			{
+				show: "text",
+				text: "{serial}",
+				x: 180,
+				y: 324.5,
+				w: 44,
+				h: 13,
+				radius: 1,
+				background: "#0f0f11",
+				border: "0.6px solid #b8963f",
+				color: "foil(#e3c46a)",
+				font: "Card Cinzel",
+				weight: 800,
+				size: 7.2,
+				align: "center",
+				letters: 6,
+			},
+			// The stone's veins and polish, the frame, the plaque.
+			rendered("marble/front-light"),
+		],
+	},
+	back: back({
+		paper: "#f1eee6",
+		ink: "#1c1a17",
+		soft: "#6b655a",
+		faint: "#d9d3c5",
+		head: "Card Cinzel",
+		headWeight: 800,
+		body: "Card Inter",
+		centered: true,
+		numbers: "ruled",
+		radius: 0,
+		over: [tiled("paper", 100, 0.5), rendered("marble/back-light")],
+	}),
+};
+
+// ----------------------------------------------------------------- Carbon
+//
+// 2003 to 2018. Woven carbon, his picture behind a machined metal bezel,
+// his name on a brushed plate screwed on under it.
+
+const METAL =
+	"linear-gradient(135deg, #e3e7ea, #8b949b 48%, #d4dade 52%, #7f8890)";
+const CARBON_DARK = "#121416";
+
+const CARBON: CardTemplate = {
+	id: "carbon",
+	name: "Carbon",
+	width: 250,
+	height: 350,
+	radius: 10,
+	fonts: SAIRA,
+	gloss: 0.6,
+	front: {
+		background: CARBON_DARK,
+		pieces: [
+			tiled("carbon", 50),
+			// The bezel, and the window in it.
+			{
+				show: "box",
+				x: 10,
+				y: 10,
+				w: 230,
+				h: 256,
+				radius: 8,
+				background: `tier(${METAL})`,
+				shadow: "0 1px 3px rgba(0, 0, 0, 0.6)",
+			},
+			{
+				show: "box",
+				x: 17,
+				y: 17,
+				w: 216,
+				h: 242,
+				radius: 3,
+				background: "team0",
+			},
+			{
+				show: "box",
+				x: 17,
+				y: 17,
+				w: 216,
+				h: 242,
+				radius: 3,
+				background:
+					"radial-gradient(90% 70% at 50% 34%, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.34) 100%)",
+			},
+			// The brushed plate his name is on, the screws that hold it and
+			// the ones in the bezel's corners.
+			rendered("carbon/front-art"),
+			{ show: "foil", x: 17, y: 17, w: 216, h: 242, radius: 3 },
+			// 161.1 by 241.7, standing on the window's foot.
+			{ show: "picture", x: 17, y: 17, w: 216, h: 242, zoom: 0.746 },
+			// A rookie's tag in the corner beside the narrow top of the
+			// tallest hair.
+			{
+				show: "text",
+				text: "{rc}",
+				x: 205,
+				y: 21,
+				w: 24,
+				h: 13,
+				radius: 1.5,
+				background: "linear-gradient(#e3e7ea, #aab2b8)",
+				color: "#15181b",
+				font: "Card Saira Condensed",
+				weight: 800,
+				size: 9,
+				align: "center",
+			},
+			// An award on a strap across the window's foot, under the last
+			// row a beard can reach.
+			{
+				show: "text",
+				text: "{special}",
+				x: 30,
+				y: 253.5,
+				w: 190,
+				h: 13,
+				radius: 1.5,
+				background: "#15181b",
+				border: "0.8px solid tier(#8b949b)",
+				color: "#e9edf0",
+				font: "Card Saira Condensed",
+				weight: 600,
+				size: 8,
+				upper: true,
+				spacing: 1.6,
+				align: "center",
+				letters: 30,
+			},
+			{ show: "box", x: 10, y: 269.6, w: 230, h: 1.6, background: "team0" },
+			{ show: "box", x: 10, y: 272.2, w: 230, h: 0.8, background: "team1" },
+			// On the plate.
+			{
+				show: "text",
+				text: "{first}",
+				x: 27,
+				y: 280,
+				w: 140,
+				h: 10,
+				color: "#454c53",
+				font: "Card Saira Condensed",
+				weight: 600,
+				size: 8.4,
+				upper: true,
+				spacing: 2,
+				letters: 16,
+			},
+			{
+				show: "text",
+				text: "{last}",
+				x: 26,
+				y: 288,
+				w: 146,
+				h: 28,
+				color: "#15181b",
+				font: "Card Saira Condensed",
+				weight: 800,
+				size: 25,
+				upper: true,
+				spacing: 0.4,
+				letters: 10,
+			},
+			{ show: "box", x: 177, y: 284, w: 1.2, h: 28, background: "#7f8890" },
+			{
+				show: "text",
+				text: "{num}",
+				x: 180,
+				y: 281,
+				w: 44,
+				h: 34,
+				color: "#15181b",
+				font: "Card Saira Condensed",
+				weight: 800,
+				size: 30,
+				align: "center",
+			},
+			{
+				show: "text",
+				text: "{team}  ·  {pos}  ·  {season}",
+				x: 13,
+				y: 325,
+				w: 160,
+				h: 12,
+				color: "rgba(255, 255, 255, 0.7)",
+				font: "Card Saira Condensed",
+				weight: 600,
+				size: 8.4,
+				upper: true,
+				spacing: 1.6,
+				letters: 30,
+			},
+			{
+				show: "text",
+				text: "{serial}",
+				x: 178,
+				y: 325,
+				w: 60,
+				h: 12,
+				color: "foil(#ffffff)",
+				font: "Card Saira Condensed",
+				weight: 800,
+				size: 9.5,
+				align: "right",
+			},
+			// The lacquer over the weave, and the bezel's edges.
+			rendered("carbon/front-light"),
+		],
+	},
+	back: back({
+		paper: CARBON_DARK,
+		ink: "#e9edf0",
+		soft: "#98a1a9",
+		faint: "#2e343a",
+		head: "Card Saira Condensed",
+		headWeight: 800,
+		body: "Card Saira Condensed",
+		numbers: "filled",
+		radius: 3,
+		accent: "#dfe4ea",
+		fill: "rgba(255, 255, 255, 0.07)",
+		fillLabel: "teamLight",
+		under: [tiled("carbon", 50, 0.35)],
+		over: [rendered("carbon/back-light")],
+	}),
+};
+
+// ------------------------------------------------------------------ Facet
+//
+// 2003 to 2018. The team's color cut into facets behind him, his name on a
+// white label that floats over the card's foot.
+
+const FACET: CardTemplate = {
+	id: "facet",
+	name: "Facet",
+	width: 250,
+	height: 350,
+	radius: 10,
+	fonts: OUTFIT,
+	gloss: 0.5,
+	front: {
+		background: "team0",
+		pieces: [
+			{
+				show: "box",
+				x: 0,
+				y: 0,
+				w: 250,
+				h: 350,
+				background:
+					"linear-gradient(160deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.04))",
+			},
+			{ show: "foil", x: 0, y: 0, w: 250, h: 350 },
+			// The facets, each in its own shade.
+			pressed("facet"),
+			// 178.25 by 267.4, standing on the label's top edge.
+			{ show: "picture", x: 0, y: 6, w: 250, h: 278, zoom: 0.713 },
+			// In the top corners, beside the narrow top of the tallest hair.
+			{
+				show: "text",
+				text: "{rc}",
+				x: 10,
+				y: 12,
+				w: 28,
+				h: 14,
+				radius: 7,
+				background: "#ffffff",
+				color: "#111418",
+				font: "Card Outfit",
+				weight: 800,
+				size: 8.6,
+				align: "center",
+			},
+			{
+				show: "text",
+				text: "{serial}",
+				x: 194,
+				y: 12,
+				w: 46,
+				h: 14,
+				radius: 7,
+				background: "rgba(12, 14, 18, 0.84)",
+				color: "foil(#ffffff)",
+				font: "Card Outfit",
+				weight: 700,
+				size: 8.4,
+				align: "center",
+				letters: 6,
+			},
+			// The label.
+			{
+				show: "box",
+				x: 12,
+				y: 284,
+				w: 226,
+				h: 54,
+				radius: 3,
+				background: "#ffffff",
+				shadow: "0 2px 6px rgba(0, 0, 0, 0.3)",
+			},
+			{
+				show: "box",
+				x: 20,
+				y: 293,
+				w: 3,
+				h: 38,
+				radius: 1.5,
+				background: "tier(teamDark)",
+			},
+			// An award on a pill over the label's top edge, under the last
+			// row a beard can reach (it is drawn after the label).
+			{
+				show: "text",
+				text: "{special}",
+				x: 40,
+				y: 277.6,
+				w: 170,
+				h: 12,
+				radius: 6,
+				background: "#111418",
+				color: "#ffffff",
+				font: "Card Outfit",
+				weight: 600,
+				size: 7.4,
+				upper: true,
+				spacing: 1.3,
+				align: "center",
+				letters: 28,
+			},
+			{
+				show: "text",
+				text: "{first}",
+				x: 30,
+				y: 292,
+				w: 140,
+				h: 11,
+				color: "#555b63",
+				font: "Card Outfit",
+				weight: 400,
+				size: 9.4,
+				letters: 18,
+			},
+			{
+				show: "text",
+				text: "{last}",
+				x: 29.5,
+				y: 300,
+				w: 146,
+				h: 24,
+				color: "#111418",
+				font: "Card Outfit",
+				weight: 800,
+				size: 21.5,
+				upper: true,
+				spacing: 0.2,
+				letters: 9,
+			},
+			{
+				show: "text",
+				text: "{team}  ·  {pos}  ·  {season}",
+				x: 30,
+				y: 323.5,
+				w: 150,
+				h: 10,
+				color: "#6b7178",
+				font: "Card Outfit",
+				weight: 500,
+				size: 7.2,
+				upper: true,
+				spacing: 1.3,
+				letters: 30,
+			},
+			// His number in a diamond.
+			{
+				show: "box",
+				x: 191,
+				y: 297,
+				w: 30,
+				h: 30,
+				radius: 3,
+				rotate: 45,
+				background: "team0",
+				border: "1.2px solid teamDark",
+			},
+			{
+				show: "text",
+				text: "{num}",
+				x: 181,
+				y: 300,
+				w: 50,
+				h: 24,
+				color: "teamInk",
+				font: "Card Outfit",
+				weight: 800,
+				size: 15,
+				align: "center",
+			},
+			rendered("facet/front-light"),
+		],
+	},
+	back: back({
+		paper: "#ffffff",
+		ink: "#111418",
+		soft: "#6b7178",
+		faint: "#e1e4e8",
+		head: "Card Outfit",
+		headWeight: 800,
+		body: "Card Outfit",
+		numbers: "filled",
+		radius: 3,
+		over: [rendered("facet/back-light")],
+	}),
+};
+
+// By era, in the order their seasons take turns after the era's first design
+// (cardTemplateDefaults.ts).
+export const CLASSIC_ERA_TEMPLATES: CardTemplate[] = [ALBUM, NEWSPRINT];
+export const HARDWOOD_ERA_TEMPLATES: CardTemplate[] = [ZIGZAG, MARBLE];
+export const CHROME_ERA_TEMPLATES: CardTemplate[] = [CARBON, FACET];

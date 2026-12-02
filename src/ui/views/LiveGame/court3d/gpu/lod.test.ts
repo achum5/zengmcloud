@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { coarserBodies } from "./lod.ts";
+import { coarserBodies, coarserSteps } from "./lod.ts";
 
 // A ball of rings and slices, its top half one kind and its bottom another,
 // open at both poles (a ring of faces left out round each).
@@ -52,6 +52,20 @@ describe("coarserBodies", () => {
 	const T = tris.length / 3;
 	const made = coarserBodies(pos, tris, kind, () => 0, [T / 2, T / 4, T / 8]);
 
+	test("made a little at a time, the same bodies as all at once", () => {
+		const { pos, tris, kind } = ball(40, 64);
+		const steps = coarserSteps(pos, tris, kind, () => 0, [2000, 600]);
+		let stops = 0;
+		let r = steps.next();
+		while (!r.done) {
+			stops += 1;
+			r = steps.next();
+		}
+		expect(stops).toBeGreaterThan(5);
+		expect(r.value).toEqual(
+			coarserBodies(pos, tris, kind, () => 0, [2000, 600]),
+		);
+	});
 	test("each coarser body as few faces as asked, or near it", () => {
 		expect(made.map((m) => m.kind.length)).toEqual([T / 2, T / 4, T / 8]);
 	});

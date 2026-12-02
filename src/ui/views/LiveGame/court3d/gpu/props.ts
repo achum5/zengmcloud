@@ -1,5 +1,7 @@
 import type { HoopRing } from "../arena.ts";
 import { TONE_URL } from "../bowlData.ts";
+import { COURT_H, COURT_W, RIM_INSET } from "../../courtSpots.ts";
+import { RIM_R, RIM_Z } from "../geometry.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
@@ -197,7 +199,19 @@ export type PropsLook = {
 	// How much of the light they were built in is on them (1): stood
 	// somewhere dimmer than the arena - see scene.ts Venue.tint.
 	light?: number;
+	// The rims' bar never thinner on the picture than this (px across - see
+	// RIM_MIN_CSS): in sight from far away. None: as built, however far.
+	rimPx?: number;
 };
+
+// The rims' bar, from far away, at least this thick on the screen (CSS px:
+// about as much to the eye on a phone as on a desktop) - up close, as thick
+// as props.py built it (RIM_T, its radius, feet).
+export const RIM_MIN_CSS = 1.2;
+const RIM_T = 0.028;
+// (But never more than so many times as thick: far off, a thin ring still,
+// not a ring buoy.)
+const RIM_GROW = 3;
 
 // Their own colors (sRGB).
 const ALBEDO: Record<PropMaterial, string> = {
@@ -252,6 +266,10 @@ uniform mat4 uM;
 uniform float uUnit;
 // Each basket's ringing: up, across, its rim bent down (feet).
 uniform vec3 uRing[2];
+// The rims' bar at least this thick on the picture (px; 0: as built), the
+// picture this big (px).
+uniform float uRimPx;
+uniform vec2 uView;
 out vec2 vUv;
 out vec2 vLm;
 out float vDepth;
@@ -261,6 +279,28 @@ void main() {
 	vec3 w = aPos * uUnit;
 	int g = int(aMat.y + 0.5);
 	vSide = g - 1;
+	if (g > 0 && uRimPx > 0.0 && int(aMat.x + 0.5) == ${id("bracket")}) {
+		// (Its rim's bar, seen from far away: fattened round its own middle
+		// till it is uRimPx across on the picture - or RIM_GROW times as
+		// thick.)
+		vec2 rc = vec2(g == 1 ? ${RIM_INSET.toFixed(3)} : ${(COURT_W - RIM_INSET).toFixed(3)}, ${(COURT_H / 2).toFixed(3)});
+		vec2 a = w.xy - rc;
+		float la = length(a);
+		vec3 q = vec3(rc + (la > 1e-4 ? a / la : vec2(1.0, 0.0)) * ${RIM_R.toFixed(3)}, ${RIM_Z.toFixed(3)});
+		vec3 o = w - q;
+		vec4 qc = uM * vec4(q, 1.0);
+		if (length(o) < ${(RIM_T * 1.6).toFixed(4)} && qc.w > 0.0) {
+			vec2 qs = qc.xy / qc.w;
+			float px = 0.0;
+			for (int k = 0; k < 3; k++) {
+				vec3 e = vec3(0.0);
+				e[k] = ${(RIM_T * 2).toFixed(4)};
+				vec4 ec = uM * vec4(q + e, 1.0);
+				px = max(px, length((ec.xy / ec.w - qs) * uView * 0.5));
+			}
+			w = q + o * clamp(uRimPx / max(px, 1e-4), 1.0, ${RIM_GROW.toFixed(1)});
+		}
+	}
 	if (g > 0) {
 		vec3 r = g == 1 ? uRing[0] : uRing[1];
 		float s = aMat.z / 255.0;
@@ -604,6 +644,8 @@ type Told = {
 	albedo?: string;
 	teams?: string;
 	units?: true;
+	viewW?: number;
+	viewH?: number;
 };
 const told = new WeakMap<Prog, Told>();
 const toldOf = (prog: Prog): Told => {
@@ -738,6 +780,15 @@ export const propsDrawn = (
 		tell(gl, prog, t, "uOut", look.out ? 1 : 0);
 		tell(gl, prog, t, "uNear", look.near ?? 0);
 		tell(gl, prog, t, "uClear", glass ? 1 : 0, true);
+		tell(gl, prog, t, "uRimPx", look.rimPx ?? 0);
+		if (
+			t.viewW !== gl.drawingBufferWidth ||
+			t.viewH !== gl.drawingBufferHeight
+		) {
+			t.viewW = gl.drawingBufferWidth;
+			t.viewH = gl.drawingBufferHeight;
+			gl.uniform2f(prog.u("uView"), t.viewW, t.viewH);
+		}
 		for (const [i, r] of look.rings.entries()) {
 			ringsNow[i * 3] = r.shake;
 			ringsNow[i * 3 + 1] = r.rock;

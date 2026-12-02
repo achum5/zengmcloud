@@ -230,8 +230,11 @@ def outward(ob):
 	bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def tidy(ob, faces, smooth=2):
-	"""Outward, smoothed a touch, brought down to about so many triangles."""
+def tidy(ob, faces, smooth=2, longest=None):
+	"""Outward, smoothed a touch, brought down to about so many triangles
+	(and, if given, none of their edges longer than `longest` - heights:
+	where it is flattest it is brought down to a few long thin faces, that
+	bend badly and paint badly - those cut in two)."""
 	outward(ob)
 	if smooth:
 		lap = ob.modifiers.new("lap", "LAPLACIANSMOOTH")
@@ -248,6 +251,19 @@ def tidy(ob, faces, smooth=2):
 	bpy.ops.mesh.select_all(action="SELECT")
 	bpy.ops.mesh.quads_convert_to_tris(quad_method="BEAUTY", ngon_method="BEAUTY")
 	bpy.ops.object.mode_set(mode="OBJECT")
+	if longest:
+		for _ in range(8):
+			bm = bmesh.new()
+			bm.from_mesh(ob.data)
+			cut = [e for e in bm.edges if e.calc_length() > longest * M]
+			if cut:
+				bmesh.ops.subdivide_edges(bm, edges=cut, cuts=1)
+				bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
+				bm.to_mesh(ob.data)
+			bm.free()
+			if not cut:
+				break
+		ob.data.update()
 
 
 def mesh_of(ob):

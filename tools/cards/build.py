@@ -11,8 +11,14 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 import numpy as np  # noqa: E402
 
 import designs  # noqa: E402
+import eras  # noqa: E402
 import foils  # noqa: E402
+import modern  # noqa: E402
 import relief  # noqa: E402
+
+FACES = {**designs.FACES, **modern.FACES, **eras.FACES}
+PRINTS = {**designs.PRINTS, **modern.PRINTS, **eras.PRINTS}
+TILES = {**designs.TILES, **eras.TILES}
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
 work = argv[0] if argv else "/tmp/cards"
@@ -20,7 +26,7 @@ only = argv[1:]
 os.makedirs(work, exist_ok=True)
 out_dir = os.path.join(ROOT, "public", "img", "cards")
 
-for name, (paint, options) in designs.FACES.items():
+for name, (paint, options) in FACES.items():
 	if only and not any(name.startswith(o) for o in only):
 		continue
 	t = time.time()
@@ -45,18 +51,26 @@ for name, (paint, options) in designs.FACES.items():
 	relief.save(
 		light, os.path.join(out_dir, name + "-light.webp"), quality=80, alpha_quality=100
 	)
-	if name in designs.PRINTS:
-		pressed = relief.render_face(
-			designs.PRINTS[name](relief.Canvas()),
+	if name in PRINTS:
+		# (The face with the pattern, and what it is measured against if
+		# that is not the face itself.)
+		paint_print, paint_plain = (
+			PRINTS[name] if isinstance(PRINTS[name], tuple) else (PRINTS[name], None)
+		)
+		render = lambda painting, tag: relief.render_face(
+			painting(relief.Canvas()),
 			work,
-			name.replace("/", "-") + "-print",
+			name.replace("/", "-") + tag,
 			studio=options.get("studio"),
 			modes=("diffuse", "gloss"),
 		)
+		pressed = render(paint_print, "-print")
+		plain = render(paint_plain, "-plain") if paint_plain else passes
 		keys = ("shade", "shine", "under")
 		laid = {k: v for k, v in options.get("light", {}).items() if k in keys}
+		laid.update(options.get("print", {}))
 		relief.save(
-			relief.print_image(pressed, passes, **laid),
+			relief.print_image(pressed, plain, **laid),
 			os.path.join(out_dir, name + "-print.webp"),
 			quality=80,
 			alpha_quality=60,
@@ -66,7 +80,7 @@ for name, (paint, options) in designs.FACES.items():
 # Tiles: painted to meet themselves at the edges, rendered with a margin of
 # themselves around them so the light and shade at the edges are right too.
 MARGIN = 10
-for name, (paint, size, laid) in designs.TILES.items():
+for name, (paint, size, laid) in TILES.items():
 	if only and not any(("tile/" + name).startswith(o) for o in only):
 		continue
 	t = time.time()

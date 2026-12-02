@@ -17,54 +17,73 @@ export const HAIR3D = { on: false };
 
 // The haircuts made so far (faces.js hair ids; what hangs behind his head,
 // "bg-" and its hairBg id), each file's version (bump it when the file is
-// made again: the browser keeps the old one otherwise). Every one a man
-// can have; women's cuts to come.
+// made again: the browser keeps the old one otherwise). Every one faces.js
+// has, a man's or a woman's.
 export const HAIR_FILES: Readonly<Record<string, number>> = {
-	afro: 1,
-	afro2: 1,
-	blowoutFade: 1,
-	cornrows: 1,
-	crop: 1,
-	"crop-fade": 1,
-	"crop-fade2": 1,
-	curly: 1,
-	curly2: 1,
-	curly3: 1,
-	curlyFade1: 1,
-	curlyFade2: 1,
-	dreads: 1,
-	emo: 1,
-	"faux-hawk": 1,
-	"fauxhawk-fade": 1,
-	hair: 1,
-	high: 1,
-	juice: 1,
-	longHair: 1,
-	messy: 1,
-	"messy-short": 1,
-	"middle-part": 1,
-	parted: 1,
-	shaggy1: 1,
-	shaggy2: 1,
-	short: 1,
-	"short-bald": 1,
-	"short-fade": 1,
-	"short-fade-2": 1,
-	short2: 1,
-	short3: 1,
-	shortBangs: 1,
-	spike: 1,
-	spike2: 1,
-	spike3: 1,
-	spike4: 1,
-	"tall-fade": 1,
-	"bg-longHair": 1,
-	"bg-shaggy": 1,
+	afro: 2,
+	afro2: 2,
+	blowoutFade: 2,
+	cornrows: 2,
+	crop: 2,
+	"crop-fade": 2,
+	"crop-fade2": 2,
+	curly: 2,
+	curly2: 2,
+	curly3: 2,
+	curlyFade1: 2,
+	curlyFade2: 2,
+	dreads: 2,
+	emo: 2,
+	female1: 2,
+	female2: 2,
+	female3: 2,
+	female4: 2,
+	female5: 2,
+	female6: 2,
+	female7: 2,
+	female8: 2,
+	female9: 2,
+	female10: 2,
+	female11: 2,
+	female12: 3,
+	"faux-hawk": 4,
+	"fauxhawk-fade": 3,
+	hair: 2,
+	high: 2,
+	juice: 2,
+	longHair: 3,
+	messy: 2,
+	"messy-short": 3,
+	"middle-part": 2,
+	parted: 2,
+	shaggy1: 2,
+	shaggy2: 2,
+	short: 2,
+	"short-bald": 2,
+	"short-fade": 2,
+	"short-fade-2": 2,
+	short2: 2,
+	short3: 2,
+	shortBangs: 2,
+	spike: 3,
+	spike2: 3,
+	spike3: 3,
+	spike4: 3,
+	"tall-fade": 2,
+	"bg-female1": 2,
+	"bg-female2": 2,
+	"bg-female3": 2,
+	"bg-female4": 2,
+	"bg-female5": 2,
+	"bg-longHair": 3,
+	"bg-shaggy": 2,
 };
 
 // The middle of his skull, which his hair is fitted round (faces.js units
-// from the middle of his face: across, down, toward whoever looks at him).
-const MID = [0, -30, -20] as const;
+// from the middle of his face: across, down, toward whoever looks at him -
+// that from his ear, as the heads' skull has it).
+const MID = [0, -30, 35] as const;
+export const HAIR_MID = MID;
 // Positions in the file, so many to a faces.js unit.
 const POS = 32;
 
@@ -296,6 +315,70 @@ export const parseHair = (buf: ArrayBuffer): HairData => {
 	}
 	return { cx, aniso, shine, skull, lods };
 };
+
+// HOW HIS HAIR STANDS OFF THE SHAPE MADE OF IT (drawn in layers over it,
+// see gpu/hair3d.ts): so far out (faces.js units, about half a millimeter
+// each), as strands lying along the way it is combed or as coils, each so
+// wide - and how much of it there is between them (0 none, 1 all).
+// (And the whorl it is combed out from: the way from the middle of his
+// skull, MID - as it was made, see pack.py flow_of.)
+export type HairFuzz = {
+	len: number;
+	coil: boolean;
+	size: number;
+	fill: number;
+	whorl: readonly [number, number, number];
+};
+const CROWN = [0, -0.78, -0.62] as const;
+const norm3 = (v: readonly number[]) => {
+	const l = Math.hypot(v[0]!, v[1]!, v[2]!);
+	return [v[0]! / l, v[1]! / l, v[2]! / l] as const;
+};
+const FUZZ: Record<string, Partial<HairFuzz>> = {
+	afro: { len: 9, coil: true, size: 2.2 },
+	afro2: { len: 9, coil: true, size: 2.6 },
+	curly: { len: 6, coil: true, size: 2 },
+	curly2: { len: 7, coil: true, size: 2.4 },
+	curly3: { len: 7, coil: true, size: 2.2 },
+	curlyFade1: { len: 5, coil: true, size: 1.8 },
+	curlyFade2: { len: 5, coil: true, size: 2 },
+	blowoutFade: { len: 7, coil: true, size: 2.2 },
+	short3: { len: 4, coil: true, size: 1.6 },
+	high: { len: 5, coil: true, size: 1.6 },
+	juice: { len: 5, coil: true, size: 1.6 },
+	"tall-fade": { len: 5, coil: true, size: 1.6 },
+	"short-fade": { len: 2.5, coil: true, size: 1.2 },
+	"short-fade-2": { len: 2.5, coil: true, size: 1.2 },
+	"short-bald": { len: 2.5, coil: true, size: 1.2 },
+	short: { len: 3, coil: true, size: 1.4 },
+	cornrows: { len: 1.5, size: 1.2 },
+	emo: { whorl: norm3([-0.5, -0.84, 0.1]) },
+	// (Gelled into spikes: frayed out at their tips.)
+	spike: { len: 3, size: 1 },
+	spike2: { len: 3, size: 1 },
+	spike3: { len: 3, size: 1 },
+	spike4: { len: 3, size: 1 },
+	messy: { len: 3, size: 1.1 },
+	"messy-short": { len: 3, size: 1.1 },
+	dreads: { len: 2, coil: true, size: 1.2 },
+	// (Worn long: combed out from the top of the head, as made.)
+	...Object.fromEntries(
+		[
+			"longHair",
+			"bg-longHair",
+			...Array.from({ length: 12 }, (_, i) => `female${i + 1}`),
+			...Array.from({ length: 5 }, (_, i) => `bg-female${i + 1}`),
+		].map((id) => [id, { whorl: norm3([0, -0.95, 0.3]) }]),
+	),
+};
+export const hairFuzz = (id: string): HairFuzz => ({
+	len: 2.2,
+	coil: false,
+	size: 1.2,
+	fill: 0.6,
+	whorl: norm3(CROWN),
+	...FUZZ[id],
+});
 
 // HOW faces.js DRAWS HIS HAIR: so much wider as he is fuller (see facesjs
 // fatScale), turned the other way round if flipped.

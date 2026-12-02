@@ -3,11 +3,10 @@
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then a part of what the card draws left out or
 // drawn more simply, as it is again, the next part, as it is again... (the
-// men painted plain - each pixel of them one color, their bodies left out,
-// three pixels in four left out, the men left out, the stands left out,
-// the men's own shade not worked out) - and the page's time in each frame
-// (the middle one of each way), frames a second, the card's own time on a
-// frame (of those it was waited for, every few frames, the mean - the
+// stands left out, the men, their bodies, their bodies a size coarser) -
+// and the page's time in each frame (the middle one of each way), frames
+// a second, the card's own time on a frame (of those it was waited for,
+// every few frames, the mean - the
 // longest and shortest tenth left out: a phone's clock tells it to the ms
 // alone, the mean of many finer than that; at sixty frames a second, how
 // much of a frame it leaves to spare), what a way saved of it (against the
@@ -22,10 +21,34 @@
 // kept busy a few ms in each frame or just after it, each man's whole
 // body, every man made ready every frame or none again at all, without the
 // page's sheet or with it drawn as it was, the baskets, table and seats,
-// the men's reflections, shadows, hands, heads, numbers, a body coarser -
-// there for when they are wanted again: in that test, none of the last
-// eight saved any of it.)
+// the men's heads, a body coarser, the men painted plain, three pixels in
+// four, the men's own shade, their shadows, their hands, their bodies with
+// one man's pictures or one man's paint for all or drawn twice over, the
+// stands, the numbers not sent - there for when they are wanted again. In
+// Alex's tests, 2026-12-01, against 9 ms or so as it is: no men saved 4.3,
+// no bodies 1.6, their own shade 0.1 to 1.2,
+// three pixels in four 0.8, the numbers not sent 1.2 to 1.4, reflections,
+// shadows, hands 1 at most, painted plain 0.1, the stands none - and their
+// own shade worked out at half precision nothing. On 2026-12-02, against
+// 14.5: no bodies 5.5, no men 6.1, reflections 1.0, the bigger stands 0.4,
+// the numbers not sent 0.4 now only the hands in use are sent. And against
+// 17.4: the bodies a size coarser 4.5, left out 7.9, drawn twice over 7.8
+// more - with one man's pictures for all, or one man's paint, nothing
+// either: what costs is how many faces they have (see men.ts LOD_TALL).
+// With fewer of them, against 15.8 to 17.5: a size coarser 3.3, the
+// bodies 7.7, the men 7.7, reflections 0.2 - and in play the card 8 to 12
+// ms a frame, 58 to 59 frames a second. Half an hour later, the phone
+// cooler, the same: as it is 8.7 to 9.6 ms (13.4 at the end), no men 3.5,
+// no bodies 1, a size coarser nothing. Not the phone's own speed, the 9
+// ms or 15 to 17 on the one paused picture (02:08: as it is 15.7, the
+// stands 3.1, no men 6.4, then as it is 9.3 to the end): the rest of the
+// picture the same either way - without the bodies 7.5 to 8.8 ms - and
+// the bodies alone 1 to 3 ms or 7 to 8, the slow way from soon after a
+// pause, as it is again fast the first time after no men, every test, and
+// not after no bodies. Something of the men's own that a few seconds
+// without them puts right.)
 
+import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
 
 // What is left out (or cut down) of the picture, each way.
@@ -48,7 +71,13 @@ export type BenchCut =
 	| "hands"
 	| "heads"
 	| "bodies"
-	| "rows";
+	| "rows"
+	| "pictures"
+	| "own"
+	| "twice"
+	| "hair"
+	| "under"
+	| "fans";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -62,20 +91,31 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
+// (Which of the men's parts, left out a while, brings their bodies back
+// from three times what they cost the card - see the header: their
+// numbers sent each frame, their reflections and shadows, their hands, all
+// of them. Then the crowd in the stands drawn as the painted people, not
+// the 3D ones: 3.1 ms for all the stands in Alex's 02:08 test, 0.4 before
+// the 3D crowd.)
 export const BENCH_STEPS: readonly BenchStep[] = [
 	AS_IS,
-	{ name: "men plain", free: true, ahead: true, cut: "plain" },
+	{ name: "numbers held", free: true, ahead: true, cut: "rows" },
 	AS_IS,
-	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
+	{ name: "no reflections or shadows", free: true, ahead: true, cut: "under" },
 	AS_IS,
-	{ name: "quarter pixels", free: true, ahead: true, cut: "pixels" },
+	{ name: "no hands", free: true, ahead: true, cut: "hands" },
 	AS_IS,
 	{ name: "no men", free: true, ahead: true, cut: "men" },
 	AS_IS,
-	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
+	{ name: "painted fans", free: true, ahead: true, cut: "fans" },
 	AS_IS,
-	{ name: "men's shade off", free: true, ahead: true, cut: "shade" },
-	AS_IS,
+	// (Their hair, once it is on: see hair3d.ts.)
+	...(HAIR3D.on
+		? [
+				{ name: "no hair", free: true, ahead: true, cut: "hair" } as const,
+				AS_IS,
+			]
+		: []),
 ];
 // (Each way so long, ms, the first of it let go by.)
 const STEP_MS = 3500;

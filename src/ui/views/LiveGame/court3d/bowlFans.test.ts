@@ -1,8 +1,14 @@
 import { assert, describe, test } from "vitest";
 import { colorOutOf } from "./arena.ts";
 import { BOWL_MATERIALS, parseBowl, type Bowl } from "./bowlData.ts";
+import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
+import { bakeLayout } from "./bowlGl.ts";
 import {
+	FAN_PALETTE_W,
+	FAN_POSES,
 	fanLooks,
+	fanModelOf,
+	fanPalette,
 	type FanPool,
 	seatCrowd,
 	shareAt,
@@ -188,5 +194,130 @@ describe("the crowd in its seats", () => {
 			}
 		}
 		assert.isAbove(lowSat / low, 0.4);
+	});
+});
+
+describe("the people rendered in Blender", () => {
+	test("each way a fan is, a block of them in the pictures, none over another", () => {
+		const [W, H] = FAN_SHEET.size;
+		const { gap, px } = FAN_SHEET;
+		const n = FAN_SHEET.models.length;
+		assert.deepEqual(
+			FAN_SHEET.cells.map((c) => c.cell),
+			[...FAN_POSES, "upTowel", "waveTowel", "satPhone"],
+		);
+		const boxes = FAN_SHEET.cells.map((c) => {
+			const rows = Math.ceil(n / c.cols);
+			assert.closeTo(c.w, c.wPx / px, 1e-3);
+			assert.closeTo(c.h, c.hPx / px, 1e-3);
+			// (Round his middle, from under his seat to over his head.)
+			assert.isBelow(c.left, 0);
+			assert.isAbove(c.left + c.w, 0);
+			assert.isAbove(c.h, 4);
+			return [
+				c.x,
+				c.top,
+				c.x + Math.min(n, c.cols) * (c.wPx + gap) - gap,
+				c.top + rows * (c.hPx + gap) - gap,
+			] as const;
+		});
+		for (const [x0, y0, x1, y1] of boxes) {
+			assert.isAtLeast(x0, 0);
+			assert.isAtLeast(y0, 0);
+			assert.isAtMost(x1, W);
+			assert.isAtMost(y1, H);
+		}
+		boxes.forEach((a, i) => {
+			boxes.slice(i + 1).forEach((b) => {
+				assert.isTrue(
+					a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1],
+				);
+			});
+		});
+	});
+
+	test("each fan one of them - a boy a boy, in his jersey a jersey - as near as there is", () => {
+		const looks = fanLooks(HOME, AWAY, "fans-m", undefined, false);
+		const kids = FAN_SHEET.models.some((m) => m.build === "kid");
+		const jerseys = FAN_SHEET.models.some((m) => m.outfit === "jersey");
+		for (const l of looks) {
+			const m = FAN_SHEET.models[l.model];
+			assert.isDefined(m);
+			if (kids) {
+				assert.strictEqual(m!.build === "kid", l.kid);
+			}
+		}
+		const who = {
+			kid: false,
+			female: false,
+			outfit: "jersey",
+			cap: false,
+		} as const;
+		for (const r of [0, 0.3, 0.7, 0.999]) {
+			const m = FAN_SHEET.models[fanModelOf(who, r)]!;
+			if (jerseys) {
+				assert.include(["jersey", "jerseyTee"], m.outfit);
+			}
+		}
+	});
+
+	test("put together once a game: a block for each way he is, his every picture in it fitting his cell, none over another", () => {
+		const n = 192;
+		const lay = bakeLayout(n);
+		assert.strictEqual(lay.blocks.length, FAN_POSES.length);
+		const ways: Record<string, string[]> = {
+			sat: ["sat", "satPhone"],
+			up: ["up", "upTowel"],
+			wave: ["wave", "waveTowel"],
+			clap: ["clap"],
+			still: ["still"],
+		};
+		let below = 0;
+		lay.blocks.forEach((b, i) => {
+			assert.isAtLeast(b.y, below);
+			const rows = Math.ceil(n / b.cols);
+			assert.isAtMost(b.cols * b.bw + (b.cols - 1) * 4, lay.w);
+			below = b.y + rows * (b.bh + 4);
+			for (const name of ways[FAN_POSES[i]!]!) {
+				const c = FAN_SHEET.cells.find((cell) => cell.cell === name)!;
+				assert.isAtMost(c.wPx * 0.75, b.bw);
+				assert.isAtMost(c.hPx * 0.75, b.bh);
+			}
+		});
+		assert.isAtMost(below, lay.h);
+		// (Not much more than the painted crowd's picture.)
+		assert.isBelow(lay.w * lay.h, 2048 * 2048);
+	});
+
+	test("his colors in his row, then which of them he is and what he holds", () => {
+		const looks = fanLooks(HOME, AWAY, "fans-p", undefined, true);
+		const pal = fanPalette(looks);
+		const W = FAN_PALETTE_W;
+		assert.strictEqual(W, FAN_PARTS.length + 1);
+		assert.strictEqual(pal.length, looks.length * W * 4);
+		const hex = (i: number, k: number) =>
+			`#${Array.from(pal.subarray((i * W + k) * 4, (i * W + k) * 4 + 3), (v) =>
+				v.toString(16).padStart(2, "0"),
+			).join("")}`;
+		looks.forEach((l, i) => {
+			assert.strictEqual(
+				hex(i, FAN_PARTS.indexOf("skin")),
+				l.fan.skin.toLowerCase(),
+			);
+			assert.strictEqual(
+				hex(i, FAN_PARTS.indexOf("hair")),
+				l.hair.toLowerCase(),
+			);
+			const info = pal.slice((i * W + W - 1) * 4, (i * W + W) * 4);
+			assert.strictEqual(info[0], l.model);
+			assert.strictEqual(info[1], l.towel ? 1 : l.phone ? 2 : 0);
+			if (l.towel) {
+				assert.strictEqual(
+					hex(i, FAN_PARTS.indexOf("extra")),
+					l.towel.toLowerCase(),
+				);
+			}
+		});
+		assert.isTrue(looks.some((l) => l.towel));
 	});
 });

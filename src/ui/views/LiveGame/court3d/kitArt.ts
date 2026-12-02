@@ -1,4 +1,5 @@
 import type { Kit } from "./figure.ts";
+import { TEMPLATE_SEEN } from "./kitSeen.data.ts";
 
 // A TEAM'S OWN UNIFORM, FROM A PICTURE: its jersey and shorts laid out flat,
 // the way a Minecraft skin is, and wrapped round every player who wears it.
@@ -11,7 +12,9 @@ import type { Kit } from "./figure.ts";
 // picture, stretched to his build. His number and name are put on over it,
 // in the colors of the swatches along the bottom - the team's own colors
 // where a swatch is left clear - and so is the trim round the neck and
-// armholes. Clear parts of the picture are the team's plain color.
+// armholes (see laidPixels). Clear parts of the picture are the color most
+// of it is made in - the team's plain color, if most of it is clear (see
+// dressKit).
 //
 // The template (kitTemplate.ts) draws its guides in ART_GUIDE magenta. Any
 // of that left on a picture is painted over with the colors round it when
@@ -211,7 +214,7 @@ export const artAt = (
 // them - into out (0-255). Returns how much of it there is: 0 where the
 // picture is clear.
 export const artColor = (
-	art: KitArt,
+	art: Pick<KitArt, "data" | "scale">,
 	x: number,
 	y: number,
 	out: Float64Array,
@@ -640,6 +643,267 @@ export const kitArtFromPixels = (
 	};
 };
 
+// WHICH OF THE TEMPLATE'S PIXELS SHOW ON A PLAYER (1), WHICH THE TRIM ROUND
+// HIS NECK AND ARMHOLES COVERS (2), AND WHICH NEVER SHOW (0): ART_W x ART_H,
+// as the template every picture is painted on has them (kitSeen.data.ts).
+let seenOnTemplate: Uint8Array | undefined;
+export const templateSeen = (): Uint8Array => {
+	if (!seenOnTemplate) {
+		const seen = new Uint8Array(ART_W * ART_H);
+		let i = 0;
+		for (const [, v, n] of TEMPLATE_SEEN.matchAll(/([X-Z])([\da-z]+)/g)) {
+			const k = Number.parseInt(n!, 36);
+			seen.fill(v === "X" ? 0 : v === "Y" ? 1 : 2, i, i + k);
+			i += k;
+		}
+		seenOnTemplate = seen;
+	}
+	return seenOnTemplate;
+};
+
+// A PICTURE AS IT IS LAID ON HIM: its jersey and shorts, and its swatches
+// (RGBA, ART_W x ART_H, `scale` times). A picture is painted for the
+// template's jersey and shorts, cut where the template cuts them - and what
+// he wears is cut where it is cut (as cloth, see meshBody.ts; painted, see
+// sculpt.ts: neither the template's to the pixel). So nothing the picture
+// has where the template's never show, nor in the trim along its neck and
+// armholes, nor within a pixel of them, is laid on him: each of those
+// pixels takes the color of the nearest that shows, as if what is painted
+// there went on, and his trim is the game's, drawn along his jersey's own
+// edges (see sculptGl.ts torsoAt) - its bands as the trim swatch has them,
+// or the picture's own trim's, with that swatch left clear.
+const laid = new WeakMap<KitArt, Uint8ClampedArray>();
+// ... each pixel's color times how much of it there is (see sculptGl.ts
+// artTexImage).
+const premultiplied = new WeakMap<KitArt, Uint8Array>();
+export const laidPremultiplied = (art: KitArt): Uint8Array => {
+	let data = premultiplied.get(art);
+	if (!data) {
+		const px = laidPixels(art);
+		data = new Uint8Array(px.length);
+		for (let i = 0; i < px.length; i += 4) {
+			const a = px[i + 3]!;
+			data[i] = Math.round((px[i]! * a) / 255);
+			data[i + 1] = Math.round((px[i + 1]! * a) / 255);
+			data[i + 2] = Math.round((px[i + 2]! * a) / 255);
+			data[i + 3] = a;
+		}
+		premultiplied.set(art, data);
+	}
+	return data;
+};
+export const laidPixels = (art: KitArt): Uint8ClampedArray => {
+	let data = laid.get(art);
+	if (!data) {
+		const s = art.scale;
+		data = art.data.slice(0, ART_W * s * ART_H * s * 4);
+		const seen = templateSeen();
+		if (art.fit?.trim === "picture" && !art.trim) {
+			trimFromPicture(data, s, seen);
+		}
+		for (const band of [ART_JERSEY, ART_SHORTS]) {
+			fillPast(data, s, band, seen);
+		}
+		laid.set(art, data);
+	}
+	return data;
+};
+
+// Over the pixels of a band (of `data`, `s` times the template) that are
+// not laid on him, the color of the nearest that is - one of the template's
+// pixels that shows, and so do those next to it.
+const fillPast = (
+	data: Uint8ClampedArray,
+	s: number,
+	band: ArtBand,
+	seen: Uint8Array,
+) => {
+	const W = ART_W * s;
+	const y0 = band.y * s;
+	const n = W * band.h * s;
+	const shows = (x: number, y: number) =>
+		x < 0 ||
+		x >= ART_W ||
+		y < band.y ||
+		y >= band.y + band.h ||
+		seen[y * ART_W + x] === 1;
+	const keep = new Uint8Array(ART_W * band.h);
+	for (let y = band.y; y < band.y + band.h; y++) {
+		for (let x = 0; x < ART_W; x++) {
+			keep[(y - band.y) * ART_W + x] =
+				seen[y * ART_W + x] === 1 &&
+				shows(x - 1, y) &&
+				shows(x + 1, y) &&
+				shows(x, y - 1) &&
+				shows(x, y + 1)
+					? 1
+					: 0;
+		}
+	}
+	// (Out from what is kept, a ring at a time: each pixel the color of the
+	// one it was reached from.)
+	const from = new Int32Array(n).fill(-1);
+	const queue = new Int32Array(n);
+	let tail = 0;
+	for (let i = 0; i < n; i++) {
+		const x = i % W;
+		const y = (i - x) / W;
+		if (keep[Math.floor(y / s) * ART_W + Math.floor(x / s)]) {
+			from[i] = i;
+			queue[tail++] = i;
+		}
+	}
+	if (tail === 0 || tail === n) {
+		return;
+	}
+	const H = band.h * s;
+	for (let head = 0; head < tail; head++) {
+		const i = queue[head]!;
+		const x = i % W;
+		const y = (i - x) / W;
+		for (let dy = -1; dy <= 1; dy++) {
+			for (let dx = -1; dx <= 1; dx++) {
+				const xx = x + dx;
+				const yy = y + dy;
+				if (xx < 0 || xx >= W || yy < 0 || yy >= H) {
+					continue;
+				}
+				const j = yy * W + xx;
+				if (from[j]! < 0) {
+					from[j] = from[i]!;
+					queue[tail++] = j;
+				}
+			}
+		}
+	}
+	for (let i = 0; i < n; i++) {
+		const f = from[i]!;
+		if (f !== i && f >= 0) {
+			data.copyWithin((y0 * W + i) * 4, (y0 * W + f) * 4, (y0 * W + f) * 4 + 4);
+		}
+	}
+};
+
+// (The trim swatch painted with the bands of the picture's own trim, from
+// the jersey's edge in: each the color most of the trim has so far in.)
+const TRIM_BANDS = 4;
+const trimFromPicture = (
+	data: Uint8ClampedArray,
+	s: number,
+	seen: Uint8Array,
+) => {
+	const W = ART_W * s;
+	const band = ART_JERSEY;
+	// How far each of the trim's pixels is from where the jersey never shows
+	// and from where it shows (template pixels, a step at a time).
+	const reach = (v: number) => {
+		const d = new Int32Array(ART_W * band.h).fill(-1);
+		const queue: number[] = [];
+		for (let i = 0; i < d.length; i++) {
+			if (seen[band.y * ART_W + i] === v) {
+				d[i] = 0;
+				queue.push(i);
+			}
+		}
+		for (let head = 0; head < queue.length; head++) {
+			const i = queue[head]!;
+			const x = i % ART_W;
+			for (const j of [
+				x > 0 ? i - 1 : -1,
+				x < ART_W - 1 ? i + 1 : -1,
+				i - ART_W,
+				i + ART_W,
+			]) {
+				if (j >= 0 && j < d.length && d[j]! < 0) {
+					d[j] = d[i]! + 1;
+					queue.push(j);
+				}
+			}
+		}
+		return d;
+	};
+	const out = reach(0);
+	const inside = reach(1);
+	const bands = Array.from({ length: TRIM_BANDS }, commonest);
+	for (let i = 0; i < ART_W * band.h; i++) {
+		if (seen[band.y * ART_W + i] !== 2 || out[i]! < 0 || inside[i]! < 0) {
+			continue;
+		}
+		const k = Math.floor(
+			((out[i]! - 0.5) / (out[i]! + inside[i]! - 1)) * TRIM_BANDS,
+		);
+		const x = i % ART_W;
+		const y = band.y + (i - x) / ART_W;
+		// (The middle of the pixel, at the picture's own size.)
+		const o = ((y * s + (s >> 1)) * W + x * s + (s >> 1)) * 4;
+		if (data[o + 3]! > 127) {
+			bands[Math.min(TRIM_BANDS - 1, Math.max(0, k))]!.add(data, o);
+		}
+	}
+	const colors = bands.map((b) => b.most());
+	if (colors.every((c) => c === undefined)) {
+		return;
+	}
+	const S = ART_SWATCHES.size;
+	for (let r = 0; r < S * s; r++) {
+		// (The band the paint reads this row of the swatch for - see
+		// sculptGl.ts torsoAt - or the nearest the picture has.)
+		let k = Math.min(
+			TRIM_BANDS - 1,
+			Math.max(0, Math.floor(((r / s - 1) / (S - 3)) * TRIM_BANDS)),
+		);
+		for (let d = 1; !colors[k]; d++) {
+			k = colors[k - d] ? k - d : colors[k + d] ? k + d : k;
+		}
+		const c = colors[k]!;
+		for (let x = 0; x < S * s; x++) {
+			const o = ((ART_SWATCHES.y * s + r) * W + ART_SWATCHES.trim * s + x) * 4;
+			data[o] = c[0]!;
+			data[o + 1] = c[1]!;
+			data[o + 2] = c[2]!;
+			data[o + 3] = 255;
+		}
+	}
+};
+
+// The color most of some pixels are, near enough: each added (RGBA, at
+// `o` in `d`), then the average of those in the commonest of the bins they
+// fall in - and how many there were of those.
+const commonest = () => {
+	const bins = new Map<number, number[]>();
+	return {
+		add: (d: Uint8ClampedArray, o: number) => {
+			const key =
+				((d[o]! >> 4) << 8) | ((d[o + 1]! >> 4) << 4) | (d[o + 2]! >> 4);
+			let bin = bins.get(key);
+			if (!bin) {
+				bin = [0, 0, 0, 0];
+				bins.set(key, bin);
+			}
+			bin[0]! += d[o]!;
+			bin[1]! += d[o + 1]!;
+			bin[2]! += d[o + 2]!;
+			bin[3]! += 1;
+		},
+		most: (): [number, number, number, number] | undefined => {
+			let most: number[] | undefined;
+			for (const bin of bins.values()) {
+				if (!most || bin[3]! > most[3]!) {
+					most = bin;
+				}
+			}
+			return most
+				? [
+						most[0]! / most[3]!,
+						most[1]! / most[3]!,
+						most[2]! / most[3]!,
+						most[3]!,
+					]
+				: undefined;
+		},
+	};
+};
+
 // A uniform's picture, loaded: one hosted elsewhere asked for as a picture
 // we may read back (its host must allow it - CORS), since every pixel of it
 // is read to dress the players.
@@ -684,11 +948,49 @@ export const kitArtOf = (
 	return kitArtFromPixels(pixels, cv.width, cv.height, id);
 };
 
-// A team's kit with its picture's lettering and trim.
+// THE COLOR A PICTURE'S JERSEY OR SHORTS IS MADE IN: the one most of what
+// shows of it on the template is (near enough) - none if more of it is
+// clear, left the team's plain color.
+const madeIn = new WeakMap<KitArt, (string | undefined)[]>();
+export const madeInOf = (art: KitArt, band: ArtBand): string | undefined => {
+	let colors = madeIn.get(art);
+	if (!colors) {
+		const s = art.scale;
+		const W = ART_W * s;
+		const seen = templateSeen();
+		colors = [ART_JERSEY, ART_SHORTS].map(({ y: top, h }) => {
+			const made = commonest();
+			let clear = 0;
+			for (let y = top; y < top + h; y++) {
+				for (let x = 0; x < ART_W; x++) {
+					if (seen[y * ART_W + x] !== 1) {
+						continue;
+					}
+					const o = ((y * s + (s >> 1)) * W + x * s + (s >> 1)) * 4;
+					if (art.data[o + 3]! > 127) {
+						made.add(art.data, o);
+					} else {
+						clear++;
+					}
+				}
+			}
+			const c = made.most();
+			return c && c[3] > clear ? hex(c[0], c[1], c[2]) : undefined;
+		});
+		madeIn.set(art, colors);
+	}
+	return colors[band === ART_SHORTS ? 1 : 0];
+};
+
+// A team's kit with its picture's lettering and trim - and the colors its
+// jersey and shorts are made in (seen inside them, and wherever the
+// picture is clear).
 export const dressKit = (kit: Kit, art: KitArt | undefined): Kit =>
 	art
 		? {
 				...kit,
+				jersey: madeInOf(art, ART_JERSEY) ?? kit.jersey,
+				shorts: madeInOf(art, ART_SHORTS) ?? kit.shorts,
 				trim: art.trim ?? kit.trim,
 				number: art.number ?? kit.number,
 				numberEdge: art.numberEdge ?? kit.numberEdge,

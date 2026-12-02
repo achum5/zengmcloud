@@ -5,7 +5,10 @@ import type { Look } from "./figure.ts";
 import {
 	GARB,
 	inKitWear,
+	inOwnCloth,
 	inStaffWear,
+	inStreetWear,
+	streetIn,
 	TEE_HEM,
 	TEE_WEAR,
 	MESH_KINDS,
@@ -44,8 +47,9 @@ import {
 	TORSO,
 	UPPER,
 } from "./sculpt.ts";
-import { shortsFlareFor } from "./shortsEra.ts";
+import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { STAFF_GARB, staffOpt } from "./staffWear.ts";
+import { STREET_BOTTOM_GARB, STREET_CODE, streetOpt } from "./streetWear.ts";
 
 // HIS BODY FROM THE MESH OF A MAN, ON THE GRAPHICS CARD - what drawMesh
 // (meshBody.ts) makes on the page, made there instead (see sculptGl.ts,
@@ -443,7 +447,9 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		&& face.y < 0.5 && face.x > ${f1(GARB.jersey - 0.5)}
 	) {
 		garb = int(face.x + 0.5);
-		garbEdge = face.z * 0.01;
+		// (A jersey's: the nearer of its neck and its armholes - see
+		// meshBody.ts edgesApart.)
+		garbEdge = (garb == ${GARB.jersey} ? min(face.z, face.w) : face.z) * 0.01;
 		garbMark = face.w * 0.01;
 		garbAt = T;
 	}
@@ -452,7 +458,8 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	staff = int(uOpt.y + 0.5);
 	staffA = uOpt.z;
 	staffB = uOpt.w;
-	staffPx = staff == 2 ? length(fwidth(T)) : 0.0;
+	kitCloth = staff == 0 && uOpt.w > 0.5;
+	staffPx = staff == 2 || staff == ${STREET_CODE} ? length(fwidth(T)) : 0.0;
 	if (!${MESH_LAYERED} && SHELL[k] == 3) {
 		// His shoe, painted where each point is on it as it stands at rest.
 		int o = SIDE[k] * 8;
@@ -682,6 +689,7 @@ void main() {
 	if (id.w == ${BACK}u && N.z < 0.0 && f.y < 0.5 && f.x > ${f1(GARB.jersey - 0.5)}) {
 		int g = int(f.x + 0.5);
 		col = (g == ${GARB.shorts} || g == ${STAFF_GARB.trousers}
+			|| (g >= ${STREET_BOTTOM_GARB[0]} && g < ${STREET_BOTTOM_GARB[1]})
 			? uP[C_SHORTS].rgb
 			: g == ${GARB.thigh}
 				? uP[C_SKIN].rgb
@@ -983,6 +991,9 @@ const lifts = new Float32Array(MESH_LIFT);
 // His face's picture and his hair, as MESH_PAINT is told them (uTex0,
 // uTex1, uHair - none if he has no face's picture there, `faced`); and
 // whether he is in trousers (uOpt).
+// (Or, in his uniform made as cloth, that he is - see sculptGl.ts
+// kitCloth.)
+export const KIT_CLOTH_OPT: readonly number[] = [0, 0, 0, 1];
 const CUTS = { bald: 1, long: 2, big: 3 } as const;
 export const meshFaceOf = (look: Look, faced: boolean) => {
 	const ft = look.faceTex ?? look.head?.tex;
@@ -1087,11 +1098,13 @@ export const meshDraw = (
 	if (!me) {
 		return undefined;
 	}
-	// (Or an official's or a coach's clothes made as cloth: see wearOf.)
+	// (Or an official's or a coach's clothes made as cloth, or a player's
+	// street clothes: see wearOf.)
 	const outfit = cloth ? wearOf(look) : 0;
 	const wear = inKitWear(outfit) ? WEAR.uniform : WEAR.bare;
-	// (His shorts as long as his season's: see hemOf.)
-	const hem = hemOf(look);
+	// (His shorts as long as his season's: see hemOf - in clothes of his own
+	// made as cloth, as they were made on him.)
+	const hem = inOwnCloth(outfit) ? HEM_TODAY : hemOf(look);
 	const rig = meshRig(b, st, body, hem);
 	const { rt, dn } = b.frame;
 	const pts = meshPoints(rig.posed, body.H, {
@@ -1109,13 +1122,15 @@ export const meshDraw = (
 	});
 	// His points, as numbers; how near and far he is, and his box. (As many
 	// as meshPoints made: in uniform without a T-shirt, none of its.)
-	const n = inStaffWear(outfit)
-		? me.n
-		: outfit === TEE_WEAR
-			? me.staffFrom
-			: inKitWear(outfit)
-				? me.teeFrom
-				: me.nBare;
+	const n = inStreetWear(outfit)
+		? (streetIn(me, outfit)?.upTo ?? me.nBare)
+		: inStaffWear(outfit)
+			? me.streetFrom
+			: outfit === TEE_WEAR
+				? me.staffFrom
+				: inKitWear(outfit)
+					? me.teeFrom
+					: me.nBare;
 	if (up.length < ROW * m.rows * 4) {
 		up = new Float32Array(ROW * m.rows * 4);
 	}
@@ -1278,7 +1293,16 @@ export const meshDraw = (
 	gl.uniform4fv(m.u.uTex0, face.tex0);
 	gl.uniform4fv(m.u.uTex1, face.tex1);
 	gl.uniform4fv(m.u.uHair, face.hair);
-	gl.uniform4fv(m.u.uOpt, inStaffWear(outfit) ? staffOpt(look) : face.opt);
+	gl.uniform4fv(
+		m.u.uOpt,
+		inStaffWear(outfit)
+			? staffOpt(look)
+			: inStreetWear(outfit)
+				? streetOpt(look)
+				: inKitWear(outfit)
+					? KIT_CLOTH_OPT
+					: face.opt,
+	);
 	gl.uniform4fv(m.u.uP, params);
 	gl.uniform3fv(m.u.uT, twists);
 	gl.uniform4fv(m.u.uMK, mk);

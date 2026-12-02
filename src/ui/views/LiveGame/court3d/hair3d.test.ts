@@ -7,6 +7,7 @@ import {
 	bandOf,
 	fitHair,
 	HAIR_FILES,
+	HAIR_MID,
 	type HairData,
 	hairIdOf,
 	hairPartsOf,
@@ -18,7 +19,7 @@ import {
 	skullRadii,
 } from "./hair3d.ts";
 
-const MID = [0, -30, -20];
+const MID = HAIR_MID;
 
 // A ball round the middle of his skull, as a head's mesh has it (HEAD_POINT
 // floats a point, position first).
@@ -108,9 +109,9 @@ describe("hair3d", () => {
 	test("reads a file as pack.py writes it", () => {
 		const R = skullRadii(ball(150).points, ball(150).idx);
 		const pts = [
-			[0, -190, -20],
-			[100, -130, 40],
-			[-80, -60, -170],
+			[0, -190, 35],
+			[100, -130, 95],
+			[-80, -60, -115],
 		];
 		const data = parseHair(file(R, pts, -2));
 		expect(data.cx).toBeCloseTo(-2, 5);
@@ -124,9 +125,9 @@ describe("hair3d", () => {
 	test("fits his hair to his skull: as made on the head it was made on, further out on a bigger one", () => {
 		const made = skullRadii(ball(150).points, ball(150).idx);
 		const pts = [
-			[0, -190, -20],
-			[100, -130, 40],
-			[-60, -100, -150],
+			[0, -190, 35],
+			[100, -130, 95],
+			[-60, -100, -95],
 		];
 		const data: HairData = parseHair(file(made, pts));
 		const lod = data.lods[0]!;
@@ -152,7 +153,7 @@ describe("hair3d", () => {
 
 	test("turned and widened as faces.js draws it", () => {
 		const R = skullRadii(ball(150).points, ball(150).idx);
-		const data = parseHair(file(R, [[100, -130, 40]], 0));
+		const data = parseHair(file(R, [[100, -130, 95]], 0));
 		const lod = data.lods[0]!;
 		const a = fitHair(data, lod, R, 1, false);
 		const b = fitHair(data, lod, R, 1, true);
@@ -228,9 +229,9 @@ describe("hair3d", () => {
 		}
 
 		// Hair 30 out over his brow under it, pressed down; above it, not.
-		const under = [0, BAND.low.front, 150 + 30 - 20];
-		const over = [0, -230, 60];
-		const data = parseHair(file(R, [under, over, [0, -200, -150]]));
+		const under = [0, BAND.low.front, 150 + 30 + MID[2]!];
+		const over = [0, -230, 115];
+		const data = parseHair(file(R, [under, over, [0, -200, -95]]));
 		const lod = data.lods[0]!;
 		const free = fitHair(data, lod, R, 1, false);
 		const out = fitHair(data, lod, R, 1, false, "low");

@@ -196,6 +196,76 @@ def draft(c):
 	return face
 
 
+def leader(c):
+	"""Team leaders: rows of pennants, point down, each one and the gap
+	beside it tipped opposite ways."""
+	face = sheet(c, "#d5d9e0", 0.12)
+	side, tall = 18.0, 24.0
+	q = c.y / tall
+	p = c.x / side - q / 2
+	i = np.floor(p)
+	j = np.floor(q)
+	down = (p - i) + (q - j) < 1.0
+	third = np.where(down, 1.0 / 3.0, 2.0 / 3.0).astype(np.float32)
+	mx = (i + third) * side + (j + third) * side / 2
+	my = (j + third) * tall
+	way = np.where(down, 1.0, -1.0).astype(np.float32)
+	face.height += way * (0.028 * (c.x - mx) + 0.04 * (c.y - my))
+	face.height += 4.0 * (noise(c, 120, 121) - 0.5)
+	return face
+
+
+def feat(c):
+	"""Big seasons: a honeycomb, each cell tipped one of three ways, so a
+	third of them light together."""
+	face = sheet(c, "#ffd0ea", 0.11)
+	size = 9.0
+	q = (math.sqrt(3) / 3 * c.x - c.y / 3) / size
+	r = (2 / 3 * c.y) / size
+	# The cell a spot is in: round the three cube coordinates, then mend
+	# the one that was rounded furthest.
+	x, z = q, r
+	y = -x - z
+	rx, ry, rz = np.round(x), np.round(y), np.round(z)
+	dx, dy, dz = np.abs(rx - x), np.abs(ry - y), np.abs(rz - z)
+	rx = np.where((dx > dy) & (dx > dz), -ry - rz, rx)
+	rz = np.where((dz > dy) & ~((dx > dy) & (dx > dz)), -rx - ry, rz)
+	mx = size * math.sqrt(3) * (rx + rz / 2)
+	my = size * 1.5 * rz
+	way = np.radians(((rx - rz) % 3) * 120.0 + 30.0)
+	face.height += 0.055 * ((c.x - mx) * np.cos(way) + (c.y - my) * np.sin(way))
+	face.height += 4.0 * (noise(c, 120, 141) - 0.5)
+	return face
+
+
+def farewell(c):
+	"""A farewell: rows of fans, each over the row above it, ribbed from its
+	middle - the plasterwork over an old stage."""
+	face = sheet(c, "#dcbf96", 0.14)
+	pitch, drop = 46.0, 20.0
+	reach = pitch / 2
+	ribs = 9
+	r = np.full(c.x.shape, -1.0, dtype=np.float32)
+	a = np.zeros_like(r)
+	last = np.floor((c.y + reach) / drop)
+	# The lowest fan a spot is inside is the one on top there.
+	for back in range(4):
+		j = last - back
+		off = (j % 2) * pitch / 2
+		cx = np.round((c.x - off) / pitch) * pitch + off
+		cy = j * drop
+		d = np.hypot(c.x - cx, c.y - cy)
+		take = (r < 0) & (d <= reach)
+		r = np.where(take, d, r)
+		a = np.where(take, np.arctan2(cy - c.y, c.x - cx), a)
+	r = np.maximum(r, 0)
+	width = np.maximum(r, 1.5) * (math.pi / ribs)
+	face.height += 0.1 * width * np.abs(((a / math.pi * ribs) % 1.0) * 2 - 1)
+	face.height += 0.9 * r / reach
+	face.height += 3.0 * (noise(c, 140, 132) - 0.5)
+	return face
+
+
 # name: (paint, the room's light, how the render is laid over the printing
 # and, if not as the rest, how finely its picture is saved)
 FOILS = {
@@ -255,6 +325,21 @@ FOILS = {
 		draft,
 		room(hue=(0.42, 0.12), sat=0.7, bars=1.2),
 		dict(floor=0.3, gain=0.9, dark=0.12, wash="#16a2b0", wash_alpha=0.2),
+	),
+	"leader": (
+		leader,
+		room(hue=(0.6, 0.05), sat=0.2, dim=0.03, bars=1.5, white=0.5),
+		dict(floor=0.34, gain=0.85, dark=0.1, wash="#262a33", wash_alpha=0.62),
+	),
+	"feat": (
+		feat,
+		room(hue=(0.87, 0.07), sat=0.75, bars=1.3),
+		dict(floor=0.3, gain=0.9, dark=0.12, wash="#d0308f", wash_alpha=0.22),
+	),
+	"farewell": (
+		farewell,
+		room(hue=(0.065, 0.03), sat=0.4, dim=0.2, bars=1.3, white=0.26),
+		dict(floor=0.33, gain=0.85, dark=0.1, wash="#6a482c", wash_alpha=0.46),
 	),
 }
 

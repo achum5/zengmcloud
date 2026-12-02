@@ -37,3 +37,15 @@ them. Three steps, all from the repo root:
 
 4. **Against the NBA.** The same tape measured beside real NBA player
    tracking, and pictures of either from above: see `nba/README.md`.
+
+5. **The same game in Chrome and on an iPhone.** A game staged by node (V8,
+   Chrome's engine) and by bun (JavaScriptCore, Safari's and every iPhone
+   browser's), compared part by part to the bit, and the picture of it:
+
+   ```
+   SAME_ENGINES=node,bun SAME_GAME=/tmp/games/real_11.json \
+     npx vitest run --project basketball tools/court3d-tape/sameEngines.test.ts
+   ```
+
+   About 20 minutes for a whole game. Run it after a change to the 3D
+   staging or to `court3d/sameMath.ts`.

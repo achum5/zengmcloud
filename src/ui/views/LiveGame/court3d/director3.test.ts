@@ -964,7 +964,20 @@ describe("3D director", () => {
 	test("off a board or a steal, the man with the ball keeps it coming", () => {
 		let trips = 0;
 		let stood = 0;
-		for (const seed of ["a", "b", "c", "d"]) {
+		for (const seed of [
+			"a",
+			"b",
+			"c",
+			"d",
+			"e",
+			"f",
+			"g",
+			"h",
+			"i",
+			"j",
+			"k",
+			"l",
+		]) {
 			const { tl } = compile(seed, 150);
 			tl.beats.forEach((b, k) => {
 				const prev = tl.beats[k - 1];
@@ -1001,7 +1014,8 @@ describe("3D director", () => {
 		// - 2 of 59, from 1: eased for now, as the new possession sim
 		// replaces today's man with the ball. And 3 of 54 once turnovers
 		// were never charges: the same games staged with other draws - over
-		// twelve seeds 9 of 158, from 10 of 168.)
+		// twelve seeds 9 of 158, from 10 of 168. Each trip on the clock's
+		// time, 16 of 285 over the twelve: all twelve now.)
 		assert.isAtMost(stood, trips / 16, `${stood} of ${trips}`);
 	}, 960_000);
 

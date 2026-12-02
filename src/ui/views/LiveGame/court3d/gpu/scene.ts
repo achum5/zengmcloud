@@ -42,6 +42,7 @@ import {
 	warmupLook,
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
+import { CARD_LOOK_MS } from "../resolution.ts";
 import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
@@ -74,6 +75,7 @@ import {
 	slotOut,
 } from "./headAtlas.ts";
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
+import { countOf } from "./glCount.ts";
 import {
 	Pen,
 	penBegin,
@@ -84,8 +86,8 @@ import {
 	penSend,
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
-import { propsDraw, propsDrawn, propsReady } from "./props.ts";
-import { MAX_KNOTS, netDraw, netReady } from "./net.ts";
+import { propsDraw, propsDrawn, propsReady, RIM_MIN_CSS } from "./props.ts";
+import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
 	boardInSight,
@@ -384,6 +386,8 @@ type Scene = {
 	// The time the last frame spent on each part of it (ms - for the frame
 	// rate meter: see meter.ts).
 	ms: Record<string, number>;
+	// And the faces drawn in each, with the meter on (see glCount.ts).
+	faces: Record<string, number>;
 	// How long the card took over each part of a frame once it was handed
 	// over (ms - one pixel read back after each: only once the card has
 	// drawn all of it), now and then - for the meter: how much of a frame
@@ -394,6 +398,8 @@ type Scene = {
 	// all of it handed over - and the picture's pixels then, and when (see
 	// resolution.ts adjustCard: how fine a picture the card has time for).
 	whole?: { ms: number; px: number; at: number };
+	// (Wanted every CARD_LOOK_MS for now, not every CARD_EVERY.)
+	soon: boolean;
 	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.
 	// Frames drawn under test: every BENCH_CARD_EVERYth looked at.)
 	looks: number;
@@ -417,6 +423,8 @@ const CARD_EVERY = 5000;
 // (Its first frames, under black: the page's time on them for the men made
 // ready for the first time, ms - see prepGpu.)
 const WARM_MEN_MS = 6;
+// (Sooner while the picture's size is in question: see resolution.ts
+// CARD_LOOK_MS.)
 const CARD_PARTS_EVERY = 5;
 const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;
@@ -520,7 +528,9 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		pen: new Pen(),
 		ready: new Map(),
 		ms: {},
+		faces: {},
 		cardAt: -Infinity,
+		soon: false,
 		looks: 0,
 		tested: 0,
 		waited: 0,
@@ -722,6 +732,10 @@ export const prepGpu = (
 	sc.ms = ms;
 	sc.waited = 0;
 	let from = performance.now();
+	const counted = countOf(gl);
+	const faces: Record<string, number> = {};
+	sc.faces = faces;
+	let facesAt = counted?.faces ?? 0;
 	// Now and then (see cardMs), the card waited for at the end of the frame:
 	// how long it took over all of it - or after each part as well: how long
 	// it took over each, the page's own time apart.
@@ -738,6 +752,15 @@ export const prepGpu = (
 		const now = performance.now();
 		ms[part] = (ms[part] ?? 0) + now - from;
 		from = now;
+		if (counted) {
+			// (Counted from 0 again after each frame shown - see meter.ts.)
+			const more =
+				counted.faces >= facesAt ? counted.faces - facesAt : counted.faces;
+			if (more > 0) {
+				faces[cardPart] = (faces[cardPart] ?? 0) + more;
+			}
+			facesAt = counted.faces;
+		}
 		if (probe === "parts") {
 			const done = waitCard();
 			card[cardPart] = (card[cardPart] ?? 0) + done - now;
@@ -965,6 +988,7 @@ export const prepGpu = (
 	const builtLook = built
 		? {
 				...propsLookOf(f, screen),
+				rimPx: RIM_MIN_CSS * (f.cssPx ?? 1),
 				...(tinted
 					? { light: ((tinted[0] + tinted[1] + tinted[2]) / 3) ** 2.5 }
 					: {}),
@@ -1081,12 +1105,18 @@ export const prepGpu = (
 				from = waitCard();
 				wholeFrom = from;
 			}
-		} else if (!step && !f.warm && from - sc.cardAt > CARD_EVERY) {
+		} else if (
+			!step &&
+			!f.warm &&
+			from - sc.cardAt > (sc.soon ? CARD_LOOK_MS : CARD_EVERY)
+		) {
 			// (Never one of its first frames, under black: the card still
 			// making its programs ready, the page made to wait them out - on a
 			// phone, seconds - and nothing learned of its time on a frame.)
 			sc.looks += 1;
-			probe = sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
+			// (Not each part while the picture's size is in question: the
+			// whole of it, each time.)
+			probe = !sc.soon && sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
 			if (probe === "parts") {
 				from = waitCard();
 			}
@@ -1215,14 +1245,17 @@ export const prepGpu = (
 					gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT,
 				);
 				gl.enable(gl.DEPTH_TEST);
-				shineOn(g, true, onceOf());
+				// (Under test, neither: see bench.ts.)
+				if (cut !== "under") {
+					shineOn(g, true, onceOf());
+				}
 				lap("under", "shine");
 				// The shadows, over their reflections.
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 				gl.depthMask(true);
 				gl.depthFunc(gl.NOTEQUAL);
-				if (!f.venue?.room) {
+				if (!f.venue?.room && cut !== "under") {
 					drawCasts(gl, g, batches);
 				}
 				gl.depthFunc(gl.LEQUAL);
@@ -1515,7 +1548,20 @@ export const prepGpu = (
 			menTint(gl, g, f.venue?.tint ?? WHITE);
 			menPaint(gl, g, 0, 0, cut === "plain");
 			if (cut !== "bodies") {
-				drawMen(gl, g, men);
+				drawMen(
+					gl,
+					g,
+					men,
+					cut === "pictures" || cut === "own" ? cut : undefined,
+				);
+				// (Twice, under a test of the card: what drawing them costs
+				// but for their pixels - the card paints each pixel once, for
+				// the last of them drawn there.)
+				if (cut === "twice") {
+					gl.enable(gl.CULL_FACE);
+					gl.cullFace(BODY_CULL);
+					drawMen(gl, g, men);
+				}
 			}
 			lap("bodies");
 			gl.disable(gl.CULL_FACE);
@@ -1553,7 +1599,7 @@ export const prepGpu = (
 						);
 						// Their hair, for those whose heads were built bald for
 						// it (see hair3d.ts).
-						if (HAIR3D.on) {
+						if (HAIR3D.on && cut !== "hair") {
 							sc.hair ??= hairOnto(gl);
 							hairDraw(
 								gl,
@@ -1611,6 +1657,7 @@ export const prepGpu = (
 				[-cam.fwd.x / h, -cam.fwd.y / h, 0],
 				[cam.right.x, cam.right.y, cam.right.z],
 				[W, H],
+				CORD_MIN_CSS * (f.cssPx ?? 1),
 				f.venue?.tint ?? WHITE,
 			);
 		}

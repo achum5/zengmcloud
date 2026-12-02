@@ -136,6 +136,17 @@ for i, s in enumerate(SEGS):
         AISLES.append(SEG_U[i] + s[1] / 2)
 AISLES.sort()
 AW = 3.4
+# Round a corner the rows are long (a row at the back of the upper deck
+# goes 190 ft round one): more aisles there - in the upper deck a sixth of
+# the way round from each end, in the lower bowl a quarter of the way from
+# row CORNER_ROW0 up.
+UPPER_EXTRA, LOWER_EXTRA = [], []
+for i, s in enumerate(SEGS):
+    if s[0] == "arc":
+        UPPER_EXTRA += [SEG_U[i] + s[1] / 6, SEG_U[i] + s[1] * 5 / 6]
+        LOWER_EXTRA += [SEG_U[i] + s[1] / 4, SEG_U[i] + s[1] * 3 / 4]
+UPPER_AISLES = sorted(AISLES + UPPER_EXTRA)
+CORNER_ROW0 = 5
 # Tunnels into the lower bowl, each on an aisle.
 TUNNELS = [u_of_x_far(8), u_of_x_far(86), u_of_x_near(8), u_of_x_near(86), u_of_y_left(25), u_of_y_right(25)]
 TW = 9.0
@@ -169,11 +180,15 @@ ZU = SL2["zc"] + 4.2
 # THE UPPER DECK.
 UR = 18
 URD = 2.75
-UD = [DB + 0.8 + r * URD for r in range(UR + 1)]
+# (A walkway across the front of it, behind the rail: the way along to the
+# tunnels at the foot of its sections.)
+UFRONT = 4.0
+UD = [DB + UFRONT + r * URD for r in range(UR + 1)]
 UZ = [ZU + 1.0]
 for r in range(1, UR):
     UZ.append(UZ[-1] + 1.75 + 0.02 * r)
 ZROOF = UZ[-1] + 36
+RAIL_H = 2.9  # a handrail's height over the step it is on
 
 print("lower top", round(Z[-1], 1), "suites", round(SL1["zb"], 1), round(SL2["zb"], 1), "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
 
@@ -328,12 +343,13 @@ MATS = {
     "tunnelLight": mat_emit("tunnelLight", (1.0, 0.8, 0.6, 1), float(os.environ.get("TUNNEL", "0.6"))),
     "concourse": mat_emit("concourse", (1.0, 0.8, 0.58, 1), float(os.environ.get("CONCOURSE", "0.35"))),
     "tunnelWall": mat_diffuse("tunnelWall", hexrgb(os.environ.get("TWALL", "#24221f"))),
-    "roof": mat_diffuse("roof", hexrgb("#08080a")),
-    "steel": mat_diffuse("steel", hexrgb("#2c2e33")),
+    "roof": mat_diffuse("roof", hexrgb("#141519")),
+    "steel": mat_diffuse("steel", hexrgb("#3e4148")),
     "fixture": mat_emit("fixture", (1.0, 0.97, 0.92, 1), 60.0),
     "portal": mat_emit("portal", (1.0, 0.82, 0.62, 1), float(os.environ.get("PORTAL", "0.8"))),
     "banner0": mat_diffuse("banner0", hexrgb("#1f2a44")),
     "banner1": mat_diffuse("banner1", hexrgb("#1aa39a")),
+    "exitSign": mat_emit("exitSign", (1.0, 0.06, 0.04, 1), float(os.environ.get("EXIT", "4.0"))),
 }
 for k in ("ribbon", "wall", "end", "court"):
     p = os.path.join(ASSETS, k + ".png")
@@ -449,6 +465,7 @@ def side_poly(name, u, pts_dz):
     acc(name).poly([P(u, d, z) for d, z in pts_dz])
 
 
+EXITS = []  # (x, y, z of its middle, the way it faces (fx, fy)): see exit_sign
 ZT = Z[T_ROW0 - 1]
 DT0 = D[T_ROW0]
 DT1 = D[T_ROW1]
@@ -468,28 +485,43 @@ for t in TUNNELS:
         side_poly("tunnelWall", s, [(DT1, ZT), (DBACK, ZT), (DBACK, ZCEIL), (DT1, ZCEIL)])
     # Its face over the mouth: the riser of row 13 down to the ceiling.
     band("riser", us, DT1, ZCEIL, DT1, Z[T_ROW1])
-    # A light strip down its ceiling.
+    # A light strip down its ceiling, an EXIT sign hung just inside it.
     band("tunnelLight", [t - 0.6, t + 0.6], DT1 + 4, ZCEIL - 0.05, DBACK - 1, ZCEIL - 0.05)
+    (_, _), (nx, ny), _ = base(t)
+    x, y, _ = P(t, DT1 + 0.45, 0)
+    EXITS.append((x, y, ZCEIL - 0.55, -nx, -ny))
 acc("tunnelFloor")
 MATS["tunnelFloor"] = MATS["concrete"]
 
 
 # Aisles: a step halfway up each row, and a light on each step.
-def arc_us(u, hw):
-    return [u - hw, u + hw]
+def feet_to_u(u, d, ft):
+    # So many feet along a row as far out as d, at u, in u.
+    a, b = P(u - 0.05, d, 0), P(u + 0.05, d, 0)
+    return ft * 0.1 / max(1e-6, math.hypot(b[0] - a[0], b[1] - a[1]))
 
 
-for a in AISLES:
+def arc_us(u, hw, d):
+    # hw feet each side of u, along a row as far out as d (round a corner
+    # a foot of u is many feet of a row far back).
+    h = feet_to_u(u, d, hw)
+    return [u - h, u + h]
+
+
+for a in AISLES + LOWER_EXTRA:
     for r in range(LR - 1):
         if T_ROW0 <= r < T_ROW1 and any(abs(a - t) < TW for t in TUNNELS):
             continue
+        if a in LOWER_EXTRA and r < CORNER_ROW0:
+            continue
         rise = Z[r + 1] - Z[r]
         dm = D[r] + RD * 0.5 + 0.2
-        us = arc_us(a, AW / 2)
+        us = arc_us(a, AW / 2, (dm + D[r + 1]) / 2)
+        lit = arc_us(a, 0.2, dm)
         band("concrete", us, dm, Z[r] + rise / 2, D[r + 1], Z[r] + rise / 2)
         band("riser", us, dm, Z[r], dm, Z[r] + rise / 2)
-        band("stepLight", [a - 0.2, a + 0.2], dm - 0.02, Z[r] + 0.05, dm - 0.02, Z[r] + 0.25)
-        band("stepLight", [a - 0.2, a + 0.2], D[r + 1] - 0.02, Z[r] + rise / 2 + 0.05, D[r + 1] - 0.02, Z[r] + rise / 2 + 0.25)
+        band("stepLight", lit, dm - 0.02, Z[r] + 0.05, dm - 0.02, Z[r] + 0.25)
+        band("stepLight", lit, D[r + 1] - 0.02, Z[r] + rise / 2 + 0.05, D[r + 1] - 0.02, Z[r] + rise / 2 + 0.25)
 
 
 # ---- The suites ----
@@ -506,12 +538,6 @@ def run_at(d):
 
 def u_at(run, s):
     return float(np.interp(s, run, _US))
-
-
-def feet_to_u(u, d, ft):
-    # So many feet along a row as far out as d, at u, in u.
-    a, b = P(u - 0.05, d, 0), P(u + 0.05, d, 0)
-    return ft * 0.1 / max(1e-6, math.hypot(b[0] - a[0], b[1] - a[1]))
 
 
 def strip(name, run, s0, s1, d0, z0, d1, z1):
@@ -610,28 +636,122 @@ bal1 = suites(SL1, "ribbon")
 bal2 = suites(SL2, "ribbon")
 
 # ---- The upper deck ----
+# Its tunnels: one at the foot of each section, halfway between its
+# aisles - a trench in through its first rows from the walkway along its
+# front, under the rows over it out to the lit concourse behind (as the
+# lower bowl's). From the top row a fan goes down the aisle's steps to the
+# walkway, along it and out.
+U_T1 = 4  # rows 0-3 cut for it
+VW = 8.0
+VOMS = []  # (u of its middle, half its width in u)
+VOM_SEATS = []  # (the same, with a little room either side for the seats)
+
+
+def u_walk(u, d, ft):
+    # The u so many feet on along a row as far out as d (back, if ft is
+    # less than 0) - round the end of a straight into a corner too, where
+    # a step of u is a foot of the straight but many of the corner.
+    step = 0.01 if ft >= 0 else -0.01
+    gone, last = 0.0, P(u, d, 0)
+    while gone < abs(ft):
+        u += step
+        p = P(u, d, 0)
+        gone += math.hypot(p[0] - last[0], p[1] - last[1])
+        last = p
+    return u
+
+
+for i, a in enumerate(UPPER_AISLES):
+    b = UPPER_AISLES[(i + 1) % len(UPPER_AISLES)] + (L if i + 1 == len(UPPER_AISLES) else 0)
+    # (Halfway between them in feet along the row, not in u: a section
+    # half on a straight, half round a corner, is most of its length
+    # round the corner.)
+    n = 200
+    run = [P(a + (b - a) * k / n, UD[2], 0) for k in range(n + 1)]
+    lens = np.cumsum([0.0] + [math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(run, run[1:])])
+    k = int(np.searchsorted(lens, lens[-1] / 2))
+    mid = a + (b - a) * k / n
+    lo, hi = u_walk(mid, UD[2], -VW / 2), u_walk(mid, UD[2], VW / 2)
+    VOMS.append((((lo + hi) / 2) % L, (hi - lo) / 2))
+    lo, hi = u_walk(lo, UD[2], -0.8), u_walk(hi, UD[2], 0.8)
+    VOM_SEATS.append((((lo + hi) / 2) % L, (hi - lo) / 2))
+
+
+def wrapped(holes):
+    # (A hole across the path's start cut at both its ends.)
+    return [(c + k, hw) for c, hw in holes for k in (-L, 0.0, L)]
+
+
+vom_cut = wrapped(VOMS)
 band("fascia", ALL, DB, ZU, DB, ZU + 1.6)
 band("rail", ALL, DB, ZU + 1.6, DB, ZU + 4.2)
 band("tread", ALL, DB, ZU, UD[0], ZU)
-band("riser", ALL, UD[0], ZU, UD[0], UZ[0])
+for run in cut(ALL, vom_cut):
+    band("riser", run, UD[0], ZU, UD[0], UZ[0])
 for r in range(UR):
-    band("tread", ALL, UD[r], UZ[r], UD[r + 1], UZ[r])
-    if r + 1 < UR:
-        band("riser", ALL, UD[r + 1], UZ[r], UD[r + 1], UZ[r + 1])
-# The back wall, lit doorways at the top of each aisle out to the concourse.
+    for run in cut(ALL, vom_cut) if r < U_T1 else [ALL]:
+        band("tread", run, UD[r], UZ[r], UD[r + 1], UZ[r])
+        if r + 1 < UR:
+            band("riser", run, UD[r + 1], UZ[r], UD[r + 1], UZ[r + 1])
+UDT1 = UD[U_T1]
+UDBACK = UDT1 + 12.0
+UZCEIL = UZ[U_T1] - 0.5
+PORTAL_LAMPS = []  # (where, what it lights, size, kind)
+VOM_RAILS = []  # (from, to, radius): made with the rest of the steel
+for v, hu in VOMS:
+    us = [v - hu, v + hu]
+    # Its floor (the walkway's, on in under the rows), ceiling, the
+    # concourse's lit wall across its end, its sides - in pieces, each lit
+    # at its own corners.
+    bands("tunnelFloor", us, UD[0], ZU, UDBACK, ZU, 4)
+    bands("tunnelWall", us, UDT1, UZCEIL, UDBACK, UZCEIL, 3)
+    band("concourse", us, UDBACK, ZU, UDBACK, UZCEIL)
+    for e in us:
+        for r in range(U_T1):
+            side_poly("tunnelWall", e, [(UD[r], ZU), (UD[r + 1], ZU), (UD[r + 1], UZ[r]), (UD[r], UZ[r])])
+        for k in range(3):
+            d0, d1 = UDT1 + (UDBACK - UDT1) * k / 3, UDT1 + (UDBACK - UDT1) * (k + 1) / 3
+            side_poly("tunnelWall", e, [(d0, ZU), (d1, ZU), (d1, UZCEIL), (d0, UZCEIL)])
+    # The face over its mouth: the riser of the row over it down to its
+    # ceiling. A light strip down its ceiling, an EXIT sign hung just inside.
+    band("riser", us, UDT1, UZCEIL, UDT1, UZ[U_T1])
+    band("tunnelLight", arc_us(v, 0.5, UDT1 + 4), UDT1 + 3, UZCEIL - 0.05, UDBACK - 1, UZCEIL - 0.05)
+    (_, _), (nx, ny), _ = base(v)
+    x, y, _ = P(v, UDT1 + 0.45, 0)
+    EXITS.append((x, y, UZCEIL - 0.55, -nx, -ny))
+    # Railings: along each side of the trench, a foot in from its edge on
+    # the rows beside it, and across the top of its mouth in front of the
+    # row over it.
+    for e in (u_walk(v - hu, UD[2], -0.35), u_walk(v + hu, UD[2], 0.35)):
+        pts = [P(e, UD[r] + URD * 0.5, UZ[r] + RAIL_H) for r in range(U_T1)]
+        pts.append(P(e, UDT1 + 0.35, UZ[U_T1] + RAIL_H))
+        for p, q in zip(pts, pts[1:]):
+            VOM_RAILS.append((p, q, 0.07))
+        for r, p in zip(list(range(U_T1)) + [U_T1], pts):
+            if r in (0, 2, U_T1):
+                VOM_RAILS.append(((p[0], p[1], UZ[r]), p, 0.06))
+    a, b = P(v - hu, UDT1 + 0.35, UZ[U_T1] + RAIL_H), P(v + hu, UDT1 + 0.35, UZ[U_T1] + RAIL_H)
+    VOM_RAILS.append((a, b, 0.07))
+    m = P(v, UDT1 + 0.35, UZ[U_T1] + RAIL_H)
+    VOM_RAILS.append(((m[0], m[1], UZ[U_T1]), m, 0.06))
+    # (Its light: down the passage, on the concourse's wall, out of its
+    # mouth over the walkway.)
+    PORTAL_LAMPS.append((P(v, (UD[0] + UDBACK) / 2, UZCEIL - 0.3), P(v, (UD[0] + UDBACK) / 2, ZU), (2.0, 6.0), "down"))
+    PORTAL_LAMPS.append((P(v, UDBACK - 1.5, UZCEIL - 0.8), P(v, UDBACK, ZU + 2.0), (4.0, 1.0), "wall"))
+    PORTAL_LAMPS.append((P(v, UD[1], UZCEIL - 0.5), P(v, DB - 6, ZU - 4), (4.0, 2.0), "out"))
+# The back wall behind the top row, up to the roof.
 DTOP = UD[UR]
-band("black", ALL, DTOP, UZ[-1], DTOP, UZ[-1] + 14)
-band("black", ALL, DTOP, UZ[-1] + 14, DTOP + 30, ZROOF)
-for a in AISLES:
-    band("portal", [a - 2.5, a + 2.5], DTOP - 0.05, UZ[-1], DTOP - 0.05, UZ[-1] + 7.5)
-for a in AISLES:
+ZP = UZ[-1]
+band("concrete", ALL, DTOP, ZP, DTOP, ZP + 14)
+band("black", ALL, DTOP, ZP + 14, DTOP + 30, ZROOF)
+for a in UPPER_AISLES:
     for r in range(UR - 1):
         rise = UZ[r + 1] - UZ[r]
         dm = UD[r] + URD * 0.5 + 0.2
-        us = arc_us(a, AW / 2)
+        us = arc_us(a, AW / 2, (dm + UD[r + 1]) / 2)
         band("concrete", us, dm, UZ[r] + rise / 2, UD[r + 1], UZ[r] + rise / 2)
         band("riser", us, dm, UZ[r], dm, UZ[r] + rise / 2)
-        band("stepLight", [a - 0.2, a + 0.2], dm - 0.02, UZ[r] + 0.05, dm - 0.02, UZ[r] + 0.25)
+        band("stepLight", arc_us(a, 0.2, dm), dm - 0.02, UZ[r] + 0.05, dm - 0.02, UZ[r] + 0.25)
 
 # ---- The floor ----
 # (Not for the game, which has its own.)
@@ -650,53 +770,156 @@ C.poly(
     [(0, 1), (1, 1), (1, 0), (0, 0)],
 )
 
-# ---- The roof: trusses across the building, the catwalk ring of court
-# lights, banners ----
+# ---- The roof: its deck on trusses across the building, purlins between
+# them, the catwalk ring of court lights hung from them, speakers round it,
+# the banners' pipe, the EXIT signs ----
 BX0, BX1 = X0 - DTOP - 30, X1 + DTOP + 30
 BY0, BY1 = Y0 - DTOP - 30, Y1 + DTOP + 30
-acc("roof").poly([(BX0, BY0, ZROOF), (BX1, BY0, ZROOF), (BX1, BY1, ZROOF), (BX0, BY1, ZROOF)])
 
 
-def beam(name, a, b, w, h):
+def face(name, pts, out):
+    # A face wound to look out the way `out` points.
+    a, b, c = (Vector(p) for p in pts[:3])
+    if (b - a).cross(c - a).dot(Vector(out)) < 0:
+        pts = list(reversed(pts))
+    acc(name).poly([tuple(p) for p in pts])
+
+
+def box(name, c, axes, half):
+    # A closed box: its middle, its three axes (each way at right angles)
+    # and how far it goes along each from the middle.
+    c = Vector(c)
+    A = [Vector(a).normalized() * h for a, h in zip(axes, half)]
+    for k in range(3):
+        i, j = (k + 1) % 3, (k + 2) % 3
+        for sg in (-1, 1):
+            m = c + A[k] * sg
+            face(name, [m - A[i] - A[j], m + A[i] - A[j], m + A[i] + A[j], m - A[i] + A[j]], A[k] * sg)
+
+
+def pieces(a, b, step):
+    # a to b in pieces no longer than step (each its own light at its ends).
     a, b = Vector(a), Vector(b)
-    ax = (b - a).normalized()
-    up = Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))
-    s = ax.cross(up).normalized() * (w / 2)
-    t = s.cross(ax).normalized() * (h / 2)
-    c = [a - s - t, a + s - t, a + s + t, a - s + t]
-    e = [b - s - t, b + s - t, b + s + t, b - s + t]
-    A = acc(name)
-    for i in range(4):
-        j = (i + 1) % 4
-        A.poly([tuple(c[i]), tuple(c[j]), tuple(e[j]), tuple(e[i])])
+    n = max(1, int(math.ceil((b - a).length / step))) if step else 1
+    return [(a + (b - a) * (k / n), a + (b - a) * ((k + 1) / n)) for k in range(n)]
 
 
-for x in np.arange(-110, 210, 34):
-    top, bot = ZROOF - 2, ZROOF - 14
-    beam("steel", (x, BY0 + 10, top), (x, BY1 - 10, top), 1.4, 1.4)
-    beam("steel", (x, BY0 + 10, bot), (x, BY1 - 10, bot), 1.4, 1.4)
-    ys = np.arange(BY0 + 10, BY1 - 10, 12)
+def beam(name, a, b, w, h, step=None):
+    for p, q in pieces(a, b, step):
+        ax = (q - p).normalized()
+        up = Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))
+        s = ax.cross(up).normalized() * (w / 2)
+        t = s.cross(ax).normalized() * (h / 2)
+        c = [p - s - t, p + s - t, p + s + t, p - s + t]
+        e = [q - s - t, q + s - t, q + s + t, q - s + t]
+        for i in range(4):
+            j = (i + 1) % 4
+            face(name, [c[i], c[j], e[j], e[i]], (c[i] + c[j]) / 2 - p)
+
+
+def pipe(name, a, b, r, n=6, step=None):
+    for p, q in pieces(a, b, step):
+        ax = (q - p).normalized()
+        u = ax.cross(Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))).normalized()
+        v = ax.cross(u)
+        for i in range(n):
+            a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            o0 = u * math.cos(a0) + v * math.sin(a0)
+            o1 = u * math.cos(a1) + v * math.sin(a1)
+            face(name, [p + o0 * r, p + o1 * r, q + o1 * r, q + o0 * r], o0 + o1)
+
+
+# A handrail up the middle of each of the upper deck's aisles (it is
+# steep): in runs of five rows a row apart, a post at each end of a run and
+# in its middle.
+for a in UPPER_AISLES:
+    for r0 in range(0, UR - 1, 6):
+        rows = list(range(r0, min(r0 + 5, UR - 1)))
+        if len(rows) < 2:
+            continue
+        pts = [P(a, UD[r] + URD * 0.5, UZ[r] + RAIL_H) for r in rows]
+        for p, q in zip(pts, pts[1:]):
+            pipe("steel", p, q, 0.07, 4)
+        for k in sorted({0, len(rows) // 2, len(rows) - 1}):
+            p = pts[k]
+            pipe("steel", (p[0], p[1], UZ[rows[k]]), p, 0.06, 4)
+for a, b, r in VOM_RAILS:
+    pipe("steel", a, b, r, 4)
+
+
+# The deck, in squares (its light baked at each corner: brighter over the
+# court than out over the stands).
+RG = 20.0
+gx = np.linspace(BX0, BX1, int(math.ceil((BX1 - BX0) / RG)) + 1)
+gy = np.linspace(BY0, BY1, int(math.ceil((BY1 - BY0) / RG)) + 1)
+for i in range(len(gx) - 1):
+    for j in range(len(gy) - 1):
+        face("roof", [(gx[i], gy[j], ZROOF), (gx[i + 1], gy[j], ZROOF), (gx[i + 1], gy[j + 1], ZROOF), (gx[i], gy[j + 1], ZROOF)], (0, 0, -1))
+# The trusses across it: top and bottom chords, the web between them
+# (verticals and diagonals); the purlins along it from truss to truss under
+# the deck.
+TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)]
+TOP, BOT = ZROOF - 2, ZROOF - 14
+PANEL = 12.0
+for x in TRUSS_X:
+    beam("steel", (x, BY0 + 10, TOP), (x, BY1 - 10, TOP), 1.4, 1.4, step=PANEL)
+    beam("steel", (x, BY0 + 10, BOT), (x, BY1 - 10, BOT), 1.4, 1.4, step=PANEL)
+    ys = np.arange(BY0 + 10, BY1 - 10, PANEL)
     for i, y in enumerate(ys[:-1]):
-        z0, z1 = (top, bot) if i % 2 else (bot, top)
+        z0, z1 = (TOP, BOT) if i % 2 else (BOT, TOP)
         beam("steel", (x, y, z0), (x, ys[i + 1], z1), 0.6, 0.6)
-# The catwalk: a ring of grating over the floor, the court lights under it.
+        beam("steel", (x, y, BOT + 0.7), (x, y, TOP - 0.7), 0.5, 0.5)
+for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
+    for y in np.arange(BY0 + 16, BY1 - 10, 24):
+        beam("steel", (xa + 0.7, y, TOP - 1.2), (xb - 0.7, y, TOP - 1.2), 0.5, 1.0, step=PANEL)
+# The catwalk: a ring of grating over the floor (a toe board and two rails
+# each side, posts every 6 ft), hung from the trusses' bottom chords - and
+# where it runs along a truss's bay, from struts across the bay - the court
+# lights under it.
 CZ = 98.0
 CW_X0, CW_X1, CW_Y0, CW_Y1 = -22.0, COURT_W + 22.0, -26.0, 76.0
-for (xa, ya), (xb, yb) in [
+CWW = 4.0
+CW_LEGS = [
     ((CW_X0, CW_Y0), (CW_X1, CW_Y0)),
     ((CW_X1, CW_Y0), (CW_X1, CW_Y1)),
     ((CW_X1, CW_Y1), (CW_X0, CW_Y1)),
     ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
-]:
-    beam("steel", (xa, ya, CZ), (xb, yb, CZ), 4.0, 0.5)
-    beam("steel", (xa, ya, CZ + 3.5), (xb, yb, CZ + 3.5), 0.3, 0.3)
+]
+for (xa, ya), (xb, yb) in CW_LEGS:
+    ln = math.hypot(xb - xa, yb - ya)
+    dx, dy = (xb - xa) / ln, (yb - ya) / ln
+    ox, oy = -dy, dx
+    # (Past the corners by half its width, so the legs meet.)
+    a0 = (xa - dx * CWW / 2, ya - dy * CWW / 2)
+    b0 = (xb + dx * CWW / 2, yb + dy * CWW / 2)
+    beam("steel", (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=9)
+    for sd in (-1, 1):
+        ex, ey = ox * sd * (CWW / 2 - 0.05), oy * sd * (CWW / 2 - 0.05)
+        beam("steel", (a0[0] + ex, a0[1] + ey, CZ + 0.42), (b0[0] + ex, b0[1] + ey, CZ + 0.42), 0.08, 0.5, step=9)
+        for hz in (1.9, 3.5):
+            pipe("steel", (a0[0] + ex, a0[1] + ey, CZ + hz), (b0[0] + ex, b0[1] + ey, CZ + hz), 0.08, 4, step=9)
+        n = max(1, int(round(ln / 6)))
+        for k in range(n + 1):
+            px, py = xa + (xb - xa) * k / n + ex, ya + (yb - ya) * k / n + ey
+            pipe("steel", (px, py, CZ + 0.17), (px, py, CZ + 3.5), 0.07, 4)
+    # Its hangers, each side, up to a bottom chord.
+    if abs(dx) > 0.5:
+        hang = [(x, ya) for x in TRUSS_X if min(xa, xb) < x < max(xa, xb)]
+    else:
+        xl = max(x for x in TRUSS_X if x < xa)
+        xr = min(x for x in TRUSS_X if x > xa)
+        hang = []
+        for k in range(1, 6):
+            y = ya + (yb - ya) * k / 6
+            beam("steel", (xl + 0.7, y, BOT - 0.4), (xr - 0.7, y, BOT - 0.4), 0.6, 0.8, step=PANEL)
+            hang.append((xa, y))
+    for hx, hy in hang:
+        for sd in (-1, 1):
+            px, py = hx + ox * sd * (CWW / 2 + 0.15), hy + oy * sd * (CWW / 2 + 0.15)
+            pipe("steel", (px, py, CZ - 0.1), (px, py, BOT - 0.7), 0.06, 4, step=7)
+            beam("steel", (px - ox * sd * 0.4, py - oy * sd * 0.4, CZ - 0.25), (px + ox * sd * 0.2, py + oy * sd * 0.2, CZ - 0.25), 0.3, 0.2)
 LIGHTS = []
-for (xa, ya), (xb, yb) in [
-    ((CW_X0, CW_Y0), (CW_X1, CW_Y0)),
-    ((CW_X1, CW_Y0), (CW_X1, CW_Y1)),
-    ((CW_X1, CW_Y1), (CW_X0, CW_Y1)),
-    ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
-]:
+for (xa, ya), (xb, yb) in CW_LEGS:
     n = int(math.hypot(xb - xa, yb - ya) / 9)
     for k in range(n):
         t = (k + 0.5) / n
@@ -705,12 +928,96 @@ for (xa, ya), (xb, yb) in [
         A = acc("fixture")
         A.poly([(x - 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y + 0.7, CZ - 1.6), (x - 0.7, y + 0.7, CZ - 1.6)])
         beam("steel", (x, y, CZ - 1.4), (x, y, CZ), 1.6, 1.6)
-# Hanging from the trusses up the other end of the court from the board:
-# the banners.
-for i, y in enumerate(np.arange(-4, 56, 7.5)):
-    x = -46.0
-    A = acc("banner0" if i % 2 == 0 else "banner1")
-    A.poly([(x, y, ZROOF - 16), (x, y + 5.5, ZROOF - 16), (x, y + 5.5, ZROOF - 30), (x, y, ZROOF - 30)])
+
+
+def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7):
+    # A line array hung under the catwalk at (x, y), aimed out at the upper
+    # deck: its frame, the boxes each hinged at its back top on the one
+    # over it, a little more down each.
+    ax, ay = (fx, fy, 0.0), (-fy, fx, 0.0)
+    box("steel", (x, y, top - 0.12), (ax, ay, (0, 0, 1)), (d * 0.55, w * 0.55, 0.12))
+    for sd in (-1, 1):
+        px, py = x + ay[0] * sd * w * 0.4, y + ay[1] * sd * w * 0.4
+        pipe("steel", (px, py, top), (px, py, CZ - 0.17), 0.04, 4)
+    tilt = math.radians(4)
+    hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, top - 0.25))
+    for k in range(boxes):
+        tilt += math.radians(2.0 + 2.5 * k)
+        down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
+        fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
+        box("black", tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
+        hinge = hinge + down * h
+
+
+SPEAKER_TOP = CZ - 1.0
+for x, y, fx, fy in [
+    (COURT_W / 2 - 26, CW_Y0, 0, -1), (COURT_W / 2 + 26, CW_Y0, 0, -1),
+    (COURT_W / 2 - 26, CW_Y1, 0, 1), (COURT_W / 2 + 26, CW_Y1, 0, 1),
+    (CW_X0, 25.0, -1, 0), (CW_X1, 25.0, 1, 0),
+]:
+    speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy)
+# The banners' pipe (see bannerData.ts: the banners hang from it over the
+# far side's upper deck), clamped under the bottom chords it crosses.
+BAN_Y = Y0 - DB - 18
+BATTEN_Z = ZROOF - 15.8
+pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
+for x in TRUSS_X:
+    if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
+        pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7), 0.06, 4)
+
+
+def text_polys(body, size):
+    """`body` set in Blender's own font: its letters as triangles (x, y),
+    the middle of it at 0."""
+    import bmesh
+
+    cu = bpy.data.curves.new("t", "FONT")
+    cu.body = body
+    cu.size = size
+    cu.align_x = "CENTER"
+    cu.align_y = "CENTER"
+    ob = bpy.data.objects.new("t", cu)
+    scene.collection.objects.link(ob)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    out = [[(v.co.x, v.co.y) for v in f.verts] for f in bm.faces]
+    bm.free()
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(cu)
+    bpy.data.meshes.remove(me)
+    # (Gone from the view layer's list of objects as well.)
+    bpy.context.view_layer.update()
+    return out
+
+
+# EXIT over each way out: a dark box, the word lit red on its face.
+EXIT_W, EXIT_H, EXIT_D = 1.5, 0.72, 0.3
+EXIT_TEXT = text_polys("EXIT", 1.0)
+_tx = [p[0] for t in EXIT_TEXT for p in t]
+_ty = [p[1] for t in EXIT_TEXT for p in t]
+_k = min((EXIT_W - 0.5) / (max(_tx) - min(_tx)), (EXIT_H - 0.34) / (max(_ty) - min(_ty)))
+_mx, _my = (max(_tx) + min(_tx)) / 2, (max(_ty) + min(_ty)) / 2
+
+
+def exit_sign(x, y, z, fx, fy):
+    f = Vector((fx, fy, 0)).normalized()
+    r = Vector((f.y, -f.x, 0))  # its right, as one facing it sees it
+    up = Vector((0, 0, 1))
+    c = Vector((x, y, z))
+    box("black", c, (f, r, up), (EXIT_D / 2, EXIT_W / 2, EXIT_H / 2))
+    # (Its letters stood a little off the face: the game keeps a point to
+    # a hundredth of a foot.)
+    o = c + f * (EXIT_D / 2 + 0.05)
+    for t in EXIT_TEXT:
+        face("exitSign", [o + r * ((px - _mx) * _k) + up * ((py - _my) * _k) for px, py in t], f)
+
+
+for e in EXITS:
+    exit_sign(*e)
+print("exit signs", len(EXITS), "letters", len(EXIT_TEXT), "triangles each")
 
 # ---- Seats and fans ----
 CELL = INFO.get("cell") or {"P": 16, "CW": 42, "CH": 54, "COLS": 1, "n": 1, "ybFromBottom": 0.3}
@@ -722,12 +1029,21 @@ SEAT_W = 1.75
 SEATS = []  # (x, y, z of the seat pan, facing (nx, ny))
 
 
-def row_seats(d_back, z_tread, holes, kind):
+def row_seats(d_back, z_tread, holes, kind, holes_u=()):
     # Seats along the path at this offset, every SEAT_W along the row
     # (measured on the row itself, round the corners too), none in the
-    # aisles or over a tunnel.
-    step = 0.5
-    us = np.arange(0, L, step)
+    # aisles or over a tunnel (holes: (u, half its width in feet); holes_u:
+    # in u).
+    holes_u = [(c, feet_to_u(c, d_back, hw)) for c, hw in holes] + list(holes_u)
+    # (Each seat where its share of the row's length falls between two of
+    # the points measured - not at the nearer: round a corner far back a
+    # step of u is several feet of the row, and seats snapped to them sat
+    # on each other.)
+    # (And at the ends of the straights and the corners: a step across one
+    # of them is a foot of the straight and many of the corner.)
+    step = 0.1
+    us = np.unique(np.concatenate([np.arange(0, L, step), SEG_U, [L]]))
+    us = us[us <= L]
     pts = [P(u, d_back, 0) for u in us]
     s = 0.0
     last = None
@@ -742,10 +1058,11 @@ def row_seats(d_back, z_tread, holes, kind):
     j = 0
     for k in range(n):
         target = (k + 0.5) * total / n
-        while j < len(acc_len) - 1 and acc_len[j + 1] < target:
+        while j < len(acc_len) - 2 and acc_len[j + 1] < target:
             j += 1
-        u = us[j]
-        if any(abs(((u - c + L / 2) % L) - L / 2) < hw for c, hw in holes):
+        f = (target - acc_len[j]) / max(1e-9, acc_len[j + 1] - acc_len[j])
+        u = us[j] + (us[j + 1] - us[j]) * min(1.0, max(0.0, f))
+        if any(abs(((u - c + L / 2) % L) - L / 2) < hw for c, hw in holes_u):
             continue
         (px, py), (nx, ny), _ = base(u)
         SEATS.append((px + nx * d_back, py + ny * d_back, z_tread + 1.45, -nx, -ny, kind))
@@ -754,6 +1071,8 @@ def row_seats(d_back, z_tread, holes, kind):
 aisle_holes = [(a, AW / 2 + 0.6) for a in AISLES]
 for r in range(LR):
     holes = list(aisle_holes)
+    if r >= CORNER_ROW0:
+        holes += [(a, AW / 2 + 0.6) for a in LOWER_EXTRA]
     if T_ROW0 <= r < T_ROW1:
         holes += [(t, TW / 2 + 0.8) for t in TUNNELS]
     row_seats(D[r + 1] - 1.1, Z[r], holes, "lower")
@@ -761,7 +1080,8 @@ for sl in (SL1, SL2):
     for d, z, kind in ((DB + 3.0 - 1.1, sl["za"], "bal"), (sl["dg"] - 1.1, sl["zb2"], "bal")):
         row_seats(d, z, aisle_holes, kind)
 for r in range(UR):
-    row_seats(UD[r + 1] - 1.1, UZ[r], aisle_holes, "upper")
+    holes = [(a, AW / 2 + 0.6) for a in UPPER_AISLES]
+    row_seats(UD[r + 1] - 1.1, UZ[r], holes, "upper", VOM_SEATS if r < U_T1 else ())
 print("seats", len(SEATS))
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
@@ -957,6 +1277,30 @@ for i, (x, y, z, on, aim) in enumerate(SUITE_LAMPS):
         else:
             add_area(f"suite{i}", (x, y, z), (8.0, 8.0), SUITE_LAMP * on, color=(1.0, 0.8, 0.6), aim=(x, y, z - 10))
 
+# The light in each of the upper deck's tunnels (the concourse's, warm),
+# and out of its mouth over the walkway.
+PORTAL_POWER = {
+    "out": float(os.environ.get("PORTAL_LAMP", "120")),
+    "down": float(os.environ.get("PASSAGE_LAMP", "200")),
+    "wall": float(os.environ.get("CONCOURSE_LAMP", "150")),
+}
+for i, (at, aim, size, kind) in enumerate(PORTAL_LAMPS):
+    add_area(f"portal{i}", at, size, PORTAL_POWER[kind], color=(1.0, 0.82, 0.62), aim=aim)
+# A cove of light along the top of the upper deck's back wall, washing
+# down it; and lights on top of the catwalk washing up over the roof's
+# steel and deck (dim: there to be seen, not to light the game).
+COVE = float(os.environ.get("COVE", "400"))
+_run = run_at(DTOP)
+for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0)):
+    u = u_at(_run, sft)
+    add_area(f"cove{i}", P(u, DTOP - 1.5, ZP + 13.5), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
+ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000"))
+for i, ((xa, ya), (xb, yb)) in enumerate(CW_LEGS):
+    ln = math.hypot(xb - xa, yb - ya)
+    mx, my = (xa + xb) / 2, (ya + yb) / 2
+    ox, oy = -(yb - ya) / ln, (xb - xa) / ln
+    add_area(f"roofWash{i}", (mx, my, CZ + 4.0), (ln, 3.0) if abs(xb - xa) > 1 else (3.0, ln), ROOF_WASH, color=(0.9, 0.94, 1.0), aim=(mx, my, ZROOF))
+
 world = bpy.data.worlds.new("world")
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.004, 0.004, 0.005, 1)
@@ -984,6 +1328,7 @@ GAME_MATS = [
     "floor", "apron", "stepLight", "tunnelLight", "concourse", "tunnelWall",
     "roof", "steel", "fixture", "portal", "banner0", "banner1", "ribbon",
     "wall", "tunnelFloor", "suiteAccent", "counter", "counterTop", "tv",
+    "exitSign",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2}
@@ -1372,11 +1717,12 @@ def export_bowl(path):
     # Each seat's light: its probe's four corners.
     pl = light_of(probe).reshape(-1, 4, 3).mean(axis=1)
     # The modeled seat's light at each of its corners, over its probe's:
-    # the middle of all of the seats' (its corners as to_blender laid them,
-    # the other way round).
+    # the mean of all of the seats' (its corners as to_blender laid them,
+    # the other way round), each seat's kept under 2.5 so that no one seat
+    # in an odd spot swings it.
     nF = len(SEAT_FACES)
     sl = light_of(OBJ["seatm"]).reshape(len(seats), nF, 4, 3)[:, :, ::-1, :].mean(axis=3)
-    seat_shade = np.median(sl / np.maximum(pl.mean(axis=1), 1e-6)[:, None, None], axis=0)
+    seat_shade = np.clip(sl / np.maximum(pl.mean(axis=1), 1e-6)[:, None, None], 0, 2.5).mean(axis=0)
     print("seat shade", np.round(seat_shade, 2).tolist())
 
     pos, uvs, lms, lights, mats, opaque, clear = [], [], [], [], [], [], []
