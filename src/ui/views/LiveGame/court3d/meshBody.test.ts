@@ -334,10 +334,14 @@ describe("mesh bodies", () => {
 			const g = garbOf(m, i);
 			expect(g).toBeGreaterThanOrEqual(GARB.jersey);
 			seen.add(g);
-			// (How far from its neck and armholes: heights x 100000. Its edges
-			// go as the skin they lie on - his arm's too; the rest of his
-			// jersey with none of his arm: see garments.py EDGE_SKIN.)
-			const inside = m.face[i * 4 + 2]! >= 7500;
+			// (How far from its neck and armholes: heights x 100000 - a
+			// jersey's from each apart, see edgesApart. Its edges go as the
+			// skin they lie on - his arm's too; the rest of his jersey with
+			// none of his arm: see garments.py EDGE_SKIN.)
+			const inside =
+				(g === GARB.jersey
+					? Math.min(m.face[i * 4 + 2]!, m.face[i * 4 + 3]!)
+					: m.face[i * 4 + 2]!) >= 7500;
 			let w = 0;
 			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
 				w += m.weight[j]!;
@@ -355,6 +359,41 @@ describe("mesh bodies", () => {
 			GARB.thigh,
 			GARB.tee,
 		]);
+	});
+
+	// His jersey's neck and armholes apart (see edgesApart): across a strap,
+	// from his neck to his armhole, the one goes up as the other comes down -
+	// each point on one of them far from the other, and none far from both.
+	test("his jersey: how far from its neck and from its armholes, apart", () => {
+		const m = meshData()!;
+		let onNeck = 0;
+		let onArm = 0;
+		let strap = Infinity;
+		let widest = 0;
+		for (let i = m.nBare; i < m.teeFrom; i++) {
+			if (garbOf(m, i) !== GARB.jersey) {
+				continue;
+			}
+			const neck = m.face[i * 4 + 2]! / 100000;
+			const arm = m.face[i * 4 + 3]! / 100000;
+			expect(neck).toBeGreaterThanOrEqual(0);
+			expect(arm).toBeGreaterThanOrEqual(0);
+			if (neck === 0) {
+				onNeck += 1;
+				strap = Math.min(strap, arm);
+			}
+			if (arm === 0) {
+				onArm += 1;
+				strap = Math.min(strap, neck);
+			}
+			widest = Math.max(widest, Math.min(neck, arm));
+		}
+		expect(onNeck).toBeGreaterThan(20);
+		expect(onArm).toBeGreaterThan(40);
+		// (A strap a few hundredths of his height across; his jersey at its
+		// middle a good way from both.)
+		expect(strap).toBeGreaterThan(0.02);
+		expect(widest).toBeGreaterThan(0.1);
 	});
 
 	// A T-shirt under his jersey (clothes.py tee, garments.py): its own

@@ -56,6 +56,7 @@ import {
 	cardHeld,
 	CARD_KEEP_MS,
 	CARD_SCALES,
+	cardLooking,
 	fineNow,
 	makeCardRes,
 	makeFine,
@@ -2955,6 +2956,11 @@ const Court3D = ({
 					cardHeld(cardRes, shownAt);
 				}
 				cardShownAt = card && !still ? shownAt : undefined;
+				// (The card's time on a frame looked at sooner while the
+				// picture's size is in question - see resolution.ts trial.)
+				if (card) {
+					card.soon = cardLooking(cardRes, shownAt);
+				}
 				if (benchStep()?.free) {
 					benchTick(
 						shownAt,

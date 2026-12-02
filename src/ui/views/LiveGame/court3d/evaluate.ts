@@ -93,6 +93,7 @@ import {
 	type DribbleMove,
 	FOOT_IN_MOST,
 	FOOT_OUT_MOST,
+	pastBack,
 	type FootAt,
 	type Hand,
 	type Limb,
@@ -4270,6 +4271,24 @@ const doingAt = (
 	}
 	return d;
 };
+// AN ACT'S WAY BACK OUT. Most acts end going back into a stand over their
+// last stretch - the ball gone, the shot up, the hand back from a reach.
+// Laid short (a pass is about 0.3 s, its way back 90 ms), that way back is
+// tens of feet a second for his hands: arms flung down to his sides in two
+// frames. Given less than BACK_MS for it, he gets only as far back as a
+// body does in the time there is; the rest of the way he comes out of it
+// into whatever he does next, as any move eases into the next. (`u` how far
+// through the act, `ms` how long it is laid.)
+const BACK_MS = 240;
+const actPhase = (anim: AnimName, u: number, ms: number): number => {
+	const a = ANIMS[anim];
+	if (a.kind !== "act" || a.keys.length < 3) {
+		return u;
+	}
+	const k0 = a.keys.at(-2)![0];
+	const tail = (1 - k0) * ms;
+	return u <= k0 || tail >= BACK_MS ? u : k0 + ((u - k0) * tail) / BACK_MS;
+};
 const doingNow = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -4310,7 +4329,7 @@ const doingNow = (
 		// defender's stance, say, goes on as it was, not to another frame.)
 		phase =
 			a.kind === "act"
-				? clamp01(u)
+				? actPhase(anim, clamp01(u), act.t1 - act.t0)
 				: anim === "guard"
 					? guardWave(tl, act, u)
 					: a.kind === "loop"
@@ -6445,7 +6464,10 @@ const ownFeetAt = (
 		return undefined;
 	}
 	const anim = actAnimOf(tl, tr.pid, act);
-	const q = poseNow(anim, ANIMS[anim].kind === "act" ? u : 0);
+	const q = poseNow(
+		anim,
+		ANIMS[anim].kind === "act" ? actPhase(anim, u, act.t1 - act.t0) : 0,
+	);
 	const sk = skeleton(
 		ownBody(inches),
 		act.mirror === true || act.oneHand === "L" ? mirror(q) : q,
@@ -10293,12 +10315,21 @@ export const hipsOver = (
 	// swing from one to the other of two feet pointing near opposite ways
 	// as one of them comes up.)
 	const rad = Math.PI / 180;
-	const reach = (yaw: number, side: number) =>
-		side *
-		Math.min(
-			(LEGS_MOST + FOOT_OUT_MOST) * rad,
-			Math.max(-(LEGS_MOST + FOOT_IN_MOST) * rad, side * wrapAngle(yaw)),
+	const reach = (yaw: number, side: number) => {
+		const out = side * wrapAngle(yaw);
+		return (
+			side *
+			pastBack(
+				out / rad,
+				Math.min(
+					LEGS_MOST + FOOT_OUT_MOST,
+					Math.max(-(LEGS_MOST + FOOT_IN_MOST), out / rad),
+				),
+				(FOOT_OUT_MOST - FOOT_IN_MOST) / 2,
+			) *
+			rad
 		);
+	};
 	const yR = reach(R.yaw, -1);
 	const yL = reach(L.yaw, 1);
 	const mid =
@@ -10443,17 +10474,17 @@ const poseFor = (st: PlayerState): Pose => {
 		: blended;
 	const fw = f && f.w > 0 ? f.w : 0;
 	const ground = groundedAt(st.z);
-	// (Not on steps of his own from one of his stance's gaits into another -
-	// a slide into a backpedal: his feet step as they are planned, and the
-	// one still going on as he eases out of it is no stand to step over
-	// from, each leg stepped across as it goes and thrown back the moment
-	// the other is up first.)
+	// (Not on steps of his own out of a move whose legs were still going -
+	// a slide into a backpedal, a pass let go on the run back into the run:
+	// his feet step as they are planned, and the one still going on as he
+	// eases out of it is no stand to step over from, each leg stepped
+	// across as it goes and thrown back the moment the other is up first.)
 	const was =
 		fw > 0 &&
 		fw < 1 &&
 		ground > 0 &&
 		(f!.step === true || (!f!.paced && stepsOver(f!.anim, st.anim))) &&
-		!(st.feet && FOOTWORK.has(f!.anim) && FOOTWORK.has(st.anim))
+		!(st.feet && (SETTLE_FROM.has(f!.anim) || (f!.stride?.w ?? 0) > 0))
 			? blendPose(f!, style, ownW, st.pid)
 			: undefined;
 	const steps = was ? settleLegs(q, was, 1 - fw, standRef(st)) : undefined;

@@ -12,6 +12,51 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 919,
+		date: "2026-12-02",
+		text: "3D scenes on phones stay sharp when the slowdown isn't the picture's fault. The picture is only drawn smaller when the phone's graphics chip is actually busy, so scenes like the team's day on the roster no longer go blurry for nothing. Phones that had gone blurry are back to the sharp picture.",
+	},
+	{
+		n: 918,
+		date: "2026-12-02",
+		text: "3D games: the top of the arena is now built out in Blender. Every aisle at the top of the upper deck leads through a real doorway to a lit concourse with a red EXIT sign over it (and there is one in each tunnel down low), the upper-deck aisles have handrails, the corners are full of seats with normal aisles instead of wide empty steps, and you can now see the roof's steel, the catwalk with its speakers, and the pipe the banners hang from.",
+	},
+	{
+		n: 917,
+		date: "2026-12-01",
+		text: "3D games: no more big smeared streak of team colors cutting across the arena from the Courtside camera and other low cameras. It showed up in arenas with banners in the rafters: the score on the ribbon along the upper deck was drawn stretched down to the floor.",
+	},
+	{
+		n: 916,
+		date: "2026-12-01",
+		text: "3D games: jerseys and shorts on players far from the camera no longer sparkle with stray specks of color. The team's lettering and trim are now shrunk smoothly with distance, so they stay clean from far away and look the same as before up close.",
+	},
+	{
+		n: 915,
+		date: "2026-12-01",
+		text: "3D games: after a pass, a shot or a catch, players' hands now come back down at a natural pace instead of flying down in a couple of frames; a knee no longer jumps across when a player turns right round on a planted foot in a backpedal or a box-out; and a pass made on the run no longer kicks a knee out as he goes back into his run.",
+	},
+	{
+		n: 914,
+		date: "2026-12-01",
+		text: "3D games: jerseys no longer look like they have colored shoulders from far away. A Celtics white jersey showed green across the top of the shoulders when the camera was pulled back. Players far off now keep the same thin trim along the neck and armholes they have up close.",
+	},
+	{
+		n: 913,
+		date: "2026-12-01",
+		text: "3D games on phones stay sharp: the picture is only drawn smaller when that actually makes the game smoother. If it doesn't help, the picture goes back to full sharpness. Phones that had been stuck on a blurrier picture are back to the sharp one.",
+	},
+	{
+		n: 912,
+		date: "2026-12-01",
+		text: "3D games: names on the back of jerseys are now set like real ones, in tall narrow letters round a curve over the number. A long name like Alexander-Walker bends down either side of the number instead of being squeezed flat, the number sits a little lower to leave room for it, and a name stays under the league logo some jerseys have below the collar.",
+	},
+	{
+		n: 911,
+		date: "2026-12-01",
+		text: "Trading cards: each season's set now has its own look, so a player's cards change from year to year. Five new designs join Clean for the seasons from 2019 on: Rafters (the team's banner hanging beside the player), Arch (cream stock with an arched window), Mesh (a jersey with a stitched name tag), Disc (a round portrait on white) and Slate (dark, with the season's numbers on the front). 2026 stays Clean, 2027 is Rafters, and after six seasons the looks come round again.",
+	},
+	{
 		n: 910,
 		date: "2026-12-01",
 		text: "3D games: a team's own jersey picture no longer shows white (or any other color) patches coming through at the neck and armholes. The jersey's edges now always carry a clean trim along where the jersey really ends, the inside of a jersey or shorts is the picture's own color instead of the team's, and the body under the jersey no longer shows a second collar above the real one.",

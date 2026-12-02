@@ -3,7 +3,7 @@ import type { PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import { bowOf, headOf, type Look } from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
-import { ART_W, type KitArt, laidPixels } from "../kitArt.ts";
+import type { KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
 	CLOTH_ON,
@@ -71,6 +71,7 @@ import {
 	massTable,
 	PAINT_COMMON,
 	PAINT_HEAD,
+	artTexImage,
 	paintParams,
 	SCULPT_AT,
 } from "../sculptGl.ts";
@@ -448,6 +449,9 @@ uniform vec3 uTint;
 uniform int uReal;
 out vec4 oCol;
 void main() {
+	// (How wide a pixel is on him, for his team's picture: see sculptGl.ts
+	// artPx.)
+	artPx = max(length(dFdx(vT)), length(dFdy(vT)));
 ${
 	shine
 		? `	// (Upside down under him, his feet plain in it, his head hardly: in
@@ -1813,7 +1817,11 @@ export const menRows = (
 		return batches;
 	}
 	const T = MASS_TABLE.w * MASS_TABLE.h * 4;
-	let tables = 0;
+	// (The rows of those with hands to draw - see drawAllHands: their masses'
+	// layers sent, and only theirs. A game in the cloud, 2026-12-01: two or
+	// three men of 39, and every layer up to the last of them sent - 9 to 32
+	// of them, up to 1.1 MB a frame, most of all that went to the card.)
+	massed.length = 0;
 	for (let i = 0; i < n; i++) {
 		const man = men[i]!;
 		const k = man.row;
@@ -1838,7 +1846,7 @@ export const menRows = (
 		ownPut(g, k, man);
 		if (man.masses > 0) {
 			g.tableData.set(man.table, k * T);
-			tables = Math.max(tables, k + 1);
+			massed.push(k);
 		}
 	}
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
@@ -1846,26 +1854,37 @@ export const menRows = (
 	gl.bindBuffer(gl.UNIFORM_BUFFER, g.own);
 	gl.bufferSubData(gl.UNIFORM_BUFFER, 0, g.ownF, 0, (n * g.ownStep) / 4);
 	gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-	if (tables > 0) {
+	if (massed.length > 0) {
 		gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
 		g.active = TABLES_UNIT;
 		gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
-		gl.texSubImage3D(
-			gl.TEXTURE_2D_ARRAY,
-			0,
-			0,
-			0,
-			0,
-			MASS_TABLE.w,
-			MASS_TABLE.h,
-			tables,
-			gl.RGBA,
-			gl.FLOAT,
-			g.tableData,
-		);
+		massed.sort((a, b) => a - b);
+		// (Each run of them in one go.)
+		for (let i = 0; i < massed.length;) {
+			let j = i + 1;
+			while (j < massed.length && massed[j] === massed[j - 1]! + 1) {
+				j += 1;
+			}
+			gl.texSubImage3D(
+				gl.TEXTURE_2D_ARRAY,
+				0,
+				0,
+				0,
+				massed[i]!,
+				MASS_TABLE.w,
+				MASS_TABLE.h,
+				j - i,
+				gl.RGBA,
+				gl.FLOAT,
+				g.tableData,
+				massed[i]! * T,
+			);
+			i = j;
+		}
 	}
 	return batches;
 };
+const massed: number[] = [];
 // His block of what is his alone of his paint (see OWN_PAINT): the `k`th.
 const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	const f = g.ownF;
@@ -1977,20 +1996,8 @@ const sheetTex = (gl: WebGL2RenderingContext, g: MenGl, sheet: object) => {
 const artTex = (gl: WebGL2RenderingContext, g: MenGl, art: KitArt) => {
 	let t = g.arts.get(art);
 	if (!t) {
-		const aw = ART_W * art.scale;
-		const px = laidPixels(art);
-		t = tex(gl, g, UNITS.uArt, gl.NEAREST);
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.RGBA,
-			aw,
-			Math.floor(px.length / 4 / aw),
-			0,
-			gl.RGBA,
-			gl.UNSIGNED_BYTE,
-			new Uint8Array(px.buffer, px.byteOffset, px.length),
-		);
+		t = tex(gl, g, UNITS.uArt, gl.LINEAR);
+		artTexImage(gl, art);
 		g.arts.set(art, t);
 	}
 	return t;
@@ -2201,6 +2208,7 @@ export const drawMan = (
 	man: ManReady,
 	faint = false,
 	cull?: { on: boolean },
+	same?: MenSame,
 ) => {
 	if (man.row < 0) {
 		return;
@@ -2212,21 +2220,25 @@ export const drawMan = (
 	}
 	const type = vaoFor(gl, g, man.local, man.wear);
 	gl.uniform1i(pr.u("uFirst"), man.row);
-	gl.bindBufferRange(
-		gl.UNIFORM_BUFFER,
-		0,
-		g.own,
-		man.row * g.ownStep,
-		g.ownSize,
-	);
-	const ft = look.faceTex ?? look.head?.tex;
-	const face = ft ? faceTex(gl, g, ft) : undefined;
-	bind(gl, g, UNITS.uSheet, man.sheet && sheetTex(gl, g, man.sheet), g.blank);
-	bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
-	bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
-	bind(gl, g, UNITS.uShoe, man.shoe && shoeTex(gl, g, man.shoe), g.blank);
-	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
-	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
+	if (same !== "own") {
+		gl.bindBufferRange(
+			gl.UNIFORM_BUFFER,
+			0,
+			g.own,
+			man.row * g.ownStep,
+			g.ownSize,
+		);
+	}
+	if (same !== "pictures") {
+		const ft = look.faceTex ?? look.head?.tex;
+		const face = ft ? faceTex(gl, g, ft) : undefined;
+		bind(gl, g, UNITS.uSheet, man.sheet && sheetTex(gl, g, man.sheet), g.blank);
+		bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
+		bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
+		bind(gl, g, UNITS.uShoe, man.shoe && shoeTex(gl, g, man.shoe), g.blank);
+		bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
+		bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
+	}
 	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
 	// (His reflection's: never - see shineReady.)
 	const shade = LOOK.shade && !g.unshaded && man.shade > 0 ? 1 : 0;
@@ -2271,10 +2283,15 @@ export const drawMan = (
 // phone's card each costs more than the faces it draws.)
 const inTurn: ManReady[] = [];
 const turnOf = new Map<unknown, number>();
+// (Under a test of the card - see bench.ts - every man after the first
+// drawn with the first's pictures, or the first's block of what he is
+// painted by, not told the card anew for each: what telling it costs.)
+export type MenSame = "pictures" | "own";
 export const drawMen = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	men: readonly ManReady[],
+	same?: MenSame,
 ) => {
 	inTurn.length = 0;
 	turnOf.clear();
@@ -2299,8 +2316,8 @@ export const drawMen = (
 			turnOf.get(a.sheet)! - turnOf.get(b.sheet)!,
 	);
 	const cull = { on: true };
-	for (const man of inTurn) {
-		drawMan(gl, g, man, false, cull);
+	for (const [i, man] of inTurn.entries()) {
+		drawMan(gl, g, man, false, cull, i > 0 ? same : undefined);
 	}
 	inTurn.length = 0;
 	turnOf.clear();

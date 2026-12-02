@@ -335,6 +335,7 @@ export const loadMesh = (): Promise<void> =>
 			street: st,
 			streetWorn: new Map(),
 		};
+		edgesApart(mesh);
 	}));
 // (Two runs of numbers as one - or more, those there are.)
 const joined = <T extends Uint8Array | Int16Array | Uint16Array>(
@@ -568,6 +569,191 @@ export const garbOf = (m: Pick<Mesh, "face">, i: number) =>
 	m.face[i * 4 + 1] === 0 && m.face[i * 4]! >= GARB.jersey * 8
 		? m.face[i * 4]! / 8
 		: -1;
+// HIS JERSEY'S NECK AND ARMHOLES APART: baked, each point of it has how far
+// it is from the nearest of them (Mesh.face's third, heights x 100000 - see
+// garments.py). Made here into how far from its neck (its third) and how far
+// from the nearer of its armholes (its fourth), each on its own: what is
+// painted in from its edges (its trim - see sculptGl.ts torsoAt) is the
+// nearer of the two, each as a face's points have it across the face. So a
+// face from his neck to his armhole across a strap, its points all on its
+// edges - as in the coarser bodies of a man far off (see gpu/lod.ts) - is
+// trim along each edge, the strap between them the jersey; one nearest of
+// them, across it, was trim all over (the whole of a Celtics' white
+// jersey's shoulders green far off, 2026-12-01). Left as baked (the nearest
+// in both) if its edges are not a neck and two armholes.
+const edgesApart = (m: Mesh) => {
+	const isJ = (i: number) => garbOf(m, i) === GARB.jersey;
+	const tris = m.uniform.tris;
+	const edgeKey = (a: number, b: number) => (a < b ? a * m.n + b : b * m.n + a);
+	const onFaces = new Map<number, number>();
+	const next = new Map<number, number[]>();
+	const link = (a: number, b: number) => {
+		const l = next.get(a);
+		if (!l) {
+			next.set(a, [b]);
+		} else if (!l.includes(b)) {
+			l.push(b);
+		}
+	};
+	for (let t = 0; t < tris.length / 3; t++) {
+		const a = tris[t * 3]!;
+		const b = tris[t * 3 + 1]!;
+		const c = tris[t * 3 + 2]!;
+		if (!isJ(a) || !isJ(b) || !isJ(c)) {
+			continue;
+		}
+		for (const [x, y] of [
+			[a, b],
+			[b, c],
+			[c, a],
+		] as const) {
+			const k = edgeKey(x, y);
+			onFaces.set(k, (onFaces.get(k) ?? 0) + 1);
+			link(x, y);
+			link(y, x);
+		}
+	}
+	// Its open edges, each a loop of points; those painted in from (each
+	// point on it 0 from an edge - not its hem).
+	const along = new Map<number, number[]>();
+	for (const [k, count] of onFaces) {
+		if (count === 1) {
+			const a = Math.floor(k / m.n);
+			const b = k % m.n;
+			along.set(a, [...(along.get(a) ?? []), b]);
+			along.set(b, [...(along.get(b) ?? []), a]);
+		}
+	}
+	const seen = new Set<number>();
+	const loops: number[][] = [];
+	for (const v of along.keys()) {
+		if (seen.has(v)) {
+			continue;
+		}
+		const loop: number[] = [];
+		const todo = [v];
+		seen.add(v);
+		while (todo.length > 0) {
+			const x = todo.pop()!;
+			loop.push(x);
+			for (const y of along.get(x)!) {
+				if (!seen.has(y)) {
+					seen.add(y);
+					todo.push(y);
+				}
+			}
+		}
+		if (loop.every((i) => m.face[i * 4 + 2] === 0)) {
+			loops.push(loop);
+		}
+	}
+	if (loops.length !== 3) {
+		return;
+	}
+	// Each point at rest, and his neck's the loop nearest his middle (across
+	// him: the second).
+	const local = meshLocals();
+	const R = MESH_REST;
+	const rest = new Float64Array(m.n * 3);
+	for (const i of next.keys()) {
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			const b = m.bone[j]! * 12;
+			const w = m.weight[j]!;
+			for (let k = 0; k < 3; k++) {
+				rest[i * 3 + k]! +=
+					w *
+					(R[b + k]! +
+						R[b + 3 + k]! * local[j * 3]! +
+						R[b + 6 + k]! * local[j * 3 + 1]! +
+						R[b + 9 + k]! * local[j * 3 + 2]!);
+			}
+		}
+	}
+	const across = (loop: number[]) =>
+		Math.abs(loop.reduce((sum, i) => sum + rest[i * 3 + 1]!, 0) / loop.length);
+	loops.sort((a, b) => across(a) - across(b));
+	// How far from each, over the jersey (as garments.py: along its edges).
+	const from = (starts: number[]) => {
+		const d = new Map<number, number>();
+		const heap: [number, number][] = [];
+		const push = (at: number, v: number) => {
+			heap.push([at, v]);
+			let i = heap.length - 1;
+			while (i > 0) {
+				const p = (i - 1) >> 1;
+				if (heap[p]![0] <= at) {
+					break;
+				}
+				[heap[p], heap[i]] = [heap[i]!, heap[p]!];
+				i = p;
+			}
+		};
+		const pop = () => {
+			const top = heap[0]!;
+			const last = heap.pop()!;
+			if (heap.length > 0) {
+				heap[0] = last;
+				let i = 0;
+				for (;;) {
+					const l = i * 2 + 1;
+					const r = l + 1;
+					let s = i;
+					if (l < heap.length && heap[l]![0] < heap[s]![0]) {
+						s = l;
+					}
+					if (r < heap.length && heap[r]![0] < heap[s]![0]) {
+						s = r;
+					}
+					if (s === i) {
+						break;
+					}
+					[heap[s], heap[i]] = [heap[i]!, heap[s]!];
+					i = s;
+				}
+			}
+			return top;
+		};
+		for (const v of starts) {
+			d.set(v, 0);
+			push(0, v);
+		}
+		while (heap.length > 0) {
+			const [at, v] = pop();
+			if (at > d.get(v)!) {
+				continue;
+			}
+			for (const y of next.get(v)!) {
+				const l = Math.hypot(
+					rest[v * 3]! - rest[y * 3]!,
+					rest[v * 3 + 1]! - rest[y * 3 + 1]!,
+					rest[v * 3 + 2]! - rest[y * 3 + 2]!,
+				);
+				if (at + l < (d.get(y) ?? Infinity)) {
+					d.set(y, at + l);
+					push(at + l, y);
+				}
+			}
+		}
+		return d;
+	};
+	const neck = from(loops[0]!);
+	const arms = from([...loops[1]!, ...loops[2]!]);
+	// (Only if the two agree with what was baked: the nearer of them.)
+	const q = (x: number | undefined) =>
+		Math.min(32767, Math.round((x ?? Infinity) * 100000));
+	for (const i of next.keys()) {
+		if (
+			Math.abs(Math.min(q(neck.get(i)), q(arms.get(i))) - m.face[i * 4 + 2]!) >
+			50
+		) {
+			return;
+		}
+	}
+	for (const i of next.keys()) {
+		m.face[i * 4 + 2] = q(neck.get(i));
+		m.face[i * 4 + 3] = q(arms.get(i));
+	}
+};
 // What of his trunk is under his uniform: each of its points has how far
 // under the cloth it is as the cloth hangs (heights, in Mesh.face's third,
 // x 100000; less than none, out from under it - see garments.py cover).
