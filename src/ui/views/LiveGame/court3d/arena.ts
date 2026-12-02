@@ -2152,8 +2152,14 @@ export const courtsideFor = (
 	);
 	const coming = () =>
 		!paintedFansAsked() && !sheetIn("courtside", COURTSIDE_SHEET);
-	const wanted = (bare: boolean) =>
-		(paintedFansAsked() || coming() ? painted : rendered)[bare ? 1 : 0]!;
+	// (Rendered, once they are - their pictures let go of after: see
+	// fanPictures.ts.)
+	const wanted = (bare: boolean) => {
+		const i = bare ? 1 : 0;
+		return paintedFansAsked() || (coming() && rendered[i]!.made() === undefined)
+			? painted[i]!
+			: rendered[i]!;
+	};
 	const key = `${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}|${at.length}|${nearN}`;
 	let before =
 		lastCourtside?.key === key ? lastCourtside.pics.deref() : undefined;
