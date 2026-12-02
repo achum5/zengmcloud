@@ -576,6 +576,8 @@ const CHASE_ACC = 20;
 // (NBA tracking, 60 games, the four seconds after each shot - all ten, over
 // 0.3 s: 1% of the time faster than 18.7 ft/s, 0.4% than 20, 0.1% than 22.)
 const CHASE_TOP = 20;
+// (Of CHASE_ACC, the most he pulls up with onto the director's path.)
+const ONTO_BRAKE = 0.8;
 // A long way off it - more than a second's running: not after the spot it
 // is at now, a man left behind running after it, but across to the first
 // spot on ahead of it he gets to in time going no faster than this (ft/s),
@@ -1004,10 +1006,15 @@ export const spliceFloor = (
 					c.done = true;
 					continue;
 				}
-				const j = Math.round((t - R) / STEP);
+				// (Where he is is a step back from t: matched against where the
+				// director has him then, going on as the director has him going
+				// from there - not against the spot a step on, which kept him a
+				// step ahead of it all the way and set him back a step, stood,
+				// as he was handed back to it.)
+				const j = Math.round((t - R) / STEP) - 1;
 				const g = c.path[j]!;
-				const gb = c.path[j - 1]!;
-				const gv = { x: (g.x - gb.x) / dt, y: (g.y - gb.y) / dt };
+				const gf = c.path[j + 1]!;
+				const gv = { x: (gf.x - g.x) / dt, y: (gf.y - g.y) / dt };
 				const e = { x: g.x - c.p.x, y: g.y - c.p.y };
 				const ev = { x: gv.x - c.v.x, y: gv.y - c.v.y };
 				if (
@@ -1062,10 +1069,23 @@ export const spliceFloor = (
 						T * 1000 >= CUT_FROM ||
 						(meet !== undefined && u === meet && u - j >= 2)
 					) {
-						const k = Math.min(
-							1,
-							CUT_ACROSS / (Math.hypot(q.x - c.p.x, q.y - c.p.y) / T),
-						);
+						const D = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+						// (Onto it going as it goes there: no quicker than he can
+						// pull up from, most of as hard as he can, to the pace the
+						// director has him going where he gets onto it - not run
+						// on past it, the ball his there, and back.)
+						const q1 = c.path[Math.min(u + 1, c.path.length - 1)]!;
+						const pace = Math.hypot(q1.x - q.x, q1.y - q.y) / dt;
+						const fast = D / T;
+						const k =
+							fast > 1e-9
+								? Math.min(
+										1,
+										CUT_ACROSS / fast,
+										Math.sqrt(pace * pace + 2 * CHASE_ACC * ONTO_BRAKE * D) /
+											fast,
+									)
+								: 1;
 						const vd = {
 							x: ((q.x - c.p.x) / T) * k,
 							y: ((q.y - c.p.y) / T) * k,
