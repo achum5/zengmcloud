@@ -873,12 +873,44 @@ type Run = {
 	// (Pulled up to stand, not straight on into another run.)
 	stands?: true;
 };
+// WORKED OUT ONCE A RUN, KEPT ONLY ROUND NOW. A run's sums, kept by its
+// move for the frames after - but only the last MOVE_KEEP put in, the
+// oldest let go as a new one comes. (Kept for every move, they were kept
+// all game: his moves are, on his track - a run every fifth of a second,
+// every man, and each run's sums with it, the heap ten megabytes a minute
+// fuller and a phone slowed by it through the fourth quarter. Wanted
+// again - played back, say - they are just worked out again, the same.
+// And by a WeakMap still, the oldest known only weakly: a game let go of,
+// its sums go with it.)
+const MOVE_KEEP = 4096;
+class MoveMemo<V> {
+	private readonly m = new WeakMap<Move, V>();
+	private readonly ring: (WeakRef<Move> | undefined)[] = [];
+	private at = 0;
+	get(k: Move): V | undefined {
+		return this.m.get(k);
+	}
+	set(k: Move, v: V): void {
+		if (!this.m.has(k)) {
+			const old = this.ring[this.at]?.deref();
+			if (old !== undefined) {
+				this.m.delete(old);
+			}
+			this.ring[this.at] = new WeakRef(k);
+			this.at = (this.at + 1) % MOVE_KEEP;
+		}
+		this.m.set(k, v);
+	}
+}
 // (Worked out once a run - again only if the runs either side of it, or its
 // times, are not what they were.)
-const runs = new WeakMap<
-	Move,
-	{ prev?: Move; next?: Move; t0: number; t1: number; run: Run }
->();
+const runs = new MoveMemo<{
+	prev?: Move;
+	next?: Move;
+	t0: number;
+	t1: number;
+	run: Run;
+}>();
 const runOf = (tr: Track, k: number): Run => {
 	const mv = tr.moves[k]!;
 	const prev = tr.moves[k - 1];
@@ -931,16 +963,23 @@ const workRun = (
 
 // How far along a run (feet) he is at t: getting going, on at his pace and
 // pulling up the way a man does (see motion.ts) - worked out once a run.
-const shapes = new WeakMap<
-	Move,
-	{ s0: number; s1: number; v0: number; v1: number; shape: RunShape }
->();
+const shapes = new MoveMemo<{
+	s0: number;
+	s1: number;
+	v0: number;
+	v1: number;
+	shape: RunShape;
+}>();
 const alongRun = (run: Run, t: number): number =>
 	alongShape(shapeOf(run), (t - run.s0) / 1000);
 
 // Where a run has him at t - carried on past its end, or back before its
 // start, at the speed he goes through the join, for rounding a corner.
-const onRun = (run: Run, t: number): Pt => {
+// (Written here, runX and runY, not handed back: asked of every man several
+// times a frame - see rawSpotAt.)
+let runX = 0;
+let runY = 0;
+const onRunAt = (run: Run, t: number): void => {
 	const { mv, s0, s1 } = run;
 	const L = lenOf(mv);
 	const ux = L > 0 ? (mv.to.x - mv.from.x) / L : 0;
@@ -951,7 +990,8 @@ const onRun = (run: Run, t: number): Pt => {
 			: t < s0
 				? (-run.v0 * (s0 - t)) / 1000
 				: alongRun(run, t);
-	return { x: mv.from.x + ux * d, y: mv.from.y + uy * d };
+	runX = mv.from.x + ux * d;
+	runY = mv.from.y + uy * d;
 };
 
 // Off one run and onto the next, round a corner: the two runs, each
@@ -978,23 +1018,34 @@ const cornerSpan = (a: Run, b: Run): number => {
 	);
 	return d <= 10 ? 0 : d;
 };
-const rounded = (a: Run, b: Run, t: number): Pt | undefined => {
+// (Written here, roundX and roundY - true if he is coming round it then.)
+let roundX = 0;
+let roundY = 0;
+const roundedAt = (a: Run, b: Run, t: number): boolean => {
 	const tj = a.s1;
 	const d = cornerSpan(a, b);
 	if (d === 0 || Math.abs(t - tj) >= d) {
-		return undefined;
+		return false;
 	}
 	const u = (t - (tj - d)) / (2 * d);
 	const w = smooth(u);
-	const pa = onRun(a, t);
-	const pb = onRun(b, t);
-	const ua = unit(a.mv.from, a.mv.to);
-	const ub = unit(b.mv.from, b.mv.to);
+	onRunAt(a, t);
+	const pax = runX;
+	const pay = runY;
+	onRunAt(b, t);
+	const pbx = runX;
+	const pby = runY;
+	// (Each run's way - see unit.)
+	const adx = a.mv.to.x - a.mv.from.x;
+	const ady = a.mv.to.y - a.mv.from.y;
+	const al = Math.hypot(adx, ady) || 1;
+	const bdx = b.mv.to.x - b.mv.from.x;
+	const bdy = b.mv.to.y - b.mv.from.y;
+	const bl = Math.hypot(bdx, bdy) || 1;
 	const k = ((3 * d) / 1000) * u * u * (1 - u) * (1 - u);
-	return {
-		x: pa.x + (pb.x - pa.x) * w + (ub.x * b.v0 - ua.x * a.v1) * k,
-		y: pa.y + (pb.y - pa.y) * w + (ub.y * b.v0 - ua.y * a.v1) * k,
-	};
+	roundX = pax + (pbx - pax) * w + ((bdx / bl) * b.v0 - (adx / al) * a.v1) * k;
+	roundY = pay + (pby - pay) * w + ((bdy / bl) * b.v0 - (ady / al) * a.v1) * k;
+	return true;
 };
 
 // How he goes, by how fast he really goes (feet a second, at his quickest
@@ -1048,7 +1099,7 @@ const gaitFor = (v: number): AnimName =>
 // (see keepOff, keepApart in director.ts): his legs go at that, not slower.
 // (The middle third of it: a step aside eased back as he sets off is not
 // the pace he goes at.)
-const groundSpeeds = new WeakMap<Run["mv"], number>();
+const groundSpeeds = new MoveMemo<number>();
 const groundSpeed = (tr: Track, run: Run): number => {
 	let v = groundSpeeds.get(run.mv);
 	if (v === undefined) {
@@ -1210,7 +1261,7 @@ const runAnim = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 const BACK_LOOK = 300;
 const BACK_SHORT = 200;
 const BACK_GAP = 60;
-const backwards = new WeakMap<Run["mv"], boolean>();
+const backwards = new MoveMemo<boolean>();
 const backward = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	let b = backwards.get(run.mv);
 	if (b === undefined && tl.gaits?.has(tr.pid)) {
@@ -1288,7 +1339,7 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 		const kept = frameSpots.get(tr);
 		const was = kept?.get(heading ? t : -1 - t);
 		if (was) {
-			return { ...was };
+			return was;
 		}
 	}
 	const s = nudgedAt(tr, t, heading);
@@ -1299,7 +1350,7 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 			kept = new Map();
 			frameSpots.set(tr, kept);
 		}
-		kept.set(heading ? t : -1 - t, { ...out });
+		kept.set(heading ? t : -1 - t, out);
 	}
 	return out;
 };
@@ -1543,45 +1594,62 @@ const rawSpotAt = (tr: Track, t: number, heading = true): Spot => {
 	if (t >= run.s1) {
 		return { ...mv.to, moveIndex: k, moving: false, hx: 0, hy: 0 };
 	}
-	let p = onRun(run, t);
+	onRunAt(run, t);
+	let x = runX;
+	let y = runY;
 	if (creeping(run)) {
-		return { ...p, moveIndex: k, moving: false, hx: 0, hy: 0 };
+		return { x, y, moveIndex: k, moving: false, hx: 0, hy: 0 };
 	}
 	let hx = mv.to.x - mv.from.x;
 	let hy = mv.to.y - mv.from.y;
 	// Coming round a corner: off the end of the last run and onto this one,
 	// or off this one onto the next - heading the way the curve goes. (A
 	// short run can be all corners, one at either end.)
-	let pair: [Run, Run] | undefined;
-	let q: Pt | undefined;
+	let a: Run | undefined;
+	let b: Run | undefined;
+	let q = false;
 	// (Only between two runs he has: the first or last of his - one he was
 	// set off on already going, a reel's cut to him, say - has nobody on
 	// the other side of it to round into.)
 	if (run.v0 > 0 && k > 0 && t - run.s0 < ROUND_MS) {
-		pair = [runOf(tr, k - 1), run];
-		q = rounded(pair[0], pair[1], t);
+		a = runOf(tr, k - 1);
+		b = run;
+		q = roundedAt(a, b, t);
 	}
 	if (!q && run.v1 > 0 && k + 1 < tr.moves.length && run.s1 - t < ROUND_MS) {
-		pair = [run, runOf(tr, k + 1)];
-		q = rounded(pair[0], pair[1], t);
+		a = run;
+		b = runOf(tr, k + 1);
+		q = roundedAt(a, b, t);
 	}
-	if (pair && q) {
-		p = q;
+	if (q) {
+		x = roundX;
+		y = roundY;
 		if (!heading) {
-			return { ...p, moveIndex: k, moving: true, run, hx, hy };
+			return { x, y, moveIndex: k, moving: true, run, hx, hy };
 		}
-		const ahead = rounded(pair[0], pair[1], t + 8) ?? q;
-		const behind = rounded(pair[0], pair[1], t - 8) ?? q;
-		if (dist2(ahead, behind) > 1e-6) {
-			hx = ahead.x - behind.x;
-			hy = ahead.y - behind.y;
+		let ax = x;
+		let ay = y;
+		if (roundedAt(a!, b!, t + 8)) {
+			ax = roundX;
+			ay = roundY;
 		}
-		const round = Math.sqrt(dist2(ahead, behind)) / 0.016;
-		const d = cornerSpan(pair[0], pair[1]);
-		const near = smooth01(1 - Math.abs(t - pair[0].s1) / d);
-		return { ...p, moveIndex: k, moving: true, run, hx, hy, round, near };
+		let bx = x;
+		let by = y;
+		if (roundedAt(a!, b!, t - 8)) {
+			bx = roundX;
+			by = roundY;
+		}
+		const gone = (ax - bx) ** 2 + (ay - by) ** 2;
+		if (gone > 1e-6) {
+			hx = ax - bx;
+			hy = ay - by;
+		}
+		const round = Math.sqrt(gone) / 0.016;
+		const d = cornerSpan(a!, b!);
+		const near = smooth01(1 - Math.abs(t - a!.s1) / d);
+		return { x, y, moveIndex: k, moving: true, run, hx, hy, round, near };
 	}
-	return { ...p, moveIndex: k, moving: true, run, hx, hy };
+	return { x, y, moveIndex: k, moving: true, run, hx, hy };
 };
 
 // How many strides into his run he is at t, counting the runs it follows
@@ -3369,7 +3437,7 @@ const guardHands = (tl: CourtTimeline, man: number, t: number): number => {
 // toward or away from it (drop steps): decided for the whole run, by how he
 // faces halfway along it, so his feet never switch from one to the other
 // mid-stride.
-const sidewaysRuns = new WeakMap<Run["mv"], boolean>();
+const sidewaysRuns = new MoveMemo<boolean>();
 const sideways = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	let s = sidewaysRuns.get(run.mv);
 	if (s === undefined) {
@@ -3389,7 +3457,7 @@ const sideways = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 
 // Whether a run takes him the way his back faces, by how he faces halfway
 // along it: once a run.
-const givingGrounds = new WeakMap<Run["mv"], boolean>();
+const givingGrounds = new MoveMemo<boolean>();
 const givingGround = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	let g = givingGrounds.get(run.mv);
 	if (g === undefined) {
@@ -3764,6 +3832,8 @@ const ACROSS_GRID = 50;
 const ACROSS_LEAST = 400;
 const ACROSS_GAP = 1;
 const ACROSS_LOOK = ACROSS_LEAST / ACROSS_GRID;
+// (Kept only round now - see keepIn.)
+const ACROSS_KEEP = 512;
 const acrossGrids = new WeakMap<Track, Map<number, boolean>>();
 const acrossOn = (tl: CourtTimeline, tr: Track, g: number): boolean => {
 	let memo = acrossGrids.get(tr);
@@ -3792,7 +3862,7 @@ const acrossOn = (tl: CourtTimeline, tr: Track, g: number): boolean => {
 			const off = Math.abs(wrapAngle(yaw - heading));
 			on = off > SLIDE_OFF[0] && off < SLIDE_OFF[1];
 		}
-		memo.set(g, on);
+		keepIn(memo, g, on, ACROSS_KEEP);
 	}
 	return on;
 };
@@ -3877,7 +3947,7 @@ const gaitOf = (
 // the other: only beaten, behind him, does he turn and run. (Asked halfway
 // along a run, once a run.)
 const ON_BALL_FT = 8;
-const onBallRuns = new WeakMap<Run["mv"], boolean>();
+const onBallRuns = new MoveMemo<boolean>();
 const upOnBall = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	let on = onBallRuns.get(run.mv);
 	if (on === undefined) {
@@ -3922,8 +3992,8 @@ const PACE_LEAST = 150;
 const DRIBBLE_PACE = new Set<AnimName>(["dribble", "dribbleWalk"]);
 const LOW_PACE = new Set<AnimName>(["slide", "shuffle"]);
 const UP_PACE = new Set<AnimName>(["walk", "jog", "run", "sprint", "drift"]);
-const heldPaces = new WeakMap<Run["mv"], AnimName>();
-const rawPaces = new WeakMap<Run["mv"], AnimName>();
+const heldPaces = new MoveMemo<AnimName>();
+const rawPaces = new MoveMemo<AnimName>();
 const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	const own = tl.gaits?.get(tr.pid);
 	if (!own) {
@@ -4343,7 +4413,9 @@ const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 	const hand = beat.ph < DOWN ? beat.from : beat.to;
 	return (hand === "L" ? -1 : 1) * on * slow;
 };
-// (Each man's, by SIDE_GRID step: at that moment, and eased.)
+// (Each man's, by SIDE_GRID step: at that moment, and eased - the last
+// SIDE_KEPT of them, a minute and more of the game: not all of it.)
+const SIDE_KEPT = 2048;
 const sideKept = new WeakMap<
 	Track,
 	{ now: Map<number, number>; eased: Map<number, number> }
@@ -4358,7 +4430,7 @@ const sideOnGrid = (tl: CourtTimeline, tr: Track, g: number): number => {
 	if (was !== undefined) {
 		return was;
 	}
-	if (kept.now.size > 8192) {
+	if (kept.now.size > SIDE_KEPT) {
 		kept.now.clear();
 		kept.eased.clear();
 	}
@@ -6438,6 +6510,8 @@ type FootPlan = {
 	upTo: number[];
 	// Which are the steps kept with the game (see keptSteps).
 	kept?: boolean[];
+	// How far through them their steps alone are kept (see stepsIn).
+	lean?: number;
 };
 // (Just cut to more than so far into a stretch, ms: his steps begun this
 // long before the moment shown.)
@@ -6913,6 +6987,17 @@ const stepsIn = (
 	k: number,
 	t: number,
 ): [FootStep[], FootStep[]] => {
+	// (Stretches gone by, planned to their end: only their steps kept - not
+	// all that planning them read off the game on the way, every man's
+	// path, the way he faced, on a grid, all game long. Asked of again,
+	// played back, they are the same steps.)
+	for (let j = plan.lean ?? 0; j < k; j++) {
+		const p = plan.plans[j];
+		if (p && p.through !== PLANNED && p.done()) {
+			plan.plans[j] = { steps: [], feet: p.feet, through: PLANNED, done: DONE };
+		}
+	}
+	plan.lean = Math.max(plan.lean ?? 0, k);
 	if (keptSteps(tl, tr, plan, k)) {
 		return plan.plans[k]!.feet;
 	}
@@ -6966,6 +7051,9 @@ const stepsIn = (
 	plan.upTo[k] = Math.max(plan.upTo[k]!, t);
 	return planner.feet;
 };
+// (Steps all there: nothing more to plan.)
+const PLANNED = () => {};
+const DONE = () => true;
 const keptSteps = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -7000,7 +7088,7 @@ const keptSteps = (
 			};
 			const R = Array.from({ length: a[i + 2]! }, () => step(0));
 			const L = Array.from({ length: a[i + 3]! }, () => step(1));
-			plan.plans[k] = { steps: [], feet: [R, L], through: () => {} };
+			plan.plans[k] = { steps: [], feet: [R, L], through: PLANNED, done: DONE };
 			plan.from[k] = span.t0;
 			plan.upTo[k] = Infinity;
 			(plan.kept ??= [])[k] = true;

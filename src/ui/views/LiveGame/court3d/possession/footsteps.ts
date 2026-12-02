@@ -259,6 +259,8 @@ export type FootPlanner = {
 	feet: [FootStep[], FootStep[]];
 	// Plans on till his steps through t are settled.
 	through: (t: number) => void;
+	// Whether every step to the end of it is planned (and none will change).
+	done: () => boolean;
 };
 // (Planned on this far past where it is wanted, ms: no later step changes
 // one this far back. Kept that far ahead as it is wanted - a step or so at a
@@ -1043,5 +1045,5 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			t = land;
 		}
 	};
-	return { steps, feet, through };
+	return { steps, feet, through, done: () => done };
 };
