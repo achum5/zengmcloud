@@ -50,15 +50,34 @@ type Waiting<I, T> = {
 	reject: (error: Error) => void;
 	// What the caller holds (see abandon).
 	promise?: Promise<T>;
+	// What comes after it (see `later`), once it is in - or undefined, not
+	// to be had - and whether that is told yet.
+	after?: (more: unknown) => void;
+	told?: true;
+	// In, and the worker on to what comes after it.
+	sent?: true;
+};
+// (Told once, whatever becomes of it.)
+const tell = <I, T>(w: Waiting<I, T>, more: unknown) => {
+	if (!w.told) {
+		w.told = true;
+		w.after?.(more);
+	}
 };
 
 // `what` names it in errors ("court", "field").
+// WHAT COMES AFTER IT: worked out from what was staged, once that is sent -
+// not waited on before the game is (see court3d/starts.ts). The worker's
+// side does it (see serveStaging); `later` here is the same, for a game
+// staged on the page.
 export const makeStager = <I, T>({
 	compile,
+	later,
 	spawn,
 	what,
 }: {
 	compile: (input: I) => T | Promise<T>;
+	later?: (out: T) => unknown;
 	spawn: () => Worker;
 	what: string;
 }): Stager<I, T> => {
@@ -91,11 +110,25 @@ export const makeStager = <I, T>({
 		}
 	};
 
-	const here = ({ input, resolve, reject }: Waiting<I, T>) => {
+	const here = (w: Waiting<I, T>) => {
+		if (w.sent) {
+			tell(w, undefined);
+			return;
+		}
 		try {
-			resolve(compile(input));
+			const out = compile(w.input);
+			w.resolve(out);
+			if (w.after) {
+				Promise.resolve(out)
+					.then((tl) => (later ? later(tl) : undefined))
+					.then(
+						(more) => tell(w, more),
+						() => tell(w, undefined),
+					);
+			}
 		} catch (error) {
-			reject(error instanceof Error ? error : new Error(String(error)));
+			w.reject(error instanceof Error ? error : new Error(String(error)));
+			tell(w, undefined);
 		}
 	};
 
@@ -118,6 +151,7 @@ export const makeStager = <I, T>({
 		}
 		for (const w of left) {
 			w.reject(new Error(`3D ${what} worker died`));
+			tell(w, undefined);
 		}
 	};
 
@@ -139,9 +173,12 @@ export const makeStager = <I, T>({
 				id: number;
 				timeline?: T;
 				error?: string;
+				// (The timeline, and what comes after it still to come.)
+				later?: true;
+				after?: unknown;
 			}>,
 		) => {
-			const { id, timeline, error } = event.data;
+			const { id, timeline, error, later: more } = event.data;
 			if (event.data.ready) {
 				ready = true;
 				return;
@@ -156,13 +193,25 @@ export const makeStager = <I, T>({
 			if (!w) {
 				return;
 			}
+			// (Staged, and the worker on to what comes after it: still on this
+			// one, as far as anything waiting behind it goes.)
+			if (timeline && more) {
+				w.sent = true;
+				w.resolve(timeline);
+				listen(QUIET_FIRST_MS);
+				return;
+			}
 			waiting.delete(id);
 			// (On to the next, if any.)
 			listen(QUIET_FIRST_MS);
-			if (timeline) {
+			if (w.sent) {
+				tell(w, event.data.after);
+			} else if (timeline) {
 				w.resolve(timeline);
+				tell(w, undefined);
 			} else {
 				w.reject(new Error(error ?? `3D ${what} failed to stage`));
+				tell(w, undefined);
 			}
 		};
 		worker.onerror = (event) => {
@@ -196,10 +245,10 @@ export const makeStager = <I, T>({
 		}
 	};
 
-	const stage = ((input: I): Promise<T> => {
+	const stage = ((input: I, after?: (more: unknown) => void): Promise<T> => {
 		let entry: Waiting<I, T> | undefined;
 		const promise = new Promise<T>((resolve, reject) => {
-			entry = { input, resolve, reject };
+			entry = { input, resolve, reject, ...(after ? { after } : {}) };
 		});
 		entry!.promise = promise;
 		send(entry!);
@@ -222,6 +271,7 @@ export const makeStager = <I, T>({
 		const onIt = waiting.keys().next().value === id;
 		waiting.delete(id);
 		entry.reject(new Error(`3D ${what} staging abandoned`));
+		tell(entry, undefined);
 		if (worker && onIt) {
 			hush();
 			worker.terminate();
@@ -240,16 +290,23 @@ export const makeStager = <I, T>({
 	return stage;
 };
 
-export type Stager<I, T> = ((input: I) => Promise<T>) & {
+// (`after`: told what comes after it, once that is in - see `later` - or
+// undefined, not to be had.)
+export type Stager<I, T> = ((
+	input: I,
+	after?: (more: unknown) => void,
+) => Promise<T>) & {
 	abandon: (promise: Promise<T>) => void;
 	onPage: () => boolean;
 };
 
 // THE WORKER'S SIDE: up and running, then each game it is asked for staged
-// and sent back - and the farm's jobs (see farm.ts) handed to `hand`.
+// and sent back - then what comes after it (`later`, see makeStager) - and
+// the farm's jobs (see farm.ts) handed to `hand`.
 export const serveStaging = <I, H>(
 	compile: (input: I) => unknown,
 	hand: (job: H) => void,
+	later?: (out: any) => unknown,
 ) => {
 	self.postMessage({ ready: true });
 	self.onmessage = (
@@ -276,6 +333,20 @@ export const serveStaging = <I, H>(
 						: String(error),
 			});
 		};
+		const send = (timeline: unknown) => {
+			if (!later) {
+				self.postMessage({ id, timeline });
+				return;
+			}
+			self.postMessage({ id, timeline, later: true });
+			let after: unknown;
+			try {
+				after = later(timeline);
+			} catch (error) {
+				console.error(error);
+			}
+			self.postMessage({ id, after });
+		};
 		let out: unknown;
 		try {
 			out = compile(input);
@@ -287,16 +358,12 @@ export const serveStaging = <I, H>(
 		// (Staged, and more to it once something it needs is in - see
 		// moves/stage.ts.)
 		if (out instanceof Promise) {
-			out
-				.then((timeline: unknown) => {
-					self.postMessage({ id, timeline });
-				}, fail)
-				.finally(() => {
-					setStagingTick(undefined);
-				});
+			out.then(send, fail).finally(() => {
+				setStagingTick(undefined);
+			});
 		} else {
+			send(out);
 			setStagingTick(undefined);
-			self.postMessage({ id, timeline: out });
 		}
 	};
 };

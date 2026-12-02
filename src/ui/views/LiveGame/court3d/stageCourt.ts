@@ -1,6 +1,7 @@
 import { compileStaged, type CourtInput, type StageInput } from "./director.ts";
 import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { makeStager, type Stager } from "./stager.ts";
+import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { stepHere } from "./switches.ts";
 import { logLine } from "./runLog.ts";
@@ -10,6 +11,7 @@ import { floorHere, learnedHere } from "./floor/setting.ts";
 import { withNetsAsked } from "./learned/load.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
+import { roomForStarts, type Starts, startsOf, withStarts } from "./starts.ts";
 
 // The game staged in a worker of its own (src/court) - see stager.ts - a
 // part of it at a time (see parts.ts).
@@ -27,6 +29,9 @@ const staged: Stager<StageInput, Staged> = makeStager({
 	compile: withNetsAsked(
 		withMovesAsked((input) => withSpots(compileStaged(input))),
 	),
+	// (Each man's strides and the ball's print as each run and piece begins,
+	// once a part is in - see starts.ts.)
+	later: startsOf,
 	spawn: spawnCourtWorker,
 	what: "court",
 });
@@ -50,8 +55,10 @@ type Staging = {
 	// The first part in (or not to be had).
 	first: Promise<Staged>;
 	watching: Set<StagingWatch>;
-	// The part the worker is on (see dropStagedCourt).
+	// The part the worker is on (see dropStagedCourt) - or, in, the one it is
+	// working out the strides of (see starts.ts).
 	now: Promise<Staged> | undefined;
+	starting: Promise<Staged> | undefined;
 	// Not wanted any more: nothing more asked for.
 	off: boolean;
 	timer: ReturnType<typeof setTimeout> | undefined;
@@ -59,6 +66,11 @@ type Staging = {
 	// of it in.
 	watched: boolean;
 	done: boolean;
+	// A clip's: where its first part takes over, if not at the start of the
+	// game - and whether the part before it is staged too (see
+	// CLIP_LEAD_IN).
+	leadFrom: number | undefined;
+	leadIn: boolean;
 };
 
 // THE LAST GAME STAGED, KEPT A WHILE. A whole game takes a phone the better
@@ -112,6 +124,9 @@ const giveUp = (st: Staging) => {
 	}
 	if (st.now) {
 		staged.abandon(st.now);
+	}
+	if (st.starting) {
+		staged.abandon(st.starting);
 	}
 };
 // (A clip kept is wanted while it is staged ahead of its turn, or once all
@@ -172,12 +187,13 @@ const watch = (st: Staging, w: StagingWatch | undefined) => {
 // all of it is in - not stopped dead mid-play for each part.
 //
 // `parts`: only these of the game's, one after another (a clip's - see
-// stageLines).
+// stageLines) - from its line `clipFrom` on.
 const run = async (
 	st: Staging,
 	full: CourtInput,
 	firstIn: (tl: Staged) => void,
 	only?: CourtPart[],
+	clipFrom?: number,
 ) => {
 	const all = partsOf(full.events);
 	const parts = only ?? all;
@@ -189,15 +205,22 @@ const run = async (
 	logLine(
 		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
 	);
-	for (let k = 0; k < parts.length; k++) {
-		if (st.off) {
-			throw abandoned();
-		}
-		const part = parts[k]!;
+	// A part staged (`n`: which, for the log) - and its strides, once they
+	// are in.
+	const one = async (part: CourtPart, n: string) => {
 		const last = part.to === end;
-		const final = k === parts.length - 1;
-		const ask = (stepped: boolean | undefined) =>
-			staged({ ...full, step: stepped, part, last });
+		// (Each man's strides and the ball's print through it, after it - see
+		// starts.ts.)
+		let starts: Promise<Starts | undefined> = Promise.resolve(undefined);
+		const ask = (stepped: boolean | undefined) => {
+			let told!: (s: Starts | undefined) => void;
+			starts = new Promise((resolve) => {
+				told = resolve;
+			});
+			return staged({ ...full, step: stepped, part, last }, (s) => {
+				told(s as Starts | undefined);
+			});
+		};
 		let tl: Staged | undefined;
 		let asked = performance.now();
 		let again = "";
@@ -207,20 +230,18 @@ const run = async (
 				tl = await st.now;
 			} catch (error) {
 				if (st.off || !step || !String(error).includes("worker died")) {
-					logLine(
-						`staging part ${k + 1} failed: ${String(error).slice(0, 120)}`,
-					);
+					logLine(`staging part ${n} failed: ${String(error).slice(0, 120)}`);
 					throw error;
 				}
 				const took = ((performance.now() - asked) / 1000).toFixed(1);
 				if (tries === 0) {
 					logLine(
-						`staging part ${k + 1}: worker died after ${took} s, staged again the same way`,
+						`staging part ${n}: worker died after ${took} s, staged again the same way`,
 					);
 					again = ", again";
 				} else {
 					logLine(
-						`staging part ${k + 1}: worker died again after ${took} s, again not stepped (another game from here)`,
+						`staging part ${n}: worker died again after ${took} s, again not stepped (another game from here)`,
 					);
 					step = false;
 					again = ", again not stepped";
@@ -230,9 +251,58 @@ const run = async (
 		}
 		const done = performance.now();
 		logLine(
-			`staged part ${k + 1}/${parts.length} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all`,
+			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all`,
 		);
+		const staging = st.now;
 		st.now = undefined;
+		// Its strides, once they are in. A game's part played meanwhile - the
+		// game from the tip - comes out the same without them (see starts.ts);
+		// a clip, cut into its game, waits for them.
+		const got = tl;
+		roomForStarts(got);
+		st.starting = staging;
+		const strides = starts.then((s) => {
+			if (st.starting === staging) {
+				st.starting = undefined;
+			}
+			if (s) {
+				withStarts(got, s);
+			}
+			logLine(
+				`part ${n}: strides ${s ? "in" : "not to be had"} ${((performance.now() - done) / 1000).toFixed(1)} s on`,
+			);
+		});
+		return { tl, strides };
+	};
+	for (let k = 0; k < parts.length; k++) {
+		if (st.off) {
+			throw abandoned();
+		}
+		const part = parts[k]!;
+		const final = k === parts.length - 1;
+		const { tl, strides } = await one(part, `${k + 1}/${parts.length}`);
+		if (only || onPage) {
+			await strides;
+			if (st.off) {
+				throw abandoned();
+			}
+		}
+		// A clip from a period's first moments: the period before it staged
+		// too, and the clip's on the end of it - the game played on into it,
+		// as it was (see CLIP_LEAD_IN).
+		const i = all.findIndex((p) => p.from === part.from);
+		if (k === 0 && only && i > 0) {
+			st.leadFrom = tl.from;
+			if (clipFrom !== undefined && leadsIn(st, tl, clipFrom)) {
+				const before = await one(all[i - 1]!, "before it");
+				await before.strides;
+				if (st.off) {
+					throw abandoned();
+				}
+				st.sofar = before.tl;
+				st.leadIn = true;
+			}
+		}
 		const sofar = st.sofar ? mergeCourt(st.sofar, tl) : tl;
 		sofar.staging = id;
 		st.sofar = sofar;
@@ -261,6 +331,22 @@ const run = async (
 	}
 };
 
+// HOW SOON INTO A PERIOD A CLIP OF IT IS NOT STAGED ON ITS OWN (ms). Each
+// part is staged by itself, and what goes on as it takes over is worked
+// out from what came before it - the game so far, played straight on into
+// it; staged on its own, only what the part has of that: who stood where.
+// A moment on they are the same (see evaluate.ts's tookOver), but in the
+// first few seconds a man can be turned some other way, an inch off. A clip
+// from then: the part before it staged too, and the clip's on the end of
+// it - the game as it was played.
+export const CLIP_LEAD_IN = 6000;
+// (A clip from line `from` of a staging, as far as it is in: one that wants
+// the part before it, and has not got it.)
+const leadsIn = (st: Staging, tl: Staged, from: number): boolean =>
+	!st.leadIn &&
+	st.leadFrom !== undefined &&
+	snapForCursor(tl, from) < st.leadFrom + CLIP_LEAD_IN;
+
 // The stagings under way (each till it is all in, or given up).
 const running = new Set<Promise<unknown>>();
 
@@ -270,6 +356,7 @@ const begin = (
 	key: string | undefined,
 	only?: CourtPart[],
 	after?: Promise<unknown>,
+	clipFrom?: number,
 ): Staging => {
 	let resolve!: (tl: Staged) => void;
 	let reject!: (error: unknown) => void;
@@ -287,10 +374,13 @@ const begin = (
 		first,
 		watching: new Set(),
 		now: undefined,
+		starting: undefined,
 		off: false,
 		timer: undefined,
 		watched: false,
 		done: false,
+		leadFrom: undefined,
+		leadIn: false,
 	};
 	let settled = false;
 	const go = () =>
@@ -304,6 +394,7 @@ const begin = (
 						resolve(tl);
 					},
 					only,
+					clipFrom,
 				);
 	const going = after ? after.then(go) : go();
 	running.add(going);
@@ -364,11 +455,17 @@ const stageLines = (
 			new Error("3D court: no part of the game holds the clip"),
 		);
 	}
-	const id =
+	let id =
 		key === undefined
 			? undefined
 			: `${key}|${want[0]!.from}|${want.at(-1)!.to}`;
-	const had = id === undefined ? undefined : clips.get(id);
+	let had = id === undefined ? undefined : clips.get(id);
+	// (Staged for a clip from later on in its period, without the period
+	// before it: staged again, with it - see CLIP_LEAD_IN.)
+	if (had?.sofar && leadsIn(had, had.sofar, lines.from)) {
+		id = `${id}|before`;
+		had = clips.get(id);
+	}
 	if (!had && !w && staged.onPage()) {
 		// (No worker: staged ahead on the page's own thread, it would stop the
 		// picture now on the screen dead - staged when it is wanted instead.)
@@ -383,7 +480,13 @@ const stageLines = (
 	}
 	// (Staged ahead of its turn - no page watching it yet: not before what
 	// is under way is all in, not slowing the game on the screen.)
-	const st = begin(full, id, want, w ? undefined : Promise.allSettled(running));
+	const st = begin(
+		full,
+		id,
+		want,
+		w ? undefined : Promise.allSettled(running),
+		lines.from,
+	);
 	if (id !== undefined) {
 		clips.set(id, st);
 		while (clips.size > CLIPS_KEPT) {

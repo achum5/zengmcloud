@@ -4,7 +4,8 @@
 //   <engine> sameEngines.mjs <game.json> <engine.bin> <out> [possession]
 //
 // - it stages a game a part at a time as the court worker does (see
-// src/court), puts the parts together as the page does, and writes:
+// src/court), each part then its strides (see starts.ts), puts the parts
+// together as the page does, and writes:
 //   <out>.json - each part's print, field by field, and each man's;
 //   <out>.bin  - every man's spot and facing and the ball's, every 100 ms of
 //                the game as the picture has it (doubles, pid by pid).
@@ -27,6 +28,7 @@ import {
 } from "../../src/ui/views/LiveGame/court3d/parts.ts";
 import { bodyOf } from "../../src/ui/views/LiveGame/court3d/poses.ts";
 import { withSpots } from "../../src/ui/views/LiveGame/court3d/shotSpots.ts";
+import { startsOf } from "../../src/ui/views/LiveGame/court3d/starts.ts";
 
 // FNV-1a over every number's bits (and every string), in the staged game's
 // own order, Maps and all.
@@ -130,6 +132,9 @@ const run = () => {
 		for (const [pid, track] of staged.tracks) {
 			print[`man ${pid}`] = printOf(track);
 		}
+		// (Then each man's strides through it, as the worker sends them next -
+		// see starts.ts: on the part's runs from here on.)
+		print.starts = printOf(startsOf(staged));
 		prints.push(print);
 		tl = tl ? mergeCourt(tl, staged) : staged;
 	}
