@@ -19,6 +19,7 @@ import {
 	type Placed,
 	gripped,
 	holdOf,
+	neckLook,
 	onRim,
 	poseOf,
 	pushedOn,
@@ -4115,7 +4116,7 @@ export const meshRig = (
 			if (i < 0 || !bone) {
 				continue;
 			}
-			const th = ((st.look * Math.PI) / 180) * share;
+			const th = ((neckLook(st) * Math.PI) / 180) * share;
 			const c = Math.cos(th);
 			const sn = Math.sin(th);
 			const { f, s: l } = bone.fr;

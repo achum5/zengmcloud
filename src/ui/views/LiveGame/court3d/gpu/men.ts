@@ -1,5 +1,5 @@
 import type { Camera } from "../camera.ts";
-import type { PlayerState } from "../evaluate.ts";
+import { neckLook, type PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import { bowOf, headOf, type Look } from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
@@ -1732,7 +1732,7 @@ export const readyMan = (
 	if (deep && neck && (!look.cap || deep.cap) && !look.silhouette) {
 		headPose(
 			neck.fr,
-			st.look ?? 0,
+			neckLook(st),
 			rig.toward,
 			bowOf(b.q, body),
 			headOf(st, body, b.q),
