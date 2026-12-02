@@ -3,8 +3,8 @@
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then a part of what the card draws left out or
 // drawn more simply, as it is again, the next part, as it is again... (the
-// men left out, their bodies a size coarser, their bodies left out) - and
-// the page's time in each frame
+// men left out, their bodies a size coarser, their bodies, the stands left
+// out) - and the page's time in each frame
 // (the middle one of each way), frames a second, the card's own time on a
 // frame (of those it was waited for, every few frames, the mean - the
 // longest and shortest tenth left out: a phone's clock tells it to the ms
@@ -93,6 +93,9 @@ export const BENCH_STEPS: readonly BenchStep[] = [
 	{ name: "bodies coarser", free: true, ahead: true, cut: "coarse" },
 	AS_IS,
 	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
+	AS_IS,
+	// (The stands, the crowd in them 3D people since 929: 0.4 ms before.)
+	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
 	AS_IS,
 	// (Their hair, once it is on: see hair3d.ts.)
 	...(HAIR3D.on
