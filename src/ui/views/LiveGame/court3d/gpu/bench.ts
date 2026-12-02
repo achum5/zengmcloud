@@ -3,10 +3,10 @@
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then a part of what the card draws left out or
 // drawn more simply, as it is again, the next part, as it is again... (the
-// men left out, their bodies a size coarser, their bodies, the stands left
-// out) - and the page's time in each frame
-// (the middle one of each way), frames a second, the card's own time on a
-// frame (of those it was waited for, every few frames, the mean - the
+// stands left out, the men, their bodies, their bodies a size coarser) -
+// and the page's time in each frame (the middle one of each way), frames
+// a second, the card's own time on a frame (of those it was waited for,
+// every few frames, the mean - the
 // longest and shortest tenth left out: a phone's clock tells it to the ms
 // alone, the mean of many finer than that; at sixty frames a second, how
 // much of a frame it leaves to spare), what a way saved of it (against the
@@ -25,7 +25,8 @@
 // four, the men's own shade, their shadows, their hands, their bodies with
 // one man's pictures or one man's paint for all or drawn twice over, the
 // stands, the numbers not sent - there for when they are wanted again. In
-// Alex's tests, 2026-12-01, against 9 ms or so as it is: no men saved 4.3, no bodies 1.6, their own shade 0.1 to 1.2,
+// Alex's tests, 2026-12-01, against 9 ms or so as it is: no men saved 4.3,
+// no bodies 1.6, their own shade 0.1 to 1.2,
 // three pixels in four 0.8, the numbers not sent 1.2 to 1.4, reflections,
 // shadows, hands 1 at most, painted plain 0.1, the stands none - and their
 // own shade worked out at half precision nothing. On 2026-12-02, against
@@ -36,7 +37,12 @@
 // either: what costs is how many faces they have (see men.ts LOD_TALL).
 // With fewer of them, against 15.8 to 17.5: a size coarser 3.3, the
 // bodies 7.7, the men 7.7, reflections 0.2 - and in play the card 8 to 12
-// ms a frame, 58 to 59 frames a second.)
+// ms a frame, 58 to 59 frames a second. Half an hour later, the phone
+// cooler, the same: as it is 8.7 to 9.6 ms (13.4 at the end), no men 3.5,
+// no bodies 1, a size coarser nothing. The card's time on the one paused
+// picture goes from 9 to 17 ms and back as the phone's own speed does -
+// 9 the one time after no men in a test, 13 to 17 every other time, once;
+// the other way round in another - not with anything drawn.)
 
 import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
@@ -79,23 +85,16 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
-// (No men first, and as it is three times after: in Alex's tests of
-// 2026-12-02 the card was 14 to 17.5 ms a frame as it was, every time -
-// but 9 the one time after no men, at the end, twice. Is the card quicker
-// for a while after it, and how long?)
 export const BENCH_STEPS: readonly BenchStep[] = [
-	AS_IS,
-	AS_IS,
-	{ name: "no men", free: true, ahead: true, cut: "men" },
-	AS_IS,
-	AS_IS,
-	AS_IS,
-	{ name: "bodies coarser", free: true, ahead: true, cut: "coarse" },
-	AS_IS,
-	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
 	AS_IS,
 	// (The stands, the crowd in them 3D people since 929: 0.4 ms before.)
 	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
+	AS_IS,
+	{ name: "no men", free: true, ahead: true, cut: "men" },
+	AS_IS,
+	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
+	AS_IS,
+	{ name: "bodies coarser", free: true, ahead: true, cut: "coarse" },
 	AS_IS,
 	// (Their hair, once it is on: see hair3d.ts.)
 	...(HAIR3D.on
