@@ -37,6 +37,10 @@ $input-placeholder-color: $gray-400;
 $table-bg-scale: 70%;
 $table-hover-bg-factor: 0.1;
 
+// Player page rating changes. This theme's green is much brighter than its red.
+$rating-up-alpha: 0.14;
+$rating-down-alpha: 0.22;
+
 $border-color: $gray-200;
 
 // Otherwise, it complains about contrast for buttons

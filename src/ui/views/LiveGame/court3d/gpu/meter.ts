@@ -7,8 +7,9 @@
 // time between frames off the page's own (the card, the browser), how long
 // the card itself took over a frame now and then, the slowest frame and the
 // part of it that took longest, how much was asked of the card a frame (see
-// glCount.ts), the picture's size (and the page's sheet's - see floor.ts
-// PageSheet) and - where the browser tells - the page's memory.
+// glCount.ts), the men made ready a frame, the picture's size (and the
+// page's sheet's - see floor.ts PageSheet), where the browser tells the
+// page's memory, and a check of the page's own speed (see speedCheck).
 // (Paused, the picture is drawn slower on purpose - see pace.ts: those
 // frames left out of all of it, the time paused told on its own.)
 
@@ -34,6 +35,10 @@ export type Meter = {
 	calls: number[];
 	draws: number[];
 	faces: number[];
+	// (And the men made ready each frame, of those in sight - see scene.ts
+	// readied: on a phone the most of the page's own work.)
+	made: number[];
+	seen: number[];
 	// The card's time on a whole frame each time it was looked at since the
 	// log's last line (see GpuScene whole), and when the last was.
 	wholes: number[];
@@ -59,6 +64,8 @@ export const makeMeter = (): Meter => ({
 	calls: [],
 	draws: [],
 	faces: [],
+	made: [],
+	seen: [],
 	wholes: [],
 	wholeAt: -Infinity,
 	shownAt: 0,
@@ -113,6 +120,7 @@ export const meterTick = (
 		sheet,
 		card,
 		faces: facesBy,
+		men,
 		whole,
 		where,
 		shot,
@@ -139,6 +147,8 @@ export const meterTick = (
 		gl?: GlCount;
 		// The faces in each part of the last frame drawn (see scene.ts).
 		faces?: Record<string, number>;
+		// The men made ready this frame, and those in sight (see scene.ts).
+		men?: { made: number; seen: number };
 		// Paused: drawn slower on purpose (see pace.ts) - nothing to judge
 		// the device by.
 		still?: boolean;
@@ -167,6 +177,8 @@ export const meterTick = (
 		m.calls = [];
 		m.draws = [];
 		m.faces = [];
+		m.made = [];
+		m.seen = [];
 		renderTaken();
 		slowOut(m, now);
 		return;
@@ -201,6 +213,8 @@ export const meterTick = (
 	m.calls.push(calls);
 	m.draws.push(draws);
 	m.faces.push(faces);
+	m.made.push(men?.made ?? 0);
+	m.seen.push(men?.seen ?? 0);
 	while (m.at.length > 0 && m.at[0]! < now - SPAN_MS) {
 		m.at.shift();
 		m.work.shift();
@@ -208,6 +222,8 @@ export const meterTick = (
 		m.calls.shift();
 		m.draws.shift();
 		m.faces.shift();
+		m.made.shift();
+		m.seen.shift();
 	}
 	if (now - m.shownAt < EVERY_MS || m.at.length < 2) {
 		return;
@@ -290,6 +306,11 @@ export const meterTick = (
 			: [
 					`${Math.round(m.calls.reduce((a, b) => a + b, 0) / n)} calls to the card (${Math.round(m.draws.reduce((a, b) => a + b, 0) / n)} draws, ${Math.round(m.faces.reduce((a, b) => a + b, 0) / n / 1000)}k faces${facesText(facesBy)})`,
 				]),
+		...(men === undefined
+			? []
+			: [
+					`men made ready ${Math.round(m.made.reduce((a, b) => a + b, 0) / n)} of ${Math.round(m.seen.reduce((a, b) => a + b, 0) / n)} a frame`,
+				]),
 		`worst ${Math.round(m.work[worst]!)}${wp ? ` (${wp[0]} ${Math.round(wp[1])})` : ""}`,
 		`${w}×${h}${sheet ? ` (sheet ${sheet.wide}×${sheet.tall})` : ""}`,
 		...(mem ? [`${Math.round(mem.usedJSHeapSize / 2 ** 20)} MB`] : []),
@@ -303,11 +324,62 @@ export const meterTick = (
 		m.loggedAt = now;
 		const since = sinceText(m, now);
 		logLine(
-			`${where ? `${where} · ` : ""}${text}${since ? ` · ${since}` : ""}`,
+			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${since ? ` · ${since}` : ""}`,
 		);
 		m.since = { from: now, n: 0, shots: new Map(), paused: 0 };
 		m.wholes = [];
 	}
+};
+
+// THE PAGE'S OWN SPEED, CHECKED: with each line into the log, the same sums
+// done for a couple of ms, and the same small things made and let go - how
+// many of each in a ms. A phone hot, its chip slowed: both fewer, the page's
+// work on a frame up with them. The page's work up and the sums as many:
+// not the phone - the browser clearing up after the page, say (the things
+// made fewer), or more to work out. (Timed from a tick of the clock: a
+// phone's tells the ms alone.)
+const CHECK_MS = 2;
+const CHECK_BATCH = 500;
+let checkX = 1;
+// (Kept where the page can read them: neither left out as doing nothing.)
+export let checkMade: { a: number; b: number[] } | undefined;
+const sumsBatch = () => {
+	for (let i = 0; i < CHECK_BATCH; i++) {
+		checkX = checkX * 0.999999 + 1e-7;
+	}
+};
+const madeBatch = () => {
+	for (let i = 0; i < CHECK_BATCH; i++) {
+		checkMade = { a: i, b: [i, checkX] };
+	}
+};
+const perMs = (batch: () => void): number => {
+	const t0 = performance.now();
+	let from = t0;
+	// (From a tick: waited for, a ms at most.)
+	while ((from = performance.now()) === t0) {
+		// (Waiting.)
+	}
+	let n = 0;
+	let now = from;
+	while ((now = performance.now()) - from < CHECK_MS) {
+		batch();
+		n += 1;
+	}
+	return (n * CHECK_BATCH) / (now - from);
+};
+// (The first time, each done once before it is timed: the browser's first
+// go at the same sums slower than every go after it.)
+let checkWarm = false;
+const speedCheck = (): string => {
+	if (!checkWarm) {
+		checkWarm = true;
+		perMs(sumsBatch);
+		perMs(madeBatch);
+	}
+	const sums = perMs(sumsBatch);
+	const things = perMs(madeBatch);
+	return `speed check ${Math.round(sums / 1000)}k sums, ${Math.round(things / 1000)}k things made a ms`;
 };
 
 // The card's time on a frame, and on each part that took it any.

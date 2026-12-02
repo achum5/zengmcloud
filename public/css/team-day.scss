@@ -11,6 +11,14 @@
 		background: #040406;
 		border-radius: 6px;
 		overflow: hidden;
+		// (Nothing of it till its picture is up - not a black box while it
+		// gets ready - then in, gently.)
+		opacity: 0;
+		transition: opacity 0.4s ease-out;
+
+		&[data-up] {
+			opacity: 1;
+		}
 
 		// (What went wrong in it, if anything did.)
 		> p {

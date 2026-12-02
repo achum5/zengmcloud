@@ -3746,6 +3746,24 @@ table.sticky-iv {
 	font-weight: bold;
 }
 
+// Player page Ratings table: a rating that went up or down since the season
+// before. A background image rather than a color, so it sits on top of the
+// row stripes and the sorted-column shading instead of replacing them.
+$rating-up-alpha: 0.2 !default;
+$rating-down-alpha: 0.2 !default;
+.rating-up {
+	background-image: linear-gradient(
+		rgba($success, $rating-up-alpha),
+		rgba($success, $rating-up-alpha)
+	);
+}
+.rating-down {
+	background-image: linear-gradient(
+		rgba($danger, $rating-down-alpha),
+		rgba($danger, $rating-down-alpha)
+	);
+}
+
 .row-gap-0 {
 	row-gap: 0 !important;
 }

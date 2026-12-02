@@ -505,6 +505,9 @@ type Props = {
 	// Not a frame drawn or stepped for now - the page round it busy (see
 	// TeamDay.tsx): held where it is, on again from there.
 	held?: boolean;
+	// Its picture up out of black the first time (its first frames made
+	// ready under it - see warming): told once.
+	onShown?: () => void;
 	// A play the page asks to see again (a highlight tapped): the line that
 	// ended at `cursor`, shown again each time `n` goes up (see askedReplay).
 	replayAsk?: { n: number; cursor: number };
@@ -577,6 +580,7 @@ const Court3D = ({
 	onLost,
 	preview = false,
 	held = false,
+	onShown,
 	authored: authoredProp,
 	replayAsk,
 	onShots,
@@ -2160,6 +2164,7 @@ const Court3D = ({
 		preview,
 		authored,
 		held,
+		onShown,
 	});
 	live.current = {
 		cursor,
@@ -2203,6 +2208,7 @@ const Court3D = ({
 		preview,
 		authored,
 		held,
+		onShown,
 	};
 
 	// A highlight tapped: that play again, the game held while it shows -
@@ -2248,6 +2254,8 @@ const Court3D = ({
 		let warming:
 			| { from?: number; first?: number; at?: number; onTime: number }
 			| undefined = gpu ? { onTime: 0 } : undefined;
+		// (Its picture up out of black, told the page: see onShown.)
+		let saidShown = false;
 		const meter = meterHere() ? makeMeter() : undefined;
 		// (With it, the calls to the card counted - see gpu/glCount.ts.)
 		const glCount = meter && gpu ? glCounted(gpu.gl) : undefined;
@@ -2969,6 +2977,10 @@ const Court3D = ({
 						);
 					}
 				}
+				if (!warming && !saidShown) {
+					saidShown = true;
+					live.current.onShown?.();
+				}
 				const done = performance.now();
 				// (The page's work in the frame itself.)
 				const work = done - (early ? from : began) - (card?.waited ?? 0);
@@ -3006,7 +3018,13 @@ const Court3D = ({
 					cardShownAt !== undefined &&
 					!benchStep()
 				) {
-					const all = work + (early ? prepped - began : 0);
+					// (The page's: its work on the frame, worked out ahead or
+					// not, and the browser's own on the page after the frame
+					// before - see aheadHeld. Without that, frames 19 ms apart
+					// with the page on them 15 of it read as the card's, and
+					// the picture went coarser for nothing: Alex's phone,
+					// 2026-12-02.)
+					const all = work + (early ? prepped - began + aheadHeld : 0);
 					const was = cardRes.level;
 					if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole)) {
 						logLine(
@@ -3066,6 +3084,7 @@ const Court3D = ({
 							sheet: card?.sheet,
 							card: card?.card,
 							faces: card?.faces,
+							men: card?.menCount,
 							whole: card?.whole,
 							where: `${
 								staging

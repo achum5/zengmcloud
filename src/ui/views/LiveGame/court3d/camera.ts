@@ -168,26 +168,31 @@ export type Projected = {
 	k: number;
 };
 
+// (The way to it from the camera as three plain numbers, not a point made
+// and thrown away: asked many thousands of times a frame.)
 export const project = (cam: Camera, p: Pt3): Projected => {
+	const { pos, fwd, right, up } = cam;
+	const dx = p.x - pos.x;
+	const dy = p.y - pos.y;
 	if (cam.upright) {
 		// The spot on the floor beneath it, in perspective; then straight up
 		// the screen by its height, at the floor's scale there.
-		const d = { x: p.x - cam.pos.x, y: p.y - cam.pos.y, z: -cam.pos.z };
-		const depth = Math.max(0.5, dot(d, cam.fwd));
+		const dz = -pos.z;
+		const depth = Math.max(0.5, dx * fwd.x + dy * fwd.y + dz * fwd.z);
 		const k = cam.f / depth;
 		return {
-			x: cam.cx + dot(d, cam.right) * k,
-			y: cam.cy - (dot(d, cam.up) + p.z) * k,
+			x: cam.cx + (dx * right.x + dy * right.y + dz * right.z) * k,
+			y: cam.cy - (dx * up.x + dy * up.y + dz * up.z + p.z) * k,
 			depth,
 			k,
 		};
 	}
-	const d = sub(p, cam.pos);
-	const depth = Math.max(0.5, dot(d, cam.fwd));
+	const dz = p.z - pos.z;
+	const depth = Math.max(0.5, dx * fwd.x + dy * fwd.y + dz * fwd.z);
 	const k = cam.f / depth;
 	return {
-		x: cam.cx + dot(d, cam.right) * k,
-		y: cam.cy - dot(d, cam.up) * k,
+		x: cam.cx + (dx * right.x + dy * right.y + dz * right.z) * k,
+		y: cam.cy - (dx * up.x + dy * up.y + dz * up.z) * k,
 		depth,
 		k,
 	};

@@ -81,6 +81,8 @@ const TeamDayPicture = ({
 	const [shown, setShown] = useState(
 		typeof document === "undefined" || !document.hidden,
 	);
+	// Its picture up: till then nothing of it to see, not even its box.
+	const [up, setUp] = useState(false);
 	const touched = useTouched();
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
 	useEffect(() => {
@@ -127,7 +129,7 @@ const TeamDayPicture = ({
 		};
 	}, [seen, wanted, shown, gameSimInProgress, scene]);
 	return (
-		<div ref={ref} className="team-day-picture">
+		<div ref={ref} className="team-day-picture" data-up={up ? "" : undefined}>
 			{wanted ? (
 				// (If it goes wrong, only the picture does - never the page round
 				// it - and it is tried again the next day.)
@@ -140,6 +142,9 @@ const TeamDayPicture = ({
 							day={day}
 							playing={seen && shown}
 							held={!seen || !shown || touched || !!gameSimInProgress}
+							onShown={() => {
+								setUp(true);
+							}}
 						/>
 					</Suspense>
 				</ErrorBoundary>
@@ -167,7 +172,13 @@ const useTeamDayShown = (tid: number) => {
 				await whenQuiet(400, stop.signal);
 				const got = await toWorker("main", "getTeamDay", tid);
 				if (!stop.signal.aborted) {
-					setShown(got);
+					// (The same as it was - a pick in the draft, a game
+					// elsewhere: the picture goes on as it is, not made again.)
+					setShown((was) =>
+						was && got && JSON.stringify(was) === JSON.stringify(got)
+							? was
+							: got,
+					);
 				}
 			} catch {
 				// (Nothing to show.)

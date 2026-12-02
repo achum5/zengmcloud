@@ -12,6 +12,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 945,
+		date: "2026-12-02",
+		text: "The Team Day locker room after your team's game now matches how it went: calm after a loss, happy after a win, a little happier after a playoff win, and after the win that takes a playoff series the whole team is up celebrating, hugging, with the coaches in there with them.",
+	},
+	{
+		n: 944,
+		date: "2026-12-02",
+		text: "Player pages: in the Ratings table, a rating that went up since the year before is now shaded green and one that went down is shaded red, so a player's progs stand out without comparing numbers. It goes by the numbers shown, so it gives away nothing the table didn't already.",
+	},
+	{
+		n: 943,
+		date: "2026-12-02",
+		text: "3D games: injured players wearing shorts on the bench no longer look hollow up close. Looking up the legs of the shorts as they sit, you now see their legs inside instead of seeing into and through the shorts.",
+	},
+	{
+		n: 942,
+		date: "2026-12-02",
+		text: "The Team Day picture on the roster comes up much sooner on iPhones (it could take a minute), and there's no more black box while it gets ready: it fades in once it's ready, and it no longer starts over each time a pick is made in the draft.",
+	},
+	{
 		n: 941,
 		date: "2026-12-02",
 		text: "3D players: a foot leaving the floor now rises smoothly instead of being thrown up in one frame, and quick steps swing the foot lower. A player turning his head far round to watch the ball now turns his shoulders a little with it instead of twisting only his neck.",
