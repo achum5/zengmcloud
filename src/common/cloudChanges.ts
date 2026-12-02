@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 920,
+		date: "2026-12-02",
+		text: "3D games run smoother on phones. Players far enough from the camera are now drawn with simpler shapes that look the same at that size, which takes a big load off the phone's graphics chip. Up close they keep all their detail.",
+	},
+	{
 		n: 919,
 		date: "2026-12-02",
 		text: "3D scenes on phones stay sharp when the slowdown isn't the picture's fault. The picture is only drawn smaller when the phone's graphics chip is actually busy, so scenes like the team's day on the roster no longer go blurry for nothing. Phones that had gone blurry are back to the sharp picture.",

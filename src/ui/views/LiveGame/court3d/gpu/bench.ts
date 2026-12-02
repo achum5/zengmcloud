@@ -3,8 +3,8 @@
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then a part of what the card draws left out or
 // drawn more simply, as it is again, the next part, as it is again... (the
-// men's bodies a size coarser, drawn with one man's pictures or one man's
-// paint for all, drawn twice over, left out) - and the page's time in each frame
+// men's bodies a size coarser, their reflections, their bodies, the men
+// left out) - and the page's time in each frame
 // (the middle one of each way), frames a second, the card's own time on a
 // frame (of those it was waited for, every few frames, the mean - the
 // longest and shortest tenth left out: a phone's clock tells it to the ms
@@ -22,16 +22,18 @@
 // body, every man made ready every frame or none again at all, without the
 // page's sheet or with it drawn as it was, the baskets, table and seats,
 // the men's heads, a body coarser, the men painted plain, three pixels in
-// four, the men's own shade, their shadows, their hands - there for when
-// they are wanted again. In Alex's tests, 2026-12-01, against 9 ms or so as
-// it is: no men saved 4.3, no bodies 1.6, their own shade 0.1 to 1.2,
+// four, the men's own shade, their shadows, their hands, their bodies with
+// one man's pictures or one man's paint for all or drawn twice over, the
+// stands, the numbers not sent - there for when they are wanted again. In
+// Alex's tests, 2026-12-01, against 9 ms or so as it is: no men saved 4.3, no bodies 1.6, their own shade 0.1 to 1.2,
 // three pixels in four 0.8, the numbers not sent 1.2 to 1.4, reflections,
 // shadows, hands 1 at most, painted plain 0.1, the stands none - and their
 // own shade worked out at half precision nothing. On 2026-12-02, against
 // 14.5: no bodies 5.5, no men 6.1, reflections 1.0, the bigger stands 0.4,
-// the numbers not sent 0.4 now only the hands in use are sent. The bodies,
-// then - not their paint, nor their shapes' every point, the men's shadows
-// cast as cheap as they are: what of drawing them one by one?)
+// the numbers not sent 0.4 now only the hands in use are sent. And against
+// 17.4: the bodies a size coarser 4.5, left out 7.9, drawn twice over 7.8
+// more - with one man's pictures for all, or one man's paint, nothing
+// either: what costs is how many faces they have (see men.ts LOD_TALL).)
 
 import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
@@ -78,13 +80,11 @@ export const BENCH_STEPS: readonly BenchStep[] = [
 	AS_IS,
 	{ name: "bodies coarser", free: true, ahead: true, cut: "coarse" },
 	AS_IS,
-	{ name: "one man's pictures", free: true, ahead: true, cut: "pictures" },
-	AS_IS,
-	{ name: "one man's paint", free: true, ahead: true, cut: "own" },
-	AS_IS,
-	{ name: "bodies twice", free: true, ahead: true, cut: "twice" },
+	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
 	AS_IS,
 	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
+	AS_IS,
+	{ name: "no men", free: true, ahead: true, cut: "men" },
 	AS_IS,
 	// (Their hair, once it is on: see hair3d.ts.)
 	...(HAIR3D.on
