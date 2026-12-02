@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 938,
+		date: "2026-12-02",
+		text: "3D games run smoother, most of all from the courtside, baseline, corner and end cameras: the stands, seats and fans are now drawn only where the camera is looking, about half the work for the graphics card on those cameras. The picture is the same.",
+	},
+	{
 		n: 937,
 		date: "2026-12-02",
 		text: "3D games: the rims and nets are easier to see from the game cameras, most of all on phones. From far away the orange rim and the net's cords keep a little more thickness on the screen and the net is a brighter white. Up close they look exactly as before.",
