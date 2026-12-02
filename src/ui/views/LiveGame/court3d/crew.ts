@@ -21,6 +21,8 @@ import { shade, type Look } from "./figure.ts";
 import {
 	atBreakOfficial,
 	attackDir,
+	attacks,
+	endX,
 	benchX,
 	BREAK_OFFICIALS,
 	COURT_H,
@@ -32,7 +34,6 @@ import {
 	huddleCoach,
 	other,
 	RIM_Z,
-	rimX,
 	spot,
 	type Pt,
 	type Pt3,
@@ -1726,7 +1727,7 @@ const cuesBefore = (tl: CourtTimeline, t: number, span = CUE_MS): Cue[] => {
 			});
 			out.push(wave(f.at ?? ballSpot(tl, f.t), false));
 			if (f.rim !== undefined) {
-				out.push(wave({ x: rimX(f.rim), y: COURT_H / 2 }, true));
+				out.push(wave({ x: endX(f.rim), y: COURT_H / 2 }, true));
 			}
 		} else if (f.kind === "whistle" && f.call) {
 			const dir = f.team === undefined ? 1 : attackDir(f.team);
@@ -3194,15 +3195,17 @@ const flashOf = (
 		return undefined;
 	}
 	// A dunk names its rim; a roar's team attacks the rim at its end, a
-	// block's defends it.
+	// block's defends it (the end each attacks as the baskets are now).
 	const end =
 		fx.kind === "dunk"
 			? fx.rim
 			: fx.kind === "block"
 				? fx.team === undefined
 					? undefined
-					: other(fx.team)
-				: fx.team;
+					: attacks(other(fx.team))
+				: fx.team === undefined
+					? undefined
+					: attacks(fx.team);
 	if (end !== st.team) {
 		return undefined;
 	}

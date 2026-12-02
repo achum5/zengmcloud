@@ -257,6 +257,43 @@ describe("portraitJersey", () => {
 		assert.isAbove(golds(withNeck(GOLD)), 1000);
 	});
 
+	test("pinstripes run straight down him, not bent with his armholes", () => {
+		const GRAY = [200, 200, 200];
+		const stripes: [number, number, number, number, number[]][] = [];
+		for (let x = 36; x < 128; x += 8) {
+			stripes.push([x, ART_JERSEY.y, x + 1, ART_JERSEY.y + ART_JERSEY.h, GRAY]);
+		}
+		const { data, width, height } = portraitOf(picture(stripes), {
+			jersey: "#888888",
+			trim: "#123456",
+		}).pixels;
+		const centers = (j: number) => {
+			const out: number[] = [];
+			let start = -1;
+			for (let i = 0; i <= width; i++) {
+				const o = (j * width + i) * 4;
+				const gray = i < width && data[o]! > 120 && data[o + 1]! > 120;
+				if (gray && start < 0) {
+					start = i;
+				} else if (!gray && start >= 0) {
+					out.push((start + i - 1) / 2);
+					start = -1;
+				}
+			}
+			return out;
+		};
+		const low = centers(height - 6);
+		const high = centers(Math.round(height * 0.5));
+		assert.isAtLeast(low.length, 6);
+		assert.isAtLeast(high.length, low.length - 1);
+		for (const x of high) {
+			assert.isTrue(
+				low.some((l) => Math.abs(l - x) <= 1.5),
+				`a stripe at ${x} up his chest is at ${low.join(", ")} lower down`,
+			);
+		}
+	});
+
 	test("thin trim stripes are drawn so they can be told apart when small", () => {
 		const widths = (bands: { color: string; depth: number }[]) =>
 			bands.map((b, i) => [

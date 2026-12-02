@@ -20,6 +20,10 @@ import {
 } from "../courtSpots.ts";
 import {
 	attackDir,
+	attacks,
+	basketsSwitched,
+	depthOf,
+	setBaskets,
 	BENCH_SEATS,
 	benchLaneY,
 	benchWay,
@@ -203,7 +207,12 @@ import {
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
 import { stagingBeat } from "./stagingTick.ts";
-import { trimBefore, type CourtPart, type Staged } from "./parts.ts";
+import {
+	inSecondHalf,
+	trimBefore,
+	type CourtPart,
+	type Staged,
+} from "./parts.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { isLefty, withHands } from "./lefty.ts";
@@ -687,6 +696,9 @@ export type ScreenNote = {
 };
 
 export type CourtTimeline = {
+	// From when on the baskets are switched - the start of the game's first
+	// part in the second half (see geometry.ts, parts.ts's inSecondHalf).
+	switchedFrom?: number;
 	tracks: Map<number, Track>;
 	// How low each man the game has ratings for keeps his dribble, his own
 	// way (-1 to 1: see dribbleArm) - by his handle.
@@ -1288,21 +1300,26 @@ const LOST_IT_AWAY = 0.34;
 // Where a shot is to be taken from, if its line says (`at`, feet on the
 // court: see the gamecast's withShotSpots) - a clip of a shot on the shot
 // chart taken where the chart has it - and it is a spot on his own end.
+// (The line's spot is on the end the team attacks in the first half: in the
+// second half, the same spot at the other end - see basketsSwitched.)
 const shotAtOf = (e: RawEvent, team: Side): Pt | undefined => {
-	const at = (e as { at?: unknown }).at as { x?: unknown; y?: unknown };
+	const raw = (e as { at?: unknown }).at as { x?: unknown; y?: unknown };
 	if (
-		!at ||
-		typeof at.x !== "number" ||
-		typeof at.y !== "number" ||
-		!Number.isFinite(at.x) ||
-		!Number.isFinite(at.y) ||
-		at.y < 0 ||
-		at.y > COURT_H ||
-		Math.abs(at.x - rimX(team)) > COURT_W / 2
+		!raw ||
+		typeof raw.x !== "number" ||
+		typeof raw.y !== "number" ||
+		!Number.isFinite(raw.x) ||
+		!Number.isFinite(raw.y)
 	) {
 		return undefined;
 	}
-	return { x: at.x, y: at.y };
+	const at = basketsSwitched()
+		? { x: COURT_W - raw.x, y: COURT_H - raw.y }
+		: { x: raw.x, y: raw.y };
+	if (at.y < 0 || at.y > COURT_H || Math.abs(at.x - rimX(team)) > COURT_W / 2) {
+		return undefined;
+	}
+	return at;
 };
 // Down hurt (see the injury line): this long at the least (ms) - and long
 // enough for his trainer, off the bench this long after (ms), at this pace
@@ -1930,7 +1947,7 @@ const CORNER_WIDE = COURT_H / 2 - SIDELINE_GAP;
 const CORNER_BEHIND = Math.min(22 + THREE_CLEAR, spotXY("R_corner")[0]);
 const behindArc = (team: Side, p: Pt): Pt | undefined => {
 	const rim = { x: rimX(team), y: COURT_H / 2 };
-	const depth = team === 0 ? p.x : COURT_W - p.x;
+	const depth = depthOf(team, p);
 	if (depth < 14) {
 		const across = Math.abs(p.y - rim.y);
 		if (across >= CORNER_BEHIND) {
@@ -8387,7 +8404,7 @@ class Director {
 	}
 
 	private inBackcourt(team: Side, p: Pt): boolean {
-		return team === 1 ? p.x < COURT_W / 2 : p.x > COURT_W / 2;
+		return attackDir(team) === 1 ? p.x < COURT_W / 2 : p.x > COURT_W / 2;
 	}
 
 	// The ball theirs in the open floor, the other five turn and get back at
@@ -12982,7 +12999,7 @@ class Director {
 	// anywhere at all on the floor, for him to go across the whole of it to
 	// get there.
 	private shotSpotNear(team: Side, zone: Zone, from: Pt, deep = 0): Pt {
-		const depth = team === 0 ? from.x : COURT_W - from.x;
+		const depth = depthOf(team, from);
 		const dx = depth - RIM_INSET;
 		const dy = from.y - COURT_H / 2;
 		// In the corner, a three is a corner three: down the line where he is.
@@ -13853,7 +13870,7 @@ class Director {
 		this.effect("whistle", release + 150, {
 			call: "noBasket",
 			at: P,
-			rim: team,
+			rim: attacks(team),
 		});
 		const made = roll < (anim === "heave" ? LATE_MAKE / 2 : LATE_MAKE);
 		const play = this.playAtRim(
@@ -13870,7 +13887,7 @@ class Director {
 			this.rimClanks(play, team);
 			const p = play.found.play;
 			if (p.made) {
-				this.effect("swish", play.t0 + p.decided + 20, { rim: team });
+				this.effect("swish", play.t0 + p.decided + 20, { rim: attacks(team) });
 				return this.dropThrough(play.t0, p, {
 					x: rim.x - dir * 2.5,
 					y: rim.y + (roll - 0.5) * 4,
@@ -13901,7 +13918,7 @@ class Director {
 			z: RIM_Z + 0.12,
 		};
 		this.fly(release, at, { pid: shooter }, iron);
-		this.effect("clank", at, { rim: team });
+		this.effect("clank", at, { rim: attacks(team) });
 		const away = clampPt({ x: rim.x - dir * 9, y: rim.y + (roll - 0.5) * 12 });
 		this.bounce(at, at + 1400, iron, away, 3, 2.4);
 		return at + 1400;
@@ -17059,7 +17076,7 @@ class Director {
 	private rimClanks(play: AtRim, team: Side) {
 		for (const h of play.found.play.touches) {
 			if (h.t <= play.found.play.decided + 1) {
-				this.effect("clank", play.t0 + h.t, { rim: team });
+				this.effect("clank", play.t0 + h.t, { rim: attacks(team) });
 			}
 		}
 	}
@@ -21658,7 +21675,7 @@ class Director {
 			if (shot.dunk) {
 				this.fly(at, at + 70, { pid: shot.pid }, top);
 				this.effect("dunk", at + 50, {
-					rim: team,
+					rim: attacks(team),
 					big:
 						shot.finish === "poster" ||
 						shot.zone === "tipIn" ||
@@ -21709,7 +21726,7 @@ class Director {
 			// one through contact.
 			const buzzer = typeof e.clock === "number" && e.clock < BUZZER_SECS;
 			this.effect("swish", t0 + 20, {
-				rim: team,
+				rim: attacks(team),
 				...(!shot.dunk &&
 				(buzzer ||
 					typeof e.pidFoul === "number" ||
@@ -22002,7 +22019,7 @@ class Director {
 				this.phase = "loose";
 				return;
 			}
-			this.effect("clank", at, { rim: team });
+			this.effect("clank", at, { rim: attacks(team) });
 			let from = shot.target;
 			let t = at;
 			if (
@@ -22010,7 +22027,7 @@ class Director {
 				(shot.finish === "rimOut" || shot.finish === "rollOut")
 			) {
 				({ t, at: from } = this.rollAround(team, at, from));
-				this.effect("clank", t, { rim: team });
+				this.effect("clank", t, { rim: attacks(team) });
 			}
 			this.rueMiss(shot, i, t);
 			const next = this.afterMiss(
@@ -22442,7 +22459,7 @@ class Director {
 				this.fly(at, at + 140, top, rimPt(team, -2.3));
 				this.bounce(at + 140, at + 800, rimPt(team, -2.3), settle, 2, 1.8);
 			}
-			this.effect("swish", at + 20, { rim: team });
+			this.effect("swish", at + 20, { rim: attacks(team) });
 			// (Another to come: on once it has come to rest, to go back out.)
 			this.beat(
 				i,
@@ -22464,7 +22481,7 @@ class Director {
 				still = floor.t + this.bounceSpan(floor.h0, 2, 700);
 				this.bounce(floor.t, still, floor.at, away, 2, floor.h0);
 			} else {
-				this.effect("clank", at, { rim: team });
+				this.effect("clank", at, { rim: attacks(team) });
 				this.bounce(at, at + 700, target, away, 2, 1.6);
 			}
 			this.beat(i, e.type, at, Math.max(at + 650, still, fives));
@@ -22485,7 +22502,7 @@ class Director {
 			this.beat(i, e.type, at, nextT);
 			this.phase = "loose";
 		} else {
-			this.effect("clank", at, { rim: team });
+			this.effect("clank", at, { rim: attacks(team) });
 			const nextT = this.afterMiss(
 				at,
 				target,
@@ -24440,7 +24457,7 @@ class Director {
 		const jumper = e.pid as number;
 		const loser = e.pid2 as number;
 		const c = { x: COURT_W / 2, y: COURT_H / 2 };
-		const side = (t: Side) => (t === 1 ? -1 : 1); // each team lines up on the side it defends
+		const side = (t: Side) => -attackDir(t); // each team lines up on the side it defends
 		// Out of the huddles for overtime, the ball comes out with them:
 		// whoever has it - or picks it up off the floor - carries it out and
 		// gives it to the official at the circle once he is at his place.
@@ -25738,7 +25755,7 @@ class Director {
 					continue;
 				}
 				// The lane, where he cannot stand three seconds.
-				const base = team === 0 ? 0 : COURT_W;
+				const base = attacks(team) === 0 ? 0 : COURT_W;
 				const inLane = (q: Pt) =>
 					Math.abs(q.x - base) < 19 && Math.abs(q.y - COURT_H / 2) < 8;
 				// His man: whoever is marking him then - or, failing that, the
@@ -35307,6 +35324,10 @@ export type CourtInput = {
 	// ... or each shot's half-court possession by the engine learned from NBA
 	// tracking (see learned/), the weights in (see learned/load.ts).
 	learned?: boolean;
+	// Each team at the one end all game, the baskets never switched at
+	// halftime - as the whole game staged in one piece has it (tests: the
+	// parts put together against it).
+	oneEnd?: boolean;
 };
 
 // (Staged to the bit the same on every device - see sameMath.)
@@ -35343,6 +35364,7 @@ const compileHere = (
 		possession,
 		floor,
 		learned,
+		oneEnd,
 	}: CourtInput,
 	part?: CourtPart,
 	last = true,
@@ -35360,43 +35382,58 @@ const compileHere = (
 	const to = part ? Math.min(part.to, events.length - 1) : events.length - 1;
 	let from: number | undefined;
 	let ownFrom: Map<number, number> | undefined;
-	for (let i = 0; i <= to; i++) {
-		if (part && i === part.from && i > 0) {
-			from = d.T;
-			ownFrom = trimBefore(d, from);
+	// A part in the second half (or overtime): the baskets switched from its
+	// start on, the lines before it staged as they were (see geometry.ts).
+	let switchedFrom: number | undefined;
+	const wasSwitched = basketsSwitched();
+	try {
+		for (let i = 0; i <= to; i++) {
+			if (part && i === part.from && i > 0) {
+				from = d.T;
+				ownFrom = trimBefore(d, from);
+				if (!oneEnd && inSecondHalf(events, i)) {
+					switchedFrom = from;
+					setBaskets(true);
+				}
+			}
+			const e = events[i];
+			if (!e || typeof e.type !== "string") {
+				continue;
+			}
+			if (!isLineItem(e)) {
+				d.trackScore(e);
+				continue;
+			}
+			if (e.clipStart === true) {
+				d.newClip(e);
+			}
+			d.onTime(e, i);
+			d.noteClock(e);
+			stagingBeat();
 		}
-		const e = events[i];
-		if (!e || typeof e.type !== "string") {
-			continue;
+		const tl: Staged = d.finish();
+		if (from !== undefined) {
+			tl.from = from;
+			tl.ownFrom = ownFrom;
 		}
-		if (!isLineItem(e)) {
-			d.trackScore(e);
-			continue;
+		const nets = learned ? netsNow() : undefined;
+		if (floor || nets) {
+			withFloor(tl, events, players, gid ?? 0, nets);
 		}
-		if (e.clipStart === true) {
-			d.newClip(e);
+		noCarry(tl, from);
+		if (!last) {
+			tl.upTo = to + 1;
+			if (from === undefined) {
+				tl.opening = tl.end;
+			}
 		}
-		d.onTime(e, i);
-		d.noteClock(e);
-		stagingBeat();
+		if (switchedFrom !== undefined) {
+			tl.switchedFrom = switchedFrom;
+		}
+		return tl;
+	} finally {
+		setBaskets(wasSwitched);
 	}
-	const tl: Staged = d.finish();
-	if (from !== undefined) {
-		tl.from = from;
-		tl.ownFrom = ownFrom;
-	}
-	const nets = learned ? netsNow() : undefined;
-	if (floor || nets) {
-		withFloor(tl, events, players, gid ?? 0, nets);
-	}
-	noCarry(tl, from);
-	if (!last) {
-		tl.upTo = to + 1;
-		if (from === undefined) {
-			tl.opening = tl.end;
-		}
-	}
-	return tl;
 };
 
 // (For tests: the whole game staged with every `every`-th line staged,

@@ -14,10 +14,51 @@ export const RIM_R = 0.75;
 
 export const other = (t: Side): Side => (t === 0 ? 1 : 0);
 
+// THE BASKETS SWITCH AT HALFTIME. NBA rule 4, section I: the visitors pick
+// the basket they attack in the first half, the teams change baskets for the
+// second half, and every overtime counts as more of the second half. So in
+// the first half the visitors (display team 0) attack the LEFT rim, the end
+// their own bench is at, and the home team the right; from the second half
+// on the other way round - each defending in front of its own bench, as
+// visitors pick it to be at the end of a game. The benches, the table and
+// the building stay where they are.
+//
+// Staged a part at a time, every part in the second half is staged with the
+// baskets switched (see the director's compileHere), and the picture of a
+// moment on from it drawn so (see switchedAt): what is worked out from
+// which end a team attacks goes by `attacks`, the end it is.
+let switched = false;
+export const basketsSwitched = (): boolean => switched;
+// What f works out, with the baskets switched (or not) while it does.
+export const withBaskets = <T>(on: boolean, f: () => T): T => {
+	const was = switched;
+	switched = on;
+	try {
+		return f();
+	} finally {
+		switched = was;
+	}
+};
+// (For a staging switching them part way through itself: see compileHere.)
+export const setBaskets = (on: boolean) => {
+	switched = on;
+};
+// Whether the baskets are switched at t in a game staged so far: from the
+// first part of it in the second half on.
+export const switchedAt = (tl: { switchedFrom?: number }, t: number): boolean =>
+	tl.switchedFrom !== undefined && t >= tl.switchedFrom;
+// The end a display team attacks (0 the left, 1 the right), and that end's
+// rim.
+export const attacks = (t: Side): Side => (switched ? other(t) : t);
+export const endX = (end: Side): number =>
+	end === 0 ? RIM_INSET : COURT_W - RIM_INSET;
+
 // The rim a display team attacks, and which way along x that is.
-export const rimX = (t: Side): number =>
-	t === 0 ? RIM_INSET : COURT_W - RIM_INSET;
-export const attackDir = (t: Side): 1 | -1 => (t === 1 ? 1 : -1);
+export const rimX = (t: Side): number => endX(attacks(t));
+export const attackDir = (t: Side): 1 | -1 => (attacks(t) === 1 ? 1 : -1);
+// How far from the baseline he is, at the end team t attacks.
+export const depthOf = (t: Side, p: Pt): number =>
+	attacks(t) === 0 ? p.x : COURT_W - p.x;
 export const rimPt = (t: Side, dz = 0): Pt3 => ({
 	x: rimX(t),
 	y: COURT_H / 2,
@@ -26,7 +67,7 @@ export const rimPt = (t: Side, dz = 0): Pt3 => ({
 
 // A point given as depth from the attacked baseline and position across.
 export const spot = (t: Side, depth: number, across: number): Pt => ({
-	x: t === 0 ? depth : COURT_W - depth,
+	x: attacks(t) === 0 ? depth : COURT_W - depth,
 	y: across,
 });
 

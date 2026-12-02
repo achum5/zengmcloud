@@ -28,7 +28,8 @@
 // (The new sim only: called on the play's runs before they are stepped.)
 
 import type { Act, BallSeg, Move, Track } from "../director.ts";
-import { COURT_H, COURT_W, inPlay, rimX } from "../geometry.ts";
+import { COURT_H, COURT_W, depthOf, inPlay, rimX } from "../geometry.ts";
+import { RIM_INSET } from "../../courtSpots.ts";
 import { alongShape, paceAlong, runMs, runShape } from "../motion.ts";
 import type { AnimName } from "../poses.ts";
 
@@ -1284,7 +1285,7 @@ const offTheBoard = (tr: Track, c: Act, ball: readonly BallSeg[]): boolean => {
 	if (!land && moves[i]!.t0 < from) {
 		out.push({ ...moves[i]!, t1: from, from: { ...P }, to: { ...P } });
 	}
-	for (let t = from; t < n.t0 - 1; ) {
+	for (let t = from; t < n.t0 - 1;) {
 		const t1 = Math.min(n.t0, t + OUT_STEP);
 		const dt = (t1 - t) / 1000;
 		const s1 =
@@ -1406,10 +1407,10 @@ const ARC_CLEAR = 0.5;
 
 // How far past the three-point line (feet) at the end `team` attacks.
 const pastArc = (team: number, p: { x: number; y: number }): number => {
-	const depth = team === 0 ? p.x : COURT_W - p.x;
+	const depth = depthOf(team === 1 ? 1 : 0, p);
 	return depth < 14
 		? Math.abs(p.y - COURT_H / 2) - 22
-		: Math.hypot(depth - rimX(0), p.y - COURT_H / 2) - 23.75;
+		: Math.hypot(depth - RIM_INSET, p.y - COURT_H / 2) - 23.75;
 };
 
 // Every jumper laid on through the air, where the play has the man go up

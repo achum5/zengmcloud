@@ -28,6 +28,7 @@
 
 import type { CourtTimeline, Fx } from "./director.ts";
 import type { Blend } from "./evaluate.ts";
+import { switchedAt } from "./geometry.ts";
 import { ANIMS, type AnimName } from "./poses.ts";
 
 // HOW EACH SITS WATCHING, and how often (out of the weights' sum).
@@ -404,9 +405,11 @@ const plays = (tl: CourtTimeline, team: 0 | 1): Play[] => {
 				f.rim !== undefined &&
 				f.t - missed > 1500
 			) {
-				// (Its first off the rim.)
+				// (Its first off the rim - the rim of the end the team that
+				// missed attacks, the baskets switched after halftime: see
+				// geometry.ts.)
 				missed = f.t;
-				add(f.rim, "miss");
+				add(switchedAt(tl, f.t) ? (f.rim === 0 ? 1 : 0) : f.rim, "miss");
 			}
 		}
 		for (const list of p) {

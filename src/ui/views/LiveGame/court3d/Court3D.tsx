@@ -146,7 +146,14 @@ import { bareFace } from "./offCourt.ts";
 import { courtRosterOf, courtTeamsOf, introKindOf } from "./courtInput.ts";
 import { dressKit } from "./kitArt.ts";
 import { logoPicture } from "./logoPicture.ts";
-import { COURT_H, COURT_W, rimX, type Side } from "./geometry.ts";
+import {
+	COURT_H,
+	COURT_W,
+	rimX,
+	type Side,
+	switchedAt,
+	withBaskets,
+} from "./geometry.ts";
 import { eventsMatchRoster } from "./rosterMatch.ts";
 import { Caption, Overlays } from "./Overlays.tsx";
 import {
@@ -2405,8 +2412,22 @@ const Court3D = ({
 		};
 		let aheadOther = 0;
 
-		// (`early`: worked out ahead - drawn when `ahead` says.)
+		// Each frame drawn with the baskets as they are at the moment shown:
+		// switched in the second half (see geometry.ts).
 		const tick = (
+			now: number,
+			draw: boolean,
+			still: boolean,
+			early = false,
+		) => {
+			const tl = live.current.timeline;
+			const s = play.current;
+			withBaskets(!!tl && switchedAt(tl, s.replay ? s.replay.at : s.t), () =>
+				tickHere(now, draw, still, early),
+			);
+		};
+		// (`early`: worked out ahead - drawn when `ahead` says.)
+		const tickHere = (
 			now: number,
 			draw: boolean,
 			still: boolean,
