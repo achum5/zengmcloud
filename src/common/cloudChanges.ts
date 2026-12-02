@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 929,
+		date: "2026-12-02",
+		text: "3D arena: the crowd in the stands is now real 3D people made in Blender instead of drawn ones. Men, women and kids of every build, in team jerseys, T-shirts, jackets and suits, sitting, standing, clapping, waving their arms and towels, and holding up their phones as the game goes.",
+	},
+	{
 		n: 928,
 		date: "2026-12-02",
 		text: "Trading cards: Big Season cards. A player gets one for a season of 30 points, 13 rebounds, 10 assists, 2.5 steals or 2.5 blocks a game, for 2,000 points or 300 threes, for averaging a triple-double and for a 50-40-90 season. The marks are lower in leagues with shorter seasons or shorter games. They have their own foil and their own filter on the Trading Cards page.",
