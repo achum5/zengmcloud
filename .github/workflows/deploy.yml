@@ -130,13 +130,17 @@ jobs:
             done
             sleep 10
           done
-          sleep 20
-          for pair in "prebuilt $URL" "git-same-commit $git_url" "git-prod-5da2d51 https://bbgmcloud-alesb9pjk-achum5s-projects.vercel.app"; do
+          # Billing shows only once the build container has exited: wait for it.
+          for pair in "prebuilt $URL" "git-same-commit $git_url" "prebuilt-2dd9def https://bbgmcloud-o4d8id7ic-achum5s-projects.vercel.app" "git-2dd9def https://bbgmcloud-krri3ic5v-achum5s-projects.vercel.app"; do
             set -- $pair
             [ -n "${2:-}" ] || continue
-            text=$(vercel inspect "$2" --token "$VERCEL_TOKEN" 2>&1 | grep -iE "duration|cpu|machine|cores|memory|selection|target|status|created|builds" || true)
-            json=$(vercel inspect "$2" --json --token "$VERCEL_TOKEN" 2>/dev/null | jq -c 'walk(if type == "array" and length > 5 then "[\(length) items]" else . end)' 2>/dev/null || true)
-            note "inspect $1" "$2
-          $text
+            json=
+            for i in $(seq 1 24); do
+              json=$(vercel inspect "$2" --json --token "$VERCEL_TOKEN" 2>/dev/null | jq -c '{url, target, duration, buildMachine, buildCacheSummary}' 2>/dev/null || true)
+              [[ "$json" == *timeForBilling* ]] && break
+              sleep 10
+            done
+            text=$(vercel inspect "$2" --token "$VERCEL_TOKEN" 2>&1 | grep -iE "duration|cpu minutes" || true)
+            note "inspect $1" "$text
           $json"
           done
