@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 978,
+		date: "2026-12-02",
+		text: "3D games: the defender on a shooter now closes out on him like NBA defenders do. When the ball swings to an open man, his defender sprints at him as he gets ready to shoot and arrives as the shot goes up, instead of jogging over or stopping short a few feet away.",
+	},
+	{
 		n: 972,
 		date: "2026-12-02",
 		text: "3D games: a shooter no longer stops dead when he comes down from his shot. He carries on through the air the way he went up and lands on the move, so layups and runners flow on like real ones. And as a shot goes up, the other players keep their pace until they react to it instead of all pulling up at once.",
