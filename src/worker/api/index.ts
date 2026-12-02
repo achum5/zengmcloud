@@ -55,8 +55,6 @@ import {
 	POSITIONS,
 	LEAGUE_DATABASE_VERSION,
 	REAL_PLAYERS_INFO,
-	DEFAULT_RECAP_MAX_GAMES,
-	DEFAULT_RECAP_MAX_DAYS,
 	DEFAULT_RECAP_MAX_PLAYERS,
 	getPlayerStatsTableStats,
 	DEFAULT_REAL_DRAFT_RATINGS,
@@ -2471,7 +2469,8 @@ const getPlayerFaces = async (
 		}
 
 		let value:
-			{ colors: [string, string, string]; jersey?: string } | undefined;
+			| { colors: [string, string, string]; jersey?: string }
+			| undefined;
 		if (tid >= 0) {
 			const index = idb.league
 				.transaction("teamSeasons")
@@ -4651,7 +4650,6 @@ const init = async (inputEnv: Env, conditions: Conditions) => {
 				keyboardShortcuts,
 				units: options.units,
 				workerBusy: lock.isWorkerBusy(),
-				recapAIProvider: options.recapAIProvider ?? "claude",
 				tradingCards: options.tradingCards !== false,
 			},
 		],
@@ -6630,8 +6628,8 @@ const updateOptions = async (
 		}
 	}
 
-	// Recap caps must stay positive integers, or a recap run would bake in an
-	// empty/garbage history. Anything invalid falls back to the default.
+	// The recap cap must stay a positive integer, or a recap run would bake in
+	// an empty/garbage history. Anything invalid falls back to the default.
 	const coerceRecapCap = (value: unknown, fallback: number) => {
 		const num = Math.floor(Number(value));
 		return Number.isFinite(num) && num >= 1 ? num : fallback;
@@ -6645,15 +6643,6 @@ const updateOptions = async (
 			units: options.units,
 			fullNames: options.fullNames,
 			phaseChangeRedirects: options.phaseChangeRedirects,
-			recapAIProvider: options.recapAIProvider,
-			recapMaxGames: coerceRecapCap(
-				options.recapMaxGames,
-				DEFAULT_RECAP_MAX_GAMES,
-			),
-			recapMaxDays: coerceRecapCap(
-				options.recapMaxDays,
-				DEFAULT_RECAP_MAX_DAYS,
-			),
 			recapMaxPlayers: coerceRecapCap(
 				options.recapMaxPlayers,
 				DEFAULT_RECAP_MAX_PLAYERS,
@@ -6682,7 +6671,6 @@ const updateOptions = async (
 		{
 			units: options.units,
 			fullNames: options.fullNames,
-			recapAIProvider: options.recapAIProvider ?? "claude",
 			tradingCards: options.tradingCards !== false,
 		},
 	]);

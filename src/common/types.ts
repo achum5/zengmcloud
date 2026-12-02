@@ -1711,20 +1711,14 @@ export type Option = {
 	keyboardShortcut?: keyof KeyboardShortcuts["playMenu"];
 };
 
-// Which AI site the "Copy → [AI] → Paste" recap buttons open.
-export type RecapAIProvider = "claude" | "chatgpt";
-
 export type Options = {
 	fullNames?: boolean;
 	phaseChangeRedirects: Phase[];
-	recapAIProvider?: RecapAIProvider;
-	recapMaxGames?: number;
 	// Seconds before the room's scheduled auto sim during which a device that is
 	// NOT in charge of simming may not sim its own game. 0 disables the window.
 	// See common/ownGameSim.ts.
 	ownGameSimCutoffSeconds?: number;
 	recapMaxPlayers?: number;
-	recapMaxDays?: number;
 	// Trading cards on player pages and the Trading Cards page. Off only when
 	// set to false.
 	tradingCards?: boolean;
@@ -2037,7 +2031,6 @@ export type LocalStateUI = {
 	phaseText: string;
 	playMenuOptions: Option[];
 	popup: boolean;
-	recapAIProvider: RecapAIProvider;
 	showLeagueTopBar: boolean;
 	// The depth chart over the roster table, on THIS device (Global Settings).
 	showDepthChart: boolean;

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 951,
+		date: "2026-12-02",
+		text: "AI Recaps are set the same on every device: the recap button always opens Claude, and each run covers up to 60 games and 5 days. The AI, Max Games and Max Days options are gone from Global Settings (Max Players stays).",
+	},
+	{
 		n: 950,
 		date: "2026-12-02",
 		text: "3D games use about half the memory by the fourth quarter, and it no longer keeps climbing as the game goes on, which should keep phones smoother late in games. Nothing on the court looks or moves any differently.",

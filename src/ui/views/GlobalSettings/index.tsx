@@ -64,9 +64,6 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			tradingCards: props.tradingCards ? "show" : ("hide" as const),
 			realPlayerPhotos: props.realPlayerPhotos,
 			realTeamInfo: props.realTeamInfo,
-			recapAIProvider: props.recapAIProvider,
-			recapMaxGames: String(props.recapMaxGames),
-			recapMaxDays: String(props.recapMaxDays),
 			ownGameSimCutoffSeconds: String(props.ownGameSimCutoffSeconds),
 			recapMaxPlayers: String(props.recapMaxPlayers),
 			theme,
@@ -137,10 +134,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				tradingCards: state.tradingCards === "show",
 				realPlayerPhotos: state.realPlayerPhotos,
 				realTeamInfo: state.realTeamInfo,
-				recapAIProvider: state.recapAIProvider,
-				recapMaxGames: Number(state.recapMaxGames),
 				recapMaxPlayers: Number(state.recapMaxPlayers),
-				recapMaxDays: Number(state.recapMaxDays),
 				ownGameSimCutoffSeconds: Number(state.ownGameSimCutoffSeconds),
 				units,
 			});
@@ -210,11 +204,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 	);
 
 	const numberField = (
-		name:
-			| "recapMaxGames"
-			| "recapMaxDays"
-			| "recapMaxPlayers"
-			| "ownGameSimCutoffSeconds",
+		name: "recapMaxPlayers" | "ownGameSimCutoffSeconds",
 		label: string,
 		{
 			min,
@@ -324,22 +314,6 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 
 				<h2>AI Recaps</h2>
 				<div className="row">
-					<div className="col-sm-3 col-6 mb-3">
-						<label className="form-label" htmlFor="options-recapAIProvider">
-							AI
-						</label>
-						<select
-							id="options-recapAIProvider"
-							className="form-select"
-							onChange={handleChange("recapAIProvider")}
-							value={state.recapAIProvider}
-						>
-							<option value="claude">Claude</option>
-							<option value="chatgpt">ChatGPT</option>
-						</select>
-					</div>
-					{numberField("recapMaxGames", "Max Games", { min: 1 })}
-					{numberField("recapMaxDays", "Max Days", { min: 1 })}
 					{numberField("recapMaxPlayers", "Max Players", {
 						min: 1,
 						title:
