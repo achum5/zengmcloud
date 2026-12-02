@@ -1805,9 +1805,29 @@ export const paintBowlOn = (
 	if (!tone) {
 		return false;
 	}
+	// (What was on the units the fans take, put back after: the men's numbers
+	// stay on theirs from their rows to their bodies - see gpu/men.ts
+	// MAN_BONES_UNIT.)
+	const was = gl.getParameter(gl.ACTIVE_TEXTURE) as number;
+	const kept = KEPT_UNITS.map((unit) => {
+		gl.activeTexture(gl.TEXTURE0 + unit);
+		return [
+			gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null,
+			gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY) as WebGLTexture | null,
+		] as const;
+	});
 	paint(c, tone, cam, bowl, look, W, H);
+	KEPT_UNITS.forEach((unit, k) => {
+		gl.activeTexture(gl.TEXTURE0 + unit);
+		gl.bindTexture(gl.TEXTURE_2D, kept[k]![0]);
+		gl.bindTexture(gl.TEXTURE_2D_ARRAY, kept[k]![1]);
+	});
+	gl.activeTexture(was);
 	return true;
 };
+// (The fans' own: their picture, or the sheets it is made from, on 6, their
+// colors on 7.)
+const KEPT_UNITS = [6, 7] as const;
 
 // Whether the camera sees the near side's stands (past the near sideline's
 // front of them): from anywhere in front of them, or from over them looking
