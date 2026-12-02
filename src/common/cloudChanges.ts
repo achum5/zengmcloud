@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 918,
+		date: "2026-12-02",
+		text: "3D games: the top of the arena is now built out in Blender. Every aisle at the top of the upper deck leads through a real doorway to a lit concourse with a red EXIT sign over it (and there is one in each tunnel down low), the upper-deck aisles have handrails, the corners are full of seats with normal aisles instead of wide empty steps, and you can now see the roof's steel, the catwalk with its speakers, and the pipe the banners hang from.",
+	},
+	{
 		n: 917,
 		date: "2026-12-01",
 		text: "3D games: no more big smeared streak of team colors cutting across the arena from the Courtside camera and other low cameras. It showed up in arenas with banners in the rafters: the score on the ribbon along the upper deck was drawn stretched down to the floor.",
