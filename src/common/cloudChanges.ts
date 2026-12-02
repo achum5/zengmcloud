@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 976,
+		date: "2026-12-02",
+		text: "3D games: names and numbers on the backs of jerseys are a bit smaller again, sized like real ones against the length of the back, between how they looked before and the big ones from earlier today.",
+	},
+	{
 		n: 975,
 		date: "2026-12-02",
 		text: "The Nike logo on real team jerseys is never cut off anymore. 33 jerseys whose swoosh had lost its hook or ran into the armhole have it whole again, and on player pictures a pale gray swoosh, a pinstriped Magic jersey, or a patch next to the logo no longer breaks it up or covers it. Load the latest Team Info and press Apply Team Info to see it.",
