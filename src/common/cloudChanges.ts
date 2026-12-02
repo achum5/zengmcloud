@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 946,
+		date: "2026-12-02",
+		text: "3D games: players' legs no longer flicker into a walk for a frame or two between running strides, a player turning this way and that with the ball no longer flips between walking forward and backpedaling, and arms ease out of a tucked position instead of dropping all at once.",
+	},
+	{
 		n: 945,
 		date: "2026-12-02",
 		text: "The Team Day locker room after your team's game now matches how it went: calm after a loss, happy after a win, a little happier after a playoff win, and after the win that takes a playoff series the whole team is up celebrating, hugging, with the coaches in there with them.",
