@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 931,
+		date: "2026-12-02",
+		text: "3D arena: the fans in the seats along the floor and the people working behind the scorer's table are now real 3D people made in Blender too, like the crowd in the stands. The fans sit, stand, clap and wave in their chairs, and seen from behind they show their backs. At the table they work at their laptops, some with headsets on.",
+	},
+	{
 		n: 930,
 		date: "2026-12-02",
 		text: "3D players: going up to contest a shot or reach in, a player leaves the floor off his toes smoothly instead of a foot dropping flat in one frame. A player who has the ball knocked away as he starts to dribble no longer has both hands thrown off it in one frame.",

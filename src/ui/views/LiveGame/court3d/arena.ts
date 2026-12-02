@@ -11,6 +11,17 @@ import { STANCHION } from "./stanchionModel.ts";
 import type { BoardPic } from "./jumbotron.ts";
 import { BALL_R } from "./evaluate.ts";
 import { shade } from "./figure.ts";
+import { COURTSIDE_SHEET } from "./courtsideFanSheet.ts";
+import {
+	FAN_SHOES,
+	fanHair,
+	fanModelOf,
+	fanPicture,
+	paintedFansAsked,
+	sheetAsked,
+	sheetPixels,
+} from "./fanPictures.ts";
+import type { FAN_PARTS } from "./bowlFanModels.ts";
 import {
 	ballTurn,
 	CHANNEL,
@@ -1503,7 +1514,22 @@ type CourtsideAtlases = {
 	atlasStill: HTMLCanvasElement;
 	// Sat, his hands together at his chest - clapping.
 	atlasClap: HTMLCanvasElement;
+	// Each picture's cells this wide (feet), if not CS_CELL_W: the people
+	// rendered in Blender, their arms out as wide as they wave them.
+	cellW?: Record<CourtsideAtlas, number>;
 };
+type CourtsideAtlas = Exclude<keyof CourtsideAtlases, "cellW">;
+// The people in them rendered in Blender (see courtsideFanSheet.ts): which
+// of their cells is in each picture (from in front; "...Back" from behind),
+// and this bright.
+const CS_CELLS = {
+	atlas: ["sat", "satPhone"],
+	atlasClap: ["clap"],
+	atlasUp: ["up", "wave", "upTowel", "waveTowel"],
+	atlasWave: ["up", "wave", "upTowel", "waveTowel"],
+	atlasStill: ["still"],
+} as const satisfies Record<CourtsideAtlas, readonly string[]>;
+const CS_LIGHT = 1.35;
 export type Courtside = {
 	cols: number;
 	// Where each sits - his feet (or, with the chairs built, the middle of
@@ -1728,6 +1754,22 @@ export const courtsideFor = (
 	const rng = makeCourtRng(
 		`courtside|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
 	);
+	// (Who each is among the people rendered in Blender, decided apart from
+	// all the rest.)
+	const realRng = makeCourtRng(
+		`courtside real|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
+	);
+	const reals: {
+		cell: number;
+		back: number;
+		chair: string;
+		model: number;
+		colors: Record<(typeof FAN_PARTS)[number], string>;
+		phone: boolean;
+		arms: 1 | 2;
+		towel: boolean;
+	}[] = [];
+	sheetAsked("courtside", COURTSIDE_SHEET);
 	const rngNear = makeCourtRng(
 		`courtside near|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
 	);
@@ -1926,7 +1968,156 @@ export const courtsideFor = (
 				paintCell(bare, a, backCell, true);
 			}
 		});
+		// As one of the people rendered in Blender: the staff in a polo, a
+		// fan in his jersey, or out for the night - a shirt, a jacket, a
+		// suit.
+		const female = face?.female ?? realRng() < 0.35;
+		const dress = realRng();
+		const outfit =
+			staff !== undefined
+				? "tee"
+				: jersey
+					? "jersey"
+					: dress < 0.45
+						? "tee"
+						: dress < 0.75
+							? "zip"
+							: "suit";
+		const cap = staff === undefined && realRng() < 0.06;
+		reals.push({
+			cell: i,
+			back: backCell,
+			chair,
+			model: fanModelOf({ kid: false, female, outfit, cap }, realRng()),
+			colors: {
+				skin,
+				top: color,
+				top2:
+					outfit === "jersey"
+						? color === homeC[0]
+							? homeC[1]!
+							: homeC[0]!
+						: outfit === "zip"
+							? "#e8e6e0"
+							: "#ededed",
+				pants,
+				hair: fanHair(realRng(), female, false),
+				shoes: FAN_SHOES[Math.floor(realRng() * FAN_SHOES.length)]!,
+				cap: team ? homeC[0]! : "#1c1f26",
+				extra: towel ? "#f4f4f2" : "#141518",
+			},
+			phone: holding === "phone",
+			arms: arms as 1 | 2,
+			towel,
+		});
 	});
+	// Them all as the people rendered in Blender, once their pictures are
+	// in (each in his chair - or, bare, in front of the chair built for him -
+	// from in front, and along the near sideline from behind too).
+	const paint3d = (bare: boolean): CourtsideAtlases | undefined => {
+		const px3 = sheetPixels("courtside", COURTSIDE_SHEET);
+		if (!px3) {
+			return undefined;
+		}
+		const sheetCell = (name: string) =>
+			COURTSIDE_SHEET.cells.find((c) => c.cell === name);
+		const scale = CS_PX / COURTSIDE_SHEET.px;
+		const keys = Object.keys(CS_CELLS) as CourtsideAtlas[];
+		const cellW = Object.fromEntries(
+			keys.map((key) => [
+				key,
+				Math.max(
+					CS_CELL_W,
+					...CS_CELLS[key].flatMap((n) =>
+						[n, `${n}Back`].map((m) => sheetCell(m)?.w ?? 0),
+					),
+				),
+			]),
+		) as Record<CourtsideAtlas, number>;
+		const rows = Math.ceil((at.length + nearN) / cols);
+		const canvases = Object.fromEntries(
+			keys.map((key) => {
+				const c = document.createElement("canvas");
+				c.width = cols * (Math.round(cellW[key] * CS_PX) + CS_GAP);
+				c.height = rows * (ch + CS_GAP);
+				return [key, c];
+			}),
+		) as Record<CourtsideAtlas, HTMLCanvasElement>;
+		const scratch = document.createElement("canvas");
+		const sg = scratch.getContext("2d")!;
+		const one = (
+			key: CourtsideAtlas,
+			cell: number,
+			name: string,
+			r: (typeof reals)[number],
+			behind: boolean,
+		) => {
+			const pic = fanPicture(
+				px3,
+				COURTSIDE_SHEET,
+				behind ? `${name}Back` : name,
+				r.model,
+				r.colors,
+				CS_LIGHT,
+			);
+			if (!pic) {
+				return;
+			}
+			const cw3 = Math.round(cellW[key] * CS_PX);
+			const g = canvases[key].getContext("2d")!;
+			const ox = (cell % cols) * (cw3 + CS_GAP);
+			const oy = Math.floor(cell / cols) * (ch + CS_GAP);
+			const x = ox + cw3 / 2;
+			const floor = oy + ch;
+			// (His chair's back, painted, where it isn't built: behind him
+			// seen from in front, in front of him from behind.)
+			const sat = key === "atlas" || key === "atlasClap";
+			const chairBack = () => {
+				const seat = floor - BUILT_SEAT * px;
+				g.fillStyle = r.chair;
+				g.beginPath();
+				g.roundRect(
+					x - 0.85 * px,
+					seat - (behind && sat ? 1.7 : 2.25) * px,
+					1.7 * px,
+					(behind && sat ? 1.35 : 1.9) * px,
+					0.3 * px,
+				);
+				g.fill();
+			};
+			if (!bare && !behind) {
+				chairBack();
+			}
+			scratch.width = pic.width;
+			scratch.height = pic.height;
+			sg.putImageData(pic, 0, 0);
+			const w = pic.width * scale;
+			const h = pic.height * scale;
+			g.drawImage(scratch, x - w / 2, floor - h, w, h);
+			if (!bare && behind) {
+				chairBack();
+			}
+		};
+		for (const r of reals) {
+			const up = r.towel ? ["upTowel", "waveTowel"] : ["up", "wave"];
+			const named: Record<CourtsideAtlas, string> = {
+				atlas: r.phone ? "satPhone" : "sat",
+				atlasClap: "clap",
+				atlasUp: up[r.arms - 1]!,
+				atlasWave: up[2 - r.arms]!,
+				atlasStill: "still",
+			};
+			for (const key of keys) {
+				one(key, r.cell, named[key], r, false);
+				if (r.back >= 0) {
+					one(key, r.back, named[key], r, true);
+				}
+			}
+		}
+		return { ...canvases, cellW };
+	};
+	let plain3d: CourtsideAtlases | undefined;
+	let bare3d: CourtsideAtlases | undefined;
 	let plain: CourtsideAtlases | undefined;
 	let bare: CourtsideAtlases | undefined;
 	// Each bench's two coolers, side by side in its second row; the towels,
@@ -1969,8 +2160,12 @@ export const courtsideFor = (
 		staffChairs: [away, home].map((t) =>
 			shade(teamColor(t, 0, "#2d3a55"), -0.3),
 		) as [string, string],
-		plain: () => (plain ??= paint(false)),
-		bare: () => (bare ??= paint(true)),
+		plain: () =>
+			(!paintedFansAsked() && (plain3d ??= paint3d(false))) ||
+			(plain ??= paint(false)),
+		bare: () =>
+			(!paintedFansAsked() && (bare3d ??= paint3d(true))) ||
+			(bare ??= paint(true)),
 	};
 };
 // A cooler on its stand (feet): a drum this wide and tall, its white lid,
@@ -2124,7 +2319,6 @@ export const drawCourtside = (
 	built = false,
 ) => {
 	const pics = built ? c.bare() : c.plain();
-	const cw = Math.round(CS_CELL_W * CS_PX);
 	const ch = Math.round(CS_CELL_H * CS_PX);
 	// (The people and the things at the benches, the furthest first.)
 	const placed: {
@@ -2255,21 +2449,24 @@ export const drawCourtside = (
 			);
 			continue;
 		}
-		const w = CS_CELL_W * q.k;
+		const key: CourtsideAtlas = q.stood
+			? q.waving
+				? "atlasWave"
+				: q.still
+					? "atlasStill"
+					: "atlasUp"
+			: q.clapped
+				? "atlasClap"
+				: "atlas";
+		const wide = pics.cellW?.[key] ?? CS_CELL_W;
+		const cwHere = Math.round(wide * CS_PX);
+		const w = wide * q.k;
 		const h = CS_CELL_H * q.k;
 		pr.sprite(
-			q.stood
-				? q.waving
-					? pics.atlasWave
-					: q.still
-						? pics.atlasStill
-						: pics.atlasUp
-				: q.clapped
-					? pics.atlasClap
-					: pics.atlas,
-			(q.cell % c.cols) * (cw + CS_GAP),
+			pics[key],
+			(q.cell % c.cols) * (cwHere + CS_GAP),
 			Math.floor(q.cell / c.cols) * (ch + CS_GAP),
-			cw,
+			cwHere,
 			ch,
 			q.x - w / 2,
 			q.y - h,
