@@ -599,6 +599,34 @@ const CUT_TIE = 0.5;
 const CUT_KV = 4;
 const ON_IT = [0.2, 0.8] as const;
 const CHASE_MOST = 8000;
+// HOW SOON EACH MAN PLAYS THE SHOT. Not all ten off after where the director
+// has them the instant it leaves the shooter's hand: each a beat of his own
+// later, till then going on as he was. (NBA tracking, 6 games, 5,400 men at
+// a shot, the shooter aside: 38% already speeding up or turning hard as it
+// goes - going on with what they were doing - and of the rest, the first
+// time each did (over 6 ft/s2 for a tenth), at 0, 5%, 10% ... 100% of them
+// (s): half after 0.6 s, one in seven not within 2.4. Our men all went at
+// once: 69% of them that hard the tenth it went up, 40% now.)
+const REACT_S = [
+	0.05, 0.1, 0.1, 0.2, 0.2, 0.3, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2, 1.4,
+	1.6, 1.9, 2.4, 2.6, 2.8, 3.0,
+];
+// (Going on as he was: what he was speeding up or turning by as it went up,
+// let go over this long (ms) - a cut finished, not one made - and over to
+// where the director has him no harder than this (ft/s, a second), under
+// the 6 that counts as off after it.)
+const REACT_EASE = 250;
+const REACT_PUSH = 5;
+// (Never so late he is not there for his part in it: going after it this
+// long (ms) before he has the ball - a rebound, a pass - or is to be doing
+// something where the director has him (a box-out, say), and sooner by as
+// long as it takes him to get there going no faster than CUT_EASE.)
+const REACT_SPARE = 600;
+const reactAfter = (pid: number, R: number): number => {
+	const u = hash01(pid * 61 + 17, Math.round(R)) * (REACT_S.length - 1);
+	const i = Math.min(REACT_S.length - 2, Math.floor(u));
+	return (REACT_S[i]! + (REACT_S[i + 1]! - REACT_S[i]!) * (u - i)) * 1000;
+};
 const SETTLE_FT = 250;
 const SETTLE_MOST = 3000;
 // (In on a turnover: moved over at the least this long (ms), and eased back
@@ -892,6 +920,10 @@ export const spliceFloor = (
 		// The steps (from the shot) he has to be there by: the ball picked
 		// up, caught, thrown.
 		meets: number[];
+		// Off after it from then (see REACT_S); till then going on as he
+		// was, speeding up or turning by this (ft/s, a second) as it went.
+		react: number;
+		a0: Pt;
 	};
 	const chasers = new Map<number, Chaser>();
 	for (const [k, pid] of pids.entries()) {
@@ -973,6 +1005,31 @@ export const spliceFloor = (
 			}
 		}
 		meets.sort((a, b) => a - b);
+		const f2 = floorOf(k, R - 200);
+		const o2 = offOf(tr, R - 200);
+		const a0 = {
+			x: (v.x - (f1.x - o1.x - (f2.x - o2.x)) / 0.1) / 0.1,
+			y: (v.y - (f1.y - o1.y - (f2.y - o2.y)) / 0.1) / 0.1,
+		};
+		// (Each his own beat: not the shooter, down from it, nor a man in
+		// on a turnover - see heldTill - and none so late he is not there
+		// for his next part in it.)
+		let react = R;
+		if (pid !== win.shooter && heldTill === undefined) {
+			const lateBy = (t: number, q: Pt) =>
+				t - (Math.hypot(q.x - p.x, q.y - p.y) / CUT_EASE) * 1000 - REACT_SPARE;
+			let by = R + reactAfter(pid, R);
+			const m0 = meets[0];
+			if (m0 !== undefined) {
+				by = Math.min(by, lateBy(R + m0 * STEP, path[m0] ?? gR));
+			}
+			for (const a of tr.acts) {
+				if (a.t0 > R && a.t0 < by + 6000) {
+					by = Math.min(by, lateBy(a.t0, spotAt(a.t0)));
+				}
+			}
+			react = Math.max(R, by);
+		}
 		chasers.set(pid, {
 			tr,
 			p,
@@ -985,6 +1042,8 @@ export const spliceFloor = (
 			path,
 			len,
 			meets,
+			react,
+			a0,
 		});
 	}
 	{
@@ -1093,9 +1152,23 @@ export const spliceFloor = (
 						a = { x: CUT_KV * (vd.x - c.v.x), y: CUT_KV * (vd.y - c.v.y) };
 					}
 				}
+				// (Not off after it yet: going on as he was, easing over to it
+				// no harder than REACT_PUSH.)
+				let most = CHASE_ACC;
+				if (t <= c.react) {
+					const k = Math.max(0, 1 - (t - R) / REACT_EASE);
+					most = Math.min(
+						CHASE_ACC,
+						Math.max(REACT_PUSH, Math.hypot(c.a0.x, c.a0.y) * k),
+					);
+					a = {
+						x: c.a0.x * k + a.x * (1 - k),
+						y: c.a0.y * k + a.y * (1 - k),
+					};
+				}
 				const al = Math.hypot(a.x, a.y);
-				if (al > CHASE_ACC) {
-					a = { x: (a.x * CHASE_ACC) / al, y: (a.y * CHASE_ACC) / al };
+				if (al > most) {
+					a = { x: (a.x * most) / al, y: (a.y * most) / al };
 				}
 				c.v = { x: c.v.x + a.x * dt, y: c.v.y + a.y * dt };
 				const vl = Math.hypot(c.v.x, c.v.y);
