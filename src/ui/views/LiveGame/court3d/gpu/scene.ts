@@ -388,6 +388,8 @@ type Scene = {
 	ms: Record<string, number>;
 	// And the faces drawn in each, with the meter on (see glCount.ts).
 	faces: Record<string, number>;
+	// The men made ready this frame, and those in sight (for the meter).
+	menCount: { made: number; seen: number };
 	// How long the card took over each part of a frame once it was handed
 	// over (ms - one pixel read back after each: only once the card has
 	// drawn all of it), now and then - for the meter: how much of a frame
@@ -529,6 +531,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		ready: new Map(),
 		ms: {},
 		faces: {},
+		menCount: { made: 0, seen: 0 },
 		cardAt: -Infinity,
 		soon: false,
 		looks: 0,
@@ -840,6 +843,7 @@ export const prepGpu = (
 		// (Under test - see bench.ts: every man every frame; or none of them
 		// once he is made ready.)
 		const every = cut === "every" ? 1 : SLOW_EVERY;
+		sc.menCount = { made: 0, seen: 0 };
 		// (Under black, its first frames - see Frame.warm: only so many made
 		// ready for the first time a frame, the rest the next - each one,
 		// the first time, much of the page's work on the frame; all of them
@@ -851,6 +855,7 @@ export const prepGpu = (
 			if (!inSight(cam, one.st, one.body)) {
 				continue;
 			}
+			sc.menCount.seen += 1;
 			if (f.warm && !sc.ready.has(one.st.pid)) {
 				if (fresh > 0 && performance.now() - menFrom > WARM_MEN_MS) {
 					sc.behind += 1;
@@ -1809,7 +1814,10 @@ type Readied = {
 	viewW: number;
 	viewH: number;
 };
-const SLOW_EVERY = 3;
+// (Every fourth frame, not third, since Alex's phone logs of 2026-12-02:
+// men made ready the most of the page's work on a frame, and the bench,
+// the table, the coaches and the photographers a third of them and more.)
+const SLOW_EVERY = 4;
 const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"sit",
 	// (Each bench man's own way of sitting watching, talking to the next
@@ -1826,6 +1834,10 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"shootStand",
 	"crossed",
 	"mic",
+	// (A coach stood by his bench, or at the table: see crew.ts IDLE.)
+	"ready",
+	"crouch",
+	"talk",
 	// (Sat in a seat on the team's plane - see teamDay/planeScene.ts.)
 	"planeRest",
 	"planeSleep",
@@ -1919,6 +1931,7 @@ const readied = (
 		return k.r;
 	}
 	const r = readyMan(cam, st, body, look, k?.r);
+	sc.menCount.made += 1;
 	r.shift = [0, 0];
 	const at = project(cam, handsAt(st, body));
 	sc.ready.set(st.pid, {

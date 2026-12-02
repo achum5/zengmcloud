@@ -1866,11 +1866,25 @@ const rowOf = (
 		for (let k = 0; k < 8; k++) {
 			o[t + k] = dq[i * 8 + k]!;
 		}
+		// (Each number into its place, not a little array of four set in:
+		// four of those for every piece of every man, every frame.)
 		const { fr, ax, rad } = posed[i]!;
-		o.set([fr.h.f, fr.h.s, fr.h.u, ax], t + 8);
-		o.set([fr.a.f, fr.a.s, fr.a.u, rad], t + 12);
-		o.set([fr.f.f, fr.f.s, fr.f.u, 0], t + 16);
-		o.set([fr.s.f, fr.s.s, fr.s.u, 0], t + 20);
+		o[t + 8] = fr.h.f;
+		o[t + 9] = fr.h.s;
+		o[t + 10] = fr.h.u;
+		o[t + 11] = ax;
+		o[t + 12] = fr.a.f;
+		o[t + 13] = fr.a.s;
+		o[t + 14] = fr.a.u;
+		o[t + 15] = rad;
+		o[t + 16] = fr.f.f;
+		o[t + 17] = fr.f.s;
+		o[t + 18] = fr.f.u;
+		o[t + 19] = 0;
+		o[t + 20] = fr.s.f;
+		o[t + 21] = fr.s.s;
+		o[t + 22] = fr.s.u;
+		o[t + 23] = 0;
 	}
 };
 
