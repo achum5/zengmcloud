@@ -222,6 +222,7 @@ type PlacedMark = {
 export const portraitPixels = (
 	laid: Pick<KitArt, "data" | "scale">,
 	marks: PlacedMark[] = [],
+	stripes?: PortraitStripes,
 ) => {
 	const w = PORTRAIT_BOX.w * RES;
 	const h = PORTRAIT_BOX.h * RES;
@@ -241,6 +242,9 @@ export const portraitPixels = (
 			out[o + 2] = rgb[2]!;
 			out[o + 3] = Math.round(a * 255);
 		}
+	}
+	if (stripes) {
+		paintStripes(out, w, h, stripes);
 	}
 	// The marks drawn whole, over it.
 	for (const { decal, ...box } of marks) {
@@ -265,6 +269,256 @@ export const portraitPixels = (
 		}
 	}
 	return { data: out, width: w, height: h };
+};
+
+// --- Pinstripes ---
+//
+// Fitted row by row, a straight stripe down the picture bends on the
+// portrait with his armhole (each row is stretched to its own strap). So a
+// picture's pinstripes - thin stripes the same color and as far apart all
+// down the front - are taken off it and drawn on the portrait straight down
+// him, as far apart as on his chest, under what is printed on it.
+
+export type Pinstripes = {
+	color: readonly [number, number, number];
+	// Each stripe's middle across the picture, and how wide one is (the
+	// template's pixels).
+	xs: number[];
+	width: number;
+};
+
+// The rows of the front looked along (the template's), how far off the
+// jersey's color a stripe is (summed over red, green and blue), how wide one
+// is at most (the template's pixels), in how many of the rows each is, and
+// how alike the gaps between them are.
+const STRIPE_ROWS = { from: 56, to: 124, step: 4 };
+const STRIPE_OFF = 60;
+const STRIPE_MAX = 2.5;
+const STRIPE_IN = 0.6;
+const STRIPE_GAPS = 1.3;
+
+export const pinstripesOf = (
+	data: Uint8ClampedArray,
+	scale: number,
+	body: readonly [number, number, number],
+): Pinstripes | undefined => {
+	const W = ART_W * scale;
+	const { x: fx, w: fw } = ART_PANELS.front;
+	const off = (o: number) =>
+		data[o + 3]! > 0 &&
+		Math.abs(data[o]! - body[0]) +
+			Math.abs(data[o + 1]! - body[1]) +
+			Math.abs(data[o + 2]! - body[2]) >
+			STRIPE_OFF;
+	type Run = { x: number; w: number; o: number };
+	const runs: Run[] = [];
+	let rows = 0;
+	for (
+		let ty = STRIPE_ROWS.from;
+		ty <= STRIPE_ROWS.to;
+		ty += STRIPE_ROWS.step
+	) {
+		const y = Math.floor((ART_JERSEY.y + ty + 0.5) * scale);
+		rows++;
+		const x1 = (fx + fw) * scale;
+		for (let x = fx * scale; x < x1;) {
+			if (!off((y * W + x) * 4)) {
+				x++;
+				continue;
+			}
+			const start = x;
+			while (x < x1 && off((y * W + x) * 4)) {
+				x++;
+			}
+			if (x - start <= STRIPE_MAX * scale) {
+				runs.push({
+					x: (start + x) / 2 / scale,
+					w: (x - start) / scale,
+					o: (y * W + ((start + x) >> 1)) * 4,
+				});
+			}
+		}
+	}
+	// The runs down the front in the same place, row after row.
+	const columns = (of: Run[]) => {
+		const groups: Run[][] = [];
+		for (const run of [...of].sort((a, b) => a.x - b.x)) {
+			const last = groups.at(-1);
+			if (last && run.x - last[0]!.x <= 1) {
+				last.push(run);
+			} else {
+				groups.push([run]);
+			}
+		}
+		return groups.filter((g) => g.length >= rows * STRIPE_IN);
+	};
+	const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1]!;
+	const first = columns(runs).flat();
+	if (first.length === 0) {
+		return undefined;
+	}
+	const color = [0, 1, 2].map((n) =>
+		median(first.map((r) => data[r.o + n]!)),
+	) as unknown as readonly [number, number, number];
+	// (Only those that color: not lettering or a smudge crossing one.)
+	const kept = columns(
+		runs.filter(
+			(r) =>
+				Math.abs(data[r.o]! - color[0]) +
+					Math.abs(data[r.o + 1]! - color[1]) +
+					Math.abs(data[r.o + 2]! - color[2]) <
+				STRIPE_OFF,
+		),
+	);
+	if (kept.length < 4) {
+		return undefined;
+	}
+	const xs = kept.map((g) => g.reduce((sum, r) => sum + r.x, 0) / g.length);
+	const gaps = xs.slice(1).map((x, i) => x - xs[i]!);
+	if (
+		Math.max(...gaps) > Math.min(...gaps) * STRIPE_GAPS ||
+		xs.at(-1)! - xs[0]! < fw * 0.6
+	) {
+		return undefined;
+	}
+	// (And on out across the front, where the armholes cut them short.)
+	const gap = median(gaps);
+	while (xs[0]! - gap > fx) {
+		xs.unshift(xs[0]! - gap);
+	}
+	while (xs.at(-1)! + gap < fx + fw) {
+		xs.push(xs.at(-1)! + gap);
+	}
+	return { color, xs, width: median(kept.flat().map((r) => r.w)) };
+};
+
+// The picture without its pinstripes (in place): what is in a shade between
+// the stripe's color and the jersey's, in a stripe's column or past the
+// jersey's edges (where the picture as laid smears them), is the jersey's.
+export const pinstripesOff = (
+	data: Uint8ClampedArray,
+	scale: number,
+	stripes: Pinstripes,
+	body: readonly [number, number, number],
+) => {
+	const W = ART_W * scale;
+	const d = [0, 1, 2].map((n) => stripes.color[n]! - body[n]!);
+	const dd = d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2;
+	const seen = templateSeen();
+	const inColumn = new Uint8Array(W);
+	for (const xc of stripes.xs) {
+		const x0 = Math.max(0, Math.floor((xc - stripes.width / 2 - 0.75) * scale));
+		const x1 = Math.min(W, Math.ceil((xc + stripes.width / 2 + 0.75) * scale));
+		inColumn.fill(1, x0, x1);
+	}
+	const { x: fx, w: fw } = ART_PANELS.front;
+	for (
+		let y = ART_JERSEY.y * scale;
+		y < (ART_JERSEY.y + ART_JERSEY.h) * scale;
+		y++
+	) {
+		for (let x = fx * scale; x < (fx + fw) * scale; x++) {
+			if (
+				!inColumn[x] &&
+				seen[Math.floor(y / scale) * ART_W + Math.floor(x / scale)] === 1
+			) {
+				continue;
+			}
+			const o = (y * W + x) * 4;
+			const p = [0, 1, 2].map((n) => data[o + n]! - body[n]!);
+			const t = (p[0]! * d[0]! + p[1]! * d[1]! + p[2]! * d[2]!) / dd;
+			const r = Math.hypot(
+				p[0]! - t * d[0]!,
+				p[1]! - t * d[1]!,
+				p[2]! - t * d[2]!,
+			);
+			if (t > 0.04 && r < 40) {
+				data[o] = body[0];
+				data[o + 1] = body[1];
+				data[o + 2] = body[2];
+			}
+		}
+	}
+};
+
+// The stripes on the portrait: their middles across it and how wide (face
+// units), the color, and the jersey's color they are drawn on.
+export type PortraitStripes = {
+	xs: number[];
+	width: number;
+	color: readonly [number, number, number];
+	on: readonly [number, number, number];
+};
+
+// A stripe at least this wide on the portrait (face units), so it shows.
+const STRIPE_MIN = 1.5;
+
+export const portraitStripesOf = (
+	stripes: Pinstripes,
+	on: readonly [number, number, number],
+): PortraitStripes => {
+	// How many of the picture's pixels a face unit is across his chest, low
+	// on the portrait, where its rows are least stretched.
+	const at = new Float64Array(2);
+	const mid = ART_PANELS.front.x + ART_PANELS.front.w / 2;
+	const reach = 60;
+	pictureAt(MIDDLE + reach, FACE_BOTTOM - 2, at);
+	const perUnit = (at[0]! - mid) / reach;
+	const xs = stripes.xs.map((x) => MIDDLE + (x - mid) / perUnit);
+	const gaps = xs.slice(1).map((x, i) => x - xs[i]!);
+	const gap = gaps.sort((a, b) => a - b)[gaps.length >> 1]!;
+	// As far apart on out to the jersey's sides.
+	while (xs[0]! - gap > PORTRAIT_BOX.x) {
+		xs.unshift(xs[0]! - gap);
+	}
+	while (xs.at(-1)! + gap < PORTRAIT_BOX.x + PORTRAIT_BOX.w) {
+		xs.push(xs.at(-1)! + gap);
+	}
+	return {
+		xs,
+		width: Math.max(STRIPE_MIN, stripes.width / perUnit),
+		color: stripes.color,
+		on,
+	};
+};
+
+const paintStripes = (
+	out: Uint8ClampedArray,
+	w: number,
+	h: number,
+	{ xs, width, color, on }: PortraitStripes,
+) => {
+	// How much of each column of pixels is stripe.
+	const cover = new Float64Array(w);
+	for (let i = 0; i < w; i++) {
+		const a = PORTRAIT_BOX.x + i / RES;
+		const b = a + 1 / RES;
+		for (const x of xs) {
+			cover[i] =
+				cover[i]! +
+				Math.max(0, Math.min(b, x + width / 2) - Math.max(a, x - width / 2)) *
+					RES;
+		}
+		cover[i] = Math.min(1, cover[i]!);
+	}
+	for (let j = 0; j < h; j++) {
+		for (let i = 0; i < w; i++) {
+			const c = cover[i]!;
+			const o = (j * w + i) * 4;
+			if (
+				c <= 0 ||
+				Math.abs(out[o]! - on[0]) +
+					Math.abs(out[o + 1]! - on[1]) +
+					Math.abs(out[o + 2]! - on[2]) >
+					24
+			) {
+				continue;
+			}
+			for (let n = 0; n < 3; n++) {
+				out[o + n] = out[o + n]! + (color[n]! - out[o + n]!) * c;
+			}
+		}
+	}
 };
 
 // A mark's color at (x, y) of its pixels (a pixel's middle at its whole
@@ -1199,22 +1453,39 @@ export const portraitOf = (
 	// jersey is mostly made in, a maker's mark on them is still one.)
 	const strap = strapColorOf(laid.data, art.scale, trim.neck);
 	let painted = laid.data;
-	if (strap) {
+	let raw = art.data;
+	const madeInRgb = madeIn ? rgbOf(madeIn) : undefined;
+	const stripes = madeInRgb
+		? pinstripesOf(laid.data, art.scale, madeInRgb)
+		: undefined;
+	if (stripes && madeInRgb) {
 		painted = laid.data.slice();
+		pinstripesOff(painted, art.scale, stripes, madeInRgb);
+		raw = art.data.slice();
+		pinstripesOff(raw, art.scale, stripes, madeInRgb);
+	}
+	if (strap) {
+		painted = painted === laid.data ? laid.data.slice() : painted;
 		neckPaintOff(painted, art.scale, trim.neck, strap);
 	}
 	const around = strap ? toHex(strap[0]!, strap[1]!, strap[2]!) : madeIn;
 	const { data, decals } = around
-		? marksOff(art.data, painted, art.scale, around)
+		? marksOff(raw, painted, art.scale, around)
 		: { data: painted.slice(), decals: [] };
 	const body = madeIn ?? team.jersey;
-	const shown = {
+	const legible = {
 		arms: legibleBands(trim.arms, body),
 		neck: legibleBands(trim.neck, body),
 	};
+	// (A trim all in the jersey's own color isn't drawn: what is printed on
+	// the jersey - pinstripes - runs on to its edge. Marks keep as clear of
+	// the edge.)
+	const drawn = (bands: TrimBand[]) =>
+		bands.length === 1 && apart(bands[0]!.color, body) < NEAR ? [] : bands;
+	const shown = { arms: drawn(legible.arms), neck: drawn(legible.neck) };
 	const clear = {
-		arm: deepestOf(shown.arms) + MARK_ROOM,
-		neck: deepestOf(shown.neck) + MARK_ROOM,
+		arm: deepestOf(legible.arms) + MARK_ROOM,
+		neck: deepestOf(legible.neck) + MARK_ROOM,
 	};
 	const marks: PlacedMark[] = [];
 	for (const decal of decals) {
@@ -1224,7 +1495,11 @@ export const portraitOf = (
 		}
 	}
 	return {
-		pixels: portraitPixels({ data, scale: art.scale }, marks),
+		pixels: portraitPixels(
+			{ data, scale: art.scale },
+			marks,
+			stripes && madeInRgb ? portraitStripesOf(stripes, madeInRgb) : undefined,
+		),
 		madeIn: body,
 		trim: shown,
 	};
