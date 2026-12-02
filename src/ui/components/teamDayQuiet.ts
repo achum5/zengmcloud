@@ -74,9 +74,13 @@ export const whenQuiet = (ms: number, signal?: AbortSignal): Promise<void> =>
 
 // A spare moment of the page's (its thread free, nothing being done on it
 // lately): how long is left of it, ms - at most `budget`, so a tap the moment
-// it starts is answered in time.
+// it starts is answered in time. (As long as the browser says the page has
+// nothing else to do, up to that: a page sitting still lends it most of its
+// time, a busy one hardly any.)
 const ric = typeof requestIdleCallback === "function";
-export const idleSlice = (budget = 8): Promise<() => number> =>
+// (Safari's share of a frame, ms: see below.)
+const SAFARI_SLICE = 11;
+export const idleSlice = (budget = 24): Promise<() => number> =>
 	new Promise((done) => {
 		const go = (deadline?: IdleDeadline) => {
 			if (touchedIn(500)) {
@@ -86,7 +90,7 @@ export const idleSlice = (budget = 8): Promise<() => number> =>
 			const t0 = performance.now();
 			done(() =>
 				Math.min(
-					(ric ? budget : 6) - (performance.now() - t0),
+					(ric ? budget : SAFARI_SLICE) - (performance.now() - t0),
 					deadline ? deadline.timeRemaining() : Infinity,
 				),
 			);
@@ -95,8 +99,12 @@ export const idleSlice = (budget = 8): Promise<() => number> =>
 			if (ric) {
 				requestIdleCallback(go, { timeout: 2000 });
 			} else {
-				// (No such thing in Safari: a moment after the page's own.)
-				setTimeout(go, 50);
+				// (No such thing in Safari: just after the page's next frame
+				// is drawn, a share of the time to the one after - not a
+				// sliver every so often, which had a phone a minute at it.)
+				requestAnimationFrame(() => {
+					setTimeout(go, 0);
+				});
 			}
 		};
 		later();

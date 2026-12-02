@@ -454,6 +454,7 @@ const TeamDayStage = ({
 	day,
 	playing,
 	held,
+	onShown,
 }: {
 	tid: number;
 	seed: string;
@@ -462,6 +463,8 @@ const TeamDayStage = ({
 	playing: boolean;
 	// (Not a frame drawn for now: the page round it busy.)
 	held: boolean;
+	// Its picture up the first time (see Court3D onShown).
+	onShown?: () => void;
 }) => {
 	const parts = SCENES[scene];
 	// Who it plays that day, and whose building that is in.
@@ -680,6 +683,7 @@ const TeamDayStage = ({
 				caption={null}
 				paused={!playing}
 				held={held}
+				onShown={onShown}
 				rate={1}
 				follower={false}
 				onReady={noop}

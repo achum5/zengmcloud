@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 942,
+		date: "2026-12-02",
+		text: "The Team Day picture on the roster comes up much sooner on iPhones (it could take a minute), and there's no more black box while it gets ready: it fades in once it's ready, and it no longer starts over each time a pick is made in the draft.",
+	},
+	{
 		n: 939,
 		date: "2026-12-02",
 		text: "Team Day pictures on the roster no longer slow the page down: the picture waits until the page has loaded and is quiet, gets itself ready in spare moments, and holds still while you scroll, tap or sim. After your team's game it now shows the team in the locker room after the game, with the score, and a day of flying always shows the plane.",
