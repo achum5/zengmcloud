@@ -13,10 +13,13 @@ import {
 	attackDir,
 	BENCH_SEATS,
 	benchLaneY,
+	benchWay,
 	benchX,
 	clampPt,
 	seatSpot,
 	checkInPath,
+	CHECK_IN_FRONT,
+	CHECK_IN_Y,
 	pathAt,
 	COURT_H,
 	COURT_W,
@@ -797,6 +800,14 @@ const nearPath = (path: Pt[], P: Pt): number => {
 // more): he goes to the far end of it, this far out in front of the chair
 // there (feet) - and isn't sat on the bench in the picture.
 const NO_CHAIR_OUT = 2.6;
+// (A man's way off the bench and out onto the floor in the time it would
+// take him straight there, so the play goes on when it would: this much
+// quicker, at most - see retime.)
+const RETIME_MOST = 0.7;
+// (In front of the bench, nearer it than this, feet - the lane in front of
+// the chairs, and back from it - teammates step in and out of their chairs
+// side by side, as close as the chairs are: not kept off each other.)
+const BY_CHAIRS = benchLaneY() + 0.5;
 
 const NOT_A_LINE = new Set(["stat", "timeouts", "init"]);
 export const isLineItem = (e: RawEvent | undefined): boolean =>
@@ -3581,6 +3592,86 @@ class Director {
 		this.face.set(pid, f);
 		this.free.set(pid, start + dur);
 		return start + dur;
+	}
+
+	// When he would get there (see go), nothing done about it.
+	private goEnd(
+		pid: number,
+		to: Pt,
+		t0: number,
+		speed: number,
+		anim: AnimName = "run",
+	): number {
+		const from = this.posOf(pid);
+		const start = Math.max(t0, this.free.get(pid) ?? 0);
+		const d = dist(from, to);
+		if (!this.track(pid) || d < 0.3) {
+			return this.track(pid) ? start : t0;
+		}
+		if (
+			speed >= QUICK_FROM &&
+			(anim === "run" || anim === "sprint" || anim === "dribble")
+		) {
+			speed *= this.quick(pid);
+		}
+		return (
+			start +
+			Math.max(240, runMs(d, speed, this.carried(pid, to, start, speed), 1, 0))
+		);
+	}
+
+	// His way from `m0` on of his moves (and `f0` on of his turns), set off
+	// on at t0 or after, sped up or slowed to get him there by `by`, the last
+	// of it at the pace he would have gone straight there (so whatever he
+	// goes on to do is as it would have been) - not by much: a way a lot
+	// longer than it would have taken, as it was. Returns when he gets there.
+	private retime(
+		pid: number,
+		m0: number,
+		f0: number,
+		t0: number,
+		by: number,
+	): number {
+		const tr = this.track(pid);
+		const moves = tr?.moves.slice(m0) ?? [];
+		if (!tr || moves.length === 0) {
+			return t0;
+		}
+		const s = moves[0]!.t0;
+		const last = moves.at(-1)!;
+		// (As they were, before any is changed.)
+		const l0 = last.t0;
+		const end = last.t1;
+		if (!(end > s) || !(by > s)) {
+			return end;
+		}
+		// (The last of it at the straight pace, the rest in what is left.)
+		const pace = dist(moves[0]!.from, last.to) / (by - s);
+		const lastMs = pace > 0 ? dist(last.from, last.to) / pace : 0;
+		const mid = by - lastMs;
+		const early = moves.length > 1 ? (mid - s) / (l0 - s) : 0;
+		const at =
+			moves.length > 1 && l0 > s && end > l0 && early >= RETIME_MOST
+				? (t: number) =>
+						t <= l0
+							? s + (t - s) * early
+							: mid + ((t - l0) * (by - mid)) / (end - l0)
+				: (by - s) / (end - s) >= RETIME_MOST
+					? (t: number) => s + ((t - s) * (by - s)) / (end - s)
+					: undefined;
+		if (!at) {
+			return end;
+		}
+		for (const m of moves) {
+			const t1 = at(m.t1);
+			m.t0 = at(m.t0);
+			m.t1 = t1;
+		}
+		for (const f of tr.faces.slice(f0)) {
+			f[0] = at(f[0]);
+		}
+		this.free.set(pid, by);
+		return by;
 	}
 
 	// Shifted over to `to` from t0 to t1, exactly - his legs as what he is
@@ -22784,8 +22875,13 @@ class Director {
 				len += dist(path[n - 1]!, path[n]!);
 			}
 			const walkMs = (len / CHECK_IN_WALK) * 1000;
+			// (Up out of his chair when he would be to walk straight there:
+			// the way round, in front of the bench and of the men down there,
+			// comes out of his time down at the table.)
+			const round =
+				walkMs - (dist(path[0]!, path.at(-1)!) / CHECK_IN_WALK) * 1000;
 			const kneel = Math.max(
-				strip - 2500 - hash01(pid, t1) * 4000,
+				strip - 2500 - hash01(pid, t1) * 4000 + round,
 				sat + 1500 + walkMs,
 			);
 			return { path, walkMs, kneel };
@@ -22937,11 +23033,17 @@ class Director {
 			const seat = this.seatOf(pid);
 			const t0 = T + j * 80;
 			// (Round in front of it first, and stepped back to it: not on a
-			// slant through the knees of the men sat along the bench.)
-			const front = { x: seat.x, y: Math.max(seat.y, benchLaneY()) };
-			const inFront =
-				front.y - seat.y > 0.3 ? this.go(pid, front, t0, JOG, "run") : t0;
-			const gone = this.go(pid, seat, inFront, WALK, "walk");
+			// slant through the knees of the men sat along the bench - see
+			// benchWay.)
+			// (Off the floor when he would be, jogging straight to it: the play
+			// goes on when it would.)
+			const plain = this.goEnd(pid, seat, t0, JOG);
+			const way = benchWay(seat, from, this.teamOf(pid));
+			let gone = t0;
+			way.forEach((P, n) => {
+				const back = n > 0 && n === way.length - 1;
+				gone = this.go(pid, P, gone, back ? WALK : JOG, back ? "walk" : "run");
+			});
 			this.show(pid, gone, false);
 			const leg = this.track(pid)?.moves.at(-1);
 			this.sitDowns.push({
@@ -22952,22 +23054,20 @@ class Director {
 					? Math.atan2(leg.to.y - leg.from.y, leg.to.x - leg.from.x)
 					: -Math.PI / 2,
 			});
-			const leg1 = inFront > t0 ? front : seat;
-			const end1 = inFront > t0 ? inFront : gone;
 			const offFloor =
-				from.y > 0 && leg1.y < 0
-					? from.y / (from.y - leg1.y)
+				from.y > 0 && seat.y < 0
+					? from.y / (from.y - seat.y)
 					: from.y <= 0
 						? 0
 						: 1;
-			ready = Math.max(ready, t0 + (end1 - t0) * offFloor + 150);
+			ready = Math.max(ready, t0 + (plain - t0) * offFloor + 150);
 			if (incoming !== undefined) {
 				const tr = this.track(incoming);
 				if (tr) {
 					// Up off the bench and out to take his man - or, sent straight
 					// back in on his way off, from wherever he has got to.
 					const t0 = T + j * 80;
-					let out: Pt | undefined;
+					let way: Pt[] = [];
 					if (tr.moves.some((m) => m.t1 > t0)) {
 						const here = this.posAt(incoming, t0);
 						// (What he hadn't got to yet of his way back, not gone.)
@@ -22994,17 +23094,35 @@ class Director {
 							incoming,
 							ci ? ci.path.at(-1)! : this.seatOf(incoming),
 						);
-						// (Up out of his chair: out in front of it first.)
-						const seat = this.seatOf(incoming);
-						if (!ci && benchLaneY() - seat.y > 0.3) {
-							out = { x: seat.x, y: benchLaneY() };
-						}
+						// (Up out of his chair: out in front of it first - see
+						// benchWay.)
+						// (Or up off his knee and a step out onto the floor: not on a
+						// slant past the man down there beside him.)
+						way = ci
+							? [{ x: ci.path.at(-1)!.x, y: CHECK_IN_Y + CHECK_IN_FRONT }]
+							: benchWay(this.seatOf(incoming), at, team).reverse().slice(1);
 					}
 					tr.shown = tr.shown.filter(([ts, on]) => on || ts <= t0);
 					this.free.set(incoming, t0);
 					this.show(incoming, t0, true);
-					const off = out ? this.go(incoming, out, t0, RUN * 0.5, "run") : t0;
-					const there = this.go(incoming, at, off, RUN * 0.8, "run");
+					// (There when he would be, running straight there: the play
+					// goes on when it would.)
+					const plain = this.goEnd(incoming, at, t0, RUN * 0.8);
+					const m0 = tr.moves.length;
+					const f0 = tr.faces.length;
+					let there = t0;
+					for (const [n, P] of [...way, at].entries()) {
+						there = this.go(
+							incoming,
+							P,
+							there,
+							n === 0 && way.length > 0 ? RUN * 0.5 : RUN * 0.8,
+							"run",
+						);
+					}
+					if (way.length > 0) {
+						there = this.retime(incoming, m0, f0, t0, plain);
+					}
 					ready = Math.max(ready, there);
 					const list = this.replaced.get(pid) ?? [];
 					list.push({ by: incoming, from: T, on: there, until: Infinity });
@@ -28857,6 +28975,11 @@ class Director {
 							) {
 								continue;
 							}
+							// (Nor, back in front of the bench, stepping into their
+							// chairs side by side - or up out of them: see benchWay.)
+							if (mates && py[ia]! < BY_CHAIRS && py[ib]! < BY_CHAIRS) {
+								continue;
+							}
 							const d = Math.sqrt(ddx * ddx + ddy * ddy);
 							// (What each is doing, only now it matters.)
 							const aa = actOf(ia, t);
@@ -30357,7 +30480,11 @@ class Director {
 									(ab !== undefined && MATES_TOGETHER.has(ab)) ||
 									(Math.hypot(xi - benchX(A.team), yi - HUDDLE_Y) < 4.5 &&
 										Math.hypot(xi - ddx - benchX(A.team), yi - ddy - HUDDLE_Y) <
-											4.5))
+											4.5) ||
+									// (Back in front of the bench, stepping into their
+									// chairs side by side - or up out of them: see
+									// benchWay.)
+									(yi < BY_CHAIRS && yi - ddy < BY_CHAIRS))
 							) {
 								continue;
 							}

@@ -64,8 +64,8 @@ export const TABLE_X0 = 32.5;
 export const TABLE_X1 = COURT_W - TABLE_X0;
 // Each team's bench runs from a few courtside seats short of the table out
 // toward its end of the floor - its far end a little past the baseline, as
-// on TV - and every player keeps his own chair for the whole game, in
-// roster order, sitting in it while he is not on the floor.
+// on TV - and every player not on the floor sits in a chair of his own
+// (see benchChairs.ts).
 export const BENCH_SEATS = 15;
 export const SEAT_GAP = 2;
 export const BENCH_LEN = BENCH_SEATS * SEAT_GAP + 0.6;
@@ -131,6 +131,41 @@ export const checkInPath = (seat: Pt, t: Side, k: number): Pt[] => {
 		{ x: spot.x, y: front },
 		spot,
 	];
+};
+// The way between a man's chair and a spot out on the floor, from the
+// floor end (the spot itself left out): on the line between the two as far
+// as the lane in front of the bench - no further along than the end of the
+// scorer's table, and round it, up to the sideline, not along in front of
+// the men down at the table - along the lane to in front of his chair, and
+// back into it.
+export const benchWay = (seat: Pt, spot: Pt, t: Side): Pt[] => {
+	const lane = benchLaneY();
+	const front = { x: seat.x, y: Math.max(seat.y, lane) };
+	const way: Pt[] = [];
+	if (spot.y > lane && lane > seat.y) {
+		const corner = t === 0 ? TABLE_X0 - 0.8 : TABLE_X1 + 0.8;
+		const u = (spot.y - lane) / (spot.y - seat.y);
+		const x = spot.x + (seat.x - spot.x) * u;
+		const cross = {
+			x: t === 0 ? Math.min(x, corner) : Math.max(x, corner),
+			y: lane,
+		};
+		// (Past the table, where his line would be: in front of the men down
+		// there - see checkInPath - or nearer.)
+		const past = t === 0 ? spot.x > corner : spot.x < corner;
+		const v = (corner - cross.x) / (spot.x - cross.x);
+		if (past && lane + (spot.y - lane) * v < CHECK_IN_Y + CHECK_IN_FRONT) {
+			way.push({ x: corner, y: Math.min(0, spot.y) });
+		}
+		if (Math.abs(cross.x - front.x) > 0.3) {
+			way.push(cross);
+		}
+	}
+	if (front.y - seat.y > 0.3) {
+		way.push(front);
+	}
+	way.push(seat);
+	return way;
 };
 export const HUDDLE_Y = 1.6;
 export const huddleSpots = (t: Side): Pt[] => {
