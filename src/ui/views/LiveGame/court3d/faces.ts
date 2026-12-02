@@ -327,8 +327,8 @@ const lookId = (
 const EYE_OPEN = "~open";
 // (His brows as drawn, by themselves, in their own color.)
 const BROWS = "~brows";
-// (His nose's line as drawn, by itself, and his hair's: its lines only, not
-// what they fill - see headGeo.ts HeadLayers `noseLine`, `hairLine`.)
+// (His hair's lines as drawn, by themselves: its lines only, not what they
+// fill - see headGeo.ts HeadLayers `hairLine`.)
 const LINES = "~line";
 const linesOnly = (s: string) => `<g fill-opacity="0">${s}</g>`;
 // (His beard and his mustache as drawn, by themselves: their lines his
