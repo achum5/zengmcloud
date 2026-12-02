@@ -224,7 +224,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 					players: made.players,
 					logo,
 					home: true,
-					after: day.kind === "postgame",
+					after: day.kind === "postgame" || offDay(day),
 					seed,
 				}),
 		},
@@ -432,9 +432,16 @@ const SCENES: Record<SceneId, SceneParts> = {
 	},
 };
 
-// (After its game - see lockerScene.ts: how they are by how it went.)
+// (After its game - see lockerScene.ts: how they are by how it went. A day
+// off, in hanging out - see scenes.ts.)
+const offDay = (day: TeamDayOf) =>
+	day.kind === "recovery" || day.kind === "allStarBreak";
 const afterOf = (day: TeamDayOf) =>
-	day.kind === "postgame" ? { after: { mood: moodOf(day.last) } } : {};
+	day.kind === "postgame"
+		? { after: { mood: moodOf(day.last) } }
+		: offDay(day)
+			? { dayOff: true }
+			: {};
 
 const noop = () => {};
 
@@ -691,6 +698,7 @@ const TeamDayStage = ({
 				caption={null}
 				paused={!playing}
 				held={held}
+				noCardWait
 				onShown={onShown}
 				rate={1}
 				follower={false}

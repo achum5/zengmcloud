@@ -28,6 +28,9 @@ const onTheBus = (day: TeamDay) =>
 	day.game.gid % 3 === 2 &&
 	!before(day, BUS_FROM);
 
+const offDay = (day: TeamDay) =>
+	before(day, OLD_ROOM_BEFORE) ? "oldLocker" : "locker";
+
 const SCENE_OF: Partial<
 	Record<TeamDay["kind"], (day: TeamDay) => SceneId | undefined>
 > = {
@@ -51,14 +54,17 @@ const SCENE_OF: Partial<
 				? "locker"
 				: "visitors",
 	shootaround: (day) => (onTheBus(day) ? "bus" : "shootaround"),
+	// A day off between games (the first of two or more), and the All-Star
+	// break: in at its own place for treatment, hanging out in its locker
+	// room (Alex 2026-12-02 - its training room once it is built).
+	recovery: offDay,
+	allStarBreak: offDay,
 	// Its own gym: at practice, at camp; a few of them working out in the
-	// offseason and over the All-Star break; nobody, its season over (see
-	// gymScene.ts gymDayOf).
+	// offseason; nobody, its season over (see gymScene.ts gymDayOf).
 	// (On the road, a college's - see roadGymScene.ts.)
 	practice: (day) => (gym(day) && day.road ? "roadGym" : gym(day)),
 	trainingCamp: gym,
 	workouts: gym,
-	allStarBreak: gym,
 	seasonOver: gym,
 	// Its front office in its war room, the days its work is done there
 	// (see warRoomScene.ts warDayOf).

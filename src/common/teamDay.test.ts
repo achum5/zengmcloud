@@ -89,9 +89,10 @@ describe("teamDayOf", () => {
 		expect(caption({ games })).toBe("Flying to Denver · at Nuggets tomorrow");
 	});
 
-	test("flying home after a road trip", () => {
+	test("home from a road game that night, at practice", () => {
 		const games = [game("2026-01-08", 1, 0, true), game("2026-01-11", 0, 4)];
-		expect(caption({ games })).toBe("Flying home · vs Jazz tomorrow");
+		expect(teamDayOf(base({ games })).road).toBeUndefined();
+		expect(caption({ games })).toBe("Practice · next: vs Jazz tomorrow");
 	});
 
 	test("the day before a game in the same city is practice", () => {
@@ -99,11 +100,66 @@ describe("teamDayOf", () => {
 		expect(teamDayOf(base({ games })).kind).toBe("practice");
 	});
 
-	test("two days before a game elsewhere is practice, with its weekday", () => {
-		const games = [game("2026-01-08", 0, 4, true), game("2026-01-12", 1, 0)];
+	test("three days before a game elsewhere is practice, with its weekday", () => {
+		const games = [game("2026-01-08", 0, 4, true), game("2026-01-13", 1, 0)];
 		expect(teamDayOf(base({ games })).kind).toBe("practice");
-		// Jan 12, 2026 is a Monday.
-		expect(caption({ games })).toBe("Practice · next: at Nuggets Monday");
+		// Jan 13, 2026 is a Tuesday.
+		expect(caption({ games })).toBe("Practice · next: at Nuggets Tuesday");
+	});
+
+	// (Alex 2026-12-02: a road game, three days off, a game in another city -
+	// home that night, its recovery day, the plane, practice there.)
+	test("the days off between games", () => {
+		const at = (games: TeamDayGame[], date: string) =>
+			teamDayOf(base({ games, today: N(date) }));
+		const trip = [game("2026-01-05", 1, 0, true), game("2026-01-09", 4, 0)];
+		expect(at(trip, "2026-01-06").kind).toBe("recovery");
+		expect(at(trip, "2026-01-06").road).toBeUndefined();
+		expect(caption({ games: trip, today: N("2026-01-06") })).toBe(
+			"Recovery day · next: at Jazz Friday",
+		);
+		expect(at(trip, "2026-01-07").kind).toBe("plane");
+		expect(caption({ games: trip, today: N("2026-01-07") })).toBe(
+			"Flying to Utah · at Jazz Friday",
+		);
+		const there = at(trip, "2026-01-08");
+		expect([there.kind, there.road, there.city]).toEqual([
+			"practice",
+			true,
+			"Utah",
+		]);
+		// (Two days off before a road game: recovery, then the plane.)
+		const two = [game("2026-01-05", 0, 4, true), game("2026-01-08", 1, 0)];
+		expect(at(two, "2026-01-06").kind).toBe("recovery");
+		expect(at(two, "2026-01-07").kind).toBe("plane");
+		// (Four before a home game: recovery, then practice at home.)
+		const home = [game("2026-01-05", 1, 0, true), game("2026-01-10", 0, 4)];
+		expect(at(home, "2026-01-06").kind).toBe("recovery");
+		for (const date of ["2026-01-07", "2026-01-08", "2026-01-09"]) {
+			expect([at(home, date).kind, at(home, date).road]).toEqual([
+				"practice",
+				undefined,
+			]);
+		}
+		// (One day off: from a road game to one in another city, flown on
+		// that night - practice there; from home to a road game, the plane;
+		// from a road game to a home one, practice at home.)
+		const on = at(
+			[game("2026-01-05", 1, 0, true), game("2026-01-07", 4, 0)],
+			"2026-01-06",
+		);
+		expect([on.kind, on.city]).toEqual(["practice", "Utah"]);
+		expect(
+			at(
+				[game("2026-01-05", 0, 1, true), game("2026-01-07", 4, 0)],
+				"2026-01-06",
+			).kind,
+		).toBe("plane");
+		const back = at(
+			[game("2026-01-05", 1, 0, true), game("2026-01-07", 0, 4)],
+			"2026-01-06",
+		);
+		expect([back.kind, back.road]).toEqual(["practice", undefined]);
 	});
 
 	test("away from its own city: a road game, or practice on the road", () => {
@@ -113,11 +169,12 @@ describe("teamDayOf", () => {
 			teamDayOf(base({ games: [game("2026-01-10", 1, 0, false, 902)] })).city,
 		).toBe("Denver");
 		expect(road([game("2026-01-10", 0, 1, false, 903)])).toBeUndefined();
-		// (In Denver after a game there, and in Los Angeles between two there.)
+		// (In Los Angeles the day after a game in Denver, flown on there that
+		// night, and between two there.)
 		expect(
 			road([
-				game("2026-01-08", 1, 0, true, 904),
-				game("2026-01-12", 3, 0, false, 905),
+				game("2026-01-09", 1, 0, true, 904),
+				game("2026-01-11", 3, 0, false, 905),
 			]),
 		).toBe(true);
 		const between = [
@@ -174,13 +231,13 @@ describe("teamDayOf", () => {
 		).toBe("practice");
 	});
 
-	test("its game last night, over: in the locker room after it", () => {
+	test("its game played, the day not over: in the locker room after it", () => {
 		const won: TeamDayGame = {
-			...game("2026-01-09", 0, 1, true),
+			...game("2026-01-10", 0, 1, true),
 			pts: [112, 104],
 		};
-		const games = [won, game("2026-01-11", 4, 0)];
-		const over = { games, lastNight: N("2026-01-09") };
+		const games = [won, game("2026-01-12", 4, 0)];
+		const over = { games, lastNight: N("2026-01-10") };
 		const day = teamDayOf(base(over));
 		expect(day.kind).toBe("postgame");
 		expect(day.game).toBe(won);
@@ -189,33 +246,44 @@ describe("teamDayOf", () => {
 		expect(caption(over)).toBe("Postgame · W 112-104 vs Nuggets");
 		// (Away: the visitors' room in their building.)
 		const lost: TeamDayGame = {
-			...game("2026-01-09", 1, 0, true),
+			...game("2026-01-10", 1, 0, true),
 			pts: [110, 99],
 		};
-		const away = { games: [lost], lastNight: N("2026-01-09") };
+		const away = { games: [lost], lastNight: N("2026-01-10") };
 		expect(teamDayOf(base(away)).road).toBe(true);
 		expect(teamDayOf(base(away)).city).toBe("Denver");
 		expect(caption(away)).toBe("Postgame · L 99-110 at Nuggets");
-		// (Tonight's game too, the second of a back-to-back: still last
-		// night's, till tonight's is played.)
-		const b2b = [won, game("2026-01-10", 0, 4, false, 100)];
-		expect(
-			teamDayOf(base({ games: b2b, lastNight: N("2026-01-09") })).kind,
-		).toBe("postgame");
-		// (Its game not the last night played: its day as before.)
+		// (The day over, the next one on: gone - the plane, the day before
+		// a game away.)
 		expect(
 			teamDayOf(
 				base({
-					games: [won, game("2026-01-11", 1, 0)],
+					games: [won, game("2026-01-12", 1, 0)],
+					today: N("2026-01-11"),
 					lastNight: N("2026-01-10"),
 				}),
 			).kind,
 		).toBe("plane");
+		// (Tonight's game the second of a back-to-back: its day.)
+		const b2b = [won, game("2026-01-11", 0, 4, false, 101)];
+		expect(
+			teamDayOf(
+				base({
+					games: b2b,
+					today: N("2026-01-11"),
+					lastNight: N("2026-01-10"),
+				}),
+			).kind,
+		).toBe("lockerRoom");
 		// (Being played live: live.)
 		const live = game("2026-01-10", 0, 4, false, 100);
 		expect(
 			teamDayOf(
-				base({ games: [won, live], lastNight: N("2026-01-09"), liveGid: 100 }),
+				base({
+					games: [{ ...won, at: N("2026-01-09") }, live],
+					lastNight: N("2026-01-09"),
+					liveGid: 100,
+				}),
 			).kind,
 		).toBe("live");
 	});
@@ -417,11 +485,21 @@ describe("teamDayOf", () => {
 			);
 		});
 
-		test("the day after its game, the locker room after it", () => {
-			const games = [day(4, 1, 0, true), day(5, 0, 4)];
+		test("its game played, the day not over: the locker room after it", () => {
+			const games = [day(4, 1, 0, true), day(5, 0, 4, false, 101)];
+			expect(
+				teamDayOf(base({ games, dated: false, today: 4, lastNight: 4 })).kind,
+			).toBe("postgame");
 			expect(
 				teamDayOf(base({ games, dated: false, today: 5, lastNight: 4 })).kind,
-			).toBe("postgame");
+			).toBe("lockerRoom");
+		});
+
+		test("the first of days off, recovery", () => {
+			const games = [day(4, 1, 0, true), day(7, 0, 4)];
+			const on = (today: number) =>
+				teamDayOf(base({ games, dated: false, today })).kind;
+			expect([on(5), on(6)]).toEqual(["recovery", "practice"]);
 		});
 
 		test("a second road game in the same city is the locker room", () => {

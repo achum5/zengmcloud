@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 953,
+		date: "2026-12-02",
+		text: "The roster's Team Day picture follows the days between games the way real teams spend them: the postgame locker room only while the game's own day is still on, a recovery day in the locker room after a game with days off ahead and through the All-Star break, the plane the day they fly to a road game, and practice in a gym in that city the day before it. The practice gym's floor is less of a mirror, so a team's own court picture shows clearly, the away locker room no longer opens behind its whiteboard, and the picture no longer holds up the page for a moment now and then.",
+	},
+	{
 		n: 952,
 		date: "2026-12-02",
 		text: "The team plane on the roster's Team Day picture is rebuilt to look like a real team charter: a white cabin with lights along the bins, leather seats round black-clothed tables up front where the vets play cards with cash, food and a speaker out, rows of blue seats behind, the captain and a flight attendant at the front door, and players in their own street clothes and team hoodies. Day flights have sky in the windows, and the card game is quiet after a loss and loud after a big win.",

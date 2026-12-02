@@ -21,6 +21,7 @@ import {
 	loopBeats,
 	muted,
 	type Placed,
+	type Shot,
 	type Take,
 	type Staged,
 } from "./stageKit.ts";
@@ -1309,6 +1310,7 @@ export const stageLocker = ({
 	seed,
 	old = false,
 	after,
+	dayOff = false,
 }: {
 	room: Room;
 	players: LockerPlayer[];
@@ -1318,6 +1320,9 @@ export const stageLocker = ({
 	old?: boolean;
 	// After the game (see postgameDress): how they are by how it went.
 	after?: { mood: TeamDayMood };
+	// A day off (scenes.ts recovery): no game to go over, nobody at the
+	// board - a few of them in, hanging out.
+	dayOff?: boolean;
 }): Staged => {
 	const rng = makeCourtRng(`locker|${seed}`);
 	const sp = spotsOf(room);
@@ -1330,14 +1335,14 @@ export const stageLocker = ({
 	// (After the game, gone to talk to the press - but in with them after
 	// the win that took a series.)
 	const elated = after?.mood === "elated";
-	const coaches = after && !elated ? [] : coachesOf(team, 1);
+	const coaches = (after && !elated) || dayOff ? [] : coachesOf(team, 1);
 	const cast = old
 		? oldCoaches(
 				coaches,
 				`${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`,
 			)
 		: coaches;
-	if (sp.board && (!after || elated)) {
+	if (sp.board && (!after || elated) && !dayOff) {
 		const b = sp.board;
 		const n = dirOf(b);
 		const d = along(b);
@@ -1401,7 +1406,7 @@ export const stageLocker = ({
 		here.length,
 		elated
 			? 3 + Math.floor(rng() * 2)
-			: (after ? 8 : 5) + Math.floor(rng() * 3),
+			: (after ? 8 : dayOff ? 4 : 5) + Math.floor(rng() * 3),
 	);
 	const nStand = Math.min(here.length - nSit, elated ? 99 : 2);
 	const towel = (p: LockerPlayer) =>
@@ -1673,7 +1678,7 @@ export const stageLocker = ({
 	if (close.length > 0) {
 		shots.push({ ms: 11_000, cam: close });
 	}
-	if (sp.board && (!after || elated)) {
+	if (sp.board && (!after || elated) && !dayOff) {
 		const b = sp.board;
 		const n = dirOf(b);
 		const d = along(b);
@@ -1742,5 +1747,43 @@ export const stageLocker = ({
 			),
 		],
 	});
-	return assemble({ placed, cast, shots });
+	// NEVER FROM BEHIND THE BOARD: away it stands on its wheels out in the
+	// room by the doors, and a camera behind it saw nothing but its back
+	// (Alex 2026-12-02). Not from behind it, nor from just over it or by it
+	// - a board on the wall has nothing behind it. (Half as wide as it is,
+	// and the poles over it; this much room round it.)
+	const board = sp.board;
+	const seen =
+		board &&
+		((cam: Shot["cam"]) => {
+			const n = dirOf(board);
+			const d = along(board);
+			return [0, 0.25, 0.5, 0.75, 1].every((u) => {
+				const at = cam(u).at;
+				const x = at.x - board.x;
+				const y = at.y - board.y;
+				return (
+					x * n.x + y * n.y > BOARD_CLEAR ||
+					Math.abs(x * d.x + y * d.y) > BOARD_HALF + BOARD_ROOM ||
+					at.z > BOARD_TOP + BOARD_ROOM
+				);
+			});
+		});
+	return assemble({
+		placed,
+		cast,
+		shots: seen
+			? shots.map((s) => {
+					if (!Array.isArray(s.cam)) {
+						return s;
+					}
+					const clear = s.cam.filter(seen);
+					return clear.length > 0 ? { ...s, cam: clear } : s;
+				})
+			: shots,
+	});
 };
+const BOARD_HALF = 2.4;
+const BOARD_TOP = 6.7;
+const BOARD_ROOM = 2.5;
+const BOARD_CLEAR = 1;

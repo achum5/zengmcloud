@@ -107,6 +107,24 @@ const slowOut = (m: Meter, now: number) => {
 	}
 };
 
+// Held a while, not a frame drawn (the page round it busy - see
+// broadcast.ts runFrames held): the time held neither a slow frame nor
+// frames lost, as when paused - the frames before it let go of.
+export const meterHeld = (m: Meter, now: number) => {
+	if (m.lastAt >= 0 && now > m.lastAt) {
+		m.since.paused += now - m.lastAt;
+	}
+	m.lastAt = now;
+	m.at = [];
+	m.work = [];
+	m.parts = [];
+	m.calls = [];
+	m.draws = [];
+	m.faces = [];
+	m.made = [];
+	m.seen = [];
+};
+
 export const meterTick = (
 	m: Meter,
 	el: HTMLElement | null,

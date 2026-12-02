@@ -401,6 +401,43 @@ describe("the visitors' locker room", () => {
 	test("has them in it, round the loop", () => {
 		goesRound(stageLocker({ room, players, team, seed: "1|lockerRoom|9" }));
 	});
+	// (Its board out on its wheels by the doors: a camera behind it saw
+	// nothing but its back - Alex 2026-12-02.)
+	test("never looks from behind its board", () => {
+		const board = room.spots.find((s) => s.kind === 2)!;
+		const n = { x: Math.cos(board.angle), y: Math.sin(board.angle) };
+		const body = bodyOf(78, 215);
+		const moods = [undefined, "calm", "happy", "elated"] as const;
+		for (const [k, mood] of moods.entries()) {
+			for (const seed of [
+				"1|lockerRoom|9",
+				"2|postgame|4",
+				`${k}|postgame|7`,
+			]) {
+				const staged = stageLocker({
+					room,
+					players,
+					team,
+					seed,
+					...(mood ? { after: { mood } } : {}),
+				});
+				for (let t = 0; t < DAY_LOOP; t += 250) {
+					const m = staged.moment(t, () => body);
+					for (const narrow of [false, true]) {
+						const at = staged.aim(t, narrow, m).rig.at!;
+						const x = at.x - board.x;
+						const y = at.y - board.y;
+						const behind = x * n.x + y * n.y < 1;
+						const by = Math.abs(-x * n.y + y * n.x) < 4.9;
+						assert.isFalse(
+							behind && by && at.z < 9.2,
+							`${seed} ${mood} at ${t}`,
+						);
+					}
+				}
+			}
+		}
+	});
 	// (A room with fewer stalls than chairs - the plane's cabin, as a
 	// phone once staged the locker room in it, the day after a flight: each
 	// man with a stall has both, nobody without a stall to go to.)
@@ -461,6 +498,27 @@ describe("the locker room", () => {
 			by,
 			by.toSorted((a, b) => a - b),
 		);
+	});
+	// (A day off - Alex 2026-12-02: in hanging out, no game to go over.)
+	test("has a few of them in on a day off, nobody at the board", () => {
+		const body = bodyOf(78, 215);
+		for (const seed of ["1|recovery|7", "2|allStarBreak|9"]) {
+			const staged = stageLocker({
+				room,
+				players,
+				team,
+				seed,
+				dayOff: true,
+			});
+			assert.deepStrictEqual(staged.cast, []);
+			assert.deepStrictEqual(staged.castAt!(0), []);
+			const sat = staged.seated.length;
+			assert.isAtLeast(sat, 4);
+			assert.isBelow(sat, 10);
+			for (const p of staged.moment(0, () => body).players) {
+				assert.isUndefined(p.towel, `${p.pid}`);
+			}
+		}
 	});
 	test("has men in their own chairs, the coach at the board", () => {
 		const staged = stageLocker({ room, players, team, seed: "1|lockerRoom|7" });
@@ -705,6 +763,15 @@ describe("which place a day is seen in", () => {
 			sceneOf({ ...day("postgame"), season: 1975 }, "on"),
 			"oldLocker",
 		);
+		// (A day off, and the All-Star break: its own room, whoever is next.)
+		for (const kind of ["recovery", "allStarBreak"] as const) {
+			assert.strictEqual(sceneOf(day(kind, 4), "on"), "locker", kind);
+			assert.strictEqual(
+				sceneOf({ ...day(kind), season: 1975 }, "on"),
+				"oldLocker",
+				kind,
+			);
+		}
 	});
 	test("nothing from before its time", () => {
 		const then = (kind: TeamDay["kind"], season: number, homeTid = 3) => ({
@@ -782,7 +849,6 @@ describe("which place a day is seen in", () => {
 			"practice",
 			"trainingCamp",
 			"workouts",
-			"allStarBreak",
 			"seasonOver",
 		] as const) {
 			assert.strictEqual(sceneOf(day(kind), "on"), "gym", kind);

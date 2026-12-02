@@ -119,8 +119,11 @@ export const GYM_STYLE: RoomStyle = {
 		roof: "deck",
 		wallLight: 0.75,
 		roofLight: 0.4,
-		gloss: 0.9,
-		rough: 0.011,
+		// (A satin finish: a mirror any more than this, and sharper, and a
+		// team's own floor picture laid on it showed through a haze of the
+		// walls and streaks of the lamps - Alex 2026-12-02.)
+		gloss: 0.5,
+		rough: 0.03,
 	},
 	exposure: 0.45,
 };
