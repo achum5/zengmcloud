@@ -562,6 +562,105 @@ const boardsWhenSeen = (
 	};
 };
 
+// The building, painted once a game. (Out here, not in Court3D: what it
+// hands out is kept all game - the stands, painted when first drawn, the
+// boards - and anything made in a render keeps hold of everything that
+// render had, the game as first staged among it: a third more for the
+// browser to go through each time it clears up.)
+const paintBuilding = (
+	away: any,
+	home: any,
+	boxScore: any,
+	ownAds: CourtStyle["arenaAds"],
+	adPictures: Map<string, HTMLCanvasElement>,
+	gid: number | undefined,
+	fans: CrowdFace[] | undefined,
+) => {
+	const a = {
+		abbrev: away?.abbrev,
+		name: away?.name,
+		region: away?.region,
+		colors: away?.colors,
+	};
+	const h = {
+		abbrev: home?.abbrev,
+		name: home?.name,
+		region: home?.region,
+		colors: home?.colors,
+	};
+	const table = paintTable(h, a);
+	// The building's sponsors (see adsFor).
+	const ads = adsFor(
+		home?.abbrev ?? home?.name ?? "",
+		home?.colors,
+		ownAds,
+		(url) => adPictures.get(url),
+	);
+	// The home building that night: as full as the gate says, its banners
+	// in the rafters.
+	const building: ArenaLooks | undefined = boxScore?.arena;
+	const crowd = { att: boxScore?.att, capacity: building?.capacity };
+	const nobody = boxScore?.att === 0;
+	// Half of them, for when the seats are emptier (see seatsAt).
+	const sparse = {
+		att:
+			0.5 *
+			(crowd.att !== undefined && crowd.capacity
+				? Math.min(0.97, crowd.att / crowd.capacity)
+				: 0.93),
+		capacity: 1,
+	};
+	const seed = String(gid ?? 0);
+	const spec = arenaSpecFor(h);
+	// A playoff game: the home crowd's color-out (see paintStands).
+	const playoffs = !!boxScore?.playoffs;
+	const stands = (
+		up: 0 | 1 | 2,
+		seats: typeof crowd,
+		end: 0 | undefined,
+		clap = false,
+	) => paintStands(h, a, seed, up, seats, end, fans, spec, playoffs, clap);
+	// (The stands painted only once they are drawn: on the graphics card,
+	// never - the bowl is drawn in their place. Nine pictures, 19 MB on a
+	// phone.)
+	let crowdPaint: StandsPaint | undefined;
+	return {
+		// (Nobody in the building, where nobody came - a shootaround: the
+		// seats on the floor and the table as they stand, empty.)
+		courtside: nobody
+			? { ...courtsideFor(h, a, spec, fans), fans: [] }
+			: courtsideFor(h, a, spec, fans),
+		scorersTable: nobody
+			? { ...scorersTableFor(h, fans), people: [] }
+			: scorersTableFor(h, fans),
+		stanchion: paintStanchionPanel(h, h?.colors?.[0] ?? "#8c1d40"),
+		crowd: () =>
+			(crowdPaint ??= {
+				stands: stands(0, crowd, undefined),
+				standsUp: stands(1, crowd, undefined),
+				standsWave: stands(2, crowd, undefined),
+				standsClap: stands(0, crowd, undefined, true),
+				standsSparse: stands(0, sparse, undefined),
+				endStandsSparse: stands(0, sparse, 0),
+				endStands: [0, 1, 2].map((up) => stands(up as 0 | 1 | 2, crowd, 0)) as [
+					HTMLCanvasElement,
+					HTMLCanvasElement,
+					HTMLCanvasElement,
+				],
+			}),
+		boards: boardsWhenSeen(() => paintBoards(h, a, ads)),
+		stanchionAds: ads.map((ad) => paintStanchionAd(ad)),
+		tableTop: table.top,
+		tableFront: table.front,
+		bench0: paintBench(a),
+		bench1: paintBench(h),
+		benchColors: [teamColor(a, 0, "#333a44"), teamColor(h, 0, "#333a44")] as [
+			string,
+			string,
+		],
+	};
+};
+
 const Court3D = ({
 	events,
 	cursor,
@@ -994,90 +1093,11 @@ const Court3D = ({
 		};
 	}, []);
 
-	const paint = useMemo(() => {
-		const a = {
-			abbrev: away?.abbrev,
-			name: away?.name,
-			region: away?.region,
-			colors: away?.colors,
-		};
-		const h = {
-			abbrev: home?.abbrev,
-			name: home?.name,
-			region: home?.region,
-			colors: home?.colors,
-		};
-		const table = paintTable(h, a);
-		// The building's sponsors (see adsFor).
-		const ads = adsFor(
-			home?.abbrev ?? home?.name ?? "",
-			home?.colors,
-			ownAds,
-			(url) => adPictures.get(url),
-		);
-		// The home building that night: as full as the gate says, its banners
-		// in the rafters.
-		const building: ArenaLooks | undefined = boxScore?.arena;
-		const crowd = { att: boxScore?.att, capacity: building?.capacity };
-		const nobody = boxScore?.att === 0;
-		// Half of them, for when the seats are emptier (see seatsAt).
-		const sparse = {
-			att:
-				0.5 *
-				(crowd.att !== undefined && crowd.capacity
-					? Math.min(0.97, crowd.att / crowd.capacity)
-					: 0.93),
-			capacity: 1,
-		};
-		const seed = String(gid ?? 0);
-		const spec = arenaSpecFor(h);
-		// A playoff game: the home crowd's color-out (see paintStands).
-		const playoffs = !!boxScore?.playoffs;
-		const stands = (
-			up: 0 | 1 | 2,
-			seats: typeof crowd,
-			end: 0 | undefined,
-			clap = false,
-		) => paintStands(h, a, seed, up, seats, end, fans, spec, playoffs, clap);
-		// (The stands painted only once they are drawn: on the graphics card,
-		// never - the bowl is drawn in their place. Nine pictures, 19 MB on a
-		// phone.)
-		let crowdPaint: StandsPaint | undefined;
-		return {
-			// (Nobody in the building, where nobody came - a shootaround: the
-			// seats on the floor and the table as they stand, empty.)
-			courtside: nobody
-				? { ...courtsideFor(h, a, spec, fans), fans: [] }
-				: courtsideFor(h, a, spec, fans),
-			scorersTable: nobody
-				? { ...scorersTableFor(h, fans), people: [] }
-				: scorersTableFor(h, fans),
-			stanchion: paintStanchionPanel(h, h?.colors?.[0] ?? "#8c1d40"),
-			crowd: () =>
-				(crowdPaint ??= {
-					stands: stands(0, crowd, undefined),
-					standsUp: stands(1, crowd, undefined),
-					standsWave: stands(2, crowd, undefined),
-					standsClap: stands(0, crowd, undefined, true),
-					standsSparse: stands(0, sparse, undefined),
-					endStandsSparse: stands(0, sparse, 0),
-					endStands: [0, 1, 2].map((up) =>
-						stands(up as 0 | 1 | 2, crowd, 0),
-					) as [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement],
-				}),
-			boards: boardsWhenSeen(() => paintBoards(h, a, ads)),
-			stanchionAds: ads.map((ad) => paintStanchionAd(ad)),
-			tableTop: table.top,
-			tableFront: table.front,
-			bench0: paintBench(a),
-			bench1: paintBench(h),
-			benchColors: [teamColor(a, 0, "#333a44"), teamColor(h, 0, "#333a44")] as [
-				string,
-				string,
-			],
-		};
+	const paint = useMemo(
+		() => paintBuilding(away, home, boxScore, ownAds, adPictures, gid, fans),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [gid, fans, adPictures]);
+		[gid, fans, adPictures],
+	);
 
 	// The banners in the rafters - each title's in the team's colors and logo
 	// that season - painted again once the logos are in.
