@@ -65,7 +65,8 @@ const fetchFile = async (origin: string, filename: string) => {
 	return new Uint8Array(await response.arrayBuffer());
 };
 
-// Where the live site is: set by Vercel for a production build, or by hand.
+// Where the live site is: KEEP_FROM_ORIGIN from .github/workflows/deploy.yml
+// for a production build, or by hand; or Vercel's own, in a build on Vercel.
 const liveOrigin = () => {
 	if (process.env.KEEP_FROM_ORIGIN) {
 		return process.env.KEEP_FROM_ORIGIN.replace(/\/$/, "");

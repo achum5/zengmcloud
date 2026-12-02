@@ -17,9 +17,11 @@
   A change in the sync code runs the sync folder (`vitest run --project
   basketball src/worker/core/sync/`, under a minute). Never run the full
   suite unless the owner asks for it (the owner, 2026-11-17).
-- Vercel builds bbgmcloud on every push, but fbgmcloud (same repo) only
-  about once a day and never for previews (`tools/build/vercelIgnore.ts`, to
-  cut the build bill, the owner 2026-12-02). A football fix that should go
+- Vercel doesn't build this repo any more: GitHub Actions does
+  (`.github/workflows/deploy.yml`) and uploads the result with `vercel deploy
+  --prebuilt`, which bills Vercel half as much (the owner, 2026-12-02).
+  bbgmcloud goes live on every push to `master` (claude/* branches get a
+  preview), fbgmcloud (same repo) once a day. A football fix that should go
   live right away puts `[fbgm]` in its commit message.
 
 ## UI copy

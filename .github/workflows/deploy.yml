@@ -1,0 +1,110 @@
+# Builds the site on GitHub's machines and uploads the finished files to
+# Vercel (`vercel deploy --prebuilt`), so Vercel's own Git builds are off
+# (vercel.json git.deploymentEnabled). Measured 2026-12-02: a Git build bills
+# 2 min x 4 vCPU (the build, then ~50 s saving its cache), a prebuilt upload
+# 1 min x 4 vCPU.
+#
+# bbgmcloud: production on every push to master, a preview on every push to
+# a claude/* branch. fbgmcloud: production once a day, or right away when a
+# commit pushed to master has [fbgm] in its message. Either site by hand from
+# the Actions tab ("Run workflow").
+#
+# Needs the repository secret VERCEL_TOKEN, a Vercel token for the team below.
+name: Deploy to Vercel
+
+on:
+  push:
+    branches: [master, "claude/**"]
+  schedule:
+    - cron: "23 10 * * *" # fbgmcloud's daily deploy
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Site
+        type: choice
+        options: [bbgmcloud, fbgmcloud]
+
+permissions:
+  contents: read
+
+env:
+  VERCEL_SCOPE: achum5s-projects
+  VERCEL_CLI: vercel@68.2.0
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sites: ${{ steps.plan.outputs.sites }}
+    steps:
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PICKED: ${{ inputs.project }}
+          MESSAGES: ${{ join(github.event.commits.*.message, ' ') }}
+        run: |
+          prod=false
+          [ "$REF" = refs/heads/master ] && prod=true
+          sites=()
+          case "$EVENT" in
+            push)
+              sites+=(bbgmcloud)
+              if [ "$prod" = true ] && [[ "$MESSAGES" == *"[fbgm]"* ]]; then
+                sites+=(fbgmcloud)
+              fi
+              ;;
+            schedule) sites+=(fbgmcloud) ;;
+            workflow_dispatch) sites+=("$PICKED") ;;
+          esac
+          json=$(for site in "${sites[@]}"; do
+            sport=basketball
+            [ "$site" = fbgmcloud ] && sport=football
+            jq -nc --arg project "$site" --arg sport "$sport" --argjson prod "$prod" \
+              '{project: $project, sport: $sport, prod: $prod}'
+          done | jq -sc .)
+          echo "sites=$json" >> "$GITHUB_OUTPUT"
+          echo "$json"
+
+  deploy:
+    needs: plan
+    if: needs.plan.outputs.sites != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.plan.outputs.sites) }}
+    # One deploy at a time per site and target; a newer push waits, so the
+    # newest commit is always the one that ends up live.
+    concurrency:
+      group: deploy-${{ matrix.site.project }}-${{ matrix.site.prod && 'production' || github.ref }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      SPORT: ${{ matrix.site.sport }}
+      TARGET: ${{ matrix.site.prod && 'production' || 'preview' }}
+      PROD_FLAG: ${{ matrix.site.prod && '--prod' || '' }}
+      # tools/build/keepOldFiles.ts re-serves the live site's recent files. On
+      # Vercel it finds the live site from VERCEL_PROJECT_PRODUCTION_URL, which
+      # a build outside Vercel doesn't get.
+      KEEP_FROM_ORIGIN: ${{ matrix.site.prod && format('https://{0}.vercel.app', matrix.site.project) || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # (pnpm's version comes from package.json packageManager.)
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.x"
+      - run: npm install --global "$VERCEL_CLI"
+      - name: Link ${{ matrix.site.project }} and pull its settings
+        run: |
+          vercel link --yes --project "${{ matrix.site.project }}" --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN"
+          vercel pull --yes --environment "$TARGET" --token "$VERCEL_TOKEN"
+      # Runs `pnpm install` and `pnpm build` as Vercel would (VERCEL=1).
+      - run: vercel build $PROD_FLAG --yes --token "$VERCEL_TOKEN"
+      - name: Deploy
+        run: |
+          url=$(vercel deploy --prebuilt $PROD_FLAG --token "$VERCEL_TOKEN")
+          echo "::notice title=${{ matrix.site.project }} $TARGET::$url"
