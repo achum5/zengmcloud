@@ -1,6 +1,9 @@
 import type { FaceConfig } from "facesjs";
 import { useEffect, useMemo, useState } from "react";
-import type { TeamDay as TeamDayOf } from "../../../../../common/teamDay.ts";
+import {
+	moodOf,
+	type TeamDay as TeamDayOf,
+} from "../../../../../common/teamDay.ts";
 import { toWorker } from "../../../../util/toWorker.ts";
 import type { getTeamDayScene } from "../../../../../worker/util/teamDay.ts";
 import type { Authored } from "../authored.ts";
@@ -424,9 +427,9 @@ const SCENES: Record<SceneId, SceneParts> = {
 	},
 };
 
-// (After its game - see lockerScene.ts: won it or lost it.)
+// (After its game - see lockerScene.ts: how they are by how it went.)
 const afterOf = (day: TeamDayOf) =>
-	day.kind === "postgame" ? { after: { won: day.last?.won ?? true } } : {};
+	day.kind === "postgame" ? { after: { mood: moodOf(day.last) } } : {};
 
 const noop = () => {};
 

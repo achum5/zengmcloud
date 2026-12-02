@@ -1,5 +1,5 @@
 import { assert, beforeAll, describe, test } from "vitest";
-import type { TeamDay } from "../../../../../common/teamDay.ts";
+import type { TeamDay, TeamDayMood } from "../../../../../common/teamDay.ts";
 import { bodyOf } from "../poses.ts";
 import {
 	GYM_STYLE,
@@ -460,37 +460,98 @@ describe("the locker room after the game", () => {
 	test("the whole team back, no coaches, towels, the same day alike", () => {
 		const seed = "1|postgame|7";
 		const before = stageLocker({ room, players, team, seed });
-		const won = stageLocker({
-			room,
-			players,
-			team,
-			seed,
-			after: { won: true },
-		});
-		const lost = stageLocker({
-			room,
-			players,
-			team,
-			seed,
-			after: { won: false },
-		});
+		const after = (mood: TeamDayMood) =>
+			stageLocker({ room, players, team, seed, after: { mood } });
+		const won = after("happy");
+		const lost = after("calm");
 		assert.isAbove(won.seated.length, before.seated.length);
 		assert.strictEqual(won.cast!.length, 0);
 		const body = bodyOf(78, 215);
 		const towels = won.moment(0, () => body).players.filter((p) => p.towel);
 		assert.isAtLeast(towels.length, 2);
-		// (After a loss: nobody laughing.)
+		// (After a loss: calm - nobody laughing, nobody celebrating.)
 		for (let t = 0; t < DAY_LOOP; t += 500) {
 			for (const p of lost.moment(t, () => body).players) {
-				assert.notStrictEqual(p.anim, "sitLaugh", `${p.pid} at ${t}`);
+				assert.notInclude(
+					[
+						"sitLaugh",
+						"sitSmile",
+						"sitClap",
+						"sitFist",
+						"clap",
+						"cheer",
+						"dance",
+					],
+					p.anim,
+					`${p.pid} at ${t}`,
+				);
 			}
 		}
-		assert.deepStrictEqual(
-			stageLocker({ room, players, team, seed, after: { won: true } }).seated,
-			won.seated,
-		);
+		assert.deepStrictEqual(after("happy").seated, won.seated);
 		goesRound(won);
 		goesRound(lost);
+	});
+	test("happier after a playoff win, up celebrating after a series win", () => {
+		const seed = "1|postgame|7";
+		const after = (mood: TeamDayMood) =>
+			stageLocker({ room, players, team, seed, after: { mood } });
+		const body = bodyOf(78, 215);
+		// (How much of the loop each of them laughs, claps, cheers.)
+		const glad = new Set<string>([
+			"sitLaugh",
+			"sitSmile",
+			"sitClap",
+			"sitFist",
+			"clap",
+			"upClap",
+			"upFistPump",
+			"cheer",
+			"celebrate",
+			"celebrateBoth",
+			"dance",
+			"upChestThump",
+			"dapHug",
+		]);
+		const gladness = (st: ReturnType<typeof after>) => {
+			let n = 0;
+			let all = 0;
+			for (let t = 0; t < DAY_LOOP; t += 250) {
+				for (const p of st.moment(t, () => body).players) {
+					if (p.pid < 0) {
+						continue;
+					}
+					all += 1;
+					n += glad.has(p.anim) ? 1 : 0;
+				}
+			}
+			return n / all;
+		};
+		const happy = gladness(after("happy"));
+		const happier = gladness(after("happier"));
+		const elated = gladness(after("elated"));
+		assert.isBelow(gladness(after("calm")), 0.001);
+		assert.isAbove(happier, happy);
+		assert.isAbove(elated, happier * 2);
+		// After the series: most of them up, the coaches in with them, two
+		// of them hugging - and nobody stood on the logo in the middle.
+		const series = after("elated");
+		assert.isAbove(series.cast!.length, 0);
+		const at0 = series.moment(0, () => body).players.filter((p) => p.pid >= 0);
+		assert.isAbove(
+			at0.filter((p) => p.z <= 0.01).length,
+			at0.filter((p) => p.z > 0.01).length,
+		);
+		let hugged = false;
+		for (let t = 0; t < DAY_LOOP; t += 250) {
+			const ps = series.moment(t, () => body).players;
+			hugged ||= ps.filter((p) => p.anim === "dapHug").length >= 2;
+			for (const p of ps) {
+				assert.isAbove(Math.hypot(p.x, p.y), 4.8, `${p.pid} at ${t}`);
+			}
+		}
+		assert.isTrue(hugged);
+		goesRound(series);
+		goesRound(after("happier"));
 	});
 	test("street clothes on the hangers, the uniform on him", () => {
 		const look = lockerLook({

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 945,
+		date: "2026-12-02",
+		text: "The Team Day locker room after your team's game now matches how it went: calm after a loss, happy after a win, a little happier after a playoff win, and after the win that takes a playoff series the whole team is up celebrating, hugging, with the coaches in there with them.",
+	},
+	{
 		n: 942,
 		date: "2026-12-02",
 		text: "The Team Day picture on the roster comes up much sooner on iPhones (it could take a minute), and there's no more black box while it gets ready: it fades in once it's ready, and it no longer starts over each time a pick is made in the draft.",
