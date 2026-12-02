@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 939,
+		date: "2026-12-02",
+		text: "Team Day pictures on the roster no longer slow the page down: the picture waits until the page has loaded and is quiet, gets itself ready in spare moments, and holds still while you scroll, tap or sim. After your team's game it now shows the team in the locker room after the game, with the score, and a day of flying always shows the plane.",
+	},
+	{
 		n: 938,
 		date: "2026-12-02",
 		text: "3D games run smoother, most of all from the courtside, baseline, corner and end cameras: the stands, seats and fans are now drawn only where the camera is looking, about half the work for the graphics card on those cameras. The picture is the same.",
