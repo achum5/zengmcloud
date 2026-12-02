@@ -75,6 +75,7 @@ import {
 	slotOut,
 } from "./headAtlas.ts";
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
+import { countOf } from "./glCount.ts";
 import {
 	Pen,
 	penBegin,
@@ -385,6 +386,8 @@ type Scene = {
 	// The time the last frame spent on each part of it (ms - for the frame
 	// rate meter: see meter.ts).
 	ms: Record<string, number>;
+	// And the faces drawn in each, with the meter on (see glCount.ts).
+	faces: Record<string, number>;
 	// How long the card took over each part of a frame once it was handed
 	// over (ms - one pixel read back after each: only once the card has
 	// drawn all of it), now and then - for the meter: how much of a frame
@@ -519,6 +522,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		pen: new Pen(),
 		ready: new Map(),
 		ms: {},
+		faces: {},
 		cardAt: -Infinity,
 		soon: false,
 		looks: 0,
@@ -721,6 +725,10 @@ export const prepGpu = (
 	sc.ms = ms;
 	sc.waited = 0;
 	let from = performance.now();
+	const counted = countOf(gl);
+	const faces: Record<string, number> = {};
+	sc.faces = faces;
+	let facesAt = counted?.faces ?? 0;
 	// Now and then (see cardMs), the card waited for at the end of the frame:
 	// how long it took over all of it - or after each part as well: how long
 	// it took over each, the page's own time apart.
@@ -737,6 +745,15 @@ export const prepGpu = (
 		const now = performance.now();
 		ms[part] = (ms[part] ?? 0) + now - from;
 		from = now;
+		if (counted) {
+			// (Counted from 0 again after each frame shown - see meter.ts.)
+			const more =
+				counted.faces >= facesAt ? counted.faces - facesAt : counted.faces;
+			if (more > 0) {
+				faces[cardPart] = (faces[cardPart] ?? 0) + more;
+			}
+			facesAt = counted.faces;
+		}
 		if (probe === "parts") {
 			const done = waitCard();
 			card[cardPart] = (card[cardPart] ?? 0) + done - now;
@@ -1202,14 +1219,17 @@ export const prepGpu = (
 					gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT,
 				);
 				gl.enable(gl.DEPTH_TEST);
-				shineOn(g, true, onceOf());
+				// (Under test, neither: see bench.ts.)
+				if (cut !== "under") {
+					shineOn(g, true, onceOf());
+				}
 				lap("under", "shine");
 				// The shadows, over their reflections.
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 				gl.depthMask(true);
 				gl.depthFunc(gl.NOTEQUAL);
-				if (!f.venue?.room) {
+				if (!f.venue?.room && cut !== "under") {
 					drawCasts(gl, g, batches);
 				}
 				gl.depthFunc(gl.LEQUAL);
