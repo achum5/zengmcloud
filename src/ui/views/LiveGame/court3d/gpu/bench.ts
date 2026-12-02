@@ -3,9 +3,8 @@
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then a part of what the card draws left out or
 // drawn more simply, as it is again, the next part, as it is again... (the
-// men's own shade not worked out, or worked out at half precision, their
-// reflections, their shadows, their hands left out, their numbers for the
-// frame not sent) - and the page's time in each frame
+// stands left out, the men's numbers for the frame not sent, their
+// reflections, their bodies, the men) - and the page's time in each frame
 // (the middle one of each way), frames a second, the card's own time on a
 // frame (of those it was waited for, every few frames, the mean - the
 // longest and shortest tenth left out: a phone's clock tells it to the ms
@@ -22,11 +21,13 @@
 // kept busy a few ms in each frame or just after it, each man's whole
 // body, every man made ready every frame or none again at all, without the
 // page's sheet or with it drawn as it was, the baskets, table and seats,
-// the men's heads, a body coarser, the men painted plain, their bodies,
-// three pixels in four, the men, the stands - there for when they are
-// wanted again. In Alex's 22:50 test, 2026-12-01, against 9.3 ms as it
-// is: no men saved 4.3, no bodies 1.6, their own shade 1.2, three pixels
-// in four 0.8, painted plain 0.1, the stands none.)
+// the men's heads, a body coarser, the men painted plain, three pixels in
+// four, the men's own shade, their shadows, their hands - there for when
+// they are wanted again. In Alex's tests, 2026-12-01, against 9 ms or so as
+// it is: no men saved 4.3, no bodies 1.6, their own shade 0.1 to 1.2,
+// three pixels in four 0.8, the numbers not sent 1.2 to 1.4, reflections,
+// shadows, hands 1 at most, painted plain 0.1, the stands none - and their
+// own shade worked out at half precision nothing.)
 
 import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
@@ -48,7 +49,6 @@ export type BenchCut =
 	| "bowl"
 	| "props"
 	| "shade"
-	| "shadeHalf"
 	| "hands"
 	| "heads"
 	| "bodies"
@@ -69,17 +69,15 @@ type BenchStep = {
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
 export const BENCH_STEPS: readonly BenchStep[] = [
 	AS_IS,
-	{ name: "men's shade off", free: true, ahead: true, cut: "shade" },
+	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
 	AS_IS,
-	{ name: "men's shade at half", free: true, ahead: true, cut: "shadeHalf" },
+	{ name: "men's numbers not sent", free: true, ahead: true, cut: "rows" },
 	AS_IS,
 	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
 	AS_IS,
-	{ name: "no shadows", free: true, ahead: true, cut: "casts" },
+	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
 	AS_IS,
-	{ name: "no hands", free: true, ahead: true, cut: "hands" },
-	AS_IS,
-	{ name: "men's numbers not sent", free: true, ahead: true, cut: "rows" },
+	{ name: "no men", free: true, ahead: true, cut: "men" },
 	AS_IS,
 	// (Their hair, once it is on: see hair3d.ts.)
 	...(HAIR3D.on

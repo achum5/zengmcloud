@@ -1156,7 +1156,6 @@ export const prepGpu = (
 			g.full = cut === "full";
 			g.coarse = cut === "coarse" ? 1 : 0;
 			g.unshaded = cut === "shade";
-			g.shadeHalf = cut === "shadeHalf";
 			// (The page's sheet and the heads have had the card's texture
 			// units.)
 			menUnknown(g, true);
