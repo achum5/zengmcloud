@@ -1841,8 +1841,9 @@ export const readyMan = (
 			headOf(st, body, b.q),
 			body.headR,
 			r.head,
+			deep.size,
 		);
-		r.headR = body.headR * b.k;
+		r.headR = body.headR * b.k * (deep.size?.k ?? 1);
 	}
 	// His pieces as posed, a row of numbers (see BONE): `bones`, on the card
 	// with the rest of the men's (see menRows).

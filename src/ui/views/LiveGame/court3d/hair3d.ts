@@ -1,5 +1,6 @@
 import type { FaceConfig } from "facesjs";
 import { HEAD_POINT, type HeadMesh } from "./headGeo.ts";
+import { HEADS } from "./gpu/setting.ts";
 
 // HIS HAIR AS A SHAPE OF ITS OWN (a trial, with the heads with depth - see
 // headGeo.ts, gpu/heads3d.ts): each of faces.js's haircuts sculpted in
@@ -11,9 +12,17 @@ import { HEAD_POINT, type HeadMesh } from "./headGeo.ts";
 // his face (faces.js widens hair with him), turned as his drawing is, and
 // sat on his own skull, however his head is shaped.
 
-// On, with the heads with depth (gpu/look.ts `head3d`): not till the owner
-// has seen it.
-export const HAIR3D = { on: false };
+// On with the heads with depth (gpu/look.ts `head3d`, as this device has
+// them - see gpu/setting.ts HEADS), unless set on its own.
+let hairOwn: boolean | undefined;
+export const HAIR3D = {
+	get on() {
+		return hairOwn ?? HEADS.on;
+	},
+	set on(on: boolean) {
+		hairOwn = on;
+	},
+};
 
 // The haircuts made so far (faces.js hair ids; what hangs behind his head,
 // "bg-" and its hairBg id), each file's version (bump it when the file is
