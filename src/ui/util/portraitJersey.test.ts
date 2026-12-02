@@ -12,6 +12,7 @@ import { portraitJerseyKey } from "../../common/portraitJerseyKey.ts";
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import {
 	PORTRAIT_BOX,
+	legibleBands,
 	pictureAt,
 	placeMark,
 	portraitJerseySvg,
@@ -87,11 +88,12 @@ describe("portraitJersey", () => {
 	test("the picture's colors, its trim's bands and what's on the strap", () => {
 		const made = portraitOf(picture(), { jersey: "#888888", trim: "#123456" });
 		assert.strictEqual(made.madeIn, "#143ca0");
+		// (Gold at the edge; the blue inside it is the jersey's own.)
 		assert.deepEqual(
 			made.trim.arms.map((b) => b.color),
-			["#ffc828", "#143ca0"],
+			["#ffc828"],
 		);
-		assert.strictEqual(made.trim.neck, made.trim.arms);
+		assert.deepEqual(made.trim.neck, made.trim.arms);
 		const { data, width, height } = made.pixels;
 		assert.strictEqual(width * height * 4, data.length);
 		let red = 0;
@@ -253,6 +255,100 @@ describe("portraitJersey", () => {
 		assert.strictEqual(golds(withNeck(BLUE)), 0);
 		// (A jersey in the trim's color keeps what it has.)
 		assert.isAbove(golds(withNeck(GOLD)), 1000);
+	});
+
+	test("pinstripes run straight down him, not bent with his armholes", () => {
+		const GRAY = [200, 200, 200];
+		const stripes: [number, number, number, number, number[]][] = [];
+		for (let x = 36; x < 128; x += 8) {
+			stripes.push([x, ART_JERSEY.y, x + 1, ART_JERSEY.y + ART_JERSEY.h, GRAY]);
+		}
+		const { data, width, height } = portraitOf(picture(stripes), {
+			jersey: "#888888",
+			trim: "#123456",
+		}).pixels;
+		const centers = (j: number) => {
+			const out: number[] = [];
+			let start = -1;
+			for (let i = 0; i <= width; i++) {
+				const o = (j * width + i) * 4;
+				const gray = i < width && data[o]! > 120 && data[o + 1]! > 120;
+				if (gray && start < 0) {
+					start = i;
+				} else if (!gray && start >= 0) {
+					out.push((start + i - 1) / 2);
+					start = -1;
+				}
+			}
+			return out;
+		};
+		const low = centers(height - 6);
+		const high = centers(Math.round(height * 0.5));
+		assert.isAtLeast(low.length, 6);
+		assert.isAtLeast(high.length, low.length - 1);
+		for (const x of high) {
+			assert.isTrue(
+				low.some((l) => Math.abs(l - x) <= 1.5),
+				`a stripe at ${x} up his chest is at ${low.join(", ")} lower down`,
+			);
+		}
+	});
+
+	test("thin trim stripes are drawn so they can be told apart when small", () => {
+		const widths = (bands: { color: string; depth: number }[]) =>
+			bands.map((b, i) => [
+				b.color,
+				Math.round((b.depth - (bands[i - 1]?.depth ?? 0)) * 10) / 10,
+			]);
+		// White, black, red, black, white on a red jersey: the red stripe is
+		// the black's, the whites made wider, the trim as deep as it was.
+		const bulls = legibleBands(
+			["#ffffff", "#000000", "#ba0b2f", "#000000", "#ffffff"].map(
+				(color, i) => ({ color, depth: (i + 1) * 2 }),
+			),
+			"#ba0b2f",
+		);
+		assert.deepEqual(widths(bulls), [
+			["#ffffff", 3],
+			["#000000", 4],
+			["#ffffff", 3],
+		]);
+		// Two whites are one, as are a stripe and a thin shade of it; the
+		// jersey's own color past the trim is the jersey.
+		assert.deepEqual(
+			widths(
+				legibleBands(
+					[
+						{ color: "#fdfefe", depth: 2 },
+						{ color: "#ffffff", depth: 4 },
+						{ color: "#123456", depth: 9 },
+						{ color: "#183a5c", depth: 10 },
+						{ color: "#1b449b", depth: 12 },
+					],
+					"#1b449b",
+				),
+			),
+			[
+				["#fdfefe", 4],
+				["#123456", 6],
+			],
+		);
+		// A thin piping of a color of its own stays, made wide enough to see.
+		assert.deepEqual(
+			widths(
+				legibleBands(
+					[
+						{ color: "#ffffff", depth: 1.5 },
+						{ color: "#ffc72c", depth: 12 },
+					],
+					"#1b449b",
+				),
+			),
+			[
+				["#ffffff", 3],
+				["#ffc72c", 9],
+			],
+		);
 	});
 
 	test("the jersey's SVG has only colors it made", () => {

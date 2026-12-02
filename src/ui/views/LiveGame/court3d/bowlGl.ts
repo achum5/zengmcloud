@@ -704,6 +704,9 @@ type Card = {
 	// Whose bowl and crowd are on it.
 	bowl: Bowl;
 	crowd?: SeatedCrowd;
+	// (Drawn last without the lightmap, or the fans put together, still to
+	// come in: see bowlComing.)
+	coming?: boolean;
 	lost: boolean;
 };
 
@@ -1832,6 +1835,11 @@ export const drawBowl = (
 // THE BOWL ON THE CARD THE WHOLE GAME IS DRAWN ON (see gpu/scene.ts), first,
 // into the picture `W` x `H` - false if it can't be yet.
 const onCards = new WeakMap<WebGL2RenderingContext, Card | null>();
+// Whether the bowl last drawn on this card was without its lightmap, or
+// its fans put together, still to come in (for its first frames to wait
+// for them under black: see Court3D.tsx warming).
+export const bowlComing = (gl: WebGL2RenderingContext): boolean =>
+	!!onCards.get(gl)?.coming;
 export const paintBowlOn = (
 	gl: WebGL2RenderingContext,
 	cam: Camera,
@@ -1927,13 +1935,12 @@ const paint = (
 	// (The fans as the people rendered in Blender: put together first, if
 	// they are not yet - painted till they are. Painted, too, under a test
 	// of the card: see gpu/bench.ts.)
-	const baked =
+	const bake =
 		c.fans3d &&
 		look.crowd.pool.palette &&
 		!paintedFansAsked() &&
-		benchStep()?.cut !== "fans"
-			? bakedOf(c, look.crowd.pool)
-			: undefined;
+		benchStep()?.cut !== "fans";
+	const baked = bake ? bakedOf(c, look.crowd.pool) : undefined;
 	gl.viewport(0, 0, W, H);
 	gl.clearColor(0.027, 0.024, 0.039, 1);
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1968,6 +1975,9 @@ const paint = (
 	gl.activeTexture(gl.TEXTURE2);
 	upload(gl, c.slots.ribbon, look.ribbon);
 	const light = lightOf(c);
+	c.coming =
+		(!!c.bowl.lm && !light) ||
+		(!!bake && !baked && !!c.fanBake && !!c.bakeVao && !c.bakeFails);
 	gl.activeTexture(gl.TEXTURE5);
 	gl.bindTexture(gl.TEXTURE_2D, light ?? c.slots.score.tex);
 	gl.uniform1f(c.shell.u("uLmOn"), light ? 1 : 0);

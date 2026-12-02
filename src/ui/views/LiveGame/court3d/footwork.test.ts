@@ -244,7 +244,12 @@ describe("footwork", () => {
 		const { down, spun, far } = plantedSpin();
 		assert.isAbove(down, 10_000);
 		assert.isBelow(spun / down, 0.35);
-		assert.isBelow(far, 60);
+		// (Turned far: per foot down, as the more of a game is played at real
+		// speed the more feet there are down - see the slide's, below. When
+		// this was 60 a game: 44 of 25,117; with the clock at real speed, 85
+		// of 39,478 - 77 now, his legs coming round out of a backpedal and a
+		// pass from straight behind no longer swivelling a foot down.)
+		assert.isBelow(far / down, 0.0024);
 	}, 240_000);
 
 	// Sliding with a quick man, a defender's push steps get longer - his feet

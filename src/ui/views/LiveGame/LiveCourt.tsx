@@ -1368,7 +1368,7 @@ const LiveCourt = ({
 			// No pass: the ball comes up the floor WITH the handler from his last
 			// spot (falling back to the backcourt if we don't know it), arriving as
 			// he does.
-			const dir = scene.t === 0 ? 1 : -1;
+			const dir = rimXFor(scene.t) < COURT_W / 2 ? 1 : -1;
 			const from = scene.shooterFrom ?? {
 				x: Math.min(90, Math.max(4, to.x + dir * 13)),
 				y: to.y + (25 - to.y) * 0.4,

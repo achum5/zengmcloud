@@ -23,7 +23,14 @@ import {
 	rateOf,
 } from "./evaluate.ts";
 import type { DribbleMove, Hand } from "./poses.ts";
-import { COURT_H, COURT_W, inPlay, rimX, type Pt } from "./geometry.ts";
+import {
+	COURT_H,
+	COURT_W,
+	depthOf,
+	inPlay,
+	rimX,
+	type Pt,
+} from "./geometry.ts";
 import { RIM_INSET } from "../courtSpots.ts";
 import { alongShape, pushFrom, runShape } from "./motion.ts";
 import { stagingBeat, stagingTick } from "./stagingTick.ts";
@@ -1298,7 +1305,7 @@ const ballAway = (tl: Stepped) => {
 	// Each stretch of nothing but one man's plain dribble in the one hand,
 	// and something of the ball's after it.
 	const stretches: { pid: number; a: number; b: number; free: boolean }[] = [];
-	for (let k = 0; k < ball.length; ) {
+	for (let k = 0; k < ball.length;) {
 		const s = ball[k]!;
 		if (s.kind !== "hold" || s.style !== "dribble" || s.still) {
 			k += 1;
@@ -1387,7 +1394,7 @@ const ballAway = (tl: Stepped) => {
 			wants.push({ t, to, d: near, sp });
 		}
 		const cuts: Cut[] = [];
-		for (let i = 0; i < wants.length; ) {
+		for (let i = 0; i < wants.length;) {
 			const w = wants[i]!;
 			let j = i + 1;
 			let tight = w.d;
@@ -1743,7 +1750,7 @@ export const handsOnFloor = (
 		}
 		const cuts: Cut[] = [];
 		let held: Hand = own;
-		for (let i = 0; i < wants.length; ) {
+		for (let i = 0; i < wants.length;) {
 			const w = wants[i]!;
 			let j = i + 1;
 			let tight = w.d;
@@ -2206,13 +2213,13 @@ const keyed = (stretches: Keyed[]): Offsets => {
 // out from the middle of the floor, in the corners).
 const CORNER_DEEP = 14;
 const beyondArc = (team: 0 | 1, p: Pt): number => {
-	const depth = team === 0 ? p.x : COURT_W - p.x;
+	const depth = depthOf(team, p);
 	return depth < CORNER_DEEP
 		? Math.abs(p.y - 25) - 22
 		: Math.hypot(depth - RIM_INSET, p.y - 25) - 23.75;
 };
 const ontoArc = (team: 0 | 1, p: Pt, behind: number): Pt => {
-	const depth = team === 0 ? p.x : COURT_W - p.x;
+	const depth = depthOf(team, p);
 	if (depth < CORNER_DEEP) {
 		return { x: p.x, y: 25 + Math.sign(p.y - 25 || 1) * (22 + behind) };
 	}

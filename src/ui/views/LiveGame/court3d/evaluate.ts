@@ -2084,6 +2084,25 @@ export const PASS_PICK_UP = new Set<AnimName>([
 const CATCH_OPEN_MS = 400;
 const CATCH_OPEN_MAX = (95 * Math.PI) / 180;
 const RUN_OPEN_MAX = (60 * Math.PI) / 180;
+// Opened up off the way he goes (`heading`) toward what he would face, `d`
+// round from it, no further than `most`. With that right round behind him,
+// round to the side he is turned to already (`yaw`, as far as he has come),
+// not whichever a hair's difference points: a pass coming at him from
+// straight behind, he is not swung from one side right through the way he
+// goes to the other as it crosses behind him.
+const OPEN_BEHIND = Math.PI * 0.85;
+const openTo = (
+	heading: number,
+	d: number,
+	most: number,
+	yaw: number | undefined,
+): number => {
+	const side =
+		Math.abs(d) > OPEN_BEHIND && yaw !== undefined
+			? Math.sign(wrapAngle(yaw - heading)) || Math.sign(d)
+			: Math.sign(d);
+	return heading + side * Math.min(Math.abs(d), most);
+};
 const passComing = (tl: CourtTimeline, pid: number, t: number): boolean => {
 	const i = ballIndexAt(tl, t);
 	for (let k = i; k <= i + 2 && k < tl.ball.length; k++) {
@@ -2242,7 +2261,7 @@ const plannedYaw = (
 			) {
 				const heading = Math.atan2(here.hy, here.hx);
 				const d = wrapAngle(to - heading);
-				return heading + Math.max(-CATCH_OPEN_MAX, Math.min(CATCH_OPEN_MAX, d));
+				return openTo(heading, d, CATCH_OPEN_MAX, yawNow);
 			}
 		}
 		return to;
@@ -2281,7 +2300,7 @@ const plannedYaw = (
 				? Math.atan2(here.hy, here.hx)
 				: Math.atan2(mv.to.y - mv.from.y, mv.to.x - mv.from.x);
 		const d = wrapAngle(angleTo(here, ballNear(tl, t), heading) - heading);
-		return heading + Math.max(-CATCH_OPEN_MAX, Math.min(CATCH_OPEN_MAX, d));
+		return openTo(heading, d, CATCH_OPEN_MAX, yawNow);
 	}
 	// A defensive slide too quick to be one - opened up and running, back
 	// in front of a drive, say - is turned the way he goes only as far
@@ -2298,7 +2317,7 @@ const plannedYaw = (
 				? Math.atan2(here.hy, here.hx)
 				: Math.atan2(mv.to.y - mv.from.y, mv.to.x - mv.from.x);
 		const d = wrapAngle(angleTo(here, ballNear(tl, t), heading) - heading);
-		return heading + Math.max(-RUN_OPEN_MAX, Math.min(RUN_OPEN_MAX, d));
+		return openTo(heading, d, RUN_OPEN_MAX, yawNow);
 	}
 	// A defensive slide keeps his eyes on the ball whichever way he goes -
 	// and so does a man drifting along the arc for it.
@@ -9555,7 +9574,18 @@ const footAt = (
 		return had;
 	}
 	const yaw = yawAt(tl, tr, at);
-	const out = yaw - (legsOf(tr, spotAt(tr, at), yaw, anim, at) * Math.PI) / 180;
+	// (His legs as they are shown then: coming round out of a backpedal, as
+	// far round as they have come - see flippedLegs - not where they are
+	// going. A foot down as they come round stays where it came down, not
+	// swung round with them.)
+	const legs = flippedLegs(
+		tl,
+		tr,
+		at,
+		anim,
+		legsOf(tr, spotAt(tr, at), yaw, anim, at),
+	);
+	const out = yaw - (legs * Math.PI) / 180;
 	if (memo) {
 		keepIn(memo, key, out, KEEP_FOOTFALLS);
 	}

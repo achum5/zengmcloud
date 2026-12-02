@@ -409,6 +409,16 @@ export const sheetUploaded = (big: HTMLCanvasElement) => {
 // width (Brunson, 6'2": 0.57); his filled 0.37 to 0.47 of it, the name
 // with it (Alex 2026-12-02: "too small ... especially name").
 const ON_BACK = { number: 1.38, name: 1.4 } as const;
+// The widest a number is set across his back (in the sheet's radius, as
+// maxW): a real two-digit number is no taller than one digit, but it is set
+// narrower and fills under two thirds of the back, where at ON_BACK's size
+// two wide digits ran from armhole to armhole (Alex 2026-12-02: "too big on
+// some teams", Pacers 45, 42, 55; Celtics 1 "about right"). One wider is
+// made this much (as a power of how much too wide it is) smaller, the rest
+// narrowed - so a single digit is as big as ever, and two of them a little
+// smaller and narrower.
+const NUMBER_WIDEST = 0.98;
+const NUMBER_GIVE = 0.5;
 // A canvas to lay a sheet out on (in a worker making pictures for the page
 // - see farm.ts - an offscreen one).
 const sheetCanvas = (w: number, h: number) => {
@@ -1191,9 +1201,35 @@ const letterSheet = (
 	const ofHim = (DEFAULT_HGT / 12 / body.H) ** 0.8;
 	const nameSize = body.H * L.name.size * fit.nameSize * onBack.name * ofHim;
 	const nameColor = warmup ? kit.chest : kit.name;
-	const numberSize =
+	let numberSize =
 		body.H * L.backNumber.size * fit.backSize * onBack.number * ofHim;
 	let numberU = T * (L.backNumber.u + fit.backUp);
+	let numberW =
+		aS * L.backNumber.maxW * Math.max(1, fit.backSize * onBack.number);
+	if (!warmup) {
+		// (Too wide - see NUMBER_WIDEST: how wide it is, off the sheet, at
+		// its size and never narrowed; in the game's own type, drawn 0.92 as
+		// wide as maxW is measured in.)
+		const typed =
+			glyphs !== undefined &&
+			glyphPic !== undefined &&
+			[...look.jerseyNumber].every((ch) => glyphs[ch] !== undefined);
+		const wide = text(
+			look.jerseyNumber,
+			-w,
+			numberU,
+			numberSize,
+			false,
+			aS * 100,
+		);
+		const most = aS * NUMBER_WIDEST;
+		const across = wide ? (2 * wide.half) / ppf : 0;
+		if (across > most) {
+			const k = (most / across) ** NUMBER_GIVE;
+			numberSize *= k;
+			numberW = Math.min(numberW, most / (typed ? 1 : 0.92));
+		}
+	}
 	// (A picture's name over the number bent the other way, as no real one
 	// is, is set round the circle too - straight, if it fits.)
 	const over = nameU > numberU;
@@ -1238,7 +1274,7 @@ const letterSheet = (
 			u,
 			numberSize,
 			!warmup,
-			aS * L.backNumber.maxW * Math.max(1, fit.backSize * onBack.number),
+			numberW,
 			warmup ? kit.chest : kit.number,
 			0,
 			backTop,

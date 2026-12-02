@@ -9,7 +9,8 @@ vi.mock("../runLog.ts", () => ({
 	sinceCut: () => undefined,
 }));
 
-const { makeMeter, meterHeld, meterTick } = await import("./meter.ts");
+const { makeMeter, meterHeld, meterTick, missedText } =
+	await import("./meter.ts");
 
 // Frames every `gap` ms from `from` for `ms`, paused or not: the time after.
 const run = (
@@ -160,7 +161,14 @@ describe("calls to the card", () => {
 		// (Still each one's own doing, and what it gives back.)
 		expect(card.uniform1f(2)).toBe(4);
 		expect(card.drawArrays()).toBe("drawn");
-		expect(gl).toEqual({ calls: 2, draws: 1, faces: 0 });
+		expect(gl).toEqual({
+			calls: 2,
+			draws: 1,
+			faces: 0,
+			px: 0,
+			mips: 0,
+			progs: 0,
+		});
 		const m = makeMeter();
 		for (let t = 1000; t < 12_000; t += 1000 / 60) {
 			for (let i = 0; i < 9; i++) {
@@ -177,7 +185,14 @@ describe("calls to the card", () => {
 				{ eval: 1 },
 				{ gpu: true, fps: 60, w: 100, h: 100, gl },
 			);
-			expect(gl).toEqual({ calls: 0, draws: 0, faces: 0 });
+			expect(gl).toEqual({
+				calls: 0,
+				draws: 0,
+				faces: 0,
+				px: 0,
+				mips: 0,
+				progs: 0,
+			});
 		}
 		const said = lines.filter((l) => l.includes("fps"));
 		expect(said).toHaveLength(1);
@@ -214,5 +229,163 @@ describe("the card's time on a whole frame", () => {
 		expect(said[0]).toContain(
 			"frame on the card 13.8 ms (5 looks, 13-15) at 0.40 MP",
 		);
+	});
+});
+
+describe("a frame drawn without the one worked out ahead for it", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	test("what kept the page meanwhile is told with its slow line, held long enough to hear of a clear-up", () => {
+		const m = makeMeter();
+		const gap = 1000 / 60;
+		let t = 1000;
+		for (; t < 3000; t += gap) {
+			meterTick(m, null, t, 1, { eval: 1 }, { gpu: true, fps: 60, w: 1, h: 1 });
+		}
+		// (Thrown away: worked out ahead 690 ms, the men most of it.)
+		t += 720;
+		const said = missedText({
+			ahead: 690,
+			parts: { eval: 30, men: 640, under: 12, pen: 0.4 },
+			fresh: 6,
+			held: 2,
+			other: 4,
+			most: 4,
+			heads: 3,
+		});
+		meterTick(
+			m,
+			null,
+			t,
+			7,
+			{ eval: 2, ahead: 690, held: 2, other: 4 },
+			{ gpu: true, fps: 60, w: 1, h: 1, where: "pregame", gap: said },
+		);
+		// (Not told at once...)
+		expect(lines.filter((l) => l.includes("slow frame"))).toHaveLength(0);
+		for (t += gap; t < 4500; t += gap) {
+			meterTick(m, null, t, 1, { eval: 1 }, { gpu: true, fps: 60, w: 1, h: 1 });
+		}
+		// (...but a little after.)
+		const slow = lines.filter((l) => l.includes("slow frame"));
+		expect(slow).toEqual([
+			"slow frame 737 ms · work 7 (ahead 690, other 4, eval 2, held 2) · pregame · worked out ahead and thrown away 690 (men 640, eval 30, under 12, 6 men new to the card) · page busy 6 (4 at once) · 3 heads in",
+		]);
+	});
+
+	test("never begun, or nothing of the page's", () => {
+		expect(
+			missedText({
+				ahead: 0,
+				fresh: 0,
+				held: 700,
+				other: 0,
+				most: 0,
+				heads: 0,
+			}),
+		).toBe("page busy 700 (700 at once)");
+		expect(
+			missedText({
+				ahead: 0.4,
+				fresh: 0,
+				held: 0.2,
+				other: 0,
+				most: 0,
+				heads: 0,
+			}),
+		).toBe("the page free (the card, the browser)");
+		expect(
+			missedText({
+				ahead: 120,
+				fresh: 1,
+				held: 0,
+				other: 0,
+				most: 0,
+				heads: 1,
+			}),
+		).toBe(
+			"worked out ahead and thrown away 120 (1 man new to the card) · 1 head in",
+		);
+	});
+});
+
+describe("what was sent the card once", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	test("a slow frame after pictures sent, made smaller and a program made says so", async () => {
+		const { glCounted } = await import("./glCount.ts");
+		class Card {
+			texImage2D(..._a: unknown[]) {}
+			texSubImage3D(..._a: unknown[]) {}
+			generateMipmap(_t: number) {}
+			linkProgram(_p: unknown) {}
+		}
+		const card = new Card();
+		const gl = glCounted(card as unknown as WebGL2RenderingContext);
+		const m = makeMeter();
+		const gap = 1000 / 60;
+		let t = 1000;
+		const tick = () =>
+			meterTick(
+				m,
+				null,
+				t,
+				1,
+				{ eval: 1 },
+				{ gpu: true, fps: 60, w: 1, h: 1, gl },
+			);
+		for (; t < 3000; t += gap) {
+			tick();
+		}
+		// (A 2048 x 1592 picture from what it is sent from; three layers of
+		// 2048 x 668 given their size; both made smaller; a program.)
+		card.texImage2D(0, 0, 0, 0, 0, { width: 2048, height: 1592 });
+		card.texSubImage3D(0, 0, 0, 0, 0, 2048, 668, 3, 0, 0, {});
+		card.generateMipmap(0);
+		card.generateMipmap(0);
+		card.linkProgram({});
+		tick();
+		t += 700;
+		tick();
+		for (t += gap; t < 4500; t += gap) {
+			tick();
+		}
+		expect(lines.filter((l) => l.includes("slow frame"))).toEqual([
+			"slow frame 700 ms · work 1 (eval 1) · sent the card: the frame before 7.4 MP of pictures, 2 mipmaps made, 1 program made",
+		]);
+	});
+});
+
+describe("the frame before a slow one", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	test("told with it when the page was long on it", () => {
+		const m = makeMeter();
+		const gap = 1000 / 60;
+		let t = 1000;
+		for (; t < 3000; t += gap) {
+			meterTick(m, null, t, 1, { eval: 1 }, { gpu: true, fps: 60, w: 1, h: 1 });
+		}
+		meterTick(
+			m,
+			null,
+			t,
+			212,
+			{ bowl: 190, eval: 2, men: 0.5 },
+			{ gpu: true, fps: 60, w: 1, h: 1 },
+		);
+		t += 400;
+		for (; t < 4500; t += gap) {
+			meterTick(m, null, t, 1, { eval: 1 }, { gpu: true, fps: 60, w: 1, h: 1 });
+		}
+		expect(lines.filter((l) => l.includes("slow frame"))).toEqual([
+			"slow frame 400 ms · work 1 (eval 1) · the frame before: work 212 (bowl 190, eval 2)",
+		]);
 	});
 });

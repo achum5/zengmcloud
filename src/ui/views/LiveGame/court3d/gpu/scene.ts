@@ -9,7 +9,7 @@ import { COURT_W, RIM_Z } from "../geometry.ts";
 import { netKnots } from "../netShape.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
 import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
-import { paintBowlOn } from "../bowlGl.ts";
+import { bowlComing, paintBowlOn } from "../bowlGl.ts";
 import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
 import { boardAlt, boardPicture } from "../jumbotron.ts";
 import { floorRing, floorShade } from "../floorAround.ts";
@@ -388,8 +388,11 @@ type Scene = {
 	ms: Record<string, number>;
 	// And the faces drawn in each, with the meter on (see glCount.ts).
 	faces: Record<string, number>;
-	// The men made ready this frame, and those in sight (for the meter).
-	menCount: { made: number; seen: number };
+	// The men made ready this frame, and those in sight (for the meter) -
+	// and of those made ready, the ones new to it: never made ready before,
+	// or in a look new to him (a man's pictures are kept by his look - see
+	// Court3D's appearance: his head come in, all of them made again).
+	menCount: { made: number; seen: number; fresh: number };
 	// How long the card took over each part of a frame once it was handed
 	// over (ms - one pixel read back after each: only once the card has
 	// drawn all of it), now and then - for the meter: how much of a frame
@@ -416,6 +419,9 @@ type Scene = {
 	// (Its first frames, under black - see Frame.warm: how many men left
 	// to be made ready the next, so many a frame.)
 	behind: number;
+	// (And what of the arena it wanted it didn't have yet, if anything - for
+	// them to wait for that too, if not for long: see Court3D.tsx warming.)
+	coming: string | undefined;
 	lost: boolean;
 };
 // (Every so often, ms: a frame waited for - see cardMs. Waited for once,
@@ -535,7 +541,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		ready: new Map(),
 		ms: {},
 		faces: {},
-		menCount: { made: 0, seen: 0 },
+		menCount: { made: 0, seen: 0, fresh: 0 },
 		cardAt: -Infinity,
 		soon: false,
 		waits: true,
@@ -543,6 +549,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		tested: 0,
 		waited: 0,
 		behind: 0,
+		coming: undefined,
 		lost: false,
 	};
 	canvas.addEventListener("webglcontextlost", () => {
@@ -848,7 +855,7 @@ export const prepGpu = (
 		// (Under test - see bench.ts: every man every frame; or none of them
 		// once he is made ready.)
 		const every = cut === "every" ? 1 : SLOW_EVERY;
-		sc.menCount = { made: 0, seen: 0 };
+		sc.menCount = { made: 0, seen: 0, fresh: 0 };
 		// (Under black, its first frames - see Frame.warm: only so many made
 		// ready for the first time a frame, the rest the next - each one,
 		// the first time, much of the page's work on the frame; all of them
@@ -985,10 +992,9 @@ export const prepGpu = (
 	// by the card among the men - the rims and nets, the clocks' faces left
 	// to the pen. (Not somewhere else on the floor, nor under test without
 	// them.)
-	const built =
-		shown && penned && (!f.venue || f.venue.court) && cut !== "props"
-			? propsReady(gl)
-			: undefined;
+	const baskets =
+		shown && penned && (!f.venue || f.venue.court) && cut !== "props";
+	const built = baskets ? propsReady(gl) : undefined;
 	// Their rims' nets, built in Blender too (see net.ts): the rims with the
 	// baskets, the nets' knots moved as the game has them (see netShape.ts).
 	const nets = built ? netReady(gl) : undefined;
@@ -1015,7 +1021,11 @@ export const prepGpu = (
 		shown && penned && !f.venue && cut !== "props"
 			? courtsideLookOf(f)
 			: undefined;
-	const seats = seatsLook ? propsReady(gl, "courtside") : undefined;
+	// (Not till the people to sit in them are painted to go in them: under
+	// black, there and then - see arena.ts Courtside.ready.)
+	const sat = !!seatsLook && !!f.arena.courtside?.ready(true, !!f.warm);
+	const seatsIn = seatsLook ? propsReady(gl, "courtside") : undefined;
+	const seats = sat ? seatsIn : undefined;
 	// And what is on the table and round the benches: the monitors, the
 	// towels, the coolers, the bottles.
 	const thingsLook =
@@ -1026,10 +1036,8 @@ export const prepGpu = (
 	// The board over center court built in Blender (see scoreboard.ts), its
 	// screens brought up to date. (Not under test without the stands.)
 	const jb = f.arena.jumbotron;
-	const board =
-		shown && penned && !f.venue && jb?.board && cut !== "bowl"
-			? boardReady(gl, jb.board)
-			: undefined;
+	const boarded = shown && penned && !f.venue && !!jb?.board && cut !== "bowl";
+	const board = boarded && jb?.board ? boardReady(gl, jb.board) : undefined;
 	if (board && jb && boardInSight(m, board)) {
 		const live = {
 			...(f.score ? { score: f.score } : {}),
@@ -1045,10 +1053,28 @@ export const prepGpu = (
 	}
 	// And the clocks on the backs of the stanchions (with the baskets: not
 	// under test without them).
-	const clocks =
-		shown && penned && !f.venue && cut !== "props"
-			? boardReady(gl, "clocks")
-			: undefined;
+	const clocked = shown && penned && !f.venue && cut !== "props";
+	const clocks = clocked ? boardReady(gl, "clocks") : undefined;
+	// (What of the arena it wanted it didn't have yet - see Scene.coming;
+	// the bowl and the light on the floor told it as they are drawn.)
+	sc.coming =
+		baskets && !built
+			? "baskets"
+			: built && !nets
+				? "nets"
+				: tableLook && !table
+					? "scorer's table"
+					: seatsLook && !seats
+						? f.arena.courtside?.coming()
+							? "courtside people"
+							: "courtside seats"
+						: thingsLook && !things
+							? "courtside things"
+							: boarded && !board
+								? "scoreboard"
+								: clocked && !clocks
+									? "shot clocks"
+									: undefined;
 	if (clocks && boardInSight(m, clocks)) {
 		const game = f.clock ?? "";
 		const shot = f.shotClock;
@@ -1282,6 +1308,9 @@ export const prepGpu = (
 			look !== undefined &&
 			cut !== "bowl" &&
 			paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
+		if (look !== undefined && cut !== "bowl" && (!bowl || bowlComing(gl))) {
+			sc.coming ??= "bowl";
+		}
 		// Or a room of its own (see Venue.room), the men to go behind what of
 		// it is in front of them.
 		const roomed =
@@ -1349,6 +1378,9 @@ export const prepGpu = (
 			// floor running on in under them.
 			const lit =
 				bowl && built && table && seats && things ? floorLight() : undefined;
+			if (bowl && built && table && seats && things && !lit) {
+				sc.coming ??= "floor light";
+			}
 			const shade = lit ? undefined : floorShade(FLOOR_EDGE, corner);
 			if (lit) {
 				gl.enable(gl.BLEND);
@@ -1396,7 +1428,18 @@ export const prepGpu = (
 				lap("props");
 			}
 			const painter = floorPainter(gl, fl, cam);
-			dressFloor(f, painter, screen, () => {}, tabled, seated);
+			// (The people in the seats, without them built: under black,
+			// painted there and then - unless they are to be, the people
+			// painted bare for them first, these only if they don't come.)
+			dressFloor(
+				f,
+				painter,
+				screen,
+				() => {},
+				tabled,
+				seated,
+				!!f.warm && !seatsLook,
+			);
 			floorDraw(gl, fl, m, tabled || seated);
 			if (f.lineColor) {
 				linesDraw(gl, fl, m, f.lineColor);
@@ -1943,6 +1986,10 @@ const readied = (
 		k.r.shift = shiftOf(cam, k.r.st, k.r.body, k.at);
 		return k.r;
 	}
+	// (New to it: asked before he is made ready - his look then his own.)
+	if (!k || k.r.look !== look) {
+		sc.menCount.fresh += 1;
+	}
 	const r = readyMan(cam, st, body, look, k?.r);
 	sc.menCount.made += 1;
 	r.shift = [0, 0];
@@ -2099,16 +2146,18 @@ const venueOn = (
 				},
 			},
 		],
-		among: venue.items(ctx, cam, t).map((it): FrameItem => ({
-			depth: it.depth,
-			pen: true,
-			rect: all,
-			draw: (c) => {
-				if (c === ctx) {
-					it.draw();
-				}
-			},
-		})),
+		among: venue.items(ctx, cam, t).map(
+			(it): FrameItem => ({
+				depth: it.depth,
+				pen: true,
+				rect: all,
+				draw: (c) => {
+					if (c === ctx) {
+						it.draw();
+					}
+				},
+			}),
+		),
 	};
 };
 

@@ -99,7 +99,16 @@ describe("3D: a game staged a period at a time", () => {
 		vi.unstubAllGlobals();
 	});
 	const { events, players } = fakeGame("kept-parts", 50);
-	const input = { events, players, gid: 21, step: false, possession: false };
+	// (The baskets kept at the one end, as the whole game staged in one
+	// piece has them: see halftime.test.ts.)
+	const input = {
+		events,
+		players,
+		gid: 21,
+		step: false,
+		possession: false,
+		oneEnd: true,
+	};
 
 	test("the first part to play, then the game so far as each part comes", async () => {
 		const seen: Staged[] = [];

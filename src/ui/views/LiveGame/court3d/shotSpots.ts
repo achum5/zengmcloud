@@ -1,10 +1,12 @@
 // The shots of a staged game, and where each was let go from - read off the
 // court's own timeline (see gamecast/shots.ts), so a shot chart puts every
-// shot exactly where the 3D court shows it taken.
+// shot exactly where the 3D court shows it taken. (Each team's at the end it
+// attacks in the first half, as a chart has it all game: a second-half shot,
+// the baskets switched, turned round onto that end - see geometry.ts.)
 
 import type { CourtTimeline } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
-import { COURT_H, rimX } from "./geometry.ts";
+import { COURT_H, COURT_W, rimX, switchedAt, withBaskets } from "./geometry.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import type { Staged } from "./parts.ts";
 import { sameEverywhere } from "./sameMath.ts";
@@ -46,20 +48,19 @@ export const shotSpots = (tl: CourtTimeline): ShotSpot[] => {
 		// At his own rim - the shot, not a pass to somewhere on the floor or
 		// the other way.
 		const to = s.to as { x: number; y: number };
-		if (
-			Math.abs(to.x - rimX(tr.team)) > 4 ||
-			Math.abs(to.y - COURT_H / 2) > 4
-		) {
+		const turned = switchedAt(tl, s.t0);
+		const rx = withBaskets(turned, () => rimX(tr.team));
+		if (Math.abs(to.x - rx) > 4 || Math.abs(to.y - COURT_H / 2) > 4) {
 			continue;
 		}
 		done = k;
-		const P = evalPlayer(tl, pid, s.t0);
+		const P = withBaskets(turned, () => evalPlayer(tl, pid, s.t0));
 		out.push({
 			cursor: result.i + 1,
 			pid,
 			side: tr.team === 1 ? 1 : 0,
-			x: P.x,
-			y: P.y,
+			x: turned ? COURT_W - P.x : P.x,
+			y: turned ? COURT_H - P.y : P.y,
 			made: /^(fg|tp)/.test(result.type),
 			three: beat.type === "fgaTp" || beat.type === "fgaTpFake",
 		});

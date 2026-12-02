@@ -53,6 +53,43 @@ export const partsOf = (events: readonly (Ev | undefined)[]): CourtPart[] => {
 	return parts;
 };
 
+// Whether the part starting at line i is in the second half - or overtime,
+// which is more of it (NBA rule 4, section I): the line before it the start
+// of the period after halftime, or of one later (see geometry.ts's
+// basketsSwitched). A game of one period has no halftime; a reel of clips
+// cut together is staged as one part, as it was.
+export const inSecondHalf = (
+	events: readonly (Ev | undefined)[],
+	i: number,
+): boolean => {
+	const e = events[i - 1] as (Ev & { period?: unknown }) | undefined;
+	if (
+		!e ||
+		(e.type !== "period" && e.type !== "overtime") ||
+		e.clipGap === true
+	) {
+		return false;
+	}
+	let periods = 1;
+	let at = 1;
+	events.forEach((x, k) => {
+		if (x?.type === "period" && x.clipGap !== true) {
+			periods += 1;
+			if (k < i) {
+				at += 1;
+			}
+		}
+	});
+	if (periods < 2) {
+		return false;
+	}
+	if (e.type === "overtime") {
+		return true;
+	}
+	const period = typeof e.period === "number" ? e.period : at;
+	return period > periods / 2;
+};
+
 // WHAT A PART'S DIRECTOR KEEPS FROM BEFORE IT STARTS, AND WHAT IT CUTS. What
 // stands as of now - who is where, the score, the clock, whose ball, the
 // lines to come - is kept as it is; everything put down along the way is cut
@@ -588,6 +625,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 	};
 	if (b.interview) {
 		out.interview = b.interview;
+	}
+	if (out.switchedFrom === undefined && b.switchedFrom !== undefined) {
+		out.switchedFrom = b.switchedFrom;
 	}
 	// (The part's own shots: those whose line is past the game so far's.)
 	if (a.spots && b.spots) {

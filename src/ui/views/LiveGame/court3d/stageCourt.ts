@@ -107,6 +107,7 @@ const keyOf = (input: CourtInput) =>
 		input.players,
 		input.events.length,
 		input.events.at(-1) ?? null,
+		...(input.oneEnd ? ["oneEnd"] : []),
 	]);
 
 const abandoned = () => new Error("3D court staging abandoned");
