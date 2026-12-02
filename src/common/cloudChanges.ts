@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 969,
+		date: "2026-12-02",
+		text: "3D games: two-digit numbers on the backs of jerseys are no longer too big. They are set a little smaller and narrower, like real ones, so they don't run from armhole to armhole. Single-digit numbers stay the same size.",
+	},
+	{
 		n: 968,
 		date: "2026-12-02",
 		text: "The Magic's pinstripes now run straight and evenly spaced on their jerseys from 2009 on, in 3D games and on player pictures, and the stray pieces of old collar on the Timberwolves' jerseys from 2018 on are gone. Load the latest Team Info and Apply Team Info to see it.",
