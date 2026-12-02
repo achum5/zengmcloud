@@ -11,14 +11,29 @@ import { bareFace } from "./offCourt.ts";
 import type { Look } from "./figure.ts";
 import { logoPicture } from "./logoPicture.ts";
 import { PressBroadcast, type PressInfo } from "./PressBroadcast.tsx";
-import { pressLook } from "./pressDress.ts";
-import { stagePress } from "./pressStage.ts";
-import { paintPressVenue, pressVenue } from "./pressVenue.ts";
+import { pressWear } from "./pressDress.ts";
+import { groundAt, stagePress } from "./pressStage.ts";
+import {
+	PRESS_LIGHT,
+	PRESS_STYLE,
+	pressItems,
+	pressJerseys,
+	pressLook,
+} from "./pressVenue.ts";
+import type { Venue } from "./scene.ts";
+import {
+	loadRoom,
+	paintRoomOn,
+	type RoomData,
+	type RoomLook,
+} from "./teamDay/room.ts";
 
 // A TEAM'S PRESS CONFERENCE FOR WHO IT GOT (see HeadlineScene.tsx, which
 // fetches this only once it is wanted; pressStage.ts for the scene): what it
-// is made from asked of the worker, staged, and played by the court - in a
-// press room of the team's own (see pressVenue.ts).
+// is made from asked of the worker, staged, and played by the court - in the
+// team's press room, built in Blender and drawn on the graphics card in its
+// colors (see pressVenue.ts, teamDay/room.ts), the men in it as the game
+// draws its own.
 
 type Made = NonNullable<Awaited<ReturnType<typeof pressConference>>>;
 
@@ -39,6 +54,7 @@ const PressStage = ({
 }) => {
 	const { eid, tid } = scene;
 	const [made, setMade] = useState<Made>();
+	const [room, setRoom] = useState<RoomData>();
 	const onNoneRef = useRef(onNone);
 	onNoneRef.current = onNone;
 	useEffect(() => {
@@ -48,10 +64,16 @@ const PressStage = ({
 		const ask = async (i: number) => {
 			let got: Made | undefined;
 			let failed = false;
+			let data: RoomData | undefined;
 			try {
+				const roomP = loadRoom("press");
 				got =
 					(await toWorker("main", "getPressConference", { eid, tid })) ??
 					undefined;
+				data = await roomP;
+				if (!data) {
+					failed = true;
+				}
 			} catch (error) {
 				failed = true;
 				console.warn("Press conference", error);
@@ -59,8 +81,9 @@ const PressStage = ({
 			if (!alive) {
 				return;
 			}
-			if (got) {
+			if (got && data) {
 				setMade(got);
+				setRoom(data);
 			} else if (failed && i + 1 < ASK_AGAIN_MS.length) {
 				timer = setTimeout(
 					() => {
@@ -84,7 +107,7 @@ const PressStage = ({
 	const [logo, setLogo] = useState<HTMLCanvasElement>();
 	useEffect(() => {
 		let alive = true;
-		void logoPicture(bigLogo, 240).then((c) => {
+		void logoPicture(bigLogo, 256).then((c) => {
 			if (alive) {
 				setLogo(c);
 			}
@@ -122,15 +145,19 @@ const PressStage = ({
 
 	const staged = useMemo(
 		() =>
-			made
-				? stagePress({
-						eid: made.eid,
-						season: made.season,
-						team: { tid: made.team.tid, colors: made.team.colors },
-						players: made.players,
-					})
+			made && room
+				? stagePress(
+						{
+							eid: made.eid,
+							season: made.season,
+							team: made.team,
+							players: made.players,
+						},
+						undefined,
+						room.room,
+					)
 				: undefined,
-		[made],
+		[made, room],
 	);
 
 	// Not seen till their heads are drawn (or till it is plain that they
@@ -147,8 +174,6 @@ const PressStage = ({
 			clearTimeout(timer);
 		};
 	}, [made]);
-	// Their skin, for their fists round their jerseys (see pressVenue.ts).
-	const skins = useRef(new Map<number, string>());
 	const dressing = useMemo(() => {
 		if (!made) {
 			return undefined;
@@ -168,19 +193,13 @@ const PressStage = ({
 				cast = true;
 				check();
 			},
-			dress: (who: number, look: Look): Look => {
-				skins.current.set(who, look.skin);
-				return pressLook(who, made.eid, look);
-			},
+			dress: (who: number, look: Look): Look => pressWear(who, made.eid, look),
 			head: async (
 				who: number,
 				face: Parameters<typeof loadHead>[0],
 				faceColors: [string, string, string] | undefined,
 			) => {
 				const head = await loadHead(bareFace(face), faceColors);
-				if (head.skin) {
-					skins.current.set(who, head.skin);
-				}
 				done.add(who);
 				check();
 				return head;
@@ -188,27 +207,52 @@ const PressStage = ({
 		};
 	}, [made]);
 
-	const venue = useMemo(() => {
-		if (!made || !staged) {
+	// The room in the team's colors; what of it is set out on the stage at
+	// a time (see pressStage.ts hideOf), each kept.
+	const look = useMemo(
+		() =>
+			made && room && staged
+				? pressLook({
+						room: room.room,
+						team: made.team,
+						logo,
+						take: staged.take,
+					})
+				: undefined,
+		[made, room, staged, logo],
+	);
+	const venue = useMemo((): Venue | undefined => {
+		if (!made || !staged || !room || !look) {
 			return undefined;
 		}
-		return pressVenue(
-			paintPressVenue({
-				team: made.team,
-				logo,
-				take: staged.take,
-				jerseys: made.players.map((p) => ({
-					pid: p.pid,
-					lastName: p.lastName,
-					number: p.jerseyNumber,
-				})),
-				seats: staged.seats,
-			}),
-			staged.seats,
-			staged.seen,
-			(pid) => skins.current.get(pid),
+		const looks = new Map<number, RoomLook>();
+		const lookAt = (t: number) => {
+			const hide = staged.seen.hide(t);
+			let l = looks.get(hide);
+			if (!l) {
+				l = { ...look, hide };
+				looks.set(hide, l);
+			}
+			return l;
+		};
+		const jerseys = pressJerseys(
+			made.team,
+			staged.take,
+			made.players.map((p) => ({
+				pid: p.pid,
+				lastName: p.lastName,
+				number: p.jerseyNumber,
+			})),
 		);
-	}, [made, staged, logo]);
+		return {
+			floor: noop,
+			items: pressItems(jerseys, staged.seen),
+			ground: groundAt,
+			room: (gl, cam, W, H, _floor, t) =>
+				paintRoomOn(gl, cam, room, PRESS_STYLE, lookAt(t), W, H),
+			tint: PRESS_LIGHT,
+		};
+	}, [made, staged, room, look]);
 
 	useEffect(() => {
 		feed.set({ cover: !(preDone && dressed) });
@@ -243,7 +287,7 @@ const PressStage = ({
 	}, [made, staged, feed]);
 
 	const authored = useMemo((): Authored | undefined => {
-		if (!staged || !dressing) {
+		if (!staged || !dressing || !venue) {
 			return undefined;
 		}
 		return {
@@ -256,7 +300,9 @@ const PressStage = ({
 			cast: staged.cast,
 			castAt: staged.castAt,
 			...dressing,
-			...(venue ? { venue } : {}),
+			venue,
+			// (On the graphics card, as the game is - see authored.ts.)
+			gpu: true,
 			overlay,
 			onTick: (t: number) => {
 				feed.set({ t });

@@ -1,23 +1,58 @@
-import { assert, describe, test } from "vitest";
+import { assert, beforeAll, describe, test } from "vitest";
 import { bodyOf } from "./poses.ts";
 import {
+	ANCHORS,
 	AT_PODIUM,
 	besideOf,
+	CHAIR_GROUP,
 	EXEC_PID,
+	hideOf,
+	LECTERN_GROUP,
 	lineupOf,
 	planOf,
 	PODIUM,
 	RISER,
+	ROOM,
+	SEAT_XS,
+	seatsOf,
+	seatXs,
 	stagePress,
+	TABLE_GROUP,
+	tableFor,
+	tableOf,
+	TABLES,
 	takeOf,
 	type PressMade,
 	type PressTake,
 } from "./pressStage.ts";
+import { parseRoom, type Room } from "./teamDay/room.ts";
+
+// The room as the game fetches it (see tools/team-day/press.py).
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+const pressRoom = async (): Promise<Room> => {
+	const fs = await importNode("node:fs");
+	const zlib = await importNode("node:zlib");
+	const raw: Uint8Array = zlib.gunzipSync(
+		fs.readFileSync("public/img/team-day/press.bin"),
+	);
+	return parseRoom(
+		raw.buffer.slice(
+			raw.byteOffset,
+			raw.byteOffset + raw.byteLength,
+		) as ArrayBuffer,
+	);
+};
 
 const made = (eid: number, n: number): PressMade => ({
 	eid,
 	season: 2026,
-	team: { tid: eid % 30, colors: ["#1d428a", "#ffc72c", "#000000"] },
+	team: {
+		tid: eid % 30,
+		region: "Dallas",
+		name: "Testers",
+		abbrev: "DAL",
+		colors: ["#1d428a", "#ffc72c", "#000000"],
+	},
 	players: Array.from({ length: n }, (_, i) => ({
 		pid: 1000 + eid * 10 + i,
 		hgt: 74 + ((eid + i) % 12),
@@ -148,7 +183,96 @@ describe("where they stand", () => {
 	});
 });
 
+describe("the room", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await pressRoom();
+	});
+
+	test("is the one press.py built: its anchors the same", () => {
+		assert.equal(room.anchors.length, ANCHORS.length);
+		ANCHORS.forEach((a, i) => {
+			assert.closeTo(room.anchors[i]!, a, 1e-4, `anchor ${i}`);
+		});
+	});
+
+	test("has each of its chairs, tables and the lectern to show or leave out", () => {
+		const bytes = new Uint8Array(room.pos.buffer);
+		const groups = new Set<number>();
+		for (let i = 0; i < room.points; i++) {
+			groups.add(bytes[i * 8 + 7]!);
+		}
+		for (let i = 0; i < SEAT_XS.length; i++) {
+			assert.isTrue(groups.has(CHAIR_GROUP + i), `chair ${i}`);
+		}
+		for (let i = 0; i < TABLES.length; i++) {
+			assert.isTrue(groups.has(TABLE_GROUP + i), `table ${i}`);
+		}
+		assert.isTrue(groups.has(LECTERN_GROUP));
+	});
+
+	test("the pictures with none of them; at the table it and its chairs; at the lectern it", () => {
+		const shown = (hide: number) => {
+			const out: number[] = [];
+			for (let g = CHAIR_GROUP; g <= LECTERN_GROUP; g++) {
+				if (((hide >>> (g - 1)) & 1) === 0) {
+					out.push(g);
+				}
+			}
+			return out;
+		};
+		assert.deepEqual(shown(hideOf("photo")), []);
+		assert.deepEqual(shown(hideOf("podium")), [LECTERN_GROUP]);
+		// (Nothing else of the room ever left out.)
+		for (const set of ["photo", "podium", 2, 3, 4, 5, 6] as const) {
+			assert.equal(hideOf(set) & (2 ** (CHAIR_GROUP - 1) - 1), 0);
+		}
+		for (let n = 2; n <= 6; n++) {
+			const want = [
+				...seatXs(n).map((x) => CHAIR_GROUP + SEAT_XS.indexOf(x as never)),
+				TABLE_GROUP + tableFor(n),
+			].toSorted((a, b) => a - b);
+			assert.deepEqual(shown(hideOf(n)), want, `${n} at it`);
+		}
+	});
+
+	test("the chairs at the table where the room has them, the table long enough for them", () => {
+		for (let n = 2; n <= 6; n++) {
+			const xs = seatXs(n);
+			for (const x of xs) {
+				assert.isTrue(
+					SEAT_XS.some((s) => Math.abs(s - x) < 1e-9),
+					`${n} at it: ${x}`,
+				);
+			}
+			const half = TABLES[tableFor(n)];
+			assert.isAtLeast(half - Math.max(...xs), 1.2, `${n} at it`);
+			assert.isAtMost(half, RISER.x1 - 1.5);
+		}
+		for (const eid of EIDS.slice(0, 40)) {
+			const take = takeOf(eid, eid % 30);
+			for (let n = 1; n <= 4; n++) {
+				const seats = seatsOf(
+					take,
+					Array.from({ length: n }, (_, i) => i + 1),
+				);
+				const table = tableOf(seats);
+				for (const s of seats) {
+					assert.isTrue(onRiser(s));
+					assert.isBelow(s.y, table.y0);
+					assert.isAbove(s.x, table.x0);
+					assert.isBelow(s.x, table.x1);
+				}
+			}
+		}
+	});
+});
+
 describe("the scene", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await pressRoom();
+	});
 	const at = (eid: number, n = 2) => {
 		const m = made(eid, n);
 		const scene = stagePress(m);
@@ -228,8 +352,8 @@ describe("the scene", () => {
 			const P = scene.plan;
 			const star = m.players[0]!.pid;
 			const gmAt = (t: number) => {
-				const i = scene.cast.findIndex((c) => c.pid === EXEC_PID.gm);
-				return scene.castAt(t)[i]!;
+				const i = scene.cast!.findIndex((c) => c.pid === EXEC_PID.gm);
+				return scene.castAt!(t)[i]!;
 			};
 			const early = P.talk.t0 + 300;
 			const late = P.talk.t1 - 300;
@@ -245,23 +369,61 @@ describe("the scene", () => {
 		}
 	});
 
-	test("everybody in the room, on their feet on the riser or the floor", () => {
+	test("everybody in the room: on their feet on the stage or the floor, or sat in a chair", () => {
 		for (const eid of EIDS.slice(0, 40)) {
 			const { scene, moment } = at(eid, 3);
 			for (let t = 0; t < scene.ms; t += 700) {
 				for (const p of moment(t).players) {
 					assert.isTrue(onRiser(p), `eid ${eid} pid ${p.pid} at ${t}`);
-					assert.equal(p.z, RISER.h);
+					if (p.anim.startsWith("sit")) {
+						assert.isAtLeast(p.z, RISER.h - 0.15 - 1e-9);
+						assert.isAtMost(p.z, RISER.h + 0.45 + 1e-9);
+					} else {
+						assert.equal(p.z, RISER.h);
+					}
 				}
-				for (const c of scene.castAt(t)) {
-					// (Off stage: the photographers not wanted at the table.)
-					if (c.x > RISER.x1 + 30) {
+				for (const c of scene.castAt!(t)) {
+					// (Out of the room: the photographers not wanted at the
+					// table.)
+					if (c.y < -ROOM.hy - 20) {
 						continue;
 					}
-					assert.isAtMost(Math.abs(c.x - 47), 30);
-					assert.isAtLeast(c.y, 8);
+					assert.isAtMost(Math.abs(c.x), ROOM.hx, `eid ${eid} pid ${c.pid}`);
+					assert.isAtMost(Math.abs(c.y), ROOM.hy, `eid ${eid} pid ${c.pid}`);
 				}
 			}
+		}
+	});
+
+	test("the rows and the TV cameras from the room's own spots", () => {
+		const { scene } = at(7, 2);
+		const staged = stagePress(made(7, 2), undefined, room);
+		// (As many in the room either way.)
+		assert.equal(staged.cast!.length, scene.cast!.length);
+		const states = staged.castAt!(staged.plan.talk.t0 + 500);
+		const rows = room.spots.filter((s) => s.kind === 1);
+		const cams = room.spots.filter((s) => s.kind === 2);
+		assert.equal(rows.length, 48);
+		assert.equal(cams.length, 4);
+		for (const c of cams) {
+			assert.isTrue(
+				states.some((s) => Math.hypot(s.x - c.x, s.y - c.y) < 1e-6),
+				`camera at ${c.x}, ${c.y}`,
+			);
+		}
+		// (The reporters each in one of the chairs, facing the stage.)
+		const sat = states.filter(
+			(s) => s.anim === "sitListen" || s.anim === "planePhone",
+		);
+		assert.isAtLeast(sat.length, 14);
+		for (const s of sat) {
+			if (s.y < RISER.y1) {
+				continue;
+			}
+			assert.isTrue(
+				rows.some((r) => Math.hypot(s.x - r.x, s.y - r.y) < 0.2),
+				`reporter at ${s.x}, ${s.y}`,
+			);
 		}
 	});
 });

@@ -832,6 +832,9 @@ export type Venue = {
 		W: number,
 		H: number,
 		floor: VenueFloor,
+		// (Where the scene is: what of the room is set out then - a press
+		// conference's table, through the talk alone.)
+		t: number,
 	) => boolean;
 	// A room with the home court laid in it, its baskets stood on it (the
 	// team's practice gym): `room` draws its floor alone, the court's

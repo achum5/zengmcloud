@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 964,
+		date: "2026-12-02",
+		text: "Trade and free-agent press conferences are now on the new 3D engine, in a real press room: the team's backdrop behind a low stage, the table or the lectern, reporters in their rows, TV cameras at the back and photographers crowding the front. Everybody has today's 3D bodies and clothes, the front office in suits and the new players in street clothes or a suit.",
+	},
+	{
 		n: 963,
 		date: "2026-12-02",
 		text: "Fixed an error that could break pages with player pictures in multiplayer leagues right after the real-jersey pictures update.",
