@@ -1,14 +1,16 @@
 // THE SAME GAME IN TWO ENGINES (see sameEngines.test.ts): bundled, and run
 // by each JavaScript engine asked for -
 //
-//   <engine> sameEngines.mjs <game.json> <engine.bin> <out> [possession]
+//   <engine> sameEngines.mjs <game.json> <engine.bin> <out> [possession] [parts] [every]
 //
 // - it stages a game a part at a time as the court worker does (see
 // src/court), each part then its strides (see starts.ts), puts the parts
-// together as the page does, and writes:
+// together as the page does (only the first [parts] of them, if given), and
+// writes:
 //   <out>.json - each part's print, field by field, and each man's;
-//   <out>.bin  - every man's spot and facing and the ball's, every 100 ms of
-//                the game as the picture has it (doubles, pid by pid).
+//   <out>.bin  - every man's spot and facing and the ball's, every 100 ms
+//                (or [every] ms) of the game as the picture has it (doubles,
+//                pid by pid).
 import { readFileSync, writeFileSync } from "node:fs";
 import { pickShotSpots, withShotsAt } from "../../src/common/shotSpots.ts";
 import {
@@ -93,7 +95,7 @@ export const printOf = (root: unknown): string => {
 
 const run = () => {
 	const argv: string[] = (globalThis as any).process.argv;
-	const [gamePath, binPath, out, mode] = argv.slice(2);
+	const [gamePath, binPath, out, mode, upTo, every] = argv.slice(2);
 	const game = JSON.parse(readFileSync(gamePath!, "utf8"));
 	const b = readFileSync(binPath!);
 	setNets(
@@ -116,8 +118,9 @@ const run = () => {
 		learned: true,
 		moves: false,
 	};
-	const parts = partsOf(input.events);
-	const end = parts.at(-1)!.to;
+	const all = partsOf(input.events);
+	const end = all.at(-1)!.to;
+	const parts = Number(upTo) > 0 ? all.slice(0, Number(upTo)) : all;
 	const prints: Record<string, string>[] = [];
 	let tl: Staged | undefined;
 	const t0 = performance.now();
@@ -143,7 +146,7 @@ const run = () => {
 	const body = bodyOf();
 	const pids: number[] = game.players.map((p: { pid: number }) => p.pid);
 	const at: number[] = [];
-	for (let t = 0; t < tl!.end; t += 100) {
+	for (let t = 0; t < tl!.end; t += Number(every) || 100) {
 		at.push(t);
 	}
 	const seen = new Float64Array((pids.length + 1) * at.length * 3).fill(
@@ -169,6 +172,7 @@ const run = () => {
 			prints,
 			pids,
 			samples: at.length,
+			every: Number(every) || 100,
 		}),
 	);
 };

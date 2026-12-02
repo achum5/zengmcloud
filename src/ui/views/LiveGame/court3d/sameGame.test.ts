@@ -72,6 +72,11 @@ const code = (src: string) =>
 		.replace(/\/\*[\S\s]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
 		.replace(/(^|[^"':\\`])\/\/.*$/gm, "$1");
 
+// A game the real sim played (the same every time), played once for the
+// tests below.
+let played: ReturnType<typeof simRealGame> | undefined;
+const realGame = () => (played ??= simRealGame(11));
+
 describe("3D: the same game staged on every device", () => {
 	test("staged in the shared math alone: no clock, no dice, no powers of the browser's own", () => {
 		const files = stagingFiles();
@@ -300,7 +305,7 @@ describe("3D: the same game staged on every device", () => {
 	// what a real quarter's first seconds do to each man's turning and steps
 	// (a recap clip of them had men facing the wrong way till 933).
 	test("a clip from a quarter's first seconds is the game's own, on a real game", async () => {
-		const real = await simRealGame(11);
+		const real = await realGame();
 		const gid = 4242;
 		const events = structuredClone(real.events);
 		pickShotSpots(events, gid);
@@ -344,5 +349,37 @@ describe("3D: the same game staged on every device", () => {
 		}
 		assert.isBelow(far, 0.01);
 		assert.isBelow(round, 0.01);
+	}, 240_000);
+
+	// And staged by Safari's engine (JavaScriptCore, every iPhone browser) as
+	// by Chrome's (V8): a real game's first period, every staged number to the
+	// bit, and played the same to within an inch. Where bun (JavaScriptCore)
+	// is installed - the whole game, and the possession sim's, are the
+	// sameEngines tool's (tools/court3d-tape/sameEngines.test.ts).
+	test("a real game's first period, staged by Safari's engine and by Chrome's", async (ctx) => {
+		const run = await importNode(
+			new URL("../../../../../tools/court3d-tape/sameEnginesRun.ts", here).href,
+		);
+		const bun: string | undefined = run.bunPath();
+		if (!bun) {
+			ctx.skip();
+			return;
+		}
+		const { tmpdir } = await importNode("node:os");
+		const { writeFileSync } = await importNode("node:fs");
+		const { execPath } = await importNode("node:process");
+		const out = `${tmpdir()}/same-engines-period`;
+		const script: string = await run.bundleSameEngines(out);
+		const gamePath = `${out}/real_11.json`;
+		writeFileSync(gamePath, JSON.stringify(await realGame()));
+		const [chrome, safari] = await run.stageInEngines(
+			[execPath, bun],
+			script,
+			gamePath,
+			{ out, parts: 1, every: 1000 },
+		);
+		const { parted, worst, worstAt } = run.enginesApart(chrome, safari);
+		assert.deepEqual(parted, []);
+		assert.isBelow(worst, 1 / 12, worstAt);
 	}, 240_000);
 });
