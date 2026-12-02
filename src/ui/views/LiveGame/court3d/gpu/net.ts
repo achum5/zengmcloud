@@ -78,12 +78,16 @@ const loadNet = (): Net | undefined => {
 	return loaded;
 };
 
-// Each cord as thin as it is - but never thinner on the picture than this
-// (px across), as much of it showing as is there (a cord a third of a
-// pixel across, a third as strong).
-const MIN_PX = 0.9;
+// Each cord as thin as it is - but never thinner on the picture than
+// CORD_MIN_CSS (CSS px: about as much to the eye on a phone as on a desktop;
+// never under a pixel - see netDraw `minPx`), the thinner it really is the
+// less of it showing, though more than its share, as a camera's picture has
+// a net far off - a pale haze: a cord a third as thick as that about half as
+// strong (CORD_INK).
+export const CORD_MIN_CSS = 0.45;
+const CORD_INK = 0.6;
 // The cord's color (sRGB, 0-255).
-const CORD = [238, 238, 234];
+const CORD = [246, 246, 243];
 export const MAX_KNOTS = 96;
 
 const VERT = `#version 300 es
@@ -98,6 +102,7 @@ uniform vec3 uC[2];
 uniform int uKnots;
 uniform float uUnit;
 uniform vec2 uView;
+uniform float uMinPx;
 out vec3 vN;
 out float vLight;
 out float vCover;
@@ -119,12 +124,12 @@ void main() {
 	vec3 o = aOff * uUnit;
 	vec3 off = d * o.x + n1 * o.y + n2 * o.z;
 	vec3 p = c + off;
-	// (Too thin on the picture: as thick as MIN_PX, the less of it showing.)
+	// (Too thin on the picture: as thick as uMinPx, the less of it showing.)
 	vec4 cc = uM * vec4(c, 1.0);
 	vec4 pc = uM * vec4(p, 1.0);
 	float px = length((pc.xy / pc.w - cc.xy / cc.w) * uView * 0.5);
-	float grow = px > 1e-4 ? max(1.0, ${MIN_PX.toFixed(2)} * 0.5 / px) : 1.0;
-	vCover = 1.0 / grow;
+	float grow = px > 1e-4 ? max(1.0, uMinPx * 0.5 / px) : 1.0;
+	vCover = pow(1.0 / grow, ${CORD_INK.toFixed(2)});
 	p = c + off * grow;
 	vN = d * aNor.x + n1 * aNor.y + n2 * aNor.z;
 	vLight = aFa.y;
@@ -153,7 +158,7 @@ void main() {
 		uRight,
 		vec3(0.0, 0.0, 1.0),
 		${REAL_CLOTH},
-		vec2(mix(0.35, 1.0, vLight), mix(0.6, 1.0, vLight))
+		vec2(mix(0.45, 1.0, vLight), mix(0.65, 1.0, vLight))
 	) / 255.0;
 	float a = clamp(vCover, 0.0, 1.0);
 	oCol = vec4(clamp(c, 0.0, 1.0) * uTint * a, a);
@@ -239,7 +244,8 @@ export const netReady = (gl: WebGL2RenderingContext): NetGl | undefined => {
 // what of them is in front of it. `knots` each net's where they are (see
 // netShape.ts), `rims` the middle of each rim; `toward` the way to the
 // camera across the floor, `right` the camera's right; `view` the picture's
-// size (px); `tint` a room's light on them.
+// size (px), `minPx` how thin a cord may be on it (px: see CORD_MIN_CSS);
+// `tint` a room's light on them.
 export const netDraw = (
 	gl: WebGL2RenderingContext,
 	g: NetGl,
@@ -249,6 +255,7 @@ export const netDraw = (
 	toward: readonly [number, number, number],
 	right: readonly [number, number, number],
 	view: readonly [number, number],
+	minPx: number,
 	tint: readonly number[],
 ) => {
 	const n = g.net.knots.length;
@@ -264,6 +271,7 @@ export const netDraw = (
 	gl.uniform1i(u("uKnots"), n / 3);
 	gl.uniform1f(u("uUnit"), g.net.unit);
 	gl.uniform2f(u("uView"), view[0], view[1]);
+	gl.uniform1f(u("uMinPx"), Math.max(0.9, minPx));
 	gl.uniform3f(u("uToward"), toward[0], toward[1], toward[2]);
 	gl.uniform3f(u("uRight"), right[0], right[1], right[2]);
 	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);

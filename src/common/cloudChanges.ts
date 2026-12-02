@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 937,
+		date: "2026-12-02",
+		text: "3D games: the rims and nets are easier to see from the game cameras, most of all on phones. From far away the orange rim and the net's cords keep a little more thickness on the screen and the net is a brighter white. Up close they look exactly as before.",
+	},
+	{
 		n: 936,
 		date: "2026-12-02",
 		text: "3D players: running back up the floor with the ball behind them, players now glance back over their shoulder at it every second or so instead of only ever looking straight ahead. The head turns round smoothly and stays over the same shoulder for the whole look, even if the player turns under it.",

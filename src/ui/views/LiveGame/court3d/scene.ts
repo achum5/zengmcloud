@@ -760,6 +760,10 @@ export type Frame = {
 	// How many picture pixels to a pixel of the lettering drawn into it, so a
 	// name reads at the same size on every screen.
 	textScale: number;
+	// How many picture pixels to a CSS pixel of the screen (about as much to
+	// the eye on a phone as on a desktop): for what must stay in sight from
+	// far away - the rims, the nets' cords. (1 if not told.)
+	cssPx?: number;
 	// What is laid over the picture - the score bug, the line over it - each
 	// a box (shares of the picture: across from x0 to x1, down from y0): the
 	// tag under the man with the ball goes over his head instead of behind

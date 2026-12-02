@@ -303,7 +303,10 @@ describe("3D: the same game staged on every device", () => {
 
 	// The same, on a game the real sim played - a made-up game never shows
 	// what a real quarter's first seconds do to each man's turning and steps
-	// (a recap clip of them had men facing the wrong way till 933).
+	// (a recap clip of them had men facing the wrong way till 933). Over the
+	// next minute and a half, his head's turn too - a glance back over his
+	// shoulder at the ball is decided looking a second ahead (see
+	// evaluate.ts's glanceOf).
 	test("a clip from a quarter's first seconds is the game's own, on a real game", async () => {
 		const real = await realGame();
 		const gid = 4242;
@@ -332,7 +335,9 @@ describe("3D: the same game staged on every device", () => {
 		const at = alone.from!;
 		let far = 0;
 		let round = 0;
-		for (let t = at + 1200; t < at + 12_000; t += 100) {
+		let looked = 0;
+		let looks = 0;
+		for (let t = at + 1200; t < at + 90_000; t += 100) {
 			for (const pid of alone.tracks.keys()) {
 				const a = evalPlayer(alone, pid, t);
 				const b = evalPlayer(into, pid, t);
@@ -344,11 +349,16 @@ describe("3D: the same game staged on every device", () => {
 							Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw)),
 						),
 					);
+					looked = Math.max(looked, Math.abs((a.look ?? 0) - (b.look ?? 0)));
+					looks += a.look ? 1 : 0;
 				}
 			}
 		}
 		assert.isBelow(far, 0.01);
 		assert.isBelow(round, 0.01);
+		// (Degrees.)
+		assert.isAbove(looks, 1000);
+		assert.isBelow(looked, 0.01);
 	}, 240_000);
 
 	// And staged by Safari's engine (JavaScriptCore, every iPhone browser) as

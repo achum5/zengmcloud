@@ -86,8 +86,8 @@ import {
 	penSend,
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
-import { propsDraw, propsDrawn, propsReady } from "./props.ts";
-import { MAX_KNOTS, netDraw, netReady } from "./net.ts";
+import { propsDraw, propsDrawn, propsReady, RIM_MIN_CSS } from "./props.ts";
+import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
 	boardInSight,
@@ -967,6 +967,7 @@ export const prepGpu = (
 	const builtLook = built
 		? {
 				...propsLookOf(f, screen),
+				rimPx: RIM_MIN_CSS * (f.cssPx ?? 1),
 				...(tinted
 					? { light: ((tinted[0] + tinted[1] + tinted[2]) / 3) ** 2.5 }
 					: {}),
@@ -1631,6 +1632,7 @@ export const prepGpu = (
 				[-cam.fwd.x / h, -cam.fwd.y / h, 0],
 				[cam.right.x, cam.right.y, cam.right.z],
 				[W, H],
+				CORD_MIN_CSS * (f.cssPx ?? 1),
 				f.venue?.tint ?? WHITE,
 			);
 		}
