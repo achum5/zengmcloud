@@ -2848,6 +2848,7 @@ const Court3D = ({
 				// Lettering about 8 CSS pixels tall: a 7-pixel font, each of its
 				// pixels this many picture pixels.
 				textScale: Math.max(1, Math.round(8 / ((7 * art) / dpr))),
+				cssPx: dpr / art,
 				tagClear: s.covers,
 				away: !!view || !!replay,
 				...(closeView ||
