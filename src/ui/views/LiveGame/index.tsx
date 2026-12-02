@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Dropdown } from "react-bootstrap";
-import { clearCourtRng, seedCourtRng } from "./courtRng.ts";
+import { clearCourtRng, courtRandom, seedCourtRng } from "./courtRng.ts";
 import { renderBegins, renderEnds, renderLong } from "./court3d/renderTime.ts";
 import { logLine } from "./court3d/runLog.ts";
 import {
@@ -790,7 +790,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 						(e) => e.role === "onCourt" && e.t === offenseT,
 					);
 					if (offCands.length > 0) {
-						const pick = offCands[Math.floor(Math.random() * offCands.length)]!;
+						const pick = offCands[Math.floor(courtRandom() * offCands.length)]!;
 						pick.role = "assist";
 						passFrom = { x: pick.x, y: pick.y };
 					}
@@ -1237,7 +1237,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 				if (outcome?.made && typeof outcome.pidAst === "number") {
 					realAssist = outcome.pidAst;
 				} else if (outcome && !outcome.made && action.zone !== "ft") {
-					decoyAssist = Math.random() < 0.6;
+					decoyAssist = courtRandom() < 0.6;
 				}
 
 				// The ball comes up WITH the handler from his last spot, arriving as
