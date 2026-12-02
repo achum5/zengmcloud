@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 920,
+		date: "2026-12-02",
+		text: "3D games: injured players on the bench now wear real everyday clothes built in Blender: a hoodie, crewneck or tee over joggers, jeans or shorts, each player in his own outfit every game. Sitting down, the top hangs over the waistband the way real clothes do.",
+	},
+	{
 		n: 919,
 		date: "2026-12-02",
 		text: "3D scenes on phones stay sharp when the slowdown isn't the picture's fault. The picture is only drawn smaller when the phone's graphics chip is actually busy, so scenes like the team's day on the roster no longer go blurry for nothing. Phones that had gone blurry are back to the sharp picture.",
