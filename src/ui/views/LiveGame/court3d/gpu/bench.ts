@@ -39,10 +39,14 @@
 // bodies 7.7, the men 7.7, reflections 0.2 - and in play the card 8 to 12
 // ms a frame, 58 to 59 frames a second. Half an hour later, the phone
 // cooler, the same: as it is 8.7 to 9.6 ms (13.4 at the end), no men 3.5,
-// no bodies 1, a size coarser nothing. The card's time on the one paused
-// picture goes from 9 to 17 ms and back as the phone's own speed does -
-// 9 the one time after no men in a test, 13 to 17 every other time, once;
-// the other way round in another - not with anything drawn.)
+// no bodies 1, a size coarser nothing. Not the phone's own speed, the 9
+// ms or 15 to 17 on the one paused picture (02:08: as it is 15.7, the
+// stands 3.1, no men 6.4, then as it is 9.3 to the end): the rest of the
+// picture the same either way - without the bodies 7.5 to 8.8 ms - and
+// the bodies alone 1 to 3 ms or 7 to 8, the slow way from soon after a
+// pause, as it is again fast the first time after no men, every test, and
+// not after no bodies. Something of the men's own that a few seconds
+// without them puts right.)
 
 import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
@@ -71,7 +75,9 @@ export type BenchCut =
 	| "pictures"
 	| "own"
 	| "twice"
-	| "hair";
+	| "hair"
+	| "under"
+	| "fans";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -85,16 +91,23 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
+// (Which of the men's parts, left out a while, brings their bodies back
+// from three times what they cost the card - see the header: their
+// numbers sent each frame, their reflections and shadows, their hands, all
+// of them. Then the crowd in the stands drawn as the painted people, not
+// the 3D ones: 3.1 ms for all the stands in Alex's 02:08 test, 0.4 before
+// the 3D crowd.)
 export const BENCH_STEPS: readonly BenchStep[] = [
 	AS_IS,
-	// (The stands, the crowd in them 3D people since 929: 0.4 ms before.)
-	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
+	{ name: "numbers held", free: true, ahead: true, cut: "rows" },
+	AS_IS,
+	{ name: "no reflections or shadows", free: true, ahead: true, cut: "under" },
+	AS_IS,
+	{ name: "no hands", free: true, ahead: true, cut: "hands" },
 	AS_IS,
 	{ name: "no men", free: true, ahead: true, cut: "men" },
 	AS_IS,
-	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
-	AS_IS,
-	{ name: "bodies coarser", free: true, ahead: true, cut: "coarse" },
+	{ name: "painted fans", free: true, ahead: true, cut: "fans" },
 	AS_IS,
 	// (Their hair, once it is on: see hair3d.ts.)
 	...(HAIR3D.on

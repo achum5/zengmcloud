@@ -845,8 +845,12 @@ const tex = (
 // 1500 and 3000 faces each, were 8 of the 17 ms the card spent on a frame
 // - a step coarser each, 4.5 ms less, hardly to be told apart.) His
 // reflection and his shadows two steps coarser than him (faint, soft,
-// drawn on a sheet a third the size: see scene.ts).
-const COARSER = [6000, 3000, 1500, 750];
+// drawn on a sheet a third the size: see scene.ts) - down to 300 faces,
+// a step for them alone: the most of the men a game shows, 750 faces
+// each, were two shadows of 750 each as well, 100,000 faces a frame on
+// that small sheet, twice the men's own (a game in the cloud, 2026-12-02).
+const COARSER = [6000, 3000, 1500, 750, 300];
+// (No man himself drawn with the last.)
 const LOD_TALL = [300, 210, 130, 95];
 // (Held till he is a tenth past a step, so as not to flick between two.)
 const LOD_HOLD = 1.1;
@@ -1779,6 +1783,8 @@ export type MenBatch = {
 	wear: number;
 	first: number;
 	n: number;
+	// (Those of them with shadows to cast, first: see drawCasts.)
+	casts: number;
 };
 // (`send`: false, under test - see bench.ts - their numbers not sent to the
 // card this frame, the last frame's drawn.)
@@ -1801,17 +1807,24 @@ export const menRows = (
 	for (let i = 0; i < n; i++) {
 		const { local, lod, wear } = men[i]!;
 		if (!batches.some((b) => same(b, men[i]!))) {
-			batches.push({ local, lod, wear, first: 0, n: 0 });
+			batches.push({ local, lod, wear, first: 0, n: 0, casts: 0 });
 		}
 	}
+	// (In each, those casting shadows first - see drawCasts: the rest's not
+	// drawn at all, not each point of them worked out to be put nowhere.
+	// Those sat down, at the table, in a room: more than a third of them.)
 	let row = 0;
 	for (const b of batches) {
 		b.first = row;
-		for (let i = 0; i < n; i++) {
-			if (same(b, men[i]!)) {
-				men[i]!.row = row;
-				row += 1;
-				b.n += 1;
+		for (const casting of [true, false]) {
+			for (let i = 0; i < n; i++) {
+				const man = men[i]!;
+				if (same(b, man) && man.castA > 0 === casting) {
+					man.row = row;
+					row += 1;
+					b.n += 1;
+					b.casts += casting ? 1 : 0;
+				}
 			}
 		}
 	}
@@ -2108,6 +2121,7 @@ export const drawEdges = (
 ) => {
 	const { u } = g.plain;
 	gl.useProgram(g.plain.p);
+	bind(gl, g, UNITS.uBones, g.bones, g.blank);
 	gl.uniform1i(u("uMode"), 1);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1i(u("uOnce"), 0);
@@ -2130,14 +2144,18 @@ export const drawCasts = (
 ) => {
 	const { u } = g.plain;
 	gl.useProgram(g.plain.p);
+	bind(gl, g, UNITS.uBones, g.bones, g.blank);
 	gl.uniform1i(u("uMode"), 2);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1i(u("uOnce"), 1);
 	for (const b of batches) {
+		if (b.casts === 0) {
+			continue;
+		}
 		const l = fainter(g, b.wear, b.lod);
 		const type = vaoFor(gl, g, b.local, b.wear);
 		gl.uniform1i(u("uFirst"), b.first);
-		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, b.n * 2);
+		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, b.casts * 2);
 	}
 };
 // One shadow of one man (the `cast`th), where they can't be drawn a batch
@@ -2153,6 +2171,7 @@ export const drawCast = (
 	}
 	const { u } = g.plain;
 	gl.useProgram(g.plain.p);
+	bind(gl, g, UNITS.uBones, g.bones, g.blank);
 	gl.uniform1i(u("uMode"), 2);
 	gl.uniform1i(u("uCast"), cast);
 	gl.uniform1i(u("uOnce"), 0);
@@ -2203,6 +2222,9 @@ export const menPaint = (
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1f(u("uShine"), shine);
 	bind(gl, g, UNITS.uM, g.blank, g.blank);
+	// (Their numbers again, the bowl or the floor, say, having had the unit
+	// since menRows: without them, nowhere to be seen.)
+	bind(gl, g, UNITS.uBones, g.bones, g.blank);
 	return true;
 };
 // (`faint`: his reflection - see fainter. `cull`: whether the faces away

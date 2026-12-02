@@ -10,6 +10,7 @@ import { farmHand } from "../ui/views/LiveGame/court3d/farm.ts";
 import { withSpots } from "../ui/views/LiveGame/court3d/shotSpots.ts";
 import { withMovesAsked } from "../ui/views/LiveGame/court3d/moves/stage.ts";
 import { serveStaging } from "../ui/views/LiveGame/court3d/stager.ts";
+import { startsOf } from "../ui/views/LiveGame/court3d/starts.ts";
 import { withNetsAsked } from "../ui/views/LiveGame/court3d/learned/load.ts";
 
 serveStaging(
@@ -21,4 +22,7 @@ serveStaging(
 	farmHand((msg, transfer) => {
 		self.postMessage(msg, { transfer });
 	}),
+	// (Each man's strides and the ball's print as each run and piece begins:
+	// once the part is sent - see court3d/starts.ts.)
+	startsOf,
 );

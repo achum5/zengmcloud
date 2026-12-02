@@ -12,6 +12,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 934,
+		date: "2026-12-02",
+		text: "3D games: injured players sitting on the bench in their street clothes now rest their hands on their knees, fold their arms and clasp their hands on top of their trousers instead of sinking into them.",
+	},
+	{
+		n: 933,
+		date: "2026-12-02",
+		text: "3D games: jumping ahead in a game, a recap clip and a highlight now show exactly what happened, the same as watching it straight through and the same on every device, down to every player's steps and the way the ball turns. Before, players' legs could be out of step after a jump, and a clip from the first seconds of a quarter could have some players facing the wrong way.",
+	},
+	{
+		n: 932,
+		date: "2026-12-02",
+		text: "3D games: injured players on the bench can now wear jackets too, all built in Blender: a track jacket, a bomber, a puffer, a varsity jacket, a jean jacket open over a tee and a puffer vest over a long-sleeve shirt, each in its own colors. Sitting down, the bottom of every top now hangs over the waistband instead of the trousers showing through it.",
+	},
+	{
+		n: 931,
+		date: "2026-12-02",
+		text: "3D arena: the fans in the seats along the floor and the people working behind the scorer's table are now real 3D people made in Blender too, like the crowd in the stands. The fans sit, stand, clap and wave in their chairs, and seen from behind they show their backs. At the table they work at their laptops, some with headsets on.",
+	},
+	{
 		n: 930,
 		date: "2026-12-02",
 		text: "3D players: going up to contest a shot or reach in, a player leaves the floor off his toes smoothly instead of a foot dropping flat in one frame. A player who has the ball knocked away as he starts to dribble no longer has both hands thrown off it in one frame.",
