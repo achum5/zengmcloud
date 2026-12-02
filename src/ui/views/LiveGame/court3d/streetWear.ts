@@ -51,6 +51,11 @@ export const STREET_BOTTOMS: readonly StreetBottom[] = [
 	"jeans",
 	"shorts",
 ];
+// How far their trousers stand off a thigh, over the knee, for his height
+// (street.py BOTTOM against the body there): sat down, a hand on his knee,
+// his arms folded or his hands clasped low rest on them so far out (see
+// Court3D.tsx, poses.ts Body.over).
+export const STREET_THIGH = 0.018;
 // (To compare with the painted ones: localStorage court3dStreetCloth "0".)
 export const STREET_ON = (() => {
 	try {

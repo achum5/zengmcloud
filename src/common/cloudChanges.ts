@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 934,
+		date: "2026-12-02",
+		text: "3D games: injured players sitting on the bench in their street clothes now rest their hands on their knees, fold their arms and clasp their hands on top of their trousers instead of sinking into them.",
+	},
+	{
 		n: 933,
 		date: "2026-12-02",
 		text: "3D games: jumping ahead in a game, a recap clip and a highlight now show exactly what happened, the same as watching it straight through and the same on every device, down to every player's steps and the way the ball turns. Before, players' legs could be out of step after a jump, and a clip from the first seconds of a quarter could have some players facing the wrong way.",

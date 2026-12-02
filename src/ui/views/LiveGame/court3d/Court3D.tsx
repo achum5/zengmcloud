@@ -99,6 +99,7 @@ import {
 } from "./meshBody.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { STAFF_ON } from "./staffWear.ts";
+import { STREET_ON, STREET_THIGH } from "./streetWear.ts";
 
 const MESH_HEAD = MESH_KINDS.includes("head");
 // How much of posing a man drawn as one no coarser picture makes quicker
@@ -1501,14 +1502,19 @@ const Court3D = ({
 			if (dress) {
 				looks.set(p.pid, dress(p.pid, looks.get(p.pid)!));
 			}
+			const b = bodyOf(
+				f?.hgt,
+				f?.weight,
+				man ? MESH_BUILD : undefined,
+				physiqueOf(p.ratings),
+			);
+			// (In his street clothes made as cloth, a hand on his knee rests on
+			// his trousers: see poses.ts Body.over.)
 			bodies.set(
 				p.pid,
-				bodyOf(
-					f?.hgt,
-					f?.weight,
-					man ? MESH_BUILD : undefined,
-					physiqueOf(p.ratings),
-				),
+				looks.get(p.pid)!.outfit?.street && STREET_ON
+					? { ...b, over: b.H * STREET_THIGH }
+					: b,
 			);
 			kept.current.set(p.pid, {
 				made,
