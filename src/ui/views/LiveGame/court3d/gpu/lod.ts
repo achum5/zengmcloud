@@ -83,6 +83,24 @@ export const coarserBodies = (
 	unlike: (i: number, j: number) => number,
 	targets: readonly number[],
 ): Coarser[] => {
+	const steps = coarserSteps(pos, tris, kind, unlike, targets);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) {
+			return r.value;
+		}
+	}
+};
+// The same, a little at a time: stopping every so often (each `next`
+// another little of it), its bodies what it returns at the end - made
+// while the card goes on drawing, not all at once.
+export function* coarserSteps(
+	pos: Float32Array,
+	tris: ArrayLike<number>,
+	kind: ArrayLike<number>,
+	unlike: (i: number, j: number) => number,
+	targets: readonly number[],
+): Generator<undefined, Coarser[], undefined> {
 	const n = pos.length / 3;
 	const T = tris.length / 3;
 	const tv = Int32Array.from(tris);
@@ -342,10 +360,15 @@ export const coarserBodies = (
 			}
 		}
 	};
+	yield;
 	for (let v = 0; v < n; v++) {
 		weigh(v);
+		if ((v & 511) === 511) {
+			yield;
+		}
 	}
 	const out: Coarser[] = [];
+	let since = 0;
 	const take = () => {
 		const ts = new Uint32Array(left * 3);
 		const ks = new Uint8Array(left);
@@ -363,6 +386,11 @@ export const coarserBodies = (
 	};
 	for (const target of targets) {
 		while (left > target) {
+			since += 1;
+			if (since === 128) {
+				since = 0;
+				yield;
+			}
 			const top = heapPop(heap);
 			if (!top) {
 				break;
@@ -425,4 +453,4 @@ export const coarserBodies = (
 		take();
 	}
 	return out;
-};
+}

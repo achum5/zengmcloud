@@ -17,13 +17,23 @@ import {
 	restJoint,
 	restOf,
 	skinned,
+	STREET_WEAR,
+	streetIn,
 	TEE_WEAR,
 	UNDER_IN,
 	WEAR,
+	WEARS,
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { STAFF_GARB, STAFF_WEAR } from "./staffWear.ts";
+import {
+	STREET_BOTTOMS,
+	STREET_GARB,
+	STREET_TOPS,
+	type StreetBottom,
+	type StreetTop,
+} from "./streetWear.ts";
 import { bodyOf, MESH_BUILD, poseAt, skeleton, type V3 } from "./poses.ts";
 
 const BODY_BONES: readonly string[] = BODY_META.bones;
@@ -741,7 +751,7 @@ describe("mesh bodies", () => {
 			hands += m.kind[t] === handR || m.kind[t] === handL ? 1 : 0;
 		}
 		const seen = new Set<number>();
-		for (let i = m.staffFrom; i < m.n; i++) {
+		for (let i = m.staffFrom; i < m.streetFrom; i++) {
 			seen.add(garbOf(m, i));
 			let w = 0;
 			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
@@ -785,6 +795,82 @@ describe("mesh bodies", () => {
 				// (Not his trousers' either, up to his chin.)
 				expect(bareTorso, cloth).toBeGreaterThan(120);
 			}
+		}
+	});
+
+	// A player's street clothes (streetWear.ts): cloth of their own after
+	// the officials' and the coaches', each top with each bottom the body's
+	// faces they leave showing and their own - put together the first time,
+	// the same after.
+	test("a player's street clothes made as cloth", () => {
+		const m = meshData()!;
+		const s = m.street!;
+		expect(s).toBeDefined();
+		expect(m.streetFrom + s.n).toBe(m.n);
+		const handR = MESH_KINDS.indexOf("handR");
+		const handL = MESH_KINDS.indexOf("handL");
+		let hands = 0;
+		for (let t = 0; t < m.kind.length; t++) {
+			hands += m.kind[t] === handR || m.kind[t] === handL ? 1 : 0;
+		}
+		const seen = new Set<number>();
+		for (let i = m.streetFrom; i < m.n; i++) {
+			seen.add(garbOf(m, i));
+			let w = 0;
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				w += m.weight[j]!;
+			}
+			expect(w).toBeCloseTo(1, 3);
+		}
+		expect([...seen].sort()).toEqual(Object.values(STREET_GARB).sort());
+		expect(WEARS - STREET_WEAR).toBe(
+			STREET_TOPS.length * STREET_BOTTOMS.length,
+		);
+		const torso = MESH_KINDS.indexOf("torso");
+		const thigh = MESH_KINDS.indexOf("thighR");
+		const upper = MESH_KINDS.indexOf("upperR");
+		for (let wear = STREET_WEAR; wear < WEARS; wear++) {
+			const k = wear - STREET_WEAR;
+			const top: StreetTop =
+				STREET_TOPS[Math.floor(k / STREET_BOTTOMS.length)]!;
+			const bottom: StreetBottom = STREET_BOTTOMS[k % STREET_BOTTOMS.length]!;
+			const what = `${top} ${bottom}`;
+			const f = facesIn(m, wear);
+			expect(facesIn(m, wear), what).toBe(f);
+			expect(streetIn(m, wear)!.upTo, what).toBeLessThanOrEqual(m.n);
+			let bareTorso = 0;
+			let bareThigh = 0;
+			let bareUpper = 0;
+			let bareHands = 0;
+			const garbs = new Set<number>();
+			for (let t = 0; t < f.kind.length; t++) {
+				const v = f.tris[t * 3]!;
+				if (v >= m.streetFrom) {
+					garbs.add(garbOf(m, v));
+					expect(v, what).toBeLessThan(streetIn(m, wear)!.upTo);
+				} else {
+					// (None of his uniform's own, nor anybody else's clothes.)
+					expect(v).toBeLessThan(m.nBare);
+					bareTorso += f.kind[t] === torso ? 1 : 0;
+					bareThigh += f.kind[t] === thigh ? 1 : 0;
+					bareUpper += f.kind[t] === upper ? 1 : 0;
+					bareHands += f.kind[t] === handR || f.kind[t] === handL ? 1 : 0;
+				}
+			}
+			expect([...garbs].sort(), what).toEqual(
+				[STREET_GARB[top], STREET_GARB[bottom]].sort(),
+			);
+			// (His trunk hidden under his top, his thighs under his bottom -
+			// but for his thighs in shorts, below their hem - his upper arms
+			// but for a T-shirt's; his hands always.)
+			expect(bareTorso, what).toBeLessThan(60);
+			expect(bareThigh, what)[
+				bottom === "shorts" ? "toBeGreaterThan" : "toBeLessThan"
+			](60);
+			expect(bareUpper, what)[
+				top === "tee" ? "toBeGreaterThan" : "toBeLessThan"
+			](60);
+			expect(bareHands, what).toBe(hands);
 		}
 	});
 });

@@ -36,6 +36,7 @@ import {
 	SHOE_STRIPE,
 	SHOE_TONE,
 	shoeShapeOf,
+	TEE_HEM,
 	THIGH_OUT,
 } from "./meshBody.ts";
 import {
@@ -53,6 +54,13 @@ import {
 import type { Body } from "./poses.ts";
 import { type ShoeArt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
 import { STAFF_GARB, STAFF_PAINT, STAFF_TIE } from "./staffWear.ts";
+import {
+	STREET_BOTTOM_GARB,
+	STREET_CODE,
+	STREET_GARB,
+	STREET_PAINT,
+	STREET_TOP_GARB,
+} from "./streetWear.ts";
 import {
 	BACK_LIGHT,
 	BALL,
@@ -714,6 +722,147 @@ bool sideStripe(float U_, float S, float F) {
 	return o.y * sg > 0.95 * length(o);
 }
 
+// A PLAYER'S STREET CLOTHES MADE AS CLOTH (see streetWear.ts): told so by
+// what he is drawn in (staff: STREET_CODE) - a top in his shirt's color, a
+// bottom in his shorts'. What is painted on them, heights: see
+// STREET_PAINT. (A line w wide d from where it runs: so much of a pixel
+// there on it - a line too fine to see as faint as it is thin.)
+float streetLine(float d, float w) {
+	float px = max(staffPx / uP[MISC].w, 1e-5);
+	return clamp((w * 0.5 - abs(d)) / px + 0.5, 0.0, 1.0) * min(1.0, w / px);
+}
+// (Ribbing - a sweatshirt's collar, hem and cuffs, a jogger's cuffs and
+// waistband: a shade darker, its ribs round it - a the way round, n of
+// them - where they are big enough to see.)
+float streetRib(float a, float n) {
+	float px = staffPx / uP[MISC].w;
+	return -0.05 + 0.035 * sin(a * n) * clamp(1.0 - px / 0.0035, 0.0, 1.0);
+}
+// On his trunk: round, the way round him.
+void streetTorso(float U_, float S, float F, float round) {
+	cloth = true;
+	float hgt = uP[MISC].w;
+	float e = garbEdge;
+	float mk = garbMark;
+	float L = ${f1(STREET_PAINT.line)};
+	if (garb >= ${STREET_BOTTOM_GARB[0]}) {
+		ink = uP[C_SHORTS].rgb;
+		tone = ${f1(CLOTH.shorts * 0.4)}
+			* sin(round * ${f1(CLOTH.seat[0])} + U_ * ${f1(CLOTH.seat[1])});
+		// Its waistband (a jean's stiff, the rest elastic, ribbed), a seam
+		// along its foot.
+		if (mk < ${f1(STREET_PAINT.band)}) {
+			tone = garb == ${STREET_GARB.jeans} ? -0.04 : streetRib(round, 120.0);
+		}
+		tone -= 0.1 * streetLine(mk - ${f1(STREET_PAINT.band)}, L);
+		// A jean's fly: stitched down from its band beside his middle, round
+		// at its foot - and down his middle, front and back, a seam.
+		if (garb == ${STREET_GARB.jeans}) {
+			float x = S / hgt;
+			float dn = mk - ${f1(STREET_PAINT.band)};
+			float fly = F > 0.0 && dn > 0.0 && dn < 0.07
+				? streetLine(x + 0.012 - 0.012 * smoothstep(0.045, 0.07, dn), L)
+				: 0.0;
+			tone -= 0.12 * max(fly, streetLine(x, L));
+		}
+		return;
+	}
+	ink = uP[C_JERSEY].rgb;
+	tone = ${f1(CLOTH.jersey * 0.6)}
+		* sin(round * ${f1(CLOTH.drape[0])} + U_ * ${f1(CLOTH.drape[2])});
+	if (garb == ${STREET_GARB.tee}) {
+		// A T-shirt's collar's rib and its hem's stitching (as the one under
+		// his jersey has them).
+		tone = e < ${f1(TEE_HEM.width)}
+			? -${f1(TEE_HEM.tone)}
+			: e < ${f1(TEE_HEM.width + TEE_HEM.line)} ? -${f1(TEE_HEM.tone * 2.4)} : tone;
+		return;
+	}
+	bool hood = garb == ${STREET_GARB.hoodie} && mk > 0.0;
+	if (hood) {
+		// A hoodie's hood, down: a shade darker in its folds, its rim
+		// turned over, a seam where it is sewn on.
+		tone = -0.03 - (e < 0.008 ? 0.04 : 0.0) - 0.1 * streetLine(mk, L);
+		return;
+	}
+	// Ribbed at its collar and hem, a seam along each.
+	if (e < ${f1(STREET_PAINT.rib)}) {
+		tone = streetRib(round, 140.0);
+	}
+	tone -= 0.08 * streetLine(e - ${f1(STREET_PAINT.rib)}, L);
+	if (garb != ${STREET_GARB.hoodie} || F <= 0.0) {
+		return;
+	}
+	// Its strings, down from his throat either side of his middle.
+	float aS = abs(S) / hgt;
+	float down = (uP[CUT1].x - U_) / hgt - ${f1(STREET_PAINT.strings.from)};
+	if (down > 0.0 && down < ${f1(STREET_PAINT.strings.long)}) {
+		float on = streetLine(aS - ${f1(STREET_PAINT.strings.apart)}, ${f1(STREET_PAINT.strings.thick)});
+		vec3 k = staffA > 0.0 ? hexRgb(staffA - 1.0) : ink * 0.82;
+		if (down > ${f1(STREET_PAINT.strings.long - 0.008)}) {
+			// (Its tips.)
+			k *= 0.8;
+		}
+		ink = mix(ink, k, on);
+		tone = mix(tone, 0.02, on);
+	}
+	// Its pocket over its belly: so far over its hem, sewn on along its top
+	// and its sides, its openings slanting in to its top.
+	float up = e - ${f1(STREET_PAINT.pocket.over)};
+	float T_ = ${f1(STREET_PAINT.pocket.tall)};
+	float O_ = ${f1(STREET_PAINT.pocket.open)};
+	float slant = clamp((up - (T_ - O_)) / O_, 0.0, 1.0);
+	float hw = mix(${f1(STREET_PAINT.pocket.foot / 2)}, ${f1(STREET_PAINT.pocket.top / 2)}, slant);
+	if (up > -L && up < T_ + L && aS < hw + L * 2.0) {
+		float top = streetLine(up - T_, L) * step(aS, hw);
+		float side = streetLine(aS - hw, L * (slant > 0.0 ? 2.5 : 1.0)) * step(0.0, up) * step(up, T_);
+		float foot = streetLine(up, L) * step(aS, hw);
+		if (up > 0.0 && up < T_ && aS < hw) {
+			tone += 0.02;
+		}
+		tone -= 0.08 * max(top, foot) + (slant > 0.0 ? 0.22 : 0.08) * side;
+	}
+}
+// Down a limb (t along it from A, P on it): a sleeve, a leg.
+void streetLimb(vec3 P, vec3 A, vec3 B, float t) {
+	cloth = true;
+	vec3 o = P - A;
+	float a = atan(o.y, o.x);
+	float e = garbEdge;
+	float L = ${f1(STREET_PAINT.line)};
+	if (garb >= ${STREET_BOTTOM_GARB[0]}) {
+		ink = uP[C_SHORTS].rgb;
+		tone = ${f1(CLOTH.shorts * 0.6)} * sin(a * ${f1(CLOTH.legs[0])} + t * ${f1(CLOTH.legs[1])});
+		if (garb == ${STREET_GARB.joggers}) {
+			// Its cuffs ribbed.
+			if (e < ${f1(STREET_PAINT.cuff)}) {
+				tone = streetRib(a, 54.0);
+			}
+			tone -= 0.08 * streetLine(e - ${f1(STREET_PAINT.cuff)}, L);
+		} else {
+			// A jean's hem, or a pair of shorts', turned up and stitched.
+			if (e < 0.012) {
+				tone -= 0.03;
+			}
+			tone -= 0.1 * streetLine(e - 0.012, L);
+		}
+		return;
+	}
+	ink = uP[C_JERSEY].rgb;
+	tone = 0.0;
+	if (garb == ${STREET_GARB.tee}) {
+		tone = e < ${f1(TEE_HEM.width)}
+			? -${f1(TEE_HEM.tone)}
+			: e < ${f1(TEE_HEM.width + TEE_HEM.line)} ? -${f1(TEE_HEM.tone * 2.4)} : 0.0;
+		return;
+	}
+	// A sweatshirt's or a hoodie's cuffs.
+	if (e < ${f1(STREET_PAINT.rib)}) {
+		tone = streetRib(a, 36.0);
+	}
+	tone -= 0.08 * streetLine(e - ${f1(STREET_PAINT.rib)}, L);
+}
+
 // The jersey, shirt or jacket at a point on his torso.
 void torsoAt(float U_, float S, float F) {
 	cloth = true;
@@ -733,6 +882,10 @@ void torsoAt(float U_, float S, float F) {
 	vec3 c;
 	float hem = shirt ? -waist : waist;
 	float round = atan2s(S, F);
+	if (staff == ${STREET_CODE} && garb >= ${STREET_TOP_GARB[0]}) {
+		streetTorso(U_, S, F, round);
+		return;
+	}
 	// (His uniform's jersey all jersey, tucked in or hanging over his
 	// waistband; its shorts all shorts, up to the top of their band.)
 	bool jersey = garb == ${GARB.jersey};
@@ -1098,6 +1251,12 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			);
 		}
 		ink = c;
+	} else if (
+		(kind == ${UPPER} || kind == ${FORE} || kind == ${THIGH} || kind == ${SHIN})
+		&& staff == ${STREET_CODE}
+		&& garb >= ${STREET_TOP_GARB[0]}
+	) {
+		streetLimb(P, A, B, t);
 	} else if (kind == ${UPPER} || kind == ${FORE}) {
 		bool upper = kind == ${UPPER};
 		vec3 c = upper

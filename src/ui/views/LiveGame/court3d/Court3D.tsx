@@ -124,7 +124,7 @@ import {
 	hemFor,
 	kitsFor,
 	shade,
-	streetClothes,
+	casualClothes,
 	type Look,
 } from "./figure.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
@@ -1487,7 +1487,7 @@ const Court3D = ({
 				delete look.crest;
 				looks.set(p.pid, {
 					...look,
-					...streetClothes(p.pid),
+					...casualClothes(p.pid),
 					jerseyNumber: "",
 					lastName: "",
 					wordmark: "",
