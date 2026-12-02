@@ -64,6 +64,8 @@ import {
 	MESH_KEEPS,
 	MESH_LAYERED,
 	meshRig,
+	sheetPixels,
+	sheetUploaded,
 } from "../sculpt.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import {
@@ -2104,9 +2106,14 @@ const shineReady = (gl: WebGL2RenderingContext, g: MenGl) => {
 };
 
 // What he is painted from, onto the card (each the first time).
-const sheetTex = (gl: WebGL2RenderingContext, g: MenGl, sheet: object) => {
+const sheetTex = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	sheet: HTMLCanvasElement,
+) => {
 	let t = g.sheets.get(sheet);
-	if (!t) {
+	const pixels = t ? undefined : sheetPixels(sheet);
+	if (!t && pixels) {
 		t = tex(gl, g, UNITS.uSheet, gl.LINEAR);
 		gl.texParameteri(
 			gl.TEXTURE_2D,
@@ -2115,17 +2122,11 @@ const sheetTex = (gl: WebGL2RenderingContext, g: MenGl, sheet: object) => {
 		);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.RGBA,
-			gl.RGBA,
-			gl.UNSIGNED_BYTE,
-			sheet as HTMLCanvasElement,
-		);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		gl.generateMipmap(gl.TEXTURE_2D);
 		g.sheets.set(sheet, t);
+		sheetUploaded(sheet);
 	}
 	return t;
 };

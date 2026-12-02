@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 957,
+		date: "2026-12-02",
+		text: "3D games: the names and numbers on the backs of jerseys are bigger, sized like real ones in play, and the same real size on every player. The lettering is twice as sharp up close, and long names still bend round the number.",
+	},
+	{
 		n: 956,
 		date: "2026-12-02",
-		text: "The live game's header bar now puts the season in front of what game it is, like \"2026 Regular Season\" or \"2026 1st Round · Game 3\".",
+		text: 'The live game\'s header bar now puts the season in front of what game it is, like "2026 Regular Season" or "2026 1st Round · Game 3".',
 	},
 	{
 		n: 955,
