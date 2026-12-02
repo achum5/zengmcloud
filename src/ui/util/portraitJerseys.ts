@@ -1,0 +1,130 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { JerseySkinIds, UpdateEvents } from "../../common/types.ts";
+import { portraitJerseyKey } from "../../common/portraitJerseyKey.ts";
+import { local, useLocal } from "./local.ts";
+import { toWorker } from "./toWorker.ts";
+
+// A PLAYER'S PORTRAIT IN HIS TEAM'S OWN JERSEY: when the league has a picture
+// of the team's uniform (Team Gear's 3D uniforms, Team Info), the faces.js
+// jersey is that picture (see portraitJersey.ts) - otherwise the plain one
+// in the team's colors, as before. Which picture a face wears is told by the
+// look it is drawn in (see worker/util/portraitJerseys.ts), so every page
+// that draws a face gets it without being told.
+
+// The league's pictures by look - asked for once a league, and again when a
+// team's look may have changed.
+let book: { lid: number; jerseys: Record<string, JerseySkinIds> } | undefined;
+let asking: number | undefined;
+let version = 0;
+const listeners = new Set<() => void>();
+const tell = () => {
+	version++;
+	for (const listener of listeners) {
+		listener();
+	}
+};
+
+const ask = (lid: number) => {
+	if (asking === lid) {
+		return;
+	}
+	asking = lid;
+	void (async () => {
+		let jerseys: Record<string, JerseySkinIds> = {};
+		try {
+			jerseys = await toWorker("main", "getPortraitJerseys", undefined);
+		} catch {
+			// (No pictures, then: the plain jersey.)
+		}
+		if (asking !== lid) {
+			// (Asked again since, or for another league.)
+			return;
+		}
+		asking = undefined;
+		if (local.getState().lid === lid) {
+			book = { lid, jerseys };
+			tell();
+		}
+	})();
+};
+
+// A team's look may have changed: ask again, if anything has asked yet.
+export const portraitJerseysOnUpdate = (updateEvents: UpdateEvents) => {
+	if (
+		book &&
+		(updateEvents.includes("team") || updateEvents.includes("newPhase"))
+	) {
+		asking = undefined;
+		ask(book.lid);
+	}
+};
+
+const subscribe = (listener: () => void) => {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+};
+const getVersion = () => version;
+
+// Each picture worn, ready for faces.js: its jersey id there, once made.
+const made = new Map<string, Promise<string | undefined>>();
+const ready = new Map<string, string | undefined>();
+
+// The faces.js jersey a face in these colors and this jersey style wears, if
+// its team has a picture - undefined (the plain jersey) until it's ready.
+export const usePortraitJersey = (
+	colors: [string, string, string],
+	jersey: string,
+	off?: boolean,
+): string | undefined => {
+	const { lid } = useLocal(["lid"]);
+	useSyncExternalStore(subscribe, getVersion);
+	const key =
+		__SPORT === "basketball" && !off
+			? portraitJerseyKey(colors, jersey)
+			: undefined;
+	const needBook = key !== undefined && lid !== undefined && book?.lid !== lid;
+	useEffect(() => {
+		if (needBook) {
+			ask(lid!);
+		}
+	}, [needBook, lid]);
+	const skins =
+		key !== undefined && book && book.lid === lid
+			? book.jerseys[key]
+			: undefined;
+	const wanted = skins
+		? `${skins.home ?? ""}|${skins.away ?? ""}|${colors.join(",")}`
+		: undefined;
+	const [, setReady] = useState(0);
+	useEffect(() => {
+		if (wanted === undefined || ready.has(wanted)) {
+			return;
+		}
+		let promise = made.get(wanted);
+		if (!promise) {
+			promise = (async () => {
+				const { makePortraitJersey } = await import("./portraitJerseyMake.ts");
+				return makePortraitJersey(skins!, colors);
+			})().catch((error) => {
+				console.error(error);
+				return undefined;
+			});
+			made.set(wanted, promise);
+		}
+		let live = true;
+		void promise.then((id) => {
+			ready.set(wanted, id);
+			if (live) {
+				setReady((n) => n + 1);
+			}
+		});
+		return () => {
+			live = false;
+		};
+		// (wanted says everything skins and colors do.)
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [wanted]);
+	return wanted === undefined ? undefined : ready.get(wanted);
+};

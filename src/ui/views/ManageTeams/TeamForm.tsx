@@ -461,6 +461,7 @@ const TeamForm = ({
 								colors={[color1, color2, color3]}
 								face={face}
 								jersey={t.jersey}
+								plainJersey
 							/>
 						</div>
 						<JerseyNumber

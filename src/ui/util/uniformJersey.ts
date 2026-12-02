@@ -8,7 +8,7 @@ import { CIVILIAN_CLOTHES } from "../../common/civilianClothes.ts";
 // draws it exactly like a preset: right z-order, right body-size transform,
 // and it survives screenshots because nothing about the render path changes.
 
-const hash = (s: string): string => {
+export const jerseyHash = (s: string): string => {
 	// djb2. The key length rides along so a 32-bit collision also has to match
 	// on length before two different uniforms could share an id.
 	let h = 5381;
@@ -36,7 +36,7 @@ export const registerUniformJersey = (
 	const key = JSON.stringify([spec, colors]);
 	let id = registered.get(key);
 	if (id === undefined) {
-		id = `uniform${hash(key)}`;
+		id = `uniform${jerseyHash(key)}`;
 		(svgs.jersey as unknown as Record<string, string>)[id] = buildJerseySvg(
 			spec,
 			colors,
@@ -45,4 +45,10 @@ export const registerUniformJersey = (
 		registered.set(key, id);
 	}
 	return id;
+};
+
+// A jersey made elsewhere (see portraitJerseyMake.ts), drawn like a preset
+// from now on.
+export const registerJerseySvg = (id: string, svg: string) => {
+	(svgs.jersey as unknown as Record<string, string>)[id] = svg;
 };

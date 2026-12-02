@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import { parseUniform } from "../../common/uniform.ts";
 import { registerUniformJersey } from "../util/uniformJersey.ts";
+import { usePortraitJersey } from "../util/portraitJerseys.ts";
 import { stubbleShave } from "../../common/stubbleShade.ts";
 
 const isChristmas = () => {
@@ -57,11 +58,15 @@ export const MyFace = ({
 	face,
 	jersey = DEFAULT_JERSEY,
 	lazy,
+	plainJersey,
 }: {
 	colors?: [string, string, string];
 	face: FaceConfig;
 	jersey?: string;
 	lazy?: boolean;
+	// The jersey style itself, never the team's jersey picture (the editors
+	// that pick the style).
+	plainJersey?: boolean;
 }) => {
 	// Face redraws the whole SVG, which is slow, whenever face or overrides is a new object. Data from the worker is a new object on every update even if nothing changed, so keep the previous face while its contents are the same.
 	const [stableFace, setStableFace] = useState(face);
@@ -73,12 +78,16 @@ export const MyFace = ({
 	// a face facesjs has already merged the tint into does not re-render.
 	const shave = stubbleShave(stableFace?.head?.shave, stableFace?.hair?.color);
 
+	// The team's own jersey, if the league has a picture of it.
+	const pictured = usePortraitJersey(colors, jersey, plainJersey);
+	const worn = pictured ?? jersey;
+
 	const overrides = useMemo(
-		() => faceOverrides(colors, jersey, shave),
+		() => faceOverrides(colors, worn, shave),
 		// colors is an array; depend on its members so a fresh array with the same
 		// values doesn't needlessly re-generate the face.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[colors?.[0], colors?.[1], colors?.[2], jersey, shave],
+		[colors?.[0], colors?.[1], colors?.[2], worn, shave],
 	);
 
 	return (

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 962,
+		date: "2026-12-02",
+		text: "Player pictures now wear their team's real jersey, stripes, trim and all, when the league has jersey pictures from Team Info. Teams without one keep the usual drawn jersey. The Celtics, Bulls, Blazers, Knicks, Thunder, Pacers and Wizards jerseys also have the right stripes now, in 3D games too.",
+	},
+	{
 		n: 961,
 		date: "2026-12-02",
 		text: 'Trade rumors in the News Feed now draw the player in his own team\'s jersey instead of the team that wants him, and the top of the card reads from his team to the team after him with logos, like "SAC/PHI → TOR" when a team is calling about players on several teams.',
