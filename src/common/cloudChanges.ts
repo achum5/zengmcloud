@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 922,
+		n: 923,
 		date: "2026-12-02",
 		text: "3D games run smoother on phones. Players far enough from the camera are now drawn with simpler shapes that look the same at that size, which takes a big load off the phone's graphics chip. Up close they keep all their detail.",
+	},
+	{
+		n: 922,
+		date: "2026-12-02",
+		text: "3D games: the game clock now runs at real speed the whole game, instead of slowing down or stopping while the play catches up to the play-by-play. Late in close games, the team that needs to foul goes after its man while a missed shot is in the air, so the foul comes right after the rebound like in a real game.",
 	},
 	{
 		n: 921,

@@ -234,6 +234,10 @@ describe("3D director", () => {
 				}
 				for (const tr of tl.tracks.values()) {
 					if (tr.team !== team || tr.pid === h) {
+						// (Not off the ball on the side that has it - the ball
+						// stolen off his team, say: whatever he stood out there
+						// for, it is over.)
+						lines.forEach((_, k) => end(k, tr.pid, t));
 						continue;
 					}
 					const q = evalPlayer(tl, tr.pid, t);
@@ -473,7 +477,13 @@ describe("3D director", () => {
 		assert.isAbove(quick, 10);
 		assert.isAbove(broke / quick, 0.75);
 		assert.isAbove(actions.long.length, 20);
-		assert.isAbove(mean(actions.long), mean(actions.short) + 2);
+		// (Staged in the sim's own time - the clock never held up for a set,
+		// Alex 2026-12-01 - a long trip's own sets fit about 3.2 of them to a
+		// quick one's 1.6; given all the time they took, 4.2 to 1.7. NBA
+		// tracking after a basket, passes and ball screens: 4.2 in a 16-18 s
+		// trip, 1.4 under 9 s. With the learned engine playing the last of
+		// it, as in a game, 3.7 to 1.6.)
+		assert.isAbove(mean(actions.long), mean(actions.short) + 1.25);
 	}, 480_000);
 
 	test("on the break the ball goes one way - nobody takes it back up the floor to bring it in again", () => {

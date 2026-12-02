@@ -952,10 +952,12 @@ describe("3D director", () => {
 	// his shoulder the whole way - the man who set him the screen or gave him
 	// the handoff rolls in to the far side of the rim, not down the lane with
 	// him, the two of them and both their men one pack.
+	// (Six games: staged on the clock's time, not slower than it, a trip
+	// has room for fewer moves - four have too few drives to go by.)
 	test("a drive into the lane has no teammate running in at his shoulder", () => {
 		let drives = 0;
 		const along: string[] = [];
-		for (const seed of ["a", "b", "c", "d"]) {
+		for (const seed of ["a", "b", "c", "d", "e", "f"]) {
 			// (Its drives as the director lays them.)
 			const { tl } = compileLaid(seed, 150);
 			const tracks = [...tl.tracks.values()];
