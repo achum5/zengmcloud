@@ -5,9 +5,15 @@ import {
 	INTER,
 	OSWALD,
 	PLEX,
+	PRINT_DOTS,
 	rendered,
 	tiled,
 } from "./cardTemplateParts.ts";
+import {
+	CHROME_ERA_TEMPLATES,
+	CLASSIC_ERA_TEMPLATES,
+	HARDWOOD_ERA_TEMPLATES,
+} from "./cardTemplateEras.ts";
 import { MODERN_CARD_TEMPLATES } from "./cardTemplateModern.ts";
 
 // THE GAME'S OWN CARD TEMPLATES. Original designs, each with the feel of an
@@ -15,10 +21,6 @@ import { MODERN_CARD_TEMPLATES } from "./cardTemplateModern.ts";
 // season's card is drawn in the template for its era (see templateForSeason).
 // Written in the same shape as an imported template file, so any of them is
 // a starting point for a new one.
-
-// Old printing: a fine dot screen over everything.
-const PRINT_DOTS =
-	"radial-gradient(rgba(60, 40, 10, 0.1) 0.6px, transparent 0.9px) 0 0 / 3px 3px";
 
 // 1970s-80s: cream stock, a posed picture in a frame, a pennant with the team.
 const CLASSIC: CardTemplate = {
@@ -1295,25 +1297,29 @@ export const DEFAULT_CARD_TEMPLATES: CardTemplate[] = [
 	CHROME,
 	CLEAN,
 	...MODERN_CARD_TEMPLATES,
+	...CLASSIC_ERA_TEMPLATES,
+	...HARDWOOD_ERA_TEMPLATES,
+	...CHROME_ERA_TEMPLATES,
 ];
 
-// From 2019 on a set looks different every season, like a real yearly set,
-// and a look comes round again after six. (2026 stays Clean, as it was when
+// A set looks different every season, like a real yearly set. Before 2019
+// the designs of an era take turns, the era's first design in its last
+// season; from 2019 on six take turns. (2026 stays Clean, as it was when
 // Clean was the only one.)
+const ERAS: { to: number; designs: CardTemplate[] }[] = [
+	{ to: 1988, designs: [CLASSIC, ...CLASSIC_ERA_TEMPLATES] },
+	{ to: 2002, designs: [HARDWOOD, ...HARDWOOD_ERA_TEMPLATES] },
+	{ to: 2018, designs: [CHROME, ...CHROME_ERA_TEMPLATES] },
+];
 const YEARLY: CardTemplate[] = [CLEAN, ...MODERN_CARD_TEMPLATES];
-const YEARLY_FROM = 2019;
 const YEARLY_CLEAN = 2026;
 
 // The template for a season's card: by era, then by season.
 export const templateForSeason = (season: number): CardTemplate => {
-	if (season <= 1988) {
-		return CLASSIC;
-	}
-	if (season <= 2002) {
-		return HARDWOOD;
-	}
-	if (season < YEARLY_FROM) {
-		return CHROME;
+	for (const era of ERAS) {
+		if (season <= era.to) {
+			return era.designs[(era.to - season) % era.designs.length]!;
+		}
 	}
 	const turn = (season - YEARLY_CLEAN) % YEARLY.length;
 	return YEARLY[turn < 0 ? turn + YEARLY.length : turn]!;

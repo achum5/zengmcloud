@@ -59,8 +59,8 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	floor: "#241e18",
 	apron: "#1d2a44",
 	tunnelWall: "#24221f",
-	roof: "#08080a",
-	steel: "#2c2e33",
+	roof: "#141519",
+	steel: "#3e4148",
 	banner0: "#1f2a44",
 	banner1: "#1aa39a",
 	tunnelFloor: "#3a3b40",
@@ -76,6 +76,7 @@ const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	fixture: [1, 0.97, 0.92, 60],
 	portal: [1, 0.82, 0.62, 0.8],
 	tv: [0.35, 0.45, 0.6, 0.45],
+	exitSign: [1, 0.05, 0.03, 2.2],
 };
 // The glass: mostly see-through, a little of the room's light on it.
 const GLASS: Partial<Record<BowlMaterial, number>> = { glass: 0.12, rail: 0.2 };
@@ -100,6 +101,9 @@ const FAN_LIGHT = 0.8;
 const BANNER_LIGHT = 0.5;
 const BANNER_FROM = [0, 0.86, -0.51] as const;
 const ROD_MIN_PX = 0.9;
+// The pipe they hang from, so far under the roof (the top of it - as
+// bowl.py's BATTEN_Z and its radius).
+export const BATTEN_DROP = 15.6;
 // (So many of each way one hangs, at most.)
 const HUNG_MOST = 64;
 
@@ -371,8 +375,8 @@ void main() {
 	o = vec4(tone(t.rgb / max(t.a, 1e-3) * uGain * lit * mix(0.6, 1.0, vAo)), 1.0);
 }`;
 // The pole, its knobs and the cables, placed as the banner is - the cables'
-// tops up to the steel (uTop) - each rod at least ROD_MIN_PX across, as
-// much of it showing as is there.
+// tops up to the pipe they hang from (uTop) - each rod at least ROD_MIN_PX
+// across, as much of it showing as is there.
 const ROD_VERT = `#version 300 es
 in vec3 aPos;
 in vec3 aCore;
@@ -1064,6 +1068,11 @@ const bannersOn = (c: Card): BannersOn | null | undefined => {
 		c.banners = null;
 		return null;
 	}
+	// (Made in the middle of the bowl's drawing, the pictures' array still
+	// bound: let go of first, or the index lists made here go into it in
+	// place of its own, and the score on the ribbon is drawn from the rods'
+	// - a smear from the ribbon down to the floor's corner.)
+	gl.bindVertexArray(null);
 	const data = new Float32Array(model.variants * HUNG_MOST * PLACE);
 	const places = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, places);
@@ -1153,8 +1162,8 @@ const bannersOn = (c: Card): BannersOn | null | undefined => {
 };
 
 // The banners hung over the far side's upper deck, along the court, from
-// the roof's steel: where they hang (see hangBanners), as many as there are
-// faces painted for (`sheet`).
+// the pipe under the roof's steel (bowl.py's batten): where they hang (see
+// hangBanners), as many as there are faces painted for (`sheet`).
 const bannersDraw = (
 	c: Card,
 	m: Float32Array,
@@ -1236,7 +1245,7 @@ const bannersDraw = (
 	// thinner than a pixel.
 	gl.useProgram(b.rod.p);
 	gl.uniformMatrix4fv(b.rod.u("uM"), false, m);
-	gl.uniform1f(b.rod.u("uTop"), a.roof - 14);
+	gl.uniform1f(b.rod.u("uTop"), a.roof - BATTEN_DROP);
 	gl.uniform2f(b.rod.u("uView"), W, H);
 	gl.uniform3f(b.rod.u("uRight"), cam.right.x, cam.right.y, cam.right.z);
 	gl.uniform1f(b.rod.u("uGain"), BANNER_LIGHT);

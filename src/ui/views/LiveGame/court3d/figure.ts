@@ -163,7 +163,17 @@ export type Outfit = {
 	check?: string;
 	// Round an official's V-neck, in these (from the edge in).
 	neckTrim?: string[];
+	// A player's street clothes made as cloth (see streetWear.ts): a top
+	// and a bottom of them, in the shirt's and the shorts' colors - and a
+	// hoodie's strings, in this.
+	street?: StreetFit;
+	strings?: string;
 };
+// A player's street clothes made as cloth (see streetWear.ts): a top and a
+// bottom of them.
+export type StreetTop = "tee" | "crew" | "hoodie";
+export type StreetBottom = "joggers" | "jeans" | "shorts";
+export type StreetFit = { top: StreetTop; bottom: StreetBottom };
 export type StaffCloth = "ref" | "suit" | "quarterZip";
 export const CAMERA_BODY = "#1c1d22";
 export const CAMERA_LENS = "#34363e";
@@ -1658,6 +1668,96 @@ export const streetClothes = (
 		},
 		gear: { tights: { legs: "RL", color: suit }, shoe, sole, sock: suit },
 		outfit: { sleeves: "long", shirt },
+	};
+};
+
+// OUT HURT, on the bench in his street clothes - what a player wears off the
+// floor (Alex 2026-12-01: the store's casual clothes, not a suit): a top
+// and a bottom made as cloth (see streetWear.ts), his own every game
+// (decided by who he is), in colors of their own; sneakers, crew socks. No
+// number, no name, no team on him. (A hoodie the likeliest top, and joggers
+// or jeans far likelier than shorts.)
+const CASUAL_TOPS: readonly [StreetTop, number][] = [
+	["hoodie", 4],
+	["crew", 3],
+	["tee", 3],
+];
+const CASUAL_BOTTOMS: readonly [StreetBottom, number][] = [
+	["joggers", 9],
+	["jeans", 8],
+	["shorts", 3],
+];
+const CASUAL_TOP_COLORS = [
+	"#8e9095",
+	"#1b1c1f",
+	"#ecebe6",
+	"#232c42",
+	"#3d3f44",
+	"#4e5537",
+	"#d6ccb8",
+	"#5b2330",
+	"#27402f",
+	"#a8b4c2",
+];
+const CASUAL_BOTTOM_COLORS: Record<StreetBottom, readonly string[]> = {
+	joggers: ["#8e9095", "#1b1c1f", "#3d3f44", "#232c42", "#4e5537"],
+	jeans: ["#2c3b57", "#3f5677", "#1f2024", "#6f86a3"],
+	shorts: ["#8e9095", "#1b1c1f", "#232c42", "#a39575"],
+};
+const CASUAL_SHOES = [
+	["#f2f2f0", "#e2e2de"],
+	["#141416", "#2a2a2c"],
+	["#9a9ca1", "#ecebe6"],
+] as const;
+export const casualClothes = (
+	pid: number,
+): Pick<Look, "kit" | "gear" | "outfit"> => {
+	const rng = makeCourtRng(`casual|${pid}`);
+	const pick = <T>(list: readonly (readonly [T, number])[]) => {
+		let r = rng() * list.reduce((a, [, w]) => a + w, 0);
+		for (const [x, w] of list) {
+			r -= w;
+			if (r < 0) {
+				return x;
+			}
+		}
+		return list.at(-1)![0];
+	};
+	const any = <T>(list: readonly T[]) => list[Math.floor(rng() * list.length)]!;
+	const top = pick(CASUAL_TOPS);
+	const bottom = pick(CASUAL_BOTTOMS);
+	const shirt = any(CASUAL_TOP_COLORS);
+	const pants = any(CASUAL_BOTTOM_COLORS[bottom]);
+	const [shoe, sole] = any(CASUAL_SHOES);
+	const sock = rng() < 0.75 ? "#efefec" : "#1b1c1f";
+	const strings =
+		rng() < 0.55 ? shirt : lightness(shirt) < 0.45 ? "#e8e6e0" : "#26272a";
+	const long = bottom !== "shorts";
+	return {
+		kit: {
+			jersey: shirt,
+			trim: shirt,
+			number: shirt,
+			numberEdge: shirt,
+			shorts: pants,
+			stripe: pants,
+			sock,
+			shoe,
+			sole,
+		},
+		gear: {
+			...(long ? { tights: { legs: "RL" as const, color: pants } } : {}),
+			shoe,
+			sole,
+			sock,
+		},
+		outfit: {
+			sleeves: top === "tee" ? "short" : "long",
+			plain: true,
+			...(long ? { trousers: true } : {}),
+			street: { top, bottom },
+			...(top === "hoodie" ? { strings } : {}),
+		},
 	};
 };
 

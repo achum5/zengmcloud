@@ -12,6 +12,51 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 924,
+		date: "2026-12-02",
+		text: "Trading cards: two more kinds of cards. A Team Leader card goes to each team's leader in points, rebounds and assists a game. A Final Season card comes with the last season of a player who retires after twelve years or more in the league, or after fewer if he was ever an All-Star. Each has its own foil, and the Trading Cards page has a filter for each.",
+	},
+	{
+		n: 923,
+		date: "2026-12-02",
+		text: "3D games run smoother on phones. Players far enough from the camera are now drawn with simpler shapes that look the same at that size, which takes a big load off the phone's graphics chip. Up close they keep all their detail.",
+	},
+	{
+		n: 922,
+		date: "2026-12-02",
+		text: "3D games: the game clock now runs at real speed the whole game, instead of slowing down or stopping while the play catches up to the play-by-play. Late in close games, the team that needs to foul goes after its man while a missed shot is in the air, so the foul comes right after the rebound like in a real game.",
+	},
+	{
+		n: 921,
+		date: "2026-12-02",
+		text: "Trading cards: the seasons before 2019 now change their look from year to year too, with six new designs. Album (a photo held in an album by corner mounts, the name on label tape) and Newsprint (a clipping from the sports page) take turns with Classic up to 1988. Zigzag (loud shapes and a tilted name slab) and Marble (polished stone and a gold-lettered plaque) take turns with Hardwood from 1989 to 2002. Carbon (woven carbon, a metal bezel and a brushed nameplate) and Facet (the team's color cut into facets) take turns with Chrome from 2003 to 2018.",
+	},
+	{
+		n: 920,
+		date: "2026-12-02",
+		text: "3D games: injured players on the bench now wear real everyday clothes built in Blender: a hoodie, crewneck or tee over joggers, jeans or shorts, each player in his own outfit every game. Sitting down, the top hangs over the waistband the way real clothes do.",
+	},
+	{
+		n: 919,
+		date: "2026-12-02",
+		text: "3D scenes on phones stay sharp when the slowdown isn't the picture's fault. The picture is only drawn smaller when the phone's graphics chip is actually busy, so scenes like the team's day on the roster no longer go blurry for nothing. Phones that had gone blurry are back to the sharp picture.",
+	},
+	{
+		n: 918,
+		date: "2026-12-02",
+		text: "3D games: the top of the arena is now built out in Blender. Every aisle at the top of the upper deck leads through a real doorway to a lit concourse with a red EXIT sign over it (and there is one in each tunnel down low), the upper-deck aisles have handrails, the corners are full of seats with normal aisles instead of wide empty steps, and you can now see the roof's steel, the catwalk with its speakers, and the pipe the banners hang from.",
+	},
+	{
+		n: 917,
+		date: "2026-12-01",
+		text: "3D games: no more big smeared streak of team colors cutting across the arena from the Courtside camera and other low cameras. It showed up in arenas with banners in the rafters: the score on the ribbon along the upper deck was drawn stretched down to the floor.",
+	},
+	{
+		n: 916,
+		date: "2026-12-01",
+		text: "3D games: jerseys and shorts on players far from the camera no longer sparkle with stray specks of color. The team's lettering and trim are now shrunk smoothly with distance, so they stay clean from far away and look the same as before up close.",
+	},
+	{
 		n: 915,
 		date: "2026-12-01",
 		text: "3D games: after a pass, a shot or a catch, players' hands now come back down at a natural pace instead of flying down in a couple of frames; a knee no longer jumps across when a player turns right round on a planted foot in a backpedal or a box-out; and a pass made on the run no longer kicks a knee out as he goes back into his run.",

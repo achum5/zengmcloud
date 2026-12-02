@@ -1071,7 +1071,9 @@ export const prepGpu = (
 			from - sc.cardAt > (sc.soon ? CARD_LOOK_MS : CARD_EVERY)
 		) {
 			sc.looks += 1;
-			probe = sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
+			// (Not each part while the picture's size is in question: the
+			// whole of it, each time.)
+			probe = !sc.soon && sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
 			if (probe === "parts") {
 				from = waitCard();
 			}
@@ -1154,7 +1156,6 @@ export const prepGpu = (
 			g.full = cut === "full";
 			g.coarse = cut === "coarse" ? 1 : 0;
 			g.unshaded = cut === "shade";
-			g.shadeHalf = cut === "shadeHalf";
 			// (The page's sheet and the heads have had the card's texture
 			// units.)
 			menUnknown(g, true);
@@ -1501,7 +1502,20 @@ export const prepGpu = (
 			menTint(gl, g, f.venue?.tint ?? WHITE);
 			menPaint(gl, g, 0, 0, cut === "plain");
 			if (cut !== "bodies") {
-				drawMen(gl, g, men);
+				drawMen(
+					gl,
+					g,
+					men,
+					cut === "pictures" || cut === "own" ? cut : undefined,
+				);
+				// (Twice, under a test of the card: what drawing them costs
+				// but for their pixels - the card paints each pixel once, for
+				// the last of them drawn there.)
+				if (cut === "twice") {
+					gl.enable(gl.CULL_FACE);
+					gl.cullFace(BODY_CULL);
+					drawMen(gl, g, men);
+				}
 			}
 			lap("bodies");
 			gl.disable(gl.CULL_FACE);

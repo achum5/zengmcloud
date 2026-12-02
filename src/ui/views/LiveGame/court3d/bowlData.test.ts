@@ -7,7 +7,7 @@ import {
 	bowlProject,
 	parseBowl,
 } from "./bowlData.ts";
-import { nearShown, outOfSight, scoreCorners } from "./bowlGl.ts";
+import { BATTEN_DROP, nearShown, outOfSight, scoreCorners } from "./bowlGl.ts";
 import {
 	MAIN_RIG,
 	makeCamera,
@@ -228,5 +228,102 @@ describe("the bowl all round", () => {
 			[...sm.shade].reduce((a, b) => a + b, 0) / sm.shade.length / 127.5;
 		assert.isAbove(mean, 0.3);
 		assert.isBelow(mean, 1.6);
+	});
+});
+
+describe("the building round the stands", () => {
+	test("a doorway out of the top of every upper aisle, EXIT over it and over each tunnel, the banners' pipe where their cables end", async () => {
+		const bowl = await load();
+		const a = bowl.anchors;
+		const of = (m: BowlMaterial) => BOWL_MATERIALS.indexOf(m);
+		const at = (i: number) =>
+			[0, 1, 2].map((k) => bowl.pos[i * 3 + k]! * bowl.unit) as [
+				number,
+				number,
+				number,
+			];
+		const signs: [number, number, number][] = [];
+		const doors: [number, number, number][] = [];
+		let pipeTop = -Infinity;
+		const banners = a.y0 - a.balcony - 18;
+		for (let i = 0; i < bowl.points; i++) {
+			const m = bowl.lightMat[i * 4 + 3]!;
+			const p = at(i);
+			if (
+				m === of("exitSign") &&
+				!signs.some((s) => Math.hypot(s[0] - p[0], s[1] - p[1]) < 2)
+			) {
+				signs.push(p);
+			}
+			if (m === of("portal")) {
+				doors.push(p);
+			}
+			if (
+				m === of("steel") &&
+				Math.abs(p[1] - banners) < 0.3 &&
+				p[2] > a.roof - 17 &&
+				p[2] < a.roof - 15
+			) {
+				pipeTop = Math.max(pipeTop, p[2]);
+			}
+		}
+		const up = signs.filter((s) => s[2] > a.upperTop);
+		const tunnels = signs.filter((s) => s[2] < a.ribbon1Bottom);
+		assert.isAtLeast(up.length, 24);
+		assert.strictEqual(tunnels.length, 6);
+		// (Each over a doorway through to the lit concourse, just under it.)
+		for (const s of up) {
+			assert.closeTo(s[2], a.upperTop + 8.3, 0.5);
+			assert.isTrue(
+				doors.some(
+					(d) =>
+						Math.hypot(d[0] - s[0], d[1] - s[1]) < 12 &&
+						d[2] >= a.upperTop - 0.1 &&
+						d[2] < s[2],
+				),
+			);
+		}
+		assert.closeTo(pipeTop, a.roof - BATTEN_DROP, 0.1);
+	});
+
+	test("the upper deck's rows unbroken but for their aisles, round the corners too", async () => {
+		const bowl = await load();
+		const u = bowl.unit;
+		const rows = new Map<number, [number, number][]>();
+		for (let i = 0; i < bowl.seats; i++) {
+			if (bowl.seatLight[i * 4 + 3] !== 2) {
+				continue;
+			}
+			const z = Math.round(bowl.seat[i * 4 + 2]! * u * 2);
+			const row = rows.get(z) ?? [];
+			row.push([bowl.seat[i * 4]! * u, bowl.seat[i * 4 + 1]! * u]);
+			rows.set(z, row);
+		}
+		assert.isAtLeast(rows.size, 18);
+		const top = Math.max(...rows.keys());
+		for (const [z, row] of rows) {
+			row.sort(
+				(p, q) =>
+					Math.atan2(p[1] - 25, p[0] - 47) - Math.atan2(q[1] - 25, q[0] - 47),
+			);
+			let widest = 0;
+			row.forEach((p, k) => {
+				const q = row[(k + 1) % row.length]!;
+				widest = Math.max(widest, Math.hypot(q[0] - p[0], q[1] - p[1]));
+			});
+			// (An aisle is under 7.5 ft between the seats either side of it,
+			// a doorway on the top row under 9 - round the corners too: none
+			// sat on another there either.)
+			assert.isBelow(widest, z === top ? 9 : 7.5);
+			assert.isAbove(
+				Math.min(
+					...row.map((p, k) => {
+						const q = row[(k + 1) % row.length]!;
+						return Math.hypot(q[0] - p[0], q[1] - p[1]);
+					}),
+				),
+				1.5,
+			);
+		}
 	});
 });

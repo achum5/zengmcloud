@@ -22,7 +22,7 @@ import {
 	ART_W,
 	type ArtWrap,
 	type KitArt,
-	laidPixels,
+	laidPremultiplied,
 } from "./kitArt.ts";
 import {
 	CANVAS_STRIPE,
@@ -36,6 +36,7 @@ import {
 	SHOE_STRIPE,
 	SHOE_TONE,
 	shoeShapeOf,
+	TEE_HEM,
 	THIGH_OUT,
 } from "./meshBody.ts";
 import {
@@ -53,6 +54,13 @@ import {
 import type { Body } from "./poses.ts";
 import { type ShoeArt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
 import { STAFF_GARB, STAFF_PAINT, STAFF_TIE } from "./staffWear.ts";
+import {
+	STREET_BOTTOM_GARB,
+	STREET_CODE,
+	STREET_GARB,
+	STREET_PAINT,
+	STREET_TOP_GARB,
+} from "./streetWear.ts";
 import {
 	BACK_LIGHT,
 	BALL,
@@ -580,6 +588,15 @@ bool hit(int i, vec2 p, float margin, float zs, out Hit h, out vec4 m2) {
 
 // ---- the uniform's picture (see kitArt.ts artAt, artColor) --------------------
 
+// How wide a pixel of the picture he is drawn on is, on him (feet; 0, not
+// known - its finest), as whoever paints him works it out (see gpu/men.ts);
+// and how many of the picture's own pixels a foot of him has where artAt
+// last found (the more of them, if across and up him differ): the picture
+// shrunk to so many of them a pixel (see artTexImage), so a man far off is
+// his jersey's and his shorts' colors as they blend, not a scatter of its
+// pixels one by one.
+float artPx = 0.0;
+float artRate = 0.0;
 vec2 artAt(int w, float U_, float S, float F, bool notSide) {
 	vec4 w0 = uP[w];
 	vec4 w1 = uP[w + 1];
@@ -595,45 +612,36 @@ vec2 artAt(int w, float U_, float S, float F, bool notSide) {
 		px = front ? ${f1(ART_PANELS.front.x)} : ${f1(ART_PANELS.back.x)};
 		pw = front ? ${f1(ART_PANELS.front.w)} : ${f1(ART_PANELS.back.w)};
 		across = (front ? S : -S) / w1.w;
+		artRate = pw * 0.5 / w1.w;
 	} else {
 		px = S < 0.0 ? ${f1(ART_PANELS.right.x)} : ${f1(ART_PANELS.left.x)};
 		pw = S < 0.0 ? ${f1(ART_PANELS.right.w)} : ${f1(ART_PANELS.left.w)};
 		across = (S < 0.0 ? F : -F) / sideF;
+		artRate = pw * 0.5 / sideF;
 	}
+	artRate = max(artRate, abs((w1.y - 1.0) / (w0.z - w0.w)));
 	return vec2(clamp(px + (across * 0.5 + 0.5) * pw, px, px + pw - 1.0), y);
 }
-// (rgb as it is painted, 0-255; a how much of it there is.)
-vec4 artColor(vec2 at) {
+// (rgb as it is painted, 0-255; a how much of it there is - at lod, the
+// picture shrunk to half so many times: see artTexImage.)
+vec4 artColor(vec2 at, float lod) {
 	float s = uP[ART].x;
-	float W = uP[ART].y;
-	float Hh = uP[ART].z;
-	float px = clamp(at.x * s + (s - 1.0) / 2.0, 0.0, W - 1.0);
-	float py = clamp(at.y * s + (s - 1.0) / 2.0, 0.0, Hh - 1.0);
-	float x0 = floor(px);
-	float y0 = floor(py);
-	float x1 = min(W - 1.0, x0 + 1.0);
-	float y1 = min(Hh - 1.0, y0 + 1.0);
-	float fx = px - x0;
-	float fy = py - y0;
-	vec4 c00 = texelFetch(uArt, ivec2(int(x0), int(y0)), 0);
-	vec4 c10 = texelFetch(uArt, ivec2(int(x1), int(y0)), 0);
-	vec4 c01 = texelFetch(uArt, ivec2(int(x0), int(y1)), 0);
-	vec4 c11 = texelFetch(uArt, ivec2(int(x1), int(y1)), 0);
-	float w00 = (1.0 - fx) * (1.0 - fy) * c00.a;
-	float w10 = fx * (1.0 - fy) * c10.a;
-	float w01 = (1.0 - fx) * fy * c01.a;
-	float w11 = fx * fy * c11.a;
-	float a = w00 + w10 + w01 + w11;
-	if (a < 0.004) {
+	vec4 c = textureLod(
+		uArt,
+		vec2(
+			(at.x * s + s * 0.5) / uP[ART].y,
+			clamp(at.y * s + s * 0.5, 0.5, uP[ART].z - 0.5) / uP[ART].z
+		),
+		lod
+	);
+	if (c.a < 0.004) {
 		return vec4(0.0);
 	}
-	return vec4(
-		(c00.rgb * w00 + c10.rgb * w10 + c01.rgb * w01 + c11.rgb * w11) * 255.0 / a,
-		a
-	);
+	return vec4(c.rgb * 255.0 / c.a, c.a);
 }
 vec3 artOver(int w, float U_, float S, float F, bool notSide, vec3 c) {
-	vec4 a = artColor(artAt(w, U_, S, F, notSide));
+	vec2 at = artAt(w, U_, S, F, notSide);
+	vec4 a = artColor(at, artPx > 0.0 ? log2(max(1.0, artRate * uP[ART].x * artPx)) : 0.0);
 	return a.a <= 0.0 ? c : c + (a.rgb - c) * a.a;
 }
 
@@ -714,6 +722,147 @@ bool sideStripe(float U_, float S, float F) {
 	return o.y * sg > 0.95 * length(o);
 }
 
+// A PLAYER'S STREET CLOTHES MADE AS CLOTH (see streetWear.ts): told so by
+// what he is drawn in (staff: STREET_CODE) - a top in his shirt's color, a
+// bottom in his shorts'. What is painted on them, heights: see
+// STREET_PAINT. (A line w wide d from where it runs: so much of a pixel
+// there on it - a line too fine to see as faint as it is thin.)
+float streetLine(float d, float w) {
+	float px = max(staffPx / uP[MISC].w, 1e-5);
+	return clamp((w * 0.5 - abs(d)) / px + 0.5, 0.0, 1.0) * min(1.0, w / px);
+}
+// (Ribbing - a sweatshirt's collar, hem and cuffs, a jogger's cuffs and
+// waistband: a shade darker, its ribs round it - a the way round, n of
+// them - where they are big enough to see.)
+float streetRib(float a, float n) {
+	float px = staffPx / uP[MISC].w;
+	return -0.05 + 0.035 * sin(a * n) * clamp(1.0 - px / 0.0035, 0.0, 1.0);
+}
+// On his trunk: round, the way round him.
+void streetTorso(float U_, float S, float F, float round) {
+	cloth = true;
+	float hgt = uP[MISC].w;
+	float e = garbEdge;
+	float mk = garbMark;
+	float L = ${f1(STREET_PAINT.line)};
+	if (garb >= ${STREET_BOTTOM_GARB[0]}) {
+		ink = uP[C_SHORTS].rgb;
+		tone = ${f1(CLOTH.shorts * 0.4)}
+			* sin(round * ${f1(CLOTH.seat[0])} + U_ * ${f1(CLOTH.seat[1])});
+		// Its waistband (a jean's stiff, the rest elastic, ribbed), a seam
+		// along its foot.
+		if (mk < ${f1(STREET_PAINT.band)}) {
+			tone = garb == ${STREET_GARB.jeans} ? -0.04 : streetRib(round, 120.0);
+		}
+		tone -= 0.1 * streetLine(mk - ${f1(STREET_PAINT.band)}, L);
+		// A jean's fly: stitched down from its band beside his middle, round
+		// at its foot - and down his middle, front and back, a seam.
+		if (garb == ${STREET_GARB.jeans}) {
+			float x = S / hgt;
+			float dn = mk - ${f1(STREET_PAINT.band)};
+			float fly = F > 0.0 && dn > 0.0 && dn < 0.07
+				? streetLine(x + 0.012 - 0.012 * smoothstep(0.045, 0.07, dn), L)
+				: 0.0;
+			tone -= 0.12 * max(fly, streetLine(x, L));
+		}
+		return;
+	}
+	ink = uP[C_JERSEY].rgb;
+	tone = ${f1(CLOTH.jersey * 0.6)}
+		* sin(round * ${f1(CLOTH.drape[0])} + U_ * ${f1(CLOTH.drape[2])});
+	if (garb == ${STREET_GARB.tee}) {
+		// A T-shirt's collar's rib and its hem's stitching (as the one under
+		// his jersey has them).
+		tone = e < ${f1(TEE_HEM.width)}
+			? -${f1(TEE_HEM.tone)}
+			: e < ${f1(TEE_HEM.width + TEE_HEM.line)} ? -${f1(TEE_HEM.tone * 2.4)} : tone;
+		return;
+	}
+	bool hood = garb == ${STREET_GARB.hoodie} && mk > 0.0;
+	if (hood) {
+		// A hoodie's hood, down: a shade darker in its folds, its rim
+		// turned over, a seam where it is sewn on.
+		tone = -0.03 - (e < 0.008 ? 0.04 : 0.0) - 0.1 * streetLine(mk, L);
+		return;
+	}
+	// Ribbed at its collar and hem, a seam along each.
+	if (e < ${f1(STREET_PAINT.rib)}) {
+		tone = streetRib(round, 140.0);
+	}
+	tone -= 0.08 * streetLine(e - ${f1(STREET_PAINT.rib)}, L);
+	if (garb != ${STREET_GARB.hoodie} || F <= 0.0) {
+		return;
+	}
+	// Its strings, down from his throat either side of his middle.
+	float aS = abs(S) / hgt;
+	float down = (uP[CUT1].x - U_) / hgt - ${f1(STREET_PAINT.strings.from)};
+	if (down > 0.0 && down < ${f1(STREET_PAINT.strings.long)}) {
+		float on = streetLine(aS - ${f1(STREET_PAINT.strings.apart)}, ${f1(STREET_PAINT.strings.thick)});
+		vec3 k = staffA > 0.0 ? hexRgb(staffA - 1.0) : ink * 0.82;
+		if (down > ${f1(STREET_PAINT.strings.long - 0.008)}) {
+			// (Its tips.)
+			k *= 0.8;
+		}
+		ink = mix(ink, k, on);
+		tone = mix(tone, 0.02, on);
+	}
+	// Its pocket over its belly: so far over its hem, sewn on along its top
+	// and its sides, its openings slanting in to its top.
+	float up = e - ${f1(STREET_PAINT.pocket.over)};
+	float T_ = ${f1(STREET_PAINT.pocket.tall)};
+	float O_ = ${f1(STREET_PAINT.pocket.open)};
+	float slant = clamp((up - (T_ - O_)) / O_, 0.0, 1.0);
+	float hw = mix(${f1(STREET_PAINT.pocket.foot / 2)}, ${f1(STREET_PAINT.pocket.top / 2)}, slant);
+	if (up > -L && up < T_ + L && aS < hw + L * 2.0) {
+		float top = streetLine(up - T_, L) * step(aS, hw);
+		float side = streetLine(aS - hw, L * (slant > 0.0 ? 2.5 : 1.0)) * step(0.0, up) * step(up, T_);
+		float foot = streetLine(up, L) * step(aS, hw);
+		if (up > 0.0 && up < T_ && aS < hw) {
+			tone += 0.02;
+		}
+		tone -= 0.08 * max(top, foot) + (slant > 0.0 ? 0.22 : 0.08) * side;
+	}
+}
+// Down a limb (t along it from A, P on it): a sleeve, a leg.
+void streetLimb(vec3 P, vec3 A, vec3 B, float t) {
+	cloth = true;
+	vec3 o = P - A;
+	float a = atan(o.y, o.x);
+	float e = garbEdge;
+	float L = ${f1(STREET_PAINT.line)};
+	if (garb >= ${STREET_BOTTOM_GARB[0]}) {
+		ink = uP[C_SHORTS].rgb;
+		tone = ${f1(CLOTH.shorts * 0.6)} * sin(a * ${f1(CLOTH.legs[0])} + t * ${f1(CLOTH.legs[1])});
+		if (garb == ${STREET_GARB.joggers}) {
+			// Its cuffs ribbed.
+			if (e < ${f1(STREET_PAINT.cuff)}) {
+				tone = streetRib(a, 54.0);
+			}
+			tone -= 0.08 * streetLine(e - ${f1(STREET_PAINT.cuff)}, L);
+		} else {
+			// A jean's hem, or a pair of shorts', turned up and stitched.
+			if (e < 0.012) {
+				tone -= 0.03;
+			}
+			tone -= 0.1 * streetLine(e - 0.012, L);
+		}
+		return;
+	}
+	ink = uP[C_JERSEY].rgb;
+	tone = 0.0;
+	if (garb == ${STREET_GARB.tee}) {
+		tone = e < ${f1(TEE_HEM.width)}
+			? -${f1(TEE_HEM.tone)}
+			: e < ${f1(TEE_HEM.width + TEE_HEM.line)} ? -${f1(TEE_HEM.tone * 2.4)} : 0.0;
+		return;
+	}
+	// A sweatshirt's or a hoodie's cuffs.
+	if (e < ${f1(STREET_PAINT.rib)}) {
+		tone = streetRib(a, 36.0);
+	}
+	tone -= 0.08 * streetLine(e - ${f1(STREET_PAINT.rib)}, L);
+}
+
 // The jersey, shirt or jacket at a point on his torso.
 void torsoAt(float U_, float S, float F) {
 	cloth = true;
@@ -733,6 +882,10 @@ void torsoAt(float U_, float S, float F) {
 	vec3 c;
 	float hem = shirt ? -waist : waist;
 	float round = atan2s(S, F);
+	if (staff == ${STREET_CODE} && garb >= ${STREET_TOP_GARB[0]}) {
+		streetTorso(U_, S, F, round);
+		return;
+	}
 	// (His uniform's jersey all jersey, tucked in or hanging over his
 	// waistband; its shorts all shorts, up to the top of their band.)
 	bool jersey = garb == ${GARB.jersey};
@@ -896,7 +1049,7 @@ void torsoAt(float U_, float S, float F) {
 					: ${f1(ART_SWATCHES.trim + ART_SWATCHES.size / 2)};
 				float y = ${f1(ART_SWATCHES.y + 1)}
 					+ (edge / (trim * abs(uP[FLAG2].w))) * ${f1(ART_SWATCHES.size - 3)};
-				vec4 a = artColor(vec2(x, y));
+				vec4 a = artColor(vec2(x, y), 0.0);
 				c = a.a <= 0.0 ? c : c + (a.rgb - c) * a.a;
 			}
 		} else {
@@ -1098,6 +1251,12 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			);
 		}
 		ink = c;
+	} else if (
+		(kind == ${UPPER} || kind == ${FORE} || kind == ${THIGH} || kind == ${SHIN})
+		&& staff == ${STREET_CODE}
+		&& garb >= ${STREET_TOP_GARB[0]}
+	) {
+		streetLimb(P, A, B, t);
 	} else if (kind == ${UPPER} || kind == ${FORE}) {
 		bool upper = kind == ${UPPER};
 		vec3 c = upper
@@ -1791,6 +1950,33 @@ const texture = (gl: WebGL2RenderingContext, filter: number): WebGLTexture => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	return t;
 };
+// HIS TEAM'S PICTURE ONTO THE CARD, into the texture bound: each pixel's
+// color times how much of it there is (so that blending two, a clear one
+// adds none of its color), and the picture shrunk to half again and again
+// under it, for a man so far off that a pixel of him has many of its own
+// (see the shader's artColor). Round him, its left edge meets its right.
+export const artTexImage = (gl: WebGL2RenderingContext, art: KitArt) => {
+	const aw = ART_W * art.scale;
+	const px = laidPremultiplied(art);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		aw,
+		Math.floor(px.length / 4 / aw),
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		px,
+	);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
+	gl.generateMipmap(gl.TEXTURE_2D);
+};
 
 // WHAT BECAME OF IT on this device, for whoever is sent a capture of the
 // log (see glReport): why there is no card, or why it was given up.
@@ -2433,20 +2619,8 @@ export const glSculpt = (
 	if (wraps && art) {
 		let t = g.arts.get(art);
 		if (!t) {
-			const aw = ART_W * art.scale;
-			const px = laidPixels(art);
-			t = texture(gl, gl.NEAREST);
-			gl.texImage2D(
-				gl.TEXTURE_2D,
-				0,
-				gl.RGBA,
-				aw,
-				Math.floor(px.length / 4 / aw),
-				0,
-				gl.RGBA,
-				gl.UNSIGNED_BYTE,
-				new Uint8Array(px.buffer, px.byteOffset, px.length),
-			);
+			t = texture(gl, gl.LINEAR);
+			artTexImage(gl, art);
 			g.arts.set(art, t);
 		}
 		artTex = t;
