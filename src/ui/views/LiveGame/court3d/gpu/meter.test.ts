@@ -355,7 +355,37 @@ describe("what was sent the card once", () => {
 			tick();
 		}
 		expect(lines.filter((l) => l.includes("slow frame"))).toEqual([
-			"slow frame 700 ms · work 1 (eval 1) · the frame before sent the card 7.4 MP of pictures, 2 mipmaps made, 1 program made",
+			"slow frame 700 ms · work 1 (eval 1) · sent the card: the frame before 7.4 MP of pictures, 2 mipmaps made, 1 program made",
+		]);
+	});
+});
+
+describe("the frame before a slow one", () => {
+	beforeEach(() => {
+		lines.length = 0;
+	});
+
+	test("told with it when the page was long on it", () => {
+		const m = makeMeter();
+		const gap = 1000 / 60;
+		let t = 1000;
+		for (; t < 3000; t += gap) {
+			meterTick(m, null, t, 1, { eval: 1 }, { gpu: true, fps: 60, w: 1, h: 1 });
+		}
+		meterTick(
+			m,
+			null,
+			t,
+			212,
+			{ bowl: 190, eval: 2, men: 0.5 },
+			{ gpu: true, fps: 60, w: 1, h: 1 },
+		);
+		t += 400;
+		for (; t < 4500; t += gap) {
+			meterTick(m, null, t, 1, { eval: 1 }, { gpu: true, fps: 60, w: 1, h: 1 });
+		}
+		expect(lines.filter((l) => l.includes("slow frame"))).toEqual([
+			"slow frame 400 ms · work 1 (eval 1) · the frame before: work 212 (bowl 190, eval 2)",
 		]);
 	});
 });

@@ -26,6 +26,9 @@ const EVERY_MS = 500;
 const LOG_EVERY_MS = 10_000;
 const SLOW_MS = 100;
 const SLOW_EVERY_MS = 1000;
+// (The frame before a slow one told with it if the page's work on it was
+// this long, ms.)
+const PRIOR_MS = 8;
 // (A slow frame's line held at least this long after it, ms: the browser
 // tells of a clear-up a little after it - see watchClears - and one in the
 // wait for the frame, told only once the frame is in, is still its.)
@@ -130,6 +133,17 @@ const slowOut = (m: Meter, now: number) => {
 	}
 };
 
+// The parts of a frame that took longest (ms), as many as `n` of those that
+// took one at least; said in brackets.
+const topParts = (parts: Parts | undefined, n: number): string[] =>
+	Object.entries(parts ?? {})
+		.filter(([, ms]) => ms >= 1)
+		.sort((a, b) => b[1] - a[1])
+		.slice(0, n)
+		.map(([k, ms]) => `${k} ${Math.round(ms)}`);
+const parted = (said: string[]): string =>
+	said.length > 0 ? ` (${said.join(", ")})` : "";
+
 // What was sent the card once (see glCount.ts), said - or nothing.
 const sentText = (
 	px: number,
@@ -137,7 +151,7 @@ const sentText = (
 	progs: number,
 ): string | undefined => {
 	const said = [
-		...(px >= 10_000 ? [`${(px / 1e6).toFixed(1)} MP of pictures`] : []),
+		...(px >= 50_000 ? [`${(px / 1e6).toFixed(1)} MP of pictures`] : []),
 		...(mips > 0 ? [`${mips} mipmap${mips === 1 ? "" : "s"} made`] : []),
 		...(progs > 0 ? [`${progs} program${progs === 1 ? "" : "s"} made`] : []),
 	];
@@ -167,11 +181,7 @@ export type Missed = {
 export const missedText = (x: Missed): string => {
 	const said: string[] = [];
 	if (x.ahead >= 1) {
-		const top = Object.entries(x.parts ?? {})
-			.filter(([, ms]) => ms >= 1)
-			.sort((a, b) => b[1] - a[1])
-			.slice(0, 3)
-			.map(([k, ms]) => `${k} ${Math.round(ms)}`);
+		const top = topParts(x.parts, 3);
 		if (x.fresh > 0) {
 			top.push(`${x.fresh} m${x.fresh === 1 ? "a" : "e"}n new to the card`);
 		}
@@ -309,22 +319,37 @@ export const meterTick = (
 	if (gap > SLOW_MS && !awayIn(now - gap, now)) {
 		m.slow.n += 1;
 		if (gap > m.slow.gap) {
-			const most = Object.entries(parts)
-				.filter(([, ms]) => ms >= 1)
-				.sort((a, b) => b[1] - a[1])
-				.slice(0, 4)
-				.map(([k, ms]) => `${k} ${Math.round(ms)}`);
+			const most = topParts(parts, 4);
+			// (And the frame before it, if the page was long on it: what
+			// kept it from this one may well be its - its line is this one's.)
+			const before = m.work.at(-1);
+			const prior =
+				before !== undefined && before >= PRIOR_MS
+					? `the frame before: work ${Math.round(before)}${parted(topParts(m.parts.at(-1), 3))}`
+					: undefined;
 			const cut = sinceCut(now);
 			m.slow.gap = gap;
 			m.slow.from = now - gap;
 			m.slow.to = now;
 			// (Whether the browser cleared up in the wait: told with the
 			// line - see slowOut.)
-			const sent = [
-				...(sentBefore ? [`the frame before sent the card ${sentBefore}`] : []),
-				...(sentNow ? [`this one ${sentNow}`] : []),
-			].join(", ");
-			m.slow.text = `${Math.round(gap)} ms · work ${Math.round(workMs)}${most.length > 0 ? ` (${most.join(", ")})` : ""}${where ? ` · ${where}` : ""}${cut ? ` · ${cut}` : ""}${kept ? ` · ${kept}` : ""}${sent ? ` · ${sent}` : ""}`;
+			const sent =
+				sentBefore || sentNow
+					? `sent the card: ${[
+							...(sentBefore ? [`the frame before ${sentBefore}`] : []),
+							...(sentNow ? [`this one ${sentNow}`] : []),
+						].join("; ")}`
+					: undefined;
+			m.slow.text = [
+				`${Math.round(gap)} ms · work ${Math.round(workMs)}${parted(most)}`,
+				where,
+				cut,
+				prior,
+				kept,
+				sent,
+			]
+				.filter((x) => !!x)
+				.join(" · ");
 		}
 	}
 	slowOut(m, now);

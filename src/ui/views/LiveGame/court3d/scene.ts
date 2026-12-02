@@ -2304,19 +2304,22 @@ export const benchStates = (
 	);
 	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
 	// Who is sat in each chair all through a span: nothing else on.
-	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
-		for (const pid of chairs.men[team]) {
-			if (
-				chairs.at(pid, a) === k &&
-				chairs.at(pid, b) === k &&
-				!chairs.moved(pid, a, b) &&
-				benchFree(tl, greets, pid, team, a, b)
-			) {
-				return pid;
-			}
-		}
-		return undefined;
-	});
+	const satIn = ([0, 1] as const).map(
+		(team): BenchSeat =>
+			(k, a, b) => {
+				for (const pid of chairs.men[team]) {
+					if (
+						chairs.at(pid, a) === k &&
+						chairs.at(pid, b) === k &&
+						!chairs.moved(pid, a, b) &&
+						benchFree(tl, greets, pid, team, a, b)
+					) {
+						return pid;
+					}
+				}
+				return undefined;
+			},
+	);
 	// (Out onto the floor for a series won, those sat on the bench: in the
 	// order they are sat along it.)
 	const stormers =
@@ -2788,6 +2791,9 @@ export const dressFloor = (
 	built = false,
 	// (The seats on the floor built too: only the people in them left.)
 	seated = false,
+	// (The people in them painted there and then if they are not yet - or
+	// nobody till they are: see arena.ts drawCourtside.)
+	paintNow = true,
 ) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
@@ -2832,6 +2838,7 @@ export const dressFloor = (
 			},
 			(end) => !!standOf(end).still,
 			seated,
+			paintNow,
 		);
 	}
 	// The scorer's table, the people behind it hidden from the waist down,

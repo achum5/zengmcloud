@@ -164,6 +164,56 @@ export const sheetPixels = (
 	};
 };
 
+// Whether all a sheet's pictures are in (asking for them, if not yet).
+export const sheetIn = (name: string, sheet: FanSheet): boolean => {
+	sheetAsked(name, sheet);
+	const [w, h] = sheet.size;
+	return !!sheetImgs
+		.get(name)
+		?.every(
+			(img) =>
+				img.complete && img.naturalWidth === w && img.naturalHeight === h,
+		);
+};
+// The same numbers as sheetPixels, a little at a time (see slices.ts):
+// each picture made ready off the page's own thread first, where it can
+// be, then read a band of its rows at a time.
+const SHEET_BAND = 256;
+export function* sheetPixelSteps(
+	name: string,
+	sheet: FanSheet,
+): Generator<unknown, SheetPixels | undefined, void> {
+	const imgs = sheetIn(name, sheet) ? sheetImgs.get(name) : undefined;
+	if (!imgs) {
+		return undefined;
+	}
+	yield Promise.all(imgs.map((img) => img.decode().catch(() => undefined)));
+	const [w, h] = sheet.size;
+	const c = document.createElement("canvas");
+	c.width = w;
+	c.height = h;
+	const g = c.getContext("2d", { willReadFrequently: true });
+	if (!g) {
+		return undefined;
+	}
+	const layers: Uint8ClampedArray[] = [];
+	for (const img of imgs) {
+		g.clearRect(0, 0, w, h);
+		g.drawImage(img, 0, 0);
+		yield;
+		const layer = new Uint8ClampedArray(w * h * 4);
+		for (let y = 0; y < h; y += SHEET_BAND) {
+			layer.set(
+				g.getImageData(0, y, w, Math.min(SHEET_BAND, h - y)).data,
+				y * w * 4,
+			);
+			yield;
+		}
+		layers.push(layer);
+	}
+	return { w, layers };
+}
+
 const toLinear = (hex: string): [number, number, number] => {
 	const m = /^#?([\da-f]{6})$/i.exec(hex.trim());
 	const n = m ? Number.parseInt(m[1]!, 16) : 0x808080;

@@ -144,6 +144,11 @@ export const crowdFaces = (): Promise<CrowdFace[]> =>
 		made = out;
 		return out;
 	})());
+// Whether they are being made still (for a 3D game's first frames to wait
+// for them under black, the building painted again with them: see
+// Court3D.tsx warming).
+export const crowdFacesComing = (): boolean =>
+	pool !== undefined && made === undefined;
 // The faces, if they are made already: a court set up after that paints its
 // stands with them the first time, not once without and again with them.
 export const crowdFacesMade = (): CrowdFace[] | undefined =>

@@ -107,7 +107,12 @@ const MESH_HEAD = MESH_KINDS.includes("head");
 const MESH_FIXED = 0.6;
 import { arenaSpecFor } from "./arenaSpec.ts";
 import { makeJumbotron } from "./jumbotron.ts";
-import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
+import {
+	crowdFaces,
+	crowdFacesComing,
+	crowdFacesMade,
+	type CrowdFace,
+} from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
@@ -423,6 +428,10 @@ const OTHER_LATE_MS = 3;
 const WARM_ON_TIME = 2;
 const WARM_GAP_MS = 100;
 const WARM_MOST_MS = 1500;
+// (Longer, if it is the arena still coming in - the people in the seats on
+// the floor to paint, the chairs, the bowl's light: each, in the game,
+// most of a second's freeze on a phone as it does.)
+const WARM_ARENA_MS = 3000;
 // (The camera into the log once it has been left alone this long, ms.)
 const CAMERA_TOLD_MS = 1500;
 
@@ -1270,6 +1279,10 @@ const Court3D = ({
 	const painted = usePainted(paint, rafters, banners, jumbotron, bowl);
 	const paintRef = useRef(painted);
 	paintRef.current = painted;
+	// (Whether it is painted with the crowd's faces: its first frames under
+	// black wait for them - see warming.)
+	const facedRef = useRef(!!fans);
+	facedRef.current = !!fans;
 
 	// The players drawn from the body built in Blender (see meshBody.ts) -
 	// nothing of the court drawn till it is here (the sculpted players kept
@@ -3021,8 +3034,15 @@ const Court3D = ({
 					// (The first of them done: all it took the page, after it.)
 					warm.first ??= performance.now();
 					// (And nothing still being made for it - a program, the
-					// men's heads, their faces still to come in - drawn the
-					// first time under black too: see gl.ts stillMaking.)
+					// men's heads, their faces still to come in, the arena -
+					// drawn the first time under black too: see gl.ts
+					// stillMaking, gpu/scene.ts Scene.coming.)
+					// (The arena, and the crowd's faces - the building painted
+					// again with them - waited for longer: see WARM_ARENA_MS.)
+					const arena =
+						!facedRef.current && crowdFacesComing()
+							? "crowd's faces"
+							: gpu?.coming;
 					const making =
 						gpu && stillMaking(gpu.gl)
 							? "programs"
@@ -3030,14 +3050,14 @@ const Court3D = ({
 								? "men"
 								: headsDue.current > 0 || facesDue.current > 0
 									? "heads"
-									: undefined;
+									: arena;
 					if (
 						(warm.onTime >= WARM_ON_TIME && !making) ||
-						shownAt - warm.first >= WARM_MOST_MS
+						shownAt - warm.first >= (arena ? WARM_ARENA_MS : WARM_MOST_MS)
 					) {
 						warming = undefined;
 						logLine(
-							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making} still being made)` : ""}`,
+							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making}${arena && arena !== making ? `, ${arena}` : ""} still being made)` : ""}`,
 						);
 					}
 				}
