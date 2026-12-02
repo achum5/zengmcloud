@@ -17,6 +17,10 @@
   A change in the sync code runs the sync folder (`vitest run --project
   basketball src/worker/core/sync/`, under a minute). Never run the full
   suite unless the owner asks for it (the owner, 2026-11-17).
+- Vercel builds bbgmcloud on every push, but fbgmcloud (same repo) only
+  about once a day and never for previews (`tools/build/vercelIgnore.ts`, to
+  cut the build bill, the owner 2026-12-02). A football fix that should go
+  live right away puts `[fbgm]` in its commit message.
 
 ## UI copy
 

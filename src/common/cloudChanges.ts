@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 963,
+		date: "2026-12-02",
+		text: "Fixed an error that could break pages with player pictures in multiplayer leagues right after the real-jersey pictures update.",
+	},
+	{
 		n: 962,
 		date: "2026-12-02",
 		text: "Player pictures now wear their team's real jersey, stripes, trim and all, when the league has jersey pictures from Team Info. Teams without one keep the usual drawn jersey. The Celtics, Bulls, Blazers, Knicks, Thunder, Pacers and Wizards jerseys also have the right stripes now, in 3D games too.",
