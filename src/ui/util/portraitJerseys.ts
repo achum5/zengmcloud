@@ -12,8 +12,10 @@ import { toWorker } from "./toWorker.ts";
 // that draws a face gets it without being told.
 
 // The league's pictures by look - asked for once a league, and again when a
-// team's look may have changed.
-let book: { lid: number; jerseys: Record<string, JerseySkinIds> } | undefined;
+// team's look may have changed (or at the next update, if it went unanswered).
+let book:
+	| { lid: number; jerseys: Record<string, JerseySkinIds>; again: boolean }
+	| undefined;
 let asking: number | undefined;
 let version = 0;
 const listeners = new Set<() => void>();
@@ -30,7 +32,7 @@ const ask = (lid: number) => {
 	}
 	asking = lid;
 	void (async () => {
-		let jerseys: Record<string, JerseySkinIds> = {};
+		let jerseys: Record<string, JerseySkinIds> | undefined;
 		try {
 			jerseys = await toWorker("main", "getPortraitJerseys", undefined);
 		} catch {
@@ -42,7 +44,9 @@ const ask = (lid: number) => {
 		}
 		asking = undefined;
 		if (local.getState().lid === lid) {
-			book = { lid, jerseys };
+			// (A shared league catching up answers nothing: the plain jersey
+			// till it's asked again.)
+			book = { lid, jerseys: jerseys ?? {}, again: !jerseys };
 			tell();
 		}
 	})();
@@ -52,7 +56,9 @@ const ask = (lid: number) => {
 export const portraitJerseysOnUpdate = (updateEvents: UpdateEvents) => {
 	if (
 		book &&
-		(updateEvents.includes("team") || updateEvents.includes("newPhase"))
+		(book.again ||
+			updateEvents.includes("team") ||
+			updateEvents.includes("newPhase"))
 	) {
 		asking = undefined;
 		ask(book.lid);
