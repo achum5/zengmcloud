@@ -11,14 +11,21 @@ import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 // (`late`: from the 4th on, a period's last `late` seconds only, played
 // down to the horn - the finishes of games, last minutes and all. Without
 // it, 22 trips a period and then the horn, wherever the clock is.)
-export const fakeGame = (seed: string, possessions: number, late?: number) => {
+// (`men`: how many each team has - 8, or a long roster.)
+export const fakeGame = (
+	seed: string,
+	possessions: number,
+	late?: number,
+	men = 8,
+) => {
 	const rng = makeCourtRng(seed);
 	const pick = <T>(arr: T[]): T => arr[Math.floor(rng() * arr.length)]!;
 	const POS = ["PG", "SG", "SF", "PF", "C", "G", "F", "C"];
 	const SKILLS = [["B", "Ps"], ["3"], [], ["R"], ["Di", "R"], ["B"], [], ["R"]];
+	const two = men > 9 ? 101 : 11;
 	const roster: [number[], number[]] = [
-		[1, 2, 3, 4, 5, 6, 7, 8],
-		[11, 12, 13, 14, 15, 16, 17, 18],
+		Array.from({ length: men }, (_, j) => 1 + j),
+		Array.from({ length: men }, (_, j) => two + j),
 	];
 	const players: CourtPlayer[] = [];
 	for (const raw of [0, 1] as const) {
@@ -26,8 +33,8 @@ export const fakeGame = (seed: string, possessions: number, late?: number) => {
 			players.push({
 				pid,
 				team: raw === 0 ? 1 : 0,
-				pos: POS[j],
-				skills: SKILLS[j],
+				pos: POS[j % POS.length],
+				skills: SKILLS[j % SKILLS.length],
 			});
 		});
 	}

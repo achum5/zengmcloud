@@ -122,7 +122,9 @@ import {
 	underEase,
 } from "./benchLife.ts";
 import {
+	benchLaneY,
 	benchX,
+	pathAt,
 	COURT_W,
 	HUDDLE_Y,
 	huddleCoach,
@@ -136,6 +138,7 @@ import {
 	type Side,
 } from "./geometry.ts";
 import { drawPixelText, pixelTextWidth } from "./pixelFont.ts";
+import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
 import type { Replay } from "./playback.ts";
 import { flightAt, runAt } from "./sound/crowd.ts";
@@ -1350,13 +1353,19 @@ const checkInState = (
 			const len = Math.hypot(b.x - a.x, b.y - a.y);
 			if (along <= len || n === ci.path.length - 1) {
 				const u = len > 0 ? Math.min(1, along / len) : 1;
+				// (Into his place backwards, turned round to face the floor.)
+				const backing = n === ci.path.length - 1 && b.y < a.y;
+				const before = ci.path[n - 2];
+				const was = before ? Math.atan2(a.y - before.y, a.x - before.x) : 0;
 				return {
 					...base,
 					x: a.x + (b.x - a.x) * u,
 					y: a.y + (b.y - a.y) * u,
-					yaw: Math.atan2(b.y - a.y, b.x - a.x),
+					yaw: backing
+						? turnTo(was, Math.PI / 2, u / 0.4)
+						: Math.atan2(b.y - a.y, b.x - a.x),
 					anim: "walk",
-					phase: walked / 4.8,
+					phase: backing ? (walked - 2 * along) / 4.8 : walked / 4.8,
 					moving: true,
 				};
 			}
@@ -1387,10 +1396,13 @@ const STANDING: AnimName[] = ["ready", "crossed", "ready", "crouch"];
 // their own half - running there, then all over each other.
 const STORM_SPEED = 17;
 const RUN = ANIMS.run;
+// (Each to a place of his own round them: the `i`th of `n` men going, each
+// a step round from the last and in or out a step from him.)
 const stormState = (
 	pid: number,
 	team: Side,
 	i: number,
+	n: number,
 	seat: { x: number; y: number },
 	from: number,
 	t: number,
@@ -1401,7 +1413,7 @@ const stormState = (
 		return undefined;
 	}
 	const c = { x: COURT_W / 2 + (team === 0 ? -8 : 8), y: 25 };
-	const a = (i / 9) * Math.PI * 2 + team;
+	const a = (i / Math.max(n, 9)) * Math.PI * 2 + team;
 	const r = 3.4 + (i % 3) * 0.9;
 	const to = { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
 	const d = Math.hypot(to.x - seat.x, to.y - seat.y);
@@ -1436,28 +1448,231 @@ const stormState = (
 // clip (RING_PACE), each a beat after the man beside him (RING_NEXT).
 const RING_PACE = 6;
 const RING_NEXT = 110;
+const RING_ROW = 800;
 const WALK = ANIMS.walk;
 // (Who goes where, the same all through it: the men on the bench but for
 // any about to check in, from their seats to the table - the nearest the
 // middle as many places as there are of them, each to the one on his side.)
 const RING_KEEP = 12_000;
-const ringOf = (f: BenchFrame, h: Huddle): Map<number, Pt> => {
+// (In the order they are sat along the bench, so nobody walks through the
+// man next to him.)
+const ringOf = (f: BenchFrame, h: Huddle, chairs: Chairs): Map<number, Pt> => {
 	const sat = new Set(h.seats.map((x) => x.pid));
-	const men = f.roster.filter(
-		(p) =>
-			p.team === h.team &&
-			!sat.has(p.pid) &&
-			!f.tl.checkIns?.some(
-				(c) => c.pid === p.pid && c.t1 > h.t0 - 2000 && c.t0 < h.t1 + RING_KEEP,
-			),
-	);
+	const men = f.roster
+		.filter(
+			(p) =>
+				p.team === h.team &&
+				!sat.has(p.pid) &&
+				chairs.at(p.pid, h.called) !== undefined &&
+				!f.tl.checkIns?.some(
+					(c) =>
+						c.pid === p.pid && c.t1 > h.t0 - 2000 && c.t0 < h.t1 + RING_KEEP,
+				),
+		)
+		.sort((a, b) => chairs.at(a.pid, h.called)! - chairs.at(b.pid, h.called)!);
 	const spots = huddleRing(h.team)
 		.slice(0, men.length)
 		.sort((a, b) => a.x - b.x);
-	return new Map(men.map((p, k) => [p.pid, spots[k]!]));
+	// (More of them than places: the last along stay sat.)
+	return new Map(men.slice(0, spots.length).map((p, k) => [p.pid, spots[k]!]));
+};
+// Each man's way there and back: a step out in front of his chair, then
+// over to his place (not on a slant through the knees of the men sat beside
+// him - see benchLaneY); and when he gets up to go, and to come back.
+type RingWalk = {
+	seat: Pt;
+	lane: Pt;
+	spot: Pt;
+	legIn: number;
+	legOut: number;
+	d: number;
+	walk: number;
+	up: number;
+	back: number;
+};
+// (Where he is at t: in his chair, on his way, in his place.)
+const ringAt = (w: RingWalk, t: number): Pt => {
+	const along = (A: Pt, B: Pt, u: number): Pt => ({
+		x: A.x + (B.x - A.x) * u,
+		y: A.y + (B.y - A.y) * u,
+	});
+	const out = w.up + BENCH_EASE;
+	const way = (a: number) => Math.min(1, Math.max(0, (t - a) / w.walk)) * w.d;
+	if (t < out || t >= w.back + w.walk) {
+		return w.seat;
+	}
+	if (t < out + w.walk) {
+		const s = way(out);
+		return s < w.legIn
+			? along(w.seat, w.lane, s / Math.max(w.legIn, 1e-6))
+			: along(w.lane, w.spot, (s - w.legIn) / Math.max(w.legOut, 1e-6));
+	}
+	if (t < w.back) {
+		return w.spot;
+	}
+	const s = way(w.back);
+	return s < w.legOut
+		? along(w.spot, w.lane, s / Math.max(w.legOut, 1e-6))
+		: along(w.lane, w.seat, (s - w.legOut) / Math.max(w.legIn, 1e-6));
+};
+// (Those going furthest out go first, and come back last - the two out at
+// its ends, then its front row, then the row behind it: each row's way
+// there goes by the places of the rows behind it. And each a moment later
+// than that, if need be, so his way is clear of every man gone before him:
+// RING_CLEAR feet, looked at every RING_LOOK ms.)
+const RING_CLEAR = 1.4;
+const RING_LOOK = 100;
+const RING_TRIES = 40;
+const ringPlans = new WeakMap<Huddle, Map<number, RingWalk>>();
+// When the last of a huddle's ring is back sat in his chair.
+const ringDone = (f: BenchFrame, h: Huddle, chairs: Chairs): number => {
+	let done = h.t1;
+	for (const w of ringPlan(f, h, chairs).values()) {
+		done = Math.max(done, w.back + w.walk + BENCH_EASE);
+	}
+	return done;
+};
+const ringPlan = (
+	f: BenchFrame,
+	h: Huddle,
+	chairs: Chairs,
+): Map<number, RingWalk> => {
+	const had = ringPlans.get(h);
+	if (had) {
+		return had;
+	}
+	const front = huddleRing(h.team)[0]!.y;
+	const all: (RingWalk & { pid: number; row: number; k: number })[] = [];
+	for (const [pid, spot] of ringOf(f, h, chairs)) {
+		const seat = seatSpot(h.team, chairs.at(pid, h.called)!);
+		const lane = { x: seat.x, y: Math.max(seat.y, benchLaneY()) };
+		const legIn = Math.hypot(lane.x - seat.x, lane.y - seat.y);
+		const legOut = Math.hypot(spot.x - lane.x, spot.y - lane.y);
+		const d = legIn + legOut;
+		const k = Math.abs(spot.x - benchX(h.team));
+		const row = spot.y > front + 1 ? 0 : spot.y > front - 1 ? 1 : 2;
+		all.push({
+			pid,
+			seat,
+			lane,
+			spot,
+			legIn,
+			legOut,
+			d,
+			walk: (d / RING_PACE) * 1000,
+			up: h.called + 500 + k * RING_NEXT * 0.5 + row * RING_ROW,
+			back: h.t1 + k * RING_NEXT * 0.3 + (2 - row) * RING_ROW,
+			row,
+			k,
+		});
+	}
+	// (Clear of the others, from a to b: those set already where they are
+	// then, those not yet still where they would be all through it.)
+	// (And of the men on their way to the table then, and down there.)
+	const going = (f.tl.checkIns ?? []).filter((c) => c.team === h.team);
+	const clear = (w: RingWalk, a: number, b: number, set: Set<RingWalk>) => {
+		for (let t = a; t <= b; t += RING_LOOK) {
+			const P = ringAt(w, t);
+			for (const c of going) {
+				if (t < c.t0 || t > c.t1) {
+					continue;
+				}
+				const Q = pathAt(c.path, (t - c.t0) / Math.max(1, c.kneel - c.t0));
+				if (Math.hypot(P.x - Q.x, P.y - Q.y) < RING_CLEAR) {
+					return false;
+				}
+			}
+			for (const o of all) {
+				if (o === w) {
+					continue;
+				}
+				const Q = ringAt(o, set.has(o) ? t : a);
+				if (Math.hypot(P.x - Q.x, P.y - Q.y) < RING_CLEAR) {
+					return false;
+				}
+			}
+		}
+		return true;
+	};
+	// (Who has to have gone first: on the way out, a man whose way goes by
+	// another's place goes before him - and coming back, after him.)
+	const by = (path: Pt[], P: Pt) => {
+		for (let n = 1; n < path.length; n++) {
+			const A = path[n - 1]!;
+			const B = path[n]!;
+			const L2 = (B.x - A.x) ** 2 + (B.y - A.y) ** 2;
+			const u =
+				L2 > 1e-9
+					? Math.max(
+							0,
+							Math.min(
+								1,
+								((P.x - A.x) * (B.x - A.x) + (P.y - A.y) * (B.y - A.y)) / L2,
+							),
+						)
+					: 0;
+			const X = { x: A.x + (B.x - A.x) * u, y: A.y + (B.y - A.y) * u };
+			if (Math.hypot(X.x - P.x, X.y - P.y) < RING_CLEAR) {
+				return true;
+			}
+		}
+		return false;
+	};
+	const ordered = (
+		first: (a: RingWalk, b: RingWalk) => boolean,
+		when: (w: RingWalk) => number,
+	): RingWalk[] => {
+		const left = [...all];
+		const out: RingWalk[] = [];
+		while (left.length > 0) {
+			const ready = left.filter(
+				(w) => !left.some((o) => o !== w && first(o, w)),
+			);
+			const next = (ready.length > 0 ? ready : left).reduce((a, b) =>
+				when(b) < when(a) ? b : a,
+			);
+			out.push(next);
+			left.splice(left.indexOf(next), 1);
+		}
+		return out;
+	};
+	const passes = (a: RingWalk, b: RingWalk) =>
+		by([a.seat, a.lane, a.spot], b.spot);
+	const outSet = new Set<RingWalk>();
+	for (const w of ordered(passes, (w) => w.up)) {
+		for (let n = 0; n < RING_TRIES; n++) {
+			const out = w.up + BENCH_EASE;
+			if (clear(w, out, out + w.walk, outSet)) {
+				break;
+			}
+			w.up += RING_LOOK * 2;
+		}
+		outSet.add(w);
+	}
+	const backSet = new Set<RingWalk>();
+	for (const w of ordered(
+		(a, b) => passes(b, a),
+		(w) => w.back,
+	)) {
+		// (Back in his chair while the huddle is still kept - RING_KEEP.)
+		for (let n = 0; n < RING_TRIES; n++) {
+			if (
+				clear(w, w.back, w.back + w.walk, backSet) ||
+				w.back + RING_LOOK * 2 + w.walk + BENCH_EASE >= h.t1 + RING_KEEP
+			) {
+				break;
+			}
+			w.back += RING_LOOK * 2;
+		}
+		backSet.add(w);
+	}
+	const plan = new Map(all.map((w) => [w.pid, w as RingWalk]));
+	ringPlans.set(h, plan);
+	return plan;
 };
 const ringState = (
 	f: BenchFrame,
+	chairs: Chairs,
 	pid: number,
 	team: Side,
 	seat: Pt,
@@ -1476,17 +1691,13 @@ const ringState = (
 			t < x.t1 + RING_KEEP &&
 			!(tl.clips ?? []).some((c) => c > x.called && c <= t),
 	);
-	const spot = h && ringOf(f, h).get(pid);
-	if (!h || !spot) {
+	const plan = h && ringPlan(f, h, chairs).get(pid);
+	if (!h || !plan) {
 		return undefined;
 	}
-	const k = Math.abs(spot.x - benchX(team));
-	const d = Math.hypot(spot.x - seat.x, spot.y - seat.y);
-	const walk = (d / RING_PACE) * 1000;
-	const up = h.called + 500 + k * RING_NEXT * 0.5;
+	const { spot, lane, legIn, legOut, d, walk, up, back } = plan;
 	const out = up + BENCH_EASE;
 	const there = out + walk;
-	const back = h.t1 + k * RING_NEXT * 0.3;
 	const sat = back + walk;
 	if (t < up || t >= sat + BENCH_EASE) {
 		return undefined;
@@ -1505,15 +1716,46 @@ const ringState = (
 			moving: false,
 			...(w > 0 ? { from: { ...from, w } } : {}),
 		}) as PlayerState;
-	const walking = (A: Pt, B: Pt, a: number) => {
-		const u = Math.min(1, Math.max(0, (t - a) / walk));
+	const stride = WALK.kind === "cycle" ? WALK.stride : 4.6;
+	const along = (A: Pt, B: Pt, u: number) => ({
+		x: A.x + (B.x - A.x) * u,
+		y: A.y + (B.y - A.y) * u,
+	});
+	// Out: a step out in front of his chair, then over to his place. Back:
+	// over to in front of his chair, turned round to the floor, and backed
+	// into it.
+	const walking = (home: boolean, a: number) => {
+		const s = Math.min(1, Math.max(0, (t - a) / walk)) * d;
+		const toSpot = Math.atan2(spot.y - lane.y, spot.x - lane.x);
+		if (!home) {
+			return {
+				...base,
+				...(s < legIn
+					? along(seat, lane, s / legIn)
+					: along(lane, spot, (s - legIn) / Math.max(legOut, 1e-6))),
+				yaw: s < legIn ? Math.PI / 2 : toSpot,
+				anim: "walk",
+				phase: s / stride,
+				moving: true,
+			} as PlayerState;
+		}
+		if (s < legOut) {
+			return {
+				...base,
+				...along(spot, lane, s / Math.max(legOut, 1e-6)),
+				yaw: toSpot + Math.PI,
+				anim: "walk",
+				phase: s / stride,
+				moving: true,
+			} as PlayerState;
+		}
+		const u = (s - legOut) / Math.max(legIn, 1e-6);
 		return {
 			...base,
-			x: A.x + (B.x - A.x) * u,
-			y: A.y + (B.y - A.y) * u,
-			yaw: Math.atan2(B.y - A.y, B.x - A.x),
+			...along(lane, seat, u),
+			yaw: turnTo(toSpot + Math.PI, Math.PI / 2, u * 2.5),
 			anim: "walk",
-			phase: (u * d) / (WALK.kind === "cycle" ? WALK.stride : 4.6),
+			phase: (legOut - (s - legOut)) / stride,
 			moving: true,
 		} as PlayerState;
 	};
@@ -1522,7 +1764,7 @@ const ringState = (
 		return stood(1 - (t - up) / BENCH_EASE, rest(), seat, Math.PI / 2);
 	}
 	if (t < there) {
-		return walking(seat, spot, out);
+		return walking(false, out);
 	}
 	if (t < back) {
 		return stood(
@@ -1533,7 +1775,7 @@ const ringState = (
 		);
 	}
 	if (t < sat) {
-		return walking(spot, seat, back);
+		return walking(true, back);
 	}
 	return {
 		...stood(0, rest(), seat, Math.PI / 2),
@@ -1684,6 +1926,7 @@ const turnTo = (a: number, b: number, u: number): number => {
 	return a + d * Math.max(0, Math.min(1, u));
 };
 const greetsOf = new WeakMap<CourtTimeline, Greet[]>();
+const NOBODY_ON: ReadonlySet<number> = new Set();
 export const greetsFor = (
 	tl: CourtTimeline,
 	roster: { pid: number; team: Side }[],
@@ -1692,14 +1935,11 @@ export const greetsFor = (
 	if (had) {
 		return had;
 	}
-	const seats = new Map<number, number>();
-	const count: [number, number] = [0, 0];
-	for (const p of roster) {
-		seats.set(p.pid, count[p.team]++);
-	}
+	// (Who sits where: see benchChairs.ts.)
+	const chairs = chairsFor(tl, roster, NOBODY_ON);
 	const out: Greet[] = [];
 	for (const sd of tl.sitDowns ?? []) {
-		const i = seats.get(sd.pid);
+		const i = chairs.at(sd.pid, sd.t);
 		const team = roster.find((p) => p.pid === sd.pid)?.team;
 		if (i === undefined || team === undefined) {
 			continue;
@@ -1710,12 +1950,18 @@ export const greetsFor = (
 			const m = benchMoodAt(tl, t, team);
 			return m.now === "sat" && !m.from;
 		};
+		// (Nor a huddle on, or its ring not all back in their chairs yet -
+		// see ringPlan.)
+		const frame = { tl, roster, now: sd.t, moment: { t: sd.t } };
 		if (
 			!calm(from) ||
 			!calm(sd.t) ||
 			!calm(to) ||
 			(tl.huddles ?? []).some(
-				(h) => h.team === team && h.called < to + 1000 && h.t1 > from - 1000,
+				(h) =>
+					h.team === team &&
+					h.called < to + 1000 &&
+					(h.t1 > from - 1000 || ringDone(frame, h, chairs) > from - 1000),
 			)
 		) {
 			continue;
@@ -1736,10 +1982,10 @@ export const greetsFor = (
 		const greeters: Greeter[] = [];
 		for (const dir of [1, -1] as const) {
 			for (let k = 1; k <= GREET_ALONG; k++) {
-				const q = roster.find(
-					(p) => p.team === team && seats.get(p.pid) === i + dir * k,
+				const q = chairs.men[team].find(
+					(pid) => chairs.at(pid, sd.t) === i + dir * k && sat(pid),
 				);
-				if (!q || !sat(q.pid)) {
+				if (q === undefined) {
 					continue;
 				}
 				const at = seatSpot(team, i + dir * k);
@@ -1750,7 +1996,7 @@ export const greetsFor = (
 				const d = Math.hypot(spot.x - at.x, spot.y - at.y);
 				const face = Math.atan2(spot.y - seat.y, spot.x - seat.x);
 				greeters.push({
-					pid: q.pid,
+					pid: q,
 					seat: at,
 					spot,
 					walk: (d / GREET_PACE) * 1000,
@@ -1981,6 +2227,54 @@ const greetState = (
 	return undefined;
 };
 
+// Back at his chair with nobody up to greet him: round from the way he
+// came in to face the floor (SIT_TURN, ms), and sat down.
+const SIT_TURN = 420;
+const sitDownState = (
+	tl: CourtTimeline,
+	chairs: Chairs,
+	greets: Greet[],
+	pid: number,
+	team: Side,
+	t: number,
+	// (How he is sat in his chair, his own way: see benchLife.ts.)
+	rest: () => BenchPose,
+): PlayerState | undefined => {
+	const sd = (tl.sitDowns ?? []).findLast((x) => x.pid === pid && x.t <= t);
+	if (
+		!sd ||
+		t >= sd.t + SIT_TURN + BENCH_EASE ||
+		greets.some((g) => g.pid === pid && g.t === sd.t)
+	) {
+		return undefined;
+	}
+	const k = chairs.at(pid, sd.t);
+	if (k === undefined) {
+		return undefined;
+	}
+	const at = seatSpot(team, k);
+	const base = { pid, team, shown: true, z: 0, x: at.x, y: at.y };
+	if (t < sd.t + SIT_TURN) {
+		const arrive = 1 - (t - sd.t) / 250;
+		const was = arrive > 0 ? evalPlayer(tl, pid, sd.t - 1) : undefined;
+		return {
+			...base,
+			yaw: turnTo(sd.yaw, Math.PI / 2, (t - sd.t) / SIT_TURN),
+			anim: "easy",
+			phase: 0,
+			moving: false,
+			...(was ? { from: { anim: was.anim, phase: was.phase, w: arrive } } : {}),
+		};
+	}
+	const w = 1 - (t - sd.t - SIT_TURN) / BENCH_EASE;
+	return {
+		...base,
+		yaw: Math.PI / 2,
+		...underEase(rest(), { anim: "easy", phase: 0, w }),
+		moving: false,
+	};
+};
+
 // What the bench needs of a frame.
 export type BenchFrame = Pick<Frame, "tl" | "roster" | "now"> & {
 	moment: { t: number };
@@ -1994,7 +2288,8 @@ export const benchStates = (
 	const now = f.now ?? t;
 	const tl = f.tl;
 	const greets = greetsFor(tl, f.roster);
-	const seat: [number, number] = [0, 0];
+	// Who sits where (see benchChairs.ts).
+	const chairs = chairsFor(tl, f.roster, onFloor);
 	// (Sat through the plays each his own way - see benchLife.ts - but for
 	// an intro call, the horn, a tight finish.)
 	const moods = ([0, 1] as const).map((team) =>
@@ -2002,18 +2297,33 @@ export const benchStates = (
 	);
 	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
 	// Who is sat in each chair all through a span: nothing else on.
-	const chairs: [number[], number[]] = [[], []];
-	for (const p of f.roster) {
-		chairs[p.team].push(p.pid);
-	}
 	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
-		const pid = chairs[team][k];
-		return pid !== undefined && benchFree(tl, greets, pid, team, a, b)
-			? pid
-			: undefined;
+		for (const pid of chairs.men[team]) {
+			if (
+				chairs.at(pid, a) === k &&
+				chairs.at(pid, b) === k &&
+				!chairs.moved(pid, a, b) &&
+				benchFree(tl, greets, pid, team, a, b)
+			) {
+				return pid;
+			}
+		}
+		return undefined;
 	});
+	// (Out onto the floor for a series won, those sat on the bench: in the
+	// order they are sat along it.)
+	const stormers =
+		clinch?.team !== undefined
+			? chairs.men[clinch.team]
+					.filter(
+						(pid) =>
+							!onFloor.has(pid) &&
+							!checkInAt(tl, pid, t) &&
+							chairs.at(pid, t) !== undefined,
+					)
+					.sort((a, b) => chairs.at(a, t)! - chairs.at(b, t)!)
+			: [];
 	for (const p of f.roster) {
-		const i = seat[p.team]++;
 		if (onFloor.has(p.pid)) {
 			continue;
 		}
@@ -2026,10 +2336,24 @@ export const benchStates = (
 			});
 			continue;
 		}
+		// (No chair for him: not on the bench - see benchChairs.ts.)
+		const i = chairs.at(p.pid, t);
+		if (i === undefined) {
+			continue;
+		}
 		const at = seatSpot(p.team, i);
 		const storm =
 			clinch?.team === p.team
-				? stormState(p.pid, p.team, i, at, clinch.t, t, now)
+				? stormState(
+						p.pid,
+						p.team,
+						stormers.indexOf(p.pid),
+						stormers.length,
+						at,
+						clinch.t,
+						t,
+						now,
+					)
 				: undefined;
 		if (storm) {
 			out.push({ st: storm, warm });
@@ -2048,7 +2372,7 @@ export const benchStates = (
 				anim: standing,
 				phase: benchPhase(standing, now, p.pid),
 			}));
-		const ring = ringState(f, p.pid, p.team, at, t, rest);
+		const ring = ringState(f, chairs, p.pid, p.team, at, t, rest);
 		if (ring) {
 			out.push({ st: ring, warm });
 			continue;
@@ -2056,6 +2380,11 @@ export const benchStates = (
 		const greet = greetState(tl, greets, p.pid, p.team, t, rest);
 		if (greet) {
 			out.push({ st: greet, warm });
+			continue;
+		}
+		const back = sitDownState(tl, chairs, greets, p.pid, p.team, t, rest);
+		if (back) {
+			out.push({ st: back, warm });
 			continue;
 		}
 		const mood = moods[p.team]!;
