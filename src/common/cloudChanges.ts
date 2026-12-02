@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 974,
+		date: "2026-12-02",
+		text: "3D games: the postgame interview is cleaned up. The camera now stands on the floor in front of the courtside seats instead of behind them, so fans no longer smear across the picture, the shot is a tighter chest-up view of the player and the reporter on phones and desktop, and the game ball is no longer left lying in the background.",
+	},
+	{
 		n: 973,
 		date: "2026-12-02",
 		text: "Real team jerseys from the 2017-18 season on now have the league logo on the chest, opposite the Nike logo, where the sponsor patch goes on the real ones. It shows in 3D games and on player pictures. Load the latest Team Info and press Apply Team Info to see it.",
