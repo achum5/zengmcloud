@@ -1,5 +1,6 @@
 import { project, type Camera } from "./camera.ts";
 import type { Pt3 } from "./geometry.ts";
+import { drawable } from "./letGo.ts";
 import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";
 
 // WHAT IS LAID ROUND THE COURT, SAID ONCE FOR BOTH WAYS OF DRAWING IT: the
@@ -42,6 +43,9 @@ export type Painter = {
 	// over what is under it: the table's top and front, over the four sat at
 	// it (on the page, drawn before them anyway: nothing to do).
 	solid: (on: boolean) => void;
+	// Whether it has this picture to draw (its pixels, or the card's copy of
+	// them: see letGo.ts cardOnlyOnceSent).
+	has: (img: HTMLCanvasElement) => boolean;
 };
 
 // The page's: each straight onto it.
@@ -69,6 +73,9 @@ export const ctxPainter = (
 		ctx.fill();
 	},
 	sprite: (img, sx, sy, sw, sh, dx, dy, dw, dh, _depth, alpha = 1) => {
+		if (!drawable(img)) {
+			return;
+		}
 		const smoothing = ctx.imageSmoothingEnabled;
 		const was = ctx.globalAlpha;
 		ctx.imageSmoothingEnabled = true;
@@ -78,4 +85,5 @@ export const ctxPainter = (
 		ctx.imageSmoothingEnabled = smoothing;
 	},
 	solid: () => {},
+	has: drawable,
 });

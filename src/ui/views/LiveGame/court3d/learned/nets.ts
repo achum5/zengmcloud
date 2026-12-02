@@ -105,6 +105,11 @@ export type Settings = {
 	// off if unsaid.)
 	driveQ?: number[][][];
 	driveW?: number;
+	// (How hard the man on the shooter is kept to closing out as NBA ones
+	// did - closeouts.ts; CLOSE_W if unsaid, 0 off.)
+	closeW?: number;
+	closeBand?: number;
+	closeKeep?: number;
 	// (A jump shooter with the ball, on his way to his spot: no farther off
 	// it than nearly all NBA ones were that long before the shot (spotFar,
 	// their 90%), nor further in toward the rim than his spot than all but

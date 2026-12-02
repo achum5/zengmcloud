@@ -11,6 +11,14 @@
 // frame every tenth of a second.
 
 import {
+	CLOSE_BAND,
+	CLOSE_KEEP,
+	CLOSE_TAB,
+	CLOSE_W,
+	closeBy,
+	normalCdf,
+} from "./closeouts.ts";
+import {
 	type Nets,
 	formLogits,
 	moverLogits,
@@ -648,6 +656,10 @@ export const playLearned = (
 	const cfg = N.settings;
 	const AHEAD = cfg.ahead;
 	const rng = rngOf(seed);
+	// (Each man's own draw among NBA men closing out on a shooter - see
+	// closeouts.ts - from a stream of its own, the rest drawn as before.)
+	const hustleRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
+	const hustle = Array.from({ length: 10 }, () => hustleRng.normal());
 	const C4 = N.vocab; // nVocab x 4 x 2
 	const K = N.nVocab;
 	// (The farthest any move ends from where it starts - and is, a tenth at
@@ -1679,8 +1691,59 @@ export const playLearned = (
 					}
 				}
 			}
+			// THE CLOSEOUT (closeouts.ts): the man on the shooter, from 1.7 s
+			// before the shot, as far from him cH tenths on as NBA men in his
+			// place were (that far off, coming that fast; his own draw among
+			// them). The mover never knows a shot is coming - the sim's word
+			// is the offense's - so on its own he closes out as on any catch,
+			// at 2-3 ft/s; NBA men on a man about to shoot came at 7-9.
+			const toRel = rel - t;
+			const closeW = cfg.closeW ?? CLOSE_W;
+			let cH = 0;
+			let cB = 0;
+			let cA = 0;
+			let cX = 0;
+			let cY = 0;
+			if (
+				closeW > 0 &&
+				!off[i] &&
+				i === S.MU[t * 10 + shooter] &&
+				toRel >= 1 &&
+				toRel <= CLOSE_TAB.length
+			) {
+				cH = Math.min(AHEAD, toRel);
+				const apart = (f: number) =>
+					Math.hypot(
+						gen[(f * 10 + i) * 2]! - gen[(f * 10 + shooter) * 2]!,
+						gen[(f * 10 + i) * 2 + 1]! - gen[(f * 10 + shooter) * 2 + 1]!,
+					);
+				const d0 = apart(t);
+				const vc = (apart(t - 2) - d0) / 0.2;
+				const band = cfg.closeBand ?? CLOSE_BAND;
+				// (His draw wanders, as theirs did: kept CLOSE_KEEP of itself
+				// each decision.)
+				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+				hustle[i] =
+					keepU * hustle[i]! +
+					Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+				const u = normalCdf(hustle[i]!);
+				cA = d0 + closeBy(toRel, d0, vc, u - band);
+				cB = d0 + closeBy(toRel, d0, vc, u + band);
+				cX = wayAt(shooter, t + cH, 0);
+				cY = wayAt(shooter, t + cH, 1);
+			}
 			for (let k = 0; k < K; k++) {
 				l[k] = lg[k]! / temp + pairs[k]!;
+				if (cH > 0) {
+					const mx = C4[k * 8 + 2 * (cH - 1)]!;
+					const my = C4[k * 8 + 2 * (cH - 1) + 1]!;
+					const e = Math.hypot(
+						x0 + mx * c - my * s - cX,
+						y0 + mx * s + my * c - cY,
+					);
+					const miss = Math.max(0, e - cB, cA - e);
+					l[k] = l[k]! - (closeW * miss * miss) / (2 * cfg.gsig * cfg.gsig);
+				}
 				if (keep[k]! > 0) {
 					l[k] =
 						l[k]! -

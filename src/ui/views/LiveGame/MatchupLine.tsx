@@ -10,9 +10,10 @@ import {
 } from "./matchupFacts.ts";
 
 // One team's end of the header, in its colors as the game's banner has them
-// (see MatchupBanner): its stripes at the end, its logo, the city small over
-// the name, and its record (a playoff game: its seed, by its name) toward the
-// middle. The home side the mirror of the away side.
+// (see MatchupBanner): its stripes at the end, its logo, its name (no city -
+// Alex 2026-12-02; an exhibition's season small over it), and its record (a
+// playoff game: its seed, by its name) toward the middle. The home side the
+// mirror of the away side.
 const MatchupTeam = ({
 	t,
 	side,
@@ -61,8 +62,7 @@ const MatchupTeam = ({
 	</div>
 );
 
-// THE TEAMS' NAMES OR THEIR ABBREVIATIONS: the names (the city over them)
-// whenever they fit whole in their halves, the abbreviations when one would
+// THE TEAMS' NAMES OR THEIR ABBREVIATIONS: the names whenever they fit whole in their halves, the abbreviations when one would
 // be cut off - the names tried again once the bar is wider than where they
 // were cut off. (The bar's room is the 3D window's, not the page's, and the
 // middle's facts take what they need first.)
@@ -137,9 +137,9 @@ export const MatchupLine = ({ boxScore }: { boxScore: MatchupBoxScore }) => {
 					otl: t.otl,
 				})
 			: undefined;
-	// (An exhibition's sides: the season each is from, by the city.)
+	// (An exhibition's sides: the season each is from. No city.)
 	const kickerOf = (t: Team) =>
-		[t.season, t.region].filter((x) => x !== undefined && x !== "").join(" ");
+		t.season !== undefined ? String(t.season) : undefined;
 	const { kind, series, lines } = matchupBar(boxScore);
 	const fullName = (t: Team) =>
 		[t.region, t.name].filter(Boolean).join(" ") || t.abbrev;

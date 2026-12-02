@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { unusedFor } from "./letGo.ts";
+import {
+	cardOnlyOnceSent,
+	drawable,
+	paintedSize,
+	sentToCard,
+	unusedFor,
+} from "./letGo.ts";
 
 describe("unusedFor", () => {
 	afterEach(() => {
@@ -36,5 +42,25 @@ describe("unusedFor", () => {
 			vi.advanceTimersByTime(100);
 		}
 		expect(gone).toBe(0);
+	});
+});
+
+describe("sentToCard", () => {
+	const canvas = (w: number, h: number) =>
+		({ width: w, height: h }) as HTMLCanvasElement;
+
+	test("lets go of only what is drawn from the card alone, its size kept", () => {
+		const mine = canvas(560, 1691);
+		const other = canvas(300, 40);
+		cardOnlyOnceSent(mine);
+		sentToCard(mine);
+		sentToCard(other);
+		expect(drawable(mine)).toBe(false);
+		expect(paintedSize(mine)).toEqual({ w: 560, h: 1691 });
+		expect(drawable(other)).toBe(true);
+		expect(paintedSize(other)).toEqual({ w: 300, h: 40 });
+		// (Sent again - to another card: its size as painted, still.)
+		sentToCard(mine);
+		expect(paintedSize(mine)).toEqual({ w: 560, h: 1691 });
 	});
 });
