@@ -15,6 +15,9 @@ export type GlCount = {
 	px: number;
 	mips: number;
 	progs: number;
+	// What the card keeps for the page now, as near as can be told (bytes):
+	// its pictures, its lists of points.
+	held: { pics: number; points: number };
 };
 
 // A picture's own size, whatever it was sent from.
@@ -79,6 +82,208 @@ const facesOf = (a: unknown[], k: string) => {
 		: 0;
 };
 
+// WHAT THE CARD KEEPS FOR THE PAGE, for the log: a phone's browser counts
+// it as the page's own memory (see letGo.ts) - each picture at each of its
+// sizes, so many bytes a pixel (a picture of three colors as one of four,
+// as a card keeps it), and each list of points. Taken off as each is let
+// go of - or collected with whatever held it.
+const bytesPer = (fmt: number, type: number): number => {
+	switch (fmt) {
+		// ALPHA, LUMINANCE, R8
+		case 0x1906:
+		case 0x1909:
+		case 0x8229:
+			return 1;
+		// LUMINANCE_ALPHA, RG8, DEPTH_COMPONENT16, R16F
+		case 0x190a:
+		case 0x822b:
+		case 0x81a5:
+		case 0x822d:
+			return 2;
+		// RGBA16F, RGB16F, RG32F
+		case 0x881a:
+		case 0x881b:
+		case 0x8230:
+			return 8;
+		// RGBA32F, RGB32F
+		case 0x8814:
+		case 0x8815:
+			return 16;
+		// RGBA, RGB: as their type has them (FLOAT, HALF_FLOAT)
+		case 0x1908:
+		case 0x1907:
+			return type === 0x1406 ? 16 : type === 0x140b ? 8 : 4;
+		default:
+			return 4;
+	}
+};
+type Kept = { sizes: Map<number, number>; mip: boolean; bytes: number };
+const keptBytes = (k: Kept) => {
+	let b = 0;
+	for (const v of k.sizes.values()) {
+		b += v;
+	}
+	// (Made smaller from its first size on the card: a third as much
+	// again.)
+	return k.mip && k.sizes.size === 1 ? Math.round((b * 4) / 3) : b;
+};
+const heldBy = (gl: WebGL2RenderingContext, n: GlCount) => {
+	const pics = new WeakMap<WebGLTexture, Kept>();
+	const points = new WeakMap<WebGLBuffer, Kept>();
+	const gone = new FinalizationRegistry<{ k: Kept; pic: boolean }>(
+		({ k, pic }) => {
+			n.held[pic ? "pics" : "points"] -= k.bytes;
+			k.bytes = 0;
+		},
+	);
+	let unit = 0;
+	const bound = new Map<number, WebGLTexture | null>();
+	const boundAt = (target: number) =>
+		// (A cube's faces: the cube.)
+		unit * 0x10000 + (target >= 0x8515 && target <= 0x851a ? 0x8513 : target);
+	let vao: WebGLVertexArrayObject | null = null;
+	const buffers = new Map<number, WebGLBuffer | null>();
+	const elements = new Map<WebGLVertexArrayObject | null, WebGLBuffer | null>();
+	const bufferAt = (target: number) =>
+		target === 0x8893 ? elements.get(vao) : buffers.get(target);
+	const keptOf = <T extends object>(
+		map: WeakMap<T, Kept>,
+		o: T | null | undefined,
+		pic: boolean,
+	) => {
+		if (!o) {
+			return undefined;
+		}
+		let k = map.get(o);
+		if (!k) {
+			k = { sizes: new Map(), mip: false, bytes: 0 };
+			map.set(o, k);
+			gone.register(o, { k, pic }, o);
+		}
+		return k;
+	};
+	const set = (k: Kept | undefined, pic: boolean, change: () => void) => {
+		if (!k) {
+			return;
+		}
+		change();
+		const b = keptBytes(k);
+		n.held[pic ? "pics" : "points"] += b - k.bytes;
+		k.bytes = b;
+	};
+	const pic = (target: number) =>
+		keptOf(pics, bound.get(boundAt(target)), true);
+	const num = (x: unknown) => Number(x) || 0;
+	return (k: string, a: unknown[]) => {
+		switch (k) {
+			case "activeTexture":
+				unit = num(a[0]) - 0x84c0;
+				return;
+			case "bindTexture":
+				bound.set(boundAt(num(a[0])), (a[1] as WebGLTexture | null) ?? null);
+				return;
+			case "texImage2D": {
+				const [target, level, fmt] = [num(a[0]), num(a[1]), num(a[2])];
+				const area = a.length >= 9 ? num(a[3]) * num(a[4]) : sizeOf(a[5]);
+				const type = num(a.length >= 9 ? a[7] : a[4]);
+				set(pic(target), true, () =>
+					pic(target)!.sizes.set(
+						target * 64 + level,
+						area * bytesPer(fmt, type),
+					),
+				);
+				return;
+			}
+			case "texImage3D": {
+				const [target, level, fmt] = [num(a[0]), num(a[1]), num(a[2])];
+				const area = num(a[3]) * num(a[4]) * num(a[5]);
+				set(pic(target), true, () =>
+					pic(target)!.sizes.set(level, area * bytesPer(fmt, num(a[8]))),
+				);
+				return;
+			}
+			case "texStorage2D":
+			case "texStorage3D": {
+				const [target, levels, fmt, w, h] = a.map(num) as number[];
+				const d = k === "texStorage3D" ? num(a[5]) : 1;
+				set(pic(target!), true, () => {
+					const p = pic(target!)!;
+					p.sizes.clear();
+					for (let l = 0; l < levels!; l++) {
+						p.sizes.set(
+							l,
+							Math.max(1, w! >> l) *
+								Math.max(1, h! >> l) *
+								// (A picture's own depth halved each size down; a
+								// stack of them, not.)
+								(target === 0x806f ? Math.max(1, d >> l) : d) *
+								bytesPer(fmt!, 0),
+						);
+					}
+				});
+				return;
+			}
+			case "generateMipmap":
+				set(pic(num(a[0])), true, () => {
+					pic(num(a[0]))!.mip = true;
+				});
+				return;
+			case "deleteTexture": {
+				const p = a[0] ? pics.get(a[0] as WebGLTexture) : undefined;
+				set(p, true, () => p!.sizes.clear());
+				return;
+			}
+			case "bindVertexArray":
+				vao = (a[0] as WebGLVertexArrayObject | null) ?? null;
+				return;
+			case "bindBuffer":
+			case "bindBufferBase":
+			case "bindBufferRange": {
+				const target = num(a[0]);
+				const b = ((k === "bindBuffer" ? a[1] : a[2]) ??
+					null) as WebGLBuffer | null;
+				if (target === 0x8893) {
+					elements.set(vao, b);
+				} else {
+					buffers.set(target, b);
+				}
+				return;
+			}
+			case "bufferData": {
+				const target = num(a[0]);
+				const size =
+					typeof a[1] === "number"
+						? a[1]
+						: ((a[1] as ArrayBufferView | null)?.byteLength ?? 0);
+				const p = keptOf(points, bufferAt(target), false);
+				set(p, false, () => p!.sizes.set(0, size));
+				return;
+			}
+			case "deleteBuffer": {
+				const p = a[0] ? points.get(a[0] as WebGLBuffer) : undefined;
+				set(p, false, () => p!.sizes.clear());
+				return;
+			}
+		}
+	};
+};
+const HELD = new Set([
+	"activeTexture",
+	"bindTexture",
+	"texImage2D",
+	"texImage3D",
+	"texStorage2D",
+	"texStorage3D",
+	"generateMipmap",
+	"deleteTexture",
+	"bindVertexArray",
+	"bindBuffer",
+	"bindBufferBase",
+	"bindBufferRange",
+	"bufferData",
+	"deleteBuffer",
+]);
+
 // (Each card's count, if it is counted: see scene.ts, its faces by part.)
 const counts = new WeakMap<WebGL2RenderingContext, GlCount>();
 export const countOf = (gl: WebGL2RenderingContext) => counts.get(gl);
@@ -91,8 +296,10 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 		px: 0,
 		mips: 0,
 		progs: 0,
+		held: { pics: 0, points: 0 },
 	};
 	counts.set(gl, n);
+	const hold = heldBy(gl, n);
 	const own = gl as unknown as Record<string, unknown>;
 	const seen = new Set<string>();
 	for (
@@ -141,6 +348,13 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 									n.calls++;
 									return f.apply(gl, a);
 								};
+			if (HELD.has(k)) {
+				const counted = own[k] as (...a: unknown[]) => unknown;
+				own[k] = function (...a: unknown[]) {
+					hold(k, a);
+					return counted.apply(gl, a);
+				};
+			}
 		}
 	}
 	return n;

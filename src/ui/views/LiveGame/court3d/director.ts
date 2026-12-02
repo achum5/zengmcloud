@@ -1802,11 +1802,17 @@ const [DAP_APART, DAP_SIDE] = (() => {
 const DAP_MS = 800;
 // The interview after the game (see interviewStar): of a man with this many
 // points at least; this far in from the near sideline, the reporter this
-// far over from him (feet); and how long (ms).
+// far over from him (feet); and how long (ms). Its camera stands on the
+// floor just off the sideline - in front of the courtside seats, not back
+// in among the people in them - this far off it and this high, looking at
+// the two of them this high.
 const STAR_LEAST = 10;
-const INTERVIEW_IN = 3.2;
+const INTERVIEW_IN = 10;
 const INTERVIEW_APART = 2.4;
 const INTERVIEW_MS = 6500;
+const INTERVIEW_CAM_OFF = 2;
+const INTERVIEW_CAM_Z = 5.4;
+const INTERVIEW_AIM_Z = 4.2;
 // Crossing the floor, he goes this far (feet) round two in the middle of it.
 const DAP_BY = 3;
 // (Holding his line - see keepOff - from this long before he gets to where
@@ -24761,12 +24767,27 @@ class Director {
 		});
 		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, t1));
 		this.interview = { pid, t0, t1, at };
+		const cam = {
+			x: at.x + INTERVIEW_APART / 2 + 1.5,
+			y: COURT_H + INTERVIEW_CAM_OFF,
+			z: INTERVIEW_CAM_Z,
+		};
+		// (The ball, wherever it came to rest, picked up as the picture cuts
+		// in close on them: by the sideline beside the camera, out of the
+		// shot - not lying on the floor behind the two of them.)
+		if (this.holder === undefined) {
+			this.rest(t0, { x: cam.x + 4, y: COURT_H + 1, z: 0.4 });
+		}
 		this.closeUps.push({
 			t0,
 			t1,
 			pid,
-			cam: { x: at.x + INTERVIEW_APART / 2 + 1.5, y: COURT_H + 15, z: 6.4 },
-			aim: { x: at.x + INTERVIEW_APART / 2, y: at.y + 0.2, z: 5.2 },
+			cam,
+			aim: {
+				x: at.x + INTERVIEW_APART / 2,
+				y: at.y + 0.2,
+				z: INTERVIEW_AIM_Z,
+			},
 		});
 		return { t0, t1 };
 	}

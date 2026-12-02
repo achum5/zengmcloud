@@ -458,6 +458,8 @@ export const meterTick = (
 			? []
 			: [
 					`${Math.round(m.calls.reduce((a, b) => a + b, 0) / n)} calls to the card (${Math.round(m.draws.reduce((a, b) => a + b, 0) / n)} draws, ${Math.round(m.faces.reduce((a, b) => a + b, 0) / n / 1000)}k faces${facesText(facesBy)})`,
+					// (What the card keeps for the page - see glCount.ts.)
+					`${Math.round((gl.held.pics + gl.held.points) / 2 ** 20)} MB on the card (pictures ${Math.round(gl.held.pics / 2 ** 20)})`,
 				]),
 		...(men === undefined
 			? []

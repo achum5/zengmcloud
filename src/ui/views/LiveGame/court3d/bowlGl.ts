@@ -30,6 +30,7 @@ import {
 	hangBanners,
 } from "./bannerData.ts";
 import { glForced } from "./sculptGl.ts";
+import { KEEP_MS, letGoOf, unusedFor } from "./letGo.ts";
 
 // THE BOWL ON THE GRAPHICS CARD (see bowlData.ts): drawn each frame into a
 // picture of its own the size of the game's, and that laid down first, under
@@ -714,6 +715,19 @@ let card: Card | null | undefined;
 let toneImg: HTMLImageElement | undefined;
 let lightImg: HTMLImageElement | undefined;
 let sheetImgs: HTMLImageElement[] | undefined;
+// (Each let go of once it has been on the card a while: see letGo.ts.)
+const lightUsed = unusedFor(KEEP_MS, () => {
+	if (lightImg) {
+		letGoOf(lightImg);
+		lightImg = undefined;
+	}
+});
+const sheetsUsed = unusedFor(KEEP_MS, () => {
+	for (const img of sheetImgs ?? []) {
+		letGoOf(img);
+	}
+	sheetImgs = undefined;
+});
 
 const compile = (
 	gl: WebGL2RenderingContext,
@@ -1258,6 +1272,7 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 		lightImg = new Image();
 		lightImg.src = LIGHT_URL;
 	}
+	lightUsed();
 	if (!lightImg.complete || !lightImg.naturalWidth) {
 		return undefined;
 	}
@@ -1291,6 +1306,7 @@ const sheetsOf = (c: Card): WebGLTexture | undefined => {
 		img.src = url;
 		return img;
 	});
+	sheetsUsed();
 	const [w, h] = FAN_SHEET.size;
 	if (
 		!sheetImgs.every(
@@ -2022,6 +2038,16 @@ const paint = (
 	const fp = baked && c.fans3d ? c.fans3d : c.fans;
 	gl.useProgram(fp.p);
 	if (baked) {
+		// (Their painted picture, sent over till they were put together,
+		// let go of on the card - a phone's card kept it all game, never
+		// drawn: sent over again if it is ever wanted again.)
+		const painted = c.slots.atlas;
+		if (painted.canvas) {
+			gl.activeTexture(gl.TEXTURE3);
+			gl.deleteTexture(painted.tex);
+			painted.tex = texture2d(gl);
+			painted.canvas = undefined;
+		}
 		gl.activeTexture(gl.TEXTURE6);
 		gl.bindTexture(gl.TEXTURE_2D, baked);
 		gl.activeTexture(gl.TEXTURE7);

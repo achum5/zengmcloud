@@ -12,6 +12,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 976,
+		date: "2026-12-02",
+		text: "3D games: names and numbers on the backs of jerseys are a bit smaller again, sized like real ones against the length of the back, between how they looked before and the big ones from earlier today.",
+	},
+	{
+		n: 975,
+		date: "2026-12-02",
+		text: "The Nike logo on real team jerseys is never cut off anymore. 33 jerseys whose swoosh had lost its hook or ran into the armhole have it whole again, and on player pictures a pale gray swoosh, a pinstriped Magic jersey, or a patch next to the logo no longer breaks it up or covers it. Load the latest Team Info and press Apply Team Info to see it.",
+	},
+	{
+		n: 974,
+		date: "2026-12-02",
+		text: "3D games: the postgame interview is cleaned up. The camera now stands on the floor in front of the courtside seats instead of behind them, so fans no longer smear across the picture, the shot is a tighter chest-up view of the player and the reporter on phones and desktop, and the game ball is no longer left lying in the background.",
+	},
+	{
+		n: 973,
+		date: "2026-12-02",
+		text: "Real team jerseys from the 2017-18 season on now have the league logo on the chest, opposite the Nike logo, where the sponsor patch goes on the real ones. It shows in 3D games and on player pictures. Load the latest Team Info and press Apply Team Info to see it.",
+	},
+	{
+		n: 972,
+		date: "2026-12-02",
+		text: "3D games: a shooter no longer stops dead when he comes down from his shot. He carries on through the air the way he went up and lands on the move, so layups and runners flow on like real ones. And as a shot goes up, the other players keep their pace until they react to it instead of all pulling up at once.",
+	},
+	{
+		n: 971,
+		date: "2026-12-02",
+		text: "Player pictures in real team jerseys now fit him like the regular cartoon jersey does: the same width at the shoulders and the same neckline, at every body size, instead of sitting narrower and lower. The trim along the edges is a little wider to match.",
+	},
+	{
 		n: 970,
 		date: "2026-12-02",
 		text: "3D games: teams now switch baskets at halftime, like the NBA. Each team starts at the end its bench is on and defends in front of its own bench after the break, overtime included. The benches stay put, and the 2D court and shot charts follow along.",
