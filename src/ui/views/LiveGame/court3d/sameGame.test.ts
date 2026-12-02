@@ -7,6 +7,8 @@ import { mergeCourt, partsOf } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
 import { startsOf } from "./starts.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
+import { pickShotSpots, withShotsAt } from "../../../../common/shotSpots.ts";
+import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGameForTests.ts";
 
 // THE SAME GAME ON EVERY DEVICE (see sameMath.ts, parts.ts, follow.ts): a
 // part of a game, staged, is the very same - to the bit - wherever and
@@ -293,4 +295,54 @@ describe("3D: the same game staged on every device", () => {
 		},
 		240_000,
 	);
+
+	// The same, on a game the real sim played - a made-up game never shows
+	// what a real quarter's first seconds do to each man's turning and steps
+	// (a recap clip of them had men facing the wrong way till 933).
+	test("a clip from a quarter's first seconds is the game's own, on a real game", async () => {
+		const real = await simRealGame(11);
+		const gid = 4242;
+		const events = structuredClone(real.events);
+		pickShotSpots(events, gid);
+		const game = {
+			events: withShotsAt(events),
+			players: real.players,
+			gid,
+			gender: "male" as const,
+			step: true,
+			possession: false,
+			floor: false,
+			learned: true,
+			moves: false,
+		};
+		const parts = partsOf(game.events);
+		const end = parts.at(-1)!.to;
+		const own = new Map<string, number>();
+		const staged = (k: number) =>
+			stage({ ...game, part: parts[k]!, last: parts[k]!.to === end }, own);
+		const first = staged(0);
+		const alone = staged(1);
+		assert.deepEqual(Object.fromEntries(own), {});
+		const into = mergeCourt(first, structuredClone(alone));
+		const at = alone.from!;
+		let far = 0;
+		let round = 0;
+		for (let t = at + 1200; t < at + 12_000; t += 100) {
+			for (const pid of alone.tracks.keys()) {
+				const a = evalPlayer(alone, pid, t);
+				const b = evalPlayer(into, pid, t);
+				if (a.shown) {
+					far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+					round = Math.max(
+						round,
+						Math.abs(
+							Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw)),
+						),
+					);
+				}
+			}
+		}
+		assert.isBelow(far, 0.01);
+		assert.isBelow(round, 0.01);
+	}, 240_000);
 });
