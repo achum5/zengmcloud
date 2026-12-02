@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 955,
+		date: "2026-12-02",
+		text: "The live game's new header bar now sits right on top of the 3D window with no gap, and its bottom is no longer cut off.",
+	},
+	{
 		n: 954,
 		date: "2026-12-02",
 		text: "The live game's header is now a bar in the game log's look: each team's half in its colors with its logo, name and record, and in the middle what game it is (regular season, the playoff round and game number, the Play-In) with the series going in, the line and the total. In the Play-In it says what's at stake, like \"Winner is the 7 seed\" or \"Loser is out\". It takes no more room than before, and a little less on phones.",

@@ -1399,6 +1399,33 @@ tr.table-warning:hover > td {
 	color: #fff;
 	font-weight: 700;
 }
+// Right on top of the game under it (nothing between them): no gap, the
+// bar's foot and the 3D window's top square, joined. (And no gutter over
+// the pinned part on a phone: its row's, a band of page over the bar's
+// foot.)
+.live-matchup-wrap:has(+ .gamecast) .live-matchup {
+	margin-bottom: 0;
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+.live-matchup-wrap + .gamecast > .gamecast-pin > .row {
+	--bs-gutter-y: 0;
+}
+.live-matchup-wrap + .gamecast .gamecast-court-picture > .mb-3 {
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+// (A wide screen: the 3D window under the bar's left two thirds, the score
+// by quarter beside it a little clear of the bar - the bar's corner over it
+// round.)
+@include media-breakpoint-up(lg) {
+	.live-matchup-wrap:has(+ .gamecast) .live-matchup {
+		border-bottom-right-radius: 0.375rem;
+	}
+	.live-matchup-wrap + .gamecast > .gamecast-pin > .row > .col-lg-4 {
+		padding-top: 0.75rem;
+	}
+}
 // (A header too narrow for the full names: their abbreviations.)
 @container (max-width: 819.98px) {
 	.live-matchup-kicker,
