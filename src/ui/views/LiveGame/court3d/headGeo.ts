@@ -45,9 +45,6 @@ export type HeadLayers = {
 	// paintBeard), and their colors (RGBA).
 	facialHair?: Uint8Array;
 	beard?: Uint8ClampedArray;
-	// His nose's line as drawn, by itself (see NOSE_SHADE): not drawn on
-	// him, the shade down the side of his nose there.
-	noseLine?: Uint8Array;
 	// The lines on his hair as drawn, and on the hair behind his head, by
 	// themselves (see HAIR_SHADE): not drawn on him, shade between its
 	// locks and under its edge there.
@@ -123,11 +120,16 @@ export type HeadDeep = {
 	// The picture its points are colored from: the drawing, and the back of
 	// his head beside it (RGBA, all of it solid).
 	pic: { w: number; h: number; data: Uint8ClampedArray };
-	// The fine of his face, too fine for his meshes - in the light on it: a
-	// pixel of the drawing at a time (the left `w` of the picture), how
-	// steep it is across and down over his head's own shape, two bytes a
-	// pixel (see BUMP_STEP).
+	// His face as finely as it is shaped, finer than his meshes - in the
+	// light on it: a pixel of the drawing at a time (the left `w` of the
+	// picture), the way it faces there across and down (out of him -1 - 1,
+	// a byte each: 128 straight out of him), and how much of it is the
+	// opening of his eye (see eyes), three bytes a pixel.
 	bump: { w: number; h: number; data: Uint8Array };
+	// His eyeballs, in his head where his eyes are drawn (see HeadEye): the
+	// picture has the whites of his eyes, open as drawn; his irises are on
+	// his eyeballs, ahead of him, whichever way he is seen.
+	eyes?: readonly HeadEye[];
 	// The finest first.
 	meshes: HeadMesh[];
 	// How far it reaches from the middle of his face (faces.js units).
@@ -156,6 +158,16 @@ export type HeadDeep = {
 	};
 };
 
+// AN EYEBALL OF HIS: the middle of it in his head (his meshes' units -
+// across, down, forward of the middle of his face), how big round, and
+// how big round his iris on the front of it is.
+export type HeadEye = {
+	x: number;
+	y: number;
+	z: number;
+	r: number;
+	iris: number;
+};
 // The middle of his face in faces.js's box (see faces.ts).
 export const HEAD_MID = { x: 200, y: 300 };
 // How deep his head is in front of its middle, and how far in from its
@@ -411,20 +423,11 @@ export const PIC_BEARD = 160;
 // lower so far in from it (faces.js units) - softly, over so much - and
 // none right at his edge, fading in over so much.
 const SIDE_BEARD = { top: 300, drop: 120, forward: 28, soft: 26, rim: 8 };
-// HOW STEEP THE FINE OF HIS FACE IS, over his head's own shape, in a byte
-// (see HeadDeep.bump): 128 level, so much steeper a step (faces.js units
-// out of him a unit across or down).
-export const BUMP_STEP = 1 / 32;
 // THE LINES DRAWN ON HIS FACE, creases in it instead (see HeadLayers
 // `lines`): so deep, as wide as so much of a line either side, so much
 // darker in them; his face's hollows darker (so much a unit deep, at the
 // most so much), over so much round them.
 const CREASE = { deep: 2.6, soft: 2.2, dark: 0.14 };
-// HIS NOSE'S LINE AS DRAWN, the shade down the side of his nose and round
-// its wings instead (see HeadLayers `noseLine`): its shape as drawn, seen
-// from in front as the drawing has it - as wide as so much of the line
-// either side, so much darker, so far into his face.
-const NOSE_SHADE = { soft: 5.5, dark: 0.42, deep: 2 };
 // THE LINES ON HIS HAIR AS DRAWN, shade between its locks and under its
 // edge instead (see HeadLayers `hairLine`): as wide as so much of a line
 // either side, so much darker.
@@ -441,13 +444,15 @@ const HOLLOW = { dark: 0.045, most: 0.42, round: 6, from: 250, over: 30 };
 // iris as big as his pupil is drawn, a little more (no smaller than so
 // much, no more than so much of how wide his eye is) and where it is
 // drawn - else so big (at the most so much of how wide his eye is), tucked
-// so much of it under his upper lid; its colors (dark, as drawn) and its
-// pupil (so much of it);
-// a glint in it; his lashes along his upper lid so thick (thinner to the
+// so much of it under his upper lid (its colors: see IRIS); his lashes
+// along his upper lid so thick (thinner to the
 // inner corner) and along his lower one so thick, so dark; the crease over
 // his lid so far over it (and so much of how far his lid is down over his
 // eye as drawn), so deep, so much darker, so wide; his eyeball
-// standing out of its opening so much, his lids so much round it.
+// standing out of its opening so much, his lids so much round it - and
+// the ball of it in his head (see HeadEye), so much of how wide his eye is
+// round (a man's is 24 mm across, his eye open 30), no less than so much
+// of his iris.
 const EYE = {
 	lid: 0.06,
 	open: 80,
@@ -458,16 +463,42 @@ const EYE = {
 	iris: 12.5,
 	irisWide: 0.3,
 	tuck: 0.22,
-	irisC: [44, 30, 21] as const,
-	ring: [16, 11, 8] as const,
-	pupilC: [10, 8, 7] as const,
-	pupil: 0.55,
-	glint: { at: 0.36, r: 0.2, k: 0.75, c: [246, 242, 236] as const },
 	lash: { top: 3, low: 0.9, lowK: 0.35, c: [26, 18, 14] as const },
 	crease: { above: 6, lift: 0.5, deep: 0.8, dark: 0.08, wide: 2.6 },
 	ball: 2.6,
 	span: 6,
 	lidUp: 1.6,
+	globe: { wide: 0.42, iris: 1.35 },
+};
+
+// HIS IRIS on his eyeball (see HeadEye, heads3d.ts): its colors (dark, as
+// faces.js draws it) - darker round its rim, from so far out - and its
+// pupil, so much of it across; on his cornea, as round as a ball so much
+// of his eyeball's size (a man's: 7.8 mm, his eyeball 12), seen across
+// all of it (as a cornea's bending shows an iris side on); the ball of it
+// so many times as deep as it is round (as an eye open as wide as drawn
+// shows more of his eyeball side on than a man's); a glint of the light
+// over him on it, so sharp, so bright, so white.
+export const IRIS = {
+	cornea: 0.65,
+	deep: 2,
+	c: [44, 30, 21] as const,
+	ring: [16, 11, 8] as const,
+	rimFrom: 0.62,
+	pupilC: [10, 8, 7] as const,
+	pupil: 0.55,
+	glint: { sharp: 16, k: 0.6, c: [246, 242, 236] as const },
+	// (The white of his eye where it is not shaded under his lid - see
+	// EYE: his iris shaded there as it is.)
+	white: EYE.white[0],
+} as const;
+
+// (How far ahead of the middle of his eyeball the front of his cornea is,
+// before it is made deeper - see IRIS.deep - as heads3d.ts has them.)
+export const corneaAhead = (r: number, iris: number) => {
+	const ir = Math.min(iris, r * 0.9);
+	const rc = Math.max(r * IRIS.cornea, ir * 1.08);
+	return Math.sqrt(r * r - ir * ir) - Math.sqrt(rc * rc - ir * ir) + rc;
 };
 
 // HIS BROWS, hair in place of their drawing (see paintBrows): their edges
@@ -536,12 +567,15 @@ const MOUTH = {
 // HIS FACE IN RELIEF, over the drawing's front (faces.js units out of his
 // face, under 0 into it - his forehead going back up to his hair is his
 // head's shape, see HEAD_FRONT): his brow over his eyes and his eyes set in
-// under it, his cheekbones, his lips, his chin - and his nose (see
-// noseAt). The big shapes of it, in his head's shape itself; the fine ones
+// under it, the root of his nose in under his brow between them (a man's
+// nasion a few mm deeper than his brow, his nose out of it at an angle, not
+// straight on from his forehead), his cheekbones, his lips, his chin - and
+// his nose (see noseAt). The big shapes of it, in his head's shape itself; the fine ones
 // (see detailAt) only in the light on it.
 const RELIEF = {
 	brow: { y: 284, tall: 13, wide: 92, out: 6 },
 	eyes: { x: 60, y: 314, wide: 28, tall: 17, back: 8 },
+	nasion: { y: 302, wide: 15, tall: 9, in: 8 },
 	cheeks: { x: 80, y: 356, wide: 30, tall: 22, out: 5 },
 	// (His lips, the fold under them and his chin: so far up from the middle
 	// of his mouth as drawn, or down, or up from his chin's foot - see
@@ -555,17 +589,21 @@ const RELIEF = {
 } as const;
 // HIS NOSE: from between his eyes (`top`) down its bridge to its tip, so
 // far up from the drawing's foot (between so high and so low); so far out
-// at its tip (times how big a nose, and its kind); under its tip back in
-// to his lip over so much of how far out it is; its wings either side of
-// its tip, so much of its width out from the middle (between so much), so
-// big and standing so much of the way out, the crease round each so deep;
-// his nostrils under them, so dark.
+// at its tip, a man's (Arnett: 17 mm out past the foot of it), more for a
+// bigger nose and its kind but not as much more (a long nose drawn is not
+// a beak); under its tip back in to his lip over so much of how far out it
+// is; its bridge round across its top (as round as so much of a gaussian's
+// - a bridge, not an edge); its wings either side of its tip, so much of
+// its width out from the middle (between so much), so big and standing so
+// much of the way out, rounding into his cheek, the crease round each so
+// deep; his nostrils under them, so dark.
 const NOSE = {
 	top: 300,
 	tipUp: 9,
 	tip: [350, 412] as const,
-	out: 34,
+	out: 30,
 	under: 0.45,
+	round: 0.08,
 	wings: { at: 0.36, least: 10, most: 22, rx: 8, ry: 7, out: 0.4 },
 	crease: 2.2,
 	nostrils: { rx: 5, ry: 2.6, dark: 0.7 },
@@ -580,7 +618,7 @@ const noseFrame = (nose: HeadNose) => {
 	const tipY =
 		Math.min(NOSE.tip[1], Math.max(NOSE.tip[0], nose.foot - NOSE.tipUp)) -
 		nose.up * 4;
-	const out = NOSE.out * nose.big * nose.out;
+	const out = NOSE.out * Math.sqrt(nose.big * nose.out);
 	const tipR = nose.tip * Math.sqrt(nose.big);
 	const under = Math.max(tipR * 1.1, out * NOSE.under * (1 + nose.up * 0.5));
 	const wx = Math.min(
@@ -603,7 +641,8 @@ export const noseAt = (dx: number, Y: number, nose: HeadNose): number => {
 			out *
 			(0.14 + 0.86 * t ** 1.25 + nose.hump * 0.3 * Math.sin(Math.PI * t)) *
 			smooth((Y - NOSE.top + 14) / 14);
-		ridge = h * gauss(dx / (nose.bridge * (1 + 0.3 * t)));
+		const u2 = (dx / (nose.bridge * (1 + 0.3 * t))) ** 2;
+		ridge = h * Math.exp(-(NOSE.round * u2 + u2 * u2) / (1 + u2));
 	}
 	// (The round of its tip: as wide as its tip, down under it to his lip.)
 	const v = (Y - tipY) / (Y < tipY ? tipR * 1.6 : under);
@@ -630,7 +669,7 @@ export const noseDetailAt = (
 	const v = (Y - wy) / ry;
 	const r2 = u * u + v * v;
 	const wing =
-		r2 < 1 ? Math.min(16, out * W.out * nose.flare) * (1 - r2) ** 0.6 : 0;
+		r2 < 1 ? Math.min(16, out * W.out * nose.flare) * (1 - r2) ** 1.5 : 0;
 	const r = Math.sqrt(r2);
 	// (The crease round its wing, not where it meets the tip.)
 	const crease = u > -0.4 ? -NOSE.crease * gauss((r - 1.05) / 0.16) : 0;
@@ -654,6 +693,10 @@ export const reliefAt = (
 	const R = RELIEF;
 	let z =
 		R.brow.out * gauss((Y - R.brow.y) / R.brow.tall) * gauss(ax / R.brow.wide);
+	z -=
+		R.nasion.in *
+		gauss(dx / R.nasion.wide) *
+		gauss((Y - R.nasion.y) / R.nasion.tall);
 	z -=
 		R.eyes.back *
 		gauss((ax - R.eyes.x) / R.eyes.wide) *
@@ -761,9 +804,16 @@ export const headShapeAt = (Y: number, low: HeadLow = HEAD_LOW) => {
 // (How far up and down his head's width across is eased, faces.js units.)
 const ROW_EASE = 8;
 // (So far round a superellipse's quarter, so far across it: 1 at its
-// middle, none at its end.)
-const roundAcross = (u: number, p: number) =>
-	Math.max(0, 1 - Math.min(1, u) ** p) ** (1 / p);
+// middle, none at its end - round over its middle, so much of the way
+// either side of it, not to a point there, where his face is narrower
+// across than round.)
+const ROUND_MID = 0.06;
+const roundAcross = (u: number, p: number) => {
+	const v = Math.min(1, u);
+	const s =
+		v < ROUND_MID ? (v * v + ROUND_MID * ROUND_MID) / (2 * ROUND_MID) : v;
+	return Math.max(0, 1 - s ** p) ** (1 / p);
+};
 const prof = (t: number) => {
 	const u = 1 - clamp01(t);
 	return Math.sqrt(Math.max(0, 1 - u * u));
@@ -951,6 +1001,7 @@ type Field = {
 	// ears' color at its right (see EAR_SWATCH).
 	pic: HeadDeep["pic"];
 	bump: HeadDeep["bump"];
+	eyes: HeadEye[];
 	picScale: number;
 	backAt: number;
 	beardTop?: HeadDeep["beardTop"];
@@ -983,7 +1034,6 @@ const SOME = [
 	"brows",
 	"mouth",
 	"facialHair",
-	"noseLine",
 	"hairLine",
 	"hairBgLine",
 ] as const;
@@ -1753,19 +1803,24 @@ const paintMouth = (
 	}
 };
 // HIS EYES ON HIS FACE (see EYE): over the picture's front (`data`, `pw`
-// across) - his lids, lashes, the whites of his eyes, his irises where he
-// looks; and in the fine of his face (`z`, faces.js units) his eyeballs,
-// his lids round them, the crease over each.
+// across) - his lids, lashes, the whites of his eyes; in the fine of his
+// face (`z`, faces.js units) his eyeballs, his lids round them, the crease
+// over each; how much of each pixel is the opening of an eye, his eyeball
+// seen through it (`seen`, 0 - 1). And each eye where his iris is drawn,
+// how big (faces.js units), how wide his eye is open: his eyeball, his
+// iris drawn on it (see HeadEye).
 const paintEyes = (
 	L: HeadLayers,
 	data: Uint8ClampedArray,
 	pw: number,
 	z: Float32Array,
+	seen: Float32Array,
 	skin: readonly [number, number, number],
 ) => {
+	const drawnEyes: { X: number; Y: number; iris: number; wide: number }[] = [];
 	const open = L.eyes;
 	if (!open) {
-		return;
+		return drawnEyes;
 	}
 	const { w, h } = L;
 	const S = L.scale;
@@ -1994,8 +2049,12 @@ const paintEyes = (
 						lid[at]! + rI * (1 - EYE.tuck),
 						(lid[at]! + bot[at]!) / 2 + 0.15 * (bot[at]! - lid[at]!),
 					);
-		const gx = cx - EYE.glint.at * rI;
-		const gy = cy - EYE.glint.at * rI;
+		drawnEyes.push({
+			X: L.x0 + cx / S,
+			Y: L.y0 + cy / S,
+			iris: rI / S,
+			wide: W / S,
+		});
 		const crease = EYE.crease.above * S;
 		for (let x = Math.max(0, x0 - 2); x <= Math.min(w - 1, x1 + 2); x++) {
 			const xx = Math.min(x1, Math.max(x0, x));
@@ -2051,20 +2110,10 @@ const paintEyes = (
 				} else {
 					const sh =
 						EYE.shade + (1 - EYE.shade) * smooth((yy - nt) / (0.6 * (b - nt)));
+					// (The white of his eye - his iris on his eyeball, not here:
+					// see HeadEye.)
 					c = mix(EYE.white, pink, 1 - smooth(q / EYE.corner));
-					const d = Math.hypot(x + 0.5 - cx, yy - cy) / rI;
-					if (d < 1.1) {
-						const ic =
-							d < EYE.pupil
-								? EYE.pupilC
-								: mix(EYE.irisC, EYE.ring, smooth((d - 0.62) / 0.38));
-						c = mix(c, ic, 1 - smooth((d - 0.95) / 0.13));
-					}
 					c = mix([0, 0, 0], c, sh);
-					const g = Math.hypot(x + 0.5 - gx, yy - gy) / (EYE.glint.r * rI);
-					if (g < 1) {
-						c = mix(c, EYE.glint.c, EYE.glint.k * (1 - g * g));
-					}
 					// (His eyeball, rounded out of the opening.)
 					const ex = (x + 0.5 - xc) / (W / 2);
 					const ey = (yy - (nt + b) / 2) / ((b - nt) / 2 + 2 * S);
@@ -2078,13 +2127,18 @@ const paintEyes = (
 					gauss((yy - b) / (EYE.lash.low * S)) *
 					EYE.lash.lowK *
 					smooth(q / 0.1);
-				c = mix(c, EYE.lash.c, Math.min(1, 0.92 * lt + lb));
+				const lash = Math.min(1, 0.92 * lt + lb);
+				c = mix(c, EYE.lash.c, lash);
+				if (yy >= nt) {
+					seen[k2] = Math.max(seen[k2]!, a * (1 - lash));
+				}
 				data[o] = data[o]! + (c[0] - data[o]!) * a;
 				data[o + 1] = data[o + 1]! + (c[1] - data[o + 1]!) * a;
 				data[o + 2] = data[o + 2]! + (c[2] - data[o + 2]!) * a;
 			}
 		}
 	}
+	return drawnEyes;
 };
 
 // His ears as drawn, each side of his head (see Ear): the one blob of each
@@ -2531,11 +2585,43 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	};
 	const fine = fw * ph;
 	const eyeZ = new Float32Array(fine);
+	const eyeSeen = new Float32Array(fine);
 	// (As faces.js draws them: his mouth over his beard.)
 	paintBrows(L, data, pw, eyeZ);
 	paintBeard(L, data, pw, eyeZ);
 	paintMouth(L, data, pw, eyeZ, tone.skin);
-	paintEyes(L, data, pw, eyeZ, tone.skin);
+	const drawnEyes = paintEyes(L, data, pw, eyeZ, eyeSeen, tone.skin);
+	// (His eyeballs: each so big round, its iris where drawn on the front of
+	// it, the front of his cornea as far forward as the furthest forward of
+	// the outer half of his eye's opening - the half of it seen side on, not
+	// tucked in by his nose - so all of his cornea is seen through it.)
+	const eyes: HeadEye[] = drawnEyes.map((e) => {
+		let front = -Infinity;
+		for (let y = 0; y < ph; y++) {
+			const Y = L.y0 + (y + 0.5) * fpx;
+			for (let x = 0; x < fw; x++) {
+				const X = L.x0 + (x + 0.5) * fpx;
+				if (
+					eyeSeen[y * fw + x]! >= 0.5 &&
+					(X - e.X) * Math.sign(e.X - HEAD_MID.x) >= 0 &&
+					Math.abs(X - e.X) <= e.wide &&
+					Math.abs(Y - e.Y) <= e.wide
+				) {
+					front = Math.max(front, atField(zf, X, Y));
+				}
+			}
+		}
+		const r = Math.max(EYE.globe.wide * e.wide, EYE.globe.iris * e.iris);
+		return {
+			x: e.X - HEAD_MID.x,
+			y: e.Y - HEAD_MID.y,
+			z:
+				(Number.isFinite(front) ? front : atField(zf, e.X, e.Y)) -
+				corneaAhead(r, e.iris) * IRIS.deep,
+			r,
+			iris: e.iris,
+		};
+	});
 	const detail = new Float32Array(fine);
 	const dark = new Float32Array(fine);
 	// (How much of his face it is: his bare skin, well in from his edge -
@@ -2549,14 +2635,6 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			m[k] = lines[k]! / 255;
 		}
 		creases = softened(m, fw, ph, CREASE.soft * L.scale);
-	}
-	let noseShade: Float32Array | undefined;
-	if (L.noseLine) {
-		const m = new Float32Array(fine);
-		for (let k = 0; k < fine; k++) {
-			m[k] = L.noseLine[k]! / 255;
-		}
-		noseShade = softened(m, fw, ph, NOSE_SHADE.soft * L.scale);
 	}
 	for (let y = 0; y < ph; y++) {
 		const Y = L.y0 + (y + 0.5) * fpx;
@@ -2577,34 +2655,47 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				z -= CREASE.deep * c;
 				d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
 			}
-			if (noseShade) {
-				const c = Math.min(1, noseShade[k]! * 2);
-				z -= NOSE_SHADE.deep * c;
-				d = 1 - (1 - d) * (1 - NOSE_SHADE.dark * c);
-			}
 			detail[k] = z * inside * bare;
 			dark[k] = d * bare;
 			faceOf[k] = inside * bare * smooth((Y - HOLLOW.from) / HOLLOW.over);
 		}
 	}
-	const bump = new Uint8Array(fine * 2);
+	// (How steep his face's own shape is at each of the field's pixels,
+	// across and down - carried between them, so it turns smoothly.)
+	const zfx = new Float32Array(n);
+	const zfy = new Float32Array(n);
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			const i = y * w + x;
+			const x0 = x > 0 ? i - 1 : i;
+			const x1 = x + 1 < w ? i + 1 : i;
+			const y0 = y > 0 ? i - w : i;
+			const y1 = y + 1 < h ? i + w : i;
+			zfx[i] = (zf[x1]! - zf[x0]!) / ((x1 - x0) * px || 1);
+			zfy[i] = (zf[y1]! - zf[y0]!) / (((y1 - y0) / w) * px || 1);
+		}
+	}
+	const bump = new Uint8Array(fine * 3);
 	const solid = new Float32Array(fine);
-	const slope = (v: number) =>
-		Math.round(128 + Math.max(-127, Math.min(127, v / BUMP_STEP)));
+	const facing = (v: number) => Math.round(128 + 127 * v);
 	for (let y = 0; y < ph; y++) {
 		const Y = L.y0 + (y + 0.5) * fpx;
 		for (let x = 0; x < fw; x++) {
 			const k = y * fw + x;
 			const X = L.x0 + (x + 0.5) * fpx;
 			solid[k] = atField(zf, X, Y) + detail[k]!;
-			bump[k * 2] = slope(
+			const sx =
+				atField(zfx, X, Y) +
 				(detail[x + 1 < fw ? k + 1 : k]! - detail[x > 0 ? k - 1 : k]!) /
-					(2 * fpx),
-			);
-			bump[k * 2 + 1] = slope(
+					(2 * fpx);
+			const sy =
+				atField(zfy, X, Y) +
 				(detail[y + 1 < ph ? k + fw : k]! - detail[y > 0 ? k - fw : k]!) /
-					(2 * fpx),
-			);
+					(2 * fpx);
+			const l = Math.hypot(sx, sy, 1);
+			bump[k * 3] = facing(-sx / l);
+			bump[k * 3 + 1] = facing(-sy / l);
+			bump[k * 3 + 2] = Math.round(255 * eyeSeen[k]!);
 		}
 	}
 	// (Its hollows: how far in it is from the mean of it round there.)
@@ -2896,6 +2987,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		ears: earsOf(L, tone.ear),
 		pic: { w: pw, h: ph, data },
 		bump: { w: fw, h: ph, data: bump },
+		eyes,
 		picScale: L.scale,
 		backAt,
 		beardTop,
@@ -3357,7 +3449,14 @@ export const headMeshes = (
 			);
 		}
 	}
-	return { pic: F.pic, bump: F.bump, meshes, reach, beardTop: F.beardTop };
+	return {
+		pic: F.pic,
+		bump: F.bump,
+		eyes: F.eyes,
+		meshes,
+		reach,
+		beardTop: F.beardTop,
+	};
 };
 export const headDeep = (
 	L: HeadLayers,
