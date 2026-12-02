@@ -7,6 +7,7 @@ import type {
 import { CARD_TIERS, tierForRank, tierShown } from "../../common/cardTiers.ts";
 import {
 	bigGames,
+	bigSeasons,
 	CARD_KINDS,
 	careerMilestones,
 	draftCardLabel,
@@ -18,6 +19,7 @@ import {
 	type CareerCounts,
 	type Led,
 	type SeasonHighs,
+	type SeasonTotals,
 	type TeamLine,
 } from "../../common/cardKinds.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
@@ -38,8 +40,8 @@ import helpers from "./helpers.ts";
 // (win shares) - the rank picks the version (cardTiers.ts) - and numbered
 // in set order: by team, then by name. A season can bring him more cards
 // besides (cardKinds.ts): for an award, leading his team, a career
-// milestone, a big game, the playoffs, his farewell, the draft, and the team
-// he left in the middle of it.
+// milestone, a big game, a big season, the playoffs, his farewell, the
+// draft, and the team he left in the middle of it.
 
 type SeasonEntry = { rank: number; card: number };
 type SeasonIndex = {
@@ -395,9 +397,9 @@ const leaderParts = (led: Led[], abbrev: string) => {
 // A player's cards for some of his seasons, newest first: each season's card,
 // then one for every award that season, his Hall of Fame (last season) and
 // each number a team retired for him (last season there), then the teams he
-// led, the season's milestones, big games, playoffs, his farewell (last
-// season), his draft (rookie season) and the teams he left in the middle of
-// it.
+// led, the season's milestones, big games, the season itself if it was a big
+// one, playoffs, his farewell (last season), his draft (rookie season) and
+// the teams he left in the middle of it.
 const buildCards = async (
 	raw: Player,
 	wanted: number[],
@@ -641,6 +643,34 @@ const buildCards = async (
 			factor,
 		})) {
 			another("game", label, { fact });
+		}
+
+		// The season itself, if it was a big one.
+		const inAll: SeasonTotals = {
+			gp: 0,
+			pts: 0,
+			trb: 0,
+			ast: 0,
+			stl: 0,
+			blk: 0,
+			fg: 0,
+			fga: 0,
+			tp: 0,
+			tpa: 0,
+			ft: 0,
+			fta: 0,
+		};
+		for (const row of stints as any[]) {
+			for (const key of Object.keys(inAll) as (keyof SeasonTotals)[]) {
+				inAll[key] +=
+					key === "trb" ? (row.orb ?? 0) + (row.drb ?? 0) : (row[key] ?? 0);
+			}
+		}
+		for (const { label, fact } of bigSeasons(inAll, season, {
+			numGames: g.get("numGames", season),
+			factor,
+		})) {
+			another("feat", label, { fact });
 		}
 
 		// The playoffs, named for how far his team went - if he was in its

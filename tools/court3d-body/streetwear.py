@@ -46,7 +46,7 @@ Z = dict(np.load(NPZ))
 HAVE = [str(n) for n in Z["names"]]
 # The garments, in this order (their bits in `hide`): the tops, then the
 # bottoms (see streetWear.ts STREET_TOPS, STREET_BOTTOMS).
-TOPS = ["tee", "crew", "hoodie"]
+TOPS = ["tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest"]
 BOTTOMS = ["joggers", "jeans", "shorts"]
 GARMENTS = TOPS + BOTTOMS
 assert len(GARMENTS) <= 32
@@ -110,14 +110,18 @@ def nearest_of(P, Q):
 # through it in bits. Each point of a top over them - from OVER[0] down,
 # eased in over OVER[1]; not its cuffs, his hands down by his hips as made:
 # only those no farther than NEAR[0] from the bottoms, eased in over
-# NEAR[1] - put out to GAP over the roomiest bottom under it, along that
-# one's way out there; the push spread to the points round each (so many
-# times) and evened out over the top (so many). Sat down in every way a
-# bench man sits, a bottom through its top at 25 points of all 9 outfits'
-# 2,000 under one, at most 0.004 deep, from 797 and 0.013 as made.)
+# NEAR[1] - put out to GAP (a jacket's: GAP_OF) over the roomiest bottom
+# under it, level, along that one's way out there (see out_of); the push
+# spread to the points round each (so many times) and evened out over the
+# top (so many). Sat down in every way a bench man sits, a bottom through
+# its top at 7 points of all 27 outfits' 6,000 under one, at most 0.002
+# deep, from 797 and 0.013 of the first 9 as made.)
 OVER = (BAND_U + 0.01, 0.02)
 NEAR = (0.09, 0.02)
 GAP = 0.015
+# (A quilted jacket, pinched in between its rows; a jean jacket, stiff - as
+# made, not hung; a bomber gathered in at its hem.)
+GAP_OF = {"puffer": 0.021, "vest": 0.026, "denim": 0.022, "bomber": 0.02}
 SPREAD = (3, 8)
 
 
@@ -142,6 +146,20 @@ def normals_of(V, T):
 	return N
 
 
+def out_of(V, T):
+	"""Each point's way out, level (a top hangs straight down over it): its
+	faces' (normals_of), or - where those face up or down, or in, as at the
+	ledge where a waistband meets what hangs below it - straight out from
+	his middle."""
+	N = normals_of(V, T)
+	N[:, 2] = 0
+	flat = V[:, :2] / np.maximum(np.hypot(V[:, 0], V[:, 1]), 1e-9)[:, None]
+	n = np.linalg.norm(N[:, :2], axis=1)
+	ok = (N[:, :2] * flat).sum(1) > 0.3 * np.maximum(n, 1e-9)
+	N[:, :2] = np.where((ok & (n > 0.3))[:, None], N[:, :2] / np.maximum(n, 1e-9)[:, None], flat)
+	return N
+
+
 for name in TOPS:
 	V = Z[name + "_V"].copy()
 	T = Z[name + "_T"]
@@ -149,9 +167,9 @@ for name in TOPS:
 	way = np.zeros_like(V)
 	for b in BOTTOMS:
 		Q = Z[b + "_V"]
-		N = normals_of(Q, Z[b + "_T"])
+		N = out_of(Q, Z[b + "_T"])
 		at, far = nearest_of(V, Q)
-		short = (GAP - ((V - Q[at]) * N[at]).sum(1)) * smooth((NEAR[0] - far) / NEAR[1])
+		short = (GAP_OF.get(name, GAP) - ((V - Q[at]) * N[at]).sum(1)) * smooth((NEAR[0] - far) / NEAR[1])
 		take = short > need
 		need[take] = short[take]
 		way[take] = N[at][take]
@@ -257,6 +275,10 @@ for name in GARMENTS:
 		mark = np.maximum(0, M[top.ravel(), 2].mean() - M[:, 2])
 	elif name == "hoodie":
 		mark = Z[name + "_hood"]
+	elif name + "_mark" in Z:
+		# (A jacket made with what it is worn over: on that, below -0.1 -
+		# street.py inner_mark.)
+		mark = Z[name + "_mark"]
 	MARK[name] = np.clip(np.round(mark * 1e5), -32767, 32767).astype(int)
 	print(f"{name} marked: {(MARK[name] > 0).sum()} of {len(M)}", file=sys.stderr)
 
@@ -313,6 +335,7 @@ UNDER = {
 	"tee": {"torso", "upperR", "upperL"},
 	"crew": ARMS,
 	"hoodie": ARMS,
+	**{j: ARMS for j in ("track", "bomber", "puffer", "varsity", "denim", "vest")},
 	"joggers": LEGS,
 	"jeans": LEGS,
 	"shorts": {"torso", "shortsR", "shortsL", "thighR", "thighL"},

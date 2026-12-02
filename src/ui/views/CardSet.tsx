@@ -13,9 +13,9 @@ import {
 } from "../components/PlayerTradingCards.tsx";
 
 // A season's set: every player's card for it, rarest first, then its other
-// cards (awards, team leaders, milestones, big games, the playoffs,
-// farewells, the draft, traded players). Filter by version or kind; tap a
-// card to see it big.
+// cards (awards, team leaders, milestones, big games, big seasons, the
+// playoffs, farewells, the draft, traded players). Filter by version or
+// kind; tap a card to see it big.
 
 const PAGE = 60;
 

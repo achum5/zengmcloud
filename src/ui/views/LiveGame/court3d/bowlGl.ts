@@ -7,13 +7,18 @@ import {
 	LIGHT_URL,
 	TONE_URL,
 } from "./bowlData.ts";
+import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import {
 	FAN_CELL,
+	FAN_PALETTE_W,
 	FAN_POSES,
+	type FanPool,
 	type SeatedCrowd,
 	shareAt,
 	takenAt,
 } from "./bowlFans.ts";
+import { FAN_SOFT, paintedFansAsked } from "./fanPictures.ts";
+import { benchStep } from "./gpu/bench.ts";
 import { COURT_W } from "./geometry.ts";
 import { BANNER_FACE, type BannerSheet } from "./arena.ts";
 import {
@@ -35,7 +40,9 @@ import { glForced } from "./sculptGl.ts";
 //   and the ribbon boards show the game's own pictures of them.
 // - Its seats, each in the light baked at it, and a fan in each that is
 //   taken (see bowlFans.ts): a picture of him stood up in it, turned to the
-//   camera - sat, up, waving or clapping as the crowd is.
+//   camera - sat, up, waving or clapping as the crowd is. Each a real 3D
+//   person rendered in Blender (bowlFanModels.ts), in his own colors - or,
+//   till those pictures are in, painted.
 // - The glass of the suites and the rails last, seen through.
 // - Every color as Blender's camera makes it (AgX, its contrast - see
 //   bowl.py export_tone): a table of them, looked up.
@@ -94,6 +101,47 @@ const LM_FADE = 1.5;
 // The fans: a little less light on them than the probe at their seat
 // takes (their clothes are no lighter than the shell's concrete).
 const FAN_LIGHT = 0.8;
+// (The people rendered in Blender: their light as it is on them there, its
+// brightest 1 - see fans.py.)
+const FAN3D_LIGHT = 1.1;
+// Where the crowd's pictures are (see bowlFanModels.ts).
+const FAN_SHEET_URLS = [0, 1, 2].map(
+	(k) => `/img/arena/fans-${k}.png?v=${FAN_SHEET.version}`,
+);
+// Each fan put together in every way he is, once a game (see bakedOf): a
+// block for each of FAN_POSES, his cell in each as big as the biggest of
+// his pictures in it (with his towel, his phone), at this much of their
+// size; the light in it over this.
+const BAKE_POSES = [
+	["sat", "satPhone"],
+	["up", "upTowel"],
+	["wave", "waveTowel"],
+	["clap"],
+	["still"],
+] as const;
+const BAKE_SCALE = 0.75;
+const BAKE_W = 2048;
+const BAKE_GAP = 4;
+const BAKE_RANGE = 2;
+export const bakeLayout = (n: number) => {
+	let y = 0;
+	const blocks = BAKE_POSES.map((names) => {
+		const cells = names.map((name) =>
+			FAN_SHEET.cells.find((c) => c.cell === name),
+		);
+		const bw = Math.ceil(
+			Math.max(...cells.map((c) => c?.wPx ?? 0)) * BAKE_SCALE,
+		);
+		const bh = Math.ceil(
+			Math.max(...cells.map((c) => c?.hPx ?? 0)) * BAKE_SCALE,
+		);
+		const cols = Math.floor((BAKE_W + BAKE_GAP) / (bw + BAKE_GAP));
+		const block = { x: 0, y, bw, bh, cols };
+		y += Math.ceil(n / cols) * (bh + BAKE_GAP);
+		return block;
+	});
+	return { w: BAKE_W, h: y, blocks };
+};
 // The banners in the rafters (see bannerData.ts): this much light on
 // them, most from in front and under them (the floor's, the catwalk's) -
 // the cloth's shade from its own folds as Blender baked it; the pole and
@@ -289,6 +337,179 @@ void main() {
 	o = vec4(tone(t.rgb / t.a * vLight), 1.0);
 }`;
 
+// A fan as one of the people rendered in Blender (see bowlFanModels.ts):
+// his picture in the cell for the way he is - sat, up, waving, clapping,
+// stood (up with his towel, waving it; sat with his phone) - each part of
+// him (FAN_PARTS) in his own color, from his row of uPal (fanPalette). Put
+// together once a game on the graphics card (FANBAKE: every fan in every
+// way he is, into a picture of them all - see bakeLayout), then drawn from
+// it as plainly as the painted fans are (FAN3D).
+const FAN3D_PARTS = FAN_PARTS.length;
+const FAN3D_CELLS = FAN_SHEET.cells.length;
+const FAN3D_POSES = BAKE_POSES.length;
+// (Which of FAN_SHEET's cells he is in: the way he is, or - his towel in
+// his hand, up or waving it; his phone, sat - the one with it.)
+const FAN3D_CELL = `
+int cellOf(int pose, int holds) {
+	if ((holds & 1) != 0 && (pose == 1 || pose == 2)) {
+		return pose + 4;
+	}
+	if ((holds & 2) != 0 && pose == 0) {
+		return 7;
+	}
+	return pose;
+}
+// Where his picture is in the baked one (px): in his pose's block, in his
+// cell of it, across its middle and down at its foot.
+vec2 bakedAt(int fan, int pose, vec4 px, vec2 corner) {
+	vec4 b = uBlock[pose];
+	float cols = uBlockCols[pose];
+	float f = float(fan);
+	float pw = px.z * ${BAKE_SCALE.toFixed(3)};
+	float ph = px.w * ${BAKE_SCALE.toFixed(3)};
+	float x = b.x + mod(f, cols) * (b.z + ${BAKE_GAP.toFixed(1)}) + floor((b.z - pw) * 0.5);
+	float y = b.y + floor(f / cols) * (b.w + ${BAKE_GAP.toFixed(1)}) + b.w - ph;
+	return vec2(x + corner.x * pw, y + (1.0 - corner.y) * ph);
+}`;
+const FANBAKE_VERT = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+in vec2 aCorner;
+uniform sampler2D uPal;
+uniform int uN;
+// Each cell: in the pictures (px: its block's left and top, a model's
+// width and height; so many models across its block).
+uniform vec4 uCellPx[${FAN3D_CELLS}];
+uniform float uCellCols[${FAN3D_CELLS}];
+uniform vec4 uBlock[${FAN3D_POSES}];
+uniform float uBlockCols[${FAN3D_POSES}];
+uniform vec2 uSheet;
+uniform vec2 uBaked;
+out vec2 vUv;
+flat out vec3 vC[${FAN3D_PARTS}];
+${FAN3D_CELL}
+vec3 lin(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+void main() {
+	int fan = gl_InstanceID % uN;
+	int pose = gl_InstanceID / uN;
+	vec4 who = texelFetch(uPal, ivec2(${FAN3D_PARTS}, fan), 0);
+	int model = int(who.r * 255.0 + 0.5);
+	int holds = int(who.g * 255.0 + 0.5);
+	int cell = cellOf(pose, holds);
+	vec4 px = uCellPx[cell];
+	gl_Position = vec4(bakedAt(fan, pose, px, aCorner) / uBaked * 2.0 - 1.0, 0.0, 1.0);
+	float m = float(model);
+	float cols = uCellCols[cell];
+	vUv = vec2(
+		px.x + mod(m, cols) * (px.z + ${FAN_SHEET.gap.toFixed(1)}) + aCorner.x * px.z,
+		px.y + floor(m / cols) * (px.w + ${FAN_SHEET.gap.toFixed(1)}) + (1.0 - aCorner.y) * px.w
+	) / uSheet;
+	for (int k = 0; k < ${FAN3D_PARTS}; k++) {
+		vC[k] = lin(texelFetch(uPal, ivec2(k, fan), 0).rgb);
+	}
+}`;
+// (Written as light over BAKE_RANGE, his share of the pixel times it - the
+// picture keeps it as people see it, finest in the dark.)
+const FANBAKE_FRAG = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+in vec2 vUv;
+flat in vec3 vC[${FAN3D_PARTS}];
+uniform sampler2DArray uSheets;
+out vec4 o;
+void main() {
+	vec3 a = textureLod(uSheets, vec3(vUv, 0.0), 0.0).rgb;
+	if (a.x < 0.004) {
+		o = vec4(0.0);
+		return;
+	}
+	vec3 b = textureLod(uSheets, vec3(vUv, 1.0), 0.0).rgb;
+	vec3 d = textureLod(uSheets, vec3(vUv, 2.0), 0.0).rgb;
+	vec3 c = vC[0] * a.y + vC[1] * a.z + vC[2] * b.x + vC[3] * b.y +
+		vC[4] * b.z + vC[5] * d.x + vC[6] * d.y + vC[7] * d.z;
+	// (The light on him there - every part's share of it adds up to all of
+	// it - its shadows softened: lit as much from all round him as the
+	// stands are, not from the one side Blender lit him from.)
+	float k = ${FAN_SHEET.shadeMax.toFixed(2)} / a.x;
+	float l = max((a.y + a.z + b.x + b.y + b.z + d.x + d.y + d.z) * k, 1e-4);
+	vec3 lit = c * k * (pow(l, ${FAN_SOFT.toFixed(2)}) / l);
+	o = vec4(min(lit / ${BAKE_RANGE.toFixed(1)}, vec3(1.0)) * a.x, a.x);
+}`;
+const FAN3D_VERT = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+in vec2 aCorner;
+in vec4 aSeat;
+in vec4 aSeatL;
+in vec4 aFan;
+uniform mat4 uM;
+uniform float uUnit;
+uniform float uBright;
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform float uTaken;
+uniform vec3 uStand[3];
+uniform sampler2D uPal;
+// Each cell: in the pictures (px: its block's left and top, a model's
+// width and height), and in the building (feet: its left edge from his
+// middle, its width, its height).
+uniform vec4 uCellPx[${FAN3D_CELLS}];
+uniform vec4 uCellFt[${FAN3D_CELLS}];
+uniform vec4 uBlock[${FAN3D_POSES}];
+uniform float uBlockCols[${FAN3D_POSES}];
+uniform vec2 uBaked;
+out vec2 vUv;
+out vec3 vLight;
+${FAN3D_CELL}
+void main() {
+	if (aFan.y > uTaken) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		return;
+	}
+	int flags = int(aFan.w + 0.5);
+	vec3 st = uStand[flags & 3];
+	int pose = 0;
+	if (st.x * 65535.0 > aFan.z) {
+		pose = st.y > 0.5 ? 2 : st.y < -0.5 ? 4 : 1;
+	} else if (st.z > 0.5 && (flags & 4) != 0) {
+		pose = 3;
+	}
+	int fan = int(aFan.x + 0.5);
+	int holds = int(texelFetch(uPal, ivec2(${FAN3D_PARTS}, fan), 0).g * 255.0 + 0.5);
+	int cell = cellOf(pose, holds);
+	vec4 ft = uCellFt[cell];
+	float an = aSeat.w / 32767.0 * 3.14159265;
+	vec2 f = vec2(cos(an), sin(an));
+	vec3 at = aSeat.xyz * uUnit + vec3(f * 0.15, 0.0);
+	vec3 p = at + uRight * (ft.y + aCorner.x * ft.z) +
+		uUp * (aCorner.y * ft.w - ${FAN_SHEET.under.toFixed(2)});
+	vec4 base = uM * vec4(at, 1.0);
+	vec4 clip = uM * vec4(p, 1.0);
+	gl_Position = vec4(clip.xy, base.z / base.w * clip.w, clip.w);
+	vUv = bakedAt(fan, pose, uCellPx[cell], aCorner) / uBaked;
+	// (Down at his seat, in the shadow of the row in front.)
+	vLight = aSeatL.rgb * aSeatL.rgb * uBright * ${FAN3D_LIGHT.toFixed(2)} *
+		mix(0.5, 1.0, smoothstep(0.0, 2.1, aCorner.y * ft.w));
+}`;
+const FAN3D_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec3 vLight;
+uniform sampler2D uBakedFans;
+out vec4 o;
+${TONE}
+void main() {
+	vec4 t = texture(uBakedFans, vUv);
+	if (t.a < 0.5) {
+		discard;
+	}
+	o = vec4(tone(t.rgb / t.a * ${BAKE_RANGE.toFixed(1)} * vLight), 1.0);
+}`;
+
 // A picture laid flat in the building (the score on the ribbon): given
 // off (uLit 0) or lit (its light, 1).
 const CARD_VERT = `#version 300 es
@@ -447,10 +668,25 @@ type Card = {
 	shell: Prog;
 	seats: Prog;
 	fans: Prog;
+	// The people rendered in Blender (unless they won't compile here):
+	// each put together once a game, then drawn.
+	fans3d?: Prog;
+	fanBake?: Prog;
+	bakeVao?: WebGLVertexArrayObject;
 	card: Prog;
 	shellVao: WebGLVertexArrayObject;
 	seatVao: WebGLVertexArrayObject;
 	fanVao: WebGLVertexArrayObject;
+	fan3dVao?: WebGLVertexArrayObject;
+	// Their pictures, while they are wanted (see sheetsOf); each fan's
+	// colors, and whose they are; them all put together (see bakedOf), and
+	// whose - or that they can't be here.
+	sheets?: WebGLTexture;
+	pal: WebGLTexture;
+	baked?: WebGLTexture;
+	bakedFor?: FanPool;
+	bakedSize?: string;
+	bakeFails?: boolean;
 	cardVao: WebGLVertexArrayObject;
 	cardBuf: WebGLBuffer;
 	fanBuf: WebGLBuffer;
@@ -469,6 +705,7 @@ type Card = {
 let card: Card | null | undefined;
 let toneImg: HTMLImageElement | undefined;
 let lightImg: HTMLImageElement | undefined;
+let sheetImgs: HTMLImageElement[] | undefined;
 
 const compile = (
 	gl: WebGL2RenderingContext,
@@ -655,6 +892,8 @@ const onto = (
 	if (!shell || !seats || !fans || !cardP) {
 		return null;
 	}
+	const fans3d = compile(gl, FAN3D_VERT, FAN3D_FRAG);
+	const fanBake = compile(gl, FANBAKE_VERT, FANBAKE_FRAG);
 	// The shell.
 	const shellVao = gl.createVertexArray();
 	gl.bindVertexArray(shellVao);
@@ -754,21 +993,9 @@ const onto = (
 	attrib(gl, seats, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
 	attrib(gl, seats, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
 	buffer(gl, model.index, gl.ELEMENT_ARRAY_BUFFER);
-	const fanVao = gl.createVertexArray();
-	gl.bindVertexArray(fanVao);
-	attrib(
-		gl,
-		fans,
-		"aCorner",
-		buffer(gl, new Float32Array([0, 0, 1, 0, 1, 1, 0, 1])),
-		2,
-		gl.FLOAT,
-		false,
-		8,
-		0,
-	);
-	attrib(gl, fans, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
-	attrib(gl, fans, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
+	// (Off the seats' before the quad's corners are bound: see fanVaoOf.)
+	gl.bindVertexArray(null);
+	const cornerBuf = buffer(gl, new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]));
 	const fanBuf = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, fanBuf);
 	gl.bufferData(
@@ -776,8 +1003,30 @@ const onto = (
 		new Uint16Array(bowl.seats * 4),
 		gl.DYNAMIC_DRAW,
 	);
-	attrib(gl, fans, "aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8, 0, 1);
-	buffer(gl, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.ELEMENT_ARRAY_BUFFER);
+	const quadBuf = buffer(
+		gl,
+		new Uint16Array([0, 1, 2, 0, 2, 3]),
+		gl.ELEMENT_ARRAY_BUFFER,
+	);
+	const fanVaoOf = (prog: Prog) => {
+		const vao = gl.createVertexArray();
+		gl.bindVertexArray(vao);
+		attrib(gl, prog, "aCorner", cornerBuf, 2, gl.FLOAT, false, 8, 0);
+		attrib(gl, prog, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
+		attrib(gl, prog, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
+		attrib(gl, prog, "aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8, 0, 1);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadBuf);
+		return vao;
+	};
+	const fanVao = fanVaoOf(fans);
+	const fan3dVao = fans3d ? fanVaoOf(fans3d) : undefined;
+	let bakeVao: WebGLVertexArrayObject | undefined;
+	if (fanBake) {
+		bakeVao = gl.createVertexArray();
+		gl.bindVertexArray(bakeVao);
+		attrib(gl, fanBake, "aCorner", cornerBuf, 2, gl.FLOAT, false, 8, 0);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadBuf);
+	}
 	// The pictures laid in it.
 	const cardVao = gl.createVertexArray();
 	gl.bindVertexArray(cardVao);
@@ -818,8 +1067,41 @@ const onto = (
 	}
 	gl.useProgram(fans.p);
 	gl.uniform1i(fans.u("uAtlas"), 3);
+	const { cells, size } = FAN_SHEET;
+	if (fans3d) {
+		gl.useProgram(fans3d.p);
+		gl.uniform1i(fans3d.u("uTone"), 0);
+		gl.uniform1i(fans3d.u("uBakedFans"), 6);
+		gl.uniform1i(fans3d.u("uPal"), 7);
+		gl.uniform4fv(
+			fans3d.u("uCellPx"),
+			cells.flatMap((c) => [c.x, c.top, c.wPx, c.hPx]),
+		);
+		gl.uniform4fv(
+			fans3d.u("uCellFt"),
+			cells.flatMap((c) => [c.cols, c.left, c.w, c.h]),
+		);
+	}
+	if (fanBake) {
+		gl.useProgram(fanBake.p);
+		gl.uniform1i(fanBake.u("uSheets"), 6);
+		gl.uniform1i(fanBake.u("uPal"), 7);
+		gl.uniform4fv(
+			fanBake.u("uCellPx"),
+			cells.flatMap((c) => [c.x, c.top, c.wPx, c.hPx]),
+		);
+		gl.uniform1fv(
+			fanBake.u("uCellCols"),
+			cells.map((c) => c.cols),
+		);
+		gl.uniform2f(fanBake.u("uSheet"), size[0], size[1]);
+	}
 	gl.useProgram(cardP.p);
 	gl.uniform1i(cardP.u("uPic"), 4);
+	const pal = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, pal);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
 	const c: Card = {
 		gl,
@@ -827,6 +1109,10 @@ const onto = (
 		shell,
 		seats,
 		fans,
+		...(fans3d && fan3dVao && fanBake && bakeVao
+			? { fans3d, fan3dVao, fanBake, bakeVao }
+			: {}),
+		pal,
 		card: cardP,
 		shellVao,
 		seatVao,
@@ -937,6 +1223,203 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 	);
 	c.light = t ?? undefined;
 	return c.light;
+};
+
+// The crowd's pictures (the people rendered in Blender: see
+// bowlFanModels.ts), once all three are in - numbers, not a picture's
+// colors, so as they are; shrunk smoothly into the distance.
+const sheetsOf = (c: Card): WebGLTexture | undefined => {
+	if (c.sheets) {
+		return c.sheets;
+	}
+	sheetImgs ??= FAN_SHEET_URLS.map((url) => {
+		const img = new Image();
+		img.src = url;
+		return img;
+	});
+	const [w, h] = FAN_SHEET.size;
+	if (
+		!sheetImgs.every(
+			(img) =>
+				img.complete && img.naturalWidth === w && img.naturalHeight === h,
+		)
+	) {
+		return undefined;
+	}
+	const { gl } = c;
+	const t = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE6);
+	gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+	gl.texParameteri(
+		gl.TEXTURE_2D_ARRAY,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.texStorage3D(
+		gl.TEXTURE_2D_ARRAY,
+		Math.floor(Math.log2(Math.max(w, h))) + 1,
+		gl.RGB8,
+		w,
+		h,
+		sheetImgs.length,
+	);
+	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+	sheetImgs.forEach((img, k) => {
+		gl.texSubImage3D(
+			gl.TEXTURE_2D_ARRAY,
+			0,
+			0,
+			0,
+			k,
+			w,
+			h,
+			1,
+			gl.RGB,
+			gl.UNSIGNED_BYTE,
+			img,
+		);
+	});
+	gl.pixelStorei(
+		gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+		gl.BROWSER_DEFAULT_WEBGL,
+	);
+	gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+	c.sheets = t ?? undefined;
+	return c.sheets;
+};
+
+// Every fan put together in every way he is, in his own colors, on the
+// card (FANBAKE) - once his crowd's pictures are in, and again for each
+// crowd; the pictures they are made from let go of after. Undefined till
+// then, or if it can't be done here.
+const bakedOf = (c: Card, pool: FanPool): WebGLTexture | undefined => {
+	if (c.baked && c.bakedFor === pool) {
+		return c.baked;
+	}
+	const { gl, fanBake, fans3d, bakeVao } = c;
+	if (!fanBake || !fans3d || !bakeVao || !pool.palette || c.bakeFails) {
+		return undefined;
+	}
+	const sheets = sheetsOf(c);
+	if (!sheets) {
+		return undefined;
+	}
+	const lay = bakeLayout(pool.n);
+	// (His colors.)
+	gl.activeTexture(gl.TEXTURE7);
+	gl.bindTexture(gl.TEXTURE_2D, c.pal);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA8,
+		FAN_PALETTE_W,
+		pool.n,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		pool.palette,
+	);
+	// (The picture they go in, as big as they take - kept as people see
+	// light, finest in the dark.)
+	gl.activeTexture(gl.TEXTURE6);
+	const size = `${lay.w}x${lay.h}`;
+	if (!c.baked || c.bakedSize !== size) {
+		if (c.baked) {
+			gl.deleteTexture(c.baked);
+		}
+		const t = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, t);
+		gl.texStorage2D(
+			gl.TEXTURE_2D,
+			Math.floor(Math.log2(Math.max(lay.w, lay.h))) + 1,
+			gl.SRGB8_ALPHA8,
+			lay.w,
+			lay.h,
+		);
+		gl.texParameteri(
+			gl.TEXTURE_2D,
+			gl.TEXTURE_MIN_FILTER,
+			gl.LINEAR_MIPMAP_LINEAR,
+		);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		c.baked = t ?? undefined;
+		c.bakedSize = size;
+	}
+	if (!c.baked) {
+		c.bakeFails = true;
+		return undefined;
+	}
+	gl.bindTexture(gl.TEXTURE_2D, null);
+	gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheets);
+	const blocks = lay.blocks.flatMap((b) => [b.x, b.y, b.bw, b.bh]);
+	const blockCols = lay.blocks.map((b) => b.cols);
+	// (Drawn into it, whatever the card was drawing into put back after.)
+	const was = {
+		draw: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer,
+		read: gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer,
+		scissor: gl.isEnabled(gl.SCISSOR_TEST),
+	};
+	const fb = gl.createFramebuffer();
+	gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+	gl.framebufferTexture2D(
+		gl.FRAMEBUFFER,
+		gl.COLOR_ATTACHMENT0,
+		gl.TEXTURE_2D,
+		c.baked,
+		0,
+	);
+	const ok =
+		gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+	if (ok) {
+		gl.viewport(0, 0, lay.w, lay.h);
+		gl.disable(gl.SCISSOR_TEST);
+		gl.disable(gl.DEPTH_TEST);
+		gl.disable(gl.BLEND);
+		gl.disable(gl.CULL_FACE);
+		gl.clearColor(0, 0, 0, 0);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		gl.useProgram(fanBake.p);
+		gl.uniform1i(fanBake.u("uN"), pool.n);
+		gl.uniform4fv(fanBake.u("uBlock"), blocks);
+		gl.uniform1fv(fanBake.u("uBlockCols"), blockCols);
+		gl.uniform2f(fanBake.u("uBaked"), lay.w, lay.h);
+		gl.bindVertexArray(bakeVao);
+		gl.drawElementsInstanced(
+			gl.TRIANGLES,
+			6,
+			gl.UNSIGNED_SHORT,
+			0,
+			pool.n * BAKE_POSES.length,
+		);
+	}
+	gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was.draw);
+	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was.read);
+	if (was.scissor) {
+		gl.enable(gl.SCISSOR_TEST);
+	}
+	gl.deleteFramebuffer(fb);
+	// (The pictures they were made from, let go of till the next crowd.)
+	gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+	gl.deleteTexture(sheets);
+	c.sheets = undefined;
+	if (!ok) {
+		c.bakeFails = true;
+		return undefined;
+	}
+	gl.bindTexture(gl.TEXTURE_2D, c.baked);
+	gl.generateMipmap(gl.TEXTURE_2D);
+	// (Where each is in it, to draw them from it.)
+	gl.useProgram(fans3d.p);
+	gl.uniform4fv(fans3d.u("uBlock"), blocks);
+	gl.uniform1fv(fans3d.u("uBlockCols"), blockCols);
+	gl.uniform2f(fans3d.u("uBaked"), lay.w, lay.h);
+	c.bakedFor = pool;
+	return c.baked;
 };
 
 // The card for this bowl: made the first time it is wanted.
@@ -1322,9 +1805,29 @@ export const paintBowlOn = (
 	if (!tone) {
 		return false;
 	}
+	// (What was on the units the fans take, put back after: the men's numbers
+	// stay on theirs from their rows to their bodies - see gpu/men.ts
+	// MAN_BONES_UNIT.)
+	const was = gl.getParameter(gl.ACTIVE_TEXTURE) as number;
+	const kept = KEPT_UNITS.map((unit) => {
+		gl.activeTexture(gl.TEXTURE0 + unit);
+		return [
+			gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null,
+			gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY) as WebGLTexture | null,
+		] as const;
+	});
 	paint(c, tone, cam, bowl, look, W, H);
+	KEPT_UNITS.forEach((unit, k) => {
+		gl.activeTexture(gl.TEXTURE0 + unit);
+		gl.bindTexture(gl.TEXTURE_2D, kept[k]![0]);
+		gl.bindTexture(gl.TEXTURE_2D_ARRAY, kept[k]![1]);
+	});
+	gl.activeTexture(was);
 	return true;
 };
+// (The fans' own: their picture, or the sheets it is made from, on 6, their
+// colors on 7.)
+const KEPT_UNITS = [6, 7] as const;
 
 // Whether the camera sees the near side's stands (past the near sideline's
 // front of them): from anywhere in front of them, or from over them looking
@@ -1343,6 +1846,16 @@ const paint = (
 	H: number,
 ) => {
 	const { gl } = c;
+	// (The fans as the people rendered in Blender: put together first, if
+	// they are not yet - painted till they are. Painted, too, under a test
+	// of the card: see gpu/bench.ts.)
+	const baked =
+		c.fans3d &&
+		look.crowd.pool.palette &&
+		!paintedFansAsked() &&
+		benchStep()?.cut !== "fans"
+			? bakedOf(c, look.crowd.pool)
+			: undefined;
 	gl.viewport(0, 0, W, H);
 	gl.clearColor(0.027, 0.024, 0.039, 1);
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1399,34 +1912,43 @@ const paint = (
 		seats,
 	);
 
-	// The fans in them.
+	// The fans in them: the people rendered in Blender, once their
+	// pictures are in - painted till then.
 	const crowd = look.crowd;
-	gl.useProgram(c.fans.p);
 	if (c.crowd !== crowd) {
 		c.crowd = crowd;
 		gl.bindBuffer(gl.ARRAY_BUFFER, c.fanBuf);
 		gl.bufferSubData(gl.ARRAY_BUFFER, 0, crowd.seat);
 	}
-	gl.activeTexture(gl.TEXTURE3);
-	upload(gl, c.slots.atlas, crowd.pool.atlas, 3);
-	gl.uniformMatrix4fv(c.fans.u("uM"), false, m);
-	gl.uniform1f(c.fans.u("uUnit"), bowl.unit);
-	gl.uniform1f(c.fans.u("uBright"), bowl.brightest);
+	const fp = baked && c.fans3d ? c.fans3d : c.fans;
+	gl.useProgram(fp.p);
+	if (baked) {
+		gl.activeTexture(gl.TEXTURE6);
+		gl.bindTexture(gl.TEXTURE_2D, baked);
+		gl.activeTexture(gl.TEXTURE7);
+		gl.bindTexture(gl.TEXTURE_2D, c.pal);
+	} else {
+		gl.activeTexture(gl.TEXTURE3);
+		upload(gl, c.slots.atlas, crowd.pool.atlas, 3);
+		gl.uniform1f(fp.u("uPool"), crowd.pool.n);
+		gl.uniform2f(fp.u("uGrid"), crowd.pool.cols, crowd.pool.rows);
+	}
+	gl.uniformMatrix4fv(fp.u("uM"), false, m);
+	gl.uniform1f(fp.u("uUnit"), bowl.unit);
+	gl.uniform1f(fp.u("uBright"), bowl.brightest);
 	const rl = Math.hypot(cam.right.x, cam.right.y) || 1;
-	gl.uniform3f(c.fans.u("uRight"), cam.right.x / rl, cam.right.y / rl, 0);
-	gl.uniform3f(c.fans.u("uUp"), cam.up.x, cam.up.y, cam.up.z);
-	gl.uniform1f(c.fans.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
+	gl.uniform3f(fp.u("uRight"), cam.right.x / rl, cam.right.y / rl, 0);
+	gl.uniform3f(fp.u("uUp"), cam.up.x, cam.up.y, cam.up.z);
+	gl.uniform1f(fp.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
 	gl.uniform3fv(
-		c.fans.u("uStand"),
+		fp.u("uStand"),
 		look.stands.flatMap((s) => [
 			s.up,
 			s.wave ? 1 : s.still ? -1 : 0,
 			s.clap ? 1 : 0,
 		]),
 	);
-	gl.uniform1f(c.fans.u("uPool"), crowd.pool.n);
-	gl.uniform2f(c.fans.u("uGrid"), crowd.pool.cols, crowd.pool.rows);
-	gl.bindVertexArray(c.fanVao);
+	gl.bindVertexArray(fp === c.fans ? c.fanVao : c.fan3dVao!);
 	gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, seats);
 
 	// The pictures laid in it: the score on the ribbon.

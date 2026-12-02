@@ -14,6 +14,8 @@ import {
 	teamColor,
 } from "./arena.ts";
 import type { Bowl } from "./bowlData.ts";
+import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
+import { FAN_SHOES, fanHair, fanModelOf } from "./fanPictures.ts";
 import type { CrowdFace } from "./crowdFaces.ts";
 import { COURT_W } from "./geometry.ts";
 
@@ -42,10 +44,15 @@ export const FAN_POSES = ["sat", "up", "wave", "clap", "still"] as const;
 const COLS = 32;
 
 export type FanPool = {
+	// The fans painted (see drawFan): made the first time it is wanted -
+	// only if the people rendered in Blender can't be drawn (see
+	// bowlFanModels.ts, fanPalette).
 	atlas: HTMLCanvasElement;
 	n: number;
 	cols: number;
 	rows: number;
+	// Each fan as one of the people rendered in Blender, in his colors.
+	palette?: Uint8Array;
 };
 
 // Who is in a seat, four numbers to it: which fan (0..n-1), how badly he
@@ -75,7 +82,16 @@ export type FanLook = {
 	fist: boolean;
 	reach: number;
 	towel?: string;
+	// As one of the people rendered in Blender (bowlFanModels.ts): which,
+	// his hair's color and his shoes', his jersey's trim.
+	model: number;
+	hair: string;
+	shoes: string;
+	trim: string;
 };
+
+// Who he is among the people rendered in Blender: see fanPictures.ts.
+export { type FanWho, fanModelOf } from "./fanPictures.ts";
 
 // Who the fans are: as paintStands picks them - a good third of the house
 // in the home colors, a few in the visitors', the rest in what people wear;
@@ -94,8 +110,10 @@ export const fanLooks = (
 	const homeC = [teamColor(home, 0, "#8c1d40"), teamColor(home, 1, "#f2c14e")];
 	const awayC = [teamColor(away, 0, "#1d3461"), teamColor(away, 1, "#f28c28")];
 	const shirts = playoffs ? colorOutOf(home) : undefined;
-	// (Who came in his own clothes, decided apart from everything else.)
+	// (Who came in his own clothes, decided apart from everything else; and
+	// who he is as one of the people rendered in Blender.)
 	const outRng = makeCourtRng(`bowl-fans-out|${seed}`);
+	const realRng = makeCourtRng(`bowl-fans-real|${seed}`);
 	const out: FanLook[] = [];
 	for (let i = 0; i < n; i++) {
 		const r = rng();
@@ -136,6 +154,28 @@ export const fanLooks = (
 					? "#f4f4f4"
 					: homeC[0]!
 				: undefined;
+		const coat = jacket && jacket !== color ? jacket : undefined;
+		const female = face?.female ?? realRng() < 0.35;
+		const model = fanModelOf(
+			{
+				kid,
+				female,
+				outfit: jersey ? "jersey" : coat ? "zip" : "tee",
+				cap: !!cap,
+			},
+			realRng(),
+		);
+		const hair = fanHair(realRng(), female, kid);
+		const shoes = FAN_SHOES[Math.floor(realRng() * FAN_SHOES.length)]!;
+		// (A jersey's trim in the team's other color; anybody else's white.)
+		const trim =
+			color === homeC[0]
+				? homeC[1]!
+				: color === homeC[1]
+					? homeC[0]!
+					: color === awayC[0]
+						? awayC[1]!
+						: "#f2f2f2";
 		out.push({
 			color,
 			homeFan,
@@ -145,6 +185,10 @@ export const fanLooks = (
 			fist,
 			reach: 1.25 + rng() * 0.45,
 			...(towel ? { towel } : {}),
+			model,
+			hair,
+			shoes,
+			trim,
 			fan: {
 				bodyW: (1.3 + rng() * 0.38) * (kid ? 0.84 : 1.08),
 				color,
@@ -160,7 +204,83 @@ export const fanLooks = (
 	return out;
 };
 
+// EACH FAN'S COLORS, for the people rendered in Blender: a row each, a
+// color (RGB) for each part of him (FAN_PARTS) - then which of them he is,
+// and whether he waves a towel (1) or looks at his phone (2).
+export const FAN_PALETTE_W = FAN_PARTS.length + 1;
+const rgbOf = (c: string): [number, number, number] => {
+	const h = c.startsWith("#") ? c.slice(1) : "";
+	const full =
+		h.length === 3
+			? h
+					.split("")
+					.map((x) => x + x)
+					.join("")
+			: h;
+	if (!/^[\da-f]{6}$/i.test(full)) {
+		return [128, 128, 128];
+	}
+	return [0, 2, 4].map((i) => Number.parseInt(full.slice(i, i + 2), 16)) as [
+		number,
+		number,
+		number,
+	];
+};
+export const fanPalette = (looks: FanLook[]): Uint8Array => {
+	const W = FAN_PALETTE_W;
+	const out = new Uint8Array(looks.length * W * 4);
+	looks.forEach((l, i) => {
+		const m = FAN_SHEET.models[l.model];
+		const top =
+			m?.outfit === "zip" || m?.outfit === "suit"
+				? (l.fan.jacket ?? l.color)
+				: l.color;
+		const top2 =
+			m?.outfit === "zip" || m?.outfit === "suit"
+				? m.outfit === "suit"
+					? "#ededed"
+					: l.color
+				: l.trim;
+		// (His towel, or his phone - one or the other in his hand.)
+		const extra = l.towel ?? (l.phone ? "#141518" : "#f4f4f4");
+		const parts: Record<(typeof FAN_PARTS)[number], string> = {
+			skin: l.fan.skin,
+			top,
+			top2,
+			pants: l.fan.pants,
+			hair: l.hair,
+			shoes: l.shoes,
+			cap: l.fan.cap ?? l.color,
+			extra,
+		};
+		FAN_PARTS.forEach((p, k) => {
+			out.set([...rgbOf(parts[p]), 255], (i * W + k) * 4);
+		});
+		out.set(
+			[l.model, (l.towel ? 1 : 0) | (l.phone && !l.towel ? 2 : 0), 0, 255],
+			(i * W + W - 1) * 4,
+		);
+	});
+	return out;
+};
+
 export const paintFanPool = (looks: FanLook[]): FanPool => {
+	const n = looks.length;
+	const rows = Math.ceil((n * FAN_POSES.length) / COLS);
+	let atlas: HTMLCanvasElement | undefined;
+	return {
+		get atlas() {
+			atlas ??= paintAtlas(looks);
+			return atlas;
+		},
+		n,
+		cols: COLS,
+		rows,
+		palette: fanPalette(looks),
+	};
+};
+
+const paintAtlas = (looks: FanLook[]): HTMLCanvasElement => {
 	const { w, h, seat, px } = FAN_CELL;
 	const cw = Math.round(w * px);
 	const ch = Math.round(h * px);
@@ -208,7 +328,7 @@ export const paintFanPool = (looks: FanLook[]): FanPool => {
 			ctx.restore();
 		});
 	});
-	return { atlas, n, cols: COLS, rows };
+	return atlas;
 };
 
 // Which stands a seat is in, by the way it faces: along the far side (0),

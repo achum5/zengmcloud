@@ -215,6 +215,29 @@ def leader(c):
 	return face
 
 
+def feat(c):
+	"""Big seasons: a honeycomb, each cell tipped one of three ways, so a
+	third of them light together."""
+	face = sheet(c, "#ffd0ea", 0.11)
+	size = 9.0
+	q = (math.sqrt(3) / 3 * c.x - c.y / 3) / size
+	r = (2 / 3 * c.y) / size
+	# The cell a spot is in: round the three cube coordinates, then mend
+	# the one that was rounded furthest.
+	x, z = q, r
+	y = -x - z
+	rx, ry, rz = np.round(x), np.round(y), np.round(z)
+	dx, dy, dz = np.abs(rx - x), np.abs(ry - y), np.abs(rz - z)
+	rx = np.where((dx > dy) & (dx > dz), -ry - rz, rx)
+	rz = np.where((dz > dy) & ~((dx > dy) & (dx > dz)), -rx - ry, rz)
+	mx = size * math.sqrt(3) * (rx + rz / 2)
+	my = size * 1.5 * rz
+	way = np.radians(((rx - rz) % 3) * 120.0 + 30.0)
+	face.height += 0.055 * ((c.x - mx) * np.cos(way) + (c.y - my) * np.sin(way))
+	face.height += 4.0 * (noise(c, 120, 141) - 0.5)
+	return face
+
+
 def farewell(c):
 	"""A farewell: rows of fans, each over the row above it, ribbed from its
 	middle - the plasterwork over an old stage."""
@@ -307,6 +330,11 @@ FOILS = {
 		leader,
 		room(hue=(0.6, 0.05), sat=0.2, dim=0.03, bars=1.5, white=0.5),
 		dict(floor=0.34, gain=0.85, dark=0.1, wash="#262a33", wash_alpha=0.62),
+	),
+	"feat": (
+		feat,
+		room(hue=(0.87, 0.07), sat=0.75, bars=1.3),
+		dict(floor=0.3, gain=0.9, dark=0.12, wash="#d0308f", wash_alpha=0.22),
 	),
 	"farewell": (
 		farewell,

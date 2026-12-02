@@ -2,9 +2,13 @@ import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { compileStaged, type StageInput } from "./director.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
-import { partsOf } from "./parts.ts";
+import { evalPlayer } from "./evaluate.ts";
+import { mergeCourt, partsOf } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
+import { startsOf } from "./starts.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
+import { pickShotSpots, withShotsAt } from "../../../../common/shotSpots.ts";
+import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGameForTests.ts";
 
 // THE SAME GAME ON EVERY DEVICE (see sameMath.ts, parts.ts, follow.ts): a
 // part of a game, staged, is the very same - to the bit - wherever and
@@ -20,9 +24,15 @@ beforeAll(async () => {
 });
 const here = new URL(".", import.meta.url);
 
-// What staging runs: the court worker's (src/court) and the page's putting
-// the parts together.
-const STAGING = ["director.ts", "shotSpots.ts", "learned/load.ts", "parts.ts"];
+// What staging runs: the court worker's (src/court) - each part, then each
+// man's strides through it - and the page's putting the parts together.
+const STAGING = [
+	"director.ts",
+	"shotSpots.ts",
+	"learned/load.ts",
+	"parts.ts",
+	"starts.ts",
+];
 // (Not staging, though staging's files bring them in: the lab's movement,
 // in tests only - see director.ts's `moves` - and the word a staging worker
 // sends that it is still at it, which changes nothing staged.)
@@ -110,8 +120,9 @@ describe("3D: the same game staged on every device", () => {
 		setNets(undefined);
 	});
 
-	// A part staged as the court worker stages it, with every sum of the
-	// device's own that staging might reach for counted.
+	// A part staged as the court worker stages it - then each man's strides
+	// through it, as it does next - with every sum of the device's own that
+	// staging might reach for counted.
 	const OWN = [
 		"random",
 		"cbrt",
@@ -139,7 +150,9 @@ describe("3D: the same game staged on every device", () => {
 		performance.now = count("performance.now", now.bind(performance));
 		Date.now = count("Date.now", dateNow);
 		try {
-			return withSpots(compileStaged(input));
+			const tl = withSpots(compileStaged(input));
+			startsOf(tl);
+			return tl;
 		} finally {
 			for (const [name, f] of was) {
 				(Math as any)[name] = f;
@@ -200,8 +213,32 @@ describe("3D: the same game staged on every device", () => {
 		({ possession }) => {
 			const switches = { step: true, possession, learned: true };
 			const seed = `same-${possession}`;
-			const game = { ...fakeGame(seed, 50), gid: gidOf(seed), ...switches };
-			const other = { ...fakeGame("same-other", 15), gid: 9, ...switches };
+			// (Each with ratings: the possession sim's men each step their own
+			// way - see possession/gait.ts.)
+			const rated = (g: ReturnType<typeof fakeGame>) => ({
+				...g,
+				players: g.players.map((p, i) => ({
+					...p,
+					ratings: {
+						hgt: 20 + 13 * (i % 6),
+						spd: 50 + 7 * (i % 5),
+						jmp: 45 + 5 * (i % 7),
+						stre: 40 + 6 * (i % 6),
+						diq: 45 + 8 * (i % 4),
+						oiq: 45 + 6 * (i % 5),
+					},
+				})),
+			});
+			const game = {
+				...rated(fakeGame(seed, 50)),
+				gid: gidOf(seed),
+				...switches,
+			};
+			const other = {
+				...rated(fakeGame("same-other", 15)),
+				gid: 9,
+				...switches,
+			};
 			const parts = partsOf(game.events);
 			assert.isAtLeast(parts.length, 3);
 			const end = parts.at(-1)!.to;
@@ -216,13 +253,96 @@ describe("3D: the same game staged on every device", () => {
 			for (const p of partsOf(other.events)) {
 				stage({ ...other, part: p, last: false }, own);
 			}
-			stage({ ...game, ...part(0) }, own);
+			const first = stage({ ...game, ...part(0) }, own);
 			stage({ ...game, ...part(2) }, own);
 			const after = stage({ ...game, ...part(1) }, own);
 			assert.isAbove(alone.beats.length, 10);
+			// (Each man's strides through it with it - see starts.ts - and,
+			// the possession sim's, his steps.)
+			assert.isTrue(
+				[...alone.tracks.values()].some((tr) =>
+					tr.moves.some((mv) => mv.strides !== undefined),
+				),
+			);
+			assert.strictEqual((alone.keptSteps?.[0]?.size ?? 0) > 0, possession);
 			assert.strictEqual(firstDiff(alone, after), undefined);
 			assert.deepEqual(Object.fromEntries(own), {});
+			// And played: a moment on from where it takes over, the part on its
+			// own - a clip of it - is the game played on into it (see
+			// evaluate.ts's tookOver): every man where he is, to within a
+			// hundredth of a foot, and turned the same way.
+			const into = mergeCourt(first, after);
+			const at = alone.from!;
+			let far = 0;
+			let round = 0;
+			for (let t = at + 1200; t < at + 12_000; t += 100) {
+				for (const pid of alone.tracks.keys()) {
+					const a = evalPlayer(alone, pid, t);
+					const b = evalPlayer(into, pid, t);
+					if (a.shown) {
+						far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+						round = Math.max(
+							round,
+							Math.abs(
+								Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw)),
+							),
+						);
+					}
+				}
+			}
+			assert.isBelow(far, 0.01);
+			assert.isBelow(round, 0.01);
 		},
 		240_000,
 	);
+
+	// The same, on a game the real sim played - a made-up game never shows
+	// what a real quarter's first seconds do to each man's turning and steps
+	// (a recap clip of them had men facing the wrong way till 933).
+	test("a clip from a quarter's first seconds is the game's own, on a real game", async () => {
+		const real = await simRealGame(11);
+		const gid = 4242;
+		const events = structuredClone(real.events);
+		pickShotSpots(events, gid);
+		const game = {
+			events: withShotsAt(events),
+			players: real.players,
+			gid,
+			gender: "male" as const,
+			step: true,
+			possession: false,
+			floor: false,
+			learned: true,
+			moves: false,
+		};
+		const parts = partsOf(game.events);
+		const end = parts.at(-1)!.to;
+		const own = new Map<string, number>();
+		const staged = (k: number) =>
+			stage({ ...game, part: parts[k]!, last: parts[k]!.to === end }, own);
+		const first = staged(0);
+		const alone = staged(1);
+		assert.deepEqual(Object.fromEntries(own), {});
+		const into = mergeCourt(first, structuredClone(alone));
+		const at = alone.from!;
+		let far = 0;
+		let round = 0;
+		for (let t = at + 1200; t < at + 12_000; t += 100) {
+			for (const pid of alone.tracks.keys()) {
+				const a = evalPlayer(alone, pid, t);
+				const b = evalPlayer(into, pid, t);
+				if (a.shown) {
+					far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+					round = Math.max(
+						round,
+						Math.abs(
+							Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw)),
+						),
+					);
+				}
+			}
+		}
+		assert.isBelow(far, 0.01);
+		assert.isBelow(round, 0.01);
+	}, 240_000);
 });

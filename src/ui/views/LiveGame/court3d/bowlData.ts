@@ -223,11 +223,11 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 
 // Fetched once a visit (bump the v when bowl.py's export is run again: the
 // browser keeps the old one otherwise).
-const URL = "/img/arena/bowl.bin?v=5";
+const URL = "/img/arena/bowl.bin?v=6";
 export const TONE_URL = "/img/arena/bowl-tone.png?v=1";
 // The light of the stands and the suites as a picture (the square root of
 // its share of the brightest, as the points'), sharper than the points'.
-export const LIGHT_URL = "/img/arena/bowl-light.webp?v=2";
+export const LIGHT_URL = "/img/arena/bowl-light.webp?v=3";
 let loading: Promise<Bowl | undefined> | undefined;
 let loaded: Bowl | undefined;
 export const loadBowl = (): Promise<Bowl | undefined> =>
