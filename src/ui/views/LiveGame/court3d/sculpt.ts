@@ -74,7 +74,8 @@ import {
 	MESH_BUILD,
 	skeleton,
 	underPalm,
-	turnUpper,
+	turnInto,
+	turnSums,
 	type Body,
 	type Limb,
 	type Pose,
@@ -1467,17 +1468,24 @@ export const turnShare = (t: number): number => {
 // The turn undone, a matrix about his hips for each of these steps up his
 // torso (for painting what he wears where it was made to sit).
 export const TURN_STEPS = 16;
+// (Each column: where his hips and a step along f, s or u go, less his
+// hips - in UNTWIST, nothing made on the way.)
+const UNTWIST = new Float64Array(6);
+const UNTWISTED = v3(0, 0, 0);
 export const untwistTable = (q: Pose, pel: V3): Float64Array => {
 	const out = new Float64Array((TURN_STEPS + 1) * 9);
 	for (let i = 0; i <= TURN_STEPS; i++) {
-		const back = turnUpper(q, pel, turnShare(i / TURN_STEPS), true);
-		const cols = [v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)].map((e) =>
-			subV(back(addV(pel, e)), pel),
-		);
+		const turns = turnSums(q, turnShare(i / TURN_STEPS), true, UNTWIST);
 		for (let c = 0; c < 3; c++) {
-			out[i * 9 + c] = cols[c]!.f;
-			out[i * 9 + 3 + c] = cols[c]!.s;
-			out[i * 9 + 6 + c] = cols[c]!.u;
+			const pf = pel.f + (c === 0 ? 1 : 0);
+			const ps = pel.s + (c === 1 ? 1 : 0);
+			const pu = pel.u + (c === 2 ? 1 : 0);
+			const r = turns
+				? turnInto(pel, UNTWIST, true, pf, ps, pu, UNTWISTED)
+				: undefined;
+			out[i * 9 + c] = (r ? r.f : pf) - pel.f;
+			out[i * 9 + 3 + c] = (r ? r.s : ps) - pel.s;
+			out[i * 9 + 6 + c] = (r ? r.u : pu) - pel.u;
 		}
 	}
 	return out;
@@ -1701,6 +1709,7 @@ export const massesFor = (
 // and forward of it - and `up`, a point on his torso, t up the spine, s to
 // his left, f forward, turned on his hips as far up him as it is (see
 // turnUpper).
+const UP_TURN = new Float64Array(6);
 export const torsoOf = (body: Body, q: Pose, pel: V3) => {
 	const T = body.torso;
 	const lean = (q.lean * Math.PI) / 180;
@@ -1713,7 +1722,10 @@ export const torsoOf = (body: Body, q: Pose, pel: V3) => {
 			s,
 			pel.u + spine.u * T * t + fwdT.u * f,
 		);
-		return turned ? turnUpper(q, pel, turnShare(t))(p) : p;
+		// (Turned where it is: it is his alone.)
+		return turned && turnSums(q, turnShare(t), false, UP_TURN)
+			? turnInto(pel, UP_TURN, false, p.f, p.s, p.u, p)
+			: p;
 	};
 	return { T, spine, fwdT, turned, up };
 };
