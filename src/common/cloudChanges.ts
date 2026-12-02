@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 977,
+		date: "2026-12-02",
+		text: "Live games: the header bar over the 3D game no longer shows the teams' cities, just their names and records. On phones that also stops the city from sitting low in the corner.",
+	},
+	{
 		n: 976,
 		date: "2026-12-02",
 		text: "3D games: names and numbers on the backs of jerseys are a bit smaller again, sized like real ones against the length of the back, between how they looked before and the big ones from earlier today.",
