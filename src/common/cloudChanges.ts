@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 950,
+		date: "2026-12-02",
+		text: "3D games use about half the memory by the fourth quarter, and it no longer keeps climbing as the game goes on, which should keep phones smoother late in games. Nothing on the court looks or moves any differently.",
+	},
+	{
 		n: 949,
 		date: "2026-12-02",
 		text: "Everybody now gets the same setup on every device: the refreshed look, the classic interface, the scores bar shown, the tabbed live game layout and the new 3D game sim. Those five are gone from Global Settings.",
