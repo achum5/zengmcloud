@@ -15,7 +15,16 @@ import { startsOf } from "./starts.ts";
 describe("3D: a staged game kept", () => {
 	const { events, players } = fakeGame("kept-a", 40);
 	// (No learned plays' weights to fetch here: the director's own plays.)
-	const input = { events, players, gid: 7, step: false, learned: false };
+	// (The plays, as these were written for: every device now has the
+	// possession sim, see possession/setting.ts.)
+	const input = {
+		events,
+		players,
+		gid: 7,
+		step: false,
+		learned: false,
+		possession: false,
+	};
 
 	test("the same game asked for again is the same staging, not another", async () => {
 		const a = stageCourt(input);
@@ -90,7 +99,7 @@ describe("3D: a game staged a period at a time", () => {
 		vi.unstubAllGlobals();
 	});
 	const { events, players } = fakeGame("kept-parts", 50);
-	const input = { events, players, gid: 21, step: false };
+	const input = { events, players, gid: 21, step: false, possession: false };
 
 	test("the first part to play, then the game so far as each part comes", async () => {
 		const seen: Staged[] = [];

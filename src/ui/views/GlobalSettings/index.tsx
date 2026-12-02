@@ -17,16 +17,11 @@ import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, localActions } from "../../util/local.ts";
 import {
-	possessionSimHere,
-	setPossessionSim,
-} from "../LiveGame/court3d/possession/setting.ts";
-import {
 	HEADS,
 	meterHere,
 	setHeads,
 	setMeter,
 } from "../LiveGame/court3d/gpu/setting.ts";
-import { tellCourtSwitches } from "../../util/tellCourtSwitches.ts";
 import {
 	SOUND_SHOWN,
 	setSound,
@@ -60,14 +55,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 
 		return {
 			fullNames,
-			scoresBar: local.getState().showLeagueTopBar ? "show" : ("hide" as const),
 			depthChart: local.getState().showDepthChart ? "show" : ("hide" as const),
-			gamecast: local.getState().gamecastLayout ? "show" : ("hide" as const),
-			newInterface: local.getState().newInterface ? "show" : ("hide" as const),
-			refreshedLook: local.getState().refreshedLook
-				? "show"
-				: ("hide" as const),
-			possessionSim: possessionSimHere() ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
 			heads3d: HEADS.on ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
@@ -130,15 +118,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		// rather than sent to the worker with the options below. (Key plays -
 		// on or off, their length, a close finish - are picked by the live
 		// game.)
-		localActions.setShowLeagueTopBar(state.scoresBar === "show");
 		localActions.setShowDepthChart(state.depthChart === "show");
-		localActions.setGamecastLayout(state.gamecast === "show");
-		localActions.setNewInterface(state.newInterface === "show");
-		localActions.setRefreshedLook(state.refreshedLook === "show");
-		setPossessionSim(state.possessionSim === "show");
-		if (__SPORT === "basketball") {
-			tellCourtSwitches();
-		}
 		setMeter(state.frameRate === "show");
 		setHeads(state.heads3d === "show");
 		if (soundHere() !== (state.gameSound === "show")) {
@@ -215,12 +195,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 				value={
 					state[
 						name as
-							| "scoresBar"
 							| "depthChart"
-							| "gamecast"
-							| "newInterface"
-							| "refreshedLook"
-							| "possessionSim"
 							| "frameRate"
 							| "heads3d"
 							| "gameSound"
@@ -318,27 +293,8 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 							<option value="always">Always show full names and skills</option>
 						</select>
 					</div>
-					{showHide("newInterface", "Interface", "On this device", [
-						"New",
-						"Classic",
-					])}
-					{showHide("refreshedLook", "Look", "On this device", [
-						"Refreshed",
-						"Classic",
-					])}
-					{showHide(
-						"scoresBar",
-						"Scores Bar",
-						"The recent scores across the top, on this device",
-					)}
 					{__SPORT === "basketball"
 						? showHide("depthChart", "Roster Depth Chart", "On this device")
-						: null}
-					{__SPORT === "basketball"
-						? showHide("gamecast", "Live Game Layout", "On this device", [
-								"Tabs",
-								"Classic",
-							])
 						: null}
 				</div>
 
@@ -349,12 +305,6 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 						title:
 							"Multiplayer: seconds before a scheduled sim when you can't sim or watch your own game (0: off)",
 					})}
-					{__SPORT === "basketball"
-						? showHide("possessionSim", "3D Game Sim", "On this device", [
-								"New (in progress)",
-								"Current",
-							])
-						: null}
 					{__SPORT === "basketball"
 						? showHide("frameRate", "3D Frame Rate", "On this device")
 						: null}
