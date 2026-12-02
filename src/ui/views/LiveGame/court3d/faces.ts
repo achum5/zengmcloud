@@ -269,7 +269,7 @@ const NO_FEATURES = {
 	accessories: NONE,
 };
 const BANDS = new Set(["headband", "headband-high"]);
-const TILES = 14;
+const TILES = 13;
 
 // HOW HIS FACE IS DRAWN FOR HIS HEAD WITH DEPTH: not in lines. His nose,
 // his eyes and his brows are left off (his head's own - see headGeo.ts
@@ -567,19 +567,6 @@ const layersSvg = async (
 						},
 					}),
 				),
-		(face.nose?.id ?? "none") === "none"
-			? ""
-			: await inTurn(async () =>
-					faceSvg(face, {
-						...base,
-						...NO_FEATURES,
-						ear: NONE,
-						hair: NONE,
-						hairBg: NONE,
-						head: { ...(base.head as object), id: "none" },
-						nose: { id: lookId("nose", face.nose.id, linesOnly, LINES) },
-					}),
-				),
 		await hairLines("hair"),
 		await hairLines("hairBg"),
 	];
@@ -688,9 +675,8 @@ const layersOf = async (svg: string): Promise<HeadLayers> => {
 		mouth,
 		facialHair: masks[9]!,
 		beard,
-		noseLine: masks[10]!,
-		hairLine: masks[11]!,
-		hairBgLine: masks[12]!,
+		hairLine: masks[10]!,
+		hairBgLine: masks[11]!,
 		...(brow[3]! > 0 && {
 			browColor: [0, 1, 2].map((i) => brow[i]! / brow[3]!) as [
 				number,
