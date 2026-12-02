@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 973,
+		date: "2026-12-02",
+		text: "Real team jerseys from the 2017-18 season on now have the league logo on the chest, opposite the Nike logo, where the sponsor patch goes on the real ones. It shows in 3D games and on player pictures. Load the latest Team Info and press Apply Team Info to see it.",
+	},
+	{
 		n: 972,
 		date: "2026-12-02",
 		text: "3D games: a shooter no longer stops dead when he comes down from his shot. He carries on through the air the way he went up and lands on the move, so layups and runners flow on like real ones. And as a shot goes up, the other players keep their pace until they react to it instead of all pulling up at once.",
