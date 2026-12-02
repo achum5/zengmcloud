@@ -2616,7 +2616,7 @@ const coachState = (
 	t: number,
 	m: CrewMember,
 	ball: Pt,
-	// (Only pacing his box, the breaks aside.)
+	// (Only pacing his box: the breaks and the game's end aside.)
 	paced = false,
 	// (Not calling time just now.)
 	calling = true,
@@ -2673,9 +2673,18 @@ const coachState = (
 		};
 	}
 	// The game over: across in front of the table to the other coach, and
-	// off to his own end of the floor (see coachAfter).
+	// off to his own end of the floor (see coachAfter). (Not where a walk
+	// back from the huddle is headed, though: that is his box. The horn
+	// before he got there, that had him going to where the game over had
+	// him, which was from where the walk back had him... - the page out of
+	// stack every frame from then on. The game over takes him from wherever
+	// the walk has got him.)
 	const last = tl.beats.at(-1);
-	if (last?.type === "gameOver" && t >= last.actionStart + COACH_OFF) {
+	if (
+		!paced &&
+		last?.type === "gameOver" &&
+		t >= last.actionStart + COACH_OFF
+	) {
 		return coachAfter(tl, t, m, ball, last.actionStart + COACH_OFF);
 	}
 	// A break: in the huddle with his five (see huddleWalk).

@@ -571,6 +571,47 @@ describe("3D crew", () => {
 		assert.isBelow(met, 2);
 	}, 60_000);
 
+	// A timeout in the last seconds, and the horn before the coaches were
+	// back in their boxes from the huddle: where the walk back took him was
+	// where the game over had him, which was from where the walk back had
+	// him... - over and over, till the page ran out of stack every frame
+	// (Alex's console, 2026-12-02). Off to the other coach from wherever
+	// he is, without a jump.
+	test("a game over while the coaches walk back from a late timeout", () => {
+		const { tl, crew } = working("b");
+		const over = tl.beats.find((b) => b.type === "gameOver")!;
+		const called = over.actionStart - 4000;
+		const late = {
+			...tl,
+			huddles: [
+				...(tl.huddles ?? []),
+				...([0, 1] as const).map((team) => ({
+					team,
+					called,
+					t0: called + 600,
+					t1: over.actionStart + 1000,
+					seats: [],
+				})),
+			],
+		};
+		// (See COACH_OFF.)
+		const off = over.actionStart + 1500;
+		const coaches = (t: number) =>
+			crewAt(late, t, crew).states.filter(
+				(s) => s.pid === -11 || s.pid === -12,
+			);
+		const before = coaches(off - 20);
+		const after = coaches(off + 20);
+		assert.strictEqual(after.length, 2);
+		for (const s of after) {
+			const b = before.find((q) => q.pid === s.pid)!;
+			assert.isBelow(Math.hypot(s.x - b.x, s.y - b.y), 0.5, `${s.pid}`);
+		}
+		for (let t = off; t <= Math.min(tl.end, off + 15_000); t += 250) {
+			assert.strictEqual(coaches(t).length, 2, `${t}`);
+		}
+	}, 60_000);
+
 	// An official comes round to the play - the ball, the way he runs, a
 	// signal - over a moment, not spun round in a frame; and so does a coach
 	// pacing his sideline. (Before: 403 frames a game an official turned
