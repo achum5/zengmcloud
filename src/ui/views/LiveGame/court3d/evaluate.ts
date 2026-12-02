@@ -7315,7 +7315,7 @@ const playerAt = (
 	// he looks at instead: see sideOnAt.)
 	const side = shown ? sideOnAt(tl, tr, t) : 0;
 	const look = shown
-		? lookAt(tl, t, here, yaw, now, from) +
+		? lookAt(tl, t, here, yaw, now, from, tr) +
 			pl.deg +
 			(scanLook(tl, tr, t, here, yaw - side, now) - (side * 180) / Math.PI) *
 				(1 - pl.w)
@@ -7928,6 +7928,7 @@ const lookAt = (
 	yaw: number,
 	now: Doing,
 	from: Blend | undefined,
+	tr?: Track,
 ): number => {
 	// (Easing out of one move, itself easing out of another: as free as
 	// each of them, as much as each still shows.)
@@ -7942,7 +7943,7 @@ const lookAt = (
 		freed(from, free(now.anim, now.holding, now.dribbleHand)) *
 		(1 - huddledAt(tl, t)) *
 		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
-	return w > 0 ? lookToward(tl, t, here, yaw) * w : 0;
+	return w > 0 ? lookToward(tl, t, here, yaw, tr) * w : 0;
 };
 // EYES ON THE PASS. With the ball, a man's head comes round to the one he
 // is about to pass it to - over the last PASS_LOOK ms before it goes, all
@@ -8172,12 +8173,38 @@ export const benchLook = (
 		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
 	return w > 0 ? lookToward(tl, t, at, yaw) * w : 0;
 };
+// GLANCING BACK. The ball round behind him, further than his neck takes
+// his eyes (LOOK_BACK) - running back up the floor ahead of it, say - now
+// and then a look back at it over his shoulder: GLANCE_ON ms of every
+// GLANCE_EVERY, each man on his own beat, eased round and back over
+// GLANCE_EASE - over the shoulder it was nearer as the look began, and held
+// over that one for the look, not swung across to the other as it goes by
+// straight behind him (see glanceOf). Between, his eyes up the floor.
+// (Eased in over the GLANCE_FROM degrees before LOOK_BACK: not a look over
+// the one shoulder thrown to the other in a frame as the ball comes round.)
+const GLANCE_EVERY = 1500;
+const GLANCE_ON = 1000;
+const GLANCE_EASE = 200;
+const GLANCE_FROM = 45;
+const GLANCE_KEY = 41;
+// (Round as far as a neck goes, looking back over a shoulder.)
+const GLANCE_MOST = 80;
+const GLANCE_PAST = 60;
+// (Turning, degrees a second: up to the first, glancing back as ever; from
+// the second on, not.)
+const GLANCE_TURN = [200, 400] as const;
+// (Looked at every GLANCE_EVERY_LOOK ms of it; turning, over any
+// GLANCE_TURN_LOOKS of those.)
+const GLANCE_EVERY_LOOK = 100;
+const GLANCE_TURN_LOOKS = 5;
+const GLANCES_KEPT = 16;
 // His head's turn to the ball, as far as it goes (degrees).
 const lookToward = (
 	tl: CourtTimeline,
 	t: number,
 	here: Pt,
 	yaw: number,
+	tr?: Track,
 ): number => {
 	const b = ballBearing(tl, t, here);
 	if (!b) {
@@ -8186,7 +8213,83 @@ const lookToward = (
 	const rel = (wrapAngle(b.yaw - yaw) * 180) / Math.PI;
 	const a = Math.abs(rel);
 	const reach = a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK));
-	return Math.sign(rel) * Math.min(a, LOOK_MOST) * reach * b.near;
+	const front = Math.sign(rel) * Math.min(a, LOOK_MOST) * reach * b.near;
+	const back = smooth01((a - LOOK_BACK + GLANCE_FROM) / GLANCE_FROM);
+	if (tr === undefined || back <= 0) {
+		return front;
+	}
+	const ph =
+		(((t + hash01(tr.pid, GLANCE_KEY) * GLANCE_EVERY) % GLANCE_EVERY) +
+			GLANCE_EVERY) %
+		GLANCE_EVERY;
+	const g =
+		ph < GLANCE_ON
+			? smooth01(ph / GLANCE_EASE) * smooth01((GLANCE_ON - ph) / GLANCE_EASE)
+			: 0;
+	if (g <= 0) {
+		return front;
+	}
+	const { side, w } = glanceOf(tl, tr, t - ph);
+	return w > 0
+		? front + (side * GLANCE_MOST * b.near - front) * g * Math.min(back, w)
+		: front;
+};
+type Glance = { side: number; w: number };
+const glances = new WeakMap<Track, Map<number, Glance>>();
+// One look back, from `t0` on: over which shoulder, and how much of it - as
+// it is all the way through, decided at its start, not given up partway
+// (a head thrown back round in a frame): the ball behind him at its start,
+// halfway and end (see `back`), over that one shoulder or not come round
+// past straight back the other way by more than GLANCE_PAST, and him not
+// turning hard (GLANCE_TURN, the faster half) - a man coming round has his
+// head come round with him, not thrown over a shoulder and back.
+const glanceOf = (tl: CourtTimeline, tr: Track, t0: number): Glance => {
+	let kept = glances.get(tr);
+	const was = kept?.get(t0);
+	if (was) {
+		return was;
+	}
+	let side = 0;
+	let held = 1;
+	let turn = 0;
+	const yaws: number[] = [];
+	for (let s = t0; s <= t0 + GLANCE_ON && held > 0; s += GLANCE_EVERY_LOOK) {
+		const yaw = yawAt(tl, tr, s);
+		const b = ballBearing(tl, s, spotAt(tr, s, false));
+		if (!b) {
+			held = 0;
+			break;
+		}
+		const rel = (wrapAngle(b.yaw - yaw) * 180) / Math.PI;
+		if (yaws.length === 0) {
+			side = Math.sign(rel) || 1;
+		}
+		yaws.push(yaw);
+		if (yaws.length > GLANCE_TURN_LOOKS) {
+			turn = Math.max(
+				turn,
+				Math.abs(wrapAngle(yaw - yaws[yaws.length - 1 - GLANCE_TURN_LOOKS])),
+			);
+		}
+		const mine = side * rel;
+		if (mine < 0) {
+			held = Math.min(held, smooth01((GLANCE_PAST - 180 - mine) / GLANCE_PAST));
+		}
+	}
+	const rate =
+		(turn * 180 * 1000) / Math.PI / (GLANCE_TURN_LOOKS * GLANCE_EVERY_LOOK);
+	const w =
+		held *
+		(1 - smooth01((rate - GLANCE_TURN[0]) / (GLANCE_TURN[1] - GLANCE_TURN[0])));
+	const out = { side, w };
+	if (!kept) {
+		kept = new Map();
+		glances.set(tr, kept);
+	} else if (kept.size > GLANCES_KEPT) {
+		kept.clear();
+	}
+	kept.set(t0, out);
+	return out;
 };
 // Which way the ball is from `here` as he sees it - a moment behind it,
 // over a moment (see LOOK_LAG): its way (radians), and how far off it is
