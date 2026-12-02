@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 975,
+		date: "2026-12-02",
+		text: "The Nike logo on real team jerseys is never cut off anymore. 33 jerseys whose swoosh had lost its hook or ran into the armhole have it whole again, and on player pictures a pale gray swoosh, a pinstriped Magic jersey, or a patch next to the logo no longer breaks it up or covers it. Load the latest Team Info and press Apply Team Info to see it.",
+	},
+	{
 		n: 974,
 		date: "2026-12-02",
 		text: "3D games: the postgame interview is cleaned up. The camera now stands on the floor in front of the courtside seats instead of behind them, so fans no longer smear across the picture, the shot is a tighter chest-up view of the player and the reporter on phones and desktop, and the game ball is no longer left lying in the background.",

@@ -1,4 +1,5 @@
 import {
+	ART_H,
 	ART_JERSEY,
 	ART_PANELS,
 	ART_SWATCHES,
@@ -505,11 +506,32 @@ export const pinstripesOff = (
 	const dd = d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2;
 	const seen = templateSeen();
 	const inColumn = new Uint8Array(W);
+	// (Each column's edges, either side.)
+	const sides = new Int32Array(W * 2);
 	for (const xc of stripes.xs) {
 		const x0 = Math.max(0, Math.floor((xc - stripes.width / 2 - 0.75) * scale));
 		const x1 = Math.min(W, Math.ceil((xc + stripes.width / 2 + 0.75) * scale));
 		inColumn.fill(1, x0, x1);
+		for (let x = x0; x < x1; x++) {
+			sides[x * 2] = Math.max(0, x0 - 1);
+			sides[x * 2 + 1] = Math.min(W - 1, x1);
+		}
 	}
+	const offBody = (o: number) =>
+		Math.abs(data[o]! - body[0]) +
+			Math.abs(data[o + 1]! - body[1]) +
+			Math.abs(data[o + 2]! - body[2]) >
+		24;
+	// (A row up or down too: a thin mark crosses the stripe slanting.)
+	const offNear = (x: number, y: number) => {
+		for (let dy = -1; dy <= 1; dy++) {
+			const yy = y + dy;
+			if (yy >= 0 && yy < ART_H * scale && offBody((yy * W + x) * 4)) {
+				return true;
+			}
+		}
+		return false;
+	};
 	const { x: fx, w: fw } = ART_PANELS.front;
 	for (
 		let y = ART_JERSEY.y * scale;
@@ -524,6 +546,15 @@ export const pinstripesOff = (
 				continue;
 			}
 			const o = (y * W + x) * 4;
+			// (Not a mark the stripe runs under - a pale swoosh in the stripe's
+			// own gray: it is there either side of the stripe too.)
+			if (
+				inColumn[x] &&
+				offNear(sides[x * 2]!, y) &&
+				offNear(sides[x * 2 + 1]!, y)
+			) {
+				continue;
+			}
 			const p = [0, 1, 2].map((n) => data[o + n]! - body[n]!);
 			const t = (p[0]! * d[0]! + p[1]! * d[1]! + p[2]! * d[2]!) / dd;
 			const r = Math.hypot(
@@ -531,7 +562,9 @@ export const pinstripesOff = (
 				p[1]! - t * d[1]!,
 				p[2]! - t * d[2]!,
 			);
-			if (t > 0.04 && r < 40) {
+			// (Not what is past the stripe's shade: a white swoosh on a blue
+			// jersey with gray stripes.)
+			if (t > 0.04 && t < 1.25 && r < 40) {
 				data[o] = body[0];
 				data[o + 1] = body[1];
 				data[o + 2] = body[2];
@@ -904,6 +937,11 @@ const SMALL = { w: 28, h: 12 };
 // (the picture's pixels: the swoosh's round end is drawn into the armhole's).
 const MARK_ROOM = 3;
 const MARK_REACH = 5;
+// How far off the jersey's color (summed over red, green and blue) a pixel
+// joined to a mark is still part of it, and how far from its part that
+// isn't faint (the picture's pixels).
+const FAINT = 24;
+const FAINT_RUN = 6;
 
 type Decal = {
 	// RGBA, `w` x `h` of the picture's own pixels (`scale` to one of its
@@ -954,17 +992,20 @@ const marksOff = (
 			Math.floor((y0 + Math.floor(i / w)) / s) * ART_W +
 				Math.floor((x0 + (i % w)) / s)
 		] === 1;
-	// 1: a mark on the jersey; 2: one past its edges or under its trim.
+	// 1: a mark on the jersey; 2: one past its edges or under its trim; 3
+	// and 4: the same, faint (a shaded swoosh's pale side, near the jersey's
+	// own color) - a mark only joined to one that isn't faint.
 	const marked = new Uint8Array(w * h);
 	for (let i = 0; i < w * h; i++) {
 		const o = at(i);
-		const other =
-			data[o + 3]! >= 128 &&
-			Math.abs(data[o]! - rgb[0]) +
-				Math.abs(data[o + 1]! - rgb[1]) +
-				Math.abs(data[o + 2]! - rgb[2]) >
-				90;
-		marked[i] = other ? (shown(i) ? 1 : 2) : 0;
+		const off =
+			data[o + 3]! >= 128
+				? Math.abs(data[o]! - rgb[0]) +
+					Math.abs(data[o + 1]! - rgb[1]) +
+					Math.abs(data[o + 2]! - rgb[2])
+				: 0;
+		marked[i] =
+			off > 90 ? (shown(i) ? 1 : 2) : off > FAINT ? (shown(i) ? 3 : 4) : 0;
 	}
 	// Each mark (its box: where it is on the jersey), with what's smeared
 	// from it past the jersey's edges.
@@ -977,6 +1018,7 @@ const marksOff = (
 		right: number;
 	};
 	const label = new Int32Array(w * h).fill(-1);
+	const faint = new Uint16Array(w * h);
 	const marks: Mark[] = [];
 	const stack: number[] = [];
 	const near = (j: number) => {
@@ -999,8 +1041,14 @@ const marksOff = (
 			const j = stack.pop()!;
 			pixels.push(j);
 			for (const k of near(j)) {
-				if (k >= 0 && marked[k] === 1 && label[k]! < 0) {
+				if (k < 0 || label[k]! >= 0) {
+					continue;
+				}
+				// (A faint part only near a part that isn't.)
+				const run = marked[k] === 1 ? 0 : faint[j]! + 1;
+				if (marked[k] === 1 || (marked[k] === 3 && run <= FAINT_RUN * s)) {
 					label[k] = marks.length;
+					faint[k] = run;
 					stack.push(k);
 				}
 			}
@@ -1018,7 +1066,7 @@ const marksOff = (
 		const seeds = [...pixels];
 		for (let p = 0; p < pixels.length; p++) {
 			for (const k of near(pixels[p]!)) {
-				if (k >= 0 && marked[k] === 2 && label[k]! < 0) {
+				if (k >= 0 && (marked[k] === 2 || marked[k] === 4) && label[k]! < 0) {
 					label[k] = marks.length;
 					pixels.push(k);
 				}
@@ -1027,21 +1075,49 @@ const marksOff = (
 		marks.push({ pixels, seeds, top, low, left, right });
 	}
 	// (A mark in pieces - a logo of several colors on one in the jersey's -
-	// is one: pieces a pixel apart.)
-	const one: Mark[] = [];
-	for (const mark of marks) {
-		let into: Mark | undefined;
-		for (const m of one) {
-			if (
-				mark.left <= m.right + s &&
-				mark.right >= m.left - s &&
-				mark.top <= m.low + s &&
-				mark.low >= m.top - s
-			) {
-				into = m;
-				break;
+	// is one: pieces a pixel apart, or one inside the other's box. Not one
+	// beside a stripe down the jersey whose box only reaches past it.)
+	const up = marks.map((_, n) => n);
+	const root = (n: number): number => {
+		while (up[n] !== n) {
+			up[n] = up[up[n]!]!;
+			n = up[n]!;
+		}
+		return n;
+	};
+	marks.forEach((mark, n) => {
+		for (const j of mark.seeds) {
+			const y = Math.floor(j / w);
+			const x = j % w;
+			for (let dy = -s; dy <= s; dy++) {
+				for (let dx = -s; dx <= s; dx++) {
+					const xx = x + dx;
+					const yy = y + dy;
+					if (xx < 0 || xx >= w || yy < 0 || yy >= h) {
+						continue;
+					}
+					const k = yy * w + xx;
+					const m = label[k]!;
+					if (m >= 0 && m !== n && (marked[k] === 1 || marked[k] === 3)) {
+						up[root(m)] = root(n);
+					}
+				}
 			}
 		}
+	});
+	const inside = (a: Mark, b: Mark) =>
+		a.left >= b.left && a.right <= b.right && a.top >= b.top && a.low <= b.low;
+	marks.forEach((a, n) => {
+		marks.forEach((b, m) => {
+			if (n !== m && inside(a, b)) {
+				up[root(n)] = root(m);
+			}
+		});
+	});
+	const byRoot = new Map<number, Mark>();
+	marks.forEach((mark, n) => {
+		const r = root(n);
+		const into = byRoot.get(r);
 		if (into) {
 			into.pixels.push(...mark.pixels);
 			into.seeds.push(...mark.seeds);
@@ -1050,9 +1126,14 @@ const marksOff = (
 			into.left = Math.min(into.left, mark.left);
 			into.right = Math.max(into.right, mark.right);
 		} else {
-			one.push({ ...mark, pixels: [...mark.pixels], seeds: [...mark.seeds] });
+			byRoot.set(r, {
+				...mark,
+				pixels: [...mark.pixels],
+				seeds: [...mark.seeds],
+			});
 		}
-	}
+	});
+	const one = [...byRoot.values()];
 	const out = data.slice();
 	const decals: Decal[] = [];
 	const reach = Math.max(1, Math.round(s / 2));
@@ -1212,7 +1293,11 @@ const marksOff = (
 						continue;
 					}
 					const k = yy * w + xx;
-					if (label[k]! >= 0 && mine[k] !== 1 && marked[k] === 1) {
+					if (
+						label[k]! >= 0 &&
+						mine[k] !== 1 &&
+						(marked[k] === 1 || marked[k] === 3)
+					) {
 						continue;
 					}
 					const o = at(k);
@@ -1579,10 +1664,22 @@ export const portraitOf = (
 		arm: deepestOf(legible.arms) + MARK_ROOM,
 		neck: deepestOf(legible.neck) + MARK_ROOM,
 	};
+	// (The widest first - the maker's swoosh - and none drawn over another:
+	// one pushed in off the trim onto it is left off.)
 	const marks: PlacedMark[] = [];
-	for (const decal of decals) {
+	const widest = [...decals].sort((a, b) => b.w / b.scale - a.w / a.scale);
+	for (const decal of widest) {
 		const box = placeMark(decal, clear);
-		if (box) {
+		if (
+			box &&
+			!marks.some(
+				(m) =>
+					box.x < m.x + m.w &&
+					m.x < box.x + box.w &&
+					box.y < m.y + m.h &&
+					m.y < box.y + box.h,
+			)
+		) {
 			marks.push({ decal, ...box });
 		}
 	}
