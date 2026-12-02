@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 932,
+		date: "2026-12-02",
+		text: "3D games: injured players on the bench can now wear jackets too, all built in Blender: a track jacket, a bomber, a puffer, a varsity jacket, a jean jacket open over a tee and a puffer vest over a long-sleeve shirt, each in its own colors. Sitting down, the bottom of every top now hangs over the waistband instead of the trousers showing through it.",
+	},
+	{
 		n: 931,
 		date: "2026-12-02",
 		text: "3D arena: the fans in the seats along the floor and the people working behind the scorer's table are now real 3D people made in Blender too, like the crowd in the stands. The fans sit, stand, clap and wave in their chairs, and seen from behind they show their backs. At the table they work at their laptops, some with headsets on.",
