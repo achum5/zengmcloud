@@ -29,7 +29,6 @@ test.skipIf(!env.PS_LEAGUE)(
 		const { league } = await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const { idb } = await import("../../worker/db/index.ts");
 		const { g } = await import("../../worker/util/index.ts");

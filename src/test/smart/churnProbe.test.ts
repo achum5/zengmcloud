@@ -23,7 +23,6 @@ test.skipIf(!env.CHURN_LEAGUE)(
 			await import("../../worker/core/realisticFrontOffice/contractOf.ts");
 		await loadLeagueFile(env.CHURN_LEAGUE!);
 		await league.setGameAttributes({
-			realisticFrontOffices: true,
 			smartCpu: true,
 			spectator: true,
 		});

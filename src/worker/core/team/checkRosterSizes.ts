@@ -13,12 +13,7 @@ import {
 } from "../contract/index.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { last } from "../../../common/utils.ts";
-import {
-	realisticFrontOfficesOn,
-	smartBrainOn,
-	smartVanillaOn,
-} from "../realisticFrontOffice/isOn.ts";
-import { howFor } from "../realisticFrontOffice/history.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import {
 	frontOfficeCuts,
 	frontOfficeFill,
@@ -164,7 +159,7 @@ export const dropPlayers = async (players: Player[], numToDrop: number) => {
 // whenever one was hurt (the owner's league, 2025).
 const SMART_WORKING_ROSTER = 13;
 const fillTo = (userTeamAndActive: boolean) =>
-	!userTeamAndActive && smartBrainOn()
+	!userTeamAndActive && smartVanillaOn()
 		? Math.min(
 				g.get("maxRosterSize"),
 				Math.max(g.get("minRosterSize"), SMART_WORKING_ROSTER),
@@ -207,11 +202,10 @@ const checkRosterSizes = async (
 							["trade"],
 						)}">trades</a>) before continuing.`;
 			} else {
-				// Realistic front offices: whoever the team can best do without
+				// The smart CPU: whoever the team can best do without
 				// (realisticFrontOffice/cuts.ts).
 				const releasedPIDsTemp =
-					(realisticFrontOfficesOn() || smartVanillaOn()) &&
-					smartDecidesHere()
+					smartVanillaOn() && smartDecidesHere()
 						? await frontOfficeCuts(
 								players,
 								numPlayersOnRoster - g.get("maxRosterSize"),
@@ -254,14 +248,11 @@ const checkRosterSizes = async (
 				while (numPlayersOnRoster < fillTo(userTeamAndActive)) {
 					// See also core.phase
 					let p: Player | undefined;
-					// Realistic front offices: whoever is worth the most to the team
+					// The smart CPU: whoever is worth the most to the team
 					// (realisticFrontOffice/cuts.ts).
 					// (Not on a league mate's phone: stock's fill there, the
 					// smart CPU's where it decides - smartCpu/decidesHere.ts.)
-					if (
-						(realisticFrontOfficesOn() || smartVanillaOn()) &&
-						smartDecidesHere()
-					) {
+					if (smartVanillaOn() && smartDecidesHere()) {
 						p = await frontOfficeFill(tid, minFreeAgents);
 						if (p) {
 							minFreeAgents.splice(minFreeAgents.indexOf(p), 1);
@@ -276,14 +267,7 @@ const checkRosterSizes = async (
 							: await player.genRandomFreeAgent();
 					}
 
-					await player.sign(
-						p,
-						tid,
-						getContractDemand(p),
-						g.get("phase"),
-						undefined,
-						await howFor(p, tid, getContractDemand(p).amount),
-					);
+					await player.sign(p, tid, getContractDemand(p), g.get("phase"));
 					await idb.cache.players.put(p);
 					numPlayersOnRoster += 1;
 				}

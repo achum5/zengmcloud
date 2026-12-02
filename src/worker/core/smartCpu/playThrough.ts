@@ -13,7 +13,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { defaultInjuries } from "../../util/defaultInjuries.ts";
 import ovrBasketball from "../player/ovr.basketball.ts";
-import { smartBrainOn, smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import {
 	outlookSettings,
 	strengthUncertainty,
@@ -703,7 +703,7 @@ let plannedAt: string | undefined;
 // on the device that makes the CPU's moves, before each night of games
 // (play.ts), saved with the team (getPlayThroughLimits reads it).
 export const planPlayThrough = async () => {
-	if (!smartBrainOn() || !smartDecidesHere() || g.get("college")) {
+	if (!smartVanillaOn() || !smartDecidesHere() || g.get("college")) {
 		return;
 	}
 	const phase = g.get("phase");

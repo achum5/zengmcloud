@@ -12,21 +12,6 @@ import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { helpers } from "../util/index.ts";
 import { validateSeason } from "../util/processInputs.ts";
-import { realisticFreeAgencyOn } from "../core/realisticFrontOffice/isOn.ts";
-import { interestIn } from "../core/realisticFrontOffice/freeAgency.ts";
-import {
-	lastChoices,
-	offersList,
-	stageOf,
-} from "../core/realisticFrontOffice/offerScreen.ts";
-import {
-	inStages,
-	stageIndex,
-	STAGES,
-	stagesOn,
-} from "../core/realisticFrontOffice/stages.ts";
-import { teamCapStatus } from "../core/realisticFrontOffice/capSheet.ts";
-import { choiceHistory } from "../core/realisticFrontOffice/offerScreen.ts";
 
 const processInputs = (params: RouteParams<"freeAgents">) => {
 	if (g.get("phase") === PHASE.RESIGN_PLAYERS) {
@@ -225,13 +210,6 @@ export default defineView({
 					mergeStats: "totOnly",
 				});
 
-			// Free agency in stages: when each decides, and the number to beat.
-			const stages = season === "current" && inStages();
-			const availableByPid = groupByUnique(playersByType.available, "pid");
-			const interest = stages
-				? await interestIn(userTid, playersByType.available)
-				: undefined;
-
 			const availablePlayers = (
 				await addMood(
 					await getPlayersFiltered(playersByType.available),
@@ -240,12 +218,6 @@ export default defineView({
 			).map((p) => ({
 				...p,
 				freeAgentType: "available" as const,
-				stage: stages
-					? {
-							...stageOf(availableByPid[p.pid]!, userTid)!,
-							interest: interest?.get(p.pid),
-						}
-					: undefined,
 			}));
 
 			const signedByPid = groupByUnique(
@@ -289,16 +261,10 @@ export default defineView({
 
 			let players = addFirstNameShort([...availablePlayers, ...signedPlayers]);
 
-			// Realistic front offices: what he asks is the same for every team -
-			// how he feels about a team is in its odds.
-			const realistic = realisticFreeAgencyOn();
-
 			// Apply contract
 			for (const p of players) {
 				if (p.freeAgentType === "available") {
-					if (!realistic) {
-						p.contract.amount = p.mood.user.contractAmount / 1000;
-					}
+					p.contract.amount = p.mood.user.contractAmount / 1000;
 				} else {
 					let event;
 					if (p.freeAgentTransaction.eid !== undefined) {
@@ -330,7 +296,7 @@ export default defineView({
 
 			// Multiplayer free-agency board: this team's current ranks plus the most
 			// recent day's resolution record (odds, rolls, winners).
-			const boardActive = season === "current" && faBoardActive() && !realistic;
+			const boardActive = season === "current" && faBoardActive();
 			let faBoard;
 			if (boardActive) {
 				let results: FaDayResults | undefined;
@@ -376,42 +342,15 @@ export default defineView({
 				};
 			}
 
-			// Realistic front offices: the team's offers, in its order of
-			// priority, with their odds today, and the last day's signings.
-			let offers;
-			if (realistic && season === "current") {
-				offers = {
-					list: await offersList(userTid),
-					results: await lastChoices(),
-				};
-			}
-
-			// Realistic front offices' contract rules: the team's cap status, the
-			// stages with the current one, and every stage's signings, by season.
-			const rules = stagesOn();
-			const cap =
-				rules && season === "current"
-					? await teamCapStatus(userTid)
-					: undefined;
-			const timeline = stages
-				? { names: [...STAGES], current: stageIndex() }
-				: undefined;
-			const history = rules ? await choiceHistory(freeAgencySeason) : undefined;
-
 			return {
-				cap,
 				capSpace,
 				challengeNoFreeAgents: g.get("challengeNoFreeAgents"),
-				history,
-				timeline,
 				faBoard,
-				offers,
 				freeAgencySeason,
 				numRosterSpots: g.get("maxRosterSize") - userPlayers.length,
 				payroll: payroll / 1000,
 				players,
 				season,
-				stages,
 				stats: FREE_AGENT_STATS,
 				type,
 				userPlayers,

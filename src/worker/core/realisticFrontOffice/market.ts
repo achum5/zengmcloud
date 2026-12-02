@@ -1,22 +1,10 @@
 import { becameSimmerHooks } from "../sync/simmerHooks.ts";
-import { checkTradeSalary } from "./cba.ts";
-import { stagesOn } from "./stages.ts";
 import { PHASE } from "../../../common/constants.ts";
-import { makeSeededRandom } from "../../../common/random.ts";
-import type {
-	DraftPick,
-	FrontOfficeBreakdown,
-	Player,
-	TradeTeams,
-} from "../../../common/types.ts";
+import type { DraftPick, Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, local } from "../../util/index.ts";
-import classicDaysLeft from "../game/classicDaysLeft.ts";
 import getPayroll from "../team/getPayroll.ts";
 import isUntradable from "../trade/isUntradable.ts";
-import processTrade from "../trade/processTrade.ts";
-import summary from "../trade/summary.ts";
-import { explainDeal, type ExplainSide } from "./explain.ts";
 import {
 	draftPlaceMisread,
 	placeBySeason,
@@ -28,7 +16,6 @@ import { valueOverReplacement } from "./strength.ts";
 import {
 	buildOutlook,
 	curveAt,
-	deadlineViewFor,
 	ensureRetention,
 	franchiseValue,
 	isClassPick,
@@ -39,12 +26,10 @@ import {
 	placesAfter,
 	retentionOf,
 	seasonLine,
-	seasonValue,
 	teamStrengths,
 	type LetGoDecisions,
 	type LeagueOutlook,
 } from "./outlook.ts";
-import { waitingValues } from "./timing.ts";
 import type { TradedAway } from "./tradePenalty.ts";
 import { contractOf, draftedAs } from "./contractOf.ts";
 
@@ -75,7 +60,7 @@ const CANDIDATES_PER_PAIR = 10;
 const PLAYERS_ON_TABLE = 10;
 const PICK_DRAFTS_ON_TABLE = 3;
 
-export type TeamState = {
+type TeamState = {
 	tid: number;
 	players: Player[];
 	picks: DraftPick[];
@@ -259,7 +244,7 @@ export const settingFor = <K extends keyof typeof marketSettings>(
 		marketSettings[key]) as (typeof marketSettings)[K];
 
 // Where the time goes, for the arena's speed report.
-export const marketClock = {
+const marketClock = {
 	days: 0,
 	ms: 0,
 	outlooks: 0,
@@ -277,21 +262,6 @@ export const marketClock = {
 	// one of free agency, and an offseason window (every team shops).
 	byKind: {} as Record<string, { days: number; ms: number }>,
 };
-
-// Called with every deal just before it is made, with both rosters as they
-// stand - the arena's trade checker grades the market against the sim this way.
-export const tradeWatchers: ((deal: {
-	tids: [number, number];
-	give: Deal["give"];
-	gains: [number, number];
-	rosters: [Player[], Player[]];
-	picks: [DraftPick[], DraftPick[]];
-	outlook: LeagueOutlook;
-	breakdown: FrontOfficeBreakdown;
-	margins: [number, number];
-	// Before the deadline, what waiting was worth to each side (waitingOf).
-	waiting?: ReturnType<typeof waitingOf>;
-}) => void)[] = [];
 
 // Called with every outlook as it is built - for the arena, to measure its
 // projections.
@@ -422,13 +392,6 @@ const tradesThisSeason = async (tid: number) => {
 	}
 	return tradeCounts.byTid.get(tid) ?? 0;
 };
-const countTrade = (tids: readonly number[]) => {
-	if (tradeCounts?.key === tradeCountsKey()) {
-		for (const tid of tids) {
-			tradeCounts.byTid.set(tid, (tradeCounts.byTid.get(tid) ?? 0) + 1);
-		}
-	}
-};
 
 export const loadTeam = async (
 	outlook: LeagueOutlook,
@@ -521,18 +484,6 @@ export const salariesWork = (
 	const out = salaryOf(outgoing);
 	const inc = salaryOf(incoming);
 	const after = t.payroll + inc - out;
-	// CBA-lite: the apron and the hard cap, before the league's own rules.
-	if (
-		stagesOn() &&
-		!checkTradeSalary({
-			tid: t.tid,
-			payrollAfter: after,
-			incoming: inc,
-			outgoing: out,
-		}).ok
-	) {
-		return false;
-	}
 	if (g.get("salaryCapType") === "none" || after <= g.get("salaryCap")) {
 		return true;
 	}
@@ -603,7 +554,7 @@ export const packages = (
 	return out;
 };
 
-export const assetKey = (x: Asset) =>
+const assetKey = (x: Asset) =>
 	x.kind === "player" ? `p${x.p.pid}` : `d${x.dp.dpid}`;
 
 // What a deal does to a team's franchise value. Priced in full - with the
@@ -641,7 +592,7 @@ const cutRefs = new WeakMap<
 	>
 >();
 
-export const registerCutRef = (
+const registerCutRef = (
 	outlook: LeagueOutlook,
 	tid: number,
 	players: readonly Player[],
@@ -847,7 +798,7 @@ const releaseGain = (
 // the players it gives (releaseGain) - or undefined for no deal at all, where
 // it gives only picks for nothing: a pick is never worth less than nothing,
 // its player let go for free when he is drafted.
-export const releaseAlternative = (
+const releaseAlternative = (
 	outlook: LeagueOutlook,
 	t: TeamState,
 	give: readonly Asset[],
@@ -1229,7 +1180,7 @@ let lastPaths:
 // holds what one asset is worth to one team, gained or lost, for the day.
 // What a team puts on the table: its tradable players, best first, and its
 // picks in the next few drafts.
-export const tableAssets = (t: TeamState): Asset[] => [
+const tableAssets = (t: TeamState): Asset[] => [
 	...[...t.tradablePlayers]
 		.sort((x, y) => y.valueNoPot - x.valueNoPot)
 		.slice(0, marketSettings.wholeRoster ? undefined : PLAYERS_ON_TABLE)
@@ -1260,7 +1211,7 @@ const screensOf = (outlook: LeagueOutlook) => {
 // team's roster and the asset stand as they are.
 const singleKey = (t: TeamState, sign: "-" | "+", x: Asset) =>
 	`${t.tid}:${t.rosterKey}${sign}${assetKey(x)}${x.kind === "player" ? `.${x.p.injury.gamesRemaining}` : ""}`;
-export const singlePrice = (
+const singlePrice = (
 	outlook: LeagueOutlook,
 	t: TeamState,
 	sign: "-" | "+",
@@ -1508,7 +1459,7 @@ export const bestDealWith = (
 // set, one for one: at the earlier pick it can still take whoever it would
 // have taken at the later one, so the pair is worth no less to it than
 // keeping the later pick. The deal's other assets are the rest.
-export const pickUpgrades = (
+const pickUpgrades = (
 	outlook: LeagueOutlook,
 	outgoing: readonly Asset[],
 	incoming: readonly Asset[],
@@ -1547,60 +1498,13 @@ export const pickUpgrades = (
 // gain to a team that liked the 30th prospect better than the 15th, and the
 // 15th pick could have had him). The deal is worth no more than its other
 // assets.
-export const pickDowngrades = (
+const pickDowngrades = (
 	outlook: LeagueOutlook,
 	outgoing: readonly Asset[],
 	incoming: readonly Asset[],
 ) => {
 	const { pairs, restOut, restIn } = pickUpgrades(outlook, incoming, outgoing);
 	return { pairs, restOut: restIn, restIn: restOut };
-};
-
-// What a CPU team clears with a human's deal: past releasing what it gives
-// instead, and past its margin of error counted `factor` times - and at least
-// what the deal clears without the picks it moves up with (pickUpgrades), at
-// most what it clears without those it moves down with (pickDowngrades).
-// Undefined if it could not make the deal at all.
-export const humanDealNet = (
-	outlook: LeagueOutlook,
-	a: TeamState,
-	h: TeamState,
-	giving: readonly Asset[],
-	getting: readonly Asset[],
-	factor: number,
-) => {
-	const netFor = (out: readonly Asset[], inc: readonly Asset[]) => {
-		const floor = releaseAlternative(outlook, a, out, inc);
-		if (floor === undefined) {
-			return undefined;
-		}
-		return (
-			priceFor(outlook, a, out, inc, h) -
-			floor -
-			factor * marginOf(outlook, a, out, inc)
-		);
-	};
-	const without = (rest: {
-		restOut: readonly Asset[];
-		restIn: readonly Asset[];
-	}) =>
-		rest.restOut.length + rest.restIn.length === 0
-			? 0
-			: netFor(rest.restOut, rest.restIn);
-	let net = netFor(giving, getting);
-	const up = pickUpgrades(outlook, giving, getting);
-	if (up.pairs > 0) {
-		const rest = without(up);
-		if (rest !== undefined) {
-			net = net === undefined ? rest : Math.max(net, rest);
-		}
-	}
-	const down = pickDowngrades(outlook, giving, getting);
-	if (down.pairs > 0 && net !== undefined) {
-		const rest = without(down);
-		net = rest === undefined ? undefined : Math.min(net, rest);
-	}
-	return net;
 };
 
 export const marginOf = (
@@ -1715,61 +1619,6 @@ export const marginOf = (
 	return sideMargin(outlook, t.path, moved, pairs, forTeam);
 };
 
-// A deal found earlier, as it stands today - for the arena, to see how long
-// deals stay on offer. Undefined if a side no longer has what it was to give,
-// or the deal no longer fits the rules.
-export const priceDeal = (
-	outlook: LeagueOutlook,
-	a: TeamState,
-	b: TeamState,
-	give: Deal["give"],
-) => {
-	const assetsOf = (t: TeamState, side: Deal["give"][number]) => {
-		const assets: Asset[] = [];
-		for (const pid of side.pids) {
-			const p = t.tradablePlayers.find((x) => x.pid === pid);
-			if (!p) {
-				return;
-			}
-			assets.push({ kind: "player", p });
-		}
-		for (const dpid of side.dpids) {
-			const dp = t.picks.find((x) => x.dpid === dpid);
-			if (!dp) {
-				return;
-			}
-			assets.push({ kind: "pick", dp });
-		}
-		return assets;
-	};
-	const giveA = assetsOf(a, give[0]);
-	const giveB = assetsOf(b, give[1]);
-	const maxRosterSize =
-		g.get("phase") === PHASE.REGULAR_SEASON ? g.get("maxRosterSize") : Infinity;
-	if (
-		!giveA ||
-		!giveB ||
-		a.players.length + count(giveB) - count(giveA) > maxRosterSize ||
-		b.players.length + count(giveA) - count(giveB) > maxRosterSize ||
-		!salariesWork(a, giveA, giveB) ||
-		!salariesWork(b, giveB, giveA)
-	) {
-		return;
-	}
-	return {
-		tids: [a.tid, b.tid] as [number, number],
-		assets: [giveA, giveB] as [Asset[], Asset[]],
-		gains: [
-			priceFor(outlook, a, giveA, giveB, b),
-			priceFor(outlook, b, giveB, giveA, a),
-		] as [number, number],
-		margins: [
-			marginOf(outlook, a, giveA, giveB),
-			marginOf(outlook, b, giveB, giveA),
-		] as [number, number],
-	};
-};
-
 export const count = (assets: readonly Asset[]) =>
 	assets.filter((x) => x.kind === "player").length;
 
@@ -1778,482 +1627,5 @@ const split = (assets: readonly Asset[]) => ({
 	dpids: assets.flatMap((x) => (x.kind === "pick" ? [x.dp.dpid] : [])),
 });
 
-// HAGGLING. The search prices a few packages and takes the deal that does
-// most for the side it does least for; that side then asks for more. One
-// asset at a time from what the other team puts on the table - or one fewer
-// of its own - as long as it comes out further ahead and both still clear
-// their margins. Taking the first deal both would make, a team at the
-// deadline gave two starters on minimum deals for a 19-year-old rated 34,
-// clearing its margin by a quarter of a hundredth of a title while the
-// contender buying them cleared its own by two.
-const HAGGLE_ROUNDS = 2;
-const haggle = (
-	outlook: LeagueOutlook,
-	a: TeamState,
-	b: TeamState,
-	deal: Deal,
-): Deal => {
-	const maxRosterSize =
-		g.get("phase") === PHASE.REGULAR_SEASON ? g.get("maxRosterSize") : Infinity;
-	let best = deal;
-	for (let round = 0; round < HAGGLE_ROUNDS; round++) {
-		const k =
-			best.gains[0] - best.margins[0] <= best.gains[1] - best.margins[1]
-				? 0
-				: 1;
-		const short = k === 0 ? a : b;
-		if (!settingFor(short.tid, "haggle")) {
-			break;
-		}
-		const other = k === 0 ? b : a;
-		const mine = best.assets[k];
-		const theirs = best.assets[1 - k]!;
-		const taken = new Set(theirs.map(assetKey));
-		const tries: [Asset[], Asset[]][] = [];
-		for (const x of tableAssets(other)) {
-			if (!taken.has(assetKey(x))) {
-				tries.push([mine, [...theirs, x]]);
-			}
-		}
-		if (mine.length > 1) {
-			for (const x of mine) {
-				tries.push([mine.filter((y) => y !== x), theirs]);
-			}
-		}
-		let better: Deal | undefined;
-		for (const [give, get] of tries) {
-			const [giveA, giveB] = k === 0 ? [give, get] : [get, give];
-			if (
-				a.players.length + count(giveB) - count(giveA) > maxRosterSize ||
-				b.players.length + count(giveA) - count(giveB) > maxRosterSize ||
-				!salariesWork(a, giveA, giveB) ||
-				!salariesWork(b, giveB, giveA)
-			) {
-				continue;
-			}
-			const gainA = priceFor(outlook, a, giveA, giveB, b, MIN_GAIN);
-			if (gainA < MIN_GAIN) {
-				continue;
-			}
-			const priced: [number, number] = [
-				gainA,
-				priceFor(outlook, b, giveB, giveA, a),
-			];
-			if (priced[1] < MIN_GAIN) {
-				continue;
-			}
-			const gains = overRelease(outlook, [a, b], [giveA, giveB], priced);
-			if (!gains) {
-				continue;
-			}
-			const margins: [number, number] = [
-				marginOf(outlook, a, giveA, giveB),
-				marginOf(outlook, b, giveB, giveA),
-			];
-			const candidate = { gains, margins };
-			if (
-				gains[0] - margins[0] >= MIN_GAIN &&
-				gains[1] - margins[1] >= MIN_GAIN &&
-				netOf(candidate) > netOf(better ?? best)
-			) {
-				better = {
-					tids: [a.tid, b.tid],
-					give: [split(giveA), split(giveB)],
-					gains,
-					margins,
-					assets: [giveA, giveB],
-				};
-			}
-		}
-		if (!better) {
-			break;
-		}
-		best = better;
-	}
-	return best;
-};
-
-// The best deal this team can find with any of these teams, made or not.
-export const findBestDeal = async (
-	outlook: LeagueOutlook,
-	a: TeamState,
-	partners: readonly number[],
-	single: Map<string, number>,
-	selfish = settingFor(a.tid, "selfishShopping"),
-) => {
-	let best: { deal: Deal; b: TeamState } | undefined;
-	for (const otherTid of partners) {
-		const b = await loadTeam(outlook, otherTid);
-		// How each side's players would feel about re-signing with the other.
-		await ensureRetention(outlook, b.tradablePlayers, a.tid);
-		await ensureRetention(outlook, a.tradablePlayers, b.tid);
-		const deal = bestDealWith(outlook, a, b, single, selfish);
-		if (
-			deal &&
-			(!best || shopperNetOf(deal, selfish) > shopperNetOf(best.deal, selfish))
-		) {
-			best = { deal, b };
-		}
-	}
-	return best && haggle(outlook, a, best.b, best.deal);
-};
-
 // The outlook the market is working from today.
 export const currentOutlook = async () => getOutlook(await gamesPlayed());
-
-// Before the deadline: what the deal is worth to each team made today, and
-// decided on at the deadline (timing.ts). Either team that would rather wait
-// puts it off.
-export const waitingOf = (
-	outlook: LeagueOutlook,
-	deal: Pick<Deal, "tids" | "assets">,
-	sides: readonly [TeamState, TeamState],
-) => {
-	// The two teams' picks land where the deal leaves them, as in priceFor.
-	const traded = ([0, 1] as const).map((k) =>
-		applyTrade(sides[k], deal.assets[k], deal.assets[k === 0 ? 1 : 0]),
-	);
-	const placed = marketSettings.placesAfter
-		? placesAfter(
-				outlook,
-				([0, 1] as const).map((k) => ({
-					tid: sides[k].tid,
-					before: sides[k].players,
-					after: traded[k]!.players,
-				})),
-			)
-		: outlook;
-	return ([0, 1] as const).map((k) => {
-		const t = sides[k];
-		const pathBefore = teamStrengths(outlook, t.tid, t.players, t.picks);
-		const pathAfter = teamStrengths(
-			settingFor(t.tid, "placesAfter") ? placed : outlook,
-			t.tid,
-			traded[k]!.players,
-			traded[k]!.picks,
-			{
-				tradedAway: t.tradedAway,
-				extra: count(deal.assets[k]),
-			},
-			undefined,
-			t.letGo,
-		);
-		const later =
-			franchiseValue(outlook, pathAfter, t.tid) -
-			seasonValue(outlook, 0, pathAfter[0]!, t.tid) -
-			(franchiseValue(outlook, pathBefore, t.tid) -
-				seasonValue(outlook, 0, pathBefore[0]!, t.tid));
-		const before = pathBefore[0]!;
-		const after = pathAfter[0]!;
-		const view = deadlineViewFor(outlook, t.tid)!;
-		return {
-			before,
-			after,
-			later,
-			...waitingValues({ view, before, after, later }),
-		};
-	});
-};
-
-// Called with every deal put off because a side would rather wait - for the
-// arena, to see what is being left for the deadline.
-export const deferWatchers: ((deal: {
-	tids: [number, number];
-	gains: [number, number];
-	margins: [number, number];
-	waiting: ReturnType<typeof waitingOf>;
-}) => void)[] = [];
-
-const timed = async (kind: string, work: () => Promise<void>) => {
-	const started = performance.now();
-	try {
-		await work();
-	} finally {
-		const ms = performance.now() - started;
-		marketClock.days += 1;
-		marketClock.ms += ms;
-		const row = (marketClock.byKind[kind] ??= { days: 0, ms: 0 });
-		row.days += 1;
-		row.ms += ms;
-	}
-};
-
-// A day of the season, or of free agency.
-export const tradeDay = async () => {
-	const phase = g.get("phase");
-	if (phase === PHASE.REGULAR_SEASON) {
-		const deadline = await inDeadlineWindow();
-		await timed(deadline ? "deadline" : "day", () =>
-			shop(deadline ? Infinity : marketSettings.shoppersPerDay),
-		);
-	} else if (phase === PHASE.FREE_AGENCY) {
-		await timed("freeAgency", () => shop(marketSettings.freeAgencyShoppers));
-	}
-};
-
-// The last days before the trade deadline (marketSettings.deadlineWindow), in
-// classic days on a calendar too (game/classicDaysLeft.ts).
-const inDeadlineWindow = async () => {
-	if (marketSettings.deadlineWindow <= 0) {
-		return false;
-	}
-	try {
-		return (
-			(await classicDaysLeft("tradeDeadline")) < marketSettings.deadlineWindow
-		);
-	} catch {
-		// No deadline left this season.
-		return false;
-	}
-};
-
-// The offseason's trading windows, as each of these phases opens: every team
-// gets to shop.
-const WINDOW_PHASES: readonly number[] = [
-	PHASE.DRAFT,
-	PHASE.AFTER_DRAFT,
-	PHASE.RESIGN_PLAYERS,
-];
-
-export const tradeWindow = async () => {
-	if (
-		(marketSettings.offseasonWindows &&
-			WINDOW_PHASES.includes(g.get("phase"))) ||
-		(marketSettings.preseasonWindow && g.get("phase") === PHASE.PRESEASON)
-	) {
-		await timed("window", () => shop(Infinity));
-	}
-};
-
-// The trade screen's own check of a deal: no warning.
-export const legalDeal = async (deal: Pick<Deal, "tids" | "give">) =>
-	!(
-		await summary([
-			{
-				tid: deal.tids[0],
-				pids: deal.give[0].pids,
-				dpids: deal.give[0].dpids,
-				pidsExcluded: [],
-				dpidsExcluded: [],
-			},
-			{
-				tid: deal.tids[1],
-				pids: deal.give[1].pids,
-				dpids: deal.give[1].dpids,
-				pidsExcluded: [],
-				dpidsExcluded: [],
-			},
-		])
-	).warning;
-
-// The whole calculation behind a deal two CPU teams agreed (explain.ts).
-const breakdownOf = (
-	outlook: LeagueOutlook,
-	best: Deal,
-	sides: readonly [TeamState, TeamState],
-) => {
-	const assetsOf = (k: 0 | 1) => ({
-		players: best.assets[k].flatMap((x) => (x.kind === "player" ? [x.p] : [])),
-		picks: best.assets[k].flatMap((x) => (x.kind === "pick" ? [x.dp] : [])),
-	});
-	const sideFor = (k: 0 | 1): ExplainSide => ({
-		tid: best.tids[k],
-		players: sides[k].players,
-		picks: sides[k].picks,
-		tradedAway: sides[k].tradedAway,
-		gain: best.gains[k],
-		margin: best.margins[k],
-		gives: assetsOf(k),
-		gets: assetsOf(k === 0 ? 1 : 0),
-	});
-	return explainDeal(outlook, [sideFor(0), sideFor(1)]);
-};
-
-// Makes a deal two CPU teams agreed, with its record for the trade history;
-// false if the trade screen would not allow it.
-export const makeDeal = async (
-	outlook: LeagueOutlook,
-	best: Deal,
-	initiatorTid: number,
-	sides: readonly [TeamState, TeamState],
-	waiting?: ReturnType<typeof waitingOf>,
-	// Each side's reason in the trade history, in place of the one the
-	// breakdown gives: a trade made to clear room says so.
-	reasons?: readonly [string | undefined, string | undefined],
-) => {
-	const teams: TradeTeams = [
-		{
-			tid: best.tids[0],
-			pids: best.give[0].pids,
-			dpids: best.give[0].dpids,
-			pidsExcluded: [],
-			dpidsExcluded: [],
-		},
-		{
-			tid: best.tids[1],
-			pids: best.give[1].pids,
-			dpids: best.give[1].dpids,
-			pidsExcluded: [],
-			dpidsExcluded: [],
-		},
-	];
-	const tradeSummary = await summary(teams);
-	if (tradeSummary.warning) {
-		return false;
-	}
-	// Stamped on the trade, for the trade history: where each team stood
-	// and what the deal was worth to it.
-	const standing = (t: number) => {
-		const o = outlook.teams.get(t);
-		return o
-			? `${o.strength[0]! >= 0 ? "+" : ""}${o.strength[0]!.toFixed(1)} now, ${(100 * o.title[0]!).toFixed(1)}% title`
-			: "";
-	};
-	const breakdown = breakdownOf(outlook, best, sides);
-	for (const k of [0, 1] as const) {
-		const reason = reasons?.[k];
-		if (reason) {
-			breakdown.sides[k].reason = reason;
-		}
-	}
-	for (const watch of tradeWatchers) {
-		watch({
-			tids: best.tids,
-			give: best.give,
-			gains: best.gains,
-			rosters: [sides[0].players, sides[1].players],
-			picks: [sides[0].picks, sides[1].picks],
-			outlook,
-			breakdown,
-			margins: best.margins,
-			waiting,
-		});
-	}
-	await processTrade(teams, undefined, {
-		initiatorTid,
-		tiers: [standing(best.tids[0]), standing(best.tids[1])],
-		dv: Math.round(Math.min(...best.gains) * 10_000) / 10_000,
-		motivation: reasons?.some(Boolean)
-			? reasons.filter(Boolean).join(" ")
-			: `both gain: ${best.gains.map((x) => `+${(100 * x).toFixed(2)}`).join(" / ")} title-equivalents x100`,
-		frontOffice: breakdown,
-	});
-	marketClock.trades += 1;
-	countTrade(best.tids);
-	return true;
-};
-
-// The side of a deal that gives one of the league's best players and gets
-// none back, if it sells by auction.
-const starSeller = async (deal: Deal, starsOf: () => Promise<Set<number>>) => {
-	if (!deal.tids.some((tid) => settingFor(tid, "auction"))) {
-		return undefined;
-	}
-	const stars = await starsOf();
-	for (const k of [0, 1] as const) {
-		if (
-			settingFor(deal.tids[k], "auction") &&
-			deal.give[k].pids.some((pid) => stars.has(pid)) &&
-			!deal.give[1 - k]!.pids.some((pid) => stars.has(pid))
-		) {
-			return k;
-		}
-	}
-	return undefined;
-};
-
-const shop = async (numShoppers: number) => {
-	const phase = g.get("phase");
-	const tids = await aiTids();
-	if (tids.length < 2) {
-		return;
-	}
-	const games = await gamesPlayed();
-	const outlook = await getOutlook(games);
-	const random = makeSeededRandom(
-		g.get("season") * 100_003 + phase * 1009 + games + g.get("daysLeft") * 7,
-	);
-
-	const shoppers: number[] = [];
-	const pool = [...tids];
-	while (shoppers.length < numShoppers && pool.length > 0) {
-		shoppers.push(pool.splice(Math.floor(random() * pool.length), 1)[0]!);
-	}
-
-	const single = screensOf(outlook);
-	let stars: Set<number> | undefined;
-	const starsOf = async () => {
-		if (!stars) {
-			const players = await idb.cache.players.indexGetAll("playersByTid", [
-				0,
-				Infinity,
-			]);
-			stars = new Set(
-				players
-					.sort((x, y) => y.valueNoPot - x.valueNoPot)
-					.slice(0, 2 * g.get("numTeams"))
-					.map((p) => p.pid),
-			);
-		}
-		return stars;
-	};
-	for (const tid of shoppers) {
-		const a = await loadTeam(outlook, tid);
-		const others = tids.filter((x) => x !== tid);
-		const partners: number[] = [];
-		while (
-			partners.length < settingFor(tid, "partnersPerShopper") &&
-			others.length > 0
-		) {
-			partners.push(others.splice(Math.floor(random() * others.length), 1)[0]!);
-		}
-		let best = await findBestDeal(outlook, a, partners, single);
-		if (!best) {
-			continue;
-		}
-		let initiator = tid;
-		const seller = await starSeller(best, starsOf);
-		if (seller !== undefined) {
-			const s = await loadTeam(outlook, best.tids[seller]);
-			const alt = await findBestDeal(
-				outlook,
-				s,
-				tids.filter((x) => x !== s.tid),
-				single,
-				true,
-			);
-			if (
-				alt &&
-				alt.gains[0] - alt.margins[0] >
-					best.gains[seller] - best.margins[seller]
-			) {
-				marketClock.auctions += 1;
-				best = alt;
-				initiator = s.tid;
-			}
-		}
-		const sides = [
-			await loadTeam(outlook, best.tids[0]),
-			await loadTeam(outlook, best.tids[1]),
-		] as const;
-		const waiting = outlook.deadline
-			? waitingOf(outlook, best, sides)
-			: undefined;
-		if (
-			marketSettings.valueWaiting &&
-			waiting?.some((side) => side.wait > side.now)
-		) {
-			marketClock.deferred += 1;
-			for (const watch of deferWatchers) {
-				watch({
-					tids: best.tids,
-					gains: best.gains,
-					margins: best.margins,
-					waiting,
-				});
-			}
-			continue;
-		}
-		await makeDeal(outlook, best, initiator, sides, waiting);
-	}
-};

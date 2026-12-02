@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 981,
+		date: "2026-12-02",
+		text: "Realistic mode is gone. Every league now plays by the game's normal free agency, re-signing and trade rules, with no restricted free agents or offer sheets. Smart CPU (League Settings, Difficulty) works as before, and leagues that still had realistic mode on switch to the normal rules.",
+	},
+	{
 		n: 980,
 		date: "2026-12-02",
 		text: "3D games: fixed a freeze right after the final horn. When a timeout was called in the last seconds and the game ended before the coaches were back in their spots from the huddle, the game stuck at the horn with errors piling up. Now the coaches head over to each other from wherever they are.",

@@ -25,7 +25,6 @@ test.skipIf(!env.SP_LEAGUE)("shop probe", { timeout: 3_600_000 }, async () => {
 	await league.setGameAttributes({
 		spectator: true,
 		smartCpu: true,
-		realisticFrontOffices: false,
 	});
 	const { idb } = await import("../../worker/db/index.ts");
 	const { currentOutlook } =

@@ -1,6 +1,3 @@
-import { openStageMarket } from "../realisticFrontOffice/freeAgency.ts";
-import { cpuExtensions } from "../realisticFrontOffice/extensions.ts";
-import { inStages, stagesOn } from "../realisticFrontOffice/stages.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { league } from "../index.ts";
 import { idb } from "../../db/index.ts";
@@ -21,14 +18,8 @@ import { processScheduledEvents } from "./processScheduledEvents.ts";
 import { settleBets } from "../sportsbook/bets.ts";
 import { refreshCalendarDaysNow } from "../game/refreshCalendarDays.ts";
 import { autoPlayStopsAt, cleanupAutoPlay } from "../league/autoPlay.ts";
-import {
-	realisticTradesOn,
-	smartBrainOn,
-	vanillaPlusOn,
-} from "../realisticFrontOffice/isOn.ts";
-import { tradeWindow as realisticFrontOfficeTradeWindow } from "../realisticFrontOffice/market.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { smartTradeWindow } from "../smartCpu/market.ts";
-import { tradeWindow as vanillaPlusTradeWindow } from "../vanillaPlus/market.ts";
 
 const save = async () => {
 	if (idb.cache.dirty) {
@@ -64,25 +55,10 @@ const finalize = async (
 		await refreshCalendarDaysNow();
 	}
 
-	// Realistic front offices trade as some offseason phases open, before the
+	// The smart CPU trades as some offseason phases open, before the
 	// save below.
-	if (smartBrainOn()) {
+	if (smartVanillaOn()) {
 		await smartTradeWindow();
-	} else if (realisticTradesOn()) {
-		await realisticFrontOfficeTradeWindow();
-	} else if (vanillaPlusOn()) {
-		await vanillaPlusTradeWindow();
-	}
-
-	// Realistic front offices, free agency in stages: asks as the market sees
-	// them.
-	if (phase === PHASE.FREE_AGENCY && inStages()) {
-		await openStageMarket();
-	}
-
-	// CBA-lite: CPU teams' extensions, once a season.
-	if (phase === PHASE.REGULAR_SEASON && stagesOn()) {
-		await cpuExtensions();
 	}
 
 	let saved = false;

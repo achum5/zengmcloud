@@ -8,16 +8,11 @@ import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { groupByUnique, orderBy } from "../../common/utils.ts";
 import isUntradable from "../core/trade/isUntradable.ts";
 import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
-import {
-	realisticTradesOn,
-	smartCpuOn,
-} from "../core/realisticFrontOffice/isOn.ts";
 import { defineView } from "../util/defineView.ts";
 
 const getSummaryTeam = (summary: TradeSummary, i: 0 | 1) => {
 	return {
 		name: summary.teams[i].name,
-		capStatus: summary.teams[i].capStatus,
 		ovrAfter: summary.teams[i].ovrAfter,
 		ovrBefore: summary.teams[i].ovrBefore,
 		payrollAfterTrade: summary.teams[i].payrollAfterTrade,
@@ -85,22 +80,19 @@ const validateTeams = async () => {
 		}
 	}
 
-	// This is just for debugging - not with realistic front offices, whose
-	// read of a deal is kept from the other side.
-	if (!realisticTradesOn() && !smartCpuOn()) {
-		void new ValueChangeCalculator()
-			.evaluate({
-				tid: teams[1].tid,
-				pidsAdd: teams[0].pids,
-				pidsRemove: teams[1].pids,
-				dpidsAdd: teams[0].dpids,
-				dpidsRemove: teams[1].dpids,
-				tradingPartnerTid: g.get("userTid"),
-			})
-			.then((dv) => {
-				console.log(dv);
-			});
-	}
+	// This is just for debugging
+	void new ValueChangeCalculator()
+		.evaluate({
+			tid: teams[1].tid,
+			pidsAdd: teams[0].pids,
+			pidsRemove: teams[1].pids,
+			dpidsAdd: teams[0].dpids,
+			dpidsRemove: teams[1].dpids,
+			tradingPartnerTid: g.get("userTid"),
+		})
+		.then((dv) => {
+			console.log(dv);
+		});
 
 	return trade.updatePlayers(teams);
 };

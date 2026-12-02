@@ -15,7 +15,6 @@ import type { Option } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
-import { inStages } from "../core/realisticFrontOffice/stages.ts";
 import { getLiveGate, nightShown } from "./liveGameGate.ts";
 
 const updatePlayMenu = async () => {
@@ -27,15 +26,12 @@ const updatePlayMenu = async () => {
 		? local.autoPlayUntil.season - g.get("season")
 		: 0;
 
-	// Realistic front offices' free agency in stages: a stage at a time.
-	const stages = inStages();
-
 	const allOptions = {
 		stop: {
 			label: "Stop",
 		},
 		day: {
-			label: stages ? "Next stage" : "One day",
+			label: "One day",
 			keyboardShortcut: "secondary",
 		},
 		week: {
@@ -331,10 +327,8 @@ const updatePlayMenu = async () => {
 			? ["untilFreeAgency"]
 			: ["contractNegotiationList", "untilFreeAgency"];
 	} else if (phase === PHASE.FREE_AGENCY) {
-		// Offseason - free agency (in stages, a week would skip stages)
-		keys = stages
-			? ["day", "untilPreseason"]
-			: ["day", "week", "untilPreseason"];
+		// Offseason - free agency
+		keys = ["day", "week", "untilPreseason"];
 	}
 
 	// (And nothing the season's end brought: the owner's message, a summary

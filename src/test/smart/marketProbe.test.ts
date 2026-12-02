@@ -30,7 +30,6 @@ test.runIf(env.MARKET_PROBE === "1")(
 		(idb as any).league = undefined;
 		await createArenaLeague(Number(env.MARKET_LEAGUE ?? 9177));
 		await advanceSeasons(1);
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		const view = new SmartView(await buildOutlook({ iterations: 1000 }), []);
 		const tids = (await idb.cache.teams.getAll())
 			.filter((t) => !t.disabled)

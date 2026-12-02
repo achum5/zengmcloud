@@ -23,7 +23,6 @@ test.skipIf(!env.MS_LEAGUE)(
 			await league.setGameAttributes({
 				spectator,
 				smartCpu: true,
-				realisticFrontOffices: false,
 			});
 			const players = await idb.cache.players.indexGetAll("playersByTid", [
 				0,

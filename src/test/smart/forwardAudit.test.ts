@@ -35,7 +35,6 @@ test.skipIf(!env.FA_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		// FA_CLEAR_PRICE=0: players sent to clear room counted at their use
 		// alone, as before 2026-11-20.
@@ -713,7 +712,6 @@ test.skipIf(!env.FA_LEAGUE)(
 			"phase",
 			"startingSeason",
 			"smartCpu",
-			"realisticFrontOffices",
 			"userTids",
 			"salaryCap",
 			"luxuryPayroll",

@@ -32,7 +32,6 @@ test.runIf(env.PICK_PROBE === "1")(
 			);
 		}
 		await advanceSeasons(Number(env.PICK_SEASONS ?? 1));
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		g.setWithoutSavingToDB("smartCpu", true);
 		const t0 = performance.now();
 		const view = viewFor(await currentOutlook());

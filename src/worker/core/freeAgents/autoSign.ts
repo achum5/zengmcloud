@@ -9,13 +9,9 @@ import { orderBy } from "../../../common/utils.ts";
 import { shuffle } from "../../../common/random.ts";
 import { userControlsTeam } from "../../util/userControlsTeam.ts";
 import { revertBefore } from "../player/revertSnapshot.ts";
-import {
-	realisticFreeAgencyOn,
-	smartVanillaOn,
-} from "../realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { noteVanillaPool, smartVanillaSigning } from "../smartCpu/vanilla.ts";
 import { smartDecidesHere } from "../smartCpu/decidesHere.ts";
-import { freeAgencyDay as realisticFrontOfficeFreeAgencyDay } from "../realisticFrontOffice/freeAgency.ts";
 
 /**
  * AI teams sign free agents.
@@ -36,13 +32,6 @@ const autoSign = async ({
 	if (smartVanillaOn() && !smartDecidesHere()) {
 		return;
 	}
-	// Realistic front offices sign by their own valuation, in the offer market
-	// or by stock's rules.
-	if (realisticFreeAgencyOn()) {
-		await realisticFrontOfficeFreeAgencyDay();
-		return;
-	}
-
 	const players = await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.FREE_AGENT,

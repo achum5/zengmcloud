@@ -37,7 +37,6 @@ test.skipIf(!env.SMART_LEAGUE || !env.SMART_PRICES)(
 			await fs.readFile(env.SMART_PRICES!, "utf8"),
 		);
 		await loadLeagueFile(env.SMART_LEAGUE!);
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		const outlook = await buildOutlook({ iterations: 1000 });
 		// Every team's chance of keeping each player it could get, as on that
 		// team.
@@ -53,7 +52,6 @@ test.skipIf(!env.SMART_LEAGUE || !env.SMART_PRICES)(
 				}
 			}
 		}
-		g.setWithoutSavingToDB("realisticFrontOffices", false);
 		const out: string[] = [];
 		const say = (s: string) => out.push(s);
 		const teams = (await idb.cache.teams.getAll()).filter((t) => !t.disabled);

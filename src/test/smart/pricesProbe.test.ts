@@ -23,7 +23,6 @@ test.skipIf(!env.SMART_LEAGUE)(
 		const { buildOutlook, ensureRetention, franchiseValue, teamStrengths } =
 			await import("../../worker/core/realisticFrontOffice/outlook.ts");
 		await loadLeagueFile(env.SMART_LEAGUE!);
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		const out: string[] = [];
 		const say = (s: string) => out.push(s);
 		const outlook = await buildOutlook({ iterations: 1000 });

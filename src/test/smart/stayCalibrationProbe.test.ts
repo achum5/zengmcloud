@@ -33,7 +33,6 @@ test.skipIf(!env.ST_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const { currentOutlook } =
 			await import("../../worker/core/realisticFrontOffice/market.ts");

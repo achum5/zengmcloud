@@ -6,11 +6,6 @@ import { g } from "../util/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { addMood, FREE_AGENT_STATS } from "./freeAgents.ts";
 import { defineView } from "../util/defineView.ts";
-import { realisticFreeAgencyOn } from "../core/realisticFrontOffice/isOn.ts";
-import { reSigningOffers } from "../core/realisticFrontOffice/offerScreen.ts";
-import { pendingTeamOptions } from "../core/realisticFrontOffice/freeAgency.ts";
-import { getCurrentContract } from "../../common/contracts.ts";
-import { teamCapStatus } from "../core/realisticFrontOffice/capSheet.ts";
 
 export const getNegotiationPids = async (tid: number) => {
 	const negotiations = await idb.cache.negotiations.getAll();
@@ -66,32 +61,15 @@ export default defineView({
 			fuzz: true,
 		});
 
-		// Realistic front offices: each player's offer and his chance of taking
-		// it (none for draft picks, who sign as in stock).
-		const offers = realisticFreeAgencyOn()
-			? await reSigningOffers(userTid, playersAll)
-			: undefined;
-
 		const players = addFirstNameShort(
 			await addMood(playersFiltered, playersAll),
-		).map((p) => ({
-			...p,
-			reSignOffer: offers?.get(p.pid),
-		}));
+		);
 
 		let sumContracts = 0;
 		for (const p of players) {
 			sumContracts += p.mood.user.contractAmount;
 		}
 		sumContracts /= 1000;
-
-		// Team options on next season still to decide.
-		const teamOptions = (await pendingTeamOptions(userTid)).map((p) => ({
-			pid: p.pid,
-			name: `${p.firstName} ${p.lastName}`,
-			amount: getCurrentContract(p)!.amounts.at(-1)!,
-			season: g.get("season") + 1,
-		}));
 
 		const payroll = await team.getPayroll(userTid);
 		const capSpace = (g.get("salaryCap") - payroll) / 1000;
@@ -105,7 +83,6 @@ export default defineView({
 		});
 
 		return {
-			cap: await teamCapStatus(userTid),
 			capSpace,
 			draftPickAutoContract: g.get("draftPickAutoContract"),
 			numRosterSpots: g.get("maxRosterSize") - userPlayersAll.length,
@@ -113,7 +90,6 @@ export default defineView({
 			players,
 			stats,
 			sumContracts,
-			teamOptions,
 			userPlayers,
 		};
 	},

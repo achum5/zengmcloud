@@ -37,7 +37,6 @@ export const gameAttributesSyncedToUi = [
 	"otherTeamsWantToHire",
 	"phase",
 	"quarterLength",
-	"realisticFrontOffices",
 	"rotationPlans",
 	"salaryCap",
 	"salaryCapType",

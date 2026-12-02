@@ -26,7 +26,6 @@ test.skipIf(!env.DP_LEAGUE)("deal probe", { timeout: 3_600_000 }, async () => {
 	await league.setGameAttributes({
 		spectator: true,
 		smartCpu: true,
-		realisticFrontOffices: false,
 	});
 	const { idb } = await import("../../worker/db/index.ts");
 	const o = await import("../../worker/core/realisticFrontOffice/outlook.ts");

@@ -3,7 +3,9 @@ import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { getContractDemand } from "../contract/index.ts";
-import { notePoolLeft } from "../realisticFrontOffice/freeAgency.ts";
+import setGameAttributes from "../league/setGameAttributes.ts";
+import { setFreeAgentPoolLeft } from "../realisticFrontOffice/payroll.ts";
+import { REPLACEMENT_OVR } from "../realisticFrontOffice/strength.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { currentOutlook } from "../realisticFrontOffice/market.ts";
 import { ensureRetention } from "../realisticFrontOffice/outlook.ts";
@@ -30,6 +32,27 @@ import {
 // priced all summer as if the whole market were still there: every real free
 // agent had to beat a signing that no longer existed, and teams with room
 // signed nobody until the season began (League 5, docs/smart-cpu.md).
+// During free agency, the quality left in the pool against the quality as it
+// opened - players above the minimum's level, by how far - for what cap room
+// buys (payroll.ts). The quality as it opened is kept with the league
+// (gameAttributes.faPoolAtOpen), so a reload or the sim moving to a league
+// mate's device measures against the same pool.
+export const notePoolLeft = async (pool: readonly Player[]) => {
+	const quality = pool.reduce(
+		(a, p) => a + Math.max(0, p.valueNoPot - REPLACEMENT_OVR),
+		0,
+	);
+	let atOpen = g.get("faPoolAtOpen");
+	if (atOpen?.season !== g.get("season")) {
+		atOpen = { season: g.get("season"), quality };
+		await setGameAttributes({ faPoolAtOpen: atOpen });
+	}
+	const poolLeft =
+		atOpen.quality > 0 ? Math.min(1, quality / atOpen.quality) : 0;
+	setFreeAgentPoolLeft(poolLeft);
+	return poolLeft;
+};
+
 export const noteVanillaPool = async () => {
 	if (!smartVanillaOn() || g.get("phase") !== PHASE.FREE_AGENCY) {
 		return;

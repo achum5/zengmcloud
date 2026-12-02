@@ -15,16 +15,10 @@ import { player, team } from "../index.ts";
 import { last } from "../../../common/utils.ts";
 import { choice } from "../../../common/random.ts";
 import { prepareWholeRoster } from "../team/ovr.ts";
-import {
-	realisticTradesOn,
-	smartBrainOn,
-} from "../realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { smartDraftChoice } from "../smartCpu/draft.ts";
 import { draftMoment } from "../smartCpu/market.ts";
-import {
-	afterPick as realisticFrontOfficeAfterPick,
-	bestProspect as realisticFrontOfficeBestProspect,
-} from "../realisticFrontOffice/draft.ts";
+import { afterPick as realisticFrontOfficeAfterPick } from "../realisticFrontOffice/draft.ts";
 
 export const getTeamOvrDiffs = (
 	teamPlayers: PlayerWithoutKey[],
@@ -204,7 +198,7 @@ const runPicks = async (
 				// the clock among them (smartCpu/market.ts draftMoment) - made by
 				// whoever holds it after.
 				if (
-					smartBrainOn() &&
+					smartVanillaOn() &&
 					g.get("smartCpuDraftTrades") &&
 					g.get("phase") === PHASE.DRAFT &&
 					!looked.has(dp.dpid)
@@ -245,21 +239,17 @@ const runPicks = async (
 				// (The room's busy mark renewed before a pick: the smart CPU's
 				// choice can take a while - sync/advanceLease.ts.)
 				await holdRoomForAdvance();
-				// Realistic front offices take the prospect worth the most to them,
-				// in a normal draft (vanilla+ drafts as stock does).
 				// The smart CPU takes the prospect worth the most to the team by
 				// its worth (smartCpu/draft.ts).
 				const selection =
-					(smartBrainOn() && g.get("phase") === PHASE.DRAFT
+					(smartVanillaOn() && g.get("phase") === PHASE.DRAFT
 						? (await smartDraftChoice(dp, playersAll)).choice
-						: realisticTradesOn() && g.get("phase") === PHASE.DRAFT
-							? await realisticFrontOfficeBestProspect(dp, playersAll)
-							: undefined) ?? choice(playersAll, score);
+						: undefined) ?? choice(playersAll, score);
 
 				const pid = selection.pid;
 				await selectPlayer(dp, pid);
 				pids.push(pid);
-				if (realisticTradesOn() || smartBrainOn()) {
+				if (smartVanillaOn()) {
 					await realisticFrontOfficeAfterPick();
 				}
 				playersAll = playersAll.filter((p) => p !== selection); // Delete from the list of undrafted players

@@ -1,4 +1,3 @@
-import { teamCapStatus } from "../core/realisticFrontOffice/capSheet.ts";
 import { confByCid } from "../../common/confs.ts";
 import { PHASE, PLAYER, POSITIONS } from "../../common/constants.ts";
 import { finances, player, season, team } from "../core/index.ts";
@@ -32,7 +31,6 @@ import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { posValue } from "../core/player/pos.basketball.ts";
 import { getMoreTeamInfo } from "./rosterMoreInfo.ts";
-import { canExtend } from "../core/realisticFrontOffice/extensions.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { LiveShown } from "../../common/types.ts";
@@ -299,7 +297,6 @@ export default defineView({
 
 			let players: any[];
 			// CBA-lite: the user's players who may be extended now.
-			let extendable: number[] = [];
 			let payroll: number | undefined;
 			let luxuryTaxAmount: number | undefined;
 			let minPayrollAmount: number | undefined;
@@ -324,9 +321,6 @@ export default defineView({
 						.map((p) => liveShown.player(p))
 						.filter((p) => p.tid === inputs.tid);
 					playersAll = [...playersAll, ...retired];
-				}
-				if (showRelease) {
-					extendable = playersAll.filter((p) => canExtend(p)).map((p) => p.pid);
 				}
 				payroll = await team.getPayroll(inputs.tid);
 				luxuryTaxAmount = finances.getLuxuryTaxAmount(payroll);
@@ -518,18 +512,10 @@ export default defineView({
 				liveShown,
 			);
 
-			// Realistic front offices' contract rules: where the payroll stands.
-			const capStatus =
-				inputs.season === g.get("season")
-					? (await teamCapStatus(inputs.tid))?.status
-					: undefined;
-
 			return {
-				capStatus,
 				collegeInfo,
 				conf,
 				editable,
-				extendable,
 				moreInfo,
 				maxRosterSize: g.get("maxRosterSize"),
 				numPlayersOnCourt: g.get("numPlayersOnCourt"),

@@ -363,16 +363,8 @@ import {
 	type PlayerGear,
 } from "../../common/playerGear.ts";
 import { generateContractOptions } from "../core/contractNegotiation/generateContractOptions.ts";
-import {
-	realisticFreeAgencyOn,
-	realisticTradesOn,
-	smartBrainOn,
-	smartCpuOn,
-	smartVanillaOn,
-	vanillaPlusOn,
-} from "../core/realisticFrontOffice/isOn.ts";
-import { tradeValueCalculator } from "../core/vanillaPlus/index.ts";
-import { smartTradingBlock } from "../core/smartCpu/screens.ts";
+import { smartVanillaOn } from "../core/realisticFrontOffice/isOn.ts";
+import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
 import {
 	smartOnDemandPhase,
 	smartTradeOnDemand,
@@ -382,26 +374,6 @@ import {
 	smartGuardOffer,
 } from "../core/smartCpu/humanTrades.ts";
 import { afterPick as realisticFrontOfficeAfterPick } from "../core/realisticFrontOffice/draft.ts";
-import { tradingBlockTeams } from "../core/realisticFrontOffice/proposals.ts";
-import {
-	decideReSignings as realisticFrontOfficeDecideReSignings,
-	decideTeamOption as realisticFrontOfficeDecideTeamOption,
-	makeOffer as realisticFrontOfficeMakeOffer,
-	answerOfferSheet as realisticFrontOfficeAnswerOfferSheet,
-	rankOffers as realisticFrontOfficeRankOffers,
-	withdrawOffer as realisticFrontOfficeWithdrawOffer,
-} from "../core/realisticFrontOffice/freeAgency.ts";
-import {
-	extensionProps as realisticFrontOfficeExtensionProps,
-	offerExtension as realisticFrontOfficeOfferExtension,
-	type ExtensionOffer,
-} from "../core/realisticFrontOffice/extensions.ts";
-import {
-	chanceOfOffer as realisticFrontOfficeChanceOfOffer,
-	instantSigningRefusal,
-	offerScreen as realisticFrontOfficeOfferScreen,
-	unsignedDraftPick,
-} from "../core/realisticFrontOffice/offerScreen.ts";
 import { convertLegacyContracts } from "../core/contract/convertLegacyContracts.ts";
 import { randomizeContracts as randomizeContractsCore } from "../core/contract/randomizeContracts.ts";
 import {
@@ -489,11 +461,6 @@ const acceptContractNegotiation = async ({
 	amount: number;
 	exp: number;
 }) => {
-	const refusal = await instantSigningRefusal(pid);
-	if (refusal !== undefined) {
-		return refusal;
-	}
-
 	const negotiation = await contractNegotiation.get(pid);
 	if (typeof negotiation === "string") {
 		return negotiation;
@@ -769,15 +736,6 @@ const cancelContractNegotiation = async (pid: number) => {
 	await contractNegotiation.cancel(pid);
 
 	const tid = g.get("userTid");
-
-	// Realistic front offices: a re-signing offer to a player let go would
-	// otherwise stand as a free agency offer.
-	if (realisticFreeAgencyOn()) {
-		const t = await idb.cache.teams.get(tid);
-		if (t?.offerBoard?.some((offer) => offer.pid === pid)) {
-			await realisticFrontOfficeWithdrawOffer(tid, pid);
-		}
-	}
 
 	await toUI("realtimeUpdate", [["playerMovement"]]);
 
@@ -1711,7 +1669,7 @@ const draftUser = async (pid: number, conditions: Conditions) => {
 	if (dp && g.get("userTids").includes(dp.tid)) {
 		const selected = await draft.selectPlayer(dp, pid);
 		if (selected) {
-			if (realisticTradesOn() || smartBrainOn()) {
+			if (smartVanillaOn()) {
 				await realisticFrontOfficeAfterPick();
 			}
 			draftPicks.shift();
@@ -2829,294 +2787,8 @@ const getLeagues = () => {
 	return idb.meta.getAll("leagues");
 };
 
-// Realistic front offices: the offer screen in place of negotiation. No
-// instant signing - the player chooses among his offers - so the stock
-// refusals to negotiate don't apply.
-const getOfferProps = async (pid: number) => {
-	const userTid = g.get("userTid");
-	const offer = await realisticFrontOfficeOfferScreen(userTid, pid);
-	if (typeof offer === "string") {
-		return offer;
-	}
-
-	const p2 = await idb.cache.players.get(pid);
-	const pFiltered = p2
-		? await player.format(p2, {
-				attrs: [
-					"pid",
-					"tid",
-					"name",
-					"age",
-					"contract",
-					"face",
-					"imgURL",
-					"watch",
-				],
-				ratings: ["ovr", "pot"],
-				season: g.get("season"),
-				showNoStats: true,
-				showRookies: true,
-				fuzz: true,
-				coarsenRatings: false,
-			})
-		: undefined;
-	if (!pFiltered || !p2) {
-		return "Player not found.";
-	}
-	let p = {
-		...pFiltered,
-		mood: await player.moodInfos(p2),
-	};
-	if (g.get("hideRatingsOnesDigit")) {
-		p = coarsenPlayerForDisplay(
-			p,
-			["ovr", "pot"],
-			g.get("hideRatingsOnesDigitExceptProspects"),
-		);
-	}
-
-	const payroll = await team.getPayroll(userTid);
-	const t = await team.getFormatted({
-		tid: userTid,
-		attrs: ["colors", "jersey"],
-	});
-	assertDefined(t);
-
-	return {
-		capSpace: (g.get("salaryCap") - payroll) / 1000,
-		challengeNoRatings: g.get("challengeNoRatings"),
-		contractOptions: [] as Awaited<ReturnType<typeof generateContractOptions>>,
-		salaryCapType: g.get("salaryCapType"),
-		payroll: payroll / 1000,
-		p,
-		resigning: offer.reSigning,
-		salaryCap: g.get("salaryCap") / 1000,
-		t,
-		offer,
-	};
-};
-
-// The chance he takes this offer, for the offer screen's live odds.
-const getOfferChance = async ({
-	pid,
-	amount,
-	exp,
-	raise,
-	option,
-}: {
-	pid: number;
-	amount: number;
-	exp: number;
-	raise?: number;
-	option?: "player" | "team";
-}) => {
-	if (!realisticFreeAgencyOn()) {
-		return undefined;
-	}
-	return realisticFrontOfficeChanceOfOffer(g.get("userTid"), {
-		pid,
-		amount,
-		exp,
-		raise,
-		option,
-	});
-};
-
-// Make or change the user's offer to a free agent (or to his own player, while
-// re-signing). Returns an error message, or undefined.
-const makeFreeAgentOffer = async ({
-	pid,
-	amount,
-	exp,
-	raise,
-	option,
-}: {
-	pid: number;
-	amount: number;
-	exp: number;
-	raise?: number;
-	option?: "player" | "team";
-}) => {
-	if (!realisticFreeAgencyOn()) {
-		return "Not available in this league.";
-	}
-	if (sim.isActive()) {
-		return "Stop game simulation first.";
-	}
-	const error = await realisticFrontOfficeMakeOffer(g.get("userTid"), {
-		pid,
-		amount: helpers.roundContract(amount),
-		exp,
-		...(raise ? { raise } : {}),
-		...(option ? { option } : {}),
-	});
-	if (error === undefined) {
-		await toUI("realtimeUpdate", [["team"]]);
-	}
-	return error;
-};
-
-// CBA-lite: extending one of the user's players in the last season of his
-// contract - his ask at each length and the chance of `offer`, and making it.
-const getExtensionProps = async ({
-	pid,
-	offer,
-}: {
-	pid: number;
-	offer?: ExtensionOffer;
-}) => realisticFrontOfficeExtensionProps(g.get("userTid"), pid, offer);
-
-const offerExtension = async ({
-	pid,
-	amount,
-	years,
-	raise,
-	option,
-}: { pid: number } & ExtensionOffer) => {
-	if (sim.isActive()) {
-		return "Stop game simulation first.";
-	}
-	const result = await realisticFrontOfficeOfferExtension(
-		g.get("userTid"),
-		pid,
-		{
-			amount: helpers.roundContract(amount),
-			years,
-			...(raise ? { raise } : {}),
-			...(option ? { option } : {}),
-		},
-	);
-	if (typeof result !== "string" && result.accepted) {
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-	}
-	return result;
-};
-
-// Free agency in stages: answer an offer sheet for a restricted free agent.
-const answerOfferSheet = async ({
-	pid,
-	match,
-}: {
-	pid: number;
-	match: boolean;
-}) => {
-	if (!realisticFreeAgencyOn() || sim.isActive()) {
-		return "Not now.";
-	}
-	const error = await realisticFrontOfficeAnswerOfferSheet(
-		g.get("userTid"),
-		pid,
-		match,
-	);
-	if (error === undefined) {
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-	}
-	return error;
-};
-
-const withdrawFreeAgentOffer = async (pid: number) => {
-	if (!realisticFreeAgencyOn() || sim.isActive()) {
-		return;
-	}
-	await realisticFrontOfficeWithdrawOffer(g.get("userTid"), pid);
-	await toUI("realtimeUpdate", [["team"]]);
-};
-
-// The user's offers in priority order: if two of them are accepted the same
-// day and both don't fit, the higher one signs.
-const rankFreeAgentOffers = async (pids: number[]) => {
-	if (!realisticFreeAgencyOn() || sim.isActive()) {
-		return;
-	}
-	await realisticFrontOfficeRankOffers(g.get("userTid"), pids);
-	await toUI("realtimeUpdate", [["team"]]);
-};
-
-// Decide all of the user's re-signing offers now. Each player's roll is fixed
-// for the season, so deciding again changes nothing.
-const decideReSigningOffers = async () => {
-	if (!realisticFreeAgencyOn()) {
-		return [];
-	}
-	if (sim.isActive()) {
-		return "Stop game simulation first.";
-	}
-	const userTid = g.get("userTid");
-	const decided = await realisticFrontOfficeDecideReSignings(userTid);
-	if (decided.some((row) => row.signed)) {
-		await contractNegotiation.afterAccept(userTid);
-	} else {
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-	}
-	return decided;
-};
-
-// Submit the user's offer to one of his own players: one chance, decided at
-// once on the odds shown.
-const submitReSigningOffer = async ({
-	pid,
-	amount,
-	exp,
-}: {
-	pid: number;
-	amount: number;
-	exp: number;
-}) => {
-	if (!realisticFreeAgencyOn()) {
-		return "Not available in this league.";
-	}
-	if (sim.isActive()) {
-		return "Stop game simulation first.";
-	}
-	const userTid = g.get("userTid");
-	const error = await realisticFrontOfficeMakeOffer(userTid, {
-		pid,
-		amount: helpers.roundContract(amount),
-		exp,
-	});
-	if (error !== undefined) {
-		return error;
-	}
-	const decided = await realisticFrontOfficeDecideReSignings(userTid, pid);
-	if (decided.some((row) => row.signed)) {
-		await contractNegotiation.afterAccept(userTid);
-	} else {
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-	}
-	return decided;
-};
-
-// Pick up or decline a team option, in the re-signing phase.
-const decideTeamOption = async ({
-	pid,
-	pickUp,
-}: {
-	pid: number;
-	pickUp: boolean;
-}) => {
-	if (sim.isActive()) {
-		return "Stop game simulation first.";
-	}
-	const error = await realisticFrontOfficeDecideTeamOption(
-		g.get("userTid"),
-		pid,
-		pickUp,
-	);
-	if (error === undefined) {
-		await toUI("realtimeUpdate", [["playerMovement"]]);
-	}
-	return error;
-};
-
 const getNegotiationProps = async (pid: number) => {
 	const userTid = g.get("userTid");
-
-	if (realisticFreeAgencyOn()) {
-		const p = await idb.cache.players.get(pid);
-		if (!p || !unsignedDraftPick(p, await idb.cache.negotiations.get(pid))) {
-			return getOfferProps(pid);
-		}
-	}
 
 	const negotiation = await contractNegotiation.get(pid);
 	if (typeof negotiation === "string") {
@@ -3816,27 +3488,14 @@ const getOffers = async (
 	).map((t) => t.tid);
 	const offers = [];
 
-	// The smart CPU: each CPU team's own real offer (smartCpu/screens.ts).
-	if (smartCpuOn()) {
-		return smartTradingBlock(
-			g.get("userTid"),
-			userPids,
-			userDpids,
-			lookingFor,
-			progress,
-		);
-	}
 	// The smart CPU on vanilla's rules: only what the team would take by its
 	// own read too (smartCpu/humanTrades.ts).
 	const valueChangeCalculator = smartVanillaOn()
-		? await ownReadValuer(await tradeValueCalculator(), progress?.setup)
-		: await tradeValueCalculator();
-	// Vanilla+ and the smart CPU on vanilla's rules: CPU teams only - not a
-	// league-mate's team, priced as if CPU.
-	const skip =
-		vanillaPlusOn() || smartVanillaOn()
-			? g.get("userTids")
-			: [g.get("userTid")];
+		? await ownReadValuer(new ValueChangeCalculator(), progress?.setup)
+		: new ValueChangeCalculator();
+	// The smart CPU on vanilla's rules: CPU teams only - not a league-mate's
+	// team, priced as if CPU.
+	const skip = smartVanillaOn() ? g.get("userTids") : [g.get("userTid")];
 
 	for (const [i, tid] of tids.entries()) {
 		progress?.step(i, tids.length);
@@ -3951,19 +3610,14 @@ const getTradingBlockOffers = async (
 	// The button fills as each team answers (util/searchProgress.ts).
 	const progress = searchProgress(conditions);
 	progress.step(0, 1);
-	// Realistic front offices: each CPU team's own offer
-	// (realisticFrontOffice/proposals.ts).
 	let offers;
 	try {
-		offers = realisticTradesOn()
-			? await tradingBlockTeams(
-					g.get("userTid"),
-					pids,
-					dpids,
-					toConciseLookingFor(lookingFor),
-					progress,
-				)
-			: await getOffers(pids, dpids, toConciseLookingFor(lookingFor), progress);
+		offers = await getOffers(
+			pids,
+			dpids,
+			toConciseLookingFor(lookingFor),
+			progress,
+		);
 	} finally {
 		progress.end();
 	}
@@ -4593,7 +4247,6 @@ const setTeamFinancesPlan = async ({
 	await idb.cache.flush();
 };
 
-// Realistic front offices: the user turns down a CPU team's standing proposal.
 const incrementTradeProposalsSeed = async () => {
 	await league.setGameAttributes({
 		tradeProposalsSeed: g.get("tradeProposalsSeed") + 1,
@@ -5815,11 +5468,6 @@ const reSignAll = async (players: any[]) => {
 		for (const negotiation of negotiations) {
 			const p = players.find((p) => p.pid === negotiation.pid);
 
-			// Realistic front offices: no instant signing, except draft picks.
-			if (p && (await instantSigningRefusal(p.pid)) !== undefined) {
-				continue;
-			}
-
 			if (p && p.mood.user.willing) {
 				const response = await contractNegotiation.accept({
 					negotiation,
@@ -6349,19 +5997,6 @@ const updateGameAttributesGodMode = async (
 
 	// Will be handled in setRepeatSeason, don't pass through a string
 	delete gameAttributes.repeatSeason;
-
-	// Smart CPU runs on vanilla's rules (owner, 2026-11-17): any save with it
-	// on, or turning it off, leaves the realistic front offices (their free
-	// agency, contract rules, exceptions) off. A league with them on that
-	// never had Smart CPU on is left as it is. (Only the settings changed are
-	// sent, so Smart CPU left as it was isn't among them.)
-	const smartCpuNow = gameAttributes.smartCpu ?? g.get("smartCpu");
-	if (
-		(smartCpuNow || (gameAttributes.smartCpu === false && g.get("smartCpu"))) &&
-		g.get("realisticFrontOffices")
-	) {
-		gameAttributes.realisticFrontOffices = false;
-	}
 
 	// Check schedule, unless it'd be too slow
 	const teams = (await idb.cache.teams.getAll()).filter((t) => !t.disabled);
@@ -8292,7 +7927,7 @@ const setTradesAfterDeadline = async (tradesAfterDeadline: boolean) => {
 // alone - one more on deadline day, say (owner, 2026-11-27). The signings
 // and trades made.
 const smartMarketNow = async () => {
-	if (!smartBrainOn() || !smartOnDemandPhase()) {
+	if (!smartVanillaOn() || !smartOnDemandPhase()) {
 		return undefined;
 	}
 	let signed = 0;
@@ -9123,9 +8758,6 @@ const api = {
 		autoSortRoster,
 		beforeView,
 		cancelContractNegotiation,
-		decideReSigningOffers,
-		submitReSigningOffer,
-		decideTeamOption,
 		checkAccount: checkAccount2,
 		checkSyncReady,
 		checkParticipationAchievement,
@@ -9199,9 +8831,7 @@ const api = {
 		saveReplayShots,
 		liveSimBlocksDaySim,
 		getGoatBreakdown,
-		getExtensionProps,
 		getNegotiationProps,
-		getOfferChance,
 		getNumPlayoffTeams,
 		getPlayerGraphStat,
 		getPlayersCommandPalette,
@@ -9278,18 +8908,13 @@ const api = {
 		init,
 		initGold,
 		loadRetiredPlayers,
-		makeFreeAgentOffer,
 		markSyncRequired,
-		offerExtension,
 		ovr,
 		proposeTrade,
-		rankFreeAgentOffers,
 		ratingsStatsPopoverInfo,
 		sendLiveChatMessage,
 		reSignAll,
 		realtimeUpdate,
-		withdrawFreeAgentOffer,
-		answerOfferSheet,
 		refreshSyncUIState,
 		syncNudge,
 		regenerateDraftClass,

@@ -2,7 +2,6 @@ import { test } from "vitest";
 import { makeSeededRandom } from "../../common/random.ts";
 import type { Player } from "../../common/types.ts";
 import { idb } from "../../worker/db/index.ts";
-import { g } from "../../worker/util/index.ts";
 import isUntradable from "../../worker/core/trade/isUntradable.ts";
 import { advanceSeasons, createArenaLeague } from "../arena/runLeague.ts";
 
@@ -28,7 +27,6 @@ test.runIf(env.SPEED_PROBE === "1")(
 		(idb as any).league = undefined;
 		await createArenaLeague(9177);
 		await advanceSeasons(1);
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		const t0 = performance.now();
 		const outlook = await buildOutlook({ iterations: 1000 });
 		const outlookSeconds = (performance.now() - t0) / 1000;

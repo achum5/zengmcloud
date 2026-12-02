@@ -30,7 +30,6 @@ test.skipIf(!env.ML_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const to = Number(env.ML_PHASE ?? PHASE.AFTER_DRAFT);
 		let guard = 0;

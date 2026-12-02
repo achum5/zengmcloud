@@ -41,7 +41,6 @@ beforeAll(async () => {
 	(idb as any).league = undefined;
 	await createArenaLeague(9177);
 	await advanceSeasons(1);
-	g.setWithoutSavingToDB("realisticFrontOffices", true);
 	tids = (await idb.cache.teams.getAll())
 		.filter((t) => !t.disabled)
 		.map((t) => t.tid);

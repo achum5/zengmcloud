@@ -16,7 +16,6 @@ import {
 	type Player,
 	type Team,
 	type TeamSeason,
-	type FrontOfficeBreakdown,
 	type TradeEventTeams,
 	type TradeTeams,
 } from "../../../common/types.ts";
@@ -37,7 +36,6 @@ const processTrade = async (
 		tiers: [string, string];
 		dv: number;
 		motivation: string;
-		frontOffice?: FrontOfficeBreakdown;
 	},
 ) => {
 	local.undoLog.invalidate("transaction");
@@ -250,7 +248,7 @@ const processTrade = async (
 	}
 
 	// Views wait for a phase change to finish (lock.runView), so a trade made
-	// during one - realistic front offices trade as offseason phases open
+	// during one - the smart CPU trades as offseason phases open
 	// (phase/finalize.ts) - must not wait for the refresh: it would wait for the
 	// phase change, and the phase change for it. The refresh runs once the phase
 	// change is done.

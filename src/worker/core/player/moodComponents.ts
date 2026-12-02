@@ -8,7 +8,6 @@ import { getNegotiationPids } from "../../views/negotiationList.ts";
 import { getNumPlayersTradedAwayNormalized } from "./getNumPlayersTradedAwayNormalized.ts";
 import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
 import { signingDifficulty } from "../../util/difficulty.ts";
-import { realisticFrontOfficesOn } from "../realisticFrontOffice/isOn.ts";
 import { getContractExp } from "../../../common/contracts.ts";
 import { getContractSummaryOrThrow } from "../contract/index.ts";
 
@@ -120,9 +119,7 @@ export const finishedComponent = (
 	const difficulty = g.get("spectator")
 		? defaultGameAttributes.difficulty
 		: signingDifficulty();
-	if (realisticFrontOfficesOn()) {
-		// Every team on the same terms, human or CPU, and difficulty does nothing.
-	} else if (g.get("userTids").includes(tid) && !g.get("spectator")) {
+	if (g.get("userTids").includes(tid) && !g.get("spectator")) {
 		// Higher difficulty should result in lower mood, but we don't want to swap signs because that'd make for weird output (like complaining about team success when you won the title... but it's okay to just have it at 0 and say nothing)
 		if (difficulty > 0) {
 			if (value > 0) {

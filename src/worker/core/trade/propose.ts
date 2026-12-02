@@ -8,22 +8,10 @@ import get from "./get.ts";
 import { idb } from "../../db/index.ts";
 import { hashSavedTrade } from "../../../common/hashSavedTrade.ts";
 import { getTradeBlockedReason } from "../../../common/transactionPhases.ts";
-import { tradeValueCalculator } from "../vanillaPlus/index.ts";
+import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import type { TradeTeams } from "../../../common/types.ts";
-import {
-	realisticTradesOn,
-	smartCpuOn,
-	smartVanillaOn,
-} from "../realisticFrontOffice/isOn.ts";
-import {
-	smartGuardOffer,
-	smartJudgeOffer,
-	smartRejection,
-} from "../smartCpu/humanTrades.ts";
-import {
-	judgeHumanOffer as realisticFrontOfficeJudgeOffer,
-	verdictMessage as realisticFrontOfficeVerdictMessage,
-} from "../realisticFrontOffice/humanTrades.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
+import { smartGuardOffer } from "../smartCpu/humanTrades.ts";
 
 const accept = async (teams: TradeTeams, tids: [number, number]) => {
 	const hash = hashSavedTrade(teams);
@@ -99,45 +87,7 @@ const propose = async (
 		return { accepted: false as const, message: null };
 	}
 
-	// The smart CPU judges a human's offer by the GM's worth, the market rule
-	// on (smartCpu/humanTrades.ts).
-	if (
-		smartCpuOn() &&
-		!forceTrade &&
-		!g.get("userTids").includes(teams[1].tid)
-	) {
-		const verdict = await smartJudgeOffer(
-			teams[1].tid,
-			teams[0].tid,
-			{ pids: teams[1].pids, dpids: teams[1].dpids },
-			{ pids: teams[0].pids, dpids: teams[0].dpids },
-		);
-		if (verdict.gain > 0) {
-			return accept(teams, tids);
-		}
-		return { accepted: false as const, message: smartRejection(verdict) };
-	}
-
-	// Realistic front offices judge a human's offer by their own valuation
-	// (vanilla+ by vanilla's, below).
-	if (
-		realisticTradesOn() &&
-		!forceTrade &&
-		!g.get("userTids").includes(teams[1].tid)
-	) {
-		const verdict = await realisticFrontOfficeJudgeOffer(teams[1], teams[0]);
-		if (verdict.kind !== "yes") {
-			return {
-				accepted: false as const,
-				message: realisticFrontOfficeVerdictMessage(verdict),
-			};
-		}
-		return accept(teams, tids);
-	}
-
-	const dv = await (
-		await tradeValueCalculator()
-	).evaluate({
+	const dv = await new ValueChangeCalculator().evaluate({
 		tid: teams[1].tid,
 		pidsAdd: teams[0].pids,
 		pidsRemove: teams[1].pids,

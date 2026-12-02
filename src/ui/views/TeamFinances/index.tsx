@@ -40,8 +40,6 @@ import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { SalaryCapInfo } from "../../components/SalaryCapInfo.tsx";
 import { getAdjustedTicketPrice } from "../../../common/getAdjustedTicketPrice.ts";
 import { contractValueCell } from "../../util/contractValueCell.tsx";
-import { CapStatus } from "../../components/CapStatus.tsx";
-import { ABBREVS, optionAbbrev } from "../../../common/signingHow.ts";
 import { formatDecimal } from "../../../common/formatDecimal.ts";
 
 const paddingLeft85 = { paddingLeft: 85 };
@@ -743,18 +741,9 @@ const highlightZeroNegative = (amount: number) => {
 	return formattedValue;
 };
 
-// Contract rules: a short note in a cap sheet cell, spelled out on hover.
-const Mark = ({ k }: { k: keyof typeof ABBREVS }) => (
-	<abbr className="ms-1 small text-body-secondary" title={ABBREVS[k]}>
-		{k}
-	</abbr>
-);
-
 const TeamFinances = ({
 	autoTicketPrice,
 	barData,
-	cap,
-	cbaSheet,
 	contractTotals,
 	contracts,
 	draftPicks,
@@ -1074,7 +1063,6 @@ const TeamFinances = ({
 		// Loop through the salaries for the next five years for this player.
 		for (let j = 0; j < salariesSeasons.length; j++) {
 			const amount = p.amounts[j];
-			const marks = p.marks;
 			if (amount !== undefined) {
 				const formattedAmount = helpers.formatCurrency(amount, "M");
 				// Struck through when he's unchecked, so a total that no longer adds
@@ -1083,24 +1071,7 @@ const TeamFinances = ({
 					? undefined
 					: "text-body-secondary text-decoration-line-through";
 
-				// Contract rules: his option on the final season, a prove-it deal.
-				const finalSeason = j === p.amounts.length - 1;
-				if (marks && ((finalSeason && marks.option) || marks.proveIt)) {
-					data.push({
-						classNames,
-						value: (
-							<span className="text-nowrap">
-								{formattedAmount}
-								{finalSeason && marks.option ? (
-									<Mark k={optionAbbrev(marks.option)} />
-								) : null}
-								{marks.proveIt ? <Mark k="Prove-it" /> : null}
-							</span>
-						),
-						sortValue: amount,
-						searchValue: formattedAmount,
-					});
-				} else if (p.released) {
+				if (p.released) {
 					data.push({
 						classNames,
 						value: <i>{formattedAmount}</i>,
@@ -1121,31 +1092,11 @@ const TeamFinances = ({
 				// he's checked in, when it stops being hypothetical and starts being
 				// the plan, and reads like the rest of the money on the books.
 				const projected = p.amountsProjected?.[j];
-				// Contract rules: the season after his deal, what he'll be - a
-				// restricted or unrestricted free agent, with Bird rights or not.
-				const after =
-					marks && j === p.amounts.length ? (
-						<>
-							<Mark k={marks.restricted ? "RFA" : "UFA"} />
-							{marks.bird ? <Mark k="Bird" /> : null}
-						</>
-					) : null;
-				if (after && projected === undefined) {
-					data.push({
-						value: <span className="text-nowrap">{after}</span>,
-						searchValue: marks?.restricted ? "RFA" : "UFA",
-					});
-				} else if (projected !== undefined) {
+				if (projected !== undefined) {
 					const formattedAmount = helpers.formatCurrency(projected, "M");
 					data.push({
 						classNames: projectedCounts ? "fw-bold" : "text-body-secondary",
-						value: after ? (
-							<span className="text-nowrap">
-								{formattedAmount}*{after}
-							</span>
-						) : (
-							`${formattedAmount}*`
-						),
+						value: `${formattedAmount}*`,
 						sortValue: projected,
 						searchValue: formattedAmount,
 						title: projectedCounts
@@ -1318,44 +1269,7 @@ const TeamFinances = ({
 	const footerLead = (label: string) =>
 		dropPlanCols(["", "", "", label, "", ""]);
 
-	// Contract rules: room under the cap, the luxury tax and the hard cap, each
-	// season.
-	const cbaFooter = cbaSheet
-		? [
-				{
-					data: footerLead(`Totals${star}`).concat(
-						// @ts-expect-error
-						totals.map((amount) => highlightZeroNegative(amount)),
-					),
-				},
-				{
-					data: footerLead(`Cap Space${star}`).concat(
-						// @ts-expect-error
-						totals.map((amount, i) =>
-							highlightZeroNegative(capsFor(i).salaryCap / 1000 - amount),
-						),
-					),
-				},
-				{
-					data: footerLead(`Under Luxury Tax${star}`).concat(
-						// @ts-expect-error
-						totals.map((amount, i) =>
-							highlightZeroNegative((cbaSheet.apron[i] ?? 0) - amount),
-						),
-					),
-				},
-				{
-					data: footerLead(`Room Under Hard Cap${star}`).concat(
-						// @ts-expect-error
-						totals.map((amount, i) =>
-							highlightZeroNegative((cbaSheet.hardCap[i] ?? 0) - amount),
-						),
-					),
-				},
-			]
-		: undefined;
-
-	const footer = cbaFooter ?? [
+	const footer = [
 		{
 			data: footerLead(`Totals${star}`).concat(
 				// @ts-expect-error
@@ -1413,8 +1327,6 @@ const TeamFinances = ({
 				payroll={payroll}
 				tid={tid}
 			/>
-
-			{cap ? <CapStatus cap={cap} className="mb-1" /> : null}
 
 			<SalaryCapInfo className="mb-3" tid={tid} />
 

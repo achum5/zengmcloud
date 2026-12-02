@@ -28,7 +28,6 @@ test.skipIf(!env.AMB_LEAGUE)(
 		await loadLeagueFile(env.AMB_LEAGUE!);
 		const { league } = await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
-			realisticFrontOffices: false,
 			smartCpu: true,
 			spectator: true,
 		});

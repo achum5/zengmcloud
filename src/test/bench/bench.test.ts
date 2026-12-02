@@ -46,7 +46,8 @@ export type BenchRunFile = {
 	// What the report groups runs by: BENCH_LABEL, or the policy.
 	label?: string;
 	tids: number[];
-	fo: boolean;
+	// Runs saved before realistic front offices were removed may have it.
+	fo?: boolean;
 	hardCap: boolean;
 	autoPlaySigning?: boolean;
 	settings: Record<string, unknown>;
@@ -87,7 +88,6 @@ test.runIf(env.BENCH_RUN === "1")(
 		const numSeasons = Number(env.BENCH_SEASONS ?? 10);
 		const policyName = env.BENCH_POLICY ?? "autopilot";
 		const out = env.BENCH_OUT ?? ".";
-		const fo = env.BENCH_FO === "1";
 		const hardCap = env.BENCH_HARD_CAP !== "0";
 		const first = (7 * seed) % 30;
 		const tids = env.BENCH_TIDS
@@ -98,7 +98,7 @@ test.runIf(env.BENCH_RUN === "1")(
 				);
 		const league = JSON.parse(env.BENCH_LEAGUE ?? "{}");
 		const label = env.BENCH_LABEL ?? policyName;
-		const tag = `${label}${fo ? "-fo" : ""}-${seed}`;
+		const tag = `${label}-${seed}`;
 		const fs = await importNode("node:fs/promises");
 		await fs.mkdir(out, { recursive: true });
 		const logLine = (line: string) => {
@@ -115,7 +115,6 @@ test.runIf(env.BENCH_RUN === "1")(
 				seasons: numSeasons,
 				tids,
 				policy: policyFor(policyName, seed),
-				fo,
 				hardCap,
 				league,
 				fallbackEvery: Number(env.BENCH_FALLBACK_EVERY ?? 7),
@@ -124,14 +123,13 @@ test.runIf(env.BENCH_RUN === "1")(
 			};
 			await createBenchLeague(options);
 			logLine(
-				`league ${seed}: ${policyName}, tids ${tids.join(",")}, ${fo ? "realistic front offices" : "vanilla"}, hard cap ${hardCap ? "on" : "off"} [${((Date.now() - started) / 1000).toFixed(0)} s to create]`,
+				`league ${seed}: ${policyName}, tids ${tids.join(",")}, hard cap ${hardCap ? "on" : "off"} [${((Date.now() - started) / 1000).toFixed(0)} s to create]`,
 			);
 			const file: BenchRunFile = {
 				seed,
 				policy: policyName,
 				label,
 				tids,
-				fo,
 				hardCap,
 				autoPlaySigning: options.autoPlaySigning,
 				settings: { ...BENCH_SETTINGS, ...league },

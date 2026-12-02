@@ -3,8 +3,6 @@ import type { Player } from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
 import { getContractSummary } from "../contract/index.ts";
 import { getHardCap } from "../../util/getHardCap.ts";
-import { checkTradeSalary } from "../realisticFrontOffice/cba.ts";
-import { stagesOn } from "../realisticFrontOffice/stages.ts";
 
 // THE TRADE RULES ON SALARY, AS THE GM KNOWS THEM: whether a team with this
 // payroll may take in `incoming` salary and send out `outgoing` - the checks
@@ -39,12 +37,6 @@ export const salaryRulesAllow = (
 	}
 	const ceiling = getHardCap(tid);
 	if (Number.isFinite(ceiling) && after > ceiling && incoming > outgoing) {
-		return false;
-	}
-	if (
-		stagesOn() &&
-		!checkTradeSalary({ tid, payrollAfter: after, incoming, outgoing }).ok
-	) {
 		return false;
 	}
 	return true;

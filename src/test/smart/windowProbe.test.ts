@@ -1,6 +1,5 @@
 import { test } from "vitest";
 import { idb } from "../../worker/db/index.ts";
-import { g } from "../../worker/util/index.ts";
 import type { DraftPick, Player } from "../../common/types.ts";
 import { loadLeagueFile } from "./loadLeague.ts";
 
@@ -34,7 +33,6 @@ test.skipIf(!env.SMART_LEAGUE || !env.SMART_PRICES)(
 			await fs.readFile(env.SMART_PRICES!, "utf8"),
 		);
 		await loadLeagueFile(env.SMART_LEAGUE!);
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		const out: string[] = [];
 		const say = (s: string) => out.push(s);
 		const m = (x: number) => (x * 1000).toFixed(1);

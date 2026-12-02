@@ -6,7 +6,6 @@ import { g, helpers } from "../../util/index.ts";
 import moodComponents from "../player/moodComponents.ts";
 import moodInfo from "../player/moodInfo.ts";
 import { SLOT_MINUTES } from "./strength.ts";
-import { stagesOn } from "./stages.ts";
 import { contractOf, type ContractHolder } from "./contractOf.ts";
 
 // HOW A PLAYER CHOOSES BETWEEN OFFERS (owner's call: an offer market, every
@@ -41,11 +40,6 @@ export const offerSettings = {
 	// offering less costs a lot. At his ask, nothing changes.
 	overAsk: 0.5,
 	underAsk: 2,
-	// With free agency in stages: past this much over his ask, more money
-	// barely moves him (farOverAsk of its log) - he has what he wants, and a
-	// team with room to burn does not win him by doubling it.
-	overAskKnee: 1.25,
-	farOverAsk: 0.1,
 };
 
 export type Offer = {
@@ -129,11 +123,7 @@ export const moneyUtility = (amount: number, ask: number) => {
 	if (x < 0) {
 		return x * offerSettings.underAsk;
 	}
-	const knee = Math.log(offerSettings.overAskKnee);
-	if (x <= knee || !stagesOn()) {
-		return x * offerSettings.overAsk;
-	}
-	return knee * offerSettings.overAsk + (x - knee) * offerSettings.farOverAsk;
+	return x * offerSettings.overAsk;
 };
 
 // What an offer is worth to him: the money against his ask for that length,

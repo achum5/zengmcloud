@@ -24,7 +24,6 @@ test.skipIf(!env.RET_LEAGUE)(
 		await loadLeagueFile(env.RET_LEAGUE!);
 		const { league, player } = await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
-			realisticFrontOffices: false,
 			smartCpu: true,
 			spectator: false,
 		});

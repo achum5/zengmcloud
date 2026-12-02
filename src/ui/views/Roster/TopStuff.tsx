@@ -1,4 +1,3 @@
-import { CapStatusText } from "../../components/CapStatus.tsx";
 import { ConfLogoAndName } from "../../components/ConfLogoAndName.tsx";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { OverlayTrigger, Popover } from "react-bootstrap";
@@ -150,7 +149,6 @@ const PayrollAndPenalties = ({
 };
 
 const TopStuff = ({
-	capStatus,
 	collegeInfo,
 	conf,
 	currentSeason,
@@ -174,7 +172,6 @@ const TopStuff = ({
 	compact,
 }: Pick<
 	View<"roster">,
-	| "capStatus"
 	| "collegeInfo"
 	| "conf"
 	| "editable"
@@ -359,19 +356,6 @@ const TopStuff = ({
 						}
 						payroll={payroll / 1000}
 					/>
-					{capStatus ? (
-						<>
-							{" "}
-							<a
-								href={helpers.leagueUrl([
-									"team_finances",
-									helpers.getTeamUrlPart(tid),
-								])}
-							>
-								<CapStatusText inline status={capStatus} />
-							</a>
-						</>
-					) : null}
 				</div>
 			) : null}
 			{isCurrentSeason && salaryCapType !== "none" ? (

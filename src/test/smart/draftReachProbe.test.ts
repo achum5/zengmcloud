@@ -122,7 +122,6 @@ test.skipIf(!env.DR_OUT)("draft reach", { timeout: 21_600_000 }, async () => {
 		await createArenaLeague(s);
 		const { league } = await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
-			realisticFrontOffices: false,
 			smartCpu: true,
 		});
 		await advanceSeasons(Number(env.DR_SEASONS ?? 2));

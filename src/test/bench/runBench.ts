@@ -34,24 +34,6 @@ import { getTeamOvrDiffs } from "../../worker/core/draft/runPicks.ts";
 import { canBeDrafted } from "../../worker/core/draft/canBeDrafted.ts";
 import { dropPlayers } from "../../worker/core/team/checkRosterSizes.ts";
 import { ValueChangeCalculator } from "../../worker/core/team/ValueChangeCalculator.ts";
-import { tradeValueCalculator } from "../../worker/core/vanillaPlus/index.ts";
-import {
-	realisticFreeAgencyOn,
-	realisticTradesOn,
-	smartCpuOn,
-} from "../../worker/core/realisticFrontOffice/isOn.ts";
-import { smartJudgeOffer } from "../../worker/core/smartCpu/humanTrades.ts";
-import {
-	smartMakeItWork,
-	smartTradingBlock,
-} from "../../worker/core/smartCpu/screens.ts";
-import { counterTeams } from "../../worker/core/realisticFrontOffice/proposals.ts";
-import { judgeHumanOffer } from "../../worker/core/realisticFrontOffice/humanTrades.ts";
-import {
-	decideReSignings,
-	makeOffer,
-} from "../../worker/core/realisticFrontOffice/freeAgency.ts";
-import { offerTerms } from "../../worker/core/realisticFrontOffice/offerScreen.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers } from "../../worker/util/index.ts";
 import { getHardCap } from "../../worker/util/getHardCap.ts";
@@ -105,7 +87,6 @@ export const BENCH_SETTINGS: Record<string, unknown> = {
 	playersRefuseToNegotiate: true,
 	rookiesCanRefuse: true,
 	playerMoodTraits: true,
-	realisticFrontOffices: false,
 };
 
 const conditions = {} as Conditions;
@@ -116,8 +97,6 @@ export type BenchOptions = {
 	// The policy's teams.
 	tids: number[];
 	policy: BenchPolicy;
-	// Realistic front offices in place of today's vanilla CPU.
-	fo?: boolean;
 	// The owner's secondary hard cap on the policy's teams (the luxury tax
 	// line), as on the human teams in his league.
 	hardCap?: boolean;
@@ -138,9 +117,6 @@ export type BenchOptions = {
 export const createBenchLeague = async (options: BenchOptions) => {
 	const settings: Record<string, unknown> = { ...BENCH_SETTINGS };
 	Object.assign(settings, options.league ?? {});
-	if (options.fo) {
-		settings.realisticFrontOffices = true;
-	}
 	const initial: Record<string, unknown> =
 		helpers.deepCopy(getDefaultSettings());
 	for (const [key, value] of Object.entries(settings)) {
@@ -350,7 +326,7 @@ export const makeBench = (options: BenchOptions) => {
 	let calculator: { version: number; calc: ValueChangeCalculator } | undefined;
 	const calculatorNow = async () => {
 		if (!calculator || calculator.version !== version) {
-			calculator = { version, calc: await tradeValueCalculator() };
+			calculator = { version, calc: new ValueChangeCalculator() };
 		}
 		return calculator.calc;
 	};
@@ -398,30 +374,6 @@ export const makeBench = (options: BenchOptions) => {
 		const p = await idb.cache.players.get(pid);
 		if (!p || p.tid !== PLAYER.FREE_AGENT) {
 			return "He is not a free agent.";
-		}
-		if (realisticFreeAgencyOn()) {
-			const terms = offerTerms(p);
-			const term =
-				terms.find((x) => x.exp === exp) ??
-				terms.find((x) => x.exp === getContractDemand(p).exp) ??
-				terms[0]!;
-			const error = await makeOffer(tid, {
-				pid,
-				amount: term.ask,
-				exp: term.exp,
-			});
-			if (error !== undefined) {
-				return error;
-			}
-			version += 1;
-			if (g.get("phase") === PHASE.RESIGN_PLAYERS) {
-				const decided = await decideReSignings(tid, pid);
-				if (!decided.some((row) => row.signed)) {
-					return "He turned it down.";
-				}
-				tallies.get(tid)!.reSigned += 1;
-			}
-			return undefined;
 		}
 		let negotiation = await idb.cache.negotiations.get(pid);
 		if (negotiation && negotiation.tid !== tid) {
@@ -530,23 +482,6 @@ export const makeBench = (options: BenchOptions) => {
 		if (s.warning) {
 			return { accepted: false, warning: s.warning };
 		}
-		// As trade.propose decides: the smart CPU by the GM's verdict.
-		if (smartCpuOn()) {
-			const verdict = await smartJudgeOffer(
-				offer.get.tid,
-				tid,
-				{ pids: offer.get.pids, dpids: offer.get.dpids },
-				{ pids: offer.give.pids, dpids: offer.give.dpids },
-			);
-			return {
-				accepted: verdict.gain > 0,
-				verdict: verdict.gain > 0 ? "yes" : "no",
-			};
-		}
-		if (realisticTradesOn()) {
-			const verdict = await judgeHumanOffer(teams[1], teams[0]);
-			return { accepted: verdict.kind === "yes", verdict: verdict.kind };
-		}
 		const dv = await (
 			await calculatorNow()
 		).evaluate({
@@ -579,14 +514,10 @@ export const makeBench = (options: BenchOptions) => {
 		const teams = teamsOf(tid, offer);
 		teams[0].pidsExcluded = keep?.pids ?? [];
 		teams[0].dpidsExcluded = keep?.dpids ?? [];
-		const made = smartCpuOn()
-			? await smartMakeItWork(teams)
-			: realisticTradesOn()
-				? await counterTeams(teams)
-				: await trade.makeItWork(teams, {
-						holdUserConstant: false,
-						valueChangeCalculator: await calculatorNow(),
-					});
+		const made = await trade.makeItWork(teams, {
+			holdUserConstant: false,
+			valueChangeCalculator: await calculatorNow(),
+		});
 		if (!made || (await trade.summary(made)).warning) {
 			return undefined;
 		}
@@ -604,25 +535,21 @@ export const makeBench = (options: BenchOptions) => {
 			return [];
 		}
 		const offers: TradeTeams[] = [];
-		if (smartCpuOn()) {
-			offers.push(...(await smartTradingBlock(tid, give.pids, give.dpids)));
-		} else {
-			const humans = g.get("userTids") as number[];
-			for (const t of await idb.cache.teams.getAll()) {
-				if (t.disabled || humans.includes(t.tid)) {
-					continue;
-				}
-				const made = await trade.makeItWork(
-					teamsOf(tid, { give, get: { tid: t.tid, pids: [], dpids: [] } }),
-					{
-						holdUserConstant: true,
-						maxAssetsToAdd: 4 + give.pids.length + give.dpids.length,
-						valueChangeCalculator: await calculatorNow(),
-					},
-				);
-				if (made) {
-					offers.push(made);
-				}
+		const humans = g.get("userTids") as number[];
+		for (const t of await idb.cache.teams.getAll()) {
+			if (t.disabled || humans.includes(t.tid)) {
+				continue;
+			}
+			const made = await trade.makeItWork(
+				teamsOf(tid, { give, get: { tid: t.tid, pids: [], dpids: [] } }),
+				{
+					holdUserConstant: true,
+					maxAssetsToAdd: 4 + give.pids.length + give.dpids.length,
+					valueChangeCalculator: await calculatorNow(),
+				},
+			);
+			if (made) {
+				offers.push(made);
 			}
 		}
 		const legal: TradeOffer[] = [];
@@ -719,7 +646,7 @@ export const makeBench = (options: BenchOptions) => {
 		let pool = (
 			await idb.cache.players.indexGetAll("playersByTid", PLAYER.FREE_AGENT)
 		).sort((a, b) => b.value - a.value);
-		if (!options.autoPlaySigning && !realisticFreeAgencyOn()) {
+		if (!options.autoPlaySigning) {
 			const willing: Player[] = [];
 			for (const p of pool) {
 				if ((await player.moodInfo(p, tid)).willing) {
@@ -766,8 +693,7 @@ export const makeBench = (options: BenchOptions) => {
 				.filter((p) => getContractDemand(p).amount === g.get("minContract"))
 				.sort((a, b) => b.value - a.value);
 			let size = players.length;
-			const human =
-				!realisticFreeAgencyOn() && canSignFreeAgentsInPhase(g.get("phase"));
+			const human = canSignFreeAgentsInPhase(g.get("phase"));
 			while (size < min) {
 				const p = pool.shift();
 				if (p && human) {
@@ -776,8 +702,8 @@ export const makeBench = (options: BenchOptions) => {
 					}
 					continue;
 				}
-				// No human flow (signings closed in the playoffs, offers only
-				// with realistic front offices): the game's own AI signing.
+				// No human flow (signings closed in the playoffs): the game's own
+				// AI signing.
 				const q = p ?? (await player.genRandomFreeAgent());
 				await player.sign(q, tid, getContractDemand(q), g.get("phase"));
 				await idb.cache.players.put(q);
@@ -793,10 +719,6 @@ export const makeBench = (options: BenchOptions) => {
 	// always; others if willing, the team is worse off without him, and he
 	// isn't a cheap player it passes on half the time), signed at his ask.
 	const reSign = async (tid: number) => {
-		if (realisticFreeAgencyOn()) {
-			// The game's default offers stand, decided as free agency opens.
-			return;
-		}
 		await actAs(tid);
 		const negotiations = (await idb.cache.negotiations.getAll()).filter(
 			(n) => n.tid === tid && n.resigning,
@@ -1225,17 +1147,6 @@ export const runBench = async (options: BenchOptions) => {
 		}
 		lap("freeAgency");
 
-		// With realistic front offices the game decides the policy's offers
-		// itself, so its signings are read off the season's events.
-		if (realisticFreeAgencyOn()) {
-			const events = await idb.merged.events.getAll({ season: seasonNow });
-			for (const tid of tids) {
-				const tally = bench.tallies.get(tid)!;
-				const mine = events.filter((e) => e.tids?.includes(tid));
-				tally.signings = mine.filter((e) => e.type === "freeAgent").length;
-				tally.reSigned = mine.filter((e) => e.type === "reSigned").length;
-			}
-		}
 		const policyTeams: PolicyTeamSeason[] = tids.map((tid) => {
 			const t = teams[tid]!;
 			const tally = bench.tallies.get(tid)!;

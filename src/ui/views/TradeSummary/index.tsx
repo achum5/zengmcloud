@@ -6,7 +6,6 @@ import { PlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import { PressButton } from "../../components/PressButton.tsx";
 import { PHASE, PHASE_TEXT } from "../../../common/constants.ts";
 import Charts from "./Charts.tsx";
-import FrontOfficeBreakdown from "./FrontOfficeBreakdown.tsx";
 import PickText from "./PickText.tsx";
 import TradeTree from "./TradeTree.tsx";
 import type { PlayerOutcome } from "../../../worker/views/tradeSummary.ts";
@@ -101,7 +100,6 @@ const Outcome = ({ outcome }: { outcome: PlayerOutcome }) => {
 const TradeSummary = ({
 	date,
 	eid,
-	frontOffice,
 	phase,
 	revertable,
 	season,
@@ -315,12 +313,6 @@ const TradeSummary = ({
 				</div>
 			</div>
 			<TradeTree eid={eid} stat={stat} />
-			{frontOffice ? (
-				<FrontOfficeBreakdown
-					breakdown={frontOffice}
-					abbrevs={teams.map((t) => t.abbrev)}
-				/>
-			) : null}
 		</>
 	);
 };

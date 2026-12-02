@@ -31,7 +31,6 @@ test.runIf(env.CANDIDATE_SCAN === "1")(
 		(idb as any).league = undefined;
 		await createArenaLeague(9177);
 		await advanceSeasons(1);
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		g.setWithoutSavingToDB("smartCpu", true);
 		const view = viewFor(await currentOutlook());
 		await view.prime();

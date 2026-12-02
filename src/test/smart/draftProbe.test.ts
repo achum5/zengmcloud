@@ -36,7 +36,6 @@ test.skipIf(!env.DRAFT_PROBE)(
 			await import("../../worker/core/realisticFrontOffice/strength.ts");
 		strengthSettings.positions = env.DRAFT_POSITIONS !== "0";
 		await league.setGameAttributes({
-			realisticFrontOffices: env.DRAFT_RFO !== "0",
 			smartCpu: true,
 			spectator: true,
 		});

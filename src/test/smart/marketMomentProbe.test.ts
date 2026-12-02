@@ -23,7 +23,6 @@ test.skipIf(!env.MM_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const { idb } = await import("../../worker/db/index.ts");
 		const { currentOutlook } =

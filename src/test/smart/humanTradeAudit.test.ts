@@ -40,8 +40,8 @@ test.skipIf(!env.HT_LEAGUE)(
 			await import("../../worker/core/index.ts");
 		const { PHASE } = await import("../../common/constants.ts");
 		const { idb } = await import("../../worker/db/index.ts");
-		const { tradeValueCalculator } =
-			await import("../../worker/core/vanillaPlus/index.ts");
+		const { ValueChangeCalculator } =
+			await import("../../worker/core/team/ValueChangeCalculator.ts");
 		const { ownReadValuer, smartGuardOffer } =
 			await import("../../worker/core/smartCpu/humanTrades.ts");
 		const { currentOutlook } =
@@ -57,7 +57,6 @@ test.skipIf(!env.HT_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		// Into the season, CPU teams on the smart CPU as in the owner's league.
 		while (g.get("phase") !== PHASE.REGULAR_SEASON) {
@@ -100,7 +99,7 @@ test.skipIf(!env.HT_LEAGUE)(
 			const outlook = await currentOutlook();
 			const view = viewFor(outlook);
 			await view.prime();
-			const calc = await tradeValueCalculator();
+			const calc = new ValueChangeCalculator();
 			const tradable = async (tid: number) =>
 				(await idb.cache.players.indexGetAll("playersByTid", tid))
 					.filter((p) => !isUntradable(p).untradable)

@@ -36,7 +36,6 @@ test.skipIf(!env.FAS_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const conditions = {};
 		const step = async () => {

@@ -28,7 +28,6 @@ test.skipIf(!env.RP_LEAGUE)("room probe", { timeout: 3_600_000 }, async () => {
 	await league.setGameAttributes({
 		spectator: true,
 		smartCpu: true,
-		realisticFrontOffices: false,
 	});
 	while (g.get("phase") !== PHASE.FREE_AGENCY) {
 		await phase.newPhase((g.get("phase") + 1) as any, {});

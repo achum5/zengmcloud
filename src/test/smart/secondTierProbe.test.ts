@@ -29,7 +29,6 @@ test.skipIf(!env.ST_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		// ST_PHASE=<n>: the moment as if in that phase (1: a file saved just
 		// past the deadline, read as before it).

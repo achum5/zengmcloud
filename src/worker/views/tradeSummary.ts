@@ -676,9 +676,6 @@ export default defineView({
 				}),
 				seasonsToPlot,
 				usePts,
-				// Realistic front offices: how the CPU teams worked it out. It shows
-				// true ratings; shown with God Mode off too, for now (owner's call).
-				frontOffice: event.aiTrade?.frontOffice,
 			};
 		}
 	},

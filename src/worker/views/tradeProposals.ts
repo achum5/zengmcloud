@@ -6,53 +6,20 @@ import makeItWork from "../core/trade/makeItWork.ts";
 import summary from "../core/trade/summary.ts";
 import { augmentOffers } from "./trade.ts";
 import { shuffle, uniformSeed, choice } from "../../common/random.ts";
-import { tradeValueCalculator } from "../core/vanillaPlus/index.ts";
+import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
 import { orderBy } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
-import {
-	realisticTradesOn,
-	smartCpuOn,
-	smartVanillaOn,
-} from "../core/realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../core/realisticFrontOffice/isOn.ts";
 import {
 	ownReadValuer,
 	smartGuardOffer,
 } from "../core/smartCpu/humanTrades.ts";
-import { smartOfferStands, smartProposals } from "../core/smartCpu/screens.ts";
-import {
-	proposalStands,
-	proposalTeams as realisticFrontOfficeProposalTeams,
-} from "../core/realisticFrontOffice/proposals.ts";
-
-// Realistic front offices price each try in full: one a team, so many teams
-// at most, and what they offer kept for the seed (it changes every 10 games
-// or on a refresh) less any offer that no longer stands.
-const SMART_TRIES_PER_TEAM = 1;
-const SMART_TEAMS = 12;
-let smartCache: { key: string; offers: TradeTeams[] } | undefined;
 
 const getOffers = async (seed: number) => {
 	const NUM_OFFERS = 5;
 	const NUM_TRIES_PER_TEAM = 10;
-	const smart = realisticTradesOn();
-	// The smart CPU's GM: its own offers (smartCpu/screens.ts), as few as the
-	// realistic front offices try.
-	const gm = smartCpuOn();
-	const limited = smart || gm;
-	const tries = limited ? SMART_TRIES_PER_TEAM : NUM_TRIES_PER_TEAM;
 
 	const userTid = g.get("userTid");
-
-	const cacheKey = `${g.get("lid")}:${userTid}:${seed}`;
-	if (limited && smartCache?.key === cacheKey) {
-		const kept: TradeTeams[] = [];
-		for (const offer of smartCache.offers) {
-			if (gm ? await smartOfferStands(offer) : await proposalStands(offer)) {
-				kept.push(offer);
-			}
-		}
-		return augmentOffers(kept);
-	}
 
 	// With the smart CPU on vanilla's rules, CPU teams only: not a league
 	// mate's team, as if it were a CPU's.
@@ -61,9 +28,6 @@ const getOffers = async (seed: number) => {
 		(t) => !t.disabled && !notCpu.has(t.tid),
 	);
 	shuffle(teams, seed);
-	if (limited) {
-		teams.splice(SMART_TEAMS);
-	}
 
 	const players = orderBy(
 		(await idb.cache.players.indexGetAll("playersByTid", userTid)).filter(
@@ -105,27 +69,16 @@ const getOffers = async (seed: number) => {
 		(teams[0].pids.length > 0 || teams[1].pids.length > 0) &&
 		(teams[1].pids.length > 0 || teams[1].dpids.length > 0);
 
-	if (gm) {
-		const offers = await smartProposals(
-			userTid,
-			teams.map((t) => ({ tid: t.tid, ...ask(t.tid, 0) })),
-			NUM_OFFERS,
-			notWeird,
-		);
-		smartCache = { key: cacheKey, offers };
-		return augmentOffers(offers);
-	}
-
 	const offers: TradeTeams[] = [];
 
 	// The smart CPU on vanilla's rules: only what the team would take by its
 	// own read too (smartCpu/humanTrades.ts).
 	const valueChangeCalculator = smartVanillaOn()
-		? await ownReadValuer(await tradeValueCalculator())
-		: await tradeValueCalculator();
+		? await ownReadValuer(new ValueChangeCalculator())
+		: new ValueChangeCalculator();
 
 	for (const t of teams) {
-		for (let i = 0; i < tries; i++) {
+		for (let i = 0; i < NUM_TRIES_PER_TEAM; i++) {
 			const { pids, dpids } = ask(t.tid, i);
 
 			const teams0: TradeTeams = [
@@ -145,15 +98,11 @@ const getOffers = async (seed: number) => {
 				},
 			];
 
-			// Realistic front offices: what the team would really give for it
-			// (realisticFrontOffice/proposals.ts).
-			const teams = smart
-				? await realisticFrontOfficeProposalTeams(teams0)
-				: await makeItWork(teams0, {
-						holdUserConstant: false,
-						maxAssetsToAdd: 5,
-						valueChangeCalculator,
-					});
+			const teams = await makeItWork(teams0, {
+				holdUserConstant: false,
+				maxAssetsToAdd: 5,
+				valueChangeCalculator,
+			});
 
 			if (!teams || !notWeird(teams)) {
 				continue;
@@ -191,9 +140,6 @@ const getOffers = async (seed: number) => {
 		}
 	}
 
-	if (limited) {
-		smartCache = { key: cacheKey, offers };
-	}
 	return augmentOffers(offers);
 };
 

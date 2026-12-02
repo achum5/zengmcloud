@@ -1502,12 +1502,6 @@ const beforeDBStream = async ({
 		divs,
 	};
 
-	// Smart CPU runs on vanilla's rules, never with the realistic front
-	// offices (owner, 2026-11-17).
-	if (gameAttributeOverrides.smartCpu) {
-		gameAttributeOverrides.realisticFrontOffices = false;
-	}
-
 	// This setting is allowed to be undefined, so make it that way when it does nothing - it's only used for real players leagues and random debuts
 	if (getLeagueOptions?.type !== "real" && !isRandomDebuts(randomization)) {
 		delete gameAttributeOverrides.realDraftRatings;

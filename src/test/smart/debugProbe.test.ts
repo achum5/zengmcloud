@@ -26,7 +26,6 @@ test.runIf(env.DEBUG_PROBE === "1")(
 		(idb as any).league = undefined;
 		await createArenaLeague(9177);
 		await advanceSeasons(1);
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		const view = new SmartView(await buildOutlook({ iterations: 1000 }), []);
 		await view.prime();
 		const lines: string[] = [];

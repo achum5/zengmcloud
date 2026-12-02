@@ -14,7 +14,7 @@ import type {
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
-import { smartBrainOn, smartVanillaOn } from "./isOn.ts";
+import { smartVanillaOn } from "./isOn.ts";
 import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
 import { marketSalaries, pickSalaries, signingsWith } from "./payroll.ts";
 import { pickPlayer } from "./pickValue.ts";
@@ -892,7 +892,7 @@ export const outlookSettings = {
 	placeRegression: true,
 	// Where a pick's team finishes is drawn around where it is expected to
 	// finish and ranked against every other team's draw (rankedFinish):
-	// each place is some team's, once - with the smart CPU (smartBrainOn),
+	// each place is some team's, once - with the smart CPU (smartVanillaOn),
 	// where it was measured. Off, and for realistic front offices, each
 	// team's finish is a bell curve of its own around where it is expected:
 	// ranked, their trading block's bids for a team's best player held no
@@ -4161,7 +4161,7 @@ export const buildOutlook = async ({
 		// Picks' lines worked out before then had nowhere to land.
 		base.pickYears = new WeakMap();
 		base.futurePicks.clear();
-		if (outlookSettings.rankedFinish && smartBrainOn()) {
+		if (outlookSettings.rankedFinish && smartVanillaOn()) {
 			base.rankField = rankFieldOf(base);
 			base.pickLines = new Map();
 		}

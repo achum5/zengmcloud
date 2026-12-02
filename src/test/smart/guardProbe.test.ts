@@ -29,7 +29,6 @@ test.skipIf(!env.GUARD_LEAGUE)(
 		const human = tidOf(env.GUARD_HUMAN ?? "GSW");
 		const { league } = await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
-			realisticFrontOffices: false,
 			smartCpu: true,
 			spectator: false,
 			userTid: human,
@@ -37,9 +36,9 @@ test.skipIf(!env.GUARD_LEAGUE)(
 		});
 		const { smartGuardOffer } =
 			await import("../../worker/core/smartCpu/humanTrades.ts");
-		const { tradeValueCalculator } =
-			await import("../../worker/core/vanillaPlus/index.ts");
-		const calc = await tradeValueCalculator();
+		const { ValueChangeCalculator } =
+			await import("../../worker/core/team/ValueChangeCalculator.ts");
+		const calc = new ValueChangeCalculator();
 		const byValue = async (tid: number) =>
 			(await idb.cache.players.indexGetAll("playersByTid", tid)).sort(
 				(a, b) => b.value - a.value,

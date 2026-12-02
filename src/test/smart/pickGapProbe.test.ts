@@ -25,7 +25,6 @@ test.skipIf(!env.GAP_LEAGUE)(
 		await loadLeagueFile(env.GAP_LEAGUE!);
 		const { league } = await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
-			realisticFrontOffices: true,
 			smartCpu: true,
 			spectator: true,
 		});

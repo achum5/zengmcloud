@@ -1,4 +1,4 @@
-import { smartBrainOn } from "../core/realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../core/realisticFrontOffice/isOn.ts";
 import { local } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 
@@ -7,7 +7,7 @@ export default defineView({
 	load: () => {
 		return {
 			autoSave: local.autoSave,
-			smartCpu: smartBrainOn(),
+			smartCpu: smartVanillaOn(),
 		};
 	},
 });

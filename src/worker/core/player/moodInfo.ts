@@ -7,11 +7,7 @@ import type { Player } from "../../../common/types.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { last } from "../../../common/utils.ts";
 import { uniformSeed } from "../../../common/random.ts";
-import {
-	MARKET_TESTING,
-	realisticFreeAgencyOn,
-	smartVanillaOn,
-} from "../realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 
 const hasActiveNegotiation = async (tid: number, pid: number) => {
 	return (await idb.cache.negotiations.getAll()).some(
@@ -98,22 +94,8 @@ const moodInfo = async (
 
 	const thisIsAUserTeam = g.get("userTids").includes(tid);
 
-	// More AI players testing free agency. Not with realistic front offices,
-	// where players judge every team on the same terms - in the offer market,
-	// every team's players test the market the same amount when their
-	// contracts run out, except those finishing rookie deals, who mostly stay
-	// (as with the NBA's restricted free agency).
-	if (realisticFreeAgencyOn()) {
-		if (
-			components.rookieContract <= 0 &&
-			(p.tid === tid ||
-				(resigning &&
-					p.tid === PLAYER.FREE_AGENT &&
-					(await hasActiveNegotiation(tid, p.pid))))
-		) {
-			sumAndStuff -= MARKET_TESTING;
-		}
-	} else if (!thisIsAUserTeam && !smartVanillaOn()) {
+	// More AI players testing free agency.
+	if (!thisIsAUserTeam && !smartVanillaOn()) {
 		// Vanilla's extra testing for CPU teams' players. Not with the smart
 		// CPU on vanilla's rules (owner, 2026-11-17): its teams are run as a
 		// human runs one, and keep their players as a human's do. In League 5

@@ -9,9 +9,7 @@ import { makeSeededRandom } from "../../../common/random.ts";
 import { createArenaLeague } from "../../../test/arena/runLeague.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
-import { tradingBlockTeams } from "../realisticFrontOffice/proposals.ts";
-import { vanillaPlusSettings } from "../vanillaPlus/settings.ts";
-import { tradeValueCalculator } from "../vanillaPlus/index.ts";
+import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import { isWanted, paidTooMuch, perOf } from "./lookingForPlayer.ts";
 import makeItWork from "./makeItWork.ts";
 
@@ -21,10 +19,8 @@ import makeItWork from "./makeItWork.ts";
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const userTid = 0;
 const realRandom = Math.random;
-const vanillaPlusWas = vanillaPlusSettings.on;
 
 beforeAll(async () => {
-	vanillaPlusSettings.on = false;
 	await importNode("fake-indexeddb/auto");
 	Math.random = makeSeededRandom(21);
 	(idb as any).league = undefined;
@@ -36,7 +32,6 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(() => {
-	vanillaPlusSettings.on = vanillaPlusWas;
 	Math.random = realRandom;
 });
 
@@ -100,17 +95,7 @@ test(
 			);
 		};
 
-		// The title-odds engine's bids (realistic front offices).
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
-		const bids = await tradingBlockTeams(userTid, [pid], [], lookingFor);
-		assert.isAbove(bids.length, 0);
-		for (const [, cpu] of bids) {
-			await check(cpu.pids);
-		}
-
-		// The stock ones.
-		g.setWithoutSavingToDB("realisticFrontOffices", false);
-		const valueChangeCalculator = await tradeValueCalculator();
+		const valueChangeCalculator = new ValueChangeCalculator();
 		let stock = 0;
 		for (const tid of [1, 2, 3, 4, 5, 6]) {
 			const teams = await makeItWork(

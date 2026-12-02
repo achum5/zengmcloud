@@ -29,7 +29,6 @@ test.skipIf(!env.EX_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		if (env.EX_DAYS) {
 			if (g.get("phase") < PHASE.REGULAR_SEASON) {

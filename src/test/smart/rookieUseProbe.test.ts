@@ -27,7 +27,6 @@ test.skipIf(!env.RU_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const { idb } = await import("../../worker/db/index.ts");
 		const { PLAYER } = await import("../../common/constants.ts");

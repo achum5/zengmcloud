@@ -22,7 +22,6 @@ import {
 	salaryRulesAllow,
 	smartTradable,
 } from "./tradeRules.ts";
-import { inStages } from "../realisticFrontOffice/stages.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { viewFor } from "./signing.ts";
 import { readTheClock } from "./draft.ts";
@@ -1121,7 +1120,7 @@ export const smartTradeDay = async () => {
 					: undefined;
 	} else if (
 		phase === PHASE.FREE_AGENCY &&
-		(inStages() || marketSettings.freeAgencyDays.includes(g.get("daysLeft")))
+		marketSettings.freeAgencyDays.includes(g.get("daysLeft"))
 	) {
 		key = `fa:${g.get("daysLeft")}`;
 	}

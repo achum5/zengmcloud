@@ -20,19 +20,8 @@ import { getNumPlayersTradedAwayNormalizedAll } from "../player/getNumPlayersTra
 import { bySport } from "../../../common/sportFunctions.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import { getHardCap } from "../../util/getHardCap.ts";
-import {
-	realisticFreeAgencyOn,
-	realisticFrontOfficesOn,
-	smartVanillaOn,
-} from "../realisticFrontOffice/isOn.ts";
-import {
-	defaultReSignOffer as realisticFrontOfficeDefaultReSignOffer,
-	reSignDecision as realisticFrontOfficeReSignDecision,
-} from "../realisticFrontOffice/freeAgency.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { autoPlayStopsAt } from "../league/autoPlay.ts";
-import { decideOptions } from "../realisticFrontOffice/freeAgency.ts";
-import { stagesOn } from "../realisticFrontOffice/stages.ts";
-import { howFor } from "../realisticFrontOffice/history.ts";
 import { smartVanillaReSign } from "../smartCpu/vanilla.ts";
 
 export const FREE_AGENCY_DAYS = 30;
@@ -44,12 +33,6 @@ const newPhaseResignPlayers = async (
 ): Promise<PhaseReturn> => {
 	// In case some weird situation results in games still in the schedule, clear them
 	await idb.cache.schedule.clear();
-
-	// Realistic front offices (CBA-lite): options on final seasons, decided
-	// before the expiring contracts are gathered.
-	if (stagesOn()) {
-		await decideOptions();
-	}
 
 	// Clear any negotiations that still somehow exist, except if it's a re-signing negotiation for the user, because that could be from a prior failed attempt to run this function and we want to keep those guys. (Would rather have phase updates be transactional, but oh well.)
 	const existingNegotiations = await idb.cache.negotiations.getAll();
@@ -240,10 +223,6 @@ const newPhaseResignPlayers = async (
 				);
 			} else {
 				await idb.cache.negotiations.add(info);
-				// Draft picks sign as in stock, as CPU teams' do.
-				if (realisticFreeAgencyOn() && !draftPick) {
-					await realisticFrontOfficeDefaultReSignOffer(tid, p);
-				}
 			}
 		} else {
 			let reSignPlayer = true;
@@ -306,30 +285,7 @@ const newPhaseResignPlayers = async (
 					contractAmount: contractDemand.amount,
 				});
 
-				if (realisticFrontOfficesOn() && !draftPick) {
-					// Realistic front offices offer what their own valuation finds
-					// best, and he takes it or tests the market, with odds - in
-					// place of his willingness.
-					const offer = await realisticFrontOfficeReSignDecision(
-						p,
-						payroll ?? 0,
-					);
-					if (offer) {
-						await player.sign(
-							p,
-							p.tid,
-							offer,
-							PHASE.RESIGN_PLAYERS,
-							undefined,
-							await howFor(p, p.tid, offer.amount),
-						);
-						if (payroll !== undefined) {
-							payrollsByTid.set(p.tid, offer.amount + payroll);
-						}
-					} else {
-						reSignPlayer = false;
-					}
-				} else if (!mood.willing) {
+				if (!mood.willing) {
 					// Player must be willing to sign (includes draft picks and first year after expansion, from moodInfo)
 					reSignPlayer = false;
 				} else {

@@ -31,7 +31,6 @@ test.skipIf(!env.FA_LEAGUE)(
 		const { freeAgents, league, player } =
 			await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
-			realisticFrontOffices: false,
 			smartCpu: true,
 			spectator: true,
 			phase: PHASE.FREE_AGENCY,

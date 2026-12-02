@@ -30,7 +30,6 @@ test.skipIf(!env.PT_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const { smartClock } = await import("../../worker/core/smartCpu/clock.ts");
 		const snapshot = () =>

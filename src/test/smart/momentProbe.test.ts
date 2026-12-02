@@ -40,9 +40,6 @@ test.runIf(env.MOMENT_PROBE === "1")(
 		(idb as any).league = undefined;
 		await createArenaLeague(Number(env.MOMENT_LEAGUE ?? 9177));
 		await advanceSeasons(1);
-		// MOMENT_VANILLA=1: the smart CPU on the game's own rules (no
-		// realistic front offices), as in the owner's leagues.
-		g.setWithoutSavingToDB("realisticFrontOffices", env.MOMENT_VANILLA !== "1");
 		g.setWithoutSavingToDB("smartCpu", true);
 		const view = viewFor(await currentOutlook());
 		const cpu = new Set(

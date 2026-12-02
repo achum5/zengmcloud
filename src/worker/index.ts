@@ -263,10 +263,6 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"triviaNewTeamRound",
 	// Cloud-only write of this team's free-agency board (no league data).
 	"faBoardSet",
-	// Realistic front offices: the live odds on the offer screen, read as the
-	// user changes the offer - and on the extension editor.
-	"getOfferChance",
-	"getExtensionProps",
 	// Which of this device's teams it controls (userTid). userTid is per-device
 	// and never synced (see the changeset NEVER_SYNC set), so - unlike the general
 	// updateGameAttributes, which is sim-authority-locked - every league-mate must
@@ -313,24 +309,6 @@ const SIM_CONFLICT_GATED = new Set([
 	"reorderDepthDrag",
 	// The rotation plan is read by the sim exactly as the depth chart is.
 	"updateRotation",
-	// Realistic front offices: a team's offers live on its team record, which
-	// the day's sim reads and rewrites (it decides the offers, prunes the
-	// boards, and writes team stats after each game). Made only on the room's
-	// latest state and never during a sim, so an offer is always in what the
-	// next day decides, and the sim can never write over a newer one.
-	"makeFreeAgentOffer",
-	"withdrawFreeAgentOffer",
-	"rankFreeAgentOffers",
-	"decideReSigningOffers",
-	// A re-signing offer submitted (he signs or leaves on the spot), a team
-	// option decided (declined, he joins the players to re-sign) and an offer
-	// sheet answered all rewrite his player record, which the phase change and
-	// each free agency stage read and rewrite too.
-	"submitReSigningOffer",
-	"decideTeamOption",
-	"answerOfferSheet",
-	// An extension rewrites his contract, which the sim reads.
-	"offerExtension",
 ]);
 
 // A refusal's message (the guard below): not a saved event - logEvent throws

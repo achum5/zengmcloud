@@ -22,7 +22,6 @@ test.skipIf(!env.MD_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const { idb } = await import("../../worker/db/index.ts");
 		const { smartDealWatchers, smartMomentWatchers, trimDeal } =

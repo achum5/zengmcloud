@@ -46,7 +46,6 @@ test.skipIf(!env.DS_OUT)("draft slide", { timeout: 7_200_000 }, async () => {
 		Math.random = makeSeededRandom(seed + 1);
 	} else {
 		await league.setGameAttributes({
-			realisticFrontOffices: false,
 			smartCpu: true,
 		});
 		while (g.get("phase") !== PHASE.DRAFT) {

@@ -469,8 +469,6 @@ export type EventBBGMWithoutKey = (
 				tiers: [string, string];
 				dv: number;
 				motivation: string;
-				// Realistic front offices: the whole calculation.
-				frontOffice?: FrontOfficeBreakdown;
 			};
 	  }
 	| {
@@ -1086,12 +1084,6 @@ export type GameAttributesLeague = {
 	// (see common/realBall.ts): the 3D game's ball for a game's season.
 	realBalls: RealBalls;
 	aiTradesFactor: number;
-	// CPU teams run by the new front office (docs/realistic-front-offices.md)
-	// instead of stock's. Basketball only.
-	realisticFrontOffices: boolean;
-	// Its own difficulty, unrelated to stock's (owner's call): how sure a CPU
-	// team must be of gaining before it trades with a human.
-	realisticFrontOfficesDifficulty: "easy" | "realistic" | "hard" | "insane";
 	allStarGame: number | null;
 	allStarNum: number;
 	allStarType: "draft" | "byConf" | "top";
@@ -1133,9 +1125,6 @@ export type GameAttributesLeague = {
 	challengeNoTrades: boolean;
 	// God Mode: trading reopened after the deadline, until the next phase.
 	tradesAfterDeadline: boolean;
-	// Realistic front offices: this summer's free agency opened in stages
-	// (stages.ts) - not one already under way in days when they came in.
-	faInStages: boolean;
 	challengeLoseBestPlayer: boolean;
 	challengeFiredLuxuryTax: boolean;
 	challengeFiredMissPlayoffs: boolean;
@@ -1646,8 +1635,6 @@ export type MenuItemLink = {
 	socialFeed?: true;
 	// Hidden unless the league runs rotation plans, for the same reason.
 	rotationPlans?: true;
-	// Hidden unless the league runs realistic front offices' contract rules.
-	contractRules?: true;
 	// Pro leagues only (contracts, trades, the draft) / college leagues only.
 	pro?: true;
 	college?: true;
@@ -1888,10 +1875,6 @@ export type LocalStateUI = {
 	// The season's opening night on the calendar, where the scores bar
 	// starts. See getOpeningNight.
 	calendarOpeningNight: string | undefined;
-	// Realistic front offices' contract rules (CBA-lite, free agency in
-	// stages) are on in this league: the Contract Rules page and the cap status
-	// on the money pages.
-	contractRules: boolean;
 	customMenu?: MenuItemHeader;
 	email?: string;
 	flagOverrides: Record<string, string>;
@@ -2331,22 +2314,6 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	note?: string;
 	noteBool?: 1; // Keep in sync with note - for indexing
 	numDaysFreeAgent: number;
-
-	// Realistic front offices, free agency in stages (stages.ts): the stage he
-	// decides in, and the leading offer every team has to beat (money and
-	// length, not who made it).
-	faDecides?: number;
-	faLead?: { amount: number; exp: number; tid: number };
-	// What he asked for as free agency in stages opened.
-	faOpenAsk?: number;
-	// His team gave up his Bird rights (and any cap hold) this summer.
-	faRenounced?: true;
-	// Coming off a rookie deal: his team may match another team's offer.
-	faRestricted?: true;
-	// An offer sheet from another team, waiting on his team (human) to match
-	// by the end of the next stage, and whether it will.
-	faOfferSheet?: { tid: number; amount: number; exp: number; stage: number };
-	faMatch?: true;
 
 	// Teams that released this player and still owe him money, from endedEarly.tid of his contracts. This is only so the database can index players who are still owed, since IndexedDB can't index inside p.contracts. Missing if nobody owes him. Update with updateOwedByTids whenever endedEarly.tid changes.
 	owedByTids?: number[];
@@ -2972,9 +2939,8 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	?
-			| Exclude<Options[Key], undefined>
-			| (undefined extends Options[Key] ? Default : never)
+	? | Exclude<Options[Key], undefined>
+		| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<
@@ -3442,9 +3408,6 @@ export type Team = {
 		option?: "player" | "team";
 	}[];
 
-	// Realistic front offices, free agency in stages: the season this team
-	// used its mid-level exception (cba.ts).
-	midLevelSeason?: number;
 	// Lowball offers it made free agents this stage (patience, stages.ts).
 	faStrikes?: { pid: number; season: number; stage: number; strikes: number }[];
 	// Extension offers its players turned down this season (extensions.ts).
@@ -4312,7 +4275,6 @@ type TradeSummaryTeam = {
 	name: string;
 	// Realistic front offices' contract rules: where the trade leaves its
 	// payroll (Under the cap, Over the apron, ...).
-	capStatus?: "under" | "over" | "apron" | "hardCap";
 	ovrAfter: number;
 	ovrBefore: number;
 	payrollAfterTrade: number;
@@ -4584,86 +4546,3 @@ export type SavedTradingBlock = {
 };
 
 export type TeamNum = 0 | 1;
-
-// Realistic front offices: the whole calculation behind a CPU-to-CPU trade,
-// as it was made. Each array runs over `seasons`, the outlook's seasons.
-export type FrontOfficeAsset =
-	| {
-			kind: "player";
-			pid: number;
-			name: string;
-			age: number;
-			ovr: number;
-			amount: number;
-			exp: number;
-			// As the team it is listed for sees him: expected overall, and the
-			// chance he is on that team, each season.
-			ovrBySeason: number[];
-			hereBySeason: number[];
-			// His chance of re-signing with that team.
-			reSign: number;
-			// What he alone changes about that team's strength each season: gained
-			// for what it gets, lost for what it gives.
-			effect: number[];
-	  }
-	| {
-			kind: "pick";
-			dpid: number;
-			season: number;
-			round: number;
-			originalTid: number;
-			// Where in its round it is expected to land (0 for the first), and how
-			// far it may land from there.
-			place: number;
-			spread: number;
-			// The player it becomes: expected overall, and the chance he is worth
-			// a roster place, each season.
-			ovrBySeason: number[];
-			hereBySeason: number[];
-			effect: number[];
-	  };
-
-export type FrontOfficeSide = {
-	tid: number;
-	// In titles, discounted, the trade penalty included.
-	gain: number;
-	margin: number;
-	// Strength (points a game against an average team) and title odds, without
-	// and with the deal, and what the change is worth, each season.
-	before: number[];
-	after: number[];
-	titleBefore: number[];
-	titleAfter: number[];
-	value: number[];
-	// Cap room (share of the cap), and each free agent it is expected to buy -
-	// his overall and the chance - each season, without and with the deal.
-	roomBefore: number[];
-	roomAfter: number[];
-	buysBefore: [number, number][][];
-	buysAfter: [number, number][][];
-	gets: FrontOfficeAsset[];
-	gives: FrontOfficeAsset[];
-	// Players traded away this season, last season and the one before.
-	tradedAway: [number, number, number];
-	// The picks it holds after the deal whose expected place the deal moves (0
-	// the first pick), before and after. Missing on older trades.
-	picksMoved?: {
-		season: number;
-		round: number;
-		originalTid: number;
-		before: number;
-		after: number;
-	}[];
-	// What the other team's change in title odds does to this one's each
-	// season, part of `value`. Missing on older trades.
-	rival?: number[];
-	// What the change in payroll past the cap costs (-) or saves (+) each
-	// season, part of `value`. Missing on older trades.
-	money?: number[];
-	reason: string;
-};
-
-export type FrontOfficeBreakdown = {
-	seasons: number[];
-	sides: [FrontOfficeSide, FrontOfficeSide];
-};

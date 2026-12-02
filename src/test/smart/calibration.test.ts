@@ -36,8 +36,6 @@ test.runIf(env.CAL_RUN === "1")(
 		Math.random = makeSeededRandom(seed);
 		(idb as any).league = undefined;
 		await createArenaLeague(800 + seed);
-		const fo = env.CAL_FO === "1";
-		g.setWithoutSavingToDB("realisticFrontOffices", fo);
 
 		type Row = {
 			season: number;
@@ -82,7 +80,6 @@ test.runIf(env.CAL_RUN === "1")(
 		// Every team's odds now, at each scale.
 		const read = async (when?: string) => {
 			const t0 = performance.now();
-			g.setWithoutSavingToDB("realisticFrontOffices", true);
 			const outlook = await buildOutlook({ iterations: 1000 });
 			const titleBy = new Map<number, Record<string, number[]>>();
 			const baseScale = outlookSettings.playoffScale;
@@ -96,7 +93,6 @@ test.runIf(env.CAL_RUN === "1")(
 				}
 			}
 			outlookSettings.playoffScale = baseScale;
-			g.setWithoutSavingToDB("realisticFrontOffices", fo);
 			timing.push((performance.now() - t0) / 1000);
 			for (const o of outlook.teams.values()) {
 				rows.push({
@@ -136,8 +132,8 @@ test.runIf(env.CAL_RUN === "1")(
 			}
 		}
 		await fs.writeFile(
-			`${out}/calibration-${seed}${fo ? "-fo" : ""}.json`,
-			JSON.stringify({ seed, fo, rows, champions, series, timing }),
+			`${out}/calibration-${seed}.json`,
+			JSON.stringify({ seed, rows, champions, series, timing }),
 		);
 	},
 );

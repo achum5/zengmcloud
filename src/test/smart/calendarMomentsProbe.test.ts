@@ -39,7 +39,6 @@ test.skipIf(!env.CM_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		if (g.get("phase") < PHASE.REGULAR_SEASON) {
 			await phase.newPhase(PHASE.REGULAR_SEASON, {});

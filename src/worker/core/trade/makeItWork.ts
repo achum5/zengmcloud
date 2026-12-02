@@ -2,11 +2,10 @@ import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import type { DraftPick, Player, TradeTeams } from "../../../common/types.ts";
 import isUntradable from "./isUntradable.ts";
-import { g, helpers } from "../../util/index.ts";
+import { helpers } from "../../util/index.ts";
 import { COMPOSITE_WEIGHTS, POSITIONS } from "../../../common/constants.ts";
 import { last } from "../../../common/utils.ts";
 import type { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
-import { vanillaPlusOn } from "../realisticFrontOffice/isOn.ts";
 import {
 	isWanted,
 	paidTooMuch,
@@ -14,9 +13,7 @@ import {
 	type PlayerWanted,
 } from "./lookingForPlayer.ts";
 
-// What prices a deal for the AI team: the stock trade values, or with
-// realistic front offices the team's own read (realisticFrontOffice/
-// vanillaTrades.ts).
+// What prices a deal for the AI team.
 export type TradeValuer = Pick<ValueChangeCalculator, "evaluate"> & {
 	// A cheaper read of each piece the search tries, never above evaluate's
 	// and the same where it is 0 or less (the smart CPU's own read on top of
@@ -196,27 +193,6 @@ const tryAddAsset = async (
 				dp,
 			});
 		}
-	}
-
-	// Vanilla+: no player who would take a roster past the limit (or, one
-	// already past it in the offseason, past where it is now). Stock hands over
-	// a whole bench to even out a deal for a star, which the other side would
-	// then have to cut.
-	if (vanillaPlusOn()) {
-		const maxRosterSize = g.get("maxRosterSize");
-		const roomFor = async (i: 0 | 1) => {
-			const now = (
-				await idb.cache.players.indexGetAll("playersByTid", teams[i].tid)
-			).length;
-			const after = now - teams[i].pids.length + teams[1 - i]!.pids.length;
-			return Math.max(maxRosterSize, now) - after;
-		};
-		const room = [await roomFor(0), await roomFor(1)];
-		assets = assets.filter(
-			(asset) =>
-				asset.type !== "player" ||
-				room[asset.tid === teams[0].tid ? 1 : 0]! > 0,
-		);
 	}
 
 	// If there are no more to try, stop
@@ -444,7 +420,7 @@ const tryAddAsset = async (
  * @param {?Object} estValuesCached Estimated draft pick values from trade.getPickValues, or null. Only pass if you're going to call this repeatedly, then it'll be faster if you cache the values up front.
  * @return {Promise.<?Object>} If it works, resolves to a teams object (similar to first input) with the "made it work" trade info. Otherwise, resolves to undefined
  */
-const makeItWorkSearch = async (
+const makeItWork = async (
 	teams: TradeTeams,
 	{
 		holdUserConstant,
@@ -537,7 +513,7 @@ const makeItWorkSearch = async (
 				// Run another round of makeItWork in the opposite direction, which will make the end result of this stable (clicking the "What would make this deal work?" button won't do anything)
 				const newMaxAssetsToAdd = maxAssetsToAdd - added;
 				if (newMaxAssetsToAdd > 0) {
-					return makeItWorkSearch(newTeams, {
+					return makeItWork(newTeams, {
 						holdUserConstant,
 						maxAssetsToAdd: newMaxAssetsToAdd,
 						valueChangeCalculator,
@@ -563,68 +539,6 @@ const makeItWorkSearch = async (
 		prevTeams = newTeams;
 		prevDv = dv;
 	}
-};
-
-// Vanilla+: what the search asked of the user, less anything the other team
-// would still say yes without - smallest first. The search adds pieces until
-// the deal works and never takes one back, so it could ask for a whole bench
-// (8 players for a prospect) where two of them carried the deal.
-const trimUserSide = async (
-	original: TradeTeams,
-	found: TradeTeams,
-	valueChangeCalculator: TradeValuer,
-) => {
-	const dvOf = (t: TradeTeams) =>
-		valueChangeCalculator.evaluate({
-			tid: t[1].tid,
-			pidsAdd: t[0].pids,
-			pidsRemove: t[1].pids,
-			dpidsAdd: t[0].dpids,
-			dpidsRemove: t[1].dpids,
-			tradingPartnerTid: t[0].tid,
-		});
-	let teams = found;
-	const added = [
-		...teams[0].pids
-			.filter((pid) => !original[0].pids.includes(pid))
-			.map((pid) => ({ pid })),
-		...teams[0].dpids
-			.filter((dpid) => !original[0].dpids.includes(dpid))
-			.map((dpid) => ({ dpid })),
-	];
-	const without = (t: TradeTeams, x: { pid?: number; dpid?: number }) => {
-		const next = helpers.deepCopy(t);
-		next[0].pids = next[0].pids.filter((pid) => pid !== x.pid);
-		next[0].dpids = next[0].dpids.filter((dpid) => dpid !== x.dpid);
-		return next;
-	};
-	// Least missed first: the deal's worth to the other team without each.
-	const scored = [];
-	for (const x of added) {
-		scored.push({ x, dv: await dvOf(without(teams, x)) });
-	}
-	scored.sort((a, b) => b.dv - a.dv);
-	for (const { x } of scored) {
-		const next = without(teams, x);
-		if (
-			next[0].pids.length + next[0].dpids.length > 0 &&
-			(await dvOf(next)) > 0
-		) {
-			teams = next;
-		}
-	}
-	return teams;
-};
-
-const makeItWork = async (
-	teams: TradeTeams,
-	options: Parameters<typeof makeItWorkSearch>[1],
-): Promise<TradeTeams | undefined> => {
-	const found = await makeItWorkSearch(teams, options);
-	if (!found || !vanillaPlusOn() || options.holdUserConstant) {
-		return found;
-	}
-	return trimUserSide(teams, found, options.valueChangeCalculator);
 };
 
 export default makeItWork;

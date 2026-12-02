@@ -8,16 +8,8 @@ import {
 	advanceSeasons,
 	createArenaLeague,
 } from "../../../test/arena/runLeague.ts";
-import { contractOf } from "../realisticFrontOffice/contractOf.ts";
 import { frontOfficeCuts } from "../realisticFrontOffice/cuts.ts";
-import {
-	decideOptions,
-	mostWorthPaying,
-} from "../realisticFrontOffice/freeAgency.ts";
-import { currentOutlook, loadTeam } from "../realisticFrontOffice/market.ts";
-import { marketSalaries } from "../realisticFrontOffice/payroll.ts";
 import isUntradable from "../trade/isUntradable.ts";
-import { prepareSignings } from "./signing.ts";
 
 // LAYER 2 (docs/smart-cpu.md): the GM's decisions, each a rule it keeps, on
 // the test league (an arena league one season in, every team the CPU's, the
@@ -45,7 +37,6 @@ beforeAll(async () => {
 	(idb as any).league = undefined;
 	await createArenaLeague(9177);
 	await advanceSeasons(1);
-	g.setWithoutSavingToDB("realisticFrontOffices", true);
 	g.setWithoutSavingToDB("smartCpu", true);
 	tids = (await idb.cache.teams.getAll())
 		.filter((t) => !t.disabled)
@@ -62,114 +53,6 @@ afterAll(async () => {
 		);
 	}
 });
-
-test(
-	"free agency: a team down to three players wants enough free agents at their asks to fill its roster",
-	{ timeout: 900_000 },
-	async () => {
-		// The 2035 Lakers of the owner's all-CPU league.
-		const tid = tids.at(-1)!;
-		const roster = (await rosterOf(tid)).sort((a, b) => a.value - b.value);
-		const released = roster.slice(0, roster.length - 3);
-		for (const p of released) {
-			p.tid = PLAYER.FREE_AGENT;
-			await idb.cache.players.put(p);
-		}
-		onTestFinished(async () => {
-			for (const p of released) {
-				p.tid = tid;
-				await idb.cache.players.put(p);
-			}
-		});
-		const outlook = await currentOutlook();
-		const pool = (await rosterOf(PLAYER.FREE_AGENT))
-			.filter((p) => p.ratings.at(-1)!.ovr >= 45)
-			.sort((a, b) => b.value - a.value)
-			.slice(0, 15);
-		await prepareSignings(outlook, pool);
-		const t = await loadTeam(outlook, tid);
-		let wanted = 0;
-		for (const p of pool) {
-			const ask = contractOf(p);
-			const years = Math.max(1, ask.exp - g.get("season") + 1);
-			const most = mostWorthPaying(outlook, t, p, years);
-			note(
-				"emptyRoster",
-				`${label(p)} asks ${ask.amount} x${years}`,
-				(most ?? 0) - ask.amount,
-			);
-			if (most !== undefined && most >= ask.amount) {
-				wanted += 1;
-			}
-		}
-		assert.isAtLeast(wanted, 10);
-	},
-);
-
-test(
-	"re-signing: a young star is worth his market salary to his team; an old player is worth less a year on a long deal than a short one",
-	{ timeout: 900_000 },
-	async () => {
-		const outlook = await currentOutlook();
-		const marketSalary = marketSalaries();
-		const young: string[] = [];
-		const old: string[] = [];
-		for (const tid of tids) {
-			const roster = await rosterOf(tid);
-			await prepareSignings(outlook, roster);
-			const t = await loadTeam(outlook, tid);
-			const without = (p: Player) => ({
-				...t,
-				players: t.players.filter((x) => x.pid !== p.pid),
-			});
-			// A team never lets a young star walk: one of its three best, 25 or
-			// younger, rated 60 or more, is worth to it at least (within a tenth)
-			// what players of his value are paid. Not every young starter is: a
-			// bad team can rightly decline four years of a 24-year-old 57/61 at
-			// $15M (2026-11-13: the six below the table were all on bad teams,
-			// rated 54-58).
-			const best = [...roster].sort((a, b) => b.value - a.value).slice(0, 3);
-			for (const p of best.filter(
-				(x) => age(x) <= 25 && x.ratings.at(-1)!.ovr >= 60,
-			)) {
-				const market = marketSalary(p.value);
-				const most = mostWorthPaying(outlook, without(p), p, 4);
-				note(
-					"youngReSign",
-					`${label(p)} market ${Math.round(market)}`,
-					(most ?? 0) / market,
-				);
-				if (!(most !== undefined && most >= 0.9 * market)) {
-					young.push(`${label(p)}: most ${most}, market ${market}`);
-				}
-			}
-			for (const p of roster.filter(
-				(x) => age(x) >= 33 && x.ratings.at(-1)!.ovr >= 45,
-			)) {
-				const short = mostWorthPaying(outlook, without(p), p, 1) ?? 0;
-				const long = mostWorthPaying(outlook, without(p), p, 4) ?? 0;
-				note(
-					"oldReSign",
-					`${label(p)}: 1y ${Math.round(short)}, 4y ${Math.round(long)}`,
-					short - long,
-				);
-				// Never clearly more: a player who retires takes the rest of his
-				// contract with him, so for the oldest the two come out alike.
-				// Deals at about the minimum aren't what this guards against (a
-				// one-year deal is priced with his re-signing at market after
-				// it, four at the minimum without: 2026-11-13, a 35-year-old 54
-				// at $0 for one year and $1.1M for four).
-				if (!(long <= 1.02 * short) && long > 2 * g.get("minContract")) {
-					old.push(`${label(p)}: 1y ${short}, 4y ${long}`);
-				}
-			}
-		}
-		assert.isAtLeast(cases.youngReSign?.length ?? 0, 8);
-		assert.isAtLeast(cases.oldReSign?.length ?? 0, 5);
-		assert.deepStrictEqual(young, []);
-		assert.deepStrictEqual(old, []);
-	},
-);
 
 test(
 	"cuts: over the limit, a team releases a scrub, never one of its eight best",
@@ -213,57 +96,6 @@ test(
 			assert.strictEqual(released.length, Math.max(0, over));
 		}
 		assert.deepStrictEqual(bad, []);
-	},
-);
-
-test(
-	"team options: a team keeps a bargain and declines a dear one",
-	{ timeout: 900_000 },
-	async () => {
-		const season = g.get("season");
-		const cases_: { p: Player; keep: boolean; was: unknown }[] = [];
-		for (const tid of tids.filter((_, i) => i % 6 === 0)) {
-			const roster = [...(await rosterOf(tid))].sort(
-				(a, b) => b.value - a.value,
-			);
-			// Its second-best player with a cheap option year; its oldest
-			// scrub with one at the max.
-			const bargain = roster[1]!;
-			const dear = [...roster]
-				.reverse()
-				.find((p) => age(p) >= 30 && p !== bargain);
-			for (const [p, amount, keep] of [
-				[bargain, g.get("minContract"), true],
-				...(dear ? [[dear, g.get("maxContract"), false]] : []),
-			] as [Player, number, boolean][]) {
-				const c = p.contracts.at(-1)!;
-				cases_.push({ p, keep, was: structuredClone(c) });
-				c.start = season;
-				c.amounts = [contractOf(p).amount, amount];
-				c.option = "team";
-				await idb.cache.players.put(p);
-			}
-		}
-		onTestFinished(async () => {
-			for (const { p, was } of cases_) {
-				p.contracts[p.contracts.length - 1] =
-					was as Player["contracts"][number];
-				await idb.cache.players.put(p);
-			}
-		});
-		await decideOptions();
-		const wrong: string[] = [];
-		for (const { p, keep } of cases_) {
-			const kept = p.contracts.at(-1)!.amounts.length === 2;
-			note("options", `${label(p)} ${keep ? "bargain" : "dear"}`, kept ? 1 : 0);
-			if (kept !== keep) {
-				wrong.push(
-					`${label(p)}: ${keep ? "bargain declined" : "dear one kept"}`,
-				);
-			}
-		}
-		assert.isAtLeast(cases_.length, 8);
-		assert.deepStrictEqual(wrong, []);
 	},
 );
 
@@ -415,14 +247,12 @@ test(
 			userTids: g.get("userTids"),
 			userTid: g.get("userTid"),
 			spectator: g.get("spectator"),
-			realisticFrontOffices: g.get("realisticFrontOffices"),
 			difficulty: g.get("difficulty"),
 			difficultyTrade: g.get("difficultyTrade"),
 		};
 		g.setWithoutSavingToDB("userTids", [human]);
 		g.setWithoutSavingToDB("userTid", human);
 		g.setWithoutSavingToDB("spectator", false);
-		g.setWithoutSavingToDB("realisticFrontOffices", false);
 		g.setWithoutSavingToDB("difficulty", 0);
 		g.setWithoutSavingToDB("difficultyTrade", null);
 		onTestFinished(() => {
@@ -486,8 +316,7 @@ test(
 	"free agency: the pool as it opened is kept with the league, so what is left is measured against it after a reload",
 	{ timeout: 900_000 },
 	async () => {
-		const { notePoolLeft } =
-			await import("../realisticFrontOffice/freeAgency.ts");
+		const { notePoolLeft } = await import("./vanilla.ts");
 		const { PHASE } = await import("../../../common/constants.ts");
 		const was = {
 			phase: g.get("phase"),

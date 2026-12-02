@@ -42,7 +42,6 @@ test.skipIf(!env.PG_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		if (env.PG_SERIES !== undefined) {
 			outlookSettings.seriesOnly = env.PG_SERIES === "1";

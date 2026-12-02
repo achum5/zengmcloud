@@ -6,7 +6,7 @@ import { valuationNamed } from "./valuations.ts";
 // (docs/smart-cpu.md, "The DBA replay"). Optional:
 //   DBA_DB=<league-slim.json>   what to load into the test league (faster)
 //   DBA_FROM / DBA_TO           seasons (default 2013 to the current one)
-//   DBA_VALUATIONS=vanilla,realistic (also vanilla@<difficultyTrade>)
+//   DBA_VALUATIONS=vanilla,smart (also vanilla@<difficultyTrade>)
 //   DBA_CLEAR=0.5               points a game for "clearly" better or worse
 //   DBA_CLASSES=3               draft classes in the league at once
 //   DBA_OUT=<dir>               writes dba-replay.txt and dba-replay.json
@@ -24,7 +24,7 @@ test.skipIf(!env.DBA_LEAGUE)(
 			fs.mkdirSync(env.DBA_OUT, { recursive: true });
 			fs.writeFileSync(`${env.DBA_OUT}/progress.txt`, "");
 		}
-		const names = (env.DBA_VALUATIONS ?? "vanilla,realistic").split(",");
+		const names = (env.DBA_VALUATIONS ?? "vanilla,smart").split(",");
 		await runDbaReplay({
 			league: env.DBA_LEAGUE!,
 			db: env.DBA_DB,

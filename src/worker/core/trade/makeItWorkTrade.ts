@@ -3,15 +3,9 @@ import { g, helpers } from "../../util/index.ts";
 import makeItWork from "./makeItWork.ts";
 import summary from "./summary.ts";
 import get from "./get.ts";
-import { tradeValueCalculator } from "../vanillaPlus/index.ts";
-import {
-	realisticTradesOn,
-	smartCpuOn,
-	smartVanillaOn,
-} from "../realisticFrontOffice/isOn.ts";
+import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { ownReadValuer, smartGuardOffer } from "../smartCpu/humanTrades.ts";
-import { smartMakeItWork } from "../smartCpu/screens.ts";
-import { counterTeams } from "../realisticFrontOffice/proposals.ts";
 
 /**
  * Make a trade work
@@ -24,27 +18,17 @@ import { counterTeams } from "../realisticFrontOffice/proposals.ts";
 const makeItWorkTrade = async () => {
 	const tr = await get();
 	const teams0 = tr.teams;
-	// Realistic front offices: a CPU team's own read of the deal
-	// (realisticFrontOffice/proposals.ts).
-	const frontOffice =
-		realisticTradesOn() && !g.get("userTids").includes(teams0[1].tid);
-	const vanilla = await tradeValueCalculator();
+	const vanilla = new ValueChangeCalculator();
 	// The smart CPU on vanilla's rules: what the team would take by its own
 	// read too, so the search asks for more (smartCpu/humanTrades.ts).
 	const valueChangeCalculator =
 		smartVanillaOn() && !g.get("userTids").includes(teams0[1].tid)
 			? await ownReadValuer(vanilla)
 			: vanilla;
-	// The smart CPU: what it would take, by its own worth
-	// (smartCpu/screens.ts).
-	const teams = frontOffice
-		? await counterTeams(helpers.deepCopy(teams0))
-		: smartCpuOn() && !g.get("userTids").includes(teams0[1].tid)
-			? await smartMakeItWork(helpers.deepCopy(teams0))
-			: await makeItWork(helpers.deepCopy(teams0), {
-					holdUserConstant: false,
-					valueChangeCalculator,
-				});
+	const teams = await makeItWork(helpers.deepCopy(teams0), {
+		holdUserConstant: false,
+		valueChangeCalculator,
+	});
 
 	// The smart CPU on vanilla's rules: not a deal it would then turn down
 	// (smartCpu/humanTrades.ts).
@@ -66,11 +50,7 @@ const makeItWorkTrade = async () => {
 	if (!teams) {
 		return {
 			changed: false,
-			message: `${g.get("teamInfoCache")[teams0[1].tid]?.region} GM: "${
-				frontOffice
-					? "I don't see a deal there."
-					: "I can't afford to give up so much."
-			}"`,
+			message: `${g.get("teamInfoCache")[teams0[1].tid]?.region} GM: "I can't afford to give up so much."`,
 		};
 	}
 

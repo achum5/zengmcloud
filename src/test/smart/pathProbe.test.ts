@@ -1,6 +1,5 @@
 import { test } from "vitest";
 import { idb } from "../../worker/db/index.ts";
-import { g } from "../../worker/util/index.ts";
 import { loadLeagueFile } from "./loadLeague.ts";
 
 // SMART_LEAGUE=<league.json> SMART_PATH="CLE:Jaxson Hayes|Mark Williams|..." :
@@ -25,7 +24,6 @@ test.skipIf(!env.SMART_LEAGUE || !env.SMART_PATH)(
 			retentionOf,
 		} = await import("../../worker/core/realisticFrontOffice/outlook.ts");
 		await loadLeagueFile(env.SMART_LEAGUE!);
-		g.setWithoutSavingToDB("realisticFrontOffices", true);
 		const outlook = await buildOutlook({ iterations: 1000 });
 		const out: string[] = [];
 		const all = await idb.cache.players.getAll();

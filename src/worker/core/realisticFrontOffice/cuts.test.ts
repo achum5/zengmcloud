@@ -31,7 +31,6 @@ beforeAll(async () => {
 	// stand-in database here; creating a league would try to close it.
 	(idb as any).league = undefined;
 	await createArenaLeague(9012);
-	g.setWithoutSavingToDB("realisticFrontOffices", true);
 	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
 }, 120_000);
 

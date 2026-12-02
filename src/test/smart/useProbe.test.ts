@@ -17,7 +17,6 @@ test.skipIf(!env.USE_LEAGUE)("use probe", { timeout: 1_800_000 }, async () => {
 	await loadLeagueFile(env.USE_LEAGUE!);
 	const { league } = await import("../../worker/core/index.ts");
 	await league.setGameAttributes({
-		realisticFrontOffices: true,
 		smartCpu: true,
 		spectator: true,
 	});

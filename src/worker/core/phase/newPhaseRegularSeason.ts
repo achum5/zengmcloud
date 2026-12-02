@@ -23,7 +23,7 @@ import {
 import { getMetaAttribute, putMetaAttribute } from "../../db/metaAttributes.ts";
 import { savePreseasonOdds } from "../sportsbook/savePreseasonOdds.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
-import { smartBrainOn } from "../realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { calendarOn } from "../season/newCalendarSchedule.ts";
 import { marqueeDraw } from "../season/marqueeDraw.ts";
 import { saveRivals } from "../season/rivalries.ts";
@@ -182,7 +182,7 @@ const newPhaseRegularSeason = async (
 	// still the preseason and a player drafted last summer can be let go for
 	// nothing - on the first game day it was too late, and 39 draft picks
 	// were cut owing their whole deals (the owner's league).
-	if (smartBrainOn()) {
+	if (smartVanillaOn()) {
 		await team.checkRosterSizes("other");
 	}
 

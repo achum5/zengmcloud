@@ -33,8 +33,8 @@ test.skipIf(!env.PF_LEAGUE)("preflight", { timeout: 14_400_000 }, async () => {
 		await import("../../worker/core/index.ts");
 	const { PHASE, PLAYER } = await import("../../common/constants.ts");
 	const { idb } = await import("../../worker/db/index.ts");
-	const { tradeValueCalculator } =
-		await import("../../worker/core/vanillaPlus/index.ts");
+	const { ValueChangeCalculator } =
+		await import("../../worker/core/team/ValueChangeCalculator.ts");
 	const { ownReadValuer, smartGuardOffer } =
 		await import("../../worker/core/smartCpu/humanTrades.ts");
 	const { smartHumans } = await import("../../worker/core/smartCpu/signing.ts");
@@ -46,7 +46,6 @@ test.skipIf(!env.PF_LEAGUE)("preflight", { timeout: 14_400_000 }, async () => {
 	await league.setGameAttributes({
 		spectator: true,
 		smartCpu: onDay === 0,
-		realisticFrontOffices: false,
 		difficulty: Number(env.PF_DIFFICULTY ?? 3.5),
 		difficultyTrade: null,
 	});
@@ -134,7 +133,7 @@ test.skipIf(!env.PF_LEAGUE)("preflight", { timeout: 14_400_000 }, async () => {
 			}
 			// The trading block, for its best player.
 			const mine = (await tradable(h))[0];
-			const calc = await tradeValueCalculator();
+			const calc = new ValueChangeCalculator();
 			const own = await ownReadValuer(calc);
 			let offers = 0;
 			let offersOk = 0;

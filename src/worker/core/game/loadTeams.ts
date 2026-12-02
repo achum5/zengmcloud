@@ -14,7 +14,7 @@ import {
 } from "../../../common/constants.ts";
 import { playingThroughInjury } from "../../../common/playThroughInjuriesFactor.ts";
 import { playThroughDaysTonight } from "./classicDays.ts";
-import { smartBrainOn } from "../realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { last, assertDefined } from "../../../common/utils.ts";
 import {
@@ -131,7 +131,7 @@ export const getPlayThroughLimits = (
 	t: { tid: number; playThroughPlan?: PlayThroughPlan } | "default",
 	playoffs: boolean,
 ): ReadonlyMap<number, number> | undefined => {
-	if (t === "default" || !t.playThroughPlan || !smartBrainOn()) {
+	if (t === "default" || !t.playThroughPlan || !smartVanillaOn()) {
 		return;
 	}
 	if (!g.get("spectator") && g.get("userTids").includes(t.tid)) {

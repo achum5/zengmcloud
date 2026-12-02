@@ -13,7 +13,6 @@ import {
 import { runDraft } from "./actions.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { cleanupAutoPlay } from "../core/league/autoPlay.ts";
-import { realisticFreeAgencyOn } from "../core/realisticFrontOffice/isOn.ts";
 import { capDraftReadyForOnePick } from "../core/sync/draftReady.ts";
 
 // On the NBA calendar, a sim day is a night of games: the play-in's nights
@@ -380,16 +379,6 @@ export const getUntilFreeAgencyWarning = async () => {
 	const numRemaining = negotiations.length;
 	if (numRemaining === 0) {
 		return;
-	}
-
-	if (realisticFreeAgencyOn()) {
-		// Realistic front offices: standing re-signing offers are decided as
-		// free agency opens.
-		const t = await idb.cache.teams.get(g.get("userTid"));
-		const offered = negotiations.filter((n) =>
-			t?.offerBoard?.some((offer) => offer.pid === n.pid),
-		).length;
-		return `Proceed to free agency? ${offered} of your ${numRemaining} unsigned players will decide on your offers now, and the rest will become free agents.`;
 	}
 
 	return `Are you sure you want to proceed to free agency while ${numRemaining} of your players remain unsigned? If you do not re-sign them before free agency begins, they will be free to sign with any team${

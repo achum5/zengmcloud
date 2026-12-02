@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { PHASE, PHASE_TEXT } from "../../common/constants.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
@@ -7,10 +7,9 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { toWorker } from "../util/toWorker.ts";
-import { showNotification } from "../util/showNotification.ts";
 import { getCols } from "../../common/getCols.ts";
 import { useLocal } from "../util/local.ts";
-import type { Col, Phase, View } from "../../common/types.ts";
+import type { Phase, View } from "../../common/types.ts";
 import { wrappedMood } from "../components/Mood.tsx";
 import {
 	wrappedContractAmount,
@@ -28,16 +27,10 @@ import { NegotiateButtons } from "../components/NegotiateButtons.tsx";
 import { RosterComposition } from "../components/RosterComposition.tsx";
 import { SalaryCapInfo } from "../components/SalaryCapInfo.tsx";
 import { RosterSalarySummary } from "../components/RosterSalarySummary.tsx";
-import { CapStatus } from "../components/CapStatus.tsx";
 import {
 	NegotiationModal,
 	useNegotiationModal,
 } from "../components/NegotiationModal.tsx";
-import {
-	formatChance,
-	formatOfferAmount,
-	useRealisticFreeAgency,
-} from "../components/OfferEditor.tsx";
 import { canSignFreeAgentsInPhase } from "../../common/transactionPhases.ts";
 
 const useSeasonsFreeAgents = () => {
@@ -142,7 +135,7 @@ const FaResultItem = ({ item }: { item: FaDayResultItemType }) => {
 		);
 	}
 	if (item.type === "choice") {
-		// Realistic front offices' signings are shown by OffersPanel.
+		// Old realistic-mode signings: not shown.
 		return null;
 	}
 	if (item.type === "unopposed") {
@@ -295,349 +288,15 @@ const FaBoardPanel = ({
 	);
 };
 
-type OffersProps = NonNullable<View<"freeAgents">["offers"]>;
-
-type ChoiceRow = NonNullable<OffersProps["results"]>["items"][number];
-
-// "75%", "<1%".
-const oddsText = (pct: number) =>
-	pct > 0 && pct < 0.5 ? "<1%" : `${Math.round(pct)}%`;
-
-// Realistic front offices: one phase's signings - who signed where, every
-// offer he had with its odds, and the roll - as a table.
-const SigningsTable = ({ items }: { items: ChoiceRow[] }) => {
-	const { userTid } = useLocal(["userTid"]);
-	if (items.length === 0) {
-		return <p>None.</p>;
-	}
-	return (
-		<div className="table-responsive" style={{ maxHeight: 400 }}>
-			<table className="table table-striped table-borderless table-sm table-hover mb-0">
-				<thead>
-					<tr>
-						<th>Name</th>
-						<th>Team</th>
-						<th>Contract</th>
-						<th title="1-100: each offer's odds take a share of the range">
-							Roll
-						</th>
-						<th title="Each team's odds; hover for its offer">Offers</th>
-					</tr>
-				</thead>
-				<tbody>
-					{items.map((item) => {
-						const winner = item.offers.find(
-							(offer) => offer.tid === item.winnerTid,
-						);
-						const mine = item.offers.some((offer) => offer.tid === userTid);
-						return (
-							<tr key={item.pid}>
-								<td>
-									<a href={helpers.leagueUrl(["player", item.pid])}>
-										{item.name}
-									</a>
-								</td>
-								<td
-									className={
-										mine
-											? item.winnerTid === userTid
-												? "text-success"
-												: "text-danger"
-											: undefined
-									}
-								>
-									{winner?.abbrev ?? "???"}
-								</td>
-								<td className="text-nowrap">
-									{formatOfferAmount(item.amount)} thru {item.exp}
-								</td>
-								<td>{item.roll}</td>
-								<td
-									className="text-body-secondary text-wrap"
-									style={{ minWidth: 200 }}
-								>
-									{[...item.offers]
-										.sort((a, b) => b.oddsPct - a.oddsPct)
-										.map((offer, i) => (
-											<span
-												key={offer.tid}
-												className={
-													offer.tid === userTid ? "fw-bold" : undefined
-												}
-												title={`${formatOfferAmount(offer.amount)} thru ${offer.exp}`}
-											>
-												{i > 0 ? ", " : null}
-												{offer.abbrev} {oddsText(offer.oddsPct)}
-											</span>
-										))}
-									{item.waitPct > 0
-										? `, waiting ${oddsText(item.waitPct)}`
-										: null}
-								</td>
-							</tr>
-						);
-					})}
-				</tbody>
-			</table>
-		</div>
-	);
-};
-
-type HistoryProps = NonNullable<View<"freeAgents">["history"]>;
-
-// Contract rules: every phase's signings this free agency, one at a time.
-const StageResults = ({ history }: { history: HistoryProps }) => {
-	const lastKey = history.at(-1)?.key;
-	const [key, setKey] = useState(lastKey);
-	useEffect(() => {
-		setKey(lastKey);
-	}, [lastKey]);
-	const shown = history.find((row) => row.key === key) ?? history.at(-1);
-	if (!shown) {
-		return null;
-	}
-	return (
-		<>
-			<div className="d-flex align-items-center gap-2 mb-2">
-				<h2 className="mb-0">Signings</h2>
-				<select
-					className="form-select form-select-sm w-auto"
-					value={shown.key}
-					onChange={(event) => setKey(event.target.value)}
-				>
-					{history.map((row) => (
-						<option key={row.key} value={row.key}>
-							{row.label}
-						</option>
-					))}
-				</select>
-			</div>
-			<SigningsTable items={shown.items} />
-		</>
-	);
-};
-
-// Free agency in phases: which one this is, and what happens in it.
-const PHASE_WHAT = [
-	"Teams make offers. Nobody signs until phase 2.",
-	"The top free agents decide at the end of this phase.",
-	"The next free agents decide at the end of this phase.",
-	"Everyone else decides.",
-	"The last phase before the season.",
-];
-
-const StageLine = ({
-	timeline,
-}: {
-	timeline: NonNullable<View<"freeAgents">["timeline"]>;
-}) => (
-	<p>
-		<b>
-			Free agency phase {timeline.current + 1} of {timeline.names.length}.
-		</b>{" "}
-		{PHASE_WHAT[timeline.current] ?? null}
-	</p>
-);
-
-// Realistic front offices: the team's offers in priority order (if two are
-// accepted the same day and both don't fit, the higher one signs), with each
-// one's odds today, and the last day's signings.
-const OffersPanel = ({
-	disabled,
-	history,
-	offers,
-	onEdit,
-}: {
-	disabled: boolean;
-	history?: HistoryProps;
-	offers: OffersProps;
-	onEdit: (pid: number) => void;
-}) => {
-	const [order, setOrder] = useState(offers.list.map((row) => row.pid));
-	const orderKey = JSON.stringify(offers.list.map((row) => row.pid));
-	useEffect(() => {
-		setOrder(JSON.parse(orderKey));
-	}, [orderKey]);
-	const byPid = new Map(offers.list.map((row) => [row.pid, row]));
-	const rows = order.flatMap((pid) => byPid.get(pid) ?? []);
-
-	const move = (pid: number, dir: -1 | 1) => {
-		const i = order.indexOf(pid);
-		const j = i + dir;
-		if (i < 0 || j < 0 || j >= order.length) {
-			return;
-		}
-		const next = [...order];
-		[next[i], next[j]] = [next[j]!, next[i]!];
-		setOrder(next);
-		void toWorker("main", "rankFreeAgentOffers", next);
-	};
-
-	return (
-		<div className="row mb-3">
-			<div className="col-lg-5 mb-3 mb-lg-0">
-				<h2>Your offers</h2>
-				{rows.length === 0 ? (
-					<p className="mb-0">None.</p>
-				) : (
-					<table
-						className="table table-striped table-borderless table-sm table-hover mb-0"
-						data-testid="offers-list"
-					>
-						<thead>
-							<tr>
-								<th title="If two accept at once and both don't fit, the higher one signs">
-									#
-								</th>
-								<th>Name</th>
-								<th>Offer</th>
-								<th title="Your odds of signing him">Odds</th>
-								<th />
-							</tr>
-						</thead>
-						<tbody>
-							{rows.map((row, i) => (
-								<tr key={row.pid}>
-									<td className="text-nowrap">
-										{i + 1}{" "}
-										<button
-											type="button"
-											className="btn btn-link p-0 border-0 align-baseline"
-											disabled={disabled || i === 0}
-											onClick={() => move(row.pid, -1)}
-											title="Move up"
-										>
-											↑
-										</button>
-										<button
-											type="button"
-											className="btn btn-link p-0 border-0 align-baseline"
-											disabled={disabled || i === rows.length - 1}
-											onClick={() => move(row.pid, 1)}
-											title="Move down"
-										>
-											↓
-										</button>
-									</td>
-									<td>
-										<a href={helpers.leagueUrl(["player", row.pid])}>
-											{row.name}
-										</a>
-									</td>
-									<td className="text-nowrap">
-										{formatOfferAmount(row.amount)}, {row.years}{" "}
-										{helpers.plural("yr", row.years)}
-									</td>
-									<td>{formatChance(row.chance)}</td>
-									<td className="text-end text-nowrap">
-										<button
-											type="button"
-											className="btn btn-xs btn-light-bordered me-1"
-											disabled={disabled}
-											onClick={() => onEdit(row.pid)}
-										>
-											Edit
-										</button>
-										<button
-											type="button"
-											className="btn btn-xs btn-light-bordered"
-											disabled={disabled}
-											onClick={() => {
-												void toWorker(
-													"main",
-													"withdrawFreeAgentOffer",
-													row.pid,
-												);
-											}}
-										>
-											Withdraw
-										</button>
-									</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-				)}
-			</div>
-			{history && history.length > 0 ? (
-				<div className="col-lg-7">
-					<StageResults history={history} />
-				</div>
-			) : !history && offers.results ? (
-				<div className="col-lg-7">
-					<h2>
-						{offers.results.stage
-							? `Signings, ${offers.results.stage.toLowerCase()}`
-							: "Signings, last day"}
-					</h2>
-					<SigningsTable items={offers.results.items} />
-				</div>
-			) : null}
-		</div>
-	);
-};
-
-// Free agency in stages: his leading offer's money and years, and when he
-// decides.
-const stageCells = (p: View<"freeAgents">["players"][number]) => {
-	const stage = p.freeAgentType === "available" ? p.stage : undefined;
-	const toBeat = stage?.toBeat
-		? `${formatOfferAmount(stage.toBeat.amount)}, ${stage.toBeat.years} ${helpers.plural("yr", stage.toBeat.years)}`
-		: "";
-	const answer = async (match: boolean) => {
-		const error = await toWorker("main", "answerOfferSheet", {
-			pid: p.pid,
-			match,
-		});
-		if (error) {
-			showNotification({ text: error, type: "error" } as any);
-		}
-	};
-	let rights: ReactNode = "";
-	if (stage?.sheet) {
-		const { sheet } = stage;
-		rights = (
-			<span className="text-nowrap">
-				{sheet.abbrev} {formatOfferAmount(sheet.amount)}, {sheet.years}{" "}
-				{helpers.plural("yr", sheet.years)}{" "}
-				<button
-					className={`btn btn-xs ${stage.match ? "btn-primary" : "btn-light-bordered"}`}
-					onClick={() => answer(!stage.match)}
-					title="Match the offer sheet by the end of this stage"
-				>
-					{stage.match ? "Matching" : "Match"}
-				</button>
-			</span>
-		);
-	} else if (stage?.restricted) {
-		rights = (
-			<abbr title="Restricted free agent: you may match any offer he signs">
-				RFA
-			</abbr>
-		);
-	}
-	return [
-		{ value: stage?.interest ?? "", sortValue: stage?.interest ?? null },
-		{ value: toBeat, sortValue: stage?.toBeat?.amount ?? null },
-		{ value: stage?.decidesLabel ?? "", sortValue: stage?.decides ?? null },
-		{ value: rights, sortValue: stage?.own ? 1 : 0 },
-	];
-};
-
 const FreeAgents = ({
-	cap,
 	capSpace,
 	challengeNoFreeAgents,
 	faBoard,
-	history,
-	timeline,
-	offers,
 	freeAgencySeason,
 	numRosterSpots,
 	payroll,
 	players,
 	season,
-	stages,
 	stats,
 	type,
 	userPlayers,
@@ -705,11 +364,6 @@ const FreeAgents = ({
 
 	const negotiationModal = useNegotiationModal();
 
-	const realistic = useRealisticFreeAgency();
-	const offerRanks = new Map(
-		(offers?.list ?? []).map((row, i) => [row.pid, i + 1]),
-	);
-
 	if (!canSignFreeAgentsInPhase(phase) && season === "current") {
 		return (
 			<div>
@@ -724,25 +378,6 @@ const FreeAgents = ({
 	}
 
 	const askingForText = "Asking For";
-	// Free agency in stages: the leading offer, and when he decides.
-	const stageCols: Col[] = stages
-		? [
-				{
-					title: "Interest",
-					desc: "How much he wants to play for you (50: no feeling either way)",
-					sortSequence: ["desc", "asc"],
-					sortType: "number",
-				},
-				{
-					title: "To beat",
-					desc: "Leading offer",
-					sortSequence: ["desc", "asc"],
-					sortType: "number",
-				},
-				{ title: "Decides", sortType: "number" },
-				{ title: "Rights", sortType: "number" },
-			]
-		: [];
 	const colKeys = [
 		"Name",
 		"Pos",
@@ -753,7 +388,6 @@ const FreeAgents = ({
 		"Mood",
 		askingForText,
 		"Exp",
-		...stageCols,
 		"Actions",
 	];
 	const cols = getCols(colKeys, {
@@ -858,94 +492,64 @@ const FreeAgents = ({
 					: undefined,
 				wrappedContractAmount(p, p.contract.amount),
 				wrappedContractExp(p),
-				...(stages ? stageCells(p) : []),
 				p.freeAgentType === "available"
 					? spectator
 						? null
-						: realistic
+						: faBoard
 							? {
-									value: (
+									value: board.includes(p.pid) ? (
 										<button
 											type="button"
-											className={`btn btn-xs ${
-												offerRanks.has(p.pid)
-													? "btn-secondary"
-													: "btn-light-bordered"
-											}`}
-											disabled={gameSimInProgress}
-											onClick={async () => {
-												await negotiationModal.negotiate(p.pid);
-											}}
-											title={
-												offerRanks.has(p.pid)
-													? "Your offer, by priority"
-													: undefined
+											className="btn btn-sm btn-secondary"
+											onClick={() =>
+												updateBoard(board.filter((pid) => pid !== p.pid))
 											}
 										>
-											{offerRanks.has(p.pid)
-												? `Offer #${offerRanks.get(p.pid)}`
-												: "Offer"}
+											#{board.indexOf(p.pid) + 1} ✕
+										</button>
+									) : (
+										<button
+											type="button"
+											className="btn btn-sm btn-light-bordered"
+											disabled={
+												board.length >= faBoard.numSlots ||
+												!p.mood.user.willing ||
+												!canAffordBoard(p)
+											}
+											title={
+												!p.mood.user.willing
+													? "Refuses to sign with you"
+													: !canAffordBoard(p)
+														? "Can't afford"
+														: undefined
+											}
+											onClick={() => updateBoard([...board, p.pid])}
+										>
+											Board
 										</button>
 									),
-									searchValue: offerRanks.has(p.pid)
-										? `Offer #${offerRanks.get(p.pid)}`
-										: "Offer",
+									searchValue: "Board",
 								}
-							: faBoard
-								? {
-										value: board.includes(p.pid) ? (
-											<button
-												type="button"
-												className="btn btn-sm btn-secondary"
-												onClick={() =>
-													updateBoard(board.filter((pid) => pid !== p.pid))
-												}
-											>
-												#{board.indexOf(p.pid) + 1} ✕
-											</button>
-										) : (
-											<button
-												type="button"
-												className="btn btn-sm btn-light-bordered"
-												disabled={
-													board.length >= faBoard.numSlots ||
-													!p.mood.user.willing ||
-													!canAffordBoard(p)
-												}
-												title={
-													!p.mood.user.willing
-														? "Refuses to sign with you"
-														: !canAffordBoard(p)
-															? "Can't afford"
-															: undefined
-												}
-												onClick={() => updateBoard([...board, p.pid])}
-											>
-												Board
-											</button>
-										),
-										searchValue: "Board",
-									}
-								: {
-										value: (
-											<NegotiateButtons
-												canGoOverCap={salaryCapType === "none"}
-												capSpace={capSpace}
-												disabled={gameSimInProgress}
-												minContract={minContract}
-												onNegotiate={async () => {
-													await negotiationModal.negotiate(p.pid);
-												}}
-												spectator={spectator}
-												p={p}
-												willingToNegotiate={p.mood.user.willing}
-											/>
-										),
-										classNames: "d-flex align-items-center gap-2",
-										searchValue: p.mood.user.willing
-											? "Negotiate Sign"
-											: "Refuses!",
-									}
+							: {
+									value: (
+										<NegotiateButtons
+											canGoOverCap={salaryCapType === "none"}
+											capSpace={capSpace}
+											disabled={gameSimInProgress}
+											minContract={minContract}
+											onNegotiate={async () => {
+												await negotiationModal.negotiate(p.pid);
+											}}
+											spectator={spectator}
+											p={p}
+											willingToNegotiate={p.mood.user.willing}
+										/>
+									),
+									classNames: "d-flex align-items-center gap-2",
+									searchValue: p.mood.user.willing
+										? "Negotiate Sign"
+										: "Refuses!",
+								}
 					: signedFreeAgentWrapped(
 							p.freeAgentTransaction,
 							freeAgencySeason,
@@ -962,24 +566,13 @@ const FreeAgents = ({
 				<RosterComposition className="float-end mb-3" players={userPlayers} />
 			) : null}
 			<MoreLinks type="freeAgents" page="free_agents" />
-			{timeline ? <StageLine timeline={timeline} /> : null}
 			{season === "current" ? (
 				<>
-					{cap ? (
-						<>
-							<p className="mb-1">
-								You have <b>{numRosterSpots}</b> open roster{" "}
-								{helpers.plural("spot", numRosterSpots)}.
-							</p>
-							<CapStatus cap={cap} className="mb-1" />
-						</>
-					) : (
-						<RosterSalarySummary
-							capSpace={capSpace}
-							numRosterSpots={numRosterSpots}
-							payroll={payroll}
-						/>
-					)}
+					<RosterSalarySummary
+						capSpace={capSpace}
+						numRosterSpots={numRosterSpots}
+						payroll={payroll}
+					/>
 
 					<SalaryCapInfo className="mb-3" />
 
@@ -993,34 +586,15 @@ const FreeAgents = ({
 								: "Show players you can afford now"}
 						</button>
 					) : null}
-					{!realistic ? (
-						<button
-							className="btn btn-secondary mb-3"
-							onClick={() => setHideRefusals((prev) => !prev)}
-						>
-							{hideRefusals
-								? "Show players who refuse to sign"
-								: "Hide players who refuse to sign"}
-						</button>
-					) : null}
+					<button
+						className="btn btn-secondary mb-3"
+						onClick={() => setHideRefusals((prev) => !prev)}
+					>
+						{hideRefusals
+							? "Show players who refuse to sign"
+							: "Hide players who refuse to sign"}
+					</button>
 				</>
-			) : null}
-
-			{offers && !spectator ? (
-				<OffersPanel
-					disabled={gameSimInProgress}
-					history={history}
-					offers={offers}
-					onEdit={async (pid) => {
-						await negotiationModal.negotiate(pid);
-					}}
-				/>
-			) : null}
-
-			{season !== "current" && history && history.length > 0 ? (
-				<div className="mb-3">
-					<StageResults history={history} />
-				</div>
 			) : null}
 
 			{faBoard ? (

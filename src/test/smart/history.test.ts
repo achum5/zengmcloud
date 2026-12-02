@@ -41,10 +41,6 @@ test.skipIf(!env.HIST_LEAGUE || !env.HIST_OUT)(
 		const { outlookSettings } =
 			await import("../../worker/core/realisticFrontOffice/outlook.ts");
 		Object.assign(outlookSettings, JSON.parse(env.HIST_OUTLOOK ?? "{}"));
-		// HIST_FA='{"stageAsks":true}': free agency's settings.
-		const { freeAgencySettings } =
-			await import("../../worker/core/realisticFrontOffice/freeAgency.ts");
-		Object.assign(freeAgencySettings, JSON.parse(env.HIST_FA ?? "{}"));
 		const { contractOf } =
 			await import("../../worker/core/realisticFrontOffice/contractOf.ts");
 		const fs = await importNode("node:fs/promises");
@@ -67,7 +63,6 @@ test.skipIf(!env.HIST_LEAGUE || !env.HIST_OUT)(
 		// market, as in the league - though still run by the GM meanwhile.
 		const humanAbbrevs = (env.HIST_HUMANS ?? "").split(",").filter(Boolean);
 		await league.setGameAttributes({
-			realisticFrontOffices: env.HIST_RFO !== "0",
 			smartCpu: true,
 			spectator: true,
 		});
@@ -164,38 +159,6 @@ test.skipIf(!env.HIST_LEAGUE || !env.HIST_OUT)(
 						buyerGain: deal.buyerGain,
 						sellerSide: side(deal.seller, deal.out, deal.offer),
 						buyerSide: side(deal.buyer, deal.offer, deal.out),
-					})}\n`,
-				),
-			);
-		});
-
-		// Each day of free agency for the free agents asking 8% of the cap or
-		// more: his ask
-		// before and after the day's move, the teams after him, the offers he
-		// had and what he did (fa.jsonl) - why a good one went unsigned.
-		const { freeAgencyWatchers } =
-			await import("../../worker/core/realisticFrontOffice/freeAgency.ts");
-		freeAgencyWatchers.push((day: any) => {
-			// The good ones, by what they ask (the cache reads only async).
-			const bar = 0.08 * g.get("salaryCap");
-			const good = new Set<number>(
-				day.priced
-					.filter((x: any) => Math.max(x.from, x.to) >= bar)
-					.map((x: any) => x.pid),
-			);
-			if (good.size === 0) {
-				return;
-			}
-			pending.push(
-				fs.appendFile(
-					`${out}/fa.jsonl`,
-					`${JSON.stringify({
-						season: g.get("season"),
-						phase: g.get("phase"),
-						daysLeft: g.get("daysLeft"),
-						priced: day.priced.filter((x: any) => good.has(x.pid)),
-						offers: day.offers.filter((x: any) => good.has(x.pid)),
-						decisions: day.decisions.filter((x: any) => good.has(x.pid)),
 					})}\n`,
 				),
 			);

@@ -13,7 +13,6 @@ import { useRef, useState } from "react";
 import type api from "../../worker/api/index.ts";
 import { showSignUndo } from "./NegotiateButtons.tsx";
 import { hardCapForTid } from "../../common/getHardCap.ts";
-import { OfferEditor } from "./OfferEditor.tsx";
 
 type NegotiationModalProps = Exclude<
 	Awaited<ReturnType<typeof api.main.getNegotiationProps>>,
@@ -277,18 +276,7 @@ export const NegotiationModal = ({
 				{negotiationProps ? (
 					<>
 						<NegotiationHeader {...negotiationProps} />
-						{negotiationProps.offer ? (
-							<OfferEditor
-								key={`${negotiationProps.p.pid}-${loadId}`}
-								capSpace={negotiationProps.capSpace}
-								close={close}
-								name={negotiationProps.p.name}
-								offer={negotiationProps.offer}
-								pid={negotiationProps.p.pid}
-							/>
-						) : (
-							<Negotiation {...negotiationProps} close={close} />
-						)}
+						<Negotiation {...negotiationProps} close={close} />
 					</>
 				) : null}
 			</Modal.Body>

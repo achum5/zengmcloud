@@ -30,7 +30,6 @@ test.skipIf(!env.MS_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		if (env.MS_SHARE !== undefined) {
 			marketSettings.sellerShare = Number(env.MS_SHARE);

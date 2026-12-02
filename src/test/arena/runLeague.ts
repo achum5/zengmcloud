@@ -23,7 +23,7 @@ import {
 import { ARENA_SETTINGS } from "./settings.ts";
 import { ensureRetention } from "../../worker/core/realisticFrontOffice/outlook.ts";
 import { stayChance } from "../../worker/core/realisticFrontOffice/offers.ts";
-import { realisticFrontOfficesOn } from "../../worker/core/realisticFrontOffice/isOn.ts";
+import { smartVanillaOn } from "../../worker/core/realisticFrontOffice/isOn.ts";
 import {
 	afterCuts,
 	currentOutlook,
@@ -372,7 +372,7 @@ export const advanceSeasons = async (
 			snapshots.push(snapshot);
 			if (
 				(globalThis as any).process?.env?.ARENA_CUT_CHECK === "1" &&
-				realisticFrontOfficesOn()
+				smartVanillaOn()
 			) {
 				snapshot.cutCheck = await cutCheck();
 			}
@@ -399,7 +399,7 @@ export const advanceSeasons = async (
 						deadline: await rosterSizesNow(),
 						end: [],
 					};
-					if (realisticFrontOfficesOn()) {
+					if (smartVanillaOn()) {
 						snapshot!.deadlineExpiring = [];
 						const view = { retention: new Map<string, number>() };
 						for (const p of await idb.cache.players.indexGetAll(

@@ -38,7 +38,6 @@ import {
 	NegotiationModal,
 	useNegotiationModal,
 } from "../../components/NegotiationModal.tsx";
-import { useRealisticFreeAgency } from "../../components/OfferEditor.tsx";
 import { useLocal } from "../../util/local.ts";
 import { collegeClassLabel } from "../../../common/college.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
@@ -538,7 +537,6 @@ const TopStuff = ({
 		player.college && player.college !== "" ? player.college : "None";
 
 	const negotiationModal = useNegotiationModal();
-	const realisticFreeAgency = useRealisticFreeAgency();
 
 	const buttonsAvailableOutsideGodMode = (
 		<>
@@ -561,17 +559,17 @@ const TopStuff = ({
 			{!spectator && freeAgent && !collegeLeague ? (
 				<button
 					className="btn btn-light-bordered"
-					disabled={!willingToSign && !realisticFreeAgency}
+					disabled={!willingToSign}
 					onClick={async () => {
 						await negotiationModal.negotiate(player.pid);
 					}}
 					title={
-						willingToSign || realisticFreeAgency
+						willingToSign
 							? undefined
 							: `${player.name} refuses to negotiate with you`
 					}
 				>
-					{realisticFreeAgency ? "Make offer" : "Negotiate contract"}
+					Negotiate contract
 				</button>
 			) : null}
 			<ComparePlayerButton

@@ -30,7 +30,6 @@ test.skipIf(!env.FR_LEAGUE)(
 		const { league } = await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
 			smartCpu: true,
-			realisticFrontOffices: false,
 			...(env.FR_SPECTATOR ? { spectator: true } : {}),
 		});
 		const { idb } = await import("../../worker/db/index.ts");

@@ -24,7 +24,6 @@ test.skipIf(!env.MARG_LEAGUE)(
 		await loadLeagueFile(env.MARG_LEAGUE!);
 		const { league } = await import("../../worker/core/index.ts");
 		await league.setGameAttributes({
-			realisticFrontOffices: true,
 			smartCpu: true,
 			spectator: true,
 		});

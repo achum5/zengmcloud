@@ -25,7 +25,6 @@ beforeAll(async () => {
 	Math.random = makeSeededRandom(23);
 	(idb as any).league = undefined;
 	await createArenaLeague(9023);
-	g.setWithoutSavingToDB("realisticFrontOffices", true);
 	g.setWithoutSavingToDB("smartCpu", true);
 	g.setWithoutSavingToDB("smartCpuDraftTrades", true);
 	g.setWithoutSavingToDB("spectator", true);

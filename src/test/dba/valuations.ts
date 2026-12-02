@@ -52,7 +52,6 @@ export const vanilla = (difficultyTrade?: number): Valuation => {
 		name:
 			difficultyTrade === undefined ? "vanilla" : `vanilla@${difficultyTrade}`,
 		async prepare() {
-			g.setWithoutSavingToDB("realisticFrontOffices", false);
 			const { ValueChangeCalculator } =
 				await import("../../worker/core/team/ValueChangeCalculator.ts");
 			calc = new ValueChangeCalculator();
@@ -72,26 +71,6 @@ export const vanilla = (difficultyTrade?: number): Valuation => {
 	};
 };
 
-// The realistic mode on master: realistic front offices on, trades on
-// vanilla+ (core/vanillaPlus tradeValueCalculator) - lanes, worth season by
-// season, the calendar, a human paying at least the best offer elsewhere.
-export const realistic = (): Valuation => {
-	let calc: any;
-	return {
-		name: "realistic",
-		async prepare() {
-			g.setWithoutSavingToDB("realisticFrontOffices", true);
-			const { vanillaPlusSettings } =
-				await import("../../worker/core/vanillaPlus/settings.ts");
-			vanillaPlusSettings.on = true;
-			const { tradeValueCalculator } =
-				await import("../../worker/core/vanillaPlus/index.ts");
-			calc = await tradeValueCalculator();
-		},
-		evaluate: (s) => ask(calc, s),
-	};
-};
-
 // The smart CPU's GM (worker/core/smartCpu/worth.ts): its worth, and the
 // market - not below the best real offer elsewhere ("smart-nomarket": its
 // worth alone).
@@ -102,7 +81,6 @@ export const smart =
 		return {
 			name: market ? "smart" : "smart-nomarket",
 			async prepare() {
-				g.setWithoutSavingToDB("realisticFrontOffices", true);
 				const { buildOutlook } =
 					await import("../../worker/core/realisticFrontOffice/outlook.ts");
 				const { SmartView } =
@@ -172,7 +150,6 @@ export const guarded = (difficultyTrade: number): Valuation => {
 
 export const valuations: Record<string, () => Valuation> = {
 	vanilla: () => vanilla(),
-	realistic,
 	smart: smart(true),
 	"smart-nomarket": smart(false),
 };

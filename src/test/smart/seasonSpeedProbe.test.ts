@@ -31,7 +31,6 @@ test.skipIf(!env.SPD_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: env.SPD_SMART !== "0",
-			realisticFrontOffices: false,
 		});
 		const conditions = {};
 		const start = { season: g.get("season"), phase: g.get("phase") };

@@ -35,7 +35,6 @@ test.skipIf(!env.TR_LEAGUE)(
 		await league.setGameAttributes({
 			spectator: true,
 			smartCpu: true,
-			realisticFrontOffices: false,
 		});
 		const { idb } = await import("../../worker/db/index.ts");
 		const seller = Number(env.TR_SELLER);
