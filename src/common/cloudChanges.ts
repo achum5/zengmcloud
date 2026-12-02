@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 952,
+		date: "2026-12-02",
+		text: "The team plane on the roster's Team Day picture is rebuilt to look like a real team charter: a white cabin with lights along the bins, leather seats round black-clothed tables up front where the vets play cards with cash, food and a speaker out, rows of blue seats behind, the captain and a flight attendant at the front door, and players in their own street clothes and team hoodies. Day flights have sky in the windows, and the card game is quiet after a loss and loud after a big win.",
+	},
+	{
 		n: 951,
 		date: "2026-12-02",
 		text: "AI Recaps are set the same on every device: the recap button always opens Claude, and each run covers up to 60 games and 5 days. The AI, Max Games and Max Days options are gone from Global Settings (Max Players stays).",

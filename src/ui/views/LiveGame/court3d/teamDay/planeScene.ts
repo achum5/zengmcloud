@@ -1,31 +1,37 @@
+import type { TeamDayMood } from "../../../../../common/teamDay.ts";
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
-import type { Beat, Cam } from "../draftStage.ts";
-import { lightness, shade, type Look } from "../figure.ts";
+import { dress as crewDress, faceFor, type CrewMember } from "../crew.ts";
+import type { Beat } from "../draftStage.ts";
+import { casualClothes, lightness, shade, type Look } from "../figure.ts";
 import type { AnimName } from "../poses.ts";
-import { pressFitOf, pressLook } from "../pressDress.ts";
 import type { Room, RoomLook, RoomStyle } from "./room.ts";
 import {
 	across,
 	assemble,
 	byDark,
 	coachesOf,
-	leatherOf,
-	glowOf,
 	hex,
 	logoSquare,
 	loopBeats,
-	type Shot,
+	type Placed,
 	type Staged,
+	type Take,
 } from "./stageKit.ts";
 
-// THE TEAM ON ITS PLANE, AT NIGHT (see room.ts for the cabin, plane.py for
-// how it was built, TeamDayStage.tsx for the page): the coaches round one
-// club table up front, a card game at the other, the rest of them spread
-// out down the rows a man to a pair of seats - at the window, asleep, on
-// their phones, back in their seats. The cameras down the aisle and round
-// the cabin, round and round. The same team on the same day is sat the same
-// way every time it is looked at.
+// THE TEAM ON ITS PLANE (see room.ts for the cabin, plane.py for how it was
+// built - as the road-trip vlog has it - TeamDayStage.tsx for the page): the
+// coaches round one club table up front, a card game at the other, the rest
+// of them spread out down the rows a man to a pair of seats - at the window,
+// asleep, on their phones, back in their seats - in their hoodies and sweats;
+// the captain and a flight attendant at the door up front. The
+// cabin's lights all on, the tarmac's lights orange in the windows at night,
+// the sky in them by day. How they are by how the last game went (see
+// common/teamDay.ts moodOf): a quiet card game after a loss, the money and
+// the speaker out after a win, louder after a playoff win and louder still
+// after a series won. The cameras down the aisle and round the cabin, round
+// and round. The same team on the same day is sat the same way every time it
+// is looked at.
 
 // The cabin's own measures (as plane.py's are): its front, its partition,
 // the club tables' seats and the table between them.
@@ -44,73 +50,108 @@ const HIPS_ON = -0.15;
 const HIPS_UP = 1.8;
 
 // THE CABIN'S OWN (see plane.py MATS): what each of it is made of, and
-// what gives off light of its own - its seats' leather, its stitching, its
-// logo and its bags the team's (see planeLook).
+// what gives off light of its own - its windows' glass the tarmac's lights at
+// night (see planeStyleOf for the day's); its bags the team's (see
+// planeLook).
+const PLANE_ALBEDO: Record<string, string> = {
+	carpet: "#2a3040",
+	wall: "#e6e4df",
+	bezel: "#e9e7e2",
+	bin: "#eeece7",
+	seam: "#a3a19b",
+	latch: "#8d8f93",
+	psu: "#d6d4ce",
+	ceiling: "#efeee9",
+	cove: "#ffffff",
+	lens: "#ffffff",
+	downlight: "#ffffff",
+	winHi: "#05070c",
+	winMid: "#05070c",
+	winLo: "#05070c",
+	shade: "#ecebe6",
+	grille: "#8b8d91",
+	club: "#45201e",
+	clubDark: "#1f1412",
+	row: "#22324c",
+	rowPanel: "#56657c",
+	shell: "#2a2c31",
+	rowBack: "#1d2a40",
+	console: "#c9c5bd",
+	strap: "#55585e",
+	cloth: "#1c1d21",
+	metal: "#a2a5aa",
+	pillow: "#f2f1ee",
+	blanket: "#3b4352",
+	bulkhead: "#cfcdc7",
+	curtain: "#25304a",
+	exitSign: "#000000",
+	galley: "#b8bbbf",
+	galleyDark: "#5c6066",
+	galleyLight: "#ffffff",
+	black: "#0b0c0e",
+	bag: "#1d2a3a",
+	logo: "#c4ced4",
+	cards: "#f4f2ec",
+	cardBack: "#2f4f9a",
+	deck: "#2f4f9a",
+	readingLight: "#ffffff",
+	pathLight: "#ffffff",
+	cash: "#a3ad93",
+	cashBand: "#e6dfc4",
+	speaker: "#1d3a4b",
+	speakerEnd: "#121416",
+	takeout: "#151618",
+	rice: "#e6dbbf",
+	greens: "#86a94a",
+	meat: "#7a4a2a",
+	deli: "#dfe5e6",
+	bottle: "#cfe0ea",
+	bottleCap: "#f2f3f4",
+	sports: "#f07d18",
+	sportsLime: "#c8d63a",
+	sportsCap: "#f2f2ef",
+	tablet: "#0d0f12",
+	tabletCase: "#2b2e33",
+	phone: "#0d0f12",
+	cup: "#f1efe9",
+	cupLid: "#ffffff",
+	box: "#141517",
+};
+const PLANE_EMIT: Record<string, readonly [string, number]> = {
+	downlight: ["#fff0dc", 3.5],
+	lens: ["#fff4e6", 3.2],
+	exitSign: ["#ff3b2f", 2.2],
+	galleyLight: ["#fff6ea", 3],
+	readingLight: ["#fff4e0", 5],
+	pathLight: ["#ffcf8a", 1.6],
+};
 export const PLANE_STYLE: RoomStyle = {
-	albedo: {
-		carpet: "#1c2230",
-		wall: "#d9d6cf",
-		bin: "#e3e0d9",
-		seam: "#8f8c86",
-		psu: "#c9c6bf",
-		ceiling: "#ecebe6",
-		cove: "#ffffff",
-		downlight: "#ffffff",
-		window: "#05070c",
-		reveal: "#cfccc5",
-		shade: "#e8e5de",
-		seat: "#1d2a3a",
-		seatDark: "#141b26",
-		stitch: "#c4ced4",
-		logo: "#c4ced4",
-		console: "#d7d4cd",
-		tableTop: "#202a36",
-		metal: "#9a9da2",
-		pillow: "#f2f1ee",
-		partition: "#232831",
-		wood: "#a8763f",
-		exitSign: "#000000",
-		galley: "#77746e",
-		galleyLight: "#ffffff",
-		black: "#0b0c0e",
-		bag: "#1d2a3a",
-		cards: "#f4f2ec",
-		domino: "#111214",
-		readingLight: "#ffffff",
-		strap: "#b3262b",
-		pathLight: "#ffffff",
-		screen: "#0a0d12",
-		cash: "#a3ad93",
-		cashBand: "#e6dfc4",
-		speaker: "#1d3a4b",
-		speakerEnd: "#121416",
-		takeout: "#151618",
-		rice: "#e6dbbf",
-		greens: "#6d973c",
-		meat: "#7a4a2a",
-		deli: "#dfe5e6",
-		bottle: "#c9dde8",
-		bottleCap: "#2b6fcf",
-		sports: "#ef7a1d",
-		sportsCap: "#f2f2ef",
-		tablet: "#0d0f12",
-		tabletCase: "#2b2e33",
-		cup: "#f1efe9",
-		cupLid: "#ffffff",
-	},
+	albedo: PLANE_ALBEDO,
 	emit: {
-		downlight: ["#ffd9a8", 3.5],
-		exitSign: ["#ff3b2f", 2.2],
-		galleyLight: ["#fff1dc", 3],
-		readingLight: ["#fff4e0", 5],
-		pathLight: ["#ffcf8a", 1.6],
-		// (A little of the night on the glass.)
-		window: ["#1a2233", 0.06],
+		...PLANE_EMIT,
+		// (At night: dark, the tarmac's lights orange low in them.)
+		winHi: ["#121722", 0.5],
+		winMid: ["#3d2612", 0.65],
+		winLo: ["#c46a24", 0.8],
 	},
 	logo: ["logo"],
 	fleck: ["carpet"],
 	strip: ["cove"],
 };
+// By day: the sky in them, the wing and the ground low in them.
+export const PLANE_DAY_STYLE: RoomStyle = {
+	...PLANE_STYLE,
+	emit: {
+		...PLANE_EMIT,
+		winHi: ["#9fc4e8", 1.0],
+		winMid: ["#d7e6f2", 1.15],
+		winLo: ["#b8bcc0", 0.9],
+	},
+};
+// Flying by day or by night (a third of them by day), the same for the
+// same day.
+export const planeByDay = (gid: number | undefined) =>
+	gid !== undefined && gid % 3 === 2;
 
 // A seat: where, the way it faces (radians: 0 along x), the top of its pan,
 // and what is in it (see plane.py SEAT_KINDS).
@@ -150,28 +191,21 @@ type Sat = {
 	coach?: boolean;
 };
 
-// THE CABIN IN A TEAM'S COLORS: its seats' leather the darkest of its
-// colors that is a color at all (navy, not white), stitched in its
-// lightest; the cove's light its most colorful, brightened; its logo on the
-// headrests (on a square, its middle the logo's).
+// THE CABIN AS THE VLOG HAS IT - its own colors, not the team's: only the
+// team's bags on the seats (their logo on them, a dark of its colors), the
+// cove's light the cabin's own white.
 export const planeLook = (
 	colors: [string, string, string] | undefined,
 	logo: HTMLCanvasElement | undefined,
 	// What is left off the club tables (see tablesHidden).
 	hide = 0,
 ): RoomLook => {
-	const seat = leatherOf(colors);
-	const stitch = byDark(colors).at(-1)!;
+	const dark = byDark(colors)[0] ?? "#1d2a3a";
 	const look: RoomLook = {
 		colors: {
-			seat,
-			seatDark: hex(shade(seat, -0.35)),
-			stitch: lightness(stitch) - lightness(seat) < 0.25 ? "#d8dadc" : stitch,
-			logo: seat,
-			bag: hex(shade(seat, -0.2)),
-			pillow: "#f0efeb",
+			bag: lightness(dark) > 0.5 ? "#1e2026" : dark,
 		},
-		cove: glowOf(colors),
+		cove: "#fff3e4",
 		hide,
 	};
 	const square = logoSquare(logo);
@@ -211,10 +245,10 @@ export const tablesHidden = (cardSide: 1 | -1, won: boolean) => {
 	return hide;
 };
 
-// WHAT HE WEARS ON IT: the team's own travel sweats (its logo on the chest
-// - see sculpt.ts jerseySheet, a warm-up top's) or his own clothes, never a
-// suit (that's for the walk in, not the flight); hurt, his own.
-const SUITED = new Set(["suitTie", "suitOpen"]);
+// WHAT HE WEARS ON IT, as on the vlog: his own clothes (a hoodie the most
+// of them, sweats, jeans, a jacket - see figure.ts casualClothes) or the
+// team's hoodie and joggers; never a suit (that's for the walk in, not the
+// flight). Made as cloth, as his street clothes on the bench are.
 export const planeDress = (
 	pid: number,
 	seed: string,
@@ -223,49 +257,103 @@ export const planeDress = (
 	look: Look,
 ): Look => {
 	const rng = makeCourtRng(`plane|dress|${seed}|${pid}`);
-	const teamSweats = !hurt && rng() < 0.45;
-	let eid = Math.floor(rng() * 100_000);
-	for (
-		let k = 0;
-		k < 8 && SUITED.has(pressFitOf(pid, eid, look.skin).kind);
-		k++
-	) {
-		eid += 1;
+	const own = casualClothes(pid);
+	const out: Look = {
+		...look,
+		...own,
+		jerseyNumber: "",
+		lastName: "",
+		wordmark: "",
+		street: true,
+	};
+	delete out.kitArt;
+	delete out.crest;
+	if (hurt || rng() >= 0.35) {
+		return out;
 	}
-	const own = pressLook(pid, eid, look);
-	if (!teamSweats) {
-		return own;
-	}
+	// The team's hoodie: the darkest of its colors, or its black or heather
+	// gray (a black team's as often its gray), joggers the same or black.
 	const dark = byDark(colors)[0]!;
-	// (A black team's sweats are as often its heather gray.)
+	const plain = rng();
 	const top =
-		lightness(dark) > 0.45
+		lightness(dark) > 0.45 || plain < 0.25
 			? "#1e2026"
-			: lightness(dark) < 0.05
+			: lightness(dark) < 0.05 || plain < 0.4
 				? rng() < 0.5
 					? "#4b4d53"
 					: "#141417"
 				: rng() < 0.7
 					? dark
 					: hex(shade(dark, -0.3));
-	const pants = rng() < 0.6 ? top : "#1b1c20";
+	const pants = rng() < 0.5 ? top : "#1b1c20";
 	return {
-		...own,
+		...out,
 		kit: {
-			...own.kit,
+			...out.kit,
 			jersey: top,
 			trim: top,
 			number: top,
 			numberEdge: top,
 			shorts: pants,
 			stripe: pants,
-			sock: pants,
 		},
-		gear: { ...own.gear!, tights: { legs: "RL", color: pants }, sock: pants },
-		outfit: { sleeves: "long", plain: true, trousers: true },
-		...(look.crest ? { crest: look.crest } : {}),
-		wordmark: look.wordmark,
+		gear: { ...out.gear!, tights: { legs: "RL", color: pants } },
+		outfit: {
+			sleeves: "long",
+			plain: true,
+			trousers: true,
+			street: { top: "hoodie", bottom: "joggers" },
+			strings: lightness(top) < 0.4 ? "#e8e6e0" : "#26272a",
+		},
 	};
+};
+
+// THE CREW: a flight attendant in the airline's navy, a scarf at her neck;
+// the captain in his, white shirt and tie.
+const CREW_PID = -71;
+const crewOf = (seed: string): CrewMember[] => {
+	const r = makeCourtRng(`plane|crew|${seed}`);
+	const female = r() < 0.75;
+	return [
+		{
+			pid: CREW_PID,
+			role: "staff",
+			team: 1,
+			hgt: female ? 64 + r() * 5 : 69 + r() * 5,
+			weight: female ? 125 + r() * 30 : 165 + r() * 40,
+			face: faceFor(`plane|attendant|${seed}`, female),
+			dress: crewDress(
+				"#1a2236",
+				"#1a2236",
+				{
+					sleeves: "long",
+					shirt: "#f2f2ee",
+					tie: "#9a2a36",
+					trousers: true,
+				},
+				"#141416",
+			),
+		},
+		{
+			pid: CREW_PID - 1,
+			role: "staff",
+			team: 1,
+			hgt: 69 + r() * 6,
+			weight: 170 + r() * 45,
+			face: faceFor(`plane|captain|${seed}`, false),
+			dress: crewDress(
+				"#121828",
+				"#121828",
+				{
+					sleeves: "long",
+					shirt: "#f4f4f2",
+					tie: "#121828",
+					trousers: true,
+				},
+				"#141416",
+			),
+		},
+	];
 };
 
 // Where his hips go in a seat.
@@ -291,12 +379,15 @@ export const stagePlane = ({
 	players,
 	team,
 	seed,
+	mood = "happy",
 }: {
 	seats: RoomSeat[];
 	players: PlanePlayer[];
 	team: PlaneTeam;
 	// (The team and the day: the same seats for both, every time.)
 	seed: string;
+	// How they are by how the last game went.
+	mood?: TeamDayMood;
 }): Staged => {
 	const rng = makeCourtRng(`plane|${seed}`);
 	const club = seats.filter((s) => s.kind === "club");
@@ -355,12 +446,36 @@ export const stagePlane = ({
 	const dealt = byAge.slice(0, byAge.length >= 12 ? 4 : 3);
 	// (Their cards in their hands over the table, mostly; a word now and
 	// then, a laugh.)
-	const cardAnims: AnimName[][] = [
-		["planeCards", "sitLaugh", "planeCards", "sitTalk", "planeCards"],
-		["planeCards", "planeCards", "sitSmile", "planeCards"],
-		["planeCards", "sitTalk", "planeCards", "sitLaugh", "planeCards"],
-		["planeCards", "sitSmile", "planeCards", "planeCards"],
-	];
+	// (After a loss, quiet: a word now and then, no laughing. After a
+	// playoff win, more of it; after a series won, a clap and a fist too.)
+	const cardAnims: AnimName[][] =
+		mood === "calm"
+			? [
+					["planeCards", "sitTalk", "planeCards", "planeCards"],
+					["planeCards", "planeCards", "sitListen", "planeCards"],
+					["planeCards", "planeCards", "sitTalk", "planeCards"],
+					["planeCards", "sitListen", "planeCards", "planeCards"],
+				]
+			: mood === "happy"
+				? [
+						["planeCards", "sitLaugh", "planeCards", "sitTalk", "planeCards"],
+						["planeCards", "planeCards", "sitSmile", "planeCards"],
+						["planeCards", "sitTalk", "planeCards", "sitLaugh", "planeCards"],
+						["planeCards", "sitSmile", "planeCards", "planeCards"],
+					]
+				: mood === "happier"
+					? [
+							["planeCards", "sitLaugh", "sitTalk", "planeCards", "sitLaugh"],
+							["planeCards", "sitSmile", "planeCards", "sitLaugh"],
+							["sitTalk", "planeCards", "sitLaugh", "planeCards", "sitClap"],
+							["planeCards", "sitLaugh", "planeCards", "sitSmile"],
+						]
+					: [
+							["sitLaugh", "planeCards", "sitClap", "sitTalk", "sitLaugh"],
+							["planeCards", "sitFist", "sitLaugh", "planeCards", "sitSmile"],
+							["sitTalk", "sitLaugh", "planeCards", "sitClap", "sitLaugh"],
+							["planeCards", "sitLaugh", "sitFist", "planeCards", "sitLaugh"],
+						];
 	dealt.forEach((p, k) => {
 		const seat = cardSeats[k];
 		if (!seat) {
@@ -369,9 +484,11 @@ export const stagePlane = ({
 		const anims = cardAnims[k]!;
 		const steps: [AnimName, number][] = anims.map((a) => [
 			a,
-			a === "sitLaugh" || a === "sitSmile" || a === "sitTalk"
-				? 3000
-				: 5000 + rng() * 4000,
+			a === "planeCards"
+				? 5000 + rng() * 4000
+				: a === "sitClap" || a === "sitFist"
+					? 1800
+					: 3000,
 		]);
 		// (Round to the same at the end as the start.)
 		steps.push([anims[0]!, 2000]);
@@ -460,6 +577,39 @@ export const stagePlane = ({
 		});
 	}
 
+	// THE CREW, up front: the captain stood in the galley's door looking
+	// down the cabin, the flight attendant by the door on the coaches' side
+	// (off the side the camera looks at their table from), a word between
+	// them.
+	const crew = crewOf(seed);
+	const crewSide = -cardSide;
+	const crewPlaced: Placed[] = [
+		{
+			pid: crew[0]!.pid,
+			beats: loopBeats(
+				{ x: 0.85, y: crewSide * 1.25 },
+				Math.atan2(-crewSide, -0.6),
+				[
+					["talk", 7000],
+					["easy", 5000],
+					["talk", 5000],
+					["hips", 5000],
+				],
+			),
+			anim: "talk",
+		},
+		{
+			pid: crew[1]!.pid,
+			beats: loopBeats({ x: -0.9, y: 0.1 }, crewSide * 0.3, [
+				["crossed", 9000],
+				["talk", 6000],
+				["hips", 5000],
+				["talk", 4000],
+			]),
+			anim: "crossed",
+		},
+	];
+
 	// THE CAMERAS, round the loop: from the back of the front cabin over the
 	// seats; in on the card game; across the aisle at a man asleep at the
 	// window; from up front back down the aisle at all their faces; the
@@ -476,19 +626,23 @@ export const stagePlane = ({
 		sat.find((s) => s.anim === "planeSleep" && upFront(s.seat)) ??
 		sat.find((s) => !s.cards && !s.coach && s.seat.x < PART);
 	const coach0 = sat.find((s) => s.coach);
-	const shots: Shot[] = [];
-	const add = (ms: number, cam: (u: number) => Cam) => {
+	const shots: Take[] = [];
+	const add = (ms: number, cam: Take["cam"]) => {
 		shots.push({ ms, cam });
 	};
-	// Over the seats from the back of the front cabin.
+	// Over the seats from the back of the front cabin, stood in the aisle
+	// (under the bins, the lights along them: from whichever side of the
+	// aisle has nobody's head in the way).
 	add(
 		13_000,
-		across(
-			{ x: 32.5, y: 0.6, z: 6.1 },
-			{ x: 30.5, y: -0.3, z: 5.9 },
-			{ x: 8, y: 0, z: 3.6 },
-			15,
-			13.5,
+		[0, 0.45, -0.45].map((y) =>
+			across(
+				{ x: 33.4, y, z: 5.75 },
+				{ x: 32.3, y: y * 0.6, z: 5.65 },
+				{ x: 8, y: -y * 0.5, z: 3.7 },
+				14.5,
+				13,
+			),
 		),
 	);
 	if (card0) {
@@ -513,11 +667,11 @@ export const stagePlane = ({
 		add(
 			11_000,
 			across(
-				{ x: s.x + f * 3.4, y: -side * 0.7, z: 4.7 },
-				{ x: s.x + f * 3.0, y: -side * 0.5, z: 4.6 },
-				{ x: s.x - f * 0.2, y: s.y, z: 4.0 },
-				5.2,
-				4.5,
+				{ x: s.x + f * 3.6, y: -side * 0.7, z: 5.0 },
+				{ x: s.x + f * 3.2, y: -side * 0.5, z: 4.9 },
+				{ x: s.x - f * 0.2, y: s.y, z: 4.35 },
+				5.6,
+				5.0,
 			),
 		);
 	}
@@ -548,13 +702,16 @@ export const stagePlane = ({
 		);
 	}
 	return assemble({
-		placed: sat.map((m) => ({
-			pid: m.pid,
-			beats: m.beats,
-			anim: m.anim,
-			hips: HIPS_UP,
-		})),
-		cast,
+		placed: [
+			...sat.map((m) => ({
+				pid: m.pid,
+				beats: m.beats,
+				anim: m.anim,
+				hips: HIPS_UP,
+			})),
+			...crewPlaced,
+		],
+		cast: [...cast, ...crew],
 		shots,
 	});
 };

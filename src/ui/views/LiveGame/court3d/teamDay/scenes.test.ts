@@ -171,6 +171,40 @@ describe("the team's plane", () => {
 		assert.deepStrictEqual(stage().seated, a.seated);
 		goesRound(a);
 	});
+	test("has its crew aboard, the card game quiet after a loss", () => {
+		const body = bodyOf(78, 215);
+		const glad = new Set<string>([
+			"sitLaugh",
+			"sitSmile",
+			"sitClap",
+			"sitFist",
+		]);
+		const gladness = (mood: TeamDayMood) => {
+			const st = stagePlane({
+				seats: seatsOf(room),
+				players,
+				team,
+				seed: "1|plane|7",
+				mood,
+			});
+			let n = 0;
+			for (let t = 0; t < DAY_LOOP; t += 250) {
+				// (The attendant and the captain stood up front, at the door.)
+				const crew = st.castAt!(t).filter((p) => p.pid <= -71);
+				assert.strictEqual(crew.length, 2, `${t}`);
+				for (const p of crew) {
+					assert.strictEqual(p.z, 0);
+					assert.isBelow(p.x, 1.5);
+					assert.isBelow(Math.abs(p.y), 1.5);
+				}
+				const ps = st.moment(t, () => body).players;
+				n += ps.filter((p) => glad.has(p.anim)).length;
+			}
+			return n;
+		};
+		assert.strictEqual(gladness("calm"), 0);
+		assert.isAbove(gladness("elated"), gladness("happy"));
+	});
 	test("lays the cards where the card game sits, more on it after a win", () => {
 		const bytes = new Uint8Array(room.pos.buffer);
 		const groups = new Set<number>();

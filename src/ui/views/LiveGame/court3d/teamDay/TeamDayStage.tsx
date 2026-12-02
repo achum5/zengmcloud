@@ -48,6 +48,8 @@ import {
 import {
 	cardSideOf,
 	PLANE_STYLE,
+	PLANE_DAY_STYLE,
+	planeByDay,
 	planeDress,
 	planeLook,
 	seatsOf,
@@ -150,8 +152,10 @@ const SCENES: Record<SceneId, SceneParts> = {
 		room: {
 			name: "plane",
 			style: PLANE_STYLE,
-			// (The cabin at night: lit low and warm.)
-			tint: [0.74, 0.67, 0.6],
+			// (The cabin's lights all on: bright, a little warm.)
+			tint: [1, 0.96, 0.9],
+			styleOf: (day) =>
+				planeByDay(day.game?.gid) ? PLANE_DAY_STYLE : undefined,
 			look: ({ made, logo, day, seed }) =>
 				planeLook(
 					made.team.colors,
@@ -159,12 +163,13 @@ const SCENES: Record<SceneId, SceneParts> = {
 					tablesHidden(cardSideOf(seed), day.last?.won === true),
 				),
 		},
-		stage: ({ room, made, seed }) =>
+		stage: ({ room, made, seed, day }) =>
 			stagePlane({
 				seats: seatsOf(room!),
 				players: made.players,
 				team: made.team,
 				seed,
+				mood: moodOf(day.last),
 			}),
 		dress: ({ pid, seed, made, hurt, look }) =>
 			planeDress(pid, seed, made.team.colors, hurt, look),
