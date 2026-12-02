@@ -17,7 +17,7 @@ export type GlCount = {
 	progs: number;
 	// What the card keeps for the page now, as near as can be told (bytes):
 	// its pictures, its lists of points.
-	held: { pics: number; points: number };
+	held: { pics: number; points: number; by: Record<string, number> };
 };
 
 // A picture's own size, whatever it was sent from.
@@ -117,7 +117,15 @@ const bytesPer = (fmt: number, type: number): number => {
 			return 4;
 	}
 };
-type Kept = { sizes: Map<number, number>; mip: boolean; bytes: number };
+type Kept = {
+	sizes: Map<number, number>;
+	mip: boolean;
+	bytes: number;
+	// (A picture's: the part of the frame it was sent in - see heldIn.)
+	part?: string;
+};
+// (Sent outside any part of a frame told apart.)
+const OTHER = "other";
 const keptBytes = (k: Kept) => {
 	let b = 0;
 	for (const v of k.sizes.values()) {
@@ -127,12 +135,38 @@ const keptBytes = (k: Kept) => {
 	// again.)
 	return k.mip && k.sizes.size === 1 ? Math.round((b * 4) / 3) : b;
 };
+// The pictures sent since the last part of a frame was told, told as its
+// (see scene.ts: the bowl's, the men's...).
+const laids = new WeakMap<WebGL2RenderingContext, (part: string) => void>();
+export const heldIn = (gl: WebGL2RenderingContext, part: string) => {
+	laids.get(gl)?.(part);
+};
+
 const heldBy = (gl: WebGL2RenderingContext, n: GlCount) => {
 	const pics = new WeakMap<WebGLTexture, Kept>();
 	const points = new WeakMap<WebGLBuffer, Kept>();
+	const by = n.held.by;
+	const add = (k: Kept, bytes: number) => {
+		const part = k.part ?? OTHER;
+		by[part] = (by[part] ?? 0) + bytes;
+	};
+	// (Pictures sent since the last part of the frame was told: its.)
+	const unlaid = new Set<Kept>();
+	laids.set(gl, (part) => {
+		for (const k of unlaid) {
+			add(k, -k.bytes);
+			k.part = part;
+			add(k, k.bytes);
+		}
+		unlaid.clear();
+	});
 	const gone = new FinalizationRegistry<{ k: Kept; pic: boolean }>(
 		({ k, pic }) => {
 			n.held[pic ? "pics" : "points"] -= k.bytes;
+			if (pic) {
+				add(k, -k.bytes);
+			}
+			unlaid.delete(k);
 			k.bytes = 0;
 		},
 	);
@@ -169,6 +203,12 @@ const heldBy = (gl: WebGL2RenderingContext, n: GlCount) => {
 		change();
 		const b = keptBytes(k);
 		n.held[pic ? "pics" : "points"] += b - k.bytes;
+		if (pic) {
+			add(k, b - k.bytes);
+			if (k.part === undefined) {
+				unlaid.add(k);
+			}
+		}
 		k.bytes = b;
 	};
 	const pic = (target: number) =>
@@ -296,7 +336,7 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 		px: 0,
 		mips: 0,
 		progs: 0,
-		held: { pics: 0, points: 0 },
+		held: { pics: 0, points: 0, by: {} },
 	};
 	counts.set(gl, n);
 	const hold = heldBy(gl, n);

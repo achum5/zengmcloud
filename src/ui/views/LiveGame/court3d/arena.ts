@@ -22,6 +22,7 @@ import {
 	sheetIn,
 	sheetPixelSteps,
 } from "./fanPictures.ts";
+import { cardOnlyOnceSent, drawable } from "./letGo.ts";
 import { sliced } from "./slices.ts";
 import type { FAN_PARTS } from "./bowlFanModels.ts";
 import {
@@ -1521,6 +1522,13 @@ type CourtsideAtlases = {
 	cellW?: Record<CourtsideAtlas, number>;
 };
 type CourtsideAtlas = Exclude<keyof CourtsideAtlases, "cellW">;
+const CS_KEYS = [
+	"atlas",
+	"atlasUp",
+	"atlasWave",
+	"atlasStill",
+	"atlasClap",
+] as const satisfies readonly CourtsideAtlas[];
 // The people in them rendered in Blender (see courtsideFanSheet.ts): which
 // of their cells is in each picture (from in front; "...Back" from behind),
 // and this bright.
@@ -1571,6 +1579,10 @@ export type Courtside = {
 	ready: (bare: boolean, now?: boolean) => boolean;
 	pics: (bare: boolean) => CourtsideAtlases | undefined;
 	coming: () => boolean;
+	// Their pictures painted again, where what was painted was let go of
+	// once the card had it (see letGo.ts) and is wanted where no card has
+	// it - the page's own drawing, after the card is lost.
+	again: (bare: boolean) => void;
 };
 type CourtsideStep = {
 	x0: number;
@@ -1753,6 +1765,7 @@ export const courtsideFor = (
 		const c = document.createElement("canvas");
 		c.width = cols * (cw + CS_GAP);
 		c.height = Math.ceil((at.length + nearN) / cols) * (ch + CS_GAP);
+		cardOnlyOnceSent(c);
 		return c;
 	};
 	const cells: ((bare: boolean, a: CourtsideAtlases) => void)[] = [];
@@ -2067,6 +2080,7 @@ export const courtsideFor = (
 				const c = document.createElement("canvas");
 				c.width = cols * (Math.round(cellW[key] * CS_PX) + CS_GAP);
 				c.height = rows * (ch + CS_GAP);
+				cardOnlyOnceSent(c);
 				return [key, c];
 			}),
 		) as Record<CourtsideAtlas, HTMLCanvasElement>;
@@ -2150,6 +2164,17 @@ export const courtsideFor = (
 	const rendered = [false, true].map((bare) =>
 		sliced(() => paint3dSteps(bare)),
 	);
+	const again = (bare: boolean) => {
+		const i = bare ? 1 : 0;
+		const gone = (a: CourtsideAtlases | undefined) =>
+			!!a && !CS_KEYS.every((key) => drawable(a[key]));
+		if (gone(painted[i]!.made())) {
+			painted[i] = sliced(() => paintSteps(bare));
+		}
+		if (gone(rendered[i]!.made())) {
+			rendered[i] = sliced(() => paint3dSteps(bare));
+		}
+	};
 	const coming = () =>
 		!paintedFansAsked() && !sheetIn("courtside", COURTSIDE_SHEET);
 	// (Rendered, once they are - their pictures let go of after: see
@@ -2220,6 +2245,7 @@ export const courtsideFor = (
 			wanted(bare).ask(now && !coming()) !== undefined || !!pics(bare),
 		pics,
 		coming,
+		again,
 	};
 };
 // A cooler on its stand (feet): a drum this wide and tall, its white lid,
@@ -2520,6 +2546,10 @@ export const drawCourtside = (
 			: q.clapped
 				? "atlasClap"
 				: "atlas";
+		if (!pr.has(pics[key])) {
+			c.again(built);
+			continue;
+		}
 		const wide = pics.cellW?.[key] ?? CS_CELL_W;
 		const cwHere = Math.round(wide * CS_PX);
 		const w = wide * q.k;

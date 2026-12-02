@@ -40,3 +40,28 @@ export const unusedFor = (ms: number, go: () => void): (() => void) => {
 // put up again (the crowd's faces in - see crowdFaces.ts) and the like,
 // all near the start - never needed again in the middle of a game.
 export const KEEP_MS = 60_000;
+
+// PICTURES ONLY EVER DRAWN FROM THE CARD'S COPY: the page's own let go of
+// once the card has it (see gpu/floor.ts) - the people in the seats on the
+// floor, 26 MB of them on a phone, kept twice over all game. Wanted again
+// where no card has them (the page's own drawing, a card lost), painted
+// again (see arena.ts Courtside.again).
+const cardOnly = new WeakSet<HTMLCanvasElement>();
+const sentAs = new WeakMap<HTMLCanvasElement, { w: number; h: number }>();
+export const cardOnlyOnceSent = (c: HTMLCanvasElement) => {
+	cardOnly.add(c);
+};
+// Sent to the card: its pixels let go of now, if it is one of those.
+export const sentToCard = (c: HTMLCanvasElement) => {
+	if (!cardOnly.has(c) || c.width === 0 || c.height === 0) {
+		return;
+	}
+	sentAs.set(c, { w: c.width, h: c.height });
+	c.width = 0;
+	c.height = 0;
+};
+// Its size as it was painted, let go of or not.
+export const paintedSize = (c: HTMLCanvasElement) =>
+	sentAs.get(c) ?? { w: c.width, h: c.height };
+// Whether it is there to draw from (not let go of, nor never painted).
+export const drawable = (c: HTMLCanvasElement) => c.width > 0 && c.height > 0;

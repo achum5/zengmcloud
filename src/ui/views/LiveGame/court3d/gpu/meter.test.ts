@@ -168,7 +168,7 @@ describe("calls to the card", () => {
 			px: 0,
 			mips: 0,
 			progs: 0,
-			held: { pics: 0, points: 0 },
+			held: { pics: 0, points: 0, by: {} },
 		});
 		const m = makeMeter();
 		for (let t = 1000; t < 12_000; t += 1000 / 60) {
@@ -193,7 +193,7 @@ describe("calls to the card", () => {
 				px: 0,
 				mips: 0,
 				progs: 0,
-				held: { pics: 0, points: 0 },
+				held: { pics: 0, points: 0, by: {} },
 			});
 		}
 		const said = lines.filter((l) => l.includes("fps"));
@@ -204,7 +204,7 @@ describe("calls to the card", () => {
 	});
 
 	test("what the card keeps: each picture at each size, each list of points, taken off as let go of", async () => {
-		const { glCounted } = await import("./glCount.ts");
+		const { glCounted, heldIn } = await import("./glCount.ts");
 		const MB = 2 ** 20;
 		class Card {
 			activeTexture(_unit: number) {}
@@ -233,6 +233,11 @@ describe("calls to the card", () => {
 		});
 		card.generateMipmap(T2D);
 		expect(gl.held.pics / MB).toBeCloseTo(16 / 3, 3);
+		// (Sent in the bowl's part of the frame: the bowl's.)
+		expect(gl.held.by.other! / MB).toBeCloseTo(16 / 3, 3);
+		heldIn(card as unknown as WebGL2RenderingContext, "bowl");
+		expect(gl.held.by.other).toBe(0);
+		expect(gl.held.by.bowl! / MB).toBeCloseTo(16 / 3, 3);
 		// One of three colors (RGB8) given its size, on another unit: kept
 		// as four.
 		const b = {};
@@ -240,6 +245,8 @@ describe("calls to the card", () => {
 		card.bindTexture(T2D, b);
 		card.texImage2D(T2D, 0, 0x8051, 512, 512, 0, 0x1907, 0x1401, null);
 		expect(gl.held.pics / MB).toBeCloseTo(16 / 3 + 1, 3);
+		heldIn(card as unknown as WebGL2RenderingContext, "bodies");
+		expect(gl.held.by.bodies! / MB).toBeCloseTo(1, 3);
 		// A stack of three 256 x 256, all its sizes: each layer's sizes.
 		const c = {};
 		card.bindTexture(0x8c1a, c);
@@ -249,6 +256,7 @@ describe("calls to the card", () => {
 		// The first let go of; then the stack sent again smaller.
 		card.deleteTexture(a);
 		expect(gl.held.pics / MB).toBeCloseTo(1 + stack, 3);
+		expect(gl.held.by.bowl).toBe(0);
 		card.texStorage3D(0x8c1a, 1, 0x8058, 256, 256, 3);
 		expect(gl.held.pics / MB).toBeCloseTo(1 + 0.75, 3);
 		// Points: one list bound plainly, one as a shape's (its own, with
