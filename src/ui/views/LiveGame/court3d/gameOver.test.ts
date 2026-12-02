@@ -6,7 +6,7 @@ import {
 	type Stakes,
 } from "./director.ts";
 import { bodyPoint, evalPlayer, poseOf } from "./evaluate.ts";
-import { attackDir, benchX, COURT_W, HUDDLE_Y } from "./geometry.ts";
+import { attackDir, benchX, COURT_H, COURT_W, HUDDLE_Y } from "./geometry.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { makeCamera, project } from "./camera.ts";
 import { crewAt, crewFor } from "./crew.ts";
@@ -301,7 +301,16 @@ describe("3D end of game", () => {
 			const m = momentAt(tl, t, players, () => body);
 			const aim = closeUpAim(tl, m, false);
 			assert.ok(aim, `@${t}`);
+			// From the floor in front of the courtside seats along the near
+			// sideline (their front row 6 feet off it - see arena.ts), not
+			// back in among the people in them.
+			assert.isBelow(aim!.rig.at!.y, COURT_H + 4, `@${t}`);
 			const cam = makeCamera(aim!.shot, 640, 360, aim!.rig);
+			// No ball lying on the floor in the picture.
+			if (m.ball.holder === undefined) {
+				const b = project(cam, m.ball);
+				assert.ok(b.x < 0 || b.x > 640 || b.y < 0 || b.y > 360, `@${t}`);
+			}
 			for (const p of [st, her!]) {
 				const head = project(cam, { x: p.x, y: p.y, z: 5.6 });
 				assert.isAbove(head.x, 120, `@${t}`);

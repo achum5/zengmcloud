@@ -2,6 +2,7 @@ import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { depthOf, project, type Camera } from "../camera.ts";
 import { courtLineOutlines } from "../courtLines.ts";
 import type { Pt3 } from "../geometry.ts";
+import { drawable, paintedSize, sentToCard } from "../letGo.ts";
 import type { Painter } from "../painter.ts";
 import type { FrameItem } from "../scene.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
@@ -163,15 +164,20 @@ const linesOnto = (gl: WebGL2RenderingContext, prog: Prog) => {
 };
 
 // A picture on the card - once, the first time it is wanted (fine down to
-// small, if it is laid on a plane).
+// small, if it is laid on a plane) - and the page's own let go of, if it is
+// only ever drawn from the card's (see letGo.ts). Nothing, if the page's
+// own is gone and this card hasn't it.
 const picOf = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
 	img: HTMLCanvasElement,
 	planed: boolean,
-): WebGLTexture => {
+): WebGLTexture | undefined => {
 	let t = fl.pics.get(img);
 	if (!t) {
+		if (!drawable(img)) {
+			return undefined;
+		}
 		t = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, t);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -189,6 +195,7 @@ const picOf = (
 			gl.generateMipmap(gl.TEXTURE_2D);
 		}
 		fl.pics.set(img, t);
+		sentToCard(img);
 	}
 	return t;
 };
@@ -269,6 +276,9 @@ export const floorPainter = (
 		},
 		plane: (pl, img, _cols, _rows, alpha = 1, add = false) => {
 			const tex = picOf(gl, fl, img, true);
+			if (!tex) {
+				return;
+			}
 			const c = [alpha, alpha, alpha, alpha] as const;
 			const at = (u: number, v: number) => ({
 				x: pl.origin.x + pl.alongX.x * u * pl.w + pl.alongY.x * v * pl.h,
@@ -304,6 +314,9 @@ export const floorPainter = (
 		},
 		sprite: (img, sx, sy, sw, sh, dx, dy, dw, dh, depth, alpha = 1) => {
 			const tex = picOf(gl, fl, img, false);
+			if (!tex) {
+				return;
+			}
 			const W = cam.viewW;
 			const H = cam.viewH;
 			const x0 = (dx / W) * 2 - 1;
@@ -314,10 +327,11 @@ export const floorPainter = (
 			// shows through it.)
 			const z =
 				depth === undefined ? 0 : A + B / Math.max(BOWL_NEAR, depth - 0.05);
-			const u0 = sx / img.width;
-			const u1 = (sx + sw) / img.width;
-			const v0 = sy / img.height;
-			const v1 = (sy + sh) / img.height;
+			const { w: iw, h: ih } = paintedSize(img);
+			const u0 = sx / iw;
+			const u1 = (sx + sw) / iw;
+			const v0 = sy / ih;
+			const v1 = (sy + sh) / ih;
 			const c = [alpha, alpha, alpha, alpha] as const;
 			runFor(fl, tex, true, false, solid && depth !== undefined, 6);
 			point(fl, x0, y0, z, c, u0, v0);
@@ -327,6 +341,7 @@ export const floorPainter = (
 			point(fl, x1, y1, z, c, u1, v1);
 			point(fl, x0, y1, z, c, u0, v1);
 		},
+		has: (img) => fl.pics.has(img) || drawable(img),
 	};
 };
 

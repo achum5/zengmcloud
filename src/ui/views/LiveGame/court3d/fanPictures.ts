@@ -1,4 +1,5 @@
 import { FAN_MODELS, FAN_PARTS } from "./bowlFanModels.ts";
+import { KEEP_MS, letGoOf, unusedFor } from "./letGo.ts";
 
 // THE CROWD'S PEOPLE RENDERED IN BLENDER (tools/court3d-arena/fans.py), ON
 // THE PAGE: who of them a fan is, and - for what draws people as pictures
@@ -113,13 +114,39 @@ export type FanSheet = {
 	}[];
 };
 
-// A sheet's pictures, asked for once (by its name: public/img/arena/
+// A sheet's pictures, asked for once a game (by its name: public/img/arena/
 // <name>-0.png .. -2.png) - their numbers read the first time they are in,
 // each time they are wanted (not kept: they are big, and wanted once a
-// game).
+// game). The pictures themselves let go of a while after they were last
+// asked for or read (see letGo.ts) - asked for again by what is put up
+// next.
 const sheetImgs = new Map<string, HTMLImageElement[]>();
+const sheetUsed = new Map<string, () => void>();
+const usedNow = (name: string) => {
+	let used = sheetUsed.get(name);
+	if (!used) {
+		used = unusedFor(KEEP_MS, () => {
+			for (const img of sheetImgs.get(name) ?? []) {
+				letGoOf(img);
+			}
+			sheetImgs.delete(name);
+		});
+		sheetUsed.set(name, used);
+	}
+	used();
+};
+const sheetLoaded = (imgs: HTMLImageElement[] | undefined, sheet: FanSheet) => {
+	const [w, h] = sheet.size;
+	return !!imgs?.every(
+		(img) => img.complete && img.naturalWidth === w && img.naturalHeight === h,
+	);
+};
 export const sheetAsked = (name: string, sheet: FanSheet) => {
-	if (typeof Image === "undefined" || sheetImgs.has(name)) {
+	if (typeof Image === "undefined") {
+		return;
+	}
+	usedNow(name);
+	if (sheetImgs.has(name)) {
 		return;
 	}
 	sheetImgs.set(
@@ -139,12 +166,7 @@ export const sheetPixels = (
 	sheetAsked(name, sheet);
 	const imgs = sheetImgs.get(name);
 	const [w, h] = sheet.size;
-	if (
-		!imgs?.every(
-			(img) =>
-				img.complete && img.naturalWidth === w && img.naturalHeight === h,
-		)
-	) {
+	if (!imgs || !sheetLoaded(imgs, sheet)) {
 		return undefined;
 	}
 	const c = document.createElement("canvas");
@@ -164,17 +186,11 @@ export const sheetPixels = (
 	};
 };
 
-// Whether all a sheet's pictures are in (asking for them, if not yet).
-export const sheetIn = (name: string, sheet: FanSheet): boolean => {
-	sheetAsked(name, sheet);
-	const [w, h] = sheet.size;
-	return !!sheetImgs
-		.get(name)
-		?.every(
-			(img) =>
-				img.complete && img.naturalWidth === w && img.naturalHeight === h,
-		);
-};
+// Whether all a sheet's pictures are in. (Not asking for them: asked for
+// by what is put up that wants them, not by each look to see if they are
+// in - let go of, they stay so till then.)
+export const sheetIn = (name: string, sheet: FanSheet): boolean =>
+	sheetLoaded(sheetImgs.get(name), sheet);
 // The same numbers as sheetPixels, a little at a time (see slices.ts):
 // each picture made ready off the page's own thread first, where it can
 // be, then read a band of its rows at a time.
@@ -183,6 +199,7 @@ export function* sheetPixelSteps(
 	name: string,
 	sheet: FanSheet,
 ): Generator<unknown, SheetPixels | undefined, void> {
+	sheetAsked(name, sheet);
 	const imgs = sheetIn(name, sheet) ? sheetImgs.get(name) : undefined;
 	if (!imgs) {
 		return undefined;
@@ -196,8 +213,16 @@ export function* sheetPixelSteps(
 	if (!g) {
 		return undefined;
 	}
+	// (Still the ones there are, and in - not let go of meanwhile.)
+	const still = () => {
+		usedNow(name);
+		return sheetImgs.get(name) === imgs && sheetLoaded(imgs, sheet);
+	};
 	const layers: Uint8ClampedArray[] = [];
 	for (const img of imgs) {
+		if (!still()) {
+			return undefined;
+		}
 		g.clearRect(0, 0, w, h);
 		g.drawImage(img, 0, 0);
 		yield;

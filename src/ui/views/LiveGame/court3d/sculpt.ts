@@ -403,12 +403,12 @@ export const sheetUploaded = (big: HTMLCanvasElement) => {
 	}
 };
 // How much bigger a picture's own name and number are on his back than it
-// sets them: its sizes were measured off real jerseys against the length
-// of his back, and his back is wider for its length than a real one's. In
-// game photos a number some 0.4 of the back's length fills over half its
-// width (Brunson, 6'2": 0.57); his filled 0.37 to 0.47 of it, the name
-// with it (Alex 2026-12-02: "too small ... especially name").
-const ON_BACK = { number: 1.38, name: 1.4 } as const;
+// sets them: a real number (some 8.5 inches) stands 0.4 of the back's
+// length from collar to waistband (Brunson, 6'2", in game photos), its name
+// 0.3 as tall; at 1.38 his stood 0.47 of it, "goofy big" (Alex 2026-12-02),
+// and before that 0.34, too small. (His back is wider for its length than a
+// real one's: sized by its length, they fill less of its width.)
+const ON_BACK = { number: 1.17, name: 1.19 } as const;
 // The widest a number is set across his back (in the sheet's radius, as
 // maxW): a real two-digit number is no taller than one digit, but it is set
 // narrower and fills under two thirds of the back, where at ON_BACK's size
@@ -482,7 +482,7 @@ const NAME_TURN = 1.85;
 // stands tall this many times, on average (the game's own type narrowed to
 // it).
 const NAME_ROOMS = [0.4, 0.47, 0.54, 0.61];
-const NAME_SMALLER = [1, 0.93, 0.86, 0.8];
+const NAME_SMALLER = [1, 0.93, 0.86];
 const NAME_WIDE = 0.57;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 

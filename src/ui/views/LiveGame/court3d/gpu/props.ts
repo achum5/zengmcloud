@@ -3,6 +3,7 @@ import { TONE_URL } from "../bowlData.ts";
 import { COURT_H, COURT_W, RIM_INSET } from "../../courtSpots.ts";
 import { RIM_R, RIM_Z } from "../geometry.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
+import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
 
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
 // tools/court3d-arena/props.py) - the baskets (the stanchion, its steel arm
@@ -139,6 +140,18 @@ const loads: Partial<
 > = {};
 // (Not fetched again for so long after it couldn't be - offline, say.)
 const RETRY_MS = 30_000;
+// Its light let go of once each card that wants it has it (see letGo.ts):
+// fetched again for the next.
+const used: Partial<Record<PropSet, () => void>> = {};
+const usedNow = (set: PropSet) => {
+	(used[set] ??= unusedFor(KEEP_MS, () => {
+		const l = loads[set];
+		if (l?.loaded) {
+			letGoOf(l.loaded.light);
+			loads[set] = undefined;
+		}
+	}))();
+};
 const load = (set: PropSet) => {
 	const l = (loads[set] ??= {});
 	const { name, v } = FILES[set];
@@ -166,6 +179,7 @@ const load = (set: PropSet) => {
 			// that sends it.)
 			await light.decode().catch(() => {});
 			l.loaded = { props: parseProps(buf), light };
+			usedNow(set);
 			return l.loaded;
 		} catch {
 			// (Tried again a while after.)
@@ -616,6 +630,7 @@ export const propsReady = (
 		} catch {
 			p = null;
 		}
+		usedNow(set);
 		on[set] = p;
 		// (Its table of colors made the next time round, not with it.)
 		return undefined;

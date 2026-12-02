@@ -75,7 +75,7 @@ import {
 	slotOut,
 } from "./headAtlas.ts";
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
-import { countOf } from "./glCount.ts";
+import { countOf, heldIn } from "./glCount.ts";
 import {
 	Pen,
 	penBegin,
@@ -775,6 +775,7 @@ export const prepGpu = (
 				faces[cardPart] = (faces[cardPart] ?? 0) + more;
 			}
 			facesAt = counted.faces;
+			heldIn(gl, cardPart);
 		}
 		if (probe === "parts") {
 			const done = waitCard();
