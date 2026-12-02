@@ -491,11 +491,25 @@ describe("the pixels found too slow, kept", () => {
 		assert.strictEqual(res.changes, 0);
 	});
 
+	test("slow frames with the card's time to spare: no coarser for them", () => {
+		// Alex's iPhone, 2026-12-02: frames 21 ms apart, the page's work 3 ms
+		// a frame and the card's 7.5 - something else holding them up.
+		const res = started(1);
+		const card = (px: number) => (7.5 * px) / (SIDE * 0.85 * 0.85);
+		runCard(res, 0, 20_000, 21, 3, card, 1000);
+		assert.strictEqual(res.level, 1);
+		assert.strictEqual(res.changes, 0);
+	});
+
 	test("a size coarser the card is faster at: held to, and kept", () => {
 		storing((kept) => {
 			// (Kept before, whether the card was faster for it or not, or on
 			// too few looks at it.)
-			for (const was of ["court3dCardCeiling:game", "court3dCardSlow:game"]) {
+			for (const was of [
+				"court3dCardCeiling:game",
+				"court3dCardSlow:game",
+				"court3dCardTried:game",
+			]) {
 				kept.set(was, JSON.stringify({ px: 1, at: Date.now() }));
 			}
 			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);

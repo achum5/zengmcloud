@@ -1502,7 +1502,20 @@ export const prepGpu = (
 			menTint(gl, g, f.venue?.tint ?? WHITE);
 			menPaint(gl, g, 0, 0, cut === "plain");
 			if (cut !== "bodies") {
-				drawMen(gl, g, men);
+				drawMen(
+					gl,
+					g,
+					men,
+					cut === "pictures" || cut === "own" ? cut : undefined,
+				);
+				// (Twice, under a test of the card: what drawing them costs
+				// but for their pixels - the card paints each pixel once, for
+				// the last of them drawn there.)
+				if (cut === "twice") {
+					gl.enable(gl.CULL_FACE);
+					gl.cullFace(BODY_CULL);
+					drawMen(gl, g, men);
+				}
 			}
 			lap("bodies");
 			gl.disable(gl.CULL_FACE);

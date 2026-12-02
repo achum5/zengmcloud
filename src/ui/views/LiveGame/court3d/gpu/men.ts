@@ -1995,6 +1995,7 @@ export const drawMan = (
 	man: ManReady,
 	faint = false,
 	cull?: { on: boolean },
+	same?: MenSame,
 ) => {
 	if (man.row < 0) {
 		return;
@@ -2006,21 +2007,25 @@ export const drawMan = (
 	}
 	vaoFor(gl, g, man.local);
 	gl.uniform1i(pr.u("uFirst"), man.row);
-	gl.bindBufferRange(
-		gl.UNIFORM_BUFFER,
-		0,
-		g.own,
-		man.row * g.ownStep,
-		g.ownSize,
-	);
-	const ft = look.faceTex ?? look.head?.tex;
-	const face = ft ? faceTex(gl, g, ft) : undefined;
-	bind(gl, g, UNITS.uSheet, man.sheet && sheetTex(gl, g, man.sheet), g.blank);
-	bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
-	bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
-	bind(gl, g, UNITS.uShoe, man.shoe && shoeTex(gl, g, man.shoe), g.blank);
-	bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
-	bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
+	if (same !== "own") {
+		gl.bindBufferRange(
+			gl.UNIFORM_BUFFER,
+			0,
+			g.own,
+			man.row * g.ownStep,
+			g.ownSize,
+		);
+	}
+	if (same !== "pictures") {
+		const ft = look.faceTex ?? look.head?.tex;
+		const face = ft ? faceTex(gl, g, ft) : undefined;
+		bind(gl, g, UNITS.uSheet, man.sheet && sheetTex(gl, g, man.sheet), g.blank);
+		bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
+		bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
+		bind(gl, g, UNITS.uShoe, man.shoe && shoeTex(gl, g, man.shoe), g.blank);
+		bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
+		bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
+	}
 	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
 	// (His reflection's: never - see shineReady.)
 	const shade = LOOK.shade && !g.unshaded && man.shade > 0 ? 1 : 0;
@@ -2065,10 +2070,15 @@ export const drawMan = (
 // phone's card each costs more than the faces it draws.)
 const inTurn: ManReady[] = [];
 const turnOf = new Map<unknown, number>();
+// (Under a test of the card - see bench.ts - every man after the first
+// drawn with the first's pictures, or the first's block of what he is
+// painted by, not told the card anew for each: what telling it costs.)
+export type MenSame = "pictures" | "own";
 export const drawMen = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	men: readonly ManReady[],
+	same?: MenSame,
 ) => {
 	inTurn.length = 0;
 	turnOf.clear();
@@ -2093,8 +2103,8 @@ export const drawMen = (
 			turnOf.get(a.sheet)! - turnOf.get(b.sheet)!,
 	);
 	const cull = { on: true };
-	for (const man of inTurn) {
-		drawMan(gl, g, man, false, cull);
+	for (const [i, man] of inTurn.entries()) {
+		drawMan(gl, g, man, false, cull, i > 0 ? same : undefined);
 	}
 	inTurn.length = 0;
 	turnOf.clear();
