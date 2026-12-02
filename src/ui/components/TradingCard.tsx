@@ -89,6 +89,7 @@ const FOILS = new Set([
 	"leader",
 	"milestone",
 	"game",
+	"feat",
 	"playoffs",
 	"farewell",
 	"draft",

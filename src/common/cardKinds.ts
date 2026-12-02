@@ -1,14 +1,16 @@
 // THE OTHER CARDS A SEASON CAN BRING A PLAYER besides his own card for it,
 // the way a real set has its subsets: award cards, team leaders, career
-// milestones, big games, the playoffs, a farewell, draft picks, and a card
-// with the team he left when he changed teams in the middle of a season.
-// Every one is worked out from records the game keeps, in fixed words.
+// milestones, big games, big seasons, the playoffs, a farewell, draft picks,
+// and a card with the team he left when he changed teams in the middle of a
+// season. Every one is worked out from records the game keeps, in fixed
+// words.
 
 export type CardKindId =
 	| "insert"
 	| "leader"
 	| "milestone"
 	| "game"
+	| "feat"
 	| "playoffs"
 	| "farewell"
 	| "draft"
@@ -29,6 +31,7 @@ export const CARD_KINDS: CardKind[] = [
 	{ id: "leader", label: "Team Leaders" },
 	{ id: "milestone", label: "Milestones" },
 	{ id: "game", label: "Big Games" },
+	{ id: "feat", label: "Big Seasons" },
 	{ id: "playoffs", label: "Playoffs" },
 	{ id: "farewell", label: "Farewells" },
 	{ id: "draft", label: "Draft" },
@@ -261,6 +264,112 @@ export const bigGames = (
 		});
 	}
 	return games;
+};
+
+// ----------------------------------------------------------- big seasons
+
+// What he did in one regular season in all, for every team he played for.
+export type SeasonTotals = {
+	gp: number;
+	pts: number;
+	trb: number;
+	ast: number;
+	stl: number;
+	blk: number;
+	fg: number;
+	fga: number;
+	tp: number;
+	tpa: number;
+	ft: number;
+	fta: number;
+};
+
+// The averages that make a season a big one...
+const BIG_AVERAGES: {
+	key: "pts" | "trb" | "ast" | "stl" | "blk";
+	min: number;
+	many: string;
+}[] = [
+	{ key: "pts", min: 30, many: "Points" },
+	{ key: "trb", min: 13, many: "Rebounds" },
+	{ key: "ast", min: 10, many: "Assists" },
+	{ key: "stl", min: 2.5, many: "Steals" },
+	{ key: "blk", min: 2.5, many: "Blocks" },
+];
+// ...for a player who was in this share of the season's games...
+const ENOUGH_GAMES = 0.7;
+// ...and what he can pile up in 82 games of 48 minutes.
+const BIG_POINTS = 2000;
+const BIG_SEASON_THREES = 300;
+// A 50-40-90 season: these percentages from the field, from three and at
+// the line, on at least this many makes of each.
+const SHOOTING = [
+	{ made: "fg", tried: "fga", pct: 50, makes: 300 },
+	{ made: "tp", tried: "tpa", pct: 40, makes: 82 },
+	{ made: "ft", tried: "fta", pct: 90, makes: 125 },
+] as const;
+
+// The big seasons: a card for each mark his season reached. `numGames` is
+// how long that season was and `factor` scales the marks in a league whose
+// games are shorter or longer than 48 minutes.
+export const bigSeasons = (
+	totals: SeasonTotals,
+	season: number,
+	{ numGames = 82, factor = 1 }: { numGames?: number; factor?: number } = {},
+): CardExtra[] => {
+	const seasons: CardExtra[] = [];
+	const { gp } = totals;
+	if (!(gp > 0)) {
+		return seasons;
+	}
+	const inAll = (numGames / 82) * factor;
+	const regular = gp >= ENOUGH_GAMES * numGames;
+	const each = (key: (typeof BIG_AVERAGES)[number]["key"]) => totals[key] / gp;
+
+	for (const { key, min, many } of BIG_AVERAGES) {
+		if (regular && each(key) >= min * factor) {
+			const shown = each(key).toFixed(1);
+			seasons.push({
+				label: `${shown} ${many} a Game`,
+				fact: `${shown} ${many.toLowerCase()} a game in ${season}`,
+			});
+		} else if (key === "pts" && totals.pts >= BIG_POINTS * inAll) {
+			// (One card for his scoring: the average if it is a big one,
+			// or else the pile.)
+			seasons.push({
+				label: `${commas(totals.pts)}-Point Season`,
+				fact: `${commas(totals.pts)} points in ${season}`,
+			});
+		}
+	}
+	if (totals.tp >= BIG_SEASON_THREES * inAll) {
+		seasons.push({
+			label: `${commas(totals.tp)} Threes in a Season`,
+			fact: `${commas(totals.tp)} threes in ${season}`,
+		});
+	}
+	if (
+		regular &&
+		(["pts", "trb", "ast"] as const).every((key) => each(key) >= 10 * factor)
+	) {
+		seasons.push({
+			label: "Triple-Double Average",
+			fact: `Averaged a triple-double in ${season}`,
+		});
+	}
+	if (
+		SHOOTING.every(
+			({ made, tried, pct, makes }) =>
+				totals[made] >= makes * inAll &&
+				totals[made] * 100 >= pct * totals[tried],
+		)
+	) {
+		seasons.push({
+			label: "50-40-90 Season",
+			fact: `A 50-40-90 season in ${season}`,
+		});
+	}
+	return seasons;
 };
 
 // ---------------------------------------------------------------- others
