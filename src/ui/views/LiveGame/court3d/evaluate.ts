@@ -6968,11 +6968,24 @@ const ownSwing = (u: number, ms = Infinity): number => {
 const STRIDE_LEAST = 0.6;
 const STRIDE_OFF = (35 * Math.PI) / 180;
 const STEP_HIGH = 0.4;
-// How high a foot swings (feet): higher the quicker it goes through.
+// How high a foot swings (feet): higher the quicker it goes through - but
+// no higher than SWING_RISE for every second it is up, a foot only so
+// quick up off the floor and back down (a step swung through in a fifth of
+// a second, not thrown a foot and a half up in it, 0.7 ft in its first
+// frame).
+const SWING_RISE = 4;
 const swingHigh = (d: number, ms: number): number => {
 	const v = d / Math.max(0.05, ms / 1000);
-	return Math.min(1.5, Math.max(0.12, 0.1 + 0.0028 * v * v));
+	return Math.min(
+		1.5,
+		(SWING_RISE * ms) / 1000,
+		Math.max(0.12, 0.1 + 0.0028 * v * v),
+	);
 };
+// (Up quicker than it comes down - its highest a little before halfway,
+// SWING_SOON of the way through it sooner - but not up off the floor in a
+// frame: going up as quick as it comes down, at the most, as it leaves.)
+const SWING_SOON = 0.5;
 // A foot swinging by the other one down on the floor goes round it, at
 // least this far off it (feet, ankle to ankle) - not straight through where
 // it stands, the two feet in one spot as he spins round on it.
@@ -7137,7 +7150,7 @@ const footOn = (
 	return {
 		x: at("x"),
 		y: at("y"),
-		lift: high * Math.sin(Math.PI * Math.pow(u, 0.75)),
+		lift: high * Math.sin(Math.PI * (u + SWING_SOON * u * (1 - u))),
 		yaw,
 		roll: Math.max(0, 1 - 2.5 * u),
 		w: 1,
@@ -8114,6 +8127,11 @@ const tuckAt = (
 // something (a shot, a pass, a catch), not in the huddle - and not while
 // the picture runs through fast, his head whipped round with every pass.
 const LOOK_MOST = 70;
+// (His head turned round far, his shoulders come round some with it -
+// LOOK_TWIST of every degree past LOOK_TWIST_FROM - and his neck turned the
+// rest: see lookTwist, neckLook.)
+const LOOK_TWIST_FROM = 35;
+const LOOK_TWIST = 0.45;
 const LOOK_LAG = 120;
 const LOOK_BACK = 115;
 // (The huddle's start and end, eased over so long - and where the ball is
@@ -10623,6 +10641,19 @@ const bodySpot = (
 	return { f: d.f, s: d.s, w: p.w, ...(p.drop ? { drop: p.drop } : {}) };
 };
 
+// His shoulders' turn for his head turned `look` degrees (see LOOK_TWIST),
+// as a pose's twist (his left +; his look is to his right +).
+const lookTwist = (st: PlayerState): number => {
+	const look = st.look ?? 0;
+	const a = Math.abs(look) - LOOK_TWIST_FROM;
+	return a > 0 ? -Math.sign(look) * LOOK_TWIST * a : 0;
+};
+// His head's turn on his neck, from his shoulders (degrees, his right +):
+// his look less what his shoulders turned with it - as much of that as is
+// still his own, not the captured man's (see poseOf).
+export const neckLook = (st: PlayerState): number =>
+	(st.look ?? 0) + lookTwist(st) * (1 - (st.moved?.w ?? 0));
+
 // His pose: his move's, eased in from the last one's just after a change -
 // and an arm in whatever it is saying.
 export const poseOf = (st: PlayerState): Posed => {
@@ -10659,7 +10690,9 @@ export const poseOf = (st: PlayerState): Posed => {
 	};
 };
 const ownPoseOf = (st: PlayerState): Posed => {
-	const p = hanging(poseFor(st), st.aloft ?? aloftAt(st.z));
+	const p0 = hanging(poseFor(st), st.aloft ?? aloftAt(st.z));
+	const turned = lookTwist(st);
+	const p = turned ? { ...p0, twist: p0.twist + turned } : p0;
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	if (!st.feet) {
 		return headKept(q, st.room, st.roomSide);

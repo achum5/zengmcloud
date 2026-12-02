@@ -1,4 +1,11 @@
-import type { Look, StreetBottom, StreetFit, StreetTop } from "./figure.ts";
+import type {
+	Look,
+	StreetBottom,
+	StreetBottomStyle,
+	StreetFit,
+	StreetTop,
+	StreetTopStyle,
+} from "./figure.ts";
 import type { STREET_DATA } from "./streetMesh.data.ts";
 
 // A PLAYER'S STREET CLOTHES, MADE AS CLOTH: what he wears off the floor -
@@ -31,7 +38,13 @@ export const STREET_GARB = {
 } as const;
 export const STREET_TOP_GARB = [32, 48] as const;
 export const STREET_BOTTOM_GARB = [48, 56] as const;
-export type { StreetBottom, StreetFit, StreetTop };
+export type {
+	StreetBottom,
+	StreetBottomStyle,
+	StreetFit,
+	StreetTop,
+	StreetTopStyle,
+};
 export const STREET_TOPS: readonly StreetTop[] = [
 	"tee",
 	"crew",
@@ -80,7 +93,7 @@ export const STREET_PAINT = {
 	// from where a crew collar is cut (CREW: so high at his throat, so much
 	// lower for each forward of his neck's middle) so tall; ribbed at its
 	// hem and cuffs so tall; a zip down his middle so wide; a track jacket's
-	// stripes down each sleeve (each so wide, so far apart); a varsity's
+	// two stripes down each sleeve (each so wide, so far apart); a varsity's
 	// snaps (so far apart up him, so big) and the stripes round its ribbing
 	// (so far from its edge, so wide); a jean jacket's open front (so wide
 	// either side of his middle at its top, so high, and at its hem, so
@@ -114,6 +127,36 @@ export const STREET_PAINT = {
 		yoke: 0.668,
 		flap: [0.045, 0.058, 0.024, 0.02],
 	},
+	// What else they are painted as (STREET_STYLE): a T-shirt's pocket over
+	// his heart (from so far from his middle, so wide, its top so high, so
+	// tall); a striped one's stripes (so far apart, so wide); a
+	// quarter-zip's zip down to so high; a flannel's check (so far apart its
+	// squares), the buttons down its front (so far apart, so big), its
+	// chest pockets (so tall under their flaps), its cuffs (so tall); track
+	// pants' two stripes down the outside of each leg (each so wide, so far
+	// apart); a cargo's pocket on the outside of each thigh (from so far
+	// down it to so far, of its length; so wide; its flap so tall); jeans'
+	// front pockets (cut round from so far round him from his middle to so
+	// far round it at their foot, so deep) and their back pockets (from so
+	// far round him, so wide, so far under their band, so tall); chinos'
+	// slanting in (from so far round him, so far round it at their foot,
+	// so deep) and their back pockets' welts (from so far round him, so
+	// wide, so far under their band). (Round him: so far for each radian of
+	// the way round, hipR - and a flannel's check round his chest, chestR,
+	// and round his arm, armR.)
+	teePocket: [0.026, 0.054, 0.662, 0.06],
+	teeStripes: [0.016, 0.006],
+	quarterZip: 0.615,
+	check: 0.05,
+	buttons: [0.052, 0.0034],
+	flannel: { pocket: 0.052, cuff: 0.028 },
+	legStripes: [0.0045, 0.0085],
+	cargo: [0.36, 0.72, 0.062, 0.024],
+	jeans: { front: [0.06, 0.115, 0.05], back: [0.17, 0.064, 0.028, 0.07] },
+	chinos: { front: [0.075, 0.118, 0.07], back: [0.178, 0.05, 0.045] },
+	hipR: 0.085,
+	chestR: 0.1,
+	armR: 0.028,
 	rib: 0.016,
 	cuff: 0.024,
 	strings: { apart: 0.013, from: 0.016, long: 0.085, thick: 0.0028 },
@@ -121,9 +164,27 @@ export const STREET_PAINT = {
 	line: 0.0016,
 } as const;
 
+// What else each cut is painted as (see figure.ts StreetTopStyle): told to
+// the paint as a number, a top's and 16 times a bottom's (0 as it is).
+export const STREET_STYLE = {
+	top: {
+		pocket: 1,
+		striped: 2,
+		longSleeve: 3,
+		zip: 4,
+		quarterZip: 5,
+		flannel: 6,
+	},
+	bottom: { trackPants: 1, cargo: 2, chinos: 3 },
+} as const satisfies {
+	top: Record<StreetTopStyle, number>;
+	bottom: Record<StreetBottomStyle, number>;
+};
+
 // Told to the paint for him (uOpt: see meshGl.ts MESH_PAINT, staffWear.ts
-// staffOpt): street clothes (4), and a hoodie's strings' color - or what a
-// jacket is worn over's (0xRRGGBB and 1 more; 0 none).
+// staffOpt): street clothes (4), a hoodie's strings' color - or what a
+// jacket is worn over's (0xRRGGBB and 1 more; 0 none) - and what else his
+// top and his bottom are painted as (STREET_STYLE).
 export const STREET_CODE = 4;
 const hexOf = (c: string | undefined) => {
 	const m = c ? /^#?([\da-f]{6})$/i.exec(c.trim()) : null;
@@ -133,7 +194,14 @@ const opts = new WeakMap<Look, number[]>();
 export const streetOpt = (look: Look): number[] => {
 	let o = opts.get(look);
 	if (!o) {
-		o = [0, STREET_CODE, hexOf(look.outfit?.strings ?? look.outfit?.under), 0];
+		const fit = look.outfit?.street;
+		o = [
+			0,
+			STREET_CODE,
+			hexOf(look.outfit?.strings ?? look.outfit?.under),
+			(fit?.topStyle ? STREET_STYLE.top[fit.topStyle] : 0) +
+				16 * (fit?.bottomStyle ? STREET_STYLE.bottom[fit.bottomStyle] : 0),
+		];
 		opts.set(look, o);
 	}
 	return o;
