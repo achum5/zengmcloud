@@ -236,8 +236,10 @@ const SKIN_NEAR = 0.22;
 // between, the one into the other.
 const FACE_SIDE = [0.35, 0.75] as const;
 // (His face as finely as it is shaped - see FRAG - where it faces out of
-// him so much, from either way of working it out, over so much.)
-const FINE_TURN = [0.08, 0.35] as const;
+// him so much, from either way of working it out, over so much: all but
+// edge on, so his jaw's underside is as smooth as his cheek over it, not
+// his mesh's own rows creased along it.)
+const FINE_TURN = [0.0, 0.1] as const;
 // The fine of his face (see headGeo.ts HeadDeep.bump) in the light on it,
 // on a head so big on the picture (its radius, px) - all of it from so
 // big.
@@ -372,7 +374,7 @@ void main() {
 			${(128 / 127).toFixed(6)};
 		vec3 fn = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
 		float fine = uFine * (1.0 - behind) *
-			smoothstep(${FINE_TURN[0]}, ${FINE_TURN[1]}, min(fn.z, vFace));
+			smoothstep(${FINE_TURN[0].toFixed(3)}, ${FINE_TURN[1].toFixed(3)}, min(fn.z, vFace));
 		n = normalize(mix(n, normalize(uTurn * fn), fine));
 	}
 	// (His eyeball round, where it is seen.)
