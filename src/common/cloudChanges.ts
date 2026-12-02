@@ -12,6 +12,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 946,
+		date: "2026-12-02",
+		text: "3D games: players' legs no longer flicker into a walk for a frame or two between running strides, a player turning this way and that with the ball no longer flips between walking forward and backpedaling, and arms ease out of a tucked position instead of dropping all at once.",
+	},
+	{
+		n: 945,
+		date: "2026-12-02",
+		text: "The Team Day locker room after your team's game now matches how it went: calm after a loss, happy after a win, a little happier after a playoff win, and after the win that takes a playoff series the whole team is up celebrating, hugging, with the coaches in there with them.",
+	},
+	{
+		n: 944,
+		date: "2026-12-02",
+		text: "Player pages: in the Ratings table, a rating that went up since the year before is now shaded green and one that went down is shaded red, so a player's progs stand out without comparing numbers. It goes by the numbers shown, so it gives away nothing the table didn't already.",
+	},
+	{
 		n: 943,
 		date: "2026-12-02",
 		text: "3D games: injured players wearing shorts on the bench no longer look hollow up close. Looking up the legs of the shorts as they sit, you now see their legs inside instead of seeing into and through the shorts.",

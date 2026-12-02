@@ -1,9 +1,10 @@
+import type { TeamDayMood } from "../../../../../common/teamDay.ts";
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress as crewDress } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
 import { type Kit, kitsFor, lightness, shade, type Look } from "../figure.ts";
-import type { AnimName } from "../poses.ts";
+import { HUG_APART, HUG_SIDE, type AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
 import { paintJersey } from "../pressVenue.ts";
 import type { PicSlot, Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
@@ -35,7 +36,11 @@ import {
 // vlog's postgame room): the whole team back in it, most still in the
 // uniform they played in, white towels round their necks, on their phones,
 // talking it over after a win, quiet after a loss; the coaches gone to talk
-// to the press; street clothes on the hangers.
+// to the press; street clothes on the hangers. How they are by how it went
+// (Alex 2026-12-02, see common/teamDay.ts moodOf): calm after a loss, happy
+// after a win, a little happier after a playoff win - and after the one that
+// took a series, up out of their chairs celebrating, hugging, the coaches in
+// with them.
 
 // THE ROOM'S OWN (see locker.py MATS): what each of it is made of, what
 // gives off light of its own; the carpet, the cushions, the chairs the
@@ -1119,6 +1124,154 @@ const OLD_SIT_LOOPS: [AnimName, number][][] = [
 		["planeRest", 8000],
 	],
 ];
+// (The old room after a loss: no laugh, no smile.)
+const OLD_CALM_LOOPS = OLD_SIT_LOOPS.map((steps) =>
+	steps.map(([a, ms]): [AnimName, number] => [
+		a === "sitLaugh" || a === "sitSmile" ? "sitListen" : a,
+		ms,
+	]),
+);
+// After a playoff win: talking it over more, laughing more, a clap, a fist.
+const PLAYOFF_SIT_LOOPS: [AnimName, number][][] = [
+	[
+		["sitTalk", 7000],
+		["sitLaugh", 2500],
+		["planePhone", 9000],
+		["sitClap", 1800],
+		["sitTalk", 5000],
+	],
+	[
+		["sitListen", 6000],
+		["sitLaugh", 2500],
+		["sitTalk", 7000],
+		["sitSmile", 2500],
+		["sitListen", 6000],
+	],
+	[
+		["planePhone", 12_000],
+		["sitSmile", 2500],
+		["sitTalk", 6000],
+		["sitFist", 1600],
+	],
+	[
+		["sitTalk", 6000],
+		["sitClap", 1800],
+		["sitLaugh", 2500],
+		["sitListen", 8000],
+	],
+	[
+		["sitListen", 9000],
+		["sitLaugh", 2500],
+		["planePhone", 10_000],
+		["sitSmile", 2500],
+	],
+];
+// (In the old room: no phones.)
+const OLD_PLAYOFF_LOOPS = PLAYOFF_SIT_LOOPS.map((steps) =>
+	steps.map(([a, ms]): [AnimName, number] => [
+		a === "planePhone" ? "sitTalk" : a,
+		ms,
+	]),
+);
+// After the win that took a series: the few still in their chairs clapping,
+// laughing, a fist up.
+const ELATED_SIT_LOOPS: [AnimName, number][][] = [
+	[
+		["sitClap", 2200],
+		["sitLaugh", 2500],
+		["sitTalk", 5000],
+		["sitFist", 1600],
+		["sitLaugh", 2500],
+	],
+	[
+		["sitLaugh", 2500],
+		["sitTalk", 4000],
+		["sitClap", 2200],
+		["sitSmile", 2500],
+	],
+	[
+		["sitFist", 1600],
+		["sitTalk", 5000],
+		["sitClap", 2200],
+		["sitLaugh", 2500],
+	],
+];
+// And the rest up in front of their chairs: cheering, clapping, dancing, a
+// thump of the chest.
+const ELATED_STAND_LOOPS: [AnimName, number][][] = [
+	[
+		["cheer", 6000],
+		["clap", 5000],
+		["dance", 8000],
+		["upChestThump", 1500],
+		["cheer", 5000],
+	],
+	[
+		["dance", 10_000],
+		["celebrateBoth", 5000],
+		["clap", 6000],
+	],
+	[
+		["clap", 6000],
+		["upFistPump", 1600],
+		["cheer", 7000],
+		["dance", 6000],
+	],
+	[
+		["celebrate", 7000],
+		["clap", 5000],
+		["upClap", 1500],
+		["dance", 8000],
+	],
+	[
+		["clap", 4000],
+		["dance", 9000],
+		["cheer", 5000],
+		["upFistPump", 1600],
+	],
+];
+// Two of them in a hug and back to it: the same beats for both, so they
+// meet together.
+const HUG_LOOP: [AnimName, number][] = [
+	["clap", 7000],
+	["dapHug", 2600],
+	["cheer", 6000],
+	["dance", 6000],
+	["dapHug", 2600],
+	["clap", 4000],
+];
+// After a playoff win, stood at his stall: a word, a clap, a fist.
+const HAPPIER_STAND_LOOPS: { facing: boolean; steps: [AnimName, number][] }[] =
+	[
+		{
+			facing: false,
+			steps: [
+				["talk", 6000],
+				["clap", 3000],
+				["hips", 6000],
+				["upFistPump", 1600],
+				["talk", 5000],
+			],
+		},
+		{
+			facing: false,
+			steps: [
+				["crossed", 7000],
+				["talk", 5000],
+				["upClap", 1500],
+				["easy", 6000],
+			],
+		},
+		{
+			facing: true,
+			steps: [
+				["easy", 9000],
+				["stretch", 4400],
+				["talk", 5000],
+				["clap", 3000],
+			],
+		},
+	];
 // Stood at his stall: facing into it, or out at the room.
 const STAND_LOOPS: { facing: boolean; steps: [AnimName, number][] }[] = [
 	{
@@ -1163,8 +1316,8 @@ export const stageLocker = ({
 	seed: string;
 	// The old room: its men as they were then (see oldLockerDress).
 	old?: boolean;
-	// After the game (see postgameDress): won it, or lost it.
-	after?: { won: boolean };
+	// After the game (see postgameDress): how they are by how it went.
+	after?: { mood: TeamDayMood };
 }): Staged => {
 	const rng = makeCourtRng(`locker|${seed}`);
 	const sp = spotsOf(room);
@@ -1174,37 +1327,63 @@ export const stageLocker = ({
 
 	// THE COACHES: the head coach at the whiteboard by the doors, going over
 	// it with them; an assistant by him, arms folded.
-	const coaches = after ? [] : coachesOf(team, 1);
+	// (After the game, gone to talk to the press - but in with them after
+	// the win that took a series.)
+	const elated = after?.mood === "elated";
+	const coaches = after && !elated ? [] : coachesOf(team, 1);
 	const cast = old
 		? oldCoaches(
 				coaches,
 				`${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`,
 			)
 		: coaches;
-	if (sp.board && !after) {
+	if (sp.board && (!after || elated)) {
 		const b = sp.board;
 		const n = dirOf(b);
 		const d = along(b);
 		placed.push(
 			{
 				pid: -11,
-				beats: loopBeats(off(off(b, n, 2.4), d, -1.7), b.angle + 0.25, [
-					["talk", 9000],
-					["direct", 2500],
-					["talk", 7000],
-					["podiumTalk", 6000],
-					["talk", 5000],
-				]),
+				beats: loopBeats(
+					off(off(b, n, 2.4), d, -1.7),
+					b.angle + 0.25,
+					elated
+						? [
+								["clap", 6000],
+								["talk", 8000],
+								["upClap", 1500],
+								["podiumTalk", 6000],
+								["clap", 5000],
+							]
+						: [
+								["talk", 9000],
+								["direct", 2500],
+								["talk", 7000],
+								["podiumTalk", 6000],
+								["talk", 5000],
+							],
+				),
 				anim: "talk",
 			},
 			{
 				pid: -61,
-				beats: loopBeats(off(off(b, n, 4.2), d, 2.0), b.angle - 0.4, [
-					["crossed", 20_000],
-					["hips", 6000],
-					["crossed", 10_000],
-				]),
-				anim: "crossed",
+				beats: loopBeats(
+					off(off(b, n, 4.2), d, 2.0),
+					b.angle - 0.4,
+					elated
+						? [
+								["clap", 8000],
+								["hips", 6000],
+								["clap", 6000],
+								["crossed", 8000],
+							]
+						: [
+								["crossed", 20_000],
+								["hips", 6000],
+								["crossed", 10_000],
+							],
+				),
+				anim: elated ? "clap" : "crossed",
 			},
 		);
 	}
@@ -1216,22 +1395,38 @@ export const stageLocker = ({
 		.map((p) => ({ p, r: rng() }))
 		.toSorted((a, b) => a.r - b.r)
 		.map(({ p }) => p);
-	// (After the game, all of them back: most in their chairs.)
-	const nSit = Math.min(here.length, (after ? 8 : 5) + Math.floor(rng() * 3));
-	const nStand = Math.min(here.length - nSit, 2);
+	// (After the game, all of them back: most in their chairs - after the
+	// win that took a series, most of them up.)
+	const nSit = Math.min(
+		here.length,
+		elated
+			? 3 + Math.floor(rng() * 2)
+			: (after ? 8 : 5) + Math.floor(rng() * 3),
+	);
+	const nStand = Math.min(here.length - nSit, elated ? 99 : 2);
 	const towel = (p: LockerPlayer) =>
 		after && !old && postgameTowel(p.pid, seed, !!p.hurt)
 			? { towel: true }
 			: {};
 	here.slice(0, nSit).forEach((p, k) => {
 		const chair = sp.chairs[stallOf.get(p.pid)!]!;
-		const loops = old
-			? OLD_SIT_LOOPS
-			: after
-				? after.won
-					? WON_SIT_LOOPS
+		const loops = !after
+			? old
+				? OLD_SIT_LOOPS
+				: SIT_LOOPS
+			: after.mood === "calm"
+				? old
+					? OLD_CALM_LOOPS
 					: LOST_SIT_LOOPS
-				: SIT_LOOPS;
+				: after.mood === "happy"
+					? old
+						? OLD_SIT_LOOPS
+						: WON_SIT_LOOPS
+					: after.mood === "happier"
+						? old
+							? OLD_PLAYOFF_LOOPS
+							: PLAYOFF_SIT_LOOPS
+						: ELATED_SIT_LOOPS;
 		const steps = loops[(k + Math.floor(rng() * 5)) % loops.length]!;
 		placed.push({
 			pid: p.pid,
@@ -1245,9 +1440,72 @@ export const stageLocker = ({
 			...towel(p),
 		});
 	});
-	here.slice(nSit, nSit + nStand).forEach((p, k) => {
+	const standing = here.slice(nSit, nSit + nStand);
+	if (elated) {
+		// Up in front of their chairs, turned in to the room; the first two
+		// of them stood near enough to a third to hug him now and then.
+		const spotOf = (p: LockerPlayer) => {
+			const chair = sp.chairs[stallOf.get(p.pid)!]!;
+			const at = off(chair, dirOf(chair), 2.2);
+			// (Turned a little toward the middle of the room.)
+			const toMid = Math.atan2(-at.y, -at.x);
+			let dyaw = toMid - chair.angle;
+			dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+			return { at, yaw: chair.angle + dyaw * 0.4 };
+		};
+		const huggers = new Set<number>();
+		const pairs = Math.min(2, Math.floor(standing.length / 4));
+		for (let h = 0; h < pairs; h++) {
+			const a = standing[h * 2]!;
+			const b = standing[h * 2 + 1]!;
+			const { at, yaw } = spotOf(a);
+			const meet = {
+				x: at.x + HUG_APART * Math.cos(yaw) - HUG_SIDE * Math.sin(yaw),
+				y: at.y + HUG_APART * Math.sin(yaw) + HUG_SIDE * Math.cos(yaw),
+			};
+			// (Not over the logo: nobody steps on it.)
+			if (Math.hypot(meet.x, meet.y) < LOGO_CLEAR + 0.5) {
+				continue;
+			}
+			placed.push(
+				{
+					pid: a.pid,
+					beats: loopBeats(at, yaw, HUG_LOOP),
+					anim: "clap",
+					...towel(a),
+				},
+				{
+					pid: b.pid,
+					beats: loopBeats(meet, yaw + Math.PI, HUG_LOOP),
+					anim: "clap",
+					...towel(b),
+				},
+			);
+			huggers.add(a.pid);
+			huggers.add(b.pid);
+		}
+		standing
+			.filter((p) => !huggers.has(p.pid))
+			.forEach((p, k) => {
+				const { at, yaw } = spotOf(p);
+				const steps =
+					ELATED_STAND_LOOPS[
+						(k + Math.floor(rng() * 5)) % ELATED_STAND_LOOPS.length
+					]!;
+				placed.push({
+					pid: p.pid,
+					beats: loopBeats(at, yaw, steps),
+					anim: steps[0]![0],
+					...towel(p),
+				});
+			});
+	}
+	(elated ? [] : standing).forEach((p, k) => {
 		const stall = sp.stalls[stallOf.get(p.pid)!]!;
-		const { facing, steps } = STAND_LOOPS[(k + Math.floor(rng() * 3)) % 3]!;
+		const { facing, steps } =
+			after?.mood === "happier"
+				? HAPPIER_STAND_LOOPS[(k + Math.floor(rng() * 3)) % 3]!
+				: STAND_LOOPS[(k + Math.floor(rng() * 3)) % 3]!;
 		placed.push({
 			pid: p.pid,
 			beats: loopBeats(
@@ -1263,7 +1521,7 @@ export const stageLocker = ({
 	// across the room - not over the logo in the middle of it, which nobody
 	// steps on - to the fridges (the table, away), there a while, and back.
 	const [hx, hy] = [room.anchors[0] ?? 19, room.anchors[1] ?? 13];
-	const walker = here[nSit + nStand];
+	const walker = elated ? undefined : here[nSit + nStand];
 	if (walker && sp.drinks) {
 		const i = stallOf.get(walker.pid)!;
 		const stall = sp.stalls[i]!;
@@ -1415,7 +1673,7 @@ export const stageLocker = ({
 	if (close.length > 0) {
 		shots.push({ ms: 11_000, cam: close });
 	}
-	if (sp.board && !after) {
+	if (sp.board && (!after || elated)) {
 		const b = sp.board;
 		const n = dirOf(b);
 		const d = along(b);

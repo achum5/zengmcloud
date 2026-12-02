@@ -3,6 +3,7 @@ import { PHASE } from "./constants.ts";
 import { dayNumber } from "./calendarDates.ts";
 import {
 	teamDayCaption,
+	moodOf,
 	teamDayOf,
 	type TeamDayGame,
 	type TeamDayInput,
@@ -342,6 +343,35 @@ describe("teamDayOf", () => {
 		expect(
 			teamDayOf(base({ games: lost, phase: PHASE.DRAFT })).last,
 		).toBeUndefined();
+		// The win that took a series.
+		const took = {
+			...scored("2026-04-29", 0, 1, [104, 99], true),
+			clinched: true,
+		};
+		expect(
+			teamDayOf(
+				base({
+					games: [took],
+					phase: PHASE.PLAYOFFS,
+					alive: true,
+					today: N("2026-05-03"),
+					lastNight: N("2026-04-29"),
+				}),
+			).last,
+		).toEqual({ won: true, by: 5, streak: 1, playoffs: true, clinched: true });
+	});
+
+	test("how they are after it", () => {
+		expect(moodOf(undefined)).toBe("calm");
+		expect(moodOf({ won: false, by: 3, streak: 2 })).toBe("calm");
+		expect(moodOf({ won: false, by: 0, streak: 1 })).toBe("calm");
+		expect(moodOf({ won: true, by: 3, streak: 2 })).toBe("happy");
+		expect(moodOf({ won: true, by: 3, streak: 2, playoffs: true })).toBe(
+			"happier",
+		);
+		expect(
+			moodOf({ won: true, by: 3, streak: 2, playoffs: true, clinched: true }),
+		).toBe("elated");
 	});
 
 	test("the offseason by phase", () => {

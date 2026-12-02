@@ -3647,7 +3647,7 @@ const shownSteps = (
 				]
 			: [off0, offAt(t - hold), offAt(t + hold)];
 	const off =
-		(anim !== "back" && off0 > OPEN_UP) ||
+		(anim !== "back" && off0 > OPEN_UP && !own) ||
 		(anim === "back" && off0 < TURN_ROUND)
 			? anim === "back"
 				? Math.max(...offs())
@@ -3655,7 +3655,7 @@ const shownSteps = (
 			: off0;
 	if (
 		anim !== "back" &&
-		off > OPEN_UP &&
+		(own ? off0 > OPEN_UP - BACK_BAND && backHeld(tl, tr, t) : off > OPEN_UP) &&
 		// (Setting off with his back still to the way he goes, and round to
 		// it within a moment, he turns as he goes - not a backpedal for a
 		// sliver of a step, and his legs thrown from the one to the other as
@@ -3689,6 +3689,65 @@ const shownSteps = (
 	return anim;
 };
 const ACROSS_FROM = new Set<AnimName>(["walk", "jog", "run", "back"]);
+// (The new possession sim's men: turned back past OPEN_UP for a moment
+// either side - read every BACK_GRID ms - he backpedals, and keeps on till
+// he is back round within OPEN_UP - BACK_BAND, looking back as far as
+// BACK_SCAN readings for the last that was the one or the other: swivelling
+// this way and that right at it, holding the ball, he is not walking
+// forward and backward by turns, a frame or two at a time.)
+const BACK_GRID = 50;
+const BACK_BAND = (15 * Math.PI) / 180;
+const BACK_SCAN = 12;
+const BACK_KEPT = 256;
+const backReads = new WeakMap<Track, Map<number, number>>();
+const backHeld = (tl: CourtTimeline, tr: Track, t: number): boolean => {
+	let kept = backReads.get(tr);
+	if (!kept) {
+		kept = new Map();
+		backReads.set(tr, kept);
+	}
+	const offAt = (when: number): number | undefined => {
+		const there = spotAt(tr, when);
+		return there.moving && there.hx * there.hx + there.hy * there.hy > 1e-6
+			? Math.abs(
+					wrapAngle(yawAt(tl, tr, when) - Math.atan2(there.hy, there.hx)),
+				)
+			: undefined;
+	};
+	// (The least he is turned off the way he goes over a moment either
+	// side of reading g, as shownSteps has it.)
+	const read = (g: number): number => {
+		let m = kept.get(g);
+		if (m === undefined) {
+			m = Infinity;
+			for (const dt of [0, -1, -0.5, 0.5, 1]) {
+				const o = offAt(g + dt * GAIT_HOLD_OWN);
+				if (o !== undefined) {
+					m = Math.min(m, o);
+				}
+			}
+			if (m === Infinity) {
+				m = 0;
+			}
+			if (kept.size > BACK_KEPT) {
+				kept.clear();
+			}
+			kept.set(g, m);
+		}
+		return m;
+	};
+	const g = Math.floor(t / BACK_GRID) * BACK_GRID;
+	for (let i = 0; i <= BACK_SCAN; i++) {
+		const m = read(g - i * BACK_GRID);
+		if (m > OPEN_UP) {
+			return true;
+		}
+		if (m <= OPEN_UP - BACK_BAND) {
+			return false;
+		}
+	}
+	return false;
+};
 // (Push steps down in his stance on a slide or a backpedal of his - the
 // defender's - and up on his feet otherwise.)
 const acrossSteps = (run: Run, anim: AnimName): AnimName =>
@@ -3859,6 +3918,8 @@ const paceAnim = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 // spread and his trunk down over them, and up again, is a flinch.
 const STANCE_LEAST = 700;
 const STANCE_GAP = 60;
+const PACE_LEAST = 150;
+const DRIBBLE_PACE = new Set<AnimName>(["dribble", "dribbleWalk"]);
 const LOW_PACE = new Set<AnimName>(["slide", "shuffle"]);
 const UP_PACE = new Set<AnimName>(["walk", "jog", "run", "sprint", "drift"]);
 const heldPaces = new WeakMap<Run["mv"], AnimName>();
@@ -3884,9 +3945,36 @@ const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 			return p;
 		};
 		got = tr.moves[k] === run.mv ? raw(k) : paceAnim(tl, tr, run);
+		const joined = (j: number) =>
+			tr.moves[j + 1]!.t0 - tr.moves[j]!.t1 <= STANCE_GAP;
+		// (Up on his feet, or on his dribble, a pace for less than PACE_LEAST
+		// between runs at one other such pace either side - a walk for 50 ms
+		// at the slow end of a jog - is that pace: not a walk's legs for
+		// three frames.)
+		const kin = (x: AnimName) =>
+			UP_PACE.has(x) ? 1 : DRIBBLE_PACE.has(x) ? 2 : 0;
+		if (kin(got) > 0 && tr.moves[k] === run.mv) {
+			let a = k;
+			let b = k;
+			while (a > 0 && joined(a - 1) && raw(a - 1) === got) {
+				a -= 1;
+			}
+			while (b + 1 < tr.moves.length && joined(b) && raw(b + 1) === got) {
+				b += 1;
+			}
+			if (
+				tr.moves[b]!.t1 - tr.moves[a]!.t0 < PACE_LEAST &&
+				a > 0 &&
+				b + 1 < tr.moves.length &&
+				joined(a - 1) &&
+				joined(b) &&
+				raw(a - 1) === raw(b + 1) &&
+				kin(raw(a - 1)) === kin(got)
+			) {
+				got = raw(a - 1);
+			}
+		}
 		if (LOW_PACE.has(got) && tr.moves[k] === run.mv) {
-			const joined = (j: number) =>
-				tr.moves[j + 1]!.t0 - tr.moves[j]!.t1 <= STANCE_GAP;
 			let a = k;
 			let b = k;
 			while (a > 0 && joined(a - 1) && LOW_PACE.has(raw(a - 1))) {
@@ -7541,11 +7629,19 @@ const playerAt = (
 		TUCKS.has(x.anim) || (x.dribbleHand !== undefined && x.holding !== true)
 			? 1
 			: 0;
+	// (Back through each move he is easing out of, too: out of a side step
+	// into a walk for a frame, then stood ready - the walk's arms are still
+	// mostly the side step's, not drawn in all at once as the walk is.)
+	const tucksIn = (x: Blend, depth: number): number => {
+		const a = tucks({ ...x, holding: x.held === true });
+		const f = x.from;
+		const fa = f ? (f.arms ?? f.w) : 0;
+		return f && fa > 0 && depth < 3 ? a + (tucksIn(f, depth + 1) - a) * fa : a;
+	};
 	const fArms = from ? (from.arms ?? from.w) : 0;
 	const tuckW =
 		fArms > 0
-			? tucks(now) +
-				(tucks({ ...from!, holding: from!.held === true }) - tucks(now)) * fArms
+			? tucks(now) + (tucksIn(from!, 1) - tucks(now)) * fArms
 			: tucks(now);
 	const tucked = shown && !bare && tuckW > 0 ? tuckAt(tl, tr, t) : undefined;
 	const armsIn =

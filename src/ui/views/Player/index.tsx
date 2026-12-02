@@ -36,6 +36,8 @@ import {
 	SalaryMarks,
 } from "./ContractCard.tsx";
 import { last, orderBy } from "../../../common/utils.ts";
+import { ratingsAreCoarse } from "../../components/RatingsStatsPopover/ratingsGradientStyle.ts";
+import { ratingChangeClass } from "./ratingChangeClass.ts";
 
 const Player2 = ({
 	amateurUniform,
@@ -159,6 +161,12 @@ const Player2 = ({
 			break;
 		}
 	}
+
+	// Which of his ratings rows are shown coarse, to compare each with the one
+	// before it on the same scale.
+	const ratingsCoarse = player.ratings.map((r) =>
+		ratingsAreCoarse(player.tid, r.season, player.draft?.year),
+	);
 
 	const awardsBySeason = Map.groupBy(
 		orderBy(
@@ -291,22 +299,24 @@ const Player2 = ({
 									{r.age}
 								</MaybeBold>,
 								r.pos,
-								showRatings ? (
-									<MaybeBold bold={leaders[r.season]?.ratings.has("ovr")}>
-										{r.ovr}
-									</MaybeBold>
-								) : null,
-								showRatings ? (
-									<MaybeBold bold={leaders[r.season]?.ratings.has("pot")}>
-										{r.pot}
-									</MaybeBold>
-								) : null,
-								...ratings.map((rating) =>
-									showRatings ? (
-										<MaybeBold bold={leaders[r.season]?.ratings.has(rating)}>
-											{r[rating]}
-										</MaybeBold>
-									) : null,
+								...(["ovr", "pot", ...ratings] as const).map((rating) =>
+									showRatings
+										? {
+												value: (
+													<MaybeBold
+														bold={leaders[r.season]?.ratings.has(rating)}
+													>
+														{r[rating]}
+													</MaybeBold>
+												),
+												classNames: ratingChangeClass(
+													r[rating],
+													player.ratings[i - 1]?.[rating],
+													ratingsCoarse[i]!,
+													ratingsCoarse[i - 1] ?? false,
+												),
+											}
+										: null,
 								),
 								<SkillsBlock className="skills-alone" skills={r.skills} />,
 								wrappedSeasonAwards({

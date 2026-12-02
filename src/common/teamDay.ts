@@ -22,6 +22,8 @@ export type TeamDayGame = {
 	// (none on a game still being played live).
 	pts?: [number, number];
 	playoffs?: boolean;
+	// The win that took its playoff series.
+	clinched?: boolean;
 };
 
 // HOW ITS LAST GAME WENT, as its pages show it: won or lost (by 0, tied), by
@@ -32,7 +34,22 @@ export type TeamDayLast = {
 	by: number;
 	streak: number;
 	playoffs?: boolean;
+	// The win that took a playoff series.
+	clinched?: boolean;
 };
+
+// HOW THEY ARE AFTER IT (Alex 2026-12-02): calm after a loss, happy after a
+// win, a little happier after a win in the playoffs, very happy after the
+// one that took a series.
+export type TeamDayMood = "calm" | "happy" | "happier" | "elated";
+export const moodOf = (last: TeamDayLast | undefined): TeamDayMood =>
+	!last?.won
+		? "calm"
+		: last.clinched
+			? "elated"
+			: last.playoffs
+				? "happier"
+				: "happy";
 
 export type TeamDayKind =
 	| "live"
@@ -161,6 +178,9 @@ const lastOf = (tid: number, games: TeamDayGame[]): TeamDayLast | undefined => {
 	};
 	if (game.playoffs) {
 		last.playoffs = true;
+	}
+	if (game.clinched && last.won) {
+		last.clinched = true;
 	}
 	return last;
 };

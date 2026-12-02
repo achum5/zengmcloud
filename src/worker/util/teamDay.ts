@@ -6,6 +6,7 @@ import {
 	isTradeDeadline,
 } from "../../common/specialGames.ts";
 import { teamLocation } from "../../common/teamLocation.ts";
+import type { Game } from "../../common/types.ts";
 import {
 	teamDayCaption,
 	teamDayOf,
@@ -61,6 +62,27 @@ const stillIn = async (
 		}
 	}
 	return false;
+};
+
+// The win that took a playoff series: its wins in it, after this one, as
+// many as the round takes.
+const tookSeries = (
+	game: {
+		teams: Game["teams"];
+		numGamesToWinSeries?: number;
+		playoffs?: boolean;
+	},
+	tid: number,
+) => {
+	const mine = game.teams[0].tid === tid ? game.teams[0] : game.teams[1];
+	const theirs = mine === game.teams[0] ? game.teams[1] : game.teams[0];
+	return (
+		!!game.playoffs &&
+		game.numGamesToWinSeries !== undefined &&
+		mine.playoffs !== undefined &&
+		mine.pts > theirs.pts &&
+		mine.playoffs.won >= game.numGamesToWinSeries
+	);
 };
 
 export const getTeamDay = async (
@@ -123,6 +145,7 @@ export const getTeamDay = async (
 				: {
 						pts: [home.pts, away.pts] as [number, number],
 						...(game.playoffs ? { playoffs: true } : {}),
+						...(tookSeries(game, tid) ? { clinched: true } : {}),
 					}),
 		});
 	}
