@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 977,
+		date: "2026-12-02",
+		text: "3D games: jump shots are rebuilt from real NBA film. The ball comes up from the hip close to the body, is let go at the top of the jump, the legs bend and hang naturally in the air, and the guide hand comes down out to the side. Every player has a jumper of their own from their ratings (great shooters smooth and quick, tall players a high release, poor shooters a push shot), and fadeaways are rebuilt the same way, off two feet or one. Fadeaways and turnarounds now come mostly from bigger players, about as often as in real NBA tracking.",
+	},
+	{
 		n: 976,
 		date: "2026-12-02",
 		text: "3D games: names and numbers on the backs of jerseys are a bit smaller again, sized like real ones against the length of the back, between how they looked before and the big ones from earlier today.",

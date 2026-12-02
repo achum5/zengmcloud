@@ -1,6 +1,7 @@
 // Shared by the 3D director's tests (director*.test.ts), split across
 // files so they run side by side.
 import { type CourtTimeline } from "./director.ts";
+import { BASE_IDS, RELEASE_IDS } from "./jumpers.ts";
 import { bodyOf } from "./poses.ts";
 
 export const body = bodyOf();
@@ -23,6 +24,15 @@ export const SHOOTING = new Set<string>([
 	"tomahawk",
 	"windmill",
 	"block",
+	// (His own jumper out of the library - see jumpers.ts - leaning away
+	// from a hand up at it or not.)
+	...BASE_IDS.flatMap((b) =>
+		RELEASE_IDS.flatMap((r) => [
+			`jumper_${b}_${r}`,
+			`jumper_${b}_${r}_L`,
+			`jumper_${b}_${r}_R`,
+		]),
+	),
 ]);
 
 // Whether the picture cut between two moments (anyone may be anywhere after).

@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compileCourt } from "./director.ts";
 import { evalBall, evalPlayer } from "./evaluate.ts";
+import { jumperTimingOf } from "./jumpers.ts";
 import { bodyOf, JUMPER, PUSH_JUMPER } from "./poses.ts";
 import type { CourtRatings } from "./ratings.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
@@ -421,7 +422,10 @@ describe("3D: players play like their ratings", () => {
 						continue;
 					}
 					pushed += 1;
-					const go = a.t0 + (a.t1 - a.t0) * PUSH_JUMPER.release;
+					const go =
+						a.t0 +
+						(a.t1 - a.t0) *
+							(a.form ? jumperTimingOf(a.form) : PUSH_JUMPER).release;
 					const b0 = evalBall(tl, go - 8, () => body);
 					const b1 = evalBall(tl, go + 8, () => body);
 					assert.isBelow(
@@ -581,23 +585,23 @@ describe("3D: players play like their ratings", () => {
 		assert.isAbove(moved / n, 0.2, `${moved}/${n}`);
 		assert.isBelow(moved / n, 0.85, `${moved}/${n}`);
 	});
-	test("each shooter his own release - high, quick or the usual - the same every time", () => {
+	test("each shooter his own jumper - his legs, his release - the same every time", () => {
 		const tl = play("r1", all(75));
 		const kinds = new Set<string>();
 		for (const tr of tl.tracks.values()) {
-			// (Leaning away from a hand up at it, he goes up his own way of
-			// that instead: see LEAN_ODDS.)
+			// (His own out of the library - see jumpers.ts - leaning away
+			// from a hand up at it or not.)
 			const his = new Set(
 				tr.acts
-					.filter((a) => a.anim === "shoot" && a.lean === undefined)
-					.map((a) => a.arms ?? "-"),
+					.filter((a) => a.anim === "shoot")
+					.map((a) => a.form ?? a.arms ?? "-"),
 			);
 			assert.isAtMost(his.size, 1, `${tr.pid}`);
 			for (const k of his) {
 				kinds.add(k);
 			}
 		}
-		assert.strictEqual(kinds.size, 3, [...kinds].join(","));
+		assert.isAtLeast(kinds.size, 3, [...kinds].join(","));
 	});
 	test("a good defender at the rim goes up with the man going up; a poor one is sometimes caught flat-footed", () => {
 		// (The man right there going straight up with him: see wallUp.)
@@ -696,7 +700,9 @@ describe("3D: players play like their ratings", () => {
 						continue;
 					}
 					n += 1;
-					const go = a.t0 + (a.t1 - a.t0) * JUMPER.release;
+					const go =
+						a.t0 +
+						(a.t1 - a.t0) * (a.form ? jumperTimingOf(a.form) : JUMPER).release;
 					const b0 = evalBall(tl, go - 8, () => body);
 					const b1 = evalBall(tl, go + 8, () => body);
 					assert.isBelow(

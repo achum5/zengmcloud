@@ -1430,6 +1430,11 @@ const ALL_BUT_STILL = 3;
 // The long step through to the rim off a post move (see postFinish): from
 // standing, as fast as this at its quickest (feet a second).
 const STEP_THROUGH_FTPS = 16;
+// A post shot let go farther than this from the rim (feet) was a hook or a
+// fadeaway from there: a drop step or the step through takes him on in to
+// a stride out (see postFinish) - so a spot the chart has already (see
+// shotAtOf) out past it is never one of those.
+const POST_IN_REACH = 6;
 // Carried on from a run (see carry's onFrom): as little of the pace he
 // had on it as he may go into it with - the run before it taken easier, to
 // give him that - and the least a carry so given time is left (a stride).
@@ -5575,7 +5580,7 @@ class Director {
 		// (A fadeaway, a turnaround, is a big man's: the league's off the
 		// dribble from 10 feet out to the line, 2015-16, one in 25 of the
 		// smallest men's a fade and one in 60 a turnaround, one in 5 and one
-		// in 6 of the tallest's. A step-back about one in 11, whoever.)
+		// in 6 of the tallest's.)
 		const tall = this.level(pid, "hgt") ?? 0.5;
 		const tilt = read === undefined ? undefined : READS[read];
 		const go = (k: number) =>
@@ -5585,14 +5590,14 @@ class Director {
 		const odds: [ShotStyle | "turnaround", number][] =
 			zone === "three"
 				? [
-						["stepBack", (0.03 + 0.06 * s) * go(0)],
+						["stepBack", (0.12 + 0.25 * s) * go(0)],
 						["sidestep", (0.08 + 0.2 * s) * go(1)],
 						["crossover", (0.08 + 0.2 * h) * go(2)],
 						["hesi", (0.05 + 0.26 * h) * go(6)],
 						["plain", Math.max(0.15, 0.5 - 0.25 * h) * go(3)],
 					]
 				: [
-						["stepBack", (0.06 + 0.08 * s) * go(0)],
+						["stepBack", (0.14 + 0.2 * s) * go(0)],
 						["sidestep", (0.06 + 0.12 * s) * go(1)],
 						["crossover", (0.1 + 0.2 * h) * go(2)],
 						["hesi", (0.07 + 0.28 * h) * go(6)],
@@ -5841,7 +5846,9 @@ class Director {
 	// His move with it on the block, `r` of the way through his odds: a man
 	// has a go-to - the one he goes to half the time and more, the same every
 	// game - and the rest now and then.
-	private postMoveFor(pid: number, r: number): PostMove {
+	// (Only one he lets go of where he stands, `standing`: a hook or a
+	// fadeaway.)
+	private postMoveFor(pid: number, r: number, standing = false): PostMove {
 		const odds: [PostMove, number][] = [
 			["hook", 0.36],
 			["fade", 0.24],
@@ -5850,12 +5857,11 @@ class Director {
 		];
 		let k = hash01(pid, 2203);
 		const go = odds.find(([, w]) => (k -= w) < 0)?.[0] ?? "hook";
-		const own = odds.map(([m, w]): [PostMove, number] => [
-			m,
-			w + (m === go ? 0.6 : 0),
-		]);
+		const own = odds
+			.filter(([m]) => !standing || m === "hook" || m === "fade")
+			.map(([m, w]): [PostMove, number] => [m, w + (m === go ? 0.6 : 0)]);
 		let x = r * own.reduce((a, [, w]) => a + w, 0);
-		return own.find(([, w]) => (x -= w) < 0)?.[0] ?? go;
+		return own.find(([, w]) => (x -= w) < 0)?.[0] ?? (standing ? "hook" : go);
 	}
 
 	private lefty(pid: number): boolean {
@@ -15594,17 +15600,17 @@ class Director {
 								: zone === "lowPost"
 									? "post"
 									: zone === "midRange"
-										? r < 0.1
+										? r < 0.28
 											? "stepBack"
-											: r < 0.24
+											: r < 0.44
 												? "fade"
-												: r < 0.46
+												: r < 0.66
 													? "crossover"
 													: "plain"
 										: zone === "three" && heaveSecs === undefined
-											? r < 0.06
+											? r < 0.28
 												? "stepBack"
-												: r < 0.2
+												: r < 0.42
 													? "crossover"
 													: "plain"
 											: "plain";
@@ -15709,6 +15715,13 @@ class Director {
 						? "dropStep"
 						: "upUnder"
 				: this.postMoveFor(shooter, r);
+			if (
+				(postMove === "dropStep" || postMove === "upUnder") &&
+				at !== undefined &&
+				dist(at, rimPt(team)) > POST_IN_REACH
+			) {
+				postMove = this.postMoveFor(shooter, r, true);
+			}
 			if (postMove === "dropStep" || postMove === "upUnder") {
 				t = this.postFinish(shooter, team, t, postMove);
 				close = true;
@@ -29847,6 +29860,67 @@ class Director {
 		}
 	}
 
+	// Loose with nobody after it (see rollFree), it rolls on its way: a man
+	// stood in that way takes a step off it as it comes by - not left there
+	// for it to run into him and be knocked off its line. (Read off the
+	// finished picture, `view`, as clearTheBall.)
+	private clearTheLooseBall(view: CourtTimeline, fast: [number, number][]) {
+		// How near his middle it may come (ft: as near as his arms and legs
+		// reach - see knocksTo in evaluate.ts), how far past that he steps,
+		// how long he is over (ms, either side of it going by), and the step.
+		const NEAR = 3.2;
+		const ROOM = 0.4;
+		const SPAN = 700;
+		const RAMP = 300;
+		const STEP_MS = 30;
+		// (Over his head, it goes over him.)
+		const BODY = 6.9;
+		const body = bodyOf();
+		const bodyFor = () => body;
+		const live = (t: number) => !fast.some(([a, b]) => t >= a && t < b);
+		const men = [...this.tracks.values()].filter((tr) => tr.pid >= 0);
+		for (const s of this.ball) {
+			if (s.kind !== "bounce" || !s.free || !live(s.t0)) {
+				continue;
+			}
+			const { ux, uy } = s.free;
+			const way: Pt3[] = [];
+			for (let t = s.t0 + STEP_MS; t < s.t1; t += STEP_MS) {
+				way.push(evalBall(view, t, bodyFor));
+			}
+			for (const tr of men) {
+				let hit: { t: number; d: number; side: number } | undefined;
+				for (const [k, B] of way.entries()) {
+					const t = s.t0 + STEP_MS * (k + 1);
+					const P = B.z <= BODY ? floorSpotOf(tr, t) : undefined;
+					const d = P ? dist(P, B) : Infinity;
+					if (P && d < NEAR && (!hit || d < hit.d)) {
+						hit = {
+							t,
+							d,
+							side: Math.sign((P.x - B.x) * -uy + (P.y - B.y) * ux) || 1,
+						};
+					}
+				}
+				if (!hit) {
+					continue;
+				}
+				const t = Math.round(hit.t);
+				const P = floorSpotOf(tr, t)!;
+				const k = NEAR + ROOM - hit.d;
+				const dx = -uy * hit.side * k;
+				const dy = ux * hit.side * k;
+				const Q = { x: P.x + dx, y: P.y + dy };
+				if (dist(inPlay(Q), Q) > 0.01) {
+					continue;
+				}
+				const list = (tr.nudges ??= []);
+				list.push({ t0: t - SPAN, t1: t + SPAN, dx, dy, ramp: RAMP });
+				list.sort((x, y) => x.t0 - y.t0);
+			}
+		}
+	}
+
 	// A pass never goes through a man in its way. With one in the lane -
 	// his own man up on him, a help defender in between - it is bounced by
 	// him, off the floor beside his feet; or, too far to bounce, thrown by
@@ -35201,6 +35275,7 @@ class Director {
 		// worked out forgotten after: where men face is read afresh off
 		// where they end up.)
 		this.clearTheBall({ ...tl }, calm);
+		this.clearTheLooseBall({ ...tl }, calm);
 		forgetTurns(this.tracks.values());
 		return tl;
 	}
