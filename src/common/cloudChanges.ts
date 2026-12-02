@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 971,
+		date: "2026-12-02",
+		text: "Player pictures in real team jerseys now fit him like the regular cartoon jersey does: the same width at the shoulders and the same neckline, at every body size, instead of sitting narrower and lower. The trim along the edges is a little wider to match.",
+	},
+	{
 		n: 970,
 		date: "2026-12-02",
 		text: "3D games: teams now switch baskets at halftime, like the NBA. Each team starts at the end its bench is on and defends in front of its own bench after the break, overtime included. The benches stay put, and the 2D court and shot charts follow along.",

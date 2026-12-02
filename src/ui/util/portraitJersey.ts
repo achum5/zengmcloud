@@ -1,4 +1,3 @@
-import { JERSEY_NECK, JERSEY_SILHOUETTE } from "../../common/uniform.ts";
 import {
 	ART_JERSEY,
 	ART_PANELS,
@@ -31,16 +30,16 @@ import {
 
 // The box on the face (400 x 600 units) the fitted picture covers: the
 // jersey and a little round it. Drawn this many pixels a unit.
-export const PORTRAIT_BOX = { x: 76, y: 504, w: 248, h: 100 } as const;
+export const PORTRAIT_BOX = { x: 70, y: 504, w: 260, h: 100 } as const;
 const RES = 3;
 
 // How wide the trim is on the portrait, in face units, at a picture's usual
 // width (KitFit.trimWidth 1): as wide against the strap it runs along as on
-// a player (sculpt.ts TRIM, 4.5 of the picture's pixels; a strap on the
-// portrait is about 1.5 units to the picture's pixel across - the cartoon's
-// neck is cut wider). It starts at the jersey's edge: there is no black
+// a player (sculpt.ts TRIM, 4.5 of the picture's pixels; the strap on the
+// portrait, cut as big as faces.js's own jersey, is half as wide again as
+// between its lines), and as deep as faces.js's own trim. It starts at the jersey's edge: there is no black
 // outline round a picture's jersey, the pictures have none.
-const TRIM_UNITS = 11;
+const TRIM_UNITS = 16;
 
 // --- The portrait's jersey, as faces.js draws it (common/uniform.ts) ---
 
@@ -89,29 +88,129 @@ const xAt = (pts: Pt[], y: number): number => {
 		: a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
 };
 
-// His right armhole (on the left as you face him), from the top of his
-// strap down: M90 520c0 60-10 90-10 90 (see JERSEY_ARMS).
-const ARM = bezier([90, 520], [90, 580], [80, 610], [80, 610]);
-// The top of his strap, from the armhole to the neck.
-const STRAP_TOP: readonly [Pt, Pt] = [
+// The jersey's lines (common/uniform.ts): his right armhole (on the left as
+// you face him) from the top of his strap down, M90 520c0 60-10 90-10 90
+// (JERSEY_ARMS), the top of his strap, and his neck, M110 510s10 80 90 80
+// (JERSEY_NECK), to his middle.
+const ARM_LINE = bezier([90, 520], [90, 580], [80, 610], [80, 610]);
+const STRAP_LINE: readonly [Pt, Pt] = [
 	[90, 520],
 	[110, 510],
 ];
+const NECK_LINE = bezier([110, 510], [110, 510], [120, 590], [200, 590]);
+
+// But faces.js's own jersey (DEFAULT_JERSEY, jersey3) is bigger on him than
+// its lines: its trim is drawn along them 16 wide in black, half of it out
+// past them - over his shoulders, up his neck - and the rest of its edge
+// has a black outline 6 wide. The jersey he wears on a portrait is all of
+// that, so a picture's jersey is cut that big too: its armholes and its
+// neck this far out from the lines, the tops of its straps this far up.
+const EDGE_OUT = 8;
+const OUTLINE_OUT = 3;
+
+// A curve moved `d` to its left as it goes (with y down: out from his
+// armhole going down it; -d, up off his neck going to his middle).
+const offsetOf = (pts: Pt[], d: number): Pt[] =>
+	pts.map((p, i) => {
+		const a = pts[Math.max(0, i - 1)]!;
+		const b = pts[Math.min(pts.length - 1, i + 1)]!;
+		const tx = b[0] - a[0];
+		const ty = b[1] - a[1];
+		const l = Math.hypot(tx, ty);
+		return [p[0] - (ty / l) * d, p[1] + (tx / l) * d];
+	});
+// Where two lines (a point and a direction each) cross.
+const crossing = (p: Pt, u: Pt, q: Pt, v: Pt): Pt => {
+	const t =
+		((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / (u[0] * v[1] - u[1] * v[0]);
+	return [p[0] + t * u[0], p[1] + t * u[1]];
+};
+
+// His armhole's edge, from the top of his strap down, and his neck's, from
+// the top of his strap to his middle.
+const ARM = offsetOf(ARM_LINE, EDGE_OUT);
+const NECK = offsetOf(NECK_LINE, -EDGE_OUT);
+// The top of his strap: the outline's, out from the line (mitred where it
+// turns down his armhole and down his neck), between the ends of the trim's
+// black down his armhole (cut off square, at the line's top) and down his
+// neck.
+const STRAP_DIR: Pt = [
+	STRAP_LINE[1][0] - STRAP_LINE[0][0],
+	STRAP_LINE[1][1] - STRAP_LINE[0][1],
+];
+const STRAP_TOP = offsetOf([...STRAP_LINE], -OUTLINE_OUT);
+const NECK_OUTLINE = offsetOf(NECK_LINE, -OUTLINE_OUT);
+const STRAP_ARM = crossing(
+	STRAP_TOP[0]!,
+	STRAP_DIR,
+	[ARM_LINE[0]![0] - OUTLINE_OUT, ARM_LINE[0]![1]],
+	[0, 1],
+);
+const STRAP_NECK = crossing(STRAP_TOP[0]!, STRAP_DIR, NECK_OUTLINE[0]!, [
+	NECK_LINE[1]![0] - NECK_LINE[0]![0],
+	NECK_LINE[1]![1] - NECK_LINE[0]![1],
+]);
+// The top of his strap, from his armhole's edge to his neck's.
+const STRAP_CORNERS: Pt[] = [
+	[ARM_LINE[0]![0] - OUTLINE_OUT, ARM_LINE[0]![1]],
+	STRAP_ARM,
+	STRAP_NECK,
+	NECK_OUTLINE[0]!,
+];
+
 // The portrait from the top of his strap to its bottom (faces.js draws 600
 // high), and the picture's row that bottom is: the last before any front
 // lettering begins (row 43 at the highest, on the pictures there are).
-const FACE_TOP = 510;
+const FACE_TOP = STRAP_TOP[1]![1];
 const FACE_BOTTOM = 600;
 const PICTURE_BOTTOM = 42.5;
 const MIDDLE = 200;
 
+// The jersey's edge on his right at y: his armhole, or above it the top of
+// his strap.
 const faceArm = (y: number) => {
-	if (y < STRAP_TOP[0][1]) {
-		const [a, b] = STRAP_TOP;
-		return a[0] + ((a[1] - y) / (a[1] - b[1])) * (b[0] - a[0]);
+	const corner = STRAP_ARM[1];
+	if (y < corner) {
+		return STRAP_ARM[0] + ((y - corner) / STRAP_DIR[1]) * STRAP_DIR[0];
 	}
-	return xAt(ARM, y);
+	return y < ARM[0]![1] ? STRAP_ARM[0] : xAt(ARM, y);
 };
+
+// The jersey's edge as SVG: the whole of it, his armholes' (run on up past
+// the top of his strap, so the trim along them has no corner missing) and
+// his neck's (the same up past the top of his strap) - a point every few
+// units, plenty for curves this gentle.
+const svgNum = (v: number) => String(Math.round(v * 100) / 100);
+const EVERY = 16;
+const every = (pts: Pt[], n = EVERY): Pt[] =>
+	pts.filter((_, i) => i % n === 0 || i === pts.length - 1);
+const mirror = (pts: Pt[]): Pt[] =>
+	pts.map(([x, y]) => [2 * MIDDLE - x, y] as Pt).reverse();
+const svgLine = (pts: Pt[], close = false) =>
+	`M${pts.map(([x, y]) => `${svgNum(x)} ${svgNum(y)}`).join("L")}${close ? "z" : ""}`;
+const RUN_ON = 20;
+const runOn = (pts: Pt[]): Pt => {
+	// (Along its first line drawn: its first points are too close together
+	// to tell which way it goes.)
+	const a = pts[0];
+	const b = pts[EVERY];
+	const l = Math.hypot(b![0] - a![0], b![1] - a![1]);
+	return [
+		a![0] - ((b![0] - a![0]) / l) * RUN_ON,
+		a![1] - ((b![1] - a![1]) / l) * RUN_ON,
+	];
+};
+// (His right half: up his armhole, across the top of his strap and down his
+// neck to his middle.)
+const halfSvg = [...every(ARM).reverse(), ...STRAP_CORNERS, ...every(NECK)];
+export const PORTRAIT_JERSEY = svgLine(
+	[...halfSvg, ...mirror(halfSvg).slice(1)],
+	true,
+);
+const armSvg = [runOn(ARM), ...every(ARM)];
+const PORTRAIT_ARMS = `${svgLine(armSvg)}${svgLine(mirror(armSvg).reverse())}`;
+const neckSvg = [runOn(NECK), ...every(NECK)];
+const PORTRAIT_NECK = svgLine([...neckSvg, ...mirror(neckSvg).slice(1)]);
 
 // --- The same on the picture: where its armholes are ---
 
@@ -719,18 +818,12 @@ export const portraitTrimOf = (
 
 // --- The jersey, for faces.js ---
 
-const num = (v: number) => String(Math.round(v * 100) / 100);
-
-// The armholes' trim (JERSEY_ARMS) run on up past the strap's corner to its
-// top, cut off there with the jersey: no corner of the strap without it.
-const ARMS_TO_TOP =
-	"M90 500L90 520c0 60-10 90-10 90M310 500L310 520c0 60 10 90 10 90";
-
 // The portrait's jersey as an SVG string for the faces.js table (see
 // uniformJersey.ts): the fitted picture `href` (a PNG of portraitPixels)
-// over the color the jersey is made in and the trim along its edges. No
-// black outline (faces.js draws one round its own jerseys): the trim's edge
-// band meets his skin, as on the picture. idBase keys its ids.
+// over the color the jersey is made in and the trim along its edges, cut as
+// big as faces.js's own jersey is on him (PORTRAIT_JERSEY). No black outline
+// (faces.js draws one round its own jerseys): the trim's edge band meets his
+// skin, as on the picture. idBase keys its ids.
 export const portraitJerseySvg = ({
 	href,
 	madeIn,
@@ -747,25 +840,25 @@ export const portraitJerseySvg = ({
 	// meets his skin, only the trim is there to blend into it (no line of
 	// the picture's color along the edge).
 	const under = [
-		{ d: ARMS_TO_TOP, w: deepestOf(trim.arms) - 1 },
-		{ d: JERSEY_NECK, w: deepestOf(trim.neck) - 1 },
+		{ d: PORTRAIT_ARMS, w: deepestOf(trim.arms) - 1 },
+		{ d: PORTRAIT_NECK, w: deepestOf(trim.neck) - 1 },
 	].filter((u) => u.w > 0);
 	let s = "";
 	if (under.length > 0) {
-		s += `<mask id="${idBase}m"><path fill="#fff" d="${JERSEY_SILHOUETTE}"/>`;
+		s += `<mask id="${idBase}m"><path fill="#fff" d="${PORTRAIT_JERSEY}"/>`;
 		for (const u of under) {
-			s += `<path fill="none" stroke="#000" stroke-width="${num(u.w * 2)}" d="${u.d}"/>`;
+			s += `<path fill="none" stroke="#000" stroke-width="${svgNum(u.w * 2)}" d="${u.d}"/>`;
 		}
 		s += `</mask><g mask="url(#${idBase}m)">`;
 	}
 	s +=
-		`<path fill="${madeIn}" d="${JERSEY_SILHOUETTE}"/>` +
+		`<path fill="${madeIn}" d="${PORTRAIT_JERSEY}"/>` +
 		// (A pattern, not a clipped <image>: faces.js centers its body-size
 		// stretch on the jersey's bounding box - see uniform.ts.)
 		`<pattern id="${idBase}p" patternUnits="userSpaceOnUse" x="0" y="0" width="400" height="700">` +
 		`<image href="${href}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="none"/>` +
 		`</pattern>` +
-		`<path fill="url(#${idBase}p)" d="${JERSEY_SILHOUETTE}"/>`;
+		`<path fill="url(#${idBase}p)" d="${PORTRAIT_JERSEY}"/>`;
 	if (under.length > 0) {
 		s += `</g>`;
 	}
@@ -773,13 +866,13 @@ export const portraitJerseySvg = ({
 	// half outside the jersey cut off - the deepest first, so each band is
 	// the nearest edge's.
 	const strokes = [
-		...trim.arms.map((b) => ({ ...b, d: ARMS_TO_TOP })),
-		...trim.neck.map((b) => ({ ...b, d: JERSEY_NECK })),
+		...trim.arms.map((b) => ({ ...b, d: PORTRAIT_ARMS })),
+		...trim.neck.map((b) => ({ ...b, d: PORTRAIT_NECK })),
 	].sort((a, b) => b.depth - a.depth);
 	if (strokes.length > 0) {
-		s += `<clipPath id="${idBase}c"><path d="${JERSEY_SILHOUETTE}"/></clipPath><g clip-path="url(#${idBase}c)">`;
+		s += `<clipPath id="${idBase}c"><path d="${PORTRAIT_JERSEY}"/></clipPath><g clip-path="url(#${idBase}c)">`;
 		for (const b of strokes) {
-			s += `<path fill="none" stroke="${b.color}" stroke-width="${num(b.depth * 2)}" d="${b.d}"/>`;
+			s += `<path fill="none" stroke="${b.color}" stroke-width="${svgNum(b.depth * 2)}" d="${b.d}"/>`;
 		}
 		s += `</g>`;
 	}
@@ -1369,7 +1462,6 @@ const neckPaintOff = (
 // portrait's bottom), at the picture's size if
 // it fits (as far down as half that if not). Its box on the face, or none if
 // it can't fit.
-const NECK = bezier([110, 510], [110, 510], [120, 590], [200, 590]);
 const apartFrom = (
 	pts: Pt[],
 	x0: number,
