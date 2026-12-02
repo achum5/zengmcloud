@@ -270,7 +270,22 @@ export type Move = {
 	// possession sim's men - his pace going from the one end's to the
 	// other's the way his steps had it.
 	steady?: true;
+	// His strides as it begins, going on from the run before, worked out
+	// once the part of the game it is in is staged (see starts.ts): the same
+	// on every device, however the game is shown. (The stride it begins at,
+	// each leg's length, right, left - then, a foot up, where each is in its
+	// swing and from where, NaN for not: see stepping.ts StepLeg.)
+	strides?: number[];
 };
+// (By pid: his stretches one after another - each its start and end, how
+// many steps each foot takes, right then left, then each step: down from,
+// till, where, which way it points - and where each is in that, by its start
+// and end, "t0|t1". Read into steps only as each stretch is shown: see
+// evaluate.ts's keptSteps.)
+export type KeptSteps = Map<
+	number,
+	{ a: Float64Array; at: Map<string, number> }
+>;
 export type Act = {
 	t0: number;
 	t1: number;
@@ -461,7 +476,7 @@ const clearOfPath = (p: Pt, path: Pt[], clear: number, side: number): Pt => {
 const POST_FADE = 0.3;
 
 export type BallEnd = Pt3 | { pid: number; hand?: "near" | "far" | "both" };
-export type BallSeg =
+export type BallSeg = (
 	| {
 			kind: "hold";
 			t0: number;
@@ -525,7 +540,13 @@ export type BallSeg =
 			roll0: number;
 			spin: number;
 			way?: number;
-	  };
+	  }
+) & {
+	// Which way its printed side faces as the piece begins (radians), worked
+	// out once the part of the game it is in is staged (see starts.ts): the
+	// same on every device, however the game is shown.
+	faces?: number;
+};
 // "roar" is a big play - a dunk, a three, an and-one - that brings the bench
 // and the crowd up.
 export type FxKind =
@@ -662,6 +683,10 @@ export type CourtTimeline = {
 	// he carries himself (see possession/gait.ts): staged by the new
 	// possession sim only.
 	gaits?: Map<number, OwnGait>;
+	// And each such man's steps through each stretch of his own (see
+	// evaluate.ts's stepsIn), planned once the part of the game it is in is
+	// staged (see starts.ts) - a part's each, by man, by stretch.
+	keptSteps?: KeptSteps[];
 	ball: BallSeg[];
 	fx: Fx[];
 	beats: Beat[];

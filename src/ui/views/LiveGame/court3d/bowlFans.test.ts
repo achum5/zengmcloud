@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import { colorOutOf } from "./arena.ts";
 import { BOWL_MATERIALS, parseBowl, type Bowl } from "./bowlData.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
+import { bakeLayout } from "./bowlGl.ts";
 import {
 	FAN_PALETTE_W,
 	FAN_POSES,
@@ -258,6 +259,34 @@ describe("the people rendered in Blender", () => {
 				assert.include(["jersey", "jerseyTee"], m.outfit);
 			}
 		}
+	});
+
+	test("put together once a game: a block for each way he is, his every picture in it fitting his cell, none over another", () => {
+		const n = 192;
+		const lay = bakeLayout(n);
+		assert.strictEqual(lay.blocks.length, FAN_POSES.length);
+		const ways: Record<string, string[]> = {
+			sat: ["sat", "satPhone"],
+			up: ["up", "upTowel"],
+			wave: ["wave", "waveTowel"],
+			clap: ["clap"],
+			still: ["still"],
+		};
+		let below = 0;
+		lay.blocks.forEach((b, i) => {
+			assert.isAtLeast(b.y, below);
+			const rows = Math.ceil(n / b.cols);
+			assert.isAtMost(b.cols * b.bw + (b.cols - 1) * 4, lay.w);
+			below = b.y + rows * (b.bh + 4);
+			for (const name of ways[FAN_POSES[i]!]!) {
+				const c = FAN_SHEET.cells.find((cell) => cell.cell === name)!;
+				assert.isAtMost(c.wPx * 0.75, b.bw);
+				assert.isAtMost(c.hPx * 0.75, b.bh);
+			}
+		});
+		assert.isAtMost(below, lay.h);
+		// (Not much more than the painted crowd's picture.)
+		assert.isBelow(lay.w * lay.h, 2048 * 2048);
 	});
 
 	test("his colors in his row, then which of them he is and what he holds", () => {
