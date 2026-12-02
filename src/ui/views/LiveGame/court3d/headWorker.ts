@@ -5,6 +5,7 @@ import {
 	type HeadLayers,
 	type HeadTone,
 } from "./headGeo.ts";
+import { loadSculpt, sculptDeep } from "./headSculpt.ts";
 
 // HIS HEAD WITH DEPTH BUILT OFF THE PAGE'S THREAD. His face's drawing in
 // layers is the page's work (faces.js draws in the page - see faces.ts
@@ -34,7 +35,21 @@ const buffersIn = (o: object, into = new Set<ArrayBuffer>()) => {
 	return into;
 };
 
-const build = (layers: HeadLayers, tone: HeadTone) => {
+// (Sculpted, if it is to be and can be - see headSculpt.ts; else his
+// drawing blown up.)
+const build = async (layers: HeadLayers, tone: HeadTone) => {
+	if (tone.sculpt) {
+		const base = await loadSculpt();
+		let deep: HeadDeep | undefined;
+		try {
+			deep = base ? sculptDeep(base, layers, tone) : undefined;
+		} catch {
+			deep = undefined;
+		}
+		if (deep) {
+			return deep;
+		}
+	}
 	const field = headField(layers, tone);
 	return field ? headMeshes(field) : undefined;
 };
@@ -45,11 +60,11 @@ export const serveHeads = () => {
 	const post = (told: Told, transfer: ArrayBuffer[] = []) => {
 		self.postMessage(told, { transfer });
 	};
-	self.onmessage = (e: MessageEvent<Ask>) => {
+	self.onmessage = async (e: MessageEvent<Ask>) => {
 		const { n, layers, tone } = e.data;
 		let deep: HeadDeep | undefined;
 		try {
-			deep = build(layers, tone);
+			deep = await build(layers, tone);
 		} catch {
 			deep = undefined;
 		}
@@ -153,7 +168,7 @@ const spawn = () => {
 export const buildHeadDeep = (
 	layers: HeadLayers,
 	tone: HeadTone,
-	here: Here = async (l, t) => build(l, t),
+	here: Here = (l, t) => build(l, t),
 ): Promise<HeadDeep | undefined> => {
 	if (broken) {
 		return here(layers, tone);
