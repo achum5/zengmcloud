@@ -15184,7 +15184,9 @@ export type Body = {
 	belly?: number;
 	// How far what he wears stands off his thigh, over his knee (feet): an
 	// official's or a coach's trousers made as cloth (see crew.ts
-	// crewBody) - a hand on his knee rests on them, not in them.
+	// crewBody), or a player's street clothes (see Court3D.tsx) - a hand on
+	// his knee rests on them, not in them, and sat down his arms folded or
+	// his hands clasped low.
 	over?: number;
 };
 
@@ -16465,6 +16467,11 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		0,
 		chest.u + Math.cos(N) * up,
 	);
+	// (Sat down in trousers made as cloth - see Body.over - his arms folded,
+	// or his hands clasped low, rest on them: so much higher.)
+	const lap =
+		(b.over ?? 0) *
+		ease(((q.hipN + q.hipF) / 2 - NECK_SAT[0]) / (NECK_SAT[1] - NECK_SAT[0]));
 	let armR = shapedArm(
 		b,
 		chest,
@@ -16484,6 +16491,7 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		q.onHeadN,
 		q.hugN,
 		q,
+		lap,
 	);
 	let armL = shapedArm(
 		b,
@@ -16504,6 +16512,7 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		q.onHeadF,
 		q.hugF,
 		q,
+		lap,
 	);
 	if (
 		q.faceN ||
@@ -16515,8 +16524,8 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 		q.camera ||
 		q.cameraLap
 	) {
-		armR = gestured(b, q, chest, head, armR, -1, legL);
-		armL = gestured(b, q, chest, head, armL, 1, legL);
+		armR = gestured(b, q, chest, head, armR, -1, legL, lap);
+		armL = gestured(b, q, chest, head, armL, 1, legL, lap);
 	}
 	if (q.twist === 0 && q.tilt === 0) {
 		return overFeet(b, q, { pelvis, chest, head, legR, legL, armR, armL });
@@ -16952,6 +16961,7 @@ const shapedArm = (
 	head = 0,
 	hug = 0,
 	wrap?: Pick<Pose, "hugFwd" | "hugSide" | "hugUp" | "hugWide">,
+	lap = 0,
 ): Limb => {
 	let out = arm;
 	if (flex > 0) {
@@ -16985,7 +16995,7 @@ const shapedArm = (
 		const at = v3(
 			chest.f + FOLD.f,
 			-side * FOLD.s,
-			sh.u - FOLD.u - (side > 0 ? FOLD.under : 0),
+			sh.u - FOLD.u - (side > 0 ? FOLD.under : 0) + lap,
 		);
 		out = mixArm(out, flared(armTo(b, chest, at, 40, side), 70, side), fold);
 	}
@@ -17068,6 +17078,7 @@ const gestured = (
 	arm: Limb,
 	side: 1 | -1,
 	thigh: Limb,
+	lap = 0,
 ): Limb => {
 	let out = arm;
 	const face = side < 0 ? q.faceN : q.faceF;
@@ -17094,14 +17105,14 @@ const gestured = (
 		);
 	}
 	if (q.clasp > 0) {
-		const at = v3(
-			chest.f + q.claspOut,
-			side * (CLASP_S + q.claspApart / 2),
-			chest.u - b.shoulderDrop + q.claspUp,
-		);
 		// (Up at his chin, pressed together, the fingers up; down at his
 		// middle, at the buttons of his jacket, across.)
 		const low = Math.min(1, Math.max(0, (-q.claspUp - 0.4) / 0.5));
+		const at = v3(
+			chest.f + q.claspOut,
+			side * (CLASP_S + q.claspApart / 2),
+			chest.u - b.shoulderDrop + q.claspUp + lap * low,
+		);
 		// (Gripping something by its top: the fingers over it and down.)
 		const g = q.claspGrip;
 		out = mixArm(
