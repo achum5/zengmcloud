@@ -26,6 +26,10 @@ const EVERY_MS = 500;
 const LOG_EVERY_MS = 10_000;
 const SLOW_MS = 100;
 const SLOW_EVERY_MS = 1000;
+// (A slow frame's line held at least this long after it, ms: the browser
+// tells of a clear-up a little after it - see watchClears - and one in the
+// wait for the frame, told only once the frame is in, is still its.)
+const CLEARS_TOLD_MS = 250;
 
 export type Parts = Record<string, number>;
 export type Meter = {
@@ -46,7 +50,15 @@ export type Meter = {
 	wholeAt: number;
 	shownAt: number;
 	loggedAt: number;
-	slow: { n: number; gap: number; text: string; at: number };
+	// (The slowest since the last line: from and to when.)
+	slow: {
+		n: number;
+		gap: number;
+		text: string;
+		at: number;
+		from: number;
+		to: number;
+	};
 	// Since the log's last line: frames, and what the picture was on in
 	// each (see Court3D's shotName) - and how long it was paused (ms).
 	since: {
@@ -57,6 +69,9 @@ export type Meter = {
 	};
 	// The last frame drawn, paused or not.
 	lastAt: number;
+	// What was sent the card once in the frame before (see glCount.ts): a
+	// slow frame's wait can be the card's over it.
+	sent: { px: number; mips: number; progs: number };
 };
 export const makeMeter = (): Meter => ({
 	at: [],
@@ -71,9 +86,10 @@ export const makeMeter = (): Meter => ({
 	wholeAt: -Infinity,
 	shownAt: 0,
 	loggedAt: 0,
-	slow: { n: 0, gap: 0, text: "", at: 0 },
+	slow: { n: 0, gap: 0, text: "", at: 0, from: 0, to: 0 },
 	since: { from: -1, n: 0, shots: new Map(), paused: 0 },
 	lastAt: -1,
+	sent: { px: 0, mips: 0, progs: 0 },
 });
 // The frames since the log's last line, a second, and what share of them
 // each shot took (a shot under a tenth of them left unsaid).
@@ -95,16 +111,86 @@ const sinceText = (m: Meter, now: number): string | undefined => {
 };
 const slowOut = (m: Meter, now: number) => {
 	const { slow } = m;
-	if (slow.n > 0 && now - slow.at >= SLOW_EVERY_MS) {
+	if (
+		slow.n > 0 &&
+		now - slow.at >= SLOW_EVERY_MS &&
+		now - slow.to >= CLEARS_TOLD_MS
+	) {
+		const cleared = clearedIn(slow.from, slow.to + CLEARS_TOLD_MS);
 		logLine(
-			slow.n === 1
-				? `slow frame ${slow.text}`
-				: `${slow.n} slow frames, the slowest ${slow.text}`,
+			`${
+				slow.n === 1
+					? `slow frame ${slow.text}`
+					: `${slow.n} slow frames, the slowest ${slow.text}`
+			}${cleared ? ` · ${cleared}` : ""}`,
 		);
 		slow.n = 0;
 		slow.gap = 0;
 		slow.at = now;
 	}
+};
+
+// What was sent the card once (see glCount.ts), said - or nothing.
+const sentText = (
+	px: number,
+	mips: number,
+	progs: number,
+): string | undefined => {
+	const said = [
+		...(px >= 10_000 ? [`${(px / 1e6).toFixed(1)} MP of pictures`] : []),
+		...(mips > 0 ? [`${mips} mipmap${mips === 1 ? "" : "s"} made`] : []),
+		...(progs > 0 ? [`${progs} program${progs === 1 ? "" : "s"} made`] : []),
+	];
+	return said.length > 0 ? said.join(", ") : undefined;
+};
+
+// A FRAME DRAWN WITHOUT THE ONE WORKED OUT AHEAD FOR IT (see Court3D's
+// frame loop) - that one too late for it, or never begun: what kept the
+// page's thread meanwhile, for its line if it is slow. (Untold, a frame
+// worked out ahead and thrown away was the page's time on nothing at all:
+// Alex's pregame shows' waits of 0.7 s, "work 7", 2026-12-02.)
+export type Missed = {
+	// The frame worked out ahead and thrown away: the page's time on it,
+	// on each part of it, and the men new to the card in it (see scene.ts
+	// menCount).
+	ahead: number;
+	parts?: Parts;
+	fresh: number;
+	// The wait before it was begun; what else kept the page's thread after
+	// it (see Court3D `other`), and the longest of that at once.
+	held: number;
+	other: number;
+	most: number;
+	// Heads come in since the frame before (each a new look for its man).
+	heads: number;
+};
+export const missedText = (x: Missed): string => {
+	const said: string[] = [];
+	if (x.ahead >= 1) {
+		const top = Object.entries(x.parts ?? {})
+			.filter(([, ms]) => ms >= 1)
+			.sort((a, b) => b[1] - a[1])
+			.slice(0, 3)
+			.map(([k, ms]) => `${k} ${Math.round(ms)}`);
+		if (x.fresh > 0) {
+			top.push(`${x.fresh} m${x.fresh === 1 ? "a" : "e"}n new to the card`);
+		}
+		said.push(
+			`worked out ahead and thrown away ${Math.round(x.ahead)}${top.length > 0 ? ` (${top.join(", ")})` : ""}`,
+		);
+	}
+	const kept = x.held + x.other;
+	if (kept >= 1) {
+		said.push(
+			`page busy ${Math.round(kept)} (${Math.round(Math.max(x.held, x.most))} at once)`,
+		);
+	}
+	if (x.heads > 0) {
+		said.push(`${x.heads} head${x.heads === 1 ? "" : "s"} in`);
+	}
+	return said.length > 0
+		? said.join(" · ")
+		: "the page free (the card, the browser)";
 };
 
 // Held a while, not a frame drawn (the page round it busy - see
@@ -145,6 +231,7 @@ export const meterTick = (
 		shot,
 		gl,
 		still = false,
+		gap: kept,
 	}: {
 		gpu: boolean | undefined;
 		fps: number;
@@ -171,6 +258,10 @@ export const meterTick = (
 		// Paused: drawn slower on purpose (see pace.ts) - nothing to judge
 		// the device by.
 		still?: boolean;
+		// What kept the page's thread before this frame, when the frame
+		// worked out ahead for it never was drawn (see Court3D's frame
+		// loop): for its line if it is slow.
+		gap?: string;
 	},
 ) => {
 	const last = m.lastAt;
@@ -179,10 +270,19 @@ export const meterTick = (
 	const calls = gl?.calls ?? 0;
 	const draws = gl?.draws ?? 0;
 	const faces = gl?.faces ?? 0;
+	// (Sent the card once: in the frame before, and in this one.)
+	const sentBefore = sentText(m.sent.px, m.sent.mips, m.sent.progs);
+	const sentNow = sentText(gl?.px ?? 0, gl?.mips ?? 0, gl?.progs ?? 0);
+	m.sent.px = gl?.px ?? 0;
+	m.sent.mips = gl?.mips ?? 0;
+	m.sent.progs = gl?.progs ?? 0;
 	if (gl) {
 		gl.calls = 0;
 		gl.draws = 0;
 		gl.faces = 0;
+		gl.px = 0;
+		gl.mips = 0;
+		gl.progs = 0;
 	}
 	if (m.since.from < 0) {
 		m.since.from = now;
@@ -215,9 +315,16 @@ export const meterTick = (
 				.slice(0, 4)
 				.map(([k, ms]) => `${k} ${Math.round(ms)}`);
 			const cut = sinceCut(now);
-			const cleared = clearedIn(now - gap, now);
 			m.slow.gap = gap;
-			m.slow.text = `${Math.round(gap)} ms · work ${Math.round(workMs)}${most.length > 0 ? ` (${most.join(", ")})` : ""}${where ? ` · ${where}` : ""}${cut ? ` · ${cut}` : ""}${cleared ? ` · ${cleared}` : ""}`;
+			m.slow.from = now - gap;
+			m.slow.to = now;
+			// (Whether the browser cleared up in the wait: told with the
+			// line - see slowOut.)
+			const sent = [
+				...(sentBefore ? [`the frame before sent the card ${sentBefore}`] : []),
+				...(sentNow ? [`this one ${sentNow}`] : []),
+			].join(", ");
+			m.slow.text = `${Math.round(gap)} ms · work ${Math.round(workMs)}${most.length > 0 ? ` (${most.join(", ")})` : ""}${where ? ` · ${where}` : ""}${cut ? ` · ${cut}` : ""}${kept ? ` · ${kept}` : ""}${sent ? ` · ${sent}` : ""}`;
 		}
 	}
 	slowOut(m, now);
@@ -415,6 +522,17 @@ const KEEP_MS = 3000;
 // (Told this near together: one clear-up.)
 const TOGETHER_MS = 4;
 const clears = { n: 0, full: 0, at: -Infinity, fullAt: -Infinity };
+// (And when each of the last few was told - for a slow frame's line, told
+// a little after it: see slowOut.)
+const CLEARS_KEPT = 16;
+const clearsAt: number[] = [];
+const fullsAt: number[] = [];
+const keepAt = (list: number[], at: number) => {
+	list.push(at);
+	if (list.length > CLEARS_KEPT) {
+		list.shift();
+	}
+};
 const gone =
 	typeof FinalizationRegistry === "undefined"
 		? undefined
@@ -423,11 +541,13 @@ const gone =
 				if (longKept) {
 					if (now - clears.fullAt > TOGETHER_MS) {
 						clears.full += 1;
+						keepAt(fullsAt, now);
 					}
 					clears.fullAt = now;
 				} else {
 					if (now - clears.at > TOGETHER_MS) {
 						clears.n += 1;
+						keepAt(clearsAt, now);
 					}
 					clears.at = now;
 				}
@@ -459,9 +579,9 @@ const clearsText = (): string => {
 };
 // (A slow frame: the browser cleared up while it was waited for.)
 const clearedIn = (from: number, to: number): string | undefined =>
-	clears.fullAt >= from && clears.fullAt <= to
+	fullsAt.some((at) => at >= from && at <= to)
 		? "memory cleared through all of it"
-		: clears.at >= from && clears.at <= to
+		: clearsAt.some((at) => at >= from && at <= to)
 			? "memory cleared"
 			: undefined;
 

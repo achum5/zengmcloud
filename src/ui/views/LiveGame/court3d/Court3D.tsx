@@ -113,7 +113,13 @@ import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
 import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
-import { makeMeter, meterHeld, meterTick } from "./gpu/meter.ts";
+import {
+	makeMeter,
+	meterHeld,
+	meterTick,
+	type Missed,
+	missedText,
+} from "./gpu/meter.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { glCounted } from "./gpu/glCount.ts";
@@ -1330,6 +1336,8 @@ const Court3D = ({
 	// under black till they are - see warming.)
 	const headsDue = useRef(0);
 	const facesDue = useRef(0);
+	// (And heads come in, all told - for the log: see meter.ts Missed.)
+	const headsIn = useRef(0);
 	// (A made-up player's headband comes off in a season hardly anybody wore
 	// one - see gearEra.ts headbandWorn.)
 	const eraFaces = useRef(new WeakMap<PlayerFace, PlayerFace>());
@@ -1362,6 +1370,7 @@ const Court3D = ({
 				.then((head) => {
 					if (current()) {
 						heads.current.set(pid, head);
+						headsIn.current += 1;
 						bump();
 					}
 				})
@@ -2339,14 +2348,36 @@ const Court3D = ({
 		// one before the other in the frame itself. Then in that frame only
 		// the card's part (drawn, the moment it was worked out for a frame
 		// ahead of this one: about as long as a frame is).
-		let ahead: { at: number; draw?: (now: number) => void } | undefined;
+		// (And, for the log if it never is drawn - see Missed: the wait
+		// before it was begun, the page's time on it, on each part of it, and
+		// the men new to the card in it.)
+		let ahead:
+			| {
+					at: number;
+					draw?: (now: number) => void;
+					held: number;
+					spent?: number;
+					evalMs?: number;
+					parts?: Record<string, number>;
+					men?: { fresh: number };
+			  }
+			| undefined;
+		// (Asked for and not yet begun - and when it was asked.)
 		let aheadNext: ReturnType<typeof setTimeout> | undefined;
+		let aheadAsked = 0;
 		let aheadHeld = 0;
+		// (A frame drawn without the one worked out ahead for it: what kept
+		// the page's thread meanwhile - see meter.ts Missed.)
+		let missed: Missed | undefined;
+		// (Heads come in, all told; and as of the frame before.)
+		let headsSeen = headsIn.current;
 		// (And what else kept the page's thread from the next frame worked
 		// out to its turn - the page's own drawing and the browser's after
 		// it, a part of the game coming in, the browser cleaning up: how
 		// late a timer asked for every few ms came, the time it was kept.)
 		let other = 0;
+		// (And the longest of it at once.)
+		let otherMost = 0;
 		let otherAt = 0;
 		let otherNext: ReturnType<typeof setTimeout> | undefined;
 		const otherWatch = () => {
@@ -2354,6 +2385,7 @@ const Court3D = ({
 			const late = now - otherAt - OTHER_EVERY_MS;
 			if (late > OTHER_LATE_MS) {
 				other += late;
+				otherMost = Math.max(otherMost, late);
 			}
 			otherAt = now;
 			otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
@@ -2554,8 +2586,11 @@ const Court3D = ({
 			// Cut to (on to the next key play, back into a replay, on past
 			// what is skipped): worked out afresh round there for a few
 			// frames, not carried on from what was shown before (see fromCut).
+			// (Not the pregame show's: never worked out from the game, nor
+			// kept as the moment worked out - see evalAt - so each of its
+			// frames would be a cut, and its slow ones told "after a cut".)
 			const at = replay ? replay.at : s.t;
-			if (at < s.evalAt || at > s.evalAt + CUT_JUMP) {
+			if (!staging && (at < s.evalAt || at > s.evalAt + CUT_JUMP)) {
 				s.cutLeft = CUT_FRAMES;
 				noteCut(now);
 			}
@@ -3095,7 +3130,13 @@ const Court3D = ({
 												held: aheadHeld,
 												other: aheadOther,
 											}
-										: {}),
+										: missed
+											? {
+													ahead: missed.ahead,
+													held: missed.held,
+													other: missed.other,
+												}
+											: {}),
 									eval: evalMs,
 									warm: warmMs,
 									step: stepMs,
@@ -3123,12 +3164,17 @@ const Court3D = ({
 							shot: staging ? "pregame" : shotName,
 							gl: gpu ? glCount : undefined,
 							still,
+							gap: missed ? missedText(missed) : undefined,
 						},
 					);
 				}
 			};
 			if (early && ahead) {
 				ahead.draw = show;
+				ahead.spent = prepped - began;
+				ahead.evalMs = evalMs;
+				ahead.parts = card?.ms;
+				ahead.men = card?.menCount;
 			} else {
 				show(now);
 			}
@@ -3214,38 +3260,65 @@ const Court3D = ({
 			tick: (now, draw, still) => {
 				const a = ahead;
 				ahead = undefined;
+				// (Asked for after the frame before, and never begun.)
+				const unbegun = aheadNext !== undefined;
 				clearTimeout(aheadNext);
+				aheadNext = undefined;
 				clearTimeout(otherNext);
 				aheadOther = other;
 				other = 0;
+				const most = otherMost;
+				otherMost = 0;
+				const heads = headsIn.current - headsSeen;
+				headsSeen = headsIn.current;
 				const step = benchStep();
 				if (!draw || !gpu || (step && !step.ahead)) {
 					tick(now, draw, still);
 					return;
 				}
 				// (Worked out ahead for a frame long gone - the page hidden a
-				// while, say: this one worked out now.)
+				// while, say: this one worked out now - and what kept the page
+				// meanwhile told with it, if it is slow.)
 				if (a && now - a.at < AHEAD_STALE_MS) {
 					a.draw?.(now);
 				} else {
+					// (Not over the page out of sight: no slow frame then - see
+					// meter.ts.)
+					missed =
+						(a || unbegun) && !awayIn(a ? a.at - FRAME_MS : aheadAsked, now)
+							? {
+									ahead: a?.spent ?? 0,
+									...(a?.parts
+										? { parts: { eval: a.evalMs ?? 0, ...a.parts } }
+										: {}),
+									fresh: a?.men?.fresh ?? 0,
+									held: a ? a.held : now - aheadAsked,
+									other: a ? aheadOther : 0,
+									most: a ? most : 0,
+									heads,
+								}
+							: undefined;
 					tick(now, draw, still);
+					missed = undefined;
 				}
 				const next = now + FRAME_MS;
 				// (Under test, in the frame itself: what the card is to draw
 				// sent on its way first.)
 				if (step?.flush) {
 					gpu?.gl.flush();
-					ahead = { at: next };
+					ahead = { at: next, held: 0 };
 					tick(next, true, still, true);
 					return;
 				}
 				const asked = performance.now();
+				aheadAsked = asked;
 				aheadNext = setTimeout(() => {
+					aheadNext = undefined;
 					// (How long the page's thread was kept on other things -
 					// the page's own drawing, a part of the game coming in, the
 					// browser cleaning up - before this frame could be begun.)
 					aheadHeld = performance.now() - asked;
-					ahead = { at: next };
+					ahead = { at: next, held: aheadHeld };
 					tick(next, true, still, true);
 					// (Only where the frame rate is looked at: see meter.ts.)
 					if (meter) {

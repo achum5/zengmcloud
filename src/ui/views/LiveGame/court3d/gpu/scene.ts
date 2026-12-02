@@ -388,8 +388,11 @@ type Scene = {
 	ms: Record<string, number>;
 	// And the faces drawn in each, with the meter on (see glCount.ts).
 	faces: Record<string, number>;
-	// The men made ready this frame, and those in sight (for the meter).
-	menCount: { made: number; seen: number };
+	// The men made ready this frame, and those in sight (for the meter) -
+	// and of those made ready, the ones new to it: never made ready before,
+	// or in a look new to him (a man's pictures are kept by his look - see
+	// Court3D's appearance: his head come in, all of them made again).
+	menCount: { made: number; seen: number; fresh: number };
 	// How long the card took over each part of a frame once it was handed
 	// over (ms - one pixel read back after each: only once the card has
 	// drawn all of it), now and then - for the meter: how much of a frame
@@ -535,7 +538,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		ready: new Map(),
 		ms: {},
 		faces: {},
-		menCount: { made: 0, seen: 0 },
+		menCount: { made: 0, seen: 0, fresh: 0 },
 		cardAt: -Infinity,
 		soon: false,
 		waits: true,
@@ -848,7 +851,7 @@ export const prepGpu = (
 		// (Under test - see bench.ts: every man every frame; or none of them
 		// once he is made ready.)
 		const every = cut === "every" ? 1 : SLOW_EVERY;
-		sc.menCount = { made: 0, seen: 0 };
+		sc.menCount = { made: 0, seen: 0, fresh: 0 };
 		// (Under black, its first frames - see Frame.warm: only so many made
 		// ready for the first time a frame, the rest the next - each one,
 		// the first time, much of the page's work on the frame; all of them
@@ -1935,6 +1938,10 @@ const readied = (
 		k.seen = sc.frame;
 		k.r.shift = shiftOf(cam, k.r.st, k.r.body, k.at);
 		return k.r;
+	}
+	// (New to it: asked before he is made ready - his look then his own.)
+	if (!k || k.r.look !== look) {
+		sc.menCount.fresh += 1;
 	}
 	const r = readyMan(cam, st, body, look, k?.r);
 	sc.menCount.made += 1;
