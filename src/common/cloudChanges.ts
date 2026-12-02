@@ -15,6 +15,8 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 978,
 		date: "2026-12-02",
 		text: "3D games: the defender on a shooter now closes out on him like NBA defenders do. When the ball swings to an open man, his defender sprints at him as he gets ready to shoot and arrives as the shot goes up, instead of jogging over or stopping short a few feet away.",
+	},
+	{
 		n: 977,
 		date: "2026-12-02",
 		text: "Live games: the header bar over the 3D game no longer shows the teams' cities, just their names and records. On phones that also stops the city from sitting low in the corner.",
