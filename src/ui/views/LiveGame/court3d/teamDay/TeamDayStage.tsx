@@ -7,7 +7,9 @@ import type { Authored } from "../authored.ts";
 import Court3D from "../Court3D.tsx";
 import { loadHead } from "../faces.ts";
 import type { Look } from "../figure.ts";
+import { menAhead } from "../gpu/men.ts";
 import { logoPicture } from "../logoPicture.ts";
+import { loadMesh } from "../meshBody.ts";
 import { bareFace, bareLook } from "../offCourt.ts";
 import type { Venue } from "../scene.ts";
 import {
@@ -21,6 +23,7 @@ import {
 	LOCKER_STYLE,
 	lockerDress,
 	lockerLook,
+	postgameDress,
 	OLD_LOCKER_STYLE,
 	oldLockerDress,
 	stageLocker,
@@ -206,25 +209,34 @@ const SCENES: Record<SceneId, SceneParts> = {
 			style: LOCKER_STYLE,
 			// (Bright, a little warm.)
 			tint: [1, 0.96, 0.9],
-			look: ({ room, made, logo, seed }) =>
+			look: ({ room, made, logo, seed, day }) =>
 				lockerLook({
 					room,
 					team: made.team,
 					players: made.players,
 					logo,
 					home: true,
+					after: day.kind === "postgame",
 					seed,
 				}),
 		},
-		stage: ({ room, made, seed }) =>
+		stage: ({ room, made, seed, day }) =>
 			stageLocker({
 				room: room!,
 				players: made.players,
 				team: made.team,
 				seed,
+				...afterOf(day),
 			}),
-		dress: ({ pid, seed, made, hurt, look }) =>
-			lockerDress(pid, seed, made.team, true, hurt, look),
+		dress: ({ pid, seed, made, hurt, look, day }) =>
+			(day.kind === "postgame" ? postgameDress : lockerDress)(
+				pid,
+				seed,
+				made.team,
+				true,
+				hurt,
+				look,
+			),
 	},
 	visitors: {
 		room: {
@@ -232,25 +244,34 @@ const SCENES: Record<SceneId, SceneParts> = {
 			style: VISITORS_STYLE,
 			// (Under fluorescent panels: flat and a little cool.)
 			tint: [0.96, 0.98, 1],
-			look: ({ room, made, logo, seed }) =>
+			look: ({ room, made, logo, seed, day }) =>
 				lockerLook({
 					room,
 					team: made.team,
 					players: made.players,
 					logo,
 					home: false,
+					after: day.kind === "postgame",
 					seed,
 				}),
 		},
-		stage: ({ room, made, seed }) =>
+		stage: ({ room, made, seed, day }) =>
 			stageLocker({
 				room: room!,
 				players: made.players,
 				team: made.team,
 				seed,
+				...afterOf(day),
 			}),
-		dress: ({ pid, seed, made, hurt, look }) =>
-			lockerDress(pid, seed, made.team, false, hurt, look),
+		dress: ({ pid, seed, made, hurt, look, day }) =>
+			(day.kind === "postgame" ? postgameDress : lockerDress)(
+				pid,
+				seed,
+				made.team,
+				false,
+				hurt,
+				look,
+			),
 	},
 	// Before 1980, home or away (see scenes.ts).
 	oldLocker: {
@@ -270,13 +291,14 @@ const SCENES: Record<SceneId, SceneParts> = {
 					seed,
 				}),
 		},
-		stage: ({ room, made, seed }) =>
+		stage: ({ room, made, seed, day }) =>
 			stageLocker({
 				room: room!,
 				players: made.players,
 				team: made.team,
 				seed,
 				old: true,
+				...afterOf(day),
 			}),
 		dress: ({ pid, seed, hurt, look }) => oldLockerDress(pid, seed, hurt, look),
 	},
@@ -402,7 +424,28 @@ const SCENES: Record<SceneId, SceneParts> = {
 	},
 };
 
+// (After its game - see lockerScene.ts: won it or lost it.)
+const afterOf = (day: TeamDayOf) =>
+	day.kind === "postgame" ? { after: { won: day.last?.won ?? true } } : {};
+
 const noop = () => {};
+
+// WHAT IT IS MADE OF, fetched and made ahead - a little at a time, in the
+// page's spare moments (`idle`: see TeamDay.tsx) - before it is put on the
+// page: its men's bodies, its room.
+export const readyAhead = async (
+	scene: SceneId,
+	idle: () => Promise<() => number>,
+) => {
+	await loadMesh();
+	await idle();
+	const room = SCENES[scene].room;
+	if (room) {
+		await loadRoom(room.name);
+		await idle();
+	}
+	await menAhead(idle);
+};
 
 const TeamDayStage = ({
 	tid,
@@ -410,12 +453,18 @@ const TeamDayStage = ({
 	scene,
 	day,
 	playing,
+	held,
+	onShown,
 }: {
 	tid: number;
 	seed: string;
 	scene: SceneId;
 	day: TeamDayOf;
 	playing: boolean;
+	// (Not a frame drawn for now: the page round it busy.)
+	held: boolean;
+	// Its picture up the first time (see Court3D onShown).
+	onShown?: () => void;
 }) => {
 	const parts = SCENES[scene];
 	// Who it plays that day, and whose building that is in.
@@ -633,6 +682,8 @@ const TeamDayStage = ({
 				boxScore={boxScore}
 				caption={null}
 				paused={!playing}
+				held={held}
+				onShown={onShown}
 				rate={1}
 				follower={false}
 				onReady={noop}

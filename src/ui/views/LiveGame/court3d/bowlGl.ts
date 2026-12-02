@@ -7,6 +7,7 @@ import {
 	LIGHT_URL,
 	TONE_URL,
 } from "./bowlData.ts";
+import { boxInSight } from "./bowlChunks.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import {
 	FAN_CELL,
@@ -678,6 +679,10 @@ type Card = {
 	seatVao: WebGLVertexArrayObject;
 	fanVao: WebGLVertexArrayObject;
 	fan3dVao?: WebGLVertexArrayObject;
+	// What each of those reads a seat at a time (see pointFrom).
+	seatInst: Inst[];
+	fanInst: Inst[];
+	fan3dInst: Inst[];
 	// Their pictures, while they are wanted (see sheetsOf); each fan's
 	// colors, and whose they are; them all put together (see bakedOf), and
 	// whose - or that they can't be here.
@@ -766,6 +771,39 @@ const attrib = (
 	gl.enableVertexAttribArray(loc);
 	gl.vertexAttribPointer(loc, size, type, normalized, stride, offset);
 	gl.vertexAttribDivisor(loc, divisor);
+};
+
+// An attribute read a seat at a time: where it is, and how it is read.
+type Inst = {
+	loc: number;
+	buf: WebGLBuffer;
+	size: number;
+	type: number;
+	norm: boolean;
+	stride: number;
+};
+const instOf = (
+	gl: WebGL2RenderingContext,
+	prog: Prog,
+	list: [string, WebGLBuffer, number, number, boolean, number][],
+): Inst[] =>
+	list.flatMap(([name, buf, size, type, norm, stride]) => {
+		const loc = gl.getAttribLocation(prog.p, name);
+		return loc < 0 ? [] : [{ loc, buf, size, type, norm, stride }];
+	});
+// (Read from seat `first` on: on the vertex array bound.)
+const pointFrom = (gl: WebGL2RenderingContext, inst: Inst[], first: number) => {
+	for (const a of inst) {
+		gl.bindBuffer(gl.ARRAY_BUFFER, a.buf);
+		gl.vertexAttribPointer(
+			a.loc,
+			a.size,
+			a.type,
+			a.norm,
+			a.stride,
+			first * a.stride,
+		);
+	}
 };
 
 const buffer = (
@@ -993,6 +1031,10 @@ const onto = (
 	attrib(gl, seats, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
 	attrib(gl, seats, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
 	buffer(gl, model.index, gl.ELEMENT_ARRAY_BUFFER);
+	const seatInst = instOf(gl, seats, [
+		["aSeat", seatBuf, 4, gl.SHORT, false, 8],
+		["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
+	]);
 	// (Off the seats' before the quad's corners are bound: see fanVaoOf.)
 	gl.bindVertexArray(null);
 	const cornerBuf = buffer(gl, new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]));
@@ -1020,6 +1062,12 @@ const onto = (
 	};
 	const fanVao = fanVaoOf(fans);
 	const fan3dVao = fans3d ? fanVaoOf(fans3d) : undefined;
+	const fanInstOf = (prog: Prog) =>
+		instOf(gl, prog, [
+			["aSeat", seatBuf, 4, gl.SHORT, false, 8],
+			["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
+			["aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8],
+		]);
 	let bakeVao: WebGLVertexArrayObject | undefined;
 	if (fanBake) {
 		bakeVao = gl.createVertexArray();
@@ -1117,6 +1165,9 @@ const onto = (
 		shellVao,
 		seatVao,
 		fanVao,
+		seatInst,
+		fanInst: fanInstOf(fans),
+		fan3dInst: fans3d ? fanInstOf(fans3d) : [],
 		cardVao,
 		cardBuf,
 		fanBuf,
@@ -1836,6 +1887,33 @@ const KEPT_UNITS = [6, 7] as const;
 export const nearShown = (cam: Camera, bowl: Bowl) =>
 	cam.pos.y < bowl.anchors.y1 + 0.5 || cam.fwd.y > -0.25;
 
+// What of the bowl to draw, in runs (where from, how many): of its opaque
+// indices, of its seats (and the fans in them) - the pieces of it in sight,
+// the near side's left out if `away` (see nearShown).
+const runsOf = (bowl: Bowl, m: Float32Array, away: boolean) => {
+	const tris: number[] = [];
+	const seats: number[] = [];
+	const add = (runs: number[], at: number, n: number) => {
+		const k = runs.length;
+		if (n === 0) {
+			return;
+		}
+		if (k > 0 && runs[k - 2]! + runs[k - 1]! === at) {
+			runs[k - 1]! += n;
+		} else {
+			runs.push(at, n);
+		}
+	};
+	for (const ch of bowl.chunks) {
+		if ((away && ch.near) || !boxInSight(m, ch.box)) {
+			continue;
+		}
+		add(tris, ...ch.tri);
+		add(seats, ...ch.seat);
+	}
+	return { tris, seats };
+};
+
 const paint = (
 	c: Card,
 	tone: WebGLTexture,
@@ -1874,9 +1952,10 @@ const paint = (
 	// side's stands looking away from them (the broadcast's) - the near side
 	// all round it, between it and the floor.
 	const away = !nearShown(cam, bowl);
-	const opaque = bowl.opaque - (away ? bowl.near.opaque : 0);
 	const clear = bowl.clear - (away ? bowl.near.clear : 0);
-	const seats = bowl.seats - (away ? bowl.near.seats : 0);
+	// (And of that, only the pieces of it in sight - see bowlChunks.ts: so
+	// many runs of them, of its triangles, of its seats.)
+	const { tris, seats } = runsOf(bowl, m, away);
 
 	// The shell.
 	gl.useProgram(c.shell.p);
@@ -1895,7 +1974,14 @@ const paint = (
 	gl.bindVertexArray(c.shellVao);
 	const wide = bowl.index instanceof Uint32Array;
 	const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-	gl.drawElements(gl.TRIANGLES, opaque, type, 0);
+	for (let i = 0; i < tris.length; i += 2) {
+		gl.drawElements(
+			gl.TRIANGLES,
+			tris[i + 1]!,
+			type,
+			tris[i]! * (wide ? 4 : 2),
+		);
+	}
 
 	// The seats.
 	gl.useProgram(c.seats.p);
@@ -1904,13 +1990,16 @@ const paint = (
 	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
 	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
 	gl.bindVertexArray(c.seatVao);
-	gl.drawElementsInstanced(
-		gl.TRIANGLES,
-		bowl.seatModel?.index.length ?? 12,
-		gl.UNSIGNED_SHORT,
-		0,
-		seats,
-	);
+	for (let i = 0; i < seats.length; i += 2) {
+		pointFrom(gl, c.seatInst, seats[i]!);
+		gl.drawElementsInstanced(
+			gl.TRIANGLES,
+			bowl.seatModel?.index.length ?? 12,
+			gl.UNSIGNED_SHORT,
+			0,
+			seats[i + 1]!,
+		);
+	}
 
 	// The fans in them: the people rendered in Blender, once their
 	// pictures are in - painted till then.
@@ -1949,7 +2038,17 @@ const paint = (
 		]),
 	);
 	gl.bindVertexArray(fp === c.fans ? c.fanVao : c.fan3dVao!);
-	gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, seats);
+	const inst = fp === c.fans ? c.fanInst : c.fan3dInst;
+	for (let i = 0; i < seats.length; i += 2) {
+		pointFrom(gl, inst, seats[i]!);
+		gl.drawElementsInstanced(
+			gl.TRIANGLES,
+			6,
+			gl.UNSIGNED_SHORT,
+			0,
+			seats[i + 1]!,
+		);
+	}
 
 	// The pictures laid in it: the score on the ribbon.
 	gl.useProgram(c.card.p);

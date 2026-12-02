@@ -1,0 +1,194 @@
+import { COURT_H, COURT_W } from "../courtSpots.ts";
+
+// THE BOWL IN PIECES, so a camera draws only what of it is in its sight (see
+// bowlGl.ts paint): its triangles and its seats put in order, piece by piece
+// - round the building in wedges from center court, and up it in bands (the
+// lower bowl, the suites, the upper deck, the roof) - each piece with the box
+// round all of it. The near side's still last of each (see Bowl near), in
+// pieces of its own. Nothing in it changed but its order.
+
+// Wedges round the building, bands up it (feet: the tops of the lower
+// bowl, the suites, the upper deck - the roof over that).
+const WEDGES = 32;
+const BANDS = [38, 63, 100];
+// How far a fan stood up in a seat reaches past it (feet), round and up.
+const FAN_REACH = 2;
+const FAN_UP = 8.5;
+
+export type BowlChunk = {
+	// Round all of it (feet): x0, y0, z0, x1, y1, z1.
+	box: Float32Array;
+	// Its opaque indices, its seats: where they start, how many.
+	tri: readonly [number, number];
+	seat: readonly [number, number];
+	// The near side's (see Bowl near).
+	near: boolean;
+};
+
+const keyOf = (x: number, y: number, z: number) => {
+	const a = Math.atan2(y - COURT_H / 2, x - COURT_W / 2);
+	const wedge = Math.floor(((a + Math.PI) / (2 * Math.PI)) * WEDGES) % WEDGES;
+	let band = 0;
+	while (band < BANDS.length && z >= BANDS[band]!) {
+		band += 1;
+	}
+	return band * WEDGES + wedge;
+};
+const KEYS = (BANDS.length + 1) * WEDGES;
+
+type Chunkable = {
+	unit: number;
+	pos: Int16Array;
+	index: Uint16Array | Uint32Array;
+	opaque: number;
+	seats: number;
+	seat: Int16Array;
+	seatLight: Uint8Array;
+	near: { opaque: number; seats: number };
+};
+
+// Puts `bowl`'s opaque triangles and its seats in order, in place, and
+// gives back its pieces in that order: the far side and the ends first, then
+// the near side's.
+export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
+	const { unit: u, pos } = bowl;
+	const triKey = (t: number) => {
+		let x = 0;
+		let y = 0;
+		let z = 0;
+		for (let k = 0; k < 3; k++) {
+			const p = bowl.index[t * 3 + k]! * 3;
+			x += pos[p]!;
+			y += pos[p + 1]!;
+			z += pos[p + 2]!;
+		}
+		return keyOf((x * u) / 3, (y * u) / 3, (z * u) / 3);
+	};
+	const seatKey = (s: number) =>
+		keyOf(
+			bowl.seat[s * 4]! * u,
+			bowl.seat[s * 4 + 1]! * u,
+			bowl.seat[s * 4 + 2]! * u,
+		);
+	const tris = bowl.opaque / 3;
+	const nearTris = bowl.near.opaque / 3;
+	const triKeys = Int32Array.from({ length: tris }, (_, t) => triKey(t));
+	const seatKeys = Int32Array.from({ length: bowl.seats }, (_, s) =>
+		seatKey(s),
+	);
+	// (Each side's in order of its pieces, as they were within each.)
+	const orderOf = (keys: Int32Array, from: number, to: number) => {
+		const order = Array.from({ length: to - from }, (_, i) => from + i);
+		order.sort((a, b) => keys[a]! - keys[b]! || a - b);
+		return order;
+	};
+	const sides = [
+		{
+			near: false,
+			tris: orderOf(triKeys, 0, tris - nearTris),
+			seats: orderOf(seatKeys, 0, bowl.seats - bowl.near.seats),
+		},
+		{
+			near: true,
+			tris: orderOf(triKeys, tris - nearTris, tris),
+			seats: orderOf(seatKeys, bowl.seats - bowl.near.seats, bowl.seats),
+		},
+	];
+	const index = bowl.index.slice(0, bowl.opaque);
+	const seat = bowl.seat.slice();
+	const seatLight = bowl.seatLight.slice();
+	const chunks: BowlChunk[] = [];
+	let t0 = 0;
+	let s0 = 0;
+	for (const side of sides) {
+		// (Each piece's first triangle and seat in the new order.)
+		const tAt = new Int32Array(KEYS + 1);
+		const sAt = new Int32Array(KEYS + 1);
+		for (const t of side.tris) {
+			tAt[triKeys[t]! + 1]! += 1;
+		}
+		for (const s of side.seats) {
+			sAt[seatKeys[s]! + 1]! += 1;
+		}
+		for (let k = 0; k < KEYS; k++) {
+			tAt[k + 1]! += tAt[k]!;
+			sAt[k + 1]! += sAt[k]!;
+		}
+		side.tris.forEach((t, i) => {
+			const to = (t0 + i) * 3;
+			bowl.index.set(index.subarray(t * 3, t * 3 + 3), to);
+		});
+		side.seats.forEach((s, i) => {
+			const to = s0 + i;
+			bowl.seat.set(seat.subarray(s * 4, s * 4 + 4), to * 4);
+			bowl.seatLight.set(seatLight.subarray(s * 4, s * 4 + 4), to * 4);
+		});
+		for (let k = 0; k < KEYS; k++) {
+			const nt = tAt[k + 1]! - tAt[k]!;
+			const ns = sAt[k + 1]! - sAt[k]!;
+			if (nt === 0 && ns === 0) {
+				continue;
+			}
+			const box = new Float32Array([
+				Infinity,
+				Infinity,
+				Infinity,
+				-Infinity,
+				-Infinity,
+				-Infinity,
+			]);
+			const take = (x: number, y: number, z: number, r = 0, up = 0) => {
+				box[0] = Math.min(box[0]!, x - r);
+				box[1] = Math.min(box[1]!, y - r);
+				box[2] = Math.min(box[2]!, z - r);
+				box[3] = Math.max(box[3]!, x + r);
+				box[4] = Math.max(box[4]!, y + r);
+				box[5] = Math.max(box[5]!, z + up);
+			};
+			const tFrom = t0 + tAt[k]!;
+			for (let i = tFrom * 3; i < (tFrom + nt) * 3; i++) {
+				const p = bowl.index[i]! * 3;
+				take(pos[p]! * u, pos[p + 1]! * u, pos[p + 2]! * u);
+			}
+			const sFrom = s0 + sAt[k]!;
+			for (let s = sFrom; s < sFrom + ns; s++) {
+				take(
+					bowl.seat[s * 4]! * u,
+					bowl.seat[s * 4 + 1]! * u,
+					bowl.seat[s * 4 + 2]! * u,
+					FAN_REACH,
+					FAN_UP,
+				);
+			}
+			chunks.push({
+				box,
+				tri: [tFrom * 3, nt * 3],
+				seat: [sFrom, ns],
+				near: side.near,
+			});
+		}
+		t0 += side.tris.length;
+		s0 += side.seats.length;
+	}
+	return chunks;
+};
+
+// Whether any of `box` (see BowlChunk) is in the sight of the camera whose
+// matrix (column by column) is `m`.
+export const boxInSight = (m: Float32Array, box: Float32Array) => {
+	for (let r = 0; r < 3; r++) {
+		for (const sign of [1, -1]) {
+			const a = m[3]! + sign * m[r]!;
+			const b = m[7]! + sign * m[4 + r]!;
+			const c = m[11]! + sign * m[8 + r]!;
+			const d = m[15]! + sign * m[12 + r]!;
+			const x = a > 0 ? box[3]! : box[0]!;
+			const y = b > 0 ? box[4]! : box[1]!;
+			const z = c > 0 ? box[5]! : box[2]!;
+			if (a * x + b * y + c * z + d < 0) {
+				return false;
+			}
+		}
+	}
+	return true;
+};

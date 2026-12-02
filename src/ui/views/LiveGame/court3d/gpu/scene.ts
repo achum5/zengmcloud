@@ -409,6 +409,9 @@ type Scene = {
 	// (This frame's waits for it, if it was waited for: not the page's own
 	// time.)
 	waited: number;
+	// (Its first frames, under black - see Frame.warm: how many men left
+	// to be made ready the next, so many a frame.)
+	behind: number;
 	lost: boolean;
 };
 // (Every so often, ms: a frame waited for - see cardMs. Waited for once,
@@ -419,6 +422,9 @@ type Scene = {
 // own, and works out the next one after - every 2 s, a frame in 120 on
 // Alex's iPhone, 2026-12-01, of the 2 to 7 in 100 that came late.)
 const CARD_EVERY = 5000;
+// (Its first frames, under black: the page's time on them for the men made
+// ready for the first time, ms - see prepGpu.)
+const WARM_MEN_MS = 6;
 // (Sooner while the picture's size is in question: see resolution.ts
 // CARD_LOOK_MS.)
 const CARD_PARTS_EVERY = 5;
@@ -531,6 +537,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		looks: 0,
 		tested: 0,
 		waited: 0,
+		behind: 0,
 		lost: false,
 	};
 	canvas.addEventListener("webglcontextlost", () => {
@@ -837,11 +844,25 @@ export const prepGpu = (
 		// once he is made ready.)
 		const every = cut === "every" ? 1 : SLOW_EVERY;
 		sc.menCount = { made: 0, seen: 0 };
+		// (Under black, its first frames - see Frame.warm: only so many made
+		// ready for the first time a frame, the rest the next - each one,
+		// the first time, much of the page's work on the frame; all of them
+		// at once, on a phone, a second or more of its thread.)
+		const menFrom = performance.now();
+		let fresh = 0;
+		sc.behind = 0;
 		for (const one of all) {
 			if (!inSight(cam, one.st, one.body)) {
 				continue;
 			}
 			sc.menCount.seen += 1;
+			if (f.warm && !sc.ready.has(one.st.pid)) {
+				if (fresh > 0 && performance.now() - menFrom > WARM_MEN_MS) {
+					sc.behind += 1;
+					continue;
+				}
+				fresh += 1;
+			}
 			const r = readied(
 				sc,
 				cam,
@@ -1091,8 +1112,12 @@ export const prepGpu = (
 			}
 		} else if (
 			!step &&
+			!f.warm &&
 			from - sc.cardAt > (sc.soon ? CARD_LOOK_MS : CARD_EVERY)
 		) {
+			// (Never one of its first frames, under black: the card still
+			// making its programs ready, the page made to wait them out - on a
+			// phone, seconds - and nothing learned of its time on a frame.)
 			sc.looks += 1;
 			// (Not each part while the picture's size is in question: the
 			// whole of it, each time.)

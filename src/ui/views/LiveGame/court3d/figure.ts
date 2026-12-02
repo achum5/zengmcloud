@@ -185,7 +185,24 @@ export type StreetTop =
 	| "denim"
 	| "vest";
 export type StreetBottom = "joggers" | "jeans" | "shorts";
-export type StreetFit = { top: StreetTop; bottom: StreetBottom };
+// Painted on the same cut (see streetWear.ts STREET_STYLE): a T-shirt with
+// a pocket or striped, a crew a long-sleeve T-shirt, a hoodie zipped up, a
+// track jacket a quarter-zip, a jean jacket's cut a flannel shirt open over
+// a T-shirt; joggers track pants or cargos, jeans chinos, shorts cargos.
+export type StreetTopStyle =
+	| "pocket"
+	| "striped"
+	| "longSleeve"
+	| "zip"
+	| "quarterZip"
+	| "flannel";
+export type StreetBottomStyle = "trackPants" | "cargo" | "chinos";
+export type StreetFit = {
+	top: StreetTop;
+	bottom: StreetBottom;
+	topStyle?: StreetTopStyle;
+	bottomStyle?: StreetBottomStyle;
+};
 export type StaffCloth = "ref" | "suit" | "quarterZip";
 export const CAMERA_BODY = "#1c1d22";
 export const CAMERA_LENS = "#34363e";
@@ -1767,6 +1784,84 @@ const CASUAL_BOTTOM_COLORS: Record<StreetBottom, readonly string[]> = {
 	jeans: ["#2c3b57", "#3f5677", "#1f2024", "#6f86a3"],
 	shorts: ["#8e9095", "#1b1c1f", "#232c42", "#a39575"],
 };
+// Each cut painted as what else is worn so (see StreetTopStyle), so often
+// against it as it is - in the colors those come in, where they have their
+// own: a striped T-shirt's stripes; a flannel's check, and what it is open
+// over; track pants' stripes down each leg; chinos', cargos'.
+const TOP_STYLES: Partial<
+	Record<StreetTop, readonly [StreetTopStyle | undefined, number][]>
+> = {
+	tee: [
+		[undefined, 3],
+		["pocket", 1],
+		["striped", 1],
+	],
+	crew: [
+		[undefined, 1],
+		["longSleeve", 1],
+	],
+	hoodie: [
+		[undefined, 3],
+		["zip", 2],
+	],
+	track: [
+		[undefined, 3],
+		["quarterZip", 2],
+	],
+	denim: [
+		[undefined, 1],
+		["flannel", 1],
+	],
+};
+const BOTTOM_STYLES: Record<
+	StreetBottom,
+	readonly [StreetBottomStyle | undefined, number][]
+> = {
+	joggers: [
+		[undefined, 5],
+		["trackPants", 2],
+		["cargo", 2],
+	],
+	jeans: [
+		[undefined, 2],
+		["chinos", 1],
+	],
+	shorts: [
+		[undefined, 3],
+		["cargo", 2],
+	],
+};
+const STRIPED_TEES = [
+	["#ecebe6", "#1d2747"],
+	["#1d2747", "#ecebe6"],
+	["#ecebe6", "#141416"],
+	["#ecebe6", "#8a2027"],
+	["#141416", "#ecebe6"],
+] as const;
+const FLANNELS = [
+	["#8a2027", "#141416", "#efefec"],
+	["#27402f", "#1d2747", "#1b1c1f"],
+	["#2a4b8d", "#ecebe6", "#1b1c1f"],
+	["#5f6166", "#141416", "#efefec"],
+	["#a8835a", "#3a2a1e", "#efefec"],
+	["#8a2027", "#1d2747", "#8e9095"],
+] as const;
+const TRACK_PANTS = [
+	["#141416", "#ecebe6"],
+	["#1d2747", "#ecebe6"],
+	["#3d3f44", "#ecebe6"],
+	["#27402f", "#ecebe6"],
+	["#8e9095", "#141416"],
+] as const;
+const CHINOS = [
+	"#a8946c",
+	"#4e5537",
+	"#1d2747",
+	"#d6ccb8",
+	"#141416",
+	"#6e5a43",
+];
+const CARGOS = ["#4e5537", "#a8946c", "#1b1c1f", "#8e9095", "#5f5a4c"];
 const CASUAL_SHOES = [
 	["#f2f2f0", "#e2e2de"],
 	["#141416", "#2a2a2c"],
@@ -1795,14 +1890,30 @@ export const casualClothes = (
 			: CASUAL_BOTTOMS.filter(([b]) => b !== "shorts"),
 	);
 	const jacket = JACKET_COLORS[top];
-	const [shirt, second, under] = jacket
+	let [shirt, second, under]: readonly [string, string?, string?] = jacket
 		? any(jacket)
 		: [any(CASUAL_TOP_COLORS)];
-	const pants = any(CASUAL_BOTTOM_COLORS[bottom]);
+	let pants = any(CASUAL_BOTTOM_COLORS[bottom]);
 	const [shoe, sole] = any(CASUAL_SHOES);
 	const sock = rng() < 0.75 ? "#efefec" : "#1b1c1f";
 	const strings =
 		rng() < 0.55 ? shirt : lightness(shirt) < 0.45 ? "#e8e6e0" : "#26272a";
+	// (Picked after the rest, so that each man's top and bottom are what
+	// they were before there were these.)
+	const styles = TOP_STYLES[top];
+	const topStyle = styles ? pick(styles) : undefined;
+	const bottomStyle = pick(BOTTOM_STYLES[bottom]);
+	if (topStyle === "striped") {
+		[shirt, second] = any(STRIPED_TEES);
+	} else if (topStyle === "flannel") {
+		[shirt, second, under] = any(FLANNELS);
+	}
+	let stripe = pants;
+	if (bottomStyle === "trackPants") {
+		[pants, stripe] = any(TRACK_PANTS);
+	} else if (bottomStyle === "chinos" || bottomStyle === "cargo") {
+		pants = stripe = any(bottomStyle === "chinos" ? CHINOS : CARGOS);
+	}
 	const long = bottom !== "shorts";
 	return {
 		kit: {
@@ -1811,7 +1922,7 @@ export const casualClothes = (
 			number: shirt,
 			numberEdge: shirt,
 			shorts: pants,
-			stripe: pants,
+			stripe,
 			sock,
 			shoe,
 			sole,
@@ -1826,7 +1937,12 @@ export const casualClothes = (
 			sleeves: top === "tee" ? "short" : "long",
 			plain: true,
 			...(long ? { trousers: true } : {}),
-			street: { top, bottom },
+			street: {
+				top,
+				bottom,
+				...(topStyle ? { topStyle } : {}),
+				...(bottomStyle ? { bottomStyle } : {}),
+			},
 			...(top === "hoodie" ? { strings } : {}),
 			...(under ? { under } : {}),
 		},

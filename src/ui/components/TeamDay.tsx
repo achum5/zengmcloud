@@ -1,11 +1,4 @@
-import {
-	lazy,
-	Suspense,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
@@ -21,10 +14,11 @@ import {
 import { gpuHere } from "../views/LiveGame/court3d/gpu/setting.ts";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { blankIn, inkOf, type Box } from "./teamDayBlank.ts";
+import { idleSlice, onTouched, whenQuiet } from "./teamDayQuiet.ts";
 
-const Stage = lazy(
-	() => import("../views/LiveGame/court3d/teamDay/TeamDayStage.tsx"),
-);
+const stageModule = () =>
+	import("../views/LiveGame/court3d/teamDay/TeamDayStage.tsx");
+const Stage = lazy(stageModule);
 
 // (Only drawn on the graphics card: none without one fit for it.)
 let cardHere: boolean | undefined;
@@ -40,9 +34,36 @@ const hasCard = () => {
 	return cardHere;
 };
 
-// The picture, once it has been on the screen (the 3D court fetched only
-// then, after the page has painted), held still while it is off it - the
-// size of the box it is put in.
+// (How long after something is done on the page - a tap, a scroll - the
+// picture is held still, ms.)
+const HOLD_MS = 800;
+
+// Something done on the page lately (see HOLD_MS): true till it has been
+// quiet that long again.
+const useTouched = () => {
+	const [touched, setTouched] = useState(false);
+	useEffect(() => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const off = onTouched(() => {
+			setTouched(true);
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				setTouched(false);
+			}, HOLD_MS);
+		});
+		return () => {
+			off();
+			clearTimeout(timer);
+		};
+	}, []);
+	return touched;
+};
+
+// The picture, once it has been on the screen - the page done putting
+// itself together and quiet a moment, what it is made of fetched and made
+// ahead in the page's spare moments (see readyAhead) - held still while it
+// is off it, while something is done on the page (a tap, a scroll) and while
+// a sim runs: the size of the box it is put in.
 const TeamDayPicture = ({
 	tid,
 	seed,
@@ -60,6 +81,10 @@ const TeamDayPicture = ({
 	const [shown, setShown] = useState(
 		typeof document === "undefined" || !document.hidden,
 	);
+	// Its picture up: till then nothing of it to see, not even its box.
+	const [up, setUp] = useState(false);
+	const touched = useTouched();
+	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) {
@@ -82,22 +107,29 @@ const TeamDayPicture = ({
 		};
 	}, []);
 	useEffect(() => {
-		if (!seen || wanted) {
+		if (!seen || wanted || !shown || gameSimInProgress) {
 			return;
 		}
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const frame = requestAnimationFrame(() => {
-			timer = setTimeout(() => {
-				setWanted(true);
-			}, 0);
-		});
+		const stop = new AbortController();
+		void (async () => {
+			try {
+				await whenQuiet(600, stop.signal);
+				const { readyAhead } = await stageModule();
+				await readyAhead(scene, idleSlice);
+				await whenQuiet(300, stop.signal);
+				if (!stop.signal.aborted) {
+					setWanted(true);
+				}
+			} catch {
+				// (Off the screen again, or no longer this day's: see above.)
+			}
+		})();
 		return () => {
-			cancelAnimationFrame(frame);
-			clearTimeout(timer);
+			stop.abort();
 		};
-	}, [seen, wanted]);
+	}, [seen, wanted, shown, gameSimInProgress, scene]);
 	return (
-		<div ref={ref} className="team-day-picture">
+		<div ref={ref} className="team-day-picture" data-up={up ? "" : undefined}>
 			{wanted ? (
 				// (If it goes wrong, only the picture does - never the page round
 				// it - and it is tried again the next day.)
@@ -109,6 +141,10 @@ const TeamDayPicture = ({
 							scene={scene}
 							day={day}
 							playing={seen && shown}
+							held={!seen || !shown || touched || !!gameSimInProgress}
+							onShown={() => {
+								setUp(true);
+							}}
 						/>
 					</Suspense>
 				</ErrorBoundary>
@@ -117,9 +153,9 @@ const TeamDayPicture = ({
 	);
 };
 
-// What the team is doing today (see common/teamDay.ts). Asked again when
-// the league moves on - not while a sim is running: it holds till the sim
-// stops.
+// What the team is doing today (see common/teamDay.ts), asked once the page
+// is quiet a moment. Asked again when the league moves on - not while a sim
+// is running: it holds till the sim stops.
 const useTeamDayShown = (tid: number) => {
 	const mode = teamDayMode();
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
@@ -129,19 +165,27 @@ const useTeamDayShown = (tid: number) => {
 		if (gameSimInProgress) {
 			return;
 		}
-		let live = true;
+		const stop = new AbortController();
 		(async () => {
 			try {
+				// (Once the page is done putting itself together.)
+				await whenQuiet(400, stop.signal);
 				const got = await toWorker("main", "getTeamDay", tid);
-				if (live) {
-					setShown(got);
+				if (!stop.signal.aborted) {
+					// (The same as it was - a pick in the draft, a game
+					// elsewhere: the picture goes on as it is, not made again.)
+					setShown((was) =>
+						was && got && JSON.stringify(was) === JSON.stringify(got)
+							? was
+							: got,
+					);
 				}
 			} catch {
 				// (Nothing to show.)
 			}
 		})();
 		return () => {
-			live = false;
+			stop.abort();
 		};
 	}, [tid, refresh, gameSimInProgress]);
 	if (!shown || shown.day.tid !== tid) {
@@ -165,7 +209,7 @@ export const TeamDayScene = ({ tid }: { tid: number }) => {
 	const ref = useRef<HTMLDivElement | null>(null);
 	const [box, setBox] = useState<Box>();
 	const on = day?.scene !== undefined;
-	useLayoutEffect(() => {
+	useEffect(() => {
 		const self = ref.current;
 		const room = self?.parentElement;
 		if (!on || !self || !room) {
@@ -206,7 +250,8 @@ export const TeamDayScene = ({ tid }: { tid: number }) => {
 		const soon = () => {
 			frame ??= requestAnimationFrame(measure);
 		};
-		measure();
+		// (In a frame of its own: the page's layout not held up for it.)
+		soon();
 		const sized = new ResizeObserver(soon);
 		sized.observe(room);
 		// (What is in it changed - a line longer, a button more - but not
@@ -248,6 +293,8 @@ export const TeamDayScene = ({ tid }: { tid: number }) => {
 		>
 			{box ? (
 				<TeamDayPicture
+					// (Another day, another picture: made ready again first.)
+					key={`${tid}|${day.scene}|${day.seed}`}
 					tid={tid}
 					seed={day.seed}
 					scene={day.scene}

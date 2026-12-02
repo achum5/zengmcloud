@@ -1,3 +1,4 @@
+import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
 
 // THE BOWL OF THE BUILDING, BUILT IN BLENDER (see tools/court3d-arena/
@@ -126,6 +127,9 @@ export type Bowl = {
 	// last of each.
 	near: { opaque: number; clear: number; seats: number };
 	anchors: BowlAnchors;
+	// Its opaque triangles and its seats in pieces round and up it, in their
+	// order (see bowlChunks.ts): to draw only those in sight.
+	chunks: BowlChunk[];
 };
 
 export const parseBowl = (buf: ArrayBuffer): Bowl => {
@@ -201,7 +205,7 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		const index = new Uint16Array(buf.slice(at, at + ni * 2));
 		seatModel = { pos, shade, index };
 	}
-	return {
+	const bowl = {
 		points,
 		unit,
 		pos,
@@ -219,6 +223,7 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		near,
 		anchors,
 	};
+	return { ...bowl, chunks: chunkBowl(bowl) };
 };
 
 // Fetched once a visit (bump the v when bowl.py's export is run again: the

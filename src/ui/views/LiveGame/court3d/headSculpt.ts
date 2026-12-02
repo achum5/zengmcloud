@@ -842,10 +842,12 @@ export const sculptFit = (base: SculptBase, d: DrawnMarks, earSize = 1) => {
 // his ear (so far down from his mouth's corners to his chin) to his throat
 // (so far below his chin, of his eyes to his chin; so far forward from his
 // ear to his mouth's corners). His eyeball's swatch so many
-// pixels across, its iris so much of it across (a man's 12 mm on an eyeball
-// 24 mm round), his pupil so much; his iris's streaks round it, so many,
-// so much lighter or darker; its white darker so much to its edge from so
-// far out, and so much under his upper lid. His lashes along his lids'
+// pixels across, its iris so much of it across (more than a man's 12 mm on
+// an eyeball 24 mm round, his eyes being drawn big: his lids over its top
+// and its foot, as a man's are, not a stare), his pupil so much; his iris's
+// streaks round it, so many, so much lighter or darker; its white (not
+// white as paper: an eye's, in his head's shade) darker so much to its edge
+// from so far out, and so much under his upper lid. His lashes along his lids'
 // edges, so much darker. His hair's edge soft over so much (pixels); down
 // the back of his head, the middle of it, so far down from his eyes to his
 // chin (hanging long, so far), by his temple no lower than so far, soft
@@ -859,12 +861,12 @@ const LOOK = {
 	beardEdge: 6,
 	beardHairs: { solid: 0.94, vary: 0.12 },
 	jaw: { angle: 0.3, throat: 0.08, at: 0.5 },
-	iris: 0.5,
-	pupil: 0.2,
+	iris: 0.68,
+	pupil: 0.24,
 	streaks: { n: 48, vary: 0.35 },
-	white: [226, 220, 210] as const,
-	whiteEdge: { from: 0.6, dark: 0.1 },
-	lidShade: 0.22,
+	white: [196, 188, 178] as const,
+	whiteEdge: { from: 0.55, dark: 0.3 },
+	lidShade: 0.5,
 	lash: 0.6,
 	hairSoft: 1,
 	nape: { short: 0.7, long: 1.3, temple: 0.35, soft: 0.1 },

@@ -271,7 +271,7 @@ describe("his sculpted head to draw", () => {
 		const front = eye.reduce((a, o) => (ears[o + 5]! > ears[a + 5]! ? o : a));
 		const side = eye.find((o) => Math.abs(ears[o + 5]!) < 0.3)!;
 		expect(px(front)).toBeLessThan(40);
-		expect(px(side)).toBeGreaterThan(150);
+		expect(px(side)).toBeGreaterThan(110);
 		// (Its skin's own swatch, top right.)
 		expect([...data.subarray((w - 1) * 4, w * 4)]).toEqual([...SKIN, PIC_SKIN]);
 	});
