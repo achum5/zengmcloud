@@ -3,8 +3,8 @@
 // frames not waited for and the page's work on each worked out ahead, as
 // in a game - as it is, then a part of what the card draws left out or
 // drawn more simply, as it is again, the next part, as it is again... (the
-// men's bodies a size coarser, their reflections, their bodies, the men
-// left out) - and the page's time in each frame
+// men left out, their bodies a size coarser, their bodies left out) - and
+// the page's time in each frame
 // (the middle one of each way), frames a second, the card's own time on a
 // frame (of those it was waited for, every few frames, the mean - the
 // longest and shortest tenth left out: a phone's clock tells it to the ms
@@ -33,7 +33,10 @@
 // the numbers not sent 0.4 now only the hands in use are sent. And against
 // 17.4: the bodies a size coarser 4.5, left out 7.9, drawn twice over 7.8
 // more - with one man's pictures for all, or one man's paint, nothing
-// either: what costs is how many faces they have (see men.ts LOD_TALL).)
+// either: what costs is how many faces they have (see men.ts LOD_TALL).
+// With fewer of them, against 15.8 to 17.5: a size coarser 3.3, the
+// bodies 7.7, the men 7.7, reflections 0.2 - and in play the card 8 to 12
+// ms a frame, 58 to 59 frames a second.)
 
 import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
@@ -76,15 +79,20 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
+// (No men first, and as it is three times after: in Alex's tests of
+// 2026-12-02 the card was 14 to 17.5 ms a frame as it was, every time -
+// but 9 the one time after no men, at the end, twice. Is the card quicker
+// for a while after it, and how long?)
 export const BENCH_STEPS: readonly BenchStep[] = [
+	AS_IS,
+	AS_IS,
+	{ name: "no men", free: true, ahead: true, cut: "men" },
+	AS_IS,
+	AS_IS,
 	AS_IS,
 	{ name: "bodies coarser", free: true, ahead: true, cut: "coarse" },
 	AS_IS,
-	{ name: "no reflections", free: true, ahead: true, cut: "shine" },
-	AS_IS,
 	{ name: "no bodies", free: true, ahead: true, cut: "bodies" },
-	AS_IS,
-	{ name: "no men", free: true, ahead: true, cut: "men" },
 	AS_IS,
 	// (Their hair, once it is on: see hair3d.ts.)
 	...(HAIR3D.on
