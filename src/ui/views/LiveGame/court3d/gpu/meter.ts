@@ -9,7 +9,8 @@
 // part of it that took longest, how much was asked of the card a frame (see
 // glCount.ts), the men made ready a frame, the picture's size (and the
 // page's sheet's - see floor.ts PageSheet), where the browser tells the
-// page's memory, and a check of the page's own speed (see speedCheck).
+// page's memory, a check of the page's own speed (see speedCheck), and how
+// often the browser cleared up after the page (see watchClears).
 // (Paused, the picture is drawn slower on purpose - see pace.ts: those
 // frames left out of all of it, the time paused told on its own.)
 
@@ -156,6 +157,7 @@ export const meterTick = (
 ) => {
 	const last = m.lastAt;
 	m.lastAt = now;
+	watchClears(now);
 	const calls = gl?.calls ?? 0;
 	const draws = gl?.draws ?? 0;
 	const faces = gl?.faces ?? 0;
@@ -195,8 +197,9 @@ export const meterTick = (
 				.slice(0, 4)
 				.map(([k, ms]) => `${k} ${Math.round(ms)}`);
 			const cut = sinceCut(now);
+			const cleared = clearedIn(now - gap, now);
 			m.slow.gap = gap;
-			m.slow.text = `${Math.round(gap)} ms · work ${Math.round(workMs)}${most.length > 0 ? ` (${most.join(", ")})` : ""}${where ? ` · ${where}` : ""}${cut ? ` · ${cut}` : ""}`;
+			m.slow.text = `${Math.round(gap)} ms · work ${Math.round(workMs)}${most.length > 0 ? ` (${most.join(", ")})` : ""}${where ? ` · ${where}` : ""}${cut ? ` · ${cut}` : ""}${cleared ? ` · ${cleared}` : ""}`;
 		}
 	}
 	slowOut(m, now);
@@ -324,7 +327,7 @@ export const meterTick = (
 		m.loggedAt = now;
 		const since = sinceText(m, now);
 		logLine(
-			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${since ? ` · ${since}` : ""}`,
+			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText()}${since ? ` · ${since}` : ""}`,
 		);
 		m.since = { from: now, n: 0, shots: new Map(), paused: 0 };
 		m.wholes = [];
@@ -381,6 +384,68 @@ const speedCheck = (): string => {
 	const things = perMs(madeBatch);
 	return `speed check ${Math.round(sums / 1000)}k sums, ${Math.round(things / 1000)}k things made a ms`;
 };
+
+// THE BROWSER CLEARING UP AFTER THE PAGE (its garbage collection), watched:
+// a little thing made each frame and let go of at once - gone at the next
+// clear-up, and told so (FinalizationRegistry); and one a second kept a few
+// seconds first, long enough to be counted among what the page keeps - gone
+// only when the browser clears up through all of that (most of all the
+// game's staged moves), the long kind. How many of each since the log's
+// last line; and a slow frame with one in it says so. (Told a little after
+// each, and two told together counted once: at least so many.)
+const KEEP_MS = 3000;
+// (Told this near together: one clear-up.)
+const TOGETHER_MS = 4;
+const clears = { n: 0, full: 0, at: -Infinity, fullAt: -Infinity };
+const gone =
+	typeof FinalizationRegistry === "undefined"
+		? undefined
+		: new FinalizationRegistry<boolean>((longKept) => {
+				const now = performance.now();
+				if (longKept) {
+					if (now - clears.fullAt > TOGETHER_MS) {
+						clears.full += 1;
+					}
+					clears.fullAt = now;
+				} else {
+					if (now - clears.at > TOGETHER_MS) {
+						clears.n += 1;
+					}
+					clears.at = now;
+				}
+			});
+const longKept: { at: number; it: object }[] = [];
+const watchClears = (now: number) => {
+	if (!gone) {
+		return;
+	}
+	gone.register({}, false);
+	if (now - (longKept.at(-1)?.at ?? -Infinity) >= 1000) {
+		const it = {};
+		gone.register(it, true);
+		longKept.push({ at: now, it });
+	}
+	while (longKept.length > 0 && now - longKept[0]!.at > KEEP_MS) {
+		longKept.shift();
+	}
+};
+// (Into the log: since its last line - then counted from 0 again.)
+const clearsText = (): string => {
+	if (!gone) {
+		return "";
+	}
+	const text = ` · memory cleared ${clears.n} times (${clears.full} through all of it)`;
+	clears.n = 0;
+	clears.full = 0;
+	return text;
+};
+// (A slow frame: the browser cleared up while it was waited for.)
+const clearedIn = (from: number, to: number): string | undefined =>
+	clears.fullAt >= from && clears.fullAt <= to
+		? "memory cleared through all of it"
+		: clears.at >= from && clears.at <= to
+			? "memory cleared"
+			: undefined;
 
 // The card's time on a frame, and on each part that took it any.
 const cardText = (card: Record<string, number>) => {
