@@ -178,6 +178,9 @@ export type Placed = {
 	hips?: number;
 	// A white towel round his neck (see gpu/scene.ts).
 	towel?: boolean;
+	// Sat up high - on a table, his legs hanging: his hips lifted as high
+	// as `hips` has them.
+	high?: true;
 };
 
 // THE COACHES: the head coach (his own face, as at his games - see crewFor)
@@ -288,11 +291,18 @@ export type Take = { ms: number; cam: Shot["cam"] | Shot["cam"][] };
 // How high a man is, stood and sat: the top of his head.
 export const STOOD = 6.4;
 const SAT = 4.5;
+// (Sat up on something high: his head this much over his hips.)
+const SAT_HEAD = 2.7;
 export type Stood = { x: number; y: number; top: number };
 const menAt = (placed: Placed[], t: number): Stood[] =>
 	placed.map((s) => {
 		const st = castState(s.pid, s.beats, t % DAY_LOOP, () => 0);
-		return { x: st.x, y: st.y, top: s.hips === undefined ? STOOD : SAT };
+		return {
+			x: st.x,
+			y: st.y,
+			// (Sat up high, his head as much higher.)
+			top: s.hips === undefined ? STOOD : s.high ? s.hips + SAT_HEAD : SAT,
+		};
 	});
 
 // HOW MUCH A MAN IS IN THE WAY OF A CAMERA: not at all, unless he is in its
@@ -422,7 +432,10 @@ export const assemble = ({
 		let z = lifts.get(s.pid);
 		if (z === undefined) {
 			const pelvis = skeleton(body, poseAt(s.anim, 0)).pelvis.u;
-			z = Math.max(-0.2, Math.min(0.35, s.hips - pelvis));
+			z = Math.max(
+				-0.2,
+				s.high ? s.hips - pelvis : Math.min(0.35, s.hips - pelvis),
+			);
 			lifts.set(s.pid, z);
 		}
 		return z;

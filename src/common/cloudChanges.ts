@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 958,
+		date: "2026-12-02",
+		text: "Days off on the roster's Team Day picture now show the team's training room, built from real NBA training facility tours: whoever is hurt is in for treatment on the tables with the trainers, and the rest are getting loose in a cold tub, a recliner or stretching on the mat, with the practice court through the window. The All-Star break is spent there too, and about one day off in three they hang out in the locker room instead.",
+	},
+	{
 		n: 957,
 		date: "2026-12-02",
 		text: "3D games: the names and numbers on the backs of jerseys are bigger, sized like real ones in play, and the same real size on every player. The lettering is twice as sharp up close, and long names still bend round the number.",

@@ -524,7 +524,7 @@ export const paintBoard = (
 	g.restore();
 };
 
-const paintScreen = (
+export const paintScreen = (
 	g: CanvasRenderingContext2D,
 	s: PicSlot,
 	logo: HTMLCanvasElement | undefined,

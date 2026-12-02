@@ -79,6 +79,11 @@ import {
 } from "./roadGymScene.ts";
 import { practiceDress, stageShootaround } from "./shootaroundScene.ts";
 import {
+	stageTraining,
+	TRAINING_STYLE,
+	trainingLook,
+} from "./trainingScene.ts";
+import {
 	stageWarRoom,
 	WAR_NIGHT_STYLE,
 	WAR_STYLE,
@@ -365,6 +370,26 @@ const SCENES: Record<SceneId, SceneParts> = {
 				players: made.players,
 				team: made.team,
 				day: "practice",
+				seed,
+			}),
+		dress: ({ pid, seed, made, hurt, look }) =>
+			gymDress(pid, seed, made.team, hurt, look),
+	},
+	// A day off (see scenes.ts): its training room.
+	training: {
+		room: {
+			name: "training",
+			style: TRAINING_STYLE,
+			// (Under fluorescent panels: flat, a little cool.)
+			tint: [0.97, 0.99, 1],
+			look: ({ room, made, logo }) =>
+				trainingLook({ room, team: made.team, logo }),
+		},
+		stage: ({ room, made, seed }) =>
+			stageTraining({
+				room: room!,
+				players: made.players,
+				team: made.team,
 				seed,
 			}),
 		dress: ({ pid, seed, made, hurt, look }) =>
