@@ -15349,6 +15349,11 @@ export const bodyOf = (
 	};
 };
 
+// (A typical man's, made once: what a leg's reach is worked out on when no
+// man's own is given - asked for many times a frame. Never changed.)
+let typical: Body | undefined;
+const typicalBody = (): Body => (typical ??= bodyOf());
+
 // A raised arm's cartoon stretch, over its own length (see stretchOf).
 const STRETCH = 0.16;
 
@@ -15491,7 +15496,7 @@ export const legDown = (
 	hip: number,
 	knee: number,
 	wide: number,
-	b: Body = bodyOf(),
+	b: Body = typicalBody(),
 ): number => {
 	const rad = Math.PI / 180;
 	return (
@@ -15507,7 +15512,7 @@ export const legReachTo = (
 	knee: number,
 	wide: number,
 	down: number,
-	b: Body = bodyOf(),
+	b: Body = typicalBody(),
 ): [number, number] => {
 	const rad = Math.PI / 180;
 	const thigh = inPlane(b.thigh, wide);
@@ -15528,7 +15533,7 @@ export const legReachTo = (
 		Math.atan2(shin * Math.sin(k), thigh + shin * Math.cos(k));
 	return [h / rad, k / rad];
 };
-export const flexOf = (q: Pose, b: Body = bodyOf()): number => {
+export const flexOf = (q: Pose, b: Body = typicalBody()): number => {
 	if (q.plant === 0) {
 		return 0;
 	}
@@ -15554,7 +15559,7 @@ export const flexOf = (q: Pose, b: Body = bodyOf()): number => {
 // Pulled up mid-stride - or stood a moment between one run and the next -
 // the foot up off the floor comes down where it is, `w` of the way (0 to 1):
 // not left hanging in the air. (The one already down stays as it is.)
-export const footDown = (q: Pose, w: number, b: Body = bodyOf()): Pose => {
+export const footDown = (q: Pose, w: number, b: Body = typicalBody()): Pose => {
 	if (w <= 0) {
 		return q;
 	}
