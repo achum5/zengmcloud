@@ -452,6 +452,60 @@ describe("the locker room", () => {
 	});
 });
 
+describe("the locker room after the game", () => {
+	let room: Room;
+	beforeAll(async () => {
+		room = await roomOf("locker");
+	});
+	test("the whole team back, no coaches, towels, the same day alike", () => {
+		const seed = "1|postgame|7";
+		const before = stageLocker({ room, players, team, seed });
+		const won = stageLocker({
+			room,
+			players,
+			team,
+			seed,
+			after: { won: true },
+		});
+		const lost = stageLocker({
+			room,
+			players,
+			team,
+			seed,
+			after: { won: false },
+		});
+		assert.isAbove(won.seated.length, before.seated.length);
+		assert.strictEqual(won.cast!.length, 0);
+		const body = bodyOf(78, 215);
+		const towels = won.moment(0, () => body).players.filter((p) => p.towel);
+		assert.isAtLeast(towels.length, 2);
+		// (After a loss: nobody laughing.)
+		for (let t = 0; t < DAY_LOOP; t += 500) {
+			for (const p of lost.moment(t, () => body).players) {
+				assert.notStrictEqual(p.anim, "sitLaugh", `${p.pid} at ${t}`);
+			}
+		}
+		assert.deepStrictEqual(
+			stageLocker({ room, players, team, seed, after: { won: true } }).seated,
+			won.seated,
+		);
+		goesRound(won);
+		goesRound(lost);
+	});
+	test("street clothes on the hangers, the uniform on him", () => {
+		const look = lockerLook({
+			room,
+			team,
+			players,
+			logo: undefined,
+			home: true,
+			after: true,
+			seed: "1|postgame|7",
+		});
+		assert.strictEqual(look.hide, 2 ** 20 - 2 ** 15);
+	});
+});
+
 describe("the old locker room", () => {
 	let room: Room;
 	beforeAll(async () => {
@@ -549,6 +603,13 @@ describe("which place a day is seen in", () => {
 		assert.isUndefined(sceneOf(day("live"), "on"));
 		assert.strictEqual(sceneOf(day("practice"), "locker"), "locker");
 		assert.strictEqual(sceneOf(day("shootaround"), "on"), "shootaround");
+		// (After its game: the room it was in, home or away.)
+		assert.strictEqual(sceneOf(day("postgame"), "on"), "locker");
+		assert.strictEqual(sceneOf(day("postgame", 4), "on"), "visitors");
+		assert.strictEqual(
+			sceneOf({ ...day("postgame"), season: 1975 }, "on"),
+			"oldLocker",
+		);
 	});
 	test("nothing from before its time", () => {
 		const then = (kind: TeamDay["kind"], season: number, homeTid = 3) => ({
@@ -590,7 +651,7 @@ describe("which place a day is seen in", () => {
 		assert.strictEqual(on("lockerRoom", 5, { season: 1989 }), "visitors");
 		assert.strictEqual(on("lockerRoom", 5, { season: 1975 }), "oldLocker");
 	});
-	test("the hotel on one day of flying in three", () => {
+	test("the plane every day of flying", () => {
 		const fly = (gid: number, season = 2025) =>
 			sceneOf(
 				{
@@ -600,7 +661,7 @@ describe("which place a day is seen in", () => {
 				},
 				"on",
 			);
-		assert.strictEqual(fly(6), "hotel");
+		assert.strictEqual(fly(6), "plane");
 		assert.strictEqual(fly(7), "plane");
 		assert.strictEqual(fly(8), "plane");
 		assert.isUndefined(fly(6, 1989));

@@ -502,6 +502,9 @@ type Props = {
 	preview?: boolean;
 	// No game: a scene of its own, in place of the warm-ups (see authored.ts).
 	authored?: Authored;
+	// Not a frame drawn or stepped for now - the page round it busy (see
+	// TeamDay.tsx): held where it is, on again from there.
+	held?: boolean;
 	// A play the page asks to see again (a highlight tapped): the line that
 	// ended at `cursor`, shown again each time `n` goes up (see askedReplay).
 	replayAsk?: { n: number; cursor: number };
@@ -530,6 +533,29 @@ const cardPlace = (gid: number | undefined, scene: boolean) =>
 		? `scene ${Math.floor(-gid / 100_000)}`
 		: "game";
 
+// The building's boards, painted the first time any of them is looked at:
+// never, where there are none (a room of a team's day - see TeamDay.tsx).
+const boardsWhenSeen = (
+	paint: () => ReturnType<typeof paintBoards>,
+): ReturnType<typeof paintBoards> => {
+	let made: ReturnType<typeof paintBoards> | undefined;
+	const of = () => (made ??= paint());
+	return {
+		get wall() {
+			return of().wall;
+		},
+		get ribbon() {
+			return of().ribbon;
+		},
+		get end() {
+			return of().end;
+		},
+		get table() {
+			return of().table;
+		},
+	};
+};
+
 const Court3D = ({
 	events,
 	cursor,
@@ -550,6 +576,7 @@ const Court3D = ({
 	onFail,
 	onLost,
 	preview = false,
+	held = false,
 	authored: authoredProp,
 	replayAsk,
 	onShots,
@@ -1030,7 +1057,7 @@ const Court3D = ({
 						stands(up as 0 | 1 | 2, crowd, 0),
 					) as [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement],
 				}),
-			boards: paintBoards(h, a, ads),
+			boards: boardsWhenSeen(() => paintBoards(h, a, ads)),
 			stanchionAds: ads.map((ad) => paintStanchionAd(ad)),
 			tableTop: table.top,
 			tableFront: table.front,
@@ -2132,6 +2159,7 @@ const Court3D = ({
 		eventsLength: stagedLength(events, timeline),
 		preview,
 		authored,
+		held,
 	});
 	live.current = {
 		cursor,
@@ -2174,6 +2202,7 @@ const Court3D = ({
 		eventsLength: stagedLength(events, timeline),
 		preview,
 		authored,
+		held,
 	};
 
 	// A highlight tapped: that play again, the game held while it shows -
@@ -2925,9 +2954,11 @@ const Court3D = ({
 					const making =
 						gpu && stillMaking(gpu.gl)
 							? "programs"
-							: headsDue.current > 0 || facesDue.current > 0
-								? "heads"
-								: undefined;
+							: gpu && gpu.behind > 0
+								? "men"
+								: headsDue.current > 0 || facesDue.current > 0
+									? "heads"
+									: undefined;
 					if (
 						(warm.onTime >= WARM_ON_TIME && !making) ||
 						shownAt - warm.first >= WARM_MOST_MS
@@ -3116,6 +3147,7 @@ const Court3D = ({
 		const stop = runFrames({
 			canvas: canvasRef.current,
 			pacing,
+			held: () => live.current.held,
 			// (Paused, under a test of the card - see bench.ts: the moment
 			// it is paused on drawn at the full rate, the same for each way
 			// it is drawn.)

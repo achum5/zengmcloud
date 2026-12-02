@@ -1,6 +1,6 @@
 import { bowlMatrix, TONE_URL } from "../bowlData.ts";
 import type { Camera } from "../camera.ts";
-import { buffer, compile, rgb, type Prog } from "../gpu/gl.ts";
+import { buffer, compileSoon, rgb, type Prog } from "../gpu/gl.ts";
 import type { VenueFloor } from "../scene.ts";
 
 // A ROOM OF ITS OWN, BUILT IN BLENDER (see tools/team-day/roomkit.py and
@@ -213,6 +213,9 @@ export const loadRoom = (name: string): Promise<RoomData | undefined> => {
 						img.src = `/img/team-day/${name}-light.webp?v=${ROOM_V}`;
 					}),
 				]);
+				// (Its pixels made ready off the page's thread, before it is
+				// sent to the card.)
+				await light.decode().catch(() => undefined);
 				return { room: parseRoom(buf), light };
 			} catch {
 				loading.delete(name);
@@ -672,25 +675,35 @@ const roleOf = (style: RoomStyle, name: string) =>
 								? ROLE_TILE
 								: 0;
 
-const start = (
+// (Its program made while the card goes on drawing - nothing of the room
+// drawn till it is: see paintRoomOn.)
+const progSoon = (
 	gl: WebGL2RenderingContext,
 	data: RoomData,
 	style: RoomStyle,
-): Card | undefined => {
-	const { room } = data;
-	const prog = compile(
+) =>
+	compileSoon(
 		gl,
 		VERT,
 		fragOf(
-			Math.max(1, room.materials.length),
+			Math.max(1, data.room.materials.length),
 			style.exposure ?? 0.35,
 			!!style.floor,
 			Object.keys(style.tile ?? {}).length > 0,
 		),
 	);
-	if (!prog) {
-		return undefined;
-	}
+const making = new WeakMap<
+	WebGL2RenderingContext,
+	{ room: Room; style: RoomStyle; made: () => Prog | null | undefined }
+>();
+
+const start = (
+	gl: WebGL2RenderingContext,
+	data: RoomData,
+	style: RoomStyle,
+	prog: Prog,
+): Card | undefined => {
+	const { room } = data;
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
 	const bufs: WebGLBuffer[] = [];
@@ -861,11 +874,21 @@ export const paintRoomOn = (
 ): boolean => {
 	let c = cards.get(gl);
 	if (c === undefined || (c && (c.room !== data.room || c.style !== style))) {
+		let soon = making.get(gl);
+		if (!soon || soon.room !== data.room || soon.style !== style) {
+			soon = { room: data.room, style, made: progSoon(gl, data, style) };
+			making.set(gl, soon);
+		}
+		const prog = soon.made();
+		if (prog === undefined) {
+			return false;
+		}
+		making.delete(gl);
 		if (c) {
 			stop(gl, c);
 		}
 		try {
-			c = start(gl, data, style) ?? null;
+			c = prog ? (start(gl, data, style, prog) ?? null) : null;
 		} catch {
 			c = null;
 		}

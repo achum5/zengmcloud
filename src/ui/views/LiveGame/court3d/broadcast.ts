@@ -295,17 +295,20 @@ export const NARROW_W = 560;
 // device by), just keeping the game going when the picture is off the screen
 // (scrolled away to the box score) - and, in a background tab, which gets no
 // animation frames, kept going a few times a second anyway, or a hidden tab
-// would hold up everyone watching. The way to stop them.
+// would hold up everyone watching. (`held`: nothing at all for now, the
+// page round it busy - see TeamDay.tsx.) The way to stop them.
 export const runFrames = ({
 	canvas,
 	pacing,
 	still,
 	tick,
+	held,
 }: {
 	canvas: HTMLCanvasElement | null;
 	pacing: Pace;
 	still: () => boolean;
 	tick: (now: number, draw: boolean, still: boolean) => void;
+	held?: () => boolean;
 }): (() => void) => {
 	let onScreen = true;
 	const seen =
@@ -319,6 +322,9 @@ export const runFrames = ({
 	}
 	let raf = requestAnimationFrame(function frame(now) {
 		raf = requestAnimationFrame(frame);
+		if (held?.()) {
+			return;
+		}
 		if (!onScreen) {
 			tick(now, false, true);
 			return;
@@ -332,7 +338,7 @@ export const runFrames = ({
 		drawn(pacing, now, performance.now() - began, paused);
 	});
 	const interval = setInterval(() => {
-		if (document.hidden) {
+		if (document.hidden && !held?.()) {
 			tick(performance.now(), false, true);
 		}
 	}, 250);

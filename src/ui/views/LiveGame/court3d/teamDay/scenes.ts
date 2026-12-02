@@ -28,20 +28,12 @@ const onTheBus = (day: TeamDay) =>
 	day.game.gid % 3 === 2 &&
 	!before(day, BUS_FROM);
 
-// A day flying out, one in three: the lobby of its hotel that night, in
-// (see hotelScene.ts).
-const atTheHotel = (day: TeamDay) =>
-	day.game !== undefined && day.game.gid % 3 === 0;
-
 const SCENE_OF: Partial<
 	Record<TeamDay["kind"], (day: TeamDay) => SceneId | undefined>
 > = {
-	plane: (day) =>
-		before(day, OWN_PLANE_FROM)
-			? undefined
-			: atTheHotel(day)
-				? "hotel"
-				: "plane",
+	// (Every day flying out on its plane - the hotel's lobby only a place to
+	// look at: see setting.ts.)
+	plane: (day) => (before(day, OWN_PLANE_FROM) ? undefined : "plane"),
 	// (Its own, at home; the visitors' room in somebody else's building.)
 	lockerRoom: (day) =>
 		onTheBus(day)
@@ -51,6 +43,13 @@ const SCENE_OF: Partial<
 				: !day.game || day.game.homeTid === day.tid
 					? "locker"
 					: "visitors",
+	// After its game: the same room, its game over (see lockerScene.ts).
+	postgame: (day) =>
+		before(day, OLD_ROOM_BEFORE)
+			? "oldLocker"
+			: !day.game || day.game.homeTid === day.tid
+				? "locker"
+				: "visitors",
 	shootaround: (day) => (onTheBus(day) ? "bus" : "shootaround"),
 	// Its own gym: at practice, at camp; a few of them working out in the
 	// offseason and over the All-Star break; nobody, its season over (see

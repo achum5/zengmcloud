@@ -38,6 +38,7 @@ export type TeamDayKind =
 	| "live"
 	| "shootaround"
 	| "lockerRoom"
+	| "postgame"
 	| "plane"
 	| "practice"
 	| "allStarBreak"
@@ -229,11 +230,26 @@ const dayOf = (input: TeamDayInput): TeamDay => {
 	const next = games.find(
 		(game) => !game.played && (today === undefined || game.at >= today),
 	);
+	if (today !== undefined && input.tradeDeadline === today) {
+		return about(next, "tradeDeadline");
+	}
+	// Its game the last night played, over as the pages show it: in the
+	// locker room after it, till the next night is played.
+	if (
+		last !== undefined &&
+		input.lastNight !== undefined &&
+		last.at >= input.lastNight
+	) {
+		const day = about(last, "postgame");
+		delete day.inNights;
+		if (cityOf(last.homeTid) !== cityOf(tid)) {
+			day.road = true;
+			day.city = cityOf(last.homeTid);
+		}
+		return day;
+	}
 	if (today === undefined) {
 		return about(next, "practice");
-	}
-	if (input.tradeDeadline === today) {
-		return about(next, "tradeDeadline");
 	}
 
 	// Where it is: where its last game was (home, before its first).
@@ -320,6 +336,16 @@ export const teamDayCaption = (
 				home ? "Locker room" : "Visitors' locker room",
 				vs && `${vs}${when}`,
 			);
+		case "postgame": {
+			// Its score first: "W 112-104 vs Nuggets".
+			const pts = game?.pts;
+			if (!pts) {
+				return and("Postgame", vs);
+			}
+			const [mine, theirs] = home ? pts : [pts[1], pts[0]];
+			const res = mine > theirs ? "W" : mine < theirs ? "L" : "T";
+			return and("Postgame", `${res} ${mine}-${theirs}${vs ? ` ${vs}` : ""}`);
+		}
 		case "plane": {
 			const to = game ? teamOf(game.homeTid)?.region : undefined;
 			const where = home ? "Flying home" : to ? `Flying to ${to}` : "Flying";

@@ -173,6 +173,52 @@ describe("teamDayOf", () => {
 		).toBe("practice");
 	});
 
+	test("its game last night, over: in the locker room after it", () => {
+		const won: TeamDayGame = {
+			...game("2026-01-09", 0, 1, true),
+			pts: [112, 104],
+		};
+		const games = [won, game("2026-01-11", 4, 0)];
+		const over = { games, lastNight: N("2026-01-09") };
+		const day = teamDayOf(base(over));
+		expect(day.kind).toBe("postgame");
+		expect(day.game).toBe(won);
+		expect(day.inNights).toBeUndefined();
+		expect(day.road).toBeUndefined();
+		expect(caption(over)).toBe("Postgame · W 112-104 vs Nuggets");
+		// (Away: the visitors' room in their building.)
+		const lost: TeamDayGame = {
+			...game("2026-01-09", 1, 0, true),
+			pts: [110, 99],
+		};
+		const away = { games: [lost], lastNight: N("2026-01-09") };
+		expect(teamDayOf(base(away)).road).toBe(true);
+		expect(teamDayOf(base(away)).city).toBe("Denver");
+		expect(caption(away)).toBe("Postgame · L 99-110 at Nuggets");
+		// (Tonight's game too, the second of a back-to-back: still last
+		// night's, till tonight's is played.)
+		const b2b = [won, game("2026-01-10", 0, 4, false, 100)];
+		expect(
+			teamDayOf(base({ games: b2b, lastNight: N("2026-01-09") })).kind,
+		).toBe("postgame");
+		// (Its game not the last night played: its day as before.)
+		expect(
+			teamDayOf(
+				base({
+					games: [won, game("2026-01-11", 1, 0)],
+					lastNight: N("2026-01-10"),
+				}),
+			).kind,
+		).toBe("plane");
+		// (Being played live: live.)
+		const live = game("2026-01-10", 0, 4, false, 100);
+		expect(
+			teamDayOf(
+				base({ games: [won, live], lastNight: N("2026-01-09"), liveGid: 100 }),
+			).kind,
+		).toBe("live");
+	});
+
 	test("trade deadline day", () => {
 		const games = [game("2026-02-05", 0, 1)];
 		expect(
@@ -339,6 +385,13 @@ describe("teamDayOf", () => {
 			expect(teamDayOf(base({ games, dated: false, today: 5 })).kind).toBe(
 				"shootaround",
 			);
+		});
+
+		test("the day after its game, the locker room after it", () => {
+			const games = [day(4, 1, 0, true), day(5, 0, 4)];
+			expect(
+				teamDayOf(base({ games, dated: false, today: 5, lastNight: 4 })).kind,
+			).toBe("postgame");
 		});
 
 		test("a second road game in the same city is the locker room", () => {
