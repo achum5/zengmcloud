@@ -4509,24 +4509,38 @@ const doingNow = (
 		// both hands on it for a frame and off it the next.)
 		const from = Math.max(seg.t0, seg.t1 - GRIP_MS);
 		grip = smooth01((t - from) / Math.max(1, seg.t1 - from));
-	} else if (seg && t - seg.t0 < LET_GO_MS) {
+	} else if (seg) {
 		// (Gone from him - or put on the floor: his hands come off it as he
 		// pushes it down, not out of the air.)
 		// (From as far as they had closed on it: picked up and put straight
 		// back down, not all the way.)
 		// (Not off one hand - pulled round in a spin, laid up, say - as if
 		// he had had it in both.)
-		const was = tl.ball[bi - 1];
-		const by = actAt(tr, seg.t0 - 1);
+		// (And from when it left his hold, past a dribble begun and lost
+		// before his hands were off it - knocked away as he puts it down: not
+		// both hands thrown off it in a frame as it goes.)
+		let k = bi - 1;
+		let off = seg.t0;
+		const put = tl.ball[k];
 		if (
+			put?.kind === "hold" &&
+			put.pid === pid &&
+			put.style !== "hold" &&
+			seg.t0 - put.t0 < LET_GO_MS
+		) {
+			off = put.t0;
+			k -= 1;
+		}
+		const was = tl.ball[k];
+		const by = t - off < LET_GO_MS ? actAt(tr, off - 1) : undefined;
+		if (
+			t - off < LET_GO_MS &&
 			was?.kind === "hold" &&
 			was.pid === pid &&
 			was.style === "hold" &&
 			!(by && gripOf(by.anim) !== "two")
 		) {
-			grip =
-				closedOn(tl, pid, bi - 1, seg.t0) *
-				(1 - smooth01((t - seg.t0) / LET_GO_MS));
+			grip = closedOn(tl, pid, k, off) * (1 - smooth01((t - off) / LET_GO_MS));
 		}
 	}
 	return {
@@ -6011,15 +6025,21 @@ export const evalPlayer = (
 				};
 			}
 			const pace = paceOver(tr, t);
-			const ride = aloft
-				? undefined
-				: ridingOf(st, feet.ease ?? 0, feet.duty, pace);
+			// (Up off the floor between two stretches, out of riding as his
+			// steps had him only as fast as his legs go over to his move's own
+			// - see feetUp - not his hips dropped to where those put them in a
+			// frame as he leaves the floor, a foot left hanging under him
+			// dropped with them; and back into it as fast, coming down.)
+			const ride =
+				aloft && !feet.up
+					? undefined
+					: ridingOf(st, feet.ease ?? 0, feet.duty, pace);
 			if (ride) {
 				st = {
 					...st,
 					ride,
-					...(pace > BACK_UP_FROM ? uprightOf(st, pace) : {}),
-					...(striding && feet.beat
+					...(!aloft && pace > BACK_UP_FROM ? uprightOf(st, pace) : {}),
+					...(!aloft && striding && feet.beat
 						? { feet: hipsThen(st, feet.beat, ride[1], feet.duty) }
 						: {}),
 				};
@@ -6897,7 +6917,9 @@ const feetUp = (
 	k: number,
 	w: number,
 	roll: number,
-): { feet: [FootHere, FootHere]; pace: number } | undefined => {
+):
+	| { feet: [FootHere, FootHere]; pace: number; ease: number; up: true }
+	| undefined => {
 	const span = plan.spans[k]!;
 	const at = roll > 0 ? span.t1 : span.t0;
 	const [R, L] = stepsIn(tl, tr, plan, k, at);
@@ -6907,12 +6929,15 @@ const feetUp = (
 	if (!r || !l || w <= 0) {
 		return undefined;
 	}
+	// (Rolled onto its toes - or back off them - from as it was at the edge,
+	// as his legs go over to his move's: not up onto them, or flat, in a
+	// frame as he leaves the floor or comes down.)
 	const up = (p: FootHere): FootHere => ({
 		...aloftFoot(p),
-		roll,
+		roll: p.roll + (roll - p.roll) * (1 - w),
 		w: p.w * w,
 	});
-	return { feet: [up(r), up(l)], pace: 0 };
+	return { feet: [up(r), up(l)], pace: 0, ease: w, up: true };
 };
 // Where his stride would be at t on the beat of his last steps, past the
 // end of the stretch they were in (up in a jump off them, or into a move
@@ -6961,6 +6986,8 @@ const feetAt = (
 			duty?: number;
 			pace: number;
 			ease?: number;
+			// (Between two stretches, up in his jump - see feetUp.)
+			up?: boolean;
 	  }
 	| undefined => {
 	const plan = footPlanOf(tl, tr);

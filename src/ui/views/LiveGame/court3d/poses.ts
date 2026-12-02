@@ -15854,9 +15854,11 @@ const reachFeet = (
 		lift: number,
 		yaw: number,
 		deg: number,
-		air?: boolean,
 	): V3 => {
-		const a = air ? 0 : deg * rad;
+		// (Up in the air with him too, rolled as it was: off the floor from
+		// up on its toes, its ankle up over them as it left - not dropped flat
+		// in a frame.)
+		const a = deg * rad;
 		const over = toe * (1 - Math.cos(a)) + b.ankleH * Math.sin(a);
 		const up = toe * Math.sin(a) + b.ankleH * (Math.cos(a) - 1);
 		const f = f0 + over * Math.cos(yaw);
@@ -15908,8 +15910,7 @@ const reachFeet = (
 	const at = feet.map((p, i) => {
 		const o = legs[i]!.end;
 		const w = Math.min(1, Math.max(0, p.w));
-		const spot = (deg: number) =>
-			place(o, w, p.f, p.s, p.lift, p.yaw, deg, p.air);
+		const spot = (deg: number) => place(o, w, p.f, p.s, p.lift, p.yaw, deg);
 		if (!p.down) {
 			const deg0 = rolls[i]!;
 			if (
