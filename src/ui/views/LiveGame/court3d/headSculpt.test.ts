@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
 	HEAD_POINT,
+	type HeadDeep,
 	type HeadLayers,
-	type HeadMesh,
 	MOUTH_PART,
 	NOSE_AVERAGE,
 	PIC_HAIR,
@@ -161,6 +161,31 @@ describe("his head shaped to his drawing", () => {
 		expect(longer).toBeGreaterThan(40 * SCULPT.nose.k * 0.7);
 		expect(longer).toBeLessThan(40 * SCULPT.nose.k * 1.3);
 	});
+	test("his mouth a man's height under his nose, wherever drawn", () => {
+		const at = (dy: number) => {
+			const m = d.mouth!;
+			const pts = sculptFit(base, {
+				...d,
+				mouth: {
+					left: [m.left[0], m.left[1] + dy],
+					right: [m.right[0], m.right[1] + dy],
+					cy: m.cy + dy,
+				},
+			}).points;
+			const y = (k: number) => P(pts, k)[1]! + 300;
+			return {
+				st: y(base.prof.stomion),
+				k:
+					(y(base.prof.stomion) - y(base.prof.sub)) /
+					(y(base.prof.menton) - y(base.prof.sub)),
+			};
+		};
+		const here = at(0);
+		expect(Math.abs(at(20).st - here.st)).toBeLessThan(3);
+		// (A man's upper lip: about a third of the way down to his chin.)
+		expect(here.k).toBeGreaterThan(0.22);
+		expect(here.k).toBeLessThan(0.4);
+	});
 	test("his ears as big as drawn", () => {
 		// (How tall his ears.)
 		const tall = (size: number) => {
@@ -250,41 +275,96 @@ describe("his sculpted head to draw", () => {
 		// (Its skin's own swatch, top right.)
 		expect([...data.subarray((w - 1) * 4, w * 4)]).toEqual([...SKIN, PIC_SKIN]);
 	});
+	// (His sides seen from the side, on his picture: what of it the point of
+	// his head nearest each spot shows - its alpha - and how forward it is.)
+	const side = (d: HeadDeep, X: number, Y: number, z: number) => {
+		const m = d.meshes[0]!;
+		let best = 0;
+		let far = Infinity;
+		for (let o = 0; o < m.points.length; o += HEAD_POINT) {
+			const e = Math.hypot(
+				m.points[o]! - (X - 200),
+				m.points[o + 1]! - (Y - 300),
+				(m.points[o + 2]! - z) * 0.5,
+			);
+			if (e < far) {
+				far = e;
+				best = o;
+			}
+		}
+		const { w, h, data } = d.pic;
+		const u = m.points[best + 8]!;
+		const v = m.points[best + 9]! + 0.5;
+		return data[(Math.floor(v * h) * w + Math.floor(u * w)) * 4 + 3]!;
+	};
+	const span = (d: HeadDeep) => {
+		const m = d.meshes[0]!;
+		let lo = Infinity;
+		let hi = -Infinity;
+		for (let o = 0; o < m.points.length; o += HEAD_POINT) {
+			lo = Math.min(lo, m.points[o + 2]!);
+			hi = Math.max(hi, m.points[o + 2]!);
+		}
+		let ear = -Infinity;
+		const e = m.ears.points;
+		for (let o = 0; o < e.length; o += HEAD_POINT) {
+			if (e[o + 10] === -1) {
+				ear = Math.max(ear, e[o + 2]!);
+			}
+		}
+		return { lo, hi, ear };
+	};
 	test("his hair, not bald: round the back of his head down to his nape", () => {
 		const L = drawn();
-		// (Drawn over the top of his head.)
+		// (Drawn over the top of his head, down his sides to his temples.)
 		for (let i = 0; i < L.w * L.h; i++) {
 			const Y = (Math.floor(i / L.w) + 0.5) / 0.6;
-			if (L.head[i] && Y < 170) {
+			const X = ((i % L.w) + 0.5) / 0.6;
+			if (L.head[i] && (Y < 170 || (Y < 250 && Math.abs(X - 200) > 110))) {
 				L.hair[i] = 255;
 				L.pic.set([...HAIR, 255], i * 4);
 			}
 		}
 		const hairy = sculptDeep(base, L, { ...TONE, bald: false })!;
-		const bald = deep;
 		const { w, data } = hairy.pic;
-		const backAt = L.w + 2;
-		// (The back of him, at half the size: X 200 at his crown, his nape.)
-		const back = (Y: number) =>
-			data[(Math.floor(Y * 0.3) * w + backAt + Math.floor(200 * 0.3)) * 4 + 3];
-		expect(back(150)).toBe(PIC_HAIR);
-		expect(back(400)).toBe(PIC_HAIR);
-		expect(back(480)).toBe(PIC_SKIN);
+		const { lo } = span(hairy);
+		// (Round the back of him, down to his nape.)
+		expect(side(hairy, 200, 160, lo)).toBe(PIC_HAIR);
+		expect(side(hairy, 200, 400, lo)).toBe(PIC_HAIR);
+		expect(side(hairy, 200, 480, lo + 30)).toBe(PIC_SKIN);
 		// (In front: his hair as drawn, his face his skin.)
 		expect(data[(Math.floor(120 * 0.6) * w + 120) * 4 + 3]).toBe(PIC_HAIR);
 		expect(data[(Math.floor(330 * 0.6) * w + 120) * 4 + 3]).toBe(PIC_SKIN);
-		// (The back of his head off it; bald, off his sides.)
-		const behind = (m: HeadMesh) => {
-			const got = new Set<number>();
+		// (Bald: none.)
+		expect(side(deep, 200, 160, lo)).toBe(PIC_SKIN);
+		// (Every point of his head off the front of the picture, or its
+		// sides.)
+		for (const d of [hairy, deep]) {
+			const m = d.meshes[0]!;
 			for (let o = 0; o < m.points.length; o += HEAD_POINT) {
-				if (m.points[o + 2]! < 0) {
-					got.add(m.points[o + 10]!);
-				}
+				expect(m.points[o + 10]).toBe(0);
 			}
-			return [...got];
-		};
-		expect(behind(hairy.meshes[0]!)).toEqual([2]);
-		expect(behind(bald.meshes[0]!)).toEqual([1]);
+		}
+	});
+	test("his beard up the side of his face: below his cheek, ahead of his ear", () => {
+		const L = drawn();
+		L.facialHair = new Uint8Array(L.w * L.h);
+		L.beard = new Uint8ClampedArray(L.w * L.h * 4);
+		for (let i = 0; i < L.w * L.h; i++) {
+			const Y = (Math.floor(i / L.w) + 0.5) / 0.6;
+			if (L.head[i] && Y > 310) {
+				L.facialHair[i] = 255;
+				L.beard.set([...HAIR, 255], i * 4);
+			}
+		}
+		const d = sculptDeep(base, L, TONE)!;
+		const { ear, hi } = span(d);
+		// (Along his jaw, just ahead of his ear: beard.)
+		expect(side(d, 70, 420, ear + 10)).toBeLessThan(PIC_SKIN);
+		// (High on his cheek, half way to his nose: none.)
+		expect(side(d, 90, 330, (ear + hi) / 2)).toBe(PIC_SKIN);
+		// (Behind his ear, nor down his neck: none.)
+		expect(side(d, 70, 420, ear - 40)).toBe(PIC_SKIN);
 	});
 	test("no eyes drawn: none sculpted", () => {
 		const L = drawn();

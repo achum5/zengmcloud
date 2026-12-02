@@ -1275,7 +1275,7 @@ const hash2 = (a: number, b: number) => {
 // across) where they are drawn, hair - soft at its edges, thinner at the
 // inner end of each and at its tail, in hairs lying as a brow's do; and in
 // the fine of his face (`z`) standing out of it. Not under his hair.
-const paintBrows = (
+export const paintBrows = (
 	L: HeadLayers,
 	data: Uint8ClampedArray,
 	pw: number,
