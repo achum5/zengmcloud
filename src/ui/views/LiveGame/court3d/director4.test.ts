@@ -1247,10 +1247,12 @@ describe("3D director", () => {
 	// waiting on it: he has it on the floor, probing, as it goes. (In close
 	// - posting up, the split action going on round him, or caught under
 	// the rim - holding it is what he is doing.)
+	// (Six games: staged on the clock's time, fewer of these whistles find
+	// the ball out on the floor - four have too few to go by.)
 	test("no man with the ball stood waiting on a foul's whistle", () => {
 		let fouls = 0;
 		const stood: string[] = [];
-		for (const seed of ["a", "b", "c", "d"]) {
+		for (const seed of ["a", "b", "c", "d", "e", "f"]) {
 			const { tl } = compile(seed, 140);
 			for (const b of tl.beats) {
 				if (b.type !== "pfNonShooting" && b.type !== "pfBonus") {
@@ -1423,9 +1425,11 @@ describe("3D director", () => {
 
 	// A run with time either side of it is taken at a player's pace: not
 	// flat out from a standstill and pulled up dead, a blink each way.
+	// (Games of 140 trips: on the clock's time, a man has fewer runs with
+	// nothing either side - 120 have too few to go by.)
 	test("a short run with nothing either side of it is no dash", () => {
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed);
+			const { tl } = compile(seed, 140);
 			let alone = 0;
 			let dashes = 0;
 			for (const tr of tl.tracks.values()) {
@@ -1452,7 +1456,7 @@ describe("3D director", () => {
 					}
 				});
 			}
-			assert.isAbove(alone, 400);
+			assert.isAbove(alone, 400, `${dashes} of ${alone}`);
 			// (The rest the moment he has to be there by, and what he does
 			// there, leave no more time for.)
 			assert.isBelow(dashes / alone, 0.025, seed);

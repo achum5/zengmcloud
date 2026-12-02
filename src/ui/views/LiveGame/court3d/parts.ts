@@ -119,6 +119,16 @@ export const KEPT = new Set([
 	"lastFtShooter",
 	"outOffMiss",
 	"interview",
+	// (The sim's own time for the trip in hand - see director's onTime.)
+	"shownClock",
+	"tempo",
+	"inAt",
+	"upAt",
+	"runTo",
+	"paceK",
+	"pacedMs",
+	"simGap",
+	"goOn",
 ]);
 // Stretches, from [0] to [1].
 const SPANS = new Set([

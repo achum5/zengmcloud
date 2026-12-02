@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 922,
+		date: "2026-12-02",
+		text: "3D games: the game clock now runs at real speed the whole game, instead of slowing down or stopping while the play catches up to the play-by-play. Late in close games, the team that needs to foul goes after its man while a missed shot is in the air, so the foul comes right after the rebound like in a real game.",
+	},
+	{
 		n: 921,
 		date: "2026-12-02",
 		text: "Trading cards: the seasons before 2019 now change their look from year to year too, with six new designs. Album (a photo held in an album by corner mounts, the name on label tape) and Newsprint (a clipping from the sports page) take turns with Classic up to 1988. Zigzag (loud shapes and a tilted name slab) and Marble (polished stone and a gold-lettered plaque) take turns with Hardwood from 1989 to 2002. Carbon (woven carbon, a metal bezel and a brushed nameplate) and Facet (the team's color cut into facets) take turns with Chrome from 2003 to 2018.",

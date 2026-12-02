@@ -112,6 +112,10 @@ const TOP = 30;
 // Further off where the play wants him than this (feet), something has
 // gone wrong (a cut, a man brought on): he is just there.
 const JUMP = 6;
+// Short of where the play has him as something of his starts (feet a
+// second): onto it this much faster than it has him going - over a step
+// or three, not a hop.
+const HELD_CATCH = 10;
 // A path laid down as straight runs where it bends no more than this
 // (feet).
 const KNOT_TOL = 0.4;
@@ -327,13 +331,27 @@ export const follow = (
 		const W1 = ahead ?? W;
 		const wx = (W1.x - W.x) / dt;
 		const wy = (W1.y - W.y) / dt;
-		if (
-			!p ||
-			!was ||
-			held.hit(t - STEP_MS, t) ||
-			cut.hit(t - STEP_MS, t) ||
-			Math.hypot(W.x - was.x, W.y - was.y) > JUMP
-		) {
+		const jumped = !was || Math.hypot(W.x - was.x, W.y - was.y) > JUMP;
+		if (p && !jumped && held.hit(t - STEP_MS, t) && !cut.hit(t - STEP_MS, t)) {
+			// (Still short of it as it starts - something of his starting
+			// sooner than he could be eased onto it: on to it, no faster than
+			// the play has him going and HELD_CATCH more, nor than anybody
+			// goes - not put there.)
+			const gx = W.x - p.x;
+			const gy = W.y - p.y;
+			const g = Math.hypot(gx, gy);
+			const w = Math.hypot(wx, wy);
+			const most = Math.max(w, Math.min(w + HELD_CATCH, TOP)) * dt;
+			if (g > most) {
+				vx = (gx / g) * (most / dt);
+				vy = (gy / g) * (most / dt);
+				p = { x: p.x + vx * dt, y: p.y + vy * dt };
+				was = W;
+				out.push({ t, x: p.x, y: p.y, vx, vy });
+				continue;
+			}
+		}
+		if (!p || jumped || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
 			was = W;
 			// (Where the play has him, as fast as it has him going.)
 			p = { ...W };
@@ -524,8 +542,12 @@ export const follow = (
 			const Q1 = want(due + STEP_MS);
 			if (Q && Q1) {
 				const qv = Math.hypot(Q1.x - Q.x, Q1.y - Q.y) / dt;
-				const most = Math.sqrt(
-					qv * qv + 2 * ONTO_BRAKE * Math.hypot(Q.x - p.x, Q.y - p.y),
+				// (Nor faster than anybody goes.)
+				const most = Math.min(
+					Math.max(qv, TOP),
+					Math.sqrt(
+						qv * qv + 2 * ONTO_BRAKE * Math.hypot(Q.x - p.x, Q.y - p.y),
+					),
 				);
 				const tv = Math.hypot(tx, ty);
 				if (tv > most) {

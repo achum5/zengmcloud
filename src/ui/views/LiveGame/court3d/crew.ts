@@ -2493,11 +2493,14 @@ const refStates = (
 				const round = (done ? done.t1 : signal.t0) + SIGNAL_TURN;
 				const ra = signalPos(signal, round - GAIT_SPAN / 2, liveAt);
 				const rb = signalPos(signal, round + GAIT_SPAN / 2, liveAt);
+				// (Only if he is off somewhere by then: stood, an inch of drift
+				// is no way round - the short way, not right round the long.)
+				const off = (dist(ra, rb) * 1000) / GAIT_SPAN >= GAIT_BANDS[0]![2];
 				const toward = turnRound(
 					from,
 					going,
 					smooth01((t - (done ? done.t1 : signal.t0)) / SIGNAL_TURN),
-					dist(ra, rb) > 1e-3 ? Math.atan2(rb.y - ra.y, rb.x - ra.x) - from : 0,
+					off ? Math.atan2(rb.y - ra.y, rb.x - ra.x) - from : 0,
 				);
 				yaw = turnRound(yaw, toward, smooth01((end - t) / SIGNAL_TURN), into);
 				// Running in to make it: the way he runs, round from how he
