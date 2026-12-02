@@ -7,6 +7,8 @@ import { mergeCourt, partsOf } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
 import { startsOf } from "./starts.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
+import { pickShotSpots, withShotsAt } from "../../../../common/shotSpots.ts";
+import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGameForTests.ts";
 
 // THE SAME GAME ON EVERY DEVICE (see sameMath.ts, parts.ts, follow.ts): a
 // part of a game, staged, is the very same - to the bit - wherever and
@@ -69,6 +71,11 @@ const code = (src: string) =>
 	src
 		.replace(/\/\*[\S\s]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
 		.replace(/(^|[^"':\\`])\/\/.*$/gm, "$1");
+
+// A game the real sim played (the same every time), played once for the
+// tests below.
+let played: ReturnType<typeof simRealGame> | undefined;
+const realGame = () => (played ??= simRealGame(11));
 
 describe("3D: the same game staged on every device", () => {
 	test("staged in the shared math alone: no clock, no dice, no powers of the browser's own", () => {
@@ -293,4 +300,86 @@ describe("3D: the same game staged on every device", () => {
 		},
 		240_000,
 	);
+
+	// The same, on a game the real sim played - a made-up game never shows
+	// what a real quarter's first seconds do to each man's turning and steps
+	// (a recap clip of them had men facing the wrong way till 933).
+	test("a clip from a quarter's first seconds is the game's own, on a real game", async () => {
+		const real = await realGame();
+		const gid = 4242;
+		const events = structuredClone(real.events);
+		pickShotSpots(events, gid);
+		const game = {
+			events: withShotsAt(events),
+			players: real.players,
+			gid,
+			gender: "male" as const,
+			step: true,
+			possession: false,
+			floor: false,
+			learned: true,
+			moves: false,
+		};
+		const parts = partsOf(game.events);
+		const end = parts.at(-1)!.to;
+		const own = new Map<string, number>();
+		const staged = (k: number) =>
+			stage({ ...game, part: parts[k]!, last: parts[k]!.to === end }, own);
+		const first = staged(0);
+		const alone = staged(1);
+		assert.deepEqual(Object.fromEntries(own), {});
+		const into = mergeCourt(first, structuredClone(alone));
+		const at = alone.from!;
+		let far = 0;
+		let round = 0;
+		for (let t = at + 1200; t < at + 12_000; t += 100) {
+			for (const pid of alone.tracks.keys()) {
+				const a = evalPlayer(alone, pid, t);
+				const b = evalPlayer(into, pid, t);
+				if (a.shown) {
+					far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+					round = Math.max(
+						round,
+						Math.abs(
+							Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw)),
+						),
+					);
+				}
+			}
+		}
+		assert.isBelow(far, 0.01);
+		assert.isBelow(round, 0.01);
+	}, 240_000);
+
+	// And staged by Safari's engine (JavaScriptCore, every iPhone browser) as
+	// by Chrome's (V8): a real game's first period, every staged number to the
+	// bit, and played the same to within an inch. Where bun (JavaScriptCore)
+	// is installed - the whole game, and the possession sim's, are the
+	// sameEngines tool's (tools/court3d-tape/sameEngines.test.ts).
+	test("a real game's first period, staged by Safari's engine and by Chrome's", async (ctx) => {
+		const run = await importNode(
+			new URL("../../../../../tools/court3d-tape/sameEnginesRun.ts", here).href,
+		);
+		const bun: string | undefined = run.bunPath();
+		if (!bun) {
+			ctx.skip();
+			return;
+		}
+		const { tmpdir } = await importNode("node:os");
+		const { writeFileSync } = await importNode("node:fs");
+		const { execPath } = await importNode("node:process");
+		const out = `${tmpdir()}/same-engines-period`;
+		const script: string = await run.bundleSameEngines(out);
+		const gamePath = `${out}/real_11.json`;
+		writeFileSync(gamePath, JSON.stringify(await realGame()));
+		const [chrome, safari] = await run.stageInEngines(
+			[execPath, bun],
+			script,
+			gamePath,
+			{ out, parts: 1, every: 1000 },
+		);
+		const { parted, worst, worstAt } = run.enginesApart(chrome, safari);
+		assert.deepEqual(parted, []);
+		assert.isBelow(worst, 1 / 12, worstAt);
+	}, 240_000);
 });

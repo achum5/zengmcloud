@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 935,
+		date: "2026-12-02",
+		text: "3D games: no more players sitting inside each other on the bench. On a team with more than 15 players, everyone off the floor now gets an empty chair of his own. Players also step out in front of the bench instead of walking through their teammates' knees, each sub kneels in his own spot at the scorer's table, and the bench walks out to huddles and back without bumping into each other.",
+	},
+	{
 		n: 934,
 		date: "2026-12-02",
 		text: "3D games: injured players sitting on the bench in their street clothes now rest their hands on their knees, fold their arms and clasp their hands on top of their trousers instead of sinking into them.",
