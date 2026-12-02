@@ -77,12 +77,26 @@ const heapPop = (h: Heap): [number, number] | undefined => {
 // point i to go onto j (0: nothing). `targets`: how many faces each coarser
 // body is to have, most first - each made from the one before.
 export const coarserBodies = (
+	...args: Parameters<typeof coarserSteps>
+): Coarser[] => {
+	const steps = coarserSteps(...args);
+	for (;;) {
+		const step = steps.next();
+		if (step.done) {
+			return step.value;
+		}
+	}
+};
+
+// The same, a little at a time: stopping every so often (`yield`) for the
+// page to get on with its own work in between - see men.ts coarserSoon.
+export function* coarserSteps(
 	pos: Float32Array,
 	tris: ArrayLike<number>,
 	kind: ArrayLike<number>,
 	unlike: (i: number, j: number) => number,
 	targets: readonly number[],
-): Coarser[] => {
+): Generator<void, Coarser[], void> {
 	const n = pos.length / 3;
 	const T = tris.length / 3;
 	const tv = Int32Array.from(tris);
@@ -95,6 +109,7 @@ export const coarserBodies = (
 			faces[tv[t * 3 + c]!]!.push(t);
 		}
 	}
+	yield;
 	// The kinds each point is in (a bit each).
 	const kinds = new Uint32Array(n);
 	for (let t = 0; t < T; t++) {
@@ -342,8 +357,12 @@ export const coarserBodies = (
 			}
 		}
 	};
+	yield;
 	for (let v = 0; v < n; v++) {
 		weigh(v);
+		if ((v & 255) === 255) {
+			yield;
+		}
 	}
 	const out: Coarser[] = [];
 	const take = () => {
@@ -361,8 +380,13 @@ export const coarserBodies = (
 		}
 		out.push({ tris: ts, kind: ks });
 	};
+	let steps = 0;
 	for (const target of targets) {
 		while (left > target) {
+			steps += 1;
+			if ((steps & 63) === 0) {
+				yield;
+			}
 			const top = heapPop(heap);
 			if (!top) {
 				break;
@@ -425,4 +449,4 @@ export const coarserBodies = (
 		take();
 	}
 	return out;
-};
+}

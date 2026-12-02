@@ -2,7 +2,7 @@ import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress as crewDress } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
-import { kitsFor, lightness, shade, type Look } from "../figure.ts";
+import { type Kit, kitsFor, lightness, shade, type Look } from "../figure.ts";
 import type { AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
 import { paintJersey } from "../pressVenue.ts";
@@ -31,7 +31,11 @@ import {
 // stood at their stalls, one coming in; the head coach at the whiteboard by
 // the doors, an assistant by him. The cameras from the doors, down the
 // stalls, in on a man in his chair, at the coach. The same team on the same
-// day is the same every time it is looked at.
+// day is the same every time it is looked at. AFTER THE GAME (the road-trip
+// vlog's postgame room): the whole team back in it, most still in the
+// uniform they played in, white towels round their necks, on their phones,
+// talking it over after a win, quiet after a loss; the coaches gone to talk
+// to the press; street clothes on the hangers.
 
 // THE ROOM'S OWN (see locker.py MATS): what each of it is made of, what
 // gives off light of its own; the carpet, the cushions, the chairs the
@@ -537,6 +541,15 @@ const paintScreen = (
 	}
 };
 
+// What hangs in his stall after the game: the top he came in - grey, black,
+// a lighter grey, now and then white - nothing on it.
+const HUNG = ["#8e9197", "#1e2026", "#b9bcc2", "#2c2f36", "#e9e8e4"];
+const hungClothes = (kit: Kit, seed: string): Kit => {
+	const c =
+		HUNG[Math.floor(makeCourtRng(`locker|hung|${seed}`)() * HUNG.length)]!;
+	return { ...kit, jersey: c, trim: c, number: c, numberEdge: c, name: c };
+};
+
 export const lockerLook = ({
 	room,
 	team,
@@ -544,6 +557,7 @@ export const lockerLook = ({
 	logo,
 	home,
 	old = false,
+	after = false,
 	seed,
 }: {
 	room: Room;
@@ -553,6 +567,9 @@ export const lockerLook = ({
 	home: boolean;
 	// The old room (locker.py ROOM=old), home or away.
 	old?: boolean;
+	// After the game: his uniform on him, the clothes he came in on its
+	// hanger (see hungClothes).
+	after?: boolean;
 	seed: string;
 }): RoomLook => {
 	const dark = byDark(team.colors);
@@ -627,7 +644,9 @@ export const lockerLook = ({
 			const p = byStall[s.index];
 			if (p) {
 				g.drawImage(
-					paintJersey(kit, lastName(p.name), p.jerseyNumber || undefined),
+					after
+						? paintJersey(hungClothes(kit, `${seed}|${p.pid}`), "", undefined)
+						: paintJersey(kit, lastName(p.name), p.jerseyNumber || undefined),
 					s.x,
 					s.y,
 					s.w,
@@ -667,9 +686,13 @@ export const lockerDress = (
 	home: boolean,
 	hurt: boolean,
 	look: Look,
+	// (Which of them he wears, if it is not left to chance: see the
+	// thresholds below.)
+	pick?: number,
 ): Look => {
 	const rng = makeCourtRng(`locker|dress|${seed}|${pid}`);
-	const roll = hurt ? 1 : rng();
+	const r0 = rng();
+	const roll = hurt ? 1 : (pick ?? r0);
 	let eid = Math.floor(rng() * 100_000);
 	for (
 		let k = 0;
@@ -727,6 +750,57 @@ export const lockerDress = (
 		...(look.crest ? { crest: look.crest } : {}),
 		wordmark: look.wordmark,
 	};
+};
+
+// WHAT THEY WEAR IN IT AFTER THE GAME: most of them the uniform they played
+// in, home or away; some a T-shirt over the game's shorts already; a few
+// dressed to go. Hurt, his own, as he sat on the bench. (One roll for each
+// man, his towel too - see postgameTowel.)
+const postgameRoll = (pid: number, seed: string) =>
+	makeCourtRng(`locker|post|${seed}|${pid}`)();
+const IN_UNIFORM = 0.62;
+const IN_TEE = 0.88;
+export const postgameDress = (
+	pid: number,
+	seed: string,
+	team: LockerTeam,
+	home: boolean,
+	hurt: boolean,
+	look: Look,
+): Look => {
+	const roll = hurt ? 1 : postgameRoll(pid, seed);
+	if (roll < IN_UNIFORM) {
+		if (home) {
+			return look;
+		}
+		// (Away: his road uniform, the city across his chest.)
+		const [road] = kitsFor(team, team);
+		const { kitArt: _, ...rest } = look;
+		return {
+			...rest,
+			kit: { ...look.kit, ...road },
+			wordmark: road.chestText ?? team.region ?? team.abbrev ?? "",
+		};
+	}
+	return lockerDress(
+		pid,
+		seed,
+		team,
+		home,
+		hurt,
+		look,
+		roll < IN_TEE ? 0.3 : 0.95,
+	);
+};
+// (A towel round his neck: most still in their uniforms, a few in a
+// T-shirt.)
+const postgameTowel = (pid: number, seed: string, hurt: boolean) => {
+	if (hurt) {
+		return false;
+	}
+	const roll = postgameRoll(pid, seed);
+	const rng = makeCourtRng(`locker|towel|${seed}|${pid}`);
+	return roll < IN_UNIFORM ? rng() < 0.6 : roll < IN_TEE && rng() < 0.25;
 };
 
 // WHAT THEY WEAR IN THE OLD ROOM (the 1960s and 70s photos): their
@@ -961,6 +1035,61 @@ const SIT_LOOPS: [AnimName, number][][] = [
 		["planePhone", 6000],
 	],
 ];
+// After a win: on their phones, talking it over, a laugh; after a loss,
+// quiet - their phones, heads back, listening.
+const WON_SIT_LOOPS: [AnimName, number][][] = [
+	[
+		["planePhone", 14_000],
+		["sitTalk", 5000],
+		["sitLaugh", 2500],
+		["planePhone", 9000],
+	],
+	[
+		["sitTalk", 8000],
+		["sitLaugh", 2500],
+		["sitListen", 9000],
+		["sitTalk", 5000],
+	],
+	[
+		["planeRest", 10_000],
+		["planePhone", 16_000],
+		["sitSmile", 2500],
+	],
+	[
+		["planePhone", 20_000],
+		["sitTalk", 6000],
+		["planePhone", 6000],
+	],
+	[
+		["sitListen", 12_000],
+		["sitLaugh", 2500],
+		["sitTalk", 7000],
+	],
+];
+const LOST_SIT_LOOPS: [AnimName, number][][] = [
+	[
+		["planePhone", 18_000],
+		["planeRest", 8000],
+		["planePhone", 8000],
+	],
+	[
+		["planeRest", 16_000],
+		["sitListen", 9000],
+	],
+	[
+		["sitListen", 14_000],
+		["sitTalk", 4000],
+		["sitListen", 10_000],
+	],
+	[
+		["planePhone", 24_000],
+		["planeRest", 8000],
+	],
+	[
+		["planeRest", 12_000],
+		["planePhone", 12_000],
+	],
+];
 // (In the old room: no phones.)
 const OLD_SIT_LOOPS: [AnimName, number][][] = [
 	[
@@ -1026,6 +1155,7 @@ export const stageLocker = ({
 	team,
 	seed,
 	old = false,
+	after,
 }: {
 	room: Room;
 	players: LockerPlayer[];
@@ -1033,6 +1163,8 @@ export const stageLocker = ({
 	seed: string;
 	// The old room: its men as they were then (see oldLockerDress).
 	old?: boolean;
+	// After the game (see postgameDress): won it, or lost it.
+	after?: { won: boolean };
 }): Staged => {
 	const rng = makeCourtRng(`locker|${seed}`);
 	const sp = spotsOf(room);
@@ -1042,14 +1174,14 @@ export const stageLocker = ({
 
 	// THE COACHES: the head coach at the whiteboard by the doors, going over
 	// it with them; an assistant by him, arms folded.
-	const coaches = coachesOf(team, 1);
+	const coaches = after ? [] : coachesOf(team, 1);
 	const cast = old
 		? oldCoaches(
 				coaches,
 				`${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`,
 			)
 		: coaches;
-	if (sp.board) {
+	if (sp.board && !after) {
 		const b = sp.board;
 		const n = dirOf(b);
 		const d = along(b);
@@ -1084,11 +1216,22 @@ export const stageLocker = ({
 		.map((p) => ({ p, r: rng() }))
 		.toSorted((a, b) => a.r - b.r)
 		.map(({ p }) => p);
-	const nSit = Math.min(here.length, 5 + Math.floor(rng() * 3));
+	// (After the game, all of them back: most in their chairs.)
+	const nSit = Math.min(here.length, (after ? 8 : 5) + Math.floor(rng() * 3));
 	const nStand = Math.min(here.length - nSit, 2);
+	const towel = (p: LockerPlayer) =>
+		after && !old && postgameTowel(p.pid, seed, !!p.hurt)
+			? { towel: true }
+			: {};
 	here.slice(0, nSit).forEach((p, k) => {
 		const chair = sp.chairs[stallOf.get(p.pid)!]!;
-		const loops = old ? OLD_SIT_LOOPS : SIT_LOOPS;
+		const loops = old
+			? OLD_SIT_LOOPS
+			: after
+				? after.won
+					? WON_SIT_LOOPS
+					: LOST_SIT_LOOPS
+				: SIT_LOOPS;
 		const steps = loops[(k + Math.floor(rng() * 5)) % loops.length]!;
 		placed.push({
 			pid: p.pid,
@@ -1099,6 +1242,7 @@ export const stageLocker = ({
 			),
 			anim: steps[0]![0],
 			hips: chair.z + HIPS_OVER,
+			...towel(p),
 		});
 	});
 	here.slice(nSit, nSit + nStand).forEach((p, k) => {
@@ -1112,6 +1256,7 @@ export const stageLocker = ({
 				steps,
 			),
 			anim: steps[0]![0],
+			...towel(p),
 		});
 	});
 	// Over for a drink and back: at his stall, out round his chair and
@@ -1168,7 +1313,7 @@ export const stageLocker = ({
 			t += ms;
 			return b;
 		});
-		placed.push({ pid: walker.pid, beats, anim: "easy" });
+		placed.push({ pid: walker.pid, beats, anim: "easy", ...towel(walker) });
 	}
 
 	// THE CAMERAS, round the loop: from the doors, the length of the room;
@@ -1231,9 +1376,13 @@ export const stageLocker = ({
 	];
 	// (In on the man sat with the most room round him: nobody stood by
 	// him to fill the picture.)
-	const up = placed.flatMap((m) =>
-		m.hips === undefined ? m.beats.map((b) => b.at) : [],
-	);
+	// (The board on its stand too: a man sat by it is seen past it.)
+	const up = [
+		...placed.flatMap((m) =>
+			m.hips === undefined ? m.beats.map((b) => b.at) : [],
+		),
+		...(sp.board ? [sp.board] : []),
+	];
 	const roomRound = (m: Placed) => {
 		const at = m.beats[0]!.at;
 		return Math.min(99, ...up.map((p) => Math.hypot(p.x - at.x, p.y - at.y)));
@@ -1266,7 +1415,7 @@ export const stageLocker = ({
 	if (close.length > 0) {
 		shots.push({ ms: 11_000, cam: close });
 	}
-	if (sp.board) {
+	if (sp.board && !after) {
 		const b = sp.board;
 		const n = dirOf(b);
 		const d = along(b);

@@ -110,7 +110,13 @@ export const loadMesh = (): Promise<void> =>
 		import("./bodyMesh.data.ts"),
 		import("./staffMesh.data.ts"),
 		import("./handMesh.data.ts"),
-	]).then(([{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }]) => {
+	]).then(async ([{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }]) => {
+		// (Made in a few pieces, the page's thread let go between them: on a
+		// phone, all of it at once is a long moment of the page held up.)
+		const breath = () =>
+			new Promise<void>((resolve) => {
+				setTimeout(resolve, 0);
+			});
 		const all0 = {
 			tris: unpack(D.tris, (b) => new Uint16Array(b)),
 			kind: unpack(D.kind, (b) => new Uint8Array(b)),
@@ -124,6 +130,7 @@ export const loadMesh = (): Promise<void> =>
 					counts: bodyCounts,
 				})
 			: undefined;
+		await breath();
 		// (The officials' and the coaches' clothes' points after the body's
 		// and his uniform's.)
 		const bodyBone = unpack(D.bone, (b) => new Uint8Array(b));
@@ -154,6 +161,7 @@ export const loadMesh = (): Promise<void> =>
 			shade0[(BODY_META.points + i) * 2 + 1] = sm!.shade[i]!;
 		}
 		const bodyFace = unpack(D.face, (b) => new Int16Array(b));
+		await breath();
 		// His hands put on him at his wrists (see withHands): his body's own
 		// points, then his right hand's and his left's, then his uniform's,
 		// then their clothes'.
@@ -180,6 +188,7 @@ export const loadMesh = (): Promise<void> =>
 		if (sm && hands.hide) {
 			sm.hide = hands.hide;
 		}
+		await breath();
 		const n = counts.length;
 		const arm = armOf(start, bone, weight);
 		const pit = underArm(start, bone, weight, local, arm);
@@ -195,6 +204,7 @@ export const loadMesh = (): Promise<void> =>
 				paint[nBare * 3 + i] = pq[i]! * BODY_META.localStep;
 			}
 		}
+		await breath();
 		const staffFrom = BODY_META.points + hands.added;
 		if (sm) {
 			for (let i = 0; i < sm.paintQ.length; i++) {

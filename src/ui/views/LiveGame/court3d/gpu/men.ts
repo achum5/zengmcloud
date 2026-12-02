@@ -72,9 +72,9 @@ import {
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { ballMapOn } from "./ballMap.ts";
-import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
+import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
-import { coarserBodies } from "./lod.ts";
+import { type Coarser, coarserSteps } from "./lod.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -876,25 +876,55 @@ const smallerHands = (m: Mesh, rest: Float32Array) => {
 	return pos;
 };
 // (Made once for the mesh, in and out of his uniform.)
-const coarser = new WeakMap<Mesh, ReturnType<typeof coarserBodies>[]>();
+const coarser = new WeakMap<Mesh, Coarser[][]>();
+// Each point at rest (a man 1 foot tall), for its normal (once a mesh).
+const rests = new WeakMap<Mesh, Float32Array>();
+const restOf = (m: Mesh) => {
+	const had = rests.get(m);
+	if (had) {
+		return had;
+	}
+	const local = meshLocals();
+	const R = MESH_REST;
+	const rest = new Float32Array(m.n * 3);
+	for (let i = 0; i < m.n; i++) {
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			const b = m.bone[j]! * 12;
+			const w = m.weight[j]!;
+			for (let k = 0; k < 3; k++) {
+				rest[i * 3 + k]! +=
+					w *
+					(R[b + k]! +
+						R[b + 3 + k]! * local[j * 3]! +
+						R[b + 6 + k]! * local[j * 3 + 1]! +
+						R[b + 9 + k]! * local[j * 3 + 2]!);
+			}
+		}
+	}
+	rests.set(m, rest);
+	return rest;
+};
 const SHOE_KIND = MESH_KINDS.map((k) => k.startsWith("shoe"));
 const LOD_LEFT_OFF = new Set<number>([
 	SHOE_PART.lace,
 	SHOE_PART.eyelet,
 	SHOE_PART.tab,
 ]);
-const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
-	const had = coarser.get(m)?.[wear];
-	if (had) {
-		return had;
-	}
+// (Made a little at a time: see coarserSteps.)
+function* coarserMaking(
+	m: Mesh,
+	rest: Float32Array,
+	wear: number,
+): Generator<void, Coarser[], void> {
 	const faces = facesIn(m, wear);
+	yield;
 	const w = new Float32Array(m.n * B);
 	for (let i = 0; i < m.n; i++) {
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
 			w[i * B + LIKE_BONE[m.bone[j]!]!]! += m.weight[j]!;
 		}
 	}
+	yield;
 	const unlike = (i: number, j: number) => {
 		let d = 0;
 		for (let b = 0; b < B; b++) {
@@ -920,65 +950,113 @@ const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
 		kind.push(faces.kind[t]!);
 	}
 	const T = tris.length / 3;
-	const made = coarserBodies(
-		smallerHands(m, rest),
+	const hands = smallerHands(m, rest);
+	yield;
+	return yield* coarserSteps(
+		hands,
 		tris,
 		kind,
 		unlike,
 		COARSER.map((f) => Math.min(T, f)),
 	);
+}
+const coarserKept = (m: Mesh, wear: number, made: Coarser[]) => {
 	const all = coarser.get(m) ?? [];
 	all[wear] = made;
 	coarser.set(m, all);
 	return made;
 };
+const coarserOf = (m: Mesh, rest: Float32Array, wear: number) => {
+	const had = coarser.get(m)?.[wear];
+	if (had) {
+		return had;
+	}
+	const steps = coarserMaking(m, rest, wear);
+	for (;;) {
+		const step = steps.next();
+		if (step.done) {
+			return coarserKept(m, wear, step.value);
+		}
+	}
+};
+// (What he can wear that is a list of faces of its own - none for a body
+// baked without it, nor if cloth is off: see menOnto.)
+const ownWear = (m: Mesh, w: number) =>
+	!(
+		(w === 1 && !CLOTH_ON) ||
+		(inStaffWear(w) && !m.staff?.[w - 2]) ||
+		(w === TEE_WEAR && (!m.tee || !CLOTH_ON))
+	);
 
-// (A card his programs won't go onto: not tried again each frame.)
-const unable = new WeakSet<WebGL2RenderingContext>();
-// The body onto the card: once, when the mesh is in (undefined till then).
-export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
+// THE COARSER BODIES AND HIS ROWS MADE AHEAD, a little at a time in the
+// page's spare moments, before anybody is drawn: `idle` waits for one and
+// says how long is left of it (ms). So the first frame need not make them
+// all at once (see menOnto) - on a phone, seconds of the page's thread.
+// False if the mesh is not in.
+export const menAhead = async (
+	idle: () => Promise<() => number>,
+): Promise<boolean> => {
 	const m = meshData();
 	if (!m) {
-		return undefined;
+		return false;
 	}
-	if (unable.has(gl)) {
-		return undefined;
-	}
-	const prog = compile(gl, VERT, owned(FRAG), LOCS);
-	const plain = compile(gl, VERT, PLAIN_FRAG, LOCS);
-	const hands = compile(gl, HANDS_VERT, owned(rowed(HANDS_FRAG)));
-	if (!prog || !plain || !hands) {
-		unable.add(gl);
-		return undefined;
-	}
-	const shineSoon = compileSoon(gl, VERT, owned(SHINE_FRAG), LOCS);
-	// (Lit as on the court, till somewhere else says otherwise.)
-	for (const p of [prog, hands]) {
-		gl.useProgram(p.p);
-		gl.uniform3f(p.u("uTint"), 1, 1, 1);
-	}
-	// Each point at rest (a man 1 foot tall), for its normal.
-	const local = meshLocals();
-	const R = MESH_REST;
-	const rest = new Float32Array(m.n * 3);
-	for (let i = 0; i < m.n; i++) {
-		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-			const b = m.bone[j]! * 12;
-			const w = m.weight[j]!;
-			for (let k = 0; k < 3; k++) {
-				rest[i * 3 + k]! +=
-					w *
-					(R[b + k]! +
-						R[b + 3 + k]! * local[j * 3]! +
-						R[b + 6 + k]! * local[j * 3 + 1]! +
-						R[b + 9 + k]! * local[j * 3 + 2]!);
+	let left = await idle();
+	const rest = restOf(m);
+	for (let w = 0; w <= TEE_WEAR; w++) {
+		if (!ownWear(m, w) || coarser.get(m)?.[w]) {
+			continue;
+		}
+		if (left() <= 0) {
+			left = await idle();
+		}
+		const steps = coarserMaking(m, rest, w);
+		for (;;) {
+			const step = steps.next();
+			if (step.done) {
+				coarserKept(m, w, step.value);
+				break;
+			}
+			if (left() <= 0) {
+				left = await idle();
 			}
 		}
 	}
+	if (!meshRows.has(m)) {
+		const steps = meshRowsSteps(m);
+		for (;;) {
+			if (left() <= 0) {
+				left = await idle();
+			}
+			const step = steps.next();
+			if (step.done) {
+				meshRows.set(m, step.value);
+				break;
+			}
+		}
+	}
+	return true;
+};
+
+// WHAT OF HIM IS THE SAME ON ANY CARD (see menOnto): each point's numbers
+// (a row each), his faces' lists - made once for the mesh, a little at a
+// time if need be (see menAhead).
+type MeshRows = {
+	rows: Float32Array;
+	index: Uint16Array | Uint32Array;
+	wears: Faces[][];
+	from: Uint32Array;
+	wide: boolean;
+};
+const meshRows = new WeakMap<Mesh, MeshRows>();
+function* meshRowsSteps(m: Mesh): Generator<void, MeshRows, void> {
+	const rest = restOf(m);
 	const nrm = new Float32Array(m.n * 3);
 	// (Every face once: his uniform's points are none of the body's.)
 	const tris = m.all.tris;
 	for (let t = 0; t < tris.length / 3; t++) {
+		if (t % 4096 === 4095) {
+			yield;
+		}
 		const a = tris[t * 3]! * 3;
 		const b = tris[t * 3 + 1]! * 3;
 		const c = tris[t * 3 + 2]! * 3;
@@ -1055,9 +1133,15 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	const wears: Faces[][] = [];
 	// (A list of faces onto the end of them all: his body's, then his
 	// uniform's own.)
-	const listed = (f: { tris: ArrayLike<number>; kind: ArrayLike<number> }) => {
+	function* listed(f: {
+		tris: ArrayLike<number>;
+		kind: ArrayLike<number>;
+	}): Generator<void, Faces, void> {
 		const lists: [number[], number[]] = [[], []];
 		for (let t = 0; t < f.kind.length; t++) {
+			if (t % 2048 === 2047) {
+				yield;
+			}
 			const list = lists[f.tris[t * 3]! >= m.nBare ? 1 : 0];
 			for (let c = 0; c < 3; c++) {
 				list.push(vertexOf(f.tris[t * 3 + c]!, f.kind[t]!));
@@ -1075,23 +1159,23 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 			}
 		}
 		return l;
-	};
+	}
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
 	// (And his uniform with a T-shirt under it, after those - see
 	// meshBody.ts TEE_WEAR: none made for a body baked without it, nor
 	// those outfits for one baked without theirs.)
 	for (let w = 0; w <= TEE_WEAR; w++) {
-		if (
-			(w === 1 && !CLOTH_ON) ||
-			(inStaffWear(w) && !m.staff?.[w - 2]) ||
-			(w === TEE_WEAR && (!m.tee || !CLOTH_ON))
-		) {
+		if (!ownWear(m, w)) {
 			// (Nobody in it: see meshBody.ts inUniform, wearOf.)
 			wears.push(wears[w === TEE_WEAR ? 1 : 0]!);
 			continue;
 		}
-		wears.push([listed(facesIn(m, w)), ...coarserOf(m, rest, w).map(listed)]);
+		const lods = [yield* listed(facesIn(m, w))];
+		for (const c of coarserOf(m, rest, w)) {
+			lods.push(yield* listed(c));
+		}
+		wears.push(lods);
 	}
 	const wide = at.size > 65535;
 	// (Where each list starts in the faces: bytes.)
@@ -1101,14 +1185,77 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 			l.clothAt *= wide ? 4 : 2;
 		}
 	}
+	return {
+		rows: new Float32Array(rows),
+		index: wide ? new Uint32Array(index) : new Uint16Array(index),
+		wears,
+		from: new Uint32Array(from),
+		wide,
+	};
+}
+const meshRowsOf = (m: Mesh) => {
+	const had = meshRows.get(m);
+	if (had) {
+		return had;
+	}
+	const steps = meshRowsSteps(m);
+	for (;;) {
+		const step = steps.next();
+		if (step.done) {
+			meshRows.set(m, step.value);
+			return step.value;
+		}
+	}
+};
+
+// (His programs being made on each card: see menOnto.)
+const making = new WeakMap<
+	WebGL2RenderingContext,
+	(() => Prog | null | undefined)[]
+>();
+
+// (A card his programs won't go onto: not tried again each frame.)
+const unable = new WeakSet<WebGL2RenderingContext>();
+// The body onto the card: once, when the mesh is in (undefined till then).
+export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
+	const m = meshData();
+	if (!m) {
+		return undefined;
+	}
+	if (unable.has(gl)) {
+		return undefined;
+	}
+	// (His programs made while the card goes on drawing - under black, at
+	// first: see Court3D's warming - nobody drawn till they are.)
+	let soon = making.get(gl);
+	if (!soon) {
+		soon = [
+			compileSoon(gl, VERT, owned(FRAG), LOCS),
+			compileSoon(gl, VERT, PLAIN_FRAG, LOCS),
+			compileSoon(gl, HANDS_VERT, owned(rowed(HANDS_FRAG))),
+		];
+		making.set(gl, soon);
+	}
+	const [prog, plain, hands] = soon.map((made) => made());
+	if (prog === null || plain === null || hands === null) {
+		unable.add(gl);
+		return undefined;
+	}
+	if (!prog || !plain || !hands) {
+		return undefined;
+	}
+	const shineSoon = compileSoon(gl, VERT, owned(SHINE_FRAG), LOCS);
+	// (Lit as on the court, till somewhere else says otherwise.)
+	for (const p of [prog, hands]) {
+		gl.useProgram(p.p);
+		gl.uniform3f(p.u("uTint"), 1, 1, 1);
+	}
+	const R = MESH_REST;
+	const { rows, index, wears, from, wide } = meshRowsOf(m);
 	// (Its faces held by no vertex array till one is made - see arrayFor.)
 	gl.bindVertexArray(null);
-	const fixed = buffer(gl, new Float32Array(rows));
-	const ix = buffer(
-		gl,
-		wide ? new Uint32Array(index) : new Uint16Array(index),
-		gl.ELEMENT_ARRAY_BUFFER,
-	);
+	const fixed = buffer(gl, rows);
+	const ix = buffer(gl, index, gl.ELEMENT_ARRAY_BUFFER);
 	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
 	for (const pr of [prog, plain]) {
 		gl.useProgram(pr.p);
@@ -1194,7 +1341,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		unshaded: false,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new WeakMap(),
-		from: new Uint32Array(from),
+		from,
 		bones,
 		rows: new Float32Array(ROW_W * ROWS * 4),
 		own,

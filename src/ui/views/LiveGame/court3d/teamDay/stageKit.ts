@@ -176,6 +176,8 @@ export type Placed = {
 	beats: Beat[];
 	anim: AnimName;
 	hips?: number;
+	// A white towel round his neck (see gpu/scene.ts).
+	towel?: boolean;
 };
 
 // THE COACHES: the head coach (his own face, as at his games - see crewFor)
@@ -445,7 +447,8 @@ export const assemble = ({
 			t: time,
 			players: men.map((s) => {
 				const body = bodyFor(s.pid);
-				return withBody(stateOf(s, time, body), body);
+				const st = stateOf(s, time, body);
+				return withBody(s.towel ? { ...st, towel: true } : st, body);
 			}),
 			ball: NO_BALL,
 		}),
