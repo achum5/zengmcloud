@@ -61,7 +61,9 @@ import {
 	IN_AHEAD,
 	IN_BY,
 	isGait,
+	legDown,
 	legPhases,
+	legReachTo,
 	carried,
 	holdBall,
 	isMove,
@@ -9248,6 +9250,8 @@ const blendPose = (
 	style?: RunStyle,
 	ownW = 0,
 	pid?: number,
+	// (On no steps of his own: see settleLegs.)
+	floor = false,
 ): Pose => {
 	const posedAs = posed(
 		f.anim,
@@ -9280,7 +9284,7 @@ const blendPose = (
 	if (!g || (g.w <= 0 && (g.arms ?? 0) <= 0)) {
 		return own;
 	}
-	const eased = blendFrom(own, g, style, ownW, pid);
+	const eased = blendFrom(own, g, style, ownW, pid, floor);
 	// (Itself still settling out of a run, his feet stepping into it, as he
 	// went on into something else: from there - as he was - not from the two
 	// eased together, both feet slid over to it in a frame. A foot still
@@ -9290,13 +9294,13 @@ const blendPose = (
 		g.w < 1 &&
 		(g.step === true || (!g.paced && stepsOver(g.anim, f.anim)))
 	) {
-		const was = blendPose(g, style, ownW, pid);
+		const was = blendPose(g, style, ownW, pid, floor);
 		const ref = standRef(f);
-		const p = settleStep(eased, own, was, 1 - g.w, ref);
+		const p = settleStep(eased, own, was, 1 - g.w, ref, floor);
 		if (!f.slip) {
 			return p;
 		}
-		const legs = settleLegs(own, was, 1 - g.w, ref);
+		const legs = settleLegs(own, was, 1 - g.w, ref, floor);
 		return slipped(p, f.slip, 1 - legs.n.on, 1 - legs.f.on, f.turns ?? [0, 0]);
 	}
 	return eased;
@@ -9324,7 +9328,8 @@ const blendFrom = (
 	style?: RunStyle,
 	ownW = 0,
 	pid?: number,
-): Pose => easedFrom(q, blendPose(f, style, ownW, pid), f.w, f.arms);
+	floor = false,
+): Pose => easedFrom(q, blendPose(f, style, ownW, pid, floor), f.w, f.arms);
 
 // Where he stands, as it starts: its pose at the top of its cycle.
 const standRef = (x: {
@@ -9450,8 +9455,13 @@ const SETTLE_KNEE = 30;
 // foot.)
 const SETTLE_FULL = 30;
 const SETTLE_SPREAD = 40;
-// Each step's share of the way, overlapping.
+// Each step's share of the way, overlapping - or, on no steps of his own
+// (`floor`), the one and then the other: not both up off the floor at once
+// over the middle of it, a hop, his hips let down onto whichever foot is
+// lower as both are up. (On steps of his own his feet are where they are
+// planned, and his hips over them - see reachFeet.)
 const SETTLE_STEP = 0.6;
+const SETTLE_STEP_FLOOR = 0.5;
 // Two legs this near to as far to go (degrees, see settleLegs) go over
 // from the one first to the other first gradually.
 const SETTLE_TIE = 6;
@@ -9474,7 +9484,9 @@ const settleLegs = (
 	// it - not the stand's own breathing, which would have them swap over
 	// halfway.)
 	toRef: Pose = to,
+	floor = false,
 ): { n: SettleLeg; f: SettleLeg } => {
+	const share = floor ? SETTLE_STEP_FLOOR : SETTLE_STEP;
 	const away = (q: Pose) => {
 		const spread = Math.abs(was.wide - q.wide) * SETTLE_SPREAD;
 		return [
@@ -9491,7 +9503,7 @@ const settleLegs = (
 	// (Each leg gets there only while it is up: not slid the rest of the
 	// way once it is down again.)
 	const leg = (d: number, from: number) => {
-		const v = clamp01((u - from) / SETTLE_STEP);
+		const v = clamp01((u - from) / share);
 		return {
 			on: smooth01(v),
 			up: Math.sin(Math.PI * v) * Math.min(1, d / SETTLE_FULL),
@@ -9513,8 +9525,8 @@ const settleLegs = (
 	const lifted = Math.min(1, Math.abs(up) / SETTLE_UP);
 	const first = byFar + ((up > 0 ? 1 : 0) - byFar) * lifted;
 	return {
-		n: leg(dn, (1 - first) * (1 - SETTLE_STEP)),
-		f: leg(df, first * (1 - SETTLE_STEP)),
+		n: leg(dn, (1 - first) * (1 - share)),
+		f: leg(df, first * (1 - share)),
 	};
 };
 export const settleStep = (
@@ -9523,24 +9535,79 @@ export const settleStep = (
 	was: Pose,
 	u: number,
 	toRef: Pose = to,
+	floor = false,
 ): Pose => {
-	const { n, f } = settleLegs(to, was, u, toRef);
+	const { n, f } = settleLegs(to, was, u, toRef, floor);
 	const wasFlex = flexOf(was);
 	const toFlex = flexOf(to);
 	const at = (a: number, b: number, w: number) => a + (b - a) * w;
+	const wN = at(was.wide + was.wideN, to.wide + to.wideN, n.on);
+	const wF = at(was.wide + was.wideF, to.wide + to.wideF, f.on);
+	// His hips go from as high as the one had them to as high as the other
+	// does as his first foot steps over, the foot still waiting bent (or
+	// straightened) under him as they go to stay on the floor: not left
+	// standing him up as high as before till its own turn - the foot that
+	// stepped over come down short of the floor, then dropped onto it, his
+	// hips with it, the moment the other comes up.
+	// (On steps of his own, his hips are over his planned feet anyway - see
+	// reachFeet: the legs only eased over as they were.)
+	const wasN = floor
+		? legDown(was.hipN + wasFlex, was.kneeN, was.wide + was.wideN)
+		: 0;
+	const wasF = floor
+		? legDown(was.hipF + wasFlex, was.kneeF, was.wide + was.wideF)
+		: 0;
+	const by = floor
+		? (Math.max(
+				legDown(to.hipN + toFlex, to.kneeN, to.wide + to.wideN),
+				legDown(to.hipF + toFlex, to.kneeF, to.wide + to.wideF),
+			) -
+				Math.max(wasN, wasF)) *
+			Math.max(n.on, f.on)
+		: 0;
+	const kept = (
+		hip: number,
+		knee: number,
+		wide: number,
+		from: number,
+		on: number,
+	): [number, number] => {
+		if (!floor || on >= 1) {
+			return [hip, knee];
+		}
+		const now = legDown(hip, knee, wide);
+		const want = now + (from + by - now) * (1 - on);
+		return Math.abs(want - now) < 1e-4
+			? [hip, knee]
+			: legReachTo(hip, knee, wide, want);
+	};
+	const [hN, kN] = kept(
+		at(was.hipN + wasFlex, to.hipN + toFlex, n.on),
+		at(was.kneeN, to.kneeN, n.on),
+		wN,
+		wasN,
+		n.on,
+	);
+	const [hF, kF] = kept(
+		at(was.hipF + wasFlex, to.hipF + toFlex, f.on),
+		at(was.kneeF, to.kneeF, f.on),
+		wF,
+		wasF,
+		f.on,
+	);
 	// (His hips' bend over his feet goes with each leg as it steps, not
 	// with both at once - which would slide the one still down.)
 	return {
 		...p,
 		plant: 0,
-		hipN: at(was.hipN + wasFlex, to.hipN + toFlex, n.on) + SETTLE_HIP * n.up,
-		kneeN: at(was.kneeN, to.kneeN, n.on) + SETTLE_KNEE * n.up,
+		hipN: hN + SETTLE_HIP * n.up,
+		kneeN: kN + SETTLE_KNEE * n.up,
 		toeN: at(was.toeN, to.toeN, n.on),
-		wideN: at(was.wide + was.wideN, to.wide + to.wideN, n.on) - p.wide,
-		hipF: at(was.hipF + wasFlex, to.hipF + toFlex, f.on) + SETTLE_HIP * f.up,
-		kneeF: at(was.kneeF, to.kneeF, f.on) + SETTLE_KNEE * f.up,
+		wideN: wN - p.wide,
+		hipF: hF + SETTLE_HIP * f.up,
+		kneeF: kF + SETTLE_KNEE * f.up,
 		toeF: at(was.toeF, to.toeF, f.on),
-		wideF: at(was.wide + was.wideF, to.wide + to.wideF, f.on) - p.wide,
+		wideF: wF - p.wide,
 	};
 };
 
@@ -10466,7 +10533,7 @@ const poseFor = (st: PlayerState): Pose => {
 	const f = st.from;
 	const blended =
 		f && (f.w > 0 || (f.arms ?? 0) > 0)
-			? blendFrom(q, f, style, ownW, st.pid)
+			? blendFrom(q, f, style, ownW, st.pid, !st.feet)
 			: q;
 	// (Backpedalling at a pace, up out of its crouch - see BACK_UP.)
 	const eased = st.upright
@@ -10485,10 +10552,14 @@ const poseFor = (st: PlayerState): Pose => {
 		ground > 0 &&
 		(f!.step === true || (!f!.paced && stepsOver(f!.anim, st.anim))) &&
 		!(st.feet && (SETTLE_FROM.has(f!.anim) || (f!.stride?.w ?? 0) > 0))
-			? blendPose(f!, style, ownW, st.pid)
+			? blendPose(f!, style, ownW, st.pid, !st.feet)
 			: undefined;
-	const steps = was ? settleLegs(q, was, 1 - fw, standRef(st)) : undefined;
-	let p = steps ? settleStep(eased, q, was!, 1 - fw, standRef(st)) : eased;
+	const steps = was
+		? settleLegs(q, was, 1 - fw, standRef(st), !st.feet)
+		: undefined;
+	let p = steps
+		? settleStep(eased, q, was!, 1 - fw, standRef(st), !st.feet)
+		: eased;
 	if (steps && ground < 1) {
 		p = lerpPose(eased, p, ground);
 	}

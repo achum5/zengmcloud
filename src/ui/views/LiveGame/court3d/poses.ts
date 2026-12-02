@@ -15433,6 +15433,50 @@ const inPlane = (len: number, wide: number) =>
 // Balanced: a bend at the knees is a bend at the hips too, the way a body
 // crouches - so his feet stay under him instead of trailing behind. (How
 // far, in degrees at both hips, as far as the pose plants him.)
+// A leg's reach down from his hip (feet), bent so far at the hip and knee
+// (degrees: the hip from straight down, the knee from straight) with his
+// feet so far apart - as skeleton lays it.
+export const legDown = (
+	hip: number,
+	knee: number,
+	wide: number,
+	b: Body = bodyOf(),
+): number => {
+	const rad = Math.PI / 180;
+	return (
+		inPlane(b.thigh, wide) * Math.cos(hip * rad) +
+		inPlane(b.shin, wide) * Math.cos((hip - knee) * rad)
+	);
+};
+// The same leg bent (or straightened) at the hip and knee to reach `down`
+// below his hip instead, its foot kept as far out in front of him - as far
+// as it reaches: [hip, knee].
+export const legReachTo = (
+	hip: number,
+	knee: number,
+	wide: number,
+	down: number,
+	b: Body = bodyOf(),
+): [number, number] => {
+	const rad = Math.PI / 180;
+	const thigh = inPlane(b.thigh, wide);
+	const shin = inPlane(b.shin, wide);
+	const f = thigh * Math.sin(hip * rad) + shin * Math.sin((hip - knee) * rad);
+	const d = Math.min(
+		(thigh + shin) * 0.9999,
+		Math.max(Math.abs(thigh - shin) + 1e-3, Math.hypot(f, down)),
+	);
+	const k = Math.acos(
+		Math.max(
+			-1,
+			Math.min(1, (d * d - thigh * thigh - shin * shin) / (2 * thigh * shin)),
+		),
+	);
+	const h =
+		Math.atan2(f, Math.sqrt(Math.max(0, d * d - f * f))) +
+		Math.atan2(shin * Math.sin(k), thigh + shin * Math.cos(k));
+	return [h / rad, k / rad];
+};
 export const flexOf = (q: Pose, b: Body = bodyOf()): number => {
 	if (q.plant === 0) {
 		return 0;
@@ -15817,10 +15861,14 @@ const reachFeet = (
 		const up = toe * Math.sin(a) + b.ankleH * (Math.cos(a) - 1);
 		const f = f0 + over * Math.cos(yaw);
 		const s = s0 + over * Math.sin(yaw);
+		// (Up in the air with him, as high over his own floor as it was going
+		// up off the floor - eased up to as high as his move has it as his
+		// legs go over to it, not thrown up there in a frame as he leaves the
+		// floor, or dropped from there to the floor in a frame as he lands.)
 		return v3(
 			o.f + (f - o.f) * w,
 			o.s + (s - o.s) * w,
-			air ? o.u : o.u + (b.ankleH + lift + up - o.u) * w,
+			o.u + (b.ankleH + lift + up - o.u) * w,
 		);
 	};
 	// (Down behind him, further back than his leg reaches: on up over its

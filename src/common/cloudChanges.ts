@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 925,
+		date: "2026-12-02",
+		text: "3D players: a player spinning round no longer puts a foot down pointing behind him. It lands as far round as his hips turn, and he pivots on it. Going up for a layup or a rebound, his feet rise with him instead of a foot being thrown up to his knee in one frame, and coming down they ease back to the floor.",
+	},
+	{
 		n: 924,
 		date: "2026-12-02",
 		text: "Trading cards: two more kinds of cards. A Team Leader card goes to each team's leader in points, rebounds and assists a game. A Final Season card comes with the last season of a player who retires after twelve years or more in the league, or after fewer if he was ever an All-Star. Each has its own foil, and the Trading Cards page has a filter for each.",
