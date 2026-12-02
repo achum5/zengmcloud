@@ -34,6 +34,7 @@ import {
 	type HoopFx,
 	hoopRing,
 } from "./arena.ts";
+import { isJumperAnim } from "./jumpers.ts";
 import type { PropsLook } from "./gpu/props.ts";
 import {
 	drawJumbotron,
@@ -3898,7 +3899,9 @@ export const aimFor = (
 	}
 	// A shot going up: push in on the shooter - eased in as he goes up and
 	// back out as he comes down, not a jump at either end.
-	const shooter = m.players.find((p) => SHOOTING.has(p.anim));
+	const shooter = m.players.find(
+		(p) => SHOOTING.has(p.anim) || isJumperAnim(p.anim),
+	);
 	if (shooter) {
 		const u = Math.max(
 			0,

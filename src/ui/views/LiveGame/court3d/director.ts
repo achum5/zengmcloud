@@ -107,6 +107,15 @@ import {
 	rateOf,
 } from "./evaluate.ts";
 import {
+	JUMPER_LIBRARY,
+	jumperAnim,
+	jumperFor,
+	jumperTiming,
+	jumperTimingOf,
+	type JumperAnim,
+	type JumperStyle,
+} from "./jumpers.ts";
+import {
 	findShot,
 	playAt,
 	playShot,
@@ -123,6 +132,7 @@ import {
 	PUSH_JUMPER,
 	mirror as mirrorPose,
 	poseAt,
+	fadeWith,
 	releaseAt,
 	shotWith,
 	type ShotArms,
@@ -328,6 +338,9 @@ export type Act = {
 	// release, high or quick (see shotWith).
 	push?: true;
 	arms?: ShotArms;
+	// ... or his own jumper out of the library (see jumpers.ts): the picture
+	// of it, its timing the act's.
+	form?: JumperAnim;
 	// Or leaning off balance to his left or right, away from a hand right up
 	// at it.
 	lean?: "L" | "R";
@@ -1587,6 +1600,12 @@ const CRASH_LAG = 220;
 // A man this poor a shooter from where he shoots it (0 to 1, see level)
 // pushes it (see PUSH_JUMPER).
 const PUSH_BELOW = 0.3;
+// How far back a fadeaway carries him, off the floor to down on it (feet):
+// the league's go back at 4 to 5 feet a second through one (2015-16
+// tracking, 1,600 of them), up a little over half a second.
+const FADE_BACK = 2.4;
+// And how far in at his man he goes first (feet).
+const INTO_HIM = 2;
 // His man this far off him (ft) as he catches it, flying out at him: what a
 // shot fake puts in the air (see fakeByHim) - and how far the one dribble
 // by him takes him along the line.
@@ -5530,6 +5549,11 @@ class Director {
 	): ShotStyle | "turnaround" {
 		const h = this.level(pid, "drb") ?? 0.5;
 		const s = this.level(pid, "drb", zone === "three" ? "tp" : "fg") ?? 0.5;
+		// (A fadeaway, a turnaround, is a big man's: the league's off the
+		// dribble from 10 feet out to the line, 2015-16, one in 25 of the
+		// smallest men's a fade and one in 60 a turnaround, one in 5 and one
+		// in 6 of the tallest's. A step-back about one in 11, whoever.)
+		const tall = this.level(pid, "hgt") ?? 0.5;
 		const tilt = read === undefined ? undefined : READS[read];
 		const go = (k: number) =>
 			(0.4 + 1.4 * hash01(pid, 7300 + k)) *
@@ -5538,23 +5562,25 @@ class Director {
 		const odds: [ShotStyle | "turnaround", number][] =
 			zone === "three"
 				? [
-						["stepBack", (0.12 + 0.25 * s) * go(0)],
+						["stepBack", (0.03 + 0.06 * s) * go(0)],
 						["sidestep", (0.08 + 0.2 * s) * go(1)],
 						["crossover", (0.08 + 0.2 * h) * go(2)],
 						["hesi", (0.05 + 0.26 * h) * go(6)],
 						["plain", Math.max(0.15, 0.5 - 0.25 * h) * go(3)],
 					]
 				: [
-						["stepBack", (0.14 + 0.2 * s) * go(0)],
+						["stepBack", (0.06 + 0.08 * s) * go(0)],
 						["sidestep", (0.06 + 0.12 * s) * go(1)],
 						["crossover", (0.1 + 0.2 * h) * go(2)],
 						["hesi", (0.07 + 0.28 * h) * go(6)],
-						["fade", (0.12 + 0.1 * (this.level(pid, "fg") ?? 0.5)) * go(4)],
+						["fade", (0.02 + 0.16 * tall) * go(4)],
 						// (Backed in a dribble or two from the elbow, and the
 						// turnaround over him: a man with a game inside.)
 						[
 							"turnaround",
-							(0.02 + 0.22 * (this.level(pid, "ins", "fg") ?? 0.5)) * go(5),
+							(0.01 + 0.18 * tall * tall) *
+								(0.6 + 0.8 * (this.level(pid, "ins") ?? 0.5)) *
+								go(5),
 						],
 						["plain", Math.max(0.15, 0.45 - 0.2 * h) * go(3)],
 					];
@@ -5566,6 +5592,23 @@ class Director {
 			}
 		}
 		return "plain";
+	}
+
+	// Into his man with it, a dribble at him (a fadeaway coming, up and away
+	// off it). Returns when he has it in his hands to go up.
+	private intoHim(pid: number, t: number, dir: 1 | -1): number {
+		const P = this.posOf(pid);
+		const u = unitVec(P, rimPt(this.teamOf(pid)));
+		this.hold(pid, t, "dribble");
+		t = this.go(
+			pid,
+			clampPt({ x: P.x + u.x * INTO_HIM, y: P.y + u.y * INTO_HIM }),
+			t,
+			DRIBBLE * 0.6,
+			"dribble",
+			dir,
+		);
+		return Math.max(t, this.hold(pid, t, "hold"));
 	}
 
 	// Whether a three of his, going in, he turns away from before it does
@@ -5660,6 +5703,37 @@ class Director {
 		}
 		const k = hash01(pid, 7901);
 		return k < 0.15 + 0.3 * tall ? "high" : k > 0.7 ? "quick" : undefined;
+	}
+
+	// His own jumper out of the library, the same every time, by what he is
+	// (see jumpers.ts) - or nothing, the library not in use.
+	private jumperOf(pid: number): JumperStyle | undefined {
+		if (!JUMPER_LIBRARY) {
+			return undefined;
+		}
+		return jumperFor(
+			{
+				touch: this.level(pid, "fg", "tp", "ft"),
+				tall: this.level(pid, "hgt"),
+				spring: this.level(pid, "jmp"),
+				strong: this.level(pid, "stre"),
+			},
+			hash01(pid, 9301),
+			hash01(pid, 9302),
+		);
+	}
+
+	// His fadeaway: his own legs of it (off both feet, or up off the one -
+	// see fadeWith), his own release on it (a poor shooter's push a set
+	// shot here).
+	private fadeOf(pid: number): JumperStyle | undefined {
+		const own = this.jumperOf(pid);
+		return own
+			? {
+					base: fadeWith(pid) === "fadeOne" ? "fadeOne" : "fade",
+					release: own.release === "push" ? "set" : own.release,
+				}
+			: undefined;
 	}
 
 	// How sharp his hop is - a step-back, a side-step: the more athletic,
@@ -13753,6 +13827,7 @@ class Director {
 		letGo: number;
 		jump: [number, number, number];
 		arms?: ShotArms;
+		form?: JumperAnim;
 	} {
 		if (heave) {
 			return {
@@ -13767,6 +13842,17 @@ class Director {
 			};
 		}
 		const dur = 1000 * this.stroke(pid, "tp", "fg");
+		const style = this.jumperOf(pid);
+		if (style) {
+			const J = jumperTiming(style);
+			return {
+				anim: "shoot",
+				dur,
+				letGo: J.release,
+				jump: [J.off, J.land, hopFor(dur, J.land - J.off)],
+				form: jumperAnim(style),
+			};
+		}
 		const arms = this.armsOf(pid);
 		return {
 			anim: "shoot",
@@ -13801,7 +13887,7 @@ class Director {
 		const P1 = this.posOf(shooter);
 		const toRim = unitVec(P1, rim);
 		const faceRim = (rim.x >= P1.x ? 1 : -1) as 1 | -1;
-		const { anim, dur, letGo, jump, arms } = form;
+		const { anim, dur, letGo, jump, arms, form: own } = form;
 		if (anim === "heave") {
 			this.carry(
 				shooter,
@@ -13821,6 +13907,7 @@ class Director {
 			look: { x: rim.x, y: rim.y },
 			jump,
 			...(arms ? { arms } : {}),
+			...(own ? { form: own } : {}),
 		});
 		// (Nowhere off to the bench till he is down.)
 		this.free.set(
@@ -13831,7 +13918,7 @@ class Director {
 		// has him.
 		const release = gather + dur * letGo;
 		const hand = releaseAt(
-			anim === "shoot" ? shotWith(shooter, arms) : anim,
+			own ?? (anim === "shoot" ? shotWith(shooter, arms) : anim),
 			letGo,
 		);
 		const v = (letGo - jump[0]) / (jump[1] - jump[0]);
@@ -14587,7 +14674,8 @@ class Director {
 				run.gap !== undefined && run.gap >= LATE_GAP,
 			);
 			if (own === "fade") {
-				return { t, style: "fade" };
+				// (Into his man a dribble first, and up and away from him.)
+				return { t: this.intoHim(shooter, t, dir), style: "fade" };
 			}
 			if (own === "turnaround") {
 				return { t: this.backDown(shooter, t, dir), style: "fade" };
@@ -15483,17 +15571,17 @@ class Director {
 								: zone === "lowPost"
 									? "post"
 									: zone === "midRange"
-										? r < 0.28
+										? r < 0.1
 											? "stepBack"
-											: r < 0.44
+											: r < 0.24
 												? "fade"
-												: r < 0.66
+												: r < 0.46
 													? "crossover"
 													: "plain"
 										: zone === "three" && heaveSecs === undefined
-											? r < 0.28
+											? r < 0.06
 												? "stepBack"
-												: r < 0.42
+												: r < 0.2
 													? "crossover"
 													: "plain"
 											: "plain";
@@ -16146,13 +16234,26 @@ class Director {
 			// lift, or a slower one rising higher - up as long as gravity
 			// takes for the height.)
 			const form = jumper ? this.stroke(shooter, "tp", "fg") : 1;
+			// (His own out of the library - see jumpers.ts - its push a poor
+			// shooter's.)
+			const library =
+				anim === "shoot"
+					? this.jumperOf(shooter)
+					: anim === "fade"
+						? this.fadeOf(shooter)
+						: undefined;
 			// (A poor shooter pushes it: see PUSH_JUMPER.)
-			const push =
-				anim === "shoot" &&
-				(this.level(shooter, zone === "three" ? "tp" : "fg") ?? 1) < PUSH_BELOW;
-			const J = push ? PUSH_JUMPER : JUMPER;
+			const push = library
+				? library.release === "push"
+				: anim === "shoot" &&
+					(this.level(shooter, zone === "three" ? "tp" : "fg") ?? 1) <
+						PUSH_BELOW;
+			const J = library ? jumperTiming(library) : push ? PUSH_JUMPER : JUMPER;
 			// (Anybody else the game has ratings for: his own release.)
-			const arms = anim === "shoot" && !push ? this.armsOf(shooter) : undefined;
+			const arms =
+				anim === "shoot" && !push && !library
+					? this.armsOf(shooter)
+					: undefined;
 			// How high he gets up: off one foot in close, or on a hook, up and
 			// down as gravity has him, not popped up and dropped. (A jumper -
 			// or a fade - as high as the time he is up in his stroke takes him:
@@ -16204,15 +16305,17 @@ class Director {
 			// (Where a jumper of his comes down, if not where he went up.)
 			let lands: Pt | undefined;
 			if (anim === "fade") {
-				// Drifting back as he rises.
+				// Drifting back as he rises, and on back coming down (see
+				// FADE_BACK).
+				const back = library ? FADE_BACK : 1.4;
 				this.carry(
 					shooter,
 					clampPt({
-						x: P1.x - (toRim.x / len) * 1.4,
-						y: P1.y - (toRim.y / len) * 1.4,
+						x: P1.x - (toRim.x / len) * back,
+						y: P1.y - (toRim.y / len) * back,
 					}),
 					gather + dur * J.off - 40,
-					350,
+					library ? dur * (J.land - J.off) : 350,
 					"run",
 					faceRim,
 				);
@@ -16277,6 +16380,7 @@ class Director {
 				...(push ? { push: true as const } : {}),
 				...(arms && !lean ? { arms } : {}),
 				...(lean ? { lean } : {}),
+				...(library ? { form: jumperAnim(library) } : {}),
 			});
 			const letGo = close
 				? 0.6
@@ -16398,15 +16502,19 @@ class Director {
 			const v = (letGo - jump[0]) / (jump[1] - jump[0]);
 			// (Up off his own jumper, the ball in his hand on it.)
 			let fingers = releaseAt(
-				push
-					? "shootPush"
-					: lean
-						? lean === "L"
-							? "shootLeanL"
-							: "shootLeanR"
-						: anim === "shoot"
-							? shotWith(shooter, arms)
-							: anim,
+				library
+					? lean
+						? (`${jumperAnim(library)}_${lean}` as const)
+						: jumperAnim(library)
+					: push
+						? "shootPush"
+						: lean
+							? lean === "L"
+								? "shootLeanL"
+								: "shootLeanR"
+							: anim === "shoot"
+								? shotWith(shooter, arms)
+								: anim,
 				letGo,
 			);
 			fingers.u += v > 0 && v < 1 ? 4 * jump[2] * v * (1 - v) : 0;
@@ -21527,12 +21635,18 @@ class Director {
 				const pid = e.pid as number;
 				const P1 = this.posOf(pid);
 				this.hold(pid, T, "hold");
+				// (His own jumper - see jumperOf.)
+				const style = this.jumperOf(pid);
+				const J = style ? jumperTiming(style) : JUMPER;
 				this.act(pid, "shoot", T + 100, T + 1100, {
 					face: 1,
 					look: { x: rimX(1), y: 25 },
-					jump: [JUMPER.off, JUMPER.land, 1.4],
+					jump: style
+						? [J.off, J.land, hopFor(1000, J.land - J.off)]
+						: [J.off, J.land, 1.4],
+					...(style ? { form: jumperAnim(style) } : {}),
 				});
-				const release = T + 100 + 1000 * JUMPER.release;
+				const release = T + 100 + 1000 * J.release;
 				const made = e.made === true;
 				const finish = this.finishFor(e);
 				const edge = { x: rimX(1) - RIM_R - 0.05, y: 25, z: RIM_Z + 0.12 };
@@ -33644,7 +33758,10 @@ class Director {
 				if (!a.anim.startsWith("shoot")) {
 					continue;
 				}
-				const release = a.t0 + (a.t1 - a.t0) * JUMPER.release;
+				const release =
+					a.t0 +
+					(a.t1 - a.t0) *
+						(a.form ? jumperTimingOf(a.form).release : JUMPER.release);
 				const P = this.posAt(tr.pid, release);
 				// (Straight up and down: drifting on in the air, the way he
 				// comes down is his - see meetClear - and nobody is left stood
@@ -34719,31 +34836,45 @@ class Director {
 			tr.shown.sort((a, b) => a[0] - b[0]);
 		}
 		this.ball.sort(byT0);
+
 		this.levelTheScreen();
+
 		stagingBeat();
 		this.stepIntoShots();
+
 		stagingBeat();
 		this.afterTheMiss();
+
 		stagingBeat();
 		this.afterTheCloseMiss();
+
 		stagingBeat();
 		this.allPlayIt();
+
 		stagingBeat();
 		this.pace();
+
 		stagingBeat();
 		this.liveHands();
+
 		stagingBeat();
 		this.dribbleThrough();
+
 		stagingBeat();
 		this.keepDribbling();
+
 		stagingBeat();
 		this.plainFirst();
+
 		stagingBeat();
 		this.flowOn();
+
 		stagingBeat();
 		this.liven();
+
 		stagingBeat();
 		this.clearTheLane();
+
 		stagingBeat();
 		this.stagger();
 		stagingBeat();

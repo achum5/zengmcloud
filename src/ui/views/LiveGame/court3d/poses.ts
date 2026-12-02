@@ -25,6 +25,17 @@ import {
 	EYE_OF_HEAD,
 	lapAt,
 } from "./cameraHold.ts";
+import {
+	BASE_IDS,
+	BASES as JUMPER_BASES,
+	baseKeys,
+	isJumperAnim,
+	jumperAnim,
+	RELEASE_IDS,
+	RELEASES as JUMPER_RELEASES,
+	releaseKeys,
+	type JumperAnim,
+} from "./jumpers.ts";
 import { type OnFloor, plantedAt as heldFeet } from "./moves/plant.ts";
 import type { Moved } from "./moves/read.ts";
 import { carriedOn } from "./moves/retarget.ts";
@@ -2277,6 +2288,36 @@ const PUSH_SHOT = hung(
 	12,
 	16,
 );
+// THE JUMPER LIBRARY (see jumpers.ts): every base under every release, and
+// each leaning off balance to his left and to his right - as an act's keys.
+const libraryShot = (
+	b: (typeof BASE_IDS)[number],
+	r: (typeof RELEASE_IDS)[number],
+): [number, Pose][] => {
+	const base = JUMPER_BASES[b];
+	return hung(
+		jumper(baseKeys(base), releaseKeys(JUMPER_RELEASES[r], base)),
+		base.off,
+		base.land,
+		base.curlN,
+		base.curlF,
+	);
+};
+type LibraryAnim = JumperAnim | `${JumperAnim}_L` | `${JumperAnim}_R`;
+const JUMPER_LIBRARY = Object.fromEntries(
+	BASE_IDS.flatMap((b) =>
+		RELEASE_IDS.flatMap((r) => {
+			const name = jumperAnim({ base: b, release: r });
+			const keys = libraryShot(b, r);
+			return [
+				[name, { kind: "act", n: 12, keys }],
+				[`${name}_L`, { kind: "act", n: 12, keys: leaning(keys, 1) }],
+				[`${name}_R`, { kind: "act", n: 12, keys: leaning(keys, -1) }],
+			];
+		}),
+	),
+) as Record<LibraryAnim, { kind: "act"; n: number; keys: [number, Pose][] }>;
+
 // A fadeaway: the same arms, but leaning back away from his man as he
 // rises, his legs out in front of him, landing a step back.
 const BACK = { plant: 0.3, toe: 1 };
@@ -4862,6 +4903,7 @@ export const ANIMS = {
 		stride: 2.6,
 		pose: (i) => runPose(i / 6, "closeout"),
 	},
+	...JUMPER_LIBRARY,
 	shoot: { kind: "act", n: 12, keys: JUMP_SHOT },
 	shootKick: { kind: "act", n: 12, keys: KICK_SHOT },
 	shootSplit: { kind: "act", n: 12, keys: SPLIT_SHOT },
@@ -10397,6 +10439,21 @@ export const ANIMS = {
 		keys: [
 			[0, SET_SHOT.at(-1)![1]],
 			[0.7, { ...SET_SHOT.at(-1)![1], shN: 140, elN: 10, wrN: -96 }],
+			// Down out to his side, the elbow giving - not swung down
+			// straight out in front of him.
+			[
+				0.86,
+				{
+					...SET_SHOT.at(-1)![1],
+					shN: 86,
+					elN: 64,
+					abN: 48,
+					wrN: -30,
+					shF: 30,
+					elF: 44,
+					abF: 30,
+				},
+			],
 			[1, P.ready],
 		],
 	},
@@ -17488,7 +17545,8 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	passBehind: "pull",
 	spinMove: "pull",
 };
-export const gripOf = (anim: AnimName): Grip => GRIPS[anim] ?? "two";
+export const gripOf = (anim: AnimName): Grip =>
+	GRIPS[anim] ?? (isJumperAnim(anim) ? "shot" : "two");
 
 // HOW EACH MAN RUNS. Nobody runs quite like anybody else: one pumps his arms
 // hard, another carries them low and loose; one runs tall, another leans on
@@ -18168,6 +18226,9 @@ const PALM_THICK = 0.016;
 // How far his hand comes up (feet, from below his shoulder) as a finish at
 // the rim goes over into it (see holdBall).
 const PALM_TAKE = 1.4;
+// Both hands on it set to shoot: the ball this far out past them (feet - a
+// move's two-handed hold puts it 0.3 out).
+const SHOT_IN = 0.1;
 
 // On the move with the ball in both hands - not dribbling it - he carries
 // it at his chest, his arms still.
@@ -18237,9 +18298,15 @@ export const holdBall = (
 	const side = (ball: V3, sgn: 1 | -1): V3 =>
 		v3(ball.f - 0.06, ball.s + sgn * R * 1.05, ball.u);
 	// Both hands: between where the move puts them, out in front of him.
+	// (Set to shoot, between his palms, in close to him - in his shot pocket
+	// on his shooting side in the dip, not held out at arm's length.)
+	const shot = grip === "shot";
 	const two = v3(
-		Math.max((r.end.f + l.end.f) / 2 + 0.3, sk.chest.f + R + 0.22),
-		((r.end.s + l.end.s) / 2) * 0.5,
+		Math.max(
+			(r.end.f + l.end.f) / 2 + (shot ? SHOT_IN : 0.3),
+			sk.chest.f + R + 0.22,
+		),
+		((r.end.s + l.end.s) / 2) * (shot ? 0.8 : 0.5),
 		(r.end.u + l.end.u) / 2,
 	);
 	// Up for a board with the one hand: the ball just where both hands would

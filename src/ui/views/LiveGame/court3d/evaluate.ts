@@ -1951,31 +1951,35 @@ export const onFeetAt = (tl: CourtTimeline, t: number): number => {
 // The picture of an act: his own way of it, or the way the play has him do
 // it.
 const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
-	// (A jumper, each man his own way of it.)
-	act.anim === "shoot"
-		? act.push
-			? "shootPush"
-			: act.lean
-				? act.lean === "L"
-					? "shootLeanL"
-					: "shootLeanR"
-				: shotWith(pid, act.arms)
-		: act.anim === "catch" && act.catchAt
-			? act.catchAt === "high"
-				? "catchHigh"
-				: "catchLow"
-			: act.anim === "pass" && act.outlet
-				? "passOutlet"
-				: act.anim === "board" && act.oneHand
-					? "boardOne"
-					: // (A pass held on to longer than a quick one is let go
-						// later in it than his own way's snap allows for - and
-						// one handed on with the ball dead is no time for it.)
-						(act.anim === "pass" || act.anim === "passBounce") &&
-						  (act.t1 - act.t0 > PASS_OWN_MS ||
-								stoppageAt(tl, act.t0) !== undefined)
-						? act.anim
-						: ownWay(act.anim, pid, act.t0);
+	// (A jumper - a fadeaway too - each man his own way of it.)
+	(act.anim === "shoot" || act.anim === "fade") && act.form
+		? act.lean
+			? (`${act.form}_${act.lean}` as const)
+			: act.form
+		: act.anim === "shoot"
+			? act.push
+				? "shootPush"
+				: act.lean
+					? act.lean === "L"
+						? "shootLeanL"
+						: "shootLeanR"
+					: shotWith(pid, act.arms)
+			: act.anim === "catch" && act.catchAt
+				? act.catchAt === "high"
+					? "catchHigh"
+					: "catchLow"
+				: act.anim === "pass" && act.outlet
+					? "passOutlet"
+					: act.anim === "board" && act.oneHand
+						? "boardOne"
+						: // (A pass held on to longer than a quick one is let go
+							// later in it than his own way's snap allows for - and
+							// one handed on with the ball dead is no time for it.)
+							(act.anim === "pass" || act.anim === "passBounce") &&
+							  (act.t1 - act.t0 > PASS_OWN_MS ||
+									stoppageAt(tl, act.t0) !== undefined)
+							? act.anim
+							: ownWay(act.anim, pid, act.t0);
 
 // The act running now, if any (they rarely overlap; the later one wins).
 const actAt = (tr: Track, t: number): Act | undefined => {
@@ -4786,14 +4790,14 @@ const doingNow = (
 				? guardHands(tl, seg.pid, t)
 				: loopPhase(t, fps / a.n, pid);
 		const life:
-			{ anim: AnimName; phase: number; mirror?: boolean } | undefined =
-			jumpBallAt(tl, t)
-				? undefined
-				: anim === "ready" || anim === "stance" || anim === "help"
-					? offBall(tl, tr, t, anim)
-					: anim === "guard" && seg?.kind === "hold"
-						? swipeAt(tl, tr, t, seg.pid)
-						: undefined;
+			| { anim: AnimName; phase: number; mirror?: boolean }
+			| undefined = jumpBallAt(tl, t)
+			? undefined
+			: anim === "ready" || anim === "stance" || anim === "help"
+				? offBall(tl, tr, t, anim)
+				: anim === "guard" && seg?.kind === "hold"
+					? swipeAt(tl, tr, t, seg.pid)
+					: undefined;
 		if (
 			(anim === "ready" ||
 				anim === "stance" ||
