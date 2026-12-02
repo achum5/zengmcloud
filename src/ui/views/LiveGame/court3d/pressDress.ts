@@ -1,5 +1,12 @@
 import { makeCourtRng } from "../courtRng.ts";
-import { lightness, streetClothes, type Look, type Outfit } from "./figure.ts";
+import { draftSuit } from "./draftDress.ts";
+import {
+	casualClothes,
+	lightness,
+	streetClothes,
+	type Look,
+	type Outfit,
+} from "./figure.ts";
 import { bareLook } from "./offCourt.ts";
 
 // DRESSED FOR THE PRESS CONFERENCE (see pressStage.ts): his own clothes, not
@@ -284,6 +291,37 @@ export const pressLook = (who: number, eid: number, look: Look): Look => {
 	// his shorts.)
 	delete out.real;
 	delete out.faceTex;
+	// (No headband: see offCourt.ts.)
+	return bareLook(out);
+};
+
+// DRESSED FOR IT ON THE GRAPHICS CARD (see PressStage.tsx), in clothes made
+// as cloth: his own - what he wears off the floor, the same as on the bench
+// out hurt (see figure.ts casualClothes) - or, one time in three, the suit he
+// wore the night he was drafted (see draftDress.ts), made as a suit is (see
+// meshBody.ts STAFF_WEAR). Nothing of them in his new team's colors; the
+// same each time that one is watched.
+const SUIT_SHARE = 0.34;
+export const pressWear = (who: number, eid: number, look: Look): Look => {
+	const rng = makeCourtRng(`press|wear|${who}|${eid}`);
+	let worn: Pick<Look, "kit" | "gear" | "outfit">;
+	if (rng() < SUIT_SHARE) {
+		const suit = draftSuit(who);
+		worn = { ...suit, outfit: { ...suit.outfit, cloth: "suit" } };
+	} else {
+		worn = casualClothes(who);
+	}
+	const out: Look = {
+		...look,
+		...worn,
+		jerseyNumber: "",
+		lastName: "",
+		wordmark: "",
+		street: true,
+	};
+	delete out.kitArt;
+	delete out.crest;
+	delete out.cap;
 	// (No headband: see offCourt.ts.)
 	return bareLook(out);
 };

@@ -1290,11 +1290,18 @@ export const prepGpu = (
 		const roomed =
 			!bowl &&
 			cut !== "bowl" &&
-			!!f.venue?.room?.(gl, cam, W, H, {
-				court: f.arena.court,
-				around: f.arena.around,
-				apron: f.apron ?? f.padColor,
-			});
+			!!f.venue?.room?.(
+				gl,
+				cam,
+				W,
+				H,
+				{
+					court: f.arena.court,
+					around: f.arena.around,
+					apron: f.apron ?? f.padColor,
+				},
+				f.moment.t,
+			);
 		if (!bowl && !roomed) {
 			gl.viewport(0, 0, W, H);
 			gl.clearColor(0.027, 0.024, 0.039, 1);

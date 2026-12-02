@@ -90,7 +90,9 @@ const suitOf = (pid: number): Suit => {
 	};
 };
 
-const draftSuit = (pid: number): Pick<Look, "kit" | "gear" | "outfit"> => {
+export const draftSuit = (
+	pid: number,
+): Pick<Look, "kit" | "gear" | "outfit"> => {
 	const worn = streetClothes(pid);
 	const { suit, shirt, tie, shoe, pin } = suitOf(pid);
 	const sole = shoe === "#f2f2f0" ? "#d8d8d4" : "#2a2a2c";

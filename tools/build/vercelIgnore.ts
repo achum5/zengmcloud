@@ -7,6 +7,8 @@
 // Runs before `pnpm install`: node built-ins only, nothing from the repo
 // that needs a package.
 
+import { execFileSync } from "node:child_process";
+
 // (Same as FOLDER and KEPT_FILENAME in the build, checked by the test.)
 export const KEPT_PATH = "gen/kept.json";
 export const DAY_MS = 22 * 60 * 60 * 1000;
@@ -69,12 +71,53 @@ const fetchLiveTime = async (env: Env) => {
 	}
 };
 
+// Or when the commit of this project's last real deploy was made (Vercel's
+// VERCEL_GIT_PREVIOUS_SHA; its clone is shallow, so fetch that one commit).
+const previousCommitTime = (env: Env) => {
+	const sha = env.VERCEL_GIT_PREVIOUS_SHA;
+	if (!sha || !/^[\da-f]{40}$/.test(sha)) {
+		return undefined;
+	}
+	const commitTime = () => {
+		const seconds = Number(
+			execFileSync("git", ["log", "-1", "--format=%ct", sha], {
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "ignore"],
+			}).trim(),
+		);
+		return seconds > 0 ? seconds * 1000 : undefined;
+	};
+	try {
+		return commitTime();
+	} catch {}
+	if (!env.VERCEL_GIT_REPO_OWNER || !env.VERCEL_GIT_REPO_SLUG) {
+		return undefined;
+	}
+	try {
+		execFileSync(
+			"git",
+			[
+				"fetch",
+				"--quiet",
+				"--depth=1",
+				"--filter=blob:none",
+				`https://github.com/${env.VERCEL_GIT_REPO_OWNER}/${env.VERCEL_GIT_REPO_SLUG}.git`,
+				sha,
+			],
+			{ stdio: "ignore", timeout: 30_000 },
+		);
+		return commitTime();
+	} catch {
+		return undefined;
+	}
+};
+
 export const main = async () => {
 	const env = process.env;
 	const football = isFootball(env);
 	const liveTime =
 		football && env.VERCEL_ENV === "production"
-			? await fetchLiveTime(env)
+			? ((await fetchLiveTime(env)) ?? previousCommitTime(env))
 			: undefined;
 	const now = Date.now();
 	const build = shouldBuild(env, now, liveTime);
@@ -83,7 +126,7 @@ export const main = async () => {
 			? "unknown"
 			: `${((now - liveTime) / 3_600_000).toFixed(1)} h`;
 	console.log(
-		`${football ? "Football" : "Basketball"} ${env.VERCEL_ENV ?? "local"}, live build age ${age}: ${build ? "building" : "skipped (football builds about once a day)"}`,
+		`${football ? "Football" : "Basketball"} ${env.VERCEL_ENV ?? "local"} (production URL ${env.VERCEL_PROJECT_PRODUCTION_URL ?? "unset"}, previous SHA ${env.VERCEL_GIT_PREVIOUS_SHA || "unset"}), live build age ${age}: ${build ? "building" : "skipped (football builds about once a day)"}`,
 	);
 	// Vercel: exit 0 skips the deployment, exit 1 builds it.
 	process.exit(build ? 1 : 0);
