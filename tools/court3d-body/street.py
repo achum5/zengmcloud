@@ -35,6 +35,14 @@
 #              waistband, its collar round the back of his neck.
 #   vest     - a quilted vest zipped over a long-sleeve.
 #
+# And a shirt:
+#
+#   camp     - a short-sleeved button shirt worn out (an open, camp
+#              collar): boxy, its sleeves wide and halfway down his upper
+#              arm, open at the neck in a V to its first button (its
+#              collar laid flat round his neck and down the V painted),
+#              its hem straight at his hips.
+#
 # Saved as an .npz (heights, his own frame: f forward, s his left, u up):
 # each garment's points and faces, what each face is (the body's kinds),
 # which part of it each point is (meshBody.ts GARB - streetWear.ts
@@ -89,11 +97,12 @@ PART = {
 	"varsity": 38,
 	"denim": 39,
 	"vest": 40,
+	"camp": 41,
 	"joggers": 48,
 	"jeans": 49,
 	"shorts": 50,
 }
-TOPS = ("tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest")
+TOPS = ("tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest", "camp")
 BOTTOMS = ("joggers", "jeans", "shorts")
 
 
@@ -527,6 +536,26 @@ TOP.update(
 		cloth=dict(bend=6.0, mass=0.14),
 	),
 )
+# A camp shirt (see the top of this): as the tops - and open: its V (as a
+# jacket's open front, to the foot of the V), worn over nothing. (Its
+# collar laid flat round his neck and down either side of the V is
+# painted: streetWear.ts STREET_PAINT.camp.)
+CAMP_V = 0.632
+TOP["camp"] = dict(
+	ease=0.0105,
+	hem=HIP_U - 0.012,
+	seat=0.016,
+	sleeve=([0.0, 0.15, 0.3, 0.5, 0.7], [0.046, 0.05, 0.053, 0.055, 0.056]),
+	to=0.6,
+	band=None,
+	collar=stand(0.016, 0.0, 0.05),
+	open=dict(top=TOP_U - 0.04, hem=CAMP_V, w=(0.036, 0.0)),
+	faces=2500,
+	fuller=0.25,
+	cloth=dict(bend=3.0),
+)
+
+
 # A hoodie's hood, down: a cowl round his neck (so far out from its axis;
 # its top so high over his shoulders' at his nape, at his sides, and at his
 # throat; its two sides crossing there so wide), and the rest of it lying
@@ -720,6 +749,10 @@ def top(name):
 		elif isinstance(C, dict):
 			slot = smooth01(-0.002, 0.004, slot_in(V, S["open"])) if S.get("open") else None
 			f = np.minimum(f, stand_cut(V, C, slot))
+			if S.get("open") and not S.get("inner"):
+				# (Open over nothing - a shirt open at the neck: nothing of
+				# it in its V, his chest in it.)
+				f = np.minimum(f, -slot_in(V, S["open"]))
 		else:
 			f = np.minimum(f, crew_cut(V, *C))
 		for side in "RL":
@@ -836,6 +869,7 @@ for name in TOPS:
 # The faces of him each is held by (its weights his there - streetwear.py).
 HELD_BY = {
 	"tee": {"torso", "neck", "upperR", "upperL"},
+	"camp": {"torso", "neck", "upperR", "upperL"},
 	"crew": {"torso", "neck", "upperR", "upperL", "foreR", "foreL"},
 	"hoodie": {"torso", "neck", "upperR", "upperL", "foreR", "foreL"},
 	**{j: {"torso", "neck", "upperR", "upperL", "foreR", "foreL"} for j in ("track", "bomber", "puffer", "varsity", "denim", "vest")},

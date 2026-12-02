@@ -21,7 +21,7 @@ import type { STREET_DATA } from "./streetMesh.data.ts";
 
 // Which garment a point is in (see meshBody.ts GARB: the players' are
 // 16 - 23, the officials' and the coaches' 24 - 31): tops from 32 (jackets
-// from 35), bottoms from 48.
+// from 35 to 40, then a shirt), bottoms from 48.
 export const STREET_GARB = {
 	tee: 32,
 	crew: 33,
@@ -32,6 +32,7 @@ export const STREET_GARB = {
 	varsity: 38,
 	denim: 39,
 	vest: 40,
+	camp: 41,
 	joggers: 48,
 	jeans: 49,
 	shorts: 50,
@@ -55,6 +56,7 @@ export const STREET_TOPS: readonly StreetTop[] = [
 	"varsity",
 	"denim",
 	"vest",
+	"camp",
 ];
 // (Made with what they are worn over: a T-shirt, a long-sleeve - see
 // street.py inner_mark.)
@@ -154,6 +156,33 @@ export const STREET_PAINT = {
 	cargo: [0.36, 0.72, 0.062, 0.024],
 	jeans: { front: [0.06, 0.115, 0.05], back: [0.17, 0.064, 0.028, 0.07] },
 	chinos: { front: [0.075, 0.118, 0.07], back: [0.178, 0.05, 0.045] },
+	// A camp shirt's (tools/court3d-body street.py TOP): its V open down to
+	// so high; its collar laid flat - down either side of the V from its
+	// foot out to its points (so far either side of his middle, so high), on
+	// up over his shoulders (in so much for each higher), round the back of
+	// his neck (no farther out from it than so far, so far down from where a
+	// crew collar is cut), stitched so far in from its edge; its fronts
+	// buttoned at his middle (the one over the other's edge so far to his
+	// right; its buttons so far apart, so big); a pocket over his heart (as
+	// a T-shirt's); the seam across his back (so high); its hems turned up
+	// so far; its stripes (so far apart, so wide) and its flowers (so far
+	// apart, so big) - round his arm as round a sleeve so wide, armR.
+	camp: {
+		v: 0.632,
+		point: [0.065, 0.672],
+		up: -0.1,
+		round: 0.07,
+		fall: 0.02,
+		stitch: 0.005,
+		placket: 0.009,
+		buttons: [0.05, 0.0032],
+		pocket: [0.028, 0.05, 0.638, 0.055],
+		yoke: 0.675,
+		hem: 0.012,
+		stripes: [0.026, 0.009],
+		flowers: [0.06, 0.016],
+		armR: 0.052,
+	},
 	hipR: 0.085,
 	chestR: 0.1,
 	armR: 0.028,
@@ -174,6 +203,7 @@ export const STREET_STYLE = {
 		zip: 4,
 		quarterZip: 5,
 		flannel: 6,
+		print: 7,
 	},
 	bottom: { trackPants: 1, cargo: 2, chinos: 3 },
 } as const satisfies {

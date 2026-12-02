@@ -46,7 +46,7 @@ Z = dict(np.load(NPZ))
 HAVE = [str(n) for n in Z["names"]]
 # The garments, in this order (their bits in `hide`): the tops, then the
 # bottoms (see streetWear.ts STREET_TOPS, STREET_BOTTOMS).
-TOPS = ["tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest"]
+TOPS = ["tee", "crew", "hoodie", "track", "bomber", "puffer", "varsity", "denim", "vest", "camp"]
 BOTTOMS = ["joggers", "jeans", "shorts"]
 GARMENTS = TOPS + BOTTOMS
 assert len(GARMENTS) <= 32
@@ -333,6 +333,7 @@ LEGS = {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"}
 ARMS = {"torso", "upperR", "upperL", "foreR", "foreL"}
 UNDER = {
 	"tee": {"torso", "upperR", "upperL"},
+	"camp": {"torso", "upperR", "upperL"},
 	"crew": ARMS,
 	"hoodie": ARMS,
 	**{j: ARMS for j in ("track", "bomber", "puffer", "varsity", "denim", "vest")},
@@ -417,6 +418,11 @@ for gi, name in enumerate(GARMENTS):
 		cover[i] = float(w[f] @ d[T[f]]) - along
 	under = on & (cover[B.tris].min(axis=1) >= UNDER_IN)
 	if name in BOTTOMS:
+		# (Their open edges, for how far under them, are their legs' alone:
+		# nothing of him over the top of their waistband - his chest, in a
+		# shirt open at the neck - under them.)
+		band = max(loops_of(T), key=lambda s: V[s.ravel(), 2].mean())
+		under &= B.P[B.tris, 2].max(axis=1) <= V[band.ravel(), 2].min()
 		# (The body's own shorts - out past any bottom - whatever.)
 		under |= BARE & np.isin(np.array(B.kind_name), ["shortsR", "shortsL"])
 	hide_shade[under] |= np.uint32(1 << gi)

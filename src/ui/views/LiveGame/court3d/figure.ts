@@ -183,19 +183,22 @@ export type StreetTop =
 	| "puffer"
 	| "varsity"
 	| "denim"
-	| "vest";
+	| "vest"
+	| "camp";
 export type StreetBottom = "joggers" | "jeans" | "shorts";
 // Painted on the same cut (see streetWear.ts STREET_STYLE): a T-shirt with
 // a pocket or striped, a crew a long-sleeve T-shirt, a hoodie zipped up, a
 // track jacket a quarter-zip, a jean jacket's cut a flannel shirt open over
-// a T-shirt; joggers track pants or cargos, jeans chinos, shorts cargos.
+// a T-shirt, a camp shirt striped down him or printed all over with
+// flowers; joggers track pants or cargos, jeans chinos, shorts cargos.
 export type StreetTopStyle =
 	| "pocket"
 	| "striped"
 	| "longSleeve"
 	| "zip"
 	| "quarterZip"
-	| "flannel";
+	| "flannel"
+	| "print";
 export type StreetBottomStyle = "trackPants" | "cargo" | "chinos";
 export type StreetFit = {
 	top: StreetTop;
@@ -1862,6 +1865,41 @@ const CHINOS = [
 	"#6e5a43",
 ];
 const CARGOS = ["#4e5537", "#a8946c", "#1b1c1f", "#8e9095", "#5f5a4c"];
+// A camp shirt (see streetWear.ts): one of a T-shirt's men in three wears
+// one instead - plain, striped down him (the shirt's color, its stripes'),
+// or printed with flowers (the shirt's, its flowers', their middles').
+const CAMP_SHARE = 0.35;
+const CAMP_STYLES: readonly [StreetTopStyle | undefined, number][] = [
+	[undefined, 3],
+	["striped", 2],
+	["print", 2],
+];
+const CAMPS = [
+	"#ecebe6",
+	"#1b1c1f",
+	"#232c42",
+	"#4e5537",
+	"#8a5a3c",
+	"#9fb7c9",
+	"#a7b49a",
+	"#5b2330",
+	"#d6ccb8",
+];
+const CAMP_STRIPES = [
+	["#ecebe6", "#2a4b8d"],
+	["#ecebe6", "#8a2027"],
+	["#1b1c1f", "#ecebe6"],
+	["#d6ccb8", "#4e5537"],
+	["#ecebe6", "#27402f"],
+] as const;
+const CAMP_PRINTS = [
+	["#1d2747", "#ecebe6", "#d9a441"],
+	["#1b1c1f", "#c94f3d", "#e8c547"],
+	["#ecebe6", "#2a4b8d", "#d9a441"],
+	["#27402f", "#e8e2d0", "#c94f3d"],
+	["#5b2330", "#e8e2d0", "#d9a441"],
+	["#2a4b8d", "#ecebe6", "#e8c547"],
+] as const;
 const CASUAL_SHOES = [
 	["#f2f2f0", "#e2e2de"],
 	["#141416", "#2a2a2c"],
@@ -1882,7 +1920,7 @@ export const casualClothes = (
 		return list.at(-1)![0];
 	};
 	const any = <T>(list: readonly T[]) => list[Math.floor(rng() * list.length)]!;
-	const top = pick(CASUAL_TOPS);
+	let top = pick(CASUAL_TOPS);
 	// (Not a winter jacket over shorts.)
 	const bottom = pick(
 		top === "tee" || top === "crew" || top === "hoodie" || top === "track"
@@ -1901,7 +1939,7 @@ export const casualClothes = (
 	// (Picked after the rest, so that each man's top and bottom are what
 	// they were before there were these.)
 	const styles = TOP_STYLES[top];
-	const topStyle = styles ? pick(styles) : undefined;
+	let topStyle = styles ? pick(styles) : undefined;
 	const bottomStyle = pick(BOTTOM_STYLES[bottom]);
 	if (topStyle === "striped") {
 		[shirt, second] = any(STRIPED_TEES);
@@ -1913,6 +1951,18 @@ export const casualClothes = (
 		[pants, stripe] = any(TRACK_PANTS);
 	} else if (bottomStyle === "chinos" || bottomStyle === "cargo") {
 		pants = stripe = any(bottomStyle === "chinos" ? CHINOS : CARGOS);
+	}
+	// (Last of all, so the rest are what they were before there were
+	// these.)
+	if (top === "tee" && rng() < CAMP_SHARE) {
+		top = "camp";
+		topStyle = pick(CAMP_STYLES);
+		[shirt, second, under] =
+			topStyle === "striped"
+				? any(CAMP_STRIPES)
+				: topStyle === "print"
+					? any(CAMP_PRINTS)
+					: [any(CAMPS)];
 	}
 	const long = bottom !== "shorts";
 	return {
@@ -1934,7 +1984,7 @@ export const casualClothes = (
 			sock,
 		},
 		outfit: {
-			sleeves: top === "tee" ? "short" : "long",
+			sleeves: top === "tee" || top === "camp" ? "short" : "long",
 			plain: true,
 			...(long ? { trousers: true } : {}),
 			street: {

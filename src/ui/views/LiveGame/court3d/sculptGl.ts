@@ -982,6 +982,101 @@ void streetFlannel(float u, float S, float F, float up, float round) {
 		}
 	}
 }
+// A camp shirt's cloth at x round him and y up him (heights): plain;
+// striped down him in its trim's color; or printed with flowers in it -
+// their middles in what it is told (see streetOpt) - one in each square so
+// far across, somewhere in it, so big, turned any way. (Too small to see:
+// as much of the trim's as they cover.)
+vec3 streetCampCloth(float x, float y) {
+	vec3 c = uP[C_JERSEY].rgb;
+	int ts = streetTopStyle();
+	if (ts == ${STREET_STYLE.top.striped}) {
+		return mix(c, uP[C_TRIM].rgb, streetBands(x, ${f1(STREET_PAINT.camp.stripes[0])}, ${f1(STREET_PAINT.camp.stripes[1])}));
+	}
+	if (ts != ${STREET_STYLE.top.print}) {
+		return c;
+	}
+	float p = ${f1(STREET_PAINT.camp.flowers[0])};
+	float R = ${f1(STREET_PAINT.camp.flowers[1])};
+	vec2 cell = floor(vec2(x, y) / p);
+	vec2 h = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
+	vec2 d = vec2(x, y) - (cell + 0.5 + (h - 0.5) * (1.0 - 2.0 * R / p)) * p;
+	float r = length(d);
+	float petal = R * (0.55 + 0.45 * abs(cos(2.5 * (atan2s(d.y, d.x) + h.x * 6.2832))));
+	float px = max(staffPx / uP[MISC].w, 1e-5);
+	vec3 k = staffA > 0.0 ? hexRgb(staffA - 1.0) : uP[C_TRIM].rgb;
+	vec3 fl = mix(uP[C_TRIM].rgb, k, clamp((R * 0.28 - r) / px + 0.5, 0.0, 1.0));
+	vec3 on = mix(c, fl, clamp((petal - r) / px + 0.5, 0.0, 1.0));
+	return mix(on, mix(c, uP[C_TRIM].rgb, 0.22), clamp(px / R - 0.5, 0.0, 1.0));
+}
+// A CAMP SHIRT (see STREET_PAINT.camp), on his trunk: its cloth; its collar
+// laid flat round his neck and down either side of its V - a shade
+// lighter, stitched in from its edge, turned over along the V, its edge's
+// shadow on the shirt; below the V its fronts buttoned at his middle, the
+// one over the other; a pocket over his heart; a seam across his back; its
+// hem turned up and stitched.
+void streetCamp(float U_, float S, float F, float round) {
+	float hgt = uP[MISC].w;
+	float e = garbEdge;
+	float L = ${f1(STREET_PAINT.line)};
+	float u = U_ / hgt + ${f1(STREET_PAINT.hipU)};
+	float f = F / hgt;
+	float x = S / hgt;
+	float v = ${f1(STREET_PAINT.camp.v)};
+	ink = streetCampCloth(round * ${f1(STREET_PAINT.chestR)}, u);
+	float[2] P_ = float[2](${f1(STREET_PAINT.camp.point[0])}, ${f1(STREET_PAINT.camp.point[1])});
+	float yo = u < P_[1]
+		? P_[0] * (u - v) / (P_[1] - v)
+		: P_[0] + (u - P_[1]) * ${f1(STREET_PAINT.camp.up)};
+	float over = u - (${f1(STREET_PAINT.crew[0])} - ${f1(STREET_PAINT.crew[1])} * f);
+	float back = min(${f1(STREET_PAINT.camp.round)} - length(vec2(f, x)), over + ${f1(STREET_PAINT.camp.fall)});
+	float col = mix(back, yo - abs(x), smoothstep(-0.015, 0.015, f));
+	if (col > 0.0) {
+		tone += 0.03 - 0.06 * streetLine(col - ${f1(STREET_PAINT.camp.stitch)}, L) - 0.05 * streetLine(e - 0.003, L);
+		return;
+	}
+	tone -= 0.16 * streetLine(col + L, L * 1.5) + 0.05 * streetLine(col + L * 3.0, L * 2.0);
+	float hem = ${f1(STREET_PAINT.camp.hem)};
+	if (u < 0.55) {
+		if (e < hem) {
+			tone -= 0.03;
+		}
+		tone -= 0.1 * streetLine(e - hem, L);
+	}
+	if (f <= 0.0) {
+		tone -= 0.08 * streetLine(u - ${f1(STREET_PAINT.camp.yoke)}, L);
+		return;
+	}
+	if (u < v + 0.002) {
+		float pk = ${f1(STREET_PAINT.camp.placket)};
+		tone -= 0.14 * streetLine(x + pk, L) + 0.05 * streetLine(x - pk * 0.8, L);
+		float a = ${f1(STREET_PAINT.camp.buttons[0])};
+		float r = ${f1(STREET_PAINT.camp.buttons[1])};
+		float b = length(vec2(x, (fract((v - 0.006 - u) / a + 0.5) - 0.5) * a));
+		if (b < r && u < v - 0.002 && e > hem + 0.004) {
+			ink = mix(uP[C_JERSEY].rgb, vec3(226.0, 222.0, 210.0), 0.6);
+			tone = 0.04 - 0.15 * b / r;
+			return;
+		}
+	}
+	if (x > 0.0) {
+		float[4] K = float[4](${STREET_PAINT.camp.pocket.map(f1).join(", ")});
+		streetPocket(x - K[0], K[2] - u, K[1], K[3]);
+	}
+}
+// (Its sleeve: its cloth round his arm, its hem turned up and stitched.)
+void streetCampSleeve(vec3 P, vec3 A, vec3 B) {
+	float hgt = uP[MISC].w;
+	float e = garbEdge;
+	float L = ${f1(STREET_PAINT.line)};
+	vec3 R_ = streetRoundLimb(P, A, B);
+	ink = streetCampCloth(atan2s(R_.y, R_.z) * ${f1(STREET_PAINT.camp.armR)}, R_.x / hgt);
+	float hem = ${f1(STREET_PAINT.camp.hem)};
+	if (e < hem) {
+		tone -= 0.03;
+	}
+	tone -= 0.1 * streetLine(e - hem, L) + 0.05 * streetLine(e - 0.003, L);
+}
 // A JACKET (see STREET_PAINT), on his trunk: its collar standing from where
 // a crew collar is cut, its hem's ribbing or binding, zipped or snapped up
 // his middle; a jean jacket open over a T-shirt, its seams and stitching.
@@ -1130,6 +1225,10 @@ void streetTorso(float U_, float S, float F, float round) {
 			float[4] K = float[4](${STREET_PAINT.teePocket.map(f1).join(", ")});
 			streetPocket(S / hgt - K[0], K[2] - u, K[1], K[3]);
 		}
+		return;
+	}
+	if (garb == ${STREET_GARB.camp}) {
+		streetCamp(U_, S, F, round);
 		return;
 	}
 	if (garb >= ${STREET_GARB.track}) {
@@ -1286,6 +1385,10 @@ void streetLimb(vec3 P, vec3 A, vec3 B, float t, bool thigh) {
 	}
 	ink = uP[C_JERSEY].rgb;
 	tone = 0.0;
+	if (garb == ${STREET_GARB.camp}) {
+		streetCampSleeve(P, A, B);
+		return;
+	}
 	if (garb >= ${STREET_GARB.track}) {
 		streetSleeve(P, A, B, a);
 		return;
