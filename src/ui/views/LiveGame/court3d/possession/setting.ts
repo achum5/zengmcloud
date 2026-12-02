@@ -1,25 +1,6 @@
-// THE NEW POSSESSION SIM, ON THIS DEVICE OR NOT (Global Settings, "3D Game
-// Sim"): off until it is ready, today's 3D game playing exactly as it did.
-// Staged games go by it (see stageCourt.ts).
+// THE NEW POSSESSION SIM: on for every device (Alex 2026-12-02 - no longer a
+// Global Settings switch). Staged games go by it (see stageCourt.ts); a game
+// that kept its simming device's own switches still goes by those (see
+// switches.ts).
 
-const KEY = "court3dPossessionSim";
-
-export const possessionSimHere = (): boolean => {
-	try {
-		return localStorage.getItem(KEY) === "1";
-	} catch {
-		return false;
-	}
-};
-
-export const setPossessionSim = (on: boolean) => {
-	try {
-		if (on) {
-			localStorage.setItem(KEY, "1");
-		} else {
-			localStorage.removeItem(KEY);
-		}
-	} catch {
-		// (Nowhere to keep it: today's, as ever.)
-	}
-};
+export const possessionSimHere = (): boolean => true;

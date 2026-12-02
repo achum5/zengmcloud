@@ -39,7 +39,7 @@ import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { local, localActions, useLocal } from "../../util/local.ts";
+import { local, useLocal } from "../../util/local.ts";
 import { finishOf } from "../../util/liveGameWording.basketball.ts";
 import { LiveGamecast, Switch } from "./gamecast/Gamecast.tsx";
 import { linesOf, periodBoxScore, type Lines } from "./gamecast/replayFeed.ts";
@@ -3468,21 +3468,6 @@ export const LiveGame = (props: View<"liveGame">) => {
 
 	const matchupLine = hasMatchupLine(boxScore.current);
 
-	const layoutToggle =
-		__SPORT === "basketball" && !refreshedLook ? (
-			<div className="text-center mt-4">
-				<button
-					type="button"
-					className="btn btn-link btn-sm text-body-secondary"
-					onClick={() => {
-						localActions.setGamecastLayout(!gamecastLayout);
-					}}
-				>
-					{gamecastLayout ? "Classic layout" : "Tabbed layout"}
-				</button>
-			</div>
-		) : null;
-
 	// Needs to return actual div, not fragment, for AutoAffix!!!
 	return (
 		<div>
@@ -3846,7 +3831,6 @@ export const LiveGame = (props: View<"liveGame">) => {
 					</div>
 				</div>
 			)}
-			{layoutToggle}
 		</div>
 	);
 };

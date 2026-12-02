@@ -12,11 +12,7 @@ type LocalActions = {
 	deleteGames: (gids: number[]) => void;
 	mergeGames: (games: LocalStateUI["games"]) => void;
 	resetLeague: () => void;
-	setShowLeagueTopBar: (showLeagueTopBar: boolean) => void;
 	setShowDepthChart: (showDepthChart: boolean) => void;
-	setGamecastLayout: (gamecastLayout: boolean) => void;
-	setNewInterface: (newInterface: boolean) => void;
-	setRefreshedLook: (refreshedLook: boolean) => void;
 	setSidebarOpen: (sidebarOpen: boolean) => void;
 	update: (obj: Partial<LocalStateUI>) => void;
 	updateGameAttributes: (
@@ -29,9 +25,6 @@ const defaultUnits: "metric" | "us" =
 	window.navigator.language === "en-US" ? "us" : "metric";
 
 const SHOW_DEPTH_CHART_KEY = "bbgmShowDepthChart";
-const GAMECAST_LAYOUT_KEY = "bbgmGamecastLayout";
-const NEW_INTERFACE_KEY = "bbgmNewInterface";
-const REFRESHED_LOOK_KEY = "bbgmRefreshedLook";
 
 type LocalStateWithActions = LocalStateUI & {
 	actions: LocalActions;
@@ -46,34 +39,19 @@ if (window.innerWidth >= 1200) {
 	initialSidebarOpen = false;
 }
 
-let initialShowLeagueTopBar: boolean;
-const showTemp = safeLocalStorage.getItem("bbgmShowLeagueTopBar");
-if (showTemp === "true") {
-	initialShowLeagueTopBar = true;
-} else if (showTemp === "false") {
-	initialShowLeagueTopBar = false;
-} else {
-	initialShowLeagueTopBar = true;
-}
-
 // On unless this device has said otherwise.
 const initialShowDepthChart =
 	safeLocalStorage.getItem(SHOW_DEPTH_CHART_KEY) !== "false";
 
-// The live game's tabbed layout (see LiveGame/gamecast): off unless this
-// device has turned it on, while it's new.
-const initialGamecastLayout =
-	safeLocalStorage.getItem(GAMECAST_LAYOUT_KEY) === "true";
-
-// The new interface (League Hub shell): off unless this device has turned it
-// on, while it's being built.
-const initialNewInterface =
-	safeLocalStorage.getItem(NEW_INTERFACE_KEY) === "true";
-
-// The refreshed look (team banners, the one-page box score): off unless this
-// device has turned it on.
-const initialRefreshedLook =
-	safeLocalStorage.getItem(REFRESHED_LOOK_KEY) === "true";
+// Same on every device (Alex 2026-12-02 - no longer Global Settings
+// switches): the scores bar shown, the live game's tabbed layout (see
+// LiveGame/gamecast), the classic interface (not the League Hub shell) and the
+// refreshed look (team banners, the one-page box score). What a device saved
+// before is ignored.
+const SHOW_LEAGUE_TOP_BAR = true;
+const GAMECAST_LAYOUT = true;
+const NEW_INTERFACE = false;
+const REFRESHED_LOOK = true;
 
 const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 	(set, get) => ({
@@ -108,8 +86,8 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		collegePolls: undefined,
 		socialFeed: false,
 		leagueLogo: "",
-		newInterface: initialNewInterface,
-		refreshedLook: initialRefreshedLook,
+		newInterface: NEW_INTERFACE,
+		refreshedLook: REFRESHED_LOOK,
 		hideDisabledTeams: false,
 		homeCourtAdvantage: 1,
 		keyboardShortcuts: undefined,
@@ -162,9 +140,9 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		hardCapTids: defaultGameAttributes.hardCapTids,
 		hardCapUseLuxuryTax: defaultGameAttributes.hardCapUseLuxuryTax,
 		season: 0,
-		showLeagueTopBar: initialShowLeagueTopBar,
+		showLeagueTopBar: SHOW_LEAGUE_TOP_BAR,
 		showDepthChart: initialShowDepthChart,
-		gamecastLayout: initialGamecastLayout,
+		gamecastLayout: GAMECAST_LAYOUT,
 		showNagModal: false,
 		sidebarOpen: initialSidebarOpen,
 		spectator: false,
@@ -288,32 +266,9 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 				});
 			},
 
-			setShowLeagueTopBar(showLeagueTopBar: boolean) {
-				set({ showLeagueTopBar });
-				safeLocalStorage.setItem(
-					"bbgmShowLeagueTopBar",
-					String(showLeagueTopBar),
-				);
-			},
-
 			setShowDepthChart(showDepthChart: boolean) {
 				set({ showDepthChart });
 				safeLocalStorage.setItem(SHOW_DEPTH_CHART_KEY, String(showDepthChart));
-			},
-
-			setGamecastLayout(gamecastLayout: boolean) {
-				set({ gamecastLayout });
-				safeLocalStorage.setItem(GAMECAST_LAYOUT_KEY, String(gamecastLayout));
-			},
-
-			setNewInterface(newInterface: boolean) {
-				set({ newInterface });
-				safeLocalStorage.setItem(NEW_INTERFACE_KEY, String(newInterface));
-			},
-
-			setRefreshedLook(refreshedLook: boolean) {
-				set({ refreshedLook });
-				safeLocalStorage.setItem(REFRESHED_LOOK_KEY, String(refreshedLook));
 			},
 
 			setSidebarOpen(sidebarOpen: boolean) {

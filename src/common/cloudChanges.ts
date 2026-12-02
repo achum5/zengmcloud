@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 949,
+		date: "2026-12-02",
+		text: "Everybody now gets the same setup on every device: the refreshed look, the classic interface, the scores bar shown, the tabbed live game layout and the new 3D game sim. Those five are gone from Global Settings.",
+	},
+	{
 		n: 948,
 		date: "2026-12-02",
 		text: "3D games: a player about to pass to a teammate behind him now looks back over his shoulder at him before the ball goes, instead of throwing it without a look.",
