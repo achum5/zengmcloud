@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 927,
+		date: "2026-12-02",
+		text: "3D arena: the upper deck's way out is now at the bottom of each section, like a real arena. Every section has a lit tunnel cut in under its first few rows, with railings round it and an EXIT sign, so fans in the top row walk down the stairs to row 1 to leave. The doorways at the very top are gone.",
+	},
+	{
 		n: 926,
 		date: "2026-12-02",
 		text: "3D games: players no longer slide across the floor faster than anyone can run to get to a catch or a shot. A player who can't make it in time gets there a moment late, running as hard as he can.",
