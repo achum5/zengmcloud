@@ -30,9 +30,10 @@ export type Meter = {
 	at: number[];
 	work: number[];
 	parts: Parts[];
-	// (Calls to the card, and draws, each frame - with `at`.)
+	// (Calls to the card, draws and faces, each frame - with `at`.)
 	calls: number[];
 	draws: number[];
+	faces: number[];
 	// The card's time on a whole frame each time it was looked at since the
 	// log's last line (see GpuScene whole), and when the last was.
 	wholes: number[];
@@ -57,6 +58,7 @@ export const makeMeter = (): Meter => ({
 	parts: [],
 	calls: [],
 	draws: [],
+	faces: [],
 	wholes: [],
 	wholeAt: -Infinity,
 	shownAt: 0,
@@ -110,6 +112,7 @@ export const meterTick = (
 		h,
 		sheet,
 		card,
+		faces: facesBy,
 		whole,
 		where,
 		shot,
@@ -134,6 +137,8 @@ export const meterTick = (
 		// The calls to the card since the last frame (see glCount.ts),
 		// counted from 0 again here.
 		gl?: GlCount;
+		// The faces in each part of the last frame drawn (see scene.ts).
+		faces?: Record<string, number>;
 		// Paused: drawn slower on purpose (see pace.ts) - nothing to judge
 		// the device by.
 		still?: boolean;
@@ -143,9 +148,11 @@ export const meterTick = (
 	m.lastAt = now;
 	const calls = gl?.calls ?? 0;
 	const draws = gl?.draws ?? 0;
+	const faces = gl?.faces ?? 0;
 	if (gl) {
 		gl.calls = 0;
 		gl.draws = 0;
+		gl.faces = 0;
 	}
 	if (m.since.from < 0) {
 		m.since.from = now;
@@ -159,6 +166,7 @@ export const meterTick = (
 		m.parts = [];
 		m.calls = [];
 		m.draws = [];
+		m.faces = [];
 		renderTaken();
 		slowOut(m, now);
 		return;
@@ -192,12 +200,14 @@ export const meterTick = (
 	m.parts.push(parts);
 	m.calls.push(calls);
 	m.draws.push(draws);
+	m.faces.push(faces);
 	while (m.at.length > 0 && m.at[0]! < now - SPAN_MS) {
 		m.at.shift();
 		m.work.shift();
 		m.parts.shift();
 		m.calls.shift();
 		m.draws.shift();
+		m.faces.shift();
 	}
 	if (now - m.shownAt < EVERY_MS || m.at.length < 2) {
 		return;
@@ -278,7 +288,7 @@ export const meterTick = (
 		...(gl === undefined
 			? []
 			: [
-					`${Math.round(m.calls.reduce((a, b) => a + b, 0) / n)} calls to the card (${Math.round(m.draws.reduce((a, b) => a + b, 0) / n)} draws)`,
+					`${Math.round(m.calls.reduce((a, b) => a + b, 0) / n)} calls to the card (${Math.round(m.draws.reduce((a, b) => a + b, 0) / n)} draws, ${Math.round(m.faces.reduce((a, b) => a + b, 0) / n / 1000)}k faces${facesText(facesBy)})`,
 				]),
 		`worst ${Math.round(m.work[worst]!)}${wp ? ` (${wp[0]} ${Math.round(wp[1])})` : ""}`,
 		`${w}×${h}${sheet ? ` (sheet ${sheet.wide}×${sheet.tall})` : ""}`,
@@ -309,3 +319,14 @@ const cardText = (card: Record<string, number>) => {
 		.map(([k, ms]) => `${k} ${ms.toFixed(1)}`);
 	return `card ${all.toFixed(1)}${most.length > 0 ? ` (${most.join(", ")})` : ""}`;
 };
+// The parts of the last frame with the most faces (thousands), as many as
+// say anything.
+const facesText = (faces: Record<string, number> | undefined) => {
+	const most = Object.entries(faces ?? {})
+		.filter(([, n]) => n >= FACES_TOLD)
+		.sort((a, b) => b[1] - a[1])
+		.slice(0, 6)
+		.map(([k, n]) => `${k} ${Math.round(n / 1000)}k`);
+	return most.length > 0 ? `: ${most.join(", ")}` : "";
+};
+const FACES_TOLD = 2000;

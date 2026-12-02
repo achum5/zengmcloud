@@ -18,6 +18,7 @@ import {
 	takenAt,
 } from "./bowlFans.ts";
 import { FAN_SOFT, paintedFansAsked } from "./fanPictures.ts";
+import { benchStep } from "./gpu/bench.ts";
 import { COURT_W } from "./geometry.ts";
 import { BANNER_FACE, type BannerSheet } from "./arena.ts";
 import {
@@ -1826,9 +1827,13 @@ const paint = (
 ) => {
 	const { gl } = c;
 	// (The fans as the people rendered in Blender: put together first, if
-	// they are not yet - painted till they are.)
+	// they are not yet - painted till they are. Painted, too, under a test
+	// of the card: see gpu/bench.ts.)
 	const baked =
-		c.fans3d && look.crowd.pool.palette && !paintedFansAsked()
+		c.fans3d &&
+		look.crowd.pool.palette &&
+		!paintedFansAsked() &&
+		benchStep()?.cut !== "fans"
 			? bakedOf(c, look.crowd.pool)
 			: undefined;
 	gl.viewport(0, 0, W, H);

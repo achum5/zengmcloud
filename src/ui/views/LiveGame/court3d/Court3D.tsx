@@ -210,7 +210,7 @@ import {
 import { bodyOf, MESH_BUILD, type Body } from "./poses.ts";
 import { physiqueOf } from "./ratings.ts";
 import { glReport } from "./sculptGl.ts";
-import { getCamera } from "./cameraSetting.ts";
+import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
 import {
 	endFor,
 	FOLLOW_RATES,
@@ -416,6 +416,8 @@ const OTHER_LATE_MS = 3;
 const WARM_ON_TIME = 2;
 const WARM_GAP_MS = 100;
 const WARM_MOST_MS = 1500;
+// (The camera into the log once it has been left alone this long, ms.)
+const CAMERA_TOLD_MS = 1500;
 
 // This build (see tools/build/generateVersionNumber.ts).
 const buildHere = (): string =>
@@ -1692,11 +1694,32 @@ const Court3D = ({
 					: "game sim old",
 				...(switches ? ["its own switches"] : []),
 				`3D plays ${{ learned: "learned", floor: "on", off: "off" }[playsHere()]}`,
+				cameraText(getCamera()),
 				...(cursor > 0 ? [`from line ${cursor}`] : []),
 			].join(" · "),
 		);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid]);
+	// (And the camera each time it is changed - once it is left alone a
+	// moment, not each step of a slider.)
+	useEffect(() => {
+		let told = cameraText(getCamera());
+		let soon: ReturnType<typeof setTimeout> | undefined;
+		const off = onCamera((c) => {
+			clearTimeout(soon);
+			soon = setTimeout(() => {
+				const now = cameraText(c);
+				if (now !== told) {
+					told = now;
+					logLine(now);
+				}
+			}, CAMERA_TOLD_MS);
+		});
+		return () => {
+			off();
+			clearTimeout(soon);
+		};
+	}, []);
 	useEffect(() => {
 		logLine(`speed ${rate}x`);
 	}, [rate]);
@@ -3004,6 +3027,7 @@ const Court3D = ({
 							h: fh,
 							sheet: card?.sheet,
 							card: card?.card,
+							faces: card?.faces,
 							whole: card?.whole,
 							where: `${
 								staging
