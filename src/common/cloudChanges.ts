@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 936,
+		date: "2026-12-02",
+		text: "3D players: running back up the floor with the ball behind them, players now glance back over their shoulder at it every second or so instead of only ever looking straight ahead. The head turns round smoothly and stays over the same shoulder for the whole look, even if the player turns under it.",
+	},
+	{
 		n: 935,
 		date: "2026-12-02",
 		text: "3D games: no more players sitting inside each other on the bench. On a team with more than 15 players, everyone off the floor now gets an empty chair of his own. Players also step out in front of the bench instead of walking through their teammates' knees, each sub kneels in his own spot at the scorer's table, and the bench walks out to huddles and back without bumping into each other.",
