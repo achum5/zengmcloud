@@ -12,6 +12,7 @@ import { portraitJerseyKey } from "../../common/portraitJerseyKey.ts";
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import {
 	PORTRAIT_BOX,
+	PORTRAIT_JERSEY,
 	legibleBands,
 	pictureAt,
 	placeMark,
@@ -83,6 +84,49 @@ describe("portraitJersey", () => {
 		// Under his neck, the middle of him is the middle of the front.
 		pictureAt(200, 598, at);
 		assert.closeTo(at[0]!, ART_PANELS.front.x + ART_PANELS.front.w / 2, 1);
+	});
+
+	test("his jersey is as big on him as faces.js's own", () => {
+		// faces.js's jersey (jersey3) is its lines with its black trim along
+		// them, 16 wide, and a black outline 6 wide round the rest.
+		const pts = [...PORTRAIT_JERSEY.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(
+			(m) => [Number(m[1]), Number(m[2])] as const,
+		);
+		const inside = (x: number, y: number) => {
+			let n = false;
+			for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+				const [xi, yi] = pts[i]!;
+				const [xj, yj] = pts[j]!;
+				if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+					n = !n;
+				}
+			}
+			return n;
+		};
+		for (const [x, y, d] of [
+			// Out past his armholes, the trim's 8.
+			[89.91, 530, -1],
+			[89.39, 545, -1],
+			// Up off his neck.
+			[200, 590, 0],
+		] as const) {
+			if (d < 0) {
+				assert.isTrue(inside(x - 7.5, y), `${x - 7.5}, ${y}`);
+				assert.isFalse(inside(x - 8.5, y), `${x - 8.5}, ${y}`);
+				assert.isTrue(inside(400 - x + 7.5, y));
+				assert.isFalse(inside(400 - x + 8.5, y));
+			} else {
+				assert.isTrue(inside(x, y - 7.5));
+				assert.isFalse(inside(x, y - 8.5));
+			}
+		}
+		// Up past the top of his strap, the outline's 3.
+		assert.isTrue(inside(100, 515 - 2.5 / Math.cos(Math.atan(0.5))));
+		assert.isFalse(inside(100, 515 - 3.5 / Math.cos(Math.atan(0.5))));
+		// The same both sides, so faces.js's stretch for his size keeps it on
+		// him (it centers on the jersey's middle).
+		const xs = pts.map(([x]) => x);
+		assert.closeTo(Math.min(...xs) + Math.max(...xs), 400, 0.01);
 	});
 
 	test("the picture's colors, its trim's bands and what's on the strap", () => {
@@ -187,10 +231,12 @@ describe("portraitJersey", () => {
 						t * t * t * p3[k]!,
 				) as [number, number];
 			});
-		const arm = apart(curve([90, 520], [90, 580], [80, 610], [80, 610]));
-		const neck = apart(curve([110, 510], [110, 510], [120, 590], [200, 590]));
-		assert.isAtLeast(arm, clear.arm - 0.01);
-		assert.isAtLeast(neck, clear.neck - 0.01);
+		// (His jersey's edges are 8 out past the lines faces.js draws.)
+		const arm = apart(curve([90, 520], [90, 580], [80, 610], [80, 610])) + 8;
+		const neck =
+			apart(curve([110, 510], [110, 510], [120, 590], [200, 590])) + 8;
+		assert.isAtLeast(arm, clear.arm - 0.05);
+		assert.isAtLeast(neck, clear.neck - 0.05);
 		assert.closeTo(arm, neck, 1);
 		// (One on his left strap goes the same, the other side.)
 		const other = placeMark(

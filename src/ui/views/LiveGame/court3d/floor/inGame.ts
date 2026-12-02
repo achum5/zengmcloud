@@ -617,6 +617,17 @@ const REACT_S = [
 // the 6 that counts as off after it.)
 const REACT_EASE = 250;
 const REACT_PUSH = 5;
+// (And his pace his own till then: over toward it by turning, not pulled up
+// short by it - the director has most of them stood as the shot goes up -
+// nor set off after it. NBA, 6 games, half-court shots: of the men not off
+// after it yet, their pace changed by -2.0 / -0.6 / 0.65 / 1.9 / 3.0 ft/s a
+// second, p10 to p90, speeding up a little if anything; ours were pulled up
+// at 5, and stood at the release 26% to the NBA's 17%. Slowing and speeding
+// up no more than these, ft/s a second.)
+const REACT_SLOW = 2;
+const REACT_GAIN = 3;
+// (Kept this far inside the lines going on as he was - feet.)
+const REACT_IN = 0.5;
 // (Never so late he is not there for his part in it: going after it this
 // long (ms) before he has the ball - a rebound, a pass - or is to be doing
 // something where the director has him (a box-out, say), and sooner by as
@@ -924,6 +935,9 @@ export const spliceFloor = (
 		// was, speeding up or turning by this (ft/s, a second) as it went.
 		react: number;
 		a0: Pt;
+		// The shooter up in his shot till then: going on through the air
+		// exactly as he left the floor.
+		air: number;
 	};
 	const chasers = new Map<number, Chaser>();
 	for (const [k, pid] of pids.entries()) {
@@ -1011,11 +1025,33 @@ export const spliceFloor = (
 			x: (v.x - (f1.x - o1.x - (f2.x - o2.x)) / 0.1) / 0.1,
 			y: (v.y - (f1.y - o1.y - (f2.y - o2.y)) / 0.1) / 0.1,
 		};
-		// (Each his own beat: not the shooter, down from it, nor a man in
-		// on a turnover - see heldTill - and none so late he is not there
-		// for his next part in it.)
+		// (Each his own beat: not a man in on a turnover - see heldTill -
+		// and none so late he is not there for his next part in it. The
+		// shooter too, from when he is down: up in his jumper, layup or hook
+		// he goes on through the air as he went up - nobody stops in mid-air
+		// - and down, on as he landed, not pulled up dead where the director
+		// has him come down and stood there till his next run. NBA, half-court
+		// shots, the tenths after the release: of the shooters inside 8 ft
+		// 5-15% stood, 8 to 20 ft 3-8%, threes 46% falling to 18% by 0.7 s;
+		// ours 21-53%, 44-61% and 51-57% till 0.6 s. A dunk he hangs on the
+		// rim for, the director's: he is on the rim.)
 		let react = R;
-		if (pid !== win.shooter && heldTill === undefined) {
+		let air = R;
+		const up =
+			pid === win.shooter
+				? tr.acts.find(
+						(a) =>
+							a.jump !== undefined &&
+							!a.rim &&
+							!a.zKeys &&
+							a.t0 <= R &&
+							a.t1 >= R,
+					)
+				: undefined;
+		if (up?.jump) {
+			air = Math.max(R, up.t0 + up.jump[1] * (up.t1 - up.t0));
+		}
+		if ((pid !== win.shooter || up) && heldTill === undefined) {
 			const lateBy = (t: number, q: Pt) =>
 				t - (Math.hypot(q.x - p.x, q.y - p.y) / CUT_EASE) * 1000 - REACT_SPARE;
 			let by = R + reactAfter(pid, R);
@@ -1028,7 +1064,7 @@ export const spliceFloor = (
 					by = Math.min(by, lateBy(a.t0, spotAt(a.t0)));
 				}
 			}
-			react = Math.max(R, by);
+			react = Math.max(air, by);
 		}
 		chasers.set(pid, {
 			tr,
@@ -1044,6 +1080,7 @@ export const spliceFloor = (
 			meets,
 			react,
 			a0,
+			air,
 		});
 	}
 	{
@@ -1077,6 +1114,7 @@ export const spliceFloor = (
 				const e = { x: g.x - c.p.x, y: g.y - c.p.y };
 				const ev = { x: gv.x - c.v.x, y: gv.y - c.v.y };
 				if (
+					t > c.react &&
 					c.movedBy(t) === 0 &&
 					Math.hypot(e.x, e.y) < ON_IT[0] &&
 					Math.hypot(ev.x, ev.y) < ON_IT[1]
@@ -1153,14 +1191,31 @@ export const spliceFloor = (
 					}
 				}
 				// (Not off after it yet: going on as he was, easing over to it
-				// no harder than REACT_PUSH.)
+				// no harder than REACT_PUSH, his pace changed by no more than
+				// REACT_SLOW / REACT_GAIN. Up in his shot, just as he left the
+				// floor.)
 				let most = CHASE_ACC;
-				if (t <= c.react) {
+				if (t <= c.air) {
+					a = { x: 0, y: 0 };
+				} else if (t <= c.react) {
 					const k = Math.max(0, 1 - (t - R) / REACT_EASE);
 					most = Math.min(
 						CHASE_ACC,
 						Math.max(REACT_PUSH, Math.hypot(c.a0.x, c.a0.y) * k),
 					);
+					const vl = Math.hypot(c.v.x, c.v.y);
+					if (vl > 1e-6) {
+						const ux = c.v.x / vl;
+						const uy = c.v.y / vl;
+						const along = a.x * ux + a.y * uy;
+						const kept = Math.max(-REACT_SLOW, Math.min(REACT_GAIN, along));
+						a = { x: a.x + (kept - along) * ux, y: a.y + (kept - along) * uy };
+					} else {
+						const al = Math.hypot(a.x, a.y);
+						if (al > REACT_GAIN) {
+							a = { x: (a.x * REACT_GAIN) / al, y: (a.y * REACT_GAIN) / al };
+						}
+					}
 					a = {
 						x: c.a0.x * k + a.x * (1 - k),
 						y: c.a0.y * k + a.y * (1 - k),
@@ -1176,6 +1231,23 @@ export const spliceFloor = (
 					c.v = { x: (c.v.x * CHASE_TOP) / vl, y: (c.v.y * CHASE_TOP) / vl };
 				}
 				c.p = { x: c.p.x + c.v.x * dt, y: c.p.y + c.v.y * dt };
+				// (Going on as he was, not on off the floor.)
+				if (t <= c.react) {
+					for (const [q, top] of [
+						["x", COURT_W],
+						["y", COURT_H],
+					] as const) {
+						const lo = REACT_IN;
+						const hi = top - REACT_IN;
+						if (c.p[q] < lo && c.v[q] < 0) {
+							c.p = { ...c.p, [q]: Math.min(lo, c.p[q] - c.v[q] * dt) };
+							c.v = { ...c.v, [q]: 0 };
+						} else if (c.p[q] > hi && c.v[q] > 0) {
+							c.p = { ...c.p, [q]: Math.max(hi, c.p[q] - c.v[q] * dt) };
+							c.v = { ...c.v, [q]: 0 };
+						}
+					}
+				}
 			}
 			// (Kept off each other: where they are drawn - eased aside and all
 			// - a man still going after his spot moved off one in his way; two

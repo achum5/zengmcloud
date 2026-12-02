@@ -2307,22 +2307,19 @@ export const benchStates = (
 	);
 	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
 	// Who is sat in each chair all through a span: nothing else on.
-	const satIn = ([0, 1] as const).map(
-		(team): BenchSeat =>
-			(k, a, b) => {
-				for (const pid of chairs.men[team]) {
-					if (
-						chairs.at(pid, a) === k &&
-						chairs.at(pid, b) === k &&
-						!chairs.moved(pid, a, b) &&
-						benchFree(tl, greets, pid, team, a, b)
-					) {
-						return pid;
-					}
-				}
-				return undefined;
-			},
-	);
+	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
+		for (const pid of chairs.men[team]) {
+			if (
+				chairs.at(pid, a) === k &&
+				chairs.at(pid, b) === k &&
+				!chairs.moved(pid, a, b) &&
+				benchFree(tl, greets, pid, team, a, b)
+			) {
+				return pid;
+			}
+		}
+		return undefined;
+	});
 	// (Out onto the floor for a series won, those sat on the bench: in the
 	// order they are sat along it.)
 	const stormers =
@@ -4314,7 +4311,12 @@ export const introAim = (
 };
 
 // IN CLOSE ON A MAN: the interview after the game (see the director's
-// gameOver), from its own camera.
+// gameOver), from its own camera: the two of them from the chest up, this
+// wide a slice across where they stand (feet). A squarer (phone) picture
+// keeps the point it looks at higher up it (see COURT_FRAMING), so it looks
+// this much higher, to keep his head in it.
+const CLOSE_WIDTH = { narrow: 8, wide: 9.5 };
+const CLOSE_NARROW_UP = 0.4;
 export const closeUpAim = (
 	tl: CourtTimeline,
 	m: Moment,
@@ -4327,7 +4329,12 @@ export const closeUpAim = (
 	}
 	const aim = c.aim ?? { x: st.x, y: st.y, z: 4.8 };
 	return {
-		shot: { x: aim.x, width: narrow ? 9 : 11, y: aim.y, z: aim.z },
+		shot: {
+			x: aim.x,
+			width: narrow ? CLOSE_WIDTH.narrow : CLOSE_WIDTH.wide,
+			y: aim.y,
+			z: aim.z + (narrow ? CLOSE_NARROW_UP : 0),
+		},
 		rig: { ...REPLAY_RIG, at: c.cam },
 	};
 };
