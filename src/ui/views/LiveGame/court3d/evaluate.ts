@@ -8510,7 +8510,7 @@ const glanceOf = (tl: CourtTimeline, tr: Track, t0: number): Glance => {
 		if (yaws.length > GLANCE_TURN_LOOKS) {
 			turn = Math.max(
 				turn,
-				Math.abs(wrapAngle(yaw - yaws[yaws.length - 1 - GLANCE_TURN_LOOKS])),
+				Math.abs(wrapAngle(yaw - yaws[yaws.length - 1 - GLANCE_TURN_LOOKS]!)),
 			);
 		}
 		const mine = side * rel;
