@@ -158,21 +158,48 @@ export const processEvents = async (
 					imgURL?: string;
 					face?: FaceConfig;
 			  };
+		const tid = getTid(event);
 		return {
 			...event,
-			tid: getTid(event),
+			tid,
+			// The team whose jersey the face wears: a rumor's player wears his
+			// own team's, never the one after him (owner, 2026-12-02).
+			faceTid:
+				event.type === "rumor"
+					? (event.rumor?.seller ?? event.rumor?.from?.[0])
+					: tid,
 			p,
 		};
 	});
 
 	for (const event of eventsWithPlayers) {
 		if (event.pids && event.pids.length > 0) {
-			const player = await idb.merged.players.get(event.pids[0]);
+			const players = [];
+			for (const pid of event.pids) {
+				players.push(await idb.merged.players.get(pid));
+				if (event.type !== "rumor") {
+					break;
+				}
+			}
+			const player = players[0];
 			if (player) {
 				event.p = {
 					imgURL: player.imgURL,
 					face: player.imgURL ? undefined : player.face,
 				};
+			}
+			// A team's calls told before rumors kept where the players it names
+			// played: where they play now.
+			const rumor = event.rumor;
+			if (rumor?.team !== undefined && rumor.from === undefined) {
+				const from = [
+					...new Set(players.flatMap((p) => (p && p.tid >= 0 ? [p.tid] : []))),
+				];
+				if (from.length > 0) {
+					event.rumor = { ...rumor, from };
+					event.faceTid =
+						players[0] && players[0].tid >= 0 ? players[0].tid : undefined;
+				}
 			}
 		}
 	}

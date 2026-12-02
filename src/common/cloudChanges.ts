@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 961,
+		date: "2026-12-02",
+		text: 'Trade rumors in the News Feed now draw the player in his own team\'s jersey instead of the team that wants him, and the top of the card reads from his team to the team after him with logos, like "SAC/PHI → TOR" when a team is calling about players on several teams.',
+	},
+	{
 		n: 960,
 		date: "2026-12-02",
 		text: "On a wide screen the live game's header bar now sits over the 3D window only, like on phones, with the score by quarter beside it. Team names show in full whenever they fit.",

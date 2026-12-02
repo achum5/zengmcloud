@@ -107,7 +107,7 @@ export const NewsBlock = ({
 		});
 	}
 
-	// A rumor's header says who is after whom (a busy team's story: that team).
+	// A rumor's header says where the player is and who is after him.
 	const rumor = event.type === "rumor" ? event.rumor : undefined;
 	if (
 		rumor &&
@@ -123,6 +123,11 @@ export const NewsBlock = ({
 			/>
 		);
 	}
+
+	// The face wears his own team's jersey (a rumor's player: his, not the
+	// team after him).
+	const faceTeam =
+		event.faceTid !== undefined ? teams[event.faceTid] : undefined;
 
 	return (
 		<div className="card">
@@ -163,8 +168,8 @@ export const NewsBlock = ({
 						<PlayerPicture
 							face={event.p.face}
 							imgURL={event.p.imgURL}
-							colors={teamInfo?.colors}
-							jersey={teamInfo?.jersey}
+							colors={faceTeam?.colors}
+							jersey={faceTeam?.jersey}
 							lazy
 						/>
 					</div>
