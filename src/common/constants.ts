@@ -431,10 +431,11 @@ export const ALL_STAR_GAME_ONLY = bySport({
 
 export const DEFAULT_PHASE_CHANGE_REDIRECTS = [1, 3, 4, 5, 7, 8] as Phase[];
 
-// Defaults for how much history a single AI game-recap run bakes into its
-// prompt: how many games get a recap, and how many whole days get backfilled.
-export const DEFAULT_RECAP_MAX_GAMES = 20;
-export const DEFAULT_RECAP_MAX_DAYS = 10;
+// How much history a single AI game-recap run bakes into its prompt: how many
+// games get a recap, and how many whole days get backfilled. The same on every
+// device (no longer Global Settings; old saved values are ignored).
+export const RECAP_MAX_GAMES = 60;
+export const RECAP_MAX_DAYS = 5;
 // Players per AI prompt for the league-wide player season recaps. Every player
 // brings their whole career - stats, ratings by season, transactions, feats -
 // so this trades round trips against prompt size AND against how much reply

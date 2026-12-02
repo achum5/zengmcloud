@@ -130,7 +130,6 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		phaseText: "",
 		playMenuOptions: [],
 		popup: window.location.search === "?w=popup",
-		recapAIProvider: "claude",
 		quarterLength: defaultGameAttributes.quarterLength,
 		realisticFrontOffices: false,
 		contractRules: false,

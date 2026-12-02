@@ -48,7 +48,6 @@ import {
 import { g } from "./index.ts";
 import { getGameSpread, roundHalf } from "../../common/getGameSpread.ts";
 import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
-import { getGlobalSettings } from "./getGlobalSettings.ts";
 import {
 	beginRecapBatch,
 	endRecapBatch,
@@ -56,8 +55,8 @@ import {
 	getAutoRecap,
 } from "./getAutoRecap.ts";
 import {
-	DEFAULT_RECAP_MAX_GAMES,
-	DEFAULT_RECAP_MAX_DAYS,
+	RECAP_MAX_GAMES,
+	RECAP_MAX_DAYS,
 	PHASE,
 } from "../../common/constants.ts";
 
@@ -803,8 +802,8 @@ const gamesByTeam = (
 	return out;
 };
 
-// The game/day budgets for one recap run come from Global Settings
-// (recapMaxGames / recapMaxDays), falling back to these defaults:
+// The game/day budgets for one recap run (RECAP_MAX_GAMES / RECAP_MAX_DAYS,
+// the same on every device):
 //
 // - Games: each recap is several paragraphs of AI output, so an unbounded
 //   sweep of a whole unrecapped season would blow past any model's reply
@@ -939,10 +938,6 @@ export const getDayGamesForRecap = async ({
 	daySlates: RecapDaySlate[];
 	standingsByDay: RecapDayStandings[];
 }> => {
-	const globalSettings = await getGlobalSettings();
-	const maxRecapGames = globalSettings.recapMaxGames ?? DEFAULT_RECAP_MAX_GAMES;
-	const maxRecapDays = globalSettings.recapMaxDays ?? DEFAULT_RECAP_MAX_DAYS;
-
 	const allGames = await idb.merged.games.getAll({ season });
 
 	// The All-Star Game is a normal game record with sentinel team ids (-1 home,
@@ -979,7 +974,7 @@ export const getDayGamesForRecap = async ({
 	const games = selectRecapGames(
 		allGames.filter((game) => game.won && game.lost),
 		day,
-		maxRecapGames,
+		RECAP_MAX_GAMES,
 	);
 
 	// Every player's box line from every completed game this season, so each
@@ -1459,7 +1454,7 @@ export const getDayGamesForRecap = async ({
 			);
 			return detailedDays.has(d) || fullyRecapped;
 		})
-		.slice(0, maxRecapDays);
+		.slice(0, RECAP_MAX_DAYS);
 
 	// For any of those days whose games are NOT detailed above (the fully-recapped
 	// backfill days), hand the AI a compact results slate so it still has material.

@@ -53,11 +53,8 @@ export default defineView({
 				units: options.units,
 				fullNames: !!options.fullNames,
 				phaseChangeRedirects: options.phaseChangeRedirects,
-				recapAIProvider: options.recapAIProvider ?? "claude",
-				recapMaxGames: options.recapMaxGames,
 				ownGameSimCutoffSeconds: options.ownGameSimCutoffSeconds,
 				recapMaxPlayers: options.recapMaxPlayers,
-				recapMaxDays: options.recapMaxDays,
 			};
 		}
 	},

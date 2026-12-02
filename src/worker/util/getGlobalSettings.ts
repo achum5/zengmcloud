@@ -1,7 +1,5 @@
 import {
 	DEFAULT_PHASE_CHANGE_REDIRECTS,
-	DEFAULT_RECAP_MAX_GAMES,
-	DEFAULT_RECAP_MAX_DAYS,
 	DEFAULT_RECAP_MAX_PLAYERS,
 } from "../../common/constants.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
@@ -14,8 +12,6 @@ export const getGlobalSettings = async () => {
 		...globalSettings,
 		phaseChangeRedirects:
 			globalSettings.phaseChangeRedirects ?? DEFAULT_PHASE_CHANGE_REDIRECTS,
-		recapMaxGames: globalSettings.recapMaxGames ?? DEFAULT_RECAP_MAX_GAMES,
-		recapMaxDays: globalSettings.recapMaxDays ?? DEFAULT_RECAP_MAX_DAYS,
 		recapMaxPlayers:
 			globalSettings.recapMaxPlayers ?? DEFAULT_RECAP_MAX_PLAYERS,
 		ownGameSimCutoffSeconds:

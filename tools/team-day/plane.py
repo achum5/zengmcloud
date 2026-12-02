@@ -1,19 +1,22 @@
-# A TOOL, not part of the game: the team plane's cabin at night, for the
-# team's day in 3D (see src/ui/views/LiveGame/court3d/teamDay/) - a charter
-# 757 fitted out for a team, as the reference photos have it (the project's
-# team-day/refs/plane/): club tables up front, then rows of big leather
-# recliners two and two either side of one aisle, the team's logo on each
-# headrest and a basketball's seams stitched into each back, windows in
-# their reveals with the shades half down, the bins with their LED cove
-# glowing up onto the ceiling, a partition with its wood door frame, the
-# galley lit through the door at the front.
+# A TOOL, not part of the game: the team plane's cabin, for the team's day
+# in 3D (see src/ui/views/LiveGame/court3d/teamDay/) - a charter 757 as the
+# road-trip film has it (the project's team-day/refs/road-trip/ plane-* and
+# more/p1-plane-night-*, p2-plane-day-*): a white cabin, its lights all on,
+# the windows' deep rounded bezels round the glass (the tarmac's orange
+# lights in it at night, the day's sky by day), most of the shades up; up
+# front the club seats - big dark brown leather recliners, two and two
+# facing each other either side of the aisle - round tables under black
+# cloths (the card game, the money in it, a speaker, takeout, water, sports
+# drinks); then rows of blue leather first-class seats two and two either
+# side of one aisle to a gray bulkhead; the bins white with their lights
+# washing the wall over the windows and the ceiling; the galley lit through
+# the door at the front, its curtain pulled back.
 #
 # Built in Blender, its light baked by Cycles into a picture of the light
-# alone (the lightmap: no colors in it, so each team's seats and cove take
-# their own colors when the game draws it - see teamDay/room.ts).
+# alone (the lightmap: see teamDay/room.ts).
 #
 #   python runbpy.py tools/team-day/plane.py -- <out dir>
-#     PREVIEW=aisle,club,window: Cycles pictures of it in a team's colors
+#     PREVIEW=aisle,club,window,back,table: Cycles pictures of it
 #     EXPORT=public/img/team-day/plane.bin.gz: the game's room, plus
 #       plane-light.webp beside it (LM: the lightmap's size, BAKE_SAMPLES)
 #
@@ -31,42 +34,56 @@ from roomkit import *  # noqa: E402,F403 (Blender started empty, the mesh, the h
 rng = random.Random(23)
 
 # THE MATERIALS, by number (as room.ts ROOM_MATERIALS has them) - for the
-# bake, each with about the share of light it gives back; the team's own
-# (seat, seatDark, stitch, logo, cove, bag) as a dark team's would.
+# bake, each with about the share of light it gives back. (The windows'
+# glass gives off light of its own in the game - the tarmac's or the sky's,
+# by the day: see planeScene.ts - none in the bake.)
 MATS = [
     # name, albedo, roughness, emission (color, strength) for the pictures
-    ("carpet", "#1c2230", 1.0, None),
-    ("wall", "#d9d6cf", 0.6, None),
-    ("bin", "#e3e0d9", 0.5, None),
-    ("seam", "#8f8c86", 0.8, None),
-    ("psu", "#c9c6bf", 0.6, None),
-    ("ceiling", "#ecebe6", 0.7, None),
-    ("cove", "#ffffff", 0.5, ("#3aa0ff", 6.0)),
-    ("downlight", "#ffffff", 0.5, ("#ffd9a8", 12.0)),
-    ("window", "#05070c", 0.1, None),
-    ("reveal", "#cfccc5", 0.6, None),
-    ("shade", "#e8e5de", 0.8, None),
-    ("seat", "#1d2a3a", 0.45, None),
-    ("seatDark", "#141b26", 0.5, None),
-    ("stitch", "#c4ced4", 0.6, None),
-    ("logo", "#c4ced4", 0.6, None),
-    ("console", "#d7d4cd", 0.5, None),
-    ("tableTop", "#202a36", 0.35, None),
-    ("metal", "#9a9da2", 0.25, None),
+    ("carpet", "#2a3040", 1.0, None),
+    ("wall", "#e6e4df", 0.55, None),
+    ("bezel", "#e9e7e2", 0.45, None),
+    ("bin", "#eeece7", 0.45, None),
+    ("seam", "#a3a19b", 0.8, None),
+    ("latch", "#8d8f93", 0.4, None),
+    ("psu", "#d6d4ce", 0.6, None),
+    ("ceiling", "#efeee9", 0.6, None),
+    ("cove", "#ffffff", 0.5, ("#fff1de", 6.0)),
+    ("lens", "#ffffff", 0.4, ("#fff4e6", 8.0)),
+    ("downlight", "#ffffff", 0.5, ("#fff0dc", 12.0)),
+    ("winHi", "#05070c", 0.1, ("#8a4a1c", 2.0)),
+    ("winMid", "#05070c", 0.1, ("#d9782a", 3.0)),
+    ("winLo", "#05070c", 0.1, ("#ffb35a", 4.0)),
+    ("shade", "#ecebe6", 0.7, None),
+    ("grille", "#8b8d91", 0.7, None),
+    # The club seats' dark brown leather, and their dark shells.
+    ("club", "#3b211b", 0.42, None),
+    ("clubDark", "#1f1412", 0.5, None),
+    # The rows' blue leather, the lighter blue-gray down the middle of each
+    # back, their shells.
+    ("row", "#22324c", 0.42, None),
+    ("rowPanel", "#56657c", 0.45, None),
+    ("shell", "#2a2c31", 0.5, None),
+    ("rowBack", "#1d2a40", 0.45, None),
+    ("console", "#c9c5bd", 0.5, None),
+    ("strap", "#55585e", 0.7, None),
+    ("cloth", "#0f1012", 0.95, None),
+    ("metal", "#a2a5aa", 0.25, None),
     ("pillow", "#f2f1ee", 0.9, None),
-    ("partition", "#232831", 0.5, None),
-    ("wood", "#a8763f", 0.4, None),
+    ("blanket", "#3b4352", 0.95, None),
+    ("bulkhead", "#cfcdc7", 0.55, None),
+    ("curtain", "#25304a", 0.9, None),
     ("exitSign", "#ffffff", 0.5, ("#ff3b2f", 4.0)),
-    ("galley", "#d8d6d0", 0.4, None),
-    ("galleyLight", "#ffffff", 0.5, ("#fff1dc", 10.0)),
+    ("galley", "#b8bbbf", 0.3, None),
+    ("galleyDark", "#5c6066", 0.4, None),
+    ("galleyLight", "#ffffff", 0.5, ("#fff6ea", 10.0)),
     ("black", "#0b0c0e", 0.5, None),
     ("bag", "#1d2a3a", 0.7, None),
+    ("logo", "#c4ced4", 0.6, None),
     ("cards", "#f4f2ec", 0.6, None),
-    ("domino", "#111214", 0.3, None),
+    ("cardBack", "#2f4f9a", 0.6, None),
+    ("deck", "#2f4f9a", 0.6, None),
     ("readingLight", "#ffffff", 0.5, ("#fff4e0", 16.0)),
-    ("strap", "#b3262b", 0.6, None),
     ("pathLight", "#ffffff", 0.5, ("#ffcf8a", 3.0)),
-    ("screen", "#0a0d12", 0.2, None),
     # On the club tables (see spread, refs/road-trip): the money in the
     # game, a speaker, takeout, drinks; the coaches' tablets and coffee.
     ("cash", "#a3ad93", 0.8, None),
@@ -75,34 +92,41 @@ MATS = [
     ("speakerEnd", "#121416", 0.6, None),
     ("takeout", "#151618", 0.35, None),
     ("rice", "#e6dbbf", 0.8, None),
-    ("greens", "#6d973c", 0.7, None),
+    ("greens", "#86a94a", 0.7, None),
     ("meat", "#7a4a2a", 0.6, None),
     ("deli", "#dfe5e6", 0.3, None),
-    ("bottle", "#c9dde8", 0.12, None),
-    ("bottleCap", "#2b6fcf", 0.4, None),
-    ("sports", "#ef7a1d", 0.25, None),
+    ("bottle", "#cfe0ea", 0.12, None),
+    ("bottleCap", "#f2f3f4", 0.4, None),
+    ("sports", "#f07d18", 0.25, None),
+    ("sportsLime", "#c8d63a", 0.25, None),
     ("sportsCap", "#f2f2ef", 0.4, None),
     ("tablet", "#0d0f12", 0.15, None),
     ("tabletCase", "#2b2e33", 0.6, None),
+    ("phone", "#0d0f12", 0.2, None),
     ("cup", "#f1efe9", 0.7, None),
     ("cupLid", "#ffffff", 0.5, None),
+    ("box", "#141517", 0.4, None),
 ]
 set_materials(MATS)
 
 
-# THE MESH: see roomkit (the logo's and the stitching's uv on it).
-
-
 # THE CABIN'S SECTION: its right half, from the middle of the aisle's floor
-# round to the middle of the ceiling (y, z), in pieces by material.
-WIN_Z0, WIN_Z1 = 2.55, 4.45
-WALL_Y = 5.8
+# round to the middle of the ceiling (y, z), in pieces by material - the
+# kick panel with its air grille low on the wall, the wall bowing out to the
+# windows' band, in over them to the bins (the lens of the light washing the
+# wall under their edge), the bins' doors, the cove over them, the ceiling.
+WIN_Z0, WIN_Z1 = 2.45, 4.6
+WIN_C = 3.52
+WALL_Y = 5.82
 SECTION = [
-    ("carpet", [(0.0, 0.0), (1.05, 0.0), (5.2, 0.0)]),
-    ("wall", [(5.2, 0.0), (5.42, 0.55), (5.6, 1.2), (5.72, 1.9), (5.8, WIN_Z0)]),
+    ("carpet", [(0.0, 0.0), (1.05, 0.0), (5.22, 0.0)]),
+    ("wall", [(5.22, 0.0), (5.24, 0.16)]),
+    ("grille", [(5.24, 0.16), (5.27, 0.5)]),
+    ("wall", [(5.27, 0.5), (5.3, 0.62), (5.48, 1.25), (5.66, 1.85), (WALL_Y, WIN_Z0)]),
     # (The windows' band, bay by bay - see bay().)
-    ("wall", [(5.8, WIN_Z1), (5.7, 4.75), (5.55, 4.98), (5.4, 5.12)]),
-    ("psu", [(5.4, 5.12), (4.3, 5.15), (3.15, 5.2)]),
+    ("wall", [(WALL_Y, WIN_Z1), (5.74, 4.84), (5.6, 5.0), (5.45, 5.1)]),
+    ("lens", [(5.45, 5.1), (5.24, 5.08)]),
+    ("psu", [(5.24, 5.08), (4.3, 5.14), (3.15, 5.2)]),
     ("bin", [(3.15, 5.2), (3.09, 5.55), (3.05, 5.9), (3.02, 6.26)]),
     ("bin", [(3.02, 6.26), (2.86, 6.3)]),
     ("cove", [(2.86, 6.3), (2.74, 6.33)]),
@@ -159,24 +183,31 @@ def clip_above(poly, zc, keep_above):
     return out
 
 
-# Each window's shade, how far down (0 up, 1 shut): a cabin at night, most
-# of them down.
+def clip_band(poly, z0, z1):
+    return clip_above(clip_above(poly, z0, True), z1, False)
+
+
+# Each window's shade, how far down (0 up, 1 shut): as on the film, most of
+# them up, a few part way, now and then one shut.
 def shade_of():
     r = rng.random()
-    return 1.0 if r < 0.35 else 0.55 + 0.3 * rng.random() if r < 0.7 else 0.0 if r < 0.85 else 0.25
+    return 0.0 if r < 0.62 else 0.25 + 0.3 * rng.random() if r < 0.88 else 1.0
 
 
 def bay(xa, xb, side, window=True):
-    """The windows' band from xa to xb: the wall with the window's hole in
-    it, its reveal back to the pane, and the pane with its shade."""
+    """The windows' band from xa to xb: the wall with the bezel's opening
+    in it, the bezel's rounded funnel in to the glass, the glass (lit from
+    outside: its top, its middle, its bottom - the tarmac's lights low in
+    it) and the shade down over it as far as it is."""
     y = side * WALL_Y
     to = ((xa + xb) / 2, 0.0, 3.6)
     if not window:
         face([(xa, y, WIN_Z0), (xb, y, WIN_Z0), (xb, y, WIN_Z1), (xa, y, WIN_Z1)], "wall", toward=to)
         return
-    cx, cz, w, h = (xa + xb) / 2, 3.5, 0.84, 1.16
-    hole = rounded_rect(cx, cz, w, h, 0.3)
-    # The wall round the hole: from each point of it straight out to the
+    cx, cz = (xa + xb) / 2, WIN_C
+    N = 7
+    hole = rounded_rect(cx, cz, 1.2, 1.74, 0.46, n=N)
+    # The wall round the opening: from each point of it straight out to the
     # band's edge.
     outer = []
     for x, z in hole:
@@ -194,28 +225,40 @@ def bay(xa, xb, side, window=True):
         c = outer[(best - 1) % m]
         face([(x, y, z), (a[0], y, a[1]), (b[0], y, b[1])], "wall", toward=to)
         face([(x, y, z), (c[0], y, c[1]), (a[0], y, a[1])], "wall", toward=to)
-    # The reveal: back into the wall, narrowing to the pane.
-    depth = 0.3
+    # The bezel: in from the opening, curving round to the glass.
+    rings = [
+        (hole, 0.0),
+        (rounded_rect(cx, cz, 1.04, 1.52, 0.42, n=N), 0.12),
+        (rounded_rect(cx, cz, 0.88, 1.28, 0.36, n=N), 0.27),
+        (rounded_rect(cx, cz, 0.76, 1.08, 0.31, n=N), 0.44),
+    ]
+    for (ra, da), (rb, db) in zip(rings, rings[1:]):
+        ya, yb = side * (WALL_Y + da), side * (WALL_Y + db)
+        for i in range(m):
+            j = (i + 1) % m
+            face([(ra[i][0], ya, ra[i][1]), (ra[j][0], ya, ra[j][1]), (rb[j][0], yb, rb[j][1]), (rb[i][0], yb, rb[i][1])], "bezel", toward=(cx, 0.0, cz))
+    pane, depth = rings[-1]
     yp = side * (WALL_Y + depth)
-    pane = [(cx + (x - cx) * 0.86, cz + (z - cz) * 0.88) for x, z in hole]
-    for i in range(m):
-        j = (i + 1) % m
-        face([(hole[i][0], y, hole[i][1]), (hole[j][0], y, hole[j][1]), (pane[j][0], yp, pane[j][1]), (pane[i][0], yp, pane[i][1])], "reveal", toward=(cx, 0.0, cz))
-    # The pane, and the shade down over it as far as it is.
+    # The glass, and the shade down over it as far as it is.
     down = shade_of()
     ztop = max(z for _, z in pane)
     zbot = min(z for _, z in pane)
-    zc = ztop - (ztop - zbot) * down
-    glass = clip_above(pane, zc, False) if down > 0 else pane
-    shade = clip_above(pane, zc, True) if down > 0 else []
-    if len(glass) >= 3 and down < 1:
-        face([(x, yp, z) for x, z in glass], "window", toward=(cx, 0.0, cz))
-    if len(shade) >= 3:
-        ys = side * (WALL_Y + depth - 0.04)
-        face([(x, ys, z) for x, z in shade], "shade", toward=(cx, 0.0, cz))
-        # Its pull, a little dark tab at the bottom.
+    h = ztop - zbot
+    zc = ztop - h * down
+    if down < 1:
+        lit = clip_above(pane, zc, False)
+        for mat, z0, z1 in (("winLo", zbot - 1, zbot + 0.34 * h), ("winMid", zbot + 0.34 * h, zbot + 0.68 * h), ("winHi", zbot + 0.68 * h, ztop + 1)):
+            g = clip_band(lit, z0, z1)
+            if len(g) >= 3:
+                face([(x, yp, z) for x, z in g], mat, toward=(cx, 0.0, cz))
+    if down > 0:
+        shade = clip_above(pane, zc, True)
+        ys = side * (WALL_Y + depth - 0.03)
+        if len(shade) >= 3:
+            face([(x, ys, z) for x, z in shade], "shade", toward=(cx, 0.0, cz))
+        # Its pull, a little lip along its bottom.
         if down < 1:
-            face([(cx - 0.08, ys - side * 0.005, zc + 0.02), (cx + 0.08, ys - side * 0.005, zc + 0.02), (cx + 0.08, ys - side * 0.005, zc + 0.09), (cx - 0.08, ys - side * 0.005, zc + 0.09)], "seam", toward=(cx, 0.0, cz))
+            box((cx, ys - side * 0.02, zc + 0.035), (0.34, 0.04, 0.07), "shade", bevel=0.01, segments=1)
 
 
 def bands(x0, x1):
@@ -238,8 +281,9 @@ def section_y_at(mat_piece, z):
 
 
 def bin_details(x0, x1):
-    """The bins' doors: a seam between each, a latch at the top of each, and
-    the service strip under them - a reading light and an air vent a seat."""
+    """The bins' doors: a seam between each, a latch at the top of each; and
+    the service strip under them - a reading light and an air vent over
+    each seat, its little signs."""
     door = 4.25
     n = round((x1 - x0) / door)
     for side in (1, -1):
@@ -254,7 +298,19 @@ def bin_details(x0, x1):
             if i < n:
                 xm = x + (x1 - x0) / n / 2
                 y = section_y_at("bin", 6.05) - 0.03
-                box((xm, side * y, 6.05), (0.5, 0.06, 0.09), "seam", bevel=0.02, segments=2)
+                box((xm, side * y, 6.05), (0.62, 0.07, 0.11), "latch", bevel=0.025, segments=2)
+
+
+def psu_row(x, side):
+    """Over a pair of seats: the service strip's reading lights and air
+    vents, the no-smoking and seat-belt signs between."""
+    z = 5.13
+    # (All of it in the strip, in under the bins' edge: the aisle seat's
+    # vents nearest the aisle, the window seat's out by the light.)
+    for v in (3.35, 3.6, 3.95, 4.25):
+        ring((x, side * v, z - 0.004), 0.0, 0.085, "metal", normal=(0, 0, -1))
+        ring((x, side * v, z - 0.008), 0.0, 0.045, "black", normal=(0, 0, -1))
+    box((x - 0.6, side * 3.75, z - 0.02), (0.22, 0.4, 0.04), "psu", bevel=0.01, segments=1)
 
 
 def ceiling_details(x0, x1, every=4.5):
@@ -265,8 +321,8 @@ def ceiling_details(x0, x1, every=4.5):
         x = x0 + every * (i + 0.5)
         for y in (-1.25, 1.25):
             z = 7.06 - 0.075 * abs(y) - 0.012
-            ring((x, y, z), 0.11, 0.17, "metal", normal=(0, 0, -1))
-            ring((x, y, z - 0.003), 0.0, 0.11, "downlight", normal=(0, 0, -1))
+            ring((x, y, z), 0.09, 0.15, "metal", normal=(0, 0, -1))
+            ring((x, y, z - 0.003), 0.0, 0.09, "downlight", normal=(0, 0, -1))
             DOWNLIGHTS.append((x, y, z - 0.05))
     for i in range(1, round((x1 - x0) / 5.0)):
         x = x0 + 5.0 * i
@@ -288,9 +344,11 @@ def path_lights(x0, x1):
         x += 3.0
 
 
-def wall_across(x, mat, door=None, facing=1, thick=0.15):
-    """A wall across the cabin at x (a bulkhead, a partition), its outline
-    the section's, with a door (half width, height) through the middle."""
+def wall_across(x, mat, door=None, facing=1, thick=0.15, curtain=None):
+    """A wall across the cabin at x (a bulkhead), its outline the section's,
+    with a door (half width, height) through the middle - its edges
+    trimmed, and a curtain gathered back at one side of it (`curtain`: which
+    side, 1 or -1)."""
     out = section_outline()
     if door:
         hw, hh = door
@@ -308,137 +366,129 @@ def wall_across(x, mat, door=None, facing=1, thick=0.15):
         bmesh.ops.triangulate(bm, faces=[f], quad_method="BEAUTY", ngon_method="EAR_CLIP")
     if door:
         hw, hh = door
-        # The door's sides and top, through the wall, and its wood frame.
+        # The door's sides and top, through the wall, and the trim round it.
         x0, x1 = x - facing * thick, x
-        face([(x0, -hw, 0), (x1, -hw, 0), (x1, -hw, hh), (x0, -hw, hh)], "wood", normal=(0, 1, 0))
-        face([(x0, hw, 0), (x1, hw, 0), (x1, hw, hh), (x0, hw, hh)], "wood", normal=(0, -1, 0))
-        face([(x0, -hw, hh), (x1, -hw, hh), (x1, hw, hh), (x0, hw, hh)], "wood", normal=(0, 0, -1))
+        face([(x0, -hw, 0), (x1, -hw, 0), (x1, -hw, hh), (x0, -hw, hh)], mat, normal=(0, 1, 0))
+        face([(x0, hw, 0), (x1, hw, 0), (x1, hw, hh), (x0, hw, hh)], mat, normal=(0, -1, 0))
+        face([(x0, -hw, hh), (x1, -hw, hh), (x1, hw, hh), (x0, hw, hh)], mat, normal=(0, 0, -1))
         for xf, f2 in ((x1, facing), (x0, -facing)):
             xx = xf + f2 * 0.03
-            box((xx, -hw - 0.09, hh / 2), (0.06, 0.18, hh), "wood", bevel=0.015, segments=2)
-            box((xx, hw + 0.09, hh / 2), (0.06, 0.18, hh), "wood", bevel=0.015, segments=2)
-            box((xx, 0.0, hh + 0.09), (0.06, 2 * hw + 0.36, 0.18), "wood", bevel=0.015, segments=2)
+            box((xx, -hw - 0.13, hh / 2), (0.06, 0.26, hh), "bezel", bevel=0.02, segments=2)
+            box((xx, hw + 0.13, hh / 2), (0.06, 0.26, hh), "bezel", bevel=0.02, segments=2)
+            box((xx, 0.0, hh + 0.13), (0.06, 2 * hw + 0.52, 0.26), "bezel", bevel=0.02, segments=2)
+        if curtain:
+            # Gathered back against the wall at the door's side: its folds.
+            s = curtain
+            xc = x1 + facing * 0.32
+            box((xc, s * (hw + 0.55), hh + 0.05), (0.12, 1.6, 0.1), "metal")
+            for k in range(6):
+                yy = s * (hw + 0.08 + 0.17 * k)
+                cylinder((xc + facing * (0.05 if k % 2 else -0.03), yy, hh / 2), 0.11, hh, "curtain", n=8)
 
 
-# THE SEATS. A recliner: its pan, its back leant back, its headrest, two
-# armrests with cream sides, its shell; the team's logo on its headrest and a
-# basketball's seams stitched into its back - in its own frame (u the way
-# it faces, v across, z up, from the middle of its pan on the floor).
+# THE SEATS - in each one's own frame (u the way it faces, v across, z up,
+# from the middle of its pan on the floor).
 SEATS = []
 
 
-def seat(x, y, facing, kind="row", recline=12.0, stitch=True):
+def seat_frame(x, y, facing, recline):
     ang = 0.0 if facing > 0 else math.pi
     R = Matrix.Rotation(ang, 3, "Z")
 
     def P(u, v, z):
         return tuple(Vector((x, y, 0)) + R @ Vector((u, v, z)))
 
-    # The base and the pan.
-    box(P(-0.02, 0, 0.62), (1.56, 1.6, 1.0), "seatDark", rot=R, bevel=0.06, segments=2)
-    box(P(0.12, 0, 1.33), (1.5, 1.46, 0.5), "seat", rot=R, bevel=0.14, segments=4)
-    # The back, leant back from the rear of the pan.
     tilt = R @ Matrix.Rotation(-math.radians(recline), 3, "Y")
+
     def B(u, v, z):
         # (In the back's own frame: u out of its face, z up it, from the
         # bottom of its face at the back of the pan.)
         base = Vector((x, y, 0)) + R @ Vector((-0.62, 0, 1.45))
         return tuple(base + tilt @ Vector((u, v, z)))
 
-    box(B(-0.2, 0, 1.25), (0.42, 1.56, 2.6), "seat", rot=tilt, bevel=0.13, segments=4)
-    # Its hard shell behind.
-    box(B(-0.46, 0, 1.2), (0.12, 1.6, 2.5), "seatDark", rot=tilt, bevel=0.05, segments=2)
-    # The headrest's cushion, a little proud of it.
-    box(B(0.03, 0, 2.2), (0.1, 1.06, 0.62), "seat", rot=tilt, bevel=0.045, segments=3)
-    # The logo on it, and the stitching under it.
-    lu = 0.085
-    c0 = Vector(B(lu, 0, 2.21))
-    du = tilt @ Vector((0, 0.17, 0))
-    dz = tilt @ Vector((0, 0, 0.17))
-    q = [c0 - du - dz, c0 + du - dz, c0 + du + dz, c0 - du + dz]
-    nrm = tilt @ Vector((1, 0, 0))
-    lf = face([tuple(p) for p in q], "logo", normal=nrm)
-    # (Upright on the headrest, read from in front of it: v the logo's left
-    # to right as the seat faces you.)
-    for loop in lf.loops:
-        p = loop.vert.co - c0
-        loop[UV].uv = (0.5 + p.dot(du) / (2 * du.length_squared), 0.5 + p.dot(dz) / (2 * dz.length_squared))
-    if stitch:
-        stitching(B, tilt)
-    # The armrests: cream sides, a leather pad on top, a cup holder in the
-    # inner one's front.
+    return R, P, tilt, B
+
+
+def club_seat(x, y, facing):
+    """A club seat: a big recliner in dark brown leather, every part of it
+    stuffed full - its pan, its back in two cushions and a pillow of a
+    headrest, its arms wide and padded; its dark shell behind, a belt
+    strapped round it."""
+    R, P, tilt, B = seat_frame(x, y, facing, 15.0)
+    box(P(-0.05, 0, 0.6), (1.5, 1.5, 0.96), "clubDark", rot=R, bevel=0.06, segments=2)
+    box(P(0.12, 0, 1.33), (1.6, 1.42, 0.52), "club", rot=R, bevel=0.2, segments=4)
+    # (The pan's front roll.)
+    box(P(0.85, 0, 1.2), (0.26, 1.4, 0.5), "club", rot=R, bevel=0.12, segments=3)
+    box(B(-0.14, 0, 0.72), (0.56, 1.42, 1.28), "club", rot=tilt, bevel=0.22, segments=6)
+    box(B(-0.17, 0, 1.86), (0.5, 1.42, 1.08), "club", rot=tilt, bevel=0.22, segments=6)
+    box(B(-0.02, 0, 2.56), (0.38, 1.16, 0.52), "club", rot=tilt, bevel=0.18, segments=6)
+    box(B(-0.48, 0, 1.3), (0.16, 1.54, 2.75), "clubDark", rot=tilt, bevel=0.07, segments=2)
+    # (The belt round its back, as on the film.)
+    box(B(-0.3, 0, 2.18), (0.62, 1.58, 0.12), "strap", rot=tilt)
     for v in (-0.89, 0.89):
-        box(P(0.02, v, 1.05), (1.6, 0.26, 1.86), "console", rot=R, bevel=0.05, segments=2)
-        box(P(0.02, v, 2.03), (1.52, 0.3, 0.14), "seat", rot=R, bevel=0.05, segments=2)
-    ring(P(0.55, 0.89, 2.105), 0.07, 0.1, "metal", normal=(0, 0, 1))
-    ring(P(0.55, 0.89, 2.11), 0.0, 0.07, "black", normal=(0, 0, 1))
-    # The seat's base on its rails.
+        box(P(-0.02, v, 1.12), (1.68, 0.3, 1.78), "club", rot=R, bevel=0.1, segments=3)
+    ring(P(0.55, 0.89, 2.015), 0.065, 0.095, "metal", normal=(0, 0, 1))
+    ring(P(0.55, 0.89, 2.02), 0.0, 0.065, "black", normal=(0, 0, 1))
+    box(P(-0.05, 0, 0.05), (1.4, 1.2, 0.1), "metal", rot=R)
+    SEATS.append({"x": x, "y": y, "z": 1.58, "facing": facing, "kind": "club"})
+
+
+def row_seat(x, y, facing):
+    """A first-class seat in the rows: blue leather, the middle of its back
+    and headrest a lighter blue-gray, its headrest's wings; arms with gray
+    sides and leather pads; its gray shell behind with a pocket in it."""
+    R, P, tilt, B = seat_frame(x, y, facing, 13.0)
+    box(P(-0.02, 0, 0.62), (1.5, 1.44, 0.98), "shell", rot=R, bevel=0.05, segments=2)
+    box(P(0.12, 0, 1.33), (1.52, 1.42, 0.5), "row", rot=R, bevel=0.15, segments=4)
+    box(B(-0.2, 0, 1.22), (0.44, 1.48, 2.52), "row", rot=tilt, bevel=0.15, segments=4)
+    # The lighter middle, a little proud of the back.
+    box(B(0.03, 0, 1.05), (0.06, 0.82, 1.7), "rowPanel", rot=tilt, bevel=0.025, segments=2)
+    # The headrest, its wings.
+    box(B(0.02, 0, 2.3), (0.16, 1.24, 0.6), "row", rot=tilt, bevel=0.07, segments=3)
+    box(B(0.1, 0, 2.3), (0.04, 0.72, 0.46), "rowPanel", rot=tilt, bevel=0.015, segments=1)
+    for v in (-0.6, 0.6):
+        box(B(0.1, v, 2.3), (0.16, 0.12, 0.56), "row", rot=tilt @ Matrix.Rotation(math.radians(-18 if v > 0 else 18), 3, "Z"), bevel=0.05, segments=2)
+    # Its back behind, leather too - the lighter panel down it, and the
+    # pocket low in it.
+    box(B(-0.46, 0, 1.2), (0.12, 1.54, 2.5), "rowBack", rot=tilt, bevel=0.05, segments=2)
+    box(B(-0.53, 0, 1.45), (0.03, 0.92, 1.5), "rowPanel", rot=tilt, bevel=0.012, segments=1)
+    box(B(-0.55, 0, 0.55), (0.05, 1.1, 0.6), "shell", rot=tilt, bevel=0.02, segments=1)
+    for v in (-0.88, 0.88):
+        box(P(0.02, v, 1.05), (1.58, 0.26, 1.86), "console", rot=R, bevel=0.05, segments=2)
+        box(P(0.02, v, 2.03), (1.5, 0.3, 0.14), "row", rot=R, bevel=0.05, segments=2)
+    ring(P(0.55, 0.88, 2.105), 0.065, 0.095, "metal", normal=(0, 0, 1))
+    ring(P(0.55, 0.88, 2.11), 0.0, 0.065, "black", normal=(0, 0, 1))
     box(P(-0.02, 0, 0.05), (1.5, 1.2, 0.1), "metal", rot=R)
-    SEATS.append({"x": x, "y": y, "z": 1.58, "facing": facing, "kind": kind})
+    SEATS.append({"x": x, "y": y, "z": 1.58, "facing": facing, "kind": "row"})
 
 
-def stitching(B, tilt):
-    """A basketball's seams on the back's face: down its middle, across it,
-    and the two curves either side - thin stitched strips of the trim."""
-    nrm = tilt @ Vector((1, 0, 0))
-    u = 0.016
-
-    def strip(pts, w=0.02):
-        for (v0, z0), (v1, z1) in zip(pts, pts[1:]):
-            a, b = Vector(B(u, v0, z0)), Vector(B(u, v1, z1))
-            d = (b - a).normalized()
-            side = nrm.cross(d) * (w / 2)
-            face([tuple(a - side), tuple(a + side), tuple(b + side), tuple(b - side)], "stitch", normal=nrm)
-
-    zc, zh = 1.0, 0.78
-    strip([(0.0, zc - zh), (0.0, zc + zh)])
-    strip([(-0.62, zc), (0.62, zc)])
-    for sgn in (-1, 1):
-        pts = []
-        for i in range(17):
-            t = -1 + 2 * i / 16
-            pts.append((sgn * (0.62 - 0.24 * (1 - t * t)), zc + t * zh * 0.92))
-        strip(pts)
+TOP = 2.44
 
 
-def table(x0, x1, y0, y1, props=None):
-    """A club table between two pairs of seats: a leather top with its
-    cup holders and its strap, on a pedestal."""
+def table(x0, x1, y0, y1):
+    """A club table between two pairs of seats, under a black cloth hanging
+    down over its edges, on its pedestal."""
     xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
-    box((xc, yc, 2.36), (x1 - x0, y1 - y0, 0.11), "tableTop", bevel=0.04, segments=3)
-    box((xc, yc, 2.27), (x1 - x0 - 0.1, y1 - y0 - 0.1, 0.08), "seatDark", bevel=0.02, segments=2)
+    box((xc, yc, 2.33), (x1 - x0 - 0.1, y1 - y0 - 0.1, 0.1), "black", bevel=0.02, segments=1)
     box((xc, yc, 1.15), (0.3, 0.3, 2.2), "metal", bevel=0.03, segments=2)
     box((xc, yc, 0.04), (1.0, 1.4, 0.08), "metal", bevel=0.02, segments=2)
-    for cx in (x0 + 0.28, x1 - 0.28):
-        for cy in (y0 + 0.3, y1 - 0.3):
-            ring((cx, cy, 2.418), 0.075, 0.1, "metal", normal=(0, 0, 1))
-            ring((cx, cy, 2.414), 0.0, 0.075, "black", normal=(0, 0, 1))
-    # The strap across it.
-    box((xc + 0.35, yc, 2.42), (0.09, y1 - y0 + 0.02, 0.016), "strap")
-    if props == "cards":
-        cards(x0, x1, y0, y1, rng)
-    elif props == "dominoes":
-        # Dominoes: a line down the middle, a hand stood up at each place.
-        for i in range(10):
-            box((xc - 0.8 + 0.17 * i, yc + (0.09 if i % 2 else 0.0), 2.43), (0.16, 0.08, 0.03), "domino", bevel=0.008, segments=1)
-        for px, py in ((x0 + 0.4, y0 + 0.8), (x1 - 0.4, y1 - 0.8)):
-            for k in range(5):
-                box((px, py - 0.2 + 0.09 * k, 2.48), (0.03, 0.08, 0.16), "domino", bevel=0.006, segments=1)
-
-
-def cards(x0, x1, y0, y1, r):
-    """A game of cards: a pile, a hand face down at each place, a bottle of
-    water or two."""
-    xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
-    for i in range(9):
-        a = r.uniform(-0.5, 0.5)
-        box((xc - 0.1 + r.uniform(-0.05, 0.05), yc + r.uniform(-0.05, 0.05), 2.42 + 0.004 * i), (0.29, 0.2, 0.004), "cards", rot=Matrix.Rotation(a, 3, "Z"))
-    for px, py in ((x0 + 0.45, y0 + 0.75), (x0 + 0.45, y1 - 0.75), (x1 - 0.45, y0 + 0.75), (x1 - 0.45, y1 - 0.75)):
-        for k in range(3):
-            box((px + 0.03 * k, py + 0.02 * k, 2.425 + 0.004 * k), (0.29, 0.2, 0.004), "cards", rot=Matrix.Rotation(0.3 * k - 0.3, 3, "Z"))
-
-
-TOP = 2.42
+    # The cloth: over its top, down round its edges, a little out at the
+    # hem.
+    box((xc, yc, TOP - 0.035), (x1 - x0 + 0.04, y1 - y0 + 0.04, 0.07), "cloth", bevel=0.03, segments=2)
+    drop, out = 0.62, 0.07
+    a = [(x0 - 0.02, y0 - 0.02), (x1 + 0.02, y0 - 0.02), (x1 + 0.02, y1 + 0.02), (x0 - 0.02, y1 + 0.02)]
+    for i in range(4):
+        (ax, ay), (bx, by) = a[i], a[(i + 1) % 4]
+        nx, ny = (by - ay), -(bx - ax)
+        ln = math.hypot(nx, ny)
+        nx, ny = nx / ln, ny / ln
+        # (Facing out of the table.)
+        if nx * (ax - xc) + ny * (ay - yc) < 0:
+            nx, ny = -nx, -ny
+        z0, z1 = TOP - 0.07, TOP - 0.07 - drop
+        q = [(ax, ay, z0), (bx, by, z0), (bx + nx * out, by + ny * out, z1), (ax + nx * out, ay + ny * out, z1)]
+        face(q, "cloth", normal=(nx, ny, 0.2))
+        face(list(reversed([(p[0] - nx * 0.03, p[1] - ny * 0.03, p[2]) for p in q])), "cloth", normal=(-nx, -ny, 0))
 
 
 def window_end(y0, y1, side):
@@ -446,19 +496,45 @@ def window_end(y0, y1, side):
     return (y1 if side > 0 else y0), -side
 
 
-def drinks(x0, x1, y0, y1, side):
-    """Water by the window, at both ends of the table."""
+def deck_box(c, a, back=False):
+    R = Matrix.Rotation(a, 3, "Z")
+    box(c, (0.29, 0.2, 0.08), "deck", rot=R, bevel=0.01, segments=1)
+
+
+def cards(x0, x1, y0, y1, side, r):
+    """A game of cards: the pile in the middle, a hand face down at each
+    place, the decks' boxes, water by the window."""
+    xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
+    for i in range(9):
+        a = r.uniform(-0.5, 0.5)
+        box((xc - 0.1 + r.uniform(-0.05, 0.05), yc + r.uniform(-0.05, 0.05), TOP + 0.004 * i), (0.29, 0.2, 0.004), "cards", rot=Matrix.Rotation(a, 3, "Z"))
+    for px, py in ((x0 + 0.45, y0 + 0.75), (x0 + 0.45, y1 - 0.75), (x1 - 0.45, y0 + 0.75), (x1 - 0.45, y1 - 0.75)):
+        for k in range(3):
+            box((px + 0.03 * k, py + 0.02 * k, TOP + 0.005 + 0.004 * k), (0.29, 0.2, 0.004), "cardBack", rot=Matrix.Rotation(0.3 * k - 0.3, 3, "Z"))
     wy, inward = window_end(y0, y1, side)
-    bottle((x0 + 0.32, wy + inward * 0.32, TOP), h=0.72, r=0.11)
-    bottle((x1 - 0.32, wy + inward * 0.32, TOP), h=0.72, r=0.11)
+    deck_box((xc + 0.55, wy + inward * 0.5, TOP + 0.04), 0.2)
+    deck_box((xc - 0.75, wy + inward * 1.4, TOP + 0.04), -0.4)
+    drinks(x0, x1, y0, y1, side)
+
+
+def drinks(x0, x1, y0, y1, side):
+    """Water by the window at both ends of the table - tall bottles - and a
+    sports drink."""
+    wy, inward = window_end(y0, y1, side)
+    for px in (x0 + 0.3, x1 - 0.3):
+        bottle((px, wy + inward * 0.28, TOP), h=0.95, r=0.12)
+    bottle((x1 - 0.62, wy + inward * 0.3, TOP), h=0.95, r=0.12)
+    tx, ty = x0 + 0.68, wy + inward * 0.32
+    cylinder((tx, ty, TOP + 0.3), 0.13, 0.6, "sports", n=10)
+    cylinder((tx, ty, TOP + 0.65), 0.085, 0.1, "sportsCap", n=10)
 
 
 def spread(x0, x1, y0, y1, side, r):
     """After a win (see planeScene.ts), as on the road-trip film
     (refs/road-trip): money in the game - a loose pot by the deck, a
     banded stack, a wad at two places - a speaker going by the window, the
-    takeout come on board (one open at a place, one shut), a sports drink
-    and a deli cup."""
+    takeout come on board (one open at a place, salad in it; one shut), a
+    second sports drink and a deli cup."""
     xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
     wy, inward = window_end(y0, y1, side)
     ay = y0 if side > 0 else y1
@@ -476,7 +552,7 @@ def spread(x0, x1, y0, y1, side, r):
         box((px, py, TOP + 0.03), (0.5, 0.22, 0.055), "cash", rot=Matrix.Rotation(a, 3, "Z"))
         box((px + 0.06, py + 0.03, TOP + 0.062), (0.5, 0.22, 0.006), "cash", rot=Matrix.Rotation(a + 0.4, 3, "Z"))
     # The speaker, on its side along the window end.
-    sx, sy = xc - 0.15, wy + inward * 0.42
+    sx, sy = xc - 0.15, wy + inward * 0.5
     cylinder((sx, sy, TOP + 0.235), 0.225, 0.86, "speaker", n=24, axis=(1, 0, 0))
     for e in (-1, 1):
         cylinder((sx + e * 0.45, sy, TOP + 0.235), 0.24, 0.05, "speakerEnd", n=24, axis=(1, 0, 0))
@@ -485,20 +561,19 @@ def spread(x0, x1, y0, y1, side, r):
     cx, cy = x0 + 1.05, ay + inward * -0.62
     box((cx, cy, TOP + 0.065), (0.7, 0.7, 0.12), "takeout", bevel=0.02, segments=1)
     box((cx + 0.42, cy, TOP + 0.4), (0.1, 0.7, 0.66), "takeout", rot=Matrix.Rotation(math.radians(-14), 3, "Y"), bevel=0.02, segments=1)
-    for mat, dx, dy, w, d in (("rice", -0.12, -0.12, 0.36, 0.3), ("greens", 0.12, -0.1, 0.28, 0.34), ("meat", 0.0, 0.17, 0.48, 0.22)):
+    for mat, dx, dy, w, d in (("greens", -0.1, -0.1, 0.4, 0.36), ("rice", 0.12, 0.12, 0.3, 0.28), ("meat", -0.06, 0.17, 0.3, 0.2)):
         box((cx + dx, cy + dy, TOP + 0.135), (w, d, 0.05), mat, bevel=0.02, segments=1)
     # One shut, by the window.
-    box((x1 - 0.55, wy + inward * 0.95, TOP + 0.075), (0.62, 0.62, 0.15), "takeout", bevel=0.03, segments=1)
-    # A sports drink and a deli cup.
-    tx, ty = x1 - 0.95, wy + inward * 0.35
-    cylinder((tx, ty, TOP + 0.29), 0.11, 0.58, "sports", n=10)
-    cylinder((tx, ty, TOP + 0.62), 0.07, 0.08, "sportsCap", n=10)
+    box((x1 - 0.55, wy + inward * 1.0, TOP + 0.075), (0.62, 0.62, 0.15), "takeout", bevel=0.03, segments=1)
+    # A lime sports drink and a deli cup.
+    tx, ty = x1 - 0.95, wy + inward * 0.4
+    cylinder((tx, ty, TOP + 0.3), 0.13, 0.6, "sportsLime", n=10)
+    cylinder((tx, ty, TOP + 0.65), 0.085, 0.1, "sportsCap", n=10)
     cylinder((xc + 0.55, ay + inward * -0.35, TOP + 0.09), 0.2, 0.18, "deli", n=14, r2=0.22)
 
 
 def coaches(x0, x1, y0, y1, side):
     """The coaches' table: a tablet at each place, coffee, water."""
-    xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
     for px, py, a in ((x0 + 0.7, y0 + 0.85, 0.1), (x1 - 0.7, y1 - 0.85, 3.0), (x0 + 0.75, y1 - 0.9, -0.15)):
         R = Matrix.Rotation(a, 3, "Z")
         box((px, py, TOP + 0.02), (0.62, 0.86, 0.035), "tabletCase", rot=R, bevel=0.015, segments=1)
@@ -509,8 +584,10 @@ def coaches(x0, x1, y0, y1, side):
 
 
 def pillow(x, y, facing):
-    """A white pillow left on a seat, against its back."""
-    box((x + facing * -0.25, y, 1.85), (0.38, 1.1, 0.62), "pillow", rot=Matrix.Rotation(math.radians(-facing * 14), 3, "Y"), bevel=0.16, segments=3)
+    """A white pillow left on a seat, against its back, a blanket folded on
+    the pan."""
+    box((x + facing * -0.25, y, 1.86), (0.38, 1.1, 0.62), "pillow", rot=Matrix.Rotation(math.radians(-facing * 14), 3, "Y"), bevel=0.16, segments=3)
+    box((x + facing * 0.3, y + 0.1, 1.64), (0.7, 0.95, 0.12), "blanket", bevel=0.05, segments=2)
 
 
 def bag(x, y, facing):
@@ -527,30 +604,48 @@ def bag(x, y, facing):
 
 
 def galley(x0, x1):
-    """The galley through the front door: its cabinets, lit."""
-    hw = 2.6
-    face([(x0, -hw, 0), (x1, -hw, 0), (x1, hw, 0), (x0, hw, 0)], "carpet", normal=(0, 0, 1))
-    face([(x0, -hw, 7.0), (x1, -hw, 7.0), (x1, hw, 7.0), (x0, hw, 7.0)], "galley", normal=(0, 0, -1))
-    face([(x0, -hw, 0), (x0, hw, 0), (x0, hw, 7.0), (x0, -hw, 7.0)], "galley", normal=(1, 0, 0))
+    """The galley through the front door: its carts in their bays under the
+    counter, the ovens and the cupboards over it, all of it steel, lit;
+    the flight deck's door at the far end."""
+    hw = 2.8
+    face([(x0, -hw, 0), (x1, -hw, 0), (x1, hw, 0), (x0, hw, 0)], "galleyDark", normal=(0, 0, 1))
+    face([(x0, -hw, 7.0), (x1, -hw, 7.0), (x1, hw, 7.0), (x0, hw, 7.0)], "ceiling", normal=(0, 0, -1))
+    face([(x0, -hw, 0), (x0, hw, 0), (x0, hw, 7.0), (x0, -hw, 7.0)], "bulkhead", normal=(1, 0, 0))
     for s in (-1, 1):
-        face([(x0, s * hw, 0), (x1, s * hw, 0), (x1, s * hw, 7.0), (x0, s * hw, 7.0)], "galley", normal=(0, -s, 0))
-    # Cabinets and a counter along its far wall.
-    box((x0 + 0.9, 0, 1.6), (1.6, 4.6, 3.2), "galley", bevel=0.02, segments=1)
-    box((x0 + 1.0, 0, 3.24), (1.8, 4.8, 0.08), "metal")
-    for i in range(6):
-        box((x0 + 1.71, -2.0 + 0.8 * i, 1.6), (0.02, 0.7, 2.9), "metal")
-    face([(x0 + 0.5, -1.0, 6.98), (x0 + 3.5, -1.0, 6.98), (x0 + 3.5, 1.0, 6.98), (x0 + 0.5, 1.0, 6.98)], "galleyLight", normal=(0, 0, -1))
+        face([(x0, s * hw, 0), (x1, s * hw, 0), (x1, s * hw, 7.0), (x0, s * hw, 7.0)], "bulkhead", normal=(0, -s, 0))
+    # The flight deck's door, in the far wall.
+    box((x0 + 0.04, 0.0, 3.2), (0.08, 2.3, 6.2), "galleyDark", bevel=0.02, segments=1)
+    box((x0 + 0.1, -0.85, 3.2), (0.06, 0.12, 0.5), "metal", bevel=0.02, segments=1)
+    # Along each side: the carts under the counter, the counter, ovens and
+    # cupboards over it.
+    for s in (-1, 1):
+        y = s * (hw - 0.75)
+        box((x0 + (x1 - x0) / 2, y, 1.6), (x1 - x0 - 0.3, 1.5, 3.2), "galley", bevel=0.02, segments=1)
+        n = 3
+        w = (x1 - x0 - 0.6) / n
+        for i in range(n):
+            xm = x0 + 0.3 + w * (i + 0.5)
+            fy = s * (hw - 1.5) - s * 0.02
+            box((xm, fy, 1.55), (w - 0.08, 0.04, 2.9), "galley", bevel=0.015, segments=1)
+            box((xm, fy - s * 0.04, 2.6), (w * 0.6, 0.06, 0.1), "galleyDark")
+        box((x0 + (x1 - x0) / 2, s * (hw - 0.8), 3.26), (x1 - x0 - 0.2, 1.7, 0.1), "metal")
+        box((x0 + (x1 - x0) / 2, s * (hw - 0.6), 5.3), (x1 - x0 - 0.3, 1.2, 2.6), "galley", bevel=0.02, segments=1)
+        for i in range(n):
+            xm = x0 + 0.3 + w * (i + 0.5)
+            box((xm, s * (hw - 1.22), 5.3), (w - 0.1, 0.03, 2.4), "galleyDark")
+            box((xm, s * (hw - 1.24), 5.3), (w - 0.2, 0.03, 2.2), "galley")
+    face([(x0 + 0.5, -1.0, 6.98), (x1 - 0.5, -1.0, 6.98), (x1 - 0.5, 1.0, 6.98), (x0 + 0.5, 1.0, 6.98)], "galleyLight", normal=(0, 0, -1))
 
 
 def exit_sign(x, facing):
-    box((x + facing * 0.06, 0.0, 6.58), (0.06, 0.9, 0.3), "black", bevel=0.02, segments=1)
-    face([(x + facing * 0.095, -0.38, 6.47), (x + facing * 0.095, 0.38, 6.47), (x + facing * 0.095, 0.38, 6.69), (x + facing * 0.095, -0.38, 6.69)], "exitSign", normal=(facing, 0, 0))
+    box((x + facing * 0.06, 0.0, 6.6), (0.06, 0.9, 0.3), "black", bevel=0.02, segments=1)
+    face([(x + facing * 0.095, -0.38, 6.49), (x + facing * 0.095, 0.38, 6.49), (x + facing * 0.095, 0.38, 6.71), (x + facing * 0.095, -0.38, 6.71)], "exitSign", normal=(facing, 0, 0))
 
 
 def reading_light(x, y, z):
     """A reading light on in the strip under the bins, over a seat."""
-    ring((x, y, z - 0.006), 0.0, 0.07, "readingLight", normal=(0, 0, -1))
-    READING.append((x, y, z - 0.04))
+    ring((x, y, z - 0.012), 0.0, 0.07, "readingLight", normal=(0, 0, -1))
+    READING.append((x, y, z - 0.05))
 
 
 # THE CABIN.
@@ -563,16 +658,16 @@ for side in (1, -1):
 bin_details(FRONT, END)
 ceiling_details(FRONT, END)
 path_lights(FRONT, END)
-wall_across(FRONT, "partition", door=(1.1, 6.3), facing=1)
+wall_across(FRONT, "bulkhead", door=(1.1, 6.3), facing=1, curtain=1)
 exit_sign(FRONT, 1)
-galley(FRONT - 4.5, FRONT - 0.15)
-wall_across(PART, "partition", door=(1.1, 6.3), facing=-1)
+galley(FRONT - 4.8, FRONT - 0.15)
+wall_across(PART, "bulkhead", door=(1.1, 6.3), facing=-1, curtain=-1)
 exit_sign(PART, -1)
-wall_across(END, "partition", door=None, facing=-1)
+wall_across(END, "bulkhead", door=None, facing=-1)
 
-# Up front, the club tables: four seats round a table either side - the
-# coaches' and the veterans'. Then the rows, two and two, to the
-# partition; past it the rest of the cabin, darker.
+# Up front, the club seats: four round a table either side - the coaches'
+# and the card game's. Then the rows, two and two, to the bulkhead; past it
+# the rest of the cabin.
 PAIR = (2.05, 4.12)
 CLUB_AFT, CLUB_FWD = 2.6, 9.3
 # What is on the tables is the game's to show (see planeScene.ts tablesHidden):
@@ -591,19 +686,15 @@ def shows(n):
 
 for side in (1, -1):
     for v in PAIR:
-        seat(CLUB_AFT, side * v, 1, kind="club")
-        seat(CLUB_FWD, side * v, -1, kind="club")
+        club_seat(CLUB_AFT, side * v, 1)
+        club_seat(CLUB_FWD, side * v, -1)
     ya, yb = sorted((side * 1.2, side * 4.95))
     tx0, tx1 = CLUB_AFT + 1.75, CLUB_FWD - 1.75
     table(tx0, tx1, ya, yb)
     k = 0 if side > 0 else 1
     with group(11 + k):
-        # (The right side's deal as it always was.)
-        cards(tx0, tx1, ya, yb, rng if side > 0 else srng)
-        drinks(tx0, tx1, ya, yb, side)
-        if not shows(11 + k):
-            for f in [f for f in bm.faces if f[GROUP] == 0]:
-                bm.faces.remove(f)
+        if shows(11 + k):
+            cards(tx0, tx1, ya, yb, side, rng if side > 0 else srng)
     with group(13 + k):
         if shows(13 + k):
             coaches(tx0, tx1, ya, yb, side)
@@ -614,7 +705,11 @@ ROWS = [14.0, 19.0, 24.0, 29.0, 38.5, 43.5, 48.5]
 for x in ROWS:
     for side in (1, -1):
         for v in PAIR:
-            seat(x, side * v, -1)
+            row_seat(x, side * v, -1)
+        psu_row(x - 0.3, side)
+for side in (1, -1):
+    psu_row(CLUB_AFT + 0.3, side)
+    psu_row(CLUB_FWD - 0.3, side)
 # Pillows and bags left on seats nobody is in (see the seats' flags).
 LEFT = {(24.0, 4.12): "pillow", (29.0, -2.05): "pillow", (19.0, -4.12): "bag", (43.5, 2.05): "pillow", (38.5, -4.12): "pillow", (29.0, 4.12): "bag"}
 for (x, y), what in LEFT.items():
@@ -623,37 +718,36 @@ for (x, y), what in LEFT.items():
         if st["x"] == x and st["y"] == y:
             st["kind"] = what
 # Reading lights on over a few seats.
-for x, y in ((14.0, 4.12), (24.0, -4.12), (CLUB_FWD, 4.12), (CLUB_AFT, -4.12), (43.5, -4.12)):
-    reading_light(x, y, 5.15)
+for x, y in ((14.0, 4.12), (24.0, -4.12), (43.5, -4.12)):
+    reading_light(x - 0.3 - 0.2, y, 5.13)
 
 cabin = finish("cabin")
 print(len(SEATS), "seats")
 
-# MATERIALS for Blender: the team's (Dallas's, for the pictures) on its
-# seats and cove.
-TEAM = {"seat": "#1d2a3a", "seatDark": "#111821", "stitch": "#c4ced4", "logo": "#c4ced4", "bag": "#0064b1", "cove": "#2f8fff"}
+TEAM = {"bag": "#0064b1"}
 materials(cabin, TEAM)
 
 
-# THE LIGHTS: night, the cabin dimmed - the cove glowing up off the bins,
-# the downlights low, a few reading lights on, the galley lit.
-DIM_AFT = 0.45
+# THE LIGHTS: the cabin's all on, as the film has it - the wall over the
+# windows washed bright from the lens under the bins' edge, the ceiling
+# from the cove over them (the cove's light the game's to color: white, as
+# the film's), the downlights, a few reading lights, the galley lit.
+WHITE = (1.0, 0.95, 0.88)
 for side in (1, -1):
     n = 13
     for i in range(n):
         xa = FRONT + (END - FRONT) * i / n
         xb = FRONT + (END - FRONT) * (i + 1) / n
-        k = DIM_AFT if xa >= PART else 1.0
-        # (Lying along the lip, facing up and in.)
-        area(f"cove{side}{i}", ((xa + xb) / 2, side * 2.8, 6.34), ((xb - xa) * 0.98, 0.08), 14.0 * k, (1, 1, 1), (math.pi + math.radians(side * 40), 0, 0), cove=True)
-WARM = (1.0, 0.86, 0.68)
+        # (Lying along the bins' lip, facing up and in.)
+        area(f"cove{side}{i}", ((xa + xb) / 2, side * 2.8, 6.34), ((xb - xa) * 0.98, 0.08), 18.0, (1, 1, 1), (math.pi + math.radians(side * 40), 0, 0), cove=True)
+        # (Under the bins' edge, facing down and out onto the wall.)
+        area(f"wash{side}{i}", ((xa + xb) / 2, side * 5.3, 5.02), ((xb - xa) * 0.98, 0.1), 15.0, WHITE, (math.radians(side * 50), 0, 0))
 for x, y, z in DOWNLIGHTS:
-    k = DIM_AFT if x >= PART else 1.0
-    spot(f"down{x:.1f}{y}", (x, y, z), 16.0 * k, 80, WARM, blend=0.85, radius=0.08)
+    spot(f"down{x:.1f}{y}", (x, y, z), 10.0, 90, WHITE, blend=0.9, radius=0.08)
 for x, y, z in READING:
-    spot(f"read{x:.1f}{y}", (x, y, z), 14.0, 38, (1.0, 0.93, 0.82), blend=0.45, radius=0.03)
-area("galley", (FRONT - 2.4, 0, 6.9), (3.0, 2.0), 18.0, (1.0, 0.92, 0.8), (0, 0, 0))
-world((0.02, 0.025, 0.04))
+    spot(f"read{x:.1f}{y}", (x, y, z), 12.0, 38, (1.0, 0.93, 0.82), blend=0.45, radius=0.03)
+area("galley", (FRONT - 2.4, 0, 6.9), (3.0, 2.0), 30.0, (1.0, 0.96, 0.9), (0, 0, 0))
+world((0.05, 0.05, 0.06))
 
 
 # THE PICTURES, to put by the photos.

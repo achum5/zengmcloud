@@ -183,7 +183,7 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: HTMLImageElement };
-const ROOM_V = 4;
+const ROOM_V = 5;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);
