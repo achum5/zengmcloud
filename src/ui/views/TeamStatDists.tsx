@@ -184,7 +184,14 @@ const TeamStatDists = ({
 			fields: [
 				{ key: "season", options: { type: "seasons" }, value: season },
 				...(college
-					? [{ key: "type" as const, options: COLLEGE_TYPE, value: "college" }]
+					? [
+							{
+								key: "type" as const,
+								label: "Pro or college",
+								options: COLLEGE_TYPE,
+								value: "college",
+							},
+						]
 					: []),
 			],
 			view: "teamStatDists",

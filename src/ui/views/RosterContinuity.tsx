@@ -33,6 +33,7 @@ const RosterContinuity = ({
 						fields: [
 							{
 								key: "cid",
+								label: "Conference",
 								options: confs.map((conf) => ({
 									key: conf.cid,
 									label: conf.name,

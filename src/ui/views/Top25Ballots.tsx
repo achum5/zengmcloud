@@ -25,6 +25,7 @@ const Top25Ballots = ({
 			fields: [
 				{
 					key: "week",
+					label: "Week",
 					options: weeks,
 					value: week,
 					buttons: "forward",
@@ -32,6 +33,7 @@ const Top25Ballots = ({
 				},
 				{
 					key: "team",
+					label: "Ballot",
 					options: [
 						{ key: "all", label: "All ballots" },
 						...teams.map((t) => ({
@@ -45,10 +47,12 @@ const Top25Ballots = ({
 					value:
 						team === "all"
 							? "all"
-							: teamPart(teams.find((t) => t.tid === team) ?? {
-									abbrev: "",
-									tid: team,
-								}),
+							: teamPart(
+									teams.find((t) => t.tid === team) ?? {
+										abbrev: "",
+										tid: team,
+									},
+								),
 					alwaysShow: true,
 				},
 			],

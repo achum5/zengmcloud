@@ -590,6 +590,7 @@ const CollegePlayoffs = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{
 					key: "type",
+					label: "Pro or college",
 					options: [
 						{ key: "pro", label: "Pro" },
 						{ key: "college", label: "College" },

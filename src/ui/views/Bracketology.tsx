@@ -187,6 +187,7 @@ const Bracketology = (props: View<"bracketology">) => {
 						fields: [
 							{
 								key: "edition",
+								label: "Edition",
 								options: level.editions,
 								value: level.edition,
 								buttons: "forward",

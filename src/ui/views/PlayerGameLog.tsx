@@ -213,11 +213,13 @@ const PlayerGameLog = ({
 			fields: [
 				{
 					key: "profile",
+					label: "Player page",
 					options: dropdownOptions.playerProfile,
 					value: "gameLog",
 				},
 				{
 					key: "season",
+					label: "Season",
 					// His college seasons too, on a league with a college level.
 					options: seasonOptions(seasonsWithStats, collegeSeasons),
 					value: college ? `${season}${COLLEGE_SUFFIX}` : season,

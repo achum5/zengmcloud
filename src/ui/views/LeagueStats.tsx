@@ -42,11 +42,13 @@ const LeagueStats = ({
 				},
 				{
 					key: "teamOpponent",
+					label: "Stat type",
 					options: dropdownOptions.teamAdvanced,
 					value: teamOpponent,
 				},
 				{
 					key: "playoffs",
+					label: "Regular season or playoffs",
 					options: college ? COLLEGE_PLAYOFFS : dropdownOptions.playoffs,
 					value: college ? collegePlayoffsKey : playoffs,
 				},

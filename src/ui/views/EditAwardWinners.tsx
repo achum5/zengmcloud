@@ -325,7 +325,14 @@ const EditAwardWinners = ({
 					value: season,
 				},
 				...(college
-					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					? [
+							{
+								key: "type",
+								label: "Pro or college",
+								options: COLLEGE_TYPE,
+								value: "college",
+							} as const,
+						]
 					: []),
 			],
 			view: "editAwardWinners",

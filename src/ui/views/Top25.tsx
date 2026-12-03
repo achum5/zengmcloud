@@ -63,6 +63,7 @@ const Top25 = (props: View<"top25">) => {
 						fields: [
 							{
 								key: "week",
+								label: "Week",
 								options: weeks,
 								value: props.college ? props.week : 0,
 								buttons: "forward",

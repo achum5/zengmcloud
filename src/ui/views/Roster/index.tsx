@@ -163,6 +163,7 @@ const Roster = ({
 					: [
 							{
 								key: "playoffs" as const,
+								label: "Regular season or playoffs",
 								options: dropdownOptions.playoffsCombined,
 								value: playoffs,
 							},

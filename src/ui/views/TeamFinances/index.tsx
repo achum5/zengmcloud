@@ -453,6 +453,7 @@ export const FinancesForm = ({
 										<input
 											type="text"
 											className="form-control text-center"
+											aria-label={`${expenseCategory.title} expense level`}
 											disabled={formDisabledKey}
 											onChange={handleChange(expenseCategory.key)}
 											value={level}
@@ -544,6 +545,7 @@ export const FinancesForm = ({
 						<input
 							type="text"
 							className="form-control"
+							aria-label="Ticket price"
 							disabled
 							value={formatTicketPrice(autoTicketPrice)}
 						/>
@@ -551,6 +553,7 @@ export const FinancesForm = ({
 						<input
 							type="text"
 							className="form-control"
+							aria-label="Ticket price"
 							disabled={formDisabled || state.autoTicketPrice}
 							onChange={handleChange("ticketPrice")}
 							value={state.ticketPrice}
@@ -917,7 +920,12 @@ const TeamFinances = ({
 		dropdown: {
 			fields: [
 				{ key: "team", options: { type: "teams" }, value: tid },
-				{ key: "show", options: dropdownOptions.shows, value: show },
+				{
+					key: "show",
+					label: "Seasons shown",
+					options: dropdownOptions.shows,
+					value: show,
+				},
 			],
 			view: "teamFinances",
 		},
@@ -1169,13 +1177,11 @@ const TeamFinances = ({
 					"Cap%": { title: "NIL%", desc: "Percentage of NIL Budget" },
 				})
 			: getCols(["Pos", "Name", "Cap%", "Contract Value"])),
-		...salariesSeasons.map(
-			(season): Col => ({
-				title: String(season),
-				sortSequence: ["desc", "asc"],
-				sortType: "number",
-			}),
-		),
+		...salariesSeasons.map((season): Col => ({
+			title: String(season),
+			sortSequence: ["desc", "asc"],
+			sortType: "number",
+		})),
 	]);
 
 	const playerRows = contracts.map((p, i) => {

@@ -64,6 +64,7 @@ const TeamRecords = ({
 			fields: [
 				{
 					key: "byType",
+					label: "Group by",
 					options: college
 						? dropdownOptions.teamRecordType.filter(
 								(option) => option.key !== "by_div",
@@ -73,11 +74,19 @@ const TeamRecords = ({
 				},
 				{
 					key: "filter",
+					label: "Teams",
 					options: dropdownOptions.teamRecordsFilter,
 					value: filter,
 				},
 				...(college
-					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					? [
+							{
+								key: "type",
+								label: "Pro or college",
+								options: COLLEGE_TYPE,
+								value: "college",
+							} as const,
+						]
 					: []),
 			],
 			view: "teamRecords",

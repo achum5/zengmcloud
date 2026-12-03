@@ -80,6 +80,7 @@ const Transactions = ({
 				},
 				{
 					key: "eventType",
+					label: "Transaction type",
 					options: college
 						? dropdownOptions.collegeEventType
 						: dropdownOptions.eventType,

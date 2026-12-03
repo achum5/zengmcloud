@@ -331,9 +331,15 @@ const FreeAgents = ({
 		title: "Free Agents",
 		dropdown: {
 			fields: [
-				{ key: "type", options: dropdownOptions.typeFreeAgents, value: type },
+				{
+					key: "type",
+					label: "Free agent status",
+					options: dropdownOptions.typeFreeAgents,
+					value: type,
+				},
 				{
 					key: "season",
+					label: "Season",
 					options: seasonsFreeAgents,
 					value: season,
 					buttons: "reverse",

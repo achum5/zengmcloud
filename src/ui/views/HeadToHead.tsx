@@ -33,6 +33,7 @@ const HeadToHead = ({
 				},
 				{
 					key: "type",
+					label: "Regular season or playoffs",
 					options: college
 						? dropdownOptions.collegePlayoffsCombined
 						: dropdownOptions.playoffsCombined,

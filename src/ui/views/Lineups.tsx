@@ -49,6 +49,7 @@ const Lineups = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{
 					key: "playoffs",
+					label: "Regular season or playoffs",
 					options: isSchoolTid(tid)
 						? dropdownOptions.collegePlayoffs
 						: dropdownOptions.playoffs,

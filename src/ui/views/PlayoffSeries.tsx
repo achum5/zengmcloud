@@ -723,6 +723,7 @@ const PlayoffSeries = ({
 				},
 				{
 					key: "series",
+					label: "Series",
 					options: seriesOptions.map(({ key, label }) => ({ key, label })),
 					value: seriesKey,
 				},

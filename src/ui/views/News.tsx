@@ -49,9 +49,15 @@ const News = ({
 					value: team,
 				},
 				{ key: "season", options: { type: "seasons" }, value: season },
-				{ key: "level", options: dropdownOptions.newsLevels, value: level },
+				{
+					key: "level",
+					label: "News level",
+					options: dropdownOptions.newsLevels,
+					value: level,
+				},
 				{
 					key: "order",
+					label: "Sort order",
 					options: dropdownOptions.newestOldestFirst,
 					value: order,
 				},

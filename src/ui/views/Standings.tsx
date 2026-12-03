@@ -460,6 +460,7 @@ const Standings = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{
 					key: "type",
+					label: "Standings type",
 					options: collegeLevel
 						? [
 								...dropdownOptions.standingsType,

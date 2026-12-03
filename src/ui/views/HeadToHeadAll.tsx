@@ -32,6 +32,7 @@ const HeadToHeadAll = ({
 						fields: [
 							{
 								key: "cid",
+								label: "Conference",
 								options: confs.map((conf) => ({
 									key: conf.cid,
 									label: conf.name,
@@ -46,6 +47,7 @@ const HeadToHeadAll = ({
 							},
 							{
 								key: "type",
+								label: "Regular season or playoffs",
 								options: dropdownOptions.collegePlayoffsCombined,
 								value: type,
 							},
@@ -67,6 +69,7 @@ const HeadToHeadAll = ({
 							},
 							{
 								key: "type",
+								label: "Regular season or playoffs",
 								options: dropdownOptions.playoffsCombined,
 								value: type,
 							},

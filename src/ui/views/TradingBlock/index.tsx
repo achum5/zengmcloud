@@ -367,6 +367,7 @@ const TradingBlock = ({
 						<input
 							className="form-check-input"
 							type="checkbox"
+							aria-label={`Add ${p.firstName} ${p.lastName} to trading block`}
 							checked={checked}
 							disabled={p.untradable}
 							onChange={() => handleChangeAsset("pids", p.pid)}
@@ -404,6 +405,7 @@ const TradingBlock = ({
 				<input
 					className="form-check-input"
 					type="checkbox"
+					aria-label="Add this pick to trading block"
 					checked={state.dpids.includes(pick.dpid)}
 					onChange={() => handleChangeAsset("dpids", pick.dpid)}
 				/>,

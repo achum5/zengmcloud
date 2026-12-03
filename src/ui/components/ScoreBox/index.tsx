@@ -475,7 +475,8 @@ export const ScoreBox = memo(
 									)}
 								>
 									{imgURL ? (
-										<a href={rosterURL}>
+										// Hidden from screen readers and keyboard navigation because it duplicates the team name link next to it
+										<a href={rosterURL} aria-hidden tabIndex={-1}>
 											<TeamLogoInline
 												imgURL={imgURL}
 												includePlaceholderIfNoLogo

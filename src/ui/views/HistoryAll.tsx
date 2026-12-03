@@ -108,7 +108,14 @@ const HistoryAll = ({ awards, college, seasons }: View<"historyAll">) => {
 		title: "League History",
 		dropdown: college
 			? {
-					fields: [{ key: "type", options: COLLEGE_TYPE, value: "college" }],
+					fields: [
+						{
+							key: "type",
+							label: "Pro or college",
+							options: COLLEGE_TYPE,
+							value: "college",
+						},
+					],
 					view: "historyAll",
 				}
 			: undefined,

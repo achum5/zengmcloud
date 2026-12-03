@@ -68,13 +68,21 @@ const PlayerStatDists = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{
 					key: "statType",
+					label: "Stat type",
 					options: college
 						? COLLEGE_STAT_TYPES
 						: dropdownOptions.statTypesDists,
 					value: statType,
 				},
 				...(college
-					? [{ key: "type" as const, options: COLLEGE_TYPE, value: "college" }]
+					? [
+							{
+								key: "type" as const,
+								label: "Pro or college",
+								options: COLLEGE_TYPE,
+								value: "college",
+							},
+						]
 					: []),
 			],
 			view: "playerStatDists",

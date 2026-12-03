@@ -271,11 +271,13 @@ const WatchList = ({
 			fields: [
 				{
 					key: "statType",
+					label: "Stat type",
 					options: dropdownOptions.statTypesStrict,
 					value: statType,
 				},
 				{
 					key: "playoffs",
+					label: "Regular season or playoffs",
 					options: [
 						...dropdownOptions.playoffsCombined,
 						...(collegeLevel && schoolInfoCache.length > 0

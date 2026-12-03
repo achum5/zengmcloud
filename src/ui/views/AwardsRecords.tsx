@@ -46,9 +46,21 @@ const AwardsRecords = ({
 		title: "Awards Records",
 		dropdown: {
 			fields: [
-				{ key: "awardType", options: awardTypeOptions, value: awardType },
+				{
+					key: "awardType",
+					label: "Award type",
+					options: awardTypeOptions,
+					value: awardType,
+				},
 				...(college
-					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					? [
+							{
+								key: "type",
+								label: "Pro or college",
+								options: COLLEGE_TYPE,
+								value: "college",
+							} as const,
+						]
 					: []),
 			],
 			view: "awardsRecords",

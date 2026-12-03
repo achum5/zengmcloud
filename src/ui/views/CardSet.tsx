@@ -39,6 +39,7 @@ const CardSet = ({ cards, season, seasons, team }: View<"cardSet">) => {
 				},
 				{
 					key: "season",
+					label: "Season",
 					options: seasons.map((season) => ({
 						key: season,
 						label: String(season),

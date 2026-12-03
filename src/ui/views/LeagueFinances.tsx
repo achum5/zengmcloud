@@ -24,7 +24,14 @@ const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 			fields: [
 				{ key: "season", options: { type: "seasons" }, value: season },
 				...(college
-					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					? [
+							{
+								key: "type",
+								label: "Pro or college",
+								options: COLLEGE_TYPE,
+								value: "college",
+							} as const,
+						]
 					: []),
 			],
 			view: "leagueFinances",

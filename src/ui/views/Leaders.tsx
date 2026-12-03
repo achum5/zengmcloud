@@ -76,11 +76,13 @@ const Leaders = ({
 				},
 				{
 					key: "statType",
+					label: "Stat type",
 					options: dropdownOptions.statTypesStrict,
 					value: statType,
 				},
 				{
 					key: "playoffs",
+					label: "Regular season or playoffs",
 					// The college level: one season type.
 					options: college
 						? COLLEGE_PLAYOFFS

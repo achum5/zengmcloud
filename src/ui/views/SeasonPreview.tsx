@@ -252,7 +252,14 @@ const SeasonPreview = ({
 			fields: [
 				{ key: "season", options: { type: "seasons" }, value: season },
 				...(collegeLevelPage
-					? [{ key: "type" as const, options: COLLEGE_TYPE, value: "college" }]
+					? [
+							{
+								key: "type" as const,
+								label: "Pro or college",
+								options: COLLEGE_TYPE,
+								value: "college",
+							},
+						]
 					: []),
 			],
 			view: "seasonPreview",

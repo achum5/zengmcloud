@@ -404,7 +404,14 @@ const MilestoneWatch = ({
 		title: "Milestone Watch",
 		dropdown: college
 			? {
-					fields: [{ key: "type", options: COLLEGE_TYPE, value: "college" }],
+					fields: [
+						{
+							key: "type",
+							label: "Pro or college",
+							options: COLLEGE_TYPE,
+							value: "college",
+						},
+					],
 					view: "milestoneWatch",
 				}
 			: undefined,

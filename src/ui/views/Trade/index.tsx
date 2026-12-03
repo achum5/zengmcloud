@@ -467,6 +467,7 @@ const Trade = (props: View<"trade">) => {
 						</div>
 						<select
 							className="float-start form-select select-team mx-2 flex-shrink-1"
+							aria-label="Trading partner"
 							value={otherTid}
 							onChange={(event) => {
 								handleChangeTeam(Number.parseInt(event.currentTarget.value));

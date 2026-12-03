@@ -90,13 +90,20 @@ const DailySchedule = ({
 		dropdown: {
 			fields: [
 				{ key: "season", options: { type: "seasons" }, value: season },
-				{ key: "day", options: days, value: day, buttons: "forward" },
-				{ key: "cid", options: cids, value: cid ?? "all" },
+				{
+					key: "day",
+					label: "Day",
+					options: days,
+					value: day,
+					buttons: "forward",
+				},
+				{ key: "cid", label: "Conference", options: cids, value: cid ?? "all" },
 				// (Pro or college, on the college one.)
 				...(college
 					? [
 							{
 								key: "type" as const,
+								label: "Pro or college",
 								options: [
 									{ key: "pro", label: "Pro" },
 									{ key: "college", label: "College" },

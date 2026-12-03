@@ -102,6 +102,7 @@ const ExportPlayers = ({ college, players, season }: View<"exportPlayers">) => {
 					? [
 							{
 								key: "level",
+								label: "Pro or college",
 								options: COLLEGE_LEVEL,
 								value: "college",
 							} as const,

@@ -109,11 +109,13 @@ const PlayerStats = ({
 				},
 				{
 					key: "statType",
+					label: "Stat type",
 					options: dropdownOptions.statTypesAdv,
 					value: statType,
 				},
 				{
 					key: "playoffs",
+					label: "Regular season or playoffs",
 					// And each playoff series the team played, on its own.
 					options: college
 						? dropdownOptions.collegePlayoffsCombined
