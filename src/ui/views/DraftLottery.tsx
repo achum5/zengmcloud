@@ -67,7 +67,7 @@ export const getDraftTypeDescription = (
 			"There is no draft and all, rookies simply become free agents who can be signed by any team",
 		custom: "Custom weighted lottery for the top N picks.",
 		tiered:
-			"Weighted lottery for the top 7 picks among all teams that miss the conference finals, with more balls the earlier a team goes out (10/7 for non-playoff teams, 4/2 for first round losers, 1 for second round losers)",
+			"Weighted lottery for the top 7 picks among all teams that miss the conference finals. Balls go by record: 10 each for the worst 7, then 7, 4, 2 and 1. Each straight year without a top 7 pick or a conference finals trip adds 12.5% more balls",
 		dummy: "From historical data",
 		cola: (
 			<>

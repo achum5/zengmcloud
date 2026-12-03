@@ -3381,6 +3381,17 @@ export type Team = {
 				type: "nba2027";
 				restricted1?: true; // True if team got the top pick last year
 				restricted5?: 1 | 2; // Number of prior seasons in a row that team got a top 5 pick (2 is max to track, undefined is 0)
+		  }
+		| {
+				type: "tiered";
+				// Straight seasons in the lottery without a top 7 pick or a
+				// conference finals trip, each worth 12.5% more balls next time
+				dryYears: number;
+				// The season whose lottery last updated dryYears, and the count
+				// before that, so this season's lottery keeps using it and a
+				// lottery run twice counts once (tiered.ts)
+				season?: number;
+				dryYearsBefore?: number;
 		  };
 
 	// Per-team court styling for the basketball live-game graphic. Optional (no

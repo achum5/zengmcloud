@@ -22,6 +22,7 @@ import { bySport } from "../../../common/sportFunctions.ts";
 import { groupByUnique } from "../../../common/utils.ts";
 import { actualPhase } from "../../util/actualPhase.ts";
 import { team } from "../index.ts";
+import { getNumTieredFinalFour } from "./tiered.ts";
 
 /**
  * Differences across sports:
@@ -145,6 +146,62 @@ const moveCoinFlipTeamsToFront = <T extends Pick<BaseTeam, "seasonAttrs">>(
 	];
 };
 
+// Tiered lottery: everybody but the final four purely by record (worst first), then the final four by how far they got, worst record first in each round. Until the conference finals are set, the final four are projected: furthest along in the playoffs, then best record.
+const getTieredFirstRoundTeams = async <
+	T extends BaseTeam & {
+		seasonAttrs: {
+			playoffRoundsWon: number;
+		};
+	},
+>({
+	allTeams,
+	teams,
+	orderTeamsSettings,
+	checkForTies,
+}: {
+	allTeams: T[];
+	teams: T[];
+	orderTeamsSettings: Parameters<typeof orderTeams>[2];
+	checkForTies?: (teamsToCheck: T[]) => void;
+}) => {
+	const numPlayoffRounds = g.get(
+		"numGamesPlayoffSeries",
+		orderTeamsSettings?.season ?? "current",
+	).length;
+	const byRecordSettings = {
+		...orderTeamsSettings,
+		skipDivisionLeaders: true,
+	};
+
+	// Best record first
+	const byRecord = await orderTeams(teams, allTeams, byRecordSettings);
+	const finalFour = [...byRecord]
+		.sort(
+			(a, b) => b.seasonAttrs.playoffRoundsWon - a.seasonAttrs.playoffRoundsWon,
+		)
+		.slice(0, getNumTieredFinalFour(numPlayoffRounds));
+
+	const lotteryTeams = byRecord.filter((t) => !finalFour.includes(t)).reverse();
+	checkForTies?.(lotteryTeams);
+
+	const finalFourOrdered: T[] = [];
+	const roundsWon = [
+		...new Set(finalFour.map((t) => t.seasonAttrs.playoffRoundsWon)),
+	].sort((a, b) => a - b);
+	for (const playoffRoundsWon of roundsWon) {
+		const roundTeams = finalFour.filter(
+			(t) => t.seasonAttrs.playoffRoundsWon === playoffRoundsWon,
+		);
+		const roundTeamsOrdered = (
+			await orderTeams(roundTeams, allTeams, byRecordSettings)
+		).reverse();
+		checkForTies?.(roundTeamsOrdered);
+		finalFourOrdered.push(...roundTeamsOrdered);
+	}
+
+	return [...lotteryTeams, ...finalFourOrdered];
+};
+
 // Order of teams in the first round before the lottery, given which teams made the playoffs. This is separate from getTeamsByRound so it can also be used on hypothetical standings
 export const getFirstRoundTeams = async <
 	T extends BaseTeam & {
@@ -172,6 +229,21 @@ export const getFirstRoundTeams = async <
 	checkForTies?: (teamsToCheck: T[]) => void;
 }) => {
 	const firstRound: T[] = [];
+
+	if (draftType === "tiered") {
+		return {
+			firstRound: await getTieredFirstRoundTeams({
+				allTeams,
+				teams,
+				orderTeamsSettings,
+				checkForTies,
+			}),
+			playoffTeams: teams.filter(
+				(t) =>
+					t.seasonAttrs.playoffRoundsWon >= 0 || tidPlayoffs.includes(t.tid),
+			),
+		};
+	}
 
 	const nonPlayoffTeams = teams.filter(
 		(t) =>
@@ -222,11 +294,9 @@ export const getFirstRoundTeams = async <
 			!nba2027PlayIn?.tidPlayIn910.includes(t.tid),
 	);
 	if (playoffTeams.length > 0) {
-		// For COLA and the tiered lottery, since playoff losers get to be in the draft lottery, we need to sort by playoff performance regardless of the sport's default behavior
+		// For COLA, since first round losers get to be in the draft lottery, we need to sort by playoff performance regardless of the sport's default behavior
 		const firstRoundPlayoffTeamsOrder =
-			draftType === "cola" || draftType === "tiered"
-				? "playoffs"
-				: FIRST_ROUND_PLAYOFF_TEAMS_ORDER;
+			draftType === "cola" ? "playoffs" : FIRST_ROUND_PLAYOFF_TEAMS_ORDER;
 		if (firstRoundPlayoffTeamsOrder === "record") {
 			const playoffTeamsOrdered = (
 				await orderTeams(playoffTeams, allTeams, orderTeamsSettings)

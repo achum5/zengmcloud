@@ -15,6 +15,7 @@ import { defaultTragicDeaths } from "../../util/defaultTragicDeaths.ts";
 import { defaultInjuries } from "../../util/defaultInjuries.ts";
 import { initUILocalGames } from "../../util/initUILocalGames.ts";
 import { disableNba2027, initializeNba2027 } from "../draft/nba2027.ts";
+import { disableTiered, initializeTiered } from "../draft/tiered.ts";
 import { groupByUnique } from "../../../common/utils.ts";
 import { userControlsTeam } from "../../util/userControlsTeam.ts";
 
@@ -172,9 +173,12 @@ const setGameAttributes = async (
 			await initializeCola();
 		} else if (updatedGameAttributes.draftType === "nba2027") {
 			await initializeNba2027();
+		} else if (updatedGameAttributes.draftType === "tiered") {
+			await initializeTiered();
 		} else {
 			await disableCola();
 			await disableNba2027();
+			await disableTiered();
 		}
 	}
 

@@ -170,62 +170,20 @@ const NBA_CHANCES = [
 ];
 
 describe("getTieredChances", () => {
-	test("30 teams, 16 in the playoffs: groups of 7/7/4/4/4 with 10/7/4/2/1 balls", () => {
-		const { chances, groupSizes } = getTieredChances({
-			numNonPlayoffTeams: 14,
-			numPlayoffTeams: 16,
-			numRounds: 4,
-		});
+	test("30 teams: 26 in the lottery in tiers of 7/7/4/4/4 with 10/7/4/2/1 balls", () => {
+		const chances = getTieredChances(26);
 		assert.deepStrictEqual(chances, NBA_CHANCES);
-		assert.deepStrictEqual(groupSizes, [14, 8, 4]);
 		assert.strictEqual(Math.sumPrecise(chances), 147);
 	});
 
-	test("8 team playoffs: only first round losers join the non-playoff teams", () => {
-		const { chances } = getTieredChances({
-			numNonPlayoffTeams: 12,
-			numPlayoffTeams: 8,
-			numRounds: 3,
-		});
-		assert.deepStrictEqual(chances, [
-			...new Array(6).fill(10),
-			...new Array(6).fill(7),
-			4,
-			4,
-			2,
-			2,
+	test("other league sizes keep the shape", () => {
+		assert.deepStrictEqual(getTieredChances(16), [
+			...new Array(4).fill(10),
+			...new Array(4).fill(7),
+			...new Array(3).fill(4),
+			...new Array(3).fill(2),
+			...new Array(2).fill(1),
 		]);
-	});
-
-	test("byes shrink the first round", () => {
-		const { chances } = getTieredChances({
-			numNonPlayoffTeams: 16,
-			numPlayoffTeams: 14,
-			numRounds: 4,
-		});
-		assert.deepStrictEqual(chances, [
-			...new Array(8).fill(10),
-			...new Array(8).fill(7),
-			4,
-			4,
-			4,
-			2,
-			2,
-			2,
-			1,
-			1,
-			1,
-			1,
-		]);
-	});
-
-	test("4 team playoffs: non-playoff teams only", () => {
-		const { chances } = getTieredChances({
-			numNonPlayoffTeams: 6,
-			numPlayoffTeams: 4,
-			numRounds: 2,
-		});
-		assert.deepStrictEqual(chances, [10, 10, 10, 7, 7, 7]);
 	});
 });
 
@@ -285,7 +243,7 @@ describe("draft order", () => {
 		}
 	});
 
-	test("lottery after the playoffs", async () => {
+	test("lottery after the playoffs, with bonus balls", async () => {
 		const season = g.get("season");
 		g.setWithoutSavingToDB("phase", PHASE.DRAFT_LOTTERY);
 
@@ -316,67 +274,85 @@ describe("draft order", () => {
 			teamSeasons.map((ts) => [ts.tid, ts.won / (ts.won + ts.lost)]),
 		);
 
-		const { draftLotteryResult } = await draft.genOrder(
-			false,
-			undefined,
-			"tiered",
-		);
-		assert(draftLotteryResult);
-		const result = draftLotteryResult.result;
-		assert.strictEqual(result.length, 26);
+		// Some teams come in with dry years
+		const dryYearsByTid = new Map<number, number>();
+		for (const t of await idb.cache.teams.getAll()) {
+			const dryYears = t.tid % 4;
+			dryYearsByTid.set(t.tid, dryYears);
+			t.draftLottery = { type: "tiered", dryYears };
+			await idb.cache.teams.put(t);
+		}
 
-		// Lottery order: non-playoff teams, then first round losers, then second round losers, each worst record first
-		const groups = [
-			{ roundsWon: -1, size: 14, balls: 7 * 10 + 7 * 7 },
-			{ roundsWon: 0, size: 8, balls: 4 * 4 + 4 * 2 },
-			{ roundsWon: 1, size: 4, balls: 4 },
-		];
-		let start = 0;
-		for (const group of groups) {
-			const rows = result.slice(start, start + group.size);
-			for (const [i, row] of rows.entries()) {
-				assert.strictEqual(
-					roundsWonByTid.get(row.originalTid),
-					group.roundsWon,
-				);
+		const runLottery = async () => {
+			const { draftLotteryResult } = await draft.genOrder(
+				false,
+				undefined,
+				"tiered",
+			);
+			assert(draftLotteryResult);
+			const result = draftLotteryResult.result;
+			assert.strictEqual(result.length, 26);
+
+			// Everybody but the conference finalists, purely by record, worst first
+			for (const [i, row] of result.entries()) {
+				assert(roundsWonByTid.get(row.originalTid)! < 2);
 				if (i > 0) {
 					assert(
 						winpByTid.get(row.originalTid)! >=
-							winpByTid.get(rows[i - 1]!.originalTid)!,
+							winpByTid.get(result[i - 1]!.originalTid)!,
 					);
-					assert(row.chances <= rows[i - 1]!.chances);
 				}
 			}
 
-			// Ties share balls inside a group, never across
-			assert.strictEqual(
-				Math.sumPrecise(rows.map((row) => row.chances)),
-				group.balls,
+			// Tier balls by spot, shared by teams with the same record, times each team's bonus
+			for (const [i, row] of result.entries()) {
+				const winp = winpByTid.get(row.originalTid);
+				const tied = result
+					.map((row2, j) => ({ row2, j }))
+					.filter(({ row2 }) => winpByTid.get(row2.originalTid) === winp);
+				const base =
+					Math.sumPrecise(tied.map(({ j }) => NBA_CHANCES[j]!)) / tied.length;
+				const bonus = 1 + 0.125 * dryYearsByTid.get(row.originalTid)!;
+				assert.closeTo(row.chances, base * bonus, 0.001, `row ${i}`);
+			}
+
+			const draftPicks = await draft.getOrder();
+			const firstRound = draftPicks
+				.filter((dp) => dp.round === 1)
+				.map((dp) => dp.originalTid);
+			assert.strictEqual(firstRound.length, 30);
+
+			// 7 drawn, then the rest of the lottery by record
+			const lotteryTids = result.map((row) => row.originalTid);
+			const drawn = firstRound.slice(0, 7);
+			for (const tid of drawn) {
+				assert(lotteryTids.includes(tid));
+			}
+			assert.deepStrictEqual(
+				firstRound.slice(7, 26),
+				lotteryTids.filter((tid) => !drawn.includes(tid)),
 			);
-			start += group.size;
-		}
 
-		const draftPicks = await draft.getOrder();
-		const firstRound = draftPicks
-			.filter((dp) => dp.round === 1)
-			.map((dp) => dp.originalTid);
-		assert.strictEqual(firstRound.length, 30);
+			// Then conference finals losers, finals loser, champion
+			assert.deepStrictEqual(
+				firstRound.slice(26).map((tid) => roundsWonByTid.get(tid)),
+				[2, 2, 3, 4],
+			);
 
-		// 7 drawn from the lottery, then the rest of the lottery in order
-		const lotteryTids = result.map((row) => row.originalTid);
-		const drawn = firstRound.slice(0, 7);
-		for (const tid of drawn) {
-			assert(lotteryTids.includes(tid));
-		}
-		assert.deepStrictEqual(
-			firstRound.slice(7, 26),
-			lotteryTids.filter((tid) => !drawn.includes(tid)),
-		);
+			// Dry years: top 7 and conference finalists start over, everybody else adds one
+			for (const t of await idb.cache.teams.getAll()) {
+				assert(t.draftLottery?.type === "tiered");
+				const expected =
+					drawn.includes(t.tid) || roundsWonByTid.get(t.tid)! >= 2
+						? 0
+						: dryYearsByTid.get(t.tid)! + 1;
+				assert.strictEqual(t.draftLottery.dryYears, expected, `tid ${t.tid}`);
+			}
+		};
 
-		// Then the final four by how far they got
-		assert.deepStrictEqual(
-			firstRound.slice(26).map((tid) => roundsWonByTid.get(tid)),
-			[2, 2, 3, 4],
-		);
+		await runLottery();
+
+		// Running this season's lottery again counts the season once, from the same starting point
+		await runLottery();
 	});
 });

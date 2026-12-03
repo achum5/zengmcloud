@@ -34,9 +34,12 @@ import { RESTRICTED_5_PICK, updateNba2027AfterLottery } from "./nba2027.ts";
 import { orderBy, range, assertDefined } from "../../../common/utils.ts";
 import { getSyncEngine } from "../sync/engineHolder.ts";
 import {
+	applyTieredBonus,
+	getNumTieredFinalFour,
+	getTieredChances,
 	shareTiedChances,
 	TIERED_NUM_TO_PICK,
-	getTieredChances,
+	updateTieredAfterLottery,
 } from "./tiered.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 
@@ -304,22 +307,16 @@ export const getLotteryChances = async ({
 	}
 
 	let numLotteryTeams;
-	let tieredGroupSizes: number[] | undefined;
 	if (draftType === "cola") {
 		numLotteryTeams = await getNumColaLotteryTeams();
 	} else if (draftType === "tiered") {
-		const tiered = getTieredChances({
-			numNonPlayoffTeams: firstRoundTeams.length - numPlayoffTeams,
-			numPlayoffTeams,
-			numRounds: g.get("numGamesPlayoffSeries", season).length,
-		});
-		info.chances = tiered.chances.length > 0 ? tiered.chances : [1];
-		tieredGroupSizes = tiered.groupSizes;
 		numLotteryTeams = helpers.bound(
-			tiered.chances.length,
+			firstRoundTeams.length -
+				getNumTieredFinalFour(g.get("numGamesPlayoffSeries", season).length),
 			numToPick,
 			firstRoundTeams.length,
 		);
+		info.chances = getTieredChances(numLotteryTeams);
 	} else {
 		numLotteryTeams = helpers.bound(
 			firstRoundTeams.length - numPlayoffTeams,
@@ -389,7 +386,6 @@ export const getLotteryChances = async ({
 		nba2027Restrictions,
 		numLotteryTeams,
 		numToPick,
-		tieredGroupSizes,
 	};
 };
 
@@ -496,16 +492,18 @@ const genOrder = async (
 		chances = lotteryChances.chances;
 		nba2027Restrictions = lotteryChances.nba2027Restrictions;
 
-		if (DIVIDE_CHANCES_OVER_TIED_TEAMS) {
-			if (draftType === "tiered") {
-				shareTiedChances(
-					chances,
-					firstRoundTeams,
-					lotteryChances.tieredGroupSizes ?? [chances.length],
-				);
-			} else if (draftType !== "cola" && draftType !== "nba2027") {
-				divideChancesOverTiedTeams(chances, firstRoundTeams, true);
+		if (draftType === "tiered") {
+			// Ties share the balls their spots in the order get, then each team's own bonus goes on top
+			if (DIVIDE_CHANCES_OVER_TIED_TEAMS) {
+				shareTiedChances(chances, firstRoundTeams);
 			}
+			applyTieredBonus(chances, firstRoundTeams);
+		} else if (
+			DIVIDE_CHANCES_OVER_TIED_TEAMS &&
+			draftType !== "cola" &&
+			draftType !== "nba2027"
+		) {
+			divideChancesOverTiedTeams(chances, firstRoundTeams, true);
 		}
 
 		const chanceTotal = Math.sumPrecise(chances);
@@ -585,6 +583,13 @@ const genOrder = async (
 
 			pick += 1;
 		}
+	}
+
+	if (!mock && draftType === "tiered") {
+		// The teams the drawn picks came from, wherever those picks went
+		await updateTieredAfterLottery(
+			firstN.slice(0, TIERED_NUM_TO_PICK).map((i) => firstRoundTeams[i]!.tid),
+		);
 	}
 
 	if (!mock && draftType === "cola") {
