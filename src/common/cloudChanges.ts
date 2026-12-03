@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 984,
+		date: "2026-12-03",
+		text: "Tiered lottery: the Draft Lottery page shows each team's bonus (+12.5%, +25%...) next to its chances.",
+	},
+	{
 		n: 983,
 		date: "2026-12-02",
 		text: "New Draft Type in League Settings: Tiered lottery. Every team that misses the conference finals is in a draw for the top 7 picks, with balls by record: the worst 7 get 10 each, the next 7 get 7, then 4, 2 and 1 for the next three groups of 4. The other lottery teams pick by record after that, then the conference finals losers, the Finals loser and the champion. Each straight year a team goes without a top 7 pick or a conference finals trip adds 12.5% more balls, with no cap, until one of those happens. It's off unless a league picks it, and CPU teams value draft picks by its odds.",

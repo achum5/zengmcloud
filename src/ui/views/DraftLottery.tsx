@@ -35,6 +35,7 @@ import { PlayPauseNext } from "../components/PlayPauseNext.tsx";
 import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
 import { DraftAbbrev } from "../components/DraftAbbrev.tsx";
 import { HelpPopover } from "../components/HelpPopover.tsx";
+import { getTieredChances } from "../../common/tieredLottery.ts";
 
 type MyDraftType = DraftType | "dummy";
 export const getDraftTypeDescription = (
@@ -217,6 +218,7 @@ const Row = ({
 	probs,
 	spectator,
 	teams,
+	bonus,
 }: Pick<Props, "teams" | "usePts"> & {
 	NUM_PICKS: number;
 	i: number;
@@ -228,6 +230,7 @@ const Row = ({
 	probs: NonNullable<ReturnType<typeof getDraftLotteryProbs>["probs"]>;
 	spectator: boolean;
 	userTid: number;
+	bonus: string | undefined;
 }) => {
 	const { clicked, toggleClicked } = useClickable();
 
@@ -327,6 +330,7 @@ const Row = ({
 				{usePts ? `)` : null}
 			</td>
 			<td>{chances}</td>
+			{bonus !== undefined ? <td>{bonus}</td> : null}
 			{pickCols}
 		</tr>
 	);
@@ -413,11 +417,13 @@ const RowNonLottery = ({
 };
 
 const Rigged = ({
+	bonusCol,
 	numToPick,
 	result,
 	rigged,
 	type,
 }: Pick<Props, "numToPick" | "rigged" | "type"> & {
+	bonusCol: boolean;
 	result: DraftLotteryResultArray<boolean> | undefined;
 }) => {
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
@@ -438,6 +444,7 @@ const Rigged = ({
 			<th />
 			<th />
 			<th />
+			{bonusCol ? <th /> : null}
 			{actualRigged.map((selected, i) => (
 				<td key={i}>
 					<select
@@ -775,6 +782,20 @@ const DraftLotteryTable = (props: Props) => {
 	const result = draftLotteryResult?.result;
 	const NUM_PICKS = result !== undefined ? result.length : 14;
 
+	// Tiered lottery: each spot's bonus over its tier's balls
+	const tieredBalls =
+		draftType === "tiered" && result
+			? getTieredChances(result.length)
+			: undefined;
+	const getBonus = (i: number, chances: number) => {
+		const base = tieredBalls?.[i];
+		if (base === undefined) {
+			return;
+		}
+		const pct = Math.round((chances / base - 1) * 1000) / 10;
+		return pct > 0 ? `+${pct}%` : "0%";
+	};
+
 	const [showAll, setShowAll] = useState(false);
 
 	const showStartButton =
@@ -864,6 +885,7 @@ const DraftLotteryTable = (props: Props) => {
 							<th className={spectator ? "p-0" : undefined} />
 							<th />
 							<th />
+							{tieredBalls ? <th /> : null}
 							<th colSpan={NUM_PICKS} className="text-center">
 								Pick Probabilities
 							</th>
@@ -874,11 +896,17 @@ const DraftLotteryTable = (props: Props) => {
 							<th className={spectator ? "p-0" : undefined} />
 							<th>Record</th>
 							<th>Chances</th>
+							{tieredBalls ? (
+								<th title="Bonus balls for straight years without a top 7 pick or a conference finals trip">
+									Bonus
+								</th>
+							) : null}
 							{result.map((row, i) => (
 								<th key={i}>{helpers.ordinal(i + 1)}</th>
 							))}
 						</tr>
 						<Rigged
+							bonusCol={tieredBalls !== undefined}
 							numToPick={numToPick}
 							rigged={rigged}
 							result={props.draftLotteryResult?.result}
@@ -901,6 +929,7 @@ const DraftLotteryTable = (props: Props) => {
 								spectator={spectator}
 								teams={teams}
 								usePts={usePts}
+								bonus={getBonus(i, t.chances)}
 							/>
 						))}
 						{otherDraftPickRows}
