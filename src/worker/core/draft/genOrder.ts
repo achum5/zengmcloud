@@ -33,6 +33,11 @@ import { simLottery } from "./draftLottery.ts";
 import { RESTRICTED_5_PICK, updateNba2027AfterLottery } from "./nba2027.ts";
 import { orderBy, range, assertDefined } from "../../../common/utils.ts";
 import { getSyncEngine } from "../sync/engineHolder.ts";
+import {
+	shareTiedChances,
+	TIERED_NUM_TO_PICK,
+	getTieredChances,
+} from "./tiered.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 
 type MyDraftLotteryResult<Completed extends boolean> =
@@ -62,6 +67,7 @@ const LOTTERY_DRAFT_TYPES = [
 	"custom",
 	"cola",
 	"nba2027",
+	"tiered",
 ] as const;
 
 // chances does not have to be the perfect length. If chances is too long for numNonPlayoffTeams, it will be truncated. If it's too short, the last entry will be repeated until it's long enough.
@@ -154,6 +160,13 @@ const getLotteryInfo = (
 		return {
 			numToPick: COLA_NUM_LOTTERY_PICKS,
 			chances: [1], // Placeholder, will be filled with real values later
+		};
+	}
+
+	if (draftType === "tiered") {
+		return {
+			numToPick: TIERED_NUM_TO_PICK,
+			chances: [1], // Placeholder, filled in by getLotteryChances from the playoff format
 		};
 	}
 
@@ -291,8 +304,22 @@ export const getLotteryChances = async ({
 	}
 
 	let numLotteryTeams;
+	let tieredGroupSizes: number[] | undefined;
 	if (draftType === "cola") {
 		numLotteryTeams = await getNumColaLotteryTeams();
+	} else if (draftType === "tiered") {
+		const tiered = getTieredChances({
+			numNonPlayoffTeams: firstRoundTeams.length - numPlayoffTeams,
+			numPlayoffTeams,
+			numRounds: g.get("numGamesPlayoffSeries", season).length,
+		});
+		info.chances = tiered.chances.length > 0 ? tiered.chances : [1];
+		tieredGroupSizes = tiered.groupSizes;
+		numLotteryTeams = helpers.bound(
+			tiered.chances.length,
+			numToPick,
+			firstRoundTeams.length,
+		);
 	} else {
 		numLotteryTeams = helpers.bound(
 			firstRoundTeams.length - numPlayoffTeams,
@@ -362,6 +389,7 @@ export const getLotteryChances = async ({
 		nba2027Restrictions,
 		numLotteryTeams,
 		numToPick,
+		tieredGroupSizes,
 	};
 };
 
@@ -468,12 +496,16 @@ const genOrder = async (
 		chances = lotteryChances.chances;
 		nba2027Restrictions = lotteryChances.nba2027Restrictions;
 
-		if (
-			DIVIDE_CHANCES_OVER_TIED_TEAMS &&
-			draftType !== "cola" &&
-			draftType !== "nba2027"
-		) {
-			divideChancesOverTiedTeams(chances, firstRoundTeams, true);
+		if (DIVIDE_CHANCES_OVER_TIED_TEAMS) {
+			if (draftType === "tiered") {
+				shareTiedChances(
+					chances,
+					firstRoundTeams,
+					lotteryChances.tieredGroupSizes ?? [chances.length],
+				);
+			} else if (draftType !== "cola" && draftType !== "nba2027") {
+				divideChancesOverTiedTeams(chances, firstRoundTeams, true);
+			}
 		}
 
 		const chanceTotal = Math.sumPrecise(chances);

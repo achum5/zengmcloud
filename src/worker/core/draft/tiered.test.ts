@@ -1,0 +1,382 @@
+import { afterAll, assert, beforeAll, describe, test } from "vitest";
+import { getTieredChances } from "./tiered.ts";
+import { getDraftLotteryProbs } from "./draftLottery.ts";
+import { getSlotPickProbs } from "./getSlotPickProbs.ts";
+import { loadTeamSeasons } from "./testHelpers.ts";
+import { mockIDBLeague, resetG } from "../../../test/helpers.ts";
+import { idb } from "../../db/index.ts";
+import { g } from "../../util/index.ts";
+import { draft } from "../index.ts";
+import { PHASE } from "../../../common/constants.ts";
+import type { DraftLotteryResult } from "../../../common/types.ts";
+
+// Dominic's sheet (nba_lottery_odds_26_teams.xlsx): odds of the team in each
+// lottery slot (worst record first) landing each pick, 7 drawn, 26 teams
+const SHEET_ODDS = [
+	[
+		0.06802721088, 0.0668308837, 0.0655585984, 0.0642020391, 0.06275161283,
+		0.0611962048, 0.05952288161, 0.5519105687, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.06802721088, 0.0668308837, 0.0655585984, 0.0642020391, 0.06275161283,
+		0.0611962048, 0.05952288161, 0.2614787376, 0.2904318311, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.06802721088, 0.0668308837, 0.0655585984, 0.0642020391, 0.06275161283,
+		0.0611962048, 0.05952288161, 0.1157648674, 0.2914277404, 0.1447179609, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.06802721088, 0.0668308837, 0.0655585984, 0.0642020391, 0.06275161283,
+		0.0611962048, 0.05952288161, 0.04704196038, 0.2061687211, 0.2309728894,
+		0.06772699775, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.06802721088, 0.0668308837, 0.0655585984, 0.0642020391, 0.06275161283,
+		0.0611962048, 0.05952288161, 0.01706839352, 0.1198942674, 0.2324960411,
+		0.1529664919, 0.02948537479, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.06802721088, 0.0668308837, 0.0655585984, 0.0642020391, 0.06275161283,
+		0.0611962048, 0.05952288161, 0.005278716556, 0.0589483848, 0.181838899,
+		0.2056545027, 0.08838086347, 0.01180920209, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0,
+	],
+	[
+		0.06802721088, 0.0668308837, 0.0655585984, 0.0642020391, 0.06275161283,
+		0.0611962048, 0.05952288161, 0.001270234635, 0.02405089152, 0.1167179256,
+		0.2080538972, 0.1524413312, 0.04508050367, 0.004295784813, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.04761904762, 0.0478765091, 0.0481291579, 0.04837406059, 0.04860736787,
+		0.04882400561, 0.04901724598, 0.0001865212371, 0.008052810013,
+		0.06863573951, 0.1986428146, 0.2359318792, 0.1219516334, 0.02628928557,
+		0.001861921799, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.04761904762, 0.0478765091, 0.0481291579, 0.04837406059, 0.04860736787,
+		0.04882400561, 0.04901724598, 0, 0.001025353671, 0.0211380089, 0.1134653566,
+		0.2301586399, 0.2021454776, 0.07959404413, 0.01329033166, 0.0007353928354,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.04761904762, 0.0478765091, 0.0481291579, 0.04837406059, 0.04860736787,
+		0.04882400561, 0.04901724598, 0, 0, 0.003482535614, 0.04419558821,
+		0.1628726428, 0.2397314047, 0.157622656, 0.04730701266, 0.006080689598,
+		0.0002600757072, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.04761904762, 0.0478765091, 0.0481291579, 0.04837406059, 0.04860736787,
+		0.04882400561, 0.04901724598, 0, 0, 0, 0.009294350993, 0.07941341687,
+		0.2083926249, 0.2255185665, 0.1111132482, 0.02526602833, 0.002473714175,
+		8.065528268e-5, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.04761904762, 0.0478765091, 0.0481291579, 0.04837406059, 0.04860736787,
+		0.04882400561, 0.04901724598, 0, 0, 0, 0, 0.0213158518, 0.1269353578,
+		0.2398600078, 0.1907231582, 0.0699112432, 0.01190984255, 0.0008757383928,
+		2.140555577e-5, 0, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.04761904762, 0.0478765091, 0.0481291579, 0.04837406059, 0.04860736787,
+		0.04882400561, 0.04901724598, 0, 0, 0, 0, 0, 0.04395379563, 0.1831269082,
+		0.2476683728, 0.1431603795, 0.03853081771, 0.004844546801, 0.0002630574977,
+		4.727273914e-6, 0, 0, 0, 0, 0, 0,
+	],
+	[
+		0.04761904762, 0.0478765091, 0.0481291579, 0.04837406059, 0.04860736787,
+		0.04882400561, 0.04901724598, 0, 0, 0, 0, 0, 0, 0.08369274707, 0.238313012,
+		0.2262398996, 0.09342824707, 0.01815671271, 0.00165600285, 6.514282415e-5,
+		8.412194882e-7, 0, 0, 0, 0, 0,
+	],
+	[
+		0.02721088435, 0.0279574058, 0.02875866862, 0.02962117395, 0.03055246935,
+		0.03156134948, 0.03265809406, 0, 0, 0, 0, 0, 0, 0, 0.1497229427,
+		0.3234269272, 0.2336594529, 0.07333633773, 0.01077637511, 0.0007363331172,
+		2.138633146e-5, 1.993995394e-7, 0, 0, 0, 0,
+	],
+	[
+		0.02721088435, 0.0279574058, 0.02875866862, 0.02962117395, 0.03055246935,
+		0.03156134948, 0.03265809406, 0, 0, 0, 0, 0, 0, 0, 0, 0.2051794398,
+		0.3434818204, 0.1915273197, 0.0460832154, 0.005139874267, 0.0002626681479,
+		5.579858096e-6, 3.674032271e-8, 0, 0, 0,
+	],
+	[
+		0.02721088435, 0.0279574058, 0.02875866862, 0.02962117395, 0.03055246935,
+		0.03156134948, 0.03265809406, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.2762560295,
+		0.3449323549, 0.1429229034, 0.02541756383, 0.002073866963, 7.610646052e-5,
+		1.12452796e-6, 4.868796397e-9, 0, 0,
+	],
+	[
+		0.02721088435, 0.0279574058, 0.02875866862, 0.02962117395, 0.03055246935,
+		0.03156134948, 0.03265809406, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.3662463345,
+		0.319328879, 0.09361736789, 0.01179574062, 0.0006745725585, 1.689772389e-5,
+		1.617542253e-7, 4.077144471e-10, 0,
+	],
+	[
+		0.01360544218, 0.01417161344, 0.01479073498, 0.01547065803, 0.01622085529,
+		0.0170528561, 0.01798082653, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.4789481612,
+		0.3295365237, 0.07481699196, 0.007105871303, 0.0002944178154,
+		5.018343846e-6, 2.912888678e-8, 3.349412694e-11,
+	],
+	[
+		0.01360544218, 0.01417161344, 0.01479073498, 0.01547065803, 0.01622085529,
+		0.0170528561, 0.01798082653, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0.5454824671, 0.2917423803, 0.04995225862, 0.003432311078, 9.659645978e-5,
+		9.972000955e-7, 2.63989569e-9,
+	],
+	[
+		0.01360544218, 0.01417161344, 0.01479073498, 0.01547065803, 0.01622085529,
+		0.0170528561, 0.01798082653, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0.6192861244, 0.2412151187, 0.02887503644, 0.001308850102, 2.178312806e-5,
+		1.006060372e-7,
+	],
+	[
+		0.01360544218, 0.01417161344, 0.01479073498, 0.01547065803, 0.01622085529,
+		0.0170528561, 0.01798082653, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0.7009702931, 0.1761958772, 0.01319734325, 0.0003410269695, 2.472961201e-6,
+	],
+	[
+		0.006802721088, 0.007133043374, 0.007497022872, 0.007899993561,
+		0.008348459124, 0.008850426199, 0.009415856131, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0.7911842985, 0.1456557951, 0.007122068973, 9.03151484e-5,
+	],
+	[
+		0.006802721088, 0.007133043374, 0.007497022872, 0.007899993561,
+		0.008348459124, 0.008850426199, 0.009415856131, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0.8397362302, 0.1018519094, 0.002464338139,
+	],
+	[
+		0.006802721088, 0.007133043374, 0.007497022872, 0.007899993561,
+		0.008348459124, 0.008850426199, 0.009415856131, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0.8906621848, 0.05339029282,
+	],
+	[
+		0.006802721088, 0.007133043374, 0.007497022872, 0.007899993561,
+		0.008348459124, 0.008850426199, 0.009415856131, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0.9440524777,
+	],
+];
+
+const NBA_CHANCES = [
+	...new Array(7).fill(10),
+	...new Array(7).fill(7),
+	...new Array(4).fill(4),
+	...new Array(4).fill(2),
+	...new Array(4).fill(1),
+];
+
+describe("getTieredChances", () => {
+	test("30 teams, 16 in the playoffs: groups of 7/7/4/4/4 with 10/7/4/2/1 balls", () => {
+		const { chances, groupSizes } = getTieredChances({
+			numNonPlayoffTeams: 14,
+			numPlayoffTeams: 16,
+			numRounds: 4,
+		});
+		assert.deepStrictEqual(chances, NBA_CHANCES);
+		assert.deepStrictEqual(groupSizes, [14, 8, 4]);
+		assert.strictEqual(Math.sumPrecise(chances), 147);
+	});
+
+	test("8 team playoffs: only first round losers join the non-playoff teams", () => {
+		const { chances } = getTieredChances({
+			numNonPlayoffTeams: 12,
+			numPlayoffTeams: 8,
+			numRounds: 3,
+		});
+		assert.deepStrictEqual(chances, [
+			...new Array(6).fill(10),
+			...new Array(6).fill(7),
+			4,
+			4,
+			2,
+			2,
+		]);
+	});
+
+	test("byes shrink the first round", () => {
+		const { chances } = getTieredChances({
+			numNonPlayoffTeams: 16,
+			numPlayoffTeams: 14,
+			numRounds: 4,
+		});
+		assert.deepStrictEqual(chances, [
+			...new Array(8).fill(10),
+			...new Array(8).fill(7),
+			4,
+			4,
+			4,
+			2,
+			2,
+			2,
+			1,
+			1,
+			1,
+			1,
+		]);
+	});
+
+	test("4 team playoffs: non-playoff teams only", () => {
+		const { chances } = getTieredChances({
+			numNonPlayoffTeams: 6,
+			numPlayoffTeams: 4,
+			numRounds: 2,
+		});
+		assert.deepStrictEqual(chances, [10, 10, 10, 7, 7, 7]);
+	});
+});
+
+test("odds match Dominic's sheet", () => {
+	const draftLotteryResult: DraftLotteryResult<false> = {
+		season: 2026,
+		draftType: "tiered",
+		result: NBA_CHANCES.map((chances, i) => ({
+			tid: i,
+			originalTid: i,
+			chances,
+			pick: undefined,
+			dpid: i,
+		})),
+	};
+	const { tooSlow, probs } = getDraftLotteryProbs(
+		draftLotteryResult,
+		"tiered",
+		7,
+	);
+	assert.isFalse(tooSlow);
+	for (let slot = 0; slot < 26; slot++) {
+		for (let pick = 0; pick < 26; pick++) {
+			assert.closeTo(
+				probs![slot]![pick] ?? 0,
+				SHEET_ODDS[slot]![pick]!,
+				1e-9,
+				`slot ${slot + 1}, pick ${pick + 1}`,
+			);
+		}
+	}
+});
+
+describe("draft order", () => {
+	beforeAll(async () => {
+		resetG();
+		idb.league = mockIDBLeague();
+		await loadTeamSeasons();
+	});
+	afterAll(() => {
+		// @ts-expect-error
+		idb.league = undefined;
+	});
+
+	test("trade values: everybody outside the final four has a shot at the top 7", async () => {
+		const probs = await getSlotPickProbs({
+			season: g.get("season"),
+			draftType: "tiered",
+			round: 1,
+			numTeams: 30,
+		});
+		for (let slot = 0; slot < 26; slot++) {
+			assert.closeTo(probs[slot]![0]!, NBA_CHANCES[slot]! / 147, 1e-9);
+		}
+		for (let slot = 26; slot < 30; slot++) {
+			assert.strictEqual(probs[slot]![slot], 1);
+		}
+	});
+
+	test("lottery after the playoffs", async () => {
+		const season = g.get("season");
+		g.setWithoutSavingToDB("phase", PHASE.DRAFT_LOTTERY);
+
+		// The fixture has 16 playoff teams that all lost in the first round. Play the rest of the bracket out
+		const teamSeasons = (await idb.cache.teamSeasons.getAll()).filter(
+			(ts) => ts.season === season,
+		);
+		const playoffTeamSeasons = teamSeasons.filter(
+			(ts) => ts.playoffRoundsWon >= 0,
+		);
+		assert.strictEqual(playoffTeamSeasons.length, 16);
+		const roundsWon = [
+			...new Array(8).fill(0),
+			...new Array(4).fill(1),
+			2,
+			2,
+			3,
+			4,
+		];
+		for (const [i, ts] of playoffTeamSeasons.entries()) {
+			ts.playoffRoundsWon = roundsWon[i]!;
+			await idb.cache.teamSeasons.put(ts);
+		}
+		const roundsWonByTid = new Map(
+			teamSeasons.map((ts) => [ts.tid, ts.playoffRoundsWon]),
+		);
+		const winpByTid = new Map(
+			teamSeasons.map((ts) => [ts.tid, ts.won / (ts.won + ts.lost)]),
+		);
+
+		const { draftLotteryResult } = await draft.genOrder(
+			false,
+			undefined,
+			"tiered",
+		);
+		assert(draftLotteryResult);
+		const result = draftLotteryResult.result;
+		assert.strictEqual(result.length, 26);
+
+		// Lottery order: non-playoff teams, then first round losers, then second round losers, each worst record first
+		const groups = [
+			{ roundsWon: -1, size: 14, balls: 7 * 10 + 7 * 7 },
+			{ roundsWon: 0, size: 8, balls: 4 * 4 + 4 * 2 },
+			{ roundsWon: 1, size: 4, balls: 4 },
+		];
+		let start = 0;
+		for (const group of groups) {
+			const rows = result.slice(start, start + group.size);
+			for (const [i, row] of rows.entries()) {
+				assert.strictEqual(
+					roundsWonByTid.get(row.originalTid),
+					group.roundsWon,
+				);
+				if (i > 0) {
+					assert(
+						winpByTid.get(row.originalTid)! >=
+							winpByTid.get(rows[i - 1]!.originalTid)!,
+					);
+					assert(row.chances <= rows[i - 1]!.chances);
+				}
+			}
+
+			// Ties share balls inside a group, never across
+			assert.strictEqual(
+				Math.sumPrecise(rows.map((row) => row.chances)),
+				group.balls,
+			);
+			start += group.size;
+		}
+
+		const draftPicks = await draft.getOrder();
+		const firstRound = draftPicks
+			.filter((dp) => dp.round === 1)
+			.map((dp) => dp.originalTid);
+		assert.strictEqual(firstRound.length, 30);
+
+		// 7 drawn from the lottery, then the rest of the lottery in order
+		const lotteryTids = result.map((row) => row.originalTid);
+		const drawn = firstRound.slice(0, 7);
+		for (const tid of drawn) {
+			assert(lotteryTids.includes(tid));
+		}
+		assert.deepStrictEqual(
+			firstRound.slice(7, 26),
+			lotteryTids.filter((tid) => !drawn.includes(tid)),
+		);
+
+		// Then the final four by how far they got
+		assert.deepStrictEqual(
+			firstRound.slice(26).map((tid) => roundsWonByTid.get(tid)),
+			[2, 2, 3, 4],
+		);
+	});
+});

@@ -222,9 +222,11 @@ export const getFirstRoundTeams = async <
 			!nba2027PlayIn?.tidPlayIn910.includes(t.tid),
 	);
 	if (playoffTeams.length > 0) {
-		// For COLA, since first round losers get to be in the draft lottery, we need to sort by playoff performance regardless of the sport's default behavior
+		// For COLA and the tiered lottery, since playoff losers get to be in the draft lottery, we need to sort by playoff performance regardless of the sport's default behavior
 		const firstRoundPlayoffTeamsOrder =
-			draftType === "cola" ? "playoffs" : FIRST_ROUND_PLAYOFF_TEAMS_ORDER;
+			draftType === "cola" || draftType === "tiered"
+				? "playoffs"
+				: FIRST_ROUND_PLAYOFF_TEAMS_ORDER;
 		if (firstRoundPlayoffTeamsOrder === "record") {
 			const playoffTeamsOrdered = (
 				await orderTeams(playoffTeams, allTeams, orderTeamsSettings)

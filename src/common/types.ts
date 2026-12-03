@@ -311,7 +311,8 @@ export type DraftType =
 	| "mlb2022"
 	| "custom"
 	| "cola"
-	| "nba2027";
+	| "nba2027"
+	| "tiered";
 
 // Key is team ID receiving this asset
 // Why store name and extra draft pick info? For performance a bit, but mostly in case old players are deleted in a league, the trade event will still show something reasonable

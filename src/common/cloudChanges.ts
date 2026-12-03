@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 982,
+		date: "2026-12-02",
+		text: "New Draft Type in League Settings: Tiered lottery. Every team that misses the conference finals is in a draw for the top 7 picks, with more balls the earlier it went out: 10 or 7 for non-playoff teams, 4 or 2 for first round losers, 1 for second round losers. The rest of the lottery teams pick in order after that. It's off unless a league picks it, and CPU teams value draft picks by its odds.",
+	},
+	{
 		n: 981,
 		date: "2026-12-02",
 		text: "Realistic mode is gone. Every league now plays by the game's normal free agency, re-signing and trade rules, with no restricted free agents or offer sheets. Smart CPU (League Settings, Difficulty) works as before, and leagues that still had realistic mode on switch to the normal rules.",

@@ -935,6 +935,7 @@ export const generateJsonSchema = (sport: Sport | "test") => {
 							"custom",
 							"cola",
 							"nba2027",
+							"tiered",
 						],
 					},
 					draftLotteryCustomChances: {

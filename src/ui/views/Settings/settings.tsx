@@ -843,6 +843,9 @@ export const settings: Setting[] = (
 						<b>Carry-Over Lottery Allocation (COLA):</b>{" "}
 						{getDraftTypeDescription("cola")}
 					</p>
+					<p>
+						<b>Tiered lottery:</b> {getDraftTypeDescription("tiered")}
+					</p>
 				</>
 			),
 			type: "string",
@@ -863,6 +866,7 @@ export const settings: Setting[] = (
 				{ key: "custom", value: "Custom lottery" },
 				{ key: "freeAgents", value: "No draft, rookies are free agents" },
 				{ key: "cola", value: "Carry-Over Lottery Allocation (COLA)" },
+				{ key: "tiered", value: "Tiered lottery" },
 			],
 		},
 		{

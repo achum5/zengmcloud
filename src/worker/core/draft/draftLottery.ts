@@ -392,7 +392,12 @@ export const getDraftLotteryProbs = (
 			((isRestricted1 ? 1 : 0) << 1) |
 			(isRestricted5 ? 1 : 0);
 
-		if ((draftType === "cola" || draftType === "custom") && key !== lastKey) {
+		if (
+			(draftType === "cola" ||
+				draftType === "custom" ||
+				draftType === "tiered") &&
+			key !== lastKey
+		) {
 			// This is needed for when teams are not sorted by chances
 			equivalenceClassIdx++;
 		}

@@ -66,6 +66,8 @@ export const getDraftTypeDescription = (
 		freeAgents:
 			"There is no draft and all, rookies simply become free agents who can be signed by any team",
 		custom: "Custom weighted lottery for the top N picks.",
+		tiered:
+			"Weighted lottery for the top 7 picks among all teams that miss the conference finals, with more balls the earlier a team goes out (10/7 for non-playoff teams, 4/2 for first round losers, 1 for second round losers)",
 		dummy: "From historical data",
 		cola: (
 			<>
