@@ -1163,7 +1163,7 @@ export const generateJsonSchema = (sport: Sport | "test") => {
 								type: "object",
 								additionalProperties: {
 									type: "number",
-									exclusiveMinimum: 0,
+									minimum: 0,
 								},
 							},
 							positions: {
@@ -1172,7 +1172,7 @@ export const generateJsonSchema = (sport: Sport | "test") => {
 									type: "object",
 									additionalProperties: {
 										type: "number",
-										exclusiveMinimum: 0,
+										minimum: 0,
 									},
 								},
 							},
