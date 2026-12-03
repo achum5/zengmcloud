@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 986,
+		date: "2026-12-03",
+		text: "Real team courts: the paint under each basket is fixed on 34 floors. The Trail Blazers' stripes run straight again instead of bending into zigzags, and the Hornets' honeycomb, the Nuggets' logo, the Nets' and Raptors' herringbone, the Jazz and Hawks paint and the old Celtics parquet are whole under the rim. It shows on its own the next time a game loads.",
+	},
+	{
 		n: 985,
 		date: "2026-12-03",
 		text: "Playoff series page: the round name at the top and the series score box now open that season's playoff bracket.",
