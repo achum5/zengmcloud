@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 985,
+		date: "2026-12-03",
+		text: "Playoff series page: the round name at the top and the series score box now open that season's playoff bracket.",
+	},
+	{
 		n: 984,
 		date: "2026-12-03",
 		text: "Tiered lottery: the Draft Lottery page shows each team's bonus (+12.5%, +25%...) next to its chances.",

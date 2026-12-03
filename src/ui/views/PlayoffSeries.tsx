@@ -156,6 +156,7 @@ const Hero = ({
 	const h = bannerColors(home.colors);
 	const status = seriesStatus(teams, numGamesToWin);
 	const over = Math.max(home.won, away.won) >= numGamesToWin;
+	const bracketUrl = helpers.leagueUrl(["playoffs", season]);
 	return (
 		<div
 			className="ps-hero"
@@ -170,16 +171,16 @@ const Hero = ({
 				} as CSSProperties
 			}
 		>
-			<div className="ps-hero-tag">
+			<a className="ps-hero-tag" href={bracketUrl}>
 				{season} {label}
-			</div>
+			</a>
 			<HeroTeam
 				t={away}
 				side="away"
 				season={season}
 				out={over && away.won < home.won}
 			/>
-			<div className="ps-mid">
+			<a className="ps-mid" href={bracketUrl}>
 				{status ? (
 					<div className="ps-status">{status}</div>
 				) : (
@@ -188,7 +189,7 @@ const Hero = ({
 					</div>
 				)}
 				<div className="ps-bestof">Best of {numGames}</div>
-			</div>
+			</a>
 			<HeroTeam
 				t={home}
 				side="home"

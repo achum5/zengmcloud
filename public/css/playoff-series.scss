@@ -124,6 +124,24 @@
 	a.ps-team-home {
 		color: var(--ps-h-fg);
 	}
+	// The round tag and the score box both open that season's bracket: the
+	// tag is text (underlined on hover), the box is a button (a wash).
+	a.ps-hero-tag,
+	a.ps-mid {
+		color: #fff;
+		text-decoration: none;
+	}
+	a.ps-hero-tag:hover {
+		text-decoration: underline;
+	}
+	a.ps-mid:hover {
+		background:
+			linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.12)),
+			rgb(16 18 22 / 0.72);
+	}
+	a.ps-mid:active {
+		transform: scale(0.97);
+	}
 	a.ps-team:hover .ps-team-name,
 	&:has(a.ps-cap-away:hover) .ps-team-away .ps-team-name,
 	&:has(a.ps-cap-home:hover) .ps-team-home .ps-team-name {
