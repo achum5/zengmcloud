@@ -43,6 +43,46 @@ class GameSimBase {
 	}
 
 	// A player's age and whether they are playing through an injury don't change during a game, so this computes injury rates once, rather than every time injuries are checked
+	// Upstream stopped deleting these after a game (Nov 24 perf). The fork keeps
+	// doing it so game results reach the box score, live games, replays and
+	// league sync with the same fields as before.
+	deleteGameSimOnlyProperties(
+		teams: {
+			compositeRating?: unknown;
+			pace?: unknown;
+			player: {
+				age?: unknown;
+				valueNoPot?: unknown;
+				compositeRating?: unknown;
+				ptModifier?: unknown;
+				numConsecutiveGamesG?: unknown;
+				pFatigue?: unknown;
+				energy?: unknown;
+				courtTime?: unknown;
+				benchTime?: unknown;
+				injuryRate?: unknown;
+			}[];
+		}[],
+	) {
+		for (const t of teams) {
+			delete t.compositeRating;
+			delete t.pace;
+
+			for (const p of t.player) {
+				delete p.age;
+				delete p.valueNoPot;
+				delete p.compositeRating;
+				delete p.ptModifier;
+				delete p.numConsecutiveGamesG;
+				delete p.pFatigue;
+				delete p.energy;
+				delete p.courtTime;
+				delete p.benchTime;
+				delete p.injuryRate;
+			}
+		}
+	}
+
 	initInjuryRates(
 		teams: readonly {
 			player: {

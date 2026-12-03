@@ -444,6 +444,8 @@ class GameSim extends GameSimBase {
 			clock: this.clock,
 		});
 
+		this.deleteGameSimOnlyProperties(this.team as any);
+
 		const out = {
 			gid: this.id,
 			day: this.day,

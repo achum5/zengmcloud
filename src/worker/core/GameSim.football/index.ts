@@ -296,6 +296,8 @@ class GameSim extends GameSimBase {
 			clock: this.clock,
 		});
 
+		this.deleteGameSimOnlyProperties(this.team as any);
+
 		const scoringSummary: PlayByPlayEventScore[] = [];
 
 		// Remove any scores that were negated by penalties

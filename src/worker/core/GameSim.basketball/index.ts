@@ -484,6 +484,8 @@ class GameSim extends GameSimBase {
 			type: "gameOver",
 		});
 
+		this.deleteGameSimOnlyProperties(this.team as any);
+
 		const out = {
 			gid: this.id,
 			day: this.day,

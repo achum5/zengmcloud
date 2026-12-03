@@ -7,6 +7,7 @@ import {
 	GamesPlayedCache,
 	getCategoriesAndStats,
 	iterateAllPlayersWithStats,
+	getCategoryRequirementFactors,
 	playerMeetsCategoryRequirements,
 } from "../views/leaders.ts";
 import { roundLabel } from "../views/playoffSeries.ts";
@@ -218,6 +219,7 @@ export const getSeasonReview = async (
 		return cat ? [{ ...w, cat }] : [];
 	});
 	const gamesPlayedCache = new GamesPlayedCache();
+	const requirementFactors = getCategoryRequirementFactors();
 	await gamesPlayedCache.loadSeasons([season], false);
 	const formatOptions = {
 		attrs: ["pid", "name"],
@@ -267,6 +269,7 @@ export const getSeasonReview = async (
 					gamesPlayedCache,
 					p,
 					playerStats: stats,
+					requirementFactors,
 					seasonType: "regularSeason",
 					season,
 					statType: "perGame",

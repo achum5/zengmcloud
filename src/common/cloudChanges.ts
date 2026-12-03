@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 988,
+		date: "2026-12-03",
+		text: "More from the latest Basketball GM update: games sim a bit faster, Sign and Release buttons can't be pressed twice by a quick double tap, new real player leagues use updated ratings, and awards in real player leagues are fixed for old seasons and ties.",
+	},
+	{
 		n: 987,
 		date: "2026-12-03",
 		text: "New in League Settings > Players: Jersey Numbers. Pick which numbers new players can get and how common each one is, for every position or one list for all. From the latest Basketball GM update.",
