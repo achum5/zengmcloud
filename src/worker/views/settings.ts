@@ -133,6 +133,7 @@ const gameAttributeKeys = [
 	"playoffsNumTeamsDiv",
 	"playoffsReseed",
 	"playerBioInfo",
+	"jerseyNumbers",
 	"playIn",
 	"numPlayersDunk",
 	"numPlayersThree",

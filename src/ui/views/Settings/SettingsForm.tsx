@@ -12,6 +12,7 @@ import type { Settings } from "../../../worker/views/settings.ts";
 import type {
 	GameAttributesLeague,
 	InjuriesSetting,
+	JerseyNumbers,
 	PlayerBioInfo,
 	RealDraftRatings,
 	TragicDeaths,
@@ -214,6 +215,7 @@ export const SPECIAL_STATE_OTHERS = [
 	"injuries",
 	"tragicDeaths",
 	"playerBioInfo",
+	"jerseyNumbers",
 ] as const;
 export const SPECIAL_STATE_BOOLEANS = ["godMode", "godModeInPast"] as const;
 export const SPECIAL_STATE_ALL = [
@@ -231,6 +233,7 @@ export type State = Record<
 		injuries: InjuriesSetting;
 		tragicDeaths: TragicDeaths;
 		playerBioInfo: PlayerBioInfo | undefined;
+		jerseyNumbers: JerseyNumbers | undefined;
 		saveOldBoxScores: Omit<
 			GameAttributesLeague["saveOldBoxScores"],
 			"pastSeasons"

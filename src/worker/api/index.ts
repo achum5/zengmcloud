@@ -392,6 +392,7 @@ import getRealTeamPlayerData from "../core/league/create/getRealTeamPlayerData.t
 import * as z from "zod";
 import { defaultTragicDeaths } from "../util/defaultTragicDeaths.ts";
 import { defaultInjuries } from "../util/defaultInjuries.ts";
+import { defaultJerseyNumbers } from "../core/player/defaultJerseyNumbers.ts";
 import { checkNaNs } from "../util/checkNaNs.ts";
 import { checkChanges } from "../util/checkChanges.ts";
 import { checkCloudChanges } from "../util/checkCloudChanges.ts";
@@ -2564,6 +2565,10 @@ const getPlayerFaces = async (
 
 const getDefaultInjuries = () => {
 	return defaultInjuries;
+};
+
+const getDefaultJerseyNumbers = () => {
+	return defaultJerseyNumbers;
 };
 
 const getDefaultNewLeagueSettings = async () => {
@@ -8800,6 +8805,7 @@ const api = {
 		getPlayerTradingCards,
 		getCardTemplates,
 		getDefaultInjuries,
+		getDefaultJerseyNumbers,
 		getDefaultNewLeagueSettings,
 		getDefaultTragicDeaths,
 		getDiamondInfo,
