@@ -37,7 +37,6 @@ import {
 	applyTieredBonus,
 	getNumTieredFinalFour,
 	getTieredChances,
-	shareTiedChances,
 	TIERED_NUM_TO_PICK,
 	updateTieredAfterLottery,
 } from "./tiered.ts";
@@ -493,10 +492,7 @@ const genOrder = async (
 		nba2027Restrictions = lotteryChances.nba2027Restrictions;
 
 		if (draftType === "tiered") {
-			// Ties share the balls their spots in the order get, then each team's own bonus goes on top
-			if (DIVIDE_CHANCES_OVER_TIED_TEAMS) {
-				shareTiedChances(chances, firstRoundTeams);
-			}
+			// Each spot gets its tier's balls, ties broken like any other tie in the order (no splitting), then each team's own bonus goes on top
 			applyTieredBonus(chances, firstRoundTeams);
 		} else if (
 			DIVIDE_CHANCES_OVER_TIED_TEAMS &&

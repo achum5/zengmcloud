@@ -386,7 +386,7 @@ export const getDraftLotteryProbs = (
 		const isRestricted5 = draftLotteryResult.nba2027?.restricted5.includes(i);
 		const chances = result[i]!.chances;
 
-		// Tiered lottery balls can be fractions (bonus balls, shared ties)
+		// Tiered lottery balls can be fractions (bonus balls)
 		const chancesKey =
 			draftType === "tiered" ? Math.round(chances * 1000) : chances;
 

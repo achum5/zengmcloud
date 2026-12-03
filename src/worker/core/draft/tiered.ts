@@ -1,6 +1,6 @@
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import type { Team, TeamFiltered } from "../../../common/types.ts";
+import type { Team } from "../../../common/types.ts";
 
 // Tiered lottery (Alex and Dominic's rules): every team that doesn't reach the
 // conference finals (the final four) is in a draw for the top 7 picks. Balls
@@ -54,34 +54,6 @@ export const getTieredChances = (numLotteryTeams: number) => {
 };
 
 const roundBalls = (balls: number) => Math.round(balls * 1000) / 1000;
-
-// Teams tied on record share their balls evenly, like the NBA does. teams must
-// be in lottery order (worst record first).
-export const shareTiedChances = (
-	chances: number[],
-	teams: TeamFiltered<[], ["pts", "winp"], any, number>[],
-) => {
-	const usePts = g.get("pointsFormula", "current") !== "";
-
-	let start = 0;
-	while (start < chances.length) {
-		const record = (i: number) => {
-			const t = teams[i];
-			return usePts ? t?.seasonAttrs.pts : t?.seasonAttrs.winp;
-		};
-		let end = start + 1;
-		while (end < chances.length && record(end) === record(start)) {
-			end += 1;
-		}
-		if (end - start > 1) {
-			const each = roundBalls(
-				Math.sumPrecise(chances.slice(start, end)) / (end - start),
-			);
-			chances.fill(each, start, end);
-		}
-		start = end;
-	}
-};
 
 // Straight seasons without a top 7 pick or a conference finals trip that count
 // toward this season's lottery. Once this season's lottery has updated the

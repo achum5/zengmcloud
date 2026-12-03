@@ -304,16 +304,10 @@ describe("draft order", () => {
 				}
 			}
 
-			// Tier balls by spot, shared by teams with the same record, times each team's bonus
+			// Tier balls by spot (ties are not split), times each team's bonus
 			for (const [i, row] of result.entries()) {
-				const winp = winpByTid.get(row.originalTid);
-				const tied = result
-					.map((row2, j) => ({ row2, j }))
-					.filter(({ row2 }) => winpByTid.get(row2.originalTid) === winp);
-				const base =
-					Math.sumPrecise(tied.map(({ j }) => NBA_CHANCES[j]!)) / tied.length;
 				const bonus = 1 + 0.125 * dryYearsByTid.get(row.originalTid)!;
-				assert.closeTo(row.chances, base * bonus, 0.001, `row ${i}`);
+				assert.closeTo(row.chances, NBA_CHANCES[i]! * bonus, 0.001, `row ${i}`);
 			}
 
 			const draftPicks = await draft.getOrder();
