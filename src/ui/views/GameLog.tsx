@@ -4,7 +4,7 @@ import { MoreLinks } from "../components/MoreLinks.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import useClickable from "../hooks/useClickable.tsx";
-import type { View, Game } from "../../common/types.ts";
+import type { Col, View, Game } from "../../common/types.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import getWinner from "../../common/getWinner.ts";
 import formatScoreWithShootout from "../../common/formatScoreWithShootout.ts";
@@ -20,9 +20,11 @@ const StatsRow = ({
 	p,
 	...props
 }: {
+	cols: Col[];
 	i: number;
 	p: unknown;
 	season: number;
+	stats: string[];
 }) => {
 	const { clicked, toggleClicked } = useClickable();
 

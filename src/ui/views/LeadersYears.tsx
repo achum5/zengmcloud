@@ -66,6 +66,7 @@ const LeadersYears = ({
 		...range(1, 11).map(
 			(rank) =>
 				({
+					align: "left",
 					title: helpers.ordinal(rank),
 					sortSequence: ["desc", "asc"],
 					sortType: "number",

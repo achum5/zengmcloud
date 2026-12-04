@@ -8,7 +8,10 @@ import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
-import { wrappedRatingWithChange } from "../components/RatingWithChange.tsx";
+import {
+	ratingWithChangeCol,
+	wrappedRatingWithChange,
+} from "../components/RatingWithChange.tsx";
 import { wrappedStatWithChange } from "../components/StatWithChange.tsx";
 import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import { useLocal } from "../util/local.ts";
@@ -421,16 +424,21 @@ export const AwardRaceTable = ({
 		award.opoyFormula !== undefined;
 
 	const priced = award.players.some((p) => typeof p.odds === "number");
-	const cols = getCols([
-		"#",
-		"Name",
-		"Pos",
-		"Age",
-		"Team",
-		rookie && !college ? "Pick" : "Record",
-		"Ovr",
-		...stats.map((stat) => `stat:${stat}`),
-	]);
+	const cols = getCols(
+		[
+			"#",
+			"Name",
+			"Pos",
+			"Age",
+			"Team",
+			rookie && !college ? "Pick" : "Record",
+			"Ovr",
+			...stats.map((stat) => `stat:${stat}`),
+		],
+		{
+			Ovr: ratingWithChangeCol,
+		},
+	);
 	if (priced) {
 		cols.splice(5, 0, {
 			...getCol("Odds"),

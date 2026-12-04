@@ -3071,6 +3071,7 @@ const cols: {
 		title: "Age",
 	},
 	Awards: {
+		align: "left",
 		sortSequence: ["desc", "asc"],
 		sortType: "number",
 	},
@@ -3082,6 +3083,7 @@ const cols: {
 		sortType: "number",
 	},
 	Cap: {
+		align: "left",
 		desc: "Salary Cap Issue",
 		sortType: "number",
 		width: "1px",
@@ -3317,6 +3319,8 @@ const cols: {
 		sortType: "number",
 	},
 	Mood: {
+		// Sorts by a number, but displays a button that fills the cell
+		align: "left",
 		desc: "Player Mood",
 		width: "1px",
 		sortSequence: ["desc", "asc"],
@@ -3516,6 +3520,7 @@ const cols: {
 	"Roster Spots": {
 		desc: "Number of Open Roster Spots",
 		sortSequence: ["desc", "asc"],
+		sortType: "number",
 	},
 	"Rounds Lost": {
 		desc: "Playoff Rounds Lost",
@@ -3744,6 +3749,7 @@ const cols: {
 	Chances: {
 		desc: "Lottery Chances",
 		sortSequence: ["desc", "asc"],
+		sortType: "number",
 	},
 	...sportSpecificCols,
 };

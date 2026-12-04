@@ -2,7 +2,7 @@ import { ConfLogoAndName } from "../components/ConfLogoAndName.tsx";
 import type { ConfIdentity } from "../../common/confs.ts";
 import clsx from "clsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
-import { type CSSProperties, Fragment } from "react";
+import { Fragment } from "react";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -14,6 +14,7 @@ import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx
 import { getCol } from "../../common/getCol.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { useLocal } from "../util/local.ts";
+import { alignClasses, getColAlignClass } from "../util/getColAlignClass.ts";
 
 type StandingsTeam =
 	View<"standings">["rankingGroups"]["league"][number][number];
@@ -159,31 +160,47 @@ const GroupStandingsRow = ({
 				t={t}
 				includeName
 			/>
-			<td>{t.seasonAttrs.won}</td>
-			<td>{t.seasonAttrs.lost}</td>
-			{otl ? <td>{t.seasonAttrs.otl}</td> : null}
-			{ties ? <td>{t.seasonAttrs.tied}</td> : null}
-			{usePts ? null : <td>{helpers.roundWinp(t.seasonAttrs.winp)}</td>}
-			<td>
+			<td className={alignClasses.right}>{t.seasonAttrs.won}</td>
+			<td className={alignClasses.right}>{t.seasonAttrs.lost}</td>
+			{otl ? <td className={alignClasses.right}>{t.seasonAttrs.otl}</td> : null}
+			{ties ? (
+				<td className={alignClasses.right}>{t.seasonAttrs.tied}</td>
+			) : null}
+			{usePts ? null : (
+				<td className={alignClasses.right}>
+					{helpers.roundWinp(t.seasonAttrs.winp)}
+				</td>
+			)}
+			<td className={alignClasses.right}>
 				{usePts ? Math.round(t.seasonAttrs.pts) : t.gb[college ? "conf" : type]}
 			</td>
-			{usePts ? <td>{helpers.roundWinp(t.seasonAttrs.ptsPct)}</td> : null}
-			<td>{record(t.seasonAttrs, "Home")}</td>
-			<td>{record(t.seasonAttrs, "Away")}</td>
-			{college ? null : <td>{record(t.seasonAttrs, "Div")}</td>}
-			<td>{record(t.seasonAttrs, "Conf")}</td>
-			<td>{helpers.roundStat(t.stats.pts, "pts")}</td>
-			<td>{helpers.roundStat(t.stats.oppPts, "oppPts")}</td>
-			<td>
+			{usePts ? (
+				<td className={alignClasses.right}>
+					{helpers.roundWinp(t.seasonAttrs.ptsPct)}
+				</td>
+			) : null}
+			<td className={alignClasses.right}>{record(t.seasonAttrs, "Home")}</td>
+			<td className={alignClasses.right}>{record(t.seasonAttrs, "Away")}</td>
+			{college ? null : (
+				<td className={alignClasses.right}>{record(t.seasonAttrs, "Div")}</td>
+			)}
+			<td className={alignClasses.right}>{record(t.seasonAttrs, "Conf")}</td>
+			<td className={alignClasses.right}>
+				{helpers.roundStat(t.stats.pts, "pts")}
+			</td>
+			<td className={alignClasses.right}>
+				{helpers.roundStat(t.stats.oppPts, "oppPts")}
+			</td>
+			<td className={alignClasses.right}>
 				<TeamMovOrDiff stats={t.stats} />
 			</td>
-			<td>{t.seasonAttrs.streak}</td>
+			<td className={alignClasses.right}>{t.seasonAttrs.streak}</td>
 			{college ? null : (
 				<>
-					<td>{t.seasonAttrs.lastTen}</td>
-					<td>{t.over500}</td>
-					<td>{t.ats}</td>
-					<td title={sosTitle(t.sos)}>
+					<td className={alignClasses.right}>{t.seasonAttrs.lastTen}</td>
+					<td className={alignClasses.right}>{t.over500}</td>
+					<td className={alignClasses.right}>{t.ats}</td>
+					<td className={alignClasses.right} title={sosTitle(t.sos)}>
 						{t.sos ? helpers.roundWinp(t.sos.sos) : null}
 					</td>
 					<td>
@@ -196,11 +213,9 @@ const GroupStandingsRow = ({
 };
 
 export const ColPtsOrGB = ({
-	alignRight,
 	pointsFormula,
 	usePts,
 }: {
-	alignRight?: true;
 	pointsFormula: string;
 	usePts: boolean;
 }) => {
@@ -209,12 +224,8 @@ export const ColPtsOrGB = ({
 		col.desc = `Points (${pointsFormula})`;
 	}
 
-	const style: CSSProperties | undefined = alignRight
-		? { textAlign: "right" }
-		: undefined;
-
 	return (
-		<th style={style} title={col.desc}>
+		<th className={getColAlignClass(col)} title={col.desc}>
 			{col.title}
 		</th>
 	);
@@ -260,42 +271,96 @@ const GroupStandings = ({
 				<thead>
 					<tr>
 						<th className="standings-name">{name}</th>
-						<th>W</th>
-						<th>L</th>
-						{otl ? <th>OTL</th> : null}
-						{ties ? <th>T</th> : null}
-						{usePts ? null : <th>%</th>}
+						<th className={alignClasses.right}>W</th>
+						<th className={alignClasses.right}>L</th>
+						{otl ? <th className={alignClasses.right}>OTL</th> : null}
+						{ties ? <th className={alignClasses.right}>T</th> : null}
+						{usePts ? null : <th className={alignClasses.right}>%</th>}
 						<ColPtsOrGB pointsFormula={pointsFormula} usePts={usePts} />
-						{usePts ? <th>PTS%</th> : null}
-						<th>Home</th>
-						<th>Road</th>
-						{college ? null : <th>Div</th>}
-						<th>Conf</th>
+						{usePts ? <th className={alignClasses.right}>PTS%</th> : null}
+						<th className={alignClasses.right}>Home</th>
+						<th className={alignClasses.right}>Road</th>
+						{college ? null : <th className={alignClasses.right}>Div</th>}
+						<th className={alignClasses.right}>Conf</th>
 						{bySport({
-							baseball: <th title="Runs Scored">RS</th>,
-							hockey: <th title="Goals For">GF</th>,
-							default: <th title="Points Scored">PS</th>,
+							baseball: (
+								<th className={alignClasses.right} title="Runs Scored">
+									RS
+								</th>
+							),
+							hockey: (
+								<th className={alignClasses.right} title="Goals For">
+									GF
+								</th>
+							),
+							default: (
+								<th className={alignClasses.right} title="Points Scored">
+									PS
+								</th>
+							),
 						})}
 						{bySport({
-							baseball: <th title="Runs Allowed">RA</th>,
-							hockey: <th title="Goals Against">GA</th>,
-							default: <th title="Points Against">PA</th>,
+							baseball: (
+								<th className={alignClasses.right} title="Runs Allowed">
+									RA
+								</th>
+							),
+							hockey: (
+								<th className={alignClasses.right} title="Goals Against">
+									GA
+								</th>
+							),
+							default: (
+								<th className={alignClasses.right} title="Points Against">
+									PA
+								</th>
+							),
 						})}
 						{bySport({
-							baseball: <th title="Run Differential">Diff</th>,
-							basketball: <th title="Average Margin of Victory">MOV</th>,
-							football: <th title="Point Differential">Diff</th>,
-							hockey: <th title="Goal Differential">Diff</th>,
+							baseball: (
+								<th className={alignClasses.right} title="Run Differential">
+									Diff
+								</th>
+							),
+							basketball: (
+								<th
+									className={alignClasses.right}
+									title="Average Margin of Victory"
+								>
+									MOV
+								</th>
+							),
+							football: (
+								<th className={alignClasses.right} title="Point Differential">
+									Diff
+								</th>
+							),
+							hockey: (
+								<th className={alignClasses.right} title="Goal Differential">
+									Diff
+								</th>
+							),
 						})}
-						<th>Streak</th>
+						<th className={alignClasses.right}>Streak</th>
 						{college ? null : (
 							<>
-								<th>L10</th>
-								<th title="Record against teams with a winning record. Opponents are judged on the record they hold now, so this re-reads itself as the season sorts out who is actually good.">
+								<th className={alignClasses.right}>L10</th>
+								<th
+									className={alignClasses.right}
+									title="Record against teams with a winning record. Opponents are judged on the record they hold now, so this re-reads itself as the season sorts out who is actually good."
+								>
 									&gt;.500
 								</th>
-								<th title="Against the Spread record">ATS</th>
-								<th title="Strength of remaining schedule: the average winning percentage of the opponents still to play, weighted by how often each is played. Higher is harder.">
+								<th
+									className={alignClasses.right}
+									title="Against the Spread record"
+								>
+									ATS
+								</th>
+								<th
+									className={alignClasses.right}
+									title="Strength of remaining schedule: the average winning percentage of the opponents still to play, weighted by how often each is played. Higher is harder."
+								>
 									SOS
 								</th>
 								<th style={{ minWidth: 191 }}>Tiebreaker</th>
@@ -364,7 +429,7 @@ const SmallStandingsRow = ({
 				season={season}
 				t={t}
 			/>
-			<td className="text-end">
+			<td className={alignClasses.right}>
 				{usePts
 					? Math.round(t.seasonAttrs.pts)
 					: playoffsByConf !== false
@@ -405,11 +470,7 @@ const SmallStandings = ({
 			<thead>
 				<tr>
 					<th style={width100}>Team</th>
-					<ColPtsOrGB
-						alignRight
-						pointsFormula={pointsFormula}
-						usePts={usePts}
-					/>
+					<ColPtsOrGB pointsFormula={pointsFormula} usePts={usePts} />
 				</tr>
 			</thead>
 			<tbody>

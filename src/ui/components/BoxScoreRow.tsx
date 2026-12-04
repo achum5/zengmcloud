@@ -1,10 +1,12 @@
 import type { MouseEvent } from "react";
 import { bySport } from "../../common/sportFunctions.ts";
+import type { Col } from "../../common/types.ts";
 import BoxScoreRowBasketball from "./BoxScoreRow.basketball.tsx";
 import BoxScoreRowFootball from "./BoxScoreRow.football.tsx";
 
 export const BoxScoreRow = (props: {
 	className?: string;
+	cols: Col[];
 	exhibition?: boolean;
 	gid?: number;
 	lastStarter?: boolean;
@@ -13,7 +15,7 @@ export const BoxScoreRow = (props: {
 	p: unknown;
 	season: number;
 	showHighlights?: boolean;
-	stats?: string[];
+	stats: string[];
 }) => {
 	return bySport({
 		baseball: BoxScoreRowFootball(props as any),

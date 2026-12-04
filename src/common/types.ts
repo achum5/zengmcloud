@@ -3562,6 +3562,8 @@ export type Col = {
 	// Rows with nothing in this column sort to the bottom whichever way it
 	// points, instead of to the top when it's ascending.
 	blanksLast?: boolean;
+	// Default is right for sortType "number", left otherwise
+	align?: "left" | "center" | "right";
 	classNames?: any; // Just header
 	desc?: string;
 	// The getCols lookup key ("Ovr", "rating:hgt"), as distinct from the display

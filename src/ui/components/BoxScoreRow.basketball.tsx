@@ -3,9 +3,32 @@ import type { MouseEvent } from "react";
 import { PlayerNameLabels } from "./PlayerNameLabels.tsx";
 import { helpers } from "../util/helpers.ts";
 import { HighlightsButton } from "./HighlightsButton.tsx";
+import type { Col } from "../../common/types.ts";
+import { getColAlignClass } from "../util/getColAlignClass.ts";
+
+// Formats a stat for a player or a team total, since they have the same raw stats
+export const formatBoxScoreStat = (p: any, stat: string) => {
+	if (stat === "min") {
+		return helpers.formatNumber(p.min, "minutes");
+	}
+	if (stat === "fg" || stat === "tp" || stat === "ft") {
+		return `${p[stat]}-${p[`${stat}a`]}`;
+	}
+	if (stat === "trb") {
+		return p.drb + p.orb;
+	}
+	if (stat === "pm") {
+		return helpers.plusMinus(p.pm, 0);
+	}
+	if (stat === "gmsc") {
+		return helpers.gameScore(p).toFixed(1);
+	}
+	return p[stat];
+};
 
 const BoxScoreRow = ({
 	className,
+	cols,
 	exhibition,
 	gid,
 	lastStarter,
@@ -14,8 +37,10 @@ const BoxScoreRow = ({
 	p,
 	season,
 	showHighlights,
+	stats,
 }: {
 	className?: string;
+	cols: Col[];
 	exhibition?: boolean;
 	gid?: number;
 	lastStarter?: boolean;
@@ -24,6 +49,7 @@ const BoxScoreRow = ({
 	p: any;
 	season: number;
 	showHighlights?: boolean;
+	stats: string[];
 }) => {
 	const showDNP =
 		p.min === 0 &&
@@ -31,36 +57,18 @@ const BoxScoreRow = ({
 			(p.injury.gamesRemaining > 0 && !p.injury.playingThrough));
 
 	const statCols = showDNP ? (
-		<td colSpan={15} className="text-center">
+		<td colSpan={stats.length} className="text-center">
 			DNP -{" "}
 			{p.injury.gamesRemaining === 0 || p.injury.playingThrough
 				? "Coach's decision"
 				: p.injury.type}
 		</td>
 	) : (
-		<>
-			<td>{helpers.gameScore(p).toFixed(1)}</td>
-			<td>{helpers.formatNumber(p.min, "minutes")}</td>
-			<td>{p.pts}</td>
-			<td>{p.drb + p.orb}</td>
-			<td>{p.ast}</td>
-			<td>
-				{p.fg}-{p.fga}
+		stats.map((stat, i) => (
+			<td className={getColAlignClass(cols[i]!)} key={stat}>
+				{formatBoxScoreStat(p, stat)}
 			</td>
-			<td>
-				{p.tp}-{p.tpa}
-			</td>
-			<td>
-				{p.ft}-{p.fta}
-			</td>
-			<td>{p.orb}</td>
-			<td>{p.tov}</td>
-			<td>{p.stl}</td>
-			<td>{p.blk}</td>
-			<td>{p.ba}</td>
-			<td>{p.pf}</td>
-			<td>{helpers.plusMinus(p.pm, 0)}</td>
-		</>
+		))
 	);
 
 	return (

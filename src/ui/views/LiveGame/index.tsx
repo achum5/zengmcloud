@@ -49,7 +49,7 @@ import { packShots, type ShotSpot } from "./gamecast/shots.ts";
 import { chartShots } from "../../../common/shotSpots.ts";
 import { orderBoxScoreTeams } from "../../util/liveBoxScoreLayout.ts";
 import type { BoxPeriods } from "../../components/PeriodPicker.tsx";
-import type { View } from "../../../common/types.ts";
+import type { Col, View } from "../../../common/types.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import useLocalStorageState from "use-local-storage-state";
 import { DEFAULT_SPORT_STATE as DEFAULT_SPORT_STATE_BASEBALL } from "../../util/processLiveGameEvents.baseball.tsx";
@@ -127,12 +127,14 @@ const flipT = <T,>(t: T): T => (t === 0 ? 1 : t === 1 ? 0 : t) as T;
 import { updateRecordForGameResult } from "../../../common/updateRecordForGameResult.ts";
 
 type PlayerRowProps = {
+	cols: Col[];
 	exhibition?: boolean;
 	forceUpdate?: boolean;
 	i: number;
 	liveGameInProgress?: boolean;
 	p: any;
 	season: number;
+	stats: string[];
 };
 
 class PlayerRow extends Component<PlayerRowProps> {
