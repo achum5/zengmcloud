@@ -75,8 +75,10 @@ export type Meter = {
 	// What was sent the card once in the frame before (see glCount.ts): a
 	// slow frame's wait can be the card's over it.
 	sent: { px: number; mips: number; progs: number };
-	// (And the scoreboard's screens painted again in it - see scene.ts.)
+	// (And the scoreboard's screens painted again in it, and the shot
+	// clocks - see scene.ts.)
 	boardSent: number;
+	clocksSent: number;
 	// Since the log's last line, each frame as it came (see lateText).
 	lates: Lates;
 	// (Let go of at once each frame: gone by the next if the browser
@@ -94,6 +96,7 @@ type Lates = {
 	free: number;
 	freeSent: number;
 	freeBoard: number;
+	freeClocks: number;
 	freeCleared: number;
 	freePage: number[];
 	freeHalf: number;
@@ -104,6 +107,7 @@ type Lates = {
 	on: number;
 	onSent: number;
 	onBoard: number;
+	onClocks: number;
 	onCleared: number;
 	onPage: number[];
 };
@@ -112,6 +116,7 @@ const noLates = (): Lates => ({
 	free: 0,
 	freeSent: 0,
 	freeBoard: 0,
+	freeClocks: 0,
 	freeCleared: 0,
 	freePage: [],
 	freeHalf: 0,
@@ -121,6 +126,7 @@ const noLates = (): Lates => ({
 	on: 0,
 	onSent: 0,
 	onBoard: 0,
+	onClocks: 0,
 	onCleared: 0,
 	onPage: [],
 });
@@ -131,7 +137,7 @@ const lateText = (l: Lates): string | undefined => {
 		return undefined;
 	}
 	const share = (k: number) => `${Math.round((k / Math.max(1, l.on)) * 100)}%`;
-	return `late, not the page: ${l.free} of ${l.frames} (after pictures sent ${l.freeSent}, on time ${share(l.onSent)}; after the scoreboard painted ${l.freeBoard}, on time ${share(l.onBoard)}; after memory cleared ${l.freeCleared}, on time ${share(l.onCleared)}; page ${median(l.freePage).toFixed(1)} ms, on time ${median(l.onPage).toFixed(1)}; 25 ms apart ${l.freeHalf}${l.freeAsked > 0 ? `; card still on the one before ${l.freeCard} of ${l.freeAsked}, asking took ${median(l.freeAskedMs).toFixed(1)} ms` : ""})`;
+	return `late, not the page: ${l.free} of ${l.frames} (after pictures sent ${l.freeSent}, on time ${share(l.onSent)}; after the scoreboard painted ${l.freeBoard}, on time ${share(l.onBoard)}; after the shot clocks painted ${l.freeClocks}, on time ${share(l.onClocks)}; after memory cleared ${l.freeCleared}, on time ${share(l.onCleared)}; page ${median(l.freePage).toFixed(1)} ms, on time ${median(l.onPage).toFixed(1)}; 25 ms apart ${l.freeHalf}${l.freeAsked > 0 ? `; card still on the one before ${l.freeCard} of ${l.freeAsked}, asking took ${median(l.freeAskedMs).toFixed(1)} ms` : ""})`;
 };
 export const makeMeter = (): Meter => ({
 	at: [],
@@ -151,6 +157,7 @@ export const makeMeter = (): Meter => ({
 	lastAt: -1,
 	sent: { px: 0, mips: 0, progs: 0 },
 	boardSent: 0,
+	clocksSent: 0,
 	lates: noLates(),
 });
 // The frames since the log's last line, a second, and what share of them
@@ -314,6 +321,7 @@ export const meterTick = (
 		whole,
 		lateCard,
 		board = 0,
+		clocks = 0,
 		where,
 		shot,
 		gl,
@@ -337,6 +345,8 @@ export const meterTick = (
 		// The scoreboard's screens painted again and sent up this frame
 		// (see gpu/scene.ts).
 		board?: number;
+		// (And the shot clocks on the stanchions.)
+		clocks?: number;
 		// Where in the game the picture is, for the log.
 		where?: string;
 		// What the picture is on: the play, a huddle, a replay...
@@ -372,6 +382,8 @@ export const meterTick = (
 		bigSend(m.sent.px, m.sent.mips) || bigSend(gl?.px ?? 0, gl?.mips ?? 0);
 	const boardJust = m.boardSent + board > 0;
 	m.boardSent = board;
+	const clocksJust = m.clocksSent + clocks > 0;
+	m.clocksSent = clocks;
 	// (The browser cleared up since the frame before.)
 	const clearedJust =
 		m.clearRef !== undefined && m.clearRef.deref() === undefined;
@@ -423,12 +435,14 @@ export const meterTick = (
 			l.on += 1;
 			l.onSent += sentJust ? 1 : 0;
 			l.onBoard += boardJust ? 1 : 0;
+			l.onClocks += clocksJust ? 1 : 0;
 			l.onCleared += clearedJust ? 1 : 0;
 			l.onPage.push(page);
 		} else if (!((m.parts.at(-1)?.timed ?? 0) > 0) && page <= due) {
 			l.free += 1;
 			l.freeSent += sentJust ? 1 : 0;
 			l.freeBoard += boardJust ? 1 : 0;
+			l.freeClocks += clocksJust ? 1 : 0;
 			l.freeCleared += clearedJust ? 1 : 0;
 			l.freePage.push(page);
 			l.freeHalf += gap < due * 1.75 ? 1 : 0;

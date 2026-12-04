@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1003,
+		date: "2026-12-04",
+		text: "3D games: after a jump shot goes up, players now crash the boards like NBA players. Defenders near the paint go to the rim and box out, the shooter's teammates inside follow the shot in while the ones outside get back, and better rebounders get closer, instead of everyone standing where they were as it came off the rim.",
+	},
+	{
 		n: 1002,
 		date: "2026-12-04",
 		text: "3D games run smoother on phones while the clock is running. When only the clock changes, the scoreboard over center court now redraws just the clock instead of the whole screen. And a phone only keeps a lower-detail picture for later games if it clearly cut the stutters, so games stay sharp.",
