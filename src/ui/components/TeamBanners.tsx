@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ArenaLooks, BannerHonor } from "../../common/types.ts";
+import { BANNER_SHAPES } from "../../common/realBanners.ts";
 import { toWorker } from "../util/toWorker.ts";
 
 // A TEAM'S BANNERS IN ITS OWN STYLE, ON A PAGE: the ones it hangs in its
@@ -34,10 +35,9 @@ const load = async (tid: number): Promise<TeamBanners | undefined> => {
 	}
 	// (The painter rides with the 3D game: only fetched for a team that has
 	// a style.)
-	const [painter, { logoPicture }, { BANNER_SHAPES }] = await Promise.all([
+	const [painter, { logoPicture }] = await Promise.all([
 		import("../views/LiveGame/court3d/bannerStyle.ts"),
 		import("../views/LiveGame/court3d/logoPicture.ts"),
-		import("../../common/realBanners.ts"),
 	]);
 	const set = data.looks.bannerStyle;
 	const urls = [
