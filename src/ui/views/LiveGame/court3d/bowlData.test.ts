@@ -1,12 +1,15 @@
 import { assert, describe, test } from "vitest";
-import { RIBBON_SCORE_FT } from "./arena.ts";
+import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
 import {
 	ARENA_BOWLS,
 	arenaBowlKey,
 	BOWL_MATERIALS,
 	type BowlMaterial,
+	type Bowl,
+	bowlEndsBack,
 	bowlMatrix,
 	bowlProject,
+	floorCorner,
 	parseBowl,
 } from "./bowlData.ts";
 import { BATTEN_DROP, nearShown, outOfSight, scoreCorners } from "./bowlGl.ts";
@@ -335,6 +338,17 @@ describe("the building round the stands", () => {
 	});
 });
 
+// A seat out on the floor behind a basket, inside the stands' front.
+const onTheFloor = (bowl: Bowl, i: number) => {
+	const x = bowl.seat[i * 4]! * bowl.unit;
+	const y = bowl.seat[i * 4 + 1]! * bowl.unit;
+	const a = bowl.anchors;
+	const c = a.corner;
+	const dx = Math.max(0, a.x0 + c - x, x - (a.x1 - c));
+	const dy = Math.max(0, a.y0 + c - y, y - (a.y1 - c));
+	return (x < 0 || x > 94) && Math.hypot(dx, dy) < c - 0.5;
+};
+
 describe("the real buildings", () => {
 	test("the team that plays in one gets it, from the season it opened", () => {
 		const bos = { abbrev: "BOS", region: "Boston" };
@@ -373,7 +387,10 @@ describe("the real buildings", () => {
 		for (let i = 0; i < bowl.seats; i++) {
 			const z = bowl.seat[i * 4 + 2]! * u;
 			const deck = bowl.seatLight[i * 4 + 3];
-			if (deck === 0) {
+			if (deck === 0 && onTheFloor(bowl, i)) {
+				// (The floor seats behind the baskets: see below.)
+				continue;
+			} else if (deck === 0) {
 				lowerRows.add(Math.round(z * 2));
 			} else if (deck !== 2) {
 				continue;
@@ -424,5 +441,49 @@ describe("the real buildings", () => {
 			}
 		}
 		assert.isAbove(vault, 1000);
+	});
+
+	test("TD Garden: behind each basket, rows of chairs on the floor, then the Loge 53 ft back", async () => {
+		const bowl = await load("bowl-garden.bin");
+		const a = bowl.anchors;
+		const u = bowl.unit;
+		assert.closeTo(a.x0, -53, 0.01);
+		assert.closeTo(a.x1, 94 + 53, 0.01);
+		// (The court's own floor stops at the low wall: square at its corners,
+		// laid under what is in front of it.)
+		assert.isTrue(bowlEndsBack(bowl, FLOOR_EDGE.x0));
+		assert.strictEqual(floorCorner(bowl, FLOOR_EDGE.x0), 0);
+		const ends = [0, 0];
+		const rows = new Set<number>();
+		let loge = Infinity;
+		for (let i = 0; i < bowl.seats; i++) {
+			const z = bowl.seat[i * 4 + 2]! * u;
+			if (bowl.seatLight[i * 4 + 3] !== 0) {
+				continue;
+			}
+			if (!onTheFloor(bowl, i)) {
+				loge = Math.min(loge, z);
+				continue;
+			}
+			const x = bowl.seat[i * 4]! * u;
+			ends[x < 0 ? 0 : 1]!++;
+			// Behind the low wall, each facing the court.
+			assert.isAbove(x < 0 ? -x : x - 94, FLOOR_EDGE.x1 - 94);
+			const angle = (bowl.seat[i * 4 + 3]! / 32767) * Math.PI;
+			assert.closeTo(Math.abs(Math.cos(angle)), 1, 0.01);
+			rows.add(Math.round(z * 10));
+		}
+		// Twelve rows and the tables', each end, all of them low - under the
+		// Loge's first row.
+		assert.strictEqual(rows.size, 13);
+		for (const n of ends) {
+			assert.isAbove(n, 350);
+		}
+		assert.isBelow(Math.max(...rows) / 10, loge + 1);
+		// (Not the made-up bowl: its floor is the court's, round at the
+		// corners as its stands are.)
+		const made = await load();
+		assert.isFalse(bowlEndsBack(made, FLOOR_EDGE.x0));
+		assert.strictEqual(floorCorner(made, FLOOR_EDGE.x0), made.anchors.corner);
 	});
 });

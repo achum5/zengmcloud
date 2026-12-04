@@ -13,6 +13,9 @@
 #     acoustic vaults (VAULTS a bay, each VAULT_RISE ft from its foot to its
 #     crown; CEIL: their color).
 #   WALL: "plain" - no LED screens round the floor, a plain dark wall.
+#   RC: how round the stands' front is at the corners (ft).
+#   ENDS: floor seats behind the baskets - the stands' front moved back
+#     (see bowl.py FLOOR SEATS).
 #   BOXES: the suite levels as open boxes, a column between each, the
 #     first level's front a solid wall (BOX_FRONT, COLUMN: their colors);
 #     the second's slab - the upper deck's front - trimmed in GREEN.
@@ -38,6 +41,24 @@ ARENAS = {
         "BOXES": True,
         # (No screens round the floor: Alex's courtside photo.)
         "WALL": "plain",
+        # (Its floor - a hockey rink's - runs on 53 ft past each baseline,
+        # round at the corners as a rink is: behind the courtside rows a
+        # low wall, 12 rows of black chairs on low risers in three blocks,
+        # a row of tables, then the Loge. Alex's photos and TickPick's,
+        # 2026-12-04; see bowl.py FLOOR SEATS.)
+        "RC": 16.0,
+        "ENDS": {
+            "back": 53.0,
+            "wall": (13.0, 2.6),
+            "wallY": (-4.0, 54.0),
+            "first": 14.0,
+            "rows": 12,
+            "pitch": 2.85,
+            "rise": 0.2,
+            "aisles": (12.0, 38.0),
+            "aisleW": 3.6,
+            "tables": True,
+        },
         "BOX_FRONT": "#8a4a34",
         "COLUMN": "#7d776c",
         "GREEN": "#1f4a2e",

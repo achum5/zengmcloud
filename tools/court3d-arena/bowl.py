@@ -52,9 +52,13 @@ scene = bpy.context.scene
 
 COURT_W = 94.0
 # The front of the stands all the way round: the LED wall behind the far
-# sideline (y -12), the near one (62), and behind each baseline (13 back).
-X0, X1, Y0, Y1 = -13.0, COURT_W + 13.0, -12.0, 62.0
-RC = 8.0
+# sideline (y -12), the near one (62), and behind each baseline (13 back -
+# or, in a real building with floor seats behind the baskets, ENDS["back"]:
+# see FLOOR SEATS below), round at the corners (RC).
+ENDS = SPEC.get("ENDS")
+END_BACK = ENDS["back"] if ENDS else 13.0
+X0, X1, Y0, Y1 = -END_BACK, COURT_W + END_BACK, -12.0, 62.0
+RC = SPEC.get("RC", 8.0)
 
 
 def hexrgb(h, a=1.0):
@@ -136,6 +140,10 @@ def u_of_y_right(y):
 AISLES = []
 for x in (8, 34, 60, 86):
     AISLES += [u_of_x_far(x), u_of_x_near(x)]
+# (Ends moved out: the sides' straights longer, a section more at each.)
+if X0 + RC < -22:
+    for x in (-18, COURT_W + 18):
+        AISLES += [u_of_x_far(x), u_of_x_near(x)]
 for y in (0, 25, 50):
     AISLES += [u_of_y_left(y), u_of_y_right(y)]
 for i, s in enumerate(SEGS):
@@ -550,6 +558,144 @@ for a in AISLES + LOWER_EXTRA:
         band("riser", us, dm, Z[r], dm, Z[r] + rise / 2)
         band("stepLight", lit, dm - 0.02, Z[r] + 0.05, dm - 0.02, Z[r] + 0.25)
         band("stepLight", lit, D[r + 1] - 0.02, Z[r] + rise / 2 + 0.05, D[r + 1] - 0.02, Z[r] + rise / 2 + 0.25)
+
+
+# ---- FLOOR SEATS behind the baskets (ENDS - TD Garden) ----
+# A hockey building's floor runs far past the court's ends, and for
+# basketball the floor behind each basket is filled: behind the courtside
+# rows a low dark wall (the sign on its back, toward the stands), then rows
+# of black chairs on low risers - three blocks, an aisle either side of the
+# middle one - then a row of tables with their chairs, and only then the
+# Loge's front wall. All on the floor's own level, inside the stands' front.
+#   back: baseline to the Loge's front (ft); wall: (how far back, how
+#   high) the low wall; first: where the first riser starts; rows, pitch,
+#   rise: the chairs' rows, each so deep and so much higher than the one in
+#   front; aisles: across the floor (y); tables: a row of them at the back.
+SEAT_W_FLOOR = 1.75
+FLOOR_SEATS = []  # as SEATS (see row_seats): x, y, z, fx, fy, kind
+
+
+def end_off(b):
+    # How far in from each sideline's stands the stands' front is, b feet
+    # behind the baseline (round the corners, more).
+    dx = b - (END_BACK - RC)
+    if dx <= 0:
+        return 0.0
+    return RC - math.sqrt(max(0.0, RC * RC - dx * dx))
+
+
+def end_xy(side, b, y):
+    # b feet behind the left (side -1) or right (1) baseline.
+    return (-b if side < 0 else COURT_W + b, y)
+
+
+def end_quad(name, side, b0, b1, y0, y1, z0, z1, face):
+    # A flat (z0 == z1), an upright across (b0 == b1) or along (y0 == y1)
+    # piece, wound to look `face` - "up", "court", "stands", "lo", "hi"
+    # (toward low y or high y).
+    if face == "up":
+        pts = [(b0, y0, z0), (b1, y0, z0), (b1, y1, z0), (b0, y1, z0)]
+    elif face in ("court", "stands"):
+        pts = [(b0, y0, z0), (b0, y1, z0), (b0, y1, z1), (b0, y0, z1)]
+    else:
+        pts = [(b0, y0, z0), (b1, y0, z0), (b1, y0, z1), (b0, y0, z1)]
+    out = [(*end_xy(side, b, y), z) for b, y, z in pts]
+    # (Wound so the face's normal is the way it looks.)
+    want = {
+        "up": (0, 0, 1),
+        "court": (-side, 0, 0),
+        "stands": (side, 0, 0),
+        "lo": (0, -1, 0),
+        "hi": (0, 1, 0),
+    }[face]
+    a, b_, c = (np.array(q) for q in out[:3])
+    n = np.cross(b_ - a, c - a)
+    if n.dot(want) < 0:
+        out = list(reversed(out))
+    acc(name).poly(out)
+
+
+def end_split(y0, y1, holes):
+    # [y0, y1] cut round the aisles: (y0, y1, in an aisle) runs.
+    cuts = sorted({y0, y1} | {c for h in holes for c in (h[0] - h[1], h[0] + h[1]) if y0 < c < y1})
+    return [(a, b, any(abs((a + b) / 2 - h[0]) < h[1] for h in holes)) for a, b in zip(cuts, cuts[1:])]
+
+
+if ENDS:
+    MARGIN = 1.6  # the walkway along the Loge's front, beside the blocks
+    AISLE_HW = ENDS.get("aisleW", 3.6) / 2
+    holes = [(y, AISLE_HW) for y in ENDS["aisles"]]
+    wb, wh = ENDS["wall"]
+    wy0, wy1 = ENDS["wallY"]
+    rows, pitch, rise, first = ENDS["rows"], ENDS["pitch"], ENDS["rise"], ENDS["first"]
+    for side in (-1, 1):
+        # The floor itself, round to the stands' front: the court's floor
+        # (the game's) stops at the low wall.
+        ring = [P(u, 0, 0.0) for u in samples(0, L, 2.0)[:-1]]
+        ring = [q for q in ring if (q[0] < -wb if side < 0 else q[0] > COURT_W + wb)]
+        xw = -wb if side < 0 else COURT_W + wb
+        # (Round a point inside it, in order: it is convex.)
+        cx, cy = (xw + (X0 if side < 0 else X1)) / 2, (Y0 + Y1) / 2
+        poly = sorted(ring + [(xw, Y0, 0.0), (xw, Y1, 0.0)], key=lambda q: math.atan2(q[1] - cy, q[0] - cx))
+        for i in range(len(poly)):
+            a, b = poly[i], poly[(i + 1) % len(poly)]
+            tri = [(cx, cy, 0.0), a, b]
+            n = (a[0] - cx) * (b[1] - cy) - (a[1] - cy) * (b[0] - cx)
+            acc("tread").poly(tri if n > 0 else [tri[0], b, a])
+        # The low wall behind the courtside rows (dark; its sign's text is
+        # left off).
+        wt = 0.55
+        end_quad("fascia", side, wb, wb, wy0, wy1, 0.0, wh, "court")
+        end_quad("fascia", side, wb + wt, wb + wt, wy0, wy1, 0.0, wh, "stands")
+        end_quad("black", side, wb, wb + wt, wy0, wy1, wh, wh, "up")
+        end_quad("fascia", side, wb, wb + wt, wy0, wy0, 0.0, wh, "lo")
+        end_quad("fascia", side, wb, wb + wt, wy1, wy1, 0.0, wh, "hi")
+        # The risers, each a row of chairs; the last a row of tables.
+        prev = None  # the row in front: (y0, y1, its height)
+        n_all = rows + (1 if ENDS.get("tables") else 0)
+        for r in range(n_all):
+            b0 = first + r * pitch
+            b1 = END_BACK if r == rows else first + (r + 1) * pitch
+            h = rise * (r + 1)
+            off = end_off(b1)
+            y0, y1 = Y0 + off + MARGIN, Y1 - off - MARGIN
+            for ya, yb, aisle in end_split(y0, y1, holes):
+                end_quad("concrete" if aisle else "tread", side, b0, b1, ya, yb, h, h, "up")
+            end_quad("riser", side, b0, b0, y0, y1, prev[2] if prev else 0.0, h, "court")
+            if prev:
+                # (The row in front's back where this one is narrower.)
+                for ya, yb in ((prev[0], y0), (y1, prev[1])):
+                    if yb - ya > 0.05:
+                        end_quad("riser", side, b0, b0, ya, yb, 0.0, prev[2], "stands")
+            end_quad("riser", side, b0, b1, y0, y0, 0.0, h, "lo")
+            end_quad("riser", side, b0, b1, y1, y1, 0.0, h, "hi")
+            prev = (y0, y1, h)
+            # Its chairs (black, as the Loge's), facing the court; at the
+            # tables, behind them.
+            bs = b1 - 1.1
+            for ya, yb, aisle in end_split(y0, y1, holes):
+                if aisle:
+                    continue
+                n = int((yb - ya) / SEAT_W_FLOOR)
+                for k in range(n):
+                    y = ya + (yb - ya) * (k + 0.5) / n
+                    x, _ = end_xy(side, bs, y)
+                    FLOOR_SEATS.append((x, y, h + 1.45, -side, 0.0, "lower"))
+                if r == rows:
+                    # The tables: 6 ft each, in front of the chairs, black
+                    # tops on a dark skirt.
+                    tb0, tb1, tz = b0 + 0.4, b0 + 2.2, h + 2.45
+                    nt = max(1, int(round((yb - ya) / 6.2)))
+                    for k in range(nt):
+                        ta = ya + (yb - ya) * k / nt + 0.25
+                        tbb = ya + (yb - ya) * (k + 1) / nt - 0.25
+                        end_quad("fascia", side, tb0, tb1, ta, tbb, tz, tz, "up")
+                        end_quad("black", side, tb0, tb0, ta, tbb, tz - 0.12, tz, "court")
+                        end_quad("black", side, tb1, tb1, ta, tbb, tz - 0.12, tz, "stands")
+                        end_quad("riser", side, tb0 + 0.15, tb0 + 0.15, ta + 0.1, tbb - 0.1, h, tz - 0.12, "court")
+                        end_quad("black", side, tb0, tb1, ta, ta, tz - 0.12, tz, "lo")
+                        end_quad("black", side, tb0, tb1, tbb, tbb, tz - 0.12, tz, "hi")
+    print("floor seats", len(FLOOR_SEATS))
 
 
 # ---- The suites ----
@@ -1243,6 +1389,7 @@ for r in range(UR):
     row_seats(UD[r + 1] - 1.1, UZ[r], holes, "upper", VOM_SEATS if r < U_T1 else ())
 for d, z in RAFTER_SEATS:
     row_seats(d, z, [], "upper")
+SEATS += FLOOR_SEATS
 print("seats", len(SEATS))
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
@@ -1516,6 +1663,10 @@ KINDS = {"lower": 0, "bal": 1, "upper": 2}
 # is its front.
 FACE_FIX = os.environ.get("FACE_FIX") == "1"
 SEEN_FROM = [(47, 25, 10), (47, 25, 35), (12, 25, 20), (82, 25, 20), (47, 2, 22), (47, 48, 22), (22, 40, 50), (72, 10, 50), (47, 25, 70)]
+# (Over the floor seats behind the baskets too, if there are: the backs
+# of what stands on them look at the stands.)
+if ENDS:
+    SEEN_FROM += [(-END_BACK + 8, 25, 18), (COURT_W + END_BACK - 8, 25, 18)]
 
 
 def face_the_floor(objs):

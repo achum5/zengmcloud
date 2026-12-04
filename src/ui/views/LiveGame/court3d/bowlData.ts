@@ -108,6 +108,17 @@ const ANCHORS = [
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
+// How round the court's own floor is at its corners, laid in this bowl: as
+// round as the stands' front - unless the stands' ends are back past the
+// floor's (a real building's floor seats behind the baskets - see bowl.py
+// FLOOR SEATS), the bowl's own floor out to them.
+export const bowlEndsBack = (
+	bowl: Bowl | undefined,
+	floorX0: number,
+): boolean => !!bowl && bowl.anchors.x0 < floorX0 - 0.5;
+export const floorCorner = (bowl: Bowl | undefined, floorX0: number): number =>
+	!bowl || bowlEndsBack(bowl, floorX0) ? 0 : bowl.anchors.corner;
+
 export type Bowl = {
 	points: number;
 	// Feet a unit of position.
@@ -258,7 +269,7 @@ type ArenaBowl = {
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
-	garden: { v: 3, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+	garden: { v: 4, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 };
 export const arenaBowlKey = (
 	home: { abbrev?: string; region?: string } | undefined,
