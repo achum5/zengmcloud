@@ -447,7 +447,7 @@ type Scene = {
 	fence?: WebGLSync;
 	fencedAt: number;
 	lateCard?: { done: boolean; ms: number };
-	// (And with every other whole frame timed, the same small sums timed on
+	// (And with each whole frame timed, the log on, the same sums timed on
 	// the card - its own speed: see cardSpeed.ts.)
 	speedMs?: number;
 	// (And the board's screens and the shot clocks painted again and sent
@@ -1836,7 +1836,8 @@ export const prepGpu = (
 		if (probe === "whole") {
 			const done = waitCard();
 			sc.whole = { ms: done - wholeFrom, px: W * H, at: done };
-			sc.speedMs = !step && sc.looks % 2 === 0 ? cardSpeed(gl) : undefined;
+			// (Only with the log on: see Scene.fences.)
+			sc.speedMs = !step && sc.fences ? cardSpeed(gl) : undefined;
 		} else if (probe === "parts") {
 			sc.card = card;
 		}

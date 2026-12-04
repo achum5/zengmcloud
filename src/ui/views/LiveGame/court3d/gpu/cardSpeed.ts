@@ -13,7 +13,10 @@ import { compileSoon, type Prog } from "./gl.ts";
 
 const SIZE = 256;
 // (Each pixel's sums, so many times over.)
-const ROUNDS = 800;
+// (About 8 ms on Alex's iPhone: Safari tells the time to the ms, so a
+// card a third slower shows as 3 ms more. At 800, 2 to 6 ms, too close to
+// tell in a log of 2026-12-04.)
+const ROUNDS = 1600;
 
 const VERT = `#version 300 es
 void main() {
