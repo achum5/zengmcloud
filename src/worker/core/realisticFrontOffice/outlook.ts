@@ -1137,6 +1137,23 @@ export const outlookSettings = {
 	// careers; the best 30 left would have been 0.39 better) - arena,
 	// 2026-11-25, docs/smart-cpu.md. About 6 seconds a season.
 	youngCareers: 200,
+	// THE SEASONS A TEAM BUILDS TOWARD. From the second season of the outlook
+	// on, a point of strength counts at least what it does to a team with an
+	// even share of the title that season (worthAt) - not only what it does
+	// for a team as far behind as the outlook has it. The outlook plays a bad
+	// team's future out as if it stood pat, its holes filled with ordinary
+	// free agents, so seasons away it is still far behind, and its own good
+	// young players - whose primes are those seasons - did next to nothing
+	// for it: in two random-players leagues (2026-2034, tiered lottery) teams
+	// under .400 let 5 of 25 players 58+ and 27 or younger walk when their
+	// deals ran out, against 1 of 135 for teams at .550 or better, and sold
+	// others to contenders for more picks; to its own team a bad team's young
+	// 58+ was worth a median 13% of his market price, a good team's 80%. A
+	// GM building toward those seasons counts them as the seasons it means to
+	// be in the race, by when it will have added to what it has. Next season
+	// counts half of it: there is one summer to build in. With the smart CPU
+	// on vanilla's rules (smartVanillaOn), where it was measured.
+	buildToward: true,
 };
 
 // Measured in arena leagues: players on a team all season missed 6.5% of its
@@ -1178,6 +1195,7 @@ export const teamOutlookSettings = new Map<
 			| "wantedOnly"
 			| "boom"
 			| "floorNow"
+			| "buildToward"
 		>
 	>
 >();
@@ -1206,7 +1224,8 @@ const outlookSettingFor = <
 		| "injuryByAge"
 		| "wantedOnly"
 		| "boom"
-		| "floorNow",
+		| "floorNow"
+		| "buildToward",
 >(
 	tid: number,
 	key: K,
@@ -4851,10 +4870,79 @@ export const seasonValue = (
 	tid?: number,
 ) => {
 	const { title, playoff } = curvesFor(outlook, tid);
-	return (
-		PATIENCE ** y *
-		(curveAt(title[y]!, s) + playoffWeightOf(outlook) * curveAt(playoff[y]!, s))
-	);
+	return PATIENCE ** y * worthAt(outlook, title[y]!, playoff[y]!, y, s, tid);
+};
+
+// A season's title and playoff chances at this strength, as a team counts
+// them (seasonValue, franchiseValue): building toward it (buildToward), a
+// team far behind counts each point it is short of an even share of the
+// title at no less than a point is worth there.
+const BUILD_SEASONS = 2;
+const raceCache = new WeakMap<
+	Curve,
+	{
+		playoff: Curve;
+		weight: number;
+		numTeams: number;
+		at: number;
+		worth: number;
+		slope: number;
+	}
+>();
+const raceOf = (
+	outlook: Pick<LeagueOutlook, "ambition" | "numTeams">,
+	title: Curve,
+	playoff: Curve,
+	weight: number,
+) => {
+	let race = raceCache.get(title);
+	if (
+		!race ||
+		race.playoff !== playoff ||
+		race.weight !== weight ||
+		race.numTeams !== outlook.numTeams
+	) {
+		const share = 1 / Math.max(2, outlook.numTeams);
+		const at = (Math.log(share / (1 - share)) - title.a) / title.b;
+		const t = curveAt(title, at);
+		const p = curveAt(playoff, at);
+		race = {
+			playoff,
+			weight,
+			numTeams: outlook.numTeams,
+			at,
+			worth: t + weight * p,
+			slope: title.b * t * (1 - t) + weight * playoff.b * p * (1 - p),
+		};
+		raceCache.set(title, race);
+	}
+	return race;
+};
+const worthAt = (
+	outlook: Pick<LeagueOutlook, "ambition" | "numTeams">,
+	title: Curve,
+	playoff: Curve,
+	y: number,
+	s: number,
+	tid?: number,
+) => {
+	const weight = playoffWeightOf(outlook);
+	const worth = curveAt(title, s) + weight * curveAt(playoff, s);
+	if (
+		y === 0 ||
+		tid === undefined ||
+		!(title.b > 0) ||
+		!smartVanillaOn() ||
+		!outlookSettingFor(tid, "buildToward")
+	) {
+		return worth;
+	}
+	const race = raceOf(outlook, title, playoff, weight);
+	if (!(s < race.at)) {
+		return worth;
+	}
+	const building = Math.min(1, y / BUILD_SEASONS);
+	return worth + building * (race.worth - race.slope * (race.at - s) - worth);
 };
 
 // The title and playoff curves a team prices by: its own measuredUncertainty's
@@ -4901,11 +4989,8 @@ export const franchiseValue = (
 	const { title, playoff } = curvesFor(outlook, tid);
 	let value = 0;
 	for (const [y, s] of strengths.entries()) {
-		const weight = PATIENCE ** y;
 		value +=
-			weight *
-			(curveAt(title[y]!, s) +
-				playoffWeightOf(outlook) * curveAt(playoff[y]!, s));
+			PATIENCE ** y * worthAt(outlook, title[y]!, playoff[y]!, y, s, tid);
 	}
 	for (const x of moneyOf.get(strengths) ?? []) {
 		if (x !== undefined) {

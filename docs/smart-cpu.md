@@ -3624,3 +3624,66 @@ win 4-8 top 7 picks of their own and miss the playoffs for 13-15 seasons. In
 arena 411 27 of 28 top 7 picks were still with the team that drafted them
 four seasons on, most 55-67 overall: the picks are kept, they become average
 players. How a team builds around them is a question for any draft type.
+
+## The seasons a team builds toward (2026-12-04)
+
+The owner asked whether stuck teams (several top 7 picks, no playoffs) were
+just unlucky. Partly (/mnt/project-files/tiered-lottery/stuck-teams.md): in
+random-players leagues top 7 picks mostly become 60-65s. But stuck teams also
+lose the ones who turn good. In two 8-season tiered leagues (arena 411, all
+30 teams Smart CPU) teams under .400 let 5 of 25 players 58+ and 27 or
+younger walk at the end of their deals, against 1 of 135 for teams at .550+,
+and sold others to contenders for more picks. The owner: "yes go ahead".
+
+**Why.** A player is worth the titles he adds. The outlook plays a bad
+team's future out as if it stood pat, its holes filled with ordinary free
+agents, so years out it is still far behind, where the title curve is flat:
+a 25-year-old 69 added 4-7 points a season for five seasons and moved its
+title chances from 0.4% to 1% (`youngWorthProbe`, arena 411 at the 2034
+preseason). To their own teams, bad teams' players 58+ and 25 or younger
+were worth a median 13% of their market price; good teams' 80%.
+
+**What changed** (`outlookSettings.buildToward`, `worthAt` in outlook.ts).
+From the second season of the outlook on, a point of strength counts at
+least what it does to a team with an even share of the title that season (a
+30th, with 30 teams): below that strength the season's worth runs on a line
+at the curve's slope there, not down the flat end of the curve. Next season
+counts half of it (one summer to build in); this season is as it was, so
+nothing about this season's games, play-through or the deadline changes.
+Bad teams' young 58+ now read at 43-60% of their price (good teams' about
+the same as before); their market prices barely moved (0.41 to 0.43).
+Smart CPU on vanilla's rules only.
+
+**Measured** (`buildTowardProbe`, the two saved leagues from the 2034
+preseason, half the teams each way and each way round, 4 seasons, 240
+team-seasons a side):
+
+|                                       | with | without |
+| ------------------------------------- | ---- | ------- |
+| win%                                  | .514 | .486    |
+| titles                                | 10   | 6       |
+| series won                            | 123  | 117     |
+| playoff trips                         | 137  | 119     |
+| seasons under .250                    | 17   | 26      |
+| seasons .430-.570                     | 73   | 48      |
+| young 58+ traded away by teams < .400 | 7    | 12      |
+| ... for picks only                    | 3    | 5       |
+
+- The same team in the same league, with against without: teams under .400
+  in 2033 won 2.1, 1.6 and 0.8 games more in seasons 2-4; middle teams 4.0,
+  5.6, 2.8.
+- More middle seasons, from fewer bottom ones (.250-.430: 62 to 73). The
+  middle teams made the playoffs more (47 trips to 24) and won 2 series
+  between them (none without). Four seasons is too short to say whether
+  they climb on or settle there.
+- Re-signing: no team with it turned down a young 58+ (0 of 136 decided);
+  1 of 119 without. The bad teams' young players who still walked (3 of 12
+  with, 0 of 11 without, small numbers) were unwilling - their mood, which
+  only winning moves.
+- Same speed (an outlook and the market's prices in 14 s against 13 s).
+
+Found on the way: a human's offer was counted among the three best offers
+in hand when the market asked whether another team would give more
+(`bestRealOffer`, `beat`), and a bidder's want past what the seller needs is
+no bound on its offer's worth, so the market stopped before the team that
+would. Now only real offers set where it stops (worth.test.ts, the market).

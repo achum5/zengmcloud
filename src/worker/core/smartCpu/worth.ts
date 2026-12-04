@@ -2214,9 +2214,14 @@ export class SmartView {
 		// The next best offer's worth to the seller: what the winner must
 		// beat (the market trims its offer to about that).
 		let second = Number.NEGATIVE_INFINITY;
-		// The three best worths in hand, `beat` among them: asked down to the
-		// third.
-		const top: number[] = beat !== undefined ? [beat] : [];
+		// The three best worths in hand: asked down to the third. Not `beat`
+		// among them: a bidder's want past what the seller needs is no bound
+		// on what its offer is worth to the seller (the premiums on what it
+		// gets count too), so with a human's offer as the third, the market
+		// stopped short of the team that would really give more - in an arena
+		// league a seller took a 63 for a 53 at 0.0054 of a title, when its
+		// next bidder down offered 0.0062 (worth.test.ts, the market).
+		const top: number[] = [];
 		const inHand = (worth: number) => {
 			top.push(worth);
 			top.sort((a, b) => b - a);

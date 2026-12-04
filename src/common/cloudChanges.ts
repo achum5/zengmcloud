@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1010,
+		date: "2026-12-04",
+		text: "Smart CPU: rebuilding teams value their good young players more. A bad team now counts the seasons it is building toward, when he and its other young players will be in their primes, so it is much slower to trade him to a contender for more picks and wants to re-sign him when his deal ends. In test leagues, teams that think this way won more and spent fewer seasons at the bottom.",
+	},
+	{
 		n: 1009,
 		date: "2026-12-04",
 		text: "Team banners on Team History and under the finals in the playoff bracket are as tall as the game's own banners, so a wide one (like the Bucks' titles) is wide enough to read. A team that hangs several titles on one banner shows each title on its own.",

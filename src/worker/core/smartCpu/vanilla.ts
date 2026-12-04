@@ -185,6 +185,15 @@ export const smartVanillaSigning = (
 		return best?.p;
 	});
 
+// For probes: each re-signing decided (test/smart/buildTowardProbe.test.ts).
+export const reSignWatchers: ((x: {
+	pid: number;
+	tid: number;
+	amount: number;
+	net: number;
+	p: Player;
+}) => void)[] = [];
+
 // Whether a CPU team re-signs him on what he asks: if it is better off with
 // him on those terms than without him.
 export const smartVanillaReSign = (
@@ -196,12 +205,14 @@ export const smartVanillaReSign = (
 		await prepareSignings(outlook, [p]);
 		await ensureRetention(outlook, [p], p.tid);
 		const h = await viewFor(outlook).holdingsOf(p.tid);
-		return (
-			smartSigningPrice(
-				outlook,
-				{ tid: p.tid, players: h.players, picks: h.picks },
-				p,
-				contract,
-			).net > 0
+		const { net } = smartSigningPrice(
+			outlook,
+			{ tid: p.tid, players: h.players, picks: h.picks },
+			p,
+			contract,
 		);
+		for (const watch of reSignWatchers) {
+			watch({ pid: p.pid, tid: p.tid, amount: contract.amount, net, p });
+		}
+		return net > 0;
 	});
