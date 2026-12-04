@@ -81,7 +81,8 @@ export type BenchCut =
 	| "fans"
 	| "board"
 	| "asMade"
-	| "oldWork";
+	| "oldWork"
+	| "oneCopy";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -95,24 +96,25 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
-// (The scoreboard's screens painted again and drawn; what working out of
-// each point of the men only what each way they are drawn needs saves -
-// see men.ts menVert: here, the old way, one program for all of them, each
-// point's own numbers fetched for each, its programs made as the test
-// starts - then the men for the scale of it, the stands. On 2026-12-04,
-// the baskets, table, seats and what is round the benches - 88k faces a
-// frame - saved 0 to 2 ms, and the bodies' faces in the order they were
-// made - see faceOrder.ts - cost 2 ms more (15.7 against 13.5 to 14):
-// neither here now.)
+// (The men's numbers sent into one copy on the card each frame, as before -
+// see men.ts COPIES; then their reflections and shadows, their heads, the
+// men for the scale of it. On 2026-12-04 every test from a game begun the
+// card's slow way - 13 to 17 ms a frame from a minute or so into it, the
+// same faces - was its fast way, 9 ms, from the first as it is after no
+// men on, and never after no bodies: which of the men's own puts it right
+// is the first of these with as it is fast after it. The scoreboard
+// painted again (0 to 0.7 ms), the men's old programs (0.3), the stands
+// (0 to 1.1), the baskets, table and seats (0 to 2), the bodies' faces in
+// the order they were made (2 more: see faceOrder.ts): none here now.)
 const STEPS: readonly BenchStep[] = [
 	AS_IS,
-	{ name: "no scoreboard", free: true, ahead: true, cut: "board" },
+	{ name: "numbers in one copy", free: true, ahead: true, cut: "oneCopy" },
 	AS_IS,
-	{ name: "old body work", free: true, ahead: true, cut: "oldWork" },
+	{ name: "no reflections or shadows", free: true, ahead: true, cut: "under" },
+	AS_IS,
+	{ name: "no heads", free: true, ahead: true, cut: "heads" },
 	AS_IS,
 	{ name: "no men", free: true, ahead: true, cut: "men" },
-	AS_IS,
-	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
 	AS_IS,
 ];
 // (Their hair too, when it is on as the test starts - the 3D Heads setting

@@ -81,6 +81,9 @@ export type Meter = {
 	clocksSent: number;
 	// Since the log's last line, each frame as it came (see lateText).
 	lates: Lates;
+	// (And of the frames begun on time asked whether the card was through
+	// the one before yet, how many it was not - see scene.ts startCard.)
+	starts: { asked: number; busy: number };
 	// (Let go of at once each frame: gone by the next if the browser
 	// cleared up between them.)
 	clearRef?: WeakRef<object>;
@@ -159,6 +162,7 @@ export const makeMeter = (): Meter => ({
 	boardSent: 0,
 	clocksSent: 0,
 	lates: noLates(),
+	starts: { asked: 0, busy: 0 },
 });
 // The frames since the log's last line, a second, and what share of them
 // each shot took (a shot under a tenth of them left unsaid).
@@ -320,6 +324,7 @@ export const meterTick = (
 		men,
 		whole,
 		lateCard,
+		startCard,
 		board = 0,
 		clocks = 0,
 		where,
@@ -342,6 +347,9 @@ export const meterTick = (
 		// Begun late: whether the card was through the frame before yet,
 		// and how long it took to say (see gpu/scene.ts Scene.fences).
 		lateCard?: { done: boolean; ms: number };
+		// Begun on time, now and then: whether the card was still on the
+		// frame before.
+		startCard?: boolean;
 		// The scoreboard's screens painted again and sent up this frame
 		// (see gpu/scene.ts).
 		board?: number;
@@ -418,6 +426,10 @@ export const meterTick = (
 		renderTaken();
 		slowOut(m, now);
 		return;
+	}
+	if (startCard !== undefined) {
+		m.starts.asked += 1;
+		m.starts.busy += startCard ? 1 : 0;
 	}
 	// (And the page's own drawing since the frame before - see renderTime.ts.)
 	parts = { ...parts, page: renderTaken() };
@@ -616,10 +628,15 @@ export const meterTick = (
 		m.loggedAt = now;
 		const since = sinceText(m, now);
 		const lates = lateText(m.lates);
+		const starts =
+			m.starts.asked > 0
+				? ` · card still on the frame before as one began on time: ${m.starts.busy} of ${m.starts.asked}`
+				: "";
 		logLine(
-			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText()}${lates ? ` · ${lates}` : ""}${since ? ` · ${since}` : ""}`,
+			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText()}${lates ? ` · ${lates}` : ""}${starts}${since ? ` · ${since}` : ""}`,
 		);
 		m.lates = noLates();
+		m.starts = { asked: 0, busy: 0 };
 		m.since = { from: now, n: 0, shots: new Map(), paused: 0 };
 		m.wholes = [];
 	}
