@@ -48,7 +48,6 @@ import type {
 	Awards,
 } from "../../common/types.ts";
 import type {
-	CollegeAlum,
 	CollegeGame,
 	CollegeScheduleGame,
 	CollegeStatsRow,
@@ -100,8 +99,7 @@ export type Store =
 	| "schoolSeasons"
 	| "collegeSchedule"
 	| "collegeGames"
-	| "collegeStats"
-	| "collegeAlumni";
+	| "collegeStats";
 export type Index =
 	| "draftPicksBySeason"
 	| "draftPicksByTid"
@@ -150,7 +148,6 @@ export const STORES: Store[] = [
 	"collegeSchedule",
 	"collegeGames",
 	"collegeStats",
-	"collegeAlumni",
 ];
 const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 
@@ -521,13 +518,6 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		// No getData on purpose: about 6,000 box scores a season, read on
 		// demand (a box score, a school's schedule) straight from disk.
 	},
-	// College players who left without reaching the pros (CollegeAlum):
-	// about a thousand a season, read on demand, like box scores.
-	collegeAlumni: {
-		pk: "pid",
-		pkType: "number",
-		autoIncrement: false,
-	},
 	collegeStats: {
 		pk: "rid",
 		pkType: "string",
@@ -818,7 +808,6 @@ class Cache {
 	>;
 	collegeSchedule: StoreAPI<CollegeScheduleGame, CollegeScheduleGame, number>;
 	collegeGames: StoreAPI<CollegeGame, CollegeGame, number>;
-	collegeAlumni: StoreAPI<CollegeAlum, CollegeAlum, number>;
 	collegeStats: StoreAPI<
 		CollegeStatsRow,
 		CollegeStatsRow,
@@ -871,7 +860,6 @@ class Cache {
 		this.schoolSeasons = new StoreAPI(this, "schoolSeasons");
 		this.collegeSchedule = new StoreAPI(this, "collegeSchedule");
 		this.collegeGames = new StoreAPI(this, "collegeGames");
-		this.collegeAlumni = new StoreAPI(this, "collegeAlumni");
 		this.collegeStats = new StoreAPI(this, "collegeStats");
 		this.teamSeasons = new StoreAPI(this, "teamSeasons");
 		this.teamStats = new StoreAPI(this, "teamStats");
@@ -1063,16 +1051,6 @@ class Cache {
 				if (cursor) {
 					this._maxIds[store] = cursor.value[storeInfo.pk];
 				}
-				// A college player who left for the alumni store keeps his
-				// pid, so it's never given out again.
-				if (store === "players") {
-					const alum = await transaction
-						.objectStore("collegeAlumni")
-						.openCursor(undefined, "prev");
-					if (alum && alum.value.pid > this._maxIds.players) {
-						this._maxIds.players = alum.value.pid;
-					}
-				}
 			}
 		}
 	}
@@ -1131,13 +1109,10 @@ class Cache {
 		}
 
 		for (const store of STORES) {
-			// (Players' highest pid also looks at the college alumni.)
-			const stores: Store[] =
-				store === "players" ? ["players", "collegeAlumni"] : [store];
 			if (local.autoSave) {
-				await this._loadStore(store, db.transaction(stores), season2, false);
+				await this._loadStore(store, db.transaction([store]), season2, false);
 			} else if (storeInfos[store].getDataWithAutoSaveDisabled) {
-				await this._loadStore(store, db.transaction(stores), season2, true);
+				await this._loadStore(store, db.transaction([store]), season2, true);
 			}
 		}
 

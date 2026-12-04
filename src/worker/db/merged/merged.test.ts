@@ -24,6 +24,7 @@ import { player, team } from "../../core/index.ts";
 import { g } from "../../util/index.ts";
 import Cache, { STORES } from "../Cache.ts";
 import { connectLeague, idb } from "../index.ts";
+import { collegeDeaths } from "../../core/collegeLevel/deaths.ts";
 
 const SEASON = 2016;
 
@@ -342,6 +343,24 @@ describe("players selectors", () => {
 		);
 	});
 
+	test("college retirees die in the season drawn for them", async () => {
+		const retiree = (pid: number, deathYear: number) => {
+			const p = makePlayer(pid, { tid: PLAYER.RETIRED, retiredYear: SEASON });
+			p.school = { sid: 0, year0: SEASON - 4, deathYear };
+			return p;
+		};
+		await idb.league.put("players", retiree(1, SEASON));
+		await idb.league.put("players", retiree(2, SEASON + 1));
+		await idb.league.put("players", retiree(3, SEASON));
+		// The cache's copy of 3 has him dying later: it wins.
+		await idb.cache.players.put(retiree(3, SEASON + 2));
+		await idb.cache.players.put(retiree(4, SEASON));
+
+		const died = await collegeDeaths(SEASON);
+		assert.deepStrictEqual(died.map((p) => p.pid).sort(), [1, 4]);
+		assert.strictEqual((await idb.cache.players.get(1))?.diedYear, SEASON);
+	});
+
 	test("tid only reads from the cache", async () => {
 		await idb.league.put("players", makePlayer(1, { tid: 5 }));
 		await idb.cache.players.put(makePlayer(2, { tid: 5 }));
@@ -382,6 +401,10 @@ describe("players selectors", () => {
 			}
 			if (Math.random() < 0.3) {
 				p.watch = 1;
+			}
+			// A college level's retiree, his death year drawn already.
+			if (retired && Math.random() < 0.3) {
+				p.school = { sid: 0, year0: draftYear - 2, deathYear: SEASON + 5 };
 			}
 			return p;
 		};
@@ -462,6 +485,22 @@ describe("players selectors", () => {
 					(p) => p.tid === PLAYER.RETIRED && p.draft.year >= minDraftYear,
 				),
 				`retired minDraftYear ${minDraftYear}`,
+			);
+			assert.deepStrictEqual(
+				pids(
+					await idb.merged.players.getAll({
+						retired: true,
+						minDraftYear,
+						withoutDeathYears: true,
+					}),
+				),
+				expected(
+					(p) =>
+						p.tid === PLAYER.RETIRED &&
+						p.draft.year >= minDraftYear &&
+						p.school?.deathYear === undefined,
+				),
+				`retired minDraftYear ${minDraftYear} withoutDeathYears`,
 			);
 		}
 

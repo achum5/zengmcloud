@@ -3,6 +3,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import type { Conditions, PhaseReturn, Player } from "../../../common/types.ts";
 import { NotEnoughTeamsError } from "../draft/genOrder.ts";
+import { collegeDeaths, probDeath } from "../collegeLevel/deaths.ts";
 
 const newPhaseDraft = async (conditions: Conditions): Promise<PhaseReturn> => {
 	// In case some weird situation results in games still in the schedule, clear them
@@ -13,8 +14,13 @@ const newPhaseDraft = async (conditions: Conditions): Promise<PhaseReturn> => {
 	// already. If that's not true, congrats on immortality!
 	const currentSeason = g.get("season");
 	const playersWhoDied: Player[] = [];
+	// (A college level's retirees have their death years drawn already.)
 	await idb.merged.players.forEach(
-		{ retired: true, minDraftYear: currentSeason - 110 },
+		{
+			retired: true,
+			minDraftYear: currentSeason - 110,
+			withoutDeathYears: true,
+		},
 		(p) => {
 			if (typeof p.diedYear === "number") {
 				return;
@@ -26,10 +32,7 @@ const newPhaseDraft = async (conditions: Conditions): Promise<PhaseReturn> => {
 			}
 
 			// Formula badly fit to http://www.ssa.gov/oact/STATS/table4c6.html
-			const probDeath =
-				0.0001165111 * Math.exp(0.0761889274 * (currentSeason - p.born.year));
-
-			if (Math.random() < probDeath) {
+			if (Math.random() < probDeath(currentSeason - p.born.year)) {
 				p.diedYear = currentSeason;
 				playersWhoDied.push(p);
 			}
@@ -37,6 +40,7 @@ const newPhaseDraft = async (conditions: Conditions): Promise<PhaseReturn> => {
 	);
 
 	await idb.cache.players.putAll(playersWhoDied);
+	await collegeDeaths(currentSeason);
 
 	await draft.genPlayers(currentSeason);
 

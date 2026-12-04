@@ -1,9 +1,6 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
-import type {
-	CollegeAlum,
-	SchoolSeason,
-} from "../../../common/collegeTypes.ts";
+import type { SchoolSeason } from "../../../common/collegeTypes.ts";
 import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -19,6 +16,7 @@ import {
 import { makeCollegeSchedule, PRO_SEASON_CALENDAR_DAYS } from "./schedule.ts";
 import { simCollegeGames } from "./sim.ts";
 import { noteCollege } from "./speedLog.ts";
+import { drawDeathYear } from "./deaths.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
 // when the pro regular season starts, a share of the college calendar after
@@ -159,37 +157,10 @@ export const finishCollegeRegularSeason = async () => {
 	await playThrough(Infinity);
 };
 
-// A college player leaving without reaching the pros becomes a college alum
-// (CollegeAlum): his page's worth, kept out of the players store, so pro
-// screens and the yearly walks over retired players never read him.
-export const toAlumni = async (p: Player, season: number) => {
-	const ratings = p.ratings.at(-1)!;
-	const alum: CollegeAlum = {
-		pid: p.pid,
-		firstName: p.firstName,
-		lastName: p.lastName,
-		born: p.born,
-		hgt: p.hgt,
-		weight: p.weight,
-		pos: ratings.pos,
-		school: p.school!,
-		college: p.college,
-		season,
-		ratings: { ...ratings },
-	};
-	if (p.face) {
-		alum.face = p.face;
-	}
-	if (p.imgURL) {
-		alum.imgURL = p.imgURL;
-	}
-	await idb.cache.collegeAlumni.put(alum);
-	await idb.cache.players.delete(p.pid);
-};
-
 // The college season is over (the pro draft lottery): seniors out of
 // eligibility leave, and so do the underclassmen ready for the pros.
-// Until the draft pipeline is built they all become college alumni here.
+// Until the draft pipeline is built they all retire here, full players
+// (Alex, 2026-12-04), their death years drawn now (deaths.ts).
 export const collegeSeasonEnd = async () => {
 	if (!collegeLevelOn()) {
 		return;
@@ -217,7 +188,10 @@ export const collegeSeasonEnd = async () => {
 		if (exit) {
 			p.school.exit = exit;
 			p.college = schools.get(p.school.sid)?.name ?? "";
-			await toAlumni(p, season);
+			p.draft.year = season;
+			p.school.deathYear = drawDeathYear(p.born.year, season);
+			await player.retire(p, undefined, { logRetiredEvent: false });
+			await idb.cache.players.put(p);
 		}
 	}
 	noteCollege(performance.now() - t0, 0, 0);

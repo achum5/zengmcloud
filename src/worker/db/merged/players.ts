@@ -11,7 +11,9 @@ export type PlayersSelector = Exclusive<
 	// number or [min, max]. Only works for players in the cache, so not retired players.
 	| { tid: number | [number, number] }
 	| { retiredYear: number }
-	| { retired: true; minDraftYear: number }
+	// withoutDeathYears: minus college players whose death year is already
+	// drawn (collegeLevel/deaths.ts), and without reading them.
+	| { retired: true; minDraftYear: number; withoutDeathYears?: true }
 	// All except draft prospects
 	| { activeAndRetired: true }
 	// Everyone in the cache except retired players, which includes draft prospects
@@ -90,13 +92,46 @@ async function* retiredYearFromDb(retiredYear: number) {
 // Each year's range stops short of retiredYear Infinity, so the active
 // players who share the index (a whole college league's worth) are never
 // read, and a year is one getAll rather than a cursor step per player.
-async function* retiredFromDb(minDraftYear: number) {
+async function* retiredFromDb(
+	minDraftYear: number,
+	withoutDeathYears: boolean,
+) {
+	// A college level's retirees (about a thousand a season) are left out
+	// by key, never read.
+	const skip = withoutDeathYears
+		? new Set(
+				await idb.league.getAllKeysFromIndex("players", "school.deathYear"),
+			)
+		: undefined;
 	const lastYear = g.get("season") + 10;
 	for (let year = minDraftYear; year <= lastYear; year++) {
+		const range = IDBKeyRange.bound(
+			[year, -Infinity],
+			[year, Infinity],
+			false,
+			true,
+		);
+		if (skip && skip.size > 0) {
+			const pids = (
+				await idb.league.getAllKeysFromIndex(
+					"players",
+					"draft.year, retiredYear",
+					range,
+				)
+			).filter((pid) => !skip.has(pid));
+			const store = idb.league.transaction("players").store;
+			const rows = await Promise.all(pids.map((pid) => store.get(pid)));
+			for (const value of rows) {
+				if (value) {
+					yield { value };
+				}
+			}
+			continue;
+		}
 		const rows = await idb.league.getAllFromIndex(
 			"players",
 			"draft.year, retiredYear",
-			IDBKeyRange.bound([year, -Infinity], [year, Infinity], false, true),
+			range,
 		);
 		for (const value of rows) {
 			yield { value };
@@ -107,7 +142,9 @@ async function* retiredFromDb(minDraftYear: number) {
 		.transaction("players")
 		.store.index("draft.year, retiredYear")
 		.iterate(IDBKeyRange.lowerBound([lastYear + 1]))) {
-		yield cursor;
+		if (!skip?.has(cursor.primaryKey)) {
+			yield cursor;
+		}
 	}
 }
 
@@ -166,10 +203,13 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 
 		if (selector.retired) {
 			const minDraftYear = selector.minDraftYear;
+			const withoutDeathYears = !!selector.withoutDeathYears;
 			return {
-				fromDb: () => retiredFromDb(minDraftYear),
+				fromDb: () => retiredFromDb(minDraftYear, withoutDeathYears),
 				matches: (p) =>
-					p.tid === PLAYER.RETIRED && p.draft.year >= minDraftYear,
+					p.tid === PLAYER.RETIRED &&
+					p.draft.year >= minDraftYear &&
+					!(withoutDeathYears && p.school?.deathYear !== undefined),
 			};
 		}
 
