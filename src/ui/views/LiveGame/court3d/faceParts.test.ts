@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
 	type FaceParts,
@@ -102,6 +101,16 @@ const FACES_JS: {
 	},
 ];
 
+// A part's file as built (public/img/heads/parts) - node's fs, kept out
+// of the page build.
+const readPart = async (part: string) => {
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const f: Uint8Array = fs.readFileSync(`public/img/heads/parts/${part}.bin`);
+	return parsePart(
+		f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer,
+	);
+};
+
 describe("faces.js parts as 3D objects", () => {
 	test("each part placed with faces.js's own transform", () => {
 		for (const { f, fat, bbox, want } of FACES_JS) {
@@ -187,12 +196,9 @@ describe("faces.js parts as 3D objects", () => {
 		expect([...r.z]).toEqual([0, 85, 255, 1, 2, 3]);
 		expect([...r.d]).toEqual([9, 9, 9, 9, 9, 200]);
 	});
-	test("each line on his face a crease in his skin, nothing drawn", () => {
+	test("each line on his face a crease in his skin, nothing drawn", async () => {
 		for (const part of ["eyeLine", "smileLine", "miscLine"]) {
-			const f = readFileSync(`public/img/heads/parts/${part}.bin`);
-			const kit = parsePart(
-				f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength),
-			);
+			const kit = await readPart(part);
 			const ids = Object.keys(kit.ids);
 			expect(ids.length, part).toBeGreaterThan(3);
 			for (const id of ids) {
@@ -204,11 +210,33 @@ describe("faces.js parts as 3D objects", () => {
 			}
 		}
 		// (Blush and freckles the color of his skin, not lines.)
-		const f = readFileSync("public/img/heads/parts/miscLine.bin");
-		const misc = parsePart(
-			f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength),
-		);
+		const misc = await readPart("miscLine");
 		expect(misc.ids.blush).toBeUndefined();
 		expect(misc.ids.freckles1).toBeUndefined();
+	});
+	test("each nose a real one: no finer than before, dark up its nostrils, its shadow on his lip under it", async () => {
+		const kit = await readPart("nose");
+		expect(Object.keys(kit.ids).length).toBe(17);
+		for (const [id, one] of Object.entries(kit.ids)) {
+			// (As many triangles as ever, each level: nothing more to draw.)
+			expect(one.lods.length, id).toBe(3);
+			one.lods.forEach((l, i) => {
+				expect(l.idx.length / 3, `${id} ${i}`).toBeLessThanOrEqual(
+					[1400, 450, 140][i]!,
+				);
+			});
+			// (Dark up its nostrils.)
+			expect(Math.max(...one.lods[0]!.shade), id).toBeGreaterThan(150);
+			// (Its shade on his face: darkest under it, nothing at its edges.)
+			const r = one.relief!;
+			const at = (i: number, j: number) => r.d[j * r.w + i]!;
+			expect(Math.max(...r.d), id).toBeGreaterThan(60);
+			for (let i = 0; i < r.w; i++) {
+				expect(at(i, 0), id).toBe(0);
+				expect(at(i, r.h - 1), id).toBe(0);
+			}
+			// (No height of its own there: its mesh is it.)
+			expect(Math.max(...r.z), id).toBe(0);
+		}
 	});
 });

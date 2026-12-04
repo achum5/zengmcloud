@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1007,
+		date: "2026-12-04",
+		text: "3D heads: every nose is built like a real one now. A bridge that rises from between the eyes and rounds over into the cheeks, a tip with real shape to it, nostril wings with a soft crease round them, real nostrils underneath, and the soft shadow a nose casts on the lip under the arena lights. Each player keeps his own nose: big, small, wide, long or turned up.",
+	},
+	{
 		n: 1006,
 		date: "2026-12-04",
 		text: "3D heads: the lines on a player's face are real creases in his skin now, not drawn on. Smile lines, bags under the eyes, crow's feet, frown lines and forehead lines sit exactly where his face has them and catch the light like real wrinkles. Blush is a soft flush and freckles are real freckles. Faces are fuller and rounder too: the face wraps around instead of sitting flat, the bridge of the nose rises from between the eyes instead of a hole there, and cheeks have the soft fullness of a real (lean) face.",

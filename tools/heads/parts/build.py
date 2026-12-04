@@ -33,6 +33,10 @@ for id in only or M.IDS:
         vv, ff = kit.decimate(vv, ff, target)
         lods.append((vv - off, kit.normals(field, vv), shade(vv), ff))
     items[id] = {"bbox": tr[id]["bbox"], "lods": lods}
+    # (Its shade on his face round it, if it casts one.)
+    if hasattr(M, "face_shade"):
+        x0, y0, res, Hh, Dd = M.face_shade(id, field, box)
+        items[id]["relief"] = {"x0": x0 - off[0], "y0": y0 - off[1], "res": res, "H": Hh, "D": Dd}
     print(id, len(f), "->", [len(l[3]) for l in lods], flush=True)
 n = kit.pack(out, {"part": M.PART, **M.HEAD}, {k: items[k] for k in M.IDS if k in items})
 print("wrote", out, n, "bytes")

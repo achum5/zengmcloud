@@ -46,6 +46,11 @@ module) and the repo's node_modules (Playwright, faces.js).
      holes: holes tear the decimation).
    - Parts drawn twice (eyes, brows, ears, smile lines): sculpt the first
      copy; faces.js's transform mirrors the second.
+   - Optional `face_shade(id, field, box) -> (x0, y0, res, H, D)`: what the
+     part does to the face round it, packed as a `relief` beside its levels
+     of detail (see Lines below; the game adds it the same way). The nose
+     gives no height there (H zeros) and only its shade: shut in round its
+     foot, and its shadow on his lip under it from the lights over him.
 3. `python3 tools/heads/parts/build.py <part> [id,id]` writes
    `public/img/heads/parts/<part>.bin` (format `FPK1`, see `kit.pack`).
    Given ids, only those are rebuilt.
@@ -55,6 +60,24 @@ module) and the repo's node_modules (Playwright, faces.js).
    no drawn lines, only the real nose).
 5. Look at it on the turntable (real game code, Drawn 3D heads): project
    files `face-parts/tools/tt` (`./shot.sh out.png 'faces=[["nose6",1]]'`).
+
+## Noses (nose.py)
+
+Built as a real nose is (Daniel, Farkas): a bridge flat across its top and
+round over its shoulders, walls falling to the cheeks and turning out into
+them (no edges); broad and low at its root, a real nose's spread down its
+length however far out it stands (`SPREAD`); its lower third one mass out to
+its wings; a two-domed tip a little proud of the bridge (supratip break), at
+least `TIP_OF_WINGS` as wide as the wings; each wing a thick egg turned round
+its side of the foot, a soft crease over it (`WING_JOIN`); a columella; real
+sized teardrop nostrils pressed up into the underside (`NOSTRIL`). Out from
+the face `DEPTH` x the spec (a drawing gives none); Pinocchio a real long
+nose (`LONGEST`), not the drawing's spike. `shade` bakes in how shut in each
+point is (traced over a hemisphere through the field, the face plane not
+counted), its shadow from the arena's key light (`KEY`, see meshGl.ts
+realLit), and the nostrils dark; `face_shade` the same onto the face round
+it (`FACE`). Clay renders of the meshes alone (Cycles):
+`face-parts/noses-real/tools/clay.py` in project files.
 
 ## Lines on the face (eyeLine, smileLine, miscLine)
 

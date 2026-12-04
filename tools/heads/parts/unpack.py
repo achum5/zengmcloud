@@ -23,4 +23,16 @@ def read(path):
             idx = np.frombuffer(b, "<u2", nt * 3, at + l["idx"]).reshape(-1, 3)
             lods.append((pos, nor, sh, idx))
         items[id] = {"bbox": it["bbox"], "lods": lods}
+        r = it.get("relief")
+        if r:
+            n = r["w"] * r["h"]
+            h8 = np.frombuffer(b, "u1", n, at + r["at"]).reshape(r["h"], r["w"]).T
+            d8 = np.frombuffer(b, "u1", n, at + r["at"] + n).reshape(r["h"], r["w"]).T
+            items[id]["relief"] = {
+                "x0": r["x0"],
+                "y0": r["y0"],
+                "res": r["res"],
+                "H": r["lo"] + h8 / 255 * (r["top"] - r["lo"]),
+                "D": d8 / 255,
+            }
     return items

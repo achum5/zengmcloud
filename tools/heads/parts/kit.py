@@ -178,6 +178,25 @@ def pack(path, head, items):
                 }
             )
         meta["ids"][id] = {"bbox": it["bbox"], "lods": lods}
+        # (And what it does to his face round it, if anything - see
+        # relief.py: heights a byte each, lo - top, then how dark.)
+        r = it.get("relief")
+        if r is not None:
+            Hh, Dd = r["H"], r["D"]
+            top = max(float(Hh.max()), 1e-3)
+            lo = min(float(Hh.min()), 0.0)
+            h8 = np.round(np.clip((Hh - lo) / (top - lo), 0, 1) * 255).astype("u1").T
+            d8 = np.round(np.clip(Dd, 0, 1) * 255).astype("u1").T
+            meta["ids"][id]["relief"] = {
+                "x0": round(float(r["x0"]), 3),
+                "y0": round(float(r["y0"]), 3),
+                "res": r["res"],
+                "w": int(h8.shape[1]),
+                "h": int(h8.shape[0]),
+                "top": round(top, 4),
+                "lo": round(lo, 4),
+                "at": put(h8.tobytes() + d8.tobytes()),
+            }
     hj = json.dumps(meta, separators=(",", ":")).encode()
     hj += b" " * ((-len(hj)) % 4)
     os.makedirs(os.path.dirname(path), exist_ok=True)
