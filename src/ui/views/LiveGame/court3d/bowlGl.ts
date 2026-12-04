@@ -76,7 +76,15 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	suiteAccent: "#7a2b25",
 	counter: "#3b2a20",
 	counterTop: "#cfc8bb",
-	ceiling: "#80848c",
+	ceiling: "#4b4e54",
+	// (A real building's own - see arenas.py: TD Garden's.)
+	boxFront: "#8a4a34",
+	column: "#7d776c",
+	green: "#1f4a2e",
+	pilaster: "#b08a5c",
+	slats: "#b9a27a",
+	tanEdge: "#cdb98f",
+	leather: "#6e3b22",
 };
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	suiteLight: [1, 0.72, 0.45, 9],

@@ -12,9 +12,13 @@
 #   CEILING: "vaults" - between the trusses, the roof's underside in grey
 #     acoustic vaults (VAULTS a bay, each VAULT_RISE ft from its foot to its
 #     crown; CEIL: their color).
+#   BOXES: the suite levels as open boxes, a column between each, the
+#     first level's front a solid wall (BOX_FRONT, COLUMN: their colors);
+#     the second's slab - the upper deck's front - trimmed in GREEN.
 #   TOP: "rafters" - behind the upper deck's last row a standing bar along
-#     a rail, and over it a level of glass-fronted rooms with a row of seats
-#     cantilevered out in front of them (see bowl.py).
+#     a rail, its back wall's PILASTERs; over it, cantilevered out over the
+#     last rows, a level of glass-fronted rooms with a row of benches out in
+#     front of them, under a canopy of SLATS with a TAN_EDGE (see bowl.py).
 
 ARENAS = {
     # TD Garden, Boston (1995-): the Loge all round (16-26 rows), the club
@@ -25,14 +29,25 @@ ARENAS = {
     # 2019 renovation. Its roof's underside: grey vaults between deep
     # trusses (Alex's photo from under the banners, 2026-12-03).
     "garden": {
-        "LR": 22,
+        # (Alex's seat views, 2026-12-04: the Loge runs to row 23; the boxes
+        # fronted in copper with columns between them; both slabs a lit
+        # ribbon, the second trimmed in green - the Balcony's front; the
+        # Rafters out over its last rows under a tan slatted canopy.)
+        "LR": 23,
+        "BOXES": True,
+        "BOX_FRONT": "#8a4a34",
+        "COLUMN": "#7d776c",
+        "GREEN": "#1f4a2e",
+        "PILASTER": "#b08a5c",
+        "SLATS": "#b9a27a",
+        "TAN_EDGE": "#cdb98f",
         "UR": 15,
         "URD": 2.7,
         "URISE": (2.0, 0.025),
         "SEAT": "#17181b",
         "ROOF_GAP": 44.0,
         "CEILING": "vaults",
-        "CEIL": "#80848c",
+        "CEIL": "#4b4e54",
         "VAULTS": 3,
         "VAULT_RISE": 5.5,
         "TOP": "rafters",

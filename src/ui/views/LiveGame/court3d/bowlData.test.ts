@@ -363,26 +363,58 @@ describe("the real buildings", () => {
 		}
 	});
 
-	test("TD Garden: the Balcony's 15 rows, the Back Row Bar and the Rafters over it, the roof's grey vaults", async () => {
+	test("TD Garden: the Loge's 23 rows, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {
 		const bowl = await load("bowl-garden.bin");
 		const a = bowl.anchors;
 		const u = bowl.unit;
+		const lowerRows = new Set<number>();
 		const upperRows = new Set<number>();
 		let over = 0;
 		for (let i = 0; i < bowl.seats; i++) {
 			const z = bowl.seat[i * 4 + 2]! * u;
-			if (bowl.seatLight[i * 4 + 3] !== 2) {
+			const deck = bowl.seatLight[i * 4 + 3];
+			if (deck === 0) {
+				lowerRows.add(Math.round(z * 2));
+			} else if (deck !== 2) {
 				continue;
-			}
-			if (z > a.upperTop + 2) {
+			} else if (z > a.upperTop + 2) {
 				over++;
 			} else {
 				upperRows.add(Math.round(z * 2));
 			}
 		}
+		assert.strictEqual(lowerRows.size, 23);
 		assert.strictEqual(upperRows.size, 15);
-		// (The bar's stools and the Rafters' row, round all but the near side.)
+		// (The bar's stools and the Rafters' benches, round all but the near
+		// side.)
 		assert.isAbove(over, 300);
+		// Where each of the building's own is, how high (and for the
+		// Rafters', how far out: over the Balcony's back rows, not behind).
+		const at: Partial<Record<BowlMaterial, number[]>> = {};
+		for (let i = 0; i < bowl.points; i++) {
+			const m = BOWL_MATERIALS[bowl.lightMat[i * 4 + 3]!]!;
+			(at[m] ??= []).push(i);
+		}
+		const zs = (m: BowlMaterial) =>
+			(at[m] ?? []).map((i) => bowl.pos[i * 3 + 2]! * u);
+		for (const m of [
+			"boxFront",
+			"column",
+			"green",
+			"pilaster",
+			"slats",
+			"tanEdge",
+			"leather",
+		] as const) {
+			assert.isAbove(zs(m).length, 100, m);
+		}
+		// The boxes' fronts at the top of the Loge, their columns up both
+		// box levels; the green at the Balcony's front and the Rafters'.
+		assert.isBelow(Math.max(...zs("boxFront")), a.ribbon1Bottom);
+		assert.isAbove(Math.max(...zs("column")), a.ribbon1Top);
+		assert.isBelow(Math.max(...zs("column")), a.upperFront);
+		assert.isAbove(Math.min(...zs("slats")), a.upperTop + 15);
+		assert.isBelow(Math.max(...zs("slats")), a.roof - 14);
 		const ceiling = BOWL_MATERIALS.indexOf("ceiling");
 		let vault = 0;
 		for (let i = 0; i < bowl.points; i++) {

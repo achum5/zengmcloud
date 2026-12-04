@@ -70,6 +70,14 @@ export const BOWL_MATERIALS = [
 	"exitSign",
 	// (The roof's underside where a building has it - see arenas.py CEILING.)
 	"ceiling",
+	// (A real building's own: see arenas.py BOXES and TOP.)
+	"boxFront",
+	"column",
+	"green",
+	"pilaster",
+	"slats",
+	"tanEdge",
+	"leather",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -250,7 +258,7 @@ type ArenaBowl = {
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
-	garden: { v: 1, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+	garden: { v: 2, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 };
 export const arenaBowlKey = (
 	home: { abbrev?: string; region?: string } | undefined,
