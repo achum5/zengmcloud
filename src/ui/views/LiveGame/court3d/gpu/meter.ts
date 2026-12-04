@@ -75,6 +75,8 @@ export type Meter = {
 	// What was sent the card once in the frame before (see glCount.ts): a
 	// slow frame's wait can be the card's over it.
 	sent: { px: number; mips: number; progs: number };
+	// (And the scoreboard's screens painted again in it - see scene.ts.)
+	boardSent: number;
 	// Since the log's last line, each frame as it came (see lateText).
 	lates: Lates;
 	// (Let go of at once each frame: gone by the next if the browser
@@ -82,14 +84,16 @@ export type Meter = {
 	clearRef?: WeakRef<object>;
 };
 // THE LATE FRAMES THE PAGE DIDN'T KEEP (see lateBy): what came just before
-// each - pictures sent the card, the browser clearing up, the page's own
-// time short of a frame's - beside how often that came before a frame on
-// time; and how late (a frame missed on an iPhone's screen of 120 comes 25
-// ms after the last, or 33).
+// each - pictures sent the card (a picture of its own: not the men's
+// numbers or the page's sheet, sent every frame), the scoreboard painted
+// again, the browser clearing up, the page's own time short of a frame's -
+// beside how often that came before a frame on time; and how late (a frame
+// missed on an iPhone's screen of 120 comes 25 ms after the last, or 33).
 type Lates = {
 	frames: number;
 	free: number;
 	freeSent: number;
+	freeBoard: number;
 	freeCleared: number;
 	freePage: number[];
 	freeHalf: number;
@@ -99,6 +103,7 @@ type Lates = {
 	freeAskedMs: number[];
 	on: number;
 	onSent: number;
+	onBoard: number;
 	onCleared: number;
 	onPage: number[];
 };
@@ -106,6 +111,7 @@ const noLates = (): Lates => ({
 	frames: 0,
 	free: 0,
 	freeSent: 0,
+	freeBoard: 0,
 	freeCleared: 0,
 	freePage: [],
 	freeHalf: 0,
@@ -114,6 +120,7 @@ const noLates = (): Lates => ({
 	freeAskedMs: [],
 	on: 0,
 	onSent: 0,
+	onBoard: 0,
 	onCleared: 0,
 	onPage: [],
 });
@@ -124,7 +131,7 @@ const lateText = (l: Lates): string | undefined => {
 		return undefined;
 	}
 	const share = (k: number) => `${Math.round((k / Math.max(1, l.on)) * 100)}%`;
-	return `late, not the page: ${l.free} of ${l.frames} (after pictures sent ${l.freeSent}, on time ${share(l.onSent)}; after memory cleared ${l.freeCleared}, on time ${share(l.onCleared)}; page ${median(l.freePage).toFixed(1)} ms, on time ${median(l.onPage).toFixed(1)}; 25 ms apart ${l.freeHalf}${l.freeAsked > 0 ? `; card still on the one before ${l.freeCard} of ${l.freeAsked}, asking took ${median(l.freeAskedMs).toFixed(1)} ms` : ""})`;
+	return `late, not the page: ${l.free} of ${l.frames} (after pictures sent ${l.freeSent}, on time ${share(l.onSent)}; after the scoreboard painted ${l.freeBoard}, on time ${share(l.onBoard)}; after memory cleared ${l.freeCleared}, on time ${share(l.onCleared)}; page ${median(l.freePage).toFixed(1)} ms, on time ${median(l.onPage).toFixed(1)}; 25 ms apart ${l.freeHalf}${l.freeAsked > 0 ? `; card still on the one before ${l.freeCard} of ${l.freeAsked}, asking took ${median(l.freeAskedMs).toFixed(1)} ms` : ""})`;
 };
 export const makeMeter = (): Meter => ({
 	at: [],
@@ -143,6 +150,7 @@ export const makeMeter = (): Meter => ({
 	since: { from: -1, n: 0, shots: new Map(), paused: 0 },
 	lastAt: -1,
 	sent: { px: 0, mips: 0, progs: 0 },
+	boardSent: 0,
 	lates: noLates(),
 });
 // The frames since the log's last line, a second, and what share of them
@@ -207,6 +215,10 @@ const heldText = (by: Record<string, number>) => {
 		? `: ${parts.map(([k, mb]) => `${k} ${mb}`).join(", ")}`
 		: "";
 };
+// (Pictures sent the card worth a word: more than the men's numbers and
+// the page's sheet, sent every frame - see men.ts, floor.ts sheetSend.)
+const BIG_PX = 50_000;
+const bigSend = (px: number, mips: number) => px >= BIG_PX || mips > 0;
 // What was sent the card once (see glCount.ts), said - or nothing.
 const sentText = (
 	px: number,
@@ -214,7 +226,7 @@ const sentText = (
 	progs: number,
 ): string | undefined => {
 	const said = [
-		...(px >= 50_000 ? [`${(px / 1e6).toFixed(1)} MP of pictures`] : []),
+		...(px >= BIG_PX ? [`${(px / 1e6).toFixed(1)} MP of pictures`] : []),
 		...(mips > 0 ? [`${mips} mipmap${mips === 1 ? "" : "s"} made`] : []),
 		...(progs > 0 ? [`${progs} program${progs === 1 ? "" : "s"} made`] : []),
 	];
@@ -301,6 +313,7 @@ export const meterTick = (
 		men,
 		whole,
 		lateCard,
+		board = 0,
 		where,
 		shot,
 		gl,
@@ -321,6 +334,9 @@ export const meterTick = (
 		// Begun late: whether the card was through the frame before yet,
 		// and how long it took to say (see gpu/scene.ts Scene.fences).
 		lateCard?: { done: boolean; ms: number };
+		// The scoreboard's screens painted again and sent up this frame
+		// (see gpu/scene.ts).
+		board?: number;
 		// Where in the game the picture is, for the log.
 		where?: string;
 		// What the picture is on: the play, a huddle, a replay...
@@ -350,8 +366,12 @@ export const meterTick = (
 	// (Sent the card once: in the frame before, and in this one.)
 	const sentBefore = sentText(m.sent.px, m.sent.mips, m.sent.progs);
 	const sentNow = sentText(gl?.px ?? 0, gl?.mips ?? 0, gl?.progs ?? 0);
-	// (Sent in the frame before, or worked out ahead of this one.)
-	const sentJust = m.sent.px + (gl?.px ?? 0) > 0;
+	// (Sent in the frame before, or worked out ahead of this one: a picture
+	// of its own, as sentText says one.)
+	const sentJust =
+		bigSend(m.sent.px, m.sent.mips) || bigSend(gl?.px ?? 0, gl?.mips ?? 0);
+	const boardJust = m.boardSent + board > 0;
+	m.boardSent = board;
 	// (The browser cleared up since the frame before.)
 	const clearedJust =
 		m.clearRef !== undefined && m.clearRef.deref() === undefined;
@@ -402,11 +422,13 @@ export const meterTick = (
 		if (gap <= due * 1.5) {
 			l.on += 1;
 			l.onSent += sentJust ? 1 : 0;
+			l.onBoard += boardJust ? 1 : 0;
 			l.onCleared += clearedJust ? 1 : 0;
 			l.onPage.push(page);
 		} else if (!((m.parts.at(-1)?.timed ?? 0) > 0) && page <= due) {
 			l.free += 1;
 			l.freeSent += sentJust ? 1 : 0;
+			l.freeBoard += boardJust ? 1 : 0;
 			l.freeCleared += clearedJust ? 1 : 0;
 			l.freePage.push(page);
 			l.freeHalf += gap < due * 1.75 ? 1 : 0;

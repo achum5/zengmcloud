@@ -431,6 +431,9 @@ type Scene = {
 	fence?: WebGLSync;
 	fencedAt: number;
 	lateCard?: { done: boolean; ms: number };
+	// (And the board's screens and the shot clocks painted again and sent
+	// up this frame - see scoreboard.ts boardPaint.)
+	boardSent: number;
 };
 // (Every so often, ms: a frame waited for - see cardMs. Waited for once,
 // at the end of all of it, for its time in all; every so many times, after
@@ -561,6 +564,7 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		lost: false,
 		fences: false,
 		fencedAt: -Infinity,
+		boardSent: 0,
 	};
 	canvas.addEventListener("webglcontextlost", () => {
 		sc.lost = true;
@@ -1049,6 +1053,7 @@ export const prepGpu = (
 	const jb = f.arena.jumbotron;
 	const boarded = shown && penned && !f.venue && !!jb?.board && cut !== "bowl";
 	const board = boarded && jb?.board ? boardReady(gl, jb.board) : undefined;
+	sc.boardSent = 0;
 	if (board && jb && boardInSight(m, board)) {
 		const live = {
 			...(f.score ? { score: f.score } : {}),
@@ -1057,7 +1062,7 @@ export const prepGpu = (
 		};
 		const alt = boardAlt(f.moment.t);
 		const ribbon = f.arena.boards.ribbon[screen];
-		boardPaint(gl, board, {
+		sc.boardSent += boardPaint(gl, board, {
 			pic: (name, ft) => boardPicture(jb, name, ft, screen, alt, live, ribbon),
 			owner: jb,
 		});
@@ -1089,7 +1094,7 @@ export const prepGpu = (
 	if (clocks && boardInSight(m, clocks)) {
 		const game = f.clock ?? "";
 		const shot = f.shotClock;
-		boardPaint(gl, clocks, {
+		sc.boardSent += boardPaint(gl, clocks, {
 			pic: (name) => stanchionClockPicture(name, game, shot),
 			owner: STANCHION_CLOCKS,
 		});

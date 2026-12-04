@@ -129,7 +129,7 @@ describe("late frames", () => {
 
 	test("one the page didn't keep is told with what came just before it, beside the frames on time", () => {
 		expect(withLate(40, { held: 1, ahead: 1, other: 0 })).toMatch(
-			/ · late, not the page: 1 of \d+ \(after pictures sent 0, on time 0%; after memory cleared 0, on time 0%; page 3\.0 ms, on time 1\.0; 25 ms apart 0\) · /,
+			/ · late, not the page: 1 of \d+ \(after pictures sent 0, on time 0%; after the scoreboard painted 0, on time 0%; after memory cleared 0, on time 0%; page 3\.0 ms, on time 1\.0; 25 ms apart 0\) · /,
 		);
 		lines.length = 0;
 		expect(withLate(27, { held: 1, ahead: 1, other: 0 })).toMatch(
@@ -137,7 +137,7 @@ describe("late frames", () => {
 		);
 	});
 
-	test("pictures sent the card just before one late are counted", () => {
+	test("pictures sent the card and the scoreboard painted just before one late are counted - not the numbers sent every frame", () => {
 		const m = makeMeter();
 		const gap = 1000 / 60;
 		let t = 1000;
@@ -148,7 +148,8 @@ describe("late frames", () => {
 				calls: 0,
 				draws: 0,
 				faces: 0,
-				px: i === 499 ? 1e6 : 0,
+				// (The men's numbers, every frame: not counted.)
+				px: i === 499 ? 1e6 : 13_000,
 				mips: 0,
 				progs: 0,
 				held: { pics: 0, points: 0, by: {} },
@@ -159,12 +160,13 @@ describe("late frames", () => {
 				w: 100,
 				h: 100,
 				gl,
+				board: i === 499 || i === 200 ? 2 : 0,
 				...(late ? { lateCard: { done: false, ms: 6 } } : {}),
 			});
 			t += gap;
 		}
 		expect(lines.filter((l) => l.includes("fps")).at(-1)).toMatch(
-			/late, not the page: 1 of \d+ \(after pictures sent 1, on time 0%;.*; card still on the one before 1 of 1, asking took 6\.0 ms\)/,
+			/late, not the page: 1 of \d+ \(after pictures sent 1, on time 0%; after the scoreboard painted 1, on time 1%;.*; card still on the one before 1 of 1, asking took 6\.0 ms\)/,
 		);
 	});
 
