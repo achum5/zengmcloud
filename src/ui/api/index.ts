@@ -174,6 +174,20 @@ const getRememberedGraphParams = (
 	}
 };
 
+// The college games' second worker (worker/core/collegeLevel/helper.ts),
+// one a page: the game's worker can't start one itself when it's shared.
+let collegeSim: Worker | undefined;
+const startCollegeSim = (port: MessagePort) => {
+	collegeSim?.terminate();
+	collegeSim = new Worker(
+		__NODE_ENV === "production"
+			? `/gen/collegeSim-${window.bbgmVersion}.js`
+			: "/gen/collegeSim.js",
+		{ type: "module" },
+	);
+	collegeSim.postMessage({ port }, [port]);
+};
+
 const api = {
 	analyticsEvent,
 	bugsnagNotify,
@@ -190,6 +204,7 @@ const api = {
 	setGameAttributes,
 	showNotification: showNotification2,
 	showModal,
+	startCollegeSim,
 	syncLog,
 	syncDebugLog,
 	updateLocal,

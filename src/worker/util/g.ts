@@ -7,7 +7,7 @@ import type {
 import { PHASE } from "../../common/constants.ts";
 import { actualPhase } from "./actualPhase.ts";
 import { gameAttributeHasHistory } from "../../common/gameAttributeHasHistory.ts";
-import helpers from "./helpers.ts";
+import { helpers } from "../../common/helpers.ts";
 import { last } from "../../common/utils.ts";
 
 // This will get filled by values from IndexedDB

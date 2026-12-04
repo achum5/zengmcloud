@@ -1,0 +1,300 @@
+import type {
+	CollegeScheduleGame,
+	SchoolSeason,
+} from "../../../common/collegeTypes.ts";
+import { g } from "../../util/index.ts";
+import { promiseWorker } from "../../util/promiseWorker.ts";
+import {
+	loadSchools,
+	schoolSeasonsOf,
+	toPlay,
+	withCollegeRules,
+} from "./sim.ts";
+import type {
+	CollegeSimJob,
+	CollegeSimReply,
+	PlayedCollegeGame,
+} from "./simGame.ts";
+import { noteAhead } from "./speedLog.ts";
+
+// THE COLLEGE GAMES' SECOND WORKER (src/collegeSim): after each pro day's
+// college games are saved, the next college day's games are sent off to be
+// played there while this worker plays the next pro day; that day's college
+// games are then only saved here (sim.ts). The page that started the sim
+// starts the second worker (a shared worker can't start one itself) and
+// hands it a channel to this one.
+//
+// A game played ahead is used only if neither school has played since it
+// was sent (their records' games played, which a shared league's other
+// devices bump too), so a team never plays with yesterday's injuries.
+// Anything else - no page to start it, a page closed, a reply too slow -
+// and the game is played here as before.
+
+// How long a sim waits for games that were sent off before playing them
+// here instead.
+const WAIT_MS = 10_000;
+// The second worker is put down when there has been nothing for it this
+// long.
+const IDLE_MS = 2 * 60_000;
+
+type Ahead = {
+	// Each school's games played when it was sent.
+	gp: [number, number];
+	reply: Promise<Map<number, PlayedCollegeGame> | undefined>;
+};
+
+const ahead = new Map<number, Ahead>();
+let aheadLid: number | undefined;
+
+let port: MessagePort | undefined;
+let portHost: number | undefined;
+// Pages that couldn't start one (an older page, or no Worker there).
+const refused = new Set<number>();
+let lastAttrs: string | undefined;
+let nextId = 1;
+const waiting = new Map<
+	number,
+	(reply: Map<number, PlayedCollegeGame> | undefined) => void
+>();
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+const dropPort = () => {
+	if (port) {
+		try {
+			port.postMessage({ close: true });
+			port.close();
+		} catch {}
+	}
+	port = undefined;
+	portHost = undefined;
+	lastAttrs = undefined;
+	for (const resolve of waiting.values()) {
+		resolve(undefined);
+	}
+	waiting.clear();
+	if (idleTimer !== undefined) {
+		clearTimeout(idleTimer);
+		idleTimer = undefined;
+	}
+};
+
+const stillIdle = () => {
+	if (idleTimer !== undefined) {
+		clearTimeout(idleTimer);
+	}
+	idleTimer = setTimeout(() => {
+		idleTimer = undefined;
+		if (waiting.size === 0) {
+			dropPort();
+		}
+	}, IDLE_MS);
+};
+
+// Is the page this worker's port came from still open? (Known only in a
+// shared worker; a dedicated one has the one page.)
+const hostOpen = (hostID: number) => {
+	const hosts = (promiseWorker as any)._hosts as Map<number, unknown>;
+	return !(promiseWorker as any)._sharedWorker || hosts.has(hostID);
+};
+
+// How the page starts the second worker; a test can start one its own way.
+type Starter = (port: MessagePort, hostID: number) => Promise<unknown>;
+const startOnPage: Starter = (port, hostID) =>
+	promiseWorker.postMessage(["startCollegeSim", port], hostID, [port]);
+let starter = startOnPage;
+export const setCollegeSimStarter = (start: Starter | undefined) => {
+	dropPort();
+	refused.clear();
+	starter = start ?? startOnPage;
+};
+
+const getPort = async (hostID: number) => {
+	if (port && portHost === hostID && hostOpen(hostID)) {
+		return port;
+	}
+	dropPort();
+	if (refused.has(hostID) || !hostOpen(hostID)) {
+		return;
+	}
+	const channel = new MessageChannel();
+	try {
+		await Promise.race([
+			starter(channel.port2, hostID),
+			new Promise((_resolve, reject) => {
+				setTimeout(() => reject(new Error("timed out")), WAIT_MS);
+			}),
+		]);
+	} catch {
+		refused.add(hostID);
+		channel.port1.close();
+		return;
+	}
+	port = channel.port1;
+	portHost = hostID;
+	port.onmessage = (event) => {
+		const reply = event.data as CollegeSimReply;
+		const resolve = waiting.get(reply.id);
+		if (resolve) {
+			waiting.delete(reply.id);
+			resolve(new Map(reply.played.map((played) => [played.gid, played])));
+		}
+		stillIdle();
+	};
+	return port;
+};
+
+const forgetOtherLeague = () => {
+	if (aheadLid !== g.get("lid")) {
+		ahead.clear();
+		aheadLid = g.get("lid");
+	}
+};
+
+// A new college season (or the schedule made again): nothing sent before
+// it counts.
+export const forgetAhead = () => {
+	ahead.clear();
+};
+
+// g as the sim reads it with the college rules in, but only what can be
+// copied (no functions).
+const collegeAttrs = () =>
+	withCollegeRules(() => {
+		const attrs: Record<string, unknown> = {};
+		for (const [key, value] of Object.entries(g)) {
+			if (typeof value !== "function") {
+				attrs[key] = value;
+			}
+		}
+		return attrs;
+	});
+
+const gpOf = (ss: SchoolSeason | undefined) => ss?.gp ?? -1;
+
+// Sends these games off to be played (each school once: a school's later
+// game waits for its earlier one to be saved).
+export const sendAhead = async (
+	games: CollegeScheduleGame[],
+	hostID: number | undefined,
+) => {
+	if (
+		hostID === undefined ||
+		typeof MessageChannel === "undefined" ||
+		(navigator.hardwareConcurrency ?? 2) < 2
+	) {
+		return;
+	}
+	forgetOtherLeague();
+	const seen = new Set<number>();
+	const toSend: CollegeScheduleGame[] = [];
+	for (const game of [...games].sort((a, b) => a.day - b.day)) {
+		if (seen.has(game.homeSid) || seen.has(game.awaySid)) {
+			continue;
+		}
+		seen.add(game.homeSid);
+		seen.add(game.awaySid);
+		if (!ahead.has(game.gid)) {
+			toSend.push(game);
+		}
+	}
+	if (toSend.length === 0) {
+		return;
+	}
+	const to = await getPort(hostID);
+	if (!to) {
+		return;
+	}
+
+	const sids = new Set<number>();
+	for (const game of toSend) {
+		sids.add(game.homeSid);
+		sids.add(game.awaySid);
+	}
+	const schoolSeasons = await schoolSeasonsOf(sids);
+	const loaded = await loadSchools(toSend, undefined, schoolSeasons);
+	const job: CollegeSimJob = {
+		id: nextId++,
+		injuryRate: g.get("injuryRate"),
+		games: toSend.map((game) => toPlay(game, loaded)),
+	};
+	const attrs = collegeAttrs();
+	const attrsText = JSON.stringify(attrs);
+	if (attrsText !== lastAttrs) {
+		job.attrs = attrs;
+		lastAttrs = attrsText;
+	}
+
+	const reply = new Promise<Map<number, PlayedCollegeGame> | undefined>(
+		(resolve) => {
+			waiting.set(job.id, resolve);
+		},
+	);
+	try {
+		to.postMessage(job);
+	} catch {
+		refused.add(hostID);
+		dropPort();
+		return;
+	}
+	stillIdle();
+	for (const game of toSend) {
+		ahead.set(game.gid, {
+			gp: [
+				gpOf(schoolSeasons.get(game.homeSid)),
+				gpOf(schoolSeasons.get(game.awaySid)),
+			],
+			reply,
+		});
+	}
+};
+
+const waitFor = async (
+	reply: Promise<Map<number, PlayedCollegeGame> | undefined>,
+) => {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const result = await Promise.race([
+		reply,
+		new Promise<"late">((resolve) => {
+			timer = setTimeout(() => resolve("late"), WAIT_MS);
+		}),
+	]);
+	clearTimeout(timer);
+	if (result === "late") {
+		// Gone (its page closed) or too slow: from now on, here.
+		dropPort();
+		return;
+	}
+	return result;
+};
+
+// Whichever of these games were played ahead and still count, by gid.
+export const playedAhead = async (
+	games: CollegeScheduleGame[],
+	schoolSeasons: Map<number, SchoolSeason>,
+) => {
+	const out = new Map<number, PlayedCollegeGame>();
+	if (ahead.size === 0) {
+		return out;
+	}
+	forgetOtherLeague();
+	const t0 = performance.now();
+	for (const game of games) {
+		const sent = ahead.get(game.gid);
+		if (!sent) {
+			continue;
+		}
+		ahead.delete(game.gid);
+		if (
+			sent.gp[0] !== gpOf(schoolSeasons.get(game.homeSid)) ||
+			sent.gp[1] !== gpOf(schoolSeasons.get(game.awaySid))
+		) {
+			continue;
+		}
+		const played = (await waitFor(sent.reply))?.get(game.gid);
+		if (played) {
+			out.set(game.gid, played);
+		}
+	}
+	noteAhead(out.size, performance.now() - t0);
+	return out;
+};

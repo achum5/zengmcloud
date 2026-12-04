@@ -15,11 +15,18 @@ export const FOLDER = "gen";
 // The page, the game's worker, and the 3D game's own worker: basketball's,
 // the court staged in it (src/court); football's, the field's players
 // sculpted in it (src/field). And basketball's 3D heads built in one of
-// their own (src/heads).
-export type BundleName = "ui" | "worker" | "court" | "field" | "heads";
+// their own (src/heads). And the college games' second worker
+// (src/collegeSim).
+export type BundleName =
+	| "ui"
+	| "worker"
+	| "court"
+	| "field"
+	| "heads"
+	| "collegeSim";
 export const bundleNames = (sport: Sport): BundleName[] =>
 	sport === "basketball"
-		? ["ui", "worker", "court", "heads"]
+		? ["ui", "worker", "court", "heads", "collegeSim"]
 		: sport === "football"
 			? ["ui", "worker", "field"]
 			: ["ui", "worker"];
@@ -30,6 +37,7 @@ export const ALL_BUNDLES: BundleName[] = [
 	"court",
 	"field",
 	"heads",
+	"collegeSim",
 ];
 
 export const rolldownConfig = (

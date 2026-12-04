@@ -1,5 +1,6 @@
 import { FlowLog, type FinishKind } from "../../../common/gameFlow.ts";
-import { g, helpers } from "../../util/index.ts";
+import g from "../../util/g.ts";
+import { simHelpers as helpers } from "../../util/simHelpers.ts";
 import { PHASE, STARTING_NUM_TIMEOUTS } from "../../../common/constants.ts";
 import jumpBallWinnerStartsThisPeriodWithPossession from "./jumpBallWinnerStartsThisPeriodWithPossession.ts";
 import { synergyForLineup, type SynergySkills } from "./synergy.ts";

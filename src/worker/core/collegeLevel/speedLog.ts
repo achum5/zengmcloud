@@ -59,6 +59,10 @@ type Span = {
 	college: number;
 	collegeGames: number;
 	collegeDays: number;
+	// Of the college games, those played on the second worker (helper.ts),
+	// and the time spent waiting for them.
+	ahead: number;
+	aheadWait: number;
 	phase: number;
 };
 let play: Span | undefined;
@@ -69,6 +73,7 @@ const newSeason = () => ({
 	sim: 0,
 	college: 0,
 	collegeGames: 0,
+	ahead: 0,
 	phases: 0,
 	regularSeason: 0,
 });
@@ -90,6 +95,8 @@ export const beginPlay = () => {
 		college: 0,
 		collegeGames: 0,
 		collegeDays: 0,
+		ahead: 0,
+		aheadWait: 0,
 		phase: 0,
 	};
 };
@@ -113,7 +120,7 @@ export const endPlay = (startPhase: number) => {
 	}
 	let text = `Sim ${g.get("season")} ${phaseName(startPhase)}: ${secs(own)} s`;
 	if (span.collegeGames > 0) {
-		text += ` (pro ${secs(pro)} s, college ${secs(span.college)} s for ${span.collegeGames} games over ${span.collegeDays} days)`;
+		text += ` (pro ${secs(pro)} s, college ${secs(span.college)} s for ${span.collegeGames} games over ${span.collegeDays} days${aheadText(span)})`;
 	}
 	line(text);
 };
@@ -127,6 +134,8 @@ export const beginPhase = (to: Phase) => {
 		college: 0,
 		collegeGames: 0,
 		collegeDays: 0,
+		ahead: 0,
+		aheadWait: 0,
 		phase: 0,
 		name: phaseName(to),
 	};
@@ -145,12 +154,30 @@ export const endPhase = async (to: Phase) => {
 	}
 	let text = `New phase ${g.get("season")} ${span.name}: ${secs(ms)} s`;
 	if (span.collegeGames > 0 || span.college > 100) {
-		text += ` (college ${secs(span.college)} s${span.collegeGames > 0 ? ` for ${span.collegeGames} games` : ""})`;
+		text += ` (college ${secs(span.college)} s${span.collegeGames > 0 ? ` for ${span.collegeGames} games` : ""}${aheadText(span)})`;
 	}
 	line(text);
 	if (to === PHASE.DRAFT_LOTTERY) {
 		await seasonSummary();
 	}
+};
+
+const aheadText = (span: Span) =>
+	span.ahead > 0
+		? `, ${span.ahead} played on the second worker, ${secs(span.aheadWait)} s waiting for it`
+		: "";
+
+// College games played on the second worker, and the wait for them.
+export const noteAhead = (games: number, waitMs: number) => {
+	if (!saved?.on) {
+		return;
+	}
+	const span = phase ?? play;
+	if (span) {
+		span.ahead += games;
+		span.aheadWait += waitMs;
+	}
+	season.ahead += games;
 };
 
 // College work: games played (or 0 for other college work).
@@ -183,7 +210,9 @@ const seasonSummary = async () => {
 		`SEASON ${g.get("season")}: sims ${secs(s.sim)} s (regular season ${secs(s.regularSeason)} s), phase changes ${secs(s.phases)} s`,
 	];
 	if (s.collegeGames > 0) {
-		parts.push(`college ${secs(s.college)} s for ${s.collegeGames} games`);
+		parts.push(
+			`college ${secs(s.college)} s for ${s.collegeGames} games${s.ahead > 0 ? ` (${s.ahead} on the second worker)` : ""}`,
+		);
 	}
 	line(parts.join(", "));
 

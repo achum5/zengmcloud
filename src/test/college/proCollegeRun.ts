@@ -19,7 +19,9 @@ import { decodeStatsRow } from "../../common/collegeBox.ts";
 // (fake-indexeddb, proCollegeProbe.test.ts) and the browser one (real
 // IndexedDB, proCollegeProbe.check.browser.ts).
 
-const conditions = {} as Conditions;
+// A page's id when the probe has the college games' second worker on
+// (the browser probe), as a sim started from a page has.
+export const conditions = {} as Conditions;
 
 export const createLeague = async (lid: number, COLLEGE: boolean) => {
 	idb.cache.stopAutoFlush();

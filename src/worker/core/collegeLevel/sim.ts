@@ -4,7 +4,6 @@ import {
 } from "../../../common/constants.ts";
 import {
 	COLLEGE_BOX_STATS,
-	COLLEGE_TEAM_STATS,
 	type CollegeBoxPlayerRow,
 	type CollegeBoxTeam,
 	type CollegeGame,
@@ -19,6 +18,8 @@ import { GameSim, player } from "../index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { schoolSeasonRid } from "./season.ts";
+import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
+import { playedAhead } from "./helper.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -74,6 +75,7 @@ export const withCollegeRules = <T>(run: () => T): T => {
 };
 
 const BOX_STATS = COLLEGE_BOX_STATS;
+const MIN = BOX_STATS.indexOf("min");
 
 const loadSchool = async (
 	sid: number,
@@ -104,66 +106,101 @@ const loadSchool = async (
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
-// Plays these college games (all on one college day) and saves everything:
-// box scores, school records, player stat lines, injuries.
-export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
-	if (schedule.length === 0) {
-		return;
+const schoolsIn = (games: CollegeScheduleGame[]) => {
+	const sids = new Set<number>();
+	for (const game of games) {
+		sids.add(game.homeSid);
+		sids.add(game.awaySid);
 	}
-	const season = g.get("season");
+	return sids;
+};
 
-	const playing = new Set<number>();
-	for (const game of schedule) {
-		playing.add(game.homeSid);
-		playing.add(game.awaySid);
-	}
+const rostersOf = async (sids: Set<number>) => {
 	const rosters = new Map<number, Player[]>();
 	for (const p of await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.COLLEGE,
 	)) {
 		const sid = p.school?.sid;
-		if (sid !== undefined && playing.has(sid)) {
+		if (sid !== undefined && sids.has(sid)) {
 			const list = rosters.get(sid) ?? [];
 			list.push(p);
 			rosters.set(sid, list);
 		}
 	}
+	return rosters;
+};
+
+export const schoolSeasonsOf = async (sids: Set<number>) => {
+	const season = g.get("season");
 	const schoolSeasons = new Map<number, SchoolSeason>();
-	for (const sid of playing) {
+	for (const sid of sids) {
 		const ss = await idb.cache.schoolSeasons.get(schoolSeasonRid(season, sid));
 		if (ss) {
 			schoolSeasons.set(sid, ss);
 		}
 	}
-	const loaded = new Map<number, any>();
-	for (const sid of playing) {
+	return schoolSeasons;
+};
+
+// The schools in these games as GameSim takes them, by sid.
+export const loadSchools = async (
+	games: CollegeScheduleGame[],
+	rosters?: Map<number, Player[]>,
+	schoolSeasons?: Map<number, SchoolSeason>,
+) => {
+	const sids = schoolsIn(games);
+	rosters ??= await rostersOf(sids);
+	schoolSeasons ??= await schoolSeasonsOf(sids);
+	const loaded = new Map<number, unknown>();
+	for (const sid of sids) {
 		loaded.set(
 			sid,
 			await loadSchool(sid, rosters.get(sid) ?? [], schoolSeasons.get(sid)),
 		);
 	}
+	return loaded;
+};
 
-	const results = withCollegeRules(() =>
-		schedule.map((game) => {
-			// (A school plays once a college day, so each loaded team is used
-			// once.)
-			const teams = [loaded.get(game.homeSid), loaded.get(game.awaySid)];
-			return {
-				game,
-				result: new GameSim({
-					gid: game.gid,
-					day: game.day,
-					teams: teams as any,
-					doPlayByPlay: false,
-					homeCourtFactor: 1,
-					neutralSite: !!game.neutralSite,
-					allStarGame: false,
-					baseInjuryRate: g.get("injuryRate"),
-				} as any).run() as any,
-			};
-		}),
-	);
+export const toPlay = (
+	game: CollegeScheduleGame,
+	loaded: Map<number, unknown>,
+): CollegeGameToPlay => ({
+	gid: game.gid,
+	day: game.day,
+	neutralSite: game.neutralSite,
+	teams: [loaded.get(game.homeSid), loaded.get(game.awaySid)],
+});
+
+// Plays these college games (all on one college day, each school once) and
+// saves everything: box scores, school records, player stat lines,
+// injuries.
+export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
+	if (schedule.length === 0) {
+		return;
+	}
+	const season = g.get("season");
+
+	const playing = schoolsIn(schedule);
+	const rosters = await rostersOf(playing);
+	const schoolSeasons = await schoolSeasonsOf(playing);
+
+	// Played on the second worker while the pro day was (helper.ts), or
+	// here.
+	const played = await playedAhead(schedule, schoolSeasons);
+	const toPlayHere = schedule.filter((game) => !played.has(game.gid));
+	if (toPlayHere.length > 0) {
+		const loaded = await loadSchools(toPlayHere, rosters, schoolSeasons);
+		const injuryRate = g.get("injuryRate");
+		withCollegeRules(() => {
+			for (const game of toPlayHere) {
+				played.set(
+					game.gid,
+					playCollegeGame(GameSim as any, toPlay(game, loaded), injuryRate),
+				);
+			}
+		});
+	}
 
 	const playersByPid = new Map<number, Player>();
 	for (const list of rosters.values()) {
@@ -173,31 +210,32 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 	}
 	const touched = new Set<Player>();
 
-	for (const { game, result } of results) {
+	for (const game of schedule) {
+		const result = played.get(game.gid)!;
 		const box: CollegeBoxTeam[] = [];
-		for (const t of result.team) {
+		for (const t of result.teams) {
 			const sid = t.id - SCHOOL_ID_OFFSET;
 			const boxRows = new Map<number, CollegeBoxPlayerRow>();
-			for (const p of t.player) {
-				if (p.stat.min > 0 || p.injury.gamesRemaining > 0) {
+			for (const p of t.players) {
+				if ((p.stats[MIN] ?? 0) > 0 || p.gamesRemaining > 0) {
 					const row: CollegeBoxPlayerRow = [p.id, p.name, p.pos];
-					for (const key of BOX_STATS) {
-						row.push(key === "min" ? round1(p.stat.min) : (p.stat[key] ?? 0));
+					for (const [i, value] of p.stats.entries()) {
+						row.push(i === MIN ? round1(value) : value);
 					}
 					boxRows.set(p.id, row);
 				}
 			}
 			const team: CollegeBoxTeam = {
 				sid,
-				pts: t.stat.pts,
-				ptsQtrs: t.stat.ptsQtrs,
-				stats: COLLEGE_TEAM_STATS.map((key) => t.stat[key] ?? 0),
+				pts: t.pts,
+				ptsQtrs: t.ptsQtrs,
+				stats: t.stats,
 				players: [...boxRows.values()],
 			};
 			box.push(team);
 
 			// Stat lines and injuries.
-			for (const p of t.player) {
+			for (const p of t.players) {
 				const pp = playersByPid.get(p.id);
 				if (!pp) {
 					continue;
@@ -219,14 +257,14 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 					}
 					touched.add(pp);
 				}
-				if (p.stat.min > 0) {
+				if ((p.stats[MIN] ?? 0) > 0) {
 					const rid = collegeStatsRid(season, p.id);
 					const statsRow =
 						(await idb.cache.collegeStats.get(rid)) ??
 						newCollegeStatsRow(season, p.id, sid);
 					statsRow.gp += 1;
-					for (const [i, key] of BOX_STATS.entries()) {
-						statsRow.stats[i] = (statsRow.stats[i] ?? 0) + (p.stat[key] ?? 0);
+					for (const [i, value] of p.stats.entries()) {
+						statsRow.stats[i] = (statsRow.stats[i] ?? 0) + value;
 					}
 					await idb.cache.collegeStats.put(statsRow);
 				}

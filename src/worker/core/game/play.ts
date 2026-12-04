@@ -572,7 +572,7 @@ const playDays = async (
 				g.get("phase") === PHASE.REGULAR_SEASON ||
 				g.get("phase") === PHASE.AFTER_TRADE_DEADLINE
 			) {
-				await collegeDayTick();
+				await collegeDayTick(conditions);
 			}
 
 			// On a calendar: the days each injury and trade wait has left, as

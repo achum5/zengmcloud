@@ -1,4 +1,4 @@
-import { helpers } from "../../util/index.ts";
+import { simHelpers as helpers } from "../../util/simHelpers.ts";
 import { applyFuzz, getFuzz } from "./fuzzRating.ts";
 import type { MinimalPlayerRatings } from "../../../common/types.ts";
 
