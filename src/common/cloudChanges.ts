@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 994,
+		date: "2026-12-04",
+		text: "3D games on phones are sharp again: a game that slowed just before the page reloaded could leave the picture drawn at half its detail for days, which looked foggy.",
+	},
+	{
 		n: 993,
 		date: "2026-12-04",
 		text: "3D games: players move more like real NBA players and less like spiders. Only the man guarding the ball gets down in a defensive stance now. Everybody else stays up on his feet, side-stepping or walking back. The stance itself is higher, with the hands low and out instead of both arms held up wide, matched to real defenders on broadcast film.",

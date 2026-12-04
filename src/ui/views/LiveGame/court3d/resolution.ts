@@ -340,17 +340,21 @@ const CARD_BUSY_MS = 12;
 // a game can be drawn. (Alex's iPhone, 2026-12-01: the team's war room on
 // its roster stepped down to 0.23 million pixels, and his next game was
 // drawn at 0.21 million - not 0.61 - for days, with time to spare.)
-const CEIL_KEY = "court3dCardBusy";
+const CEIL_KEY = "court3dCardKept";
 const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
 // (Kept before, for every place at once and then each place's own, a step
 // made as the page went out of sight kept with the rest - and then any step
 // coarser, whether the card was any faster for it or not, and then on too
-// few looks at it, and then with the card's time to spare: let go of.)
+// few looks at it, and then with the card's time to spare, and then one
+// made a second before the browser let go of the page, short of memory -
+// Alex's iPhone, 2026-12-03: drawn at 0.21 million pixels for days after,
+// "foggy", the card 7 ms a frame: let go of.)
 const CEIL_KEYS_WAS = [
 	"court3dCardCeil",
 	"court3dCardCeiling",
 	"court3dCardSlow",
 	"court3dCardTried",
+	"court3dCardBusy",
 ];
 export const ceilKept = (place: string): number => {
 	try {
