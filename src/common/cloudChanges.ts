@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1015,
+		date: "2026-12-04",
+		text: "Celtics home games are played in a 3D TD Garden, built from real photos of the arena: the Loge, the box seats, the Balcony, the Rafters and the roof, with all-black seats and no screens round the floor. Behind each basket are its floor seats: rows of black chairs and a row of tables between the courtside seats and the Loge.",
+	},
+	{
 		n: 1014,
 		date: "2026-12-04",
 		text: "3D games: defenders don't leap at a shot from way off the play any more. Only a man right on the shooter goes up to contest it; one across the lane or out on the wing stays down.",

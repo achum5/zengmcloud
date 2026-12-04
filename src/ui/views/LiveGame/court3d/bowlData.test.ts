@@ -1,10 +1,15 @@
 import { assert, describe, test } from "vitest";
-import { RIBBON_SCORE_FT } from "./arena.ts";
+import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
 import {
+	ARENA_BOWLS,
+	arenaBowlKey,
 	BOWL_MATERIALS,
 	type BowlMaterial,
+	type Bowl,
+	bowlEndsBack,
 	bowlMatrix,
 	bowlProject,
+	floorCorner,
 	parseBowl,
 } from "./bowlData.ts";
 import { BATTEN_DROP, nearShown, outOfSight, scoreCorners } from "./bowlGl.ts";
@@ -52,9 +57,9 @@ describe("the bowl's camera", () => {
 });
 
 // The bowl as bowl.py exports it.
-const load = async () => {
+const load = async (file = "bowl.bin") => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
-	const buf: Uint8Array = fs.readFileSync("public/img/arena/bowl.bin");
+	const buf: Uint8Array = fs.readFileSync(`public/img/arena/${file}`);
 	return parseBowl(
 		buf.buffer.slice(
 			buf.byteOffset,
@@ -330,5 +335,155 @@ describe("the building round the stands", () => {
 				1.5,
 			);
 		}
+	});
+});
+
+// A seat out on the floor behind a basket, inside the stands' front.
+const onTheFloor = (bowl: Bowl, i: number) => {
+	const x = bowl.seat[i * 4]! * bowl.unit;
+	const y = bowl.seat[i * 4 + 1]! * bowl.unit;
+	const a = bowl.anchors;
+	const c = a.corner;
+	const dx = Math.max(0, a.x0 + c - x, x - (a.x1 - c));
+	const dy = Math.max(0, a.y0 + c - y, y - (a.y1 - c));
+	return (x < 0 || x > 94) && Math.hypot(dx, dy) < c - 0.5;
+};
+
+describe("the real buildings", () => {
+	test("the team that plays in one gets it, from the season it opened", () => {
+		const bos = { abbrev: "BOS", region: "Boston" };
+		assert.strictEqual(arenaBowlKey(bos, 2026), "garden");
+		assert.strictEqual(arenaBowlKey(bos, 1996), "garden");
+		assert.strictEqual(arenaBowlKey(bos, 1990), undefined);
+		assert.strictEqual(
+			arenaBowlKey({ abbrev: "BOS", region: "Elsewhere" }, 2026),
+			undefined,
+		);
+		assert.strictEqual(
+			arenaBowlKey({ abbrev: "NYK", region: "New York" }, 2026),
+			undefined,
+		);
+		assert.strictEqual(arenaBowlKey(undefined, 2026), undefined);
+	});
+
+	test("each built, its light baked, its seats in it", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		for (const key of Object.keys(ARENA_BOWLS)) {
+			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
+			const bowl = await load(`bowl-${key}.bin`);
+			assert.isDefined(bowl.lm);
+			assert.isAbove(bowl.seats, 10000);
+			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
+		}
+	});
+
+	test("TD Garden: the Loge's 23 rows, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {
+		const bowl = await load("bowl-garden.bin");
+		const a = bowl.anchors;
+		const u = bowl.unit;
+		const lowerRows = new Set<number>();
+		const upperRows = new Set<number>();
+		let over = 0;
+		for (let i = 0; i < bowl.seats; i++) {
+			const z = bowl.seat[i * 4 + 2]! * u;
+			const deck = bowl.seatLight[i * 4 + 3];
+			if (deck === 0 && onTheFloor(bowl, i)) {
+				// (The floor seats behind the baskets: see below.)
+				continue;
+			} else if (deck === 0) {
+				lowerRows.add(Math.round(z * 2));
+			} else if (deck !== 2) {
+				continue;
+			} else if (z > a.upperTop + 2) {
+				over++;
+			} else {
+				upperRows.add(Math.round(z * 2));
+			}
+		}
+		assert.strictEqual(lowerRows.size, 23);
+		assert.strictEqual(upperRows.size, 15);
+		// (The bar's stools and the Rafters' benches, round all but the near
+		// side.)
+		assert.isAbove(over, 300);
+		// Where each of the building's own is, how high (and for the
+		// Rafters', how far out: over the Balcony's back rows, not behind).
+		const at: Partial<Record<BowlMaterial, number[]>> = {};
+		for (let i = 0; i < bowl.points; i++) {
+			const m = BOWL_MATERIALS[bowl.lightMat[i * 4 + 3]!]!;
+			(at[m] ??= []).push(i);
+		}
+		const zs = (m: BowlMaterial) =>
+			(at[m] ?? []).map((i) => bowl.pos[i * 3 + 2]! * u);
+		for (const m of [
+			"boxFront",
+			"column",
+			"green",
+			"pilaster",
+			"slats",
+			"tanEdge",
+			"leather",
+		] as const) {
+			assert.isAbove(zs(m).length, 100, m);
+		}
+		// The boxes' fronts at the top of the Loge, their columns up both
+		// box levels; the green at the Balcony's front and the Rafters'.
+		assert.isBelow(Math.max(...zs("boxFront")), a.ribbon1Bottom);
+		assert.isAbove(Math.max(...zs("column")), a.ribbon1Top);
+		assert.isBelow(Math.max(...zs("column")), a.upperFront);
+		assert.isAbove(Math.min(...zs("slats")), a.upperTop + 15);
+		assert.isBelow(Math.max(...zs("slats")), a.roof - 14);
+		const ceiling = BOWL_MATERIALS.indexOf("ceiling");
+		let vault = 0;
+		for (let i = 0; i < bowl.points; i++) {
+			if (bowl.lightMat[i * 4 + 3] === ceiling) {
+				assert.isAbove(bowl.pos[i * 3 + 2]! * u, a.roof - 6);
+				vault++;
+			}
+		}
+		assert.isAbove(vault, 1000);
+	});
+
+	test("TD Garden: behind each basket, rows of chairs on the floor, then the Loge 53 ft back", async () => {
+		const bowl = await load("bowl-garden.bin");
+		const a = bowl.anchors;
+		const u = bowl.unit;
+		assert.closeTo(a.x0, -53, 0.01);
+		assert.closeTo(a.x1, 94 + 53, 0.01);
+		// (The court's own floor stops at the low wall: square at its corners,
+		// laid under what is in front of it.)
+		assert.isTrue(bowlEndsBack(bowl, FLOOR_EDGE.x0));
+		assert.strictEqual(floorCorner(bowl, FLOOR_EDGE.x0), 0);
+		const ends = [0, 0];
+		const rows = new Set<number>();
+		let loge = Infinity;
+		for (let i = 0; i < bowl.seats; i++) {
+			const z = bowl.seat[i * 4 + 2]! * u;
+			if (bowl.seatLight[i * 4 + 3] !== 0) {
+				continue;
+			}
+			if (!onTheFloor(bowl, i)) {
+				loge = Math.min(loge, z);
+				continue;
+			}
+			const x = bowl.seat[i * 4]! * u;
+			ends[x < 0 ? 0 : 1]!++;
+			// Behind the low wall, each facing the court.
+			assert.isAbove(x < 0 ? -x : x - 94, FLOOR_EDGE.x1 - 94);
+			const angle = (bowl.seat[i * 4 + 3]! / 32767) * Math.PI;
+			assert.closeTo(Math.abs(Math.cos(angle)), 1, 0.01);
+			rows.add(Math.round(z * 10));
+		}
+		// Twelve rows and the tables', each end, all of them low - under the
+		// Loge's first row.
+		assert.strictEqual(rows.size, 13);
+		for (const n of ends) {
+			assert.isAbove(n, 350);
+		}
+		assert.isBelow(Math.max(...rows) / 10, loge + 1);
+		// (Not the made-up bowl: its floor is the court's, round at the
+		// corners as its stands are.)
+		const made = await load();
+		assert.isFalse(bowlEndsBack(made, FLOOR_EDGE.x0));
+		assert.strictEqual(floorCorner(made, FLOOR_EDGE.x0), made.anchors.corner);
 	});
 });

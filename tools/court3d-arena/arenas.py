@@ -1,0 +1,87 @@
+# THE REAL BUILDINGS: what each NBA arena does differently from bowl.py's
+# made-up one, read by bowl.py when it is run with ARENA=<key> (and written
+# to public/img/arena/bowl-<key>.bin - see bowlData.ts ARENA_BOWLS for which
+# team plays in which). Anything left out is as the made-up bowl has it.
+#
+#   LR, RD, LRISE: the lower bowl's rows, how deep each is (ft), and how
+#     much each rises over the one below (ft: the first, and how much more
+#     each row on).
+#   UR, URD, URISE: the same for the upper deck.
+#   SEAT: the seats' color (the bake's; the game's is arenaSpec.ts).
+#   ROOF_GAP: from the upper deck's top row up to the roof's deck (ft).
+#   CEILING: "vaults" - between the trusses, the roof's underside in grey
+#     acoustic vaults (VAULTS a bay, each VAULT_RISE ft from its foot to its
+#     crown; CEIL: their color).
+#   WALL: "plain" - no LED screens round the floor, a plain dark wall.
+#   RC: how round the stands' front is at the corners (ft).
+#   ENDS: floor seats behind the baskets - the stands' front moved back
+#     (see bowl.py FLOOR SEATS).
+#   BOXES: the suite levels as open boxes, a column between each, the
+#     first level's front a solid wall (BOX_FRONT, COLUMN: their colors);
+#     the second's slab - the upper deck's front - trimmed in GREEN.
+#   TOP: "rafters" - behind the upper deck's last row a standing bar along
+#     a rail, its back wall's PILASTERs; over it, cantilevered out over the
+#     last rows, a level of glass-fronted rooms with a row of benches out in
+#     front of them, under a canopy of SLATS with a TAN_EDGE (see bowl.py).
+
+ARENAS = {
+    # TD Garden, Boston (1995-): the Loge all round (16-26 rows), the club
+    # and suite levels (5 and 6) each fronted by a ribbon board, the
+    # Balcony - 15 steep rows - and over it Level 9: the Back Row Bar behind
+    # the last row (2019) and the Rafters, glass studios level with the
+    # banners, with a row of seats out in front. All-black seats since the
+    # 2019 renovation. Its roof's underside: grey vaults between deep
+    # trusses (Alex's photo from under the banners, 2026-12-03).
+    "garden": {
+        # (Alex's seat views, 2026-12-04: the Loge runs to row 23; the boxes
+        # fronted in copper with columns between them; both slabs a lit
+        # ribbon, the second trimmed in green - the Balcony's front; the
+        # Rafters out over its last rows under a tan slatted canopy.)
+        "LR": 23,
+        "BOXES": True,
+        # (No screens round the floor: Alex's courtside photo.)
+        "WALL": "plain",
+        # (Its floor - a hockey rink's - runs on 53 ft past each baseline,
+        # round at the corners as a rink is: behind the courtside rows a
+        # low wall, 12 rows of black chairs on low risers in three blocks,
+        # a row of tables, then the Loge. Alex's photos and TickPick's,
+        # 2026-12-04; see bowl.py FLOOR SEATS.)
+        "RC": 16.0,
+        "ENDS": {
+            "back": 53.0,
+            "wall": (13.0, 2.6),
+            "wallY": (-4.0, 54.0),
+            "first": 14.0,
+            "rows": 12,
+            "pitch": 2.85,
+            "rise": 0.2,
+            "aisles": (12.0, 38.0),
+            "aisleW": 3.6,
+            "tables": True,
+        },
+        "BOX_FRONT": "#8a4a34",
+        "COLUMN": "#7d776c",
+        "GREEN": "#1f4a2e",
+        "PILASTER": "#b08a5c",
+        "SLATS": "#b9a27a",
+        "TAN_EDGE": "#cdb98f",
+        "UR": 15,
+        "URD": 2.7,
+        "URISE": (2.0, 0.025),
+        "SEAT": "#17181b",
+        "ROOF_GAP": 44.0,
+        "CEILING": "vaults",
+        "CEIL": "#4b4e54",
+        "VAULTS": 3,
+        "VAULT_RISE": 5.5,
+        "TOP": "rafters",
+    },
+}
+
+
+def arena_spec(key):
+    if not key:
+        return {}
+    if key not in ARENAS:
+        raise SystemExit(f"no arena {key!r} (arenas.py has {', '.join(sorted(ARENAS))})")
+    return ARENAS[key]

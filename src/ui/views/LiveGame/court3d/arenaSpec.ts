@@ -67,6 +67,17 @@ export type ArenaSpec = {
 
 const DEFAULT_MAIN = "#8c1d40";
 
+// The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
+// and boards are, by the team that plays there.
+const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
+	// TD Garden: all-black seats since 2019; the four-sided Hub Vision
+	// board over center court.
+	"BOS|Boston": {
+		stands: { seat: "#17181b", signShare: 0.03, tunnelEvery: 2 },
+		jumbotron: { style: "cube", board: "cube" },
+	},
+};
+
 // (Decided by the building - the same seats every game in it.)
 export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 	const r = makeCourtRng(`arena|${home?.abbrev ?? home?.name ?? ""}`);
@@ -104,6 +115,7 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			JUMBO_STYLES[Math.floor(r() * JUMBO_STYLES.length)]!,
 			r(),
 		),
+		...REAL[`${home?.abbrev}|${home?.region}`],
 	};
 };
 

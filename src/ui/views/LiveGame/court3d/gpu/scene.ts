@@ -8,7 +8,12 @@ import {
 import { COURT_W, RIM_Z } from "../geometry.ts";
 import { netKnots } from "../netShape.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
-import { BOWL_FAR, bowlMatrix } from "../bowlData.ts";
+import {
+	BOWL_FAR,
+	bowlEndsBack,
+	bowlMatrix,
+	floorCorner,
+} from "../bowlData.ts";
 import { bowlComing, paintBowlOn } from "../bowlGl.ts";
 import { drawHeadAt, headKey, headOf, type Look } from "../figure.ts";
 import { boardAlt, boardPicture } from "../jumbotron.ts";
@@ -1411,8 +1416,16 @@ export const prepGpu = (
 			}
 		} else {
 			// The floor round the court and the court: over the bowl's own floor,
-			// whatever it is (as the page's drawing lays them over it).
-			gl.depthFunc(gl.ALWAYS);
+			// whatever it is (as the page's drawing lays them over it) - but
+			// behind the floor seats past its ends, if the bowl has them, and
+			// whoever sits in them (see bowl.py FLOOR SEATS), tested against
+			// the bowl only (each layer of it on the last).
+			const endsBack = bowlEndsBack(
+				bowl ? f.arena.bowl!.data : undefined,
+				FLOOR_EDGE.x0,
+			);
+			gl.depthFunc(endsBack ? gl.LEQUAL : gl.ALWAYS);
+			gl.depthMask(!endsBack);
 			gl.useProgram(sc.flat.p);
 			gl.uniformMatrix4fv(sc.flat.u("uM"), false, m);
 			gl.uniform1i(sc.flat.u("uPic"), 0);
@@ -1420,7 +1433,10 @@ export const prepGpu = (
 			// (Each side of it the color along that side of the court - see
 			// floorAround.ts. In the bowl, its corners rounded as its stands
 			// are.)
-			const corner = bowl ? f.arena.bowl!.data.anchors.corner : 0;
+			const corner = floorCorner(
+				bowl ? f.arena.bowl!.data : undefined,
+				FLOOR_EDGE.x0,
+			);
 			const around = f.arena.around;
 			if (around) {
 				floorPic(sc, "around", around.canvas);
@@ -1461,6 +1477,7 @@ export const prepGpu = (
 			}
 		}
 		gl.depthFunc(gl.LEQUAL);
+		gl.depthMask(true);
 		// (All of that behind everything on it, as the page lays it down first:
 		// what is in front of what is only among the men, the baskets and the
 		// table they stand in front of - not, say, the floor in front of the

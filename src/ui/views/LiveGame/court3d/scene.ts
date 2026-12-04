@@ -51,7 +51,7 @@ import {
 	floorShade,
 	type Strip,
 } from "./floorAround.ts";
-import type { Bowl } from "./bowlData.ts";
+import { type Bowl, floorCorner } from "./bowlData.ts";
 import type { SeatedCrowd } from "./bowlFans.ts";
 import { type BowlLook, drawBowl } from "./bowlGl.ts";
 import {
@@ -3483,7 +3483,10 @@ export const drawFrame = (f: Frame) => {
 		// - under the seats behind the baskets, the benches and the table
 		// along the far side.
 		// (In the bowl, round its corners as its stands are.)
-		const corner = bowl ? arena.bowl!.data.anchors.corner : 0;
+		const corner = floorCorner(
+			bowl ? arena.bowl!.data : undefined,
+			FLOOR_EDGE.x0,
+		);
 		floorQuad(
 			ctx,
 			cam,
