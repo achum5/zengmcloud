@@ -496,6 +496,11 @@ const begin = (
 // same period is there at once - and a recap's next game, staged ahead,
 // there when it is on: see prestage.ts.)
 const CLIPS_KEPT = 3;
+// (And each let go once it has not been asked for this long, nor watched:
+// a recap's last periods kept for good were tens of megabytes held through
+// the next game watched, its own staging on top - a phone counts it all as
+// the page's memory, see stager.ts IDLE_MS.)
+const CLIP_KEEP_MS = 10 * 60_000;
 
 // A clip's lines, first to last - and a recap's, each of its plays (see
 // recapPlays.ts): only the periods they are in staged, not the ones between
@@ -556,6 +561,22 @@ export const partsWanted = (
 };
 const clips = new Map<string, Staging>();
 const keptClip = (st: Staging) => [...clips.values()].includes(st);
+const keepClipFor = (id: string, st: Staging) => {
+	clearTimeout(st.timer);
+	st.timer = setTimeout(() => {
+		if (clips.get(id) !== st) {
+			return;
+		}
+		if (st.watching.size > 0) {
+			keepClipFor(id, st);
+			return;
+		}
+		clips.delete(id);
+		if (unwanted(st)) {
+			giveUp(st);
+		}
+	}, CLIP_KEEP_MS);
+};
 const stageLines = (
 	full: CourtInput,
 	key: string | undefined,
@@ -591,6 +612,7 @@ const stageLines = (
 		if (lines.rank !== undefined) {
 			had.rank = lines.rank;
 		}
+		keepClipFor(id, had);
 		watch(had, w);
 		return had.sofar ? Promise.resolve(had.sofar) : had.first;
 	}
@@ -611,6 +633,7 @@ const stageLines = (
 	st.rank = lines.rank ?? (w ? 0 : 1);
 	if (id !== undefined) {
 		clips.set(id, st);
+		keepClipFor(id, st);
 		while (clips.size > CLIPS_KEPT) {
 			// (One a page is done with goes first - then the recap's game
 			// staged ahead that is wanted last.)

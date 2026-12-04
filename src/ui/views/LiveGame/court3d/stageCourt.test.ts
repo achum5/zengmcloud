@@ -834,3 +834,50 @@ describe("3D: the periods a recap's plays are in", () => {
 		]);
 	});
 });
+
+// A CLIP NOT ASKED FOR AGAIN IN A WHILE, NOR WATCHED: let go - a phone holds
+// it as the page's memory (see stageCourt.ts CLIP_KEEP_MS) - and staged
+// afresh if it is asked for after all.
+describe("3D: a clip kept a while", () => {
+	beforeEach(() => {
+		StagingWorker.asked = [];
+		vi.stubGlobal("Worker", StagingWorker);
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+	const { events, players } = fakeGame("kept-clip", 30);
+	const clip = {
+		events,
+		players,
+		gid: 56,
+		step: false,
+		possession: false,
+		oneEnd: true,
+	};
+	const lines = { from: 0, to: 2 };
+	// (Watched by a page that is then gone.)
+	const watchedOnce = async () => {
+		const off = new AbortController();
+		const tl = stageCourt(clip, { more: () => {}, signal: off.signal }, lines);
+		await vi.advanceTimersByTimeAsync(1000);
+		off.abort();
+		return tl;
+	};
+
+	test("asked for again meanwhile: the same, and kept from then; then let go", async () => {
+		const asked = () => StagingWorker.asked.length;
+		const tl = await watchedOnce();
+		const n = asked();
+		await vi.advanceTimersByTimeAsync(8 * 60_000);
+		assert.strictEqual(await watchedOnce(), tl);
+		await vi.advanceTimersByTimeAsync(8 * 60_000);
+		assert.strictEqual(await watchedOnce(), tl);
+		assert.strictEqual(asked(), n);
+		await vi.advanceTimersByTimeAsync(11 * 60_000);
+		assert.notStrictEqual(await watchedOnce(), tl);
+		assert.isAbove(asked(), n);
+	}, 60_000);
+});
