@@ -115,6 +115,7 @@ import {
 import { LOOK } from "./look.ts";
 import {
 	headsDeepDraw,
+	deepDrawable,
 	headsOnto,
 	type HeadDrawn,
 	type HeadsGl,
@@ -1140,7 +1141,7 @@ export const prepGpu = (
 	const hd = headsPut(
 		sc,
 		f,
-		LOOK.head3d ? men.filter((man) => man.headR <= 0) : men,
+		LOOK.head3d ? men.filter((man) => !deepHere(sc, man)) : men,
 		extras,
 		cut === "sheet"
 			? "none"
@@ -1684,7 +1685,7 @@ export const prepGpu = (
 			if (LOOK.head3d && cut !== "heads") {
 				const heads = men.flatMap((man): HeadDrawn[] => {
 					const deep = man.look.head?.deep;
-					return deep && man.headR > 0 && man.row >= 0
+					return deep && deepHere(sc, man) && man.row >= 0
 						? [
 								{
 									deep,
@@ -2505,6 +2506,13 @@ const headsPut = (
 		}
 	}
 	return { cells, redrawn };
+};
+// (His head drawn with depth here: posed with one - see men.ts readyMan -
+// and not on another card only - see heads3d.ts onCardIn. Otherwise his
+// head's drawing.)
+const deepHere = (sc: Scene, man: ManReady) => {
+	const deep = man.look.head?.deep;
+	return man.headR > 0 && !!deep && deepDrawable(sc.deep, deep);
 };
 const headsKept = (sc: Scene, hd: HeadsPut) => {
 	const { gl } = sc;

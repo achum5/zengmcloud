@@ -22,6 +22,7 @@ import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { attrib, buffer, compile, type Prog } from "./gl.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
+import { HAIR3D } from "../hair3d.ts";
 
 // THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
 // `head3d`, headGeo.ts): each man's head a mesh of its own, made from his
@@ -572,8 +573,47 @@ export type HeadsGl = {
 	// Their beards, real hair (see beard3d.ts): made when first wanted.
 	beards?: BeardsGl;
 };
-// (A head not drawn for so many frames is let go.)
+// (A head not drawn for so many frames is let go - unless its page copy
+// already is: see onCardIn.)
 const KEPT = 600;
+
+// HIS HEAD'S PAGE COPY LET GO OF ONCE THE CARD HAS IT: its picture, the
+// fine of it, its meshes - some 50 MB of a game's heads, kept twice over all
+// game, page and card. A phone's browser counts all the page holds, and
+// past a line (a quarter of what the phone lets a page have) it clears
+// through all of the page's memory every other time it clears any: each a
+// stop of the frames (see letGo.ts) - from the middle of a game on, with
+// 3D Heads on. So once on the card his head is kept there (not let go of
+// after KEPT unseen), and drawn only by the card that has it: anywhere
+// else (a card lost, made again) he has his head's drawing, as before 3D
+// Heads. (Not a head his hair is drawn over - see hair3d.ts, which reads
+// its meshes when it is first wanted.)
+const onCardIn = new WeakMap<HeadDeep, HeadsGl>();
+const NO_POINTS = new Float32Array(0);
+const NO_IDX = new Uint16Array(0);
+const letGoOfPage = (h: HeadsGl, deep: HeadDeep) => {
+	if (deep.bare || HAIR3D.on) {
+		return;
+	}
+	onCardIn.set(deep, h);
+	deep.pic = { w: deep.pic.w, h: deep.pic.h, data: new Uint8ClampedArray(0) };
+	deep.bump = { w: deep.bump.w, h: deep.bump.h, data: new Uint8Array(0) };
+	deep.meshes = deep.meshes.map((m) => ({
+		cell: m.cell,
+		points: NO_POINTS,
+		idx: NO_IDX,
+		ears: { points: NO_POINTS, idx: NO_IDX },
+	}));
+};
+// Whether his head with depth can be drawn by this card's heads (none made
+// yet: undefined) - not if it is on another card only.
+export const deepDrawable = (
+	h: HeadsGl | null | undefined,
+	deep: HeadDeep,
+): boolean => {
+	const on = onCardIn.get(deep);
+	return on === undefined || on === h;
+};
 // (The picture it is colored from, and the fine of it: their own places
 // among the card's.)
 const UNIT = 0;
@@ -780,8 +820,12 @@ export const headsDeepDraw = (
 	for (const head of heads) {
 		let m = h.made.get(head.deep);
 		if (!m) {
+			if (!deepDrawable(h, head.deep)) {
+				continue;
+			}
 			m = make(gl, h, head.deep);
 			h.made.set(head.deep, m);
+			letGoOfPage(h, head.deep);
 			gl.useProgram(h.prog.p);
 		}
 		m.seen = h.frame;
@@ -889,7 +933,7 @@ export const headsDeepDraw = (
 	gl.bindVertexArray(null);
 	if (h.frame % 120 === 0) {
 		for (const [deep, m] of h.made) {
-			if (h.frame - m.seen > KEPT) {
+			if (h.frame - m.seen > KEPT && onCardIn.get(deep) !== h) {
 				drop(gl, m);
 				h.made.delete(deep);
 				if (h.beards) {
