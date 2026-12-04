@@ -19,7 +19,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1015,
 		date: "2026-12-04",
-		text: "Boston home games are played in a 3D TD Garden, built from real photos of the arena: the Loge, the box seats, the Balcony, the Rafters and the roof, with all-black seats and no screens round the floor. Behind each basket are its floor seats: rows of black chairs and a row of tables between the courtside seats and the Loge.",
+		text: "Boston home games are played in a 3D copy of Boston's real arena, built from photos of it: the Loge, the box seats, the Balcony, the Rafters and the roof, with all-black seats and no screens round the floor. Behind each basket are its floor seats: rows of black chairs and a row of tables between the courtside seats and the Loge.",
 	},
 	{
 		n: 1014,
