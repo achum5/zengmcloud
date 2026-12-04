@@ -1051,7 +1051,13 @@ export const prepGpu = (
 	// The board over center court built in Blender (see scoreboard.ts), its
 	// screens brought up to date. (Not under test without the stands.)
 	const jb = f.arena.jumbotron;
-	const boarded = shown && penned && !f.venue && !!jb?.board && cut !== "bowl";
+	const boarded =
+		shown &&
+		penned &&
+		!f.venue &&
+		!!jb?.board &&
+		cut !== "bowl" &&
+		cut !== "board";
 	const board = boarded && jb?.board ? boardReady(gl, jb.board) : undefined;
 	sc.boardSent = 0;
 	if (board && jb && boardInSight(m, board)) {
@@ -1069,7 +1075,8 @@ export const prepGpu = (
 	}
 	// And the clocks on the backs of the stanchions (with the baskets: not
 	// under test without them).
-	const clocked = shown && penned && !f.venue && cut !== "props";
+	const clocked =
+		shown && penned && !f.venue && cut !== "props" && cut !== "board";
 	const clocks = clocked ? boardReady(gl, "clocks") : undefined;
 	// (What of the arena it wanted it didn't have yet - see Scene.coming;
 	// the bowl and the light on the floor told it as they are drawn.)

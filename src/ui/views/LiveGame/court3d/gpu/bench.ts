@@ -46,7 +46,9 @@
 // the bodies alone 1 to 3 ms or 7 to 8, the slow way from soon after a
 // pause, as it is again fast the first time after no men, every test, and
 // not after no bodies. Something of the men's own that a few seconds
-// without them puts right.)
+// without them puts right. On 2026-12-04, against 7 to 8.3 at 0.21 MP: no
+// men 5.2, the numbers held, no reflections or shadows, no hands, the
+// painted fans 0.5 at most.)
 
 import { HAIR3D } from "../hair3d.ts";
 import { logLine } from "../runLog.ts";
@@ -77,7 +79,8 @@ export type BenchCut =
 	| "twice"
 	| "hair"
 	| "under"
-	| "fans";
+	| "fans"
+	| "board";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -91,23 +94,19 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
-// (Which of the men's parts, left out a while, brings their bodies back
-// from three times what they cost the card - see the header: their
-// numbers sent each frame, their reflections and shadows, their hands, all
-// of them. Then the crowd in the stands drawn as the painted people, not
-// the 3D ones: 3.1 ms for all the stands in Alex's 02:08 test, 0.4 before
-// the 3D crowd.)
+// (What the rest of the picture costs beside the men: the baskets, table,
+// seats and what is round the benches - 88k faces a frame, never left out
+// in a test before - the scoreboard's screens painted again and drawn, the
+// men for the scale of it, the stands.)
 const STEPS: readonly BenchStep[] = [
 	AS_IS,
-	{ name: "numbers held", free: true, ahead: true, cut: "rows" },
+	{ name: "no baskets, table or seats", free: true, ahead: true, cut: "props" },
 	AS_IS,
-	{ name: "no reflections or shadows", free: true, ahead: true, cut: "under" },
-	AS_IS,
-	{ name: "no hands", free: true, ahead: true, cut: "hands" },
+	{ name: "no scoreboard", free: true, ahead: true, cut: "board" },
 	AS_IS,
 	{ name: "no men", free: true, ahead: true, cut: "men" },
 	AS_IS,
-	{ name: "painted fans", free: true, ahead: true, cut: "fans" },
+	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
 	AS_IS,
 ];
 // (Their hair too, when it is on as the test starts - the 3D Heads setting
