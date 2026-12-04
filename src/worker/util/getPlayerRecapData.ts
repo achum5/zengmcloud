@@ -5,6 +5,7 @@ import { getPlayoffsByConfBySeason } from "../views/frivolitiesTeamSeasons.ts";
 import { getAwardCandidates } from "../core/awards/getAwardCandidates.ts";
 import {
 	DEFAULT_RECAP_MAX_PLAYERS,
+	PLAYER,
 	PHASE,
 	PHASE_TEXT,
 	RATINGS,
@@ -848,6 +849,11 @@ const getRecapPlayers = async (season: number, filter: RecapFilter) => {
 
 	const pool = playersAll
 		.filter((p: any) => {
+			// The college level's players aren't in the pro league: those still
+			// in school, and those who left it without reaching the draft.
+			if (p.tid === PLAYER.COLLEGE || p.school?.exit === "graduated") {
+				return false;
+			}
 			const prospect = isNextDraftClass(p, season);
 			const drafted = isThisDraftClass(p, season);
 

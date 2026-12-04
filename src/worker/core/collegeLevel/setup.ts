@@ -275,6 +275,22 @@ export const enableCollegeLevel = async () => {
 const gainAtAge = (age: number) =>
 	age <= 17 ? 3.6 : age === 18 ? 4.3 : age <= 20 ? 4.1 : age === 21 ? 3.2 : 2.5;
 
+// A player's ovr in a later season, grown by what a player gains each year
+// at his age: for showing college players in future draft classes (Draft
+// Scouting) with ratings as of the draft, as made-up prospects have.
+export const ovrAtDraft = (
+	ovr: number,
+	bornYear: number,
+	ratingsSeason: number,
+	draftYear: number,
+) => {
+	let out = ovr;
+	for (let season = ratingsSeason + 1; season <= draftYear; season++) {
+		out += gainAtAge(season - bornYear - 1);
+	}
+	return Math.round(out);
+};
+
 // A draft prospect's ratings are as of his draft day; this takes them back
 // to this season's, by what he'd gain between now and then, so his college
 // seasons bring him to about the same place.
@@ -318,7 +334,8 @@ export const enrollProspect = async (p: Player) => {
 // 2026-12-04). Those 19 or older enroll now, in the class their age puts
 // them in; younger ones commit to a school and stay in their draft class
 // until they're 19, when they enroll (collegePreseason). Real classes are
-// left alone. Returns the spots taken now in each class (by its first
+// left alone unless the league has college replace them, when their players
+// go the same way (Alex, 2026-12-04). Returns the spots taken now in each class (by its first
 // season) at each school.
 export const convertMadeUpClasses = async (
 	schools: Pick<School, "sid" | "prestige" | "name">[],
@@ -341,7 +358,10 @@ export const convertMadeUpClasses = async (
 			overseasTarget(),
 		);
 		for (const p of kept) {
-			p.college = "";
+			// A real prospect keeps his real college.
+			if (!p.real) {
+				p.college = "";
+			}
 			await idb.cache.players.put(p);
 		}
 		toCollege.push(...dropped);

@@ -1,5 +1,5 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -22,8 +22,13 @@ export const overseasTarget = () =>
 export const isFromCollege = (p: { school?: unknown }) =>
 	p.school !== undefined;
 
+// College fills real draft classes too (a league setting; Alex, 2026-12-04).
+export const collegeReplacesReal = () =>
+	collegeOn() && g.get("collegeReplaceRealClasses");
+
 // Does this draft class come from the college level? From the season the
-// schools arrived, unless the class has real players.
+// schools arrived, unless the class has real players and the league keeps
+// real classes.
 export const collegeFeedsDraft = (
 	draftYear: number,
 	classPlayers: { real?: boolean }[],
@@ -35,7 +40,7 @@ export const collegeFeedsDraft = (
 	if (from === undefined || draftYear < from) {
 		return false;
 	}
-	return !classPlayers.some((p) => p.real);
+	return collegeReplacesReal() || !classPlayers.some((p) => p.real);
 };
 
 // n of a generated class, international players more likely than American
@@ -154,6 +159,116 @@ export const collegeProspectValues = async (
 		}
 		const room = Math.max(0, baseNumPlayers - classPlayers.length);
 		out.set(draftYear, collegeValues.slice(0, room));
+	}
+	return out;
+};
+
+// How many of a class's remaining players are expected to leave after its
+// `year`th season, as pickDeclarers takes them (the chances added up).
+const expectedDeclarers = (year: number, prosPerClass: number) => {
+	const left = Math.round(prosPerClass * 0.5 ** (year - 1));
+	const rate = g.get("collegeDepartureRate");
+	let n = 0;
+	for (let i = 0; i < left; i++) {
+		const chance = year >= COLLEGE_SEASONS - 1 ? 0.95 : i < 5 ? 0.8 : 0.5;
+		n += Math.min(0.95, chance * rate);
+	}
+	return Math.round(n);
+};
+
+// The draft year each college player is expected to leave school in: the
+// best of each class (by first season) go first, as pickDeclarers takes
+// them, the rest when their eligibility runs out. `firstSeason` is the first
+// college season still to be played.
+export const projectedDraftYears = <
+	T extends { value: number; school?: { year0: number } },
+>(
+	players: T[],
+	firstSeason: number,
+	prosPerClass: number,
+) => {
+	const out = new Map<T, { draftYear: number; senior: boolean }>();
+	for (const [year0, rows] of Map.groupBy(
+		players.filter((p) => p.school),
+		(p) => p.school!.year0,
+	)) {
+		const ranked = [...rows].sort((a, b) => b.value - a.value);
+		let i = 0;
+		for (
+			let season = Math.max(firstSeason, year0);
+			season < year0 + COLLEGE_SEASONS - 1;
+			season++
+		) {
+			const n = expectedDeclarers(season - year0 + 1, prosPerClass);
+			for (const p of ranked.slice(i, i + n)) {
+				out.set(p, { draftYear: season, senior: false });
+			}
+			i += n;
+		}
+		for (const p of ranked.slice(i)) {
+			out.set(p, { draftYear: year0 + COLLEGE_SEASONS - 1, senior: true });
+		}
+	}
+	return out;
+};
+
+// A high school player committed to a school, still waiting to enroll
+// (collegeLevel/setup.ts convertMadeUpClasses).
+export const isCommitted = (p: { tid: number; school?: { exit?: string } }) =>
+	p.tid === PLAYER.UNDRAFTED && !!p.school && p.school.exit === undefined;
+
+// The college players (and committed high schoolers) expected in each draft
+// class that college fills, for Draft Scouting: each class's room after its
+// overseas share and those already declared, filled as splitLeavers fills
+// it, underclassmen first.
+export const projectCollegeProspects = async () => {
+	const out = new Map<number, Player[]>();
+	if (!collegeOn()) {
+		return out;
+	}
+	const season = g.get("season");
+	// The college season ends at the draft lottery (collegeSeasonEnd).
+	const firstSeason =
+		g.get("phase") >= PHASE.DRAFT_LOTTERY ? season + 1 : season;
+	const prospects = await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.UNDRAFTED,
+	);
+	const pool = [
+		...(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)),
+		...prospects.filter(isCommitted),
+	];
+	const { baseNumPlayers } = getDraftClassSize();
+	const projected = projectedDraftYears(
+		pool,
+		firstSeason,
+		Math.round(baseNumPlayers * (1 - OVERSEAS_SHARE)),
+	);
+	const byYear = Map.groupBy(
+		[...projected].map(([p, info]) => ({ p, ...info })),
+		(row) => row.draftYear,
+	);
+	const classes = Map.groupBy(prospects, (p) => p.draft.year);
+	const byValue = (a: { p: Player }, b: { p: Player }) => b.p.value - a.p.value;
+	for (const [year, rows] of byYear) {
+		const classPlayers = classes.get(year) ?? [];
+		if (!collegeFeedsDraft(year, classPlayers)) {
+			continue;
+		}
+		const overseas = classPlayers.filter((p) => !isFromCollege(p)).length;
+		const declared = classPlayers.filter(
+			(p) => p.school?.exit === "draft",
+		).length;
+		const room = Math.max(
+			0,
+			baseNumPlayers - Math.max(overseas, overseasTarget()) - declared,
+		);
+		const under = rows.filter((row) => !row.senior).sort(byValue);
+		const seniors = rows.filter((row) => row.senior).sort(byValue);
+		out.set(
+			year,
+			[...under, ...seniors].slice(0, room).map((row) => row.p),
+		);
 	}
 	return out;
 };

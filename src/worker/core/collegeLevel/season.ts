@@ -35,6 +35,7 @@ import { noteCollege } from "./speedLog.ts";
 import { drawDeathYear } from "./deaths.ts";
 import {
 	collegeFeedsDraft,
+	collegeReplacesReal,
 	enterDraft,
 	pickDeclarers,
 	splitLeavers,
@@ -292,9 +293,14 @@ export const collegePreseason = async () => {
 	// Arriving from draft classes, with this season's ratings already: this
 	// freshman class's pros, as far as they go.
 	let arrived = 0;
-	if (g.get("collegeDraftFrom") === undefined) {
+	const fromNow = g.get("collegeDraftFrom") === undefined;
+	if (fromNow) {
 		// Schools from before college fed the draft: it does from now on.
 		await league.setGameAttributes({ collegeDraftFrom: season });
+	}
+	// Real classes too, once the league has college replace them (a class
+	// already converted has nothing left to move).
+	if (fromNow || collegeReplacesReal()) {
 		for (const n of (await convertMadeUpClasses(schools))
 			.get(season)
 			?.values() ?? []) {

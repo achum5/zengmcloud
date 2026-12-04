@@ -53,6 +53,9 @@ export type PlayedCollegeGame = {
 // threes. Whether a three goes in still uses his own rating.
 export const COLLEGE_THREE_TENDENCY_SHIFT = 0.2;
 
+// The NCAA shot clock (the pro one is 24).
+export const COLLEGE_SHOT_CLOCK = 30;
+
 type GameSimClass = new (options: any) => { run: () => any };
 
 export const playCollegeGame = (
@@ -70,6 +73,7 @@ export const playCollegeGame = (
 		allStarGame: false,
 		baseInjuryRate: injuryRate,
 		threePointTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
+		shotClock: COLLEGE_SHOT_CLOCK,
 	}).run();
 	return {
 		gid: game.gid,

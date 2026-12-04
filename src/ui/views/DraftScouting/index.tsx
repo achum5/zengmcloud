@@ -8,7 +8,11 @@ import { useLocal } from "../../util/local.ts";
 
 const PAGE_SIZE = 3;
 
-const DraftScouting = ({ fantasyDraft, seasons }: View<"draftScouting">) => {
+const DraftScouting = ({
+	collegeLevel,
+	fantasyDraft,
+	seasons,
+}: View<"draftScouting">) => {
 	const { challengeNoRatings, draftType, godMode, season } = useLocal([
 		"challengeNoRatings",
 		"draftType",
@@ -93,6 +97,7 @@ const DraftScouting = ({ fantasyDraft, seasons }: View<"draftScouting">) => {
 						<div key={info.season} className="col-md-4 col-sm-6">
 							<DraftClass
 								challengeNoRatings={challengeNoRatings}
+								collegeLevel={collegeLevel}
 								fantasyDraft={fantasyDraft}
 								godMode={godMode}
 								offset={offset}

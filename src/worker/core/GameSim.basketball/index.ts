@@ -273,6 +273,8 @@ class GameSim extends GameSimBase {
 	// (collegeLevel/simGame.ts) set it so a college shooter takes threes as
 	// often as a pro who stands where he does among his peers.
 	threePointTendencyShift: number;
+	// Seconds on a full shot clock: 24, or 30 in college games.
+	shotClock: number;
 
 	// A player's fractional skills do not change during a game, and synergy is
 	// recomputed on every substitution, so compute each man's eight sigmoids
@@ -294,6 +296,7 @@ class GameSim extends GameSimBase {
 		baseInjuryRate,
 		neutralSite,
 		threePointTendencyShift,
+		shotClock,
 	}: {
 		gid: number;
 		day?: number;
@@ -304,6 +307,7 @@ class GameSim extends GameSimBase {
 		baseInjuryRate: number;
 		neutralSite: boolean;
 		threePointTendencyShift?: number;
+		shotClock?: number;
 	}) {
 		super({
 			gid,
@@ -313,7 +317,9 @@ class GameSim extends GameSimBase {
 			neutralSite,
 		});
 		this.playByPlay = new PlayByPlayLogger(doPlayByPlay);
-		this.playByPlay.shotClockSource = () => SHOT_CLOCK - this.possessionLength;
+		this.shotClock = shotClock ?? SHOT_CLOCK;
+		this.playByPlay.shotClockSource = () =>
+			this.shotClock - this.possessionLength;
 
 		this.team = teams; // If a team plays twice in a day, this needs to be a deep copy
 		this.threePointTendencyShift = threePointTendencyShift ?? 0;
@@ -797,11 +803,18 @@ class GameSim extends GameSimBase {
 			this.team[this.o].stat.pts - this.team[this.d].stat.pts;
 
 		// Run out the clock if winning
-		if (period >= this.numPeriods && this.t <= 24 && pointDifferential > 0) {
+		if (
+			period >= this.numPeriods &&
+			this.t <= this.shotClock &&
+			pointDifferential > 0
+		) {
 			return "runOutClock" as const;
 		}
 
-		if (this.t <= 26 && (period < this.numPeriods || pointDifferential >= 0)) {
+		if (
+			this.t <= this.shotClock + 2 &&
+			(period < this.numPeriods || pointDifferential >= 0)
+		) {
 			return "holdForLastShot" as const;
 		}
 
@@ -1723,7 +1736,10 @@ class GameSim extends GameSimBase {
 				if (this.t < 2) {
 					dt = uniform(0, this.t);
 				} else {
-					dt = uniform(1, Math.min(this.t, SHOT_CLOCK - this.possessionLength));
+					dt = uniform(
+						1,
+						Math.min(this.t, this.shotClock - this.possessionLength),
+					);
 				}
 			}
 			this.advanceClockSeconds(dt);
@@ -2086,7 +2102,10 @@ class GameSim extends GameSimBase {
 
 		// Ball is already in frontcourt. How long until the shot goes up?
 		let lowerLimit = Math.min(this.t / 2, 2);
-		let upperLimit = Math.min(SHOT_CLOCK - this.possessionLength, this.t - 0.1);
+		let upperLimit = Math.min(
+			this.shotClock - this.possessionLength,
+			this.t - 0.1,
+		);
 		if (upperLimit < 0) {
 			lowerLimit = 0;
 			upperLimit = 0;

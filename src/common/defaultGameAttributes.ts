@@ -533,6 +533,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegeConfs: undefined,
 	collegeProDays: undefined,
 	collegeDraftFrom: undefined,
+	collegeReplaceRealClasses: false,
 	schoolPolls: undefined,
 	schoolInfoCache: [],
 	salaryCap: 150000, // [thousands of dollars]

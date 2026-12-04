@@ -14,6 +14,7 @@ import { PlayerFaceEditButton } from "../../components/PlayerFaceEditButton.tsx"
 
 const DraftClass = ({
 	challengeNoRatings,
+	collegeLevel,
 	fantasyDraft,
 	godMode,
 	offset,
@@ -21,6 +22,7 @@ const DraftClass = ({
 	season,
 }: {
 	challengeNoRatings: boolean;
+	collegeLevel: boolean;
 	fantasyDraft: boolean;
 	godMode: boolean;
 	offset: number;
@@ -30,7 +32,11 @@ const DraftClass = ({
 	const [showImportForm, setShowImportForm] = useState(false);
 	const [status, setStatus] = useState<"exporting" | "loading" | undefined>();
 
-	const cols = getCols(["#", "Name", "Pos", "Age", "Ovr", "Pot"]);
+	const cols = getCols(
+		collegeLevel
+			? ["#", "Name", "Pos", "College", "Age", "Ovr", "Pot"]
+			: ["#", "Name", "Pos", "Age", "Ovr", "Pot"],
+	);
 
 	const rows: DataTableRow<"player">[] = players.map((p) => {
 		const wrappedName = wrappedPlayerNameLabels({
@@ -72,6 +78,27 @@ const DraftClass = ({
 					),
 				},
 				p.pos,
+				...(collegeLevel
+					? [
+							p.school
+								? {
+										value: (
+											<a
+												href={helpers.leagueUrl([
+													"roster",
+													`${p.school.abbrev}_${p.school.tid}`,
+												])}
+												title={p.school.region}
+											>
+												{p.school.abbrev}
+											</a>
+										),
+										sortValue: p.school.abbrev,
+										searchValue: `${p.school.abbrev} ${p.school.region}`,
+									}
+								: null,
+						]
+					: []),
 				p.age,
 				!challengeNoRatings ? p.ovr : null,
 				!challengeNoRatings ? p.pot : null,

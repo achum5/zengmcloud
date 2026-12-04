@@ -6,6 +6,7 @@ import {
 	overseasTarget,
 	pickDeclarers,
 	pickOverseas,
+	projectedDraftYears,
 	splitLeavers,
 } from "./draftClass.ts";
 
@@ -31,6 +32,54 @@ test("college fills classes from the season the schools arrived, never real ones
 	g.setWithoutSavingToDB("collegeDraftFrom", 2026);
 	g.setWithoutSavingToDB("collegeLevel", false);
 	assert.isFalse(collegeFeedsDraft(2026, []));
+});
+
+test("a league can have college replace real classes", () => {
+	g.setWithoutSavingToDB("collegeReplaceRealClasses", true);
+	assert.isTrue(collegeFeedsDraft(2026, [{}, { real: true }]));
+	assert.isFalse(collegeFeedsDraft(2025, [{ real: true }]));
+	g.setWithoutSavingToDB("collegeReplaceRealClasses", false);
+	assert.isFalse(collegeFeedsDraft(2026, [{}, { real: true }]));
+});
+
+test("projected draft years: the best of a class leave first, the rest as seniors", () => {
+	g.setWithoutSavingToDB("collegeDepartureRate", 1);
+	// A freshman class of 100 (first season 2026) and a class of 100 in its
+	// last season (first season 2022).
+	const freshmen = Array.from({ length: 100 }, (_, i) => ({
+		value: 100 - i,
+		school: { year0: 2026 },
+	}));
+	const seniors = Array.from({ length: 100 }, (_, i) => ({
+		value: 100 - i,
+		school: { year0: 2022 },
+	}));
+	const out = projectedDraftYears([...freshmen, ...seniors], 2026, 56);
+	const years = freshmen.map((p) => out.get(p)!.draftYear);
+	// Non-decreasing: a better player never goes later.
+	for (let i = 1; i < years.length; i++) {
+		assert.isAtMost(years[i - 1]!, years[i]!);
+	}
+	// About half the class's 56 pros go after their first season.
+	const firstYear = years.filter((year) => year === 2026).length;
+	assert.isAtLeast(firstYear, 28);
+	assert.isAtMost(firstYear, 33);
+	// Everyone else is gone by his last season.
+	assert.strictEqual(Math.max(...years), 2030);
+	assert.isTrue(out.get(freshmen.at(-1)!)!.senior);
+	assert.isFalse(out.get(freshmen[0]!)!.senior);
+	// The last-season class all leave this season.
+	for (const p of seniors) {
+		assert.strictEqual(out.get(p)!.draftYear, 2026);
+		assert.isTrue(out.get(p)!.senior);
+	}
+
+	// After this season's draft, this season's freshmen are a year on.
+	const later = projectedDraftYears(freshmen, 2027, 56);
+	assert.strictEqual(
+		Math.min(...freshmen.map((p) => later.get(p)!.draftYear)),
+		2027,
+	);
 });
 
 test("the overseas share is about 1 in 5 of a class", () => {

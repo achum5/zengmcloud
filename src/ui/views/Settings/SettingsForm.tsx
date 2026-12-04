@@ -329,6 +329,8 @@ const SettingsForm = ({
 	// College settings only make sense in a college league.
 	const collegeLeague = useLocal(["college"]).college;
 	const college = collegeLeague && !newLeague;
+	// A pro league running its college level.
+	const collegeLevel = useLocal(["collegeLevel"]).collegeLevel && !newLeague;
 	// (What only the new interface shows.)
 	const newInterface = useLocal(["newInterface"]).newInterface;
 
@@ -387,6 +389,7 @@ const SettingsForm = ({
 			(!setting.showOnlyIf ||
 				setting.showOnlyIf({
 					college,
+					collegeLevel,
 					hasPlayers,
 					newLeague,
 					newInterface,

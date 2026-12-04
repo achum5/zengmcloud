@@ -4,6 +4,7 @@ import { genCollegeRecruits } from "../college/offseason.ts";
 import genPlayersWithoutSaving from "./genPlayersWithoutSaving.ts";
 import {
 	collegeFeedsDraft,
+	collegeReplacesReal,
 	isFromCollege,
 	overseasTarget,
 	pickOverseas,
@@ -39,7 +40,8 @@ const genPlayers = async (
 	);
 
 	// Trigger randomDebutsForever?
-	if (g.get("randomDebutsForever") !== undefined) {
+	// (Not when college fills real classes too.)
+	if (g.get("randomDebutsForever") !== undefined && !collegeReplacesReal()) {
 		// Trigger condition - draftYear has no real players in it, or the year after draftYear has no real players in it
 		const currentRealPlayers = existingPlayers.filter((p) => p.real).length;
 		const nextRealPlayers = allDraftProspects.filter(

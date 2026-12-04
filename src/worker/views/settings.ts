@@ -22,6 +22,7 @@ const gameAttributeKeys = [
 	"collegePrestigeRate",
 	"collegeCoachFiring",
 	"collegeJobOffers",
+	"collegeReplaceRealClasses",
 	"godMode",
 	"godModeInPast",
 	"numGames",
