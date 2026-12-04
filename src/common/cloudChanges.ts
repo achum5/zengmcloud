@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1008,
+		date: "2026-12-04",
+		text: "3D games are lighter on phones: the players' bodies take about 2 ms less of each frame on the graphics card, with the picture exactly the same.",
+	},
+	{
 		n: 1007,
 		date: "2026-12-04",
 		text: "3D heads: every nose is built like a real one now. A bridge that rises from between the eyes and rounds over into the cheeks, a tip with real shape to it, nostril wings with a soft crease round them, real nostrils underneath, and the soft shadow a nose casts on the lip under the arena lights. Each player keeps his own nose: big, small, wide, long or turned up.",
