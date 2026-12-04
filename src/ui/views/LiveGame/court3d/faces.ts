@@ -13,7 +13,7 @@ import { buildHeadDeep } from "./headWorker.ts";
 import { beardOf } from "./beard3d.ts";
 import { cutOf, grownOf } from "./hairGrown.ts";
 import { facePartsOf, loadParts, undrawnOf } from "./faceParts.ts";
-import { loadCards } from "./hairCards.ts";
+import { CARD_FILES, loadCards } from "./hairCards.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 import { HEADS } from "./gpu/setting.ts";
 
@@ -920,9 +920,12 @@ export const loadHeadDeep = async (
 	const layers = await inTurn(() => layersOf(svg));
 	const tone = headColors(drawn);
 	// (His hair real hair, grown out of his head - see hairGrown.ts - on a
-	// head built round his drawing, bald under it; not under a cap.)
+	// head built round his drawing, bald under it; not under a cap. Only
+	// cuts groomed in cards so far - see hairCards.ts; the rest drawn.)
 	const grown =
 		grow &&
+		!!drawn.hair?.id &&
+		Object.hasOwn(CARD_FILES, drawn.hair.id) &&
 		HEADS.drawn &&
 		!bare &&
 		!(capOn && CAPS.has(drawn.accessories?.id)) &&
