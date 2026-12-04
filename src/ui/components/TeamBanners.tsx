@@ -22,7 +22,7 @@ export type TeamBanners = {
 	};
 	logos: Map<string, HTMLCanvasElement>;
 	painter: Painter;
-	aspects: Record<string, number>;
+	shapes: Record<string, { aspect: number; ft: number }>;
 };
 
 // (The league's trophy on a banner: its longer side, px.)
@@ -66,10 +66,7 @@ const load = async (tid: number): Promise<TeamBanners | undefined> => {
 	if (trophy) {
 		logos.set(painter.LEAGUE_TROPHY, trophy);
 	}
-	const aspects = Object.fromEntries(
-		Object.entries(BANNER_SHAPES).map(([k, v]) => [k, v.aspect]),
-	);
-	return { ...data, logos, painter, aspects };
+	return { ...data, logos, painter, shapes: BANNER_SHAPES };
 };
 
 // The team's banners: undefined until read, null if it has no style of its
@@ -120,6 +117,45 @@ export const honorBanner = (
 	return honors.length > 0 ? facesOf(b, honors, [])[0] : undefined;
 };
 
+// How many titles (of a kind) its style puts on a banner.
+export const honorsPer = (
+	b: TeamBanners | null | undefined,
+	kind: BannerHonor["kind"],
+) => Math.max(1, b?.looks.bannerStyle?.[kind]?.per ?? 1);
+
+// Its banners for titles of a kind as they hang (a style that puts several
+// on one).
+export const honorBanners = (
+	b: TeamBanners | null | undefined,
+	kind: BannerHonor["kind"],
+	seasons: Set<number>,
+): Face[] => {
+	if (!b?.looks.bannerStyle?.[kind]) {
+		return [];
+	}
+	const honors = (b.looks.honors ?? []).filter(
+		(h) => h.kind === kind && seasons.has(h.season),
+	);
+	return honors.length > 0 ? facesOf(b, honors, []) : [];
+};
+
+// How tall the first of the several a style puts on a banner is drawn, in
+// its units from the top (to show one alone, cut from the rest), if it puts
+// several down it.
+export const firstOfSeveral = (
+	b: TeamBanners | null | undefined,
+	kind: BannerHonor["kind"],
+) => {
+	const style = b?.looks.bannerStyle?.[kind];
+	if (!style || (style.per ?? 1) <= 1) {
+		return undefined;
+	}
+	const each = style.rows.find((r) => r.t === "each");
+	return each?.t === "each" && each.dy && (each.cols ?? 1) <= 1
+		? each.y + each.dy
+		: undefined;
+};
+
 // How many numbers its style puts on a banner.
 export const retiredPer = (b: TeamBanners | null | undefined) =>
 	Math.max(1, b?.looks.bannerStyle?.retired?.per ?? 1);
@@ -148,21 +184,67 @@ export const retiredBanner = (
 export const retiredBanners = (b: TeamBanners | null | undefined): Face[] =>
 	b?.looks.bannerStyle?.retired ? facesOf(b, [], b.looks.retired) : [];
 
+// How wide a banner is drawn on a page, in px for each foot of the real
+// one: banners keep their real sizes against each other (a title 11 ft
+// across is that much wider than a number 6 ft across), big enough that
+// their smallest words read.
+export const BANNER_PX_PER_FT = 30;
+
+// Px per foot for banners in the element given to `ref`:
+// BANNER_PX_PER_FT, or less on a narrow screen, so `cols` banners 6 ft
+// across still fit in a row.
+export const useBannerScale = (most = BANNER_PX_PER_FT, cols = 2, gap = 12) => {
+	const [el, ref] = useState<HTMLElement | null>(null);
+	const [pxPerFt, setPxPerFt] = useState(most);
+	useEffect(() => {
+		if (!el) {
+			return;
+		}
+		const update = () => {
+			const w = el.clientWidth;
+			if (w > 0) {
+				setPxPerFt(
+					Math.min(most, Math.floor((w - gap * (cols - 1)) / (6 * cols))),
+				);
+			}
+		};
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(el);
+		return () => {
+			observer.disconnect();
+		};
+	}, [el, most, cols, gap]);
+	return { ref, pxPerFt };
+};
+
+// A banner's width on a page, px.
+export const bannerWidth = (b: TeamBanners, face: Face, pxPerFt: number) =>
+	Math.round((b.shapes[face.shape]?.ft ?? 6) * (face.scale || 1) * pxPerFt);
+
 export const BannerPicture = ({
 	b,
 	face,
-	width,
+	pxPerFt = BANNER_PX_PER_FT,
+	shrink = true,
+	cut,
 	className,
 	title,
 }: {
 	b: TeamBanners;
 	face: Face;
-	width: number;
+	pxPerFt?: number;
+	// Narrower if its box is (false: as wide, past its box's sides).
+	shrink?: boolean;
+	// Only its top this many units down (see firstOfSeveral).
+	cut?: number;
 	className?: string;
 	title?: string;
 }) => {
 	const ref = useRef<HTMLCanvasElement>(null);
-	const aspect = b.aspects[face.shape] ?? 1.5;
+	const full = b.shapes[face.shape]?.aspect ?? 1.5;
+	const aspect = cut ? Math.min(full, cut / 100) : full;
+	const width = bannerWidth(b, face, pxPerFt);
 	useEffect(() => {
 		const canvas = ref.current;
 		const ctx = canvas?.getContext("2d");
@@ -182,7 +264,14 @@ export const BannerPicture = ({
 			role="img"
 			aria-label={title}
 			title={title}
-			style={{ width, height: width * aspect, display: "block" }}
+			style={{
+				width,
+				maxWidth: shrink ? "100%" : undefined,
+				flexShrink: shrink ? undefined : 0,
+				aspectRatio: `1 / ${aspect}`,
+				height: "auto",
+				display: "block",
+			}}
 		/>
 	);
 };

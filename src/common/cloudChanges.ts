@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1009,
+		date: "2026-12-04",
+		text: "Team banners on Team History and under the finals in the playoff bracket are much bigger now, so every word on them reads. They keep their real sizes against each other, wrap into a wall of banners (two across on a phone), and a team that hangs several titles on one banner shows them that way.",
+	},
+	{
 		n: 1008,
 		date: "2026-12-04",
 		text: "3D games are lighter on phones: the players' bodies take about 2 ms less of each frame on the graphics card, with the picture exactly the same.",

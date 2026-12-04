@@ -12,9 +12,11 @@ import HideableSection from "../../components/HideableSection.tsx";
 import { confirm } from "../../util/confirm.tsx";
 import {
 	BannerPicture,
+	bannerWidth,
 	retiredBanner,
 	retiredBanners,
 	retiredPer,
+	useBannerScale,
 	type TeamBanners,
 } from "../../components/TeamBanners.tsx";
 
@@ -35,6 +37,9 @@ const RetiredJerseyNumbers = ({
 	userTid: number;
 }) => {
 	const [page, setPage] = useState(0);
+
+	// (Banners at their real sizes, as big as fit two to a row on a phone.)
+	const { ref: wallRef, pxPerFt } = useBannerScale();
 
 	type JeresySortKey =
 		| "jerseyRetirementYear"
@@ -394,6 +399,58 @@ const RetiredJerseyNumbers = ({
 		return unsortedIndex;
 	};
 
+	// Who a number is retired for, and its Edit and Delete.
+	const info = (row: (typeof sortedJerseyNumbers)[number], i: number) => (
+		<>
+			<div>
+				{row.pid !== undefined ? (
+					<>
+						{row.pos ? `${row.pos} ` : null}
+						<a href={helpers.leagueUrl(["player", row.pid])}>
+							{row.firstName} {row.lastName}
+						</a>
+						{row.numRings > 0 ? (
+							<span
+								title={`${row.numRings} ${helpers.plural(
+									"championship",
+									row.numRings,
+								)}`}
+							>
+								<span className="ring ms-1" />
+								{row.numRings > 1 ? (
+									<span className="text-yellow ms-1">x{row.numRings}</span>
+								) : null}
+							</span>
+						) : null}
+						{row.text ? " - " : null}
+					</>
+				) : null}
+				{row.text}
+			</div>
+			{godMode || tid === userTid ? (
+				<>
+					<button
+						className="btn btn-sm btn-link p-0 border-0"
+						onClick={() => {
+							editRetiredJersey(findUnsortedIndex(i));
+						}}
+					>
+						Edit
+					</button>{" "}
+					|{" "}
+					<button
+						className="btn btn-sm btn-link p-0 border-0"
+						onClick={() => {
+							deleteRetiredJersey(findUnsortedIndex(i));
+						}}
+					>
+						Delete
+					</button>
+				</>
+			) : null}
+		</>
+	);
+
 	return (
 		<>
 			<HideableSection
@@ -464,20 +521,67 @@ const RetiredJerseyNumbers = ({
 				retiredPer(banners) > 1 &&
 				banners.looks.retired.length > 0 ? (
 					// (A style with several numbers to a banner: them as they hang.)
-					<div className="d-flex align-items-start gap-2 overflow-auto mb-3">
+					<div
+						ref={wallRef}
+						className="d-flex flex-wrap align-items-start mb-3"
+						style={{ gap: 12 }}
+					>
 						{retiredBanners(banners).map((face, i) => (
 							<BannerPicture
 								key={i}
 								b={banners}
 								className="flex-shrink-0"
 								face={face}
-								width={90}
+								pxPerFt={pxPerFt}
 							/>
 						))}
 					</div>
 				) : null}
 				{sortedJerseyNumbers.length === 0 ? (
 					<p>None yet!</p>
+				) : banners &&
+				  retiredPer(banners) === 1 &&
+				  banners.looks.bannerStyle?.retired ? (
+					// (One number to a banner: each banner, with who it's for under it.)
+					<div
+						ref={wallRef}
+						className="d-flex flex-wrap align-items-start mb-3"
+						style={{ gap: 12 }}
+					>
+						{retiredJerseyNumbersToDisplay.map((row, i) => {
+							const face = retiredBanner(
+								banners,
+								row.number,
+								row.seasonRetired,
+							);
+							const width = face ? bannerWidth(banners, face, pxPerFt) : 90;
+							return (
+								<div
+									key={i}
+									className="text-center"
+									style={{ width, maxWidth: "100%" }}
+								>
+									{face ? (
+										<BannerPicture
+											b={banners}
+											face={face}
+											pxPerFt={pxPerFt}
+											title={`#${row.number}`}
+										/>
+									) : (
+										<JerseyNumber
+											className="mx-auto"
+											number={row.number}
+											start={row.seasonRetired}
+											end={row.seasonRetired}
+											t={row.teamInfo}
+										/>
+									)}
+									<div className="mt-1">{info(row, i)}</div>
+								</div>
+							);
+						})}
+					</div>
 				) : (
 					<div className="row">
 						{retiredJerseyNumbersToDisplay.map((row, i) => (
@@ -485,85 +589,28 @@ const RetiredJerseyNumbers = ({
 								key={i}
 								className="col-md-6 col-lg-4 d-flex align-items-center mb-3"
 							>
-								{(() => {
-									// (Its banner, in the team's own style if it has one.)
-									const face = retiredBanner(
-										banners,
-										row.number,
-										row.seasonRetired,
-									);
-									return banners && face ? (
-										<BannerPicture
-											b={banners}
-											className="flex-shrink-0"
-											face={face}
-											title={`#${row.number}`}
-											width={56}
-										/>
-									) : (
-										<JerseyNumber
-											// (Hidden till it's known whether there's a banner instead.)
-											className={clsx(
-												"flex-shrink-0",
-												banners === undefined && "invisible",
-											)}
-											number={row.number}
-											start={row.seasonRetired}
-											end={row.seasonRetired}
-											t={row.teamInfo}
-										/>
-									);
-								})()}
-								<div className="ms-3">
-									<div>
-										{row.pid !== undefined ? (
-											<>
-												{row.pos ? `${row.pos} ` : null}
-												<a href={helpers.leagueUrl(["player", row.pid])}>
-													{row.firstName} {row.lastName}
-												</a>
-												{row.numRings > 0 ? (
-													<span
-														title={`${row.numRings} ${helpers.plural(
-															"championship",
-															row.numRings,
-														)}`}
-													>
-														<span className="ring ms-1" />
-														{row.numRings > 1 ? (
-															<span className="text-yellow ms-1">
-																x{row.numRings}
-															</span>
-														) : null}
-													</span>
-												) : null}
-												{row.text ? " - " : null}
-											</>
-										) : null}
-										{row.text}
+								{banners && retiredPer(banners) > 1 ? (
+									// (Its number is on a banner above.)
+									<div
+										className="flex-shrink-0 fw-bold text-end"
+										style={{ minWidth: 32 }}
+									>
+										{row.number}
 									</div>
-									{godMode || tid === userTid ? (
-										<>
-											<button
-												className="btn btn-sm btn-link p-0 border-0"
-												onClick={() => {
-													editRetiredJersey(findUnsortedIndex(i));
-												}}
-											>
-												Edit
-											</button>{" "}
-											|{" "}
-											<button
-												className="btn btn-sm btn-link p-0 border-0"
-												onClick={() => {
-													deleteRetiredJersey(findUnsortedIndex(i));
-												}}
-											>
-												Delete
-											</button>
-										</>
-									) : null}
-								</div>
+								) : (
+									<JerseyNumber
+										// (Hidden till it's known whether there's a banner instead.)
+										className={clsx(
+											"flex-shrink-0",
+											banners === undefined && "invisible",
+										)}
+										number={row.number}
+										start={row.seasonRetired}
+										end={row.seasonRetired}
+										t={row.teamInfo}
+									/>
+								)}
+								<div className="ms-3">{info(row, i)}</div>
 							</div>
 						))}
 					</div>

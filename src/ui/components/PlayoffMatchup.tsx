@@ -7,7 +7,12 @@ import type {
 import { helpers } from "../util/helpers.ts";
 import { useLayoutEffect, type ReactNode } from "react";
 import { ChampionshipBanner } from "./ChampionshipBanner.tsx";
-import { BannerPicture, honorBanner, useTeamBanners } from "./TeamBanners.tsx";
+import {
+	BannerPicture,
+	firstOfSeveral,
+	honorBanner,
+	useTeamBanners,
+} from "./TeamBanners.tsx";
 import { useLocal } from "../util/local.ts";
 import { collegeSeedLine } from "../../common/college.ts";
 
@@ -236,7 +241,11 @@ const Team = ({
 	);
 };
 
-// The champion's banner: in its own style, if Team Info gives it one.
+// (Px per foot of a banner under the finals: see TeamBanners.)
+const FINALS_PX_PER_FT = 26;
+
+// The champion's banner: in its own style, if Team Info gives it one, big
+// under the finals.
 const WinnerBanner = ({ season, t }: { season: number; t: SeriesTeam }) => {
 	const banners = useTeamBanners(t.tid, String(season));
 	const face = honorBanner(banners, "title", season);
@@ -254,11 +263,18 @@ const WinnerBanner = ({ season, t }: { season: number; t: SeriesTeam }) => {
 			className="d-flex justify-content-center w-100"
 			style={{ position: "absolute", top: "100%", left: 0, paddingTop: 12 }}
 		>
-			<BannerPicture b={banners} face={face} width={110} />
+			<BannerPicture
+				b={banners}
+				face={face}
+				pxPerFt={FINALS_PX_PER_FT}
+				shrink={false}
+				cut={firstOfSeveral(banners, "title")}
+			/>
 		</div>
 	) : (
 		<ChampionshipBanner
 			className="w-100"
+			maxWidth={6 * FINALS_PX_PER_FT}
 			season={season}
 			style={{
 				position: "absolute",

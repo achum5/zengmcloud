@@ -5,6 +5,9 @@ import { helpers } from "../../util/helpers.ts";
 import {
 	BannerPicture,
 	honorBanner,
+	honorBanners,
+	honorsPer,
+	useBannerScale,
 	type TeamBanners,
 } from "../../components/TeamBanners.tsx";
 
@@ -20,6 +23,19 @@ export const Championships = ({
 
 	const count = championshipRows.length;
 
+	// (Banners at their real sizes, as big as fit two to a row on a phone.)
+	const { ref: wallRef, pxPerFt } = useBannerScale();
+
+	// A style with several titles to a banner: them as they hang (and any
+	// it doesn't hang on its own).
+	const grouped = banners && honorsPer(banners, "title") > 1 ? banners : null;
+	const seasons = new Set(championshipRows.map((row) => row.season));
+	const hung = new Set(
+		(grouped?.looks.honors ?? [])
+			.filter((h) => h.kind === "title" && seasons.has(h.season))
+			.map((h) => h.season),
+	);
+
 	return (
 		<HideableSection
 			title={helpers.plural(`${count} Championship`, count)}
@@ -29,11 +45,28 @@ export const Championships = ({
 				<p>None</p>
 			) : (
 				<div
-					className="d-flex align-items-start gap-2 overflow-auto mb-3"
+					ref={wallRef}
+					className="d-flex flex-wrap align-items-start mb-3"
 					// (Hidden till it's known whether they're in a style of the team's own.)
-					style={{ visibility: banners === undefined ? "hidden" : undefined }}
+					style={{
+						visibility: banners === undefined ? "hidden" : undefined,
+						gap: 12,
+					}}
 				>
+					{grouped
+						? honorBanners(grouped, "title", seasons).map((face, i) => (
+								<BannerPicture
+									key={i}
+									b={grouped}
+									face={face}
+									pxPerFt={pxPerFt}
+								/>
+							))
+						: null}
 					{championshipRows.map((row) => {
+						if (grouped && hung.has(row.season)) {
+							return null;
+						}
 						// (In the team's own style, if it has one.)
 						const face = honorBanner(banners, "title", row.season);
 						return (
@@ -50,16 +83,16 @@ export const Championships = ({
 										b={banners}
 										className="flex-shrink-0"
 										face={face}
+										pxPerFt={pxPerFt}
 										title={String(row.season)}
-										width={90}
 									/>
 								) : (
 									<ChampionshipBanner
 										className="flex-shrink-0"
 										hideRope
-										hideText
+										maxWidth={6 * pxPerFt}
 										season={row.season}
-										style={{ width: 90 }}
+										style={{ width: 6 * pxPerFt }}
 										t={{
 											colors: row.colors,
 											imgURLSmall: row.imgURLSmall,
