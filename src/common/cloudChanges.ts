@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 999,
+		date: "2026-12-04",
+		text: "3D games: layups look like the real thing. A player takes a long last step, drives his knee up, reaches all the way to the glass and keeps his eyes on the rim through the air. Finger rolls, reverses, power layups off a jump stop and scoops come in as often as NBA players use them, picked by how fast he comes in, the angle he comes from and his ratings.",
+	},
+	{
 		n: 998,
 		date: "2026-12-04",
 		text: "New 3D heads in 3D games (Global Settings, 3D Heads: 3D). Each player's head is built around his own face drawing, so he looks just like his picture from the front, and his nose is a real 3D nose that matches the one drawn. The old sculpted heads are gone; if you had them on, you have the new ones.",
