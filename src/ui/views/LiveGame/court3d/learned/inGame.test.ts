@@ -203,3 +203,66 @@ test("each catch held before it goes on, each shot begun with the ball", () => {
 	expect(quick).toEqual([]);
 	expect(late).toEqual([]);
 }, 600_000);
+
+// A shooter's own move into his pull-up - his step-back, a side-step, the
+// hesitation - played again on the floor's way into his spot (see
+// floor/inGame.ts's ownMove; Alex, 2026-12-04: the step-backs and
+// hesitations to be seen in the game): there in the game, a hop of a step
+// and more back to the spot he goes up from, and nobody of theirs run
+// through on his way into it.
+test("his own step-back or hesitation into a pull-up is seen in the game", () => {
+	let seen = 0;
+	let hops = 0;
+	const short: string[] = [];
+	const through: string[] = [];
+	for (const seed of ["a1", "c3", "own"]) {
+		const { events, players } = fakeGame(seed, 120);
+		const input = {
+			events,
+			players,
+			gid: gidOf(seed),
+			step: true,
+			possession: true,
+		};
+		const plain = compileCourt(input);
+		const wins = shotWindows(plain, events, 24_000);
+		const tl = compileCourt({ ...input, learned: true });
+		for (const w of wins) {
+			if (w.lose || (w.kind !== "mid" && w.kind !== "three")) {
+				continue;
+			}
+			const tr = tl.tracks.get(w.shooter)!;
+			const own = tr.acts.find(
+				(a) => a.own && a.t0 >= w.release - 2000 && a.t1 <= w.release,
+			);
+			if (!own) {
+				continue;
+			}
+			seen++;
+			if (own.anim === "stepBack") {
+				hops++;
+				const a = floorSpotOf(tr, own.t0)!;
+				const b = floorSpotOf(tr, own.t1)!;
+				if (Math.hypot(b.x - a.x, b.y - a.y) < 1.5) {
+					short.push(`${seed} ${Math.round(w.release)}: ${w.shooter}`);
+				}
+			}
+			for (let t = own.t0 - 1600; t <= w.release; t += 50) {
+				const me = floorSpotOf(tr, t);
+				for (const o of tl.tracks.values()) {
+					const q = o.pid >= 0 && o.team !== tr.team && floorSpotOf(o, t);
+					if (me && q && Math.hypot(q.x - me.x, q.y - me.y) < 0.8) {
+						through.push(
+							`${seed} ${Math.round(w.release)}: ${w.shooter} through ${o.pid} at ${Math.round(t - w.release)}`,
+						);
+					}
+				}
+			}
+		}
+	}
+	console.log(`own moves seen ${seen}, ${hops} of them hops`);
+	expect(seen).toBeGreaterThan(0);
+	expect(hops).toBeGreaterThan(0);
+	expect(short).toEqual([]);
+	expect([...new Set(through.map((s) => s.split(" at ")[0]))]).toEqual([]);
+}, 600_000);

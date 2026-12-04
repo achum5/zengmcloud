@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 995,
+		date: "2026-12-04",
+		text: "3D games: step-backs, side-steps and hesitations before a jump shot show up in games now. A player drives into his man and hops back to his spot, or hesitates and then rises, about as often as real NBA players do, and his defender is left a step behind when he shoots.",
+	},
+	{
 		n: 994,
 		date: "2026-12-04",
 		text: "3D games on phones are sharp again: a game that slowed just before the page reloaded could leave the picture drawn at half its detail for days, which looked foggy.",

@@ -776,6 +776,400 @@ const before = (
 		return [];
 	});
 
+// HIS OWN MOVE INTO HIS SHOT (see the director's Act.own): the step-back,
+// the side-step, the hesitation the director had him get it off with - gone
+// with the rest of his window - played again on the floor's way into his
+// spot. Dribbled on into where he plants, a step past it, and hopped back
+// (or across) to where the floor lets it go from, his man left there; or
+// eased up on his dribble short of it - the hesitation, his eyes at the rim
+// - and on into his pull-up (none of it, off his dribble already up into
+// it, in his spot). As the floor has him coming into it - and left out
+// where it would take him faster than a drive, or not off his dribble.
+// (The move begun no sooner than this before he lets it go, ms; on his way
+// into it one of these long - see ownMove - on his dribble the last
+// OWN_DRB of it.)
+const OWN_LEAD = 2000;
+const OWN_IN = [400, 550, 700, 850, 1000, 1150, 1300, 1450, 1600];
+const OWN_DRB = 400;
+// No faster than this on his way into it (feet a second) - this, if it can
+// be.
+const OWN_FAST = 17;
+const OWN_EASY = 12;
+// Hopped this far (feet), as the director had him - and his man no nearer
+// him than this as he plants (eased off him into it, and on back to where
+// the floor has him as it goes up: up at him late).
+const OWN_HOP: [number, number] = [1.8, 3.2];
+const OWN_ROOM = 2.4;
+// And left there by the hop: no nearer him than this as he lets it go
+// (feet) - closing out on him from there.
+const OWN_LEFT = 4;
+// Nobody of theirs nearer him than this on his new way (feet, center to
+// center - or the floor's, nearer), moved aside over this long either side
+// of it (ms).
+const OWN_APART = 2;
+const OWN_APART_MS = 250;
+// Of those that come through, a step-back kept this often from where he
+// lets it go (the rest his pull-up as the floor has it): as often as the
+// league's - of its jumpers off the dribble, 2015-16 (SportVU, 636 games),
+// 8.8% from mid-range and 5.4% from three were step-backs. Through to the
+// floor: 7% and 13.5% (nine games).
+const OWN_KEEP: Partial<Record<Kind, number>> = { mid: 1, three: 0.4 };
+// The hesitation this far short of his spot (feet) - a burst on to it after,
+// if there is this long for it (ms) - his feet still all but stopped under
+// him through it (feet a second, as he comes into it).
+const OWN_ON = 2.5;
+const OWN_BURST = 300;
+const OWN_EASED = 2;
+
+type OwnMove = {
+	act: Act;
+	// In his hands for the shot from then.
+	gather: number;
+	// His feet through the hop: backing off, or across.
+	hop?: { t0: number; t1: number; anim: "back" | "shuffle" };
+	face: 1 | -1;
+};
+
+const ownMove = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+	inWin: TapeFrame[],
+	A: number,
+): OwnMove | undefined => {
+	const R = win.release;
+	const tr = tl.tracks.get(win.shooter);
+	if (win.lose || !tr || inWin.length < 2) {
+		return undefined;
+	}
+	const act = tr.acts.findLast(
+		(a) => a.own && a.t0 >= R - OWN_LEAD && a.t1 <= R - 150,
+	);
+	const shot = tr.acts.find((a) => a.t0 < R && a.t1 > R);
+	const k = inWin[0]!.p.findIndex((q) => q[0] === win.shooter);
+	if (!act || !shot || k < 0) {
+		return undefined;
+	}
+	const times = inWin.map((f) => A + f.t);
+	const posOf = (j: number, t: number): Pt => {
+		let a = 0;
+		while (a + 1 < times.length && times[a + 1]! <= t) {
+			a += 1;
+		}
+		const b = Math.min(times.length - 1, a + 1);
+		const u =
+			b > a
+				? Math.max(0, Math.min(1, (t - times[a]!) / (times[b]! - times[a]!)))
+				: 0;
+		const pa = inWin[a]!.p[j]!;
+		const pb = inWin[b]!.p[j]!;
+		return { x: pa[1] + (pb[1] - pa[1]) * u, y: pa[2] + (pb[2] - pa[2]) * u };
+	};
+	// (The ball his from when he sets off into it on, on his dribble the
+	// last of the way into it.)
+	const his = (W0: number) =>
+		inWin.every((f, j) => {
+			const t = times[j]!;
+			return (
+				t < W0 - 100 ||
+				(f.b[3] === win.shooter &&
+					(t < act.t0 - OWN_DRB || t > act.t0 || f.p[k]![4] === "dribble"))
+			);
+		});
+	const P = posOf(k, R);
+	const rim = { x: rimX(win.team), y: COURT_H / 2 };
+	const face: 1 | -1 = rim.x > COURT_W / 2 ? 1 : -1;
+	const toRim = (() => {
+		const d = Math.hypot(rim.x - P.x, rim.y - P.y) || 1;
+		return { x: (rim.x - P.x) / d, y: (rim.y - P.y) / d };
+	})();
+	const curve = (p0: Pt, v0: Pt, p1: Pt, v1: Pt, secs: number, u: number) => {
+		const u2 = u * u;
+		const u3 = u2 * u;
+		const a = 2 * u3 - 3 * u2 + 1;
+		const b = u3 - 2 * u2 + u;
+		const c = -2 * u3 + 3 * u2;
+		const d = u3 - u2;
+		return {
+			x: a * p0.x + b * secs * v0.x + c * p1.x + d * secs * v1.x,
+			y: a * p0.y + b * secs * v0.y + c * p1.y + d * secs * v1.y,
+		};
+	};
+	const team = tr.team;
+	const manAt = (Q: Pt, t: number): { j: number; at: Pt } | undefined => {
+		let best: { j: number; at: Pt } | undefined;
+		let near = 8;
+		inWin[0]!.p.forEach((q, j) => {
+			if (tl.tracks.get(q[0])?.team === team || j === k) {
+				return;
+			}
+			const D = posOf(j, t);
+			const d = Math.hypot(D.x - Q.x, D.y - Q.y);
+			if (d < near) {
+				near = d;
+				best = { j, at: D };
+			}
+		});
+		return best;
+	};
+	const still = { x: 0, y: 0 };
+	// Where he plants, and his way on from there to his spot.
+	let plant: Pt;
+	let into: Pt;
+	let after: (t: number) => Pt;
+	let gather: number;
+	let hop: OwnMove["hop"];
+	if (act.anim === "stepBack") {
+		if (
+			hash01(win.shooter * 31 + 7, Math.round(R)) >= (OWN_KEEP[win.kind] ?? 1)
+		) {
+			return undefined;
+		}
+		// The director's hop, back or across: as long - off his man the
+		// floor has on him, or across along the arc the way he went.
+		const was = runSpotOf(tr, act.t0);
+		const now = runSpotOf(tr, act.t1);
+		const v = { x: was.x - now.x, y: was.y - now.y };
+		const len = Math.hypot(v.x, v.y);
+		if (len < 0.5) {
+			return undefined;
+		}
+		const L = Math.max(OWN_HOP[0], Math.min(OWN_HOP[1], len));
+		const across = Math.abs(v.x * toRim.x + v.y * toRim.y) < 0.5 * len;
+		let u = toRim;
+		if (across) {
+			const sg = toRim.x * v.y - toRim.y * v.x >= 0 ? 1 : -1;
+			u = { x: -toRim.y * sg, y: toRim.x * sg };
+		} else {
+			const m = manAt(P, act.t0);
+			if (m) {
+				const d = Math.hypot(m.at.x - P.x, m.at.y - P.y);
+				const w = { x: (m.at.x - P.x) / d, y: (m.at.y - P.y) / d };
+				if (d > 0.5 && w.x * toRim.x + w.y * toRim.y > 0.3) {
+					u = w;
+				}
+			}
+		}
+		const I = { x: P.x + u.x * L, y: P.y + u.y * L };
+		plant = I;
+		into = still;
+		gather = act.t0;
+		hop = { t0: act.t0, t1: act.t1, anim: across ? "shuffle" : "back" };
+		after = (t) => {
+			if (t >= act.t1) {
+				return P;
+			}
+			const e = ease((t - act.t0) / (act.t1 - act.t0));
+			return { x: I.x + (P.x - I.x) * e, y: I.y + (P.y - I.y) * e };
+		};
+	} else {
+		// The hesitation: short of his spot on the way he comes, a burst on
+		// to it after - or, no time for one, in it already.
+		const G = shot.t0;
+		const burst = G - act.t1 >= OWN_BURST;
+		const F = posOf(k, act.t0 - OWN_IN[0]!);
+		const dF = Math.hypot(P.x - F.x, P.y - F.y);
+		const a = dF > 1 ? { x: (P.x - F.x) / dF, y: (P.y - F.y) / dF } : toRim;
+		const H = burst ? { x: P.x - a.x * OWN_ON, y: P.y - a.y * OWN_ON } : P;
+		const creep = burst ? 0.4 : 0;
+		const H1 = { x: H.x + a.x * creep, y: H.y + a.y * creep };
+		const slow = burst ? { x: a.x * OWN_EASED, y: a.y * OWN_EASED } : still;
+		plant = H;
+		into = slow;
+		gather = burst ? G : Math.min(G, act.t1 + 60);
+		after = (t) => {
+			if (t < act.t1) {
+				const e = (t - act.t0) / (act.t1 - act.t0);
+				return { x: H.x + (H1.x - H.x) * e, y: H.y + (H1.y - H.y) * e };
+			}
+			return burst && t < G
+				? curve(
+						H1,
+						slow,
+						P,
+						still,
+						(G - act.t1) / 1000,
+						(t - act.t1) / (G - act.t1),
+					)
+				: P;
+		};
+	}
+	if (
+		plant.x < 1 ||
+		plant.x > COURT_W - 1 ||
+		plant.y < 1 ||
+		plant.y > COURT_H - 1
+	) {
+		return undefined;
+	}
+	// On his way into it from where the floor has him: the least lead-in
+	// that has him no faster than an easy drive - or, none of them, the
+	// one that has him slowest, if no faster than a hard one.
+	let path: ((t: number) => Pt) | undefined;
+	let W0 = act.t0;
+	let slowest = Infinity;
+	for (const lead of OWN_IN) {
+		const w0 = act.t0 - lead;
+		if (w0 < A + 200 || !his(w0)) {
+			continue;
+		}
+		const F0 = posOf(k, w0);
+		const F1 = posOf(k, w0 - 100);
+		const V0 = { x: (F0.x - F1.x) / 0.1, y: (F0.y - F1.y) / 0.1 };
+		const go = (t: number) =>
+			t <= act.t0
+				? curve(F0, V0, plant, into, lead / 1000, (t - w0) / lead)
+				: after(t);
+		let top = 0;
+		for (let t = w0; t < R; t += 50) {
+			const a = go(t);
+			const b = go(t + 50);
+			top = Math.max(top, Math.hypot(b.x - a.x, b.y - a.y) / 0.05);
+		}
+		if (top <= OWN_FAST && top < slowest) {
+			slowest = top;
+			path = go;
+			W0 = w0;
+		}
+		if (top <= OWN_EASY) {
+			break;
+		}
+	}
+	if (!path) {
+		return undefined;
+	}
+	// His man, off him as he plants, and back on him as it goes up.
+	const man = manAt(plant, act.t0);
+	const off = (() => {
+		if (!man) {
+			return undefined;
+		}
+		const d = Math.hypot(man.at.x - plant.x, man.at.y - plant.y);
+		if (d >= OWN_ROOM) {
+			return undefined;
+		}
+		const w =
+			d > 0.1
+				? { x: (man.at.x - plant.x) / d, y: (man.at.y - plant.y) / d }
+				: toRim;
+		return { j: man.j, x: w.x * (OWN_ROOM - d), y: w.y * (OWN_ROOM - d) };
+	})();
+	// (Off a hop back, his man left a step behind it.)
+	const left = (() => {
+		if (!hop) {
+			return undefined;
+		}
+		const m = manAt(P, R);
+		if (!m) {
+			return undefined;
+		}
+		const d = Math.hypot(m.at.x - P.x, m.at.y - P.y);
+		if (d >= OWN_LEFT) {
+			return undefined;
+		}
+		const w =
+			d > 0.1 ? { x: (m.at.x - P.x) / d, y: (m.at.y - P.y) / d } : toRim;
+		return { j: m.j, x: w.x * (OWN_LEFT - d), y: w.y * (OWN_LEFT - d) };
+	})();
+	const js = inWin.flatMap((_, j) =>
+		times[j]! >= W0 && times[j]! <= R ? [j] : [],
+	);
+	const ps = js.map((j) => {
+		const f = inWin[j]!;
+		const t = times[j]!;
+		const p = f.p.map((q) => [...q] as typeof q);
+		const Q = path(t);
+		p[k]![1] = Q.x;
+		p[k]![2] = Q.y;
+		if (off) {
+			const w =
+				t <= act.t0
+					? ease((t - W0) / (act.t0 - W0))
+					: 1 - ease(Math.min(1, (t - act.t0) / (R - act.t0)));
+			p[off.j]![1] += off.x * w;
+			p[off.j]![2] += off.y * w;
+		}
+		if (left && hop && t > hop.t0) {
+			const w = ease(Math.min(1, (t - hop.t0) / (hop.t1 - hop.t0)));
+			p[left.j]![1] += left.x * w;
+			p[left.j]![2] += left.y * w;
+		}
+		return p;
+	});
+	// Nobody of theirs run into on his new way: kept off him as far as
+	// OWN_APART - or as far as the floor had him, if nearer - moved aside
+	// smoothly, and back.
+	inWin[0]!.p.forEach((q, i) => {
+		if (i === k || tl.tracks.get(q[0])?.team === team) {
+			return;
+		}
+		const push = js.map((j, n) => {
+			const Q = ps[n]![k]!;
+			const D = ps[n]![i]!;
+			const F = inWin[j]!.p[k]!;
+			const d = Math.hypot(D[1] - Q[1], D[2] - Q[2]);
+			const want = Math.min(OWN_APART, Math.hypot(D[1] - F[1], D[2] - F[2]));
+			if (d >= want) {
+				return { x: 0, y: 0, m: 0 };
+			}
+			const u =
+				d > 0.05 ? { x: (D[1] - Q[1]) / d, y: (D[2] - Q[2]) / d } : toRim;
+			return { x: u.x * (want - d), y: u.y * (want - d), m: want - d };
+		});
+		if (push.every((v) => v.m === 0)) {
+			return;
+		}
+		// (The most he needs near each moment, eased in and out over it.)
+		const span = Math.max(
+			1,
+			Math.round(OWN_APART_MS / Math.max(1, times[1]! - times[0]!)),
+		);
+		const most = push.map((_, n) => {
+			let best = push[n]!;
+			for (
+				let m = Math.max(0, n - span);
+				m <= Math.min(push.length - 1, n + span);
+				m++
+			) {
+				if (push[m]!.m > best.m) {
+					best = push[m]!;
+				}
+			}
+			return best;
+		});
+		most.forEach((_, n) => {
+			let x = 0;
+			let y = 0;
+			let w = 0;
+			for (
+				let m = Math.max(0, n - span);
+				m <= Math.min(push.length - 1, n + span);
+				m++
+			) {
+				const c = 1 - Math.abs(m - n) / (span + 1);
+				x += most[m]!.x * c;
+				y += most[m]!.y * c;
+				w += c;
+			}
+			// (None at either end: on from, and back to, where the floor has
+			// him.)
+			const edge = Math.min(1, n / span, (most.length - 1 - n) / span);
+			ps[n]![i]![1] += (x / w) * edge;
+			ps[n]![i]![2] += (y / w) * edge;
+		});
+	});
+	js.forEach((j, n) => {
+		inWin[j] = { ...inWin[j]!, p: ps[n]! };
+	});
+	// (Squared up to the rim through his hop, as the director's turn had
+	// him - see yawAt: gone with the rest of his window.)
+	return {
+		act: act.anim === "stepBack" && !act.look ? { ...act, look: rim } : act,
+		gather,
+		hop,
+		face,
+	};
+};
+
 export const spliceFloor = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -794,6 +1188,7 @@ export const spliceFloor = (
 	}
 	const pids = inWin[0]!.p.map((q) => q[0]);
 	const times = inWin.map(at);
+	const own = ownMove(tl, win, inWin, A);
 	// (Kept as the game takes it: where the director had him then, for the
 	// ball dropped from his hands then - see below.)
 	const keepTr =
@@ -1444,6 +1839,16 @@ export const spliceFloor = (
 			return m && t <= m.t1 + STEP ? m : undefined;
 		};
 		const animAt = (t: number): Pick<Move, "anim" | "face"> | undefined => {
+			// (His hop off his own move: backing off, or across, square to the
+			// rim - see ownMove.)
+			if (
+				own?.hop &&
+				pid === win.shooter &&
+				t >= own.hop.t0 &&
+				t < own.hop.t1
+			) {
+				return { anim: own.hop.anim, face: own.face };
+			}
 			if (t < A || t > R) {
 				const m = oldAt(t);
 				return m
@@ -1495,6 +1900,10 @@ export const spliceFloor = (
 		// poke, his catch.)
 		const lead = win.lose ? LOSE_ACT : SHOT_ACT;
 		tr.acts = before(tr.acts, A, R - 1, lead) as Act[];
+		if (own && pid === win.shooter) {
+			const j = tr.acts.findIndex((x) => x.t0 > own.act.t0);
+			tr.acts.splice(j < 0 ? tr.acts.length : j, 0, own.act);
+		}
 		tr.arms = before(tr.arms, A, R - 1, lead) as typeof tr.arms;
 		tr.looks = tr.looks.filter(([t]) => t < A || t >= R);
 		tr.faces = tr.faces.filter(([t]) => t < A || t >= R);
@@ -1657,6 +2066,10 @@ export const spliceFloor = (
 			) {
 				gather = a.t0;
 			}
+		}
+		// (His own move into it: in his hands from its pick-up - see ownMove.)
+		if (own) {
+			gather = Math.min(gather ?? Infinity, own.gather);
 		}
 		if (gather !== undefined) {
 			const G = gather;

@@ -376,6 +376,11 @@ export type Act = {
 	// round a board who isn't the one to swipe at it, say (see scramble) -
 	// he is still there, stepped in; he only doesn't do it.
 	quiet?: true;
+	// His own move to get his shot off - a step-back, a side-step, the
+	// hesitation into his pull-up (see driveTo, workHisMan): played again on
+	// the floor's way into his spot, where the floor plays his shot (see
+	// floor/inGame.ts's ownMove).
+	own?: true;
 };
 // Something he says with an arm while the rest of him goes on with whatever
 // it is doing - running, sliding, dribbling: a point (at the man he has, or
@@ -13500,7 +13505,7 @@ class Director {
 			) {
 				t = this.go(pid, A, t, DRIBBLE, "dribble", dir);
 				this.hold(pid, t, "dribble");
-				this.act(pid, "dribbleHesi", t, t + HESI_MS, { look: rim });
+				this.act(pid, "dribbleHesi", t, t + HESI_MS, { look: rim, own: true });
 				const guard = this.defenderOf(pid);
 				const G = guard === undefined ? undefined : this.posOf(guard);
 				if (guard !== undefined && G && dist(G, A) < 7) {
@@ -13561,6 +13566,7 @@ class Director {
 			this.act(pid, "stepBack", t, there, {
 				face: dir,
 				jump: [0.2, 0.9, hopFor(there - t, this.hopShare(pid))],
+				own: true,
 			});
 			return there;
 		}
@@ -13592,6 +13598,7 @@ class Director {
 			this.act(pid, "stepBack", t, there, {
 				face: dir,
 				jump: [0.25, 0.85, hopFor(there - t, this.hopShare(pid))],
+				own: true,
 			});
 			return there;
 		}
@@ -34546,6 +34553,7 @@ class Director {
 										: "dribbleInOutR"
 									: "dribbleJab",
 							look: { ...G },
+							...(hesi && !drive ? { own: true as const } : {}),
 						});
 						const u = unitVec(P, G);
 						const k = hesi ? -0.6 : inOut ? 0 : 1.1;
