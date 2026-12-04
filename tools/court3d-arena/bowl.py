@@ -39,6 +39,13 @@ os.makedirs(OUT, exist_ok=True)
 _info = os.path.join(ASSETS, "info.json")
 INFO = json.load(open(_info)) if os.path.exists(_info) else {"apron": "#1d2a44"}
 rng = random.Random(7)
+# ARENA=<key>: one of the real buildings (see arenas.py) rather than the
+# made-up one - whatever its entry there says it does differently.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from arenas import arena_spec  # noqa: E402
+
+ARENA = os.environ.get("ARENA", "")
+SPEC = arena_spec(ARENA)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -154,12 +161,13 @@ TW = 9.0
 # THE LOWER BOWL: the LED wall, then the rows.
 WALL_H = 3.6
 CAP = 0.9
-LR = 20
-RD = 2.85
+LR = SPEC.get("LR", 20)
+RD = SPEC.get("RD", 2.85)
+LRISE = SPEC.get("LRISE", (1.12, 0.034))
 D = [CAP + r * RD for r in range(LR + 1)]
 Z = [1.9]
 for r in range(1, LR):
-    Z.append(Z[-1] + 1.12 + 0.034 * r)
+    Z.append(Z[-1] + LRISE[0] + LRISE[1] * r)
 ZW = Z[-1] + 1.4  # the walkway round the top of it
 T_ROW0, T_ROW1 = 8, 13  # a tunnel comes up through these rows
 # THE SUITES: two levels, each a ribbon board along the slab over it.
@@ -178,16 +186,17 @@ SL1 = suite_level(ZW)
 SL2 = suite_level(SL1["zc"] + 4.2)
 ZU = SL2["zc"] + 4.2
 # THE UPPER DECK.
-UR = 18
-URD = 2.75
+UR = SPEC.get("UR", 18)
+URD = SPEC.get("URD", 2.75)
+URISE = SPEC.get("URISE", (1.75, 0.02))
 # (A walkway across the front of it, behind the rail: the way along to the
 # tunnels at the foot of its sections.)
 UFRONT = 4.0
 UD = [DB + UFRONT + r * URD for r in range(UR + 1)]
 UZ = [ZU + 1.0]
 for r in range(1, UR):
-    UZ.append(UZ[-1] + 1.75 + 0.02 * r)
-ZROOF = UZ[-1] + 36
+    UZ.append(UZ[-1] + URISE[0] + URISE[1] * r)
+ZROOF = UZ[-1] + SPEC.get("ROOF_GAP", 36.0)
 RAIL_H = 2.9  # a handrail's height over the step it is on
 
 print("lower top", round(Z[-1], 1), "suites", round(SL1["zb"], 1), round(SL2["zb"], 1), "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
@@ -325,7 +334,7 @@ MATS = {
     "riser": mat_diffuse("riser", hexrgb("#1c1d21")),
     "black": mat_diffuse("black", hexrgb("#0d0e11")),
     "fascia": mat_diffuse("fascia", hexrgb("#15161a")),
-    "seat": mat_diffuse("seat", hexrgb("#24262c"), 0.7),
+    "seat": mat_diffuse("seat", hexrgb(SPEC.get("SEAT", "#24262c")), 0.7),
     "suiteWall": mat_diffuse("suiteWall", hexrgb("#b89a74")),
     "suiteFloor": mat_diffuse("suiteFloor", hexrgb("#6a5847")),
     "suiteCeil": mat_diffuse("suiteCeil", hexrgb("#d8d0c4")),
@@ -350,6 +359,7 @@ MATS = {
     "banner0": mat_diffuse("banner0", hexrgb("#1f2a44")),
     "banner1": mat_diffuse("banner1", hexrgb("#1aa39a")),
     "exitSign": mat_emit("exitSign", (1.0, 0.06, 0.04, 1), float(os.environ.get("EXIT", "4.0"))),
+    "ceiling": mat_diffuse("ceiling", hexrgb(SPEC.get("CEIL", "#6e727a"))),
 }
 for k in ("ribbon", "wall", "end", "court"):
     p = os.path.join(ASSETS, k + ".png")
@@ -583,10 +593,17 @@ def suites(sl, ribbon_mat):
     band(ribbon_mat, RIB_ALL, DB, zc + 0.4, DB, zc + 3.8, period=BOARD_P)
     band("fascia", ALL, DB, zc, DB, zc + 0.4)
     band("fascia", ALL, DB, zc + 3.8, DB, zc + 4.2)
+    rooms(dg, zb2, zc, sl is SL2)
+    # Seats for both balcony rows (fans placed with the rest).
+    return [(DB + 3.0, za, "balA"), (dg, zb2, "balB")]
+
+
+def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH):
     # Each room as wide as a real one at the glass (round the corners
     # too): the walls between, frames up the glass, its back wall (a color
     # of its own in some), the counter along it and a TV over that, the
     # lights in its ceiling (a few rooms with only half of them on).
+    db = dg + depth
     glass = run_at(dg)
     back = run_at(db)
     n = max(1, int(round(glass[-1] / SUITE_W)))
@@ -619,17 +636,15 @@ def suites(sl, ribbon_mat):
                 du = feet_to_u(uc, dd, 0.35)
                 band("suiteLight", [uc - du, uc + du], dd - 0.35, zc - 0.05, dd + 0.35, zc - 0.05)
                 lit += 1
-        SUITE_ROOMS.append((sl is SL2, s0, s1, accent, lit))
+        SUITE_ROOMS.append((upper, s0, s1, accent, lit))
         # (For the bake: the light of its downlights, a panel under its
         # ceiling shining down.)
         um = u_at(glass, (s0 + s1) / 2)
-        x, y, _ = P(um, dg + SUITE_DEPTH / 2, 0)
+        x, y, _ = P(um, dg + depth / 2, 0)
         SUITE_LAMPS.append((x, y, zc - 0.3, lit / 8, None))
         # And the lights washing its back wall, from over the glass.
         x, y, _ = P(um, dg + 1.5, 0)
         SUITE_LAMPS.append((x, y, zc - 0.4, lit / 8, P(um, db, zb2 + 4.0)))
-    # Seats for both balcony rows (fans placed with the rest).
-    return [(DB + 3.0, za, "balA"), (dg, zb2, "balB")]
 
 
 bal1 = suites(SL1, "ribbon")
@@ -742,8 +757,47 @@ for v, hu in VOMS:
 # The back wall behind the top row, up to the roof.
 DTOP = UD[UR]
 ZP = UZ[-1]
-band("concrete", ALL, DTOP, ZP, DTOP, ZP + 14)
-band("black", ALL, DTOP, ZP + 14, DTOP + 30, ZROOF)
+RAFTER_SEATS = []  # (how far out, the tread's height) of each row up there
+if SPEC.get("TOP") == "rafters":
+    # TOP "rafters" (TD Garden's Level 9): behind the last row, a step up, a
+    # bar to stand or sit at (its rail along the front, stools along it);
+    # over it, cantilevered out, a floor with a row of seats along its
+    # front behind a glass rail, and the glass rooms behind them - level
+    # with the banners. Then dark up to the roof.
+    ZBAR = ZP + 1.2
+    DBAR = DTOP + 9.0
+    ZR = ZP + 11.0
+    DRF = DTOP + 2.0  # the cantilever's front
+    DRG = DTOP + 7.5  # the rooms' glass
+    band("riser", ALL, DTOP, ZP, DTOP, ZBAR)
+    band("tread", ALL, DTOP, ZBAR, DBAR, ZBAR)
+    band("counter", ALL, DTOP + 0.9, ZBAR, DTOP + 0.9, ZBAR + 3.4)
+    band("counterTop", ALL, DTOP + 0.3, ZBAR + 3.4, DTOP + 1.6, ZBAR + 3.4)
+    band("concrete", ALL, DBAR, ZBAR, DBAR, ZR - 1.2)
+    bands("suiteCeil", ALL, DRF, ZR - 1.2, DBAR, ZR - 1.2, 3)
+    band("fascia", ALL, DRF, ZR - 1.2, DRF, ZR + 1.2)
+    band("rail", ALL, DRF, ZR + 1.2, DRF, ZR + 3.6)
+    band("tread", ALL, DRF, ZR, DRG - 1.5, ZR)
+    band("riser", ALL, DRG - 1.5, ZR, DRG - 1.5, ZR + 1.0)
+    band("tread", ALL, DRG - 1.5, ZR + 1.0, DRG, ZR + 1.0)
+    band("glass", ALL, DRG, ZR + 1.0, DRG, ZR + 10.0)
+    bands("suiteFloor", ALL, DRG + 14.0, ZR + 1.0, DRG, ZR + 1.0, 4)
+    bands("suiteCeil", ALL, DRG, ZR + 10.0, DRG + 14.0, ZR + 10.0, 4)
+    rooms(DRG, ZR + 1.0, ZR + 10.0, True)
+    band("fascia", ALL, DRF, ZR + 10.0, DRG, ZR + 10.0)
+    band("fascia", ALL, DRF, ZR + 10.0, DRF, ZR + 11.5)
+    band("black", ALL, DRF, ZR + 11.5, DTOP + 35, ZROOF)
+    # (Lights under the cantilever over the bar, warm.)
+    _bar = run_at(DTOP + 5.0)
+    for sft in np.arange(12.0, _bar[-1], 24.0):
+        x, y, _ = P(u_at(_bar, sft), DTOP + 5.0, 0)
+        SUITE_LAMPS.append((x, y, ZR - 1.5, 0.6, None))
+    RAFTER_SEATS += [(DTOP + 3.2, ZBAR), (DRF + 2.3, ZR)]
+    ZCOVE = None
+else:
+    band("concrete", ALL, DTOP, ZP, DTOP, ZP + 14)
+    band("black", ALL, DTOP, ZP + 14, DTOP + 30, ZROOF)
+    ZCOVE = ZP + 13.5
 for a in UPPER_AISLES:
     for r in range(UR - 1):
         rise = UZ[r + 1] - UZ[r]
@@ -872,6 +926,22 @@ for x in TRUSS_X:
 for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
     for y in np.arange(BY0 + 16, BY1 - 10, 24):
         beam("steel", (xa + 0.7, y, TOP - 1.2), (xb - 0.7, y, TOP - 1.2), 0.5, 1.0, step=PANEL)
+# CEILING "vaults": the roof's underside in grey vaults between the
+# trusses, VAULTS a bay, each from under the top chords up to the deck -
+# in pieces 10 ft along, so its light is baked down each.
+if SPEC.get("CEILING") == "vaults":
+    VZ0, VZ1 = ZROOF - SPEC.get("VAULT_RISE", 5.5), ZROOF - 0.4
+    VSEG = 8
+    NV = SPEC.get("VAULTS", 3)
+    vy = np.linspace(BY0 + 10, BY1 - 10, int(math.ceil((BY1 - BY0 - 20) / 10)) + 1)
+    for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
+        for h in range(NV):
+            x0 = xa + (xb - xa) * h / NV
+            x1 = xa + (xb - xa) * (h + 1) / NV
+            prof = [(x0 + (x1 - x0) * k / VSEG, VZ0 + (VZ1 - VZ0) * math.sin(math.pi * k / VSEG)) for k in range(VSEG + 1)]
+            for (pa, za), (pb, zb) in zip(prof, prof[1:]):
+                for ya, yb in zip(vy, vy[1:]):
+                    face("ceiling", [(pa, ya, za), (pb, ya, zb), (pb, yb, zb), (pa, yb, za)], (0, 0, -1))
 # The catwalk: a ring of grating over the floor (a toe board and two rails
 # each side, posts every 6 ft), hung from the trusses' bottom chords - and
 # where it runs along a truss's bay, from struts across the bay - the court
@@ -1082,6 +1152,8 @@ for sl in (SL1, SL2):
 for r in range(UR):
     holes = [(a, AW / 2 + 0.6) for a in UPPER_AISLES]
     row_seats(UD[r + 1] - 1.1, UZ[r], holes, "upper", VOM_SEATS if r < U_T1 else ())
+for d, z in RAFTER_SEATS:
+    row_seats(d, z, [], "upper")
 print("seats", len(SEATS))
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
@@ -1291,9 +1363,9 @@ for i, (at, aim, size, kind) in enumerate(PORTAL_LAMPS):
 # steel and deck (dim: there to be seen, not to light the game).
 COVE = float(os.environ.get("COVE", "400"))
 _run = run_at(DTOP)
-for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0)):
+for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0) if ZCOVE else []):
     u = u_at(_run, sft)
-    add_area(f"cove{i}", P(u, DTOP - 1.5, ZP + 13.5), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
+    add_area(f"cove{i}", P(u, DTOP - 1.5, ZCOVE), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
 ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000"))
 for i, ((xa, ya), (xb, yb)) in enumerate(CW_LEGS):
     ln = math.hypot(xb - xa, yb - ya)
@@ -1328,7 +1400,7 @@ GAME_MATS = [
     "floor", "apron", "stepLight", "tunnelLight", "concourse", "tunnelWall",
     "roof", "steel", "fixture", "portal", "banner0", "banner1", "ribbon",
     "wall", "tunnelFloor", "suiteAccent", "counter", "counterTop", "tv",
-    "exitSign",
+    "exitSign", "ceiling",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2}
@@ -1405,6 +1477,7 @@ LM = int(os.environ.get("LM") or 0)
 LM_MATS = {
     "tread", "riser", "concrete", "black", "fascia", "apron", "mullion",
     "suiteWall", "suiteFloor", "suiteCeil", "suiteAccent", "counter", "counterTop",
+    "ceiling",
 }
 
 

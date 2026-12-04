@@ -68,6 +68,8 @@ export const BOWL_MATERIALS = [
 	"counterTop",
 	"tv",
 	"exitSign",
+	// (The roof's underside where a building has it - see arenas.py CEILING.)
+	"ceiling",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -130,6 +132,10 @@ export type Bowl = {
 	// Its opaque triangles and its seats in pieces round and up it, in their
 	// order (see bowlChunks.ts): to draw only those in sight.
 	chunks: BowlChunk[];
+	// Which real building it is (see ARENA_BOWLS; none, the made-up one),
+	// and where its lightmap is.
+	key?: string;
+	light?: string;
 };
 
 export const parseBowl = (buf: ArrayBuffer): Bowl => {
@@ -233,14 +239,76 @@ export const TONE_URL = "/img/arena/bowl-tone.png?v=1";
 // The light of the stands and the suites as a picture (the square root of
 // its share of the brightest, as the points'), sharper than the points'.
 export const LIGHT_URL = "/img/arena/bowl-light.webp?v=3";
+
+// THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
+// arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
+// bowl-<key>-light.webp - for the team that plays there, from the season it
+// opened. Everyone else plays in the made-up one.
+type ArenaBowl = {
+	v: number;
+	homes: { abbrev: string; region: string; from: number }[];
+};
+export const ARENA_BOWLS: Record<string, ArenaBowl> = {
+	// TD Garden (opened for 1995-96).
+	garden: { v: 1, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+};
+export const arenaBowlKey = (
+	home: { abbrev?: string; region?: string } | undefined,
+	season: number | undefined,
+): string | undefined => {
+	if (!home) {
+		return undefined;
+	}
+	for (const [key, a] of Object.entries(ARENA_BOWLS)) {
+		if (
+			a.homes.some(
+				(h) =>
+					h.abbrev === home.abbrev &&
+					h.region === home.region &&
+					(season === undefined || season >= h.from),
+			)
+		) {
+			return key;
+		}
+	}
+	return undefined;
+};
+const urlsOf = (key: string | undefined) => {
+	const a = key ? ARENA_BOWLS[key] : undefined;
+	return a
+		? {
+				bin: `/img/arena/bowl-${key}.bin?v=${a.v}`,
+				light: `/img/arena/bowl-${key}-light.webp?v=${a.v}`,
+			}
+		: { bin: URL, light: LIGHT_URL };
+};
+
+// One building kept at a time (each is a few MB): the one last asked for.
+let loadingKey: string | undefined;
 let loading: Promise<Bowl | undefined> | undefined;
 let loaded: Bowl | undefined;
-export const loadBowl = (): Promise<Bowl | undefined> =>
-	(loading ??= fetch(URL)
+export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
+	if (loading && loadingKey === key) {
+		return loading;
+	}
+	const { bin, light } = urlsOf(key);
+	loadingKey = key;
+	loaded = undefined;
+	const p: Promise<Bowl | undefined> = fetch(bin)
 		.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
-		.then((buf) => (loaded = parseBowl(buf)))
-		.catch(() => undefined));
-export const bowlLoaded = (): Bowl | undefined => loaded;
+		.then((buf) => {
+			const b = { ...parseBowl(buf), key, light };
+			if (loading === p) {
+				loaded = b;
+			}
+			return b;
+		})
+		.catch(() => undefined);
+	loading = p;
+	return p;
+};
+export const bowlLoaded = (key?: string): Bowl | undefined =>
+	loaded && loaded.key === key ? loaded : undefined;
 
 // THE CAMERA AS THE CARD TAKES IT: a 4 x 4 matrix (column by column) from
 // the world's feet to the card's clip space, the same picture project
