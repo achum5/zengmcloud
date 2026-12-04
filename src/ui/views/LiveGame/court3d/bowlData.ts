@@ -258,7 +258,7 @@ type ArenaBowl = {
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
-	garden: { v: 2, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+	garden: { v: 3, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 };
 export const arenaBowlKey = (
 	home: { abbrev?: string; region?: string } | undefined,

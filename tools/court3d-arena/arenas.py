@@ -12,6 +12,7 @@
 #   CEILING: "vaults" - between the trusses, the roof's underside in grey
 #     acoustic vaults (VAULTS a bay, each VAULT_RISE ft from its foot to its
 #     crown; CEIL: their color).
+#   WALL: "plain" - no LED screens round the floor, a plain dark wall.
 #   BOXES: the suite levels as open boxes, a column between each, the
 #     first level's front a solid wall (BOX_FRONT, COLUMN: their colors);
 #     the second's slab - the upper deck's front - trimmed in GREEN.
@@ -35,6 +36,8 @@ ARENAS = {
         # Rafters out over its last rows under a tan slatted canopy.)
         "LR": 23,
         "BOXES": True,
+        # (No screens round the floor: Alex's courtside photo.)
+        "WALL": "plain",
         "BOX_FRONT": "#8a4a34",
         "COLUMN": "#7d776c",
         "GREEN": "#1f4a2e",

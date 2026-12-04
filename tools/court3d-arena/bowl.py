@@ -465,7 +465,12 @@ def cut(us, holes):
 
 # ---- The lower bowl ----
 # The LED wall and its cap.
-band("wall", WALL_ALL, 0, 0.0, 0, WALL_H, period=BOARD_P)
+# (WALL "plain" - TD Garden: no screens round the floor, a plain dark wall
+# under the front row.)
+if SPEC.get("WALL") == "plain":
+    band("fascia", ALL, 0, 0.0, 0, WALL_H)
+else:
+    band("wall", WALL_ALL, 0, 0.0, 0, WALL_H, period=BOARD_P)
 band("black", ALL, 0, WALL_H, CAP, WALL_H)
 band("riser", ALL, CAP, WALL_H, CAP, Z[0])
 tunnel_holes = [(t, TW / 2) for t in TUNNELS]
