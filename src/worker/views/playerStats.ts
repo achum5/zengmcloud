@@ -27,6 +27,8 @@ import {
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { player } from "../core/index.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { collegePlayerStats } from "./collegeStats.ts";
 import {
 	roundFromSeriesKey,
 	seriesDropdownOptions,
@@ -86,7 +88,31 @@ const processInputs = (params: RouteParams<"playerStats">) => {
 		season = validateSeason(params.season);
 	}
 
+	// The college level: "college" for every school, or one school's tid
+	// (collegeStats.ts).
+	if (g.get("collegeLevel")) {
+		const team =
+			params.team === "college"
+				? undefined
+				: validateTeam(params.team, [], true);
+		if (team === undefined || isSchoolTid(team)) {
+			return {
+				college: true,
+				team: team ?? ("all" as const),
+				season: typeof season === "number" ? season : g.get("season"),
+				statType: validateOption(
+					params.statType,
+					dropdownKeys.statTypesStrict,
+					"perGame",
+				),
+				playoffs: "regularSeason" as const,
+				seriesRound: undefined,
+			};
+		}
+	}
+
 	return {
+		college: false,
 		team: validateTeam(params.team, ["all", "playoffs", "watch"]),
 		season,
 		statType: validatePlayerStatType(
@@ -111,12 +137,21 @@ export default defineView({
 			updateEvents.has("firstRun") ||
 			(inputs.season === g.get("season") && updateEvents.has("gameSim")) ||
 			updateEvents.has("playerMovement") ||
+			inputs.college !== prevInputs?.college ||
 			inputs.team !== prevInputs?.team ||
 			inputs.season !== prevInputs?.season ||
 			inputs.statType !== prevInputs?.statType ||
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.seriesRound !== prevInputs?.seriesRound
 		) {
+			if (inputs.college && typeof inputs.season === "number") {
+				return (await collegePlayerStats({
+					season: inputs.season,
+					statType: inputs.statType as PlayerStatType,
+					tid: typeof inputs.team === "number" ? inputs.team : undefined,
+				})) as never;
+			}
+
 			const { playerStatType, statsTable } = getPlayerStatsTable(
 				inputs.statType,
 			);
@@ -437,6 +472,7 @@ export default defineView({
 				playoffs: series ? series.key : inputs.playoffs,
 				seriesOptions,
 				showContractValue,
+				college: false,
 				stats,
 				superCols,
 			};

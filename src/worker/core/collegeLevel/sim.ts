@@ -304,6 +304,15 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			ss.gp += 1;
 			ss.pts += t.pts;
 			ss.oppPts += other.pts;
+			if (ss.stats && ss.oppStats) {
+				for (const [i, value] of t.stats.entries()) {
+					ss.stats[i] = (ss.stats[i] ?? 0) + value;
+				}
+				for (const [i, value] of other.stats.entries()) {
+					ss.oppStats[i] = (ss.oppStats[i] ?? 0) + value;
+				}
+				ss.overtimes = (ss.overtimes ?? 0) + result.overtimes;
+			}
 			if (won) {
 				ss.won += 1;
 				ss.streak = ss.streak > 0 ? ss.streak + 1 : 1;

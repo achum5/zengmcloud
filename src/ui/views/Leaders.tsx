@@ -53,8 +53,11 @@ export const LeadersTopText = ({
 	);
 };
 
+const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
+
 const Leaders = ({
 	categories,
+	college,
 	highlightActiveAndHOF,
 	playoffs,
 	season,
@@ -68,7 +71,9 @@ const Leaders = ({
 			fields: [
 				{
 					key: "season",
-					options: { type: "seasons", career: true, all: true },
+					options: college
+						? { type: "seasons" }
+						: { type: "seasons", career: true, all: true },
 					value: season,
 				},
 				{
@@ -78,8 +83,11 @@ const Leaders = ({
 				},
 				{
 					key: "playoffs",
-					options: dropdownOptions.playoffsCombined,
-					value: playoffs,
+					// The college level: one season type.
+					options: college
+						? COLLEGE_PLAYOFFS
+						: dropdownOptions.playoffsCombined,
+					value: college ? "college" : playoffs,
 				},
 			],
 			view: "leaders",
@@ -98,13 +106,15 @@ const Leaders = ({
 
 	return (
 		<>
-			<MoreLinks
-				type="leaders"
-				page="leaders"
-				playoffs={playoffs}
-				season={season}
-				statType={statType}
-			/>
+			{college ? null : (
+				<MoreLinks
+					type="leaders"
+					page="leaders"
+					playoffs={playoffs}
+					season={season}
+					statType={statType}
+				/>
+			)}
 			<LeadersTopText includeHighlight={highlightActiveAndHOF} />
 
 			{noQualifiedLeaders ? (

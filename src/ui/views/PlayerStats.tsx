@@ -68,7 +68,12 @@ export const formatStatGameHigh = (
 	return helpers.roundStat(ps[stat], stat, statType === "totals");
 };
 
+// The college level shows one season of box score stats: no advanced
+// tables, careers or season types.
+const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
+
 const PlayerStats = ({
+	college,
 	players,
 	playoffs,
 	season,
@@ -93,23 +98,29 @@ const PlayerStats = ({
 						remainingPlayoffTeams: true,
 						watch: true,
 					},
-					value: team,
+					value: college && team === "all" ? "college" : team,
 				},
 				{
 					key: "season",
-					options: { type: "seasons", career: true, all: true },
+					options: college
+						? { type: "seasons" }
+						: { type: "seasons", career: true, all: true },
 					value: season,
 				},
 				{
 					key: "statType",
-					options: dropdownOptions.statTypesAdv,
+					options: college
+						? dropdownOptions.statTypesStrict
+						: dropdownOptions.statTypesAdv,
 					value: statType,
 				},
 				{
 					key: "playoffs",
 					// And each playoff series the team played, on its own.
-					options: [...dropdownOptions.playoffsCombined, ...seriesOptions],
-					value: playoffs,
+					options: college
+						? COLLEGE_PLAYOFFS
+						: [...dropdownOptions.playoffsCombined, ...seriesOptions],
+					value: college ? "college" : playoffs,
 				},
 			],
 			view: "playerStats",
@@ -287,20 +298,24 @@ const PlayerStats = ({
 
 	return (
 		<>
-			<MoreLinks
-				type="playerStats"
-				page="player_stats"
-				season={typeof season === "number" ? season : undefined}
-				statType={statType}
-				keepSelfLink
-			/>
+			{college ? null : (
+				<>
+					<MoreLinks
+						type="playerStats"
+						page="player_stats"
+						season={typeof season === "number" ? season : undefined}
+						statType={statType}
+						keepSelfLink
+					/>
 
-			<p>
-				Players on your team are{" "}
-				<span className="text-info">highlighted in blue</span>. Players in the
-				Hall of Fame are <span className="text-danger">highlighted in red</span>
-				.
-			</p>
+					<p>
+						Players on your team are{" "}
+						<span className="text-info">highlighted in blue</span>. Players in
+						the Hall of Fame are{" "}
+						<span className="text-danger">highlighted in red</span>.
+					</p>
+				</>
+			)}
 
 			{showActiveRoster ? (
 				<div className="form-check form-switch mb-2">
@@ -333,7 +348,7 @@ const PlayerStats = ({
 				cols={cols}
 				defaultSort={[sortCol, "desc"]}
 				defaultStickyCols={window.mobile ? 0 : 2}
-				name={`PlayerStats${statType}${layout}`}
+				name={`PlayerStats${statType}${layout}${college ? "College" : ""}`}
 				rankCol={0}
 				rows={rows}
 				sortOverride={sortOverride}

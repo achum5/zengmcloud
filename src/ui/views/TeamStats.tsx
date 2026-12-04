@@ -14,9 +14,19 @@ import { prefixStatOpp } from "../util/prefixStatOpp.ts";
 import { PlusMinus } from "../components/PlusMinus.tsx";
 import { useLocal } from "../util/local.ts";
 
+// The college level: box score tables only, one season type.
+const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
+const COLLEGE_TABLES = dropdownOptions.teamOpponentAdvanced.filter(
+	(option) =>
+		option.key === "team" ||
+		option.key === "opponent" ||
+		option.key === "advanced",
+);
+
 const TeamStats = ({
 	allStats,
 	averages,
+	college,
 	playoffs,
 	season,
 	stats,
@@ -36,10 +46,16 @@ const TeamStats = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{
 					key: "teamOpponent",
-					options: dropdownOptions.teamOpponentAdvanced,
+					options: college
+						? COLLEGE_TABLES
+						: dropdownOptions.teamOpponentAdvanced,
 					value: teamOpponent,
 				},
-				{ key: "playoffs", options: dropdownOptions.playoffs, value: playoffs },
+				{
+					key: "playoffs",
+					options: college ? COLLEGE_PLAYOFFS : dropdownOptions.playoffs,
+					value: college ? "college" : playoffs,
+				},
 			],
 			view: "teamStats",
 		},
@@ -253,13 +269,15 @@ const TeamStats = ({
 
 	return (
 		<>
-			<MoreLinks type="teamStats" page="team_stats" season={season} />
+			{college ? null : (
+				<MoreLinks type="teamStats" page="team_stats" season={season} />
+			)}
 
 			<DataTable
 				cols={cols}
 				defaultSort={[3, "desc"]}
 				defaultStickyCols={2}
-				name={`TeamStats${teamOpponent}`}
+				name={`TeamStats${teamOpponent}${college ? "College" : ""}`}
 				rankCol={0}
 				rows={rows}
 				footer={footer}

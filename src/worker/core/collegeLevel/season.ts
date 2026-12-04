@@ -1,6 +1,9 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
-import type { SchoolSeason } from "../../../common/collegeTypes.ts";
+import {
+	COLLEGE_TEAM_STATS,
+	type SchoolSeason,
+} from "../../../common/collegeTypes.ts";
 import type {
 	Conditions,
 	Player,
@@ -64,6 +67,9 @@ const newSchoolSeason = (
 	prestige,
 	tourneyRoundsWon: -1,
 	confTourneyRoundsWon: 0,
+	stats: COLLEGE_TEAM_STATS.map(() => 0),
+	oppStats: COLLEGE_TEAM_STATS.map(() => 0),
+	overtimes: 0,
 });
 
 // Box scores from before the seasons a league keeps. Deleted through the

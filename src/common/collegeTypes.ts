@@ -57,6 +57,12 @@ export type SchoolSeason = {
 	confTourneyRoundsWon: number;
 	// Last poll rank this season, undefined if unranked.
 	rank?: number;
+	// Season totals, COLLEGE_TEAM_STATS in order: the school's and its
+	// opponents', and overtime periods played (for the Team Stats page). Not
+	// on rows from seasons that started before they were kept.
+	stats?: number[];
+	oppStats?: number[];
+	overtimes?: number;
 };
 
 // The season's Top 25 polls (collegeLevel/polls.ts), oldest first. Week 0 is

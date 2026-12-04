@@ -14,6 +14,7 @@ import {
 	validateSeason,
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
+import { collegeTeamStats } from "./collegeStats.ts";
 
 export const defaultTeamOpponent = bySport({
 	baseball: "batting",
@@ -24,6 +25,8 @@ export const defaultTeamOpponent = bySport({
 
 const processInputs = (params: RouteParams<"teamStats">) => {
 	return {
+		// The college level (collegeStats.ts), in place of the season type.
+		college: params.playoffs === "college" && !!g.get("collegeLevel"),
 		season: validateSeason(params.season),
 		teamOpponent: validateOption(
 			params.teamOpponent,
@@ -273,8 +276,20 @@ export default defineView({
 				(updateEvents.has("gameSim") || updateEvents.has("playerMovement"))) ||
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.season !== prevInputs?.season ||
+			inputs.college !== prevInputs?.college ||
 			inputs.teamOpponent !== prevInputs?.teamOpponent
 		) {
+			if (inputs.college) {
+				return (await collegeTeamStats({
+					season: inputs.season,
+					teamOpponent:
+						inputs.teamOpponent === "opponent" ||
+						inputs.teamOpponent === "advanced"
+							? inputs.teamOpponent
+							: "team",
+				})) as never;
+			}
+
 			const statsTable = TEAM_STATS_TABLES[inputs.teamOpponent];
 
 			if (!statsTable) {
@@ -373,6 +388,7 @@ export default defineView({
 			return {
 				allStats,
 				averages,
+				college: false,
 				playoffs: inputs.playoffs,
 				season: inputs.season,
 				stats,

@@ -80,6 +80,11 @@ export type DropdownOptionsState = Pick<
 	(typeof dropdownOptionsStateKeys)[number]
 >;
 
+const ALL_SCHOOLS_OPTION: DropdownOption = {
+	key: "college",
+	label: "All schools",
+};
+
 // A school's pages list the other schools where a team's list the teams.
 const getSchoolOptions = (state: DropdownOptionsState): DropdownOption[] => {
 	const schools = state.schoolInfoCache.map((s, sid) => ({
@@ -99,7 +104,12 @@ const getTeamOptions = (
 	value?: number | string,
 ): DropdownOption[] => {
 	if (typeof value === "number" && isSchoolTid(value)) {
-		return getSchoolOptions(state);
+		return source.all
+			? [ALL_SCHOOLS_OPTION, ...getSchoolOptions(state)]
+			: getSchoolOptions(state);
+	}
+	if (value === "college") {
+		return [ALL_SCHOOLS_OPTION, ...getSchoolOptions(state)];
 	}
 
 	const options: DropdownOption[] = [];

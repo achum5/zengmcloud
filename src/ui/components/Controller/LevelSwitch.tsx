@@ -19,6 +19,31 @@ const TEAM_PAGES: Record<string, string> = {
 
 let lastSchoolTid: number | undefined;
 
+// The stats pages, which show every team or every school.
+const statsPageUrl = (
+	idLoaded: string | undefined,
+	toCollege: boolean,
+	season: number,
+) => {
+	if (idLoaded === "playerStats") {
+		return helpers.leagueUrl([
+			"player_stats",
+			toCollege ? "college" : "all",
+			season,
+		]);
+	}
+	if (idLoaded === "leaders") {
+		return toCollege
+			? helpers.leagueUrl(["leaders", season, "perGame", "college"])
+			: helpers.leagueUrl(["leaders", season]);
+	}
+	if (idLoaded === "teamStats") {
+		return toCollege
+			? helpers.leagueUrl(["team_stats", season, "team", "college"])
+			: helpers.leagueUrl(["team_stats", season]);
+	}
+};
+
 export const LevelSwitch = () => {
 	const { collegeLevel, schoolInfoCache, schoolPolls, season, userTid } =
 		useLocal([
@@ -45,6 +70,7 @@ export const LevelSwitch = () => {
 	const college =
 		idLoaded === "top25" ||
 		data.type === "college" ||
+		data.college === true ||
 		(tid !== undefined && isSchoolTid(tid));
 
 	const teamPage = idLoaded ? TEAM_PAGES[idLoaded] : undefined;
@@ -54,7 +80,10 @@ export const LevelSwitch = () => {
 			return;
 		}
 		let url;
-		if (toCollege) {
+		const statsUrl = statsPageUrl(idLoaded, toCollege, pageSeason);
+		if (statsUrl) {
+			url = statsUrl;
+		} else if (toCollege) {
 			const school =
 				lastSchoolTid ??
 				(schoolPolls?.weeks.at(-1)?.sids[0] !== undefined

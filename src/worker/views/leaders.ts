@@ -24,6 +24,7 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { validateStatType } from "../util/processInputs.ts";
+import { collegeLeaders } from "./collegeStats.ts";
 
 const processInputs = (params: RouteParams<"leaders">) => {
 	let season: "career" | "all" | number;
@@ -34,6 +35,8 @@ const processInputs = (params: RouteParams<"leaders">) => {
 	}
 
 	return {
+		// The college level (collegeStats.ts), in place of the season type.
+		college: params.playoffs === "college" && !!g.get("collegeLevel"),
 		season,
 		playoffs: validateSeasonType(params.playoffs),
 		statType: validateStatType(params.statType),
@@ -752,8 +755,17 @@ export default defineView({
 			(inputs.season === g.get("season") && updateEvents.has("gameSim")) ||
 			inputs.season !== prevInputs?.season ||
 			inputs.playoffs !== prevInputs?.playoffs ||
+			inputs.college !== prevInputs?.college ||
 			inputs.statType !== prevInputs?.statType
 		) {
+			if (inputs.college) {
+				return (await collegeLeaders({
+					season:
+						typeof inputs.season === "number" ? inputs.season : g.get("season"),
+					statType: inputs.statType,
+				})) as never;
+			}
+
 			const { categories, stats } = getCategoriesAndStats();
 
 			const outputCategories = categories.map((category) => ({
@@ -989,6 +1001,7 @@ export default defineView({
 
 			return {
 				categories: leadersAddFirstNameShort(outputCategories),
+				college: false,
 				highlightActiveAndHOF,
 				playoffs: inputs.playoffs,
 				season: inputs.season,
