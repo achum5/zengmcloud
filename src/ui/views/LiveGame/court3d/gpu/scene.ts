@@ -1667,6 +1667,7 @@ export const prepGpu = (
 					g,
 					men,
 					cut === "pictures" || cut === "own" ? cut : undefined,
+					cut === "asMade",
 				);
 				// (Twice, under a test of the card: what drawing them costs
 				// but for their pixels - the card paints each pixel once, for
@@ -2208,18 +2209,16 @@ const venueOn = (
 				},
 			},
 		],
-		among: venue.items(ctx, cam, t).map(
-			(it): FrameItem => ({
-				depth: it.depth,
-				pen: true,
-				rect: all,
-				draw: (c) => {
-					if (c === ctx) {
-						it.draw();
-					}
-				},
-			}),
-		),
+		among: venue.items(ctx, cam, t).map((it): FrameItem => ({
+			depth: it.depth,
+			pen: true,
+			rect: all,
+			draw: (c) => {
+				if (c === ctx) {
+					it.draw();
+				}
+			},
+		})),
 	};
 };
 

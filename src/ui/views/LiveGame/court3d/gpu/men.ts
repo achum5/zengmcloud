@@ -80,6 +80,7 @@ import {
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { ballMapOn } from "./ballMap.ts";
+import { facesInOrder } from "./faceOrder.ts";
 import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
@@ -717,7 +718,15 @@ vec2 manShade(vec3 p, vec3 n, int of) {
 
 // A list of his faces in `index`: where it starts (bytes) and how long it
 // is - his uniform's own faces last in it, so many, from there.
-type Faces = { at: number; count: number; cloth: number; clothAt: number };
+// (`shineAt`: the same faces again in the order they were made, for his
+// reflection - see faceOrder.ts.)
+type Faces = {
+	at: number;
+	count: number;
+	cloth: number;
+	clothAt: number;
+	shineAt?: number;
+};
 // Points of him on the card (see menOnto), and faces of them: a vertex
 // array for each length of his shorts (see arrayFor), its own points' and
 // held by it - each made so (to be let go of when they change).
@@ -1053,16 +1062,34 @@ const listedOn = (
 	m: Mesh,
 	nrm: Float32Array,
 	f: { tris: ArrayLike<number>; kind: ArrayLike<number> },
+	// (Not a player's street clothes, put on in the middle of a frame: a
+	// few men, on the bench.)
+	ordered = true,
+	// (And the faces as they were, for his reflection: not his finest.)
+	shine = false,
 ): Faces => {
-	const lists: [number[], number[]] = [[], []];
+	// (Each face's points as the kind of face it is - see vertexOn - put in
+	// an order the card works each out once, near enough: see faceOrder.ts.
+	// Its points numbered in that order, those not had before.)
+	const keyed: [number[], number[]] = [[], []];
 	for (let t = 0; t < f.kind.length; t++) {
-		const list = lists[f.tris[t * 3]! >= m.nBare ? 1 : 0];
+		const list = keyed[f.tris[t * 3]! >= m.nBare ? 1 : 0];
 		for (let c = 0; c < 3; c++) {
-			list.push(vertexOn(pts, m, nrm, f.tris[t * 3 + c]!, f.kind[t]!));
+			list.push(f.tris[t * 3 + c]! * K_ALL + f.kind[t]!);
 		}
 	}
+	const pointsOf = (list: number[]) =>
+		list.map((key) =>
+			vertexOn(pts, m, nrm, Math.floor(key / K_ALL), key % K_ALL),
+		);
+	const lists = ordered
+		? ([
+				pointsOf(facesInOrder(keyed[0])),
+				pointsOf(facesInOrder(keyed[1])),
+			] as const)
+		: ([pointsOf(keyed[0]), pointsOf(keyed[1])] as const);
 	const { index } = pts;
-	const l = {
+	const l: Faces = {
 		at: index.length,
 		count: lists[0].length + lists[1].length,
 		cloth: lists[1].length,
@@ -1071,6 +1098,16 @@ const listedOn = (
 	for (const list of lists) {
 		for (const i of list) {
 			index.push(i);
+		}
+	}
+	// (His reflection is drawn with no depth, each pixel the first of his
+	// faces over it: in the order they were made, so it is as it was.)
+	if (ordered && shine) {
+		l.shineAt = index.length;
+		for (const list of keyed) {
+			for (const key of list) {
+				index.push(pts.at.get(key)!);
+			}
 		}
 	}
 	return l;
@@ -1156,7 +1193,7 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 		const lods = [listed(facesIn(m, w))];
 		yield;
 		for (const c of yield* coarserStepsOf(m, rest, w)) {
-			lods.push(listed(c));
+			lods.push(listedOn(pts, m, nrm, c, true, true));
 			yield;
 		}
 		wears.push(lods);
@@ -1168,6 +1205,9 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 		for (const l of lods) {
 			l.at *= wide ? 4 : 2;
 			l.clothAt *= wide ? 4 : 2;
+			if (l.shineAt !== undefined) {
+				l.shineAt *= wide ? 4 : 2;
+			}
 		}
 	}
 	return {
@@ -1549,7 +1589,7 @@ const streetReady = (gl: WebGL2RenderingContext, g: MenGl, wear: number) => {
 	};
 	g.street = s;
 	const pts = streetPoints(s);
-	const l = listedOn(pts, m, g.nrm, facesIn(m, wear));
+	const l = listedOn(pts, m, g.nrm, facesIn(m, wear), false);
 	streetSent(gl, g, s, pts, [l]);
 	g.wears[wear] = [l];
 	s.soon.push({ wear, steps: coarserStepsOf(m, g.rest, wear) });
@@ -1634,7 +1674,7 @@ const streetSoon = (gl: WebGL2RenderingContext, g: MenGl) => {
 		}
 		s.soon.shift();
 		const pts = streetPoints(s);
-		const added = r.value.map((c) => listedOn(pts, m, g.nrm, c));
+		const added = r.value.map((c) => listedOn(pts, m, g.nrm, c, false));
 		streetSent(gl, g, s, pts, added);
 		g.wears[job.wear] = [...g.wears[job.wear]!, ...added];
 	}
@@ -2003,7 +2043,7 @@ export const menRows = (
 		gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
 		massed.sort((a, b) => a - b);
 		// (Each run of them in one go.)
-		for (let i = 0; i < massed.length; ) {
+		for (let i = 0; i < massed.length;) {
 			let j = i + 1;
 			while (j < massed.length && massed[j] === massed[j - 1]! + 1) {
 				j += 1;
@@ -2371,7 +2411,8 @@ export const menPaint = (
 	return true;
 };
 // (`faint`: his reflection - see fainter. `cull`: whether the faces away
-// from the camera are left out now - see drawMen.)
+// from the camera are left out now - see drawMen. `asMade`: under a test of
+// the card, his faces in the order they were made - see faceOrder.ts.)
 export const drawMan = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
@@ -2379,6 +2420,7 @@ export const drawMan = (
 	faint = false,
 	cull?: { on: boolean },
 	same?: MenSame,
+	asMade = false,
 ) => {
 	if (man.row < 0) {
 		return;
@@ -2410,6 +2452,9 @@ export const drawMan = (
 		bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
 	}
 	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
+	const made = faint || asMade ? l.shineAt : undefined;
+	const at = made ?? l.at;
+	const clothAt = made === undefined ? l.clothAt : made + l.clothAt - l.at;
 	// (His reflection's: never - see shineReady.)
 	const shade = LOOK.shade && !g.unshaded && man.shade > 0 ? 1 : 0;
 	if (!faint && g.shade !== shade) {
@@ -2425,17 +2470,17 @@ export const drawMan = (
 	if (cull && !cull.on) {
 		// (None left out after the man before's cloth: his own first.)
 		if (cloth > 0) {
-			gl.drawElements(gl.TRIANGLES, cloth, type, l.clothAt);
+			gl.drawElements(gl.TRIANGLES, cloth, type, clothAt);
 		}
 		gl.enable(gl.CULL_FACE);
 		cull.on = true;
-		gl.drawElements(gl.TRIANGLES, l.count - cloth, type, l.at);
+		gl.drawElements(gl.TRIANGLES, l.count - cloth, type, at);
 		return;
 	}
-	gl.drawElements(gl.TRIANGLES, l.count - cloth, type, l.at);
+	gl.drawElements(gl.TRIANGLES, l.count - cloth, type, at);
 	if (cloth > 0) {
 		gl.disable(gl.CULL_FACE);
-		gl.drawElements(gl.TRIANGLES, cloth, type, l.clothAt);
+		gl.drawElements(gl.TRIANGLES, cloth, type, clothAt);
 		if (cull) {
 			cull.on = false;
 		} else {
@@ -2462,6 +2507,7 @@ export const drawMen = (
 	g: MenGl,
 	men: readonly ManReady[],
 	same?: MenSame,
+	asMade = false,
 ) => {
 	inTurn.length = 0;
 	turnOf.clear();
@@ -2487,7 +2533,7 @@ export const drawMen = (
 	);
 	const cull = { on: true };
 	for (const [i, man] of inTurn.entries()) {
-		drawMan(gl, g, man, false, cull, i > 0 ? same : undefined);
+		drawMan(gl, g, man, false, cull, i > 0 ? same : undefined, asMade);
 	}
 	inTurn.length = 0;
 	turnOf.clear();

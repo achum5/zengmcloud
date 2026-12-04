@@ -80,7 +80,8 @@ export type BenchCut =
 	| "hair"
 	| "under"
 	| "fans"
-	| "board";
+	| "board"
+	| "asMade";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -94,13 +95,15 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
-// (What the rest of the picture costs beside the men: the baskets, table,
-// seats and what is round the benches - 88k faces a frame, never left out
-// in a test before - the scoreboard's screens painted again and drawn, the
-// men for the scale of it, the stands.)
+// (What the men's bodies' faces in an order the card works out each of
+// their points once saves - see faceOrder.ts: as they were made, here, the
+// men a body coarser than their finest - then the scoreboard's screens
+// painted again and drawn, the men for the scale of it, the stands. On
+// 2026-12-04, the baskets, table, seats and what is round the benches -
+// 88k faces a frame - saved 0 to 2 ms: no longer here.)
 const STEPS: readonly BenchStep[] = [
 	AS_IS,
-	{ name: "no baskets, table or seats", free: true, ahead: true, cut: "props" },
+	{ name: "old face order", free: true, ahead: true, cut: "asMade" },
 	AS_IS,
 	{ name: "no scoreboard", free: true, ahead: true, cut: "board" },
 	AS_IS,
