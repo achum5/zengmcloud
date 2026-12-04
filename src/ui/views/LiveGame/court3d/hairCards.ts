@@ -64,12 +64,42 @@ export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
 	return { lods, tiles };
 };
 
-// The cuts groomed in cards, and the version of each one's files.
-export const CARD_FILES: Record<string, { v: number }> = {
+// The cuts groomed in cards, and the version of each one's files; and the
+// picture of locks it is laid with, if one shared by several cuts (the short
+// ones: its straight hair the first half of it, its coiled the second - see
+// tools/hair/short_tiles.py).
+// (Waves: brushed down flat in ridges round his crown - the way out of the
+// middle of his skull to it, and how many ridges to the turn round it.)
+export const CARD_FILES: Record<
+	string,
+	{
+		v: number;
+		atlas?: string;
+		waves?: readonly [number, number, number, number];
+	}
+> = {
 	curly: { v: 1 },
+	short: { v: 1, atlas: "short" },
+	short2: { v: 1, atlas: "short" },
+	short3: { v: 1, atlas: "short", waves: [0, -0.82, -0.57, 72] },
+	crop: { v: 1, atlas: "short" },
+	"crop-fade": { v: 1, atlas: "short" },
+	"crop-fade2": { v: 1, atlas: "short" },
+	"short-fade": { v: 1, atlas: "short" },
+	"short-fade-2": { v: 1, atlas: "short" },
+	"short-bald": { v: 1, atlas: "short" },
 };
 export const cardsUrl = (id: string, ext: string) =>
 	`/img/hair/cards/${id}.${ext}?v=${CARD_FILES[id]?.v ?? 0}`;
+// (Its picture of locks: its own, or the one it shares - its name, and
+// whether it holds coiled hair as well as straight.)
+export const cardsAtlas = (id: string) => {
+	const atlas = CARD_FILES[id]?.atlas;
+	return atlas ? { name: atlas, both: true } : { name: id, both: false };
+};
+const ATLAS_V: Record<string, number> = { short: 1 };
+export const atlasUrl = (name: string, level: number) =>
+	`/img/hair/cards/${name}.${level}.png?v=${ATLAS_V[name] ?? CARD_FILES[name]?.v ?? 0}`;
 
 const loading = new Map<string, Promise<CardsKit | undefined>>();
 export const loadCards = (
@@ -154,6 +184,10 @@ export type HairCards = {
 const ROOT = [0.3, 0.75] as const;
 // (Its rows no further out over his scalp than where so much grows.)
 const EDGE = 0.45;
+// (A short cut's cards go on down a fade, thinner and shorter as it thins
+// out - see gpu/hairCards.ts - to where so little grows; as long as they
+// are where so much grows, and so much of that at the least.)
+const THIN = { root: 0.14, edge: 0.1, full: [0.1, 0.8], least: 0.25 } as const;
 
 const sm = (a: number, b: number, x: number) => {
 	const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -170,6 +204,9 @@ export const cardsBuild = (
 	flip: boolean,
 ): HairCards => {
 	const { C } = scalp;
+	const thin = cardsAtlas(id).both;
+	const rootLeast = thin ? THIN.root : ROOT[0];
+	const edge = thin ? THIN.edge : EDGE;
 	let reach = 0;
 	const lods = kit.lods.map((L) => {
 		const per = L.rows * L.across;
@@ -187,11 +224,12 @@ export const cardsBuild = (
 				L.pts[ro + 1]!,
 				L.pts[ro + 2]!,
 			);
-			if (rootD < ROOT[0]) {
+			if (rootD < rootLeast) {
 				continue;
 			}
 			const less = sm(ROOT[0], ROOT[1], rootD);
 			const mid = new Float32Array(L.rows * 3);
+			const dens = new Float32Array(per);
 			// (No further than his hair grows: a row out over his skin where
 			// none grows is where the one before it was - his hairline cut
 			// clean, as a barber lines it up.)
@@ -204,7 +242,7 @@ export const cardsBuild = (
 					L.pts[m + 1]!,
 					L.pts[m + 2]!,
 				);
-				if (d < EDGE) {
+				if (d < edge) {
 					rows = row;
 					break;
 				}
@@ -218,8 +256,13 @@ export const cardsBuild = (
 				const dx = L.pts[o]! * fx;
 				const dy = L.pts[o + 1]!;
 				const dz = L.pts[o + 2]!;
-				const [r] = scalpAt(scalp, dx, dy, dz);
-				const h = L.pts[o + 3]! * (0.55 + 0.45 * less);
+				const [r, d] = scalpAt(scalp, dx, dy, dz);
+				dens[k] = d;
+				const h =
+					L.pts[o + 3]! *
+					(thin
+						? THIN.least + (1 - THIN.least) * sm(THIN.full[0], THIN.full[1], d)
+						: 0.55 + 0.45 * less);
 				pos[k * 3] = C[0] + dx * (r + h);
 				pos[k * 3 + 1] = C[1] + dy * (r + h);
 				pos[k * 3 + 2] = C[2] + dz * (r + h);
@@ -296,7 +339,7 @@ export const cardsBuild = (
 					// to tip, over what is left of it.)
 					rows === L.rows ? L.pts[o + 5]! : v0 + ((vN - v0) * row) / (rows - 1),
 					L.pts[o + 6]!,
-					rootD,
+					thin ? dens[k]! : rootD,
 					ox / ol,
 					oy / ol,
 					oz / ol,

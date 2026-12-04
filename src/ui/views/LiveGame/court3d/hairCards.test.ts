@@ -3,6 +3,7 @@ import {
 	CARD_FILES,
 	CARD_POINT,
 	type CardsKit,
+	cardsAtlas,
 	cardsBuild,
 	parseCards,
 	scalpAt,
@@ -95,6 +96,50 @@ describe("hair cards", () => {
 				}
 			}
 		}
+	}, 60000);
+
+	test("short cuts share one picture of short hair, straight and coiled", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		for (const id of ["short", "short3", "crop-fade", "short-bald"]) {
+			expect(cardsAtlas(id)).toEqual({ name: "short", both: true });
+		}
+		expect(cardsAtlas("curly")).toEqual({ name: "curly", both: false });
+		for (let k = 0; k < 6; k++) {
+			expect(fs.existsSync(`public/img/hair/cards/short.${k}.png`)).toBe(true);
+		}
+		// (Its cards on the straight half of it: the coiled half is the
+		// game's to take.)
+		const kit = await kitOf("short");
+		expect(kit.tiles).toBe(8);
+		for (const L of kit.lods) {
+			for (let i = 0; i < L.cards * L.rows * L.across; i++) {
+				expect(L.pts[i * 7 + 4]!).toBeLessThanOrEqual(0.5 + 1e-3);
+			}
+		}
+	});
+
+	test("a short cut thins and shortens down a fade", async () => {
+		const kit = await kitOf("crop-fade");
+		// (All of it on top, less and less down the sides to none.)
+		const s = scalpOf((_x, y) => Math.max(0, Math.min(1, -y * 2.5)));
+		const P = cardsBuild(s, kit, "crop-fade", false).lods[0]!.points;
+		let thick = 0;
+		let thin = 0;
+		let nThick = 0;
+		let nThin = 0;
+		for (let o = 0; o < P.length; o += CARD_POINT) {
+			const r = Math.hypot(P[o]! - C[0], P[o + 1]! - C[1], P[o + 2]! - C[2]);
+			const d = P[o + 12]!;
+			if (d > 0.95) {
+				thick += r - R;
+				nThick++;
+			} else if (d < 0.4) {
+				thin += r - R;
+				nThin++;
+			}
+		}
+		expect(nThin).toBeGreaterThan(0);
+		expect(thin / nThin).toBeLessThan((thick / nThick) * 0.6);
 	});
 
 	test("his skull any way out, between its points", () => {

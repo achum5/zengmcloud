@@ -11,6 +11,8 @@ tiles = np.array(Image.open(sys.argv[2])).astype(np.float32)
 tiles /= 65535.0 if tiles.max() > 255 else 255.0
 out = sys.argv[3]
 cut = cards['cut']
+# (Its picture under its own name, or one shared by several cuts.)
+atlas = sys.argv[4] if len(sys.argv) > 4 else cut
 
 # --- cards: "HCD1", lods, tiles; per lod: cards, rows, across; vertices int16 x6
 b = bytearray(b'HCD2')
@@ -54,7 +56,8 @@ mips = []
 cr, ca = rgb, a
 while True:
     mips.append((cr, ca))
-    if ca.shape[1] <= 16: break
+    # (The game takes so many: hairCards.ts LEVELS, after the biggest.)
+    if ca.shape[1] <= 16 or len(mips) >= 7: break
     h, w = ca.shape
     cr = cr.reshape(h // 2, 2, w // 2, 2, 3).mean((1, 3))
     raw = ca.reshape(h // 2, 2, w // 2, 2).mean((1, 3))
@@ -70,12 +73,12 @@ while True:
 mips = mips[1:]
 import os
 for f in os.listdir(out):
-    if f.startswith(cut + '.') and f.endswith('.png'):
+    if f.startswith(atlas + '.') and f.endswith('.png'):
         os.remove(f'{out}/{f}')
 total = 0
 for k, (cr, ca) in enumerate(mips):
     im = np.concatenate([cr, ca[..., None]], -1)
-    fn = f'{out}/{cut}.{k}.png'
+    fn = f'{out}/{atlas}.{k}.png'
     Image.fromarray(np.round(np.clip(im, 0, 1) * 255).astype(np.uint8), 'RGBA').save(fn, optimize=True)
     total += os.path.getsize(fn)
 print('levels', len(mips), 'bytes', total, 'cov0', round(float(cov0), 3))
