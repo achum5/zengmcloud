@@ -15,6 +15,7 @@ import type {
 } from "../../common/types.ts";
 import { mapCourtURLs } from "../../common/courtFile.ts";
 import type { RealTeamLooks } from "../../common/realTeamLooks.ts";
+import type { BannerSet } from "../../common/realBanners.ts";
 import {
 	localBroadcasts,
 	mapScoreBugURLs,
@@ -421,7 +422,7 @@ const trophyPictureIds = () => {
 	const url = finalsTrophyURL();
 	return url.startsWith(PIC) ? [url.slice(PIC.length)] : [];
 };
-const leagueTrophy = async (): Promise<string | undefined> => {
+export const leagueTrophy = async (): Promise<string | undefined> => {
 	const url = finalsTrophyURL();
 	if (!url) {
 		return;
@@ -648,6 +649,7 @@ export const putRealLooks = async (
 		jerseySkins?: JerseySkinIds;
 		court?: CourtStyle;
 		scoreBug?: ScoreBugStyle;
+		banners?: BannerSet;
 	},
 	looks: RealTeamLooks,
 	{ whole = false }: { whole?: boolean } = {},
@@ -698,8 +700,18 @@ export const putRealLooks = async (
 		}
 	}
 
+	if (looks.banners) {
+		t.banners = looks.banners;
+		changed = true;
+	}
+
 	if (whole) {
-		for (const key of ["jerseySkins", "court", "scoreBug"] as const) {
+		for (const key of [
+			"jerseySkins",
+			"court",
+			"scoreBug",
+			"banners",
+		] as const) {
 			if (looks[key] === undefined && t[key] !== undefined) {
 				delete t[key];
 				changed = true;

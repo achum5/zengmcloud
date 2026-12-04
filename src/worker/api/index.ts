@@ -17,6 +17,7 @@ import {
 	courtPictureIds,
 	decalPictureIds,
 	FONT_TYPES,
+	leagueTrophy,
 	pictureById,
 	prunePictures,
 	resolveScoreBug,
@@ -7218,6 +7219,10 @@ const getJerseySkins = async (ids: string[]) => {
 	return out;
 };
 
+// The league's championship trophy (see leagueTrophy), drawable: for the
+// banners it is on.
+const getLeagueTrophy = async () => leagueTrophy();
+
 // Which jersey pictures players' portraits wear, by the look they're drawn
 // in (see util/portraitJerseys.ts).
 const getPortraitJerseys = async () => portraitJerseys();
@@ -9076,6 +9081,7 @@ const api = {
 		updateTeamUniform,
 		setJerseySkin,
 		getJerseySkins,
+		getLeagueTrophy,
 		getPortraitJerseys,
 		updateTeamInfo,
 		applyRealTeamInfoNow,

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1004,
+		date: "2026-12-04",
+		text: "3D arenas: the banners in the rafters look like each real team's. Titles, conference and division banners and retired numbers hang in the shape, colors and lettering each team really uses, with the real trophy where a team shows one. New leagues get them, and an existing league gets them after Apply Team Info in League Settings.",
+	},
+	{
 		n: 1003,
 		date: "2026-12-04",
 		text: "3D games: after a jump shot goes up, players now crash the boards like NBA players. Defenders near the paint go to the rim and box out, the shooter's teammates inside follow the shot in while the ones outside get back, and better rebounders get closer, instead of everyone standing where they were as it came off the rim.",

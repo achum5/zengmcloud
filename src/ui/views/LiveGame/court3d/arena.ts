@@ -1,3 +1,8 @@
+import {
+	BANNER_SHAPES,
+	type BannerShape,
+} from "../../../../common/realBanners.ts";
+import type { BannerFace } from "./bannerStyle.ts";
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { CrowdFace } from "./crowdFaces.ts";
@@ -2619,7 +2624,7 @@ const adOf = (screen: BoardScreen, ads: ArenaAd[] | undefined) => {
 	return m ? ads?.[Number(m[1])] : undefined;
 };
 
-const luminance = (c: string): number => {
+export const luminance = (c: string): number => {
 	const m = /^#?([\da-f]{6})$/i.exec(c.trim());
 	if (!m) {
 		return 0.5;
@@ -2680,7 +2685,8 @@ export const drawPhotoBoxes = (p: Painter, cam: Camera, floor: string) => {
 	}
 };
 // Lettering that reads on a background: white, or near-black on a light one.
-const inkOn = (bg: string) => (luminance(bg) > 0.62 ? "#111216" : "#ffffff");
+export const inkOn = (bg: string) =>
+	luminance(bg) > 0.62 ? "#111216" : "#ffffff";
 
 // One screen, painted across a board `w` x `h` px at `px` px to a foot.
 const paintScreen = (
@@ -2898,7 +2904,6 @@ export type RafterInfo = {
 // top, and a notched tail. Its picture from the bar's top left corner
 // (9, 16) to the tail's point (247 down).
 const BANNER_W = 164;
-const BANNER_H = 247 - 16;
 
 // What is on each banner, in order: the titles (a dynasty's few years to a
 // banner, so they all fit), then the numbers retired - its colors and what
@@ -3057,51 +3062,101 @@ const bannerColors = (
 };
 
 // THE BANNERS' FACES (for the cloth banners built in Blender - see
-// bowlGl.ts): each on a sheet of its own cell, `cols` across, its face
-// BANNER_PX px to a unit, GUTTER px in from its cell's edges.
+// bowlGl.ts): each in a cell of its own on a sheet, `cols` across - its face
+// `px` px to a unit of its shape (see common/realBanners.ts), GUTTER px in
+// from its cell's edges, and beside it a swatch of the color of its back.
+// The team's own style's (see bannerStyle.ts), or the game's banners.
 export type BannerSheet = {
 	pic: HTMLCanvasElement;
 	n: number;
 	cols: number;
 	cellW: number;
 	cellH: number;
+	px: number;
+	// Each banner's shape and size, in the order they hang.
+	banners: { shape: BannerShape; scale: number }[];
 };
-export const BANNER_PX = 1;
-const GUTTER = 2;
-export const BANNER_FACE = {
-	w: BANNER_W * BANNER_PX,
-	h: BANNER_H * BANNER_PX,
-	gutter: GUTTER,
-};
+export const BANNER_GUTTER = 2;
+export const BANNER_SWATCH = 6;
+// (As sharp as that, the sheet no bigger than this many px, nor across or
+// down than a picture can be on every phone.)
+const BANNER_PX_MOST = 1.8;
+const SHEET_AREA_MOST = 4_000_000;
+const SHEET_SIDE_MOST = 4096;
 export const paintBanners = (
 	home: ArenaTeam | undefined,
 	info: RafterInfo | undefined,
 	logos?: Map<string, HTMLCanvasElement>,
+	// The team's own (see styledBanners): in place of the game's.
+	styled?: BannerFace[],
 ): BannerSheet | undefined => {
-	const list = bannersOf(info, logos);
-	if (list.length === 0) {
+	const own = bannerColors(home);
+	const faces: BannerFace[] =
+		styled ??
+		bannersOf(info, logos).map(({ colors, paint }) => ({
+			shape: "notch",
+			scale: 1,
+			back: colors?.[0] || own[0],
+			paint: (ctx, px) => {
+				// (The game's banner in its own units, its bar's top left
+				// corner the notch's.)
+				bannerFace(ctx, 0, 0, (px * 100) / BANNER_W, own, colors, paint);
+			},
+		}));
+	if (faces.length === 0) {
 		return undefined;
 	}
-	const cols = Math.min(list.length, 8);
-	const cellW = Math.ceil(BANNER_FACE.w) + 2 * GUTTER;
-	const cellH = Math.ceil(BANNER_FACE.h) + 2 * GUTTER;
-	const pic = document.createElement("canvas");
-	pic.width = cols * cellW;
-	pic.height = Math.ceil(list.length / cols) * cellH;
-	const ctx = pic.getContext("2d")!;
-	const own = bannerColors(home);
-	list.forEach(({ colors, paint }, i) => {
-		bannerFace(
-			ctx,
-			(i % cols) * cellW + GUTTER,
-			Math.floor(i / cols) * cellH + GUTTER,
-			BANNER_PX,
-			own,
-			colors,
-			paint,
+	const tallest = Math.max(...faces.map((f) => BANNER_SHAPES[f.shape].aspect));
+	const G = BANNER_GUTTER;
+	const lay = (px: number) => {
+		const cellW = Math.ceil(100 * px) + 3 * G + BANNER_SWATCH;
+		const cellH = Math.ceil(100 * tallest * px) + 2 * G;
+		const cols = Math.max(
+			1,
+			Math.min(
+				faces.length,
+				Math.floor(SHEET_SIDE_MOST / cellW),
+				Math.round(Math.sqrt((faces.length * cellH) / cellW)) || 1,
+			),
 		);
+		const rows = Math.ceil(faces.length / cols);
+		return { px, cellW, cellH, cols, w: cols * cellW, h: rows * cellH };
+	};
+	let at = lay(BANNER_PX_MOST);
+	while (
+		at.px > 0.4 &&
+		(at.w * at.h > SHEET_AREA_MOST ||
+			at.w > SHEET_SIDE_MOST ||
+			at.h > SHEET_SIDE_MOST)
+	) {
+		at = lay(at.px * 0.9);
+	}
+	const { px, cellW, cellH, cols } = at;
+	const pic = document.createElement("canvas");
+	pic.width = at.w;
+	pic.height = at.h;
+	const ctx = pic.getContext("2d")!;
+	faces.forEach((f, i) => {
+		const x = (i % cols) * cellW + G;
+		const y = Math.floor(i / cols) * cellH + G;
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		f.paint(ctx, px);
+		ctx.restore();
+		ctx.fillStyle = f.back;
+		ctx.fillRect(x + 100 * px + G, y, BANNER_SWATCH, BANNER_SWATCH);
 	});
-	return { pic, n: list.length, cols, cellW, cellH };
+	return {
+		pic,
+		n: faces.length,
+		cols,
+		cellW,
+		cellH,
+		px,
+		banners: faces.map((f) => ({ shape: f.shape, scale: f.scale })),
+	};
 };
 
 // The rafters as a picture, for where the building is drawn by the page

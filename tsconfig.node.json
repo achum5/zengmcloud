@@ -15,7 +15,8 @@
 	// scores rather than printing it.
 	// The 3D game tape tools (tools/court3d-tape, tools/field3d-tape) run the
 	// real sim and the 3D court or field through vitest, so they are the same
-	// deal again.
+	// deal again. bannerShapes.ts writes out the banners' shapes from src/
+	// for banners.py.
 	"exclude": [
 		"node_modules",
 		"analysis/venv",
@@ -24,6 +25,7 @@
 		"tools/faceFromPhoto/renderSheets.mjs",
 		"tools/recapSample.ts",
 		"tools/recapVerify.ts",
+		"tools/court3d-arena/bannerShapes.ts",
 		"tools/court3d-tape",
 		"tools/field3d-tape"
 	]

@@ -40,94 +40,130 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 FT = 0.3048
 
-# The banner as the game paints one (see arena.ts, ChampionshipBanner): in
-# its own units, its sleeve across the top from (9, 16) to (173, 32), the
-# field under it from x 12 to 170 down to 222.9 at its sides and 247 at the
-# tail's point. This many feet a unit (6 ft across the sleeve).
-U0X, U1X, U0Y, U1Y = 9.0, 173.0, 16.0, 247.0
-SLEEVE_Y = 32.0
-FT_UNIT = 6.0 / (U1X - U0X)
-W = (U1X - U0X) * FT_UNIT
-H = (U1Y - U0Y) * FT_UNIT
+# THE SHAPES (see src/common/realBanners.ts, BANNER_SHAPES and
+# bannerOutline, written out for this by tools/court3d-arena/bannerShapes.ts):
+# each cut as cloth to its outline, in its units - 100 across, (0, 0) its top
+# left corner, its sleeve the top so many units - so many feet across.
+import json
+
+SHAPES_JSON = os.environ.get("SHAPES") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "banner-shapes.json")
+with open(SHAPES_JSON) as fh:
+    SPEC = json.load(fh)
+SLEEVE = SPEC["sleeve"]
+ONLY = [s for s in os.environ.get("ONLY", "").split(",") if s]
+SHAPE_KEYS = [k for k in SPEC["shapes"] if not ONLY or k in ONLY]
 # The pole: through the sleeve, out past it either side, a knob on each
-# end; the cables from it this far either side of its middle (the units
-# the game's picture hangs them at).
+# end; the cables from it this far either side of its middle (of its width).
 POLE_R = 0.07
-POLE_HALF = W / 2 + 0.3
 KNOB_R = 0.12
-CABLE_X = (167.0 - 91.0) * FT_UNIT
+CABLE_AT = (167.0 - 91.0) / 164.0
 CABLE_R = 0.018
 # (Built this long for its shade; the game stretches its top up to the
 # steel.)
 CABLE_BUILT = 6.0
-# The cloth: so many points across and down.
-NX, NY = 22, 30
-VARIANTS = int(os.environ.get("VARIANTS", "3"))
+VARIANTS = int(os.environ.get("VARIANTS", "2"))
 
 
-def inside(ux, uy):
-    """Whether a point (units) is on the banner."""
-    if uy <= SLEEVE_Y:
-        return U0X - 0.01 <= ux <= U1X + 0.01
-    if ux < 12 - 0.01 or ux > 170 + 0.01:
+class Shape:
+    def __init__(self, key):
+        d = SPEC["shapes"][key]
+        self.key = key
+        self.ft = d["ft"]
+        self.aspect = d["aspect"]
+        self.outline = [tuple(p) for p in d["outline"]]
+        self.H = 100.0 * self.aspect
+        self.unit = self.ft / 100.0
+        self.W = self.ft
+        self.Hft = self.H * self.unit
+        # (The game's own banner: its sleeve the old bar, 16 units of 164.)
+        self.sleeve = 16 * 100 / 164 if key == "notch" else SLEEVE
+        # The cloth: a point every few units, across and down.
+        self.nx = 24 if self.ft > 8 else 20
+        cell = 100.0 / self.nx
+        self.ny = max(6, int(math.ceil(self.H / cell)))
+        self.UX = np.linspace(0, 100, self.nx + 1)
+        self.UY = np.linspace(0, self.H, self.ny + 1)
+        self.pin_y = max(self.sleeve, self.UY[1]) + 0.01
+        self.used, self.faces = self.grid_faces()
+
+    def inside(self, ux, uy, slack=0.01):
+        """Whether a point (units) is on the banner (its outline, a hair
+        out)."""
+        pts = self.outline
+        n = len(pts)
+        hit = False
+        for k in range(n):
+            (x0, y0), (x1, y1) = pts[k], pts[(k + 1) % n]
+            if (y0 > uy) != (y1 > uy):
+                x = x0 + (uy - y0) * (x1 - x0) / (y1 - y0)
+                if ux < x:
+                    hit = not hit
+        if hit:
+            return True
+        # (On its edge.)
+        for k in range(n):
+            (x0, y0), (x1, y1) = pts[k], pts[(k + 1) % n]
+            dx, dy = x1 - x0, y1 - y0
+            L = dx * dx + dy * dy
+            t = 0 if L == 0 else max(0, min(1, ((ux - x0) * dx + (uy - y0) * dy) / L))
+            if math.hypot(ux - x0 - t * dx, uy - y0 - t * dy) <= slack:
+                return True
         return False
-    # (The tail: from (12, 222.9) and (170, 222.9) down to (91, 247).)
-    edge = 222.9 + (247 - 222.9) * (1 - abs(ux - 91) / 79)
-    return uy <= edge + 0.01
+
+    def to_ft(self, ux, uy):
+        """Where a point of the banner (units) hangs flat (feet): its
+        sleeve's top on the pole's top."""
+        return ((ux - 50) * self.unit, -uy * self.unit + POLE_R)
+
+    def grid_faces(self):
+        """The cells of the grid that are any of them on the banner."""
+        UX, UY, NX = self.UX, self.UY, self.nx
+        faces = []
+        for j in range(self.ny):
+            for i in range(NX):
+                c = [(UX[i], UY[j]), (UX[i + 1], UY[j]), (UX[i + 1], UY[j + 1]), (UX[i], UY[j + 1])]
+                mids = c + [((UX[i] + UX[i + 1]) / 2, (UY[j] + UY[j + 1]) / 2)]
+                # (Corners a cell's width in from its edges too, so a thin
+                # point of it - a strap - is not lost.)
+                for fx in (0.25, 0.75):
+                    for fy in (0.25, 0.75):
+                        mids.append((UX[i] + fx * (UX[i + 1] - UX[i]), UY[j] + fy * (UY[j + 1] - UY[j])))
+                if any(self.inside(x, y) for x, y in mids):
+                    faces.append((j * (NX + 1) + i, j * (NX + 1) + i + 1, (j + 1) * (NX + 1) + i + 1, (j + 1) * (NX + 1) + i))
+        used = sorted({k for f in faces for k in f})
+        remap = {k: n for n, k in enumerate(used)}
+        return used, [tuple(remap[k] for k in f) for f in faces]
 
 
-def to_ft(ux, uy):
-    """Where a point of the banner (units) hangs flat (feet): its sleeve's
-    top on the pole's top."""
-    return ((ux - (U0X + U1X) / 2) * FT_UNIT, -(uy - U0Y) * FT_UNIT + POLE_R)
+SHAPES = [Shape(k) for k in SHAPE_KEYS]
 
 
 # ---- The cloth ----------------------------------------------------------------
-UX = np.linspace(U0X, U1X, NX + 1)
-UY = np.linspace(U0Y, U1Y, NY + 1)
-
-
-def grid_faces():
-    """The cells of the grid that are any of them on the banner."""
-    faces = []
-    for j in range(NY):
-        for i in range(NX):
-            c = [(UX[i], UY[j]), (UX[i + 1], UY[j]), (UX[i + 1], UY[j + 1]), (UX[i], UY[j + 1])]
-            mids = c + [((UX[i] + UX[i + 1]) / 2, (UY[j] + UY[j + 1]) / 2)]
-            if any(inside(x, y) for x, y in mids):
-                faces.append((j * (NX + 1) + i, j * (NX + 1) + i + 1, (j + 1) * (NX + 1) + i + 1, (j + 1) * (NX + 1) + i))
-    used = sorted({k for f in faces for k in f})
-    remap = {k: n for n, k in enumerate(used)}
-    return used, [tuple(remap[k] for k in f) for f in faces]
-
-
-USED, FACES = grid_faces()
-
-
-def cloth(seed):
+def cloth(sh, seed):
     """One banner let hang: flat but for a little slack in folds down it
     (its own), its sleeve held on the pole, a draught on it (its own)."""
     rnd = random.Random(seed)
-    # Folds: a few soft waves across it, slack it hangs out of.
-    waves = [(rnd.uniform(1.5, 3.5), rnd.uniform(0, 2 * math.pi), rnd.uniform(0.08, 0.15)) for _ in range(3)]
+    # Folds: a few soft waves across it, slack it hangs out of (as deep on
+    # a big one as a small).
+    waves = [(rnd.uniform(1.5, 3.5), rnd.uniform(0, 2 * math.pi), rnd.uniform(0.08, 0.15) * sh.ft / 6) for _ in range(3)]
     verts, uvs, pin = [], [], []
-    for k in USED:
-        j, i = divmod(k, NX + 1)
-        ux, uy = UX[i], UY[j]
-        x, z = to_ft(ux, uy)
-        held = uy <= SLEEVE_Y + 0.01
+    for k in sh.used:
+        j, i = divmod(k, sh.nx + 1)
+        ux, uy = sh.UX[i], sh.UY[j]
+        x, z = sh.to_ft(ux, uy)
+        held = uy <= sh.pin_y and sh.inside(ux, uy, slack=100 / sh.nx * 0.6)
         y = POLE_R + 0.012
         if not held:
             # (The folds grow in from the sleeve.)
-            grow = min(1.0, (uy - SLEEVE_Y) / 40)
-            y += grow * sum(a * math.sin(2 * math.pi * f * (ux - U0X) / (U1X - U0X) + p) for f, p, a in waves)
+            grow = min(1.0, max(0.0, uy - sh.sleeve) / 25)
+            y += grow * sum(a * math.sin(2 * math.pi * f * ux / 100 + p) for f, p, a in waves)
         verts.append(Vector((x * FT, y * FT, z * FT)))
-        uvs.append(((ux - U0X) / (U1X - U0X), (uy - U0Y) / (U1Y - U0Y)))
+        uvs.append((ux / 100, uy / sh.H))
         pin.append(1.0 if held else 0.0)
-    me = bpy.data.meshes.new(f"banner{seed}")
-    me.from_pydata([tuple(v) for v in verts], [], FACES)
+    me = bpy.data.meshes.new(f"{sh.key}{seed}")
+    me.from_pydata([tuple(v) for v in verts], [], sh.faces)
     me.update()
-    ob = bpy.data.objects.new(f"banner{seed}", me)
+    ob = bpy.data.objects.new(f"{sh.key}{seed}", me)
     scene.collection.objects.link(ob)
     for poly in me.polygons:
         poly.use_smooth = True
@@ -175,40 +211,33 @@ def settle(ob, rnd):
     return pts
 
 
-BANNERS = []
-for v in range(VARIANTS):
-    ob, uvs, rnd = cloth(11 + v * 7)
-    ob.location.x = 0
-    pts = settle(ob, rnd)
-    BANNERS.append((ob, uvs, pts))
-    # (Each by itself: hidden while the next hangs.)
-    ob.hide_viewport = True
-    ob.hide_render = True
-    print("hung", ob.name, "lowest", round(min(p.z for p in pts), 2), "deepest", round(max(abs(p.y) for p in pts), 2))
-
-# Each banner as it hangs, a mesh of its own (no cloth on it now), for its
-# shade and the game's.
-HUNG = []
-for n, (ob, uvs, pts) in enumerate(BANNERS):
-    me = bpy.data.meshes.new(f"hung{n}")
-    me.from_pydata([tuple(p) for p in pts], [], FACES)
-    me.update()
-    for poly in me.polygons:
-        poly.use_smooth = True
-    h = bpy.data.objects.new(f"hung{n}", me)
-    scene.collection.objects.link(h)
-    HUNG.append((h, uvs))
+# Each shape's banners as they hang, a mesh of its own each (no cloth on it
+# now), for its shade and the game's.
+for sh in SHAPES:
+    sh.hung = []
+    for v in range(VARIANTS):
+        ob, uvs, rnd = cloth(sh, 11 + v * 7)
+        pts = settle(ob, rnd)
+        bpy.data.objects.remove(ob)
+        me = bpy.data.meshes.new(f"hung-{sh.key}{v}")
+        me.from_pydata([tuple(p) for p in pts], [], sh.faces)
+        me.update()
+        for poly in me.polygons:
+            poly.use_smooth = True
+        h = bpy.data.objects.new(f"hung-{sh.key}{v}", me)
+        scene.collection.objects.link(h)
+        h.hide_render = True
+        sh.hung.append((h, uvs))
+        print("hung", sh.key, v, "points", len(pts), "lowest", round(min(p.z for p in pts), 2), "deepest", round(max(abs(p.y) for p in pts), 2), flush=True)
 
 
 # ---- The pole, its knobs, the cables --------------------------------------------
 # Each point: where it is, the middle of the rod it is on (the game keeps
 # a rod at least a pixel wide round it), its normal, whether the game
 # stretches it up to the steel.
-HW_PTS = []
-HW_TRIS = []
 
 
-def rod(a, b, r, sides, stretch_top=False):
+def rod(HW_PTS, HW_TRIS, a, b, r, sides, stretch_top=False):
     a, b = Vector(a), Vector(b)
     d = (b - a).normalized()
     up = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))
@@ -230,7 +259,7 @@ def rod(a, b, r, sides, stretch_top=False):
         HW_TRIS.append((p[s], q[s1], p[s1]))
 
 
-def knob(c, r, n=6):
+def knob(HW_PTS, HW_TRIS, c, r, n=6):
     c = Vector(c)
     rings = []
     for j in range(1, n):
@@ -256,23 +285,33 @@ def knob(c, r, n=6):
             HW_TRIS.append((p[s], q[s1], p[s1]))
 
 
-rod((-POLE_HALF, 0, 0), (POLE_HALF, 0, 0), POLE_R, 8)
-knob((-POLE_HALF - KNOB_R * 0.7, 0, 0), KNOB_R)
-knob((POLE_HALF + KNOB_R * 0.7, 0, 0), KNOB_R)
-for x in (-CABLE_X, CABLE_X):
-    rod((x, 0, POLE_R * 0.5), (x, 0, CABLE_BUILT), CABLE_R, 5, stretch_top=True)
-# (Each triangle wound to face out, the way its points' normals do.)
-for j, (p0, p1, p2) in enumerate(HW_TRIS):
-    a_, b_, c_ = HW_PTS[p0][0], HW_PTS[p1][0], HW_PTS[p2][0]
-    if (b_ - a_).cross(c_ - a_).dot(HW_PTS[p0][2] + HW_PTS[p1][2] + HW_PTS[p2][2]) < 0:
-        HW_TRIS[j] = (p0, p2, p1)
-hme = bpy.data.meshes.new("pole")
-hme.from_pydata([tuple(p[0]) for p in HW_PTS], [], HW_TRIS)
-hme.update()
-for poly in hme.polygons:
-    poly.use_smooth = True
-pole = bpy.data.objects.new("pole", hme)
-scene.collection.objects.link(pole)
+def hardware(sh):
+    """A shape's pole (as long as it is wide), its knobs, its cables."""
+    HW_PTS, HW_TRIS = [], []
+    half = sh.W / 2 + 0.3
+    rod(HW_PTS, HW_TRIS, (-half, 0, 0), (half, 0, 0), POLE_R, 8)
+    knob(HW_PTS, HW_TRIS, (-half - KNOB_R * 0.7, 0, 0), KNOB_R)
+    knob(HW_PTS, HW_TRIS, (half + KNOB_R * 0.7, 0, 0), KNOB_R)
+    for x in (-CABLE_AT * sh.W, CABLE_AT * sh.W):
+        rod(HW_PTS, HW_TRIS, (x, 0, POLE_R * 0.5), (x, 0, CABLE_BUILT), CABLE_R, 5, stretch_top=True)
+    # (Each triangle wound to face out, the way its points' normals do.)
+    for j, (p0, p1, p2) in enumerate(HW_TRIS):
+        a_, b_, c_ = HW_PTS[p0][0], HW_PTS[p1][0], HW_PTS[p2][0]
+        if (b_ - a_).cross(c_ - a_).dot(HW_PTS[p0][2] + HW_PTS[p1][2] + HW_PTS[p2][2]) < 0:
+            HW_TRIS[j] = (p0, p2, p1)
+    me = bpy.data.meshes.new(f"pole-{sh.key}")
+    me.from_pydata([tuple(p[0]) for p in HW_PTS], [], HW_TRIS)
+    me.update()
+    for poly in me.polygons:
+        poly.use_smooth = True
+    ob = bpy.data.objects.new(f"pole-{sh.key}", me)
+    scene.collection.objects.link(ob)
+    ob.hide_render = True
+    sh.hw_pts, sh.hw_tris, sh.pole = HW_PTS, HW_TRIS, ob
+
+
+for sh in SHAPES:
+    hardware(sh)
 
 
 def mat(name, color, rough, metal=0.0):
@@ -286,13 +325,15 @@ def mat(name, color, rough, metal=0.0):
 
 
 CLOTH_MAT = mat("cloth", (0.5, 0.08, 0.1, 1), 0.9)
-pole.data.materials.append(mat("pole", (0.6, 0.6, 0.62, 1), 0.35, 1.0))
-for h, uvs in HUNG:
-    h.data.materials.append(CLOTH_MAT)
-    uv = h.data.uv_layers.new(name="uv")
-    for loop in h.data.loops:
-        u, v = uvs[loop.vertex_index]
-        uv.data[loop.index].uv = (u, 1 - v)
+POLE_MAT = mat("pole", (0.6, 0.6, 0.62, 1), 0.35, 1.0)
+for sh in SHAPES:
+    sh.pole.data.materials.append(POLE_MAT)
+    for h, uvs in sh.hung:
+        h.data.materials.append(CLOTH_MAT)
+        uv = h.data.uv_layers.new(name="uv")
+        for loop in h.data.loops:
+            u, v = uvs[loop.vertex_index]
+            uv.data[loop.index].uv = (u, 1 - v)
 
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
@@ -319,61 +360,68 @@ def bake_ao(ob):
 # ---- THE GAME'S (EXPORT) -------------------------------------------------------
 #
 # The file (see bannerData.ts), little-endian:
-#   header: "BNR\0", version, variants, cloth points, cloth indices,
-#     hardware points, hardware indices (u32 each); the banner's width and
-#     height (f32 each, feet)
-#   each variant's cloth points: x, y, z (f32 each, feet round the pole's
-#     middle), its normal (i8 x 3) and its light (u8: how much of it is left
-#     it), where it is on the banner's picture (u16 x 2: across, down)
-#   the cloth's indices (u16, all the variants the same), padded to 4
-#   the hardware's points: x, y, z, the middle of its rod x, y, z (f32
-#     each), its normal (i8 x 3), whether it stretches up to the steel (u8)
-#   the hardware's indices (u16), padded to 4
+#   header: "BNR\0", version (2), shapes (u32 each)
+#   each shape (40 bytes): its name (12 bytes, ASCII, 0-padded), variants,
+#     cloth points, cloth indices, hardware points, hardware indices (u32
+#     each); its width and height (f32 each, feet)
+#   then each shape's, in order:
+#     each variant's cloth points: x, y, z (f32 each, feet round the pole's
+#       middle), its normal (i8 x 3) and its light (u8: how much of it is
+#       left it), where it is on the banner's picture (u16 x 2: across, down)
+#     the cloth's indices (u16, all the variants the same), padded to 4
+#     the hardware's points: x, y, z, the middle of its rod x, y, z (f32
+#       each), its normal (i8 x 3), whether it stretches up to the steel (u8)
+#     the hardware's indices (u16), padded to 4
 def export(path):
     scene.cycles.samples = SAMPLES
-    for h, _ in HUNG:
-        h.hide_render = False
-    pole.hide_render = False
-    cloth_recs = []
-    for n, (h, uvs) in enumerate(HUNG):
-        # (Each with the pole, by itself.)
-        for o, _ in HUNG:
-            o.hide_render = o is not h
-        ao = bake_ao(h)
-        h.data.calc_normals_split() if hasattr(h.data, "calc_normals_split") else None
-        rec = np.zeros(len(h.data.vertices), dtype=[("p", "<f4", 3), ("n", "i1", 3), ("a", "u1"), ("uv", "<u2", 2)])
-        for k, v in enumerate(h.data.vertices):
-            nn = v.normal
-            # (Its face's way: out of the banner, toward +y.)
-            if nn.y < 0 and abs(nn.y) > 0.5:
-                nn = -nn
-            rec["p"][k] = tuple(v.co)
-            rec["n"][k] = [max(-127, min(127, round(127 * c))) for c in nn]
-            rec["a"][k] = round(255 * max(0.0, min(1.0, float(ao[k]))))
-            u, vv = uvs[k]
-            rec["uv"][k] = (round(65535 * u), round(65535 * vv))
-        cloth_recs.append(rec)
-        print("variant", n, "ao", round(float(ao.min()), 2), round(float(ao.mean()), 2))
-    idx = np.array([t for f in FACES for t in ((f[0], f[1], f[2]), (f[0], f[2], f[3]))], dtype="<u2").reshape(-1)
-    hw = np.zeros(len(HW_PTS), dtype=[("p", "<f4", 3), ("c", "<f4", 3), ("n", "i1", 3), ("s", "u1")])
-    for k, (p, c, n, s) in enumerate(HW_PTS):
-        hw["p"][k] = tuple(p)
-        hw["c"][k] = tuple(c)
-        hw["n"][k] = [max(-127, min(127, round(127 * v))) for v in n]
-        hw["s"][k] = 255 if s else 0
-    hidx = np.array(HW_TRIS, dtype="<u2").reshape(-1)
-    with open(path, "wb") as fh:
-        fh.write(struct.pack("<4sIIIIIIff", b"BNR\0", 1, len(HUNG), len(USED), len(idx), len(HW_PTS), len(hidx), W, H))
-        for rec in cloth_recs:
-            fh.write(rec.tobytes())
-        fh.write(idx.tobytes())
+    blocks = []
+    heads = []
+    for sh in SHAPES:
+        for o in scene.objects:
+            o.hide_render = True
+        sh.pole.hide_render = False
+        cloth_recs = []
+        for n, (h, uvs) in enumerate(sh.hung):
+            # (Each with its pole, by itself.)
+            for o, _ in sh.hung:
+                o.hide_render = o is not h
+            ao = bake_ao(h)
+            rec = np.zeros(len(h.data.vertices), dtype=[("p", "<f4", 3), ("n", "i1", 3), ("a", "u1"), ("uv", "<u2", 2)])
+            for k, v in enumerate(h.data.vertices):
+                nn = v.normal
+                # (Its face's way: out of the banner, toward +y.)
+                if nn.y < 0 and abs(nn.y) > 0.5:
+                    nn = -nn
+                rec["p"][k] = tuple(v.co)
+                rec["n"][k] = [max(-127, min(127, round(127 * c))) for c in nn]
+                rec["a"][k] = round(255 * max(0.0, min(1.0, float(ao[k]))))
+                u, vv = uvs[k]
+                rec["uv"][k] = (round(65535 * min(1, max(0, u))), round(65535 * min(1, max(0, vv))))
+            cloth_recs.append(rec)
+            print("shape", sh.key, "variant", n, "ao", round(float(ao.min()), 2), round(float(ao.mean()), 2), flush=True)
+        idx = np.array([t for f in sh.faces for t in ((f[0], f[1], f[2]), (f[0], f[2], f[3]))], dtype="<u2").reshape(-1)
+        hw = np.zeros(len(sh.hw_pts), dtype=[("p", "<f4", 3), ("c", "<f4", 3), ("n", "i1", 3), ("s", "u1")])
+        for k, (p, c, n, st) in enumerate(sh.hw_pts):
+            hw["p"][k] = tuple(p)
+            hw["c"][k] = tuple(c)
+            hw["n"][k] = [max(-127, min(127, round(127 * v))) for v in n]
+            hw["s"][k] = 255 if st else 0
+        hidx = np.array(sh.hw_tris, dtype="<u2").reshape(-1)
+        heads.append(struct.pack("<12sIIIIIff", sh.key.encode("ascii"), len(sh.hung), len(sh.used), len(idx), len(sh.hw_pts), len(hidx), sh.W, sh.Hft))
+        out = b"".join(r.tobytes() for r in cloth_recs) + idx.tobytes()
         if idx.nbytes % 4:
-            fh.write(b"\0\0")
-        fh.write(hw.tobytes())
-        fh.write(hidx.tobytes())
+            out += b"\0\0"
+        out += hw.tobytes() + hidx.tobytes()
         if hidx.nbytes % 4:
-            fh.write(b"\0\0")
-    print("wrote", path, "variants", len(HUNG), "points", len(USED), "tris", len(idx) // 3, "hardware", len(HW_PTS), len(hidx) // 3, "bytes", os.path.getsize(path))
+            out += b"\0\0"
+        blocks.append(out)
+    with open(path, "wb") as fh:
+        fh.write(struct.pack("<4sII", b"BNR\0", 2, len(SHAPES)))
+        for h in heads:
+            fh.write(h)
+        for b in blocks:
+            fh.write(b)
+    print("wrote", path, "shapes", len(SHAPES), "bytes", os.path.getsize(path))
 
 
 if EXPORT:
@@ -381,15 +429,23 @@ if EXPORT:
 
 if PREVIEW:
     # Side by side, under a light from below and in front (the court's).
-    for n, (h, _) in enumerate(HUNG):
+    for o in scene.objects:
+        o.hide_render = True
+    x = 0.0
+    placed = []
+    for sh in SHAPES:
+        h, _ = sh.hung[0]
+        x += sh.W / 2
         h.hide_render = False
-        h.location.x = (n - (len(HUNG) - 1) / 2) * 7.5
-    pole.hide_render = True
-    for n, (h, _) in enumerate(HUNG):
-        p = bpy.data.objects.new(f"pole{n}", hme)
-        p.location.x = h.location.x
+        h.location.x = x
+        p = bpy.data.objects.new(f"pole-shown-{sh.key}", sh.pole.data)
+        p.location.x = x
         scene.collection.objects.link(p)
-    # A picture on them: stripes, to see the cloth's folds by.
+        x += sh.W / 2 + 1.5
+    for o in scene.objects:
+        if not o.hide_render:
+            o.location.x -= x / 2
+    # A picture on them: squares, to see the cloth's folds by.
     tex = bpy.data.images.new("check", 256, 256)
     px = np.zeros((256, 256, 4), dtype=np.float32)
     yy, xx = np.mgrid[0:256, 0:256]
@@ -406,7 +462,7 @@ if PREVIEW:
     w = scene.world
     w.use_nodes = True
     w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.08, 0.08, 0.09, 1)
-    for loc, en in (((0, 30, -25), 6000), ((-30, 8, 4), 5000)):
+    for loc, en in (((0, 40, -25), 12000), ((-40, 8, 4), 8000)):
         L = bpy.data.lights.new("l", "POINT")
         L.energy = en
         L.shadow_soft_size = 3
@@ -414,15 +470,15 @@ if PREVIEW:
         lo.location = loc
         scene.collection.objects.link(lo)
     cam = bpy.data.cameras.new("cam")
-    cam.lens = 40
+    cam.lens = 30
     co = bpy.data.objects.new("cam", cam)
-    co.location = (6, 26, -9)
-    d = Vector((0, 0, -4.5)) - co.location
+    co.location = (4, 52, -10)
+    d = Vector((0, 0, -6)) - co.location
     co.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(co)
     scene.camera = co
-    scene.cycles.samples = 48
-    scene.render.resolution_x, scene.render.resolution_y = 1000, 600
+    scene.cycles.samples = 32
+    scene.render.resolution_x, scene.render.resolution_y = 1600, 600
     scene.render.filepath = os.path.join(OUT, "banners-preview.png")
     bpy.ops.render.render(write_still=True)
     print("preview", scene.render.filepath)

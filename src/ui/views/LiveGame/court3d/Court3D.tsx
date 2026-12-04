@@ -147,6 +147,14 @@ import { bareFace } from "./offCourt.ts";
 import { courtRosterOf, courtTeamsOf, introKindOf } from "./courtInput.ts";
 import { dressKit } from "./kitArt.ts";
 import { logoPicture } from "./logoPicture.ts";
+import { toWorker } from "../../../util/toWorker.ts";
+import {
+	bannerLogoURLs,
+	bannersWantTrophy,
+	LEAGUE_TROPHY,
+	loadBannerFonts,
+	styledBanners,
+} from "./bannerStyle.ts";
 import {
 	COURT_H,
 	COURT_W,
@@ -687,6 +695,9 @@ const paintBuilding = (
 	};
 };
 
+// (The league's trophy on a banner: its longer side, px.)
+const TROPHY_PX = 512;
+
 const Court3D = ({
 	events,
 	cursor,
@@ -1136,7 +1147,8 @@ const Court3D = ({
 	);
 
 	// The banners in the rafters - each title's in the team's colors and logo
-	// that season - painted again once the logos are in.
+	// that season - painted again once the logos (and the league's trophy, if
+	// they show it) are in.
 	const [bannerLogos, setBannerLogos] = useState<
 		Map<string, HTMLCanvasElement>
 	>(() => new Map());
@@ -1144,16 +1156,29 @@ const Court3D = ({
 		const building: ArenaLooks | undefined = boxScore?.arena;
 		const urls = [
 			...new Set(
-				(building?.titleLooks ?? [])
-					.map((l) => l.imgURL)
-					.filter((u): u is string => u !== undefined),
+				[
+					...(building?.titleLooks ?? []).map((l) => l.imgURL),
+					...bannerLogoURLs(building, home?.imgURL),
+				].filter((u): u is string => u !== undefined),
 			),
 		];
-		if (urls.length === 0) {
+		if (urls.length === 0 && !building?.bannerStyle) {
 			return;
 		}
 		let alive = true;
-		void Promise.all(urls.map((u) => logoPicture(u))).then((pics) => {
+		void Promise.all([
+			Promise.all(urls.map((u) => logoPicture(u))),
+			loadBannerFonts(building?.bannerStyle),
+			bannersWantTrophy(building?.bannerStyle)
+				? toWorker("main", "getLeagueTrophy", undefined)
+						.then(async (got) => {
+							// (Typed as a promise of one: it's the url.)
+							const url = await got;
+							return url ? logoPicture(url, TROPHY_PX) : undefined;
+						})
+						.catch(() => undefined)
+				: undefined,
+		]).then(([pics, , trophy]) => {
 			if (alive) {
 				const got = new Map<string, HTMLCanvasElement>();
 				urls.forEach((u, i) => {
@@ -1162,6 +1187,9 @@ const Court3D = ({
 						got.set(u, pic);
 					}
 				});
+				if (trophy) {
+					got.set(LEAGUE_TROPHY, trophy);
+				}
 				setBannerLogos(got);
 			}
 		});
@@ -1185,19 +1213,30 @@ const Court3D = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, bannerLogos],
 	);
-	// The same banners' faces, for the cloth ones built in Blender.
+	// The same banners' faces, for the cloth ones built in Blender - in the
+	// team's own style, if Team Info gives it one (see bannerStyle.ts).
 	const banners = useMemo(
-		() =>
-			paintBanners(
-				{
-					abbrev: home?.abbrev,
-					name: home?.name,
-					region: home?.region,
-					colors: home?.colors,
-				},
-				boxScore?.arena,
+		() => {
+			const team = {
+				abbrev: home?.abbrev,
+				name: home?.name,
+				region: home?.region,
+				colors: home?.colors,
+			};
+			const building: ArenaLooks | undefined = boxScore?.arena;
+			return paintBanners(
+				team,
+				building,
 				bannerLogos,
-			),
+				building?.bannerStyle
+					? styledBanners(
+							building,
+							{ ...team, imgURL: home?.imgURL },
+							bannerLogos,
+						)
+					: undefined,
+			);
+		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid, bannerLogos],
 	);

@@ -1,27 +1,32 @@
 // THE BANNERS IN THE RAFTERS AS BUILT IN BLENDER (see
-// tools/court3d-arena/banners.py): a few cloth banners, each let hang its
-// own way from a pole through its sleeve, and the pole with its knobs and
-// the two cables up from it - what each says painted by the game (see
-// arena.ts paintBanners) and laid on the cloth as it hangs (see bowlGl.ts).
+// tools/court3d-arena/banners.py): cloth banners of every shape a team's
+// can be cut in (see BANNER_SHAPES in common/realBanners.ts), a few of each,
+// each let hang its own way from a pole through its sleeve, and the pole
+// with its knobs and the two cables up from it - what each says painted by
+// the game (see arena.ts paintBanners) and laid on the cloth as it hangs
+// (see bowlGl.ts).
 //
 // The file, little-endian:
-//   header: "BNR\0", version, variants, cloth points, cloth indices,
-//     hardware points, hardware indices (u32 each); the banner's width and
-//     height (f32 each, feet)
-//   each variant's cloth points (20 bytes): x, y, z (f32 each, feet round
-//     the pole's middle: x along it, y out of the banner's face, z up), its
-//     normal (i8 x 3) and its light (u8), where it is on the banner's
-//     picture (u16 x 2, of 65535: across, down)
-//   the cloth's indices (u16, the same for every variant), padded to 4
-//   the hardware's points (28 bytes): x, y, z and the middle of its rod
-//     (f32 x 3 each), its normal (i8 x 3), whether it stretches up to the
-//     steel (u8: 255 if it does)
-//   the hardware's indices (u16), padded to 4
+//   header: "BNR\0", version (2), shapes (u32 each)
+//   each shape (40 bytes): its name (12 bytes, ASCII), variants, cloth
+//     points, cloth indices, hardware points, hardware indices (u32 each);
+//     its width and height (f32 each, feet)
+//   then each shape's, in order:
+//     each variant's cloth points (20 bytes): x, y, z (f32 each, feet round
+//       the pole's middle: x along it, y out of the banner's face, z up),
+//       its normal (i8 x 3) and its light (u8), where it is on the
+//       banner's picture (u16 x 2, of 65535: across, down)
+//     the cloth's indices (u16, the same for every variant), padded to 4
+//     the hardware's points (28 bytes): x, y, z and the middle of its rod
+//       (f32 x 3 each), its normal (i8 x 3), whether it stretches up to the
+//       steel (u8: 255 if it does)
+//     the hardware's indices (u16), padded to 4
 
-export type Banners = {
+export type BannerModel = {
+	shape: string;
 	variants: number;
 	points: number;
-	// Feet: across its sleeve, down from its pole to its tail's point.
+	// Feet: across its sleeve, down from its pole to its foot.
 	w: number;
 	h: number;
 	cloth: Uint8Array;
@@ -29,6 +34,9 @@ export type Banners = {
 	hardPoints: number;
 	hard: Uint8Array;
 	hardIndex: Uint16Array;
+};
+export type Banners = {
+	shapes: BannerModel[];
 };
 
 export const CLOTH_STRIDE = 20;
@@ -41,50 +49,73 @@ export const parseBanners = (buf: ArrayBuffer): Banners => {
 		v.getUint8(1),
 		v.getUint8(2),
 	);
-	if (magic !== "BNR" || v.getUint32(4, true) !== 1) {
+	if (magic !== "BNR" || v.getUint32(4, true) !== 2) {
 		throw new Error("not banners");
 	}
-	const variants = v.getUint32(8, true);
-	const points = v.getUint32(12, true);
-	const indices = v.getUint32(16, true);
-	const hardPoints = v.getUint32(20, true);
-	const hardIndices = v.getUint32(24, true);
-	const w = v.getFloat32(28, true);
-	const h = v.getFloat32(32, true);
-	let at = 36;
-	const take = (n: number) => {
-		const out = buf.slice(at, at + n);
-		at += n;
+	const n = v.getUint32(8, true);
+	const heads = Array.from({ length: n }, (_, i) => {
+		const o = 12 + i * 40;
+		let shape = "";
+		for (let k = 0; k < 12; k++) {
+			const c = v.getUint8(o + k);
+			if (c !== 0) {
+				shape += String.fromCharCode(c);
+			}
+		}
+		return {
+			shape,
+			variants: v.getUint32(o + 12, true),
+			points: v.getUint32(o + 16, true),
+			indices: v.getUint32(o + 20, true),
+			hardPoints: v.getUint32(o + 24, true),
+			hardIndices: v.getUint32(o + 28, true),
+			w: v.getFloat32(o + 32, true),
+			h: v.getFloat32(o + 36, true),
+		};
+	});
+	let at = 12 + n * 40;
+	const take = (k: number) => {
+		if (at + k > buf.byteLength) {
+			throw new Error("banners cut short");
+		}
+		const out = buf.slice(at, at + k);
+		at += k;
 		return out;
 	};
-	const pad = (n: number) => n + ((4 - (n % 4)) % 4);
-	const cloth = new Uint8Array(take(variants * points * CLOTH_STRIDE));
-	const clothIndex = new Uint16Array(take(indices * 2));
-	at += pad(indices * 2) - indices * 2;
-	const hard = new Uint8Array(take(hardPoints * HARD_STRIDE));
-	const hardIndex = new Uint16Array(take(hardIndices * 2));
-	if (
-		variants === 0 ||
-		clothIndex.length !== indices ||
-		hardIndex.length !== hardIndices
-	) {
-		throw new Error("banners cut short");
-	}
-	return {
-		variants,
-		points,
-		w,
-		h,
-		cloth,
-		clothIndex,
-		hardPoints,
-		hard,
-		hardIndex,
+	const pad = (k: number) => {
+		at += (4 - (k % 4)) % 4;
 	};
+	const shapes = heads.map((h): BannerModel => {
+		const cloth = new Uint8Array(take(h.variants * h.points * CLOTH_STRIDE));
+		const clothIndex = new Uint16Array(take(h.indices * 2));
+		pad(h.indices * 2);
+		const hard = new Uint8Array(take(h.hardPoints * HARD_STRIDE));
+		const hardIndex = new Uint16Array(take(h.hardIndices * 2));
+		pad(h.hardIndices * 2);
+		if (h.variants === 0) {
+			throw new Error("banners cut short");
+		}
+		return {
+			shape: h.shape,
+			variants: h.variants,
+			points: h.points,
+			w: h.w,
+			h: h.h,
+			cloth,
+			clothIndex,
+			hardPoints: h.hardPoints,
+			hard,
+			hardIndex,
+		};
+	});
+	if (shapes.length === 0) {
+		throw new Error("no banners");
+	}
+	return { shapes };
 };
 
 // (Fetched once a visit: bump v when banners.py's export is run again.)
-const URL = "/img/arena/banners.bin?v=1";
+const URL = "/img/arena/banners.bin?v=4";
 const RETRY_MS = 30_000;
 let loaded: Banners | undefined;
 let loading = false;
@@ -114,10 +145,12 @@ export const bannersModel = (): Banners | undefined => {
 	return loaded;
 };
 
-// WHERE THEY HANG over the far side's upper deck, along the court: each
-// banner's pole's middle (x, y, z, feet), how big it is (of as built), the
-// way it is turned (radians, a little each way), and which of the variants
-// it is - with the height the cables go up to.
+// WHERE THEY HANG: along runs under the roof (the far side's, then the
+// ends'), as many on the first as fit at near their full size, the rest on
+// the next - each run's banners spaced evenly, smaller where they are
+// crowded. Each banner's pole's middle (x, y, z, feet), how big it is (of
+// as built), the way it faces (radians, a little off each way), and which
+// of its shape's variants it is.
 export type BannerHung = {
 	x: number;
 	y: number;
@@ -126,29 +159,63 @@ export type BannerHung = {
 	yaw: number;
 	variant: number;
 };
+// A run: its middle, the way along it (a unit), how long, the way the
+// banners on it face.
+export type BannerRun = {
+	x: number;
+	y: number;
+	z: number;
+	dx: number;
+	dy: number;
+	length: number;
+	yaw: number;
+};
+// (The least a banner is shrunk to on a run before the rest go on to the
+// next.)
+const FULL_ENOUGH = 0.8;
 export const hangBanners = (
-	n: number,
-	variants: number,
-	w: number,
-	at: { y: number; z: number; middle: number; across: number },
+	// Each banner's width (feet, as it is to hang) and its shape's variants.
+	banners: { w: number; variants: number }[],
+	runs: BannerRun[],
 ): BannerHung[] => {
-	if (n === 0) {
-		return [];
-	}
-	// As far apart as fits them all along the run, at most a banner and a
-	// half's width - each smaller where they are crowded.
-	const pitch = Math.min(w * 1.42, at.across / n);
-	const scale = Math.min(1, (pitch * 0.86) / (w + 0.6));
-	return Array.from({ length: n }, (_, i) => {
-		const r = Math.sin((i + 1) * 12.9898) * 43758.5453;
-		const f = r - Math.floor(r);
-		return {
-			x: at.middle + (i - (n - 1) / 2) * pitch,
-			y: at.y,
-			z: at.z,
-			scale,
-			yaw: (f - 0.5) * 0.06,
-			variant: (i * 2 + Math.floor(f * 3)) % variants,
-		};
+	const out: BannerHung[] = [];
+	let i = 0;
+	runs.forEach((run, r) => {
+		const last = r === runs.length - 1;
+		const on: number[] = [];
+		let width = 0;
+		while (i < banners.length) {
+			const w = banners[i]!.w;
+			const gap = 0.42 * w;
+			const next = width + w + (on.length > 0 ? gap : 0);
+			if (!last && on.length > 0 && next * FULL_ENOUGH > run.length) {
+				break;
+			}
+			on.push(i);
+			width = next;
+			i++;
+		}
+		if (on.length === 0) {
+			return;
+		}
+		const scale = Math.min(1, run.length / width);
+		let along = -(width * scale) / 2;
+		for (const k of on) {
+			const b = banners[k]!;
+			const gap = 0.42 * b.w * scale;
+			const mid = along + (b.w * scale) / 2;
+			const h = Math.sin((k + 1) * 12.9898) * 43758.5453;
+			const f = h - Math.floor(h);
+			out[k] = {
+				x: run.x + run.dx * mid,
+				y: run.y + run.dy * mid,
+				z: run.z,
+				scale,
+				yaw: run.yaw + (f - 0.5) * 0.06,
+				variant: (k * 2 + Math.floor(f * 3)) % b.variants,
+			};
+			along += b.w * scale + gap;
+		}
 	});
+	return out;
 };

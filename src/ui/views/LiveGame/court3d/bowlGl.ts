@@ -2,6 +2,7 @@ import type { Camera } from "./camera.ts";
 import {
 	type Bowl,
 	BOWL_MATERIALS,
+	type BowlAnchors,
 	type BowlMaterial,
 	bowlMatrix,
 	LIGHT_URL,
@@ -21,8 +22,10 @@ import {
 import { FAN_SOFT, paintedFansAsked } from "./fanPictures.ts";
 import { benchStep } from "./gpu/bench.ts";
 import { COURT_W } from "./geometry.ts";
-import { BANNER_FACE, type BannerSheet } from "./arena.ts";
+import { BANNER_GUTTER, BANNER_SWATCH, type BannerSheet } from "./arena.ts";
 import {
+	type BannerModel,
+	type BannerRun,
 	type Banners,
 	bannersModel,
 	CLOTH_STRIDE,
@@ -566,8 +569,8 @@ void main() {
 	vN = vec3(c * aNor.x - s * aNor.y, s * aNor.x + c * aNor.y, aNor.z);
 	vec2 o = vec2(mod(aTurn.y, uSheet.x) * uSheet.y, floor(aTurn.y / uSheet.x) * uSheet.z) + uSheet.w;
 	vUv = (o + aUv * uFace) / uSheetPx;
-	// (Its field, by itself: in under the sleeve, by the edge.)
-	vBack = (o + vec2(0.13, 0.1) * uFace) / uSheetPx;
+	// (Its back's color: the swatch beside its face.)
+	vBack = (o + vec2(uFace.x + uSheet.w + ${(BANNER_SWATCH / 2).toFixed(1)}, ${(BANNER_SWATCH / 2).toFixed(1)})) / uSheetPx;
 	vAo = aAo;
 }`;
 const BANNER_FRAG = `#version 300 es
@@ -1592,15 +1595,20 @@ const quad = (
 	gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 };
 
-// THE BANNERS ON THE CARD: the cloth's programs, each way one hangs ready
-// to be drawn (its points, then a run of the places of those hung that way,
-// HUNG_MOST of them) - the pole and cables the same.
+// THE BANNERS ON THE CARD: the cloth's programs, each shape's each way one
+// hangs ready to be drawn (its points, then a run of the places of those
+// hung that way, HUNG_MOST of them) - the pole and cables the same.
 type BannersOn = {
 	model: Banners;
 	cloth: Prog;
 	rod: Prog;
-	clothVaos: WebGLVertexArrayObject[];
-	rodVaos: WebGLVertexArrayObject[];
+	// Each shape's, each variant's (its place in the run of places first).
+	shapes: {
+		model: BannerModel;
+		first: number;
+		clothVaos: WebGLVertexArrayObject[];
+		rodVaos: WebGLVertexArrayObject[];
+	}[];
 	places: WebGLBuffer;
 	// Each banner's place (x, y, z, size; turn, cell), by the way it hangs.
 	data: Float32Array;
@@ -1626,16 +1634,13 @@ const bannersOn = (c: Card): BannersOn | null | undefined => {
 	// place of its own, and the score on the ribbon is drawn from the rods'
 	// - a smear from the ribbon down to the floor's corner.)
 	gl.bindVertexArray(null);
-	const data = new Float32Array(model.variants * HUNG_MOST * PLACE);
+	const slots = model.shapes.reduce((n, m) => n + m.variants, 0);
+	const data = new Float32Array(slots * HUNG_MOST * PLACE);
 	const places = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, places);
 	gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
-	const clothBuf = buffer(gl, model.cloth);
-	const clothIdx = buffer(gl, model.clothIndex, gl.ELEMENT_ARRAY_BUFFER);
-	const rodBuf = buffer(gl, model.hard);
-	const rodIdx = buffer(gl, model.hardIndex, gl.ELEMENT_ARRAY_BUFFER);
-	const placed = (prog: Prog, v: number) => {
-		const at = v * HUNG_MOST * PLACE * 4;
+	const placed = (prog: Prog, slot: number) => {
+		const at = slot * HUNG_MOST * PLACE * 4;
 		attrib(gl, prog, "aAt", places, 4, gl.FLOAT, false, PLACE * 4, at, 1);
 		attrib(
 			gl,
@@ -1650,59 +1655,79 @@ const bannersOn = (c: Card): BannersOn | null | undefined => {
 			1,
 		);
 	};
-	const clothVaos: WebGLVertexArrayObject[] = [];
-	const rodVaos: WebGLVertexArrayObject[] = [];
-	for (let v = 0; v < model.variants; v++) {
-		const at = v * model.points * CLOTH_STRIDE;
-		const cv = gl.createVertexArray();
-		gl.bindVertexArray(cv);
-		attrib(gl, cloth, "aPos", clothBuf, 3, gl.FLOAT, false, CLOTH_STRIDE, at);
-		attrib(
-			gl,
-			cloth,
-			"aNor",
-			clothBuf,
-			3,
-			gl.BYTE,
-			true,
-			CLOTH_STRIDE,
-			at + 12,
-		);
-		attrib(
-			gl,
-			cloth,
-			"aAo",
-			clothBuf,
-			1,
-			gl.UNSIGNED_BYTE,
-			true,
-			CLOTH_STRIDE,
-			at + 15,
-		);
-		attrib(
-			gl,
-			cloth,
-			"aUv",
-			clothBuf,
-			2,
-			gl.UNSIGNED_SHORT,
-			true,
-			CLOTH_STRIDE,
-			at + 16,
-		);
-		placed(cloth, v);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, clothIdx);
-		clothVaos.push(cv);
-		const rv = gl.createVertexArray();
-		gl.bindVertexArray(rv);
-		attrib(gl, rod, "aPos", rodBuf, 3, gl.FLOAT, false, HARD_STRIDE, 0);
-		attrib(gl, rod, "aCore", rodBuf, 3, gl.FLOAT, false, HARD_STRIDE, 12);
-		attrib(gl, rod, "aNor", rodBuf, 3, gl.BYTE, true, HARD_STRIDE, 24);
-		attrib(gl, rod, "aUp", rodBuf, 1, gl.UNSIGNED_BYTE, true, HARD_STRIDE, 27);
-		placed(rod, v);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rodIdx);
-		rodVaos.push(rv);
-	}
+	let first = 0;
+	const shapes = model.shapes.map((sm) => {
+		const clothBuf = buffer(gl, sm.cloth);
+		const clothIdx = buffer(gl, sm.clothIndex, gl.ELEMENT_ARRAY_BUFFER);
+		const rodBuf = buffer(gl, sm.hard);
+		const rodIdx = buffer(gl, sm.hardIndex, gl.ELEMENT_ARRAY_BUFFER);
+		const clothVaos: WebGLVertexArrayObject[] = [];
+		const rodVaos: WebGLVertexArrayObject[] = [];
+		for (let v = 0; v < sm.variants; v++) {
+			const at = v * sm.points * CLOTH_STRIDE;
+			const cv = gl.createVertexArray();
+			gl.bindVertexArray(cv);
+			attrib(gl, cloth, "aPos", clothBuf, 3, gl.FLOAT, false, CLOTH_STRIDE, at);
+			attrib(
+				gl,
+				cloth,
+				"aNor",
+				clothBuf,
+				3,
+				gl.BYTE,
+				true,
+				CLOTH_STRIDE,
+				at + 12,
+			);
+			attrib(
+				gl,
+				cloth,
+				"aAo",
+				clothBuf,
+				1,
+				gl.UNSIGNED_BYTE,
+				true,
+				CLOTH_STRIDE,
+				at + 15,
+			);
+			attrib(
+				gl,
+				cloth,
+				"aUv",
+				clothBuf,
+				2,
+				gl.UNSIGNED_SHORT,
+				true,
+				CLOTH_STRIDE,
+				at + 16,
+			);
+			placed(cloth, first + v);
+			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, clothIdx);
+			clothVaos.push(cv);
+			const rv = gl.createVertexArray();
+			gl.bindVertexArray(rv);
+			attrib(gl, rod, "aPos", rodBuf, 3, gl.FLOAT, false, HARD_STRIDE, 0);
+			attrib(gl, rod, "aCore", rodBuf, 3, gl.FLOAT, false, HARD_STRIDE, 12);
+			attrib(gl, rod, "aNor", rodBuf, 3, gl.BYTE, true, HARD_STRIDE, 24);
+			attrib(
+				gl,
+				rod,
+				"aUp",
+				rodBuf,
+				1,
+				gl.UNSIGNED_BYTE,
+				true,
+				HARD_STRIDE,
+				27,
+			);
+			placed(rod, first + v);
+			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rodIdx);
+			rodVaos.push(rv);
+		}
+		const out = { model: sm, first, clothVaos, rodVaos };
+		first += sm.variants;
+		return out;
+	});
 	gl.bindVertexArray(null);
 	for (const p of [cloth, rod]) {
 		gl.useProgram(p.p);
@@ -1710,13 +1735,50 @@ const bannersOn = (c: Card): BannersOn | null | undefined => {
 	}
 	gl.useProgram(cloth.p);
 	gl.uniform1i(cloth.u("uPic"), 4);
-	c.banners = { model, cloth, rod, clothVaos, rodVaos, places, data };
+	c.banners = { model, cloth, rod, shapes, places, data };
 	return c.banners;
 };
 
-// The banners hung over the far side's upper deck, along the court, from
-// the pipe under the roof's steel (bowl.py's batten): where they hang (see
-// hangBanners), as many as there are faces painted for (`sheet`).
+// The runs the banners hang along, from the pipe under the roof's steel
+// (bowl.py's batten) over the far side's upper deck, then over the ends'
+// (see hangBanners) - each facing the floor.
+const bannerRuns = (a: BowlAnchors): BannerRun[] => {
+	const z = a.catwalk + 10;
+	const midY = (a.y0 + a.y1) / 2;
+	const along = Math.max(30, (a.y1 - a.y0) * 0.7);
+	return [
+		{
+			x: COURT_W / 2,
+			y: a.y0 - a.balcony - 18,
+			z,
+			dx: 1,
+			dy: 0,
+			length: 150,
+			yaw: 0,
+		},
+		{
+			x: a.x0 - a.balcony - 18,
+			y: midY,
+			z,
+			dx: 0,
+			dy: -1,
+			length: along,
+			yaw: -Math.PI / 2,
+		},
+		{
+			x: a.x1 + a.balcony + 18,
+			y: midY,
+			z,
+			dx: 0,
+			dy: 1,
+			length: along,
+			yaw: Math.PI / 2,
+		},
+	];
+};
+
+// The banners hung in the rafters (see bannerRuns), as many as there are
+// faces painted for (`sheet`), each in its shape.
 const bannersDraw = (
 	c: Card,
 	m: Float32Array,
@@ -1730,38 +1792,48 @@ const bannersDraw = (
 		return;
 	}
 	const { gl } = c;
-	const { model } = b;
 	const a = c.bowl.anchors;
-	const y = a.y0 - a.balcony - 18;
-	const z = a.catwalk + 10;
-	const hung = hangBanners(
-		Math.min(sheet.n, HUNG_MOST * model.variants),
-		model.variants,
-		model.w,
-		{ y, z, middle: COURT_W / 2, across: 150 },
+	const kinds = sheet.banners.map(
+		(x) =>
+			b.shapes.find((s) => s.model.shape === x.shape) ??
+			b.shapes.find((s) => s.model.shape === "notch") ??
+			b.shapes[0]!,
 	);
-	const half = (hung.length > 0 ? hung[0]!.scale : 1) * (model.w / 2 + 0.6);
-	if (
-		hung.length === 0 ||
-		outOfSight(m, [
-			[hung[0]!.x - half, y, z + 12],
-			[hung.at(-1)!.x + half, y, z + 12],
-			[hung.at(-1)!.x + half, y, z - model.h],
-			[hung[0]!.x - half, y, z - model.h],
-		])
-	) {
-		return;
-	}
-	const counts = new Array<number>(model.variants).fill(0);
+	const hung = hangBanners(
+		kinds.map((k, i) => ({
+			w: k.model.w * sheet.banners[i]!.scale,
+			variants: k.model.variants,
+		})),
+		bannerRuns(a),
+	);
+	const counts = new Array<number>(b.data.length / (HUNG_MOST * PLACE)).fill(0);
+	let shown = 0;
 	hung.forEach((h, i) => {
-		const k = counts[h.variant]!++;
-		if (k < HUNG_MOST) {
-			b.data.set(
-				[h.x, h.y, h.z, h.scale, h.yaw, i],
-				(h.variant * HUNG_MOST + k) * PLACE,
-			);
+		const k = kinds[i]!;
+		const s = h.scale * sheet.banners[i]!.scale;
+		const half = s * (k.model.w / 2 + 0.6);
+		const cos = Math.cos(h.yaw);
+		const sin = Math.sin(h.yaw);
+		if (
+			outOfSight(m, [
+				[h.x - cos * half, h.y - sin * half, h.z + 12],
+				[h.x + cos * half, h.y + sin * half, h.z + 12],
+				[h.x + cos * half, h.y + sin * half, h.z - s * k.model.h],
+				[h.x - cos * half, h.y - sin * half, h.z - s * k.model.h],
+			])
+		) {
+			return;
+		}
+		const slot = k.first + h.variant;
+		const n = counts[slot]!++;
+		if (n < HUNG_MOST) {
+			b.data.set([h.x, h.y, h.z, s, h.yaw, i], (slot * HUNG_MOST + n) * PLACE);
+			shown++;
 		}
 	});
+	if (shown === 0) {
+		return;
+	}
 	gl.bindBuffer(gl.ARRAY_BUFFER, b.places);
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, b.data);
 	// The cloth, its face from the sheet.
@@ -1774,24 +1846,27 @@ const bannersDraw = (
 		sheet.cols,
 		sheet.cellW,
 		sheet.cellH,
-		BANNER_FACE.gutter,
+		BANNER_GUTTER,
 	);
 	gl.uniform2f(b.cloth.u("uSheetPx"), sheet.pic.width, sheet.pic.height);
-	gl.uniform2f(b.cloth.u("uFace"), BANNER_FACE.w, BANNER_FACE.h);
 	gl.uniform1f(b.cloth.u("uGain"), BANNER_LIGHT);
 	gl.uniform3f(b.cloth.u("uFrom"), ...BANNER_FROM);
 	gl.uniform3f(b.cloth.u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
-	for (let v = 0; v < model.variants; v++) {
-		const n = Math.min(HUNG_MOST, counts[v]!);
-		if (n > 0) {
-			gl.bindVertexArray(b.clothVaos[v]!);
-			gl.drawElementsInstanced(
-				gl.TRIANGLES,
-				model.clothIndex.length,
-				gl.UNSIGNED_SHORT,
-				0,
-				n,
-			);
+	for (const k of b.shapes) {
+		const aspect = k.model.h / k.model.w;
+		gl.uniform2f(b.cloth.u("uFace"), 100 * sheet.px, 100 * aspect * sheet.px);
+		for (let v = 0; v < k.model.variants; v++) {
+			const n = Math.min(HUNG_MOST, counts[k.first + v]!);
+			if (n > 0) {
+				gl.bindVertexArray(k.clothVaos[v]!);
+				gl.drawElementsInstanced(
+					gl.TRIANGLES,
+					k.model.clothIndex.length,
+					gl.UNSIGNED_SHORT,
+					0,
+					n,
+				);
+			}
 		}
 	}
 	// The pole and the cables, over what is behind them where they are
@@ -1805,17 +1880,19 @@ const bannersDraw = (
 	gl.uniform3f(b.rod.u("uFrom"), ...BANNER_FROM);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-	for (let v = 0; v < model.variants; v++) {
-		const n = Math.min(HUNG_MOST, counts[v]!);
-		if (n > 0) {
-			gl.bindVertexArray(b.rodVaos[v]!);
-			gl.drawElementsInstanced(
-				gl.TRIANGLES,
-				model.hardIndex.length,
-				gl.UNSIGNED_SHORT,
-				0,
-				n,
-			);
+	for (const k of b.shapes) {
+		for (let v = 0; v < k.model.variants; v++) {
+			const n = Math.min(HUNG_MOST, counts[k.first + v]!);
+			if (n > 0) {
+				gl.bindVertexArray(k.rodVaos[v]!);
+				gl.drawElementsInstanced(
+					gl.TRIANGLES,
+					k.model.hardIndex.length,
+					gl.UNSIGNED_SHORT,
+					0,
+					n,
+				);
+			}
 		}
 	}
 	gl.disable(gl.BLEND);

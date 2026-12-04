@@ -96,3 +96,69 @@ describe("the arena's banners", () => {
 		]);
 	});
 });
+
+describe("the arena's banners in the team's own style (Team Info)", () => {
+	beforeEach(() => {
+		changeTracker.disable();
+		changeTracker.reset();
+	});
+
+	const styled = async (from?: number) => {
+		await setup();
+		const rounds = g.get("numGamesPlayoffSeries", 2030).length;
+		const t = (await idb.cache.teams.get(0))!;
+		t.banners = {
+			title: { shape: "tall", field: "#ffffff", rows: [] },
+			...(from === undefined ? {} : { from }),
+		};
+		await idb.cache.teams.put(t);
+		// A finals lost, and a division won (the other team behind it).
+		for (const [tid, season, won, lost, playoffs] of [
+			[0, 2022, 60, 22, rounds - 1],
+			[1, 2022, 40, 42, -1],
+			[1, 2021, 55, 27, 0],
+		] as const) {
+			const row: any = team.genSeasonRow((await idb.cache.teams.get(tid))!);
+			Object.assign(row, {
+				tid,
+				season,
+				won,
+				lost,
+				playoffRoundsWon: playoffs,
+			});
+			await idb.cache.teamSeasons.add(row);
+		}
+		for (const ts of await idb.cache.teamSeasons.getAll()) {
+			if (ts.tid === 0 && ts.season === 2021) {
+				Object.assign(ts, { won: 50, lost: 32 });
+				await idb.cache.teamSeasons.put(ts);
+			}
+		}
+		return (await takeArenaLooks(0, 2030))!;
+	};
+
+	test("its style, and its titles, the finals it lost and its division titles, each as the team was", async () => {
+		const looks = await styled();
+		assert.strictEqual(looks.bannerStyle?.title?.shape, "tall");
+		const honors = (looks.honors ?? []).map((h) => `${h.kind} ${h.season}`);
+		assert.includeMembers(honors, [
+			"title 2012",
+			"title 2020",
+			"conf 2022",
+			"div 2022",
+		]);
+		// (2021: a better team in its division.)
+		assert.notInclude(honors, "div 2021");
+		const t2012 = looks.honors!.find((h) => h.season === 2012)!;
+		assert.deepStrictEqual(t2012.colors, THEN);
+		assert.strictEqual(t2012.imgURL, "/img/then.svg");
+		assert.strictEqual(looks.retired[0]!.season, 2025);
+		assert.strictEqual(looks.retired[0]!.text, "Legend");
+	});
+
+	test("only from the season it says (a team that moved)", async () => {
+		const looks = await styled(2021);
+		assert.isTrue((looks.honors ?? []).every((h) => h.season >= 2021));
+		assert.lengthOf(looks.retired, 1);
+	});
+});

@@ -44,6 +44,42 @@ describe("Real Team Info looks", () => {
 		assert.strictEqual(looks?.scoreBug?.width, 600);
 	});
 
+	test("its banners' style, by season - and a bad one turned away", () => {
+		const white = {
+			shape: "tall",
+			field: "#ffffff",
+			rows: [{ t: "text", text: "{year}", y: 40, size: 20, color: "c0" }],
+		};
+		const result = parse({
+			PHI: {
+				banners: { title: white },
+				seasons: {
+					2015: { banners: { title: { ...white, field: "#c8102e" } } },
+				},
+			},
+		});
+		assert.ok(result.success, JSON.stringify(result.error?.issues));
+		assert.strictEqual(
+			realTeamLooks(result.data, "PHI", 2000)?.banners?.title?.field,
+			"#ffffff",
+		);
+		assert.strictEqual(
+			realTeamLooks(result.data, "PHI", 2020)?.banners?.title?.field,
+			"#c8102e",
+		);
+		for (const bad of [
+			{ title: { ...white, shape: "circle" } },
+			{ title: { ...white, field: "red" } },
+			{ title: { ...white, rows: [{ t: "text", text: "x", y: 1, size: 0 }] } },
+			{ champs: white },
+		]) {
+			assert.notOk(
+				parse({ PHI: { banners: bad } }).success,
+				JSON.stringify(bad),
+			);
+		}
+	});
+
 	test("a picture must be a link or written in", () => {
 		for (const bad of [
 			{ jerseySkins: { home: "pic:abc" } },

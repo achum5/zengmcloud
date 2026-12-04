@@ -7,11 +7,13 @@ import type {
 	ScoreBugStyle,
 } from "./types.ts";
 import { checkCourt, courtURLs } from "./courtFile.ts";
+import type { BannerSet } from "./realBanners.ts";
 import { parseNationalBroadcasts } from "./nationalBroadcasts.ts";
 import { parseScoreBug } from "./scoreBug.ts";
 
 // A TEAM'S LOOK FOR A SEASON, FROM REAL TEAM INFO: its 3D uniforms (the home
 // and away jersey pictures - see JerseySkin), its court and its score bug,
+// its banners' style (common/realBanners.ts),
 // the real ones season by season. A season's entry holds from that season
 // until the next one listed, and is put on each new season in every real
 // players league (see applyRealTeamLooks in worker/util/courtPictures.ts).
@@ -171,9 +173,16 @@ export type RealTeamLooks = {
 	jerseySkins?: JerseySkinIds;
 	court?: CourtStyle;
 	scoreBug?: ScoreBugStyle;
+	// Its banners' style (see common/realBanners.ts).
+	banners?: BannerSet;
 };
 
-export const REAL_LOOK_KEYS = ["jerseySkins", "court", "scoreBug"] as const;
+export const REAL_LOOK_KEYS = [
+	"jerseySkins",
+	"court",
+	"scoreBug",
+	"banners",
+] as const;
 
 // A team's look for a season: with `exactSeason`, only what is listed for
 // that very season; otherwise each part as last listed up to it (the team's

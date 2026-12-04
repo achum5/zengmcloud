@@ -744,7 +744,42 @@ export type ArenaLooks = {
 		name?: string;
 		// The colors of the jersey it is shown in.
 		colors?: [string, string, string];
+		// For a banner in the team's own style (see bannerStyle): who for
+		// (`text`, the league's words for it), the seasons he played here,
+		// the season it went up, the team's logo the season it is shown in.
+		first?: string;
+		last?: string;
+		text?: string;
+		tenure?: [number, number];
+		// In the Hall of Fame (by then).
+		hof?: boolean;
+		// The team as named the season it's shown in.
+		region?: string;
+		team?: string;
+		season?: number;
+		imgURL?: string;
 	}[];
+	// The home team's banners' style, from Team Info (see
+	// common/realBanners.ts) - its banners in place of the game's own - and
+	// what they hang for: its titles, conference titles and division titles,
+	// each as the team was that season.
+	bannerStyle?: BannerSet;
+	honors?: BannerHonor[];
+};
+
+export type BannerHonor = {
+	kind: "title" | "conf" | "div";
+	season: number;
+	region?: string;
+	name?: string;
+	abbrev?: string;
+	colors?: [string, string, string];
+	imgURL?: string;
+	conf?: string;
+	div?: string;
+	// Who played for it that season, most minutes first (for a style that
+	// lists them: see BannerRow's "names").
+	roster?: string[];
 };
 
 // One team's line in a contested free-agency roll: its mood-derived odds and
@@ -3457,6 +3492,10 @@ export type Team = {
 	// place of the league's. Optional.
 	scoreBug?: ScoreBugStyle;
 
+	// The style of the banners in its arena's rafters, from Team Info (see
+	// common/realBanners.ts): the game's own banners if not.
+	banners?: BannerSet;
+
 	// Football: the team's home stadium and its helmet in the 3D game, as it
 	// has set them. Optional; anything left out is picked for it.
 	stadium?: StadiumLook;
@@ -4148,6 +4187,7 @@ import type {
 	TeamStatAttr as TeamStatAttrHockey,
 } from "./types.hockey.ts";
 import type { REAL_DRAFT_RATINGS, TIEBREAKERS } from "./constants.ts";
+import { realBannersSchema, type BannerSet } from "./realBanners.ts";
 import type { ScheduleRule } from "../ui/util/scheduleTime.ts";
 import type { TitleBarDropdown } from "../ui/components/Dropdown.tsx";
 import type { LookingForState } from "../ui/views/TradingBlock/useLookingForState.ts";
@@ -4489,6 +4529,7 @@ export const individualRealTeamInfoSchema = z.object({
 	jerseySkins: realJerseySkinsSchema.exactOptional(),
 	court: realCourtSchema.exactOptional(),
 	scoreBug: realScoreBugSchema.exactOptional(),
+	banners: realBannersSchema.exactOptional(),
 });
 export type IndividualRealTeamInfo = z.infer<
 	typeof individualRealTeamInfoSchema
