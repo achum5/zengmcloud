@@ -331,6 +331,18 @@ const TRIAL_SHARE = 0.5;
 // the card 7.5 ms a frame - two sizes coarser, to 0.18 million pixels, the
 // card a little quicker for it and the frames no closer.)
 const CARD_BUSY_MS = 12;
+// And kept for the next time only if the frames came closer for it: late
+// (over KEEP_LATE_MS apart) no more often in the KEEP_JUDGE_MS after it
+// than in the BEATS_S before they were first slow - or back to the size it
+// was, none coarser again this game, and nothing kept. (Alex's iPhone,
+// 2026-12-04: a second or two of slow frames mid-game, the card 15 ms a
+// frame and 13 at fewer pixels - but frames late more often after it than
+// before, and the picture kept that soft for days.) Where it was slow from
+// the first (fewer than KEEP_BASE frames before), kept as it was.
+const KEEP_LATE_MS = 25;
+const KEEP_JUDGE_MS = 20_000;
+const KEEP_BASE = 600;
+const BEATS_S = 40;
 
 // THE PIXELS FOUND TOO SLOW ON THIS DEVICE, kept a few days: begun no finer
 // than that the next time, and the time after, not a second or two of slow
@@ -423,7 +435,15 @@ export type CardRes = {
 	why: string;
 	// A step coarser not yet held to (see CARD_KEEP_MS): when it was made,
 	// and the size and pixels found too slow before it.
-	step?: { at: number; level: number; ceil: number };
+	step?: {
+		at: number;
+		level: number;
+		ceil: number;
+		before: { n: number; late: number };
+	};
+	// Its frames lately, a second at a time: how many, and how many late
+	// (see KEEP_LATE_MS).
+	beats: { at: number; n: number; late: number }[];
 	// When frames were last too slow, and since when in a row; a step
 	// coarser on trial (see TRIAL_SHARE): when it was made, the size and
 	// pixels found too slow before it, and the card's time on a frame then,
@@ -452,6 +472,7 @@ export const makeCardRes = (
 	changes: 0,
 	finer: 0,
 	why: "",
+	beats: [],
 	slowAt: -Infinity,
 	slowFrom: -Infinity,
 	stay: false,
@@ -502,6 +523,23 @@ const readAt = (res: CardRes, px: number, from: number) =>
 		.filter((r) => r.at >= from && Math.abs(r.px - px) <= px * 0.03)
 		.map((r) => r.ms);
 
+// Its frames from `from` to `to` (ms), whole seconds of them: how many, and
+// how many late.
+const beatsIn = (res: CardRes, from: number, to: number) => {
+	let n = 0;
+	let late = 0;
+	for (const b of res.beats) {
+		if (b.at * 1000 >= from && (b.at + 1) * 1000 <= to) {
+			n += b.n;
+			late += b.late;
+		}
+	}
+	return { n, late };
+};
+const share = (b: { n: number; late: number }) => b.late / Math.max(1, b.n);
+const percent = (b: { n: number; late: number }) =>
+	`${(share(b) * 100).toFixed(1)}%`;
+
 // A frame came `frameMs` after the last, the page's own work on it `workMs`
 // (all of it: worked out ahead and in the frame) - and, now and then, the
 // card's own time on a whole frame just drawn (`reading`, ms, at so many
@@ -542,15 +580,47 @@ export const adjustCard = (
 			}
 		}
 	}
-	if (res.step && !res.trial && now - res.step.at >= CARD_KEEP_MS) {
-		if (res.keep !== false && res.ceil < res.step.ceil) {
-			ceilKeep(res.keep, res.ceil);
+	const st = res.step;
+	if (st && !res.trial && now - st.at >= CARD_KEEP_MS) {
+		const based = st.before.n >= KEEP_BASE;
+		const after = beatsIn(res, st.at + CARD_SETTLE_MS, now);
+		if (based && now - st.at < KEEP_JUDGE_MS) {
+			// (Still to be judged.)
+		} else if (based && share(after) > share(st.before)) {
+			res.step = undefined;
+			res.level = st.level;
+			res.ceil = st.ceil;
+			res.top = topFor(res.px, res.ceil);
+			res.stay = true;
+			res.window = { from: now, frame: [], work: [] };
+			res.why = `frames late ${percent(after)} of the time there, ${percent(st.before)} before: not its pixels`;
+			res.since = now;
+			res.changes += 1;
+			res.said = [];
+			return true;
+		} else {
+			if (res.keep !== false && res.ceil < st.ceil) {
+				ceilKeep(res.keep, res.ceil);
+			}
+			res.step = undefined;
 		}
-		res.step = undefined;
 	}
 	if (res.level < 0 || now - res.since < CARD_SETTLE_MS) {
 		res.window = { from: now, frame: [], work: [] };
 		return false;
+	}
+	// (Each frame counted, but for those just after a change.)
+	const sec = Math.floor(now / 1000);
+	const beat = res.beats.at(-1);
+	const missed = frameMs > KEEP_LATE_MS ? 1 : 0;
+	if (beat?.at === sec) {
+		beat.n += 1;
+		beat.late += missed;
+	} else {
+		res.beats.push({ at: sec, n: 1, late: missed });
+		while (res.beats[0]!.at < sec - BEATS_S) {
+			res.beats.shift();
+		}
 	}
 	const w = res.window;
 	w.frame.push(frameMs);
@@ -602,6 +672,9 @@ export const adjustCard = (
 			at: now,
 			level: res.step?.level ?? was,
 			ceil: res.step?.ceil ?? res.ceil,
+			before:
+				res.step?.before ??
+				beatsIn(res, -Infinity, res.slowFrom - CARD_WINDOW_MS),
 		};
 		if (fresh.length >= TRIAL_BEFORE) {
 			res.trial = {

@@ -233,6 +233,30 @@ const runCard = (
 	}
 	return t;
 };
+// Frames on time but every `nth`, a frame missed (33 ms after the last).
+const mixed = (
+	res: CardRes,
+	from: number,
+	ms: number,
+	nth: number,
+	cardMs: (px: number) => number,
+) => {
+	let t = from;
+	let readAt = from;
+	for (let i = 1; t < from + ms; i++) {
+		const frameMs = i % nth === 0 ? 33.4 : 16.7;
+		t += frameMs;
+		let reading: { ms: number; px: number } | undefined;
+		if (t - readAt >= 1000) {
+			readAt = t;
+			const s = CARD_SCALES[res.level]!;
+			const px = res.px * s * s;
+			reading = { ms: cardMs(px), px };
+		}
+		adjustCard(res, frameMs, 3, t, reading);
+	}
+	return t;
+};
 // A phone's picture laid on its side, full size, at 3x: 1.7 million pixels.
 const SIDE = 1506 * 1131;
 const started = (level: number, px = SIDE) => {
@@ -523,6 +547,45 @@ describe("the pixels found too slow, kept", () => {
 			t = runCard(res, t, 8000, 16.7, 3, card, 1000);
 			assert.strictEqual(res.level, 2);
 			assert.isUndefined(res.trial);
+			assert.isBelow(makeCardRes(0, "game").ceil, Infinity);
+		});
+	});
+
+	test("a size coarser the frames come no closer at: back after a while, nothing kept", () => {
+		storing(() => {
+			// Alex's iPhone, 2026-12-04: a frame in 50 late all game, a couple
+			// of slow seconds (the card 16 ms a frame, fewer for fewer pixels)
+			// - and as many late after a size coarser as before.
+			const card = (px: number) => (16 * px) / (SIDE * 0.85 * 0.85);
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			let t = mixed(res, 0, 30_000, 50, card);
+			t = runCard(res, t, 4000, 25, 3, card, 1000);
+			assert.strictEqual(res.level, 2);
+			t = mixed(res, t, 10_000, 40, card);
+			assert.strictEqual(res.level, 2);
+			t = mixed(res, t, 12_000, 40, card);
+			assert.strictEqual(res.level, 1);
+			assert.include(res.why, "not its pixels");
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+			// (None coarser again this game.)
+			runCard(res, t, 5000, 25, 3, card, 1000);
+			assert.strictEqual(res.level, 1);
+		});
+	});
+
+	test("a size coarser the frames come closer at: kept", () => {
+		storing(() => {
+			const card = (px: number) => (16 * px) / (SIDE * 0.85 * 0.85);
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			let t = mixed(res, 0, 30_000, 50, card);
+			t = runCard(res, t, 4000, 25, 3, card, 1000);
+			assert.strictEqual(res.level, 2);
+			mixed(res, t, 22_000, 200, card);
+			assert.strictEqual(res.level, 2);
 			assert.isBelow(makeCardRes(0, "game").ceil, Infinity);
 		});
 	});

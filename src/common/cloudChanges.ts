@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 997,
+		date: "2026-12-04",
+		text: "3D games on phones stay sharper. When a game stutters for a second, the picture can drop to less detail to keep up. It now only starts your next games at that lower detail if the game actually ran smoother for it.",
+	},
+	{
 		n: 996,
 		date: "2026-12-04",
 		text: "Smart CPU plays the COLA and Tiered lotteries smarter: under Tiered, CPU teams now count each team's bonus balls when they value picks, and with any lottery a team that gains more from a better pick than from a win rests its hurt players instead of risking them. Under COLA, a CPU team can now opt out of the draw when saving its points for a better draft is worth more. Healthy players always play.",
