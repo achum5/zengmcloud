@@ -3,6 +3,7 @@ import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
 import {
 	ARENA_BOWLS,
 	arenaBowlKey,
+	DEFAULT_ARENA,
 	BOWL_MATERIALS,
 	type BowlMaterial,
 	type Bowl,
@@ -350,20 +351,21 @@ const onTheFloor = (bowl: Bowl, i: number) => {
 };
 
 describe("the real buildings", () => {
-	test("the team that plays in one gets it, from the season it opened", () => {
+	test("the team that plays in one gets it, from the season it opened; everyone else the first one built", () => {
 		const bos = { abbrev: "BOS", region: "Boston" };
 		assert.strictEqual(arenaBowlKey(bos, 2026), "garden");
 		assert.strictEqual(arenaBowlKey(bos, 1996), "garden");
-		assert.strictEqual(arenaBowlKey(bos, 1990), undefined);
+		assert.strictEqual(arenaBowlKey(bos, 1990), DEFAULT_ARENA);
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "BOS", region: "Elsewhere" }, 2026),
-			undefined,
+			DEFAULT_ARENA,
 		);
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "NYK", region: "New York" }, 2026),
-			undefined,
+			DEFAULT_ARENA,
 		);
-		assert.strictEqual(arenaBowlKey(undefined, 2026), undefined);
+		assert.strictEqual(arenaBowlKey(undefined, 2026), DEFAULT_ARENA);
+		assert.isDefined(ARENA_BOWLS[DEFAULT_ARENA]);
 	});
 
 	test("each built, its light baked, its seats in it", async () => {

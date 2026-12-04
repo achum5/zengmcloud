@@ -262,7 +262,9 @@ export const LIGHT_URL = "/img/arena/bowl-light.webp?v=3";
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
 // bowl-<key>-light.webp - for the team that plays there, from the season it
-// opened. Everyone else plays in the made-up one.
+// opened. Every other home team plays in the first one built
+// (DEFAULT_ARENA) until its own is; the made-up one is what's left if it
+// won't load.
 type ArenaBowl = {
 	v: number;
 	homes: { abbrev: string; region: string; from: number }[];
@@ -271,26 +273,26 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
 	garden: { v: 4, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 };
+export const DEFAULT_ARENA = "garden";
 export const arenaBowlKey = (
 	home: { abbrev?: string; region?: string } | undefined,
 	season: number | undefined,
-): string | undefined => {
-	if (!home) {
-		return undefined;
-	}
-	for (const [key, a] of Object.entries(ARENA_BOWLS)) {
-		if (
-			a.homes.some(
-				(h) =>
-					h.abbrev === home.abbrev &&
-					h.region === home.region &&
-					(season === undefined || season >= h.from),
-			)
-		) {
-			return key;
+): string => {
+	if (home) {
+		for (const [key, a] of Object.entries(ARENA_BOWLS)) {
+			if (
+				a.homes.some(
+					(h) =>
+						h.abbrev === home.abbrev &&
+						h.region === home.region &&
+						(season === undefined || season >= h.from),
+				)
+			) {
+				return key;
+			}
 		}
 	}
-	return undefined;
+	return DEFAULT_ARENA;
 };
 const urlsOf = (key: string | undefined) => {
 	const a = key ? ARENA_BOWLS[key] : undefined;
@@ -310,13 +312,18 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 	if (loading && loadingKey === key) {
 		return loading;
 	}
-	const { bin, light } = urlsOf(key);
+	const fetchBowl = (from: string | undefined) => {
+		const { bin, light } = urlsOf(from);
+		return fetch(bin)
+			.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
+			.then((buf) => ({ ...parseBowl(buf), key, light }));
+	};
 	loadingKey = key;
 	loaded = undefined;
-	const p: Promise<Bowl | undefined> = fetch(bin)
-		.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
-		.then((buf) => {
-			const b = { ...parseBowl(buf), key, light };
+	// (A real building that won't load: the made-up one in its place.)
+	const p: Promise<Bowl | undefined> = fetchBowl(key)
+		.catch(() => (key ? fetchBowl(undefined) : Promise.reject()))
+		.then((b) => {
 			if (loading === p) {
 				loaded = b;
 			}

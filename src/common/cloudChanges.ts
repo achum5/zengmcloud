@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1017,
+		date: "2026-12-04",
+		text: "3D games: every team now plays its home games in the same real arena Boston does, the Loge, box seats, Balcony, Rafters and floor seats behind the baskets, until its own arena is built. Each team keeps its own seat colors and scoreboard.",
+	},
+	{
 		n: 1016,
 		date: "2026-12-04",
 		text: "3D games: ball handlers work their man with dribble moves far more often, and how often goes with their dribbling rating. A great handler sizing up his man or setting up a drive throws a crossover, a between-the-legs or a behind-the-back every few seconds, often two in a row; an average one a little less; a big man who can barely dribble keeps it as simple as before.",
