@@ -150,6 +150,8 @@ export interface LeagueDB extends DBSchema {
 		value: CollegeGame;
 		indexes: {
 			season: number;
+			"won.sid, season": [number, number];
+			"lost.sid, season": [number, number];
 		};
 	};
 	collegeStats: {
@@ -783,6 +785,18 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	createCollegeStores(db);
 };
 
+// A school's games (its schedule page): the ones it won and the ones it lost.
+const createSchoolGamesIndexes = (
+	store: IDBPObjectStore<LeagueDB, any, "collegeGames", "versionchange">,
+) => {
+	store.createIndex("won.sid, season", ["won.sid", "season"], {
+		unique: false,
+	});
+	store.createIndex("lost.sid, season", ["lost.sid", "season"], {
+		unique: false,
+	});
+};
+
 // The college level's stores (collegeLevel/).
 const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("schools", {
@@ -804,6 +818,7 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 		keyPath: "gid",
 	});
 	collegeGamesStore.createIndex("season", "season", { unique: false });
+	createSchoolGamesIndexes(collegeGamesStore);
 	const collegeStatsStore = db.createObjectStore("collegeStats", {
 		keyPath: "rid",
 	});
@@ -1977,6 +1992,10 @@ const migrate = async ({
 		transaction
 			.objectStore("players")
 			.createIndex("school.deathYear", "school.deathYear");
+	}
+
+	if (oldVersion < 86 && oldVersion >= 83) {
+		createSchoolGamesIndexes(transaction.objectStore("collegeGames"));
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

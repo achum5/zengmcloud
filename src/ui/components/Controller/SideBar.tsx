@@ -86,8 +86,9 @@ const MenuItem = ({
 	// Read here rather than threaded from the top: the flag is needed by one
 	// leaf, and passing it down would touch four components that have no other
 	// interest in it. Before every early return, because it is a hook.
-	const { college, rotationPlans, socialFeed } = useLocal([
+	const { college, collegeLevel, rotationPlans, socialFeed } = useLocal([
 		"college",
+		"collegeLevel",
 		"rotationPlans",
 		"socialFeed",
 	]);
@@ -121,7 +122,7 @@ const MenuItem = ({
 			return null;
 		}
 
-		if (hiddenForLeagueType(menuItem, college)) {
+		if (hiddenForLeagueType(menuItem, college, collegeLevel)) {
 			return null;
 		}
 
@@ -144,6 +145,9 @@ const MenuItem = ({
 	}
 
 	if (menuItem.type === "header") {
+		if (menuItem.collegeLevel && !collegeLevel) {
+			return null;
+		}
 		if (menuItem.commandPaletteOnly) {
 			return null;
 		}

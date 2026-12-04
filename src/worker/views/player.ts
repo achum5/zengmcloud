@@ -30,6 +30,7 @@ import type {
 	PlayerStatAttr,
 	PlayerAwardSimple,
 } from "../../common/types.ts";
+import { playerCollege } from "./collegeShared.ts";
 import { defineView, keepType } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { formatEventText } from "../util/formatEventText.ts";
@@ -849,6 +850,7 @@ export default defineView({
 
 			return {
 				...topStuff,
+				college: await playerCollege(topStuff.pRaw),
 				events,
 				feats,
 				leaders,

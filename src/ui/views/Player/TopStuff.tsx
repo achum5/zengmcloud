@@ -39,7 +39,7 @@ import {
 	useNegotiationModal,
 } from "../../components/NegotiationModal.tsx";
 import { useLocal } from "../../util/local.ts";
-import { collegeClassLabel } from "../../../common/college.ts";
+import { collegeClassLabel, schoolUrlPart } from "../../../common/college.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
 
 const Relatives = ({
@@ -309,6 +309,7 @@ const TopStuff = ({
 	teamName,
 	teamURL,
 	willingToSign,
+	inSchool,
 }: Pick<
 	View<"player">,
 	| "amateurUniform"
@@ -340,6 +341,13 @@ const TopStuff = ({
 	// dumped in the note block - it is about that one line.
 	draftRecap?: SeasonNoteSection[];
 	noteLinksBySeason?: (season: number | undefined) => RecapLink[];
+	// At a school in a pro league's college level, not yet in the pros.
+	inSchool?: {
+		sid: number;
+		abbrev: string;
+		region: string;
+		classLabel: string;
+	};
 }) => {
 	const {
 		college: collegeLeague,
@@ -396,7 +404,24 @@ const TopStuff = ({
 		) : null;
 
 	let draftInfo: ReactNode = null;
-	if (collegeLeague) {
+	if (inSchool) {
+		draftInfo = (
+			<>
+				School:{" "}
+				<a
+					href={helpers.leagueUrl([
+						"school",
+						schoolUrlPart(inSchool),
+						currentLeagueSeason,
+					])}
+				>
+					{inSchool.region}
+				</a>
+				{inSchool.classLabel ? ` · ${inSchool.classLabel}` : null}
+				<br />
+			</>
+		);
+	} else if (collegeLeague) {
 		const classLabel = collegeClassLabel(player, season ?? currentLeagueSeason);
 		draftInfo = (
 			<>
@@ -441,7 +466,7 @@ const TopStuff = ({
 	}
 
 	let contractInfo: ReactNode = null;
-	if (season !== undefined || showContract) {
+	if (!inSchool && (season !== undefined || showContract)) {
 		let amount: ReactNode;
 		let exp;
 		if (season === undefined || season === currentSeason) {
@@ -703,7 +728,8 @@ const TopStuff = ({
 							/>
 							{draftInfo}
 							{(__SPORT === "hockey" && college === "None") ||
-							collegeLeague ? null : (
+							collegeLeague ||
+							inSchool ? null : (
 								<>
 									College:{" "}
 									<a
@@ -719,13 +745,17 @@ const TopStuff = ({
 									<br />
 								</>
 							)}
-							Experience:{" "}
-							{player.experience === 0
-								? "none"
-								: `${player.experience} year${
-										player.experience > 1 ? "s" : ""
-									}`}
-							<br />
+							{inSchool ? null : (
+								<>
+									Experience:{" "}
+									{player.experience === 0
+										? "none"
+										: `${player.experience} year${
+												player.experience > 1 ? "s" : ""
+											}`}
+									<br />
+								</>
+							)}
 							{contractInfo}
 							{statusInfo}
 						</div>

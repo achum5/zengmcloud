@@ -140,8 +140,9 @@ const MenuItem = ({
 	// Read here rather than threaded down: one leaf needs it, and the flag has
 	// nothing to do with the components in between. Before the early returns,
 	// because it is a hook.
-	const { college, rotationPlans, socialFeed } = useLocal([
+	const { college, collegeLevel, rotationPlans, socialFeed } = useLocal([
 		"college",
+		"collegeLevel",
 		"rotationPlans",
 		"socialFeed",
 	]);
@@ -175,7 +176,7 @@ const MenuItem = ({
 			return null;
 		}
 
-		if (hiddenForLeagueType(menuItem, college)) {
+		if (hiddenForLeagueType(menuItem, college, collegeLevel)) {
 			return null;
 		}
 
@@ -225,6 +226,9 @@ const MenuItem = ({
 	}
 
 	if (menuItem.type === "header") {
+		if (menuItem.collegeLevel && !collegeLevel) {
+			return null;
+		}
 		const children = menuItem.children
 			.map((child, i) => (
 				<MenuItem

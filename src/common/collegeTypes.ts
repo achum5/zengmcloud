@@ -59,6 +59,20 @@ export type SchoolSeason = {
 	rank?: number;
 };
 
+// The season's Top 25 polls (collegeLevel/polls.ts), oldest first. Week 0 is
+// the preseason poll. A school's latest rank is also on its SchoolSeason.
+export type SchoolPolls = {
+	season: number;
+	weeks: {
+		// College day of the season it came out after.
+		day: number;
+		// Ranked 1 to 25.
+		sids: number[];
+		// After the regular season.
+		final?: true;
+	}[];
+};
+
 export type CollegeGameKind = "reg" | "conf" | "confTourney" | "ncaa" | "nit";
 
 export type CollegeScheduleGame = {

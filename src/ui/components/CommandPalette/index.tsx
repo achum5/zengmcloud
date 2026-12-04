@@ -138,7 +138,13 @@ const getResultsGroupedDefault = ({
 			return false;
 		}
 
-		if (hiddenForLeagueType(menuItem, local.getState().college)) {
+		if (
+			hiddenForLeagueType(
+				menuItem,
+				local.getState().college,
+				local.getState().collegeLevel,
+			)
+		) {
 			return false;
 		}
 

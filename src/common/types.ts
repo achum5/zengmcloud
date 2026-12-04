@@ -1,4 +1,4 @@
-import type { CollegeConf, PlayerSchool } from "./collegeTypes.ts";
+import type { CollegeConf, PlayerSchool, SchoolPolls } from "./collegeTypes.ts";
 import type { TeamRotation } from "./rotation.ts";
 import type {
 	CollegeCoach,
@@ -1223,6 +1223,8 @@ export type GameAttributesLeague = {
 	// Pro regular season days, counted when it started, which the college
 	// season is spread over.
 	collegeProDays?: number;
+	// This season's Top 25 polls (collegeLevel/polls.ts).
+	schoolPolls?: SchoolPolls;
 	godMode: boolean;
 	godModeInPast: boolean;
 	gracePeriodEnd: number;
@@ -1657,6 +1659,8 @@ export type MenuItemLink = {
 	// Pro leagues only (contracts, trades, the draft) / college leagues only.
 	pro?: true;
 	college?: true;
+	// Hidden unless a pro league runs its college level (collegeLevel/).
+	collegeLevel?: true;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;
@@ -1676,6 +1680,8 @@ export type MenuItemHeader = {
 	long: string;
 	short: string;
 	league?: true;
+	// Hidden unless a pro league runs its college level (collegeLevel/).
+	collegeLevel?: true;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;

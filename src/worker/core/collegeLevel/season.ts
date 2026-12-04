@@ -17,7 +17,12 @@ import {
 	placeClass,
 	ROSTER_SIZE,
 } from "./setup.ts";
-import { makeCollegeSchedule, PRO_SEASON_CALENDAR_DAYS } from "./schedule.ts";
+import {
+	makeCollegeSchedule,
+	PRO_SEASON_CALENDAR_DAYS,
+	REGULAR_SEASON_LAST_DAY,
+} from "./schedule.ts";
+import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
@@ -105,6 +110,7 @@ export const startCollegeSeason = async () => {
 	}
 	const proDays = await seasonCore.getDaysLeftSchedule();
 	await league.setGameAttributes({ collegeProDays: Math.max(1, proDays) });
+	await preseasonPoll();
 };
 
 // Plays every college game on or before this calendar day, a college day at
@@ -160,6 +166,7 @@ export const collegeDayTick = async (conditions?: Conditions) => {
 	const daysLeft = await seasonCore.getDaysLeftSchedule();
 	const lastDay = collegeDayAt(daysLeft, proDays);
 	const later = await playThrough(lastDay);
+	await pollTick(lastDay);
 	if (conditions?.hostID !== undefined && daysLeft > 0 && later.length > 0) {
 		const t0 = performance.now();
 		let nextDay = Infinity;
@@ -181,6 +188,7 @@ export const finishCollegeRegularSeason = async () => {
 		return;
 	}
 	await playThrough(Infinity);
+	await finalPoll(REGULAR_SEASON_LAST_DAY);
 };
 
 // The college season is over (the pro draft lottery): seniors out of

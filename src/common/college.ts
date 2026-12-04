@@ -1,3 +1,5 @@
+import { addDays, makeDate } from "./calendarDates.ts";
+
 // Class years for college leagues. Players get five seasons in five years
 // (the NCAA's rule from 2027): freshman through fifth-year senior, no
 // redshirts. A player's freshman season is stored as collegeYear0.
@@ -333,3 +335,12 @@ export const homeState = (bornLoc: string) => {
 
 export const sameRegion = (a: string, b: string) =>
 	REGIONS.some((region) => region.includes(a) && region.includes(b));
+
+// A college level game's calendar date (collegeLevel/schedule.ts counts its
+// days from the pro opening night, about October 21).
+export const collegeDayDate = (season: number, day: number) =>
+	addDays(makeDate(season - 1, 10, 21), day - 1);
+
+// A school in a URL: "ABBREV_sid", as a pro team's pages use "ATL_0".
+export const schoolUrlPart = (s: { abbrev: string; sid: number }) =>
+	`${s.abbrev}_${s.sid}`;

@@ -33,11 +33,13 @@ import Milestones from "./Milestones.tsx";
 import { last, orderBy } from "../../../common/utils.ts";
 import { ratingsAreCoarse } from "../../components/RatingsStatsPopover/ratingsGradientStyle.ts";
 import { ratingChangeClass } from "./ratingChangeClass.ts";
+import { CollegeSeasons } from "./CollegeSeasons.tsx";
 
 const Player2 = ({
 	amateurUniform,
 	appearanceTeams,
 	bestPos,
+	college,
 	social,
 	contractValues,
 	customMenu,
@@ -202,6 +204,7 @@ const Player2 = ({
 				teamName={teamName}
 				teamURL={teamURL}
 				willingToSign={willingToSign}
+				inSchool={college?.current}
 			/>
 
 			{statTables.map(({ key, name, onlyShowIf, stats, superCols }, i) => (
@@ -222,6 +225,8 @@ const Player2 = ({
 					noteLinksBySeason={i === 0 ? noteLinksBySeason : undefined}
 				/>
 			))}
+
+			{college ? <CollegeSeasons college={college} /> : null}
 
 			<HideableSection
 				title="Ratings"
