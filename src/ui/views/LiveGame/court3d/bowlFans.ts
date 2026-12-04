@@ -18,6 +18,14 @@ import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import { FAN_SHOES, fanHair, fanModelOf } from "./fanPictures.ts";
 import type { CrowdFace } from "./crowdFaces.ts";
 import { COURT_W } from "./geometry.ts";
+import {
+	clapShare,
+	type HouseNight,
+	houseEnergy,
+	houseFill,
+	phoneShare,
+	riseShare,
+} from "./houseNight.ts";
 
 // THE CROWD IN THE BOWL'S SEATS (see bowlData.ts): today's fans - the same
 // way of drawing each, the same share of them in the home colors, on their
@@ -104,9 +112,15 @@ export const fanLooks = (
 	seed: string,
 	faces: CrowdFace[] | undefined,
 	playoffs: boolean,
+	// How excited the crowd is (see houseEnergy): a dead one has more of
+	// its fans on their phones.
+	energy?: number,
 	n = POOL,
 ): FanLook[] => {
 	const rng = makeCourtRng(`bowl-fans|${seed}`);
+	// (Who of the rest is on his phone tonight, decided apart.)
+	const phoneRng = makeCourtRng(`bowl-fans-phone|${seed}`);
+	const morePhones = phoneShare(energy);
 	const homeC = [teamColor(home, 0, "#8c1d40"), teamColor(home, 1, "#f2c14e")];
 	const awayC = [teamColor(away, 0, "#1d3461"), teamColor(away, 1, "#f28c28")];
 	const shirts = playoffs ? colorOutOf(home) : undefined;
@@ -146,8 +160,10 @@ export const fanLooks = (
 					? color
 					: clothes(rng())
 				: undefined;
-		const phone = rng() < 0.05;
-		const fist = !phone && rng() < 0.05;
+		const anyway = rng() < 0.05;
+		const fist = !anyway && rng() < 0.05;
+		const phone =
+			anyway || (!fist && morePhones > 0 && phoneRng() < morePhones);
 		const towel =
 			homeFan && rng() < 0.35
 				? rng() < 0.5
@@ -336,16 +352,29 @@ const paintAtlas = (looks: FanLook[]): HTMLCanvasElement => {
 const standsOf = (x: number, fx: number) =>
 	Math.abs(fx) > 0.7 ? (x < COURT_W / 2 ? 1 : 2) : 0;
 
+// Who stays home on a night the hype leaves seats empty: how much a seat
+// high up counts against it (0.9 without the hype), and how much is down to
+// luck (0.45). At a hype of 0.1 (houseFill 0.565) that leaves the seats down
+// low along the side nearly all taken, the corners and ends down low three
+// in four, and the upper deck a third.
+const SCATTER = { up: 0.4, luck: 1 };
+
 export const seatCrowd = (
 	bowl: Bowl,
 	looks: FanLook[],
 	pool: FanPool,
 	seed: string,
 	playoffs: boolean,
-	// How many came, of how many it seats - a full house if unknown.
-	crowd?: { att?: number; capacity?: number },
+	// How many came, of how many it seats - a full house if unknown - and
+	// the home team's hype (see houseNight.ts).
+	crowd?: HouseNight,
 ): SeatedCrowd => {
 	const rng = makeCourtRng(`bowl-seats|${seed}`);
+	// (How loud the home team's hype has it, and who of those who clap
+	// along do, decided apart from everything else.)
+	const night = { ...crowd, playoffs };
+	const energy = houseEnergy(night);
+	const clapRng = makeCourtRng(`bowl-seats-clap|${seed}`);
 	const n = bowl.seats;
 	const seat = new Uint16Array(n * 4);
 	const u = bowl.unit;
@@ -365,18 +394,24 @@ export const seatCrowd = (
 			: Math.floor(rng() * pool.n);
 		const look = looks[who]!;
 		// The best seats taken first - low and near half court - and the
-		// rest scattered up the upper deck.
+		// rest scattered up the upper deck. (With the hype known, the empty
+		// seats a crowd leaves are scattered all round - the corners, the
+		// ends, a few down low - not only up top: see SCATTER.)
 		const want =
-			Math.min(1, Math.max(0, z / 100)) * 0.9 +
+			Math.min(1, Math.max(0, z / 100)) *
+				(energy === undefined ? 0.9 : SCATTER.up) +
 			(stands === 0 ? Math.abs(x - COURT_W / 2) / 150 : 0.3) +
-			rng() * 0.45;
+			rng() * (energy === undefined ? 0.45 : SCATTER.luck);
 		// Up on his feet once the crowd is this far up (see the card's fans):
-		// most of the home fans, under half of the rest.
-		const rise = rng() / (look.homeFan ? 0.88 : 0.45);
+		// most of the home fans, under half of the rest - as many as the
+		// hype has get up (see riseShare).
+		const rise = rng() / riseShare(look.homeFan, energy);
+		const claps =
+			look.claps && (energy === undefined || clapRng() < clapShare(energy));
 		seat[j * 4] = who;
 		seat[j * 4 + 1] = Math.round(Math.min(1, want / WANT_MAX) * KEEP);
 		seat[j * 4 + 2] = rise >= 1 ? KEEP : Math.floor(rise * (KEEP - 1));
-		seat[j * 4 + 3] = stands | (look.claps ? 4 : 0);
+		seat[j * 4 + 3] = stands | (claps ? 4 : 0);
 	}
 	const wants = new Uint16Array(n);
 	for (let j = 0; j < n; j++) {
@@ -385,13 +420,7 @@ export const seatCrowd = (
 	wants.sort();
 	// (Nobody at all, where nobody came: the building with no game on in it
 	// - see teamDay/shootaroundScene.ts.)
-	const fill =
-		crowd?.att === 0
-			? 0
-			: crowd?.att !== undefined && crowd.capacity
-				? Math.min(0.97, Math.max(0.04, crowd.att / crowd.capacity))
-				: 0.93;
-	return { pool, seat, wants, fill };
+	return { pool, seat, wants, fill: houseFill(night) };
 };
 
 // The want a fan needs to be in his seat, with this share of the house

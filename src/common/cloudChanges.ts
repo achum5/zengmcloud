@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 990,
+		date: "2026-12-03",
+		text: "3D games: how full the arena is and how loud the crowd gets now follow the home team's hype. A team the town is behind packs the building and has it on its feet for big plays; a team with low hype plays to empty seats in the corners, the ends and the upper deck, fewer fans stand up and clap, and more of them sit on their phones. Playoff games stay close to full. It starts with games played from now on.",
+	},
+	{
 		n: 989,
 		date: "2026-12-03",
 		text: "The player in the Gear preview (Customize Player and Team Gear) is much sharper: no more blocky edges or blurry lettering, and the close-up views (Top, Legs, Feet) stay crisp. On a computer the preview is bigger too.",

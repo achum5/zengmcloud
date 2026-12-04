@@ -724,11 +724,16 @@ export type ReplayLooks = {
 	arena?: ArenaLooks;
 };
 
-// THE HOME BUILDING THE NIGHT OF A GAME: how many it seats, and what hangs in
-// its rafters - the championships won before that season, and the jersey
-// numbers retired by then.
+// THE HOME BUILDING THE NIGHT OF A GAME: how many it seats, how much the
+// town is behind its team, and what hangs in its rafters - the
+// championships won before that season, and the jersey numbers retired by
+// then.
 export type ArenaLooks = {
 	capacity?: number;
+	// The home team's hype that night (0 to 1): how full the seats are and
+	// how loud the crowd is in the 3D game (see court3d/houseNight.ts).
+	// Missing on replays saved before it was kept: a full house, as then.
+	hype?: number;
 	titles: number[];
 	// How the team looked the season of each title (in step with titles), for
 	// its banner.
