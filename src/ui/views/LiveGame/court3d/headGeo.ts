@@ -1,6 +1,16 @@
 import type { FaceConfig } from "facesjs";
 import { type BeardSource, beardBuild, type HeadBeard } from "./beard3d.ts";
 import {
+	cutOf,
+	grownPic,
+	type HeadGrown,
+	PIC_GROWN,
+	picGrown,
+	ZONE,
+} from "./hairGrown.ts";
+import { type CardsKit, cardsBuild, type HairCards } from "./hairCards.ts";
+import { type HairMass, massBuild, scalpOf } from "./hairMass.ts";
+import {
 	type Affine,
 	type FaceParts,
 	type PartKits,
@@ -94,6 +104,10 @@ export type HeadTone = {
 		coil: boolean;
 		color: readonly [number, number, number];
 	};
+	// His hair real hair grown out of his head (see hairGrown.ts): his head
+	// bald under it, his skull - nothing of his hair's drawing in his shape,
+	// only on his picture, where it grows (see hairMass.ts).
+	grow?: HeadGrown;
 };
 // HIS NOSE, A REAL ONE IN PLACE OF ITS DRAWING (faces.js units; each of
 // faces.js's noses its own - see faces.ts noseOf): how far down the drawing
@@ -180,6 +194,13 @@ export type HeadDeep = {
 	beardTop?: readonly [number | undefined, number | undefined];
 	// His beard, real hair (see beard3d.ts).
 	beard?: HeadBeard;
+	// His hair, real hair grown out of his head (see hairGrown.ts), and the
+	// mass of it round his skull (see hairMass.ts).
+	grown?: HeadGrown;
+	mass?: HairMass;
+	// His hair in cards, if his cut is groomed in them (see hairCards.ts) -
+	// no mass of it then.
+	cards?: HairCards;
 	colors?: [string, string, string];
 	// The cap on his head, if he is in one - a draft pick's (see capHead.ts,
 	// capGeo.ts): its crown, its panels and its button (0 - 255), and his
@@ -448,6 +469,10 @@ export const HEAD_CELLS = [8, 14, 24] as const;
 // round his head) - lit as each is (see gpu/heads3d.ts).
 export const PIC_SKIN = 255;
 export const PIC_HAIR = 128;
+// (A head bald under his hair grown out of him - see HeadTone `grow`: his
+// hair as drawn on his picture, how faded it is there from the least to the
+// most of it, 0 - 1, its fourth number from the one to the other.)
+export const GROWN_FADE = PIC_GROWN.fade;
 export const PIC_CLOTH = 32;
 // (And on the sides of his head, his beard on his skin: hair, as much as
 // it is his beard - from PIC_SKIN, bare, to this, all beard - so that
@@ -1262,6 +1287,12 @@ type Field = {
 	// His beard as drawn, to grow it from (see beard3d.ts) - none of it on
 	// his picture, nor in his shape.
 	beard?: BeardSource;
+	// His hair grown out of his skull, not his shape (see HeadTone `grow`):
+	// how it is cut, and the outline of his head and hair as drawn - how far
+	// in from it (faces.js units; under 0, outside it), the way his hair's
+	// mass round his skull is shaped from in front (see hairMass.ts).
+	grow?: HeadGrown;
+	sil?: Float32Array;
 };
 // An ear of his as drawn: which side of him (-1 the drawing's left), from
 // so far down the drawing, a row of it each so much further down - how far
@@ -2569,12 +2600,17 @@ const field = (
 	const all = new Uint8Array(n);
 	const out = new Uint8Array(n);
 	const band = new Uint8Array(n);
+	// (His hair grown out of his skull - see HeadTone `grow`: his head bald,
+	// his hair as drawn only its outline, for the mass of it round him.)
+	const bald = cartoon && !!tone.grow;
+	const sil = bald ? new Uint8Array(n) : undefined;
 	let i = 0;
 	let bgLow = -1;
 	for (let y = 0; y < h; y++) {
 		for (let x = 0; x < w; x++, i++) {
 			const hd = most(L.head, x, y, 1);
-			const hr = most(L.hair, x, y, 1);
+			const drawnHr = most(L.hair, x, y, 1);
+			const hr = drawnHr && !bald;
 			const bg = most(L.hairBg, x, y, 1);
 			const v = hd || hr || bg;
 			const e = !hd && most(L.ear, x, y, 1);
@@ -2586,9 +2622,16 @@ const field = (
 			offMain[i] = 1 - main[i]!;
 			// (His ears his own - see earsOf.)
 			behind[i] = !main[i] && bg ? 1 : 0;
+			if (sil) {
+				sil[i] = hd || drawnHr ? 1 : 0;
+			}
+			// (Bald: nor his hair's lines past his head.)
+			const offHead =
+				bald && !hd && (drawnHr || (!!L.hairLine && most(L.hairLine, x, y, 1)));
 			all[i] =
 				v ||
 				(!e &&
+					!offHead &&
 					(most(L.pic, x, y, 4) ||
 						(!!L.facialHair && most(L.facialHair, x, y, 1))))
 					? 1
@@ -2797,6 +2840,9 @@ const field = (
 					L.band[i]! >= SOLID
 						? PIC_CLOTH
 						: L.hair[i]! >= SOLID ||
+							  // (Bald under his hair grown out of him: its lines
+							  // where it grows, not ink on his skin.)
+							  (bald && (L.hairLine?.[i] ?? 0) >= SOLID / 2) ||
 							  (L.hairBg[i]! >= SOLID &&
 									L.head[i]! < SOLID &&
 									L.ear[i]! < SOLID)
@@ -3029,7 +3075,8 @@ const field = (
 	// (The lines on his hair: shade in it, and on him under its edge - and
 	// on the hair behind his head where it shows, not behind his head, his
 	// ears or his hair.)
-	if (L.hairLine || L.hairBgLine) {
+	// (Bald under his hair grown out of him: none drawn on him.)
+	if (!bald && (L.hairLine || L.hairBgLine)) {
 		const m = new Float32Array(fine);
 		for (let k = 0; k < fine; k++) {
 			const bg =
@@ -3182,7 +3229,7 @@ const field = (
 				const u = clamp01((x - l) / Math.max(1, r - l));
 				c = [0, 1, 2].map((e) => round[0]![e]! * (1 - u) + round[1]![e]! * u);
 				a = PIC_CLOTH;
-			} else if (!tone.bald) {
+			} else if (!tone.bald && !bald) {
 				const X = L.x0 + (x + 0.5) * px;
 				const side = clamp01(Math.abs(X - HEAD_MID.x) / NAPE.across);
 				const on =
@@ -3209,13 +3256,16 @@ const field = (
 				pc = drawn(x, y);
 				pa = PIC_CLOTH;
 			} else if (cartoon && CARTOON.sideHair > 0 && !tone.long && head[k]) {
-				const on = tone.bald ? undefined : cutAt(Xs, Y, CARTOON.sideHair);
+				const on =
+					tone.bald || bald ? undefined : cutAt(Xs, Y, CARTOON.sideHair);
 				pc = on ?? tone.skin;
 				pa = on ? hairy : PIC_SKIN;
 			} else if (
 				head[k] &&
 				(!hairOn[k] || baldAt(L.x0 + (x + 0.5) * px, L.y0 + (y + 0.5) * px))
 			) {
+				pc = tone.skin;
+			} else if (vol[k] && bald) {
 				pc = tone.skin;
 			} else if (vol[k]) {
 				pc = tone.bald ? tone.hair : hairAt;
@@ -3285,6 +3335,189 @@ const field = (
 			data[o + 3] = PIC_SKIN;
 		}
 	}
+	// (Bald under his hair grown out of him: his scalp under his hair as
+	// drawn - his skin carried in from just past it, as faces.js shades it
+	// there - and how faded his hair is there kept in its place in the
+	// picture's fourth number instead - see GROWN_FADE.)
+	if (bald) {
+		const near = new Int32Array(fine).fill(-1);
+		const lum = (o: number) =>
+			data[o]! * 0.3 + data[o + 1]! * 0.59 + data[o + 2]! * 0.11;
+		const skinLum =
+			tone.skin[0] * 0.3 + tone.skin[1] * 0.59 + tone.skin[2] * 0.11;
+		for (let k = 0; k < fine; k++) {
+			const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
+			if (
+				known[k] &&
+				data[o + 3] === PIC_SKIN &&
+				L.head[k]! >= SOLID &&
+				lum(o) > skinLum * 0.6
+			) {
+				near[k] = k;
+			}
+		}
+		const far2 = (k: number, j: number) => {
+			const dx = (k % fw) - (j % fw);
+			const dy = Math.floor(k / fw) - Math.floor(j / fw);
+			return dx * dx + dy * dy;
+		};
+		const take = (k: number, n: number) => {
+			const j = near[n]!;
+			if (j >= 0 && (near[k]! < 0 || far2(k, j) < far2(k, near[k]!))) {
+				near[k] = j;
+			}
+		};
+		for (let y = 0; y < ph; y++) {
+			for (let x = 0; x < fw; x++) {
+				const k = y * fw + x;
+				if (x > 0) {
+					take(k, k - 1);
+				}
+				if (y > 0) {
+					take(k, k - fw);
+					if (x > 0) {
+						take(k, k - fw - 1);
+					}
+					if (x + 1 < fw) {
+						take(k, k - fw + 1);
+					}
+				}
+			}
+		}
+		for (let y = ph - 1; y >= 0; y--) {
+			for (let x = fw - 1; x >= 0; x--) {
+				const k = y * fw + x;
+				if (x + 1 < fw) {
+					take(k, k + 1);
+				}
+				if (y + 1 < ph) {
+					take(k, k + fw);
+					if (x + 1 < fw) {
+						take(k, k + fw + 1);
+					}
+					if (x > 0) {
+						take(k, k + fw - 1);
+					}
+				}
+			}
+		}
+		const hs = [0, 1, 2].map((c) => tone.hair[c]! - tone.skin[c]!);
+		const hk = hs[0]! ** 2 + hs[1]! ** 2 + hs[2]! ** 2;
+		const faded = !!tone.grow?.fade && hk > 0.006 * 255 * 255;
+		// (His hairline a zone - see hairGrown.ts ZONE: how far each pixel
+		// of his skin is from his hair as drawn, and how far in or out it
+		// comes there.)
+		const hairAt = new Uint8Array(fine);
+		for (let k = 0; k < fine; k++) {
+			hairAt[k] =
+				data[(Math.floor(k / fw) * pw + (k % fw)) * 4 + 3] === hairy ? 0 : 1;
+		}
+		const toHair = distances(hairAt, fw, ph);
+		// (Only along the edge of so much of his hair - not a lock of it
+		// drawn down his face, thin.)
+		const deep = new Uint8Array(fine);
+		for (let k = 0; k < fine; k++) {
+			deep[k] =
+				!hairAt[k] &&
+				near[k]! >= 0 &&
+				Math.sqrt(far2(k, near[k]!)) * fpx >= ZONE.deep
+					? 0
+					: 1;
+		}
+		const toDeep = distances(deep, fw, ph);
+		const out = ZONE.out * (cutOf(tone.grow?.id)?.ends ? ZONE.ends : 1);
+		const uneven = (k: number) => {
+			const u = ((k % fw) * fpx) / ZONE.every;
+			const v = (Math.floor(k / fw) * fpx) / ZONE.every;
+			const x0 = Math.floor(u);
+			const y0 = Math.floor(v);
+			const tx = smooth(u - x0);
+			const ty = smooth(v - y0);
+			const at = (x: number, y: number) => {
+				let r = Math.imul(x * 374761393 + y * 668265263, 1274126177);
+				r ^= r >>> 15;
+				return ((Math.imul(r, 2246822519) >>> 0) % 1000) / 999;
+			};
+			const n =
+				(at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) +
+				(at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+			return 1 + ZONE.uneven * (n - 0.5) * 2;
+		};
+		for (let k = 0; k < fine; k++) {
+			const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
+			const along = toDeep[k]! * fpx;
+			if (near[k] === k) {
+				// (His skin: single hairs past his hairline.)
+				const t =
+					along > ZONE.deep + out
+						? 1
+						: (toHair[k]! * fpx) / (out * uneven(k + 7));
+				if (t < 1) {
+					data[o + 3] = grownPic(ZONE.most * (1 - t) ** 1.2, false);
+				}
+				continue;
+			}
+			if (data[o + 3] !== hairy || near[k]! < 0) {
+				continue;
+			}
+			let f = 1;
+			if (faded && Math.max(data[o]!, data[o + 1]!, data[o + 2]!) > 0.1 * 255) {
+				let d = 0;
+				for (let c = 0; c < 3; c++) {
+					d += (data[o + c]! - tone.skin[c]!) * hs[c]!;
+				}
+				f = clamp01(d / hk);
+			}
+			const j = near[k]!;
+			const q = (Math.floor(j / fw) * pw + (j % fw)) * 4;
+			// (His hair thinning out toward his hairline.)
+			const zone =
+				along > ZONE.deep + 1
+					? 1
+					: ZONE.edge +
+						(1 - ZONE.edge) *
+							smooth((Math.sqrt(far2(k, j)) * fpx) / (ZONE.in * uneven(k)));
+			data[o] = data[q]!;
+			data[o + 1] = data[q + 1]!;
+			data[o + 2] = data[q + 2]!;
+			data[o + 3] = grownPic(
+				picGrown(
+					GROWN_FADE[0] + Math.round((GROWN_FADE[1] - GROWN_FADE[0]) * f),
+				) * zone,
+				f < 0.999,
+			);
+		}
+	}
+	let silSd: Float32Array | undefined;
+	if (sil) {
+		// (Its outline's outside, over the gaps between its tufts - a
+		// picked-out afro's: its shape, not its hairs - see hairMass.ts.)
+		const close = (cutOf(tone.grow?.id)?.shape === "round" ? 26 : 6) * scale;
+		const gap = distances(
+			sil.map((v) => 1 - v),
+			w,
+			h,
+		);
+		const fat = gap.map((d) => (d <= close ? 1 : 0));
+		const thin = distances(fat, w, h);
+		for (let k = 0; k < n; k++) {
+			sil[k] = thin[k]! > close ? 1 : sil[k]!;
+		}
+		const inS = units(distances(sil, w, h));
+		const outS = units(
+			distances(
+				sil.map((v) => 1 - v),
+				w,
+				h,
+			),
+		);
+		silSd = softened(
+			inS.map((d, k) => (d > 0 ? d : -outS[k]!)),
+			w,
+			h,
+			1.5 * scale,
+		);
+	}
 	return {
 		w,
 		h,
@@ -3307,6 +3540,7 @@ const field = (
 		beardTop,
 		parts: placed,
 		...(grown && { beard: grown }),
+		...(bald && silSd && { grow: tone.grow!, sil: silSd }),
 	};
 };
 
@@ -4019,6 +4253,8 @@ export const headField = field;
 export const headMeshes = (
 	F: HeadField,
 	cells: readonly number[] = HEAD_CELLS,
+	// His cut's cards, if it is groomed in them (see hairCards.ts).
+	kit?: CardsKit,
 ): HeadDeep => {
 	const meshes = cells.map((cell, lod) => mesh(F, cell, lod));
 	let reach = 0;
@@ -4031,6 +4267,36 @@ export const headMeshes = (
 		}
 	}
 	const beard = F.beard && beardBuild(F.beard, F, meshes);
+	// (His hair in cards over his skull - see hairCards.ts; or its mass
+	// round it - see hairMass.ts.)
+	const scalp =
+		kit && F.grow && F.sil
+			? scalpOf(
+					{ ...F, grow: F.grow, sil: F.sil },
+					meshes[0]!,
+					meshes[0]!.ears.points,
+					HEAD_POINT,
+				)
+			: undefined;
+	const cards =
+		scalp && kit && F.grow
+			? cardsBuild(scalp, kit, F.grow.id, F.grow.flip)
+			: undefined;
+	if (cards) {
+		reach = Math.max(reach, cards.reach);
+	}
+	const mass =
+		F.grow && F.sil && !cards
+			? massBuild(
+					{ ...F, grow: F.grow, sil: F.sil },
+					meshes[0]!,
+					meshes[0]!.ears.points,
+					HEAD_POINT,
+				)
+			: undefined;
+	if (mass) {
+		reach = Math.max(reach, mass.reach);
+	}
 	return {
 		pic: F.pic,
 		bump: F.bump,
@@ -4039,6 +4305,8 @@ export const headMeshes = (
 		reach,
 		beardTop: F.beardTop,
 		...(beard && { beard }),
+		...(mass && F.grow && { mass, grown: F.grow }),
+		...(cards && F.grow && { cards, grown: F.grow }),
 	};
 };
 export const headDeep = (

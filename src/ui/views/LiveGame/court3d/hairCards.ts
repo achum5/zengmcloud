@@ -1,0 +1,318 @@
+import type { GrownEar } from "./hairGrown.ts";
+import { FACES, type Scalp } from "./hairMass.ts";
+
+// HIS HAIR IN CARDS, as games draw hair (a groom of real strands, baked
+// onto strips that follow its locks - see tools/hair/README.md): each cut
+// groomed once on a man's skull, its strands rendered into a picture of
+// locks, and its cards laid over his scalp the way it is combed - each a
+// strip from its root out to where the cut ends, lying over the ones
+// under it like shingles. On each man's head they are laid onto his own
+// skull (as far off it as on the skull they were groomed on), only where
+// his hair grows (his hairline his own, his drawing's).
+//
+// A card's points: which way from the middle of the skull (see hairMass.ts
+// scalpOf), how far off the skull, and where on the picture of its locks
+// (across, root to tip). Each card a grid of them: so many rows root to
+// tip, so many across.
+
+export type CardsLod = {
+	cards: number;
+	rows: number;
+	across: number;
+	// (Seven numbers a point: the way out of him, x y z; how far off his
+	// skull; across the picture, down it; how far out of his hair, 0 at
+	// his scalp, 1 where it is cut.)
+	pts: Float32Array;
+};
+export type CardsKit = { lods: CardsLod[]; tiles: number };
+const PER = 7;
+
+// Its file: "HCD2", how many of its meshes, how many pictures of locks
+// side by side; each mesh, how many cards, rows, across, then its points
+// (seven 16-bit numbers each: the way out of him / 32767, how far off his
+// skull * 64, across the picture and down it / 32767, how far out of his
+// hair / 16384).
+export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
+	const v = new DataView(buf);
+	if (buf.byteLength < 8 || v.getUint32(0, true) !== 0x32444348) {
+		return;
+	}
+	const n = v.getUint16(4, true);
+	const tiles = v.getUint16(6, true);
+	let o = 8;
+	const lods: CardsLod[] = [];
+	for (let l = 0; l < n; l++) {
+		const cards = v.getUint16(o, true);
+		const rows = v.getUint8(o + 2);
+		const across = v.getUint8(o + 3);
+		o += 4;
+		const nv = cards * rows * across;
+		const pts = new Float32Array(nv * PER);
+		for (let i = 0; i < nv; i++) {
+			const q = o + i * 14;
+			pts[i * PER] = v.getInt16(q, true) / 32767;
+			pts[i * PER + 1] = v.getInt16(q + 2, true) / 32767;
+			pts[i * PER + 2] = v.getInt16(q + 4, true) / 32767;
+			pts[i * PER + 3] = v.getInt16(q + 6, true) / 64;
+			pts[i * PER + 4] = v.getInt16(q + 8, true) / 32767;
+			pts[i * PER + 5] = v.getInt16(q + 10, true) / 32767;
+			pts[i * PER + 6] = v.getInt16(q + 12, true) / 16384;
+		}
+		o += nv * 14;
+		lods.push({ cards, rows, across, pts });
+	}
+	return { lods, tiles };
+};
+
+// The cuts groomed in cards, and the version of each one's files.
+export const CARD_FILES: Record<string, { v: number }> = {
+	curly: { v: 1 },
+};
+export const cardsUrl = (id: string, ext: string) =>
+	`/img/hair/cards/${id}.${ext}?v=${CARD_FILES[id]?.v ?? 0}`;
+
+const loading = new Map<string, Promise<CardsKit | undefined>>();
+export const loadCards = (
+	id: string | undefined,
+): Promise<CardsKit | undefined> => {
+	if (!id || !CARD_FILES[id]) {
+		return Promise.resolve(undefined);
+	}
+	let got = loading.get(id);
+	if (!got) {
+		const mine = (async () => {
+			try {
+				const r = await fetch(cardsUrl(id, "bin"));
+				return r.ok ? parseCards(await r.arrayBuffer()) : undefined;
+			} catch {
+				return undefined;
+			}
+		})();
+		got = mine;
+		loading.set(id, mine);
+		void mine.then((kit) => {
+			if (!kit && loading.get(id) === mine) {
+				loading.delete(id);
+			}
+		});
+	}
+	return got;
+};
+
+// HIS SCALP ANY WAY OUT FROM THE MIDDLE OF HIS SKULL (between its points -
+// see hairMass.ts scalpOf): how far out his skull is, how much hair grows
+// there.
+export const scalpAt = (
+	s: Pick<Scalp, "N" | "grid" | "rs" | "dens">,
+	dx: number,
+	dy: number,
+	dz: number,
+): [number, number] => {
+	let best = 0;
+	let most = -Infinity;
+	FACES.forEach(([o], f) => {
+		const d = o[0] * dx + o[1] * dy + o[2] * dz;
+		if (d > most) {
+			most = d;
+			best = f;
+		}
+	});
+	const [, u, v] = FACES[best]!;
+	const a = (u[0] * dx + u[1] * dy + u[2] * dz) / most;
+	const b = (v[0] * dx + v[1] * dy + v[2] * dz) / most;
+	const N = s.N;
+	const fi = ((Math.atan(a) / (Math.PI / 4) + 1) / 2) * N;
+	const fj = ((Math.atan(b) / (Math.PI / 4) + 1) / 2) * N;
+	const i0 = Math.max(0, Math.min(N - 1, Math.floor(fi)));
+	const j0 = Math.max(0, Math.min(N - 1, Math.floor(fj)));
+	const tx = Math.max(0, Math.min(1, fi - i0));
+	const ty = Math.max(0, Math.min(1, fj - j0));
+	const G = s.grid[best]!;
+	const at = (arr: Float32Array, i: number, j: number) =>
+		arr[G[j * (N + 1) + i]!]!;
+	const bil = (arr: Float32Array) =>
+		(at(arr, i0, j0) * (1 - tx) + at(arr, i0 + 1, j0) * tx) * (1 - ty) +
+		(at(arr, i0, j0 + 1) * (1 - tx) + at(arr, i0 + 1, j0 + 1) * tx) * ty;
+	return [bil(s.rs), bil(s.dens)];
+};
+
+// A POINT OF HIS HAIR'S CARDS (numbers each): where it is; the way along
+// the card root to tip, and across it; where on the picture of its locks;
+// how far root to tip; how much hair grows at its root (his hairline);
+// and the way out of him there.
+export const CARD_POINT = 16;
+export type HairCards = {
+	id: string;
+	// The finest first (as his head's meshes).
+	lods: { points: Float32Array; idx: Uint16Array }[];
+	reach: number;
+	// His ear, as his cut goes round it (see hairGrown.ts SIDE).
+	ear: GrownEar;
+};
+// (A card whose root has less hair than so much is left off - his
+// hairline his own; till so much, it is smaller.)
+const ROOT = [0.3, 0.75] as const;
+// (Its rows no further out over his scalp than where so much grows.)
+const EDGE = 0.45;
+
+const sm = (a: number, b: number, x: number) => {
+	const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+	return t * t * (3 - 2 * t);
+};
+
+// HIS HAIR'S CARDS ON HIS SKULL: each laid as far off his skull as on the
+// skull it was groomed on, the way out from the middle of his skull it
+// was; mirrored if his hair is drawn mirrored.
+export const cardsBuild = (
+	scalp: Scalp,
+	kit: CardsKit,
+	id: string,
+	flip: boolean,
+): HairCards => {
+	const { C } = scalp;
+	let reach = 0;
+	const lods = kit.lods.map((L) => {
+		const per = L.rows * L.across;
+		const points: number[] = [];
+		const idx: number[] = [];
+		const pos = new Float32Array(per * 3);
+		for (let c = 0; c < L.cards; c++) {
+			const base = c * per;
+			// (Its root: the middle of its first row.)
+			const ro = (base + Math.floor(L.across / 2)) * PER;
+			const fx = flip ? -1 : 1;
+			const [, rootD] = scalpAt(
+				scalp,
+				L.pts[ro]! * fx,
+				L.pts[ro + 1]!,
+				L.pts[ro + 2]!,
+			);
+			if (rootD < ROOT[0]) {
+				continue;
+			}
+			const less = sm(ROOT[0], ROOT[1], rootD);
+			const mid = new Float32Array(L.rows * 3);
+			// (No further than his hair grows: a row out over his skin where
+			// none grows is where the one before it was - his hairline cut
+			// clean, as a barber lines it up.)
+			let rows = L.rows;
+			for (let row = 1; row < L.rows; row++) {
+				const m = (base + row * L.across + Math.floor(L.across / 2)) * PER;
+				const [, d] = scalpAt(
+					scalp,
+					L.pts[m]! * fx,
+					L.pts[m + 1]!,
+					L.pts[m + 2]!,
+				);
+				if (d < EDGE) {
+					rows = row;
+					break;
+				}
+			}
+			if (rows < 2) {
+				continue;
+			}
+			for (let k = 0; k < per; k++) {
+				const row = Math.min(rows - 1, Math.floor(k / L.across));
+				const o = (base + row * L.across + (k % L.across)) * PER;
+				const dx = L.pts[o]! * fx;
+				const dy = L.pts[o + 1]!;
+				const dz = L.pts[o + 2]!;
+				const [r] = scalpAt(scalp, dx, dy, dz);
+				const h = L.pts[o + 3]! * (0.55 + 0.45 * less);
+				pos[k * 3] = C[0] + dx * (r + h);
+				pos[k * 3 + 1] = C[1] + dy * (r + h);
+				pos[k * 3 + 2] = C[2] + dz * (r + h);
+			}
+			// (Narrower at his hairline: toward its middle.)
+			for (let row = 0; row < L.rows; row++) {
+				const m = row * L.across + Math.floor(L.across / 2);
+				mid[row * 3] = pos[m * 3]!;
+				mid[row * 3 + 1] = pos[m * 3 + 1]!;
+				mid[row * 3 + 2] = pos[m * 3 + 2]!;
+			}
+			if (less < 1) {
+				for (let k = 0; k < per; k++) {
+					const row = Math.floor(k / L.across);
+					for (let i = 0; i < 3; i++) {
+						pos[k * 3 + i] =
+							mid[row * 3 + i]! +
+							(pos[k * 3 + i]! - mid[row * 3 + i]!) * (0.5 + 0.5 * less);
+					}
+				}
+			}
+			const first = points.length / CARD_POINT;
+			const v0 = L.pts[base * PER + 5]!;
+			const vN = L.pts[(base + per - 1) * PER + 5]!;
+			for (let k = 0; k < rows * L.across; k++) {
+				const row = Math.floor(k / L.across);
+				const col = k % L.across;
+				const o = (base + k) * PER;
+				const p = k * 3;
+				// (Along: from the row before to the row after; across: from
+				// the point before to the point after - his mirror turns it.)
+				const ra = Math.max(0, row - 1);
+				const rb = Math.min(rows - 1, row + 1);
+				const ca = Math.max(0, col - 1);
+				const cb = Math.min(L.across - 1, col + 1);
+				const A = (ra * L.across + col) * 3;
+				const B = (rb * L.across + col) * 3;
+				const P = (row * L.across + ca) * 3;
+				const Q = (row * L.across + cb) * 3;
+				let ax = pos[B]! - pos[A]!;
+				let ay = pos[B + 1]! - pos[A + 1]!;
+				let az = pos[B + 2]! - pos[A + 2]!;
+				let al = Math.hypot(ax, ay, az) || 1;
+				ax /= al;
+				ay /= al;
+				az /= al;
+				let bx = (pos[Q]! - pos[P]!) * fx;
+				let by = (pos[Q + 1]! - pos[P + 1]!) * fx;
+				let bz = (pos[Q + 2]! - pos[P + 2]!) * fx;
+				al = Math.hypot(bx, by, bz) || 1;
+				bx /= al;
+				by /= al;
+				bz /= al;
+				const x = pos[p]!;
+				const y = pos[p + 1]!;
+				const z = pos[p + 2]!;
+				const ox = x - C[0];
+				const oy = y - C[1];
+				const oz = z - C[2];
+				const ol = Math.hypot(ox, oy, oz) || 1;
+				reach = Math.max(reach, Math.hypot(x, y, z));
+				points.push(
+					x,
+					y,
+					z,
+					ax,
+					ay,
+					az,
+					bx,
+					by,
+					bz,
+					L.pts[o + 4]!,
+					// (Shortened at his hairline: the whole of its picture, root
+					// to tip, over what is left of it.)
+					rows === L.rows ? L.pts[o + 5]! : v0 + ((vN - v0) * row) / (rows - 1),
+					L.pts[o + 6]!,
+					rootD,
+					ox / ol,
+					oy / ol,
+					oz / ol,
+				);
+			}
+			for (let row = 0; row < rows - 1; row++) {
+				for (let col = 0; col < L.across - 1; col++) {
+					const a = first + row * L.across + col;
+					const b = a + 1;
+					const d = a + L.across;
+					const e = d + 1;
+					idx.push(a, b, e, a, e, d);
+				}
+			}
+		}
+		return { points: new Float32Array(points), idx: new Uint16Array(idx) };
+	});
+	return { id, lods, reach, ear: scalp.ear };
+};

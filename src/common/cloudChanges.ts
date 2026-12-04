@@ -12,6 +12,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1014,
+		date: "2026-12-04",
+		text: "3D games: defenders don't leap at a shot from way off the play any more. Only a man right on the shooter goes up to contest it; one across the lane or out on the wing stays down.",
+	},
+	{
+		n: 1013,
+		date: "2026-12-04",
+		text: "3D Heads: curly hair is real hair now. Each curl is groomed strand by strand and laid over the player's own head in layers, stopping at his hairline, so it reads as a soft curly mass up close and from the broadcast camera. Other haircuts follow.",
+	},
+	{
 		n: 1012,
 		date: "2026-12-04",
 		text: "Faces on past seasons wear the jersey their team wore that season. A 2005 Celtic on his 2005 player page, game log, playoff series, season review or Compare Players wears the 2005 Celtics jersey (no Nike swoosh), not today's. Old replays dress the teams the same way. If a past season still shows today's jersey, press Apply Team Info in League Settings once.",

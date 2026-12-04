@@ -7,6 +7,7 @@ import {
 } from "./headGeo.ts";
 import { loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { loadParts } from "./faceParts.ts";
+import { loadCards } from "./hairCards.ts";
 
 // HIS HEAD WITH DEPTH BUILT OFF THE PAGE'S THREAD. His face's drawing in
 // layers is the page's work (faces.js draws in the page - see faces.ts
@@ -54,8 +55,10 @@ const build = async (layers: HeadLayers, tone: HeadTone) => {
 	// (A drawn head's parts objects of their own - see faceParts.ts.)
 	const kits =
 		tone.drawn && tone.parts ? await loadParts(tone.parts) : undefined;
+	// (His cut's cards, if it is groomed in them - see hairCards.ts.)
+	const cards = await loadCards(tone.grow?.id);
 	const field = headField(layers, tone, kits);
-	return field ? headMeshes(field) : undefined;
+	return field ? headMeshes(field, undefined, cards) : undefined;
 };
 
 // THE WORKER'S SIDE (see src/heads): each head built as it is asked for, and

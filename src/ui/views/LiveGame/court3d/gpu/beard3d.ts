@@ -309,7 +309,7 @@ export type BeardsGl = {
 
 // The noise its hairs are cut from: each point its own (tiled; blurred to
 // grey far off, so a beard far off is smooth, not sparkling).
-const noiseOnto = (gl: WebGL2RenderingContext) => {
+export const noiseOnto = (gl: WebGL2RenderingContext) => {
 	const t = gl.createTexture();
 	gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
 	gl.bindTexture(gl.TEXTURE_3D, t);

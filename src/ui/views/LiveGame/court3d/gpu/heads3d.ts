@@ -16,8 +16,31 @@ import {
 	PIC_SKIN,
 	PART3D,
 } from "../headGeo.ts";
+import type { GrownEar } from "../hairGrown.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
-import { beardDrop, type BeardsGl, beardsDraw, beardsOnto } from "./beard3d.ts";
+import {
+	beardDrop,
+	type BeardsGl,
+	beardsDraw,
+	beardsOnto,
+	noiseOnto,
+} from "./beard3d.ts";
+import {
+	grownCut,
+	grownGlsl,
+	type HairDrawn,
+	type HairsGl,
+	hairsDraw,
+	hairsOnto,
+	massVaos,
+} from "./hairGrown.ts";
+import {
+	type CardsDrawn,
+	type CardsGl,
+	cardsDraw,
+	cardsOnto,
+	cardsVaos,
+} from "./hairCards.ts";
 import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { attrib, buffer, compile, type Prog } from "./gl.ts";
@@ -290,8 +313,12 @@ uniform mat3 uSee;
 uniform vec3 uTint;
 uniform vec3 uSkin;
 uniform int uReal;
+// His hair grown out of his head (see hairGrown.ts): its color, and 1 -
+// under it his scalp, the roots of it, his skin showing through it where
+// it thins out; 0, his hair as painted.
+uniform vec4 uGrown;
 out vec4 oCol;
-${REAL_LIT}
+${REAL_LIT}${grownGlsl()}
 const vec3 IRIS_C = vec3(${IRIS.c.map(pic).join(", ")});
 const vec3 IRIS_RING = vec3(${IRIS.ring.map(pic).join(", ")});
 const vec3 IRIS_PUPIL = vec3(${IRIS.pupilC.map(pic).join(", ")});
@@ -334,6 +361,17 @@ void main() {
 		t = vec4(mix(skin, d.rgb, ink) * (1.0 - vUv.z), 1.0);
 	}
 	vec3 c = t.rgb;
+	// (Under his hair grown out of him: his scalp dark with its roots where
+	// it is thick, his skin where it thins out - its hairs over it.)
+	float grown = 0.0;
+	if (uGrown.w > 0.5 && vBack > -0.5 && abs(vBack - ${PART3D.back.toFixed(2)}) >= 0.1) {
+		grown = grownAt(uPic, vUv, vBack, vFace, vQ, 0.0, uGrown.rgb);
+		if (t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)}) {
+			float fair = smoothstep(0.25, 0.7, dot(uGrown.rgb, vec3(0.3, 0.59, 0.11)));
+			// (Under its cards, deep in the shade of them - see hairCards.ts.)
+			c = mix(c, uGrown.rgb * mix(0.5, 0.6, fair) * (uGrown.w > 1.5 ? mix(0.85, 1.3, fair) : 1.0), smoothstep(0.03, 0.6, grown));
+		}
+	}
 	// HIS EYES: through the opening of each, his eyeball (see headGeo.ts
 	// HeadEye) - what of it the way from the camera through here meets
 	// first, his iris on the front of it, ahead of him whichever way he is
@@ -395,6 +433,9 @@ void main() {
 		: t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)} ? ${REAL_HAIR} : ${REAL_CLOTH};
 	if (em > 0.5) {
 		mat = ${REAL_CLOTH};
+	}
+	if (uGrown.w > 0.5 && t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)} && (grown >= 0.5 || mat == ${REAL_HAIR})) {
+		mat = grown < 0.5 ? ${REAL_SKIN} : uGrown.w > 1.5 ? ${REAL_CLOTH} : ${REAL_HAIR};
 	}
 	vec3 n = normalize(vN);
 	// (The front of him as finely as it is shaped, the way it faces at each
@@ -550,7 +591,15 @@ void main() {
 // draws it: one vertex array serves them all.)
 const LOCS = ["aPos", "aNor", "aUv", "aBack"] as const;
 
-type Lod = { vao: WebGLVertexArrayObject; n: number; head: number };
+type Lod = {
+	vao: WebGLVertexArrayObject;
+	n: number;
+	head: number;
+	// His hair's triangles, grown out of them (see hairGrown.ts).
+	hair?: { vao: WebGLVertexArrayObject; n: number };
+	// His hair's cards (see hairCards.ts).
+	cards?: { vao: WebGLVertexArrayObject; n: number };
+};
 type Made = {
 	tex: WebGLTexture;
 	bump: WebGLTexture;
@@ -559,6 +608,8 @@ type Made = {
 	iris: Float32Array;
 	bufs: WebGLBuffer[];
 	lods: Lod[];
+	// His ear, as his grown hair is cut round it (see hairGrown.ts).
+	ear?: GrownEar;
 	// His cap's peak, and his team's logo for its crown (see capGeo.ts).
 	peak?: Lod;
 	crest?: WebGLTexture;
@@ -572,6 +623,12 @@ export type HeadsGl = {
 	frame: number;
 	// Their beards, real hair (see beard3d.ts): made when first wanted.
 	beards?: BeardsGl;
+	// Their hair grown out of their heads (see hairGrown.ts), and the noise
+	// its hairs are cut from: made when first wanted.
+	hairs?: HairsGl;
+	noise?: WebGLTexture;
+	// Their hair in cards (see hairCards.ts): made when first wanted.
+	cards?: CardsGl;
 };
 // (A head not drawn for so many frames is let go - unless its page copy
 // already is: see onCardIn.)
@@ -631,6 +688,12 @@ const drop = (gl: WebGL2RenderingContext, m: Made) => {
 	}
 	for (const l of m.lods) {
 		gl.deleteVertexArray(l.vao);
+		if (l.hair) {
+			gl.deleteVertexArray(l.hair.vao);
+		}
+		if (l.cards) {
+			gl.deleteVertexArray(l.cards.vao);
+		}
 	}
 	if (m.peak) {
 		gl.deleteVertexArray(m.peak.vao);
@@ -647,6 +710,9 @@ export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 		}
 	}
 	h.made.clear();
+	if (h.noise) {
+		gl.deleteTexture(h.noise);
+	}
 	gl.deleteProgram(h.prog.p);
 	if (h.cap) {
 		gl.deleteProgram(h.cap.p);
@@ -702,7 +768,19 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	gl.activeTexture(gl.TEXTURE0 + UNIT);
 	const bufs: WebGLBuffer[] = [];
-	const lods = deep.meshes.map((m) => {
+	const ear = deep.grown && (deep.mass?.ear ?? deep.cards?.ear);
+	// (His hair's mass round his skull, each of its meshes - see
+	// hairMass.ts.)
+	const masses = deep.grown && deep.mass ? massVaos(gl, deep.mass) : [];
+	for (const mv of masses) {
+		bufs.push(...mv.bufs);
+	}
+	// (Or its cards - see hairCards.ts.)
+	const cardVaos = deep.grown && deep.cards ? cardsVaos(gl, deep.cards) : [];
+	for (const cv of cardVaos) {
+		bufs.push(...cv.bufs);
+	}
+	const lods = deep.meshes.map((m, li) => {
 		const vao = gl.createVertexArray();
 		gl.bindVertexArray(vao);
 		// (His ears with his head, after it.)
@@ -723,7 +801,16 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 		attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
 		const idx = buffer(gl, order, gl.ELEMENT_ARRAY_BUFFER);
 		bufs.push(pts, idx);
-		return { vao, n: order.length, head: m.idx.length };
+		const lod: Lod = { vao, n: order.length, head: m.idx.length };
+		const mv = masses[Math.min(li, masses.length - 1)];
+		if (mv && mv.n > 0) {
+			lod.hair = { vao: mv.vao, n: mv.n };
+		}
+		const cv = cardVaos[Math.min(li, cardVaos.length - 1)];
+		if (cv && cv.n > 0) {
+			lod.cards = { vao: cv.vao, n: cv.n };
+		}
+		return lod;
 	});
 	const eye = new Float32Array(8);
 	const iris = new Float32Array(2);
@@ -731,7 +818,16 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 		eye.set([e.x, e.y, e.z, e.r], k * 4);
 		iris[k] = e.iris;
 	});
-	const made: Made = { tex, bump, eye, iris, bufs, lods, seen: h.frame };
+	const made: Made = {
+		tex,
+		bump,
+		eye,
+		iris,
+		bufs,
+		lods,
+		seen: h.frame,
+		...(ear && { ear }),
+	};
 	const cap = deep.cap;
 	if (cap) {
 		const peak = capPeak(deep);
@@ -817,6 +913,8 @@ export const headsDeepDraw = (
 		gl.activeTexture(gl.TEXTURE0 + MAN_BONES_UNIT);
 		gl.bindTexture(gl.TEXTURE_2D, bones);
 	}
+	const hairs: HairDrawn[] = [];
+	const cards: CardsDrawn[] = [];
 	for (const head of heads) {
 		let m = h.made.get(head.deep);
 		if (!m) {
@@ -829,7 +927,45 @@ export const headsDeepDraw = (
 			gl.useProgram(h.prog.p);
 		}
 		m.seen = h.frame;
-		const lod = m.lods[headLod(head.r, m.lods.length)]!;
+		const li = headLod(head.r, m.lods.length);
+		const lod = m.lods[li]!;
+		const grown = head.deep.grown;
+		if (grown && (lod.hair || lod.cards) && m.ear) {
+			if (lod.hair) {
+				hairs.push({
+					head,
+					grown,
+					ear: m.ear,
+					tex: m.tex,
+					vao: lod.hair.vao,
+					n: lod.hair.n,
+					lod: li,
+				});
+			}
+			if (lod.cards) {
+				cards.push({
+					head,
+					id: grown.id,
+					color: grown.color,
+					coil: grown.coil,
+					vao: lod.cards.vao,
+					n: lod.cards.n,
+				});
+			}
+			gl.uniform4f(
+				u("uGrown"),
+				grown.color[0] / 255,
+				grown.color[1] / 255,
+				grown.color[2] / 255,
+				lod.cards ? 2 : 1,
+			);
+			const [cu, ea, c2] = grownCut(grown, m.ear);
+			gl.uniform4f(u("uCut"), ...cu);
+			gl.uniform4f(u("uCut2"), ...c2);
+			gl.uniform4f(u("uEar"), ...ea);
+		} else {
+			gl.uniform4f(u("uGrown"), 0, 0, 0, 0);
+		}
 		// (None on a sculpted head: as fine as its meshes.)
 		const fine = head.deep.sculpted
 			? 0
@@ -857,6 +993,21 @@ export const headsDeepDraw = (
 		gl.uniform1i(u("uMRow"), head.row);
 		gl.uniform1i(u("uCap"), m.peak ? 1 : 0);
 		gl.drawElements(gl.TRIANGLES, lod.n, gl.UNSIGNED_SHORT, 0);
+	}
+	// Their hair, grown out of them (see hairGrown.ts).
+	if (hairs.length > 0) {
+		gl.bindVertexArray(null);
+		h.hairs ??= hairsOnto(gl);
+		h.noise ??= noiseOnto(gl);
+		hairsDraw(gl, h.hairs, hairs, h.noise, view, tint, real);
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
+	}
+	// Their hair in cards (see hairCards.ts).
+	if (cards.length > 0) {
+		gl.bindVertexArray(null);
+		h.cards ??= cardsOnto(gl);
+		cardsDraw(gl, h.cards, cards, view, tint, real);
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
 	}
 	// Their beards, over them (see beard3d.ts).
 	if (heads.some((head) => head.deep.beard)) {

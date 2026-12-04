@@ -1,0 +1,37 @@
+# Hair cards (3D grown hair, groomed and baked)
+
+How a haircut gets its cards (src/ui/views/LiveGame/court3d/hairCards.ts):
+
+1. `curl_tiles.py` grooms its locks as real strands (Blender hair curves) and
+   renders them with Cycles, side by side as tiles: once lit (`MODE=lit`,
+   Principled Hair BSDF, white, a soft key light from over the card: its own
+   light and shade among the strands) and once for which way each strand
+   runs (`MODE=tan`). Needs `bpy` (`python3 -m venv X && X/bin/pip install bpy
+   numpy pillow`; no Blender install). ~2 min at 96 samples on 4 cores.
+2. `merge.py lit.png tan.png tiles.png`: R = lit shade, G/B = strand way
+   across/along the card, A = coverage.
+3. `groom.py ref-scalp.json <cut> cards.json`: lays the cards over the
+   reference skull (`ref-scalp.json`, what hairMass.ts `scalpOf` gives for a
+   Drawn 3D head): how long the cut is over each part of the scalp (CUTS), the
+   way it is combed (from its whorl), roots Poisson-disc spaced, each card a
+   strip from its root out over the scalp in layers, ends a little past the
+   cut. Three sets, finest first (heads3d.ts headLod).
+4. `pack.py cards.json tiles.png public/img/hair/cards`: `<cut>.bin` (the
+   cards: way out from the skull's middle, height off the skull, picture
+   place, how far out of the hair) and `<cut>.<level>.png` (the picture and
+   its smaller sizes, each keeping as much coverage as the biggest; color
+   pushed into the empty texels so no dark fringes).
+
+Then list the cut in `CARD_FILES` (bump `v` when its files change). In game
+each card point is laid on the man's own skull (as far off it as on the
+reference), only where his hair grows (his drawing's hairline), mirrored
+with his drawing.
+
+Curly (the first cut): `MODE=lit SAMPLES=96 python curl_tiles.py lit.png &&
+MODE=tan SAMPLES=8 python curl_tiles.py tan.png && python merge.py lit.png
+tan.png tiles.png && python groom.py ref-scalp.json curly cards.json && python
+pack.py cards.json tiles.png ../../public/img/hair/cards`.
+
+`ref-scalp.json` is `scalpOf`'s `C`, `dirs`, `rs`, `dens`, `rootN`, `ear`,
+`top` for one Drawn 3D head (seed 11, curly). Dump it again the same way if
+the skull in headGeo.ts changes.
