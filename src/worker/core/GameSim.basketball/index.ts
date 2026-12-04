@@ -268,6 +268,14 @@ class GameSim extends GameSimBase {
 
 	ratingArrayCache: number[];
 
+	// Added to a player's three-point composite when deciding whether he
+	// shoots a three (not whether it goes in). College games
+	// (collegeLevel/simGame.ts) set it so a college shooter takes threes as
+	// often as a pro who stands where he does among his peers.
+	threePointTendencyShift: number;
+	// Seconds on a full shot clock: 24, or 30 in college games.
+	shotClock: number;
+
 	// A player's fractional skills do not change during a game, and synergy is
 	// recomputed on every substitution, so compute each man's eight sigmoids
 	// once.
@@ -287,6 +295,8 @@ class GameSim extends GameSimBase {
 		allStarGame,
 		baseInjuryRate,
 		neutralSite,
+		threePointTendencyShift,
+		shotClock,
 	}: {
 		gid: number;
 		day?: number;
@@ -296,6 +306,8 @@ class GameSim extends GameSimBase {
 		allStarGame: boolean;
 		baseInjuryRate: number;
 		neutralSite: boolean;
+		threePointTendencyShift?: number;
+		shotClock?: number;
 	}) {
 		super({
 			gid,
@@ -305,9 +317,12 @@ class GameSim extends GameSimBase {
 			neutralSite,
 		});
 		this.playByPlay = new PlayByPlayLogger(doPlayByPlay);
-		this.playByPlay.shotClockSource = () => SHOT_CLOCK - this.possessionLength;
+		this.shotClock = shotClock ?? SHOT_CLOCK;
+		this.playByPlay.shotClockSource = () =>
+			this.shotClock - this.possessionLength;
 
 		this.team = teams; // If a team plays twice in a day, this needs to be a deep copy
+		this.threePointTendencyShift = threePointTendencyShift ?? 0;
 
 		// A plan is followed only where the league runs them, never in the
 		// All-Star game, and only once a team has taken control of its own.
@@ -788,11 +803,18 @@ class GameSim extends GameSimBase {
 			this.team[this.o].stat.pts - this.team[this.d].stat.pts;
 
 		// Run out the clock if winning
-		if (period >= this.numPeriods && this.t <= 24 && pointDifferential > 0) {
+		if (
+			period >= this.numPeriods &&
+			this.t <= this.shotClock &&
+			pointDifferential > 0
+		) {
 			return "runOutClock" as const;
 		}
 
-		if (this.t <= 26 && (period < this.numPeriods || pointDifferential >= 0)) {
+		if (
+			this.t <= this.shotClock + 2 &&
+			(period < this.numPeriods || pointDifferential >= 0)
+		) {
 			return "holdForLastShot" as const;
 		}
 
@@ -1714,7 +1736,10 @@ class GameSim extends GameSimBase {
 				if (this.t < 2) {
 					dt = uniform(0, this.t);
 				} else {
-					dt = uniform(1, Math.min(this.t, SHOT_CLOCK - this.possessionLength));
+					dt = uniform(
+						1,
+						Math.min(this.t, this.shotClock - this.possessionLength),
+					);
 				}
 			}
 			this.advanceClockSeconds(dt);
@@ -1872,16 +1897,21 @@ class GameSim extends GameSimBase {
 		tipInFromOutOfBounds: boolean;
 		putBack: boolean;
 	}) {
-		let shootingThreePointerScaled = p.compositeRating.shootingThreePointer;
-
 		// Too many players shooting 3s at the high end - scale 0.55-1.0 to 0.55-0.85
-		if (shootingThreePointerScaled > 0.55) {
-			shootingThreePointerScaled =
-				0.55 + (shootingThreePointerScaled - 0.55) * (0.3 / 0.45);
-		}
+		const scaleHigh = (rating: number) =>
+			rating > 0.55 ? 0.55 + (rating - 0.55) * (0.3 / 0.45) : rating;
+		const shootingThreePointerScaled = scaleHigh(
+			p.compositeRating.shootingThreePointer,
+		);
 
 		// Too many players shooting 3s at the low end - scale 0.35-0.45 to 0.1-0.45, and 0-0.35 to 0-0.1
-		let shootingThreePointerScaled2 = shootingThreePointerScaled;
+		let shootingThreePointerScaled2 =
+			this.threePointTendencyShift === 0
+				? shootingThreePointerScaled
+				: scaleHigh(
+						p.compositeRating.shootingThreePointer +
+							this.threePointTendencyShift,
+					);
 		if (shootingThreePointerScaled2 < 0.35) {
 			shootingThreePointerScaled2 =
 				0 + shootingThreePointerScaled2 * (0.1 / 0.35);
@@ -2072,7 +2102,10 @@ class GameSim extends GameSimBase {
 
 		// Ball is already in frontcourt. How long until the shot goes up?
 		let lowerLimit = Math.min(this.t / 2, 2);
-		let upperLimit = Math.min(SHOT_CLOCK - this.possessionLength, this.t - 0.1);
+		let upperLimit = Math.min(
+			this.shotClock - this.possessionLength,
+			this.t - 0.1,
+		);
 		if (upperLimit < 0) {
 			lowerLimit = 0;
 			upperLimit = 0;

@@ -1,0 +1,197 @@
+import { afterAll, assert, beforeAll, describe, test } from "vitest";
+import { compileCourt } from "./director.ts";
+import { floorSpotOf } from "./evaluate.ts";
+import { shotWindows, withFloor } from "./floor/inGame.ts";
+import { COURT_H, rimX } from "./geometry.ts";
+import {
+	GLASS_LAST,
+	GLASS_LATEST,
+	type GlassSide,
+	glassAt,
+	glassDraws,
+	glassFrom,
+	glassSpot,
+} from "./glass.ts";
+import { setNets } from "./learned/load.ts";
+import { type Nets, parseNets } from "./learned/nets.ts";
+import { fakeGame, gidOf } from "./testGame.ts";
+
+describe("3D game: the glass after a jumper, as NBA men played it", () => {
+	test("theirs collapse on the rim, the shooter's far men get back, a better rebounder goes nearer in", () => {
+		// (At the median draw, 0.6 s after it gets to the rim: NBA defenders
+		// 12 ft out were about 4 ft nearer it; the shooter's men out past
+		// 26 ft were on their way back.)
+		const R = 0;
+		const A = 1100;
+		const at = (side: GlassSide, d0: number, u: number) =>
+			glassAt(
+				side,
+				d0,
+				{ out: Array(7).fill(u), round: Array(7).fill(0.5) },
+				R,
+				A,
+				A + GLASS_LAST,
+			).out;
+		assert.isBelow(at(1, 12, 0.5), -3);
+		assert.isAbove(at(0, 28, 0.5), 1.5);
+		// (Theirs on the shooter went on out after him through the contest.)
+		assert.isAbove(at(2, 20, 0.5), 2);
+		assert.isBelow(at(1, 12, 0.1), at(1, 12, 0.9));
+		const half = { out: Array(7).fill(0.5), round: Array(7).fill(0.5) };
+		assert.strictEqual(glassAt(1, 12, half, R, A, R).out, 0);
+		assert.strictEqual(glassAt(1, 12, half, R, A, R).round, 0);
+		// (Still going on round and in or out after it, to 1.5 s.)
+		const t = (ms: number) => glassAt(0, 10, half, R, A, A + ms);
+		assert.notEqual(t(900).round, t(1500).round);
+		assert.deepEqual(t(GLASS_LATEST), t(GLASS_LATEST + 2000));
+		// (A good rebounder nearer in than a poor one; standing still at the
+		// release, about the middle.)
+		const stood = { d0: 12, vr: 0, vt: 0 };
+		const good = glassDraws(1, stood, 0.5, 0.5, 1).out.at(-1)!;
+		const poor = glassDraws(1, stood, 0.5, 0.5, 0).out.at(-1)!;
+		assert.isBelow(good, poor);
+		const still = glassDraws(1, stood, 0.5, 0.5, undefined);
+		for (const u of [...still.out, ...still.round]) {
+			assert.closeTo(u, 0.5, 0.2);
+		}
+		// (On his way in at 10 ft/s as it goes up: well in, most of all in the
+		// first half second; on his way out, well out; on his way round toward
+		// the middle, on round it.)
+		const rush = glassDraws(1, { d0: 12, vr: -10, vt: 0 }, 0.5, 0.5, undefined);
+		assert.isBelow(rush.out[0]!, 0.1);
+		assert.isBelow(rush.out[3]!, rush.out[0]! + 0.3);
+		assert.isAbove(
+			glassDraws(0, { d0: 20, vr: 8, vt: 0 }, 0.5, 0.5, undefined).out[0]!,
+			0.9,
+		);
+		assert.isBelow(
+			glassDraws(1, { d0: 12, vr: 0, vt: -6 }, 0.5, 0.5, undefined).round[0]!,
+			0.2,
+		);
+	});
+
+	test("how fast he goes in and round, read as the table reads it", () => {
+		const H = { x: 5.25, y: COURT_H / 2 };
+		// (On the left wing 15 ft out, coming straight in at 5 ft/s.)
+		const P = { x: H.x + 9, y: H.y + 12 };
+		const u = { x: -9 / 15, y: -12 / 15 };
+		const f = glassFrom(P, { x: u.x * 5, y: u.y * 5 }, H);
+		assert.closeTo(f.d0, 15, 1e-9);
+		assert.closeTo(f.vr, -5, 0.05);
+		assert.closeTo(f.vt, 0, 0.05);
+		// (Across toward the middle at 4 ft/s, round it.)
+		const g = glassFrom(P, { x: -u.y * 4, y: u.x * 4 }, H);
+		assert.isBelow(g.vt, -3.5);
+	});
+
+	test("where that has him: along the line to the rim, round toward the middle, never through it or off the floor", () => {
+		const H = { x: 88.75, y: COURT_H / 2 };
+		// (Out on the right wing, 15 ft: in 5 ft, round 20 degrees toward the
+		// middle.)
+		const P = {
+			x: H.x - 15 * Math.cos(Math.PI / 3),
+			y: H.y + 15 * Math.sin(Math.PI / 3),
+		};
+		const Q = glassSpot(P, H, { out: -5, round: (-20 * Math.PI) / 180 });
+		assert.closeTo(Math.hypot(Q.x - H.x, Q.y - H.y), 10, 1e-6);
+		assert.closeTo(
+			Math.atan2(Q.y - H.y, H.x - Q.x),
+			(40 * Math.PI) / 180,
+			1e-6,
+		);
+		const In = glassSpot(P, H, { out: -40, round: 0 });
+		assert.isAtLeast(Math.hypot(In.x - H.x, In.y - H.y), 1.4);
+		const Corner = glassSpot({ x: 93, y: 49 }, H, { out: 10, round: 0 });
+		assert.isAtMost(Corner.x, 93.5);
+		assert.isAtMost(Corner.y, 49.5);
+	});
+});
+
+describe("3D game: the glass in a staged game", () => {
+	const importNode = (name: string) => import(/* @vite-ignore */ name);
+	let N: Nets;
+	beforeAll(async () => {
+		const fs = await importNode("node:fs");
+		const buf: Uint8Array = fs.readFileSync(
+			"public/img/possessions/engine.bin",
+		);
+		N = parseNets(
+			buf.buffer.slice(
+				buf.byteOffset,
+				buf.byteOffset + buf.byteLength,
+			) as ArrayBuffer,
+		);
+		setNets(N);
+	});
+	afterAll(() => {
+		setNets(undefined);
+	});
+
+	test("on a jumper theirs go in toward the rim, every man on his way there at a man's pace, none stood waiting for it", () => {
+		const seed = "glass";
+		const { events, players } = fakeGame(seed, 60);
+		const tl = compileCourt({
+			events,
+			players,
+			gid: gidOf(seed),
+			step: true,
+			possession: true,
+		});
+		const wins = shotWindows(tl, events, 24_000);
+		const { played } = withFloor(tl, events, players, gidOf(seed), N);
+		const went: number[] = [];
+		const fast: string[] = [];
+		// (Tenths the nine stood - under a tenth of a foot - from 0.3 s after
+		// it gets to the rim to 1.2 s: NBA men 3-5%.)
+		let stood = 0;
+		let tenths = 0;
+		for (const w of wins) {
+			if (w.lose || !played.some(([, r]) => r === w.release)) {
+				continue;
+			}
+			const rim = { x: rimX(w.team), y: COURT_H / 2 };
+			if (Math.hypot(w.at.x - rim.x, w.at.y - rim.y) < 12) {
+				continue;
+			}
+			const shot = tl.ball.find(
+				(b) => b.kind === "fly" && b.t0 === w.release && !("pid" in b.to),
+			);
+			if (shot?.kind !== "fly") {
+				continue;
+			}
+			for (const tr of tl.tracks.values()) {
+				if (tr.pid < 0 || tr.pid === w.shooter) {
+					continue;
+				}
+				for (let t = w.release; t < w.release + 3000; t += 100) {
+					const a = floorSpotOf(tr, t);
+					const b = floorSpotOf(tr, t + 100);
+					if (a && b && Math.hypot(b.x - a.x, b.y - a.y) > 3.4) {
+						fast.push(`${tr.pid} at ${Math.round(t)}`);
+					}
+				}
+				for (let t = shot.t1 + 300; t < shot.t1 + 1200; t += 100) {
+					const a = floorSpotOf(tr, t);
+					const b = floorSpotOf(tr, t + 100);
+					if (a && b) {
+						tenths += 1;
+						stood += Math.hypot(b.x - a.x, b.y - a.y) < 0.1 ? 1 : 0;
+					}
+				}
+				const P = floorSpotOf(tr, w.release);
+				const Q = floorSpotOf(tr, shot.t1 + GLASS_LAST);
+				if (tr.team !== w.team && P && Q) {
+					const d0 = Math.hypot(P.x - rim.x, P.y - rim.y);
+					if (d0 >= 8 && d0 < 16) {
+						went.push(Math.hypot(Q.x - rim.x, Q.y - rim.y) - d0);
+					}
+				}
+			}
+		}
+		assert.deepEqual(fast, []);
+		assert.isBelow(stood / tenths, 0.12);
+		assert.isAtLeast(went.length, 10);
+		went.sort((a, b) => a - b);
+		assert.isBelow(went[Math.floor(went.length / 2)]!, -1.5);
+	}, 600_000);
+});

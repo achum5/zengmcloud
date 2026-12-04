@@ -3,14 +3,22 @@ import { COLLEGE_SEASONS, schoolInfoCacheOf } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
-import { realGauss } from "../../../common/random.ts";
+import { realGauss, shuffle } from "../../../common/random.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { league, player } from "../index.ts";
 import limitRating from "../player/limitRating.ts";
-import { declareChance, proReadiness } from "../college/offseason.ts";
 import { collegeStarsForPercentile } from "../college/util.ts";
+import {
+	collegeFeedsDraft,
+	isFromCollege,
+	OVERSEAS_SHARE,
+	overseasTarget,
+	pickDeclarers,
+	pickOverseas,
+} from "./draftClass.ts";
+import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import type { Player } from "../../../common/types.ts";
 
 // Setting up a pro league's college level: the schools in their conferences
@@ -59,39 +67,80 @@ const lowerRatings = (p: PlayerWithoutKey, by: number) => {
 	}
 };
 
-// A player who enrolled `classIndex` seasons ago (0 = freshman).
-const genPlayer = async (classIndex: number, scoutingLevel: number) => {
-	const season = g.get("season");
+// A freshman is 19 by the spring the season is named for, the youngest a
+// draft prospect can be (draftAges).
+export const FRESHMAN_AGE = 19;
+
+// An incoming freshman for the season `year0`, his ratings as of then.
+// player.develop takes his age from his ratings' season, so it has to be
+// the season he's playing (and is moved along every preseason).
+export const genFreshman = async (year0: number, scoutingLevel: number) => {
 	const name = await player.name();
 	const p = player.generate(
 		PLAYER.COLLEGE,
-		18,
-		season - classIndex + COLLEGE_SEASONS - 1,
-		true,
+		FRESHMAN_AGE,
+		year0 + COLLEGE_SEASONS - 1,
+		false,
 		scoutingLevel,
 		name,
 	);
+	p.born.year = year0 - FRESHMAN_AGE;
+	p.ratings[0].season = year0;
 	p.college = "";
 	await player.develop(p, 0);
 	return p;
 };
 
-// Players generated the normal way are all pro prospects: a pro draft class
-// is about 70 deep, a high school class twenty times that. Beyond the top of
-// the class, ratings drop off down to walk-on level at the bottom.
-export const calibrateClass = async (players: PlayerWithoutKey[]) => {
-	for (const p of players) {
-		p.value = player.value(p, { ovrMean: 47, ovrStd: 10 });
-	}
-	const sorted = [...players].sort((a, b) => b.value - a.value);
-	const top = 40;
-	const n = sorted.length;
-	for (const [i, p] of sorted.entries()) {
-		if (i < top) {
-			continue;
+// A player who enrolled `classIndex` seasons ago (0 = freshman): made a
+// freshman now, then developed (and aged) a season at a time by
+// genRosters.
+const genPlayer = async (scoutingLevel: number) => {
+	return genFreshman(g.get("season"), scoutingLevel);
+};
+
+// Players generated the normal way are all pro prospects, a high school
+// class about twenty times a pro draft class. A pro class's worth of them,
+// picked at random so they're as good as a normal class (the best of a much
+// bigger pool would be far better), stay as they are; the rest are made
+// worse, none of them starting out better than the bottom of a draft class.
+export const PROS_PER_CLASS = () =>
+	Math.round(getDraftClassSize().baseNumPlayers * (1 - OVERSEAS_SHARE));
+
+// A 19-year-old's ovr near the bottom of a normal draft class, and how much
+// worse than he'd have been everyone else is at least.
+const NON_PRO_OVR_CAP = 17;
+const NON_PRO_MIN_DROP = 9;
+
+export const calibrateClass = async (
+	players: PlayerWithoutKey[],
+	pros: number = PROS_PER_CLASS(),
+) => {
+	const shuffled = [...players];
+	shuffle(shuffled);
+
+	// About one special player a class, as a normal draft class has
+	// (genPlayersWithoutSaving): a chance for each of the top few.
+	const chances = Math.round((4 / 70) * pros);
+	const best = shuffled
+		.slice(0, pros)
+		.sort((a, b) => last(b.ratings).pot - last(a.ratings).pot);
+	for (const p of best.slice(0, chances)) {
+		if (Math.random() < 1 / chances) {
+			player.bonus(p);
+			await player.develop(p, 0);
 		}
-		lowerRatings(p, 20 * ((i - top) / Math.max(1, n - top)) ** 0.4);
+	}
+
+	for (const p of shuffled.slice(pros)) {
+		const ratings = last(p.ratings);
+		// ovr moves about 1.2 for each rating point.
+		lowerRatings(
+			p,
+			Math.max(NON_PRO_MIN_DROP, (ratings.ovr - NON_PRO_OVR_CAP) / 1.2),
+		);
 		await player.develop(p, 0);
+	}
+	for (const p of players) {
 		p.value = player.value(p, { ovrMean: 47, ovrStd: 10 });
 	}
 };
@@ -130,6 +179,7 @@ export const placeClass = (
 		const s = pickWeighted(open, (s2) => Math.exp(s2.prestige / 15));
 		openSpots.set(s.sid, openSpots.get(s.sid)! - 1);
 		p.tid = PLAYER.COLLEGE;
+		p.draft.year = year0 + COLLEGE_SEASONS - 1;
 		p.school = {
 			sid: s.sid,
 			year0,
@@ -142,7 +192,11 @@ export const placeClass = (
 
 // Five classes on every roster, as if the league had always been running:
 // older classes have already lost their pro prospects to the draft.
-export const genRosters = async (schools: School[]) => {
+export const genRosters = async (
+	schools: School[],
+	// Spots already taken in each class (by its first season) at each school.
+	taken: Map<number, Map<number, number>> = new Map(),
+) => {
 	const season = g.get("season");
 	const classSize = classSizeFor(schools.length);
 	const perClass = [3, 3, 3, 3, 2];
@@ -153,25 +207,37 @@ export const genRosters = async (schools: School[]) => {
 			Math.min(classSize, perClass[classIndex]! * schools.length * 1.25),
 		);
 		for (let i = 0; i < poolSize; i++) {
-			pool.push(await genPlayer(classIndex, 0));
+			pool.push(await genPlayer(0));
 		}
-		await calibrateClass(pool);
+		// The pros from made-up draft classes are already in this class.
+		const takenHere = taken.get(season - classIndex);
+		let converted = 0;
+		for (const n of takenHere?.values() ?? []) {
+			converted += n;
+		}
+		await calibrateClass(pool, Math.max(0, PROS_PER_CLASS() - converted));
 		for (const p of pool) {
 			await player.develop(p, classIndex, true);
+			p.ratings[0].season = season;
 			p.value = player.value(p, { ovrMean: 47, ovrStd: 10 });
 		}
-		const stayed = pool.filter(
-			(p) =>
-				classIndex === 0 ||
-				Math.random() >=
-					Math.min(
-						0.98,
-						declareChance(proReadiness(p as Player), classIndex) * classIndex,
-					),
-		);
+		// Those who'd have declared already are gone.
+		let stayed = pool;
+		for (let year = 1; year <= classIndex; year++) {
+			const declared = new Set(
+				pickDeclarers(
+					stayed.map((p) => ({ p, year })),
+					PROS_PER_CLASS(),
+				),
+			);
+			stayed = stayed.filter((p) => !declared.has(p));
+		}
 		stayed.sort((a, b) => b.value - a.value);
 		const openSpots = new Map(
-			schools.map((s) => [s.sid, perClass[classIndex]!]),
+			schools.map((s) => [
+				s.sid,
+				Math.max(0, perClass[classIndex]! - (takenHere?.get(s.sid) ?? 0)),
+			]),
 		);
 		players.push(
 			...placeClass(stayed, schools, openSpots, season - classIndex),
@@ -191,13 +257,158 @@ export const enableCollegeLevel = async () => {
 	await league.setGameAttributes({
 		collegeConfs: confs,
 		schoolInfoCache: schoolInfoCacheOf(schools),
+		collegeDraftFrom: g.get("season"),
 	});
 	for (const s of schools) {
 		await idb.cache.schools.put(s);
 	}
-	const players = await genRosters(schools);
+	const taken = await convertMadeUpClasses(schools);
+	const players = await genRosters(schools, taken);
 	for (const p of players) {
 		await player.updateValues(p as Player);
 		await idb.cache.players.add(p);
 	}
+};
+
+// Ratings a player gains in a season at each age (player.develop, measured
+// 2026-12-04 over 400 players an age).
+const gainAtAge = (age: number) =>
+	age <= 17 ? 3.6 : age === 18 ? 4.3 : age <= 20 ? 4.1 : age === 21 ? 3.2 : 2.5;
+
+// A player's ovr in a later season, grown by what a player gains each year
+// at his age: for showing college players in future draft classes (Draft
+// Scouting) with ratings as of the draft, as made-up prospects have.
+export const ovrAtDraft = (
+	ovr: number,
+	bornYear: number,
+	ratingsSeason: number,
+	draftYear: number,
+) => {
+	let out = ovr;
+	for (let season = ratingsSeason + 1; season <= draftYear; season++) {
+		out += gainAtAge(season - bornYear - 1);
+	}
+	return Math.round(out);
+};
+
+// A draft prospect's ratings are as of his draft day; this takes them back
+// to this season's, by what he'd gain between now and then, so his college
+// seasons bring him to about the same place.
+const ratingsBackToNow = (p: Player, years: number) => {
+	if (years <= 0) {
+		return;
+	}
+	const draftAge = p.draft.year - p.born.year;
+	let drop = 0;
+	for (let i = 1; i <= years; i++) {
+		drop += gainAtAge(draftAge - i);
+	}
+	const ratings = last(p.ratings);
+	const target = ratings.ovr - drop;
+	const original = { ...ratings };
+	for (let by = 1; by <= 30; by++) {
+		Object.assign(ratings, original);
+		lowerRatings(p, by);
+		if (player.ovr(ratings as any) <= target) {
+			break;
+		}
+	}
+};
+
+// A draft prospect from a made-up class arriving at his school (p.school
+// set): a college player as of this season.
+export const enrollProspect = async (p: Player) => {
+	const season = g.get("season");
+	ratingsBackToNow(p, p.draft.year - season);
+	p.tid = PLAYER.COLLEGE;
+	p.college = "";
+	p.draft.year = p.school!.year0 + COLLEGE_SEASONS - 1;
+	last(p.ratings).season = season;
+	await player.develop(p, 0);
+	await player.updateValues(p);
+	await idb.cache.players.put(p);
+};
+
+// Made-up draft classes already in the league when the schools arrive keep
+// about 1 in 5, mostly international; the rest go to college (Alex,
+// 2026-12-04). Those 19 or older enroll now, in the class their age puts
+// them in; younger ones commit to a school and stay in their draft class
+// until they're 19, when they enroll (collegePreseason). Real classes are
+// left alone unless the league has college replace them, when their players
+// go the same way (Alex, 2026-12-04). Returns the spots taken now in each class (by its first
+// season) at each school.
+export const convertMadeUpClasses = async (
+	schools: Pick<School, "sid" | "prestige" | "name">[],
+) => {
+	const season = g.get("season");
+	const prospects = await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.UNDRAFTED,
+	);
+	const toCollege: Player[] = [];
+	for (const [draftYear, classPlayers] of Map.groupBy(
+		prospects,
+		(p) => p.draft.year,
+	)) {
+		if (draftYear < season || !collegeFeedsDraft(draftYear, classPlayers)) {
+			continue;
+		}
+		const { kept, dropped } = pickOverseas(
+			classPlayers.filter((p) => !isFromCollege(p)),
+			overseasTarget(),
+		);
+		for (const p of kept) {
+			// A real prospect keeps his real college.
+			if (!p.real) {
+				p.college = "";
+			}
+			await idb.cache.players.put(p);
+		}
+		toCollege.push(...dropped);
+	}
+
+	const names = new Map(schools.map((s) => [s.sid, s.name]));
+	const classSize = classSizeFor(schools.length);
+	const taken = new Map<number, Map<number, number>>();
+	const byYear0 = Map.groupBy(toCollege, (p) =>
+		Math.max(season - COLLEGE_SEASONS + 1, p.born.year + FRESHMAN_AGE),
+	);
+	for (const [year0, players] of byYear0) {
+		players.sort((a, b) => b.value - a.value);
+		const openSpots = new Map(schools.map((s) => [s.sid, 2]));
+		const placed = placeClass(players, schools, openSpots, year0) as Player[];
+		const takenHere = new Map<number, number>();
+		for (const [i, p] of placed.entries()) {
+			// The top of his high school class.
+			p.school!.stars = collegeStarsForPercentile(i / classSize);
+			if (year0 <= season) {
+				await enrollProspect(p);
+				const sid = p.school!.sid;
+				takenHere.set(sid, (takenHere.get(sid) ?? 0) + 1);
+			} else {
+				// Committed: still a draft prospect, shown at his school.
+				p.tid = PLAYER.UNDRAFTED;
+				p.college = names.get(p.school!.sid) ?? "";
+				await idb.cache.players.put(p);
+			}
+		}
+		taken.set(year0, takenHere);
+	}
+	return taken;
+};
+
+// Committed prospects whose first college season this is, enrolled.
+export const enrollCommitted = async () => {
+	const season = g.get("season");
+	const enrolled: Player[] = [];
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.UNDRAFTED,
+	)) {
+		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
+			await enrollProspect(p);
+			enrolled.push(p);
+		}
+	}
+	return enrolled;
 };

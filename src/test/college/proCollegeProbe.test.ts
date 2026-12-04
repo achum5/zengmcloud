@@ -2,6 +2,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { makeSeededRandom } from "../../common/random.ts";
 import { idb } from "../../worker/db/index.ts";
 import { createLeague, runSeasons } from "./proCollegeRun.ts";
+import { COLLEGE_RULES } from "../../worker/core/collegeLevel/sim.ts";
 
 // Pro + college probe: a random-players pro league with its college level
 // on (PRO_COLLEGE_LEVEL=0 for the same league without it), played for
@@ -14,6 +15,10 @@ const OUT = env.PRO_COLLEGE_OUT as string | undefined;
 const SEASONS = Number(env.PRO_COLLEGE_SEASONS ?? 2);
 const SEED = Number(env.PRO_COLLEGE_SEED ?? 1);
 const COLLEGE = env.PRO_COLLEGE_LEVEL !== "0";
+// PRO_COLLEGE_3PT: try another college threePointTendencyFactor.
+if (env.PRO_COLLEGE_3PT) {
+	COLLEGE_RULES.threePointTendencyFactor = Number(env.PRO_COLLEGE_3PT);
+}
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;

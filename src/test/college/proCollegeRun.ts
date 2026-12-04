@@ -63,8 +63,74 @@ export const createLeague = async (lid: number, COLLEGE: boolean) => {
 const pct = (sorted: number[], q: number) =>
 	sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))];
 
+// This season's draft class, as the lottery starts (the college leavers are
+// in it by then), and the pro league's talent.
+const draftAndPro = async (seasonNum: number) => {
+	const prospects = (
+		await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)
+	).filter((p) => p.draft.year === seasonNum);
+	const byValue = [...prospects].sort((a, b) => b.value - a.value);
+	const at = <T>(list: T[], i: number) => list[Math.min(list.length - 1, i)];
+	const top = (n: number, f: (p: (typeof byValue)[number]) => number) => {
+		const list = byValue.slice(0, n).map(f);
+		return list.length > 0
+			? Math.round((10 * list.reduce((a, b) => a + b, 0)) / list.length) / 10
+			: 0;
+	};
+	const pros = await idb.cache.players.indexGetAll("playersByTid", [
+		0,
+		Infinity,
+	]);
+	const proOvrs = pros.map((p) => p.ratings.at(-1)!.ovr).sort((a, b) => b - a);
+	const byTeam = Map.groupBy(pros, (p) => p.tid);
+	let top8 = 0;
+	for (const players of byTeam.values()) {
+		const ovrs = players
+			.map((p) => p.ratings.at(-1)!.ovr)
+			.sort((a, b) => b - a);
+		top8 += ovrs.slice(0, 8).reduce((a, b) => a + b, 0) / 8;
+	}
+	return {
+		draft: {
+			n: prospects.length,
+			college: prospects.filter((p) => p.school?.exit === "draft").length,
+			// Made-up prospects committed to a school, not there yet.
+			committed: prospects.filter((p) => p.school && !p.school.exit).length,
+			value: [0, 4, 14, 29, 59].map((i) =>
+				Math.round(at(byValue, i)?.value ?? 0),
+			),
+			ovrTop30: top(30, (p) => p.ratings.at(-1)!.ovr),
+			potTop30: top(30, (p) => p.ratings.at(-1)!.pot),
+			ageTop30: top(30, (p) => seasonNum - p.born.year),
+		},
+		pro: {
+			ovr: [
+				proOvrs[0],
+				pct(proOvrs, 0.05),
+				pct(proOvrs, 0.25),
+				pct(proOvrs, 0.5),
+			],
+			top8: Math.round((10 * top8) / byTeam.size) / 10,
+		},
+	};
+};
+
 export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
-	const out: Record<string, unknown> = { season: seasonNum };
+	const out: Record<string, unknown> = {
+		season: seasonNum,
+		...(await draftAndPro(seasonNum)),
+	};
+	// The pro league's three-point share, to set the college one beside.
+	let proFga = 0;
+	let proTpa = 0;
+	for (const ts of await idb.cache.teamStats.getAll()) {
+		if (ts.season === seasonNum && !ts.playoffs) {
+			proFga += ts.fga;
+			proTpa += ts.tpa;
+		}
+	}
+	out.proThreeShare =
+		proFga > 0 ? Math.round((1000 * proTpa) / proFga) / 10 : 0;
 	if (!COLLEGE) {
 		return out;
 	}
@@ -89,12 +155,23 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	const statsRows = (await idb.cache.collegeStats.getAll()).filter(
 		(row) => row.season === seasonNum,
 	);
-	const tot = { fga: 0, tpa: 0, ft: 0, fta: 0, pts: 0 };
-	for (const row of statsRows.map(decodeStatsRow)) {
+	const tot = { fg: 0, fga: 0, tp: 0, tpa: 0, ft: 0, fta: 0, pts: 0 };
+	const rows = statsRows.map(decodeStatsRow);
+	for (const row of rows) {
 		for (const key of Object.keys(tot) as (keyof typeof tot)[]) {
 			tot[key] += row[key];
 		}
 	}
+	// Shot mix player by player (100+ shots): how many take nearly all or
+	// nearly none of their shots from three, and the top 20 scorers' share.
+	const shooters = rows.filter((row) => row.fga >= 100);
+	const rate = (row: { tpa: number; fga: number }) => row.tpa / row.fga;
+	const rates = shooters.map(rate).sort((a, b) => a - b);
+	const top20 = [...rows]
+		.filter((row) => row.gp >= 15)
+		.sort((a, b) => b.pts / b.gp - a.pts / a.gp)
+		.slice(0, 20);
+	const r3 = (x: number) => Math.round(1000 * x) / 10;
 	const injured = players.filter((p) => p.injury.gamesRemaining > 0).length;
 	out.college = {
 		schools: schoolSeasons.length,
@@ -103,6 +180,17 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		ptsPerTeamGame: games > 0 ? Math.round((10 * pts) / games) / 10 : 0,
 		threeShare: tot.fga > 0 ? Math.round((1000 * tot.tpa) / tot.fga) / 10 : 0,
 		ftPct: tot.fta > 0 ? Math.round((1000 * tot.ft) / tot.fta) / 10 : 0,
+		fgPct: tot.fga > 0 ? r3(tot.fg / tot.fga) : 0,
+		tpPct: tot.tpa > 0 ? r3(tot.tp / tot.tpa) : 0,
+		twoPct: tot.fga > tot.tpa ? r3((tot.fg - tot.tp) / (tot.fga - tot.tpa)) : 0,
+		shotMix: {
+			shooters: shooters.length,
+			allThrees: r3(rates.filter((x) => x >= 0.95).length / rates.length),
+			noThrees: r3(rates.filter((x) => x <= 0.05).length / rates.length),
+			rateQuartiles: [0.25, 0.5, 0.75, 0.9].map((q) => r3(pct(rates, q) ?? 0)),
+			top20: top20.map((row) => r3(rate(row))),
+			top20Ppg: top20.map((row) => Math.round((10 * row.pts) / row.gp) / 10),
+		},
 		players: players.length,
 		ovr: [ovrs[0], pct(ovrs, 0.01), pct(ovrs, 0.1), pct(ovrs, 0.5)],
 		injured,

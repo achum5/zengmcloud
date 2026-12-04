@@ -2,6 +2,13 @@ import { PLAYER } from "../../../common/constants.ts";
 import { finances, player, realRosters } from "../index.ts";
 import { genCollegeRecruits } from "../college/offseason.ts";
 import genPlayersWithoutSaving from "./genPlayersWithoutSaving.ts";
+import {
+	collegeFeedsDraft,
+	collegeReplacesReal,
+	isFromCollege,
+	overseasTarget,
+	pickOverseas,
+} from "../collegeLevel/draftClass.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, logEvent } from "../../util/index.ts";
 
@@ -33,7 +40,8 @@ const genPlayers = async (
 	);
 
 	// Trigger randomDebutsForever?
-	if (g.get("randomDebutsForever") !== undefined) {
+	// (Not when college fills real classes too.)
+	if (g.get("randomDebutsForever") !== undefined && !collegeReplacesReal()) {
 		// Trigger condition - draftYear has no real players in it, or the year after draftYear has no real players in it
 		const currentRealPlayers = existingPlayers.filter((p) => p.real).length;
 		const nextRealPlayers = allDraftProspects.filter(
@@ -48,12 +56,32 @@ const genPlayers = async (
 		}
 	}
 
-	const players = await genPlayersWithoutSaving(
-		draftYear,
-		scoutingLevel,
-		existingPlayers,
-		forceScrubs,
-	);
+	let players;
+	if (collegeFeedsDraft(draftYear, existingPlayers)) {
+		// College fills the class when its season ends; only the overseas
+		// share is made up here, picked from a full class so it has a full
+		// class's spread of talent.
+		const need =
+			overseasTarget() -
+			existingPlayers.filter((p) => !isFromCollege(p)).length;
+		if (need <= 0) {
+			return;
+		}
+		players = pickOverseas(
+			await genPlayersWithoutSaving(draftYear, scoutingLevel, [], forceScrubs),
+			need,
+		).kept;
+		for (const p of players) {
+			p.college = "";
+		}
+	} else {
+		players = await genPlayersWithoutSaving(
+			draftYear,
+			scoutingLevel,
+			existingPlayers,
+			forceScrubs,
+		);
+	}
 
 	for (const p of players) {
 		await idb.cache.players.add(p);

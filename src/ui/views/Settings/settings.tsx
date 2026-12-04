@@ -113,6 +113,7 @@ type Setting = {
 	// showOnlyIf is for hiding form elements that only make sense in some situations (like when creating a new league). hidden is for a setting where we're merging it with some other setting in the UI (probably with customForm) but still want to track it here so it gets updated properly.
 	showOnlyIf?: (params: {
 		college?: boolean;
+		collegeLevel?: boolean;
 		hasPlayers?: boolean;
 		newLeague?: boolean;
 		newInterface?: boolean;
@@ -976,6 +977,14 @@ export const settings: Setting[] = (
 			type: "bool",
 			description:
 				"Generate draft classes whose skills are spread out and paired like real pro players'. Replaces Specialized Draft Prospects when both are on.",
+		},
+		{
+			category: "Draft",
+			key: "collegeReplaceRealClasses",
+			name: "College Replaces Real Draft Classes",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "bool",
+			description: "Real draft prospects go to college first.",
 		},
 		{
 			category: "Draft",
