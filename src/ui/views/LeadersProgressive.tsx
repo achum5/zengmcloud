@@ -180,7 +180,6 @@ const LeadersProgressive = ({
 					defaultSort={[0, "asc"]}
 					defaultStickyCols={1}
 					name="LeadersProgressive"
-					nonfluid
 					pagination={rows.length > 100}
 					rows={rows}
 				/>

@@ -18,6 +18,7 @@ import { Footer, type FooterRow } from "./Footer.tsx";
 import Header from "./Header.tsx";
 import Info from "./Info.tsx";
 import Row from "./Row.tsx";
+import { getSizerRows, SizerRow } from "./SizerRows.tsx";
 import Pagination from "./Pagination.tsx";
 import PerPage from "./PerPage.tsx";
 import getSearchVal from "./getSearchVal.tsx";
@@ -95,6 +96,8 @@ type DataTableCellCommon = {
 	style?: CSSProperties;
 	title?: string;
 	colSpanToEnd?: boolean; // Maybe dangerous unless disableSort
+	// Text with about the same length as the rendered content, if searchValue is much shorter than it (like a player name with labels after it). Used to find the widest cells in a column, see SizerRows.
+	widthText?: string;
 };
 
 // A React element can't be sorted/searched directly, so sortValue/searchValue are required - use undefined for cells that should not be sortable/searchable, like buttons.
@@ -164,7 +167,8 @@ export type Props<Type extends MetadataType = undefined> = {
 	// (a box score's two teams) as either is changed.
 	syncSettings?: boolean;
 	name: string;
-	nonfluid?: boolean;
+	// By default, a table is only as wide as its content (up to 100%, then it scrolls). Set this to stretch it to 100% width.
+	fluid?: boolean;
 	pagination?: boolean;
 	// Put the page number in the URL. `pageUrl` builds the address for a page and
 	// turns the pager into real links; `currentPage` then drives the table from
@@ -229,8 +233,8 @@ export const DataTable = <Type extends MetadataType = undefined>({
 	hideAllControls,
 	hideHeader,
 	hideMenuToo,
+	fluid,
 	name,
-	nonfluid,
 	pagination,
 	pageUrl,
 	currentPage: currentPageProp,
@@ -556,6 +560,24 @@ export const DataTable = <Type extends MetadataType = undefined>({
 		? processedRows.slice(start - 1, end)
 		: processedRows;
 
+	// Sized based on all rows, not just the filtered ones, so column widths don't change while searching. Not needed for sortableRows, which has no pagination or filtering.
+	const sizerRows =
+		!sortableRows && processedRowsPage.length < rows.length
+			? getSizerRows(
+					processRows({
+						cols,
+						rankCol,
+						rows,
+						state: {
+							...state,
+							enableFilters: false,
+							searchText: "",
+							sortBys: undefined,
+						},
+					}),
+				)
+			: [];
+
 	const colOrderFiltered = state.colOrder.filter(
 		({ hidden, colIndex }) => !hidden && cols[colIndex],
 	);
@@ -680,6 +702,9 @@ export const DataTable = <Type extends MetadataType = undefined>({
 
 						return <Row key={row.key} row={row} />;
 					})}
+					{sizerRows.map((data, i) => (
+						<SizerRow key={i} data={data} />
+					))}
 				</tbody>
 				{sortableRows ? <MyDragOverlay /> : null}
 				<Footer
@@ -749,7 +774,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 			<div className={className} style={style}>
 				<div
 					className={clsx({
-						"d-inline-block mw-100": nonfluid,
+						"d-inline-block mw-100": !fluid,
 					})}
 				>
 					{!hideAllControls || !hideMenuToo || title ? (
@@ -815,7 +840,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 							classNameWrapper,
 							pagination ? "fix-margin-pagination" : null,
 						)}
-						nonfluid={nonfluid}
+						nonfluid={!fluid}
 						ref={responsiveTableWrapperRef}
 					>
 						{sortableRows ? (

@@ -225,6 +225,7 @@ const DraftClass = ({
 			<DataTable
 				cols={cols}
 				defaultSort={[0, "asc"]}
+				fluid
 				name={`DraftScouting:${offset}`}
 				rows={rows}
 			/>

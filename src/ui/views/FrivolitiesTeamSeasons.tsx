@@ -165,7 +165,6 @@ const FrivolitiesTeamSeasons = ({
 				cols={cols}
 				defaultSort={[0, "asc"]}
 				name={`FrivolitiesTeamSeasons_${type}`}
-				nonfluid
 				rows={rows}
 			/>
 		</>

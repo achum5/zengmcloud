@@ -1571,7 +1571,6 @@ const TeamFinances = ({
 							? "TeamFinances"
 							: "TeamFinancesOtherTeam"
 				}
-				nonfluid
 				footer={footer}
 				rows={rows}
 			/>

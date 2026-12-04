@@ -1131,7 +1131,6 @@ const ColaTable = ({
 				cols={cols}
 				defaultSort={[1, "desc"]}
 				hideAllControls
-				nonfluid
 				name="DraftLotteryCola"
 				rows={rows}
 				pagination={false}

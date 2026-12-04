@@ -169,7 +169,6 @@ const HeadToHead = ({
 				defaultSort={[0, "asc"]}
 				defaultStickyCols={1}
 				name="HeadToHead"
-				nonfluid
 				rows={rows}
 				footer={footer}
 			/>

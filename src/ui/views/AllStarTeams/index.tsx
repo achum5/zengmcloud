@@ -140,6 +140,7 @@ const PlayersTable = ({
 		<DataTable
 			cols={cols}
 			defaultSort={[0, "asc"]}
+			fluid
 			name={`AllStarDraft:${name}`}
 			rows={rows}
 		/>

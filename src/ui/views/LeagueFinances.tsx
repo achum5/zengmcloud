@@ -197,7 +197,6 @@ const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 				defaultSort={[5, "desc"]}
 				defaultStickyCols={1}
 				name="LeagueFinances"
-				nonfluid
 				rows={rows}
 			/>
 		</>
