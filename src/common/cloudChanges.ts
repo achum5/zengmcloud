@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1016,
+		date: "2026-12-04",
+		text: "3D games: ball handlers work their man with dribble moves far more often, and how often goes with their dribbling rating. A great handler sizing up his man or setting up a drive throws a crossover, a between-the-legs or a behind-the-back every few seconds, often two in a row; an average one a little less; a big man who can barely dribble keeps it as simple as before.",
+	},
+	{
 		n: 1015,
 		date: "2026-12-04",
 		text: "Boston home games are played in a 3D TD Garden, built from real photos of the arena: the Loge, the box seats, the Balcony, the Rafters and the roof, with all-black seats and no screens round the floor. Behind each basket are its floor seats: rows of black chairs and a row of tables between the courtside seats and the Loge.",

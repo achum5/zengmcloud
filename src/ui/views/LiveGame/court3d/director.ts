@@ -176,7 +176,12 @@ import {
 	spotXY,
 } from "./plays.ts";
 import { BREAK_SHARE } from "./nbaRates.ts";
-import { dribbleBeat, dribbleOwn, stepTimeline } from "./stepper.ts";
+import {
+	dribbleBeat,
+	dribbleOwn,
+	ownMovesOffFloor,
+	stepTimeline,
+} from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
@@ -35654,7 +35659,18 @@ const compileHere = (
 		}
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
-			withFloor(tl, events, players, gid ?? 0, nets);
+			const { played } = withFloor(tl, events, players, gid ?? 0, nets);
+			// (Each man's own dribble moves through the rest - see
+			// ownMovesOffFloor.)
+			if (nets && step && possession) {
+				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
+				ownMovesOffFloor(
+					tl,
+					played,
+					(pid) => levelOf(rated.get(pid), ["drb"]),
+					from,
+				);
+			}
 		}
 		noFarContests(tl, from);
 		noCarry(tl, from);
