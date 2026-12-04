@@ -10,10 +10,18 @@ import useLocalStorageState from "use-local-storage-state";
 import { orderBy } from "../../../common/utils.ts";
 import HideableSection from "../../components/HideableSection.tsx";
 import { confirm } from "../../util/confirm.tsx";
+import {
+	BannerPicture,
+	retiredBanner,
+	retiredBanners,
+	retiredPer,
+	type TeamBanners,
+} from "../../components/TeamBanners.tsx";
 
 const PAGE_SIZE = 12;
 
 const RetiredJerseyNumbers = ({
+	banners,
 	godMode,
 	players,
 	retiredJerseyNumbers,
@@ -21,6 +29,7 @@ const RetiredJerseyNumbers = ({
 	tid,
 	userTid,
 }: Pick<View<"teamHistory">, "players" | "retiredJerseyNumbers" | "tid"> & {
+	banners?: TeamBanners | null;
 	godMode: boolean;
 	season: number;
 	userTid: number;
@@ -451,6 +460,22 @@ const RetiredJerseyNumbers = ({
 					);
 				}}
 			>
+				{banners &&
+				retiredPer(banners) > 1 &&
+				banners.looks.retired.length > 0 ? (
+					// (A style with several numbers to a banner: them as they hang.)
+					<div className="d-flex align-items-start gap-2 overflow-auto mb-3">
+						{retiredBanners(banners).map((face, i) => (
+							<BannerPicture
+								key={i}
+								b={banners}
+								className="flex-shrink-0"
+								face={face}
+								width={90}
+							/>
+						))}
+					</div>
+				) : null}
 				{sortedJerseyNumbers.length === 0 ? (
 					<p>None yet!</p>
 				) : (
@@ -460,13 +485,35 @@ const RetiredJerseyNumbers = ({
 								key={i}
 								className="col-md-6 col-lg-4 d-flex align-items-center mb-3"
 							>
-								<JerseyNumber
-									className="flex-shrink-0"
-									number={row.number}
-									start={row.seasonRetired}
-									end={row.seasonRetired}
-									t={row.teamInfo}
-								/>
+								{(() => {
+									// (Its banner, in the team's own style if it has one.)
+									const face = retiredBanner(
+										banners,
+										row.number,
+										row.seasonRetired,
+									);
+									return banners && face ? (
+										<BannerPicture
+											b={banners}
+											className="flex-shrink-0"
+											face={face}
+											title={`#${row.number}`}
+											width={56}
+										/>
+									) : (
+										<JerseyNumber
+											// (Hidden till it's known whether there's a banner instead.)
+											className={clsx(
+												"flex-shrink-0",
+												banners === undefined && "invisible",
+											)}
+											number={row.number}
+											start={row.seasonRetired}
+											end={row.seasonRetired}
+											t={row.teamInfo}
+										/>
+									);
+								})()}
 								<div className="ms-3">
 									<div>
 										{row.pid !== undefined ? (

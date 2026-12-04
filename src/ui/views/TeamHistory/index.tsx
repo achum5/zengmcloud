@@ -10,6 +10,7 @@ import { useLocal } from "../../util/local.ts";
 import { Championships } from "./Championships.tsx";
 import useLocalStorageState from "use-local-storage-state";
 import clsx from "clsx";
+import { useTeamBanners } from "../../components/TeamBanners.tsx";
 
 const TeamHistory = ({
 	bestRecord,
@@ -51,6 +52,15 @@ const TeamHistory = ({
 		},
 	);
 	const userOnly = userTotals !== undefined && userOnlyState;
+
+	// Its banners in a style of its own, if Team Info gives it one: read
+	// again as its titles and retired numbers change.
+	const banners = useTeamBanners(
+		tid,
+		`${championships}|${retiredJerseyNumbers
+			.map((r) => `${r.number}@${r.seasonRetired}`)
+			.join(",")}`,
+	);
 
 	const userSeasonsSet = new Set(userSeasons);
 	const seasonsHistory = userOnly
@@ -118,6 +128,7 @@ const TeamHistory = ({
 				</div>
 				<div className="col-sm-7 col-md-9 mt-3 mt-sm-0">
 					<RetiredJerseyNumbers
+						banners={banners}
 						godMode={godMode}
 						players={players}
 						retiredJerseyNumbers={retiredJerseyNumbers}
@@ -125,7 +136,7 @@ const TeamHistory = ({
 						tid={tid}
 						userTid={userTid}
 					/>
-					<Championships history={seasonsHistory} />
+					<Championships banners={banners} history={seasonsHistory} />
 					<HideableSection title="Players">
 						<Players
 							godMode={godMode}

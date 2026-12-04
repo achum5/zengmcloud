@@ -7223,6 +7223,32 @@ const getJerseySkins = async (ids: string[]) => {
 // banners it is on.
 const getLeagueTrophy = async () => leagueTrophy();
 
+// A team's banners in its own style (from Team Info: see
+// common/realBanners.ts), for the pages that show its banners and retired
+// numbers - everything it has hung, this season's title too. Undefined when
+// it has no style of its own.
+const getTeamBanners = async (tid: number) => {
+	const t = await idb.cache.teams.get(tid);
+	if (!t?.banners) {
+		return undefined;
+	}
+	const looks = await takeArenaLooks(tid, g.get("season") + 1);
+	if (!looks?.bannerStyle) {
+		return undefined;
+	}
+	const imgURL = t.imgURL || t.imgURLSmall;
+	return {
+		looks,
+		team: {
+			abbrev: t.abbrev,
+			region: t.region,
+			name: t.name,
+			colors: t.colors,
+			...(imgURL ? { imgURL } : {}),
+		},
+	};
+};
+
 // Which jersey pictures players' portraits wear, by the look they're drawn
 // in (see util/portraitJerseys.ts).
 const getPortraitJerseys = async () => portraitJerseys();
@@ -9082,6 +9108,7 @@ const api = {
 		setJerseySkin,
 		getJerseySkins,
 		getLeagueTrophy,
+		getTeamBanners,
 		getPortraitJerseys,
 		updateTeamInfo,
 		applyRealTeamInfoNow,

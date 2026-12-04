@@ -5,8 +5,9 @@ import type {
 	View,
 } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { ChampionshipBanner } from "./ChampionshipBanner.tsx";
+import { BannerPicture, honorBanner, useTeamBanners } from "./TeamBanners.tsx";
 import { useLocal } from "../util/local.ts";
 import { collegeSeedLine } from "../../common/college.ts";
 
@@ -235,6 +236,40 @@ const Team = ({
 	);
 };
 
+// The champion's banner: in its own style, if Team Info gives it one.
+const WinnerBanner = ({ season, t }: { season: number; t: SeriesTeam }) => {
+	const banners = useTeamBanners(t.tid, String(season));
+	const face = honorBanner(banners, "title", season);
+	// (It comes in after the bracket is measured: measure again.)
+	useLayoutEffect(() => {
+		if (banners !== undefined) {
+			window.dispatchEvent(new CustomEvent("optimizedResize"));
+		}
+	}, [banners]);
+	if (banners === undefined) {
+		return null;
+	}
+	return banners && face ? (
+		<div
+			className="d-flex justify-content-center w-100"
+			style={{ position: "absolute", top: "100%", left: 0, paddingTop: 12 }}
+		>
+			<BannerPicture b={banners} face={face} width={110} />
+		</div>
+	) : (
+		<ChampionshipBanner
+			className="w-100"
+			season={season}
+			style={{
+				position: "absolute",
+				top: "100%",
+				left: 0,
+			}}
+			t={t}
+		/>
+	);
+};
+
 export const PlayoffMatchup = ({
 	bannerForWinner,
 	editing,
@@ -331,18 +366,7 @@ export const PlayoffMatchup = ({
 					editing={editing}
 				/>
 			</ul>
-			{bannerTeam ? (
-				<ChampionshipBanner
-					className="w-100"
-					season={season}
-					style={{
-						position: "absolute",
-						top: "100%",
-						left: 0,
-					}}
-					t={bannerTeam}
-				/>
-			) : null}
+			{bannerTeam ? <WinnerBanner season={season} t={bannerTeam} /> : null}
 		</div>
 	);
 };

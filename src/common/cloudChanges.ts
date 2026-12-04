@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1005,
+		date: "2026-12-04",
+		text: "Team History and the playoff bracket show a team's championships and retired numbers on its real banners too, the same ones that hang in its arena.",
+	},
+	{
 		n: 1004,
 		date: "2026-12-04",
 		text: "3D arenas: the banners in the rafters look like each real team's. Titles, conference and division banners and retired numbers hang in the shape, colors and lettering each team really uses, with the real trophy where a team shows one. New leagues get them, and an existing league gets them after Apply Team Info in League Settings.",
