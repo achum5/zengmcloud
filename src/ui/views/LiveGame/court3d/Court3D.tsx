@@ -286,7 +286,14 @@ import type {
 	GameLeader,
 	GamecastInfo,
 } from "../../../../worker/views/liveGameInfo.ts";
-import { awayIn, copyLog, logLine, logRun, noteCut } from "./runLog.ts";
+import {
+	awayIn,
+	copyLog,
+	logLine,
+	logParts,
+	logRun,
+	noteCut,
+} from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import {
 	aimFor,
@@ -697,6 +704,20 @@ const paintBuilding = (
 
 // (The league's trophy on a banner: its longer side, px.)
 const TROPHY_PX = 512;
+
+// (Each of the log's buttons - see runLog.ts.)
+const LOG_BUTTON = {
+	padding: "2px 8px",
+	font: "11px/1.4 system-ui, -apple-system, sans-serif",
+	fontWeight: 600,
+	color: "#fff",
+	background: "rgba(0,0,0,0.6)",
+	border: "1px solid rgba(255,255,255,0.35)",
+	borderRadius: 3,
+	cursor: "pointer",
+	pointerEvents: "auto",
+	whiteSpace: "nowrap",
+} as const;
 
 const Court3D = ({
 	events,
@@ -1934,7 +1955,12 @@ const Court3D = ({
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [keyPlan]);
-	const [copied, setCopied] = useState<boolean | undefined>();
+	// (The log's part last copied, and whether it went; how many parts have
+	// a button - see runLog.ts logParts.)
+	const [copied, setCopied] = useState<
+		{ part: number; ok: boolean | "none" } | undefined
+	>();
+	const [logButtons, setLogButtons] = useState(2);
 	// The card put to the test (see bench.ts), till it is done.
 	const [testing, setTesting] = useState(false);
 	useEffect(() => {
@@ -3632,34 +3658,52 @@ const Court3D = ({
 							borderRadius: 3,
 						}}
 					/>
-					<div style={{ display: "flex", gap: 3 }}>
+					<div style={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
+						{Array.from({ length: logButtons }, (_, part) => (
+							<button
+								key={part}
+								type="button"
+								title={
+									part === 0
+										? "Copy what the 3D game logged on this device, to paste: the latest games first"
+										: "Copy the next part of the log"
+								}
+								style={LOG_BUTTON}
+								onClick={(e) => {
+									e.stopPropagation();
+									void (async () => {
+										const ok =
+											part < logParts().length ? await copyLog(part) : "none";
+										setCopied({ part, ok });
+										setTimeout(() => setCopied(undefined), 2000);
+									})();
+								}}
+							>
+								{copied?.part !== part
+									? `Copy log ${part + 1}`
+									: copied.ok === "none"
+										? "No more"
+										: copied.ok
+											? "Copied"
+											: "Couldn't copy"}
+							</button>
+						))}
 						<button
 							type="button"
-							title="Copy what the 3D game logged on this device, to paste"
-							style={{
-								padding: "2px 8px",
-								font: "11px/1.4 system-ui, -apple-system, sans-serif",
-								fontWeight: 600,
-								color: "#fff",
-								background: "rgba(0,0,0,0.6)",
-								border: "1px solid rgba(255,255,255,0.35)",
-								borderRadius: 3,
-								cursor: "pointer",
-								pointerEvents: "auto",
-							}}
+							title="More parts of the log"
+							style={LOG_BUTTON}
 							onClick={(e) => {
 								e.stopPropagation();
-								void copyLog().then((ok) => {
-									setCopied(ok);
-									setTimeout(() => setCopied(undefined), 2000);
-								});
+								const n = logParts().length;
+								if (n > logButtons) {
+									setLogButtons(n);
+									return;
+								}
+								setCopied({ part: -1, ok: "none" });
+								setTimeout(() => setCopied(undefined), 2000);
 							}}
 						>
-							{copied === undefined
-								? "Copy log"
-								: copied
-									? "Copied"
-									: "Couldn't copy"}
+							{copied?.part === -1 ? "No more" : "More"}
 						</button>
 						{gpuOn ? (
 							<button

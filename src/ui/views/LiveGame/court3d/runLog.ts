@@ -152,8 +152,11 @@ export const logLine = (text: string) => {
 // When the run now began (performance.now()), if one has.
 export const runAt = (): number | undefined => now?.t0;
 
-// ALL OF IT, to paste: the device, then each run kept, the latest last.
-export const logText = (): string => {
+// ALL OF IT, to paste, in parts no longer than PART_CHARS each (a phone
+// won't send much more in one message): the device atop each, then each
+// run kept, the latest first - so the first part has the game just shown.
+export const PART_CHARS = 24_000;
+export const logParts = (): string[] => {
 	const nav = navigator as Navigator & { deviceMemory?: number };
 	const scr = typeof screen === "undefined" ? undefined : screen;
 	const head = [
@@ -163,25 +166,75 @@ export const logText = (): string => {
 		`screen ${scr ? `${scr.width}x${scr.height}` : "?"} @${window.devicePixelRatio}x · window ${window.innerWidth}x${window.innerHeight}`,
 		`cores ${nav.hardwareConcurrency ?? "?"}${nav.deviceMemory ? ` · ${nav.deviceMemory} GB` : ""}`,
 	];
-	const out = [...head];
-	for (const r of loaded()) {
-		out.push("", `== ${new Date(r.at).toISOString()} ${r.head}`, ...r.lines);
-	}
+	const blocks: string[][] = [];
 	if (pending.length > 0) {
 		const t = performance.now();
-		out.push(
-			"",
+		blocks.push([
 			"== (no run yet)",
 			...pending.map((p) => `${secs(p.t - t)} ${p.text}`),
-		);
+		]);
 	}
-	return out.join("\n");
+	for (const r of [...loaded()].reverse()) {
+		blocks.push([`== ${new Date(r.at).toISOString()} ${r.head}`, ...r.lines]);
+	}
+	return splitParts(head, blocks, PART_CHARS);
+};
+// The head atop each part, the blocks after it in order, a blank line
+// between; a block too long for a part of its own cut at a line.
+export const splitParts = (
+	head: string[],
+	blocks: string[][],
+	most: number,
+): string[] => {
+	const parts: string[][] = [];
+	let part: string[] = [];
+	let size = 0;
+	const room = Math.max(1000, most - head.join("\n").length - 40);
+	const flush = () => {
+		if (part.length > 0) {
+			parts.push(part);
+		}
+		part = [];
+		size = 0;
+	};
+	for (const block of blocks) {
+		const len = block.join("\n").length + 2;
+		if (size > 0 && size + len > room) {
+			flush();
+		}
+		for (const line of block) {
+			if (size > 0 && size + line.length + 1 > room) {
+				flush();
+			}
+			part.push(line);
+			size += line.length + 1;
+		}
+		part.push("");
+		size += 1;
+	}
+	flush();
+	if (parts.length === 0) {
+		parts.push([]);
+	}
+	return parts.map((lines, i) =>
+		[
+			...head,
+			...(parts.length > 1 ? [`part ${i + 1} of ${parts.length}`] : []),
+			"",
+			...lines,
+		]
+			.join("\n")
+			.trimEnd(),
+	);
 };
 
 // Onto the clipboard - or, where the browser won't, picked out to copy by
 // hand. Whether it went.
-export const copyLog = async (): Promise<boolean> => {
-	const text = logText();
+export const copyLog = async (part = 0): Promise<boolean> => {
+	const text = logParts()[part];
+	if (text === undefined) {
+		return false;
+	}
 	try {
 		await navigator.clipboard.writeText(text);
 		return true;
