@@ -24,6 +24,13 @@ import {
 } from "./fanPictures.ts";
 import { cardOnlyOnceSent, drawable } from "./letGo.ts";
 import { sliced } from "./slices.ts";
+import {
+	clapShare,
+	type HouseNight,
+	houseEnergy,
+	houseFill,
+	riseShare,
+} from "./houseNight.ts";
 import type { FAN_PARTS } from "./bowlFanModels.ts";
 import {
 	ballTurn,
@@ -1027,8 +1034,9 @@ export const paintStands = (
 	away: ArenaTeam | undefined,
 	seed: string,
 	up: 0 | 1 | 2 = 0,
-	// How many came, of how many it seats - a full house if unknown.
-	crowd?: { att?: number; capacity?: number },
+	// How many came, of how many it seats - a full house if unknown - and
+	// the home team's hype (see houseNight.ts).
+	crowd?: HouseNight,
 	// The stands behind a basket, not the long side.
 	end?: 0 | 1,
 	// Faces for the fans (see crowdFaces), once there are - till then a head
@@ -1092,12 +1100,9 @@ export const paintStands = (
 	// near half court - and the rest scattered up the upper deck. Even a
 	// sellout has a few seats empty.
 	// (Nobody at all, where nobody came: the building with no game on.)
-	const fill =
-		crowd?.att === 0
-			? 0
-			: crowd?.att !== undefined && crowd.capacity
-				? Math.min(0.97, Math.max(0.04, crowd.att / crowd.capacity))
-				: 0.93;
+	const night = { ...crowd, playoffs };
+	const fill = houseFill(night);
+	const energy = houseEnergy(night);
 	const seatRng = makeCourtRng(`seats|${seed}${end ?? ""}`);
 	const seats: { r: number; xf: number; want: number }[] = [];
 	for (let r = 0; r < rows; r++) {
@@ -1112,10 +1117,12 @@ export const paintStands = (
 			seats.push({
 				r,
 				xf,
+				// (With the hype known, those who stayed home scattered all
+				// round, as in the bowl: see bowlFans.ts SCATTER.)
 				want:
-					(r / rows) * 0.9 +
+					(r / rows) * (energy === undefined ? 0.9 : 0.4) +
 					(end === undefined ? Math.abs(xf - COURT_W / 2) / 150 : 0.3) +
-					seatRng() * 0.45,
+					seatRng() * (energy === undefined ? 0.45 : 1),
 			});
 		}
 	}
@@ -1226,7 +1233,7 @@ export const paintStands = (
 			// (Drawn whether he has a face or not: the same crowd either way.)
 			const own = skins[Math.floor(rng() * skins.length)]!;
 			const homeFan = inShirt || color === homeC[0] || color === homeC[1];
-			const standing = up > 0 && rise() < (homeFan ? 0.88 : 0.45);
+			const standing = up > 0 && rise() < riseShare(homeFan, energy);
 			const jersey = homeFan && faceRng() < JERSEY_SHARE;
 			const pants = PANTS[Math.floor(faceRng() * PANTS.length)]!;
 			const number = jersey ? Math.floor(faceRng() * 40) : 0;
@@ -1275,7 +1282,12 @@ export const paintStands = (
 				signs.push({ x, top: headY - 0.55 * px - (standing ? 0.6 * px : 0) });
 			}
 			fan.fist = rng() < 0.05 && !standing && !fan.holding;
-			if (clapRng() < CLAP_SHARE && clap && homeFan && !standing) {
+			if (
+				clapRng() < CLAP_SHARE * clapShare(energy) &&
+				clap &&
+				homeFan &&
+				!standing
+			) {
 				fan.holding = "clap";
 				fan.fist = false;
 			}

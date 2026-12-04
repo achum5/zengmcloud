@@ -1,6 +1,6 @@
 import { compileStaged, type CourtInput, type StageInput } from "./director.ts";
 import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
-import { makeStager, type Stager } from "./stager.ts";
+import { makeStagerPool } from "./stager.ts";
 import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { stepHere } from "./switches.ts";
@@ -25,16 +25,39 @@ export const spawnCourtWorker = () =>
 		{ type: "module" },
 	);
 
-const staged: Stager<StageInput, Staged> = makeStager({
-	compile: withNetsAsked(
-		withMovesAsked((input) => withSpots(compileStaged(input))),
-	),
-	// (Each man's strides and the ball's print as each run and piece begins,
-	// once a part is in - see starts.ts.)
-	later: startsOf,
-	spawn: spawnCourtWorker,
-	what: "court",
-});
+// HOW MANY PARTS STAGED AT ONCE (see makeStagerPool): a recap's game wants
+// all its periods there as its plays come up. A computer with cores to
+// spare, four; a phone, two (an iPhone's Safari says it has 2 cores
+// whatever it has - six, lately); one where the memory is short.
+const stagersHere = (): number => {
+	if (typeof navigator === "undefined") {
+		return 1;
+	}
+	const nav = navigator as Navigator & { deviceMemory?: number };
+	if (nav.deviceMemory !== undefined && nav.deviceMemory < 4) {
+		return 1;
+	}
+	return (nav.hardwareConcurrency ?? 2) >= 8 ? 4 : 2;
+};
+
+const staged = makeStagerPool<StageInput, Staged>(
+	{
+		compile: withNetsAsked(
+			withMovesAsked((input) => withSpots(compileStaged(input))),
+		),
+		// (Each man's strides and the ball's print as each run and piece
+		// begins, once a part is in - see starts.ts.)
+		later: startsOf,
+		spawn: spawnCourtWorker,
+		what: "court",
+	},
+	stagersHere,
+	(n) => {
+		logLine(
+			`staging: a worker was put down with ${n} at work, one at a time from now`,
+		);
+	},
+);
 
 // Whoever is watching the game as it is staged: told of the game so far
 // each time a part goes on the end of it, or that the rest would not stage
@@ -55,13 +78,16 @@ type Staging = {
 	// The first part in (or not to be had).
 	first: Promise<Staged>;
 	watching: Set<StagingWatch>;
-	// The part the worker is on (see dropStagedCourt) - or, in, the one it is
-	// working out the strides of (see starts.ts).
-	now: Promise<Staged> | undefined;
-	starting: Promise<Staged> | undefined;
+	// The parts asked for and not all in yet - staging, or in and their
+	// strides being worked out (see starts.ts) - to put down if it is let
+	// go (see dropStagedCourt).
+	asked: Set<Promise<Staged>>;
 	// Not wanted any more: nothing more asked for.
 	off: boolean;
 	timer: ReturnType<typeof setTimeout> | undefined;
+	// How soon it is wanted, while no page is watching it (see
+	// makeStagerPool's rank): a recap's games staged ahead, 1 the next.
+	rank: number;
 	// Watched from the page at some point (not only staged ahead), and all
 	// of it in.
 	watched: boolean;
@@ -123,12 +149,10 @@ const giveUp = (st: Staging) => {
 			clips.delete(id);
 		}
 	}
-	if (st.now) {
-		staged.abandon(st.now);
+	for (const p of st.asked) {
+		staged.abandon(p);
 	}
-	if (st.starting) {
-		staged.abandon(st.starting);
-	}
+	st.asked.clear();
 };
 // (A clip kept is wanted while it is staged ahead of its turn, or once all
 // of it is in - not part way, let go of by the page that watched it: the
@@ -218,18 +242,27 @@ const run = async (
 			starts = new Promise((resolve) => {
 				told = resolve;
 			});
-			return staged({ ...full, step: stepped, part, last }, (s) => {
-				told(s as Starts | undefined);
-			});
+			return staged(
+				{ ...full, step: stepped, part, last },
+				(s) => {
+					told(s as Starts | undefined);
+				},
+				() => (st.watching.size > 0 ? 0 : st.rank),
+			);
 		};
 		let tl: Staged | undefined;
 		let asked = performance.now();
 		let again = "";
+		let staging: Promise<Staged> | undefined;
 		for (let tries = 0; !tl; tries++) {
 			try {
-				st.now = ask(step);
-				tl = await st.now;
+				staging = ask(step);
+				st.asked.add(staging);
+				tl = await staging;
 			} catch (error) {
+				if (staging) {
+					st.asked.delete(staging);
+				}
 				if (st.off || !step || !String(error).includes("worker died")) {
 					logLine(`staging part ${n} failed: ${String(error).slice(0, 120)}`);
 					throw error;
@@ -254,18 +287,13 @@ const run = async (
 		logLine(
 			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all`,
 		);
-		const staging = st.now;
-		st.now = undefined;
 		// Its strides, once they are in. A game's part played meanwhile - the
 		// game from the tip - comes out the same without them (see starts.ts);
 		// a clip, cut into its game, waits for them.
 		const got = tl;
 		roomForStarts(got);
-		st.starting = staging;
 		const strides = starts.then((s) => {
-			if (st.starting === staging) {
-				st.starting = undefined;
-			}
+			st.asked.delete(staging!);
 			if (s) {
 				withStarts(got, s);
 			}
@@ -275,13 +303,31 @@ const run = async (
 		});
 		return { tl, strides };
 	};
+	// A clip's parts all asked for at once: staged side by side, as many as
+	// there are workers for (see makeStagerPool), each put on the end of the
+	// clip so far in turn as it comes. (A game's, one after another: the
+	// first part in first, the game on the screen while the rest stage.)
+	const ahead =
+		only && !onPage
+			? parts.map((part, k) => {
+					const p = one(part, `${k + 1}/${parts.length}`);
+					p.catch(() => undefined);
+					return p;
+				})
+			: undefined;
+	if (ahead && parts.length > 1) {
+		logLine(
+			`staging ${parts.length} parts at once, ${staged.most()} at a time`,
+		);
+	}
 	for (let k = 0; k < parts.length; k++) {
 		if (st.off) {
 			throw abandoned();
 		}
 		const part = parts[k]!;
 		const final = k === parts.length - 1;
-		const { tl, strides } = await one(part, `${k + 1}/${parts.length}`);
+		const { tl, strides } = await (ahead?.[k] ??
+			one(part, `${k + 1}/${parts.length}`));
 		if (only || onPage) {
 			await strides;
 			if (st.off) {
@@ -355,7 +401,8 @@ const leadsIn = (st: Staging, tl: Staged, from: number): boolean =>
 	snapForCursor(tl, from) < st.leadFrom + CLIP_LEAD_IN;
 
 // The stagings under way (each till it is all in, or given up).
-const running = new Set<Promise<unknown>>();
+// (And whether each is a clip's: see stageLines.)
+const running = new Map<Promise<unknown>, boolean>();
 
 // (`after`: not begun till then.)
 const begin = (
@@ -380,8 +427,8 @@ const begin = (
 		sofar: undefined,
 		first,
 		watching: new Set(),
-		now: undefined,
-		starting: undefined,
+		asked: new Set(),
+		rank: 0,
 		off: false,
 		timer: undefined,
 		watched: false,
@@ -404,7 +451,7 @@ const begin = (
 					clipFrom,
 				);
 	const going = after ? after.then(go) : go();
-	running.add(going);
+	running.set(going, !!only);
 	going.then(
 		() => running.delete(going),
 		() => running.delete(going),
@@ -445,18 +492,74 @@ const begin = (
 // as it comes, as a game's. (The last few such kept: the next play of the
 // same period is there at once - and a recap's next game, staged ahead,
 // there when it is on: see prestage.ts.)
-const CLIPS_KEPT = 2;
+const CLIPS_KEPT = 3;
+
+// A clip's lines, first to last - and a recap's, each of its plays (see
+// recapPlays.ts): only the periods they are in staged, not the ones between
+// them (staged, they were a minute and more on a phone for nothing: see
+// sameGame.test.ts for the later period put on the end of the earlier).
+export type ClipLines = CourtPart & {
+	picks?: readonly CourtPart[];
+	// (Staged ahead of its turn: how soon it is wanted - see Staging.rank.)
+	rank?: number;
+};
+
+// A play from a period's first seconds (see CLIP_LEAD_IN): the period before
+// it staged too. Told before anything is staged by the game clock - the
+// court's time from the period's start is never less than the clock's - and
+// one it can't tell for, taken for one.
+const LEAD_IN_CLOCK_S = CLIP_LEAD_IN / 1000 + 1;
+const clockAt = (events: readonly any[], from: number, to: number) => {
+	for (let i = from; i <= to; i++) {
+		const c = events[i]?.clock;
+		if (typeof c === "number" && Number.isFinite(c)) {
+			return c;
+		}
+	}
+	return undefined;
+};
+export const partsWanted = (
+	events: readonly any[],
+	lines: ClipLines,
+): CourtPart[] => {
+	const all = partsOf(events);
+	if (!lines.picks || lines.picks.length === 0) {
+		return all.filter(
+			(part) => !(part.to < lines.from || part.from > lines.to),
+		);
+	}
+	const want = new Set<number>();
+	for (const pick of lines.picks) {
+		all.forEach((part, k) => {
+			if (part.to < pick.from || part.from > pick.to) {
+				return;
+			}
+			want.add(k);
+			if (k === 0 || pick.from > part.to || want.has(k - 1)) {
+				return;
+			}
+			const start = clockAt(events, part.from, part.to);
+			const at = clockAt(events, Math.max(pick.from, part.from), part.to);
+			if (
+				start === undefined ||
+				at === undefined ||
+				start - at < LEAD_IN_CLOCK_S
+			) {
+				want.add(k - 1);
+			}
+		});
+	}
+	return [...want].sort((a, b) => a - b).map((k) => all[k]!);
+};
 const clips = new Map<string, Staging>();
 const keptClip = (st: Staging) => [...clips.values()].includes(st);
 const stageLines = (
 	full: CourtInput,
 	key: string | undefined,
-	lines: CourtPart,
+	lines: ClipLines,
 	w?: StagingWatch,
 ): Promise<Staged> => {
-	const want = partsOf(full.events).filter(
-		(part) => !(part.to < lines.from || part.from > lines.to),
-	);
+	const want = partsWanted(full.events, lines);
 	if (want.length === 0) {
 		return Promise.reject(
 			new Error("3D court: no part of the game holds the clip"),
@@ -465,7 +568,7 @@ const stageLines = (
 	let id =
 		key === undefined
 			? undefined
-			: `${key}|${want[0]!.from}|${want.at(-1)!.to}`;
+			: `${key}|${want.map((p) => `${p.from}-${p.to}`).join(",")}`;
 	let had = id === undefined ? undefined : clips.get(id);
 	// (Staged for a clip from later on in its period, without the period
 	// before it: staged again, with it - see CLIP_LEAD_IN.)
@@ -482,26 +585,39 @@ const stageLines = (
 		// (The most lately asked for kept last.)
 		clips.delete(id);
 		clips.set(id, had);
+		if (lines.rank !== undefined) {
+			had.rank = lines.rank;
+		}
 		watch(had, w);
 		return had.sofar ? Promise.resolve(had.sofar) : had.first;
 	}
-	// (Staged ahead of its turn - no page watching it yet: not before what
-	// is under way is all in, not slowing the game on the screen.)
+	// (Staged ahead of its turn - no page watching it yet: not before a
+	// game under way is all in, not slowing the game on the screen; behind
+	// any clip's under way - see Staging.rank.)
 	const st = begin(
 		full,
 		id,
 		want,
-		w ? undefined : Promise.allSettled(running),
+		w
+			? undefined
+			: Promise.allSettled(
+					[...running].filter(([, clip]) => !clip).map(([p]) => p),
+				),
 		lines.from,
 	);
+	st.rank = lines.rank ?? (w ? 0 : 1);
 	if (id !== undefined) {
 		clips.set(id, st);
 		while (clips.size > CLIPS_KEPT) {
-			// (One a page is done with goes first - not a recap's next game,
-			// staged ahead and not on yet.)
+			// (One a page is done with goes first - then the recap's game
+			// staged ahead that is wanted last.)
 			const all = [...clips];
 			const [oldest, was] =
-				all.find(([, c]) => c.watched && c.watching.size === 0) ?? all[0]!;
+				all.find(([, c]) => c.watched && c.watching.size === 0) ??
+				all
+					.filter(([, c]) => c.watching.size === 0)
+					.sort(([, a], [, b]) => b.rank - a.rank)[0] ??
+				all[0]!;
 			clips.delete(oldest);
 			if (unwanted(was)) {
 				giveUp(was);
@@ -519,7 +635,7 @@ const stageLines = (
 export const stageCourt = (
 	input: CourtInput,
 	w?: StagingWatch,
-	lines?: CourtPart,
+	lines?: ClipLines,
 ): Promise<Staged> => {
 	const full = {
 		...input,

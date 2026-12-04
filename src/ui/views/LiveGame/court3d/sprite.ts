@@ -202,6 +202,13 @@ export type SpriteCache = {
 	// go of: nothing more to be kept in it).
 	farm?: Farm;
 	done?: boolean;
+	// IN CLOSE ON ONE MAN ALONE (the gear preview): never made coarser in
+	// close (see pxForScale) - his box cut down to the picture, and a little
+	// round it, instead: what is off it is never made.
+	close?: boolean;
+	// How many pixels of pictures it may keep, if not KEEP_AREA: a turn of
+	// him in close, every one of its steps (see GearPreview.tsx).
+	most?: number;
 };
 
 // HOW HE IS MADE, in plain numbers - the camera, his pose stepped to the
@@ -406,7 +413,10 @@ const remember = (cache: SpriteCache, key: string, k: Kept): Kept => {
 	cache.area += k.w * k.h;
 	// The oldest go first.
 	for (const [old, o] of cache.kept) {
-		if (o === k || (cache.kept.size <= KEEP && cache.area <= KEEP_AREA)) {
+		if (
+			o === k ||
+			(cache.kept.size <= KEEP && cache.area <= (cache.most ?? KEEP_AREA))
+		) {
 			break;
 		}
 		cache.kept.delete(old);
@@ -1054,15 +1064,23 @@ const planOf = (
 		return undefined;
 	}
 	const scale = Math.round(Math.log(k) / Math.log(1.04));
-	const px = px0 * pxForScale(scale);
+	const close = cache?.close === true;
+	const px = close ? px0 : px0 * pxForScale(scale);
+	// (In close, cut to the picture: a few pixels over each edge of it.)
+	const over = 4 * px;
+	const box = close
+		? {
+				left: Math.max(left, -over),
+				right: Math.min(right, cam.viewW + over),
+				upper: Math.max(upper, -over),
+				lower: Math.min(lower, cam.viewH + over),
+			}
+		: { left, right, upper, lower };
 	const plan: Plan = {
 		px,
 		base,
 		lift,
-		left,
-		right,
-		upper,
-		lower,
+		...box,
 		pose,
 		scale,
 		held: st.holding === true,
@@ -1080,7 +1098,11 @@ const planOf = (
 		plan.id = id;
 		plan.key = `${fine ? "f" : ""}${id}|${st.anim}${st.mirror ? "m" : ""}|${pose.phase}${pose.stepLen ? `l${pose.stepLen}` : ""}${pose.drive ? `v${pose.drive}` : ""}${pose.bank ? `z${pose.bank}` : ""}${pose.over ? `j${pose.over[0]},${pose.over[1]}` : ""}${pose.aloft ? `u${pose.aloft}` : ""}|${pose.turn}|${scale}|${px}|${st.holding ? 1 : 0}${pose.grip ?? ""}|${pose.legs ?? ""}${pose.way === undefined ? "" : `w${pose.way}`}${pose.pivot ? `p${pose.pivot}` : ""}${pose.lock ? `k${pose.lock}` : ""}${pose.slip ? `s${pose.slip}` : ""}${pose.look ? `h${pose.look}` : ""}${pose.down ? `d${pose.down}` : ""}|${pose.dribble ?? ""}${st.dribbleHand ?? ""}${st.dribbleFrom ?? ""}${pose.tight ? `t${pose.tight}` : ""}${pose.low ? `o${pose.low}` : ""}${pose.calm ? `e${pose.calm}` : ""}${pose.room === undefined ? "" : `r${pose.room}`}${pose.roomSide ? `R${pose.roomSide[0]},${pose.roomSide[1]}` : ""}${pose.armsIn ? `i${pose.armsIn[0]},${pose.armsIn[1]}` : ""}${strideKey(pose.stride)}|${pose.target ?? ""}${pose.face === undefined ? "" : `q${Math.round(pose.face / FACE_STEP)}`}${st.ballBy ? `b${Math.round(st.ballBy.x * 10)},${Math.round(st.ballBy.y * 10)},${Math.round(st.ballBy.z * 10)}${st.ballBy.held ? "h" : ""}` : ""}${st.palmOn ? `n${st.palmOn.R ? "R" : ""}${st.palmOn.L ? "L" : ""}` : ""}${st.push ? `P${st.push.hand}${Math.round(st.push.at.f * 10)},${Math.round(st.push.at.s * 10)},${Math.round(st.push.at.u * 10)},${Math.round(st.push.w * 8)}` : ""}${st.tap?.rel ? `a${Math.round(st.tap.rel.f * 5)},${Math.round(st.tap.rel.s * 5)},${Math.round(st.tap.rel.u * 5)},${Math.round(st.tap.w * 8)}` : ""}${
 			f ? `|${blendKey(f)}` : ""
-		}${a ? `|${a.hand}${a.point ? "p" : ""}${a.tuck ? `t${a.tuck}` : ""}${a.grip ?? ""}${a.yell ? `y${a.yell}` : ""}${a.sh},${a.el},${a.ab},${a.wr}~${a.w}` : ""}`;
+		}${a ? `|${a.hand}${a.point ? "p" : ""}${a.tuck ? `t${a.tuck}` : ""}${a.grip ?? ""}${a.yell ? `y${a.yell}` : ""}${a.sh},${a.el},${a.ab},${a.wr}~${a.w}` : ""}${
+			close
+				? `|c${Math.round(box.left - base.x)},${Math.round(box.upper - base.y)},${Math.round(box.right - base.x)},${Math.round(box.lower - base.y)}`
+				: ""
+		}`;
 	}
 	return plan;
 };

@@ -9,8 +9,8 @@ import { realGearFor } from "../../../common/realGear.ts";
 import { realShoeFor } from "../../../common/realShoes.ts";
 
 // The home team's building for a game in `season` (see ArenaLooks): its
-// capacity that season, the titles it won before it, and the numbers it had
-// retired by then. Cosmetic, like the rest: undefined when there's no real
+// capacity and the team's hype that season, the titles it won before it, and
+// the numbers it had retired by then. Cosmetic, like the rest: undefined when there's no real
 // home team (an All-Star side), or nothing can be read.
 export const takeArenaLooks = async (
 	tid: number,
@@ -33,6 +33,9 @@ export const takeArenaLooks = async (
 		for (const ts of teamSeasons) {
 			if (ts.season === season) {
 				looks.capacity = ts.stadiumCapacity;
+				if (typeof ts.hype === "number" && Number.isFinite(ts.hype)) {
+					looks.hype = Math.round(ts.hype * 1000) / 1000;
+				}
 			} else if (
 				ts.season < season &&
 				ts.playoffRoundsWon >= 0 &&

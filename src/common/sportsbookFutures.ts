@@ -99,6 +99,8 @@ export type FuturesResult = {
 			// getLines' win-total load).
 			winsSd: number;
 			slope: number;
+			// Mean of the simulated final wins.
+			meanWins: number;
 		}
 	>;
 };
@@ -432,7 +434,13 @@ export const simulateFutures = ({
 	// instead of a lopsided +215/-265 market.
 	const winTotals = new Map<
 		number,
-		{ line: number; pOver: number; winsSd: number; slope: number }
+		{
+			line: number;
+			pOver: number;
+			winsSd: number;
+			slope: number;
+			meanWins: number;
+		}
 	>();
 	for (const t of teams) {
 		const samples = winsSamples.get(t.tid)!.sort((a, b) => a - b);
@@ -459,6 +467,7 @@ export const simulateFutures = ({
 			pOver: best.pOver,
 			winsSd,
 			slope: baseP.get(t.tid)!.slope,
+			meanWins: mean,
 		});
 	}
 

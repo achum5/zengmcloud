@@ -6,6 +6,7 @@ import { evalPlayer } from "./evaluate.ts";
 import { switchedAt, withBaskets } from "./geometry.ts";
 import { mergeCourt, partsOf } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
+import { CLIP_LEAD_IN } from "./stageCourt.ts";
 import { startsOf } from "./starts.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 import { pickShotSpots, withShotsAt } from "../../../../common/shotSpots.ts";
@@ -366,6 +367,62 @@ describe("3D: the same game staged on every device", () => {
 		// (Degrees.)
 		assert.isAbove(looks, 1000);
 		assert.isBelow(looked, 0.01);
+	}, 240_000);
+
+	// A recap's plays from two periods with none between them (see
+	// stageCourt.ts's stageLines): the period between left out, the later
+	// period put straight on the end of the earlier one - and played just as
+	// that period staged on its own, the game's own (the test above), from
+	// as soon into it as a clip is let start without the period before it
+	// (CLIP_LEAD_IN). (Before then the men walking out of the break before
+	// it come from where the earlier period left them: 3.4 s, on this game.)
+	test("a period put on the end of one two before it is the game's own", async () => {
+		const real = await realGame();
+		const gid = 4242;
+		const events = structuredClone(real.events);
+		pickShotSpots(events, gid);
+		const game = {
+			events: withShotsAt(events),
+			players: real.players,
+			gid,
+			gender: "male" as const,
+			step: true,
+			possession: false,
+			floor: false,
+			learned: true,
+			moves: false,
+		};
+		const parts = partsOf(game.events);
+		const end = parts.at(-1)!.to;
+		const own = new Map<string, number>();
+		const staged = (k: number) =>
+			stage({ ...game, part: parts[k]!, last: parts[k]!.to === end }, own);
+		const first = staged(0);
+		const alone = staged(2);
+		const into = mergeCourt(first, structuredClone(alone));
+		const at = alone.from!;
+		let far = 0;
+		let round = 0;
+		let shown = 0;
+		for (let t = at + CLIP_LEAD_IN; t < at + 90_000; t += 100) {
+			for (const pid of alone.tracks.keys()) {
+				const a = evalPlayer(alone, pid, t);
+				const b = evalPlayer(into, pid, t);
+				if (a.shown) {
+					shown += 1;
+					far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+					round = Math.max(
+						round,
+						Math.abs(
+							Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw)),
+						),
+					);
+				}
+			}
+		}
+		assert.isAbove(shown, 1000);
+		assert.isBelow(far, 0.01);
+		assert.isBelow(round, 0.01);
 	}, 240_000);
 
 	// And staged by Safari's engine (JavaScriptCore, every iPhone browser) as

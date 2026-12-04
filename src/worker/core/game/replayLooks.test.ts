@@ -49,6 +49,7 @@ const setup = async () => {
 		row.season = season;
 		row.tid = 0;
 		row.playoffRoundsWon = won;
+		row.hype = season === 2030 ? 0.31234 : 0.9;
 		if (colors) {
 			row.colors = colors;
 		} else {
@@ -79,6 +80,12 @@ describe("the arena's banners", () => {
 			// (A season that kept no colors or logo of its own: the team's.)
 			{ colors: NOW, imgURL: "/img/now.svg" },
 		]);
+	});
+
+	test("the team's hype that season, for how full and loud the crowd is", async () => {
+		await setup();
+		const looks = (await takeArenaLooks(0, 2030))!;
+		assert.strictEqual(looks.hype, 0.312);
 	});
 
 	test("a retired number in the colors of the jersey it is shown in", async () => {

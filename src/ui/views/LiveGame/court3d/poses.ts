@@ -686,19 +686,19 @@ const P = {
 	// bent, the other low and out to the side in the lane - not both arms
 	// held out flat like a scarecrow.
 	stance: pose({
-		hipN: 30,
-		kneeN: 62,
-		hipF: 36,
-		kneeF: 66,
+		hipN: 24,
+		kneeN: 50,
+		hipF: 28,
+		kneeF: 54,
 		shN: 22,
 		elN: 40,
-		abN: 40,
+		abN: 32,
 		wrN: -6,
-		shF: 58,
+		shF: 48,
 		elF: 56,
 		abF: 18,
 		wrF: 16,
-		lean: 18,
+		lean: 14,
 		wide: 0.85,
 	}),
 	// Off the ball on defense, with the ball live somewhere else (the new
@@ -1484,7 +1484,9 @@ const GAITS: Record<GaitMode, Gait> = {
 		stride: BACKPEDAL_STRIDE,
 		duty: 0.58,
 		ahead: 0.3,
-		hips: 2.26,
+		// (Down in his stance as NBA defenders are in a game - knees bent
+		// 40-55 degrees off broadcast film - not squatted past a right angle.)
+		hips: 2.62,
 		bob: -0.04,
 		flat: 0.5,
 		roll: 28,
@@ -1492,11 +1494,11 @@ const GAITS: Record<GaitMode, Gait> = {
 		// up off the floor in front of him, not dragged back along it.)
 		swing: [
 			[0.12, 2, 16],
-			[0.36, 19, 90],
-			[0.66, 54, 96],
-			[0.88, 60, 82],
+			[0.36, 16, 72],
+			[0.66, 42, 78],
+			[0.88, 46, 64],
 		],
-		lean: 22,
+		lean: 15,
 		armFwd: 0,
 		armBack: 0,
 		elbow: 0,
@@ -1769,22 +1771,27 @@ const stride = (ph: number, mode: RunMode): Pose => {
 		// out a little and his knees out over them - not straight-legged from
 		// in front.)
 		const spread = ph < 0.5 ? ph * 2 : 2 - ph * 2;
-		const knee = 92 - 10 * spread * spread;
-		// His hands active and out wide of him: one up at the ball, the other
-		// low and out in the lane, both working a little with each push.
+		// (Not as low as the drill, though: NBA defenders up on the ball in a
+		// game, posed off broadcast film, bend their knees 40-55 degrees, not
+		// past a right angle, their chest up over their feet - sat down any
+		// lower, arms out, he looks like a spider.)
+		const knee = 58 - 8 * spread * spread;
+		// His hands active, low and out from him: one out at the ball, the
+		// other down and out in the lane, both working a little with each
+		// push - his elbows bent, not his arms held up and out like wings.
 		return pose({
-			hipN: 44,
-			hipF: 48,
+			hipN: 26,
+			hipF: 30,
 			kneeN: knee,
 			kneeF: knee + 2,
-			lean: 36,
-			shN: 24 + 6 * spread,
-			elN: 34,
-			abN: 54 + 6 * spread,
+			lean: 22,
+			shN: 16 + 5 * spread,
+			elN: 40,
+			abN: 30 + 4 * spread,
 			wrN: -6,
-			shF: 52 + 6 * spread,
-			elF: 48,
-			abF: 34 + 4 * spread,
+			shF: 28 + 5 * spread,
+			elF: 52,
+			abF: 22 + 3 * spread,
 			wrF: 14,
 			wide: SLIDE_NARROW + (SLIDE_STRIDE / 2) * spread,
 			footN: -SLIDE_TOE,
@@ -1798,13 +1805,13 @@ const stride = (ph: number, mode: RunMode): Pose => {
 		// loose and a little out in front of him (up, held out at his chest,
 		// he looks to be pushing something along).
 		const spread = ph < 0.5 ? ph * 2 : 2 - ph * 2;
-		const knee = 36 - 14 * spread * spread;
+		const knee = 26 - 10 * spread * spread;
 		return pose({
-			hipN: 16,
-			hipF: 18,
+			hipN: 10,
+			hipF: 12,
 			kneeN: knee,
 			kneeF: knee + 2,
-			lean: 8,
+			lean: 6,
 			shN: 8 + 3 * spread,
 			elN: 24,
 			abN: 13 + 3 * spread,
@@ -1891,12 +1898,12 @@ const stride = (ph: number, mode: RunMode): Pose => {
 	// (a slide), the same run forward.
 	return {
 		...gaitPose("backpedal", mode === "back" ? -ph : ph),
-		shN: 26 + 4 * a,
-		elN: 36,
-		abN: 52,
-		shF: 52 - 4 * a,
-		elF: 48,
-		abF: 34,
+		shN: 18 + 4 * a,
+		elN: 40,
+		abN: 30,
+		shF: 28 - 4 * a,
+		elF: 50,
+		abF: 22,
 	};
 };
 
@@ -3682,10 +3689,10 @@ export const ANIMS = {
 				P.stance,
 				{
 					...P.stance,
-					hipN: 34,
-					kneeN: 68,
-					hipF: 40,
-					kneeF: 72,
+					hipN: 28,
+					kneeN: 56,
+					hipF: 32,
+					kneeF: 60,
 					shN: 40,
 					elN: 52,
 					abN: 30,
@@ -3693,13 +3700,13 @@ export const ANIMS = {
 					elF: 50,
 					twist: 4,
 				},
-				{ ...P.stance, hipN: 26, kneeN: 58, hipF: 32, kneeF: 62 },
+				{ ...P.stance, hipN: 20, kneeN: 46, hipF: 24, kneeF: 50 },
 				{
 					...P.stance,
-					hipN: 33,
-					kneeN: 67,
-					hipF: 39,
-					kneeF: 71,
+					hipN: 27,
+					kneeN: 55,
+					hipF: 31,
+					kneeF: 59,
 					shN: 18,
 					elN: 34,
 					abN: 44,
@@ -3709,23 +3716,23 @@ export const ANIMS = {
 				},
 			][i]!,
 	},
-	// Up on the man with the ball: down low, feet wide, one hand up in his
-	// face and the other down at the ball - trading them as he goes.
+	// Up on the man with the ball: down in his legs, feet wide, one hand up
+	// at the ball and the other down and out - trading them as he goes.
 	guard: {
 		kind: "loop",
 		n: 2,
 		fps: 2.2,
 		pose: (i) =>
 			pose({
-				hipN: 34,
-				kneeN: 72,
-				hipF: 40,
-				kneeF: 74,
-				lean: 20,
+				hipN: 24,
+				kneeN: 54,
+				hipF: 30,
+				kneeF: 56,
+				lean: 15,
 				wide: 0.95,
 				...(i
-					? { shN: 30, elN: 40, abN: 30, shF: 150, elF: 22, abF: 20 }
-					: { shN: 150, elN: 22, abN: 20, shF: 30, elF: 40, abF: 30 }),
+					? { shN: 20, elN: 44, abN: 26, shF: 66, elF: 36, abF: 20 }
+					: { shN: 66, elN: 36, abN: 20, shF: 20, elF: 44, abF: 26 }),
 			}),
 	},
 	// Stood easy while the ball is dead: his weight shifted slowly from one

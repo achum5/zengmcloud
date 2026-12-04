@@ -734,9 +734,12 @@ const animOf = (floor: string, v: number, off: boolean): AnimName => {
 	if (!off && (floor === "guard" || floor === "slide")) {
 		return v < 1 ? "guard" : "shuffle";
 	}
-	// (Helping, sagging off: up on his feet, ready - see moves/stage.ts.)
-	if (!off && floor === "help") {
-		return v < 1 ? "help" : "shuffle";
+	// (Helping, sagging off: up on his feet, ready - see moves/stage.ts -
+	// and moving, up on his feet too, at his pace: across the way he faces,
+	// side steps; going back, walking backward (see evaluate.ts stepsOf,
+	// shownSteps). Not down in a defender's slide, his arms out wide.)
+	if (!off && floor === "help" && v < 1) {
+		return "help";
 	}
 	return v < 4.5 ? "walk" : v < 9 ? "jog" : v < 15 ? "run" : "sprint";
 };

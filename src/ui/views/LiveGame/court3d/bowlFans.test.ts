@@ -14,6 +14,7 @@ import {
 	shareAt,
 	takenAt,
 } from "./bowlFans.ts";
+import { houseEnergy } from "./houseNight.ts";
 
 const HOME = {
 	abbrev: "CLE",
@@ -161,6 +162,66 @@ describe("the crowd in its seats", () => {
 		);
 		assert.isAbove(up.home[1]! / up.home[0]!, 0.8);
 		assert.isBelow(up.rest[1]! / up.rest[0]!, 0.55);
+	});
+
+	test("by the home team's hype: fewer in the seats, fewer up, more on their phones", async () => {
+		const b = await bowl();
+		const night = (hype?: number) => {
+			const energy = houseEnergy({ hype });
+			const looks = fanLooks(HOME, AWAY, "fans-h", undefined, false, energy);
+			const c = seatCrowd(b, looks, pool(looks.length), "fans-h", false, {
+				att: 18000,
+				capacity: 18000,
+				hype,
+			});
+			let home = 0;
+			let homeUp = 0;
+			let claps = 0;
+			// (The seats down low behind the baskets: taken.)
+			const taken = takenAt(c, shareAt(c, 1));
+			let ends = 0;
+			let endsSat = 0;
+			for (let j = 0; j < b.seats; j++) {
+				if (
+					(c.seat[j * 4 + 3]! & 3) !== 0 &&
+					b.seat[j * 4 + 2]! * b.unit < 35
+				) {
+					ends++;
+					endsSat += c.seat[j * 4 + 1]! <= taken ? 1 : 0;
+				}
+				if (looks[c.seat[j * 4]!]!.homeFan) {
+					home++;
+					homeUp += c.seat[j * 4 + 2]! < 65535 ? 1 : 0;
+				}
+				claps += c.seat[j * 4 + 3]! & 4 ? 1 : 0;
+			}
+			return {
+				fill: c.fill,
+				up: homeUp / home,
+				claps,
+				phones: looks.filter((l) => l.phone).length / looks.length,
+				ends: endsSat / ends,
+				seat: c.seat,
+			};
+		};
+		const dead = night(0.05);
+		const hyped = night(1);
+		const before = night(undefined);
+		assert.isBelow(dead.fill, 0.55);
+		assert.strictEqual(hyped.fill, 0.97);
+		assert.isBelow(dead.up, 0.6);
+		assert.isAbove(hyped.up, 0.9);
+		assert.isBelow(dead.claps, hyped.claps * 0.7);
+		assert.isAbove(dead.phones, before.phones + 0.05);
+		// The empty seats not all up top: the ends down low show them too.
+		assert.isBelow(dead.ends, 0.85);
+		assert.strictEqual(before.ends, 1);
+		// The same people in the same seats whatever the hype, the same ones
+		// staying home first.
+		for (let j = 0; j < b.seats; j++) {
+			assert.strictEqual(dead.seat[j * 4], before.seat[j * 4]);
+			assert.strictEqual(dead.seat[j * 4 + 1], hyped.seat[j * 4 + 1]);
+		}
 	});
 
 	test("as many seats taken as people came - fewer as they leave", async () => {

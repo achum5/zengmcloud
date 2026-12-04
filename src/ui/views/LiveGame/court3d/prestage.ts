@@ -4,8 +4,7 @@ import {
 	introKindOf,
 	stakesOf,
 } from "./courtInput.ts";
-import type { CourtPart } from "./parts.ts";
-import { dropStagedCourt, stageCourt } from "./stageCourt.ts";
+import { type ClipLines, dropStagedCourt, stageCourt } from "./stageCourt.ts";
 import { switchesOf } from "./switches.ts";
 
 // A LEAGUE-MATE'S LIVE GAME, STAGED WHILE THIS DEVICE IS ASKED WHETHER TO
@@ -23,7 +22,7 @@ export const prestageCourt = (
 	events: any[],
 	boxScore: any,
 	gender: "female" | "male" | undefined,
-	lines?: CourtPart,
+	lines?: ClipLines,
 ) => {
 	const raw = courtTeamsOf(boxScore?.teams, boxScore?.replayLooks);
 	void stageCourt(

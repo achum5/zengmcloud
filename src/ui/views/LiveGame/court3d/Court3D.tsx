@@ -115,6 +115,7 @@ import {
 } from "./crowdFaces.ts";
 import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
+import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
 import { LOOK } from "./gpu/look.ts";
 import { benchOn, benchStart, benchStep, benchTick } from "./gpu/bench.ts";
@@ -550,6 +551,8 @@ type Props = {
 	// after another, as they happened in it - `until` one past the last's
 	// last line.
 	picks?: RecapPick[];
+	// Staged far enough to show (a clip, through its first play): told once.
+	onShowable?: () => void;
 };
 
 // Where the picture is, for how fine it is found it can be drawn there (see
@@ -618,24 +621,25 @@ const paintBuilding = (
 		ownAds,
 		(url) => adPictures.get(url),
 	);
-	// The home building that night: as full as the gate says, its banners
-	// in the rafters.
+	// The home building that night: as full as the gate and the team's hype
+	// say (see houseNight.ts), its banners in the rafters.
 	const building: ArenaLooks | undefined = boxScore?.arena;
-	const crowd = { att: boxScore?.att, capacity: building?.capacity };
-	const nobody = boxScore?.att === 0;
-	// Half of them, for when the seats are emptier (see seatsAt).
-	const sparse = {
-		att:
-			0.5 *
-			(crowd.att !== undefined && crowd.capacity
-				? Math.min(0.97, crowd.att / crowd.capacity)
-				: 0.93),
-		capacity: 1,
+	const crowd: HouseNight = {
+		att: boxScore?.att,
+		capacity: building?.capacity,
+		hype: building?.hype,
 	};
+	const nobody = boxScore?.att === 0;
 	const seed = String(gid ?? 0);
 	const spec = arenaSpecFor(h);
 	// A playoff game: the home crowd's color-out (see paintStands).
 	const playoffs = !!boxScore?.playoffs;
+	// Half of them, for when the seats are emptier (see seatsAt).
+	const sparse: HouseNight = {
+		att: 0.5 * houseFill({ ...crowd, playoffs }),
+		capacity: 1,
+		hype: building?.hype,
+	};
 	const stands = (
 		up: 0 | 1 | 2,
 		seats: typeof crowd,
@@ -713,6 +717,7 @@ const Court3D = ({
 	until,
 	onCut,
 	picks,
+	onShowable,
 }: Props) => {
 	// (Its own render timed for the frame rate meter - see renderTime.ts -
 	// and how long it took, for the log: see renderLong.)
@@ -822,6 +827,15 @@ const Court3D = ({
 					: {
 							from: Math.min(clipFrom.current, until - 1),
 							to: until - 1,
+							// (A recap's: only the periods its plays are in.)
+							...(picks
+								? {
+										picks: picks.map((p) => ({
+											from: p.from,
+											to: p.to - 1,
+										})),
+									}
+								: {}),
 						},
 			),
 		"court",
@@ -1267,14 +1281,31 @@ const Court3D = ({
 			};
 			const seed = String(gid ?? 0);
 			const playoffs = !!boxScore?.playoffs;
-			const looks = fanLooks(h, a, seed, fans, playoffs);
 			const building: ArenaLooks | undefined = boxScore?.arena;
+			// How full and how loud, by the home team's hype (houseNight.ts).
+			const night: HouseNight = {
+				att: boxScore?.att,
+				capacity: building?.capacity,
+				hype: building?.hype,
+			};
+			const looks = fanLooks(
+				h,
+				a,
+				seed,
+				fans,
+				playoffs,
+				houseEnergy({ ...night, playoffs }),
+			);
 			return {
 				data: bowlData,
-				crowd: seatCrowd(bowlData, looks, paintFanPool(looks), seed, playoffs, {
-					att: boxScore?.att,
-					capacity: building?.capacity,
-				}),
+				crowd: seatCrowd(
+					bowlData,
+					looks,
+					paintFanPool(looks),
+					seed,
+					playoffs,
+					night,
+				),
 				seatColor: arenaSpecFor(h).stands.seat,
 			};
 		},
@@ -1837,6 +1868,14 @@ const Court3D = ({
 			logLine("pregame show over");
 		}
 	}, [showOver, showWanted]);
+	const onShowableRef = useRef(onShowable);
+	onShowableRef.current = onShowable;
+	const showable = !!stagedTl;
+	useEffect(() => {
+		if (showable) {
+			onShowableRef.current?.();
+		}
+	}, [showable]);
 	useEffect(() => {
 		if (stagedTl) {
 			logLine(
@@ -2143,6 +2182,7 @@ const Court3D = ({
 	const playoffsNight = !!boxScore?.playoffs;
 	const attNight: number | undefined = boxScore?.att;
 	const capacityNight: number | undefined = boxScore?.arena?.capacity;
+	const hypeNight: number | undefined = boxScore?.arena?.hype;
 	useEffect(() => {
 		if (!soundOn) {
 			return;
@@ -2154,10 +2194,12 @@ const Court3D = ({
 		const awake = keepSoundAwake();
 		const g = new GameSound(ctx, ctx.destination, {
 			playoffs: playoffsNight,
-			full:
-				attNight !== undefined && capacityNight
-					? Math.min(1, attNight / capacityNight)
-					: 0.93,
+			full: houseFill({
+				att: attNight,
+				capacity: capacityNight,
+				hype: hypeNight,
+				playoffs: playoffsNight,
+			}),
 		});
 		sound.current = g;
 		let gone = false;
@@ -2317,6 +2359,9 @@ const Court3D = ({
 		const meter = meterHere() ? makeMeter() : undefined;
 		// (With it, the calls to the card counted - see gpu/glCount.ts.)
 		const glCount = meter && gpu ? glCounted(gpu.gl) : undefined;
+		if (gpu && meter) {
+			gpu.fences = true;
+		}
 		const gpuLaid = { w: 0, h: 0 };
 		// Hands off the page's own thread to make new pictures on, where the
 		// device has them (see farm.ts).
@@ -3197,6 +3242,7 @@ const Court3D = ({
 							faces: card?.faces,
 							men: card?.menCount,
 							whole: card?.whole,
+							lateCard: card?.lateCard,
 							where: `${
 								staging
 									? "pregame"

@@ -423,6 +423,14 @@ type Scene = {
 	// them to wait for that too, if not for long: see Court3D.tsx warming.)
 	coming: string | undefined;
 	lost: boolean;
+	// FOR THE LOG (see gpu/meter.ts lateText): each frame's end marked on
+	// the card, and a frame begun late asked whether the card was through
+	// the one before yet - and how long the asking took, the card's own
+	// thread still working through what it was sent.
+	fences: boolean;
+	fence?: WebGLSync;
+	fencedAt: number;
+	lateCard?: { done: boolean; ms: number };
 };
 // (Every so often, ms: a frame waited for - see cardMs. Waited for once,
 // at the end of all of it, for its time in all; every so many times, after
@@ -551,6 +559,8 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		behind: 0,
 		coming: undefined,
 		lost: false,
+		fences: false,
+		fencedAt: -Infinity,
 	};
 	canvas.addEventListener("webglcontextlost", () => {
 		sc.lost = true;
@@ -1126,6 +1136,13 @@ export const prepGpu = (
 			return false;
 		}
 		from = performance.now();
+		sc.lateCard = undefined;
+		if (sc.fence && from - sc.fencedAt > LATE_AFTER_MS) {
+			const st = gl.getSyncParameter(sc.fence, gl.SYNC_STATUS);
+			const asked = performance.now();
+			sc.lateCard = { done: st === gl.SIGNALED, ms: asked - from };
+			from = asked;
+		}
 		// Now and then (see cardMs), this frame waited for once it is all
 		// handed over (from now: the frame before still on the card counted
 		// in it, the card's time on a frame not thought less of than it is) -
@@ -1761,6 +1778,13 @@ export const prepGpu = (
 		if (probe) {
 			sc.cardAt = wholeFrom;
 		}
+		if (sc.fences) {
+			if (sc.fence) {
+				gl.deleteSync(sc.fence);
+			}
+			sc.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? undefined;
+			sc.fencedAt = performance.now();
+		}
 		if (timing) {
 			const done = waitCard();
 			benchTick(done, done - began);
@@ -1771,6 +1795,8 @@ export const prepGpu = (
 	};
 };
 const ONE_PIXEL = new Uint8Array(4);
+// (A frame begun this long after the one before: late - see Scene.fences.)
+const LATE_AFTER_MS = 25;
 
 // The shadows the men cast, drawn a third the size of the picture (on a
 // sheet of their own) and laid over the floor drawn back up, so soft-edged

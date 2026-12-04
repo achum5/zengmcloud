@@ -33,6 +33,7 @@ import {
 	warmClipCourt,
 } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
 import { toWorker } from "../../util/toWorker.ts";
+import { logLine } from "../../views/LiveGame/court3d/runLog.ts";
 import { helpers } from "../../util/helpers.ts";
 import {
 	FULL_SIZE,
@@ -201,6 +202,11 @@ const useHold = (
 // and is still: its building painted, its men drawn. Setting it up takes the
 // page a moment, and the card coming on would stutter through it.
 const SETTLE_MS = 900;
+// (Games staged ahead of their turn, the one on the screen aside - see
+// stageCourt.ts's CLIPS_KEPT.)
+const STAGED_AHEAD = 2;
+// (Each said in the log once.)
+const toldAhead = new Set<string>();
 // (And the first court of the visit readied this long after the poster is
 // up at the latest - sooner, if the page is quiet before then.)
 const WARM_MS = 2000;
@@ -305,9 +311,38 @@ const RecapGame = ({
 	const events = picks ? feed?.game : clip?.events;
 
 	const [phase, setPhase] = useState<"card" | "plays" | "final">("card");
-	useHold(phase === "card" && feed !== undefined, CARD_MS, paused, () =>
-		setPhase(events ? "plays" : "final"),
+	// (The card up its time - and on, till the court has the first play to
+	// show: not over a black picture.)
+	const [cardDone, setCardDone] = useState(false);
+	const [showable, setShowable] = useState(false);
+	useHold(
+		phase === "card" && feed !== undefined && !cardDone,
+		CARD_MS,
+		paused,
+		() => {
+			if (events) {
+				setCardDone(true);
+			} else {
+				setPhase("final");
+			}
+		},
 	);
+	// (When the card's time was up, for the log.)
+	const cardUp = useRef<number | undefined>(undefined);
+	useEffect(() => {
+		if (cardDone) {
+			cardUp.current ??= performance.now();
+		}
+	}, [cardDone]);
+	useEffect(() => {
+		if (phase === "card" && cardDone && showable) {
+			const held = performance.now() - (cardUp.current ?? performance.now());
+			logLine(
+				`recap: game ${game.gid} on${held > 250 ? `, its card held ${(held / 1000).toFixed(1)} s for the court` : ""}`,
+			);
+			setPhase("plays");
+		}
+	}, [phase, cardDone, showable, game.gid]);
 	useHold(phase === "final", FINAL_MS, paused, onDone);
 
 	// A stinger called for by the period just begun, up as the picture gets
@@ -333,6 +368,7 @@ const RecapGame = ({
 						rate={rate}
 						onDone={() => setPhase("final")}
 						onFail={() => setPhase("final")}
+						onShowable={() => setShowable(true)}
 						onLine={(e) => {
 							const text = stingerOf(e, numPeriods);
 							if (text !== undefined) {
@@ -489,33 +525,56 @@ const NightlyRecap = ({
 		};
 	}, [hasGames]);
 
-	// (The next game's plays fetched while this one plays - and, kept whole,
-	// the part of it they are in staged, once this one's is in: see
-	// prestageClip.)
+	// (The next games' plays fetched while this one plays - and, kept whole,
+	// the parts of them their plays are in staged, queued behind this one's:
+	// see prestageClip. The first game's while the poster is up.)
 	const { gender } = useLocal(["gender"]);
 	useEffect(() => {
-		const next = at === undefined ? undefined : segments[at + 1];
-		if (next?.kind !== "game") {
+		if (hold && at === undefined) {
 			return;
 		}
-		let live = true;
-		void loadFeed(feeds, next.game.gid).then((feed) => {
-			const picks =
-				feed && live
-					? picksOf(feed, pickedOf(feed, length, next.game.mvp))
-					: undefined;
-			if (feed?.game && picks) {
-				const [from, to] = picksSpan(picks);
-				prestageClip(feed.game, feed.initialBoxScore, gender, {
-					from,
-					to: to - 1,
-				}).catch(() => {});
+		const ahead: RecapNightGame[] = [];
+		for (let k = (at ?? -1) + 1; k < segments.length; k++) {
+			const next = segments[k];
+			if (next?.kind === "game") {
+				ahead.push(next.game);
+				if (ahead.length === STAGED_AHEAD) {
+					break;
+				}
 			}
-		});
+		}
+		let live = true;
+		void (async () => {
+			for (const [k, next] of ahead.entries()) {
+				const feed = await loadFeed(feeds, next.gid);
+				if (!live) {
+					return;
+				}
+				const picks = feed
+					? picksOf(feed, pickedOf(feed, length, next.mvp))
+					: undefined;
+				if (feed?.game && picks) {
+					const [from, to] = picksSpan(picks);
+					const told = `${next.gid}|${length}`;
+					if (!toldAhead.has(told)) {
+						toldAhead.add(told);
+						logLine(
+							`recap: game ${next.gid} staged ahead, ${picks.length} plays`,
+						);
+					}
+					prestageClip(feed.game, feed.initialBoxScore, gender, {
+						from,
+						to: to - 1,
+						picks,
+						rank: k + 1,
+					}).catch(() => {});
+				}
+			}
+		})();
 		return () => {
 			live = false;
 		};
-	}, [at, segments, feeds, length, gender]);
+	}, [at, segments, feeds, length, gender, hold]);
 
 	const onEndRef = useRef(onEnd);
 	onEndRef.current = onEnd;

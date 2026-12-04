@@ -183,8 +183,12 @@ const wordsOf = (
 			if (v > 9) {
 				return "run";
 			}
+			// (Down in his stance only up on the man with the ball: anybody
+			// else near his own man is up on his feet, ready - from the
+			// footage, an off-ball defender sat down low with his arms out
+			// looks like a spider.)
 			const mu = fr.mu[m]!;
-			return dist(f, m, mu) < 8 ? "slide" : "help";
+			return mu === fr.holder && dist(f, m, mu) < 8 ? "slide" : "help";
 		});
 	});
 };

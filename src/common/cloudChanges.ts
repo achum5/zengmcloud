@@ -12,6 +12,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 993,
+		date: "2026-12-04",
+		text: "3D games: players move more like real NBA players and less like spiders. Only the man guarding the ball gets down in a defensive stance now. Everybody else stays up on his feet, side-stepping or walking back. The stance itself is higher, with the hands low and out instead of both arms held up wide, matched to real defenders on broadcast film.",
+	},
+	{
+		n: 992,
+		date: "2026-12-04",
+		text: "Sportsbook futures look like a real book's. Prices sit on round numbers (+5000, not +5070), the title board runs to +100000, and the long shots are spread out by their win totals instead of half the league sitting together at +30000. A team is never a shorter price to win the title than to win its conference. The odds themselves were checked against 102 simulated seasons and came in where the book puts them.",
+	},
+	{
+		n: 991,
+		date: "2026-12-04",
+		text: "Nightly Recap videos load much faster. Each game's quarters now get ready at the same time instead of one after another, quarters with no recap plays are skipped, and the next two games get ready while you watch, so the plays run back to back with no black screen in between. If the first game isn't ready yet, its GAME RECAP card stays up until it is.",
+	},
+	{
+		n: 990,
+		date: "2026-12-03",
+		text: "3D games: how full the arena is and how loud the crowd gets now follow the home team's hype. A team the town is behind packs the building and has it on its feet for big plays; a team with low hype plays to empty seats in the corners, the ends and the upper deck, fewer fans stand up and clap, and more of them sit on their phones. Playoff games stay close to full. It starts with games played from now on.",
+	},
+	{
+		n: 989,
+		date: "2026-12-03",
+		text: "The player in the Gear preview (Customize Player and Team Gear) is much sharper: no more blocky edges or blurry lettering, and the close-up views (Top, Legs, Feet) stay crisp. On a computer the preview is bigger too.",
+	},
+	{
 		n: 988,
 		date: "2026-12-03",
 		text: "More from the latest Basketball GM update: games sim a bit faster, Sign and Release buttons can't be pressed twice by a quick double tap, new real player leagues use updated ratings, and awards in real player leagues are fixed for old seasons and ties.",
