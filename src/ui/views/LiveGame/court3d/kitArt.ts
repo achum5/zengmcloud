@@ -91,7 +91,8 @@ export const ART_LETTERS: readonly GlyphRow[] = [
 // 1 (an arch); and whether the trim round his neck and armholes is the
 // game's (drawn along the jersey's edges as the trim swatch has it) or the
 // picture's own - the game's this wide, times the usual (0, none), and the
-// neck's from a swatch of its own or not.
+// neck's from a swatch of its own or not. And the cut of its neck, as the
+// real one is cut (none said: the game's V - see KitNeck).
 export type KitFit = {
 	numberSize: number;
 	numberUp: number;
@@ -104,6 +105,27 @@ export type KitFit = {
 	trim: "game" | "picture";
 	trimWidth: number;
 	neckTrim: boolean;
+	neck?: KitNeck;
+};
+// THE CUT OF A JERSEY'S NECK, as the real one is cut: in front, a scoop
+// from the top of his shoulders `width` either side of the middle (times
+// his shoulders' width - see sculpt.ts Cut) down to `depth` below them at
+// the middle (times his height), as round as `round` says (1 a V, its
+// sides straight; 2 round, half an ellipse; more, squarer; less, its sides
+// bowed in) - and a point down the middle of it, `point` below his
+// shoulders at its tip (none past the scoop if no lower), its sides
+// straight up to the scoop, `pointIn` of the way out to `width` where they
+// would reach his shoulders (a V-neck: as deep as its scoop, all the way
+// out). Behind, a scoop `back` deep. Its trim this wide, times the usual
+// (see KitFit.trimWidth).
+export type KitNeck = {
+	width: number;
+	depth: number;
+	round: number;
+	point: number;
+	pointIn: number;
+	back: number;
+	trim: number;
 };
 export const DEFAULT_FIT: KitFit = {
 	numberSize: 1,
@@ -313,6 +335,39 @@ const fromByte = (key: (typeof FIT_KEYS)[number], b: number) =>
 // (How many squares the strip has: the first, the settings, the trim's, the
 // two newer ones, the three newer still, the trim's width.)
 export const FIT_SQUARES = FIT_KEYS.length + 8;
+// Then its neck's cut, if the picture says (see KitNeck): its width, its
+// depth, how round, its point's depth and how far out, its back's depth,
+// its trim's width.
+const NECK_KEYS = [
+	"width",
+	"depth",
+	"round",
+	"point",
+	"pointIn",
+	"back",
+	"trim",
+] as const;
+export const NECK_SQUARES = NECK_KEYS.length;
+const NECK_BYTES: Record<
+	(typeof NECK_KEYS)[number],
+	readonly [from: number, step: number]
+> = {
+	width: [0.3, 1 / 500],
+	depth: [0, 1 / 2000],
+	round: [0.5, 1 / 60],
+	point: [0, 1 / 2000],
+	pointIn: [0, 1 / 255],
+	back: [0, 1 / 2000],
+	trim: [0, 1 / 64],
+};
+const neckByte = (key: (typeof NECK_KEYS)[number], v: number) => {
+	const [from, step] = NECK_BYTES[key];
+	return clampTo(Math.round((v - from) / step), 0, 255);
+};
+const neckOf = (key: (typeof NECK_KEYS)[number], b: number) => {
+	const [from, step] = NECK_BYTES[key];
+	return from + b * step;
+};
 const NUMBER_SIZE_MIN = 0.2;
 const WIDE_UP = 0.5;
 const WIDE_ARCH = 4;
@@ -338,6 +393,7 @@ const fitBytes = (fit: KitFit) => [
 	wideUpByte(fit.nameUp),
 	wideArchByte(fit.nameArch),
 	trimWidthByte(fit.trimWidth),
+	...(fit.neck ? NECK_KEYS.map((key) => neckByte(key, fit.neck![key])) : []),
 ];
 
 // A KitFit written into a lettered picture's pixels (RGBA, ART_W * scale
@@ -349,6 +405,18 @@ export const writeFit = (
 	fit: KitFit,
 ) => {
 	const S = ART_SETTINGS.size * scale;
+	// (No neck said: none left from before.)
+	if (!fit.neck) {
+		const x0 = (ART_SETTINGS.x + FIT_SQUARES * ART_SETTINGS.size) * scale;
+		const y0 = ART_SETTINGS.y * scale;
+		for (let y = y0; y < y0 + S; y++) {
+			data.fill(
+				0,
+				(y * width + x0) * 4,
+				(y * width + x0 + NECK_SQUARES * S) * 4,
+			);
+		}
+	}
 	fitBytes(fit).forEach((b, i) => {
 		const x0 = (ART_SETTINGS.x + i * ART_SETTINGS.size) * scale;
 		const y0 = ART_SETTINGS.y * scale;
@@ -430,6 +498,12 @@ export const readFit = (
 	const trimWidth = byteAt(FIT_KEYS.length + 7);
 	if (trimWidth !== undefined) {
 		fit.trimWidth = trimWidth / TRIM_STEPS;
+	}
+	const neck = NECK_KEYS.map((_, i) => byteAt(FIT_SQUARES + i));
+	if (neck.every((b) => b !== undefined)) {
+		fit.neck = Object.fromEntries(
+			NECK_KEYS.map((key, i) => [key, neckOf(key, neck[i]!)]),
+		) as KitNeck;
 	}
 	return fit;
 };

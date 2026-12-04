@@ -20,6 +20,7 @@ import {
 	DEFAULT_FIT,
 	dressKit,
 	type KitFit,
+	type KitNeck,
 	kitArtFromPixels,
 	type KitArt,
 	FIT_SQUARES,
@@ -172,6 +173,15 @@ describe("uniforms drawn from a picture", () => {
 			trim: "picture",
 			trimWidth: 1.45,
 			neckTrim: true,
+			neck: {
+				width: 0.47,
+				depth: 0.052,
+				round: 2.15,
+				point: 0.061,
+				pointIn: 0.3,
+				back: 0.03,
+				trim: 0.8,
+			},
 		};
 		for (const scale of [1, 2, 4]) {
 			const W = ART_W * scale;
@@ -184,6 +194,10 @@ describe("uniforms drawn from a picture", () => {
 					assert.strictEqual(read.trim, "picture");
 				} else if (key === "neckTrim") {
 					assert.isTrue(read.neckTrim);
+				} else if (key === "neck") {
+					for (const k of Object.keys(fit.neck!) as (keyof KitNeck)[]) {
+						assert.closeTo(read.neck![k], fit.neck![k], 0.01, k);
+					}
 				} else {
 					assert.closeTo(read[key], fit[key], 0.01, key);
 				}

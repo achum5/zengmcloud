@@ -593,6 +593,15 @@ ${
 	// turned over is no inside: its points face the camera still.)
 	if (uMode == 0 && !gl_FrontFacing && dot(vN, uSee[2]) < 0.0) {
 		int g = int(vFace.x + 0.5);
+		// (Past his jersey's neck as his team's is cut, his skin: see
+		// sculptGl.ts neckFront.)
+		if (g == ${GARB.jersey}) {
+			meshPaint(vKind, vP, vT, vArm, vFace);
+			if (!cloth) {
+				oCol = vec4(clamp(ink * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
+				return;
+			}
+		}
 		vec3 c = g == ${GARB.shorts} || g == ${STAFF_GARB.trousers}
 			|| (g >= ${STREET_BOTTOM_GARB[0]} && g < ${STREET_BOTTOM_GARB[1]})
 			? uP[C_SHORTS].rgb

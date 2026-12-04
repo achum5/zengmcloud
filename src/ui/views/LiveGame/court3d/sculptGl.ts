@@ -87,6 +87,7 @@ import {
 	MESH_KEEPS,
 	NAIL,
 	NECK,
+	NECK_SIDES,
 	paletteOf,
 	RICH,
 	RS,
@@ -182,6 +183,10 @@ const names = [
 	"CUT2",
 	// hipStripe, open, his torso's length, his thigh's
 	"CUT3",
+	// His jersey's neck (see sculpt.ts Cut): how round, its point's depth,
+	// how far out it reaches, its trim's width (times the cut's: 0, the
+	// armholes')
+	"NECK",
 	// hipW, ankleR, where a quarter-zip's zip stops, his shorts' hem
 	"BODY",
 	"PEL",
@@ -1315,6 +1320,25 @@ void streetLimb(vec3 P, vec3 A, vec3 B, float t, bool thigh) {
 }
 
 // The jersey, shirt or jacket at a point on his torso.
+// How far below the tops of his shoulders the front of his jersey's neck is
+// cut, aS from the middle, and how steeply it falls there toward the middle
+// (see sculpt.ts neckFront, Cut).
+vec2 neckFront(float aS, float neckIn, float vAt) {
+	if (aS >= neckIn) {
+		return vec2(0.0, vAt / neckIn);
+	}
+	float w = aS / neckIn;
+	float p = uP[NECK].x;
+	float wp = pow(max(w, 1e-6), p);
+	float left = max(1e-4, 1.0 - wp);
+	float scoop = vAt * pow(left, 1.0 / p);
+	float point = uP[NECK].y * max(0.0, 1.0 - aS / uP[NECK].z);
+	if (point > scoop) {
+		return vec2(point, uP[NECK].y / uP[NECK].z);
+	}
+	float lean = w > 0.0 || p <= 1.0 ? pow(max(w, 1e-6), p - 1.0) : 0.0;
+	return vec2(scoop, min(60.0, (vAt / neckIn) * lean * pow(left, 1.0 / p - 1.0)));
+}
 void torsoAt(float U_, float S, float F) {
 	cloth = true;
 	bool outfit = uP[FLAG0].x > 0.5;
@@ -1421,14 +1445,19 @@ void torsoAt(float U_, float S, float F) {
 		float aS = abs(S);
 		float wN = min(1.0, aS / neckIn);
 		bool front = F >= 0.0;
+		// (Its front and its back, met at the sides of his neck: see
+		// sculpt.ts NECK_SIDES.)
+		float toFront = smoothstep(
+			-${f1(NECK_SIDES)} * side,
+			${f1(NECK_SIDES)} * side,
+			F
+		);
+		vec2 fr = !outfit && toFront > 0.0 ? neckFront(aS, neckIn, vAt) : vec2(0.0);
+		vec2 bk = vec2(backAt * (1.0 - wN * wN), (2.0 * backAt * wN) / neckIn);
 		float neckDrop = outfit
 			? (front ? backAt * 1.2 : backAt * 0.6) * (1.0 - wN * wN)
-			: front
-				? vAt * (1.0 - wN)
-				: backAt * (1.0 - wN * wN);
-		float slope = front && !outfit
-			? vAt / neckIn
-			: (2.0 * backAt * wN) / neckIn;
+			: mix(bk.x, fr.x, toFront);
+		float slope = outfit ? bk.y : mix(bk.y, fr.y, toFront);
 		float below = (top - neckDrop - U_) / sqrt(1.0 + slope * slope);
 		float dNeck = aS >= neckIn
 			? max(aS - neckIn, below)
@@ -1451,11 +1480,21 @@ void torsoAt(float U_, float S, float F) {
 		if (under) {
 			dNeck -= trim * abs(uP[FLAG2].w) + ${f1(KIT_UNDER)} * uP[MISC].w;
 		}
+		if (jersey) {
+			// (Its armholes cut where they are cut, its trim along them -
+			// see meshBody.ts edgesApart; its neck as his team's is cut,
+			// what is past it on him his skin: see neckFront.)
+			dArm = garbMark * uP[MISC].w;
+		}
 		float edge = min(dArm, dNeck);
-		if (jersey || staffTop) {
+		if (staffTop) {
 			// (Cut where it is cut: its trim along its own edges.)
 			edge = garbEdge * uP[MISC].w;
 		}
+		// (Round his neck, its own width if the picture says how it is cut -
+		// see sculpt.ts Cut.)
+		float trimK = abs(uP[FLAG2].w)
+			* (dNeck <= dArm && uP[NECK].w > 0.0 ? uP[NECK].w : 1.0);
 		if (edge >= 0.0) {
 			float low = clamp((top - U_) / (top - waist), 0.0, 1.0);
 			float drape = sin(
@@ -1486,7 +1525,15 @@ void torsoAt(float U_, float S, float F) {
 				c = S > 0.0 ? uP[C_UPPER_L].rgb : uP[C_UPPER_R].rgb;
 				cloth = true;
 			}
-		} else if (edge < trim * abs(uP[FLAG2].w) && !outfit && !under) {
+			// (His jersey's collar round his neck - see
+			// tools/court3d-body/collar.py - past its neck as his team's is
+			// cut, over his T-shirt if he wears one: its color, up to where it
+			// comes out over the collar.)
+			if (jersey && dNeck < dArm && uP[MORE].w > 0.0) {
+				c = hexRgb(uP[MORE].w - 1.0);
+				cloth = true;
+			}
+		} else if (edge < trim * trimK && !outfit && !under) {
 			// (The game's, his team's picture's own trim or not: none of a
 			// picture is laid on him along its edges - see kitArt.ts
 			// laidPixels.)
@@ -1499,7 +1546,7 @@ void torsoAt(float U_, float S, float F) {
 					? ${f1(ART_SWATCHES.neckTrim + ART_SWATCHES.size / 2)}
 					: ${f1(ART_SWATCHES.trim + ART_SWATCHES.size / 2)};
 				float y = ${f1(ART_SWATCHES.y + 1)}
-					+ (edge / (trim * abs(uP[FLAG2].w))) * ${f1(ART_SWATCHES.size - 3)};
+					+ (edge / (trim * trimK)) * ${f1(ART_SWATCHES.size - 3)};
 				vec4 a = artColor(vec2(x, y), 0.0);
 				c = a.a <= 0.0 ? c : c + (a.rgb - c) * a.a;
 			}
@@ -2756,6 +2803,7 @@ export const paintParams = (
 	set(U.CUT1, cut.top, cut.pit, cut.neckIn, cut.vAt);
 	set(U.CUT2, cut.backAt, cut.trim, body.shin, cut.sole);
 	set(U.CUT3, cut.hipStripe, cut.open, body.torso, body.thigh);
+	set(U.NECK, cut.neckRound, cut.neckPoint, cut.neckPointIn, cut.neckTrim ?? 0);
 	set(U.BODY, body.hipW, body.ankleR, cut.top - T_ZIP * cut.top, hemOf(look));
 	set(U.PEL, b.pel.f, b.pel.s, b.pel.u);
 	set(U.SPINE, b.spine.f, b.spine.s, b.spine.u);

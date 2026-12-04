@@ -3,7 +3,7 @@
 // (bodyMesh.data.ts: its points and faces so many, as `body` has them).
 // Do not edit: bake it again.
 export const STREET_DATA = {
-	body: { points: 10356, faces: 18689, sum: 4240836086 },
+	body: { points: 10356, faces: 18689, sum: 2210037997 },
 	garments: [
 		"tee",
 		"crew",

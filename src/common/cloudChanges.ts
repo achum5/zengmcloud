@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1019,
+		date: "2026-12-04",
+		text: "Every real jersey's neck is now cut like the real one: its shape (V, scoop or crew), how deep and wide it is, and its trim, in 3D games and on player faces. Faces wear their jersey higher up on the neck, as in real headshots. Press Apply Team Info in League Settings once to get the new necks.",
+	},
+	{
 		n: 1018,
 		date: "2026-12-04",
 		text: "3D games: rebounds play out like real ones. A missed shot now comes off the rim toward a spot the man who gets the rebound can really reach, so the defender with inside position wins his boards instead of an offensive player flying in from nowhere past him. Rebounders move at a real pace, men near the ball go up or reach for it, long rebounds and tip-outs happen, and a ball that hits the floor gets chased instead of watched.",

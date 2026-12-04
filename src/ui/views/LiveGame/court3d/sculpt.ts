@@ -462,6 +462,99 @@ const ARCH = 0.12;
 // shoulders, and the width of its trim (see Cut), in heights; and how far
 // clear of that trim the lettering on his back stays.
 const BACK_NECK = { real: 0.036, plain: 0.03 } as const;
+// The game's V (see Cut): this wide either side of the middle, times his
+// shoulders' width, this deep, times his height.
+const NECK_V = { real: 0.515, plain: 0.42, depth: 0.068 } as const;
+// His jersey's neck, as cut (see Cut): the game's V, or as his team's
+// picture says the real one is cut (see kitArt.ts KitNeck) - a man made
+// from the mesh only.
+const neckCutOf = (
+	look: Look,
+	sw: number,
+	H: number,
+): Pick<
+	Cut,
+	| "neckIn"
+	| "vAt"
+	| "neckRound"
+	| "neckPoint"
+	| "neckPointIn"
+	| "backAt"
+	| "neckTrim"
+> => {
+	const neck = look.real && !look.outfit ? look.kitArt?.fit?.neck : undefined;
+	if (neck) {
+		const neckIn = sw * neck.width;
+		return {
+			neckIn,
+			vAt: H * neck.depth,
+			neckRound: neck.round,
+			neckPoint: H * neck.point,
+			neckPointIn: neckIn * Math.max(0.01, neck.pointIn),
+			backAt: H * neck.back,
+			neckTrim: neck.trim,
+		};
+	}
+	const neckIn = sw * (look.real ? NECK_V.real : NECK_V.plain);
+	return {
+		neckIn,
+		vAt: H * NECK_V.depth,
+		neckRound: 1,
+		neckPoint: H * NECK_V.depth,
+		neckPointIn: neckIn,
+		backAt: H * (look.real ? BACK_NECK.real : BACK_NECK.plain),
+	};
+};
+// How far below the tops of his shoulders the front of his jersey's neck is
+// cut, `aS` from the middle (under neckIn), and how steeply it falls there
+// toward the middle - see Cut. (Mirrored in sculptGl.ts neckFront.)
+const NECK_FLAT = 1e-4;
+const NECK_STEEPEST = 60;
+export const neckFront = (
+	cut: Cut,
+	aS: number,
+	out: { drop: number; slope: number },
+) => {
+	if (aS >= cut.neckIn) {
+		out.drop = 0;
+		out.slope = cut.vAt / cut.neckIn;
+		return out;
+	}
+	const w = aS / cut.neckIn;
+	const p = cut.neckRound;
+	const wp = w ** p;
+	const left = Math.max(NECK_FLAT, 1 - wp);
+	const scoop = cut.vAt * left ** (1 / p);
+	const point = cut.neckPoint * Math.max(0, 1 - aS / cut.neckPointIn);
+	if (point > scoop) {
+		out.drop = point;
+		out.slope = cut.neckPoint / cut.neckPointIn;
+	} else {
+		out.drop = scoop;
+		out.slope = Math.min(
+			NECK_STEEPEST,
+			(cut.vAt / cut.neckIn) *
+				(w > 0 || p <= 1 ? w ** (p - 1) : 0) *
+				left ** (1 / p - 1),
+		);
+	}
+	return out;
+};
+const frontAt = { drop: 0, slope: 0 };
+// Its front and its back met at the sides of his neck: how much of its
+// front's cut, F (feet, + in front) across him - from all its back's this
+// far behind the middle of him (times the half-width of his shoulders, see
+// Cut side) to all its front's as far in front. (A step there, front to
+// back, cut a real jersey's round neck across his straps, 2026-12-04.)
+// (Mirrored in sculptGl.ts.)
+export const NECK_SIDES = 0.15;
+const neckSides = (cut: Cut, F: number) => {
+	const t = Math.min(
+		1,
+		Math.max(0, (F + NECK_SIDES * cut.side) / (2 * NECK_SIDES * cut.side)),
+	);
+	return t * t * (3 - 2 * t);
+};
 const TRIM = 0.0085;
 const UNDER_TRIM = 0.008;
 // The circle a real jersey's name is set round, over the number (see
@@ -1361,11 +1454,20 @@ export type Cut = {
 	side: number;
 	top: number;
 	pit: number;
-	// The neck: a V in front down to vAt below the top of his shoulders, a
-	// shallow scoop (backAt) behind, neckIn either side of the middle.
+	// The neck: a scoop in front down to vAt below the top of his
+	// shoulders, as round as neckRound (1, a V), a point down its middle to
+	// neckPoint below them, its sides straight up to where they would meet
+	// his shoulders neckPointIn from the middle; a shallow scoop (backAt)
+	// behind; neckIn either side of the middle (see kitArt.ts KitNeck: the
+	// game's V, unless his team's picture says how its neck is cut). Its
+	// trim neckTrim times the armholes' (see trim).
 	neckIn: number;
 	vAt: number;
+	neckRound: number;
+	neckPoint: number;
+	neckPointIn: number;
 	backAt: number;
+	neckTrim?: number;
 	trim: number;
 	// How far up his shin from his ankle his socks come, as he stands (see
 	// sockLines).
@@ -3270,9 +3372,7 @@ export const build = (
 		...armholesOf(body, look.real === true),
 		// (Round a man's neck - the mesh's, see meshBody.ts - his collar sits
 		// at the foot of his neck, on the slope of his shoulders.)
-		neckIn: sw * (look.real ? 0.515 : 0.42),
-		vAt: H * 0.068,
-		backAt: H * (look.real ? BACK_NECK.real : BACK_NECK.plain),
+		...neckCutOf(look, sw, H),
 		trim: Math.max(H * TRIM, 1.2 / kMid),
 		sockUp: sockUpOf(look.gear?.sockTop ?? SOCK_TOP.crew, body),
 		braceUp: sockUpOf(BRACE_TOP, body),
@@ -4382,6 +4482,9 @@ export const sculpt = (
 	const laid = art && { data: laidPixels(art), scale: art.scale };
 	// (As wide as its picture says, if it says: see kitArt.ts KitFit.)
 	const trimW = cut.trim * (art?.fit?.trimWidth ?? 1);
+	// (Round his neck, as wide as its own, if the picture says how it is
+	// cut: see Cut.)
+	const trimNeck = trimW * (cut.neckTrim ?? 1);
 	const artXY = new Float64Array(2);
 	const artPx = new Float64Array(3);
 	const artRGB: RGB = [0, 0, 0];
@@ -4452,15 +4555,18 @@ export const sculpt = (
 			const wN = Math.min(1, aS / cut.neckIn);
 			const front = F >= 0;
 			const neckOf = (crew: boolean) => {
+				const toFront = crew ? 0 : neckSides(cut, F);
+				if (toFront > 0) {
+					neckFront(cut, aS, frontAt);
+				}
+				const backDrop = cut.backAt * (1 - wN * wN);
+				const backSlope = (2 * cut.backAt * wN) / cut.neckIn;
 				const neckDrop = crew
 					? (front ? cut.backAt * 1.2 : cut.backAt * 0.6) * (1 - wN * wN)
-					: front
-						? cut.vAt * (1 - wN)
-						: cut.backAt * (1 - wN * wN);
-				const slope =
-					front && !crew
-						? cut.vAt / cut.neckIn
-						: (2 * cut.backAt * wN) / cut.neckIn;
+					: backDrop + (frontAt.drop - backDrop) * toFront;
+				const slope = crew
+					? backSlope
+					: backSlope + (frontAt.slope - backSlope) * toFront;
 				const below = (cut.top - neckDrop - U) / len2(1, slope);
 				return aS >= cut.neckIn
 					? Math.max(aS - cut.neckIn, below)
@@ -4523,7 +4629,7 @@ export const sculpt = (
 					c = upper;
 					ink.cloth = true;
 				}
-			} else if (edge < trimW && !outfit) {
+			} else if (edge < (dNeck <= dArm ? trimNeck : trimW) && !outfit) {
 				c = pal.trim;
 				if (seen && wraps) {
 					artAt(wraps.jersey, U, S, F, false, artXY);
