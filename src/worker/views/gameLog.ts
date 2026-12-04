@@ -25,9 +25,15 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { ALL_STAR_GAME_TIDS, isAllStarTid } from "../../common/specialGames.ts";
+import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
+import {
+	collegeBoxScore,
+	collegeGamesList,
+	schoolAbbrevs,
+} from "./collegeBoxScore.ts";
 
 const processInputs = (params: RouteParams<"gameLog">) => {
-	const team = validateTeam(params.team, ["special"]);
+	const team = validateTeam(params.team, ["special"], g.get("collegeLevel"));
 
 	// For the All-Star Game, the tid of the first All-Star team is used to load the All-Star games
 	const tid = team === "special" ? ALL_STAR_GAME_TIDS[0] : team;
@@ -202,7 +208,7 @@ export const makeAbbrevsUnique = <T extends { abbrev: string }>(
  * @param {number} gid Integer game ID for the box score (a negative number means no box score).
  * @return {Promise.Object} Resolves to an object containing the box score data (or a blank object).
  */
-const boxScore = async (gid: number) => {
+const proBoxScore = async (gid: number) => {
 	// Still being played live: no box score till the final (liveGameGate.ts).
 	if (gid >= 0 && (await getLiveGate()).hidden.has(gid)) {
 		return { gid: -1, liveGid: gid };
@@ -355,6 +361,13 @@ const boxScore = async (gid: number) => {
 	return game2;
 };
 
+// A college game comes in the shape of a pro one, so the page draws it the
+// same way (collegeBoxScore.ts).
+const boxScore = (gid: number) =>
+	isCollegeGid(gid)
+		? (collegeBoxScore(gid) as unknown as ReturnType<typeof proBoxScore>)
+		: proBoxScore(gid);
+
 const updateTeamSeason = (inputs: ViewInput<typeof processInputs>) => {
 	return {
 		season: inputs.season,
@@ -490,7 +503,10 @@ const seasonGames = async (season: number) => {
 	return rows;
 };
 const teamNav = async (gid: number) => {
-	const game = gid >= 0 ? await idb.merged.games.get(gid) : undefined;
+	const game =
+		gid >= 0 && !isCollegeGid(gid)
+			? await idb.merged.games.get(gid)
+			: undefined;
 	if (!game) {
 		return undefined;
 	}
@@ -649,6 +665,17 @@ const updateGamesList = async ({
 		(updateEvents.has("gameSim") && season === g.get("season")) ||
 		reloadForLive
 	) {
+		if (isSchoolTid(tid)) {
+			return {
+				gamesList: {
+					abbrevs: schoolAbbrevs(),
+					games: await collegeGamesList(tid, season),
+					tid,
+					season,
+				},
+			};
+		}
+
 		let games: Game[];
 		let abbrevs: Record<number, string>;
 
@@ -713,6 +740,7 @@ const updateReactions = async ({
 		if (
 			!g.get("socialFeed") ||
 			gid < 0 ||
+			isCollegeGid(gid) ||
 			(await getLiveGate()).hidden.has(gid)
 		) {
 			return { reactions: undefined, reactionsGid: gid };

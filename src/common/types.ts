@@ -1067,6 +1067,13 @@ export type TragicDeaths = {
 
 type FootballOvertime = "suddenDeath" | "exceptFg" | "bothPossess";
 
+export type SchoolInfo = {
+	abbrev: string;
+	region: string;
+	name: string;
+	cid: number;
+};
+
 export type GameAttributesLeague = {
 	aiJerseyRetirement: boolean;
 	// Pictures laid on every court on an occasion (see CourtDecal).
@@ -1225,6 +1232,9 @@ export type GameAttributesLeague = {
 	collegeProDays?: number;
 	// This season's Top 25 polls (collegeLevel/polls.ts).
 	schoolPolls?: SchoolPolls;
+	// Each school's names by sid, as teamInfoCache is each team's, for the
+	// pages that show schools where they show teams.
+	schoolInfoCache: SchoolInfo[];
 	godMode: boolean;
 	godModeInPast: boolean;
 	gracePeriodEnd: number;

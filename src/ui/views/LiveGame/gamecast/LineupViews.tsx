@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { getPeriodName } from "../../../../common/getPeriodName.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { helpers } from "../../../util/helpers.ts";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
@@ -170,7 +171,7 @@ export const Rotations = ({
 	const numStarters = boxScore.numPlayersOnCourt ?? 5;
 	const labels = stints.periods.map((_, i) =>
 		i < (boxScore.numPeriods ?? 4)
-			? `Q${i + 1}`
+			? `${getPeriodName(boxScore.numPeriods ?? 4, true)}${i + 1}`
 			: `OT${i - (boxScore.numPeriods ?? 4) + 1}`,
 	);
 	const lines = (

@@ -808,20 +808,21 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 		children: [
 			{
 				type: "link",
-				active: (pageID) => pageID === "collegeStandings",
+				// (The standings page's College type: the current season's.)
+				active: () => false,
 				league: true,
 				commandPalette: true,
 				collegeLevel: true,
-				path: ["college_standings"],
+				path: ["standings", "current", "college"],
 				text: "Standings",
 			},
 			{
 				type: "link",
-				active: (pageID) => pageID === "collegeTop25",
+				active: () => false,
 				league: true,
 				commandPalette: true,
 				collegeLevel: true,
-				path: ["college_top25"],
+				path: ["top_25"],
 				text: "Top 25",
 			},
 		],

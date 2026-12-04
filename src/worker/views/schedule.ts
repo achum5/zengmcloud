@@ -38,6 +38,8 @@ import { pregameLineupSynergyFromPlayers } from "../core/GameSim.basketball/syne
 import { defineView, keepType, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason, validateTeam } from "../util/processInputs.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { schoolSchedule } from "./collegeBoxScore.ts";
 import {
 	isAllStarGame,
 	isOffDay,
@@ -56,7 +58,7 @@ import {
 } from "../util/liveGameGate.ts";
 
 const processInputs = (params: RouteParams<"schedule">) => {
-	const tid = validateTeam(params.team);
+	const tid = validateTeam(params.team, [], g.get("collegeLevel"));
 	// A past season: its finished games, from the box scores still saved.
 	const season = validateSeason(params.season);
 	return { season, tid };
@@ -933,6 +935,25 @@ export default defineView({
 	processInputs,
 	keepPrevOutput,
 	load: async (args) => {
+		if (isSchoolTid(args.inputs.tid)) {
+			// Same page, a school's games (collegeBoxScore.ts).
+			const { completed, upcoming } = await schoolSchedule(
+				args.inputs.tid,
+				args.inputs.season,
+			);
+			return {
+				calendar: undefined,
+				canLiveSimFirstGame: false,
+				completed,
+				elam: false,
+				elamASG: false,
+				season: args.inputs.season,
+				tid: args.inputs.tid,
+				ties: false,
+				topPlayers: { type: "byTid", playersByTid: {} },
+				upcoming,
+			} as never;
+		}
 		return Object.assign(
 			{},
 			await updateUpcoming(args),

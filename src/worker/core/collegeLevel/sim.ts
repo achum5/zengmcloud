@@ -12,6 +12,7 @@ import {
 	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
 import type { GameAttributesLeague, Player } from "../../../common/types.ts";
+import { SCHOOL_TID_OFFSET } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { GameSim, player } from "../index.ts";
@@ -27,7 +28,7 @@ import { playedAhead } from "./helper.ts";
 
 // GameSim's team ids for schools, far from any pro tid, so nothing in the
 // sim can mistake a school for the user's pro team.
-export const SCHOOL_ID_OFFSET = 100000;
+export const SCHOOL_ID_OFFSET = SCHOOL_TID_OFFSET;
 
 export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	numPeriods: 2,

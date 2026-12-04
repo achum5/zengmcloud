@@ -38,6 +38,7 @@ export const gameAttributesKeysGameState: GameAttributeKey[] = [
 	"collegeConfs",
 	"collegeProDays",
 	"schoolPolls",
+	"schoolInfoCache",
 	"otherTeamsWantToHire",
 	"lowestDifficulty",
 	"difficulty",
@@ -531,6 +532,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegeConfs: undefined,
 	collegeProDays: undefined,
 	schoolPolls: undefined,
+	schoolInfoCache: [],
 	salaryCap: 150000, // [thousands of dollars]
 	hardCapAmount: 0, // [thousands of dollars] a second, higher ceiling above salaryCap; 0 = off
 	hardCapTids: [], // teams the hard cap binds; empty = all teams (when hardCapAmount > 0)

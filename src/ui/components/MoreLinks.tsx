@@ -8,6 +8,7 @@ import type { DraftType, PlayerStatType } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
 import { bySport } from "../../common/sportFunctions.ts";
+import { isSchoolTid } from "../../common/college.ts";
 import type { LeagueUrlParts } from "../router/types.ts";
 
 // (Drawn inside another page - see EmbeddedView - none: that page has its
@@ -88,7 +89,16 @@ const MoreLinksShown = (
 		name: string;
 		className?: string;
 	}[];
-	if (props.type === "team") {
+	if (props.type === "team" && isSchoolTid(props.tid)) {
+		// A school: only the team pages the college level has.
+		const { season, tid } = props;
+		const team = helpers.getTeamUrlPart(tid);
+		links = [
+			{ url: ["roster", team, season], name: "Roster" },
+			{ url: ["game_log", team, season], name: "Game Log" },
+			{ url: ["schedule", team, season], name: "Schedule" },
+		];
+	} else if (props.type === "team") {
 		const { season, tid } = props;
 		const team = helpers.getTeamUrlPart(tid);
 

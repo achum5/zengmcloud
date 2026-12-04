@@ -70,7 +70,13 @@ const Top25 = (props: View<"top25">) => {
 
 	return (
 		<>
-			<p>{props.week === 0 ? "Preseason" : `Week ${props.week}`}</p>
+			<p>
+				{props.final
+					? "Final"
+					: props.week === 0
+						? "Preseason"
+						: `Week ${props.week}`}
+			</p>
 			<DataTable
 				cols={cols}
 				defaultSort={[0, "asc"]}

@@ -15,6 +15,7 @@ import { useViewData } from "../../util/viewManager.tsx";
 import DropdownLinks from "../DropdownLinks.tsx";
 import LogoAndText from "../LogoAndText.tsx";
 import PlayMenu from "../PlayMenu.tsx";
+import { LevelSwitch } from "./LevelSwitch.tsx";
 import AutoPlayCountdown from "./AutoPlayCountdown.tsx";
 import PhaseReadyControl from "./PhaseReadyControl.tsx";
 import SyncUploadIndicator from "./SyncUploadIndicator.tsx";
@@ -250,6 +251,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 					<LiveScoresStrip className="live-scores-inline d-none d-xl-flex ms-3" />
 				) : null}
 				<div className="flex-grow-1" />
+				{inLeague ? <LevelSwitch /> : null}
 				{inLeague ? <PhaseReadyControl /> : null}
 				<div className="d-none d-sm-flex">
 					<DropdownLinks

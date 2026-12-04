@@ -35,6 +35,8 @@ import { getMoreTeamInfo } from "./rosterMoreInfo.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { LiveShown } from "../../common/types.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { schoolRoster } from "./collegeRoster.ts";
 
 const processInputs = (params: RouteParams<"roster">) => {
 	// Fix broken links
@@ -66,7 +68,7 @@ const processInputs = (params: RouteParams<"roster">) => {
 		return returnValue;
 	}
 
-	const tid = validateTeam(params.team);
+	const tid = validateTeam(params.team, [], g.get("collegeLevel"));
 	return { playoffs: validateSeasonType(params.playoffs), season, tid };
 };
 
@@ -189,6 +191,11 @@ export default defineView({
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.season !== prevInputs?.season
 		) {
+			if (isSchoolTid(inputs.tid)) {
+				// Same page, a school's data (collegeRoster.ts).
+				return (await schoolRoster(inputs)) as never;
+			}
+
 			// A game still being played live on somebody's screen isn't in the
 			// record, stats or injuries shown yet.
 			const liveShown = await getLiveShown();
@@ -493,7 +500,9 @@ export default defineView({
 			}
 
 			// College: program prestige, and your contract if it's your school.
-			let collegeInfo: { prestige: number; coachExp?: number } | undefined;
+			let collegeInfo:
+				| { prestige: number; coachExp?: number; top25Rank?: number }
+				| undefined;
 			if (g.get("college")) {
 				const coach = g.get("collegeCoach");
 				const teamRow = await idb.cache.teams.get(inputs.tid);

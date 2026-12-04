@@ -71,7 +71,11 @@ export const TeamColumn = ({
 		<td style={tdStyle}>
 			<div className="d-flex align-items-center">
 				<div
-					className="text-end"
+					className={clsx(
+						"text-end",
+						// (No logo to space it from the name.)
+						!t.seasonAttrs.imgURL && !t.seasonAttrs.imgURLSmall && "me-1",
+					)}
 					style={{
 						minWidth: rankMinWidth,
 					}}
@@ -134,6 +138,9 @@ const GroupStandingsRow = ({
 	userTid: number;
 }) => {
 	const { clicked, toggleClicked } = useClickable();
+	// The college level: games back in conference play, and nothing about
+	// divisions, lines or tiebreakers.
+	const college = (type as string) === "college";
 
 	return (
 		<tr
@@ -157,11 +164,13 @@ const GroupStandingsRow = ({
 			{otl ? <td>{t.seasonAttrs.otl}</td> : null}
 			{ties ? <td>{t.seasonAttrs.tied}</td> : null}
 			{usePts ? null : <td>{helpers.roundWinp(t.seasonAttrs.winp)}</td>}
-			<td>{usePts ? Math.round(t.seasonAttrs.pts) : t.gb[type]}</td>
+			<td>
+				{usePts ? Math.round(t.seasonAttrs.pts) : t.gb[college ? "conf" : type]}
+			</td>
 			{usePts ? <td>{helpers.roundWinp(t.seasonAttrs.ptsPct)}</td> : null}
 			<td>{record(t.seasonAttrs, "Home")}</td>
 			<td>{record(t.seasonAttrs, "Away")}</td>
-			<td>{record(t.seasonAttrs, "Div")}</td>
+			{college ? null : <td>{record(t.seasonAttrs, "Div")}</td>}
 			<td>{record(t.seasonAttrs, "Conf")}</td>
 			<td>{helpers.roundStat(t.stats.pts, "pts")}</td>
 			<td>{helpers.roundStat(t.stats.oppPts, "oppPts")}</td>
@@ -169,15 +178,19 @@ const GroupStandingsRow = ({
 				<TeamMovOrDiff stats={t.stats} />
 			</td>
 			<td>{t.seasonAttrs.streak}</td>
-			<td>{t.seasonAttrs.lastTen}</td>
-			<td>{t.over500}</td>
-			<td>{t.ats}</td>
-			<td title={sosTitle(t.sos)}>
-				{t.sos ? helpers.roundWinp(t.sos.sos) : null}
-			</td>
-			<td>
-				{showTiebreakers && t.tiebreaker ? TIEBREAKERS[t.tiebreaker] : null}
-			</td>
+			{college ? null : (
+				<>
+					<td>{t.seasonAttrs.lastTen}</td>
+					<td>{t.over500}</td>
+					<td>{t.ats}</td>
+					<td title={sosTitle(t.sos)}>
+						{t.sos ? helpers.roundWinp(t.sos.sos) : null}
+					</td>
+					<td>
+						{showTiebreakers && t.tiebreaker ? TIEBREAKERS[t.tiebreaker] : null}
+					</td>
+				</>
+			)}
 		</tr>
 	);
 };
@@ -239,6 +252,7 @@ const GroupStandings = ({
 	userTid: number;
 }) => {
 	const maxRank = Math.max(...teams.map((t) => t.rank.playoffs));
+	const college = (type as string) === "college";
 
 	return (
 		<ResponsiveTableWrapper>
@@ -255,7 +269,7 @@ const GroupStandings = ({
 						{usePts ? <th>PTS%</th> : null}
 						<th>Home</th>
 						<th>Road</th>
-						<th>Div</th>
+						{college ? null : <th>Div</th>}
 						<th>Conf</th>
 						{bySport({
 							baseball: <th title="Runs Scored">RS</th>,
@@ -274,15 +288,19 @@ const GroupStandings = ({
 							hockey: <th title="Goal Differential">Diff</th>,
 						})}
 						<th>Streak</th>
-						<th>L10</th>
-						<th title="Record against teams with a winning record. Opponents are judged on the record they hold now, so this re-reads itself as the season sorts out who is actually good.">
-							&gt;.500
-						</th>
-						<th title="Against the Spread record">ATS</th>
-						<th title="Strength of remaining schedule: the average winning percentage of the opponents still to play, weighted by how often each is played. Higher is harder.">
-							SOS
-						</th>
-						<th style={{ minWidth: 191 }}>Tiebreaker</th>
+						{college ? null : (
+							<>
+								<th>L10</th>
+								<th title="Record against teams with a winning record. Opponents are judged on the record they hold now, so this re-reads itself as the season sorts out who is actually good.">
+									&gt;.500
+								</th>
+								<th title="Against the Spread record">ATS</th>
+								<th title="Strength of remaining schedule: the average winning percentage of the opponents still to play, weighted by how often each is played. Higher is harder.">
+									SOS
+								</th>
+								<th style={{ minWidth: 191 }}>Tiebreaker</th>
+							</>
+						)}
 					</tr>
 				</thead>
 				<tbody>
@@ -432,6 +450,7 @@ const Standings = ({
 	type,
 	usePts,
 }: View<"standings">) => {
+	const { collegeLevel, userTid } = useLocal(["collegeLevel", "userTid"]);
 	useTitleBar({
 		title: "Standings",
 		jumpTo: true,
@@ -439,12 +458,23 @@ const Standings = ({
 		dropdown: {
 			fields: [
 				{ key: "season", options: { type: "seasons" }, value: season },
-				{ key: "type", options: dropdownOptions.standingsType, value: type },
+				{
+					key: "type",
+					options: collegeLevel
+						? [
+								...dropdownOptions.standingsType,
+								{
+									key: "college",
+									label: "College",
+								},
+							]
+						: dropdownOptions.standingsType,
+					value: type,
+				},
 			],
 			view: "standings",
 		},
 	});
-	const { userTid } = useLocal(["userTid"]);
 
 	// Show small playoff standings if we're currently viewing the division standings and if the playoff standings differ from the division standings (like multiple divisions get grouped together to determine playoff ranking)
 	const confHasMultipleDivs = confs.some(
@@ -483,6 +513,17 @@ const Standings = ({
 				],
 			},
 		];
+	} else if ((type as string) === "college") {
+		groups = confs.map((conf, i) => ({
+			name: conf.name,
+			conf,
+			subgroups: [
+				{
+					separatorIndexes: [],
+					teams: rankingGroups.conf[i]!,
+				},
+			],
+		}));
 	} else if (type === "conf") {
 		const separatorIndexes: number[] = [];
 		if (playoffsByConf || confs.length === 1) {
@@ -586,7 +627,9 @@ const Standings = ({
 					userTid={userTid}
 				/>
 			))}
-			{i === groups.length - 1 ? footer : null}
+			{i === groups.length - 1 && (type as string) !== "college"
+				? footer
+				: null}
 		</Fragment>
 	));
 

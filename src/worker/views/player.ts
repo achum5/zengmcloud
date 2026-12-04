@@ -31,6 +31,7 @@ import type {
 	PlayerAwardSimple,
 } from "../../common/types.ts";
 import { playerCollege } from "./collegeShared.ts";
+import { schoolTid } from "../../common/college.ts";
 import { defineView, keepType } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { formatEventText } from "../util/formatEventText.ts";
@@ -620,6 +621,18 @@ export const getCommon = async (
 		teamURL = helpers.leagueUrl(["draft_scouting"]);
 	}
 
+	// In school on the college level: his school, as a pro's team.
+	if (p.tid === PLAYER.COLLEGE && pRaw.school) {
+		const school = g.get("schoolInfoCache")[pRaw.school.sid];
+		if (school) {
+			teamName = `${school.region} ${school.name}`;
+			teamURL = helpers.leagueUrl([
+				"roster",
+				`${school.abbrev}_${schoolTid(pRaw.school.sid)}`,
+			]);
+		}
+	}
+
 	if (season !== undefined) {
 		// Age/experience
 		if (p.stats.length > 0) {
@@ -848,9 +861,22 @@ export default defineView({
 				}
 			}
 
+			// His college seasons' ratings rows: his school, as a pro's team.
+			const college = await playerCollege(topStuff.pRaw);
+			if (college) {
+				const bySeason = new Map(college.rows.map((row) => [row.season, row]));
+				for (const r of topStuff.player.ratings as any[]) {
+					const row = bySeason.get(r.season);
+					if (row && !(r.tid >= 0)) {
+						r.tid = row.tid;
+						r.abbrev = row.abbrev;
+					}
+				}
+			}
+
 			return {
 				...topStuff,
-				college: await playerCollege(topStuff.pRaw),
+				college,
 				events,
 				feats,
 				leaders,

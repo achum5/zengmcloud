@@ -1,5 +1,5 @@
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
-import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import { COLLEGE_SEASONS, schoolInfoCacheOf } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
@@ -188,7 +188,10 @@ export const enableCollegeLevel = async () => {
 		return;
 	}
 	const { confs, schools } = makeSchools();
-	await league.setGameAttributes({ collegeConfs: confs });
+	await league.setGameAttributes({
+		collegeConfs: confs,
+		schoolInfoCache: schoolInfoCacheOf(schools),
+	});
 	for (const s of schools) {
 		await idb.cache.schools.put(s);
 	}

@@ -5,6 +5,7 @@
 // flow. Basketball, on a device that has the tabbed layout turned on (the
 // same switch as the live game's - see local.gamecastLayout).
 
+import { getPeriodName } from "../../../../common/getPeriodName.ts";
 import clsx from "clsx";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { helpers } from "../../../util/helpers.ts";
@@ -231,7 +232,7 @@ const MiniLinescore = ({
 	);
 	const labels = Array.from({ length: n }, (_, i) =>
 		i < regulation
-			? `Q${i + 1}`
+			? `${getPeriodName(regulation, true)}${i + 1}`
 			: i === regulation
 				? "OT"
 				: `${i - regulation + 1}OT`,

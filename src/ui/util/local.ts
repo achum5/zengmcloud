@@ -147,6 +147,8 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		startingSeason: 0,
 		statusText: "Idle",
 		teamInfoCache: [],
+		schoolInfoCache: [],
+		schoolPolls: undefined,
 		units: defaultUnits,
 		userTid: 0,
 		userTids: [],
@@ -258,6 +260,8 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 					season: 0,
 					startingSeason: 0,
 					teamInfoCache: [],
+					schoolInfoCache: [],
+					schoolPolls: undefined,
 					userTid: 0,
 					userTids: [],
 				});

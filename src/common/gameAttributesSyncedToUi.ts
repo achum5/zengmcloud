@@ -41,6 +41,8 @@ export const gameAttributesSyncedToUi = [
 	"rotationPlans",
 	"salaryCap",
 	"salaryCapType",
+	"schoolInfoCache",
+	"schoolPolls",
 	"season",
 	"spectator",
 	"startingSeason",

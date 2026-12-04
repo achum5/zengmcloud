@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { useLayoutEffect, useRef, useState } from "react";
 import getWinner from "../../common/getWinner.ts";
 import {
@@ -70,7 +71,10 @@ export const SeasonStrip = ({
 	tid: number;
 	season: number;
 }) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const { schoolInfoCache, teamInfoCache } = useLocal([
+		"schoolInfoCache",
+		"teamInfoCache",
+	]);
 	const [hover, setHover] = useState<number | undefined>();
 	const simTimes = useSimTimes();
 
@@ -92,8 +96,13 @@ export const SeasonStrip = ({
 		};
 	}, []);
 
-	const abbrev = teamInfoCache[tid]?.abbrev ?? "";
-	const oppAbbrev = (t: number) => teamInfoCache[t]?.abbrev ?? "";
+	// (A school's too, on the college level.)
+	const abbrevOf = (t: number) =>
+		(isSchoolTid(t)
+			? schoolInfoCache[sidOfTid(t)]?.abbrev
+			: teamInfoCache[t]?.abbrev) ?? "";
+	const abbrev = abbrevOf(tid);
+	const oppAbbrev = abbrevOf;
 	const mine = (game: { teams: [{ tid: number }, { tid: number }] }) =>
 		!isAllStarGame(game.teams[0].tid, game.teams[1].tid) &&
 		game.teams.some((t) => t.tid === tid);

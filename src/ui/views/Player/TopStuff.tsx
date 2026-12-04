@@ -39,7 +39,7 @@ import {
 	useNegotiationModal,
 } from "../../components/NegotiationModal.tsx";
 import { useLocal } from "../../util/local.ts";
-import { collegeClassLabel, schoolUrlPart } from "../../../common/college.ts";
+import { collegeClassLabel } from "../../../common/college.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
 
 const Relatives = ({
@@ -405,22 +405,13 @@ const TopStuff = ({
 
 	let draftInfo: ReactNode = null;
 	if (inSchool) {
-		draftInfo = (
+		// (His school is on the line above, where a pro's team is.)
+		draftInfo = inSchool.classLabel ? (
 			<>
-				School:{" "}
-				<a
-					href={helpers.leagueUrl([
-						"school",
-						schoolUrlPart(inSchool),
-						currentLeagueSeason,
-					])}
-				>
-					{inSchool.region}
-				</a>
-				{inSchool.classLabel ? ` · ${inSchool.classLabel}` : null}
+				Class: {inSchool.classLabel}
 				<br />
 			</>
-		);
+		) : null;
 	} else if (collegeLeague) {
 		const classLabel = collegeClassLabel(player, season ?? currentLeagueSeason);
 		draftInfo = (

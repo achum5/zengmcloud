@@ -162,6 +162,7 @@ const TopStuff = ({
 	players,
 	playoffsByConf,
 	profit,
+	school,
 	season,
 	showTradeFor,
 	showTradingBlock,
@@ -193,6 +194,8 @@ const TopStuff = ({
 	depthChart?: ReactNode;
 	openRosterSpots: number;
 	profit: number;
+	// A school on the college level: nothing about money, no 3D team day.
+	school?: boolean;
 	// (The refreshed look: its buttons, "Keep auto sorted" and Play Through
 	// Injuries on one row; no empty team note, no drag help.)
 	compact?: boolean;
@@ -325,11 +328,14 @@ const TopStuff = ({
 				<MoreTeamInfo info={moreInfo} season={season} />
 			</div>
 
-			{isCurrentSeason ? (
+			{isCurrentSeason && !school ? (
 				<div className="mt-3">{openRosterSpots} open roster spots</div>
 			) : null}
 			{payroll !== undefined && college ? (
 				<div>NIL payroll: {helpers.formatCurrency(payroll / 1000, "M")}</div>
+			) : null}
+			{collegeInfo?.top25Rank !== undefined ? (
+				<div>Top 25: #{collegeInfo.top25Rank}</div>
 			) : null}
 			{collegeInfo ? (
 				<div>
@@ -358,13 +364,13 @@ const TopStuff = ({
 					/>
 				</div>
 			) : null}
-			{isCurrentSeason && salaryCapType !== "none" ? (
+			{isCurrentSeason && salaryCapType !== "none" && !school ? (
 				<div>Salary cap: {helpers.formatCurrency(salaryCap / 1000, "M")}</div>
 			) : null}
-			{isCurrentSeason && Number.isFinite(hardCap) ? (
+			{isCurrentSeason && Number.isFinite(hardCap) && !school ? (
 				<div>Hard cap: {helpers.formatCurrency(hardCap / 1000, "M")}</div>
 			) : null}
-			{isCurrentSeason && budget ? (
+			{isCurrentSeason && budget && !school ? (
 				<div>Profit: {helpers.formatCurrency(profit, "M")}</div>
 			) : null}
 		</>
@@ -374,7 +380,7 @@ const TopStuff = ({
 		<>
 			<div className="d-flex flex-column gap-3">
 				<RosterComposition players={players} />
-				{godMode && tid !== userTid ? (
+				{godMode && tid !== userTid && !school ? (
 					<button
 						className="btn btn-god-mode"
 						onClick={async () => {
@@ -396,7 +402,7 @@ const TopStuff = ({
 	// What the team is doing today, in 3D (see TeamDay.tsx): in the blank
 	// the top of the roster leaves at its right, moving nothing.
 	const teamDay =
-		__SPORT === "basketball" && isCurrentSeason ? (
+		__SPORT === "basketball" && isCurrentSeason && !school ? (
 			<TeamDayScene tid={tid} />
 		) : null;
 
@@ -466,7 +472,7 @@ const TopStuff = ({
 				/>
 			)}
 
-			{compact && !t.seasonAttrs.note ? null : (
+			{(compact || school) && !t.seasonAttrs.note ? null : (
 				<div className="mb-3">
 					<Note
 						key={JSON.stringify([tid, season])}
