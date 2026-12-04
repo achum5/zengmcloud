@@ -301,6 +301,8 @@ import {
 	arenaKindAt,
 	closeUpAim,
 	crowdAt,
+	crowdLagAt,
+	newCrowdLag,
 	drawFrame,
 	type Frame,
 	introAim,
@@ -2134,6 +2136,9 @@ const Court3D = ({
 		ended: false,
 		// The last two minutes or overtime (see finalStretchAt).
 		late: false,
+		// The crowd a moment ago, and before that: each fan at his own pace
+		// (see crowdLagAt).
+		crowdLag: newCrowdLag(),
 	});
 	const [intro, setIntro] = useState({ call: -1, on: false, title: false });
 	// No period on, in the picture - the final horn gone, or between two: the
@@ -2992,6 +2997,7 @@ const Court3D = ({
 			// The crowd on its feet after a big play, arms going up and out -
 			// and the whole way through a tight finish.
 			const crowd = crowdAt(tl, moment.t, now);
+			crowdLagAt(tl, moment.t, now, s.crowdLag);
 
 			let shotText = "";
 			// (The bug's: in its last seconds, tenths - see shotClockText.)
@@ -3092,6 +3098,7 @@ const Court3D = ({
 					...(pt.bowl ? { bowl: pt.bowl } : {}),
 				},
 				crowd,
+				crowdLag: s.crowdLag,
 				now,
 				// Lettering about 8 CSS pixels tall: a 7-pixel font, each of its
 				// pixels this many picture pixels.

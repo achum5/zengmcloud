@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1022,
+		date: "2026-12-04",
+		text: "3D games: the crowd no longer moves as one block. Each fan gets up, waves and claps at his own moment and his own pace, so a big home basket ripples through the seats instead of everyone flipping at once. Fans in the visitors' colors now stand and cheer for their own team's big plays and stay seated for the home team's.",
+	},
+	{
 		n: 1021,
 		date: "2026-12-04",
 		text: "3D Heads: short haircuts and fades are real hair now, like curly hair. Short cuts, crops, buzz cuts and the horseshoe around a bald top are groomed strand by strand, and fades thin out to skin at the sides and the back of the neck. Waves show real ridges around the crown.",

@@ -68,6 +68,7 @@ import {
 } from "./camera.ts";
 import { nearInSight } from "./cameraView.ts";
 import { drawCourtLines } from "./courtLines.ts";
+import { CROWD_BLOCKS, CROWD_LAG_MS, CROWD_LAG_N } from "./crowdLag.ts";
 import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
@@ -756,6 +757,9 @@ export type Frame = {
 	// and, if either end behind a basket is doing something of its own (see
 	// crowdAt), that end's.
 	crowd: Crowd;
+	// The crowd a moment ago, and before that, in the live game (see
+	// crowdLagAt).
+	crowdLag?: Float32Array;
 	// The wall clock (ms), for what idles on its own time - the bench - rather
 	// than the game's, which races through a fast-forward and jumps at a cut.
 	now?: number;
@@ -986,7 +990,7 @@ export const crowdUp = (tl: CourtTimeline, t: number): number => {
 		HOLD_MS + RUN_HOLD_MS * Math.max(0, n - 1),
 	);
 	let up = 0;
-	const fx = homeFx(tl, t, ["roar", "block"], hold + SIT_MS);
+	const fx = sideFx(tl, t, ["roar", "block"], hold + SIT_MS, 1);
 	if (fx) {
 		up = crowdLevel(t - fx.t, hold) * (fx.kind === "block" ? BLOCK_UP : 1);
 	}
@@ -1002,17 +1006,18 @@ export const crowdUp = (tl: CourtTimeline, t: number): number => {
 	}
 	return up;
 };
-// The home side's last of these within the window.
-const homeFx = (
+// One side's last of these within the window (the home side's, 1).
+const sideFx = (
 	tl: CourtTimeline,
 	t: number,
 	kinds: FxKind[],
 	windowMs: number,
+	team: Side,
 ): Fx | undefined => {
 	let at = t;
 	for (;;) {
 		const f = recentFx(tl, at, kinds, windowMs - (t - at));
-		if (!f || f.team === 1) {
+		if (!f || f.team === team) {
 			return f;
 		}
 		at = f.t - 0.001;
@@ -1134,8 +1139,21 @@ const FT_WAVE_DOWN_MS = 600;
 const FT_WAVE_EVERY = 90;
 // (`clap`: sat, the home crowd's hands together just now - see clapAt.
 // `still`: those up, stood there with their arms down - some with their
-// hands on their heads - not up cheering.)
-type Stand = { up: number; wave: boolean; clap?: boolean; still?: boolean };
+// hands on their heads - not up cheering. `arms`: what has their arms going
+// - the roar (1, between waves arms high), a home win settling (2, now and
+// then, arms high between), putting off a visitor at the line (3), on its
+// feet for a finish (4, now and then, stood still between) - and `claps`: a
+// hand for a basket, or along with DEFENSE on the boards: so each fan can go
+// at his own pace, not the whole building on one beat - see crowdLagAt.)
+type Arms = 1 | 2 | 3 | 4;
+type Stand = {
+	up: number;
+	wave: boolean;
+	clap?: boolean;
+	still?: boolean;
+	arms?: Arms;
+	claps?: "hand" | "chant";
+};
 export type Crowd = Stand & { ends?: [Stand | undefined, Stand | undefined] };
 const endsAt = (tl: CourtTimeline, t: number, now: number): Crowd["ends"] => {
 	const beat = beatAt(tl, t);
@@ -1162,7 +1180,11 @@ const endsAt = (tl: CourtTimeline, t: number, now: number): Crowd["ends"] => {
 	if (up <= 0) {
 		return undefined;
 	}
-	const end = { up, wave: Math.floor(now / FT_WAVE_EVERY) % 2 === 0 };
+	const end: Stand = {
+		up,
+		wave: Math.floor(now / FT_WAVE_EVERY) % 2 === 0,
+		arms: 3,
+	};
 	return rim === 0 ? [end, undefined] : [undefined, end];
 };
 
@@ -1223,6 +1245,7 @@ const buildingAt = (tl: CourtTimeline, t: number, now: number): Stand => {
 			up: level,
 			wave:
 				e < HORN_WAVE_MS ? Math.sin(now / 130) > 0 : Math.sin(now / 520) > 0.55,
+			arms: e < HORN_WAVE_MS ? 1 : 2,
 		};
 	}
 	const roar = Math.max(
@@ -1240,10 +1263,12 @@ const buildingAt = (tl: CourtTimeline, t: number, now: number): Stand => {
 	const stunned = since !== undefined;
 	const tense = tensionAt(tl, t);
 	const tip = openingTip(tl, t);
+	const arms: Arms | undefined =
+		roar > 0.3 ? 1 : feet && !stunned && rise < 0.3 ? 4 : undefined;
 	const wave =
-		roar > 0.3
+		arms === 1
 			? Math.sin(now / 130) > 0
-			: feet && !stunned && rise < 0.3 && Math.sin(now / 520) > 0.55;
+			: arms === 4 && Math.sin(now / 520) > 0.55;
 	// On its feet with nothing just now to put its arms up for - the last
 	// possessions between the arms going, the tip, a road basket at the
 	// death: stood there, arms down.
@@ -1258,8 +1283,9 @@ const buildingAt = (tl: CourtTimeline, t: number, now: number): Stand => {
 			tip,
 		),
 		wave,
+		...(arms ? { arms } : {}),
 		...(still ? { still: true } : {}),
-		...(!stunned && clapAt(tl, t, now, tense) ? { clap: true } : {}),
+		...(stunned ? {} : clapAt(tl, t, now, tense)),
 	};
 };
 // THE HOME CROWD CLAPPING, sat in its seats: a hand for each basket of its
@@ -1274,12 +1300,118 @@ const clapAt = (
 	t: number,
 	now: number,
 	tense: number,
-): boolean => {
+): Pick<Stand, "clap" | "claps"> => {
 	if (recentFx(tl, t, ["cheer"], APPLAUSE_MS)?.team === 1) {
-		return Math.floor(now / CLAP_MS) % 2 === 1;
+		return Math.floor(now / CLAP_MS) % 2 === 1
+			? { clap: true, claps: "hand" }
+			: { claps: "hand" };
 	}
-	return tense >= CHANT_FROM && boardAt(tl, t) === "defense2";
+	if (tense < CHANT_FROM) {
+		return {};
+	}
+	const board = boardAt(tl, t);
+	return board === "defense2"
+		? { clap: true, claps: "chant" }
+		: board === "defense"
+			? { claps: "chant" }
+			: {};
 };
+
+// THE VISITORS' FANS (those in their team's colors - see fanLooks): up for
+// their own team's big plays, its starters called out and the horn of a road
+// win, a hand for its baskets - and sat on their hands for the home team's.
+// For the tip and a tight finish they are up with everybody, but still.
+export const roadAt = (tl: CourtTimeline, t: number, now: number): Stand => {
+	const horn = finalHorn(tl, t);
+	if (horn) {
+		return horn.winner === 0
+			? {
+					up: Math.min(1, horn.since / HORN_UP_MS),
+					wave: Math.sin(now / 130) > 0,
+					arms: 1,
+				}
+			: { up: 0, wave: false };
+	}
+	const fx = sideFx(tl, t, ["roar", "block"], HOLD_MS + SIT_MS, 0);
+	const roar = Math.max(
+		fx ? crowdLevel(t - fx.t) * (fx.kind === "block" ? BLOCK_UP : 1) : 0,
+		callAt(tl.intro, t)?.team === 0 ? 1 : 0,
+	);
+	const feet = onFeetAt(tl, t) >= 1;
+	const tip = openingTip(tl, t);
+	if (roar > 0.3) {
+		return {
+			up: Math.max(roar, feet ? FEET_UP : 0),
+			wave: Math.sin(now / 130) > 0,
+			arms: 1,
+		};
+	}
+	const up = Math.max(roar, feet ? FEET_UP : 0, tip);
+	const hand = recentFx(tl, t, ["cheer"], APPLAUSE_MS)?.team === 0;
+	return {
+		up,
+		wave: false,
+		...(feet || tip > 0 ? { still: true } : {}),
+		...(hand
+			? Math.floor(now / CLAP_MS) % 2 === 1
+				? { clap: true, claps: "hand" as const }
+				: { claps: "hand" as const }
+			: {}),
+	};
+};
+// EACH FAN AT HIS OWN PACE (see bowlGl.ts FAN_POSE): the crowd as it was a
+// moment ago, and a moment before that - CROWD_LAG_N looks back, CROWD_LAG_MS
+// of game time apart - for each of the side, either end and the visitors'
+// fans (CROWD_BLOCKS): a fan quick off the mark goes by the first, a slow
+// one by a later one. Each four numbers: how far up; its arms (see Arms; -1
+// up and still); its hands (1 a hand for a basket, each at his own pace; 2
+// and 3 along with DEFENSE on its beat, hands together or apart). From the
+// game's time, so every device has the same fans up when; only how fast
+// each waves and claps goes by the wall clock, as the bench's idling does.
+export const standCode = (s: Stand, out: Float32Array, i: number) => {
+	out[i] = s.up;
+	out[i + 1] = s.arms ?? (s.still ? -1 : 0);
+	out[i + 2] =
+		s.claps === "hand" ? 1 : s.claps === "chant" ? (s.clap ? 2 : 3) : 0;
+	out[i + 3] = 0;
+};
+// The end's crowd: its own, if it is up to more than the building is.
+const endStand = (c: Crowd, side: Side): Stand => {
+	const own = c.ends?.[side];
+	return own && own.up > c.up ? own : c;
+};
+export const newCrowdLag = () =>
+	new Float32Array(CROWD_BLOCKS * CROWD_LAG_N * 4);
+export const crowdLagAt = (
+	tl: CourtTimeline,
+	t: number,
+	now: number,
+	out = newCrowdLag(),
+): Float32Array => {
+	for (let k = 0; k < CROWD_LAG_N; k++) {
+		const at = t - k * CROWD_LAG_MS;
+		const c = crowdAt(tl, at, now);
+		standCode(c, out, k * 4);
+		standCode(endStand(c, 0), out, (CROWD_LAG_N + k) * 4);
+		standCode(endStand(c, 1), out, (2 * CROWD_LAG_N + k) * 4);
+		standCode(roadAt(tl, at, now), out, (3 * CROWD_LAG_N + k) * 4);
+	}
+	return out;
+};
+
+// The same with no game to look back on (a scene's crowd): every fan as the
+// crowd is now, the visitors' fans with the side's.
+const crowdLagOf = (c: Crowd, out: Float32Array): Float32Array => {
+	for (let k = 0; k < CROWD_LAG_N; k++) {
+		standCode(c, out, k * 4);
+		standCode(endStand(c, 0), out, (CROWD_LAG_N + k) * 4);
+		standCode(endStand(c, 1), out, (2 * CROWD_LAG_N + k) * 4);
+		standCode(c, out, (3 * CROWD_LAG_N + k) * 4);
+	}
+	return out;
+};
+const sceneLag = newCrowdLag();
+
 // The look up at the crowd from low in the seats over a break: the people
 // it is on are up and waving at it, the way a building's crowd goes when
 // it sees itself on the board - not sat still, waiting on the game.
@@ -2308,22 +2440,19 @@ export const benchStates = (
 	);
 	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
 	// Who is sat in each chair all through a span: nothing else on.
-	const satIn = ([0, 1] as const).map(
-		(team): BenchSeat =>
-			(k, a, b) => {
-				for (const pid of chairs.men[team]) {
-					if (
-						chairs.at(pid, a) === k &&
-						chairs.at(pid, b) === k &&
-						!chairs.moved(pid, a, b) &&
-						benchFree(tl, greets, pid, team, a, b)
-					) {
-						return pid;
-					}
-				}
-				return undefined;
-			},
-	);
+	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
+		for (const pid of chairs.men[team]) {
+			if (
+				chairs.at(pid, a) === k &&
+				chairs.at(pid, b) === k &&
+				!chairs.moved(pid, a, b) &&
+				benchFree(tl, greets, pid, team, a, b)
+			) {
+				return pid;
+			}
+		}
+		return undefined;
+	});
 	// (Out onto the floor for a series won, those sat on the bench: in the
 	// order they are sat along it.)
 	const stormers =
@@ -2749,17 +2878,15 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		return undefined;
 	}
 	const screen = boardAt(tl, t);
-	// The crowd behind each basket: its own, if it is up to more than the
-	// building is.
-	const endCrowd = (side: Side) => {
-		const own = f.crowd.ends?.[side];
-		return own && own.up > f.crowd.up ? own : f.crowd;
-	};
 	return {
 		crowd: arena.bowl.crowd,
 		seatColor: arena.bowl.seatColor,
 		full: seatsAt(tl, t),
-		stands: [f.crowd, endCrowd(0), endCrowd(1)],
+		// (The crowd behind each basket: its own, if it is up to more than
+		// the building is.)
+		stands: [f.crowd, endStand(f.crowd, 0), endStand(f.crowd, 1)],
+		lag: f.crowdLag ?? crowdLagOf(f.crowd, sceneLag),
+		now: f.now ?? t,
 		wall: arena.boards.wall[screen],
 		ribbon: arena.boards.ribbon[screen],
 		...(arena.jumbotron && f.score
@@ -2861,6 +2988,7 @@ export const dressFloor = (
 			(end) => !!standOf(end).still,
 			seated,
 			paintNow,
+			f.crowdLag,
 		);
 	}
 	// The scorer's table, the people behind it hidden from the waist down,
