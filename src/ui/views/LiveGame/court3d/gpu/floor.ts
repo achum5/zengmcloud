@@ -200,6 +200,16 @@ const picOf = (
 	return t;
 };
 
+// A picture to be laid on a plane, onto the card now if it is new to it -
+// ahead of the picture, not in the middle of it (see bowlGl.ts paint).
+export const floorSent = (
+	gl: WebGL2RenderingContext,
+	fl: FloorGl,
+	img: HTMLCanvasElement,
+) => {
+	picOf(gl, fl, img, true);
+};
+
 // Room on the list for `n` more points.
 const room = (fl: FloorGl, n: number) => {
 	if ((fl.n + n) * STRIDE <= fl.data.length) {

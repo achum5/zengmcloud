@@ -563,10 +563,25 @@ const picOf = (
 	gl: WebGL2RenderingContext,
 	p: PropsGl,
 	pic: HTMLCanvasElement | undefined,
-): WebGLTexture => {
-	if (!pic) {
-		return p.blank;
+): WebGLTexture => (pic ? picSent(gl, pic) : p.blank);
+// What a set shows (its print, its screen), onto the card now if it is new
+// to it - ahead of the picture, not in the middle of it (see bowlGl.ts
+// paint).
+export const propsSend = (
+	gl: WebGL2RenderingContext,
+	look: PropsLook | undefined,
+) => {
+	if (look?.print) {
+		picSent(gl, look.print);
 	}
+	if (look?.screen) {
+		picSent(gl, look.screen);
+	}
+};
+const picSent = (
+	gl: WebGL2RenderingContext,
+	pic: HTMLCanvasElement,
+): WebGLTexture => {
 	const pics = sharedOf(gl).pics;
 	let t = pics.get(pic);
 	if (!t) {

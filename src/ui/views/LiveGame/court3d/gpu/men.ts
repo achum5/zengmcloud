@@ -1921,6 +1921,11 @@ export const menRows = (
 		streetReady(gl, g, men[i]!.wear);
 	}
 	streetSoon(gl, g);
+	// (And what each is painted from onto the card the first time, here -
+	// ahead of the picture, not in the middle of it: see bowlGl.ts paint.)
+	for (let i = 0; i < n; i++) {
+		picturesSent(gl, g, men[i]!);
+	}
 	const batches: MenBatch[] = [];
 	const same = (b: MenBatch, man: ManReady) =>
 		man.local === b.local && man.lod === b.lod && man.wear === b.wear;
@@ -1998,7 +2003,7 @@ export const menRows = (
 		gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
 		massed.sort((a, b) => a - b);
 		// (Each run of them in one go.)
-		for (let i = 0; i < massed.length;) {
+		for (let i = 0; i < massed.length; ) {
 			let j = i + 1;
 			while (j < massed.length && massed[j] === massed[j - 1]! + 1) {
 				j += 1;
@@ -2129,6 +2134,25 @@ const sheetTex = (
 		sheetUploaded(sheet);
 	}
 	return t;
+};
+// (All of his pictures, as drawMan binds them.)
+const picturesSent = (gl: WebGL2RenderingContext, g: MenGl, man: ManReady) => {
+	const ft = man.look.faceTex ?? man.look.head?.tex;
+	if (ft) {
+		faceTex(gl, g, ft);
+	}
+	if (man.sheet) {
+		sheetTex(gl, g, man.sheet);
+	}
+	if (man.art) {
+		artTex(gl, g, man.art);
+	}
+	if (man.print) {
+		printTex(gl, g, man.print);
+	}
+	if (man.shoe) {
+		shoeTex(gl, g, man.shoe);
+	}
 };
 const artTex = (gl: WebGL2RenderingContext, g: MenGl, art: KitArt) => {
 	let t = g.arts.get(art);

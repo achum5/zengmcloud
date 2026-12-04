@@ -38,6 +38,7 @@ import {
 	propsLookOf,
 	courtsideLookOf,
 	extrasLookOf,
+	floorScreens,
 	tableLookOf,
 	warmupLook,
 } from "../scene.ts";
@@ -65,6 +66,7 @@ import {
 	sheetPut,
 	sheetSend,
 	sheetWay,
+	floorSent,
 } from "./floor.ts";
 import {
 	type Atlas,
@@ -86,7 +88,13 @@ import {
 	penSend,
 } from "./pen.ts";
 import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
-import { propsDraw, propsDrawn, propsReady, RIM_MIN_CSS } from "./props.ts";
+import {
+	propsDraw,
+	propsDrawn,
+	propsReady,
+	propsSend,
+	RIM_MIN_CSS,
+} from "./props.ts";
 import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
@@ -1199,6 +1207,18 @@ export const prepGpu = (
 				penSend(gl, sc.penGl, pen);
 			}
 		}
+		// What the boards round the floor show, the first time they show it,
+		// sent to the card ahead of the picture (see bowlGl.ts paint).
+		gl.activeTexture(gl.TEXTURE0);
+		if (fl && !f.venue) {
+			floorScreens(f.arena, screen, !!(table && tableLook), (img) =>
+				floorSent(gl, fl, img),
+			);
+		}
+		propsSend(gl, built ? builtLook : undefined);
+		propsSend(gl, table ? tableLook : undefined);
+		propsSend(gl, seats ? seatsLook : undefined);
+		propsSend(gl, things ? thingsLook : undefined);
 		lap("keep");
 		// The men's reflections in the floor, each over each pixel once (see
 		// `once`: each a mark of his own where he is drawn, none drawn where

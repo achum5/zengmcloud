@@ -1957,6 +1957,24 @@ const paint = (
 		!paintedFansAsked() &&
 		benchStep()?.cut !== "fans";
 	const baked = bake ? bakedOf(c, look.crowd.pool) : undefined;
+	// (In true perspective, even for the upright main camera: the floor is
+	// the same either way, and the stands behind the baskets, upright, stood
+	// in each other's way - see bowlMatrix.)
+	const m = bowlMatrix({ ...cam, upright: false });
+	// What its boards show, if it is new to the card, sent before any of the
+	// picture is begun: sent in the middle of it, a phone's card puts the
+	// picture away half drawn and fetches it back (all of it, each pixel four
+	// times over) - the boards changing over every few seconds the first
+	// time round, the score on the ribbon each second.
+	gl.activeTexture(gl.TEXTURE1);
+	upload(gl, c.slots.wall, look.wall);
+	gl.activeTexture(gl.TEXTURE2);
+	upload(gl, c.slots.ribbon, look.ribbon);
+	const scoreAt = look.score && scoreCorners(bowl, look.score.ft);
+	if (look.score && scoreAt && !outOfSight(m, scoreAt)) {
+		gl.activeTexture(gl.TEXTURE4);
+		upload(gl, c.slots.score, look.score.pic());
+	}
 	gl.viewport(0, 0, W, H);
 	gl.clearColor(0.027, 0.024, 0.039, 1);
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1965,10 +1983,6 @@ const paint = (
 	gl.depthMask(true);
 	gl.disable(gl.BLEND);
 	gl.disable(gl.CULL_FACE);
-	// (In true perspective, even for the upright main camera: the floor is
-	// the same either way, and the stands behind the baskets, upright, stood
-	// in each other's way - see bowlMatrix.)
-	const m = bowlMatrix({ ...cam, upright: false });
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_3D, tone);
 	// What of it is drawn: all of it, but for a camera up in the near
@@ -2090,15 +2104,8 @@ const paint = (
 	gl.useProgram(c.card.p);
 	gl.uniformMatrix4fv(c.card.u("uM"), false, m);
 	gl.bindVertexArray(c.cardVao);
-	if (look.score) {
-		quad(
-			c,
-			m,
-			scoreCorners(bowl, look.score.ft),
-			look.score.pic,
-			c.slots.score,
-			BOARD_GLOW,
-		);
+	if (look.score && scoreAt) {
+		quad(c, m, scoreAt, look.score.pic, c.slots.score, BOARD_GLOW);
 	}
 	// The banners, built in Blender, hung in the rafters.
 	if (look.banners) {

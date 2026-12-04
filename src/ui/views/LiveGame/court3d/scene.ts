@@ -2308,19 +2308,22 @@ export const benchStates = (
 	);
 	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
 	// Who is sat in each chair all through a span: nothing else on.
-	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
-		for (const pid of chairs.men[team]) {
-			if (
-				chairs.at(pid, a) === k &&
-				chairs.at(pid, b) === k &&
-				!chairs.moved(pid, a, b) &&
-				benchFree(tl, greets, pid, team, a, b)
-			) {
-				return pid;
-			}
-		}
-		return undefined;
-	});
+	const satIn = ([0, 1] as const).map(
+		(team): BenchSeat =>
+			(k, a, b) => {
+				for (const pid of chairs.men[team]) {
+					if (
+						chairs.at(pid, a) === k &&
+						chairs.at(pid, b) === k &&
+						!chairs.moved(pid, a, b) &&
+						benchFree(tl, greets, pid, team, a, b)
+					) {
+						return pid;
+					}
+				}
+				return undefined;
+			},
+	);
 	// (Out onto the floor for a series won, those sat on the bench: in the
 	// order they are sat along it.)
 	const stormers =
@@ -2776,6 +2779,27 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 	};
 };
 
+// The front of the scorer's table as a screen has it.
+const tableFrontOf = (arena: ArenaPaint, screen: BoardScreen) =>
+	arena.boards.table?.[screen] ?? arena.tableFront;
+// The pictures from the boards that dressFloor lays on the floor for a
+// screen, each given to `send` (see gpu/scene.ts: sent to the card ahead of
+// the picture): the shine of the front of the scorer's table and of the wall
+// behind the benches - and, the table not built, its front itself.
+export const floorScreens = (
+	arena: ArenaPaint,
+	screen: BoardScreen,
+	built: boolean,
+	send: (img: HTMLCanvasElement) => void,
+) => {
+	const front = tableFrontOf(arena, screen);
+	send(shineOf(TABLE_FRONT, front).img);
+	send(shineOf(LED_WALL, arena.boards.wall[screen]).img);
+	if (!built) {
+		send(front);
+	}
+};
+
 // WHAT IS ON THE FLOOR ROUND THE COURT, before anyone stands on it (see
 // painter.ts: told the same to the page and to the graphics card - see
 // gpu/floor.ts): the photographers' boxes, the lit boards' shine in the
@@ -2807,10 +2831,7 @@ export const dressFloor = (
 	// them (under the table, the benches and everybody stood there): their
 	// light added to the floor's, so where a board is dark the floor is just
 	// the floor.
-	const table = shineOf(
-		TABLE_FRONT,
-		arena.boards.table?.[screen] ?? arena.tableFront,
-	);
+	const table = shineOf(TABLE_FRONT, tableFrontOf(arena, screen));
 	p.plane(table.plane, table.img, 4, 1, BOARD_SHINE, true);
 	const wall = shineOf(LED_WALL, arena.boards.wall[screen]);
 	p.plane(wall.plane, wall.img, 24, 1, BOARD_SHINE, true);
@@ -2854,12 +2875,7 @@ export const dressFloor = (
 		if (arena.table) {
 			drawTableItems(p, cam, arena.table);
 		}
-		p.plane(
-			TABLE_FRONT,
-			arena.boards.table?.[screen] ?? arena.tableFront,
-			4,
-			1,
-		);
+		p.plane(TABLE_FRONT, tableFrontOf(arena, screen), 4, 1);
 		p.solid(false);
 		// (The benches' chairs too: built with the table.)
 		p.plane(benchPlane(0), arena.bench[0], 6, 1);
