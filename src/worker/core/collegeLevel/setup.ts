@@ -1,6 +1,7 @@
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { COLLEGE_SEASONS, schoolInfoCacheOf } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
+import { DEFAULT_LEVEL, MAX_LEVEL } from "../../../common/budgetLevels.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 import { realGauss, shuffle } from "../../../common/random.ts";
@@ -102,18 +103,33 @@ const genPlayer = async (scoutingLevel: number) => {
 // class about twenty times a pro draft class. A pro class's worth of them,
 // picked at random so they're as good as a normal class (the best of a much
 // bigger pool would be far better), stay as they are; the rest are made
-// worse, none of them starting out better than the bottom of a draft class.
+// worse.
 export const PROS_PER_CLASS = () =>
 	Math.round(getDraftClassSize().baseNumPlayers * (1 - OVERSEAS_SHARE));
 
-// A 19-year-old's ovr near the bottom of a normal draft class, and how much
-// worse than he'd have been everyone else is at least.
-const NON_PRO_OVR_CAP = 17;
-const NON_PRO_MIN_DROP = 9;
+// The rest keep their order, squeezed below the pros: a generated
+// 19-year-old's ovr is about 28 in the middle of a class (19 to 42 from the
+// bottom 5% to the top 1%), and a non-pro's is NON_PRO_MID there, moving
+// NON_PRO_SLOPE for each point he'd have had. So the best high school
+// players who won't make the pros are still clearly better than the rest,
+// and the programs that land them stay ahead (before 2026-12-04 everyone
+// above the middle was cut to the same 17, and talent by conference evened
+// out within four seasons).
+const RAW_MID = 28;
+const NON_PRO_MID = 16;
+const NON_PRO_SLOPE = 0.5;
+// Walk-ons: never better than the bottom quarter of a recruited class.
+const WALK_ON_MAX = NON_PRO_MID - 3;
+
+const nonProOvr = (ovr: number, walkOn = false) => {
+	const target = NON_PRO_MID + NON_PRO_SLOPE * (ovr - RAW_MID);
+	return walkOn ? Math.min(target, WALK_ON_MAX) : target;
+};
 
 export const calibrateClass = async (
 	players: PlayerWithoutKey[],
 	pros: number = PROS_PER_CLASS(),
+	walkOns = false,
 ) => {
 	const shuffled = [...players];
 	shuffle(shuffled);
@@ -132,18 +148,27 @@ export const calibrateClass = async (
 	}
 
 	for (const p of shuffled.slice(pros)) {
-		const ratings = last(p.ratings);
-		// ovr moves about 1.2 for each rating point.
-		lowerRatings(
-			p,
-			Math.max(NON_PRO_MIN_DROP, (ratings.ovr - NON_PRO_OVR_CAP) / 1.2),
-		);
+		const ovr = last(p.ratings).ovr;
+		lowerOvrBy(p, ovr - nonProOvr(ovr, walkOns));
 		await player.develop(p, 0);
 	}
 	for (const p of players) {
 		p.value = player.value(p, { ovrMean: 47, ovrStd: 10 });
 	}
 };
+
+// A school's player development, as a pro team's coaching budget level
+// (common/budgetLevels.ts), from its facilities: the biggest programs
+// (about 72) at the default level, as pro teams develop players, smaller
+// ones a little less (a low-major about 7% less each season). A small part
+// of why big programs stay big, without making the pros who come out of
+// them any better than before.
+export const collegeCoachingLevel = (facilities: number) =>
+	helpers.bound(
+		Math.round(DEFAULT_LEVEL + 0.4 * Math.min(0, facilities - 72)),
+		1,
+		MAX_LEVEL,
+	);
 
 export const pickWeighted = <T>(items: T[], weight: (item: T) => number) => {
 	let total = 0;
@@ -216,6 +241,9 @@ export const genRosters = async (
 			converted += n;
 		}
 		await calibrateClass(pool, Math.max(0, PROS_PER_CLASS() - converted));
+		// Placed by how good they were as high school seniors, as recruiting
+		// places them, not by how they turned out.
+		const recruitValue = new Map(pool.map((p) => [p, p.value]));
 		for (const p of pool) {
 			await player.develop(p, classIndex, true);
 			p.ratings[0].season = season;
@@ -232,7 +260,7 @@ export const genRosters = async (
 			);
 			stayed = stayed.filter((p) => !declared.has(p));
 		}
-		stayed.sort((a, b) => b.value - a.value);
+		stayed.sort((a, b) => recruitValue.get(b)! - recruitValue.get(a)!);
 		const openSpots = new Map(
 			schools.map((s) => [
 				s.sid,

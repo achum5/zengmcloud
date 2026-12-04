@@ -158,8 +158,19 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	const confTier = new Map(
 		(g.get("collegeConfs") ?? []).map((c) => [c.cid, c.tier]),
 	);
+	const prestigeByTier: Record<number, number[]> = {};
+	// Programs 10+ points above or below where they started.
+	let risen = 0;
+	let fallen = 0;
 	for (const s of await idb.cache.schools.getAll()) {
 		tierOf.set(s.sid, confTier.get(s.cid) ?? 0);
+		(prestigeByTier[confTier.get(s.cid) ?? 0] ??= []).push(s.prestige);
+		const moved = s.prestige - (s.prestigeHistory ?? s.prestige);
+		if (moved >= 10) {
+			risen += 1;
+		} else if (moved <= -10) {
+			fallen += 1;
+		}
 	}
 	const bySchool = Map.groupBy(players, (p) => p.school!.sid);
 	const tierTop8: Record<number, number[]> = {};
@@ -177,6 +188,29 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		if (p.school!.year0 === seasonNum && (p.school!.stars ?? 0) >= 4) {
 			const tier = tierOf.get(p.school!.sid)!;
 			starsByTier[tier] = (starsByTier[tier] ?? 0) + 1;
+		}
+	}
+	// Season win% by tier, and how often the bigger program wins when two
+	// tiers apart (power or high-major vs mid or low-major).
+	const tierWin: Record<number, number[]> = {};
+	for (const ss of schoolSeasons) {
+		if (ss.gp > 0) {
+			(tierWin[tierOf.get(ss.sid)!] ??= []).push(ss.won / ss.gp);
+		}
+	}
+	let bigGames = 0;
+	let bigWins = 0;
+	for (const game of await idb.cache.collegeGames.getAll()) {
+		if (game.season !== seasonNum) {
+			continue;
+		}
+		const tw = tierOf.get(game.won.sid)!;
+		const tl = tierOf.get(game.lost.sid)!;
+		if (Math.abs(tw - tl) >= 2) {
+			bigGames += 1;
+			if (tw < tl) {
+				bigWins += 1;
+			}
 		}
 	}
 	const meanOf = (xs: number[] = []) =>
@@ -225,7 +259,16 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		players: players.length,
 		ovr: [ovrs[0], pct(ovrs, 0.01), pct(ovrs, 0.1), pct(ovrs, 0.5)],
 		tierTop8: [1, 2, 3, 4].map((tier) => meanOf(tierTop8[tier])),
-		fourFiveStarFreshmenByTier: [1, 2, 3, 4].map((tier) => starsByTier[tier] ?? 0),
+		tierWinPct: [1, 2, 3, 4].map((tier) =>
+			meanOf((tierWin[tier] ?? []).map((x) => 100 * x)),
+		),
+		prestigeByTier: [1, 2, 3, 4].map((tier) => meanOf(prestigeByTier[tier])),
+		prestigeMoved10: [risen, fallen],
+		bigBeatsSmall:
+			bigGames > 0 ? Math.round((1000 * bigWins) / bigGames) / 10 : 0,
+		fourFiveStarFreshmenByTier: [1, 2, 3, 4].map(
+			(tier) => starsByTier[tier] ?? 0,
+		),
 		injured,
 		scheduleLeft: (await idb.cache.collegeSchedule.getAll()).length,
 	};

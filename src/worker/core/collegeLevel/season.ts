@@ -14,6 +14,7 @@ import { g } from "../../util/index.ts";
 import { league, player, season as seasonCore } from "../index.ts";
 import {
 	calibrateClass,
+	collegeCoachingLevel,
 	classSizeFor,
 	convertMadeUpClasses,
 	enableCollegeLevel,
@@ -33,6 +34,7 @@ import { simCollegeGames } from "./sim.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
 import { drawDeathYear } from "./deaths.ts";
+import { updatePrestige } from "./prestige.ts";
 import {
 	recruitingTick,
 	signingDay,
@@ -228,6 +230,7 @@ export const collegeSeasonEnd = async () => {
 	}
 	const t0 = performance.now();
 	const season = g.get("season");
+	await updatePrestige(season);
 	const schools = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s]),
 	);
@@ -288,6 +291,9 @@ export const collegePreseason = async () => {
 	const t0 = performance.now();
 	const season = g.get("season");
 	const schools = await idb.cache.schools.getAll();
+	const coachingLevels = new Map(
+		schools.map((s) => [s.sid, collegeCoachingLevel(s.facilities)]),
+	);
 	for (const p of await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.COLLEGE,
@@ -301,7 +307,7 @@ export const collegePreseason = async () => {
 		const signee = p.school.recruited && p.school.year0 === season;
 		p.ratings.at(-1)!.season = season;
 		if (!signee) {
-			await player.develop(p, 1);
+			await player.develop(p, 1, false, coachingLevels.get(p.school.sid));
 		}
 		await player.updateValues(p);
 		await idb.cache.players.put(p);
@@ -360,6 +366,7 @@ export const collegePreseason = async () => {
 	await calibrateClass(
 		recruits,
 		recruited ? 0 : Math.max(0, PROS_PER_CLASS() - arrived),
+		recruited,
 	);
 	recruits.sort((a, b) => b.value - a.value);
 	const openSpots = openSpotsFor();

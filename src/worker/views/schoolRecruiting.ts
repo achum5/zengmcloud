@@ -147,7 +147,7 @@ export const schoolRecruiting = async () => {
 					abbrev: school.abbrev,
 					region: school.region,
 					name: school.name,
-					prestige: school.prestige,
+					prestige: Math.round(school.prestige),
 					open: ctx.open,
 					commits: recruits.filter((r) => r.committedToYou).length,
 					nilBudget: classNilBudget(school.prestige),

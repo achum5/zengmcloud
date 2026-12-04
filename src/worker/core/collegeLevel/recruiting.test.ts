@@ -70,6 +70,16 @@ test(
 		await startRecruitingClass();
 		const recruits = await getRecruits();
 		assert.strictEqual(recruits.length, classSizeFor(schools.length));
+		// Stars mean something: 4-stars are clearly better than 2-stars, not
+		// all cut to the same ovr as non-pros used to be.
+		const ovrByStars: Record<number, number[]> = {};
+		for (const p of recruits) {
+			(ovrByStars[p.recruit!.stars] ??= []).push(p.ratings.at(-1)!.ovr);
+		}
+		const meanOvr = (xs: number[] = []) =>
+			xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+		assert.isAbove(meanOvr(ovrByStars[4]), meanOvr(ovrByStars[2]) + 3);
+		assert.isAbove(meanOvr(ovrByStars[3]), meanOvr(ovrByStars[2]) + 1);
 		for (const p of recruits) {
 			assert.strictEqual(SEASON - p.born.year, 18);
 			assert.strictEqual(p.ratings.at(-1)!.season, SEASON);

@@ -23,6 +23,9 @@ export type School = {
 	state: string;
 	// 1 to 100. Moves with winning, money and the school itself.
 	prestige: number;
+	// Where its prestige started, the program's history, which it is pulled
+	// back toward (collegeLevel/prestige.ts). Set the first time it moves.
+	prestigeHistory?: number;
 	facilities: number;
 	pop: number;
 	stadiumCapacity: number;
