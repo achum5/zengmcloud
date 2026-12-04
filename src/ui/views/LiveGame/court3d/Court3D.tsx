@@ -551,6 +551,8 @@ type Props = {
 	// after another, as they happened in it - `until` one past the last's
 	// last line.
 	picks?: RecapPick[];
+	// Staged far enough to show (a clip, through its first play): told once.
+	onShowable?: () => void;
 };
 
 // Where the picture is, for how fine it is found it can be drawn there (see
@@ -715,6 +717,7 @@ const Court3D = ({
 	until,
 	onCut,
 	picks,
+	onShowable,
 }: Props) => {
 	// (Its own render timed for the frame rate meter - see renderTime.ts -
 	// and how long it took, for the log: see renderLong.)
@@ -824,6 +827,15 @@ const Court3D = ({
 					: {
 							from: Math.min(clipFrom.current, until - 1),
 							to: until - 1,
+							// (A recap's: only the periods its plays are in.)
+							...(picks
+								? {
+										picks: picks.map((p) => ({
+											from: p.from,
+											to: p.to - 1,
+										})),
+									}
+								: {}),
 						},
 			),
 		"court",
@@ -1856,6 +1868,14 @@ const Court3D = ({
 			logLine("pregame show over");
 		}
 	}, [showOver, showWanted]);
+	const onShowableRef = useRef(onShowable);
+	onShowableRef.current = onShowable;
+	const showable = !!stagedTl;
+	useEffect(() => {
+		if (showable) {
+			onShowableRef.current?.();
+		}
+	}, [showable]);
 	useEffect(() => {
 		if (stagedTl) {
 			logLine(

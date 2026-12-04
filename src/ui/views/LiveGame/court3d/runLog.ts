@@ -8,7 +8,7 @@
 const KEY = "court3dLog";
 // (Runs kept; lines a run - its first ones kept, how it came up, the rest
 // the latest; a line staged ahead of a run, how long before it still told.)
-const RUNS = 3;
+const RUNS = 8;
 const LINES = 300;
 const FIRST = 60;
 const BEFORE_MS = 5 * 60_000;

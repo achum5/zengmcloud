@@ -8,8 +8,8 @@ import {
 	partsOf,
 	type Staged,
 } from "./parts.ts";
-import { dropStagedCourt, stageCourt } from "./stageCourt.ts";
-import { makeStager } from "./stager.ts";
+import { dropStagedCourt, partsWanted, stageCourt } from "./stageCourt.ts";
+import { makeStager, makeStagerPool } from "./stager.ts";
 import { startsOf } from "./starts.ts";
 
 describe("3D: a staged game kept", () => {
@@ -244,10 +244,9 @@ describe("3D: a game staged a period at a time", () => {
 		assert.strictEqual(asked().length, 4);
 	}, 60_000);
 
-	// A recap's next game staged ahead of its turn: not before the one on the
-	// screen is all in - the worker one game at a time, it would slow that
-	// one's periods to come.
-	test("staged ahead: begun once what is under way is in", async () => {
+	// A recap's next game staged ahead of its turn: behind the one on the
+	// screen - every period of that one sent to a worker before any of it.
+	test("staged ahead: queued behind what is under way", async () => {
 		const parts = partsOf(events);
 		const order = () =>
 			StagingWorker.asked
@@ -273,11 +272,12 @@ describe("3D: a game staged a period at a time", () => {
 			to: halfway(parts[2]!) + 1,
 		});
 		await all;
-		assert.deepEqual(order(), [52, 52, 52]);
 		await ahead;
 		assert.deepEqual(order(), [52, 52, 52, 53]);
 	}, 60_000);
 
+	// Let go part way: what is still waiting for a worker never sent, and
+	// nothing more asked for.
 	test("a clip let go part way: given up, not staged on", async () => {
 		const off = new AbortController();
 		await stageCourt(
@@ -285,9 +285,14 @@ describe("3D: a game staged a period at a time", () => {
 			{ more: () => {}, signal: off.signal },
 			{ from: 0, to: events.length - 1 },
 		);
+		const sent = StagingWorker.asked.filter((a) => a.gid === 54).length;
 		off.abort();
 		await new Promise((resolve) => setTimeout(resolve, 200));
-		assert.isAtMost(StagingWorker.asked.filter((a) => a.gid === 54).length, 2);
+		assert.isAtMost(sent, partsOf(events).length);
+		assert.strictEqual(
+			StagingWorker.asked.filter((a) => a.gid === 54).length,
+			sent,
+		);
 	}, 60_000);
 
 	test("let go: no more of it staged", async () => {
@@ -597,5 +602,167 @@ describe("3D: a staging worker gone quiet", () => {
 		await vi.advanceTimersByTimeAsync(41_000);
 		assert.include(failed, "worker died");
 		assert.isTrue(made[0]!.terminated);
+	});
+});
+
+// A RECAP'S GAME, ITS PERIODS SIDE BY SIDE (see makeStagerPool): each part
+// to the first worker free, in the order asked; a worker free once what
+// comes after a staging is in too.
+describe("3D: stagings side by side", () => {
+	beforeEach(() => {
+		vi.stubGlobal("Worker", class {});
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+	const poolOf = (size: number) => {
+		const { made, spawn } = fakeWorkers();
+		const lost: number[] = [];
+		const stage = makeStagerPool<number, number>(
+			{ compile: (n) => n * 10, later: (tl) => tl + 1, spawn, what: "test" },
+			() => size,
+			(n) => lost.push(n),
+		);
+		return { made, stage, lost };
+	};
+	const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+	test("as many at once as there are workers, the rest as each is free", async () => {
+		const { made, stage } = poolOf(2);
+		const told: unknown[] = [];
+		const a = stage(1, (m) => told.push(m));
+		const b = stage(2, (m) => told.push(m));
+		const c = stage(3, (m) => told.push(m));
+		await tick();
+		assert.strictEqual(made.length, 2);
+		assert.strictEqual(stage.busy(), 3);
+		// (The second worker done first: the third goes to it.)
+		made[1]!.answerFirst();
+		assert.strictEqual(await b, 20);
+		assert.deepEqual(made[1]!.sent.length, 1);
+		made[1]!.answerAfter(21);
+		assert.deepEqual(told, [21]);
+		await tick();
+		assert.strictEqual(made[1]!.sent.length, 2);
+		made[0]!.answerFirst();
+		made[0]!.answerAfter(11);
+		made[1]!.answerFirst();
+		made[1]!.answerAfter(31);
+		assert.strictEqual(await a, 10);
+		assert.strictEqual(await c, 30);
+		assert.deepEqual(told, [21, 11, 31]);
+		assert.strictEqual(made.length, 2);
+	});
+
+	test("the one wanted soonest first, whichever was asked for first", async () => {
+		const { made, stage } = poolOf(1);
+		const later = stage(1, undefined, () => 2);
+		const sooner = stage(2, undefined, () => 1);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		made[0]!.answerFirst();
+		made[0]!.answerAfter(21);
+		assert.strictEqual(await sooner, 20);
+		await tick();
+		made[0]!.answerFirst();
+		made[0]!.answerAfter(11);
+		assert.strictEqual(await later, 10);
+	});
+
+	test("one still waiting for a worker, let go: never sent", async () => {
+		const { made, stage } = poolOf(1);
+		const told: unknown[] = [];
+		const a = stage(1);
+		const b = stage(2, (m) => told.push(m));
+		let failed = false;
+		b.catch(() => {
+			failed = true;
+		});
+		stage.abandon(b);
+		await tick();
+		assert.isTrue(failed);
+		assert.deepEqual(told, [undefined]);
+		made[0]!.answerFirst();
+		made[0]!.answerAfter(11);
+		assert.strictEqual(await a, 10);
+		assert.strictEqual(made[0]!.sent.length, 1);
+	});
+
+	test("a worker put down while another was at it: one at a time from then on", async () => {
+		const { made, stage, lost } = poolOf(2);
+		const a = stage(1);
+		const b = stage(2);
+		a.catch(() => {});
+		await tick();
+		await tick();
+		(made[0] as any).onerror({ preventDefault() {} });
+		let failed = "";
+		await a.catch((error: unknown) => {
+			failed = String(error);
+		});
+		assert.include(failed, "worker died");
+		assert.deepEqual(lost, [2]);
+		assert.strictEqual(stage.most(), 1);
+		const c = stage(3);
+		const d = stage(4);
+		made[1]!.answerFirst();
+		made[1]!.answerAfter(21);
+		assert.strictEqual(await b, 20);
+		await tick();
+		// (One at a time: the next not sent till that one is in.)
+		const sent = made.slice(2).reduce((n, w) => n + w.sent.length, 0);
+		assert.strictEqual(sent + made[1]!.sent.length - 1, 1);
+		void c;
+		void d;
+	});
+});
+
+// WHICH OF A GAME'S PERIODS A RECAP'S PLAYS WANT: the ones they are in, and
+// the one before a play from a period's first seconds (see CLIP_LEAD_IN).
+describe("3D: the periods a recap's plays are in", () => {
+	const line = (clock: number) => ({ type: "fga", clock });
+	const period = () => ({ type: "period" });
+	// Four periods of 10 lines: each its clock from 720 down.
+	const events: any[] = [];
+	for (let q = 0; q < 4; q++) {
+		for (let i = 0; i < 10; i++) {
+			events.push(line(720 - i * 70));
+		}
+		if (q < 3) {
+			events.push(period());
+		}
+	}
+	const parts = partsWanted(events, { from: 0, to: events.length - 1 });
+
+	test("only the periods with plays in them", () => {
+		const want = partsWanted(events, {
+			from: 3,
+			to: 40,
+			picks: [
+				{ from: 3, to: 4 },
+				{ from: 38, to: 40 },
+			],
+		});
+		assert.deepEqual(want, [parts[0], parts[3]]);
+	});
+
+	test("a play from a period's first seconds: the period before it too", () => {
+		// (Line 33: the fourth period's first line, nothing off its clock.)
+		const want = partsWanted(events, {
+			from: 3,
+			to: 34,
+			picks: [
+				{ from: 3, to: 4 },
+				{ from: 33, to: 34 },
+			],
+		});
+		assert.deepEqual(want, [parts[0], parts[2], parts[3]]);
+	});
+
+	test("no recap's plays: every period from the first line to the last", () => {
+		assert.deepEqual(partsWanted(events, { from: 3, to: 25 }), [
+			parts[0],
+			parts[1],
+			parts[2],
+		]);
 	});
 });

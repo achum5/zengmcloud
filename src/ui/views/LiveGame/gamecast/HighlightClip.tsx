@@ -21,14 +21,29 @@ export const warmClipCourt = async (all: () => boolean) => {
 
 // A clip's part of the game staged ahead of its turn (a recap's next game:
 // see the Nightly Recap) - the court's code fetched for it, as for a court.
+// (`picks`: a recap's plays, only the periods they are in staged.)
 export const prestageClip = async (
 	events: any[],
 	initialBoxScore: any,
 	gender: "female" | "male" | undefined,
-	lines: { from: number; to: number },
+	lines: {
+		from: number;
+		to: number;
+		picks?: readonly RecapPick[];
+		rank?: number;
+	},
 ) => {
 	const { prestageCourt } = await import("../court3d/prestage.ts");
-	prestageCourt(events, initialBoxScore, gender, lines);
+	// (A recap's plays, each from its first line to one past its last - as
+	// its court will ask: see Court3D.)
+	prestageCourt(events, initialBoxScore, gender, {
+		from: lines.from,
+		to: lines.to,
+		...(lines.rank === undefined ? {} : { rank: lines.rank }),
+		...(lines.picks
+			? { picks: lines.picks.map((p) => ({ from: p.from, to: p.to - 1 })) }
+			: {}),
+	});
 };
 
 // The game a highlight is cut from: its play-by-play and the box score it
@@ -114,6 +129,7 @@ export const ClipCourt = ({
 	onDone,
 	onFail,
 	onLine,
+	onShowable,
 }: {
 	events: any[];
 	start: number;
@@ -131,6 +147,8 @@ export const ClipCourt = ({
 	onFail: () => void;
 	// Each line as the picture gets to it.
 	onLine?: (e: any) => void;
+	// Staged through its first play: about to show it.
+	onShowable?: () => void;
 }) => {
 	const [Court3D] = useState(() => courtCode?.default ?? LazyCourt3D);
 	const total = events.length;
@@ -230,6 +248,7 @@ export const ClipCourt = ({
 				onReady={onReady}
 				onCut={marked ? onCut : undefined}
 				onFail={onFail}
+				onShowable={onShowable}
 			/>
 			{done && onAgain ? (
 				<button

@@ -367,3 +367,162 @@ export const serveStaging = <I, H>(
 		}
 	};
 };
+
+// SEVERAL STAGINGS AT ONCE, each in a worker of its own: a recap's game
+// wants every period its plays are in, and a phone took the better part of
+// a minute over each - one after another, the recap sat on black between
+// its plays (see stageCourt.ts's stageLines). Each part of a game stages
+// the same wherever it is staged (see sameMath.ts), so they can go side by
+// side. Asked for in turn, each goes to the first worker free - the first
+// asked, the first staged - and a worker is free once what comes after a
+// staging (`later`) is in too. `size`: how many at once, read each time one
+// is sent on (one, staged on the page: the page has only the one thread).
+//
+// What is wanted soonest goes first, though (`rank`, read as each is sent
+// on: the lowest first, and of those the first asked) - a recap's game on
+// the screen before the ones staged ahead of it, whichever was asked first.
+//
+// A worker put down while others were at work too: the phone short of the
+// memory for them all, so one at a time from then on (`lost`, told how many
+// were at it).
+const AHEAD_MS = 150;
+export type PoolStager<I, T> = Stager<I, T> & {
+	(input: I, after?: (more: unknown) => void, rank?: () => number): Promise<T>;
+	busy: () => number;
+	most: () => number;
+};
+export const makeStagerPool = <I, T>(
+	opts: Parameters<typeof makeStager<I, T>>[0],
+	size: () => number,
+	lost?: (busy: number) => void,
+): PoolStager<I, T> => {
+	type Entry = {
+		input: I;
+		rank?: () => number;
+		after?: (more: unknown) => void;
+		resolve: (tl: T) => void;
+		reject: (error: Error) => void;
+		promise?: Promise<T>;
+		// The worker it went to, and what that one handed back.
+		on?: number;
+		inner?: Promise<T>;
+	};
+	const subs: Stager<I, T>[] = [makeStager(opts)];
+	const busy: (Entry | undefined)[] = [];
+	const queue: Entry[] = [];
+	const entries = new WeakMap<Promise<T>, Entry>();
+	let one = false;
+	let soon: ReturnType<typeof setTimeout> | undefined;
+	let soonNow = false;
+	// The queue gone through again shortly (`now`: straight after this).
+	const pumpSoon = (now: boolean) => {
+		if (!soon || (now && !soonNow)) {
+			clearTimeout(soon);
+			soonNow = now;
+			soon = setTimeout(
+				() => {
+					soon = undefined;
+					pump();
+				},
+				now ? 0 : AHEAD_MS,
+			);
+		}
+	};
+	const most = () => (one || subs[0]!.onPage() ? 1 : Math.max(1, size()));
+	const pump = () => {
+		while (queue.length > 0) {
+			let i = -1;
+			for (let k = 0; k < most(); k++) {
+				if (!busy[k]) {
+					i = k;
+					break;
+				}
+			}
+			if (i < 0) {
+				return;
+			}
+			let at = 0;
+			for (let k = 1; k < queue.length; k++) {
+				if ((queue[k]!.rank?.() ?? 0) < (queue[at]!.rank?.() ?? 0)) {
+					at = k;
+				}
+			}
+			const entry = queue.splice(at, 1)[0]!;
+			subs[i] ??= makeStager(opts);
+			busy[i] = entry;
+			entry.on = i;
+			let freed = false;
+			// (How many more were at it as it was let go.)
+			let others = 0;
+			const free = () => {
+				if (!freed) {
+					freed = true;
+					others = busy.filter((b) => b && b !== entry).length;
+					if (busy[i] === entry) {
+						busy[i] = undefined;
+					}
+					// (Not this moment: a worker put down for the one it was on
+					// is told before it is put down.)
+					pumpSoon(true);
+				}
+			};
+			const inner = subs[i]!(entry.input, (more) => {
+				free();
+				entry.after?.(more);
+			});
+			entry.inner = inner;
+			inner.then(entry.resolve, (error: Error) => {
+				if (String(error).includes("worker died") && others > 0 && !one) {
+					one = true;
+					lost?.(others + 1);
+				}
+				entry.reject(error);
+			});
+		}
+	};
+	const stage = ((
+		input: I,
+		after?: (more: unknown) => void,
+		rank?: () => number,
+	): Promise<T> => {
+		let entry!: Entry;
+		const promise = new Promise<T>((resolve, reject) => {
+			entry = {
+				input,
+				resolve,
+				reject,
+				...(after ? { after } : {}),
+				...(rank ? { rank } : {}),
+			};
+		});
+		entry.promise = promise;
+		entries.set(promise, entry);
+		queue.push(entry);
+		// (Sent on a moment later: what else is asked for meanwhile - the
+		// games a recap stages ahead, each asked for as its plays come in -
+		// goes by its rank with it, not by which got asked first. Wanted
+		// now, straight after this.)
+		pumpSoon((rank?.() ?? 0) <= 0);
+		return promise;
+	}) as PoolStager<I, T>;
+	stage.abandon = (promise: Promise<T>) => {
+		const entry = entries.get(promise);
+		if (!entry) {
+			return;
+		}
+		const k = queue.indexOf(entry);
+		if (k >= 0) {
+			queue.splice(k, 1);
+			entry.reject(new Error(`3D ${opts.what} staging abandoned`));
+			entry.after?.(undefined);
+			return;
+		}
+		if (entry.on !== undefined && entry.inner) {
+			subs[entry.on]!.abandon(entry.inner);
+		}
+	};
+	stage.onPage = () => subs[0]!.onPage();
+	stage.busy = () => busy.filter(Boolean).length + queue.length;
+	stage.most = most;
+	return stage;
+};
