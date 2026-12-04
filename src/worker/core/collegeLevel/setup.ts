@@ -275,20 +275,21 @@ export const enableCollegeLevel = async () => {
 const gainAtAge = (age: number) =>
 	age <= 17 ? 3.6 : age === 18 ? 4.3 : age <= 20 ? 4.1 : age === 21 ? 3.2 : 2.5;
 
-// A player's ovr in a later season, grown by what a player gains each year
-// at his age: for showing college players in future draft classes (Draft
-// Scouting) with ratings as of the draft, as made-up prospects have.
-export const ovrAtDraft = (
+// A draft prospect's ovr this season, from his ratings as of a later one
+// (a made-up prospect's are as of his draft): less what a player gains each
+// year at his age in between. For Draft Scouting, which shows prospects as
+// they are now (Alex, 2026-12-04).
+export const ovrNow = (
 	ovr: number,
 	bornYear: number,
 	ratingsSeason: number,
-	draftYear: number,
+	season: number,
 ) => {
 	let out = ovr;
-	for (let season = ratingsSeason + 1; season <= draftYear; season++) {
-		out += gainAtAge(season - bornYear - 1);
+	for (let s2 = season + 1; s2 <= ratingsSeason; s2++) {
+		out -= gainAtAge(s2 - bornYear - 1);
 	}
-	return Math.round(out);
+	return Math.max(0, Math.round(out));
 };
 
 // A draft prospect's ratings are as of his draft day; this takes them back

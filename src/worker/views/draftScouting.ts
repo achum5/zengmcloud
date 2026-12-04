@@ -10,7 +10,7 @@ import {
 	isCommitted,
 	projectCollegeProspects,
 } from "../core/collegeLevel/draftClass.ts";
-import { ovrAtDraft } from "../core/collegeLevel/setup.ts";
+import { ovrNow } from "../core/collegeLevel/setup.ts";
 import { schoolTid } from "../../common/college.ts";
 
 // His school, for a league with a college level: where he plays, or played.
@@ -29,16 +29,15 @@ const schoolOf = (p: Player) => {
 	};
 };
 
-// A college player as Draft Scouting shows him in a class: his ratings as
-// of that draft, as a made-up prospect's are, his ovr grown by what a player
-// his age gains in the seasons between (no further than his pot).
-const atDraft = (p: Player, draftYear: number): Player => {
-	const ratings = p.ratings.map((row) => ({ ...row }));
+// A prospect as Draft Scouting shows him in a league with a college level:
+// as he is now (Alex, 2026-12-04), so a prospect whose ratings are as of
+// his draft (made-up ones) has his ovr taken back to this season's. A
+// college player's are already this season's. His draft year is the class
+// he's listed in.
+const asNow = (p: Player, draftYear: number): Player => {
+	const ratings = p.ratings.map((row) => ({ ...row })) as typeof p.ratings;
 	const row = last(ratings);
-	row.ovr = Math.min(
-		Math.max(row.ovr, row.pot),
-		ovrAtDraft(row.ovr, p.born.year, row.season, draftYear),
-	);
+	row.ovr = ovrNow(row.ovr, p.born.year, row.season, g.get("season"));
 	return { ...p, ratings, draft: { ...p.draft, year: draftYear } };
 };
 
@@ -118,13 +117,15 @@ export default defineView({
 				])
 			).filter((p) => p.tid === tid);
 
-			// With a college level, the college players (and committed high
-			// schoolers) expected to leave school for each class are listed
-			// with it before they declare, their draft year set for this page's
-			// copy only.
+			// With a college level, everyone is shown as he is now, and the
+			// college players (and committed high schoolers) expected to leave
+			// school for each class are listed with it before they declare, their
+			// draft year set for this page's copy only.
 			const collegeLevel = g.get("collegeLevel") && !fantasyDraft;
 			const listed = collegeLevel
-				? players.filter((p) => !isCommitted(p))
+				? players
+						.filter((p) => !isCommitted(p))
+						.map((p) => asNow(p, p.draft.year))
 				: [...players];
 			if (collegeLevel) {
 				for (const [
@@ -135,7 +136,7 @@ export default defineView({
 						continue;
 					}
 					for (const p of collegePlayers) {
-						listed.push(atDraft(p, draftYear));
+						listed.push(asNow(p, draftYear));
 					}
 				}
 			}
