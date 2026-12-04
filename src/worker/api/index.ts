@@ -1268,6 +1268,7 @@ const deleteOldData = async (options: {
 			"headToHeads",
 			"liveGamePlayByPlay",
 			"recapReels",
+			"collegeGames",
 			"teams",
 			"teamSeasons",
 			"teamStats",
@@ -1282,6 +1283,7 @@ const deleteOldData = async (options: {
 		// belong to.
 		tx.objectStore("liveGamePlayByPlay").clear();
 		tx.objectStore("recapReels").clear();
+		tx.objectStore("collegeGames").clear();
 	}
 
 	if (options.teamHistory) {

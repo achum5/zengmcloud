@@ -52,6 +52,13 @@ import type {
 	TradingCard,
 	Awards,
 } from "../../common/types.ts";
+import type {
+	CollegeGame,
+	CollegeScheduleGame,
+	CollegeStatsRow,
+	School,
+	SchoolSeason,
+} from "../../common/collegeTypes.ts";
 import getInitialNumGamesConfDivSettings from "../core/season/getInitialNumGamesConfDivSettings.ts";
 import { amountToLevel } from "../../common/budgetLevels.ts";
 import { orderBy } from "../../common/utils.ts";
@@ -120,6 +127,38 @@ export interface LeagueDB extends DBSchema {
 	recapReels: {
 		key: number;
 		value: RecapReelRow;
+	};
+	// The college level (collegeLevel/). Synced like any other store.
+	schools: {
+		key: number;
+		value: School;
+	};
+	schoolSeasons: {
+		key: string;
+		value: SchoolSeason;
+		indexes: {
+			"season, sid": [number, number];
+			"sid, season": [number, number];
+		};
+	};
+	collegeSchedule: {
+		key: number;
+		value: CollegeScheduleGame;
+	};
+	collegeGames: {
+		key: number;
+		value: CollegeGame;
+		indexes: {
+			season: number;
+		};
+	};
+	collegeStats: {
+		key: string;
+		value: CollegeStatsRow;
+		indexes: {
+			pid: number;
+			"season, sid": [number, number];
+		};
 	};
 	// Transparent results of multiplayer free-agency board days (keyed by
 	// `${season}-${daysLeft}`). Synced like any other store.
@@ -735,6 +774,38 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 
 	db.createObjectStore("recapReels", {
 		keyPath: "gid",
+	});
+
+	createCollegeStores(db);
+};
+
+// The college level's stores (collegeLevel/).
+const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
+	db.createObjectStore("schools", {
+		keyPath: "sid",
+	});
+	const schoolSeasonsStore = db.createObjectStore("schoolSeasons", {
+		keyPath: "rid",
+	});
+	schoolSeasonsStore.createIndex("season, sid", ["season", "sid"], {
+		unique: true,
+	});
+	schoolSeasonsStore.createIndex("sid, season", ["sid", "season"], {
+		unique: true,
+	});
+	db.createObjectStore("collegeSchedule", {
+		keyPath: "gid",
+	});
+	const collegeGamesStore = db.createObjectStore("collegeGames", {
+		keyPath: "gid",
+	});
+	collegeGamesStore.createIndex("season", "season", { unique: false });
+	const collegeStatsStore = db.createObjectStore("collegeStats", {
+		keyPath: "rid",
+	});
+	collegeStatsStore.createIndex("pid", "pid", { unique: false });
+	collegeStatsStore.createIndex("season, sid", ["season", "sid"], {
+		unique: false,
 	});
 };
 
@@ -1887,6 +1958,10 @@ const migrate = async ({
 		db.createObjectStore("recapReels", {
 			keyPath: "gid",
 		});
+	}
+
+	if (oldVersion < 83) {
+		createCollegeStores(db);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

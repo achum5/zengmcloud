@@ -1,3 +1,4 @@
+import { collegeDayTick } from "../collegeLevel/index.ts";
 import {
 	ALL_STAR_GAME_ONLY,
 	PHASE,
@@ -562,6 +563,15 @@ const playDays = async (
 						await trade.betweenAiTeams();
 					}
 				}
+			}
+
+			// A pro league's college level catches up to the same point of its
+			// season.
+			if (
+				g.get("phase") === PHASE.REGULAR_SEASON ||
+				g.get("phase") === PHASE.AFTER_TRADE_DEADLINE
+			) {
+				await collegeDayTick();
 			}
 
 			// On a calendar: the days each injury and trade wait has left, as

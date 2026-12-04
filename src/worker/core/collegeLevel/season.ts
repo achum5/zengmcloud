@@ -1,0 +1,247 @@
+import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import { PLAYER } from "../../../common/constants.ts";
+import type { SchoolSeason } from "../../../common/collegeTypes.ts";
+import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
+import { idb } from "../../db/index.ts";
+import { g } from "../../util/index.ts";
+import { league, player, season as seasonCore } from "../index.ts";
+import { declareChance, proReadiness } from "../college/offseason.ts";
+import {
+	calibrateClass,
+	classSizeFor,
+	enableCollegeLevel,
+	placeClass,
+	ROSTER_SIZE,
+} from "./setup.ts";
+import { makeCollegeSchedule, PRO_SEASON_CALENDAR_DAYS } from "./schedule.ts";
+import { simCollegeGames } from "./sim.ts";
+
+// The college season, driven by the pro one: schools' rows and the schedule
+// when the pro regular season starts, a share of the college calendar after
+// every pro day, the rest when the pro playoffs start, and the offseason
+// (players leave, the rest develop, freshmen arrive) with the pro one.
+
+export const schoolSeasonRid = (season: number, sid: number) =>
+	`${season}-${sid}`;
+
+export const collegeLevelOn = () =>
+	g.get("collegeLevel") && __SPORT === "basketball";
+
+const newSchoolSeason = (
+	season: number,
+	sid: number,
+	cid: number,
+	prestige: number,
+): SchoolSeason => ({
+	rid: schoolSeasonRid(season, sid),
+	sid,
+	season,
+	cid,
+	gp: 0,
+	won: 0,
+	lost: 0,
+	wonConf: 0,
+	lostConf: 0,
+	wonHome: 0,
+	lostHome: 0,
+	wonAway: 0,
+	lostAway: 0,
+	pts: 0,
+	oppPts: 0,
+	streak: 0,
+	prestige,
+	tourneyRoundsWon: -1,
+	confTourneyRoundsWon: 0,
+});
+
+// Box scores from before the seasons a league keeps. Deleted through the
+// cache, so a shared league's other devices delete them too.
+const pruneBoxScores = async () => {
+	const keep = g.get("collegeBoxScoreSeasons");
+	if (!(keep > 0)) {
+		return;
+	}
+	const gids = await idb.league.getAllKeysFromIndex(
+		"collegeGames",
+		"season",
+		IDBKeyRange.upperBound(g.get("season") - keep),
+	);
+	for (const gid of gids) {
+		await idb.cache.collegeGames.delete(gid);
+	}
+};
+
+// Pro regular season start: every school's row for the season, and the
+// college schedule over the pro calendar.
+export const startCollegeSeason = async () => {
+	if (!collegeLevelOn()) {
+		return;
+	}
+	const schools = await idb.cache.schools.getAll();
+	if (schools.length === 0) {
+		return;
+	}
+	const season = g.get("season");
+	for (const s of schools) {
+		const rid = schoolSeasonRid(season, s.sid);
+		if (!(await idb.cache.schoolSeasons.get(rid))) {
+			await idb.cache.schoolSeasons.put(
+				newSchoolSeason(season, s.sid, s.cid, s.prestige),
+			);
+		}
+	}
+	await pruneBoxScores();
+	await idb.cache.collegeSchedule.clear();
+	for (const game of makeCollegeSchedule(schools, season * 100000)) {
+		await idb.cache.collegeSchedule.put(game);
+	}
+	const proDays = await seasonCore.getDaysLeftSchedule();
+	await league.setGameAttributes({ collegeProDays: Math.max(1, proDays) });
+};
+
+// Plays every college game on or before this calendar day, a college day at
+// a time.
+const playThrough = async (lastDay: number) => {
+	const pending = (await idb.cache.collegeSchedule.getAll()).filter(
+		(game) => game.day <= lastDay,
+	);
+	const days = [...new Set(pending.map((game) => game.day))].sort(
+		(a, b) => a - b,
+	);
+	for (const day of days) {
+		// Batches with each school once, as a sim batch loads every school once.
+		let left = pending.filter((game) => game.day === day);
+		while (left.length > 0) {
+			const seen = new Set<number>();
+			const batch = [];
+			const later = [];
+			for (const game of left) {
+				if (seen.has(game.homeSid) || seen.has(game.awaySid)) {
+					later.push(game);
+				} else {
+					seen.add(game.homeSid);
+					seen.add(game.awaySid);
+					batch.push(game);
+				}
+			}
+			await simCollegeGames(batch);
+			left = later;
+		}
+	}
+};
+
+// After each pro regular season day: the college calendar catches up to the
+// same share of the season.
+export const collegeDayTick = async () => {
+	if (!collegeLevelOn()) {
+		return;
+	}
+	const proDays = g.get("collegeProDays");
+	if (proDays === undefined) {
+		return;
+	}
+	const daysLeft = await seasonCore.getDaysLeftSchedule();
+	const done = Math.min(1, Math.max(0, 1 - daysLeft / proDays));
+	await playThrough(Math.floor(done * PRO_SEASON_CALENDAR_DAYS));
+};
+
+// The pro regular season is over: whatever's left of the college one.
+export const finishCollegeRegularSeason = async () => {
+	if (!collegeLevelOn()) {
+		return;
+	}
+	await playThrough(Infinity);
+};
+
+// The college season is over (the pro draft lottery): seniors out of
+// eligibility leave, and so do the underclassmen ready for the pros.
+// Until the draft pipeline is built they retire from the league here.
+export const collegeSeasonEnd = async () => {
+	if (!collegeLevelOn()) {
+		return;
+	}
+	const season = g.get("season");
+	const schools = new Map(
+		(await idb.cache.schools.getAll()).map((s) => [s.sid, s]),
+	);
+	const players = await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	);
+	for (const p of players) {
+		if (!p.school) {
+			continue;
+		}
+		const year = season - p.school.year0 + 1;
+		let exit: "graduated" | "draft" | undefined;
+		if (year >= COLLEGE_SEASONS) {
+			exit = "graduated";
+		} else if (Math.random() < declareChance(proReadiness(p), year)) {
+			exit = "draft";
+		}
+		if (exit) {
+			p.school.exit = exit;
+			p.college = schools.get(p.school.sid)?.name ?? "";
+			p.draft.year = season;
+			await player.retire(p, undefined, { logRetiredEvent: false });
+			await idb.cache.players.put(p);
+		}
+	}
+};
+
+// Preseason: the college level arrives if it was just switched on; otherwise
+// everyone develops a year and the freshman class fills the open spots.
+export const collegePreseason = async () => {
+	if (!collegeLevelOn()) {
+		return;
+	}
+	if ((await idb.cache.schools.getAll()).length === 0) {
+		await enableCollegeLevel();
+		return;
+	}
+	const season = g.get("season");
+	const schools = await idb.cache.schools.getAll();
+	const players = await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	);
+	const rosterCounts = new Map(schools.map((s) => [s.sid, 0]));
+	for (const p of players) {
+		await player.develop(p, 1);
+		await player.updateValues(p);
+		if (p.school) {
+			rosterCounts.set(p.school.sid, (rosterCounts.get(p.school.sid) ?? 0) + 1);
+		}
+		await idb.cache.players.put(p);
+	}
+
+	// The incoming freshmen. (Recruiting decides this once it's built.)
+	const classSize = classSizeFor(schools.length);
+	const recruits: PlayerWithoutKey[] = [];
+	for (let i = 0; i < classSize; i++) {
+		const name = await player.name();
+		const p = player.generate(
+			PLAYER.COLLEGE,
+			18,
+			season + COLLEGE_SEASONS - 1,
+			false,
+			0,
+			name,
+		);
+		p.college = "";
+		await player.develop(p, 0);
+		recruits.push(p);
+	}
+	await calibrateClass(recruits);
+	recruits.sort((a, b) => b.value - a.value);
+	const openSpots = new Map(
+		schools.map((s) => [
+			s.sid,
+			Math.max(0, ROSTER_SIZE - (rosterCounts.get(s.sid) ?? 0)),
+		]),
+	);
+	for (const p of placeClass(recruits, schools, openSpots, season)) {
+		await player.updateValues(p as Player);
+		await idb.cache.players.add(p);
+	}
+};
