@@ -78,7 +78,7 @@ float grownSide(vec3 q) {
 		low = mix(top, 1000.0, uCut.w * smoothstep(uEar.y, uEar.z, a));
 	}
 	float d = 1.0 - smoothstep(low - ${f(SIDE.soft[0])}, low + ${f(SIDE.soft[1])}, q.y);
-	d *= mix(1.0, mix(1.0, ${f(SIDE.fade.least)}, smoothstep(${f(SIDE.fade.top)}, max(low, ${f(SIDE.fade.edgeMost)}), q.y)), uCut.x);
+	d *= mix(1.0, mix(1.0, ${f(SIDE.fade.least)}, smoothstep(${f(SIDE.fade.top)}, min(max(low, ${f(SIDE.fade.edgeMost)}), ${f(SIDE.fade.nape)}), q.y)), uCut.x);
 	float edge = mix(${f(SIDE.crown.front)}, ${f(SIDE.crown.back)}, smoothstep(${f(SIDE.crown.from)}, ${f(SIDE.crown.to)}, a));
 	d *= mix(1.0, smoothstep(edge - ${f(SIDE.crown.soft)}, edge + ${f(SIDE.crown.soft)}, q.y), uCut.y);
 	d *= mix(1.0, mix(${f(SIDE.strip.least)}, 1.0, 1.0 - smoothstep(${f(SIDE.strip.half)}, ${f(SIDE.strip.half + SIDE.strip.soft)}, abs(q.x))), uCut.z);

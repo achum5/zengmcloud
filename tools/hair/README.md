@@ -35,3 +35,18 @@ pack.py cards.json tiles.png ../../public/img/hair/cards`.
 `ref-scalp.json` is `scalpOf`'s `C`, `dirs`, `rs`, `dens`, `rootN`, `ear`,
 `top` for one Drawn 3D head (seed 11, curly). Dump it again the same way if
 the skull in headGeo.ts changes.
+
+Short cuts (short, short2, short3, crop, crop-fade, crop-fade2, short-fade,
+short-fade-2, short-bald) share one picture, `short`: `short_tiles.py` renders
+8 tiles of short hair laid over a card and rooted all along it, 4 straight
+(small piecey clumps) then 4 coiled (tight little coils). Their cards use
+the straight half; the game takes the coiled half for a man whose hair
+coils (`cardsAtlas`, `uShift`). Each cut's roots where its own drawing grows
+hair (`dens-short.json`: scalpOf's `dens` for the reference head, per cut);
+a faded cut shorter as it thins (`fade` in CUTS); in game short cards go on
+down a fade thinner and shorter (hairCards.ts THIN). `short3`'s waves are
+lit ridges round the crown in the shader (CARD_FILES `waves`).
+`MODE=lit SAMPLES=96 python short_tiles.py lit.png && MODE=tan SAMPLES=8
+python short_tiles.py tan.png && python merge.py lit.png tan.png tiles.png`,
+then per cut `python groom.py ref-scalp.json <cut> cards.json && python
+pack.py cards.json tiles.png ../../public/img/hair/cards short`.

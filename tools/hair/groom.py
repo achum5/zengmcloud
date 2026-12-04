@@ -36,12 +36,48 @@ def sm(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 # THE CUT: how long at each point of the scalp (its outer shape), how it is combed.
+# (Short cuts share one picture of short hair - short_tiles.py: tiles 0-3
+# straight, 4-7 coiled; the game takes the coiled half for a man whose hair
+# coils - see hairCards.ts. Their roots where the cut's own drawing grows
+# hair - dens-short.json, its scalp as scalpOf has it for the same head -
+# down to so little of it: down a fade.)
+SHORT = dict(layer2=0, rise=0.9, run=0.8, width=24.0, space=11.0, tiles=[0, 1, 2, 3], atlas=8, least=0.12,
+             f0=(0.35, 0.75), f1=(0.55, 0.95), slope=(0.12, 0.3), jit=0.35, whorlFill=40.0, rows0=3)
+def short(**k):
+    return {**SHORT, **k}
 CUTS = {
     'curly': dict(top=34.0, side=11.0, nape=6.0, front=30.0, whorl=[8, -170, -70],
                   rise=0.95, run=0.85, width=26.0, space=12.0, tiles=[0, 1, 2], edge_tile=3),
+    'short': short(top=7.5, side=5.5, nape=3.5, front=7.0, whorl=[8, -175, -75]),
+    'short2': short(top=15.0, side=7.0, nape=4.5, front=13.0, whorl=[14, -175, -80]),
+    'short3': short(top=5.0, side=4.0, nape=3.0, front=5.0, whorl=[4, -170, -85], run=0.9),
+    'crop': short(top=17.0, side=6.0, nape=4.0, front=14.0, whorl=[6, -180, -85]),
+    'crop-fade': short(top=15.0, side=5.0, nape=3.5, front=12.0, whorl=[6, -180, -85], fade=0.9),
+    'crop-fade2': short(top=11.0, side=4.5, nape=3.5, front=9.0, whorl=[6, -178, -80], fade=0.9),
+    'short-fade': short(top=4.0, side=3.5, nape=3.0, front=3.5, whorl=[4, -172, -80], run=1.0, fade=0.9),
+    'short-fade-2': short(top=4.0, side=3.5, nape=3.0, front=3.5, whorl=[4, -172, -80], run=1.0, fade=0.9),
+    'short-bald': short(top=4.5, side=4.5, nape=3.5, front=4.5, whorl=[4, -172, -80], run=1.0, fade=0.9),
 }
 cut = CUTS[CUT]
+import os
+_dens = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dens-short.json')
+if cut.get('atlas') and os.path.exists(_dens):
+    _own = json.load(open(_dens)).get(CUT)
+    if _own:
+        dens = np.array(_own)
+def thin(p):
+    # (Down a fade, shorter as it thins: as long as its drawing grows so
+    # much of it there - dens, the cut's own; all of it from so much.)
+    if not cut.get('fade'):
+        return 1.0
+    d = p - C
+    k = np.clip(at(dens, d) / cut['fade'], 0, 1)
+    return 0.12 + 0.88 * k ** 0.8
+
 def length(p):
+    return length0(p) * thin(p)
+
+def length0(p):
     # p: root point. Long on top, short round the sides, shorter to the nape.
     y = p[..., 1]; z = p[..., 2]
     back = sm(-20, -110, z)          # 1 at the back of his head
@@ -57,7 +93,7 @@ def flow(p, n):
 
 # ROOTS: Poisson disc over the scalp where hair grows.
 rng = np.random.default_rng(7)
-hairy = dens > 0.3
+hairy = dens > cut.get('least', 0.3)
 cand = dirs[hairy]
 order = rng.permutation(len(cand))
 roots = []
@@ -72,9 +108,17 @@ for i in order:
 roots2 = []
 for i in rng.permutation(len(cand)):
     d = cand[i]; p = skull(d)
-    if length(p) < 8 or np.min(np.linalg.norm(np.array(pts) - p, axis=1)) < cut['space'] * 0.6:
+    if length(p) < cut.get('layer2', 8) or np.min(np.linalg.norm(np.array(pts) - p, axis=1)) < cut['space'] * 0.6:
         continue
     pts.append(p); roots2.append(d)
+# (Round its whorl, where its hair goes every way, more of it: no gaps.)
+if cut.get('whorlFill'):
+    wh = np.array(cut['whorl'], float)
+    for i in rng.permutation(len(cand)):
+        d = cand[i]; p = skull(d)
+        if np.linalg.norm(p - wh) > cut['whorlFill'] or np.min(np.linalg.norm(np.array(pts) - p, axis=1)) < cut['space'] * 0.45:
+            continue
+        pts.append(p); roots2.append(d)
 print('roots', len(roots), len(roots2))
 
 ROWS, ACROSS = 5, 3
@@ -82,9 +126,9 @@ def card(d0, rank, wide=1.0, rows=ROWS, across=ACROSS):
     p0 = skull(d0); n0 = normal(d0)
     L = length(p0)
     run = max(L * cut['run'], 14) * rng.uniform(0.85, 1.2) + 5
-    f0 = rng.uniform(0.25, 0.85) if rank > 0 else rng.uniform(0.0, 0.6)   # starts this far out (layers)
-    slope = rng.uniform(0.3, 0.6)
-    jit = rng.normal(0, 0.25 + 0.6 * sm(-80, -170, p0[1]))
+    f0 = rng.uniform(*cut.get('f1', (0.25, 0.85))) if rank > 0 else rng.uniform(*cut.get('f0', (0.0, 0.6)))   # starts this far out (layers)
+    slope = rng.uniform(*cut.get('slope', (0.3, 0.6)))
+    jit = rng.normal(0, (0.25 + 0.6 * sm(-80, -170, p0[1])) * cut.get('jit', 1.0))
     # (Round the whorl its hair goes every way, so it fills the middle of it.)
     if np.linalg.norm(p0 - np.array(cut['whorl'], float)) < 30:
         jit = rng.uniform(-math.pi, math.pi)
@@ -117,7 +161,7 @@ def card(d0, rank, wide=1.0, rows=ROWS, across=ACROSS):
             q = p + b * (u - 0.5) * W
             dq = q - C; dq /= np.linalg.norm(dq)
             # the card bends a little: its middle further out than its edges
-            hh = h + (1 - (2 * u - 1) ** 2) * min(3.0, W * 0.08) * s
+            hh = h + (1 - (2 * u - 1) ** 2) * min(3.0, W * 0.08, Ls * 0.2) * s
             verts.append([*dq, hh, (tile + u), 1 - s, min(1.2, hh / max(Ls, 1))])
     return verts
 
@@ -131,7 +175,7 @@ def lod(scale_space, wide, rows, across):
         cards.append(card(d, 1, wide, rows, across))
     return dict(rows=rows, across=across, cards=cards)
 
-out = dict(cut=CUT, tiles=4, lods=[lod(1, 1.0, 4, ACROSS), lod(2, 1.35, 4, 2), lod(4, 1.8, 3, 2)])
+out = dict(cut=CUT, tiles=cut.get('atlas', 4), lods=[lod(1, 1.0, cut.get('rows0', 4), ACROSS), lod(2, 1.35, 4, 2), lod(4, 1.8, 3, 2)])
 for l in out['lods']:
     print('lod cards', len(l['cards']), 'tris', len(l['cards']) * (l['rows'] - 1) * (l['across'] - 1) * 2)
 json.dump(out, open(sys.argv[3], 'w'))

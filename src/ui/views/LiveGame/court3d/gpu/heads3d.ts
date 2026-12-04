@@ -17,6 +17,7 @@ import {
 	PART3D,
 } from "../headGeo.ts";
 import type { GrownEar } from "../hairGrown.ts";
+import { cardsAtlas } from "../hairCards.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import {
 	beardDrop,
@@ -369,7 +370,22 @@ void main() {
 		if (t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)}) {
 			float fair = smoothstep(0.25, 0.7, dot(uGrown.rgb, vec3(0.3, 0.59, 0.11)));
 			// (Under its cards, deep in the shade of them - see hairCards.ts.)
-			c = mix(c, uGrown.rgb * mix(0.5, 0.6, fair) * (uGrown.w > 1.5 ? mix(0.85, 1.3, fair) : 1.0), smoothstep(0.03, 0.6, grown));
+			vec3 under = uGrown.rgb * mix(0.5, 0.6, fair) * (uGrown.w > 1.5 ? mix(0.85, 1.3, fair) : 1.0);
+			float cover = smoothstep(0.03, 0.6, grown);
+			if (uGrown.w > 2.5) {
+				// (A short cut's - see hairCards.ts THIN. Where no card lies on him - down a fade, past his hairline -
+				// hairs cut to his skin: specks of them, fewer and fewer, as
+				// lit as the ends of his hair; as many as there are on
+				// average, where a speck is smaller than a pixel.)
+				float bare = 1.0 - smoothstep(0.3, 0.6, grown);
+				vec3 k = floor(vQ * 1.3);
+				float n = fract(sin(dot(k, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+				float speck = step(1.0 - cover, n);
+				float fw = clamp(length(fwidth(vQ)) * 1.3 - 0.4, 0.0, 1.0);
+				cover = mix(cover, mix(speck, cover, fw) * mix(0.9, 1.0, cover), bare);
+				under = mix(under, uGrown.rgb * mix(0.7, 0.8, fair), bare);
+			}
+			c = mix(c, under, cover);
 		}
 	}
 	// HIS EYES: through the opening of each, his eyeball (see headGeo.ts
@@ -957,7 +973,7 @@ export const headsDeepDraw = (
 				grown.color[0] / 255,
 				grown.color[1] / 255,
 				grown.color[2] / 255,
-				lod.cards ? 2 : 1,
+				lod.cards ? (cardsAtlas(grown.id).both ? 3 : 2) : 1,
 			);
 			const [cu, ea, c2] = grownCut(grown, m.ear);
 			gl.uniform4f(u("uCut"), ...cu);
