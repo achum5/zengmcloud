@@ -1,6 +1,8 @@
 import { assert, describe, test } from "vitest";
 import { RIBBON_SCORE_FT } from "./arena.ts";
 import {
+	ARENA_BOWLS,
+	arenaBowlKey,
 	BOWL_MATERIALS,
 	type BowlMaterial,
 	bowlMatrix,
@@ -52,9 +54,9 @@ describe("the bowl's camera", () => {
 });
 
 // The bowl as bowl.py exports it.
-const load = async () => {
+const load = async (file = "bowl.bin") => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
-	const buf: Uint8Array = fs.readFileSync("public/img/arena/bowl.bin");
+	const buf: Uint8Array = fs.readFileSync(`public/img/arena/${file}`);
 	return parseBowl(
 		buf.buffer.slice(
 			buf.byteOffset,
@@ -330,5 +332,65 @@ describe("the building round the stands", () => {
 				1.5,
 			);
 		}
+	});
+});
+
+describe("the real buildings", () => {
+	test("the team that plays in one gets it, from the season it opened", () => {
+		const bos = { abbrev: "BOS", region: "Boston" };
+		assert.strictEqual(arenaBowlKey(bos, 2026), "garden");
+		assert.strictEqual(arenaBowlKey(bos, 1996), "garden");
+		assert.strictEqual(arenaBowlKey(bos, 1990), undefined);
+		assert.strictEqual(
+			arenaBowlKey({ abbrev: "BOS", region: "Elsewhere" }, 2026),
+			undefined,
+		);
+		assert.strictEqual(
+			arenaBowlKey({ abbrev: "NYK", region: "New York" }, 2026),
+			undefined,
+		);
+		assert.strictEqual(arenaBowlKey(undefined, 2026), undefined);
+	});
+
+	test("each built, its light baked, its seats in it", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		for (const key of Object.keys(ARENA_BOWLS)) {
+			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
+			const bowl = await load(`bowl-${key}.bin`);
+			assert.isDefined(bowl.lm);
+			assert.isAbove(bowl.seats, 10000);
+			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
+		}
+	});
+
+	test("TD Garden: the Balcony's 15 rows, the Back Row Bar and the Rafters over it, the roof's grey vaults", async () => {
+		const bowl = await load("bowl-garden.bin");
+		const a = bowl.anchors;
+		const u = bowl.unit;
+		const upperRows = new Set<number>();
+		let over = 0;
+		for (let i = 0; i < bowl.seats; i++) {
+			const z = bowl.seat[i * 4 + 2]! * u;
+			if (bowl.seatLight[i * 4 + 3] !== 2) {
+				continue;
+			}
+			if (z > a.upperTop + 2) {
+				over++;
+			} else {
+				upperRows.add(Math.round(z * 2));
+			}
+		}
+		assert.strictEqual(upperRows.size, 15);
+		// (The bar's stools and the Rafters' row, round all but the near side.)
+		assert.isAbove(over, 300);
+		const ceiling = BOWL_MATERIALS.indexOf("ceiling");
+		let vault = 0;
+		for (let i = 0; i < bowl.points; i++) {
+			if (bowl.lightMat[i * 4 + 3] === ceiling) {
+				assert.isAbove(bowl.pos[i * 3 + 2]! * u, a.roof - 6);
+				vault++;
+			}
+		}
+		assert.isAbove(vault, 1000);
 	});
 });

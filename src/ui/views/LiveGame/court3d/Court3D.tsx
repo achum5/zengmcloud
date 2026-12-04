@@ -113,7 +113,7 @@ import {
 	crowdFacesMade,
 	type CrowdFace,
 } from "./crowdFaces.ts";
-import { type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
+import { arenaBowlKey, type Bowl, bowlLoaded, loadBowl } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
 import { dropGpu, gpuScene, prepGpu } from "./gpu/scene.ts";
@@ -1245,15 +1245,18 @@ const Court3D = ({
 	// The bowl built in Blender (see bowlGl.ts), for the game drawn on the
 	// graphics card (see gpu/setting.ts), fetched once a visit - and the
 	// crowd sat in it once a game, with faces once there are.
+	// (The home team's own building, if it is one of the real ones built -
+	// see bowlData.ts ARENA_BOWLS.)
+	const bowlKey = arenaBowlKey(home, season);
 	const [bowlData, setBowlData] = useState<Bowl | undefined>(() =>
-		gpuHere() ? bowlLoaded() : undefined,
+		gpuHere() ? bowlLoaded(bowlKey) : undefined,
 	);
 	useEffect(() => {
 		if (!gpuHere()) {
 			return;
 		}
 		let alive = true;
-		void loadBowl().then((b) => {
+		void loadBowl(bowlKey).then((b) => {
 			if (alive && b) {
 				setBowlData(b);
 			}
@@ -1261,7 +1264,7 @@ const Court3D = ({
 		return () => {
 			alive = false;
 		};
-	}, []);
+	}, [bowlKey]);
 	const bowl = useMemo(
 		() => {
 			if (!bowlData) {

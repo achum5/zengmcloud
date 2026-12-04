@@ -76,6 +76,7 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	suiteAccent: "#7a2b25",
 	counter: "#3b2a20",
 	counterTop: "#cfc8bb",
+	ceiling: "#80848c",
 };
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	suiteLight: [1, 0.72, 0.45, 9],
@@ -714,6 +715,8 @@ type Card = {
 let card: Card | null | undefined;
 let toneImg: HTMLImageElement | undefined;
 let lightImg: HTMLImageElement | undefined;
+// (Whose: each building its own - see bowlData.ts ARENA_BOWLS.)
+let lightFor: string | undefined;
 let sheetImgs: HTMLImageElement[] | undefined;
 // (Each let go of once it has been on the card a while: see letGo.ts.)
 const lightUsed = unusedFor(KEEP_MS, () => {
@@ -1268,9 +1271,15 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 	if (c.light || !c.bowl.lm) {
 		return c.light;
 	}
+	const url = c.bowl.light ?? LIGHT_URL;
+	if (lightImg && lightFor !== url) {
+		letGoOf(lightImg);
+		lightImg = undefined;
+	}
 	if (!lightImg) {
 		lightImg = new Image();
-		lightImg.src = LIGHT_URL;
+		lightImg.src = url;
+		lightFor = url;
 	}
 	lightUsed();
 	if (!lightImg.complete || !lightImg.naturalWidth) {
