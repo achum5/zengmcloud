@@ -251,6 +251,9 @@ const run = async (
 					told(s as Starts | undefined);
 				},
 				() => (st.watching.size > 0 ? 0 : st.rank),
+				// (A game's, one part after another: on the one worker where
+				// there are only two - a phone's - see makeStagerPool.)
+				!only && staged.most() <= 2,
 			);
 		};
 		let tl: Staged | undefined;

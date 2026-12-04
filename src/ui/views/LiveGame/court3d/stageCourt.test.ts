@@ -736,6 +736,31 @@ describe("3D: stagings side by side", () => {
 		assert.strictEqual(await later, 10);
 	});
 
+	// A game watched from the tip (see stageCourt.ts): its parts on the first
+	// worker only, one after another - a clip's beside it on the next.
+	test("one alone: on the first worker only, the others' on the rest", async () => {
+		const { made, stage } = poolOf(2);
+		const a = stage(1, undefined, undefined, true);
+		const b = stage(2, undefined, undefined, true);
+		await tick();
+		// (The second waits for the first worker, not sent to the next.)
+		assert.strictEqual(made.length, 1);
+		assert.strictEqual(made[0]!.sent.length, 1);
+		const c = stage(3);
+		await tick();
+		assert.strictEqual(made.length, 2);
+		assert.strictEqual(made[1]!.sent.length, 1);
+		made[0]!.answerFirst();
+		made[0]!.answerAfter(11);
+		assert.strictEqual(await a, 10);
+		await tick();
+		assert.strictEqual(made[0]!.sent.length, 2);
+		made[0]!.answer();
+		made[1]!.answer();
+		assert.strictEqual(await b, 20);
+		assert.strictEqual(await c, 30);
+	});
+
 	test("one still waiting for a worker, let go: never sent", async () => {
 		const { made, stage } = poolOf(1);
 		const told: unknown[] = [];

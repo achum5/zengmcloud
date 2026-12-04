@@ -419,9 +419,21 @@ export const serveStaging = <I, H>(
 // A worker put down while others were at work too: the phone short of the
 // memory for them all, so one at a time from then on (`lost`, told how many
 // were at it).
+//
+// One `alone` goes to the first worker only: a game watched from the tip,
+// a part after the one before (see stageCourt.ts), with what comes after
+// each (its strides) worked out meanwhile - on the next worker, that was
+// two of a phone's few cores flat out for the game's first minute and more
+// beside the picture's own (frames late), and two workers' memory (see
+// IDLE_MS).
 const AHEAD_MS = 150;
 export type PoolStager<I, T> = Stager<I, T> & {
-	(input: I, after?: (more: unknown) => void, rank?: () => number): Promise<T>;
+	(
+		input: I,
+		after?: (more: unknown) => void,
+		rank?: () => number,
+		alone?: boolean,
+	): Promise<T>;
 	busy: () => number;
 	most: () => number;
 };
@@ -433,6 +445,7 @@ export const makeStagerPool = <I, T>(
 	type Entry = {
 		input: I;
 		rank?: () => number;
+		alone?: true;
 		after?: (more: unknown) => void;
 		resolve: (tl: T) => void;
 		reject: (error: Error) => void;
@@ -465,21 +478,26 @@ export const makeStagerPool = <I, T>(
 	const most = () => (one || subs[0]!.onPage() ? 1 : Math.max(1, size()));
 	const pump = () => {
 		while (queue.length > 0) {
+			// (The first worker free, and the one wanted soonest of those it
+			// can have - one `alone`, only the first.)
 			let i = -1;
-			for (let k = 0; k < most(); k++) {
-				if (!busy[k]) {
-					i = k;
-					break;
+			let at = -1;
+			for (let k = 0; k < most() && at < 0; k++) {
+				if (busy[k]) {
+					continue;
 				}
+				for (let q = 0; q < queue.length; q++) {
+					if (
+						(k === 0 || !queue[q]!.alone) &&
+						(at < 0 || (queue[q]!.rank?.() ?? 0) < (queue[at]!.rank?.() ?? 0))
+					) {
+						at = q;
+					}
+				}
+				i = k;
 			}
-			if (i < 0) {
+			if (at < 0) {
 				return;
-			}
-			let at = 0;
-			for (let k = 1; k < queue.length; k++) {
-				if ((queue[k]!.rank?.() ?? 0) < (queue[at]!.rank?.() ?? 0)) {
-					at = k;
-				}
 			}
 			const entry = queue.splice(at, 1)[0]!;
 			subs[i] ??= makeStager(opts);
@@ -518,6 +536,7 @@ export const makeStagerPool = <I, T>(
 		input: I,
 		after?: (more: unknown) => void,
 		rank?: () => number,
+		alone?: boolean,
 	): Promise<T> => {
 		let entry!: Entry;
 		const promise = new Promise<T>((resolve, reject) => {
@@ -527,6 +546,7 @@ export const makeStagerPool = <I, T>(
 				reject,
 				...(after ? { after } : {}),
 				...(rank ? { rank } : {}),
+				...(alone ? { alone: true as const } : {}),
 			};
 		});
 		entry.promise = promise;
