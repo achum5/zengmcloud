@@ -171,7 +171,28 @@ const INSIDE = 0.55;
 // it (see uFirst): every man on the floor's dark edge in one go, every
 // shadow they cast in another. (Bent for each drawing: the bending is
 // nothing to a card, where each drawing handed it is a wait on a phone.)
-const VERT = `#version 300 es
+// A program each way he is drawn, working out of each point of him what
+// that way draws and nothing else (2026-12-04 - one for all of them till
+// then, `old`, kept for a test of the card: see bench.ts): `body` him, as
+// he is lit, his own shade on him too; `shine` his reflection in the floor;
+// `plain` his dark edge and his shadows, where he is and no more. Drawn one
+// man at a time, him and his reflection read what is his alone of each
+// point's numbers from his own block (see OWN_MORE) - the same numbers as
+// in his row, not each fetched again for each point of him, his parts as
+// rods (see meshOcclude.ts) 34 times over.
+type VertKind = "old" | "body" | "shine" | "plain";
+export const menVert = (kind: VertKind) => {
+	const old = kind === "old";
+	const body = kind === "body";
+	const shine = kind === "shine";
+	const plain = kind === "plain";
+	// (What he is painted with worked out: not for his edge or shadows.)
+	const painted = !plain;
+	// (Batched, or in more than one mode.)
+	const modes = old || plain;
+	const blocked = body || shine;
+	const out = (on: boolean, s: string) => (on ? s : "");
+	return `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -207,7 +228,9 @@ uniform vec4 uRest[${B * 3}];
 uniform sampler2D uBones;
 // His row (and each of a batch drawn at once, the next row on).
 uniform int uFirst;
-// Drawn as: 0 himself, 1 the dark edge round him (his back faces, a pixel
+${out(
+	modes,
+	`// Drawn as: 0 himself, 1 the dark edge round him (his back faces, a pixel
 // out), 2 his shadows cast over the floor - both of them, each a man of
 // the batch twice over, or only the one uCast (0 or 1) - 3 his reflection
 // in it.
@@ -215,12 +238,21 @@ uniform int uMode;
 uniform int uCast;
 // A pixel, in the picture's -1 to 1.
 uniform vec2 uPx;
-// His own shade on him worked out as he is posed (see meshOcclude.ts): not
+`,
+)}${out(
+		old || body,
+		`// His own shade on him worked out as he is posed (see meshOcclude.ts): not
 // for a man small on the picture (see SHADE_TALL).
 uniform int uShade;
-// How far up him a point is (off the floor under him, feet).
+`,
+	)}${out(blocked, OWN_BLOCK)}${out(
+		old || shine,
+		`// How far up him a point is (off the floor under him, feet).
 out float vUp;
-out vec3 vP;
+`,
+	)}${out(
+		painted,
+		`out vec3 vP;
 out vec3 vT;
 out vec3 vN;
 out vec4 vFace;
@@ -229,25 +261,40 @@ flat out int vKind;
 // How much of the light the rest of him leaves it: of the light from all
 // round, and of the lights over him.
 out vec2 vShade;
-// His height; how dark his shadow; a depth his and this shadow's alone (see
+`,
+	)}${out(
+		!body,
+		`// His height; how dark his shadow; a depth his and this shadow's alone (see
 // PLAIN_FRAG).
 flat out vec3 vMan;
-// His edge: how far from the camera the point faces (feet in ${EDGE_OUT} of
+`,
+	)}${out(
+		modes,
+		`// His edge: how far from the camera the point faces (feet in ${EDGE_OUT} of
 // its normal: under 0, toward it).
 out float vAway;
-int row;
+`,
+	)}int row;
 float H;
 vec4 bt(int b, int j) {
 	return texelFetch(uBones, ivec2(b * ${BONE} + j, row), 0);
 }
-vec4 own(int j) {
+${
+	blocked
+		? `vec4 own(int j) {
+	return uMe[j];
+}
+vec4 cap(int k, int e) {
+	return uCaps[k * 2 + e];
+}`
+		: `vec4 own(int j) {
 	return texelFetch(uBones, ivec2(${B * BONE} + j, row), 0);
 }
 vec4 cap(int k, int e) {
 	return texelFetch(uBones, ivec2(${CAPS_AT} + k * 2 + e, row), 0);
+}`
 }
-${OCCLUDED_GLSL}
-vec3 restAt(int b, vec3 l) {
+${out(old || body, `${OCCLUDED_GLSL}\n`)}vec3 restAt(int b, vec3 l) {
 	vec4 r0 = uRest[b * 3];
 	vec4 r1 = uRest[b * 3 + 1];
 	vec4 r2 = uRest[b * 3 + 2];
@@ -279,20 +326,39 @@ vec3 frameAt(int b, vec3 l) {
 		bt(b, 5).xyz * (l.z * a.w * H);
 }
 void main() {
-	bool both = uMode == 2 && uCast < 0;
+${
+	modes
+		? `	bool both = uMode == 2 && uCast < 0;
 	int which = both ? gl_InstanceID % 2 : max(uCast, 0);
 	row = uFirst + (both ? gl_InstanceID / 2 : gl_InstanceID);
-	vec4 at = own(0);
+`
+		: `	row = uFirst + gl_InstanceID;
+`
+}	vec4 at = own(0);
 	vec4 mi = own(1);
 	H = mi.x;
-	vMan = vec3(H, mi.w, float(row * 2 + which + 1) / 256.0);
+${
+	modes
+		? `	vMan = vec3(H, mi.w, float(row * 2 + which + 1) / 256.0);
 	vAway = 0.0;
 	if (uMode == 2 && mi.w <= 0.0) {
 		// (No shadow of him: off the picture.)
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 		return;
 	}
-	vec3 y = vec3(0.0);
+`
+		: shine
+			? `	vMan = vec3(H, mi.w, float(row * 2 + 1) / 256.0);
+`
+			: ""
+}${out(
+		plain,
+		`	// (Under a raised arm, his ribs where his trunk has them - and where
+	// not, his trunk's frame not worked out at all.)
+	float kept = aMisc.z * (aMisc.w > 0.5 ? mi.z : mi.y);
+	bool carried = kept != 0.0;
+`,
+	)}	vec3 y = vec3(0.0);
 	vec4 R = vec4(0.0);
 	vec4 D = vec4(0.0);
 	vec3 T = vec3(0.0);
@@ -312,10 +378,19 @@ void main() {
 		R += sg * r;
 		D += sg * d;
 		y += w * restAt(b, L[k]);
-		// (See meshBody.ts CARRIED_MADE.)
+${
+	plain
+		? `		if (carried) {
+			// (See meshBody.ts CARRIED_MADE.)
+			T += w * frameAt(int(aCB[k] + 0.5) & ${CARRIED_MADE - 1}, C[k]);
+			tw += w;
+		}
+`
+		: `		// (See meshBody.ts CARRIED_MADE.)
 		T += w * frameAt(int(aCB[k] + 0.5) & ${CARRIED_MADE - 1}, C[k]);
 		tw += w;
-	}
+`
+}	}
 	float n = length(R);
 	R /= n;
 	D /= n;
@@ -323,11 +398,19 @@ void main() {
 	vec3 t = 2.0 * cross(qv, y);
 	vec3 p = y + R.x * t + cross(qv, t) +
 		2.0 * (R.x * D.yzw - D.x * qv + cross(qv, D.yzw));
-	T /= tw;
+${
+	plain
+		? `	if (carried) {
+		T /= tw;
+		p += (T - p) * kept;
+	}
+`
+		: `	T /= tw;
 	// (Under a raised arm, his ribs where his trunk has them.)
 	float kept = aMisc.z * (aMisc.w > 0.5 ? mi.z : mi.y);
 	p += (T - p) * kept;
-	// (His shorts' legs lying on his thighs as he sits: see draped.)
+`
+}	// (His shorts' legs lying on his thighs as he sits: see draped.)
 	if (aFace.w > 0.0 && aFace.y < 0.5 && abs(aFace.x - ${GARB.shorts}.0) < 0.5) {
 		for (int k = 0; k < 4; k++) {
 			int b = int(aBone[k] + 0.5);
@@ -336,7 +419,9 @@ void main() {
 			}
 		}
 	}
-	vec3 tn = 2.0 * cross(qv, aN);
+${out(
+	painted,
+	`	vec3 tn = 2.0 * cross(qv, aN);
 	vec3 nn = aN + R.x * tn + cross(qv, tn);
 	vec3 tp = 2.0 * cross(qv, aPaint);
 	vec3 pp = (aPaint + R.x * tp + cross(qv, tp)) * H;
@@ -346,8 +431,7 @@ void main() {
 	vFace = aFace;
 	vArm = aMisc.y;
 	vKind = int(aMisc.x + 0.5);
-	vUp = p.z;
-	// (His creases' shade whatever he is drawn as; the rest of him's on him
+${out(old || shine, "	vUp = p.z;\n")}	// (His creases' shade whatever he is drawn as; the rest of him's on him
 	// only himself - not his reflection.)
 	vec4 lit = own(4);
 	vec4 more = own(3);
@@ -363,17 +447,23 @@ void main() {
 		crease = 1.0;
 	}
 	vShade = vec2(crease, 1.0 - ${CREASE_KEY} * (1.0 - crease));
-	if (uMode == 0 && uShade == 1) {
+${out(
+	old || body,
+	`	if (${old ? "uMode == 0 && " : ""}uShade == 1) {
 		vShade *= mix(
 			vec2(1.0),
 			occluded(p, normalize(nn), lit.xyz, int(aShade.z + 0.5)),
 			more.y);
 	}
-	// His frame on the floor: forward, his left, up.
+`,
+)}`,
+)}	// His frame on the floor: forward, his left, up.
 	float c = cos(at.w);
 	float s = sin(at.w);
 	vec3 w = vec3(at.x + p.x * c + p.y * s, at.y + p.x * s - p.y * c, at.z + p.z);
-	// (The floor under him: on a stage, its own.)
+${
+	modes
+		? `	// (The floor under him: on a stage, its own.)
 	float ground = own(3).x;
 	if (uMode == 2) {
 		// (So far across the floor and toward the camera for each foot up.)
@@ -382,9 +472,23 @@ void main() {
 	} else if (uMode == 3) {
 		w.z = 2.0 * ground - w.z;
 	}
-	vec4 o = uView * vec4(w, 1.0);
-	if (uMode == 1) {
-		vec3 wn = vec3(nn.x * c + nn.y * s, nn.x * s - nn.y * c, nn.z);
+`
+		: shine
+			? `	// (The floor under him: on a stage, its own.)
+	float ground = own(3).x;
+	w.z = 2.0 * ground - w.z;
+`
+			: ""
+}	vec4 o = uView * vec4(w, 1.0);
+${out(
+	modes,
+	`	if (uMode == 1) {
+${out(
+	plain,
+	`		vec3 tn = 2.0 * cross(qv, aN);
+		vec3 nn = aN + R.x * tn + cross(qv, tn);
+`,
+)}		vec3 wn = vec3(nn.x * c + nn.y * s, nn.x * s - nn.y * c, nn.z);
 		vec4 out1 = uView * vec4(w + wn * ${EDGE_OUT}, 1.0);
 		vAway = out1.w - o.w;
 		vec2 d = out1.xy / out1.w - o.xy / o.w;
@@ -393,8 +497,10 @@ void main() {
 			o.xy += d / l * o.w;
 		}
 	}
-	gl_Position = o;
+`,
+)}	gl_Position = o;
 }`;
+};
 // His dark edge, and his shadows: one color each. (A shadow drawn soft -
 // see scene.ts softOf - has a depth his and that shadow's alone, so each
 // of his shadows darkens a pixel once however many of its faces cover it,
@@ -427,8 +533,10 @@ void main() {
 // paints any of them, unless a program might leave one out, as the
 // reflection's does where it has faded away: then it paints every one of
 // them, those hidden too. (One program for both till 2026-12-01.)
+// (`old`: as both were till 2026-12-04, for menVert's old way.)
 const menFrag = (
 	shine: boolean,
+	old = false,
 ) => `${PAINT_HEAD}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
 in vec3 vP;
 in vec3 vT;
@@ -437,9 +545,13 @@ in vec4 vFace;
 in float vArm;
 flat in int vKind;
 in vec2 vShade;
-in float vUp;
+${
+	shine || old
+		? `in float vUp;
 flat in vec3 vMan;
-// The camera's right, down and toward it, in his frame.
+`
+		: ""
+}// The camera's right, down and toward it, in his frame.
 uniform mat3 uSee;
 uniform int uMode;
 // His reflection: how strong.
@@ -519,6 +631,15 @@ ${
 }`;
 const FRAG = menFrag(false);
 const SHINE_FRAG = menFrag(true);
+// (Each program he is drawn with, as made: see menOnto, menWork.)
+export const menPrograms = (): { vert: string; frag: string }[] => [
+	{ vert: menVert("body"), frag: owned(FRAG) },
+	{ vert: menVert("plain"), frag: PLAIN_FRAG },
+	{ vert: menVert("shine"), frag: owned(SHINE_FRAG) },
+	{ vert: menVert("old"), frag: owned(menFrag(false, true)) },
+	{ vert: menVert("old"), frag: PLAIN_FRAG },
+	{ vert: menVert("old"), frag: owned(menFrag(true, true)) },
+];
 
 // HIS HANDS, and what is in them, as the sprite's sculptor makes them (see
 // sculptGl.ts SCULPT_AT): over a box of the picture round them, at its own
@@ -648,6 +769,13 @@ const OWN_PAINT = [
 	"uOpt",
 	"uSee",
 ];
+// And what is his alone of each point's numbers (see menRows), for him and
+// his reflection, drawn one man at a time (see menVert): his own (as in his
+// row: where he stands, his height...), and his parts as rods.
+const OWN_MORE = [
+	["vec4", "uMe", OWN],
+	["vec4", "uCaps", CAPSULES * 2],
+] as const;
 const DECL = /^uniform\s+(\w+)\s+(\w+)(\[\d+])?;[\t ]*$/gm;
 const ownDecls = (src: string) =>
 	[...src.matchAll(DECL)].filter((m) => OWN_PAINT.includes(m[2]!));
@@ -660,6 +788,7 @@ ${OWN_PAINT.map((name) => {
 })
 	.filter(Boolean)
 	.join("\n")}
+${OWN_MORE.map(([type, name, n]) => `\t${type} ${name}[${n}];`).join("\n")}
 };
 `;
 // (The block where the first of them was told, the rest not told at all.)
@@ -750,6 +879,7 @@ type StreetPoints = PointSet & {
 	made: [WebGLVertexArrayObject, WebGLBuffer][];
 	soon: { wear: number; steps: Generator<undefined, Coarser[], undefined> }[];
 };
+type Works = { prog: Prog; plain: Prog; shine?: Prog };
 export type MenGl = {
 	// Him drawn as himself (painted: see FRAG); his edge and his shadows
 	// (see PLAIN_FRAG); his hands. His reflection (see SHINE_FRAG), made
@@ -759,6 +889,13 @@ export type MenGl = {
 	hands: Prog;
 	shine?: Prog;
 	shineSoon: () => Prog | null | undefined;
+	// (Those he is drawn with as he is - see menVert - and those of the old
+	// way, made for a test of the card when it starts: see menWork.)
+	lean: Works;
+	old?: {
+		soon: (() => Prog | null | undefined)[];
+		made?: Works | null;
+	};
 	// The light where the men are, as last told (see menTint).
 	tint: readonly [number, number, number];
 	// What is the same of every point whatever the length of his shorts...
@@ -1313,8 +1450,8 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	let soon = making.get(gl);
 	if (!soon) {
 		soon = [
-			compileSoon(gl, VERT, owned(FRAG), LOCS),
-			compileSoon(gl, VERT, PLAIN_FRAG, LOCS),
+			compileSoon(gl, menVert("body"), owned(FRAG), LOCS),
+			compileSoon(gl, menVert("plain"), PLAIN_FRAG, LOCS),
 			compileSoon(gl, HANDS_VERT, owned(rowed(HANDS_FRAG))),
 		];
 		making.set(gl, soon);
@@ -1327,7 +1464,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	if (!prog || !plain || !hands) {
 		return undefined;
 	}
-	const shineSoon = compileSoon(gl, VERT, owned(SHINE_FRAG), LOCS);
+	const shineSoon = compileSoon(gl, menVert("shine"), owned(SHINE_FRAG), LOCS);
 	// (Lit as on the court, till somewhere else says otherwise.)
 	for (const p of [prog, hands]) {
 		gl.useProgram(p.p);
@@ -1419,6 +1556,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		plain,
 		hands,
 		shineSoon,
+		lean: { prog, plain },
 		tint: [1, 1, 1],
 		fixed,
 		index: ix,
@@ -1468,12 +1606,11 @@ const ownLayout = (gl: WebGL2RenderingContext, pr: Prog) => {
 		k,
 		gl.UNIFORM_BLOCK_DATA_SIZE,
 	) as number;
-	const names = OWN_PAINT.map((n) =>
-		OWN_BLOCK.includes(` ${n}[`) ? `${n}[0]` : n,
-	);
+	const all = [...OWN_PAINT, ...OWN_MORE.map(([, name]) => name)];
+	const names = all.map((n) => (OWN_BLOCK.includes(` ${n}[`) ? `${n}[0]` : n));
 	const ix = (gl.getUniformIndices(pr.p, names) ?? []) as number[];
 	const found = ix
-		.map((i, j) => ({ i, name: OWN_PAINT[j]! }))
+		.map((i, j) => ({ i, name: all[j]! }))
 		.filter(({ i }) => i !== gl.INVALID_INDEX);
 	const list = found.map(({ i }) => i);
 	const offsets = gl.getActiveUniforms(
@@ -2027,6 +2164,7 @@ export const menRows = (
 			g.rows.set(man.caps, own + OWN * 4);
 		}
 		ownPut(g, k, man);
+		ownRowPut(g, k, own, man.shade > 0);
 		if (man.masses > 0) {
 			g.tableData.set(man.table, k * T);
 			massed.push(k);
@@ -2068,6 +2206,27 @@ export const menRows = (
 	return batches;
 };
 const massed: number[] = [];
+// The same of his row, his own and his parts as rods (from `own`, in it),
+// in his block too: see OWN_MORE.
+const ownRowPut = (g: MenGl, k: number, own: number, caps: boolean) => {
+	const base = k * g.ownStep;
+	for (const [name, from, n] of [
+		["uMe", own, OWN],
+		["uCaps", own + OWN * 4, caps ? CAPSULES * 2 : 0],
+	] as const) {
+		const o = g.ownAt[name];
+		if (!o) {
+			continue;
+		}
+		const at = (base + o.at) / 4;
+		const step = o.step / 4;
+		for (let e = 0; e < n; e++) {
+			for (let c = 0; c < 4; c++) {
+				g.ownF[at + e * step + c] = g.rows[from + e * 4 + c]!;
+			}
+		}
+	}
+};
 // His block of what is his alone of his paint (see OWN_PAINT): the `k`th.
 const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	const f = g.ownF;
@@ -2127,27 +2286,99 @@ export const menCamera = (
 // His reflection's program, once the card has made it: told what never
 // changes, the first time (as menOnto tells the others).
 const shineReady = (gl: WebGL2RenderingContext, g: MenGl) => {
-	if (g.shine) {
+	if (g.lean.shine) {
 		return;
 	}
 	const pr = g.shineSoon();
 	if (!pr) {
 		return;
 	}
-	const k = gl.getUniformBlockIndex(pr.p, "Own");
-	if (k === gl.INVALID_INDEX) {
+	if (!told(gl, g, pr, true)) {
 		g.shineSoon = () => null;
 		return;
 	}
-	gl.uniformBlockBinding(pr.p, k, 0);
+	gl.uniform1i(pr.u("uShade"), 0);
+	g.lean.shine = pr;
+	if (g.prog === g.lean.prog) {
+		g.shine = pr;
+	}
+};
+// (What never changes told a program that draws him, once: false, no
+// block of his own in it - see OWN_PAINT - where there should be.)
+const told = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	pr: Prog,
+	owns: boolean,
+): boolean => {
+	if (owns) {
+		const k = gl.getUniformBlockIndex(pr.p, "Own");
+		if (k === gl.INVALID_INDEX) {
+			return false;
+		}
+		gl.uniformBlockBinding(pr.p, k, 0);
+	}
 	gl.useProgram(pr.p);
 	gl.uniform4fv(pr.u("uRest"), new Float32Array(MESH_REST));
 	for (const [name, unit] of Object.entries(UNITS)) {
 		gl.uniform1i(pr.u(name), unit);
 	}
 	gl.uniform3f(pr.u("uTint"), g.tint[0], g.tint[1], g.tint[2]);
-	gl.uniform1i(pr.u("uShade"), 0);
-	g.shine = pr;
+	return true;
+};
+
+// UNDER A TEST OF THE CARD (see bench.ts), the men drawn the old way - one
+// program for each way he is drawn, all of each point worked out each time
+// (see menVert) - or (`old` false) as they are. Its programs made as the
+// test starts (`soon`), drawn with once they are ready.
+export const menWork = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	old: boolean,
+	soon: boolean,
+) => {
+	if ((old || soon) && !g.old) {
+		const vert = menVert("old");
+		g.old = {
+			soon: [
+				compileSoon(gl, vert, owned(menFrag(false, true)), LOCS),
+				compileSoon(gl, vert, PLAIN_FRAG, LOCS),
+				compileSoon(gl, vert, owned(menFrag(true, true)), LOCS),
+			],
+		};
+	}
+	const was = g.old;
+	if (was && was.made === undefined) {
+		const [prog, plain, shine] = was.soon.map((made) => made());
+		if (prog === null || plain === null || shine === null) {
+			was.made = null;
+		} else if (prog && plain && shine) {
+			was.made =
+				told(gl, g, prog, true) &&
+				told(gl, g, plain, false) &&
+				told(gl, g, shine, true)
+					? { prog, plain, shine }
+					: null;
+			if (was.made) {
+				gl.useProgram(shine.p);
+				gl.uniform1i(shine.u("uShade"), 0);
+			}
+		}
+	}
+	const works = (old && was?.made) || g.lean;
+	if (g.prog === works.prog) {
+		return;
+	}
+	g.prog = works.prog;
+	g.plain = works.plain;
+	g.shine = works.shine;
+	// (Told the light where they are as the others were, and their own
+	// shade told again: see drawMan.)
+	for (const pr of [works.prog, ...(works.shine ? [works.shine] : [])]) {
+		gl.useProgram(pr.p);
+		gl.uniform3f(pr.u("uTint"), g.tint[0], g.tint[1], g.tint[2]);
+	}
+	g.shade = -1;
 };
 
 // What he is painted from, onto the card (each the first time).
@@ -2432,15 +2663,13 @@ export const drawMan = (
 	}
 	const type = vaoFor(gl, g, man.local, man.wear);
 	gl.uniform1i(pr.u("uFirst"), man.row);
-	if (same !== "own") {
-		gl.bindBufferRange(
-			gl.UNIFORM_BUFFER,
-			0,
-			g.own,
-			man.row * g.ownStep,
-			g.ownSize,
-		);
-	}
+	gl.bindBufferRange(
+		gl.UNIFORM_BUFFER,
+		0,
+		g.own,
+		man.row * g.ownStep,
+		g.ownSize,
+	);
 	if (same !== "pictures") {
 		const ft = look.faceTex ?? look.head?.tex;
 		const face = ft ? faceTex(gl, g, ft) : undefined;
@@ -2499,9 +2728,10 @@ export const drawMan = (
 const inTurn: ManReady[] = [];
 const turnOf = new Map<unknown, number>();
 // (Under a test of the card - see bench.ts - every man after the first
-// drawn with the first's pictures, or the first's block of what he is
-// painted by, not told the card anew for each: what telling it costs.)
-export type MenSame = "pictures" | "own";
+// drawn with the first's pictures, not told the card anew for each: what
+// telling it costs. With the first's block of what he is painted by too,
+// till where he stands was in it: see OWN_MORE.)
+export type MenSame = "pictures";
 export const drawMen = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,

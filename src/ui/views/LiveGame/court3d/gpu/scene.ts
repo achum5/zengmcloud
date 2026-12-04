@@ -139,6 +139,7 @@ import {
 	MEN_ROWS,
 	menRows,
 	menUnknown,
+	menWork,
 	readyMan,
 } from "./men.ts";
 
@@ -1287,6 +1288,9 @@ export const prepGpu = (
 			| undefined;
 		if (sc.men && cut !== "men") {
 			const g = sc.men;
+			// (Under a test of the card, drawn the old way or as they are -
+			// see menVert.)
+			menWork(gl, g, cut === "oldWork", step !== undefined);
 			g.full = cut === "full";
 			g.coarse = cut === "coarse" ? 1 : 0;
 			g.unshaded = cut === "shade";
@@ -1667,7 +1671,7 @@ export const prepGpu = (
 					gl,
 					g,
 					men,
-					cut === "pictures" || cut === "own" ? cut : undefined,
+					cut === "pictures" ? cut : undefined,
 					cut === "asMade",
 				);
 				// (Twice, under a test of the card: what drawing them costs

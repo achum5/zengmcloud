@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { MESH_PAINT } from "../meshGl.ts";
 import { PAINT_COMMON, PAINT_HEAD, SCULPT_AT } from "../sculptGl.ts";
-import { HANDS_FRAG, owned, rowed } from "./men.ts";
+import { HANDS_FRAG, menPrograms, menVert, owned, rowed } from "./men.ts";
 
 const count = (s: string, of: string) => s.split(of).length - 1;
 
@@ -68,6 +68,61 @@ describe("the men's shaders, made to read all the men's numbers at once", () => 
 			"uSee;",
 		]) {
 			expect(block(a)).toContain(` ${name}`);
+		}
+	});
+
+	test("each way he is drawn: what its program hands on is what is painted with it", () => {
+		const decl = (src: string, kw: "in" | "out") =>
+			new Set(
+				[
+					...src.matchAll(new RegExp(`^(?:flat )?${kw} \\w+ (\\w+);`, "gm")),
+				].map((m) => m[1]!),
+			);
+		for (const { vert, frag } of menPrograms()) {
+			const outs = decl(vert, "out");
+			expect(decl(frag, "in").size).toBeGreaterThan(0);
+			for (const v of decl(frag, "in")) {
+				expect(outs.has(v)).toBe(true);
+			}
+		}
+	});
+
+	test("each way he is drawn works out no more than it draws", () => {
+		const body = menVert("body");
+		const shine = menVert("shine");
+		const plain = menVert("plain");
+		const old = menVert("old");
+		// (His own shade: on him alone.)
+		expect(body).toContain("occluded(p,");
+		expect(old).toContain("occluded(p,");
+		expect(shine).not.toContain("occluded(");
+		expect(plain).not.toContain("occluded(");
+		// (What he is painted with: not his edge or shadows.)
+		expect(plain).not.toMatch(/out vec3 vP;/);
+		expect(plain).toMatch(/flat out vec3 vMan;/);
+		// (Him and his reflection read what is his alone from his block, not
+		// for each point from his row.)
+		for (const src of [body, shine]) {
+			expect(src).toContain("layout(std140) uniform Own {");
+			expect(src).toContain("return uMe[j];");
+			expect(src).toContain("return uCaps[k * 2 + e];");
+			expect(src.match(/texelFetch\(/g)).toHaveLength(1);
+		}
+		// (The batched ways, and the old: from his row.)
+		for (const src of [plain, old]) {
+			expect(src).not.toContain("uniform Own");
+			expect(src.match(/texelFetch\(/g)).toHaveLength(3);
+		}
+	});
+
+	test("him and his reflection: the same block of his own as what paints him", () => {
+		const block = (src: string) =>
+			src.slice(src.indexOf("layout(std140) uniform Own {")).split("};")[0];
+		const [body, , shine] = menPrograms();
+		for (const { vert, frag } of [body!, shine!]) {
+			expect(block(vert)).toBe(block(frag));
+			expect(block(vert)).toContain(" uMe[");
+			expect(block(vert)).toContain(" uCaps[");
 		}
 	});
 });
