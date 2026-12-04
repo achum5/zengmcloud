@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1000,
+		date: "2026-12-04",
+		text: "3D heads: beards, goatees, mustaches and sideburns are real hair now, not drawn on the face. Each style grows out of the skin the way it would on a real person: full beards wrap under the jaw, long ones hang, braided beards have beads in the team's colors.",
+	},
+	{
 		n: 999,
 		date: "2026-12-04",
 		text: "3D games: layups look like the real thing. A player takes a long last step, drives his knee up, reaches all the way to the glass and keeps his eyes on the rim through the air. Finger rolls, reverses, power layups off a jump stop and scoops come in as often as NBA players use them, picked by how fast he comes in, the angle he comes from and his ratings.",

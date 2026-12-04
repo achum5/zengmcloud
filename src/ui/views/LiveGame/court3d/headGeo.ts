@@ -1,4 +1,5 @@
 import type { FaceConfig } from "facesjs";
+import { type BeardSource, beardBuild, type HeadBeard } from "./beard3d.ts";
 import {
 	type Affine,
 	type FaceParts,
@@ -85,6 +86,13 @@ export type HeadTone = {
 	// His face's parts as faces.js has them, for a drawn head's parts of
 	// their own - his nose... (see faceParts.ts, PART3D).
 	parts?: FaceParts;
+	// His beard real hair grown out of his skin (see beard3d.ts), not drawn
+	// on him: which of faces.js's it is, and curled tight (his hair is).
+	beard?: {
+		id: string;
+		coil: boolean;
+		color: readonly [number, number, number];
+	};
 };
 // HIS NOSE, A REAL ONE IN PLACE OF ITS DRAWING (faces.js units; each of
 // faces.js's noses its own - see faces.ts noseOf): how far down the drawing
@@ -169,6 +177,8 @@ export type HeadDeep = {
 	// first) - none that side if it does not come out to his edge there
 	// (see beardRound).
 	beardTop?: readonly [number | undefined, number | undefined];
+	// His beard, real hair (see beard3d.ts).
+	beard?: HeadBeard;
 	colors?: [string, string, string];
 	// The cap on his head, if he is in one - a draft pick's (see capHead.ts,
 	// capGeo.ts): its crown, its panels and its button (0 - 255), and his
@@ -1094,6 +1104,9 @@ type Field = {
 	// His face's parts, objects of their own (see PART3D): each where
 	// faces.js puts it.
 	parts?: PlacedPart[];
+	// His beard as drawn, to grow it from (see beard3d.ts) - none of it on
+	// his picture, nor in his shape.
+	beard?: BeardSource;
 };
 // An ear of his as drawn: which side of him (-1 the drawing's left), from
 // so far down the drawing, a row of it each so much further down - how far
@@ -2350,10 +2363,32 @@ const field = (
 	const cartoon = !!tone.drawn;
 	const placed = cartoon ? placeParts(tone.parts, kits) : [];
 	const skip = new Set(placed.flatMap((p) => p.replaces));
-	const L = cut(whole);
-	if (!L) {
+	const cutL = cut(whole);
+	if (!cutL) {
 		return;
 	}
+	// (His beard real hair, not drawn: what is drawn of it only where to
+	// grow it - see beard3d.ts.)
+	const grown =
+		tone.beard && cutL.facialHair
+			? ({
+					id: tone.beard.id,
+					coil: tone.beard.coil,
+					color: tone.beard.color,
+					mask: {
+						w: cutL.w,
+						h: cutL.h,
+						x0: cutL.x0,
+						y0: cutL.y0,
+						scale: cutL.scale,
+						a: cutL.facialHair,
+						...(cutL.beard && { rgba: cutL.beard }),
+					},
+				} satisfies BeardSource)
+			: undefined;
+	const L: HeadLayers = grown
+		? { ...cutL, facialHair: undefined, beard: undefined }
+		: cutL;
 	const beardTop = beardRound(L);
 	const w = L.w / 2;
 	const h = L.h / 2;
@@ -3106,6 +3141,7 @@ const field = (
 		backAt,
 		beardTop,
 		parts: placed,
+		...(grown && { beard: grown }),
 	};
 };
 
@@ -3743,6 +3779,7 @@ export const headMeshes = (
 			);
 		}
 	}
+	const beard = F.beard && beardBuild(F.beard, F, meshes);
 	return {
 		pic: F.pic,
 		bump: F.bump,
@@ -3750,6 +3787,7 @@ export const headMeshes = (
 		meshes,
 		reach,
 		beardTop: F.beardTop,
+		...(beard && { beard }),
 	};
 };
 export const headDeep = (

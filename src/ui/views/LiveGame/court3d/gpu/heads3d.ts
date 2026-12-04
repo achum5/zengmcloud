@@ -17,6 +17,7 @@ import {
 	PART3D,
 } from "../headGeo.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
+import { beardDrop, type BeardsGl, beardsDraw, beardsOnto } from "./beard3d.ts";
 import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { attrib, buffer, compile, type Prog } from "./gl.ts";
@@ -566,6 +567,8 @@ export type HeadsGl = {
 	cap?: Prog | null;
 	made: Map<HeadDeep, Made>;
 	frame: number;
+	// Their beards, real hair (see beard3d.ts): made when first wanted.
+	beards?: BeardsGl;
 };
 // (A head not drawn for so many frames is let go.)
 const KEPT = 600;
@@ -595,8 +598,11 @@ const drop = (gl: WebGL2RenderingContext, m: Made) => {
 	}
 };
 export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
-	for (const m of h.made.values()) {
+	for (const [deep, m] of h.made) {
 		drop(gl, m);
+		if (h.beards) {
+			beardDrop(gl, h.beards, deep);
+		}
 	}
 	h.made.clear();
 	gl.deleteProgram(h.prog.p);
@@ -806,6 +812,19 @@ export const headsDeepDraw = (
 		gl.uniform1i(u("uCap"), m.peak ? 1 : 0);
 		gl.drawElements(gl.TRIANGLES, lod.n, gl.UNSIGNED_SHORT, 0);
 	}
+	// Their beards, over them (see beard3d.ts).
+	if (heads.some((head) => head.deep.beard)) {
+		h.beards ??= beardsOnto(gl);
+		beardsDraw(
+			gl,
+			h.beards,
+			heads,
+			heads.map((head) => headLod(head.r, head.deep.meshes.length)),
+			view,
+			tint,
+			real,
+		);
+	}
 	// Their caps, those in one (see capGeo.ts).
 	if (heads.some((head) => head.deep.cap)) {
 		if (h.cap === undefined) {
@@ -871,6 +890,9 @@ export const headsDeepDraw = (
 			if (h.frame - m.seen > KEPT) {
 				drop(gl, m);
 				h.made.delete(deep);
+				if (h.beards) {
+					beardDrop(gl, h.beards, deep);
+				}
 			}
 		}
 	}

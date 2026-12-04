@@ -10,6 +10,7 @@ import {
 } from "./headGeo.ts";
 import { HEAD_SCULPT, loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { buildHeadDeep } from "./headWorker.ts";
+import { beardOf } from "./beard3d.ts";
 import { facePartsOf, loadParts, undrawnOf } from "./faceParts.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 import { HEADS } from "./gpu/setting.ts";
@@ -771,6 +772,30 @@ export const noseOf = (face: FaceConfig): HeadNose | undefined => {
 export const headHair = {
 	elsewhere: (_face: FaceConfig) => false,
 };
+// HIS BEARD AS REAL HAIR (see beard3d.ts): which of faces.js's it is, its
+// color (his hair's, as faces.js colors it), and curled tight - his hair
+// is, or, short or shaved, his skin is dark: the tight curl most such men's
+// beards grow in.
+const COILED =
+	/^(afro|afro2|cornrows|curly|curly2|curly3|curlyFade1|curlyFade2|dreads|high|juice|blowoutFade)$/;
+const grownBeard = (face: FaceConfig) => {
+	const id = face.facialHair?.id;
+	if (!beardOf(id)) {
+		return;
+	}
+	const skin = bytes(face.body?.color, DEFAULT_SKIN);
+	const dark = (skin[0] * 0.3 + skin[1] * 0.59 + skin[2] * 0.11) / 255 < 0.42;
+	const hairId = face.hair?.id ?? "";
+	const plain =
+		/^(bald|short|short2|short3|short-bald|crop|crop-fade|crop-fade2|short-fade|short-fade-2|tall-fade|fauxhawk-fade|hair)$/.test(
+			hairId,
+		);
+	return {
+		id: id!,
+		coil: COILED.test(hairId) || (plain && dark),
+		color: bytes(face.hair?.color, DEFAULT_HAIR),
+	};
+};
 export const loadHeadDeep = async (
 	face: FaceConfig,
 	colors: [string, string, string] | undefined,
@@ -797,12 +822,14 @@ export const loadHeadDeep = async (
 					: { ...drawn, accessories: { id: "none" } },
 			)
 		: undefined;
-	const svg = await layersSvg(
-		drawn,
-		colors,
-		capOn,
-		parts && (await undrawnOf(parts)),
-	);
+	// (His beard real hair, grown out of his skin - see beard3d.ts - not
+	// drawn on his face: its drawing only where it grows.)
+	const beard = HEADS.drawn ? grownBeard(drawn) : undefined;
+	const undrawn = parts ? await undrawnOf(parts) : new Set<string>();
+	if (beard) {
+		undrawn.add("facialHair");
+	}
+	const svg = await layersSvg(drawn, colors, capOn, undrawn);
 	const layers = await inTurn(() => layersOf(svg));
 	const tone = headColors(drawn);
 	// (His shape and its meshes off the page - see headWorker.ts; or here,
@@ -821,6 +848,7 @@ export const loadHeadDeep = async (
 			sculpt: HEAD_SCULPT.on && !HEADS.drawn,
 			drawn: HEADS.drawn,
 			...(parts && { parts }),
+			...(beard && { beard }),
 		},
 		async (l, t) => {
 			if (t.sculpt) {
