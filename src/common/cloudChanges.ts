@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 992,
+		date: "2026-12-04",
+		text: "Sportsbook futures look like a real book's. Prices sit on round numbers (+5000, not +5070), the title board runs to +100000, and the long shots are spread out by their win totals instead of half the league sitting together at +30000. A team is never a shorter price to win the title than to win its conference. The odds themselves were checked against 102 simulated seasons and came in where the book puts them.",
+	},
+	{
 		n: 991,
 		date: "2026-12-04",
 		text: "Nightly Recap videos load much faster. Each game's quarters now get ready at the same time instead of one after another, quarters with no recap plays are skipped, and the next two games get ready while you watch, so the plays run back to back with no black screen in between. If the first game isn't ready yet, its GAME RECAP card stays up until it is.",

@@ -67,6 +67,13 @@ import {
 } from "../../../common/sportsbookFutures.ts";
 import { player, team } from "../index.ts";
 import { bracketRatingsByDay, getLinesModelRatings } from "./futuresRatings.ts";
+import {
+	FUTURES_CAPS,
+	priceTeamFuture,
+	smoothMarket,
+	smoothTitleByConf,
+	TAIL_SLOPE,
+} from "./futuresPricing.ts";
 import { offBoardWhileLive } from "./liveHold.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 
@@ -318,18 +325,8 @@ const openUnlessDecided = <T extends { americanOdds: number }>(
 	rows: T[],
 ): T[] => (rows.some((r) => r.americanOdds <= SETTLED_PRICE) ? [] : rows);
 
-// The longest price each futures market offers. The smaller the field, the
-// shorter the cap: a division has five outcomes and a conference fifteen, so
-// a 300-1 price there isn't a longshot, it's the book claiming three digits of
-// precision its model doesn't have - the far tail is exactly where the
-// model's measured per-team error can hide a multiple of the true chance.
-// Real books cap these markets the same way and for the same reason.
-// Exported for the EV harness.
-export const FUTURES_CAPS = {
-	title: SPORTSBOOK_MAX_AMERICAN,
-	conference: 12000,
-	division: 6000,
-};
+// The longest price each team futures board offers (see futuresPricing.ts).
+export { FUTURES_CAPS };
 
 // Futures + award bets: the heavier futures hold plus a tail ramp, capped per
 // market (default +30000). Used for every non-game market (title/conference/
@@ -1129,6 +1126,94 @@ export const getLines = async () => {
 		}
 	}
 
+	// Each board's chances before the hold (futuresPricing.ts). Through the
+	// regular season the bottom of every board is read off the teams above
+	// it, spaced by projected wins, instead of sitting at the cap together;
+	// in the playoffs the bracket's own numbers, shaded for their sampling
+	// error.
+	// (By the win total line the board shows, and the mean between teams on
+	// the same line.)
+	const projectedWins = (tid: number) => {
+		const wt = sim.winTotals.get(tid);
+		return wt ? wt.line + 0.001 * wt.meanWins : 0;
+	};
+	const titleRaw = bracketSim ? bracketSim.titleProb : sim.titleProb;
+	const confRaw = bracketSim ? bracketSim.confProb : sim.confProb;
+	const shadeAll = (m: Map<number, number>) =>
+		new Map(
+			[...m].map(([tid, p]) => [
+				tid,
+				Math.min(1, mcShade(p, FUTURES_ITERATIONS)),
+			]),
+		);
+	const marketOf = (teams: typeof activeTeams, probs: Map<number, number>) =>
+		teams
+			.filter((t) => probs.has(t.tid))
+			.map((t) => ({
+				tid: t.tid,
+				cid: t.cid,
+				p: probs.get(t.tid) ?? 0,
+				x: projectedWins(t.tid),
+			}));
+	let titleEst: Map<number, number>;
+	let confEst: Map<number, number>;
+	if (bracketSim) {
+		titleEst = shadeAll(titleRaw);
+		confEst = shadeAll(confRaw);
+	} else {
+		const smoothedConf = new Map<number, number>();
+		for (const conf of confs) {
+			const smoothed = smoothMarket(
+				marketOf(
+					activeTeams.filter((t) => t.cid === conf.cid),
+					confRaw,
+				),
+				FUTURES_ITERATIONS,
+				TAIL_SLOPE.conference,
+			);
+			for (const [tid, p] of smoothed) {
+				smoothedConf.set(tid, p);
+			}
+		}
+		titleEst = byConf
+			? smoothTitleByConf({
+					teams: marketOf(activeTeams, titleRaw),
+					confRaw,
+					confEst: smoothedConf,
+					iterations: FUTURES_ITERATIONS,
+				})
+			: smoothMarket(
+					marketOf(activeTeams, titleRaw),
+					FUTURES_ITERATIONS,
+					TAIL_SLOPE.title,
+				);
+		confEst = smoothedConf;
+	}
+	if (byConf) {
+		// Winning the title means winning the conference first: never the
+		// shorter price of the two.
+		for (const [tid, p] of titleEst) {
+			const c = confEst.get(tid);
+			if (c !== undefined && p > c) {
+				titleEst.set(tid, c);
+			}
+		}
+	}
+	const divEst = new Map<number, number>();
+	for (const div of divs) {
+		const smoothed = smoothMarket(
+			marketOf(
+				activeTeams.filter((t) => t.did === div.did),
+				sim.divProb,
+			),
+			FUTURES_ITERATIONS,
+			TAIL_SLOPE.division,
+		);
+		for (const [tid, p] of smoothed) {
+			divEst.set(tid, p);
+		}
+	}
+
 	const teamRow = (
 		t: (typeof activeTeams)[number],
 		prob: number,
@@ -1138,7 +1223,7 @@ export const getLines = async () => {
 		abbrev: t.abbrev,
 		region: t.region,
 		name: t.name,
-		americanOdds: priceFuture(prob, FUTURES_ITERATIONS, maxAmerican),
+		americanOdds: priceTeamFuture(prob, maxAmerican),
 	});
 
 	const championship =
@@ -1148,13 +1233,7 @@ export const getLines = async () => {
 					activeTeams
 						.filter((t) => !bracketSim || bracketSim.titleProb.has(t.tid))
 						.map((t) =>
-							teamRow(
-								t,
-								(bracketSim ? bracketSim.titleProb : sim.titleProb).get(
-									t.tid,
-								) ?? 0,
-								FUTURES_CAPS.title,
-							),
+							teamRow(t, titleEst.get(t.tid) ?? 0, FUTURES_CAPS.title),
 						)
 						.sort((a, b) => a.americanOdds - b.americanOdds),
 				);
@@ -1184,13 +1263,7 @@ export const getLines = async () => {
 										(!bracketSim || bracketSim.confProb.has(t.tid)),
 								)
 								.map((t) =>
-									teamRow(
-										t,
-										(bracketSim ? bracketSim.confProb : sim.confProb).get(
-											t.tid,
-										) ?? 0,
-										FUTURES_CAPS.conference,
-									),
+									teamRow(t, confEst.get(t.tid) ?? 0, FUTURES_CAPS.conference),
 								)
 								.sort((a, b) => a.americanOdds - b.americanOdds),
 						),
@@ -1207,7 +1280,7 @@ export const getLines = async () => {
 						activeTeams
 							.filter((t) => t.did === div.did)
 							.map((t) =>
-								teamRow(t, sim.divProb.get(t.tid) ?? 0, FUTURES_CAPS.division),
+								teamRow(t, divEst.get(t.tid) ?? 0, FUTURES_CAPS.division),
 							)
 							.sort((a, b) => a.americanOdds - b.americanOdds),
 					),

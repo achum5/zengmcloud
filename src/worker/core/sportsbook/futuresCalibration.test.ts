@@ -35,6 +35,7 @@ import { resetG } from "../../../test/helpers.ts";
 import { g, helpers } from "../../util/index.ts";
 import newScheduleGood from "../season/newScheduleGood.ts";
 import { futuresStrengthFromPlayers } from "./futuresStrength.ts";
+import { priceTeamFuture } from "./futuresPricing.ts";
 import {
 	FUTURES_CAPS,
 	FUTURES_MOV_PRIOR_GAMES,
@@ -52,6 +53,7 @@ import {
 import {
 	betterSeedHome,
 	MARGIN_SIGMA,
+	mcShade,
 	mulberry32,
 	normalCdf,
 	normalSample,
@@ -441,21 +443,30 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 					"title",
 					tid,
 					truth.pTitle(tid),
-					priceFuture(sim.titleProb.get(tid)!, 4000, FUTURES_CAPS.title),
+					priceTeamFuture(
+						mcShade(sim.titleProb.get(tid)!, 4000),
+						FUTURES_CAPS.title,
+					),
 				);
 				grade(
 					state,
 					"conf",
 					tid,
 					truth.pConf(tid),
-					priceFuture(sim.confProb.get(tid)!, 4000, FUTURES_CAPS.conference),
+					priceTeamFuture(
+						mcShade(sim.confProb.get(tid)!, 4000),
+						FUTURES_CAPS.conference,
+					),
 				);
 				grade(
 					state,
 					"div",
 					tid,
 					truth.pDiv(tid),
-					priceFuture(sim.divProb.get(tid)!, 4000, FUTURES_CAPS.division),
+					priceTeamFuture(
+						mcShade(sim.divProb.get(tid)!, 4000),
+						FUTURES_CAPS.division,
+					),
 				);
 				if (NUM_GAMES - gpInit[tid]! > 0) {
 					const wt = sim.winTotals.get(tid)!;
@@ -678,7 +689,7 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 					"title",
 					tid,
 					titleCount[tid]! / TRUTH_SEASONS,
-					priceFuture(p, 4000, FUTURES_CAPS.title),
+					priceTeamFuture(mcShade(p, 4000), FUTURES_CAPS.title),
 				);
 			}
 			for (const [tid, p] of bracketSim.confProb) {
@@ -687,7 +698,7 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 					"conf",
 					tid,
 					confCount[tid]! / TRUTH_SEASONS,
-					priceFuture(p, 4000, FUTURES_CAPS.conference),
+					priceTeamFuture(mcShade(p, 4000), FUTURES_CAPS.conference),
 				);
 			}
 		}
