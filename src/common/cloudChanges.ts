@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1021,
+		date: "2026-12-04",
+		text: "3D Heads: short haircuts and fades are real hair now, like curly hair. Short cuts, crops, buzz cuts and the horseshoe around a bald top are groomed strand by strand, and fades thin out to skin at the sides and the back of the neck. Waves show real ridges around the crown.",
+	},
+	{
 		n: 1020,
 		date: "2026-12-04",
 		text: "3D games: players' bodies show again on iPhones (since the last update only their heads did).",
