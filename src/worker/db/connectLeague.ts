@@ -53,6 +53,7 @@ import type {
 	Awards,
 } from "../../common/types.ts";
 import type {
+	CollegeAlum,
 	CollegeGame,
 	CollegeScheduleGame,
 	CollegeStatsRow,
@@ -159,6 +160,10 @@ export interface LeagueDB extends DBSchema {
 			pid: number;
 			"season, sid": [number, number];
 		};
+	};
+	collegeAlumni: {
+		key: number;
+		value: CollegeAlum;
 	};
 	// Transparent results of multiplayer free-agency board days (keyed by
 	// `${season}-${daysLeft}`). Synced like any other store.
@@ -806,6 +811,13 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	collegeStatsStore.createIndex("pid", "pid", { unique: false });
 	collegeStatsStore.createIndex("season, sid", ["season", "sid"], {
 		unique: false,
+	});
+	createCollegeAlumniStore(db);
+};
+
+const createCollegeAlumniStore = (db: IDBPDatabase<LeagueDB>) => {
+	db.createObjectStore("collegeAlumni", {
+		keyPath: "pid",
 	});
 };
 
@@ -1962,6 +1974,8 @@ const migrate = async ({
 
 	if (oldVersion < 83) {
 		createCollegeStores(db);
+	} else if (oldVersion < 84) {
+		createCollegeAlumniStore(db);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

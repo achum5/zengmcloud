@@ -71,49 +71,60 @@ export type CollegeScheduleGame = {
 	neutralSite?: boolean;
 };
 
-export type CollegeBoxPlayer = {
-	pid: number;
-	name: string;
-	pos: string;
-	gs: number;
-	min: number;
-	pts: number;
-	fg: number;
-	fga: number;
-	tp: number;
-	tpa: number;
-	ft: number;
-	fta: number;
-	orb: number;
-	drb: number;
-	ast: number;
-	tov: number;
-	stl: number;
-	blk: number;
-	pf: number;
-	injury?: string;
-};
+// Box scores are stored compact - about 6,000 games a season, kept a few
+// seasons and sent to every device in a shared league - as rows of numbers
+// in a fixed order. Read them with collegeBox.ts (decodeBoxTeam).
+export const COLLEGE_BOX_STATS = [
+	"gs",
+	"min",
+	"pts",
+	"fg",
+	"fga",
+	"tp",
+	"tpa",
+	"ft",
+	"fta",
+	"orb",
+	"drb",
+	"ast",
+	"tov",
+	"stl",
+	"blk",
+	"pf",
+] as const;
+export const COLLEGE_TEAM_STATS = COLLEGE_BOX_STATS.filter(
+	(key) => key !== "gs" && key !== "min",
+) as Exclude<(typeof COLLEGE_BOX_STATS)[number], "gs" | "min">[];
+
+export type CollegeBoxStat = (typeof COLLEGE_BOX_STATS)[number];
+export type CollegeTeamStat = (typeof COLLEGE_TEAM_STATS)[number];
+
+// [pid, name, pos, ...COLLEGE_BOX_STATS], then the injury he got in this
+// game, if any.
+export type CollegeBoxPlayerRow = [
+	number,
+	string,
+	string,
+	...(number | string)[],
+];
 
 export type CollegeBoxTeam = {
 	sid: number;
 	pts: number;
 	ptsQtrs: number[];
-	fg: number;
-	fga: number;
-	tp: number;
-	tpa: number;
-	ft: number;
-	fta: number;
-	orb: number;
-	drb: number;
-	ast: number;
-	tov: number;
-	stl: number;
-	blk: number;
-	pf: number;
+	// COLLEGE_TEAM_STATS in order.
+	stats: number[];
 	// Absent in slim box scores.
-	players?: CollegeBoxPlayer[];
+	players?: CollegeBoxPlayerRow[];
 };
+
+// A box score line read back (decodeBoxPlayer).
+export type CollegeBoxPlayer = {
+	pid: number;
+	name: string;
+	pos: string;
+	injury?: string;
+} & Record<CollegeBoxStat, number>;
 
 export type CollegeGame = {
 	gid: number;
@@ -138,22 +149,32 @@ export type CollegeStatsRow = {
 	season: number;
 	sid: number;
 	gp: number;
-	gs: number;
-	min: number;
-	pts: number;
-	fg: number;
-	fga: number;
-	tp: number;
-	tpa: number;
-	ft: number;
-	fta: number;
-	orb: number;
-	drb: number;
-	ast: number;
-	tov: number;
-	stl: number;
-	blk: number;
-	pf: number;
+	// COLLEGE_BOX_STATS totals, in order (compact, like box scores: about
+	// 5,000 rows a season, kept forever). Read with collegeBox.ts
+	// (decodeStatsRow).
+	stats: number[];
+};
+
+// A college player who left without ever reaching the pros: what his
+// college player page needs, without the rest of a pro player (his rating
+// history, contract, mood, stats). Same pid as when he was a player; his
+// stat lines stay in collegeStats.
+export type CollegeAlum = {
+	pid: number;
+	firstName: string;
+	lastName: string;
+	born: { year: number; loc: string };
+	hgt: number;
+	weight: number;
+	pos: string;
+	face?: unknown;
+	imgURL?: string;
+	school: PlayerSchool;
+	// His school's name when he left, and that season.
+	college: string;
+	season: number;
+	// His ratings in his last college season.
+	ratings: Record<string, unknown>;
 };
 
 export type PlayerSchool = {

@@ -449,6 +449,12 @@ import {
 import { augmentOffers } from "../views/trade.ts";
 import { getTeamColors } from "../util/getTeamColors.ts";
 import { setAutoSave } from "../core/league/setAutoSave.ts";
+import { enableCollegeLevel } from "../core/collegeLevel/index.ts";
+import {
+	getSpeedLog,
+	line as speedLogLine,
+	setSpeedLog,
+} from "../core/collegeLevel/speedLog.ts";
 import { getPlayerAllTime } from "../util/allTimeRanks.ts";
 import { getTradeTrees } from "../util/tradeTree.ts";
 import { getSeasonReview } from "../util/seasonReview.ts";
@@ -8748,6 +8754,39 @@ const setSyncDeviceName = async (name: string) => {
 	return { ok: true };
 };
 
+// The College Test page: the speed log, and the college level turned on in
+// this league (at once in a preseason, otherwise at the next one).
+const collegeTestState = async () => ({
+	...(await getSpeedLog()),
+	collegeLevel: !!g.get("collegeLevel"),
+	schools: (await idb.cache.schools.getAll()).length,
+	phase: g.get("phase"),
+	season: g.get("season"),
+});
+const collegeTestSetLog = async ({
+	on,
+	clear,
+}: {
+	on: boolean;
+	clear?: boolean;
+}) => {
+	await setSpeedLog(on, clear);
+	return collegeTestState();
+};
+const collegeTestTurnOn = async () => {
+	await league.setGameAttributes({ collegeLevel: true });
+	if (g.get("phase") === PHASE.PRESEASON) {
+		const t0 = performance.now();
+		await enableCollegeLevel();
+		speedLogLine(
+			`College level turned on: ${((performance.now() - t0) / 1000).toFixed(1)} s`,
+		);
+	} else {
+		speedLogLine("College level turned on, starts next preseason");
+	}
+	return collegeTestState();
+};
+
 // Marks the worker as busy (which spins the logo in the UI) while function runs. For slow things.
 const whileWorkerBusy =
 	<Args extends unknown[], Return>(cb: (...args: Args) => Promise<Return>) =>
@@ -8765,6 +8804,9 @@ const api = {
 	undoLog,
 	main: {
 		acceptContractNegotiation,
+		collegeTestState,
+		collegeTestSetLog,
+		collegeTestTurnOn: whileWorkerBusy(collegeTestTurnOn),
 		addTeam,
 		advancedPlayerSearch,
 		allStarDraftAll,

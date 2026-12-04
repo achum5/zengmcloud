@@ -2,13 +2,15 @@ import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
 	PLAYER,
 } from "../../../common/constants.ts";
-import type {
-	CollegeBoxPlayer,
-	CollegeBoxTeam,
-	CollegeGame,
-	CollegeScheduleGame,
-	CollegeStatsRow,
-	SchoolSeason,
+import {
+	COLLEGE_BOX_STATS,
+	COLLEGE_TEAM_STATS,
+	type CollegeBoxPlayerRow,
+	type CollegeBoxTeam,
+	type CollegeGame,
+	type CollegeScheduleGame,
+	type CollegeStatsRow,
+	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
 import type { GameAttributesLeague, Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -35,9 +37,9 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	// Tuned to D1 averages (the October college build): at college talent
 	// levels the pro sim takes too few threes, fouls too little and misses
 	// too many free throws.
-	threePointTendencyFactor: 3,
+	threePointTendencyFactor: 3.5,
 	foulRateFactor: 1.7,
-	ftAccuracyFactor: 1.3,
+	ftAccuracyFactor: 1.6,
 	orbFactor: 1.05,
 	pace: 84,
 	// The pro league's own tweaks never carry over.
@@ -71,25 +73,7 @@ export const withCollegeRules = <T>(run: () => T): T => {
 	}
 };
 
-const BOX_STATS = [
-	"gs",
-	"min",
-	"pts",
-	"fg",
-	"fga",
-	"tp",
-	"tpa",
-	"ft",
-	"fta",
-	"orb",
-	"drb",
-	"ast",
-	"tov",
-	"stl",
-	"blk",
-	"pf",
-] as const;
-const TEAM_STATS = BOX_STATS.filter((key) => key !== "gs" && key !== "min");
+const BOX_STATS = COLLEGE_BOX_STATS;
 
 const loadSchool = async (
 	sid: number,
@@ -193,20 +177,24 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 		const box: CollegeBoxTeam[] = [];
 		for (const t of result.team) {
 			const sid = t.id - SCHOOL_ID_OFFSET;
-			const row: any = { sid, pts: t.stat.pts, ptsQtrs: t.stat.ptsQtrs };
-			for (const key of TEAM_STATS) {
-				row[key] = t.stat[key] ?? 0;
-			}
-			row.players = t.player
-				.filter((p: any) => p.stat.min > 0 || p.injury.gamesRemaining > 0)
-				.map((p: any) => {
-					const out: any = { pid: p.id, name: p.name, pos: p.pos };
+			const boxRows = new Map<number, CollegeBoxPlayerRow>();
+			for (const p of t.player) {
+				if (p.stat.min > 0 || p.injury.gamesRemaining > 0) {
+					const row: CollegeBoxPlayerRow = [p.id, p.name, p.pos];
 					for (const key of BOX_STATS) {
-						out[key] = key === "min" ? round1(p.stat.min) : (p.stat[key] ?? 0);
+						row.push(key === "min" ? round1(p.stat.min) : (p.stat[key] ?? 0));
 					}
-					return out as CollegeBoxPlayer;
-				});
-			box.push(row as CollegeBoxTeam);
+					boxRows.set(p.id, row);
+				}
+			}
+			const team: CollegeBoxTeam = {
+				sid,
+				pts: t.stat.pts,
+				ptsQtrs: t.stat.ptsQtrs,
+				stats: COLLEGE_TEAM_STATS.map((key) => t.stat[key] ?? 0),
+				players: [...boxRows.values()],
+			};
+			box.push(team);
 
 			// Stat lines and injuries.
 			for (const p of t.player) {
@@ -219,12 +207,7 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 					// for a pro (writePlayerStats), at an average training staff.
 					// A new injury on top of an old one keeps the longer.
 					const injury = player.injury(DEFAULT_LEVEL);
-					const boxRow = row.players.find(
-						(bp: CollegeBoxPlayer) => bp.pid === p.id,
-					);
-					if (boxRow) {
-						boxRow.injury = injury.type;
-					}
+					boxRows.get(p.id)?.push(injury.type);
 					if (injury.gamesRemaining > pp.injury.gamesRemaining) {
 						pp.injury = injury;
 					}
@@ -242,8 +225,8 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 						(await idb.cache.collegeStats.get(rid)) ??
 						newCollegeStatsRow(season, p.id, sid);
 					statsRow.gp += 1;
-					for (const key of BOX_STATS) {
-						statsRow[key] += p.stat[key] ?? 0;
+					for (const [i, key] of BOX_STATS.entries()) {
+						statsRow.stats[i] = (statsRow.stats[i] ?? 0) + (p.stat[key] ?? 0);
 					}
 					await idb.cache.collegeStats.put(statsRow);
 				}
@@ -333,20 +316,5 @@ export const newCollegeStatsRow = (
 	season,
 	sid,
 	gp: 0,
-	gs: 0,
-	min: 0,
-	pts: 0,
-	fg: 0,
-	fga: 0,
-	tp: 0,
-	tpa: 0,
-	ft: 0,
-	fta: 0,
-	orb: 0,
-	drb: 0,
-	ast: 0,
-	tov: 0,
-	stl: 0,
-	blk: 0,
-	pf: 0,
+	stats: BOX_STATS.map(() => 0),
 });

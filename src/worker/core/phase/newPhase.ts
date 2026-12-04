@@ -28,6 +28,7 @@ import { holdRoomForAdvance } from "../sync/advanceLease.ts";
 import type { Conditions, Phase } from "../../../common/types.ts";
 import { cleanupAutoPlay } from "../league/autoPlay.ts";
 import setGameAttributes from "../league/setGameAttributes.ts";
+import { beginPhase, endPhase } from "../collegeLevel/speedLog.ts";
 import { InvalidPlayoffSettingsError } from "../season/genPlayoffSeries.ts";
 
 /**
@@ -100,6 +101,8 @@ const newPhase = async (phase: Phase, conditions: Conditions, extra?: any) => {
 			}
 
 			if (doPhaseChange[phase]) {
+				// (The College Test page's speed log, when on.)
+				beginPhase(phase);
 				const result = await doPhaseChange[phase](conditions, extra);
 
 				// A late-season signing's three months, run out over the summer.
@@ -114,6 +117,7 @@ const newPhase = async (phase: Phase, conditions: Conditions, extra?: any) => {
 				}
 
 				await finalize(phase, conditions, result);
+				await endPhase(phase);
 			} else {
 				throw new Error(`Unknown phase number ${phase}`);
 			}

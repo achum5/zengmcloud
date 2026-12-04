@@ -19,6 +19,7 @@ export { default as Colleges } from "./Colleges.tsx";
 export { default as ComparePlayers } from "./ComparePlayers/index.tsx";
 export { default as Countries } from "./Countries.tsx";
 export { default as CustomizePlayer } from "./CustomizePlayer/index.tsx";
+export { default as CollegeTest } from "./CollegeTest.tsx";
 export { default as DailySchedule } from "./DailySchedule.tsx";
 export { DangerZone } from "./DangerZone/index.tsx";
 export { default as Dashboard } from "./Dashboard.tsx";

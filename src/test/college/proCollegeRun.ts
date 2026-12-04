@@ -1,0 +1,196 @@
+import { PHASE, PLAYER } from "../../common/constants.ts";
+import {
+	league,
+	phase,
+	game,
+	season as seasonCore,
+	freeAgents,
+} from "../../worker/core/index.ts";
+import { idb } from "../../worker/db/index.ts";
+import { g, helpers } from "../../worker/util/index.ts";
+import { getDefaultSettings } from "../../worker/views/newLeague.ts";
+import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
+import { last } from "../../common/utils.ts";
+import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
+import type { Conditions } from "../../common/types.ts";
+import { decodeStatsRow } from "../../common/collegeBox.ts";
+
+// The pro + college probe's league and seasons, shared by the Node probe
+// (fake-indexeddb, proCollegeProbe.test.ts) and the browser one (real
+// IndexedDB, proCollegeProbe.check.browser.ts).
+
+const conditions = {} as Conditions;
+
+export const createLeague = async (lid: number, COLLEGE: boolean) => {
+	idb.cache.stopAutoFlush();
+	const settings: Record<string, unknown> =
+		helpers.deepCopy(getDefaultSettings());
+	await league.createStream({}, {
+		confs: last(defaultGameAttributes.confs).value,
+		divs: last(defaultGameAttributes.divs).value,
+		fromFile: {
+			gameAttributes: undefined,
+			hasRookieContracts: true,
+			maxGid: undefined,
+			startingSeason: undefined,
+			teams: undefined,
+			version: undefined,
+		},
+		getLeagueOptions: undefined,
+		keptKeys: new Set(),
+		lid,
+		name: "Pro college probe",
+		setLeagueCreationStatus: () => {},
+		settings,
+		shuffleRosters: false,
+		startingSeasonFromInput: undefined,
+		teamsFromInput: helpers.addPopRank(helpers.getTeamsDefault()),
+		tid: 0,
+	} as any);
+	await league.loadGameAttributes();
+	await league.setGameAttributes({
+		spectator: true,
+		realisticFaces: false,
+		collegeLevel: COLLEGE,
+	} as any);
+	if (COLLEGE) {
+		await enableCollegeLevel();
+	}
+};
+
+const pct = (sorted: number[], q: number) =>
+	sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))];
+
+export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
+	const out: Record<string, unknown> = { season: seasonNum };
+	if (!COLLEGE) {
+		return out;
+	}
+	const schoolSeasons = (await idb.cache.schoolSeasons.getAll()).filter(
+		(ss) => ss.season === seasonNum,
+	);
+	const gp = schoolSeasons.map((ss) => ss.gp).sort((a, b) => a - b);
+	const winPct = schoolSeasons
+		.map((ss) => (ss.gp > 0 ? ss.won / ss.gp : 0))
+		.sort((a, b) => a - b);
+	let pts = 0;
+	let games = 0;
+	for (const ss of schoolSeasons) {
+		pts += ss.pts;
+		games += ss.gp;
+	}
+	const players = await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	);
+	const ovrs = players.map((p) => p.ratings.at(-1)!.ovr).sort((a, b) => b - a);
+	const statsRows = (await idb.cache.collegeStats.getAll()).filter(
+		(row) => row.season === seasonNum,
+	);
+	const tot = { fga: 0, tpa: 0, ft: 0, fta: 0, pts: 0 };
+	for (const row of statsRows.map(decodeStatsRow)) {
+		for (const key of Object.keys(tot) as (keyof typeof tot)[]) {
+			tot[key] += row[key];
+		}
+	}
+	const injured = players.filter((p) => p.injury.gamesRemaining > 0).length;
+	out.college = {
+		schools: schoolSeasons.length,
+		gp: [gp[0], gp.at(-1)],
+		winPct: [pct(winPct, 0.1), pct(winPct, 0.5), pct(winPct, 0.9)],
+		ptsPerTeamGame: games > 0 ? Math.round((10 * pts) / games) / 10 : 0,
+		threeShare: tot.fga > 0 ? Math.round((1000 * tot.tpa) / tot.fga) / 10 : 0,
+		ftPct: tot.fta > 0 ? Math.round((1000 * tot.ft) / tot.fta) / 10 : 0,
+		players: players.length,
+		ovr: [ovrs[0], pct(ovrs, 0.01), pct(ovrs, 0.1), pct(ovrs, 0.5)],
+		injured,
+		scheduleLeft: (await idb.cache.collegeSchedule.getAll()).length,
+	};
+	return out;
+};
+
+export type RunOptions = {
+	seasons: number;
+	college: boolean;
+	write: (line: object) => Promise<void> | void;
+	// Memory in use now, MB.
+	heapMB: () => number | undefined;
+	// Database size: every store's rows as JSON (Node), or the browser's own
+	// storage estimate.
+	sizes: () => Promise<Record<string, unknown>>;
+	// Called at each preseason (to start a profile of the last season).
+	atPreseason?: (season: number, target: number) => Promise<void>;
+};
+
+export const runSeasons = async ({
+	seasons: SEASONS,
+	college: COLLEGE,
+	write,
+	heapMB,
+	sizes,
+	atPreseason,
+}: RunOptions) => {
+	const target = g.get("season") + SEASONS;
+	let started = performance.now();
+	const phaseSecs: Record<string, number> = {};
+	let guard = 0;
+	let inSeason: number | undefined;
+	while (!(g.get("season") === target && g.get("phase") === PHASE.PRESEASON)) {
+		guard += 1;
+		if (guard > SEASONS * 60) {
+			throw new Error(`stuck ${g.get("season")} ${g.get("phase")}`);
+		}
+		const ph = g.get("phase");
+		if (ph === PHASE.PRESEASON) {
+			await atPreseason?.(g.get("season"), target);
+		}
+		const phaseStart = performance.now();
+		if (ph === PHASE.PRESEASON) {
+			await phase.newPhase(PHASE.REGULAR_SEASON, conditions);
+		} else if (
+			ph === PHASE.REGULAR_SEASON ||
+			ph === PHASE.AFTER_TRADE_DEADLINE
+		) {
+			await game.play(
+				(await seasonCore.getDaysLeftSchedule()) + 10,
+				conditions,
+			);
+		} else if (ph === PHASE.PLAYOFFS) {
+			// College rosters during the season (the season's leavers go at
+			// the draft lottery, before the snapshot).
+			inSeason = (
+				await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+			).length;
+			await game.play(100, conditions);
+		} else if (ph === PHASE.DRAFT_LOTTERY) {
+			const s = g.get("season");
+			const snap: any = await snapshot(s, COLLEGE);
+			snap.collegePlayersInSeason = inSeason;
+			snap.secs = Math.round((performance.now() - started) / 100) / 10;
+			snap.phaseSecs = { ...phaseSecs };
+			snap.heapMB = heapMB();
+			await idb.cache.flush();
+			snap.sizes = await sizes();
+			await write(snap);
+			console.log(`season ${s} ${snap.secs}s`);
+			started = performance.now();
+			for (const key of Object.keys(phaseSecs)) {
+				delete phaseSecs[key];
+			}
+			await phase.newPhase(PHASE.DRAFT, conditions);
+		} else if (ph === PHASE.DRAFT) {
+			await phase.newPhase(PHASE.AFTER_DRAFT, conditions);
+		} else if (ph === PHASE.AFTER_DRAFT) {
+			await phase.newPhase(PHASE.RESIGN_PLAYERS, conditions);
+		} else if (ph === PHASE.RESIGN_PLAYERS) {
+			await phase.newPhase(PHASE.FREE_AGENCY, conditions);
+		} else if (ph === PHASE.FREE_AGENCY) {
+			await freeAgents.play(g.get("daysLeft"), conditions);
+		} else {
+			throw new Error(`phase ${ph}`);
+		}
+		phaseSecs[ph] =
+			(phaseSecs[ph] ?? 0) +
+			Math.round((performance.now() - phaseStart) / 100) / 10;
+	}
+};

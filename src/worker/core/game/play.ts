@@ -1,4 +1,5 @@
 import { collegeDayTick } from "../collegeLevel/index.ts";
+import { beginPlay, endPlay } from "../collegeLevel/speedLog.ts";
 import {
 	ALL_STAR_GAME_ONLY,
 	PHASE,
@@ -1566,6 +1567,9 @@ const play = async (
 			if (advance) {
 				beginRoomAdvance();
 			}
+			// (The College Test page's speed log, when on.)
+			const startPhase = g.get("phase");
+			beginPlay();
 			try {
 				await sim.run(async (run) => {
 					liveSimDelivered = await playDays(
@@ -1579,6 +1583,7 @@ const play = async (
 					);
 				});
 			} finally {
+				endPlay(startPhase);
 				changeTracker.endSim(advance);
 				if (advance) {
 					endRoomAdvance();

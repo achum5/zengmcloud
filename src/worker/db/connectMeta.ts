@@ -56,6 +56,8 @@ export type MetaAttributes = {
 	// Which copy of the game on this device syncs a shared league (see
 	// core/sync/instanceOwner.ts).
 	syncInstanceOwner: { id: string; lid: number; at: number };
+	// The College Test page's speed log (collegeLevel/speedLog.ts).
+	collegeSpeedLog: { on: boolean; lines: string[] };
 };
 
 // export is needed just for https://github.com/microsoft/TypeScript/issues/59951

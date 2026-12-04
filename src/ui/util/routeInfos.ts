@@ -140,6 +140,7 @@ export const routeInfos = {
 	"/l/:lid/fantasy_draft": "fantasyDraft",
 	"/l/:lid/live_game": "liveGame",
 	"/l/:lid/delete_old_data": "deleteOldData",
+	"/l/:lid/college_test": "collegeTest",
 	"/l/:lid/face_converter": "faceConverter",
 	"/l/:lid/draft_lottery": "draftLottery",
 	"/l/:lid/draft_lottery/:season": "draftLottery",
