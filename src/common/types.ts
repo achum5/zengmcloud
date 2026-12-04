@@ -1,4 +1,9 @@
-import type { CollegeConf, PlayerSchool, SchoolPolls } from "./collegeTypes.ts";
+import type {
+	CollegeConf,
+	PlayerSchool,
+	Recruit,
+	SchoolPolls,
+} from "./collegeTypes.ts";
 import type { TeamRotation } from "./rotation.ts";
 import type {
 	CollegeCoach,
@@ -1262,6 +1267,12 @@ export type GameAttributesLeague = {
 	// Seasons of college box scores kept, this one included (Alex, 12-04:
 	// 3 by default). Standings, stats and records are always kept.
 	collegeBoxScoreSeasons: number;
+	// Schools coached by someone in this league, and the one this device's
+	// user coaches (like userTids and userTid).
+	collegeUserSids?: number[];
+	userSid?: number;
+	// The last recruiting week played this season (recruiting.ts).
+	collegeRecruitWeek?: number;
 	// Pro regular season days, counted when it started, which the college
 	// season is spread over.
 	collegeProDays?: number;
@@ -2314,6 +2325,9 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	collegeExit?: "graduated" | "draft";
 	// On a pro league's college level: his school and college career.
 	school?: PlayerSchool;
+	// A high school senior being recruited (tid PLAYER.COLLEGE, no school
+	// yet): collegeLevel/recruiting.ts.
+	recruit?: Recruit;
 	collegeProfile?: CollegeProfile;
 	// Recruiting stars coming out of high school.
 	collegeStars?: number;

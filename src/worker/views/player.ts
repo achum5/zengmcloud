@@ -1,3 +1,4 @@
+import { shownFuzz } from "../core/collegeLevel/recruiting.ts";
 import {
 	amateurUniform,
 	prospectUniform,
@@ -136,6 +137,17 @@ export const getPlayer = async <
 	// A game still being played live on somebody's screen isn't in his line,
 	// highs or injuries yet.
 	const liveShown = await getLiveShown();
+
+	// A recruit's ratings, as well as your school has scouted him.
+	if (pRaw.recruit) {
+		const fuzz = shownFuzz(pRaw.recruit, g.get("userSid"));
+		pRaw = {
+			...pRaw,
+			ratings: pRaw.ratings.map((r, i) =>
+				i === pRaw.ratings.length - 1 ? { ...r, fuzz } : r,
+			) as Player["ratings"],
+		};
+	}
 
 	const p = await player.format(pRaw, {
 		attrs: [
@@ -619,6 +631,18 @@ export const getCommon = async (
 		p.tid === PLAYER.UNDRAFTED_FANTASY_TEMP
 	) {
 		teamURL = helpers.leagueUrl(["draft_scouting"]);
+	}
+
+	// Being recruited out of high school on the college level.
+	if (p.tid === PLAYER.COLLEGE && !pRaw.school && pRaw.recruit) {
+		const committed =
+			pRaw.recruit.committed === undefined
+				? undefined
+				: g.get("schoolInfoCache")[pRaw.recruit.committed];
+		teamName = committed
+			? `High School Recruit, committed to ${committed.region}`
+			: "High School Recruit";
+		teamURL = helpers.leagueUrl(["recruiting"]);
 	}
 
 	// In school on the college level: his school, as a pro's team.

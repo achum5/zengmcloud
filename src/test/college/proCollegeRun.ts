@@ -147,10 +147,41 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		pts += ss.pts;
 		games += ss.gp;
 	}
-	const players = await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
+	// On rosters this season (not high school recruits, or next season's
+	// signees).
+	const players = (
+		await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+	).filter((p) => p.school && p.school.year0 <= seasonNum);
+	// Big programs stay big: best 8 players' ovr by conference tier, and
+	// where this season's 4- and 5-star freshmen are.
+	const tierOf = new Map<number, number>();
+	const confTier = new Map(
+		(g.get("collegeConfs") ?? []).map((c) => [c.cid, c.tier]),
 	);
+	for (const s of await idb.cache.schools.getAll()) {
+		tierOf.set(s.sid, confTier.get(s.cid) ?? 0);
+	}
+	const bySchool = Map.groupBy(players, (p) => p.school!.sid);
+	const tierTop8: Record<number, number[]> = {};
+	for (const [sid, list] of bySchool) {
+		const top = list
+			.map((p) => p.ratings.at(-1)!.ovr)
+			.sort((a, b) => b - a)
+			.slice(0, 8);
+		(tierTop8[tierOf.get(sid)!] ??= []).push(
+			top.reduce((a, b) => a + b, 0) / Math.max(1, top.length),
+		);
+	}
+	const starsByTier: Record<number, number> = {};
+	for (const p of players) {
+		if (p.school!.year0 === seasonNum && (p.school!.stars ?? 0) >= 4) {
+			const tier = tierOf.get(p.school!.sid)!;
+			starsByTier[tier] = (starsByTier[tier] ?? 0) + 1;
+		}
+	}
+	const meanOf = (xs: number[] = []) =>
+		Math.round((10 * xs.reduce((a, b) => a + b, 0)) / Math.max(1, xs.length)) /
+		10;
 	const ovrs = players.map((p) => p.ratings.at(-1)!.ovr).sort((a, b) => b - a);
 	const statsRows = (await idb.cache.collegeStats.getAll()).filter(
 		(row) => row.season === seasonNum,
@@ -193,6 +224,8 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		},
 		players: players.length,
 		ovr: [ovrs[0], pct(ovrs, 0.01), pct(ovrs, 0.1), pct(ovrs, 0.5)],
+		tierTop8: [1, 2, 3, 4].map((tier) => meanOf(tierTop8[tier])),
+		fourFiveStarFreshmenByTier: [1, 2, 3, 4].map((tier) => starsByTier[tier] ?? 0),
 		injured,
 		scheduleLeft: (await idb.cache.collegeSchedule.getAll()).length,
 	};

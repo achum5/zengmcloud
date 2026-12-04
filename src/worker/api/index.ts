@@ -452,6 +452,10 @@ import { getTeamColors } from "../util/getTeamColors.ts";
 import { setAutoSave } from "../core/league/setAutoSave.ts";
 import { enableCollegeLevel } from "../core/collegeLevel/index.ts";
 import {
+	schoolRecruitAction,
+	type SchoolRecruitAction,
+} from "../core/collegeLevel/recruiting.ts";
+import {
 	getSpeedLog,
 	line as speedLogLine,
 	setSpeedLog,
@@ -3192,6 +3196,14 @@ const createCollegeLeague = async (
 // College recruiting: the user's moves on the recruiting board.
 const collegeRecruitActionApi = async (action: RecruitAction) => {
 	const result = await collegeRecruitAction(action);
+	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return result;
+};
+
+// The college level's recruiting: the coach's moves (and picking the school
+// he coaches).
+const collegeSchoolRecruitAction = async (action: SchoolRecruitAction) => {
+	const result = await schoolRecruitAction(action);
 	await toUI("realtimeUpdate", [["playerMovement"]]);
 	return result;
 };
@@ -8950,6 +8962,7 @@ const api = {
 		triviaSpinQuestion,
 		createCollegeLeague,
 		collegeRecruitAction: collegeRecruitActionApi,
+		collegeSchoolRecruitAction,
 		collegeRetentionAction: collegeRetentionActionApi,
 		collegeSignWalkOn,
 		collegeExportDraftClass: collegeExportDraftClassApi,

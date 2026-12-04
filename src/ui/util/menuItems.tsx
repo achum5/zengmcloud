@@ -825,6 +825,15 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				path: ["top_25"],
 				text: "Top 25",
 			},
+			{
+				type: "link",
+				active: (pageID) => pageID === "recruiting",
+				league: true,
+				commandPalette: true,
+				collegeLevel: true,
+				path: ["recruiting"],
+				text: "Recruiting",
+			},
 		],
 	},
 	{

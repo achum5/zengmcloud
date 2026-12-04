@@ -58,7 +58,7 @@ export const makeSchools = () => {
 
 const RATING_SKIP = new Set(["hgt", "ovr", "pot", "season", "fuzz", "pos"]);
 
-const lowerRatings = (p: PlayerWithoutKey, by: number) => {
+export const lowerRatings = (p: PlayerWithoutKey, by: number) => {
 	const ratings = last(p.ratings) as unknown as Record<string, unknown>;
 	for (const [key, value] of Object.entries(ratings)) {
 		if (typeof value === "number" && !RATING_SKIP.has(key)) {
@@ -145,7 +145,7 @@ export const calibrateClass = async (
 	}
 };
 
-const pickWeighted = <T>(items: T[], weight: (item: T) => number) => {
+export const pickWeighted = <T>(items: T[], weight: (item: T) => number) => {
 	let total = 0;
 	const weights = items.map((item) => {
 		const w = Math.max(0, weight(item));
@@ -272,7 +272,7 @@ export const enableCollegeLevel = async () => {
 
 // Ratings a player gains in a season at each age (player.develop, measured
 // 2026-12-04 over 400 players an age).
-const gainAtAge = (age: number) =>
+export const gainAtAge = (age: number) =>
 	age <= 17 ? 3.6 : age === 18 ? 4.3 : age <= 20 ? 4.1 : age === 21 ? 3.2 : 2.5;
 
 // A draft prospect's ovr this season, from his ratings as of a later one
@@ -304,6 +304,12 @@ const ratingsBackToNow = (p: Player, years: number) => {
 	for (let i = 1; i <= years; i++) {
 		drop += gainAtAge(draftAge - i);
 	}
+	lowerOvrBy(p, drop);
+};
+
+// Lowers all his ratings (not height) together until his ovr is `drop`
+// lower.
+export const lowerOvrBy = (p: PlayerWithoutKey, drop: number) => {
 	const ratings = last(p.ratings);
 	const target = ratings.ovr - drop;
 	const original = { ...ratings };

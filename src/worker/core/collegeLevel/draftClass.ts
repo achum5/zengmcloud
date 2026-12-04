@@ -155,7 +155,10 @@ export const collegeProspectValues = async (
 				"playersByTid",
 				PLAYER.COLLEGE,
 			);
-			collegeValues = collegePlayers.map(valueOf).sort((a, b) => b - a);
+			collegeValues = collegePlayers
+				.filter((p) => p.school)
+				.map(valueOf)
+				.sort((a, b) => b - a);
 		}
 		const room = Math.max(0, baseNumPlayers - classPlayers.length);
 		out.set(draftYear, collegeValues.slice(0, room));

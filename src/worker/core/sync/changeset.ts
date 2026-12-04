@@ -396,6 +396,9 @@ export const preserveLocalWatch = async (incoming: any) => {
 // other onto the same team.
 export const DEVICE_LOCAL_GAME_ATTRIBUTES = new Set([
 	"userTid",
+	// The school this device's user coaches on the college level (the synced
+	// list of coached schools is collegeUserSids).
+	"userSid",
 	// The seed behind "show me a fresh set of AI trade proposals" on the Trade
 	// Proposals page - per-device UI state (each device browses proposals for its
 	// own team). Sharing it would reshuffle every league-mate's proposals.

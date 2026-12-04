@@ -27,6 +27,8 @@ export type School = {
 	pop: number;
 	stadiumCapacity: number;
 	imgURL?: string;
+	// A school someone coaches: its recruiting this season (recruiting.ts).
+	recruiting?: SchoolRecruiting;
 };
 
 // Keyed by `${season}-${sid}`, not an auto-incremented number, so rows made
@@ -180,10 +182,83 @@ export type PlayerSchool = {
 	// Season of his first college season (freshman year).
 	year0: number;
 	stars?: number;
+	// Signed out of high school through recruiting (recruiting.ts).
+	recruited?: true;
 	// How his college career ended, once it has.
 	exit?: "graduated" | "draft" | "transfer" | "quit";
 	// Retired without reaching the pros: the season he dies, drawn when he
 	// left (collegeLevel/deaths.ts), so the draft's yearly walk over retired
 	// players never has to read him.
 	deathYear?: number;
+};
+
+// RECRUITING (collegeLevel/recruiting.ts). Each high school senior carries a
+// Recruit while his class is being recruited; schools someone coaches keep
+// their target list on the school.
+
+// What a recruit cares about, weights summing to 1.
+export const RECRUIT_WANTS = [
+	"prestige",
+	"winning",
+	"home",
+	"playingTime",
+	"nil",
+] as const;
+export type RecruitWant = (typeof RECRUIT_WANTS)[number];
+
+// 1 Low, 2 Medium, 3 High.
+export type RecruitPriority = 1 | 2 | 3;
+
+export type RecruitPromise = "starter" | "minutes";
+
+// A school after him. A computer school's interest grows by `rate` a week
+// from the start; a coached school's by its coach's effort.
+export type RecruitSuitor = {
+	sid: number;
+	// How well the school fits what he wants, before anyone recruits him.
+	fit: number;
+	rate: number;
+	// Had him on an official visit.
+	visit?: true;
+};
+
+// A coached school's work on him.
+export type RecruitCoached = {
+	// Effort put in so far, and how well the school has scouted him
+	// (SCOUT_FULL is exact).
+	effort: number;
+	scout: number;
+	// Scholarship offer: NIL a year (thousands, 0 for none) and a promise.
+	offer?: number;
+	promise?: RecruitPromise;
+	// The week of his official visit there.
+	visitWeek?: number;
+};
+
+export type Recruit = {
+	// The season he's recruited in (he enrolls the next one).
+	season: number;
+	// Class rank and stars, as the recruiting services see him.
+	rank: number;
+	stars: number;
+	wants: Record<RecruitWant, number>;
+	// NIL a year he's looking for, thousands.
+	ask: number;
+	// Error in his ovr/pot as an unscouted school sees them.
+	fuzz: number;
+	// The week he's ready to commit.
+	ready: number;
+	suitors: RecruitSuitor[];
+	// Coached schools' work, by sid.
+	coached?: Record<number, RecruitCoached>;
+	committed?: number;
+};
+
+export type SchoolRecruiting = {
+	season: number;
+	targets: { pid: number; priority: RecruitPriority }[];
+	// Recruits like a computer school.
+	auto?: boolean;
+	// Recent weeks' news, newest first.
+	digest: { week: number; lines: string[] }[];
 };

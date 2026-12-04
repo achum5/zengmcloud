@@ -34,6 +34,11 @@ import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
 import { drawDeathYear } from "./deaths.ts";
 import {
+	recruitingTick,
+	signingDay,
+	startRecruitingClass,
+} from "./recruiting.ts";
+import {
 	collegeFeedsDraft,
 	collegeReplacesReal,
 	enterDraft,
@@ -127,6 +132,7 @@ export const startCollegeSeason = async () => {
 	const proDays = await seasonCore.getDaysLeftSchedule();
 	await league.setGameAttributes({ collegeProDays: Math.max(1, proDays) });
 	await preseasonPoll();
+	await startRecruitingClass();
 };
 
 // Plays every college game on or before this calendar day, a college day at
@@ -183,6 +189,7 @@ export const collegeDayTick = async (conditions?: Conditions) => {
 	const lastDay = collegeDayAt(daysLeft, proDays);
 	const later = await playThrough(lastDay);
 	await pollTick(lastDay);
+	await recruitingTick(lastDay);
 	if (conditions?.hostID !== undefined && daysLeft > 0 && later.length > 0) {
 		const t0 = performance.now();
 		let nextDay = Infinity;
@@ -205,6 +212,7 @@ export const finishCollegeRegularSeason = async () => {
 	}
 	await playThrough(Infinity);
 	await finalPoll(REGULAR_SEASON_LAST_DAY);
+	await recruitingTick(REGULAR_SEASON_LAST_DAY);
 };
 
 // The college season is over (the pro draft lottery): seniors out of
@@ -263,6 +271,7 @@ export const collegeSeasonEnd = async () => {
 		await player.retire(p, undefined, { logRetiredEvent: false });
 		await idb.cache.players.put(p);
 	}
+	await signingDay();
 	noteCollege(performance.now() - t0, 0, 0);
 };
 
@@ -283,9 +292,17 @@ export const collegePreseason = async () => {
 		"playersByTid",
 		PLAYER.COLLEGE,
 	)) {
-		// A year older: develop takes his age from his ratings' season.
+		if (!p.school) {
+			continue;
+		}
+		// A year older: develop takes his age from his ratings' season. A
+		// recruited freshman's ratings are already his freshman ones
+		// (recruiting.ts).
+		const signee = p.school.recruited && p.school.year0 === season;
 		p.ratings.at(-1)!.season = season;
-		await player.develop(p, 1);
+		if (!signee) {
+			await player.develop(p, 1);
+		}
 		await player.updateValues(p);
 		await idb.cache.players.put(p);
 	}
@@ -310,29 +327,42 @@ export const collegePreseason = async () => {
 	arrived += (await enrollCommitted()).length;
 
 	const rosterCounts = new Map(schools.map((s) => [s.sid, 0]));
-	for (const p of await idb.cache.players.indexGetAll(
+	const rosterCountsPlayers = await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.COLLEGE,
-	)) {
+	);
+	for (const p of rosterCountsPlayers) {
 		if (p.school) {
 			rosterCounts.set(p.school.sid, (rosterCounts.get(p.school.sid) ?? 0) + 1);
 		}
 	}
+	const openSpotsFor = () =>
+		new Map(
+			schools.map((s) => [
+				s.sid,
+				Math.max(0, ROSTER_SIZE - (rosterCounts.get(s.sid) ?? 0)),
+			]),
+		);
 
-	// The incoming freshmen. (Recruiting decides this once it's built.)
-	const classSize = classSizeFor(schools.length);
+	// The incoming freshmen: the class recruited last season (recruiting.ts),
+	// with walk-ons wherever a roster is still short. A league from before
+	// recruiting (or that turned college on since) gets a class as before.
+	const recruited = rosterCountsPlayers.some(
+		(p) => p.school?.year0 === season && p.school.recruited,
+	);
+	const classSize = recruited
+		? [...openSpotsFor().values()].reduce((a, b) => a + b, 0)
+		: classSizeFor(schools.length);
 	const recruits: PlayerWithoutKey[] = [];
 	for (let i = 0; i < classSize; i++) {
 		recruits.push(await genFreshman(season, 0));
 	}
-	await calibrateClass(recruits, Math.max(0, PROS_PER_CLASS() - arrived));
-	recruits.sort((a, b) => b.value - a.value);
-	const openSpots = new Map(
-		schools.map((s) => [
-			s.sid,
-			Math.max(0, ROSTER_SIZE - (rosterCounts.get(s.sid) ?? 0)),
-		]),
+	await calibrateClass(
+		recruits,
+		recruited ? 0 : Math.max(0, PROS_PER_CLASS() - arrived),
 	);
+	recruits.sort((a, b) => b.value - a.value);
+	const openSpots = openSpotsFor();
 	for (const p of placeClass(recruits, schools, openSpots, season)) {
 		await player.updateValues(p as Player);
 		await idb.cache.players.add(p);

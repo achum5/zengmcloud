@@ -23,6 +23,7 @@ import {
 } from "../../common/college.ts";
 import type { View } from "../../common/types.ts";
 import type { RecruitAction } from "../../worker/core/college/recruiting.ts";
+import RecruitingSchool from "./RecruitingSchool.tsx";
 
 // The recruiting board. Spend your weekly hours (which also scouts players),
 // negotiate scholarship offers with NIL money and promises, and bring players
@@ -216,6 +217,9 @@ const Recruiting = (props: View<"recruiting">) => {
 	const [onlyPortal, setOnlyPortal] = useState(false);
 
 	if (!props.college) {
+		if (props.collegeLevel) {
+			return <RecruitingSchool {...props} />;
+		}
 		return <p>Recruiting is only in college leagues.</p>;
 	}
 

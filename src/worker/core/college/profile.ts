@@ -11,7 +11,7 @@ import { helpers } from "../../util/index.ts";
 // career (it matters again for NIL renegotiations and the portal).
 
 // Gamma(k, 1) sample (Marsaglia-Tsang), for Dirichlet-distributed weights.
-const gamma = (k: number): number => {
+export const gamma = (k: number): number => {
 	if (k < 1) {
 		return gamma(k + 1) * Math.random() ** (1 / k);
 	}

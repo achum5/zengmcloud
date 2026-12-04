@@ -72,7 +72,10 @@ export const schoolRoster = async ({
 	if (current) {
 		playersAll = (
 			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-		).filter((p) => p.school?.sid === sid);
+		).filter(
+			// Not next season's signees.
+			(p) => p.school?.sid === sid && p.school.year0 <= season,
+		);
 	} else {
 		playersAll = await idb.merged.players.getAll({
 			pids: [...statsByPid.keys()],

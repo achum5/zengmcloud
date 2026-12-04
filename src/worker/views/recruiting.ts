@@ -13,6 +13,7 @@ import { getTeamCtxs, interestFor } from "../core/college/teams.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
+import { schoolRecruiting } from "./schoolRecruiting.ts";
 
 // The recruiting board: this year's high school class (and, during the
 // offseason weeks, the transfer portal), as your school sees them - ratings
@@ -29,7 +30,10 @@ const updateRecruiting = async ({ updateEvents }: ViewArgs) => {
 	}
 
 	if (!g.get("college")) {
-		return { college: false as const };
+		if (g.get("collegeLevel")) {
+			return await schoolRecruiting();
+		}
+		return { college: false as const, collegeLevel: false as const };
 	}
 
 	const userTid = g.get("userTid");
