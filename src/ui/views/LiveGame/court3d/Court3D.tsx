@@ -3244,6 +3244,7 @@ const Court3D = ({
 							whole: card?.whole,
 							lateCard: card?.lateCard,
 							board: card?.boardSent,
+							clocks: card?.clocksSent,
 							where: `${
 								staging
 									? "pregame"

@@ -129,7 +129,7 @@ describe("late frames", () => {
 
 	test("one the page didn't keep is told with what came just before it, beside the frames on time", () => {
 		expect(withLate(40, { held: 1, ahead: 1, other: 0 })).toMatch(
-			/ · late, not the page: 1 of \d+ \(after pictures sent 0, on time 0%; after the scoreboard painted 0, on time 0%; after memory cleared 0, on time 0%; page 3\.0 ms, on time 1\.0; 25 ms apart 0\) · /,
+			/ · late, not the page: 1 of \d+ \(after pictures sent 0, on time 0%; after the scoreboard painted 0, on time 0%; after the shot clocks painted 0, on time 0%; after memory cleared 0, on time 0%; page 3\.0 ms, on time 1\.0; 25 ms apart 0\) · /,
 		);
 		lines.length = 0;
 		expect(withLate(27, { held: 1, ahead: 1, other: 0 })).toMatch(

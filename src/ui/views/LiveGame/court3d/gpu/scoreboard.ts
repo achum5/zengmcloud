@@ -542,7 +542,33 @@ export const boardInSight = (m: Float32Array, b: BoardGl): boolean => {
 // none of the logos and colors painted again ten times a second. (Alex's
 // iPhone, 2026-12-04: a frame late twice as often just after the screens
 // were sent up - a third of all those late, the clock running.)
+// Painted on pictures the page keeps in its own memory (not the card's),
+// and sent up as their bytes: the browser's own card process not asked to
+// finish a picture of its own and copy it across, between frames.
 const SENT_MOST = 2;
+const sendUp = (
+	gl: WebGL2RenderingContext,
+	b: BoardGl,
+	ctx: CanvasRenderingContext2D,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+) => {
+	const px = ctx.getImageData(0, 0, w, h).data;
+	gl.bindTexture(gl.TEXTURE_2D, b.atlas);
+	gl.texSubImage2D(
+		gl.TEXTURE_2D,
+		0,
+		x,
+		y,
+		w,
+		h,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		new Uint8Array(px.buffer, px.byteOffset, px.byteLength),
+	);
+};
 const boardMips = (gl: WebGL2RenderingContext, b: BoardGl) => {
 	gl.bindTexture(gl.TEXTURE_2D, b.atlas);
 	gl.generateMipmap(gl.TEXTURE_2D);
@@ -581,25 +607,14 @@ export const boardPaint = (
 					c.height = h;
 					b.boxes.set(r.name, c);
 				}
-				const ctx = c.getContext("2d")!;
+				const ctx = c.getContext("2d", { willReadFrequently: true })!;
 				ctx.save();
 				ctx.fillStyle = "#000";
 				ctx.fillRect(0, 0, w, h);
 				ctx.translate(-x, -y);
 				clock.paint(ctx, r.w, r.h);
 				ctx.restore();
-				gl.bindTexture(gl.TEXTURE_2D, b.atlas);
-				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-				gl.texSubImage2D(
-					gl.TEXTURE_2D,
-					0,
-					r.x + x,
-					r.y + y,
-					gl.RGBA,
-					gl.UNSIGNED_BYTE,
-					c,
-				);
-				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+				sendUp(gl, b, ctx, r.x + x, r.y + y, w, h);
 				b.stale = true;
 				boxes += 1;
 			}
@@ -616,20 +631,16 @@ export const boardPaint = (
 			c.height = r.h;
 			b.scratch.set(r.name, c);
 		}
-		const ctx = c.getContext("2d")!;
+		const ctx = c.getContext("2d", { willReadFrequently: true })!;
 		ctx.clearRect(0, 0, r.w, r.h);
 		ctx.fillStyle = "#000";
 		ctx.fillRect(0, 0, r.w, r.h);
 		ctx.save();
 		pic.paint(ctx, r.w, r.h);
 		ctx.restore();
-		gl.bindTexture(gl.TEXTURE_2D, b.atlas);
-		// (Painted over black, nothing in it to see through: its pixels the
-		// same as the page keeps them, sent as they are - not each divided
-		// back out of its own see-through on the way.)
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-		gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, r.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		// (Painted over black, nothing in it to see through: its bytes sent
+		// as they are.)
+		sendUp(gl, b, ctx, r.x, r.y, r.w, r.h);
 		r.key = pic.key;
 		r.still = pic.clock?.still;
 		b.stale = true;
