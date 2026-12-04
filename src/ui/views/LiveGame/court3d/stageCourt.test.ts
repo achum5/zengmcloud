@@ -605,6 +605,74 @@ describe("3D: a staging worker gone quiet", () => {
 	});
 });
 
+// NOTHING LEFT TO STAGE (see stager.ts IDLE_MS): a worker kept on holds a
+// phone's memory for the rest of the game - put down a while after its last
+// staging, a fresh one for the next.
+describe("3D: a staging worker with nothing left to do", () => {
+	beforeEach(() => {
+		vi.stubGlobal("Worker", class {});
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+	const stagerOf = () => {
+		const { made, spawn } = fakeWorkers();
+		let idled = 0;
+		const stage = makeStager<number, number>({
+			compile: (n) => n * 10,
+			later: (tl) => tl + 1,
+			spawn,
+			what: "test",
+			idled: () => {
+				idled += 1;
+			},
+		});
+		return { made, stage, idled: () => idled };
+	};
+
+	test("put down a while after its last, and the next staged on a fresh one", async () => {
+		const { made, stage, idled } = stagerOf();
+		const a = stage(1, () => {});
+		await vi.advanceTimersByTimeAsync(1);
+		made[0]!.answerFirst();
+		assert.strictEqual(await a, 10);
+		// (Still on what comes after it: kept on.)
+		await vi.advanceTimersByTimeAsync(30_000);
+		assert.isFalse(made[0]!.terminated);
+		made[0]!.answerAfter(11);
+		await vi.advanceTimersByTimeAsync(19_000);
+		assert.isFalse(made[0]!.terminated);
+		await vi.advanceTimersByTimeAsync(2000);
+		assert.isTrue(made[0]!.terminated);
+		assert.strictEqual(idled(), 1);
+		const b = stage(2);
+		assert.strictEqual(made.length, 2);
+		await vi.advanceTimersByTimeAsync(1);
+		made[1]!.answer();
+		assert.strictEqual(await b, 20);
+	});
+
+	test("another asked for meanwhile: the same worker kept on", async () => {
+		const { made, stage, idled } = stagerOf();
+		const a = stage(1);
+		await vi.advanceTimersByTimeAsync(1);
+		made[0]!.answer();
+		assert.strictEqual(await a, 10);
+		await vi.advanceTimersByTimeAsync(15_000);
+		const b = stage(2);
+		await vi.advanceTimersByTimeAsync(15_000);
+		assert.isFalse(made[0]!.terminated);
+		made[0]!.answer();
+		assert.strictEqual(await b, 20);
+		assert.strictEqual(made.length, 1);
+		await vi.advanceTimersByTimeAsync(21_000);
+		assert.isTrue(made[0]!.terminated);
+		assert.strictEqual(idled(), 1);
+	});
+});
+
 // A RECAP'S GAME, ITS PERIODS SIDE BY SIDE (see makeStagerPool): each part
 // to the first worker free, in the order asked; a worker free once what
 // comes after a staging is in too.

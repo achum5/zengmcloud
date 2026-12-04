@@ -17,6 +17,15 @@ import { setStagingTick } from "./stagingTick.ts";
 const QUIET_MS = 40_000;
 const QUIET_FIRST_MS = 240_000;
 
+// NOTHING LEFT TO STAGE: the worker put down after this long, and a fresh
+// one started for the next game. Kept on, a worker holds on to what staging
+// left it (a game's quarters staged, about 110 MB each under JavaScriptCore,
+// most of it never given back while it sits idle), and a phone counts that
+// as the page's own memory: past a share of the phone's, every other time
+// the browser clears up the page's memory it goes through all of it (see
+// gpu/meter.ts) - frames late for as long as the game goes on.
+const IDLE_MS = 20_000;
+
 // THE PAGE AWAY (another app, the phone locked): a phone holds the page and
 // its workers meanwhile, so a worker's silence over it says nothing - and a
 // timer due meanwhile fires as the page comes back, before the worker has
@@ -75,11 +84,14 @@ export const makeStager = <I, T>({
 	later,
 	spawn,
 	what,
+	idled,
 }: {
 	compile: (input: I) => T | Promise<T>;
 	later?: (out: T) => unknown;
 	spawn: () => Worker;
 	what: string;
+	// (Told each time a worker is put down with nothing to do - see IDLE_MS.)
+	idled?: () => void;
 }): Stager<I, T> => {
 	let worker: Worker | undefined;
 	// Whether it got going at all.
@@ -93,6 +105,23 @@ export const makeStager = <I, T>({
 	const hush = () => {
 		clearTimeout(quiet);
 		quiet = undefined;
+	};
+	// (Nothing left for it to do: put down a while from now, if nothing
+	// comes meanwhile - see IDLE_MS.)
+	let idle: ReturnType<typeof setTimeout> | undefined;
+	const restIdle = () => {
+		clearTimeout(idle);
+		idle = undefined;
+		if (worker && waiting.size === 0) {
+			idle = setTimeout(() => {
+				idle = undefined;
+				if (worker && waiting.size === 0) {
+					worker.terminate();
+					worker = undefined;
+					idled?.();
+				}
+			}, IDLE_MS);
+		}
 	};
 	const listen = (ms: number) => {
 		hush();
@@ -138,6 +167,8 @@ export const makeStager = <I, T>({
 	// fresh worker.
 	const lost = () => {
 		hush();
+		clearTimeout(idle);
+		idle = undefined;
 		worker?.terminate();
 		worker = undefined;
 		const left = [...waiting.values()];
@@ -202,8 +233,9 @@ export const makeStager = <I, T>({
 				return;
 			}
 			waiting.delete(id);
-			// (On to the next, if any.)
+			// (On to the next, if any - or nothing left for it.)
 			listen(QUIET_FIRST_MS);
+			restIdle();
 			if (w.sent) {
 				tell(w, event.data.after);
 			} else if (timeline) {
@@ -231,6 +263,7 @@ export const makeStager = <I, T>({
 		}
 		const id = nextId++;
 		waiting.set(id, entry);
+		restIdle();
 		if (waiting.size === 1) {
 			listen(QUIET_FIRST_MS);
 		}
@@ -282,6 +315,7 @@ export const makeStager = <I, T>({
 				send(w);
 			}
 		}
+		restIdle();
 	};
 
 	// No worker to be had: staged here, on the page's own thread.

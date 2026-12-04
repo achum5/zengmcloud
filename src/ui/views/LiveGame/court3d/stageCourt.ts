@@ -50,6 +50,9 @@ const staged = makeStagerPool<StageInput, Staged>(
 		later: startsOf,
 		spawn: spawnCourtWorker,
 		what: "court",
+		idled: () => {
+			logLine("staging: a worker put down, nothing left to stage");
+		},
 	},
 	stagersHere,
 	(n) => {
