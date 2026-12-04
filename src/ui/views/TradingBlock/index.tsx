@@ -511,12 +511,10 @@ const TradingBlock = ({
 				<OfferTable
 					assetCols={getCols(["Players", "Draft Picks"], {
 						"Draft Picks": {
-							align: "left",
 							sortSequence: ["desc", "asc"],
 							sortType: "number",
 						},
 						Players: {
-							align: "left",
 							sortSequence: ["desc", "asc"],
 							sortType: "number",
 						},

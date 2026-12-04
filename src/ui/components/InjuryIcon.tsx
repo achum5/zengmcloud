@@ -7,6 +7,14 @@ import { PHASE } from "../../common/constants.ts";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
 
+export const showsInjuryIcon = (injury: PlayerInjury) => {
+	return (
+		injury.gamesRemaining === -1 ||
+		injury.gamesRemaining > 0 ||
+		injury.type !== "Healthy"
+	);
+};
+
 export const InjuryIcon = ({
 	asOfGame,
 	className = "",
@@ -27,7 +35,7 @@ export const InjuryIcon = ({
 	const offseason =
 		!asOfGame && (phase <= PHASE.PRESEASON || phase > PHASE.PLAYOFFS);
 
-	if (injury === undefined) {
+	if (injury === undefined || !showsInjuryIcon(injury)) {
 		return null;
 	}
 
@@ -41,7 +49,7 @@ export const InjuryIcon = ({
 			title: injury.type,
 			text: "+",
 		};
-	} else if (injury.gamesRemaining > 0 || injury.type !== "Healthy") {
+	} else {
 		// On the NBA calendar, the calendar days it has left; in the offseason,
 		// the days of next season it takes. And the games on his team's schedule
 		// they take in.
@@ -67,18 +75,14 @@ export const InjuryIcon = ({
 		};
 	}
 
-	if (info) {
-		return (
-			<OverlayTrigger
-				trigger={["hover", "focus", "click"]}
-				overlay={<Tooltip id={tooltipId}>{info.title}</Tooltip>}
-			>
-				<span className={`badge bg-${colorClass} badge-injury ${className}`}>
-					{info.text}
-				</span>
-			</OverlayTrigger>
-		);
-	}
-
-	return null;
+	return (
+		<OverlayTrigger
+			trigger={["hover", "focus", "click"]}
+			overlay={<Tooltip id={tooltipId}>{info.title}</Tooltip>}
+		>
+			<span className={`badge bg-${colorClass} badge-injury ${className}`}>
+				{info.text}
+			</span>
+		</OverlayTrigger>
+	);
 };

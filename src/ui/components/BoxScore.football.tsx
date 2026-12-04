@@ -142,6 +142,7 @@ const StatsTableIndividual = ({
 }) => {
 	const stats = PLAYER_GAME_STATS[type].stats;
 	const cols = getCols(stats.map((stat) => `stat:${stat}`));
+	const colAlignClasses = cols.map(getColAlignClass);
 
 	const { onClick, sortBys } = useBoxScoreSortBys({
 		cols,
@@ -192,7 +193,7 @@ const StatsTableIndividual = ({
 								exhibition={exhibition}
 								i={i}
 								p={p}
-								cols={cols}
+								colAlignClasses={colAlignClasses}
 								stats={stats}
 								highlightCols={highlightCols}
 								season={season}

@@ -71,7 +71,12 @@ export const OfferTable = ({
 	offerCols[3]!.desc = "Your team's change in ovr rating";
 	offerCols[4]!.title = hideTeamRatings ? "Other Δ" : "Other Ovr";
 	offerCols[4]!.desc = "Other team's change in ovr rating";
-	offerCols.splice(5, 0, ...assetCols);
+	// Asset columns sort by a number, but display lists of players and picks
+	offerCols.splice(
+		5,
+		0,
+		...assetCols.map((col) => ({ ...col, align: "left" as const })),
+	);
 
 	// Sort by the CHANGE when ratings are hidden, so the column stays useful for
 	// "which of these offers helps me most" - sorting by the resulting rating
