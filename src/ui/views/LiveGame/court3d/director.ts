@@ -231,6 +231,7 @@ import {
 } from "./parts.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
+import { noFarContests } from "./farContests.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
 
@@ -35655,6 +35656,7 @@ const compileHere = (
 		if (floor || nets) {
 			withFloor(tl, events, players, gid ?? 0, nets);
 		}
+		noFarContests(tl, from);
 		noCarry(tl, from);
 		if (!last) {
 			tl.upTo = to + 1;

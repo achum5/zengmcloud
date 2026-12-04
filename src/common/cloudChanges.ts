@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1014,
+		date: "2026-12-04",
+		text: "3D games: defenders don't leap at a shot from way off the play any more. Only a man right on the shooter goes up to contest it; one across the lane or out on the wing stays down.",
+	},
+	{
 		n: 1013,
 		date: "2026-12-04",
 		text: "3D Heads: curly hair is real hair now. Each curl is groomed strand by strand and laid over the player's own head in layers, stopping at his hairline, so it reads as a soft curly mass up close and from the broadcast camera. Other haircuts follow.",
