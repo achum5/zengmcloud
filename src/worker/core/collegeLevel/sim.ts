@@ -37,9 +37,13 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	foulsUntilBonus: [7, 4, 2],
 	homeCourtAdvantage: 1.5,
 	// Tuned to D1 averages (the October college build): at college talent
-	// levels the pro sim takes too few threes, fouls too little and misses
-	// too many free throws.
-	threePointTendencyFactor: 3.5,
+	// levels the pro sim fouls too little and misses too many free throws.
+	// Threes: a college shooter picks them like a pro who stands where he
+	// does among his peers (COLLEGE_THREE_TENDENCY_SHIFT, simGame.ts), then a
+	// little more often, for the D1 mix (about 40% of shots from three, the
+	// pro sim about 33%). 3.5 here alone pinned every decent shooter at 100%
+	// threes; nobody can reach 100% at up to 1.49.
+	threePointTendencyFactor: 1.3,
 	foulRateFactor: 1.7,
 	ftAccuracyFactor: 1.6,
 	orbFactor: 1.05,

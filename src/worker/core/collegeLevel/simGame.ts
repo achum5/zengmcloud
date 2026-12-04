@@ -43,6 +43,16 @@ export type PlayedCollegeGame = {
 	teams: [PlayedCollegeTeam, PlayedCollegeTeam];
 };
 
+// College players' three-point composites sit about 0.24 below pros' all
+// the way up the spread (0.26 vs 0.50 at the median, 0.41 vs 0.64 at the
+// 90th percentile, top 9 of every roster), so the pro sim's cut-offs leave
+// most of them taking almost no threes. Deciding who shoots threes as if
+// he were this much better (not quite the whole gap, with the college
+// threePointTendencyFactor on top, sim.ts) gives the D1 mix: about 40% of
+// shots, shooters take most of theirs from three, bigs few, and nobody only
+// threes. Whether a three goes in still uses his own rating.
+export const COLLEGE_THREE_TENDENCY_SHIFT = 0.2;
+
 type GameSimClass = new (options: any) => { run: () => any };
 
 export const playCollegeGame = (
@@ -59,6 +69,7 @@ export const playCollegeGame = (
 		neutralSite: !!game.neutralSite,
 		allStarGame: false,
 		baseInjuryRate: injuryRate,
+		threePointTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
 	}).run();
 	return {
 		gid: game.gid,

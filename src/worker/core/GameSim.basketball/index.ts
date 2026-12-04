@@ -268,6 +268,12 @@ class GameSim extends GameSimBase {
 
 	ratingArrayCache: number[];
 
+	// Added to a player's three-point composite when deciding whether he
+	// shoots a three (not whether it goes in). College games
+	// (collegeLevel/simGame.ts) set it so a college shooter takes threes as
+	// often as a pro who stands where he does among his peers.
+	threePointTendencyShift: number;
+
 	// A player's fractional skills do not change during a game, and synergy is
 	// recomputed on every substitution, so compute each man's eight sigmoids
 	// once.
@@ -287,6 +293,7 @@ class GameSim extends GameSimBase {
 		allStarGame,
 		baseInjuryRate,
 		neutralSite,
+		threePointTendencyShift,
 	}: {
 		gid: number;
 		day?: number;
@@ -296,6 +303,7 @@ class GameSim extends GameSimBase {
 		allStarGame: boolean;
 		baseInjuryRate: number;
 		neutralSite: boolean;
+		threePointTendencyShift?: number;
 	}) {
 		super({
 			gid,
@@ -308,6 +316,7 @@ class GameSim extends GameSimBase {
 		this.playByPlay.shotClockSource = () => SHOT_CLOCK - this.possessionLength;
 
 		this.team = teams; // If a team plays twice in a day, this needs to be a deep copy
+		this.threePointTendencyShift = threePointTendencyShift ?? 0;
 
 		// A plan is followed only where the league runs them, never in the
 		// All-Star game, and only once a team has taken control of its own.
@@ -1872,16 +1881,21 @@ class GameSim extends GameSimBase {
 		tipInFromOutOfBounds: boolean;
 		putBack: boolean;
 	}) {
-		let shootingThreePointerScaled = p.compositeRating.shootingThreePointer;
-
 		// Too many players shooting 3s at the high end - scale 0.55-1.0 to 0.55-0.85
-		if (shootingThreePointerScaled > 0.55) {
-			shootingThreePointerScaled =
-				0.55 + (shootingThreePointerScaled - 0.55) * (0.3 / 0.45);
-		}
+		const scaleHigh = (rating: number) =>
+			rating > 0.55 ? 0.55 + (rating - 0.55) * (0.3 / 0.45) : rating;
+		const shootingThreePointerScaled = scaleHigh(
+			p.compositeRating.shootingThreePointer,
+		);
 
 		// Too many players shooting 3s at the low end - scale 0.35-0.45 to 0.1-0.45, and 0-0.35 to 0-0.1
-		let shootingThreePointerScaled2 = shootingThreePointerScaled;
+		let shootingThreePointerScaled2 =
+			this.threePointTendencyShift === 0
+				? shootingThreePointerScaled
+				: scaleHigh(
+						p.compositeRating.shootingThreePointer +
+							this.threePointTendencyShift,
+					);
 		if (shootingThreePointerScaled2 < 0.35) {
 			shootingThreePointerScaled2 =
 				0 + shootingThreePointerScaled2 * (0.1 / 0.35);
