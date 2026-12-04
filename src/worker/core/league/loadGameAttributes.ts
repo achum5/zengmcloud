@@ -9,6 +9,7 @@ import {
 import type { GameAttributesLeague } from "../../../common/types.ts";
 import { gameAttributeHasHistory } from "../../../common/gameAttributeHasHistory.ts";
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
+import { schoolInfoCacheOf } from "../../../common/college.ts";
 
 export const ALWAYS_WRAP = [
 	"confs",
@@ -76,6 +77,11 @@ const loadGameAttributes = async () => {
 						name: t.name,
 						region: t.region,
 					})),
+				);
+			} else if (key === "schoolInfoCache") {
+				g.setWithoutSavingToDB(
+					"schoolInfoCache",
+					schoolInfoCacheOf(await idb.cache.schools.getAll()),
 				);
 			} else if (key === "numActiveTeams") {
 				g.setWithoutSavingToDB(

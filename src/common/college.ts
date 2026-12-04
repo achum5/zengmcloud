@@ -1,3 +1,5 @@
+import { addDays, makeDate } from "./calendarDates.ts";
+
 // Class years for college leagues. Players get five seasons in five years
 // (the NCAA's rule from 2027): freshman through fifth-year senior, no
 // redshirts. A player's freshman season is stored as collegeYear0.
@@ -333,3 +335,46 @@ export const homeState = (bornLoc: string) => {
 
 export const sameRegion = (a: string, b: string) =>
 	REGIONS.some((region) => region.includes(a) && region.includes(b));
+
+// A college level game's calendar date (collegeLevel/schedule.ts counts its
+// days from the pro opening night, about October 21).
+export const collegeDayDate = (season: number, day: number) =>
+	addDays(makeDate(season - 1, 10, 21), day - 1);
+
+// A pro league's college level shows its schools on the pro pages (roster,
+// box score, standings...) as if they were teams numbered from
+// SCHOOL_TID_OFFSET: school 3 is "tid" 100003, in URLs "DUR_100003". GameSim
+// already numbers them the same way.
+export const SCHOOL_TID_OFFSET = 100000;
+export const isSchoolTid = (tid: number) => tid >= SCHOOL_TID_OFFSET;
+export const schoolTid = (sid: number) => SCHOOL_TID_OFFSET + sid;
+export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
+
+// College game ids are season * 100000 + n; pro ids never get near.
+export const isCollegeGid = (gid: number) => gid >= 10_000_000;
+
+// A school in a URL, as a pro team's pages use "ATL_0".
+export const schoolUrlPart = (s: { abbrev: string; sid: number }) =>
+	`${s.abbrev}_${schoolTid(s.sid)}`;
+
+export const schoolInfoCacheOf = (
+	schools: {
+		sid: number;
+		abbrev: string;
+		region: string;
+		name: string;
+		cid: number;
+	}[],
+) => {
+	const out: { abbrev: string; region: string; name: string; cid: number }[] =
+		[];
+	for (const s of schools) {
+		out[s.sid] = {
+			abbrev: s.abbrev,
+			region: s.region,
+			name: s.name,
+			cid: s.cid,
+		};
+	}
+	return out;
+};

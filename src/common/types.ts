@@ -1,4 +1,4 @@
-import type { CollegeConf, PlayerSchool } from "./collegeTypes.ts";
+import type { CollegeConf, PlayerSchool, SchoolPolls } from "./collegeTypes.ts";
 import type { TeamRotation } from "./rotation.ts";
 import type {
 	CollegeCoach,
@@ -1067,6 +1067,13 @@ export type TragicDeaths = {
 
 type FootballOvertime = "suddenDeath" | "exceptFg" | "bothPossess";
 
+export type SchoolInfo = {
+	abbrev: string;
+	region: string;
+	name: string;
+	cid: number;
+};
+
 export type GameAttributesLeague = {
 	aiJerseyRetirement: boolean;
 	// Pictures laid on every court on an occasion (see CourtDecal).
@@ -1223,6 +1230,11 @@ export type GameAttributesLeague = {
 	// Pro regular season days, counted when it started, which the college
 	// season is spread over.
 	collegeProDays?: number;
+	// This season's Top 25 polls (collegeLevel/polls.ts).
+	schoolPolls?: SchoolPolls;
+	// Each school's names by sid, as teamInfoCache is each team's, for the
+	// pages that show schools where they show teams.
+	schoolInfoCache: SchoolInfo[];
 	godMode: boolean;
 	godModeInPast: boolean;
 	gracePeriodEnd: number;
@@ -1657,6 +1669,8 @@ export type MenuItemLink = {
 	// Pro leagues only (contracts, trades, the draft) / college leagues only.
 	pro?: true;
 	college?: true;
+	// Hidden unless a pro league runs its college level (collegeLevel/).
+	collegeLevel?: true;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;
@@ -1676,6 +1690,8 @@ export type MenuItemHeader = {
 	long: string;
 	short: string;
 	league?: true;
+	// Hidden unless a pro league runs its college level (collegeLevel/).
+	collegeLevel?: true;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;

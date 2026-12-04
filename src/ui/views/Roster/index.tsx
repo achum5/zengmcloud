@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { collegeClassLabel, collegeYear } from "../../../common/college.ts";
+import {
+	collegeClassLabel,
+	collegeYear,
+	isSchoolTid,
+} from "../../../common/college.ts";
 import { Dropdown } from "react-bootstrap";
 import { dropdownOptions } from "../../hooks/useDropdownOptions.tsx";
 import { arrayMove } from "@dnd-kit/sortable";
@@ -118,7 +122,7 @@ const Roster = ({
 	const [prevPlayers, setPrevPlayers] = useState(players);
 	const {
 		challengeNoRatings,
-		college,
+		college: collegeLeague,
 		gender,
 		phase,
 		salaryCapType,
@@ -140,17 +144,26 @@ const Roster = ({
 		"userTid",
 	]);
 
+	// A school on the college level: class years, no contracts or trades.
+	const school = isSchoolTid(tid);
+	const college = collegeLeague || school;
+
 	useTitleBar({
 		title: "Roster",
 		dropdown: {
 			fields: [
 				{ key: "team", options: { type: "teams" }, value: tid },
 				{ key: "season", options: { type: "seasons" }, value: season },
-				{
-					key: "playoffs",
-					options: dropdownOptions.playoffsCombined,
-					value: playoffs,
-				},
+				// (College stat lines have the postseason in them.)
+				...(school
+					? []
+					: [
+							{
+								key: "playoffs" as const,
+								options: dropdownOptions.playoffsCombined,
+								value: playoffs,
+							},
+						]),
 			],
 			view: "roster",
 		},
@@ -190,7 +203,7 @@ const Roster = ({
 			"Age",
 			"Ovr",
 			"Pot",
-			...(season === currentSeason ? ["Contract"] : []),
+			...(season === currentSeason && !school ? ["Contract"] : []),
 			college ? "Class" : "stat:yearsWithTeam",
 			"Country",
 			...stats.map((stat) => `stat:${stat}`),
@@ -198,7 +211,7 @@ const Roster = ({
 			...(showMood ? ["Mood"] : []),
 			...(showRelease2 ? ["Release"] : []),
 			...(showTradeFor2 || showTradingBlock2 ? ["Trade"] : []),
-			"Acquired",
+			...(school ? [] : ["Acquired"]),
 		],
 		{
 			Country: {
@@ -370,7 +383,7 @@ const Roster = ({
 				showRatings
 					? wrappedRatingWithChange(p.ratings.pot, p.ratings.dpot)
 					: null,
-				...(season === currentSeason ? [wrappedContract(p)] : []),
+				...(season === currentSeason && !school ? [wrappedContract(p)] : []),
 				college
 					? {
 							value: collegeClassLabel(p, season),
@@ -486,11 +499,15 @@ const Roster = ({
 							})(),
 						]
 					: []),
-				{
-					value: <SafeHtml dirty={p.latestTransaction} />,
-					sortValue: p.latestTransaction,
-					searchValue: p.latestTransaction,
-				},
+				...(school
+					? []
+					: [
+							{
+								value: <SafeHtml dirty={p.latestTransaction} />,
+								sortValue: p.latestTransaction,
+								searchValue: p.latestTransaction,
+							},
+						]),
 			],
 		};
 	});
@@ -517,6 +534,7 @@ const Roster = ({
 		openRosterSpots: maxRosterSize - players.length,
 		players,
 		playoffsByConf,
+		school,
 		season,
 		payroll,
 		profit,

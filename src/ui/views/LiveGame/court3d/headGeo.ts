@@ -1,4 +1,11 @@
 import type { FaceConfig } from "facesjs";
+import {
+	type Affine,
+	type FaceParts,
+	type PartKits,
+	type PartLod,
+	partPlacements,
+} from "./faceParts.ts";
 
 // HIS HEAD WITH DEPTH, MADE FROM HIS OWN FACE'S DRAWING (a trial - see
 // gpu/look.ts `head3d`): faces.js's drawing of him kept as the front of his
@@ -71,6 +78,13 @@ export type HeadTone = {
 	earSize?: number;
 	// His head sculpted (see headSculpt.ts), not his drawing blown up.
 	sculpt?: boolean;
+	// His face kept just as faces.js draws it, his head built round it (see
+	// CARTOON): no eyes, brows, mouth or beard of its own - the drawing's, on
+	// his face's own shape under it.
+	drawn?: boolean;
+	// His face's parts as faces.js has them, for a drawn head's parts of
+	// their own - his nose... (see faceParts.ts, PART3D).
+	parts?: FaceParts;
 };
 // HIS NOSE, A REAL ONE IN PLACE OF ITS DRAWING (faces.js units; each of
 // faces.js's noses its own - see faces.ts noseOf): how far down the drawing
@@ -698,37 +712,58 @@ export const reliefAt = (
 	Y: number,
 	nose: HeadNose,
 	low: HeadLow = HEAD_LOW,
+	// (What of it his face's parts of their own take the place of - see
+	// faceParts.ts PartKit.replaces: none of it here.)
+	skip?: ReadonlySet<string>,
 ): number => {
 	const dx = X - HEAD_MID.x;
 	const ax = Math.abs(dx);
 	const R = RELIEF;
-	let z =
-		R.brow.out * gauss((Y - R.brow.y) / R.brow.tall) * gauss(ax / R.brow.wide);
-	z -=
-		R.nasion.in *
-		gauss(dx / R.nasion.wide) *
-		gauss((Y - R.nasion.y) / R.nasion.tall);
-	z -=
-		R.eyes.back *
-		gauss((ax - R.eyes.x) / R.eyes.wide) *
-		gauss((Y - R.eyes.y) / R.eyes.tall);
-	z +=
-		R.cheeks.out *
-		gauss((ax - R.cheeks.x) / R.cheeks.wide) *
-		gauss((Y - R.cheeks.y) / R.cheeks.tall);
+	const on = (piece: string) => !skip?.has(piece);
+	let z = 0;
+	if (on("brow")) {
+		z +=
+			R.brow.out *
+			gauss((Y - R.brow.y) / R.brow.tall) *
+			gauss(ax / R.brow.wide);
+	}
+	if (on("nasion")) {
+		z -=
+			R.nasion.in *
+			gauss(dx / R.nasion.wide) *
+			gauss((Y - R.nasion.y) / R.nasion.tall);
+	}
+	if (on("eyes")) {
+		z -=
+			R.eyes.back *
+			gauss((ax - R.eyes.x) / R.eyes.wide) *
+			gauss((Y - R.eyes.y) / R.eyes.tall);
+	}
+	if (on("cheeks")) {
+		z +=
+			R.cheeks.out *
+			gauss((ax - R.cheeks.x) / R.cheeks.wide) *
+			gauss((Y - R.cheeks.y) / R.cheeks.tall);
+	}
 	const lip = (l: { at: number; wide: number; tall: number; out: number }) =>
 		l.out * gauss(dx / l.wide) * gauss((Y - (low.mouth + l.at)) / l.tall);
-	z += lip(R.upperLip) + lip(R.lowerLip);
+	if (on("lips")) {
+		z += lip(R.upperLip) + lip(R.lowerLip);
+	}
 	const F = R.fold;
-	z -=
-		F.in *
-		gauss(dx / F.wide) *
-		gauss((Y - (low.mouth + F.at * (low.chin - low.mouth))) / F.tall);
-	z +=
-		R.chin.out *
-		gauss(dx / R.chin.wide) *
-		gauss((Y - (low.chin - R.chin.up)) / R.chin.tall);
-	return z + noseAt(dx, Y, nose);
+	if (on("fold")) {
+		z -=
+			F.in *
+			gauss(dx / F.wide) *
+			gauss((Y - (low.mouth + F.at * (low.chin - low.mouth))) / F.tall);
+	}
+	if (on("chin")) {
+		z +=
+			R.chin.out *
+			gauss(dx / R.chin.wide) *
+			gauss((Y - (low.chin - R.chin.up)) / R.chin.tall);
+	}
+	return on("nose") ? z + noseAt(dx, Y, nose) : z;
 };
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -802,7 +837,47 @@ const mmDown = (Y: number, low: HeadLow): number => {
 // forward the front of him is down his middle, the back of him, where he is
 // widest across (faces.js units, out of the drawing - his ear canal at 0),
 // and how round he is across, in front of that and behind it.
-export const headShapeAt = (Y: number, low: HeadLow = HEAD_LOW) => {
+// HIS HEAD BUILT ROUND HIS DRAWING (see HeadTone.drawn): as round and short
+// as his drawing is a cartoon's, not a man's as measured - how far forward
+// and back (faces.js units), each an ellipse down him so long round so far
+// down, how round across, and the hair behind him no deeper than so much.
+export const CARTOON = {
+	front: 125,
+	back: 150,
+	frontY: 300,
+	frontR: 215,
+	backY: 280,
+	backR: 205,
+	roundFront: 2.0,
+	roundBack: 2.2,
+	backMost: 160,
+	// (His face's own shape under the drawing - nose, brow, lips, chin: so
+	// much of a man's - see reliefAt.)
+	relief: 1.6,
+	// (The sides of his head: his hair down to so far, his skin under it -
+	// not the drawing's front edge carried back round him. 0: as drawn.)
+	sideHair: 300,
+};
+const cartoonShapeAt = (Y: number) => {
+	const C = CARTOON;
+	const f = Math.sqrt(Math.max(0, 1 - ((Y - C.frontY) / C.frontR) ** 2));
+	const b = Math.sqrt(Math.max(0, 1 - ((Y - C.backY) / C.backR) ** 2));
+	return {
+		front: C.front * f,
+		back: -C.back * b,
+		side: 0,
+		roundFront: C.roundFront,
+		roundBack: C.roundBack,
+	};
+};
+export const headShapeAt = (
+	Y: number,
+	low: HeadLow = HEAD_LOW,
+	cartoon = false,
+) => {
+	if (cartoon) {
+		return cartoonShapeAt(Y);
+	}
 	const mm = mmDown(Y, low);
 	return {
 		front: along(HEAD_FRONT, mm, 1) * MM,
@@ -1016,6 +1091,9 @@ type Field = {
 	picScale: number;
 	backAt: number;
 	beardTop?: HeadDeep["beardTop"];
+	// His face's parts, objects of their own (see PART3D): each where
+	// faces.js puts it.
+	parts?: PlacedPart[];
 };
 // An ear of his as drawn: which side of him (-1 the drawing's left), from
 // so far down the drawing, a row of it each so much further down - how far
@@ -2264,7 +2342,14 @@ export const headLowOf = (L: HeadLayers): HeadLow => {
 		chin: foot >= 0 ? L.y0 + (foot + 1) * unit : HEAD_LOW.chin,
 	};
 };
-const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
+const field = (
+	whole: HeadLayers,
+	tone: HeadTone,
+	kits?: PartKits,
+): Field | undefined => {
+	const cartoon = !!tone.drawn;
+	const placed = cartoon ? placeParts(tone.parts, kits) : [];
+	const skip = new Set(placed.flatMap((p) => p.replaces));
 	const L = cut(whole);
 	if (!L) {
 		return;
@@ -2343,7 +2428,9 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	for (let k = 0; k < n; k++) {
 		inR = Math.max(inR, dMain[k]!);
 	}
-	const back = Math.min(D_BACK.most, Math.max(D_BACK.least, inR + D_BACK.more));
+	const back = cartoon
+		? Math.min(CARTOON.backMost, inR + D_BACK.more)
+		: Math.min(D_BACK.most, Math.max(D_BACK.least, inR + D_BACK.more));
 	const backRise = Math.max(BACK_RISE, inR);
 	const nose = tone.nose ?? NOSE_AVERAGE;
 	// (His hair over his forehead, a little off it.)
@@ -2352,7 +2439,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	// far across it his head goes, its middle and half of it.)
 	const low = headLowOf(L);
 	const shapes = Array.from({ length: h }, (_, y) =>
-		headShapeAt(L.y0 + (y + 0.5) * px, low),
+		headShapeAt(L.y0 + (y + 0.5) * px, low, cartoon),
 	);
 	// (From the drawing's own soft edge, not whole pixels, and eased from
 	// row to row: no rows of light across the side of his head.)
@@ -2390,7 +2477,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	}
 	// (Where his skull is widest, down by his ears: where his hair is, and
 	// what is behind him.)
-	const skullSide = headShapeAt(HEAD_MID.y).side;
+	const skullSide = headShapeAt(HEAD_MID.y, HEAD_LOW, cartoon).side;
 	// (Off his head - a beard under his chin: as far forward as his head is
 	// next to it.)
 	const sideOf = new Float32Array(n);
@@ -2432,7 +2519,9 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				zm[i] = sh.side;
 				zf[i] =
 					(sh.front - sh.side) * roundAcross(u, sh.roundFront) +
-					reliefAt(X, Y, nose, low) * inside +
+					(cartoon ? CARTOON.relief : 1) *
+						reliefAt(X, Y, nose, low, skip) *
+						inside +
 					bangs[i]! * 7;
 				zb[i] = (sh.back - sh.side) * roundAcross(u, sh.roundBack);
 				// (His hair over it, standing off it.)
@@ -2448,7 +2537,8 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 				const by2 = (Y - OCCIPUT.y) / OCCIPUT.ry;
 				const skullBack = Math.sqrt(Math.max(0, 1 - bx * bx - by2 * by2));
 				zm[i] = skullSide;
-				zf[i] = D_FRONT * fwd * prof(dMain[i]! / RISE);
+				zf[i] =
+					(cartoon ? CARTOON.front : D_FRONT) * fwd * prof(dMain[i]! / RISE);
 				zb[i] =
 					-back *
 					prof(dMain[i]! / backRise) *
@@ -2598,10 +2688,14 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	const eyeZ = new Float32Array(fine);
 	const eyeSeen = new Float32Array(fine);
 	// (As faces.js draws them: his mouth over his beard.)
-	paintBrows(L, data, pw, eyeZ);
-	paintBeard(L, data, pw, eyeZ);
-	paintMouth(L, data, pw, eyeZ, tone.skin);
-	const drawnEyes = paintEyes(L, data, pw, eyeZ, eyeSeen, tone.skin);
+	if (!tone.drawn) {
+		paintBrows(L, data, pw, eyeZ);
+		paintBeard(L, data, pw, eyeZ);
+		paintMouth(L, data, pw, eyeZ, tone.skin);
+	}
+	const drawnEyes = tone.drawn
+		? []
+		: paintEyes(L, data, pw, eyeZ, eyeSeen, tone.skin);
 	// (His eyeballs: each so big round, its iris where drawn on the front of
 	// it, the front of his cornea as far forward as the furthest forward of
 	// the outer half of his eye's opening - the half of it seen side on, not
@@ -2638,7 +2732,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 	// (How much of his face it is: his bare skin, well in from his edge -
 	// not where his ears or his hair meet his head.)
 	const faceOf = new Float32Array(fine);
-	const lines = L.lines;
+	const lines = tone.drawn ? undefined : L.lines;
 	let creases: Float32Array | undefined;
 	if (lines) {
 		const m = new Float32Array(fine);
@@ -2658,7 +2752,11 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			}
 			const X = L.x0 + (x + 0.5) * fpx;
 			const inside = prof(atField(dHead, X, Y) / RISE);
-			const nd = noseDetailAt(X - HEAD_MID.x, Y, nose);
+			const nd0 = skip.has("nose")
+				? { z: 0, dark: 0 }
+				: noseDetailAt(X - HEAD_MID.x, Y, nose);
+			const rk = cartoon ? CARTOON.relief : 1;
+			const nd = { z: nd0.z * rk, dark: nd0.dark * Math.min(1, rk) };
 			let z = nd.z + eyeZ[k]!;
 			let d = nd.dark;
 			if (creases) {
@@ -2906,9 +3004,14 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 			const q = ((h + y) * pw + backAt + x) * 4;
 			let pc: readonly number[] | undefined;
 			let pa = PIC_SKIN;
+			const Xs = L.x0 + (x + 0.5) * px;
 			if (band[k]) {
 				pc = drawn(x, y);
 				pa = PIC_CLOTH;
+			} else if (cartoon && CARTOON.sideHair > 0 && !tone.long && head[k]) {
+				const on = tone.bald ? undefined : cutAt(Xs, Y, CARTOON.sideHair);
+				pc = on ?? tone.skin;
+				pa = on ? hairy : PIC_SKIN;
 			} else if (
 				head[k] &&
 				(!hairOn[k] || baldAt(L.x0 + (x + 0.5) * px, L.y0 + (y + 0.5) * px))
@@ -3002,6 +3105,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 		picScale: L.scale,
 		backAt,
 		beardTop,
+		parts: placed,
 	};
 };
 
@@ -3010,7 +3114,7 @@ const field = (whole: HeadLayers, tone: HeadTone): Field | undefined => {
 // for the back, meeting round his edge (the corners there moved onto it:
 // left where the grid has them, each a little in or out of it by its own
 // amount, they are a ripple down the side of his head).
-const mesh = (F: Field, cell: number): HeadMesh => {
+const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 	const { w, h, scale, all, zf, zb, zm, sdf, gx, gy, pic, picScale, backAt } =
 		F;
 	const px = 1 / scale;
@@ -3265,8 +3369,187 @@ const mesh = (F: Field, cell: number): HeadMesh => {
 		cell,
 		points,
 		idx: new Uint16Array(idx),
-		ears: earMeshes(F, cell),
+		ears: withParts(earMeshes(F, cell), F, lod),
 	};
+};
+
+// HIS FACE'S PARTS, OBJECTS OF THEIR OWN (a drawn head's - see
+// faceParts.ts): each of his - his nose... - put where faces.js puts it,
+// with faces.js's own transform for it (moved, turned, sized, mirrored -
+// so much deeper as it is bigger), standing out of his face's own shape
+// there (its foot sunk a little into it, so much more for a coarser mesh
+// of his face) and lit as it faces on his face's slope; colored as its
+// kit has it (see gpu/heads3d.ts PART_BACK). Drawn with his ears.
+export const PART3D = {
+	sink: [0.9, 1.6, 2.6],
+	// (So high over its sunk foot it turns from the face's way to its own.)
+	foot: 2.5,
+	// (A point of a part - see gpu/heads3d.ts.)
+	back: -0.6,
+};
+type PlacedPart = {
+	lods: PartLod[];
+	q: number;
+	m: Affine;
+	paint: number;
+	face: boolean;
+	replaces: readonly string[];
+};
+const placeParts = (
+	parts: FaceParts | undefined,
+	kits: PartKits | undefined,
+): PlacedPart[] => {
+	const out: PlacedPart[] = [];
+	if (!parts || !kits) {
+		return out;
+	}
+	for (const f of parts.features) {
+		const kit = kits[f.part];
+		const one = kit?.ids[f.id];
+		if (!kit || !one) {
+			continue;
+		}
+		for (const m of partPlacements(f, one.bbox, parts.fatness)) {
+			out.push({
+				lods: one.lods,
+				q: kit.q,
+				m,
+				paint: kit.paint === "drawn" ? 1 : 0,
+				face: kit.rest !== "free",
+				replaces: kit.replaces,
+			});
+		}
+	}
+	return out;
+};
+const fieldAt = (F: Field, f: ArrayLike<number>, X: number, Y: number) => {
+	const { w, h, scale } = F;
+	const fx = Math.min(w - 1, Math.max(0, (X - F.x0) * scale - 0.5));
+	const fy = Math.min(h - 1, Math.max(0, (Y - F.y0) * scale - 0.5));
+	const x0 = Math.floor(fx);
+	const y0 = Math.floor(fy);
+	const x1 = Math.min(w - 1, x0 + 1);
+	const y1 = Math.min(h - 1, y0 + 1);
+	const tx = fx - x0;
+	const ty = fy - y0;
+	return (
+		(f[y0 * w + x0]! * (1 - tx) + f[y0 * w + x1]! * tx) * (1 - ty) +
+		(f[y1 * w + x0]! * (1 - tx) + f[y1 * w + x1]! * tx) * ty
+	);
+};
+const withParts = (
+	ears: HeadMesh["ears"],
+	F: Field,
+	lod: number,
+): HeadMesh["ears"] => {
+	const placed = (F.parts ?? []).flatMap((p) => {
+		const m = p.lods[Math.min(lod, p.lods.length - 1)];
+		return m ? [{ p, m }] : [];
+	});
+	if (placed.length === 0) {
+		return ears;
+	}
+	let nv = 0;
+	let ni = 0;
+	for (const { m } of placed) {
+		nv += m.shade.length;
+		ni += m.idx.length;
+	}
+	let first = ears.points.length / HEAD_POINT;
+	if (first + nv > 65535) {
+		return ears;
+	}
+	const points = new Float32Array(ears.points.length + nv * HEAD_POINT);
+	points.set(ears.points);
+	const idx = new Uint16Array(ears.idx.length + ni);
+	idx.set(ears.idx);
+	let at = ears.idx.length;
+	const sink = PART3D.sink[Math.min(lod, PART3D.sink.length - 1)]!;
+	const { pic, picScale } = F;
+	for (const { p, m } of placed) {
+		const [a, b, c, d, e, f] = p.m;
+		const det = a * d - b * c;
+		// (So much deeper as it is bigger - as tall: not as faces.js makes
+		// it wider on a fat face, his head no deeper for it.)
+		const k = Math.hypot(c, d);
+		const q = 1 / p.q;
+		const n = m.shade.length;
+		for (let i = 0; i < n; i++) {
+			const x = m.pos[i * 3]! * q;
+			const y = m.pos[i * 3 + 1]! * q;
+			const X = a * x + c * y + e;
+			const Y = b * x + d * y + f;
+			const h = k * m.pos[i * 3 + 2]! * q;
+			// (Which way it faces, through the same transform: its inverse,
+			// turned over.)
+			const ux = m.nor[i * 3]! / 127;
+			const uy = m.nor[i * 3 + 1]! / 127;
+			let nx = (d * ux - b * uy) / det;
+			let ny = (-c * ux + a * uy) / det;
+			let nz = m.nor[i * 3 + 2]! / 127 / k;
+			let z = h;
+			if (p.face) {
+				z += fieldAt(F, F.zf, X, Y) - sink;
+				// (On his face's slope there, across and down.)
+				const fx =
+					(fieldAt(F, F.zf, X + 1, Y) - fieldAt(F, F.zf, X - 1, Y)) / 2;
+				const fy =
+					(fieldAt(F, F.zf, X, Y + 1) - fieldAt(F, F.zf, X, Y - 1)) / 2;
+				const up = Math.max(0, nz);
+				nx -= fx * up;
+				ny -= fy * up;
+				// (Facing as his face does at its foot, no seam round it.)
+				const l0 = Math.hypot(nx, ny, nz) || 1;
+				const lf = Math.hypot(fx, fy, 1);
+				const out = smooth((h - sink) / PART3D.foot);
+				nx = (-fx / lf) * (1 - out) + (nx / l0) * out;
+				ny = (-fy / lf) * (1 - out) + (ny / l0) * out;
+				nz = (1 / lf) * (1 - out) + (nz / l0) * out;
+			}
+			const l = Math.hypot(nx, ny, nz) || 1;
+			nx /= l;
+			ny /= l;
+			nz /= l;
+			const o = (first + i) * HEAD_POINT;
+			points[o] = X - HEAD_MID.x;
+			points[o + 1] = Y - HEAD_MID.y;
+			points[o + 2] = z;
+			points[o + 3] = nx;
+			points[o + 4] = ny;
+			points[o + 5] = nz;
+			points[o + 6] = ((X - F.x0) * picScale) / pic.w;
+			points[o + 7] = ((Y - F.y0) * picScale) / pic.h;
+			points[o + 8] = m.shade[i]! / 255;
+			points[o + 9] = p.paint;
+			points[o + 10] = PART3D.back;
+		}
+		// (Each face of it facing as its points do - mirrored, the other
+		// way round.)
+		const P = (j: number, k: number) => points[(first + j) * HEAD_POINT + k]!;
+		for (let t = 0; t < m.idx.length; t += 3) {
+			const i0 = m.idx[t]!;
+			let i1 = m.idx[t + 1]!;
+			let i2 = m.idx[t + 2]!;
+			const ux = P(i1, 0) - P(i0, 0);
+			const uy = P(i1, 1) - P(i0, 1);
+			const uz = P(i1, 2) - P(i0, 2);
+			const vx = P(i2, 0) - P(i0, 0);
+			const vy = P(i2, 1) - P(i0, 1);
+			const vz = P(i2, 2) - P(i0, 2);
+			const along =
+				(uy * vz - uz * vy) * (P(i0, 3) + P(i1, 3) + P(i2, 3)) +
+				(uz * vx - ux * vz) * (P(i0, 4) + P(i1, 4) + P(i2, 4)) +
+				(ux * vy - uy * vx) * (P(i0, 5) + P(i1, 5) + P(i2, 5));
+			if (along < 0) {
+				[i1, i2] = [i2, i1];
+			}
+			idx[at++] = first + i0;
+			idx[at++] = first + i1;
+			idx[at++] = first + i2;
+		}
+		first += n;
+	}
+	return { points, idx };
 };
 
 // HIS EARS' MESHES (see EAR3D): each a grid laid along it side on - a row
@@ -3450,7 +3733,7 @@ export const headMeshes = (
 	F: HeadField,
 	cells: readonly number[] = HEAD_CELLS,
 ): HeadDeep => {
-	const meshes = cells.map((cell) => mesh(F, cell));
+	const meshes = cells.map((cell, lod) => mesh(F, cell, lod));
 	let reach = 0;
 	for (const points of [meshes[0]!.points, meshes[0]!.ears.points]) {
 		for (let i = 0; i < points.length; i += HEAD_POINT) {

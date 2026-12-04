@@ -196,7 +196,7 @@ export const Dropdown = ({ dropdown }: { dropdown: TitleBarDropdown }) => {
 	const state = useLocal([...dropdownOptionsStateKeys]);
 
 	const fieldOptions = dropdown.fields.map((field) =>
-		getDropdownOptions(field.options, state),
+		getDropdownOptions(field.options, state, field.value),
 	);
 
 	const handleChange = (i: number, newOption: DropdownOption) => {

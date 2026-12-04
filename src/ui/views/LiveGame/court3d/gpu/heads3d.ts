@@ -14,6 +14,7 @@ import {
 	PIC_CLOTH,
 	PIC_HAIR,
 	PIC_SKIN,
+	PART3D,
 } from "../headGeo.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
@@ -253,6 +254,10 @@ const FINE_TURN = [0.0, 0.1] as const;
 // big.
 const FINE_R = [10, 24] as const;
 const pic = (v: number) => (v / 255).toFixed(3);
+// (A part's drawn lines on it where it faces ahead so much - see FRAG.)
+const PART_INK = [0.3, 0.65] as const;
+// (All of them seen from so near straight ahead of him.)
+const PART_AHEAD = [0.8, 0.97] as const;
 // (His eyeball in the light on it so much as round as it is, the rest as
 // the face round it - not grey down its side, seen side on.)
 const EYE_ROUND = 0.5;
@@ -310,6 +315,19 @@ void main() {
 	// and down its root.)
 	if (vBack < -0.5) {
 		t = textureLod(uPic, vUv.xy, 0.0);
+	}
+	// (A part of his face, its own object - see headGeo.ts PART3D: his
+	// skin, the lines drawn there on it where it faces ahead - all of them
+	// seen from in front - not smeared down its sides; or the drawing's
+	// own color there all over it. Darker as its kit has it - a nostril.)
+	if (abs(vBack - ${PART3D.back.toFixed(2)}) < 0.1) {
+		// (Off the picture as it is, not a smaller copy of it: the drawing
+		// lies across its steep sides, which would take a blurred one.)
+		vec4 d = textureLod(uPic, vUv.xy, 0.0);
+		float ahead = smoothstep(${PART_AHEAD[0]}, ${PART_AHEAD[1]}, dot(transpose(uTurn) * uSee[2], vec3(0.0, 0.0, 1.0)));
+		float ink = vUv.w > 0.5 ? 1.0 :
+			max(smoothstep(${PART_INK[0]}, ${PART_INK[1]}, vFace), ahead);
+		t = vec4(mix(skin, d.rgb, ink) * (1.0 - vUv.z), 1.0);
 	}
 	vec3 c = t.rgb;
 	// HIS EYES: through the opening of each, his eyeball (see headGeo.ts

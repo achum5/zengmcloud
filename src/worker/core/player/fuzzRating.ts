@@ -1,4 +1,5 @@
-import { g, helpers } from "../../util/index.ts";
+import g from "../../util/g.ts";
+import { simHelpers as helpers } from "../../util/simHelpers.ts";
 
 // Split out from fuzzRating so it can be called once when fuzzing many ratings for the same player
 export const getFuzz = (fuzz: number, forceFuzz?: boolean): number => {

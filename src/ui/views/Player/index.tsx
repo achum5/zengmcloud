@@ -34,10 +34,13 @@ import { last, orderBy } from "../../../common/utils.ts";
 import { ratingsAreCoarse } from "../../components/RatingsStatsPopover/ratingsGradientStyle.ts";
 import { ratingChangeClass } from "./ratingChangeClass.ts";
 
+const NO_AWARDS = new Map();
+
 const Player2 = ({
 	amateurUniform,
 	appearanceTeams,
 	bestPos,
+	college,
 	social,
 	contractValues,
 	customMenu,
@@ -202,6 +205,7 @@ const Player2 = ({
 				teamName={teamName}
 				teamURL={teamURL}
 				willingToSign={willingToSign}
+				inSchool={college?.current}
 			/>
 
 			{statTables.map(({ key, name, onlyShowIf, stats, superCols }, i) => (
@@ -222,6 +226,24 @@ const Player2 = ({
 					noteLinksBySeason={i === 0 ? noteLinksBySeason : undefined}
 				/>
 			))}
+
+			{college && college.rows.length > 0 ? (
+				// His college seasons: the same table, the schools as his teams.
+				<StatsTable
+					awardsBySeason={NO_AWARDS}
+					disableSelection
+					name="College"
+					stats={statTables[0]!.stats}
+					p={{
+						...player,
+						stats: college.rows as any,
+						careerStats: college.career as any,
+						careerStatsPlayoffs: { gp: 0 } as any,
+						careerStatsCombined: college.career as any,
+					}}
+					leaders={{}}
+				/>
+			) : null}
 
 			<HideableSection
 				title="Ratings"

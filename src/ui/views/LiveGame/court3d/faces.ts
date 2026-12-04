@@ -10,7 +10,9 @@ import {
 } from "./headGeo.ts";
 import { HEAD_SCULPT, loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { buildHeadDeep } from "./headWorker.ts";
+import { facePartsOf, loadParts, undrawnOf } from "./faceParts.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
+import { HEADS } from "./gpu/setting.ts";
 
 // EACH PLAYER'S HEAD, ready to draw: his faces.js face drawn once into a
 // small canvas, cropped to the head, so the court can stamp it on
@@ -430,6 +432,8 @@ const layersSvg = async (
 	face: FaceConfig,
 	colors: [string, string, string] | undefined,
 	capOn: boolean,
+	// (Parts of his had in 3D, not drawn - see faceParts.ts.)
+	undrawn: ReadonlySet<string> = new Set(),
 ) => {
 	const base = overridesOf(face, colors, capOn);
 	// (Only so much of him: his head, or some more things of his and no
@@ -490,7 +494,12 @@ const layersSvg = async (
 					}),
 				);
 	let whole = await inTurn(async () =>
-		faceSvg(face, lookOf(face, base, capOn)),
+		faceSvg(
+			face,
+			HEADS.drawn
+				? { ...base, ...Object.fromEntries([...undrawn].map((k) => [k, NONE])) }
+				: lookOf(face, base, capOn),
+		),
 	);
 	const line = /<path[^>]*>/.exec(head)?.[0];
 	if (line) {
@@ -780,7 +789,20 @@ export const loadHeadDeep = async (
 					: {}),
 			}
 		: face;
-	const svg = await layersSvg(drawn, colors, capOn);
+	// (No cap off the court: as drawn - see overridesOf.)
+	const parts = HEADS.drawn
+		? facePartsOf(
+				capOn || !CAPS.has(drawn.accessories?.id)
+					? drawn
+					: { ...drawn, accessories: { id: "none" } },
+			)
+		: undefined;
+	const svg = await layersSvg(
+		drawn,
+		colors,
+		capOn,
+		parts && (await undrawnOf(parts)),
+	);
 	const layers = await inTurn(() => layersOf(svg));
 	const tone = headColors(drawn);
 	// (His shape and its meshes off the page - see headWorker.ts; or here,
@@ -796,7 +818,9 @@ export const loadHeadDeep = async (
 			cut: tone.style,
 			ear: face.ear?.id,
 			earSize: face.ear?.size,
-			sculpt: HEAD_SCULPT.on,
+			sculpt: HEAD_SCULPT.on && !HEADS.drawn,
+			drawn: HEADS.drawn,
+			...(parts && { parts }),
 		},
 		async (l, t) => {
 			if (t.sculpt) {
@@ -810,7 +834,8 @@ export const loadHeadDeep = async (
 					return deep;
 				}
 			}
-			const field = await inTurn(async () => headField(l, t));
+			const kits = t.drawn && t.parts ? await loadParts(t.parts) : undefined;
+			const field = await inTurn(async () => headField(l, t, kits));
 			return field ? inTurn(async () => headMeshes(field)) : undefined;
 		},
 	);

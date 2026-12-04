@@ -1,10 +1,11 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
+import type { SchoolSeason } from "../../../common/collegeTypes.ts";
 import type {
-	CollegeAlum,
-	SchoolSeason,
-} from "../../../common/collegeTypes.ts";
-import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
+	Conditions,
+	Player,
+	PlayerWithoutKey,
+} from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { league, player, season as seasonCore } from "../index.ts";
@@ -16,9 +17,16 @@ import {
 	placeClass,
 	ROSTER_SIZE,
 } from "./setup.ts";
-import { makeCollegeSchedule, PRO_SEASON_CALENDAR_DAYS } from "./schedule.ts";
+import {
+	makeCollegeSchedule,
+	PRO_SEASON_CALENDAR_DAYS,
+	REGULAR_SEASON_LAST_DAY,
+} from "./schedule.ts";
+import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { simCollegeGames } from "./sim.ts";
+import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
+import { drawDeathYear } from "./deaths.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
 // when the pro regular season starts, a share of the college calendar after
@@ -96,19 +104,20 @@ export const startCollegeSeason = async () => {
 	}
 	await pruneBoxScores();
 	await idb.cache.collegeSchedule.clear();
+	forgetAhead();
 	for (const game of makeCollegeSchedule(schools, season * 100000)) {
 		await idb.cache.collegeSchedule.put(game);
 	}
 	const proDays = await seasonCore.getDaysLeftSchedule();
 	await league.setGameAttributes({ collegeProDays: Math.max(1, proDays) });
+	await preseasonPoll();
 };
 
 // Plays every college game on or before this calendar day, a college day at
-// a time.
+// a time. Returns the games still to come.
 const playThrough = async (lastDay: number) => {
-	const pending = (await idb.cache.collegeSchedule.getAll()).filter(
-		(game) => game.day <= lastDay,
-	);
+	const all = await idb.cache.collegeSchedule.getAll();
+	const pending = all.filter((game) => game.day <= lastDay);
 	const days = [...new Set(pending.map((game) => game.day))].sort(
 		(a, b) => a - b,
 	);
@@ -134,11 +143,19 @@ const playThrough = async (lastDay: number) => {
 		}
 	}
 	noteCollege(performance.now() - t0, pending.length, days.length);
+	return all.filter((game) => game.day > lastDay);
+};
+
+const collegeDayAt = (daysLeft: number, proDays: number) => {
+	const done = Math.min(1, Math.max(0, 1 - daysLeft / proDays));
+	return Math.floor(done * PRO_SEASON_CALENDAR_DAYS);
 };
 
 // After each pro regular season day: the college calendar catches up to the
-// same share of the season.
-export const collegeDayTick = async () => {
+// same share of the season. Then the college games the next pro day will
+// bring (at least the next college day's) go off to the second worker, to
+// be played while this worker plays that pro day (helper.ts).
+export const collegeDayTick = async (conditions?: Conditions) => {
 	if (!collegeLevelOn()) {
 		return;
 	}
@@ -147,8 +164,22 @@ export const collegeDayTick = async () => {
 		return;
 	}
 	const daysLeft = await seasonCore.getDaysLeftSchedule();
-	const done = Math.min(1, Math.max(0, 1 - daysLeft / proDays));
-	await playThrough(Math.floor(done * PRO_SEASON_CALENDAR_DAYS));
+	const lastDay = collegeDayAt(daysLeft, proDays);
+	const later = await playThrough(lastDay);
+	await pollTick(lastDay);
+	if (conditions?.hostID !== undefined && daysLeft > 0 && later.length > 0) {
+		const t0 = performance.now();
+		let nextDay = Infinity;
+		for (const game of later) {
+			nextDay = Math.min(nextDay, game.day);
+		}
+		const upTo = Math.max(collegeDayAt(daysLeft - 1, proDays), nextDay);
+		await sendAhead(
+			later.filter((game) => game.day <= upTo),
+			conditions.hostID,
+		);
+		noteCollege(performance.now() - t0, 0, 0);
+	}
 };
 
 // The pro regular season is over: whatever's left of the college one.
@@ -157,39 +188,13 @@ export const finishCollegeRegularSeason = async () => {
 		return;
 	}
 	await playThrough(Infinity);
-};
-
-// A college player leaving without reaching the pros becomes a college alum
-// (CollegeAlum): his page's worth, kept out of the players store, so pro
-// screens and the yearly walks over retired players never read him.
-export const toAlumni = async (p: Player, season: number) => {
-	const ratings = p.ratings.at(-1)!;
-	const alum: CollegeAlum = {
-		pid: p.pid,
-		firstName: p.firstName,
-		lastName: p.lastName,
-		born: p.born,
-		hgt: p.hgt,
-		weight: p.weight,
-		pos: ratings.pos,
-		school: p.school!,
-		college: p.college,
-		season,
-		ratings: { ...ratings },
-	};
-	if (p.face) {
-		alum.face = p.face;
-	}
-	if (p.imgURL) {
-		alum.imgURL = p.imgURL;
-	}
-	await idb.cache.collegeAlumni.put(alum);
-	await idb.cache.players.delete(p.pid);
+	await finalPoll(REGULAR_SEASON_LAST_DAY);
 };
 
 // The college season is over (the pro draft lottery): seniors out of
 // eligibility leave, and so do the underclassmen ready for the pros.
-// Until the draft pipeline is built they all become college alumni here.
+// Until the draft pipeline is built they all retire here, full players
+// (Alex, 2026-12-04), their death years drawn now (deaths.ts).
 export const collegeSeasonEnd = async () => {
 	if (!collegeLevelOn()) {
 		return;
@@ -217,7 +222,10 @@ export const collegeSeasonEnd = async () => {
 		if (exit) {
 			p.school.exit = exit;
 			p.college = schools.get(p.school.sid)?.name ?? "";
-			await toAlumni(p, season);
+			p.draft.year = season;
+			p.school.deathYear = drawDeathYear(p.born.year, season);
+			await player.retire(p, undefined, { logRetiredEvent: false });
+			await idb.cache.players.put(p);
 		}
 	}
 	noteCollege(performance.now() - t0, 0, 0);

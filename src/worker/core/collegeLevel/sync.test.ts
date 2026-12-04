@@ -56,19 +56,6 @@ test("college rows written on one device arrive on another", async () => {
 		});
 		await idb.cache.collegeSchedule.put(schedule[0]!);
 		await idb.cache.collegeStats.put(stats);
-		await idb.cache.collegeAlumni.put({
-			pid: 17,
-			firstName: "A",
-			lastName: "B",
-			born: { year: 2003, loc: "" },
-			hgt: 77,
-			weight: 200,
-			pos: "G",
-			school: { sid: school.sid, year0: 2022, exit: "graduated" },
-			college: school.name,
-			season: 2025,
-			ratings: { ovr: 40 },
-		});
 	});
 
 	const changeset = overTheWire(await captureChangeset());
@@ -78,7 +65,6 @@ test("college rows written on one device arrive on another", async () => {
 		"schoolSeasons",
 		"collegeSchedule",
 		"collegeStats",
-		"collegeAlumni",
 	]) {
 		assert.isTrue(stores.has(store), store);
 	}
@@ -104,10 +90,6 @@ test("college rows written on one device arrive on another", async () => {
 	);
 	const arrived = await idb.cache.collegeStats.get(stats.rid);
 	assert.strictEqual(decodeStatsRow(arrived!).pts, 21);
-	assert.strictEqual(
-		(await idb.cache.collegeAlumni.get(17))?.college,
-		school.name,
-	);
 });
 
 test("a full schedule: 31 games each, nobody twice on a day", () => {

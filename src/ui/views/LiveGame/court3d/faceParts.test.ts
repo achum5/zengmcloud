@@ -1,0 +1,160 @@
+import { describe, expect, test } from "vitest";
+import {
+	type FaceParts,
+	facePartsOf,
+	parsePart,
+	partPlacements,
+	type PartFeature,
+} from "./faceParts.ts";
+
+// faces.js's own transforms of its parts (display(), read back off each
+// part's <g> in a browser - SVGTransformList.consolidate()), a face each.
+const FACES_JS: {
+	f: PartFeature;
+	fat: number;
+	bbox: [number, number, number, number];
+	want: number[][];
+}[] = [
+	{
+		f: { part: "nose", id: "nose3", size: 1.16 },
+		fat: 0.42,
+		bbox: [175, 380, 50, 20],
+		want: [[1.16, 0, 0, 1.16, -32, -82.4]],
+	},
+	{
+		f: { part: "nose", id: "small", size: 0.8, flip: true },
+		fat: 0.6,
+		bbox: [180.07, 378.58, 47.951, 19.386],
+		want: [[-0.8, 0, 0, 0.8, 363.2366, 59.3816]],
+	},
+	{
+		f: { part: "nose", id: "pinocchio", size: 0.98 },
+		fat: 0.06,
+		bbox: [40, 32.5, 22.222, 37.5],
+		want: [[0.98, 0, 0, 0.98, 161.0222, 319.775]],
+	},
+	{
+		f: { part: "nose", id: "nose4", size: 0.82, flip: true },
+		fat: 0.11,
+		bbox: [1, 1, 20, 50],
+		want: [[-0.82, 0, 0, 0.82, 199.02, 348.68]],
+	},
+	{
+		f: { part: "eye", id: "female11", angle: -4 },
+		fat: 0.11,
+		bbox: [120.3, 307.5, 54, 46],
+		want: [
+			[0.9976, -0.0698, 0.0698, 0.9976, -29.9957, -9.4198],
+			[-0.9976, -0.0698, -0.0698, 0.9976, 429.9957, -9.4198],
+		],
+	},
+	{
+		f: { part: "eyebrow", id: "eyebrow4", angle: 1 },
+		fat: 0.11,
+		bbox: [1, 1, 60, 15],
+		want: [
+			[0.9998, 0.0175, -0.0175, 0.9998, 109.1531, 260.9603],
+			[-0.9998, 0.0175, 0.0175, 0.9998, 290.8469, 260.9603],
+		],
+	},
+	{
+		f: { part: "mouth", id: "mouth", flip: true },
+		fat: 0.11,
+		bbox: [3.25, 3, 57.5, 17.222],
+		want: [[-1, 0, 0, 1, 232, 428.3889]],
+	},
+	{
+		f: { part: "ear", id: "ear1", size: 0.73 },
+		fat: 0.11,
+		bbox: [3, 3, 40, 62.8],
+		want: [
+			[0.73, 0, 0, 0.73, 56.1607, 297.698],
+			[-0.73, 0, 0, 0.73, 343.8393, 297.698],
+		],
+	},
+	{
+		f: { part: "smileLine", id: "line4", size: 1.63 },
+		fat: 0.6,
+		bbox: [0, 1, 6, 19],
+		want: [
+			[1.63, 0, 0, 1.63, 145.11, 417.885],
+			[-1.63, 0, 0, 1.63, 254.89, 417.885],
+		],
+	},
+	{
+		f: { part: "head", id: "female1" },
+		fat: 0.11,
+		bbox: [49.346, 104.733, 301.107, 395.572],
+		want: [[0.822, 0, 0, 1, 35.582, 0]],
+	},
+	{
+		f: { part: "facialHair", id: "goatee6" },
+		fat: 0.42,
+		bbox: [149.442, 405, 101.115, 110],
+		want: [[0.884, 0, 0, 1, 23.2, 0]],
+	},
+	{
+		f: { part: "hair", id: "longHair", flip: true },
+		fat: 0.11,
+		bbox: [20, 91.8, 360, 289.3],
+		want: [[-0.822, 0, 0, 1, 364.4, 0]],
+	},
+];
+
+describe("faces.js parts as 3D objects", () => {
+	test("each part placed with faces.js's own transform", () => {
+		for (const { f, fat, bbox, want } of FACES_JS) {
+			const got = partPlacements(f, bbox, fat);
+			expect(got.length, f.part).toBe(want.length);
+			got.forEach((m, i) => {
+				m.forEach((v, k) => {
+					expect(v, `${f.part} ${f.id} ${i}`).toBeCloseTo(want[i]![k]!, 2);
+				});
+			});
+		}
+	});
+	test("his face's parts with 3D objects, as faces.js has them", () => {
+		const parts = facePartsOf({
+			fatness: 0.3,
+			nose: { id: "nose4", size: 1.2, flip: true },
+			mouth: { id: "smile", flip: false },
+		} as never) as FaceParts;
+		expect(parts.fatness).toBe(0.3);
+		expect(parts.features).toContainEqual({
+			part: "nose",
+			id: "nose4",
+			size: 1.2,
+			flip: true,
+		});
+	});
+	test("a part's file read back", () => {
+		const meta = JSON.stringify({
+			part: "nose",
+			q: 128,
+			paint: "skin",
+			rest: "face",
+			replaces: ["nose"],
+			ids: {
+				a: {
+					bbox: [0, 0, 10, 10],
+					lods: [{ nv: 3, nt: 1, pos: 0, nor: 20, shade: 24, idx: 28 }],
+				},
+			},
+		});
+		const hj = new TextEncoder().encode(
+			meta.padEnd(Math.ceil(meta.length / 4) * 4),
+		);
+		const buf = new ArrayBuffer(8 + hj.length + 36);
+		const b = new Uint8Array(buf);
+		b.set(new TextEncoder().encode("FPK1"));
+		new DataView(buf).setUint32(4, hj.length, true);
+		b.set(hj, 8);
+		const at = 8 + hj.length;
+		new Int16Array(buf, at, 9).set([0, 0, 0, 1280, 0, 0, 0, 1280, 256]);
+		new Uint16Array(buf, at + 28, 3).set([0, 1, 2]);
+		const kit = parsePart(buf);
+		expect(kit.ids.a!.lods[0]!.pos[8]).toBe(256);
+		expect([...kit.ids.a!.lods[0]!.idx]).toEqual([0, 1, 2]);
+		expect(kit.replaces).toEqual(["nose"]);
+	});
+});

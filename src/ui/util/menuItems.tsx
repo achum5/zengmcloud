@@ -800,6 +800,35 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 	},
 	{
 		type: "header",
+		long: "College",
+		short: "C",
+		league: true,
+		commandPalette: true,
+		collegeLevel: true,
+		children: [
+			{
+				type: "link",
+				// (The standings page's College type: the current season's.)
+				active: () => false,
+				league: true,
+				commandPalette: true,
+				collegeLevel: true,
+				path: ["standings", "current", "college"],
+				text: "Standings",
+			},
+			{
+				type: "link",
+				active: () => false,
+				league: true,
+				commandPalette: true,
+				collegeLevel: true,
+				path: ["top_25"],
+				text: "Top 25",
+			},
+		],
+	},
+	{
+		type: "header",
 		long: "Trivia",
 		short: "TR",
 		league: true,
@@ -1222,6 +1251,10 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 // Pro-only screens (contracts, trades, the draft) drop out of college
 // leagues, and college-only ones out of pro leagues.
 export const hiddenForLeagueType = (
-	menuItem: { pro?: true; college?: true },
+	menuItem: { pro?: true; college?: true; collegeLevel?: true },
 	college: boolean,
-) => (menuItem.pro && college) || (menuItem.college && !college);
+	collegeLevel: boolean,
+) =>
+	(menuItem.pro && college) ||
+	(menuItem.college && !college) ||
+	(menuItem.collegeLevel && !collegeLevel);

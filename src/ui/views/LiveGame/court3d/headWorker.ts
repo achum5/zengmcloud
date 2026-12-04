@@ -6,6 +6,7 @@ import {
 	type HeadTone,
 } from "./headGeo.ts";
 import { loadSculpt, sculptDeep } from "./headSculpt.ts";
+import { loadParts } from "./faceParts.ts";
 
 // HIS HEAD WITH DEPTH BUILT OFF THE PAGE'S THREAD. His face's drawing in
 // layers is the page's work (faces.js draws in the page - see faces.ts
@@ -50,7 +51,10 @@ const build = async (layers: HeadLayers, tone: HeadTone) => {
 			return deep;
 		}
 	}
-	const field = headField(layers, tone);
+	// (A drawn head's parts objects of their own - see faceParts.ts.)
+	const kits =
+		tone.drawn && tone.parts ? await loadParts(tone.parts) : undefined;
+	const field = headField(layers, tone, kits);
 	return field ? headMeshes(field) : undefined;
 };
 

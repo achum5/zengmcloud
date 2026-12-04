@@ -59,6 +59,20 @@ export type SchoolSeason = {
 	rank?: number;
 };
 
+// The season's Top 25 polls (collegeLevel/polls.ts), oldest first. Week 0 is
+// the preseason poll. A school's latest rank is also on its SchoolSeason.
+export type SchoolPolls = {
+	season: number;
+	weeks: {
+		// College day of the season it came out after.
+		day: number;
+		// Ranked 1 to 25.
+		sids: number[];
+		// After the regular season.
+		final?: true;
+	}[];
+};
+
 export type CollegeGameKind = "reg" | "conf" | "confTourney" | "ncaa" | "nit";
 
 export type CollegeScheduleGame = {
@@ -155,28 +169,6 @@ export type CollegeStatsRow = {
 	stats: number[];
 };
 
-// A college player who left without ever reaching the pros: what his
-// college player page needs, without the rest of a pro player (his rating
-// history, contract, mood, stats). Same pid as when he was a player; his
-// stat lines stay in collegeStats.
-export type CollegeAlum = {
-	pid: number;
-	firstName: string;
-	lastName: string;
-	born: { year: number; loc: string };
-	hgt: number;
-	weight: number;
-	pos: string;
-	face?: unknown;
-	imgURL?: string;
-	school: PlayerSchool;
-	// His school's name when he left, and that season.
-	college: string;
-	season: number;
-	// His ratings in his last college season.
-	ratings: Record<string, unknown>;
-};
-
 export type PlayerSchool = {
 	sid: number;
 	// Season of his first college season (freshman year).
@@ -184,4 +176,8 @@ export type PlayerSchool = {
 	stars?: number;
 	// How his college career ended, once it has.
 	exit?: "graduated" | "draft" | "transfer" | "quit";
+	// Retired without reaching the pros: the season he dies, drawn when he
+	// left (collegeLevel/deaths.ts), so the draft's yearly walk over retired
+	// players never has to read him.
+	deathYear?: number;
 };

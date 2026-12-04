@@ -34,6 +34,9 @@ type Team = {
 		lost: number;
 	};
 
+	// A school's Top 25 rank, on the college level.
+	rank?: number;
+
 	// Not needed for current season, just use the ones in teamInfoCache. But for past seasons (like on Daily Schedule), this is nice
 	branding?: {
 		region: string;
@@ -363,7 +366,7 @@ export const ScoreBox = memo(
 								scoreClassForceWin = scoreClass;
 							}
 
-							const rank = pollRank(collegePolls, season, t.tid);
+							const rank = t.rank ?? pollRank(collegePolls, season, t.tid);
 							let imgURL;
 							let teamName;
 							let rosterURL;

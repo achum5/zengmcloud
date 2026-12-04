@@ -9,6 +9,7 @@ import { orderBy } from "../../common/utils.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
+import { isSchoolTid, schoolTid } from "../../common/college.ts";
 import {
 	getFirstUpcomingFreeAgentsSeason,
 	hasCurrentSeasonDraftHappened,
@@ -66,6 +67,7 @@ export type DropdownOptionsSource = DropdownOption[] | DynamicDropdownSource;
 
 export const dropdownOptionsStateKeys = [
 	"hideDisabledTeams",
+	"schoolInfoCache",
 	"nextPhase",
 	"phase",
 	"season",
@@ -78,10 +80,28 @@ export type DropdownOptionsState = Pick<
 	(typeof dropdownOptionsStateKeys)[number]
 >;
 
+// A school's pages list the other schools where a team's list the teams.
+const getSchoolOptions = (state: DropdownOptionsState): DropdownOption[] => {
+	const schools = state.schoolInfoCache.map((s, sid) => ({
+		...s,
+		tid: schoolTid(sid),
+	}));
+	return orderBy(schools, ["region", "name"]).map((s) => ({
+		key: s.tid,
+		label: makeResponsiveDropdownOption(s.abbrev, `${s.region} ${s.name}`),
+		urlPart: `${s.abbrev}_${s.tid}`,
+	}));
+};
+
 const getTeamOptions = (
 	source: TeamsSource,
 	state: DropdownOptionsState,
+	value?: number | string,
 ): DropdownOption[] => {
+	if (typeof value === "number" && isSchoolTid(value)) {
+		return getSchoolOptions(state);
+	}
+
 	const options: DropdownOption[] = [];
 
 	if (source.allStarGame) {
@@ -212,13 +232,15 @@ const getUpcomingSeasonOptions = (
 export const getDropdownOptions = (
 	source: DropdownOptionsSource,
 	state: DropdownOptionsState,
+	// The field's value: a school's shows the schools instead of the teams.
+	value?: number | string,
 ): DropdownOption[] => {
 	if (Array.isArray(source)) {
 		return source;
 	}
 
 	if (source.type === "teams") {
-		return getTeamOptions(source, state);
+		return getTeamOptions(source, state, value);
 	}
 
 	if (source.type === "seasons") {

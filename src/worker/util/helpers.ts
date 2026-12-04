@@ -6,6 +6,7 @@ import {
 import { helpers as commonHelpers } from "../../common/helpers.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
+import { leagueUrl, overtimeCounter, sigmoid } from "./simHelpers.ts";
 import type {
 	ByConf,
 	DraftPick,
@@ -18,7 +19,6 @@ import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import hasTies from "../core/season/hasTies.ts";
 import { roundContract as roundContractRaw } from "../../common/roundContract.ts";
 import { timeBetweenGames } from "../../common/timeBetweenGames.ts";
-import type { LeagueUrlParts } from "../../ui/router/types.ts";
 
 const getAugmentTeam = async (season: number) => {
 	const teamSeasons = await idb.merged.teamSeasons.getAll({ season });
@@ -226,10 +226,6 @@ const getAbbrev = (tid: number | string): string => {
 	return g.get("teamInfoCache")[tid]!.abbrev;
 };
 
-const leagueUrl = (components: Readonly<LeagueUrlParts>): string => {
-	return commonHelpers.leagueUrlBase(g.get("lid"), components);
-};
-
 // Number of wins needed to win a matchup in a playoff round. Round -1 is the play-in tournament, which is single games.
 const numGamesToWinRound = (
 	round: number,
@@ -248,37 +244,6 @@ const numGamesToWinRound = (
 	}
 
 	return Math.ceil(numGamesPlayoffSeries / 2);
-};
-
-const overtimeCounter = (n: number): string => {
-	switch (n) {
-		case 1:
-			return "";
-
-		case 2:
-			return "double";
-
-		case 3:
-			return "triple";
-
-		case 4:
-			return "quadruple";
-
-		case 5:
-			return "quintuple";
-
-		case 6:
-			return "sextuple";
-
-		case 7:
-			return "septuple";
-
-		case 8:
-			return "octuple";
-
-		default:
-			return `a ${commonHelpers.ordinal(n)}`;
-	}
 };
 
 const pickDesc = async (dp: DraftPick, short?: "short") => {
@@ -367,11 +332,6 @@ const roundContract = (amount: number) => {
 		: defaultGameAttributes.minContract;
 
 	return roundContractRaw(amount, minContract);
-};
-
-// x is value, a controls sharpness, b controls center
-const sigmoid = (x: number, a: number, b: number): number => {
-	return 1 / (1 + Math.exp(-(a * (x - b))));
 };
 
 const effectiveGameLength = () => {

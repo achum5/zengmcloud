@@ -8,14 +8,15 @@ import {
 	getSpeedLog,
 	setSpeedLog,
 } from "../../worker/core/collegeLevel/speedLog.ts";
-import { createLeague, runSeasons } from "./proCollegeRun.ts";
+import { setCollegeSimStarter } from "../../worker/core/collegeLevel/helper.ts";
+import { conditions, createLeague, runSeasons } from "./proCollegeRun.ts";
 
 // The pro + college probe in a real browser (real IndexedDB, the browser's
 // own storage estimate), with the College Test page's speed log on. Run:
 //   BROWSER_CHECKS=1 npx vitest --run --project browser-basketball \
 //     src/test/college/proCollegeProbe.check.browser.ts
 // Settings from src/test/college/out/probe.json ({ seasons, college, name,
-// throttle }),
+// throttle, helper }),
 // output to src/test/college/out/ (not committed).
 
 const OUT_DIR = "src/test/college/out";
@@ -29,6 +30,8 @@ const readConfig = async () => {
 			// CPU slowed this many times (Chrome's own throttling), for a rough
 			// phone.
 			throttle?: number;
+			// College games on a second worker (collegeLevel/helper.ts).
+			helper?: boolean;
 		};
 	} catch {
 		return {};
@@ -55,6 +58,16 @@ test(
 				rate: config.throttle,
 			});
 		}
+		if (config.helper) {
+			conditions.hostID = 0;
+			setCollegeSimStarter(async (port) => {
+				const worker = new Worker(
+					new URL("../../collegeSim/index.ts", import.meta.url),
+					{ type: "module" },
+				);
+				worker.postMessage({ port }, [port]);
+			});
+		}
 		const t0 = performance.now();
 		await createLeague(9900, college);
 		await setSpeedLog(true, true);
@@ -64,6 +77,7 @@ test(
 			college,
 			cores: navigator.hardwareConcurrency,
 			throttle: config.throttle,
+			helper: !!config.helper,
 		});
 		try {
 			await runSeasons({
@@ -91,6 +105,8 @@ test(
 			const log = await getSpeedLog();
 			await commands.writeFile(`${OUT_DIR}/${name}.log`, log.lines.join("\n"));
 			await setSpeedLog(false, true);
+			setCollegeSimStarter(undefined);
+			delete conditions.hostID;
 			await league.remove(g.get("lid"));
 		}
 	},

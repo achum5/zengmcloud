@@ -1,0 +1,234 @@
+import { sidOfTid } from "../../common/college.ts";
+import { decodeStatsRow } from "../../common/collegeBox.ts";
+import { PLAYER } from "../../common/constants.ts";
+import type { Player } from "../../common/types.ts";
+import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
+import { player, team } from "../core/index.ts";
+import { idb } from "../db/index.ts";
+import { g } from "../util/index.ts";
+import addFirstNameShort from "../util/addFirstNameShort.ts";
+import {
+	getSchools,
+	getSchoolSeason,
+	getSchoolSeasons,
+	getSchoolStats,
+} from "../core/collegeLevel/read.ts";
+import { collegePerOf, orderConference } from "./collegeShared.ts";
+
+// A school on the pro roster page: its players, record and place in its
+// conference, in the shape the page takes for a team.
+
+const ATTRS = [
+	"pid",
+	"name",
+	"tid",
+	"draft",
+	"firstName",
+	"lastName",
+	"age",
+	"born",
+	"contract",
+	"injury",
+	"watch",
+	"hof",
+	"value",
+	"awards",
+	"note",
+] as const;
+
+const RATINGS = [
+	"ovr",
+	"pot",
+	"dovr",
+	"dpot",
+	"skills",
+	"pos",
+	"ovrs",
+] as const;
+
+export const STATS = ["gp", "min", "pts", "trb", "ast", "per"] as const;
+
+export const schoolRoster = async ({
+	season,
+	tid,
+}: {
+	season: number;
+	tid: number;
+}) => {
+	const sid = sidOfTid(tid);
+	const schools = await getSchools();
+	const school = schools.get(sid);
+	if (!school) {
+		return { errorMessage: "Invalid team ID." };
+	}
+	const current = season === g.get("season");
+
+	const statRows = await getSchoolStats(sid, season);
+	const statsByPid = new Map(
+		statRows.map((row) => [row.pid, decodeStatsRow(row)]),
+	);
+
+	let playersAll: Player[];
+	if (current) {
+		playersAll = (
+			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+		).filter((p) => p.school?.sid === sid);
+	} else {
+		playersAll = await idb.merged.players.getAll({
+			pids: [...statsByPid.keys()],
+		});
+	}
+
+	const formatted = await player.formatAll(playersAll, {
+		attrs: ATTRS,
+		ratings: RATINGS,
+		season,
+		showNoStats: true,
+		showRookies: true,
+		fuzz: true,
+		coarsenRatings: false,
+	});
+	const rawByPid = new Map(playersAll.map((p) => [p.pid, p]));
+	const perOf = await collegePerOf(season);
+
+	const players: any[] = formatted.map((p) => {
+		const row = statsByPid.get(p.pid);
+		const gp = row?.gp ?? 0;
+		const per = (x: number | undefined) => (gp > 0 ? (x ?? 0) / gp : 0);
+		const raw = rawByPid.get(p.pid);
+		return {
+			...p,
+			// Still at this school: its "tid", so the page marks him as on the
+			// team still.
+			tid: raw?.tid === PLAYER.COLLEGE && raw.school?.sid === sid ? tid : p.tid,
+			collegeYear0: raw?.school?.year0,
+			canRelease: false,
+			ptModifier: "1",
+			untradable: true,
+			latestTransaction: "",
+			stats: {
+				gp,
+				min: per(row?.min),
+				pts: per(row?.pts),
+				trb: per((row?.orb ?? 0) + (row?.drb ?? 0)),
+				ast: per(row?.ast),
+				per: row ? perOf(row) : 0,
+				yearsWithTeam: undefined,
+				jerseyNumber: undefined,
+			},
+		};
+	});
+
+	// The season's regulars first, as a past pro roster lists them; before a
+	// game is played, the best players.
+	players.sort(
+		(a, b) =>
+			b.stats.gp * b.stats.min - a.stats.gp * a.stats.min ||
+			b.ratings.ovr - a.ratings.ovr,
+	);
+
+	for (const p of players) {
+		p.awards = p.awards.filter(
+			(award: Player["awards"][number]) => award.season === season,
+		);
+	}
+
+	const ss = await getSchoolSeason(sid, season);
+	const confs = g.get("collegeConfs") ?? [];
+	const conf = confs.find((c) => c.cid === (ss?.cid ?? school.cid));
+
+	let rank: number | undefined;
+	let gb = 0;
+	if (ss) {
+		const confRows = (await getSchoolSeasons(season)).filter(
+			(row) => row.cid === ss.cid,
+		);
+		const ordered = orderConference(
+			confRows,
+			(sid2) => schools.get(sid2)?.region ?? "",
+		);
+		const i = ordered.findIndex(({ row }) => row.sid === sid);
+		if (i >= 0) {
+			rank = i + 1;
+			gb = ordered[i]!.gb;
+			if (i === 0 && ordered[1]) {
+				gb = -ordered[1].gb;
+			}
+		}
+	}
+
+	const avgAge = team.avgAge(players);
+	const t = {
+		tid,
+		region: school.region,
+		name: school.name,
+		keepRosterSorted: true,
+		playThroughInjuries: [0, 0] as [number, number],
+		seasonAttrs: {
+			cid: ss?.cid ?? school.cid,
+			profit: 0,
+			won: ss?.won ?? 0,
+			lost: ss?.lost ?? 0,
+			tied: 0,
+			otl: 0,
+			playoffRoundsWon: -1,
+			imgURL: school.imgURL,
+			region: school.region,
+			name: school.name,
+			avgAge,
+			note: undefined,
+		},
+		// Per game, as the page takes them.
+		stats: {
+			pts: ss && ss.gp > 0 ? ss.pts / ss.gp : 0,
+			oppPts: ss && ss.gp > 0 ? ss.oppPts / ss.gp : 0,
+			gp: ss?.gp ?? 0,
+		},
+		ovr: team.ovr(players),
+		ovrCurrent: team.ovr(players),
+		ovrDelayed: undefined,
+		roundsWonText: "",
+		gb,
+		rank,
+	};
+
+	return {
+		collegeInfo: { prestige: Math.round(school.prestige), top25Rank: ss?.rank },
+		conf: conf
+			? { cid: conf.cid, name: conf.name, abbrev: conf.abbrev }
+			: undefined,
+		editable: false,
+		moreInfo: undefined,
+		maxRosterSize: players.length,
+		numPlayersOnCourt: g.get("numPlayersOnCourt"),
+		luxuryTaxAmount: undefined,
+		minPayrollAmount: undefined,
+		payroll: undefined,
+		playoffs: "regularSeason" as const,
+		// "Nth in <conference>".
+		playoffsByConf: true,
+		players: addFirstNameShort(
+			g.get("hideRatingsOnesDigit")
+				? players.map((p) =>
+						coarsenPlayerForDisplay(
+							p,
+							RATINGS,
+							g.get("hideRatingsOnesDigitExceptProspects"),
+						),
+					)
+				: players,
+		),
+		season,
+		showSpectatorWarning: false,
+		showRelease: false,
+		social: undefined,
+		showTradeFor: false,
+		showTradingBlock: false,
+		stats: STATS,
+		t,
+		// (Pro team ratings mean nothing for college rosters.)
+		teamOvr: { type: "hidden" as const },
+		tid,
+		usePts: false,
+	};
+};

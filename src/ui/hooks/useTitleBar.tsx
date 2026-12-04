@@ -95,7 +95,7 @@ const useTitleBar = <
 				}
 
 				const option = findDropdownOption(
-					getDropdownOptions(field.options, state),
+					getDropdownOptions(field.options, state, field.value),
 					field.value,
 				);
 				if (option) {

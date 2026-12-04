@@ -5,6 +5,7 @@ import { actualPhase } from "./actualPhase.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import type { SeasonState } from "../../common/seasons.ts";
 import { bySport } from "../../common/sportFunctions.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 
 // Values of the team URL param that mean something other than a single team
 export type TeamSpecial =
@@ -26,6 +27,8 @@ export type TeamSpecial =
 export const validateTeam = <const Special extends TeamSpecial = never>(
 	team: string | undefined,
 	specials: readonly Special[] = [],
+	// A school too ("DUR_100003"), on the pages that show the college level.
+	schools = false,
 ): number | Special => {
 	const special = specials.find((special) => special === team);
 	if (
@@ -41,6 +44,13 @@ export const validateTeam = <const Special extends TeamSpecial = never>(
 	if (team !== undefined) {
 		const int = Number.parseInt(team.split("_").at(-1)!);
 		if (!Number.isNaN(int) && teamInfoCache[int]) {
+			return int;
+		}
+		if (
+			schools &&
+			isSchoolTid(int) &&
+			g.get("schoolInfoCache")?.[sidOfTid(int)]
+		) {
 			return int;
 		}
 

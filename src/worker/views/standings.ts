@@ -23,6 +23,7 @@ import { getClinchedPlayoffsBeforeLive } from "../core/team/updateClinchedPlayof
 import type { RouteParams } from "../../ui/router/types.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { validateSeason } from "../util/processInputs.ts";
+import { collegeStandings } from "./collegeStandingsData.ts";
 import {
 	getLiveGate,
 	recordDeltas,
@@ -31,6 +32,14 @@ import {
 } from "../util/liveGameGate.ts";
 
 const processInputs = (params: RouteParams<"standings">) => {
+	// The college level's conferences (collegeStandingsData.ts).
+	if (params.type === "college" && g.get("collegeLevel")) {
+		return {
+			season: validateSeason(params.season),
+			type: "college" as const,
+		};
+	}
+
 	let type: "conf" | "div" | "league" =
 		g.get("numGamesPlayoffSeries").length === 0
 			? "league"
@@ -90,6 +99,10 @@ export default defineView({
 			inputs.season !== prevInputs?.season ||
 			inputs.type !== prevInputs?.type
 		) {
+			if (inputs.type === "college") {
+				return (await collegeStandings(inputs.season)) as never;
+			}
+
 			// Games still being played live aren't in the standings yet (see
 			// liveGameGate.ts): taken back out of the records shown here.
 			const { hidden, games: liveRows } =

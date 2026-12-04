@@ -62,6 +62,7 @@ export const StatsTable = ({
 	teamStats,
 	seasonNotes,
 	noteLinksBySeason,
+	disableSelection,
 }: {
 	awardsBySeason: Map<number, PlayerAward[]>;
 	name: string;
@@ -76,6 +77,8 @@ export const StatsTable = ({
 	// tables would be noise, and they'd all open the same thing.
 	seasonNotes?: Map<number, SeasonNoteSection[]>;
 	noteLinksBySeason?: (season: number | undefined) => RecapLink[];
+	// (No subtotals of picked seasons: they're worked out from his pro stats.)
+	disableSelection?: boolean;
 }) => {
 	const hasRegularSeasonStats = hasStats(p.careerStats, onlyShowIf);
 	const hasPlayoffStats = hasStats(p.careerStatsPlayoffs, onlyShowIf);
@@ -241,7 +244,7 @@ export const StatsTable = ({
 		// Selected-rows subtotal: when the user has checked 2+ season rows, sum
 		// exactly those seasons (see the checkboxes added to each row below). One
 		// checked row is redundant with its own line, so we only show it at 2+.
-		if (selection.selected.size >= 2) {
+		if (selection.selected.size >= 2 && !disableSelection) {
 			const selectedSeasons = [...selection.selected];
 			const runs = formatSeasonRuns(selectedSeasons);
 			const label = (
@@ -315,7 +318,8 @@ export const StatsTable = ({
 	// (see the footer above). Pointless with a single season, and n/a for the
 	// baseball fielding table (multiple position rows per season).
 	const selectableSeasons = new Set(playerStats.map((ps) => ps.season));
-	const showSelection = !isBaseballFielding && selectableSeasons.size >= 2;
+	const showSelection =
+		!isBaseballFielding && !disableSelection && selectableSeasons.size >= 2;
 
 	// Which season each selectable row belongs to, so a row highlight toggles
 	// that season (and every row of a selected season shows highlighted).

@@ -1,0 +1,66 @@
+# faces.js parts as 3D objects
+
+Every faces.js drawing of a part (17 noses, 17 mouths, 35 eyes...) becomes a
+3D object of its own on the Drawn 3D head (Global Settings > 3D Heads >
+Drawn 3D). Each is traced from its faces.js SVG, sculpted as a signed
+distance field, meshed, decimated in Blender, and placed in the game with
+faces.js's own transform for it, so its size, angle, flip and fatness all
+work as they do in the drawing. The drawing stays on the face, so from the
+front the head still looks exactly like faces.js.
+
+Game side: `src/ui/views/LiveGame/court3d/faceParts.ts` (file format,
+loading, `partPlacements` = faces.js `drawFeature` replicated and checked
+against it in `faceParts.test.ts`), `headGeo.ts` (`placeParts`,
+`withParts`, `reliefAt` skip), `gpu/heads3d.ts` (`PART3D.back` branch in
+FRAG). A new part needs none of those touched.
+
+## Add a part
+
+Needs `pip install bpy==5.3.0 scipy scikit-image` (Blender 5.3 as a Python
+module) and the repo's node_modules (Playwright, faces.js).
+
+1. `node tools/heads/parts/trace.mjs <part>` writes `traces/<part>.json`:
+   per id its getBBox box, `offset` (where faces.js puts it at its first
+   position, size 1, unflipped, unturned: placed = own + offset) and its
+   lines sampled every half unit. `traces/<part>.png` shows every drawing.
+2. Write `tools/heads/parts/<part>.py` (see `nose.py`):
+   - `PART` = the faces.js part name (`mouth`, `eye`, `eyebrow`, `ear`,
+     `head`, `facialHair`, `eyeLine`, `smileLine`, `miscLine`, `glasses`,
+     `accessories`).
+   - `HEAD = {"paint": "skin" | "drawn", "rest": "face" | "free",
+     "replaces": [...]}`. `skin`: skin color, the drawn lines on it where it
+     faces ahead (a nose). `drawn`: the drawing's own color all over it
+     (lips, brows, a beard). `face`: z is height out of the face's own shape
+     there, foot sunk in a little. `free`: z is in the head (from the middle
+     of the face). `replaces`: relief pieces of the face it takes over
+     (`nose`, `brow`, `nasion`, `eyes`, `cheeks`, `lips`, `fold`, `chin`).
+   - `LODS` triangle counts for the three levels (nose: 1400, 450, 140).
+     Head + ears + every part of one level must stay under 65535 points.
+   - `IDS`: every id, and `sculpt(id, trace) -> (field, shade, box)`, in
+     placed coordinates (faces.js's 400 x 600 box where the first copy sits
+     at size 1; x right, y down, z out of the face). `field(P)` is a signed
+     distance (under 0 inside) on arrays of points `(..., 3)`; for a `face`
+     part, smoothly union it with the plane `z` (see `nose.py`) so it
+     fillets into the face. `shade(P)` darkness 0 - 1 per point (nostrils).
+     Helpers in `kit.py`: `smin`, `smax`, `ellipsoid`, `pressed` (a dent, no
+     holes: holes tear the decimation).
+   - Parts drawn twice (eyes, brows, ears, smile lines): sculpt the first
+     copy; faces.js's transform mirrors the second.
+3. `python3 tools/heads/parts/build.py <part> [id,id]` writes
+   `public/img/heads/parts/<part>.bin` (format `FPK1`, see `kit.pack`).
+   Given ids, only those are rebuilt.
+4. Add `<part>: { v: 1 }` to `PART_FILES` in `faceParts.ts` (bump `v` on
+   every rebuild so phones fetch the new file). A part in `UNDRAWN` there
+   has its drawing left off the face wherever its 3D object loaded (noses:
+   no drawn lines, only the real nose).
+5. Look at it on the turntable (real game code, Drawn 3D heads): project
+   files `face-parts/tools/tt` (`./shot.sh out.png 'faces=[["nose6",1]]'`).
+
+## Traps
+
+- Marching cubes leaves slivers: `kit.decimate` merges and dissolves them
+  first, or Blender's Decimate stalls at a few hundred triangles.
+- Symmetric decimation (`use_symmetry`) stalls too: off.
+- A flat island inside a part (behind a columella) must stay: `kit.mesh`
+  cuts away only the face plane joined to the edge of the box.
+- `bmesh` imports only after `bpy`.

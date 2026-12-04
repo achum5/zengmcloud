@@ -1,4 +1,4 @@
-import { helpers } from "../../util/index.ts";
+import { simHelpers as helpers } from "../../util/simHelpers.ts";
 import {
 	injuryAtGame,
 	type PlayThroughDays,

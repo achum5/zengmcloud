@@ -53,7 +53,6 @@ import type {
 	Awards,
 } from "../../common/types.ts";
 import type {
-	CollegeAlum,
 	CollegeGame,
 	CollegeScheduleGame,
 	CollegeStatsRow,
@@ -151,6 +150,8 @@ export interface LeagueDB extends DBSchema {
 		value: CollegeGame;
 		indexes: {
 			season: number;
+			"won.sid, season": [number, number];
+			"lost.sid, season": [number, number];
 		};
 	};
 	collegeStats: {
@@ -160,10 +161,6 @@ export interface LeagueDB extends DBSchema {
 			pid: number;
 			"season, sid": [number, number];
 		};
-	};
-	collegeAlumni: {
-		key: number;
-		value: CollegeAlum;
 	};
 	// Transparent results of multiplayer free-agency board days (keyed by
 	// `${season}-${daysLeft}`). Synced like any other store.
@@ -221,6 +218,9 @@ export interface LeagueDB extends DBSchema {
 		indexes: {
 			"draft.year, retiredYear": [number, number];
 			hof: 1;
+			// College players who retired without reaching the pros: the
+			// season each dies (collegeLevel/deaths.ts). Only they have it.
+			"school.deathYear": number;
 			noteBool: 1;
 			owedByTids: number;
 			srID: string;
@@ -729,6 +729,7 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	playerStore.createIndex("srID", "srID");
 	playerStore.createIndex("watch", "watch");
 	createOwedByTidsIndex(playerStore);
+	playerStore.createIndex("school.deathYear", "school.deathYear");
 	teamSeasonsStore.createIndex("season, tid", ["season", "tid"], {
 		unique: true,
 	});
@@ -784,6 +785,18 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	createCollegeStores(db);
 };
 
+// A school's games (its schedule page): the ones it won and the ones it lost.
+const createSchoolGamesIndexes = (
+	store: IDBPObjectStore<LeagueDB, any, "collegeGames", "versionchange">,
+) => {
+	store.createIndex("won.sid, season", ["won.sid", "season"], {
+		unique: false,
+	});
+	store.createIndex("lost.sid, season", ["lost.sid", "season"], {
+		unique: false,
+	});
+};
+
 // The college level's stores (collegeLevel/).
 const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("schools", {
@@ -805,19 +818,13 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 		keyPath: "gid",
 	});
 	collegeGamesStore.createIndex("season", "season", { unique: false });
+	createSchoolGamesIndexes(collegeGamesStore);
 	const collegeStatsStore = db.createObjectStore("collegeStats", {
 		keyPath: "rid",
 	});
 	collegeStatsStore.createIndex("pid", "pid", { unique: false });
 	collegeStatsStore.createIndex("season, sid", ["season", "sid"], {
 		unique: false,
-	});
-	createCollegeAlumniStore(db);
-};
-
-const createCollegeAlumniStore = (db: IDBPDatabase<LeagueDB>) => {
-	db.createObjectStore("collegeAlumni", {
-		keyPath: "pid",
 	});
 };
 
@@ -1974,8 +1981,21 @@ const migrate = async ({
 
 	if (oldVersion < 83) {
 		createCollegeStores(db);
-	} else if (oldVersion < 84) {
-		createCollegeAlumniStore(db);
+	}
+
+	// Version 84's college alumni store, gone again (Alex kept college
+	// players as full players) for the index of their death years.
+	if (oldVersion < 85) {
+		if (oldVersion === 84) {
+			db.deleteObjectStore("collegeAlumni" as any);
+		}
+		transaction
+			.objectStore("players")
+			.createIndex("school.deathYear", "school.deathYear");
+	}
+
+	if (oldVersion < 86 && oldVersion >= 83) {
+		createSchoolGamesIndexes(transaction.objectStore("collegeGames"));
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

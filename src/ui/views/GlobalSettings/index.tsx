@@ -300,7 +300,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 						: null}
 					{__SPORT === "basketball"
 						? showHide("heads3d", "3D Heads", "On this device", [
-								"Sculpted",
+								"3D",
 								"Drawn",
 							])
 						: null}

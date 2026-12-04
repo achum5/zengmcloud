@@ -1,6 +1,49 @@
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
+import { schoolTid } from "../../common/college.ts";
+import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
+
+// The college level's Top 25 (collegeLevel/polls.ts): the same page, the
+// schools as its teams.
+const schoolTop25 = async () => {
+	const season = g.get("season");
+	const polls = g.get("schoolPolls");
+	const weeks = polls?.season === season ? polls.weeks : [];
+	const current = weeks.at(-1);
+	const previous = weeks.length > 1 ? weeks.at(-2)! : undefined;
+	const schoolInfoCache = g.get("schoolInfoCache");
+	const confs = g.get("collegeConfs") ?? [];
+	const seasons = new Map(
+		(await getSchoolSeasons(season)).map((ss) => [ss.sid, ss]),
+	);
+
+	const rows = (current?.sids ?? []).map((sid, i) => {
+		const s = schoolInfoCache[sid];
+		const ss = seasons.get(sid);
+		const prevIndex = previous ? previous.sids.indexOf(sid) : -1;
+		return {
+			rank: i + 1,
+			tid: schoolTid(sid),
+			abbrev: s?.abbrev ?? "",
+			region: s?.region ?? "",
+			name: s?.name ?? "",
+			conf: confs.find((c) => c.cid === s?.cid)?.abbrev ?? "",
+			won: ss?.won ?? 0,
+			lost: ss?.lost ?? 0,
+			prevRank: previous ? (prevIndex >= 0 ? prevIndex + 1 : null) : undefined,
+		};
+	});
+
+	return {
+		college: true as const,
+		final: current?.final,
+		season,
+		week: weeks.length - 1,
+		rows,
+		userTid: g.get("userTid"),
+	};
+};
 
 // The weekly Top 25, with each team's movement since last week.
 const updateTop25 = async ({ updateEvents }: ViewArgs) => {
@@ -12,6 +55,9 @@ const updateTop25 = async ({ updateEvents }: ViewArgs) => {
 		return;
 	}
 	if (!g.get("college")) {
+		if (g.get("collegeLevel")) {
+			return (await schoolTop25()) as never;
+		}
 		return { college: false as const };
 	}
 
@@ -46,6 +92,7 @@ const updateTop25 = async ({ updateEvents }: ViewArgs) => {
 
 	return {
 		college: true as const,
+		final: undefined as boolean | undefined,
 		season,
 		week: weeks.length - 1,
 		rows,
