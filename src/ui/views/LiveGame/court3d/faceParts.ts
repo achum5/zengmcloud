@@ -14,6 +14,9 @@ import type { FaceConfig } from "facesjs";
 // each build of one.
 export const PART_FILES: Record<string, { v: number }> = {
 	nose: { v: 1 },
+	eyeLine: { v: 2 },
+	smileLine: { v: 2 },
+	miscLine: { v: 2 },
 };
 export const partUrl = (part: string) =>
 	`/img/heads/parts/${part}.bin?v=${PART_FILES[part]?.v ?? 0}`;
@@ -27,6 +30,23 @@ export type PartLod = {
 	nor: Int8Array;
 	shade: Uint8Array;
 	idx: Uint16Array;
+};
+// HIS SKIN'S OWN RELIEF where a line is drawn on him (a crease - see
+// tools/heads/parts/relief.py), no object of its own: the height of it over
+// his face's own shape every `res` units across a box from (x0, y0) in the
+// drawing's own coordinates, `w` by `h` of them (a byte each, `lo` - `top`:
+// down into his face in a crease, up out of it either side), row by row
+// down it; and how shaded down in it (0 - 255).
+export type PartRelief = {
+	x0: number;
+	y0: number;
+	res: number;
+	w: number;
+	h: number;
+	top: number;
+	lo: number;
+	z: Uint8Array;
+	d: Uint8Array;
 };
 export type PartKit = {
 	part: string;
@@ -46,7 +66,11 @@ export type PartKit = {
 	// faces.js places, turns and sizes it round), its levels of detail.
 	ids: Record<
 		string,
-		{ bbox: [number, number, number, number]; lods: PartLod[] }
+		{
+			bbox: [number, number, number, number];
+			lods: PartLod[];
+			relief?: PartRelief;
+		}
 	>;
 };
 
@@ -63,6 +87,10 @@ type Meta = Omit<PartKit, "ids"> & {
 				shade: number;
 				idx: number;
 			}[];
+			relief?: Omit<PartRelief, "z" | "d" | "lo"> & {
+				at: number;
+				lo?: number;
+			};
 		}
 	>;
 };
@@ -95,6 +123,22 @@ export const parsePart = (buf: ArrayBuffer): PartKit => {
 				idx: new Uint16Array(take(l.idx, l.nt * 6)),
 			})),
 		};
+		const r = m.relief;
+		if (r) {
+			const n = r.w * r.h;
+			const both = new Uint8Array(take(r.at, n * 2));
+			ids[id]!.relief = {
+				x0: r.x0,
+				y0: r.y0,
+				res: r.res,
+				w: r.w,
+				h: r.h,
+				top: r.top,
+				lo: r.lo ?? 0,
+				z: both.subarray(0, n),
+				d: both.subarray(n),
+			};
+		}
 	}
 	return { ...meta, ids };
 };
@@ -138,8 +182,10 @@ export const loadParts = async (parts: FaceParts): Promise<PartKits> => {
 };
 
 // (Those whose drawing is left off his face where they are had in 3D: a
-// nose, no lines round it - a real one there.)
-export const UNDRAWN = new Set(["nose"]);
+// nose, no lines round it - a real one there; the lines on his face, his
+// skin creased there instead - not his blush or his freckles, none of
+// them had in 3D: the color of his skin, drawn - see faces.ts.)
+export const UNDRAWN = new Set(["nose", "eyeLine", "smileLine", "miscLine"]);
 // (Those of his left off his drawing: had in 3D.)
 export const undrawnOf = async (parts: FaceParts): Promise<Set<string>> => {
 	const kits = await loadParts(parts);

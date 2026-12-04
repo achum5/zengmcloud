@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
 	type FaceParts,
@@ -156,5 +157,58 @@ describe("faces.js parts as 3D objects", () => {
 		expect(kit.ids.a!.lods[0]!.pos[8]).toBe(256);
 		expect([...kit.ids.a!.lods[0]!.idx]).toEqual([0, 1, 2]);
 		expect(kit.replaces).toEqual(["nose"]);
+	});
+	test("a line's relief read back: his skin's own height round it, how shaded in it", () => {
+		const meta = JSON.stringify({
+			part: "smileLine",
+			q: 32,
+			paint: "skin",
+			rest: "face",
+			replaces: [],
+			ids: {
+				a: {
+					bbox: [0, 0, 10, 10],
+					lods: [],
+					relief: { x0: 1, y0: 2, res: 1, w: 3, h: 2, top: 4, lo: -2, at: 0 },
+				},
+			},
+		});
+		const hj = new TextEncoder().encode(
+			meta.padEnd(Math.ceil(meta.length / 4) * 4),
+		);
+		const buf = new ArrayBuffer(8 + hj.length + 12);
+		const b = new Uint8Array(buf);
+		b.set(new TextEncoder().encode("FPK1"));
+		new DataView(buf).setUint32(4, hj.length, true);
+		b.set(hj, 8);
+		b.set([0, 85, 255, 1, 2, 3, 9, 9, 9, 9, 9, 200], 8 + hj.length);
+		const r = parsePart(buf).ids.a!.relief!;
+		expect(r).toMatchObject({ x0: 1, y0: 2, w: 3, h: 2, top: 4, lo: -2 });
+		expect([...r.z]).toEqual([0, 85, 255, 1, 2, 3]);
+		expect([...r.d]).toEqual([9, 9, 9, 9, 9, 200]);
+	});
+	test("each line on his face a crease in his skin, nothing drawn", () => {
+		for (const part of ["eyeLine", "smileLine", "miscLine"]) {
+			const f = readFileSync(`public/img/heads/parts/${part}.bin`);
+			const kit = parsePart(
+				f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength),
+			);
+			const ids = Object.keys(kit.ids);
+			expect(ids.length, part).toBeGreaterThan(3);
+			for (const id of ids) {
+				const one = kit.ids[id]!;
+				expect(one.lods, `${part} ${id}`).toEqual([]);
+				// (Down into his face along it, and shaded there.)
+				expect(one.relief!.lo, `${part} ${id}`).toBeLessThan(-0.3);
+				expect(Math.max(...one.relief!.d), `${part} ${id}`).toBeGreaterThan(40);
+			}
+		}
+		// (Blush and freckles the color of his skin, not lines.)
+		const f = readFileSync("public/img/heads/parts/miscLine.bin");
+		const misc = parsePart(
+			f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength),
+		);
+		expect(misc.ids.blush).toBeUndefined();
+		expect(misc.ids.freckles1).toBeUndefined();
 	});
 });

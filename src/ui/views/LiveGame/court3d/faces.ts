@@ -312,6 +312,66 @@ const LOOK_OF: Record<string, (s: string, id: string) => string> = {
 // (Which of the lines on his face stay in his face's picture: the color of
 // it, not lines.)
 const MISC_KEPT = new Set(["blush", "freckles1", "freckles2"]);
+// HIS SKIN'S OWN COLOR where faces.js draws blush or freckles, on a head
+// built round his drawing (see faceParts.ts UNDRAWN - the lines on his face
+// his skin's relief): a flush in his cheeks, soft-edged, not a disc with
+// strokes over it; freckles scattered as they come, each its own size and
+// shade, where faces.js puts its dots or strokes (each side the other's
+// mirror, as drawn) - the same on him every time.
+const SKIN_LOOK = "~skin";
+const FRECKLES: Record<
+	string,
+	{ x: number; y: number; rx: number; ry: number; n: number; a: number }
+> = {
+	freckles1: { x: 129, y: 371, rx: 33, ry: 27, n: 34, a: 0.5 },
+	freckles2: { x: 128, y: 372, rx: 30, ry: 16, n: 26, a: 0.42 },
+};
+const skinLook = (s: string, id: string) => {
+	if (id === "blush") {
+		const discs = s.match(/<ellipse[^>]*\/>/g) ?? [];
+		return `<defs><filter id="skin-flush" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter></defs><g filter="url(#skin-flush)">${discs
+			.map((e) =>
+				e
+					.replace(
+						/rx="([\d.]+)"/,
+						(_, r: string) => `rx="${Number(r) * 1.15}"`,
+					)
+					.replace(
+						/ry="([\d.]+)"/,
+						(_, r: string) => `ry="${Number(r) * 1.15}"`,
+					),
+			)
+			.join("")}</g>`;
+	}
+	const f = FRECKLES[id];
+	if (!f) {
+		return s;
+	}
+	let seed = 9301;
+	const rnd = () => {
+		seed = (seed * 16807) % 2147483647;
+		return seed / 2147483647;
+	};
+	const spots: string[] = [];
+	for (let i = 0; i < f.n; i++) {
+		// (Thicker toward his nose and up under his eye.)
+		const t = Math.sqrt(rnd());
+		const a = rnd() * Math.PI * 2;
+		const dx = Math.cos(a) * t * f.rx;
+		const dy = Math.sin(a) * t * f.ry;
+		const x = f.x + dx + (dx > 0 ? -0.15 : 0.1) * Math.abs(dx);
+		const y = f.y + dy - 0.12 * Math.abs(dy);
+		const r = 0.7 + 1.1 * rnd() ** 2;
+		const o = f.a * (0.45 + 0.55 * rnd());
+		const rx = r * (0.85 + 0.3 * rnd());
+		for (const X of [x, 400 - x]) {
+			spots.push(
+				`<ellipse cx="${X.toFixed(1)}" cy="${y.toFixed(1)}" rx="${rx.toFixed(2)}" ry="${r.toFixed(2)}" opacity="${o.toFixed(2)}"/>`,
+			);
+		}
+	}
+	return `<defs><filter id="skin-freckle"><feGaussianBlur stdDeviation="0.45"/></filter></defs><g fill="#7a4a24" style="mix-blend-mode:multiply" filter="url(#skin-freckle)">${spots.join("")}</g>`;
+};
 const lookId = (
 	name: string,
 	id: string,
@@ -498,7 +558,16 @@ const layersSvg = async (
 		faceSvg(
 			face,
 			HEADS.drawn
-				? { ...base, ...Object.fromEntries([...undrawn].map((k) => [k, NONE])) }
+				? {
+						...base,
+						...(MISC_KEPT.has(face.miscLine?.id) && {
+							miscLine: {
+								...face.miscLine,
+								id: lookId("miscLine", face.miscLine.id, skinLook, SKIN_LOOK),
+							},
+						}),
+						...Object.fromEntries([...undrawn].map((k) => [k, NONE])),
+					}
 				: lookOf(face, base, capOn),
 		),
 	);

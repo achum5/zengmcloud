@@ -56,6 +56,20 @@ module) and the repo's node_modules (Playwright, faces.js).
 5. Look at it on the turntable (real game code, Drawn 3D heads): project
    files `face-parts/tools/tt` (`./shot.sh out.png 'faces=[["nose6",1]]'`).
 
+## Lines on the face (eyeLine, smileLine, miscLine)
+
+These are not objects of their own: each faces.js line is the crease it
+stands for in the skin (a smile line's cheek rolled over a valley, a bag over
+an under-eye line, a furrow across the forehead). `crease.py` builds a height
+over the face round each traced line (rolls either side, a groove down it,
+uneven along it) and how shaded down in it; `<part>.py` holds the numbers per
+id. `python3 tools/heads/parts/relief.py eyeLine smileLine miscLine` writes
+them as FPK1 files with no levels of detail and a `relief` per id (bump the
+`v`s in `PART_FILES`). In the game `headGeo.ts lineRelief` adds them into the
+head's own fine relief (lit per pixel) and darkens the picture down in each
+fold; the drawn lines are left off (`UNDRAWN`). Blush and freckles have no
+relief: `faces.ts skinLook` paints them as a soft flush and scattered spots.
+
 ## Traps
 
 - Marching cubes leaves slivers: `kit.decimate` merges and dissolves them

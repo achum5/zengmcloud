@@ -5,6 +5,7 @@ import {
 	type FaceParts,
 	type PartKits,
 	type PartLod,
+	type PartRelief,
 	partPlacements,
 } from "./faceParts.ts";
 
@@ -463,6 +464,10 @@ const SIDE_BEARD = { top: 300, drop: 120, forward: 28, soft: 26, rim: 8 };
 // darker in them; his face's hollows darker (so much a unit deep, at the
 // most so much), over so much round them.
 const CREASE = { deep: 2.6, soft: 2.2, dark: 0.14 };
+// DOWN IN A FOLD OF HIS SKIN (see lineRelief): its red darkened so much
+// less, its blue so much more (as a power of how much its green is) - the
+// light that gets into it through his skin, warm.
+const FOLD = { r: 0.7, b: 1.2 };
 // THE LINES ON HIS HAIR AS DRAWN, shade between its locks and under its
 // edge instead (see HeadLayers `hairLine`): as wide as so much of a line
 // either side, so much darker.
@@ -604,14 +609,27 @@ const MOUTH = {
 // head's shape, see HEAD_FRONT): his brow over his eyes and his eyes set in
 // under it, the root of his nose in under his brow between them (a man's
 // nasion a few mm deeper than his brow, his nose out of it at an angle, not
-// straight on from his forehead), his cheekbones, his lips, his chin - and
+// straight on from his forehead - a broad saddle, not a pit), his cheekbones, his lips, his chin - and
 // his nose (see noseAt). The big shapes of it, in his head's shape itself; the fine ones
 // (see detailAt) only in the light on it.
 const RELIEF = {
 	brow: { y: 284, tall: 13, wide: 92, out: 6 },
 	eyes: { x: 60, y: 314, wide: 28, tall: 17, back: 8 },
-	nasion: { y: 302, wide: 15, tall: 9, in: 8 },
+	nasion: { y: 300, wide: 22, tall: 10, in: 6 },
+	// (The root of his nose: his nasal bones up out of his nasion between
+	// his eyes, from so high down to so low, so far out, so wide - easing
+	// out below into his nose itself, its own object, so his face is not
+	// hollow between his eyes above it.)
+	root: { y0: 300, y1: 338, below: 18, wide: 12, out: 9 },
 	cheeks: { x: 80, y: 356, wide: 30, tall: 22, out: 5 },
+	// (The soft of his face over the bone - an athlete's, lean, not fat: the
+	// pad of his cheek under his eye beside his nose, and the fullness of
+	// his cheek down toward the corner of his mouth, so his face is not
+	// hollow between his nose and his cheekbone.)
+	soft: [
+		{ x: 40, y: 362, wide: 24, tall: 22, out: 5.5 },
+		{ x: 68, y: 402, wide: 32, tall: 28, out: 4.5 },
+	],
 	// (His lips, the fold under them and his chin: so far up from the middle
 	// of his mouth as drawn, or down, or up from his chin's foot - see
 	// HeadLow - his lips standing out past a line from his nose's foot to
@@ -743,6 +761,14 @@ export const reliefAt = (
 			gauss(dx / R.nasion.wide) *
 			gauss((Y - R.nasion.y) / R.nasion.tall);
 	}
+	if (on("root")) {
+		const t = clamp01((Y - R.root.y0) / (R.root.y1 - R.root.y0));
+		const up =
+			Y <= R.root.y1
+				? t * t * (3 - 2 * t)
+				: gauss((Y - R.root.y1) / R.root.below);
+		z += R.root.out * up * gauss(dx / R.root.wide);
+	}
 	if (on("eyes")) {
 		z -=
 			R.eyes.back *
@@ -754,6 +780,11 @@ export const reliefAt = (
 			R.cheeks.out *
 			gauss((ax - R.cheeks.x) / R.cheeks.wide) *
 			gauss((Y - R.cheeks.y) / R.cheeks.tall);
+	}
+	if (on("soft")) {
+		for (const p of R.soft) {
+			z += p.out * gauss((ax - p.x) / p.wide) * gauss((Y - p.y) / p.tall);
+		}
 	}
 	const lip = (l: { at: number; wide: number; tall: number; out: number }) =>
 		l.out * gauss(dx / l.wide) * gauss((Y - (low.mouth + l.at)) / l.tall);
@@ -862,8 +893,8 @@ export const CARTOON = {
 	frontR: 190,
 	backY: 275,
 	backR: 175,
-	roundFront: 2.8,
-	roundMid: 2.4,
+	roundFront: 2.4,
+	roundMid: 2.0,
 	browY: 300,
 	cheekY: 400,
 	roundBack: 2.4,
@@ -2892,6 +2923,9 @@ const field = (
 	// not where his ears or his hair meet his head.)
 	const faceOf = new Float32Array(fine);
 	const lines = tone.drawn ? undefined : L.lines;
+	// (The lines on his face, his skin creased there - see lineRelief.)
+	const rel = cartoon ? lineRelief(tone.parts, kits, L) : undefined;
+	const folds = rel ? new Float32Array(fine) : undefined;
 	let creases: Float32Array | undefined;
 	if (lines) {
 		const m = new Float32Array(fine);
@@ -2922,6 +2956,10 @@ const field = (
 				const c = Math.min(1, creases[k]! * 2.2);
 				z -= CREASE.deep * c;
 				d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
+			}
+			if (rel && folds) {
+				z += rel.z[k]!;
+				folds[k] = rel.d[k]! * inside * bare;
 			}
 			detail[k] = z * inside * bare;
 			dark[k] = d * bare;
@@ -2977,11 +3015,14 @@ const field = (
 			const deep = Math.max(0, round[k]! - solid[k]!) * faceOf[k]!;
 			const f =
 				(1 - Math.min(HOLLOW.most, HOLLOW.dark * deep)) * (1 - dark[k]!);
-			if (f < 1) {
+			// (Down in a fold of his skin: the light kept out of it, what
+			// gets in through his skin redder - see FOLD.)
+			const g = folds ? 1 - folds[k]! : 1;
+			if (f < 1 || g < 1) {
 				const o = (y * pw + x) * 4;
-				data[o] = data[o]! * f;
-				data[o + 1] = data[o + 1]! * f;
-				data[o + 2] = data[o + 2]! * f;
+				data[o] = data[o]! * f * g ** FOLD.r;
+				data[o + 1] = data[o + 1]! * f * g;
+				data[o + 2] = data[o + 2]! * f * g ** FOLD.b;
 			}
 		}
 	}
@@ -3566,7 +3607,7 @@ const placeParts = (
 	for (const f of parts.features) {
 		const kit = kits[f.part];
 		const one = kit?.ids[f.id];
-		if (!kit || !one) {
+		if (!kit || !one || one.lods.length === 0) {
 			continue;
 		}
 		for (const m of partPlacements(f, one.bbox, parts.fatness)) {
@@ -3581,6 +3622,92 @@ const placeParts = (
 		}
 	}
 	return out;
+};
+// THE LINES ON HIS FACE, his skin's own relief (see faceParts.ts
+// PartRelief): each where faces.js draws it (turned, sized, mirrored as
+// it is), so much higher (and deeper) as it is drawn bigger; added up a pixel of his
+// drawing at a time - how high his skin is over his face's own shape
+// there, how shaded down in a fold of it.
+const lineRelief = (
+	parts: FaceParts | undefined,
+	kits: PartKits | undefined,
+	L: { w: number; h: number; x0: number; y0: number; scale: number },
+): { z: Float32Array; d: Float32Array } | undefined => {
+	if (!parts || !kits) {
+		return;
+	}
+	let z: Float32Array | undefined;
+	let d: Float32Array | undefined;
+	const fpx = 1 / L.scale;
+	for (const f of parts.features) {
+		const one = kits[f.part]?.ids[f.id];
+		const r: PartRelief | undefined = one?.relief;
+		if (!one || !r) {
+			continue;
+		}
+		z ??= new Float32Array(L.w * L.h);
+		d ??= new Float32Array(L.w * L.h);
+		for (const [a, b, c, dd, e, ff] of partPlacements(
+			f,
+			one.bbox,
+			parts.fatness,
+		)) {
+			const det = a * dd - b * c;
+			if (Math.abs(det) < 1e-9) {
+				continue;
+			}
+			const k = Math.hypot(c, dd);
+			// (Its box where it is on him.)
+			const xs: number[] = [];
+			const ys: number[] = [];
+			for (const [u, v] of [
+				[r.x0, r.y0],
+				[r.x0 + r.w * r.res, r.y0],
+				[r.x0, r.y0 + r.h * r.res],
+				[r.x0 + r.w * r.res, r.y0 + r.h * r.res],
+			] as const) {
+				xs.push(a * u + c * v + e);
+				ys.push(b * u + dd * v + ff);
+			}
+			const px0 = Math.max(0, Math.floor((Math.min(...xs) - L.x0) * L.scale));
+			const px1 = Math.min(
+				L.w - 1,
+				Math.ceil((Math.max(...xs) - L.x0) * L.scale),
+			);
+			const py0 = Math.max(0, Math.floor((Math.min(...ys) - L.y0) * L.scale));
+			const py1 = Math.min(
+				L.h - 1,
+				Math.ceil((Math.max(...ys) - L.y0) * L.scale),
+			);
+			const lo = r.lo * k;
+			const step = ((r.top - r.lo) * k) / 255;
+			for (let y = py0; y <= py1; y++) {
+				const Y = L.y0 + (y + 0.5) * fpx - ff;
+				for (let x = px0; x <= px1; x++) {
+					const X = L.x0 + (x + 0.5) * fpx - e;
+					// (Back into the drawing's own coordinates.)
+					const u = ((dd * X - c * Y) / det - r.x0) / r.res;
+					const v = ((-b * X + a * Y) / det - r.y0) / r.res;
+					if (u < 0 || v < 0 || u > r.w - 1 || v > r.h - 1) {
+						continue;
+					}
+					const i0 = Math.floor(u);
+					const j0 = Math.floor(v);
+					const i1 = Math.min(r.w - 1, i0 + 1);
+					const j1 = Math.min(r.h - 1, j0 + 1);
+					const tu = u - i0;
+					const tv = v - j0;
+					const at = (g: Uint8Array) =>
+						(g[j0 * r.w + i0]! * (1 - tu) + g[j0 * r.w + i1]! * tu) * (1 - tv) +
+						(g[j1 * r.w + i0]! * (1 - tu) + g[j1 * r.w + i1]! * tu) * tv;
+					const kk = y * L.w + x;
+					z[kk]! += lo + at(r.z) * step;
+					d[kk] = 1 - (1 - d[kk]!) * (1 - at(r.d) / 255);
+				}
+			}
+		}
+	}
+	return z && d ? { z, d } : undefined;
 };
 const fieldAt = (F: Field, f: ArrayLike<number>, X: number, Y: number) => {
 	const { w, h, scale } = F;

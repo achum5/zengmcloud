@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1006,
+		date: "2026-12-04",
+		text: "3D heads: the lines on a player's face are real creases in his skin now, not drawn on. Smile lines, bags under the eyes, crow's feet, frown lines and forehead lines sit exactly where his face has them and catch the light like real wrinkles. Blush is a soft flush and freckles are real freckles. Faces are fuller and rounder too: the face wraps around instead of sitting flat, the bridge of the nose rises from between the eyes instead of a hole there, and cheeks have the soft fullness of a real (lean) face.",
+	},
+	{
 		n: 1005,
 		date: "2026-12-04",
 		text: "Team History and the playoff bracket show a team's championships and retired numbers on its real banners too, the same ones that hang in its arena.",
