@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 998,
+		date: "2026-12-04",
+		text: "New 3D heads in 3D games (Global Settings, 3D Heads: 3D). Each player's head is built around his own face drawing, so he looks just like his picture from the front, and his nose is a real 3D nose that matches the one drawn. The old sculpted heads are gone; if you had them on, you have the new ones.",
+	},
+	{
 		n: 997,
 		date: "2026-12-04",
 		text: "3D games on phones stay sharper. When a game stutters for a second, the picture can drop to less detail to keep up. It now only starts your next games at that lower detail if the game actually ran smoother for it.",

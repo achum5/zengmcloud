@@ -12,12 +12,13 @@ import { HEADS } from "./gpu/setting.ts";
 // his face (faces.js widens hair with him), turned as his drawing is, and
 // sat on his own skull, however his head is shaped.
 
-// On with the heads with depth (gpu/look.ts `head3d`, as this device has
-// them - see gpu/setting.ts HEADS), unless set on its own.
+// On with the sculpted heads (gpu/look.ts `head3d`, as this device has
+// them - see gpu/setting.ts HEADS; not his head built round his drawing,
+// its hair as drawn), unless set on its own.
 let hairOwn: boolean | undefined;
 export const HAIR3D = {
 	get on() {
-		return hairOwn ?? HEADS.on;
+		return hairOwn ?? (HEADS.on && !HEADS.drawn);
 	},
 	set on(on: boolean) {
 		hairOwn = on;

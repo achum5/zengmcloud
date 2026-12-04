@@ -943,6 +943,55 @@ describe("a head with depth, from a face's drawing in layers", () => {
 		expect(hairs).toBeGreaterThan(20);
 		expect(skins).toBeGreaterThan(0);
 	});
+	test("built round his drawing: the drawing his face, a nose under it, his haircut round the sides of his head", () => {
+		const d = headDeep(drawn(), { ...TONE, drawn: true })!;
+		// (No eyes of its own: the drawing's.)
+		expect(d.eyes ?? []).toHaveLength(0);
+		const m = d.meshes[0]!;
+		const n = m.points.length / HEAD_POINT / 2;
+		const { pic } = d;
+		const at = (u: number, v: number) => {
+			const x = Math.min(pic.w - 1, Math.max(0, Math.floor(u * pic.w)));
+			const y = Math.min(pic.h - 1, Math.max(0, Math.floor(v * pic.h)));
+			return [
+				...pic.data.subarray((y * pic.w + x) * 4, (y * pic.w + x) * 4 + 3),
+			];
+		};
+		const like = (c: number[], want: readonly number[]) =>
+			Math.max(...c.map((v, k) => Math.abs(v - want[k]!))) < 12;
+		let tip = 0;
+		let cheek = 0;
+		let hairs = 0;
+		let skins = 0;
+		for (let i = 0; i < n; i++) {
+			const f = i * HEAD_POINT;
+			const X = m.points[f]! + HEAD_MID.x;
+			const Y = m.points[f + 1]! + HEAD_MID.y;
+			const z = m.points[f + 2]!;
+			if (Y > 360 && Y < 400) {
+				if (Math.abs(X - 200) < HEAD_CELLS[0]) {
+					tip = Math.max(tip, z);
+				} else if (Math.abs(X - 200) > 45) {
+					cheek = Math.max(cheek, z);
+				}
+			}
+			// (The sides of his head, under the back of it on the picture: his
+			// hair over his ears, his skin under them.)
+			if (Math.abs(X - 200) < 60) {
+				const side = at(m.points[f + 8]!, m.points[f + 9]! + 0.5);
+				if (Y > 120 && Y < 250) {
+					expect(like(side, HAIR)).toBe(true);
+					hairs++;
+				} else if (Y > 330 && Y < 460) {
+					expect(like(side, SKIN)).toBe(true);
+					skins++;
+				}
+			}
+		}
+		expect(tip - cheek).toBeGreaterThan(25);
+		expect(hairs).toBeGreaterThan(5);
+		expect(skins).toBeGreaterThan(5);
+	});
 	test("bald: the back of his head his skin", () => {
 		const bald = headDeep(drawn(), { ...TONE, bald: true })!;
 		const { pic } = bald;
