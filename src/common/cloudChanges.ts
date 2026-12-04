@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1018,
+		date: "2026-12-04",
+		text: "3D games: rebounds play out like real ones. A missed shot now comes off the rim toward a spot the man who gets the rebound can really reach, so the defender with inside position wins his boards instead of an offensive player flying in from nowhere past him. Rebounders move at a real pace, men near the ball go up or reach for it, long rebounds and tip-outs happen, and a ball that hits the floor gets chased instead of watched.",
+	},
+	{
 		n: 1017,
 		date: "2026-12-04",
 		text: "3D games: every team now plays its home games in the same real arena Boston does, the Loge, box seats, Balcony, Rafters and floor seats behind the baskets, until its own arena is built. Each team keeps its own seat colors and scoreboard.",

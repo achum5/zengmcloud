@@ -14,8 +14,40 @@ import type {
 	RawEvent,
 	Track,
 } from "../director.ts";
-import { DOWN, floorSpotOf, forgetTurns, runSpotOf } from "../evaluate.ts";
-import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
+import {
+	BOARD_STRIDE_MS,
+	BOARD_UP_MS,
+	type BoardMan,
+	type BoardPick,
+	boardBall,
+	boardOnBall,
+	evenRun,
+	lineOf,
+	pickBoard,
+	BOARD_JUMP_MS,
+	SNATCH_MS,
+} from "../board.ts";
+import {
+	BACKSPIN,
+	DOWN,
+	floorSpotOf,
+	forgetTurns,
+	GRAVITY,
+	runSpotOf,
+} from "../evaluate.ts";
+import {
+	attacks,
+	COURT_H,
+	COURT_W,
+	type Pt,
+	rimX,
+	type Side,
+} from "../geometry.ts";
+import { kindOf, missStyleOf } from "../physics.ts";
+import {
+	type Finish,
+	finishOf,
+} from "../../../../../common/liveGameWording.basketball.ts";
 import type { AnimName } from "../poses.ts";
 import {
 	dribbleBeat,
@@ -85,6 +117,8 @@ export type ShotWindow = {
 	ta: number;
 	// The sim's shot clock as the shot goes up, where its lines carry one.
 	scShot?: number;
+	// The line that says how it went (its index in the events).
+	res?: number;
 	// A turnover, not a shot (see Result.lose): `shooter` the man with it
 	// as it is lost, `release` the moment it is - caught by the thief
 	// (`by`, the same), or the game's whistle or throw away; and a pass
@@ -193,10 +227,12 @@ export const shotWindows = (
 		const shooter = e.pid;
 		// (The line that says how it went.)
 		let res: RawEvent | undefined;
+		let resAt = -1;
 		for (let k = b.i + 1; k < events.length && k < b.i + 40; k++) {
 			const r = events[k]!;
 			if (typeof r.type === "string" && RESULT.test(r.type)) {
 				res = r;
+				resAt = k;
 				break;
 			}
 		}
@@ -261,6 +297,7 @@ export const shotWindows = (
 			made: /^(fg|tp)/.test(res.type),
 			...(typeof res.pidAst === "number" ? { ast: res.pidAst } : {}),
 			...(typeof e.shotClock === "number" ? { scShot: e.shotClock } : {}),
+			res: resAt,
 			release,
 			at,
 			ta,
@@ -660,6 +697,32 @@ const SETTLE_MOST = 3000;
 const HELD_LEAST = 600;
 const HELD_EASE = 900;
 const SETTLE = 300;
+// THE BOARD (see board.ts): only a rebound come down with this soon after
+// the release (ms). He can be off after it this long after the release at
+// the soonest (NBA men: half of them off within 0.1 s - see REACT_S), on
+// as he was going for this long (s) in close, before he goes; the men up
+// and reaching for it where the director had it come down for him are
+// theirs no longer till this long after (ms). The nearest of theirs within
+// this far of where he goes up (ft) goes at it with him - over this long
+// (ms), to this far off it (ft) - and up a beat after him (ms), this long.
+const BOARD_MOST = 3500;
+const BOARD_READ = 150;
+const BOARD_COAST = 0.35;
+const BOARD_AFTER = 300;
+const BOARD_RIVAL = 6;
+const BOARD_RIVAL_MS = 900;
+const BOARD_BESIDE = 2.6;
+const BOARD_LATE = 60;
+const RIVAL_MS = 700;
+const REACH_LEAD = 220;
+// A loose ball (see THE BOARD): every man within this far of where it hits
+// the floor (ft) breaks for it as it comes down (this long before, ms), in
+// to this much of the way, no nearer than this (ft).
+const BOARD_LOOSE = 15;
+const BOARD_LOOSE_READ = 300;
+const BOARD_LOOSE_IN = 0.45;
+const BOARD_LOOSE_NEAR = 3.5;
+const REACH_AFTER = 260;
 // (Going after it, all ten at once: no nearer each other than this, center
 // to center (feet) - up against each other, as the director keeps them -
 // unless the director has the two nearer still then (a box-out, say). The
@@ -1201,6 +1264,9 @@ export const spliceFloor = (
 	frames: TapeFrame[],
 	// (How much of a rating a man has, 0-1 - see ratings.ts levelOf.)
 	levels?: (pid: number, key: RatingKey) => number | undefined,
+	// How the game's line on a miss has it miss (see liveGameWording's
+	// finishOf), if it says.
+	finish?: Finish,
 ): void => {
 	const A = win.ta;
 	const R = win.release;
@@ -1422,7 +1488,228 @@ export const spliceFloor = (
 					b.from.pid === win.shooter &&
 					!("pid" in b.to),
 			);
-	const shotA = shot?.kind === "fly" ? shot.t1 : undefined;
+	let shotA = shot?.kind === "fly" ? shot.t1 : undefined;
+	// (Where a man is as the shot goes up, and how fast he is going: run
+	// spot, not eased aside.)
+	const startOf = (k: number, tr: Track) => {
+		const o0 = offOf(tr, R);
+		const f0 = floorOf(k, R);
+		const f1 = floorOf(k, R - 100);
+		const o1 = offOf(tr, R - 100);
+		return {
+			p: { x: f0.x - o0.x, y: f0.y - o0.y },
+			v: {
+				x: (f0.x - o0.x - (f1.x - o1.x)) / 0.1,
+				y: (f0.y - o0.y - (f1.y - o1.y)) / 0.1,
+			},
+		};
+	};
+	// (A jumper: the nine to the glass, see below - and where the table has
+	// each, the ball at the rim at A.)
+	const far =
+		shotA !== undefined &&
+		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) >= GLASS_FROM;
+	const sideOf = (tr: Track, p: Pt): GlassSide =>
+		tr.team === win.team
+			? 0
+			: Math.hypot(p.x - win.at.x, p.y - win.at.y) < GLASS_ON
+				? 2
+				: 1;
+	const glassOf = (pid: number, k: number, tr: Track, A2: number) => {
+		const { p, v } = startOf(k, tr);
+		const side = sideOf(tr, p);
+		const from = glassFrom(p, v, rim);
+		const us = glassDraws(
+			side,
+			from,
+			hash01(pid * 53 + 29, Math.round(R)),
+			hash01(pid * 59 + 31, Math.round(R)),
+			levels?.(pid, "reb"),
+		);
+		return (t: number) =>
+			glassSpot(p, rim, glassAt(side, from.d0, us, R, A2, t));
+	};
+	// THE BOARD (see board.ts): a miss come down with in the air, played
+	// again off the rim from where the floor has all ten - to the man who
+	// gets it, from where he is, not from where the director had him.
+	let board:
+		| {
+				r: number;
+				pick: BoardPick;
+				go: number;
+				top: number;
+				rival?: { pid: number; to: Pt };
+				goers: { pid: number; to: Pt; from: number; key: number }[];
+		  }
+		| undefined;
+	if (!win.made && !win.lose && shotA !== undefined) {
+		const bb = boardBall(tl.ball, win.team, R, win.shooter);
+		const kr = bb ? pids.indexOf(bb.r) : -1;
+		const trR = bb ? tl.tracks.get(bb.r) : undefined;
+		if (bb && kr >= 0 && trR && bb.top - R <= BOARD_MOST) {
+			const A0 = shotA;
+			const others: BoardMan[] = [];
+			for (const [k, pid] of pids.entries()) {
+				const tr = tl.tracks.get(pid);
+				if (!tr || pid === bb.r) {
+					continue;
+				}
+				others.push({
+					pid,
+					team: tr.team,
+					at:
+						far && pid !== win.shooter
+							? glassOf(pid, k, tr, A0)
+							: (t: number) => runSpotOf(tr, t),
+				});
+			}
+			const { p } = startOf(kr, trR);
+			// (Up at the time - at the shot, say: after it once he is down.)
+			let go = R + BOARD_READ;
+			for (const a of trR.acts) {
+				if (a.jump && a.t0 <= R + 100 && a.t1 > R) {
+					go = Math.max(go, a.t0 + a.jump[1] * (a.t1 - a.t0));
+				}
+			}
+			const pick = pickBoard({
+				side: win.team,
+				R,
+				from: bb.from,
+				flight: bb.flight,
+				kind: kindOf(bb.play),
+				...(finish ? { finish } : {}),
+				style: missStyleOf(win.team, bb.from, bb.play),
+				line: bb.A + lineOf(bb.play),
+				top: bb.top,
+				r: bb.r,
+				team: trR.team,
+				P: p,
+				go,
+				was: runSpotOf(trR, bb.top),
+				others,
+				seed: hash01(win.shooter * 61 + 17, Math.round(R)),
+			});
+			if (pick) {
+				boardOnBall(tl, bb, pick, attacks(win.team), -Math.PI * 2 * BACKSPIN);
+				shotA = pick.A;
+				// Up for it as high as it is, from where he is - or, off the
+				// floor, a hand down to it on the hop.
+				const was = trR.acts.find(
+					(a) => a.anim === "board" && a.t0 < bb.top && a.t1 > bb.top,
+				);
+				trR.acts = trR.acts.filter(
+					(a) =>
+						!(
+							(a.anim === "board" ||
+								a.anim === "snatch" ||
+								a.anim === "pickup") &&
+							a.t0 < bb.top + 100 &&
+							a.t1 > bb.top - 100
+						),
+				);
+				if (pick.hop) {
+					trR.acts.push({
+						t0: bb.top - SNATCH_MS[0],
+						t1: bb.top + SNATCH_MS[1],
+						anim: "snatch",
+						look: { x: pick.C.x, y: pick.C.y },
+					});
+				} else {
+					const h = Math.min(
+						BOARD_UP_MS - 40,
+						Math.sqrt((2 * pick.peak) / GRAVITY) * 1000,
+					);
+					trR.acts.push({
+						...(was ?? { anim: "board" as const, reach: true as const }),
+						t0: bb.top - BOARD_UP_MS,
+						t1: bb.top - BOARD_UP_MS + BOARD_JUMP_MS,
+						look: pick.tip
+							? { x: pick.tip.at.x, y: pick.tip.at.y }
+							: { ...rim },
+						jump: [
+							(BOARD_UP_MS - h) / BOARD_JUMP_MS,
+							(BOARD_UP_MS + h) / BOARD_JUMP_MS,
+							pick.peak,
+						],
+					});
+				}
+				trR.acts.sort((a, b) => a.t0 - b.t0);
+				// The director's men up with him and reaching for it where it
+				// came down for him: theirs no longer (see the rival, below).
+				for (const pid of pids) {
+					const tr = tl.tracks.get(pid);
+					if (!tr || pid === bb.r) {
+						continue;
+					}
+					tr.acts = tr.acts.filter(
+						(a) =>
+							!(
+								(a.anim === "rebound" || a.anim === "reach") &&
+								a.t0 > R &&
+								a.t0 < bb.top + BOARD_AFTER
+							),
+					);
+				}
+				// The nearest of theirs to where he goes up goes up with him -
+				// at it, to a stride off it on his side, not stood watching.
+				let rival: { pid: number; to: Pt } | undefined = pick.tip
+					? { pid: pick.tip.pid, to: pick.tip.spot }
+					: undefined;
+				let near = pick.tip ? -1 : BOARD_RIVAL;
+				for (const m of others) {
+					if (m.team === trR.team || m.pid === win.shooter) {
+						continue;
+					}
+					const q = m.at(bb.top);
+					const d = Math.hypot(q.x - pick.spot.x, q.y - pick.spot.y);
+					if (d < near) {
+						near = d;
+						const k2 = Math.max(BOARD_BESIDE, d) / (d || 1);
+						rival = {
+							pid: m.pid,
+							to: {
+								x: pick.spot.x + (q.x - pick.spot.x) * k2,
+								y: pick.spot.y + (q.y - pick.spot.y) * k2,
+							},
+						};
+					}
+				}
+				// Down on the floor first: every man near it breaks for it at
+				// once - in to a stride or two off it - rather than stood
+				// watching it bounce (NBA: 0.7 within 15 ft under 2 ft/s while
+				// it is loose; ours were 1.1-2.2).
+				const goers: { pid: number; to: Pt; from: number; key: number }[] = [];
+				if (pick.hop) {
+					const F = pick.hop.F;
+					for (const m of others) {
+						if (m.pid === rival?.pid) {
+							continue;
+						}
+						const q = m.at(pick.hop.land);
+						const d = Math.hypot(q.x - F.x, q.y - F.y);
+						if (d >= BOARD_LOOSE || d <= BOARD_LOOSE_NEAR) {
+							continue;
+						}
+						const k2 = Math.max(BOARD_LOOSE_NEAR, d * BOARD_LOOSE_IN) / d;
+						goers.push({
+							pid: m.pid,
+							to: { x: F.x + (q.x - F.x) * k2, y: F.y + (q.y - F.y) * k2 },
+							from: Math.max(R, pick.hop.land - BOARD_LOOSE_READ),
+							key: bb.top,
+						});
+					}
+				}
+				board = {
+					r: bb.r,
+					pick,
+					go,
+					top: bb.top,
+					...(rival ? { rival } : {}),
+					goers,
+				};
+			}
+		}
+	}
 	const glassTill =
 		shotA === undefined ||
 		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) < GLASS_FROM
@@ -1459,15 +1746,9 @@ export const spliceFloor = (
 				}
 			}
 		}
-		const o0 = offOf(tr, R);
-		const f0 = floorOf(k, R);
+		const { p, v } = startOf(k, tr);
 		const f1 = floorOf(k, R - 100);
 		const o1 = offOf(tr, R - 100);
-		const p = { x: f0.x - o0.x, y: f0.y - o0.y };
-		const v = {
-			x: (f0.x - o0.x - (f1.x - o1.x)) / 0.1,
-			y: (f0.y - o0.y - (f1.y - o1.y)) / 0.1,
-		};
 		const gR = runSpotOf(tr, R);
 		const moved =
 			heldTill === undefined ? undefined : { x: p.x - gR.x, y: p.y - gR.y };
@@ -1575,6 +1856,79 @@ export const spliceFloor = (
 						),
 				);
 			}
+		}
+		// THE BOARD's man: on as he was going, then straight to the spot he
+		// goes up from at an even run - there a stride before he does, and
+		// held to it exactly (see the chase, below) - and once he is down
+		// with it, eased back onto where the director has him.
+		if (board && pid === board.r) {
+			const { spot } = board.pick;
+			// (On as he was going a beat, easing off it as he sets off.)
+			const base = (t: number): Pt => {
+				const s2 = BOARD_COAST * (1 - Math.exp(-(t - R) / 1000 / BOARD_COAST));
+				return { x: p.x + v.x * s2, y: p.y + v.y * s2 };
+			};
+			const by = board.top - BOARD_STRIDE_MS;
+			const go = Math.min(board.go, by - 150);
+			const down =
+				board.top +
+				(board.pick.hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS);
+			const D = dirAt(down);
+			const ms = Math.min(
+				SETTLE_MOST,
+				Math.max(SETTLE, Math.hypot(spot.x - D.x, spot.y - D.y) * SETTLE_FT),
+			);
+			spotAt = (t: number): Pt => {
+				if (t <= by) {
+					const q = base(t);
+					const w = evenRun(Math.max(0, Math.min(1, (t - go) / (by - go))));
+					return { x: q.x + (spot.x - q.x) * w, y: q.y + (spot.y - q.y) * w };
+				}
+				if (t <= down) {
+					return spot;
+				}
+				const g = dirAt(t);
+				const w = ease(Math.min(1, (t - down) / ms));
+				return {
+					x: spot.x + (g.x - spot.x) * w,
+					y: spot.y + (g.y - spot.y) * w,
+				};
+			};
+			glassEnd = down + ms;
+		}
+		// (And the nearest of theirs at it with him, see above: back on his
+		// way once it is had.)
+		const goer =
+			board?.rival?.pid === pid
+				? {
+						to: board.rival.to,
+						// (A tip: up for it as it comes down to him.)
+						key: board.pick.tip?.t ?? board.top,
+						from: undefined,
+					}
+				: board?.goers.find((g) => g.pid === pid);
+		if (board && goer) {
+			const was = spotAt;
+			const { to, key } = goer;
+			const at0 = was(key);
+			const gap = { x: to.x - at0.x, y: to.y - at0.y };
+			const t0 = goer.from ?? Math.max(R, key - BOARD_RIVAL_MS);
+			const t1 = Math.max(t0 + 100, key - BOARD_UP_MS);
+			const t2 = key + BOARD_AFTER;
+			const t3 = t2 + BOARD_RIVAL_MS;
+			spotAt = (t: number): Pt => {
+				const q = was(t);
+				const w =
+					t <= t0 || t >= t3
+						? 0
+						: t < t1
+							? ease((t - t0) / Math.max(1, t1 - t0))
+							: t <= t2
+								? 1
+								: 1 - ease((t - t2) / (t3 - t2));
+				return { x: q.x + gap.x * w, y: q.y + gap.y * w };
+			};
+			glassEnd = Math.max(glassEnd, t3);
 		}
 		const end = Math.max(
 			heldTill === undefined
@@ -1837,6 +2191,15 @@ export const spliceFloor = (
 					c.v = { x: (c.v.x * CHASE_TOP) / vl, y: (c.v.y * CHASE_TOP) / vl };
 				}
 				c.p = { x: c.p.x + c.v.x * dt, y: c.p.y + c.v.y * dt };
+				// (THE BOARD's man on his way exactly, not chasing it.)
+				if (c.tr.pid === board?.r && t <= c.glass) {
+					const q = c.spotAt(t);
+					c.v = {
+						x: (q.x - c.p.x + c.v.x * dt) / dt,
+						y: (q.y - c.p.y + c.v.y * dt) / dt,
+					};
+					c.p = q;
+				}
 				// (Going on as he was, not on off the floor.)
 				if (t <= c.react) {
 					for (const [q, top] of [
@@ -1870,7 +2233,12 @@ export const spliceFloor = (
 					y: r.y + o.y,
 					dx: d.x + o.x,
 					dy: d.y + o.y,
-					w: c.done || (pid === win.shooter && t < R + CHASE_UP) ? 0 : 1,
+					w:
+						c.done ||
+						(pid === win.shooter && t < R + CHASE_UP) ||
+						(pid === board?.r && t <= c.glass)
+							? 0
+							: 1,
 				};
 			});
 			for (let i = 0; i < drawn.length; i++) {
@@ -1983,6 +2351,56 @@ export const spliceFloor = (
 		for (const pid of glassed.keys()) {
 			chasers.get(pid)!.tr.acts.sort((x, y) => x.t0 - y.t0);
 		}
+	}
+	// THE BOARD's man of theirs at it with him: up with him, a hand at it -
+	// out of any box-out then.
+	const rv = board?.rival ? tl.tracks.get(board.rival.pid) : undefined;
+	const tip = board?.pick.tip;
+	if (board && rv && tip) {
+		// (Up for it as it comes down to him, a fingertip to it at the top.)
+		const t0 = tip.t - BOARD_UP_MS;
+		const t1 = t0 + BOARD_JUMP_MS;
+		const h = Math.min(
+			BOARD_UP_MS - 40,
+			Math.sqrt((2 * tip.peak) / GRAVITY) * 1000,
+		);
+		rv.acts = rv.acts.filter((a) => a.t1 <= t0 || a.t0 >= t1);
+		rv.acts.push({
+			t0,
+			t1,
+			anim: "rebound",
+			look: { ...rim },
+			jump: [
+				(BOARD_UP_MS - h) / BOARD_JUMP_MS,
+				(BOARD_UP_MS + h) / BOARD_JUMP_MS,
+				tip.peak,
+			],
+			reach: true,
+		});
+		rv.acts.sort((a, b) => a.t0 - b.t0);
+	} else if (board && rv) {
+		const t0 = board.pick.hop
+			? board.top - REACH_LEAD
+			: board.top - BOARD_UP_MS - BOARD_LATE;
+		const t1 = board.pick.hop ? board.top + REACH_AFTER : t0 + RIVAL_MS;
+		rv.acts = rv.acts.filter((a) => a.t1 <= t0 || a.t0 >= t1);
+		rv.acts.push(
+			board.pick.hop
+				? {
+						t0,
+						t1,
+						anim: "reach",
+						look: { x: board.pick.C.x, y: board.pick.C.y },
+					}
+				: {
+						t0,
+						t1,
+						anim: "rebound",
+						look: { ...rim },
+						jump: [0.12, 0.93, (GRAVITY * ((RIVAL_MS * 0.81) / 1000) ** 2) / 8],
+					},
+		);
+		rv.acts.sort((a, b) => a.t0 - b.t0);
 	}
 	const touched: Track[] = [];
 	for (const [k, pid] of pids.entries()) {
@@ -2110,7 +2528,12 @@ export const spliceFloor = (
 			}
 			// (To the glass: at his pace - the way he faces his own, eyes on
 			// it, see evaluate.ts shownSteps.)
-			const gl = glassed.get(pid);
+			const gl =
+				board?.r === pid
+					? {
+							till: board.top - (board.pick.hop ? SNATCH_MS[0] : BOARD_UP_MS),
+						}
+					: glassed.get(pid);
 			if (gl && t > R && t <= gl.till) {
 				const i = Math.min(
 					samples.length - 1,
@@ -2433,9 +2856,17 @@ export const withFloor = (
 	players: readonly CourtPlayer[],
 	seed: number,
 	nets?: Nets,
+	// (The game's, for how its lines are worded - see finishOf.)
+	gid: number | undefined = seed,
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
+	// (As the director has it - the same line, the same game: a missed
+	// jumper's or a miss in close's wording is the same either way.)
+	const finishAt = (w: ShotWindow): Finish | undefined => {
+		const e = w.res === undefined ? undefined : events[w.res];
+		return e ? finishOf(e, gid, "male") : undefined;
+	};
 	// (How good a rebounder each is, for the glass - see glass.ts.)
 	const rebOf = (pid: number, key: RatingKey) =>
 		key === "reb" ? levelOf(rated.get(pid), ["reb"]) : undefined;
@@ -2464,8 +2895,12 @@ export const withFloor = (
 						)
 					: undefined;
 			if (frames) {
-				spliceFloor(tl, { ...first, ta }, frames, (pid, key) =>
-					levelOf(rated.get(pid), [key]),
+				spliceFloor(
+					tl,
+					{ ...first, ta },
+					frames,
+					(pid, key) => levelOf(rated.get(pid), [key]),
+					finishAt(first),
 				);
 				handsOnFloor(
 					tl,
@@ -2523,7 +2958,7 @@ export const withFloor = (
 		) {
 			continue;
 		}
-		spliceFloor(tl, win, s.frames, rebOf);
+		spliceFloor(tl, win, s.frames, rebOf, finishAt(win));
 		played.push([win.ta, win.release]);
 	}
 	return { played, tried: wins.length };

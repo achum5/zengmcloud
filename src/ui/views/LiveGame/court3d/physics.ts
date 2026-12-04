@@ -352,6 +352,10 @@ export type ShotWant = {
 	kinds?: ShotKind[];
 	// Off the rim, toward whom (where the rebound is caught).
 	toward?: Pt;
+	// Off the rim, how well it comes off (less is better, about 0 to 2):
+	// instead of `toward` - from the shot, and where it comes down through a
+	// rebounder's reach (see fallsAt).
+	rate?: (f: FoundShot, down: Pt) => number;
 	// A miss that has to leave the rim with the ball still over the floor -
 	// somebody gets a hand to it before it goes anywhere.
 	inPlay?: boolean;
@@ -432,6 +436,72 @@ export const findShot = (
 	rand: () => number,
 	tries = 48,
 ): FoundShot | undefined => {
+	let best: { f: FoundShot; score: number } | undefined;
+	let fallback: FoundShot | undefined;
+	for (const f of shotTries(side, from, flight, want, rand, tries)) {
+		const { play, kind } = f;
+		fallback ??= f;
+		const right = !want.kinds || want.kinds.includes(kind);
+		if (want.made) {
+			if (right && play.decided <= MAKE_MS) {
+				return f;
+			}
+			// (Round and round the rim before it drops - or not the look asked
+			// for: only if nothing better goes in, and the quickest of them.)
+			const score = (right ? 0 : 1) + play.decided / 1000;
+			if (!best || score < best.score) {
+				best = { f, score };
+			}
+			continue;
+		}
+		// Off the rim: toward the rebound - coming down near the man who gets
+		// it, as it falls into a rebounder's reach - and decided soon enough.
+		// (Missed the way it was to miss, first.) Or as `rate` has it.
+		let score =
+			(right ? 0 : 2) +
+			(want.miss && missStyleOf(side, from, play) !== want.miss ? 1.5 : 0);
+		if (want.rate) {
+			score += want.rate(f, fallsAt(play, REACH));
+		} else if (want.toward) {
+			const down = fallsAt(play, REACH);
+			const dx = down.x - want.toward.x;
+			const dy = down.y - want.toward.y;
+			score += Math.min(2, Math.sqrt(dx * dx + dy * dy) / 6);
+		}
+		score += Math.max(0, play.decided - 1600) / 2000;
+		// (Near enough is good enough.)
+		if (score < 1) {
+			return f;
+		}
+		if (!best || score < best.score) {
+			best = { f, score };
+		}
+	}
+	return best?.f ?? fallback;
+};
+
+// Where a ball off the rim comes down through `z` feet up, on the floor
+// (as it leaves the play at the rim, under gravity).
+export const fallsAt = (play: ShotPlay, z: number): Pt => {
+	const e = play.end;
+	const drop = Math.max(0, e.p.z - z);
+	const tau =
+		(e.v.z + Math.sqrt(Math.max(0, e.v.z * e.v.z + 2 * GRAVITY * drop))) /
+		GRAVITY;
+	return { x: e.p.x + e.v.x * tau, y: e.p.y + e.v.y * tau };
+};
+
+// Each of `tries` shots tried (see findShot) that plays out at the rim the
+// way `want` says it has to - made or missed, not in the net, an air ball
+// only when it is to be one, in play when it has to be - in the order tried.
+export function* shotTries(
+	side: Side,
+	from: Pt3,
+	flight: [number, number],
+	want: ShotWant,
+	rand: () => number,
+	tries = 48,
+): Generator<FoundShot> {
 	const cx = rimX(side);
 	const cy = COURT_H / 2;
 	const dir = attackDir(side);
@@ -441,8 +511,6 @@ export const findShot = (
 	// Along the shot, and across it.
 	const ax = hx / far;
 	const ay = hy / far;
-	let best: { f: FoundShot; score: number } | undefined;
-	let fallback: FoundShot | undefined;
 	for (let k = 0; k < tries; k++) {
 		// Tight round the middle at first, wider as it goes - wide of it to
 		// miss. Sometimes off the glass: aimed at the square above the rim.
@@ -574,44 +642,6 @@ export const findShot = (
 			play,
 			kind,
 		};
-		fallback ??= f;
-		const right = !want.kinds || want.kinds.includes(kind);
-		if (want.made) {
-			if (right && play.decided <= MAKE_MS) {
-				return f;
-			}
-			// (Round and round the rim before it drops - or not the look asked
-			// for: only if nothing better goes in, and the quickest of them.)
-			const score = (right ? 0 : 1) + play.decided / 1000;
-			if (!best || score < best.score) {
-				best = { f, score };
-			}
-			continue;
-		}
-		// Off the rim: toward the rebound - coming down near the man who gets
-		// it, as it falls into a rebounder's reach - and decided soon enough.
-		// (Missed the way it was to miss, first.)
-		let score =
-			(right ? 0 : 2) +
-			(want.miss && missStyleOf(side, from, play) !== want.miss ? 1.5 : 0);
-		if (want.toward) {
-			const e = play.end;
-			const drop = Math.max(0, e.p.z - REACH);
-			const tau =
-				(e.v.z + Math.sqrt(Math.max(0, e.v.z * e.v.z + 2 * GRAVITY * drop))) /
-				GRAVITY;
-			const dx = e.p.x + e.v.x * tau - want.toward.x;
-			const dy = e.p.y + e.v.y * tau - want.toward.y;
-			score += Math.min(2, Math.sqrt(dx * dx + dy * dy) / 6);
-		}
-		score += Math.max(0, play.decided - 1600) / 2000;
-		// (Near enough is good enough.)
-		if (score < 1) {
-			return f;
-		}
-		if (!best || score < best.score) {
-			best = { f, score };
-		}
+		yield f;
 	}
-	return best?.f ?? fallback;
-};
+}

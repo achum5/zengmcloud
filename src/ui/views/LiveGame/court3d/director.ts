@@ -1,6 +1,7 @@
 import { levelOf, type CourtRatings, type RatingKey } from "./ratings.ts";
 import { type CourtRng, makeCourtRng } from "../courtRng.ts";
 import { fingerprintOf, markOf } from "./takeBack.ts";
+import { lineOf } from "./board.ts";
 import {
 	finishFrom,
 	finishOdds,
@@ -1259,6 +1260,11 @@ const SCRAMBLE_NEAR = 2.6;
 // Of theirs, only the nearest within this (feet) swipes at it in the
 // picture (see scramble).
 const SCRAMBLE_SWIPE = 3.5;
+// A loose ball on the floor: everybody within this far of it (ft) breaks
+// for it - at least this much of the way in (NBA, a loose ball: 0.7 men
+// within 15 ft of it under 2 ft/s; ours 1.1-2.2 stood watching).
+const SCRAMBLE_LOOSE = 15;
+const SCRAMBLE_IN = 0.45;
 // Men going in to the glass end up at least this far apart (feet) - each
 // tried this much further round the rim (radians) till he is.
 const GLASS_APART = 3;
@@ -1880,6 +1886,22 @@ const POKE_FAR = 12;
 // A miss come down with when the sim has it (see Director.caromDue): no
 // sooner off the rim than this (ms).
 const CAROM_LEAST = 350;
+// A miss off the rim for the man who gets it (see caromFor): down into his
+// reach about this long after it leaves the rim (s), and him there at an
+// even pace no faster than this, as NBA rebounders are (ft/s).
+const CAROM_FALL = 0.45;
+const CAROM_PACE = 7;
+// (Taken as soon as one is this good: one that comes down within a few feet
+// of him, nobody of theirs nearer - and the defense in this much nearer the
+// rim than it was as the shot went up.)
+const CAROM_BASE = 0.6;
+// (Not down below a man's reach - this high, ft - more than this long
+// before the sim has it come down with (ms): each this long more as costly
+// as a man of theirs nearer it.)
+const CAROM_LOW = 8;
+const CAROM_SPARE = 150;
+const CAROM_LATE_MS = 400;
+const CAROM_CRASH = 0.75;
 // (Out of bounds off it later than that by more than this (ms), it is not
 // left to go where it would: knocked the nearest way out.)
 const CAROM_LATE = 250;
@@ -3272,8 +3294,10 @@ type ShotPlan = {
 	// Who he dunked on, and who lobbed it to him.
 	defender?: number;
 	lobber?: number;
-	// Who comes down with it, if it misses.
+	// Who comes down with it, if it misses - and how long after the line on
+	// the miss the sim has him come down with it (s, on its clock).
 	rebounder?: number;
+	reboundGap?: number;
 	// The board theirs and, straight after it, the ball taken off them or
 	// the whistle on purpose to stop the clock (see hunterAfter): the man
 	// of ours who does it, and to whom.
@@ -3449,7 +3473,8 @@ class Director {
 	// the picture's was (see clock.ts's lead), and from when it runs on, if
 	// the ball stayed live.
 	private shownClock:
-		{ last: number; lead: number; live: number | undefined } | undefined;
+		| { last: number; lead: number; live: number | undefined }
+		| undefined;
 	// A trip being staged again to come out on the sim's time: the time the
 	// sets are picked for instead of the sim's (less of it, less is run),
 	// how long the ball waits, up the floor, before anything is - or, the
@@ -6621,7 +6646,8 @@ class Director {
 		hand?: Hand,
 	): number {
 		let run:
-			{ move: DribbleMove; t0: number; hand: Hand; n: number } | undefined;
+			| { move: DribbleMove; t0: number; hand: Hand; n: number }
+			| undefined;
 		for (let i = 0; i < n; i++) {
 			const move = this.crossMove(legs, back);
 			if (run && move === run.move) {
@@ -11046,11 +11072,13 @@ class Director {
 							: (b.type === "pass" || b.type === "handoff") &&
 								(b.to === a.who || b.who === a.who),
 					);
-				if (!(
-					run.play.cat === "break" &&
-					(a.style === "jog" || behind()) &&
-					!forBall
-				)) {
+				if (
+					!(
+						run.play.cat === "break" &&
+						(a.style === "jog" || behind()) &&
+						!forBall
+					)
+				) {
 					end = Math.max(end, done);
 				}
 			} else if (a.type === "pass") {
@@ -17085,10 +17113,58 @@ class Director {
 			...(miss ? { miss } : {}),
 			...(plan.rebounder === undefined
 				? { inPlay: true }
-				: {
-						toward: this.towardOf(team, plan.rebounder, dist(P, rim)),
-					}),
+				: { rate: this.caromFor(plan.rebounder, team, plan.reboundGap) }),
 		});
+	}
+
+	// How well a miss comes off for the man who gets the rebound (see
+	// physics.ts ShotWant.rate): down near him - and to him first, not past
+	// a man of theirs nearer it, nor so far he has to sprint (see board.ts:
+	// the same, for the floor's men).
+	private caromFor(
+		r: number,
+		team: Side,
+		// (See ShotPlan.reboundGap: not down out of reach before then, the
+		// ball left on the floor.)
+		gap?: number,
+	): (f: FoundShot, down: Pt) => number {
+		const R = this.posOf(r);
+		const rim = rimPt(team);
+		// (Theirs as the ball comes off: the defense in toward the rim from
+		// where it was as the shot went up - NBA defenders 10-14 ft out were
+		// 7.8 ft from it 0.6 s after it got there, see glass.ts.)
+		const d = other(team);
+		const theirs = this.slots(other(this.teamOf(r))).map((p) => {
+			const Q = this.posOf(p);
+			const k = this.teamOf(p) === d ? CAROM_CRASH : 1;
+			return { x: rim.x + (Q.x - rim.x) * k, y: rim.y + (Q.y - rim.y) * k };
+		});
+		return (f, down) => {
+			const me = dist(R, down);
+			let them = Infinity;
+			for (const Q of theirs) {
+				them = Math.min(them, dist(Q, down));
+			}
+			// (Off the rim and down into his reach: about this long, s.)
+			const span = (f.handoff + f.play.end.t) / 1000 + CAROM_FALL;
+			let late = 0;
+			if (gap !== undefined) {
+				const e = f.play.end;
+				const drop = Math.max(0, e.p.z - CAROM_LOW);
+				const tau =
+					(e.v.z + Math.sqrt(e.v.z * e.v.z + 2 * GRAVITY * drop)) / GRAVITY;
+				const low = f.handoff + e.t + tau * 1000;
+				const due = f.handoff + lineOf(f.play) + gap * 1000;
+				late = Math.max(0, due - CAROM_SPARE - low) / CAROM_LATE_MS;
+			}
+			return (
+				late +
+				CAROM_BASE +
+				Math.min(2.5, me / 8) +
+				Math.max(0, me - them - 1) / 2 +
+				Math.max(0, me / span - CAROM_PACE) / 3
+			);
+		};
 	}
 
 	// How one in close misses: off the front of the rim mostly, long off the
@@ -19611,7 +19687,7 @@ class Director {
 		const caught = this.chaseDown(r, start, F, land, h0, vel, out);
 		if (caught !== undefined) {
 			if (!out) {
-				this.scramble(r, caught, this.posOf(r), t);
+				this.scramble(r, caught, this.posOf(r), t, true);
 			}
 			return caught;
 		}
@@ -19634,7 +19710,7 @@ class Director {
 			"hold",
 			BURST,
 		);
-		this.scramble(r, got, this.posOf(r), t);
+		this.scramble(r, got, this.posOf(r), t, true);
 		return got + 150;
 	}
 
@@ -19643,7 +19719,15 @@ class Director {
 	// the man who gets it, theirs with a hand out at it - rather than stood
 	// there watching. (Not one busy with anything else, or on his way
 	// somewhere.)
-	private scramble(r: number, tc: number, at: Pt, loose: number) {
+	private scramble(
+		r: number,
+		tc: number,
+		at: Pt,
+		loose: number,
+		// Down on the floor first: everybody near enough breaks for it (see
+		// SCRAMBLE_LOOSE).
+		floor = false,
+	) {
 		const t0 = Math.min(
 			tc - SCRAMBLE_MS,
 			Math.max(tc - SCRAMBLE_MAX, loose + READ_MS),
@@ -19678,14 +19762,16 @@ class Director {
 			}
 			const P = this.posAt(p, t0);
 			const d = dist(P, at);
-			if (d > SCRAMBLE_FT) {
+			if (d > (floor ? SCRAMBLE_LOOSE : SCRAMBLE_FT)) {
 				continue;
 			}
 			this.letGo(p, t0, true);
 			const face = (at.x >= P.x ? 1 : -1) as 1 | -1;
 			if (d > SCRAMBLE_NEAR + 0.5) {
 				const u = unitVec(P, at);
-				const k = Math.min(SCRAMBLE_STEP, d - SCRAMBLE_NEAR);
+				const k = floor
+					? d - Math.max(SCRAMBLE_NEAR, d * (1 - SCRAMBLE_IN))
+					: Math.min(SCRAMBLE_STEP, d - SCRAMBLE_NEAR);
 				this.goBy(
 					p,
 					clampPt({ x: P.x + u.x * k, y: P.y + u.y * k }),
@@ -19884,6 +19970,22 @@ class Director {
 			zone !== "three" &&
 			this.teamOf(next.pid) === team
 			? next.pid
+			: undefined;
+	}
+
+	// How long after the line at `idx` the sim has the rebound off it come
+	// down with (s, on its clock - see caromDue).
+	private reboundGapOf(idx: number): number | undefined {
+		const e = this.events[idx];
+		const next = this.peek(idx, 3).find(
+			(x) => x.e.type !== "sub" && x.e.type !== "foulOut",
+		)?.e;
+		return next &&
+			(next.type === "drb" || next.type === "orb") &&
+			typeof e?.clock === "number" &&
+			typeof next.clock === "number" &&
+			next.clock <= e.clock
+			? e.clock - next.clock
 			: undefined;
 	}
 
@@ -20787,6 +20889,7 @@ class Director {
 					finish: this.finishFor(e),
 					defender: typeof e.pidDefense === "number" ? e.pidDefense : undefined,
 					rebounder: this.reboundBy(i),
+					reboundGap: this.reboundGapOf(i),
 				};
 				const shot = this.stageShot(
 					shooterTeam,
@@ -35659,7 +35762,7 @@ const compileHere = (
 		}
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
-			const { played } = withFloor(tl, events, players, gid ?? 0, nets);
+			const { played } = withFloor(tl, events, players, gid ?? 0, nets, gid);
 			// (Each man's own dribble moves through the rest - see
 			// ownMovesOffFloor.)
 			if (nets && step && possession) {
