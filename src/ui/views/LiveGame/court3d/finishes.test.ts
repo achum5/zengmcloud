@@ -1,9 +1,12 @@
 import { assert, describe, test } from "vitest";
+import { finishFrom, finishOdds, type FinishIn } from "./finishes.ts";
 import { LAYUPS } from "./poses.ts";
 import { compile } from "./testGame.ts";
 
+const oddsOf = (f: FinishIn) => Object.fromEntries(finishOdds(f));
+
 describe("3D finishes at the rim", () => {
-	test("layups come in every kind - never one canned move", () => {
+	test("layups come in every kind - mostly laid up, as in the NBA", () => {
 		const count = new Map<string, number>();
 		let all = 0;
 		for (const seed of ["f1", "f2", "f3", "f4", "f5"]) {
@@ -18,13 +21,44 @@ describe("3D finishes at the rim", () => {
 			}
 		}
 		assert.isAbove(all, 60);
+		const share = (anim: string) => (count.get(anim) ?? 0) / all;
+		// (NBA 2015-16: 84% laid up - off one foot or two - 8% finger rolls,
+		// 9% reverses.)
+		assert.isAbove(share("layup"), 0.45);
 		for (const anim of LAYUPS) {
-			// (A reverse only off the baseline: fewer of them.)
-			assert.isAtLeast(
-				(count.get(anim) ?? 0) / all,
-				anim === "reverseLayup" ? 0.02 : 0.05,
-				anim,
-			);
+			assert.isAtMost(share(anim), share("layup"), anim);
 		}
+		assert.isAbove(share("fingerRoll"), 0.02);
+		assert.isAtMost(share("scoop"), 0.08);
 	}, 120_000);
+
+	test("how he comes in picks the finish: fast for a finger roll, the baseline for a reverse, a stop for a power layup", () => {
+		const base: FinishIn = { pace: 9, from: 20, stopped: false };
+		const fast = oddsOf({ ...base, pace: 15 });
+		const slow = oddsOf({ ...base, pace: 4 });
+		assert.isAbove(fast.fingerRoll!, slow.fingerRoll!);
+		const baseline = oddsOf({ ...base, from: 90 });
+		const straight = oddsOf({ ...base, from: 0 });
+		assert.isAbove(baseline.reverseLayup!, 4 * straight.reverseLayup!);
+		const stopped = oddsOf({ ...base, pace: 1, stopped: true });
+		const moving = oddsOf(base);
+		assert.isAbove(stopped.powerLayup!, 0.4);
+		assert.isBelow(moving.powerLayup!, 0.1);
+		// (Coming in where there is no room to go under: no reverse.)
+		assert.strictEqual(
+			Object.fromEntries(finishOdds({ ...base, from: 90 }, false)).reverseLayup,
+			0,
+		);
+	});
+
+	test("where he picks it up from is measured round from straight on", () => {
+		const rim = { x: 88.75, y: 25 };
+		assert.closeTo(finishFrom({ x: 70, y: 25 }, rim), 0, 1e-9);
+		assert.closeTo(finishFrom({ x: 88.75, y: 10 }, rim), 90, 1e-9);
+		assert.closeTo(
+			finishFrom({ x: 5.25 + 10, y: 35 }, { x: 5.25, y: 25 }),
+			45,
+			1e-9,
+		);
+	});
 });

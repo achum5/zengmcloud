@@ -2794,9 +2794,325 @@ const CROSS_BACK_WRAP: [number, Pose][] = CROSS_BACK.map(([u, q]) => [
 	},
 ]);
 
-// Every finish at the rim off one foot starts and ends the same way: the
-// last stride in, and coming back down - the knee letting down, the arm
-// following through past his face.
+// THE FINISH AT THE RIM, as NBA men lay it in (2K26's layup packages, and
+// film): the dribble picked up a stride out, the last step - off his left
+// foot for his right hand - planted long out in front of him, heel first,
+// and the body carried on over it; his right knee driven up as he goes up
+// off it, the ball carried up past his face in both hands, his left coming
+// off it near the top to keep his man off, the right arm reaching all the
+// way out and up to the glass; let go at the top, the wrist flicked after
+// it; down onto the foot he went up off, then the other, still going.
+// Every finish is a pair: its LEGS (one foot, both, a hop) and its ARMS (how
+// it goes up and off). (Fractions of the act: off the floor at 0.24, let go
+// at 0.6 - 0.5 a floater - down at 0.93, as the director has it.)
+type FinishRow = [number, Partial<Pose>];
+const FINISH_LEG_KEYS: (keyof Pose)[] = [
+	"hipN",
+	"kneeN",
+	"hipF",
+	"kneeF",
+	"toe",
+	"wide",
+	"lean",
+];
+// Off one foot: the plant foot out in front at the start and carried past
+// under him to leave the floor behind him (as far as his last stride takes
+// him: no slide), the other knee swung through and driven up.
+const LEGS_ONE: FinishRow[] = [
+	[0, { hipN: -26, kneeN: 44, hipF: 30, kneeF: 14, toe: 0, lean: 6 }],
+	[0.1, { hipN: 4, kneeN: 88, hipF: 12, kneeF: 38, toe: 0, lean: 9 }],
+	[0.19, { hipN: 60, kneeN: 100, hipF: -8, kneeF: 30, toe: 0.4, lean: 6 }],
+	[0.24, { hipN: 88, kneeN: 98, hipF: -20, kneeF: 14, toe: 1, lean: 3 }],
+	[0.4, { hipN: 100, kneeN: 100, hipF: -12, kneeF: 26, toe: 1, lean: 0 }],
+	[0.52, { hipN: 96, kneeN: 102, hipF: -4, kneeF: 30, toe: 1, lean: -2 }],
+	[0.6, { hipN: 90, kneeN: 98, hipF: -2, kneeF: 32, toe: 1, lean: -2 }],
+	[0.7, { hipN: 70, kneeN: 86, hipF: 2, kneeF: 34, toe: 1, lean: -1 }],
+	[0.8, { hipN: 44, kneeN: 62, hipF: 8, kneeF: 30, toe: 0.8, lean: 1 }],
+	[0.86, { hipN: 28, kneeN: 44, hipF: 14, kneeF: 22, toe: 0.5, lean: 4 }],
+	[0.93, { hipN: 22, kneeN: 52, hipF: 16, kneeF: 44, toe: 0, lean: 10 }],
+	[1, { hipN: 4, kneeN: 30, hipF: 6, kneeF: 30, toe: 0, lean: 7 }],
+];
+// Off both: a jump stop, landed with both feet out in front of him, down
+// low over them - and straight up off the two, legs long under him.
+const LEGS_TWO: FinishRow[] = [
+	[
+		0,
+		{ hipN: 34, kneeN: 52, hipF: 30, kneeF: 48, wide: 0.42, toe: 0, lean: 16 },
+	],
+	[
+		0.13,
+		{ hipN: 58, kneeN: 88, hipF: 56, kneeF: 86, wide: 0.42, toe: 0, lean: 26 },
+	],
+	[0.24, { hipN: 6, kneeN: 10, hipF: 4, kneeF: 8, wide: 0.3, toe: 1, lean: 5 }],
+	[
+		0.4,
+		{ hipN: 18, kneeN: 36, hipF: 12, kneeF: 30, wide: 0.24, toe: 1, lean: 1 },
+	],
+	[
+		0.6,
+		{ hipN: 16, kneeN: 32, hipF: 10, kneeF: 28, wide: 0.24, toe: 1, lean: 0 },
+	],
+	[
+		0.8,
+		{ hipN: 24, kneeN: 26, hipF: 22, kneeF: 24, wide: 0.3, toe: 0.7, lean: 2 },
+	],
+	[
+		0.93,
+		{ hipN: 34, kneeN: 60, hipF: 32, kneeF: 58, wide: 0.4, toe: 0, lean: 14 },
+	],
+	[1, { hipN: 10, kneeN: 32, hipF: 10, kneeF: 32, wide: 0.3, toe: 0, lean: 8 }],
+];
+// A hop into it: the same two feet, on the go - not as deep, nor as long.
+const LEGS_HOP: FinishRow[] = [
+	[
+		0,
+		{ hipN: 26, kneeN: 40, hipF: 22, kneeF: 38, wide: 0.36, toe: 0, lean: 12 },
+	],
+	[
+		0.12,
+		{ hipN: 46, kneeN: 76, hipF: 44, kneeF: 74, wide: 0.36, toe: 0, lean: 20 },
+	],
+	[
+		0.24,
+		{ hipN: 20, kneeN: 22, hipF: 2, kneeF: 10, wide: 0.28, toe: 1, lean: 5 },
+	],
+	[
+		0.4,
+		{ hipN: 70, kneeN: 84, hipF: -6, kneeF: 30, wide: 0.2, toe: 1, lean: 0 },
+	],
+	...LEGS_ONE.slice(5),
+];
+// A floater: up off one foot as a layup, the knee not driven as high.
+const LEGS_FLOAT: FinishRow[] = LEGS_ONE.map(([t, r]) => [
+	t,
+	t > 0.15 && t < 0.85
+		? { ...r, hipN: r.hipN! * 0.8, kneeN: r.kneeN! * 0.9 }
+		: r,
+]);
+// A reverse: leaning away from the rim behind him at the top.
+const LEGS_REVERSE: FinishRow[] = LEGS_ONE.map(([t, r]) => [
+	t,
+	t >= 0.4 && t <= 0.7 ? { ...r, lean: r.lean! - 6 } : r,
+]);
+// THE ARMS. Picked up at his right hip in both hands, up past his chest
+// and face, and - the left hand off it near the top - the right arm all
+// the way up and out to the glass, the wrist cocked behind it, let go and
+// flicked; held up a beat, and down.
+const ARMS_PICK: FinishRow[] = [
+	[0, { shN: 34, elN: 100, abN: 10, wrN: 0, shF: 46, elF: 104, abF: -8 }],
+	[0.1, { shN: 58, elN: 108, abN: 6, wrN: 10, shF: 62, elF: 108, abF: -6 }],
+];
+const ARMS_DOWN: FinishRow[] = [
+	[
+		0.8,
+		{ shN: 140, elN: 24, abN: 4, wrN: -40, shF: 58, elF: 50, abF: 8, tuck: 0 },
+	],
+	[
+		0.86,
+		{ shN: 118, elN: 38, abN: 4, wrN: -26, shF: 48, elF: 50, abF: 6, tuck: 0 },
+	],
+	[
+		0.93,
+		{ shN: 64, elN: 46, abN: 8, wrN: -10, shF: 30, elF: 38, abF: 6, tuck: 0 },
+	],
+	[
+		1,
+		{ shN: 22, elN: 28, abN: 12, wrN: 0, shF: 16, elF: 24, abF: 10, tuck: 0 },
+	],
+];
+const ARMS_OVER: FinishRow[] = [
+	...ARMS_PICK,
+	[0.19, { shN: 96, elN: 88, abN: 4, wrN: 20, shF: 92, elF: 94, abF: -4 }],
+	[0.24, { shN: 116, elN: 70, abN: 4, wrN: 24, shF: 102, elF: 84, abF: 0 }],
+	[
+		0.4,
+		{ shN: 148, elN: 30, abN: 4, wrN: 24, shF: 104, elF: 66, abF: 6, tuck: 1 },
+	],
+	[
+		0.52,
+		{ shN: 164, elN: 8, abN: 4, wrN: 14, shF: 92, elF: 56, abF: 10, tuck: 1 },
+	],
+	[
+		0.6,
+		{ shN: 168, elN: 3, abN: 4, wrN: -10, shF: 84, elF: 54, abF: 12, tuck: 1 },
+	],
+	[
+		0.7,
+		{ shN: 162, elN: 8, abN: 4, wrN: -48, shF: 72, elF: 52, abF: 10, tuck: 1 },
+	],
+	...ARMS_DOWN,
+];
+// A double clutch: up with it high, as if to lay it up - pulled down away
+// from the hand coming at it, held a beat in the air, and reached back up
+// and out to lay it in round him. (Let go just as the plain layup is - so
+// the play has the ball leave his hand where it does either way: see
+// clutchWith.)
+const ARMS_CLUTCH: FinishRow[] = [
+	...ARMS_PICK,
+	[
+		0.2,
+		{ shN: 132, elN: 34, abN: 6, wrN: 30, shF: 108, elF: 40, abF: 0, tuck: 1 },
+	],
+	[
+		0.38,
+		{
+			shN: 54,
+			elN: 104,
+			abN: 18,
+			wrN: 40,
+			shF: 50,
+			elF: 100,
+			abF: 18,
+			tuck: 0,
+		},
+	],
+	...ARMS_OVER.filter(([t]) => t >= 0.52),
+];
+// Under it: carried up palm up, the arm out long and up at the rim, and
+// rolled off his fingertips.
+const ARMS_UNDER: FinishRow[] = [
+	...ARMS_PICK,
+	[0.19, { shN: 84, elN: 84, abN: 2, wrN: 38, shF: 86, elF: 92, abF: -4 }],
+	[0.24, { shN: 100, elN: 66, abN: 2, wrN: 44, shF: 94, elF: 84, abF: 0 }],
+	[0.4, { shN: 128, elN: 30, abN: 2, wrN: 50, shF: 92, elF: 66, abF: 6 }],
+	[0.52, { shN: 142, elN: 10, abN: 2, wrN: 50, shF: 80, elF: 58, abF: 10 }],
+	[0.6, { shN: 148, elN: 4, abN: 2, wrN: 24, shF: 72, elF: 54, abF: 12 }],
+	[0.7, { shN: 150, elN: 4, abN: 2, wrN: -6, shF: 64, elF: 52, abF: 10 }],
+	...ARMS_DOWN,
+];
+// Scooped: the ball swung up from down by his hip, underhand, the arm all
+// but straight, and let go out in front at his head.
+const ARMS_SCOOP: FinishRow[] = [
+	[0, { shN: 28, elN: 70, abN: 10, wrN: 30, shF: 46, elF: 100, abF: -8 }],
+	[0.1, { shN: 22, elN: 46, abN: 10, wrN: 44, shF: 58, elF: 100, abF: -6 }],
+	[0.24, { shN: 40, elN: 28, abN: 8, wrN: 54, shF: 72, elF: 88, abF: 0 }],
+	[0.4, { shN: 88, elN: 18, abN: 6, wrN: 56, shF: 80, elF: 70, abF: 6 }],
+	[0.52, { shN: 116, elN: 12, abN: 4, wrN: 52, shF: 74, elF: 60, abF: 10 }],
+	[0.6, { shN: 128, elN: 8, abN: 4, wrN: 30, shF: 68, elF: 56, abF: 12 }],
+	[0.7, { shN: 136, elN: 8, abN: 4, wrN: 0, shF: 60, elF: 52, abF: 10 }],
+	...ARMS_DOWN,
+];
+// Strong, off both feet: chinned in both hands down low, both arms up with
+// it out of the stop, the left off it at the top.
+const ARMS_POWER: FinishRow[] = [
+	[0, { shN: 66, elN: 112, abN: 8, wrN: 10, shF: 66, elF: 112, abF: -4 }],
+	[0.13, { shN: 72, elN: 120, abN: 8, wrN: 10, shF: 72, elF: 120, abF: -4 }],
+	[0.24, { shN: 112, elN: 76, abN: 4, wrN: 20, shF: 108, elF: 80, abF: 0 }],
+	[
+		0.4,
+		{ shN: 146, elN: 34, abN: 4, wrN: 22, shF: 132, elF: 46, abF: 4, tuck: 1 },
+	],
+	[
+		0.52,
+		{ shN: 162, elN: 10, abN: 4, wrN: 14, shF: 116, elF: 50, abF: 8, tuck: 1 },
+	],
+	[
+		0.6,
+		{ shN: 166, elN: 4, abN: 4, wrN: -10, shF: 100, elF: 52, abF: 10, tuck: 1 },
+	],
+	[
+		0.7,
+		{ shN: 160, elN: 8, abN: 4, wrN: -46, shF: 82, elF: 52, abF: 10, tuck: 1 },
+	],
+	...ARMS_DOWN,
+];
+// A floater: up in front of his face early, pushed up soft and high with
+// the one hand on the way up (let go at 0.5), the wrist flicked after it
+// and held.
+const ARMS_FLOAT: FinishRow[] = [
+	...ARMS_PICK,
+	[0.19, { shN: 104, elN: 86, abN: 4, wrN: 36, shF: 96, elF: 92, abF: -4 }],
+	[0.24, { shN: 116, elN: 74, abN: 4, wrN: 40, shF: 100, elF: 84, abF: 0 }],
+	[
+		0.4,
+		{ shN: 146, elN: 36, abN: 4, wrN: 34, shF: 96, elF: 66, abF: 6, tuck: 1 },
+	],
+	[
+		0.5,
+		{ shN: 158, elN: 14, abN: 4, wrN: 10, shF: 84, elF: 60, abF: 10, tuck: 1 },
+	],
+	[
+		0.6,
+		{ shN: 164, elN: 6, abN: 4, wrN: -36, shF: 72, elF: 56, abF: 12, tuck: 1 },
+	],
+	[
+		0.7,
+		{ shN: 162, elN: 6, abN: 4, wrN: -44, shF: 62, elF: 54, abF: 10, tuck: 1 },
+	],
+	...ARMS_DOWN,
+];
+// His own floater: the same, let go - then his right leg kicked on out in
+// front of him and the other arm out for balance as he comes down, the
+// shooting arm held up through it.
+const LEGS_FLOAT_KICK: FinishRow[] = [
+	...LEGS_FLOAT.filter(([t]) => t <= 0.7),
+	[0.77, { hipN: 76, kneeN: 18, hipF: 6, kneeF: 30, toe: 1, lean: -5 }],
+	[0.86, { hipN: 44, kneeN: 20, hipF: 14, kneeF: 22, toe: 0.5, lean: 0 }],
+	...LEGS_FLOAT.filter(([t]) => t >= 0.93),
+];
+const ARMS_FLOAT_KICK: FinishRow[] = [
+	...ARMS_FLOAT.filter(([t]) => t <= 0.7),
+	[
+		0.8,
+		{ shN: 150, elN: 16, abN: 4, wrN: -40, shF: 64, elF: 30, abF: 44, tuck: 0 },
+	],
+	...ARMS_DOWN.filter(([t]) => t >= 0.86),
+];
+const rowAt = (rows: FinishRow[], u: number, k: keyof Pose): number => {
+	let prev: [number, number] | undefined;
+	for (const [t, r] of rows) {
+		const v = r[k];
+		if (v === undefined) {
+			continue;
+		}
+		if (t >= u) {
+			if (!prev || t === prev[0]) {
+				return v;
+			}
+			return prev[1] + ((v - prev[1]) * (u - prev[0])) / (t - prev[0]);
+		}
+		prev = [t, v];
+	}
+	return prev ? prev[1] : BASE[k];
+};
+// A finish's keys: its arms (rows, or another act's keys - whatever of the
+// pose they set) on its legs, at every time either has a key.
+const finishKeys = (
+	legs: FinishRow[],
+	arms: FinishRow[] | [number, Pose][],
+	own: Partial<Pose> = {},
+): [number, Pose][] => {
+	const times = [
+		...new Set([...legs.map(([t]) => t), ...arms.map(([t]) => t)]),
+	].sort((a, b) => a - b);
+	const full = arms.length > 0 && Object.keys(arms[0]![1]).length >= 40;
+	return times.map((t) => {
+		const p = full
+			? { ...keyed(arms as [number, Pose][], t) }
+			: pose(
+					Object.fromEntries(
+						(
+							[
+								...new Set(arms.flatMap(([, r]) => Object.keys(r))),
+							] as (keyof Pose)[]
+						).map((k) => [k, rowAt(arms as FinishRow[], t, k)]),
+					),
+				);
+		for (const k of FINISH_LEG_KEYS) {
+			if (
+				t <= legs.at(-1)![0] + 1e-9 &&
+				legs.some(([, r]) => r[k] !== undefined)
+			) {
+				p[k] = rowAt(legs, t, k);
+			}
+		}
+		for (const [k, v] of Object.entries(own) as [keyof Pose, number][]) {
+			p[k] += v;
+		}
+		return [t, p];
+	});
+};
+// (The old keys some of the finishes still draw their arms from.)
 const LAYUP_START = pose({
 	hipN: 10,
 	kneeN: 40,
@@ -2808,53 +3124,10 @@ const LAYUP_START = pose({
 	elF: 95,
 	lean: 14,
 });
-const LAYUP_DOWN: [number, Pose][] = [
-	[
-		0.84,
-		pose({
-			hipN: 40,
-			kneeN: 56,
-			hipF: -4,
-			kneeF: 22,
-			shN: 132,
-			elN: 40,
-			shF: 44,
-			elF: 54,
-			lean: 3,
-			wrN: -40,
-			toe: 0.6,
-		}),
-	],
-	[
-		0.93,
-		pose({
-			hipN: 8,
-			kneeN: 34,
-			hipF: 6,
-			kneeF: 36,
-			shN: 66,
-			elN: 62,
-			shF: 24,
-			elF: 40,
-			lean: 8,
-			wrN: -10,
-		}),
-	],
-	[
-		1,
-		pose({
-			hipN: -2,
-			kneeN: 34,
-			hipF: 10,
-			kneeF: 38,
-			shN: 30,
-			elN: 40,
-			shF: 16,
-			elF: 32,
-			lean: 8,
-		}),
-	],
-];
+const LAYUP_DOWN: [number, Pose][] = finishKeys(
+	LEGS_ONE.slice(-4),
+	ARMS_DOWN,
+).filter(([t]) => t >= 0.8);
 // Up off the left foot, the right knee driving.
 const LAYUP_KNEE = { hipN: 94, kneeN: 102, hipF: -16, kneeF: 24, toe: 1 };
 
@@ -4928,179 +5201,14 @@ export const ANIMS = {
 	layup: {
 		kind: "act",
 		n: 10,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: 10,
-					kneeN: 40,
-					hipF: -20,
-					kneeF: 30,
-					shN: 45,
-					elN: 90,
-					shF: 40,
-					elF: 95,
-					lean: 14,
-				}),
-			],
-			// Up off his left foot, the right knee driving.
-			[
-				0.3,
-				pose({
-					hipN: 94,
-					kneeN: 102,
-					hipF: -16,
-					kneeF: 24,
-					shN: 120,
-					elN: 50,
-					shF: 60,
-					elF: 70,
-					lean: 6,
-					wrN: 30,
-					toe: 1,
-				}),
-			],
-			// At the top, his arm reaching up and out toward the rim, in over
-			// his shoulder (tucked: not swung wide, where seen from the side
-			// it comes down across his face).
-			[
-				0.6,
-				pose({
-					hipN: 88,
-					kneeN: 106,
-					hipF: -10,
-					kneeF: 26,
-					shN: 150,
-					elN: 2,
-					abN: 4,
-					tuck: 1,
-					shF: 70,
-					elF: 60,
-					lean: 0,
-					wrN: 0,
-					toe: 1,
-				}),
-			],
-			[
-				0.72,
-				pose({
-					hipN: 84,
-					kneeN: 104,
-					hipF: -10,
-					kneeF: 26,
-					shN: 152,
-					elN: 2,
-					abN: 4,
-					tuck: 1,
-					shF: 66,
-					elF: 60,
-					lean: 0,
-					wrN: -40,
-					toe: 1,
-				}),
-			],
-			// Coming down: the knee lets down, the hand comes down past his
-			// face.
-			[
-				0.84,
-				pose({
-					hipN: 40,
-					kneeN: 56,
-					hipF: -4,
-					kneeF: 22,
-					shN: 132,
-					elN: 40,
-					shF: 44,
-					elF: 54,
-					lean: 3,
-					wrN: -40,
-					toe: 0.6,
-				}),
-			],
-			[
-				0.93,
-				pose({
-					hipN: 8,
-					kneeN: 34,
-					hipF: 6,
-					kneeF: 36,
-					shN: 66,
-					elN: 62,
-					shF: 24,
-					elF: 40,
-					lean: 8,
-					wrN: -10,
-				}),
-			],
-			[
-				1,
-				pose({
-					hipN: -2,
-					kneeN: 34,
-					hipF: 10,
-					kneeF: 38,
-					shN: 30,
-					elN: 40,
-					shF: 16,
-					elF: 32,
-					lean: 8,
-				}),
-			],
-		],
+		keys: finishKeys(LEGS_ONE, ARMS_OVER),
 	},
 	// The finger roll: carried up under the ball, his arm reaching out long
 	// for the rim with his palm up under it - and rolled off his fingertips.
 	fingerRoll: {
 		kind: "act",
 		n: 10,
-		keys: [
-			[0, LAYUP_START],
-			[
-				0.3,
-				pose({
-					...LAYUP_KNEE,
-					shN: 96,
-					elN: 72,
-					shF: 64,
-					elF: 72,
-					lean: 6,
-					wrN: 50,
-				}),
-			],
-			[
-				0.6,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 88,
-					kneeN: 106,
-					shN: 150,
-					elN: 2,
-					abN: 4,
-					tuck: 1,
-					shF: 52,
-					elF: 60,
-					lean: 0,
-					wrN: 46,
-				}),
-			],
-			[
-				0.72,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 84,
-					kneeN: 104,
-					shN: 156,
-					elN: 2,
-					abN: 4,
-					tuck: 1,
-					shF: 48,
-					elF: 58,
-					lean: 0,
-					wrN: 4,
-				}),
-			],
-			...LAYUP_DOWN,
-		],
+		keys: finishKeys(LEGS_ONE, ARMS_UNDER),
 	},
 	// A double clutch: up with it high, as if to lay it up - pulled down
 	// away from the hand coming at it, held a beat in the air, and reached
@@ -5108,157 +5216,14 @@ export const ANIMS = {
 	layupClutch: {
 		kind: "act",
 		n: 10,
-		keys: [
-			[0, LAYUP_START],
-			[
-				0.2,
-				pose({
-					...LAYUP_KNEE,
-					shN: 132,
-					elN: 34,
-					abN: 6,
-					tuck: 1,
-					shF: 108,
-					elF: 40,
-					lean: 4,
-					wrN: 30,
-				}),
-			],
-			[
-				0.38,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 90,
-					kneeN: 108,
-					shN: 54,
-					elN: 104,
-					abN: 18,
-					shF: 50,
-					elF: 100,
-					abF: 18,
-					lean: 12,
-					tilt: 6,
-					twist: -8,
-					wrN: 40,
-				}),
-			],
-			// (Let go just as the plain layup is - so the play has the ball
-			// leave his hand where it does either way: see clutchWith.)
-			[
-				0.6,
-				pose({
-					hipN: 88,
-					kneeN: 106,
-					hipF: -10,
-					kneeF: 26,
-					shN: 150,
-					elN: 2,
-					abN: 4,
-					tuck: 1,
-					shF: 70,
-					elF: 60,
-					lean: 0,
-					wrN: 0,
-					toe: 1,
-				}),
-			],
-			[
-				0.72,
-				pose({
-					hipN: 84,
-					kneeN: 104,
-					hipF: -10,
-					kneeF: 26,
-					shN: 152,
-					elN: 2,
-					abN: 4,
-					tuck: 1,
-					shF: 66,
-					elF: 60,
-					lean: 0,
-					wrN: -40,
-					toe: 1,
-				}),
-			],
-			...LAYUP_DOWN,
-		],
+		keys: finishKeys(LEGS_ONE, ARMS_CLUTCH),
 	},
 	// A hop into it: a jump stop on both feet, the ball in both hands at his
 	// chest, and up off the two of them - let go just as the plain layup is.
 	layupHop: {
 		kind: "act",
 		n: 10,
-		keys: [
-			[0, LAYUP_START],
-			[
-				0.16,
-				pose({
-					hipN: 34,
-					kneeN: 74,
-					hipF: 36,
-					kneeF: 76,
-					shN: 46,
-					elN: 104,
-					shF: 42,
-					elF: 106,
-					lean: 22,
-					wide: 0.4,
-				}),
-			],
-			[
-				0.3,
-				pose({
-					hipN: 18,
-					kneeN: 30,
-					hipF: 14,
-					kneeF: 26,
-					shN: 118,
-					elN: 56,
-					shF: 96,
-					elF: 66,
-					lean: 6,
-					wrN: 30,
-					toe: 1,
-				}),
-			],
-			[
-				0.6,
-				pose({
-					hipN: 88,
-					kneeN: 106,
-					hipF: -10,
-					kneeF: 26,
-					shN: 150,
-					elN: 2,
-					abN: 4,
-					tuck: 1,
-					shF: 70,
-					elF: 60,
-					lean: 0,
-					wrN: 0,
-					toe: 1,
-				}),
-			],
-			[
-				0.72,
-				pose({
-					hipN: 84,
-					kneeN: 104,
-					hipF: -10,
-					kneeF: 26,
-					shN: 152,
-					elN: 2,
-					abN: 4,
-					tuck: 1,
-					shF: 66,
-					elF: 60,
-					lean: 0,
-					wrN: -40,
-					toe: 1,
-				}),
-			],
-			...LAYUP_DOWN,
-		],
+		keys: finishKeys(LEGS_HOP, ARMS_OVER),
 	},
 	// The floater: up off one foot short of the big, the ball brought up in
 	// front of his face and pushed up soft and high over him with one hand -
@@ -5266,56 +5231,7 @@ export const ANIMS = {
 	floater: {
 		kind: "act",
 		n: 10,
-		keys: [
-			[0, LAYUP_START],
-			[
-				0.3,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 72,
-					kneeN: 92,
-					shN: 112,
-					elN: 84,
-					shF: 92,
-					elF: 74,
-					lean: 4,
-					wrN: 44,
-				}),
-			],
-			[
-				0.5,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 80,
-					kneeN: 98,
-					shN: 158,
-					elN: 14,
-					abN: 4,
-					tuck: 1,
-					shF: 66,
-					elF: 62,
-					lean: 0,
-					wrN: 20,
-				}),
-			],
-			[
-				0.64,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 78,
-					kneeN: 98,
-					shN: 162,
-					elN: 4,
-					abN: 4,
-					tuck: 1,
-					shF: 50,
-					elF: 56,
-					lean: -2,
-					wrN: -34,
-				}),
-			],
-			...LAYUP_DOWN,
-		],
+		keys: finishKeys(LEGS_FLOAT, ARMS_FLOAT),
 	},
 	// His own floater: the same, let go - then his right leg kicked on out
 	// in front of him and the other arm out for balance as he comes down,
@@ -5323,236 +5239,21 @@ export const ANIMS = {
 	floaterKick: {
 		kind: "act",
 		n: 10,
-		keys: [
-			[0, LAYUP_START],
-			[
-				0.3,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 72,
-					kneeN: 92,
-					shN: 112,
-					elN: 84,
-					shF: 92,
-					elF: 74,
-					lean: 4,
-					wrN: 44,
-				}),
-			],
-			[
-				0.5,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 80,
-					kneeN: 98,
-					shN: 158,
-					elN: 14,
-					abN: 4,
-					tuck: 1,
-					shF: 66,
-					elF: 62,
-					lean: 0,
-					wrN: 20,
-				}),
-			],
-			[
-				0.64,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 78,
-					kneeN: 98,
-					shN: 162,
-					elN: 4,
-					abN: 4,
-					tuck: 1,
-					shF: 50,
-					elF: 56,
-					lean: -2,
-					wrN: -34,
-				}),
-			],
-			[
-				0.74,
-				pose({
-					hipN: 70,
-					kneeN: 24,
-					hipF: -10,
-					kneeF: 23,
-					toe: 0.8,
-					shN: 147,
-					elN: 22,
-					abN: 2,
-					tuck: 0.5,
-					wrN: -37,
-					shF: 60,
-					elF: 30,
-					abF: 40,
-					lean: 0.5,
-				}),
-			],
-			...LAYUP_DOWN,
-		],
+		keys: finishKeys(LEGS_FLOAT_KICK, ARMS_FLOAT_KICK),
 	},
 	// Low and quick under a man coming over to block it: the ball swung up
 	// from his hip, underhand, and lifted up off the glass.
 	scoop: {
 		kind: "act",
 		n: 10,
-		keys: [
-			[0, { ...LAYUP_START, shN: 28, elN: 56, wrN: 30, lean: 18 }],
-			[
-				0.3,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 80,
-					kneeN: 96,
-					shN: 66,
-					elN: 28,
-					abN: 20,
-					shF: 52,
-					elF: 74,
-					abF: 30,
-					lean: 14,
-					wrN: 56,
-				}),
-			],
-			[
-				0.6,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 84,
-					kneeN: 100,
-					shN: 124,
-					elN: 12,
-					shF: 72,
-					elF: 50,
-					abF: 34,
-					lean: 6,
-					wrN: 44,
-				}),
-			],
-			[
-				0.72,
-				pose({
-					...LAYUP_KNEE,
-					hipN: 80,
-					kneeN: 100,
-					shN: 140,
-					elN: 8,
-					shF: 64,
-					elF: 52,
-					lean: 4,
-					wrN: 6,
-				}),
-			],
-			...LAYUP_DOWN,
-		],
+		keys: finishKeys(LEGS_ONE, ARMS_SCOOP),
 	},
 	// Strong to the rim: a jump stop, gathered low on both feet, and up off
 	// both with it in both hands - laid up over the front of the rim.
 	powerLayup: {
 		kind: "act",
 		n: 10,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: 34,
-					kneeN: 72,
-					hipF: 34,
-					kneeF: 72,
-					shN: 46,
-					elN: 92,
-					shF: 46,
-					elF: 92,
-					lean: 20,
-					wide: 0.38,
-				}),
-			],
-			[
-				0.3,
-				pose({
-					hipN: 8,
-					kneeN: 18,
-					hipF: 8,
-					kneeF: 18,
-					shN: 118,
-					elN: 54,
-					shF: 116,
-					elF: 56,
-					lean: 6,
-					wide: 0.26,
-					toe: 0.6,
-				}),
-			],
-			[
-				0.6,
-				pose({
-					hipN: 2,
-					kneeN: 10,
-					hipF: 2,
-					kneeF: 12,
-					shN: 160,
-					elN: 14,
-					shF: 156,
-					elF: 16,
-					lean: 0,
-					wide: 0.2,
-					wrN: -6,
-					wrF: -6,
-					toe: 1,
-				}),
-			],
-			[
-				0.72,
-				pose({
-					hipN: 4,
-					kneeN: 12,
-					hipF: 4,
-					kneeF: 14,
-					shN: 162,
-					elN: 10,
-					shF: 150,
-					elF: 22,
-					lean: 0,
-					wide: 0.2,
-					wrN: -36,
-					wrF: -30,
-					toe: 1,
-				}),
-			],
-			[
-				0.86,
-				pose({
-					hipN: 24,
-					kneeN: 44,
-					hipF: 24,
-					kneeF: 46,
-					shN: 104,
-					elN: 40,
-					shF: 96,
-					elF: 44,
-					lean: 4,
-					wide: 0.3,
-					toe: 0.4,
-				}),
-			],
-			[
-				1,
-				pose({
-					hipN: 14,
-					kneeN: 38,
-					hipF: 14,
-					kneeF: 40,
-					shN: 36,
-					elN: 42,
-					shF: 32,
-					elF: 44,
-					lean: 9,
-					wide: 0.32,
-				}),
-			],
-		],
+		keys: finishKeys(LEGS_TWO, ARMS_POWER),
 	},
 	// Two hands: up with it over his head, cocked behind it at the top, then
 	// thrown down over the front of the rim - and hanging on it.
@@ -9583,7 +9284,7 @@ export const ANIMS = {
 	reverseLayup: {
 		kind: "act",
 		n: 10,
-		keys: [
+		keys: finishKeys(LEGS_REVERSE, [
 			[0, LAYUP_START],
 			[
 				0.3,
@@ -9634,7 +9335,7 @@ export const ANIMS = {
 				}),
 			],
 			...LAYUP_DOWN,
-		],
+		]),
 	},
 	// A spin move (the ball in his right hand; mirrored for his left):
 	// planted, then down low and round, and out of it going - bent well over

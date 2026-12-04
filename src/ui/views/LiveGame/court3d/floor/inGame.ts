@@ -24,7 +24,8 @@ import {
 	type Sample,
 	toMoves,
 } from "../stepper.ts";
-import { levelOf } from "../ratings.ts";
+import { levelOf, type RatingKey } from "../ratings.ts";
+import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
 import { learnedFrames, learnedTa } from "../learned/inGame.ts";
@@ -789,6 +790,16 @@ const before = (
 // into it one of these long - see ownMove - on his dribble the last
 // OWN_DRB of it.)
 const OWN_LEAD = 2000;
+// The finishes picked again off the floor's way in (see spliceFloor), and
+// no faster than this (feet a second, a tenth at a time over the last 0.7 s)
+// he all but stopped on the way.
+const REPICKED = new Set<AnimName>([
+	"layup",
+	"fingerRoll",
+	"powerLayup",
+	"scoop",
+]);
+const FINISH_STOPPED = 3;
 const OWN_IN = [400, 550, 700, 850, 1000, 1150, 1300, 1450, 1600];
 const OWN_DRB = 400;
 // No faster than this on his way into it (feet a second) - this, if it can
@@ -1174,6 +1185,8 @@ export const spliceFloor = (
 	tl: CourtTimeline,
 	win: ShotWindow,
 	frames: TapeFrame[],
+	// (How much of a rating a man has, 0-1 - see ratings.ts levelOf.)
+	levels?: (pid: number, key: RatingKey) => number | undefined,
 ): void => {
 	const A = win.ta;
 	const R = win.release;
@@ -1225,6 +1238,45 @@ export const spliceFloor = (
 		const pb = inWin[b]!.p[k]!;
 		return { x: pa[1] + (pb[1] - pa[1]) * u, y: pa[2] + (pb[2] - pa[2]) * u };
 	};
+	// HIS FINISH AT THE RIM, as he comes in on the floor (see finishes.ts):
+	// the director picked it off its own way in - picked again off the
+	// floor's (his pace, where he picked it up, whether he stopped). (Not a
+	// reverse made or unmade: that is where the director takes him.)
+	if (!win.lose) {
+		const k = pids.indexOf(win.shooter);
+		const shot = tl.tracks
+			.get(win.shooter)
+			?.acts.find((a) => a.t0 < R && a.t1 > R && REPICKED.has(a.anim));
+		if (k >= 0 && shot) {
+			const rim = { x: rimX(win.team), y: COURT_H / 2 };
+			const P = floorOf(k, R);
+			const half = floorOf(k, Math.max(A, R - 500));
+			let slowest = Infinity;
+			for (let t = Math.max(A, R - 700); t + 100 <= R; t += 100) {
+				const a = floorOf(k, t);
+				const b = floorOf(k, t + 100);
+				slowest = Math.min(slowest, Math.hypot(b.x - a.x, b.y - a.y) * 10);
+			}
+			const pace =
+				(Math.hypot(P.x - half.x, P.y - half.y) * 1000) /
+				Math.max(100, R - Math.max(A, R - 500));
+			shot.anim = pickFinish(
+				finishOdds(
+					{
+						pace,
+						from: finishFrom(floorOf(k, Math.max(A, R - 1200)), rim),
+						stopped: slowest < FINISH_STOPPED,
+						hgt: levels?.(win.shooter, "hgt"),
+						drb: levels?.(win.shooter, "drb"),
+						spd: levels?.(win.shooter, "spd"),
+						stre: levels?.(win.shooter, "stre"),
+					},
+					false,
+				),
+				hash01(win.shooter, Math.round(shot.t0 / 7)),
+			);
+		}
+	}
 	// (Eased aside as the director had him: kept, so where he is drawn is
 	// the floor's spot.)
 	const offOf = (tr: Track, t: number) => {
@@ -2191,7 +2243,9 @@ export const withFloor = (
 						)
 					: undefined;
 			if (frames) {
-				spliceFloor(tl, { ...first, ta }, frames);
+				spliceFloor(tl, { ...first, ta }, frames, (pid, key) =>
+					levelOf(rated.get(pid), [key]),
+				);
 				handsOnFloor(
 					tl,
 					ta,

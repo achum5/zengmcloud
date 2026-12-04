@@ -42,6 +42,7 @@ import {
 } from "./stepping.ts";
 import {
 	ANIMS,
+	LAYUPS,
 	baseOf,
 	armReaching,
 	mixArm,
@@ -2204,6 +2205,14 @@ const yawTarget = (
 		? carried
 		: planned;
 };
+// The finishes at the rim that keep the way he faced as he left the floor.
+const FINISH_FACING = new Set<AnimName>([
+	...LAYUPS,
+	"layupHop",
+	"layupClutch",
+	"floater",
+	"floaterKick",
+] as AnimName[]);
 const plannedYaw = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -2238,9 +2247,16 @@ const plannedYaw = (
 		}
 	}
 	if (act?.look) {
+		// (Up for a finish at the rim, he faces as he went up the whole way:
+		// carried on past the middle of the rim, not swung round on it in
+		// the air to keep it in front of him.)
+		const from =
+			act.jump && FINISH_FACING.has(act.anim)
+				? spotAt(tr, Math.min(t, act.t0 + act.jump[0] * (act.t1 - act.t0)))
+				: here;
 		// (Turned away first, a shoulder into a man right up on him.)
 		const to = angleTo(
-			here,
+			from,
 			act.turnFrom && t < act.turnFrom.until ? act.turnFrom.look : act.look,
 			fallback,
 		);
@@ -4809,14 +4825,14 @@ const doingNow = (
 				? guardHands(tl, seg.pid, t)
 				: loopPhase(t, fps / a.n, pid);
 		const life:
-			| { anim: AnimName; phase: number; mirror?: boolean }
-			| undefined = jumpBallAt(tl, t)
-			? undefined
-			: anim === "ready" || anim === "stance" || anim === "help"
-				? offBall(tl, tr, t, anim)
-				: anim === "guard" && seg?.kind === "hold"
-					? swipeAt(tl, tr, t, seg.pid)
-					: undefined;
+			{ anim: AnimName; phase: number; mirror?: boolean } | undefined =
+			jumpBallAt(tl, t)
+				? undefined
+				: anim === "ready" || anim === "stance" || anim === "help"
+					? offBall(tl, tr, t, anim)
+					: anim === "guard" && seg?.kind === "hold"
+						? swipeAt(tl, tr, t, seg.pid)
+						: undefined;
 		if (
 			(anim === "ready" ||
 				anim === "stance" ||

@@ -2,6 +2,12 @@ import { levelOf, type CourtRatings, type RatingKey } from "./ratings.ts";
 import { type CourtRng, makeCourtRng } from "../courtRng.ts";
 import { fingerprintOf, markOf } from "./takeBack.ts";
 import {
+	finishFrom,
+	finishOdds,
+	type FinishName,
+	pickFinish,
+} from "./finishes.ts";
+import {
 	inboundCaught,
 	lastCutIn,
 	leadMost,
@@ -1107,10 +1113,13 @@ const SPIN_SHARE = 0.3;
 const SPIN_FROM_FT = 11;
 const SPIN_SHORT = 2.6;
 const SPIN_FTPS = 10;
-// A reverse layup (see the finish at the rim): how often a finish come in
-// along the baseline goes on under the rim to the far side, and how far out
-// past the middle of it there he goes up (feet).
-const REVERSE_SHARE = 0.5;
+// Coming in to a finish at the rim no faster than this (feet a second, at
+// his quickest over the second before he gathers it): stopped - see
+// finishes.ts.
+const FINISH_STOPPED = 3;
+// A reverse layup (see the finish at the rim, and finishes.ts for how
+// often): how far out past the middle of the rim the far side he goes up
+// (feet).
 const REVERSE_OUT = 2.4;
 // ...and the ball, in the hand up and back at the rim, no further behind the
 // middle of it than this as it leaves his hand (feet): clear of the glass.
@@ -3434,8 +3443,7 @@ class Director {
 	// the picture's was (see clock.ts's lead), and from when it runs on, if
 	// the ball stayed live.
 	private shownClock:
-		| { last: number; lead: number; live: number | undefined }
-		| undefined;
+		{ last: number; lead: number; live: number | undefined } | undefined;
 	// A trip being staged again to come out on the sim's time: the time the
 	// sets are picked for instead of the sim's (less of it, less is run),
 	// how long the ball waits, up the floor, before anything is - or, the
@@ -6607,8 +6615,7 @@ class Director {
 		hand?: Hand,
 	): number {
 		let run:
-			| { move: DribbleMove; t0: number; hand: Hand; n: number }
-			| undefined;
+			{ move: DribbleMove; t0: number; hand: Hand; n: number } | undefined;
 		for (let i = 0; i < n; i++) {
 			const move = this.crossMove(legs, back);
 			if (run && move === run.move) {
@@ -11033,13 +11040,11 @@ class Director {
 							: (b.type === "pass" || b.type === "handoff") &&
 								(b.to === a.who || b.who === a.who),
 					);
-				if (
-					!(
-						run.play.cat === "break" &&
-						(a.style === "jog" || behind()) &&
-						!forBall
-					)
-				) {
+				if (!(
+					run.play.cat === "break" &&
+					(a.style === "jog" || behind()) &&
+					!forBall
+				)) {
 					end = Math.max(end, done);
 				}
 			} else if (a.type === "pass") {
@@ -16207,10 +16212,14 @@ class Director {
 			// A floater: one hand, off the wrong foot on the move, let go on the
 			// way up and lofted high.
 			const floater = style === "floater" && !close && !tip;
+			const finish =
+				close && !tip ? this.layupFor(shooter, gather, plan) : undefined;
 			let anim: AnimName = tip
 				? "block"
-				: close
-					? this.layupFor(shooter, gather, plan)
+				: finish
+					? finish === "reverseLayup"
+						? "layup"
+						: finish
 					: floater
 						? "floater"
 						: "shoot";
@@ -16250,7 +16259,7 @@ class Director {
 				depth < 8 &&
 				across >= 2 &&
 				across <= 11 &&
-				hash01(shooter, gather + 3) < REVERSE_SHARE &&
+				finish === "reverseLayup" &&
 				dist(P1, reverseTo) <= REVERSE_REACH;
 			const far = reverseTo;
 			const going = unitVec(P1, far);
@@ -18252,45 +18261,36 @@ class Director {
 		}
 	}
 
-	// Which way he finishes at the rim: mostly laid up off the glass or
-	// rolled in off his fingertips; a big as often strong off two feet; now
-	// and then scooped up underhand under a man coming to block it.
-	private layupFor(shooter: number, t: number, plan: ShotPlan): AnimName {
-		const big = (this.rank.get(shooter) ?? 4) >= 6;
-		const r = hash01(shooter, Math.round(t / 7));
-		const under = plan.kind === "block" || plan.kind === "foul";
-		// (And each man his own touch: some roll it in off their fingers
-		// more, some go up strong with it more - by his ratings, where the
-		// game has them: the craftier at the rim, the softer; the stronger,
-		// the harder he goes up.)
-		const craft = this.level(shooter, "ins", "drb");
-		const strong = this.level(shooter, "stre");
-		const soft =
-			craft !== undefined && strong !== undefined
-				? 0.35 + 1.1 * craft - 0.4 * strong + 0.3 * hash01(shooter, 4409)
-				: 0.5 + hash01(shooter, 4409);
-		const odds: [AnimName, number][] = big
-			? [
-					["powerLayup", 0.42 * (2 - soft)],
-					["layup", 0.36],
-					["fingerRoll", 0.12 * soft],
-					["scoop", 0.14],
-				]
-			: [
-					["layup", 0.36],
-					["fingerRoll", 0.3 * soft],
-					["powerLayup", 0.16 * (2 - soft)],
-					["scoop", under ? 0.3 : 0.22],
-				];
-		const total = odds.reduce((a, [, w]) => a + w, 0);
-		let x = r * total;
-		for (const [anim, w] of odds) {
-			x -= w;
-			if (x <= 0) {
-				return anim;
-			}
+	// Which way he finishes at the rim (see finishes.ts): from how he comes
+	// in to it - his pace over the half second before he lets it go, where
+	// he picked it up from, whether he all but stopped on the way - and what
+	// he is, as NBA men do. (A reverse only where there is the room for one:
+	// see the finish.)
+	private layupFor(shooter: number, t: number, plan: ShotPlan): FinishName {
+		const rim = rimPt(this.teamOf(shooter));
+		// (The director has him gather it stood in his spot, then carries him
+		// in: his pace the drive's before that, at its quickest over the
+		// second before - stood all of it, he was stopped.)
+		let pace = 0;
+		for (let k = t - 1000; k < t; k += 100) {
+			pace = Math.max(
+				pace,
+				dist(this.posAt(shooter, k), this.posAt(shooter, k + 100)) * 10,
+			);
 		}
-		return "layup";
+		return pickFinish(
+			finishOdds({
+				pace,
+				from: finishFrom(this.posAt(shooter, t - 1200), rim),
+				stopped: pace < FINISH_STOPPED,
+				hgt: this.level(shooter, "hgt"),
+				drb: this.level(shooter, "drb"),
+				spd: this.level(shooter, "spd"),
+				stre: this.level(shooter, "stre"),
+				met: plan.kind === "block" || plan.kind === "foul",
+			}),
+			hash01(shooter, Math.round(t / 7)),
+		);
 	}
 
 	// Done shadowing his man (see mark) by t, to go and do something of his

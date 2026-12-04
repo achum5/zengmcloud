@@ -123,7 +123,7 @@ test("each catch held before it goes on, each shot begun with the ball", () => {
 	const quick: string[] = [];
 	const late: string[] = [];
 	let shots = 0;
-	for (const seed of ["a1", "c3"]) {
+	for (const seed of ["a1", "c3", "own"]) {
 		const { events, players } = fakeGame(seed, 120);
 		const input = {
 			events,
@@ -215,7 +215,7 @@ test("his own step-back or hesitation into a pull-up is seen in the game", () =>
 	let hops = 0;
 	const short: string[] = [];
 	const through: string[] = [];
-	for (const seed of ["a1", "c3", "own"]) {
+	for (const seed of ["a1", "c3", "own", "own2", "d4"]) {
 		const { events, players } = fakeGame(seed, 120);
 		const input = {
 			events,
