@@ -255,3 +255,43 @@ test("a game against the team racing it for a place is worth more than one again
 	// Nor for the team out of it.
 	assert.isBelow(worth.get(4)!.win, 0.1 * third.win);
 });
+
+test("a win costs a team out of it what its own pick loses, and a rival's pick held gains from the rival losing", () => {
+	// Team 4 is out of it and holds its own first, worth more the worse it
+	// finishes; team 0 holds team 3's.
+	const teams = [
+		{ tid: 0, cid: 0, strength: 3, won: 50, lost: 20, gamesRemaining: 6 },
+		{ tid: 1, cid: 0, strength: 0, won: 40, lost: 30, gamesRemaining: 6 },
+		{ tid: 2, cid: 0, strength: 0, won: 40, lost: 30, gamesRemaining: 6 },
+		{ tid: 3, cid: 0, strength: -3, won: 25, lost: 45, gamesRemaining: 6 },
+		{ tid: 4, cid: 0, strength: -4, won: 24, lost: 46, gamesRemaining: 6 },
+	];
+	const byPlace = Float64Array.from([0.05, 0.02, 0.01, 0, 0]);
+	const args = {
+		teams,
+		numGamesPlayoffSeries: [7, 7],
+		playIn: false,
+		byConference: false,
+		playoffScale: 1.3,
+		runWeight: 0.25,
+		iterations: 2000,
+		seed: 11,
+	};
+	const without = regularSeasonWinWorth(args);
+	const worth = regularSeasonWinWorth({
+		...args,
+		draft: new Map([
+			[4, [{ originalTid: 4, worth: byPlace }]],
+			[0, [{ originalTid: 3, worth: byPlace }]],
+		]),
+	});
+	assert.strictEqual(without.get(4)!.draft, 0);
+	assert.isBelow(worth.get(4)!.draft, 0);
+	assert.isBelow(worth.get(4)!.win, 0);
+	// Its game against team 3, racing it to the bottom, costs most.
+	assert.isBelow(worth.get(4)!.over.get(3)!, worth.get(4)!.over.get(1)!);
+	// Team 0 wants team 3 to lose: beating it is worth more than before.
+	assert.isAbove(worth.get(0)!.over.get(3)!, without.get(0)!.over.get(3)!);
+	// Teams with no stake are as they were.
+	assert.closeTo(worth.get(1)!.win, without.get(1)!.win, 1e-12);
+});

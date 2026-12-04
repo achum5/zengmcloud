@@ -42,6 +42,7 @@ import {
 	winChance,
 } from "./playThroughOdds.ts";
 import { regularSeasonWinWorth, type WinWorth } from "./winWorth.ts";
+import { draftStakes } from "./draftStakes.ts";
 
 // THE SMART CPU'S PLAY THROUGH INJURIES (owner, 2026-11-30: "set their injury
 // slider at all times to what is most beneficial risk/reward to the team at
@@ -319,7 +320,14 @@ const winWorths = async (now: LeagueNow) => {
 	) {
 		return worthCache.worth;
 	}
-	const teams = [];
+	const teams: {
+		tid: number;
+		cid: number;
+		strength: number;
+		won: number;
+		lost: number;
+		gamesRemaining: number;
+	}[] = [];
 	for (const ts of teamSeasons) {
 		const strength = now.strengths.get(ts.tid);
 		if (strength === undefined) {
@@ -334,6 +342,13 @@ const winWorths = async (now: LeagueNow) => {
 			gamesRemaining: remaining.get(ts.tid) ?? 0,
 		});
 	}
+	// What the draft order does to the picks each CPU team holds.
+	const userTids = g.get("spectator") ? [] : g.get("userTids");
+	const draft = await timed("play through: draft stakes", () =>
+		draftStakes(
+			teams.map((t) => t.tid).filter((tid) => !userTids.includes(tid)),
+		),
+	);
 	const worth = regularSeasonWinWorth({
 		teams,
 		numGamesPlayoffSeries: g.get("numGamesPlayoffSeries", "current"),
@@ -347,6 +362,7 @@ const winWorths = async (now: LeagueNow) => {
 		),
 		iterations: WORTH_ITERATIONS,
 		seed: season * 1009 + games,
+		draft,
 	});
 	worthCache = { key, games, worth };
 	playThroughWatch.onWorth?.(worth, now.strengths);

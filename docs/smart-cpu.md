@@ -3338,6 +3338,7 @@ changes no decision and asks nothing of anyone (`smartCpu/rumors.ts`).
 
   Heat words over each story were tried and left off (owner: "the wording
   should be enough").
+
 - The owner's league to its 2025 deadline: 29 stories.
 - The owner asked whether it gives humans too much of an edge, and kept it
   as is. The trade screen already tells a human what any team would take,
@@ -3391,10 +3392,10 @@ cut that night: owed $153M before, $71M now.
 The owner's 2025 league played on from mid-season to the next opening night
 (two seeds each way):
 
-| | releases | owed in all | owed after their season | $5M+ after their season |
-| --- | --- | --- | --- | --- |
-| before | 19, 19 | $73M, $130M | $28M, $34M | 1, 2 |
-| now | 27, 17 | $94M, $63M | $8M, $5M | 0, 0 |
+|        | releases | owed in all | owed after their season | $5M+ after their season |
+| ------ | -------- | ----------- | ----------------------- | ----------------------- |
+| before | 19, 19   | $73M, $130M | $28M, $34M              | 1, 2                    |
+| now    | 27, 17   | $94M, $63M  | $8M, $5M                | 0, 0                    |
 
 No trade-first deals were made in those runs: the rule does the work. Sim
 time to the opening night was the same (5-7 minutes).
@@ -3539,3 +3540,87 @@ every player in the league before each pick.
 - Time: a moment is 4-5 s on a test machine (about 2 s shopping the pieces,
   0.7 s reading the clock), against 9 s for a whole moment.
 
+## The lottery: COLA and the tiered draw (2026-12-04)
+
+The owner: "making smart cpu handle cola and teired lotto as well as we can
+possibly get them to. they need to be able to be strategic with it." And his
+call on the one lever that changes how games look (2026-12-04): CPU teams
+never bench healthy players to lose. The lottery may move trades, what picks
+are worth and how long a hurt player sits, nothing else.
+
+What was there: COLA was already priced along each team's path (`colaPath`:
+points added, a deep run or a drawn pick costing a share, a traded first out
+of the draw). The tiered lottery's ball table was the game's own odds by
+place (`slotPicks`), but every team's balls were its tier's alone.
+
+- **The tiered bonus, priced** (`outlookSettings.tieredBonus`, `tieredState`,
+  `tieredPaths`, `tieredPicks`). A first's draw counts its team's bonus -
+  12.5% more balls for each straight season without a top 7 pick or a
+  conference finals trip, riding with the pick wherever it goes - against the
+  bonus the other teams in the draw are expected to have by then. Each team's
+  count is carried along its own path: a season in the conference finals
+  (the season sims' finishes) or a top 7 pick (its odds from where its pick
+  is expected to go in, at its own balls) wipes it, any other season adds
+  one. The lottery odds for a team's balls times its tier's against the
+  rest are the game's own (`getDraftLotteryProbs`), kept per league size and
+  ratio. In an arena league with dry spells of 0-4: a team 4 dry reads 1.2
+  times the average's balls, easing back toward 1 over the drafts it likely
+  wins a top 7 pick in; a contender's falls as its conference finals trips
+  wipe it. 1.5 times the balls takes a worst-seven team's top 7 chance from
+  45% to 58%.
+- **The draft in a win's worth** (`smartCpu/draftStakes.ts`,
+  `winWorth.ts` `draft`). What a regular-season win is worth to a team now
+  counts the firsts of this season's draft it holds: each priced at every
+  place its team can go into the draft in, through the lottery as the team
+  reads it (`outlook.lotteryFor`: the game's odds, a COLA team's points, a
+  tiered team's bonus), each pick it can land on priced as the GM prices
+  any pick there (franchise value, the class's own prospects). In the seasons
+  played out, a win more moves the team's place, and its own picks' worth
+  with it - and a team holding a rival's first gains when the rival loses.
+  The title and run part is as before, never below nothing; the draft's part
+  can be. It feeds the one decision made game by game, Play Through Injuries:
+  a team whose wins now cost it more in the draft than they bring sits a hurt
+  man rather than risk him. Tier lines are cliffs (a 2-ball and a 4-ball
+  place are 40 mT apart for a mid team), so on opening night about 18 of 30
+  arena teams read a loss as worth more than a win, playoff teams near a line
+  among them. 15 s a season (stakes priced on the market's view, kept by
+  outlook while a team holds the same players and picks).
+- **The COLA opt-out** (`smartCpu/colaOptOut.ts`). As the lottery phase
+  opens, each CPU team holding its own first weighs sitting out the draw:
+  franchise value with its points carried along a path that sits it out and
+  charges the penalty (`colaPaths` `optOut`) against the path in the draw. It
+  opts out when that gains more than 0.002 titles, logged on the Draft Lottery
+  page like a human's. With ordinary classes it never pays: in an arena
+  league with stockpiles up to 10,000 every team lost 1-16 mT by sitting out.
+  It is for a stockpile facing a weak class with strong ones behind it.
+- `finalPlaces` orders a tiered league's teams by record outside the
+  conference finals, as the draw does.
+
+**Measured** (`src/test/smart/lotteryAbProbe.test.ts`, arena leagues, half
+the teams each way and the other half each way round, seasons paired):
+
+| arena 411, tiered, 8 seasons x 2 | titles | series won | playoff trips | own top 7 picks | win%  |
+| -------------------------------- | ------ | ---------- | ------------- | --------------- | ----- |
+| the draft in a win's worth       | 12     | 146        | 134           | 54              | 0.503 |
+| without                          | 4      | 94         | 122           | 58              | 0.497 |
+
+- Only the draft in a win's worth differed (`LA_ONLY=stakes`; the bonus and
+  the opt-out on for everybody). 6 titles to 2 in seasons 1-4 and again in
+  5-8; each half of the league did better with it than without, in every
+  season from the third. They won a little more, not less, and landed fewer
+  of their own top 7 picks: what changed is that hurt players on teams with
+  little to play for sat rather than risk being hurt again.
+- A first comparison of all three together (arena 401, two seasons paired)
+  was even: win% within 1 point either way. Unpaired counts (one run's two
+  halves against each other) said the new half lost more - but the halves
+  started unequal, and the same half lost as much without it.
+- COLA was not compared paired. A COLA season with everything on ran clean
+  in 23 minutes (stakes 15 s, the opt-out 3 s); no team opted out in its
+  first season, every team holding only 1,000 points.
+
+**Seen, not this work's:** the tiered lottery sims (43 Smart CPU seasons,
+/mnt/project-files/tiered-lottery/smart-cpu-sims.md) had 1-4 teams a league
+win 4-8 top 7 picks of their own and miss the playoffs for 13-15 seasons. In
+arena 411 27 of 28 top 7 picks were still with the team that drafted them
+four seasons on, most 55-67 overall: the picks are kept, they become average
+players. How a team builds around them is a question for any draft type.

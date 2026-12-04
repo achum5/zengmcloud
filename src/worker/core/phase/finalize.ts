@@ -19,6 +19,7 @@ import { settleBets } from "../sportsbook/bets.ts";
 import { refreshCalendarDaysNow } from "../game/refreshCalendarDays.ts";
 import { autoPlayStopsAt, cleanupAutoPlay } from "../league/autoPlay.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
+import { smartColaOptOuts } from "../smartCpu/colaOptOut.ts";
 import { smartTradeWindow } from "../smartCpu/market.ts";
 
 const save = async () => {
@@ -59,6 +60,8 @@ const finalize = async (
 	// save below.
 	if (smartVanillaOn()) {
 		await smartTradeWindow();
+		// COLA: whether each CPU team sits out the draw, before anyone runs it.
+		await smartColaOptOuts();
 	}
 
 	let saved = false;

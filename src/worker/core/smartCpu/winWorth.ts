@@ -33,7 +33,15 @@ export type WinWorth = {
 	season: number;
 	// The chance it makes the playoffs.
 	playoffs: number;
+	// What a win more of its own does to the picks it holds in this season's
+	// draft (titles, below 0 when it costs them): part of `win` and `over`.
+	draft: number;
 };
+
+// The firsts of this season's draft a team holds, each by its own team and
+// its worth from each place that team goes into the draft in, the worst
+// first (draftStakes.ts).
+export type WinWorthStake = { originalTid: number; worth: Float64Array };
 
 // The chance of taking a best-of with chance p each game.
 const bestOf = (need: number, p: number) => {
@@ -73,6 +81,7 @@ export const regularSeasonWinWorth = ({
 	doubt = 0,
 	iterations,
 	seed,
+	draft,
 }: {
 	teams: readonly WinWorthTeam[];
 	numGamesPlayoffSeries: readonly number[];
@@ -84,6 +93,8 @@ export const regularSeasonWinWorth = ({
 	doubt?: number;
 	iterations: number;
 	seed: number;
+	// By team: its stakes in the draft order, which a win moves.
+	draft?: Map<number, readonly WinWorthStake[]>;
 }): Map<number, WinWorth> => {
 	const random = makeSeededRandom(seed);
 	const n = teams.length;
@@ -257,6 +268,41 @@ export const regularSeasonWinWorth = ({
 		}
 	};
 
+	// THE DRAFT. The order teams go into it, the worst record first, and
+	// each team's stakes in it then: its picks by where their teams go in.
+	const indexOf = new Map(teams.map((t, i) => [t.tid, i]));
+	const stakes: { holder: number; of: number; worth: Float64Array }[] = [];
+	for (const [tid, list] of draft ?? []) {
+		const holder = indexOf.get(tid);
+		if (holder === undefined) {
+			continue;
+		}
+		for (const stake of list) {
+			const of = indexOf.get(stake.originalTid);
+			if (of !== undefined && stake.worth.length === n) {
+				stakes.push({ holder, of, worth: stake.worth });
+			}
+		}
+	}
+	const order = Array.from({ length: n }, (_, i) => i);
+	const slotOf = new Int32Array(n);
+	const draftNow = (out: Float64Array) => {
+		out.fill(0);
+		if (stakes.length === 0) {
+			return;
+		}
+		order.sort((a, b) => wins[a]! - wins[b]! || tiebreak[a]! - tiebreak[b]!);
+		for (let k = 0; k < n; k++) {
+			slotOf[order[k]!] = k;
+		}
+		for (const stake of stakes) {
+			out[stake.holder]! += stake.worth[slotOf[stake.of]!]!;
+		}
+	};
+	const draftBase = new Float64Array(n);
+	const draftUp = new Float64Array(n);
+	const sumD = new Float64Array(stakes.length > 0 ? n * n : 0);
+
 	// The teams with games left, who can win one more.
 	const playing = teams
 		.map((t, i) => (t.gamesRemaining > 0 ? i : -1))
@@ -299,6 +345,7 @@ export const regularSeasonWinWorth = ({
 		}
 		playBracket(made);
 		base.set(value);
+		draftNow(draftBase);
 		for (let i = 0; i < n; i++) {
 			sumV[i]! += value[i]!;
 		}
@@ -309,6 +356,12 @@ export const regularSeasonWinWorth = ({
 			for (let i = 0; i < n; i++) {
 				sumUp[i * n + j]! += value[i]! - base[i]!;
 			}
+			if (stakes.length > 0) {
+				draftNow(draftUp);
+				for (let i = 0; i < n; i++) {
+					sumD[i * n + j]! += draftUp[i]! - draftBase[i]!;
+				}
+			}
 			wins[j]! -= 1;
 		}
 	}
@@ -316,13 +369,17 @@ export const regularSeasonWinWorth = ({
 	const out = new Map<number, WinWorth>();
 	for (let i = 0; i < n; i++) {
 		const own = sumUp[i * n + i]! / iterations;
+		const ownDraft = sumD.length > 0 ? sumD[i * n + i]! / iterations : 0;
 		const over = new Map<number, number>();
 		let total = 0;
 		for (let j = 0; j < n; j++) {
 			if (j !== i) {
+				// The title and the run as before, never below nothing (the
+				// noise of the seasons played out); the draft's part as it is.
 				const worth =
 					teams[i]!.gamesRemaining > 0 && teams[j]!.gamesRemaining > 0
-						? Math.max(0, own - sumUp[i * n + j]! / iterations)
+						? Math.max(0, own - sumUp[i * n + j]! / iterations) +
+							(sumD.length > 0 ? ownDraft - sumD[i * n + j]! / iterations : 0)
 						: 0;
 				over.set(teams[j]!.tid, worth);
 				total += worth;
@@ -333,6 +390,7 @@ export const regularSeasonWinWorth = ({
 			over,
 			season: sumV[i]! / iterations,
 			playoffs: made[i]! / iterations,
+			draft: ownDraft,
 		});
 	}
 	return out;

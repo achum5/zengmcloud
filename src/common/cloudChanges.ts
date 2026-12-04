@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 996,
+		date: "2026-12-04",
+		text: "Smart CPU plays the COLA and Tiered lotteries smarter: under Tiered, CPU teams now count each team's bonus balls when they value picks, and with any lottery a team that gains more from a better pick than from a win rests its hurt players instead of risking them. Under COLA, a CPU team can now opt out of the draw when saving its points for a better draft is worth more. Healthy players always play.",
+	},
+	{
 		n: 995,
 		date: "2026-12-04",
 		text: "3D games: step-backs, side-steps and hesitations before a jump shot show up in games now. A player drives into his man and hops back to his spot, or hesitates and then rises, about as often as real NBA players do, and his defender is left a step behind when he shoots.",

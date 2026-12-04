@@ -1,6 +1,7 @@
 import {
 	COLA_ALPHA,
 	COLA_NUM_LOTTERY_PICKS,
+	COLA_OPT_OUT_PENALTY,
 	PHASE,
 	PLAYER,
 } from "../../../common/constants.ts";
@@ -73,6 +74,13 @@ import {
 	getNumColaLotteryTeams,
 	PLAYOFF_FACTORS,
 } from "../draft/cola.ts";
+import { getNumTieredFinalFour } from "../draft/tiered.ts";
+import {
+	getTieredChances,
+	TIERED_BONUS_PER_DRY_YEAR,
+	TIERED_NUM_TO_PICK,
+} from "../../../common/tieredLottery.ts";
+import { getDraftLotteryProbs } from "../draft/draftLottery.ts";
 import { contractOf } from "./contractOf.ts";
 import { contractToSummary, getOwedContracts } from "../contract/index.ts";
 
@@ -215,7 +223,14 @@ export type LeagueOutlook = {
 		// Each team's share of points toward each draft's draw, as its path
 		// there would leave them (colaPaths): by team, then by draft.
 		path?: Map<number, Map<number, number>>;
+		// What the path was worked out from, to work it out again for a
+		// team sitting out a draw (colaOptOut.ts).
+		pathFrom?: Omit<Parameters<typeof colaPaths>[0], "cola" | "optOut">;
 	};
+	// Tiered (draftType "tiered", with the lottery): the first few picks are
+	// drawn among the teams outside the conference finals, each by its tier's
+	// balls - by record - times its bonus, and the rest go by record.
+	tiered?: TieredOutlook;
 	// What draftPlace ranks each team by, each season: its strength on its
 	// roster alone, and this season, once games are played, the wins it is
 	// heading for - with the wins banked and the average strength those come
@@ -1008,6 +1023,13 @@ export const outlookSettings = {
 	// and more seasons under 20 wins (29 to 18): a team out of contention
 	// builds its chances by staying out of the playoffs, and does.
 	colaPath: true,
+	// Tiered lottery (draftType "tiered"): a pick's balls count its team's
+	// bonus - 12.5% more for each straight season without a top 7 pick or a
+	// conference finals trip, riding with the pick wherever it goes - against
+	// the bonus every other team in the draw is expected to have by then,
+	// each carried along its own path (tieredPaths): a deep run or a top 7
+	// pick wipes it. Off, every team's balls are its tier's alone.
+	tieredBonus: true,
 	// Before the deadline, how much a team expects to learn about itself by
 	// then (DeadlineView.revealedMeasured) as its read of a team really moves
 	// by then - about 0.7 points a game from the season's start, its own
@@ -1148,6 +1170,7 @@ export const teamOutlookSettings = new Map<
 			| "knownClasses"
 			| "measuredUncertainty"
 			| "colaPath"
+			| "tieredBonus"
 			| "measuredDeadline"
 			| "injuryRisk"
 			| "injuryByMinutes"
@@ -1176,6 +1199,7 @@ const outlookSettingFor = <
 		| "knownClasses"
 		| "measuredUncertainty"
 		| "colaPath"
+		| "tieredBonus"
 		| "measuredDeadline"
 		| "injuryRisk"
 		| "injuryByMinutes"
@@ -1605,6 +1629,50 @@ export const expectedPlace = (
 // land, and over whether he turns out worth a roster place (his availability;
 // pickValue.ts), with what he is expected to be paid. `shift` moves where the
 // pick is expected to land, to price how much a misread of that matters.
+// Where a pick lands in its round from each place its team goes into the
+// draft in, before the order is set (undefined: where its team goes in, or
+// already set), and a key for it: the game's lottery odds - under COLA by its
+// team's points (none once traded: out of the draw), under the tiered
+// lottery by its team's bonus - as the team holding it reads them.
+export const lotteryFor = (
+	outlook: Pick<
+		LeagueOutlook,
+		"slotPicks" | "cola" | "tiered" | "numTeams" | "season"
+	>,
+	dp: PickLike,
+	holder?: number,
+): { rows: readonly (readonly number[])[] | undefined; key: string } => {
+	if (dp.pick > 0) {
+		return { rows: undefined, key: "" };
+	}
+	if (dp.round === 1 && outlook.cola) {
+		const ratio =
+			holder === undefined || holder === dp.originalTid
+				? colaRatio(
+						outlook.cola,
+						dp,
+						outlook.season,
+						colaPathFor(outlook, holder ?? dp.originalTid),
+					)
+				: 0;
+		return {
+			rows: colaPicks(outlook.cola, outlook.numTeams, ratio),
+			key: `:C${ratio}`,
+		};
+	}
+	if (dp.round === 1 && outlook.tiered) {
+		const ratio = outlookSettingFor(holder ?? dp.originalTid, "tieredBonus")
+			? tieredRatio(outlook.tiered, dp)
+			: 1;
+		return {
+			rows: tieredPicks(outlook.tiered, outlook.numTeams, ratio),
+			key: `:T${ratio}`,
+		};
+	}
+	const rows = outlook.slotPicks?.[dp.round - 1];
+	return { rows, key: rows ? ":L" : "" };
+};
+
 export const pickLineAt = (
 	outlook: Omit<LeagueOutlook, "teams" | "titleCurves" | "playoffCurves">,
 	dp: PickLike,
@@ -1636,21 +1704,7 @@ export const pickLineAt = (
 	const spread = Math.round(10 * draftPlaceSpread(outlook, dp)) / 10;
 	const years = season - dp.season;
 	// Before the order is set, the lottery moves where the team finishes.
-	let lottery = dp.pick > 0 ? undefined : outlook.slotPicks?.[dp.round - 1];
-	let lotteryKey = lottery ? ":L" : "";
-	if (dp.pick <= 0 && dp.round === 1 && outlook.cola) {
-		const ratio =
-			holder === undefined || holder === dp.originalTid
-				? colaRatio(
-						outlook.cola,
-						dp,
-						outlook.season,
-						colaPathFor(outlook, holder ?? dp.originalTid),
-					)
-				: 0;
-		lottery = colaPicks(outlook.cola, outlook.numTeams, ratio);
-		lotteryKey = `:C${ratio}`;
-	}
+	const { rows: lottery, key: lotteryKey } = lotteryFor(outlook, dp, holder);
 	// Ranked against the league (rankedFinish), it lands by where its own
 	// team is expected to finish in that draft.
 	const rankedKey =
@@ -1799,6 +1853,224 @@ const colaPicks = (
 	}
 	cola.matrices.set(ratio, rows);
 	return rows;
+};
+
+// TIERED. Where each team stands toward the tiered draw: its straight
+// seasons without a top 7 pick or a conference finals trip (the bonus's
+// count, tiered.ts) toward the first draw still to come, and which draw that
+// is - this season's until its lottery has run.
+export type TieredOutlook = {
+	dry: Map<number, number>;
+	next: Map<number, number>;
+	// The teams in this season's conference finals, once its playoffs are
+	// over (they start over whatever the draw does).
+	finalFour: Set<number>;
+	numLottery: number;
+	numPicks: number;
+	balls: number[];
+	bonus: number;
+	// Each team's balls against the others' in the draw, as its path there
+	// would leave them (tieredPaths): by team, then by draft.
+	path?: Map<number, Map<number, number>>;
+};
+
+const tieredState = async (
+	teams: readonly Team[],
+	season: number,
+): Promise<TieredOutlook> => {
+	const numRounds = g.get("numGamesPlayoffSeries", "current").length;
+	const numLottery = Math.min(
+		teams.length,
+		Math.max(
+			TIERED_NUM_TO_PICK,
+			teams.length - getNumTieredFinalFour(numRounds),
+		),
+	);
+	const dry = new Map<number, number>();
+	const next = new Map<number, number>();
+	for (const t of teams) {
+		const state =
+			t.draftLottery?.type === "tiered" ? t.draftLottery : undefined;
+		dry.set(t.tid, state?.dryYears ?? 0);
+		next.set(t.tid, state?.season === season ? season + 1 : season);
+	}
+	const finalFour = new Set<number>();
+	if (g.get("phase") > PHASE.PLAYOFFS) {
+		const needed = Math.max(0, numRounds - 2);
+		for (const ts of await idb.cache.teamSeasons.indexGetAll(
+			"teamSeasonsBySeasonTid",
+			[[season], [season, "Z"]],
+		)) {
+			if (ts.playoffRoundsWon >= needed) {
+				finalFour.add(ts.tid);
+			}
+		}
+	}
+	return {
+		dry,
+		next,
+		finalFour,
+		numLottery,
+		numPicks: TIERED_NUM_TO_PICK,
+		balls: getTieredChances(numLottery),
+		bonus: TIERED_BONUS_PER_DRY_YEAR,
+	};
+};
+
+// A pick's team's balls against the average in its draw, rounded to cache
+// on: its path's if worked out, else its count now plus a season for each
+// draw before this one, against the league's the same way.
+const tieredRatio = (tiered: TieredOutlook, dp: PickLike) => {
+	const d = dp.season as number;
+	const fromPath = tiered.path?.get(dp.originalTid)?.get(d);
+	if (fromPath !== undefined) {
+		return fromPath;
+	}
+	const count = (tid: number) =>
+		(tiered.dry.get(tid) ?? 0) + Math.max(0, d - (tiered.next.get(tid) ?? d));
+	let total = 0;
+	for (const tid of tiered.dry.keys()) {
+		total += 1 + tiered.bonus * count(tid);
+	}
+	const mean = total / Math.max(1, tiered.dry.size);
+	return (
+		Math.round((20 * (1 + tiered.bonus * count(dp.originalTid))) / mean) / 20
+	);
+};
+
+// Where a pick in the first round lands from each place its team goes into
+// the draft in, under the tiered lottery, its team's balls `ratio` times its
+// tier's against everybody else at theirs: the game's own odds
+// (getDraftLotteryProbs), worked out once for any league of this size.
+const tieredMatrices = new Map<string, number[][]>();
+const tieredPicks = (tiered: TieredOutlook, n: number, ratio: number) => {
+	const key = `${n}:${tiered.numLottery}:${tiered.numPicks}:${ratio}`;
+	let rows = tieredMatrices.get(key);
+	if (rows) {
+		return rows;
+	}
+	rows = [];
+	for (let k = 0; k < n; k++) {
+		let row: number[] | undefined;
+		if (k < tiered.numLottery) {
+			const result = tiered.balls.map((balls, i) => ({
+				tid: i,
+				originalTid: i,
+				chances: i === k ? balls * ratio : balls,
+				pick: undefined,
+				dpid: i,
+			}));
+			const probs = getDraftLotteryProbs(
+				{ season: 0, draftType: "tiered", result } as any,
+				"tiered",
+				tiered.numPicks,
+			).probs?.[k];
+			if (probs) {
+				row = new Array<number>(n).fill(0);
+				for (const [j, p] of probs.entries()) {
+					row[j] = p ?? 0;
+				}
+			}
+		}
+		if (!row) {
+			row = new Array<number>(n).fill(0);
+			row[k] = 1;
+		}
+		rows.push(row);
+	}
+	if (tieredMatrices.size >= 500) {
+		tieredMatrices.clear();
+	}
+	tieredMatrices.set(key, rows);
+	return rows;
+};
+
+// Tiered: each team's bonus toward each draft's draw, carried along its own
+// path there. A season in the conference finals or a top 7 pick wipes it,
+// any other adds one - expected, by the chance of each finish the season sims
+// give (`finishes`, by outlook year from `first`) and of a top 7 pick from
+// where its own pick is expected to go into that draft (`placeOf`). A draw
+// goes by a team's balls against the average of the teams likely to be in
+// it. Counted as if it only grew, a team that lands a top 7 pick every other
+// season was priced as if it never would.
+export const tieredPaths = ({
+	tiered,
+	finishes,
+	placeOf,
+	numTeams,
+	first,
+	lastDraft,
+	numPlayoffRounds,
+}: {
+	tiered: TieredOutlook;
+	finishes: Map<number, number[][]>;
+	placeOf: (tid: number, d: number) => number;
+	numTeams: number;
+	first: number;
+	lastDraft: number;
+	numPlayoffRounds: number;
+}) => {
+	const tids = [...tiered.dry.keys()];
+	const needed = Math.max(0, numPlayoffRounds - 2);
+	const count = new Map<number, number>();
+	const path = new Map(tids.map((tid) => [tid, new Map<number, number>()]));
+	const start = Math.min(...tids.map((tid) => tiered.next.get(tid)!));
+	for (let d = start; d <= lastDraft; d++) {
+		const inDraw = new Map<number, number>();
+		for (const tid of tids) {
+			if (d === tiered.next.get(tid)) {
+				count.set(tid, tiered.dry.get(tid)!);
+			}
+			let finalFour = 0;
+			if (d < first) {
+				finalFour = tiered.finalFour.has(tid) ? 1 : 0;
+			} else {
+				const odds = finishes.get(tid)?.[Math.min(OUTLOOK_YEARS, d - first)];
+				if (odds) {
+					for (const [i, q] of odds.entries()) {
+						// i - 1 series won, 0 out of the playoffs.
+						if (i - 1 >= needed) {
+							finalFour += q;
+						}
+					}
+				}
+			}
+			inDraw.set(tid, 1 - finalFour);
+		}
+		let weight = 0;
+		let total = 0;
+		for (const tid of tids) {
+			if (count.has(tid)) {
+				weight += inDraw.get(tid)!;
+				total += inDraw.get(tid)! * (1 + tiered.bonus * count.get(tid)!);
+			}
+		}
+		const mean = weight > 0 ? total / weight : 1;
+		for (const tid of tids) {
+			const c = count.get(tid);
+			if (c === undefined) {
+				continue;
+			}
+			const ratio = Math.round((20 * (1 + tiered.bonus * c)) / mean) / 20;
+			path.get(tid)!.set(d, ratio);
+			// Its chance of a top 7 pick, from where it is expected to go in.
+			const rows = tieredPicks(tiered, numTeams, ratio);
+			const at = Math.min(numTeams - 1, Math.max(0, placeOf(tid, d)));
+			const lo = Math.floor(at);
+			const hi = Math.min(numTeams - 1, lo + 1);
+			const top = (k: number) => {
+				let p = 0;
+				for (let j = 0; j < tiered.numPicks; j++) {
+					p += rows[k]![j]!;
+				}
+				return p;
+			};
+			const top7 = top(lo) + (at - lo) * (top(hi) - top(lo));
+			const out = inDraw.get(tid)!;
+			count.set(tid, (c + 1) * out * (1 - top7));
+		}
+	}
+	return path;
 };
 
 // A drafted player's chance of re-signing when his rookie deal runs out, for
@@ -3721,6 +3993,7 @@ export const colaPaths = ({
 	first,
 	lastDraft,
 	numPlayoffRounds,
+	optOut,
 }: {
 	cola: NonNullable<LeagueOutlook["cola"]>;
 	finishes: Map<number, number[][]>;
@@ -3730,6 +4003,9 @@ export const colaPaths = ({
 	first: number;
 	lastDraft: number;
 	numPlayoffRounds: number;
+	// Teams sitting out this season's draw (the COLA opt-out): out of it,
+	// and charged the game's penalty after it.
+	optOut?: ReadonlySet<number>;
 }) => {
 	const offset = numPlayoffRounds - PLAYOFF_FACTORS.length + 1;
 	const tids = [...cola.points.keys()];
@@ -3767,14 +4043,29 @@ export const colaPaths = ({
 			chance.set(tid, out);
 			after.set(tid, p * (out + kept) + cola.alpha * out);
 		}
+		const sittingOut = (tid: number) => d === season && !!optOut?.has(tid);
 		let weight = 0;
 		let total = 0;
 		for (const tid of tids) {
+			if (sittingOut(tid)) {
+				continue;
+			}
 			weight += chance.get(tid)!;
 			total += chance.get(tid)! * inDraw.get(tid)!;
 		}
 		const mean = weight > 0 ? total / weight : 0;
 		for (const tid of tids) {
+			if (sittingOut(tid)) {
+				path.get(tid)!.set(d, 0);
+				points.set(
+					tid,
+					Math.max(
+						0,
+						after.get(tid)! - COLA_OPT_OUT_PENALTY * chance.get(tid)!,
+					),
+				);
+				continue;
+			}
 			const ratio =
 				mean > 0 ? Math.round((20 * inDraw.get(tid)!) / mean) / 20 : 1;
 			path.get(tid)!.set(d, ratio);
@@ -3803,6 +4094,10 @@ const finalPlaces = async (season: number) => {
 	if (!unset) {
 		return undefined;
 	}
+	const lastOut =
+		g.get("draftType") === "tiered"
+			? Math.max(0, g.get("numGamesPlayoffSeries", season).length - 2)
+			: 0;
 	const rows = (
 		await idb.cache.teamSeasons.indexGetAll("teamSeasonsBySeasonTid", [
 			[season],
@@ -3812,7 +4107,9 @@ const finalPlaces = async (season: number) => {
 		const games = ts.won + ts.lost + (ts.tied ?? 0) + (ts.otl ?? 0);
 		return {
 			tid: ts.tid,
-			playoffs: ts.playoffRoundsWon >= 0,
+			// The tiered lottery takes every team outside the conference finals
+			// by record alone.
+			playoffs: ts.playoffRoundsWon >= lastOut,
 			winp: games > 0 ? (ts.won + 0.5 * (ts.tied ?? 0)) / games : 0.5,
 		};
 	});
@@ -4053,6 +4350,10 @@ export const buildOutlook = async ({
 		cola:
 			outlookSettings.lottery && g.get("draftType") === "cola"
 				? await colaState(teams)
+				: undefined,
+		tiered:
+			outlookSettings.lottery && g.get("draftType") === "tiered"
+				? await tieredState(teams, season)
 				: undefined,
 		knownClasses:
 			outlookSettings.knownClasses || teamOutlookSettings.size > 0
@@ -4444,19 +4745,36 @@ export const buildOutlook = async ({
 				}
 			}
 		}
-		base.cola.path = colaPaths({
-			cola: base.cola,
+		base.cola.pathFrom = {
 			finishes,
 			holds,
 			season,
 			first: outlookSeason(base, 0),
 			lastDraft: Math.max(lastPickSeason, outlookSeason(base, OUTLOOK_YEARS)),
 			numPlayoffRounds: g.get("numGamesPlayoffSeries", "current").length,
-		});
+		};
+		base.cola.path = colaPaths({ cola: base.cola, ...base.cola.pathFrom });
 		// The team's own picks past the last draft that exists were worked
 		// out for its points before it had a path, and kept: a deal priced
 		// on a view of the outlook with them worked out again (placesAfter)
 		// gained or lost what the path moves them.
+		base.futurePicks.clear();
+	}
+	if (
+		base.tiered &&
+		(outlookSettings.tieredBonus ||
+			[...teamOutlookSettings.values()].some((x) => x.tieredBonus))
+	) {
+		base.tiered.path = tieredPaths({
+			tiered: base.tiered,
+			finishes,
+			placeOf: (tid, d) =>
+				expectedPlace(base, { originalTid: tid, season: d, round: 1, pick: 0 }),
+			numTeams: teams.length,
+			first: outlookSeason(base, 0),
+			lastDraft: Math.max(lastPickSeason, outlookSeason(base, OUTLOOK_YEARS)),
+			numPlayoffRounds: g.get("numGamesPlayoffSeries", "current").length,
+		});
 		base.futurePicks.clear();
 	}
 

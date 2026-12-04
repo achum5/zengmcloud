@@ -9,7 +9,9 @@ import {
 	resultsEdges,
 	resultsWeight,
 	retireChance,
+	tieredPaths,
 } from "./outlook.ts";
+import { getTieredChances } from "../../../common/tieredLottery.ts";
 
 beforeAll(() => {
 	resetG();
@@ -203,4 +205,47 @@ test("a team that has played better than its read is read better, for as much of
 	assert.isBelow(resultsWeight(10), resultsWeight(52));
 	assert.isBelow(resultsWeight(52), resultsWeight(82));
 	assert.strictEqual(resultsWeight(0), 0);
+});
+
+test("tiered: a team's bonus grows each dry season, and one likely to reach the conference finals or win a top 7 pick keeps less of it", () => {
+	const tiered = {
+		dry: new Map([
+			[0, 4],
+			[1, 0],
+			[2, 4],
+			...Array.from({ length: 27 }, (_, i) => [i + 3, 1] as [number, number]),
+		]),
+		next: new Map(Array.from({ length: 30 }, (_, i) => [i, 2026])),
+		finalFour: new Set<number>(),
+		numLottery: 26,
+		numPicks: 7,
+		balls: getTieredChances(26),
+		bonus: 0.125,
+	};
+	// Team 2 is a contender (in the conference finals every season), the
+	// rest never make the playoffs; team 0 finishes worst, the rest middle.
+	const finishes = new Map(
+		Array.from({ length: 30 }, (_, tid) => [
+			tid,
+			Array.from({ length: 11 }, () =>
+				tid === 2 ? [0, 0, 0, 1] : [1, 0, 0, 0],
+			),
+		]),
+	);
+	const path = tieredPaths({
+		tiered,
+		finishes,
+		placeOf: (tid) => (tid === 0 ? 0 : tid === 2 ? 28 : 15),
+		numTeams: 30,
+		first: 2026,
+		lastDraft: 2030,
+		numPlayoffRounds: 4,
+	});
+	const at = (tid: number, d: number) => path.get(tid)!.get(d)!;
+	// More dry seasons, more balls against the league.
+	assert.isAbove(at(0, 2026), at(1, 2026));
+	// The contender's count is gone after its first conference finals.
+	assert.isBelow(at(2, 2027), at(1, 2027));
+	// The worst team wins top 7 picks often, so its edge shrinks.
+	assert.isBelow(at(0, 2028), at(0, 2026));
 });
