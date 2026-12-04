@@ -2317,6 +2317,9 @@ const Court3D = ({
 		const meter = meterHere() ? makeMeter() : undefined;
 		// (With it, the calls to the card counted - see gpu/glCount.ts.)
 		const glCount = meter && gpu ? glCounted(gpu.gl) : undefined;
+		if (gpu && meter) {
+			gpu.fences = true;
+		}
 		const gpuLaid = { w: 0, h: 0 };
 		// Hands off the page's own thread to make new pictures on, where the
 		// device has them (see farm.ts).
@@ -3197,6 +3200,7 @@ const Court3D = ({
 							faces: card?.faces,
 							men: card?.menCount,
 							whole: card?.whole,
+							lateCard: card?.lateCard,
 							where: `${
 								staging
 									? "pregame"

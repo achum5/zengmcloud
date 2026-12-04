@@ -127,6 +127,47 @@ describe("late frames", () => {
 		);
 	});
 
+	test("one the page didn't keep is told with what came just before it, beside the frames on time", () => {
+		expect(withLate(40, { held: 1, ahead: 1, other: 0 })).toMatch(
+			/ · late, not the page: 1 of \d+ \(after pictures sent 0, on time 0%; after memory cleared 0, on time 0%; page 3\.0 ms, on time 1\.0; 25 ms apart 0\) · /,
+		);
+		lines.length = 0;
+		expect(withLate(27, { held: 1, ahead: 1, other: 0 })).toMatch(
+			/late, not the page: 1 of \d+ \(.*; 25 ms apart 1\)/,
+		);
+	});
+
+	test("pictures sent the card just before one late are counted", () => {
+		const m = makeMeter();
+		const gap = 1000 / 60;
+		let t = 1000;
+		for (let i = 0; t < 10_500; i++) {
+			const late = i === 500;
+			t += late ? 40 - gap : 0;
+			const gl = {
+				calls: 0,
+				draws: 0,
+				faces: 0,
+				px: i === 499 ? 1e6 : 0,
+				mips: 0,
+				progs: 0,
+				held: { pics: 0, points: 0, by: {} },
+			};
+			meterTick(m, null, t, 1, late ? { held: 1, ahead: 1, other: 0 } : {}, {
+				gpu: true,
+				fps: 60,
+				w: 100,
+				h: 100,
+				gl,
+				...(late ? { lateCard: { done: false, ms: 6 } } : {}),
+			});
+			t += gap;
+		}
+		expect(lines.filter((l) => l.includes("fps")).at(-1)).toMatch(
+			/late, not the page: 1 of \d+ \(after pictures sent 1, on time 0%;.*; card still on the one before 1 of 1, asking took 6\.0 ms\)/,
+		);
+	});
+
 	test("one after the card was waited for to time it is told as that", () => {
 		expect(
 			withLate(40, { held: 1, ahead: 1, other: 0 }, { eval: 1, timed: 9 }),
