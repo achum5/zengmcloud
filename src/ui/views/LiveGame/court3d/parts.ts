@@ -1,4 +1,4 @@
-import type { CheckIn, CourtTimeline, Track } from "./director.ts";
+import type { BallSeg, CheckIn, CourtTimeline, Track } from "./director.ts";
 import type { Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
@@ -403,6 +403,35 @@ const joined = <T>(a: T[] | undefined, b: T[] | undefined, at: number): T[] => [
 	...before(a, at),
 	...from(b, at),
 ];
+// The ball, from the join on, as the part has it: in the hands it is in
+// (or down where it lies) as the part takes over - not still where the game
+// so far left it till it next changes hands, when the part is put on the
+// end of one from a period or more before it (a recap's plays, see
+// stageCourt.ts's stageLines): whose ball it is, how each man turns (see
+// evaluate.ts's calm). Where the two have it in the same hands, the game so
+// far's goes on as it was.
+const joinedBall = (
+	a: BallSeg[] | undefined,
+	b: BallSeg[] | undefined,
+	at: number,
+): BallSeg[] => {
+	const out = before(a, at);
+	const stood = before(b, at).at(-1);
+	const was = out.at(-1);
+	if (
+		(stood?.kind === "hold" &&
+			!(was?.kind === "hold" && was.pid === stood.pid)) ||
+		(stood?.kind === "rest" &&
+			!(
+				was?.kind === "rest" &&
+				was.at.x === stood.at.x &&
+				was.at.y === stood.at.y
+			))
+	) {
+		out.push({ ...stood, t0: at });
+	}
+	return [...out, ...from(b, at)];
+};
 // (A stretch either side of the join: cut at it.)
 const joinedSpans = (
 	a: [number, number][] | undefined,
@@ -600,7 +629,7 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		...(a.keptSteps || b.keptSteps
 			? { keptSteps: [...(a.keptSteps ?? []), ...(b.keptSteps ?? [])] }
 			: {}),
-		ball: joined(a.ball, b.ball, at),
+		ball: joinedBall(a.ball, b.ball, at),
 		fx: joined(a.fx, b.fx, at),
 		beats: joined(a.beats, b.beats, at),
 		poss: joined(a.poss, b.poss, at),
