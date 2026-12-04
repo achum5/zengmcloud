@@ -338,9 +338,15 @@ const CARD_BUSY_MS = 12;
 // 2026-12-04: a second or two of slow frames mid-game, the card 15 ms a
 // frame and 13 at fewer pixels - but frames late more often after it than
 // before, and the picture kept that soft for days.) Where it was slow from
-// the first (fewer than KEEP_BASE frames before), kept as it was.
+// the first (fewer than KEEP_BASE frames before), kept as it was. And
+// late clearly less often - KEEP_BETTER of what it was, or less - not by
+// a frame or two either way. (Alex's iPhone, 2026-12-04, 12:30 PM: a step
+// mid-game to 0.43 million pixels, late a frame or two less in the 20 s
+// after it, kept - and late 3.6% of the time at it, the rest of the game,
+// as at the finer size before.)
 const KEEP_LATE_MS = 25;
-const KEEP_JUDGE_MS = 20_000;
+const KEEP_JUDGE_MS = 30_000;
+const KEEP_BETTER = 0.75;
 const KEEP_BASE = 600;
 const BEATS_S = 40;
 
@@ -352,7 +358,7 @@ const BEATS_S = 40;
 // a game can be drawn. (Alex's iPhone, 2026-12-01: the team's war room on
 // its roster stepped down to 0.23 million pixels, and his next game was
 // drawn at 0.21 million - not 0.61 - for days, with time to spare.)
-const CEIL_KEY = "court3dCardHelped";
+const CEIL_KEY = "court3dCardBetter";
 const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
 // (Kept before, for every place at once and then each place's own, a step
 // made as the page went out of sight kept with the rest - and then any step
@@ -361,7 +367,8 @@ const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
 // made a second before the browser let go of the page, short of memory -
 // Alex's iPhone, 2026-12-03: drawn at 0.21 million pixels for days after,
 // "foggy", the card 7 ms a frame: let go of - and then one whose frames
-// were no closer for it: see KEEP_JUDGE_MS.)
+// were no closer for it, and then one whose frames were a frame or two
+// closer: see KEEP_JUDGE_MS.)
 const CEIL_KEYS_WAS = [
 	"court3dCardCeil",
 	"court3dCardCeiling",
@@ -369,6 +376,7 @@ const CEIL_KEYS_WAS = [
 	"court3dCardTried",
 	"court3dCardBusy",
 	"court3dCardKept",
+	"court3dCardHelped",
 ];
 export const ceilKept = (place: string): number => {
 	try {
@@ -588,7 +596,7 @@ export const adjustCard = (
 		const after = beatsIn(res, st.at + CARD_SETTLE_MS, now);
 		if (based && now - st.at < KEEP_JUDGE_MS) {
 			// (Still to be judged.)
-		} else if (based && share(after) > share(st.before)) {
+		} else if (based && share(after) > share(st.before) * KEEP_BETTER) {
 			res.step = undefined;
 			res.level = st.level;
 			res.ceil = st.ceil;

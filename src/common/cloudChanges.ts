@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1002,
+		date: "2026-12-04",
+		text: "3D games run smoother on phones while the clock is running. When only the clock changes, the scoreboard over center court now redraws just the clock instead of the whole screen. And a phone only keeps a lower-detail picture for later games if it clearly cut the stutters, so games stay sharp.",
+	},
+	{
 		n: 1001,
 		date: "2026-12-04",
 		text: "3D heads have real skulls and jaws. Heads are as deep front to back as a real person's, not flat, and each one has a real jawline from below the ear to the chin, with the neck showing behind it.",

@@ -50,6 +50,9 @@ const recorder = () => {
 		},
 		createLinearGradient: () => ({ addColorStop: () => {} }),
 		drawImage() {},
+		beginPath() {},
+		rect() {},
+		clip() {},
 	};
 	return { ctx, boxes, words };
 };

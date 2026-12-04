@@ -533,6 +533,7 @@ describe("the pixels found too slow, kept", () => {
 				"court3dCardCeiling:game",
 				"court3dCardSlow:game",
 				"court3dCardTried:game",
+				"court3dCardHelped:game",
 			]) {
 				kept.set(was, JSON.stringify({ px: 1, at: Date.now() }));
 			}
@@ -563,7 +564,7 @@ describe("the pixels found too slow, kept", () => {
 			let t = mixed(res, 0, 30_000, 50, card);
 			t = runCard(res, t, 4000, 25, 3, card, 1000);
 			assert.strictEqual(res.level, 2);
-			t = mixed(res, t, 10_000, 40, card);
+			t = mixed(res, t, 20_000, 40, card);
 			assert.strictEqual(res.level, 2);
 			t = mixed(res, t, 12_000, 40, card);
 			assert.strictEqual(res.level, 1);
@@ -572,6 +573,24 @@ describe("the pixels found too slow, kept", () => {
 			// (None coarser again this game.)
 			runCard(res, t, 5000, 25, 3, card, 1000);
 			assert.strictEqual(res.level, 1);
+		});
+	});
+
+	test("a size coarser the frames come only a little closer at: back", () => {
+		storing(() => {
+			// Alex's iPhone, 2026-12-04, 12:30 PM: late a frame in 30 before
+			// and a frame in 34 after.
+			const card = (px: number) => (16 * px) / (SIDE * 0.85 * 0.85);
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			let t = mixed(res, 0, 30_000, 30, card);
+			t = runCard(res, t, 4000, 25, 3, card, 1000);
+			assert.strictEqual(res.level, 2);
+			mixed(res, t, 32_000, 34, card);
+			assert.strictEqual(res.level, 1);
+			assert.include(res.why, "not its pixels");
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
 		});
 	});
 
@@ -584,7 +603,7 @@ describe("the pixels found too slow, kept", () => {
 			let t = mixed(res, 0, 30_000, 50, card);
 			t = runCard(res, t, 4000, 25, 3, card, 1000);
 			assert.strictEqual(res.level, 2);
-			mixed(res, t, 22_000, 200, card);
+			mixed(res, t, 32_000, 200, card);
 			assert.strictEqual(res.level, 2);
 			assert.isBelow(makeCardRes(0, "game").ceil, Infinity);
 		});

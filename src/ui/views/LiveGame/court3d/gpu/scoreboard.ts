@@ -280,7 +280,7 @@ void main() {
 	o = vec4(tone(c), 1.0);
 }`;
 
-type Region = BoardRegion & { name: string; key?: string };
+type Region = BoardRegion & { name: string; key?: string; still?: string };
 export type BoardGl = {
 	prog: Prog;
 	vao: WebGLVertexArrayObject;
@@ -290,6 +290,8 @@ export type BoardGl = {
 	regions: Region[];
 	// The page's picture each region is painted on before it is sent up.
 	scratch: Map<string, HTMLCanvasElement>;
+	// And each one's clock's box, painted by itself (see boardPaint).
+	boxes: Map<string, HTMLCanvasElement>;
 	// Mipmaps to be made again (something sent up since).
 	stale: boolean;
 	owner?: object;
@@ -449,6 +451,7 @@ const start = (
 			.map(([name, r]) => ({ ...r, name }))
 			.sort((a, c) => Number(c.kind === "bar") - Number(a.kind === "bar")),
 		scratch: new Map(),
+		boxes: new Map(),
 		stale: false,
 		lost: false,
 	};
@@ -534,6 +537,11 @@ export const boardInSight = (m: Float32Array, b: BoardGl): boolean => {
 // smaller sizes made again from it, then and there: ahead of the picture,
 // not in the middle of it (a phone's card puts the picture away half drawn
 // for that and fetches it back - all of it, each pixel four times over).
+// Where only the clock has changed since, only the clock's box painted and
+// sent up, every screen's in the one frame: a tenth of the pixels, and
+// none of the logos and colors painted again ten times a second. (Alex's
+// iPhone, 2026-12-04: a frame late twice as often just after the screens
+// were sent up - a third of all those late, the clock running.)
 const SENT_MOST = 2;
 const boardMips = (gl: WebGL2RenderingContext, b: BoardGl) => {
 	gl.bindTexture(gl.TEXTURE_2D, b.atlas);
@@ -550,15 +558,56 @@ export const boardPaint = (
 		b.owner = look.owner;
 		for (const r of b.regions) {
 			r.key = undefined;
+			r.still = undefined;
 		}
 	}
+	let boxes = 0;
 	for (const r of b.regions) {
 		const pic = look.pic(r.name, r.ft[0]);
 		if (pic.key === r.key) {
 			continue;
 		}
+		const clock =
+			pic.clock && r.still !== undefined && pic.clock.still === r.still
+				? pic.clock
+				: undefined;
+		if (clock) {
+			const [x, y, w, h] = clock.box(r.w, r.h);
+			if (w > 0 && h > 0) {
+				let c = b.boxes.get(r.name);
+				if (!c || c.width !== w || c.height !== h) {
+					c = document.createElement("canvas");
+					c.width = w;
+					c.height = h;
+					b.boxes.set(r.name, c);
+				}
+				const ctx = c.getContext("2d")!;
+				ctx.save();
+				ctx.fillStyle = "#000";
+				ctx.fillRect(0, 0, w, h);
+				ctx.translate(-x, -y);
+				clock.paint(ctx, r.w, r.h);
+				ctx.restore();
+				gl.bindTexture(gl.TEXTURE_2D, b.atlas);
+				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+				gl.texSubImage2D(
+					gl.TEXTURE_2D,
+					0,
+					r.x + x,
+					r.y + y,
+					gl.RGBA,
+					gl.UNSIGNED_BYTE,
+					c,
+				);
+				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+				b.stale = true;
+				boxes += 1;
+			}
+			r.key = pic.key;
+			continue;
+		}
 		if (sent >= SENT_MOST) {
-			break;
+			continue;
 		}
 		let c = b.scratch.get(r.name);
 		if (!c) {
@@ -582,13 +631,14 @@ export const boardPaint = (
 		gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, r.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		r.key = pic.key;
+		r.still = pic.clock?.still;
 		b.stale = true;
 		sent += 1;
 	}
 	if (b.stale) {
 		boardMips(gl, b);
 	}
-	return sent;
+	return sent + boxes;
 };
 
 const linear = (c: string): [number, number, number] => {

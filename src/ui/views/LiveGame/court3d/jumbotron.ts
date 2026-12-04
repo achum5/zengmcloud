@@ -190,7 +190,7 @@ const skinsFor = (
 	// Each run of sides facing the same way shares one picture, a slice each
 	// by its length.
 	const out: Skin[] = [];
-	for (let i = 0; i < n;) {
+	for (let i = 0; i < n; ) {
 		let j = i;
 		while (j + 1 < n && kinds[j + 1] === kinds[i]) {
 			j++;
@@ -637,12 +637,7 @@ export const paintScoreBar = (
 	ctx.fillRect(0, 0, w, h);
 	const home = colorsOf(teams.home, "#8c1d40");
 	const away = colorsOf(teams.away, "#1d3461");
-	// The middle, the scores, and each side's name: shares of the width.
-	const mid = Math.min(w * 0.22, h * 2.6);
-	const score = Math.min(w * 0.13, h * 1.55);
-	const side = (w - mid - 2 * score) / 2;
-	const pad = Math.max(1, Math.round(h * 0.07));
-	const inner = h - 2 * pad;
+	const { score, side, pad, inner } = scoreBarParts(w, h);
 	([0, 1] as const).forEach((i) => {
 		const team = i === 0 ? teams.away : teams.home;
 		const c = i === 0 ? away : home;
@@ -698,10 +693,49 @@ export const paintScoreBar = (
 			"#ffffff",
 		);
 	});
-	// The middle: the period over the clock.
+	paintScoreBarClock(ctx, w, h, live);
+	// The ring's lit edges, in the home team's trim.
+	ctx.fillStyle = home.accent;
+	ctx.fillRect(0, 0, w, Math.max(1, pad * 0.6));
+	ctx.fillRect(0, h - Math.max(1, pad * 0.6), w, Math.max(1, pad * 0.6));
+};
+
+// The middle, the scores, and each side's name: shares of the width.
+const scoreBarParts = (w: number, h: number) => {
+	const mid = Math.min(w * 0.22, h * 2.6);
+	const score = Math.min(w * 0.13, h * 1.55);
+	const side = (w - mid - 2 * score) / 2;
+	const pad = Math.max(1, Math.round(h * 0.07));
+	return { mid, score, side, pad, inner: h - 2 * pad };
+};
+
+// A box of a picture, in whole pixels: x, y, w, h.
+export type PicBox = [number, number, number, number];
+
+// The middle of the score bar, the period over the clock, in whole pixels:
+// painted again by itself while only the clock changes (see gpu/
+// scoreboard.ts boardPaint).
+export const scoreBarClockBox = (w: number, h: number): PicBox => {
+	const { mid, score, side, pad, inner } = scoreBarParts(w, h);
+	const x0 = Math.round(side + score + pad);
+	const x1 = Math.round(side + score + mid - pad);
+	return [x0, pad, x1 - x0, inner];
+};
+export const paintScoreBarClock = (
+	ctx: CanvasRenderingContext2D,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+) => {
+	const { mid, score, side, pad, inner } = scoreBarParts(w, h);
+	const [bx, by, bw, bh] = scoreBarClockBox(w, h);
 	const mx = side + score;
+	ctx.save();
+	ctx.beginPath();
+	ctx.rect(bx, by, bw, bh);
+	ctx.clip();
 	ctx.fillStyle = "#101217";
-	ctx.fillRect(mx + pad, pad, mid - 2 * pad, inner);
+	ctx.fillRect(bx, by, bw, bh);
 	const clock = live?.clock ?? "";
 	const period = live?.period ?? "";
 	const word = !/\d/.test(clock) || /^(END|FINAL|HALF)/.test(clock);
@@ -735,10 +769,7 @@ export const paintScoreBar = (
 			"#ffc531",
 		);
 	}
-	// The ring's lit edges, in the home team's trim.
-	ctx.fillStyle = home.accent;
-	ctx.fillRect(0, 0, w, Math.max(1, pad * 0.6));
-	ctx.fillRect(0, h - Math.max(1, pad * 0.6), w, Math.max(1, pad * 0.6));
+	ctx.restore();
 };
 
 // The ring between the scores, at the corners: the home team's color.
@@ -1105,15 +1136,36 @@ const paintScoreboard = (
 		);
 	});
 	// The clock, between.
+	paintScoreboardClock(ctx, w, h, live);
+};
+// (Its box, in whole pixels: painted again by itself while only the clock
+// changes - see gpu/scoreboard.ts boardPaint.)
+export const scoreboardClockBox = (w: number, h: number): PicBox => {
+	const x0 = Math.round(w * 0.42);
+	const y0 = Math.round(h * 0.3);
+	return [x0, y0, Math.round(w * 0.58) - x0, Math.round(h * 0.72) - y0];
+};
+export const paintScoreboardClock = (
+	ctx: CanvasRenderingContext2D,
+	w: number,
+	h: number,
+	live: JumboLive,
+) => {
+	const [bx, by, bw, bh] = scoreboardClockBox(w, h);
+	ctx.save();
+	ctx.beginPath();
+	ctx.rect(bx, by, bw, bh);
+	ctx.clip();
 	const word = !/\d/.test(live.clock) || /^(END|FINAL|HALF)/.test(live.clock);
 	ctx.fillStyle = "#000000";
-	ctx.fillRect(w * 0.42, h * 0.3, w * 0.16, h * 0.42);
+	ctx.fillRect(bx, by, bw, bh);
 	if (live.period && !word) {
 		fitText(ctx, live.period, w / 2, h * 0.4, h * 0.12, w * 0.14, "#ffc531");
 		fitText(ctx, live.clock, w / 2, h * 0.58, h * 0.17, w * 0.15, "#ffffff");
 	} else {
 		fitText(ctx, live.clock, w / 2, h * 0.51, h * 0.15, w * 0.15, "#ffc531");
 	}
+	ctx.restore();
 };
 
 // ---- the board, for a game ----------------------------------------------------
@@ -1269,6 +1321,14 @@ const picture = (
 export type BoardPic = {
 	key: string;
 	paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+	// Where it shows the clock: the rest of it (`still`) the same as when it
+	// was last painted, only its box painted again - as the clock runs, ten
+	// times a second under a minute.
+	clock?: {
+		still: string;
+		box: (w: number, h: number) => PicBox;
+		paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+	};
 };
 export const boardAlt = (t: number) => Math.floor(t / 8000) % 8 >= 4;
 export const boardPicture = (
@@ -1292,6 +1352,15 @@ export const boardPicture = (
 				key: `main|${screen}|${alt}|${scored ? liveKey(live) : ""}`,
 				paint: (ctx, w, h) =>
 					paintMainOn(ctx, w, h, screen, alt, j.teams, live),
+				...(scored && live
+					? {
+							clock: {
+								still: `main|${screen}|${alt}|${live.score?.join("-") ?? ""}`,
+								box: scoreboardClockBox,
+								paint: (ctx, w, h) => paintScoreboardClock(ctx, w, h, live),
+							},
+						}
+					: {}),
 			};
 		}
 		case "barLong":
@@ -1300,6 +1369,15 @@ export const boardPicture = (
 			return {
 				key: `bar|${liveKey(live)}`,
 				paint: (ctx, w, h) => paintScoreBar(ctx, w, h, j.teams, live),
+				...(live
+					? {
+							clock: {
+								still: `bar|${live.score?.join("-") ?? ""}`,
+								box: scoreBarClockBox,
+								paint: (ctx, w, h) => paintScoreBarClock(ctx, w, h, live),
+							},
+						}
+					: {}),
 			};
 		case "cornerBar":
 			return {
