@@ -847,20 +847,27 @@ const mmDown = (Y: number, low: HeadLow): number => {
 // forward the front of him is down his middle, the back of him, where he is
 // widest across (faces.js units, out of the drawing - his ear canal at 0),
 // and how round he is across, in front of that and behind it.
-// HIS HEAD BUILT ROUND HIS DRAWING (see HeadTone.drawn): as round and short
-// as his drawing is a cartoon's, not a man's as measured - how far forward
-// and back (faces.js units), each an ellipse down him so long round so far
-// down, how round across, and the hair behind him no deeper than so much.
+// HIS HEAD BUILT ROUND HIS DRAWING (see HeadTone.drawn): as deep front to
+// back as a man's (his brow 100 mm forward of his ear canal, the back of
+// his skull 100 mm behind it - ANSUR II; faces.js units as headShapeAt's,
+// 400 crown to chin): each an ellipse down him so long round so far down,
+// meeting at his crown (his forehead back over it, the back of his skull
+// fullest at his brow's height, in under it to his nape - see JAW); his
+// face broad across, his forehead not to a point; and the hair behind
+// him no deeper than so much.
 export const CARTOON = {
-	front: 125,
-	back: 150,
-	frontY: 300,
-	frontR: 215,
-	backY: 280,
-	backR: 205,
-	roundFront: 2.0,
-	roundBack: 2.2,
-	backMost: 160,
+	front: 172,
+	back: 172,
+	frontY: 290,
+	frontR: 190,
+	backY: 275,
+	backR: 175,
+	roundFront: 2.8,
+	roundMid: 2.4,
+	browY: 300,
+	cheekY: 400,
+	roundBack: 2.4,
+	backMost: 185,
 	// (His face's own shape under the drawing - nose, brow, lips, chin: so
 	// much of a man's - see reliefAt.)
 	relief: 1.6,
@@ -868,15 +875,132 @@ export const CARTOON = {
 	// not the drawing's front edge carried back round him. 0: as drawn.)
 	sideHair: 300,
 };
-const cartoonShapeAt = (Y: number) => {
+// HIS JAW, a man's, on his head built round his drawing (faces.js units:
+// down the drawing; forward of his ear canal - as for a face 125 forward
+// of it at his eyes, made as deep as CARTOON's is): the corner of his
+// jaw (gonion) just in front of his ear at his mouth's height, then its
+// lower edge straight forward and down to his chin (25 degrees off level,
+// as a man's is) - where the front and the back of each row of his head
+// meet, his outline drawn there; his face all but straight down from his
+// nose to his chin (not an egg's, back away under his mouth), his chin out
+// and round under to its foot; under it, all but level, back in to his
+// throat, his neck behind his jaw (the body's - see sculpt.ts), the back
+// of his skull in over his nape. From his mouth down, as far down as his
+// mouth and chin are drawn (see headLowOf).
+export const JAW = {
+	// The corner: so far forward, so far below his mouth (of mouth to chin).
+	cornerZ: 6,
+	cornerAt: 0.05,
+	// Along it to his chin: its foot so far forward, how straight (1: a line).
+	chinZ: 62,
+	bow: 0.9,
+	// Above the corner, up behind his cheek: so far forward, from so high.
+	cheekZ: 2,
+	cheekY: 330,
+	// His face from his nose's foot down: so far forward at his lips, at
+	// the front of his chin (pogonion, of mouth to chin 0.6), round under
+	// to his chin's foot.
+	lips: 120,
+	chin: 117,
+	chinAt: 0.6,
+	foot: 72,
+	// Under it: his throat so far back from his chin's foot, so far up
+	// (of mouth to chin) - the under side of his jaw between.
+	throatZ: 0,
+	throatUp: 0.42,
+	// Behind: the back of his skull in under it from so far down to his nape
+	// so far back, to so far down (above the corner of his jaw).
+	napeY0: 360,
+	napeY1: 440,
+	nape: -20,
+	// (His face across: rounder than his forehead's at his jaw - a horseshoe,
+	// his teeth's arch.)
+	roundJaw: 1.6,
+};
+const easeT = (v: number, a: number, b: number) => smooth((v - a) / (b - a));
+const cartoonShapeAt = (Y: number, low: HeadLow = HEAD_LOW) => {
 	const C = CARTOON;
+	const J0 = JAW;
+	// (Its depths as deep as his face is.)
+	const zs = C.front / 125;
+	const J = {
+		...J0,
+		cornerZ: J0.cornerZ * zs,
+		chinZ: J0.chinZ * zs,
+		cheekZ: J0.cheekZ * zs,
+		lips: J0.lips * zs,
+		chin: J0.chin * zs,
+		foot: J0.foot * zs,
+		throatZ: J0.throatZ * zs,
+		nape: J0.nape * zs,
+	};
 	const f = Math.sqrt(Math.max(0, 1 - ((Y - C.frontY) / C.frontR) ** 2));
 	const b = Math.sqrt(Math.max(0, 1 - ((Y - C.backY) / C.backR) ** 2));
+	const chin = Math.min(545, Math.max(380, low.chin));
+	const mouth = Math.min(chin - 24, Math.max(360, low.mouth));
+	const span = chin - mouth;
+	const corner = mouth + J.cornerAt * span;
+	// (His outline: behind his cheek, then his jaw's lower edge.)
+	let side = 0;
+	if (Y > J.cheekY) {
+		side = J.cheekZ * easeT(Y, J.cheekY, corner);
+	}
+	if (Y > corner) {
+		const t = Math.min(1, (Y - corner) / (chin - corner));
+		// (Straight, a little round toward his chin.)
+		const s = J.bow * t + (1 - J.bow) * t * t;
+		side =
+			J.cheekZ +
+			(J.cornerZ - J.cheekZ) * Math.min(1, t * 6) +
+			(J.chinZ - J.cornerZ) * s;
+	}
+	// (His face: the drawing's oval over his eyes, straight down below.)
+	const oval = C.front * f;
+	const chinFront = chin - (1 - J.chinAt) * span;
+	let face: number;
+	if (Y <= C.frontY) {
+		face = oval;
+	} else if (Y <= mouth) {
+		// (Under his brow, his cheekbones, his upper jaw: all but as far
+		// forward as his brow, down to his lips - not back in under it.)
+		face = C.front + (J.lips - C.front) * easeT(Y, C.frontY, mouth);
+	} else if (Y <= chinFront) {
+		face = J.lips + (J.chin - J.lips) * easeT(Y, mouth, chinFront);
+	} else {
+		// (Round under, a quarter of an ellipse.)
+		const u = Math.min(1, (Y - chinFront) / (chin - chinFront));
+		face = J.foot + (J.chin - J.foot) * Math.sqrt(Math.max(0, 1 - u * u));
+	}
+	// (Behind: his skull, in over his nape, his neck behind his jaw, then
+	// under his jaw from his throat to his chin's foot.)
+	const skull = -C.back * b;
+	let back = skull;
+	if (Y > J.napeY0) {
+		back =
+			skull + (Math.max(skull, J.nape) - skull) * easeT(Y, J.napeY0, J.napeY1);
+		back = Math.max(back, skull);
+	}
+	const throatY = chin - J.throatUp * span;
+	if (Y > corner) {
+		const neckBack = Math.max(back, J.nape);
+		const t = easeT(Y, corner, throatY);
+		back = neckBack + (J.throatZ - neckBack) * t;
+	}
+	if (Y > throatY) {
+		const t = Math.min(1, (Y - throatY) / (chin - throatY));
+		back = J.throatZ + (side - 2 - J.throatZ) * t;
+	}
+	const jaw = easeT(Y, mouth - 30, chin - 10);
 	return {
-		front: C.front * f,
-		back: -C.back * b,
-		side: 0,
-		roundFront: C.roundFront,
+		front: Math.max(face, side + 2),
+		back: Math.min(back, side - 2),
+		side,
+		// (Broad across his forehead, round from his cheekbones down - his
+		// nose standing out of it - a horseshoe at his jaw.)
+		roundFront:
+			C.roundFront +
+			(C.roundMid - C.roundFront) * easeT(Y, C.browY, C.cheekY) +
+			(J.roundJaw - C.roundMid) * jaw,
 		roundBack: C.roundBack,
 	};
 };
@@ -886,7 +1010,7 @@ export const headShapeAt = (
 	cartoon = false,
 ) => {
 	if (cartoon) {
-		return cartoonShapeAt(Y);
+		return cartoonShapeAt(Y, low);
 	}
 	const mm = mmDown(Y, low);
 	return {

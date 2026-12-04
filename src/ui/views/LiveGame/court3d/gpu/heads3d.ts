@@ -302,7 +302,9 @@ void main() {
 	float behind = step(0.5, vBack);
 	float back = max(vBack - behind, 0.0);
 	vec4 side = texture(uPic, vUv.zw + vec2(0.0, 0.5));
-	float shorn = behind *
+	// (Under his jaw, forward of his ears - the back of him there too, see
+	// headGeo.ts JAW - his beard kept on.)
+	float shorn = behind * (1.0 - smoothstep(-10.0, 15.0, vQ.z)) *
 		smoothstep(${pic(PIC_BEARD - 22)}, ${pic(PIC_BEARD - 8)}, side.a) *
 		smoothstep(0.0, 0.1, (1.0 - side.a) * ${(255 / (PIC_SKIN - PIC_BEARD)).toFixed(4)});
 	// (His skin as on the picture: its top right - see headGeo.ts

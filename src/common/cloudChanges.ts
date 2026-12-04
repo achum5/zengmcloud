@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1001,
+		date: "2026-12-04",
+		text: "3D heads have real skulls and jaws. Heads are as deep front to back as a real person's, not flat, and each one has a real jawline from below the ear to the chin, with the neck showing behind it.",
+	},
+	{
 		n: 1000,
 		date: "2026-12-04",
 		text: "3D heads: beards, goatees, mustaches and sideburns are real hair now, not drawn on the face. Each style grows out of the skin the way it would on a real person: full beards wrap under the jaw, long ones hang, braided beards have beads in the team's colors.",

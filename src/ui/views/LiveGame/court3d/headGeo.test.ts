@@ -12,6 +12,7 @@ import {
 	PIC_CLOTH,
 	PIC_HAIR,
 	PIC_SKIN,
+	HEAD_LOW,
 	headShapeAt,
 	reliefAt,
 } from "./headGeo.ts";
@@ -991,6 +992,35 @@ describe("a head with depth, from a face's drawing in layers", () => {
 		expect(tip - cheek).toBeGreaterThan(25);
 		expect(hairs).toBeGreaterThan(5);
 		expect(skins).toBeGreaterThan(5);
+	});
+	test("built round his drawing, his skull and jaw a man's: as deep as one, its jaw's corner under his ear, its edge forward to his chin, under it back to his throat - not an egg", () => {
+		const at = (Y: number) => headShapeAt(Y, HEAD_LOW, true);
+		const { mouth, chin } = HEAD_LOW;
+		// (As deep front to back as a man's head - brow to the back of his
+		// skull 200 mm, 345 units - not flat; his ear canal halfway.)
+		const brow = at(271);
+		expect(brow.front - brow.back).toBeGreaterThan(320);
+		expect(Math.abs(brow.front + brow.back)).toBeLessThan(30);
+		// (Where front and back meet at his outline: by his ear down to the
+		// corner of his jaw, then forward and down to his chin.)
+		expect(Math.abs(at(320).side)).toBeLessThan(5);
+		expect(Math.abs(at(mouth).side)).toBeLessThan(12);
+		expect(at(chin - 4).side).toBeGreaterThan(at(mouth).side + 45);
+		// (Straight: halfway along it, about halfway forward.)
+		const half = at((mouth + chin) / 2).side;
+		expect(half).toBeGreaterThan(20);
+		expect(half).toBeLessThan(55);
+		// (His face all but straight down from his lips to his chin.)
+		expect(at(chin - 18).front).toBeGreaterThan(at(mouth).front - 10);
+		// (His skull in over his nape, his neck behind his jaw; under his
+		// jaw back from his chin to his throat.)
+		expect(at(300).back).toBeLessThan(-140);
+		expect(at(mouth).back).toBeGreaterThan(-40);
+		expect(at(chin - 6).back).toBeGreaterThan(at(mouth + 10).back + 30);
+		for (let Y = 100; Y < chin; Y += 5) {
+			expect(at(Y).front).toBeGreaterThan(at(Y).side);
+			expect(at(Y).back).toBeLessThan(at(Y).side);
+		}
 	});
 	test("bald: the back of his head his skin", () => {
 		const bald = headDeep(drawn(), { ...TONE, bald: true })!;
