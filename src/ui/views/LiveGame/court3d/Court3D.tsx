@@ -3282,7 +3282,7 @@ const Court3D = ({
 							men: card?.menCount,
 							whole: card?.whole,
 							lateCard: card?.lateCard,
-							startCard: card?.startCard,
+							cardSpeed: card?.speedMs,
 							board: card?.boardSent,
 							clocks: card?.clocksSent,
 							where: `${

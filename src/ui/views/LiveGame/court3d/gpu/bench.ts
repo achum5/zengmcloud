@@ -81,8 +81,7 @@ export type BenchCut =
 	| "fans"
 	| "board"
 	| "asMade"
-	| "oldWork"
-	| "oneCopy";
+	| "oldWork";
 // (`free`: the frames not waited for. `ahead`: the page's work on each
 // worked out ahead - `flush`: in the frame itself, once what the card is
 // to draw of it is sent on its way. `busy`: the page kept busy BUSY_MS in
@@ -96,19 +95,17 @@ type BenchStep = {
 	busy?: "in" | "after";
 };
 const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
-// (The men's numbers sent into one copy on the card each frame, as before -
-// see men.ts COPIES; then their reflections and shadows, their heads, the
-// men for the scale of it. On 2026-12-04 every test from a game begun the
-// card's slow way - 13 to 17 ms a frame from a minute or so into it, the
-// same faces - was its fast way, 9 ms, from the first as it is after no
-// men on, and never after no bodies: which of the men's own puts it right
-// is the first of these with as it is fast after it. The scoreboard
-// painted again (0 to 0.7 ms), the men's old programs (0.3), the stands
-// (0 to 1.1), the baskets, table and seats (0 to 2), the bodies' faces in
-// the order they were made (2 more: see faceOrder.ts): none here now.)
+// (Their reflections and shadows, their heads, then the men for the scale
+// of it. On 2026-12-04 every test from a game begun the card's slow way -
+// 13 to 17 ms a frame from a minute or so into it, the same faces - was
+// its fast way, 9 ms, from the first as it is after no men on, and never
+// after no bodies, no heads, no reflections or shadows, nor with the men's
+// numbers sent into three copies in turn: see cardSpeed.ts. The
+// scoreboard painted again (0 to 0.7 ms), the men's old programs (0.3),
+// the stands (0 to 1.1), the baskets, table and seats (0 to 2), the
+// bodies' faces in the order they were made (2 more: see faceOrder.ts):
+// none here now.)
 const STEPS: readonly BenchStep[] = [
-	AS_IS,
-	{ name: "numbers in one copy", free: true, ahead: true, cut: "oneCopy" },
 	AS_IS,
 	{ name: "no reflections or shadows", free: true, ahead: true, cut: "under" },
 	AS_IS,

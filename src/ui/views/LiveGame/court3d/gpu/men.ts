@@ -134,11 +134,6 @@ const FIXED = 22;
 // (Men drawn at most in a frame: rows of numbers on the card.)
 const ROWS = 64;
 export const MEN_ROWS = ROWS;
-// The men's numbers sent each frame (their rows, their blocks, their
-// masses) go into one of so many copies on the card in turn, never into
-// one it may still be drawing the frame before from - which, on a phone,
-// keeps the card from waiting on itself between frames.
-const COPIES = 3;
 // What each point of him is held by, in the same places in every program
 // that draws him (one vertex array serves them all - see gl.ts compile).
 const LOCS = [
@@ -924,14 +919,7 @@ export type MenGl = {
 	// Each point of the mesh once for each kind of face it is in: which.
 	from: Uint32Array;
 	// Each man's row of numbers (see ROW_W), all of them sent at once.
-	// (Into the next of COPIES each frame - with his block and his masses:
-	// see menRows.)
 	bones: WebGLTexture;
-	copies: { bones: WebGLTexture; own: WebGLBuffer; tables: WebGLTexture }[];
-	copy: number;
-	// (Under a test of the card, the first of them each frame, as before:
-	// see bench.ts.)
-	oneCopy: boolean;
 	rows: Float32Array;
 	// What is his alone of what he is painted by (see OWN_PAINT): a block
 	// each, all of them sent at once - where each of it goes in a block
@@ -1517,45 +1505,25 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		}
 		gl.uniformBlockBinding(pr.p, k, 0);
 	}
+	const own = gl.createBuffer();
+	gl.bindBuffer(gl.UNIFORM_BUFFER, own);
+	gl.bufferData(gl.UNIFORM_BUFFER, lay.step * ROWS, gl.DYNAMIC_DRAW);
+	gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 	const ownData = new ArrayBuffer(lay.step * ROWS);
 	// (Nothing known on the units yet.)
 	const known = { bound: [] as (WebGLTexture | null)[], active: -1 };
-	const copies = Array.from({ length: COPIES }, () => {
-		const own = gl.createBuffer();
-		gl.bindBuffer(gl.UNIFORM_BUFFER, own);
-		gl.bufferData(gl.UNIFORM_BUFFER, lay.step * ROWS, gl.DYNAMIC_DRAW);
-		gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-		const bones = tex(gl, known, UNITS.uBones, gl.NEAREST);
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.RGBA32F,
-			ROW_W,
-			ROWS,
-			0,
-			gl.RGBA,
-			gl.FLOAT,
-			null,
-		);
-		gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
-		const tables = gl.createTexture();
-		gl.bindTexture(gl.TEXTURE_2D_ARRAY, tables);
-		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		gl.texStorage3D(
-			gl.TEXTURE_2D_ARRAY,
-			1,
-			gl.RGBA32F,
-			MASS_TABLE.w,
-			MASS_TABLE.h,
-			ROWS,
-		);
-		known.active = TABLES_UNIT;
-		return { bones, own, tables };
-	});
-	const { bones, own, tables } = copies[0]!;
+	const bones = tex(gl, known, UNITS.uBones, gl.NEAREST);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA32F,
+		ROW_W,
+		ROWS,
+		0,
+		gl.RGBA,
+		gl.FLOAT,
+		null,
+	);
 	const blank = tex(gl, known, UNITS.uM, gl.NEAREST);
 	gl.texImage2D(
 		gl.TEXTURE_2D,
@@ -1567,6 +1535,21 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		gl.RGBA,
 		gl.UNSIGNED_BYTE,
 		new Uint8Array(4),
+	);
+	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
+	const tables = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D_ARRAY, tables);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.texStorage3D(
+		gl.TEXTURE_2D_ARRAY,
+		1,
+		gl.RGBA32F,
+		MASS_TABLE.w,
+		MASS_TABLE.h,
+		ROWS,
 	);
 	return {
 		prog,
@@ -1587,9 +1570,6 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		rest,
 		nrm,
 		bones,
-		copies,
-		copy: 0,
-		oneCopy: false,
 		rows: new Float32Array(ROW_W * ROWS * 4),
 		own,
 		ownF: new Float32Array(ownData),
@@ -2156,12 +2136,6 @@ export const menRows = (
 	if (n === 0 || !send) {
 		return batches;
 	}
-	// (Into a copy the card is not still drawing the frame before from.)
-	g.copy = g.oneCopy ? 0 : (g.copy + 1) % COPIES;
-	const copy = g.copies[g.copy]!;
-	g.bones = copy.bones;
-	g.own = copy.own;
-	g.tables = copy.tables;
 	const T = MASS_TABLE.w * MASS_TABLE.h * 4;
 	// (The rows of those with hands to draw - see drawAllHands: their masses'
 	// layers sent, and only theirs. A game in the cloud, 2026-12-01: two or

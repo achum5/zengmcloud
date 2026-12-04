@@ -77,6 +77,7 @@ import {
 	slotOut,
 } from "./headAtlas.ts";
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
+import { cardSpeed } from "./cardSpeed.ts";
 import { countOf, heldIn } from "./glCount.ts";
 import {
 	Pen,
@@ -441,11 +442,9 @@ type Scene = {
 	fence?: WebGLSync;
 	fencedAt: number;
 	lateCard?: { done: boolean; ms: number };
-	// (And now and then a frame begun on time asked the same: whether the
-	// card goes from one frame straight on to the next, never through one
-	// before the page begins the next - see START_LOOK_EVERY.)
-	startCard?: boolean;
-	starts: number;
+	// (And with every other whole frame timed, the same small sums timed on
+	// the card - its own speed: see cardSpeed.ts.)
+	speedMs?: number;
 	// (And the board's screens and the shot clocks painted again and sent
 	// up this frame - see scoreboard.ts boardPaint.)
 	boardSent: number;
@@ -580,7 +579,6 @@ export const gpuScene = (canvas: HTMLCanvasElement): GpuScene | undefined => {
 		lost: false,
 		fences: false,
 		fencedAt: -Infinity,
-		starts: 0,
 		boardSent: 0,
 		clocksSent: 0,
 	};
@@ -1168,21 +1166,14 @@ export const prepGpu = (
 		}
 		from = performance.now();
 		sc.lateCard = undefined;
+		sc.speedMs = undefined;
 		if (sc.fence && from - sc.fencedAt > LATE_AFTER_MS) {
 			const st = gl.getSyncParameter(sc.fence, gl.SYNC_STATUS);
 			const asked = performance.now();
 			sc.lateCard = { done: st === gl.SIGNALED, ms: asked - from };
 			from = asked;
 		}
-		sc.startCard = undefined;
-		if (sc.fence && !sc.lateCard) {
-			sc.starts += 1;
-			if (sc.starts % START_LOOK_EVERY === 0) {
-				const st = gl.getSyncParameter(sc.fence, gl.SYNC_STATUS);
-				sc.startCard = st !== gl.SIGNALED;
-				from = performance.now();
-			}
-		}
+
 		// Now and then (see cardMs), this frame waited for once it is all
 		// handed over (from now: the frame before still on the card counted
 		// in it, the card's time on a frame not thought less of than it is) -
@@ -1309,7 +1300,6 @@ export const prepGpu = (
 			g.full = cut === "full";
 			g.coarse = cut === "coarse" ? 1 : 0;
 			g.unshaded = cut === "shade";
-			g.oneCopy = cut === "oneCopy";
 			// (The page's sheet and the heads have had the card's texture
 			// units.)
 			menUnknown(g, true);
@@ -1829,6 +1819,7 @@ export const prepGpu = (
 		if (probe === "whole") {
 			const done = waitCard();
 			sc.whole = { ms: done - wholeFrom, px: W * H, at: done };
+			sc.speedMs = !step && sc.looks % 2 === 0 ? cardSpeed(gl) : undefined;
 		} else if (probe === "parts") {
 			sc.card = card;
 		}
@@ -1854,8 +1845,6 @@ export const prepGpu = (
 const ONE_PIXEL = new Uint8Array(4);
 // (A frame begun this long after the one before: late - see Scene.fences.)
 const LATE_AFTER_MS = 25;
-// (A frame begun on time asked about the one before, one in so many.)
-const START_LOOK_EVERY = 15;
 
 // The shadows the men cast, drawn a third the size of the picture (on a
 // sheet of their own) and laid over the floor drawn back up, so soft-edged
