@@ -6,6 +6,7 @@ import type {
 	TeamGearSet,
 } from "../../common/playerGear.ts";
 import type { View } from "../../common/types.ts";
+import { useGearPreviewSize } from "../hooks/useGearPreviewSize.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { confirm } from "../util/confirm.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -163,6 +164,7 @@ const EditTeamGear = ({
 	const [side, setSide] = useState<"home" | "away">("home");
 	const [view, setView] = useState<GearView>("full");
 	const [pose, setPose] = useState<GearPose>("stand");
+	const size = useGearPreviewSize();
 	// The players with gear of their own picked: it wins over the team's.
 	const [picked, setPicked] = useState(
 		() => new Set(players.filter((p) => p.picked).map((p) => p.pid)),
@@ -225,8 +227,8 @@ const EditTeamGear = ({
 				{region} {name} ({abbrev})
 			</h2>
 			<div className="d-flex flex-wrap gap-3 mb-3">
-				<div className="d-flex flex-column gap-2" style={{ width: 180 }}>
-					<Suspense fallback={<div style={{ width: 180, height: 270 }} />}>
+				<div className="d-flex flex-column gap-2" style={{ width: size.width }}>
+					<Suspense fallback={<div style={size} />}>
 						<GearPreview
 							pid={shown?.pid ?? 0}
 							face={face?.face}
@@ -245,6 +247,8 @@ const EditTeamGear = ({
 							season={season}
 							view={view}
 							pose={pose}
+							width={size.width}
+							height={size.height}
 						/>
 					</Suspense>
 					<Toggle

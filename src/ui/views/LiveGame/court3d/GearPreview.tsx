@@ -28,7 +28,12 @@ import {
 	type V3,
 } from "./poses.ts";
 import { useShoeArts } from "./useShoeArts.ts";
-import { drawSprite, makeScratch, makeSpriteCache } from "./sprite.ts";
+import {
+	drawSprite,
+	makeScratch,
+	makeSpriteCache,
+	releaseSprites,
+} from "./sprite.ts";
 
 // What part of him is shown: all of him, or closer in on his top half, his
 // legs or his shoes.
@@ -166,6 +171,15 @@ const framedShot = (
 };
 // (Brought to a new framing over about this long.)
 const EASE_MS = 110;
+
+// (Drawn at no more than this many pixels on a phone - see the drawing's
+// effect.)
+const PHONE =
+	typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+const PHONE_PX = 200_000;
+// Enough of his pictures kept for a whole turn of him at that, in close (see
+// SpriteCache.most): turning, nothing new to make after the first.
+const KEEP_PX = PHONE ? 10_000_000 : 20_000_000;
 
 // A turn every six seconds; dragged across the whole picture, half a turn.
 const TURN_MS = 6000;
@@ -393,9 +407,18 @@ const GearPreview = ({
 		if (!cv || !ctx || mesh === "loading") {
 			return;
 		}
-		const dpr = Math.min(2, window.devicePixelRatio || 1);
-		cv.width = Math.round(width * dpr);
-		cv.height = Math.round(height * dpr);
+		// SHARP: drawn at the screen's own pixels, three of them to a point at
+		// most - and on a screen with fewer, at two all the same, shrunk to fit
+		// by the page: his edges smooth, his lettering clean. (On a phone, no
+		// more than PHONE_PX of them: the card's sheets he is made on are kept
+		// as big as the biggest he has been - see sculptGl.ts.)
+		const sharp = Math.min(
+			3,
+			Math.max(2, window.devicePixelRatio || 1),
+			PHONE ? Math.sqrt(PHONE_PX / (width * height)) : Infinity,
+		);
+		cv.width = Math.round(width * sharp);
+		cv.height = Math.round(height * sharp);
 		const { anim, phase } = POSES[pose];
 		const stateAt = (turned: number) =>
 			({
@@ -441,7 +464,10 @@ const GearPreview = ({
 		let shot = goal;
 		let cam = makeCamera(shot, cv.width, cv.height, MAIN_RIG);
 		const scratch = makeScratch();
+		// (Never coarser in close: see SpriteCache.close.)
 		const cache = makeSpriteCache();
+		cache.close = true;
+		cache.most = KEEP_PX;
 		let drawn = Number.NaN;
 		let moved = true;
 		const draw = () => {
@@ -510,6 +536,8 @@ const GearPreview = ({
 		return () => {
 			cancelAnimationFrame(raf);
 			watch?.disconnect();
+			// (His pictures let go of now, not whenever the page tidies up.)
+			releaseSprites(cache);
 			wake.current = () => {};
 			refit.current = () => {};
 		};

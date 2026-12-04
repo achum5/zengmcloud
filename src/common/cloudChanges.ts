@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 989,
+		date: "2026-12-03",
+		text: "The player in the Gear preview (Customize Player and Team Gear) is much sharper: no more blocky edges or blurry lettering, and the close-up views (Top, Legs, Feet) stay crisp. On a computer the preview is bigger too.",
+	},
+	{
 		n: 988,
 		date: "2026-12-03",
 		text: "More from the latest Basketball GM update: games sim a bit faster, Sign and Release buttons can't be pressed twice by a quick double tap, new real player leagues use updated ratings, and awards in real player leagues are fixed for old seasons and ties.",

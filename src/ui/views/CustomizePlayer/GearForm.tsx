@@ -39,6 +39,7 @@ import {
 import { shortsWorn } from "../LiveGame/court3d/shortsEra.ts";
 import type { GearPose, GearView } from "../LiveGame/court3d/GearPreview.tsx";
 import { leftyByChance } from "../LiveGame/court3d/lefty.ts";
+import { useGearPreviewSize } from "../../hooks/useGearPreviewSize.ts";
 
 const GearPreview = lazy(() => import("../LiveGame/court3d/GearPreview.tsx"));
 
@@ -410,6 +411,7 @@ export const GearForm = ({
 	copyFrom?: { pid: number; name: string; gear: PlayerGear }[];
 	onChange: (gear: PlayerGear | undefined) => void;
 }) => {
+	const size = useGearPreviewSize();
 	const face = useMemo((): FaceConfig | undefined => {
 		if (faceJSON === undefined) {
 			return undefined;
@@ -698,8 +700,8 @@ export const GearForm = ({
 
 	return (
 		<div className="d-flex flex-wrap gap-3 mb-3">
-			<div className="d-flex flex-column gap-2" style={{ width: 180 }}>
-				<Suspense fallback={<div style={{ width: 180, height: 270 }} />}>
+			<div className="d-flex flex-column gap-2" style={{ width: size.width }}>
+				<Suspense fallback={<div style={size} />}>
 					<GearPreview
 						pid={pid ?? 0}
 						face={face}
@@ -722,6 +724,8 @@ export const GearForm = ({
 						season={season}
 						view={view}
 						pose={pose}
+						width={size.width}
+						height={size.height}
 					/>
 				</Suspense>
 				<Toggle
