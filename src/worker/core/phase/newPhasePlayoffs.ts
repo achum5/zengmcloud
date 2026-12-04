@@ -1,3 +1,4 @@
+import { finishCollegeRegularSeason } from "../collegeLevel/index.ts";
 import { finances, player, realRosters, season, team } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { achievement, g, helpers, local, logEvent } from "../../util/index.ts";
@@ -63,6 +64,9 @@ const newPhasePlayoffs = async (
 	if (g.get("college")) {
 		await collegeStartNit(tidPlayoffs, conditions);
 	}
+
+	// A pro league's college level finishes its regular season.
+	await finishCollegeRegularSeason();
 
 	// Add row to team stats and team season attributes
 	const teamSeasons = await idb.cache.teamSeasons.indexGetAll(

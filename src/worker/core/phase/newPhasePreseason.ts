@@ -1,3 +1,4 @@
+import { collegePreseason } from "../collegeLevel/index.ts";
 import {
 	PLAYER,
 	DEFAULT_PLAY_THROUGH_INJURIES,
@@ -708,6 +709,10 @@ const newPhasePreseason = async (
 	if (g.get("college")) {
 		await genCollegeRecruits(newSeason);
 	}
+
+	// A pro league's college level: a year older, and the freshmen arrive (or
+	// the whole level, if it was just switched on).
+	await collegePreseason();
 
 	await realRosters.checkDisableForceHistoricalRosters(
 		newSeason,

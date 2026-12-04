@@ -294,11 +294,13 @@ const loadGzip = (): boolean => {
 };
 
 const storesByKey = {
-	players: ["players", "awards"],
-	teamsBasic: ["teams", "gameAttributes", "jerseySkins"],
-	teams: ["teamSeasons", "teamStats"],
+	// (College players' stat lines, schools and school seasons ride along
+	// with the pro ones.)
+	players: ["players", "awards", "collegeStats"],
+	teamsBasic: ["teams", "gameAttributes", "jerseySkins", "schools"],
+	teams: ["teamSeasons", "teamStats", "schoolSeasons"],
 	headToHead: ["headToHeads"],
-	schedule: ["schedule", "playoffSeries"],
+	schedule: ["schedule", "playoffSeries", "collegeSchedule"],
 	draftPicks: ["draftPicks"],
 	leagueSettings: ["gameAttributes"],
 	gameState: [
@@ -321,7 +323,7 @@ const storesByKey = {
 	newsFeedTransactions: ["events"],
 	newsFeedOther: ["events"],
 	// (With the recent nights' recap plays, which are small and pruned.)
-	games: ["games", "recapReels"],
+	games: ["games", "recapReels", "collegeGames"],
 	// Split out from box scores: a saved replay is the full play-by-play of a
 	// game, they are written for every auto-replay team's games and never
 	// pruned, and they dwarf everything else in the file. A 45 MB handoff that

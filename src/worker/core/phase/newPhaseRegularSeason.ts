@@ -1,3 +1,4 @@
+import { startCollegeSeason } from "../collegeLevel/index.ts";
 import { season, team } from "../index.ts";
 import { saveClassicDays } from "../game/saveClassicDays.ts";
 import { refreshCalendarDaysForNewSeason } from "../game/refreshCalendarDays.ts";
@@ -304,6 +305,9 @@ const newPhaseRegularSeason = async (
 		await collegeMigrate();
 		await collegePreseasonPoll();
 	}
+
+	// A pro league's college level starts its season alongside.
+	await startCollegeSeason();
 
 	let redirect;
 	if (g.get("season") > g.get("startingSeason")) {

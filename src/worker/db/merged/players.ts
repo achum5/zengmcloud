@@ -86,6 +86,31 @@ async function* retiredYearFromDb(retiredYear: number) {
 	}
 }
 
+// Retired players drafted in minDraftYear or later, one draft year at a time.
+// Each year's range stops short of retiredYear Infinity, so the active
+// players who share the index (a whole college league's worth) are never
+// read, and a year is one getAll rather than a cursor step per player.
+async function* retiredFromDb(minDraftYear: number) {
+	const lastYear = g.get("season") + 10;
+	for (let year = minDraftYear; year <= lastYear; year++) {
+		const rows = await idb.league.getAllFromIndex(
+			"players",
+			"draft.year, retiredYear",
+			IDBKeyRange.bound([year, -Infinity], [year, Infinity], false, true),
+		);
+		for (const value of rows) {
+			yield { value };
+		}
+	}
+	// Anyone drafted further out than that, which only an edited league has.
+	for await (const cursor of idb.league
+		.transaction("players")
+		.store.index("draft.year, retiredYear")
+		.iterate(IDBKeyRange.lowerBound([lastYear + 1]))) {
+		yield cursor;
+	}
+}
+
 // If statsTid and activeSeason are both defined, which index is faster depends on the number of seasons and teams
 const shouldUseActiveSeasonIndex = (statsTid: number | undefined) => {
 	if (statsTid === undefined) {
@@ -142,11 +167,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 		if (selector.retired) {
 			const minDraftYear = selector.minDraftYear;
 			return {
-				fromDb: () =>
-					idb.league
-						.transaction("players")
-						.store.index("draft.year, retiredYear")
-						.iterate(IDBKeyRange.bound([minDraftYear], [""])),
+				fromDb: () => retiredFromDb(minDraftYear),
 				matches: (p) =>
 					p.tid === PLAYER.RETIRED && p.draft.year >= minDraftYear,
 			};

@@ -17,6 +17,7 @@ import {
 } from "../../worker/core/college/setup.ts";
 import { COLLEGE_CONFERENCES } from "../../common/collegeSchools.ts";
 import type { Conditions } from "../../common/types.ts";
+import { installIdbTrace, takeIdbTrace } from "./idbTrace.ts";
 
 // College probe: plays a college league for COLLEGE_PROBE_SEASONS seasons
 // (every school run by the CPU) and writes one JSON line a season to
@@ -34,6 +35,11 @@ const realRandom = Math.random;
 
 beforeAll(async () => {
 	await importNode("fake-indexeddb/auto");
+	// COLLEGE_PROBE_IDBTRACE=1: each season's line carries the database reads
+	// that handed back the most rows, by the game code that asked.
+	if (env.COLLEGE_PROBE_IDBTRACE) {
+		await installIdbTrace();
+	}
 	Math.random = makeSeededRandom(SEED);
 	(idb as any).league = undefined;
 });
@@ -292,6 +298,9 @@ test.skipIf(!OUT)("college probe", { timeout: 24 * 3600 * 1000 }, async () => {
 						Math.round(JSON.stringify(rows).length / 1e6),
 					];
 				}
+			}
+			if (env.COLLEGE_PROBE_IDBTRACE) {
+				snap.idb = takeIdbTrace();
 			}
 			fs.appendFileSync(OUT, JSON.stringify(snap) + "\n");
 			// Box scores are most of the database and the probe never reads

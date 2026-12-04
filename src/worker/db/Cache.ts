@@ -47,6 +47,13 @@ import type {
 	NonEmptyArray,
 	Awards,
 } from "../../common/types.ts";
+import type {
+	CollegeGame,
+	CollegeScheduleGame,
+	CollegeStatsRow,
+	School,
+	SchoolSeason,
+} from "../../common/collegeTypes.ts";
 import type { SocialAccount } from "../../common/socialAccounts.ts";
 import type { IDBPDatabase, IDBPTransaction } from "@dumbmatter/idb";
 import type { LeagueDB } from "./connectLeague.ts";
@@ -87,7 +94,12 @@ export type Store =
 	| "teamSeasons"
 	| "teamStats"
 	| "teams"
-	| "trade";
+	| "trade"
+	| "schools"
+	| "schoolSeasons"
+	| "collegeSchedule"
+	| "collegeGames"
+	| "collegeStats";
 export type Index =
 	| "draftPicksBySeason"
 	| "draftPicksByTid"
@@ -96,7 +108,10 @@ export type Index =
 	| "playersByTid"
 	| "teamSeasonsBySeasonTid"
 	| "teamSeasonsByTidSeason"
-	| "teamStatsByPlayoffsTid";
+	| "teamStatsByPlayoffsTid"
+	| "schoolSeasonsBySeasonSid"
+	| "collegeStatsByPid"
+	| "collegeStatsBySeasonSid";
 
 export const STORES: Store[] = [
 	"allStars",
@@ -128,6 +143,11 @@ export const STORES: Store[] = [
 	"teamStats",
 	"teams",
 	"trade",
+	"schools",
+	"schoolSeasons",
+	"collegeSchedule",
+	"collegeGames",
+	"collegeStats",
 ];
 const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 
@@ -352,7 +372,9 @@ export const storeInfos: Record<Store, StoreInfo> = {
 			const players2 = await store
 				.index("tid")
 				.getAll(PLAYER.UNDRAFTED_FANTASY_TEMP);
-			const players = players1.concat(players2);
+			// The college level's players (collegeLevel/).
+			const players3 = await store.index("tid").getAll(PLAYER.COLLEGE);
+			const players = players1.concat(players2, players3);
 
 			// Retired players who are still owed money by a team that released them. This index only has players who are still owed, see updateOwedByTids.
 			const pids = new Set(players.map((p) => p.pid));
@@ -453,6 +475,67 @@ export const storeInfos: Record<Store, StoreInfo> = {
 				key: ["tid", "season"],
 				unique: true,
 				uniqueInDatabase: true,
+			},
+		],
+	},
+	// The college level (collegeLevel/). Empty in a league without it.
+	schools: {
+		pk: "sid",
+		pkType: "number",
+		autoIncrement: false,
+		getData: (tx) => tx.objectStore("schools").getAll(),
+	},
+	schoolSeasons: {
+		pk: "rid",
+		pkType: "string",
+		autoIncrement: false,
+		// Current season and the one before (for prestige and the preseason
+		// poll).
+		getData: (tx, season) =>
+			tx
+				.objectStore("schoolSeasons")
+				.index("season, sid")
+				.getAll(IDBKeyRange.bound([season - 1], [season, ""])),
+		indexes: [
+			{
+				name: "schoolSeasonsBySeasonSid",
+				key: ["season", "sid"],
+				unique: true,
+				uniqueInDatabase: true,
+			},
+		],
+	},
+	collegeSchedule: {
+		pk: "gid",
+		pkType: "number",
+		autoIncrement: false,
+		getData: (tx) => tx.objectStore("collegeSchedule").getAll(),
+	},
+	collegeGames: {
+		pk: "gid",
+		pkType: "number",
+		autoIncrement: false,
+		// No getData on purpose: about 6,000 box scores a season, read on
+		// demand (a box score, a school's schedule) straight from disk.
+	},
+	collegeStats: {
+		pk: "rid",
+		pkType: "string",
+		autoIncrement: false,
+		// Current season.
+		getData: (tx, season) =>
+			tx
+				.objectStore("collegeStats")
+				.index("season, sid")
+				.getAll(IDBKeyRange.bound([season], [season, ""])),
+		indexes: [
+			{
+				name: "collegeStatsByPid",
+				key: ["pid"],
+			},
+			{
+				name: "collegeStatsBySeasonSid",
+				key: ["season", "sid"],
 			},
 		],
 	},
@@ -716,6 +799,22 @@ class Cache {
 
 	trade: StoreAPI<Trade, Trade, number>;
 
+	schools: StoreAPI<School, School, number>;
+	schoolSeasons: StoreAPI<
+		SchoolSeason,
+		SchoolSeason,
+		string,
+		"schoolSeasonsBySeasonSid"
+	>;
+	collegeSchedule: StoreAPI<CollegeScheduleGame, CollegeScheduleGame, number>;
+	collegeGames: StoreAPI<CollegeGame, CollegeGame, number>;
+	collegeStats: StoreAPI<
+		CollegeStatsRow,
+		CollegeStatsRow,
+		string,
+		"collegeStatsByPid" | "collegeStatsBySeasonSid"
+	>;
+
 	constructor() {
 		this._status = "empty";
 		this._data = {} as Record<Store, any>;
@@ -757,6 +856,11 @@ class Cache {
 		this.schedule = new StoreAPI(this, "schedule");
 		this.scheduledEvents = new StoreAPI(this, "scheduledEvents");
 		this.seasonLeaders = new StoreAPI(this, "seasonLeaders");
+		this.schools = new StoreAPI(this, "schools");
+		this.schoolSeasons = new StoreAPI(this, "schoolSeasons");
+		this.collegeSchedule = new StoreAPI(this, "collegeSchedule");
+		this.collegeGames = new StoreAPI(this, "collegeGames");
+		this.collegeStats = new StoreAPI(this, "collegeStats");
 		this.teamSeasons = new StoreAPI(this, "teamSeasons");
 		this.teamStats = new StoreAPI(this, "teamStats");
 		this.teams = new StoreAPI(this, "teams");

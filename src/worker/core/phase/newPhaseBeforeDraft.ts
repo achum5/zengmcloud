@@ -1,3 +1,4 @@
+import { collegeSeasonEnd } from "../collegeLevel/index.ts";
 import { clearPaidReleasedContracts } from "../contract/index.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import { draft, player, season, team, league } from "../index.ts";
@@ -401,6 +402,9 @@ const newPhaseBeforeDraft = async (
 	}
 
 	const repeatSeasonType = g.get("repeatSeason")?.type;
+
+	// A pro league's college level: its season is over, players leave.
+	await collegeSeasonEnd();
 
 	if (g.get("college")) {
 		await collegeJudgePromises();
