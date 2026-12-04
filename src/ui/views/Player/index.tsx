@@ -58,6 +58,7 @@ const Player2 = ({
 	statSummary,
 	teamColors,
 	teamJersey,
+	teamLookSeason,
 	teamName,
 	teamURL,
 	willingToSign,
@@ -202,6 +203,7 @@ const Player2 = ({
 				statSummary={statSummary}
 				teamColors={teamColors}
 				teamJersey={teamJersey}
+				teamLookSeason={teamLookSeason}
 				teamName={teamName}
 				teamURL={teamURL}
 				willingToSign={willingToSign}

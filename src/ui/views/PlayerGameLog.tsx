@@ -171,6 +171,7 @@ const PlayerGameLog = ({
 	statSummary,
 	teamColors,
 	teamJersey,
+	teamLookSeason,
 	teamName,
 	teamURL,
 	willingToSign,
@@ -405,6 +406,7 @@ const PlayerGameLog = ({
 				statSummary={statSummary}
 				teamColors={teamColors}
 				teamJersey={teamJersey}
+				teamLookSeason={teamLookSeason}
 				teamName={teamName}
 				teamURL={teamURL}
 				willingToSign={willingToSign}

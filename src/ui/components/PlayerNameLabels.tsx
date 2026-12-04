@@ -187,6 +187,7 @@ export const PlayerNameLabels = (props: Props) => {
 				colors={faceData.colors}
 				jersey={faceData.jersey}
 				lazy
+				season={props.season}
 			/>
 		) : null;
 	const faceEl =

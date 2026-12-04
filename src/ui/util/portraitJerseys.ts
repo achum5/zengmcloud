@@ -1,5 +1,12 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import type { JerseySkinIds, UpdateEvents } from "../../common/types.ts";
+import {
+	createContext,
+	useContext,
+	useEffect,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import type { UpdateEvents } from "../../common/types.ts";
+import type { PortraitJerseys } from "../../worker/util/portraitJerseys.ts";
 import { portraitJerseyKey } from "../../common/portraitJerseyKey.ts";
 import { local, useLocal } from "./local.ts";
 import { toWorker } from "./toWorker.ts";
@@ -9,13 +16,16 @@ import { toWorker } from "./toWorker.ts";
 // jersey is that picture (see portraitJersey.ts) - otherwise the plain one
 // in the team's colors, as before. Which picture a face wears is told by the
 // look it is drawn in (see worker/util/portraitJerseys.ts), so every page
-// that draws a face gets it without being told.
+// that draws a face gets it without being told - and by the season it is
+// drawn for, where a page is about a past one (PortraitSeason), so a 2005
+// face wears what its team wore in 2005.
+
+// The season the faces under it are drawn for, where it isn't today's.
+export const PortraitSeason = createContext<number | undefined>(undefined);
 
 // The league's pictures by look - asked for once a league, and again when a
 // team's look may have changed (or at the next update, if it went unanswered).
-let book:
-	| { lid: number; jerseys: Record<string, JerseySkinIds>; again: boolean }
-	| undefined;
+let book: { lid: number; jerseys: PortraitJerseys; again: boolean } | undefined;
 let asking: number | undefined;
 let version = 0;
 const listeners = new Set<() => void>();
@@ -32,7 +42,7 @@ const ask = (lid: number) => {
 	}
 	asking = lid;
 	void (async () => {
-		let jerseys: Record<string, JerseySkinIds> | undefined;
+		let jerseys: PortraitJerseys | undefined;
 		try {
 			jerseys = await toWorker("main", "getPortraitJerseys", undefined);
 		} catch {
@@ -46,7 +56,11 @@ const ask = (lid: number) => {
 		if (local.getState().lid === lid) {
 			// (A shared league catching up answers nothing: the plain jersey
 			// till it's asked again.)
-			book = { lid, jerseys: jerseys ?? {}, again: !jerseys };
+			book = {
+				lid,
+				jerseys: jerseys ?? { skins: [], byKey: {} },
+				again: !jerseys,
+			};
 			tell();
 		}
 	})();
@@ -77,14 +91,18 @@ const getVersion = () => version;
 const made = new Map<string, Promise<string | undefined>>();
 const ready = new Map<string, string | undefined>();
 
-// The faces.js jersey a face in these colors and this jersey style wears, if
-// its team has a picture - undefined (the plain jersey) until it's ready.
+// The faces.js jersey a face in these colors and this jersey style wears (in
+// this season, if not today's), if its team has a picture - undefined (the
+// plain jersey) until it's ready.
 export const usePortraitJersey = (
 	colors: [string, string, string],
 	jersey: string,
 	off?: boolean,
+	season?: number,
 ): string | undefined => {
 	const { lid } = useLocal(["lid"]);
+	const pageSeason = useContext(PortraitSeason);
+	const then = season ?? pageSeason;
 	useSyncExternalStore(subscribe, getVersion);
 	const key =
 		__SPORT === "basketball" && !off
@@ -96,10 +114,13 @@ export const usePortraitJersey = (
 			ask(lid!);
 		}
 	}, [needBook, lid]);
-	const skins =
-		key !== undefined && book && book.lid === lid
-			? book.jerseys[key]
-			: undefined;
+	let skins;
+	if (key !== undefined && book && book.lid === lid) {
+		const { byKey } = book.jerseys;
+		const i =
+			(then === undefined ? undefined : byKey[`${key}@${then}`]) ?? byKey[key];
+		skins = i === undefined ? undefined : book.jerseys.skins[i];
+	}
 	const wanted = skins
 		? `${skins.home ?? ""}|${skins.away ?? ""}|${colors.join(",")}`
 		: undefined;

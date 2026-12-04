@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1012,
+		date: "2026-12-04",
+		text: "Faces on past seasons wear the jersey their team wore that season. A 2005 Celtic on his 2005 player page, game log, playoff series, season review or Compare Players wears the 2005 Celtics jersey (no Nike swoosh), not today's. Old replays dress the teams the same way. If a past season still shows today's jersey, press Apply Team Info in League Settings once.",
+	},
+	{
 		n: 1011,
 		date: "2026-12-04",
 		text: "3D games with 3D Heads on run smoother on phones from the middle of a game on. Each player's head was kept twice, once by the page and once by the graphics card, and that extra memory made the phone stop to clean up about once a second. The page now lets go of its copy once the head is on the card. Heads look exactly the same.",

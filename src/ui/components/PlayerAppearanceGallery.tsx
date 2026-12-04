@@ -280,6 +280,7 @@ export const PlayerAppearanceGallery = ({
 														colors={stintColors}
 														jersey={stintJersey}
 														lazy
+														season={team ? season : undefined}
 													/>
 												</div>
 												<div

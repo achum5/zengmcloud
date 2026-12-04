@@ -40,6 +40,7 @@ import { helpers } from "../../util/helpers.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { local, useLocal } from "../../util/local.ts";
+import { PortraitSeason } from "../../util/portraitJerseys.ts";
 import { finishOf } from "../../util/liveGameWording.basketball.ts";
 import { LiveGamecast, Switch } from "./gamecast/Gamecast.tsx";
 import { linesOf, periodBoxScore, type Lines } from "./gamecast/replayFeed.ts";
@@ -3904,7 +3905,12 @@ const LiveGameWrapper = (props: View<"liveGame">) => {
 		remountKey.current += 1;
 	}
 
-	return <LiveGame key={remountKey.current} {...props} />;
+	// (Its faces in the jerseys of the game's season - see PortraitSeason.)
+	return (
+		<PortraitSeason.Provider value={props.initialBoxScore?.season}>
+			<LiveGame key={remountKey.current} {...props} />
+		</PortraitSeason.Provider>
+	);
 };
 
 export default LiveGameWrapper;

@@ -422,6 +422,8 @@ const getPlayer = async (
 			stats,
 			colors: teamInfo?.colors,
 			jersey: teamInfo?.jersey,
+			// (Whose look that is: his face wears that season's jersey.)
+			lookSeason: ratings.season,
 		};
 	}
 
@@ -440,6 +442,7 @@ const getPlayer = async (
 		awards: p.awards.filter((award) => award.season === season),
 		colors: teamInfo?.colors,
 		jersey: teamInfo?.jersey,
+		lookSeason: season,
 	};
 };
 

@@ -13,12 +13,15 @@ export const PlayerPicture = ({
 	imgURL,
 	jersey,
 	lazy,
+	season,
 }: {
 	colors?: [string, string, string];
 	face?: FaceConfig;
 	imgURL?: string;
 	jersey?: string;
 	lazy?: boolean;
+	// The season it's drawn for, if not today's: its team's jersey then.
+	season?: number;
 }) => {
 	// (A link that doesn't load - an old photo gone from wherever it was - and
 	// he is drawn as his face, not as a broken picture.)
@@ -37,7 +40,15 @@ export const PlayerPicture = ({
 	}
 
 	if (face) {
-		return <MyFace colors={colors} face={face} jersey={jersey} lazy={lazy} />;
+		return (
+			<MyFace
+				colors={colors}
+				face={face}
+				jersey={jersey}
+				lazy={lazy}
+				season={season}
+			/>
+		);
 	}
 
 	return null;

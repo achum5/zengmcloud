@@ -250,6 +250,7 @@ const Face = ({ pid, season }: { pid: number; season: number }) => {
 					colors={face.colors}
 					jersey={face.jersey}
 					lazy
+					season={season}
 				/>
 			) : null}
 		</div>

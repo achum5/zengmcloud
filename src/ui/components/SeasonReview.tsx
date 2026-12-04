@@ -40,6 +40,7 @@ const Face = ({
 					imgURL={face.imgURL}
 					colors={face.colors}
 					jersey={face.jersey}
+					season={season}
 				/>
 			) : null}
 		</div>

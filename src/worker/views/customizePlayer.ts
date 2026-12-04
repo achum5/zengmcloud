@@ -6,6 +6,7 @@ import type {
 	FlatContractInfo,
 	PlayerWithoutKey,
 	Player,
+	TeamSeason,
 } from "../../common/types.ts";
 import { getCurrentContract } from "../../common/contracts.ts";
 import {
@@ -21,6 +22,7 @@ import { upgradeFace } from "../util/face.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { realGearFor } from "../../common/realGear.ts";
 import { realShoeFor } from "../../common/realShoes.ts";
+import { realLooksThen } from "../util/realLooksThen.ts";
 import {
 	cleanPlayerGear,
 	type GearSeason,
@@ -243,6 +245,15 @@ export default defineView({
 					.map((row) => row.season)
 					.filter((season) => season < g.get("season")),
 			);
+			const rowsByTid = new Map<number, Promise<TeamSeason[]>>();
+			const rowsOf = (tid: number) => {
+				let rows = rowsByTid.get(tid);
+				if (!rows) {
+					rows = idb.merged.teamSeasons.getAll({ tid });
+					rowsByTid.set(tid, rows);
+				}
+				return rows;
+			};
 			for (const season of looksSeasons) {
 				const row = p.stats.findLast(
 					(r) => !r.playoffs && r.tid >= 0 && r.season === season,
@@ -255,7 +266,9 @@ export default defineView({
 					: [];
 				const then = ts ?? t;
 				const jersey = ts?.jersey ?? t?.jersey;
-				const jerseySkins = ts?.realLooks?.jerseySkins ?? t?.jerseySkins;
+				const jerseySkins =
+					(row && realLooksThen(await rowsOf(row.tid), season)?.jerseySkins) ??
+					t?.jerseySkins;
 				const realShoe = realShoeFor(p.realShoes, season);
 				const realGear = realGearFor(p.realGear, season);
 				gearSeasons[season] = {

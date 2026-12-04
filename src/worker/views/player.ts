@@ -481,6 +481,9 @@ export const getCommon = async (
 
 	let teamColors;
 	let teamJersey;
+	// The season those are the team's look in, if not today (its jersey
+	// pictures then on his face - see PortraitSeason).
+	let teamLookSeason: number | undefined;
 	let bestPos;
 	if (p.tid === PLAYER.RETIRED) {
 		const info = processPlayersHallOfFame([p])[0]!;
@@ -496,6 +499,7 @@ export const getCommon = async (
 			if (info.t) {
 				teamColors = info.t.colors;
 				teamJersey = info.t.jersey;
+				teamLookSeason = info.end;
 			}
 		}
 	} else {
@@ -506,6 +510,7 @@ export const getCommon = async (
 	if (uniform) {
 		teamColors = uniform.colors;
 		teamJersey = uniform.jersey;
+		teamLookSeason = undefined;
 	}
 	if (teamColors === undefined) {
 		teamColors = await getTeamColors(p.tid);
@@ -679,6 +684,7 @@ export const getCommon = async (
 					teamName = `${info.region} ${info.name}`;
 					teamColors = info.colors;
 					teamJersey = info.jersey;
+					teamLookSeason = season < g.get("season") ? season : undefined;
 				}
 
 				teamURL = helpers.leagueUrl([
@@ -755,6 +761,7 @@ export const getCommon = async (
 		statTables,
 		teamColors,
 		teamJersey,
+		teamLookSeason,
 		teamName,
 		teamURL,
 		willingToSign,

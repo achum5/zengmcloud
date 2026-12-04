@@ -1,3 +1,4 @@
+import fastDeepEqual from "fast-deep-equal";
 import { collegePreseason } from "../collegeLevel/index.ts";
 import {
 	PLAYER,
@@ -317,6 +318,13 @@ const newPhasePreseason = async (
 			// season - or, a team wearing nothing of its own yet (a league that
 			// had begun before the looks were added, an expansion team), what
 			// was last listed.
+			// The season just ended keeps the floor and uniforms it was played
+			// in, if they change now (see realLooksThen) - its faces, replays
+			// and pages wear them, not the new ones.
+			const ended = {
+				...(t.court ? { court: t.court } : {}),
+				...(t.jerseySkins ? { jerseySkins: t.jerseySkins } : {}),
+			};
 			await applyRealTeamLooks(
 				t,
 				realTeamLooks(realTeamInfo, t.srID, newSeason, { exactSeason: true }) ??
@@ -325,6 +333,20 @@ const newPhasePreseason = async (
 						: realTeamLooks(realTeamInfo, t.srID, newSeason)),
 				{ letGo },
 			);
+			if (
+				(ended.court || ended.jerseySkins) &&
+				(!fastDeepEqual(ended.court, t.court) ||
+					!fastDeepEqual(ended.jerseySkins, t.jerseySkins))
+			) {
+				const endedRow = await idb.cache.teamSeasons.indexGet(
+					"teamSeasonsByTidSeason",
+					[t.tid, newSeason - 1],
+				);
+				if (endedRow && !endedRow.realLooks) {
+					endedRow.realLooks = ended;
+					await idb.cache.teamSeasons.put(endedRow);
+				}
+			}
 		}
 
 		if (t.disabled) {

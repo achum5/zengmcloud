@@ -1,5 +1,6 @@
 import { assert, beforeEach, describe, test } from "vitest";
-import { resetCache, resetG } from "../../test/helpers.ts";
+import { mockIDBLeague, resetCache, resetG } from "../../test/helpers.ts";
+import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { team } from "../core/index.ts";
 import { changeTracker } from "../db/changeTracker.ts";
@@ -14,7 +15,11 @@ const SEASON = 2027;
 const TODAY = "https://example.com/today.jpg";
 const THEN = "https://example.com/2008.jpg";
 
-const setup = async (realLooks: TeamSeason["realLooks"] | undefined) => {
+const setup = async (
+	realLooks: TeamSeason["realLooks"] | undefined,
+	// A later season's kept look (see realLooksThen).
+	later?: TeamSeason["realLooks"],
+) => {
 	resetG();
 	g.setWithoutSavingToDB("season", SEASON);
 	g.setWithoutSavingToDB("numTeams", 2);
@@ -38,7 +43,15 @@ const setup = async (realLooks: TeamSeason["realLooks"] | undefined) => {
 		rid: tid,
 		...(realLooks ? { realLooks } : {}),
 	}));
+	if (later) {
+		teamSeasons.push({
+			...team.genSeasonRow(teams[0]!, undefined, 2010, 20000),
+			rid: 2,
+			realLooks: later,
+		});
+	}
 	await resetCache({ teams, teamSeasons });
+	idb.league = mockIDBLeague();
 };
 
 const homeOf = async () => {
@@ -89,6 +102,19 @@ describe("an old replay's floor and uniforms", () => {
 		assert.strictEqual(
 			home.jerseySkins?.home,
 			"https://example.com/today-home.png",
+		);
+	});
+
+	test("a season with none kept: the next one kept after it", async () => {
+		await setup(undefined, {
+			court: { floorImageURL: THEN },
+			jerseySkins: { home: "https://example.com/2010-home.png" },
+		});
+		const home = await homeOf();
+		assert.strictEqual(home.court?.floorImageURL, THEN);
+		assert.strictEqual(
+			home.jerseySkins?.home,
+			"https://example.com/2010-home.png",
 		);
 	});
 

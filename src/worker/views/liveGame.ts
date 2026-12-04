@@ -46,6 +46,7 @@ import { getPeriodName } from "../../common/getPeriodName.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { courtOf, stockCourt } from "../../common/stockCourts.ts";
+import { realLooksThen } from "../util/realLooksThen.ts";
 
 // How everyone looked the night of a saved game, for the 3D court: each
 // court's uploaded pictures filled in, to draw. Undefined when the replay
@@ -336,8 +337,14 @@ export const boxScoreToLiveSim = async ({
 					// (Its own court, or its stock floor - see stockCourts. Or,
 					// a past season Apply Team Info has the look of, as then: a
 					// replay saved before replays kept their own - see
-					// realLooks.)
-					const then = seasonRow?.realLooks;
+					// realLooks, realLooksThen.)
+					const then =
+						seasonRow && boxScore.season < g.get("season")
+							? realLooksThen(
+									await idb.merged.teamSeasons.getAll({ tid: t.tid }),
+									boxScore.season,
+								)
+							: undefined;
 					teamCourt = then
 						? (then.court ?? stockCourt(seasonRow!))
 						: team

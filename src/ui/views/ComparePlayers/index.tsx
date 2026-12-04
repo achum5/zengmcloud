@@ -480,6 +480,7 @@ const ComparePlayers = ({
 													imgURL={p.imgURL}
 													colors={p.colors}
 													jersey={p.jersey}
+													season={p.lookSeason}
 												/>
 											</div>
 											<PlayerNameLabels

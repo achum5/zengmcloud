@@ -306,6 +306,7 @@ const TopStuff = ({
 	statSummary,
 	teamColors,
 	teamJersey,
+	teamLookSeason,
 	teamName,
 	teamURL,
 	willingToSign,
@@ -323,6 +324,7 @@ const TopStuff = ({
 	| "statSummary"
 	| "teamColors"
 	| "teamJersey"
+	| "teamLookSeason"
 	| "teamName"
 	| "teamURL"
 	| "willingToSign"
@@ -627,6 +629,7 @@ const TopStuff = ({
 									imgURL={player.imgURL}
 									colors={teamColors}
 									jersey={teamJersey}
+									season={teamLookSeason}
 								/>
 							</div>
 						</div>
