@@ -63,8 +63,63 @@ export const createLeague = async (lid: number, COLLEGE: boolean) => {
 const pct = (sorted: number[], q: number) =>
 	sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))];
 
+// This season's draft class, as the lottery starts (the college leavers are
+// in it by then), and the pro league's talent.
+const draftAndPro = async (seasonNum: number) => {
+	const prospects = (
+		await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)
+	).filter((p) => p.draft.year === seasonNum);
+	const byValue = [...prospects].sort((a, b) => b.value - a.value);
+	const at = <T>(list: T[], i: number) => list[Math.min(list.length - 1, i)];
+	const top = (n: number, f: (p: (typeof byValue)[number]) => number) => {
+		const list = byValue.slice(0, n).map(f);
+		return list.length > 0
+			? Math.round((10 * list.reduce((a, b) => a + b, 0)) / list.length) / 10
+			: 0;
+	};
+	const pros = await idb.cache.players.indexGetAll("playersByTid", [
+		0,
+		Infinity,
+	]);
+	const proOvrs = pros.map((p) => p.ratings.at(-1)!.ovr).sort((a, b) => b - a);
+	const byTeam = Map.groupBy(pros, (p) => p.tid);
+	let top8 = 0;
+	for (const players of byTeam.values()) {
+		const ovrs = players
+			.map((p) => p.ratings.at(-1)!.ovr)
+			.sort((a, b) => b - a);
+		top8 += ovrs.slice(0, 8).reduce((a, b) => a + b, 0) / 8;
+	}
+	return {
+		draft: {
+			n: prospects.length,
+			college: prospects.filter((p) => p.school?.exit === "draft").length,
+			// Made-up prospects committed to a school, not there yet.
+			committed: prospects.filter((p) => p.school && !p.school.exit).length,
+			value: [0, 4, 14, 29, 59].map((i) =>
+				Math.round(at(byValue, i)?.value ?? 0),
+			),
+			ovrTop30: top(30, (p) => p.ratings.at(-1)!.ovr),
+			potTop30: top(30, (p) => p.ratings.at(-1)!.pot),
+			ageTop30: top(30, (p) => seasonNum - p.born.year),
+		},
+		pro: {
+			ovr: [
+				proOvrs[0],
+				pct(proOvrs, 0.05),
+				pct(proOvrs, 0.25),
+				pct(proOvrs, 0.5),
+			],
+			top8: Math.round((10 * top8) / byTeam.size) / 10,
+		},
+	};
+};
+
 export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
-	const out: Record<string, unknown> = { season: seasonNum };
+	const out: Record<string, unknown> = {
+		season: seasonNum,
+		...(await draftAndPro(seasonNum)),
+	};
 	// The pro league's three-point share, to set the college one beside.
 	let proFga = 0;
 	let proTpa = 0;

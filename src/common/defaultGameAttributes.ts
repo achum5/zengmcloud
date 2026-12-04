@@ -37,6 +37,7 @@ export const gameAttributesKeysGameState: GameAttributeKey[] = [
 	"collegeLinkedLid",
 	"collegeConfs",
 	"collegeProDays",
+	"collegeDraftFrom",
 	"schoolPolls",
 	"schoolInfoCache",
 	"otherTeamsWantToHire",
@@ -531,6 +532,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegeBoxScoreSeasons: 3,
 	collegeConfs: undefined,
 	collegeProDays: undefined,
+	collegeDraftFrom: undefined,
 	schoolPolls: undefined,
 	schoolInfoCache: [],
 	salaryCap: 150000, // [thousands of dollars]

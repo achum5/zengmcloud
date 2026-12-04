@@ -12,12 +12,15 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { league, player, season as seasonCore } from "../index.ts";
-import { declareChance, proReadiness } from "../college/offseason.ts";
 import {
 	calibrateClass,
 	classSizeFor,
+	convertMadeUpClasses,
 	enableCollegeLevel,
+	enrollCommitted,
+	genFreshman,
 	placeClass,
+	PROS_PER_CLASS,
 	ROSTER_SIZE,
 } from "./setup.ts";
 import {
@@ -30,6 +33,12 @@ import { simCollegeGames } from "./sim.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
 import { drawDeathYear } from "./deaths.ts";
+import {
+	collegeFeedsDraft,
+	enterDraft,
+	pickDeclarers,
+	splitLeavers,
+} from "./draftClass.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
 // when the pro regular season starts, a share of the college calendar after
@@ -198,9 +207,12 @@ export const finishCollegeRegularSeason = async () => {
 };
 
 // The college season is over (the pro draft lottery): seniors out of
-// eligibility leave, and so do the underclassmen ready for the pros.
-// Until the draft pipeline is built they all retire here, full players
-// (Alex, 2026-12-04), their death years drawn now (deaths.ts).
+// eligibility leave, and so do the underclassmen who declare for the draft.
+// The best of them make the draft class (draftClass.ts), up to its size;
+// underclassmen who don't withdraw and stay in school, seniors who don't
+// retire. In a season whose class is real players, they all retire. Those
+// who retire stay full players (Alex, 2026-12-04), their death years drawn
+// now (deaths.ts).
 export const collegeSeasonEnd = async () => {
 	if (!collegeLevelOn()) {
 		return;
@@ -214,25 +226,41 @@ export const collegeSeasonEnd = async () => {
 		"playersByTid",
 		PLAYER.COLLEGE,
 	);
+	const leavers: { p: Player; senior: boolean }[] = [];
+	const underclassmen: { p: Player; year: number }[] = [];
 	for (const p of players) {
 		if (!p.school) {
 			continue;
 		}
 		const year = season - p.school.year0 + 1;
-		let exit: "graduated" | "draft" | undefined;
 		if (year >= COLLEGE_SEASONS) {
-			exit = "graduated";
-		} else if (Math.random() < declareChance(proReadiness(p), year)) {
-			exit = "draft";
+			leavers.push({ p, senior: true });
+		} else {
+			underclassmen.push({ p, year });
 		}
-		if (exit) {
-			p.school.exit = exit;
-			p.college = schools.get(p.school.sid)?.name ?? "";
-			p.draft.year = season;
-			p.school.deathYear = drawDeathYear(p.born.year, season);
-			await player.retire(p, undefined, { logRetiredEvent: false });
-			await idb.cache.players.put(p);
-		}
+	}
+	for (const p of pickDeclarers(underclassmen, PROS_PER_CLASS())) {
+		leavers.push({ p, senior: false });
+	}
+
+	const classPlayers = (
+		await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)
+	).filter((p) => p.draft.year === season);
+	const { toDraft, retire } = collegeFeedsDraft(season, classPlayers)
+		? splitLeavers(leavers, classPlayers)
+		: { toDraft: [], retire: leavers };
+
+	for (const { p } of toDraft) {
+		enterDraft(p, schools.get(p.school!.sid)?.name ?? "");
+		await idb.cache.players.put(p);
+	}
+	for (const { p } of retire) {
+		p.school!.exit = "graduated";
+		p.college = schools.get(p.school!.sid)?.name ?? "";
+		p.draft.year = season;
+		p.school!.deathYear = drawDeathYear(p.born.year, season);
+		await player.retire(p, undefined, { logRetiredEvent: false });
+		await idb.cache.players.put(p);
 	}
 	noteCollege(performance.now() - t0, 0, 0);
 };
@@ -250,38 +278,48 @@ export const collegePreseason = async () => {
 	const t0 = performance.now();
 	const season = g.get("season");
 	const schools = await idb.cache.schools.getAll();
-	const players = await idb.cache.players.indexGetAll(
+	for (const p of await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.COLLEGE,
-	);
-	const rosterCounts = new Map(schools.map((s) => [s.sid, 0]));
-	for (const p of players) {
+	)) {
+		// A year older: develop takes his age from his ratings' season.
+		p.ratings.at(-1)!.season = season;
 		await player.develop(p, 1);
 		await player.updateValues(p);
+		await idb.cache.players.put(p);
+	}
+
+	// Arriving from draft classes, with this season's ratings already: this
+	// freshman class's pros, as far as they go.
+	let arrived = 0;
+	if (g.get("collegeDraftFrom") === undefined) {
+		// Schools from before college fed the draft: it does from now on.
+		await league.setGameAttributes({ collegeDraftFrom: season });
+		for (const n of (await convertMadeUpClasses(schools))
+			.get(season)
+			?.values() ?? []) {
+			arrived += n;
+		}
+	}
+	arrived += (await enrollCommitted()).length;
+
+	const rosterCounts = new Map(schools.map((s) => [s.sid, 0]));
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	)) {
 		if (p.school) {
 			rosterCounts.set(p.school.sid, (rosterCounts.get(p.school.sid) ?? 0) + 1);
 		}
-		await idb.cache.players.put(p);
 	}
 
 	// The incoming freshmen. (Recruiting decides this once it's built.)
 	const classSize = classSizeFor(schools.length);
 	const recruits: PlayerWithoutKey[] = [];
 	for (let i = 0; i < classSize; i++) {
-		const name = await player.name();
-		const p = player.generate(
-			PLAYER.COLLEGE,
-			18,
-			season + COLLEGE_SEASONS - 1,
-			false,
-			0,
-			name,
-		);
-		p.college = "";
-		await player.develop(p, 0);
-		recruits.push(p);
+		recruits.push(await genFreshman(season, 0));
 	}
-	await calibrateClass(recruits);
+	await calibrateClass(recruits, Math.max(0, PROS_PER_CLASS() - arrived));
 	recruits.sort((a, b) => b.value - a.value);
 	const openSpots = new Map(
 		schools.map((s) => [

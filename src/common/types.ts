@@ -1230,6 +1230,9 @@ export type GameAttributesLeague = {
 	// Pro regular season days, counted when it started, which the college
 	// season is spread over.
 	collegeProDays?: number;
+	// The first draft college players enter (collegeLevel/draftClass.ts): the
+	// season the schools arrived. Undefined until they have.
+	collegeDraftFrom?: number;
 	// This season's Top 25 polls (collegeLevel/polls.ts).
 	schoolPolls?: SchoolPolls;
 	// Each school's names by sid, as teamInfoCache is each team's, for the

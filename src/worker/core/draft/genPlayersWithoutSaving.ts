@@ -46,16 +46,9 @@ const getFractionPerYear = (ageGap: number) => {
 	return 1 / ageGap;
 };
 
-const developOneSeason = async (p: PlayerWithoutKey) => {
-	await player.develop(p, 1, true);
-};
-
-const genPlayersWithoutSaving = async (
-	draftYear: number,
-	scoutingLevel: number,
-	existingPlayers: PlayerWithoutKey[],
-	forceScrubs?: boolean,
-): Promise<PlayerWithoutKey[]> => {
+// How many prospects a draft class has: normalNumPlayers for the default
+// number of rounds, baseNumPlayers for this league's.
+export const getDraftClassSize = () => {
 	// If user has increased the number of rounds - code below ensures excess players are scrubs.
 	// If user has decreased the number of rounds - keep number of prospects the same, more will go undrafted.
 	const normalNumPlayers = Math.round(
@@ -89,6 +82,22 @@ const genPlayersWithoutSaving = async (
 			baseNumPlayers = numPlayersNeededPerYear;
 		}
 	}
+
+	return { normalNumPlayers, baseNumPlayers };
+};
+
+const developOneSeason = async (p: PlayerWithoutKey) => {
+	await player.develop(p, 1, true);
+};
+
+const genPlayersWithoutSaving = async (
+	draftYear: number,
+	scoutingLevel: number,
+	existingPlayers: PlayerWithoutKey[],
+	forceScrubs?: boolean,
+): Promise<PlayerWithoutKey[]> => {
+	const { normalNumPlayers, baseNumPlayers } = getDraftClassSize();
+	const draftAges = g.get("draftAges");
 
 	const numPlayers = baseNumPlayers - existingPlayers.length;
 

@@ -3,6 +3,7 @@ import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import type { Player, TradePickValues } from "../../../common/types.ts";
+import { collegeProspectValues } from "../collegeLevel/draftClass.ts";
 
 const PLACEHOLDER_VALUE_ALREADY_PICKED = -1;
 
@@ -49,6 +50,18 @@ const getPickValues = async (
 		pickValues[season] = players.map((p) => values.get(p.pid)!);
 	}
 
+	// Classes the college level will fill at its season's end
+	const collegeValues = await collegeProspectValues(
+		draftPickSeasons,
+		playersByDraftYear,
+		valueOf,
+	);
+	for (const [season, extra] of collegeValues) {
+		pickValues[season] = [...(pickValues[season] ?? []), ...extra].sort(
+			(a, b) => b - a,
+		);
+	}
+
 	const currentSeason = g.get("season");
 
 	const numPicksDefault = g.get("numDraftRounds") * getNumPicksPerRound();
@@ -75,7 +88,9 @@ const getPickValues = async (
 	}
 
 	// Defaults are the average of future drafts
-	const seasons = Array.from(playersByDraftYear.keys());
+	const seasons = [
+		...new Set([...playersByDraftYear.keys(), ...collegeValues.keys()]),
+	];
 	const defaultValues = range(numPicksDefault).map((i) => {
 		const vals = seasons
 			.filter((season) => {
