@@ -14,7 +14,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1009,
 		date: "2026-12-04",
-		text: "Team banners on Team History and under the finals in the playoff bracket are much bigger now, so every word on them reads. They keep their real sizes against each other, wrap into a wall of banners (two across on a phone), and a team that hangs several titles on one banner shows them that way.",
+		text: "Team banners on Team History and under the finals in the playoff bracket are as tall as the game's own banners, so a wide one (like the Bucks' titles) is wide enough to read. A team that hangs several titles on one banner shows each title on its own.",
 	},
 	{
 		n: 1008,

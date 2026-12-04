@@ -241,11 +241,7 @@ const Team = ({
 	);
 };
 
-// (Px per foot of a banner under the finals: see TeamBanners.)
-const FINALS_PX_PER_FT = 26;
-
-// The champion's banner: in its own style, if Team Info gives it one, big
-// under the finals.
+// The champion's banner: in its own style, if Team Info gives it one.
 const WinnerBanner = ({ season, t }: { season: number; t: SeriesTeam }) => {
 	const banners = useTeamBanners(t.tid, String(season));
 	const face = honorBanner(banners, "title", season);
@@ -265,16 +261,15 @@ const WinnerBanner = ({ season, t }: { season: number; t: SeriesTeam }) => {
 		>
 			<BannerPicture
 				b={banners}
-				face={face}
-				pxPerFt={FINALS_PX_PER_FT}
-				shrink={false}
+				// (About as tall as the game's own.)
 				cut={firstOfSeveral(banners, "title")}
+				face={face}
+				height={150}
 			/>
 		</div>
 	) : (
 		<ChampionshipBanner
 			className="w-100"
-			maxWidth={6 * FINALS_PX_PER_FT}
 			season={season}
 			style={{
 				position: "absolute",

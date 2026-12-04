@@ -5,7 +5,6 @@ export const ChampionshipBanner = ({
 	className,
 	hideRope,
 	hideText,
-	maxWidth = 125,
 	season,
 	style,
 	t,
@@ -13,8 +12,6 @@ export const ChampionshipBanner = ({
 	className?: string;
 	hideRope?: boolean;
 	hideText?: boolean;
-	// (Px.)
-	maxWidth?: number;
 	season: number;
 	style?: CSSProperties;
 	t: {
@@ -35,7 +32,7 @@ export const ChampionshipBanner = ({
 				preserveAspectRatio="xMidYMid meet"
 				viewBox={viewBox}
 				xmlns="http://www.w3.org/2000/svg"
-				style={{ maxWidth }}
+				style={{ maxWidth: 125 }}
 			>
 				{hideRope
 					? null
