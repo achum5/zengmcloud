@@ -11,7 +11,9 @@ import {
 import { HEAD_SCULPT, loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { buildHeadDeep } from "./headWorker.ts";
 import { beardOf } from "./beard3d.ts";
+import { cutOf, grownOf } from "./hairGrown.ts";
 import { facePartsOf, loadParts, undrawnOf } from "./faceParts.ts";
+import { loadCards } from "./hairCards.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 import { HEADS } from "./gpu/setting.ts";
 
@@ -847,6 +849,10 @@ export const headHair = {
 // beards grow in.
 const COILED =
 	/^(afro|afro2|cornrows|curly|curly2|curly3|curlyFade1|curlyFade2|dreads|high|juice|blowoutFade)$/;
+// (Long cuts grown too - see hairGrown.ts grownCurtain - or, till they read
+// as real long hair, drawn as ever.)
+const LONG_GROWN = false;
+
 const grownBeard = (face: FaceConfig) => {
 	const id = face.facialHair?.id;
 	if (!beardOf(id)) {
@@ -871,6 +877,9 @@ export const loadHeadDeep = async (
 	capOn = false,
 	// (His hair drawn elsewhere: his head bald.)
 	bare = false,
+	// (His hair real hair grown out of his head - see hairGrown.ts - if it
+	// can be: not under a cap.)
+	grow = true,
 ): Promise<HeadDeep | undefined> => {
 	// (Nor his headband: drawn with his hair, round it.)
 	const drawn: FaceConfig = bare
@@ -898,9 +907,37 @@ export const loadHeadDeep = async (
 	if (beard) {
 		undrawn.add("facialHair");
 	}
-	const svg = await layersSvg(drawn, colors, capOn, undrawn);
+	// (Long hair, grown, hangs down round the back of his head on its own -
+	// see hairGrown.ts grownCurtain: not what is drawn of it behind him.)
+	const grownLong =
+		LONG_GROWN && HEADS.drawn && !bare && hairCut(drawn.hair?.id) === "long"
+			? !!cutOf(drawn.hair?.id)?.hang
+			: false;
+	const shaped: FaceConfig = grownLong
+		? { ...drawn, hairBg: { ...drawn.hairBg, id: "none" } }
+		: drawn;
+	const svg = await layersSvg(shaped, colors, capOn, undrawn);
 	const layers = await inTurn(() => layersOf(svg));
 	const tone = headColors(drawn);
+	// (His hair real hair, grown out of his head - see hairGrown.ts - on a
+	// head built round his drawing, bald under it; not under a cap.)
+	const grown =
+		grow &&
+		HEADS.drawn &&
+		!bare &&
+		!(capOn && CAPS.has(drawn.accessories?.id)) &&
+		(LONG_GROWN || tone.cut !== "long")
+			? grownOf(
+					drawn.hair?.id,
+					bytes(tone.hair, DEFAULT_HAIR),
+					bytes(tone.skin, DEFAULT_SKIN),
+					{
+						...tone.style,
+						long: tone.cut === "long",
+						flip: !!drawn.hair?.flip,
+					},
+				)
+			: undefined;
 	// (His shape and its meshes off the page - see headWorker.ts; or here,
 	// each in its turn.)
 	const deep = await buildHeadDeep(
@@ -918,6 +955,7 @@ export const loadHeadDeep = async (
 			drawn: HEADS.drawn,
 			...(parts && { parts }),
 			...(beard && { beard }),
+			...(grown && { grow: grown }),
 		},
 		async (l, t) => {
 			if (t.sculpt) {
@@ -932,8 +970,11 @@ export const loadHeadDeep = async (
 				}
 			}
 			const kits = t.drawn && t.parts ? await loadParts(t.parts) : undefined;
+			const cards = await loadCards(t.grow?.id);
 			const field = await inTurn(async () => headField(l, t, kits));
-			return field ? inTurn(async () => headMeshes(field)) : undefined;
+			return field
+				? inTurn(async () => headMeshes(field, undefined, cards))
+				: undefined;
 		},
 	);
 	if (deep && bare) {

@@ -86,7 +86,14 @@ export const cappedHead = async (
 			hair: { ...face.hair, id: hairUnderCap(face.hair?.id) ?? "short" },
 			accessories: { id: "none" },
 		};
-		void loadHeadDeep(under, [cap.panel, cap.crown, cap.trim]).then(
+		// (His hair under it as painted, not grown - see hairGrown.ts.)
+		void loadHeadDeep(
+			under,
+			[cap.panel, cap.crown, cap.trim],
+			false,
+			false,
+			false,
+		).then(
 			(deep) => {
 				if (deep) {
 					deep.cap = {

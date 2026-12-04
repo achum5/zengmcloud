@@ -1,0 +1,293 @@
+import { CARD_POINT, cardsUrl, type HairCards } from "../hairCards.ts";
+import { REAL_CLOTH, REAL_LIT } from "../meshGl.ts";
+import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
+import { compileSoon, type Prog } from "./gl.ts";
+import type { HeadDrawn } from "./heads3d.ts";
+
+// HIS HAIR'S CARDS ON THE GRAPHICS CARD (see hairCards.ts): turned, moved
+// and lit as his head is (see heads3d.ts), each card's picture of locks
+// cut out where there is no hair - its edge as sharp as a pixel, however
+// far off (each pixel's own share of it, where the card keeps more than
+// one look at a pixel: alpha to coverage) - so they need no sorting, and
+// lit as hair is: along each hair (Kajiya-Kay, two lobes - Marschner
+// 2003), the way its strands run in the picture, dark down among it.
+
+const f = (v: number) => v.toFixed(4);
+export const CARD_LOCS = [
+	"aPos",
+	"aAlong",
+	"aAcross",
+	"aUv",
+	"aDens",
+	"aOut",
+] as const;
+const VERT = `#version 300 es
+precision highp float;
+in vec3 aPos;
+in vec3 aAlong;
+in vec3 aAcross;
+in vec3 aUv;
+in float aDens;
+in vec3 aOut;
+uniform mat4 uView;
+uniform vec4 uAt;
+uniform vec3 uMid;
+uniform mat3 uTurn;
+out vec3 vUv;
+out float vDens;
+out vec3 vAlong;
+out vec3 vAcross;
+out vec3 vOut;
+void main() {
+	vec3 p = uMid + uTurn * aPos;
+	vAlong = uTurn * aAlong;
+	vAcross = uTurn * aAcross;
+	vOut = uTurn * aOut;
+	vUv = aUv;
+	vDens = aDens;
+	float cs = cos(uAt.w);
+	float sn = sin(uAt.w);
+	gl_Position = uView * vec4(
+		uAt.x + p.x * cs + p.y * sn,
+		uAt.y + p.x * sn - p.y * cs,
+		uAt.z + p.z,
+		1.0
+	);
+}`;
+const FRAG = `#version 300 es
+precision highp float;
+in vec3 vUv;
+in float vDens;
+in vec3 vAlong;
+in vec3 vAcross;
+in vec3 vOut;
+uniform sampler2D uCards;
+uniform mat3 uSee;
+uniform vec3 uHair;
+uniform vec3 uTint;
+uniform float uCoil;
+uniform int uReal;
+// (1: each pixel looked at more than once - its share of it, not all or
+// none.)
+uniform int uShare;
+out vec4 oCol;
+${REAL_LIT}
+void main() {
+	vec4 t = texture(uCards, vUv.xy);
+	// (Its edge as sharp as a pixel, whatever the picture's size on it.)
+	float a = uShare == 1 ? smoothstep(0.12, 0.7, t.a) : clamp((t.a - 0.5) / max(fwidth(t.a), 1e-4) + 0.5, 0.0, 1.0);
+	if (uShare == 0 ? a < 0.5 : a < 0.02) {
+		discard;
+	}
+	vec3 n = normalize(cross(vAlong, vAcross));
+	vec3 o = normalize(vOut);
+	if (dot(n, o) < 0.0) {
+		n = -n;
+	}
+	// (Lit as the mass of it: between the card's face and out of him.)
+	n = normalize(mix(n, o, 0.35));
+	vec3 v = uSee[2];
+	// The way its strands run there: across the card and along it.
+	vec2 tt = t.gb * 2.0 - 1.0;
+	vec3 T = vAcross * tt.x + vAlong * tt.y;
+	// Down among it, in the shade of the rest: its roots dark, its ends in
+	// the light; among its own strands as the picture has it.
+	float fair = smoothstep(0.25, 0.7, dot(uHair, vec3(0.3, 0.59, 0.11)));
+	float deep = mix(mix(0.7, 0.85, fair), 1.0, smoothstep(0.1, 1.0, vUv.z));
+	// (Its own light and shade among its strands, as rendered: 0.5 as lit
+	// as it is.)
+	float own = clamp(t.r * 2.5, 0.0, 1.6);
+	float ao = deep * mix(0.45, 1.0, min(own, 1.0));
+	vec3 alb = uHair * mix(0.4, 0.8, min(own, 1.0)) * (1.0 + max(own - 1.0, 0.0) * 0.6);
+	vec3 c = alb;
+	if (uReal == 1) {
+		c = realLit(alb * 255.0, n, v, uSee[0], vec3(0.0, 0.0, 1.0), ${REAL_CLOTH}, vec2(ao, mix(1.0, ao, 0.7))) / 255.0;
+		vec3 up = vec3(0.0, 0.0, 1.0);
+		vec3 hv = v - up * dot(v, up);
+		float hl = length(hv);
+		hv = hl > 1e-4 ? hv / hl : vec3(0.0);
+		vec3 side = normalize(uSee[0] - up * dot(uSee[0], up));
+		vec3 K = normalize(up + hv * ${f(KEY_TOWARD)} - side * ${f(KEY_LEFT)});
+		vec3 hh = normalize(K + v);
+		T = T - n * dot(T, n);
+		float tl = length(T);
+		if (tl > 1e-4) {
+			T /= tl;
+			float t1 = dot(normalize(T + n * 0.1), hh);
+			float t2 = dot(normalize(T - n * 0.2), hh);
+			float s1 = pow(sqrt(max(0.0, 1.0 - t1 * t1)), 90.0);
+			float s2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 30.0);
+			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
+			// (Coiled hair: its sheen in little glints, not one band.)
+			float glint = mix(1.0, 0.55, uCoil);
+			// (On the near side of each curl, as lit in its picture.)
+			float on = smoothstep(0.32, 0.62, t.r);
+			c += (vec3(s1) * 0.14 + sqrt(uHair) * s2 * 0.32) * lit * glint * on;
+		}
+	} else {
+		c *= mix(0.6, 1.0, ao);
+	}
+	oCol = vec4(clamp(c, 0.0, 1.0) * uTint, a);
+}`;
+
+const UNIT = 0;
+export type CardsGl = {
+	prog: () => Prog | null | undefined;
+	// Each cut's picture of locks (undefined while it loads; null if not
+	// had).
+	tex: Map<string, WebGLTexture | null | undefined>;
+	share: boolean;
+};
+export const cardsOnto = (gl: WebGL2RenderingContext): CardsGl => ({
+	prog: compileSoon(gl, VERT, FRAG, CARD_LOCS),
+	tex: new Map(),
+	share: (gl.getParameter(gl.SAMPLES) as number) > 1,
+});
+// (Its picture of locks: each of its sizes its own file, made so as much of
+// each is hair as of the biggest - see tools/hair/pack.py.)
+const LEVELS = 6;
+const texOf = (gl: WebGL2RenderingContext, c: CardsGl, id: string) => {
+	if (c.tex.has(id)) {
+		return c.tex.get(id);
+	}
+	c.tex.set(id, undefined);
+	void (async () => {
+		try {
+			const maps = await Promise.all(
+				Array.from({ length: LEVELS }, async (_, k) => {
+					const r = await fetch(cardsUrl(id, `${k}.png`));
+					if (!r.ok) {
+						throw new Error(r.statusText);
+					}
+					return createImageBitmap(await r.blob(), {
+						premultiplyAlpha: "none",
+						colorSpaceConversion: "none",
+					});
+				}),
+			);
+			const tex = gl.createTexture();
+			gl.activeTexture(gl.TEXTURE0 + UNIT);
+			gl.bindTexture(gl.TEXTURE_2D, tex);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+			maps.forEach((m, k) => {
+				gl.texImage2D(gl.TEXTURE_2D, k, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, m);
+				m.close();
+			});
+			gl.pixelStorei(
+				gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+				gl.BROWSER_DEFAULT_WEBGL,
+			);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, LEVELS - 1);
+			gl.texParameteri(
+				gl.TEXTURE_2D,
+				gl.TEXTURE_MIN_FILTER,
+				gl.LINEAR_MIPMAP_LINEAR,
+			);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			c.tex.set(id, tex);
+		} catch {
+			c.tex.set(id, null);
+		}
+	})();
+	return undefined;
+};
+
+// HIS HAIR'S CARDS, each of its meshes (see hairCards.ts): their points'
+// numbers where the shader takes them (CARD_LOCS, in order).
+export const cardsVaos = (gl: WebGL2RenderingContext, cards: HairCards) =>
+	cards.lods.map((l) => {
+		const vao = gl.createVertexArray();
+		gl.bindVertexArray(vao);
+		const pts = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, pts);
+		gl.bufferData(gl.ARRAY_BUFFER, l.points, gl.STATIC_DRAW);
+		const stride = CARD_POINT * 4;
+		(
+			[
+				[3, 0],
+				[3, 12],
+				[3, 24],
+				[3, 36],
+				[1, 48],
+				[3, 52],
+			] as const
+		).forEach(([size, at], loc) => {
+			gl.enableVertexAttribArray(loc);
+			gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, at);
+		});
+		const idx = gl.createBuffer();
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
+		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l.idx, gl.STATIC_DRAW);
+		gl.bindVertexArray(null);
+		return { vao, n: l.idx.length, bufs: [pts, idx] };
+	});
+
+// A head's cards to draw: the head, its hair, the mesh of them for the size
+// he is.
+export type CardsDrawn = {
+	head: HeadDrawn;
+	id: string;
+	color: readonly [number, number, number];
+	coil: number;
+	vao: WebGLVertexArrayObject;
+	n: number;
+};
+export const cardsDraw = (
+	gl: WebGL2RenderingContext,
+	c: CardsGl,
+	all: readonly CardsDrawn[],
+	view: Float32Array,
+	tint: readonly number[],
+	real: boolean,
+) => {
+	const prog = c.prog();
+	if (!prog || all.length === 0) {
+		return;
+	}
+	const { u } = prog;
+	gl.useProgram(prog.p);
+	gl.uniformMatrix4fv(u("uView"), false, view);
+	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
+	gl.uniform1i(u("uReal"), real ? 1 : 0);
+	gl.uniform1i(u("uCards"), UNIT);
+	gl.uniform1i(u("uShare"), c.share ? 1 : 0);
+	gl.activeTexture(gl.TEXTURE0 + UNIT);
+	const culled = gl.isEnabled(gl.CULL_FACE);
+	gl.disable(gl.CULL_FACE);
+	if (c.share) {
+		gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+	}
+	for (const d of all) {
+		const tex = texOf(gl, c, d.id);
+		if (!tex || d.n === 0) {
+			continue;
+		}
+		gl.useProgram(prog.p);
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, tex);
+		const { at, pose, see } = d.head;
+		gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);
+		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
+		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
+		gl.uniformMatrix3fv(u("uSee"), false, see);
+		gl.uniform3f(
+			u("uHair"),
+			d.color[0] / 255,
+			d.color[1] / 255,
+			d.color[2] / 255,
+		);
+		gl.uniform1f(u("uCoil"), d.coil);
+		gl.bindVertexArray(d.vao);
+		gl.drawElements(gl.TRIANGLES, d.n, gl.UNSIGNED_SHORT, 0);
+	}
+	gl.bindVertexArray(null);
+	if (c.share) {
+		gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+	}
+	if (culled) {
+		gl.enable(gl.CULL_FACE);
+	}
+};
