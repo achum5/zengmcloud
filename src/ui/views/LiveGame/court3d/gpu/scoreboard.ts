@@ -530,8 +530,16 @@ export const boardInSight = (m: Float32Array, b: BoardGl): boolean => {
 
 // THE SCREENS BROUGHT UP TO DATE (while it is in the picture): each region
 // whose picture has changed painted again and sent up - so many a frame at
-// most, the rest the next time round, the score's first.
+// most, the rest the next time round, the score's first - and the atlas's
+// smaller sizes made again from it, then and there: ahead of the picture,
+// not in the middle of it (a phone's card puts the picture away half drawn
+// for that and fetches it back - all of it, each pixel four times over).
 const SENT_MOST = 2;
+const boardMips = (gl: WebGL2RenderingContext, b: BoardGl) => {
+	gl.bindTexture(gl.TEXTURE_2D, b.atlas);
+	gl.generateMipmap(gl.TEXTURE_2D);
+	b.stale = false;
+};
 export const boardPaint = (
 	gl: WebGL2RenderingContext,
 	b: BoardGl,
@@ -567,11 +575,18 @@ export const boardPaint = (
 		pic.paint(ctx, r.w, r.h);
 		ctx.restore();
 		gl.bindTexture(gl.TEXTURE_2D, b.atlas);
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		// (Painted over black, nothing in it to see through: its pixels the
+		// same as the page keeps them, sent as they are - not each divided
+		// back out of its own see-through on the way.)
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 		gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, r.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		r.key = pic.key;
 		b.stale = true;
 		sent += 1;
+	}
+	if (b.stale) {
+		boardMips(gl, b);
 	}
 	return sent;
 };
@@ -595,9 +610,7 @@ export const boardDraw = (
 ) => {
 	const { data, prog } = b;
 	if (b.stale) {
-		gl.bindTexture(gl.TEXTURE_2D, b.atlas);
-		gl.generateMipmap(gl.TEXTURE_2D);
-		b.stale = false;
+		boardMips(gl, b);
 	}
 	gl.enable(gl.DEPTH_TEST);
 	gl.depthFunc(gl.LEQUAL);
