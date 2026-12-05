@@ -157,13 +157,17 @@ const giveUp = (st: Staging) => {
 	}
 	st.asked.clear();
 };
-// (A clip kept is wanted while it is staged ahead of its turn, or once all
-// of it is in - not part way, let go of by the page that watched it: the
-// next clip, the recap's next game, waits behind it.)
+// (A clip kept is wanted as long as it is kept - part way too, let go of by
+// the page that watched it: a recap started over, or its page made again,
+// asks for the same game a moment later. Given up, it was staged again from
+// nothing, behind the recap's next games: the GAME RECAP card held a minute
+// and more on a phone. It goes on behind everything else (LET_GO_RANK), and
+// goes once it is no longer kept - see CLIPS_KEPT.)
 const unwanted = (st: Staging) =>
-	kept !== st &&
-	st.watching.size === 0 &&
-	!(keptClip(st) && (st.done || !st.watched));
+	kept !== st && st.watching.size === 0 && !keptClip(st);
+// (How soon a clip let go of part way is wanted: after the recap's games
+// staged ahead - see Staging.rank.)
+const LET_GO_RANK = 100;
 
 const keepFor = (st: Staging) => {
 	clearTimeout(st.timer);
@@ -192,6 +196,8 @@ const watch = (st: Staging, w: StagingWatch | undefined) => {
 			st.watching.delete(w);
 			if (unwanted(st)) {
 				giveUp(st);
+			} else if (st.watching.size === 0 && !st.done && kept !== st) {
+				st.rank = Math.max(st.rank, LET_GO_RANK);
 			}
 		},
 		{ once: true },
@@ -640,13 +646,18 @@ const stageLines = (
 		while (clips.size > CLIPS_KEPT) {
 			// (One a page is done with goes first - then the recap's game
 			// staged ahead that is wanted last.)
-			const all = [...clips];
-			const [oldest, was] =
+			// (Never the one just asked for.)
+			const all = [...clips].filter(([, c]) => c !== st);
+			const pick =
 				all.find(([, c]) => c.watched && c.watching.size === 0) ??
 				all
 					.filter(([, c]) => c.watching.size === 0)
 					.sort(([, a], [, b]) => b.rank - a.rank)[0] ??
-				all[0]!;
+				all[0];
+			if (!pick) {
+				break;
+			}
+			const [oldest, was] = pick;
 			clips.delete(oldest);
 			if (unwanted(was)) {
 				giveUp(was);

@@ -276,22 +276,44 @@ describe("3D: a game staged a period at a time", () => {
 		assert.deepEqual(order(), [52, 52, 52, 53]);
 	}, 60_000);
 
-	// Let go part way: what is still waiting for a worker never sent, and
-	// nothing more asked for.
-	test("a clip let go part way: given up, not staged on", async () => {
+	// Let go part way (a recap started over, its page made again): staged
+	// on, and asked for again, the same staging picked up where it was - no
+	// part of it staged twice.
+	test("a clip let go part way: staged on, the same picked up again", async () => {
 		const off = new AbortController();
+		const lines = { from: 0, to: events.length - 1 };
 		await stageCourt(
 			{ ...input, gid: 54 },
 			{ more: () => {}, signal: off.signal },
-			{ from: 0, to: events.length - 1 },
+			lines,
 		);
-		const sent = StagingWorker.asked.filter((a) => a.gid === 54).length;
 		off.abort();
-		await new Promise((resolve) => setTimeout(resolve, 200));
-		assert.isAtMost(sent, partsOf(events).length);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		let whole!: () => void;
+		const all = new Promise<void>((resolve) => {
+			whole = resolve;
+		});
+		const done = new AbortController();
+		const again = await stageCourt(
+			{ ...input, gid: 54 },
+			{
+				signal: done.signal,
+				more: (tl) => {
+					if (tl.upTo === undefined) {
+						whole();
+					}
+				},
+			},
+			lines,
+		);
+		if (again.upTo === undefined) {
+			whole();
+		}
+		await all;
+		done.abort();
 		assert.strictEqual(
 			StagingWorker.asked.filter((a) => a.gid === 54).length,
-			sent,
+			partsOf(events).length,
 		);
 	}, 60_000);
 

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1059,
+		date: "2026-12-05",
+		text: "Nightly Recap: starting a recap over, or the page reloading it, no longer throws away the game it was getting ready. Before, the GAME RECAP card could sit for a minute or more on a phone while the game was set up again from scratch. Now it picks up where it left off.",
+	},
+	{
 		n: 1058,
 		date: "2026-12-05",
 		text: "Live games: while league mates are watching a game you're playing live, their teams' small logos show in the corner of the score by quarter, so you can see who's watching.",
