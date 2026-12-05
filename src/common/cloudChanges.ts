@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1041,
+		date: "2026-12-05",
+		text: "3D games: 66 more real jerseys (Thunder, SuperSonics, Magic, 76ers, Suns and Trail Blazers, old and new) now have the neck cut of the real one, measured from photos: shape, depth and trim width. Press Apply Team Info in League Settings to use the new necks.",
+	},
+	{
 		n: 1040,
 		date: "2026-12-05",
 		text: "3D games: 67 more real jerseys (Heat, Bucks, Timberwolves, Hornets, Pelicans and Knicks, old and new) now have the neck cut of the real one, measured from photos: shape, depth and trim width. Press Apply Team Info in League Settings to use the new necks.",
