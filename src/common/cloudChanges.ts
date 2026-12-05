@@ -12,9 +12,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1063,
+		n: 1064,
 		date: "2026-12-05",
 		text: "3D court: a team's floor picture is now fetched once and kept, and tried again a few seconds later if it doesn't come through. Before, a recap or game could show a bare floor in the team's color with no court on it when the picture was slow to load.",
+	},
+	{
+		n: 1063,
+		date: "2026-12-05",
+		text: "Team day: in the training room, the trainer now stands at the side of the player sat up on the table, by his knee, instead of kneeling right in front of him. The player stretching on the floor of the mat sits off to the side of his teammate, and the trainer at the boots cart stands a step back from the recliners.",
 	},
 	{
 		n: 1062,
