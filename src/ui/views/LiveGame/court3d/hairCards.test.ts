@@ -6,6 +6,7 @@ import {
 	cardPoints,
 	cardsAtlas,
 	cardsBuild,
+	cardsCombed,
 	parseCards,
 	scalpAt,
 } from "./hairCards.ts";
@@ -117,6 +118,36 @@ describe("hair cards", () => {
 				expect(L.pts[i * 7 + 4]!).toBeLessThanOrEqual(0.5 + 1e-3);
 			}
 		}
+	});
+
+	test("combed cuts lie past their hairline, fading out there", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		for (const id of ["parted", "middle-part", "hair", "shaggy2"]) {
+			expect(cardsCombed(id)).toBe(true);
+			expect(cardsAtlas(id)).toEqual({ name: "lock", both: false });
+		}
+		expect(cardsCombed("crop")).toBe(false);
+		for (let k = 0; k < 6; k++) {
+			expect(fs.existsSync(`public/img/hair/cards/lock.${k}.png`)).toBe(true);
+		}
+		// (Hair over the top of his head only: its cards rooted there, some
+		// going on down past it - not cut off where it stops growing, each
+		// point as much as grows under it, for the picture to fade.)
+		const kit = await kitOf("parted");
+		const s = scalpOf((_x, y) => (y < -0.45 ? 1 : 0));
+		const P = cardsBuild(s, kit, "parted", false).lods[0]!.points;
+		let past = 0;
+		for (let i = 0; i < cardPoints(P); i++) {
+			const p = cardPointAt(P, i);
+			if (
+				(p.y - C[1]) / Math.hypot(p.x - C[0], p.y - C[1], p.z - C[2]) >
+				-0.3
+			) {
+				past++;
+				expect(p.dens).toBeLessThan(0.5);
+			}
+		}
+		expect(past).toBeGreaterThan(0);
 	});
 
 	test("a short cut thins and shortens down a fade", async () => {

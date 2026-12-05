@@ -87,6 +87,8 @@ export const CARD_FILES: Record<
 		// forward over his brow, spikes splayed out over his ears: not
 		// cut off at it.)
 		over?: boolean;
+		// Long: hanging down past his head (see faces.ts).
+		hang?: boolean;
 	}
 > = {
 	curly: { v: 1 },
@@ -120,6 +122,14 @@ export const CARD_FILES: Record<
 	"messy-short": { v: 1, atlas: "spiky", mass: 0.7, over: true },
 	"faux-hawk": { v: 1, atlas: "spiky", mass: 0.7, fade: true },
 	"fauxhawk-fade": { v: 1, atlas: "spiky", mass: 0.7, fade: true },
+	parted: { v: 1, atlas: "lock" },
+	"middle-part": { v: 1, atlas: "lock" },
+	hair: { v: 1, atlas: "lock" },
+	emo: { v: 1, atlas: "lock" },
+	shaggy1: { v: 1, atlas: "lock" },
+	shaggy2: { v: 1, atlas: "lock" },
+	messy: { v: 1, atlas: "lock" },
+	shortBangs: { v: 1, atlas: "lock" },
 };
 export const cardsUrl = (id: string, ext: string) =>
 	`/img/hair/cards/${id}.${ext}?v=${CARD_FILES[id]?.v ?? 0}`;
@@ -134,11 +144,15 @@ export const cardsAtlas = (id: string) => {
 // (Thinner and shorter down a fade - see THIN.)
 export const cardsThin = (id: string) =>
 	cardsAtlas(id).both || !!CARD_FILES[id]?.fade;
+// (Combed: laid with the picture of combed locks - see
+// tools/hair/lock_tiles.py; its ends fade out past his hairline.)
+export const cardsCombed = (id: string) => CARD_FILES[id]?.atlas === "lock";
 const ATLAS_V: Record<string, number> = {
 	short: 1,
 	coily: 1,
 	spiky: 1,
 	curls: 1,
+	lock: 1,
 };
 export const atlasUrl = (name: string, level: number) =>
 	`/img/hair/cards/${name}.${level}.png?v=${ATLAS_V[name] ?? CARD_FILES[name]?.v ?? 0}`;
@@ -263,6 +277,9 @@ export type HairCards = {
 const ROOT = [0.3, 0.75] as const;
 // (Its rows no further out over his scalp than where so much grows.)
 const EDGE = 0.45;
+// (A combed cut's cards go on past where it grows, and fade out there as
+// it thins - see gpu/hairCards.ts - its ends over his hairline soft, not
+// cut off row by row.)
 // (A short cut's cards go on down a fade, thinner and shorter as it thins
 // out - see gpu/hairCards.ts - to where so little grows; as long as they
 // are where so much grows, and so much of that at the least.)
@@ -285,8 +302,9 @@ export const cardsBuild = (
 	const { C } = scalp;
 	const thin = cardsThin(id);
 	const over = !!CARD_FILES[id]?.over;
+	const combed = cardsCombed(id);
 	const rootLeast = thin ? THIN.root : ROOT[0];
-	const edge = thin ? THIN.edge : EDGE;
+	const edge = thin ? THIN.edge : combed ? -1 : EDGE;
 	let reach = 0;
 	const lods = kit.lods.map((L) => {
 		const per = L.rows * L.across;
@@ -425,7 +443,15 @@ export const cardsBuild = (
 					rows === L.rows ? L.pts[o + 5]! : v0 + ((vN - v0) * row) / (rows - 1),
 				);
 				I16[h + 2] = sixteen(L.pts[o + 6]! / 2);
-				I16[h + 3] = sixteen((thin ? dens[k]! : rootD) / 2);
+				// (A combed cut's points fade out where his hair does not grow
+				// - but not its long hair hanging down, off his head.)
+				I16[h + 3] = sixteen(
+					(thin || combed
+						? combed && L.pts[o + 6]! > 1.15
+							? 1
+							: dens[k]!
+						: rootD) / 2,
+				);
 				nPts += 1;
 			}
 			for (let row = 0; row < rows - 1; row++) {

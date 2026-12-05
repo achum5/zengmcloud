@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1034,
+		date: "2026-12-05",
+		text: "3D games: eight more haircuts now have real grown hair instead of hair painted on like a helmet: the side part, the middle part, hair combed back, the swept fringe, both shaggy cuts, the messy cut and the short fringe. The hair lies the way it is combed, with a real part line and soft ends where it meets the forehead.",
+	},
+	{
 		n: 1033,
 		date: "2026-12-05",
 		text: "3D games: the five curly haircuts from yesterday's update no longer look alike. Loose curls are a longer, shaggier mop, tight curls are neat and round, the sponge twists stand up in little twists, and the blowout sits tall on top.",

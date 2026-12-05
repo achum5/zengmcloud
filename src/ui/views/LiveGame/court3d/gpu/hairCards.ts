@@ -3,6 +3,7 @@ import {
 	CARD_FILES,
 	CARD_POINT,
 	cardsAtlas,
+	cardsCombed,
 	cardsThin,
 	type HairCards,
 } from "../hairCards.ts";
@@ -78,8 +79,11 @@ uniform int uReal;
 uniform int uShare;
 // (1: thinner where less of it grows, down a fade - see hairCards.ts THIN.)
 uniform float uThin;
-// (1: short hair, lying close to him - lit as he is more than as its cards.)
+// (1: short hair, lying close to him; combed hair, lying smooth over him - lit
+// as he is more than as its cards.)
 uniform float uFlat;
+// (1: combed - its ends fade out past where his hair grows.)
+uniform float uCombed;
 // (Waves - see hairCards.ts CARD_FILES: the way to his crown, so many
 // ridges to the turn; none if 0.)
 uniform vec4 uWave;
@@ -95,7 +99,7 @@ void main() {
 	// (Fewer of its hairs where less of it grows - down a fade: only so
 	// much of each pixel; or so many of the pixels, if each is looked at
 	// once.)
-	float most = mix(1.0, smoothstep(0.06, 0.95, vDens), uThin);
+	float most = mix(1.0, smoothstep(0.06, 0.95, vDens), uThin) * mix(1.0, smoothstep(0.04, 0.35, vDens), uCombed);
 	if (uShare == 1) {
 		a *= most;
 	} else if (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > most) {
@@ -298,6 +302,7 @@ export const cardsDraw = (
 	}
 	for (const d of all) {
 		const atlas = cardsAtlas(d.id);
+		const combed = cardsCombed(d.id);
 		const tex = texOf(gl, c, atlas.name);
 		if (!tex || d.n === 0) {
 			continue;
@@ -319,8 +324,9 @@ export const cardsDraw = (
 		gl.uniform1f(u("uCoil"), d.coil);
 		gl.uniform1f(u("uShift"), atlas.both && d.coil > 0.5 ? 0.5 : 0);
 		gl.uniform1f(u("uThin"), cardsThin(d.id) ? 1 : 0);
-		gl.uniform1f(u("uFlat"), atlas.both ? 1 : 0);
+		gl.uniform1f(u("uFlat"), atlas.both || combed ? 1 : 0);
 		gl.uniform1f(u("uMass"), CARD_FILES[d.id]?.mass ?? 0);
+		gl.uniform1f(u("uCombed"), combed ? 1 : 0);
 		const w = CARD_FILES[d.id]?.waves;
 		gl.uniform4f(
 			u("uWave"),
