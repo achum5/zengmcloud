@@ -3,6 +3,7 @@ import {
 	CARD_FILES,
 	CARD_POINT,
 	cardsAtlas,
+	cardsThin,
 	type HairCards,
 } from "../hairCards.ts";
 import { REAL_CLOTH, REAL_LIT } from "../meshGl.ts";
@@ -77,6 +78,8 @@ uniform int uReal;
 uniform int uShare;
 // (1: thinner where less of it grows, down a fade - see hairCards.ts THIN.)
 uniform float uThin;
+// (1: short hair, lying close to him - lit as he is more than as its cards.)
+uniform float uFlat;
 // (Waves - see hairCards.ts CARD_FILES: the way to his crown, so many
 // ridges to the turn; none if 0.)
 uniform vec4 uWave;
@@ -105,7 +108,7 @@ void main() {
 	}
 	// (Lit as the mass of it: between the card's face and out of him -
 	// short hair, lying close to him, as he is.)
-	n = normalize(mix(n, o, mix(0.35, 0.75, uThin)));
+	n = normalize(mix(n, o, mix(0.35, 0.75, uFlat)));
 	vec3 v = uSee[2];
 	// The way its strands run there: across the card and along it.
 	vec2 tt = t.gb * 2.0 - 1.0;
@@ -312,7 +315,8 @@ export const cardsDraw = (
 		);
 		gl.uniform1f(u("uCoil"), d.coil);
 		gl.uniform1f(u("uShift"), atlas.both && d.coil > 0.5 ? 0.5 : 0);
-		gl.uniform1f(u("uThin"), atlas.both ? 1 : 0);
+		gl.uniform1f(u("uThin"), cardsThin(d.id) ? 1 : 0);
+		gl.uniform1f(u("uFlat"), atlas.both ? 1 : 0);
 		const w = CARD_FILES[d.id]?.waves;
 		gl.uniform4f(
 			u("uWave"),

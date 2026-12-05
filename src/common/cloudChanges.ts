@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1029,
+		date: "2026-12-05",
+		text: "3D games: five more haircuts now have real grown hair instead of hair painted on like a helmet: loose curls, tight curls, both curly tops with faded sides, and the blowout fade. Their faded sides thin out to skin the way a barber fades them.",
+	},
+	{
 		n: 1028,
 		date: "2026-12-05",
 		text: "Face pictures wear the jersey where they used to again, its neck down at the faces' own depth instead of right up under the chin.",

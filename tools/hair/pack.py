@@ -1,14 +1,13 @@
 # Pack a groom's cards (JSON from groom.py) and its rendered strand tiles into the
 # game's files: <cut>.bin (cards) and <cut>.png (the atlas, its mips stacked under it,
 # each mip's alpha scaled to keep as much of it covered at the alpha test as level 0).
-# usage: python pack.py cards.json tiles.png outdir
+# usage: python pack.py cards.json tiles.png outdir [atlas]
+# (tiles.png "-": only the cards - a cut laid with a picture already packed.)
 import sys, json, struct
 import numpy as np
 from PIL import Image
 
 cards = json.load(open(sys.argv[1]))
-tiles = np.array(Image.open(sys.argv[2])).astype(np.float32)
-tiles /= 65535.0 if tiles.max() > 255 else 255.0
 out = sys.argv[3]
 cut = cards['cut']
 # (Its picture under its own name, or one shared by several cuts.)
@@ -28,6 +27,11 @@ for l in cards['lods']:
     q[:, 6] = np.round(np.clip(v[:, 6], 0, 1.2) * 16384)
     b += q.tobytes()
 open(f'{out}/{cut}.bin', 'wb').write(bytes(b))
+if sys.argv[2] == '-':
+    print('cards only', len(b))
+    sys.exit()
+tiles = np.array(Image.open(sys.argv[2])).astype(np.float32)
+tiles /= 65535.0 if tiles.max() > 255 else 255.0
 
 # --- atlas: color pushed out into the empty texels (no dark fringes), then mips.
 rgb = tiles[..., :3].copy(); a = tiles[..., 3].copy()

@@ -45,9 +45,20 @@ SHORT = dict(layer2=0, rise=0.9, run=0.8, width=24.0, space=11.0, tiles=[0, 1, 2
              f0=(0.35, 0.75), f1=(0.55, 0.95), slope=(0.12, 0.3), jit=0.35, whorlFill=40.0, rows0=3)
 def short(**k):
     return {**SHORT, **k}
+CURLY = dict(whorl=[8, -170, -70], rise=0.95, run=0.85, width=26.0, space=12.0, tiles=[0, 1, 2], atlas=4, fadeRun=True, crown=-190)
+def curly(**k):
+    return {**CURLY, **k}
 CUTS = {
     'curly': dict(top=34.0, side=11.0, nape=6.0, front=30.0, whorl=[8, -170, -70],
                   rise=0.95, run=0.85, width=26.0, space=12.0, tiles=[0, 1, 2], edge_tile=3),
+    # (Curly cuts laid with curly's picture - its locks; atlas: their roots
+    # where their own drawing grows hair, dens/<cut>.json. Faded: shorter
+    # and fewer down the fade, as the short ones.)
+    'curly2': curly(top=48.0, side=16.0, nape=9.0, front=42.0, width=30.0, space=13.0),
+    'curly3': curly(top=40.0, side=14.0, nape=8.0, front=36.0, width=25.0, space=12.0),
+    'curlyFade1': curly(top=36.0, side=9.0, nape=6.0, front=32.0, fade=0.9, least=0.12),
+    'curlyFade2': curly(top=34.0, side=8.0, nape=5.0, front=30.0, fade=0.9, least=0.12),
+    'blowoutFade': curly(top=70.0, side=9.0, nape=6.0, front=58.0, fade=0.9, least=0.12),
     'short': short(top=7.5, side=5.5, nape=3.5, front=7.0, whorl=[8, -175, -75]),
     'short2': short(top=15.0, side=7.0, nape=4.5, front=13.0, whorl=[14, -175, -80]),
     'short3': short(top=5.0, side=4.0, nape=3.0, front=5.0, whorl=[4, -170, -85], run=0.9),
@@ -60,8 +71,13 @@ CUTS = {
 }
 cut = CUTS[CUT]
 import os
-_dens = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dens-short.json')
-if cut.get('atlas') and os.path.exists(_dens):
+_here = os.path.dirname(os.path.abspath(__file__))
+_dens = os.path.join(_here, 'dens-short.json')
+_one = os.path.join(_here, 'dens', CUT + '.json')
+if os.path.exists(_one):
+    # (Its own drawing's, on its own: dens/<cut>.json.)
+    dens = np.array(json.load(open(_one)))
+elif cut.get('atlas') and os.path.exists(_dens):
     _own = json.load(open(_dens)).get(CUT)
     if _own:
         dens = np.array(_own)
@@ -83,7 +99,8 @@ def length0(p):
     back = sm(-20, -110, z)          # 1 at the back of his head
     low = cut['side'] + (cut['nape'] - cut['side']) * back * sm(-30, 90, y)
     top = cut['top'] + (cut['front'] - cut['top']) * sm(40, 120, z)
-    return low + (top - low) * sm(-70, -160, y)
+    # (Its top so long from so high: rounder, the higher.)
+    return low + (top - low) * sm(-70, cut.get('crown', -160), y)
 
 def flow(p, n):
     w = p - np.array(cut['whorl'], float)
@@ -125,14 +142,17 @@ ROWS, ACROSS = 5, 3
 def card(d0, rank, wide=1.0, rows=ROWS, across=ACROSS):
     p0 = skull(d0); n0 = normal(d0)
     L = length(p0)
-    run = max(L * cut['run'], 14) * rng.uniform(0.85, 1.2) + 5
+    # (Down a fade, shorter: as long as it is there - not hanging down over
+    # the fade from the longer hair above it, its ends a line.)
+    tk = thin(p0) if cut.get('fadeRun') else 1.0
+    run = (max(L * cut['run'], 14 * tk) * rng.uniform(0.85, 1.2) + 5) * tk
     f0 = rng.uniform(*cut.get('f1', (0.25, 0.85))) if rank > 0 else rng.uniform(*cut.get('f0', (0.0, 0.6)))   # starts this far out (layers)
     slope = rng.uniform(*cut.get('slope', (0.3, 0.6)))
     jit = rng.normal(0, (0.25 + 0.6 * sm(-80, -170, p0[1])) * cut.get('jit', 1.0))
     # (Round the whorl its hair goes every way, so it fills the middle of it.)
     if np.linalg.norm(p0 - np.array(cut['whorl'], float)) < 30:
         jit = rng.uniform(-math.pi, math.pi)
-    W = cut['width'] * wide * rng.uniform(0.85, 1.15) * (0.8 + 0.2 * min(1, L / 25))
+    W = cut['width'] * wide * rng.uniform(0.85, 1.15) * (0.8 + 0.2 * min(1, L / 25)) * (0.4 + 0.6 * tk)
     # walk along the flow over the scalp
     path = []; d = d0 / np.linalg.norm(d0)
     steps = 12

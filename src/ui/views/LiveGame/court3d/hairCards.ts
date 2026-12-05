@@ -76,9 +76,17 @@ export const CARD_FILES: Record<
 		v: number;
 		atlas?: string;
 		waves?: readonly [number, number, number, number];
+		// (Faded round the sides: its cards on down the fade thinner and
+		// shorter - see THIN. A short cut's always are.)
+		fade?: boolean;
 	}
 > = {
 	curly: { v: 1 },
+	curly2: { v: 1, atlas: "curly" },
+	curly3: { v: 1, atlas: "curly" },
+	curlyFade1: { v: 1, atlas: "curly", fade: true },
+	curlyFade2: { v: 1, atlas: "curly", fade: true },
+	blowoutFade: { v: 1, atlas: "curly", fade: true },
 	short: { v: 1, atlas: "short" },
 	short2: { v: 1, atlas: "short" },
 	short3: { v: 1, atlas: "short", waves: [0, -0.82, -0.57, 72] },
@@ -95,8 +103,13 @@ export const cardsUrl = (id: string, ext: string) =>
 // whether it holds coiled hair as well as straight.)
 export const cardsAtlas = (id: string) => {
 	const atlas = CARD_FILES[id]?.atlas;
-	return atlas ? { name: atlas, both: true } : { name: id, both: false };
+	return atlas
+		? { name: atlas, both: atlas === "short" }
+		: { name: id, both: false };
 };
+// (Thinner and shorter down a fade - see THIN.)
+export const cardsThin = (id: string) =>
+	cardsAtlas(id).both || !!CARD_FILES[id]?.fade;
 const ATLAS_V: Record<string, number> = { short: 1 };
 export const atlasUrl = (name: string, level: number) =>
 	`/img/hair/cards/${name}.${level}.png?v=${ATLAS_V[name] ?? CARD_FILES[name]?.v ?? 0}`;
@@ -241,7 +254,7 @@ export const cardsBuild = (
 	flip: boolean,
 ): HairCards => {
 	const { C } = scalp;
-	const thin = cardsAtlas(id).both;
+	const thin = cardsThin(id);
 	const rootLeast = thin ? THIN.root : ROOT[0];
 	const edge = thin ? THIN.edge : EDGE;
 	let reach = 0;
