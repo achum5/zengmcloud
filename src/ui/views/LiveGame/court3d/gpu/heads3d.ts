@@ -664,6 +664,7 @@ const KEPT = 600;
 const onCardIn = new WeakMap<HeadDeep, HeadsGl>();
 const NO_POINTS = new Float32Array(0);
 const NO_IDX = new Uint16Array(0);
+const NO_BYTES = new Uint8Array(0);
 const letGoOfPage = (h: HeadsGl, deep: HeadDeep) => {
 	if (deep.bare || HAIR3D.on) {
 		return;
@@ -677,6 +678,13 @@ const letGoOfPage = (h: HeadsGl, deep: HeadDeep) => {
 		idx: NO_IDX,
 		ears: { points: NO_POINTS, idx: NO_IDX },
 	}));
+	// (And his hair's cards: some 1.5 MB a man, on the card already.)
+	if (deep.cards) {
+		deep.cards = {
+			...deep.cards,
+			lods: deep.cards.lods.map(() => ({ points: NO_BYTES, idx: NO_IDX })),
+		};
+	}
 };
 // Whether his head with depth can be drawn by this card's heads (none made
 // yet: undefined) - not if it is on another card only.
