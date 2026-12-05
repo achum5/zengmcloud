@@ -1,4 +1,8 @@
 import {
+	legacyRid,
+	putLegacySchoolSeason,
+} from "../../test/college/schoolSeasons.ts";
+import {
 	type LegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
@@ -7,7 +11,7 @@ import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
-	type SchoolSeason,
+	type LegacySchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
@@ -20,7 +24,6 @@ import {
 	getCollegeGamesOnDay,
 	lastCollegeGameDay,
 } from "../core/collegeLevel/read.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
 import { collegeTickerGames } from "../core/collegeLevel/ticker.ts";
 import { collegeDailySchedule } from "./collegeDailySchedule.ts";
@@ -92,12 +95,12 @@ beforeEach(async () => {
 	);
 	for (const s of schools.slice(0, 12)) {
 		await idb.cache.schools.put(s);
-		await idb.cache.schoolSeasons.put(schoolSeason(s.sid, s.cid));
+		await putLegacySchoolSeason(schoolSeason(s.sid, s.cid));
 	}
 });
 
-const schoolSeason = (sid: number, cid: number): SchoolSeason => ({
-	rid: schoolSeasonRid(SEASON, sid),
+const schoolSeason = (sid: number, cid: number): LegacySchoolSeason => ({
+	rid: legacyRid(SEASON, sid),
 	sid,
 	season: SEASON,
 	cid,

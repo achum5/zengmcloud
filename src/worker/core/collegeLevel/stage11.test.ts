@@ -1,3 +1,7 @@
+import {
+	freshSchoolSeason,
+	putSchoolSeason,
+} from "../../../test/college/schoolSeasons.ts";
 import { assert, beforeEach, test } from "vitest";
 import { putCollegeLine } from "../../../test/college/collegeLines.ts";
 import { schoolTid } from "../../../common/college.ts";
@@ -5,7 +9,6 @@ import { PLAYER } from "../../../common/constants.ts";
 import {
 	COLLEGE_BOX_STATS,
 	type School,
-	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import type { Player } from "../../../common/types.ts";
@@ -21,7 +24,6 @@ import {
 } from "./athleticDirector.ts";
 import { lineupOrder, playingTimeOf, schoolLineupAction } from "./lineup.ts";
 import { checkPromises, promiseTrust } from "./promises.ts";
-import { newSchoolSeason } from "./season.ts";
 import { genRosters, makeSchools } from "./setup.ts";
 
 // Stage 11: a coach's own lineup, promises checked against it, and the
@@ -170,7 +172,7 @@ test("athletic director: winning more than expected raises the budget, up to 40%
 	const budgetsBefore = new Map(schools.map((s) => [s.sid, nilBudgetOf(s)]));
 
 	for (const s of schools) {
-		const ss: SchoolSeason = newSchoolSeason(SEASON, s.sid, s.cid, s.prestige);
+		const ss = freshSchoolSeason(SEASON, s.sid, s.cid, s.prestige);
 		// Bigger programs win more, as they should...
 		const pct = 0.3 + (0.4 * s.prestige) / 100;
 		ss.won = Math.round(30 * pct);
@@ -183,10 +185,10 @@ test("athletic director: winning more than expected raises the budget, up to 40%
 		if (s.sid === bottom.sid) {
 			ss.won = 28;
 			ss.lost = 4;
-			ss.tourneyRoundsWon = 6;
+			ss.playoffRoundsWon = 6;
 			ss.confTourneyWon = true;
 		}
-		await idb.cache.schoolSeasons.put(ss);
+		await putSchoolSeason(ss);
 	}
 	await gradeSeasons(SEASON);
 	await gradeSeasons(SEASON);

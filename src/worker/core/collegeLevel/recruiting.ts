@@ -1,3 +1,4 @@
+import { schoolSeasonNow } from "./read.ts";
 import { getUserSidHistory } from "./userSidHistory.ts";
 import {
 	autoSchoolLevel,
@@ -367,9 +368,9 @@ export const loadSchoolCtxs = async (offseason = false) => {
 	const ctxs = new Map<number, SchoolCtx>();
 	for (const s of schools) {
 		// Last season's record: in the offseason, the one just played.
-		let prev = await idb.cache.schoolSeasons.get(`${season - 1}-${s.sid}`);
+		let prev = await schoolSeasonNow(s.sid, season - 1);
 		if (offseason) {
-			const now = await idb.cache.schoolSeasons.get(`${season}-${s.sid}`);
+			const now = await schoolSeasonNow(s.sid, season);
 			if (now && now.won + now.lost > 0) {
 				prev = now;
 			}

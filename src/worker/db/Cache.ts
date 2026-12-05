@@ -3,7 +3,11 @@ import {
 	PLAYER,
 } from "../../common/constants.ts";
 import { helpers } from "../../common/helpers.ts";
-import { COLLEGE_GID_MIN, isCollegeGid } from "../../common/college.ts";
+import {
+	COLLEGE_GID_MIN,
+	isCollegeGid,
+	isSchoolTid,
+} from "../../common/college.ts";
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
 import { changeTracker } from "./changeTracker.ts";
@@ -52,7 +56,6 @@ import type {
 	CollegeGame,
 	CollegeScheduleGame,
 	School,
-	SchoolSeason,
 } from "../../common/collegeTypes.ts";
 import type { SocialAccount } from "../../common/socialAccounts.ts";
 import type { IDBPDatabase, IDBPTransaction } from "@dumbmatter/idb";
@@ -96,7 +99,6 @@ export type Store =
 	| "teams"
 	| "trade"
 	| "schools"
-	| "schoolSeasons"
 	| "collegeSchedule"
 	| "collegeAwards"
 	| "collegeFeats";
@@ -108,8 +110,7 @@ export type Index =
 	| "playersByTid"
 	| "teamSeasonsBySeasonTid"
 	| "teamSeasonsByTidSeason"
-	| "teamStatsByPlayoffsTid"
-	| "schoolSeasonsBySeasonSid";
+	| "teamStatsByPlayoffsTid";
 
 export const STORES: Store[] = [
 	"allStars",
@@ -142,12 +143,49 @@ export const STORES: Store[] = [
 	"teams",
 	"trade",
 	"schools",
-	"schoolSeasons",
 	"collegeSchedule",
 	"collegeAwards",
 	"collegeFeats",
 ];
 const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
+
+// SCHOOLS' ROWS (the college level): a school's season and its team stats are
+// rows of the pro teamSeasons and teamStats stores, tid = its school tid
+// (common/college.ts), saved exactly as a pro team's. The cache keeps them
+// apart from the pro rows, as it keeps college games apart (_collegeGames):
+// getAll, getAllByKey and every index read that doesn't name a school tid see
+// pro rows only, the way pro code (loops over a season's teams, standings,
+// finances) expects, and pro reads don't get slower with 365 schools in the
+// store. get, put and delete by rid reach both; an index read whose key names
+// a school tid ([season, tid], [tid, season], [playoffs, tid], or a range
+// starting at one) reads the schools' rows. getAllSchools and schoolsByKey
+// read all of them.
+type SchoolRowStore = "teamSeasons" | "teamStats";
+const isSchoolRowStore = (store: Store): store is SchoolRowStore =>
+	store === "teamSeasons" || store === "teamStats";
+
+// Where an index's key has the tid.
+const INDEX_TID_POS: Partial<Record<Index, number>> = {
+	teamSeasonsBySeasonTid: 1,
+	teamSeasonsByTidSeason: 0,
+	teamStatsByPlayoffsTid: 1,
+};
+
+// The schools' copy of an index (in _indexes), and the dirty mark of their
+// rows' indexes (in _dirtyIndexes).
+const SCHOOL = "@school";
+const schoolIndex = (index: Index) => `${index}${SCHOOL}` as Index;
+const schoolStore = (store: Store) => `${store}${SCHOOL}` as Store;
+
+// Whether an index key (or the low end of a range) names a school tid.
+const keyNamesSchool = (index: Index, key: unknown) => {
+	const pos = INDEX_TID_POS[index];
+	if (pos === undefined || !Array.isArray(key)) {
+		return false;
+	}
+	const tid = key[pos];
+	return typeof tid === "number" && isSchoolTid(tid);
+};
 
 export const NUM_PRIOR_SEASONS_TEAM_SEASONS = 2;
 
@@ -497,26 +535,6 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		autoIncrement: false,
 		getData: (tx) => tx.objectStore("schools").getAll(),
 	},
-	schoolSeasons: {
-		pk: "rid",
-		pkType: "string",
-		autoIncrement: false,
-		// Current season and the one before (for prestige and the preseason
-		// poll).
-		getData: (tx, season) =>
-			tx
-				.objectStore("schoolSeasons")
-				.index("season, sid")
-				.getAll(IDBKeyRange.bound([season - 1], [season, ""])),
-		indexes: [
-			{
-				name: "schoolSeasonsBySeasonSid",
-				key: ["season", "sid"],
-				unique: true,
-				uniqueInDatabase: true,
-			},
-		],
-	},
 	collegeSchedule: {
 		pk: "gid",
 		pkType: "number",
@@ -612,6 +630,22 @@ export class StoreAPI<
 		return this.cache._getAllByKey(this.store);
 	}
 
+	// teamSeasons and teamStats: the schools' rows, which getAll and
+	// getAllByKey leave out (see SCHOOL in Cache.ts).
+	getAllSchools(): Promise<Output[]> {
+		if (!isSchoolRowStore(this.store)) {
+			throw new Error(`No school rows in "${this.store}"`);
+		}
+		return this.cache._getAllSchools(this.store);
+	}
+
+	schoolsByKey(): Promise<Record<ID, Output>> {
+		if (!isSchoolRowStore(this.store)) {
+			throw new Error(`No school rows in "${this.store}"`);
+		}
+		return this.cache._schoolsByKey(this.store) as any;
+	}
+
 	// Pending deletes are records deleted from the cache, but not yet deleted from IndexedDB. They only exist once the cache is filled, so only call these after awaiting another method, like getAll. Unlike the other methods, these are synchronous, so they can be used while reading from IndexedDB.
 	hasPendingDelete(id: ID): boolean {
 		return this.cache._deletes[this.store].has(id);
@@ -701,12 +735,44 @@ class Cache {
 	// both.
 	_collegeGames: Record<number, CollegeGame>;
 
-	// The rows of a store that hold this primary key.
-	_rowsOf(store: Store, id: number | string): Record<number | string, any> {
+	// Schools' teamSeasons and teamStats rows (see SCHOOL above), by rid.
+	_schoolRows: Record<SchoolRowStore, Record<number, any>>;
+
+	// The rows of a store that hold this primary key (or that this row goes
+	// in, when given).
+	_rowsOf(
+		store: Store,
+		id: number | string,
+		row?: any,
+	): Record<number | string, any> {
 		if (store === "games" && isCollegeGid(Number(id))) {
 			return this._collegeGames;
 		}
+		if (isSchoolRowStore(store)) {
+			const schoolRows = this._schoolRows[store];
+			if (
+				row !== undefined ? isSchoolTid(row.tid) : Object.hasOwn(schoolRows, id)
+			) {
+				return schoolRows;
+			}
+		}
 		return this._data[store];
+	}
+
+	_isSchoolRow(store: Store, row: any) {
+		return isSchoolRowStore(store) && row != null && isSchoolTid(row.tid);
+	}
+
+	// Every school's row in the cache (see SCHOOL above).
+	async _getAllSchools(store: SchoolRowStore): Promise<any[]> {
+		await this._waitForStatus("full");
+		this._noteReads(store, this._schoolRows[store]);
+		return Object.values(this._schoolRows[store]);
+	}
+
+	async _schoolsByKey(store: SchoolRowStore): Promise<Record<number, any>> {
+		await this._waitForStatus("full");
+		return this._schoolRows[store];
 	}
 
 	// College games in memory (written since the cache was filled), by gid.
@@ -817,12 +883,6 @@ class Cache {
 	trade: StoreAPI<Trade, Trade, number>;
 
 	schools: StoreAPI<School, School, number>;
-	schoolSeasons: StoreAPI<
-		SchoolSeason,
-		SchoolSeason,
-		string,
-		"schoolSeasonsBySeasonSid"
-	>;
 	collegeSchedule: StoreAPI<CollegeScheduleGame, CollegeScheduleGame, number>;
 
 	collegeAwards: StoreAPI<Awards, Awards, number>;
@@ -832,6 +892,7 @@ class Cache {
 		this._status = "empty";
 		this._data = {} as Record<Store, any>;
 		this._collegeGames = {};
+		this._schoolRows = { teamSeasons: {}, teamStats: {} };
 		this._db = undefined;
 		this._deletes = {} as Record<Store, Set<number | string>>;
 		this._dirty = false;
@@ -871,7 +932,6 @@ class Cache {
 		this.scheduledEvents = new StoreAPI(this, "scheduledEvents");
 		this.seasonLeaders = new StoreAPI(this, "seasonLeaders");
 		this.schools = new StoreAPI(this, "schools");
-		this.schoolSeasons = new StoreAPI(this, "schoolSeasons");
 		this.collegeSchedule = new StoreAPI(this, "collegeSchedule");
 		this.collegeAwards = new StoreAPI(this, "collegeAwards");
 		this.collegeFeats = new StoreAPI(this, "collegeFeats");
@@ -930,7 +990,33 @@ class Cache {
 	// prevRow is the row that was in the cache with the same primary key before row was stored
 	_markDirtyIndexes(store: Store, row?: any, prevRow?: any) {
 		const indexes = storeInfos[store].indexes;
-		if (!indexes || this._dirtyIndexes.has(store)) {
+		if (!indexes) {
+			return;
+		}
+		if (isSchoolRowStore(store)) {
+			if (row === undefined) {
+				// A delete: either shelf.
+				this._dirtyIndexes.add(store);
+				this._dirtyIndexes.add(schoolStore(store));
+				return;
+			}
+			if (this._isSchoolRow(store, row)) {
+				// Schools' rows: their own indexes, rebuilt when anything moves.
+				if (
+					prevRow !== row ||
+					indexes.some(
+						(index) =>
+							this._indexes[schoolIndex(index.name)]?.[
+								getIndexKey(index, row)
+							] !== row,
+					)
+				) {
+					this._dirtyIndexes.add(schoolStore(store));
+				}
+				return;
+			}
+		}
+		if (this._dirtyIndexes.has(store)) {
 			return;
 		}
 
@@ -975,14 +1061,20 @@ class Cache {
 		}
 	}
 
-	_refreshIndexes(store: Store) {
+	_refreshIndexes(store: Store, school = false) {
 		const storeInfo = storeInfos[store];
 
+		if (school && !isSchoolRowStore(store)) {
+			return;
+		}
+
 		if (storeInfo.indexes) {
-			const rows = Object.values(this._data[store]);
+			const rows = Object.values(
+				school ? this._schoolRows[store as SchoolRowStore] : this._data[store],
+			);
 			for (const index of storeInfo.indexes) {
 				const values: Record<string, any> = {};
-				this._indexes[index.name] = values;
+				this._indexes[school ? schoolIndex(index.name) : index.name] = values;
 
 				if (index.multiEntry) {
 					const multiEntryKeys = new Map<object, unknown[]>();
@@ -1020,7 +1112,7 @@ class Cache {
 				}
 			}
 
-			this._dirtyIndexes.delete(store);
+			this._dirtyIndexes.delete(school ? schoolStore(store) : store);
 		}
 	}
 
@@ -1049,12 +1141,17 @@ class Cache {
 				}
 			}
 
+			if (isSchoolRowStore(store) && !append) {
+				this._schoolRows[store] = {};
+			}
+
 			for (const row of data) {
 				const key = row[storeInfo.pk];
-				this._data[store][key] = row;
+				this._rowsOf(store, key, row)[key] = row;
 			}
 
 			this._refreshIndexes(store);
+			this._refreshIndexes(store, true);
 		}
 
 		{
@@ -1092,6 +1189,7 @@ class Cache {
 			this._dirtyRecords[store] = new Set();
 		}
 		this._collegeGames = {};
+		this._schoolRows = { teamSeasons: {}, teamStats: {} };
 		this._dirtyIndexes = new Set();
 		this._dirty = false;
 		this._setStatus("empty");
@@ -1307,8 +1405,15 @@ class Cache {
 		}
 	}
 
-	_checkIndexFreshness(index: Index) {
+	_checkIndexFreshness(index: Index, school = false) {
 		const store = index2store[index];
+
+		if (school) {
+			if (this._dirtyIndexes.has(schoolStore(store))) {
+				this._refreshIndexes(store, true);
+			}
+			return;
+		}
 
 		if (this._dirtyIndexes.has(store)) {
 			this._refreshIndexes(store);
@@ -1321,11 +1426,12 @@ class Cache {
 	): Promise<any> {
 		await this._waitForStatus("full");
 
-		this._checkIndexFreshness(index);
+		const school = keyNamesSchool(index, key);
+		this._checkIndexFreshness(index, school);
 
 		// Array keys are special, because they need to be stored in a JS object and then recovered
 		const actualKey = Array.isArray(key) ? stringifyInfinity(key) : key;
-		const val = this._indexes[index][actualKey];
+		const val = this._indexes[school ? schoolIndex(index) : index][actualKey];
 
 		if (Array.isArray(val)) {
 			return val[0];
@@ -1341,11 +1447,17 @@ class Cache {
 	): Promise<any[]> {
 		await this._waitForStatus("full");
 
-		this._checkIndexFreshness(index);
+		// Schools' rows when the range starts at a school tid (see SCHOOL).
+		const school =
+			typeof key !== "number" &&
+			typeof key !== "string" &&
+			keyNamesSchool(index, key[0]);
+		this._checkIndexFreshness(index, school);
+		const indexName = school ? schoolIndex(index) : index;
 
 		if (typeof key === "number" || typeof key === "string") {
-			if (Object.hasOwn(this._indexes[index], key)) {
-				const val = this._indexes[index][key];
+			if (Object.hasOwn(this._indexes[indexName], key)) {
+				const val = this._indexes[indexName][key];
 
 				if (!Array.isArray(val)) {
 					return [val];
@@ -1360,7 +1472,7 @@ class Cache {
 		const [min, max] = key;
 		const matches: { keyParsed: unknown; keyString: string }[] = [];
 
-		for (const keyString of Object.keys(this._indexes[index])) {
+		for (const keyString of Object.keys(this._indexes[indexName])) {
 			let keyParsed;
 
 			// Array keys are special, because they need to be stored in a JS object and then recovered
@@ -1397,7 +1509,7 @@ class Cache {
 
 		let output: unknown[] = [];
 		for (const match of matches) {
-			output = output.concat(this._indexes[index][match.keyString]);
+			output = output.concat(this._indexes[indexName][match.keyString]);
 		}
 
 		// A row in a multiEntry index can be under several keys in the range
@@ -1415,15 +1527,17 @@ class Cache {
 			return;
 		}
 
+		const school = this._isSchoolRow(store, obj);
 		for (const index of indexes) {
 			if (!index.uniqueInDatabase) {
 				continue;
 			}
 
-			this._checkIndexFreshness(index.name);
+			this._checkIndexFreshness(index.name, school);
 
 			const key = getIndexKey(index, obj);
-			const existing = this._indexes[index.name][key];
+			const existing =
+				this._indexes[school ? schoolIndex(index.name) : index.name][key];
 
 			// The getIndexKey check is for a row whose key was changed in place but that hasn't been put back in the cache yet, so it's still indexed under its old key
 			if (
@@ -1478,7 +1592,14 @@ class Cache {
 
 		this._checkUniqueInDatabase(store, obj);
 
-		const rows = this._rowsOf(store, obj[pk]);
+		const rows = this._rowsOf(store, obj[pk], obj);
+		// A row can't change shelves (a school's row stays a school's).
+		const otherRows = this._rowsOf(store, obj[pk]);
+		if (otherRows !== rows && Object.hasOwn(otherRows, obj[pk])) {
+			throw new Error(
+				`Row "${obj[pk]}" of "${store}" can't move between a team and a school`,
+			);
+		}
 		const prevObj = rows[obj[pk]];
 		changeTracker.notePut(store, obj[pk], prevObj, obj);
 		rows[obj[pk]] = obj;
@@ -1558,6 +1679,9 @@ class Cache {
 		const ids = Object.keys(this._data[store]);
 		if (store === "games") {
 			ids.push(...Object.keys(this._collegeGames));
+		}
+		if (isSchoolRowStore(store)) {
+			ids.push(...Object.keys(this._schoolRows[store]));
 		}
 		for (const id of ids) {
 			// Snapshot before removal (see _delete) so an identity-keyed row still

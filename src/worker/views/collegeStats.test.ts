@@ -1,3 +1,7 @@
+import {
+	legacyRid,
+	putLegacySchoolSeason,
+} from "../../test/college/schoolSeasons.ts";
 import { proGameOfLegacy } from "../../common/collegeBox.ts";
 import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
@@ -7,14 +11,13 @@ import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
-	type SchoolSeason,
+	type LegacySchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { collegeTeamStats } from "./collegeStats.ts";
 import playerStatsView from "./playerStats.ts";
 import leadersView from "./leaders.ts";
@@ -124,8 +127,8 @@ const schoolSeason = (
 	sid: number,
 	gp: number,
 	totals?: { pts: number; oppPts: number },
-): SchoolSeason => ({
-	rid: schoolSeasonRid(SEASON, sid),
+): LegacySchoolSeason => ({
+	rid: legacyRid(SEASON, sid),
 	sid,
 	season: SEASON,
 	cid: 0,
@@ -196,8 +199,8 @@ beforeEach(async () => {
 });
 
 test("player stats: every school's players, or one school's, per game", async () => {
-	await idb.cache.schoolSeasons.put(schoolSeason(0, 30));
-	await idb.cache.schoolSeasons.put(schoolSeason(1, 30));
+	await putLegacySchoolSeason(schoolSeason(0, 30));
+	await putLegacySchoolSeason(schoolSeason(1, 30));
 	await addPlayer(1, 0, 30, 20);
 	await addPlayer(2, 1, 30, 10);
 	await addPlayer(3, 1, 0, 0);
@@ -230,8 +233,8 @@ test("player stats: every school's players, or one school's, per game", async ()
 });
 
 test("leaders: qualified players only, best first", async () => {
-	await idb.cache.schoolSeasons.put(schoolSeason(0, 30));
-	await idb.cache.schoolSeasons.put(schoolSeason(1, 30));
+	await putLegacySchoolSeason(schoolSeason(0, 30));
+	await putLegacySchoolSeason(schoolSeason(1, 30));
 	await addPlayer(1, 0, 30, 20);
 	await addPlayer(2, 1, 30, 10);
 	// Scores the most but played too few of his school's games.
@@ -254,11 +257,9 @@ test("leaders: qualified players only, best first", async () => {
 });
 
 test("team stats: season totals, or box scores for older rows", async () => {
-	await idb.cache.schoolSeasons.put(
-		schoolSeason(0, 2, { pts: 160, oppPts: 140 }),
-	);
+	await putLegacySchoolSeason(schoolSeason(0, 2, { pts: 160, oppPts: 140 }));
 	// A row from before totals were kept: from its box scores.
-	await idb.cache.schoolSeasons.put(schoolSeason(1, 1));
+	await putLegacySchoolSeason(schoolSeason(1, 1));
 	const game = proGameOfLegacy({
 		gid: SEASON * 100000 + 1,
 		season: SEASON,

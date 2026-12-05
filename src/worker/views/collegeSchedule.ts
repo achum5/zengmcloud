@@ -47,7 +47,7 @@ export const schoolSchedule = async (tid: number, season: number) => {
 	const upcoming = [];
 	if (season === g.get("season")) {
 		const seasonRecords = new Map(
-			(await getSchoolSeasonsFor(season)).map((ss) => [ss.sid, ss]),
+			(await getSchoolSeasonsFor(season)).map((ss) => [sidOfTid(ss.tid), ss]),
 		);
 		const scheduled = (await idb.cache.collegeSchedule.getAll())
 			.filter((game) => game.homeSid === sid || game.awaySid === sid)

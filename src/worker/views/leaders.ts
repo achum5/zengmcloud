@@ -24,7 +24,12 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { validateStatType } from "../util/processInputs.ts";
-import { atLevel, schoolTid, type StatsLevel } from "../../common/college.ts";
+import {
+	atLevel,
+	schoolTid,
+	type StatsLevel,
+	sidOfTid,
+} from "../../common/college.ts";
 import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
 
 const processInputs = (params: RouteParams<"leaders">) => {
@@ -615,7 +620,9 @@ class CollegeGamesPlayedCache extends GamesPlayedCache {
 				for (const row of Object.values(ss.h2hPost ?? {})) {
 					post += (row[0] ?? 0) + (row[1] ?? 0);
 				}
-				cache[schoolTid(ss.sid)] = playoffs ? post : ss.gp - post;
+				cache[schoolTid(sidOfTid(ss.tid))] = playoffs
+					? post
+					: ss.won + ss.lost - post;
 			}
 			if (playoffs) {
 				this.playoffsCache[season] = cache;

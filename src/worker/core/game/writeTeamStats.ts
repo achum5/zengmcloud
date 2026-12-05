@@ -19,6 +19,7 @@ import getWinner from "../../../common/getWinner.ts";
 import { getAdjustedTicketPrice } from "../../../common/getAdjustedTicketPrice.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
+import { addGameToTeamStatsRow } from "./addGameToTeamStatsRow.ts";
 
 const writeTeamStats = async (results: GameResults) => {
 	const allStarGame = isAllStarGame(results.team[0].id, results.team[1].id);
@@ -295,72 +296,11 @@ const writeTeamStats = async (results: GameResults) => {
 			teamSeason.expenseLevels.facilities += t.budget.facilities;
 		}
 
-		// For historical reasons, "ba" is special in basketball (stored in box score, not in team stats)
-		const skip = new Set(
-			bySport({
-				basketball: ["ptsQtrs", "gp", "ba"],
-				default: ["ptsQtrs", "gp"],
-			}),
+		addGameToTeamStatsRow(
+			teamStats,
+			results.team[t1].stat,
+			results.team[t2].stat,
 		);
-
-		for (const key of Object.keys(results.team[t1].stat)) {
-			if (skip.has(key)) {
-				continue;
-			}
-
-			teamStats[key] ??= 0;
-
-			if (__SPORT === "football" && key.endsWith("Lng")) {
-				if (results.team[t1].stat[key] > teamStats[key]) {
-					teamStats[key] = results.team[t1].stat[key];
-				}
-			} else if (team.stats.byPos && team.stats.byPos.includes(key)) {
-				for (let i = 0; i < results.team[t1].stat[key].length; i++) {
-					const value = results.team[t1].stat[key][i];
-					if (value !== undefined) {
-						teamStats[key][i] ??= 0;
-						teamStats[key][i] += value;
-					}
-				}
-			} else {
-				teamStats[key] += results.team[t1].stat[key];
-			}
-
-			if (key !== "min") {
-				const oppKey = `opp${helpers.upperCaseFirstLetter(key)}`;
-
-				// Deal with upgraded leagues, and some stats that don't have opp versions
-				if (teamStats[oppKey] !== undefined) {
-					if (__SPORT === "football" && key.endsWith("Lng")) {
-						if (results.team[t2].stat[key] > teamStats[oppKey]) {
-							teamStats[oppKey] = results.team[t2].stat[key];
-						}
-					} else if (team.stats.byPos && team.stats.byPos.includes(oppKey)) {
-						for (let i = 0; i < results.team[t2].stat[key].length; i++) {
-							const value = results.team[t2].stat[key][i];
-							if (value !== undefined) {
-								teamStats[oppKey][i] ??= 0;
-								teamStats[oppKey][i] += value;
-							}
-						}
-					} else {
-						teamStats[oppKey] += results.team[t2].stat[key];
-					}
-				}
-			}
-		}
-
-		// Track this separately, because a team can get a shutout with multiple goalies, and then there is no player shutout
-		if (__SPORT === "hockey") {
-			if (results.team[t2].stat.pts === 0) {
-				teamStats.so += 1;
-			}
-			if (results.team[t1].stat.pts === 0) {
-				teamStats.oppSo += 1;
-			}
-		}
-
-		teamStats.gp += 1;
 
 		if (teamSeason.lastTen.length === 10 && g.get("phase") !== PHASE.PLAYOFFS) {
 			teamSeason.lastTen.pop();

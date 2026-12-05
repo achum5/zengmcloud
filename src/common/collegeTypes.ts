@@ -1,6 +1,7 @@
-// The college level inside a pro league: its schools, seasons and schedule
-// live in stores of their own (schools, schoolSeasons, collegeSchedule); its
-// box scores are pro games in the games store (CollegeGame below). College players live in the normal players store with
+// The college level inside a pro league: its schools and schedule live in
+// stores of their own (schools, collegeSchedule); its seasons are pro team
+// seasons (SchoolSeason below) and its box scores pro games in the games
+// store (CollegeGame below). College players live in the normal players store with
 // tid PLAYER.COLLEGE and their school in p.school (p.college stays the
 // school name BBGM shows, set when he leaves for the pros).
 
@@ -11,7 +12,7 @@ import type {
 	SchoolRevenues,
 } from "./collegeBudget.ts";
 import type { TeamRotation } from "./rotation.ts";
-import type { Game } from "./types.ts";
+import type { Game, TeamSeason } from "./types.ts";
 
 export type CollegeConf = {
 	cid: number;
@@ -82,35 +83,30 @@ export type AdGrade = {
 	grade: number;
 };
 
-// Keyed by `${season}-${sid}`, not an auto-incremented number, so rows made
-// on two synced devices can never collide.
-export type SchoolSeason = {
-	rid: string;
-	sid: number;
-	season: number;
-	// The coach's note on the season (school roster page, Notes page).
-	note?: string;
-	noteBool?: 1;
-	cid: number;
-	gp: number;
-	won: number;
-	lost: number;
-	wonConf: number;
-	lostConf: number;
-	wonHome: number;
-	lostHome: number;
-	wonAway: number;
-	lostAway: number;
-	pts: number;
-	oppPts: number;
-	streak: number;
+// A SCHOOL'S SEASON IS A PRO TEAM SEASON ROW (teamSeasons, tid = its school
+// tid, schoolTid), made by the pro maker (team.genSeasonRow) and saved
+// exactly as a pro team's; its season's team stats are pro teamStats rows
+// (regular season, and postseason as the playoffs row) written with the pro
+// writer's math. Only the college's own things are added (below the pro
+// fields) or named for college: playoffRoundsWon is its national tournament
+// (-1 not in it, 0 in the field, the opening round doesn't count: 6 is the
+// champion), won/lost count postseason games as college records do (so
+// games played = won + lost), and its money has the school budget's parts
+// (common/collegeBudget.ts, thousands; expenses.nil is the roster's NIL).
+// Pro code reads pro rows only (db/Cache.ts SCHOOL, db/merged/teamSeasons.ts).
+export type SchoolSeason = Omit<
+	TeamSeason,
+	"revenues" | "expenses" | "expenseLevels"
+> & {
+	revenues: SchoolRevenues;
+	expenses: SchoolExpenses;
+	// Summed over the games that paid them (games), for the 3-season average
+	// levels.
+	expenseLevels: Record<SchoolBudgetKey, number> & { games: number };
 	// Prestige as the season started.
 	prestige: number;
 	// Seed in the national tournament, undefined if not in it.
 	seed?: number;
-	// Rounds won in the national tournament (-1 not in it, 0 in the field;
-	// the opening round doesn't count: 6 is the champion).
-	tourneyRoundsWon: number;
 	// Its region in the national tournament, and how its opening round game
 	// went if it started there.
 	tourneyRegion?: number;
@@ -131,26 +127,60 @@ export type SchoolSeason = {
 	// Finances page's charts. Not on rows from before they were kept.
 	nilBudget?: number;
 	nilPayroll?: number;
-	// Money this season (common/collegeBudget.ts), thousands; cash carries
-	// over from season to season. expenseLevels are summed over the games
-	// that paid them (games), for the 3-season average levels. Not on rows
-	// from before they were kept.
+	// Head-to-head against each opponent, by its sid: [won, lost, pts,
+	// oppPts], regular season (h2h) and postseason games (h2hPost). Not on
+	// rows from seasons that started before they were kept: those come from
+	// the box scores still kept.
+	h2h?: Record<number, number[]>;
+	h2hPost?: Record<number, number[]>;
+};
+
+// A school's row as saved before 12-05 (league database version 94), in a
+// store of its own (schoolSeasons, keyed by `${season}-${sid}`). Turned into
+// pro rows by common/collegeSeasonRows.ts (database upgrade, league files,
+// an old build's sync changes).
+export type LegacySchoolSeason = {
+	rid: string;
+	sid: number;
+	season: number;
+	note?: string;
+	noteBool?: 1;
+	cid: number;
+	gp: number;
+	won: number;
+	lost: number;
+	wonConf: number;
+	lostConf: number;
+	wonHome: number;
+	lostHome: number;
+	wonAway: number;
+	lostAway: number;
+	pts: number;
+	oppPts: number;
+	streak: number;
+	prestige: number;
+	seed?: number;
+	tourneyRoundsWon: number;
+	tourneyRegion?: number;
+	tourneyOpening?: "won" | "lost";
+	secondSeed?: number;
+	secondRoundsWon?: number;
+	confTourneyWon?: true;
+	eventWon?: string;
+	confTourneyRoundsWon: number;
+	confSeed?: number;
+	rank?: number;
+	nilBudget?: number;
+	nilPayroll?: number;
 	revenues?: SchoolRevenues;
 	expenses?: SchoolExpenses;
 	expenseLevels?: Record<SchoolBudgetKey, number> & { games: number };
 	cash?: number;
 	att?: number;
 	gpHome?: number;
-	// Season totals, COLLEGE_TEAM_STATS in order: the school's and its
-	// opponents', and overtime periods played (for the Team Stats page). Not
-	// on rows from seasons that started before they were kept.
 	stats?: number[];
 	oppStats?: number[];
 	overtimes?: number;
-	// Head-to-head against each opponent, by its sid: [won, lost, pts,
-	// oppPts], regular season (h2h) and postseason games (h2hPost). Not on
-	// rows from seasons that started before they were kept: those come from
-	// the box scores still kept.
 	h2h?: Record<number, number[]>;
 	h2hPost?: Record<number, number[]>;
 };

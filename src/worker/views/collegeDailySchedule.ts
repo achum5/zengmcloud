@@ -69,7 +69,7 @@ const ranksFor = (season: number, schoolSeasons: SchoolSeason[]) => {
 	} else {
 		for (const ss of schoolSeasons) {
 			if (ss.rank !== undefined) {
-				ranks.set(ss.sid, ss.rank);
+				ranks.set(sidOfTid(ss.tid), ss.rank);
 			}
 		}
 	}
@@ -96,7 +96,7 @@ export const collegeDailySchedule = async (
 	const current = season === g.get("season");
 	const schools = await getSchools();
 	const schoolSeasons = await getSchoolSeasons(season);
-	const ssBySid = new Map(schoolSeasons.map((ss) => [ss.sid, ss]));
+	const ssBySid = new Map(schoolSeasons.map((ss) => [sidOfTid(ss.tid), ss]));
 	const ranks = ranksFor(season, schoolSeasons);
 	const userSid = g.get("userSid");
 	const userSchoolTid =
@@ -343,11 +343,12 @@ export const collegeDailySchedule = async (
 				{
 					name: standingsConf.name,
 					teams: ordered.map(({ row, gb }, i) => {
-						usedSids.add(row.sid);
-						const s = schools.get(row.sid);
+						const sid = sidOfTid(row.tid);
+						usedSids.add(sid);
+						const s = schools.get(sid);
 						return {
 							rank: i + 1,
-							tid: schoolTid(row.sid),
+							tid: row.tid,
 							abbrev: s?.abbrev ?? "",
 							region: s?.region ?? "",
 							name: s?.name ?? "",

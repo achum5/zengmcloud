@@ -1,6 +1,6 @@
 import { RATINGS, TEAM_STATS_TABLES } from "../../common/constants.ts";
 import { choice } from "../../common/random.ts";
-import { schoolTid } from "../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import { g, helpers } from "../util/index.ts";
@@ -91,13 +91,13 @@ export const collegeTeamGraphTeams = async (
 		const schools = await getSchools();
 		teams = [];
 		for (const ss of await getSchoolSeasons(season)) {
-			const s = schools.get(ss.sid);
-			if (!s || ss.gp === 0) {
+			const s = schools.get(sidOfTid(ss.tid));
+			if (!s || ss.won + ss.lost === 0) {
 				continue;
 			}
 			const imgURL = schoolLogo(s);
 			teams.push({
-				tid: schoolTid(ss.sid),
+				tid: schoolTid(sidOfTid(ss.tid)),
 				abbrev: s.abbrev,
 				seasonAttrs: {
 					season,
@@ -116,7 +116,7 @@ export const collegeTeamGraphTeams = async (
 					wonConf: ss.wonConf,
 					lostConf: ss.lostConf,
 				},
-				stats: { gp: ss.gp },
+				stats: { gp: ss.won + ss.lost },
 			});
 		}
 	} else if (statType === "finances") {

@@ -7,7 +7,12 @@ import {
 } from "../../common/constants.ts";
 import type { Player } from "../../common/types.ts";
 import { player } from "../core/index.ts";
-import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import {
+	getSchools,
+	getSchoolSeasons,
+	getSchoolTeamStats,
+	sumSchoolStats,
+} from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { collegeStatRows } from "./collegePlayers.ts";
@@ -153,16 +158,19 @@ export const collegePowerRankings = async (season: number) => {
 	const schools = await getSchools();
 	const schoolSeasons = await getSchoolSeasons(season);
 	const lastTens = await schoolLastTens(season);
+	const teamStats = await getSchoolTeamStats(season);
 	// A conference deleted since shows only in the seasons it was played.
 	const confs = (g.get("collegeConfs") ?? []).filter(
 		(conf) => !conf.retired || schoolSeasons.some((ss) => ss.cid === conf.cid),
 	);
 
 	const teams = schoolSeasons.map((ss) => {
-		const s = schools.get(ss.sid);
+		const s = schools.get(sidOfTid(ss.tid));
+		const stats = sumSchoolStats(teamStats.get(sidOfTid(ss.tid)));
+		const gp = stats.gp!;
 		const imgURL = s ? schoolLogo(s) : undefined;
 		return {
-			tid: schoolTid(ss.sid),
+			tid: ss.tid,
 			playThroughInjuries: DEFAULT_PLAY_THROUGH_INJURIES,
 			depth: undefined,
 			playThroughPlan: undefined,
@@ -171,7 +179,7 @@ export const collegePowerRankings = async (season: number) => {
 				lost: ss.lost,
 				tied: 0,
 				otl: 0,
-				lastTen: lastTens.get(ss.sid) ?? "0-0",
+				lastTen: lastTens.get(sidOfTid(ss.tid)) ?? "0-0",
 				abbrev: s?.abbrev ?? "",
 				region: s?.region ?? "",
 				name: s?.name ?? "",
@@ -181,10 +189,10 @@ export const collegePowerRankings = async (season: number) => {
 				imgURLSmall: s?.imgURLSmall ?? imgURL,
 			},
 			stats: {
-				gp: ss.gp,
-				mov: ss.gp > 0 ? (ss.pts - ss.oppPts) / ss.gp : 0,
-				pts: ss.gp > 0 ? ss.pts / ss.gp : 0,
-				oppPts: ss.gp > 0 ? ss.oppPts / ss.gp : 0,
+				gp,
+				mov: gp > 0 ? (stats.pts! - stats.oppPts!) / gp : 0,
+				pts: gp > 0 ? stats.pts! / gp : 0,
+				oppPts: gp > 0 ? stats.oppPts! / gp : 0,
 				playoffs: false,
 			},
 		};

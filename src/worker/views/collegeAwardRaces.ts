@@ -191,7 +191,7 @@ export const collegeAwardRaces = async (season: number) => {
 		}
 	> = {};
 	for (const ss of await getSchoolSeasons(season)) {
-		const tid = schoolTid(ss.sid);
+		const tid = schoolTid(sidOfTid(ss.tid));
 		teams[tid] = {
 			tid,
 			seasonAttrs: { won: ss.won, lost: ss.lost, tied: 0, otl: 0 },

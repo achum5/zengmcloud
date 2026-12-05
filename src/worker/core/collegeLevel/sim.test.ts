@@ -1,10 +1,15 @@
+import {
+	freshSchoolSeason,
+	putSchoolSeason,
+	schoolSeasonOf,
+} from "../../../test/college/schoolSeasons.ts";
+import { schoolStatsNow } from "./read.ts";
 import { assert, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { player } from "../index.ts";
 import { g } from "../../util/index.ts";
-import { newSchoolSeason, schoolSeasonRid } from "./season.ts";
 import { simCollegeGames } from "./sim.ts";
 import { collegeLineOf } from "./stats.ts";
 
@@ -89,7 +94,7 @@ test("each school's head-to-head records: regular season and postseason apart", 
 	}
 	await resetCache({ players });
 	for (const sid of [0, 1]) {
-		await idb.cache.schoolSeasons.put(newSchoolSeason(season, sid, 0, 50));
+		await putSchoolSeason(freshSchoolSeason(season, sid, 0, 50));
 	}
 
 	// (A night at a time, as the season plays them.)
@@ -101,12 +106,15 @@ test("each school's head-to-head records: regular season and postseason apart", 
 		await simCollegeGames([game]);
 	}
 
-	const ss0 = (await idb.cache.schoolSeasons.get(schoolSeasonRid(season, 0)))!;
-	const ss1 = (await idb.cache.schoolSeasons.get(schoolSeasonRid(season, 1)))!;
+	const ss0 = (await schoolSeasonOf(0, season))!;
+	const ss1 = (await schoolSeasonOf(1, season))!;
 	const [won, lost, pts, oppPts] = ss0.h2h![1]!;
 	assert.strictEqual(won! + lost!, 2);
 	assert.deepStrictEqual(ss1.h2h![0], [lost, won, oppPts, pts]);
 	assert.strictEqual(ss0.h2hPost![1]![0]! + ss0.h2hPost![1]![1]!, 1);
 	assert.strictEqual(ss0.won + ss0.lost, 3);
-	assert.strictEqual(ss0.pts, pts! + ss0.h2hPost![1]![2]!);
+	// Its team stats rows, the postseason's apart, as a pro team's.
+	const stats0 = await schoolStatsNow(0, season);
+	assert.strictEqual(stats0.gp, 3);
+	assert.strictEqual(stats0.pts, pts! + ss0.h2hPost![1]![2]!);
 });

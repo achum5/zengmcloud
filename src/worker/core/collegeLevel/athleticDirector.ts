@@ -1,3 +1,4 @@
+import { schoolSeasonNow } from "./read.ts";
 import { collegeNilBudget } from "../../../common/college.ts";
 import type {
 	AdGrade,
@@ -31,7 +32,7 @@ const MONEY_SCALE = 5000;
 // How far it went: making the national field and each round won there,
 // with a little for the second tournament and a conference title.
 export const postseasonScore = (ss: SchoolSeason) =>
-	(ss.tourneyRoundsWon >= 0 ? 1 + ss.tourneyRoundsWon : 0) +
+	(ss.playoffRoundsWon >= 0 ? 1 + ss.playoffRoundsWon : 0) +
 	(ss.secondSeed !== undefined ? 0.3 + 0.15 * (ss.secondRoundsWon ?? 0) : 0) +
 	(ss.confTourneyWon ? 0.3 : 0);
 
@@ -81,7 +82,7 @@ export const gradeSeasons = async (season: number) => {
 	const schools = await idb.cache.schools.getAll();
 	const rows = new Map<number, SchoolSeason>();
 	for (const s of schools) {
-		const ss = await idb.cache.schoolSeasons.get(`${season}-${s.sid}`);
+		const ss = await schoolSeasonNow(s.sid, season);
 		if (ss && ss.won + ss.lost > 0) {
 			rows.set(s.sid, ss);
 		}

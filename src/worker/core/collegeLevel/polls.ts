@@ -1,3 +1,5 @@
+import { putSchoolSeason, schoolPointsNow, schoolSeasonsNow } from "./read.ts";
+import { sidOfTid } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { SchoolPolls } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
@@ -73,24 +75,21 @@ export const pollScores = async (season: number) => {
 	);
 	const roster = zScores(await rosterStrength());
 	const seasons = new Map(
-		(
-			await idb.cache.schoolSeasons.indexGetAll("schoolSeasonsBySeasonSid", [
-				[season],
-				[season, "Z"],
-			])
-		).map((ss) => [ss.sid, ss]),
+		(await schoolSeasonsNow(season)).map((ss) => [sidOfTid(ss.tid), ss]),
 	);
+	const points = await schoolPointsNow(season);
 
 	const winPct = new Map<number, number>();
 	const margin = new Map<number, number>();
 	let gpSum = 0;
 	for (const s of schools) {
 		const ss = seasons.get(s.sid);
-		const gp = ss?.gp ?? 0;
+		const gp = ss ? ss.won + ss.lost : 0;
+		const pts = points.get(s.sid);
 		gpSum += gp;
 		// Two wins and two losses added, so a 3-0 start isn't a perfect record.
 		winPct.set(s.sid, ((ss?.won ?? 0) + 2) / (gp + 4));
-		margin.set(s.sid, gp > 0 ? (ss!.pts - ss!.oppPts) / gp : 0);
+		margin.set(s.sid, pts && pts.gp > 0 ? (pts.pts - pts.oppPts) / pts.gp : 0);
 	}
 	const gp = gpSum / Math.max(1, schools.length);
 	const winZ = zScores(winPct);
@@ -114,7 +113,7 @@ export const pollScores = async (season: number) => {
 				// Reputation, a little.
 				s.prestige / 100 +
 				// The national tournament, which the final poll follows.
-				tourneyCredit(seasons.get(s.sid)?.tourneyRoundsWon ?? -1),
+				tourneyCredit(seasons.get(s.sid)?.playoffRoundsWon ?? -1),
 		);
 	}
 	return scores;
@@ -136,18 +135,15 @@ const publish = async (day: number, final?: boolean) => {
 
 	// Each school's latest rank, on its season row.
 	const rankBySid = new Map(sids.map((sid, i) => [sid, i + 1]));
-	for (const ss of await idb.cache.schoolSeasons.indexGetAll(
-		"schoolSeasonsBySeasonSid",
-		[[season], [season, "Z"]],
-	)) {
-		const rank = rankBySid.get(ss.sid);
+	for (const ss of await schoolSeasonsNow(season)) {
+		const rank = rankBySid.get(sidOfTid(ss.tid));
 		if (rank !== ss.rank) {
 			if (rank === undefined) {
 				delete ss.rank;
 			} else {
 				ss.rank = rank;
 			}
-			await idb.cache.schoolSeasons.put(ss);
+			await putSchoolSeason(ss);
 		}
 	}
 };

@@ -48,8 +48,8 @@ export const seasonRecords = async (ss: SchoolSeason) => {
 		}
 		return { regular, post };
 	}
-	for (const game of await getSchoolGames(ss.sid, ss.season)) {
-		const won = game.won.tid === schoolTid(ss.sid);
+	for (const game of await getSchoolGames(sidOfTid(ss.tid), ss.season)) {
+		const won = game.won.tid === schoolTid(sidOfTid(ss.tid));
 		const us = won ? game.won : game.lost;
 		const them = won ? game.lost : game.won;
 		add(
@@ -63,18 +63,18 @@ export const seasonRecords = async (ss: SchoolSeason) => {
 
 // The other school in a national title game this school played.
 const titleGameOpponent = async (ss: SchoolSeason) => {
-	if (ss.tourneyRoundsWon < SCHOOL_TOURNEY_ROUNDS - 1) {
+	if (ss.playoffRoundsWon < SCHOOL_TOURNEY_ROUNDS - 1) {
 		return;
 	}
-	const champion = ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS;
+	const champion = ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS;
 	const other = (await getSchoolSeasons(ss.season)).find(
 		(row) =>
-			row.sid !== ss.sid &&
+			sidOfTid(row.tid) !== sidOfTid(ss.tid) &&
 			(champion
-				? row.tourneyRoundsWon === SCHOOL_TOURNEY_ROUNDS - 1
-				: row.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS),
+				? row.playoffRoundsWon === SCHOOL_TOURNEY_ROUNDS - 1
+				: row.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS),
 	);
-	return other ? { sid: other.sid, won: champion } : undefined;
+	return other ? { sid: sidOfTid(other.tid), won: champion } : undefined;
 };
 
 export const collegeHeadToHead = async ({
@@ -222,7 +222,9 @@ export const collegeHeadToHeadAll = async ({
 		sids = [...schools.values()].filter((s) => s.cid === cid).map((s) => s.sid);
 	} else {
 		const seasonRows = await getSchoolSeasons(season);
-		sids = seasonRows.filter((ss) => ss.cid === cid).map((ss) => ss.sid);
+		sids = seasonRows
+			.filter((ss) => ss.cid === cid)
+			.map((ss) => sidOfTid(ss.tid));
 		if (sids.length === 0) {
 			// (A season not started: the conference as it is now.)
 			sids = [...schools.values()]

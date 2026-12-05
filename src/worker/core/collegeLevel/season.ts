@@ -6,10 +6,8 @@ import {
 } from "../../../common/college.ts";
 import { logDeclared } from "./events.ts";
 import { PLAYER } from "../../../common/constants.ts";
-import {
-	COLLEGE_TEAM_STATS,
-	type SchoolSeason,
-} from "../../../common/collegeTypes.ts";
+import { newSchoolSeason } from "./seasonRows.ts";
+import { getSchoolSeason, schoolSeasonNow } from "./read.ts";
 import type {
 	Conditions,
 	Player,
@@ -68,43 +66,8 @@ import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
 // every pro day, the rest when the pro playoffs start, and the offseason
 // (players leave, the rest develop, freshmen arrive) with the pro one.
 
-export const schoolSeasonRid = (season: number, sid: number) =>
-	`${season}-${sid}`;
-
 export const collegeLevelOn = () =>
 	g.get("collegeLevel") && __SPORT === "basketball";
-
-export const newSchoolSeason = (
-	season: number,
-	sid: number,
-	cid: number,
-	prestige: number,
-): SchoolSeason => ({
-	rid: schoolSeasonRid(season, sid),
-	sid,
-	season,
-	cid,
-	gp: 0,
-	won: 0,
-	lost: 0,
-	wonConf: 0,
-	lostConf: 0,
-	wonHome: 0,
-	lostHome: 0,
-	wonAway: 0,
-	lostAway: 0,
-	pts: 0,
-	oppPts: 0,
-	streak: 0,
-	prestige,
-	tourneyRoundsWon: -1,
-	confTourneyRoundsWon: 0,
-	stats: COLLEGE_TEAM_STATS.map(() => 0),
-	oppStats: COLLEGE_TEAM_STATS.map(() => 0),
-	overtimes: 0,
-	h2h: {},
-	h2hPost: {},
-});
 
 // Box scores from before the seasons a league keeps. Deleted through the
 // cache, so a shared league's other devices delete them too.
@@ -159,23 +122,15 @@ export const startCollegeSeason = async () => {
 	}
 	await refreshSchoolBudgets();
 	for (const s of schools) {
-		const rid = schoolSeasonRid(season, s.sid);
-		if (!(await idb.cache.schoolSeasons.get(rid))) {
-			// Cash carries over, as a pro team's.
-			const prev =
-				(await idb.cache.schoolSeasons.get(
-					schoolSeasonRid(season - 1, s.sid),
-				)) ??
-				(await idb.league.get(
-					"schoolSeasons",
-					schoolSeasonRid(season - 1, s.sid),
-				));
-			await idb.cache.schoolSeasons.put({
-				...newSchoolSeason(season, s.sid, s.cid, s.prestige),
+		if (!(await schoolSeasonNow(s.sid, season))) {
+			// The pro maker's row (seasonRows.ts). Cash carries over, as a
+			// pro team's.
+			const prev = await getSchoolSeason(s.sid, season - 1);
+			await idb.cache.teamSeasons.put({
+				...newSchoolSeason(s, season, prev?.cash ?? 0),
 				nilBudget: nilBudgetOf(s),
 				nilPayroll: payrolls.get(s.sid) ?? 0,
-				cash: prev?.cash ?? 0,
-			});
+			} as any);
 		}
 	}
 	await pruneBoxScores();

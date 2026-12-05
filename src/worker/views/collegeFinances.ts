@@ -138,7 +138,7 @@ export const schoolFinances = async (tid: number, show: string) => {
 		// startCollegeSeason. This season's, if not kept, is today's.)
 		nilBudget: (ss.nilBudget ?? (ss.season === season ? nilBudget : 0)) / 1000,
 		nilPayroll: (ss.nilPayroll ?? (ss.season === season ? payroll : 0)) / 1000,
-		champ: ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS,
+		champ: ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS,
 	}));
 	const numGames = Math.max(35, ...barData.map((row) => row.won));
 
@@ -216,7 +216,7 @@ export const collegeLeagueFinances = async (season: number) => {
 		x ? Object.values(x).reduce((a, b) => a + b, 0) : 0;
 
 	const teams = schoolSeasons.flatMap((ss) => {
-		const s = schools.get(ss.sid);
+		const s = schools.get(sidOfTid(ss.tid));
 		if (!s) {
 			return [];
 		}
@@ -229,11 +229,11 @@ export const collegeLeagueFinances = async (season: number) => {
 					? Math.round(ss.expenseLevels![key] / games)
 					: 0;
 		const revenue = sum(ss.revenues);
-		const roster = rosters.get(ss.sid);
+		const roster = rosters.get(sidOfTid(ss.tid));
 		const payroll = current ? (roster?.nil ?? 0) : (ss.nilPayroll ?? 0);
 		const nilBudget = current ? nilBudgetOf(s) : ss.nilBudget;
 		const imgURL = schoolLogo(s);
-		const tid = schoolTid(ss.sid);
+		const tid = schoolTid(sidOfTid(ss.tid));
 		return [
 			{
 				tid,

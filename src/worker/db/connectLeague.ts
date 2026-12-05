@@ -56,8 +56,8 @@ import type {
 	CollegeGame,
 	CollegeScheduleGame,
 	LegacyCollegeStatsRow,
+	LegacySchoolSeason,
 	School,
-	SchoolSeason,
 } from "../../common/collegeTypes.ts";
 import getInitialNumGamesConfDivSettings from "../core/season/getInitialNumGamesConfDivSettings.ts";
 import { amountToLevel } from "../../common/budgetLevels.ts";
@@ -79,6 +79,10 @@ import {
 	addLegacyCollegeRows,
 	isLegacyCollegeStatsRow,
 } from "../core/collegeLevel/stats.ts";
+import {
+	isLegacySchoolSeason,
+	legacySchoolSeasonRows,
+} from "../core/collegeLevel/seasonRows.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -147,15 +151,6 @@ export interface LeagueDB extends DBSchema {
 	schools: {
 		key: number;
 		value: School;
-	};
-	schoolSeasons: {
-		key: string;
-		value: SchoolSeason;
-		indexes: {
-			"season, sid": [number, number];
-			"sid, season": [number, number];
-			noteBool: 1;
-		};
 	};
 	collegeSchedule: {
 		key: number;
@@ -830,15 +825,10 @@ const createCollegeGamesIndexes = (
 // Notes on a school's season and on a college game (the Notes page), as the
 // pro teamSeasons and games stores have.
 const createCollegeNoteIndexes = (
-	schoolSeasons: IDBPObjectStore<
-		LeagueDB,
-		any,
-		"schoolSeasons",
-		"versionchange"
-	>,
+	schoolSeasons: IDBPObjectStore<LeagueDB, any, any, "versionchange">,
 	collegeGames: IDBPObjectStore<LeagueDB, any, "games", "versionchange">,
 ) => {
-	schoolSeasons.createIndex("noteBool", "noteBool");
+	schoolSeasons.createIndex("noteBool" as never, "noteBool");
 	collegeGames.createIndex("noteBool", "noteBool");
 };
 
@@ -862,20 +852,11 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("schools", {
 		keyPath: "sid",
 	});
-	const schoolSeasonsStore = db.createObjectStore("schoolSeasons", {
-		keyPath: "rid",
-	});
-	schoolSeasonsStore.createIndex("season, sid", ["season", "sid"], {
-		unique: true,
-	});
-	schoolSeasonsStore.createIndex("sid, season", ["sid", "season"], {
-		unique: true,
-	});
 	db.createObjectStore("collegeSchedule", {
 		keyPath: "gid",
 	});
-	// (College games are in the games store, version 93.)
-	schoolSeasonsStore.createIndex("noteBool", "noteBool");
+	// (College games are in the games store, version 93; schools' seasons in
+	// teamSeasons and teamStats, version 94.)
 	createCollegeAwardsStore(db);
 	createCollegeFeatsStore(db);
 };
@@ -898,6 +879,10 @@ const createOwedByTidsIndex = (
 
 // The college games store of versions 83-92 (now the games store).
 export const LEGACY_COLLEGE_GAMES = "collegeGames";
+
+// The schools' seasons store of versions 83-93 (now teamSeasons and
+// teamStats rows).
+export const LEGACY_SCHOOL_SEASONS = "schoolSeasons";
 const legacyCollegeGamesStore = (transaction: any) =>
 	transaction.objectStore(LEGACY_COLLEGE_GAMES) as IDBPObjectStore<
 		LeagueDB,
@@ -2099,7 +2084,7 @@ const migrate = async ({
 
 	if (oldVersion < 90 && oldVersion >= 83) {
 		createCollegeNoteIndexes(
-			transaction.objectStore("schoolSeasons"),
+			transaction.objectStore(LEGACY_SCHOOL_SEASONS as any),
 			legacyCollegeGamesStore(transaction),
 		);
 	}
@@ -2157,6 +2142,37 @@ const migrate = async ({
 			}
 			db.deleteObjectStore(LEGACY_COLLEGE_GAMES as any);
 		}
+	}
+
+	// Schools' seasons saved as pro team seasons and team stats (tid = the
+	// school's tid; collegeTypes.ts SchoolSeason), not a store of their own.
+	if (
+		oldVersion < 94 &&
+		db.objectStoreNames.contains(LEGACY_SCHOOL_SEASONS as any)
+	) {
+		const schools = new Map<number, School>();
+		if (db.objectStoreNames.contains("schools")) {
+			for (const s of await transaction.objectStore("schools").getAll()) {
+				schools.set(s.sid, s);
+			}
+		}
+		const oldStore = transaction.objectStore(LEGACY_SCHOOL_SEASONS as any);
+		const teamSeasonsStore = transaction.objectStore("teamSeasons");
+		const teamStatsStore = transaction.objectStore("teamStats");
+		for (const old of (await oldStore.getAll()) as LegacySchoolSeason[]) {
+			if (!isLegacySchoolSeason(old)) {
+				continue;
+			}
+			const { teamSeason, teamStats } = legacySchoolSeasonRows(
+				old,
+				schools.get(old.sid),
+			);
+			await teamSeasonsStore.add(teamSeason as any);
+			for (const row of teamStats) {
+				await teamStatsStore.add(row);
+			}
+		}
+		db.deleteObjectStore(LEGACY_SCHOOL_SEASONS as any);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

@@ -1,3 +1,8 @@
+import {
+	legacyRid,
+	putLegacySchoolSeason,
+	putLegacySchoolSeasonInDb,
+} from "../../test/college/schoolSeasons.ts";
 import { proGameOfLegacy } from "../../common/collegeBox.ts";
 import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
@@ -6,14 +11,13 @@ import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
-	type SchoolSeason,
+	type LegacySchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { doCollegeAwards } from "../core/collegeLevel/awards.ts";
 import { collegeAwardRaces } from "./collegeAwardRaces.ts";
 import {
@@ -89,8 +93,8 @@ const schoolSeason = (
 	lost: number,
 	season = SEASON,
 	tourneyRoundsWon = -1,
-): SchoolSeason => ({
-	rid: schoolSeasonRid(season, sid),
+): LegacySchoolSeason => ({
+	rid: legacyRid(season, sid),
 	sid,
 	season,
 	cid: cidOf(sid),
@@ -161,10 +165,10 @@ beforeEach(async () => {
 	for (const sid of [0, 1, 2, 3]) {
 		await idb.cache.schools.put(school(sid));
 	}
-	await idb.cache.schoolSeasons.put(schoolSeason(0, 28, 2, SEASON, 6));
-	await idb.cache.schoolSeasons.put(schoolSeason(1, 15, 15, SEASON, 5));
-	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
-	await idb.cache.schoolSeasons.put(schoolSeason(3, 5, 25));
+	await putLegacySchoolSeason(schoolSeason(0, 28, 2, SEASON, 6));
+	await putLegacySchoolSeason(schoolSeason(1, 15, 15, SEASON, 5));
+	await putLegacySchoolSeason(schoolSeason(2, 20, 10));
+	await putLegacySchoolSeason(schoolSeason(3, 5, 25));
 });
 
 // Star (1), defender (2), freshman (3), sixth man (4), West's best (5), and
@@ -237,8 +241,8 @@ test("yearly and progressive leaders: college seasons and college careers", asyn
 		SEASON - 4,
 		SEASON - 1,
 	);
-	await idb.league.put("schoolSeasons", schoolSeason(0, 20, 10, SEASON - 1));
-	await idb.league.put("schoolSeasons", schoolSeason(1, 20, 10, SEASON - 1));
+	await putLegacySchoolSeasonInDb(schoolSeason(0, 20, 10, SEASON - 1));
+	await putLegacySchoolSeasonInDb(schoolSeason(1, 20, 10, SEASON - 1));
 	await addSeason();
 
 	const years: any = await collegeLeadersYears({
@@ -281,9 +285,9 @@ test("head-to-head: kept records, older seasons from box scores, title games", a
 	const ss0 = schoolSeason(0, 28, 2, SEASON, 6);
 	ss0.h2h = { 1: [2, 0, 150, 140], 2: [1, 1, 140, 141] };
 	ss0.h2hPost = { 1: [1, 0, 80, 70] };
-	await idb.cache.schoolSeasons.put(ss0);
+	await putLegacySchoolSeason(ss0);
 	// Last season, before records were kept: its box scores.
-	await idb.league.put("schoolSeasons", schoolSeason(0, 1, 1, SEASON - 1));
+	await putLegacySchoolSeasonInDb(schoolSeason(0, 1, 1, SEASON - 1));
 	for (const [gid, winner, kind] of [
 		[1, 0, "reg"],
 		[2, 1, "confTourney"],

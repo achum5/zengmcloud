@@ -14,7 +14,12 @@ import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { league } from "../index.ts";
 import { EVENT_FIRST_DAY, EVENT_LAST_DAY } from "./schedule.ts";
 import { finalPoll } from "./polls.ts";
-import { getCollegeGame } from "./read.ts";
+import {
+	getCollegeGame,
+	schoolSeasonNow,
+	schoolSeasonsNow,
+	putSchoolSeason,
+} from "./read.ts";
 
 // THE POSTSEASON, and the early-season events: single-game brackets whose
 // later games are made once the teams in them are known.
@@ -339,15 +344,8 @@ const seasonGames = async (season: number) =>
 		},
 	);
 
-const schoolSeasonsNow = async (season: number) =>
-	new Map(
-		(
-			await idb.cache.schoolSeasons.indexGetAll("schoolSeasonsBySeasonSid", [
-				[season],
-				[season, "Z"],
-			])
-		).map((ss) => [ss.sid, ss]),
-	);
+const schoolSeasonsBySid = async (season: number) =>
+	new Map((await schoolSeasonsNow(season)).map((ss) => [sidOfTid(ss.tid), ss]));
 
 const winPct = (won: number, lost: number) =>
 	won + lost > 0 ? won / (won + lost) : 0.5;
@@ -356,7 +354,7 @@ const winPct = (won: number, lost: number) =>
 const selectionScores = async (season: number) => {
 	const ratings = powerRatings(await seasonGames(season));
 	const scores = new Map<number, number>();
-	for (const [sid, ss] of await schoolSeasonsNow(season)) {
+	for (const [sid, ss] of await schoolSeasonsBySid(season)) {
 		scores.set(
 			sid,
 			(ratings.get(sid) ?? -20) + 12 * (winPct(ss.won, ss.lost) - 0.5),
@@ -371,7 +369,7 @@ const makeConfTourneys = async (
 	season: number,
 	scores: Map<number, number>,
 ): Promise<CollegeBracket[]> => {
-	const seasons = await schoolSeasonsNow(season);
+	const seasons = await schoolSeasonsBySid(season);
 	const confs = g.get("collegeConfs") ?? [];
 	const brackets: CollegeBracket[] = [];
 	for (const conf of confs) {
@@ -381,7 +379,8 @@ const makeConfTourneys = async (
 				(a, b) =>
 					winPct(b.wonConf, b.lostConf) - winPct(a.wonConf, a.lostConf) ||
 					winPct(b.won, b.lost) - winPct(a.won, a.lost) ||
-					(scores.get(b.sid) ?? 0) - (scores.get(a.sid) ?? 0),
+					(scores.get(sidOfTid(b.tid)) ?? 0) -
+						(scores.get(sidOfTid(a.tid)) ?? 0),
 			);
 		if (teams.length === 0) {
 			continue;
@@ -390,7 +389,7 @@ const makeConfTourneys = async (
 		// back together (views/collegeTournament.ts).
 		for (const [i, ss] of teams.entries()) {
 			ss.confSeed = i + 1;
-			await idb.cache.schoolSeasons.put(ss);
+			await putSchoolSeason(ss);
 		}
 		const bracket: CollegeBracket = {
 			id: `conf-${conf.cid}`,
@@ -400,7 +399,7 @@ const makeConfTourneys = async (
 			rounds: [],
 		};
 		if (teams.length === 1) {
-			bracket.champion = teams[0]!.sid;
+			bracket.champion = sidOfTid(teams[0]!.tid);
 			brackets.push(bracket);
 			continue;
 		}
@@ -411,7 +410,9 @@ const makeConfTourneys = async (
 		const first: BracketGame[] = [];
 		for (let i = 0; i < size; i += 2) {
 			const slot = (seed: number): BracketSlot =>
-				seed <= teams.length ? { sid: teams[seed - 1]!.sid, seed } : {};
+				seed <= teams.length
+					? { sid: sidOfTid(teams[seed - 1]!.tid), seed }
+					: {};
 			first.push({
 				slots: [slot(order[i]!), slot(order[i + 1]!)],
 				day: dayOf(0),
@@ -589,19 +590,19 @@ const makeNational = async (
 	}
 
 	// Season rows: in the field, seed line, region.
-	const seasons = await schoolSeasonsNow(season);
+	const seasons = await schoolSeasonsBySid(season);
 	for (const [key, entry] of placed) {
 		const [region, seed] = key.split("-").map(Number) as [number, number];
 		for (const sid of entry.sids) {
 			const ss = seasons.get(sid);
 			if (ss) {
-				ss.tourneyRoundsWon = 0;
+				ss.playoffRoundsWon = 0;
 				ss.seed = seed;
 				ss.tourneyRegion = region;
 				if (entry.sids.length > 1) {
 					ss.tourneyOpening = "lost";
 				}
-				await idb.cache.schoolSeasons.put(ss);
+				await putSchoolSeason(ss);
 			}
 		}
 	}
@@ -660,13 +661,13 @@ const makeSecond = async (
 		});
 	}
 	const offset = SECOND_DAYS.length - Math.log2(field);
-	const seasons = await schoolSeasonsNow(season);
+	const seasons = await schoolSeasonsBySid(season);
 	for (const [i, sid] of teams.entries()) {
 		const ss = seasons.get(sid);
 		if (ss) {
 			ss.secondSeed = i + 1;
 			ss.secondRoundsWon = 0;
-			await idb.cache.schoolSeasons.put(ss);
+			await putSchoolSeason(ss);
 		}
 	}
 	return {
@@ -761,14 +762,17 @@ const awardName = (bracket: CollegeBracket) =>
 		: `${bracket.name} MVP`;
 
 const finishBracket = async (bracket: CollegeBracket, season: number) => {
-	const ss = await idb.cache.schoolSeasons.get(`${season}-${bracket.champion}`);
+	const ss =
+		bracket.champion === undefined
+			? undefined
+			: await schoolSeasonNow(bracket.champion, season);
 	if (ss && (bracket.kind === "confTourney" || bracket.kind === "event")) {
 		if (bracket.kind === "confTourney") {
 			ss.confTourneyWon = true;
 		} else {
 			ss.eventWon = bracket.name;
 		}
-		await idb.cache.schoolSeasons.put(ss);
+		await putSchoolSeason(ss);
 	}
 	const best = await pickMvp(bracket, bracket.champion!);
 	if (!best) {
@@ -815,7 +819,7 @@ const recordWin = async (
 	if (bracket.kind === "event") {
 		return;
 	}
-	const ss = await idb.cache.schoolSeasons.get(`${season}-${sid}`);
+	const ss = await schoolSeasonNow(sid, season);
 	if (!ss) {
 		return;
 	}
@@ -826,9 +830,9 @@ const recordWin = async (
 	} else if (bracket.kind === "confTourney") {
 		ss.confTourneyRoundsWon += 1;
 	} else {
-		ss.tourneyRoundsWon = Math.max(0, ss.tourneyRoundsWon) + 1;
+		ss.playoffRoundsWon = Math.max(0, ss.playoffRoundsWon) + 1;
 	}
-	await idb.cache.schoolSeasons.put(ss);
+	await putSchoolSeason(ss);
 };
 
 const isEmpty = (slot: BracketSlot) =>

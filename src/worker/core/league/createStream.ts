@@ -2,7 +2,14 @@ import {
 	addLegacyCollegeRows,
 	isLegacyCollegeStatsRow,
 } from "../collegeLevel/stats.ts";
-import type { LegacyCollegeStatsRow } from "../../../common/collegeTypes.ts";
+import type {
+	LegacyCollegeStatsRow,
+	LegacySchoolSeason,
+} from "../../../common/collegeTypes.ts";
+import {
+	isLegacySchoolSeason,
+	legacySchoolSeasonRows,
+} from "../collegeLevel/seasonRows.ts";
 import {
 	isLegacyCollegeGame,
 	proGameOfLegacy,
@@ -482,10 +489,18 @@ type ExtraFromStream = {
 	// From league files before college stat lines went into the players' own
 	// stats (version 92): the old college stats store's rows.
 	legacyCollegeStats: LegacyCollegeStatsRow[];
+
+	// From league files before schools' seasons were pro team seasons (version
+	// 94): the old schoolSeasons store's rows.
+	legacySchoolSeasons: LegacySchoolSeason[];
 };
 
 // Not a store anymore, but can be in old league files
 const LEGACY_COLLEGE_STATS = "collegeStats" as LeagueDBStoreNames;
+
+// Not a store anymore (schools' seasons are teamSeasons and teamStats rows),
+// but can be in old league files
+const LEGACY_SCHOOL_SEASONS = "schoolSeasons" as LeagueDBStoreNames;
 
 // Not a store anymore (college games are in games), but can be in old league
 // files
@@ -535,6 +550,7 @@ const getSaveToDB = ({
 		legacyReleasedPlayers: [],
 		teamHasRosterOrder: new Set(),
 		legacyCollegeStats: [],
+		legacySchoolSeasons: [],
 	};
 
 	let currentScheduleGid = maxGid ?? -1;
@@ -601,6 +617,13 @@ const getSaveToDB = ({
 
 		if (key === "events" && keptKeys.has("events")) {
 			extraFromStream.hasEvents = true;
+		}
+
+		if (key === LEGACY_SCHOOL_SEASONS) {
+			if (keptKeys.has("teamSeasons") && isLegacySchoolSeason(value)) {
+				extraFromStream.legacySchoolSeasons.push(value);
+			}
+			return;
 		}
 
 		if (key === LEGACY_COLLEGE_STATS) {
@@ -2098,6 +2121,18 @@ const afterDBStream = async ({
 
 	if (extraFromStream.legacyCollegeStats.length > 0) {
 		await applyLegacyCollegeStats(extraFromStream.legacyCollegeStats);
+	}
+
+	// Old schools' seasons as pro team seasons and team stats.
+	for (const old of extraFromStream.legacySchoolSeasons) {
+		const { teamSeason, teamStats } = legacySchoolSeasonRows(
+			old,
+			await idb.cache.schools.get(old.sid),
+		);
+		await idb.cache.teamSeasons.add(teamSeason as any);
+		for (const row of teamStats) {
+			await idb.cache.teamStats.add(row);
+		}
 	}
 
 	await finalizeActivePlayers({

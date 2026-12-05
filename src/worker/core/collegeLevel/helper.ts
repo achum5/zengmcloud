@@ -180,7 +180,7 @@ const collegeAttrs = () =>
 		return attrs;
 	});
 
-const gpOf = (ss: SchoolSeason | undefined) => ss?.gp ?? -1;
+const gpOf = (ss: SchoolSeason | undefined) => (ss ? ss.won + ss.lost : -1);
 
 // Sends these games off to be played (each school once: a school's later
 // game waits for its earlier one to be saved).

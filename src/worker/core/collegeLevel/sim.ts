@@ -4,19 +4,28 @@ import {
 } from "../../../common/constants.ts";
 import {
 	COLLEGE_POSTSEASON_KINDS,
-	COLLEGE_TEAM_STATS,
 	type CollegeGame,
 	type CollegeScheduleGame,
 	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
-import type { GameAttributesLeague, Player } from "../../../common/types.ts";
-import { SCHOOL_TID_OFFSET, collegeDayDate } from "../../../common/college.ts";
+import type {
+	GameAttributesLeague,
+	Player,
+	TeamStats,
+} from "../../../common/types.ts";
+import {
+	SCHOOL_TID_OFFSET,
+	collegeDayDate,
+	schoolTid,
+} from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { GameSim, player } from "../index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { processTeam } from "../game/loadTeams.ts";
-import { schoolSeasonRid } from "./season.ts";
+import { schoolSeasonNow } from "./read.ts";
+import { newSchoolStatsRow } from "./seasonRows.ts";
+import { addGameToTeamStatsRow } from "../game/addGameToTeamStatsRow.ts";
 import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
@@ -150,11 +159,28 @@ const rostersOf = async (sids: Set<number>) => {
 	return rosters;
 };
 
+// A school's team stats row this season (made the first time it plays, as
+// a pro team's is).
+const schoolStatsRowFor = async (
+	sid: number,
+	season: number,
+	playoffs: boolean,
+): Promise<TeamStats> => {
+	const row = await idb.cache.teamStats.indexGet("teamStatsByPlayoffsTid", [
+		playoffs,
+		schoolTid(sid),
+	]);
+	if (row && row.season === season) {
+		return row;
+	}
+	return newSchoolStatsRow(sid, season, playoffs);
+};
+
 export const schoolSeasonsOf = async (sids: Set<number>) => {
 	const season = g.get("season");
 	const schoolSeasons = new Map<number, SchoolSeason>();
 	for (const sid of sids) {
-		const ss = await idb.cache.schoolSeasons.get(schoolSeasonRid(season, sid));
+		const ss = await schoolSeasonNow(sid, season);
 		if (ss) {
 			schoolSeasons.set(sid, ss);
 		}
@@ -328,16 +354,15 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			const pts = t.stat.pts;
 			const oppPts = other.stat.pts;
 			const won = pts > oppPts;
-			ss.gp += 1;
-			ss.pts += pts;
-			ss.oppPts += oppPts;
-			if (ss.stats && ss.oppStats) {
-				for (const [i, key] of COLLEGE_TEAM_STATS.entries()) {
-					ss.stats[i] = (ss.stats[i] ?? 0) + (t.stat[key] ?? 0);
-					ss.oppStats[i] = (ss.oppStats[i] ?? 0) + (other.stat[key] ?? 0);
-				}
-				ss.overtimes = (ss.overtimes ?? 0) + result.overtimes;
-			}
+			// The school's team stats, as a pro team's (writeTeamStats.ts):
+			// the postseason's in the playoffs row.
+			const statsRow = await schoolStatsRowFor(
+				sid,
+				season,
+				COLLEGE_POSTSEASON_KINDS.has(game.kind),
+			);
+			addGameToTeamStatsRow(statsRow, t.stat, other.stat);
+			await idb.cache.teamStats.put(statsRow);
 			if (won) {
 				ss.won += 1;
 				ss.streak = ss.streak > 0 ? ss.streak + 1 : 1;
@@ -345,6 +370,10 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 				ss.lost += 1;
 				ss.streak = ss.streak < 0 ? ss.streak - 1 : -1;
 			}
+			if (ss.lastTen.length === 10) {
+				ss.lastTen.pop();
+			}
+			ss.lastTen.unshift(won ? 1 : 0);
 			// Head-to-head (the Head-to-Head page).
 			const h2h = COLLEGE_POSTSEASON_KINDS.has(game.kind) ? ss.h2hPost : ss.h2h;
 			if (h2h) {
@@ -382,7 +411,7 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 					att = gateAtt;
 				}
 			}
-			await idb.cache.schoolSeasons.put(ss);
+			await idb.cache.teamSeasons.put(ss as any);
 		}
 
 		// The box score, written as a pro game's (writeGameStats.ts).

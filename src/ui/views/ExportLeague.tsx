@@ -298,7 +298,7 @@ const storesByKey = {
 	// with the pro ones.)
 	players: ["players", "awards", "collegeAwards"],
 	teamsBasic: ["teams", "gameAttributes", "jerseySkins", "schools"],
-	teams: ["teamSeasons", "teamStats", "schoolSeasons"],
+	teams: ["teamSeasons", "teamStats"],
 	headToHead: ["headToHeads"],
 	schedule: ["schedule", "playoffSeries", "collegeSchedule"],
 	draftPicks: ["draftPicks"],

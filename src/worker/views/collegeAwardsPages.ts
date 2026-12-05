@@ -11,7 +11,11 @@ import type {
 } from "../../common/types.ts";
 import { range } from "../../common/utils.ts";
 import { NATIONAL_AWARDS } from "../core/collegeLevel/awards.ts";
-import { getSchools, getSchoolStats } from "../core/collegeLevel/read.ts";
+import {
+	getAllSchoolSeasons,
+	getSchools,
+	getSchoolStats,
+} from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { PlayersCache } from "../db/PlayersCache.ts";
 import { g, helpers } from "../util/index.ts";
@@ -23,18 +27,10 @@ import { SCHOOL_TOURNEY_ROUNDS } from "./collegeHistory.ts";
 // Records. Awards come from collegeAwards (collegeLevel/awards.ts), titles
 // and tournament runs from the schools' season rows.
 
-const allSchoolSeasons = async () => {
-	const rows = new Map<string, SchoolSeason>();
-	for (const row of await idb.league.getAll("schoolSeasons")) {
-		rows.set(row.rid, row);
-	}
-	for (const row of await idb.cache.schoolSeasons.getAll()) {
-		rows.set(row.rid, row);
-	}
-	return [...rows.values()].sort(
-		(a, b) => a.season - b.season || a.sid - b.sid,
+const allSchoolSeasons = async () =>
+	(await getAllSchoolSeasons()).sort(
+		(a, b) => a.season - b.season || a.tid - b.tid,
 	);
-};
 
 const allCollegeAwards = async () =>
 	(await idb.merged.collegeAwards.getAll()).sort((a, b) => a.season - b.season);
@@ -53,7 +49,7 @@ const awardName = (award: Pick<Award, "group" | "name">) =>
 		: award.name;
 
 const isNationalChampion = (ss: SchoolSeason) =>
-	ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS;
+	ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS;
 
 // The last college season whose national title game has been played.
 export const lastCompleteCollegeSeason = async () => {
@@ -84,14 +80,16 @@ export const collegeSeasonSummary = async (season: number) => {
 	const schoolSeasons = (await allSchoolSeasons()).filter(
 		(ss) => ss.season === season,
 	);
-	const ssByTid = new Map(schoolSeasons.map((ss) => [schoolTid(ss.sid), ss]));
+	const ssByTid = new Map(
+		schoolSeasons.map((ss) => [schoolTid(sidOfTid(ss.tid)), ss]),
+	);
 	const teamOf = (tid: number) => {
 		const s = schools.get(sidOfTid(tid));
 		const ss = ssByTid.get(tid);
 		return {
 			tid,
 			seasonAttrs: {
-				playoffRoundsWon: ss?.tourneyRoundsWon ?? -1,
+				playoffRoundsWon: ss?.playoffRoundsWon ?? -1,
 				abbrev: s?.abbrev ?? "???",
 				region: s?.region ?? "",
 				name: s?.name ?? "",
@@ -193,7 +191,7 @@ export const collegeSeasonSummary = async (season: number) => {
 			individualAwardsPlayoffs,
 			teamAwards,
 		},
-		champ: champSs ? teamOf(schoolTid(champSs.sid)) : undefined,
+		champ: champSs ? teamOf(schoolTid(sidOfTid(champSs.tid))) : undefined,
 		college: true,
 		confs,
 		invalidSeason: false as const,
@@ -216,11 +214,11 @@ export const collegeHistoryAll = async () => {
 	);
 
 	const formatTeam = (ss: SchoolSeason) => {
-		const s = schools.get(ss.sid);
+		const s = schools.get(sidOfTid(ss.tid));
 		const logo = s ? schoolLogo(s) : undefined;
 		return {
 			missing: false as const,
-			tid: schoolTid(ss.sid),
+			tid: schoolTid(sidOfTid(ss.tid)),
 			seed: ss.seed,
 			abbrev: s?.abbrev ?? "???",
 			region: s?.region ?? "???",
@@ -239,9 +237,9 @@ export const collegeHistoryAll = async () => {
 	const champs = new Map<number, SchoolSeason>();
 	const runnersUp = new Map<number, SchoolSeason>();
 	for (const ss of schoolSeasons) {
-		if (ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS) {
+		if (ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS) {
 			champs.set(ss.season, ss);
-		} else if (ss.tourneyRoundsWon === SCHOOL_TOURNEY_ROUNDS - 1) {
+		} else if (ss.playoffRoundsWon === SCHOOL_TOURNEY_ROUNDS - 1) {
 			runnersUp.set(ss.season, ss);
 		}
 	}
@@ -384,8 +382,8 @@ export const collegeAwardsRecords = async (awardType: string) => {
 	if (awardType === COLLEGE_CHAMPION_KEY) {
 		for (const ss of await allSchoolSeasons()) {
 			if (isNationalChampion(ss)) {
-				for (const row of await getSchoolStats(ss.sid, ss.season)) {
-					add(row.pid, ss.season, schoolTid(ss.sid));
+				for (const row of await getSchoolStats(sidOfTid(ss.tid), ss.season)) {
+					add(row.pid, ss.season, schoolTid(sidOfTid(ss.tid)));
 				}
 			}
 		}
@@ -500,9 +498,9 @@ const rowInfo = (
 	const seasonSet = new Set(seasons.map((ss) => ss.season));
 	const lastOf = (rows: SchoolSeason[]) =>
 		rows.length > 0 ? Math.max(...rows.map((ss) => ss.season)) : undefined;
-	const tourney = seasons.filter((ss) => ss.tourneyRoundsWon >= 0);
+	const tourney = seasons.filter((ss) => ss.playoffRoundsWon >= 0);
 	const finals = seasons.filter(
-		(ss) => ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS - 1,
+		(ss) => ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS - 1,
 	);
 	const titles = seasons.filter(isNationalChampion);
 	const custom: Record<string, number> = {};
@@ -590,7 +588,7 @@ export const collegeTeamRecords = async (
 			a.sid - b.sid,
 	);
 	const awardsRows = await allCollegeAwards();
-	const bySid = Map.groupBy(await allSchoolSeasons(), (ss) => ss.sid);
+	const bySid = Map.groupBy(await allSchoolSeasons(), (ss) => sidOfTid(ss.tid));
 
 	const awardTypes: { name: string; shortName: string }[] = [];
 	const seenAwardTypes = new Set<string>();

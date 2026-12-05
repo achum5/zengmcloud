@@ -1,3 +1,7 @@
+import {
+	freshSchoolSeason,
+	putSchoolSeason,
+} from "../../../test/college/schoolSeasons.ts";
 import { assert, test } from "vitest";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import {
@@ -19,7 +23,6 @@ import {
 	updateSchoolBudget,
 } from "./budget.ts";
 import { NUM_GAMES } from "./schedule.ts";
-import { newSchoolSeason } from "./season.ts";
 import { makeSchools } from "./setup.ts";
 
 // A school's budget (Alex 12-05): BBGM's expense levels and money for
@@ -45,15 +48,14 @@ const setUp = async () => {
 };
 
 const playSeason = async (s: School, season: number) => {
-	const ss = newSchoolSeason(season, s.sid, s.cid, s.prestige);
+	const ss = freshSchoolSeason(season, s.sid, s.cid, s.prestige);
 	ss.nilPayroll = 1000;
 	for (let i = 0; i < NUM_GAMES; i++) {
 		ss.won += i % 2;
 		ss.lost += 1 - (i % 2);
-		ss.gp += 1;
 		await schoolGameMoney(s, ss, { kind: "reg" }, i % 2 === 0);
 	}
-	await idb.cache.schoolSeasons.put(ss);
+	await putSchoolSeason(ss);
 	return ss;
 };
 

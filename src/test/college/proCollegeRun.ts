@@ -1,3 +1,5 @@
+import { schoolPointsNow } from "../../worker/core/collegeLevel/read.ts";
+import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { getCollegeSeasonLines } from "../../worker/core/collegeLevel/read.ts";
 import {
@@ -135,9 +137,24 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	if (!COLLEGE) {
 		return out;
 	}
-	const schoolSeasons = (await idb.cache.schoolSeasons.getAll()).filter(
-		(ss) => ss.season === seasonNum,
-	);
+	// (Schools' rows are pro team seasons and team stats; the probe reads them
+	// in the old one-row shape.)
+	const points = await schoolPointsNow(seasonNum);
+	const schoolSeasons = (await idb.cache.teamSeasons.getAllSchools())
+		.filter((ss) => ss.season === seasonNum)
+		.map((row) => {
+			const ss = row as unknown as SchoolSeason;
+			const sid = sidOfTid(ss.tid);
+			const p = points.get(sid) ?? { gp: 0, pts: 0, oppPts: 0 };
+			return {
+				...ss,
+				sid,
+				gp: ss.won + ss.lost,
+				pts: p.pts,
+				oppPts: p.oppPts,
+				tourneyRoundsWon: ss.playoffRoundsWon,
+			};
+		});
 	const gp = schoolSeasons.map((ss) => ss.gp).sort((a, b) => a - b);
 	const winPct = schoolSeasons
 		.map((ss) => (ss.gp > 0 ? ss.won / ss.gp : 0))

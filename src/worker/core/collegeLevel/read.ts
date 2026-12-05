@@ -5,14 +5,14 @@ import type {
 	SchoolSeason,
 } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
-import { g } from "../../util/index.ts";
-import { schoolSeasonRid } from "./season.ts";
 import {
+	SCHOOL_TID_OFFSET,
 	collegeGidRange,
 	isSchoolTid,
 	schoolTid,
+	sidOfTid,
 } from "../../../common/college.ts";
-import type { Player } from "../../../common/types.ts";
+import type { Player, TeamSeason, TeamStats } from "../../../common/types.ts";
 import { collegeLineOf, collegeLinesOf } from "./stats.ts";
 
 // Reading the college level for its pages. College box scores are in the
@@ -25,45 +25,150 @@ export const getSchools = async () => {
 	return new Map<number, School>(schools.map((s) => [s.sid, s]));
 };
 
-export const getSchoolSeasons = async (season: number) => {
-	if (season === g.get("season")) {
-		return idb.cache.schoolSeasons.indexGetAll("schoolSeasonsBySeasonSid", [
-			[season],
-			[season, "Z"],
-		]);
-	}
-	return idb.league.getAllFromIndex(
-		"schoolSeasons",
-		"season, sid",
-		IDBKeyRange.bound([season], [season, Infinity]),
-	);
-};
+// Schools' rows are pro team seasons (collegeTypes.ts SchoolSeason).
+export const getSchoolSeasons = async (season: number) =>
+	(await idb.merged.teamSeasons.getAll({
+		collegeSeason: season,
+	})) as unknown as SchoolSeason[];
 
 export const getSchoolSeason = async (
 	sid: number,
 	season: number,
-): Promise<SchoolSeason | undefined> => {
-	const rid = schoolSeasonRid(season, sid);
-	return (
-		(await idb.cache.schoolSeasons.get(rid)) ??
-		(await idb.league.get("schoolSeasons", rid))
-	);
-};
+): Promise<SchoolSeason | undefined> =>
+	(await idb.merged.teamSeasons.getByTidSeason(
+		schoolTid(sid),
+		season,
+	)) as unknown as SchoolSeason | undefined;
 
 // Seasons a school has a row for, oldest first.
 export const getSchoolSeasonsOf = async (sid: number) => {
-	const rows = await idb.league.getAllFromIndex(
-		"schoolSeasons",
-		"sid, season",
-		IDBKeyRange.bound([sid], [sid, Infinity]),
-	);
-	const bySeason = new Map(rows.map((row) => [row.season, row]));
-	for (const row of await idb.cache.schoolSeasons.getAll()) {
-		if (row.sid === sid) {
-			bySeason.set(row.season, row);
+	const rows = (await idb.merged.teamSeasons.getAll({
+		tid: schoolTid(sid),
+	})) as unknown as SchoolSeason[];
+	return rows.sort((a, b) => a.season - b.season);
+};
+
+// Every school's row of every season.
+export const getAllSchoolSeasons = async () =>
+	(await idb.merged.teamSeasons.getAll({
+		allSchools: true,
+	})) as unknown as SchoolSeason[];
+
+// A school's row this season, from the cache (which has every school's row
+// of the last seasons).
+export const schoolSeasonNow = async (sid: number, season: number) =>
+	(await idb.cache.teamSeasons.indexGet("teamSeasonsBySeasonTid", [
+		season,
+		schoolTid(sid),
+	])) as unknown as SchoolSeason | undefined;
+
+// Every school's row of a recent season, from the cache.
+export const schoolSeasonsNow = async (season: number) =>
+	(await idb.cache.teamSeasons.indexGetAll("teamSeasonsBySeasonTid", [
+		[season, SCHOOL_TID_OFFSET],
+		[season, "Z"],
+	])) as unknown as SchoolSeason[];
+
+// Saves a school's row (a pro team season row).
+export const putSchoolSeason = (ss: SchoolSeason) =>
+	idb.cache.teamSeasons.put(ss as unknown as TeamSeason);
+
+// Every school's games played and points this season (regular season and
+// postseason added up, college records' way), by sid, from the cache.
+export const schoolPointsNow = async (season: number) => {
+	const out = new Map<number, { gp: number; pts: number; oppPts: number }>();
+	for (const row of await idb.cache.teamStats.getAllSchools()) {
+		if (row.season !== season) {
+			continue;
+		}
+		const sid = sidOfTid(row.tid);
+		const entry = out.get(sid) ?? { gp: 0, pts: 0, oppPts: 0 };
+		entry.gp += row.gp;
+		entry.pts += row.pts;
+		entry.oppPts += row.oppPts;
+		out.set(sid, entry);
+	}
+	return out;
+};
+
+// A school's stats this season (regular season and postseason added up,
+// college records' way), from the cache: games played and points.
+export const schoolStatsNow = async (sid: number, season: number) => {
+	const out = { gp: 0, pts: 0, oppPts: 0 };
+	for (const playoffs of [false, true]) {
+		const row = await idb.cache.teamStats.indexGet("teamStatsByPlayoffsTid", [
+			playoffs,
+			schoolTid(sid),
+		]);
+		if (row && row.season === season) {
+			out.gp += row.gp;
+			out.pts += row.pts;
+			out.oppPts += row.oppPts;
 		}
 	}
-	return [...bySeason.values()].sort((a, b) => a.season - b.season);
+	return out;
+};
+
+// Every school's team stats rows of a season, by sid: regular season and
+// postseason (undefined if it played none).
+export const getSchoolTeamStats = async (season: number) => {
+	const out = new Map<number, { reg?: TeamStats; post?: TeamStats }>();
+	for (const row of await idb.merged.teamStats.getAll({
+		collegeSeason: season,
+	})) {
+		const sid = sidOfTid(row.tid);
+		const entry = out.get(sid) ?? {};
+		if (row.playoffs) {
+			entry.post = row;
+		} else {
+			entry.reg = row;
+		}
+		out.set(sid, entry);
+	}
+	return out;
+};
+
+// Every school's games played and points in every season (regular season and
+// postseason added up), by `${season}-${sid}`.
+export const getAllSchoolPoints = async () => {
+	const out = new Map<string, { gp: number; pts: number; oppPts: number }>();
+	await idb.merged.teamStats.forEach({ allSchools: true }, (row) => {
+		const key = `${row.season}-${sidOfTid(row.tid)}`;
+		const entry = out.get(key) ?? { gp: 0, pts: 0, oppPts: 0 };
+		entry.gp += row.gp;
+		entry.pts += row.pts;
+		entry.oppPts += row.oppPts;
+		out.set(key, entry);
+	});
+	return out;
+};
+
+// A school's season totals of these stats, regular season and postseason
+// added up.
+export const sumSchoolStats = (
+	entry: { reg?: TeamStats; post?: TeamStats } | undefined,
+) => {
+	const out: Record<string, number> & {
+		gp: number;
+		pts: number;
+		oppPts: number;
+	} = { gp: 0, pts: 0, oppPts: 0 };
+	for (const row of [entry?.reg, entry?.post]) {
+		if (!row) {
+			continue;
+		}
+		for (const [key, value] of Object.entries(row)) {
+			if (
+				typeof value === "number" &&
+				key !== "rid" &&
+				key !== "season" &&
+				key !== "tid"
+			) {
+				out[key] = (out[key] ?? 0) + value;
+			}
+		}
+	}
+	return out;
 };
 
 export const getCollegeGame = async (

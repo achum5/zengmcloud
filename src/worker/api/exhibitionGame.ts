@@ -1,3 +1,4 @@
+import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
 import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
 	DEFAULT_STADIUM_CAPACITY,
@@ -123,7 +124,10 @@ const getSeasonInfoLeague = async ({
 	const teamSeasons = await league
 		.transaction("teamSeasons")
 		.store.index("season, tid")
-		.getAll(IDBKeyRange.bound([season], [season, ""]));
+		// (Pro teams: schools' rows come after them.)
+		.getAll(
+			IDBKeyRange.bound([season], [season, SCHOOL_TID_OFFSET], false, true),
+		);
 
 	let pid = pidOffset;
 

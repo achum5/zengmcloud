@@ -3,7 +3,12 @@ import type {
 	CollegeLine,
 	SchoolSeason,
 } from "../../../common/collegeTypes.ts";
-import { getCollegeSeasonLines } from "./read.ts";
+import {
+	getCollegeSeasonLines,
+	getSchoolTeamStats,
+	schoolSeasonsNow,
+	sumSchoolStats,
+} from "./read.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type {
 	Award,
@@ -206,7 +211,7 @@ export const collegeAwardCandidates = async (
 	const prevRows = new Map(
 		(await statRows(season - 1)).map((row) => [row.pid, row]),
 	);
-	const ssBySid = new Map(schoolSeasons.map((ss) => [ss.sid, ss]));
+	const ssBySid = new Map(schoolSeasons.map((ss) => [sidOfTid(ss.tid), ss]));
 	const tiers = new Map(
 		(g.get("collegeConfs") ?? []).map((conf) => [conf.cid, conf.tier]),
 	);
@@ -231,22 +236,24 @@ export const collegeAwardCandidates = async (
 	const perOf = (s: StatLine) =>
 		s.min > 0 ? (15 * efficiency(s)) / s.min / avgEff : 0;
 
-	// Points allowed a game, the league's and each school's.
+	// Points allowed a game, the league's and each school's (its team stats).
+	const teamStats = await getSchoolTeamStats(season);
+	const oppPtsOf = (sid: number) => sumSchoolStats(teamStats.get(sid)).oppPts!;
 	let oppPts = 0;
 	let gp = 0;
 	for (const ss of schoolSeasons) {
-		oppPts += ss.oppPts;
-		gp += ss.gp;
+		oppPts += oppPtsOf(sidOfTid(ss.tid));
+		gp += ss.won + ss.lost;
 	}
 	const avgOppPts = gp > 0 ? oppPts / gp : 0;
 
 	const candidates: Candidate[] = [];
 	for (const s of lines) {
 		const ss = ssBySid.get(s.sid);
-		if (!ss || ss.gp === 0 || s.gp === 0) {
+		if (!ss || ss.won + ss.lost === 0 || s.gp === 0) {
 			continue;
 		}
-		const gpFrac = s.gp / ss.gp;
+		const gpFrac = s.gp / (ss.won + ss.lost);
 		// Played at least half his school's games, as voters ask.
 		if (gpFrac < 0.5) {
 			continue;
@@ -255,13 +262,17 @@ export const collegeAwardCandidates = async (
 		const per = perOf(s);
 		const mpg = s.min / s.gp;
 		const winp = pct(ss.won, ss.lost);
-		const value = (Math.max(0, per - REPLACEMENT_PER) * s.min) / (40 * ss.gp);
+		const value =
+			(Math.max(0, per - REPLACEMENT_PER) * s.min) / (40 * (ss.won + ss.lost));
 		const score = (tier * value) / 10 + 0.5 * winp;
 
-		const teamDefense = ss.gp > 0 ? (avgOppPts - ss.oppPts / ss.gp) / 6 : 0;
+		const teamDefense =
+			ss.won + ss.lost > 0
+				? (avgOppPts - oppPtsOf(s.sid) / (ss.won + ss.lost)) / 6
+				: 0;
 		const defScore =
 			mpg >= 15
-				? (tier * (s.blk + 1.3 * s.stl + 0.25 * s.drb)) / ss.gp +
+				? (tier * (s.blk + 1.3 * s.stl + 0.25 * s.drb)) / (ss.won + ss.lost) +
 					teamDefense +
 					1.2 * winp
 				: Number.NEGATIVE_INFINITY;
@@ -307,7 +318,7 @@ const bestRecords = (schoolSeasons: SchoolSeason[]) => {
 				(conf ? pct(b.wonConf, b.lostConf) - pct(a.wonConf, a.lostConf) : 0) ||
 				pct(b.won, b.lost) - pct(a.won, a.lost) ||
 				b.won - a.won ||
-				a.sid - b.sid,
+				sidOfTid(a.tid) - sidOfTid(b.tid),
 		)[0];
 	const bestRecordConfs: Record<string, number> = {};
 	for (const cid of new Set(schoolSeasons.map((ss) => ss.cid))) {
@@ -316,12 +327,12 @@ const bestRecords = (schoolSeasons: SchoolSeason[]) => {
 			true,
 		);
 		if (best) {
-			bestRecordConfs[cid] = schoolTid(best.sid);
+			bestRecordConfs[cid] = schoolTid(sidOfTid(best.tid));
 		}
 	}
 	const best = order(schoolSeasons, false);
 	return {
-		bestRecord: best ? schoolTid(best.sid) : -1,
+		bestRecord: best ? schoolTid(sidOfTid(best.tid)) : -1,
 		bestRecordConfs,
 	};
 };
@@ -471,10 +482,7 @@ export const doCollegeAwards = async (season: number) => {
 	if (existing?.awards.some((award) => typeof award.statRange !== "number")) {
 		return;
 	}
-	const schoolSeasons = await idb.cache.schoolSeasons.indexGetAll(
-		"schoolSeasonsBySeasonSid",
-		[[season], [season, "Z"]],
-	);
+	const schoolSeasons = await schoolSeasonsNow(season);
 	const candidates = await collegeAwardCandidates(season, schoolSeasons);
 	if (candidates.length === 0) {
 		return;

@@ -28,7 +28,7 @@ export const HISTORY_STATS = ["gp", "min", "pts", "trb", "ast", "per"] as const;
 // "made regional finals", "national champions", "won the Invitational", as
 // the page shows a pro team's playoff run.
 export const schoolRoundsWonText = (ss: SchoolSeason) => {
-	const won = ss.tourneyRoundsWon;
+	const won = ss.playoffRoundsWon;
 	if (won >= SCHOOL_TOURNEY_ROUNDS) {
 		return "national champions";
 	}
@@ -156,14 +156,14 @@ export const schoolHistory = async (tid: number) => {
 		lost: ss.lost,
 		tied: 0,
 		otl: 0,
-		playoffRoundsWon: ss.tourneyRoundsWon,
+		playoffRoundsWon: ss.playoffRoundsWon,
 		region: school.region,
 		name: school.name,
 		tid,
 		abbrev: school.abbrev,
 		colors: school.colors ?? DEFAULT_TEAM_COLORS,
 		imgURL: schoolLogo(school),
-		gp: ss.gp,
+		gp: ss.won + ss.lost,
 	}));
 	const teamHistory = getHistoryTeam(teamSeasons as any, new Map(), {
 		numPlayoffRounds: SCHOOL_TOURNEY_ROUNDS,
@@ -175,7 +175,7 @@ export const schoolHistory = async (tid: number) => {
 
 	const titleSeasons = new Set(
 		schoolSeasons
-			.filter((ss) => ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS)
+			.filter((ss) => ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS)
 			.map((ss) => ss.season),
 	);
 

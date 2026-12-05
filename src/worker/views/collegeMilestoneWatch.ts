@@ -132,7 +132,7 @@ export const getCollegeMilestoneWatch = async () => {
 	if (history && g.get("collegePostseason")?.season !== season) {
 		const played = new Map<number, number>();
 		for (const ss of await getSchoolSeasons(season)) {
-			played.set(schoolTid(ss.sid), ss.gp);
+			played.set(schoolTid(sidOfTid(ss.tid)), ss.won + ss.lost);
 		}
 		pace = paceRowsFrom(all, season, played, NUM_GAMES, PACE_FROM);
 	}

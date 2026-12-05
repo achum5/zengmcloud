@@ -1,3 +1,4 @@
+import { sidOfTid } from "../../../common/college.ts";
 import { DEFAULT_LEVEL, MAX_LEVEL } from "../../../common/budgetLevels.ts";
 import {
 	SCHOOL_BUDGET_KEYS,
@@ -20,7 +21,13 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g, helpers, toUI } from "../../util/index.ts";
 import { NUM_GAMES } from "./schedule.ts";
-import { getSchoolSeasons } from "./read.ts";
+import {
+	getSchoolSeason,
+	getSchoolSeasons,
+	schoolSeasonNow,
+	schoolSeasonsNow,
+} from "./read.ts";
+import { NUM_PRIOR_SEASONS_TEAM_SEASONS } from "../../db/Cache.ts";
 
 // A school's budget at work (common/collegeBudget.ts): its expense levels,
 // their 3-season averages that decide what they do, and each game's money.
@@ -65,15 +72,15 @@ export const refreshSchoolBudgets = async () => {
 	}
 };
 
-// (The cache holds this season and last; older ones are on disk.)
+// (The cache holds the last three seasons, as a pro team's; older ones are
+// on disk.)
 const getRow = async (season: number, sid: number) => {
-	const rid = `${season}-${sid}`;
-	const cached = await idb.cache.schoolSeasons.get(rid);
-	if (cached || season >= g.get("season") - 1) {
+	const cached = await schoolSeasonNow(sid, season);
+	if (cached || season >= g.get("season") - NUM_PRIOR_SEASONS_TEAM_SEASONS) {
 		return cached;
 	}
 	const db: typeof idb.league | undefined = idb.league;
-	return db?.get("schoolSeasons", rid);
+	return db ? getSchoolSeason(sid, season) : undefined;
 };
 
 // A school's rows for the three seasons through this one (oldest first).
@@ -103,10 +110,10 @@ export const schoolLevelLastThree = async (
 		if (levels && levels.games > 0) {
 			sum += levels[key];
 			games += levels.games;
-		} else if (row && row.gp > 0) {
+		} else if (row && row.won + row.lost > 0) {
 			// Played before budgets were kept.
-			sum += auto * row.gp;
-			games += row.gp;
+			sum += auto * (row.won + row.lost);
+			games += row.won + row.lost;
 		} else if (i < rows.length - 1 || !row) {
 			missing += 1;
 		}
@@ -125,19 +132,16 @@ export const lastThreeRowsAll = async (through: number) => {
 	for (const [i, season] of seasons.entries()) {
 		const db: typeof idb.league | undefined = idb.league;
 		const rows =
-			season >= g.get("season") - 1
-				? await idb.cache.schoolSeasons.indexGetAll(
-						"schoolSeasonsBySeasonSid",
-						[[season], [season, "Z"]],
-					)
+			season >= g.get("season") - NUM_PRIOR_SEASONS_TEAM_SEASONS
+				? await schoolSeasonsNow(season)
 				: db
 					? await getSchoolSeasons(season)
 					: [];
 		for (const row of rows) {
-			let list = bySid.get(row.sid);
+			let list = bySid.get(sidOfTid(row.tid));
 			if (!list) {
 				list = [undefined, undefined, undefined];
-				bySid.set(row.sid, list);
+				bySid.set(sidOfTid(row.tid), list);
 			}
 			list[i] = row;
 		}

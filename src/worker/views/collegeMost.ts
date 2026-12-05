@@ -396,7 +396,7 @@ const collegeCareers = async () => {
 		}
 		const perOf = collegePerOfRows(rows);
 		const schoolSeasons = new Map<number, SchoolSeason>(
-			(await getSchoolSeasons(season)).map((ss) => [ss.sid, ss]),
+			(await getSchoolSeasons(season)).map((ss) => [sidOfTid(ss.tid), ss]),
 		);
 		for (const row of rows) {
 			if (row.gp === 0) {
@@ -432,9 +432,9 @@ const collegeCareers = async () => {
 			c.min += line.min;
 			c.perMin += value;
 			const ss = schoolSeasons.get(row.sid);
-			if (ss && ss.tourneyRoundsWon >= 0) {
+			if (ss && ss.playoffRoundsWon >= 0) {
 				c.tourneys += 1;
-				if (ss.tourneyRoundsWon >= CHAMPION) {
+				if (ss.playoffRoundsWon >= CHAMPION) {
 					c.titles += 1;
 				}
 			}

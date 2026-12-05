@@ -72,14 +72,14 @@ export const collegeCoachHistory = async () => {
 				lost: ss.lost,
 				tied: 0,
 				otl: 0,
-				playoffRoundsWon: ss.tourneyRoundsWon,
+				playoffRoundsWon: ss.playoffRoundsWon,
 				region: school.region,
 				name: school.name,
 				tid,
 				abbrev: school.abbrev,
 				colors: school.colors ?? DEFAULT_TEAM_COLORS,
 				imgURL: schoolLogo(school),
-				gp: ss.gp,
+				gp: ss.won + ss.lost,
 			} as unknown as TeamSeason);
 		}
 		return rows;

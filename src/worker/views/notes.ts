@@ -12,7 +12,7 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import type { NoteInfo } from "../../ui/views/Player/Note.tsx";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { schoolTid } from "../../common/college.ts";
+import { sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
 	getCollegeGamesWithNotes,
@@ -185,15 +185,15 @@ export default defineView({
 				if (g.get("collegeLevel")) {
 					const schools = await getSchools();
 					for (const ss of await getSchoolSeasonsWithNotes()) {
-						const school = schools.get(ss.sid);
+						const school = schools.get(sidOfTid(ss.tid));
 						teams.push({
-							tid: schoolTid(ss.sid),
-							abbrev: school?.abbrev ?? "???",
-							region: school?.region ?? "",
-							name: school?.name ?? "",
+							tid: ss.tid,
+							abbrev: ss.abbrev,
+							region: ss.region,
+							name: ss.name,
 							season: ss.season,
-							imgURL: school ? schoolLogo(school) : undefined,
-							imgURLSmall: undefined,
+							imgURL: ss.imgURL ?? (school ? schoolLogo(school) : undefined),
+							imgURLSmall: ss.imgURLSmall,
 							won: ss.won,
 							lost: ss.lost,
 							tied: 0,
@@ -202,7 +202,7 @@ export default defineView({
 							ptsPct: 0,
 							winp: helpers.calcWinp({ won: ss.won, lost: ss.lost }),
 							note: ss.note,
-							playoffRoundsWon: ss.tourneyRoundsWon,
+							playoffRoundsWon: ss.playoffRoundsWon,
 							roundsWonText: helpers.upperCaseFirstLetter(
 								schoolRoundsWonText(ss),
 							),

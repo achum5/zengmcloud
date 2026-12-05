@@ -1,9 +1,14 @@
-import { schoolTid } from "../../common/college.ts";
+import { sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { PHASE } from "../../common/constants.ts";
 import { orderBy } from "../../common/utils.ts";
-import { getSchools, getSchoolStats } from "../core/collegeLevel/read.ts";
+import {
+	getAllSchoolPoints,
+	getAllSchoolSeasons,
+	getSchools,
+	getSchoolStats,
+} from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { firstCollegeSeason, seasonStatRows } from "./collegeStats.ts";
@@ -22,23 +27,15 @@ const LIMIT = 100;
 type Most = { value: number; roundsWonText?: string; avgAge?: number };
 
 // Every school season, the current one too.
-const allSchoolSeasons = async () => {
-	const bySeasonSid = new Map<string, SchoolSeason>();
-	for await (const { value } of idb.league.transaction("schoolSeasons").store) {
-		bySeasonSid.set(value.rid, value);
-	}
-	for (const row of await idb.cache.schoolSeasons.getAll()) {
-		bySeasonSid.set(row.rid, row);
-	}
-	return [...bySeasonSid.values()].filter(
-		(ss) => ss.season >= firstCollegeSeason() && ss.gp > 0,
+const allSchoolSeasons = async () =>
+	(await getAllSchoolSeasons()).filter(
+		(ss) => ss.season >= firstCollegeSeason() && ss.won + ss.lost > 0,
 	);
-};
 
 // Minutes-weighted average age of the school's players that season, as the
 // pros' avgAge.
 const avgAgeOf = async (ss: SchoolSeason) => {
-	const lines = await getSchoolStats(ss.sid, ss.season);
+	const lines = await getSchoolStats(sidOfTid(ss.tid), ss.season);
 	const players = await idb.merged.players.getAll({
 		pids: lines.map((row) => row.pid),
 	});
@@ -101,9 +98,9 @@ export const collegeTeamSeasons = async (type: string) => {
 	const winp = (ss: SchoolSeason) => helpers.calcWinp(ss);
 	const roundsText = (ss: SchoolSeason) =>
 		helpers.upperCaseFirstLetter(schoolRoundsWonText(ss));
-	const inTourney = (ss: SchoolSeason) => ss.tourneyRoundsWon >= 0;
+	const inTourney = (ss: SchoolSeason) => ss.playoffRoundsWon >= 0;
 	const champ = (ss: SchoolSeason) =>
-		ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS;
+		ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS;
 
 	let getValue: (ss: SchoolSeason) => Most | undefined;
 	const extraCols: {
@@ -133,7 +130,7 @@ export const collegeTeamSeasons = async (type: string) => {
 	} else if (type === "worst_finals") {
 		extraCols.push(seedCol, roundsCol);
 		getValue = (ss) =>
-			ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS - 1
+			ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS - 1
 				? { value: -winp(ss), roundsWonText: roundsText(ss) }
 				: undefined;
 	} else if (type === "worst_champ") {
@@ -170,8 +167,18 @@ export const collegeTeamSeasons = async (type: string) => {
 		picked = withAge;
 	}
 
-	const mov = (ss: SchoolSeason) =>
-		ss.gp > 0 ? (ss.pts - ss.oppPts) / ss.gp : 0;
+	// (Points from its team stats rows, as a pro team's.)
+	const points = await getAllSchoolPoints();
+	const pointsOf = (ss: SchoolSeason) =>
+		points.get(`${ss.season}-${sidOfTid(ss.tid)}`) ?? {
+			gp: 0,
+			pts: 0,
+			oppPts: 0,
+		};
+	const mov = (ss: SchoolSeason) => {
+		const { gp, pts, oppPts } = pointsOf(ss);
+		return gp > 0 ? (pts - oppPts) / gp : 0;
+	};
 	picked = orderBy(
 		picked,
 		[(row) => row.most.value, (row) => mov(row.ss)],
@@ -180,9 +187,9 @@ export const collegeTeamSeasons = async (type: string) => {
 
 	const schools = await getSchools();
 	const teamSeasons = picked.map(({ ss, most }, i) => {
-		const s = schools.get(ss.sid);
+		const s = schools.get(sidOfTid(ss.tid));
 		return {
-			tid: schoolTid(ss.sid),
+			tid: ss.tid,
 			season: ss.season,
 			abbrev: s?.abbrev ?? "",
 			region: s?.region ?? "",
@@ -196,13 +203,13 @@ export const collegeTeamSeasons = async (type: string) => {
 			winp: winp(ss),
 			standingsPts: 0,
 			ptsPct: 0,
-			playoffRoundsWon: ss.tourneyRoundsWon,
+			playoffRoundsWon: ss.playoffRoundsWon,
 			seed: ss.seed ?? null,
 			rank: i + 1,
 			mov: mov(ss),
-			gp: ss.gp,
-			pts: ss.gp > 0 ? ss.pts / ss.gp : 0,
-			oppPts: ss.gp > 0 ? ss.oppPts / ss.gp : 0,
+			gp: pointsOf(ss).gp,
+			pts: pointsOf(ss).gp > 0 ? pointsOf(ss).pts / pointsOf(ss).gp : 0,
+			oppPts: pointsOf(ss).gp > 0 ? pointsOf(ss).oppPts / pointsOf(ss).gp : 0,
 			most,
 			ovr: undefined,
 		};

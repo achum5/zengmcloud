@@ -1,3 +1,8 @@
+import {
+	legacyRid,
+	putLegacySchoolSeason,
+	putLegacySchoolSeasonInDb,
+} from "../../test/college/schoolSeasons.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
@@ -5,14 +10,13 @@ import { PLAYER } from "../../common/constants.ts";
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
-	type SchoolSeason,
+	type LegacySchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 
 import { schoolTid } from "../../common/college.ts";
 import gmHistory from "./gmHistory.ts";
@@ -86,8 +90,8 @@ const schoolSeason = (
 	lost: number,
 	season = SEASON,
 	tourneyRoundsWon = -1,
-): SchoolSeason => ({
-	rid: schoolSeasonRid(season, sid),
+): LegacySchoolSeason => ({
+	rid: legacyRid(season, sid),
 	sid,
 	season,
 	cid: cidOf(sid),
@@ -171,10 +175,10 @@ beforeEach(async () => {
 	for (const sid of [0, 1, 2, 3]) {
 		await idb.cache.schools.put(school(sid));
 	}
-	await idb.cache.schoolSeasons.put(schoolSeason(0, 28, 2, SEASON, 6));
-	await idb.cache.schoolSeasons.put(schoolSeason(1, 15, 15, SEASON, 5));
-	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
-	await idb.cache.schoolSeasons.put(schoolSeason(3, 5, 25));
+	await putLegacySchoolSeason(schoolSeason(0, 28, 2, SEASON, 6));
+	await putLegacySchoolSeason(schoolSeason(1, 15, 15, SEASON, 5));
+	await putLegacySchoolSeason(schoolSeason(2, 20, 10));
+	await putLegacySchoolSeason(schoolSeason(3, 5, 25));
 });
 
 const load = (view: any, inputs: Record<string, unknown>) =>
@@ -203,10 +207,10 @@ test("Coach History lists the user's seasons at each school, newest run first", 
 		{ start: SEASON - 2, sid: 1 },
 		{ start: SEASON, sid: 2 },
 	]);
-	await idb.league.put("schoolSeasons", schoolSeason(1, 20, 10, SEASON - 2));
-	await idb.league.put("schoolSeasons", schoolSeason(1, 25, 5, SEASON - 1, 6));
+	await putLegacySchoolSeasonInDb(schoolSeason(1, 20, 10, SEASON - 2));
+	await putLegacySchoolSeasonInDb(schoolSeason(1, 25, 5, SEASON - 1, 6));
 	// (Seasons at school 1 after he left aren't his.)
-	await idb.league.put("schoolSeasons", schoolSeason(1, 9, 9, SEASON - 3));
+	await putLegacySchoolSeasonInDb(schoolSeason(1, 9, 9, SEASON - 3));
 
 	// Played for him at school 1 two years; one played for school 1 only
 	// before him; one at school 2 now.

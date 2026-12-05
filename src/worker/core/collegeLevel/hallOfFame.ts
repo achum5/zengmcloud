@@ -55,7 +55,7 @@ export const collegeHofScore = async (
 		pts += line.pts;
 		if (line.gp > 0 && line.min / line.gp >= TITLE_MPG) {
 			const ss = await getSchoolSeason(row.sid, row.season);
-			if (ss?.tourneyRoundsWon === 6) {
+			if (ss?.playoffRoundsWon === 6) {
 				score += TITLE_POINTS;
 			}
 		}

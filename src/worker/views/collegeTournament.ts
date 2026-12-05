@@ -39,28 +39,31 @@ export const rebuildNational = (
 ): CollegeBracket | undefined => {
 	const field = rows.filter(
 		(ss) =>
-			ss.tourneyRoundsWon >= 0 &&
+			ss.playoffRoundsWon >= 0 &&
 			ss.seed !== undefined &&
 			ss.tourneyRegion !== undefined,
 	);
 	if (field.length === 0) {
 		return;
 	}
-	const roundsWon = new Map(field.map((ss) => [ss.sid, ss.tourneyRoundsWon]));
+	const roundsWon = new Map(
+		field.map((ss) => [sidOfTid(ss.tid), ss.playoffRoundsWon]),
+	);
 	const opening: BracketGame[] = [];
 	const slotFor = (region: number, seed: number): BracketSlot => {
 		const here = field.filter(
 			(ss) => ss.tourneyRegion === region && ss.seed === seed,
 		);
 		if (here.length === 1) {
-			return { sid: here[0]!.sid, seed };
+			return { sid: sidOfTid(here[0]!.tid), seed };
 		}
 		if (here.length === 2) {
-			const winner = here.find((ss) => ss.tourneyOpening === "won")?.sid;
+			const winnerSs = here.find((ss) => ss.tourneyOpening === "won");
+			const winner = winnerSs ? sidOfTid(winnerSs.tid) : undefined;
 			opening.push({
 				slots: [
-					{ sid: here[0]!.sid, seed },
-					{ sid: here[1]!.sid, seed },
+					{ sid: sidOfTid(here[0]!.tid), seed },
+					{ sid: sidOfTid(here[1]!.tid), seed },
 				],
 				day: 0,
 				region,
@@ -129,13 +132,15 @@ export const rebuildSecond = (
 		return;
 	}
 	const order = bracketOrder(size);
-	const won = new Map(field.map((ss) => [ss.sid, ss.secondRoundsWon ?? 0]));
+	const won = new Map(
+		field.map((ss) => [sidOfTid(ss.tid), ss.secondRoundsWon ?? 0]),
+	);
 	let games: BracketGame[] = [];
 	for (let i = 0; i < size; i += 2) {
 		games.push({
 			slots: [
-				{ sid: field[order[i]! - 1]!.sid, seed: order[i] },
-				{ sid: field[order[i + 1]! - 1]!.sid, seed: order[i + 1] },
+				{ sid: sidOfTid(field[order[i]! - 1]!.tid), seed: order[i] },
+				{ sid: sidOfTid(field[order[i + 1]! - 1]!.tid), seed: order[i + 1] },
 			],
 			day: 0,
 		});
@@ -185,11 +190,11 @@ export const rebuildConf = async (
 	const size = 2 ** Math.ceil(Math.log2(field.length));
 	const order = bracketOrder(size);
 	const advanced = new Map(
-		field.map((ss) => [ss.sid, ss.confTourneyRoundsWon]),
+		field.map((ss) => [sidOfTid(ss.tid), ss.confTourneyRoundsWon]),
 	);
 	const played = new Map<string, { gid: number; pts: Map<number, number> }>();
 	for (const ss of field) {
-		for (const game of await getSchoolGames(ss.sid, ss.season)) {
+		for (const game of await getSchoolGames(sidOfTid(ss.tid), ss.season)) {
 			if (game.kind === "confTourney") {
 				played.set(
 					[sidOfTid(game.won.tid), sidOfTid(game.lost.tid)].sort().join("-"),
@@ -205,7 +210,7 @@ export const rebuildConf = async (
 	for (let i = 0; i < size; i += 2) {
 		const slot = (seed: number): BracketSlot => {
 			const ss = field[seed - 1];
-			return ss ? { sid: ss.sid, seed } : {};
+			return ss ? { sid: sidOfTid(ss.tid), seed } : {};
 		};
 		games.push({ slots: [slot(order[i]!), slot(order[i + 1]!)], day: 0 });
 	}
@@ -258,7 +263,7 @@ export const collegeTournament = async (season: number) => {
 	const live = g.get("collegePostseason");
 	const current = live?.season === season ? live : undefined;
 	const rows = await getSchoolSeasons(season);
-	const bySid = new Map(rows.map((ss) => [ss.sid, ss]));
+	const bySid = new Map(rows.map((ss) => [sidOfTid(ss.tid), ss]));
 	const schools = await getSchools();
 	const national =
 		current?.brackets.find((b) => b.kind === "ncaa") ?? rebuildNational(rows);
@@ -403,7 +408,7 @@ export const collegeTournament = async (season: number) => {
 							kind === "event"
 								? ss.eventWon!
 								: `${confs.find((c) => c.cid === ss.cid)?.name ?? ""} Tournament`,
-						champion: schoolName(ss.sid),
+						champion: schoolName(sidOfTid(ss.tid)),
 						mvp: undefined,
 					}))
 					.sort((a, b) => a.name.localeCompare(b.name));

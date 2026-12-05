@@ -148,7 +148,7 @@ export const orderConference = <
 		lost: number;
 		wonConf: number;
 		lostConf: number;
-		sid: number;
+		tid: number;
 	},
 >(
 	rows: T[],
@@ -159,7 +159,7 @@ export const orderConference = <
 			pct(b.wonConf, b.lostConf) - pct(a.wonConf, a.lostConf) ||
 			b.wonConf - a.wonConf ||
 			pct(b.won, b.lost) - pct(a.won, a.lost) ||
-			regionOf(a.sid).localeCompare(regionOf(b.sid)),
+			regionOf(sidOfTid(a.tid)).localeCompare(regionOf(sidOfTid(b.tid))),
 	);
 	const leader = sorted[0];
 	return sorted.map((row) => ({

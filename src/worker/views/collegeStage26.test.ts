@@ -1,3 +1,7 @@
+import {
+	legacyRid,
+	putLegacySchoolSeason,
+} from "../../test/college/schoolSeasons.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
@@ -6,14 +10,13 @@ import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
-	type SchoolSeason,
+	type LegacySchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { collegeHeadToHeadAll } from "./collegeHeadToHead.ts";
 import { collegeMost } from "./collegeMost.ts";
 
@@ -82,8 +85,8 @@ const schoolSeason = (
 	lost: number,
 	season = SEASON,
 	tourneyRoundsWon = -1,
-): SchoolSeason => ({
-	rid: schoolSeasonRid(season, sid),
+): LegacySchoolSeason => ({
+	rid: legacyRid(season, sid),
 	sid,
 	season,
 	cid: cidOf(sid),
@@ -167,10 +170,10 @@ beforeEach(async () => {
 	for (const sid of [0, 1, 2, 3]) {
 		await idb.cache.schools.put(school(sid));
 	}
-	await idb.cache.schoolSeasons.put(schoolSeason(0, 28, 2, SEASON, 6));
-	await idb.cache.schoolSeasons.put(schoolSeason(1, 15, 15, SEASON, 5));
-	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
-	await idb.cache.schoolSeasons.put(schoolSeason(3, 5, 25));
+	await putLegacySchoolSeason(schoolSeason(0, 28, 2, SEASON, 6));
+	await putLegacySchoolSeason(schoolSeason(1, 15, 15, SEASON, 5));
+	await putLegacySchoolSeason(schoolSeason(2, 20, 10));
+	await putLegacySchoolSeason(schoolSeason(3, 5, 25));
 });
 
 test("Head-to-Head: a conference's schools against each other", async () => {
@@ -180,8 +183,8 @@ test("Head-to-Head: a conference's schools against each other", async () => {
 	const ss1 = schoolSeason(1, 15, 15, SEASON, 5);
 	ss1.h2h = { 0: [0, 2, 130, 150] };
 	ss1.h2hPost = { 0: [0, 1, 70, 80] };
-	await idb.cache.schoolSeasons.put(ss0);
-	await idb.cache.schoolSeasons.put(ss1);
+	await putLegacySchoolSeason(ss0);
+	await putLegacySchoolSeason(ss1);
 
 	const out = await collegeHeadToHeadAll({
 		cid: 0,

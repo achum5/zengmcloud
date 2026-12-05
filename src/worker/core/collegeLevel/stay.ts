@@ -1,5 +1,5 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
-import { getCollegeLine } from "./read.ts";
+import { getCollegeLine, schoolSeasonNow } from "./read.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { CollegeStay, School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
@@ -73,7 +73,7 @@ const loadContext = async (players: Player[]): Promise<Context> => {
 	const prestiges = schoolsList.map((s) => s.prestige).sort((a, b) => b - a);
 	const winPct = new Map<number, number>();
 	for (const s of schoolsList) {
-		const row = await idb.cache.schoolSeasons.get(`${season}-${s.sid}`);
+		const row = await schoolSeasonNow(s.sid, season);
 		const gp = row ? row.won + row.lost : 0;
 		winPct.set(s.sid, gp > 0 ? row!.won / gp : 0.5);
 	}

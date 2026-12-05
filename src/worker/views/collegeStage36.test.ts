@@ -1,4 +1,9 @@
 import {
+	legacyRid,
+	putLegacySchoolSeason,
+	putLegacySchoolSeasonInDb,
+} from "../../test/college/schoolSeasons.ts";
+import {
 	type LegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
@@ -7,13 +12,12 @@ import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import {
 	COLLEGE_TEAM_STATS,
 	type CollegeGame,
-	type SchoolSeason,
+	type LegacySchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { createdPlayerYear0, schoolTid } from "../../common/college.ts";
 import { collegeRivalry } from "./collegeRivalry.ts";
 
@@ -82,8 +86,8 @@ const schoolSeason = (
 	lost: number,
 	season = SEASON,
 	tourneyRoundsWon = -1,
-): SchoolSeason => ({
-	rid: schoolSeasonRid(season, sid),
+): LegacySchoolSeason => ({
+	rid: legacyRid(season, sid),
 	sid,
 	season,
 	cid: cidOf(sid),
@@ -186,12 +190,12 @@ test("two schools' page: seasons, a national tournament meeting, latest games", 
 	now1.h2h = { 0: [1, 0, 75, 70] };
 	now1.h2hPost = {};
 	// (Past seasons are read from the database.)
-	await idb.league.put("schoolSeasons", last0);
-	await idb.league.put("schoolSeasons", last1);
-	await idb.cache.schoolSeasons.put(now0);
-	await idb.cache.schoolSeasons.put(now1);
+	await putLegacySchoolSeasonInDb(last0);
+	await putLegacySchoolSeasonInDb(last1);
+	await putLegacySchoolSeason(now0);
+	await putLegacySchoolSeason(now1);
 	// School 2 never played school 0.
-	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
+	await putLegacySchoolSeason(schoolSeason(2, 20, 10));
 	await idb.cache.games.put(game(10_000_005, SEASON, 12, 1, 0, 75, 70));
 	await idb.cache.games.put(game(10_000_009, SEASON, 3, 0, 2, 80, 50));
 
@@ -249,8 +253,8 @@ test("a meeting in this season's bracket has its score and box score", async () 
 	const ss1 = schoolSeason(1, 22, 9, SEASON, 1);
 	ss1.h2h = {};
 	ss1.h2hPost = { 0: [1, 0, 70, 66] };
-	await idb.cache.schoolSeasons.put(ss0);
-	await idb.cache.schoolSeasons.put(ss1);
+	await putLegacySchoolSeason(ss0);
+	await putLegacySchoolSeason(ss1);
 	await idb.cache.games.put(
 		game(10_000_100, SEASON, 60, 0, 1, 66, 70, "confTourney"),
 	);

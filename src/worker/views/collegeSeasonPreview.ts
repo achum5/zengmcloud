@@ -1,4 +1,4 @@
-import { schoolTid } from "../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
 import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
 import { PLAYER } from "../../common/constants.ts";
 import type { Player } from "../../common/types.ts";
@@ -186,12 +186,15 @@ export const collegeSeasonPreview = async (season: number) => {
 	);
 	const ovrsPrev = await schoolOvrs(season - 1);
 	const prevSeasons = new Map(
-		(await getSchoolSeasons(season - 1)).map((ss) => [schoolTid(ss.sid), ss]),
+		(await getSchoolSeasons(season - 1)).map((ss) => [
+			schoolTid(sidOfTid(ss.tid)),
+			ss,
+		]),
 	);
 	const playersByTid = Map.groupBy(players, (p) => p.tid);
 	const teamSeasons = (await getSchoolSeasons(season)).map((ss) => {
-		const tid = schoolTid(ss.sid);
-		const s = schools.get(ss.sid);
+		const tid = schoolTid(sidOfTid(ss.tid));
+		const s = schools.get(sidOfTid(ss.tid));
 		const ovr = ovrs.get(tid) ?? 50;
 		const prev = prevSeasons.get(tid);
 		return {
@@ -213,7 +216,7 @@ export const collegeSeasonPreview = async (season: number) => {
 						tied: 0,
 						otl: 0,
 						roundsWonText:
-							prev.tourneyRoundsWon >= 0 ? schoolRoundsWonText(prev) : "",
+							prev.playoffRoundsWon >= 0 ? schoolRoundsWonText(prev) : "",
 					}
 				: undefined,
 		};

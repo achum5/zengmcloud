@@ -1,3 +1,8 @@
+import {
+	legacyRid,
+	putLegacySchoolSeason,
+	schoolSeasonOf,
+} from "../../../test/college/schoolSeasons.ts";
 import { assert, beforeEach, test } from "vitest";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
@@ -5,7 +10,6 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import { applyChangeset, captureChangeset } from "../sync/changeset.ts";
 import { makeCollegeSchedule } from "./schedule.ts";
 import { makeSchools } from "./setup.ts";
-import { schoolSeasonRid } from "./season.ts";
 
 // The college level's stores ride a shared league's sync like any other:
 // what one device writes, the room gets, and it lands the same on another.
@@ -29,8 +33,8 @@ test("college rows written on one device arrive on another", async () => {
 
 	await changeTracker.runCaptured(async () => {
 		await idb.cache.schools.put(school);
-		await idb.cache.schoolSeasons.put({
-			rid: schoolSeasonRid(2025, school.sid),
+		await putLegacySchoolSeason({
+			rid: legacyRid(2025, school.sid),
 			sid: school.sid,
 			season: 2025,
 			cid: school.cid,
@@ -55,7 +59,12 @@ test("college rows written on one device arrive on another", async () => {
 
 	const changeset = overTheWire(await captureChangeset());
 	const stores = new Set(changeset.changes.map((c: any) => c.store));
-	for (const store of ["schools", "schoolSeasons", "collegeSchedule"]) {
+	for (const store of [
+		"schools",
+		"teamSeasons",
+		"teamStats",
+		"collegeSchedule",
+	]) {
 		assert.isTrue(stores.has(store), store);
 	}
 
@@ -70,10 +79,7 @@ test("college rows written on one device arrive on another", async () => {
 		(await idb.cache.schools.get(school.sid))?.name,
 		school.name,
 	);
-	assert.strictEqual(
-		(await idb.cache.schoolSeasons.get(schoolSeasonRid(2025, school.sid)))?.won,
-		1,
-	);
+	assert.strictEqual((await schoolSeasonOf(school.sid, 2025))?.won, 1);
 	assert.strictEqual(
 		(await idb.cache.collegeSchedule.get(schedule[0]!.gid))?.homeSid,
 		schedule[0]!.homeSid,

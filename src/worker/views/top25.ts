@@ -2,11 +2,21 @@ import { idb } from "../db/index.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
-import { schoolTid } from "../../common/college.ts";
-import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
+import {
+	getSchools,
+	getSchoolSeasons,
+	getSchoolTeamStats,
+	sumSchoolStats,
+} from "../core/collegeLevel/read.ts";
 
 // The college level's Top 25 (collegeLevel/polls.ts): the same page, the
 // schools as its teams.
+const movOf = (stats: Record<string, number>) =>
+	stats.gp! > 0
+		? (stats.pts! - stats.oppPts!) / stats.gp!
+		: (undefined as number | undefined);
+
 const schoolTop25 = async () => {
 	const season = g.get("season");
 	const polls = g.get("schoolPolls");
@@ -16,9 +26,10 @@ const schoolTop25 = async () => {
 	const schoolInfoCache = g.get("schoolInfoCache");
 	const confs = g.get("collegeConfs") ?? [];
 	const seasons = new Map(
-		(await getSchoolSeasons(season)).map((ss) => [ss.sid, ss]),
+		(await getSchoolSeasons(season)).map((ss) => [sidOfTid(ss.tid), ss]),
 	);
 	const schools = await getSchools();
+	const teamStats = await getSchoolTeamStats(season);
 
 	const rows = (current?.sids ?? []).map((sid, i) => {
 		const s = schoolInfoCache[sid];
@@ -34,10 +45,7 @@ const schoolTop25 = async () => {
 			conf: confs.find((c) => c.cid === s?.cid)?.abbrev ?? "",
 			won: ss?.won ?? 0,
 			lost: ss?.lost ?? 0,
-			mov:
-				ss && ss.gp > 0
-					? (ss.pts - ss.oppPts) / ss.gp
-					: (undefined as number | undefined),
+			mov: movOf(sumSchoolStats(teamStats.get(sid))),
 			prevRank: previous ? (prevIndex >= 0 ? prevIndex + 1 : null) : undefined,
 		};
 	});

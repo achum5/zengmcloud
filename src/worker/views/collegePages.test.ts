@@ -1,4 +1,8 @@
 import {
+	legacyRid,
+	putLegacySchoolSeason,
+} from "../../test/college/schoolSeasons.ts";
+import {
 	type LegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
@@ -7,13 +11,12 @@ import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
-import type { SchoolSeason } from "../../common/collegeTypes.ts";
+import type { LegacySchoolSeason } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { getPlayers } from "./playerRatings.ts";
 import injuries from "./injuries.ts";
 import {
@@ -85,8 +88,8 @@ const schoolSeason = (
 	lost: number,
 	pts: number,
 	oppPts: number,
-): SchoolSeason => ({
-	rid: schoolSeasonRid(SEASON, sid),
+): LegacySchoolSeason => ({
+	rid: legacyRid(SEASON, sid),
 	sid,
 	season: SEASON,
 	cid: sid < 2 ? 0 : 1,
@@ -235,9 +238,9 @@ test("injuries: hurt college players, and whether they play through it", async (
 });
 
 test("power rankings: results lead, last ten from the box score indexes in day order", async () => {
-	await idb.cache.schoolSeasons.put(schoolSeason(0, 3, 1, 280, 240));
-	await idb.cache.schoolSeasons.put(schoolSeason(1, 1, 3, 240, 280));
-	await idb.cache.schoolSeasons.put(schoolSeason(2, 0, 0, 0, 0));
+	await putLegacySchoolSeason(schoolSeason(0, 3, 1, 280, 240));
+	await putLegacySchoolSeason(schoolSeason(1, 1, 3, 240, 280));
+	await putLegacySchoolSeason(schoolSeason(2, 0, 0, 0, 0));
 	for (let pid = 1; pid <= 8; pid++) {
 		await addPlayer(pid, pid <= 4 ? 0 : 1, 4, 10);
 	}
@@ -270,7 +273,7 @@ test("power rankings: results lead, last ten from the box score indexes in day o
 });
 
 test("league finances: money in millions, NIL payroll and what's left of the budget", async () => {
-	await idb.cache.schoolSeasons.put({
+	await putLegacySchoolSeason({
 		...schoolSeason(0, 3, 1, 280, 240),
 		revenues: { ticket: 1000, media: 2000, donations: 500, tourney: 0 },
 		expenses: {

@@ -72,7 +72,7 @@ export const collegeHallOfFame = async () => {
 			const value = per * line.min;
 			valueBySid.set(row.sid, (valueBySid.get(row.sid) ?? 0) + value);
 			if (
-				(await getSchoolSeason(row.sid, row.season))?.tourneyRoundsWon === 6
+				(await getSchoolSeason(row.sid, row.season))?.playoffRoundsWon === 6
 			) {
 				countTitles += 1;
 			}

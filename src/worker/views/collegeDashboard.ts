@@ -1,12 +1,16 @@
-import { schoolTid, schoolUrlPart } from "../../common/college.ts";
+import { schoolTid, schoolUrlPart, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { COLLEGE_TEAM_STATS } from "../../common/collegeTypes.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { COLLEGE_ROUNDS_FROM_END } from "../util/helpers.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
-import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import {
+	getSchools,
+	getSchoolSeasons,
+	getSchoolTeamStats,
+	sumSchoolStats,
+} from "../core/collegeLevel/read.ts";
 import { processEvents, schoolTeams } from "./news.ts";
 import { schoolRoster } from "./collegeRoster.ts";
 import leadersView from "./leaders.ts";
@@ -84,7 +88,7 @@ export const collegeDashboard = async (sid: number) => {
 	const schools = await getSchools();
 	const school = schools.get(sid)!;
 	const schoolSeasons = await getSchoolSeasons(season);
-	const ss = schoolSeasons.find((row) => row.sid === sid);
+	const ss = schoolSeasons.find((row) => sidOfTid(row.tid) === sid);
 	const cid = ss?.cid ?? school.cid;
 	const collegeConf = (g.get("collegeConfs") ?? []).find((c) => c.cid === cid);
 	const conf = collegeConf
@@ -109,7 +113,7 @@ export const collegeDashboard = async (sid: number) => {
 	// Record, and a tournament run in place of a playoff run.
 	const roundsWonText = ss ? schoolRoundsWonText(ss) : "";
 	const playoffRoundsWon =
-		roundsWonText !== "" ? Math.max(0, ss!.tourneyRoundsWon) : -1;
+		roundsWonText !== "" ? Math.max(0, ss!.playoffRoundsWon) : -1;
 
 	// Conference standings, ordered as the college standings page orders
 	// them.
@@ -119,10 +123,10 @@ export const collegeDashboard = async (sid: number) => {
 		regionOf,
 	);
 	let confOrAllTeams = ordered.map(({ row, gb }, i) => {
-		const s = schools.get(row.sid);
+		const s = schools.get(sidOfTid(row.tid));
 		const imgURL = s ? schoolLogo(s) : undefined;
 		return {
-			tid: schoolTid(row.sid),
+			tid: row.tid,
 			seasonAttrs: {
 				cid,
 				won: row.won,
@@ -153,21 +157,21 @@ export const collegeDashboard = async (sid: number) => {
 	});
 
 	// Team stats per game, ranked among all schools.
-	const orbIndex = COLLEGE_TEAM_STATS.indexOf("orb");
-	const drbIndex = COLLEGE_TEAM_STATS.indexOf("drb");
-	const astIndex = COLLEGE_TEAM_STATS.indexOf("ast");
+	// (Its team stats rows, as a pro team's.)
+	const schoolTeamStats = await getSchoolTeamStats(season);
 	const perGame = (row: (typeof schoolSeasons)[number]) => {
-		const gp = row.gp;
-		const of = (x: number) => (gp > 0 ? x / gp : 0);
+		const stats = sumSchoolStats(schoolTeamStats.get(sidOfTid(row.tid)));
+		const gp = stats.gp!;
+		const of = (x: number | undefined) => (gp > 0 ? (x ?? 0) / gp : 0);
 		return {
-			pts: of(row.pts),
-			oppPts: of(row.oppPts),
-			trb: of((row.stats?.[orbIndex] ?? 0) + (row.stats?.[drbIndex] ?? 0)),
-			ast: of(row.stats?.[astIndex] ?? 0),
+			pts: of(stats.pts),
+			oppPts: of(stats.oppPts),
+			trb: of((stats.orb ?? 0) + (stats.drb ?? 0)),
+			ast: of(stats.ast),
 		};
 	};
 	const allPerGame = schoolSeasons.map((row) => ({
-		sid: row.sid,
+		sid: sidOfTid(row.tid),
 		stats: perGame(row),
 	}));
 	const teamStats = (

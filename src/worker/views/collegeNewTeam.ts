@@ -1,13 +1,13 @@
 import { PLAYER } from "../../common/constants.ts";
 import { getUserSidHistory } from "../core/collegeLevel/userSidHistory.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { schoolTid } from "../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { orderBy } from "../../common/utils.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { getSchools } from "../core/collegeLevel/read.ts";
+import { getAllSchoolSeasons, getSchools } from "../core/collegeLevel/read.ts";
 import { getHistoryTeam } from "./teamHistory.ts";
 import {
 	SCHOOL_TOURNEY_ROUNDS,
@@ -41,18 +41,11 @@ export const userSidOf = (season: number) => {
 
 // Every school's seasons, read once.
 const allSchoolSeasons = async () => {
-	const rows = new Map<string, SchoolSeason>();
-	for (const row of await idb.league.getAll("schoolSeasons")) {
-		rows.set(row.rid, row);
-	}
-	for (const row of await idb.cache.schoolSeasons.getAll()) {
-		rows.set(row.rid, row);
-	}
 	const bySid = new Map<number, SchoolSeason[]>();
-	for (const row of rows.values()) {
-		const list = bySid.get(row.sid) ?? [];
+	for (const row of await getAllSchoolSeasons()) {
+		const list = bySid.get(sidOfTid(row.tid)) ?? [];
 		list.push(row);
-		bySid.set(row.sid, list);
+		bySid.set(sidOfTid(row.tid), list);
 	}
 	for (const list of bySid.values()) {
 		list.sort((a, b) => a.season - b.season);
@@ -71,8 +64,8 @@ const historyOf = (
 			lost: ss.lost,
 			tied: 0,
 			otl: 0,
-			playoffRoundsWon: ss.tourneyRoundsWon,
-			gp: ss.gp,
+			playoffRoundsWon: ss.playoffRoundsWon,
+			gp: ss.won + ss.lost,
 			...t,
 		})) as any,
 		new Map(),

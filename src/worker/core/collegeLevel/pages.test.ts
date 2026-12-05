@@ -1,11 +1,16 @@
 import {
+	legacyRid,
+	putLegacySchoolSeason,
+	schoolSeasonOf,
+} from "../../../test/college/schoolSeasons.ts";
+import {
 	type LegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
-import type { SchoolSeason } from "../../../common/collegeTypes.ts";
+import type { LegacySchoolSeason } from "../../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { STORES } from "../../db/Cache.ts";
 import { connectLeague, idb } from "../../db/index.ts";
@@ -13,7 +18,6 @@ import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
 import { getPlayerCollegeStats, getSchoolGames } from "./read.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
-import { schoolSeasonRid } from "./season.ts";
 import { putCollegeLine } from "../../../test/college/collegeLines.ts";
 import { makeSchools } from "./setup.ts";
 
@@ -151,8 +155,8 @@ const schoolSeason = (
 	won: number,
 	lost: number,
 	margin: number,
-): SchoolSeason => ({
-	rid: schoolSeasonRid(SEASON, sid),
+): LegacySchoolSeason => ({
+	rid: legacyRid(SEASON, sid),
 	sid,
 	season: SEASON,
 	cid,
@@ -179,7 +183,7 @@ test("the Top 25: preseason from rosters, then weekly with results", async () =>
 	const few = schools.slice(0, 40).map((s) => ({ ...s, prestige: 50 }));
 	for (const s of few) {
 		await idb.cache.schools.put(s);
-		await idb.cache.schoolSeasons.put(schoolSeason(s.sid, s.cid, 0, 0, 0));
+		await putLegacySchoolSeason(schoolSeason(s.sid, s.cid, 0, 0, 0));
 	}
 
 	// One school gets a much better roster than everyone else.
@@ -204,11 +208,7 @@ test("the Top 25: preseason from rosters, then weekly with results", async () =>
 	assert.strictEqual(polls.weeks.length, 1);
 	assert.strictEqual(polls.weeks[0]!.sids.length, 25);
 	assert.strictEqual(polls.weeks[0]!.sids[0], few[7]!.sid);
-	assert.strictEqual(
-		(await idb.cache.schoolSeasons.get(schoolSeasonRid(SEASON, few[7]!.sid)))
-			?.rank,
-		1,
-	);
+	assert.strictEqual((await schoolSeasonOf(few[7]!.sid, SEASON))?.rank, 1);
 
 	// Before a week of games, no new poll.
 	await pollTick(15);
@@ -222,7 +222,7 @@ test("the Top 25: preseason from rosters, then weekly with results", async () =>
 		} else if (s.sid === few[7]!.sid) {
 			Object.assign(ss, schoolSeason(s.sid, s.cid, 2, 10, -15));
 		}
-		await idb.cache.schoolSeasons.put(ss);
+		await putLegacySchoolSeason(ss);
 	}
 	await pollTick(50);
 	polls = g.get("schoolPolls")!;

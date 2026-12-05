@@ -18,6 +18,11 @@ import {
 import { g } from "../../util/index.ts";
 import { getContractSummary } from "../contract/index.ts";
 import type { SyncChange } from "./changeset.ts";
+import type { School } from "../../../common/collegeTypes.ts";
+import {
+	isLegacySchoolSeason,
+	legacySchoolSeasonRows,
+} from "../collegeLevel/seasonRows.ts";
 
 // ---------------------------------------------------------------------------
 // OLD-SHAPE RECORDS FROM THE ROOM.
@@ -160,13 +165,27 @@ const renameLegacyCollegeGames = (changes: SyncChange[]) =>
 			)
 		: changes;
 
+// An older build's schools' seasons (its schoolSeasons store, now rows of
+// teamSeasons and teamStats - common/collegeTypes.ts SchoolSeason). A
+// checkpoint's are converted (upgradeLegacySnapshotStores); a single change
+// to one can't be laid over this build's rows (they're keyed differently and
+// split in two), so it's dropped: the college level is hidden, and this
+// build keeps its own schools' rows.
+const LEGACY_SCHOOL_SEASONS = "schoolSeasons";
+const dropLegacySchoolSeasons = (changes: SyncChange[]) =>
+	changes.some((change) => (change.store as string) === LEGACY_SCHOOL_SEASONS)
+		? changes.filter(
+				(change) => (change.store as string) !== LEGACY_SCHOOL_SEASONS,
+			)
+		: changes;
+
 // Convert the old-shape player records and releasedPlayers rows in a list of
 // synced changes to what this build stores. Returns the same array when there
 // is nothing to convert, so the common case costs one scan.
 export const upgradeLegacyChanges = async (
 	changesIn: SyncChange[],
 ): Promise<SyncChange[]> => {
-	const changes = renameLegacyCollegeGames(changesIn);
+	const changes = dropLegacySchoolSeasons(renameLegacyCollegeGames(changesIn));
 	if (!hasLegacyContractRecords(changes)) {
 		return changes;
 	}
@@ -260,6 +279,23 @@ export const upgradeLegacySnapshotStores = (
 	delete stores[LEGACY_COLLEGE_GAMES];
 	if (Array.isArray(collegeGames) && Array.isArray(stores.games)) {
 		stores.games.push(...collegeGames);
+	}
+
+	const schoolSeasons = stores[LEGACY_SCHOOL_SEASONS];
+	delete stores[LEGACY_SCHOOL_SEASONS];
+	if (Array.isArray(schoolSeasons) && schoolSeasons.length > 0) {
+		const schools = new Map(
+			((stores.schools ?? []) as School[]).map((s) => [s.sid, s]),
+		);
+		const teamSeasons = (stores.teamSeasons ??= []) as any[];
+		const teamStats = (stores.teamStats ??= []) as any[];
+		for (const old of schoolSeasons) {
+			if (isLegacySchoolSeason(old)) {
+				const rows = legacySchoolSeasonRows(old, schools.get(old.sid));
+				teamSeasons.push(rows.teamSeason);
+				teamStats.push(...rows.teamStats);
+			}
+		}
 	}
 
 	const players = stores.players;

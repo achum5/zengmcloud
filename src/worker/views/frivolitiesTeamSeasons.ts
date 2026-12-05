@@ -1,3 +1,4 @@
+import { isSchoolTid } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { TeamSeason, ByConf } from "../../common/types.ts";
@@ -83,6 +84,10 @@ const getMostXTeamSeasons = async ({
 
 	for await (const { value: ts } of idb.league.transaction("teamSeasons")
 		.store) {
+		// (Schools' seasons have their own lists, collegeFrivolities.ts.)
+		if (isSchoolTid(ts.tid)) {
+			continue;
+		}
 		if (filter !== undefined && !filter(ts)) {
 			continue;
 		}

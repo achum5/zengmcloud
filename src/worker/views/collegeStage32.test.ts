@@ -1,16 +1,20 @@
 import {
+	legacyRid,
+	putLegacySchoolSeason,
+	putLegacySchoolSeasonInDb,
+} from "../../test/college/schoolSeasons.ts";
+import {
 	type LegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
-import { schoolTid } from "../../common/college.ts";
-import { type SchoolSeason } from "../../common/collegeTypes.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
+import { type LegacySchoolSeason } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
 import {
 	collegeSideTickerOn,
@@ -20,11 +24,14 @@ import {
 	clearCollegeNotes,
 	getCollegeGamesWithNotes,
 	getSchoolSeasonsWithNotes,
-	isCollegeNote,
-	setCollegeNote,
 } from "../core/collegeLevel/notes.ts";
 import { boxScore } from "./gameLog.ts";
 import notes from "./notes.ts";
+import api from "../api/index.ts";
+
+// The pro setNote, which a school's season and a college game go through.
+const setCollegeNote = (info: any, editedNote: string) =>
+	api.main.setNote({ ...info, editedNote });
 
 // College stage 32: the college ticker on the college side of a pro league
 // running its college level, and notes on a school's season and on a college
@@ -94,12 +101,12 @@ beforeEach(async () => {
 	);
 	for (const s of schools.slice(0, 12)) {
 		await idb.cache.schools.put(s);
-		await idb.cache.schoolSeasons.put(schoolSeason(s.sid, s.cid));
+		await putLegacySchoolSeason(schoolSeason(s.sid, s.cid));
 	}
 });
 
-const schoolSeason = (sid: number, cid: number): SchoolSeason => ({
-	rid: schoolSeasonRid(SEASON, sid),
+const schoolSeason = (sid: number, cid: number): LegacySchoolSeason => ({
+	rid: legacyRid(SEASON, sid),
 	sid,
 	season: SEASON,
 	cid,
@@ -205,13 +212,6 @@ test("a pro league running its college level has a college ticker for its colleg
 });
 
 test("notes on a college game: its box score, the Notes page, Clear all and its undo", async () => {
-	assert.isTrue(isCollegeNote({ type: "game", gid: GID + 1 }));
-	assert.isFalse(isCollegeNote({ type: "game", gid: 5 }));
-	assert.isTrue(
-		isCollegeNote({ type: "teamSeason", tid: schoolTid(3), season: SEASON }),
-	);
-	assert.isFalse(isCollegeNote({ type: "teamSeason", tid: 3, season: SEASON }));
-
 	// One in the database only, one in the cache.
 	await idb.league.put("games", makeGame(GID + 1, 10, 0, 1, 70, 60));
 	await idb.cache.games.put(makeGame(GID + 2, 12, 2, 3, 61, 80));
@@ -263,12 +263,12 @@ test("notes on a college game: its box score, the Notes page, Clear all and its 
 test("notes on a school's season: the Notes page lists them with the pro teams' seasons", async () => {
 	// Last season's, in the database only.
 	const old = {
-		...(await idb.cache.schoolSeasons.get(schoolSeasonRid(SEASON, 4)))!,
-		rid: schoolSeasonRid(SEASON - 1, 4),
+		...schoolSeason(4, (await idb.cache.schools.get(4))!.cid),
+		rid: legacyRid(SEASON - 1, 4),
 		season: SEASON - 1,
 		tourneyRoundsWon: 6,
 	};
-	await idb.league.put("schoolSeasons", old);
+	await putLegacySchoolSeasonInDb(old);
 	await setCollegeNote(
 		{ type: "teamSeason", tid: schoolTid(4), season: SEASON - 1 },
 		"Title team",
@@ -289,7 +289,10 @@ test("notes on a school's season: the Notes page lists them with the pro teams' 
 	assert.isTrue(threw);
 
 	assert.deepStrictEqual(
-		(await getSchoolSeasonsWithNotes()).map((ss) => [ss.sid, ss.season]),
+		(await getSchoolSeasonsWithNotes()).map((ss) => [
+			sidOfTid(ss.tid),
+			ss.season,
+		]),
 		[
 			[4, SEASON - 1],
 			[2, SEASON],

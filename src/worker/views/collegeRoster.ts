@@ -21,6 +21,8 @@ import {
 	getSchoolSeason,
 	getSchoolSeasons,
 	getSchoolStats,
+	getSchoolTeamStats,
+	sumSchoolStats,
 } from "../core/collegeLevel/read.ts";
 import { collegePerOf, orderConference } from "./collegeShared.ts";
 
@@ -214,7 +216,7 @@ export const schoolRoster = async ({
 			confRows,
 			(sid2) => schools.get(sid2)?.region ?? "",
 		);
-		const i = ordered.findIndex(({ row }) => row.sid === sid);
+		const i = ordered.findIndex(({ row }) => sidOfTid(row.tid) === sid);
 		if (i >= 0) {
 			rank = i + 1;
 			gb = ordered[i]!.gb;
@@ -225,6 +227,8 @@ export const schoolRoster = async ({
 	}
 
 	const avgAge = team.avgAge(players);
+	// Its team stats rows, as a pro team's.
+	const points = sumSchoolStats((await getSchoolTeamStats(season)).get(sid));
 	const t = {
 		tid,
 		region: school.region,
@@ -247,9 +251,9 @@ export const schoolRoster = async ({
 		},
 		// Per game, as the page takes them.
 		stats: {
-			pts: ss && ss.gp > 0 ? ss.pts / ss.gp : 0,
-			oppPts: ss && ss.gp > 0 ? ss.oppPts / ss.gp : 0,
-			gp: ss?.gp ?? 0,
+			pts: points.gp > 0 ? points.pts / points.gp : 0,
+			oppPts: points.gp > 0 ? points.oppPts / points.gp : 0,
+			gp: points.gp,
 		},
 		ovr: team.ovr(players),
 		ovrCurrent: team.ovr(players),

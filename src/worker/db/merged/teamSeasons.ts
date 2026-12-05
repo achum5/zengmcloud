@@ -1,15 +1,24 @@
 import type { TeamSeason } from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
+import { SCHOOL_TID_OFFSET, isSchoolTid } from "../../../common/college.ts";
 import { NUM_PRIOR_SEASONS_TEAM_SEASONS } from "../Cache.ts";
 import { idb } from "../index.ts";
 import { MergedStore, type Exclusive, type Query } from "./engine.ts";
 
+// Pro team seasons, unless a selector names a school (a school's tid, or
+// collegeSeason: every school's row for a season). Schools' rows are pro rows
+// too (common/collegeTypes.ts SchoolSeason), kept apart in the cache
+// (Cache.ts SCHOOL).
 export type TeamSeasonsSelector = Exclusive<
 	// seasons is [min, max]
 	| { tid: number; season?: number; seasons?: Readonly<[number, number]> }
 	| { season: number }
-	| { note: true }
+	| { collegeSeason: number }
+	| { allSchools: true }
+	| { note: true; college?: boolean }
 >;
+
+const isPro = (ts: TeamSeason) => !isSchoolTid(ts.tid);
 
 // If true, all team seasons for this season are in the cache, so there is no need to read from IndexedDB
 const isSeasonInCache = (season: number) => {
@@ -21,10 +30,15 @@ class TeamSeasonsStore extends MergedStore<"teamSeasons", TeamSeasonsSelector> {
 		selector: TeamSeasonsSelector | undefined,
 	): Query<TeamSeason> | undefined {
 		if (selector === undefined) {
-			return undefined;
+			// The whole store: pro rows
+			return {
+				fromDb: () => idb.league.transaction("teamSeasons").store.iterate(),
+				matches: isPro,
+			};
 		}
 
 		if (selector.note) {
+			const college = !!selector.college;
 			return {
 				// undefined for key returns all of the team seasons with noteBool, since the ones without noteBool are not included in this index
 				fromDb: () =>
@@ -32,7 +46,50 @@ class TeamSeasonsStore extends MergedStore<"teamSeasons", TeamSeasonsSelector> {
 						.transaction("teamSeasons")
 						.store.index("noteBool")
 						.iterate(),
-				matches: (ts) => ts.noteBool === 1,
+				fromCache: college
+					? () => idb.cache.teamSeasons.getAllSchools()
+					: undefined,
+				cacheByKey: college
+					? () => idb.cache.teamSeasons.schoolsByKey()
+					: undefined,
+				matches: (ts) => ts.noteBool === 1 && isPro(ts) !== college,
+			};
+		}
+
+		if (selector.allSchools) {
+			// Every school, every season
+			return {
+				fromDb: () =>
+					idb.league
+						.transaction("teamSeasons")
+						.store.index("tid, season")
+						.iterate(IDBKeyRange.lowerBound([SCHOOL_TID_OFFSET])),
+				fromCache: () => idb.cache.teamSeasons.getAllSchools(),
+				cacheByKey: () => idb.cache.teamSeasons.schoolsByKey(),
+				matches: (ts) => !isPro(ts),
+			};
+		}
+
+		if (selector.collegeSeason !== undefined) {
+			// Every school, single season
+			const season = selector.collegeSeason;
+			return {
+				fromDb: isSeasonInCache(season)
+					? undefined
+					: () =>
+							idb.league
+								.transaction("teamSeasons")
+								.store.index("season, tid")
+								.iterate(
+									IDBKeyRange.bound([season, SCHOOL_TID_OFFSET], [season, ""]),
+								),
+				fromCache: () =>
+					idb.cache.teamSeasons.indexGetAll("teamSeasonsBySeasonTid", [
+						[season, SCHOOL_TID_OFFSET],
+						[season, "Z"],
+					]),
+				cacheByKey: () => idb.cache.teamSeasons.schoolsByKey(),
+				matches: (ts) => ts.season === season && !isPro(ts),
 			};
 		}
 
@@ -46,17 +103,27 @@ class TeamSeasonsStore extends MergedStore<"teamSeasons", TeamSeasonsSelector> {
 							idb.league
 								.transaction("teamSeasons")
 								.store.index("season, tid")
-								.iterate(IDBKeyRange.bound([season], [season, ""])),
+								.iterate(
+									IDBKeyRange.bound(
+										[season],
+										[season, SCHOOL_TID_OFFSET],
+										false,
+										true,
+									),
+								),
 				fromCache: () =>
 					idb.cache.teamSeasons.indexGetAll("teamSeasonsBySeasonTid", [
 						[season],
 						[season, "Z"],
 					]),
-				matches: (ts) => ts.season === season,
+				matches: (ts) => ts.season === season && isPro(ts),
 			};
 		}
 
 		const { tid, season, seasons } = selector;
+		const cacheByKey = isSchoolTid(tid)
+			? () => idb.cache.teamSeasons.schoolsByKey()
+			: undefined;
 
 		if (season !== undefined) {
 			// Single team, single season
@@ -73,6 +140,7 @@ class TeamSeasonsStore extends MergedStore<"teamSeasons", TeamSeasonsSelector> {
 						[season, tid],
 						[season, tid],
 					]),
+				cacheByKey,
 				matches: (ts) => ts.tid === tid && ts.season === season,
 			};
 		}
@@ -91,6 +159,7 @@ class TeamSeasonsStore extends MergedStore<"teamSeasons", TeamSeasonsSelector> {
 						[tid, minSeason],
 						[tid, maxSeason],
 					]),
+				cacheByKey,
 				matches: (ts) =>
 					ts.tid === tid && ts.season >= minSeason && ts.season <= maxSeason,
 			};
@@ -108,6 +177,7 @@ class TeamSeasonsStore extends MergedStore<"teamSeasons", TeamSeasonsSelector> {
 					[tid],
 					[tid, "Z"],
 				]),
+			cacheByKey,
 			matches: (ts) => ts.tid === tid,
 		};
 	}

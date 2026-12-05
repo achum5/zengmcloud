@@ -1,4 +1,9 @@
 import {
+	legacyRid,
+	putLegacySchoolSeason,
+	putLegacySchoolSeasonInDb,
+} from "../../test/college/schoolSeasons.ts";
+import {
 	type LegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
@@ -11,14 +16,13 @@ import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
 	type CollegeGame,
-	type SchoolSeason,
+	type LegacySchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { collegeFeatsOf, isCollegeFeat } from "../core/collegeLevel/feats.ts";
 import { collegeLeagueStats } from "./collegeStats.ts";
 import {
@@ -96,8 +100,8 @@ const schoolSeason = (
 	lost: number,
 	season = SEASON,
 	tourneyRoundsWon = -1,
-): SchoolSeason => ({
-	rid: schoolSeasonRid(season, sid),
+): LegacySchoolSeason => ({
+	rid: legacyRid(season, sid),
 	sid,
 	season,
 	cid: cidOf(sid),
@@ -176,10 +180,10 @@ beforeEach(async () => {
 	for (const sid of [0, 1, 2, 3]) {
 		await idb.cache.schools.put(school(sid));
 	}
-	await idb.cache.schoolSeasons.put(schoolSeason(0, 28, 2, SEASON, 6));
-	await idb.cache.schoolSeasons.put(schoolSeason(1, 15, 15, SEASON, 5));
-	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
-	await idb.cache.schoolSeasons.put(schoolSeason(3, 5, 25));
+	await putLegacySchoolSeason(schoolSeason(0, 28, 2, SEASON, 6));
+	await putLegacySchoolSeason(schoolSeason(1, 15, 15, SEASON, 5));
+	await putLegacySchoolSeason(schoolSeason(2, 20, 10));
+	await putLegacySchoolSeason(schoolSeason(3, 5, 25));
 });
 
 const addSeason = async () => {
@@ -320,8 +324,8 @@ test("Statistical Feats page: the schools' feats, not the pros'", async () => {
 test("League Stats: each season's average school, or one school's seasons", async () => {
 	g.setWithoutSavingToDB("collegeDraftFrom", SEASON - 1);
 	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
-	await idb.league.put("schoolSeasons", schoolSeason(0, 20, 10, SEASON - 1));
-	await idb.league.put("schoolSeasons", schoolSeason(1, 10, 20, SEASON - 1));
+	await putLegacySchoolSeasonInDb(schoolSeason(0, 20, 10, SEASON - 1));
+	await putLegacySchoolSeasonInDb(schoolSeason(1, 10, 20, SEASON - 1));
 	await addSeason();
 
 	const all = await collegeLeagueStats({

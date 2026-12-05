@@ -489,11 +489,7 @@ import {
 	isSchoolTid,
 	sidOfTid,
 } from "../../common/college.ts";
-import {
-	clearCollegeNotes,
-	isCollegeNote,
-	setCollegeNote,
-} from "../core/collegeLevel/notes.ts";
+import { clearCollegeNotes } from "../core/collegeLevel/notes.ts";
 import {
 	collegeStayAction,
 	type CollegeStayAction,
@@ -5364,13 +5360,8 @@ const setNote = async (info: NoteInfo & { editedNote: string }) => {
 		return;
 	}
 
-	// (A school's season or a college game: the college level's stores.)
-	if (isCollegeNote(info)) {
-		await setCollegeNote(info as any, info.editedNote);
-		await toUI("realtimeUpdate", [noteUpdateEvents[info.type]]);
-		return;
-	}
-
+	// (A school's season and a college game are a pro team season and a pro
+	// game, found the same way.)
 	let cacheStore;
 	let object;
 	if (info.type === "draftPick") {

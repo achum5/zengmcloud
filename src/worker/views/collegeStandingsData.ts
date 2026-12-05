@@ -1,7 +1,12 @@
-import { schoolTid } from "../../common/college.ts";
+import { sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import { g, helpers } from "../util/index.ts";
-import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import {
+	getSchools,
+	getSchoolSeasons,
+	getSchoolTeamStats,
+	sumSchoolStats,
+} from "../core/collegeLevel/read.ts";
 import { orderConference } from "./collegeShared.ts";
 
 // The college level on the pro standings page (type "college"): each
@@ -14,10 +19,10 @@ const streakText = (streak: number) =>
 export const collegeStandings = async (season: number) => {
 	const schools = await getSchools();
 	const schoolSeasons = await getSchoolSeasons(season);
+	const teamStats = await getSchoolTeamStats(season);
 	// A conference deleted since shows only in the seasons it was played.
 	const confs = (g.get("collegeConfs") ?? []).filter(
-		(conf) =>
-			!conf.retired || schoolSeasons.some((ss) => ss.cid === conf.cid),
+		(conf) => !conf.retired || schoolSeasons.some((ss) => ss.cid === conf.cid),
 	);
 
 	const ranks = new Map<number, number>();
@@ -29,7 +34,7 @@ export const collegeStandings = async (season: number) => {
 	} else {
 		for (const ss of schoolSeasons) {
 			if (ss.rank !== undefined) {
-				ranks.set(ss.sid, ss.rank);
+				ranks.set(sidOfTid(ss.tid), ss.rank);
 			}
 		}
 	}
@@ -42,10 +47,12 @@ export const collegeStandings = async (season: number) => {
 			regionOf,
 		);
 		return ordered.map(({ row: ss, gb }, i) => {
-			const s = schools.get(ss.sid);
-			const gp = ss.gp;
+			const sid = sidOfTid(ss.tid);
+			const s = schools.get(sid);
+			const stats = sumSchoolStats(teamStats.get(sid));
+			const gp = stats.gp!;
 			return {
-				tid: schoolTid(ss.sid),
+				tid: ss.tid,
 				seasonAttrs: {
 					cid: conf.cid,
 					did: conf.cid,
@@ -83,8 +90,8 @@ export const collegeStandings = async (season: number) => {
 				},
 				stats: {
 					gp,
-					pts: gp > 0 ? ss.pts / gp : 0,
-					oppPts: gp > 0 ? ss.oppPts / gp : 0,
+					pts: gp > 0 ? stats.pts! / gp : 0,
+					oppPts: gp > 0 ? stats.oppPts! / gp : 0,
 				},
 				ats: "",
 				over500: "",
@@ -92,7 +99,7 @@ export const collegeStandings = async (season: number) => {
 				gb: { league: 0, conf: gb, div: gb },
 				// The rank column shows the Top 25 rank.
 				rank: {
-					playoffs: ranks.get(ss.sid) ?? 0,
+					playoffs: ranks.get(sid) ?? 0,
 					league: 0,
 					conf: i + 1,
 					div: i + 1,

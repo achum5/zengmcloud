@@ -73,7 +73,7 @@ const seasonBrackets = async (
 	}
 	const out: CollegeBracket[] = [];
 	const rows = await getSchoolSeasons(season);
-	if (a.tourneyRoundsWon >= 0 && b.tourneyRoundsWon >= 0) {
+	if (a.playoffRoundsWon >= 0 && b.playoffRoundsWon >= 0) {
 		const national = rebuildNational(rows);
 		if (national) {
 			out.push(national);
@@ -144,7 +144,7 @@ export const collegeRivalry = async (tid: number, opp: number) => {
 			postGames > 0 ||
 			// (Seasons from before h2h was kept, past the box scores.)
 			(!ss.h2hPost &&
-				(ss.tourneyRoundsWon >= 0 ||
+				(ss.playoffRoundsWon >= 0 ||
 					ss.secondSeed !== undefined ||
 					ss.confSeed !== undefined))
 		) {

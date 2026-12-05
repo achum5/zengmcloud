@@ -1,12 +1,21 @@
+import {
+	legacyRid,
+	putLegacySchoolSeason,
+	putSchoolSeason,
+	schoolSeasonOf,
+} from "../../../test/college/schoolSeasons.ts";
+import { sidOfTid } from "../../../common/college.ts";
 import { afterEach, assert, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
-import type { SchoolSeason } from "../../../common/collegeTypes.ts";
+import type {
+	LegacySchoolSeason,
+	SchoolSeason,
+} from "../../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { GameSim, player } from "../index.ts";
 import { playedAhead, sendAhead, setCollegeSimStarter } from "./helper.ts";
-import { schoolSeasonRid } from "./season.ts";
 import { simCollegeGames, withCollegeRules } from "./sim.ts";
 import { serveCollegeSim } from "./simGame.ts";
 
@@ -36,8 +45,8 @@ const setUp = async () => {
 	}
 	await resetCache({ players });
 	for (const sid of SIDS) {
-		const ss: SchoolSeason = {
-			rid: schoolSeasonRid(season, sid),
+		const ss: LegacySchoolSeason = {
+			rid: legacyRid(season, sid),
 			sid,
 			season,
 			cid: 0,
@@ -57,7 +66,7 @@ const setUp = async () => {
 			tourneyRoundsWon: -1,
 			confTourneyRoundsWon: 0,
 		};
-		await idb.cache.schoolSeasons.put(ss);
+		await putLegacySchoolSeason(ss);
 	}
 };
 
@@ -81,7 +90,12 @@ afterEach(() => {
 });
 
 const schoolSeasons = async () =>
-	new Map((await idb.cache.schoolSeasons.getAll()).map((ss) => [ss.sid, ss]));
+	new Map(
+		(await idb.cache.teamSeasons.getAllSchools()).map((ss) => [
+			sidOfTid(ss.tid),
+			ss as unknown as SchoolSeason,
+		]),
+	);
 
 test("games played on the second worker are saved like any other", async () => {
 	await setUp();
@@ -108,7 +122,7 @@ test("games played on the second worker are saved like any other", async () => {
 		assert.isAbove(home!.pts + away!.pts, 60);
 	}
 	for (const ss of (await schoolSeasons()).values()) {
-		assert.strictEqual(ss.gp, 1);
+		assert.strictEqual(ss.won + ss.lost, 1);
 	}
 });
 
@@ -121,11 +135,9 @@ test("a game sent before its school played again is played here", async () => {
 	];
 	await sendAhead(later, 0);
 	// School 0 plays a game that was never sent first.
-	const ss0 = (await idb.cache.schoolSeasons.get(
-		schoolSeasonRid(g.get("season"), 0),
-	))!;
-	ss0.gp += 1;
-	await idb.cache.schoolSeasons.put(ss0);
+	const ss0 = (await schoolSeasonOf(0, g.get("season")))!;
+	ss0.won += 1;
+	await putSchoolSeason(ss0);
 
 	const ahead = await playedAhead(later, await schoolSeasons());
 	assert.deepEqual([...ahead.keys()], [4]);

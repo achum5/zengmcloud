@@ -14,6 +14,8 @@ import {
 	getCollegeSeasonLines,
 	getSchools,
 	getSchoolSeasons,
+	getSchoolTeamStats,
+	sumSchoolStats,
 } from "../core/collegeLevel/read.ts";
 import { collegeLinesOf } from "../core/collegeLevel/stats.ts";
 import { idb } from "../db/index.ts";
@@ -43,7 +45,7 @@ export const totalsOf = (line: CollegeLine) => {
 export const schoolGpOf = (schoolSeasons: SchoolSeason[]) => {
 	const gp = new Map<number, number>();
 	for (const ss of schoolSeasons) {
-		gp.set(ss.sid, ss.gp);
+		gp.set(sidOfTid(ss.tid), ss.won + ss.lost);
 	}
 	return gp;
 };
@@ -129,9 +131,16 @@ export const collegeTeamStats = async ({
 	const stats = statsTable.stats as TeamStatAttr[];
 	const schools = await getSchools();
 	const schoolSeasons = (await getSchoolSeasons(season)).filter(
-		(ss) => ss.gp > 0,
+		(ss) => ss.won + ss.lost > 0,
 	);
-	const fromBoxes = schoolSeasons.some((ss) => !ss.stats)
+	// Its team stats rows, as a pro team's. Seasons saved before the rows had
+	// every stat (only points then) are added up from the box scores kept.
+	const teamStatsRows = await getSchoolTeamStats(season);
+	const totalsOf = (sid: number) => sumSchoolStats(teamStatsRows.get(sid));
+	const fromBoxes = schoolSeasons.some((ss) => {
+		const totals = totalsOf(sidOfTid(ss.tid));
+		return totals.gp > 0 && !totals.fga;
+	})
 		? await totalsFromBoxScores(season)
 		: undefined;
 
@@ -159,22 +168,30 @@ export const collegeTeamStats = async ({
 
 	const teams = [];
 	for (const ss of schoolSeasons) {
-		const school = schools.get(ss.sid);
-		const totals =
-			ss.stats && ss.oppStats
-				? { stats: ss.stats, oppStats: ss.oppStats, overtimes: ss.overtimes }
-				: fromBoxes?.get(ss.sid);
-		if (!school || !totals) {
-			continue;
+		const school = schools.get(sidOfTid(ss.tid));
+		const rowTotals = totalsOf(sidOfTid(ss.tid));
+		let ts: Record<string, number> | undefined;
+		if (rowTotals.gp > 0 && rowTotals.fga) {
+			ts = rowTotals;
+		} else {
+			const totals = fromBoxes?.get(sidOfTid(ss.tid));
+			if (totals) {
+				ts = {
+					gp: ss.won + ss.lost,
+					min:
+						5 *
+						(COLLEGE_GAME_LENGTH * (ss.won + ss.lost) +
+							5 * (totals.overtimes ?? 0)),
+				};
+				for (const [i, key] of COLLEGE_TEAM_STATS.entries()) {
+					ts[key] = totals.stats[i] ?? 0;
+					ts[`opp${key.charAt(0).toUpperCase()}${key.slice(1)}`] =
+						totals.oppStats[i] ?? 0;
+				}
+			}
 		}
-		const ts: Record<string, number> = {
-			gp: ss.gp,
-			min: 5 * (COLLEGE_GAME_LENGTH * ss.gp + 5 * (totals.overtimes ?? 0)),
-		};
-		for (const [i, key] of COLLEGE_TEAM_STATS.entries()) {
-			ts[key] = totals.stats[i] ?? 0;
-			ts[`opp${key.charAt(0).toUpperCase()}${key.slice(1)}`] =
-				totals.oppStats[i] ?? 0;
+		if (!school || !ts) {
+			continue;
 		}
 		const processed = team.processStats(
 			ts as unknown as TeamStats,
@@ -185,9 +202,9 @@ export const collegeTeamStats = async ({
 		if (typeof processed.pace === "number") {
 			processed.pace *= paceScale;
 		}
-		const ageList = ages.get(ss.sid) ?? [];
+		const ageList = ages.get(sidOfTid(ss.tid)) ?? [];
 		teams.push({
-			tid: schoolTid(ss.sid),
+			tid: ss.tid,
 			seasonAttrs: {
 				abbrev: school.abbrev,
 				region: school.region,
