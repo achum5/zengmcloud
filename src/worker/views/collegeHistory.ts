@@ -1,4 +1,4 @@
-import { sidOfTid } from "../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import { decodeStatsRow } from "../../common/collegeBox.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
@@ -23,7 +23,7 @@ import { collegePerOf } from "./collegeShared.ts";
 // round in bigger fields doesn't count, see SchoolSeason).
 export const SCHOOL_TOURNEY_ROUNDS = 6;
 
-const HISTORY_STATS = ["gp", "min", "pts", "trb", "ast", "per"] as const;
+export const HISTORY_STATS = ["gp", "min", "pts", "trb", "ast", "per"] as const;
 
 // "made regional finals", "national champions", "won the Invitational", as
 // the page shows a pro team's playoff run.
@@ -50,56 +50,22 @@ export const schoolRoundsWonText = (ss: SchoolSeason) => {
 	return "";
 };
 
-export const schoolHistory = async (tid: number) => {
-	const sid = sidOfTid(tid);
-	const schools = await getSchools();
-	const school = schools.get(sid);
-	if (!school) {
-		return { errorMessage: "Invalid team ID." };
-	}
-
-	const schoolSeasons = await getSchoolSeasonsOf(sid);
-
-	// Team seasons as getHistoryTeam takes them: the national tournament
-	// for the playoffs.
-	const teamSeasons = schoolSeasons.map((ss) => ({
-		season: ss.season,
-		won: ss.won,
-		lost: ss.lost,
-		tied: 0,
-		otl: 0,
-		playoffRoundsWon: ss.tourneyRoundsWon,
-		region: school.region,
-		name: school.name,
-		tid,
-		abbrev: school.abbrev,
-		colors: school.colors ?? DEFAULT_TEAM_COLORS,
-		imgURL: schoolLogo(school),
-		gp: ss.gp,
-	}));
-	const teamHistory = getHistoryTeam(teamSeasons as any, new Map(), {
-		numPlayoffRounds: SCHOOL_TOURNEY_ROUNDS,
-		roundsWonText: (season) => {
-			const ss = schoolSeasons.find((row) => row.season === season);
-			return ss ? schoolRoundsWonText(ss) : "";
-		},
-	});
-
-	const titleSeasons = new Set(
-		schoolSeasons
-			.filter((ss) => ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS)
-			.map((ss) => ss.season),
-	);
-
-	// Every player's lines at this school, season by season.
+// Every player who played in these school seasons, with his lines in them
+// summed, in the shape the Team History page's Players table takes. Marked
+// as on the team (his "tid" the school's) if he's still at markSid.
+export const schoolSeasonPlayers = async (
+	schoolSeasons: { sid: number; season: number }[],
+	titleSeasons: Set<number>,
+	markSid: number | undefined,
+) => {
 	type Line = ReturnType<typeof decodeStatsRow> & { per: number };
 	const linesByPid = new Map<number, Line[]>();
-	for (const ss of schoolSeasons) {
-		const rows = await getSchoolStats(sid, ss.season);
+	for (const { sid, season } of schoolSeasons) {
+		const rows = await getSchoolStats(sid, season);
 		if (rows.length === 0) {
 			continue;
 		}
-		const perOf = await collegePerOf(ss.season);
+		const perOf = await collegePerOf(season);
 		for (const row of rows) {
 			const line = decodeStatsRow(row);
 			if (line.gp <= 0) {
@@ -144,8 +110,13 @@ export const schoolHistory = async (tid: number) => {
 			firstName: p.firstName,
 			lastName: p.lastName,
 			injury: p.injury,
-			// Still at this school: its "tid", so the page marks him.
-			tid: p.school?.sid === sid && p.school.exit === undefined ? tid : p.tid,
+			// Still at the marked school: its "tid", so the page marks him.
+			tid:
+				markSid !== undefined &&
+				p.school?.sid === markSid &&
+				p.school.exit === undefined
+					? schoolTid(markSid)
+					: p.tid,
 			hof: p.hof,
 			watch: p.watch,
 			jerseyNumber: undefined,
@@ -164,10 +135,59 @@ export const schoolHistory = async (tid: number) => {
 			retirableJerseyNumbers: {},
 		});
 	}
+	return addFirstNameShort(players);
+};
+
+export const schoolHistory = async (tid: number) => {
+	const sid = sidOfTid(tid);
+	const schools = await getSchools();
+	const school = schools.get(sid);
+	if (!school) {
+		return { errorMessage: "Invalid team ID." };
+	}
+
+	const schoolSeasons = await getSchoolSeasonsOf(sid);
+
+	// Team seasons as getHistoryTeam takes them: the national tournament
+	// for the playoffs.
+	const teamSeasons = schoolSeasons.map((ss) => ({
+		season: ss.season,
+		won: ss.won,
+		lost: ss.lost,
+		tied: 0,
+		otl: 0,
+		playoffRoundsWon: ss.tourneyRoundsWon,
+		region: school.region,
+		name: school.name,
+		tid,
+		abbrev: school.abbrev,
+		colors: school.colors ?? DEFAULT_TEAM_COLORS,
+		imgURL: schoolLogo(school),
+		gp: ss.gp,
+	}));
+	const teamHistory = getHistoryTeam(teamSeasons as any, new Map(), {
+		numPlayoffRounds: SCHOOL_TOURNEY_ROUNDS,
+		roundsWonText: (season) => {
+			const ss = schoolSeasons.find((row) => row.season === season);
+			return ss ? schoolRoundsWonText(ss) : "";
+		},
+	});
+
+	const titleSeasons = new Set(
+		schoolSeasons
+			.filter((ss) => ss.tourneyRoundsWon >= SCHOOL_TOURNEY_ROUNDS)
+			.map((ss) => ss.season),
+	);
+
+	const players = await schoolSeasonPlayers(
+		schoolSeasons.map((ss) => ({ sid, season: ss.season })),
+		titleSeasons,
+		sid,
+	);
 
 	return {
 		...teamHistory,
-		players: addFirstNameShort(players),
+		players,
 		stats: HISTORY_STATS,
 		tid,
 		retiredJerseyNumbers: [],

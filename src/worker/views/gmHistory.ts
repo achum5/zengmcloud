@@ -10,15 +10,29 @@ import {
 } from "./teamHistory.ts";
 import { getPlayoffsByConfBySeason } from "./frivolitiesTeamSeasons.ts";
 import { defineView } from "../util/defineView.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeCoachHistory } from "./collegeCoachHistory.ts";
 
 export default defineView({
 	id: "gmHistory",
-	load: async ({ updateEvents }) => {
+	// gm_history/college: the schools this device's user coached
+	// (collegeCoachHistory.ts).
+	processInputs: (params: RouteParams<"gmHistory">) => ({
+		college: params.level === "college" && !!g.get("collegeLevel"),
+	}),
+	load: async ({ inputs, prevInputs, updateEvents }) => {
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("gameSim") ||
-			updateEvents.has("gameAttributes")
+			updateEvents.has("gameAttributes") ||
+			inputs.college !== prevInputs?.college
 		) {
+			if (inputs.college) {
+				// (Its players in the shape the page takes, as a school's Team
+				// History is.)
+				return (await collegeCoachHistory()) as never;
+			}
+
 			// (A game still being played live on somebody's screen isn't in this
 			// season's line yet.)
 			const liveShown = await getLiveShown();
@@ -124,6 +138,8 @@ export default defineView({
 				players: addFirstNameShort(players),
 				stats: historyStats,
 				teamHistories,
+				college: false,
+				tid: undefined as number | undefined,
 			};
 		}
 	},

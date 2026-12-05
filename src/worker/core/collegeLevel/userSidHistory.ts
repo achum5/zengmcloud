@@ -1,0 +1,32 @@
+import { g } from "../../util/index.ts";
+
+type Row = { start: number; sid: number | undefined };
+
+// The schools this device's user coached (userSidHistory), oldest first.
+//
+// Its rows have a "start", like a setting that changes by season, and until
+// stage 33 g.get and setGameAttributes took it for one: g.get read the
+// missing "value" of its last row, and a later switch was stored wrapped,
+// {start, value: [rows]}, after the rows already there. So rows can hold
+// rows; flattened in order, the later list wins for a season.
+export const getUserSidHistory = (): Row[] => {
+	const bySeason = new Map<number, Row>();
+	const add = (rows: unknown) => {
+		if (!Array.isArray(rows)) {
+			return;
+		}
+		for (const row of rows) {
+			if (!row || typeof row !== "object") {
+				continue;
+			}
+			if (typeof row.start === "number" && "sid" in row) {
+				bySeason.set(row.start, { start: row.start, sid: row.sid });
+			}
+			if (Array.isArray(row.value)) {
+				add(row.value);
+			}
+		}
+	};
+	add(g.getRaw("userSidHistory"));
+	return [...bySeason.values()].sort((a, b) => a.start - b.start);
+};

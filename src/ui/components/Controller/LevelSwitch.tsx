@@ -290,6 +290,18 @@ const statsPageUrl = (
 			toCollege ? "college" : "regularSeason",
 		]);
 	}
+	if (idLoaded === "gmHistory") {
+		return helpers.leagueUrl(
+			toCollege ? ["gm_history", "college"] : ["gm_history"],
+		);
+	}
+	if (idLoaded === "exportPlayers") {
+		return helpers.leagueUrl(
+			toCollege
+				? ["export_players", season, "college"]
+				: ["export_players", season],
+		);
+	}
 	if (idLoaded === "exportStats") {
 		return helpers.leagueUrl(
 			toCollege ? ["export_stats", "college"] : ["export_stats"],

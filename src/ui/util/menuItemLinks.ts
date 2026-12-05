@@ -77,6 +77,10 @@ export const forSchool = <
 	if (collegeTeamTid === undefined || menuItem.type !== "link") {
 		return menuItem;
 	}
+	if (menuItem.collegePath) {
+		// (forCollegeSide opens its college version.)
+		return menuItem;
+	}
 	if (!menuItem.schoolTeam || !Array.isArray(menuItem.path)) {
 		return null;
 	}
@@ -102,7 +106,11 @@ export const forCollegeSide = <
 		return menuItem;
 	}
 	if (menuItem.collegePath) {
-		return { ...menuItem, path: menuItem.collegePath } as T;
+		return {
+			...menuItem,
+			path: menuItem.collegePath,
+			text: menuItem.collegeText ?? menuItem.text,
+		} as T;
 	}
 	if (menuItem.schoolTeam && Array.isArray(menuItem.path)) {
 		return {

@@ -1,4 +1,5 @@
 import { PLAYER } from "../../common/constants.ts";
+import { getUserSidHistory } from "../core/collegeLevel/userSidHistory.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import { schoolTid } from "../../common/college.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
@@ -21,7 +22,7 @@ import {
 // Seasons each school was coached from this device (like g.get("userTid",
 // season) for a team): the school it coached at the end of each season.
 export const userSidOf = (season: number) => {
-	const history = g.get("userSidHistory") ?? [];
+	const history = getUserSidHistory();
 	let sid: number | undefined;
 	let found = false;
 	for (const row of history) {

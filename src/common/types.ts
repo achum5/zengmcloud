@@ -1796,8 +1796,9 @@ export type MenuItemLink = {
 	// league running its college level, it opens the school's (LevelSwitch).
 	schoolTeam?: true;
 	// A league page with a college version: the path it opens on the college
-	// side.
+	// side (and its name there, if it has another).
 	collegePath?: LeagueUrlParts;
+	collegeText?: string;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;

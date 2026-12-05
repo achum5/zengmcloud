@@ -31,7 +31,9 @@ const g: GameAttributes & {
 			// @ts-expect-error
 			const gameAttribute = g[key];
 
-			if (gameAttributeHasHistory(gameAttribute)) {
+			// (userSidHistory's rows have a start too, but it's a plain list:
+			// collegeLevel/userSidHistory.ts.)
+			if (gameAttributeHasHistory(gameAttribute) && key !== "userSidHistory") {
 				// Return value from row with highest starting season that is still <= the current season
 				const season2 = season === "current" ? (g as any).season : season;
 
@@ -100,7 +102,7 @@ export const wrapNewValueIfCurrentlyWrapped = <
 ) => {
 	const gameAttribute = gameAttributes[key];
 
-	if (!gameAttributeHasHistory(gameAttribute)) {
+	if (!gameAttributeHasHistory(gameAttribute) || key === "userSidHistory") {
 		return value;
 	}
 

@@ -1,3 +1,4 @@
+import { getUserSidHistory } from "./userSidHistory.ts";
 import {
 	autoSchoolLevel,
 	schoolFacilitiesEffect,
@@ -1273,7 +1274,7 @@ export const schoolRecruitAction = async (
 			sids.add(action.sid);
 		}
 		const season = g.get("season");
-		const history = g.get("userSidHistory") ?? [];
+		const history = getUserSidHistory();
 		await league.setGameAttributes({
 			collegeUserSids: [...sids],
 			userSid: action.sid,

@@ -408,6 +408,8 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				pro: true,
 				path: ["gm_history"],
+				collegePath: ["gm_history", "college"],
+				collegeText: "Coach History",
 				text: "GM History",
 			},
 			{
@@ -1160,6 +1162,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["export_players"],
+				collegePath: ["export_players", "current", "college"],
 				text: "Import/Export Players",
 			},
 			{

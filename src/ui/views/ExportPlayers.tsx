@@ -72,7 +72,10 @@ export const exportPlayers = async (
 	await readableStream.pipeThrough(new TextEncoderStream()).pipeTo(fileStream);
 };
 
-const ExportPlayers = ({ players, season }: View<"exportPlayers">) => {
+// The college side's options (export_players/:season/college).
+const COLLEGE_LEVEL = [{ key: "college", label: "College" }];
+
+const ExportPlayers = ({ college, players, season }: View<"exportPlayers">) => {
 	const {
 		challengeNoRatings,
 		gender,
@@ -93,7 +96,18 @@ const ExportPlayers = ({ players, season }: View<"exportPlayers">) => {
 	useTitleBar({
 		title: "Export Players",
 		dropdown: {
-			fields: [{ key: "season", options: { type: "seasons" }, value: season }],
+			fields: [
+				{ key: "season", options: { type: "seasons" }, value: season },
+				...(college
+					? [
+							{
+								key: "level",
+								options: COLLEGE_LEVEL,
+								value: "college",
+							} as const,
+						]
+					: []),
+			],
 			view: "exportPlayers",
 		},
 	});
@@ -108,15 +122,22 @@ const ExportPlayers = ({ players, season }: View<"exportPlayers">) => {
 		clearSelectedRows();
 	}, [season, clearSelectedRows]);
 
+	const teamCol = college ? "School" : "Team";
 	const cols = getCols(["Name", "Pos", "Age", "Team", "Ovr", "Pot", ""], {
 		Name: {
 			width: "100%",
+		},
+		Team: {
+			title: teamCol,
 		},
 	});
 
 	const cols2 = getCols(["#", "Name", "Pos", "Age", "Team", "Ovr", "Pot", ""], {
 		Name: {
 			width: "100%",
+		},
+		Team: {
+			title: teamCol,
 		},
 	});
 
@@ -137,7 +158,13 @@ const ExportPlayers = ({ players, season }: View<"exportPlayers">) => {
 			}),
 			p.ratings.pos,
 			p.age,
-			<a href={helpers.leagueUrl(["roster", `${p.abbrev}_${p.tid}`, season])}>
+			<a
+				href={helpers.leagueUrl([
+					"roster",
+					`${p.abbrev}_${p.teamTid ?? p.tid}`,
+					season,
+				])}
+			>
 				{p.abbrev}
 			</a>,
 			showRatings ? p.ratings.ovr : null,

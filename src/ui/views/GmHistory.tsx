@@ -11,11 +11,13 @@ import { Championships } from "./TeamHistory/Championships.tsx";
 const GmHistory = ({
 	bestRecord,
 	championships,
+	college: collegeSide,
 	finalsAppearances,
 	players,
 	playoffAppearances,
 	stats,
 	teamHistories,
+	tid,
 	totalLost,
 	totalTied,
 	totalOtl,
@@ -25,23 +27,41 @@ const GmHistory = ({
 }: View<"gmHistory">) => {
 	const { college, userTid } = useLocal(["college", "userTid"]);
 	useTitleBar({
-		title: college ? "Coach History" : "GM History",
+		title: college || collegeSide ? "Coach History" : "GM History",
 	});
 
 	const showOverall = teamHistories.length !== 1;
 
 	return (
 		<>
-			<p>
-				More:{" "}
-				<a href={helpers.leagueUrl(["team_records", "by_team", "your_teams"])}>
-					Your Team Records
-				</a>{" "}
-				|{" "}
-				<a href={helpers.leagueUrl(["draft_team_history", "your_teams"])}>
-					Your Draft Picks
-				</a>
-			</p>
+			{collegeSide ? (
+				<p>
+					More:{" "}
+					<a
+						href={helpers.leagueUrl([
+							"team_records",
+							"by_team",
+							"your_teams",
+							"college",
+						])}
+					>
+						Your Team Records
+					</a>
+				</p>
+			) : (
+				<p>
+					More:{" "}
+					<a
+						href={helpers.leagueUrl(["team_records", "by_team", "your_teams"])}
+					>
+						Your Team Records
+					</a>{" "}
+					|{" "}
+					<a href={helpers.leagueUrl(["draft_team_history", "your_teams"])}>
+						Your Draft Picks
+					</a>
+				</p>
+			)}
 
 			<div className="row">
 				<div className="col-sm-5 col-md-3">
@@ -94,7 +114,7 @@ const GmHistory = ({
 					})}
 				</div>
 				<div className="col-sm-7 col-md-9 mt-3 mt-sm-0">
-					{college ? null : (
+					{college || collegeSide ? null : (
 						<>
 							<p>
 								This GM History page is similar to the{" "}
@@ -123,7 +143,12 @@ const GmHistory = ({
 						history={teamHistories.flatMap((row) => row.history)}
 					/>
 					<HideableSection title="Players">
-						<Players gmHistory players={players} stats={stats} tid={userTid} />
+						<Players
+							gmHistory
+							players={players}
+							stats={stats}
+							tid={tid ?? userTid}
+						/>
 					</HideableSection>
 				</div>
 			</div>
