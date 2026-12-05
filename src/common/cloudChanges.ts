@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1062,
+		date: "2026-12-05",
+		text: "3D games: even more of every game is now played with the moves learned from NBA tracking. Fouls away from the ball, steals, passes thrown away and shots taken right after the ball is brought up were still acted out by the old scripted plays. Now they play out like every other possession, with the defender who grabs, steals or gets caught brought over in time. The old script went from about a tenth of half-court play to under 3%.",
+	},
+	{
 		n: 1061,
 		date: "2026-12-05",
 		text: "3D games run smoother on phones in the middle of a game. The players' jersey numbers and names now use a small fraction of the graphics memory they did, about 40 to 60 MB less, and are only kept at full size while a player is close up. They look exactly the same.",

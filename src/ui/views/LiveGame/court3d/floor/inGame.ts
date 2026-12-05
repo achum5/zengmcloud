@@ -102,6 +102,11 @@ const LEAST = 3500;
 // (The learned engine plays the whole of the half court: from as soon as it
 // can have it.)
 const LEARNED_LEAD = 24_000;
+// (And from the end of the break on, however soon the shot: up quick out of
+// it, the half court before it is the engine's too, not the director's.)
+const LEARNED_LEAST = 1000;
+// (The learned engine's frames, ms apart.)
+const FRAME_MS = 100;
 const FRONT = 38;
 const HALF = 48;
 // Looked for a start this often (ms) on from the earliest.
@@ -137,7 +142,11 @@ export type ShotWindow = {
 		thief?: number;
 		by: number;
 		air?: number;
-		on?: { pid: number; at: Pt };
+		// (`to`: the man he is on, if not the man with it - held off the
+		// ball.)
+		// (`spot`: on to where the director has him, not on a man - the
+		// pass he jumps.)
+		on?: { pid: number; at: Pt; to?: number; spot?: true };
 	};
 };
 
@@ -226,6 +235,7 @@ export const shotWindows = (
 	// (Blocked shots and fouled misses too - the learned engine's: the man
 	// who blocks or fouls him on him as it goes up.)
 	cut = false,
+	least = LEAST,
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
@@ -308,7 +318,7 @@ export const shotWindows = (
 			continue;
 		}
 		let ta: number | undefined;
-		for (let t = lo; t <= release - LEAST; t += START_STEP) {
+		for (let t = lo; t <= release - least; t += START_STEP) {
 			if (canStart(tl, team, t)) {
 				ta = t;
 				break;
@@ -344,6 +354,11 @@ export const lossWindows = (
 	tl: CourtTimeline,
 	events: readonly RawEvent[],
 	lead = LEAD,
+	least = LEAST,
+	// (The learned engine's: up to the throw or the poke - the man with it
+	// kept it till then - and the thief on to where the director has him
+	// for it.)
+	toThrow = false,
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
@@ -373,6 +388,7 @@ export const lossWindows = (
 					);
 		let lose: NonNullable<ShotWindow["lose"]>;
 		let ender: number | undefined;
+		let stripped: boolean | undefined;
 		if (fly && fly.kind === "fly") {
 			// (Poked off him: the thief's hand at it as it goes - see the
 			// director's poke. Otherwise a pass he got to, short or long.)
@@ -383,9 +399,12 @@ export const lossWindows = (
 					(a) =>
 						a.anim === "poke" && a.t0 >= fly.t1 - 600 && a.t0 <= fly.t1 + 100,
 				);
-			lose = poked
-				? { how: "strip", thief, by: fly.t1 }
-				: { how: "pick", thief, by: fly.t1, air };
+			lose = toThrow
+				? { how: "keep", by: fly.t0 }
+				: poked
+					? { how: "strip", thief, by: fly.t1 }
+					: { how: "pick", thief, by: fly.t1, air };
+			stripped = poked === true;
 			ender = victim;
 			if (holderAt(tl, fly.t0 - 1) !== victim) {
 				continue;
@@ -393,6 +412,27 @@ export const lossWindows = (
 		} else {
 			lose = { how: "keep", by: b.actionStart };
 			ender = holderAt(tl, b.actionStart - 1);
+			// (Thrown away - out of bounds, off a man's hands: the learned
+			// engine's up to the throw, his till then.)
+			const away = toThrow
+				? tl.ball.findLast(
+						(s) =>
+							s.kind === "fly" &&
+							s.t0 < b.actionStart &&
+							s.t0 > b.actionStart - THROWN,
+					)
+				: undefined;
+			if (
+				ender === undefined &&
+				thief === undefined &&
+				away?.kind === "fly" &&
+				"pid" in away.from &&
+				away.from.pid === victim &&
+				holderAt(tl, away.t0 - 1) === victim
+			) {
+				lose = { how: "keep", by: away.t0 };
+				ender = victim;
+			}
 		}
 		const L = lose.by;
 		const team = ender === undefined ? undefined : tl.tracks.get(ender)?.team;
@@ -439,7 +479,14 @@ export const lossWindows = (
 				if (!onAt) {
 					continue;
 				}
-				lose = { ...lose, on: { pid: on, at: onAt } };
+				lose = {
+					...lose,
+					on: {
+						pid: on,
+						at: onAt,
+						...(fly && stripped === false ? { spot: true as const } : {}),
+					},
+				};
 			}
 		}
 		const prev = beats[bi - 1];
@@ -450,7 +497,7 @@ export const lossWindows = (
 			}
 		}
 		let ta: number | undefined;
-		for (let t = lo; t <= L - LEAST; t += START_STEP) {
+		for (let t = lo; t <= L - least; t += START_STEP) {
 			if (canStart(tl, team, t)) {
 				ta = t;
 				break;
@@ -465,7 +512,7 @@ export const lossWindows = (
 		const d = Math.hypot(at.x - rimX(team), at.y - COURT_H / 2);
 		const kind: Kind =
 			d <= 9 ||
-			(lose.how === "strip" && d < 16) ||
+			(stripped && d < 16) ||
 			(lose.how === "keep" && call === "offensive" && ender === victim)
 				? "rim"
 				: d < 21
@@ -486,14 +533,18 @@ export const lossWindows = (
 	return out;
 };
 
-// THE FOULS ON THE MAN WITH IT the learned engine plays up to (a reach, a
-// hack - no shot up): kept, as a turnover is, by him till the whistle - and
-// the man who fouls him on him, where the director has him at it. A foul
-// away from the ball stays the director's.
+// (Thrown away no longer than this before the game takes it, ms.)
+const THROWN = 2500;
+
+// THE FOULS the learned engine plays up to (a reach, a hack - no shot up):
+// kept, as a turnover is, by the man with it till the whistle - and the man
+// who fouls on him, where the director has him at it. Away from the ball,
+// the man he grabs: him on that man as it goes (Result.on's `to`).
 export const foulWindows = (
 	tl: CourtTimeline,
 	events: readonly RawEvent[],
 	lead = LEAD,
+	least = LEAST,
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
@@ -519,8 +570,28 @@ export const foulWindows = (
 		}
 		const at = floorSpotOf(tl.tracks.get(ender)!, L);
 		const onAt = floorSpotOf(fTr, L);
-		if (!at || !onAt || Math.hypot(at.x - onAt.x, at.y - onAt.y) > FOUL_ON) {
+		if (!at || !onAt) {
 			continue;
+		}
+		// (Away from the ball: the man of theirs he has hold of, nearest
+		// him as the director has it.)
+		let to: number | undefined;
+		if (Math.hypot(at.x - onAt.x, at.y - onAt.y) > FOUL_ON) {
+			let best = FOUL_ON;
+			for (const tr of tl.tracks.values()) {
+				const q =
+					tr.pid >= 0 && tr.pid !== ender && tr.team === team
+						? floorSpotOf(tr, L)
+						: undefined;
+				const d = q ? Math.hypot(q.x - onAt.x, q.y - onAt.y) : Infinity;
+				if (d <= best) {
+					best = d;
+					to = tr.pid;
+				}
+			}
+			if (to === undefined) {
+				continue;
+			}
 		}
 		const prev = beats[bi - 1];
 		let lo = Math.max(L - lead, prev ? prev.end : -Infinity);
@@ -530,7 +601,7 @@ export const foulWindows = (
 			}
 		}
 		let ta: number | undefined;
-		for (let t = lo; t <= L - LEAST; t += START_STEP) {
+		for (let t = lo; t <= L - least; t += START_STEP) {
 			if (canStart(tl, team, t)) {
 				ta = t;
 				break;
@@ -549,7 +620,11 @@ export const foulWindows = (
 			release: L,
 			at,
 			ta,
-			lose: { how: "keep", by: L, on: { pid: fTr.pid, at: onAt } },
+			lose: {
+				how: "keep",
+				by: L,
+				on: { pid: fTr.pid, at: onAt, ...(to !== undefined ? { to } : {}) },
+			},
 		});
 	}
 	return out;
@@ -1541,6 +1616,8 @@ export const spliceFloor = (
 	// (And the man in on it - the ball poked loose to him, scooped up where
 	// the floor has him.)
 	const onPid = win.lose?.how === "keep" ? win.lose.on?.pid : undefined;
+	// (Held off the ball: the man he has hold of too.)
+	const toPid = win.lose?.how === "keep" ? win.lose.on?.to : undefined;
 	const onTr = onPid === undefined ? undefined : tl.tracks.get(onPid);
 	const onWas = onTr ? floorSpotOf(onTr, R) : undefined;
 	// (The frame at or last before t.)
@@ -1991,7 +2068,7 @@ export const spliceFloor = (
 		// he does it: the director's path moved over to him till that is
 		// done, then eased back onto it.
 		let heldTill: number | undefined;
-		if (pid === keepTr?.pid || pid === onPid) {
+		if (pid === keepTr?.pid || pid === onPid || pid === toPid) {
 			heldTill = R + HELD_LEAST;
 			for (const a of tr.acts) {
 				if (a.t0 >= R - 400 && a.t0 <= R + 2500) {
@@ -3119,7 +3196,7 @@ export const spliceFloor = (
 // THE GAME'S SHOTS PLAYED ON THE FLOOR: each the floor can get to the
 // engine's word - the shooter there, on the tick - put in. With the learned
 // engine's weights (see learned/), its shots by it instead, the whole of each
-// half-court possession; its turnovers stay the director's.
+// half-court possession - and its turnovers and fouls, up to them.
 export const withFloor = (
 	tl: CourtTimeline & { from?: number },
 	events: readonly RawEvent[],
@@ -3143,9 +3220,11 @@ export const withFloor = (
 	const wins = (
 		nets
 			? [
-					...shotWindows(tl, events, LEARNED_LEAD, true),
-					...lossWindows(tl, events, LEARNED_LEAD).filter(learnedLoss),
-					...foulWindows(tl, events, LEARNED_LEAD),
+					...shotWindows(tl, events, LEARNED_LEAD, true, LEARNED_LEAST),
+					...lossWindows(tl, events, LEARNED_LEAD, LEARNED_LEAST, true).filter(
+						learnedLoss,
+					),
+					...foulWindows(tl, events, LEARNED_LEAD, LEARNED_LEAST),
 				]
 			: [...shotWindows(tl, events), ...lossWindows(tl, events)]
 	)
@@ -3153,16 +3232,27 @@ export const withFloor = (
 		.sort((a, b) => a.ta - b.ta);
 	for (const first of wins) {
 		if (nets) {
-			const ta = learnedTa(first);
-			const ten = tenAt(tl, ta);
-			const h = holderAt(tl, ta);
+			// (From where it was found - or, with a window before it laid in
+			// since, the ball in the air there now, from as soon after as it
+			// is in a man's hands again: not left to the director.)
+			let ta = learnedTa(first);
+			let ten = tenAt(tl, ta);
+			let h = holderAt(tl, ta);
+			while (
+				(!ten || h === undefined) &&
+				ta + FRAME_MS <= first.release - LEARNED_LEAST
+			) {
+				ta += FRAME_MS;
+				ten = tenAt(tl, ta);
+				h = holderAt(tl, ta);
+			}
 			const frames =
 				ten && h !== undefined
 					? learnedFrames(
 							nets,
 							tl,
 							players,
-							first,
+							{ ...first, ta },
 							ten,
 							h,
 							seed * 1009 + first.beat,

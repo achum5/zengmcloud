@@ -144,6 +144,11 @@ export type LearnedResult = {
 	// it, or fouls him (index into men): he closes out on him as the man on
 	// him does, at the near end of NBA men's (ON_U), whoever he was on.
 	on?: number;
+	// Whom he has to be on, if not the shooter: the man he fouls away from
+	// the ball, held on his way somewhere (index into men).
+	onTo?: number;
+	// Or where he has to be, not on a man: in the lane of the pass he jumps.
+	onAt?: [number, number];
 };
 
 // (The man who blocks or fouls the shot: on his way to him from this long
@@ -730,6 +735,8 @@ export const playLearned = (
 	const hustleRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	const hustle = Array.from({ length: 10 }, () => hustleRng.normal());
 	const onShooter = r.on ?? -1;
+	const onTo = r.onTo ?? r.shooter;
+	const onAt = r.onAt;
 	const C4 = N.vocab; // nVocab x 4 x 2
 	const K = N.nVocab;
 	// (The farthest any move ends from where it starts - and is, a tenth at
@@ -2035,10 +2042,14 @@ export const playLearned = (
 					(i === onShooter && toRel <= ON_FROM))
 			) {
 				cH = Math.min(AHEAD, toRel);
+				// (On the shooter - or, the man in on it, on whom he has to be.)
+				const to = i === onShooter ? onTo : shooter;
+				const spot = i === onShooter ? onAt : undefined;
 				const apart = (f: number) =>
 					Math.hypot(
-						gen[(f * 10 + i) * 2]! - gen[(f * 10 + shooter) * 2]!,
-						gen[(f * 10 + i) * 2 + 1]! - gen[(f * 10 + shooter) * 2 + 1]!,
+						gen[(f * 10 + i) * 2]! - (spot?.[0] ?? gen[(f * 10 + to) * 2]!),
+						gen[(f * 10 + i) * 2 + 1]! -
+							(spot?.[1] ?? gen[(f * 10 + to) * 2 + 1]!),
 					);
 				const d0 = apart(t);
 				const vc = (apart(t - 2) - d0) / 0.2;
@@ -2067,17 +2078,18 @@ export const playLearned = (
 				const tab = g < 0 ? CLOSE_GONE_BY : cls;
 				const col = g < 0 ? g : vc;
 				if (i === onShooter) {
-					cA = ON_CLOSE;
+					// (On to a spot, he may get right on it.)
+					cA = spot ? 0 : ON_CLOSE;
 					cB = Math.max(
-						ON_CLOSE,
+						cA,
 						Math.min(d0 + 1, ON_GOAL + (ON_RUN * (toRel - cH)) / 10),
 					);
 				} else {
 					cA = d0 + closeBy(toRel, d0, col, u - band, tab);
 					cB = d0 + closeBy(toRel, d0, col, u + band, tab);
 				}
-				cX = wayAt(shooter, t + cH, 0);
-				cY = wayAt(shooter, t + cH, 1);
+				cX = spot ? spot[0] : wayAt(to, t + cH, 0);
+				cY = spot ? spot[1] : wayAt(to, t + cH, 1);
 			}
 			for (let k = 0; k < K; k++) {
 				l[k] = lg[k]! / temp + pairs[k]!;
