@@ -11,25 +11,16 @@ import { defineView } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeHallOfFame } from "./collegeHallOfFame.ts";
+import { collegeCareers } from "../core/collegeLevel/career.ts";
 
 export default defineView({
 	id: "hallOfFame",
-	// ("college": the College Hall of Fame, collegeHallOfFame.ts.)
+	// ("college": the College Hall of Fame - its inductees' college careers,
+	// collegeLevel/career.ts.)
 	processInputs: (params: RouteParams<"hallOfFame">) => ({
 		college: params.type === "college" && g.get("collegeLevel"),
 	}),
 	load: async ({ inputs, updateEvents, prevInputs }) => {
-		if (inputs.college) {
-			if (
-				updateEvents.has("firstRun") ||
-				prevInputs?.college !== inputs.college ||
-				(updateEvents.has("newPhase") && g.get("phase") === PHASE.DRAFT_LOTTERY)
-			) {
-				return collegeHallOfFame();
-			}
-			return;
-		}
 		if (
 			updateEvents.has("firstRun") ||
 			prevInputs?.college !== inputs.college ||
@@ -69,16 +60,22 @@ export default defineView({
 				ratings: ["season", "ovr", "pos"],
 				stats: ["season", "abbrev", "tid", ...stats, ...extraStats],
 				fuzz: true,
+				level: inputs.college ? "college" : "pro",
 			} as const;
-			const abbrevs = await player.loadAbbrevs(formatOptions);
+			const college = inputs.college ? await collegeCareers() : undefined;
+			const abbrevs = college
+				? player.abbrevsFromTeamSeasons(college.schoolSeasons)
+				: await player.loadAbbrevs(formatOptions);
 			const formatPlayer = player.createFormatter(formatOptions, abbrevs);
 
 			const players = (
 				await idb.merged.players.getAll(
-					{ hof: true },
+					college ? { pids: g.get("collegeHof") ?? [] } : { hof: true },
 					{
-						map: (pRaw) => {
+						map: (pStored) => {
+							const pRaw = college ? college.careerOf(pStored) : pStored;
 							if (
+								!college &&
 								seasonEndHeld &&
 								pRaw.awards.some(
 									(award) =>
@@ -119,7 +116,7 @@ export default defineView({
 			).filter((p) => p !== undefined);
 
 			return {
-				college: false,
+				college: inputs.college,
 				players: addFirstNameShort(processPlayersHallOfFame(players)),
 				stats: stats as readonly string[],
 			};

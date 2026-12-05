@@ -159,6 +159,11 @@ export const collegeAwardTypeName = (
 // carry the awards of the awards store (their own lists hold the college
 // names instead, playerAwardTypes): rank 1 the winner of an individual
 // award, the team's number in a team award.
+const ACT_AS: Record<string, "mvp" | "roy" | undefined> = {
+	[NATIONAL_AWARDS.poy.shortName]: "mvp",
+	[NATIONAL_AWARDS.foy.shortName]: "roy",
+};
+
 export const collegeAwardsByPid = (rows: Awards[]) => {
 	const out = new Map<number, PlayerAwardBuiltIn[]>();
 	for (const row of rows) {
@@ -176,6 +181,11 @@ export const collegeAwardsByPid = (rows: Awards[]) => {
 					rank,
 					group: award.group,
 					...(award.numTeams === undefined ? {} : { numTeams: award.numTeams }),
+					// The national Player and Freshman of the Year act as BBGM's
+					// MVP and ROY do (Most's "Without an MVP", Hall of Fame MVPs).
+					...(award.group === undefined && ACT_AS[award.shortName]
+						? { actAs: ACT_AS[award.shortName] }
+						: {}),
 				} as PlayerAwardBuiltIn);
 			};
 			if (award.numTeams === undefined) {

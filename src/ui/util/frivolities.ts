@@ -287,7 +287,7 @@ for (const [name, array] of Object.entries(frivolities)) {
 
 // The college level's (frivolities/college): school seasons and Roster
 // Continuity, as the pros' Teams list; BBGM's Player Rankings that mean
-// something in college (worker collegeMost.ts); recruiting's busts and
+// something in college (worker most.ts COLLEGE_WORDS); recruiting's busts and
 // steals where the pros have the draft's.
 export type CollegeCategory =
 	| "Recruiting"

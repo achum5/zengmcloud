@@ -10,7 +10,7 @@ import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
-import { schoolTid } from "../../common/college.ts";
+import { rowOfCollegeAwards, schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
@@ -460,6 +460,22 @@ test("College Hall of Fame: great careers go in when they end", async () => {
 	assert.deepEqual(g.get("collegeHof"), [1]);
 
 	await idb.cache.players.put(star);
+	// (His Player of the Year in the awards store, as doCollegeAwards saves
+	// it beside his own list.)
+	await idb.cache.awards.put(
+		rowOfCollegeAwards({
+			season: SEASON,
+			awards: [
+				{
+					shortName: "POY",
+					name: "Player of the Year",
+					formula: "",
+					showStats: "offense",
+					winner: [{ pid: 1, tid: schoolTid(0), name: "A B1" }],
+				},
+			],
+		} as any),
+	);
 	const page: any = await load(hallOfFame, { college: true });
 	assert.isTrue(page.college);
 	assert.strictEqual(page.players.length, 1);

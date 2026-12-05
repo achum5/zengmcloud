@@ -26,16 +26,97 @@ import {
 } from "../../common/coarsenRating.ts";
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { COLLEGE_MOST_TYPES, collegeMost } from "./collegeMost.ts";
 import { proCollege, proRatingsOnly } from "../util/proCollege.ts";
-import { schoolTid } from "../../common/college.ts";
+import { isSchoolTid, schoolTid } from "../../common/college.ts";
+import { collegeCareers } from "../core/collegeLevel/career.ts";
+import { NUM_GAMES as COLLEGE_SEASON_GAMES } from "../core/collegeLevel/schedule.ts";
+
+// The lists the college level has (frivolities/most/<type>/college), on
+// college careers (collegeLevel/career.ts), worded for college; recruiting's
+// busts and steals in place of the draft's.
+const COLLEGE_WORDS: Record<string, { title: string; description: string }> = {
+	recruit_busts: {
+		title: "Biggest Recruiting Busts",
+		description:
+			"These are the five-star recruits who had the worst college careers.",
+	},
+	recruit_steals: {
+		title: "Biggest Recruiting Steals",
+		description:
+			"These are the one- and two-star or unranked recruits who had the best college careers.",
+	},
+	no_ring: {
+		title: "Best Players Without a Title",
+		description:
+			"These are the best college players who never won a national title.",
+	},
+	no_mvp: {
+		title: "Best Players Without a Player of the Year",
+		description:
+			"These are the best college players who never won a Player of the Year award.",
+	},
+	progs: {
+		title: "Best Progs",
+		description:
+			"These are the players who had the biggest single season increases in ovr rating in college.",
+	},
+	rookies: {
+		title: "Best Freshmen",
+		description: "These are the players who had the best freshman seasons.",
+	},
+	progs_career: {
+		title: "Career Progs",
+		description:
+			"These are the players who had the biggest improvements from their first college season to their college peak, by ovr rating.",
+	},
+	hall_of_good: {
+		title: "Hall of Good",
+		description:
+			"These are the best players whose college careers are over who did not make the College Hall of Fame.",
+	},
+	hall_of_shame: {
+		title: "Hall of Shame",
+		description:
+			"These are the worst college players who actually got enough playing time to show it.",
+	},
+	games_no_playoffs: {
+		title: "Most Games, No Tournament",
+		description:
+			"These are the players who played the most college games while never making the national tournament.",
+	},
+	teams: {
+		title: "Most Schools",
+		description: "These are the players who played for the most schools.",
+	},
+	one_team: {
+		title: "Most Years at One School",
+		description:
+			"These are the players who played the most seasons for a single school.",
+	},
+	oldest: {
+		title: "Oldest to Play in a Game",
+		description:
+			"These are the oldest players who ever played in a college game.",
+	},
+	oldest_mvp: {
+		title: "Oldest Players of the Year",
+		description:
+			"These are the oldest players who won a college Player of the Year award.",
+	},
+	youngest_mvp: {
+		title: "Youngest Players of the Year",
+		description:
+			"These are the youngest players who won a college Player of the Year award.",
+	},
+};
+const COLLEGE_MOST_TYPES = Object.keys(COLLEGE_WORDS);
 
 const processInputs = (params: RouteParams<"most">) => {
 	return {
 		arg: params.arg,
 		type: params.type,
 		// The college level's lists: frivolities/most/<type>/college
-		// (collegeMost.ts).
+		// (COLLEGE_WORDS).
 		college:
 			!!g.get("collegeLevel") &&
 			((params.arg === "college" && COLLEGE_MOST_TYPES.includes(params.type)) ||
@@ -148,6 +229,7 @@ const getMostXPlayers = async ({
 	after,
 	sortParams,
 	type,
+	college,
 }: {
 	filter?: (p: Player) => boolean;
 	getValue: (p: Player) => Most | Most[] | undefined;
@@ -156,28 +238,25 @@ const getMostXPlayers = async ({
 	// Which list this is, so the rating-scale fields it carries on `most` can be
 	// coarsened for display. See MOST_RATING_FIELDS.
 	type: string;
+	// The college level: college careers (collegeLevel/career.ts).
+	college?: Awaited<ReturnType<typeof collegeCareers>>;
 }) => {
 	const LIMIT = 100;
 	let playersAll: PlayersAll = [];
 
-	for await (const { value: raw } of idb.league
-		.transaction("players")
-		.store.index("draft.year, retiredYear")
-		.iterate(IDBKeyRange.bound([-Infinity], [g.get("season") - 1, Infinity]))) {
-		// (His pro ratings rows only, not his college seasons'.)
-		const p = proRatingsOnly(raw);
+	const consider = (p: Player) => {
 		if (filter !== undefined && !filter(p)) {
-			continue;
+			return;
 		}
 
 		const most = getValue(p);
 		if (most === undefined) {
-			continue;
+			return;
 		}
 
 		const mosts = Array.isArray(most) ? most : [most];
 		if (mosts.length === 0) {
-			continue;
+			return;
 		}
 
 		for (const row of mosts) {
@@ -197,6 +276,25 @@ const getMostXPlayers = async ({
 			});
 			playersAll.sort((a, b) => b.most.value - a.most.value);
 			playersAll = playersAll.slice(0, LIMIT);
+		}
+	};
+
+	if (college) {
+		await idb.merged.players.forEach({ collegePlayers: true }, (raw) => {
+			const p = college.careerOf(raw);
+			if (p.stats.length > 0) {
+				consider(p);
+			}
+		});
+	} else {
+		for await (const { value: raw } of idb.league
+			.transaction("players")
+			.store.index("draft.year, retiredYear")
+			.iterate(
+				IDBKeyRange.bound([-Infinity], [g.get("season") - 1, Infinity]),
+			)) {
+			// (His pro ratings rows only, not his college seasons'.)
+			consider(proRatingsOnly(raw));
 		}
 	}
 
@@ -221,6 +319,7 @@ const getMostXPlayers = async ({
 		stats: ["season", "abbrev", "tid", ...stats, ...extraStats],
 		fuzz: true,
 		mergeStats: "totOnly",
+		level: college ? "college" : "pro",
 	});
 
 	// Match up most by index rather than pid, since a player can appear multiple times with different most values. This is safe because with no season or seasonRange, player.formatAll returns every player
@@ -303,7 +402,9 @@ const tidAndSeasonToAbbrev = async (most: Most) => {
 		}
 
 		if (abbrev === undefined) {
-			abbrev = g.get("teamInfoCache")[tid]?.abbrev;
+			abbrev = isSchoolTid(tid)
+				? helpers.getAbbrev(tid)
+				: g.get("teamInfoCache")[tid]?.abbrev;
 		}
 	}
 
@@ -362,9 +463,8 @@ export default defineView({
 			(type === "goat" && updateEvents.has("g.goatFormula")) ||
 			(type === "goat_season" && updateEvents.has("g.goatSeasonFormula"))
 		) {
-			if (college) {
-				return (await collegeMost(type, arg)) as never;
-			}
+			// The college level: college careers (collegeLevel/career.ts).
+			const careers = college ? await collegeCareers() : undefined;
 			let filter: Parameters<typeof getMostXPlayers>[0]["filter"];
 			let getValue: Parameters<typeof getMostXPlayers>[0]["getValue"];
 			let after: Parameters<typeof getMostXPlayers>[0]["after"];
@@ -438,8 +538,12 @@ export default defineView({
 				description =
 					"These are the players who played the most career games while never making the playoffs.";
 
+				// (College: never on a school in the national tournament.)
 				filter = (p) =>
-					p.stats.length > 0 && !p.stats.some((ps) => ps.playoffs);
+					p.stats.length > 0 &&
+					!p.stats.some((ps) =>
+						careers ? careers.madeTourney(ps) : ps.playoffs,
+					);
 				getValue = (p) => {
 					let sum = 0;
 					for (const ps of p.stats) {
@@ -784,8 +888,11 @@ export default defineView({
 						valueTimesMin += psMin * (ps.per ?? 0);
 					}
 
+					// (A college season's games, 40 minutes each.)
+					const games = careers ? COLLEGE_SEASON_GAMES : g.get("numGames");
+					const gameLength = careers ? 40 : helpers.effectiveGameLength();
 					if (
-						min > g.get("numGames") * helpers.effectiveGameLength() &&
+						min > games * gameLength &&
 						(p.retiredYear === Infinity || p.ratings.length > 3)
 					) {
 						return { value: -valueTimesMin / min };
@@ -1206,8 +1313,10 @@ export default defineView({
 					},
 				);
 
+				// (College: his freshman season, the one he started school.)
 				filter = (p) =>
-					p.stats.length > 1 && p.stats[0]?.season === p.draft.year + 1;
+					p.stats.length > 1 &&
+					p.stats[0]?.season === (careers ? p.school?.year0 : p.draft.year + 1);
 				getValue = (p) => {
 					// Always exists, because of the filter
 					const row = p.stats[0]!;
@@ -1227,6 +1336,41 @@ export default defineView({
 							bestSeasonOverride: row.season,
 							age: row.season - p.born.year,
 							rookieOvr,
+						},
+					};
+				};
+				after = tidAndSeasonToAbbrev;
+			} else if (
+				careers &&
+				(type === "recruit_busts" || type === "recruit_steals")
+			) {
+				// Recruiting's busts and steals, as the draft's: five-star recruits'
+				// careers, and one- and two-star or unranked recruits'.
+				const busts = type === "recruit_busts";
+				title = "";
+				extraCols.push(
+					{
+						key: ["most", "extra", "stars"],
+						colName: "Stars",
+					},
+					{
+						key: ["most", "extra"],
+						colName: "Team",
+					},
+				);
+
+				filter = busts
+					? (p) => p.tid !== PLAYER.COLLEGE && p.school?.stars === 5
+					: (p) => (p.school?.stars ?? 0) <= 2;
+				getValue = (p) => {
+					const value = playerValue(p).value;
+					const first = p.stats[0]!;
+					return {
+						value: busts ? -value : value,
+						extra: {
+							stars: p.school?.stars ?? "-",
+							tid: first.tid,
+							season: first.season,
 						},
 					};
 				};
@@ -1266,18 +1410,35 @@ export default defineView({
 				throw new Error(`Unknown type "${type}"`);
 			}
 
+			if (careers) {
+				if (type === "country") {
+					description = `These are the best college players from the country ${arg}. <a href="${helpers.leagueUrl(
+						["frivolities", "countries", "college"],
+					)}">Other countries.</a>`;
+				} else {
+					({ title, description } = COLLEGE_WORDS[type]!);
+					if (
+						g.get("challengeNoRatings") &&
+						(type === "progs" || type === "progs_career")
+					) {
+						description += challengeNoRatingsText;
+					}
+				}
+			}
+
 			const { players, stats } = await getMostXPlayers({
 				filter,
 				getValue,
 				after,
 				sortParams,
 				type,
+				college: careers,
 			});
 
 			return {
 				// (The Pro/College switch keeps a country's list.)
 				arg,
-				college: false,
+				college,
 				description,
 				extraCols,
 				extraProps,

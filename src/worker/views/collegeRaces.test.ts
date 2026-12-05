@@ -30,10 +30,22 @@ const collegeAwardRaces = (season: number) =>
 		prevOutput: {},
 		conditions: {} as any,
 	});
-import {
-	collegeLeadersProgressive,
-	collegeLeadersYears,
-} from "./collegeLeadersHistory.ts";
+import leadersYears from "./leadersYears.ts";
+import leadersProgressive from "./leadersProgressive.ts";
+
+// The pro Yearly and Progressive Leaders views, on the college side.
+const collegeLeaders =
+	(view: any) =>
+	({ stat, statType }: { stat: string; statType: string }) =>
+		view.load({
+			inputs: { college: true, stat, statType, playoffs: "regularSeason" },
+			updateEvents: new Set(["firstRun"]),
+			prevInputs: undefined,
+			prevOutput: {},
+			conditions: {} as any,
+		});
+const collegeLeadersYears = collegeLeaders(leadersYears);
+const collegeLeadersProgressive = collegeLeaders(leadersProgressive);
 import { collegeHeadToHead } from "./collegeHeadToHead.ts";
 import { collegeSeasonPreview } from "./collegeSeasonPreview.ts";
 
@@ -146,6 +158,11 @@ const addPlayer = async (
 		} as any);
 	p.pid = pid;
 	p.ratings.at(-1).season = SEASON;
+	// (A ratings row for each college season, as since stage 30.)
+	if (!p.ratings.some((row: any) => row.season === season)) {
+		p.ratings.unshift({ ...p.ratings[0], season });
+		p.ratings.sort((a: any, b: any) => a.season - b.season);
+	}
 	p.school = { sid, year0: Math.min(year0, existing?.school?.year0 ?? year0) };
 	p.awards = [];
 	await idb.cache.players.put(p);
@@ -241,6 +258,9 @@ test("award races: this season's races live, then the voting as it was", async (
 });
 
 test("yearly and progressive leaders: college seasons and college careers", async () => {
+	// (The league, and its college level, began last season: a career
+	// qualifies on the seasons there have been, as the pros'.)
+	g.setWithoutSavingToDB("startingSeason", SEASON - 1);
 	// Last season: 1 scored 10 a game, 40 scored 30 and left.
 	await addPlayer(1, 0, 30, { pts: 10 }, SEASON - 2, SEASON - 1);
 	await addPlayer(
@@ -268,8 +288,9 @@ test("yearly and progressive leaders: college seasons and college careers", asyn
 	assert.strictEqual(years.allLeaders[0].leaders[0].stat, 24);
 	assert.strictEqual(years.allLeaders[0].leaders.length, 10);
 	assert.strictEqual(years.allLeaders[1].leaders[0].pid, 40);
+	// (Every board: college lines have their advanced stats.)
 	assert.ok(years.stats.includes("per"));
-	assert.ok(!years.stats.includes("ws"));
+	assert.ok(years.stats.includes("ws"));
 
 	const prog: any = await collegeLeadersProgressive({
 		stat: "pts",

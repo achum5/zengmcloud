@@ -18,7 +18,18 @@ import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { collegeHeadToHeadAll } from "./collegeHeadToHead.ts";
-import { collegeMost } from "./collegeMost.ts";
+import most from "./most.ts";
+import { rowOfCollegeAwards } from "../../common/college.ts";
+
+// The pro Player Rankings view, on the college side.
+const collegeMost = async (type: string): Promise<any> =>
+	(most as any).load({
+		inputs: { type, arg: undefined, college: true },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
 
 // College stage 26: Head-to-Head by conference, and the Frivolities player
 // lists for college careers.
@@ -148,6 +159,10 @@ const addLine = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
+	// (Advanced stats as collegeLevel/advStats.ts writes them: a value
+	// that grows with scoring.)
+	values.ewa = ((line.pts ?? 0) * gp) / 100;
+	values.per = line.pts ?? 0;
 	await putCollegeLine({ pid, sid, season, values });
 };
 
@@ -247,7 +262,7 @@ test("Player Rankings: college careers by BBGM's lists", async () => {
 
 	const noTitle = await collegeMost("no_ring");
 	assert.deepEqual(
-		noTitle.players.map((p) => p.pid),
+		noTitle.players.map((p: any) => p.pid),
 		[2, 3],
 	);
 	assert.isTrue(noTitle.college);
@@ -262,14 +277,15 @@ test("Player Rankings: college careers by BBGM's lists", async () => {
 
 	const schools = await collegeMost("teams");
 	assert.deepEqual(
-		schools.players.map((p) => [p.pid, p.most.value]),
-		[[2, 2]],
+		[schools.players[0].pid, schools.players[0].most.value],
+		[2, 2],
 	);
 
 	const freshmen = await collegeMost("rookies");
+	// (As BBGM's rookies: a freshman season and another after it.)
 	assert.deepEqual(
-		freshmen.players.map((p) => p.pid),
-		[1, 2, 3],
+		freshmen.players.map((p: any) => p.pid),
+		[1, 2],
 	);
 	assert.strictEqual(
 		freshmen.players[0]!.most.extra?.bestSeasonOverride,
@@ -284,7 +300,7 @@ test("Player Rankings: college careers by BBGM's lists", async () => {
 	const noTourney = await collegeMost("games_no_playoffs");
 	// (S1 was in the tournament, S2 and S3 weren't; S0 won it.)
 	assert.deepEqual(
-		noTourney.players.map((p) => p.pid),
+		noTourney.players.map((p: any) => p.pid),
 		[2, 3],
 	);
 });
@@ -295,7 +311,7 @@ test("Recruiting busts and steals: stars against college careers", async () => {
 	const busts = await collegeMost("recruit_busts");
 	// (1 is still in school.)
 	assert.deepEqual(
-		busts.players.map((p) => p.pid),
+		busts.players.map((p: any) => p.pid),
 		[3],
 	);
 	assert.strictEqual(busts.players[0]!.most.extra?.stars, 5);
@@ -303,7 +319,7 @@ test("Recruiting busts and steals: stars against college careers", async () => {
 
 	const steals = await collegeMost("recruit_steals");
 	assert.deepEqual(
-		steals.players.map((p) => p.pid),
+		steals.players.map((p: any) => p.pid),
 		[2],
 	);
 	assert.strictEqual(steals.players[0]!.most.extra?.abbrev, "S2");
@@ -312,7 +328,20 @@ test("Recruiting busts and steals: stars against college careers", async () => {
 test("Players of the Year by age; progs in college", async () => {
 	await twoSeasons();
 	const p1 = (await idb.cache.players.get(1))!;
-	p1.awards = [{ season: SEASON, type: "College Player of the Year" }];
+	await idb.cache.awards.put(
+		rowOfCollegeAwards({
+			season: SEASON,
+			awards: [
+				{
+					shortName: "POY",
+					name: "Player of the Year",
+					formula: "",
+					showStats: "offense",
+					winner: [{ pid: 1, tid: schoolTid(0), name: "A B1" }],
+				},
+			],
+		} as any),
+	);
 	p1.ratings = [
 		{ ...p1.ratings.at(-1)!, season: SEASON - 1, ovr: 40, fuzz: 0 },
 		{ ...p1.ratings.at(-1)!, season: SEASON, ovr: 47, fuzz: 0 },
@@ -321,19 +350,19 @@ test("Players of the Year by age; progs in college", async () => {
 
 	const oldest = await collegeMost("oldest_mvp");
 	assert.deepEqual(
-		oldest.players.map((p) => p.pid),
+		oldest.players.map((p: any) => p.pid),
 		[1],
 	);
 	assert.strictEqual(oldest.players[0]!.most.extra?.age, SEASON - p1.born.year);
 
 	const noPoy = await collegeMost("no_mvp");
 	assert.notInclude(
-		noPoy.players.map((p) => p.pid),
+		noPoy.players.map((p: any) => p.pid),
 		1,
 	);
 
 	const progs = await collegeMost("progs");
-	const prog1 = progs.players.find((p) => p.pid === 1)!;
+	const prog1 = progs.players.find((p: any) => p.pid === 1)!;
 	assert.strictEqual(prog1.most.value, 7);
 	assert.strictEqual(prog1.most.extra?.bestSeasonOverride, SEASON);
 });

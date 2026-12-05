@@ -92,7 +92,12 @@ const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 					{p.bestStats.abbrev}
 				</a>,
 				...stats.map((stat) => helpers.roundStat(p.bestStats[stat], stat)),
-				...stats.map((stat) => helpers.roundStat(p.careerStats[stat], stat)),
+				...stats.map((stat) =>
+					helpers.roundStat(
+						(p.careerStats as unknown as Record<string, number>)[stat],
+						stat,
+					),
+				),
 			],
 			classNames: {
 				"table-danger": p.legacyTid === userTid,
@@ -137,8 +142,7 @@ const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
 
 			<DataTable
 				cols={cols}
-				// (College: career points; a pro's, career win shares.)
-				defaultSort={[cols.length - (college ? 4 : 2), "desc"]}
+				defaultSort={[cols.length - 2, "desc"]}
 				defaultStickyCols={window.mobile ? 0 : 1}
 				name="HallOfFame"
 				pagination

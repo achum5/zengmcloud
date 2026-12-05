@@ -6,7 +6,6 @@ import {
 	getPlayerStatsTableStats,
 } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
-import { getActiveSeasonSelector } from "../db/merged/players.ts";
 import { g, helpers, toUI } from "../util/index.ts";
 import type { PlayerStatType } from "../../common/types.ts";
 import { POS_NUMBERS } from "../../common/constants.baseball.ts";
@@ -23,15 +22,15 @@ import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { player } from "../core/index.ts";
 import {
-	COLLEGE_GRAPH_STAT_TYPES,
-	collegeGraphPlayers,
-	collegeGraphStats,
-} from "./collegeGraphs.ts";
+	getActiveSeasonSelector,
+	getCollegeSeasonPlayers,
+} from "../db/merged/players.ts";
+import { collegeCareers } from "../core/collegeLevel/career.ts";
 
 import { NUM_GAMES as COLLEGE_SEASON_GAMES } from "../core/collegeLevel/schedule.ts";
 
-// An axis's season type: "college" plots the college level's players
-// (collegeGraphs.ts), on a league that has it.
+// An axis's season type: "college" plots the college level's players (their
+// college lines, the rows with a school's tid), on a league that has it.
 type AxisType = "playoffs" | "regularSeason" | "combined" | "college";
 const validateAxisType = (value: string | undefined): AxisType =>
 	value === "college" && g.get("collegeLevel")
@@ -112,57 +111,40 @@ export const statTypes = [
 		: Object.keys(PLAYER_STATS_TABLES)),
 ];
 
+// The stat types a college axis offers: no shot locations or game highs
+// (college games keep no play-by-play).
+export const COLLEGE_GRAPH_STAT_TYPES = [
+	"bio",
+	"ratings",
+	"perGame",
+	"per36",
+	"totals",
+	"advanced",
+];
+
 const getPlayerStats = async (
 	statTypeInput: string | undefined,
 	season: number | "career",
 	playoffs: AxisType,
 ) => {
 	if (playoffs === "college") {
-		return getCollegePlayerStats(statTypeInput, season);
+		return getProPlayerStats(statTypeInput, season, "regularSeason", true);
 	}
 	return getProPlayerStats(statTypeInput, season, playoffs);
-};
-
-const getCollegePlayerStats = async (
-	statTypeInput: string | undefined,
-	season: number | "career",
-) => {
-	const statType =
-		statTypeInput !== undefined &&
-		COLLEGE_GRAPH_STAT_TYPES.includes(statTypeInput)
-			? statTypeInput
-			: statTypeInput === undefined
-				? choice(COLLEGE_GRAPH_STAT_TYPES)
-				: "perGame";
-	const players = await collegeGraphPlayers(statType, season);
-	if (g.get("challengeNoRatings") && statType === "ratings") {
-		for (const p of players) {
-			if (p.ratings) {
-				for (const key of Object.keys(p.ratings)) {
-					p.ratings[key] = 50;
-				}
-			}
-		}
-	}
-	return {
-		players: players as unknown as Awaited<
-			ReturnType<typeof getProPlayerStats>
-		>["players"],
-		stats: collegeGraphStats(statType),
-		statType,
-	};
 };
 
 const getProPlayerStats = async (
 	statTypeInput: string | undefined,
 	season: number | "career",
 	playoffs: "playoffs" | "regularSeason" | "combined",
+	college = false,
 ) => {
+	const allowed = college ? COLLEGE_GRAPH_STAT_TYPES : statTypes;
 	// This is the value form the form/URL (or a random one), which confusingly is not the same as statType passed to player.formatAll
 	const statTypePlus =
-		statTypeInput !== undefined && statTypes.includes(statTypeInput)
+		statTypeInput !== undefined && allowed.includes(statTypeInput)
 			? statTypeInput
-			: choice(statTypes);
+			: choice(allowed);
 
 	const statsTable = getStatsTableByType(statTypePlus);
 
@@ -206,6 +188,7 @@ const getProPlayerStats = async (
 		mergeStats: "totOnly",
 		fuzz: true,
 		liveShown,
+		level: college ? "college" : "pro",
 	} as const;
 
 	// Normalize to a single ratings row and a single stats row per player. These are copies, because they get modified below. The UI accesses them dynamically based on the selected stat, so they're just records here
@@ -226,43 +209,52 @@ const getProPlayerStats = async (
 
 	let players;
 	if (season === "career") {
-		const abbrevs = await player.loadAbbrevs(formatOptions);
+		// (A college career: his college seasons' ratings, collegeLevel/career.ts.)
+		const careers = college ? await collegeCareers() : undefined;
+		const abbrevs = careers
+			? player.abbrevsFromTeamSeasons(careers.schoolSeasons)
+			: await player.loadAbbrevs(formatOptions);
 		const formatPlayer = player.createFormatter(formatOptions, abbrevs);
 		players = (
-			await idb.merged.players.getAll(undefined, {
-				map: (pRaw) => {
-					const pFormatted = formatPlayer(pRaw);
-					if (!pFormatted) {
-						return;
-					}
+			await idb.merged.players.getAll(
+				college ? { collegePlayers: true } : undefined,
+				{
+					map: (pRaw) => {
+						const pFormatted = formatPlayer(
+							careers ? careers.careerOf(pRaw) : pRaw,
+						);
+						if (!pFormatted) {
+							return;
+						}
 
-					const {
-						careerStats,
-						careerStatsPlayoffs,
-						careerStatsCombined,
-						ratings: allRatings,
-						stats: allStats,
-						...p
-					} = pFormatted;
-					return toRow(
-						p,
-						// Show row from max ovr season. allRatings is only actually there if ratings were requested
-						ratings.length > 0
-							? (maxBy(allRatings, (row) => row.ovr) ?? last(allRatings))
-							: undefined,
-						playoffs === "playoffs"
-							? careerStatsPlayoffs
-							: playoffs === "combined"
-								? careerStatsCombined
-								: careerStats,
-					);
+						const {
+							careerStats,
+							careerStatsPlayoffs,
+							careerStatsCombined,
+							ratings: allRatings,
+							stats: allStats,
+							...p
+						} = pFormatted;
+						return toRow(
+							p,
+							// Show row from max ovr season. allRatings is only actually there if ratings were requested
+							ratings.length > 0
+								? (maxBy(allRatings, (row) => row.ovr) ?? last(allRatings))
+								: undefined,
+							playoffs === "playoffs"
+								? careerStatsPlayoffs
+								: playoffs === "combined"
+									? careerStatsCombined
+									: careerStats,
+						);
+					},
 				},
-			})
+			)
 		).filter((row) => row !== undefined);
 	} else {
-		const playersAll = await idb.merged.players.getAll(
-			getActiveSeasonSelector(season),
-		);
+		const playersAll = college
+			? await getCollegeSeasonPlayers(season)
+			: await idb.merged.players.getAll(getActiveSeasonSelector(season));
 
 		const playersRaw = await player.formatAll(playersAll, {
 			...formatOptions,
@@ -337,7 +329,13 @@ const getProPlayerStats = async (
 		}
 	}
 
-	const stats = getStats(statTypePlus);
+	// (College: no salary or draft pick yet, and no blocks against - college
+	// games keep no play-by-play.)
+	const stats = college
+		? statTypePlus === "bio"
+			? ["age"]
+			: getStats(statTypePlus).filter((stat) => stat !== "ba")
+		: getStats(statTypePlus);
 	return { players, stats, statType: statTypePlus };
 };
 

@@ -31,6 +31,7 @@ import {
 	sidOfTid,
 } from "../../common/college.ts";
 import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import { firstCollegeSeason } from "./collegeStats.ts";
 
 const processInputs = (params: RouteParams<"leaders">) => {
 	let season: "career" | "all" | number;
@@ -612,7 +613,7 @@ export const collegeRequirementFactors = () => ({
 
 // Each school's games played, from its school seasons: postseason games are
 // the ones in its postseason head-to-head.
-class CollegeGamesPlayedCache extends GamesPlayedCache {
+export class CollegeGamesPlayedCache extends GamesPlayedCache {
 	override async loadSeasons(seasons: number[], playoffs: boolean) {
 		for (const season of seasons) {
 			const cache: Record<number, number> = {};
@@ -646,8 +647,17 @@ class CollegeGamesPlayedCache extends GamesPlayedCache {
 			);
 		}
 		if (career) {
-			// Four college seasons' worth (two postseason runs of six).
-			return type === "playoffs" ? 12 : COLLEGE_SEASON_GAMES * 4;
+			if (type === "playoffs") {
+				// Two postseason runs of six.
+				return 12;
+			}
+			// Four seasons, scaled to the college seasons played, as the pros'.
+			const numSeasons = Math.min(1 + season - firstCollegeSeason(), 4);
+			const cache = this.regularSeasonCache[season];
+			const numGames = cache
+				? Math.max(...Object.values(cache))
+				: COLLEGE_SEASON_GAMES;
+			return numGames * numSeasons;
 		}
 		const cache =
 			type === "playoffs"

@@ -160,7 +160,7 @@ export const genView = (
 					c.numHof,
 					helpers.roundStat(c.gp, "gp"),
 					(c.gp / c.numPlayers).toFixed(1),
-					helpers.roundStat(c.displayStat, displayStat, !!college),
+					helpers.roundStat(c.displayStat, displayStat),
 					(c.displayStat / c.numPlayers).toFixed(1),
 					{
 						...wrappedPlayerNameLabels({

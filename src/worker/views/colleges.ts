@@ -12,7 +12,7 @@ import {
 import { player } from "../core/index.ts";
 import { proCollege, proRatingsOnly } from "../util/proCollege.ts";
 import { PLAYER } from "../../common/constants.ts";
-import { collegeCountries } from "./collegeMost.ts";
+import { collegeCareers } from "../core/collegeLevel/career.ts";
 
 type InfoTemp = {
 	numPlayers: number;
@@ -40,11 +40,15 @@ const reducer = (
 	type: "college" | "country" | "draftPosition" | "jerseyNumbers",
 	infos: { [key: string]: InfoTemp | undefined },
 	p: Player,
+	// The college side's Countries: p is a college career
+	// (collegeLevel/career.ts).
+	college = false,
 ) => {
 	// With college on, the pro lists count the pros: not a player still at
 	// the college level or done there without reaching the pros (the
-	// college side's Countries counts them, collegeMost.ts).
+	// college side's Countries counts them).
 	if (
+		!college &&
 		type !== "college" &&
 		g.get("collegeLevel") &&
 		(p.tid === PLAYER.COLLEGE || (p.school && p.school.exit !== "draft"))
@@ -90,7 +94,8 @@ const reducer = (
 
 	const info = infos[name] as InfoTemp;
 	info.numPlayers += 1;
-	if (p.tid >= 0) {
+	// (College: still in school.)
+	if (college ? p.tid === PLAYER.COLLEGE : p.tid >= 0) {
 		info.numActivePlayers += 1;
 	}
 	if (p.hof) {
@@ -138,12 +143,6 @@ export const genView = (
 				!!g.get("collegeLevel"),
 		}),
 		load: async ({ inputs, prevInputs, updateEvents }) => {
-			if (
-				inputs.college &&
-				(updateEvents.has("firstRun") || inputs.college !== prevInputs?.college)
-			) {
-				return (await collegeCountries()) as never;
-			}
 			// In theory should update more frequently, but the list is potentially expensive to update and rarely changes
 			if (
 				updateEvents.has("firstRun") ||
@@ -175,10 +174,20 @@ export const genView = (
 				} as const);
 
 				const infosTemp: { [key: string]: InfoTemp } = {};
-				await idb.merged.players.forEach(undefined, (p) => {
-					// (His pro ratings rows only, not his college seasons'.)
-					reducer(type, infosTemp, proRatingsOnly(p));
-				});
+				const careers = inputs.college ? await collegeCareers() : undefined;
+				if (careers) {
+					await idb.merged.players.forEach({ collegePlayers: true }, (p) => {
+						const career = careers.careerOf(p);
+						if (career.stats.length > 0) {
+							reducer(type, infosTemp, career, true);
+						}
+					});
+				} else {
+					await idb.merged.players.forEach(undefined, (p) => {
+						// (His pro ratings rows only, not his college seasons'.)
+						reducer(type, infosTemp, proRatingsOnly(p));
+					});
+				}
 
 				const formatOptions = {
 					attrs: [
@@ -194,8 +203,11 @@ export const genView = (
 					ratings: ["season", "ovr", "pos"],
 					stats: ["season", "abbrev", "tid", ...stats, ...extraStats],
 					fuzz: true,
+					level: inputs.college ? "college" : "pro",
 				} as const;
-				const abbrevs = await player.loadAbbrevs(formatOptions);
+				const abbrevs = careers
+					? player.abbrevsFromTeamSeasons(careers.schoolSeasons)
+					: await player.loadAbbrevs(formatOptions);
 				const formatPlayer = player.createFormatter(formatOptions, abbrevs);
 
 				const infosWithPlayer = Object.entries(infosTemp)
@@ -247,7 +259,7 @@ export const genView = (
 				);
 
 				return {
-					college: false,
+					college: inputs.college,
 					infos,
 					stats,
 					displayStat,

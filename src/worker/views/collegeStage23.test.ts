@@ -28,7 +28,7 @@ import leagueStats from "./leagueStats.ts";
 import teamStatDists from "./teamStatDists.ts";
 import playerRatingDists from "./playerRatingDists.ts";
 import playerStatDists from "./playerStatDists.ts";
-import { collegeGraphPlayers, collegeGraphStats } from "./collegeGraphs.ts";
+import playerGraphs from "./playerGraphs.ts";
 import playerFeats from "./playerFeats.ts";
 import playerBios from "./playerBios.ts";
 import draftHistory from "./draftHistory.ts";
@@ -399,20 +399,43 @@ test("Player Graphs: a college axis, a season or the college career", async () =
 	await addSeason();
 	await addLine(1, 1, 10, { pts: 9 }, SEASON - 1);
 
-	const season = await collegeGraphPlayers("perGame", SEASON);
-	assert.strictEqual(season.length, 14);
-	assert.strictEqual(season.find((p) => p.pid === 1)!.stats.pts, 29);
+	// The pro Player Graphs view, both axes on college players.
+	const graphs = async (
+		statTypeX: string,
+		seasonX: number | "career",
+		statTypeY = "perGame",
+	): Promise<any> =>
+		load(playerGraphs, {
+			seasonX,
+			seasonY: SEASON,
+			playoffsX: "college",
+			playoffsY: "college",
+			minGames: "0",
+			isBareUrl: false,
+			statTypeX,
+			statTypeY,
+			statX: undefined,
+			statY: undefined,
+		});
 
-	const career = await collegeGraphPlayers("totals", "career");
-	const p1 = career.find((p) => p.pid === 1)!;
+	const season = (await graphs("perGame", SEASON)).playersX;
+	assert.strictEqual(season.length, 14);
+	assert.strictEqual(
+		season.find((p: any) => p.pid === 1)!.stats.pts.toFixed(1),
+		"29.0",
+	);
+
+	const career = (await graphs("totals", "career")).playersX;
+	const p1 = career.find((p: any) => p.pid === 1)!;
 	assert.strictEqual(p1.stats.gp, 40);
 	assert.strictEqual(p1.stats.pts, 29 * 30 + 9 * 10);
-	assert.strictEqual(p1.tid, schoolTid(1));
 
-	const ratings = await collegeGraphPlayers("ratings", SEASON);
-	assert.strictEqual(typeof ratings[0]!.ratings!.ovr, "number");
-	assert.notInclude(collegeGraphStats("perGame"), "ba");
-	assert.deepStrictEqual(collegeGraphStats("bio"), ["age"]);
+	const ratings = await graphs("ratings", SEASON);
+	assert.strictEqual(typeof ratings.playersX[0]!.ratings!.ovr, "number");
+	assert.notInclude(ratings.statsY, "ba");
+	assert.deepStrictEqual((await graphs("bio", SEASON)).statsX, ["age"]);
+	// College lines have their advanced stats.
+	assert.include((await graphs("advanced", SEASON)).statsX, "per");
 });
 
 test("Player Bios: a season's college players with class and school", async () => {

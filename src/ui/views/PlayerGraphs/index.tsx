@@ -198,8 +198,8 @@ const PickStat = ({
 		"collegeLevel",
 		"schoolInfoCache",
 	]);
-	// The college level's players on this axis (collegeGraphs.ts): box score
-	// stats only.
+	// The college level's players on this axis: no shot locations or game
+	// highs (COLLEGE_GRAPH_STAT_TYPES in playerGraphs.ts).
 	const college = state.playoffs === "college";
 	const statTypes = [
 		// Keep in sync with statTypes in playerGraphs.ts
@@ -208,7 +208,8 @@ const PickStat = ({
 					(option) =>
 						option.key === "perGame" ||
 						option.key === "per36" ||
-						option.key === "totals",
+						option.key === "totals" ||
+						option.key === "advanced",
 				)
 			: dropdownOptions.statTypesAdv),
 		{ key: "bio", label: "Bio" },

@@ -159,6 +159,9 @@ const addLine = async (
 	for (const key of COLLEGE_BOX_STATS) {
 		values[key] = (line[key] ?? 0) * gp;
 	}
+	// (Win shares as collegeLevel/advStats.ts writes them: a tenth of the
+	// points here.)
+	values.ows = values.pts! / 10;
 	await putCollegeLine({ pid, sid, season, values });
 };
 
@@ -410,8 +413,10 @@ test("Countries on the college side counts college players; the pro one only pro
 	assert.strictEqual(canada.numActivePlayers, 1);
 	assert.strictEqual(canada.numHof, 1);
 	assert.strictEqual(canada.gp, 30);
-	assert.strictEqual(canada.displayStat, 20 * 20 + 10 * 10);
-	// The best by the College Hall of Fame's measure, at his school.
+	// Win shares, as the pro list.
+	assert.strictEqual(data.displayStat, "ws");
+	assert.strictEqual(canada.displayStat, (20 * 20 + 10 * 10) / 10);
+	// The best by BBGM's measure, at his school.
 	assert.strictEqual(canada.p.pid, 1);
 	assert.strictEqual(canada.p.legacyTid, schoolTid(1));
 	assert.strictEqual((byName.get("France") as any).numPlayers, 1);
