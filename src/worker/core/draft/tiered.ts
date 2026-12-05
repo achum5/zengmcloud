@@ -1,3 +1,4 @@
+import { PHASE } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import type { Team } from "../../../common/types.ts";
@@ -97,15 +98,168 @@ export const updateTieredAfterLottery = async (drawnTids: number[]) => {
 	}
 };
 
-// Switching to the tiered lottery: everybody starts with no bonus. Teams that
-// already have a count keep it (an imported league).
+// The teams whose own picks went in the top 7 of a season's draft, from the
+// lottery result, the draft picks and the drafted players. undefined if any of
+// those picks can't be found, so that season can't be counted.
+const getTopPickOriginalTids = async (season: number, numPicks: number) => {
+	const byPick = new Map<number, number>();
+	const add = (pick: number | undefined, originalTid: number) => {
+		if (pick !== undefined && pick >= 1 && pick <= numPicks) {
+			byPick.set(pick, originalTid);
+		}
+	};
+
+	const draftLotteryResult = await idb.merged.draftLotteryResults.get(season);
+	for (const row of draftLotteryResult?.result ?? []) {
+		add(row.pick, row.originalTid);
+	}
+	for (const dp of await idb.cache.draftPicks.getAll()) {
+		if (dp.season === season && dp.round === 1 && dp.pick > 0) {
+			add(dp.pick, dp.originalTid);
+		}
+	}
+	if (byPick.size < numPicks) {
+		for (const p of await idb.merged.players.getAll({ draftYear: season })) {
+			if (p.draft.round === 1) {
+				add(p.draft.pick, p.draft.originalTid);
+			}
+		}
+	}
+
+	if (byPick.size < numPicks) {
+		return;
+	}
+	return new Set(byPick.values());
+};
+
+// Dry years carried over from the league's past, counted the same way
+// updateTieredAfterLottery counts them: going back from the last lottery, each
+// season a team didn't make the conference finals and its own pick didn't land
+// in the top 7 adds one, until one where it did, or the team or its draft
+// isn't on record.
+export const getPastDryYears = async () => {
+	const currentSeason = g.get("season");
+
+	const seasonData = new Map<
+		number,
+		| {
+				roundsWonByTid: Map<number, number>;
+				finalFourRoundsWon: number;
+				topPickTids: Set<number>;
+		  }
+		| undefined
+	>();
+	const getSeasonData = async (season: number) => {
+		if (!seasonData.has(season)) {
+			const teamSeasons = await idb.merged.teamSeasons.getAll({ season });
+			const topPickTids =
+				teamSeasons.length > 0
+					? await getTopPickOriginalTids(
+							season,
+							Math.min(TIERED_NUM_TO_PICK, teamSeasons.length),
+						)
+					: undefined;
+			seasonData.set(
+				season,
+				topPickTids
+					? {
+							roundsWonByTid: new Map(
+								teamSeasons.map((ts) => [ts.tid, ts.playoffRoundsWon]),
+							),
+							finalFourRoundsWon: getTieredFinalFourRoundsWon(
+								g.get("numGamesPlayoffSeries", season).length,
+							),
+							topPickTids,
+						}
+					: undefined,
+			);
+		}
+		return seasonData.get(season);
+	};
+
+	// This season counts once its lottery is done
+	let lastSeason: number | undefined;
+	if (
+		g.get("phase") >= PHASE.DRAFT_LOTTERY &&
+		(await getSeasonData(currentSeason))
+	) {
+		lastSeason = currentSeason;
+	} else if (await getSeasonData(currentSeason - 1)) {
+		lastSeason = currentSeason - 1;
+	}
+
+	const teams = (await idb.cache.teams.getAll()).filter((t) => !t.disabled);
+
+	const countFrom = async (startSeason: number) => {
+		const dryYears = new Map<number, number>();
+		const counting = new Set(teams.map((t) => t.tid));
+		for (let season = startSeason; counting.size > 0; season--) {
+			const data = await getSeasonData(season);
+			if (!data) {
+				break;
+			}
+			for (const tid of counting) {
+				const roundsWon = data.roundsWonByTid.get(tid);
+				if (
+					roundsWon === undefined ||
+					roundsWon >= data.finalFourRoundsWon ||
+					data.topPickTids.has(tid)
+				) {
+					counting.delete(tid);
+				} else {
+					dryYears.set(tid, (dryYears.get(tid) ?? 0) + 1);
+				}
+			}
+		}
+		return dryYears;
+	};
+
+	const dryYearsByTid = new Map<
+		number,
+		{ dryYears: number; dryYearsBefore: number }
+	>();
+	if (lastSeason !== undefined) {
+		// The count as of the last lottery, and as of the one before it
+		const after = await countFrom(lastSeason);
+		const before = await countFrom(lastSeason - 1);
+		for (const t of teams) {
+			dryYearsByTid.set(t.tid, {
+				dryYears: after.get(t.tid) ?? 0,
+				dryYearsBefore: before.get(t.tid) ?? 0,
+			});
+		}
+	}
+
+	return { lastSeason, dryYearsByTid };
+};
+
+// Switching to the tiered lottery: teams carry over the dry years they already
+// have in the league's history (getPastDryYears). Teams that already have a
+// count keep it (an imported league).
 export const initializeTiered = async () => {
+	const { lastSeason, dryYearsByTid } = await getPastDryYears();
 	const teams = await idb.cache.teams.getAll();
 	for (const t of teams) {
-		if (t.draftLottery && t.draftLottery.type !== "tiered") {
-			delete t.draftLottery;
-			await idb.cache.teams.put(t);
+		if (t.draftLottery?.type === "tiered") {
+			continue;
 		}
+
+		const past = dryYearsByTid.get(t.tid);
+		if (t.disabled || !past || lastSeason === undefined) {
+			if (t.draftLottery) {
+				delete t.draftLottery;
+				await idb.cache.teams.put(t);
+			}
+			continue;
+		}
+
+		t.draftLottery = {
+			type: "tiered",
+			dryYears: past.dryYears,
+			season: lastSeason,
+			dryYearsBefore: past.dryYearsBefore,
+		};
+		await idb.cache.teams.put(t);
 	}
 };
 

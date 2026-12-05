@@ -1,14 +1,14 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { getTieredChances } from "./tiered.ts";
+import { getDryYears, getTieredChances, initializeTiered } from "./tiered.ts";
 import { getDraftLotteryProbs } from "./draftLottery.ts";
 import { getSlotPickProbs } from "./getSlotPickProbs.ts";
 import { loadTeamSeasons } from "./testHelpers.ts";
-import { mockIDBLeague, resetG } from "../../../test/helpers.ts";
+import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { draft } from "../index.ts";
 import { PHASE } from "../../../common/constants.ts";
-import type { DraftLotteryResult } from "../../../common/types.ts";
+import type { DraftLotteryResult, Phase } from "../../../common/types.ts";
 
 // Dominic's sheet (nba_lottery_odds_26_teams.xlsx): odds of the team in each
 // lottery slot (worst record first) landing each pick, 7 drawn, 26 teams
@@ -348,5 +348,190 @@ describe("draft order", () => {
 
 		// Running this season's lottery again counts the season once, from the same starting point
 		await runLottery();
+	});
+});
+
+describe("switching to the tiered lottery", () => {
+	beforeAll(() => {
+		idb.league = mockIDBLeague();
+	});
+	afterAll(() => {
+		// @ts-expect-error
+		idb.league = undefined;
+	});
+
+	// 12 teams. Last season (S-1) from its lottery result, the two before from
+	// the drafted players, and S-4's draft only partly on record, so the count
+	// stops there.
+	const setUpHistory = async (phase: Phase) => {
+		resetG();
+		g.setWithoutSavingToDB("phase", phase);
+		const S = g.get("season");
+		const numTeams = 12;
+		const cf = g.get("numGamesPlayoffSeries", "current").length - 2;
+
+		const seasons: Record<
+			number,
+			{ top7: number[]; cf: number[]; missing?: number[] }
+		> = {
+			[S - 1]: { top7: [3, 6, 7, 8, 9, 10, 11], cf: [2] },
+			[S - 2]: { top7: [1, 6, 7, 8, 9, 10, 11], cf: [5] },
+			[S - 3]: { top7: [6, 7, 8, 9, 10, 11, 2], cf: [], missing: [4] },
+			[S - 4]: { top7: [6, 7, 8], cf: [] },
+		};
+
+		const teamSeasons = [];
+		const players = [];
+		let rid = 0;
+		let pid = 0;
+		for (const [seasonString, info] of Object.entries(seasons)) {
+			const season = Number(seasonString);
+			for (let tid = 0; tid < numTeams; tid++) {
+				if (info.missing?.includes(tid)) {
+					continue;
+				}
+				teamSeasons.push({
+					rid: rid++,
+					tid,
+					season,
+					playoffRoundsWon: info.cf.includes(tid) ? cf : -1,
+				});
+			}
+			if (season !== S - 1) {
+				for (const [i, originalTid] of info.top7.entries()) {
+					players.push({
+						pid: pid++,
+						tid: 0,
+						draft: {
+							year: season,
+							round: 1,
+							pick: i + 1,
+							tid: originalTid,
+							originalTid,
+						},
+					});
+				}
+			}
+		}
+
+		// Tid 3's pick won last season's lottery for tid 0, which keeps going
+		const draftLotteryResults = [
+			{
+				season: S - 1,
+				draftType: "nba2019",
+				result: seasons[S - 1]!.top7.map((originalTid, i) => ({
+					tid: originalTid === 3 ? 0 : originalTid,
+					originalTid,
+					chances: 10,
+					pick: i + 1,
+					dpid: i,
+				})),
+			},
+		];
+
+		await resetCache({
+			teams: Array.from({ length: numTeams }, (_, tid) => ({
+				tid,
+				disabled: false,
+			})) as any,
+			teamSeasons: teamSeasons as any,
+			players: players as any,
+		});
+		for (const row of draftLotteryResults) {
+			await idb.cache.draftLotteryResults.put(row as any);
+		}
+
+		return S;
+	};
+
+	const getCounts = async () => {
+		const teams = await idb.cache.teams.getAll();
+		return teams.map((t) => {
+			assert(t.draftLottery?.type === "tiered");
+			return t.draftLottery;
+		});
+	};
+
+	test("teams carry over their dry years from past lotteries", async () => {
+		const S = await setUpHistory(PHASE.REGULAR_SEASON);
+		await initializeTiered();
+		const counts = await getCounts();
+
+		// 0: three dry seasons, then S-4 isn't on record. 1: top 7 in S-2. 2: conference finals in S-1. 3: its pick went top 7 in S-1 (traded away). 4: no team in S-3. 5: conference finals in S-2.
+		assert.deepStrictEqual(
+			counts.map((c) => c.dryYears),
+			[3, 1, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0],
+		);
+		for (const c of counts) {
+			assert.strictEqual(c.season, S - 1);
+		}
+
+		// This season's lottery uses them
+		for (const [tid, c] of counts.entries()) {
+			assert.strictEqual(
+				getDryYears({ draftLottery: c }),
+				c.dryYears,
+				`tid ${tid}`,
+			);
+		}
+	});
+
+	test("after this season's lottery, it counts too", async () => {
+		const S = await setUpHistory(PHASE.DRAFT);
+
+		// This season's lottery: tids 0 and 4 dry again, tid 1 drawn
+		const top7 = [1, 6, 7, 8, 9, 10, 11];
+		for (let tid = 0; tid < 12; tid++) {
+			await idb.cache.teamSeasons.put({
+				rid: 1000 + tid,
+				tid,
+				season: S,
+				playoffRoundsWon: tid === 3 ? 2 : -1,
+			} as any);
+		}
+		for (const [i, originalTid] of top7.entries()) {
+			await idb.cache.draftPicks.put({
+				dpid: 100 + i,
+				tid: originalTid,
+				originalTid,
+				round: 1,
+				pick: i + 1,
+				season: S,
+			} as any);
+		}
+
+		await initializeTiered();
+		const counts = await getCounts();
+		assert.deepStrictEqual(
+			counts.map((c) => c.dryYears),
+			[4, 0, 1, 0, 3, 2, 0, 0, 0, 0, 0, 0],
+		);
+		for (const c of counts) {
+			assert.strictEqual(c.season, S);
+		}
+
+		// The lottery that just ran used the counts from before it
+		assert.deepStrictEqual(
+			counts.map((c) => getDryYears({ draftLottery: c })),
+			[3, 1, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0],
+		);
+	});
+
+	test("a league with no past lotteries starts everybody at 0, and existing counts stay", async () => {
+		resetG();
+		await resetCache({
+			teams: [
+				{ tid: 0, disabled: false },
+				{
+					tid: 1,
+					disabled: false,
+					draftLottery: { type: "tiered", dryYears: 5 },
+				},
+			] as any,
+		});
+		await initializeTiered();
+		const teams = await idb.cache.teams.getAll();
+		assert.strictEqual(getDryYears(teams[0]!), 0);
+		assert.strictEqual(getDryYears(teams[1]!), 5);
 	});
 });
