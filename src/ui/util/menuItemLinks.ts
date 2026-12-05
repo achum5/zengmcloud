@@ -86,20 +86,29 @@ export const forSchool = <
 	} as T;
 };
 
-// On the college side (LevelSwitch), a page with a college version opens it.
+// On the college side (LevelSwitch), a page with a college version opens it:
+// its collegePath, or a team page (schoolTeam) the side's school's.
 export const forCollegeSide = <
 	T extends MenuItemLink | MenuItemHeader | MenuItemText,
 >(
 	menuItem: T | null,
-	collegeSide: boolean,
+	collegeSideTid: number | undefined,
 ): T | null => {
 	if (
-		!collegeSide ||
+		collegeSideTid === undefined ||
 		menuItem === null ||
-		menuItem.type !== "link" ||
-		!menuItem.collegePath
+		menuItem.type !== "link"
 	) {
 		return menuItem;
 	}
-	return { ...menuItem, path: menuItem.collegePath } as T;
+	if (menuItem.collegePath) {
+		return { ...menuItem, path: menuItem.collegePath } as T;
+	}
+	if (menuItem.schoolTeam && Array.isArray(menuItem.path)) {
+		return {
+			...menuItem,
+			path: [menuItem.path[0], helpers.getTeamUrlPart(collegeSideTid)],
+		} as T;
+	}
+	return menuItem;
 };

@@ -27,7 +27,11 @@ const processInputs = (params: RouteParams<"playerFeats">) => {
 		// Every school ("college") or one too, on a league with the college
 		// level (collegeLevel/feats.ts).
 		team: g.get("collegeLevel")
-			? validateTeam(params.team, ["all", "watch", "college"], true)
+			? validateTeam(
+					params.team,
+					["all", "watch", "college", "college_watch"],
+					true,
+				)
 			: validateTeam(params.team, ["all", "watch"]),
 	};
 };
@@ -43,13 +47,16 @@ export default defineView({
 			inputs.season !== prevInputs?.season
 		) {
 			const watchPids =
-				inputs.team === "watch" ? await getWatchPids() : undefined;
+				inputs.team === "watch" || inputs.team === "college_watch"
+					? await getWatchPids()
+					: undefined;
 
 			// (None from a game still being played live on somebody's screen.)
 			const liveShown = await getLiveShown();
 
 			const college =
 				inputs.team === "college" ||
+				inputs.team === "college_watch" ||
 				(typeof inputs.team === "number" && isSchoolTid(inputs.team));
 
 			// Applied while reading feats, so feats that won't be shown are not all held in memory

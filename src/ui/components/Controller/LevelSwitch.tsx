@@ -81,6 +81,16 @@ export const useCollegeTeamTid = () => {
 		: defaultSchoolTid(userSid, schoolPolls);
 };
 
+// Every team or every school, and the Watch List stays the Watch List.
+const levelTeam = (toCollege: boolean, teamPart: unknown) =>
+	teamPart === "watch" || teamPart === "college_watch"
+		? toCollege
+			? "college_watch"
+			: "watch"
+		: toCollege
+			? "college"
+			: "all";
+
 // The stats pages, which show every team or every school.
 const statsPageUrl = (
 	idLoaded: string | undefined,
@@ -88,10 +98,12 @@ const statsPageUrl = (
 	season: number,
 	// The page's season as given, which may be "career" or "all".
 	seasonPart?: unknown,
+	// The page's team as given ("watch": the Watch List stays the Watch List).
+	teamPart?: unknown,
 ) => {
 	if (idLoaded === "playerStats") {
 		// (Career Totals stays Career Totals.)
-		const team = toCollege ? "college" : "all";
+		const team = levelTeam(toCollege, teamPart);
 		if (seasonPart === "career") {
 			return helpers.leagueUrl(["player_stats", team, "career", "totals"]);
 		}
@@ -126,7 +138,7 @@ const statsPageUrl = (
 		const page = idLoaded === "playerRatings" ? "player_ratings" : "injuries";
 		return helpers.leagueUrl([
 			page,
-			toCollege ? "college" : "all",
+			levelTeam(toCollege, teamPart),
 			idLoaded === "injuries" ? "current" : season,
 		]);
 	}
@@ -201,7 +213,11 @@ const statsPageUrl = (
 		return helpers.leagueUrl(toCollege ? [page, "college"] : [page]);
 	}
 	if (idLoaded === "transactions" || idLoaded === "news") {
-		return helpers.leagueUrl([idLoaded, toCollege ? "college" : "all", season]);
+		return helpers.leagueUrl([
+			idLoaded,
+			levelTeam(toCollege, teamPart),
+			season,
+		]);
 	}
 	if (idLoaded === "dailySchedule") {
 		// (Each level's next night.)
@@ -211,7 +227,7 @@ const statsPageUrl = (
 	}
 	if (idLoaded === "playerFeats" || idLoaded === "playerBios") {
 		const page = idLoaded === "playerFeats" ? "player_feats" : "player_bios";
-		return helpers.leagueUrl([page, toCollege ? "college" : "all", season]);
+		return helpers.leagueUrl([page, levelTeam(toCollege, teamPart), season]);
 	}
 	if (idLoaded === "leagueStats") {
 		return helpers.leagueUrl(
@@ -384,7 +400,13 @@ export const LevelSwitch = () => {
 			realtimeUpdate([], frivolityUrl);
 			return;
 		}
-		const statsUrl = statsPageUrl(idLoaded, toCollege, pageSeason, data.season);
+		const statsUrl = statsPageUrl(
+			idLoaded,
+			toCollege,
+			pageSeason,
+			data.season,
+			data.team,
+		);
 		if (statsUrl) {
 			url = statsUrl;
 		} else if (toCollege) {

@@ -36,7 +36,7 @@ const processInputs = (params: RouteParams<"transactions">) => {
 	return {
 		team: validateTeam(
 			params.team,
-			["all", "watch", "college"],
+			["all", "watch", "college", "college_watch"],
 			g.get("collegeLevel"),
 		),
 		season,
@@ -55,12 +55,15 @@ export default defineView({
 			inputs.eventType !== prevInputs?.eventType
 		) {
 			const watchPids =
-				inputs.team === "watch" ? await getWatchPids() : undefined;
+				inputs.team === "watch" || inputs.team === "college_watch"
+					? await getWatchPids()
+					: undefined;
 
 			// A school's page, or every school's: the college level's moves
 			// (collegeLevel/events.ts), which no team's page lists.
 			const college =
 				inputs.team === "college" ||
+				inputs.team === "college_watch" ||
 				(typeof inputs.team === "number" && isSchoolTid(inputs.team));
 
 			const filter = (event: EventBBGM) => {

@@ -73,7 +73,7 @@ const processInputs = (params: RouteParams<"news">) => {
 		season,
 		team: validateTeam(
 			params.team,
-			["all", "watch", "college"],
+			["all", "watch", "college", "college_watch"],
 			g.get("collegeLevel"),
 		),
 	};
@@ -294,13 +294,14 @@ export default defineView({
 
 			const college =
 				inputs.team === "college" ||
+				inputs.team === "college_watch" ||
 				(typeof inputs.team === "number" && isSchoolTid(inputs.team));
 
 			const events = await processEvents(eventsAll, {
 				college,
 				level,
 				tid: typeof inputs.team === "number" ? inputs.team : undefined,
-				watchOnly: inputs.team === "watch",
+				watchOnly: inputs.team === "watch" || inputs.team === "college_watch",
 			});
 
 			const teams = college

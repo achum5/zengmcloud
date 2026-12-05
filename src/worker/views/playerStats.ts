@@ -91,14 +91,19 @@ const processInputs = (params: RouteParams<"playerStats">) => {
 	// The college level: "college" for every school, or one school's tid
 	// (collegeStats.ts).
 	if (g.get("collegeLevel")) {
+		// "college_watch": the watched players' college lines.
 		const team =
-			params.team === "college"
+			params.team === "college" || params.team === "college_watch"
 				? undefined
 				: validateTeam(params.team, [], true);
 		if (team === undefined || isSchoolTid(team)) {
 			return {
 				college: true,
-				team: team ?? ("all" as const),
+				team:
+					team ??
+					(params.team === "college_watch"
+						? ("watch" as const)
+						: ("all" as const)),
 				season,
 				statType: validateOption(
 					params.statType,
@@ -149,6 +154,7 @@ export default defineView({
 					season: inputs.season,
 					statType: inputs.statType as PlayerStatType,
 					tid: typeof inputs.team === "number" ? inputs.team : undefined,
+					watch: inputs.team === "watch",
 				})) as never;
 			}
 

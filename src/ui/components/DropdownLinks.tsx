@@ -154,7 +154,7 @@ const MenuItem = ({
 	const collegeSideTid = useCollegeTeamTid();
 	const menuItem = forCollegeSide(
 		forSchool(menuItemIn, collegeTeamTid),
-		collegeSideTid !== undefined,
+		collegeSideTid,
 	);
 
 	if (menuItem === null) {

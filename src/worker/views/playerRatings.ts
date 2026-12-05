@@ -35,11 +35,17 @@ import { getCollegePlayers } from "./collegePlayers.ts";
 // every school ("college") or one too (collegePlayers.ts).
 export const validatePlayersTeam = (team: string | undefined) =>
 	g.get("collegeLevel")
-		? validateTeam(team, ["all", "playoffs", "watch", "college"], true)
+		? validateTeam(
+				team,
+				["all", "playoffs", "watch", "college", "college_watch"],
+				true,
+			)
 		: validateTeam(team, ["all", "playoffs", "watch"]);
 
 export const isCollegeTeam = (team: number | string) =>
-	team === "college" || (typeof team === "number" && isSchoolTid(team));
+	team === "college" ||
+	team === "college_watch" ||
+	(typeof team === "number" && isSchoolTid(team));
 
 export const processInputs = (
 	params: RouteParams<"playerBios"> | RouteParams<"playerRatings">,
@@ -250,19 +256,23 @@ const getProPlayers = async (
 
 export const getPlayers = async (
 	season: number,
-	team: number | "all" | "playoffs" | "watch" | "college",
+	team: number | "all" | "playoffs" | "watch" | "college" | "college_watch",
 	attrs: Readonly<PlayerAttr[]>,
 	ratings: Readonly<PlayerRatingAttr[]>,
 	stats: Readonly<PlayerStatAttr[]>,
 ) => {
 	if (isCollegeTeam(team)) {
-		return (await getCollegePlayers(
+		let players = await getCollegePlayers(
 			season,
-			team === "college" ? undefined : (team as number),
+			typeof team === "number" ? team : undefined,
 			attrs,
 			ratings,
 			stats,
-		)) as unknown as Awaited<ReturnType<typeof getProPlayers>>;
+		);
+		if (team === "college_watch") {
+			players = players.filter((p) => Boolean(p.watch));
+		}
+		return players as unknown as Awaited<ReturnType<typeof getProPlayers>>;
 	}
 	return getProPlayers(
 		season,

@@ -59,7 +59,9 @@ type UpcomingSeasonsSource = {
 
 // Options that depend on the current league state, so they can't be a static list
 export type DynamicDropdownSource =
-	TeamsSource | SeasonsSource | UpcomingSeasonsSource;
+	| TeamsSource
+	| SeasonsSource
+	| UpcomingSeasonsSource;
 
 export type DropdownOptionsSource = DropdownOption[] | DynamicDropdownSource;
 
@@ -84,6 +86,12 @@ const ALL_SCHOOLS_OPTION: DropdownOption = {
 	label: "All schools",
 };
 
+// The watched players, on the college side (player_stats/college_watch).
+const COLLEGE_WATCH_OPTION: DropdownOption = {
+	key: "college_watch",
+	label: makeResponsiveDropdownOption("Watch", "Watch List"),
+};
+
 // A school's pages list the other schools where a team's list the teams.
 const getSchoolOptions = (state: DropdownOptionsState): DropdownOption[] => {
 	const schools = state.schoolInfoCache.map((s, sid) => ({
@@ -102,13 +110,16 @@ const getTeamOptions = (
 	state: DropdownOptionsState,
 	value?: number | string,
 ): DropdownOption[] => {
-	if (typeof value === "number" && isSchoolTid(value)) {
-		return source.all
-			? [ALL_SCHOOLS_OPTION, ...getSchoolOptions(state)]
-			: getSchoolOptions(state);
-	}
-	if (value === "college") {
-		return [ALL_SCHOOLS_OPTION, ...getSchoolOptions(state)];
+	if (
+		(typeof value === "number" && isSchoolTid(value)) ||
+		value === "college" ||
+		value === "college_watch"
+	) {
+		return [
+			...(source.all || typeof value !== "number" ? [ALL_SCHOOLS_OPTION] : []),
+			...(source.watch ? [COLLEGE_WATCH_OPTION] : []),
+			...getSchoolOptions(state),
+		];
 	}
 
 	const options: DropdownOption[] = [];
@@ -280,6 +291,7 @@ export const isCollegeDropdown = (
 		(field) =>
 			field.college ||
 			field.value === "college" ||
+			field.value === "college_watch" ||
 			(typeof field.value === "number" &&
 				!Array.isArray(field.options) &&
 				field.options.type === "teams" &&

@@ -95,7 +95,7 @@ const MenuItem = ({
 	const collegeSideTid = useCollegeTeamTid();
 	const menuItem = forCollegeSide(
 		forSchool(menuItemIn, collegeTeamTid),
-		collegeSideTid !== undefined,
+		collegeSideTid,
 	);
 	// Read here rather than threaded from the top: the flag is needed by one
 	// leaf, and passing it down would touch four components that have no other

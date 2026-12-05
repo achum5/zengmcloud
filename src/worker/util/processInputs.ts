@@ -12,6 +12,8 @@ export type TeamSpecial =
 	| "all"
 	// Every school, on the pages that show the college level.
 	| "college"
+	// The watched players, on the college side.
+	| "college_watch"
 	| "playoffs"
 	| "special"
 	| "watch"

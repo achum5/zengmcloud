@@ -281,11 +281,34 @@ export const collegePlayerStats = async ({
 	season,
 	statType,
 	tid,
+	watch = false,
 }: {
 	// Or "career" (Career Totals), or "all" (every season's lines).
 	season: number | "career" | "all";
 	statType: PlayerStatType;
 	// A school, or all of them.
+	tid: number | undefined;
+	// Only the watched players (player_stats/college_watch).
+	watch?: boolean;
+}) => {
+	const out = await collegePlayerStatsAll({ season, statType, tid });
+	if (!watch) {
+		return out;
+	}
+	return {
+		...out,
+		team: "watch" as const,
+		players: out.players.filter((p) => p.watch !== undefined),
+	};
+};
+
+const collegePlayerStatsAll = async ({
+	season,
+	statType,
+	tid,
+}: {
+	season: number | "career" | "all";
+	statType: PlayerStatType;
 	tid: number | undefined;
 }) => {
 	if (season === "career") {

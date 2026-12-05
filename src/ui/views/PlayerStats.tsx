@@ -98,7 +98,13 @@ const PlayerStats = ({
 						remainingPlayoffTeams: true,
 						watch: true,
 					},
-					value: college && team === "all" ? "college" : team,
+					value: college
+						? team === "all"
+							? "college"
+							: team === "watch"
+								? "college_watch"
+								: team
+						: team,
 				},
 				{
 					key: "season",

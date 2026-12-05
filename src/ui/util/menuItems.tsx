@@ -173,6 +173,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["standings"],
+				collegePath: ["standings", "current", "college"],
 				text: "Standings",
 			},
 			{
@@ -181,6 +182,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["playoffs"],
+				collegePath: ["playoffs", "current", "college"],
 				text: "Playoffs",
 			},
 			{
@@ -244,6 +246,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["transactions", "all"],
+				collegePath: ["transactions", "college"],
 				text: "Transactions",
 			},
 			{
@@ -252,6 +255,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["news"],
+				collegePath: ["news", "college"],
 				text: "News Feed",
 			},
 			{
@@ -634,6 +638,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				active: (pageID) => pageID === "gameLog",
 				league: true,
 				commandPalette: true,
+				schoolTeam: true,
 				path: ["game_log"],
 				text: "Game Log",
 			},
