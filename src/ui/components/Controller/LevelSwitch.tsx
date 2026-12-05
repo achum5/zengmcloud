@@ -22,6 +22,7 @@ const TEAM_PAGES: Record<string, string> = {
 	schedule: "schedule",
 	gameLog: "game_log",
 	lineups: "lineups",
+	rotation: "rotation",
 	teamFinances: "team_finances",
 	teamHistory: "team_history",
 	headToHead: "head2head",
@@ -29,6 +30,7 @@ const TEAM_PAGES: Record<string, string> = {
 };
 // (Those with no season in their URL.)
 const NO_SEASON = new Set([
+	"rotation",
 	"team_finances",
 	"team_history",
 	"draft_team_history",
@@ -406,6 +408,35 @@ export const LevelSwitch = () => {
 					: ["frivolities", "teams", data.type],
 			);
 		}
+		// Countries: the college level's players by country, and a country's
+		// best players.
+		if (idLoaded === "countries") {
+			frivolityUrl = helpers.leagueUrl(
+				toCollege
+					? ["frivolities", "countries", "college"]
+					: ["frivolities", "countries"],
+			);
+		}
+		if (
+			idLoaded === "most" &&
+			data.type === "country" &&
+			typeof data.arg === "string"
+		) {
+			frivolityUrl = toCollege
+				? helpers.leagueUrl([
+						"frivolities",
+						"most",
+						"country",
+						window.encodeURIComponent(data.arg),
+						"college",
+					])
+				: helpers.leagueUrl([
+						"frivolities",
+						"most",
+						"country",
+						window.encodeURIComponent(data.arg),
+					]);
+		}
 		// Head-to-Head: the college level's is a conference's schools.
 		if (idLoaded === "headToHeadAll") {
 			frivolityUrl = helpers.leagueUrl(
@@ -416,6 +447,21 @@ export const LevelSwitch = () => {
 		}
 		if (frivolityUrl) {
 			realtimeUpdate([], frivolityUrl);
+			return;
+		}
+		// Your Teams stays Your Teams: the picks from your teams, or the pros
+		// from your schools.
+		if (
+			idLoaded === "draftTeamHistory" &&
+			(data.team === "your_teams" || data.team === "college_your_teams")
+		) {
+			realtimeUpdate(
+				[],
+				helpers.leagueUrl([
+					"draft_team_history",
+					toCollege ? "college_your_teams" : "your_teams",
+				]),
+			);
 			return;
 		}
 		const statsUrl = statsPageUrl(

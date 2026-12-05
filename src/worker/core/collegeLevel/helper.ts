@@ -40,6 +40,7 @@ const IDLE_MS = 2 * 60_000;
 type Ahead = {
 	// Each school's games played when it was sent.
 	gp: [number, number];
+	sids: [number, number];
 	reply: Promise<Map<number, PlayedCollegeGame> | undefined>;
 };
 
@@ -156,6 +157,16 @@ export const forgetAhead = () => {
 	ahead.clear();
 };
 
+// A school's coach changed its lineup, playing time or rotation: its games
+// sent before that are played again here, his way.
+export const forgetSchoolAhead = (sid: number) => {
+	for (const [gid, sent] of ahead) {
+		if (sent.sids.includes(sid)) {
+			ahead.delete(gid);
+		}
+	}
+};
+
 // g as the sim reads it with the college rules in, but only what can be
 // copied (no functions).
 const collegeAttrs = () =>
@@ -243,6 +254,7 @@ export const sendAhead = async (
 				gpOf(schoolSeasons.get(game.homeSid)),
 				gpOf(schoolSeasons.get(game.awaySid)),
 			],
+			sids: [game.homeSid, game.awaySid],
 			reply,
 		});
 	}

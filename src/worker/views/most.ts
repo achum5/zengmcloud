@@ -37,9 +37,10 @@ const processInputs = (params: RouteParams<"most">) => {
 		// The college level's lists: frivolities/most/<type>/college
 		// (collegeMost.ts).
 		college:
-			params.arg === "college" &&
 			!!g.get("collegeLevel") &&
-			COLLEGE_MOST_TYPES.includes(params.type),
+			((params.arg === "college" && COLLEGE_MOST_TYPES.includes(params.type)) ||
+				// frivolities/most/country/<country>/college
+				(params.level === "college" && params.type === "country")),
 	};
 };
 
@@ -362,7 +363,7 @@ export default defineView({
 			(type === "goat_season" && updateEvents.has("g.goatSeasonFormula"))
 		) {
 			if (college) {
-				return (await collegeMost(type)) as never;
+				return (await collegeMost(type, arg)) as never;
 			}
 			let filter: Parameters<typeof getMostXPlayers>[0]["filter"];
 			let getValue: Parameters<typeof getMostXPlayers>[0]["getValue"];
@@ -1274,6 +1275,8 @@ export default defineView({
 			});
 
 			return {
+				// (The Pro/College switch keeps a country's list.)
+				arg,
 				college: false,
 				description,
 				extraCols,

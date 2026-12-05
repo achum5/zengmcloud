@@ -8,11 +8,17 @@ import { frivolitiesMenu } from "../util/frivolities.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
 
 export const genView = (
 	type: "college" | "country" | "draftPosition" | "jerseyNumbers",
 ) => {
-	return ({ infos, stats, displayStat }: View<"colleges">) => {
+	return ({
+		college,
+		infos,
+		stats,
+		displayStat,
+	}: View<"colleges"> & { college?: boolean }) => {
 		useTitleBar({
 			title:
 				type === "college"
@@ -25,11 +31,24 @@ export const genView = (
 			customMenu: frivolitiesMenu,
 		});
 
-		const { challengeNoRatings, teamInfoCache, userTid } = useLocal([
+		const local = useLocal([
 			"challengeNoRatings",
+			"schoolInfoCache",
 			"teamInfoCache",
+			"userSid",
 			"userTid",
 		]);
+		const { challengeNoRatings, teamInfoCache } = local;
+		// The college side's Countries: schools where a pro list has teams.
+		const userTid = college
+			? local.userSid !== undefined
+				? schoolTid(local.userSid)
+				: undefined
+			: local.userTid;
+		const abbrevOf = (tid: number) =>
+			college
+				? local.schoolInfoCache[sidOfTid(tid)]?.abbrev
+				: teamInfoCache[tid]?.abbrev;
 
 		const groupCols = getCols([
 			type === "college"
@@ -55,16 +74,25 @@ export const genView = (
 			`stat:${displayStat}`,
 			`stat:${displayStat}PerPlayer`,
 		]);
-		const bestPlayerCols = getCols([
-			"Name",
-			"Pos",
-			"Drafted",
-			"Retired",
-			"Pick",
-			"Peak Ovr",
-			"Team",
-			...stats.map((stat) => `stat:${stat}`),
-		]);
+		const bestPlayerCols = getCols(
+			[
+				"Name",
+				"Pos",
+				"Drafted",
+				"Retired",
+				"Pick",
+				"Peak Ovr",
+				"Team",
+				...stats.map((stat) => `stat:${stat}`),
+			],
+			// The college level: college careers, as its Player Rankings.
+			college
+				? {
+						Retired: { title: "Left", desc: "Last College Season" },
+						Team: { title: "School" },
+					}
+				: undefined,
+		);
 
 		const superCols = [
 			{
@@ -82,7 +110,7 @@ export const genView = (
 		const rows: DataTableRow<"player">[] = infos.map((c) => {
 			const p = c.p;
 
-			const abbrev = teamInfoCache[p.legacyTid]?.abbrev;
+			const abbrev = abbrevOf(p.legacyTid);
 
 			const showRatings = !challengeNoRatings || p.retiredYear !== Infinity;
 
@@ -96,18 +124,28 @@ export const genView = (
 				},
 				data: [
 					<a
-						href={helpers.leagueUrl([
-							"frivolities",
-							"most",
-							type === "college"
-								? "college"
-								: type === "country"
-									? "country"
-									: type === "draftPosition"
-										? "at_pick"
-										: "jersey_number",
-							window.encodeURIComponent(c.name),
-						])}
+						href={
+							college
+								? helpers.leagueUrl([
+										"frivolities",
+										"most",
+										"country",
+										window.encodeURIComponent(c.name),
+										"college",
+									])
+								: helpers.leagueUrl([
+										"frivolities",
+										"most",
+										type === "college"
+											? "college"
+											: type === "country"
+												? "country"
+												: type === "draftPosition"
+													? "at_pick"
+													: "jersey_number",
+										window.encodeURIComponent(c.name),
+									])
+						}
 					>
 						{type === "country" ? (
 							<CountryFlag className="me-1" country={c.name} />
@@ -122,7 +160,7 @@ export const genView = (
 					c.numHof,
 					helpers.roundStat(c.gp, "gp"),
 					(c.gp / c.numPlayers).toFixed(1),
-					helpers.roundStat(c.displayStat, displayStat),
+					helpers.roundStat(c.displayStat, displayStat, !!college),
 					(c.displayStat / c.numPlayers).toFixed(1),
 					{
 						...wrappedPlayerNameLabels({
@@ -135,11 +173,12 @@ export const genView = (
 						classNames: {
 							"table-danger": p.hof,
 							"table-success": p.retiredYear === Infinity,
-							"table-info": p.statsTids.includes(userTid),
+							"table-info":
+								userTid !== undefined && p.statsTids.includes(userTid),
 						},
 					},
 					p.bestPos,
-					p.draft.year,
+					college && p.draft.round === 0 ? null : p.draft.year,
 					p.retiredYear === Infinity ? null : p.retiredYear,
 					p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : "",
 					showRatings ? p.peakOvr : null,
@@ -165,17 +204,35 @@ export const genView = (
 
 		return (
 			<>
-				<p>
-					Players who have played for your team are{" "}
-					<span className="text-info">highlighted in blue</span>. Active players
-					are <span className="text-success">highlighted in green</span>. Hall
-					of Famers are <span className="text-danger">highlighted in red</span>.
-				</p>
+				{college ? (
+					<p>
+						Players who have played for your school are{" "}
+						<span className="text-info">highlighted in blue</span>. Players
+						still in college are{" "}
+						<span className="text-success">highlighted in green</span>. College
+						Hall of Famers are{" "}
+						<span className="text-danger">highlighted in red</span>.
+					</p>
+				) : (
+					<p>
+						Players who have played for your team are{" "}
+						<span className="text-info">highlighted in blue</span>. Active
+						players are{" "}
+						<span className="text-success">highlighted in green</span>. Hall of
+						Famers are <span className="text-danger">highlighted in red</span>.
+					</p>
+				)}
 				<DataTable
 					cols={cols}
 					defaultSort={[type === "jerseyNumbers" ? 7 : 6, "desc"]}
 					defaultStickyCols={window.mobile ? 0 : 1}
-					name={type === "college" ? "Colleges" : "Countries"}
+					name={
+						type === "college"
+							? "Colleges"
+							: college
+								? "CollegeCountries"
+								: "Countries"
+					}
 					rows={rows}
 					superCols={superCols}
 				/>

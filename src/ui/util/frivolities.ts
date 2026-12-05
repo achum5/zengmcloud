@@ -9,7 +9,11 @@ import type { LeagueUrlParts } from "../router/types.ts";
 type RemovePrefix<T, Prefix> = T extends [Prefix, ...infer Rest] ? Rest : never;
 
 export type Category =
-	"Draft" | "Player Bios" | "Teams" | "Trades" | "Player Rankings";
+	| "Draft"
+	| "Player Bios"
+	| "Teams"
+	| "Trades"
+	| "Player Rankings";
 
 type FrivolityInfo = {
 	urlParts: RemovePrefix<LeagueUrlParts, "frivolities">;
@@ -285,7 +289,11 @@ for (const [name, array] of Object.entries(frivolities)) {
 // Continuity, as the pros' Teams list; BBGM's Player Rankings that mean
 // something in college (worker collegeMost.ts); recruiting's busts and
 // steals where the pros have the draft's.
-export type CollegeCategory = "Recruiting" | "Teams" | "Player Rankings";
+export type CollegeCategory =
+	| "Recruiting"
+	| "Player Bios"
+	| "Teams"
+	| "Player Rankings";
 
 const collegeMost = (
 	type: string,
@@ -300,6 +308,14 @@ const collegeMost = (
 export const collegeFrivolities: Partial<
 	Record<CollegeCategory, FrivolityInfo[]>
 > = {
+	"Player Bios": [
+		{
+			urlParts: ["countries", "college"],
+			name: "Countries",
+			description:
+				"See which countries have had the most successful college players.",
+		},
+	],
 	Recruiting: [
 		collegeMost(
 			"recruit_busts",

@@ -6166,6 +6166,15 @@ const updateRotation = async ({
 	tid: number;
 	rotation: TeamRotation;
 }) => {
+	if (isSchoolTid(tid)) {
+		await schoolLineupAction({
+			type: "rotation",
+			sid: sidOfTid(tid),
+			rotation,
+		});
+		await toUI("realtimeUpdate", [["team"]]);
+		return;
+	}
 	if (!g.get("userTids").includes(tid)) {
 		throw new Error("Not your team");
 	}

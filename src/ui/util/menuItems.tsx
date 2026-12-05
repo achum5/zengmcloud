@@ -355,6 +355,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 							league: true,
 							rotationPlans: true,
 							commandPalette: true,
+							schoolTeam: true,
 							path: ["rotation"],
 							text: "Rotation",
 						},

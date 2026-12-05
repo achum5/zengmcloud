@@ -18,6 +18,7 @@ const DraftTeamHistory = ({
 	players,
 	stats,
 	team,
+	tid,
 }: View<"draftTeamHistory">) => {
 	const { challengeNoRatings, draftType, teamInfoCache, userTid } = useLocal([
 		"challengeNoRatings",
@@ -171,8 +172,8 @@ const DraftTeamHistory = ({
 
 	return (
 		<>
-			{college && typeof team === "number" ? (
-				<MoreLinks type="team" page="draft_team_history" tid={team} />
+			{college && tid !== undefined ? (
+				<MoreLinks type="team" page="draft_team_history" tid={tid} />
 			) : (
 				<MoreLinks
 					type="draft"

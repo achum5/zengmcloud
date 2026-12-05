@@ -1,5 +1,5 @@
 import { idb } from "../db/index.ts";
-import { helpers } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
 import type { Player } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import { bySport } from "../../common/sportFunctions.ts";
@@ -10,7 +10,9 @@ import {
 	processPlayersHallOfFame,
 } from "../util/processPlayersHallOfFame.ts";
 import { player } from "../core/index.ts";
-import { proCollege } from "../util/proCollege.ts";
+import { proCollege, proRatingsOnly } from "../util/proCollege.ts";
+import { PLAYER } from "../../common/constants.ts";
+import { collegeCountries } from "./collegeMost.ts";
 
 type InfoTemp = {
 	numPlayers: number;
@@ -39,6 +41,17 @@ const reducer = (
 	infos: { [key: string]: InfoTemp | undefined },
 	p: Player,
 ) => {
+	// With college on, the pro lists count the pros: not a player still at
+	// the college level or done there without reaching the pros (the
+	// college side's Countries counts them, collegeMost.ts).
+	if (
+		type !== "college" &&
+		g.get("collegeLevel") &&
+		(p.tid === PLAYER.COLLEGE || (p.school && p.school.exit !== "draft"))
+	) {
+		return;
+	}
+
 	let name;
 	if (type === "college") {
 		// With college on, the school he left for the draft; players still
@@ -117,9 +130,25 @@ export const genView = (
 ) => {
 	return defineView({
 		id,
-		load: async ({ updateEvents }) => {
+		// countries/college: the college level's players by country.
+		processInputs: (params: { level?: string }) => ({
+			college:
+				type === "country" &&
+				params.level === "college" &&
+				!!g.get("collegeLevel"),
+		}),
+		load: async ({ inputs, prevInputs, updateEvents }) => {
+			if (
+				inputs.college &&
+				(updateEvents.has("firstRun") || inputs.college !== prevInputs?.college)
+			) {
+				return (await collegeCountries()) as never;
+			}
 			// In theory should update more frequently, but the list is potentially expensive to update and rarely changes
-			if (updateEvents.has("firstRun")) {
+			if (
+				updateEvents.has("firstRun") ||
+				inputs.college !== prevInputs?.college
+			) {
 				const displayStat = bySport({
 					baseball: "war",
 					basketball: "ws",
@@ -147,7 +176,8 @@ export const genView = (
 
 				const infosTemp: { [key: string]: InfoTemp } = {};
 				await idb.merged.players.forEach(undefined, (p) => {
-					reducer(type, infosTemp, p);
+					// (His pro ratings rows only, not his college seasons'.)
+					reducer(type, infosTemp, proRatingsOnly(p));
 				});
 
 				const formatOptions = {
@@ -217,6 +247,7 @@ export const genView = (
 				);
 
 				return {
+					college: false,
 					infos,
 					stats,
 					displayStat,

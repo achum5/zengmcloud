@@ -113,11 +113,17 @@ const getTeamOptions = (
 	if (
 		(typeof value === "number" && isSchoolTid(value)) ||
 		value === "college" ||
-		value === "college_watch"
+		value === "college_watch" ||
+		value === "college_your_teams"
 	) {
 		return [
-			...(source.all || typeof value !== "number" ? [ALL_SCHOOLS_OPTION] : []),
+			...(source.all || (typeof value !== "number" && !source.yourTeams)
+				? [ALL_SCHOOLS_OPTION]
+				: []),
 			...(source.watch ? [COLLEGE_WATCH_OPTION] : []),
+			...(source.yourTeams
+				? [{ key: "college_your_teams", label: "Your Teams" }]
+				: []),
 			...getSchoolOptions(state),
 		];
 	}
@@ -292,6 +298,7 @@ export const isCollegeDropdown = (
 			field.college ||
 			field.value === "college" ||
 			field.value === "college_watch" ||
+			field.value === "college_your_teams" ||
 			(typeof field.value === "number" &&
 				!Array.isArray(field.options) &&
 				field.options.type === "teams" &&

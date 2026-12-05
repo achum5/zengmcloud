@@ -1191,6 +1191,13 @@ const sportSpecificCols = bySport<{
 			sortType: "number",
 			title: "WS/Player",
 		},
+		// (The college level's Countries, by points.)
+		"stat:ptsPerPlayer": {
+			desc: "Points Per Player",
+			sortSequence: ["desc", "asc"],
+			sortType: "number",
+			title: "PTS/Player",
+		},
 		"stat:ws48": {
 			desc: "Win Shares Per 48 Minutes",
 			sortSequence: ["desc", "asc"],

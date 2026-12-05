@@ -23,7 +23,7 @@ import { schoolSeasonRid } from "./season.ts";
 import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
-import { lineupOrder, playingTimeOf } from "./lineup.ts";
+import { lineupOrder, playingTimeOf, rotationOf } from "./lineup.ts";
 import { collegeFeatsOf } from "./feats.ts";
 import { logFeat } from "./events.ts";
 
@@ -65,7 +65,6 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	numPlayersOnCourt: 5,
 	elam: false,
 	elamASG: false,
-	rotationPlans: false,
 };
 
 export const withCollegeRules = <T>(run: () => T): T => {
@@ -105,6 +104,9 @@ const loadSchool = async (
 		{
 			tid: SCHOOL_ID_OFFSET + sid,
 			playThroughInjuries: DEFAULT_PLAY_THROUGH_INJURIES,
+			// Its coach's plan, when the league runs rotation plans (GameSim
+			// follows one only then, as for a pro team).
+			rotation: rotationOf(school),
 		},
 		{
 			won: ss?.won ?? 0,

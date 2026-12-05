@@ -125,6 +125,9 @@ const MoreLinksShown = (
 			{ url: ["news", team, season], name: "News Feed" },
 			{ url: ["draft_team_history", team], name: "Draft History" },
 		];
+		if (__SPORT === "basketball" && rotationPlans) {
+			links.unshift({ url: ["rotation", team], name: "Rotation" });
+		}
 	} else if (props.type === "team") {
 		const { season, tid } = props;
 		const team = helpers.getTeamUrlPart(tid);

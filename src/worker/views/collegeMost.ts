@@ -11,7 +11,7 @@ import { player } from "../core/index.ts";
 import { getSchoolSeasons, getSchools } from "../core/collegeLevel/read.ts";
 import { NUM_GAMES } from "../core/collegeLevel/schedule.ts";
 import { idb } from "../db/index.ts";
-import { g } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
 import { COLLEGE_HOF_STATS } from "./collegeHallOfFame.ts";
@@ -444,56 +444,12 @@ const collegeCareers = async () => {
 	return careers;
 };
 
-// (Read a few thousand players at a time: a long league's college players
-// would not all fit at once.)
-const CHUNK = 2000;
-
-export const collegeMost = async (type: string) => {
-	const list = LISTS[type];
-	if (!list) {
-		throw new Error(`Unknown type "${type}"`);
-	}
-	const careers = await collegeCareers();
-	const noRatings =
-		list.ratings && g.get("challengeNoRatings")
-			? ' Because you\'re using the "no visible ratings" challenge mode, only retired players are shown here.'
-			: "";
-
-	type Entry = { p: Player; c: Career; most: Most };
-	let top: Entry[] = [];
-	const pids = [...careers.keys()];
-	for (let i = 0; i < pids.length; i += CHUNK) {
-		const players = await idb.merged.players.getAll({
-			pids: pids.slice(i, i + CHUNK),
-		});
-		for (const p of players) {
-			const c = careers.get(p.pid)!;
-			if (noRatings && p.tid !== PLAYER.RETIRED) {
-				continue;
-			}
-			if (list.filter && !list.filter(p, c)) {
-				continue;
-			}
-			const most = list.getValue(p, c);
-			if (most === undefined) {
-				continue;
-			}
-			for (const row of Array.isArray(most) ? most : [most]) {
-				const lastValue = top.at(-1)?.most.value;
-				if (
-					top.length >= LIMIT &&
-					lastValue !== undefined &&
-					row.value <= lastValue
-				) {
-					continue;
-				}
-				top.push({ p, c, most: row });
-				top.sort((a, b) => b.most.value - a.most.value);
-				top = top.slice(0, LIMIT);
-			}
-		}
-	}
-
+// The rows the pros' page shape takes (most.ts): best season and career
+// lines, his schools where a pro has teams.
+const formatRows = async (
+	top: { p: Player; c: Career; most: Most }[],
+	type: string,
+) => {
 	const schools = await getSchools();
 	const abbrevOf = (tid: number) => schools.get(sidOfTid(tid))?.abbrev ?? "";
 	const hof = new Set(g.get("collegeHof") ?? []);
@@ -507,7 +463,7 @@ export const collegeMost = async (type: string) => {
 		abbrev: abbrevOf(schoolTid(line.sid)),
 	});
 
-	const players = top.map(({ p, c, most }) => {
+	return top.map(({ p, c, most }) => {
 		const override = most.extra?.bestSeasonOverride;
 		const best =
 			(override !== undefined
@@ -557,6 +513,71 @@ export const collegeMost = async (type: string) => {
 					: shown,
 		};
 	});
+};
+
+// (Read a few thousand players at a time: a long league's college players
+// would not all fit at once.)
+const CHUNK = 2000;
+
+// Best Players From a country (frivolities/most/country/<country>/college),
+// from the college side's Countries.
+const countryList = (country: string): List => ({
+	title: `Best Players From ${country}`,
+	description: `These are the best college players from the country ${country}. <a href="${helpers.leagueUrl(
+		["frivolities", "countries", "college"],
+	)}">Other countries.</a>`,
+	filter: (p) => helpers.getCountry(p.born.loc) === country,
+	getValue: careerValue,
+});
+
+export const collegeMost = async (type: string, arg?: string) => {
+	const list =
+		type === "country" && arg !== undefined ? countryList(arg) : LISTS[type];
+	if (!list) {
+		throw new Error(`Unknown type "${type}"`);
+	}
+	const careers = await collegeCareers();
+	const noRatings =
+		list.ratings && g.get("challengeNoRatings")
+			? ' Because you\'re using the "no visible ratings" challenge mode, only retired players are shown here.'
+			: "";
+
+	type Entry = { p: Player; c: Career; most: Most };
+	let top: Entry[] = [];
+	const pids = [...careers.keys()];
+	for (let i = 0; i < pids.length; i += CHUNK) {
+		const players = await idb.merged.players.getAll({
+			pids: pids.slice(i, i + CHUNK),
+		});
+		for (const p of players) {
+			const c = careers.get(p.pid)!;
+			if (noRatings && p.tid !== PLAYER.RETIRED) {
+				continue;
+			}
+			if (list.filter && !list.filter(p, c)) {
+				continue;
+			}
+			const most = list.getValue(p, c);
+			if (most === undefined) {
+				continue;
+			}
+			for (const row of Array.isArray(most) ? most : [most]) {
+				const lastValue = top.at(-1)?.most.value;
+				if (
+					top.length >= LIMIT &&
+					lastValue !== undefined &&
+					row.value <= lastValue
+				) {
+					continue;
+				}
+				top.push({ p, c, most: row });
+				top.sort((a, b) => b.most.value - a.most.value);
+				top = top.slice(0, LIMIT);
+			}
+		}
+	}
+
+	const players = await formatRows(top, type);
 
 	const ordered = list.sortParams
 		? orderBy(players, ...list.sortParams)
@@ -569,6 +590,7 @@ export const collegeMost = async (type: string) => {
 	}
 
 	return {
+		arg,
 		college: true,
 		description: list.description + noRatings,
 		extraCols: list.extraCols ?? [],
@@ -577,5 +599,95 @@ export const collegeMost = async (type: string) => {
 		stats: COLLEGE_HOF_STATS,
 		title: list.title,
 		type,
+	};
+};
+
+// FRIVOLITIES' COUNTRIES for the college level (frivolities/countries/
+// college): the pros' page (colleges.ts) on college careers - players from
+// each country, those still in school, College Hall of Famers, games and
+// points, and the best of them by the College Hall of Fame's measure.
+export const collegeCountries = async () => {
+	const careers = await collegeCareers();
+	const hof = new Set(g.get("collegeHof") ?? []);
+
+	type Info = {
+		numPlayers: number;
+		numActivePlayers: number;
+		numHof: number;
+		gp: number;
+		displayStat: number;
+		best: { p: Player; c: Career };
+	};
+	const infos = new Map<string, Info>();
+	const pids = [...careers.keys()];
+	for (let i = 0; i < pids.length; i += CHUNK) {
+		const players = await idb.merged.players.getAll({
+			pids: pids.slice(i, i + CHUNK),
+		});
+		for (const p of players) {
+			const c = careers.get(p.pid)!;
+			const name = helpers.getCountry(p.born.loc);
+			const info = infos.getOrInsertComputed(name, () => ({
+				numPlayers: 0,
+				numActivePlayers: 0,
+				numHof: 0,
+				gp: 0,
+				displayStat: 0,
+				best: { p, c },
+			}));
+			info.numPlayers += 1;
+			if (p.tid === PLAYER.COLLEGE) {
+				info.numActivePlayers += 1;
+			}
+			if (hof.has(p.pid)) {
+				info.numHof += 1;
+			}
+			info.gp += c.gp;
+			for (const line of c.lines) {
+				info.displayStat += line.totals.pts ?? 0;
+			}
+			if (c.value >= info.best.c.value) {
+				info.best = { p, c };
+			}
+		}
+	}
+
+	const entries = [...infos.entries()];
+	const rows = await formatRows(
+		entries.map(([, info]) => ({
+			p: info.best.p,
+			c: info.best.c,
+			most: { value: info.best.c.value },
+		})),
+		"country",
+	);
+	const players = addFirstNameShort(
+		rows.map((row, i) => {
+			// His school: where he played the most minutes, as a pro's team
+			// is where he did the most.
+			const minBySid = new Map<number, number>();
+			for (const line of entries[i]![1].best.c.lines) {
+				minBySid.set(line.sid, (minBySid.get(line.sid) ?? 0) + line.min);
+			}
+			const sid = maxBy([...minBySid], ([, min]) => min)![0];
+			return { ...row, legacyTid: schoolTid(sid) };
+		}),
+	);
+
+	return {
+		college: true,
+		infos: entries.map(([name, info], i) => ({
+			name,
+			numPlayers: info.numPlayers,
+			numActivePlayers: info.numActivePlayers,
+			numHof: info.numHof,
+			numRetired: 0,
+			gp: info.gp,
+			displayStat: info.displayStat,
+			valueStat: info.best.c.value,
+			p: players[i]!,
+		})),
+		stats: COLLEGE_HOF_STATS,
+		displayStat: "pts",
 	};
 };

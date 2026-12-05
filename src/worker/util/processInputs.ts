@@ -14,6 +14,8 @@ export type TeamSpecial =
 	| "college"
 	// The watched players, on the college side.
 	| "college_watch"
+	// The schools this device's user coached, on the college side.
+	| "college_your_teams"
 	| "playoffs"
 	| "special"
 	| "watch"

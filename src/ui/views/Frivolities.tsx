@@ -20,7 +20,7 @@ const Frivolities = ({ college }: View<"frivolities">) => {
 
 	// (The college level has its own.)
 	const columns: (Category | CollegeCategory)[][] = college
-		? [["Recruiting", "Teams"], ["Player Rankings"]]
+		? [["Recruiting", "Player Bios", "Teams"], ["Player Rankings"]]
 		: [["Draft", "Player Bios", "Teams", "Trades"], ["Player Rankings"]];
 	const lists: Partial<
 		Record<Category | CollegeCategory, (typeof frivolities)["Teams"]>

@@ -6,6 +6,7 @@ import { toWorker } from "../util/toWorker.ts";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import { InjuryIcon } from "../components/InjuryIcon.tsx";
 import type { View } from "../../common/types.ts";
+import { isSchoolTid } from "../../common/college.ts";
 import {
 	gridToRotation,
 	playersPerMinute,
@@ -84,6 +85,8 @@ const Rotation = ({
 	}, [tid, stintsKey, numPeriods, periodLength]);
 
 	const canEdit = editable && !auto;
+	// A school's coach is the user: there's no other coach to hand it to.
+	const school = isSchoolTid(tid);
 
 	const save = async (next: RotationGrid, nextAuto: boolean) => {
 		const rotation = {
@@ -181,7 +184,7 @@ const Rotation = ({
 							}}
 						/>
 						<label className="form-check-label" htmlFor="rotation-auto">
-							Let the coach handle the rotation
+							{school ? "Auto rotation" : "Let the coach handle the rotation"}
 						</label>
 					</div>
 					{!auto ? (
@@ -190,7 +193,9 @@ const Rotation = ({
 								className="btn btn-light-bordered btn-sm"
 								onClick={() => saveStints(generated)}
 							>
-								Reset to coach's rotation
+								{school
+									? "Reset to auto rotation"
+									: "Reset to coach's rotation"}
 							</button>
 							<button
 								className="btn btn-light-bordered btn-sm"

@@ -11,6 +11,7 @@ import type {
 	SchoolExpenses,
 	SchoolRevenues,
 } from "./collegeBudget.ts";
+import type { TeamRotation } from "./rotation.ts";
 
 export type CollegeConf = {
 	cid: number;
@@ -53,6 +54,9 @@ export type School = {
 	// sorted, and playing time settings by pid (collegeLevel/lineup.ts).
 	lineup?: number[];
 	playingTime?: Record<number, number>;
+	// Its coach's rotation plan (the Rotation page, common/rotation.ts),
+	// followed when the league runs rotation plans.
+	rotation?: TeamRotation;
 	// How much its recruits believe its promises (0.3-1, 1 if unset),
 	// lowered by broken ones (collegeLevel/promises.ts).
 	promiseTrust?: number;

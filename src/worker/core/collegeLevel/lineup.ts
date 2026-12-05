@@ -1,8 +1,18 @@
 import { PLAYER } from "../../../common/constants.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
+import {
+	sanitizeRotation,
+	type TeamRotation,
+} from "../../../common/rotation.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { forgetSchoolAhead } from "./helper.ts";
+
+// A college game's halves (COLLEGE_RULES in sim.ts), which a rotation plan
+// is drawn in.
+export const COLLEGE_NUM_PERIODS = 2;
+export const COLLEGE_PERIOD_LENGTH = 20;
 
 // YOUR LINEUP (Alex 12-05, stage 11 card): the coach of a school sets its
 // lineup on its roster page like BBGM's - drag players between the starting
@@ -38,6 +48,11 @@ export const lineupOrder = <T extends Pick<Player, "pid" | "value">>(
 export const playingTimeOf = (school: School | undefined, pid: number) =>
 	coached(school) ? (school!.playingTime?.[pid] ?? 1) : 1;
 
+// His rotation plan (BBGM's Rotation page, when the league runs rotation
+// plans), only while he coaches it: a computer school's coach handles it.
+export const rotationOf = (school: School | undefined) =>
+	coached(school) ? school!.rotation : undefined;
+
 // The school whose lineup this device's user may change.
 const ownSchool = async (sid: number) => {
 	const s = await idb.cache.schools.get(sid);
@@ -58,7 +73,8 @@ export type SchoolLineupAction =
 	| { type: "autoSort"; sid: number }
 	| { type: "keepSorted"; sid: number; keepSorted: boolean }
 	| { type: "playingTime"; pid: number; ptModifier: number }
-	| { type: "resetPlayingTime"; sid: number };
+	| { type: "resetPlayingTime"; sid: number }
+	| { type: "rotation"; sid: number; rotation: TeamRotation };
 
 export const schoolLineupAction = async (action: SchoolLineupAction) => {
 	if (action.type === "order" || action.type === "playingTime") {
@@ -74,10 +90,17 @@ export const schoolLineupAction = async (action: SchoolLineupAction) => {
 			s.playingTime = { ...s.playingTime, [action.pid]: action.ptModifier };
 		}
 		await idb.cache.schools.put(s);
+		forgetSchoolAhead(s.sid);
 		return;
 	}
 	const s = await ownSchool(action.sid);
-	if (action.type === "resetPlayingTime") {
+	if (action.type === "rotation") {
+		s.rotation = sanitizeRotation(
+			action.rotation,
+			new Set((await schoolPlayers(s.sid)).map((p) => p.pid)),
+			COLLEGE_NUM_PERIODS,
+		);
+	} else if (action.type === "resetPlayingTime") {
 		delete s.playingTime;
 	} else if (action.type === "autoSort") {
 		if (s.lineup) {
@@ -91,4 +114,5 @@ export const schoolLineupAction = async (action: SchoolLineupAction) => {
 		s.lineup = lineupOrder(await schoolPlayers(s.sid), s).map((p) => p.pid);
 	}
 	await idb.cache.schools.put(s);
+	forgetSchoolAhead(s.sid);
 };

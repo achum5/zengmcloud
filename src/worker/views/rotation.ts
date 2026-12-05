@@ -11,6 +11,8 @@ import {
 } from "../core/team/generateRotation.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { player } from "../core/index.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { schoolRotation } from "./collegeRotation.ts";
 
 // THE ROTATION PAGE: a team's plan, and the men it is drawn from.
 //
@@ -21,8 +23,13 @@ import { player } from "../core/index.ts";
 // what was drawn.
 
 const processInputs = (params: RouteParams<"rotation">) => {
-	const tid = validateTeam(params.team);
-	return { abbrev: g.get("teamInfoCache")[tid]?.abbrev ?? "???", tid };
+	const tid = validateTeam(params.team, [], g.get("collegeLevel"));
+	return {
+		abbrev: isSchoolTid(tid)
+			? (g.get("schoolInfoCache")?.[sidOfTid(tid)]?.abbrev ?? "???")
+			: (g.get("teamInfoCache")[tid]?.abbrev ?? "???"),
+		tid,
+	};
 };
 
 const updateRotation = async ({
@@ -37,6 +44,10 @@ const updateRotation = async ({
 		updateEvents.has("team") ||
 		tid !== prevInputs?.tid
 	) {
+		if (isSchoolTid(tid)) {
+			// Same page, a school's plan (collegeRotation.ts).
+			return (await schoolRotation(abbrev, tid)) as never;
+		}
 		const enabled = g.get("rotationPlans");
 		const numPeriods = g.get("numPeriods");
 		const periodLength = g.get("quarterLength");

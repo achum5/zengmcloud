@@ -12,13 +12,20 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { player } from "../core/index.ts";
 import { DRAFT_HISTORY_STATS } from "./draftHistory.ts";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { isSchoolTid, schoolTid, sidOfTid } from "../../common/college.ts";
+import { userSidIn } from "./collegeAwardsPages.ts";
 
 const processInputs = (params: RouteParams<"draftTeamHistory">) => {
 	return {
 		// A school too: the pros it produced (players who left it for the
 		// draft).
-		team: validateTeam(params.team, ["your_teams"], !!g.get("collegeLevel")),
+		team: validateTeam(
+			params.team,
+			g.get("collegeLevel")
+				? ["your_teams", "college_your_teams"]
+				: ["your_teams"],
+			!!g.get("collegeLevel"),
+		),
 	};
 };
 
@@ -29,9 +36,18 @@ export default defineView({
 		const { team } = inputs;
 
 		const school = typeof team === "number" && isSchoolTid(team);
+		const yourSchools = team === "college_your_teams";
 
 		let filter;
-		if (school) {
+		if (yourSchools) {
+			// Pros from the schools this device's user coached, who left for
+			// the draft while he coached them, as Your Teams is the picks
+			// made while he ran the team.
+			filter = (p: Player) =>
+				p.school?.exit === "draft" &&
+				p.tid !== PLAYER.UNDRAFTED &&
+				userSidIn(p.draft.year) === p.school.sid;
+		} else if (school) {
 			const sid = sidOfTid(team);
 			filter = (p: Player) =>
 				p.school?.sid === sid &&
@@ -155,8 +171,13 @@ export default defineView({
 			stats,
 			team,
 			// (A school's page: the switch to the pro side goes back to a team.)
-			college: school,
-			tid: school ? team : undefined,
+			college: school || yourSchools,
+			// (Your Teams on the college side: the school he coaches now.)
+			tid: school
+				? team
+				: yourSchools && g.get("userSid") !== undefined
+					? schoolTid(g.get("userSid")!)
+					: undefined,
 		};
 	},
 });
