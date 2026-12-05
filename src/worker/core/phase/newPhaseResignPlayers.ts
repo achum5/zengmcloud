@@ -1,3 +1,4 @@
+import { collegeOffseasonTick } from "../collegeLevel/index.ts";
 import { PHASE, PLAYER, POSITION_COUNTS } from "../../../common/constants.ts";
 import { collegeStartRetention } from "../college/retention.ts";
 import {
@@ -33,6 +34,9 @@ const newPhaseResignPlayers = async (
 ): Promise<PhaseReturn> => {
 	// In case some weird situation results in games still in the schedule, clear them
 	await idb.cache.schedule.clear();
+
+	// A round of the college level's transfer portal.
+	await collegeOffseasonTick();
 
 	// Clear any negotiations that still somehow exist, except if it's a re-signing negotiation for the user, because that could be from a prior failed attempt to run this function and we want to keep those guys. (Would rather have phase updates be transactional, but oh well.)
 	const existingNegotiations = await idb.cache.negotiations.getAll();

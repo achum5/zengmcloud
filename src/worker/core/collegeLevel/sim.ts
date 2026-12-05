@@ -35,7 +35,8 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	quarterLength: 20,
 	foulsNeededToFoulOut: 5,
 	foulsUntilBonus: [7, 4, 2],
-	homeCourtAdvantage: 1.5,
+	// About 3.3 points a game, as in D1 (1.5 gave 2).
+	homeCourtAdvantage: 2.5,
 	// Tuned to D1 averages (the October college build): at college talent
 	// levels the pro sim fouls too little and misses too many free throws.
 	// Threes: a college shooter picks them like a pro who stands where he
@@ -45,9 +46,9 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	// threes; nobody can reach 100% at up to 1.49.
 	threePointTendencyFactor: 1.3,
 	foulRateFactor: 1.7,
-	ftAccuracyFactor: 1.6,
+	ftAccuracyFactor: 1.75,
 	orbFactor: 1.05,
-	pace: 84,
+	pace: 88,
 	// The pro league's own tweaks never carry over.
 	twoPointAccuracyFactor: 1,
 	threePointAccuracyFactor: 1,

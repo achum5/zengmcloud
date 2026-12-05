@@ -10,6 +10,7 @@ import { fmtNil, NilNegotiation } from "../components/CollegeNil.tsx";
 import { COLLEGE_PRIORITY_LABELS } from "../../common/college.ts";
 import type { View } from "../../common/types.ts";
 import type { RetentionAction } from "../../worker/core/college/retention.ts";
+import StayOrLeave from "./StayOrLeave.tsx";
 
 // After the season: renegotiate NIL with returning players, and try to keep
 // the ones thinking about the transfer portal.
@@ -71,10 +72,15 @@ const NegotiateModal = ({
 );
 
 const Retention = (props: View<"retention">) => {
-	useTitleBar({ title: "Retention" });
+	useTitleBar({
+		title: !props.college && props.collegeLevel ? "Stay or Leave" : "Retention",
+	});
 	const [pid, setPid] = useState<number | undefined>();
 
 	if (!props.college) {
+		if (props.collegeLevel) {
+			return <StayOrLeave {...props} />;
+		}
 		return <p>Retention is only in college leagues.</p>;
 	}
 

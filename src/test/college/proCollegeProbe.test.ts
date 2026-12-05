@@ -3,6 +3,7 @@ import { makeSeededRandom } from "../../common/random.ts";
 import { idb } from "../../worker/db/index.ts";
 import { createLeague, runSeasons } from "./proCollegeRun.ts";
 import { COLLEGE_RULES } from "../../worker/core/collegeLevel/sim.ts";
+import { NON_PRO_TUNING } from "../../worker/core/collegeLevel/setup.ts";
 
 // Pro + college probe: a random-players pro league with its college level
 // on (PRO_COLLEGE_LEVEL=0 for the same league without it), played for
@@ -18,6 +19,14 @@ const COLLEGE = env.PRO_COLLEGE_LEVEL !== "0";
 // PRO_COLLEGE_3PT: try another college threePointTendencyFactor.
 if (env.PRO_COLLEGE_3PT) {
 	COLLEGE_RULES.threePointTendencyFactor = Number(env.PRO_COLLEGE_3PT);
+}
+
+// PRO_COLLEGE_TUNE='{"rawTop":32,"slopeBelow":1}': try other non-pro
+// ratings (setup.ts NON_PRO_TUNING) or college rules.
+if (env.PRO_COLLEGE_TUNE) {
+	const tune = JSON.parse(env.PRO_COLLEGE_TUNE);
+	Object.assign(NON_PRO_TUNING, tune.nonPro ?? {});
+	Object.assign(COLLEGE_RULES, tune.rules ?? {});
 }
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);

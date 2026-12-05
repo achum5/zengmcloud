@@ -65,8 +65,9 @@ export type FanPool = {
 
 // Who is in a seat, four numbers to it: which fan (0..n-1), how badly he
 // wants it, how soon he gets up (65535: he never does), and two flags -
-// which stands he is in (0 along the side, 1 and 2 behind each basket) and
-// whether he claps along (4).
+// which stands he is in (0 along the side, 1 and 2 behind each basket),
+// whether he claps along (4) and whether he is one of the visitors' fans
+// (8).
 export type SeatedCrowd = {
 	pool: FanPool;
 	seat: Uint16Array;
@@ -83,6 +84,9 @@ const KEEP = 65535;
 export type FanLook = {
 	color: string;
 	homeFan: boolean;
+	// In the visitors' colors: up for their team's big plays, not the home
+	// team's (see scene.ts roadAt).
+	roadFan?: boolean;
 	kid: boolean;
 	claps: boolean;
 	fan: Omit<Fan, "x" | "yb" | "arms" | "holding" | "fist">;
@@ -195,6 +199,7 @@ export const fanLooks = (
 		out.push({
 			color,
 			homeFan,
+			...(!homeFan && !inShirt && color === awayC[0] ? { roadFan: true } : {}),
 			kid,
 			claps: homeFan && rng() < CLAP_SHARE,
 			phone,
@@ -405,13 +410,15 @@ export const seatCrowd = (
 		// Up on his feet once the crowd is this far up (see the card's fans):
 		// most of the home fans, under half of the rest - as many as the
 		// hype has get up (see riseShare).
-		const rise = rng() / riseShare(look.homeFan, energy);
+		// (The visitors' fans as keen for their own team's.)
+		const rise = rng() / riseShare(look.homeFan || !!look.roadFan, energy);
 		const claps =
-			look.claps && (energy === undefined || clapRng() < clapShare(energy));
+			(look.claps && (energy === undefined || clapRng() < clapShare(energy))) ||
+			!!look.roadFan;
 		seat[j * 4] = who;
 		seat[j * 4 + 1] = Math.round(Math.min(1, want / WANT_MAX) * KEEP);
 		seat[j * 4 + 2] = rise >= 1 ? KEEP : Math.floor(rise * (KEEP - 1));
-		seat[j * 4 + 3] = stands | (claps ? 4 : 0);
+		seat[j * 4 + 3] = stands | (claps ? 4 : 0) | (look.roadFan ? 8 : 0);
 	}
 	const wants = new Uint16Array(n);
 	for (let j = 0; j < n; j++) {

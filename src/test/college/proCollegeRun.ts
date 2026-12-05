@@ -12,7 +12,7 @@ import { getDefaultSettings } from "../../worker/views/newLeague.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
-import type { Conditions } from "../../common/types.ts";
+import type { Conditions, Player } from "../../common/types.ts";
 import { decodeStatsRow } from "../../common/collegeBox.ts";
 
 // The pro + college probe's league and seasons, shared by the Node probe
@@ -213,6 +213,175 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 			}
 		}
 	}
+	// Team strength the way KenPom reads it: margin = home edge + rating -
+	// opponent's rating, fitted to every game of the season. Real D1 (68-70
+	// possessions): ratings spread SD ~8 points, games miss the fit by SD
+	// ~11, home edge ~3.
+	const seasonGames = (await idb.cache.collegeGames.getAll()).filter(
+		(game) => game.season === seasonNum,
+	);
+	const rating = new Map<number, number>();
+	for (const game of seasonGames) {
+		rating.set(game.teams[0].sid, 0);
+		rating.set(game.teams[1].sid, 0);
+	}
+	let homeEdge = 0;
+	for (let iter = 0; iter < 60; iter++) {
+		const sum = new Map<number, number>();
+		const count = new Map<number, number>();
+		let hSum = 0;
+		let hCount = 0;
+		for (const game of seasonGames) {
+			const [h, a] = game.teams;
+			const margin = h.pts - a.pts;
+			const edge = game.neutralSite ? 0 : homeEdge;
+			sum.set(
+				h.sid,
+				(sum.get(h.sid) ?? 0) + margin - edge + rating.get(a.sid)!,
+			);
+			sum.set(
+				a.sid,
+				(sum.get(a.sid) ?? 0) - margin + edge + rating.get(h.sid)!,
+			);
+			count.set(h.sid, (count.get(h.sid) ?? 0) + 1);
+			count.set(a.sid, (count.get(a.sid) ?? 0) + 1);
+			if (!game.neutralSite) {
+				hSum += margin - rating.get(h.sid)! + rating.get(a.sid)!;
+				hCount += 1;
+			}
+		}
+		let mean = 0;
+		for (const [sid, total] of sum) {
+			rating.set(sid, total / count.get(sid)!);
+			mean += total / count.get(sid)!;
+		}
+		mean /= Math.max(1, sum.size);
+		for (const [sid, r] of rating) {
+			rating.set(sid, r - mean);
+		}
+		homeEdge = hCount > 0 ? hSum / hCount : 0;
+	}
+	let resid2 = 0;
+	let homeOfBig = 0;
+	const pairWins: Record<string, [number, number]> = {};
+	for (const game of seasonGames) {
+		const [h, a] = game.teams;
+		const fit =
+			(game.neutralSite ? 0 : homeEdge) +
+			rating.get(h.sid)! -
+			rating.get(a.sid)!;
+		resid2 += (h.pts - a.pts - fit) ** 2;
+		const th = tierOf.get(h.sid)!;
+		const ta = tierOf.get(a.sid)!;
+		if (th !== ta) {
+			const big = th < ta ? h : a;
+			const small = th < ta ? a : h;
+			const pairKey = `${Math.min(th, ta)}v${Math.max(th, ta)}`;
+			const pw = (pairWins[pairKey] ??= [0, 0]);
+			pw[1] += 1;
+			if (big.pts > small.pts) {
+				pw[0] += 1;
+			}
+			if (big === h && Math.abs(th - ta) >= 2) {
+				homeOfBig += 1;
+			}
+		}
+	}
+	const ratings = [...rating.values()];
+	const sd = (xs: number[]) =>
+		Math.sqrt(xs.reduce((a, b) => a + b * b, 0) / Math.max(1, xs.length));
+	const ratingByTier: Record<number, number[]> = {};
+	for (const [sid, r] of rating) {
+		(ratingByTier[tierOf.get(sid)!] ??= []).push(r);
+	}
+	const strengthFit = {
+		ratingSD: Math.round(10 * sd(ratings)) / 10,
+		residSD:
+			Math.round(10 * Math.sqrt(resid2 / Math.max(1, seasonGames.length))) / 10,
+		homeEdge: Math.round(10 * homeEdge) / 10,
+		ratingByTier: [1, 2, 3, 4].map(
+			(tier) =>
+				Math.round(
+					(10 * (ratingByTier[tier] ?? []).reduce((a, b) => a + b, 0)) /
+						Math.max(1, (ratingByTier[tier] ?? []).length),
+				) / 10,
+		),
+		bigWinsByPair: Object.fromEntries(
+			Object.entries(pairWins)
+				.sort()
+				.map(([k, [w, n]]) => [k, Math.round((1000 * w) / n) / 10]),
+		),
+		bigHomeShare:
+			bigGames > 0 ? Math.round((1000 * homeOfBig) / bigGames) / 10 : 0,
+	};
+	// The postseason: every bracket finished, who won, how the seeds did.
+	const post = g.get("collegePostseason");
+	const national = post?.brackets.find((b) => b.kind === "ncaa");
+	const seedWins: Record<string, [number, number]> = {};
+	for (const game of national?.rounds[1] ?? []) {
+		const [a, b] = game.slots;
+		if (
+			game.winner !== undefined &&
+			a.seed !== undefined &&
+			b.seed !== undefined
+		) {
+			const key = `${Math.min(a.seed, b.seed)}v${Math.max(a.seed, b.seed)}`;
+			const entry = (seedWins[key] ??= [0, 0]);
+			entry[1] += 1;
+			const better = a.seed < b.seed ? a : b;
+			if (game.winner === better.sid) {
+				entry[0] += 1;
+			}
+		}
+	}
+	const champSeason = schoolSeasons.find((ss) => ss.sid === national?.champion);
+	const postseason = post
+		? {
+				events: post.brackets.filter((b) => b.kind === "event").length,
+				eventTeams: post.brackets
+					.filter((b) => b.kind === "event")
+					.reduce((n, b) => n + 2 * b.rounds[0]!.length, 0),
+				eventTeamsByTier: [1, 2, 3, 4].map(
+					(tier) =>
+						post.brackets
+							.filter((b) => b.kind === "event")
+							.flatMap((b) => b.rounds[0]!.flatMap((game) => game.slots))
+							.filter((slot) => tierOf.get(slot.sid!) === tier).length,
+				),
+				unfinished: post.brackets.filter((b) => b.champion === undefined)
+					.length,
+				confTourneys: post.brackets.filter((b) => b.kind === "confTourney")
+					.length,
+				field: schoolSeasons.filter((ss) => ss.tourneyRoundsWon >= 0).length,
+				fieldByTier: [1, 2, 3, 4].map(
+					(tier) =>
+						schoolSeasons.filter(
+							(ss) => ss.tourneyRoundsWon >= 0 && tierOf.get(ss.sid) === tier,
+						).length,
+				),
+				opening: national?.rounds[0]?.length,
+				champ: champSeason
+					? {
+							seed: champSeason.seed,
+							tier: tierOf.get(champSeason.sid),
+							record: `${champSeason.won}-${champSeason.lost}`,
+						}
+					: undefined,
+				finalFourSeeds: schoolSeasons
+					.filter((ss) => ss.tourneyRoundsWon >= 4)
+					.map((ss) => ss.seed),
+				betterSeedWonR64: Object.fromEntries(
+					Object.entries(seedWins).sort(
+						(a, b) => Number(a[0].split("v")[0]) - Number(b[0].split("v")[0]),
+					),
+				),
+				mvp: national?.mvp?.name,
+				gp: [
+					Math.min(...schoolSeasons.map((ss) => ss.gp)),
+					Math.max(...schoolSeasons.map((ss) => ss.gp)),
+				],
+			}
+		: undefined;
 	const meanOf = (xs: number[] = []) =>
 		Math.round((10 * xs.reduce((a, b) => a + b, 0)) / Math.max(1, xs.length)) /
 		10;
@@ -269,10 +438,42 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		fourFiveStarFreshmenByTier: [1, 2, 3, 4].map(
 			(tier) => starsByTier[tier] ?? 0,
 		),
+		strengthFit,
+		postseason,
+		portal: await portalStats(players),
 		injured,
 		scheduleLeft: (await idb.cache.collegeSchedule.getAll()).length,
 	};
 	return out;
+};
+
+// The transfer portal (stage 10): how many entered it this offseason, out of
+// the players coming back; and the transfers on rosters this season, where
+// they moved from (prestige change, all and the best 30).
+const portalStats = async (players: Player[]) => {
+	const prestige = new Map(
+		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.prestige]),
+	);
+	const entrants = players.filter((p) => p.recruit?.transfer).length;
+	const back = players.filter((p) => !p.recruit && !p.school!.exit).length;
+	const transfers = players
+		.filter((p) => !p.recruit && (p.school!.from?.length ?? 0) > 0)
+		.sort((a, b) => b.value - a.value);
+	const delta = (p: Player) =>
+		prestige.get(p.school!.sid)! - prestige.get(p.school!.from!.at(-1)!)!;
+	const mean = (xs: number[]) =>
+		xs.length > 0
+			? Math.round((10 * xs.reduce((a, b) => a + b, 0)) / xs.length) / 10
+			: 0;
+	return {
+		entrants,
+		share: Math.round((1000 * entrants) / Math.max(1, entrants + back)) / 10,
+		transfers: transfers.length,
+		delta: mean(transfers.map(delta)),
+		top30Delta: mean(transfers.slice(0, 30).map(delta)),
+		up10: transfers.filter((p) => delta(p) >= 10).length,
+		down10: transfers.filter((p) => delta(p) <= -10).length,
+	};
 };
 
 export type RunOptions = {

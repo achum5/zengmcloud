@@ -1,5 +1,6 @@
 import { homeState, schoolTid, scoutedRange } from "../../common/college.ts";
 import {
+	COLLEGE_BOX_STATS,
 	RECRUIT_WANTS,
 	type RecruitPriority,
 	type RecruitPromise,
@@ -8,6 +9,15 @@ import {
 import { last } from "../../common/utils.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
+import {
+	getPortal,
+	PORTAL_LAST_WEEK,
+	PORTAL_ROUNDS,
+	portalOpen,
+	portalWeek,
+	WEEKS_PER_ROUND,
+} from "../core/collegeLevel/portal.ts";
+import { nilBudgetOf, nilCommitted } from "../core/collegeLevel/stay.ts";
 import {
 	classNilBudget,
 	getRecruits,
@@ -37,7 +47,9 @@ const WANT_LABELS: Record<RecruitWant, string> = {
 export const schoolRecruiting = async () => {
 	const season = g.get("season");
 	const userSid = g.get("userSid");
-	const week = g.get("collegeRecruitWeek");
+	// The offseason: the transfer portal instead of the high school class.
+	const portal = portalOpen();
+	const week = portal ? portalWeek() : g.get("collegeRecruitWeek");
 	const schoolInfoCache = g.get("schoolInfoCache");
 	const coachedSids = new Set(g.get("collegeUserSids") ?? []);
 
@@ -54,24 +66,48 @@ export const schoolRecruiting = async () => {
 		collegeLevel: true as const,
 		season,
 		week,
-		lastWeek: LAST_WEEK,
+		lastWeek: portal ? PORTAL_LAST_WEEK : LAST_WEEK,
+		portal: portal
+			? {
+					round: g.get("collegePortalRound") ?? 0,
+					rounds: PORTAL_ROUNDS,
+					weeksPerRound: WEEKS_PER_ROUND,
+				}
+			: undefined,
 		userSid,
 		schoolsList,
 		maxTargets: MAX_TARGETS,
 	};
 
-	const recruitsRaw = await getRecruits(season);
+	const recruitsRaw = portal ? await getPortal() : await getRecruits(season);
 	const school =
 		userSid === undefined ? undefined : await idb.cache.schools.get(userSid);
-	const { ctxs } = await loadSchoolCtxs();
+	const { ctxs } = await loadSchoolCtxs(portal);
 	const ctx = userSid === undefined ? undefined : ctxs.get(userSid);
-	const rs =
-		school?.recruiting?.season === season ? school.recruiting : undefined;
+	const rs = portal
+		? school?.portal?.season === recruitsRaw[0]?.recruit?.season
+			? school?.portal
+			: undefined
+		: school?.recruiting?.season === season
+			? school.recruiting
+			: undefined;
 	const priorityOf = new Map<number, RecruitPriority>(
 		(rs?.targets ?? []).map((t) => [t.pid, t.priority]),
 	);
 	const abbrevOf = (sid: number) => schoolInfoCache[sid]?.abbrev ?? "";
 	const wk = week ?? LAST_WEEK;
+	const collegeStats = new Map<number, { gp: number; pts: number }>();
+	if (portal) {
+		for (const p of recruitsRaw) {
+			const row = await idb.cache.collegeStats.get(`${season}-${p.pid}`);
+			if (row) {
+				collegeStats.set(p.pid, {
+					gp: row.gp,
+					pts: row.stats[COLLEGE_BOX_STATS.indexOf("pts")] ?? 0,
+				});
+			}
+		}
+	}
 
 	const recruits = recruitsRaw
 		.map((p) => {
@@ -132,6 +168,21 @@ export const schoolRecruiting = async () => {
 				committedToYou:
 					rec.committed !== undefined && rec.committed === userSid,
 				priority: priorityOf.get(p.pid),
+				// A transfer: the school he's leaving, his class next season, and
+				// his scoring last season.
+				transfer: rec.transfer
+					? {
+							tid: schoolTid(rec.transfer.fromSid),
+							abbrev: abbrevOf(rec.transfer.fromSid),
+							year: ["", "Fr", "So", "Jr", "Sr"][
+								Math.min(4, season - (p.school?.year0 ?? season) + 2)
+							]!,
+							ppg: (() => {
+								const st = collegeStats.get(p.pid);
+								return st && st.gp > 0 ? st.pts / st.gp : 0;
+							})(),
+						}
+					: undefined,
 				offer: c?.offer,
 				promise: c?.promise as RecruitPromise | undefined,
 				visitWeek: c?.visitWeek,
@@ -150,12 +201,16 @@ export const schoolRecruiting = async () => {
 					prestige: Math.round(school.prestige),
 					open: ctx.open,
 					commits: recruits.filter((r) => r.committedToYou).length,
-					nilBudget: classNilBudget(school.prestige),
-					nilPledged: nilPledged(recruitsRaw, school.sid),
+					nilBudget: portal
+						? nilBudgetOf(school.prestige)
+						: classNilBudget(school.prestige),
+					nilPledged: portal
+						? await nilCommitted(school.sid)
+						: nilPledged(recruitsRaw, school.sid),
 					visitsUsed: visitsUsed(recruitsRaw, school.sid),
 					visitsMax: VISITS_PER_CLASS,
 					auto: !!school.recruiting?.auto,
-					digest: school.recruiting?.digest ?? [],
+					digest: (portal ? rs?.digest : school.recruiting?.digest) ?? [],
 				}
 			: undefined;
 

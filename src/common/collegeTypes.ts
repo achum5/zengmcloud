@@ -30,8 +30,10 @@ export type School = {
 	pop: number;
 	stadiumCapacity: number;
 	imgURL?: string;
-	// A school someone coaches: its recruiting this season (recruiting.ts).
+	// A school someone coaches: its recruiting this season (recruiting.ts),
+	// and its transfer portal board (portal.ts).
 	recruiting?: SchoolRecruiting;
+	portal?: SchoolRecruiting;
 };
 
 // Keyed by `${season}-${sid}`, not an auto-incremented number, so rows made
@@ -57,8 +59,20 @@ export type SchoolSeason = {
 	prestige: number;
 	// Seed in the national tournament, undefined if not in it.
 	seed?: number;
-	// Rounds won in the national tournament (-1 not in it).
+	// Rounds won in the national tournament (-1 not in it, 0 in the field;
+	// the opening round doesn't count: 6 is the champion).
 	tourneyRoundsWon: number;
+	// Its region in the national tournament, and how its opening round game
+	// went if it started there.
+	tourneyRegion?: number;
+	tourneyOpening?: "won" | "lost";
+	// Seed and rounds won in the second tournament (collegeSecondTourneyName),
+	// if it played in it (5 is the champion of 32).
+	secondSeed?: number;
+	secondRoundsWon?: number;
+	// Won its conference tournament, or an early-season event (its name).
+	confTourneyWon?: true;
+	eventWon?: string;
 	confTourneyRoundsWon: number;
 	// Last poll rank this season, undefined if unranked.
 	rank?: number;
@@ -84,7 +98,60 @@ export type SchoolPolls = {
 	}[];
 };
 
-export type CollegeGameKind = "reg" | "conf" | "confTourney" | "ncaa" | "nit";
+// "event": an early-season tournament (neutral site, non-conference).
+export type CollegeGameKind =
+	| "reg"
+	| "conf"
+	| "event"
+	| "confTourney"
+	| "ncaa"
+	| "nit";
+
+// THE POSTSEASON (collegeLevel/postseason.ts): early-season events,
+// conference tournaments and the national tournament, each a bracket of
+// single games. A slot holds a school once it's known: set from the start,
+// or the winner (or loser, for an event's placing games) of an earlier game.
+export type BracketSlot = {
+	sid?: number;
+	// Seed in this bracket (1 best). In the national tournament, the seed
+	// line (1-16).
+	seed?: number;
+	from?: { round: number; game: number; take: "W" | "L" };
+};
+
+export type BracketGame = {
+	slots: [BracketSlot, BracketSlot];
+	day: number;
+	// Once scheduled.
+	gid?: number;
+	// Once played.
+	winner?: number;
+	pts?: [number, number];
+	// The national tournament's region (index into its regions), or an
+	// event's placing game ("Final", "3rd place", ...).
+	region?: number;
+	label?: string;
+};
+
+export type CollegeBracket = {
+	// "event-3", "conf-12", "national", "second".
+	id: string;
+	kind: "event" | "confTourney" | "ncaa" | "nit";
+	name: string;
+	cid?: number;
+	regions?: string[];
+	// Game i of a round is fed by the games its slots name.
+	rounds: BracketGame[][];
+	champion?: number;
+	mvp?: { pid: number; name: string; sid: number };
+};
+
+export type CollegePostseason = {
+	season: number;
+	brackets: CollegeBracket[];
+	// The next game id for a game made once the teams are known.
+	nextGid: number;
+};
 
 export type CollegeScheduleGame = {
 	gid: number;
@@ -187,6 +254,11 @@ export type PlayerSchool = {
 	stars?: number;
 	// Signed out of high school through recruiting (recruiting.ts).
 	recruited?: true;
+	// NIL a year (thousands) on his one-year deal: what he's paid this
+	// season, or next season's once he's agreed to come back (stay.ts).
+	nil?: number;
+	// Schools he left through the transfer portal, oldest first (portal.ts).
+	from?: number[];
 	// How his college career ended, once it has.
 	exit?: "graduated" | "draft" | "transfer" | "quit";
 	// Retired without reaching the pros: the season he dies, drawn when he
@@ -252,9 +324,34 @@ export type Recruit = {
 	// The week he's ready to commit.
 	ready: number;
 	suitors: RecruitSuitor[];
+	// In the transfer portal (portal.ts): the school he's leaving. Absent for
+	// a high school senior.
+	transfer?: { fromSid: number };
 	// Coached schools' work, by sid.
 	coached?: Record<number, RecruitCoached>;
 	committed?: number;
+};
+
+// STAY OR LEAVE (collegeLevel/stay.ts): a returning player's decision after
+// the season, like a pro's on BBGM's re-sign screen: a one-year NIL deal he
+// asks for, and how likely he is to come back if he gets it.
+export type CollegeStay = {
+	season: number;
+	// NIL a year he asks for next season (thousands).
+	ask: number;
+	// Chance he leaves even at his ask, and why.
+	risk: number;
+	reasons: string[];
+	// Fixed when the screen opens: he comes back if it's under his
+	// willingness at the offer (so asking again can't reroll him).
+	roll: number;
+	// Declared for the draft: he goes unless he's talked out of it.
+	declared?: true;
+	// What his school did: paid him (NIL), or let him go.
+	offer?: number;
+	walk?: true;
+	// His answer to the offer.
+	answer?: "yes" | "no";
 };
 
 export type SchoolRecruiting = {

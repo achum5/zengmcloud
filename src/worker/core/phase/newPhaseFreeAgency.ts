@@ -1,3 +1,4 @@
+import { collegeOffseasonTick } from "../collegeLevel/index.ts";
 import { contractNegotiation, freeAgents, player } from "../index.ts";
 import { g, helpers } from "../../util/index.ts";
 import type { Conditions, PhaseReturn } from "../../../common/types.ts";
@@ -11,6 +12,9 @@ const newPhaseFreeAgency = async (
 ): Promise<PhaseReturn> => {
 	// In case some weird situation results in games still in the schedule, clear them
 	await idb.cache.schedule.clear();
+
+	// A round of the college level's transfer portal.
+	await collegeOffseasonTick();
 
 	// Delete all current negotiations to resign players
 	await contractNegotiation.cancelAll();

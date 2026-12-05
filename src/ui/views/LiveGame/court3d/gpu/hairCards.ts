@@ -1,4 +1,10 @@
-import { CARD_POINT, cardsUrl, type HairCards } from "../hairCards.ts";
+import {
+	atlasUrl,
+	CARD_FILES,
+	CARD_POINT,
+	cardsAtlas,
+	type HairCards,
+} from "../hairCards.ts";
 import { REAL_CLOTH, REAL_LIT } from "../meshGl.ts";
 import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { compileSoon, type Prog } from "./gl.ts";
@@ -13,38 +19,36 @@ import type { HeadDrawn } from "./heads3d.ts";
 // 2003), the way its strands run in the picture, dark down among it.
 
 const f = (v: number) => v.toFixed(4);
-export const CARD_LOCS = [
-	"aPos",
-	"aAlong",
-	"aAcross",
-	"aUv",
-	"aDens",
-	"aOut",
-] as const;
+export const CARD_LOCS = ["aPos", "aAlong", "aAcross", "aOut", "aUvD"] as const;
 const VERT = `#version 300 es
 precision highp float;
 in vec3 aPos;
 in vec3 aAlong;
 in vec3 aAcross;
-in vec3 aUv;
-in float aDens;
 in vec3 aOut;
+// (Where on its picture, how far root to tip and how much grows at its
+// root - those two halved: see hairCards.ts CARD_POINT.)
+in vec4 aUvD;
 uniform mat4 uView;
 uniform vec4 uAt;
 uniform vec3 uMid;
 uniform mat3 uTurn;
+// (Across its picture so far further: the coiled half of a picture of both.)
+uniform float uShift;
 out vec3 vUv;
 out float vDens;
 out vec3 vAlong;
 out vec3 vAcross;
 out vec3 vOut;
+out vec3 vOwn;
 void main() {
 	vec3 p = uMid + uTurn * aPos;
+	vOwn = aOut;
 	vAlong = uTurn * aAlong;
 	vAcross = uTurn * aAcross;
 	vOut = uTurn * aOut;
-	vUv = aUv;
-	vDens = aDens;
+	vUv = vec3(aUvD.x + uShift, aUvD.y, aUvD.z * 2.0);
+	vDens = aUvD.w * 2.0;
 	float cs = cos(uAt.w);
 	float sn = sin(uAt.w);
 	gl_Position = uView * vec4(
@@ -61,6 +65,7 @@ in float vDens;
 in vec3 vAlong;
 in vec3 vAcross;
 in vec3 vOut;
+in vec3 vOwn;
 uniform sampler2D uCards;
 uniform mat3 uSee;
 uniform vec3 uHair;
@@ -70,12 +75,26 @@ uniform int uReal;
 // (1: each pixel looked at more than once - its share of it, not all or
 // none.)
 uniform int uShare;
+// (1: thinner where less of it grows, down a fade - see hairCards.ts THIN.)
+uniform float uThin;
+// (Waves - see hairCards.ts CARD_FILES: the way to his crown, so many
+// ridges to the turn; none if 0.)
+uniform vec4 uWave;
 out vec4 oCol;
 ${REAL_LIT}
 void main() {
 	vec4 t = texture(uCards, vUv.xy);
 	// (Its edge as sharp as a pixel, whatever the picture's size on it.)
 	float a = uShare == 1 ? smoothstep(0.12, 0.7, t.a) : clamp((t.a - 0.5) / max(fwidth(t.a), 1e-4) + 0.5, 0.0, 1.0);
+	// (Fewer of its hairs where less of it grows - down a fade: only so
+	// much of each pixel; or so many of the pixels, if each is looked at
+	// once.)
+	float most = mix(1.0, smoothstep(0.06, 0.95, vDens), uThin);
+	if (uShare == 1) {
+		a *= most;
+	} else if (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > most) {
+		discard;
+	}
 	if (uShare == 0 ? a < 0.5 : a < 0.02) {
 		discard;
 	}
@@ -84,8 +103,9 @@ void main() {
 	if (dot(n, o) < 0.0) {
 		n = -n;
 	}
-	// (Lit as the mass of it: between the card's face and out of him.)
-	n = normalize(mix(n, o, 0.35));
+	// (Lit as the mass of it: between the card's face and out of him -
+	// short hair, lying close to him, as he is.)
+	n = normalize(mix(n, o, mix(0.35, 0.75, uThin)));
 	vec3 v = uSee[2];
 	// The way its strands run there: across the card and along it.
 	vec2 tt = t.gb * 2.0 - 1.0;
@@ -97,6 +117,16 @@ void main() {
 	// (Its own light and shade among its strands, as rendered: 0.5 as lit
 	// as it is.)
 	float own = clamp(t.r * 2.5, 0.0, 1.6);
+	// (Its ridges: lit along their tops, in shade between - as round his
+	// crown as he is.)
+	float ridge = 0.0;
+	if (uWave.w > 0.0) {
+		float th = acos(clamp(dot(normalize(vOwn), uWave.xyz), -1.0, 1.0));
+		float rw = sin(th * uWave.w);
+		float fw = clamp(fwidth(th * uWave.w) * 0.6, 0.0, 1.0);
+		ridge = mix(smoothstep(-0.5, 0.7, rw) * 2.0 - 1.0, 0.0, fw) * smoothstep(0.08, 0.3, th);
+		own *= 1.0 + 0.2 * ridge;
+	}
 	float ao = deep * mix(0.45, 1.0, min(own, 1.0));
 	vec3 alb = uHair * mix(0.4, 0.8, min(own, 1.0)) * (1.0 + max(own - 1.0, 0.0) * 0.6);
 	vec3 c = alb;
@@ -121,7 +151,7 @@ void main() {
 			// (Coiled hair: its sheen in little glints, not one band.)
 			float glint = mix(1.0, 0.55, uCoil);
 			// (On the near side of each curl, as lit in its picture.)
-			float on = smoothstep(0.32, 0.62, t.r);
+			float on = smoothstep(0.32, 0.62, t.r) * (1.0 + 0.6 * ridge);
 			c += (vec3(s1) * 0.14 + sqrt(uHair) * s2 * 0.32) * lit * glint * on;
 		}
 	} else {
@@ -147,6 +177,7 @@ export const cardsOnto = (gl: WebGL2RenderingContext): CardsGl => ({
 // each is hair as of the biggest - see tools/hair/pack.py.)
 const LEVELS = 6;
 const texOf = (gl: WebGL2RenderingContext, c: CardsGl, id: string) => {
+	// (Its picture, as named - see hairCards.ts cardsAtlas.)
 	if (c.tex.has(id)) {
 		return c.tex.get(id);
 	}
@@ -155,7 +186,7 @@ const texOf = (gl: WebGL2RenderingContext, c: CardsGl, id: string) => {
 		try {
 			const maps = await Promise.all(
 				Array.from({ length: LEVELS }, async (_, k) => {
-					const r = await fetch(cardsUrl(id, `${k}.png`));
+					const r = await fetch(atlasUrl(id, k));
 					if (!r.ok) {
 						throw new Error(r.statusText);
 					}
@@ -204,19 +235,18 @@ export const cardsVaos = (gl: WebGL2RenderingContext, cards: HairCards) =>
 		const pts = gl.createBuffer();
 		gl.bindBuffer(gl.ARRAY_BUFFER, pts);
 		gl.bufferData(gl.ARRAY_BUFFER, l.points, gl.STATIC_DRAW);
-		const stride = CARD_POINT * 4;
+		// (As hairCards.ts CARD_POINT packs them, in CARD_LOCS's order.)
 		(
 			[
-				[3, 0],
-				[3, 12],
-				[3, 24],
-				[3, 36],
-				[1, 48],
-				[3, 52],
+				[3, gl.FLOAT, false, 0],
+				[4, gl.INT_2_10_10_10_REV, true, 12],
+				[4, gl.INT_2_10_10_10_REV, true, 16],
+				[4, gl.INT_2_10_10_10_REV, true, 20],
+				[4, gl.SHORT, true, 24],
 			] as const
-		).forEach(([size, at], loc) => {
+		).forEach(([size, type, norm, at], loc) => {
 			gl.enableVertexAttribArray(loc);
-			gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, at);
+			gl.vertexAttribPointer(loc, size, type, norm, CARD_POINT, at);
 		});
 		const idx = gl.createBuffer();
 		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
@@ -261,7 +291,8 @@ export const cardsDraw = (
 		gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 	}
 	for (const d of all) {
-		const tex = texOf(gl, c, d.id);
+		const atlas = cardsAtlas(d.id);
+		const tex = texOf(gl, c, atlas.name);
 		if (!tex || d.n === 0) {
 			continue;
 		}
@@ -280,6 +311,16 @@ export const cardsDraw = (
 			d.color[2] / 255,
 		);
 		gl.uniform1f(u("uCoil"), d.coil);
+		gl.uniform1f(u("uShift"), atlas.both && d.coil > 0.5 ? 0.5 : 0);
+		gl.uniform1f(u("uThin"), atlas.both ? 1 : 0);
+		const w = CARD_FILES[d.id]?.waves;
+		gl.uniform4f(
+			u("uWave"),
+			w?.[0] ?? 0,
+			w?.[1] ?? 0,
+			w?.[2] ?? 0,
+			w?.[3] ?? 0,
+		);
 		gl.bindVertexArray(d.vao);
 		gl.drawElements(gl.TRIANGLES, d.n, gl.UNSIGNED_SHORT, 0);
 	}

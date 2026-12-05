@@ -451,10 +451,12 @@ import { augmentOffers } from "../views/trade.ts";
 import { getTeamColors } from "../util/getTeamColors.ts";
 import { setAutoSave } from "../core/league/setAutoSave.ts";
 import { enableCollegeLevel } from "../core/collegeLevel/index.ts";
+import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
+import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
 import {
-	schoolRecruitAction,
-	type SchoolRecruitAction,
-} from "../core/collegeLevel/recruiting.ts";
+	collegeStayAction,
+	type CollegeStayAction,
+} from "../core/collegeLevel/stay.ts";
 import {
 	getSpeedLog,
 	line as speedLogLine,
@@ -3203,7 +3205,14 @@ const collegeRecruitActionApi = async (action: RecruitAction) => {
 // The college level's recruiting: the coach's moves (and picking the school
 // he coaches).
 const collegeSchoolRecruitAction = async (action: SchoolRecruitAction) => {
-	const result = await schoolRecruitAction(action);
+	const result = await collegeBoardAction(action);
+	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return result;
+};
+
+// Stay or leave: pay a returning player, let him go, or pay everyone.
+const collegeStayActionApi = async (action: CollegeStayAction) => {
+	const result = await collegeStayAction(action);
 	await toUI("realtimeUpdate", [["playerMovement"]]);
 	return result;
 };
@@ -8963,6 +8972,7 @@ const api = {
 		createCollegeLeague,
 		collegeRecruitAction: collegeRecruitActionApi,
 		collegeSchoolRecruitAction,
+		collegeStayAction: collegeStayActionApi,
 		collegeRetentionAction: collegeRetentionActionApi,
 		collegeSignWalkOn,
 		collegeExportDraftClass: collegeExportDraftClassApi,

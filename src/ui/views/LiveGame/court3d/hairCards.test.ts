@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
 	CARD_FILES,
-	CARD_POINT,
 	type CardsKit,
+	cardPointAt,
+	cardPoints,
+	cardsAtlas,
 	cardsBuild,
 	parseCards,
 	scalpAt,
@@ -95,6 +97,51 @@ describe("hair cards", () => {
 				}
 			}
 		}
+	}, 60000);
+
+	test("short cuts share one picture of short hair, straight and coiled", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		for (const id of ["short", "short3", "crop-fade", "short-bald"]) {
+			expect(cardsAtlas(id)).toEqual({ name: "short", both: true });
+		}
+		expect(cardsAtlas("curly")).toEqual({ name: "curly", both: false });
+		for (let k = 0; k < 6; k++) {
+			expect(fs.existsSync(`public/img/hair/cards/short.${k}.png`)).toBe(true);
+		}
+		// (Its cards on the straight half of it: the coiled half is the
+		// game's to take.)
+		const kit = await kitOf("short");
+		expect(kit.tiles).toBe(8);
+		for (const L of kit.lods) {
+			for (let i = 0; i < L.cards * L.rows * L.across; i++) {
+				expect(L.pts[i * 7 + 4]!).toBeLessThanOrEqual(0.5 + 1e-3);
+			}
+		}
+	});
+
+	test("a short cut thins and shortens down a fade", async () => {
+		const kit = await kitOf("crop-fade");
+		// (All of it on top, less and less down the sides to none.)
+		const s = scalpOf((_x, y) => Math.max(0, Math.min(1, -y * 2.5)));
+		const P = cardsBuild(s, kit, "crop-fade", false).lods[0]!.points;
+		let thick = 0;
+		let thin = 0;
+		let nThick = 0;
+		let nThin = 0;
+		for (let i = 0; i < cardPoints(P); i++) {
+			const p = cardPointAt(P, i);
+			const r = Math.hypot(p.x - C[0], p.y - C[1], p.z - C[2]);
+			const d = p.dens;
+			if (d > 0.95) {
+				thick += r - R;
+				nThick++;
+			} else if (d < 0.4) {
+				thin += r - R;
+				nThin++;
+			}
+		}
+		expect(nThin).toBeGreaterThan(0);
+		expect(thin / nThin).toBeLessThan((thick / nThick) * 0.6);
 	});
 
 	test("his skull any way out, between its points", () => {
@@ -118,10 +165,11 @@ describe("hair cards", () => {
 		const cards = cardsBuild(s, kit, "curly", false);
 		const P = cards.lods[0]!.points;
 		expect(P.length).toBeGreaterThan(0);
-		for (let o = 0; o < P.length; o += CARD_POINT) {
-			const x = P[o]! - C[0];
-			const y = P[o + 1]! - C[1];
-			const z = P[o + 2]! - C[2];
+		for (let i = 0; i < cardPoints(P); i++) {
+			const p = cardPointAt(P, i);
+			const x = p.x - C[0];
+			const y = p.y - C[1];
+			const z = p.z - C[2];
 			const r = Math.hypot(x, y, z);
 			// (Off his skull - never in it - no further than it is cut.)
 			expect(r).toBeGreaterThan(R - 0.5);
@@ -146,10 +194,44 @@ describe("hair cards", () => {
 		const a = cardsBuild(s, kit, "curly", false).lods[2]!.points;
 		const b = cardsBuild(s, kit, "curly", true).lods[2]!.points;
 		expect(b.length).toBe(a.length);
-		for (let o = 0; o < a.length; o += CARD_POINT) {
-			expect(b[o]!).toBeCloseTo(-a[o]!, 3);
-			expect(b[o + 1]!).toBeCloseTo(a[o + 1]!, 3);
-			expect(b[o + 2]!).toBeCloseTo(a[o + 2]!, 3);
+		for (let i = 0; i < cardPoints(a); i++) {
+			const p = cardPointAt(a, i);
+			const q = cardPointAt(b, i);
+			expect(q.x).toBeCloseTo(-p.x, 3);
+			expect(q.y).toBeCloseTo(p.y, 3);
+			expect(q.z).toBeCloseTo(p.z, 3);
+		}
+	});
+
+	test("packed as the card reads them: each point as built in full", async () => {
+		const kit = await kitOf("short-fade");
+		const s = scalpOf((_x, y) => Math.max(0, Math.min(1, -y * 2.5)));
+		const P = cardsBuild(s, kit, "short-fade", false).lods[1]!.points;
+		expect(P.byteLength % 32).toBe(0);
+		const U = new Uint32Array(P.buffer, P.byteOffset, P.byteLength / 4);
+		const way = (w: number) =>
+			[0, 10, 20].map((sh) => {
+				const t = (w >>> sh) & 0x3ff;
+				return Math.max(-1, (t >= 512 ? t - 1024 : t) / 511);
+			});
+		for (let i = 0; i < cardPoints(P); i++) {
+			const p = cardPointAt(P, i);
+			// (Its ways each of length 1, to a tenth of a degree.)
+			for (const k of [3, 4, 5]) {
+				const [x, y, z] = way(U[i * 8 + k]!);
+				expect(Math.hypot(x!, y!, z!)).toBeCloseTo(1, 2);
+			}
+			// (Out of him the way it is from the middle of his skull.)
+			const [ox, oy, oz] = way(U[i * 8 + 5]!);
+			const r = Math.hypot(p.x - C[0], p.y - C[1], p.z - C[2]);
+			expect(
+				ox! * ((p.x - C[0]) / r) +
+					oy! * ((p.y - C[1]) / r) +
+					oz! * ((p.z - C[2]) / r),
+			).toBeCloseTo(1, 2);
+			expect(p.u).toBeGreaterThanOrEqual(0);
+			expect(p.dens).toBeGreaterThanOrEqual(0);
+			expect(p.dens).toBeLessThanOrEqual(1 + 1e-3);
 		}
 	});
 });

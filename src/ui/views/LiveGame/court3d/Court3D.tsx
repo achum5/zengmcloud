@@ -286,7 +286,14 @@ import type {
 	GameLeader,
 	GamecastInfo,
 } from "../../../../worker/views/liveGameInfo.ts";
-import { awayIn, copyLog, logLine, logRun, noteCut } from "./runLog.ts";
+import {
+	awayIn,
+	copyLog,
+	logLine,
+	logParts,
+	logRun,
+	noteCut,
+} from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import {
 	aimFor,
@@ -294,6 +301,8 @@ import {
 	arenaKindAt,
 	closeUpAim,
 	crowdAt,
+	crowdLagAt,
+	newCrowdLag,
 	drawFrame,
 	type Frame,
 	introAim,
@@ -697,6 +706,25 @@ const paintBuilding = (
 
 // (The league's trophy on a banner: its longer side, px.)
 const TROPHY_PX = 512;
+
+// (The log in how many parts at first - see runLog.ts PART_CHARS -, as
+// last asked for on this device, and the most.)
+const LOG_BUTTONS = 2;
+const LOG_SPLIT_KEY = "court3dLogSplit";
+const LOG_SPLIT_MOST = 30;
+// (Each of the log's buttons - see runLog.ts.)
+const LOG_BUTTON = {
+	padding: "2px 8px",
+	font: "11px/1.4 system-ui, -apple-system, sans-serif",
+	fontWeight: 600,
+	color: "#fff",
+	background: "rgba(0,0,0,0.6)",
+	border: "1px solid rgba(255,255,255,0.35)",
+	borderRadius: 3,
+	cursor: "pointer",
+	pointerEvents: "auto",
+	whiteSpace: "nowrap",
+} as const;
 
 const Court3D = ({
 	events,
@@ -1934,7 +1962,23 @@ const Court3D = ({
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [keyPlan]);
-	const [copied, setCopied] = useState<boolean | undefined>();
+	// (The log's part last copied, and whether it went; how many parts have
+	// a button - see runLog.ts logParts.)
+	const [copied, setCopied] = useState<
+		{ part: number; ok: boolean | "none" } | undefined
+	>();
+	// (How many parts asked for, under More - kept on this device - and its
+	// box open or not.)
+	const [logSplit, setLogSplit] = useState<number | undefined>(() => {
+		try {
+			const n = Number(localStorage.getItem(LOG_SPLIT_KEY));
+			return n >= 1 ? n : undefined;
+		} catch {
+			return undefined;
+		}
+	});
+	const [logAsking, setLogAsking] = useState(false);
+	const [logAsk, setLogAsk] = useState("");
 	// The card put to the test (see bench.ts), till it is done.
 	const [testing, setTesting] = useState(false);
 	useEffect(() => {
@@ -2108,6 +2152,9 @@ const Court3D = ({
 		ended: false,
 		// The last two minutes or overtime (see finalStretchAt).
 		late: false,
+		// The crowd a moment ago, and before that: each fan at his own pace
+		// (see crowdLagAt).
+		crowdLag: newCrowdLag(),
 	});
 	const [intro, setIntro] = useState({ call: -1, on: false, title: false });
 	// No period on, in the picture - the final horn gone, or between two: the
@@ -2966,6 +3013,7 @@ const Court3D = ({
 			// The crowd on its feet after a big play, arms going up and out -
 			// and the whole way through a tight finish.
 			const crowd = crowdAt(tl, moment.t, now);
+			crowdLagAt(tl, moment.t, now, s.crowdLag);
 
 			let shotText = "";
 			// (The bug's: in its last seconds, tenths - see shotClockText.)
@@ -3066,6 +3114,7 @@ const Court3D = ({
 					...(pt.bowl ? { bowl: pt.bowl } : {}),
 				},
 				crowd,
+				crowdLag: s.crowdLag,
 				now,
 				// Lettering about 8 CSS pixels tall: a 7-pixel font, each of its
 				// pixels this many picture pixels.
@@ -3632,35 +3681,112 @@ const Court3D = ({
 							borderRadius: 3,
 						}}
 					/>
-					<div style={{ display: "flex", gap: 3 }}>
-						<button
-							type="button"
-							title="Copy what the 3D game logged on this device, to paste"
-							style={{
-								padding: "2px 8px",
-								font: "11px/1.4 system-ui, -apple-system, sans-serif",
-								fontWeight: 600,
-								color: "#fff",
-								background: "rgba(0,0,0,0.6)",
-								border: "1px solid rgba(255,255,255,0.35)",
-								borderRadius: 3,
-								cursor: "pointer",
-								pointerEvents: "auto",
-							}}
-							onClick={(e) => {
-								e.stopPropagation();
-								void copyLog().then((ok) => {
-									setCopied(ok);
-									setTimeout(() => setCopied(undefined), 2000);
-								});
-							}}
-						>
-							{copied === undefined
-								? "Copy log"
-								: copied
-									? "Copied"
-									: "Couldn't copy"}
-						</button>
+					<div
+						style={{
+							display: "flex",
+							flexWrap: "wrap",
+							alignItems: "flex-start",
+							gap: 3,
+						}}
+					>
+						{Array.from({ length: logSplit ?? LOG_BUTTONS }, (_, part) => (
+							<button
+								key={part}
+								type="button"
+								title={
+									part === 0
+										? "Copy what the 3D game logged on this device, to paste: the latest games first"
+										: "Copy the next part of the log"
+								}
+								style={LOG_BUTTON}
+								onClick={(e) => {
+									e.stopPropagation();
+									void (async () => {
+										const ok =
+											part < logParts(logSplit).length
+												? await copyLog(part, logSplit)
+												: "none";
+										setCopied({ part, ok });
+										setTimeout(() => setCopied(undefined), 2000);
+									})();
+								}}
+							>
+								{copied?.part !== part
+									? `Copy log ${part + 1}`
+									: copied.ok === "none"
+										? "No more"
+										: copied.ok
+											? "Copied"
+											: "Couldn't copy"}
+							</button>
+						))}
+						{logAsking ? (
+							<form
+								style={{ display: "flex", gap: 3, pointerEvents: "auto" }}
+								onSubmit={(e) => {
+									e.preventDefault();
+									const n = Math.floor(Number(logAsk));
+									setLogAsking(false);
+									if (!(n >= 1)) {
+										return;
+									}
+									const k = Math.min(LOG_SPLIT_MOST, n);
+									setLogSplit(k);
+									try {
+										localStorage.setItem(LOG_SPLIT_KEY, String(k));
+									} catch {
+										// (Kept in this tab only.)
+									}
+								}}
+							>
+								<input
+									type="number"
+									inputMode="numeric"
+									min={1}
+									max={LOG_SPLIT_MOST}
+									aria-label="Parts"
+									title="How many parts to split the log into"
+									// eslint-disable-next-line jsx-a11y/no-autofocus
+									autoFocus
+									value={logAsk}
+									onChange={(e) => setLogAsk(e.target.value)}
+									onClick={(e) => e.stopPropagation()}
+									onKeyDown={(e) => e.stopPropagation()}
+									style={{
+										width: 48,
+										height: 19,
+										boxSizing: "border-box",
+										padding: "0 4px",
+										// (16 px: no smaller, or the phone zooms in on it.)
+										font: "16px/1 system-ui, -apple-system, sans-serif",
+										color: "#fff",
+										background: "rgba(0,0,0,0.6)",
+										border: "1px solid rgba(255,255,255,0.35)",
+										borderRadius: 3,
+									}}
+								/>
+								<button
+									type="submit"
+									style={LOG_BUTTON}
+									onClick={(e) => e.stopPropagation()}
+								>
+									OK
+								</button>
+							</form>
+						) : (
+							<button
+								type="button"
+								title="Split the log into how many parts"
+								style={LOG_BUTTON}
+								onClick={(e) => {
+									e.stopPropagation();
+									setLogAsk(String(logSplit ?? LOG_BUTTONS));
+									setLogAsking(true);
+								}}
+							>
+								More
+							</button>
+						)}
 						{gpuOn ? (
 							<button
 								type="button"

@@ -1,5 +1,7 @@
 import type {
 	CollegeConf,
+	CollegePostseason,
+	CollegeStay,
 	PlayerSchool,
 	Recruit,
 	SchoolPolls,
@@ -1273,6 +1275,11 @@ export type GameAttributesLeague = {
 	userSid?: number;
 	// The last recruiting week played this season (recruiting.ts).
 	collegeRecruitWeek?: number;
+	// The stay-or-leave screen is open (from the national title game to the
+	// portal opening), and the transfer portal's last round played
+	// (collegeLevel/stay.ts, portal.ts). Undefined when closed.
+	collegeStayOpen?: number;
+	collegePortalRound?: number;
 	// Pro regular season days, counted when it started, which the college
 	// season is spread over.
 	collegeProDays?: number;
@@ -1286,6 +1293,16 @@ export type GameAttributesLeague = {
 	collegeReplaceRealClasses: boolean;
 	// This season's Top 25 polls (collegeLevel/polls.ts).
 	schoolPolls?: SchoolPolls;
+	// This season's early-season events, conference tournaments and national
+	// tournament (collegeLevel/postseason.ts).
+	collegePostseason?: CollegePostseason;
+	// The national tournament: its name and field (76 = the 2027 format
+	// with a 12-game opening round, Alex 12-04; 68, 65, 64 the older ones).
+	collegeTourneyName: string;
+	collegeTourneyTeams: number;
+	// The second tournament for the best teams left out (0 teams: none).
+	collegeSecondTourneyName: string;
+	collegeSecondTourneyTeams: number;
 	// Each school's names by sid, as teamInfoCache is each team's, for the
 	// pages that show schools where they show teams.
 	schoolInfoCache: SchoolInfo[];
@@ -2328,6 +2345,9 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// A high school senior being recruited (tid PLAYER.COLLEGE, no school
 	// yet): collegeLevel/recruiting.ts.
 	recruit?: Recruit;
+	// A returning player's stay-or-leave decision after the season
+	// (collegeLevel/stay.ts).
+	stay?: CollegeStay;
 	collegeProfile?: CollegeProfile;
 	// Recruiting stars coming out of high school.
 	collegeStars?: number;

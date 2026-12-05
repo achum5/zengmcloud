@@ -324,7 +324,8 @@ export type HeadGrown = {
 // his ear (so far over it, unless the cut comes down over it); down
 // behind his ear to his nape (so far down, so far back of his ear) - its
 // edge soft over so much. Faded: from so high, down to so little of it at
-// its edge. Bald on top: none over his crown, above a line round his head
+// its edge (at the back of his head, by so far down: a skin fade is down
+// to his skin at his nape, not at the foot of his neck). Bald on top: none over his crown, above a line round his head
 // so far down in front, so far behind (soft over so much). A strip: the
 // sides of it faded from so far either side of his middle, over so much.
 export const SIDE = {
@@ -334,7 +335,7 @@ export const SIDE = {
 	brow: { y: -118, from: 45, to: 70 },
 	nape: { y: 150, back: 38 },
 	soft: [14, 4],
-	fade: { top: -55, least: 0.08, edgeMost: -40 },
+	fade: { top: -55, least: 0.08, edgeMost: -40, nape: 45 },
 	crown: { front: -95, back: -45, from: 70, to: 140, soft: 10 },
 	strip: { half: 26, soft: 26, least: 0.4 },
 } as const;
@@ -392,7 +393,11 @@ export const grownSide = (
 		d *= mixN(
 			1,
 			SIDE.fade.least,
-			sm(SIDE.fade.top, Math.max(low, SIDE.fade.edgeMost), y),
+			sm(
+				SIDE.fade.top,
+				Math.min(Math.max(low, SIDE.fade.edgeMost), SIDE.fade.nape),
+				y,
+			),
 		);
 	}
 	if (g.crown) {

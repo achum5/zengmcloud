@@ -13,8 +13,38 @@ export type CloudChange = {
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1026,
-		date: "2026-12-04",
+		date: "2026-12-05",
 		text: "3D games: steals now look like real NBA steals. Most are a pass jumped in its lane by a defender who reads it and runs into it, sometimes tipping it ahead and running it down, instead of a short pass handed straight to a man standing next to the passer.",
+	},
+	{
+		n: 1025,
+		date: "2026-12-05",
+		text: "3D games: after a layup, dunk or post basket, the player taking the ball out grabs it as it drops out of the net, or off its first bounce, instead of leaving it bouncing under the basket while everyone stands around it.",
+	},
+	{
+		n: 1024,
+		date: "2026-12-04",
+		text: "3D games run smoother on phones with 3D Heads on. The new real hair takes half the memory it did, and the page no longer keeps a second copy of it once it is on the graphics card, so phones stop stalling mid-game to clear memory. The hair looks exactly the same.",
+	},
+	{
+		n: 1023,
+		date: "2026-12-04",
+		text: "3D games: the player who ends up with an offensive rebound now drifts in toward the basket as the shot goes up, the way real crashers do, instead of waiting out by the three-point line. Fewer rebounds get tipped all the way out to the perimeter, and long offensive rebounds are about as common as in the NBA.",
+	},
+	{
+		n: 1022,
+		date: "2026-12-04",
+		text: "3D games: the crowd no longer moves as one block. Each fan gets up, waves and claps at his own moment and his own pace, so a big home basket ripples through the seats instead of everyone flipping at once. Fans in the visitors' colors now stand and cheer for their own team's big plays and stay seated for the home team's.",
+	},
+	{
+		n: 1021,
+		date: "2026-12-04",
+		text: "3D Heads: short haircuts and fades are real hair now, like curly hair. Short cuts, crops, buzz cuts and the horseshoe around a bald top are groomed strand by strand, and fades thin out to skin at the sides and the back of the neck. Waves show real ridges around the crown.",
+	},
+	{
+		n: 1020,
+		date: "2026-12-04",
+		text: "3D games: players' bodies show again on iPhones (since the last update only their heads did).",
 	},
 	{
 		n: 1019,

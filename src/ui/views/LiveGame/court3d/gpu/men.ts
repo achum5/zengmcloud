@@ -563,6 +563,17 @@ uniform vec3 uTint;
 // Lit as the building's lights light him (see look.ts, meshGl.ts realLit).
 uniform int uReal;
 out vec4 oCol;
+// The color of his garb g from inside (see drawMan).
+vec3 insideOf(int g) {
+	return g == ${GARB.shorts} || g == ${STAFF_GARB.trousers}
+		|| (g >= ${STREET_BOTTOM_GARB[0]} && g < ${STREET_BOTTOM_GARB[1]})
+		? uP[C_SHORTS].rgb
+		: g == ${GARB.thigh}
+			? uP[C_SKIN].rgb
+			: g == ${GARB.tee}
+				? rgbOf(uP[MORE].w - 1.0)
+				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
+}
 void main() {
 	// (How wide a pixel is on him, for his team's picture: see sculptGl.ts
 	// artPx.)
@@ -591,29 +602,22 @@ ${
 	}
 	// (His uniform from inside - see drawMan. A face of it the pose has
 	// turned over is no inside: its points face the camera still.)
-	if (uMode == 0 && !gl_FrontFacing && dot(vN, uSee[2]) < 0.0) {
-		int g = int(vFace.x + 0.5);
-		// (Past his jersey's neck as his team's is cut, his skin: see
-		// sculptGl.ts neckFront.)
-		if (g == ${GARB.jersey}) {
-			meshPaint(vKind, vP, vT, vArm, vFace);
-			if (!cloth) {
-				oCol = vec4(clamp(ink * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
-				return;
-			}
-		}
-		vec3 c = g == ${GARB.shorts} || g == ${STAFF_GARB.trousers}
-			|| (g >= ${STREET_BOTTOM_GARB[0]} && g < ${STREET_BOTTOM_GARB[1]})
-			? uP[C_SHORTS].rgb
-			: g == ${GARB.thigh}
-				? uP[C_SKIN].rgb
-				: g == ${GARB.tee}
-					? rgbOf(uP[MORE].w - 1.0)
-					: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
-		oCol = vec4(clamp(c * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
+	bool inside = uMode == 0 && !gl_FrontFacing && dot(vN, uSee[2]) < 0.0;
+	int g = int(vFace.x + 0.5);
+	// (Past his jersey's neck as his team's is cut, his skin: see
+	// sculptGl.ts neckFront. meshPaint written once only: the card's
+	// compiler makes a copy of all of it for each place it is called, and
+	// iPhones would not make his program with two - 2026-12-04.)
+	if (inside && g != ${GARB.jersey}) {
+		oCol = vec4(clamp(insideOf(g) * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
 		return;
 	}
 	meshPaint(vKind, vP, vT, vArm, vFace);
+	if (inside) {
+		vec3 c = cloth ? insideOf(g) : ink;
+		oCol = vec4(clamp(c * ${INSIDE} / 255.0, 0.0, 1.0) * uTint * a, a);
+		return;
+	}
 	vec3 col;
 	if (uReal == 1) {
 		// (What it is: his shoe's upper leather - canvas, cloth, with a

@@ -1,3 +1,4 @@
+import { collegeOffseasonTick } from "../collegeLevel/index.ts";
 import { draft, league } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -6,6 +7,9 @@ import type { PhaseReturn } from "../../../common/types.ts";
 const newPhaseAfterDraft = async (): Promise<PhaseReturn> => {
 	// In case some weird situation results in games still in the schedule, clear them
 	await idb.cache.schedule.clear();
+
+	// A round of the college level's transfer portal.
+	await collegeOffseasonTick();
 
 	await draft.genPicks({
 		afterDraft: true,

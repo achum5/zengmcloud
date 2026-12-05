@@ -118,12 +118,29 @@ export const PROS_PER_CLASS = () =>
 const RAW_MID = 28;
 const NON_PRO_MID = 16;
 const NON_PRO_SLOPE = 0.5;
-// Walk-ons: never better than the bottom quarter of a recruited class.
-const WALK_ON_MAX = NON_PRO_MID - 3;
+// Below the top of the class (RAW_TOP, about the 85th percentile) a
+// non-pro falls away faster, NON_PRO_SLOPE_BELOW a point: the kids who end
+// up at mid- and low-majors are clearly worse than the ones big programs
+// get, so a power team beats a low-major about 95% of the time and a
+// mid-major about 90%, team strength spreads like real D1 (about 8 points a
+// game, 1 SD), and nothing changes for the players good enough to be drafted
+// (12-04: at 0.5 everywhere a power program beat a low-major ~75%).
+export const NON_PRO_TUNING = {
+	rawTop: 34,
+	slopeBelow: 1.1,
+	walkOnBelowMid: 3,
+};
 
 const nonProOvr = (ovr: number, walkOn = false) => {
-	const target = NON_PRO_MID + NON_PRO_SLOPE * (ovr - RAW_MID);
-	return walkOn ? Math.min(target, WALK_ON_MAX) : target;
+	const { rawTop, slopeBelow, walkOnBelowMid } = NON_PRO_TUNING;
+	const atTop = NON_PRO_MID + NON_PRO_SLOPE * (rawTop - RAW_MID);
+	const target =
+		ovr >= rawTop
+			? NON_PRO_MID + NON_PRO_SLOPE * (ovr - RAW_MID)
+			: atTop - slopeBelow * (rawTop - ovr);
+	// Walk-ons: never better than the bottom quarter of a recruited class.
+	const walkOnMax = atTop - slopeBelow * (rawTop - RAW_MID) - walkOnBelowMid;
+	return walkOn ? Math.min(target, walkOnMax) : target;
 };
 
 export const calibrateClass = async (
