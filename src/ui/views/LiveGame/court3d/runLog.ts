@@ -153,10 +153,11 @@ export const logLine = (text: string) => {
 export const runAt = (): number | undefined => now?.t0;
 
 // ALL OF IT, to paste, in parts no longer than PART_CHARS each (a phone
-// won't send much more in one message): the device atop each, then each
+// won't send much more in one message) - or in `count` parts as near the
+// same length as whole lines let them be: the device atop each, then each
 // run kept, the latest first - so the first part has the game just shown.
 export const PART_CHARS = 24_000;
-export const logParts = (): string[] => {
+export const logParts = (count?: number): string[] => {
 	const nav = navigator as Navigator & { deviceMemory?: number };
 	const scr = typeof screen === "undefined" ? undefined : screen;
 	const head = [
@@ -177,7 +178,43 @@ export const logParts = (): string[] => {
 	for (const r of [...loaded()].reverse()) {
 		blocks.push([`== ${new Date(r.at).toISOString()} ${r.head}`, ...r.lines]);
 	}
-	return splitParts(head, blocks, PART_CHARS);
+	return count === undefined
+		? splitParts(head, blocks, PART_CHARS)
+		: splitEven(head, blocks, count);
+};
+const withHead = (head: string[], parts: string[][]) =>
+	parts.map((lines, i) =>
+		[
+			...head,
+			...(parts.length > 1 ? [`part ${i + 1} of ${parts.length}`] : []),
+			"",
+			...lines,
+		]
+			.join("\n")
+			.trimEnd(),
+	);
+// In `count` parts (1 at least), each about as long, cut at a line.
+export const splitEven = (
+	head: string[],
+	blocks: string[][],
+	count: number,
+): string[] => {
+	const n = Math.max(1, Math.floor(count));
+	const lines = blocks.flatMap((b) => [...b, ""]);
+	const total = lines.reduce((sum, l) => sum + l.length + 1, 0);
+	const parts: string[][] = Array.from({ length: n }, () => []);
+	let size = 0;
+	let k = 0;
+	for (const line of lines) {
+		// (On to the next part once this one has its share - a line left
+		// for each part still to come, if the lines run short.)
+		if (k < n - 1 && parts[k]!.length > 0 && size >= (total * (k + 1)) / n) {
+			k += 1;
+		}
+		parts[k]!.push(line);
+		size += line.length + 1;
+	}
+	return withHead(head, parts);
 };
 // The head atop each part, the blocks after it in order, a blank line
 // between; a block too long for a part of its own cut at a line.
@@ -216,22 +253,13 @@ export const splitParts = (
 	if (parts.length === 0) {
 		parts.push([]);
 	}
-	return parts.map((lines, i) =>
-		[
-			...head,
-			...(parts.length > 1 ? [`part ${i + 1} of ${parts.length}`] : []),
-			"",
-			...lines,
-		]
-			.join("\n")
-			.trimEnd(),
-	);
+	return withHead(head, parts);
 };
 
 // Onto the clipboard - or, where the browser won't, picked out to copy by
 // hand. Whether it went.
-export const copyLog = async (part = 0): Promise<boolean> => {
-	const text = logParts()[part];
+export const copyLog = async (part = 0, count?: number): Promise<boolean> => {
+	const text = logParts(count)[part];
 	if (text === undefined) {
 		return false;
 	}
