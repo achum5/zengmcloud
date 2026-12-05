@@ -605,7 +605,7 @@ ${
 	bool inside = uMode == 0 && !gl_FrontFacing && dot(vN, uSee[2]) < 0.0;
 	int g = int(vFace.x + 0.5);
 	// (Past his jersey's neck as his team's is cut, his skin: see
-	// sculptGl.ts neckFront. meshPaint written once only: the card's
+	// sculptGl.ts neckDist. meshPaint written once only: the card's
 	// compiler makes a copy of all of it for each place it is called, and
 	// iPhones would not make his program with two - 2026-12-04.)
 	if (inside && g != ${GARB.jersey}) {

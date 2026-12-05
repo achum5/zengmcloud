@@ -1,6 +1,6 @@
 # A TOOL, not part of the game: his jersey's collar - the cloth round the
 # bottom of his neck - made again so every real jersey's neck can be cut
-# from it as its own is cut (see kitArt.ts KitNeck, sculptGl.ts neckFront).
+# from it as its own is cut (see kitArt.ts KitNeck, sculptGl.ts neckDist).
 #
 # His jersey as baked (clothes.py, garments.py) is cut at the game's V. A
 # jersey cut higher (a crew neck) needs cloth where that V is open; one cut
@@ -8,14 +8,14 @@
 # painted his skin, past the neck it is cut at. So: the jersey's faces
 # round his neck, out to past the deepest and widest neck any jersey has
 # (OUTER, and MARGIN past it), are let go; in their place, cloth from there
-# up to the highest and narrowest neck any jersey has (ENVELOPE) - rings of
-# it round his neck, each a little out from his skin (HUG; at its outer
-# ring as far out as the jersey it meets), held as his skin is there. The
-# body under it is not drawn in his uniform (garments.py cover), nor his
-# T-shirt (its front in the V is painted on the cloth). Only the jersey's
-# own faces round his neck change: the body, his shoes, the rest of his
-# uniform and its fold, and every point and face index before them, stay
-# as they are - the new points and faces go after all of them.
+# up to the foot of his neck (ENVELOPE) - rings of it round his neck, each
+# a little out from his skin (HUG; at its outer ring as far out as the
+# jersey it meets), held as his skin is there. His skin under it is not
+# drawn in his uniform, nor his T-shirt (its front in the V is painted on
+# the cloth). Only the jersey's own faces round his neck change: the body,
+# his shoes, the rest of his uniform and its fold, and every point and face
+# index before them, stay as they are - the new points and faces go after
+# all of them.
 #
 #   python3 tools/court3d-body/collar.py \
 #     src/ui/views/LiveGame/court3d/bodyMesh.data.ts
@@ -45,10 +45,14 @@ H = cut.H
 SW = cut.SW
 TOP = cut.CUT["top"]
 
-# The highest, narrowest neck of any real jersey (see the pack's neck
-# measurements) and the deepest, widest: feet (W his shoulders' half-width,
-# D its scoop's depth under the tops of his shoulders, p how round, N its
-# point's depth, V how far out its point's sides reach his shoulders).
+# The highest, narrowest neck a jersey can be cut at - a crew neck round the
+# foot of his neck (0.345 of his shoulders' half-width, his neck itself
+# 0.32 of it; 0.01 of his height down in front, as round as a circle):
+# real ones, measured from photos, came out as narrow as 0.35 and as high
+# as 0.036 (2026-12-05) - and the deepest, widest of any (the pack's neck
+# measurements): feet (W his shoulders' half-width, D its scoop's depth
+# under the tops of his shoulders, p how round, N its point's depth, V how
+# far out its point's sides reach his shoulders).
 _NECKS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "collar.json")))
 ENVELOPE = _NECKS["envelope"]
 OUTER = _NECKS["outer"]
@@ -73,6 +77,8 @@ T_UNDER = 0.002
 NECK_NEAR = 0.06
 # (How many times its shade is evened out with its neighbors'.)
 SHADE_EVEN = 4
+# (Under his uniform this far, heights, a face of his trunk is not drawn in
+# it: garments.py's.)
 UNDER_IN = 0.01
 JERSEY = 16
 TEE = 19
@@ -132,6 +138,12 @@ def to_P(U, S, F):
 
 
 part = B.face[:, 0] // 8
+# (His own points first, his uniform's after them - each with where it was
+# made, see garments.py paint: its first is his jersey's.)
+_made = re.search(r'\bpaint:\s*"([^"]*)"', open(OUT).read()).group(1)
+nBareFile = B.N - len(base64.b64decode(_made)) // 6
+assert nBareFile == int(np.nonzero(part == JERSEY)[0].min()), "his uniform's points not after his own"
+body_pt = np.arange(B.N) < nBareFile
 U_all, S_all, F_all = usf(B.P)
 jersey_pt = part == JERSEY
 on_jersey = np.array([jersey_pt[t].all() for t in B.tris]) & (B.wear == 2)
@@ -281,6 +293,10 @@ new_P = []
 new_face = []
 new_hold = []
 new_dist = []
+# (How much of where the jersey's edge was made - see garments.py paint -
+# each point has, as it has of the jersey's way out from his skin: what is
+# printed on him goes on over where the two meet, never a step there.)
+new_made = []
 for k in range(1, K + 1):
 	s = k / K
 	for t, a, b, o, g in zip(THS, ph_l0, ph_env, off_l0, gap):
@@ -295,6 +311,7 @@ for k in range(1, K + 1):
 		new_P.append(loc + n * e)
 		new_face.append(f)
 		new_dist.append((1 - s) * gap.max() / H)
+		new_made.append(max(0.0, 1 - s * g / MARGIN) ** 2)
 new_P = np.array(new_P)
 N0 = B.N
 nN = len(new_P)
@@ -409,19 +426,40 @@ def under_collar(P):
 	return np.where((ph > lo) & (ph < hi + np.radians(2)), d, -1.0)
 
 
+def past_collar(P):
+	"""Out under his jersey past the collar, from his neck."""
+	th, ph = angles(P)
+	return ph >= wrap_interp(th, THS, ph_l0) + np.radians(2)
+
+
 face = B.face.copy()
 wear = B.wear.copy()
 trunk = np.zeros(B.N, bool)
 for tri, kn in zip(B.tris, B.kind_name):
 	if kn == "torso":
 		trunk[tri] = True
-trunk &= part == 0
+trunk &= body_pt
 cov = under_collar(B.P)
 cover = np.where(trunk, np.maximum(face[:, 2] / 1e5, cov), face[:, 2] / 1e5)
 face[trunk, 2] = np.clip(np.round(cover[trunk] * 1e5), -32767, 32767).astype(np.int16)
+# (Of him, what is under it all over - or under it and on under his
+# jersey past it - is not drawn in his uniform: the collar lies nearer him
+# than his jersey does, and as he moves the two do not quite go together -
+# his skin came through it in specks.)
 hid = 0
+in_under = (cov >= 0) | (past_collar(B.P) & (face[:, 2] > 0) & trunk)
 for t, (tri, kn) in enumerate(zip(B.tris, B.kind_name)):
-	if kn == "torso" and wear[t] == 0 and trunk[tri].all() and cover[tri].min() >= UNDER_IN:
+	if kn in ("torso", "neck") and wear[t] in (0, 5) and body_pt[tri].all() and in_under[tri].all() and (cov[tri] >= 0).any():
+		wear[t] = 1
+		hid += 1
+		# (Its points as far under his uniform as a face of his trunk not
+		# drawn in it - see garments.py UNDER_IN.)
+		at = tri[trunk[tri]]
+		face[at, 2] = np.maximum(face[at, 2], round(UNDER_IN * 1e5))
+# (And so every face of his trunk all that far under it.)
+deep = trunk & (face[:, 2] >= round(UNDER_IN * 1e5))
+for t, (tri, kn) in enumerate(zip(B.tris, B.kind_name)):
+	if kn == "torso" and wear[t] in (0, 5) and deep[tri].all():
 		wear[t] = 1
 		hid += 1
 # (Faces let go are left with all three corners at one point - drawn as
@@ -440,7 +478,7 @@ dropped |= gone
 on_face = np.zeros(B.N, bool)
 on_face[B.tris[~dropped].ravel()] = True
 on_face[tris[tris < N0]] = True
-orphan = (part >= JERSEY) & ~on_face
+orphan = ~body_pt & ~on_face
 face[orphan, 2] = 32767
 print(f"under it: {hid} faces of him and {tee_gone} of his T-shirt no longer drawn", file=sys.stderr)
 
@@ -530,7 +568,6 @@ assert np.abs(loc).max() <= 32767, "a point too far from its piece for the body'
 # one, see meshBody.ts teeFrom - and every face's corners after them on by
 # as many; its faces after all of them.)
 T0 = int(np.nonzero(part == TEE)[0].min())
-nBareFile = int(np.nonzero(part >= JERSEY)[0].min())
 e0 = int(counts[:T0].sum())
 new_counts = np.array([len(r) for r in rows], np.uint8)
 ins = lambda arr, at, more: np.concatenate([arr[:at], more, arr[at:]])
@@ -541,7 +578,14 @@ local_o = ins(local, e0, loc.astype(np.int16)).ravel()
 arm_o = ins(arm, T0, np.zeros(nN, np.uint8))
 new_face4 = np.array([[JERSEY * 8, 0, int(min(32767, round(d * 1e5))), 0] for d in new_dist], np.int16)
 face_o = ins(face, T0, new_face4).ravel()
-paint_o = ins(paint, (T0 - nBareFile) * 3, np.zeros(nN * 3, np.int16))
+made = paint.reshape(-1, 3)[np.asarray(L0) - nBareFile].astype(float)
+# (Round it as its edge has it, evened out with its neighbors': its points
+# far apart along his jersey's edge, each made a little off its own.)
+made = np.stack([wrap_interp(THS, th0, made[:, i]) for i in range(3)], 1)
+for _ in range(SHADE_EVEN):
+	made = (np.roll(made, 1, 0) + 2 * made + np.roll(made, -1, 0)) / 4
+new_paint = made[np.arange(nN) % ROUND] * np.asarray(new_made)[:, None]
+paint_o = ins(paint, (T0 - nBareFile) * 3, np.round(new_paint).astype(np.int16).ravel())
 shade_o = ins(shade, T0, new_shade).ravel()
 assert N0 + nN < 65536
 

@@ -505,42 +505,81 @@ const neckCutOf = (
 		backAt: H * (look.real ? BACK_NECK.real : BACK_NECK.plain),
 	};
 };
-// How far below the tops of his shoulders the front of his jersey's neck is
-// cut, `aS` from the middle (under neckIn), and how steeply it falls there
-// toward the middle - see Cut. (Mirrored in sculptGl.ts neckFront.)
-const NECK_FLAT = 1e-4;
-const NECK_STEEPEST = 60;
-export const neckFront = (
-	cut: Cut,
-	aS: number,
-	out: { drop: number; slope: number },
-) => {
+// How far below the tops of his shoulders his jersey's neck is cut, `aS`
+// from the middle (in front, a scoop as round as neckRound with a point
+// down its middle; behind, a shallow round one), and how far out from the
+// middle it is cut, `d` below them: the same edge, read across him and down
+// him. (Mirrored in sculptGl.ts neckDist.)
+const frontDrop = (cut: Cut, aS: number) => {
 	if (aS >= cut.neckIn) {
-		out.drop = 0;
-		out.slope = cut.vAt / cut.neckIn;
-		return out;
+		return 0;
 	}
-	const w = aS / cut.neckIn;
 	const p = cut.neckRound;
-	const wp = w ** p;
-	const left = Math.max(NECK_FLAT, 1 - wp);
-	const scoop = cut.vAt * left ** (1 / p);
-	const point = cut.neckPoint * Math.max(0, 1 - aS / cut.neckPointIn);
-	if (point > scoop) {
-		out.drop = point;
-		out.slope = cut.neckPoint / cut.neckPointIn;
-	} else {
-		out.drop = scoop;
-		out.slope = Math.min(
-			NECK_STEEPEST,
-			(cut.vAt / cut.neckIn) *
-				(w > 0 || p <= 1 ? w ** (p - 1) : 0) *
-				left ** (1 / p - 1),
-		);
-	}
-	return out;
+	const scoop = cut.vAt * Math.max(0, 1 - (aS / cut.neckIn) ** p) ** (1 / p);
+	return Math.max(scoop, cut.neckPoint * Math.max(0, 1 - aS / cut.neckPointIn));
 };
-const frontAt = { drop: 0, slope: 0 };
+const frontWidth = (cut: Cut, d: number) => {
+	if (d <= 0) {
+		return cut.neckIn;
+	}
+	const p = cut.neckRound;
+	const scoop =
+		d < cut.vAt
+			? cut.neckIn * Math.max(0, 1 - (d / cut.vAt) ** p) ** (1 / p)
+			: 0;
+	const point =
+		d < cut.neckPoint ? cut.neckPointIn * (1 - d / cut.neckPoint) : 0;
+	return Math.max(scoop, point);
+};
+const backDrop = (cut: Cut, aS: number) => {
+	const w = Math.min(1, aS / cut.neckIn);
+	return cut.backAt * (1 - w * w);
+};
+const backWidth = (cut: Cut, d: number) =>
+	d <= 0
+		? cut.neckIn
+		: d < cut.backAt
+			? cut.neckIn * Math.sqrt(1 - d / cut.backAt)
+			: 0;
+// How far a point of his jersey is from its neck (feet; below 0, in it):
+// `aS` out from his middle, `d` below the tops of his shoulders, `toFront`
+// how much of its front's cut there (see neckSides). As near as the edge is
+// straight up from him or across from him, the two drawn as one line
+// between them - near the edge, as far from it as he is; far from it, never
+// nearer than he is. (A distance read from its slope alone came out near
+// nothing all down his chest under a round neck's steep sides: its trim in
+// streaks down him, 2026-12-05.) Mirrored in sculptGl.ts neckDist.
+const apartFrom = (a: number, b: number) =>
+	a <= 0 || b <= 0 ? 0 : (a * b) / Math.sqrt(a * a + b * b);
+export const neckDist = (cut: Cut, aS: number, d: number, toFront: number) => {
+	const W = cut.neckIn;
+	if (aS >= W) {
+		// (Beside it: as far as across to it, or to its corner on his
+		// shoulder.)
+		const wd =
+			d <= 0
+				? W
+				: backWidth(cut, d) +
+					(frontWidth(cut, d) - backWidth(cut, d)) * toFront;
+		return Math.min(aS - wd, Math.hypot(aS - W, Math.max(0, d)));
+	}
+	const drop =
+		backDrop(cut, aS) + (frontDrop(cut, aS) - backDrop(cut, aS)) * toFront;
+	const wd =
+		d <= 0
+			? W
+			: backWidth(cut, d) + (frontWidth(cut, d) - backWidth(cut, d)) * toFront;
+	if (d < drop) {
+		return -apartFrom(drop - d, Math.max(0, wd - aS));
+	}
+	const deepest =
+		cut.backAt + (Math.max(cut.vAt, cut.neckPoint) - cut.backAt) * toFront;
+	if (d >= deepest || wd <= 0) {
+		// (Under the foot of it.)
+		return Math.min(d - drop, Math.hypot(aS, Math.max(0, d - deepest)));
+	}
+	return apartFrom(d - drop, Math.max(0, aS - wd));
+};
 // Its front and its back met at the sides of his neck: how much of its
 // front's cut, F (feet, + in front) across him - from all its back's this
 // far behind the middle of him (times the half-width of his shoulders, see
@@ -4555,19 +4594,13 @@ export const sculpt = (
 			const wN = Math.min(1, aS / cut.neckIn);
 			const front = F >= 0;
 			const neckOf = (crew: boolean) => {
-				const toFront = crew ? 0 : neckSides(cut, F);
-				if (toFront > 0) {
-					neckFront(cut, aS, frontAt);
+				if (!crew) {
+					return neckDist(cut, aS, cut.top - U, neckSides(cut, F));
 				}
-				const backDrop = cut.backAt * (1 - wN * wN);
 				const backSlope = (2 * cut.backAt * wN) / cut.neckIn;
-				const neckDrop = crew
-					? (front ? cut.backAt * 1.2 : cut.backAt * 0.6) * (1 - wN * wN)
-					: backDrop + (frontAt.drop - backDrop) * toFront;
-				const slope = crew
-					? backSlope
-					: backSlope + (frontAt.slope - backSlope) * toFront;
-				const below = (cut.top - neckDrop - U) / len2(1, slope);
+				const neckDrop =
+					(front ? cut.backAt * 1.2 : cut.backAt * 0.6) * (1 - wN * wN);
+				const below = (cut.top - neckDrop - U) / len2(1, backSlope);
 				return aS >= cut.neckIn
 					? Math.max(aS - cut.neckIn, below)
 					: below > 0

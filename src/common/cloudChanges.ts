@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1030,
+		date: "2026-12-05",
+		text: "3D games: jersey necks are cut the way each real jersey's is, narrow and high ones included, with the trim all the way round. No more trim streaks running down the chest or skin showing through under the collar. Hawks, Celtics, Nets, Hornets and Bulls jerseys now have necks measured from real photos (press Apply Team Info in League Settings to get them).",
+	},
+	{
 		n: 1029,
 		date: "2026-12-05",
 		text: "3D games: five more haircuts now have real grown hair instead of hair painted on like a helmet: loose curls, tight curls, both curly tops with faded sides, and the blowout fade. Their faded sides thin out to skin the way a barber fades them.",
