@@ -41,6 +41,10 @@ import {
 import { collegeStatsRowFor } from "./stats.ts";
 import { collegeAdvStats } from "./advStats.ts";
 import { addCollegeHeadToHead } from "./headToHead.ts";
+import { pickShotSpots } from "../../../common/shotSpots.ts";
+import { ratingsAtTipOff } from "../../util/courtRatings.ts";
+import { takeReplayLooks } from "../game/replayLooks.ts";
+import type { FrozenRatings } from "../../../common/types.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -244,8 +248,13 @@ export const gameDetail = (
 
 // Plays these college games (all on one college day, each school once) and
 // saves everything: box scores, school records, player stat lines,
-// injuries.
-export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
+// injuries. `live`: the game among them being watched (live.ts), played
+// here with every play kept, and saved with its replay as a pro live game's
+// is (play.ts saveReplay). Its play-by-play comes back.
+export const simCollegeGames = async (
+	schedule: CollegeScheduleGame[],
+	live?: number,
+): Promise<unknown[] | undefined> => {
 	if (schedule.length === 0) {
 		return;
 	}
@@ -258,6 +267,9 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 	// Played on the second worker while the pro day was (helper.ts), or
 	// here.
 	const played = await playedAhead(schedule, schoolSeasons);
+	if (live !== undefined) {
+		played.delete(live);
+	}
 	const toPlayHere = schedule.filter((game) => !played.has(game.gid));
 	if (toPlayHere.length > 0) {
 		const loaded = await loadSchools(toPlayHere, rosters, schoolSeasons);
@@ -266,10 +278,39 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			for (const game of toPlayHere) {
 				played.set(
 					game.gid,
-					playCollegeGame(GameSim as any, toPlay(game, loaded), injuryRate),
+					playCollegeGame(
+						GameSim as any,
+						toPlay(game, loaded),
+						injuryRate,
+						game.gid === live,
+					),
 				);
 			}
 		});
+	}
+
+	// The watched game: where every shot was taken from, on its line, and
+	// each man's 3D ratings at tip-off (before his injuries are written), as
+	// for a pro live game (play.ts cbSaveResults).
+	const liveResult = live === undefined ? undefined : played.get(live);
+	let tipOff: FrozenRatings | undefined;
+	if (liveResult?.playByPlay !== undefined) {
+		pickShotSpots(liveResult.playByPlay, liveResult.gid);
+		try {
+			tipOff = (
+				await ratingsAtTipOff(
+					[
+						{
+							gid: liveResult.gid,
+							pids: liveResult.team.flatMap((t) => t.player.map((p) => p.id)),
+						},
+					],
+					season,
+				)
+			).get(liveResult.gid);
+		} catch (error) {
+			console.error("Failed to read the 3D ratings at tip-off", error);
+		}
 	}
 
 	const playersByPid = new Map<number, Player>();
@@ -295,7 +336,7 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 
 	for (const game of schedule) {
 		const result = played.get(game.gid)!;
-		const detail = gameDetail(game);
+		const detail = game.gid === live ? "full" : gameDetail(game);
 		const [home, away] = result.team;
 
 		// Injuries and stat lines.
@@ -460,6 +501,24 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 
 		await idb.cache.games.put(collegeGame);
 		await idb.cache.schedule.delete(game.gid);
+		// The watched game's replay, stamped live (play.ts saveReplay).
+		if (result === liveResult && result.playByPlay !== undefined) {
+			try {
+				await idb.cache.liveGamePlayByPlay.put({
+					gid: result.gid,
+					season,
+					playByPlay: result.playByPlay,
+					looks: await takeReplayLooks(
+						result.team.map((t) => t.id),
+						result.team.flatMap((t) => t.player.map((p) => p.id)),
+					),
+					liveAt: Date.now(),
+					...(tipOff ? { ratings: tipOff } : {}),
+				});
+			} catch (error) {
+				console.error("Failed to save game play-by-play", error);
+			}
+		}
 		// The two schools' head-to-head, as a pro game's.
 		await addCollegeHeadToHead(collegeGame);
 
@@ -485,4 +544,6 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 	for (const p of touched) {
 		await idb.cache.players.put(p);
 	}
+
+	return liveResult?.playByPlay;
 };

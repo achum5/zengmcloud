@@ -46,6 +46,7 @@ import {
 	sidOfTid,
 } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
+import { nextCollegeNight } from "../core/collegeLevel/season.ts";
 import {
 	isAllStarGame,
 	isOffDay,
@@ -861,9 +862,19 @@ const updateUpcoming = async ({
 			inputs.tid !== prevInputs?.tid ||
 			inputs.season !== prevInputs?.season
 		) {
+			const upcoming =
+				inputs.season === g.get("season")
+					? await schoolUpcoming({ tid: inputs.tid })
+					: ([] as UpcomingRow[]);
+			// Its next game, when it's on the college night that's next: watched
+			// live (or simmed) as a pro team's game today is.
+			const nextNight = await nextCollegeNight();
 			return {
 				calendar: undefined,
-				canLiveSimFirstGame: false,
+				canLiveSimFirstGame:
+					upcoming[0] !== undefined &&
+					nextNight !== undefined &&
+					upcoming[0].day === nextNight,
 				elam: false,
 				elamASG: false,
 				season: inputs.season,
@@ -873,10 +884,7 @@ const updateUpcoming = async ({
 					type: "byTid" as const,
 					playersByTid: {} as Record<number, [any, any]>,
 				},
-				upcoming:
-					inputs.season === g.get("season")
-						? await schoolUpcoming({ tid: inputs.tid })
-						: ([] as UpcomingRow[]),
+				upcoming,
 			};
 		}
 		return;

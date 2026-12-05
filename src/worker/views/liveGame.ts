@@ -99,6 +99,8 @@ export const looksThatNight = async (
 	}
 };
 import { isAllStarTid } from "../../common/specialGames.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { COLLEGE_RULES } from "../core/collegeLevel/sim.ts";
 import { updateRecordForGameResult } from "../../common/updateRecordForGameResult.ts";
 
 const processInputs = (params: RouteParams<"liveGame">, ctxBBGM: any) => {
@@ -260,14 +262,27 @@ export const boxScoreToLiveSim = async ({
 		}
 	}
 
+	// A college game (school tids): played by the college rules
+	// (collegeLevel/sim.ts withCollegeRules), so it's shown by them too.
+	const college = isSchoolTid(boxScore.teams[0].tid);
+
 	if (__SPORT === "basketball") {
 		resetStatsTeam.push("ba");
 
-		initialBoxScore.elam = allStars ? g.get("elamASG") : g.get("elam");
+		initialBoxScore.elam = college
+			? COLLEGE_RULES.elam
+			: allStars
+				? g.get("elamASG")
+				: g.get("elam");
 		initialBoxScore.elamOvertime = g.get("elamOvertime");
 		// When a team is in the bonus, for the 3D score bug.
-		initialBoxScore.foulsUntilBonus = g.get("foulsUntilBonus");
+		initialBoxScore.foulsUntilBonus = college
+			? COLLEGE_RULES.foulsUntilBonus
+			: g.get("foulsUntilBonus");
 	}
+	const quarterLength = college
+		? COLLEGE_RULES.quarterLength!
+		: g.get("quarterLength");
 
 	initialBoxScore.overtime = "";
 	initialBoxScore.quarter = "";
@@ -282,10 +297,7 @@ export const boxScoreToLiveSim = async ({
 	});
 
 	// Basketball clock is in seconds
-	const clock =
-		__SPORT === "basketball"
-			? g.get("quarterLength") * 60
-			: g.get("quarterLength");
+	const clock = __SPORT === "basketball" ? quarterLength * 60 : quarterLength;
 	initialBoxScore.time = formatClock(clock);
 	initialBoxScore.gameOver = false;
 	delete initialBoxScore.shootout;
@@ -463,7 +475,7 @@ export const boxScoreToLiveSim = async ({
 		events: playByPlay,
 		initialBoxScore,
 		otl,
-		quarterLength: g.get("quarterLength"),
+		quarterLength,
 	};
 };
 
@@ -656,7 +668,11 @@ export default defineView({
 				arenaThen ??
 				(await takeArenaLooks(boxScore.teams[0].tid, boxScore.season));
 
-			return out;
+			// A college game: the page is on the college side of the header
+			// switch (its scores bar and ticker the school's).
+			return isSchoolTid(boxScore.teams[0].tid)
+				? { ...out, college: true as const }
+				: out;
 		}
 	},
 });

@@ -16,6 +16,7 @@ import {
 	leadOn,
 	runsOn,
 	shotAt,
+	shotClockLength,
 } from "./clock.ts";
 import {
 	HEAVE_MAX_SECONDS,
@@ -3703,6 +3704,9 @@ class Director {
 	private readonly jostles = new Set<Move>();
 
 	private readonly events: RawEvent[];
+	// The sim's full shot clock: 24, or a college game's 30 (see
+	// clock.ts shotClockLength).
+	private readonly shotClockFull: number;
 	private readonly gid: number | undefined;
 	private readonly gender: "female" | "male";
 	// Every man moved a step at a time before he is kept off the rest (see
@@ -3725,6 +3729,7 @@ class Director {
 		this.step = step;
 		this.possession = possession;
 		this.events = events;
+		this.shotClockFull = shotClockLength(events);
 		this.gid = gid;
 		this.gender = gender;
 		this.introKind = intro;
@@ -20589,7 +20594,7 @@ class Director {
 					: gLate !== undefined
 						? Math.max(0, gap - Math.max(TEMPO_STEP, off / 1000))
 						: Math.min(
-								SHOT_CLOCK_FULL,
+								this.shotClockFull,
 								gap + Math.max(TEMPO_STEP, -off / 1000),
 							);
 			if (Math.abs(next - gap) < TEMPO_FINE) {
@@ -20877,7 +20882,7 @@ class Director {
 		) {
 			return undefined;
 		}
-		const taken = c.last - e.clock - (SHOT_CLOCK_FULL - e.shotClock);
+		const taken = c.last - e.clock - (this.shotClockFull - e.shotClock);
 		return taken >= 0 && taken <= IN_MOST
 			? c.live + Math.max(0, taken - c.lead) * 1000
 			: undefined;
@@ -32390,7 +32395,7 @@ class Director {
 				}
 				return soft;
 			};
-			for (let k = 0; k < at.length; ) {
+			for (let k = 0; k < at.length;) {
 				let e = k;
 				while (e + 1 < at.length && at[e + 1]! - at[e]! <= 2 * (AHEAD + R)) {
 					e++;
@@ -33704,7 +33709,7 @@ class Director {
 		}
 		const t0Of = (x: { tr: Track; k: number }) => x.tr.moves[x.k]!.t0;
 		starts.sort((a, b) => t0Of(a) - t0Of(b));
-		for (let i = 0; i < starts.length; ) {
+		for (let i = 0; i < starts.length;) {
 			let n = 1;
 			while (
 				i + n < starts.length &&
@@ -35932,9 +35937,8 @@ const AWAY_ON = 100;
 // than this, on the run.
 const IN_QUICK = 3400;
 const IN_RUSH = 2500;
-// (The sim's own: a full shot clock, and the most it runs off taking the
-// ball out.)
-const SHOT_CLOCK_FULL = 24;
+// (The sim's own: the most it runs off taking the ball out. Its full shot
+// clock is the game's - see Director.shotClockFull.)
 const IN_MOST = 6;
 const WAY_UP_FROM = 40;
 const WAY_UP_ON = 12;

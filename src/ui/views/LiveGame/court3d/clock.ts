@@ -22,8 +22,21 @@ import { shownFast } from "./evaluate.ts";
 // an offensive rebound, running with the game clock - and off once the game
 // clock is shorter.
 
-const SHOT_CLOCK = 24;
-const RESET_ORB = 14;
+const SHOT_CLOCK_PRO = 24;
+// A college game's (worker collegeLevel/simGame.ts COLLEGE_SHOT_CLOCK), 20
+// after an offensive rebound.
+const SHOT_CLOCK_COLLEGE = 30;
+
+// The game's full shot clock, as its lines show it: a college game's run
+// from 30, so some line reads more than a pro clock ever can.
+export const shotClockLength = (events: RawEvent[]): number => {
+	for (const e of events) {
+		if (typeof e?.shotClock === "number" && e.shotClock > SHOT_CLOCK_PRO) {
+			return SHOT_CLOCK_COLLEGE;
+		}
+	}
+	return SHOT_CLOCK_PRO;
+};
 // The last seconds into a line run true even when the picture holds more
 // than the sim's time (see buildClocks).
 const LEAD_TRUE = 3.5;
@@ -163,6 +176,8 @@ export type Clocks = {
 };
 
 export const buildClocks = (tl: CourtTimeline, events: RawEvent[]): Clocks => {
+	const SHOT_CLOCK = shotClockLength(events);
+	const RESET_ORB = SHOT_CLOCK === SHOT_CLOCK_PRO ? 14 : 20;
 	const marks: Mark[] = [];
 	const resets: Clocks["resets"] = [];
 	let period = 1;

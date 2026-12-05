@@ -5,7 +5,8 @@ import {
 	collegeGidRange,
 } from "../../../common/college.ts";
 import { logDeclared } from "./events.ts";
-import { PLAYER } from "../../../common/constants.ts";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
+import type { CollegeScheduleGame } from "../../../common/collegeTypes.ts";
 import { newSchoolSeason } from "./seasonRows.ts";
 import { getSchoolSeason, schoolSeasonNow } from "./read.ts";
 import type {
@@ -69,6 +70,12 @@ import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
 
 export const collegeLevelOn = () =>
 	g.get("collegeLevel") && __SPORT === "basketball";
+
+// The pro phases the college season is played in (collegeDayTick).
+const COLLEGE_PHASES = new Set<number>([
+	PHASE.REGULAR_SEASON,
+	PHASE.AFTER_TRADE_DEADLINE,
+]);
 
 // Box scores from before the seasons a league keeps. Deleted through the
 // cache, so a shared league's other devices delete them too.
@@ -177,27 +184,81 @@ const playThrough = async (lastDay: number) => {
 			return all;
 		}
 		numDays += 1;
-		// Batches with each school once, as a sim batch loads every school once.
-		let left = all.filter((game) => game.day === day);
-		numGames += left.length;
-		while (left.length > 0) {
-			const seen = new Set<number>();
-			const batch = [];
-			const later = [];
-			for (const game of left) {
-				if (seen.has(game.homeTid) || seen.has(game.awayTid)) {
-					later.push(game);
-				} else {
-					seen.add(game.homeTid);
-					seen.add(game.awayTid);
-					batch.push(game);
-				}
-			}
-			await simCollegeGames(batch);
-			left = later;
-		}
+		const night = all.filter((game) => game.day === day);
+		numGames += night.length;
+		await playNight(night);
 		await advancePostseason();
 	}
+};
+
+// One college night's games, in batches with each school once, as a sim
+// batch loads every school once. `live`: the one being watched (first, so
+// its play-by-play comes back from the first batch).
+const playNight = async (night: CollegeScheduleGame[], live?: number) => {
+	let left = [...night].sort(
+		(a, b) => Number(b.gid === live) - Number(a.gid === live),
+	);
+	let playByPlay: unknown[] | undefined;
+	while (left.length > 0) {
+		const seen = new Set<number>();
+		const batch = [];
+		const later = [];
+		for (const game of left) {
+			if (seen.has(game.homeTid) || seen.has(game.awayTid)) {
+				later.push(game);
+			} else {
+				seen.add(game.homeTid);
+				seen.add(game.awayTid);
+				batch.push(game);
+			}
+		}
+		playByPlay = (await simCollegeGames(batch, live)) ?? playByPlay;
+		left = later;
+	}
+	return playByPlay;
+};
+
+// The college night that's next (the earliest one left on the college
+// schedule), while the pro regular season is on: its games can be watched
+// live, as a pro day's can.
+export const nextCollegeNight = async () => {
+	if (!collegeLevelOn() || !COLLEGE_PHASES.has(g.get("phase"))) {
+		return undefined;
+	}
+	let day: number | undefined;
+	for (const game of await idb.cache.collegeSchedule()) {
+		if (day === undefined || game.day < day) {
+			day = game.day;
+		}
+	}
+	return day;
+};
+
+// ONE COLLEGE GAME, WATCHED LIVE OR SIMMED (a pro day's game is one game;
+// a college night is played all at once, its games being played on the
+// second worker ahead of it): the next college night is played now, the
+// watched game with every play kept and its replay saved (sim.ts), the rest
+// as they always are. The college calendar runs a night ahead of the pro
+// one until the pro days catch up (playThrough finds it played). Returns
+// whether it was played, and the watched game's play-by-play; nothing if
+// the game isn't on the next night.
+export const playCollegeGameNight = async (gid: number, live: boolean) => {
+	const day = await nextCollegeNight();
+	if (day === undefined) {
+		return undefined;
+	}
+	const night = (await idb.cache.collegeSchedule()).filter(
+		(game) => game.day === day,
+	);
+	if (!night.some((game) => game.gid === gid)) {
+		return undefined;
+	}
+	const t0 = performance.now();
+	const playByPlay = await playNight(night, live ? gid : undefined);
+	await advancePostseason();
+	await refreshSchoolBar();
+	noteCollege(performance.now() - t0, night.length, 1);
+	return { playByPlay };
 };
 
 const collegeDayAt = (daysLeft: number, proDays: number) => {

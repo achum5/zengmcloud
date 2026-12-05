@@ -29,7 +29,10 @@ import { formatGameDate } from "../../common/calendarDates.ts";
 import { WeekStrip } from "../components/LeagueHub/WeekStrip.tsx";
 import { LeadStory } from "../components/LeagueHub/LeadStory.tsx";
 import { GameCard } from "../components/LeagueHub/GameCard.tsx";
-import { UpcomingCard } from "../components/LeagueHub/UpcomingCard.tsx";
+import {
+	UpcomingCard,
+	type UpcomingCardActions,
+} from "../components/LeagueHub/UpcomingCard.tsx";
 import { useGameActions } from "../components/LeagueHub/useGameActions.ts";
 import {
 	HubTabs,
@@ -168,6 +171,34 @@ const DailySchedule = ({
 	} = useGameActions(ownGameSimCutoffSeconds);
 
 	const playable = upcoming.filter((game) => !isLive(game));
+
+	// A college night that's next can be watched or simmed (its games all
+	// played at once - the worker's actions take a school game's gid), only
+	// where this device is in charge of simming.
+	const collegeNight =
+		college &&
+		isToday &&
+		season === currentSeason &&
+		(phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE);
+	const schoolTid = collegeView?.userSchoolTid;
+	const isSchoolGame = (game: (typeof upcoming)[number]) =>
+		schoolTid !== undefined &&
+		(game.teams[0].tid === schoolTid || game.teams[1].tid === schoolTid);
+	const collegeCardActions = (
+		game: (typeof upcoming)[number],
+	): UpcomingCardActions | undefined =>
+		simAuthorityLocked
+			? undefined
+			: {
+					own: isSchoolGame(game),
+					disabled: gameSimInProgress,
+					onWatch: () => {
+						toWorker("actions", "liveGame", game.gid);
+					},
+					onSim: () => {
+						toWorker("actions", "simGame", game.gid);
+					},
+				};
 	// (Room for a network's logo in every box, so they line up, if any's on one.)
 	const nationalRoom = upcoming.some((game) => game.national);
 
@@ -365,64 +396,95 @@ const DailySchedule = ({
 								{upcoming.map((game) => {
 									const live = isLive(game);
 									const liveGame = liveGameByGid.get(game.gid);
+									const collegeActions = collegeNight
+										? collegeCardActions(game)
+										: undefined;
 									const actions = live
 										? [liveAction(game.gid)]
-										: isToday && !tradeDeadline && !college
-											? (() => {
-													// Your own game stays available even when someone
-													// else is in charge of simming: one gid is a
-													// disjoint slice and the sim-day fence refuses any
-													// overlap. The worker owns the full rule (cutoff
-													// window, a sim already running) and names the
-													// reason when it refuses, so this only has to stop
-													// greying out the button.
-													const decision = ownGameSim(isOwnGame(game));
-													const blocked =
-														gameSimInProgress ||
-														(simAuthorityLocked && !decision.allow);
-													return [
-														{
-															disabled: blocked,
-															highlight: isOwnGame(game),
-															title:
-																blocked && !decision.allow
-																	? decision.reason
-																	: undefined,
-															text: (
-																<>
-																	Watch
-																	<br />
-																	game
-																</>
-															),
-															onClick: () =>
-																toWorker("actions", "liveGame", game.gid),
-														},
-														{
-															disabled: blocked,
-															highlight: isOwnGame(game),
-															title:
-																blocked && !decision.allow
-																	? decision.reason
-																	: undefined,
-															text: (
-																<>
-																	Sim
-																	<br />
-																	game
-																</>
-															),
-															onClick: () =>
-																toWorker("actions", "simGame", game.gid),
-														},
-													];
-												})()
-											: undefined;
+										: collegeActions
+											? [
+													{
+														disabled: collegeActions.disabled,
+														highlight: collegeActions.own,
+														text: (
+															<>
+																Watch
+																<br />
+																game
+															</>
+														),
+														onClick: collegeActions.onWatch,
+													},
+													{
+														disabled: collegeActions.disabled,
+														highlight: collegeActions.own,
+														text: (
+															<>
+																Sim
+																<br />
+																game
+															</>
+														),
+														onClick: collegeActions.onSim,
+													},
+												]
+											: isToday && !tradeDeadline && !college
+												? (() => {
+														// Your own game stays available even when someone
+														// else is in charge of simming: one gid is a
+														// disjoint slice and the sim-day fence refuses any
+														// overlap. The worker owns the full rule (cutoff
+														// window, a sim already running) and names the
+														// reason when it refuses, so this only has to stop
+														// greying out the button.
+														const decision = ownGameSim(isOwnGame(game));
+														const blocked =
+															gameSimInProgress ||
+															(simAuthorityLocked && !decision.allow);
+														return [
+															{
+																disabled: blocked,
+																highlight: isOwnGame(game),
+																title:
+																	blocked && !decision.allow
+																		? decision.reason
+																		: undefined,
+																text: (
+																	<>
+																		Watch
+																		<br />
+																		game
+																	</>
+																),
+																onClick: () =>
+																	toWorker("actions", "liveGame", game.gid),
+															},
+															{
+																disabled: blocked,
+																highlight: isOwnGame(game),
+																title:
+																	blocked && !decision.allow
+																		? decision.reason
+																		: undefined,
+																text: (
+																	<>
+																		Sim
+																		<br />
+																		game
+																	</>
+																),
+																onClick: () =>
+																	toWorker("actions", "simGame", game.gid),
+															},
+														];
+													})()
+												: undefined;
 
 									// On the card: watch it or sim it - only where this
 									// device can sim it.
-									const cardActions =
-										isToday && !tradeDeadline && !college
+									const cardActions = college
+										? collegeActions
+										: isToday && !tradeDeadline
 											? todayCardActions(game)
 											: undefined;
 

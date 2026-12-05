@@ -52,6 +52,9 @@ export type PlayedCollegeGame = {
 	onFloor?: unknown[];
 	timeline?: unknown;
 	scoringSummary?: unknown;
+	// Only for a game watched live (live.ts): every play, as the live game
+	// page and the 3D court read a pro game's.
+	playByPlay?: unknown[];
 };
 
 // College players' three-point composites sit about 0.24 below pros' all
@@ -73,12 +76,13 @@ export const playCollegeGame = (
 	GameSim: GameSimClass,
 	game: CollegeGameToPlay,
 	injuryRate: number,
+	playByPlay = false,
 ): PlayedCollegeGame => {
 	const result = new GameSim({
 		gid: game.gid,
 		day: game.day,
 		teams: game.teams,
-		doPlayByPlay: false,
+		doPlayByPlay: playByPlay,
 		homeCourtFactor: 1,
 		neutralSite: !!game.neutralSite,
 		allStarGame: false,
@@ -122,6 +126,7 @@ export const playCollegeGame = (
 		onFloor: result.onFloor,
 		timeline: result.timeline,
 		scoringSummary: result.scoringSummary,
+		...(playByPlay ? { playByPlay: result.playByPlay } : {}),
 	};
 };
 
