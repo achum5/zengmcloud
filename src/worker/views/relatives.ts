@@ -10,6 +10,11 @@ import {
 } from "../util/processPlayersHallOfFame.ts";
 import { processInputs } from "./player.ts";
 import { player } from "../core/index.ts";
+import { schoolTid } from "../../common/college.ts";
+import {
+	getPlayerCollegeStats,
+	getSchools,
+} from "../core/collegeLevel/read.ts";
 
 const getRelationText = (
 	gender: GameAttributesLeague["gender"],
@@ -89,6 +94,56 @@ const getRelationText = (
 	}
 
 	return "???";
+};
+
+// The college level: a player still in school (or done there without
+// reaching the pros) has no pro team, so his row shows his school, in his
+// last college season, and its name as his college.
+const withSchools = async <
+	T extends {
+		pid: number;
+		college?: string;
+		bestStats: Record<string, any> | undefined;
+	},
+>(
+	players: T[],
+) => {
+	// (No pro season: his career line, tid -1.)
+	const noTeam = players.filter(
+		(p) => p.bestStats?.tid === undefined || p.bestStats.tid < 0,
+	);
+	if (!g.get("collegeLevel") || noTeam.length === 0) {
+		return players;
+	}
+	const raw = new Map(
+		(await idb.merged.players.getAll({ pids: noTeam.map((p) => p.pid) })).map(
+			(p) => [p.pid, p],
+		),
+	);
+	const schools = await getSchools();
+	for (const p of noTeam) {
+		const sid = raw.get(p.pid)?.school?.sid;
+		const s = sid === undefined ? undefined : schools.get(sid);
+		if (!s) {
+			continue;
+		}
+		const lines = await getPlayerCollegeStats(p.pid);
+		const season = lines.at(-1)?.season;
+		if (season === undefined) {
+			// (Not enrolled yet.)
+			continue;
+		}
+		// (No pro numbers for that season.)
+		p.bestStats = {
+			abbrev: s.abbrev,
+			tid: schoolTid(s.sid),
+			season,
+		};
+		if (!p.college) {
+			p.college = `${s.region} ${s.name}`;
+		}
+	}
+	return players;
 };
 
 export default defineView({
@@ -263,7 +318,9 @@ export default defineView({
 
 			return {
 				pid,
-				players: addFirstNameShort(processPlayersHallOfFame(players)),
+				players: await withSchools(
+					addFirstNameShort(processPlayersHallOfFame(players)),
+				),
 				stats,
 			};
 		}

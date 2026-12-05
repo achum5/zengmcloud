@@ -11,17 +11,24 @@ import { collegeClassLabel } from "../../../common/college.ts";
 
 const StartingLineup = ({
 	numPlayersOnCourt,
+	rosterHref = helpers.leagueUrl(["roster"]),
+	school,
 	starters,
 	startersStats,
 }: Pick<
 	View<"leagueDashboard">,
 	"numPlayersOnCourt" | "starters" | "startersStats"
->) => {
-	const { challengeNoRatings, college, season } = useLocal([
-		"challengeNoRatings",
-		"college",
-		"season",
-	]);
+> & {
+	rosterHref?: string;
+	// The college level's dashboard: Class and NIL.
+	school?: boolean;
+}) => {
+	const {
+		challengeNoRatings,
+		college: collegeMode,
+		season,
+	} = useLocal(["challengeNoRatings", "college", "season"]);
+	const college = collegeMode || school;
 
 	const statCols = getCols(startersStats.map((stat) => `stat:${stat}`));
 
@@ -89,7 +96,16 @@ const StartingLineup = ({
 									) : null}
 								</td>
 								<td>
-									<Contract p={p} />
+									{school ? (
+										(p as { nil?: number }).nil === undefined ? null : (
+											helpers.formatCurrency(
+												(p as { nil?: number }).nil! / 1000,
+												"M",
+											)
+										)
+									) : (
+										<Contract p={p} />
+									)}
 								</td>
 								{startersStats.map((stat) => (
 									<td key={stat}>{helpers.roundStat(p.stats[stat], stat)}</td>
@@ -103,7 +119,7 @@ const StartingLineup = ({
 			{DEPTH_CHART_NAME ? (
 				<a href={helpers.leagueUrl(["depth"])}>» {DEPTH_CHART_NAME}</a>
 			) : (
-				<a href={helpers.leagueUrl(["roster"])}>» Full Roster</a>
+				<a href={rosterHref}>» Full Roster</a>
 			)}
 		</>
 	);

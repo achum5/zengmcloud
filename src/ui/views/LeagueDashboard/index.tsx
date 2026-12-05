@@ -13,6 +13,38 @@ import { ConfLogoAndName } from "../../components/ConfLogoAndName.tsx";
 import Portal from "./Portal.tsx";
 import { MonthCalendar } from "../../components/MonthCalendar.tsx";
 
+// Where the dashboard's "»" links go: the pro pages, or the college level's.
+const dashboardLinks = (
+	collegeDash: View<"leagueDashboard">["collegeDash"],
+	season: number,
+) => {
+	if (!collegeDash) {
+		return {
+			playoffs: helpers.leagueUrl(["playoffs"]),
+			standings: helpers.leagueUrl(["standings"]),
+			roster: helpers.leagueUrl(["roster"]),
+			leaders: helpers.leagueUrl(["leaders"]),
+			playerStats: helpers.leagueUrl(["player_stats"]),
+			teamStats: helpers.leagueUrl(["team_stats"]),
+			teamFinances: helpers.leagueUrl(["team_finances"]),
+			leagueFinances: helpers.leagueUrl(["league_finances"]),
+			news: helpers.leagueUrl(["news"]),
+		};
+	}
+	return {
+		playoffs: helpers.leagueUrl(["playoffs", season, "college"]),
+		standings: helpers.leagueUrl(["standings", season, "college"]),
+		roster: helpers.leagueUrl(["roster", collegeDash.urlPart]),
+		leaders: helpers.leagueUrl(["leaders", season, "perGame", "college"]),
+		playerStats: helpers.leagueUrl(["player_stats", "college"]),
+		teamStats: helpers.leagueUrl(["team_stats", season, "team", "college"]),
+		teamFinances: helpers.leagueUrl(["team_finances", collegeDash.urlPart]),
+		leagueFinances: helpers.leagueUrl(["league_finances", season, "college"]),
+		news: helpers.leagueUrl(["news", "college", season]),
+	};
+};
+export type DashboardLinks = ReturnType<typeof dashboardLinks>;
+
 const LeagueDashboard = ({
 	att,
 	calendar,
@@ -31,6 +63,7 @@ const LeagueDashboard = ({
 	otl,
 	payroll,
 	collegeCoachExp,
+	collegeDash,
 	collegeNilBudget,
 	collegePrestige,
 	collegeSeat,
@@ -57,9 +90,23 @@ const LeagueDashboard = ({
 }: View<"leagueDashboard">) => {
 	useTitleBar({ title: `${region} ${name} Dashboard` });
 
-	const { luxuryPayroll, salaryCap, salaryCapType, season, userTid } = useLocal(
-		["luxuryPayroll", "salaryCap", "salaryCapType", "season", "userTid"],
-	);
+	const {
+		luxuryPayroll,
+		salaryCap,
+		salaryCapType,
+		season,
+		userTid: proUserTid,
+	} = useLocal([
+		"luxuryPayroll",
+		"salaryCap",
+		"salaryCapType",
+		"season",
+		"userTid",
+	]);
+	// The college level's dashboard: the user's school, and the college
+	// pages' links.
+	const userTid = collegeDash ? collegeDash.tid : proUserTid;
+	const links = dashboardLinks(collegeDash, season);
 
 	return (
 		<>
@@ -80,7 +127,7 @@ const LeagueDashboard = ({
 										userTid={userTid}
 									/>
 									<div className="mt-1 mb-sm-3">
-										<a href={helpers.leagueUrl(["playoffs"])}>» Playoffs</a>
+										<a href={links.playoffs}>» Playoffs</a>
 									</div>
 								</>
 							) : null}
@@ -93,6 +140,7 @@ const LeagueDashboard = ({
 									pointsFormula={pointsFormula}
 									usePts={usePts}
 									userTid={userTid}
+									href={links.standings}
 								/>
 							</div>
 						</div>
@@ -128,6 +176,7 @@ const LeagueDashboard = ({
 								<div className="col-6">
 									<Leaders
 										leagueLeaders={leagueLeaders}
+										links={links}
 										teamLeaders={teamLeaders}
 									/>
 									<h2>Inbox</h2>
@@ -165,7 +214,7 @@ const LeagueDashboard = ({
 									)}
 								</div>
 								<div className="col-6">
-									<TeamStats teamStats={teamStats} />
+									<TeamStats href={links.teamStats} teamStats={teamStats} />
 									{collegeNilBudget !== undefined ? (
 										<>
 											<h2>Program</h2>
@@ -223,9 +272,18 @@ const LeagueDashboard = ({
 												<br />
 												Cash: {helpers.formatCurrency(cash / 1000, "M")}
 												<br />
-												Payroll: {helpers.formatCurrency(payroll / 1000, "M")}
+												{collegeDash ? "NIL" : "Payroll"}:{" "}
+												{helpers.formatCurrency(payroll / 1000, "M")}
 												<br />
-												{salaryCapType === "none" ? (
+												{collegeDash ? (
+													<>
+														NIL Budget:{" "}
+														{helpers.formatCurrency(
+															collegeDash.nilBudget / 1000,
+															"M",
+														)}
+													</>
+												) : salaryCapType === "none" ? (
 													<>
 														Luxury Tax:{" "}
 														{helpers.formatCurrency(luxuryPayroll / 1000, "M")}
@@ -237,13 +295,9 @@ const LeagueDashboard = ({
 													</>
 												)}
 												<br />
-												<a href={helpers.leagueUrl(["team_finances"])}>
-													» Team Finances
-												</a>
+												<a href={links.teamFinances}>» Team Finances</a>
 												<br />
-												<a href={helpers.leagueUrl(["league_finances"])}>
-													» League Finances
-												</a>
+												<a href={links.leagueFinances}>» League Finances</a>
 											</div>
 										</>
 									)}
@@ -252,6 +306,8 @@ const LeagueDashboard = ({
 						</div>
 					</div>
 					<StartingLineup
+						rosterHref={links.roster}
+						school={!!collegeDash}
 						numPlayersOnCourt={numPlayersOnCourt}
 						starters={starters}
 						startersStats={startersStats}
@@ -290,6 +346,7 @@ const LeagueDashboard = ({
 					) : null}
 					<Headlines
 						events={events}
+						href={links.news}
 						season={season}
 						teams={teams}
 						userTid={userTid}
@@ -300,10 +357,15 @@ const LeagueDashboard = ({
 	);
 };
 
-// The new interface's home in place of the classic dashboard.
+// The new interface's home in place of the classic dashboard (the college
+// level's is always the classic one).
 const LeagueHome = (props: View<"leagueDashboard">) => {
 	const { newInterface } = useLocal(["newInterface"]);
-	return newInterface ? <Portal {...props} /> : <LeagueDashboard {...props} />;
+	return newInterface && !props.collegeDash ? (
+		<Portal {...props} />
+	) : (
+		<LeagueDashboard {...props} />
+	);
 };
 
 export default LeagueHome;

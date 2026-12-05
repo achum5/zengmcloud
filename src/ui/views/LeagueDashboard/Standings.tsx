@@ -15,6 +15,7 @@ const Standings = ({
 	pointsFormula,
 	usePts,
 	userTid,
+	href = helpers.leagueUrl(["standings"]),
 }: Pick<
 	View<"leagueDashboard">,
 	| "confOrAllTeams"
@@ -25,6 +26,7 @@ const Standings = ({
 	| "usePts"
 > & {
 	userTid: number;
+	href?: string;
 }) => {
 	const maxRank = Math.max(...confOrAllTeams.map((t) => t.rank));
 
@@ -63,7 +65,7 @@ const Standings = ({
 					})}
 				</tbody>
 			</table>
-			<a href={helpers.leagueUrl(["standings"])}>» League Standings</a>
+			<a href={href}>» League Standings</a>
 		</>
 	);
 };

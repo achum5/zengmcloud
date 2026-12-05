@@ -1,0 +1,321 @@
+import * as fakeIndexedDB from "fake-indexeddb";
+import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
+import { PLAYER } from "../../common/constants.ts";
+import { schoolTid } from "../../common/college.ts";
+import { helpers } from "../util/index.ts";
+import {
+	COLLEGE_BOX_STATS,
+	COLLEGE_TEAM_STATS,
+	type SchoolSeason,
+} from "../../common/collegeTypes.ts";
+import { resetCache, resetG } from "../../test/helpers.ts";
+import { STORES } from "../db/Cache.ts";
+import { connectLeague, idb } from "../db/index.ts";
+import { g } from "../util/index.ts";
+import { player } from "../core/index.ts";
+import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
+import { newCollegeStatsRow } from "../core/collegeLevel/sim.ts";
+import leagueDashboard from "./leagueDashboard.ts";
+import relatives from "./relatives.ts";
+
+// College stage 28: the college Dashboard (/dashboard/college), BBGM's
+// league dashboard for the user's school.
+
+const SEASON = 2030;
+
+const IDB_GLOBALS = [
+	"IDBCursor",
+	"IDBCursorWithValue",
+	"IDBDatabase",
+	"IDBIndex",
+	"IDBKeyRange",
+	"IDBObjectStore",
+	"IDBOpenDBRequest",
+	"IDBRequest",
+	"IDBTransaction",
+] as const;
+const previousGlobals = new Map<string, unknown>();
+
+beforeAll(async () => {
+	for (const name of [...IDB_GLOBALS, "indexedDB"]) {
+		previousGlobals.set(name, (globalThis as any)[name]);
+	}
+	for (const name of IDB_GLOBALS) {
+		(globalThis as any)[name] = fakeIndexedDB[name];
+	}
+	globalThis.indexedDB = new fakeIndexedDB.IDBFactory();
+	resetG();
+	idb.league = await connectLeague(1);
+});
+
+afterAll(() => {
+	idb.league.close();
+	// @ts-expect-error
+	idb.league = undefined;
+	for (const [name, value] of previousGlobals) {
+		if (value === undefined) {
+			delete (globalThis as any)[name];
+		} else {
+			(globalThis as any)[name] = value;
+		}
+	}
+});
+
+const cidOf = (sid: number) => (sid < 2 ? 0 : 1);
+
+const school = (sid: number) => ({
+	sid,
+	cid: cidOf(sid),
+	region: `Region${sid}`,
+	name: `Name${sid}`,
+	abbrev: `S${sid}`,
+	colors: ["#000000", "#ffffff", "#000000"] as [string, string, string],
+	state: "NY",
+	prestige: 50,
+	facilities: 50,
+	pop: 1.5,
+	stadiumCapacity: 10000,
+});
+
+const schoolSeason = (
+	sid: number,
+	won: number,
+	lost: number,
+	season = SEASON,
+	tourneyRoundsWon = -1,
+): SchoolSeason => ({
+	rid: schoolSeasonRid(season, sid),
+	sid,
+	season,
+	cid: cidOf(sid),
+	gp: won + lost,
+	won,
+	lost,
+	wonConf: won,
+	lostConf: lost,
+	wonHome: 0,
+	lostHome: 0,
+	wonAway: 0,
+	lostAway: 0,
+	pts: 70 * (won + lost),
+	oppPts: 65 * (won + lost),
+	stats: COLLEGE_TEAM_STATS.map(
+		(key) => (key === "pts" ? 70 : 10) * (won + lost),
+	),
+	oppStats: COLLEGE_TEAM_STATS.map(
+		(key) => (key === "pts" ? 65 : 10) * (won + lost),
+	),
+	overtimes: 0,
+	streak: 0,
+	prestige: 50,
+	tourneyRoundsWon,
+	confTourneyRoundsWon: 0,
+});
+
+type Line = Partial<Record<(typeof COLLEGE_BOX_STATS)[number], number>>;
+
+const addPlayer = async (
+	pid: number,
+	sid: number,
+	year0 = SEASON - 1,
+	extra: Record<string, unknown> = {},
+) => {
+	const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+		firstName: "A",
+		lastName: `B${pid}`,
+	} as any);
+	p.pid = pid;
+	p.ratings.at(-1).season = SEASON;
+	p.school = { sid, year0, ...extra };
+	p.awards = [];
+	await idb.cache.players.put(p);
+	return p;
+};
+
+// A season of gp games of `perGame`: this season's in the cache, earlier
+// ones in the database.
+const addLine = async (
+	pid: number,
+	sid: number,
+	gp: number,
+	perGame: Line,
+	season = SEASON,
+) => {
+	const row = newCollegeStatsRow(season, pid, sid);
+	row.gp = gp;
+	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
+	for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
+		row.stats[i] = (line[key] ?? 0) * gp;
+	}
+	if (season === SEASON) {
+		await idb.cache.collegeStats.put(row);
+	} else {
+		await idb.league.put("collegeStats", row);
+	}
+};
+
+beforeEach(async () => {
+	const tx = idb.league.transaction(STORES, "readwrite");
+	for (const store of STORES) {
+		await tx.objectStore(store).clear();
+	}
+	await tx.done;
+	resetG();
+	g.setWithoutSavingToDB("season", SEASON);
+	g.setWithoutSavingToDB("startingSeason", SEASON - 7);
+	g.setWithoutSavingToDB("collegeLevel", true);
+	g.setWithoutSavingToDB("schoolInfoCache", [0, 1, 2, 3].map(school) as any);
+	g.setWithoutSavingToDB("collegeConfs", [
+		{ cid: 0, name: "East Conference", abbrev: "E", tier: 1 },
+		{ cid: 1, name: "West Conference", abbrev: "W", tier: 1 },
+	] as any);
+	await resetCache({});
+	for (const sid of [0, 1, 2, 3]) {
+		await idb.cache.schools.put(school(sid));
+	}
+	await idb.cache.schoolSeasons.put(schoolSeason(0, 28, 2, SEASON, 6));
+	await idb.cache.schoolSeasons.put(schoolSeason(1, 15, 15, SEASON, 5));
+	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
+	await idb.cache.schoolSeasons.put(schoolSeason(3, 5, 25));
+});
+
+const load = (view: any, inputs: Record<string, unknown>) =>
+	view.load({
+		inputs,
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
+
+test("the college dashboard is the user's school", async () => {
+	g.setWithoutSavingToDB("userSid", 2);
+	await addPlayer(1, 2);
+	await addLine(1, 2, 30, { pts: 21, orb: 2, drb: 6, ast: 3 });
+	await addPlayer(2, 2);
+	await addLine(2, 2, 30, { pts: 9, orb: 1, drb: 2, ast: 7 });
+	// The top scorer in the country plays elsewhere.
+	await addPlayer(3, 3);
+	await addLine(3, 3, 30, { pts: 25 });
+	// Another conference's school: not in the standings box.
+	await addPlayer(4, 0);
+	await addLine(4, 0, 30, { pts: 5 });
+
+	const inputs = leagueDashboard.processInputs!({ type: "college" } as any);
+	assert.deepStrictEqual(inputs, { collegeSid: 2 });
+	const data: any = await load(leagueDashboard, inputs as any);
+
+	assert.strictEqual(data.college, true);
+	assert.strictEqual(data.collegeDash.tid, schoolTid(2));
+	assert.strictEqual(data.region, "Region2");
+	assert.strictEqual(data.conf.name, "West Conference");
+	assert.strictEqual(`${data.won}-${data.lost}`, "20-10");
+	// First of the two West schools.
+	assert.strictEqual(data.rank, 1);
+	assert.strictEqual(data.playoffRoundsWon, -1);
+	assert.deepStrictEqual(
+		data.confOrAllTeams.map((t: any) => [t.tid, t.rank, t.gb]),
+		[
+			[schoolTid(2), 1, 0],
+			[schoolTid(3), 2, 15],
+		],
+	);
+
+	const leader = (list: any[], stat: string) =>
+		list.find((row) => row.stat === stat);
+	assert.strictEqual(leader(data.teamLeaders, "pts").pid, 1);
+	assert.strictEqual(leader(data.teamLeaders, "ast").pid, 2);
+	assert.strictEqual(leader(data.teamLeaders, "trb").value, 8);
+	assert.strictEqual(leader(data.leagueLeaders, "pts").pid, 3);
+	assert.strictEqual(leader(data.leagueLeaders, "pts").tid, schoolTid(3));
+	assert.closeTo(leader(data.leagueLeaders, "pts").value, 25, 1e-9);
+
+	assert.deepStrictEqual(data.starters.map((p: any) => p.pid).sort(), [1, 2]);
+	assert.strictEqual(data.startersStats.length, 6);
+	// Points 70 a game: tied with every school; allowed 65.
+	assert.deepStrictEqual(
+		data.teamStats.map((row: any) => [row.stat, row.rank]),
+		[
+			["pts", 1],
+			["oppPts", 1],
+			["trb", 1],
+			["ast", 1],
+		],
+	);
+	assert.strictEqual(data.showPlayoffSeries, false);
+});
+
+test("a tournament run shows in place of the conference place", async () => {
+	g.setWithoutSavingToDB("userSid", 0);
+	const data: any = await load(leagueDashboard, { collegeSid: 0 });
+	assert.strictEqual(data.playoffRoundsWon, 6);
+	assert.strictEqual(data.roundsWonText, "National champions");
+});
+
+test("no school of his own: the college standings; pro dashboard as before", async () => {
+	const out: any = leagueDashboard.processInputs!({ type: "college" } as any);
+	assert.strictEqual(
+		out.redirectUrl,
+		helpers.leagueUrl(["standings", SEASON, "college"]),
+	);
+	assert.deepStrictEqual(leagueDashboard.processInputs!({} as any), {
+		collegeSid: undefined,
+	});
+});
+
+test("Relatives: a college player's row shows his school", async () => {
+	const kid = await addPlayer(1, 2);
+	await addLine(1, 2, 30, { pts: 12 });
+	const pro = await addPlayer(5, 0);
+	pro.tid = 0;
+	pro.school = undefined;
+	kid.relatives = [{ type: "brother", pid: 5, name: "A B5" }];
+	pro.relatives = [{ type: "brother", pid: 1, name: "A B1" }];
+	await idb.cache.players.put(kid);
+	await idb.cache.players.put(pro);
+
+	const data: any = await load(relatives, { pid: 1 });
+	const row = data.players.find((p: any) => p.pid === 1);
+	assert.strictEqual(row.bestStats.abbrev, "S2");
+	assert.strictEqual(row.bestStats.tid, schoolTid(2));
+	assert.strictEqual(row.bestStats.season, SEASON);
+	assert.strictEqual(row.college, "Region2 Name2");
+	assert.isUndefined(row.bestStats.pts);
+});
+
+test("the school's latest tournament game, as a playoff series", async () => {
+	g.setWithoutSavingToDB("userSid", 2);
+	const game = (a: number, b: number, winner?: number) => ({
+		slots: [
+			{ sid: a, seed: 1 },
+			{ sid: b, seed: 2 },
+		] as [any, any],
+		day: 1,
+		winner,
+	});
+	g.setWithoutSavingToDB("collegePostseason", {
+		season: SEASON,
+		nextGid: 0,
+		brackets: [
+			{
+				id: "national",
+				kind: "ncaa",
+				name: "National Tournament",
+				rounds: [[], [], [], [], [], [game(2, 0, 2)], [game(2, 1)]],
+			},
+			{
+				id: "conf-1",
+				kind: "confTourney",
+				name: "West Conference Tournament",
+				cid: 1,
+				rounds: [[game(2, 3, 2)]],
+			},
+		],
+	} as any);
+	const data: any = await load(leagueDashboard, { collegeSid: 2 });
+	assert.strictEqual(data.showPlayoffSeries, true);
+	assert.strictEqual(data.seriesTitle, "National championship");
+	assert.strictEqual(data.series.home.tid, schoolTid(2));
+	assert.strictEqual(data.series.away.tid, schoolTid(1));
+	assert.strictEqual(data.numGamesToWinSeries, 1);
+});

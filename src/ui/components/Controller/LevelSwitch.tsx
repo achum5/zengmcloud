@@ -273,6 +273,9 @@ const statsPageUrl = (
 			toCollege ? "college" : "regularSeason",
 		]);
 	}
+	if (idLoaded === "leagueDashboard") {
+		return helpers.leagueUrl(toCollege ? ["dashboard", "college"] : []);
+	}
 	if (idLoaded === "teamStats") {
 		return toCollege
 			? helpers.leagueUrl(["team_stats", season, "team", "college"])

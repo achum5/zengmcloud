@@ -120,18 +120,20 @@ const Relatives = ({ pid, players, stats }: View<"relatives">) => {
 				p.numFathers,
 				p.numBrothers,
 				p.numSons,
-				p.bestStats.season,
-				<a
-					href={helpers.leagueUrl([
-						"roster",
-						`${p.bestStats.abbrev}_${p.bestStats.tid}`,
-						p.bestStats.season,
-					])}
-				>
-					{p.bestStats.abbrev}
-				</a>,
-				...stats.map((stat) => helpers.roundStat(p.bestStats[stat], stat)),
-				...stats.map((stat) => helpers.roundStat(p.careerStats[stat], stat)),
+				p.bestStats?.season,
+				p.bestStats?.abbrev !== undefined ? (
+					<a
+						href={helpers.leagueUrl([
+							"roster",
+							`${p.bestStats.abbrev}_${p.bestStats.tid}`,
+							p.bestStats.season,
+						])}
+					>
+						{p.bestStats.abbrev}
+					</a>
+				) : null,
+				...stats.map((stat) => helpers.roundStat(p.bestStats?.[stat], stat)),
+				...stats.map((stat) => helpers.roundStat(p.careerStats?.[stat], stat)),
 			],
 			classNames: {
 				"table-danger": p.hof,

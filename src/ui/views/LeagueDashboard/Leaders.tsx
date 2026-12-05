@@ -2,6 +2,7 @@ import { helpers } from "../../util/helpers.ts";
 import type { View } from "../../../common/types.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { PlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
+import type { DashboardLinks } from "./index.tsx";
 
 const Leader = ({
 	abbrev,
@@ -53,24 +54,31 @@ const Leader = ({
 
 const Leaders = ({
 	leagueLeaders,
+	links = {
+		leaders: helpers.leagueUrl(["leaders"]),
+		playerStats: helpers.leagueUrl(["player_stats"]),
+		roster: helpers.leagueUrl(["roster"]),
+	},
 	teamLeaders,
-}: Pick<View<"leagueDashboard">, "leagueLeaders" | "teamLeaders">) => (
+}: Pick<View<"leagueDashboard">, "leagueLeaders" | "teamLeaders"> & {
+	links?: Pick<DashboardLinks, "leaders" | "playerStats" | "roster">;
+}) => (
 	<>
 		<h2>Team Leaders</h2>
 		<div className="mb-3">
 			{teamLeaders.map((leader) => (
 				<Leader key={leader.stat} {...leader} />
 			))}
-			<a href={helpers.leagueUrl(["roster"])}>» Full Roster</a>
+			<a href={links.roster}>» Full Roster</a>
 		</div>
 		<h2>League Leaders</h2>
 		<div className="mb-3">
 			{leagueLeaders.map((leader) => (
 				<Leader key={leader.stat} {...leader} />
 			))}
-			<a href={helpers.leagueUrl(["leaders"])}>» League Leaders</a>
+			<a href={links.leaders}>» League Leaders</a>
 			<br />
-			<a href={helpers.leagueUrl(["player_stats"])}>» Player Stats</a>
+			<a href={links.playerStats}>» Player Stats</a>
 		</div>
 	</>
 );

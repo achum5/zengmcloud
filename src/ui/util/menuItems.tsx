@@ -140,6 +140,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 		active: (pageID) => pageID === "leagueDashboard",
 		league: true,
 		path: [],
+		collegePath: ["dashboard", "college"],
 		text: {
 			side: "Dashboard",
 			top: (
@@ -163,6 +164,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: [],
+				collegePath: ["dashboard", "college"],
 				text: "Dashboard",
 			},
 			{

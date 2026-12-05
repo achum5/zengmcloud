@@ -16,15 +16,16 @@ const TeamStat = ({
 };
 
 const TeamStats = ({
+	href = helpers.leagueUrl(["team_stats"]),
 	teamStats,
-}: Pick<View<"leagueDashboard">, "teamStats">) => (
+}: Pick<View<"leagueDashboard">, "teamStats"> & { href?: string }) => (
 	<>
 		<h2>Team Stats</h2>
 		<div className="mb-3">
 			{teamStats.map((teamStat) => (
 				<TeamStat key={teamStat.stat} {...teamStat} />
 			))}
-			<a href={helpers.leagueUrl(["team_stats"])}>» Team Stats</a>
+			<a href={href}>» Team Stats</a>
 		</div>
 	</>
 );

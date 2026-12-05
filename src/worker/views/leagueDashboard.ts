@@ -1,9 +1,6 @@
 import { confByCid } from "../../common/confs.ts";
 import { collegeSeat as getCollegeSeat } from "../core/college/coach.ts";
-import {
-	collegeNilBudget as nilBudgetFor,
-	schoolUrlPart,
-} from "../../common/college.ts";
+import { collegeNilBudget as nilBudgetFor } from "../../common/college.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { player, season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
@@ -11,6 +8,8 @@ import { feedAbout } from "../util/socialFeed.ts";
 import { g, helpers } from "../util/index.ts";
 import type { Player } from "../../common/types.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeDashboard } from "./collegeDashboard.ts";
 import { processEvents } from "./news.ts";
 import { recapNights } from "../util/nightlyRecap.ts";
 import { updateHub } from "./leagueDashboardHub.ts";
@@ -712,57 +711,116 @@ const updateSocial = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
-// A college-only league (New League's college page: no pro team, spectator
-// mode) opens on the coach's school.
-const processInputs = () => {
+// The college level's dashboard (/dashboard/college, collegeDashboard.ts):
+// the school this device's user coaches. A college-only league (New League's
+// college page: no pro team, spectator mode) opens on it.
+const processInputs = (params: RouteParams<"leagueDashboard">) => {
 	const sid = g.get("userSid");
-	if (g.get("collegeLevel") && g.get("spectator") && sid !== undefined) {
-		const s = g.get("schoolInfoCache")[sid];
-		if (s) {
+	const collegeOnly =
+		g.get("collegeLevel") && g.get("spectator") && sid !== undefined;
+	if (params.type === "college" || collegeOnly) {
+		if (!g.get("collegeLevel")) {
+			return { redirectUrl: helpers.leagueUrl([]) };
+		}
+		if (sid === undefined || !g.get("schoolInfoCache")[sid]) {
+			// No school of his own: the college standings.
 			return {
 				redirectUrl: helpers.leagueUrl([
-					"roster",
-					schoolUrlPart({ abbrev: s.abbrev, sid }),
+					"standings",
+					g.get("season"),
+					"college",
 				]),
 			};
 		}
+		return { collegeSid: sid };
 	}
-	return {};
+	return { collegeSid: undefined as number | undefined };
 };
+
+const loadPro = async (args: ViewArgs) => {
+	// Woo TypeScript, gotta break this up into 3 parts or it just says fuck it and calls it any
+	const part1 = Object.assign(
+		{},
+		await updateInbox(args),
+		await updateTeam(args),
+		await updatePayroll(args),
+	);
+	const part2 = Object.assign(
+		{},
+		await updateTeams(args),
+		await updateNewsFeed(args),
+	);
+	const part3 = Object.assign(
+		{},
+		await updatePlayers(args),
+		await updatePlayoffs(args),
+		await updateStandings(args),
+	);
+	// A fourth source is where Object.assign's typed overloads run out and
+	// the whole view becomes any, which is why it is its own part.
+	const part4 = Object.assign({}, await updateSocial(args));
+	// The new interface's home, on top of the dashboard.
+	const part5 = Object.assign({}, await updateHub(args));
+
+	return Object.assign(
+		Object.assign({}, part1, part2, part3),
+		Object.assign({}, part4, part5),
+		// (Shown on the pro side, after the college one.)
+		{ college: false as boolean, collegeDash: undefined },
+	);
+};
+
+type CollegeDash = Awaited<ReturnType<typeof collegeDashboard>>["collegeDash"];
 
 export default defineView({
 	id: "leagueDashboard",
 	processInputs,
-	load: async (args) => {
-		// Woo TypeScript, gotta break this up into 3 parts or it just says fuck it and calls it any
-		const part1 = Object.assign(
-			{},
-			await updateInbox(args),
-			await updateTeam(args),
-			await updatePayroll(args),
-		);
-		const part2 = Object.assign(
-			{},
-			await updateTeams(args),
-			await updateNewsFeed(args),
-		);
-		const part3 = Object.assign(
-			{},
-			await updatePlayers(args),
-			await updatePlayoffs(args),
-			await updateStandings(args),
-		);
-		// A fourth source is where Object.assign's typed overloads run out and
-		// the whole view becomes any, which is why it is its own part.
-		const part4 = Object.assign({}, await updateSocial(args));
-		// The new interface's home, on top of the dashboard.
-		const part5 = Object.assign({}, await updateHub(args));
-
-		return Object.assign(
-			{},
-			Object.assign({}, part1, part2, part3),
-			part4,
-			part5,
-		);
+	load: async (
+		args,
+	): Promise<
+		Omit<Awaited<ReturnType<typeof loadPro>>, "collegeDash"> & {
+			collegeDash: CollegeDash | undefined;
+		}
+	> => {
+		const { inputs, prevInputs } = args;
+		// Pro and college share the page: switching between them is a first
+		// run of the other.
+		const switched =
+			prevInputs !== undefined && prevInputs.collegeSid !== inputs.collegeSid;
+		const updateEvents = switched
+			? new Set([...args.updateEvents, "firstRun" as const])
+			: args.updateEvents;
+		const viewArgs = { ...args, updateEvents } as unknown as ViewArgs;
+		if (inputs.collegeSid !== undefined) {
+			if (
+				updateEvents.has("firstRun") ||
+				updateEvents.has("gameSim") ||
+				updateEvents.has("playerMovement") ||
+				updateEvents.has("newPhase")
+			) {
+				const college = await collegeDashboard(inputs.collegeSid);
+				return {
+					...college,
+					// (Only what the dashboard's standings box shows of each.)
+					confOrAllTeams: college.confOrAllTeams as unknown as Awaited<
+						ReturnType<typeof loadPro>
+					>["confOrAllTeams"],
+					// The new interface's home's, which it doesn't show.
+					numRoster: 0,
+					maxRosterSize: 0,
+					minRosterSize: 0,
+					hubMessages: [],
+					teamNews: [],
+					upcoming: [],
+					played: [],
+					keyDates: [],
+					nextDay: undefined,
+					nextDate: undefined,
+					latestScores: [],
+				};
+			}
+			return {} as any;
+		}
+		return loadPro(viewArgs);
 	},
 });

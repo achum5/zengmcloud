@@ -21,7 +21,7 @@ import {
 import { getSchools } from "../core/collegeLevel/read.ts";
 
 // The schools as the page's teams (by "tid", like a team's array).
-const schoolTeams = async () => {
+export const schoolTeams = async () => {
 	const teams: Record<
 		number,
 		{
