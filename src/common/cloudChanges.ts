@@ -12,6 +12,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1064,
+		date: "2026-12-05",
+		text: "3D court: a team's floor picture is now fetched once and kept, and tried again a few seconds later if it doesn't come through. Before, a recap or game could show a bare floor in the team's color with no court on it when the picture was slow to load.",
+	},
+	{
+		n: 1063,
+		date: "2026-12-05",
+		text: "Team day: in the training room, the trainer now stands at the side of the player sat up on the table, by his knee, instead of kneeling right in front of him. The player stretching on the floor of the mat sits off to the side of his teammate, and the trainer at the boots cart stands a step back from the recliners.",
+	},
+	{
 		n: 1062,
 		date: "2026-12-05",
 		text: "3D games: even more of every game is now played with the moves learned from NBA tracking. Fouls away from the ball, steals, passes thrown away and shots taken right after the ball is brought up were still acted out by the old scripted plays. Now they play out like every other possession, with the defender who grabs, steals or gets caught brought over in time. The old script went from about a tenth of half-court play to under 3%.",
