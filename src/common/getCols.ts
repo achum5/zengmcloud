@@ -2995,7 +2995,9 @@ const cols: {
 		sortSequence: [],
 		title: "Keep",
 	},
-	"#": {},
+	"#": {
+		sortType: "number",
+	},
 	"@": {
 		desc: "Home or Away",
 	},
