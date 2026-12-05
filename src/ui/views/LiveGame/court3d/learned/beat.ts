@@ -49,8 +49,12 @@ export const BEAT_W = 8;
 
 // His place among them, 0..18, from how far in his way his man is with k
 // tenths to go.
-export const beatRank = (k: number, g: number): number => {
-	const row = BEAT_TAB[Math.min(BEAT_TAB.length, Math.max(1, k)) - 1]!;
+export const beatRank = (
+	k: number,
+	g: number,
+	tab: number[][] = BEAT_TAB,
+): number => {
+	const row = tab[Math.min(tab.length, Math.max(1, k)) - 1]!;
 	const g10 = g * 10;
 	if (g10 <= row[0]!) {
 		return 0;
@@ -66,14 +70,51 @@ export const beatRank = (k: number, g: number): number => {
 };
 
 // The most in his way his man may be at that place, tau s before the shot (ft).
-export const beatAt = (tau: number, rank: number): number => {
-	const tf = Math.min(BEAT_TAB.length, Math.max(1, tau * 10));
+export const beatAt = (
+	tau: number,
+	rank: number,
+	tab: number[][] = BEAT_TAB,
+): number => {
+	const tf = Math.min(tab.length, Math.max(1, tau * 10));
 	const k0 = Math.floor(tf);
-	const k1 = Math.min(BEAT_TAB.length, k0 + 1);
+	const k1 = Math.min(tab.length, k0 + 1);
 	const q0 = Math.floor(rank);
-	const q1 = Math.min(BEAT_TAB[0]!.length - 1, q0 + 1);
+	const q1 = Math.min(tab[0]!.length - 1, q0 + 1);
 	const at = (row: number[]) => row[q0]! + (row[q1]! - row[q0]!) * (rank - q0);
-	const a = at(BEAT_TAB[k0 - 1]!);
-	const b = at(BEAT_TAB[k1 - 1]!);
+	const a = at(tab[k0 - 1]!);
+	const b = at(tab[k1 - 1]!);
 	return (a + (b - a) * (tf - k0)) / 10;
 };
+
+// AND BEFORE HE HAS IT: the man he is to catch it from cutting in for it, or
+// dumped off to under the rim - his man's goal-side as NBA men's are,
+// shots from under 4 ft, the tenths before the shooter has it (SportVU, 15
+// training games; the last two tenths, few, as the third). Without it a man
+// caught it late at the rim with his man still on top of him: our finishes
+// off a catch inside 0.6 s had a man within 3 ft 78% of the time, NBA 57%.
+// From a second out only: further back, the NBA men not yet with it are
+// as much the ones who catch it out on the floor and drive (those keep to
+// BEAT_TAB once they have it). CUT_TAB[k - 1][q]: as BEAT_TAB.
+// prettier-ignore
+export const CUT_TAB: number[][] = [
+	[-46, -34, -27, -17, -15, -13, -9, -5, -4, -2, 0, 5, 8, 12, 16, 18, 22, 26, 31],
+	[-46, -34, -27, -17, -15, -13, -9, -5, -4, -2, 0, 5, 8, 12, 16, 18, 22, 26, 31],
+	[-46, -34, -27, -17, -15, -13, -9, -5, -4, -2, 0, 5, 8, 12, 16, 18, 22, 26, 31],
+	[-68, -47, -39, -33, -21, -15, -13, -10, -7, -4, 0, 4, 9, 13, 18, 22, 26, 38, 64],
+	[-84, -60, -47, -41, -35, -29, -19, -13, -10, -6, 0, 4, 9, 14, 21, 26, 35, 51, 74],
+	[-88, -69, -49, -44, -37, -30, -24, -18, -10, -6, 1, 7, 12, 20, 25, 29, 48, 61, 83],
+	[-85, -71, -51, -44, -35, -30, -23, -19, -8, -3, 3, 9, 17, 24, 28, 40, 52, 68, 87],
+	[-80, -66, -52, -41, -33, -28, -21, -16, -6, 0, 6, 14, 23, 28, 36, 49, 58, 74, 91],
+	[-74, -60, -50, -37, -32, -25, -20, -14, -4, 0, 7, 17, 27, 35, 48, 55, 67, 79, 97],
+	[-69, -57, -47, -34, -28, -21, -18, -11, -3, 2, 8, 22, 32, 44, 52, 62, 73, 84, 104],
+	[-65, -53, -39, -31, -24, -17, -12, -5, 0, 6, 20, 27, 40, 51, 57, 67, 75, 87, 111],
+	[-60, -46, -32, -26, -18, -12, -7, 0, 5, 13, 24, 32, 45, 52, 61, 70, 79, 87, 111],
+	[-58, -42, -28, -21, -13, -8, -1, 5, 12, 19, 26, 37, 47, 53, 62, 71, 79, 87, 110],
+	[-56, -37, -25, -16, -11, -5, 3, 9, 16, 23, 32, 39, 47, 53, 61, 71, 78, 88, 109],
+	[-54, -34, -22, -12, -7, -1, 7, 14, 19, 27, 34, 42, 48, 54, 63, 70, 78, 89, 111],
+	[-51, -31, -19, -10, -3, 2, 13, 18, 24, 31, 39, 45, 52, 60, 66, 71, 80, 96, 116],
+	[-47, -29, -15, -5, -1, 5, 15, 21, 27, 35, 41, 48, 53, 63, 67, 75, 84, 101, 120],
+	[-42, -21, -11, -3, 1, 8, 16, 23, 30, 38, 42, 49, 57, 64, 72, 79, 93, 103, 126],
+	[-41, -15, -5, -1, 3, 12, 20, 25, 34, 39, 46, 51, 61, 67, 75, 83, 96, 107, 130],
+	[-33, -10, -1, 1, 8, 16, 24, 30, 36, 41, 49, 57, 62, 73, 79, 88, 100, 112, 132],
+];

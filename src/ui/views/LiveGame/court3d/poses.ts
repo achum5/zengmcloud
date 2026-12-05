@@ -17950,6 +17950,32 @@ const CARRIES = new Set<AnimName>([
 	"dribbleWalk",
 	"post",
 ]);
+// A finish caught on his way into it: his arms that much (0 to 1) out in
+// front of his chest for the ball, as a catch has them (see P.catch) - his
+// legs the finish's.
+const CAUGHT_KEYS = [
+	"shN",
+	"elN",
+	"shF",
+	"elF",
+	"abN",
+	"abF",
+	"wrN",
+	"wrF",
+	"flare",
+	"elbowN",
+	"elbowF",
+	"tuck",
+	"free",
+] as const;
+export const caughtArms = (q: Pose, w: number): Pose => {
+	const out = { ...q };
+	for (const k of CAUGHT_KEYS) {
+		out[k] = q[k] + (P.catch[k] - q[k]) * w;
+	}
+	return out;
+};
+
 export const carried = (q: Pose, anim: AnimName): Pose =>
 	CARRIES.has(anim)
 		? {
