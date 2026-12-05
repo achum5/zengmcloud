@@ -4,7 +4,13 @@ import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts"
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, keepType } from "../util/defineView.ts";
-import { getTopPlayers, getUpcoming } from "./schedule.ts";
+import {
+	getTopPlayers,
+	getUpcoming,
+	schoolBrandings,
+	schoolRanks,
+	schoolUpcoming,
+} from "./schedule.ts";
 import {
 	computeStandingsAsOf,
 	getAutoRecapsForDay,
@@ -12,7 +18,23 @@ import {
 	type RecapGame,
 } from "../util/getDayGamesForRecap.ts";
 import { buildHub } from "./dailyScheduleHub.ts";
-import { collegeDailySchedule } from "./collegeDailySchedule.ts";
+import {
+	collegeDayDate,
+	isSchoolTid,
+	schoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
+import {
+	getCollegeGameDays,
+	getSchoolGames,
+	getSchools,
+	getSchoolSeasons,
+} from "../core/collegeLevel/read.ts";
+import { REGULAR_SEASON_LAST_DAY } from "../core/collegeLevel/schedule.ts";
+import { orderCollegeGames } from "../core/collegeLevel/ticker.ts";
+import { orderConference } from "./collegeShared.ts";
+import type { HubTeam } from "../../ui/components/LeagueHub/hubTeams.ts";
 import { PHASE } from "../../common/constants.ts";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
 import { env } from "../util/env.ts";
@@ -35,8 +57,37 @@ import {
 import { nationalTagsPlayed } from "./nationalBroadcast.ts";
 import type { Game, NationalTag } from "../../common/types.ts";
 
+// THE COLLEGE LEVEL'S NIGHTS ARE THIS PAGE'S TOO (route type "college"):
+// its schools' games (college gids, school tids) from the same stores, read
+// by the college selectors. A college night has no recaps, spreads, live
+// games or trade deadline; its standings are one conference's (conference
+// record), its order the coach's school's game, then the ranked schools'.
+
+// A college box score as the hub reads a night's games (dailyScheduleHub.ts):
+// its stat lines, who won.
+const hubGameOfBox = (game: Game): RecapGame =>
+	({
+		gid: game.gid,
+		day: game.day,
+		overtimes: game.overtimes,
+		winnerTid:
+			game.teams[0].pts > game.teams[1].pts
+				? game.teams[0].tid
+				: game.teams[1].tid,
+		playoffs: !!game.playoffs,
+		clutchPlays: [],
+		teams: game.teams.map((t) => ({
+			tid: t.tid,
+			pts: t.pts,
+			players: (t.players ?? []).map((p: any) => ({
+				...p,
+				reb: p.orb + p.drb,
+			})),
+		})),
+	}) as unknown as RecapGame;
+
 const processInputs = (params: RouteParams<"dailySchedule">) => {
-	// The college level's (collegeDailySchedule.ts): .../college, or just
+	// The college level's nights: .../college, or just
 	// daily_schedule/college for its night.
 	const college =
 		g.get("collegeLevel") &&
@@ -117,17 +168,65 @@ export default defineView({
 			inputs.cid !== prevInputs?.cid ||
 			inputs.college !== prevInputs?.college
 		) {
-			if (inputs.college) {
-				// (A college night's games, from either day button or the
-				// dropdowns.)
-				return collegeDailySchedule({
-					season: inputs.season,
-					day: inputs.day,
-					cid: inputs.cid,
-					today: "today" in inputs ? inputs.today : undefined,
-					yesterday: "yesterday" in inputs ? inputs.yesterday : undefined,
-				}) as never;
-			}
+			const college = !!inputs.college;
+
+			// The college level's schools: their rows that season, Top 25
+			// ranks, the coach's school.
+			const schools = college ? await getSchools() : undefined;
+			const schoolSeasons = college
+				? await getSchoolSeasons(inputs.season)
+				: [];
+			const ranks = schoolRanks(inputs.season, schoolSeasons);
+			const userSid = g.get("userSid");
+			const userSchoolTid =
+				userSid !== undefined && schools?.has(userSid)
+					? schoolTid(userSid)
+					: undefined;
+			// A conference's standings by conference record, as college
+			// standings go: the one picked, else the coach's school's, else the
+			// top-ranked school's.
+			const conferenceStandings = (
+				cid: number | undefined,
+				day: number,
+			): RecapDayStandings | undefined => {
+				const cidOf = (tid: number | undefined) =>
+					schoolSeasons.find((ss) => ss.tid === tid)?.cid;
+				const topTid = [...ranks].find(([, rank]) => rank === 1)?.[0];
+				const confs = g.get("collegeConfs") ?? [];
+				const conf = confs.find(
+					(conf) =>
+						conf.cid ===
+						(cid ?? cidOf(userSchoolTid) ?? cidOf(topTid) ?? confs[0]?.cid),
+				);
+				if (!conf) {
+					return undefined;
+				}
+				const ordered = orderConference(
+					schoolSeasons.filter((ss) => ss.cid === conf.cid),
+					(sid) => schools?.get(sid)?.region ?? "",
+				);
+				return {
+					day,
+					confs: [
+						{
+							name: conf.name,
+							teams: ordered.map(({ row, gb }, i) => {
+								const s = schools?.get(sidOfTid(row.tid));
+								return {
+									rank: i + 1,
+									tid: row.tid,
+									abbrev: s?.abbrev ?? "",
+									region: s?.region ?? "",
+									name: s?.name ?? "",
+									won: row.wonConf,
+									lost: row.lostConf,
+									gb,
+								};
+							}),
+						},
+					],
+				};
+			};
 
 			const process = async (inputsDayOverride?: number) => {
 				let isToday = false;
@@ -156,7 +255,9 @@ export default defineView({
 				// in the playoffs what their tip-off worked out (the next day's
 				// games) is not there yet - see liveGameGate.ts.
 				const gate =
-					inputs.season === currentSeason ? await getLiveGate() : undefined;
+					inputs.season === currentSeason && !college
+						? await getLiveGate()
+						: undefined;
 				const liveRows = gate ? [...gate.games.values()] : [];
 
 				let schedule;
@@ -167,7 +268,11 @@ export default defineView({
 				// passed: one night, the deadline first.
 				let deadline: { day: number; gamesDay: number } | undefined;
 				if (inputs.season === currentSeason) {
-					schedule = await season.getSchedule();
+					schedule = college
+						? (await idb.cache.collegeSchedule()).sort(
+								(a, b) => a.day - b.day || a.gid - b.gid,
+							)
+						: await season.getSchedule();
 					const deadlineRow = schedule.find((game) =>
 						isTradeDeadline(game.homeTid, game.awayTid),
 					);
@@ -241,24 +346,37 @@ export default defineView({
 						day = 1;
 					}
 
-					if (inputs.yesterday) {
+					// (Unless that day had no games, and the next with some is
+					// asked for.)
+					if (inputs.yesterday && inputsDayOverride === undefined) {
 						// The last day played (a day number before today can have
 						// nothing on it: the trade deadline's, or a date with no games
 						// left over - season/offDays.ts).
 						const today = schedule[0]?.day;
 						let lastPlayedDay: number | undefined;
-						await idb.merged.games.forEach(
-							{ season: inputs.season },
-							(game) => {
-								if (
-									game.day !== undefined &&
-									(today === undefined || game.day < today) &&
-									(lastPlayedDay === undefined || game.day > lastPlayedDay)
-								) {
-									lastPlayedDay = game.day;
-								}
-							},
-						);
+						const played = (gameDay: number | undefined) => {
+							if (
+								gameDay !== undefined &&
+								(today === undefined || gameDay < today) &&
+								(lastPlayedDay === undefined || gameDay > lastPlayedDay)
+							) {
+								lastPlayedDay = gameDay;
+							}
+						};
+						if (college) {
+							for (const gameDay of (
+								await getCollegeGameDays(inputs.season)
+							).keys()) {
+								played(gameDay);
+							}
+						} else {
+							await idb.merged.games.forEach(
+								{ season: inputs.season },
+								(game) => {
+									played(game.day);
+								},
+							);
+						}
 						if (lastPlayedDay !== undefined) {
 							day = lastPlayedDay;
 						} else if (today !== undefined) {
@@ -281,9 +399,17 @@ export default defineView({
 				}
 
 				// Allowing the games to be filtered by conference is really only particularly useful in large leagues, and on mobile it makes the title bar take up an extra row. So only show it for large league or non-mobile.
-				const showCids = g.get("numActiveTeams") >= 60 || !env.mobile;
+				const showCids =
+					college || g.get("numActiveTeams") >= 60 || !env.mobile;
 
-				const confs = g.get("confs", inputs.season);
+				// (A college season's conferences: as they were that season.)
+				const confs = college
+					? (g.get("collegeConfs") ?? []).filter(
+							(conf) =>
+								!conf.retired ||
+								schoolSeasons.some((ss) => ss.cid === conf.cid),
+						)
+					: g.get("confs", inputs.season);
 				let cid: number | undefined;
 				if (showCids && inputs.cid !== undefined) {
 					cid = confs.find((conf) => conf.cid === inputs.cid)?.cid;
@@ -294,9 +420,11 @@ export default defineView({
 					| undefined;
 				if (cid !== undefined) {
 					const tids = new Set(
-						(await idb.cache.teams.getAll())
-							.filter((t) => t.cid === cid)
-							.map((t) => t.tid),
+						college
+							? schoolSeasons.filter((ss) => ss.cid === cid).map((ss) => ss.tid)
+							: (await idb.cache.teams.getAll())
+									.filter((t) => t.cid === cid)
+									.map((t) => t.tid),
 					);
 
 					cidFilter = (teams) => {
@@ -312,8 +440,12 @@ export default defineView({
 				}
 
 				// Only keep the whole game for games on this day. For other games, only day and playoffs are needed, for the list of days.
+				// (A college season's thousands of games aren't read for the
+				// strip: its nights' counts are, below.)
 				const games = await idb.merged.games.getAll(
-					{ season: inputs.season },
+					college
+						? { collegeDay: day, season: inputs.season }
+						: { season: inputs.season },
 					{
 						map: (game) => ({
 							day: game.day,
@@ -333,28 +465,56 @@ export default defineView({
 				);
 
 				const daysAndPlayoffs = new Map<number, boolean>();
-				// How many games each night has, and who plays in them, for the
-				// week strip.
-				const gamesByDay = new Map<
-					number,
-					{ homeTid: number; awayTid: number }[]
-				>();
+				// How many games each night has, and the user's team's (the
+				// coach's school's) game in it, for the week strip.
+				const userTid = college ? userSchoolTid : g.get("userTid");
+				const numGamesByDay = new Map<number, number>();
+				const mineByDay = new Map<number, { home: boolean; opp: number }>();
+				const addMine = (
+					day: number,
+					game: { homeTid: number; awayTid: number },
+				) => {
+					if (
+						!mineByDay.has(day) &&
+						userTid !== undefined &&
+						(game.homeTid === userTid || game.awayTid === userTid)
+					) {
+						mineByDay.set(day, {
+							home: game.homeTid === userTid,
+							opp: game.homeTid === userTid ? game.awayTid : game.homeTid,
+						});
+					}
+				};
 				const addToDay = (
 					day: number,
 					game: { homeTid: number; awayTid: number },
 				) => {
-					const list = gamesByDay.get(day);
-					if (list) {
-						list.push(game);
-					} else {
-						gamesByDay.set(day, [game]);
-					}
+					numGamesByDay.set(day, (numGamesByDay.get(day) ?? 0) + 1);
+					addMine(day, game);
 				};
 				// On a calendar, the night of each day. A trade deadline day shares
 				// its night with that night's games, so it's named instead.
 				const dateByDay = new Map<number, string>();
 				const deadlineDays = new Set<number>();
-				for (const game of games) {
+				if (college) {
+					// (Counted off the day index: no box scores read.)
+					for (const [gameDay, numGames] of await getCollegeGameDays(
+						inputs.season,
+					)) {
+						numGamesByDay.set(gameDay, numGames);
+						daysAndPlayoffs.set(gameDay, gameDay > REGULAR_SEASON_LAST_DAY);
+						dateByDay.set(gameDay, collegeDayDate(inputs.season, gameDay));
+					}
+					if (userSid !== undefined && userSchoolTid !== undefined) {
+						for (const game of await getSchoolGames(userSid, inputs.season)) {
+							addMine(game.day, {
+								homeTid: game.teams[0].tid,
+								awayTid: game.teams[1].tid,
+							});
+						}
+					}
+				}
+				for (const game of college ? [] : games) {
 					if (game.day !== undefined) {
 						addToDay(game.day, {
 							homeTid: game.tids[0],
@@ -379,8 +539,16 @@ export default defineView({
 									awayTid: game.awayTid,
 								});
 							}
-							daysAndPlayoffs.set(game.day, isPlayoffs);
-							if (game.date !== undefined) {
+							daysAndPlayoffs.set(
+								game.day,
+								college ? game.day > REGULAR_SEASON_LAST_DAY : isPlayoffs,
+							);
+							if (college) {
+								dateByDay.set(
+									game.day,
+									collegeDayDate(inputs.season, game.day),
+								);
+							} else if (game.date !== undefined) {
 								dateByDay.set(game.day, game.date);
 							}
 							if (isTradeDeadline(game.homeTid, game.awayTid)) {
@@ -396,7 +564,11 @@ export default defineView({
 				// on the day it will be.
 				const ifNecessaryByDay = new Map<number, number>();
 				let plannedGames: PlannedPlayoffGame[] = [];
-				if (schedule && (gate?.phase ?? g.get("phase")) === PHASE.PLAYOFFS) {
+				if (
+					schedule &&
+					!college &&
+					(gate?.phase ?? g.get("phase")) === PHASE.PLAYOFFS
+				) {
 					const nights = plannedNights(
 						await getPlannedPlayoffGames(),
 						lastNight([...games, ...schedule]),
@@ -452,11 +624,28 @@ export default defineView({
 					.map((game) => game.completedGame)
 					.filter((game) => game !== undefined)
 					.filter((game) => !gate?.hidden.has(game.gid));
+				if (college) {
+					// A school's branding that season, its Top 25 rank.
+					const brandings = await schoolBrandings(inputs.season);
+					for (const [i, game] of completed.entries()) {
+						completed[i] = {
+							...game,
+							numPeriods: game.numPeriods ?? 2,
+							teams: game.teams.map((t) => ({
+								...t,
+								rank: ranks.get(t.tid),
+								branding: brandings.get(t.tid),
+							})) as unknown as Game["teams"],
+						};
+					}
+				}
 
 				let upcoming: (Awaited<ReturnType<typeof getUpcoming>>[number] & {
 					live?: true;
 				})[] = [];
-				if (inputs.season === currentSeason) {
+				if (inputs.season === currentSeason && college) {
+					upcoming = await schoolUpcoming({ cid, day });
+				} else if (inputs.season === currentSeason) {
 					// If it's the current season, get any upcoming games
 					upcoming =
 						gate?.dayCutoff !== undefined && day > gate.dayCutoff
@@ -518,11 +707,13 @@ export default defineView({
 									: formatGameDate(date);
 						return {
 							key: day,
-							label: playoffs ? `${name} (playoffs)` : name,
+							label: playoffs
+								? `${name} (${college ? "postseason" : "playoffs"})`
+								: name,
 						};
 					});
 
-				if (inputs.season !== currentSeason) {
+				if (inputs.season !== currentSeason && !college) {
 					// Add team branding info, in case that was different in past season. Otherwise, ScoreBox uses teamInfoCache for latest values
 					for (const [i, game] of completed.entries()) {
 						completed[i] = { ...game };
@@ -549,6 +740,21 @@ export default defineView({
 
 				// Put the user's own team's game(s) at the top of each list, so you never
 				// have to hunt for yours. Stable: everything else keeps its order.
+				// (A college night as a college scoreboard runs it: the coach's
+				// school's game, then the ranked schools' by rank.)
+				if (college) {
+					const order = orderCollegeGames(
+						userSchoolTid !== undefined ? userSid : undefined,
+						new Map([...ranks].map(([tid, rank]) => [sidOfTid(tid), rank])),
+					);
+					const sidsOf = (game: { teams: { tid: number }[] }) =>
+						[sidOfTid(game.teams[0]!.tid), sidOfTid(game.teams[1]!.tid)] as [
+							number,
+							number,
+						];
+					completed.splice(0, Infinity, ...order(completed, sidsOf));
+					upcoming = order(upcoming, sidsOf);
+				}
 				const userTids = new Set(g.get("userTids"));
 				const isMine = (game: { teams: { tid: number }[] }) =>
 					game.teams.some((t) => userTids.has(t.tid));
@@ -559,7 +765,7 @@ export default defineView({
 				planned.sort(userFirst);
 
 				// The national games' networks, as on each game's own page.
-				if (__SPORT === "basketball" && completed.length > 0) {
+				if (__SPORT === "basketball" && completed.length > 0 && !college) {
 					const national = await nationalTagsPlayed(
 						completed.map((game) => game.gid),
 						inputs.season,
@@ -584,7 +790,7 @@ export default defineView({
 				let autoDayRecap = "";
 				let recapGames: RecapGame[] = [];
 				let standings: RecapDayStandings | undefined;
-				if (completed.length > 0 && !dayStillPlaying) {
+				if (completed.length > 0 && !dayStillPlaying && !college) {
 					const recaps = await getAutoRecapsForDay({
 						season: inputs.season,
 						day,
@@ -619,7 +825,12 @@ export default defineView({
 				// A night still to be played: the standings going into it (the
 				// regular season's only - the playoffs have their bracket).
 				const dayIsPlayoffs = daysAndPlayoffs.get(day) ?? false;
-				if (
+				if (college) {
+					// One conference's: the one picked, else the coach's
+					// school's, else the top-ranked school's.
+					standings = conferenceStandings(cid, day);
+					recapGames = completed.map(hubGameOfBox);
+				} else if (
 					__SPORT === "basketball" &&
 					!standings &&
 					!dayIsPlayoffs &&
@@ -637,31 +848,18 @@ export default defineView({
 
 				// Every night of the season, for the week strip, and the user's
 				// team's game in it.
-				const userTid = g.get("userTid");
 				const nights = Array.from(daysAndPlayoffs.entries())
 					.map(([nightDay, playoffs]) => {
-						const mine = gamesByDay
-							.get(nightDay)
-							?.find(
-								(game) => game.homeTid === userTid || game.awayTid === userTid,
-							);
+						const mine = mineByDay.get(nightDay);
 						return {
 							day: nightDay,
 							date: dateByDay.get(nightDay),
-							numGames: gamesByDay.get(nightDay)?.length ?? 0,
+							numGames: numGamesByDay.get(nightDay) ?? 0,
 							// (Games on the plan that may not be needed.)
 							maybe: ifNecessaryByDay.get(nightDay) ?? 0,
 							playoffs,
 							deadline: deadlineDays.has(nightDay),
-							...(mine
-								? {
-										mine: {
-											home: mine.homeTid === userTid,
-											opp:
-												mine.homeTid === userTid ? mine.awayTid : mine.homeTid,
-										},
-									}
-								: {}),
+							...(mine ? { mine } : {}),
 						};
 					})
 					.sort((a, b) => a.day - b.day);
@@ -712,20 +910,81 @@ export default defineView({
 				info = await process(newDay);
 			}
 
-			const topPlayers = await getTopPlayers(undefined, 1, info.day);
+			// (A college night's: its schools' best players, for its games to
+			// come.)
+			const topPlayers = college
+				? await getTopPlayers(
+						undefined,
+						1,
+						info.day,
+						info.upcoming.flatMap((game) => game.teams.map((t) => t.tid)),
+					)
+				: await getTopPlayers(undefined, 1, info.day);
+
+			// The hub's schools by tid (pro teams come from teamInfoCache).
+			let collegeInfo:
+				| {
+						college: true;
+						schools: Record<number, HubTeam>;
+						todayDate: string;
+						userSchoolTid: number | undefined;
+				  }
+				| undefined;
+			if (college) {
+				const schoolsOut: Record<number, HubTeam> = {};
+				const tidsShown = new Set<number>([
+					...info.completed.flatMap((game) => game.teams.map((t) => t.tid)),
+					...info.upcoming.flatMap((game) => game.teams.map((t) => t.tid)),
+					...info.nights.flatMap((night) =>
+						night.mine ? [night.mine.opp] : [],
+					),
+					...info.hub.performers.flatMap((p) => [p.tid, p.oppTid]),
+					...info.hub.injuries.map((injury) => injury.tid),
+					...(info.hub.standings?.confs ?? []).flatMap((conf) =>
+						conf.teams.map((t) => t.tid ?? -1),
+					),
+					...(userSchoolTid !== undefined ? [userSchoolTid] : []),
+				]);
+				for (const tid of tidsShown) {
+					const s = isSchoolTid(tid) ? schools?.get(sidOfTid(tid)) : undefined;
+					if (s) {
+						schoolsOut[tid] = {
+							abbrev: s.abbrev,
+							region: s.region,
+							name: s.name,
+							imgURL: schoolLogo(s),
+							imgURLSmall: s.imgURLSmall,
+							colors: s.colors,
+						};
+					}
+				}
+				collegeInfo = {
+					college: true,
+					schools: schoolsOut,
+					// (Dated nights, whatever the season: "" matches none.)
+					todayDate:
+						info.todayDay !== undefined
+							? collegeDayDate(inputs.season, info.todayDay)
+							: "",
+					userSchoolTid,
+				};
+			}
 
 			return {
 				...info,
-				calendar: await getCalendarIfDated(inputs.season, "all"),
+				...collegeInfo,
+				calendar: college
+					? undefined
+					: await getCalendarIfDated(inputs.season, "all"),
 				// So the UI can grey the sim buttons with the SAME rule the worker
 				// enforces, instead of offering a button that is then refused.
 				ownGameSimCutoffSeconds:
 					(await getGlobalSettings()).ownGameSimCutoffSeconds ??
 					DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS,
-				elam: g.get("elam"),
-				elamASG: g.get("elamASG"),
+				elam: !college && g.get("elam"),
+				elamASG: !college && g.get("elamASG"),
 				season: inputs.season,
-				ties: season.hasTies("current"),
+				ties: !college && season.hasTies("current"),
 				topPlayers,
 			};
 		}

@@ -48,7 +48,6 @@ import {
 	type HubTeams,
 } from "../components/LeagueHub/hubTeams.ts";
 import { helpers } from "../util/helpers.ts";
-import type { CollegeDailyScheduleView } from "../../worker/views/collegeDailySchedule.ts";
 
 // Each hub pane's place on a phone. (Whole class names: the build keeps only
 // styles whose names it finds written out in the code.)
@@ -78,11 +77,9 @@ const DailySchedule = ({
 	upcoming,
 	...rest
 }: View<"dailySchedule">) => {
-	// The college level's nights (worker views/collegeDailySchedule.ts): the
-	// same page, its schools' games.
-	const collegeView = (rest as Partial<CollegeDailyScheduleView>).college
-		? (rest as CollegeDailyScheduleView)
-		: undefined;
+	// The college level's nights (route type "college"): the same page, its
+	// schools' games.
+	const collegeView = rest.college ? rest : undefined;
 	const college = collegeView !== undefined;
 
 	useTitleBar({
@@ -119,7 +116,7 @@ const DailySchedule = ({
 		() =>
 			collegeView
 				? {
-						teams: collegeView.schools,
+						teams: collegeView.schools ?? {},
 						userTid: collegeView.userSchoolTid,
 						dayUrl: (season2, day2) =>
 							helpers.leagueUrl([

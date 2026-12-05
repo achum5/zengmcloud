@@ -30,6 +30,7 @@ import {
 import { getTotalsPrior } from "../core/sportsbook/gameLines.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { rosterAtTipoff } from "../core/team/rosterAtTipoff.ts";
+import { rosterOf } from "../util/rosterOf.ts";
 import {
 	getTeamSpreadBias,
 	spreadBiasAdjustment,
@@ -488,6 +489,8 @@ export const getTopPlayers = async <T extends any[]>(
 			tid,
 			fuzz: true,
 			liveShown,
+			// (A school's players: their college lines.)
+			level: isSchoolTid(tid) ? "college" : "pro",
 		} as const;
 	};
 
@@ -705,17 +708,26 @@ export const getTopPlayers = async <T extends any[]>(
 
 		const teamInfoCache = g.get("teamInfoCache");
 
+		const tids: number[] = [];
 		for (const [tid, t] of teamInfoCache.entries()) {
 			if (
-				t.disabled ||
-				tid === skipTid ||
-				(onlyTids !== undefined && !onlyTids.includes(tid))
+				!t.disabled &&
+				tid !== skipTid &&
+				(onlyTids === undefined || onlyTids.includes(tid))
 			) {
-				continue;
+				tids.push(tid);
 			}
+		}
+		// (Schools, the college level's, only when asked for by name.)
+		for (const tid of onlyTids ?? []) {
+			if (isSchoolTid(tid) && tid !== skipTid) {
+				tids.push(tid);
+			}
+		}
 
+		for (const tid of tids) {
 			const playersRaw = orderBy(
-				await idb.cache.players.indexGetAll("playersByTid", tid),
+				await rosterOf(tid),
 				(p) => {
 					const ratings = last(p.ratings);
 					const ovr = player.fuzzRating(ratings.ovr, ratings.fuzz);
@@ -743,28 +755,58 @@ type UpcomingRow = Awaited<ReturnType<typeof getUpcoming>>[number] & {
 	live?: true;
 };
 
-// A school's games to come: the college schedule's (its own store until
-// it is the pro schedule's), each side with its record and Top 25 rank.
-const schoolUpcoming = async (tid: number) => {
-	const sid = sidOfTid(tid);
-	const season = g.get("season");
+// A school's rank as of now: the last Top 25 poll this season, else the
+// rank its season row kept.
+export const schoolRanks = (
+	season: number,
+	rows: { tid: number; rank?: number }[],
+) => {
 	const ranks = new Map<number, number>();
 	const polls = g.get("schoolPolls");
 	if (polls?.season === season && polls.weeks.length > 0) {
-		for (const [i, sid2] of polls.weeks.at(-1)!.sids.entries()) {
-			ranks.set(schoolTid(sid2), i + 1);
+		for (const [i, sid] of polls.weeks.at(-1)!.sids.entries()) {
+			ranks.set(schoolTid(sid), i + 1);
+		}
+	} else {
+		for (const row of rows) {
+			if (row.rank !== undefined) {
+				ranks.set(row.tid, row.rank);
+			}
 		}
 	}
+	return ranks;
+};
+
+// Schools' games to come (the college rows of the schedule store), each side
+// with its record and Top 25 rank: one school's, a night's, a conference's.
+export const schoolUpcoming = async ({
+	cid,
+	day,
+	tid,
+}: {
+	cid?: number;
+	day?: number;
+	tid?: number;
+}) => {
+	const season = g.get("season");
 	const records = new Map(
 		(await idb.merged.teamSeasons.getAll({ collegeSeason: season })).map(
 			(ts) => [ts.tid, ts],
 		),
 	);
+	const ranks = schoolRanks(season, [...records.values()] as {
+		tid: number;
+		rank?: number;
+	}[]);
 	const brandings = await schoolBrandings(season);
 	const scheduled = (await idb.cache.collegeSchedule())
 		.filter(
 			(game) =>
-				sidOfTid(game.homeTid) === sid || sidOfTid(game.awayTid) === sid,
+				(tid === undefined || game.homeTid === tid || game.awayTid === tid) &&
+				(day === undefined || game.day === day) &&
+				(cid === undefined ||
+					records.get(game.homeTid)?.cid === cid ||
+					records.get(game.awayTid)?.cid === cid),
 		)
 		.sort((a, b) => a.day - b.day || a.gid - b.gid);
 	return scheduled.map((game) => ({
@@ -772,22 +814,19 @@ const schoolUpcoming = async (tid: number) => {
 		day: game.day,
 		date: collegeDayDate(season, game.day),
 		season,
-		teams: [sidOfTid(game.homeTid), sidOfTid(game.awayTid)].map((sid2) => {
-			const tid2 = schoolTid(sid2);
-			return {
-				tid: tid2,
-				won: records.get(tid2)?.won ?? 0,
-				lost: records.get(tid2)?.lost ?? 0,
-				rank: ranks.get(tid2),
-				branding: brandings.get(tid2),
-			};
-		}),
+		teams: [game.homeTid, game.awayTid].map((tid2) => ({
+			tid: tid2,
+			won: records.get(tid2)?.won ?? 0,
+			lost: records.get(tid2)?.lost ?? 0,
+			rank: ranks.get(tid2),
+			branding: brandings.get(tid2),
+		})),
 	})) as unknown as UpcomingRow[];
 };
 
 // Each school's branding that season (its season row's, its letter mark if
 // it has no logo), for the score boxes: the page looks pro teams up by tid.
-const schoolBrandings = async (season: number) => {
+export const schoolBrandings = async (season: number) => {
 	const brandings = new Map<number, Game["teams"][number]["branding"]>();
 	for (const ts of await idb.merged.teamSeasons.getAll({
 		collegeSeason: season,
@@ -836,7 +875,7 @@ const updateUpcoming = async ({
 				},
 				upcoming:
 					inputs.season === g.get("season")
-						? await schoolUpcoming(inputs.tid)
+						? await schoolUpcoming({ tid: inputs.tid })
 						: ([] as UpcomingRow[]),
 			};
 		}

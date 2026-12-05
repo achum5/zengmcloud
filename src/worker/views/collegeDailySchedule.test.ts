@@ -27,7 +27,20 @@ import {
 } from "../core/collegeLevel/read.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
 import { collegeTickerGames } from "../core/collegeLevel/ticker.ts";
-import { collegeDailySchedule } from "./collegeDailySchedule.ts";
+import type { View } from "../../common/types.ts";
+import dailySchedule from "./dailySchedule.ts";
+
+// The pro Daily Schedule view, on a college night (route type "college").
+const collegeDailySchedule = async (
+	inputs: Record<string, unknown>,
+): Promise<View<"dailySchedule"> & { schools: Record<number, unknown> }> =>
+	(dailySchedule as any).load({
+		inputs: { ...inputs, college: true },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
 
 // The college Daily Schedule and a college-only league's ticker: a night's
 // games league-wide, read off the day index and the cache together.
@@ -255,6 +268,8 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 			lastName: `B${pid}`,
 		} as any);
 		p.ratings.at(-1).ovr = ovr;
+		// (The best as shown: no scouting fuzz.)
+		p.ratings.at(-1).fuzz = 0;
 		p.ratings.at(-1).season = SEASON;
 		p.pid = pid;
 		p.school = { sid, year0: SEASON };
@@ -285,7 +300,7 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 	);
 	assert.strictEqual(today.upcoming[0]!.teams[1].tid, schoolTid(6));
 	assert.strictEqual(
-		today.topPlayers.playersByTid[schoolTid(6)]?.[0]?.pid,
+		today.topPlayers.playersByTid?.[schoolTid(6)]?.[0]?.pid,
 		201,
 	);
 	assert.deepStrictEqual(
@@ -313,7 +328,8 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 	assert.strictEqual(yesterday.hub.performers[0]?.pid, 102);
 	assert.deepStrictEqual(
 		yesterday.hub.injuries.map((injury) => [injury.pid, injury.gamesRemaining]),
-		[[102, 4]],
+		// (How long, as the box score has it: an old one's says 1.)
+		[[102, 1]],
 	);
 	// The coach's school's conference.
 	const standings = yesterday.hub.standings!;
@@ -337,6 +353,25 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 			game.teams.some((t) => schools[t.tid - schoolTid(0)]!.cid === cid),
 		),
 	);
+});
+
+test("last night, before any college game is played: the first night", async () => {
+	await idb.cache.schedule.put({
+		gid: SEASON * 100000 + 1,
+		day: 15,
+		homeTid: schoolTid(8),
+		awayTid: schoolTid(9),
+		kind: "reg",
+	} as CollegeScheduleGame);
+	const yesterday = await collegeDailySchedule({
+		season: SEASON,
+		day: undefined,
+		cid: undefined,
+		yesterday: true,
+	});
+	assert.strictEqual(yesterday.day, 15);
+	assert.strictEqual(yesterday.upcoming.length, 1);
+	assert.strictEqual(yesterday.date, "2025-11-04");
 });
 
 test("a college-only league's ticker: last night's games and the next night's, the coach's school first", async () => {
