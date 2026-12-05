@@ -40,6 +40,11 @@ import {
 	teardownLiveChat,
 } from "./liveChat.ts";
 import { setupTriviaScores, teardownTriviaScores } from "./triviaScores.ts";
+import {
+	noteLiveWatching,
+	setupLiveWatchers,
+	teardownLiveWatchers,
+} from "./liveWatchers.ts";
 import { getSyncEngine, setSyncEngine } from "./engineHolder.ts";
 import { setRoomAutoPlayNextRunAt } from "./roomAutoPlayClock.ts";
 import {
@@ -828,6 +833,21 @@ setLiveWatchGate(
 		liveResultWait.pending(),
 );
 
+// Tell the room which broadcast this device is watching, and watch who is
+// watching ours (see liveWatchers.ts). Re-stated on every health tick.
+const syncLiveWatching = () => {
+	const f = followedBroadcast;
+	noteLiveWatching({
+		watching:
+			f && !f.offered && !f.over && !f.left && !f.ended
+				? { gid: f.gid, startedAt: f.startedAt }
+				: undefined,
+		simming: activeBroadcast
+			? { gid: activeBroadcast.gid, startedAt: activeBroadcast.startedAt }
+			: undefined,
+	});
+};
+
 // The follower's live game page declared the playback over (final play reached,
 // or the user left the page - the same two moments the local device unlocks).
 // Release the visual gate NOW instead of waiting for the broadcaster to leave
@@ -848,6 +868,7 @@ export const markFollowedBroadcastOver = (gid?: number) => {
 	settleAwaitedLiveResult(gid);
 	syncDebugLog("live:watch-over", { gid });
 	recheckLiveSpoilers();
+	syncLiveWatching();
 };
 
 // The page of a watch whose broadcast ended mid-game is playing the rest on by
@@ -1073,6 +1094,7 @@ export const startLiveBroadcast = async (gid: number, playByPlay: any[]) => {
 		};
 		activeBroadcast = broadcast;
 		startingLiveGid = undefined;
+		syncLiveWatching();
 
 		// Scope chat to THIS broadcast and wipe the room's chat doc, so last
 		// game's conversation cannot appear over this one.
@@ -1257,6 +1279,7 @@ export const endLiveBroadcast = async () => {
 	activeBroadcast = undefined;
 	// (A heartbeat still waiting would put the doc back after the clear.)
 	liveBeats.clear();
+	syncLiveWatching();
 
 	void toUI("updateLocal", [{ mpLiveBroadcast: undefined }]);
 
@@ -1378,6 +1401,7 @@ const followBroadcast = async (
 
 	joinFailures.delete(meta.startedAt);
 	pushFollowerState(meta);
+	syncLiveWatching();
 	return true;
 };
 
@@ -1823,6 +1847,7 @@ export const leaveLiveBroadcast = (gid?: number) => {
 	followedBroadcast.over = true;
 	settleAwaitedLiveResult(gid);
 	releaseFollowerHold("left");
+	syncLiveWatching();
 	if (
 		roomBroadcastMeta &&
 		roomBroadcastMeta.active &&
@@ -1849,6 +1874,7 @@ const stepOutForOwnSim = () => {
 	followedBroadcast.left = true;
 	followedBroadcast.over = true;
 	releaseFollowerHold("own-live-sim");
+	syncLiveWatching();
 	// (Whether or not the hold was still this follow's to release, its game
 	// must not stay on as the broadcast this page follows.)
 	void toUI("updateLocal", [{ mpLiveBroadcast: undefined }]);
@@ -3405,6 +3431,8 @@ const doConnectSharedLeague = async ({
 		recheckLiveSpoilers();
 		// And a live game somebody's dropped connection left behind is over.
 		void sweepLiveGames();
+		// Who is watching whose live sim.
+		syncLiveWatching();
 		// V2's whole health story: ask the server where the head is (the live
 		// listener is the fast path, but this probe is what bounds staleness
 		// when a listener dies silently - one tiny doc read per tick), and
@@ -3525,6 +3553,7 @@ const doConnectSharedLeague = async ({
 	// can resolve them (see faBoard.ts). No-op outside free agency.
 	setupFaBoard(transport);
 	setupLiveChat(transport);
+	setupLiveWatchers(transport, clientId);
 	setupTriviaScores(transport);
 
 	// Watch for a live lottery reveal (someone running the lottery while
@@ -3632,6 +3661,7 @@ export const teardownSharedLeague = async ({
 	teardownSimDayFence();
 	teardownFaBoard();
 	teardownLiveChat();
+	teardownLiveWatchers();
 	teardownTriviaScores();
 	// Best-effort: end our own broadcast so we don't leave the room locked.
 	// (Unless it goes on after a reconnect; if that never comes, its doc is

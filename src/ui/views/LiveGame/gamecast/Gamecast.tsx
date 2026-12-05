@@ -536,7 +536,43 @@ export const AllPlays = ({
 
 // --- Score and players -------------------------------------------------------
 
-export const Linescore = ({ boxScore }: { boxScore: any }) => {
+// The teams whose devices are watching this device's live sim, small, in
+// the linescore's empty corner (see liveWatchers.ts in the worker). Nothing
+// when nobody is, or when this device is not the one simming.
+const WATCHERS_SHOWN = 4;
+const LiveWatchers = () => {
+	const { mpLiveWatchers } = useLocal(["mpLiveWatchers"]);
+	if (mpLiveWatchers.length === 0) {
+		return null;
+	}
+	const shown = mpLiveWatchers.slice(
+		0,
+		mpLiveWatchers.length > WATCHERS_SHOWN
+			? WATCHERS_SHOWN - 1
+			: WATCHERS_SHOWN,
+	);
+	const more = mpLiveWatchers.length - shown.length;
+	return (
+		<div
+			className="gamecast-watchers"
+			title={`Watching: ${mpLiveWatchers.map((t) => t.name).join(", ")}`}
+		>
+			{shown.map((t) => (
+				<Logo key={t.tid} t={t} size={18} />
+			))}
+			{more > 0 ? <span>+{more}</span> : null}
+		</div>
+	);
+};
+
+export const Linescore = ({
+	boxScore,
+	watchers,
+}: {
+	boxScore: any;
+	// Show who is watching this device's live sim (the live page only).
+	watchers?: boolean;
+}) => {
 	const regulation = boxScore.numPeriods ?? 4;
 	const numPeriods = Math.max(
 		boxScore.teams[0].ptsQtrs?.length ?? 0,
@@ -555,7 +591,7 @@ export const Linescore = ({ boxScore }: { boxScore: any }) => {
 		<table className="table table-sm gamecast-table gamecast-linescore">
 			<thead>
 				<tr>
-					<th />
+					<th>{watchers ? <LiveWatchers /> : null}</th>
 					{labels.map((label, i) => (
 						<th key={i} className={clsx({ current: i === current })}>
 							{label}
@@ -1613,7 +1649,7 @@ export const LiveGamecast = ({
 					<div className="gamecast-grid">
 						<div>
 							<Section className="d-lg-none">
-								<Linescore boxScore={boxScore} />
+								<Linescore boxScore={boxScore} watchers />
 								<OnCourt boxScore={boxScore} />
 							</Section>
 							<Section
@@ -1807,7 +1843,7 @@ export const LiveGamecast = ({
 								</div>
 							</div>
 							<div className="col-lg-4 d-none d-lg-block">
-								<Linescore boxScore={boxScore} />
+								<Linescore boxScore={boxScore} watchers />
 								<OnCourt boxScore={boxScore} />
 							</div>
 						</div>
@@ -1857,7 +1893,7 @@ export const LiveGamecast = ({
 							</div>
 						</div>
 						<div className="col-lg-4 d-none d-lg-block">
-							<Linescore boxScore={boxScore} />
+							<Linescore boxScore={boxScore} watchers />
 							<OnCourt boxScore={boxScore} />
 						</div>
 					</div>
@@ -1884,7 +1920,7 @@ export const LiveGamecast = ({
 								    below it never push it out of sight. No heading: straight under
 								    the tabs.) */}
 								<Section className="d-lg-none">
-									<Linescore boxScore={boxScore} />
+									<Linescore boxScore={boxScore} watchers />
 									<OnCourt boxScore={boxScore} />
 								</Section>
 								<Section
