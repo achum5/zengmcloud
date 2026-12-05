@@ -274,7 +274,6 @@ const PickSchool = ({
 const RecruitingSchool = (props: Props) => {
 	const [negotiatePid, setNegotiatePid] = useState<number | undefined>();
 	const [onlyAffordable, setOnlyAffordable] = useState(false);
-	const [onlyList, setOnlyList] = useState(false);
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
 	const { school, recruits, week, lastWeek, portal } = props;
 
@@ -326,12 +325,10 @@ const RecruitingSchool = (props: Props) => {
 	);
 
 	const shown = recruits.filter(
-		(r) =>
-			(!onlyAffordable || r.ask <= nilLeft || r.offer !== undefined) &&
-			(!onlyList || r.priority !== undefined),
+		(r) => !onlyAffordable || r.ask <= nilLeft || r.offer !== undefined,
 	);
 
-	const rows: DataTableRow<"player">[] = shown.map((r) => {
+	const toRow = (r: Recruit): DataTableRow<"player"> => {
 		const onList = r.priority !== undefined;
 		const actions = (
 			<>
@@ -506,7 +503,10 @@ const RecruitingSchool = (props: Props) => {
 				},
 			],
 		};
-	});
+	};
+	const askingForIndex = cols.findIndex((col) => col.key === "Asking For");
+	const listRows = shown.filter((r) => r.priority !== undefined).map(toRow);
+	const classRows = shown.filter((r) => r.priority === undefined).map(toRow);
 
 	return (
 		<>
@@ -548,8 +548,7 @@ const RecruitingSchool = (props: Props) => {
 						Week: <b>{week}</b> of {lastWeek}.{" "}
 					</>
 				)}
-				Your list: <b>{targets.length}</b> of {props.maxTargets}. Official
-				visits: <b>{school.visitsUsed}</b> of {school.visitsMax}.{" "}
+				Official visits: <b>{school.visitsUsed}</b> of {school.visitsMax}.{" "}
 				<HelpPopover title="Recruiting">
 					Your list is where your recruiting goes each week, split by priority:
 					the higher, the faster he warms to you and the sharper your scouting
@@ -568,12 +567,6 @@ const RecruitingSchool = (props: Props) => {
 					{onlyAffordable
 						? "Show players with any asking price"
 						: "Show players you can afford now"}
-				</button>
-				<button
-					className="btn btn-secondary"
-					onClick={() => setOnlyList((x) => !x)}
-				>
-					{onlyList ? "Show all players" : "Show only your list"}
 				</button>
 				<div className="form-check form-switch mb-0 ms-1">
 					<input
@@ -621,16 +614,34 @@ const RecruitingSchool = (props: Props) => {
 				<p className="text-danger">Stop game simulation to make offers.</p>
 			) : null}
 
+			<h2>
+				Your list{" "}
+				<span className="text-body-secondary fs-6">
+					{targets.length} of {props.maxTargets}
+				</span>
+			</h2>
+			{listRows.length > 0 ? (
+				<DataTable
+					cols={cols}
+					defaultSort={[askingForIndex, "desc"]}
+					defaultStickyCols={window.mobile ? 0 : 1}
+					name={portal ? "TransferPortalList" : "RecruitingList"}
+					rows={listRows}
+				/>
+			) : (
+				<p>Recruit players from the {portal ? "portal" : "class"} below.</p>
+			)}
+
+			<h2 className="mt-3">
+				{portal ? "Transfer portal" : `Class of ${props.season + 1}`}
+			</h2>
 			<DataTable
 				cols={cols}
-				defaultSort={[
-					cols.findIndex((col) => col.key === "Asking For"),
-					"desc",
-				]}
+				defaultSort={[askingForIndex, "desc"]}
 				defaultStickyCols={window.mobile ? 0 : 1}
 				name={portal ? "TransferPortal" : "Recruiting"}
 				pagination
-				rows={rows}
+				rows={classRows}
 			/>
 
 			<div className="mt-4">
