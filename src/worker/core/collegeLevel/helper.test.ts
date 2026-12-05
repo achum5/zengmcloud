@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "./players.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -40,6 +41,7 @@ const setUp = async () => {
 			p.pid = pid;
 			pid += 1;
 			p.school = { sid, year0: season };
+			placeCollegePlayer(p, season);
 			players.push(p);
 		}
 	}

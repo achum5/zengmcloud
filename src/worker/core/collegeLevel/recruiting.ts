@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "./players.ts";
 import { schoolSeasonNow } from "./read.ts";
 import { getUserSidHistory } from "./userSidHistory.ts";
 import {
@@ -14,6 +15,7 @@ import {
 	homeState,
 	sameRegion,
 	schoolTid,
+	isCollegeTid,
 } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import {
@@ -45,6 +47,7 @@ import {
 } from "./setup.ts";
 import { isCommitted, projectedDraftYears } from "./draftClass.ts";
 import { REGULAR_SEASON_LAST_DAY } from "./schedule.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // RECRUITING (Alex, 2026-12-04: fun, not micro-managing, with control)
 //
@@ -325,10 +328,7 @@ export const loadSchoolCtxs = async (offseason = false) => {
 		returning.set(sid, list);
 	};
 	if (offseason) {
-		for (const p of await idb.cache.players.indexGetAll(
-			"playersByTid",
-			PLAYER.COLLEGE,
-		)) {
+		for (const p of await collegeLevelPlayers()) {
 			if (p.recruit?.transfer && p.recruit.committed !== undefined) {
 				add(p.recruit.committed, last(p.ratings).ovr);
 			} else if (onRosterNextSeason(p)) {
@@ -338,9 +338,9 @@ export const loadSchoolCtxs = async (offseason = false) => {
 	} else {
 		// Who'll be back next season: not out of eligibility, and not one of
 		// the players expected to leave for the draft.
-		const collegePlayers = (
-			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-		).filter((p) => p.school && !p.recruit && p.school.year0 <= season);
+		const collegePlayers = (await collegeLevelPlayers()).filter(
+			(p) => p.school && !p.recruit && p.school.year0 <= season,
+		);
 		const projected = projectedDraftYears(
 			collegePlayers,
 			season,
@@ -408,7 +408,7 @@ export const loadSchoolCtxs = async (offseason = false) => {
 // school who isn't in the portal (seniors and draft leavers are gone by
 // then), and the high school signees.
 export const onRosterNextSeason = (p: Player) =>
-	p.tid === PLAYER.COLLEGE &&
+	isCollegeTid(p.tid) &&
 	!!p.school &&
 	p.school.exit === undefined &&
 	!p.recruit;
@@ -476,7 +476,7 @@ const newSuitor = (
 
 // This season's recruits (next season's freshmen).
 export const getRecruits = async (season = g.get("season")) =>
-	(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).filter(
+	(await collegeLevelPlayers()).filter(
 		(p) => p.recruit?.season === season && !p.recruit.transfer,
 	);
 
@@ -1010,10 +1010,7 @@ export const rosterCounts = async (
 	leaving = new Set<number>(),
 ) => {
 	const roster = new Map<number, number>();
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (onRosterNextSeason(p) && !leaving.has(p.pid)) {
 			roster.set(p.school!.sid, (roster.get(p.school!.sid) ?? 0) + 1);
 		}
@@ -1042,10 +1039,7 @@ const nilLeft = async (sid: number) => {
 		return 0;
 	}
 	let used = 0;
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (p.recruit) {
 			used += p.recruit.coached?.[sid]?.offer ?? 0;
 		} else if (p.school?.sid === sid && p.school.exit === undefined) {
@@ -1103,6 +1097,9 @@ export const signRecruit = async (
 		];
 	}
 	delete p.recruit;
+	// A transfer is on his new school's roster now; a high schooler once
+	// his freshman season starts.
+	placeCollegePlayer(p);
 	await idb.cache.players.put(p);
 	await logSigned(p, sid, rec.transfer?.fromSid);
 };

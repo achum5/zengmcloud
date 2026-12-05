@@ -1,7 +1,6 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
 import {
 	PHASE,
-	PLAYER,
 	RATINGS,
 	REMAINING_PLAYOFF_TEAMS_PHASES,
 } from "../../common/constants.ts";
@@ -29,7 +28,11 @@ import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
-import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
+import {
+	collegeClassLabel,
+	isSchoolTid,
+	isCollegeTid,
+} from "../../common/college.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 import { onProSide } from "../util/proCollege.ts";
 
@@ -281,8 +284,7 @@ export const getPlayers = async (
 			p.classLabel = raw.school
 				? collegeClassLabel({ collegeYear0: raw.school.year0 }, season)
 				: "";
-			p.nil =
-				current && raw.tid === PLAYER.COLLEGE ? raw.school?.nil : undefined;
+			p.nil = current && isCollegeTid(raw.tid) ? raw.school?.nil : undefined;
 		}
 	}
 

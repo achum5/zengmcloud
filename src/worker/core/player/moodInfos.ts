@@ -1,3 +1,4 @@
+import { isSchoolTid } from "../../../common/college.ts";
 import { g } from "../../util/index.ts";
 import moodInfo from "./moodInfo.ts";
 import type { Player } from "../../../common/types.ts";
@@ -16,7 +17,8 @@ const moodInfos = async (
 	let current;
 	if (p.tid === userTid) {
 		current = user;
-	} else if (p.tid >= 0) {
+	} else if (p.tid >= 0 && !isSchoolTid(p.tid)) {
+		// (Not a school: a college player has no pro team's mood.)
 		current = await moodInfo(p, p.tid, overrides);
 	}
 

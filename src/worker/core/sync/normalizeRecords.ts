@@ -1,4 +1,4 @@
-import { PHASE } from "../../../common/constants.ts";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { gameAttributesArrayToObject } from "../../../common/gameAttributesArrayToObject.ts";
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
 import type {
@@ -40,6 +40,7 @@ import type {
 } from "../../../common/collegeTypes.ts";
 import { collegeScheduleOfLegacy } from "../../../common/collegeBox.ts";
 import {
+	collegeTidOf,
 	isCollegeGid,
 	isSchoolTid,
 	schoolTid,
@@ -475,6 +476,30 @@ export const upgradeLegacySnapshotStores = (
 					stores.schedule = (stores.schedule as any[]).filter(
 						(game) => !orphans.has(game.gid),
 					);
+				}
+			}
+		}
+	}
+
+	// College players on schools' rosters an older build kept at
+	// PLAYER.COLLEGE: under their schools' tids (version 100,
+	// common/college.ts collegeTidOf).
+	if (
+		Array.isArray(stores.players) &&
+		stores.players.some((p: any) => p?.tid === PLAYER.COLLEGE)
+	) {
+		const season = unwrapGameAttribute(
+			gameAttributesArrayToObject(
+				((stores.gameAttributes ?? []) as any[]).filter(
+					(row) => row && typeof row.key === "string",
+				),
+			),
+			"season",
+		);
+		if (typeof season === "number") {
+			for (const p of stores.players as any[]) {
+				if (p?.tid === PLAYER.COLLEGE) {
+					p.tid = collegeTidOf(p, season);
 				}
 			}
 		}

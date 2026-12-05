@@ -20,6 +20,7 @@ import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
 import type { Conditions, Player } from "../../common/types.ts";
 import { sidOfTid } from "../../common/college.ts";
+import { collegeLevelPlayers } from "../../worker/core/collegeLevel/players.ts";
 
 // The pro + college probe's league and seasons, shared by the Node probe
 // (fake-indexeddb, proCollegeProbe.test.ts) and the browser one (real
@@ -170,9 +171,9 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	}
 	// On rosters this season (not high school recruits, or next season's
 	// signees).
-	const players = (
-		await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-	).filter((p) => p.school && p.school.year0 <= seasonNum);
+	const players = (await collegeLevelPlayers()).filter(
+		(p) => p.school && p.school.year0 <= seasonNum,
+	);
 	// Big programs stay big: best 8 players' ovr by conference tier, and
 	// where this season's 4- and 5-star freshmen are.
 	const tierOf = new Map<number, number>();
@@ -388,39 +389,38 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 					),
 					unfinished: post.filter((row) => row.college.champion === undefined)
 						.length,
-					confTourneys: post.filter(
-						(row) => row.college.kind === "confTourney",
-					).length,
-				field: schoolSeasons.filter((ss) => ss.tourneyRoundsWon >= 0).length,
-				fieldByTier: [1, 2, 3, 4].map(
-					(tier) =>
-						schoolSeasons.filter(
-							(ss) => ss.tourneyRoundsWon >= 0 && tierOf.get(ss.sid) === tier,
-						).length,
-				),
-				opening: nationalRow?.series[0]?.filter((m) => m.away).length,
-				champ: champSeason
-					? {
-							seed: champSeason.seed,
-							tier: tierOf.get(champSeason.sid),
-							record: `${champSeason.won}-${champSeason.lost}`,
-						}
-					: undefined,
-				finalFourSeeds: schoolSeasons
-					.filter((ss) => ss.tourneyRoundsWon >= 4)
-					.map((ss) => ss.seed),
-				betterSeedWonR64: Object.fromEntries(
-					Object.entries(seedWins).sort(
-						(a, b) => Number(a[0].split("v")[0]) - Number(b[0].split("v")[0]),
+					confTourneys: post.filter((row) => row.college.kind === "confTourney")
+						.length,
+					field: schoolSeasons.filter((ss) => ss.tourneyRoundsWon >= 0).length,
+					fieldByTier: [1, 2, 3, 4].map(
+						(tier) =>
+							schoolSeasons.filter(
+								(ss) => ss.tourneyRoundsWon >= 0 && tierOf.get(ss.sid) === tier,
+							).length,
 					),
-				),
-				mvp: national?.mvp?.name,
-				gp: [
-					Math.min(...schoolSeasons.map((ss) => ss.gp)),
-					Math.max(...schoolSeasons.map((ss) => ss.gp)),
-				],
-			}
-		: undefined;
+					opening: nationalRow?.series[0]?.filter((m) => m.away).length,
+					champ: champSeason
+						? {
+								seed: champSeason.seed,
+								tier: tierOf.get(champSeason.sid),
+								record: `${champSeason.won}-${champSeason.lost}`,
+							}
+						: undefined,
+					finalFourSeeds: schoolSeasons
+						.filter((ss) => ss.tourneyRoundsWon >= 4)
+						.map((ss) => ss.seed),
+					betterSeedWonR64: Object.fromEntries(
+						Object.entries(seedWins).sort(
+							(a, b) => Number(a[0].split("v")[0]) - Number(b[0].split("v")[0]),
+						),
+					),
+					mvp: national?.mvp?.name,
+					gp: [
+						Math.min(...schoolSeasons.map((ss) => ss.gp)),
+						Math.max(...schoolSeasons.map((ss) => ss.gp)),
+					],
+				}
+			: undefined;
 	const meanOf = (xs: number[] = []) =>
 		Math.round((10 * xs.reduce((a, b) => a + b, 0)) / Math.max(1, xs.length)) /
 		10;
@@ -571,9 +571,7 @@ export const runSeasons = async ({
 		} else if (ph === PHASE.PLAYOFFS) {
 			// College rosters during the season (the season's leavers go at
 			// the draft lottery, before the snapshot).
-			inSeason = (
-				await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-			).length;
+			inSeason = (await collegeLevelPlayers()).length;
 			await game.play(100, conditions);
 		} else if (ph === PHASE.DRAFT_LOTTERY) {
 			const s = g.get("season");

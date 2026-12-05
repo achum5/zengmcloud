@@ -17,7 +17,12 @@ import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import { careerOnFile } from "./recapCareer.ts";
-import { atLevel, schoolTid, type StatsLevel } from "../../common/college.ts";
+import {
+	atLevel,
+	schoolTid,
+	type StatsLevel,
+	isCollegeTid,
+} from "../../common/college.ts";
 import { NUM_GAMES as COLLEGE_NUM_GAMES } from "../core/collegeLevel/schedule.ts";
 
 export const WATCH_STATS = ["pts", "trb", "ast", "stl", "blk", "tp"] as const;
@@ -276,7 +281,7 @@ const collegeRows = async () => {
 		}
 		const row = careerRow(p, season, true);
 		const now =
-			pRaw.tid === PLAYER.COLLEGE && pRaw.school && !pRaw.school.exit
+			isCollegeTid(pRaw.tid) && pRaw.school && !pRaw.school.exit
 				? pRaw.school
 				: undefined;
 		row.active = now !== undefined;

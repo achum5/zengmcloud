@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "./players.ts";
 import { assert, test } from "vitest";
 import { schoolTid } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
@@ -25,6 +26,7 @@ test("a watched college game comes back with its play-by-play and replay", async
 			p.pid = pid;
 			pid += 1;
 			p.school = { sid, year0: season };
+			placeCollegePlayer(p, season);
 			players.push(p);
 		}
 	}

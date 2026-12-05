@@ -4,11 +4,11 @@ import { defineView } from "../util/defineView.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { team } from "../core/index.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { nilBudgetOf } from "../core/collegeLevel/athleticDirector.ts";
+import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 
 const processInputs = (params: RouteParams<"leagueFinances">) => ({
 	season: validateSeason(params.season),
@@ -31,7 +31,7 @@ export default defineView({
 			const { college } = inputs;
 			const current = inputs.season === g.get("season");
 			const players = college
-				? (await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE))
+				? (await collegeLevelPlayers())
 						.filter((p) => p.school && p.school.year0 <= inputs.season)
 						.map((p) => ({ tid: schoolTid(p.school!.sid) }))
 				: await idb.cache.players.indexGetAll("playersByTid", [0, Infinity]);

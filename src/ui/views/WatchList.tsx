@@ -1,3 +1,4 @@
+import { isCollegeTid } from "../../common/college.ts";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { Dropdown } from "react-bootstrap";
 import { PHASE, PLAYER } from "../../common/constants.ts";
@@ -167,7 +168,7 @@ export const getWatchListColsAndRows = ({
 			exp = c?.classLabel ?? null;
 		} else if (p.tid === PLAYER.RETIRED) {
 			contract = "Retired";
-		} else if (p.tid === PLAYER.COLLEGE) {
+		} else if (isCollegeTid(p.tid)) {
 			// (His NIL deal is on the College season type.)
 			contract = "College";
 		} else if (p.tid === PLAYER.UNDRAFTED && phase === PHASE.FANTASY_DRAFT) {

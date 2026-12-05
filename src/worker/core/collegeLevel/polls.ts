@@ -1,11 +1,11 @@
 import { putSchoolSeason, schoolPointsNow, schoolSeasonsNow } from "./read.ts";
 import { sidOfTid } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import type { SchoolPolls } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { league, team } from "../index.ts";
 import { COLLEGE_OPENER_DAY } from "./schedule.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // THE TOP 25
 //
@@ -33,10 +33,7 @@ const zScores = (values: Map<number, number>) => {
 // How good each roster looks (team ovr of its healthy players), by sid.
 const rosterStrength = async () => {
 	const rosters = new Map<number, any[]>();
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (!p.school) {
 			continue;
 		}

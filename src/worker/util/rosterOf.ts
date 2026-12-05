@@ -1,5 +1,4 @@
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
-import { PLAYER } from "../../common/constants.ts";
 import type { School } from "../../common/collegeTypes.ts";
 import type { Player } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
@@ -20,10 +19,7 @@ export const rosterOf = async (tid: number): Promise<Player[]> => {
 	if (!school) {
 		return [];
 	}
-	const season = g.get("season");
-	const players = (
-		await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-	).filter((p) => p.school?.sid === school.sid && p.school.year0 <= season);
+	const players = await idb.cache.players.indexGetAll("playersByTid", tid);
 	return lineupOrder(players, school).map((p, i) => ({
 		...p,
 		rosterOrder: i,

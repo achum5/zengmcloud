@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -140,6 +141,7 @@ const addPlayer = async (
 	p.pid = pid;
 	p.ratings.at(-1).season = SEASON;
 	p.school = { sid, year0, ...extra };
+	placeCollegePlayer(p, SEASON);
 	p.awards = [];
 	await idb.cache.players.put(p);
 	return p;

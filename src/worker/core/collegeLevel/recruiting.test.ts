@@ -24,6 +24,7 @@ import {
 } from "./recruiting.ts";
 import { classSizeFor, genRosters, makeSchools, ROSTER_SIZE } from "./setup.ts";
 import type { Player } from "../../../common/types.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // A high school class recruited over a season and signed: computer schools
 // keep the best players at the biggest programs, nobody over the roster
@@ -112,10 +113,7 @@ test(
 		assert.isAbove(committed, totalOpen * 0.8);
 
 		// Seniors out of eligibility leave, then signing day.
-		for (const p of await idb.cache.players.indexGetAll(
-			"playersByTid",
-			PLAYER.COLLEGE,
-		)) {
+		for (const p of await collegeLevelPlayers()) {
 			if (p.school && SEASON - p.school.year0 + 1 >= 5) {
 				p.school.exit = "graduated";
 				p.tid = PLAYER.RETIRED;
@@ -131,10 +129,7 @@ test(
 		const roster = new Map<number, number>();
 		const prestigeOf = new Map(schools.map((s) => [s.sid, s.prestige]));
 		const signedPrestige: Record<number, number[]> = {};
-		for (const p of await idb.cache.players.indexGetAll(
-			"playersByTid",
-			PLAYER.COLLEGE,
-		)) {
+		for (const p of await collegeLevelPlayers()) {
 			if (!p.school || p.school.exit) {
 				continue;
 			}

@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -127,6 +128,7 @@ const addRoster = async (sid: number) => {
 		p.pid = pid;
 		p.ratings.at(-1).season = SEASON;
 		p.school = { sid, year0: SEASON - 1 };
+		placeCollegePlayer(p, SEASON);
 		p.injury = { type: "Healthy", gamesRemaining: 0 };
 		await idb.cache.players.put(p);
 	}

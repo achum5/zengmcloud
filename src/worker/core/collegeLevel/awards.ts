@@ -13,7 +13,6 @@ import {
 	schoolSeasonsNow,
 	sumSchoolStats,
 } from "./read.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import type {
 	Award,
 	AwardInfoIndividual,
@@ -25,6 +24,7 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { logAward } from "./events.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // THE COLLEGE SEASON'S AWARDS (Alex's stage 19 card: BBGM's set under college
 // names, plus each conference's player of the year and all-conference team).
@@ -280,10 +280,7 @@ export const collegeAwardCandidates = async (
 		(g.get("collegeConfs") ?? []).map((conf) => [conf.cid, conf.tier]),
 	);
 	const year0s = new Map<number, number>();
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (p.school) {
 			year0s.set(p.pid, p.school.year0);
 		}

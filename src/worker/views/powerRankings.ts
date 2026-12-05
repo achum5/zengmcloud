@@ -27,8 +27,7 @@ import { PHASE } from "../../common/constants.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validatePlayoffs, validateSeason } from "../util/processInputs.ts";
 import { phaseShownNow } from "../util/liveGameGate.ts";
-import { schoolTid } from "../../common/college.ts";
-import { PLAYER } from "../../common/constants.ts";
+import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
 
 // How the ranking splits between what a team has DONE and what its roster
 // looks like. Performance reaches its full share after this many games, and
@@ -146,20 +145,15 @@ const loadRowsByTid = async (
 		await idb.merged.players.getAll(
 			college
 				? currentSeason
-					? { tid: PLAYER.COLLEGE }
+					? { tid: [SCHOOL_TID_OFFSET, Infinity] }
 					: { collegeSeason: season }
 				: currentSeason
 					? { tid: [0, Infinity] }
 					: { activeSeason: season },
 			{
 				map: (pRaw) => {
-					// (A school's players now: those enrolled, not its recruits.)
 					const tids = currentSeason
-						? college
-							? pRaw.school && pRaw.school.year0 <= season
-								? [schoolTid(pRaw.school.sid)]
-								: []
-							: [pRaw.tid]
+						? [pRaw.tid]
 						: new Set(
 								pRaw.stats
 									.filter((row) => row.season === season)

@@ -1,5 +1,9 @@
 import { PLAYER, PHASE } from "../../common/constants.ts";
-import { COLLEGE_SEASONS, createdPlayerYear0 } from "../../common/college.ts";
+import {
+	COLLEGE_SEASONS,
+	createdPlayerYear0,
+	isCollegeTid,
+} from "../../common/college.ts";
 import { finances, player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -208,6 +212,13 @@ export default defineView({
 				} else {
 					appearanceOption = "Cartoon Face";
 					p.imgURL = "http://";
+				}
+
+				// A college player's team in the form is the college level
+				// (PLAYER.COLLEGE), whether he's on a school's roster (its tid)
+				// or between schools.
+				if (isCollegeTid(p.tid)) {
+					p.tid = PLAYER.COLLEGE;
 				}
 
 				originalTid = p.tid;

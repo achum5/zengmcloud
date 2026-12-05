@@ -21,7 +21,7 @@ import { validateTeam, type SeasonType } from "../util/processInputs.ts";
 import type { processInputs } from "../views/advancedPlayerSearch.ts";
 import { actualPhase } from "../util/actualPhase.ts";
 import { player } from "../core/index.ts";
-import { isSchoolTid } from "../../common/college.ts";
+import { isSchoolTid, isCollegeTid } from "../../common/college.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 import { proRatingsOnly } from "../util/proCollege.ts";
 
@@ -287,7 +287,7 @@ export const advancedPlayerSearch = async ({
 		const season = g.get("season");
 		const nilOf = (p: Player) => ({
 			amount:
-				p.tid === PLAYER.COLLEGE && p.school && p.school.year0 <= season
+				isCollegeTid(p.tid) && p.school && p.school.year0 <= season
 					? (p.school.nil ?? 0) / 1000
 					: 0,
 			exp: undefined as number | undefined,

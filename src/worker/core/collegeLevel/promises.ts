@@ -1,11 +1,11 @@
 import { schoolTid } from "../../../common/college.ts";
 import { getCollegeLine } from "./read.ts";
 import type { CollegePromise } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // PROMISE CHECKS (stage 11). A coach can promise a recruit or a transfer a
 // starting job or minutes for his first season, and he sets his own lineup
@@ -79,10 +79,7 @@ const addLine = (s: School, line: string) => {
 // The season is over: every promise made for it is kept or broken.
 export const checkPromises = async (season: number) => {
 	const schools = new Map<number, School>();
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		const promise = promiseFor(p, season);
 		if (!promise || promise.status) {
 			continue;

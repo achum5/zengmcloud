@@ -1,3 +1,4 @@
+import { placeCollegePlayer, placeCollegePlayers } from "./players.ts";
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { COLLEGE_SEASONS, schoolInfoCacheOf } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
@@ -215,6 +216,7 @@ export const placeClass = (
 			year0,
 			stars: collegeStarsForPercentile(rank / ranked.length),
 		};
+		placeCollegePlayer(p);
 		placed.push(p);
 	}
 	return placed;
@@ -306,6 +308,7 @@ export const enableCollegeLevel = async () => {
 		await player.updateValues(p as Player);
 		await idb.cache.players.add(p);
 	}
+	await placeCollegePlayers();
 };
 
 // Ratings a player gains in a season at each age (player.develop, measured
@@ -366,6 +369,7 @@ export const enrollProspect = async (p: Player) => {
 	const season = g.get("season");
 	ratingsBackToNow(p, p.draft.year - season);
 	p.tid = PLAYER.COLLEGE;
+	placeCollegePlayer(p);
 	p.college = "";
 	p.draft.year = p.school!.year0 + COLLEGE_SEASONS - 1;
 	last(p.ratings).season = season;

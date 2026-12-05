@@ -1,4 +1,5 @@
 import { doCollegeAwards } from "./awards.ts";
+import { collegeLevelPlayers, placeCollegePlayers } from "./players.ts";
 import {
 	COLLEGE_GID_MIN,
 	COLLEGE_SEASONS,
@@ -114,12 +115,10 @@ export const startCollegeSeason = async () => {
 		return;
 	}
 	const season = g.get("season");
+	await placeCollegePlayers();
 	// Each roster's NIL this season, for the Finances page's charts.
 	const payrolls = new Map<number, number>();
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
 			const nil = p.school.nil ?? 0;
 			if (nil) {
@@ -308,6 +307,7 @@ export const collegeDayTick = async (conditions?: Conditions) => {
 	const later = await playThrough(lastDay);
 	await pollTick(lastDay);
 	await recruitingTick(lastDay);
+	await placeCollegePlayers();
 	await refreshSchoolBar();
 	if (conditions?.hostID !== undefined && daysLeft > 0 && later.length > 0) {
 		const t0 = performance.now();
@@ -334,6 +334,7 @@ export const finishCollegeRegularSeason = async () => {
 	await recruitingTick(REGULAR_SEASON_LAST_DAY);
 	await gradeSeasons(g.get("season"));
 	await openStayOrLeave();
+	await placeCollegePlayers();
 	await refreshSchoolBar();
 };
 
@@ -344,6 +345,7 @@ export const collegeOffseasonTick = async () => {
 		return;
 	}
 	await portalTick();
+	await placeCollegePlayers();
 };
 
 // The college season is over (the pro draft lottery): seniors out of
@@ -374,10 +376,7 @@ export const collegeSeasonEnd = async () => {
 	const schools = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s]),
 	);
-	const players = await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	);
+	const players = await collegeLevelPlayers();
 	const leavers: { p: Player; senior: boolean }[] = [];
 	for (const p of players) {
 		if (!p.school || p.recruit || p.school.exit !== undefined) {
@@ -419,6 +418,7 @@ export const collegeSeasonEnd = async () => {
 	// Underclassmen who declared but had no room in the class go back to
 	// school (splitLeavers' withdraw); the rest of the leavers are gone.
 	await openPortal(portal);
+	await placeCollegePlayers();
 	noteCollege(performance.now() - t0, 0, 0);
 };
 
@@ -435,6 +435,7 @@ export const collegePreseason = async () => {
 	const t0 = performance.now();
 	// Transfers join their new schools before anyone develops there.
 	await closePortal();
+	await placeCollegePlayers();
 	// Before anything reads the schools' conferences this season.
 	await realignConferences();
 	const season = g.get("season");
@@ -451,10 +452,7 @@ export const collegePreseason = async () => {
 			await schoolLevelLastThree(s, "coaching", rowsOf(s.sid)),
 		);
 	}
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (!p.school) {
 			continue;
 		}
@@ -498,10 +496,7 @@ export const collegePreseason = async () => {
 	arrived += (await enrollCommitted()).length;
 
 	const rosterCounts = new Map(schools.map((s) => [s.sid, 0]));
-	const rosterCountsPlayers = await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	);
+	const rosterCountsPlayers = await collegeLevelPlayers();
 	for (const p of rosterCountsPlayers) {
 		if (p.school) {
 			rosterCounts.set(p.school.sid, (rosterCounts.get(p.school.sid) ?? 0) + 1);
@@ -539,5 +534,7 @@ export const collegePreseason = async () => {
 		await player.updateValues(p as Player);
 		await idb.cache.players.add(p);
 	}
+	// This season's signees and transfers onto their schools' rosters.
+	await placeCollegePlayers();
 	noteCollege(performance.now() - t0, 0, 0);
 };

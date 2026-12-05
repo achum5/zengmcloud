@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "./players.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -131,6 +132,7 @@ test("a player's college stat lines come from disk and the cache", async () => {
 		const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0);
 		p.pid = pid;
 		p.school = { sid: 2, year0: SEASON - 1 };
+		placeCollegePlayer(p, SEASON);
 		await idb.cache.players.put(p);
 	}
 	await putCollegeLine({
@@ -199,6 +201,7 @@ test("the Top 25: preseason from rosters, then weekly with results", async () =>
 			p.pid = pid;
 			pid += 1;
 			p.school = { sid: s.sid, year0: SEASON };
+			placeCollegePlayer(p, SEASON);
 			await idb.cache.players.put(p);
 		}
 	}

@@ -26,7 +26,6 @@ import {
 	type SchoolExpenses,
 	type SchoolRevenues,
 } from "../../common/collegeBudget.ts";
-import { PLAYER } from "../../common/constants.ts";
 import {
 	schoolBudgetOf,
 	schoolLevelsLastThree,
@@ -44,6 +43,7 @@ import {
 	loadContractValueContext,
 	valueForPlayer,
 } from "../util/contractValues.ts";
+import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 
 const processInputs = (params: RouteParams<"teamFinances">) => {
 	const show = validateOption(params.show, dropdownKeys.shows, "10");
@@ -258,9 +258,9 @@ const updateTeamFinances = async ({
 		// A school's offers out to recruits and transfers: not signed, so shown
 		// like a projected salary, for next season.
 		if (school) {
-			const offered = (
-				await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-			).filter((p) => p.recruit?.coached?.[school.sid]?.offer !== undefined);
+			const offered = (await collegeLevelPlayers()).filter(
+				(p) => p.recruit?.coached?.[school.sid]?.offer !== undefined,
+			);
 			for (const p of addFirstNameShort(
 				offered.map((p) => ({
 					...p,

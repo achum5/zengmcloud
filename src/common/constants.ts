@@ -40,7 +40,7 @@ export const DRAFT_BY_TEAM_OVR = bySport({
 	hockey: true,
 });
 
-export const LEAGUE_DATABASE_VERSION = 99;
+export const LEAGUE_DATABASE_VERSION = 100;
 
 // imgbb image-hosting API key, used by the in-app image uploader (see
 // src/ui/util/uploadToImgbb.ts). imgbb keys are client-side upload keys (like
@@ -96,9 +96,11 @@ export const PLAYER = {
 	// Used for summed up season stats for multiple teams
 	TOT: -8,
 
-	// At a school on a pro league's college level (p.school says which).
-	// Below every pro status, so tid ranges from FREE_AGENT or UNDRAFTED up
-	// never include him.
+	// A pro league's college level, between schools: a high school recruit,
+	// a signee not enrolled yet, a transfer in the portal (p.recruit,
+	// p.school). One on a school's roster has its tid instead (100000+sid,
+	// common/college.ts collegeTidOf). Below every pro status, so tid ranges
+	// from FREE_AGENT or UNDRAFTED up never include him.
 	COLLEGE: -9,
 
 	// THESE ARE OBSOLETE!

@@ -1,6 +1,5 @@
-import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import { COLLEGE_SEASONS, isCollegeTid } from "../../../common/college.ts";
 import { getCollegeLine, schoolSeasonNow } from "./read.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import type { CollegeStay, School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -12,6 +11,7 @@ import { PROS_PER_CLASS } from "./setup.ts";
 import { checkPromises, promiseFor } from "./promises.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import { nextSeasonNil } from "./nilNext.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // STAY OR LEAVE (Alex, 2026-12-04: BBGM's re-sign screen for college)
 //
@@ -29,7 +29,7 @@ import { nextSeasonNil } from "./nilNext.ts";
 // Players at a school next season who aren't decided yet: everyone but
 // seniors out of eligibility.
 export const isReturning = (p: Player, season: number) =>
-	p.tid === PLAYER.COLLEGE &&
+	isCollegeTid(p.tid) &&
 	!!p.school &&
 	p.school.exit === undefined &&
 	!p.recruit &&
@@ -209,12 +209,10 @@ const makeStay = async (
 };
 
 const returningPlayers = async (season: number) =>
-	(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).filter(
-		(p) => isReturning(p, season),
-	);
+	(await collegeLevelPlayers()).filter((p) => isReturning(p, season));
 
 const allCollegePlayers = async (season: number) =>
-	(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).filter(
+	(await collegeLevelPlayers()).filter(
 		(p) =>
 			p.school &&
 			p.school.exit === undefined &&
@@ -278,10 +276,7 @@ export const openStayFor = async (sid: number) => {
 export const nilCommitted = async (sid: number) => {
 	const season = g.get("season");
 	let total = 0;
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (p.recruit) {
 			const c = p.recruit.coached?.[sid];
 			if (c?.offer !== undefined) {

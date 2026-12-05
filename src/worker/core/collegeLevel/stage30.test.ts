@@ -1,5 +1,4 @@
 import { assert, beforeEach, test } from "vitest";
-import { PLAYER } from "../../../common/constants.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
@@ -10,6 +9,7 @@ import type { Player } from "../../../common/types.ts";
 import { genRosters, makeSchools } from "./setup.ts";
 import { collegePreseason } from "./season.ts";
 import { enterDraft } from "./draftClass.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // College stage 30: a college player keeps a ratings row for every college
 // season, as pros do (Alex's stage 26 card), and the pro lists still count
@@ -47,7 +47,7 @@ test(
 			await idb.cache.players.add(p);
 		}
 		const before = new Map(
-			(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE))
+			(await collegeLevelPlayers())
 				.filter((p) => p.school)
 				.map((p) => [p.pid, structuredClone(p.ratings)]),
 		);
@@ -61,10 +61,7 @@ test(
 
 		let checked = 0;
 		let changed = 0;
-		for (const p of await idb.cache.players.indexGetAll(
-			"playersByTid",
-			PLAYER.COLLEGE,
-		)) {
+		for (const p of await collegeLevelPlayers()) {
 			const old = before.get(p.pid);
 			if (!old || !p.school) {
 				continue;
@@ -83,9 +80,7 @@ test(
 		assert.isAbove(changed, checked / 2);
 
 		// Off to the draft: the pro lists start at his draft row.
-		const p = (
-			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-		).find((p) => before.has(p.pid))!;
+		const p = (await collegeLevelPlayers()).find((p) => before.has(p.pid))!;
 		enterDraft(p, "Somewhere");
 		assert.strictEqual(p.draft.year, SEASON + 1);
 		const pro = proRatingsOnly(p);

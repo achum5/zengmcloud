@@ -5,7 +5,6 @@ import {
 import { assert, beforeEach, test } from "vitest";
 import { putCollegeLine } from "../../../test/college/collegeLines.ts";
 import { schoolTid } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import {
 	COLLEGE_BOX_STATS,
 	type School,
@@ -25,6 +24,7 @@ import {
 import { lineupOrder, playingTimeOf, schoolLineupAction } from "./lineup.ts";
 import { checkPromises, promiseTrust } from "./promises.ts";
 import { genRosters, makeSchools } from "./setup.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // Stage 11: a coach's own lineup, promises checked against it, and the
 // athletic director's NIL budget moving with winning.
@@ -60,9 +60,7 @@ const setUp = async (numSchools: number) => {
 };
 
 const rosterOf = async (sid: number) =>
-	(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).filter(
-		(p) => p.school?.sid === sid,
-	);
+	(await collegeLevelPlayers()).filter((p) => p.school?.sid === sid);
 
 test("lineup: best first, unless the school's coach set it", async () => {
 	const [s] = await setUp(4);

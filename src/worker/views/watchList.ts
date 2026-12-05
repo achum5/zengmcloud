@@ -4,7 +4,11 @@ import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import type { Player } from "../../common/types.ts";
-import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
+import {
+	collegeClassLabel,
+	isSchoolTid,
+	isCollegeTid,
+} from "../../common/college.ts";
 import { defineView, type ViewInput } from "../util/defineView.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { bySport } from "../../common/sportFunctions.ts";
@@ -125,13 +129,13 @@ const collegeWatchInfo = (
 ): CollegeWatchInfo => {
 	const season = g.get("season");
 	const inSchool =
-		raw.tid === PLAYER.COLLEGE &&
+		isCollegeTid(raw.tid) &&
 		raw.school !== undefined &&
 		raw.school.year0 <= season;
 	let classLabel;
 	if (inSchool) {
 		classLabel = collegeClassLabel({ collegeYear0: raw.school!.year0 }, season);
-	} else if (raw.tid === PLAYER.COLLEGE) {
+	} else if (isCollegeTid(raw.tid)) {
 		// A high school senior, signed or still being recruited.
 		classLabel = "HS";
 	} else if (raw.tid === PLAYER.RETIRED) {
