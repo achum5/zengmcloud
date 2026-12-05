@@ -904,6 +904,13 @@ export default defineView({
 			const college = await playerCollege(topStuff.pRaw);
 			if (college) {
 				const bySeason = new Map(college.rows.map((row) => [row.season, row]));
+				// (This season before his first game: the school he's at now.)
+				if (college.current && !bySeason.has(g.get("season"))) {
+					bySeason.set(g.get("season"), {
+						tid: schoolTid(college.current.sid),
+						abbrev: college.current.abbrev,
+					} as (typeof college.rows)[number]);
+				}
 				for (const r of topStuff.player.ratings as any[]) {
 					const row = bySeason.get(r.season);
 					if (row && !(r.tid >= 0)) {

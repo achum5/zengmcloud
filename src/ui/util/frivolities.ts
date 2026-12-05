@@ -323,9 +323,17 @@ export const collegeFrivolities: Partial<
 			"Best Players Without a Player of the Year",
 			"The best players who never won a Player of the Year award.",
 		),
+		collegeMost(
+			"progs",
+			"Best Progs",
+			"Largest single season ovr increases in college.",
+		),
 		collegeMost("rookies", "Best Freshmen", "The best freshman seasons."),
-		// (Best Progs and Career Progs wait for college players to keep a
-		// ratings row each college season: today they keep one, as prospects do.)
+		collegeMost(
+			"progs_career",
+			"Career Progs",
+			"The biggest improvements from first college season to peak.",
+		),
 		collegeMost(
 			"hall_of_good",
 			"Hall of Good",

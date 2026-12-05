@@ -425,9 +425,17 @@ export const collegePreseason = async () => {
 		}
 		// A year older: develop takes his age from his ratings' season. A
 		// recruited freshman's ratings are already his freshman ones
-		// (recruiting.ts).
+		// (recruiting.ts). Everyone else keeps last season's ratings and gets
+		// a new row for this one, as pros do (Alex's stage 26 card).
 		const signee = p.school.recruited && p.school.year0 === season;
-		p.ratings.at(-1)!.season = season;
+		const lastRow = p.ratings.at(-1)!;
+		if (signee || lastRow.season >= season || lastRow.season < season - 1) {
+			// (A signee's high school row, or a row that isn't last season's:
+			// it becomes this season's, as before.)
+			lastRow.season = season;
+		} else {
+			player.addRatingsRow(p);
+		}
 		if (!signee) {
 			await player.develop(p, 1, false, coachingLevels.get(p.school.sid));
 		}

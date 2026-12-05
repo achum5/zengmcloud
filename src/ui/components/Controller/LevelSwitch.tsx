@@ -289,6 +289,11 @@ const statsPageUrl = (
 			toCollege ? "college" : "regularSeason",
 		]);
 	}
+	if (idLoaded === "exportStats") {
+		return helpers.leagueUrl(
+			toCollege ? ["export_stats", "college"] : ["export_stats"],
+		);
+	}
 	if (idLoaded === "leagueDashboard") {
 		return helpers.leagueUrl(toCollege ? ["dashboard", "college"] : []);
 	}

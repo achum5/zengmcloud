@@ -1080,6 +1080,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["export_stats"],
+				collegePath: ["export_stats", "college"],
 				text: "Export Stats",
 			},
 			{

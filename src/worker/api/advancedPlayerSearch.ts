@@ -23,6 +23,7 @@ import { actualPhase } from "../util/actualPhase.ts";
 import { player } from "../core/index.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import { collegeSearchPlayers } from "../views/collegeAdvancedSearch.ts";
+import { proRatingsOnly } from "../util/proCollege.ts";
 
 const getPlayers = async (
 	// Ignored if seasonRange is set
@@ -36,6 +37,8 @@ const getPlayers = async (
 	statType: PlayerStatType = "perGame",
 	seasonRange?: [number, number],
 ) => {
+	// (Pro ratings rows only, not a college-level player's college seasons'.)
+	playersAll = playersAll.map(proRatingsOnly);
 	let tid: number | undefined;
 	if (tidInput !== undefined && tidInput < 0) {
 		// For draft prospets and free agents, use current status

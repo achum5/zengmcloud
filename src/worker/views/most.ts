@@ -27,7 +27,7 @@ import {
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { COLLEGE_MOST_TYPES, collegeMost } from "./collegeMost.ts";
-import { proCollege } from "../util/proCollege.ts";
+import { proCollege, proRatingsOnly } from "../util/proCollege.ts";
 import { schoolTid } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"most">) => {
@@ -159,10 +159,12 @@ const getMostXPlayers = async ({
 	const LIMIT = 100;
 	let playersAll: PlayersAll = [];
 
-	for await (const { value: p } of idb.league
+	for await (const { value: raw } of idb.league
 		.transaction("players")
 		.store.index("draft.year, retiredYear")
 		.iterate(IDBKeyRange.bound([-Infinity], [g.get("season") - 1, Infinity]))) {
+		// (His pro ratings rows only, not his college seasons'.)
+		const p = proRatingsOnly(raw);
 		if (filter !== undefined && !filter(p)) {
 			continue;
 		}

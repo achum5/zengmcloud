@@ -21,3 +21,33 @@ export const proCollege = (p: {
 	const s = g.get("schoolInfoCache")[p.school.sid];
 	return s ? { name: `${s.region} ${s.name}`, sid: p.school.sid } : plain;
 };
+
+// His ratings rows as the pro lists count them (Player Rankings, Advanced
+// Player Search): a college-level player keeps a row for every college season
+// since stage 30, but pro lists start at his draft row, as a prospect's do.
+// One still in school, or done without the pros, keeps only his latest row,
+// as before.
+export const proRatingsOnly = <
+	P extends {
+		ratings: { season: number }[];
+		draft: { year: number };
+		school?: { exit?: string };
+	},
+>(
+	p: P,
+): P => {
+	if (!p.school || p.ratings.length <= 1) {
+		return p;
+	}
+	const rows =
+		p.school.exit === "draft"
+			? p.ratings.filter((row) => row.season >= p.draft.year)
+			: [];
+	if (rows.length === p.ratings.length) {
+		return p;
+	}
+	return {
+		...p,
+		ratings: rows.length > 0 ? rows : p.ratings.slice(-1),
+	};
+};

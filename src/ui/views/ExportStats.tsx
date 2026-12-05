@@ -10,18 +10,19 @@ const genFilename = (
 	leagueName: string,
 	season: number | "all",
 	grouping: "averages" | "games",
+	college: boolean,
 ) => {
 	const filename = `${GAME_ACRONYM}_${leagueName.replaceAll(
 		/[^\da-z]/gi,
 		"_",
 	)}_${season}_${season === "all" ? "seasons" : "season"}_${
-		grouping === "averages" ? "Average_Stats" : "Game_Stats"
-	}`;
+		college ? "College_" : ""
+	}${grouping === "averages" ? "Average_Stats" : "Game_Stats"}`;
 
 	return `${filename}.csv`;
 };
 
-const ExportStats = ({ seasons }: View<"exportStats">) => {
+const ExportStats = ({ college, seasons }: View<"exportStats">) => {
 	const [status, setStatus] = useState<string | undefined>();
 
 	const handleSubmit = useCallback(async (event: SubmitEvent) => {
@@ -39,9 +40,13 @@ const ExportStats = ({ seasons }: View<"exportStats">) => {
 
 		let csvPromise;
 		if (grouping === "averages") {
-			csvPromise = toWorker("main", "exportPlayerAveragesCsv", season);
+			csvPromise = college
+				? toWorker("main", "exportCollegeAveragesCsv", season)
+				: toWorker("main", "exportPlayerAveragesCsv", season);
 		} else if (grouping === "games") {
-			csvPromise = toWorker("main", "exportPlayerGamesCsv", season);
+			csvPromise = college
+				? toWorker("main", "exportCollegeGamesCsv", season)
+				: toWorker("main", "exportPlayerGamesCsv", season);
 		} else {
 			setStatus("Invalid grouping selected");
 			return;
@@ -53,7 +58,7 @@ const ExportStats = ({ seasons }: View<"exportStats">) => {
 				toWorker("main", "getLeagueName", undefined),
 			]);
 
-			const filename = genFilename(leagueName, season, grouping);
+			const filename = genFilename(leagueName, season, grouping, college);
 
 			downloadFile(filename, data, "text/csv");
 
@@ -61,7 +66,7 @@ const ExportStats = ({ seasons }: View<"exportStats">) => {
 		} catch (error) {
 			setStatus(`Error: ${error.message}`);
 		}
-	}, []);
+	}, [college]);
 
 	const resetState = useCallback(() => {
 		setStatus(undefined);
@@ -77,7 +82,7 @@ const ExportStats = ({ seasons }: View<"exportStats">) => {
 				<a href="http://www.libreoffice.org/">LibreOffice Calc</a>.
 			</p>
 
-			<h2>Player Stats</h2>
+			<h2>{college ? "College Player Stats" : "Player Stats"}</h2>
 
 			<form className="row gx-2" onSubmit={handleSubmit}>
 				<div className="col-auto">

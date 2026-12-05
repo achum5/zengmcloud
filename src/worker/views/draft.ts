@@ -315,12 +315,14 @@ export default defineView({
 				// this device from the room (see canMutateFromView above).
 				if (canMutateFromView) {
 					for (const p of undraftedRaw) {
-						const season = p.ratings[0].season;
+						// (The last row: a college player who declared has a row for
+						// each college season, his draft row last.)
+						const season = p.ratings.at(-1)!.season;
 
 						if (season !== g.get("season") && g.get("phase") === PHASE.DRAFT) {
 							console.log("FIXING MESSED UP DRAFT CLASS");
 							console.log(season);
-							p.ratings[0].season = g.get("season");
+							p.ratings.at(-1)!.season = g.get("season");
 							await idb.cache.players.put(p);
 						}
 					}

@@ -65,6 +65,10 @@ import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts"
 import { canReleasePlayers } from "../../common/transactionPhases.ts";
 import { isGoldActive } from "../../common/isGoldActive.ts";
 import actions from "./actions.ts";
+import {
+	exportCollegeAveragesCsv,
+	exportCollegeGamesCsv,
+} from "./collegeExport.ts";
 import * as awardSettings from "./awardSettings.ts";
 import leagueFileUpload, {
 	decompressStreamIfNecessary,
@@ -8994,6 +8998,8 @@ const api = {
 		getExportFilename,
 		exportPlayerAveragesCsv,
 		exportPlayerGamesCsv,
+		exportCollegeAveragesCsv,
+		exportCollegeGamesCsv,
 		generateFace: generateFace2,
 		getAutoPlayPreview,
 		generateJerseyFace,

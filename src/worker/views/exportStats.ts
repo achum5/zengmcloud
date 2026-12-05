@@ -1,10 +1,21 @@
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { firstCollegeSeason } from "./collegeStats.ts";
 
 export default defineView({
 	id: "exportStats",
-	load: ({ updateEvents }) => {
-		if (updateEvents.has("firstRun") || updateEvents.has("newPhase")) {
+	// export_stats/college: the college level's stat lines and box scores
+	// (api/collegeExport.ts), from the first college season.
+	processInputs: (params: RouteParams<"exportStats">) => ({
+		college: params.level === "college" && !!g.get("collegeLevel"),
+	}),
+	load: ({ inputs, prevInputs, updateEvents }) => {
+		if (
+			updateEvents.has("firstRun") ||
+			updateEvents.has("newPhase") ||
+			inputs.college !== prevInputs?.college
+		) {
 			const options = [
 				{
 					key: "all",
@@ -13,7 +24,9 @@ export default defineView({
 			];
 
 			for (
-				let season = g.get("startingSeason");
+				let season = inputs.college
+					? firstCollegeSeason()
+					: g.get("startingSeason");
 				season <= g.get("season");
 				season++
 			) {
@@ -24,6 +37,7 @@ export default defineView({
 			}
 
 			return {
+				college: inputs.college,
 				seasons: options,
 			};
 		}

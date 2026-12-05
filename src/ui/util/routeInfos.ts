@@ -175,6 +175,7 @@ export const routeInfos = {
 	"/l/:lid/power_rankings/:season": "powerRankings",
 	"/l/:lid/power_rankings/:season/:playoffs": "powerRankings",
 	"/l/:lid/export_stats": "exportStats",
+	"/l/:lid/export_stats/:level": "exportStats",
 	"/l/:lid/player_feats": "playerFeats",
 	"/l/:lid/player_feats/:team": "playerFeats",
 	"/l/:lid/player_feats/:team/:season": "playerFeats",
