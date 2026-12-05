@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1031,
+		date: "2026-12-05",
+		text: "3D games: teammates out at the three-point line stop standing on top of each other. Two players no longer park in the same corner or stand a step apart up the sideline; they spread out as NBA players do, and if two end up close, one moves on within a second or so.",
+	},
+	{
 		n: 1030,
 		date: "2026-12-05",
 		text: "3D games: jersey necks are cut the way each real jersey's is, narrow and high ones included, with the trim all the way round. No more trim streaks running down the chest or skin showing through under the collar. Hawks, Celtics, Nets, Hornets and Bulls jerseys now have necks measured from real photos (press Apply Team Info in League Settings to get them).",

@@ -37,6 +37,36 @@ const COMMIT = 2;
 // men inside each other).
 const BODY_GAP = 1.75;
 const BODY_SIG = 0.3;
+// Two mates off the ball out at the arc (one of them this far from the rim,
+// ft, or more) don't stand on top of each other: NBA men out there were
+// within 6 ft of each other a second or more 7.7 times a set ten minutes,
+// two seconds 0.95 (21 SportVU games, set half court, not after a shot);
+// ours, two in a corner, stood up the sideline from each other, 19.6 and
+// 4.5. Near each other (`near` ft) this long (tenths), each moves on off
+// the other - out of `room` ft by the end of his next move, the more the
+// nearer (`w`, in logits a foot squared). And the formation lays them
+// apart the same way, as NBA men were at the catch (FORM_OUT).
+const LINGER_OUT = {
+	rout: 20,
+	near: 6,
+	after: 3,
+	room: 7,
+	w: 1,
+};
+// (The formation's: by how far from a mate off the ball at the catch, ft,
+// every `step` out to `max`, in logits - fitted, a round at a time, to the
+// NBA men's at their catches, 21 games: within 6 ft 0.5% of those pairs,
+// ours 1.6%.)
+const FORM_OUT = {
+	rout: 20,
+	step: 0.5,
+	max: 12,
+	oo: [
+		-2.891, -2.891, -2.891, -2.891, -2.891, -2.514, -1.863, -1.604, -1.604,
+		-1.604, -1.46, -1.297, -1.065, -0.889, -0.75, -0.657, -0.655, -0.65, -0.571,
+		-0.5, -0.467, -0.398, -0.367, -0.367, 0.0,
+	],
+};
 // (A pass is caught at least this far inside the lines, ft.)
 const CATCH_IN = 1;
 // (How tightly a screen he is to set is kept to, ft.)
@@ -1272,6 +1302,34 @@ export const playLearned = (
 				q,
 				pre,
 			);
+			// (Out at the arc, not laid on top of a mate who will be off the
+			// ball then too.)
+			const FO = cfg.formOut ?? FORM_OUT;
+			if (FO.oo.length > 1) {
+				const top = FO.oo.length - 1;
+				for (let o = 0; o < 5; o++) {
+					if (!placed[o] || o === pre) {
+						continue;
+					}
+					const ox = endk[2 * o]!;
+					const oy = endk[2 * o + 1]!;
+					const ro = Math.hypot(ox - RIM_X, oy - RIM_Y);
+					for (let cell = 0; cell < lg.length; cell++) {
+						const cx = (Math.floor(cell / ny) + 0.5) * gw;
+						const cy = ((cell % ny) + 0.5) * gw;
+						const e = Math.hypot(cx - ox, cy - oy);
+						if (
+							e < FO.max &&
+							Math.max(ro, Math.hypot(cx - RIM_X, cy - RIM_Y)) >= FO.rout
+						) {
+							const u = Math.min(top - 1e-6, e / FO.step);
+							const b = Math.floor(u);
+							lg[cell] =
+								lg[cell]! + FO.oo[b]! + (FO.oo[b + 1]! - FO.oo[b]!) * (u - b);
+						}
+					}
+				}
+			}
 			const cell = pickFrom(lg, rng);
 			endk[2 * q] = Math.min(
 				46.5,
@@ -1364,6 +1422,11 @@ export const playLearned = (
 	const keep = new Float64Array(K);
 	const pairs = new Float64Array(K);
 	const PR = cfg.pairRoom;
+	const LO = { ...LINGER_OUT, ...cfg.lingerOut };
+	const LW = LO.w;
+	// (Since what tenth each two mates off the ball, one out at the arc,
+	// have been near each other; -1 not.)
+	const closeSince = new Int32Array(100).fill(-1);
 	// (The farthest out each keeps a man, ft.)
 	const spotKeepMax = Math.max(0, ...(cfg.spotKeep?.[kind] ?? []));
 	const catchKeepMax = Math.max(0, ...(cfg.catchKeep ?? []));
@@ -1473,6 +1536,28 @@ export const playLearned = (
 			}
 		}
 		S.XY.set(gen.subarray(t * 20, (t + AHEAD + 1) * 20), t * 20);
+		for (let a = 0; LW > 0 && a < 10; a++) {
+			for (let b = a + 1; b < 10; b++) {
+				const ax = gen[(t * 10 + a) * 2]!;
+				const ay = gen[(t * 10 + a) * 2 + 1]!;
+				const bx = gen[(t * 10 + b) * 2]!;
+				const by = gen[(t * 10 + b) * 2 + 1]!;
+				const on =
+					off[a] &&
+					off[b] &&
+					a !== holder &&
+					b !== holder &&
+					Math.hypot(ax - bx, ay - by) < LO.near &&
+					Math.max(
+						Math.hypot(ax - RIM_X, ay - RIM_Y),
+						Math.hypot(bx - RIM_X, by - RIM_Y),
+					) >= LO.rout;
+				const was = closeSince[a * 10 + b]!;
+				const now = on ? (was < 0 ? t : was) : -1;
+				closeSince[a * 10 + b] = now;
+				closeSince[b * 10 + a] = now;
+			}
+		}
 		S.B.set(gball.subarray(t * 3, t * 3 + 3), t * 3);
 		S.BV[t * 2] = back(gball, 3, t, 0);
 		S.BV[t * 2 + 1] = back(gball, 3, t, 1);
@@ -1651,6 +1736,28 @@ export const playLearned = (
 							pairs[k] =
 								pairs[k]! +
 								(tab[b]! + (tab[b + 1]! - tab[b]!) * (u - b)) / AHEAD;
+						}
+					}
+				}
+			}
+			// (Out at the arc, stood on top of a mate off the ball a while: he
+			// moves on off him.)
+			if (LW > 0 && off[i] && i !== holder) {
+				for (let j = 0; j < 10; j++) {
+					const since = closeSince[i * 10 + j]!;
+					if (j === i || since < 0 || t - since < LO.after) {
+						continue;
+					}
+					const jx = wayAt(j, t + AHEAD, 0) - x0;
+					const jy = wayAt(j, t + AHEAD, 1) - y0;
+					const ax = jx * c + jy * s;
+					const ay = -jx * s + jy * c;
+					for (let k = 0; k < K; k++) {
+						const dx = C4[k * 8 + 2 * (AHEAD - 1)]! - ax;
+						const dy = C4[k * 8 + 2 * (AHEAD - 1) + 1]! - ay;
+						const into = LO.room - Math.sqrt(dx * dx + dy * dy);
+						if (into > 0) {
+							pairs[k] = pairs[k]! - (LW * into * into) / 2;
 						}
 					}
 				}
