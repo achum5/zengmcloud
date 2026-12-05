@@ -12,6 +12,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1055,
+		date: "2026-12-05",
+		text: "Player pictures now show each team's real collar shape: a V-neck is a V, a round neck is round, a square-cut neck is square, matched to that year's real jersey. The collar still sits at the same height on the neck as before. If a team's collar looks unchanged, the league owner can press Apply Team Info in League Settings.",
+	},
+	{
+		n: 1054,
+		date: "2026-12-05",
+		text: "Opening a league you haven't played since this week's college updates can take a while in a big league, because the game rebuilds how it finds your saved box scores and players. The league list now says \"Updating league data, keep the app open\" while that runs. Closing the app in the middle starts it over, so let it finish once and it won't happen again.",
+	},
+	{
 		n: 1053,
 		date: "2026-12-05",
 		text: "If a league sits loading after you tap Play, a Copy log button now shows up on the league list after a few seconds (and on the error page if it fails). Send what it copies to the league's owner so the problem can be found. A league that hits a passing Safari storage hiccup while opening now tries again once by itself.",

@@ -2040,6 +2040,7 @@ const migrate = async ({
 		if (oldVersion === 84) {
 			db.deleteObjectStore("collegeAlumni" as any);
 		}
+		loadLog("v85 players school.deathYear index");
 		transaction
 			.objectStore("players")
 			.createIndex("school.deathYear", "school.deathYear");
@@ -2114,6 +2115,7 @@ const migrate = async ({
 	// ball in a season found by his freshman season.
 	if (oldVersion < 92) {
 		loadLog("v92 players school.year0 index");
+		slowUpgrade();
 		const playersStore = transaction.objectStore("players");
 		createSchoolYear0Index(playersStore);
 		if (oldVersion >= 83) {
@@ -2136,7 +2138,9 @@ const migrate = async ({
 	// (A real league always has both stores; some upgrade tests build only
 	// the stores they look at.)
 	if (oldVersion < 93 && db.objectStoreNames.contains("games")) {
+		// (Three passes over every saved box score: minutes in a big league.)
 		loadLog("v93 games store college indexes");
+		slowUpgrade();
 		const gamesStore = transaction.objectStore("games");
 		createCollegeGamesIndexes(gamesStore);
 		if (db.objectStoreNames.contains(LEGACY_COLLEGE_GAMES as any)) {

@@ -11,6 +11,13 @@ import {
 // A day: an old failure isn't worth offering any more.
 const recent = (log: LoadLog) => Date.now() - log.started < 24 * 60 * 60 * 1000;
 
+// The database upgrade started and hasn't been saved yet: it builds its new
+// indexes over every saved box score and player, which takes minutes in a big
+// league, and closing the app starts it over.
+const upgrading = (log: LoadLog) =>
+	log.lines.some((line) => / upgrade \d+ -> \d+$/.test(line)) &&
+	!log.lines.some((line) => /upgrade (saved|aborted|failed)/.test(line));
+
 // How long a league may take to open before Copy log is offered.
 const SLOW_MS = 8000;
 
@@ -75,7 +82,11 @@ export const LoadLogButton = ({ loading }: { loading: boolean }) => {
 	return (
 		<div className="d-flex align-items-center gap-2 mb-3">
 			<span className="text-body-secondary">
-				{stuck ? "Still loading" : "Last league didn't open"}
+				{stuck
+					? upgrading(log)
+						? "Updating league data, keep the app open"
+						: "Still loading"
+					: "Last league didn't open"}
 			</span>
 			<CopyButton log={log} />
 		</div>

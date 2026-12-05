@@ -16,6 +16,7 @@ import {
 	legibleBands,
 	pictureAt,
 	placeMark,
+	portraitCutOf,
 	portraitJerseySvg,
 	portraitOf,
 } from "./portraitJersey.ts";
@@ -417,5 +418,38 @@ describe("portraitJersey", () => {
 		);
 		assert.isUndefined(portraitJerseyKey(DEFAULT_TEAM_COLORS, DEFAULT_JERSEY));
 		assert.isUndefined(portraitJerseyKey(undefined, undefined));
+	});
+});
+
+describe("portraitCutOf", () => {
+	const plainBottom = portraitCutOf(undefined).neckPts.at(-1)![1];
+	const neck = (width: number, depth: number, round: number) => ({
+		width,
+		depth,
+		round,
+		point: depth,
+		pointIn: 0.04,
+		back: 0.036,
+		trim: 1,
+	});
+	test("a real neck is cut to its own shape, as deep as faces.js's", () => {
+		const shallow = portraitCutOf(neck(0.44, 0.045, 1.3)).neckPts;
+		const deep = portraitCutOf(neck(0.376, 0.0895, 1.07)).neckPts;
+		for (const pts of [shallow, deep]) {
+			assert.closeTo(pts.at(-1)![1], plainBottom, 0.01);
+			assert.isTrue(pts.every(([, y]) => y <= plainBottom + 0.01));
+		}
+		// (The deep V narrower than the wide shallow one.)
+		assert.isAbove(deep[0]![0], shallow[0]![0]);
+		// (A V straighter than a squarer cut halfway out.)
+		const square = portraitCutOf(neck(0.376, 0.0895, 3)).neckPts;
+		const at = (pts: readonly (readonly [number, number])[]) =>
+			pts.reduce((best, p) =>
+				Math.abs(p[0] - (pts[0]![0] + 200) / 2) <
+				Math.abs(best[0] - (pts[0]![0] + 200) / 2)
+					? p
+					: best,
+			)[1];
+		assert.isAbove(at(square), at(deep));
 	});
 });
