@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1060,
+		date: "2026-12-05",
+		text: "Score bugs: THE DIFF on the Cavaliers' bug now shows the Cavs' own lead on the road too, the way their TV does. It used to show the home team's, so Cleveland up 14-12 at OKC read -2.",
+	},
+	{
 		n: 1059,
 		date: "2026-12-05",
 		text: "Nightly Recap: starting a recap over, or the page reloading it, no longer throws away the game it was getting ready. Before, the GAME RECAP card could sit for a minute or more on a phone while the game was set up again from scratch. Now it picks up where it left off.",

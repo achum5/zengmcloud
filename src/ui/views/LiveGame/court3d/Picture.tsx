@@ -115,6 +115,7 @@ export const bugTeamOf = (
 	pts: number,
 	bt:
 		| {
+				tid?: number;
 				timeouts?: number;
 				won?: number;
 				lost?: number;
@@ -125,6 +126,7 @@ export const bugTeamOf = (
 	standing?: { rank: number; conf: string },
 ): CustomBugTeam | undefined =>
 	t && {
+		tid: bt?.tid,
 		abbrev: t.abbrev,
 		region: t.region,
 		name: t.name,

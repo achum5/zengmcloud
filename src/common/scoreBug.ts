@@ -761,9 +761,17 @@ export const scoreBugForGame = (
 	teams: { tid: number; scoreBug?: ScoreBugStyle }[],
 	userTid: number | undefined,
 ): ScoreBugStyle | null => {
-	const mine = teams.find((t) => t.tid === userTid);
-	return mine?.scoreBug ?? teams[0]?.scoreBug ?? league ?? null;
+	const mine = teams.find((t) => t.tid === userTid && t.scoreBug);
+	const own = mine ?? (teams[0]?.scoreBug ? teams[0] : undefined);
+	return own ? ownBug(own) : (league ?? null);
 };
+
+// A team's own bug on its own broadcast: the lead it shows is that team's
+// (see ScoreBugStyle.ownTid).
+const ownBug = (t: { tid: number; scoreBug?: ScoreBugStyle }) => ({
+	...t.scoreBug!,
+	ownTid: t.tid,
+});
 
 // A GAME ON ITS TEAMS' OWN BROADCASTS, either one to watch it on: each
 // team's bug (its own, or the league's - null for the default), home first,
@@ -783,13 +791,30 @@ export const localBroadcasts = (
 	if (teams.length !== 2 || !teams.some((t) => t.scoreBug)) {
 		return undefined;
 	}
-	const bugs = teams.map((t) => ({
-		tid: t.tid,
-		scoreBug: t.scoreBug ?? league ?? null,
-	}));
-	if (JSON.stringify(bugs[0]!.scoreBug) === JSON.stringify(bugs[1]!.scoreBug)) {
+	if (
+		JSON.stringify(teams[0]!.scoreBug ?? league ?? null) ===
+		JSON.stringify(teams[1]!.scoreBug ?? league ?? null)
+	) {
 		return undefined;
 	}
+	const bugs = teams.map((t) => ({
+		tid: t.tid,
+		scoreBug: t.scoreBug ? ownBug(t) : (league ?? null),
+	}));
 	const mine = teams.find((t) => t.tid === userTid && t.scoreBug);
 	return { tid: (mine ?? teams[0]!).tid, bugs };
+};
+
+// THE LEAD A BUG SHOWS ("homeLead"), signed ("+2", "-2", "0"): on a team's
+// own broadcast (`ownTid`) that team's, home or away - the way a team's TV
+// shows its own margin - the home team's otherwise.
+export const leadText = (
+	ownTid: number | undefined,
+	away: { tid?: number; pts?: number } | undefined,
+	home: { tid?: number; pts?: number } | undefined,
+) => {
+	const awayOwn = ownTid !== undefined && away?.tid === ownTid;
+	const lead =
+		((awayOwn ? away : home)?.pts ?? 0) - ((awayOwn ? home : away)?.pts ?? 0);
+	return lead > 0 ? `+${lead}` : String(lead);
 };

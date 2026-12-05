@@ -4095,6 +4095,9 @@ export type ScoreBugStyle = {
 	// black, say.
 	teamColors?: Record<string, string[]>;
 	pieces: ScoreBugPiece[];
+	// Set when a game carries a team's own bug (never in a looks file): the
+	// team whose broadcast it is, whose lead "homeLead" shows.
+	ownTid?: number;
 };
 // A NATIONAL NETWORK: the biggest game on each of its nights carries its
 // score bug, over any team's - and in the playoffs, every game of the
@@ -4159,7 +4162,9 @@ export type ScoreBugShow =
 	// Shown only while that side is in the bonus: `text`, or BONUS.
 	| "awayBonus"
 	| "homeBonus"
-	// The home team's lead, signed (+4, -4, 0): `text` with {n}, or the number.
+	// The broadcast's team's lead, signed (+4, -4, 0): `text` with {n}, or the
+	// number - on a team's own bug that team's (see ownTid), the home team's
+	// otherwise.
 	| "homeLead"
 	// In the playoffs, the series as it stands ("Game 3 · BOS leads 2-1",
 	// smaller if longer than its `text` or `letters`); otherwise its `text`.

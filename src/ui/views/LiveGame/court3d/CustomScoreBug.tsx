@@ -11,6 +11,7 @@ import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import type { ScoreBugPiece, ScoreBugStyle } from "../../../../common/types.ts";
 import {
 	dayText,
+	leadText,
 	ordinalSuffix,
 	recordText,
 } from "../../../../common/scoreBug.ts";
@@ -27,6 +28,7 @@ import { priorityOf, roomOf, settleBug } from "./fitText.ts";
 // `sample`.
 
 export type CustomBugTeam = BugTeam & {
+	tid?: number;
 	region?: string;
 	name?: string;
 	// Where it stands in its conference going in, and which ("East").
@@ -583,8 +585,7 @@ export const CustomScoreBug = ({
 				fit = true;
 				break;
 			case "homeLead": {
-				const lead = (home?.pts ?? 0) - (away?.pts ?? 0);
-				const n = lead > 0 ? `+${lead}` : String(lead);
+				const n = leadText(style.ownTid, away, home);
 				inner = p.text === undefined ? n : p.text.replace("{n}", n);
 				fit = true;
 				break;
