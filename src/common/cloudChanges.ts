@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1056,
+		date: "2026-12-05",
+		text: "Live games: the team bar above the 3D court is gone, along with the \"Watching ...'s live sim\" line, so the game sits right under the scores. Watching a league mate's game, Leave is now on the court with its other buttons (tap the picture to bring them up).",
+	},
+	{
 		n: 1055,
 		date: "2026-12-05",
 		quiet: true,

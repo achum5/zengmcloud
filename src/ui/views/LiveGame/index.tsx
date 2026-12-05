@@ -21,7 +21,6 @@ import {
 } from "react";
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { useHideTitleBar } from "../../components/TeamBanner.tsx";
-import { MatchupLine } from "./MatchupLine.tsx";
 import WatchMenu, {
 	type BroadcastPick,
 	type FollowTeam,
@@ -3476,41 +3475,45 @@ export const LiveGame = (props: View<"liveGame">) => {
 
 	const matchupLine = hasMatchupLine(boxScore.current);
 
+	// Leaving a league-mate's game. Leaving unmounts this page, which fires
+	// onLiveSimOver and releases the spoiler hold - so results appear
+	// immediately, which is the deliberate trade for being able to go and do
+	// something else. The header pill is the way back in while the game is
+	// still running.
+	//
+	// setDirty first: this button IS the confirmation, and the blocker's
+	// warning ("play-by-play results will not be available") is not even true
+	// for a viewer, who can rejoin. Every OTHER way off the page still asks.
+	const leaveButton = isFollower ? (
+		<button
+			className={
+				gamecast ? "btn btn-sm btn-light-bordered" : "btn btn-sm btn-light"
+			}
+			type="button"
+			title="Stop watching and show results"
+			onClick={() => {
+				setDirty(false);
+				void realtimeUpdate([], helpers.leagueUrl(["daily_schedule"]));
+			}}
+		>
+			Leave
+		</button>
+	) : null;
+
 	// Needs to return actual div, not fragment, for AutoAffix!!!
 	return (
 		<div>
 			{confetti.display ? <Confetti colors={confetti.colors} /> : null}
 
-			{matchupLine && boxScore.current.gid >= 0 ? (
-				<MatchupLine boxScore={boxScore.current} />
-			) : null}
-
 			{/* A follower was navigated here by someone else's sim, so there has to
-			    be a way out. Leaving unmounts this page, which fires onLiveSimOver
-			    and releases the spoiler hold - so results appear immediately, which
-			    is the deliberate trade for being able to go and do something else.
-			    The header pill is the way back in while the game is still running.
-
-			    setDirty first: this button IS the confirmation, and the blocker's
-			    warning ("play-by-play results will not be available") is not even
-			    true for a viewer, who can rejoin. Every OTHER way off the page
-			    still asks. */}
-			{isFollower ? (
+			    be a way out (see leaveButton) - in the tabbed layout on the court
+			    with its other controls, here otherwise. */}
+			{isFollower && !gamecast ? (
 				<div className="d-flex align-items-center mb-2">
 					<span className="text-body-secondary me-2">
 						Watching {mpLiveBroadcast?.byName ?? "a league-mate"}'s live sim
 					</span>
-					<button
-						className="btn btn-sm btn-light"
-						type="button"
-						title="Stop watching and show results"
-						onClick={() => {
-							setDirty(false);
-							void realtimeUpdate([], helpers.leagueUrl(["daily_schedule"]));
-						}}
-					>
-						Leave
-					</button>
+					{leaveButton}
 				</div>
 			) : null}
 
@@ -3559,7 +3562,9 @@ export const LiveGame = (props: View<"liveGame">) => {
 								: undefined
 						}
 						controls={
-							!locked ? (
+							locked ? (
+								leaveButton
+							) : (
 								<div className="d-flex align-items-center gap-1">
 									{reelButtons && court3d ? (
 										// (A player's highlights: back and on through
@@ -3592,7 +3597,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 										</>
 									)}
 								</div>
-							) : null
+							)
 						}
 						header={
 							boxScore.current.replay && !matchupLine ? (
@@ -3843,7 +3848,8 @@ export const LiveGame = (props: View<"liveGame">) => {
 	);
 };
 
-// The matchup in place of the title bar (see MatchupLine).
+// A basketball game between two teams: no title bar (the 3D court's
+// pregame board names the game) and no "Replay" label.
 const hasMatchupLine = (boxScore: any) =>
 	__SPORT === "basketball" &&
 	Array.isArray(boxScore?.teams) &&
