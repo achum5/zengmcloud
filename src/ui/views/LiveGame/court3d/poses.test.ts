@@ -314,7 +314,7 @@ describe("3D poses", () => {
 		assert.isAbove(tall.head.u, short.head.u);
 	});
 
-	test("his head about a seventh of him, a little over a real man's", () => {
+	test("his head about a sixth and a half of him, a little over a real man's", () => {
 		for (const hgt of [72, 78, 84]) {
 			const b = bodyOf(hgt);
 			const sk = skeleton(b, poseAt("easy", 0));
@@ -323,8 +323,8 @@ describe("3D poses", () => {
 			const crown = sk.head.u + b.headR * 1.375;
 			const chin = sk.head.u - b.headR * 1.075;
 			const share = (crown - chin) / crown;
-			assert.isAbove(share, 1 / 8, `${hgt}`);
-			assert.isBelow(share, 1 / 6.5, `${hgt}`);
+			assert.isAbove(share, 1 / 7, `${hgt}`);
+			assert.isBelow(share, 1 / 6.2, `${hgt}`);
 		}
 	});
 

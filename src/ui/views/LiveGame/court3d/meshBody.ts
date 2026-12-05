@@ -1488,7 +1488,7 @@ export const ownArm = (l: Limb, upper: number, fore: number): Limb => {
 // perched on the end of it - and so much as thick as the mesh's own: a
 // little under, as a man's neck is under his head (see poses.ts ATHLETE).
 const NECK_UNDER = 0.2;
-const NECK_GIRTH = 0.95;
+const NECK_GIRTH = 0.98;
 export const poseBones = (
 	sk: Skeleton,
 	body: Body,

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1048,
+		date: "2026-12-05",
+		text: "3D games: players' heads are a little bigger again, about a sixth and a half of their height (they were a seventh), with their hair, beards and faces growing along with them and a slightly fuller neck.",
+	},
+	{
 		n: 1047,
 		date: "2026-12-05",
 		text: "League Settings has a new Apply Player Photos button: it puts the photos and faces from Player Photos in Global Settings on the players of a league you already have (before, they only went into new leagues).",

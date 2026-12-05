@@ -59,7 +59,7 @@ def azim(p):
 # `neck`; meshBody.ts NECK_GIRTH): his head smaller on the same body, so in
 # these units his neck and shoulders are bigger and further down.
 OLD = dict(head=0.084, neck=0.056, girth=1.2)
-NOW = dict(head=0.0525, neck=0.056, girth=0.95)
+NOW = dict(head=0.057, neck=0.056, girth=0.98)
 UNIT = 400.0 / 2.45  # (units a head radius: crown to chin 400, 2.45 of them)
 JOINT = 0.15 * UNIT  # (his head's joint so far under its middle)
 GROW = OLD['head'] / NOW['head']
