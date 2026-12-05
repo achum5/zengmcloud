@@ -35,7 +35,7 @@ const SchoolInfoApply = ({ disabled }: { disabled: boolean }) => {
 				title="School and conference names, colors and logos from School Info in Global Settings"
 				onClick={async () => {
 					const proceed = await confirm(
-						"Replace this league's school and conference names, colors and logos with School Info's?",
+						"Replace this league's school and conference names, colors and logos (and rivalries, if it has them) with School Info's?",
 						{ okText: "Apply School Info" },
 					);
 					if (!proceed) {
@@ -43,14 +43,14 @@ const SchoolInfoApply = ({ disabled }: { disabled: boolean }) => {
 					}
 					setBusy(true);
 					try {
-						const { schools, conferences } = await toWorker(
+						const { schools, conferences, rivalries } = await toWorker(
 							"main",
 							"applySchoolInfoNow",
 							undefined,
 						);
 						showNotification({
 							type: "success",
-							text: `School Info applied to ${schools} ${schools === 1 ? "school" : "schools"} and ${conferences} ${conferences === 1 ? "conference" : "conferences"}.`,
+							text: `School Info applied to ${schools} ${schools === 1 ? "school" : "schools"} and ${conferences} ${conferences === 1 ? "conference" : "conferences"}${rivalries > 0 ? `, ${rivalries} ${rivalries === 1 ? "rivalry" : "rivalries"}` : ""}.`,
 						});
 					} catch (error) {
 						showNotification({

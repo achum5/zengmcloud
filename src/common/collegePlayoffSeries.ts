@@ -86,8 +86,25 @@ export const bracketOrder = (size: number) => {
 	return order;
 };
 
-const isEmpty = (slot: BracketSlot) =>
-	slot.sid === undefined && slot.from === undefined;
+// Nobody: an empty slot, or the winner of a game between nobodies (a
+// ladder bracket's top seeds sit out its first rounds,
+// collegeLevel/postseason.ts).
+export const isEmptyIn = (
+	bracket: Pick<CollegeBracket, "rounds">,
+	slot: BracketSlot,
+): boolean => {
+	if (slot.sid !== undefined) {
+		return false;
+	}
+	if (!slot.from) {
+		return true;
+	}
+	const source = bracket.rounds[slot.from.round]?.[slot.from.game];
+	return (
+		!source ||
+		(isEmptyIn(bracket, source.slots[0]) && isEmptyIn(bracket, source.slots[1]))
+	);
+};
 
 // A bracket as the college level plays it (postseason.ts, or put back
 // together from season rows below) as a playoffSeries row.
@@ -127,6 +144,12 @@ export const collegePlayoffRow = (
 	): Matchup | undefined => {
 		const [a, b] = game.slots;
 		const gids = game.gid !== undefined ? [game.gid] : undefined;
+		const isEmpty = (slot: BracketSlot) => isEmptyIn(bracket, slot);
+		if (isEmpty(a) && isEmpty(b)) {
+			// Nobody (a ladder's top seed's earlier bye): a place kept in the
+			// bracket, drawn empty.
+			return { home: { tid: -1, cid: -1, seed: 0, won: 0 } };
+		}
 		if (isEmpty(a) || isEmpty(b)) {
 			// A bye.
 			const slot = isEmpty(a) ? b : a;
@@ -252,6 +275,15 @@ export const collegePlayoffRow = (
 		if (placing?.some((round) => round.length > 0)) {
 			college.placing = placing;
 		}
+	}
+	const nights = bracket.rounds.map(
+		(games) => [games[0]?.day ?? 0, games.at(-1)?.day ?? 0] as [number, number],
+	);
+	if (nights.length > 0 && nights.every(([a, b]) => a > 0 && b > 0)) {
+		college.nights = nights;
+	}
+	if (bracket.campusRounds !== undefined) {
+		college.campusRounds = bracket.campusRounds;
 	}
 	if (bracket.champion !== undefined) {
 		college.champion = schoolTid(bracket.champion);

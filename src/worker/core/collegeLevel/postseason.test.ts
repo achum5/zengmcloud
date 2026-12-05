@@ -3,13 +3,9 @@ import { assert, test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { makeSchools } from "./setup.ts";
-import { bracketOrder, makeEvents } from "./postseason.ts";
-import {
-	EVENT_FIRST_DAY,
-	EVENT_LAST_DAY,
-	makeCollegeSchedule,
-	NUM_GAMES,
-} from "./schedule.ts";
+import { bracketOrder, ladderSlots, makeEvents } from "./postseason.ts";
+import { makeCollegeSchedule, NUM_GAMES } from "./schedule.ts";
+import { collegeCalendar } from "./calendar.ts";
 
 test("bracket order: 1 v last, and the top two seeds meet only in the final", () => {
 	assert.deepEqual(bracketOrder(4), [1, 4, 2, 3]);
@@ -23,7 +19,8 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 	resetG();
 	const { confs, schools } = makeSchools();
 	g.setWithoutSavingToDB("collegeConfs", confs);
-	const { brackets, eventGames } = makeEvents(schools, 2026);
+	const { brackets, eventDays } = makeEvents(schools, 2026);
+	const { thanksgiving } = collegeCalendar(2026);
 	assert.isAbove(brackets.length, 20);
 	const seen = new Set<number>();
 	const cidOf = new Map(schools.map((s) => [s.sid, s.cid]));
@@ -37,14 +34,15 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 		for (const round of bracket.rounds) {
 			assert.strictEqual(round.length, sids.length / 2);
 			for (const game of round) {
-				assert.isAtLeast(game.day, EVENT_FIRST_DAY);
-				assert.isAtMost(game.day, EVENT_LAST_DAY);
+				// Thanksgiving week or the week before.
+				assert.isAtLeast(game.day, thanksgiving - 7);
+				assert.isAtMost(game.day, thanksgiving + 3);
 			}
 		}
 		for (const sid of sids) {
 			assert.isFalse(seen.has(sid));
 			seen.add(sid);
-			assert.strictEqual(eventGames.get(sid), bracket.rounds.length);
+			assert.strictEqual(eventDays.get(sid)!.length, bracket.rounds.length);
 		}
 		assert.strictEqual(
 			new Set(sids.map((sid) => cidOf.get(sid))).size,
@@ -52,21 +50,40 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 		);
 	}
 
-	// The rest of the schedule makes up a full season, and leaves Feast Week
-	// to the events.
-	const schedule = makeCollegeSchedule(schools, 0, eventGames);
+	// The rest of the schedule makes up a full season around the event
+	// nights.
+	const schedule = makeCollegeSchedule(schools, 2026 * 100000, eventDays);
 	const games = new Map<number, number>();
 	for (const game of schedule) {
 		for (const sid of [game.homeTid, game.awayTid].map(sidOfTid)) {
 			games.set(sid, (games.get(sid) ?? 0) + 1);
+			const days = eventDays.get(sid) ?? [];
+			assert.isFalse(days.some((day) => Math.abs(day - game.day) <= 1));
 		}
-		assert.isFalse(game.day >= EVENT_FIRST_DAY && game.day <= EVENT_LAST_DAY);
 	}
 	let full = 0;
 	for (const s of schools) {
-		if ((games.get(s.sid) ?? 0) + (eventGames.get(s.sid) ?? 0) === NUM_GAMES) {
+		if (
+			(games.get(s.sid) ?? 0) + (eventDays.get(s.sid)?.length ?? 0) ===
+			NUM_GAMES
+		) {
 			full += 1;
 		}
 	}
-	assert.isAbove(full / schools.length, 0.97);
+	assert.isAtLeast(full, schools.length - 1);
+});
+
+test("ladder brackets: top 4 straight to the quarterfinals", () => {
+	// 16 teams (Big 12 style): 9-16 play first, 5-8 next, 1-4 in the
+	// quarterfinals.
+	const slots = ladderSlots(16, 5);
+	assert.strictEqual(slots.length, 32);
+	assert.deepEqual(slots.slice(0, 8), [1, 0, 0, 0, 8, 0, 9, 16]);
+	// 15 teams (Big Ten): seed 9 waits a round, 10-15 play first.
+	const fifteen = ladderSlots(15, 5);
+	assert.deepEqual(fifteen.slice(4, 8), [8, 0, 9, 0]);
+	assert.sameMembers(
+		fifteen.filter((seed) => seed > 0),
+		Array.from({ length: 15 }, (_, i) => i + 1),
+	);
 });

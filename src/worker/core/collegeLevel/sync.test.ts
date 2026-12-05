@@ -98,5 +98,8 @@ test("a full schedule: 31 games each, nobody twice on a day", () => {
 	const counts = [...games.values()];
 	assert.strictEqual(games.size, schools.length);
 	assert.isAtLeast(Math.min(...counts), 29);
-	assert.isAtMost(Math.max(...counts), 31);
+	// (An odd number of schools: one plays a 32nd game, as the 2026-27 limit
+	// allows.)
+	assert.isAtMost(Math.max(...counts), 32);
+	assert.isAtMost(counts.filter((n) => n > 31).length, 1);
 });
