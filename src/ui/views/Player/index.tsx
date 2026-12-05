@@ -36,6 +36,66 @@ import { ratingChangeClass } from "./ratingChangeClass.ts";
 
 const NO_AWARDS = new Map();
 
+// A college player's NIL by season, in the shape of a pro's Salaries.
+const NilSection = ({
+	awards,
+	pid,
+	rows,
+}: {
+	awards: View<"player">["player"]["awards"];
+	pid: number;
+	rows: NonNullable<View<"player">["college"]>["nil"];
+}) => (
+	<HideableSection title="NIL">
+		<DataTable
+			className="datatable-negative-margin-top mb-3"
+			cols={getCols(["Year", "Team", "Amount"], {
+				Team: { title: "School" },
+			})}
+			defaultSort={[0, "asc"]}
+			footer={{
+				data: [
+					"Total",
+					null,
+					helpers.formatCurrency(
+						rows.reduce((sum, row) => sum + row.amount, 0) / 1000,
+						"M",
+					),
+				],
+			}}
+			hideAllControls
+			name="Player:NIL"
+			rows={rows.map((row, i) => ({
+				key: i,
+				data: [
+					{
+						searchValue: row.season,
+						sortValue: i,
+						value: (
+							<>
+								<SeasonLink pid={pid} season={row.season} />{" "}
+								<SeasonIcons season={row.season} awards={awards} />
+							</>
+						),
+					},
+					wrappedTeamAbbrevLink({
+						tid: row.tid,
+						abbrev: row.abbrev,
+						season: row.season,
+					}),
+					wrappedCurrency(row.amount / 1000, "M"),
+				],
+				classNames:
+					row.type === "current"
+						? "fw-bold"
+						: row.type === "future"
+							? "fst-italic"
+							: undefined,
+			}))}
+		/>
+	</HideableSection>
+);
+
 const Player2 = ({
 	amateurUniform,
 	appearanceTeams,
@@ -75,6 +135,7 @@ const Player2 = ({
 		"tradingCards",
 	]);
 	const showRatings = !challengeNoRatings || retired;
+	const nilRows = college?.nil ?? [];
 
 	// What each paid season was worth against what it cost. Absent entirely
 	// outside basketball, and absent for a season with no production to price
@@ -389,58 +450,73 @@ const Player2 = ({
 					</HideableSection>
 				</div>
 				<div className="col-6 col-md-3">
-					<HideableSection title="Salaries">
-						<DataTable
-							className="datatable-negative-margin-top mb-3"
-							cols={getCols(
-								showContractValue
-									? ["Year", "Team", "Amount", "Contract Value"]
-									: ["Year", "Team", "Amount"],
-							)}
-							defaultSort={[0, "asc"]}
-							footer={{
-								data: [
-									"Total",
-									null,
-									helpers.formatCurrency(player.salariesTotal, "M"),
-									...(showContractValue ? [null] : []),
-								],
-							}}
-							hideAllControls
-							name="Player:Salaries"
-							rows={player.salaries.map((s, i) => {
-								return {
-									key: i,
+					{/* In college: his NIL where a pro's Salaries are. */}
+					{player.tid === PLAYER.COLLEGE ? null : (
+						<HideableSection title="Salaries">
+							<DataTable
+								className="datatable-negative-margin-top mb-3"
+								cols={getCols(
+									showContractValue
+										? ["Year", "Team", "Amount", "Contract Value"]
+										: ["Year", "Team", "Amount"],
+								)}
+								defaultSort={[0, "asc"]}
+								footer={{
 									data: [
-										{
-											searchValue: s.season,
-											sortValue: i,
-											value: (
-												<>
-													<SeasonLink pid={player.pid} season={s.season} />{" "}
-													<SeasonIcons
-														season={s.season}
-														awards={player.awards}
-													/>
-												</>
-											),
-										},
-										wrappedSalaryPayers(s),
-										wrappedCurrency(s.amount, "M"),
-										...(showContractValue
-											? [contractValueCell(contractValueBySeason.get(s.season))]
-											: []),
+										"Total",
+										null,
+										helpers.formatCurrency(player.salariesTotal, "M"),
+										...(showContractValue ? [null] : []),
 									],
-									classNames:
-										s.type === "current"
-											? "fw-bold"
-											: s.type === "future"
-												? "fst-italic"
-												: undefined,
-								};
-							})}
+								}}
+								hideAllControls
+								name="Player:Salaries"
+								rows={player.salaries.map((s, i) => {
+									return {
+										key: i,
+										data: [
+											{
+												searchValue: s.season,
+												sortValue: i,
+												value: (
+													<>
+														<SeasonLink pid={player.pid} season={s.season} />{" "}
+														<SeasonIcons
+															season={s.season}
+															awards={player.awards}
+														/>
+													</>
+												),
+											},
+											wrappedSalaryPayers(s),
+											wrappedCurrency(s.amount, "M"),
+											...(showContractValue
+												? [
+														contractValueCell(
+															contractValueBySeason.get(s.season),
+														),
+													]
+												: []),
+										],
+										classNames:
+											s.type === "current"
+												? "fw-bold"
+												: s.type === "future"
+													? "fst-italic"
+													: undefined,
+									};
+								})}
+							/>
+						</HideableSection>
+					)}
+					{player.tid === PLAYER.COLLEGE ||
+					nilRows.some((row) => row.amount > 0) ? (
+						<NilSection
+							pid={player.pid}
+							awards={player.awards}
+							rows={nilRows}
 						/>
-					</HideableSection>
+					) : null}
 				</div>
 				<div className="col-md-6">
 					<HideableSection title="Statistical Feats">

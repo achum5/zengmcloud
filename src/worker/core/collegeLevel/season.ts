@@ -136,16 +136,16 @@ export const startCollegeSeason = async () => {
 		"playersByTid",
 		PLAYER.COLLEGE,
 	)) {
-		if (
-			p.school &&
-			p.school.exit === undefined &&
-			p.school.year0 <= season &&
-			p.school.nil
-		) {
-			payrolls.set(
-				p.school.sid,
-				(payrolls.get(p.school.sid) ?? 0) + p.school.nil,
-			);
+		if (p.school && p.school.exit === undefined && p.school.year0 <= season) {
+			const nil = p.school.nil ?? 0;
+			if (nil) {
+				payrolls.set(p.school.sid, (payrolls.get(p.school.sid) ?? 0) + nil);
+			}
+			// His NIL this season, kept for his player page.
+			const paid = (p.school.paid ?? []).filter((row) => row.season < season);
+			paid.push({ season, sid: p.school.sid, nil });
+			p.school.paid = paid;
+			await idb.cache.players.put(p);
 		}
 	}
 	await refreshSchoolBudgets();
