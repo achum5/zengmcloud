@@ -31,6 +31,7 @@ import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
+import { onProSide } from "../util/proCollege.ts";
 
 // The teams a page of players can show: on a league with the college level,
 // every school ("college") or one too: the same pages on the college level,
@@ -200,7 +201,13 @@ export const getPlayers = async (
 				g.get("season") === season
 					? { nonRetired: true }
 					: { activeSeason: season },
-				{ filter },
+				{
+					// With the college level on, its players (high school recruits
+					// too) are on the college side until they leave for the draft.
+					filter: g.get("collegeLevel")
+						? (p) => onProSide(p) && (!filter || filter(p))
+						: filter,
+				},
 			);
 
 	// showNoStats for current season (so draft picks etc show up on their correct team) or for no team (so free agents show up)

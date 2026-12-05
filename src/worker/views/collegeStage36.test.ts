@@ -21,10 +21,8 @@ import { g } from "../util/index.ts";
 import { createdPlayerYear0, schoolTid } from "../../common/college.ts";
 import rivalry from "./rivalry.ts";
 import { moveLegacySchoolHeadToHeads } from "../core/collegeLevel/headToHead.ts";
-import {
-	moveLegacyCollegeTournaments,
-	writeCollegePlayoffSeries,
-} from "../core/collegeLevel/playoffSeries.ts";
+import { moveLegacyCollegeTournaments } from "../core/collegeLevel/playoffSeries.ts";
+import { collegePlayoffRows } from "../../common/collegePlayoffSeries.ts";
 
 // The pro Rivalry view, for two schools.
 const collegeRivalry = async (tid: number, opp: number): Promise<any> =>
@@ -293,7 +291,9 @@ test("a meeting in this season's bracket has its score and box score", async () 
 		game(10_000_100, SEASON, 60, 0, 1, 66, 70, "confTourney"),
 	);
 	await moveLegacySchoolHeadToHeads();
-	await writeCollegePlayoffSeries({
+	// (A tournament as a row, as the college level plays it.)
+	const rows = collegePlayoffRows(
+		{
 		season: SEASON,
 		nextGid: 0,
 		brackets: [
@@ -319,7 +319,12 @@ test("a meeting in this season's bracket has its score and box score", async () 
 				champion: 1,
 			},
 		],
-	} as any);
+		} as any,
+		() => 0,
+	);
+	for (const row of rows) {
+		await idb.cache.playoffSeries.put(row);
+	}
 
 	const data = await collegeRivalry(schoolTid(0), schoolTid(1));
 	assert.deepStrictEqual(

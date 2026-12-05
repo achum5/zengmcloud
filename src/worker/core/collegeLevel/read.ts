@@ -1,3 +1,7 @@
+import {
+	collegePlayoffKeyRange,
+	type CollegePlayoffSeries,
+} from "../../../common/collegePlayoffSeries.ts";
 import type {
 	CollegeGame,
 	CollegeLine,
@@ -22,13 +26,22 @@ import { g } from "../../util/index.ts";
 // over it (idb.merged).
 
 // The last college season whose national title game has been played.
-export const lastCompleteCollegeSeason = () => {
+export const lastCompleteCollegeSeason = async () => {
 	const season = g.get("season");
-	const postseason = g.get("collegePostseason");
-	const national = postseason?.brackets.find((b) => b.kind === "ncaa");
-	return postseason?.season === season && national?.champion !== undefined
-		? season
-		: season - 1;
+	const national = (await idb.merged.playoffSeries.getCollege(season)).find(
+		(row) => row.college.kind === "ncaa",
+	);
+	return national?.college.champion !== undefined ? season : season - 1;
+};
+
+// The season being played's tournaments, as rows of the pros' playoffSeries
+// store (common/collegePlayoffSeries.ts). They're all in the cache: made this
+// session, or read with the season's rows when the cache was filled.
+export const getCollegeSeasonTournaments = async (season: number) => {
+	const [lo, hi] = collegePlayoffKeyRange(season);
+	return (await idb.cache.playoffSeries.getAll()).filter(
+		(row) => row.season >= lo && row.season <= hi,
+	) as CollegePlayoffSeries[];
 };
 
 export const getSchools = async () => {

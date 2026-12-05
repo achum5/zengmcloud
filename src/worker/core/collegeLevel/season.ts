@@ -45,7 +45,11 @@ import {
 	refreshSchoolBudgets,
 	schoolLevelLastThree,
 } from "./budget.ts";
-import { advancePostseason, makeEvents } from "./postseason.ts";
+import {
+	advancePostseason,
+	makeEvents,
+	startCollegeTournaments,
+} from "./postseason.ts";
 import {
 	recruitingTick,
 	signingDay,
@@ -144,7 +148,7 @@ export const startCollegeSeason = async () => {
 	await pruneBoxScores();
 	await idb.cache.clearCollegeSchedule();
 	forgetAhead();
-	const { state, eventGames } = makeEvents(schools, season);
+	const { brackets, eventGames } = makeEvents(schools, season);
 	for (const game of makeCollegeSchedule(
 		schools,
 		season * 100000,
@@ -152,7 +156,7 @@ export const startCollegeSeason = async () => {
 	)) {
 		await idb.cache.schedule.put(game);
 	}
-	await league.setGameAttributes({ collegePostseason: state });
+	await startCollegeTournaments(brackets, season);
 	// The events' first games.
 	await advancePostseason();
 	const proDays = await seasonCore.getDaysLeftSchedule();

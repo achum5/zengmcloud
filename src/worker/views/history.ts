@@ -79,7 +79,7 @@ export default defineView({
 			inputs.season === g.get("season") &&
 			(await getPhaseShown()) <= PHASE.PLAYOFFS;
 		const season = college
-			? Math.min(inputs.season, lastCompleteCollegeSeason())
+			? Math.min(inputs.season, await lastCompleteCollegeSeason())
 			: held
 				? inputs.season - 1
 				: inputs.season;

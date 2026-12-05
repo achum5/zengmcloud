@@ -1,3 +1,4 @@
+import { collegePlayoffKey } from "../../common/collegePlayoffSeries.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -43,11 +44,17 @@ const collegeTeamRecords = (byType: string, filter: string) =>
 
 // The national title game is played.
 const seasonOver = () =>
-	g.setWithoutSavingToDB("collegePostseason", {
-		season: SEASON,
-		brackets: [{ kind: "ncaa", champion: 0 }],
-		nextGid: 0,
-	} as any);
+	idb.cache.playoffSeries.put({
+		season: collegePlayoffKey(SEASON, 0),
+		currentRound: 0,
+		series: [],
+		college: {
+			season: SEASON,
+			kind: "ncaa",
+			name: "National Tournament",
+			champion: schoolTid(0),
+		},
+	});
 
 const SEASON = 2026;
 
@@ -281,7 +288,7 @@ test("season summary: champion, national awards, conferences' awards named for t
 		ast: 5,
 	});
 
-	seasonOver();
+	await seasonOver();
 	const out: any = await collegeSeasonSummary(SEASON);
 	assert.strictEqual(out.college, true);
 	assert.strictEqual(out.invalidSeason, false);
@@ -319,7 +326,7 @@ test("season summary: champion, national awards, conferences' awards named for t
 test("league history, awards records, team records", async () => {
 	await addSeason();
 	await doCollegeAwards(SEASON);
-	seasonOver();
+	await seasonOver();
 
 	const history: any = await collegeHistoryAll();
 	assert.strictEqual(history.seasons[0].season, SEASON);

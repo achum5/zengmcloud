@@ -23,11 +23,11 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 	resetG();
 	const { confs, schools } = makeSchools();
 	g.setWithoutSavingToDB("collegeConfs", confs);
-	const { state, eventGames } = makeEvents(schools, 2026);
-	assert.isAbove(state.brackets.length, 20);
+	const { brackets, eventGames } = makeEvents(schools, 2026);
+	assert.isAbove(brackets.length, 20);
 	const seen = new Set<number>();
 	const cidOf = new Map(schools.map((s) => [s.sid, s.cid]));
-	for (const bracket of state.brackets) {
+	for (const bracket of brackets) {
 		const sids = bracket.rounds[0]!.flatMap((game) =>
 			game.slots.map((slot) => slot.sid!),
 		);

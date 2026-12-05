@@ -4,27 +4,32 @@ import type {
 	BracketGame,
 	BracketSlot,
 	CollegeBracket,
-	CollegePostseason,
 	CollegeScheduleGame,
 	School,
 } from "../../../common/collegeTypes.ts";
+import type {
+	CollegePlayoffInfo,
+	PlayoffSeries,
+	PlayoffSeriesTeam,
+} from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import { schoolTid, sidOfTid } from "../../../common/college.ts";
-import { league } from "../index.ts";
+import { sidOfTid } from "../../../common/college.ts";
 import {
 	bracketOrder,
+	collegePlayoffRow,
+	type CollegePlayoffSeries,
 	REGION_NAMES,
 	REGION_ORDER,
 	REGIONS_DOWN,
 } from "../../../common/collegePlayoffSeries.ts";
-import { writeCollegePlayoffSeries } from "./playoffSeries.ts";
 
 export { bracketOrder, REGION_NAMES, REGION_ORDER, REGIONS_DOWN };
 import { EVENT_FIRST_DAY, EVENT_LAST_DAY } from "./schedule.ts";
 import { finalPoll } from "./polls.ts";
 import {
 	getCollegeGame,
+	getCollegeSeasonTournaments,
 	schoolSeasonNow,
 	schoolSeasonsNow,
 	putSchoolSeason,
@@ -54,10 +59,10 @@ import {
 //   semifinals, which are at a neutral site with the final, two days apart
 //   in early April. An MVP.
 //
-// State for the season is g.collegePostseason; every bracket is kept as a
-// row of the pros' playoffSeries store (collegeLevel/playoffSeries.ts), each
-// school's seed, region and rounds won go on its season row, and the MVPs
-// get awards.
+// Each tournament is drawn up as a bracket (below) and from then on is a row
+// of the pros' playoffSeries store (common/collegePlayoffSeries.ts), played
+// from that row as the pros' playoffs are (advancePostseason); each school's
+// seed, region and rounds won go on its season row, and the MVPs get awards.
 
 const EVENT_NAMES = [
 	"Harbor Lights Classic",
@@ -272,12 +277,7 @@ export const makeEvents = (
 			eventGames.set(s.sid, numRounds);
 		}
 	}
-	const state: CollegePostseason = {
-		season,
-		brackets,
-		nextGid: firstGidAfterSchedule(season),
-	};
-	return { state, eventGames };
+	return { brackets, eventGames };
 };
 
 // POWER RATING: points better than an average team on a neutral floor,
@@ -437,19 +437,14 @@ type Entry = { sids: number[]; score: number };
 
 const makeNational = async (
 	season: number,
-	confBrackets: CollegeBracket[],
+	// The conference tournaments' champions.
+	confChampions: number[],
 	scores: Map<number, number>,
 	cidBySid: Map<number, number>,
 ): Promise<CollegeBracket> => {
 	const field = tourneyField();
 	const score = (sid: number) => scores.get(sid) ?? -100;
-	const autos = [
-		...new Set(
-			confBrackets
-				.map((b) => b.champion)
-				.filter((sid): sid is number => sid !== undefined),
-		),
-	]
+	const autos = [...new Set(confChampions)]
 		.slice(0, field)
 		.sort((a, b) => score(b) - score(a));
 	const autoSet = new Set(autos);
@@ -688,9 +683,9 @@ const gameScore = (p: Record<string, any>) =>
 	0.4 * p.pf -
 	p.tov;
 
-// The champion's best player over the bracket's games, and his numbers a
-// game there.
-const pickMvp = async (bracket: CollegeBracket, champion: number) => {
+// The champion's best player over the tournament's games, and his numbers
+// a game there.
+const pickMvp = async (row: CollegePlayoffSeries, championTid: number) => {
 	const totals = new Map<
 		number,
 		{
@@ -702,30 +697,29 @@ const pickMvp = async (bracket: CollegeBracket, champion: number) => {
 			ast: number;
 		}
 	>();
-	for (const round of bracket.rounds) {
-		for (const game of round) {
-			if (game.gid === undefined) {
-				continue;
-			}
-			const played = await getCollegeGame(game.gid);
-			const team = played?.teams.find((t) => t.tid === schoolTid(champion));
-			for (const p of team?.players ?? []) {
-				const entry = totals.get(p.pid) ?? {
-					name: p.name,
-					total: 0,
-					gp: 0,
-					pts: 0,
-					trb: 0,
-					ast: 0,
-				};
-				entry.total += gameScore(p);
-				if (p.min > 0) {
-					entry.gp += 1;
+	for (const round of row.series) {
+		for (const matchup of round) {
+			for (const gid of matchup.gids ?? []) {
+				const played = await getCollegeGame(gid);
+				const team = played?.teams.find((t) => t.tid === championTid);
+				for (const p of team?.players ?? []) {
+					const entry = totals.get(p.pid) ?? {
+						name: p.name,
+						total: 0,
+						gp: 0,
+						pts: 0,
+						trb: 0,
+						ast: 0,
+					};
+					entry.total += gameScore(p);
+					if (p.min > 0) {
+						entry.gp += 1;
+					}
+					entry.pts += p.pts;
+					entry.trb += p.orb + p.drb;
+					entry.ast += p.ast;
+					totals.set(p.pid, entry);
 				}
-				entry.pts += p.pts;
-				entry.trb += p.orb + p.drb;
-				entry.ast += p.ast;
-				totals.set(p.pid, entry);
 			}
 		}
 	}
@@ -748,78 +742,77 @@ const pickMvp = async (bracket: CollegeBracket, champion: number) => {
 	return best;
 };
 
-const awardName = (bracket: CollegeBracket) =>
-	bracket.kind === "ncaa"
-		? `${bracket.name} Most Outstanding Player`
-		: `${bracket.name} MVP`;
+const awardName = (info: CollegePlayoffInfo) =>
+	info.kind === "ncaa" ? `${info.name} Most Outstanding Player` : `${info.name} MVP`;
 
-const finishBracket = async (bracket: CollegeBracket, season: number) => {
-	const ss =
-		bracket.champion === undefined
-			? undefined
-			: await schoolSeasonNow(bracket.champion, season);
-	if (ss && (bracket.kind === "confTourney" || bracket.kind === "event")) {
-		if (bracket.kind === "confTourney") {
+const finishTournament = async (row: CollegePlayoffSeries) => {
+	const info = row.college;
+	const season = info.season;
+	const championTid = info.champion!;
+	const champion = sidOfTid(championTid);
+	const ss = await schoolSeasonNow(champion, season);
+	if (ss && (info.kind === "confTourney" || info.kind === "event")) {
+		if (info.kind === "confTourney") {
 			ss.confTourneyWon = true;
 		} else {
-			ss.eventWon = bracket.name;
+			ss.eventWon = info.name;
 		}
 		await putSchoolSeason(ss);
 	}
-	const best = await pickMvp(bracket, bracket.champion!);
+	const best = await pickMvp(row, championTid);
 	if (!best) {
 		return;
 	}
-	bracket.mvp = { pid: best.pid, name: best.name, sid: bracket.champion! };
+	info.mvp = { pid: best.pid, name: best.name, tid: championTid };
 	const p = await idb.cache.players.get(best.pid);
 	if (p) {
-		p.awards.push({ season, type: awardName(bracket) });
+		p.awards.push({ season, type: awardName(info) });
 		await idb.cache.players.put(p);
 		// (The news, as the pros' Finals MVP.)
-		await logAward(p, bracket.champion!, awardName(bracket), {
-			score: bracket.kind === "ncaa" ? 20 : bracket.kind === "event" ? 0 : 10,
+		await logAward(p, champion, awardName(info), {
+			score: info.kind === "ncaa" ? 20 : info.kind === "event" ? 0 : 10,
 		});
 	}
 	// The national tournament's MOP and each conference tournament's MVP go
 	// on the season summary.
 	if (
-		bracket.kind === "ncaa" ||
-		(bracket.kind === "confTourney" && bracket.cid !== undefined)
+		info.kind === "ncaa" ||
+		(info.kind === "confTourney" && info.cid !== undefined)
 	) {
 		const gp = Math.max(1, best.gp);
 		await addCollegeMop(
 			season,
 			{
 				pid: best.pid,
-				sid: bracket.champion!,
+				sid: champion,
 				score: best.total,
 				pts: best.pts / gp,
 				trb: best.trb / gp,
 				ast: best.ast / gp,
 			},
-			bracket.kind === "ncaa" ? undefined : bracket.cid,
+			info.kind === "ncaa" ? undefined : info.cid,
 		);
 	}
 };
 
 const recordWin = async (
-	bracket: CollegeBracket,
+	kind: CollegePlayoffInfo["kind"],
 	round: number,
 	sid: number,
 	season: number,
 ) => {
-	if (bracket.kind === "event") {
+	if (kind === "event") {
 		return;
 	}
 	const ss = await schoolSeasonNow(sid, season);
 	if (!ss) {
 		return;
 	}
-	if (bracket.kind === "ncaa" && round === 0) {
+	if (kind === "ncaa" && round === 0) {
 		ss.tourneyOpening = "won";
-	} else if (bracket.kind === "nit") {
+	} else if (kind === "nit") {
 		ss.secondRoundsWon = (ss.secondRoundsWon ?? 0) + 1;
-	} else if (bracket.kind === "confTourney") {
+	} else if (kind === "confTourney") {
 		ss.confTourneyRoundsWon += 1;
 	} else {
 		ss.playoffRoundsWon = Math.max(0, ss.playoffRoundsWon) + 1;
@@ -827,105 +820,315 @@ const recordWin = async (
 	await putSchoolSeason(ss);
 };
 
-const isEmpty = (slot: BracketSlot) =>
-	slot.sid === undefined && slot.from === undefined;
+// PLAYING THE TOURNAMENTS FROM THEIR ROWS, as the pros' playoffs are played
+// from theirs: a game's result goes into its matchup (won 1 or 0, points),
+// the next round is made once the round before it is over, and a matchup
+// whose teams are known is scheduled. The national tournament's round of 64
+// is made with the field, a place still waiting on its opening game marked
+// pendingPlayIn (as the pros' play-in) until that game is played.
 
-const otherSid = (game: BracketGame, sid: number) =>
-	game.slots[0].sid === sid ? game.slots[1].sid : game.slots[0].sid;
+type Matchup = PlayoffSeries["series"][number][number];
 
-const seedOf = (game: BracketGame, sid: number) =>
-	game.slots[0].sid === sid ? game.slots[0].seed : game.slots[1].seed;
+// Who got through a matchup: the team with the win, or the only team (a
+// bye).
+const winnerOf = (m: Matchup): PlayoffSeriesTeam | undefined => {
+	if (!m.away) {
+		return m.home;
+	}
+	if (m.home.won > 0) {
+		return m.home;
+	}
+	if (m.away.won > 0) {
+		return m.away;
+	}
+	return undefined;
+};
 
-// Moves every bracket on as far as the results allow and schedules the
-// games whose teams are now known. Returns whether it scheduled any.
-const advanceBracket = async (
-	bracket: CollegeBracket,
-	state: CollegePostseason,
-	season: number,
-) => {
-	let scheduled = false;
-	let changed = false;
-	for (const [r, games] of bracket.rounds.entries()) {
-		for (const game of games) {
-			for (const slot of game.slots) {
-				if (slot.sid === undefined && slot.from) {
-					const source = bracket.rounds[slot.from.round]?.[slot.from.game];
-					if (source?.winner !== undefined) {
-						const sid =
-							slot.from.take === "W"
-								? source.winner
-								: otherSid(source, source.winner);
-						if (sid !== undefined) {
-							slot.sid = sid;
-							slot.seed ??= seedOf(source, sid);
-							changed = true;
-						}
+const loserOf = (m: Matchup): PlayoffSeriesTeam | undefined => {
+	if (!m.away) {
+		return undefined;
+	}
+	if (m.home.won > 0) {
+		return m.away;
+	}
+	if (m.away.won > 0) {
+		return m.home;
+	}
+	return undefined;
+};
+
+const decided = (m: Matchup) => winnerOf(m) !== undefined;
+
+const entering = (t: PlayoffSeriesTeam): PlayoffSeriesTeam => ({
+	tid: t.tid,
+	cid: t.cid,
+	seed: t.seed,
+	won: 0,
+});
+
+// Two teams who meet next, in bracket order.
+const meet = (a: PlayoffSeriesTeam, b: PlayoffSeriesTeam): Matchup => ({
+	home: entering(a),
+	away: entering(b),
+});
+
+// The next round of a bracket: winners of games 2i and 2i+1 meet.
+const winnersRound = (games: Matchup[]) => {
+	const out: Matchup[] = [];
+	for (let i = 0; i + 1 < games.length; i += 2) {
+		out.push(meet(winnerOf(games[i]!)!, winnerOf(games[i + 1]!)!));
+	}
+	return out;
+};
+
+// An event's next round, every game (championship games, then placing
+// games): round r's games come in groups that each decide a range of
+// places, the best first; in a group, the winners of games 2i and 2i+1 meet
+// for the top half of its places and the losers for the bottom half.
+const eventRound = (games: Matchup[], groupSize: number) => {
+	const out: Matchup[] = [];
+	for (let k = 0; k < games.length; k += groupSize) {
+		const group = games.slice(k, k + groupSize);
+		const winners: Matchup[] = [];
+		const losers: Matchup[] = [];
+		for (let i = 0; i + 1 < group.length; i += 2) {
+			winners.push(meet(winnerOf(group[i]!)!, winnerOf(group[i + 1]!)!));
+			losers.push(meet(loserOf(group[i]!)!, loserOf(group[i + 1]!)!));
+		}
+		out.push(...winners, ...losers);
+	}
+	return out;
+};
+
+// The day a matchup is played.
+const matchupDay = (row: CollegePlayoffSeries, round: number, i: number) => {
+	const { kind } = row.college;
+	const numRounds = row.series.length;
+	if (kind === "ncaa") {
+		if (round === 0) {
+			// Opening games: the first half (bracket order) the first day.
+			const opening = row.series[0]!.filter((m) => m.away);
+			const index = opening.indexOf(row.series[0]![i]!);
+			return NATIONAL_DAYS[0]![index < opening.length / 2 ? 0 : 1];
+		}
+		const games = row.series[round]!.length;
+		return NATIONAL_DAYS[round]![i < games / 2 ? 0 : 1];
+	}
+	if (kind === "nit") {
+		return SECOND_DAYS[SECOND_DAYS.length - numRounds + round]!;
+	}
+	if (kind === "confTourney") {
+		return CONF_FINAL_DAY - (numRounds - 1 - round);
+	}
+	return (row.college.firstDay ?? EVENT_FIRST_DAY) + round;
+};
+
+const GAME_KIND = {
+	event: "event",
+	confTourney: "confTourney",
+	ncaa: "ncaa",
+	nit: "nit",
+} as const;
+
+// The next game id for a game made once its teams are known: after the
+// regular season's, and after every one these rows have made.
+const nextGidAfter = (rows: CollegePlayoffSeries[], season: number) => {
+	let gid = firstGidAfterSchedule(season);
+	for (const row of rows) {
+		for (const rounds of [row.series, row.college.placing ?? []]) {
+			for (const round of rounds) {
+				for (const m of round) {
+					for (const x of m.gids ?? []) {
+						gid = Math.max(gid, x + 1);
 					}
 				}
 			}
-			if (game.winner !== undefined) {
-				continue;
-			}
-			const [a, b] = game.slots;
-			if (isEmpty(a) || isEmpty(b)) {
-				// A bye (or nobody at all).
-				const sid = a.sid ?? b.sid;
-				if (sid !== undefined && (isEmpty(a) || isEmpty(b))) {
-					game.winner = sid;
+		}
+	}
+	return gid;
+};
+
+// Moves a tournament on as far as the results allow and schedules the
+// games whose teams are now known.
+const advanceRow = async (
+	row: CollegePlayoffSeries,
+	gidCounter: { next: number },
+) => {
+	const info = row.college;
+	const season = info.season;
+	let scheduled = false;
+	let changed = false;
+	const numRounds = row.series.length;
+	if (info.kind === "event") {
+		info.placing ??= row.series.map(() => []);
+	}
+	const placing = info.placing;
+
+	// Results.
+	const takeResult = async (m: Matchup, round: number, counts: boolean) => {
+		if (!m.away || decided(m) || !m.gids || m.gids.length === 0) {
+			return;
+		}
+		const played = await getCollegeGame(m.gids[0]!);
+		if (!played) {
+			return;
+		}
+		for (const t of [m.home, m.away]) {
+			t.won = t.tid === played.won.tid ? 1 : 0;
+			t.pts = played.teams.find((team) => team.tid === t.tid)?.pts ?? 0;
+		}
+		if (counts) {
+			await recordWin(info.kind, round, sidOfTid(played.won.tid), season);
+		}
+		changed = true;
+	};
+
+	for (let r = 0; r < numRounds; r++) {
+		for (const m of row.series[r]!) {
+			await takeResult(m, r, true);
+		}
+		for (const m of placing?.[r] ?? []) {
+			await takeResult(m, r, false);
+		}
+
+		// The national round of 64: places waiting on an opening game.
+		if (info.kind === "ncaa" && r === 1) {
+			const entries = row.series[0]!;
+			for (const [k, m] of row.series[1]!.entries()) {
+				if (!m.away?.pendingPlayIn) {
+					continue;
+				}
+				const fed = [entries[2 * k], entries[2 * k + 1]];
+				const source = fed.find(
+					(e) =>
+						e && e.home.tid !== m.home.tid && e.away?.tid !== m.home.tid,
+				);
+				const winner = source ? winnerOf(source) : undefined;
+				if (winner) {
+					m.away = entering(winner);
 					changed = true;
 				}
-				continue;
 			}
-			if (game.gid !== undefined) {
-				const played = await getCollegeGame(game.gid);
-				if (played) {
-					game.winner = sidOfTid(played.won.tid);
-					game.pts = game.slots.map(
-						(slot) =>
-							played.teams.find(
-								(t) => slot.sid !== undefined && t.tid === schoolTid(slot.sid),
-							)?.pts ?? 0,
-					) as [number, number];
-					await recordWin(bracket, r, game.winner, season);
-					changed = true;
+		}
+
+		// The next round, once this one is over.
+		const next = row.series[r + 1];
+		if (
+			next !== undefined &&
+			next.length === 0 &&
+			row.series[r]!.length > 0 &&
+			row.series[r]!.every(decided) &&
+			(placing?.[r] ?? []).every(decided)
+		) {
+			if (info.kind === "event") {
+				const all = [...row.series[r]!, ...(placing?.[r] ?? [])];
+				const groupSize = 2 ** (numRounds - 1 - r);
+				const made = eventRound(all, groupSize);
+				row.series[r + 1] = made.slice(0, groupSize / 2);
+				placing![r + 1] = made.slice(groupSize / 2);
+			} else {
+				row.series[r + 1] = winnersRound(row.series[r]!);
+			}
+			changed = true;
+		}
+
+		// Games whose teams are known.
+		for (const [rounds, list] of [
+			[row.series, row.series[r]!],
+			[placing, placing?.[r] ?? []],
+		] as const) {
+			for (const m of list) {
+				if (
+					!m.away ||
+					m.away.pendingPlayIn ||
+					m.home.pendingPlayIn ||
+					decided(m) ||
+					(m.gids && m.gids.length > 0)
+				) {
+					continue;
 				}
-				continue;
-			}
-			if (a.sid !== undefined && b.sid !== undefined) {
-				const aHome =
-					(a.seed ?? 99) === (b.seed ?? 99)
-						? Math.random() < 0.5
-						: (a.seed ?? 99) < (b.seed ?? 99);
+				const a = m.home;
+				const b = m.away;
+				const aHome = a.seed === b.seed ? Math.random() < 0.5 : a.seed < b.seed;
 				// The second tournament: the better seed hosts until the
 				// semifinals.
-				const atHome = bracket.kind === "nit" && r < bracket.rounds.length - 2;
+				const atHome = info.kind === "nit" && r < numRounds - 2;
+				// (Placing games are played the same day as their round's
+				// championship games.)
+				const day = matchupDay(
+					row,
+					r,
+					rounds === row.series ? list.indexOf(m) : 0,
+				);
 				const scheduleGame: CollegeScheduleGame = {
-					gid: state.nextGid++,
-					day: game.day,
-					homeTid: schoolTid(aHome ? a.sid : b.sid),
-					awayTid: schoolTid(aHome ? b.sid : a.sid),
-					kind: bracket.kind,
+					gid: gidCounter.next++,
+					day,
+					homeTid: aHome ? a.tid : b.tid,
+					awayTid: aHome ? b.tid : a.tid,
+					kind: GAME_KIND[info.kind],
 					neutralSite: atHome ? undefined : true,
 				};
-				game.gid = scheduleGame.gid;
+				m.gids = [scheduleGame.gid];
 				await idb.cache.schedule.put(scheduleGame);
 				scheduled = true;
 				changed = true;
 			}
 		}
 	}
-	const final = bracket.rounds.at(-1)?.[0];
-	if (bracket.champion === undefined && final?.winner !== undefined) {
-		bracket.champion = final.winner;
-		await finishBracket(bracket, season);
+
+	const currentRound = Math.max(
+		0,
+		row.series.findLastIndex((round) => round.length > 0),
+	);
+	if (currentRound !== row.currentRound) {
+		row.currentRound = currentRound;
+		changed = true;
+	}
+
+	const final = row.series.at(-1)?.[0];
+	if (info.champion === undefined && final && decided(final)) {
+		info.champion = winnerOf(final)!.tid;
+		await finishTournament(row);
 		changed = true;
 	}
 	return { scheduled, changed };
 };
 
-const regularSeasonOver = async (state: CollegePostseason) => {
+// The season's tournaments as rows, from the brackets just drawn up.
+const putNewTournaments = async (
+	brackets: CollegeBracket[],
+	season: number,
+) => {
+	const cids = new Map(
+		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.cid]),
+	);
+	const rows = brackets.map((bracket) =>
+		collegePlayoffRow(bracket, season, (sid) => cids.get(sid) ?? 0),
+	);
+	for (const row of rows) {
+		await idb.cache.playoffSeries.put(row);
+	}
+	return rows;
+};
+
+// A new college season's early-season events (makeEvents), in place of
+// any tournaments the season had (the schedule made again).
+export const startCollegeTournaments = async (
+	brackets: CollegeBracket[],
+	season: number,
+) => {
+	for (const row of await getCollegeSeasonTournaments(season)) {
+		await idb.cache.playoffSeries.delete(row.season);
+	}
+	await putNewTournaments(brackets, season);
+};
+
+const regularSeasonOver = async (rows: CollegePlayoffSeries[]) => {
 	if (
-		state.brackets.some((b) => b.kind === "event" && b.champion === undefined)
+		rows.some(
+			(row) =>
+				row.college.kind === "event" && row.college.champion === undefined,
+		)
 	) {
 		return false;
 	}
@@ -939,59 +1142,65 @@ const regularSeasonOver = async (state: CollegePostseason) => {
 
 export const advancePostseason = async () => {
 	const season = g.get("season");
-	const saved = g.get("collegePostseason");
-	const state: CollegePostseason =
-		saved?.season === season
-			? structuredClone(saved)
-			: { season, brackets: [], nextGid: firstGidAfterSchedule(season) };
+	const rows = await getCollegeSeasonTournaments(season);
+	const gidCounter = { next: nextGidAfter(rows, season) };
+	const wasDone =
+		rows.find((row) => row.college.kind === "ncaa")?.college.champion !==
+		undefined;
 	let scheduled = false;
-	let changed = saved?.season !== season;
 
-	const advanceAll = async () => {
-		for (const bracket of state.brackets) {
-			const out = await advanceBracket(bracket, state, season);
+	const advanceAll = async (list: CollegePlayoffSeries[]) => {
+		for (const row of list) {
+			const out = await advanceRow(row, gidCounter);
 			scheduled ||= out.scheduled;
-			changed ||= out.changed;
+			if (out.changed) {
+				// (Unchanged rows aren't written again, so a league mate isn't
+				// sent all of them every day.)
+				await idb.cache.playoffSeries.put(row);
+			}
 		}
 	};
-	await advanceAll();
+	await advanceAll(rows);
 
-	const confBrackets = state.brackets.filter((b) => b.kind === "confTourney");
-	if (confBrackets.length === 0 && (await regularSeasonOver(state))) {
+	const confRows = rows.filter((row) => row.college.kind === "confTourney");
+	if (confRows.length === 0 && (await regularSeasonOver(rows))) {
 		// The season's awards, as the real ones come out before the
 		// tournaments (awards.ts).
 		await doCollegeAwards(season);
 		const scores = await selectionScores(season);
-		state.brackets.push(...(await makeConfTourneys(season, scores)));
-		changed = true;
-		await advanceAll();
+		const made = await putNewTournaments(
+			await makeConfTourneys(season, scores),
+			season,
+		);
+		rows.push(...made);
+		await advanceAll(made);
 	} else if (
-		confBrackets.length > 0 &&
-		confBrackets.every((b) => b.champion !== undefined) &&
-		!state.brackets.some((b) => b.kind === "ncaa")
+		confRows.length > 0 &&
+		confRows.every((row) => row.college.champion !== undefined) &&
+		!rows.some((row) => row.college.kind === "ncaa")
 	) {
 		const scores = await selectionScores(season);
 		const cidBySid = new Map(
 			(await idb.cache.schools.getAll()).map((s) => [s.sid, s.cid]),
 		);
-		const national = await makeNational(season, confBrackets, scores, cidBySid);
-		state.brackets.push(national);
+		const national = await makeNational(
+			season,
+			confRows.map((row) => sidOfTid(row.college.champion!)),
+			scores,
+			cidBySid,
+		);
+		const brackets = [national];
 		const second = await makeSecond(season, national, scores);
 		if (second) {
-			state.brackets.push(second);
+			brackets.push(second);
 		}
-		changed = true;
-		await advanceAll();
+		const made = await putNewTournaments(brackets, season);
+		rows.push(...made);
+		await advanceAll(made);
 	}
 
-	const national = state.brackets.find((b) => b.kind === "ncaa");
-	const wasDone = saved?.brackets.find((b) => b.kind === "ncaa")?.champion;
-	if (changed) {
-		await league.setGameAttributes({ collegePostseason: state });
-		// Kept as the pros' playoffs are (common/collegePlayoffSeries.ts).
-		await writeCollegePlayoffSeries(state);
-	}
-	if (national?.champion !== undefined && wasDone === undefined) {
+	const national = rows.find((row) => row.college.kind === "ncaa");
+	if (national?.college.champion !== undefined && !wasDone) {
 		// The final poll, after the title game, as real voters do.
 		await finalPoll(NATIONAL_DAYS.at(-1)![0]);
 	}

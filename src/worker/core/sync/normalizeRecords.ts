@@ -12,8 +12,11 @@ import {
 	hasLegacySchoolHeadToHead,
 } from "../../../common/collegeHeadToHead.ts";
 import {
+	collegePlayoffKeyRange,
 	isCollegePlayoffRow,
 	legacyCollegePlayoffRows,
+	liveLegacyCollegePlayoffRows,
+	orphanCollegePostseasonGids,
 } from "../../../common/collegePlayoffSeries.ts";
 import { idb } from "../../db/index.ts";
 import {
@@ -31,7 +34,10 @@ import {
 import { g } from "../../util/index.ts";
 import { getContractSummary } from "../contract/index.ts";
 import type { SyncChange } from "./changeset.ts";
-import type { School } from "../../../common/collegeTypes.ts";
+import type {
+	CollegePostseason,
+	School,
+} from "../../../common/collegeTypes.ts";
 import { collegeScheduleOfLegacy } from "../../../common/collegeBox.ts";
 import {
 	isCollegeGid,
@@ -430,6 +436,47 @@ export const upgradeLegacySnapshotStores = (
 					hasRows: (season) => have.has(season),
 				}),
 			);
+		}
+	}
+
+	// The brackets an older build was playing from a working copy (the
+	// collegePostseason game attribute, before version 99): the season's rows
+	// again from it, with the events' placing games, and the copy gone.
+	if (Array.isArray(stores.gameAttributes)) {
+		const rows = stores.gameAttributes as any[];
+		const i = rows.findIndex((row) => row?.key === "collegePostseason");
+		if (i >= 0) {
+			const postseason = gameAttributesArrayToObject([rows[i]])
+				.collegePostseason as CollegePostseason | undefined;
+			rows.splice(i, 1);
+			if (postseason?.brackets) {
+				const cids = new Map(
+					((stores.schools ?? []) as any[]).map((s) => [s.sid, s.cid]),
+				);
+				const [lo, hi] = collegePlayoffKeyRange(postseason.season);
+				const live = liveLegacyCollegePlayoffRows(
+					postseason,
+					(sid) => cids.get(sid) ?? 0,
+				);
+				stores.playoffSeries = [
+					...((stores.playoffSeries ?? []) as PlayoffSeries[]).filter(
+						(row) => row.season < lo || row.season > hi,
+					),
+					...live,
+				];
+				if (Array.isArray(stores.schedule)) {
+					const orphans = new Set(
+						orphanCollegePostseasonGids(
+							live,
+							postseason.season,
+							(stores.schedule as any[]).map((game) => game.gid),
+						),
+					);
+					stores.schedule = (stores.schedule as any[]).filter(
+						(game) => !orphans.has(game.gid),
+					);
+				}
+			}
 		}
 	}
 

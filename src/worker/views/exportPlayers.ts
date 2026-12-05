@@ -1,4 +1,4 @@
-import { PHASE, PLAYER } from "../../common/constants.ts";
+import { PHASE } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
@@ -9,6 +9,7 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import type { Player } from "../../common/types.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
+import { onProSide } from "../util/proCollege.ts";
 
 const formatRows = async (
 	playersAll: Player[],
@@ -66,9 +67,7 @@ export default defineView({
 					).filter(
 						// (The college level's players, high school recruits too, are on
 						// the college side until they leave for the draft.)
-						(p) =>
-							p.tid !== PLAYER.COLLEGE &&
-							(!p.school || p.school.exit === "draft"),
+						onProSide,
 					);
 			const players = await formatRows(
 				playersAll,

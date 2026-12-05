@@ -94,7 +94,13 @@ import {
 	addLegacySchoolHeadToHeads,
 	hasLegacySchoolHeadToHead,
 } from "../../common/collegeHeadToHead.ts";
-import { legacyCollegePlayoffRows } from "../../common/collegePlayoffSeries.ts";
+import {
+	collegePlayoffKeyRange,
+	legacyCollegePlayoffRows,
+	liveLegacyCollegePlayoffRows,
+	orphanCollegePostseasonGids,
+} from "../../common/collegePlayoffSeries.ts";
+import type { CollegePostseason } from "../../common/collegeTypes.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -2295,6 +2301,49 @@ const migrate = async ({
 				await playoffSeriesStore.put(row);
 			}
 		}
+	}
+
+	// The college level's tournaments are played from their rows since
+	// version 99 (collegeLevel/postseason.ts): the season being played gets
+	// its rows again from the working copy an older build kept, with the
+	// events' placing games, and the copy goes.
+	if (
+		oldVersion < 99 &&
+		db.objectStoreNames.contains("playoffSeries") &&
+		db.objectStoreNames.contains("gameAttributes")
+	) {
+		const attrs = transaction.objectStore("gameAttributes");
+		const postseason = (await attrs.get("collegePostseason" as any))
+			?.value as CollegePostseason | undefined;
+		if (postseason?.brackets) {
+			const cids = new Map<number, number>();
+			if (db.objectStoreNames.contains("schools")) {
+				for (const s of await transaction.objectStore("schools").getAll()) {
+					cids.set((s as any).sid, (s as any).cid);
+				}
+			}
+			const playoffSeriesStore = transaction.objectStore("playoffSeries");
+			const [lo, hi] = collegePlayoffKeyRange(postseason.season);
+			await playoffSeriesStore.delete(IDBKeyRange.bound(lo, hi));
+			const rows = liveLegacyCollegePlayoffRows(
+				postseason,
+				(sid) => cids.get(sid) ?? 0,
+			);
+			for (const row of rows) {
+				await playoffSeriesStore.put(row);
+			}
+			if (db.objectStoreNames.contains("schedule")) {
+				const scheduleStore = transaction.objectStore("schedule");
+				for (const gid of orphanCollegePostseasonGids(
+					rows,
+					postseason.season,
+					(await scheduleStore.getAllKeys()) as number[],
+				)) {
+					await scheduleStore.delete(gid);
+				}
+			}
+		}
+		await attrs.delete("collegePostseason" as any);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes
