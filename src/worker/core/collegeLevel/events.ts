@@ -1,12 +1,13 @@
 import { schoolTid } from "../../../common/college.ts";
-import type { Player } from "../../../common/types.ts";
-import { logEvent } from "../../util/index.ts";
+import type { Player, PlayerFeatWithoutKey } from "../../../common/types.ts";
+import { helpers, logEvent } from "../../util/index.ts";
+import { collegeFeatParts } from "./feats.ts";
 
 // The college level's moves in the league's event log, for a school's
 // Transactions and News pages and a player's page, like a team's signings
 // and releases: recruits signed, transfers, players leaving for the draft.
 // Their types start with "college", so no pro page lists them
-// (common/college.ts isCollegeEvent). Thousands a season, so they're kept
+// (common/college.ts isCollegeEvent). Statistical feats too. Thousands a season, so they're kept
 // without their text, which formatEventText writes (util/collegeEventText.ts).
 
 // News value, like a pro signing's: the best players are big news.
@@ -81,6 +82,34 @@ export const logAward = async (
 		showNotification: false,
 		pids: [p.pid],
 		tids: [schoolTid(sid)],
+		score,
+	});
+};
+
+// A statistical feat (feats.ts), as the pros' feat news: "X had 46 points
+// and 12 rebounds in a 98-85 win over the ...". News value as the pros':
+// half his game score, 10 more in the postseason.
+export const logFeat = async (feat: PlayerFeatWithoutKey) => {
+	const stats = feat.stats as Parameters<typeof collegeFeatParts>[0];
+	const score = Math.round(
+		helpers.gameScore(feat.stats) / 2 + (feat.playoffs ? 10 : 0),
+	);
+	await logEvent({
+		type: "collegeFeat",
+		text: "",
+		college: {
+			pos: feat.pos,
+			feat: {
+				gid: feat.gid,
+				oppTid: feat.oppTid,
+				score: feat.score,
+				won: feat.result === "W",
+				parts: collegeFeatParts(stats),
+			},
+		},
+		showNotification: false,
+		pids: [feat.pid],
+		tids: [feat.tid],
 		score,
 	});
 };

@@ -544,6 +544,8 @@ export const runSeasons = async ({
 			const s = g.get("season");
 			const snap: any = await snapshot(s, COLLEGE);
 			snap.collegePlayersInSeason = inSeason;
+			// College Hall of Fame inductees so far (hallOfFame.ts).
+			snap.collegeHof = (g.get("collegeHof") ?? []).length;
 			snap.secs = Math.round((performance.now() - started) / 100) / 10;
 			snap.phaseSecs = { ...phaseSecs };
 			snap.heapMB = heapMB();

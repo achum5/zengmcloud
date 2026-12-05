@@ -13,6 +13,7 @@ import type {
 	Player,
 	PlayerAttr,
 	PlayerRatingAttr,
+	PlayerStatType,
 } from "../../common/types.ts";
 import { player } from "../core/index.ts";
 import { getSchools } from "../core/collegeLevel/read.ts";
@@ -69,6 +70,8 @@ export const getCollegePlayers = async <
 	attrs: Attrs,
 	ratings: Ratings,
 	stats: readonly string[],
+	// (Advanced Player Search takes per 36 and totals too.)
+	statType: PlayerStatType = "perGame",
 ) => {
 	const sid = tid === undefined ? undefined : sidOfTid(tid);
 	const current = season === g.get("season");
@@ -144,7 +147,7 @@ export const getCollegePlayers = async <
 		const processed = processPlayerStats(
 			totals as any,
 			statsTable.filter((stat) => stats.includes(stat)),
-			"perGame",
+			statType,
 		);
 		const statsOut: Record<string, any> = {
 			...processed,

@@ -6,10 +6,17 @@ import type { View } from "../../common/types.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { useLocal } from "../util/local.ts";
+import { schoolTid } from "../../common/college.ts";
 
-const HallOfFame = ({ players, stats }: View<"hallOfFame">) => {
-	useTitleBar({ title: "Hall of Fame" });
-	const { userTid } = useLocal(["userTid"]);
+const HallOfFame = ({ college, players, stats }: View<"hallOfFame">) => {
+	useTitleBar({ title: college ? "College Hall of Fame" : "Hall of Fame" });
+	const { userSid, userTid: proUserTid } = useLocal(["userSid", "userTid"]);
+	// (On the college page: the school this user coaches.)
+	const userTid = college
+		? userSid === undefined
+			? undefined
+			: schoolTid(userSid)
+		: proUserTid;
 
 	const superCols = [
 		{
@@ -26,20 +33,30 @@ const HallOfFame = ({ players, stats }: View<"hallOfFame">) => {
 		},
 	];
 
-	const cols = getCols([
-		"Name",
-		"Pos",
-		"Drafted",
-		"Retired",
-		"Pick",
-		"Peak Ovr",
-		"MVP",
-		"Titles",
-		"Year",
-		"Team",
-		...stats.map((stat) => `stat:${stat}`),
-		...stats.map((stat) => `stat:${stat}`),
-	]);
+	const cols = getCols(
+		[
+			"Name",
+			"Pos",
+			"Drafted",
+			"Retired",
+			"Pick",
+			"Peak Ovr",
+			"MVP",
+			"Titles",
+			"Year",
+			"Team",
+			...stats.map((stat) => `stat:${stat}`),
+			...stats.map((stat) => `stat:${stat}`),
+		],
+		college
+			? {
+					Retired: { title: "Left", desc: "Last College Season" },
+					MVP: { title: "POY", desc: "College Player of the Year" },
+					Titles: { desc: "National Titles" },
+					Team: { title: "School" },
+				}
+			: {},
+	);
 
 	const rows: DataTableRow<"player">[] = players.map((p) => {
 		return {
@@ -58,7 +75,7 @@ const HallOfFame = ({ players, stats }: View<"hallOfFame">) => {
 					lastName: p.lastName,
 				}),
 				p.bestPos,
-				p.draft.year,
+				college && p.draft.round === 0 ? null : p.draft.year,
 				p.retiredYear,
 				p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : "",
 				p.peakOvr,
@@ -80,6 +97,7 @@ const HallOfFame = ({ players, stats }: View<"hallOfFame">) => {
 			classNames: {
 				"table-danger": p.legacyTid === userTid,
 				"table-info":
+					userTid !== undefined &&
 					p.statsTids.slice(0, p.statsTids.length - 1).includes(userTid) &&
 					p.legacyTid !== userTid,
 				"table-success":
@@ -90,23 +108,37 @@ const HallOfFame = ({ players, stats }: View<"hallOfFame">) => {
 
 	return (
 		<>
-			<p>
-				Players are eligible to be inducted into the Hall of Fame after they
-				retire. The formula for inclusion is very similar to{" "}
-				<a href="http://espn.go.com/nba/story/_/id/8736873/nba-experts-rebuild-springfield-hall-fame-espn-magazine">
-					the method described in this article
-				</a>
-				. Hall of Famers who played for your team are{" "}
-				<span className="text-info">highlighted in blue</span>. Hall of Famers
-				who retired with your team are{" "}
-				<span className="text-success">highlighted in green</span>. Hall of
-				Famers who played most of their career with your team are{" "}
-				<span className="text-danger">highlighted in red</span>.
-			</p>
+			{college ? (
+				<p>
+					Players are inducted into the College Hall of Fame when their college
+					careers end, for national awards, national titles and big scoring
+					careers. Hall of Famers who played for your school are{" "}
+					<span className="text-info">highlighted in blue</span>. Hall of Famers
+					who left your school are{" "}
+					<span className="text-success">highlighted in green</span>. Hall of
+					Famers who did the most for your school are{" "}
+					<span className="text-danger">highlighted in red</span>.
+				</p>
+			) : (
+				<p>
+					Players are eligible to be inducted into the Hall of Fame after they
+					retire. The formula for inclusion is very similar to{" "}
+					<a href="http://espn.go.com/nba/story/_/id/8736873/nba-experts-rebuild-springfield-hall-fame-espn-magazine">
+						the method described in this article
+					</a>
+					. Hall of Famers who played for your team are{" "}
+					<span className="text-info">highlighted in blue</span>. Hall of Famers
+					who retired with your team are{" "}
+					<span className="text-success">highlighted in green</span>. Hall of
+					Famers who played most of their career with your team are{" "}
+					<span className="text-danger">highlighted in red</span>.
+				</p>
+			)}
 
 			<DataTable
 				cols={cols}
-				defaultSort={[cols.length - 2, "desc"]}
+				// (College: career points; a pro's, career win shares.)
+				defaultSort={[cols.length - (college ? 4 : 2), "desc"]}
 				defaultStickyCols={window.mobile ? 0 : 1}
 				name="HallOfFame"
 				pagination

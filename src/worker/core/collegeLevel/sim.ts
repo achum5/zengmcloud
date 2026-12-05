@@ -25,6 +25,7 @@ import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import { lineupOrder, playingTimeOf } from "./lineup.ts";
 import { collegeFeatsOf } from "./feats.ts";
+import { logFeat } from "./events.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -421,6 +422,7 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			],
 		})) {
 			await idb.cache.collegeFeats.add(feat);
+			await logFeat(feat);
 		}
 	}
 

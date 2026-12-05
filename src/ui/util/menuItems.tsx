@@ -605,6 +605,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["hall_of_fame"],
+				collegePath: ["hall_of_fame", "college"],
 				text: "Hall of Fame",
 			},
 			{
@@ -752,6 +753,16 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["advanced_player_search"],
+				collegePath: [
+					"advanced_player_search",
+					"current",
+					"current",
+					"singleSeason",
+					"college",
+					"perGame",
+					"[]",
+					"[]",
+				],
 				text: "Advanced Player Search",
 			},
 			{
@@ -778,6 +789,17 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["team_graphs"],
+				collegePath: [
+					"team_graphs",
+					"current",
+					"standings",
+					"college",
+					"winp",
+					"current",
+					"team",
+					"college",
+					"mov",
+				],
 				text: "Team Graphs",
 			},
 			{

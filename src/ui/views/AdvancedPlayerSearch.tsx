@@ -36,6 +36,7 @@ import { getCol } from "../../common/getCol.ts";
 import { useLocal } from "../util/local.ts";
 import type { advancedPlayerSearch } from "../../worker/api/advancedPlayerSearch.ts";
 import { assertDefined } from "../../common/utils.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const numericOperators = [">", "<", ">=", "<=", "=", "!="] as const;
 type NumericOperator = (typeof numericOperators)[number];
@@ -157,21 +158,42 @@ const ValueInput = ({
 };
 
 const SelectTeam = ({
+	college,
 	value,
 	onChange,
 }: {
+	college: boolean;
 	value: string;
 	onChange: (value: string) => void;
 }) => {
-	const teams = [
-		{ key: "$ALL$", label: "All Teams" },
-		{ key: "$DP$", label: "Draft Prospects" },
-		{ key: "$FA$", label: "Free Agents" },
-		...useDropdownOptions({ type: "teams" }).map((option) => ({
-			...option,
-			key: option.urlPart ?? option.key,
-		})),
-	];
+	const { schoolInfoCache } = useLocal(["schoolInfoCache"]);
+	const proTeams = useDropdownOptions({ type: "teams" });
+	// (The college level's search: its schools.)
+	const teams = college
+		? [
+				{ key: "$ALL$", label: "All Schools" },
+				...schoolInfoCache
+					.flatMap((s, sid) =>
+						s
+							? [
+									{
+										key: `${s.abbrev}_${schoolTid(sid)}`,
+										label: `${s.region} ${s.name}`,
+									},
+								]
+							: [],
+					)
+					.sort((a, b) => a.label.localeCompare(b.label)),
+			]
+		: [
+				{ key: "$ALL$", label: "All Teams" },
+				{ key: "$DP$", label: "Draft Prospects" },
+				{ key: "$FA$", label: "Free Agents" },
+				...proTeams.map((option) => ({
+					...option,
+					key: option.urlPart ?? option.key,
+				})),
+			];
 
 	return (
 		<select
@@ -245,10 +267,15 @@ const getInitialFilterEditing = (
 	return newFilter;
 };
 
+// The college level has box score stats only.
+const COLLEGE_STAT_TYPES = new Set(["bio", "ratings", "regular"]);
+
 const Filters = ({
+	college,
 	filters,
 	setFilters,
 }: {
+	college: boolean;
 	filters: AdvancedPlayerSearchFilterEditing[];
 	setFilters: Dispatch<SetStateAction<AdvancedPlayerSearchFilterEditing[]>>;
 }) => {
@@ -273,6 +300,9 @@ const Filters = ({
 
 	if (__SPORT === "baseball") {
 		statTypes = statTypes.filter((row) => row.key !== "fielding");
+	}
+	if (college) {
+		statTypes = statTypes.filter((row) => COLLEGE_STAT_TYPES.has(row.key));
 	}
 
 	return (
@@ -342,6 +372,7 @@ const Filters = ({
 								<div className="d-flex gap-2">
 									{filter.key === "abbrev" ? (
 										<SelectTeam
+											college={college}
 											value={filter.value}
 											onChange={(value) => {
 												setFilter(i, {
@@ -412,9 +443,11 @@ const Filters = ({
 };
 
 const ShowStatTypes = ({
+	college,
 	showStatTypes,
 	setShowStatTypes,
 }: {
+	college: boolean;
 	showStatTypes: string[];
 	setShowStatTypes: Dispatch<SetStateAction<string[]>>;
 }) => {
@@ -436,7 +469,7 @@ const ShowStatTypes = ({
 			: __SPORT === "baseball"
 				? statTypesAdv.filter((row) => row.key !== "fielding")
 				: statTypesAdv),
-	];
+	].filter((row) => !college || COLLEGE_STAT_TYPES.has(row.key as string));
 
 	return (
 		<>
@@ -518,9 +551,16 @@ const DEFAULT_COLS = [
 	"Pot",
 ];
 
-const AdvancedPlayerSearch = (props: View<"advancedPlayerSearch">) => {
-	const { challengeNoRatings, season: currentSeason } = useLocal([
+const AdvancedPlayerSearchForm = (props: View<"advancedPlayerSearch">) => {
+	const {
+		challengeNoRatings,
+		collegeLevel,
+		schoolInfoCache,
+		season: currentSeason,
+	} = useLocal([
 		"challengeNoRatings",
+		"collegeLevel",
+		"schoolInfoCache",
 		"season",
 	]);
 
@@ -595,7 +635,16 @@ const AdvancedPlayerSearch = (props: View<"advancedPlayerSearch">) => {
 	}, []);
 
 	const seasons = useDropdownOptions({ type: "seasons" });
-	const playoffsOptions = dropdownOptions.playoffsCombined;
+	const playoffsOptions = [
+		...dropdownOptions.playoffsCombined,
+		...(collegeLevel && schoolInfoCache.length > 0
+			? [{ key: "college", label: "College" }]
+			: []),
+	];
+	// The college level's players (collegeAdvancedSearch.ts): the form, and
+	// the results shown.
+	const college = playoffs === "college";
+	const renderedCollege = rendered.playoffs === "college";
 	const statTypes = dropdownOptions.statTypesStrict;
 
 	const { uniqueColFiltersWithInfo, uniqueStatTypeInfos } = useMemo(() => {
@@ -658,11 +707,19 @@ const AdvancedPlayerSearch = (props: View<"advancedPlayerSearch">) => {
 		return { uniqueColFiltersWithInfo, uniqueStatTypeInfos };
 	}, [rendered.filters, rendered.showStatTypes]);
 
-	const cols = getCols([
-		...DEFAULT_COLS,
-		...uniqueColFiltersWithInfo.map((filter) => filter.info.colKey),
-		...uniqueStatTypeInfos.map((row) => row.colKey),
-	]);
+	const cols = getCols(
+		[
+			...DEFAULT_COLS,
+			...uniqueColFiltersWithInfo.map((filter) => filter.info.colKey),
+			...uniqueStatTypeInfos.map((row) => row.colKey),
+		],
+		renderedCollege
+			? {
+					Contract: { title: "NIL", desc: "NIL deal this season" },
+					Team: { title: "School" },
+				}
+			: {},
+	);
 
 	const currentSeasonOnly =
 		rendered.seasonStart === rendered.seasonEnd &&
@@ -682,7 +739,7 @@ const AdvancedPlayerSearch = (props: View<"advancedPlayerSearch">) => {
 					type: "player",
 					pid: p.pid,
 					season: p.ratings.season,
-					playoffs,
+					playoffs: playoffs === "college" ? "regularSeason" : playoffs,
 				},
 				data: [
 					wrappedPlayerNameLabels({
@@ -883,9 +940,10 @@ const AdvancedPlayerSearch = (props: View<"advancedPlayerSearch">) => {
 					) : null}
 				</div>
 				<h3>Filters</h3>
-				<Filters filters={filters} setFilters={setFilters} />
+				<Filters college={college} filters={filters} setFilters={setFilters} />
 				<h3 className="mt-3">Additional columns to show</h3>
 				<ShowStatTypes
+					college={college}
 					showStatTypes={showStatTypes}
 					setShowStatTypes={setShowStatTypes}
 				/>
@@ -915,5 +973,14 @@ const AdvancedPlayerSearch = (props: View<"advancedPlayerSearch">) => {
 		</>
 	);
 };
+
+// (Started afresh when the Pro/College switch flips the page, which keeps
+// its form in state.)
+const AdvancedPlayerSearch = (props: View<"advancedPlayerSearch">) => (
+	<AdvancedPlayerSearchForm
+		key={props.playoffs === "college" ? "college" : "pro"}
+		{...props}
+	/>
+);
 
 export default AdvancedPlayerSearch;

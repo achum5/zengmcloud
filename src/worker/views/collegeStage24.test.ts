@@ -1,0 +1,471 @@
+import * as fakeIndexedDB from "fake-indexeddb";
+import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
+import { PLAYER } from "../../common/constants.ts";
+import { schoolTid } from "../../common/college.ts";
+import {
+	COLLEGE_BOX_STATS,
+	COLLEGE_TEAM_STATS,
+	type CollegeBoxPlayerRow,
+	type CollegeGame,
+	type SchoolSeason,
+} from "../../common/collegeTypes.ts";
+import { resetCache, resetG } from "../../test/helpers.ts";
+import { STORES } from "../db/Cache.ts";
+import { connectLeague, idb } from "../db/index.ts";
+import { g } from "../util/index.ts";
+import { formatEventText } from "../util/formatEventText.ts";
+import { player } from "../core/index.ts";
+import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
+import { newCollegeStatsRow } from "../core/collegeLevel/sim.ts";
+import {
+	collegeFeatParts,
+	collegeFeatsOf,
+} from "../core/collegeLevel/feats.ts";
+import { logFeat } from "../core/collegeLevel/events.ts";
+import {
+	COLLEGE_HOF_AWARD,
+	collegeHofScore,
+	inductCollegeHof,
+} from "../core/collegeLevel/hallOfFame.ts";
+import { getPlayerCollegeStats } from "../core/collegeLevel/read.ts";
+import { advancedPlayerSearch } from "../api/advancedPlayerSearch.ts";
+import { processEvents } from "./news.ts";
+import teamGraphs from "./teamGraphs.ts";
+import hallOfFame from "./hallOfFame.ts";
+
+// College stage 24: feats in the News Feed, Team Graphs, Advanced Player
+// Search and the College Hall of Fame.
+
+const SEASON = 2030;
+
+const IDB_GLOBALS = [
+	"IDBCursor",
+	"IDBCursorWithValue",
+	"IDBDatabase",
+	"IDBIndex",
+	"IDBKeyRange",
+	"IDBObjectStore",
+	"IDBOpenDBRequest",
+	"IDBRequest",
+	"IDBTransaction",
+] as const;
+const previousGlobals = new Map<string, unknown>();
+
+beforeAll(async () => {
+	for (const name of [...IDB_GLOBALS, "indexedDB"]) {
+		previousGlobals.set(name, (globalThis as any)[name]);
+	}
+	for (const name of IDB_GLOBALS) {
+		(globalThis as any)[name] = fakeIndexedDB[name];
+	}
+	globalThis.indexedDB = new fakeIndexedDB.IDBFactory();
+	resetG();
+	idb.league = await connectLeague(1);
+});
+
+afterAll(() => {
+	idb.league.close();
+	// @ts-expect-error
+	idb.league = undefined;
+	for (const [name, value] of previousGlobals) {
+		if (value === undefined) {
+			delete (globalThis as any)[name];
+		} else {
+			(globalThis as any)[name] = value;
+		}
+	}
+});
+
+const cidOf = (sid: number) => (sid < 2 ? 0 : 1);
+
+const school = (sid: number) => ({
+	sid,
+	cid: cidOf(sid),
+	region: `Region${sid}`,
+	name: `Name${sid}`,
+	abbrev: `S${sid}`,
+	colors: ["#000000", "#ffffff", "#000000"] as [string, string, string],
+	state: "NY",
+	prestige: 50,
+	facilities: 50,
+	pop: 1.5,
+	stadiumCapacity: 10000,
+});
+
+const schoolSeason = (
+	sid: number,
+	won: number,
+	lost: number,
+	season = SEASON,
+	tourneyRoundsWon = -1,
+): SchoolSeason => ({
+	rid: schoolSeasonRid(season, sid),
+	sid,
+	season,
+	cid: cidOf(sid),
+	gp: won + lost,
+	won,
+	lost,
+	wonConf: won,
+	lostConf: lost,
+	wonHome: 0,
+	lostHome: 0,
+	wonAway: 0,
+	lostAway: 0,
+	pts: 70 * (won + lost),
+	oppPts: 65 * (won + lost),
+	stats: COLLEGE_TEAM_STATS.map(
+		(key) => (key === "pts" ? 70 : 10) * (won + lost),
+	),
+	oppStats: COLLEGE_TEAM_STATS.map(
+		(key) => (key === "pts" ? 65 : 10) * (won + lost),
+	),
+	overtimes: 0,
+	streak: 0,
+	prestige: 50,
+	tourneyRoundsWon,
+	confTourneyRoundsWon: 0,
+});
+
+type Line = Partial<Record<(typeof COLLEGE_BOX_STATS)[number], number>>;
+
+const addPlayer = async (pid: number, sid: number, year0 = SEASON - 1) => {
+	const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+		firstName: "A",
+		lastName: `B${pid}`,
+	} as any);
+	p.pid = pid;
+	p.ratings.at(-1).season = SEASON;
+	p.school = { sid, year0 };
+	p.awards = [];
+	await idb.cache.players.put(p);
+	return p;
+};
+
+// A season of gp games of `perGame`: this season's in the cache, earlier
+// ones in the database.
+const addLine = async (
+	pid: number,
+	sid: number,
+	gp: number,
+	perGame: Line,
+	season = SEASON,
+) => {
+	const row = newCollegeStatsRow(season, pid, sid);
+	row.gp = gp;
+	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
+	for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
+		row.stats[i] = (line[key] ?? 0) * gp;
+	}
+	if (season === SEASON) {
+		await idb.cache.collegeStats.put(row);
+	} else {
+		await idb.league.put("collegeStats", row);
+	}
+};
+
+beforeEach(async () => {
+	const tx = idb.league.transaction(STORES, "readwrite");
+	for (const store of STORES) {
+		await tx.objectStore(store).clear();
+	}
+	await tx.done;
+	resetG();
+	g.setWithoutSavingToDB("season", SEASON);
+	g.setWithoutSavingToDB("startingSeason", SEASON - 7);
+	g.setWithoutSavingToDB("collegeLevel", true);
+	g.setWithoutSavingToDB("schoolInfoCache", [0, 1, 2, 3].map(school) as any);
+	g.setWithoutSavingToDB("collegeConfs", [
+		{ cid: 0, name: "East Conference", abbrev: "E", tier: 1 },
+		{ cid: 1, name: "West Conference", abbrev: "W", tier: 1 },
+	] as any);
+	await resetCache({});
+	for (const sid of [0, 1, 2, 3]) {
+		await idb.cache.schools.put(school(sid));
+	}
+	await idb.cache.schoolSeasons.put(schoolSeason(0, 28, 2, SEASON, 6));
+	await idb.cache.schoolSeasons.put(schoolSeason(1, 15, 15, SEASON, 5));
+	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
+	await idb.cache.schoolSeasons.put(schoolSeason(3, 5, 25));
+});
+
+const addSeason = async () => {
+	for (let pid = 1; pid <= 14; pid++) {
+		await addPlayer(pid, pid % 4);
+		await addLine(pid, pid % 4, 30, {
+			pts: 30 - pid,
+			drb: 5,
+			ast: 3,
+			fg: 9,
+			fga: 16,
+		});
+	}
+};
+
+const load = (view: any, inputs: Record<string, unknown>) =>
+	view.load({
+		inputs,
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
+
+const boxRow = (
+	pid: number,
+	line: Partial<Record<(typeof COLLEGE_BOX_STATS)[number], number>>,
+): CollegeBoxPlayerRow => [
+	pid,
+	`P${pid}`,
+	"G",
+	...COLLEGE_BOX_STATS.map((key) => line[key] ?? (key === "min" ? 30 : 0)),
+];
+
+const game = (kind: CollegeGame["kind"]): CollegeGame => ({
+	gid: 10_000_001,
+	season: SEASON,
+	day: 5,
+	kind,
+	overtimes: 1,
+	teams: [
+		{
+			sid: 0,
+			pts: 80,
+			ptsQtrs: [40, 30, 10],
+			stats: [],
+			players: [
+				// A triple double.
+				boxRow(1, { pts: 12, drb: 10, ast: 10 }),
+				// 46 points: 50 scaled to a 40 minute game.
+				boxRow(2, { pts: 46 }),
+				// 45: not quite.
+				boxRow(3, { pts: 45 }),
+			],
+		},
+		{
+			sid: 1,
+			pts: 75,
+			ptsQtrs: [35, 30, 10],
+			stats: [],
+			players: [boxRow(4, { pts: 9, drb: 10, ast: 10, stl: 10 })],
+		},
+	],
+	won: { sid: 0, pts: 80 },
+	lost: { sid: 1, pts: 75 },
+});
+
+test("feat news: the pros' feat story for a college feat", async () => {
+	assert.deepEqual(
+		collegeFeatParts({
+			pts: 12,
+			orb: 2,
+			drb: 8,
+			ast: 10,
+			stl: 0,
+			blk: 0,
+			tp: 0,
+		}),
+		{ points: 12, rebounds: 10, assists: 10 },
+	);
+	assert.deepEqual(
+		collegeFeatParts({
+			pts: 46,
+			orb: 0,
+			drb: 0,
+			ast: 1,
+			stl: 0,
+			blk: 0,
+			tp: 0,
+		}),
+		{ points: 46 },
+	);
+
+	for (const pid of [1, 2, 4]) {
+		await addPlayer(pid, pid === 4 ? 1 : 0);
+	}
+	for (const feat of collegeFeatsOf(game("reg"))) {
+		await logFeat(feat);
+	}
+	const events = await idb.cache.events.getAll();
+	assert.deepEqual(
+		events.map((event) => event.type),
+		["collegeFeat", "collegeFeat", "collegeFeat"],
+	);
+	const texts = await Promise.all(
+		events.map((event) => formatEventText(event)),
+	);
+	assert.include(
+		texts[0]!,
+		'>A B1</a> had <a href="/l/0/game_log/S0_100000/2030/10000001">12 points, 10 rebounds and 10 assists</a> in an 80-75 win over the Region1 Name1.',
+	);
+	assert.match(texts[1]!, /had <a [^>]*>46 points<\/a> in an 80-75 win/);
+	assert.match(texts[2]!, /in a 75-80 loss to the Region0 Name0\.$/);
+
+	// The college News Feed, not the pro one.
+	const college = await processEvents(events, { college: true, level: "all" });
+	assert.strictEqual(college.length, 3);
+	assert.strictEqual(college[0]!.tid, schoolTid(0));
+	const pro = await processEvents(events, { level: "all" });
+	assert.strictEqual(pro.length, 0);
+});
+
+test("Team Graphs: college axes plot the schools", async () => {
+	await addSeason();
+	const out: any = await load(teamGraphs, {
+		seasonX: SEASON,
+		seasonY: SEASON,
+		playoffsX: "college",
+		playoffsY: "college",
+		isBareUrl: false,
+		statTypeX: "standings",
+		statTypeY: "team",
+		statX: "winp",
+		statY: "pts",
+	});
+	assert.isTrue(out.college);
+	assert.strictEqual(out.statTypeX, "standings");
+	assert.include(out.statsX, "wonConf");
+	assert.notInclude(out.statsX, "wonDiv");
+	assert.strictEqual(out.teamsX.length, 4);
+	const s0 = out.teamsX.find((t: any) => t.tid === schoolTid(0));
+	assert.strictEqual(s0.seasonAttrs.won, 28);
+	assert.closeTo(s0.seasonAttrs.winp, 28 / 30, 1e-9);
+	assert.strictEqual(s0.abbrev, "S0");
+	assert.strictEqual(s0.seasonAttrs.season, SEASON);
+	assert.strictEqual(out.teamsY.length, 4);
+	assert.closeTo(
+		out.teamsY.find((t: any) => t.tid === schoolTid(0)).stats.pts,
+		70,
+		1e-9,
+	);
+
+	// A pro axis stays a pro axis.
+	const pro: any = await load(teamGraphs, {
+		seasonX: SEASON,
+		seasonY: SEASON,
+		playoffsX: "regularSeason",
+		playoffsY: "college",
+		isBareUrl: false,
+		statTypeX: "standings",
+		statTypeY: "standings",
+		statX: "won",
+		statY: "won",
+	});
+	assert.isFalse(pro.college);
+	assert.isTrue(pro.teamsX.every((t: any) => t.tid < schoolTid(0)));
+});
+
+const search = (overrides: Record<string, unknown>) =>
+	advancedPlayerSearch({
+		seasonStart: SEASON,
+		seasonEnd: SEASON,
+		singleSeason: "singleSeason",
+		playoffs: "college",
+		statType: "perGame",
+		filters: [],
+		showStatTypes: [],
+		...overrides,
+	} as any);
+
+test("Advanced Player Search: college players, a school's, a range summed", async () => {
+	await addSeason();
+	const pts25 = {
+		category: "regular",
+		key: "pts",
+		operator: ">",
+		value: 25,
+	};
+	const found = await search({ filters: [pts25] });
+	assert.sameMembers(
+		found.map((p) => p.pid),
+		[1, 2, 3, 4],
+	);
+	const p1 = found.find((p) => p.pid === 1)!;
+	assert.strictEqual(p1.stats.abbrev, "S1");
+	assert.strictEqual(p1.stats.season, SEASON);
+	assert.closeTo(p1.stats.pts as number, 29, 1e-9);
+
+	// One school.
+	const atS1 = await search({
+		filters: [
+			pts25,
+			{
+				category: "bio",
+				key: "abbrev",
+				operator: "is exactly",
+				value: "S1_100001",
+			},
+		],
+	});
+	assert.deepEqual(
+		atS1.map((p) => p.pid),
+		[1],
+	);
+
+	// Totals over two seasons, his best college ratings.
+	await addLine(1, 1, 30, { pts: 10 }, SEASON - 1);
+	const totals = await search({
+		seasonStart: SEASON - 1,
+		singleSeason: "totals",
+		statType: "totals",
+		filters: [{ category: "regular", key: "pts", operator: ">", value: 1000 }],
+	});
+	assert.deepEqual(
+		totals.map((p) => p.pid),
+		[1],
+	);
+	assert.strictEqual(totals[0]!.stats.pts, 29 * 30 + 10 * 30);
+	assert.strictEqual(totals[0]!.stats.gp, 60);
+	assert.strictEqual(totals[0]!.stats.seasonStart, SEASON - 1);
+	assert.strictEqual(totals[0]!.stats.seasonEnd, SEASON);
+});
+
+test("College Hall of Fame: great careers go in when they end", async () => {
+	// A Player of the Year and All-American on the national champion.
+	const star = await addPlayer(1, 0, SEASON - 3);
+	star.awards = [
+		{ season: SEASON, type: "College Player of the Year" },
+		{ season: SEASON, type: "First Team All-America" },
+	];
+	await addLine(1, 0, 30, { pts: 20 });
+	// A one-time Second Team All-American.
+	const good = await addPlayer(2, 2, SEASON - 3);
+	good.awards = [{ season: SEASON, type: "Second Team All-America" }];
+	await addLine(2, 2, 30, { pts: 15 });
+
+	const starRows = await getPlayerCollegeStats(1);
+	// 4 + 2 + a title.
+	assert.strictEqual(await collegeHofScore(star, starRows), 7);
+	assert.strictEqual(
+		await collegeHofScore(good, await getPlayerCollegeStats(2)),
+		1,
+	);
+
+	await inductCollegeHof(SEASON, [star, good]);
+	assert.deepEqual(g.get("collegeHof"), [1]);
+	assert.isTrue(star.awards.some((a: any) => a.type === COLLEGE_HOF_AWARD));
+	assert.isFalse(good.awards.some((a: any) => a.type === COLLEGE_HOF_AWARD));
+	const [event] = await idb.cache.events.getAll();
+	assert.strictEqual(event!.type, "collegeHallOfFame");
+	assert.match(
+		(await formatEventText(event!))!,
+		/was inducted into the <a href="[^"]*hall_of_fame\/college">College Hall of Fame<\/a>\.$/,
+	);
+
+	// Not twice.
+	await inductCollegeHof(SEASON, [star]);
+	assert.deepEqual(g.get("collegeHof"), [1]);
+
+	await idb.cache.players.put(star);
+	const page: any = await load(hallOfFame, { college: true });
+	assert.isTrue(page.college);
+	assert.strictEqual(page.players.length, 1);
+	const row = page.players[0];
+	assert.strictEqual(row.countMvp, 1);
+	assert.strictEqual(row.countTitles, 1);
+	assert.strictEqual(row.retiredYear, SEASON);
+	assert.strictEqual(row.bestStats.abbrev, "S0");
+	assert.closeTo(row.careerStats.pts, 20, 1e-9);
+	assert.deepEqual(row.statsTids, [schoolTid(0)]);
+	assert.include(page.stats, "per");
+});

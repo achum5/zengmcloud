@@ -28,21 +28,17 @@ type Line = Record<
 	number
 >;
 
-// The same tests as checkStatisticalFeat.basketball.ts.
-export const isCollegeFeat = (s: Line) => {
+// What a line did, as checkStatisticalFeat.basketball.ts names it for the
+// pros' feat news ("46 points and 12 rebounds"): empty if it's no feat.
+export const collegeFeatParts = (s: Line) => {
 	const TEN = COLLEGE_FEAT_FACTOR * 10;
 	const FIVE = COLLEGE_FEAT_FACTOR * 5;
 	const TWENTY = COLLEGE_FEAT_FACTOR * 20;
 	const TWENTY_FIVE = COLLEGE_FEAT_FACTOR * 25;
 	const FIFTY = COLLEGE_FEAT_FACTOR * 50;
 	const trb = s.orb + s.drb;
+	const parts: Record<string, number> = {};
 
-	const doubles = [s.pts, trb, s.ast, s.stl, s.blk].filter(
-		(value) => value >= TEN,
-	).length;
-	if (doubles >= 3) {
-		return true;
-	}
 	if (
 		s.pts >= FIVE &&
 		trb >= FIVE &&
@@ -50,17 +46,57 @@ export const isCollegeFeat = (s: Line) => {
 		s.stl >= FIVE &&
 		s.blk >= FIVE
 	) {
-		return true;
+		parts.points = s.pts;
+		parts.rebounds = trb;
+		parts.assists = s.ast;
+		parts.steals = s.stl;
+		parts.blocks = s.blk;
 	}
-	return (
-		s.pts >= FIFTY ||
-		trb >= TWENTY_FIVE ||
-		s.ast >= TWENTY ||
-		s.stl >= TEN ||
-		s.blk >= TEN ||
-		s.tp >= TEN
-	);
+
+	const doubles = [s.pts, trb, s.ast, s.stl, s.blk].filter(
+		(value) => value >= TEN,
+	).length;
+	if (doubles >= 3) {
+		if (s.pts >= TEN) {
+			parts.points = s.pts;
+		}
+		if (trb >= TEN) {
+			parts.rebounds = trb;
+		}
+		if (s.ast >= TEN) {
+			parts.assists = s.ast;
+		}
+		if (s.stl >= TEN) {
+			parts.steals = s.stl;
+		}
+		if (s.blk >= TEN) {
+			parts.blocks = s.blk;
+		}
+	}
+
+	if (s.pts >= FIFTY) {
+		parts.points = s.pts;
+	}
+	if (trb >= TWENTY_FIVE) {
+		parts.rebounds = trb;
+	}
+	if (s.ast >= TWENTY) {
+		parts.assists = s.ast;
+	}
+	if (s.stl >= TEN) {
+		parts.steals = s.stl;
+	}
+	if (s.blk >= TEN) {
+		parts.blocks = s.blk;
+	}
+	if (s.tp >= TEN) {
+		parts["three pointers"] = s.tp;
+	}
+	return parts;
 };
+
+export const isCollegeFeat = (s: Line) =>
+	Object.keys(collegeFeatParts(s)).length > 0;
 
 // A played game's feats. The game's teams need their players' lines (a slim
 // box score is given them before they're dropped).

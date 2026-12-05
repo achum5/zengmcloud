@@ -62,6 +62,47 @@ export const collegeEventText = async (event: EventBBGM) => {
 			? `${player} (${abbrev}) made the ${info.award}.`
 			: `${player} (${abbrev}) won the ${info.award} award.`;
 	}
+	if (event.type === "collegeHallOfFame") {
+		// (The pros' Hall of Fame news, player/retire.ts.)
+		return `${player} was inducted into the <a href="${helpers.leagueUrl([
+			"hall_of_fame",
+			"college",
+		])}">College Hall of Fame</a>.`;
+	}
+	if (event.type === "collegeFeat" && info.feat) {
+		// (The pros' feat news, checkStatisticalFeat.ts.)
+		const { feat } = info;
+		const tid = event.tids?.[0];
+		const s =
+			tid === undefined ? undefined : g.get("schoolInfoCache")[sidOfTid(tid)];
+		const opp = g.get("schoolInfoCache")[sidOfTid(feat.oppTid)];
+		const parts = Object.entries(feat.parts).map(([stat, value]) =>
+			value === 1 && stat.endsWith("s")
+				? `${"aeiou".includes(stat[0]!) ? "an" : "a"} ${stat.slice(0, -1)}`
+				: `${value} ${stat}`,
+		);
+		let partsText = "";
+		for (const [k, part] of parts.entries()) {
+			if (parts.length > 1 && k === parts.length - 1) {
+				partsText += " and ";
+			}
+			partsText += part;
+			if (parts.length > 2 && k < parts.length - 2) {
+				partsText += ", ";
+			}
+		}
+		const gameUrl = helpers.leagueUrl([
+			"game_log",
+			s ? `${s.abbrev}_${tid}` : "special",
+			event.season,
+			feat.gid,
+		]);
+		return `${player} had <a href="${gameUrl}">${partsText}</a> in ${
+			feat.score.startsWith("8") ? "an" : "a"
+		} ${feat.score} ${feat.won ? "win over" : "loss to"} the ${
+			opp ? `${opp.region} ${opp.name}` : "???"
+		}.`;
+	}
 	if (event.type === "collegeDeclared") {
 		return `The ${school(0)} lost ${info.pos} ${player} to the draft.`;
 	}

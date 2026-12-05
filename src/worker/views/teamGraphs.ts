@@ -14,6 +14,15 @@ import { addPowerRankingsStuffToTeams } from "./powerRankings.ts";
 import { choice } from "../../common/random.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validatePlayoffs, validateSeason } from "../util/processInputs.ts";
+import { collegeTeamGraphTeams } from "./collegeTeamGraphs.ts";
+
+// An axis's season type: "college" plots the college level's schools
+// (collegeTeamGraphs.ts), on a league that has it.
+type AxisType = "playoffs" | "regularSeason" | "college";
+const validateAxisType = (value: string | undefined): AxisType =>
+	value === "college" && g.get("collegeLevel")
+		? "college"
+		: validatePlayoffs(value);
 
 const processInputs = (params: RouteParams<"teamGraphs">) => {
 	const seasonX = validateSeason(params.seasonX);
@@ -22,8 +31,8 @@ const processInputs = (params: RouteParams<"teamGraphs">) => {
 	return {
 		seasonX,
 		seasonY,
-		playoffsX: validatePlayoffs(params.playoffsX),
-		playoffsY: validatePlayoffs(params.playoffsY),
+		playoffsX: validateAxisType(params.playoffsX),
+		playoffsY: validateAxisType(params.playoffsY),
 
 		// True if opened with no parameters in the URL, in which case the remembered parameters are used, if there are any
 		isBareUrl: params.statTypeX === undefined,
@@ -55,8 +64,8 @@ const withRememberedInputs = async (
 		statTypeY: remembered.statTypeY,
 		statX: remembered.statX,
 		statY: remembered.statY,
-		playoffsX: validatePlayoffs(remembered.playoffsX),
-		playoffsY: validatePlayoffs(remembered.playoffsY),
+		playoffsX: validateAxisType(remembered.playoffsX),
+		playoffsY: validateAxisType(remembered.playoffsY),
 	};
 };
 
@@ -302,12 +311,18 @@ const updateTeams = async (
 		inputs[statType] !== prevInputs?.[statType] ||
 		inputs[playoffs] !== prevInputs?.[playoffs]
 	) {
-		const statForAxis = await getTeamStats(
-			inputs[statType],
-			inputs[season],
-			inputs[playoffs],
-			[inputs.seasonX, inputs.seasonY],
-		);
+		const axisType = inputs[playoffs];
+		const statForAxis =
+			axisType === "college"
+				? // (Shaped as the pro teams, for the page.)
+					((await collegeTeamGraphTeams(
+						inputs[statType],
+						inputs[season],
+					)) as unknown as Awaited<ReturnType<typeof getTeamStats>>)
+				: await getTeamStats(inputs[statType], inputs[season], axisType, [
+						inputs.seasonX,
+						inputs.seasonY,
+					]);
 
 		const statKey = `stat${axis}` as const;
 		const inputStat = inputs[statKey];
@@ -354,8 +369,8 @@ const updateClientSide = (
 			seasonY: number;
 			statTypeX: string;
 			statTypeY: string;
-			playoffsX: "playoffs" | "regularSeason";
-			playoffsY: "playoffs" | "regularSeason";
+			playoffsX: AxisType;
+			playoffsY: AxisType;
 			teamsX: Team[];
 			teamsY: Team[];
 			statsX: string[];
@@ -374,6 +389,17 @@ export default defineView({
 		const x = await updateTeams("X", args2);
 		const y = await updateTeams("Y", args2);
 
-		return Object.assign({}, x, y, updateClientSide(args2, x, y));
+		return Object.assign(
+			// (Both axes on schools: the college side of the Pro/College
+			// switch.)
+			{
+				college:
+					args2.inputs.playoffsX === "college" &&
+					args2.inputs.playoffsY === "college",
+			},
+			x,
+			y,
+			updateClientSide(args2, x, y),
+		);
 	},
 });

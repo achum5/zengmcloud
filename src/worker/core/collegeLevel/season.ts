@@ -56,6 +56,7 @@ import {
 } from "./draftClass.ts";
 import { openStayOrLeave, resolveStayOrLeave } from "./stay.ts";
 import { refreshSchoolBar } from "./topBar.ts";
+import { inductCollegeHof } from "./hallOfFame.ts";
 import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
@@ -365,6 +366,12 @@ export const collegeSeasonEnd = async () => {
 		? splitLeavers(leavers, classPlayers)
 		: { toDraft: [], retire: leavers };
 
+	// Careers over: the great ones into the College Hall of Fame
+	// (hallOfFame.ts), saved below.
+	await inductCollegeHof(
+		season,
+		[...toDraft, ...retire].map(({ p }) => p),
+	);
 	for (const { p } of toDraft) {
 		enterDraft(p, schools.get(p.school!.sid)?.name ?? "");
 		await idb.cache.players.put(p);

@@ -1,4 +1,5 @@
 import { defineView } from "../util/defineView.ts";
+import { g } from "../util/index.ts";
 import type { AdvancedPlayerSearchFilter } from "../../ui/views/AdvancedPlayerSearch.tsx";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
@@ -35,7 +36,11 @@ export const processInputs = (params: RouteParams<"advancedPlayerSearch">) => {
 		seasonStart: validateSeason(params.seasonStart),
 		seasonEnd: validateSeason(params.seasonEnd),
 		singleSeason,
-		playoffs: validateSeasonType(params.playoffs, "regularSeason"),
+		// ("college": the college level's players, collegeAdvancedSearch.ts.)
+		playoffs:
+			params.playoffs === "college" && g.get("collegeLevel")
+				? ("college" as const)
+				: validateSeasonType(params.playoffs, "regularSeason"),
 		statType: validateStatType(params.statType),
 		filters,
 		showStatTypes,
@@ -56,9 +61,16 @@ export default defineView({
 			showStatTypes,
 		},
 		updateEvents,
+		prevInputs,
 	}) => {
-		if (updateEvents.has("firstRun")) {
+		if (
+			updateEvents.has("firstRun") ||
+			// (The Pro/College switch.)
+			(playoffs === "college") !== (prevInputs?.playoffs === "college")
+		) {
 			return {
+				// (The college side of the Pro/College switch.)
+				college: playoffs === "college",
 				seasonStart,
 				seasonEnd,
 				singleSeason,

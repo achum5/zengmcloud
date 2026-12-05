@@ -43,6 +43,7 @@ export const routeInfos = {
 	"/l/:lid/history/:season": "history",
 	"/l/:lid/history/:season/:type": "history",
 	"/l/:lid/hall_of_fame": "hallOfFame",
+	"/l/:lid/hall_of_fame/:type": "hallOfFame",
 	"/l/:lid/trading_cards": "cardSet",
 	"/l/:lid/trading_cards/:team": "cardSet",
 	"/l/:lid/trading_cards/:team/:season": "cardSet",

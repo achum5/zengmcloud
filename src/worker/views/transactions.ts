@@ -84,8 +84,12 @@ export default defineView({
 
 				if (inputs.eventType === "all") {
 					if (college) {
-						// (Award news is for the News Feed.)
-						return event.type !== "collegeAward";
+						// (Award, feat and Hall of Fame news is for the News Feed.)
+						return (
+							event.type !== "collegeAward" &&
+							event.type !== "collegeFeat" &&
+							event.type !== "collegeHallOfFame"
+						);
 					}
 					return (
 						event.type === "reSigned" ||

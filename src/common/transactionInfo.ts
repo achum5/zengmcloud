@@ -92,6 +92,14 @@ export const types: Partial<
 		text: "Award",
 		category: "award",
 	},
+	collegeFeat: {
+		text: "Player Feat",
+		category: "playerFeat",
+	},
+	collegeHallOfFame: {
+		text: "Hall of Fame",
+		category: "award",
+	},
 	collegeDeclared: {
 		text: "Draft",
 		category: "draft",

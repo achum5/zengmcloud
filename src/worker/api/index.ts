@@ -259,6 +259,10 @@ import {
 	getStats as teamGetStats,
 	statTypes as teamStatTypes,
 } from "../views/teamGraphs.ts";
+import {
+	COLLEGE_TEAM_GRAPH_STAT_TYPES,
+	collegeTeamGraphStats,
+} from "../views/collegeTeamGraphs.ts";
 import { DEFAULT_LEVEL } from "../../common/budgetLevels.ts";
 import getWinner from "../../common/getWinner.ts";
 import formatScoreWithShootout from "../../common/formatScoreWithShootout.ts";
@@ -2992,14 +2996,21 @@ const getPlayerGraphStat = ({
 };
 
 const getTeamGraphStat = ({
+	college,
 	prev,
 	seasons,
 }: {
+	// An axis plotting schools (collegeTeamGraphs.ts).
+	college?: boolean;
 	prev?: { statType?: string; stat?: string };
 	seasons: [number, number];
 }) => {
-	const statType = prev?.statType ?? choice(teamStatTypes);
-	const stats = teamGetStats(statType, seasons);
+	const statType =
+		prev?.statType ??
+		choice(college ? COLLEGE_TEAM_GRAPH_STAT_TYPES : teamStatTypes);
+	const stats = college
+		? collegeTeamGraphStats(statType)
+		: teamGetStats(statType, seasons);
 
 	const prevStat = prev?.stat;
 

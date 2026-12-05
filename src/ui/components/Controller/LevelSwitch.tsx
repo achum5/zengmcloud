@@ -211,6 +211,38 @@ const statsPageUrl = (
 				: ["player_stat_dists", season],
 		);
 	}
+	if (idLoaded === "advancedPlayerSearch") {
+		return helpers.leagueUrl([
+			"advanced_player_search",
+			season,
+			season,
+			"singleSeason",
+			toCollege ? "college" : "regularSeason",
+			"perGame",
+			"[]",
+			"[]",
+		]);
+	}
+	if (idLoaded === "hallOfFame") {
+		return helpers.leagueUrl(
+			toCollege ? ["hall_of_fame", "college"] : ["hall_of_fame"],
+		);
+	}
+	if (idLoaded === "teamGraphs") {
+		// (Both axes: schools and teams can't share a graph.)
+		const type = toCollege ? "college" : "regularSeason";
+		return helpers.leagueUrl([
+			"team_graphs",
+			season,
+			"standings",
+			type,
+			"winp",
+			season,
+			"team",
+			type,
+			"mov",
+		]);
+	}
 	if (idLoaded === "teamStats") {
 		return toCollege
 			? helpers.leagueUrl(["team_stats", season, "team", "college"])

@@ -812,16 +812,22 @@ export default defineView({
 			const eventsAll = liveShown
 				? liveShown.events(eventsAllStored)
 				: eventsAllStored;
-			const feats = eventsAll
-				.filter((event) => event.type === "playerFeat")
-				.map((event) => {
-					return {
+			// (His college feats too, whose text is written as they're shown -
+			// collegeEventText.ts.)
+			const feats = [];
+			for (const event of eventsAll) {
+				if (event.type === "playerFeat" || event.type === "collegeFeat") {
+					feats.push({
 						eid: event.eid,
 						season: event.season,
 						date: event.date,
-						text: helpers.correctLinkLid(g.get("lid"), event.text as any),
-					};
-				});
+						text:
+							event.type === "collegeFeat"
+								? await formatEventText(event)
+								: helpers.correctLinkLid(g.get("lid"), event.text as any),
+					});
+				}
+			}
 			// The rumor mill (smartCpu/rumors.ts): this season's talk about him
 			// since he last moved - once traded or signed, it's old news - the
 			// newest first.
@@ -855,7 +861,9 @@ export default defineView({
 					event.type === "injured" ||
 					event.type === "healed" ||
 					event.type === "hallOfFame" ||
+					event.type === "collegeHallOfFame" ||
 					event.type === "playerFeat" ||
+					event.type === "collegeFeat" ||
 					event.type === "tragedy" ||
 					event.type === undefined
 				);

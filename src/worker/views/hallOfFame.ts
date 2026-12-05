@@ -10,12 +10,29 @@ import {
 import { defineView } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeHallOfFame } from "./collegeHallOfFame.ts";
 
 export default defineView({
 	id: "hallOfFame",
-	load: async ({ updateEvents }) => {
+	// ("college": the College Hall of Fame, collegeHallOfFame.ts.)
+	processInputs: (params: RouteParams<"hallOfFame">) => ({
+		college: params.type === "college" && g.get("collegeLevel"),
+	}),
+	load: async ({ inputs, updateEvents, prevInputs }) => {
+		if (inputs.college) {
+			if (
+				updateEvents.has("firstRun") ||
+				prevInputs?.college !== inputs.college ||
+				(updateEvents.has("newPhase") && g.get("phase") === PHASE.DRAFT_LOTTERY)
+			) {
+				return collegeHallOfFame();
+			}
+			return;
+		}
 		if (
 			updateEvents.has("firstRun") ||
+			prevInputs?.college !== inputs.college ||
 			updateEvents.has("liveGames") ||
 			(updateEvents.has("newPhase") && g.get("phase") === PHASE.DRAFT_LOTTERY)
 		) {
@@ -102,8 +119,9 @@ export default defineView({
 			).filter((p) => p !== undefined);
 
 			return {
+				college: false,
 				players: addFirstNameShort(processPlayersHallOfFame(players)),
-				stats,
+				stats: stats as readonly string[],
 			};
 		}
 	},

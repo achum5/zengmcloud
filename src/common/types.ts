@@ -444,6 +444,16 @@ export type EventBBGMWithoutKey = (
 				// whether it's a team he made rather than an award he won.
 				award?: string;
 				team?: true;
+				// A statistical feat (collegeFeat, collegeLevel/feats.ts): the
+				// game, the other school, the score (his school's first), and
+				// what he did ({points: 46, rebounds: 12}).
+				feat?: {
+					gid: number;
+					oppTid: number;
+					score: string;
+					won: boolean;
+					parts: Record<string, number>;
+				};
 			};
 
 			// Rumors only (smartCpu/rumors.ts): how far the talk got - someone
@@ -1316,6 +1326,9 @@ export type GameAttributesLeague = {
 	// The first draft college players enter (collegeLevel/draftClass.ts): the
 	// season the schools arrived. Undefined until they have.
 	collegeDraftFrom?: number;
+	// The College Hall of Fame (collegeLevel/hallOfFame.ts): inductees'
+	// pids, in the order they went in.
+	collegeHof?: number[];
 	// Real-player leagues: college fills the draft classes right away, the
 	// real prospects in them going to college like made-up ones
 	// (collegeLevel/setup.ts convertMadeUpClasses). Off: college feeds the
@@ -1686,6 +1699,8 @@ export type LogEventType =
 	| "changes"
 	| "collegeAward"
 	| "collegeDeclared"
+	| "collegeFeat"
+	| "collegeHallOfFame"
 	| "collegeRealign"
 	| "collegeSigned"
 	| "collegeTransfer"

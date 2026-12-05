@@ -21,6 +21,8 @@ import { validateTeam, type SeasonType } from "../util/processInputs.ts";
 import type { processInputs } from "../views/advancedPlayerSearch.ts";
 import { actualPhase } from "../util/actualPhase.ts";
 import { player } from "../core/index.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { collegeSearchPlayers } from "../views/collegeAdvancedSearch.ts";
 
 const getPlayers = async (
 	// Ignored if seasonRange is set
@@ -218,11 +220,74 @@ export const advancedPlayerSearch = async ({
 		} else if (abbrev === "$FA$") {
 			tid = PLAYER.FREE_AGENT;
 		} else if (typeof abbrev === "string") {
-			const team = validateTeam(abbrev, ["all"]);
+			// (A school on the college level's search.)
+			const team = validateTeam(abbrev, ["all"], playoffs === "college");
 			if (typeof team === "number") {
 				tid = team;
 			}
 		}
+	}
+
+	// A filter's test, for one player.
+	const matchesAll = (p: AdvancedPlayerSearchPlayer) =>
+		filters.every((filter) => {
+			const filterInfo = allFilters[filter.category]!.options[filter.key];
+			if (!filterInfo) {
+				return true;
+			}
+
+			if (filterInfo.valueType === "numeric") {
+				if (filter.value === null) {
+					return true;
+				}
+
+				const pValue = filterInfo.getValue(p, singleSeason);
+				if (filter.operator === ">") {
+					return pValue !== undefined && pValue > filter.value;
+				} else if (filter.operator === "<") {
+					return pValue !== undefined && pValue < filter.value;
+				} else if (filter.operator === ">=") {
+					return pValue !== undefined && pValue >= filter.value;
+				} else if (filter.operator === "<=") {
+					return pValue !== undefined && pValue <= filter.value;
+				} else if (filter.operator === "=") {
+					return pValue === filter.value;
+				} else if (filter.operator === "!=") {
+					return pValue !== filter.value;
+				} else {
+					throw new Error("Should never happen");
+				}
+			} else if (filterInfo.valueType === "string") {
+				const pValue = filterInfo.getValue(p, singleSeason);
+				const searchText = normalizeIntl(filter.value as string);
+				const pValueString = normalizeIntl(pValue);
+				if (filter.operator === "is exactly") {
+					return searchText === pValueString;
+				} else if (filter.operator === "is not exactly") {
+					return searchText !== pValueString;
+				} else {
+					const includes = pValueString.includes(searchText);
+					return filter.operator === "contains" ? includes : !includes;
+				}
+			}
+		});
+
+	if (playoffs === "college") {
+		// The college level's players (collegeAdvancedSearch.ts), a school's
+		// or every school's.
+		const players = await collegeSearchPlayers({
+			seasonStart,
+			seasonEnd,
+			totals: seasonRange !== undefined,
+			statType,
+			tid: tid !== undefined && isSchoolTid(tid) ? tid : undefined,
+			attrs: extraAttrs,
+			ratings: extraRatings,
+			stats: extraStats,
+		});
+		return addFirstNameShort(
+			(players as unknown as AdvancedPlayerSearchPlayer[]).filter(matchesAll),
+		);
 	}
 
 	let actualSeasonEnd = seasonEnd;
@@ -265,49 +330,7 @@ export const advancedPlayerSearch = async ({
 				buffOvrDH(p);
 			}
 
-			const matchesAll = filters.every((filter) => {
-				const filterInfo = allFilters[filter.category]!.options[filter.key];
-				if (!filterInfo) {
-					return true;
-				}
-
-				if (filterInfo.valueType === "numeric") {
-					if (filter.value === null) {
-						return true;
-					}
-
-					const pValue = filterInfo.getValue(p, singleSeason);
-					if (filter.operator === ">") {
-						return pValue !== undefined && pValue > filter.value;
-					} else if (filter.operator === "<") {
-						return pValue !== undefined && pValue < filter.value;
-					} else if (filter.operator === ">=") {
-						return pValue !== undefined && pValue >= filter.value;
-					} else if (filter.operator === "<=") {
-						return pValue !== undefined && pValue <= filter.value;
-					} else if (filter.operator === "=") {
-						return pValue === filter.value;
-					} else if (filter.operator === "!=") {
-						return pValue !== filter.value;
-					} else {
-						throw new Error("Should never happen");
-					}
-				} else if (filterInfo.valueType === "string") {
-					const pValue = filterInfo.getValue(p, singleSeason);
-					const searchText = normalizeIntl(filter.value as string);
-					const pValueString = normalizeIntl(pValue);
-					if (filter.operator === "is exactly") {
-						return searchText === pValueString;
-					} else if (filter.operator === "is not exactly") {
-						return searchText !== pValueString;
-					} else {
-						const includes = pValueString.includes(searchText);
-						return filter.operator === "contains" ? includes : !includes;
-					}
-				}
-			});
-
-			if (matchesAll) {
+			if (matchesAll(p)) {
 				matchedPlayers.push(p);
 			}
 		}

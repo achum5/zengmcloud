@@ -14,6 +14,7 @@ import { groupByUnique } from "../../../common/utils.ts";
 import type { Col } from "../../components/DataTable/index.tsx";
 import clsx from "clsx";
 import { bySport } from "../../../common/sportFunctions.ts";
+import { useLocal } from "../../util/local.ts";
 
 const suffixes = {
 	Home: "Home",
@@ -362,14 +363,34 @@ const PickStat = ({
 	}
 
 	const dropdownSeasons = useDropdownOptions({ type: "seasons" });
+	const { collegeLevel, schoolInfoCache } = useLocal([
+		"collegeLevel",
+		"schoolInfoCache",
+	]);
+	// The college level's schools on this axis (collegeTeamGraphs.ts): no
+	// shot location tables.
+	const college = state.playoffs === "college";
 	const statTypes = [
 		// Keep in sync with statTypes in teamGraphs.ts
-		...dropdownOptions.teamOpponentAdvanced.map(addStatsSuffix),
+		...(college
+			? dropdownOptions.teamOpponentAdvanced.filter(
+					(option) =>
+						option.key === "team" ||
+						option.key === "opponent" ||
+						option.key === "advanced",
+				)
+			: dropdownOptions.teamOpponentAdvanced
+		).map(addStatsSuffix),
 		{ key: "standings", label: "Standings" },
 		{ key: "powerRankings", label: "Power Rankings" },
 		{ key: "finances", label: "Finances" },
 	];
-	const playoffs = dropdownOptions.playoffs;
+	const playoffs = [
+		...dropdownOptions.playoffs,
+		...(collegeLevel && schoolInfoCache.length > 0
+			? [{ key: "college", label: "College" }]
+			: []),
+	];
 
 	const xyCapital = label === "x" ? "X" : "Y";
 
@@ -406,6 +427,7 @@ const PickStat = ({
 				onChange={async (event) => {
 					const newStatType = event.target.value;
 					const { stat } = await toWorker("main", "getTeamGraphStat", {
+						college,
 						prev: {
 							statType: newStatType,
 							stat: state.stat,
@@ -446,17 +468,29 @@ const PickStat = ({
 			<select
 				className="form-select"
 				value={state.playoffs}
-				onChange={(event) =>
-					updateUrl({ [`playoffs${xyCapital}`]: event.target.value })
-				}
+				onChange={(event) => {
+					const value = event.target.value;
+					// Schools and pro teams can't share a graph, so both axes go
+					// to or from the college level together.
+					if (value === "college" || college) {
+						const other = value === "college" ? "college" : "regularSeason";
+						updateUrl({
+							playoffsX: label === "x" ? value : other,
+							playoffsY: label === "y" ? value : other,
+						});
+					} else {
+						updateUrl({ [`playoffs${xyCapital}`]: value });
+					}
+				}}
 				style={{
 					maxWidth: 130,
 				}}
 			>
 				{playoffs
 					.filter((x) => {
-						if (x.key === "regularSeason") {
-							// Regular season always exists
+						if (x.key === "regularSeason" || x.key === "college") {
+							// Regular season always exists, and a college season is
+							// one season type
 							return true;
 						}
 						if (
@@ -480,6 +514,7 @@ const PickStat = ({
 						"main",
 						"getTeamGraphStat",
 						{
+							college,
 							seasons,
 						},
 					);
