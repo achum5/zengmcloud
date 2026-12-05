@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1061,
+		date: "2026-12-05",
+		text: "3D games run smoother on phones in the middle of a game. The players' jersey numbers and names now use a small fraction of the graphics memory they did, about 40 to 60 MB less, and are only kept at full size while a player is close up. They look exactly the same.",
+	},
+	{
 		n: 1060,
 		date: "2026-12-05",
 		text: "Score bugs: THE DIFF on the Cavaliers' bug now shows the Cavs' own lead on the road too, the way their TV does. It used to show the home team's, so Cleveland up 14-12 at OKC read -2.",

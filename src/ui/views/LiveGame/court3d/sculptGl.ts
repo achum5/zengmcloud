@@ -296,6 +296,10 @@ const U = Object.fromEntries(names.map((n, i) => [n, i])) as Record<
 	number
 >;
 const NP = names.length;
+// Where in a man's numbers (paintParams' params) the size his lettering's
+// sheet is read at is: how many times the big sheet is shrunk (see
+// gpu/men.ts SHEET_COARSE).
+export const SHEET_LOD_AT = U.SHEET1 * 4 + 2;
 
 const f1 = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 // (A number for each of a player's street clothes - see streetWear.ts

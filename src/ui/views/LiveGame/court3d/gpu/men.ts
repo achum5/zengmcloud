@@ -76,6 +76,7 @@ import {
 	artTexImage,
 	paintParams,
 	SCULPT_AT,
+	SHEET_LOD_AT,
 } from "../sculptGl.ts";
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
@@ -948,7 +949,11 @@ export type MenGl = {
 	tables: WebGLTexture;
 	tableData: Float32Array;
 	blank: WebGLTexture;
-	sheets: WeakMap<object, WebGLTexture>;
+	sheets: WeakMap<object, SheetOnCard>;
+	// (Those with all of them on the card, and frames counted for when they
+	// were last wanted so: see SHEET_COARSE.)
+	fineSheets: Set<SheetOnCard>;
+	sheetFrame: number;
 	arts: WeakMap<KitArt, WebGLTexture>;
 	prints: WeakMap<PrintLevel, WebGLTexture>;
 	faces: WeakMap<FaceTex, { feat: WebGLTexture; hair: WebGLTexture }>;
@@ -1594,6 +1599,8 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		tableData: new Float32Array(MASS_TABLE.w * MASS_TABLE.h * 4 * ROWS),
 		blank,
 		sheets: new WeakMap(),
+		fineSheets: new Set(),
+		sheetFrame: 0,
 		arts: new WeakMap(),
 		prints: new WeakMap(),
 		faces: new WeakMap(),
@@ -2113,9 +2120,11 @@ export const menRows = (
 	streetSoon(gl, g);
 	// (And what each is painted from onto the card the first time, here -
 	// ahead of the picture, not in the middle of it: see bowlGl.ts paint.)
+	g.sheetFrame += 1;
 	for (let i = 0; i < n; i++) {
 		picturesSent(gl, g, men[i]!);
 	}
+	sheetsLetGo(gl, g);
 	const batches: MenBatch[] = [];
 	const same = (b: MenBatch, man: ManReady) =>
 		man.local === b.local && man.lod === b.lod && man.wear === b.wear;
@@ -2259,6 +2268,19 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 		}
 	};
 	put("uP", man.params);
+	// (His lettering read from the coarse part of his sheet on the card, if
+	// that is all that is wanted of it - see SHEET_COARSE.)
+	const lod = man.params[SHEET_LOD_AT]!;
+	if (man.sheet && !(Math.floor(lod) < SHEET_COARSE && g.sheets.get(man.sheet)?.fine)) {
+		const o = g.ownAt.uP;
+		if (o) {
+			const e = Math.floor(SHEET_LOD_AT / 4);
+			f[(base + o.at + e * o.step) / 4 + (SHEET_LOD_AT % 4)] = Math.max(
+				0,
+				lod - SHEET_COARSE,
+			);
+		}
+	}
 	put("uT", man.twists, 3);
 	put("uMK", man.mk);
 	put("uFoot", man.foot);
@@ -2394,30 +2416,128 @@ export const menWork = (
 	g.shade = -1;
 };
 
-// What he is painted from, onto the card (each the first time).
-const sheetTex = (
+// HIS LETTERING ON THE CARD. Laid out big - sharp on a man filling the
+// phone's screen (see sculpt.ts SHEET_BIG) - and read at the size he is on
+// the picture: a man 70 to 130 pixels tall, as most are, at an eighth of
+// it across or less (see sculptGl.ts SHEET1). So it is kept on the card
+// from a quarter of it across down (SHEET_COARSE sizes in), the very
+// pixels the card made of it, and all of it only while a man is big
+// enough on the picture to be read finer than that - and let go of again
+// once none has been for a while (FINE_KEPT draws). (Alex's iPhone,
+// 2026-12-05: forty-odd sheets, all of each kept, 50 to 60 MB on the
+// card - and the page's memory cleared through all of it, ten times every
+// ten seconds, once that and the game staged was more than the phone
+// would let it keep.)
+export const SHEET_COARSE = 2;
+const SHEET_FINE_KEPT = 3600;
+type SheetOnCard = {
+	coarse: WebGLTexture;
+	fine?: { tex: WebGLTexture; seen: number };
+};
+// A sheet onto the card at its full size, made smaller and smaller (each
+// the first time it is wanted so).
+const sheetFull = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	pixels: HTMLCanvasElement,
+) => {
+	const t = tex(gl, g, UNITS.uSheet, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+	gl.generateMipmap(gl.TEXTURE_2D);
+	return t;
+};
+// The sizes of `full` (w x h at its first) from SHEET_COARSE down, copied
+// on the card as they are into a picture of their own: those very pixels.
+const sheetCoarse = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	full: WebGLTexture,
+	w: number,
+	h: number,
+) => {
+	const t = tex(gl, g, UNITS.uSheet, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+	const was = gl.getParameter(
+		gl.READ_FRAMEBUFFER_BINDING,
+	) as WebGLFramebuffer | null;
+	const fb = gl.createFramebuffer();
+	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+	for (let l = SHEET_COARSE; ; l++) {
+		const lw = Math.max(1, w >> l);
+		const lh = Math.max(1, h >> l);
+		gl.framebufferTexture2D(
+			gl.READ_FRAMEBUFFER,
+			gl.COLOR_ATTACHMENT0,
+			gl.TEXTURE_2D,
+			full,
+			l,
+		);
+		gl.copyTexImage2D(gl.TEXTURE_2D, l - SHEET_COARSE, gl.RGBA, 0, 0, lw, lh, 0);
+		if (lw === 1 && lh === 1) {
+			break;
+		}
+	}
+	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+	gl.deleteFramebuffer(fb);
+	return t;
+};
+// His sheet on the card, read `lod` times shrunk (Infinity: however it is
+// already) - all of it put there first if that is finer than it has.
+const sheetOn = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	sheet: HTMLCanvasElement,
-) => {
-	let t = g.sheets.get(sheet);
-	const pixels = t ? undefined : sheetPixels(sheet);
-	if (!t && pixels) {
-		t = tex(gl, g, UNITS.uSheet, gl.LINEAR);
-		gl.texParameteri(
-			gl.TEXTURE_2D,
-			gl.TEXTURE_MIN_FILTER,
-			gl.LINEAR_MIPMAP_LINEAR,
-		);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-		gl.generateMipmap(gl.TEXTURE_2D);
-		g.sheets.set(sheet, t);
-		sheetUploaded(sheet);
+	lod = Number.POSITIVE_INFINITY,
+): SheetOnCard | undefined => {
+	let on = g.sheets.get(sheet);
+	const fine = Math.floor(lod) < SHEET_COARSE;
+	if (on && (!fine || on.fine)) {
+		if (fine) {
+			on.fine!.seen = g.sheetFrame;
+		}
+		return on;
 	}
-	return t;
+	const pixels = sheetPixels(sheet);
+	if (!pixels) {
+		return on;
+	}
+	const full = sheetFull(gl, g, pixels);
+	if (!on) {
+		on = { coarse: sheetCoarse(gl, g, full, pixels.width, pixels.height) };
+		g.sheets.set(sheet, on);
+	}
+	if (fine) {
+		on.fine = { tex: full, seen: g.sheetFrame };
+	} else {
+		gl.deleteTexture(full);
+		g.bound = g.bound.map((b) => (b === full ? null : b));
+	}
+	// (The page's pixels let go of: laid out again if all of it is wanted
+	// again - see sculpt.ts sheetPixels.)
+	sheetUploaded(sheet);
+	return on;
+};
+// (The picture drawMan binds: all of it, if he is read finer than the
+// coarse part has.)
+const sheetTex = (on: SheetOnCard | undefined, lod: number) =>
+	on && (Math.floor(lod) < SHEET_COARSE && on.fine ? on.fine.tex : on.coarse);
+// Sheets all of them kept for a man near, none near a while: back to the
+// coarse part only.
+const sheetsLetGo = (gl: WebGL2RenderingContext, g: MenGl) => {
+	for (const on of g.fineSheets) {
+		if (on.fine && g.sheetFrame - on.fine.seen > SHEET_FINE_KEPT) {
+			gl.deleteTexture(on.fine.tex);
+			const gone = on.fine.tex;
+			g.bound = g.bound.map((b) => (b === gone ? null : b));
+			on.fine = undefined;
+			g.fineSheets.delete(on);
+		}
+	}
 };
 // (All of his pictures, as drawMan binds them.)
 const picturesSent = (gl: WebGL2RenderingContext, g: MenGl, man: ManReady) => {
@@ -2426,7 +2546,10 @@ const picturesSent = (gl: WebGL2RenderingContext, g: MenGl, man: ManReady) => {
 		faceTex(gl, g, ft);
 	}
 	if (man.sheet) {
-		sheetTex(gl, g, man.sheet);
+		const on = sheetOn(gl, g, man.sheet, man.params[SHEET_LOD_AT]!);
+		if (on?.fine) {
+			g.fineSheets.add(on);
+		}
 	}
 	if (man.art) {
 		artTex(gl, g, man.art);
@@ -2686,7 +2809,14 @@ export const drawMan = (
 	if (same !== "pictures") {
 		const ft = look.faceTex ?? look.head?.tex;
 		const face = ft ? faceTex(gl, g, ft) : undefined;
-		bind(gl, g, UNITS.uSheet, man.sheet && sheetTex(gl, g, man.sheet), g.blank);
+		bind(
+			gl,
+			g,
+			UNITS.uSheet,
+			man.sheet &&
+				sheetTex(g.sheets.get(man.sheet), man.params[SHEET_LOD_AT]!),
+			g.blank,
+		);
 		bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
 		bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
 		bind(gl, g, UNITS.uShoe, man.shoe && shoeTex(gl, g, man.shoe), g.blank);

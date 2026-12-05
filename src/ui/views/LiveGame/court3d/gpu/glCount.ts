@@ -234,6 +234,16 @@ const heldBy = (gl: WebGL2RenderingContext, n: GlCount) => {
 				);
 				return;
 			}
+			case "copyTexImage2D": {
+				const [target, level, fmt] = [num(a[0]), num(a[1]), num(a[2])];
+				set(pic(target), true, () =>
+					pic(target)!.sizes.set(
+						target * 64 + level,
+						num(a[5]) * num(a[6]) * bytesPer(fmt, 0),
+					),
+				);
+				return;
+			}
 			case "texImage3D": {
 				const [target, level, fmt] = [num(a[0]), num(a[1]), num(a[2])];
 				const area = num(a[3]) * num(a[4]) * num(a[5]);
@@ -311,6 +321,7 @@ const HELD = new Set([
 	"activeTexture",
 	"bindTexture",
 	"texImage2D",
+	"copyTexImage2D",
 	"texImage3D",
 	"texStorage2D",
 	"texStorage3D",
