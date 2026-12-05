@@ -83,6 +83,7 @@ import {
 	isLegacySchoolSeason,
 	legacySchoolSeasonRows,
 } from "../core/collegeLevel/seasonRows.ts";
+import { loadLog, loadLogCounter } from "../util/loadLog.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -2071,7 +2072,9 @@ const migrate = async ({
 	if (oldVersion < 89 && oldVersion >= 83) {
 		createCollegeFeatsStore(db);
 		const featsStore = transaction.objectStore("collegeFeats");
+		const counter = loadLogCounter("v89 college feats from box scores");
 		for await (const { value: game } of legacyCollegeGamesStore(transaction)) {
+			counter.add();
 			for (const feat of collegeFeatsOf(
 				isLegacyCollegeGame(game)
 					? proGameOfLegacy(game)
@@ -2080,6 +2083,7 @@ const migrate = async ({
 				await featsStore.add(feat as PlayerFeat);
 			}
 		}
+		counter.done();
 	}
 
 	if (oldVersion < 90 && oldVersion >= 83) {
@@ -2099,22 +2103,27 @@ const migrate = async ({
 			}
 		}
 		createSchoolGamesIndexes(store);
+		const counter = loadLogCounter("v91 college games");
 		for await (const cursor of store) {
+			counter.add();
 			if (isLegacyCollegeGame(cursor.value)) {
 				await cursor.update(proGameOfLegacy(cursor.value));
 			}
 		}
+		counter.done();
 	}
 
 	// College stat lines saved as pro stats rows in the players' own stats
 	// (collegeLevel/stats.ts), not a store of their own; who played college
 	// ball in a season found by his freshman season.
 	if (oldVersion < 92) {
+		loadLog("v92 players school.year0 index");
 		const playersStore = transaction.objectStore("players");
 		createSchoolYear0Index(playersStore);
 		if (oldVersion >= 83) {
 			const oldStore = transaction.objectStore("collegeStats" as any);
 			const rows = (await oldStore.getAll()) as LegacyCollegeStatsRow[];
+			loadLog(`v92 college stat rows: ${rows.length}`);
 			for (const [pid, olds] of Map.groupBy(rows, (row) => row.pid)) {
 				const p = await playersStore.get(pid);
 				if (p) {
@@ -2131,15 +2140,19 @@ const migrate = async ({
 	// (A real league always has both stores; some upgrade tests build only
 	// the stores they look at.)
 	if (oldVersion < 93 && db.objectStoreNames.contains("games")) {
+		loadLog("v93 games store college indexes");
 		const gamesStore = transaction.objectStore("games");
 		createCollegeGamesIndexes(gamesStore);
 		if (db.objectStoreNames.contains(LEGACY_COLLEGE_GAMES as any)) {
+			const counter = loadLogCounter("v93 college games moved");
 			for await (const cursor of legacyCollegeGamesStore(transaction)) {
+				counter.add();
 				const game = cursor.value;
 				await gamesStore.put(
 					isLegacyCollegeGame(game) ? proGameOfLegacy(game) : game,
 				);
 			}
+			counter.done();
 			db.deleteObjectStore(LEGACY_COLLEGE_GAMES as any);
 		}
 	}
@@ -2159,7 +2172,9 @@ const migrate = async ({
 		const oldStore = transaction.objectStore(LEGACY_SCHOOL_SEASONS as any);
 		const teamSeasonsStore = transaction.objectStore("teamSeasons");
 		const teamStatsStore = transaction.objectStore("teamStats");
-		for (const old of (await oldStore.getAll()) as LegacySchoolSeason[]) {
+		const olds = (await oldStore.getAll()) as LegacySchoolSeason[];
+		loadLog(`v94 school seasons: ${olds.length}`);
+		for (const old of olds) {
 			if (!isLegacySchoolSeason(old)) {
 				continue;
 			}
@@ -2179,7 +2194,7 @@ const migrate = async ({
 	// Also draftLotteryResult.draftType should be nba1994 if undefined, see views/draftLottery.ts, maybe add comment about hardcoded 14 there if that is also a similar issue
 };
 
-const connectLeague = (lid: number) =>
+const openLeague = (lid: number) =>
 	connectIndexedDB<LeagueDB>({
 		name: `league${lid}`,
 		version: LEAGUE_DATABASE_VERSION,
@@ -2187,5 +2202,26 @@ const connectLeague = (lid: number) =>
 		create,
 		migrate,
 	});
+
+// Safari's IndexedDB can fail an open with an UnknownError for a passing
+// reason (its storage process restarting, memory pressure: "Failed to store
+// new database version in database", a league mate's phone 12-05), so one
+// more try after a moment before calling the league broken.
+const connectLeague = async (lid: number) => {
+	try {
+		return await openLeague(lid);
+	} catch (error) {
+		if ((error as Error | undefined)?.name !== "UnknownError") {
+			throw error;
+		}
+		loadLog(
+			`league${lid}: open failed (${(error as Error).message}), trying again`,
+		);
+		await new Promise((resolve) => {
+			setTimeout(resolve, 1000);
+		});
+		return await openLeague(lid);
+	}
+};
 
 export default connectLeague;

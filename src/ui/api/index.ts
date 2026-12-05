@@ -1,4 +1,5 @@
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
+import { loadLogWorkerLine } from "../util/loadLog.ts";
 import { noteLeagueRefresh } from "../util/leagueRefresh.ts";
 import { local, localActions } from "../util/local.ts";
 import {
@@ -190,6 +191,7 @@ const startCollegeSim = (port: MessagePort) => {
 
 const api = {
 	analyticsEvent,
+	loadLogLine: loadLogWorkerLine,
 	bugsnagNotify,
 	crossTabEmit,
 	deleteGames,

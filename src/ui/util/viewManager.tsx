@@ -4,6 +4,7 @@ import { type Context, router } from "../router/index.ts";
 import { local, localActions } from "./local.ts";
 import { realtimeUpdate } from "./realtimeUpdate.ts";
 import { toWorker } from "./toWorker.ts";
+import { loadLogBegin, loadLogFinish, loadLogStep } from "./loadLog.ts";
 import { create } from "zustand";
 
 /**
@@ -297,12 +298,30 @@ class ViewManager {
 
 		const lidCurrent = local.getState().lid;
 
+		// Opening a league: recorded step by step (loadLog.ts).
+		const opening = inLeague && lidUrl !== undefined && lidUrl !== lidCurrent;
+		if (opening) {
+			loadLogBegin(lidUrl, `page ${context.path}`);
+		}
+
 		// Previously this was only called if necessary (switching to a new league, or leaving a league) but sometimes Safari seems to kill/restart the worker and then league state (g, idb) needs to be reset. And that can happen at any time!
-		await toWorker("main", "beforeView", {
-			inLeague,
-			lidCurrent,
-			lidUrl,
-		});
+		try {
+			await toWorker("main", "beforeView", {
+				inLeague,
+				lidCurrent,
+				lidUrl,
+			});
+		} catch (error) {
+			if (opening) {
+				loadLogFinish(
+					`error ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`,
+				);
+			}
+			throw error;
+		}
+		if (opening) {
+			loadLogStep("worker opened the league, asking for the page");
+		}
 
 		if (!inLeague && lidCurrent !== undefined) {
 			localActions.updateGameAttributes({
@@ -337,11 +356,17 @@ class ViewManager {
 			: await toWorker("main", "runBeforeGlobal", runBeforeArgs);
 
 		if (navigationId !== this.navigationId) {
+			if (opening) {
+				loadLogStep("another page asked for meanwhile");
+			}
 			return;
 		}
 
 		// If results is undefined, it means the league wasn't loaded yet at the time of the request, likely because another league was opening in another tab at the same time. So stop now and wait until we get a signal that there is a new league.
 		if (resultsAndInputs?.data === undefined) {
+			if (opening) {
+				loadLogStep("no page data: the worker says the league isn't loaded");
+			}
 			actions.doneLoading(id);
 			return;
 		}
@@ -387,6 +412,9 @@ class ViewManager {
 		}
 
 		actions.reset(vars);
+		if (inLeague) {
+			loadLogFinish("loaded");
+		}
 		this.idLoaded = id;
 		this.viewData = vars.data;
 		this.viewInputs = resultsAndInputs.inputs;

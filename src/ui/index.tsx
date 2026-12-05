@@ -1,6 +1,8 @@
 import "./util/initBugsnag.ts";
 import "../common/polyfills.ts";
 import type { ReactNode } from "react";
+import { loadLogFinish } from "./util/loadLog.ts";
+import { LoadLogErrorButton } from "./components/LoadLogButton.tsx";
 import { createRoot } from "react-dom/client";
 import api from "./api/index.ts";
 import { Controller } from "./components/Controller/index.tsx";
@@ -167,6 +169,8 @@ const setupRoutes = async () => {
 		navigationEnd: ({ context, error }) => {
 			if (error) {
 				let errorMessage: ReactNode;
+				loadLogFinish(`error ${error.name}: ${error.message}`);
+				const leaguePage = context.path.startsWith("/l/");
 
 				// Some "errors" are expected and need either some special UI or are not worth logging
 				if (error instanceof RouteNotFoundError) {
@@ -213,6 +217,7 @@ const setupRoutes = async () => {
 						) : (
 							errorMessage
 						)}
+						{leaguePage ? <LoadLogErrorButton /> : null}
 					</>
 				);
 				const errorPage = genStaticPage("error", "Error", ErrorPage, false);

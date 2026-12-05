@@ -18,6 +18,7 @@ import {
 import { env } from "./env.ts";
 import { initUILocalGames } from "./initUILocalGames.ts";
 import { repairAwardLabels } from "../core/awards/repairAwardLabels.ts";
+import { errorText, loadLog, loadLogEnd, loadLogStart } from "./loadLog.ts";
 
 // ReturnType rather than number because bbgm-rosters type checks this with Node types
 let heartbeatIntervalID: ReturnType<typeof setInterval>;
@@ -86,8 +87,25 @@ const checkHeartbeat = async (lid: number) => {
 };
 
 // beforeLeague runs when the user switches leagues (including the initial league selection).
-let loadingNewLid;
+let loadingNewLid: number | undefined;
 export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
+	loadLogStart(
+		`open league ${newLid} (was ${g.get("lid")}, shared worker ${env.useSharedWorker}, sync session ${getConnectedLid()})`,
+	);
+	try {
+		await beforeLeagueSteps(newLid, conditions);
+		loadLogEnd(
+			loadingNewLid === newLid
+				? `done, league loaded ${local.leagueLoaded}`
+				: `stopped: league ${loadingNewLid} asked for meanwhile`,
+		);
+	} catch (error) {
+		loadLogEnd(`error ${errorText(error)}`);
+		throw error;
+	}
+};
+
+const beforeLeagueSteps = async (newLid: number, conditions?: Conditions) => {
 	// Make sure league template FOR THE CURRENT LEAGUE is showing
 	loadingNewLid = newLid;
 	const previousLid = g.get("lid");
@@ -116,8 +134,10 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 		// lid (or the just-uploaded new league, which has no session) is dropped.
 		const sessionLid = getConnectedLid();
 		if (sessionLid !== undefined && sessionLid !== newLid) {
+			loadLog(`drop sync session of league ${sessionLid}`);
 			await teardownSharedLeague({ clearPersisted: false });
 		}
+		loadLog("close previous league");
 		await league.close();
 	}
 
@@ -129,6 +149,7 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 	// If this is a Web Worker, only one tab of a league can be open at a time
 
 	if (!env.useSharedWorker) {
+		loadLog("heartbeat check");
 		stopHeartbeat();
 		await checkHeartbeat(newLid);
 	}
@@ -140,6 +161,7 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 	if (switchingDatabaseLid) {
 		// Clear old game attributes from g, just to be sure
 		helpers.resetG();
+		loadLog("reset page");
 		await toUI("resetLeague", []);
 
 		if (loadingNewLid !== newLid) {
@@ -148,7 +170,9 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 
 		// Confirm league exists before proceeding
 		await getLeague(newLid);
+		loadLog("open database");
 		const leagueDB = await connectLeague(newLid);
+		loadLog(`database open, version ${leagueDB.version}`);
 
 		// Check before assigning idb.league, otherwise a slow connection to a league the user already navigated away from (like if it needed a slow upgrade) would replace the connection to the league they are actually viewing
 		if (loadingNewLid !== newLid) {
@@ -172,7 +196,9 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 			idb.cache = new Cache();
 
 			try {
+				loadLog("fill cache");
 				await idb.cache.fill();
+				loadLog("cache filled");
 			} catch (error) {
 				// idb.cache.fill will throw an error in some situations, like if season is not in the database ("Undefined season"). In that case, we want to unset lid so the UI knows we are not in a league, otherwise it messes with error handling (see lid check in runBeforeLeague)
 				// @ts-expect-error
@@ -192,7 +218,9 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 		}
 	}
 
+	loadLog("load settings");
 	await league.loadGameAttributes();
+	loadLog("send settings to page");
 	await initUILocalGames();
 
 	// An award renamed before renaming carried through history left every past
@@ -212,6 +240,7 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 	}
 
 	local.leagueLoaded = true;
+	loadLog("league loaded, status + phase + play menu");
 
 	await updateStatus();
 	if (loadingNewLid !== newLid) {

@@ -22,6 +22,7 @@ import { clearStoredSync } from "../util/autoReconnectSync.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { relativeTime } from "../util/relativeTime.ts";
 import { helpers } from "../util/helpers.ts";
+import { LoadLogButton } from "../components/LoadLogButton.tsx";
 import type { BulkAction } from "../components/DataTable/BulkActions.tsx";
 
 // Re-rendering caused this to run multiple times after "Play" click, even with useRef or useMemo
@@ -542,6 +543,8 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 					<br /> games!
 				</a>
 			</div>
+
+			<LoadLogButton loading={loadingLID !== undefined} />
 
 			{rows.length > 0 ? (
 				<DataTable
