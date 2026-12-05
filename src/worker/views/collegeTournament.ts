@@ -1,0 +1,279 @@
+import { schoolTid } from "../../common/college.ts";
+import type {
+	BracketGame,
+	BracketSlot,
+	CollegeBracket,
+	SchoolSeason,
+} from "../../common/collegeTypes.ts";
+import type { PlayoffSeriesTeamAugmented } from "../../common/types.ts";
+import { g } from "../util/index.ts";
+import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import {
+	REGION_NAMES,
+	REGION_ORDER,
+	REGIONS_DOWN,
+} from "../core/collegeLevel/postseason.ts";
+
+// The college level's national tournament on the playoffs page
+// (/playoffs/<season>/college): the bracket as the pro page draws it, a
+// region at a time, plus the opening round, the Final Four, and the
+// season's conference tournament and early-season event winners. This
+// season's comes from the live brackets (postseason.ts); a past season's is
+// put back together from each school's seed, region and rounds won.
+
+export type CollegeSeries = {
+	home: PlayoffSeriesTeamAugmented;
+	away?: PlayoffSeriesTeamAugmented;
+	gids?: number[];
+};
+
+// A past season's national bracket from the schools' season rows.
+const rebuildNational = (rows: SchoolSeason[]): CollegeBracket | undefined => {
+	const field = rows.filter(
+		(ss) =>
+			ss.tourneyRoundsWon >= 0 &&
+			ss.seed !== undefined &&
+			ss.tourneyRegion !== undefined,
+	);
+	if (field.length === 0) {
+		return;
+	}
+	const roundsWon = new Map(field.map((ss) => [ss.sid, ss.tourneyRoundsWon]));
+	const opening: BracketGame[] = [];
+	const slotFor = (region: number, seed: number): BracketSlot => {
+		const here = field.filter(
+			(ss) => ss.tourneyRegion === region && ss.seed === seed,
+		);
+		if (here.length === 1) {
+			return { sid: here[0]!.sid, seed };
+		}
+		if (here.length === 2) {
+			const winner = here.find((ss) => ss.tourneyOpening === "won")?.sid;
+			opening.push({
+				slots: [
+					{ sid: here[0]!.sid, seed },
+					{ sid: here[1]!.sid, seed },
+				],
+				day: 0,
+				region,
+				winner,
+			});
+			return { sid: winner, seed };
+		}
+		return {};
+	};
+	const rounds: BracketGame[][] = [opening, []];
+	for (const region of REGIONS_DOWN) {
+		for (let i = 0; i < 16; i += 2) {
+			rounds[1]!.push({
+				slots: [
+					slotFor(region, REGION_ORDER[i]!),
+					slotFor(region, REGION_ORDER[i + 1]!),
+				],
+				day: 0,
+				region,
+			});
+		}
+	}
+	for (let r = 1; r <= 6; r++) {
+		const games = rounds[r]!;
+		for (const game of games) {
+			game.winner = game.slots.find(
+				(slot) => slot.sid !== undefined && roundsWon.get(slot.sid)! >= r,
+			)?.sid;
+		}
+		if (r < 6) {
+			const next: BracketGame[] = [];
+			for (let i = 0; i < games.length; i += 2) {
+				const seedOf = (game: BracketGame) =>
+					game.slots.find((slot) => slot.sid === game.winner)?.seed;
+				next.push({
+					slots: [
+						{ sid: games[i]!.winner, seed: seedOf(games[i]!) },
+						{ sid: games[i + 1]!.winner, seed: seedOf(games[i + 1]!) },
+					],
+					day: 0,
+					region: games.length >= 8 ? games[i]!.region : undefined,
+				});
+			}
+			rounds.push(next);
+		}
+	}
+	return {
+		id: "national",
+		kind: "ncaa",
+		name: g.get("collegeTourneyName") || "National Tournament",
+		regions: REGION_NAMES,
+		rounds,
+		champion: rounds[6]![0]!.winner,
+	};
+};
+
+export const collegeTournament = async (season: number) => {
+	const live = g.get("collegePostseason");
+	const current = live?.season === season ? live : undefined;
+	const rows = await getSchoolSeasons(season);
+	const bySid = new Map(rows.map((ss) => [ss.sid, ss]));
+	const schools = await getSchools();
+	const national =
+		current?.brackets.find((b) => b.kind === "ncaa") ?? rebuildNational(rows);
+
+	// National tournament games each school has won and lost, to show its
+	// record going in.
+	const tourneyWon = new Map<number, number>();
+	const tourneyLost = new Map<number, number>();
+	for (const round of national?.rounds ?? []) {
+		for (const game of round) {
+			if (game.winner === undefined) {
+				continue;
+			}
+			for (const slot of game.slots) {
+				if (slot.sid !== undefined) {
+					const map = slot.sid === game.winner ? tourneyWon : tourneyLost;
+					map.set(slot.sid, (map.get(slot.sid) ?? 0) + 1);
+				}
+			}
+		}
+	}
+
+	const team = (
+		slot: BracketSlot,
+		game: BracketGame,
+		index: number,
+	): PlayoffSeriesTeamAugmented | undefined => {
+		const sid = slot.sid;
+		if (sid === undefined) {
+			return undefined;
+		}
+		const s = schools.get(sid);
+		const ss = bySid.get(sid);
+		const out: PlayoffSeriesTeamAugmented = {
+			tid: schoolTid(sid),
+			cid: s?.cid ?? 0,
+			seed: slot.seed ?? 0,
+			won: game.winner === sid ? 1 : 0,
+			abbrev: s?.abbrev ?? "",
+			region: s?.region ?? "",
+			colors: s?.colors ?? ["#000000", "#cccccc", "#ffffff"],
+			imgURL: s?.imgURL,
+			regularSeason: {
+				won: (ss?.won ?? 0) - (tourneyWon.get(sid) ?? 0),
+				lost: (ss?.lost ?? 0) - (tourneyLost.get(sid) ?? 0),
+			},
+		};
+		if (game.pts) {
+			out.pts = game.pts[index];
+		}
+		return out;
+	};
+	// A slot waiting on an opening round game.
+	const pending = (slot: BracketSlot): PlayoffSeriesTeamAugmented => ({
+		tid: -1,
+		cid: -1,
+		seed: slot.seed ?? 0,
+		won: 0,
+		pendingPlayIn: true,
+		abbrev: "",
+		region: "",
+		colors: ["#000000", "#cccccc", "#ffffff"],
+		regularSeason: { won: 0, lost: 0 },
+	});
+	const toSeries = (
+		game: BracketGame | undefined,
+		fromOpening: boolean,
+	): CollegeSeries | undefined => {
+		if (!game) {
+			return undefined;
+		}
+		const teams = game.slots.map((slot, i) => {
+			const t = team(slot, game, i);
+			if (t) {
+				return t;
+			}
+			return fromOpening && slot.from ? pending(slot) : undefined;
+		});
+		const [a, b] = teams;
+		// Drawn once both teams are known (or one is, the other waiting on
+		// an opening round game), as the pro bracket is.
+		if (!a || !b || (a.pendingPlayIn && b.pendingPlayIn)) {
+			return undefined;
+		}
+		const gids = game.gid !== undefined ? [game.gid] : undefined;
+		return a.pendingPlayIn
+			? { home: b, away: a, gids }
+			: { home: a, away: b, gids };
+	};
+
+	const rounds = national?.rounds ?? [];
+	// Each region: its 8 first games, then 4, 2, 1 (bracket order).
+	const regions = REGION_NAMES.map((_, region) => {
+		const position = REGIONS_DOWN.indexOf(region);
+		return [1, 2, 3, 4].map((r) => {
+			const perRegion = 8 / 2 ** (r - 1);
+			const games = rounds[r] ?? [];
+			return games
+				.slice(position * perRegion, (position + 1) * perRegion)
+				.map((game) => toSeries(game, r === 1));
+		});
+	});
+	const finalFour = [5, 6].map((r) =>
+		(rounds[r] ?? []).map((game) => toSeries(game, false)),
+	);
+	const opening = (rounds[0] ?? []).map((game) => ({
+		region: REGION_NAMES[game.region ?? 0]!,
+		series: toSeries(game, false),
+	}));
+
+	const schoolName = (sid: number | undefined) => {
+		const s = sid === undefined ? undefined : schools.get(sid);
+		return s
+			? {
+					tid: schoolTid(s.sid),
+					abbrev: s.abbrev,
+					name: `${s.region} ${s.name}`,
+				}
+			: undefined;
+	};
+	const confs = g.get("collegeConfs") ?? [];
+	const otherBrackets = (kind: "event" | "confTourney") =>
+		current
+			? current.brackets
+					.filter((b) => b.kind === kind)
+					.map((b) => ({
+						name: b.name,
+						champion: schoolName(b.champion),
+						mvp: b.mvp ? { pid: b.mvp.pid, name: b.mvp.name } : undefined,
+					}))
+			: rows
+					.filter((ss) =>
+						kind === "event" ? ss.eventWon !== undefined : ss.confTourneyWon,
+					)
+					.map((ss) => ({
+						name:
+							kind === "event"
+								? ss.eventWon!
+								: `${confs.find((c) => c.cid === ss.cid)?.name ?? ""} Tournament`,
+						champion: schoolName(ss.sid),
+						mvp: undefined,
+					}))
+					.sort((a, b) => a.name.localeCompare(b.name));
+
+	return {
+		college: true as const,
+		season,
+		name:
+			national?.name ?? (g.get("collegeTourneyName") || "National Tournament"),
+		regionNames: REGION_NAMES,
+		hasNational: !!national,
+		opening,
+		regions,
+		finalFour,
+		champion: schoolName(national?.champion),
+		mvp: national?.mvp
+			? { pid: national.mvp.pid, name: national.mvp.name }
+			: undefined,
+		events: otherBrackets("event"),
+		confTourneys: otherBrackets("confTourney"),
+		userTid: g.get("userTid"),
+	};
+};

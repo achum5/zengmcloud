@@ -61,6 +61,11 @@ const rosterStrength = async () => {
 	return strength;
 };
 
+// In standard deviations: making the field, then each round won (a
+// champion is clear of everyone).
+const tourneyCredit = (roundsWon: number) =>
+	roundsWon < 0 ? 0 : 0.3 + 0.35 * roundsWon;
+
 export const pollScores = async (season: number) => {
 	const schools = await idb.cache.schools.getAll();
 	const tierByCid = new Map(
@@ -107,7 +112,9 @@ export const pollScores = async (season: number) => {
 						0.7 * marginZ.get(s.sid)! +
 						TIER_BONUS[tier]) +
 				// Reputation, a little.
-				s.prestige / 100,
+				s.prestige / 100 +
+				// The national tournament, which the final poll follows.
+				tourneyCredit(seasons.get(s.sid)?.tourneyRoundsWon ?? -1),
 		);
 	}
 	return scores;
@@ -173,7 +180,8 @@ export const pollTick = async (collegeDay: number) => {
 	await publish(COLLEGE_OPENER_DAY - 1 + weeksDone * DAYS_PER_WEEK);
 };
 
-// The regular season is over.
+// After the national title game (or the regular season, with no
+// tournament).
 export const finalPoll = async (collegeDay: number) => {
 	const polls = g.get("schoolPolls");
 	if (polls?.season === g.get("season") && polls.weeks.at(-1)?.final) {

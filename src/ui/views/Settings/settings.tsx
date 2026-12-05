@@ -979,6 +979,26 @@ export const settings: Setting[] = (
 				"Generate draft classes whose skills are spread out and paired like real pro players'. Replaces Specialized Draft Prospects when both are on.",
 		},
 		{
+			category: "College",
+			key: "collegeTourneyTeams",
+			name: "National Tournament Teams",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "int",
+			values: [
+				{ key: "76", value: "76 (2027-)" },
+				{ key: "68", value: "68 (2011-2026)" },
+				{ key: "65", value: "65 (2001-2010)" },
+				{ key: "64", value: "64 (1985-2000)" },
+			],
+		},
+		{
+			category: "College",
+			key: "collegeTourneyName",
+			name: "National Tournament Name",
+			showOnlyIf: ({ collegeLevel }) => collegeLevel,
+			type: "string",
+		},
+		{
 			category: "Draft",
 			key: "collegeReplaceRealClasses",
 			name: "College Replaces Real Draft Classes",

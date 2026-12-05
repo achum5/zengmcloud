@@ -37,6 +37,11 @@ const statsPageUrl = (
 			? helpers.leagueUrl(["leaders", season, "perGame", "college"])
 			: helpers.leagueUrl(["leaders", season]);
 	}
+	if (idLoaded === "playoffs") {
+		return toCollege
+			? helpers.leagueUrl(["playoffs", season, "college"])
+			: helpers.leagueUrl(["playoffs", season]);
+	}
 	if (idLoaded === "teamStats") {
 		return toCollege
 			? helpers.leagueUrl(["team_stats", season, "team", "college"])

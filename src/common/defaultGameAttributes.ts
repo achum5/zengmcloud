@@ -42,6 +42,7 @@ export const gameAttributesKeysGameState: GameAttributeKey[] = [
 	"userSid",
 	"collegeRecruitWeek",
 	"schoolPolls",
+	"collegePostseason",
 	"schoolInfoCache",
 	"otherTeamsWantToHire",
 	"lowestDifficulty",
@@ -541,6 +542,9 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	collegeRecruitWeek: undefined,
 	collegeReplaceRealClasses: false,
 	schoolPolls: undefined,
+	collegePostseason: undefined,
+	collegeTourneyName: "National Tournament",
+	collegeTourneyTeams: 76,
 	schoolInfoCache: [],
 	salaryCap: 150000, // [thousands of dollars]
 	hardCapAmount: 0, // [thousands of dollars] a second, higher ceiling above salaryCap; 0 = off

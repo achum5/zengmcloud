@@ -18,7 +18,10 @@ import { collegeSeedLine } from "../../common/college.ts";
 
 type SeriesTeam = PlayoffSeriesTeamAugmented;
 
-type TeamToEdit = View<"playoffs">["teamsToEdit"][number];
+type TeamToEdit = Exclude<
+	View<"playoffs">,
+	{ college: true }
+>["teamsToEdit"][number];
 
 type Editing = {
 	byConf: ByConf;

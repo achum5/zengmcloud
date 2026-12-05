@@ -13,6 +13,8 @@ import {
 	orderTeams,
 } from "../util/orderTeams.ts";
 import { validateSeasonOnly } from "../util/processInputs.ts";
+import { collegeTournament } from "./collegeTournament.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	getLiveGate,
 	unplayPlayIns,
@@ -32,12 +34,17 @@ type TeamToEdit = {
 
 export default defineView({
 	id: "playoffs",
-	processInputs: validateSeasonOnly,
+	processInputs: (params: RouteParams<"playoffs">) => ({
+		...validateSeasonOnly(params),
+		// The college level's national tournament (collegeTournament.ts).
+		college: params.type === "college" && g.get("collegeLevel"),
+	}),
 	load: async ({
 		inputs,
 		updateEvents,
 		prevInputs,
 	}): Promise<
+		| Awaited<ReturnType<typeof collegeTournament>>
 		| {
 				canEdit: boolean;
 				confNames: string[];
@@ -59,6 +66,18 @@ export default defineView({
 		| { errorMessage: string }
 		| undefined
 	> => {
+		if (inputs.college) {
+			if (
+				updateEvents.has("firstRun") ||
+				inputs.season !== prevInputs?.season ||
+				!prevInputs?.college ||
+				updateEvents.has("gameSim") ||
+				updateEvents.has("gameAttributes")
+			) {
+				return collegeTournament(inputs.season);
+			}
+			return;
+		}
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("playoffs") ||

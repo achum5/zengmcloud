@@ -57,8 +57,16 @@ export type SchoolSeason = {
 	prestige: number;
 	// Seed in the national tournament, undefined if not in it.
 	seed?: number;
-	// Rounds won in the national tournament (-1 not in it).
+	// Rounds won in the national tournament (-1 not in it, 0 in the field;
+	// the opening round doesn't count: 6 is the champion).
 	tourneyRoundsWon: number;
+	// Its region in the national tournament, and how its opening round game
+	// went if it started there.
+	tourneyRegion?: number;
+	tourneyOpening?: "won" | "lost";
+	// Won its conference tournament, or an early-season event (its name).
+	confTourneyWon?: true;
+	eventWon?: string;
 	confTourneyRoundsWon: number;
 	// Last poll rank this season, undefined if unranked.
 	rank?: number;
@@ -84,7 +92,60 @@ export type SchoolPolls = {
 	}[];
 };
 
-export type CollegeGameKind = "reg" | "conf" | "confTourney" | "ncaa" | "nit";
+// "event": an early-season tournament (neutral site, non-conference).
+export type CollegeGameKind =
+	| "reg"
+	| "conf"
+	| "event"
+	| "confTourney"
+	| "ncaa"
+	| "nit";
+
+// THE POSTSEASON (collegeLevel/postseason.ts): early-season events,
+// conference tournaments and the national tournament, each a bracket of
+// single games. A slot holds a school once it's known: set from the start,
+// or the winner (or loser, for an event's placing games) of an earlier game.
+export type BracketSlot = {
+	sid?: number;
+	// Seed in this bracket (1 best). In the national tournament, the seed
+	// line (1-16).
+	seed?: number;
+	from?: { round: number; game: number; take: "W" | "L" };
+};
+
+export type BracketGame = {
+	slots: [BracketSlot, BracketSlot];
+	day: number;
+	// Once scheduled.
+	gid?: number;
+	// Once played.
+	winner?: number;
+	pts?: [number, number];
+	// The national tournament's region (index into its regions), or an
+	// event's placing game ("Final", "3rd place", ...).
+	region?: number;
+	label?: string;
+};
+
+export type CollegeBracket = {
+	// "event-3", "conf-12", "national".
+	id: string;
+	kind: "event" | "confTourney" | "ncaa";
+	name: string;
+	cid?: number;
+	regions?: string[];
+	// Game i of a round is fed by the games its slots name.
+	rounds: BracketGame[][];
+	champion?: number;
+	mvp?: { pid: number; name: string; sid: number };
+};
+
+export type CollegePostseason = {
+	season: number;
+	brackets: CollegeBracket[];
+	// The next game id for a game made once the teams are known.
+	nextGid: number;
+};
 
 export type CollegeScheduleGame = {
 	gid: number;

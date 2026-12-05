@@ -9,10 +9,12 @@ import clsx from "clsx";
 import { range } from "../../common/utils.ts";
 import { PlayoffMatchup } from "../components/PlayoffMatchup.tsx";
 import { useLocal } from "../util/local.ts";
+import { CollegeTournament } from "./CollegeTournament.tsx";
 
-type TeamToEdit = View<"playoffs">["teamsToEdit"][number];
+type ProProps = Exclude<View<"playoffs">, { college: true }>;
+type TeamToEdit = ProProps["teamsToEdit"][number];
 
-const Playoffs = ({
+const ProPlayoffs = ({
 	canEdit,
 	confIdentities,
 	confNames,
@@ -25,7 +27,7 @@ const Playoffs = ({
 	season,
 	series,
 	teamsToEdit,
-}: View<"playoffs">) => {
+}: ProProps) => {
 	useTitleBar({
 		title: "Playoffs",
 		jumpTo: true,
@@ -333,5 +335,14 @@ const Playoffs = ({
 		</div>
 	);
 };
+
+// The college level's national tournament has a page of its own on the
+// same route (/playoffs/<season>/college).
+const Playoffs = (props: View<"playoffs">) =>
+	"college" in props && props.college ? (
+		<CollegeTournament {...props} />
+	) : (
+		<ProPlayoffs {...(props as ProProps)} />
+	);
 
 export default Playoffs;

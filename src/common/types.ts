@@ -1,5 +1,6 @@
 import type {
 	CollegeConf,
+	CollegePostseason,
 	PlayerSchool,
 	Recruit,
 	SchoolPolls,
@@ -1286,6 +1287,13 @@ export type GameAttributesLeague = {
 	collegeReplaceRealClasses: boolean;
 	// This season's Top 25 polls (collegeLevel/polls.ts).
 	schoolPolls?: SchoolPolls;
+	// This season's early-season events, conference tournaments and national
+	// tournament (collegeLevel/postseason.ts).
+	collegePostseason?: CollegePostseason;
+	// The national tournament: its name and field (76 = the 2027 format
+	// with a 12-game opening round, Alex 12-04; 68, 65, 64 the older ones).
+	collegeTourneyName: string;
+	collegeTourneyTeams: number;
 	// Each school's names by sid, as teamInfoCache is each team's, for the
 	// pages that show schools where they show teams.
 	schoolInfoCache: SchoolInfo[];

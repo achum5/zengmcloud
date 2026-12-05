@@ -35,6 +35,7 @@ import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
 import { drawDeathYear } from "./deaths.ts";
 import { updatePrestige } from "./prestige.ts";
+import { advancePostseason, makeEvents } from "./postseason.ts";
 import {
 	recruitingTick,
 	signingDay,
@@ -128,9 +129,17 @@ export const startCollegeSeason = async () => {
 	await pruneBoxScores();
 	await idb.cache.collegeSchedule.clear();
 	forgetAhead();
-	for (const game of makeCollegeSchedule(schools, season * 100000)) {
+	const { state, eventGames } = makeEvents(schools, season);
+	for (const game of makeCollegeSchedule(
+		schools,
+		season * 100000,
+		eventGames,
+	)) {
 		await idb.cache.collegeSchedule.put(game);
 	}
+	await league.setGameAttributes({ collegePostseason: state });
+	// The events' first games.
+	await advancePostseason();
 	const proDays = await seasonCore.getDaysLeftSchedule();
 	await league.setGameAttributes({ collegeProDays: Math.max(1, proDays) });
 	await preseasonPoll();
@@ -139,16 +148,29 @@ export const startCollegeSeason = async () => {
 
 // Plays every college game on or before this calendar day, a college day at
 // a time. Returns the games still to come.
+// Each day's results can make games (the next round of a bracket,
+// postseason.ts), so a day at a time, looking again after each.
 const playThrough = async (lastDay: number) => {
-	const all = await idb.cache.collegeSchedule.getAll();
-	const pending = all.filter((game) => game.day <= lastDay);
-	const days = [...new Set(pending.map((game) => game.day))].sort(
-		(a, b) => a - b,
-	);
 	const t0 = performance.now();
-	for (const day of days) {
+	let numGames = 0;
+	let numDays = 0;
+	while (true) {
+		const all = await idb.cache.collegeSchedule.getAll();
+		let day = Infinity;
+		for (const game of all) {
+			day = Math.min(day, game.day);
+		}
+		if (all.length === 0 || day > lastDay) {
+			if (await advancePostseason()) {
+				continue;
+			}
+			noteCollege(performance.now() - t0, numGames, numDays);
+			return all;
+		}
+		numDays += 1;
 		// Batches with each school once, as a sim batch loads every school once.
-		let left = pending.filter((game) => game.day === day);
+		let left = all.filter((game) => game.day === day);
+		numGames += left.length;
 		while (left.length > 0) {
 			const seen = new Set<number>();
 			const batch = [];
@@ -165,9 +187,8 @@ const playThrough = async (lastDay: number) => {
 			await simCollegeGames(batch);
 			left = later;
 		}
+		await advancePostseason();
 	}
-	noteCollege(performance.now() - t0, pending.length, days.length);
-	return all.filter((game) => game.day > lastDay);
 };
 
 const collegeDayAt = (daysLeft: number, proDays: number) => {

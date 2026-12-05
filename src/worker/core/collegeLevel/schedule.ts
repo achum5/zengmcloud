@@ -15,6 +15,9 @@ export const COLLEGE_OPENER_DAY = 14; // Nov 3
 export const NON_CONF_LAST_DAY = 71; // Dec 30
 export const CONF_FIRST_DAY = 73; // Jan 1
 export const REGULAR_SEASON_LAST_DAY = 139; // Mar 8
+// Feast Week: the early-season events (postseason.ts), nobody else plays.
+export const EVENT_FIRST_DAY = 33; // Nov 22
+export const EVENT_LAST_DAY = 40; // Nov 29
 
 export const NUM_GAMES = 31;
 const MAX_CONF_GAMES = 20;
@@ -49,7 +52,19 @@ const roundRobin = (ids: number[]) => {
 // conference play. Small conferences play a double round robin, big ones
 // everybody once plus some rematches, up to 20 conference games; the rest of
 // a 31-game season is non-conference.
-export const makeRounds = (schools: Pick<School, "sid" | "cid">[]) => {
+// Big programs host smaller ones (buy games): the chance the one with more
+// prestige is at home, by how far apart they are. A power program hosts
+// about 85-90% of its games against low-majors, as real ones do; equals
+// share home games evenly.
+export const bigHostChance = (prestigeA: number, prestigeB: number) =>
+	0.5 + 0.42 * Math.tanh((prestigeA - prestigeB) / 25);
+
+export const makeRounds = (
+	schools: Pick<School, "sid" | "cid" | "prestige">[],
+	// Games each school already has (its early-season event's).
+	eventGames: Map<number, number> = new Map(),
+) => {
+	const prestigeBySid = new Map(schools.map((s) => [s.sid, s.prestige]));
 	const byConf = new Map<number, number[]>();
 	for (const s of schools) {
 		const list = byConf.get(s.cid) ?? [];
@@ -58,7 +73,9 @@ export const makeRounds = (schools: Pick<School, "sid" | "cid">[]) => {
 	}
 	const cidBySid = new Map(schools.map((s) => [s.sid, s.cid]));
 
-	const gamesPlayed = new Map(schools.map((s) => [s.sid, 0]));
+	const gamesPlayed = new Map(
+		schools.map((s) => [s.sid, eventGames.get(s.sid) ?? 0]),
+	);
 	const homeGames = new Map(schools.map((s) => [s.sid, 0]));
 	const confRounds: [number, number][][] = [];
 	for (const sids of byConf.values()) {
@@ -129,10 +146,16 @@ export const makeRounds = (schools: Pick<School, "sid" | "cid">[]) => {
 			met.add(key(a, partner));
 			needed.set(a, needed.get(a)! - 1);
 			needed.set(partner, needed.get(partner)! - 1);
+			const hostChance = bigHostChance(
+				prestigeBySid.get(a)!,
+				prestigeBySid.get(partner)!,
+			);
 			const aHome =
-				homeGames.get(a)! === homeGames.get(partner)!
-					? Math.random() < 0.5
-					: homeGames.get(a)! < homeGames.get(partner)!;
+				Math.abs(hostChance - 0.5) > 0.1
+					? Math.random() < hostChance
+					: homeGames.get(a)! === homeGames.get(partner)!
+						? Math.random() < 0.5
+						: homeGames.get(a)! < homeGames.get(partner)!;
 			const game: [number, number] = aHome ? [a, partner] : [partner, a];
 			homeGames.set(game[0], homeGames.get(game[0])! + 1);
 			round.push(game);
@@ -171,23 +194,59 @@ const spreadRound = (
 	}));
 };
 
+// Non-conference rounds over the days before conference play, Feast Week
+// left out: each round its own run of days, so nobody plays twice on one.
+const spreadNonConf = (rounds: [number, number][][]) => {
+	const days: number[] = [];
+	for (let day = COLLEGE_OPENER_DAY; day <= NON_CONF_LAST_DAY; day++) {
+		if (day < EVENT_FIRST_DAY || day > EVENT_LAST_DAY) {
+			days.push(day);
+		}
+	}
+	const out: { game: [number, number]; day: number }[] = [];
+	for (const [i, round] of rounds.entries()) {
+		const from = Math.floor((i * days.length) / rounds.length);
+		const to = Math.max(
+			from + 1,
+			Math.floor(((i + 1) * days.length) / rounds.length),
+		);
+		for (const game of round) {
+			out.push({
+				game,
+				day: days[
+					Math.min(
+						days.length - 1,
+						from + Math.floor(Math.random() * (to - from)),
+					)
+				]!,
+			});
+		}
+	}
+	return out;
+};
+
 export const makeCollegeSchedule = (
-	schools: Pick<School, "sid" | "cid">[],
+	schools: Pick<School, "sid" | "cid" | "prestige">[],
 	firstGid: number,
+	eventGames?: Map<number, number>,
 ) => {
-	const { nonConfRounds, confRounds, cidBySid } = makeRounds(schools);
+	const { nonConfRounds, confRounds, cidBySid } = makeRounds(
+		schools,
+		eventGames,
+	);
 	const games: CollegeScheduleGame[] = [];
 	let gid = firstGid;
+	for (const { game, day } of spreadNonConf(nonConfRounds)) {
+		const [homeSid, awaySid] = game;
+		games.push({
+			gid: gid++,
+			day,
+			homeSid,
+			awaySid,
+			kind: cidBySid.get(homeSid) === cidBySid.get(awaySid) ? "conf" : "reg",
+		});
+	}
 	const stretches = [
-		{
-			rounds: nonConfRounds,
-			days: spreadDays(
-				nonConfRounds.length,
-				COLLEGE_OPENER_DAY,
-				NON_CONF_LAST_DAY,
-			),
-			end: NON_CONF_LAST_DAY + 1,
-		},
 		{
 			rounds: confRounds,
 			days: spreadDays(

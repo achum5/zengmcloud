@@ -827,6 +827,16 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
+				// (The playoffs page's College type: the current season's.)
+				active: () => false,
+				league: true,
+				commandPalette: true,
+				collegeLevel: true,
+				path: ["playoffs", "current", "college"],
+				text: "Tournament",
+			},
+			{
+				type: "link",
 				active: (pageID) => pageID === "recruiting",
 				league: true,
 				commandPalette: true,
