@@ -2,7 +2,7 @@ import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import { schoolTid } from "../../common/college.ts";
-import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 
 // The college level's Top 25 (collegeLevel/polls.ts): the same page, the
 // schools as its teams.
@@ -17,6 +17,7 @@ const schoolTop25 = async () => {
 	const seasons = new Map(
 		(await getSchoolSeasons(season)).map((ss) => [ss.sid, ss]),
 	);
+	const schools = await getSchools();
 
 	const rows = (current?.sids ?? []).map((sid, i) => {
 		const s = schoolInfoCache[sid];
@@ -28,9 +29,14 @@ const schoolTop25 = async () => {
 			abbrev: s?.abbrev ?? "",
 			region: s?.region ?? "",
 			name: s?.name ?? "",
+			imgURL: schools.get(sid)?.imgURL,
 			conf: confs.find((c) => c.cid === s?.cid)?.abbrev ?? "",
 			won: ss?.won ?? 0,
 			lost: ss?.lost ?? 0,
+			mov:
+				ss && ss.gp > 0
+					? (ss.pts - ss.oppPts) / ss.gp
+					: (undefined as number | undefined),
 			prevRank: previous ? (prevIndex >= 0 ? prevIndex + 1 : null) : undefined,
 		};
 	});
@@ -41,7 +47,7 @@ const schoolTop25 = async () => {
 		season,
 		week: weeks.length - 1,
 		rows,
-		userTid: g.get("userTid"),
+		userTid: g.get("userSid") === undefined ? -1 : schoolTid(g.get("userSid")!),
 	};
 };
 
@@ -83,9 +89,11 @@ const updateTop25 = async ({ updateEvents }: ViewArgs) => {
 			abbrev: teamInfoCache[tid]?.abbrev ?? "",
 			region: teamInfoCache[tid]?.region ?? "",
 			name: teamInfoCache[tid]?.name ?? "",
+			imgURL: teamInfoCache[tid]?.imgURL,
 			conf: confs.find((c) => c.cid === t?.cid)?.abbrev ?? "",
 			won: ts?.won ?? 0,
 			lost: ts?.lost ?? 0,
+			mov: undefined as number | undefined,
 			prevRank: previous ? (prevIndex >= 0 ? prevIndex + 1 : null) : undefined,
 		});
 	}

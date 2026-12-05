@@ -1,5 +1,6 @@
 import { assert, beforeEach, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
+import { homeState } from "../../../common/college.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
@@ -10,6 +11,7 @@ import {
 	effortInterest,
 	getRecruits,
 	interestIn,
+	interestParts,
 	LAST_WEEK,
 	loadSchoolCtxs,
 	recruitingTick,
@@ -223,6 +225,27 @@ test("a coach's list, offers and visits", { timeout: 120_000 }, async () => {
 		interestIn(after, mine, 4, ctxs.get(small.sid)),
 		start + effortInterest(after.coached![small.sid]!.effort) - 0.01,
 	);
+
+	// The page's mood is the same interest, part by part.
+	const { ctxs: ctxsNow } = await loadSchoolCtxs();
+	for (const p of (await getRecruits()).slice(0, 40)) {
+		for (const suitor of p.recruit!.suitors) {
+			const ctx = ctxsNow.get(suitor.sid)!;
+			const parts = interestParts(
+				p.recruit!,
+				suitor,
+				4,
+				ctx,
+				p.ratings.at(-1)!.ovr,
+				homeState(p.born.loc),
+			);
+			assert.closeTo(
+				40 + parts.reduce((sum, x) => sum + x.amount, 0),
+				interestIn(p.recruit!, suitor, 4, ctx),
+				1e-6,
+			);
+		}
+	}
 
 	assert.isUndefined(
 		(await schoolRecruitAction({ type: "remove", pid: star.pid })).error,

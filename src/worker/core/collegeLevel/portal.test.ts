@@ -200,7 +200,7 @@ test(
 			assert.isDefined(p.stay);
 		}
 
-		const budget = nilBudgetOf(small.prestige);
+		const budget = nilBudgetOf(small);
 		assert.isDefined(
 			(
 				await collegeStayAction({

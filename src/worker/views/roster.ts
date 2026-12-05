@@ -501,7 +501,21 @@ export default defineView({
 
 			// College: program prestige, and your contract if it's your school.
 			let collegeInfo:
-				| { prestige: number; coachExp?: number; top25Rank?: number }
+				| {
+						prestige: number;
+						coachExp?: number;
+						top25Rank?: number;
+						// The college level's own school: its coach sets the lineup,
+						// and the promises he made for this season.
+						lineup?: boolean;
+						promises?: {
+							pid: number;
+							name: string;
+							label: string;
+							progress: string;
+							onTrack: boolean;
+						}[];
+				  }
 				| undefined;
 			if (g.get("college")) {
 				const coach = g.get("collegeCoach");

@@ -366,6 +366,50 @@ describe("3D director", () => {
 		assert.includeMembers(said, ["hand", "head"]);
 	}, 480_000);
 
+	// A pass picked off is jumped, as NBA men jump them: most steals are a
+	// pass taken in its lane, out from the passer - the thief running into
+	// it as it gets there, not stood in the lane with it thrown to him.
+	test("a steal: most are a pass jumped in its lane, the thief running into it", () => {
+		let steals = 0;
+		let jumped = 0;
+		let going = 0;
+		for (const seed of ["a", "b"]) {
+			const { tl, events } = compile(seed, 140);
+			for (const b of tl.beats) {
+				const e = events[b.i];
+				if (b.type !== "stl" || typeof e?.pid !== "number") {
+					continue;
+				}
+				steals += 1;
+				const thief = e.pid;
+				const fly = tl.ball.find(
+					(s) =>
+						s.kind === "fly" &&
+						"pid" in s.from &&
+						s.from.pid === e.pidTov &&
+						Math.abs(s.t1 - b.actionStart) < 60,
+				);
+				if (!fly || fly.kind !== "fly") {
+					continue;
+				}
+				const A = evalPlayer(tl, e.pidTov as number, fly.t0);
+				const at = evalBall(tl, fly.t1, bodyFor);
+				if (Math.hypot(at.x - A.x, at.y - A.y) < 8) {
+					continue;
+				}
+				jumped += 1;
+				const P0 = evalPlayer(tl, thief, fly.t1 - 150);
+				const P1 = evalPlayer(tl, thief, fly.t1 + 50);
+				if (Math.hypot(P1.x - P0.x, P1.y - P0.y) / 0.2 >= 3) {
+					going += 1;
+				}
+			}
+		}
+		assert.isAbove(steals, 10);
+		assert.isAtLeast(jumped / steals, 0.35, `${jumped} of ${steals}`);
+		assert.isAtLeast(going / jumped, 0.8, `${going} of ${jumped}`);
+	}, 480_000);
+
 	// Out of bounds, whose ball: the men nearest it now and then point the
 	// way they say it goes - their own way.
 	test("the ball out of bounds: the men nearest point their own way, now and then", () => {

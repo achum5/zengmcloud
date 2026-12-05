@@ -21,6 +21,7 @@ import { processTeam } from "../game/loadTeams.ts";
 import { schoolSeasonRid } from "./season.ts";
 import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
+import { lineupOrder, playingTimeOf } from "./lineup.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -88,12 +89,15 @@ const loadSchool = async (
 	players: Player[],
 	ss: SchoolSeason | undefined,
 ) => {
-	// Best first: the sim starts the first five and leans on the top of the
-	// roster. (Copies, so the cached players aren't changed unsaved.)
-	const sorted = [...players]
-		.sort((a, b) => b.value - a.value)
-		.map((p, i) => ({ ...p, rosterOrder: i }));
-	return processTeam(
+	// Best first (or as its coach set the lineup): the sim starts the first
+	// five and leans on the top of the roster. (Copies, so the cached
+	// players aren't changed unsaved.)
+	const school = await idb.cache.schools.get(sid);
+	const sorted = lineupOrder(players, school).map((p, i) => ({
+		...p,
+		rosterOrder: i,
+	}));
+	const t = await processTeam(
 		{
 			tid: SCHOOL_ID_OFFSET + sid,
 			playThroughInjuries: DEFAULT_PLAY_THROUGH_INJURIES,
@@ -108,6 +112,11 @@ const loadSchool = async (
 		},
 		sorted,
 	);
+	// (processTeam sets every non-user team's playing time back to 1.)
+	for (const p of t.player) {
+		p.ptModifier = playingTimeOf(school, p.id);
+	}
+	return t;
 };
 
 const round1 = (x: number) => Math.round(x * 10) / 10;

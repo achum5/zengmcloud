@@ -34,6 +34,26 @@ export type School = {
 	// and its transfer portal board (portal.ts).
 	recruiting?: SchoolRecruiting;
 	portal?: SchoolRecruiting;
+	// Its coach's lineup (pids, starters first) unless it's kept auto
+	// sorted, and playing time settings by pid (collegeLevel/lineup.ts).
+	lineup?: number[];
+	playingTime?: Record<number, number>;
+	// How much its recruits believe its promises (0.3-1, 1 if unset),
+	// lowered by broken ones (collegeLevel/promises.ts).
+	promiseTrust?: number;
+	// The athletic director's grades of its last seasons, oldest first (up
+	// to 3): winning more than a program like it should moves its NIL
+	// budget (collegeLevel/athleticDirector.ts).
+	adGrades?: AdGrade[];
+};
+
+export type AdGrade = {
+	season: number;
+	// Win% and postseason over (+) or under (-) what's expected of a program
+	// of its prestige, and the season's grade from them.
+	wins: number;
+	postseason: number;
+	grade: number;
 };
 
 // Keyed by `${season}-${sid}`, not an auto-incremented number, so rows made
@@ -74,6 +94,8 @@ export type SchoolSeason = {
 	confTourneyWon?: true;
 	eventWon?: string;
 	confTourneyRoundsWon: number;
+	// Seed in its conference tournament (set when the bracket is made).
+	confSeed?: number;
 	// Last poll rank this season, undefined if unranked.
 	rank?: number;
 	// Season totals, COLLEGE_TEAM_STATS in order: the school's and its
@@ -259,6 +281,8 @@ export type PlayerSchool = {
 	nil?: number;
 	// Schools he left through the transfer portal, oldest first (portal.ts).
 	from?: number[];
+	// His first season at this school, if he transferred in.
+	joined?: number;
 	// How his college career ended, once it has.
 	exit?: "graduated" | "draft" | "transfer" | "quit";
 	// Retired without reaching the pros: the season he dies, drawn when he
@@ -342,6 +366,8 @@ export type CollegeStay = {
 	// Chance he leaves even at his ask, and why.
 	risk: number;
 	reasons: string[];
+	// The same, each with what it adds to his chance of leaving.
+	why?: { text: string; risk: number }[];
 	// Fixed when the screen opens: he comes back if it's under his
 	// willingness at the offer (so asking again can't reroll him).
 	roll: number;

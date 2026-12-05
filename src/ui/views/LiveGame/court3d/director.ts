@@ -977,6 +977,8 @@ const POS_RANK: Record<string, number> = {
 const RUN = 21;
 const SPRINT = 24;
 const DRIBBLE = 19;
+// (Stood with it longer than this, ms, waiting on the rest: he brings it up.)
+const BRING_IDLE = 400;
 const JOG = 13;
 // Called out for the starting lineups: running out, pumped up.
 const INTRO_RUN = 17;
@@ -1883,9 +1885,59 @@ const FT_HOLD = releaseAt("hold", 0);
 // Lost with no set run: how far off him (feet) the man he means the pass
 // for most likely is (see loseItOwn).
 const PASS_MEANT = 18;
-// A thief this near the man who loses it (feet) is the man on him: he takes
-// it off the dribble, not off a pass (see loseIt).
-const ON_HIM = 6;
+// A PASS JUMPED, as NBA men jumped them (15 SportVU games, 2015-16, 89
+// bad passes picked off at least 8 ft out; 6 more games held out to check):
+// how far he ran to it from where he was as it left the passer's hands
+// (feet), how fast he was going as he got a hand to it (feet a second), and
+// how far on he carried it before it was his (feet) - at the 10th, 25th,
+// 50th, 75th and 90th percentiles. One draw for all three: a long run is a
+// quick one, carried on farther (their rank correlations 0.7-0.8). He sets
+// off no sooner than this (ms) before the pass is thrown (the 75th
+// percentile); it is thrown up to this much later (ms) for him to get
+// there, and he gets there this much (ms) before the ball. Along the lane
+// from this share of it to this.
+const JUMP_RUN_Q = [1.2, 3.0, 5.7, 10.2, 19.8];
+const JUMP_PACE_Q = [3.7, 6.1, 9.2, 13.6, 18.5];
+const JUMP_ON_Q = [0.6, 1.4, 2.2, 3.4, 5.1];
+const JUMP_LEAD_MOST = 1500;
+const JUMP_WAIT_MOST = 1200;
+const JUMP_EARLY = 40;
+const JUMP_F: [number, number] = [0.3, 0.95];
+// And the pass he jumps is a soft one, this much longer in the air than a
+// pass thrown to be caught: NBA ones took 1.57 times as long, held to held,
+// as a caught pass that far (the median of those not tipped); this has
+// ours at 1.24 on whole-game tapes (a lane got to sooner when the trip is
+// short of time - see QUICK_SLACK).
+const JUMP_SOFT = 2;
+// One in six of them only a hand got to, knocked on, and run down: how far
+// on (feet) and how long after (ms) he has it - at the 25th, 50th and 75th
+// percentiles (15 of the 89).
+const JUMP_TIP = 0.17;
+const JUMP_TIP_ON_Q = [3.8, 8.6, 11.4];
+const JUMP_TIP_MS_Q = [550, 1000, 1350];
+const QUARTILES = [0.25, 0.5, 0.75];
+// A turnover to be over at once (see Director.loseIt's `quick`): the lane
+// he gets to no more than this (ms) after the soonest one.
+const QUICK_SLACK = 150;
+// A value at share u (0-1) of a spread given at its 10th, 25th, 50th, 75th
+// and 90th percentiles (or at `at`): in between, on a straight line; past
+// the ends, held.
+const quantileOf = (
+	q: readonly number[],
+	u: number,
+	at: readonly number[] = [0.1, 0.25, 0.5, 0.75, 0.9],
+): number => {
+	if (u <= at[0]!) {
+		return q[0]!;
+	}
+	for (let k = 1; k < at.length; k++) {
+		if (u <= at[k]!) {
+			const w = (u - at[k - 1]!) / (at[k]! - at[k - 1]!);
+			return q[k - 1]! + (q[k]! - q[k - 1]!) * w;
+		}
+	}
+	return q.at(-1)!;
+};
 // A poke at a man's dribble, from the start of the jab to the hand back:
 // the jabbing hand at the end of its reach, a typical player's (forward,
 // to his side, up), and how far through the poke that is.
@@ -19116,6 +19168,31 @@ class Director {
 			const b = this.ballPoint();
 			return this.knockOut(t, b, unitVec(b, this.nearestOut(b)));
 		}
+		// (No set run, and him with it back in his own end while the rest
+		// get set: he brings it on up, not stood bouncing it there.)
+		const had = this.free.get(h) ?? t;
+		if (
+			!(dev.run && (gap ?? 0) >= 4) &&
+			t - had > BRING_IDLE &&
+			this.inBackcourt(offense, this.posOf(h))
+		) {
+			const A0 = this.posOf(h);
+			const dir0 = attackDir(offense);
+			const far = Math.min(
+				(DRIBBLE * 0.6 * (t - had - BRING_IDLE)) / 1000,
+				Math.abs(COURT_W / 2 + dir0 * 4 - A0.x),
+			);
+			if (far > 2) {
+				this.go(
+					h,
+					clampPt({ x: A0.x + dir0 * far, y: A0.y }),
+					had,
+					DRIBBLE * 0.6,
+					"dribble",
+					dir0,
+				);
+			}
+		}
 		const start = Math.max(t, this.free.get(h) ?? 0);
 		const A = this.posOf(h);
 		const dir = attackDir(offense);
@@ -23345,7 +23422,12 @@ class Director {
 		// (Lost sooner than he can go anywhere with it - see onTime: where
 		// he is, the plain way.)
 		if (this.tempo?.atOnce) {
-			// (As it is.)
+			// (As it is - or, a pass he is to lose, picked off as he throws
+			// it, if there is a lane the thief can jump with no waiting on
+			// him: see loseIt's `quick`.)
+			if (stl && this.loseItOwn(e, i, t, victim, stl, oob, true)) {
+				return;
+			}
 		} else if (run?.risk) {
 			t = this.runSteps(run, t, run.from, run.risk.step - 1);
 			if (this.loseIt(run, run.risk, e, i, t)) {
@@ -23574,6 +23656,8 @@ class Director {
 		victim: number,
 		stl: boolean,
 		oob: boolean,
+		// (Only a pass picked off, at once, or nothing - see loseIt.)
+		quick = false,
 	): boolean {
 		const team = this.teamOf(victim);
 		const r = hash01(victim * 7 + 3, Math.round(t));
@@ -23601,7 +23685,7 @@ class Director {
 		const mates = this.slots(team)
 			.filter((p) => p !== victim)
 			.sort((a, b) => score(a) - score(b));
-		if (mates.length === 0) {
+		if (mates.length === 0 || (quick && kind !== "pass")) {
 			return false;
 		}
 		const play: Play = {
@@ -23628,6 +23712,7 @@ class Director {
 			e,
 			i,
 			t,
+			quick,
 		);
 	}
 
@@ -23678,6 +23763,64 @@ class Director {
 		this.phase = "inboundSide";
 	}
 
+	// JUMPING THE LANE (see JUMP_*): off from wherever he is as late as
+	// gets him to `I` going `pace` at `at` - his run there, not a walk up and
+	// a wait - and on through it this far (feet) as he takes it, pulling up.
+	// Returns where he set off from.
+	private jumpLane(
+		pid: number,
+		I: Pt,
+		at: number,
+		pace: number,
+		// (Or on to here, by then: a ball he has knocked on ahead of him.)
+		on: number | { to: Pt; tc: number },
+	) {
+		const by = at - JUMP_EARLY;
+		let go = by - 600;
+		for (let k = 0; k < 3; k++) {
+			go = by - runMs(dist(this.posAt(pid, go), I), pace, 0, 1, pace);
+		}
+		this.dropFrom(pid, go);
+		const tr = this.track(pid);
+		const from = this.posOf(pid);
+		if (!tr || dist(from, I) < 0.3) {
+			return from;
+		}
+		const u = unitVec(from, I);
+		const face = I.x >= from.x ? 1 : -1;
+		const start = Math.max(go, this.free.get(pid) ?? go);
+		tr.moves.push({
+			t0: start,
+			t1: Math.max(start + 120, by),
+			from: { ...from },
+			to: { ...I },
+			anim: "run",
+			v1: pace,
+		});
+		const P =
+			typeof on === "number"
+				? clampPt({ x: I.x + u.x * on, y: I.y + u.y * on })
+				: on.to;
+		const end = Math.max(
+			Math.max(by, start + 120) + runMs(dist(I, P), pace, pace, 1, 0),
+			typeof on === "number" ? 0 : on.tc - 200,
+		);
+		tr.moves.push({
+			t0: Math.max(by, start + 120),
+			t1: end,
+			from: { ...I },
+			to: P,
+			anim: "run",
+			v0: pace,
+			v1: 0,
+		});
+		tr.faces.push([start, face]);
+		this.pos.set(pid, P);
+		this.face.set(pid, face);
+		this.free.set(pid, end);
+		return from;
+	}
+
 	// The turnover itself, at the step of the set where it goes wrong: the
 	// pass he throws picked off or thrown away, the drive stripped, the screen
 	// that moves, the charge, the extra step. False if the set gives it no
@@ -23688,6 +23831,10 @@ class Director {
 		e: RawEvent,
 		i: number,
 		t: number,
+		// (A pass picked off, now, the thief jumping it with nobody waiting
+		// on him - or, if that cannot be, nothing done and false: the trip
+		// is to be over as soon as it can, see onTime's atOnce.)
+		quick = false,
 	): boolean {
 		const { team, play } = run;
 		const dir = attackDir(team);
@@ -23864,19 +24011,20 @@ class Director {
 			!(this.track(q)?.moves ?? []).some(
 				(m) => this.marking.has(m) && m.t1 > t - 4000,
 			);
-		// Picked off by the man on him, it is his dribble poked away - not a
-		// pass thrown into the hands of the man a step in front of him.
-		const onHim =
-			thief !== undefined &&
-			(this.defenderOf(victim) === thief ||
-				dist(this.posOf(thief), this.posOf(victim)) < ON_HIM);
+		// (Picked off by the man on him too, now and then, as NBA men's
+		// bad passes are: he jumps into the lane as it goes - never a pass
+		// thrown into his hands, see JUMP_RUN_Q.)
 		let kind: TurnoverKind =
 			risk.kind === "pass" &&
 			thief !== undefined &&
-			(onHim || (oob && !run.roles.some(settled)))
+			oob &&
+			!run.roles.some(settled)
 				? "lost"
 				: risk.kind;
 		passing: if (kind === "pass") {
+			if (quick && (this.holder !== victim || thief === undefined)) {
+				return false;
+			}
 			if (this.holder !== victim) {
 				t = this.passTo(this.holder ?? victim, victim, t);
 			}
@@ -23904,10 +24052,10 @@ class Director {
 			// A pass to `q`, and - for a steal - where along it the thief
 			// gets to it: farther along if the lane is a long way off, and,
 			// if even that is too far, late (the pass hanging for him).
-			const throwTo = (q: number, read = 400) => {
+			const throwTo = (q: number) => {
 				const B = this.posOf(q);
 				const d = dist(A, B);
-				const flight = passMs(d);
+				const flight = passMs(d) * (thief === undefined ? 1 : JUMP_SOFT);
 				const over = d >= 22;
 				const wind = RELEASE_MS + (over ? OVERHEAD_WIND : 0);
 				// (Picked off, it needn't wait on him to be there for it: not
@@ -23924,30 +24072,89 @@ class Director {
 				if (thief === undefined || T === undefined) {
 					return { B, d, flight, over, wind, start, release };
 				}
-				// He reads it a beat before it is thrown (or sits in the lane,
-				// waiting on it).
-				const go = Math.max(start - read, this.free.get(thief) ?? 0);
-				const along =
-					d > 0.1
-						? ((T.x - A.x) * (B.x - A.x) + (T.y - A.y) * (B.y - A.y)) / (d * d)
-						: 0.6;
-				const at = (f: number) => {
+				// He jumps it as NBA men did (see JUMP_*): off from where he is
+				// guarding, a run of his own length at his own pace, there going
+				// as it gets there - not stood waiting in the lane for it. The
+				// spot along the lane that run takes him to, that he can set off
+				// for in time; with none, the one he is least late for (the pass
+				// thrown that much later).
+				const u = hash01(thief * 31 + q, Math.round(start));
+				const want = quantileOf(JUMP_RUN_Q, u);
+				const pace = quantileOf(JUMP_PACE_Q, u);
+				// (His run there can begin before now, as the ball came to the
+				// passer - from the end of the last thing the play had him do,
+				// though, not out of the middle of it.)
+				const acted = (this.track(thief)?.acts ?? []).reduce(
+					(e, a) => (a.t0 < start ? Math.max(e, a.t1) : e),
+					-Infinity,
+				);
+				const earliest = Math.max(start - JUMP_LEAD_MOST, acted);
+				type Lane = {
+					I: Pt;
+					tI: number;
+					go: number;
+					from: Pt;
+					pace: number;
+					on: number;
+				};
+				const can: (Lane & { cost: number })[] = [];
+				let best: (Lane & { cost: number }) | undefined;
+				let least: (Lane & { short: number }) | undefined;
+				for (let f = JUMP_F[0]; f <= JUMP_F[1] + 1e-9; f += 0.025) {
 					const I = clampPt({
 						x: A.x + (B.x - A.x) * f,
 						y: A.y + (B.y - A.y) * f,
 					});
-					return {
+					const tI = release + flight * f;
+					// (Where he is as he sets off, a couple of goes at it.)
+					let go = tI - 600;
+					let from = this.posAt(thief, go);
+					for (let k = 0; k < 3; k++) {
+						from = this.posAt(thief, go);
+						go = tI - JUMP_EARLY - runMs(dist(from, I), pace, 0, 1, pace);
+					}
+					// (How far he has still to go as it leaves the passer's
+					// hands, the way his run there goes.)
+					const D = dist(from, I);
+					const by = tI - JUMP_EARLY;
+					const run =
+						release <= go || by - go < 1
+							? D
+							: D *
+								(1 -
+									shareAlong(
+										{ t0: go, t1: by, from, to: I, anim: "run", v1: pace },
+										Math.min(1, (release - go) / (by - go)),
+									));
+					if (run < JUMP_RUN_Q[0]!) {
+						continue;
+					}
+					const lane = {
 						I,
-						tI: release + flight * f,
-						need: go + runMs(dist(T, I), SPRINT) + 40,
+						tI,
+						go,
+						from,
+						pace,
+						on: quantileOf(JUMP_ON_Q, u),
 					};
-				};
-				let f = Math.min(0.85, Math.max(0.35, along));
-				let pick = at(f);
-				while (pick.need > pick.tI && f < 0.85) {
-					f = Math.min(0.85, f + 0.05);
-					pick = at(f);
+					if (go >= earliest) {
+						can.push({ ...lane, cost: Math.abs(run - want) });
+					} else if (!least || earliest - go < least.short) {
+						least = { ...lane, short: earliest - go };
+					}
 				}
+				// (At once: of those he gets to soonest, give or take a
+				// moment.)
+				const soonest = Math.min(...can.map((l) => l.tI));
+				for (const l of can) {
+					if (
+						(!quick || l.tI <= soonest + QUICK_SLACK) &&
+						(!best || l.cost < best.cost)
+					) {
+						best = l;
+					}
+				}
+				const pick = best ?? least;
 				return {
 					B,
 					d,
@@ -23956,7 +24163,11 @@ class Director {
 					wind,
 					start,
 					release,
-					lane: { ...pick, go, late: pick.need > pick.tI },
+					lane: pick && {
+						...pick,
+						need: best ? pick.tI : pick.tI + (least?.short ?? 0),
+						late: !best && (least?.short ?? Infinity) > JUMP_WAIT_MOST,
+					},
 				};
 			};
 			// Still back in his own end with it - off a steal, say, his team
@@ -24014,8 +24225,14 @@ class Director {
 					thrown = alt;
 				}
 			}
+			if (
+				quick &&
+				(!thrown.lane || thrown.lane.late || thrown.lane.need > thrown.lane.tI)
+			) {
+				return false;
+			}
 			// No lane he can get to: it is off the dribble he takes it.
-			if (thrown.lane?.late && !oob) {
+			if ((thrown.lane?.late ?? thief !== undefined) && !oob) {
 				kind = "lost";
 				break passing;
 			}
@@ -24046,9 +24263,44 @@ class Director {
 			);
 			const u = unitVec(A, B);
 			if (thief !== undefined && thrown.lane) {
-				const { I, go } = thrown.lane;
+				const { I } = thrown.lane;
 				const tI = thrown.lane.tI + wait;
-				this.goBy(thief, I, go, tI - 40, "run");
+				// (Now and then only a hand to it, knocked on ahead of him, and
+				// run down - see JUMP_TIP.)
+				const ut = hash01(thief * 17 + 5, Math.round(tI));
+				const tip = !oob && ut < JUMP_TIP;
+				const carry = tip
+					? (() => {
+							const w = ut / JUMP_TIP;
+							const v = unitVec(this.posAt(thief, tI - 300), I);
+							const far = quantileOf(JUMP_TIP_ON_Q, w, QUARTILES);
+							const B2 = inPlay({ x: I.x + v.x * far, y: I.y + v.y * far });
+							const tc = tI + quantileOf(JUMP_TIP_MS_Q, w, QUARTILES);
+							const back = Math.min(PICKUP_REACH, dist(I, B2));
+							return {
+								B2,
+								tc,
+								to: { x: B2.x - v.x * back, y: B2.y - v.y * back },
+							};
+						})()
+					: undefined;
+				this.jumpLane(thief, I, tI, thrown.lane.pace, carry ?? thrown.lane.on);
+				if (carry) {
+					const I3 = { ...I, z: 3.6 };
+					this.fly(release, tI, { pid: victim }, I3);
+					this.act(thief, "reach", tI - 150, tI + 250, { look: A });
+					this.bounce(tI, carry.tc, I3, carry.B2, 1, 2);
+					this.act(thief, "pickup", carry.tc - 350, carry.tc + 150, {
+						look: carry.B2,
+					});
+					const got = carry.tc - 350 + 500 * PICKUP_TAKE;
+					this.hold(thief, got, "hold");
+					this.hold(thief, got + GATHER_MS, "dribble");
+					this.setOffense(tI, other(team));
+					this.phase = "loose";
+					this.beat(i, e.type, tI, carry.tc + 400);
+					return true;
+				}
 				if (!oob) {
 					this.fly(release, tI, { pid: victim }, { pid: thief });
 					this.act(thief, "catch", tI - 90, tI + 110, { look: A });
@@ -25744,6 +25996,10 @@ class Director {
 			"contest",
 			"block",
 			"tip",
+			// (A hand to the ball as it goes - knocked off the man with it, a
+			// finger to a pass: it goes off his hand where the set has him.)
+			"poke",
+			"reach",
 		]);
 		type Still = {
 			from: number;

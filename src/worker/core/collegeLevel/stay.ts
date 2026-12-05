@@ -1,8 +1,4 @@
-import {
-	COLLEGE_SEASONS,
-	collegeNilBudget,
-	schoolTid,
-} from "../../../common/college.ts";
+import { COLLEGE_SEASONS } from "../../../common/college.ts";
 import { decodeStatsRow } from "../../../common/collegeBox.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { CollegeStay, School } from "../../../common/collegeTypes.ts";
@@ -13,6 +9,8 @@ import { league } from "../index.ts";
 import { collegeNilForPercentile } from "../college/util.ts";
 import { pickDeclarers } from "./draftClass.ts";
 import { PROS_PER_CLASS } from "./setup.ts";
+import { checkPromises, promiseFor } from "./promises.ts";
+import { nilBudgetOf } from "./athleticDirector.ts";
 
 // STAY OR LEAVE (Alex, 2026-12-04: BBGM's re-sign screen for college)
 //
@@ -46,8 +44,7 @@ export const isCoachedSchool = (s: School | undefined) =>
 	!s.recruiting?.auto;
 
 // The athletic director's yearly NIL budget (thousands).
-export const nilBudgetOf = (prestige: number) =>
-	collegeNilBudget(prestige, g.get("collegeNilScale"));
+export { nilBudgetOf };
 
 // How likely he is to come back if he's paid this (his ask by default).
 export const willingAt = (stay: CollegeStay, offer = stay.ask) => {
@@ -112,22 +109,18 @@ const riskFor = async (p: Player, ctx: Context) => {
 	const school = ctx.schools.get(sid);
 	const prestige = school?.prestige ?? 50;
 	const reasons: string[] = [];
+	// Each reason and how much it adds to his chance of leaving, for the
+	// page's mood (BBGM's mood components).
+	const why: { text: string; risk: number }[] = [];
 	let risk = 0.14;
 
 	const line = await seasonLineOf(p.pid, season);
-	const promise = (p.collegePromises ?? []).find(
-		(row) => row.season === season && row.tid === schoolTid(sid),
-	);
-	let broken = false;
-	if (promise && line.gp > 0) {
-		broken =
-			promise.type === "starter"
-				? line.gs / line.gp < 0.5
-				: line.mpg < (promise.value ?? 20);
-	}
+	// Checked when the screen opened (promises.ts).
+	const broken = promiseFor(p, season)?.status === "broken";
 	if (broken) {
 		risk += 0.35;
 		reasons.push("Broken promise");
+		why.push({ text: "Upset about a broken promise", risk: 0.35 });
 	}
 
 	let minutes = 0;
@@ -141,25 +134,32 @@ const riskFor = async (p: Player, ctx: Context) => {
 	if (minutes >= 0.06 && !broken) {
 		reasons.push("Wants minutes");
 	}
+	if (minutes > 0) {
+		why.push({ text: "Wants more playing time", risk: minutes });
+	}
 	risk += minutes;
 
 	// Good enough for a bigger program than his.
 	const pct = ctx.pctByPid.get(p.pid) ?? 1;
 	const gap = ctx.levelAt(pct) - prestige;
 	if (gap > 12) {
-		risk += Math.min(0.5, (gap - 12) / 70);
+		const bigger = Math.min(0.5, (gap - 12) / 70);
+		risk += bigger;
 		if (gap > 20) {
 			reasons.push("Bigger stage");
 		}
+		why.push({ text: "Wants a bigger stage", risk: bigger });
 	}
 
 	if ((ctx.winPct.get(sid) ?? 0.5) < 0.4) {
 		risk += 0.08;
 		reasons.push("Losing");
+		why.push({ text: "Unhappy with the team's performance", risk: 0.08 });
 	}
 	return {
 		risk: helpers.bound(risk * g.get("collegePortalRate"), 0, 0.95),
 		reasons,
+		why,
 	};
 };
 
@@ -189,16 +189,20 @@ const makeStay = async (
 			ask,
 			risk: declaredRisk(declaredRank),
 			reasons: ["Declared for the draft"],
+			why: [
+				{ text: "Declared for the draft", risk: declaredRisk(declaredRank) },
+			],
 			roll: Math.random(),
 			declared: true,
 		};
 	}
-	const { risk, reasons } = await riskFor(p, ctx);
+	const { risk, reasons, why } = await riskFor(p, ctx);
 	return {
 		season: ctx.season,
 		ask,
 		risk,
 		reasons,
+		why,
 		roll: Math.random(),
 	};
 };
@@ -227,6 +231,7 @@ export const openStayOrLeave = async () => {
 	if (g.get("collegeStayOpen") === season) {
 		return;
 	}
+	await checkPromises(season);
 	const returning = await returningPlayers(season);
 	if (returning.length === 0) {
 		return;
@@ -329,7 +334,7 @@ export const collegeStayAction = async (
 	if (g.get("collegeStayOpen") !== season) {
 		return { error: "The transfer portal is already open." };
 	}
-	const room = nilBudgetOf(s.prestige) - (await nilCommitted(sid));
+	const room = nilBudgetOf(s) - (await nilCommitted(sid));
 
 	if (action.type === "payAll") {
 		const players = (await returningPlayers(season))
@@ -387,6 +392,7 @@ export const collegeStayAction = async (
 // their chance of leaving. Those who stay get their deal for next season.
 export const resolveStayOrLeave = async () => {
 	const season = g.get("season");
+	await checkPromises(season);
 	const returning = await returningPlayers(season);
 	const ctx = await loadContext(await allCollegePlayers(season));
 	// A screen that never opened this season (the college level arrived

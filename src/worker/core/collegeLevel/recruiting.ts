@@ -1,6 +1,7 @@
+import { promiseTrust } from "./promises.ts";
+import { nilBudgetOf } from "./athleticDirector.ts";
 import {
 	COLLEGE_SEASONS,
-	collegeNilBudget,
 	homeState,
 	sameRegion,
 	schoolTid,
@@ -113,6 +114,8 @@ export type SchoolCtx = {
 	open: number;
 	// Someone coaches it, and isn't leaving recruiting to the computer.
 	coached: boolean;
+	// How much recruits believe its promises (promises.ts).
+	promiseTrust: number;
 	abbrev: string;
 	name: string;
 	region: string;
@@ -169,7 +172,10 @@ export const interestIn = (
 			x += 6 + (8 * (school?.facilities ?? 50)) / 100;
 		}
 		if (c.promise) {
-			x += rec.wants.playingTime * (c.promise === "starter" ? 30 : 18);
+			x +=
+				rec.wants.playingTime *
+				(c.promise === "starter" ? 30 : 18) *
+				(school?.promiseTrust ?? 1);
 		}
 	} else {
 		x += effortInterest(
@@ -184,6 +190,109 @@ export const interestIn = (
 		x += COMMITTED_BONUS;
 	}
 	return x;
+};
+
+// What his interest in a school is made of, for the page's mood (the same
+// sum as interestIn, minus its flat 40): each part in interest points.
+export type InterestPart =
+	| "prestige"
+	| "winning"
+	| "home"
+	| "playingTime"
+	| "feel"
+	| "effort"
+	| "nil"
+	| "visit"
+	| "promise"
+	| "committed";
+
+export const interestParts = (
+	rec: Recruit,
+	suitor: RecruitSuitor | undefined,
+	week: number,
+	school: SchoolCtx,
+	ovr: number,
+	recruitState: string | undefined,
+) => {
+	const parts: { key: InterestPart; amount: number }[] = [];
+	const ahead = school.returningOvrs.filter((x) => x >= ovr).length;
+	const home =
+		recruitState === undefined
+			? 0
+			: recruitState === school.state
+				? 30
+				: sameRegion(recruitState, school.state)
+					? 12
+					: 0;
+	const fitNow = {
+		prestige: rec.wants.prestige * (school.prestige - 50) * 0.8,
+		winning: rec.wants.winning * (school.winPct - 0.5) * 80,
+		home: rec.wants.home * home,
+		playingTime: rec.wants.playingTime * Math.max(0, 25 - 6 * ahead),
+	};
+	for (const key of helpers.keys(fitNow)) {
+		parts.push({ key, amount: fitNow[key] });
+	}
+	// His fit was set when the school got in on him: what's changed since,
+	// plus his own feel for the place.
+	if (suitor) {
+		parts.push({
+			key: "feel",
+			amount:
+				suitor.fit -
+				40 -
+				fitNow.prestige -
+				fitNow.winning -
+				fitNow.home -
+				fitNow.playingTime,
+		});
+	}
+	const c = suitor ? coachedEntry(rec, suitor.sid, school) : undefined;
+	if (c || (!suitor && school.coached)) {
+		const entry = c ?? { effort: 0, scout: 0 };
+		parts.push({ key: "effort", amount: effortInterest(entry.effort) });
+		if (entry.offer !== undefined) {
+			parts.push({
+				key: "nil",
+				amount:
+					rec.wants.nil *
+					40 *
+					Math.min(1.25, entry.offer / Math.max(1, rec.ask)),
+			});
+		}
+		if (entry.visitWeek !== undefined && entry.visitWeek <= week) {
+			parts.push({ key: "visit", amount: 6 + (8 * school.facilities) / 100 });
+		}
+		if (entry.promise) {
+			parts.push({
+				key: "promise",
+				amount:
+					rec.wants.playingTime *
+					(entry.promise === "starter" ? 30 : 18) *
+					school.promiseTrust,
+			});
+		}
+	} else if (suitor) {
+		parts.push(
+			{
+				key: "effort",
+				amount: effortInterest(
+					suitor.rate * (rec.transfer ? week + PORTAL_HEAD_START : week),
+				),
+			},
+			{
+				key: "nil",
+				amount: rec.wants.nil * 40 * cpuNilShare(school.prestige),
+			},
+		);
+		if (suitor.visit) {
+			parts.push({ key: "visit", amount: 6 + (8 * school.facilities) / 100 });
+		}
+	}
+	if (suitor && rec.committed === suitor.sid) {
+		parts.push({ key: "committed", amount: COMMITTED_BONUS });
+	}
+	return parts;
 };
 
 // Would he sign there: a computer school always has an offer out to him, a
@@ -268,6 +377,7 @@ export const loadSchoolCtxs = async (offseason = false) => {
 			returningOvrs,
 			open: Math.max(0, ROSTER_SIZE - returningOvrs.length),
 			coached: coachedSids.has(s.sid) && !s.recruiting?.auto,
+			promiseTrust: promiseTrust(s),
 			abbrev: s.abbrev,
 			name: s.name,
 			region: s.region,
@@ -912,6 +1022,7 @@ export const signRecruit = async (
 			sid,
 			nil,
 			from: [...(p.school!.from ?? []), rec.transfer.fromSid],
+			joined: rec.season + 1,
 		};
 	} else {
 		p.school = {
@@ -1036,11 +1147,9 @@ export type SchoolRecruitAction =
 	| { type: "auto"; auto: boolean };
 
 // NIL for a recruiting class, thousands: a share of the school's yearly NIL
-// money (common/college.ts collegeNilBudget, about $0.9M to $12M).
-export const classNilBudget = (prestige: number) =>
-	Math.round(
-		(collegeNilBudget(prestige, g.get("collegeNilScale")) * 0.3) / 10,
-	) * 10;
+// money (athleticDirector.ts nilBudgetOf, about $0.9M to $12M).
+export const classNilBudget = (s: Pick<School, "prestige" | "adGrades">) =>
+	Math.round((nilBudgetOf(s) * 0.3) / 10) * 10;
 
 export const visitsUsed = (recruits: Player[], sid: number) =>
 	recruits.filter((p) => p.recruit?.coached?.[sid]?.visitWeek !== undefined)
@@ -1083,9 +1192,7 @@ const recruitingRules = (season: number): BoardRules => ({
 	week: g.get("collegeRecruitWeek"),
 	overText: "Recruiting is over for this class.",
 	nilRoom: async (s, current) =>
-		classNilBudget(s.prestige) -
-		nilPledged(await getRecruits(season), s.sid) +
-		current,
+		classNilBudget(s) - nilPledged(await getRecruits(season), s.sid) + current,
 	nilText: "That's more NIL than you have left for this class.",
 	visitWeek: (week) => week + 1,
 });

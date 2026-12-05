@@ -1,12 +1,14 @@
-import { homeState, schoolTid, scoutedRange } from "../../common/college.ts";
+import { homeState, schoolTid } from "../../common/college.ts";
+
+import { decodeStatsRow } from "../../common/collegeBox.ts";
 import {
-	COLLEGE_BOX_STATS,
 	RECRUIT_WANTS,
 	type RecruitPriority,
 	type RecruitPromise,
 	type RecruitWant,
 } from "../../common/collegeTypes.ts";
 import { last } from "../../common/utils.ts";
+import type { MoodTrait } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import {
@@ -18,10 +20,14 @@ import {
 	WEEKS_PER_ROUND,
 } from "../core/collegeLevel/portal.ts";
 import { nilBudgetOf, nilCommitted } from "../core/collegeLevel/stay.ts";
+import { adMove } from "../core/collegeLevel/athleticDirector.ts";
+import { collegePerOf } from "./collegeShared.ts";
 import {
 	classNilBudget,
 	getRecruits,
 	interestIn,
+	interestParts,
+	type InterestPart,
 	LAST_WEEK,
 	loadSchoolCtxs,
 	MAX_TARGETS,
@@ -32,9 +38,11 @@ import {
 	VISITS_PER_CLASS,
 } from "../core/collegeLevel/recruiting.ts";
 
-// The Recruiting page on a pro league's college level: this season's high
-// school class as the school you coach sees it (ratings as sharp as your
-// scouting), your target list, and the week's news.
+// The Recruiting page on a pro league's college level, laid out like BBGM's
+// Free Agents page: this season's high school class (or, in the offseason,
+// the transfer portal) as the school you coach sees it - ratings as sharp as
+// your scouting - each with his mood about your school, his NIL ask, and
+// your moves.
 
 const WANT_LABELS: Record<RecruitWant, string> = {
 	prestige: "Prestige",
@@ -43,6 +51,44 @@ const WANT_LABELS: Record<RecruitWant, string> = {
 	playingTime: "Playing time",
 	nil: "NIL",
 };
+
+// His wants as BBGM's mood traits: fame (a big stage, minutes), loyalty
+// (home), money (NIL), winning.
+const WANT_TRAITS: Record<RecruitWant, MoodTrait> = {
+	prestige: "F",
+	winning: "W",
+	home: "L",
+	playingTime: "F",
+	nil: "$",
+};
+
+// Each part of his interest as a mood line, like BBGM's mood reasons.
+const PART_TEXT: Record<InterestPart, [string, string | undefined]> = {
+	prestige: ["Likes the program's prestige", "Wants a bigger program"],
+	winning: ["Likes how the team wins", "Unhappy with the team's record"],
+	home: ["Close to home", undefined],
+	playingTime: ["Sees playing time here", undefined],
+	feel: ["Likes the campus", "Not sold on the campus"],
+	effort: ["Likes how hard you've recruited him", undefined],
+	nil: ["Likes the NIL offer", undefined],
+	visit: ["Enjoyed his official visit", undefined],
+	promise: ["Believes your promise", undefined],
+	committed: ["Committed", undefined],
+};
+
+// Interest points per mood point.
+const MOOD_SCALE = 4;
+
+// His odds of picking a school, from how far ahead of the rest its
+// interest is (a school 8 ahead, the lead he commits on, is about 7 in 8).
+const ODDS_SPREAD = 4;
+const oddsOf = (mine: number, others: number[]) => {
+	const top = Math.max(mine, ...others);
+	const w = (x: number) => Math.exp((x - top) / ODDS_SPREAD);
+	return w(mine) / (w(mine) + others.reduce((sum, x) => sum + w(x), 0));
+};
+
+const CLASS_NEXT = ["", "Fr", "So", "Jr", "Sr"];
 
 export const schoolRecruiting = async () => {
 	const season = g.get("season");
@@ -96,99 +142,172 @@ export const schoolRecruiting = async () => {
 	);
 	const abbrevOf = (sid: number) => schoolInfoCache[sid]?.abbrev ?? "";
 	const wk = week ?? LAST_WEEK;
-	const collegeStats = new Map<number, { gp: number; pts: number }>();
-	if (portal) {
-		for (const p of recruitsRaw) {
-			const row = await idb.cache.collegeStats.get(`${season}-${p.pid}`);
-			if (row) {
-				collegeStats.set(p.pid, {
-					gp: row.gp,
-					pts: row.stats[COLLEGE_BOX_STATS.indexOf("pts")] ?? 0,
+	const perOf = portal ? await collegePerOf(season) : undefined;
+	const userTid = userSid === undefined ? -1 : schoolTid(userSid);
+
+	const recruits = [];
+	for (const p of recruitsRaw) {
+		const rec = p.recruit!;
+		const ratings = last(p.ratings);
+		const progress = scoutProgress(rec, userSid);
+		const fuzz = shownFuzz(rec, userSid);
+		const state = homeState(p.born.loc);
+		const standings = rec.suitors
+			.map((x) => ({
+				sid: x.sid,
+				interest: interestIn(rec, x, wk, ctxs.get(x.sid)),
+			}))
+			.sort((a, b) => b.interest - a.interest);
+		const mineIndex =
+			userSid === undefined
+				? -1
+				: standings.findIndex((x) => x.sid === userSid);
+		const mySuitor =
+			userSid === undefined
+				? undefined
+				: rec.suitors.find((x) => x.sid === userSid);
+		const others = standings
+			.filter((x) => x.sid !== userSid)
+			.map((x) => x.interest);
+		const c = userSid === undefined ? undefined : rec.coached?.[userSid];
+		const topWants = [...RECRUIT_WANTS]
+			.sort((a, b) => rec.wants[b] - rec.wants[a])
+			.slice(0, 2);
+
+		// His mood about your school: what his interest in you is made of,
+		// and his odds of picking you.
+		let mood;
+		let offerOdds: { nil: number; pct: number }[] = [];
+		if (ctx && userSid !== undefined) {
+			const parts = interestParts(rec, mySuitor, wk, ctx, ratings.ovr, state);
+			const mine = 40 + parts.reduce((sum, x) => sum + x.amount, 0);
+			const custom = [];
+			for (const part of parts) {
+				const amount = Math.round(part.amount / MOOD_SCALE);
+				const text = PART_TEXT[part.key][amount >= 0 ? 0 : 1];
+				if (amount !== 0 && text) {
+					custom.push({ text, amount });
+				}
+			}
+			mood = {
+				user: {
+					components: {
+						marketSize: 0,
+						facilities: 0,
+						teamPerformance: 0,
+						hype: 0,
+						loyalty: 0,
+						trades: 0,
+						playingTime: 0,
+						rookieContract: 0,
+						difficulty: 0,
+						relatives: 0,
+						custom,
+					},
+					probWilling: oddsOf(mine, others),
+					traits: (["F", "L", "$", "W"] as MoodTrait[]).filter((trait) =>
+						topWants.some((key) => WANT_TRAITS[key] === trait),
+					),
+					willing: true,
+				},
+			};
+			// The negotiation window's offers: his odds at each.
+			if (mySuitor) {
+				offerOdds = [0.5, 0.75, 1, 1.25].map((x) => {
+					const nil = Math.round((rec.ask * x) / 5) * 5;
+					const entry = c ?? { effort: 0, scout: 0 };
+					const recAt = {
+						...rec,
+						coached: { ...rec.coached, [userSid]: { ...entry, offer: nil } },
+					};
+					return {
+						nil,
+						pct: Math.round(
+							oddsOf(interestIn(recAt, mySuitor, wk, ctx), others) * 100,
+						),
+					};
 				});
 			}
 		}
-	}
 
-	const recruits = recruitsRaw
-		.map((p) => {
-			const rec = p.recruit!;
-			const ratings = last(p.ratings);
-			const progress = scoutProgress(rec, userSid);
-			const fuzz = shownFuzz(rec, userSid);
-			const standings = rec.suitors
-				.map((x) => ({
-					sid: x.sid,
-					interest: interestIn(rec, x, wk, ctxs.get(x.sid)),
-				}))
-				.sort((a, b) => b.interest - a.interest);
-			const mineIndex =
-				userSid === undefined
-					? -1
-					: standings.findIndex((x) => x.sid === userSid);
-			const c = userSid === undefined ? undefined : rec.coached?.[userSid];
-			const wants = [...RECRUIT_WANTS]
-				.sort((a, b) => rec.wants[b] - rec.wants[a])
-				.slice(0, 2)
-				.map((key) => WANT_LABELS[key]);
-			return {
-				pid: p.pid,
-				firstName: p.firstName,
-				lastName: p.lastName,
-				age: season - p.born.year,
-				hgt: p.hgt,
-				bornLoc: p.born.loc,
-				state: homeState(p.born.loc),
+		let stats;
+		if (portal) {
+			const row = await idb.cache.collegeStats.get(`${season}-${p.pid}`);
+			const line = row ? decodeStatsRow(row) : undefined;
+			const gp = line?.gp ?? 0;
+			const per = (x: number) => (gp > 0 ? x / gp : 0);
+			stats = {
+				min: per(line?.min ?? 0),
+				pts: per(line?.pts ?? 0),
+				trb: per((line?.orb ?? 0) + (line?.drb ?? 0)),
+				ast: per(line?.ast ?? 0),
+				per: line && perOf ? perOf(line) : 0,
+			};
+		}
+
+		recruits.push({
+			pid: p.pid,
+			tid: userTid,
+			name: `${p.firstName} ${p.lastName}`,
+			firstName: p.firstName,
+			lastName: p.lastName,
+			age: season - p.born.year,
+			hgt: p.hgt,
+			bornLoc: p.born.loc,
+			state,
+			face: p.face,
+			imgURL: p.imgURL,
+			injury: p.injury,
+			watch: p.watch,
+			ratings: {
 				pos: ratings.pos,
 				skills: progress >= 0.5 ? ratings.skills : [],
-				ovr: scoutedRange(ratings.ovr, fuzz, progress),
-				pot: scoutedRange(ratings.pot, fuzz, progress),
-				scouted: Math.round(progress * 100),
-				rank: rec.rank,
-				stars: rec.stars,
-				wants,
-				// His NIL ask as a range, as schools hear it.
-				askRange: [
-					Math.round((rec.ask * 0.8) / 5) * 5,
-					Math.round((rec.ask * 1.2) / 5) * 5,
-				] as [number, number],
-				// Your place among the schools after him (1 = leading).
-				place: mineIndex >= 0 ? mineIndex + 1 : undefined,
-				suitors: standings.length,
-				leaders: standings.slice(0, 3).map((x) => ({
-					tid: schoolTid(x.sid),
-					abbrev: abbrevOf(x.sid),
-				})),
-				committed:
-					rec.committed === undefined
-						? undefined
-						: {
-								tid: schoolTid(rec.committed),
-								abbrev: abbrevOf(rec.committed),
-							},
-				committedToYou:
-					rec.committed !== undefined && rec.committed === userSid,
-				priority: priorityOf.get(p.pid),
-				// A transfer: the school he's leaving, his class next season, and
-				// his scoring last season.
-				transfer: rec.transfer
-					? {
-							tid: schoolTid(rec.transfer.fromSid),
-							abbrev: abbrevOf(rec.transfer.fromSid),
-							year: ["", "Fr", "So", "Jr", "Sr"][
+				// As sharp as you've scouted him, like BBGM's fuzzed ratings.
+				ovr: Math.round(ratings.ovr + fuzz),
+				pot: Math.round(ratings.pot + fuzz),
+			},
+			scouted: Math.round(progress * 100),
+			rank: rec.rank,
+			stars: rec.stars,
+			wants: topWants.map((key) => WANT_LABELS[key]),
+			ask: Math.round(rec.ask / 5) * 5,
+			mood,
+			offerOdds,
+			// Your place among the schools after him (1 = leading).
+			place: mineIndex >= 0 ? mineIndex + 1 : undefined,
+			suitors: standings.length,
+			leaders: standings.slice(0, 3).map((x) => ({
+				tid: schoolTid(x.sid),
+				abbrev: abbrevOf(x.sid),
+			})),
+			committed:
+				rec.committed === undefined
+					? undefined
+					: {
+							tid: schoolTid(rec.committed),
+							abbrev: abbrevOf(rec.committed),
+						},
+			committedToYou: rec.committed !== undefined && rec.committed === userSid,
+			priority: priorityOf.get(p.pid),
+			// A transfer: the school he's leaving, his class next season, and
+			// last season's stats.
+			transfer: rec.transfer
+				? {
+						tid: schoolTid(rec.transfer.fromSid),
+						abbrev: abbrevOf(rec.transfer.fromSid),
+						year:
+							CLASS_NEXT[
 								Math.min(4, season - (p.school?.year0 ?? season) + 2)
-							]!,
-							ppg: (() => {
-								const st = collegeStats.get(p.pid);
-								return st && st.gp > 0 ? st.pts / st.gp : 0;
-							})(),
-						}
-					: undefined,
-				offer: c?.offer,
-				promise: c?.promise as RecruitPromise | undefined,
-				visitWeek: c?.visitWeek,
-			};
-		})
-		.sort((a, b) => a.rank - b.rank);
+							] ?? "Sr",
+					}
+				: undefined,
+			stats,
+			offer: c?.offer,
+			promise: c?.promise as RecruitPromise | undefined,
+			visitWeek: c?.visitWeek,
+		});
+	}
+	recruits.sort((a, b) => a.rank - b.rank);
 
 	const schoolOut =
 		school && ctx
@@ -201,9 +320,8 @@ export const schoolRecruiting = async () => {
 					prestige: Math.round(school.prestige),
 					open: ctx.open,
 					commits: recruits.filter((r) => r.committedToYou).length,
-					nilBudget: portal
-						? nilBudgetOf(school.prestige)
-						: classNilBudget(school.prestige),
+					nilBudget: portal ? nilBudgetOf(school) : classNilBudget(school),
+					adMove: Math.round(adMove(school) * 100),
 					nilPledged: portal
 						? await nilCommitted(school.sid)
 						: nilPledged(recruitsRaw, school.sid),
@@ -211,6 +329,7 @@ export const schoolRecruiting = async () => {
 					visitsMax: VISITS_PER_CLASS,
 					auto: !!school.recruiting?.auto,
 					digest: (portal ? rs?.digest : school.recruiting?.digest) ?? [],
+					colors: school.colors,
 				}
 			: undefined;
 

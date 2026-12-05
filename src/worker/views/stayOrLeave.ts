@@ -11,6 +11,10 @@ import {
 	willingAt,
 } from "../core/collegeLevel/stay.ts";
 import { portalOpen } from "../core/collegeLevel/portal.ts";
+import { adMove } from "../core/collegeLevel/athleticDirector.ts";
+import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
+import { collegePerOf } from "./collegeShared.ts";
+import type { MoodTrait } from "../../common/types.ts";
 
 // The Stay or Leave page (the Retention route on a pro league's college
 // level): the school you coach's returning players after the season, each
@@ -44,6 +48,30 @@ export const stayOrLeave = async () => {
 			)
 		: [];
 
+	// Signed for next season already: returners who agreed, and high
+	// school signees.
+	let nextSeason = 0;
+	for (const tid of [PLAYER.COLLEGE, PLAYER.UNDRAFTED]) {
+		for (const p of await idb.cache.players.indexGetAll("playersByTid", tid)) {
+			if (p.school?.sid !== school.sid || p.school.exit !== undefined) {
+				continue;
+			}
+			if (
+				(p.school.year0 === season + 1 && !p.recruit) ||
+				(p.stay?.season === season && p.stay.answer === "yes")
+			) {
+				nextSeason += 1;
+			}
+		}
+	}
+
+	const perOf = await collegePerOf(season);
+	const schools = await idb.cache.schools.getAll();
+	const nameOf = (sid: number) => {
+		const s = schools.find((s2) => s2.sid === sid);
+		return s ? `${s.region} ${s.name}` : "";
+	};
+
 	const rows = [];
 	for (const p of players.sort((a, b) => b.value - a.value)) {
 		const stay = p.stay!;
@@ -52,33 +80,84 @@ export const stayOrLeave = async () => {
 		const stats = statsRow ? decodeStatsRow(statsRow) : undefined;
 		const gp = stats?.gp ?? 0;
 		const per = (x: number) => (gp > 0 ? x / gp : 0);
+		const from = p.school!.from?.at(-1);
+		// When and how he got here, as the pro page's Acquired column says
+		// it: his own seasons here counted from then.
+		const joined =
+			from !== undefined
+				? (p.school!.joined ?? p.school!.year0)
+				: p.school!.year0;
+		const acquired =
+			from !== undefined
+				? `Transferred from ${nameOf(from)} in ${joined}`
+				: p.school!.recruited
+					? `Signed out of high school in ${p.school!.year0}${p.school!.stars ? ` (${p.school!.stars}★)` : ""}`
+					: `Joined in ${p.school!.year0}`;
+		const why = stay.why ?? stay.reasons.map((text) => ({ text, risk: 0.2 }));
+		const status = stay.answer ?? (stay.walk ? ("walk" as const) : undefined);
 		rows.push({
 			pid: p.pid,
+			// A school's tid, so the mood reads as with you.
+			tid: schoolTid(school.sid),
+			name: `${p.firstName} ${p.lastName}`,
 			firstName: p.firstName,
 			lastName: p.lastName,
-			pos: ratings.pos,
-			skills: ratings.skills,
+			age: season - p.born.year,
+			face: p.face,
+			imgURL: p.imgURL,
+			watch: p.watch,
 			injury: p.injury,
-			ovr: ratings.ovr,
-			pot: ratings.pot,
+			ratings: {
+				ovr: ratings.ovr,
+				pot: ratings.pot,
+				pos: ratings.pos,
+				skills: ratings.skills,
+			},
+			stats: {
+				yearsWithTeam: season - joined + 1,
+				min: per(stats?.min ?? 0),
+				pts: per(stats?.pts ?? 0),
+				trb: per((stats?.orb ?? 0) + (stats?.drb ?? 0)),
+				ast: per(stats?.ast ?? 0),
+				per: stats ? perOf(stats) : 0,
+			},
+			acquired,
+			acquiredSeason: joined,
 			// His class next season.
 			year: CLASS_NEXT[season - p.school!.year0 + 2] ?? "Sr",
-			gp,
-			min: per(stats?.min ?? 0),
-			pts: per(stats?.pts ?? 0),
-			trb: per((stats?.orb ?? 0) + (stats?.drb ?? 0)),
-			ast: per(stats?.ast ?? 0),
+			// BBGM's mood: each reason he'd leave, and his odds of coming back
+			// at his ask.
+			mood: {
+				user: {
+					components: {
+						marketSize: 0,
+						facilities: 0,
+						teamPerformance: 0,
+						hype: 0,
+						loyalty: 0,
+						trades: 0,
+						playingTime: 0,
+						rookieContract: 0,
+						difficulty: 0,
+						relatives: 0,
+						custom: why.map(({ text, risk }) => ({
+							text,
+							amount: -Math.max(1, Math.round(risk * 10)),
+						})),
+					},
+					probWilling: willingAt(stay),
+					traits: [] as MoodTrait[],
+					willing: status !== "no",
+				},
+			},
 			nil: p.school!.nil,
 			ask: stay.ask,
-			// Chance he comes back at his ask, and at a raise.
-			willing: Math.round(willingAt(stay) * 100),
 			willingAt: [1, 1.25, 1.5, 2].map((x) => ({
 				nil: Math.round((stay.ask * x) / 5) * 5,
 				pct: Math.round(willingAt(stay, stay.ask * x) * 100),
 			})),
-			reasons: stay.reasons,
 			declared: !!stay.declared,
-			status: stay.answer ?? (stay.walk ? ("walk" as const) : undefined),
+			status,
 			offer: stay.offer,
 		});
 	}
@@ -91,8 +170,11 @@ export const stayOrLeave = async () => {
 			abbrev: school.abbrev,
 			region: school.region,
 			name: school.name,
-			nilBudget: nilBudgetOf(school.prestige),
+			nilBudget: nilBudgetOf(school),
+			adMove: Math.round(adMove(school) * 100),
 			nilCommitted: await nilCommitted(school.sid),
+			colors: school.colors,
+			openSpots: ROSTER_MAX - nextSeason,
 		},
 		players: rows,
 	};

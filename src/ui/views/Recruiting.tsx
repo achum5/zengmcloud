@@ -211,7 +211,12 @@ const HoursInput = ({ recruit, max }: { recruit: Recruit; max: number }) => {
 };
 
 const Recruiting = (props: View<"recruiting">) => {
-	useTitleBar({ title: "Recruiting" });
+	useTitleBar({
+		title:
+			!props.college && props.collegeLevel && props.portal
+				? "Transfer Portal"
+				: "Recruiting",
+	});
 	const [offerPid, setOfferPid] = useState<number | undefined>();
 	const [onlyBoard, setOnlyBoard] = useState(false);
 	const [onlyPortal, setOnlyPortal] = useState(false);

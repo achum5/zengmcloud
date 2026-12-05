@@ -2809,6 +2809,8 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 // apart left out, not the nearer way round each moment: two half a turn
 // apart, that flips side from one moment to the next.)
 const TURN_BLEND = 1000;
+// (Agreed, to hand over: radians.)
+const TURN_AGREE = 0.5;
 // Where the part of the game `g` is in took over (see parts.ts), if it did
 // (and before `below`): on the beat, the first at or after it. (None:
 // -Infinity.) Nobody's turning is worked out from before then: what came
@@ -2884,16 +2886,39 @@ const yawSince = (
 		Math.floor((g - TURN_SETTLE) / TURN_ANCHOR) * TURN_ANCHOR,
 	);
 	const now = yawFrom(tl, tr, g, from);
-	const u = (g - from - TURN_SETTLE) / TURN_BLEND;
 	const before = Math.max(took, from - TURN_ANCHOR);
-	if (u >= 1 || before >= from) {
+	const g0 = from + TURN_SETTLE;
+	if (g < g0 || before >= from) {
+		return now;
+	}
+	// Handed over the first beat the two agree, whole turns apart left
+	// out: two that went round opposite ways, then came to the same, are a
+	// whole turn apart - eased across that from the moment the later took
+	// over, he spun a whole turn more, as it went. (At the latest so that
+	// it is all handed over by the time the next takes over.)
+	let at = g0;
+	let gap = yawFrom(tl, tr, at, from) - yawFrom(tl, tr, at, before);
+	while (
+		at < g &&
+		at < g0 + TURN_ANCHOR - TURN_BLEND &&
+		Math.abs(wrapAngle(gap)) > TURN_AGREE
+	) {
+		at += TURN_STEP;
+		gap = yawFrom(tl, tr, at, from) - yawFrom(tl, tr, at, before);
+	}
+	const u = (g - at) / TURN_BLEND;
+	if (u >= 1) {
 		return now;
 	}
 	const was = yawFrom(tl, tr, g, before);
-	const g0 = from + TURN_SETTLE;
-	const laps =
-		TAU *
-		Math.round((yawFrom(tl, tr, g0, from) - yawFrom(tl, tr, g0, before)) / TAU);
+	if (
+		u <= 0 &&
+		at < g0 + TURN_ANCHOR - TURN_BLEND &&
+		Math.abs(wrapAngle(gap)) > TURN_AGREE
+	) {
+		return was;
+	}
+	const laps = TAU * Math.round(gap / TAU);
 	return was + (now - was - laps) * smooth01(u);
 };
 const yawFrom = (

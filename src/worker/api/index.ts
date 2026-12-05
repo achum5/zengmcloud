@@ -453,6 +453,8 @@ import { setAutoSave } from "../core/league/setAutoSave.ts";
 import { enableCollegeLevel } from "../core/collegeLevel/index.ts";
 import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
+import { schoolLineupAction } from "../core/collegeLevel/lineup.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import {
 	collegeStayAction,
 	type CollegeStayAction,
@@ -706,6 +708,11 @@ const autoSortRoster = async ({
 	const tids2 = tids ?? [g.get("userTid")];
 
 	for (const tid of tids2) {
+		if (isSchoolTid(tid)) {
+			await schoolLineupAction({ type: "autoSort", sid: sidOfTid(tid) });
+			await toUI("realtimeUpdate", [["playerMovement"]]);
+			return;
+		}
 		await team.rosterAutoSort(
 			tid,
 			false,
@@ -4945,6 +4952,12 @@ const reorderDraftDrag = async (sortedDpids: number[]) => {
 };
 
 const reorderRosterDrag = async (sortedPids: number[]) => {
+	const first = await idb.cache.players.get(sortedPids[0]!);
+	if (first?.tid === PLAYER.COLLEGE) {
+		await schoolLineupAction({ type: "order", pids: sortedPids });
+		await toUI("realtimeUpdate", [["playerMovement"]]);
+		return;
+	}
 	for (const [rosterOrder, pid] of sortedPids.entries()) {
 		const p = await idb.cache.players.get(pid);
 		if (!p) {
@@ -4978,6 +4991,14 @@ const revertTransactionApi = async (eid: number) => {
 
 const resetPlayingTime = async (tids: number[] | undefined) => {
 	const tids2 = tids ?? [g.get("userTid")];
+	if (tids2.length === 1 && isSchoolTid(tids2[0]!)) {
+		await schoolLineupAction({
+			type: "resetPlayingTime",
+			sid: sidOfTid(tids2[0]!),
+		});
+		await toUI("realtimeUpdate", [["playerMovement"]]);
+		return;
+	}
 
 	const players = (
 		await idb.cache.players.indexGetAll("playersByTid", [0, Infinity])
@@ -6149,6 +6170,15 @@ const updateKeepRosterSorted = async ({
 	tid: number;
 	keepRosterSorted: boolean;
 }) => {
+	if (isSchoolTid(tid)) {
+		await schoolLineupAction({
+			type: "keepSorted",
+			sid: sidOfTid(tid),
+			keepSorted: keepRosterSorted,
+		});
+		await toUI("realtimeUpdate", [["playerMovement"]]);
+		return;
+	}
 	const t = await idb.cache.teams.get(tid);
 	if (!t) {
 		throw new Error("Invalid tid");
@@ -6759,6 +6789,11 @@ const updatePlayingTime = async ({
 	const p = await idb.cache.players.get(pid);
 	if (!p) {
 		throw new Error("Invalid pid");
+	}
+	if (p.tid === PLAYER.COLLEGE) {
+		await schoolLineupAction({ type: "playingTime", pid, ptModifier });
+		await toUI("realtimeUpdate", [["playerMovement"]]);
+		return;
 	}
 	p.ptModifier = ptModifier;
 	await idb.cache.players.put(p);

@@ -82,6 +82,41 @@ const Bracket = ({
 	);
 };
 
+const CONFERENCES = "Conferences";
+
+const ChampionLine = ({
+	champion,
+	mvp,
+	mvpLabel,
+	season,
+}: {
+	champion: Props["champion"];
+	mvp: Props["mvp"];
+	mvpLabel: string;
+	season: number;
+}) =>
+	champion ? (
+		<p>
+			Champion:{" "}
+			<a
+				href={helpers.leagueUrl([
+					"roster",
+					`${champion.abbrev}_${champion.tid}`,
+					season,
+				])}
+			>
+				{champion.name}
+			</a>
+			{mvp ? (
+				<>
+					<br />
+					{mvpLabel}:{" "}
+					<a href={helpers.leagueUrl(["player", mvp.pid])}>{mvp.name}</a>
+				</>
+			) : null}
+		</p>
+	) : null;
+
 const ChampionsTable = ({
 	title,
 	rows,
@@ -144,6 +179,7 @@ const ChampionsTable = ({
 export const CollegeTournament = (props: Props) => {
 	const {
 		champion,
+		confBrackets,
 		confTourneys,
 		events,
 		finalFour,
@@ -155,6 +191,7 @@ export const CollegeTournament = (props: Props) => {
 		regions,
 		season,
 		second,
+		userCid,
 		userTid,
 	} = props;
 
@@ -179,123 +216,122 @@ export const CollegeTournament = (props: Props) => {
 	});
 
 	const tabs = [
-		...(opening.length > 0 ? ["Opening Round"] : []),
-		...regionNames,
-		"Final Four",
-		...(second ? [second.name] : []),
+		...(hasNational
+			? [
+					...(opening.length > 0 ? ["Opening Round"] : []),
+					...regionNames,
+					"Final Four",
+					...(second ? [second.name] : []),
+				]
+			: []),
+		...(confBrackets.length > 0 ? [CONFERENCES] : []),
 	];
 	const regionDone = regions.every((rounds) => rounds[3]?.[0]?.home.won);
 	const openingDone = opening.every(
 		({ series }) => series && (series.home.won || series.away?.won),
 	);
 	const [tab, setTab] = useState(
-		champion || regionDone
-			? "Final Four"
-			: !openingDone
-				? tabs[0]!
-				: regionNames[0]!,
+		!hasNational
+			? CONFERENCES
+			: champion || regionDone
+				? "Final Four"
+				: !openingDone
+					? tabs[0]!
+					: regionNames[0]!,
 	);
+	const [cid, setCid] = useState(
+		confBrackets.find((b) => b.cid === userCid)?.cid ?? confBrackets[0]?.cid,
+	);
+	const conf = confBrackets.find((b) => b.cid === cid) ?? confBrackets[0];
 
 	return (
 		<>
-			{hasNational ? (
-				<>
-					{champion ? (
-						<p>
-							Champion:{" "}
-							<a
-								href={helpers.leagueUrl([
-									"roster",
-									`${champion.abbrev}_${champion.tid}`,
-									season,
-								])}
+			{tab !== CONFERENCES ? (
+				<ChampionLine
+					champion={champion}
+					mvp={mvp}
+					mvpLabel="Most Outstanding Player"
+					season={season}
+				/>
+			) : null}
+			{tabs.length > 0 ? (
+				<ul className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto text-nowrap">
+					{tabs.map((t) => (
+						<li className="nav-item" key={t}>
+							<button
+								type="button"
+								className={clsx("nav-link", { active: tab === t })}
+								onClick={() => {
+									setTab(t);
+								}}
 							>
-								{champion.name}
-							</a>
-							{mvp ? (
-								<>
-									<br />
-									Most Outstanding Player:{" "}
-									<a href={helpers.leagueUrl(["player", mvp.pid])}>
-										{mvp.name}
-									</a>
-								</>
-							) : null}
-						</p>
-					) : null}
-					<ul className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto text-nowrap">
-						{tabs.map((t) => (
-							<li className="nav-item" key={t}>
-								<button
-									type="button"
-									className={clsx("nav-link", { active: tab === t })}
-									onClick={() => {
-										setTab(t);
-									}}
-								>
-									{t}
-								</button>
-							</li>
-						))}
-					</ul>
-					{tab === "Opening Round" ? (
-						<div className="row g-3 mb-3" style={{ maxWidth: 900 }}>
-							{opening.map(({ region, series }, i) => (
-								<div className="col-12 col-sm-6 col-lg-3" key={i}>
-									<div className="text-body-secondary small">{region}</div>
-									<PlayoffMatchup
-										expandTeamNames
-										numGamesToWinSeries={1}
-										season={season}
-										series={series}
-										userTid={userTid}
-									/>
-								</div>
+								{t}
+							</button>
+						</li>
+					))}
+				</ul>
+			) : null}
+			{tabs.length === 0 || (!hasNational && tab !== CONFERENCES) ? (
+				<p>The field is picked after the conference tournaments.</p>
+			) : tab === CONFERENCES ? (
+				conf ? (
+					<>
+						<select
+							className="form-select mb-3"
+							style={{ maxWidth: 400 }}
+							value={conf.cid}
+							onChange={(event) => {
+								setCid(Number(event.target.value));
+							}}
+						>
+							{confBrackets.map((b) => (
+								<option key={b.cid} value={b.cid}>
+									{b.name}
+								</option>
 							))}
-						</div>
-					) : tab === "Final Four" ? (
-						<Bracket rounds={finalFour} season={season} userTid={userTid} />
-					) : second && tab === second.name ? (
-						<>
-							{second.champion ? (
-								<p>
-									Champion:{" "}
-									<a
-										href={helpers.leagueUrl([
-											"roster",
-											`${second.champion.abbrev}_${second.champion.tid}`,
-											season,
-										])}
-									>
-										{second.champion.name}
-									</a>
-									{second.mvp ? (
-										<>
-											<br />
-											MVP:{" "}
-											<a href={helpers.leagueUrl(["player", second.mvp.pid])}>
-												{second.mvp.name}
-											</a>
-										</>
-									) : null}
-								</p>
-							) : null}
-							<Bracket
-								rounds={second.rounds}
+						</select>
+						<ChampionLine
+							champion={conf.champion}
+							mvp={conf.mvp}
+							mvpLabel="MVP"
+							season={season}
+						/>
+						<Bracket rounds={conf.rounds} season={season} userTid={userTid} />
+					</>
+				) : null
+			) : tab === "Opening Round" ? (
+				<div className="row g-3 mb-3" style={{ maxWidth: 900 }}>
+					{opening.map(({ region, series }, i) => (
+						<div className="col-12 col-sm-6 col-lg-3" key={i}>
+							<div className="text-body-secondary small">{region}</div>
+							<PlayoffMatchup
+								expandTeamNames
+								numGamesToWinSeries={1}
 								season={season}
+								series={series}
 								userTid={userTid}
 							/>
-						</>
-					) : (
-						<Bracket
-							rounds={regions[regionNames.indexOf(tab)] ?? []}
-							season={season}
-							userTid={userTid}
-						/>
-					)}
+						</div>
+					))}
+				</div>
+			) : tab === "Final Four" ? (
+				<Bracket rounds={finalFour} season={season} userTid={userTid} />
+			) : second && tab === second.name ? (
+				<>
+					<ChampionLine
+						champion={second.champion}
+						mvp={second.mvp}
+						mvpLabel="MVP"
+						season={season}
+					/>
+					<Bracket rounds={second.rounds} season={season} userTid={userTid} />
 				</>
 			) : (
-				<p>The field is picked after the conference tournaments.</p>
+				<Bracket
+					rounds={regions[regionNames.indexOf(tab)] ?? []}
+					season={season}
+					userTid={userTid}
+				/>
 			)}
 			<ChampionsTable title="Conference Tournaments" rows={confTourneys} />
 			<ChampionsTable title="Early-Season Events" rows={events} />
