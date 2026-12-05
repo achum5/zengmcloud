@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1043,
+		date: "2026-12-05",
+		text: "3D games: passers wait for the passing lane to open, like NBA players do. If a defender is sitting in the way, the ball handler holds it a beat, and if the lane stays shut he looks for someone else instead of throwing it into the defender.",
+	},
+	{
 		n: 1042,
 		date: "2026-12-05",
 		text: "3D games: 55 more real jerseys (Kings, Royals, Spurs, Raptors, Jazz and Wizards/Bullets, old and new) now have the neck cut of the real one, measured from photos: shape, depth and trim width. Press Apply Team Info in League Settings to use the new necks.",

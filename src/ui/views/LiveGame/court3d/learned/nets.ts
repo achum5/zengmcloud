@@ -110,6 +110,14 @@ export type Settings = {
 		room: number;
 		w: number;
 	}>;
+	// (Due to throw, he waits for the way to the man to open: engine.ts
+	// LANE_WAIT.)
+	laneWait?: Partial<{
+		ends: number;
+		most: number;
+		again: number;
+		ok: number[];
+	}>;
 	// (His way in to his shot, as NBA men with the ball went: how far from
 	// where he shoots an NBA shooter with the ball still was each tenth
 	// before it, out to 5 s - [kind: rim, post, mid, three][tenth][5%, 10%,

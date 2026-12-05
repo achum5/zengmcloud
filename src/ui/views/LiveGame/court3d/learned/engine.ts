@@ -69,6 +69,28 @@ const FORM_OUT = {
 };
 // (A pass is caught at least this far inside the lines, ft.)
 const CATCH_IN = 1;
+// He lets it go when the way to the man is open. NBA passers (21 SportVU
+// games, set half court, the last 1.5 s each held it) threw a third as
+// often a tenth with a defender within 1 ft of the pass's line (its ends,
+// `ends` ft each, not counted) as with none within 6 ft, rising in between:
+// a lane shut 0.5 s before the throw had opened by it 18% of the time, one
+// open had shut 7%. Ours were thrown on the tenth planned whatever was in the
+// way (9% and 8%), and 24% of them had a defender within 3 ft of the line
+// (NBA 18%). Due to throw, he lets go with the chance `ok` by that distance
+// (ft, every 1 out to `ok.length - 1`, always past it), else holds it a
+// tenth and looks again; held `most` tenths and still shut, he looks
+// elsewhere (the planner again, from there - `again` times a catch at the
+// most, and never off the pass to the shooter). Never held so long the catch
+// could no longer be in time. (`ok` fitted in rounds to the NBA throws'
+// share by that distance. 10 whole games: within 3 ft 28% -> 24%, in
+// learned plays 26.5% -> 21%; the rest are the director's passes and the
+// pass to the shooter, which can't wait past the sim's shot.)
+const LANE_WAIT = {
+	ends: 4,
+	most: 4,
+	again: 2,
+	ok: [0.02, 0.05, 0.12, 0.3, 0.5, 0.7, 1],
+};
 // (How tightly a screen he is to set is kept to, ft.)
 const SCREEN_SIG = 0.5;
 // (Another man's way on, past what he has decided: as he was going, this
@@ -921,7 +943,9 @@ export const playLearned = (
 				d: number;
 		  }
 		| undefined;
-	let plan: { j: number; c: number; lx: number; ly: number } | undefined;
+	let plan:
+		| { j: number; c: number; lx: number; ly: number; by: number; held: number }
+		| undefined;
 	let npass = 0;
 	let lastPasser = -1;
 	// (When the man with it caught it - the one it starts with has had it.)
@@ -1122,7 +1146,13 @@ export const playLearned = (
 			ctx,
 			per,
 			mates,
-			plan: { j, dtf: Math.max(dtf, wait + airLeast(dAt)), lx, ly },
+			plan: {
+				j,
+				dtf: Math.max(dtf, wait + airLeast(dAt)),
+				lx,
+				ly,
+				by: t + late[k]!,
+			},
 		};
 	};
 
@@ -1344,6 +1374,8 @@ export const playLearned = (
 		return { slots, endk };
 	};
 
+	// (The frame the five's keys are laid for: the next catch, or the shot.)
+	let keysAt = 0;
 	const newPlan = (t: number) => {
 		const xy = gen.subarray(t * 20, t * 20 + 20);
 		const v = velAt(t);
@@ -1358,6 +1390,7 @@ export const playLearned = (
 			rel - t,
 		);
 		const tef = got.plan ? Math.min(t + got.plan.dtf, n - 1) : rel;
+		keysAt = tef;
 		for (const [s, m] of slots.entries()) {
 			S.KXY[(tef * 10 + m) * 2] = endk[2 * s]!;
 			S.KXY[(tef * 10 + m) * 2 + 1] = endk[2 * s + 1]!;
@@ -1366,11 +1399,106 @@ export const playLearned = (
 			S.TE[f] = tef - f;
 		}
 		plan = got.plan
-			? { j: got.plan.j, c: t + got.plan.dtf, lx: got.plan.lx, ly: got.plan.ly }
+			? {
+					j: got.plan.j,
+					c: t + got.plan.dtf,
+					lx: got.plan.lx,
+					ly: got.plan.ly,
+					by: got.plan.by,
+					held: 0,
+				}
 			: undefined;
 		nScrT = 0;
 		scrHeld = undefined;
 		planScreen(t, got.ctx, got.per, got.mates, tef);
+	};
+
+	// (Due to throw: whether he holds it a tenth more for the way to open.)
+	const LW0 = { ...LANE_WAIT, ...cfg.laneWait };
+	// (How many times he has looked elsewhere since he caught it.)
+	let replans = 0;
+	// (The nearest defender to the line from him to the man it is for -
+	// not counting its ends - ft.)
+	const laneNear = (t: number): number => {
+		const ax = gen[(t * 10 + holder) * 2]!;
+		const ay = gen[(t * 10 + holder) * 2 + 1]!;
+		const bx = gen[(t * 10 + plan!.j) * 2]!;
+		const by = gen[(t * 10 + plan!.j) * 2 + 1]!;
+		const L = Math.hypot(bx - ax, by - ay);
+		let near = Infinity;
+		for (let m = 0; L > 2 * LW0.ends && m < 10; m++) {
+			if (off[m]) {
+				continue;
+			}
+			const px = gen[(t * 10 + m) * 2]! - ax;
+			const py = gen[(t * 10 + m) * 2 + 1]! - ay;
+			const u = (px * (bx - ax) + py * (by - ay)) / L;
+			if (u > LW0.ends && u < L - LW0.ends) {
+				near = Math.min(near, Math.abs(px * (by - ay) - py * (bx - ax)) / L);
+			}
+		}
+		return near;
+	};
+	// (Looking elsewhere: the planner's who, when and where again from here -
+	// the rest of the five keep the spots they were laid, to be there at
+	// this catch instead. Not the formation laid again mid-hold: it was
+	// fitted at catches, and laid from here bunched them.)
+	const rePick = (t: number): boolean => {
+		const got = samplePlan(t, gen.subarray(t * 20, t * 20 + 20), velAt(t));
+		if (!got.plan) {
+			return false;
+		}
+		const p = got.plan;
+		const kt = Math.min(t + p.dtf, n - 1);
+		if (kt !== keysAt) {
+			S.KXY.copyWithin(kt * 20, keysAt * 20, keysAt * 20 + 20);
+		}
+		S.KXY[(kt * 10 + p.j) * 2] = p.lx;
+		S.KXY[(kt * 10 + p.j) * 2 + 1] = p.ly;
+		for (let f = t; f <= kt; f++) {
+			S.TE[f] = kt - f;
+		}
+		keysAt = kt;
+		plan = { j: p.j, c: t + p.dtf, lx: p.lx, ly: p.ly, by: p.by, held: 0 };
+		return true;
+	};
+	const laneWait = (t: number, d: number): boolean => {
+		if (!plan || LW0.ok.length < 2) {
+			return false;
+		}
+		if (plan.held >= LW0.most) {
+			if (replans < LW0.again && plan.j !== shooter && rePick(t)) {
+				replans++;
+				return true;
+			}
+			return false;
+		}
+		const c = Math.max(plan.c, t + airLeast(d)) + 1;
+		if (c > plan.by) {
+			return false;
+		}
+		const top = LW0.ok.length - 1;
+		const e = Math.min(top - 1e-6, laneNear(t));
+		const b = Math.floor(e);
+		const ok = LW0.ok[b]! + (LW0.ok[b + 1]! - LW0.ok[b]!) * (e - b);
+		if (ok >= 1 || rng.next() < ok) {
+			return false;
+		}
+		// (The man it is for is not told it is a tenth later each tenth -
+		// always about to come, he stood waiting and the others came in on
+		// him: off-ball mates within 6 ft 2 s, learned plays, 6.1 -> 9.0 a
+		// set ten minutes, NBA 7.3. He keeps on as he was going; the five's
+		// keys go back with the catch, not run out of time.)
+		plan.held++;
+		const kt = Math.min(c, n - 1);
+		if (kt > keysAt) {
+			S.KXY.copyWithin(kt * 20, keysAt * 20, keysAt * 20 + 20);
+			for (let f = t; f <= kt; f++) {
+				S.TE[f] = kt - f;
+			}
+			keysAt = kt;
+		}
+		return true;
 	};
 
 	newPlan(t0);
@@ -1438,6 +1566,7 @@ export const playLearned = (
 			caughtAt = t;
 			lastPasser = flight.from;
 			npass++;
+			replans = 0;
 			flight = undefined;
 			newPlan(t);
 		}
@@ -1481,9 +1610,12 @@ export const playLearned = (
 			// no sooner than his hands are through his own catch of it - to
 			// get there as soon as it can after that.)
 			const air = airLeast(d);
+			// (And, due, not into a defender, as an NBA passer waits for it:
+			// see LANE_WAIT.)
 			if (
 				t >= plan.c - Math.max(flightFrames(d), air) &&
-				t >= caughtAt + HOLD_LEAST
+				t >= caughtAt + HOLD_LEAST &&
+				!laneWait(t, d)
 			) {
 				const c = Math.max(plan.c, t + air);
 				flight = {
