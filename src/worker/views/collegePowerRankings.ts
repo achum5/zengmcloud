@@ -11,6 +11,7 @@ import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { collegeStatRows } from "./collegePlayers.ts";
+import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { addPowerRankingsStuffToTeams } from "./powerRankings.ts";
 import { getTeamOvrOverride } from "../util/delayedTeamOvrs.ts";
 import type { TeamOvrDisplay } from "../../common/teamRatings.ts";
@@ -91,6 +92,17 @@ const schoolPlayers = async (season: number) => {
 	const current = season === g.get("season");
 	let playersRaw: Player[];
 	const sidOfPid = new Map<number, number>();
+	// Games and minutes a game, for the average age weighted by playing time
+	// (team.avgAge), as a pro team's.
+	const playingTime = new Map<number, { gp: number; min: number }>();
+	const statRows = await collegeStatRows(season);
+	for (const row of statRows) {
+		const line = decodeStatsRow(row);
+		playingTime.set(row.pid, {
+			gp: line.gp,
+			min: line.gp > 0 ? line.min / line.gp : 0,
+		});
+	}
 	if (current) {
 		playersRaw = (
 			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
@@ -99,8 +111,7 @@ const schoolPlayers = async (season: number) => {
 			sidOfPid.set(p.pid, p.school!.sid);
 		}
 	} else {
-		const rows = await collegeStatRows(season);
-		for (const row of rows) {
+		for (const row of statRows) {
 			sidOfPid.set(row.pid, row.sid);
 		}
 		playersRaw = await idb.merged.players.getAll({
@@ -126,7 +137,10 @@ const schoolPlayers = async (season: number) => {
 		}
 		const tid = schoolTid(sid);
 		const list = byTid.get(tid) ?? [];
-		list.push(p);
+		list.push({
+			...p,
+			stats: playingTime.get(p.pid as number) ?? { gp: 0, min: 0 },
+		});
 		byTid.set(tid, list);
 	}
 	// (Sorted by pid, as the pro teams' are, so ties break the same way.)
