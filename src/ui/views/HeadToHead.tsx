@@ -9,8 +9,10 @@ import { wrappedMovOrDiff } from "../components/MovOrDiff.tsx";
 import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { useLocal } from "../util/local.ts";
 import type { LeagueUrlParts } from "../router/types.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const HeadToHead = ({
+	college,
 	season,
 	teams,
 	tid,
@@ -29,12 +31,28 @@ const HeadToHead = ({
 					options: { type: "seasons", all: true },
 					value: season,
 				},
-				{ key: "type", options: dropdownOptions.playoffsCombined, value: type },
+				{
+					key: "type",
+					options: college
+						? dropdownOptions.collegePlayoffsCombined
+						: dropdownOptions.playoffsCombined,
+					value: type,
+				},
 			],
 			view: "headToHead",
 		},
 	});
-	const { teamInfoCache, userTid } = useLocal(["teamInfoCache", "userTid"]);
+	const { teamInfoCache, userSid, userTid } = useLocal([
+		"teamInfoCache",
+		"userSid",
+		"userTid",
+	]);
+	// The college level: the coach's school.
+	const highlightTid = college
+		? userSid === undefined
+			? undefined
+			: schoolTid(userSid)
+		: userTid;
 
 	const cols = getCols([
 		"Team",
@@ -54,6 +72,22 @@ const HeadToHead = ({
 			? []
 			: ["Rounds Won", "Rounds Lost", "Finals Won", "Finals Lost"]),
 	]);
+	if (college) {
+		cols[0] = { ...cols[0]!, title: "School" };
+	}
+	if (college && type !== "regularSeason") {
+		// (Each postseason game is a round.)
+		const n = cols.length;
+		const titles = [
+			["Rounds Won", "Postseason Games Won"],
+			["Rounds Lost", "Postseason Games Lost"],
+			["Title Games Won", "Title Games Won"],
+			["Title Games Lost", "Title Games Lost"],
+		] as const;
+		for (const [i, [title, desc]] of titles.entries()) {
+			cols[n - 4 + i] = { ...cols[n - 4 + i]!, title, desc };
+		}
+	}
 
 	const makeRow = (t: typeof totals) => {
 		const gp = t.won + t.lost + t.otl + t.tied;
@@ -83,13 +117,15 @@ const HeadToHead = ({
 		];
 	};
 
-	// Each opponent goes to the two teams' page.
+	// Each opponent goes to the two teams' page (a school: its roster).
 	const rows = teams.map((t) => {
-		const urlParts: LeagueUrlParts = [
-			"rivalry",
-			`${teamInfoCache[tid]?.abbrev ?? ""}_${tid}`,
-			`${t.seasonAttrs.abbrev}_${t.tid}`,
-		];
+		const urlParts: LeagueUrlParts = college
+			? ["roster", `${t.seasonAttrs.abbrev}_${t.tid}`]
+			: [
+					"rivalry",
+					`${teamInfoCache[tid]?.abbrev ?? ""}_${tid}`,
+					`${t.seasonAttrs.abbrev}_${t.tid}`,
+				];
 
 		return {
 			key: t.tid,
@@ -98,7 +134,7 @@ const HeadToHead = ({
 				...makeRow(t),
 			],
 			classNames: {
-				"table-info": t.tid === userTid,
+				"table-info": t.tid === highlightTid,
 			},
 		};
 	});
@@ -116,13 +152,15 @@ const HeadToHead = ({
 				season={season === "all" ? undefined : season}
 			/>
 
-			<p>
-				View{" "}
-				<a href={helpers.leagueUrl(["head2head_all", season, type])}>
-					head-to-head results for all teams
-				</a>{" "}
-				in one giant table.
-			</p>
+			{college ? null : (
+				<p>
+					View{" "}
+					<a href={helpers.leagueUrl(["head2head_all", season, type])}>
+						head-to-head results for all teams
+					</a>{" "}
+					in one giant table.
+				</p>
+			)}
 
 			<DataTable
 				cols={cols}

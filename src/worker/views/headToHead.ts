@@ -6,9 +6,12 @@ import hasTies from "../core/season/hasTies.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { processInputs as processInputsHeadToHeadAll } from "./headToHeadAll.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { collegeHeadToHead } from "./collegeHeadToHead.ts";
 
 const processInputs = (params: RouteParams<"headToHead">) => {
-	const tid = validateTeam(params.team);
+	// A school too (collegeHeadToHead.ts).
+	const tid = validateTeam(params.team, [], !!g.get("collegeLevel"));
 	return {
 		tid,
 		...processInputsHeadToHeadAll(params),
@@ -26,6 +29,9 @@ export default defineView({
 			tid !== prevInputs?.tid ||
 			type !== prevInputs?.type
 		) {
+			if (isSchoolTid(tid)) {
+				return (await collegeHeadToHead({ season, tid, type })) as never;
+			}
 			const simpleSums = [
 				"won",
 				"lost",
@@ -126,6 +132,7 @@ export default defineView({
 				otl: g.get("otl", season === "all" ? "current" : season) || otl,
 				totals,
 				type,
+				college: false,
 			};
 		}
 	},

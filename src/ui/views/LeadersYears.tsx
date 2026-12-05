@@ -4,7 +4,7 @@ import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import type { View } from "../../common/types.ts";
-import { LeadersTopText } from "./Leaders.tsx";
+import { COLLEGE_PLAYOFFS, LeadersTopText } from "./Leaders.tsx";
 import type { Col, DataTableRow } from "../components/DataTable/index.tsx";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
 import { range } from "../../common/utils.ts";
@@ -24,6 +24,7 @@ export const formatStatsDropdown = (stats: string[]) =>
 
 const LeadersYears = ({
 	allLeaders,
+	college,
 	playoffs,
 	stat,
 	stats,
@@ -41,8 +42,11 @@ const LeadersYears = ({
 				},
 				{
 					key: "playoffs",
-					options: dropdownOptions.playoffsCombined,
-					value: playoffs,
+					// The college level: one season type.
+					options: college
+						? COLLEGE_PLAYOFFS
+						: dropdownOptions.playoffsCombined,
+					value: college ? "college" : playoffs,
 				},
 			],
 			view: "leadersYears",
@@ -77,7 +81,13 @@ const LeadersYears = ({
 					: undefined,
 				data: [
 					linkSeason ? (
-						<a href={helpers.leagueUrl(["history", season])}>{season}</a>
+						<a
+							href={helpers.leagueUrl(
+								college ? ["history", season, "college"] : ["history", season],
+							)}
+						>
+							{season}
+						</a>
 					) : (
 						season
 					),
@@ -113,6 +123,7 @@ const LeadersYears = ({
 		<>
 			<MoreLinks
 				type="leaders"
+				college={college}
 				page="leaders_years"
 				playoffs={playoffs}
 				season="all"

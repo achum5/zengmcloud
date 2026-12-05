@@ -5,6 +5,7 @@ import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import type { View } from "../../common/types.ts";
 import { PLAYER } from "../../common/constants.ts";
+import { schoolTid } from "../../common/college.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { RatingWithChange } from "../components/RatingWithChange.tsx";
@@ -190,6 +191,7 @@ const Title = ({
 const getRows = ({
 	award,
 	challengeNoRatings,
+	college,
 	currentSeason,
 	season,
 	teams,
@@ -197,6 +199,7 @@ const getRows = ({
 }: {
 	award: InputAward;
 	challengeNoRatings: boolean;
+	college: boolean;
 	currentSeason: number;
 	userTid: number;
 } & Pick<View<"awardRaces">, "season" | "teams">) => {
@@ -227,7 +230,7 @@ const getRows = ({
 		const t = teams[tid];
 
 		let recordOrPick = null;
-		if (rookie) {
+		if (rookie && !college) {
 			if (p.draft.round > 0) {
 				recordOrPick = `${p.draft.round}-${p.draft.pick}`;
 				if (p.draft.year !== season - 1) {
@@ -330,15 +333,19 @@ const getRows = ({
 						</StatWithChange>
 					);
 				}),
-				<a
-					href={helpers.leagueUrl([
-						"compare_players",
-						`${p.pid}-${season - 1}-${comparePlayersRange},${p.pid}-${season}-${comparePlayersRange}`,
-					])}
-				>
-					Compare
-				</a>,
 			);
+			if (!college) {
+				data.push(
+					<a
+						href={helpers.leagueUrl([
+							"compare_players",
+							`${p.pid}-${season - 1}-${comparePlayersRange},${p.pid}-${season}-${comparePlayersRange}`,
+						])}
+					>
+						Compare
+					</a>,
+				);
+			}
 		} else {
 			data.push(pr && showRatings ? pr.ovr : null);
 			const statsRow = stats.map((stat) => {
@@ -399,11 +406,14 @@ export const getAwardKey = (
 };
 
 export const AwardRaceTable = ({
+	college = false,
 	confs,
 	divs,
 	rowsInfo: { award, season, teams },
 	titleOverride,
 }: {
+	// The college level's: schools, and no draft picks or pro comparisons.
+	college?: boolean;
 	rowsInfo: RowsInfo;
 	titleOverride?: ReactNode;
 } & Pick<View<"awardRaces">, "confs" | "divs">) => {
@@ -421,7 +431,7 @@ export const AwardRaceTable = ({
 		"Pos",
 		"Age",
 		"Team",
-		rookie ? "Pick" : "Record",
+		rookie && !college ? "Pick" : "Record",
 		"Ovr",
 		...stats.map((stat) => `stat:${stat}`),
 	]);
@@ -431,8 +441,11 @@ export const AwardRaceTable = ({
 			desc: "Live betting odds, from the current race (see Sportsbook)",
 		});
 	}
-	if (mip) {
+	if (mip && !college) {
 		cols.push(getCol("Compare"));
+	}
+	if (college) {
+		cols[4] = { ...cols[4]!, title: "School" };
 	}
 
 	const title = titleOverride ?? (
@@ -442,16 +455,23 @@ export const AwardRaceTable = ({
 	const {
 		challengeNoRatings,
 		season: currentSeason,
+		userSid,
 		userTid,
-	} = useLocal(["challengeNoRatings", "season", "userTid"]);
+	} = useLocal(["challengeNoRatings", "season", "userSid", "userTid"]);
 
 	const rows = getRows({
 		award,
 		challengeNoRatings,
+		college,
 		currentSeason,
 		season,
 		teams,
-		userTid,
+		// The college level: the coach's school.
+		userTid: college
+			? userSid === undefined
+				? Number.NaN
+				: schoolTid(userSid)
+			: userTid,
 	});
 
 	return (
@@ -482,8 +502,12 @@ export const AwardRaceTable = ({
 	);
 };
 
+// The college level's one season type, which marks the page as college's.
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+
 const AwardRaces = ({
 	awardCandidates,
+	college,
 	confs,
 	divs,
 	season,
@@ -494,14 +518,21 @@ const AwardRaces = ({
 		jumpTo: true,
 		jumpToSeason: season,
 		dropdown: {
-			fields: [{ key: "season", options: { type: "seasons" }, value: season }],
+			fields: [
+				{ key: "season", options: { type: "seasons" }, value: season },
+				...(college
+					? [{ key: "type" as const, options: COLLEGE_TYPE, value: "college" }]
+					: []),
+			],
 			view: "awardRaces",
 		},
 	});
 
 	return (
 		<>
-			<MoreLinks type="awards" page="award_races" season={season} />
+			{college ? null : (
+				<MoreLinks type="awards" page="award_races" season={season} />
+			)}
 
 			<div className="row" style={{ marginTop: -MARGIN }}>
 				{awardCandidates.map((award) => {
@@ -516,6 +547,7 @@ const AwardRaces = ({
 								style={{ marginTop: MARGIN }}
 							>
 								<AwardRaceTable
+									college={college}
 									confs={confs}
 									divs={divs}
 									rowsInfo={{ award, season, teams }}

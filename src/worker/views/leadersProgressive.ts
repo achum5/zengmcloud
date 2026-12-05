@@ -15,6 +15,7 @@ import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { getNumericStat } from "../../common/statValue.ts";
 import { processInputs } from "./leadersYears.ts";
 import { player } from "../core/index.ts";
+import { collegeLeadersProgressive } from "./collegeLeadersHistory.ts";
 
 type MyLeader = Omit<
 	Leader,
@@ -60,8 +61,12 @@ export default defineView({
 			updateEvents.has("firstRun") ||
 			inputs.stat !== prevInputs?.stat ||
 			inputs.playoffs !== prevInputs?.playoffs ||
+			inputs.college !== prevInputs?.college ||
 			inputs.statType !== prevInputs?.statType
 		) {
+			if (inputs.college) {
+				return (await collegeLeadersProgressive(inputs)) as never;
+			}
 			const { categories: allCategories } = getCategoriesAndStats();
 			const allStats = allCategories.map((cat) => cat.stat);
 
@@ -326,6 +331,7 @@ export default defineView({
 				stat: inputs.stat,
 				statType: inputs.statType,
 				stats: allStats,
+				college: false,
 			};
 		}
 	},

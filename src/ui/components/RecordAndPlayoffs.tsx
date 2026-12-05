@@ -4,6 +4,8 @@ import { isSchoolTid } from "../../common/college.ts";
 export const RecordAndPlayoffs = (
 	props: {
 		className?: string;
+		// A school's season (option "noSeason" has no tid to tell by).
+		college?: boolean;
 		lost: number;
 		noLinks?: boolean;
 		roundsWonText?: string;
@@ -27,7 +29,8 @@ export const RecordAndPlayoffs = (
 		props;
 
 	// A school's season: the college standings and tournament.
-	const college = props.option !== "noSeason" && isSchoolTid(props.tid);
+	const college =
+		props.college || (props.option !== "noSeason" && isSchoolTid(props.tid));
 
 	const seasonText =
 		props.option !== "noSeason" ? (

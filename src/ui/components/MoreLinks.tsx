@@ -71,6 +71,8 @@ const MoreLinksShown = (
 		  }
 		| {
 				type: "leaders";
+				// The college level's leader pages.
+				college?: boolean;
 				playoffs: "playoffs" | "regularSeason" | "combined";
 				season: number | "career" | "all";
 				statType: PlayerStatType;
@@ -106,6 +108,13 @@ const MoreLinksShown = (
 			{ url: ["team_finances", team], name: "Finances" },
 			{ url: ["game_log", team, season], name: "Game Log" },
 			{ url: ["team_history", team], name: "History" },
+			{
+				url:
+					season !== undefined && season !== currentSeason
+						? ["head2head", team, season]
+						: ["head2head", team],
+				name: "Head-to-Head",
+			},
 			{ url: ["schedule", team, season], name: "Schedule" },
 			{ url: ["transactions", team, season], name: "Transactions" },
 			{ url: ["news", team, season], name: "News Feed" },
@@ -395,6 +404,10 @@ const MoreLinksShown = (
 				url: ["awards_records", "champion", "college"],
 				name: "Awards Records",
 			},
+			{
+				url: ["season_preview", "current", "college"],
+				name: "Season Previews",
+			},
 		];
 	} else if (props.type === "league") {
 		links = [
@@ -454,35 +467,63 @@ const MoreLinksShown = (
 			hockey: "g",
 		});
 
-		links = [
-			{
-				url: ["leaders", season, statType, playoffs],
-				name: "League Leaders",
-			},
-			{
-				url: ["leaders_years", defaultStat, statType, playoffs],
-				name: "Yearly Leaders",
-			},
-			{
-				url: ["leaders_progressive", defaultStat, statType, playoffs],
-				name: "Progressive Leaders",
-			},
-			{
-				url: [
-					"player_stats",
-					"all",
-					season,
-					bySport({
-						baseball: "batting",
-						football: "passing",
-						basketball: statType,
-						hockey: "skater",
-					}),
-					playoffs,
-				],
-				name: "Player Stats",
-			},
-		];
+		links = props.college
+			? [
+					{
+						url: [
+							"leaders",
+							typeof season === "number" ? season : currentSeason,
+							statType,
+							"college",
+						],
+						name: "League Leaders",
+					},
+					{
+						url: ["leaders_years", defaultStat, statType, "college"],
+						name: "Yearly Leaders",
+					},
+					{
+						url: ["leaders_progressive", defaultStat, statType, "college"],
+						name: "Progressive Leaders",
+					},
+					{
+						url: [
+							"player_stats",
+							"college",
+							typeof season === "number" ? season : currentSeason,
+						],
+						name: "Player Stats",
+					},
+				]
+			: [
+					{
+						url: ["leaders", season, statType, playoffs],
+						name: "League Leaders",
+					},
+					{
+						url: ["leaders_years", defaultStat, statType, playoffs],
+						name: "Yearly Leaders",
+					},
+					{
+						url: ["leaders_progressive", defaultStat, statType, playoffs],
+						name: "Progressive Leaders",
+					},
+					{
+						url: [
+							"player_stats",
+							"all",
+							season,
+							bySport({
+								baseball: "batting",
+								football: "passing",
+								basketball: statType,
+								hockey: "skater",
+							}),
+							playoffs,
+						],
+						name: "Player Stats",
+					},
+				];
 	} else if (props.type === "playerNotes") {
 		links = [
 			{ url: ["notes", "player"], name: "Player Notes" },

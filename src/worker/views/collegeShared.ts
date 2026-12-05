@@ -4,6 +4,7 @@ import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
 import { PLAYER, PLAYER_STATS_TABLES } from "../../common/constants.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
 import type { Player } from "../../common/types.ts";
+import type { CollegeStatsRow } from "../../common/collegeTypes.ts";
 import { g } from "../util/index.ts";
 import { idb } from "../db/index.ts";
 import {
@@ -115,8 +116,8 @@ const efficiency = (s: StatLine) =>
 
 // PER for college stat lines, which have no play-by-play adjustments to go
 // on: efficiency per minute scaled so the college average is 15, as PER is.
-export const collegePerOf = async (season: number) => {
-	const rows =
+export const collegePerOf = async (season: number) =>
+	collegePerOfRows(
 		season === g.get("season")
 			? // (The cache holds this season's only.)
 				await idb.cache.collegeStats.getAll()
@@ -124,7 +125,11 @@ export const collegePerOf = async (season: number) => {
 					"collegeStats",
 					"season, sid",
 					IDBKeyRange.bound([season], [season, Infinity]),
-				);
+				),
+	);
+
+// The same, from a season's rows already read.
+export const collegePerOfRows = (rows: CollegeStatsRow[]) => {
 	let eff = 0;
 	let min = 0;
 	for (const row of rows) {

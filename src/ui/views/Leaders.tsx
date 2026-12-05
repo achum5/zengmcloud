@@ -53,7 +53,7 @@ export const LeadersTopText = ({
 	);
 };
 
-const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
+export const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
 
 const Leaders = ({
 	categories,
@@ -106,15 +106,14 @@ const Leaders = ({
 
 	return (
 		<>
-			{college ? null : (
-				<MoreLinks
-					type="leaders"
-					page="leaders"
-					playoffs={playoffs}
-					season={season}
-					statType={statType}
-				/>
-			)}
+			<MoreLinks
+				type="leaders"
+				college={college}
+				page="leaders"
+				playoffs={playoffs}
+				season={season}
+				statType={statType}
+			/>
 			<LeadersTopText includeHighlight={highlightActiveAndHOF} />
 
 			{noQualifiedLeaders ? (

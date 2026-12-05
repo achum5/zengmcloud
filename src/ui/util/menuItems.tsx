@@ -303,6 +303,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["season_preview"],
+				collegePath: ["season_preview", "current", "college"],
 				text: "Season Previews",
 			},
 			{
@@ -415,6 +416,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				commandPaletteOnly: true,
+				schoolTeam: true,
 				path: ["head2head"],
 				text: "Head-to-Head",
 			},
@@ -639,6 +641,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["leaders"],
+				collegePath: ["leaders", "current", "perGame", "college"],
 				text: "League Leaders",
 			},
 			...(__SPORT === "basketball"
@@ -659,6 +662,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["leaders_progressive"],
+				collegePath: ["leaders_progressive", "pts", "perGame", "college"],
 				text: "Progressive Leaders",
 			},
 			{
@@ -667,6 +671,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["leaders_years"],
+				collegePath: ["leaders_years", "pts", "perGame", "college"],
 				text: "Yearly Leaders",
 			},
 			{
@@ -799,6 +804,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["award_races"],
+				collegePath: ["award_races", "current", "college"],
 				text: "Award Races",
 			},
 			{

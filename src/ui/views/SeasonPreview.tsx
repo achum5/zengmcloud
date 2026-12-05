@@ -13,6 +13,7 @@ import {
 	coarsenRatingChange,
 } from "../../common/coarsenRating.ts";
 import { showTeamOvr } from "../../common/teamRatings.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const PlayerList = ({
 	challengeNoRatings,
@@ -121,11 +122,13 @@ const PlayerList = ({
 
 const TeamList = ({
 	challengeNoRatings,
+	college,
 	teams,
 	season,
 	userTid,
 }: {
 	challengeNoRatings: boolean;
+	college: boolean;
 	teams: View<"seasonPreview">["teamsTop"];
 	season: number;
 	userTid: number;
@@ -186,6 +189,7 @@ const TeamList = ({
 						<div>
 							Last season:{" "}
 							<RecordAndPlayoffs
+								college={college}
 								lost={t.lastSeason.lost}
 								option="noSeason"
 								otl={t.lastSeason.otl}
@@ -222,7 +226,11 @@ const TeamList = ({
 	);
 };
 
+// The college level's one season type, which marks the page as college's.
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+
 const SeasonPreview = ({
+	college: collegeLevelPage,
 	playersDeclining,
 	playersImproving,
 	playersNewTeam,
@@ -236,16 +244,35 @@ const SeasonPreview = ({
 	useTitleBar({
 		title: "Season Preview",
 		dropdown: {
-			fields: [{ key: "season", options: { type: "seasons" }, value: season }],
+			fields: [
+				{ key: "season", options: { type: "seasons" }, value: season },
+				...(collegeLevelPage
+					? [{ key: "type" as const, options: COLLEGE_TYPE, value: "college" }]
+					: []),
+			],
 			view: "seasonPreview",
 		},
 	});
-	const { challengeNoRatings, college, hideTeamRatings, userTid } = useLocal([
+	const {
+		challengeNoRatings,
+		college: collegeLeague,
+		hideTeamRatings,
+		userSid,
+		userTid: userProTid,
+	} = useLocal([
 		"challengeNoRatings",
 		"college",
 		"hideTeamRatings",
+		"userSid",
 		"userTid",
 	]);
+	const college = collegeLeague || collegeLevelPage;
+	// The college level: the coach's school.
+	const userTid = collegeLevelPage
+		? userSid === undefined
+			? Number.NaN
+			: schoolTid(userSid)
+		: userProTid;
 
 	// Ordering the league's teams by strength is the one thing a league that
 	// hides team ratings is hiding.
@@ -253,7 +280,11 @@ const SeasonPreview = ({
 
 	return (
 		<>
-			<MoreLinks type="league" page="season_preview" />
+			<MoreLinks
+				type="league"
+				college={collegeLevelPage}
+				page="season_preview"
+			/>
 			<div style={{ maxWidth: 1400 }}>
 				<div className="row">
 					<div className="col-sm-6 col-md-4 col-lg-3">
@@ -299,6 +330,7 @@ const SeasonPreview = ({
 								<h2>Top Teams</h2>
 								<TeamList
 									challengeNoRatings={challengeNoRatings}
+									college={collegeLevelPage}
 									teams={teamsTop}
 									season={season}
 									userTid={userTid}
@@ -308,6 +340,7 @@ const SeasonPreview = ({
 								<h2>Improving Teams</h2>
 								<TeamList
 									challengeNoRatings={challengeNoRatings}
+									college={collegeLevelPage}
 									teams={teamsImproving}
 									season={season}
 									userTid={userTid}
@@ -317,6 +350,7 @@ const SeasonPreview = ({
 								<h2>Declining Teams</h2>
 								<TeamList
 									challengeNoRatings={challengeNoRatings}
+									college={collegeLevelPage}
 									teams={teamsDeclining}
 									season={season}
 									userTid={userTid}
@@ -325,7 +359,9 @@ const SeasonPreview = ({
 						</>
 					) : null}
 					<div className="col-sm-6 col-md-4 col-lg-3">
-						<h2>Top Players on New Teams</h2>
+						<h2>
+							{collegeLevelPage ? "Top Transfers" : "Top Players on New Teams"}
+						</h2>
 						<PlayerList
 							challengeNoRatings={challengeNoRatings}
 							players={playersNewTeam}

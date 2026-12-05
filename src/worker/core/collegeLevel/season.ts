@@ -97,6 +97,8 @@ export const newSchoolSeason = (
 	stats: COLLEGE_TEAM_STATS.map(() => 0),
 	oppStats: COLLEGE_TEAM_STATS.map(() => 0),
 	overtimes: 0,
+	h2h: {},
+	h2hPost: {},
 });
 
 // Box scores from before the seasons a league keeps. Deleted through the

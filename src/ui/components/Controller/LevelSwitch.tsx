@@ -23,6 +23,7 @@ const TEAM_PAGES: Record<string, string> = {
 	gameLog: "game_log",
 	teamFinances: "team_finances",
 	teamHistory: "team_history",
+	headToHead: "head2head",
 };
 // (Those with no season in their URL.)
 const NO_SEASON = new Set(["team_finances", "team_history"]);
@@ -110,6 +111,21 @@ const statsPageUrl = (
 		return toCollege
 			? helpers.leagueUrl(["power_rankings", season, "college"])
 			: helpers.leagueUrl(["power_rankings", season]);
+	}
+	if (idLoaded === "awardRaces" || idLoaded === "seasonPreview") {
+		const page = idLoaded === "awardRaces" ? "award_races" : "season_preview";
+		return helpers.leagueUrl(
+			toCollege ? [page, season, "college"] : [page, season],
+		);
+	}
+	if (idLoaded === "leadersYears" || idLoaded === "leadersProgressive") {
+		const page =
+			idLoaded === "leadersYears" ? "leaders_years" : "leaders_progressive";
+		return helpers.leagueUrl(
+			toCollege
+				? [page, "pts", "perGame", "college"]
+				: [page, "pts", "perGame", "regularSeason"],
+		);
 	}
 	if (idLoaded === "history") {
 		return toCollege

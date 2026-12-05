@@ -4,6 +4,7 @@ import {
 } from "../../../common/constants.ts";
 import {
 	COLLEGE_BOX_STATS,
+	COLLEGE_POSTSEASON_KINDS,
 	type CollegeBoxPlayerRow,
 	type CollegeBoxTeam,
 	type CollegeGame,
@@ -364,6 +365,14 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			} else {
 				ss.lost += 1;
 				ss.streak = ss.streak < 0 ? ss.streak - 1 : -1;
+			}
+			// Head-to-head (the Head-to-Head page).
+			const h2h = COLLEGE_POSTSEASON_KINDS.has(game.kind) ? ss.h2hPost : ss.h2h;
+			if (h2h) {
+				const row = (h2h[other.sid] ??= [0, 0, 0, 0]);
+				row[won ? 0 : 1] = (row[won ? 0 : 1] ?? 0) + 1;
+				row[2] = (row[2] ?? 0) + t.pts;
+				row[3] = (row[3] ?? 0) + other.pts;
 			}
 			if (game.kind === "conf") {
 				if (won) {

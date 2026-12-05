@@ -6,17 +6,29 @@ import getAwardRaceOdds, { raceKey } from "../core/season/getAwardRaceOdds.ts";
 import { defineView } from "../util/defineView.ts";
 import { validateSeasonOnly } from "../util/processInputs.ts";
 import { team } from "../core/index.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeAwardRaces } from "./collegeAwardRaces.ts";
+
+const processInputs = (params: RouteParams<"awardRaces">) => ({
+	...validateSeasonOnly(params),
+	// The college level (collegeAwardRaces.ts).
+	college: params.type === "college" && !!g.get("collegeLevel"),
+});
 
 export default defineView({
 	id: "awardRaces",
-	processInputs: validateSeasonOnly,
+	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
 		if (
 			updateEvents.has("firstRun") ||
 			(inputs.season === g.get("season") &&
 				(updateEvents.has("gameSim") || updateEvents.has("playerMovement"))) ||
-			inputs.season !== prevInputs?.season
+			inputs.season !== prevInputs?.season ||
+			inputs.college !== prevInputs.college
 		) {
+			if (inputs.college) {
+				return (await collegeAwardRaces(inputs.season)) as never;
+			}
 			// (A game still being played live on somebody's screen isn't in the
 			// numbers yet.)
 			const liveShown = await getLiveShown();
@@ -66,6 +78,7 @@ export default defineView({
 				divs: g.get("divs", inputs.season),
 				season: inputs.season,
 				teams: groupByUnique(teams, "tid"),
+				college: false,
 			};
 		}
 	},

@@ -140,6 +140,12 @@ export type SchoolSeason = {
 	stats?: number[];
 	oppStats?: number[];
 	overtimes?: number;
+	// Head-to-head against each opponent, by its sid: [won, lost, pts,
+	// oppPts], regular season (h2h) and postseason games (h2hPost). Not on
+	// rows from seasons that started before they were kept: those come from
+	// the box scores still kept.
+	h2h?: Record<number, number[]>;
+	h2hPost?: Record<number, number[]>;
 };
 
 // The season's Top 25 polls (collegeLevel/polls.ts), oldest first. Week 0 is
@@ -164,6 +170,14 @@ export type CollegeGameKind =
 	| "confTourney"
 	| "ncaa"
 	| "nit";
+
+// The postseason's games (conference tournaments and the two national
+// ones), the pros' "playoffs" on the pages that split them out.
+export const COLLEGE_POSTSEASON_KINDS: ReadonlySet<CollegeGameKind> = new Set([
+	"confTourney",
+	"ncaa",
+	"nit",
+]);
 
 // THE POSTSEASON (collegeLevel/postseason.ts): early-season events,
 // conference tournaments and the national tournament, each a bracket of

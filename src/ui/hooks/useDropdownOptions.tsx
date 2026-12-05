@@ -432,6 +432,11 @@ export const dropdownOptions = {
 	],
 	playoffs: makeOptions(dropdownKeys.playoffs, playoffsLabels),
 	playoffsCombined: makeOptions(dropdownKeys.playoffsCombined, playoffsLabels),
+	// The college level's: its postseason is conference tournaments too.
+	collegePlayoffsCombined: makeOptions(dropdownKeys.playoffsCombined, {
+		...playoffsLabels,
+		playoffs: "Postseason",
+	}),
 	shows: makeOptions(dropdownKeys.shows, {
 		10: "Past 10 Seasons",
 		all: makeResponsiveDropdownOption("All", "All Seasons"),

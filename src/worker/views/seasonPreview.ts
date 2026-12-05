@@ -9,12 +9,28 @@ import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import { validateSeasonOnly } from "../util/processInputs.ts";
 import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
 import { hideTeamOvr } from "../../common/teamRatings.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeSeasonPreview } from "./collegeSeasonPreview.ts";
+
+const processInputs = (params: RouteParams<"seasonPreview">) => ({
+	...validateSeasonOnly(params),
+	// The college level (collegeSeasonPreview.ts).
+	college: params.type === "college" && !!g.get("collegeLevel"),
+});
 
 export default defineView({
 	id: "seasonPreview",
-	processInputs: validateSeasonOnly,
-	load: async ({ inputs: { season }, updateEvents, prevInputs }) => {
-		if (updateEvents.has("firstRun") || prevInputs?.season !== season) {
+	processInputs,
+	load: async ({ inputs, updateEvents, prevInputs }) => {
+		const { season } = inputs;
+		if (
+			updateEvents.has("firstRun") ||
+			prevInputs?.season !== season ||
+			prevInputs.college !== inputs.college
+		) {
+			if (inputs.college) {
+				return (await collegeSeasonPreview(season)) as never;
+			}
 			const NUM_PLAYERS_TO_SHOW = 10;
 			const NUM_TEAMS_TO_SHOW = 5;
 
@@ -240,6 +256,7 @@ export default defineView({
 					: list;
 
 			return {
+				college: false,
 				playersDeclining: forDisplay(playersDeclining),
 				playersImproving: forDisplay(playersImproving),
 				playersNewTeam: forDisplay(playersNewTeam),

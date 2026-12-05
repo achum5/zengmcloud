@@ -5,13 +5,14 @@ import { getCols } from "../../common/getCols.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import type { View } from "../../common/types.ts";
-import { LeadersTopText } from "./Leaders.tsx";
+import { COLLEGE_PLAYOFFS, LeadersTopText } from "./Leaders.tsx";
 import { formatStatsDropdown } from "./LeadersYears.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 
 const LeadersProgressive = ({
 	allLeaders,
+	college,
 	playoffs,
 	stat,
 	stats,
@@ -29,8 +30,11 @@ const LeadersProgressive = ({
 				},
 				{
 					key: "playoffs",
-					options: dropdownOptions.playoffsCombined,
-					value: playoffs,
+					// The college level: one season type.
+					options: college
+						? COLLEGE_PLAYOFFS
+						: dropdownOptions.playoffsCombined,
+					value: college ? "college" : playoffs,
 				},
 			],
 			view: "leadersProgressive",
@@ -88,7 +92,13 @@ const LeadersProgressive = ({
 					: undefined,
 				data: [
 					row.linkSeason ? (
-						<a href={helpers.leagueUrl(["history", season])}>{season}</a>
+						<a
+							href={helpers.leagueUrl(
+								college ? ["history", season, "college"] : ["history", season],
+							)}
+						>
+							{season}
+						</a>
 					) : (
 						season
 					),
@@ -143,6 +153,7 @@ const LeadersProgressive = ({
 		<>
 			<MoreLinks
 				type="leaders"
+				college={college}
 				page="leaders_progressive"
 				playoffs={playoffs}
 				season="all"

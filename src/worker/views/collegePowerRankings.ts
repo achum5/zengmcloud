@@ -88,7 +88,7 @@ export const schoolLastTens = async (season: number) => {
 };
 
 // Each school's players that season, formatted for the team ratings.
-const schoolPlayers = async (season: number) => {
+export const schoolPlayers = async (season: number) => {
 	const current = season === g.get("season");
 	let playersRaw: Player[];
 	const sidOfPid = new Map<number, number>();

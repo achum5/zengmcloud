@@ -17,6 +17,7 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { validateStatType } from "../util/processInputs.ts";
 import { player } from "../core/index.ts";
+import { collegeLeadersYears } from "./collegeLeadersHistory.ts";
 
 export const processInputs = (
 	params: RouteParams<"leadersProgressive"> | RouteParams<"leadersYears">,
@@ -29,6 +30,9 @@ export const processInputs = (
 	});
 
 	return {
+		// The college level (collegeLeadersHistory.ts), in place of the
+		// season type.
+		college: params.playoffs === "college" && !!g.get("collegeLevel"),
 		stat: params.stat ?? defaultStat,
 		playoffs: validateSeasonType(params.playoffs),
 		statType: validateStatType(params.statType),
@@ -57,8 +61,12 @@ export default defineView({
 			updateEvents.has("firstRun") ||
 			inputs.stat !== prevInputs?.stat ||
 			inputs.playoffs !== prevInputs?.playoffs ||
+			inputs.college !== prevInputs?.college ||
 			inputs.statType !== prevInputs?.statType
 		) {
+			if (inputs.college) {
+				return (await collegeLeadersYears(inputs)) as never;
+			}
 			const { categories: allCategories } = getCategoriesAndStats();
 			const allStats = allCategories.map((cat) => cat.stat);
 
@@ -194,6 +202,7 @@ export default defineView({
 				stat: inputs.stat,
 				statType: inputs.statType,
 				stats: allStats,
+				college: false,
 			};
 		}
 	},

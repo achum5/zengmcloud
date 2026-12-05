@@ -44,7 +44,7 @@ import {
 const COLLEGE_GAME_LENGTH = 40;
 
 // The season's stat lines, all schools or one.
-const seasonStatRows = async (
+export const seasonStatRows = async (
 	season: number,
 	sid?: number,
 ): Promise<CollegeStatsRow[]> => {
@@ -76,7 +76,7 @@ const ratingsFor = (p: Player, season: number) => {
 	return out;
 };
 
-const totalsOf = (row: CollegeStatsRow) => {
+export const totalsOf = (row: CollegeStatsRow) => {
 	const line = decodeStatsRow(row);
 	const totals: Record<string, number> = { gp: line.gp, ba: 0 };
 	for (const key of COLLEGE_BOX_STATS) {
@@ -85,7 +85,7 @@ const totalsOf = (row: CollegeStatsRow) => {
 	return { line, totals };
 };
 
-const schoolGpOf = (schoolSeasons: SchoolSeason[]) => {
+export const schoolGpOf = (schoolSeasons: SchoolSeason[]) => {
 	const gp = new Map<number, number>();
 	for (const ss of schoolSeasons) {
 		gp.set(ss.sid, ss.gp);
@@ -174,7 +174,7 @@ export const collegePlayerStats = async ({
 };
 
 // The pro leader boards that college stat lines have numbers for.
-const LEADER_STATS = new Set([
+export const LEADER_STATS = new Set([
 	"pts",
 	"trb",
 	"ast",
@@ -195,6 +195,17 @@ const LEADER_STATS = new Set([
 
 const NUM_LEADERS = 10;
 
+// Qualifying for a leader board as the pros do, scaled to the school's games
+// and 40 minute games.
+export const collegeRequirementFactors = () => ({
+	factor: Math.sqrt(
+		COLLEGE_GAME_LENGTH /
+			(defaultGameAttributes.numPeriods * defaultGameAttributes.quarterLength),
+	),
+	minFactor: 1,
+	numGames: defaultGameAttributes.numGames[0]!.value,
+});
+
 export const collegeLeaders = async ({
 	season,
 	statType,
@@ -210,22 +221,11 @@ export const collegeLeaders = async ({
 	const schoolGp = schoolGpOf(await getSchoolSeasons(season));
 	const perOf = await collegePerOf(season);
 
-	// Qualifying as the pros do, scaled to the school's games and 40 minute
-	// games.
 	const gamesPlayedCache = {
 		get: (_season: number, _type: unknown, tid: number) =>
 			schoolGp.get(sidOfTid(tid)) ?? 0,
 	} as unknown as GamesPlayedCache;
-	const numGames = defaultGameAttributes.numGames[0]!.value;
-	const requirementFactors = {
-		factor: Math.sqrt(
-			COLLEGE_GAME_LENGTH /
-				(defaultGameAttributes.numPeriods *
-					defaultGameAttributes.quarterLength),
-		),
-		minFactor: 1,
-		numGames,
-	};
+	const requirementFactors = collegeRequirementFactors();
 
 	const best = categories.map(
 		() => [] as { stat: number; row: CollegeStatsRow }[],
