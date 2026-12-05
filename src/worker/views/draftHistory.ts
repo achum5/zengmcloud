@@ -13,6 +13,7 @@ import { hasCurrentSeasonDraftHappened } from "../../common/seasons.ts";
 import { player, team } from "../core/index.ts";
 import { local } from "../util/index.ts";
 import { redraftValue } from "../util/redraftValue.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"draftHistory">) => {
 	let season: number;
@@ -128,6 +129,10 @@ export default defineView({
 				// For the writeup arrow next to each pick: the draft-year section of
 				// his note is the piece about being taken here.
 				"note",
+				// His school, on a league with the college level (the College
+				// column).
+				"college",
+				"school",
 			],
 			ratings: ["ovr", "pot", "skills", "pos", "season"],
 			stats,
@@ -169,6 +174,12 @@ export default defineView({
 					watch: p.watch,
 					awards: p.awards,
 					note: p.note,
+					college: p.college as string | undefined,
+					// The school he left for the draft, its tid as the pages take it.
+					collegeTid:
+						p.school && p.school.exit === "draft"
+							? schoolTid(p.school.sid)
+							: undefined,
 					awardCounts: {
 						allStar: p.awards.filter(
 							(award: PlayerAward) => award.type === "All-Star",

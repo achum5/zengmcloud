@@ -15,6 +15,7 @@ import clsx from "clsx";
 import { addPrefixForStat } from "../../../common/advancedPlayerSearch.ts";
 import { getNumericStat } from "../../../common/statValue.ts";
 import useRememberedGraphParams from "../../hooks/useRememberedGraphParams.ts";
+import { useLocal } from "../../util/local.ts";
 
 const getStatsWithLabels = (stats: string[], statType: string) => {
 	return getCols(stats.map((stat) => addPrefixForStat(statType, stat)));
@@ -193,13 +194,32 @@ const PickStat = ({
 	}
 
 	const seasons = useDropdownOptions({ type: "seasons" });
+	const { collegeLevel, schoolInfoCache } = useLocal([
+		"collegeLevel",
+		"schoolInfoCache",
+	]);
+	// The college level's players on this axis (collegeGraphs.ts): box score
+	// stats only.
+	const college = state.playoffs === "college";
 	const statTypes = [
 		// Keep in sync with statTypes in playerGraphs.ts
-		...dropdownOptions.statTypesAdv,
+		...(college
+			? dropdownOptions.statTypesAdv.filter(
+					(option) =>
+						option.key === "perGame" ||
+						option.key === "per36" ||
+						option.key === "totals",
+				)
+			: dropdownOptions.statTypesAdv),
 		{ key: "bio", label: "Bio" },
 		{ key: "ratings", label: "Ratings" },
 	];
-	const playoffs = dropdownOptions.playoffsCombined;
+	const playoffs = [
+		...dropdownOptions.playoffsCombined,
+		...(collegeLevel && schoolInfoCache.length > 0
+			? [{ key: "college", label: "College" }]
+			: []),
+	];
 
 	const xyCapital = label === "x" ? "X" : "Y";
 
@@ -288,8 +308,9 @@ const PickStat = ({
 			>
 				{playoffs
 					.filter((x) => {
-						if (x.key === "regularSeason") {
-							// Regular season always exists
+						if (x.key === "regularSeason" || x.key === "college") {
+							// Regular season always exists, and a college season is
+							// one season type
 							return true;
 						}
 						if (state.statType === "bio" || state.statType === "ratings") {

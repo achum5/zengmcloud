@@ -6,7 +6,7 @@ import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { bySport } from "../../common/sportFunctions.ts";
-import { processInputs } from "./playerRatings.ts";
+import { isCollegeTeam, processInputs } from "./playerRatings.ts";
 
 export default defineView({
 	id: "playerBios",
@@ -38,11 +38,15 @@ export default defineView({
 				),
 			);
 
+			// A season's college players (collegePlayers.ts): their school, class
+			// and NIL where a pro's team, contract and mood are.
+			const college = isCollegeTeam(inputs.team);
+
 			// No mood for retired players
 			const players = [];
 			for (const p of playersWithoutMood) {
 				const p2 =
-					p.tid !== PLAYER.RETIRED
+					p.tid !== PLAYER.RETIRED && !college
 						? await idb.cache.players.get(p.pid)
 						: undefined;
 				if (p2) {
@@ -53,6 +57,7 @@ export default defineView({
 			}
 
 			return {
+				college,
 				team: inputs.team,
 				season: inputs.season,
 				players,

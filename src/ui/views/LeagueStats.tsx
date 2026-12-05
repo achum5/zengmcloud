@@ -8,10 +8,21 @@ import { MoreLinks } from "../components/MoreLinks.tsx";
 import type { View } from "../../common/types.ts";
 import { expandFieldingStats } from "../util/expandFieldingStats.baseball.ts";
 
+// The college level (collegeStats.ts collegeLeagueStats): box score tables
+// only, one season type.
+const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
+const COLLEGE_TABLES = dropdownOptions.teamAdvanced.filter(
+	(option) =>
+		option.key === "team" ||
+		option.key === "opponent" ||
+		option.key === "advanced",
+);
+
 export const formatMaybeInteger = (x: number) =>
 	Number.isInteger(x) ? String(x) : x.toFixed(1);
 
 const LeagueStats = ({
+	college,
 	playoffs,
 	seasons,
 	stats,
@@ -33,19 +44,25 @@ const LeagueStats = ({
 				},
 				{
 					key: "teamOpponent",
-					options: dropdownOptions.teamAdvanced,
+					options: college ? COLLEGE_TABLES : dropdownOptions.teamAdvanced,
 					value: teamOpponent,
 				},
-				{ key: "playoffs", options: dropdownOptions.playoffs, value: playoffs },
+				{
+					key: "playoffs",
+					options: college ? COLLEGE_PLAYOFFS : dropdownOptions.playoffs,
+					value: college ? "college" : playoffs,
+				},
 			],
 			view: "leagueStats",
 		},
 	});
 
-	const basicColNames =
-		team === "all"
-			? ["Season", "# Teams", "stat:gp", "W", "L"]
-			: ["Season", "stat:gp", "W", "L"];
+	// Every team, or every school.
+	const all = team === "all" || team === "college";
+
+	const basicColNames = all
+		? ["Season", "# Teams", "stat:gp", "W", "L"]
+		: ["Season", "stat:gp", "W", "L"];
 	if (otl) {
 		basicColNames.push("OTL");
 	}
@@ -74,7 +91,7 @@ const LeagueStats = ({
 			if (ties) {
 				actualSuperCols[0].colspan += 1;
 			}
-			if (team !== "all") {
+			if (!all) {
 				actualSuperCols[0].colspan -= 1;
 			}
 			if (usePts) {
@@ -94,6 +111,9 @@ const LeagueStats = ({
 			return stat === "pos" ? "Pos" : `stat:${stat}`;
 		}),
 	]);
+	if (college && all) {
+		cols[1]!.title = "# Schools";
+	}
 
 	if (teamOpponent.endsWith("ShotLocations")) {
 		cols.at(-7)!.title = "M";
@@ -129,32 +149,31 @@ const LeagueStats = ({
 
 		// Create the cells for this row.
 		const data: { [key: string]: ReactNode } = {
-			season:
-				team === "all" ? (
-					<a
-						href={helpers.leagueUrl([
-							"team_stats",
-							s.season,
-							teamOpponent,
-							playoffs,
-						])}
-					>
-						{s.season}
-					</a>
-				) : (
-					<a
-						href={helpers.leagueUrl([
-							"roster",
-							helpers.getTeamUrlPart(team),
-							s.season,
-						])}
-					>
-						{s.season}
-					</a>
-				),
+			season: all ? (
+				<a
+					href={helpers.leagueUrl([
+						"team_stats",
+						s.season,
+						teamOpponent,
+						college ? "college" : playoffs,
+					])}
+				>
+					{s.season}
+				</a>
+			) : (
+				<a
+					href={helpers.leagueUrl([
+						"roster",
+						helpers.getTeamUrlPart(team),
+						s.season,
+					])}
+				>
+					{s.season}
+				</a>
+			),
 		};
 
-		if (team === "all") {
+		if (all) {
 			data.numTeams = s.numTeams;
 		}
 
@@ -197,7 +216,11 @@ const LeagueStats = ({
 
 	return (
 		<>
-			<MoreLinks type="league" page="league_stats" />
+			{college ? (
+				<MoreLinks type="league" page="league_stats" college />
+			) : (
+				<MoreLinks type="league" page="league_stats" />
+			)}
 			<DataTable
 				cols={cols}
 				defaultSort={[0, "desc"]}

@@ -298,7 +298,14 @@ const PlayerStats = ({
 
 	return (
 		<>
-			{college ? null : (
+			{college ? (
+				<MoreLinks
+					type="playerStats"
+					page="player_stats"
+					season={typeof season === "number" ? season : undefined}
+					college
+				/>
+			) : (
 				<>
 					<MoreLinks
 						type="playerStats"

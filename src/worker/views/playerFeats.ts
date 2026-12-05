@@ -10,6 +10,8 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { isAllStarTid } from "../../common/specialGames.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { COLLEGE_FEAT_FACTOR } from "../core/collegeLevel/feats.ts";
 
 const processInputs = (params: RouteParams<"playerFeats">) => {
 	let season: number | "all";
@@ -22,7 +24,11 @@ const processInputs = (params: RouteParams<"playerFeats">) => {
 
 	return {
 		season,
-		team: validateTeam(params.team, ["all", "watch"]),
+		// Every school ("college") or one too, on a league with the college
+		// level (collegeLevel/feats.ts).
+		team: g.get("collegeLevel")
+			? validateTeam(params.team, ["all", "watch", "college"], true)
+			: validateTeam(params.team, ["all", "watch"]),
 	};
 };
 
@@ -42,6 +48,10 @@ export default defineView({
 			// (None from a game still being played live on somebody's screen.)
 			const liveShown = await getLiveShown();
 
+			const college =
+				inputs.team === "college" ||
+				(typeof inputs.team === "number" && isSchoolTid(inputs.team));
+
 			// Applied while reading feats, so feats that won't be shown are not all held in memory
 			const filter = (feat: PlayerFeat) =>
 				!liveShown?.hides(feat.gid) &&
@@ -49,7 +59,14 @@ export default defineView({
 				(watchPids === undefined || watchPids.has(feat.pid)) &&
 				(inputs.season === "all" || feat.season === inputs.season);
 
-			const feats = await idb.merged.playerFeats.getAll(undefined, { filter });
+			const feats = await (
+				college ? idb.merged.collegeFeats : idb.merged.playerFeats
+			).getAll(undefined, { filter });
+			const schoolInfoCache = g.get("schoolInfoCache") ?? [];
+			const abbrevOf = (tid: number) =>
+				isSchoolTid(tid)
+					? schoolInfoCache[sidOfTid(tid)]?.abbrev
+					: g.get("teamInfoCache")[tid]?.abbrev;
 
 			const featsProcessed = feats.map((feat) => {
 				const featStats = { ...feat.stats };
@@ -100,8 +117,8 @@ export default defineView({
 					...feat,
 					stats: featStats,
 					score,
-					abbrev: g.get("teamInfoCache")[feat.tid]?.abbrev,
-					oppAbbrev: g.get("teamInfoCache")[feat.oppTid]?.abbrev,
+					abbrev: abbrevOf(feat.tid),
+					oppAbbrev: abbrevOf(feat.oppTid),
 					type,
 				};
 			});
@@ -200,9 +217,12 @@ export default defineView({
 				],
 			});
 			return {
+				college,
 				team: inputs.team,
 				feats: featsProcessed,
-				quarterLengthFactor: helpers.quarterLengthFactor(),
+				quarterLengthFactor: college
+					? COLLEGE_FEAT_FACTOR
+					: helpers.quarterLengthFactor(),
 				season: inputs.season,
 				stats,
 			};

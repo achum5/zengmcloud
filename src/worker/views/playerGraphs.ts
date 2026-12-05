@@ -22,10 +22,23 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { player } from "../core/index.ts";
+import {
+	COLLEGE_GRAPH_STAT_TYPES,
+	collegeGraphPlayers,
+	collegeGraphStats,
+} from "./collegeGraphs.ts";
+
+// An axis's season type: "college" plots the college level's players
+// (collegeGraphs.ts), on a league that has it.
+type AxisType = "playoffs" | "regularSeason" | "combined" | "college";
+const validateAxisType = (value: string | undefined): AxisType =>
+	value === "college" && g.get("collegeLevel")
+		? "college"
+		: validateSeasonType(value);
 
 const processInputs = (params: RouteParams<"playerGraphs">) => {
-	const playoffsX = validateSeasonType(params.playoffsX);
-	const playoffsY = validateSeasonType(params.playoffsY);
+	const playoffsX = validateAxisType(params.playoffsX);
+	const playoffsY = validateAxisType(params.playoffsY);
 
 	const seasonX: number | "career" =
 		params.seasonX === "career" ? "career" : validateSeason(params.seasonX);
@@ -74,8 +87,8 @@ const withRememberedInputs = async (
 		statTypeY: remembered.statTypeY,
 		statX: remembered.statX,
 		statY: remembered.statY,
-		playoffsX: validateSeasonType(remembered.playoffsX),
-		playoffsY: validateSeasonType(remembered.playoffsY),
+		playoffsX: validateAxisType(remembered.playoffsX),
+		playoffsY: validateAxisType(remembered.playoffsY),
 		minGames: remembered.minGames ?? inputs.minGames,
 	};
 };
@@ -89,6 +102,47 @@ export const statTypes = [
 ];
 
 const getPlayerStats = async (
+	statTypeInput: string | undefined,
+	season: number | "career",
+	playoffs: AxisType,
+) => {
+	if (playoffs === "college") {
+		return getCollegePlayerStats(statTypeInput, season);
+	}
+	return getProPlayerStats(statTypeInput, season, playoffs);
+};
+
+const getCollegePlayerStats = async (
+	statTypeInput: string | undefined,
+	season: number | "career",
+) => {
+	const statType =
+		statTypeInput !== undefined &&
+		COLLEGE_GRAPH_STAT_TYPES.includes(statTypeInput)
+			? statTypeInput
+			: statTypeInput === undefined
+				? choice(COLLEGE_GRAPH_STAT_TYPES)
+				: "perGame";
+	const players = await collegeGraphPlayers(statType, season);
+	if (g.get("challengeNoRatings") && statType === "ratings") {
+		for (const p of players) {
+			if (p.ratings) {
+				for (const key of Object.keys(p.ratings)) {
+					p.ratings[key] = 50;
+				}
+			}
+		}
+	}
+	return {
+		players: players as unknown as Awaited<
+			ReturnType<typeof getProPlayerStats>
+		>["players"],
+		stats: collegeGraphStats(statType),
+		statType,
+	};
+};
+
+const getProPlayerStats = async (
 	statTypeInput: string | undefined,
 	season: number | "career",
 	playoffs: "playoffs" | "regularSeason" | "combined",
@@ -342,8 +396,8 @@ const updateClientSide = (
 			seasonY: number | "career";
 			statTypeX: string;
 			statTypeY: string;
-			playoffsX: "playoffs" | "regularSeason" | "combined";
-			playoffsY: "playoffs" | "regularSeason" | "combined";
+			playoffsX: AxisType;
+			playoffsY: AxisType;
 			playersX: PlayerGraphsPlayer[];
 			playersY: PlayerGraphsPlayer[];
 			statsX: string[];

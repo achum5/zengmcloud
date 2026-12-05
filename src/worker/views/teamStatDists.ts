@@ -2,19 +2,31 @@ import { getLiveShown } from "../util/liveGameShown.ts";
 import { g, helpers } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 import { bySport } from "../../common/sportFunctions.ts";
-import { validateSeasonOnly } from "../util/processInputs.ts";
+import { validateSeason } from "../util/processInputs.ts";
 import { team } from "../core/index.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeTeamStatDists } from "./collegeDists.ts";
+
+const processInputs = (params: RouteParams<"teamStatDists">) => ({
+	season: validateSeason(params.season),
+	// The schools (collegeDists.ts).
+	college: params.type === "college" && !!g.get("collegeLevel"),
+});
 
 export default defineView({
 	id: "teamStatDists",
-	processInputs: validateSeasonOnly,
+	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
 		if (
 			updateEvents.has("firstRun") ||
 			(inputs.season === g.get("season") &&
 				(updateEvents.has("gameSim") || updateEvents.has("playerMovement"))) ||
-			inputs.season !== prevInputs?.season
+			inputs.season !== prevInputs?.season ||
+			inputs.college !== prevInputs?.college
 		) {
+			if (inputs.college) {
+				return collegeTeamStatDists(inputs.season);
+			}
 			const stats = bySport<any[]>({
 				baseball: [
 					"pa",
@@ -227,6 +239,7 @@ export default defineView({
 			}, {});
 
 			return {
+				college: false as const,
 				season: inputs.season,
 				statsAll,
 			};

@@ -24,6 +24,7 @@ import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
 import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import { lineupOrder, playingTimeOf } from "./lineup.ts";
+import { collegeFeatsOf } from "./feats.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -260,6 +261,8 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 		const result = played.get(game.gid)!;
 		const detail = gameDetail(game);
 		const box: CollegeBoxTeam[] = [];
+		// Every line, slim box score or not (for the feats).
+		const lines: CollegeBoxPlayerRow[][] = [];
 		for (const t of result.teams) {
 			const sid = t.id - SCHOOL_ID_OFFSET;
 			const boxRows = new Map<number, CollegeBoxPlayerRow>();
@@ -278,8 +281,9 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 				ptsQtrs: t.ptsQtrs,
 				stats: t.stats,
 			};
+			lines.push([...boxRows.values()]);
 			if (detail !== "slim") {
-				team.players = [...boxRows.values()];
+				team.players = lines.at(-1);
 			}
 			box.push(team);
 
@@ -407,6 +411,17 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 
 		await idb.cache.collegeGames.put(collegeGame);
 		await idb.cache.collegeSchedule.delete(game.gid);
+
+		// Statistical feats (feats.ts).
+		for (const feat of collegeFeatsOf({
+			...collegeGame,
+			teams: [
+				{ ...home, players: lines[0] },
+				{ ...away, players: lines[1] },
+			],
+		})) {
+			await idb.cache.collegeFeats.add(feat);
+		}
 	}
 
 	for (const p of touched) {

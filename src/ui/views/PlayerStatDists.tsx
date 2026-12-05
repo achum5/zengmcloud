@@ -39,7 +39,21 @@ const proQuartiles: Record<string, [number, number, number, number, number]> =
 			}
 		: {};
 
+// The college level's (one kind: the URL's last part), and its stat types:
+// box score stats only.
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+const COLLEGE_STAT_TYPES = dropdownOptions.statTypesDists.filter(
+	(option) =>
+		option.key === "perGame" ||
+		option.key === "per36" ||
+		option.key === "totals",
+);
+
+// A college season's most games (a regular season and a deep postseason).
+const COLLEGE_MAX_GAMES = 40;
+
 const PlayerStatDists = ({
+	college,
 	season,
 	statType,
 	statsAll,
@@ -53,9 +67,14 @@ const PlayerStatDists = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{
 					key: "statType",
-					options: dropdownOptions.statTypesDists,
+					options: college
+						? COLLEGE_STAT_TYPES
+						: dropdownOptions.statTypesDists,
 					value: statType,
 				},
+				...(college
+					? [{ key: "type" as const, options: COLLEGE_TYPE, value: "college" }]
+					: []),
 			],
 			view: "playerStatDists",
 		},
@@ -65,8 +84,8 @@ const PlayerStatDists = ({
 	const scale: Record<string, [number, number]> =
 		__SPORT === "basketball" && statType === "perGame"
 			? {
-					gp: [0, numGames],
-					gs: [0, numGames],
+					gp: [0, college ? COLLEGE_MAX_GAMES : numGames],
+					gs: [0, college ? COLLEGE_MAX_GAMES : numGames],
 					min: [0, 50],
 					fg: [0, 20],
 					fga: [0, 40],
@@ -92,13 +111,19 @@ const PlayerStatDists = ({
 
 	return (
 		<>
-			<MoreLinks type="playerStats" page="player_stat_dists" season={season} />
+			<MoreLinks
+				type="playerStats"
+				page="player_stat_dists"
+				season={season}
+				college={college}
+			/>
 
 			<p>
 				These <a href="http://en.wikipedia.org/wiki/Box_plot">box plots</a> show
-				the league-wide distributions of player stats for all active players in
-				the selected season.{" "}
-				{__SPORT === "basketball" ? (
+				the {college ? "college-wide" : "league-wide"} distributions of player
+				stats for all {college ? "college" : "active"} players in the selected
+				season.{" "}
+				{__SPORT === "basketball" && !college ? (
 					<>
 						Blue plots are for this league and green plots are from the
 						2018-2020 NBA seasons, for comparison. NBA data was generously
@@ -136,7 +161,7 @@ const PlayerStatDists = ({
 								</tr>
 							);
 							let proPlot: ReactNode = null;
-							if (proQuartiles[stat] && statType === "perGame") {
+							if (proQuartiles[stat] && statType === "perGame" && !college) {
 								proPlot = (
 									<tr key={`${stat}-pro`}>
 										<td />

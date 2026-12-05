@@ -7,14 +7,23 @@ const width100 = {
 	width: "100%",
 };
 
+// The college level's (one kind: the URL's last part).
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+
 const PlayerRatingDists = ({
+	college,
 	ratingsAll,
 	season,
 }: View<"playerRatingDists">) => {
 	useTitleBar({
 		title: "Player Rating Distributions",
 		dropdown: {
-			fields: [{ key: "season", options: { type: "seasons" }, value: season }],
+			fields: [
+				{ key: "season", options: { type: "seasons" }, value: season },
+				...(college
+					? [{ key: "type" as const, options: COLLEGE_TYPE, value: "college" }]
+					: []),
+			],
 			view: "playerRatingDists",
 		},
 	});
@@ -25,13 +34,15 @@ const PlayerRatingDists = ({
 				type="playerRatings"
 				page="player_rating_dists"
 				season={season}
+				college={college}
 			/>
 
 			<p>
 				These <a href="http://en.wikipedia.org/wiki/Box_plot">box plots</a> show
-				the league-wide distributions of player ratings for all active players
-				in the selected season. The seven vertical lines in each plot represent
-				the minimum of the scale (0), the minimum, the first{" "}
+				the {college ? "college-wide" : "league-wide"} distributions of player
+				ratings for all {college ? "college" : "active"} players in the selected
+				season. The seven vertical lines in each plot represent the minimum of
+				the scale (0), the minimum, the first{" "}
 				<a href="http://en.wikipedia.org/wiki/Quartile">quartile</a>, the
 				median, the third quartile, the maximum, and the maximum of the scale
 				(100).

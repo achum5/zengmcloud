@@ -4,6 +4,9 @@ import { MoreLinks } from "../components/MoreLinks.tsx";
 import type { View } from "../../common/types.ts";
 import { BoxPlot } from "../components/BoxPlot.tsx";
 
+// The college level's (one kind: the URL's last part).
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+
 const proStatsAll: Record<string, number[]> =
 	__SPORT === "basketball"
 		? {
@@ -141,27 +144,69 @@ const scale: Record<string, [number, number]> =
 			}
 		: {};
 
+// The college level's (40 minute games, about 35 games a season).
+const collegeScale: Record<string, [number, number]> = {
+	won: [0, 40],
+	lost: [0, 40],
+	fg: [15, 40],
+	fga: [40, 80],
+	fgp: [35, 55],
+	tp: [0, 15],
+	tpa: [10, 40],
+	tpp: [20, 45],
+	ft: [5, 25],
+	fta: [5, 35],
+	ftp: [55, 85],
+	orb: [0, 20],
+	drb: [15, 35],
+	trb: [25, 55],
+	ast: [5, 25],
+	tov: [5, 20],
+	stl: [0, 15],
+	blk: [0, 10],
+	pf: [5, 25],
+	pts: [50, 100],
+	oppPts: [50, 100],
+};
+
 const width100 = {
 	width: "100%",
 };
 
-const TeamStatDists = ({ season, statsAll }: View<"teamStatDists">) => {
+const TeamStatDists = ({
+	college,
+	season,
+	statsAll,
+}: View<"teamStatDists">) => {
 	useTitleBar({
 		title: "Team Stat Distributions",
 		dropdown: {
-			fields: [{ key: "season", options: { type: "seasons" }, value: season }],
+			fields: [
+				{ key: "season", options: { type: "seasons" }, value: season },
+				...(college
+					? [{ key: "type" as const, options: COLLEGE_TYPE, value: "college" }]
+					: []),
+			],
 			view: "teamStatDists",
 		},
 	});
 
+	const scales = college ? collegeScale : scale;
+
 	return (
 		<>
-			<MoreLinks type="teamStats" page="team_stat_dists" season={season} />
+			<MoreLinks
+				type="teamStats"
+				page="team_stat_dists"
+				season={season}
+				college={college}
+			/>
 
 			<p>
 				These <a href="http://en.wikipedia.org/wiki/Box_plot">box plots</a> show
-				the league-wide distributions of team stats for the selected season.{" "}
-				{__SPORT === "basketball"
+				the {college ? "college-wide" : "league-wide"} distributions of{" "}
+				{college ? "school" : "team"} stats for the selected season.{" "}
+				{__SPORT === "basketball" && !college
 					? "Blue plots are for this league and green plots are from the 2010-2011 NBA season, for comparison. "
 					: null}
 				The seven vertical lines in each plot represent the minimum of the
@@ -182,13 +227,13 @@ const TeamStatDists = ({ season, statsAll }: View<"teamStatDists">) => {
 										<BoxPlot
 											color="var(--bs-blue)"
 											data={values}
-											scale={scale[stat]}
+											scale={scales[stat]}
 										/>
 									</td>
 								</tr>
 							);
 							let proPlot: ReactNode = null;
-							if (proStatsAll[stat]) {
+							if (proStatsAll[stat] && !college) {
 								proPlot = (
 									<tr key={`${stat}-pro`}>
 										<td />

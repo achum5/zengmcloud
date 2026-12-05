@@ -186,6 +186,31 @@ const statsPageUrl = (
 			? helpers.leagueUrl(["daily_schedule", "today", 0, "all", "college"])
 			: helpers.leagueUrl(["daily_schedule"]);
 	}
+	if (idLoaded === "playerFeats" || idLoaded === "playerBios") {
+		const page = idLoaded === "playerFeats" ? "player_feats" : "player_bios";
+		return helpers.leagueUrl([page, toCollege ? "college" : "all", season]);
+	}
+	if (idLoaded === "leagueStats") {
+		return helpers.leagueUrl(
+			toCollege ? ["league_stats", "college"] : ["league_stats"],
+		);
+	}
+	if (idLoaded === "playerRatingDists" || idLoaded === "teamStatDists") {
+		const page =
+			idLoaded === "playerRatingDists"
+				? "player_rating_dists"
+				: "team_stat_dists";
+		return helpers.leagueUrl(
+			toCollege ? [page, season, "college"] : [page, season],
+		);
+	}
+	if (idLoaded === "playerStatDists") {
+		return helpers.leagueUrl(
+			toCollege
+				? ["player_stat_dists", season, "perGame", "college"]
+				: ["player_stat_dists", season],
+		);
+	}
 	if (idLoaded === "teamStats") {
 		return toCollege
 			? helpers.leagueUrl(["team_stats", season, "team", "college"])

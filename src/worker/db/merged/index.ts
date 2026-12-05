@@ -8,6 +8,7 @@ export const allStars = new MergedStore("allStars", {
 export { default as awards } from "./awards.ts";
 // The college level's (collegeLevel/awards.ts), in the same shape.
 export const collegeAwards = new MergedStore("collegeAwards", { small: true });
+export const collegeFeats = new MergedStore("collegeFeats");
 export const draftLotteryResults = new MergedStore("draftLotteryResults", {
 	small: true,
 });

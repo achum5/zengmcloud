@@ -44,6 +44,7 @@ export const parseJSON = () => {
 		collegeGames: undefined,
 		collegeStats: undefined,
 		collegeAwards: undefined,
+		collegeFeats: undefined,
 		messages: undefined,
 		negotiations: undefined,
 		playerFeats: undefined,

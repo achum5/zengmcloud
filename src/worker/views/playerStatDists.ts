@@ -10,6 +10,7 @@ import { validateSeason } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { getPlayerStatsTable, validatePlayerStatType } from "./playerStats.ts";
 import { player } from "../core/index.ts";
+import { collegeStatDists } from "./collegeDists.ts";
 
 const processInputs = (params: RouteParams<"playerStatDists">) => {
 	return {
@@ -18,6 +19,8 @@ const processInputs = (params: RouteParams<"playerStatDists">) => {
 			params.statType,
 			dropdownKeys.statTypesDists,
 		),
+		// The college level's players (collegeDists.ts).
+		college: params.type === "college" && !!g.get("collegeLevel"),
 	};
 };
 
@@ -30,8 +33,12 @@ export default defineView({
 			(inputs.season === g.get("season") &&
 				(updateEvents.has("gameSim") || updateEvents.has("playerMovement"))) ||
 			inputs.season !== prevInputs?.season ||
-			inputs.statType !== prevInputs?.statType
+			inputs.statType !== prevInputs?.statType ||
+			inputs.college !== prevInputs?.college
 		) {
+			if (inputs.college) {
+				return collegeStatDists(inputs.season, inputs.statType);
+			}
 			const playersRaw = await idb.merged.players.getAll(
 				getActiveSeasonSelector(inputs.season),
 			);
@@ -74,6 +81,7 @@ export default defineView({
 			}
 
 			return {
+				college: false as const,
 				season: inputs.season,
 				statsAll,
 				statType: inputs.statType,

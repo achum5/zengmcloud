@@ -269,9 +269,12 @@ const TeamStats = ({
 
 	return (
 		<>
-			{college ? null : (
-				<MoreLinks type="teamStats" page="team_stats" season={season} />
-			)}
+			<MoreLinks
+				type="teamStats"
+				page="team_stats"
+				season={season}
+				college={college}
+			/>
 
 			<DataTable
 				cols={cols}

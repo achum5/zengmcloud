@@ -205,7 +205,12 @@ const PlayerRatings = ({
 
 	return (
 		<>
-			<MoreLinks type="playerRatings" page="player_ratings" season={season} />
+			<MoreLinks
+				type="playerRatings"
+				page="player_ratings"
+				season={season}
+				college={college}
+			/>
 
 			{challengeNoRatings ? (
 				<p className="alert alert-danger d-inline-block">

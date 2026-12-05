@@ -32,15 +32,19 @@ const MoreLinksShown = (
 		| {
 				type: "playerRatings";
 				season: number;
+				// The college level's versions.
+				college?: boolean;
 		  }
 		| {
 				type: "playerStats";
 				season?: number;
 				statType?: string;
+				college?: boolean;
 		  }
 		| {
 				type: "teamStats";
 				season: number;
+				college?: boolean;
 		  }
 		| {
 				type: "freeAgents";
@@ -322,6 +326,43 @@ const MoreLinksShown = (
 				className: "god-mode",
 			});
 		}
+	} else if (props.type === "playerRatings" && props.college) {
+		const { season } = props;
+		links = [
+			{
+				url: ["player_ratings", "college", season],
+				name: "Main Ratings",
+			},
+			{
+				url: ["player_rating_dists", season, "college"],
+				name: "Rating Distributions",
+			},
+		];
+	} else if (props.type === "playerStats" && props.college) {
+		const season = props.season ?? currentSeason;
+		links = [
+			{
+				url: ["player_stats", "college", season],
+				name: "Main Stats",
+			},
+			{
+				url: ["player_stat_dists", season, "perGame", "college"],
+				name: "Stat Distributions",
+			},
+		];
+	} else if (props.type === "teamStats" && props.college) {
+		const { season } = props;
+		links = [
+			{
+				url: ["team_stats", season, "team", "college"],
+				name: "Main Stats",
+			},
+			{
+				url: ["team_stat_dists", season, "college"],
+				name: "Stat Distributions",
+			},
+			{ url: ["league_stats", "college"], name: "League Stats" },
+		];
 	} else if (props.type === "playerRatings") {
 		const { season } = props;
 
@@ -396,6 +437,7 @@ const MoreLinksShown = (
 		];
 	} else if (props.type === "league" && props.college) {
 		links = [
+			{ url: ["league_stats", "college"], name: "League Stats" },
 			{ url: ["history_all", "college"], name: "League History" },
 			{
 				url: ["team_records", "by_team", "all", "college"],

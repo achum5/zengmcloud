@@ -16,8 +16,15 @@ import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
 import { useLocal } from "../util/local.ts";
 import { exemptFromCoarseRatings } from "../../common/coarsenRating.ts";
+import { schoolTid } from "../../common/college.ts";
 
-const PlayerBios = ({ players, season, stats, team }: View<"playerBios">) => {
+const PlayerBios = ({
+	college,
+	players,
+	season,
+	stats,
+	team,
+}: View<"playerBios">) => {
 	useTitleBar({
 		title: "Player Bios",
 		jumpTo: true,
@@ -44,38 +51,115 @@ const PlayerBios = ({ players, season, stats, team }: View<"playerBios">) => {
 		challengeNoRatings,
 		hideRatingsOnesDigitExceptProspects,
 		season: currentSeason,
-		userTid,
+		userSid,
+		userTid: proUserTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"hideRatingsOnesDigitExceptProspects",
 		"season",
+		"userSid",
 		"userTid",
 	]);
+	// The college level (collegePlayers.ts): the school this user coaches.
+	const userTid = college
+		? userSid === undefined
+			? undefined
+			: schoolTid(userSid)
+		: proUserTid;
 
-	const cols = getCols([
-		"Name",
-		"Pos",
-		"stat:jerseyNumber",
-		"Team",
-		"Age",
-		"Height",
-		"Weight",
-		"Mood",
-		"Contract",
-		"Exp",
-		"Country",
-		"College",
-		"Draft Year",
-		"Pick",
-		"Experience",
-		"Ovr",
-		"Pot",
-		...stats.map((stat) => `stat:${stat}`),
-	]);
+	// A college player has a school, a class and an NIL deal where a pro has
+	// a team, a contract, a mood and a draft.
+	const cols = getCols(
+		college
+			? [
+					"Name",
+					"Pos",
+					"Team",
+					"Age",
+					"Height",
+					"Weight",
+					"Class",
+					"Contract",
+					"Country",
+					"Ovr",
+					"Pot",
+					...stats.map((stat) => `stat:${stat}`),
+				]
+			: [
+					"Name",
+					"Pos",
+					"stat:jerseyNumber",
+					"Team",
+					"Age",
+					"Height",
+					"Weight",
+					"Mood",
+					"Contract",
+					"Exp",
+					"Country",
+					"College",
+					"Draft Year",
+					"Pick",
+					"Experience",
+					"Ovr",
+					"Pot",
+					...stats.map((stat) => `stat:${stat}`),
+				],
+		college
+			? {
+					Contract: { title: "NIL", desc: "NIL deal this season" },
+					Team: { title: "School" },
+				}
+			: {},
+	);
 
 	const rows: DataTableRow<"player">[] = players.map((p) => {
 		const showRatings = !challengeNoRatings || p.tid === PLAYER.RETIRED;
-		const college = p.college && p.college !== "" ? p.college : "None";
+		const collegeName = p.college && p.college !== "" ? p.college : "None";
+		const name = wrappedPlayerNameLabels({
+			pid: p.pid,
+			injury: p.injury,
+			season,
+			skills: p.ratings.skills,
+			defaultWatch: p.watch,
+			firstName: p.firstName,
+			firstNameShort: p.firstNameShort,
+			lastName: p.lastName,
+			awards: p.awards,
+			awardsSeason: season,
+			neverShowCountry: true,
+		});
+		const teamLink = (
+			<a
+				href={helpers.leagueUrl([
+					"roster",
+					`${p.stats.abbrev}_${p.stats.tid}`,
+					season,
+				])}
+			>
+				{p.stats.abbrev}
+			</a>
+		);
+		const country = {
+			value: (
+				<a
+					href={helpers.leagueUrl([
+						"frivolities",
+						"most",
+						"country",
+						window.encodeURIComponent(helpers.getCountry(p.born.loc)),
+					])}
+				>
+					<CountryFlag className="me-1" country={p.born.loc} />
+					{p.born.loc}
+				</a>
+			),
+			sortValue: p.born.loc,
+			searchValue: p.born.loc,
+		};
+		const statCells = stats.map((stat) =>
+			helpers.roundStat(p.stats[stat], stat),
+		);
 
 		return {
 			key: p.pid,
@@ -91,91 +175,74 @@ const PlayerBios = ({ players, season, stats, team }: View<"playerBios">) => {
 				p.tid,
 				hideRatingsOnesDigitExceptProspects,
 			),
-			data: [
-				wrappedPlayerNameLabels({
-					pid: p.pid,
-					injury: p.injury,
-					season,
-					skills: p.ratings.skills,
-					defaultWatch: p.watch,
-					firstName: p.firstName,
-					firstNameShort: p.firstNameShort,
-					lastName: p.lastName,
-					awards: p.awards,
-					awardsSeason: season,
-					neverShowCountry: true,
-				}),
-				p.ratings.pos,
-				<a
-					href={helpers.leagueUrl([
-						"frivolities",
-						"most",
-						"jersey_number",
-						p.stats.jerseyNumber,
-					])}
-				>
-					{p.stats.jerseyNumber}
-				</a>,
-				<a
-					href={helpers.leagueUrl([
-						"roster",
-						`${p.stats.abbrev}_${p.stats.tid}`,
-						season,
-					])}
-				>
-					{p.stats.abbrev}
-				</a>,
-				p.age,
-				wrappedHeight(p.hgt),
-				wrappedWeight(p.weight),
-				wrappedMood({
-					defaultType:
-						p.tid === PLAYER.FREE_AGENT || p.tid === PLAYER.UNDRAFTED
-							? "user"
-							: "current",
-					maxWidth: true,
-					p,
-				}),
-				p.contract.amount > 0 ? wrappedContractAmount(p) : null,
-				p.contract.amount > 0 && season === currentSeason
-					? wrappedContractExp(p)
-					: null,
-				{
-					value: (
-						<>
-							<a
-								href={helpers.leagueUrl([
-									"frivolities",
-									"most",
-									"country",
-									window.encodeURIComponent(helpers.getCountry(p.born.loc)),
-								])}
-							>
-								<CountryFlag className="me-1" country={p.born.loc} />
-								{p.born.loc}
-							</a>
-						</>
-					),
-					sortValue: p.born.loc,
-					searchValue: p.born.loc,
-				},
-				<a
-					href={helpers.leagueUrl([
-						"frivolities",
-						"most",
-						"college",
-						window.encodeURIComponent(college),
-					])}
-				>
-					{college}
-				</a>,
-				p.draft.year,
-				p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : null,
-				p.experience,
-				showRatings ? p.ratings.ovr : null,
-				showRatings ? p.ratings.pot : null,
-				...stats.map((stat) => helpers.roundStat(p.stats[stat], stat)),
-			],
+			data: college
+				? [
+						name,
+						p.ratings.pos,
+						teamLink,
+						p.age,
+						wrappedHeight(p.hgt),
+						wrappedWeight(p.weight),
+						(p as any).classLabel,
+						{
+							value:
+								(p as any).nil === undefined
+									? null
+									: helpers.formatCurrency((p as any).nil / 1000, "M"),
+							sortValue: (p as any).nil ?? 0,
+						},
+						country,
+						showRatings ? p.ratings.ovr : null,
+						showRatings ? p.ratings.pot : null,
+						...statCells,
+					]
+				: [
+						name,
+						p.ratings.pos,
+						<a
+							href={helpers.leagueUrl([
+								"frivolities",
+								"most",
+								"jersey_number",
+								p.stats.jerseyNumber,
+							])}
+						>
+							{p.stats.jerseyNumber}
+						</a>,
+						teamLink,
+						p.age,
+						wrappedHeight(p.hgt),
+						wrappedWeight(p.weight),
+						wrappedMood({
+							defaultType:
+								p.tid === PLAYER.FREE_AGENT || p.tid === PLAYER.UNDRAFTED
+									? "user"
+									: "current",
+							maxWidth: true,
+							p,
+						}),
+						p.contract.amount > 0 ? wrappedContractAmount(p) : null,
+						p.contract.amount > 0 && season === currentSeason
+							? wrappedContractExp(p)
+							: null,
+						country,
+						<a
+							href={helpers.leagueUrl([
+								"frivolities",
+								"most",
+								"college",
+								window.encodeURIComponent(collegeName),
+							])}
+						>
+							{collegeName}
+						</a>,
+						p.draft.year,
+						p.draft.round > 0 ? `${p.draft.round}-${p.draft.pick}` : null,
+						p.experience,
+						showRatings ? p.ratings.ovr : null,
+						showRatings ? p.ratings.pot : null,
+						...statCells,
+					],
 			classNames: {
 				"table-danger": p.hof,
 				"table-info": p.stats.tid === userTid,
@@ -186,7 +253,7 @@ const PlayerBios = ({ players, season, stats, team }: View<"playerBios">) => {
 	return (
 		<>
 			<p>
-				Players on your team are{" "}
+				Players {college ? "at your school" : "on your team"} are{" "}
 				<span className="text-info">highlighted in blue</span>. Players in the
 				Hall of Fame are <span className="text-danger">highlighted in red</span>
 				.

@@ -8,7 +8,8 @@ import { toWorker } from "../util/toWorker.ts";
 import { getCols } from "../../common/getCols.ts";
 import { useLocal } from "../util/local.ts";
 import { useAction } from "../util/useAction.ts";
-import type { View } from "../../common/types.ts";
+import type { SchoolInfo, View } from "../../common/types.ts";
+import { sidOfTid } from "../../common/college.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { wrappedAgeAtDeath } from "../components/AgeAtDeath.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
@@ -225,6 +226,37 @@ const ExportButton = ({ season }: { season: number }) => {
 	);
 };
 
+// A pick's school: a link to the school he left, as it was his last season
+// there, or the name a player from before the college level came with.
+export const collegeCell = (
+	p: { college?: string; collegeTid?: number; draft: { year: number } },
+	schoolInfoCache: SchoolInfo[],
+) => {
+	const school =
+		p.collegeTid === undefined
+			? undefined
+			: schoolInfoCache[sidOfTid(p.collegeTid)];
+	if (school) {
+		return {
+			value: (
+				<a
+					href={helpers.leagueUrl([
+						"roster",
+						`${school.abbrev}_${p.collegeTid}`,
+						p.draft.year,
+					])}
+					title={`${school.region} ${school.name}`}
+				>
+					{school.abbrev}
+				</a>
+			),
+			sortValue: school.abbrev,
+			searchValue: `${school.abbrev} ${school.region} ${school.name}`,
+		};
+	}
+	return p.college ?? null;
+};
+
 const DraftHistory = ({
 	players,
 	season,
@@ -234,17 +266,23 @@ const DraftHistory = ({
 }: View<"draftHistory">) => {
 	const {
 		challengeNoRatings,
+		collegeLevel,
 		draftType,
+		schoolInfoCache,
 		userTid,
 		teamInfoCache,
 		startingSeason,
 	} = useLocal([
 		"challengeNoRatings",
+		"collegeLevel",
 		"draftType",
+		"schoolInfoCache",
 		"userTid",
 		"teamInfoCache",
 		"startingSeason",
 	]);
+	// A league with the college level: each pick's school.
+	const showCollege = !!collegeLevel && schoolInfoCache.length > 0;
 
 	const noDraft = draftType === "freeAgents";
 
@@ -292,7 +330,7 @@ const DraftHistory = ({
 	const superCols = [
 		{
 			title: "",
-			colspan: redraft ? 4 : 3,
+			colspan: (redraft ? 4 : 3) + (showCollege ? 1 : 0),
 		},
 		{
 			title: noDraft ? "As Prospect" : "At Draft",
@@ -317,6 +355,7 @@ const DraftHistory = ({
 		...(redraft ? ["Redraft"] : []),
 		"Name",
 		"Pos",
+		...(showCollege ? ["College"] : []),
 		"Team",
 		"Age",
 		"Ovr",
@@ -461,6 +500,7 @@ const DraftHistory = ({
 					: []),
 				nameCell,
 				p.pos,
+				...(showCollege ? [collegeCell(p, schoolInfoCache)] : []),
 				wrappedDraftAbbrev(
 					{
 						originalTid: p.draft.originalTid,

@@ -690,6 +690,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["player_rating_dists"],
+				collegePath: ["player_rating_dists", "current", "college"],
 				text: "Player Rating Distributions",
 			},
 			{
@@ -698,6 +699,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["player_stats"],
+				collegePath: ["player_stats", "college"],
 				text: "Player Stats",
 			},
 			{
@@ -706,6 +708,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["player_stat_dists"],
+				collegePath: ["player_stat_dists", "current", "perGame", "college"],
 				text: "Player Stat Distributions",
 			},
 			{
@@ -732,6 +735,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["player_bios"],
+				collegePath: ["player_bios", "college"],
 				text: "Player Bios",
 			},
 			{
@@ -756,6 +760,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["team_stats"],
+				collegePath: ["team_stats", "current", "team", "college"],
 				text: "Team Stats",
 			},
 			{
@@ -764,6 +769,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["team_stat_dists"],
+				collegePath: ["team_stat_dists", "current", "college"],
 				text: "Team Stat Distributions",
 			},
 			{
@@ -780,6 +786,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["league_stats"],
+				collegePath: ["league_stats", "college"],
 				text: "League Stats",
 			},
 			{
@@ -797,6 +804,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["player_feats"],
+				collegePath: ["player_feats", "college"],
 				text: "Statistical Feats",
 			},
 			{

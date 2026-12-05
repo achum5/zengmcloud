@@ -7,8 +7,10 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { useLocal } from "../util/local.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const PlayerFeats = ({
+	college,
 	feats,
 	quarterLengthFactor,
 	season,
@@ -33,18 +35,27 @@ const PlayerFeats = ({
 			view: "playerFeats",
 		},
 	});
-	const { userTid } = useLocal(["userTid"]);
+	const { userSid, userTid: proUserTid } = useLocal(["userSid", "userTid"]);
+	// The college level's: the school this user coaches.
+	const userTid = college
+		? userSid === undefined
+			? undefined
+			: schoolTid(userSid)
+		: proUserTid;
 
-	const cols = getCols([
-		"Name",
-		"Pos",
-		"Team",
-		...stats.map((stat) => `stat:${stat}`),
-		"Opp",
-		"Result",
-		"Season",
-		"Type",
-	]);
+	const cols = getCols(
+		[
+			"Name",
+			"Pos",
+			"Team",
+			...stats.map((stat) => `stat:${stat}`),
+			"Opp",
+			"Result",
+			"Season",
+			"Type",
+		],
+		college ? { Team: { title: "School" } } : {},
+	);
 
 	const rows: DataTableRow<"player">[] = feats.map((p) => {
 		const result = `${p.result} ${p.score}`;
@@ -99,7 +110,9 @@ const PlayerFeats = ({
 				p.type === "allStar"
 					? "All-Star"
 					: p.type === "playoffs"
-						? "Playoffs"
+						? college
+							? "Postseason"
+							: "Playoffs"
 						: "Regular season",
 			],
 			classNames: {
@@ -179,10 +192,13 @@ const PlayerFeats = ({
 						points, {scaleMinimum(25)} rebounds, {scaleMinimum(20)} assists,{" "}
 						{scaleMinimum(10)} steals, {scaleMinimum(10)} blocks, or{" "}
 						{scaleMinimum(10)} threes
-						{quarterLengthFactor !== 1
-							? " (cutoffs are scaled due to a non-default period length)"
-							: null}
-						. Statistical feats from your players are{" "}
+						{college
+							? " (cutoffs are scaled to a 40 minute game)"
+							: quarterLengthFactor !== 1
+								? " (cutoffs are scaled due to a non-default period length)"
+								: null}
+						. Statistical feats from{" "}
+						{college ? "players at your school" : "your players"} are{" "}
 						<span className="text-info">highlighted in blue</span>.
 					</p>
 				),

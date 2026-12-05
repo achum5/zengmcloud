@@ -70,6 +70,7 @@ import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { migrate78 } from "./migrations/78/migrate.ts";
 import { migrate80 } from "./migrations/80/migrate.ts";
 import { migrate81 } from "./migrations/81/migrate.ts";
+import { collegeFeatsOf } from "../core/collegeLevel/feats.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -168,6 +169,12 @@ export interface LeagueDB extends DBSchema {
 	collegeAwards: {
 		key: number;
 		value: Awards;
+	};
+	// College statistical feats (collegeLevel/feats.ts), like playerFeats.
+	collegeFeats: {
+		key: number;
+		value: PlayerFeat;
+		autoIncrementKeyPath: "fid";
 	};
 	// Transparent results of multiplayer free-agency board days (keyed by
 	// `${season}-${daysLeft}`). Synced like any other store.
@@ -818,6 +825,14 @@ const createCollegeAwardsStore = (db: IDBPDatabase<LeagueDB>) => {
 	});
 };
 
+// College statistical feats.
+const createCollegeFeatsStore = (db: IDBPDatabase<LeagueDB>) => {
+	db.createObjectStore("collegeFeats", {
+		keyPath: "fid",
+		autoIncrement: true,
+	});
+};
+
 // The college level's stores (collegeLevel/).
 const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("schools", {
@@ -849,6 +864,7 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 		unique: false,
 	});
 	createCollegeAwardsStore(db);
+	createCollegeFeatsStore(db);
 };
 
 // Only players who are still owed money by a team that released them have owedByTids, so this index is only those, which is what payroll needs
@@ -2027,6 +2043,19 @@ const migrate = async ({
 
 	if (oldVersion < 88 && oldVersion >= 83) {
 		createCollegeAwardsStore(db);
+	}
+
+	// College feats, from the box scores still kept.
+	if (oldVersion < 89 && oldVersion >= 83) {
+		createCollegeFeatsStore(db);
+		const featsStore = transaction.objectStore("collegeFeats");
+		for await (const { value: game } of transaction.objectStore(
+			"collegeGames",
+		)) {
+			for (const feat of collegeFeatsOf(game)) {
+				await featsStore.add(feat as PlayerFeat);
+			}
+		}
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

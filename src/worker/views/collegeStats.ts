@@ -8,6 +8,7 @@ import {
 	type SchoolSeason,
 } from "../../common/collegeTypes.ts";
 import {
+	PHASE,
 	PLAYER,
 	PLAYER_STATS_TABLES,
 	TEAM_STATS_TABLES,
@@ -374,9 +375,13 @@ const totalsFromBoxScores = async (season: number) => {
 export const collegeTeamStats = async ({
 	season,
 	teamOpponent,
+	bornByPid,
 }: {
 	season: number;
 	teamOpponent: "team" | "opponent" | "advanced";
+	// Birth years of everyone who played, if already read (League Stats
+	// reads them once for every season).
+	bornByPid?: Map<number, number>;
 }) => {
 	const statsTable = TEAM_STATS_TABLES[teamOpponent]!;
 	const stats = statsTable.stats as TeamStatAttr[];
@@ -391,13 +396,15 @@ export const collegeTeamStats = async ({
 	// Average age of the players who played for each school.
 	const ages = new Map<number, number[]>();
 	const statRows = await seasonStatRows(season);
-	const born = new Map(
-		(
-			await idb.merged.players.getAll({
-				pids: statRows.map((row) => row.pid),
-			})
-		).map((p) => [p.pid, p.born.year]),
-	);
+	const born =
+		bornByPid ??
+		new Map(
+			(
+				await idb.merged.players.getAll({
+					pids: statRows.map((row) => row.pid),
+				})
+			).map((p) => [p.pid, p.born.year]),
+		);
 	for (const row of statRows) {
 		const year = born.get(row.pid);
 		if (year !== undefined && row.gp > 0) {
@@ -489,3 +496,90 @@ export const collegeTeamStats = async ({
 		usePts: false,
 	};
 };
+
+// League Stats: each college season's average school (or one school's
+// seasons), as the pro page shows each season's average team.
+export const collegeLeagueStats = async ({
+	team,
+	teamOpponent,
+}: {
+	// A school, or every school.
+	team: number | "college";
+	teamOpponent: "team" | "opponent" | "advanced";
+}) => {
+	const lastSeason =
+		g.get("phase") >= 0 && g.get("phase") < PHASE.REGULAR_SEASON
+			? g.get("season") - 1
+			: g.get("season");
+	const firstSeason = Math.max(
+		g.get("startingSeason"),
+		g.get("collegeDraftFrom") ?? -Infinity,
+	);
+
+	// Everyone who has played college ball, read once for their ages.
+	const pids = new Set<number>();
+	for (let season = firstSeason; season <= lastSeason; season++) {
+		for (const row of await seasonStatRows(season)) {
+			pids.add(row.pid);
+		}
+	}
+	const bornByPid = new Map<number, number>();
+	for (const p of await idb.merged.players.getAll({ pids: [...pids] })) {
+		bornByPid.set(p.pid, p.born.year);
+	}
+
+	const statsTable = TEAM_STATS_TABLES[teamOpponent]!;
+	const stats = (statsTable.stats as string[]).filter(
+		(stat) => !COLLEGE_LEAGUE_STATS_IGNORE.includes(stat),
+	);
+
+	const seasons = [];
+	for (let season = firstSeason; season <= lastSeason; season++) {
+		const output = await collegeTeamStats({ season, teamOpponent, bornByPid });
+		let row: Record<string, number> | undefined;
+		if (team === "college") {
+			row = output.averages;
+		} else {
+			const t = output.teams.find((t) => t.tid === team);
+			if (t) {
+				row = {
+					...(t.stats as Record<string, number>),
+					won: t.seasonAttrs.won,
+					lost: t.seasonAttrs.lost,
+					winp: t.seasonAttrs.winp,
+					avgAge: t.seasonAttrs.avgAge ?? Number.NaN,
+				};
+			}
+		}
+		if (row) {
+			seasons.push({
+				season,
+				numTeams: output.teams.length,
+				stats: { ...row, tied: 0, otl: 0 } as Record<string, number | number[]>,
+			});
+		}
+	}
+
+	// (The pro page's superCols count the stats it doesn't drop.)
+	const superCols = helpers.deepCopy(statsTable.superCols);
+	const dropped = statsTable.stats.length - stats.length;
+	if (superCols?.[0] && dropped > 0) {
+		superCols[0].colspan -= dropped;
+	}
+
+	return {
+		college: true as const,
+		playoffs: "regularSeason" as const,
+		seasons,
+		stats,
+		superCols,
+		team,
+		teamOpponent,
+		ties: false,
+		otl: false,
+		usePts: false,
+	};
+};
+
+// As teamStats.ts ignoreStats.
+const COLLEGE_LEAGUE_STATS_IGNORE = ["mov", "pw", "pl"];

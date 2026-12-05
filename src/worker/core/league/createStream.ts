@@ -327,6 +327,7 @@ export const shouldCatchUpFacesOnCreate = ({
 const PRIMARY_KEYS_TO_DELETE: Record<string, string> = {
 	messages: "mid",
 	playerFeats: "fid",
+	collegeFeats: "fid",
 	scheduledEvents: "id",
 	teamSeasons: "rid",
 	teamStats: "rid",
