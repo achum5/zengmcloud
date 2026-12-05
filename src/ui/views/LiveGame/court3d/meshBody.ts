@@ -1485,10 +1485,10 @@ export const ownArm = (l: Limb, upper: number, fore: number): Limb => {
 // HIS NECK UNDER HIS HEAD (the court's own head, drawn over him - see
 // figure.ts drawHead): up into it, so far short of its middle (head radii),
 // not stopping under his jaw - side on, his head sits on it rather than
-// perched on the end of it - and so much thicker than the mesh's own, under
-// a head drawn as big as his is.
+// perched on the end of it - and so much as thick as the mesh's own: a
+// little under, as a man's neck is under his head (see poses.ts ATHLETE).
 const NECK_UNDER = 0.2;
-const NECK_GIRTH = 1.2;
+const NECK_GIRTH = 0.95;
 export const poseBones = (
 	sk: Skeleton,
 	body: Body,

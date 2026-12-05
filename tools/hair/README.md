@@ -114,7 +114,7 @@ its root, then toward its cut's gravity (`flare`, `over`, `lean`), lying
 on a shell over the skull (`vol`) and snapped to it on top, steered round
 his face (`frame`, `tuck`), stopped by his neck and shoulders (a body
 proxy) and ending at the cut's `to` (faces.js y; chin 200, shoulders ~380),
-`ragged` and `flip` at the ends. `wave` / `curl` bend whole locks together;
+`ragged` and `flip` at the ends (its numbers as laid on the old, bigger-headed build: `on_body` takes lengths below his chin and the body proxy onto today's; a pack that hangs past 512 units writes "HCD3"). `wave` / `curl` bend whole locks together;
 `fringe`, `part`, `side`/`sweep`, `swoop`, `lockover` and `tail` (a
 ponytail: a ring of cards round its axis; CARD_FILES `tied`, cut short at
 the nape) make each cut its own. Points out past 1.15 are hanging: in

@@ -53,9 +53,24 @@ def azim(p):
 
 # HIS BODY, as far as his hair cares (the same in the turntable - tt.ts
 # `body`): his neck, leaning back as it goes down; his shoulders and back,
-# a rounded box under it.
-NECK = dict(top=np.array([0.0, 57.0, -10.0]), r=85.0, lean=0.25)
-TORSO = dict(c=np.array([0.0, 640.0, -40.0]), r=np.array([370.0, 310.0, 160.0]), p=2.6)
+# a rounded box under it. Its numbers (and the cuts' lengths below his chin)
+# are as first laid on the court's old cartoon build, his head 0.084 of his
+# height (OLD); `on_body` takes them onto today's (poses.ts ATHLETE `head`,
+# `neck`; meshBody.ts NECK_GIRTH): his head smaller on the same body, so in
+# these units his neck and shoulders are bigger and further down.
+OLD = dict(head=0.084, neck=0.056, girth=1.2)
+NOW = dict(head=0.0525, neck=0.056, girth=0.95)
+UNIT = 400.0 / 2.45  # (units a head radius: crown to chin 400, 2.45 of them)
+JOINT = 0.15 * UNIT  # (his head's joint so far under its middle)
+GROW = OLD['head'] / NOW['head']
+def on_body(y):
+    # (How far down him a point of his body is: below his chin, the same
+    # way down his body, not his head - his chin and up, as it is.)
+    hR = (y - JOINT) / UNIT * OLD['head'] - (OLD['neck'] + OLD['head'])
+    b = JOINT + UNIT * (hR + NOW['neck'] + NOW['head']) / NOW['head']
+    return y + (b - y) * sm(230.0, 300.0, y)
+NECK = dict(top=np.array([0.0, 57.0, -10.0]), r=85.0 * GROW * NOW['girth'] / OLD['girth'], lean=0.25)
+TORSO = dict(c=np.array([0.0, on_body(640.0), -40.0 * GROW]), r=np.array([370.0, 310.0, 160.0]) * GROW, p=2.6)
 def neck_push(q, pad):
     ax = np.array([0.0, math.cos(NECK['lean']), -math.sin(NECK['lean'])])
     v = q - NECK['top']; t = v @ ax
@@ -90,7 +105,8 @@ def hairline(az):
     xs, ys = zip(*HAIRLINE)
     return float(np.interp(az, xs, ys))
 
-# THE CUTS. Lengths are y of the ends (his chin 200, his shoulders ~350-450).
+# THE CUTS. Lengths are y of the ends (his chin 200, his shoulders ~350-450
+# as laid on the old build: see on_body).
 BASE = dict(top=14.0, side=10.0, vol=12.0, flare=0.08, to=420.0, front=0.0, ragged=14.0, flip=0.0, wave=(0.0, 90.0), curl=0.0,
             frame=62.0, tuck=False, over=0.0, tail=None, fringe=None, part=None, whorl=[0, -205, 80],
             sweep=0.0, fall=0.45, back=0.0, space=19.0, width=34.0, widen=1.5, tiles=[0, 1, 2, 3], rows=(16, 9, 6),
@@ -207,7 +223,7 @@ def ends_y(az, rank):
     # (Where it is cut: at his back `to`, at his face `to + front`;
     # uneven by `ragged`; the layer under a little shorter.)
     k = sm(60, 170, az)
-    y = cut['to'] + cut['front'] * (1 - k)
+    y = on_body(cut['to'] + cut['front'] * (1 - k))
     return y + rng.uniform(-1, 1) * cut['ragged'] - (14 if rank else 0)
 
 def frame_az(y):
@@ -263,12 +279,12 @@ def fall(q, d, to, rank, x_side, face=True, tail=None):
             ge = g.copy()
             if q[1] > -20:
                 rad = np.array([q[0], 0.0, q[2] - C[2]]); rl = np.linalg.norm(rad)
-                if rl > 1: ge = ge + rad / rl * cut['flare'] * (1 - sm(200, 450, q[1]))
+                if rl > 1: ge = ge + rad / rl * cut['flare'] * (1 - sm(200, on_body(450.0), q[1]))
                 if q[1] > 150 and ov and azim(q) < 140:
                     ge = ge + np.array([0.0, 0.0, 0.3 * ov])
                 if cut['lean'] and q[1] > 60:
                     # (All of it toward the one shoulder.)
-                    ge = ge + np.array([cut['lean'] * (1 - sm(150, 320, q[1])), 0.0, 0.0])
+                    ge = ge + np.array([cut['lean'] * (1 - sm(150, on_body(320.0), q[1])), 0.0, 0.0])
             ge = unit(ge)
             st = cut['stiff'] + (0.93 - cut['stiff']) * (1 - sm(0, 50, walked))
             d = unit(d * st + ge * (1 - st))
@@ -377,7 +393,7 @@ def tail_paths():
     # behind him - a round lock of hair: cards round it, full out of the
     # band, narrowing to its end.
     tl = cut['tail']; T = np.array(tl['at'])
-    A = np.array([q for q, w in fall(T + np.array([0, -4.0, -8.0]), unit(np.array([0, -0.35, -1.0])), tl['to'], 0, 1.0, face=False)])
+    A = np.array([q for q, w in fall(T + np.array([0, -4.0, -8.0]), unit(np.array([0, -0.35, -1.0])), on_body(tl['to']), 0, 1.0, face=False)])
     A = np.r_[[T], A]
     seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(A, axis=0), axis=1))]; L = seg[-1]
     def rad(s):
@@ -430,7 +446,7 @@ def ends_y(az, rank):
     # (Where it is cut: at his back `to`, at his face `to + front`;
     # uneven by `ragged`; the layer under a little shorter.)
     k = sm(60, 170, az)
-    y = cut['to'] + cut['front'] * (1 - k)
+    y = on_body(cut['to'] + cut['front'] * (1 - k))
     return y + rng.uniform(-1, 1) * cut['ragged'] - (14 if rank else 0)
 
 def shape(path, axis):

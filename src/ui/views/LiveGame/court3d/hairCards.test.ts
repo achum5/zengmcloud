@@ -90,7 +90,7 @@ describe("hair cards", () => {
 					// (Off his skull, never in it; the cut no taller than a
 					// high top - but long hair hanging down to his back.)
 					expect(L.pts[o + 3]!).toBeGreaterThanOrEqual(0);
-					expect(L.pts[o + 3]!).toBeLessThan(L.pts[o + 6]! > 1.15 ? 500 : 120);
+					expect(L.pts[o + 3]!).toBeLessThan(L.pts[o + 6]! > 1.15 ? 1000 : 120);
 					expect(L.pts[o + 4]!).toBeGreaterThanOrEqual(0);
 					expect(L.pts[o + 4]!).toBeLessThanOrEqual(1);
 					expect(L.pts[o + 5]!).toBeGreaterThanOrEqual(0);

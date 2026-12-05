@@ -14,14 +14,18 @@ cut = cards['cut']
 atlas = sys.argv[4] if len(sys.argv) > 4 else cut
 
 # --- cards: "HCD1", lods, tiles; per lod: cards, rows, across; vertices int16 x6
-b = bytearray(b'HCD2')
+# (Long hair hanging far down him: how far off his skull at half the
+# steps, "HCD3", where 64ths of a unit would not reach.)
+far = max(abs(vv[3]) for l in cards['lods'] for c in l['cards'] for vv in c) * 64 > 32767
+HH = 32 if far else 64
+b = bytearray(b'HCD3' if far else b'HCD2')
 b += struct.pack('<HH', len(cards['lods']), cards['tiles'])
 for l in cards['lods']:
     b += struct.pack('<HBB', len(l['cards']), l['rows'], l['across'])
     v = np.array([vv for c in l['cards'] for vv in c], np.float64)
     q = np.empty((len(v), 7), np.int16)
     q[:, 0:3] = np.round(np.clip(v[:, 0:3], -1, 1) * 32767)
-    q[:, 3] = np.round(np.clip(v[:, 3] * 64, -32767, 32767))
+    q[:, 3] = np.round(np.clip(v[:, 3] * HH, -32767, 32767))
     q[:, 4] = np.round(np.clip(v[:, 4] / cards['tiles'], 0, 1) * 32767)
     q[:, 5] = np.round(np.clip(v[:, 5], 0, 1) * 32767)
     q[:, 6] = np.round(np.clip(v[:, 6], 0, 1.95) * 16384)
