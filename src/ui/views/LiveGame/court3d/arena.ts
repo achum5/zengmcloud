@@ -30,6 +30,14 @@ import {
 import { cardOnlyOnceSent, drawable } from "./letGo.ts";
 import { sliced } from "./slices.ts";
 import {
+	CROWD_LAG_N,
+	FAN_PACE,
+	fanLagOf,
+	fanPaceOf,
+	seatUnits,
+	wavingAt,
+} from "./crowdLag.ts";
+import {
 	clapShare,
 	type HouseNight,
 	houseEnergy,
@@ -2394,6 +2402,31 @@ const chairDepth = (cam: Camera, f: Courtside["fans"][number]): number => {
 	}
 	return d;
 };
+// The way a courtside fan is, at his own pace (as bowlGl.ts FAN_POSE has the
+// bowl's): his end's crowd as it was however quick he is, up if he is keen
+// enough, waving and clapping on his own clock (`hand`: his team just
+// scored).
+const courtsideFanWay = (
+	f: Courtside["fans"][number],
+	lag: Float32Array,
+	now: number,
+	hand: boolean,
+) => {
+	const [quick, u, when, more] = seatUnits(f.cell);
+	const pace = fanPaceOf(u);
+	const block = f.end === undefined ? 0 : 1 + f.end;
+	const i = (block * CROWD_LAG_N + fanLagOf(quick)) * 4;
+	const arms = Math.round(lag[i + 1]!);
+	const stood = f.rise < lag[i]! * (f.home ? 0.95 : 0.4);
+	const waving = wavingAt(arms, now / 1000, pace, when, more);
+	const beat = (now / 1000) * pace * FAN_PACE.clapHz + when;
+	return {
+		stood,
+		waving,
+		still: !waving && (arms === 4 || arms === -1),
+		clapped: hand && beat - Math.floor(beat) < 0.5,
+	};
+};
 // Each frame: the steps, then the people - the furthest first.
 // (`up`: how far up the building is - this end of it, or the side - 0 to
 // 1: the home fans up first, most of them by the time it is all the way;
@@ -2418,6 +2451,10 @@ export const drawCourtside = (
 	// unseen, or as the page's drawing always has - or nobody till they are:
 	// see Courtside.ready.)
 	paintNow = true,
+	// The crowd a moment ago, and before that (see scene.ts crowdLagAt):
+	// each of them up, waving and clapping at his own pace, as the bowl's
+	// fans are.
+	lag?: Float32Array,
 ) => {
 	c.ready(built, paintNow);
 	const pics = c.pics(built);
@@ -2467,6 +2504,17 @@ export const drawCourtside = (
 		if (p.x + w < 0 || p.x - w > cam.viewW || p.y < 0 || p.y - h > cam.viewH) {
 			continue;
 		}
+		const way = lag
+			? courtsideFanWay(f, lag, now, clapping(f.home))
+			: {
+					stood: f.rise < up(f.end) * (f.home ? 0.95 : 0.4),
+					waving:
+						wave(f.end) && Math.floor(now / WAVE_MS + f.rise * 7) % 2 === 1,
+					still: still(f.end),
+					clapped:
+						clapping(f.home) &&
+						Math.floor(now / CLAP_MS + f.rise * 5) % 2 === 1,
+				};
 		placed.push({
 			d:
 				built && !behind
@@ -2476,11 +2524,7 @@ export const drawCourtside = (
 			y: p.y,
 			k: p.k,
 			cell: behind ? f.back! : f.cell,
-			stood: f.rise < up(f.end) * (f.home ? 0.95 : 0.4),
-			waving: wave(f.end) && Math.floor(now / WAVE_MS + f.rise * 7) % 2 === 1,
-			still: still(f.end),
-			clapped:
-				clapping(f.home) && Math.floor(now / CLAP_MS + f.rise * 5) % 2 === 1,
+			...way,
 		});
 	}
 	for (const p of built ? [] : c.props) {

@@ -822,6 +822,154 @@ const animOf = (floor: string, v: number, off: boolean): AnimName => {
 	return v < 4.5 ? "walk" : v < 9 ? "jog" : v < 15 ? "run" : "sprint";
 };
 
+// IN FOR THE BOARD (see THE BOARD): the man the game gives the offensive
+// board to stood out on the floor as it went up, where NBA ones mostly are
+// not (NBA tracking, half-court misses: the nearest of his five to the rim
+// at the release 49% of the time, out past 22 ft 10%; ours, the game
+// picking him by his ratings, 25% and 41% - so his boards came down 12+
+// ft out 36% of the time to the NBA's 19%). Off the ball, nothing to do
+// with it for a beat before the shot, he creeps in as a crasher does - his
+// man with him - so it goes up with him nearer it. Only the floor's frames
+// before the shot: nothing the game decides moves.
+// (Out past this from the rim (ft) at the release; in to no nearer than
+// this, no more than this; over up to this long before it (ms), no less
+// than this, from this long after he last had it or set a screen; no
+// faster than this on top of how he was going (ft/s), nor up within this
+// of another man (ft) - his man, within this of him as it begins, with
+// him.)
+const CREEP_FROM = 15;
+const CREEP_TO = 10;
+const CREEP_MOST = 12;
+const CREEP_MS = 1600;
+const CREEP_LEAST = 600;
+const CREEP_AFTER = 300;
+const CREEP_PACE = 8;
+const CREEP_APART = 3;
+const CREEP_HIS = 8;
+const creepIn = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+	inWin: TapeFrame[],
+	times: number[],
+): void => {
+	const R = win.release;
+	if (win.lose || win.made) {
+		return;
+	}
+	const bb = boardBall(tl.ball, win.team, R, win.shooter);
+	const trR = bb ? tl.tracks.get(bb.r) : undefined;
+	if (!bb || !trR || trR.team !== win.team || bb.top - R > BOARD_MOST) {
+		return;
+	}
+	const last = inWin.length - 1;
+	const k = inWin[last]!.p.findIndex((q) => q[0] === bb.r);
+	if (k < 0 || times[last]! < R - 1) {
+		return;
+	}
+	const rim = { x: rimX(win.team), y: COURT_H / 2 };
+	const P = { x: inWin[last]!.p[k]![1], y: inWin[last]!.p[k]![2] };
+	const dR = Math.hypot(P.x - rim.x, P.y - rim.y);
+	if (dR <= CREEP_FROM) {
+		return;
+	}
+	// (From when: a beat after he last had it, or last set a screen.)
+	let t0 = Math.max(times[0]!, R - CREEP_MS);
+	for (let j = 0; j <= last; j++) {
+		const f = inWin[j]!;
+		if (f.b[3] === bb.r || f.p[k]![4] === "screen") {
+			t0 = Math.max(t0, times[j]! + CREEP_AFTER);
+		}
+	}
+	const span = R - t0;
+	if (span < CREEP_LEAST) {
+		return;
+	}
+	const j0 = times.findIndex((t) => t >= t0);
+	// His man: the nearest of theirs as it begins, not the man on the ball.
+	const holder0 = inWin[j0]!.b[3];
+	const hk = inWin[j0]!.p.findIndex((q) => q[0] === holder0);
+	let his = -1;
+	let hisD = CREEP_HIS;
+	inWin[j0]!.p.forEach((q, j) => {
+		if (j === k || tl.tracks.get(q[0])?.team === win.team) {
+			return;
+		}
+		const m = inWin[j0]!.p[k]!;
+		const d = Math.hypot(q[1] - m[1], q[2] - m[2]);
+		if (d < hisD) {
+			hisD = d;
+			his = j;
+		}
+	});
+	if (his >= 0 && hk >= 0) {
+		const h = inWin[j0]!.p[hk]!;
+		const q = inWin[j0]!.p[his]!;
+		let onBall = Infinity;
+		inWin[j0]!.p.forEach((o, j) => {
+			if (tl.tracks.get(o[0])?.team !== win.team) {
+				onBall = Math.min(onBall, Math.hypot(o[1] - h[1], o[2] - h[2]));
+			}
+		});
+		if (Math.hypot(q[1] - h[1], q[2] - h[2]) <= onBall + 1e-6) {
+			his = -1;
+		}
+	}
+	const S = Math.min(CREEP_MOST, dR - CREEP_TO, (CREEP_PACE * span) / 1000);
+	const u = { x: (rim.x - P.x) / dR, y: (rim.y - P.y) / dR };
+	// (As far in as keeps him off every other man the whole way - a third
+	// less each try.)
+	const moved = (j: number, by: number) =>
+		j < j0 ? 0 : by * ease(Math.min(1, (times[j]! - t0) / span));
+	const clear = (by: number) => {
+		for (let j = j0; j <= last; j++) {
+			const f = inWin[j]!;
+			const m = moved(j, by);
+			const me = { x: f.p[k]![1] + u.x * m, y: f.p[k]![2] + u.y * m };
+			if (!(me.x > 1 && me.x < COURT_W - 1 && me.y > 1 && me.y < COURT_H - 1)) {
+				return false;
+			}
+			for (let q = 0; q < f.p.length; q++) {
+				if (q === k) {
+					continue;
+				}
+				const o = f.p[q]!;
+				const om = q === his ? m : 0;
+				const d = Math.hypot(o[1] + u.x * om - me.x, o[2] + u.y * om - me.y);
+				const was = Math.hypot(o[1] - f.p[k]![1], o[2] - f.p[k]![2]);
+				if (d < Math.min(CREEP_APART, was)) {
+					return false;
+				}
+				if (q !== his && his >= 0) {
+					const h = f.p[his]!;
+					const hx = h[1] + u.x * m;
+					const hy = h[2] + u.y * m;
+					const dh = Math.hypot(o[1] - hx, o[2] - hy);
+					const wasH = Math.hypot(o[1] - h[1], o[2] - h[2]);
+					if (dh < Math.min(CREEP_APART, wasH)) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	};
+	let by = S;
+	while (by >= 2 && !clear(by)) {
+		by *= 2 / 3;
+	}
+	if (by < 2) {
+		return;
+	}
+	for (let j = j0; j <= last; j++) {
+		const m = moved(j, by);
+		for (const q of his >= 0 ? [k, his] : [k]) {
+			const row = inWin[j]!.p[q]!;
+			row[1] += u.x * m;
+			row[2] += u.y * m;
+		}
+	}
+};
+
 // (What comes with the shot begins no sooner than this before it, ms: the
 // gather, a dunk's last strides. With a turnover, the thief's poke or
 // catch.)
@@ -1281,6 +1429,7 @@ export const spliceFloor = (
 	}
 	const pids = inWin[0]!.p.map((q) => q[0]);
 	const times = inWin.map(at);
+	creepIn(tl, win, inWin, times);
 	const own = ownMove(tl, win, inWin, A);
 	// (Kept as the game takes it: where the director had him then, for the
 	// ball dropped from his hands then - see below.)

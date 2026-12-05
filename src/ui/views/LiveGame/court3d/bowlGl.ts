@@ -9,6 +9,7 @@ import {
 	TONE_URL,
 } from "./bowlData.ts";
 import { boxInSight } from "./bowlChunks.ts";
+import { CROWD_BLOCKS, CROWD_LAG_N, FAN_PACE } from "./crowdLag.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import {
 	FAN_CELL,
@@ -285,6 +286,73 @@ void main() {
 	o = vec4(tone(uSeat * vLight), 1.0);
 }`;
 
+// EACH FAN HIS OWN PERSON (see scene.ts crowdLagAt): from his seat, how
+// quick he is off the mark (which of the looks back at his crowd he goes
+// by), his own pace waving and clapping and where in it he starts, whether
+// he jumps with the roar, which way round he is drawn. Then the way he is:
+// sat (0), up arms high (1), arms out waving (2), hands together (3), up and
+// still (4) - and how far off his feet.
+const FAN_WAVE_S = FAN_PACE.wave;
+const FAN_DISTRACT_S = FAN_PACE.distract;
+const FAN_NOW_AND_THEN_S = FAN_PACE.nowAndThen;
+const FAN_CLAP_HZ = FAN_PACE.clapHz;
+const FAN_JUMP_FT = FAN_PACE.jump;
+const FAN_POSE = `
+uniform vec4 uStand[${CROWD_BLOCKS * CROWD_LAG_N}];
+uniform float uNow;
+uint seatHash(uint h) {
+	h ^= h >> 16;
+	h *= 0x7feb352du;
+	h ^= h >> 15;
+	h *= 0x846ca68bu;
+	h ^= h >> 16;
+	return h;
+}
+float byteOf(uint h, int k) {
+	return float((h >> (8 * k)) & 255u) / 255.0;
+}
+int fanPose(vec4 seat, vec4 fan, out float mirror, out float lift) {
+	uvec3 u = uvec3(ivec3(seat.xyz) + 32768);
+	uint h = seatHash(u.x ^ seatHash(u.y ^ seatHash(u.z)));
+	uint h2 = seatHash(h);
+	float quick = byteOf(h, 0);
+	float pace = mix(0.8, 1.25, byteOf(h, 1));
+	float when = byteOf(h, 2);
+	float more = byteOf(h, 3);
+	mirror = byteOf(h2, 0) < 0.5 ? -1.0 : 1.0;
+	lift = 0.0;
+	int flags = int(fan.w + 0.5);
+	int block = (flags & 8) != 0 ? 3 : (flags & 3);
+	int k = min(${CROWD_LAG_N - 1}, int(pow(quick, 1.6) * ${CROWD_LAG_N.toFixed(1)}));
+	vec4 st = uStand[block * ${CROWD_LAG_N} + k];
+	int arms = int(round(st.y));
+	bool wave = false;
+	if (arms == 1 || arms == 3) {
+		float per = arms == 1 ? ${FAN_WAVE_S.toFixed(3)} : ${FAN_DISTRACT_S.toFixed(3)};
+		wave = fract(uNow * pace / per + when) < 0.5;
+	} else if (arms == 2 || arms == 4) {
+		wave = fract(uNow * pace / ${FAN_NOW_AND_THEN_S.toFixed(3)} + when) < mix(0.2, 0.4, more);
+	}
+	if (st.x * 65535.0 > fan.z) {
+		if (arms == 1 && byteOf(h2, 1) > 0.55) {
+			lift = ${FAN_JUMP_FT.toFixed(2)} * max(0.0, sin(6.2832 * (uNow * pace * 1.6 + more)));
+		}
+		return wave ? 2 : arms == 4 || arms == -1 ? 4 : 1;
+	}
+	if ((flags & 4) != 0) {
+		int hands = int(round(st.z));
+		if (hands == 1) {
+			return fract(uNow * pace * ${FAN_CLAP_HZ.toFixed(2)} + when) < 0.5 ? 3 : 0;
+		}
+		// (Along with DEFENSE: on its beat, near enough.)
+		vec4 beat = uStand[block * ${CROWD_LAG_N} + min(k, 1)];
+		if (int(round(beat.z)) == 2) {
+			return 3;
+		}
+	}
+	return 0;
+}`;
+
 // A fan: his picture stood up in his seat, square to the camera - which of
 // the four of him as the crowd is in his stands (or none, his seat empty).
 const FAN_VERT = `#version 300 es
@@ -298,32 +366,26 @@ uniform float uBright;
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform float uTaken;
-// Each stands' crowd: how far up, waving (1; -1: up and still), clapping.
-uniform vec3 uStand[3];
 uniform float uPool;
 uniform vec2 uGrid;
 out vec2 vUv;
 out vec3 vLight;
+${FAN_POSE}
 void main() {
 	if (aFan.y > uTaken) {
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 		return;
 	}
-	int flags = int(aFan.w + 0.5);
-	vec3 st = uStand[flags & 3];
-	float pose = 0.0;
-	if (st.x * 65535.0 > aFan.z) {
-		pose = st.y > 0.5 ? 2.0 : st.y < -0.5 ? 4.0 : 1.0;
-	} else if (st.z > 0.5 && (flags & 4) != 0) {
-		pose = 3.0;
-	}
+	float mirror;
+	float lift;
+	float pose = float(fanPose(aSeat, aFan, mirror, lift));
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
-	vec3 at = aSeat.xyz * uUnit + vec3(f * 0.15, 0.0);
+	vec3 at = aSeat.xyz * uUnit + vec3(f * 0.15, lift);
 	// Square to the camera, up the picture - all of him as far off as
 	// where he sits (so the row in front covers his legs, and he the row
 	// behind, however he leans back toward it).
-	vec3 p = at + uRight * (aCorner.x - 0.5) * ${FAN_CELL.w.toFixed(2)} +
+	vec3 p = at + uRight * mirror * (aCorner.x - 0.5) * ${FAN_CELL.w.toFixed(2)} +
 		uUp * (aCorner.y * ${FAN_CELL.h.toFixed(2)} - ${FAN_CELL.seat.toFixed(2)});
 	vec4 base = uM * vec4(at, 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
@@ -466,7 +528,6 @@ uniform float uBright;
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform float uTaken;
-uniform vec3 uStand[3];
 uniform sampler2D uPal;
 // Each cell: in the pictures (px: its block's left and top, a model's
 // width and height), and in the building (feet: its left edge from his
@@ -479,27 +540,23 @@ uniform vec2 uBaked;
 out vec2 vUv;
 out vec3 vLight;
 ${FAN3D_CELL}
+${FAN_POSE}
 void main() {
 	if (aFan.y > uTaken) {
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 		return;
 	}
-	int flags = int(aFan.w + 0.5);
-	vec3 st = uStand[flags & 3];
-	int pose = 0;
-	if (st.x * 65535.0 > aFan.z) {
-		pose = st.y > 0.5 ? 2 : st.y < -0.5 ? 4 : 1;
-	} else if (st.z > 0.5 && (flags & 4) != 0) {
-		pose = 3;
-	}
+	float mirror;
+	float lift;
+	int pose = fanPose(aSeat, aFan, mirror, lift);
 	int fan = int(aFan.x + 0.5);
 	int holds = int(texelFetch(uPal, ivec2(${FAN3D_PARTS}, fan), 0).g * 255.0 + 0.5);
 	int cell = cellOf(pose, holds);
 	vec4 ft = uCellFt[cell];
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
-	vec3 at = aSeat.xyz * uUnit + vec3(f * 0.15, 0.0);
-	vec3 p = at + uRight * (ft.y + aCorner.x * ft.z) +
+	vec3 at = aSeat.xyz * uUnit + vec3(f * 0.15, lift);
+	vec3 p = at + uRight * mirror * (ft.y + aCorner.x * ft.z) +
 		uUp * (aCorner.y * ft.w - ${FAN_SHEET.under.toFixed(2)});
 	vec4 base = uM * vec4(at, 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
@@ -1539,6 +1596,10 @@ export type BowlLook = {
 	full: number;
 	// The crowd along the side, and behind each basket.
 	stands: [BowlStand, BowlStand, BowlStand];
+	// Each of those and the visitors' fans now and a moment ago, and the
+	// wall clock (ms): each fan at his own pace (see FAN_POSE).
+	lag: Float32Array;
+	now: number;
 	wall: HTMLCanvasElement;
 	ribbon: HTMLCanvasElement;
 	// The score along the middle of the lower ribbon, this many feet of it
@@ -2173,14 +2234,8 @@ const paint = (
 	gl.uniform3f(fp.u("uRight"), cam.right.x / rl, cam.right.y / rl, 0);
 	gl.uniform3f(fp.u("uUp"), cam.up.x, cam.up.y, cam.up.z);
 	gl.uniform1f(fp.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
-	gl.uniform3fv(
-		fp.u("uStand"),
-		look.stands.flatMap((s) => [
-			s.up,
-			s.wave ? 1 : s.still ? -1 : 0,
-			s.clap ? 1 : 0,
-		]),
-	);
+	gl.uniform4fv(fp.u("uStand"), look.lag);
+	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);
 	gl.bindVertexArray(fp === c.fans ? c.fanVao : c.fan3dVao!);
 	const inst = fp === c.fans ? c.fanInst : c.fan3dInst;
 	for (let i = 0; i < seats.length; i += 2) {

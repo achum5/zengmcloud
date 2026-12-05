@@ -19,22 +19,16 @@ import type { HeadDrawn } from "./heads3d.ts";
 // 2003), the way its strands run in the picture, dark down among it.
 
 const f = (v: number) => v.toFixed(4);
-export const CARD_LOCS = [
-	"aPos",
-	"aAlong",
-	"aAcross",
-	"aUv",
-	"aDens",
-	"aOut",
-] as const;
+export const CARD_LOCS = ["aPos", "aAlong", "aAcross", "aOut", "aUvD"] as const;
 const VERT = `#version 300 es
 precision highp float;
 in vec3 aPos;
 in vec3 aAlong;
 in vec3 aAcross;
-in vec3 aUv;
-in float aDens;
 in vec3 aOut;
+// (Where on its picture, how far root to tip and how much grows at its
+// root - those two halved: see hairCards.ts CARD_POINT.)
+in vec4 aUvD;
 uniform mat4 uView;
 uniform vec4 uAt;
 uniform vec3 uMid;
@@ -53,8 +47,8 @@ void main() {
 	vAlong = uTurn * aAlong;
 	vAcross = uTurn * aAcross;
 	vOut = uTurn * aOut;
-	vUv = aUv + vec3(uShift, 0.0, 0.0);
-	vDens = aDens;
+	vUv = vec3(aUvD.x + uShift, aUvD.y, aUvD.z * 2.0);
+	vDens = aUvD.w * 2.0;
 	float cs = cos(uAt.w);
 	float sn = sin(uAt.w);
 	gl_Position = uView * vec4(
@@ -241,19 +235,18 @@ export const cardsVaos = (gl: WebGL2RenderingContext, cards: HairCards) =>
 		const pts = gl.createBuffer();
 		gl.bindBuffer(gl.ARRAY_BUFFER, pts);
 		gl.bufferData(gl.ARRAY_BUFFER, l.points, gl.STATIC_DRAW);
-		const stride = CARD_POINT * 4;
+		// (As hairCards.ts CARD_POINT packs them, in CARD_LOCS's order.)
 		(
 			[
-				[3, 0],
-				[3, 12],
-				[3, 24],
-				[3, 36],
-				[1, 48],
-				[3, 52],
+				[3, gl.FLOAT, false, 0],
+				[4, gl.INT_2_10_10_10_REV, true, 12],
+				[4, gl.INT_2_10_10_10_REV, true, 16],
+				[4, gl.INT_2_10_10_10_REV, true, 20],
+				[4, gl.SHORT, true, 24],
 			] as const
-		).forEach(([size, at], loc) => {
+		).forEach(([size, type, norm, at], loc) => {
 			gl.enableVertexAttribArray(loc);
-			gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, at);
+			gl.vertexAttribPointer(loc, size, type, norm, CARD_POINT, at);
 		});
 		const idx = gl.createBuffer();
 		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);

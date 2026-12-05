@@ -111,7 +111,7 @@ const TIP_COST = 0.7;
 const TIP_NEAR = 3.5;
 const TIP_FLY: [number, number] = [380, 1100];
 const TIP_FAR = 22;
-const TIP_IN = 4;
+const TIP_IN = 7;
 const TIP_GAP = 5;
 const BOARD_BALL_R = 0.39;
 // Off the floor it comes up this much of as fast as it came down (and on

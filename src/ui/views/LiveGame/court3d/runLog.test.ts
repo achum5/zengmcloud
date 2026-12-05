@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { splitParts } from "./runLog.ts";
+import { splitEven, splitParts } from "./runLog.ts";
 
 describe("the 3D log in parts", () => {
 	const head = ["3D log", "build 1"];
@@ -33,4 +33,26 @@ describe("the 3D log in parts", () => {
 		expect(parts.filter((p) => p.includes("== run 3"))).toHaveLength(1);
 		expect(parts.find((p) => p.includes("== run 3"))).toContain("+49s");
 	});
+});
+
+describe("the 3D log in as many parts as asked", () => {
+	const head = ["3D log"];
+	const blocks = [1, 2, 3].map((k) => [
+		`== run ${k}`,
+		...Array.from({ length: 200 }, (_, i) => `+${i}s ${"y".repeat(50)}`),
+	]);
+
+	test.each([1, 2, 3, 5, 7])(
+		"%i parts, about as long, every line once",
+		(n) => {
+			const parts = splitEven(head, blocks, n);
+			expect(parts).toHaveLength(n);
+			const sizes = parts.map((p) => p.length);
+			expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(200);
+			const body = parts
+				.flatMap((p) => p.split("\n").slice(n > 1 ? 2 : 1))
+				.filter((l) => l !== "");
+			expect(body).toEqual(blocks.flat());
+		},
+	);
 });
