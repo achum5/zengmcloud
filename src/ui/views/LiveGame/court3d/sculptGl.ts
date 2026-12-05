@@ -87,6 +87,7 @@ import {
 	MESH_KEEPS,
 	NAIL,
 	NECK,
+	NECK_RISE,
 	NECK_SIDES,
 	paletteOf,
 	RICH,
@@ -1356,7 +1357,13 @@ float apartFrom(float a, float b) {
 float neckDist(float aS, float d, float neckIn, float vAt, float backAt, float toFront) {
 	float wd = neckWidthAt(d, neckIn, vAt, backAt, toFront);
 	if (aS >= neckIn) {
-		return min(aS - wd, length(vec2(aS - neckIn, max(0.0, d))));
+		// (Over the tops of his shoulders, never up the side of his neck:
+		// see sculpt.ts NECK_RISE.)
+		float rise = (${f1(NECK_RISE)} * (aS - neckIn) + d) / ${f1(Math.hypot(1, NECK_RISE))};
+		float beside = min(aS - wd, length(vec2(aS - neckIn, max(0.0, d))));
+		return d < 0.0
+			? rise
+			: aS - neckIn > ${f1(NECK_RISE)} * d ? min(beside, rise) : beside;
 	}
 	float drop = neckDropAt(aS, neckIn, vAt, backAt, toFront);
 	if (d < drop) {
@@ -1522,9 +1529,14 @@ void torsoAt(float U_, float S, float F) {
 			edge = garbEdge * uP[MISC].w;
 		}
 		// (Round his neck, its own width if the picture says how it is cut -
-		// see sculpt.ts Cut.)
-		float trimK = abs(uP[FLAG2].w)
-			* (dNeck <= dArm && uP[NECK].w > 0.0 ? uP[NECK].w : 1.0);
+		// see sculpt.ts Cut. Its neck's trim or its armholes', whichever he
+		// is further into for its width: see sculpt.ts nearNeck.)
+		float neckK = uP[NECK].w > 0.0 ? uP[NECK].w : 1.0;
+		bool byNeck = dNeck <= dArm * neckK;
+		float trimK = abs(uP[FLAG2].w) * (byNeck ? neckK : 1.0);
+		if (!staffTop) {
+			edge = byNeck ? dNeck : dArm;
+		}
 		if (edge >= 0.0) {
 			float low = clamp((top - U_) / (top - waist), 0.0, 1.0);
 			float drape = sin(
@@ -1572,7 +1584,7 @@ void torsoAt(float U_, float S, float F) {
 				// (Its bands, from his edge in, as his team's picture has
 				// them in its trim swatch top to bottom - round his neck,
 				// in its neck's, if it has one: see kitArt.ts.)
-				float x = uP[FLAG2].w < 0.0 && dNeck <= dArm
+				float x = uP[FLAG2].w < 0.0 && byNeck
 					? ${f1(ART_SWATCHES.neckTrim + ART_SWATCHES.size / 2)}
 					: ${f1(ART_SWATCHES.trim + ART_SWATCHES.size / 2)};
 				float y = ${f1(ART_SWATCHES.y + 1)}
@@ -1727,8 +1739,15 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		if (uP[FLAG2].z > 0.5) {
 			// Where it sat before he turned.
 			float up0 = (r0.x * spine.x + r0.z * spine.z) / uP[CUT3].z;
-			int k = int(clamp(floor(up0 * ${f1(TURN_STEPS)} + 0.5), 0.0, ${f1(TURN_STEPS)})) * 3;
-			r0 = vec3(dot(uT[k], r0), dot(uT[k + 1], r0), dot(uT[k + 2], r0));
+			// (Between the two steps it is between, as near each as it is:
+			// the nearer one's alone stepped his kit's edges across him.)
+			float st = clamp(up0 * ${f1(TURN_STEPS)}, 0.0, ${f1(TURN_STEPS)});
+			int k = int(min(floor(st), ${f1(TURN_STEPS - 1)})) * 3;
+			r0 = mix(
+				vec3(dot(uT[k], r0), dot(uT[k + 1], r0), dot(uT[k + 2], r0)),
+				vec3(dot(uT[k + 3], r0), dot(uT[k + 4], r0), dot(uT[k + 5], r0)),
+				st - float(k / 3)
+			);
 		}
 		torsoAt(r0.x * spine.x + r0.z * spine.z, r0.y, r0.x * fw.x + r0.z * fw.z);
 	} else if (kind == ${SHORTS}) {
