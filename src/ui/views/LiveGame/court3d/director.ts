@@ -1760,6 +1760,21 @@ const LANE_CUT_TO = 12;
 // A basket, the team that scored turns and gets back this long (ms) after
 // it is through (see inboundAfterMake).
 const MADE_BACK_MS = 350;
+// Out of the net to the man taking it out (see Director.outOfNet): his as it
+// drops to his hands within this far of the rim's middle (ft), into them
+// over the last this long (ms); on the spot by this long before (ms). A step
+// or two to it, no farther than this (ft), takes up to this long (ms). He
+// is on with it this long after the line has it go through (ms) - and so
+// off the hop, if not out of the net (see offTheHop).
+const NET_CATCH_MS = 90;
+const NET_NEAR = 2;
+const NET_SET_MS = 120;
+const NET_STEP = 2.5;
+const NET_STEP_MS = 320;
+const NET_READ = 0;
+// (Not quick about it, taken out no sooner than this long (ms) after he would
+// have been on with it off the floor.)
+const NET_HOLD = 400;
 // The point guard taking it in after a basket: up the floor this far
 // (feet), then back to the ball.
 const COME_BACK = 7;
@@ -6852,6 +6867,123 @@ class Director {
 		return { got: this.gather(pid, at), go: at };
 	}
 
+	// OUT OF THE NET. Through the net, the man taking it out is under it and
+	// has it as it drops out - at his chest, or down low a beat later - not
+	// left bouncing on the floor under everybody till he gets to it (NBA
+	// tracking, close makes: the ball loose under a man's waist half a
+	// second or more 7% of the time; ours were 74%). If he can get to it by
+	// then from `start`: a step or two, or a run. Returns when he has it;
+	// undefined, the ball left as it was, if he can't.
+	private outOfNet(pid: number, start: number, rim: Pt3): number | undefined {
+		const n = this.ball.length;
+		const rest = this.ball[n - 1];
+		const drop = this.ball[n - 2];
+		const path = this.ball[n - 3];
+		if (
+			rest?.kind !== "rest" ||
+			drop?.kind !== "bounce" ||
+			drop.free ||
+			path?.kind !== "path" ||
+			Math.abs(drop.t0 - path.t1) > 1
+		) {
+			return undefined;
+		}
+		const pts = path.pts;
+		const m = pts.length / 3;
+		const R = this.posOf(pid);
+		const go = Math.max(start, this.free.get(pid) ?? 0);
+		for (const [anim, hands, hit] of [["snatch", SNATCH_AT, 200]] as const) {
+			// Where it is as it drops to his hands: down the play at the rim,
+			// through the net - or on down out of the bottom of it, as it was
+			// falling. It goes on its way into them, no swerve: he has his
+			// hands there as it comes.
+			let j = -1;
+			for (let i = 1; i < m; i++) {
+				const z = pts[i * 3 + 2]!;
+				if (
+					z <= hands.u &&
+					z < pts[i * 3 - 1]! &&
+					Math.hypot(pts[i * 3]! - rim.x, pts[i * 3 + 1]! - rim.y) < NET_NEAR
+				) {
+					j = i;
+					break;
+				}
+			}
+			const back = Math.round(NET_CATCH_MS / SAMPLE_MS);
+			let k = -1;
+			let B: Pt3;
+			let P: Pt3;
+			let t0: number;
+			let tc: number;
+			if (j > back) {
+				k = j - back;
+				B = { x: pts[k * 3]!, y: pts[k * 3 + 1]!, z: pts[k * 3 + 2]! };
+				P = { x: pts[j * 3]!, y: pts[j * 3 + 1]!, z: pts[j * 3 + 2]! };
+				t0 = path.t0 + k * SAMPLE_MS;
+				tc = path.t0 + j * SAMPLE_MS;
+			} else if (j < 0 && m >= 2) {
+				B = { x: pts[m * 3 - 3]!, y: pts[m * 3 - 2]!, z: pts[m * 3 - 1]! };
+				const dt = SAMPLE_MS / 1000;
+				const v = {
+					x: (B.x - pts[m * 3 - 6]!) / dt,
+					y: (B.y - pts[m * 3 - 5]!) / dt,
+					z: (B.z - pts[m * 3 - 4]!) / dt,
+				};
+				const h = B.z - hands.u;
+				if (h <= 0 || Math.hypot(B.x - rim.x, B.y - rim.y) >= NET_NEAR) {
+					continue;
+				}
+				const T = (v.z + Math.sqrt(v.z * v.z + 2 * GRAVITY * h)) / GRAVITY;
+				P = { x: B.x + v.x * T, y: B.y + v.y * T, z: hands.u };
+				t0 = path.t1;
+				tc = t0 + T * 1000;
+			} else {
+				continue;
+			}
+			// In front of him, from where he is - facing it square, up or
+			// down the floor, as he stands to take it (see goBy's face).
+			const f = (R.x >= P.x ? -1 : 1) as 1 | -1;
+			const spot = { x: P.x - f * hands.f, y: P.y };
+			if (outOfPlay(spot)) {
+				continue;
+			}
+			const d = dist(R, spot);
+			const by = tc - NET_SET_MS;
+			const need =
+				d < 0.3
+					? SETTLE_MS
+					: d <= NET_STEP
+						? SETTLE_MS + (NET_STEP_MS - SETTLE_MS) * (d / NET_STEP)
+						: Math.max(
+								250,
+								runMs(d, RUN, this.carried(pid, spot, go, RUN), BURST),
+							);
+			if (go + need > by) {
+				continue;
+			}
+			this.turn(pid, go, f);
+			this.settleOn(pid, spot, this.goBy(pid, spot, go, by, "run", f, BURST));
+			// (The rest of the way down is his: none of it on the floor.)
+			if (k >= 0) {
+				this.ball[n - 3] = {
+					...path,
+					t1: t0,
+					pts: pts.slice(0, (k + 1) * 3),
+				};
+			}
+			this.ball.length = n - 2;
+			this.fly(t0, tc, B, { pid });
+			const t1 = tc - hit;
+			this.act(pid, anim, t1, t1 + 550, {
+				look: { x: P.x, y: P.y },
+			});
+			this.hold(pid, tc, "hold");
+			this.free.set(pid, Math.max(this.free.get(pid) ?? 0, tc + 250));
+			return tc;
+		}
+		return undefined;
+	}
+
 	// Through the net, down off the floor under it: the man taking it out
 	// gets to it and takes it on the hop - or scoops it up as it rolls - not
 	// stood over it till it lies still. Returns when he has it; undefined,
@@ -7507,9 +7639,27 @@ class Director {
 			return Math.min(from, most);
 		};
 		const on = readyAt(inb, scored + 150, t);
+		// (Under the basket, though, he has it as it comes down: on with it
+		// as it goes through - he saw it going in. See outOfNet.)
+		const onNet = readyAt(
+			inb,
+			made && resultOf(made.type)?.kind === "make"
+				? made.actionStart + NET_READ
+				: on,
+			t,
+		);
+		const had =
+			this.outOfNet(inb, onNet, rimPt(other(team))) ??
+			this.offTheHop(inb, onNet);
+		// (Had that soon, he has it a beat under the basket: out with it no
+		// sooner than he went off the floor for it, the rest of the trip as
+		// it was - unless the clock is on them.)
 		const got =
-			this.offTheHop(inb, on) ??
-			this.pickUp(inb, Math.max(on, still - 700), quick ? RUN : JOG);
+			had !== undefined
+				? quick
+					? had
+					: Math.max(had, on + NET_HOLD)
+				: this.pickUp(inb, Math.max(on, still - 700), quick ? RUN : JOG);
 		// (In a rush, out with it as he takes it.)
 		if (rush) {
 			this.free.set(inb, Math.min(this.free.get(inb) ?? 0, got + 60));
@@ -31980,7 +32130,7 @@ class Director {
 				}
 				return soft;
 			};
-			for (let k = 0; k < at.length;) {
+			for (let k = 0; k < at.length; ) {
 				let e = k;
 				while (e + 1 < at.length && at[e + 1]! - at[e]! <= 2 * (AHEAD + R)) {
 					e++;
@@ -33294,7 +33444,7 @@ class Director {
 		}
 		const t0Of = (x: { tr: Track; k: number }) => x.tr.moves[x.k]!.t0;
 		starts.sort((a, b) => t0Of(a) - t0Of(b));
-		for (let i = 0; i < starts.length;) {
+		for (let i = 0; i < starts.length; ) {
 			let n = 1;
 			while (
 				i + n < starts.length &&
