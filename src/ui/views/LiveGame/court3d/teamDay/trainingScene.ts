@@ -23,8 +23,8 @@ import {
 // (the project's YTDown "A Day Inside An NBA Training Facility", its
 // training room; "Inside The #1 Practice Facility In The NBA", its tubs):
 // whoever is hurt in for treatment first, a few of the rest in to get loose
-// - sat up on the tables, a trainer down on a knee in front of one of them
-// and another at his side, a man in a cold tub, one back in a recliner,
+// - sat up on the tables, a trainer stood at the side of one of them and
+// another at the next, a man in a cold tub, one back in a recliner,
 // one stretching on the mat; a trainer at the counter. The cameras over the
 // room from its corner, in close on a table, down the tables to the window
 // and the practice court through it, the tubs, the recliners, the mat.
@@ -262,6 +262,10 @@ const ON_MAT: [AnimName, number][] = [
 	["talk", 4000],
 ];
 
+// A trainer stood at the side of a man sat up on a table: this far out from
+// the middle of it (its half width is 1.15 ft).
+const KNEE_SIDE = 2;
+
 // On the mat, facing out into the room (toward the tables, the window).
 const MAT_YAW = -0.15;
 
@@ -385,10 +389,11 @@ export const stageTraining = ({
 			at(p.pid, loopBeats(ahead(s, -0.6), MAT_YAW, ON_MAT), "stretch");
 		} else {
 			// (Sat down on the mat beside him, legs out, leaning back on his
-			// hands.)
+			// hands - off to his side, never in front of him, his head at the
+			// stood man's waist where the cameras see the two of them.)
 			at(
 				p.pid,
-				loopBeats({ x: s.x + 2.2, y: s.y - 0.4 }, MAT_YAW + 0.3, [
+				loopBeats({ x: s.x + 0.6, y: s.y + 1.4 }, MAT_YAW + 0.3, [
 					["sitFloor", 20_000],
 				]),
 				"sitFloor",
@@ -396,26 +401,31 @@ export const stageTraining = ({
 		}
 	});
 
-	// THE TRAINERS: one down on a knee in front of the first man on a
-	// table, one at the side of the next, on his stool or stood; one at the
-	// counter, or by the boots if a man is in a recliner.
+	// THE TRAINERS: one stood at the side of the first man on a table, by
+	// his knee and turned to him; one at the side of the next, on his stool
+	// or stood; one at the counter, or by the boots if a man is in a
+	// recliner. (Never down on a knee in front of a man sat up on a table,
+	// his face in the man's lap - Alex 2026-12-05: "it looks sexual".)
 	const onTables = used.get("table") ?? [];
 	const cast = trainers(team, 3);
 	const t0 = onTables[0];
 	if (t0) {
 		const d = dirOf(t0);
+		// (Out past the table's side, level with his knee; turned to it.)
+		const spot = {
+			x: t0.x + d.x * 0.7 + d.y * KNEE_SIDE,
+			y: t0.y + d.y * 0.7 - d.x * KNEE_SIDE,
+		};
+		const knee = ahead(t0, 1.1);
 		at(
 			TRAINER_PID,
-			loopBeats(
-				{ x: t0.x + d.x * 2.3, y: t0.y + d.y * 2.3 },
-				t0.angle + Math.PI,
-				[
-					["coachKneel", 22_000],
-					["kneel", 8000],
-					["coachKneel", 14_000],
-				],
-			),
-			"coachKneel",
+			loopBeats(spot, Math.atan2(knee.y - spot.y, knee.x - spot.x), [
+				["talk", 7000],
+				["hips", 12_000],
+				["talk", 5000],
+				["crossed", 14_000],
+			]),
+			"hips",
 		);
 	}
 	const t1 = onTables[1];
@@ -462,14 +472,20 @@ export const stageTraining = ({
 			? sp.cart
 			: sp.counters[Math.floor(rng() * sp.counters.length)];
 	if (third) {
-		// (Half turned from it, toward the room.)
+		// (Half turned from it, toward the room. At the cart, a step back
+		// from it: out from between the recliners, clear of the men in them.)
+		const cart = third === sp.cart;
 		at(
 			TRAINER_PID - 2,
-			loopBeats(third, third.angle + (third === sp.cart ? 0.9 : 1.1), [
-				["standPhone", 14_000],
-				["talk", 5000],
-				["crossed", 10_000],
-			]),
+			loopBeats(
+				cart ? ahead(third, -0.8) : third,
+				third.angle + (cart ? 0.9 : 1.1),
+				[
+					["standPhone", 14_000],
+					["talk", 5000],
+					["crossed", 10_000],
+				],
+			),
 			"standPhone",
 		);
 	}
@@ -499,7 +515,7 @@ export const stageTraining = ({
 			30,
 		),
 	]);
-	// In close on the first man on a table, the trainer at his knee.
+	// In close on the first man on a table, the trainer at his side.
 	if (t0) {
 		add(
 			11_000,
