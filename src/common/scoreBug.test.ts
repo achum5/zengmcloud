@@ -8,6 +8,7 @@ import {
 	parseScoreBug,
 	SCORE_BUG_PRESETS,
 	scoreBugForGame,
+	leadText,
 	scoreBugPictureIds,
 } from "./scoreBug.ts";
 import type { ScoreBugStyle } from "./types.ts";
@@ -303,12 +304,18 @@ describe("scoreBugForGame", () => {
 			{ tid: 1, scoreBug: homeBug },
 			{ tid: 2, scoreBug: awayBug },
 		];
-		assert.strictEqual(scoreBugForGame(league, teams, 2), awayBug);
-		assert.strictEqual(scoreBugForGame(league, teams, 1), homeBug);
+		assert.deepStrictEqual(scoreBugForGame(league, teams, 2), {
+			...awayBug,
+			ownTid: 2,
+		});
+		assert.deepStrictEqual(scoreBugForGame(league, teams, 1), {
+			...homeBug,
+			ownTid: 1,
+		});
 	});
 
 	test("the home team's otherwise, then the league's, then the default", () => {
-		assert.strictEqual(
+		assert.deepStrictEqual(
 			scoreBugForGame(
 				league,
 				[
@@ -317,11 +324,11 @@ describe("scoreBugForGame", () => {
 				],
 				9,
 			),
-			homeBug,
+			{ ...homeBug, ownTid: 1 },
 		);
-		assert.strictEqual(
+		assert.deepStrictEqual(
 			scoreBugForGame(league, [{ tid: 1, scoreBug: homeBug }, { tid: 2 }], 2),
-			homeBug,
+			{ ...homeBug, ownTid: 1 },
 		);
 		assert.strictEqual(
 			scoreBugForGame(league, [{ tid: 1 }, { tid: 2 }], 1),
@@ -347,10 +354,10 @@ describe("localBroadcasts", () => {
 		for (const userTid of [1, 2, 9]) {
 			const local = localBroadcasts(league, teams, userTid)!;
 			assert.deepStrictEqual(local.bugs, [
-				{ tid: 1, scoreBug: homeBug },
-				{ tid: 2, scoreBug: awayBug },
+				{ tid: 1, scoreBug: { ...homeBug, ownTid: 1 } },
+				{ tid: 2, scoreBug: { ...awayBug, ownTid: 2 } },
 			]);
-			assert.strictEqual(
+			assert.deepStrictEqual(
 				local.bugs.find((b) => b.tid === local.tid)!.scoreBug,
 				scoreBugForGame(league, teams, userTid),
 			);
@@ -367,7 +374,7 @@ describe("localBroadcasts", () => {
 			for (const lg of [league, null]) {
 				for (const userTid of [1, 2, 9]) {
 					const local = localBroadcasts(lg, teams, userTid)!;
-					assert.strictEqual(
+					assert.deepStrictEqual(
 						local.bugs.find((b) => b.tid === local.tid)!.scoreBug,
 						scoreBugForGame(lg, teams, userTid),
 					);
@@ -379,7 +386,7 @@ describe("localBroadcasts", () => {
 				.bugs,
 			[
 				{ tid: 1, scoreBug: null },
-				{ tid: 2, scoreBug: awayBug },
+				{ tid: 2, scoreBug: { ...awayBug, ownTid: 2 } },
 			],
 		);
 	});
@@ -441,5 +448,19 @@ describe("dayText", () => {
 			}),
 			'piece 1: "lowAt" should be a number.',
 		);
+	});
+});
+
+describe("leadText", () => {
+	const away = { tid: 5, pts: 14 };
+	const home = { tid: 7, pts: 12 };
+	test("a team's own broadcast shows its own lead, home or away", () => {
+		assert.strictEqual(leadText(5, away, home), "+2");
+		assert.strictEqual(leadText(7, away, home), "-2");
+	});
+	test("the home team's lead on any other bug", () => {
+		assert.strictEqual(leadText(undefined, away, home), "-2");
+		assert.strictEqual(leadText(9, away, home), "-2");
+		assert.strictEqual(leadText(5, { ...away, pts: 12 }, home), "0");
 	});
 });

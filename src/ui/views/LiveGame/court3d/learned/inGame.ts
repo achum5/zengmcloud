@@ -333,9 +333,19 @@ export const learnedFrames = (
 	if (onPid !== undefined && (on === undefined || men[on]!.off)) {
 		return undefined;
 	}
+	// (And on whom, if not the man with it: the man he fouls off the ball.)
+	const toPid = win.lose?.on?.to;
+	const onTo = toPid === undefined ? shooter : idx.get(toPid);
+	if (onTo === undefined || !men[onTo]!.off) {
+		return undefined;
+	}
+	// (Or where: the lane of a pass he jumps.)
+	const spot = win.lose?.on?.spot ? toE(win.lose.on.at) : undefined;
 	const result: LearnedResult = {
 		shooter,
 		...(on !== undefined ? { on } : {}),
+		...(onTo !== shooter ? { onTo } : {}),
+		...(spot ? { onAt: spot } : {}),
 		ast: ast >= 0 && men[ast]!.off ? ast : -1,
 		kind: win.kind,
 		t: n / 10,
@@ -350,8 +360,8 @@ export const learnedFrames = (
 		return (
 			on === undefined ||
 			Math.hypot(
-				xy[2 * on]! - xy[2 * shooter]!,
-				xy[2 * on + 1]! - xy[2 * shooter + 1]!,
+				xy[2 * on]! - (spot?.[0] ?? xy[2 * onTo]!),
+				xy[2 * on + 1]! - (spot?.[1] ?? xy[2 * onTo + 1]!),
 			) <= ON_NEAR
 		);
 	};

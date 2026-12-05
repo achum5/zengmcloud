@@ -12,6 +12,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1062,
+		date: "2026-12-05",
+		text: "3D games: even more of every game is now played with the moves learned from NBA tracking. Fouls away from the ball, steals, passes thrown away and shots taken right after the ball is brought up were still acted out by the old scripted plays. Now they play out like every other possession, with the defender who grabs, steals or gets caught brought over in time. The old script went from about a tenth of half-court play to under 3%.",
+	},
+	{
+		n: 1061,
+		date: "2026-12-05",
+		text: "3D games run smoother on phones in the middle of a game. The players' jersey numbers and names now use a small fraction of the graphics memory they did, about 40 to 60 MB less, and are only kept at full size while a player is close up. They look exactly the same.",
+	},
+	{
+		n: 1060,
+		date: "2026-12-05",
+		text: "Score bugs: THE DIFF on the Cavaliers' bug now shows the Cavs' own lead on the road too, the way their TV does. It used to show the home team's, so Cleveland up 14-12 at OKC read -2.",
+	},
+	{
 		n: 1059,
 		date: "2026-12-05",
 		text: "Nightly Recap: starting a recap over, or the page reloading it, no longer throws away the game it was getting ready. Before, the GAME RECAP card could sit for a minute or more on a phone while the game was set up again from scratch. Now it picks up where it left off.",
