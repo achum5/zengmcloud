@@ -394,6 +394,10 @@ export type Act = {
 	// the floor's way into his spot, where the floor plays his shot (see
 	// floor/inGame.ts's ownMove).
 	own?: true;
+	// A finish caught on his last strides into it (ms: the ball in his
+	// hands then) - his hands out in front for it till it comes, and in
+	// with it into the finish (see caughtArms).
+	caught?: number;
 };
 // Something he says with an arm while the rest of him goes on with whatever
 // it is doing - running, sliding, dribbling: a point (at the man he has, or

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1050,
+		date: "2026-12-05",
+		text: "3D games: cutters and big men now catch the ball in stride and go straight up with it, like NBA players on cuts and dump-offs. About one in five shots at the rim is now finished right off the catch (it was almost none), the hands come up for the pass as he goes in, and the defender gets beaten on the cut like he would in a real game.",
+	},
+	{
 		n: 1049,
 		date: "2026-12-05",
 		text: "3D games: players' heads are back to their old, bigger size, so their faces read from the broadcast camera again. Necks and long hair are back as they were too.",

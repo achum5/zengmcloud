@@ -35,6 +35,43 @@ const CATCH_SHOOT = 12;
 // gather and rise, the slowest stroke's dip and rise.)
 const SHOT_LEAD = 1200;
 
+// A finish at the rim may be caught on his last strides into it - the
+// cut, the dump-off - in his hands no later than he leaves the floor (NBA,
+// 21 SportVU games, 2015-16: 19% of shots from under 4 ft caught 0.5 s or
+// less before the release, 10% 0.4 s or less). A jumper, a hook, a floater,
+// caught before it begins.
+const OFF_THE_CATCH = new Set<string>([
+	"layup",
+	"fingerRoll",
+	"powerLayup",
+	"scoop",
+	"reverseLayup",
+]);
+export const catchedBy = (shot: {
+	t0: number;
+	t1: number;
+	anim: string;
+	jump?: [number, number, number];
+	zKeys?: [number, number][];
+}): number => {
+	// (A dunk: its heights keyed.)
+	if (!OFF_THE_CATCH.has(shot.anim) && !shot.zKeys) {
+		return shot.t0;
+	}
+	// (Off the floor: a jump's start, or a dunk's last height still on it.)
+	let off = shot.jump?.[0];
+	if (off === undefined && shot.zKeys) {
+		off = 0;
+		for (const [f, z] of shot.zKeys) {
+			if (z > 0) {
+				break;
+			}
+			off = f;
+		}
+	}
+	return off === undefined ? shot.t0 : shot.t0 + off * (shot.t1 - shot.t0);
+};
+
 // Where he plays, as the tracking had it (0 a guard, 2 a center).
 const poscOf = (pos: string | undefined): number => {
 	switch (pos) {
@@ -283,7 +320,9 @@ export const learnedFrames = (
 		kind: win.kind,
 		t: n / 10,
 		spot: toE(win.at),
-		...(shot && !caughtUp ? { catchBy: (win.release - shot.t0) / 1000 } : {}),
+		...(shot && !caughtUp
+			? { catchBy: (win.release - catchedBy(shot)) / 1000 }
+			: {}),
 	};
 	let got: LearnedFrame[] | undefined;
 	for (let k = 0; k < TRIES && !got; k++) {

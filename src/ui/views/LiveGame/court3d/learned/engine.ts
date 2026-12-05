@@ -20,7 +20,8 @@ import {
 	closeClass,
 	normalCdf,
 } from "./closeouts.ts";
-import { BEAT_TAB, BEAT_W, beatAt, beatRank } from "./beat.ts";
+import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
+import { holdLogs } from "./rimHold.ts";
 import {
 	type Nets,
 	formLogits,
@@ -912,6 +913,7 @@ export const playLearned = (
 	// running on into him as the mover alone has him.
 	const rimShot = kind === KINDS.indexOf("rim");
 	let beatR = -1;
+	let cutR = -1;
 	const beatW = cfg.beatW ?? BEAT_W;
 	const inWay = (px: number, py: number, mx: number, my: number): number => {
 		const ux = RIM_X - px;
@@ -1058,26 +1060,49 @@ export const playLearned = (
 		if (k === 4) {
 			return { ctx, per, mates, plan: undefined };
 		}
-		// (When, by 0.2 s: the b-th caught 2b to 2b + 2 tenths on - within
-		// the soonest and latest above, as far as the 0.2 s allow.)
-		const dl = Float64Array.from(dt[k]!);
-		const hi = Math.max(1, Math.floor(late[k]! / 2));
-		for (let b = hi; b < dl.length; b++) {
-			dl[b] = -Infinity;
-		}
-		const lo = Math.max(1, Math.ceil(soon[k]! / 2) - 1);
-		for (let b = 0; b < Math.min(lo, dl.length); b++) {
-			dl[b] = -Infinity;
-		}
-		if (!dl.some(Number.isFinite)) {
-			dl[Math.min(lo, dl.length - 1)] = 0;
-		}
-		const b = pickFrom(dl, rng);
-		const drawn = (b + rng.next()) * 0.2;
 		const j = mates[k]!;
-		const dtf0 = Math.max(2, Math.round(drawn * 10));
-		const dtf = Math.max(soon[k]!, Math.min(dtf0, late[k]!), 2);
-		const dts = dtf === dtf0 ? drawn : dtf / 10;
+		let dtf: number;
+		let dts: number;
+		// (The pass for his shot at the rim: when, by the tenth, too by how
+		// long after it NBA ones let it go - see rimHold.ts.)
+		const timed = j === shooter && rimShot;
+		const cLo = Math.max(2, soon[k]!);
+		const cHi = late[k]!;
+		const lc =
+			timed && cHi >= cLo ? new Float64Array(cHi - cLo + 1) : undefined;
+		if (lc) {
+			// (Caught c tenths on, let go rem - c + 1 tenths after - the
+			// tracking counts the tenth he lets it go in.)
+			const hl = new Float64Array(cHi - cLo + 1);
+			holdLogs(rem, rem - cHi + 1, hl);
+			for (let c = cLo; c <= cHi; c++) {
+				lc[c - cLo] = hl[cHi - c]!;
+			}
+		}
+		if (lc && lc.some(Number.isFinite)) {
+			dtf = cLo + pickFrom(lc, rng);
+			dts = dtf / 10;
+		} else {
+			// (When, by 0.2 s: the b-th caught 2b to 2b + 2 tenths on - within
+			// the soonest and latest above, as far as the 0.2 s allow.)
+			const dl = Float64Array.from(dt[k]!);
+			const hi = Math.max(1, Math.floor(late[k]! / 2));
+			for (let b = hi; b < dl.length; b++) {
+				dl[b] = -Infinity;
+			}
+			const lo = Math.max(1, Math.ceil(soon[k]! / 2) - 1);
+			for (let b = 0; b < Math.min(lo, dl.length); b++) {
+				dl[b] = -Infinity;
+			}
+			if (!dl.some(Number.isFinite)) {
+				dl[Math.min(lo, dl.length - 1)] = 0;
+			}
+			const b = pickFrom(dl, rng);
+			const drawn = (b + rng.next()) * 0.2;
+			const dtf0 = Math.max(2, Math.round(drawn * 10));
+			dtf = Math.max(soon[k]!, Math.min(dtf0, late[k]!), 2);
+			dts = dtf === dtf0 ? drawn : dtf / 10;
+		}
 		const w = plannerWhere(N, m[k]!, dts);
 		// (Caught on the floor: no NBA man takes a pass out of bounds.)
 		const draw = (): [number, number] => {
@@ -1722,16 +1747,16 @@ export const playLearned = (
 		screenNow(t);
 		// (The man on him while he goes in with it, and his place among NBA
 		// men doing it, from when it counts.)
+		// (Or, coming in for it - cutting, dumped off to - his place among
+		// NBA men not yet with it: see CUT_TAB.)
+		const cutting = holder !== shooter;
+		const beatTab = cutting ? CUT_TAB : BEAT_TAB;
 		const beatM =
-			beatW > 0 &&
-			rimShot &&
-			holder === shooter &&
-			rel - t >= 1 &&
-			rel - t <= BEAT_TAB.length
+			beatW > 0 && rimShot && rel - t >= 1 && rel - t <= beatTab.length
 				? S.MU[t * 10 + shooter]!
 				: -1;
-		if (beatM >= 0 && beatR < 0) {
-			beatR = beatRank(
+		if (beatM >= 0 && (cutting ? cutR : beatR) < 0) {
+			const r = beatRank(
 				rel - t,
 				inWay(
 					gen[(t * 10 + shooter) * 2]!,
@@ -1739,8 +1764,15 @@ export const playLearned = (
 					gen[(t * 10 + beatM) * 2]!,
 					gen[(t * 10 + beatM) * 2 + 1]!,
 				),
+				beatTab,
 			);
+			if (cutting) {
+				cutR = r;
+			} else {
+				beatR = r;
+			}
 		}
+		const beatRk = cutting ? cutR : beatR;
 		// Who decides now: the offense every 0.4 s, the defense every 0.2 s,
 		// each on his own beat (all ten at the start, none left standing).
 		const due: number[] = [];
@@ -2053,7 +2085,7 @@ export const playLearned = (
 						over = Math.max(
 							over,
 							(i === shooter ? inWay(qx, qy, ox, oy) : inWay(ox, oy, qx, qy)) -
-								beatAt((rel - t - d) / 10, beatR),
+								beatAt((rel - t - d) / 10, beatRk, beatTab),
 						);
 					}
 					if (over > 0) {

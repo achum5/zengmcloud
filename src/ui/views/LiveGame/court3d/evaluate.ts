@@ -68,6 +68,7 @@ import {
 	legPhases,
 	legReachTo,
 	carried,
+	caughtArms,
 	holdBall,
 	isMove,
 	lerpPose,
@@ -307,6 +308,9 @@ export type PlayerState = {
 	// it his hand is (0 to 1) - and, once his own jump is known (see
 	// withBody), where it is from his feet.
 	tap?: { at: Pt3; w: number; rel?: V3 };
+	// A finish caught on his way into it: how far his arms are out in front
+	// for the ball (0 to 1 - see caughtArms).
+	catching?: number;
 	// Up for the ball where it will be: the jump a typical player makes to
 	// get his hands there (feet) - his own reach decides how high he really
 	// goes (see withBody).
@@ -3614,6 +3618,7 @@ type Doing = {
 	mirror?: boolean;
 	dunk?: PlayerState["dunk"];
 	tap?: PlayerState["tap"];
+	catching?: number;
 	reach?: number;
 	holding: boolean;
 	grip?: number;
@@ -4769,6 +4774,19 @@ const actPhase = (anim: AnimName, u: number, ms: number): number => {
 	const tail = (1 - k0) * ms;
 	return u <= k0 || tail >= BACK_MS ? u : k0 + ((u - k0) * tail) / BACK_MS;
 };
+// A finish caught on his way into it (see Act.caught): his hands come out
+// in front of his chest for the ball as he gathers into his last strides,
+// there till it comes, and given back in with it into the finish over
+// CAUGHT_GIVE - not the finish's arms, the ball still in the air to him.
+const CAUGHT_REACH = 150;
+const CAUGHT_GIVE = 220;
+const catchingAt = (t0: number, caught: number, t: number): number => {
+	if (t >= caught) {
+		return smooth01(1 - (t - caught) / CAUGHT_GIVE);
+	}
+	const reach = Math.max(60, Math.min(CAUGHT_REACH, caught - t0));
+	return smooth01((t - t0) / reach);
+};
 const doingNow = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -4790,6 +4808,7 @@ const doingNow = (
 	let z = 0;
 	let dunk: PlayerState["dunk"];
 	let tap: PlayerState["tap"];
+	let catching = 0;
 	let reach: number | undefined;
 	let mirrored = false;
 	let aside = false;
@@ -4818,6 +4837,9 @@ const doingNow = (
 		z = Math.max(jumpZ(act, u), stillUp(tr, act, t));
 		if (act.reach && act.jump) {
 			reach = act.jump[2];
+		}
+		if (act.caught !== undefined) {
+			catching = catchingAt(act.t0, act.caught, t);
 		}
 		if (act.tap) {
 			const w = keyAt(act.tap.w, clamp01(u));
@@ -5034,6 +5056,9 @@ const doingNow = (
 	}
 	if (tap) {
 		d.tap = tap;
+	}
+	if (catching > 0) {
+		d.catching = catching;
 	}
 	if (reach) {
 		d.reach = reach;
@@ -11441,10 +11466,11 @@ const poseFor = (st: PlayerState): Pose => {
 		style,
 	);
 	const f = st.from;
+	const qc = st.catching ? caughtArms(q, st.catching) : q;
 	const blended =
 		f && (f.w > 0 || (f.arms ?? 0) > 0)
-			? blendFrom(q, f, style, ownW, st.pid, !st.feet)
-			: q;
+			? blendFrom(qc, f, style, ownW, st.pid, !st.feet)
+			: qc;
 	// (Backpedalling at a pace, up out of its crouch - see BACK_UP.)
 	const eased = st.upright
 		? { ...blended, lean: blended.lean - BACK_LEAN_OFF * st.upright * ownW }

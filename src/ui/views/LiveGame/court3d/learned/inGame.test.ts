@@ -6,6 +6,7 @@ import { compileCourt } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
 import { shotWindows, withFloor } from "../floor/inGame.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
+import { catchedBy } from "./inGame.ts";
 import { setNets } from "./load.ts";
 import { type Nets, parseNets } from "./nets.ts";
 
@@ -191,7 +192,9 @@ test("each catch held before it goes on, each shot begun with the ball", () => {
 					s.t1 < w.release,
 			);
 			shots++;
-			if (!lob && pass.t1 > shot.t0 + 1) {
+			// (A finish may be caught on his last strides into it, before he
+			// leaves the floor - see catchedBy.)
+			if (!lob && pass.t1 > catchedBy(shot) + 1) {
 				late.push(
 					`${seed} ${Math.round(w.release)}: ${w.shooter} ${shot.anim}, caught ${Math.round(pass.t1 - shot.t0)} ms into it`,
 				);

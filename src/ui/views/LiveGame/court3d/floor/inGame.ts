@@ -73,7 +73,7 @@ import { levelOf, type RatingKey } from "../ratings.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
-import { learnedFrames, learnedTa } from "../learned/inGame.ts";
+import { catchedBy, learnedFrames, learnedTa } from "../learned/inGame.ts";
 import type { Nets } from "../learned/nets.ts";
 import { stagingBeat } from "../stagingTick.ts";
 import type { Start, TapeFrame } from "./floor.ts";
@@ -2861,12 +2861,29 @@ export const spliceFloor = (
 				anim: "pass",
 				...(pc ? { look: { x: pc[1], y: pc[2] } } : {}),
 			});
-			catcher?.acts.push({
-				t0: t1 - CATCH[0],
-				t1: t1 + CATCH[1],
-				anim: "catch",
-				...(pf ? { look: { x: pf[1], y: pf[2] } } : {}),
-			});
+			// (Caught on his last strides into his finish - the cut, the
+			// dump-off: his hands out for it in the finish, not a catch
+			// stood up in the middle of it. See Act.caught.)
+			const into =
+				h === win.shooter && !win.lose
+					? catcher?.acts.find(
+							(a) =>
+								a.t0 < t1 &&
+								a.t1 > R &&
+								a.t0 >= R - SHOT_ACT &&
+								t1 <= catchedBy(a) + 1,
+						)
+					: undefined;
+			if (into) {
+				into.caught = t1;
+			} else {
+				catcher?.acts.push({
+					t0: t1 - CATCH[0],
+					t1: t1 + CATCH[1],
+					anim: "catch",
+					...(pf ? { look: { x: pf[1], y: pf[2] } } : {}),
+				});
+			}
 			holder = h;
 			style = "hold";
 			segs.push({ kind: "hold", t0: t1, pid: h, style: "hold" });
