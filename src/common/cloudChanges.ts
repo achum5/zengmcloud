@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1026,
+		date: "2026-12-05",
+		text: "3D games: steals now look like real NBA steals. Most are a pass jumped in its lane by a defender who reads it and runs into it, sometimes tipping it ahead and running it down, instead of a short pass handed straight to a man standing next to the passer.",
+	},
+	{
 		n: 1025,
 		date: "2026-12-05",
 		text: "3D games: after a layup, dunk or post basket, the player taking the ball out grabs it as it drops out of the net, or off its first bounce, instead of leaving it bouncing under the basket while everyone stands around it.",
