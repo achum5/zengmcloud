@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1027,
+		date: "2026-12-05",
+		text: "3D games run smoother on phones. Working out where every player is and which way he faces takes about a third less time each frame and leaves less memory to clear, so a phone that is warm or short on memory drops fewer frames. Every player is in exactly the same place as before.",
+	},
+	{
 		n: 1026,
 		date: "2026-12-05",
 		text: "3D games: steals now look like real NBA steals. Most are a pass jumped in its lane by a defender who reads it and runs into it, sometimes tipping it ahead and running it down, instead of a short pass handed straight to a man standing next to the passer.",
