@@ -28,7 +28,7 @@ const RealTeamInfoApply = ({ disabled }: { disabled: boolean }) => {
 	}
 
 	return (
-		<div className="mb-3">
+		<div className="d-inline-block me-2 mb-3">
 			<button
 				className="btn btn-secondary"
 				disabled={disabled || busy}

@@ -17,6 +17,7 @@ import type {
 	RealDraftRatings,
 	TragicDeaths,
 } from "../../../common/types.ts";
+import RealPlayerPhotosApply from "./RealPlayerPhotosApply.tsx";
 import RealTeamInfoApply from "./RealTeamInfoApply.tsx";
 import SchoolInfoApply from "./SchoolInfoApply.tsx";
 import SettingsFormOptions from "./SettingsFormOptions.tsx";
@@ -672,9 +673,12 @@ const SettingsForm = ({
 					</GodModeSettingsButton>
 				) : null}
 
-				{realTeamInfoApply ? <RealTeamInfoApply disabled={submitting} /> : null}
-				{realTeamInfoApply && collegeLevel ? (
-					<SchoolInfoApply disabled={submitting} />
+				{realTeamInfoApply ? (
+					<div>
+						<RealTeamInfoApply disabled={submitting} />
+						<RealPlayerPhotosApply disabled={submitting} />
+						{collegeLevel ? <SchoolInfoApply disabled={submitting} /> : null}
+					</div>
 				) : null}
 
 				<SettingsFormOptions

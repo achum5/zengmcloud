@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1047,
+		date: "2026-12-05",
+		text: "League Settings has a new Apply Player Photos button: it puts the photos and faces from Player Photos in Global Settings on the players of a league you already have (before, they only went into new leagues).",
+	},
+	{
 		n: 1046,
 		date: "2026-12-05",
 		text: "3D games: players driving to the basket now beat their defender like NBA players do. Instead of running straight into the man in front of them, drivers get by him or go around him and he has to chase from behind, so more layups and dunks go up with a step of room (about 69 in 100 shots at the rim have a defender within 3 feet, was 75; the NBA is 62).",

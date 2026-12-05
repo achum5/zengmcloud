@@ -449,6 +449,10 @@ import {
 	realTeamInfoListed,
 } from "../core/league/realTeamInfoNow.ts";
 import {
+	applyRealPlayerPhotosNow,
+	realPlayerPhotosListed,
+} from "../core/league/realPlayerPhotosNow.ts";
+import {
 	applySchoolInfo,
 	schoolInfoListed,
 } from "../core/collegeLevel/schoolInfo.ts";
@@ -9245,6 +9249,8 @@ const api = {
 		updateTeamInfo,
 		applyRealTeamInfoNow,
 		realTeamInfoListed,
+		applyRealPlayerPhotosNow,
+		realPlayerPhotosListed,
 		applySchoolInfoNow,
 		schoolInfoListed,
 		updateSchoolInfo,
