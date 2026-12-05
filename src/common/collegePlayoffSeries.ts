@@ -170,6 +170,7 @@ export const collegePlayoffRow = (
 	};
 
 	let series: PlayoffSeries["series"];
+	let placing: PlayoffSeries["series"] | undefined;
 	if (bracket.kind === "ncaa") {
 		const [opening = [], first = [], ...later] = bracket.rounds;
 		// Round 0: the 64 places of the round of 64, each a school or its
@@ -211,15 +212,15 @@ export const collegePlayoffRow = (
 			...later.map((games) => roundOf(games, false)),
 		];
 	} else if (bracket.kind === "event") {
-		// Its championship bracket: the first half of each round's games.
+		// Its championship bracket: the first games of each round, the
+		// placing games after them.
+		const champGames = (r: number) =>
+			Math.max(1, (bracket.rounds[0]!.length * 2) / 2 ** (r + 1));
 		series = bracket.rounds.map((games, r) =>
-			roundOf(
-				games.slice(
-					0,
-					Math.max(1, (bracket.rounds[0]!.length * 2) / 2 ** (r + 1)),
-				),
-				false,
-			),
+			roundOf(games.slice(0, champGames(r)), false),
+		);
+		placing = bracket.rounds.map((games, r) =>
+			roundOf(games.slice(champGames(r)), false),
 		);
 	} else {
 		series = bracket.rounds.map((games) => roundOf(games, false));
@@ -242,6 +243,15 @@ export const collegePlayoffRow = (
 	}
 	if (bracket.regions) {
 		college.regions = bracket.regions;
+	}
+	if (bracket.kind === "event") {
+		const firstDay = bracket.rounds[0]?.[0]?.day;
+		if (firstDay !== undefined && firstDay > 0) {
+			college.firstDay = firstDay;
+		}
+		if (placing?.some((round) => round.length > 0)) {
+			college.placing = placing;
+		}
 	}
 	if (bracket.champion !== undefined) {
 		college.champion = schoolTid(bracket.champion);
@@ -595,4 +605,43 @@ export const legacyCollegePlayoffRows = ({
 		}
 	}
 	return out;
+};
+
+// THE LAST LIVE BRACKETS (before version 99): an older build played the
+// season's tournaments from a working copy (the collegePostseason game
+// attribute) and wrote rows from it. Since then the rows are the state, and
+// an event's row keeps its placing games and first day, so the season's rows
+// are made again from that copy, in place of the ones it wrote.
+export const liveLegacyCollegePlayoffRows = (
+	postseason: CollegePostseason,
+	cidOf: (sid: number) => number,
+) => collegePlayoffRows(postseason, cidOf);
+
+// A season's postseason games (made once their teams were known, gids from
+// season * 100000 + 90000) that are on the schedule but in none of its rows:
+// a next-round game the copy had scheduled before its round was over (rows
+// make a round once the one before it is over). They're taken off and made
+// again when the round is.
+export const orphanCollegePostseasonGids = (
+	rows: PlayoffSeries[],
+	season: number,
+	scheduledGids: Iterable<number>,
+) => {
+	const held = new Set<number>();
+	for (const row of rows) {
+		for (const rounds of [row.series, row.college?.placing ?? []]) {
+			for (const round of rounds) {
+				for (const m of round) {
+					for (const gid of m.gids ?? []) {
+						held.add(gid);
+					}
+				}
+			}
+		}
+	}
+	const lo = season * 100000 + 90000;
+	const hi = (season + 1) * 100000;
+	return [...scheduledGids].filter(
+		(gid) => gid >= lo && gid < hi && !held.has(gid),
+	);
 };

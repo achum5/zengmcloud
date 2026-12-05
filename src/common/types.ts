@@ -3406,6 +3406,12 @@ export type CollegePlayoffInfo = {
 	regions?: string[];
 	champion?: number;
 	mvp?: { pid: number; name: string; tid: number };
+	// An early-season event: the day its first round is played (a round a
+	// day after it), and its placing games (consolation bracket) by round,
+	// in the series' shape: round r's games for places below the ones its
+	// series round decides, best places first.
+	firstDay?: number;
+	placing?: PlayoffSeries["series"];
 };
 
 export type ContractInfo = {

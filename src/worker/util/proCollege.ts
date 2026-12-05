@@ -1,4 +1,13 @@
+import { PLAYER } from "../../common/constants.ts";
 import g from "./g.ts";
+
+// Whether a player is on the pro side of a league with the college level:
+// not at a school, not a high school recruit committed to one, and not done
+// at the college level without reaching the pros. Pro lists of players
+// (Player Ratings, Bios, Injuries, Export Players) count only these, as BBGM
+// counts only its own players.
+export const onProSide = (p: { tid: number; school?: { exit?: string } }) =>
+	p.tid !== PLAYER.COLLEGE && (!p.school || p.school.exit === "draft");
 
 // Where pro pages name a player's college (the "college" attr, Colleges,
 // "Best Players From", trivia): the school he left for the draft, by its

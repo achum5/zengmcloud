@@ -12,7 +12,7 @@ import {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import headToHead from "../headToHead/index.ts";
-import { getAllSchoolSeasons } from "./read.ts";
+import { getAllSchoolSeasons, getCollegeSeasonTournaments } from "./read.ts";
 
 // Schools' head-to-head in the pros' headToHeads store
 // (common/collegeHeadToHead.ts): a played college game goes in as a pro
@@ -20,13 +20,13 @@ import { getAllSchoolSeasons } from "./read.ts";
 
 // A postseason game's round: its round in the national tournament's
 // bracket, or COLLEGE_OTHER_ROUND.
-const postseasonRound = (game: CollegeGame) => {
+const postseasonRound = async (game: CollegeGame) => {
 	if (game.kind === "ncaa") {
-		const bracket = g
-			.get("collegePostseason")
-			?.brackets.find((row) => row.kind === "ncaa");
-		const round = bracket?.rounds.findIndex((games) =>
-			games.some((row) => row.gid === game.gid),
+		const row = (await getCollegeSeasonTournaments(game.season)).find(
+			(row) => row.college.kind === "ncaa",
+		);
+		const round = row?.series.findIndex((matchups) =>
+			matchups.some((m) => m.gids?.includes(game.gid)),
 		);
 		if (round !== undefined && round >= 0) {
 			return round;
@@ -42,7 +42,7 @@ export const addCollegeHeadToHead = async (game: CollegeGame) => {
 		pts: [game.teams[0].pts, game.teams[1].pts],
 		sPts: undefined,
 		overtime: game.overtimes > 0,
-		playoffRound: playoffs ? postseasonRound(game) : undefined,
+		playoffRound: playoffs ? await postseasonRound(game) : undefined,
 		seriesWinner: playoffs ? game.won.tid : undefined,
 		season: game.season,
 		playoffs,

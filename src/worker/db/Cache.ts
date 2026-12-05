@@ -8,6 +8,7 @@ import {
 	isCollegeGid,
 	isSchoolTid,
 } from "../../common/college.ts";
+import { collegePlayoffKeyRange } from "../../common/collegePlayoffSeries.ts";
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
 import { changeTracker } from "./changeTracker.ts";
@@ -453,8 +454,16 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		pk: "season",
 		pkType: "number",
 		autoIncrement: false,
-		// Current season
-		getData: (tx, season) => tx.objectStore("playoffSeries").getAll(season),
+		// Current season, and the college level's tournaments that season
+		// (common/collegePlayoffSeries.ts), played from their rows.
+		getData: async (tx, season) => {
+			const store = tx.objectStore("playoffSeries");
+			const [lo, hi] = collegePlayoffKeyRange(season);
+			return [
+				...(await store.getAll(season)),
+				...(await store.getAll(IDBKeyRange.bound(lo, hi))),
+			];
+		},
 	},
 	savedTrades: {
 		pk: "hash",

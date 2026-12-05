@@ -147,7 +147,7 @@ export default defineView({
 			// being played live - see util/liveGameGate.ts.)
 			// (College: once its national title game has been played.)
 			const maxSeason = college
-				? lastCompleteCollegeSeason()
+				? await lastCompleteCollegeSeason()
 				: (await getPhaseShown()) > PHASE.PLAYOFFS
 					? g.get("season")
 					: g.get("season") - 1;

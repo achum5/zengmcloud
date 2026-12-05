@@ -1,4 +1,7 @@
-import { schoolPointsNow } from "../../worker/core/collegeLevel/read.ts";
+import {
+	getCollegeSeasonTournaments,
+	schoolPointsNow,
+} from "../../worker/core/collegeLevel/read.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { getCollegeSeasonLines } from "../../worker/core/collegeLevel/read.ts";
@@ -341,43 +344,53 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 			bigGames > 0 ? Math.round((1000 * homeOfBig) / bigGames) / 10 : 0,
 	};
 	// The postseason: every bracket finished, who won, how the seeds did.
-	const post = g.get("collegePostseason");
-	const national = post?.brackets.find((b) => b.kind === "ncaa");
+	const post = await getCollegeSeasonTournaments(g.get("season"));
+	const nationalRow = post.find((row) => row.college.kind === "ncaa");
 	const seedWins: Record<string, [number, number]> = {};
-	for (const game of national?.rounds[1] ?? []) {
-		const [a, b] = game.slots;
-		if (
-			game.winner !== undefined &&
-			a.seed !== undefined &&
-			b.seed !== undefined
-		) {
-			const key = `${Math.min(a.seed, b.seed)}v${Math.max(a.seed, b.seed)}`;
-			const entry = (seedWins[key] ??= [0, 0]);
-			entry[1] += 1;
-			const better = a.seed < b.seed ? a : b;
-			if (game.winner === better.sid) {
-				entry[0] += 1;
-			}
+	for (const m of nationalRow?.series[1] ?? []) {
+		if (!m.away || (m.home.won === 0 && m.away.won === 0)) {
+			continue;
+		}
+		const a = m.home;
+		const b = m.away;
+		const key = `${Math.min(a.seed, b.seed)}v${Math.max(a.seed, b.seed)}`;
+		const entry = (seedWins[key] ??= [0, 0]);
+		entry[1] += 1;
+		const better = a.seed < b.seed ? a : b;
+		if (better.won > 0) {
+			entry[0] += 1;
 		}
 	}
+	const national =
+		nationalRow?.college.champion !== undefined
+			? {
+					champion: sidOfTid(nationalRow.college.champion),
+					mvp: nationalRow.college.mvp,
+				}
+			: undefined;
+	const events = post.filter((row) => row.college.kind === "event");
 	const champSeason = schoolSeasons.find((ss) => ss.sid === national?.champion);
-	const postseason = post
-		? {
-				events: post.brackets.filter((b) => b.kind === "event").length,
-				eventTeams: post.brackets
-					.filter((b) => b.kind === "event")
-					.reduce((n, b) => n + 2 * b.rounds[0]!.length, 0),
-				eventTeamsByTier: [1, 2, 3, 4].map(
-					(tier) =>
-						post.brackets
-							.filter((b) => b.kind === "event")
-							.flatMap((b) => b.rounds[0]!.flatMap((game) => game.slots))
-							.filter((slot) => tierOf.get(slot.sid!) === tier).length,
-				),
-				unfinished: post.brackets.filter((b) => b.champion === undefined)
-					.length,
-				confTourneys: post.brackets.filter((b) => b.kind === "confTourney")
-					.length,
+	const postseason =
+		post.length > 0
+			? {
+					events: events.length,
+					eventTeams: events.reduce(
+						(n, row) => n + 2 * row.series[0]!.length,
+						0,
+					),
+					eventTeamsByTier: [1, 2, 3, 4].map(
+						(tier) =>
+							events
+								.flatMap((row) =>
+									row.series[0]!.flatMap((m) => [m.home, m.away!]),
+								)
+								.filter((t) => tierOf.get(sidOfTid(t.tid)) === tier).length,
+					),
+					unfinished: post.filter((row) => row.college.champion === undefined)
+						.length,
+					confTourneys: post.filter(
+						(row) => row.college.kind === "confTourney",
+					).length,
 				field: schoolSeasons.filter((ss) => ss.tourneyRoundsWon >= 0).length,
 				fieldByTier: [1, 2, 3, 4].map(
 					(tier) =>
@@ -385,7 +398,7 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 							(ss) => ss.tourneyRoundsWon >= 0 && tierOf.get(ss.sid) === tier,
 						).length,
 				),
-				opening: national?.rounds[0]?.length,
+				opening: nationalRow?.series[0]?.filter((m) => m.away).length,
 				champ: champSeason
 					? {
 							seed: champSeason.seed,

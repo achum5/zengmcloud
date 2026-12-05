@@ -370,3 +370,133 @@ test("version 98 puts an older build's tournaments into playoffSeries; checkpoin
 	upgradeLegacySnapshotStores(stores);
 	assert.strictEqual(stores.playoffSeries!.length, 2);
 });
+
+test("version 99: the season being played gets its rows again from the old working copy, with the events' placing games", async () => {
+	const lid = 99;
+	const gid0 = SEASON * 100000 + 90000;
+	const slot = (sid: number, seed: number) => ({ sid, seed });
+	// An older build mid-event: the first round played, the final and the
+	// 3rd place game scheduled; and a game it had made that no row holds.
+	const postseason = {
+		season: SEASON,
+		nextGid: gid0 + 6,
+		brackets: [
+			{
+				id: "event-0",
+				kind: "event",
+				name: "Harbor Lights Classic",
+				rounds: [
+					[
+						{
+							slots: [slot(1, 1), slot(4, 4)],
+							day: 33,
+							gid: gid0,
+							winner: 1,
+							pts: [80, 70],
+						},
+						{
+							slots: [slot(2, 2), slot(3, 3)],
+							day: 33,
+							gid: gid0 + 1,
+							winner: 3,
+							pts: [60, 61],
+						},
+					],
+					[
+						{ slots: [slot(1, 1), slot(3, 3)], day: 34, gid: gid0 + 2 },
+						{ slots: [slot(4, 4), slot(2, 2)], day: 34, gid: gid0 + 3 },
+					],
+				],
+			},
+		],
+	};
+	const schedule = [
+		{ gid: gid0 + 2, day: 34, homeTid: schoolTid(1), awayTid: schoolTid(3) },
+		{ gid: gid0 + 3, day: 34, homeTid: schoolTid(2), awayTid: schoolTid(4) },
+		{ gid: gid0 + 5, day: 40, homeTid: schoolTid(5), awayTid: schoolTid(6) },
+		{ gid: SEASON * 100000 + 7, day: 50, homeTid: schoolTid(7), awayTid: schoolTid(8) },
+	];
+	const check = (rows: any[], gids: number[]) => {
+		const row = rows.find((r) => r.college?.kind === "event");
+		assert.strictEqual(row.college.firstDay, 33);
+		assert.deepStrictEqual(
+			row.series.map((round: any[]) =>
+				round.map((m) => [m.home.tid, m.away.tid, m.gids?.[0]]),
+			),
+			[
+				[
+					[schoolTid(1), schoolTid(4), gid0],
+					[schoolTid(2), schoolTid(3), gid0 + 1],
+				],
+				[[schoolTid(1), schoolTid(3), gid0 + 2]],
+			],
+		);
+		assert.deepStrictEqual(
+			row.college.placing.map((round: any[]) =>
+				round.map((m) => [m.home.tid, m.away.tid, m.gids?.[0]]),
+			),
+			[[], [[schoolTid(4), schoolTid(2), gid0 + 3]]],
+		);
+		// The game no row holds is taken off, to be made again.
+		assert.deepStrictEqual(gids.sort(), [
+			SEASON * 100000 + 7,
+			gid0 + 2,
+			gid0 + 3,
+		]);
+	};
+
+	const old = await openDB(`league${lid}`, 98, {
+		upgrade(db) {
+			db.createObjectStore("gameAttributes", { keyPath: "key" });
+			db.createObjectStore("playoffSeries", { keyPath: "season" });
+			db.createObjectStore("schedule", { keyPath: "gid" });
+			db.createObjectStore("schools", { keyPath: "sid" });
+		},
+	});
+	await old.put("gameAttributes", { key: "collegeLevel", value: true });
+	await old.put("gameAttributes", {
+		key: "collegePostseason",
+		value: postseason,
+	});
+	for (const game of schedule) {
+		await old.put("schedule", game);
+	}
+	// The row the older build wrote (no placing games).
+	await old.put(
+		"playoffSeries",
+		collegePlayoffRow(
+			{ ...(postseason.brackets[0] as CollegeBracket), id: "event-0" },
+			SEASON,
+			() => 0,
+		),
+	);
+	old.close();
+
+	const db = await connectLeague(lid);
+	check(
+		await db.getAll("playoffSeries"),
+		(await db.getAllKeys("schedule")) as number[],
+	);
+	assert.isUndefined(await db.get("gameAttributes", "collegePostseason"));
+	db.close();
+
+	// A checkpoint from an older build: the same.
+	const stores: Record<string, unknown[]> = {
+		gameAttributes: [
+			{ key: "collegeLevel", value: true },
+			{ key: "collegePostseason", value: postseason },
+		],
+		schedule: [...schedule],
+		playoffSeries: [],
+	};
+	upgradeLegacySnapshotStores(stores);
+	check(
+		stores.playoffSeries!,
+		(stores.schedule as any[]).map((game) => game.gid),
+	);
+	assert.isFalse(
+		(stores.gameAttributes as any[]).some(
+			(row) => row.key === "collegePostseason",
+		),
+	);
+});

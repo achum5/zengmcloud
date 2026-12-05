@@ -285,12 +285,6 @@ test("Relatives: a college player's row shows his school", async () => {
 
 test("the school's latest tournament game, as a playoff series", async () => {
 	g.setWithoutSavingToDB("userSid", 2);
-	// (Playing its postseason.)
-	g.setWithoutSavingToDB("collegePostseason", {
-		season: SEASON,
-		nextGid: 0,
-		brackets: [],
-	} as any);
 	// The tournaments as rows of the playoffSeries store: in the national
 	// semifinals it beat school 0, the final against school 1 is next; it
 	// won its conference's.

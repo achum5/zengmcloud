@@ -1,3 +1,4 @@
+import { collegePlayoffKey } from "../../common/collegePlayoffSeries.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -253,11 +254,17 @@ test("conference tournament MVPs join the season summary after the MOP", async (
 
 	// (The pro Season Summary on the college side, once the national title
 	// game is played.)
-	g.setWithoutSavingToDB("collegePostseason", {
-		season: SEASON,
-		brackets: [{ kind: "ncaa", champion: 1 }],
-		nextGid: 0,
-	} as any);
+	await idb.cache.playoffSeries.put({
+		season: collegePlayoffKey(SEASON, 0),
+		currentRound: 0,
+		series: [],
+		college: {
+			season: SEASON,
+			kind: "ncaa",
+			name: "National Tournament",
+			champion: schoolTid(1),
+		},
+	});
 	const out: any = await (history as any).load({
 		inputs: { season: SEASON, college: true },
 		updateEvents: new Set(["firstRun"]),

@@ -575,7 +575,10 @@ export const getMilestoneWatch = async (level: StatsLevel = "pro") => {
 	const pace = !history
 		? []
 		: college
-			? g.get("collegePostseason")?.season === season
+			? // (Its conference tournaments drawn up.)
+				(await idb.merged.playoffSeries.getCollege(season)).some(
+					(row) => row.college.kind === "confTourney",
+				)
 				? []
 				: paceRowsFrom(
 						rows,
