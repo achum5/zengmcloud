@@ -38,23 +38,28 @@ def lock_strands(rng, x0, cfg):
     # the lock's own wander and its coil's unevenness, shared by its hairs
     # (Each lock wanders and leans its own way, so its coils are seen at every
     # angle, not all as rings stacked up.)
-    wander = smooth_noise(rng, nseg, 3) * 1.6 + rng.normal(0, 0.3) * t * Lk
+    tame = 1 - 0.8 * cfg.get("tidy", 0.0)
+    wander = (smooth_noise(rng, nseg, 3) * 1.6 + rng.normal(0, 0.3) * t * Lk) * tame
     wz = smooth_noise(rng, nseg, 3) * 1.4 + rng.uniform(-2.0, 2.0)
     pv = 1 + 0.22 * smooth_noise(rng, nseg, 5)
     rv = 1 + 0.25 * smooth_noise(rng, nseg, 4)
     out = []
     for s in range(cfg["n"]):
-        stray = rng.random() < 0.12
-        off = rng.normal(0, 0.22, 2)
-        dph = rng.normal(0, 0.55)
-        dr = rng.normal(0, 0.2)
+        # (Tidy: twisted, none of its hairs astray.)
+        tidy = cfg.get("tidy", 0.0)
+        stray = rng.random() < 0.12 * (1 - tidy)
+        off = rng.normal(0, cfg.get("off", 0.22), 2)
+        # (Twists: its hairs in so many plies, each wound round the others.)
+        ply = cfg.get("ply", 0)
+        dph = (2 * math.pi * (s % ply) / ply + rng.normal(0, 0.2)) if ply else rng.normal(0, 0.55)
+        dr = rng.normal(0, 0.2 * (1 - 0.8 * tidy))
         root_y = rng.uniform(-1.5, 0.8)
-        ln = Lk * rng.uniform(0.8, 1.0)
+        ln = Lk * rng.uniform(0.8 + 0.15 * tidy, 1.0)
         y = root_y + t * ln
         dist = np.cumsum(np.r_[0, np.diff(y)] / (P * pv))
         rr = (R + dr) * rv * (0.5 + 0.5 * np.minimum(1, t * 3)) * (1 + cfg["flare"] * t ** 2)
         # each hair drifts off the lock's phase toward its tip
-        drift = smooth_noise(rng, nseg, 3) * (0.12 + 0.4 * t) * (3 if stray else 1)
+        drift = smooth_noise(rng, nseg, 3) * (0.12 + 0.4 * t) * (3 if stray else 1) * cfg.get("drift", 1.0)
         a = ph0 + dph + drift + hand * 2 * math.pi * dist
         spread = 1 + cfg["flare"] * 2 * t ** 2
         x = x0 + wander + off[0] * spread + rr * np.cos(a)
@@ -62,8 +67,8 @@ def lock_strands(rng, x0, cfg):
         # face the camera tilted, not edge on.)
         z = wz + off[1] * spread + rr * np.sin(a) * 0.8
         yy = y + rr * np.sin(a) * 0.6
-        x += smooth_noise(rng, nseg, 9) * 0.1
-        z += smooth_noise(rng, nseg, 9) * 0.1
+        x += smooth_noise(rng, nseg, 9) * 0.1 * (1 - tidy)
+        z += smooth_noise(rng, nseg, 9) * 0.1 * (1 - tidy)
         out.append(np.stack([x, yy, z], 1))
     return out
 
@@ -137,7 +142,7 @@ def build():
         strands = []
         n = cfg["locks"]
         for k in range(n):
-            fx = min(0.97, max(0.03, (k + 0.5 + rng.uniform(-0.7, 0.7)) / n))
+            fx = min(0.97, max(0.03, (k + 0.5 + rng.uniform(-0.7, 0.7) * cfg.get('place', 1.0)) / n))
             x0 = ti * W + 1.4 + (W - 2.8) * fx
             side = 1 - abs(2 * fx - 1)
             c2 = dict(cfg); c2["len"] = tuple(v * (0.55 + 0.45 * side ** 0.6) for v in cfg["len"])
@@ -160,7 +165,8 @@ def build():
         hc.attributes['position'].data.foreach_set('vector', pos.ravel())
         rad = hc.attributes.get('radius') or hc.attributes.new('radius', 'FLOAT', 'POINT')
         tt = np.concatenate([np.linspace(1, 0.0, len(s)) ** 0.5 * 0.9 + 0.1 for s in strands]).astype(np.float32)
-        rad.data.foreach_set('value', 0.065 * tt)
+        # (Its hairs so much thicker: a twist's, matted together.)
+        rad.data.foreach_set('value', 0.065 * cfg.get('rad', 1.0) * tt)
         hc.materials.append(m)
         ob = bpy.data.objects.new(f'h{ti}', hc); sc.collection.objects.link(ob)
     # a dark card behind, never seen (only for AO to find nothing: keep empty)

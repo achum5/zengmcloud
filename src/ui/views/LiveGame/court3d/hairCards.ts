@@ -90,11 +90,11 @@ export const CARD_FILES: Record<
 	}
 > = {
 	curly: { v: 1 },
-	curly2: { v: 1, atlas: "curly" },
-	curly3: { v: 1, atlas: "curly" },
+	curly2: { v: 2, atlas: "curls" },
+	curly3: { v: 2, atlas: "curls" },
 	curlyFade1: { v: 1, atlas: "curly", fade: true },
-	curlyFade2: { v: 1, atlas: "curly", fade: true },
-	blowoutFade: { v: 1, atlas: "curly", fade: true },
+	curlyFade2: { v: 2, atlas: "curls", fade: true },
+	blowoutFade: { v: 2, atlas: "curls", fade: true },
 	short: { v: 1, atlas: "short" },
 	short2: { v: 1, atlas: "short" },
 	short3: { v: 1, atlas: "short", waves: [0, -0.82, -0.57, 72] },
@@ -134,7 +134,12 @@ export const cardsAtlas = (id: string) => {
 // (Thinner and shorter down a fade - see THIN.)
 export const cardsThin = (id: string) =>
 	cardsAtlas(id).both || !!CARD_FILES[id]?.fade;
-const ATLAS_V: Record<string, number> = { short: 1, coily: 1, spiky: 1 };
+const ATLAS_V: Record<string, number> = {
+	short: 1,
+	coily: 1,
+	spiky: 1,
+	curls: 1,
+};
 export const atlasUrl = (name: string, level: number) =>
 	`/img/hair/cards/${name}.${level}.png?v=${ATLAS_V[name] ?? CARD_FILES[name]?.v ?? 0}`;
 

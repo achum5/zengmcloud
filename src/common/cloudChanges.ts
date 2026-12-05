@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1033,
+		date: "2026-12-05",
+		text: "3D games: the five curly haircuts from yesterday's update no longer look alike. Loose curls are a longer, shaggier mop, tight curls are neat and round, the sponge twists stand up in little twists, and the blowout sits tall on top.",
+	},
+	{
 		n: 1032,
 		date: "2026-12-05",
 		text: "3D games: twelve more haircuts now have real grown hair. Afros are a round ball of soft coiled hair, high tops stand up flat on top with straight sides (one with a slanted top and a part shaved in, one with faded sides), and the spiky cuts are gelled into real spikes: spiked up, short spikes, splayed out wide, a spiky fringe, messy, and two faux hawks.",
