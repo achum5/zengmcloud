@@ -8,7 +8,7 @@ import type { View } from "../../common/types.ts";
 
 // The college level's national tournament: the pro playoffs page's bracket,
 // a region at a time (a 64-team bracket is far too wide for a phone), with
-// the opening round and the Final Four on tabs of their own, and the
+// the opening round and the national semifinals on tabs of their own, and the
 // season's conference tournament and early-season event champions.
 
 type Props = Extract<View<"playoffs">, { college: true }>;
@@ -82,7 +82,10 @@ const Bracket = ({
 	);
 };
 
+// (Not the NCAA's trademarked name for it.)
+const SEMIFINALS = "Semifinals";
 const CONFERENCES = "Conferences";
+const EARLY_SEASON = "Early Season";
 
 const ChampionLine = ({
 	champion,
@@ -121,7 +124,7 @@ const ChampionsTable = ({
 	title,
 	rows,
 }: {
-	title: string;
+	title?: string;
 	rows: Props["events"];
 }) => {
 	if (rows.length === 0) {
@@ -130,7 +133,7 @@ const ChampionsTable = ({
 	const showMvp = rows.some((row) => row.mvp);
 	return (
 		<div className="mb-3" style={{ maxWidth: 700 }}>
-			<h2>{title}</h2>
+			{title ? <h2>{title}</h2> : null}
 			<ResponsiveTableWrapper>
 				<table className="table table-striped table-borderless table-sm table-hover">
 					<thead>
@@ -220,11 +223,14 @@ export const CollegeTournament = (props: Props) => {
 			? [
 					...(opening.length > 0 ? ["Opening Round"] : []),
 					...regionNames,
-					"Final Four",
+					SEMIFINALS,
 					...(second ? [second.name] : []),
 				]
 			: []),
-		...(confBrackets.length > 0 ? [CONFERENCES] : []),
+		...(confBrackets.length > 0 || confTourneys.length > 0
+			? [CONFERENCES]
+			: []),
+		...(events.length > 0 ? [EARLY_SEASON] : []),
 	];
 	const regionDone = regions.every((rounds) => rounds[3]?.[0]?.home.won);
 	const openingDone = opening.every(
@@ -232,9 +238,11 @@ export const CollegeTournament = (props: Props) => {
 	);
 	const [tab, setTab] = useState(
 		!hasNational
-			? CONFERENCES
+			? confBrackets.length > 0 || confTourneys.length > 0
+				? CONFERENCES
+				: EARLY_SEASON
 			: champion || regionDone
-				? "Final Four"
+				? SEMIFINALS
 				: !openingDone
 					? tabs[0]!
 					: regionNames[0]!,
@@ -246,7 +254,7 @@ export const CollegeTournament = (props: Props) => {
 
 	return (
 		<>
-			{tab !== CONFERENCES ? (
+			{tab !== CONFERENCES && tab !== EARLY_SEASON ? (
 				<ChampionLine
 					champion={champion}
 					mvp={mvp}
@@ -271,34 +279,40 @@ export const CollegeTournament = (props: Props) => {
 					))}
 				</ul>
 			) : null}
-			{tabs.length === 0 || (!hasNational && tab !== CONFERENCES) ? (
+			{tabs.length === 0 ||
+			(!hasNational && tab !== CONFERENCES && tab !== EARLY_SEASON) ? (
 				<p>The field is picked after the conference tournaments.</p>
+			) : tab === EARLY_SEASON ? (
+				<ChampionsTable rows={events} />
 			) : tab === CONFERENCES ? (
-				conf ? (
-					<>
-						<select
-							className="form-select mb-3"
-							style={{ maxWidth: 400 }}
-							value={conf.cid}
-							onChange={(event) => {
-								setCid(Number(event.target.value));
-							}}
-						>
-							{confBrackets.map((b) => (
-								<option key={b.cid} value={b.cid}>
-									{b.name}
-								</option>
-							))}
-						</select>
-						<ChampionLine
-							champion={conf.champion}
-							mvp={conf.mvp}
-							mvpLabel="MVP"
-							season={season}
-						/>
-						<Bracket rounds={conf.rounds} season={season} userTid={userTid} />
-					</>
-				) : null
+				<>
+					{conf ? (
+						<>
+							<select
+								className="form-select mb-3"
+								style={{ maxWidth: 400 }}
+								value={conf.cid}
+								onChange={(event) => {
+									setCid(Number(event.target.value));
+								}}
+							>
+								{confBrackets.map((b) => (
+									<option key={b.cid} value={b.cid}>
+										{b.name}
+									</option>
+								))}
+							</select>
+							<ChampionLine
+								champion={conf.champion}
+								mvp={conf.mvp}
+								mvpLabel="MVP"
+								season={season}
+							/>
+							<Bracket rounds={conf.rounds} season={season} userTid={userTid} />
+						</>
+					) : null}
+					<ChampionsTable title="Champions" rows={confTourneys} />
+				</>
 			) : tab === "Opening Round" ? (
 				<div className="row g-3 mb-3" style={{ maxWidth: 900 }}>
 					{opening.map(({ region, series }, i) => (
@@ -314,7 +328,7 @@ export const CollegeTournament = (props: Props) => {
 						</div>
 					))}
 				</div>
-			) : tab === "Final Four" ? (
+			) : tab === SEMIFINALS ? (
 				<Bracket rounds={finalFour} season={season} userTid={userTid} />
 			) : second && tab === second.name ? (
 				<>
@@ -333,8 +347,6 @@ export const CollegeTournament = (props: Props) => {
 					userTid={userTid}
 				/>
 			)}
-			<ChampionsTable title="Conference Tournaments" rows={confTourneys} />
-			<ChampionsTable title="Early-Season Events" rows={events} />
 		</>
 	);
 };

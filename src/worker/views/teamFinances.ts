@@ -15,6 +15,8 @@ import { getAutoTicketPriceByTid } from "../core/game/attendance.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateOption, validateTeam } from "../util/processInputs.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { schoolFinances, type SchoolFinancesData } from "./collegeFinances.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import {
 	getProjectedContractAmounts,
@@ -28,7 +30,7 @@ import {
 
 const processInputs = (params: RouteParams<"teamFinances">) => {
 	const show = validateOption(params.show, dropdownKeys.shows, "10");
-	const tid = validateTeam(params.team);
+	const tid = validateTeam(params.team, [], g.get("collegeLevel"));
 	return { show, tid };
 };
 
@@ -429,6 +431,8 @@ const updateTeamFinances = async ({
 			salariesSeasons,
 			capsBySeason,
 			otherTeamTicketPrices,
+			// (A school's NIL instead: collegeFinances.ts.)
+			school: undefined as SchoolFinancesData | undefined,
 		};
 	}
 };
@@ -453,6 +457,10 @@ export default defineView({
 	id: "teamFinances",
 	processInputs,
 	load: async (args) => {
+		if (isSchoolTid(args.inputs.tid)) {
+			// Same page, a school's NIL (collegeFinances.ts).
+			return (await schoolFinances(args.inputs.tid, args.inputs.show)) as never;
+		}
 		return Object.assign(
 			{},
 			await updateTeamFinances(args),

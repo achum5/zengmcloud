@@ -454,6 +454,10 @@ import { enableCollegeLevel } from "../core/collegeLevel/index.ts";
 import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
 import { schoolLineupAction } from "../core/collegeLevel/lineup.ts";
+import {
+	schoolProjectedAttendance,
+	updateSchoolBudget,
+} from "../core/collegeLevel/budget.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import {
 	collegeStayAction,
@@ -3398,6 +3402,10 @@ const getProjectedAttendance = async ({
 		return 0;
 	}
 
+	if (isSchoolTid(tid)) {
+		return schoolProjectedAttendance(sidOfTid(tid), ticketPrice);
+	}
+
 	const teamSeasons = await idb.cache.teamSeasons.indexGetAll(
 		"teamSeasonsByTidSeason",
 		[
@@ -5963,6 +5971,7 @@ const updateBudget = async ({
 	budgetLevels,
 	adjustForInflation,
 	autoTicketPrice,
+	school,
 }: {
 	budgetLevels: {
 		coaching: number;
@@ -5973,7 +5982,15 @@ const updateBudget = async ({
 	};
 	adjustForInflation: boolean;
 	autoTicketPrice: boolean;
+	// The school this device's user coaches, instead of his pro team
+	// (collegeLevel/budget.ts).
+	school?: true;
 }) => {
+	if (school) {
+		await updateSchoolBudget({ budgetLevels, autoTicketPrice });
+		return;
+	}
+
 	const userTid = g.get("userTid");
 
 	const t = await idb.cache.teams.get(userTid);

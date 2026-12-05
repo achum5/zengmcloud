@@ -413,7 +413,7 @@ const formatCurrency = (
 // The national tournament's rounds, from the end: the title game, the
 // national semifinals, the regional finals and semifinals, then the opening
 // rounds. (Not the NCAA's own trademarked round names.)
-const COLLEGE_ROUNDS_FROM_END = [
+export const COLLEGE_ROUNDS_FROM_END = [
 	"national championship",
 	"national semifinals",
 	"regional finals",

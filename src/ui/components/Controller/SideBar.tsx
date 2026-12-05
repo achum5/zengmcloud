@@ -17,7 +17,12 @@ import CollapseArrow from "../CollapseArrow.tsx";
 import { AnimatePresence, m } from "framer-motion";
 import { VIDEO_ADS, VIDEO_AD_PADDING } from "../../../common/constants.ts";
 import { hiddenForLeagueType, menuItems } from "../../util/menuItems.tsx";
-import { getText, makeAnchorProps } from "../../util/menuItemLinks.ts";
+import {
+	forSchool,
+	getText,
+	makeAnchorProps,
+} from "../../util/menuItemLinks.ts";
+import { useCollegeTeamTid } from "./LevelSwitch.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 
 const MenuGroup = ({
@@ -67,14 +72,17 @@ const MenuGroup = ({
 };
 
 const MenuItem = ({
+	collegeTeamTid,
 	godMode,
 	lid,
-	menuItem,
+	menuItem: menuItemIn,
 	onMenuItemClick,
 	pageID,
 	pathname,
 	root,
 }: {
+	// The Team menu on the college side: the school it opens.
+	collegeTeamTid?: number;
 	godMode: boolean;
 	lid?: number;
 	menuItem: MenuItemHeader | MenuItemLink | MenuItemText;
@@ -83,6 +91,8 @@ const MenuItem = ({
 	pathname?: string;
 	root: boolean;
 }) => {
+	const collegeSideTid = useCollegeTeamTid();
+	const menuItem = forSchool(menuItemIn, collegeTeamTid);
 	// Read here rather than threaded from the top: the flag is needed by one
 	// leaf, and passing it down would touch four components that have no other
 	// interest in it. Before every early return, because it is a hook.
@@ -93,7 +103,7 @@ const MenuItem = ({
 		"socialFeed",
 	]);
 
-	if (menuItem.type === "text") {
+	if (menuItem === null || menuItem.type === "text") {
 		return null;
 	}
 
@@ -155,6 +165,7 @@ const MenuItem = ({
 		const children = menuItem.children
 			.map((child, i) => (
 				<MenuItem
+					collegeTeamTid={menuItem.teamMenu ? collegeSideTid : undefined}
 					godMode={godMode}
 					key={i}
 					lid={lid}

@@ -32,10 +32,17 @@ import {
 	scoutingEffectCutoff,
 	scoutingEffectStddev,
 } from "../../../common/budgetLevels.ts";
+import {
+	schoolExpenseAmount,
+	schoolFacilitiesEffect,
+	schoolScoutingEffect,
+} from "../../../common/collegeBudget.ts";
+import clsx from "clsx";
 import { CurrencyInputGroup } from "../../components/CurrencyInputGroup.tsx";
 import { useBlocker } from "../../hooks/useBlocker.ts";
 import { gradientStyleFactory } from "../../util/gradientStyleFactory.ts";
 import { BarGraph } from "./BarGraph.tsx";
+import { SchoolFinances } from "./SchoolFinances.tsx";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { SalaryCapInfo } from "../../components/SalaryCapInfo.tsx";
 import { getAdjustedTicketPrice } from "../../../common/getAdjustedTicketPrice.ts";
@@ -73,7 +80,49 @@ const GradientStyle = ({
 	return <span style={gradientStyle(levelToEffect(level))}>{children}</span>;
 };
 
-const BudgetEffect = ({ type, level }: { type: BudgetKey; level: number }) => {
+const BudgetEffect = ({
+	type,
+	level,
+	school,
+}: {
+	type: BudgetKey;
+	level: number;
+	// A school (collegeLevel/budget.ts): scouting speeds up recruits'
+	// ratings, facilities draw recruits, and its own size's level.
+	school?: { autoLevel: number };
+}) => {
+	if (school && type === "scouting") {
+		const effect = schoolScoutingEffect(level, school.autoLevel);
+		return (
+			<>
+				<GradientStyle level={level}>
+					{roundEffect(100 * effect, true)}%
+				</GradientStyle>{" "}
+				recruit scouting speed
+			</>
+		);
+	}
+
+	if (school && type === "facilities") {
+		return (
+			<>
+				<GradientStyle level={level}>
+					{roundEffect(
+						// (A visit is worth 6 + 8% of facilities: recruiting.ts.)
+						0.08 * schoolFacilitiesEffect(level, school.autoLevel),
+						true,
+					)}
+				</GradientStyle>{" "}
+				recruit interest on visits
+				<br />
+				<GradientStyle level={level}>
+					{roundEffect(400 * facilitiesEffectAttendance(level), true)}%
+				</GradientStyle>{" "}
+				ticket demand
+			</>
+		);
+	}
+
 	if (type === "scouting") {
 		const effectCutoff = scoutingEffectCutoff(level);
 		const effectStddev = scoutingEffectStddev(level);
@@ -144,17 +193,28 @@ const BudgetEffect = ({ type, level }: { type: BudgetKey; level: number }) => {
 	);
 };
 
-const FinancesForm = ({
+export const FinancesForm = ({
 	autoTicketPrice,
 	gameSimInProgress,
 	otherTeamTicketPrices,
+	school,
 	t,
 	tid,
 }: Pick<
 	View<"teamFinances">,
-	"autoTicketPrice" | "otherTeamTicketPrices" | "t" | "tid"
+	"autoTicketPrice" | "otherTeamTicketPrices" | "tid"
 > & {
+	t: Pick<
+		View<"teamFinances">["t"],
+		| "budget"
+		| "adjustForInflation"
+		| "autoTicketPrice"
+		| "expenseLevelsLastThree"
+	>;
 	gameSimInProgress: boolean;
+	// A school's budget (SchoolFinances.tsx): its own costs and wording, and
+	// only its coach can change it.
+	school?: { prestige: number; autoLevel: number; editable: boolean };
 }) => {
 	const { challengeNoRatings, godMode, salaryCap, spectator, phase, userTid } =
 		useLocal([
@@ -257,6 +317,7 @@ const FinancesForm = ({
 			budgetLevels: budgetAmounts,
 			adjustForInflation: state.adjustForInflation || state.autoTicketPrice,
 			autoTicketPrice: state.autoTicketPrice,
+			...(school ? { school: true as const } : {}),
 		});
 
 		showNotification({
@@ -271,12 +332,14 @@ const FinancesForm = ({
 		setDirty(false);
 	};
 
+	const canEdit = school ? school.editable : tid === userTid && !spectator;
+
 	const warningMessage =
-		gameSimInProgress && tid === userTid && !spectator ? (
+		gameSimInProgress && canEdit ? (
 			<div className="text-danger mb-2">Stop game simulation to edit.</div>
 		) : null;
 
-	const formDisabled = gameSimInProgress || tid !== userTid || spectator;
+	const formDisabled = gameSimInProgress || !canEdit;
 
 	const expenseCategories: {
 		key: BudgetKey;
@@ -420,7 +483,9 @@ const FinancesForm = ({
 										{Number.isNaN(levelInt)
 											? "???"
 											: helpers.formatCurrency(
-													levelToAmount(levelInt, salaryCap) / 1000,
+													(school
+														? schoolExpenseAmount(levelInt, school.prestige)
+														: levelToAmount(levelInt, salaryCap)) / 1000,
 													"M",
 												)}
 									</div>
@@ -438,6 +503,7 @@ const FinancesForm = ({
 												<BudgetEffect
 													type={expenseCategory.key}
 													level={levelThree}
+													school={school}
 												/>
 											</div>
 											{levelInt !== levelThree ? (
@@ -449,6 +515,7 @@ const FinancesForm = ({
 													<BudgetEffect
 														type={expenseCategory.key}
 														level={levelInt}
+														school={school}
 													/>
 												</div>
 											) : null}
@@ -502,7 +569,7 @@ const FinancesForm = ({
 					</div>
 				</div>
 			</div>
-			{phase === PHASE.PLAYOFFS ? (
+			{phase === PHASE.PLAYOFFS && !school ? (
 				<div className="mt-1 text-warning">
 					Playoffs price:{" "}
 					{helpers.formatCurrency(
@@ -539,7 +606,7 @@ const FinancesForm = ({
 						</p>
 					</HelpPopover>
 				</div>
-				<div className="form-check ms-4">
+				<div className={clsx("form-check ms-4", school && "d-none")}>
 					<label className="form-check-label">
 						<input
 							className="form-check-input"
@@ -556,7 +623,7 @@ const FinancesForm = ({
 					</HelpPopover>
 				</div>
 			</div>
-			{tid === userTid && !spectator ? (
+			{canEdit ? (
 				<div className="mt-4" style={paddingLeft85}>
 					<button
 						className="btn btn-large btn-primary"
@@ -1530,4 +1597,40 @@ const TeamFinances = ({
 	);
 };
 
-export default TeamFinances;
+// (A school: SchoolFinances.tsx, with the expense levels form.)
+const TeamFinancesPage = (props: View<"teamFinances">) => {
+	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
+	const school = props.school;
+	if (!school) {
+		return <TeamFinances {...props} />;
+	}
+	return (
+		<SchoolFinances
+			school={school}
+			show={props.show}
+			tid={props.tid}
+			form={
+				<FinancesForm
+					key={props.tid}
+					autoTicketPrice={school.autoTicketPrice}
+					gameSimInProgress={gameSimInProgress}
+					otherTeamTicketPrices={school.otherTicketPrices}
+					school={{
+						prestige: school.prestige,
+						autoLevel: school.autoLevel,
+						editable: school.editable,
+					}}
+					t={{
+						budget: school.budget,
+						adjustForInflation: false,
+						autoTicketPrice: school.autoTicketPriceOn,
+						expenseLevelsLastThree: school.expenseLevelsLastThree,
+					}}
+					tid={props.tid}
+				/>
+			}
+		/>
+	);
+};
+
+export default TeamFinancesPage;

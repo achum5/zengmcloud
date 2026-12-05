@@ -21,7 +21,7 @@ import {
 
 // The college level's national tournament on the playoffs page
 // (/playoffs/<season>/college): the bracket as the pro page draws it, a
-// region at a time, plus the opening round, the Final Four, and the
+// region at a time, plus the opening round, the national semifinals, and the
 // season's conference tournament and early-season event winners. This
 // season's comes from the live brackets (postseason.ts); a past season's is
 // put back together from each school's seed, region and rounds won.

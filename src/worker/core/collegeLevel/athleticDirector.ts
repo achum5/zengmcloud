@@ -6,6 +6,7 @@ import type {
 } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { schoolRevenue, schoolSpending } from "./budget.ts";
 
 // THE ATHLETIC DIRECTOR (Alex 12-04: like BBGM's owner; 12-05 stage 11
 // card: winning moves the NIL budget up to 40% either way). Once the
@@ -23,6 +24,9 @@ const WEIGHTS = [0.2, 0.3, 0.5]; // oldest to newest
 // this many tournament rounds further.
 const WINS_SCALE = 0.25;
 const POSTSEASON_SCALE = 4;
+// With the league's Budget on, he grades the books too, as a BBGM owner
+// does: this much profit over what a program its size makes is a grade of 1.
+const MONEY_SCALE = 5000;
 
 // How far it went: making the national field and each round won there,
 // with a little for the second tournament and a conference title.
@@ -30,6 +34,8 @@ export const postseasonScore = (ss: SchoolSeason) =>
 	(ss.tourneyRoundsWon >= 0 ? 1 + ss.tourneyRoundsWon : 0) +
 	(ss.secondSeed !== undefined ? 0.3 + 0.15 * (ss.secondRoundsWon ?? 0) : 0) +
 	(ss.confTourneyWon ? 0.3 : 0);
+
+const profitOf = (ss: SchoolSeason) => schoolRevenue(ss) - schoolSpending(ss);
 
 const winPct = (ss: SchoolSeason) =>
 	ss.won + ss.lost > 0 ? ss.won / (ss.won + ss.lost) : 0.5;
@@ -89,6 +95,11 @@ export const gradeSeasons = async (season: number) => {
 	const expectedPost = fitLine(
 		all.map((ss) => [ss.prestige, postseasonScore(ss)]),
 	);
+	const withMoney = all.filter((ss) => ss.revenues !== undefined);
+	const expectedMoney =
+		g.get("budget") && withMoney.length >= 2
+			? fitLine(withMoney.map((ss) => [ss.prestige, profitOf(ss)]))
+			: undefined;
 	for (const s of schools) {
 		const ss = rows.get(s.sid);
 		if (!ss || s.adGrades?.some((row) => row.season === season)) {
@@ -96,12 +107,23 @@ export const gradeSeasons = async (season: number) => {
 		}
 		const wins = winPct(ss) - expectedWins(ss.prestige);
 		const postseason = postseasonScore(ss) - expectedPost(ss.prestige);
+		const money =
+			expectedMoney && ss.revenues !== undefined
+				? Math.round(profitOf(ss) - expectedMoney(ss.prestige))
+				: undefined;
 		const grade: AdGrade = {
 			season,
 			wins: round3(wins),
 			postseason: round3(postseason),
-			grade: round3(wins / WINS_SCALE + postseason / POSTSEASON_SCALE),
+			grade: round3(
+				wins / WINS_SCALE +
+					postseason / POSTSEASON_SCALE +
+					(money ?? 0) / MONEY_SCALE,
+			),
 		};
+		if (money !== undefined) {
+			grade.money = money;
+		}
 		s.adGrades = [...(s.adGrades ?? []), grade].slice(-GRADES_KEPT);
 		await idb.cache.schools.put(s);
 	}

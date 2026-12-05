@@ -5,6 +5,13 @@
 // tid PLAYER.COLLEGE and their school in p.school (p.college stays the
 // school name BBGM shows, set when he leaves for the pros).
 
+import type {
+	SchoolBudget,
+	SchoolBudgetKey,
+	SchoolExpenses,
+	SchoolRevenues,
+} from "./collegeBudget.ts";
+
 export type CollegeConf = {
 	cid: number;
 	name: string;
@@ -45,6 +52,11 @@ export type School = {
 	// to 3): winning more than a program like it should moves its NIL
 	// budget (collegeLevel/athleticDirector.ts).
 	adGrades?: AdGrade[];
+	// Expense levels and ticket price (common/collegeBudget.ts). Computer
+	// schools' are set each season from their size; a coach sets his own
+	// (auto ticket price unless autoTicketPrice is false).
+	budget?: SchoolBudget;
+	autoTicketPrice?: boolean;
 };
 
 export type AdGrade = {
@@ -53,6 +65,8 @@ export type AdGrade = {
 	// of its prestige, and the season's grade from them.
 	wins: number;
 	postseason: number;
+	// Profit over or under (thousands), when the league has its Budget on.
+	money?: number;
 	grade: number;
 };
 
@@ -98,6 +112,20 @@ export type SchoolSeason = {
 	confSeed?: number;
 	// Last poll rank this season, undefined if unranked.
 	rank?: number;
+	// NIL budget and payroll (thousands) as the season started, for the
+	// Finances page's charts. Not on rows from before they were kept.
+	nilBudget?: number;
+	nilPayroll?: number;
+	// Money this season (common/collegeBudget.ts), thousands; cash carries
+	// over from season to season. expenseLevels are summed over the games
+	// that paid them (games), for the 3-season average levels. Not on rows
+	// from before they were kept.
+	revenues?: SchoolRevenues;
+	expenses?: SchoolExpenses;
+	expenseLevels?: Record<SchoolBudgetKey, number> & { games: number };
+	cash?: number;
+	att?: number;
+	gpHome?: number;
 	// Season totals, COLLEGE_TEAM_STATS in order: the school's and its
 	// opponents', and overtime periods played (for the Team Stats page). Not
 	// on rows from seasons that started before they were kept.

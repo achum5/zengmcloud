@@ -12,9 +12,11 @@ import { DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { player } from "../core/index.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { schoolHistory } from "./collegeHistory.ts";
 
 const processInputs = (params: RouteParams<"teamHistory">) => {
-	const tid = validateTeam(params.team);
+	const tid = validateTeam(params.team, [], g.get("collegeLevel"));
 	return { tid };
 };
 
@@ -24,7 +26,13 @@ type PlayoffsByConfBySeason = Awaited<
 
 export const getHistoryTeam = (
 	teamSeasons: TeamSeason[],
-	playoffsByConfBySeason: PlayoffsByConfBySeason,
+	playoffsByConfBySeason: Pick<PlayoffsByConfBySeason, "get">,
+	// A school (collegeHistory.ts): its national tournament's rounds and
+	// wording for the playoffs'.
+	school?: {
+		numPlayoffRounds: number;
+		roundsWonText: (season: number) => string;
+	},
 ) => {
 	let bestRecord;
 	let worstRecord;
@@ -59,10 +67,9 @@ export const getHistoryTeam = (
 	let lastChampionship = undefined;
 
 	for (const teamSeason of teamSeasons) {
-		const numPlayoffRounds = g.get(
-			"numGamesPlayoffSeries",
-			teamSeason.season,
-		).length;
+		const numPlayoffRounds =
+			school?.numPlayoffRounds ??
+			g.get("numGamesPlayoffSeries", teamSeason.season).length;
 
 		history.push({
 			season: teamSeason.season,
@@ -71,11 +78,13 @@ export const getHistoryTeam = (
 			tied: teamSeason.tied,
 			otl: teamSeason.otl,
 			playoffRoundsWon: teamSeason.playoffRoundsWon,
-			roundsWonText: helpers.roundsWonText({
-				playoffRoundsWon: teamSeason.playoffRoundsWon,
-				numPlayoffRounds,
-				playoffsByConf: playoffsByConfBySeason.get(teamSeason.season),
-			}),
+			roundsWonText: school
+				? school.roundsWonText(teamSeason.season)
+				: helpers.roundsWonText({
+						playoffRoundsWon: teamSeason.playoffRoundsWon,
+						numPlayoffRounds,
+						playoffsByConf: playoffsByConfBySeason.get(teamSeason.season),
+					}),
 			numPlayoffRounds,
 			name:
 				teamSeason.region && teamSeason.name
@@ -254,6 +263,11 @@ export default defineView({
 			updateEvents.has("gameAttributes") ||
 			inputs.tid !== prevInputs?.tid
 		) {
+			if (isSchoolTid(inputs.tid)) {
+				// Same page, a school's data (collegeHistory.ts).
+				return (await schoolHistory(inputs.tid)) as never;
+			}
+
 			const t = await idb.cache.teams.get(inputs.tid);
 			if (!t) {
 				throw new Error("Invalid team ID number");
@@ -463,6 +477,14 @@ export default defineView({
 					: undefined,
 				userSeasons,
 				userTotals,
+				// (A school's extras: collegeHistory.ts.)
+				school: undefined as
+					| undefined
+					| {
+							confTourneyTitles: number;
+							secondTitles: number;
+							secondName: string;
+					  },
 			};
 		}
 	},

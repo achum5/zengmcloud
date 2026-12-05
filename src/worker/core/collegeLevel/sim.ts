@@ -21,6 +21,7 @@ import { processTeam } from "../game/loadTeams.ts";
 import { schoolSeasonRid } from "./season.ts";
 import { type CollegeGameToPlay, playCollegeGame } from "./simGame.ts";
 import { playedAhead } from "./helper.ts";
+import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import { lineupOrder, playingTimeOf } from "./lineup.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
@@ -225,6 +226,19 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 	}
 	const touched = new Set<Player>();
 
+	// Health levels (budget.ts), looked up for the schools someone got hurt
+	// at.
+	const healthLevels = new Map<number, number>();
+	const healthLevelOf = async (sid: number) => {
+		let level = healthLevels.get(sid);
+		if (level === undefined) {
+			const s = await idb.cache.schools.get(sid);
+			level = s ? await schoolLevelLastThree(s, "health") : DEFAULT_LEVEL;
+			healthLevels.set(sid, level);
+		}
+		return level;
+	};
+
 	for (const game of schedule) {
 		const result = played.get(game.gid)!;
 		const box: CollegeBoxTeam[] = [];
@@ -257,9 +271,9 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 				}
 				if (p.newInjury) {
 					// The sim only says he got hurt; how badly is drawn here, as
-					// for a pro (writePlayerStats), at an average training staff.
+					// for a pro (writePlayerStats), by his school's health level.
 					// A new injury on top of an old one keeps the longer.
-					const injury = player.injury(DEFAULT_LEVEL);
+					const injury = player.injury(await healthLevelOf(sid));
 					boxRows.get(p.id)?.push(injury.type);
 					if (injury.gamesRemaining > pp.injury.gamesRemaining) {
 						pp.injury = injury;
@@ -353,6 +367,11 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 				} else {
 					ss.lostAway += 1;
 				}
+			}
+			// The game's money (budget.ts).
+			const school = await idb.cache.schools.get(t.sid);
+			if (school) {
+				await schoolGameMoney(school, ss, game, isHome);
 			}
 			await idb.cache.schoolSeasons.put(ss);
 		}

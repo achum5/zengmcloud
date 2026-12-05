@@ -14,7 +14,6 @@ import { g } from "../../util/index.ts";
 import { league, player, season as seasonCore } from "../index.ts";
 import {
 	calibrateClass,
-	collegeCoachingLevel,
 	classSizeFor,
 	convertMadeUpClasses,
 	enableCollegeLevel,
@@ -34,7 +33,12 @@ import { simCollegeGames } from "./sim.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
 import { updatePrestige } from "./prestige.ts";
-import { gradeSeasons } from "./athleticDirector.ts";
+import { gradeSeasons, nilBudgetOf } from "./athleticDirector.ts";
+import {
+	lastThreeRowsAll,
+	refreshSchoolBudgets,
+	schoolLevelLastThree,
+} from "./budget.ts";
 import { advancePostseason, makeEvents } from "./postseason.ts";
 import {
 	recruitingTick,
@@ -119,12 +123,43 @@ export const startCollegeSeason = async () => {
 		return;
 	}
 	const season = g.get("season");
+	// Each roster's NIL this season, for the Finances page's charts.
+	const payrolls = new Map<number, number>();
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	)) {
+		if (
+			p.school &&
+			p.school.exit === undefined &&
+			p.school.year0 <= season &&
+			p.school.nil
+		) {
+			payrolls.set(
+				p.school.sid,
+				(payrolls.get(p.school.sid) ?? 0) + p.school.nil,
+			);
+		}
+	}
+	await refreshSchoolBudgets();
 	for (const s of schools) {
 		const rid = schoolSeasonRid(season, s.sid);
 		if (!(await idb.cache.schoolSeasons.get(rid))) {
-			await idb.cache.schoolSeasons.put(
-				newSchoolSeason(season, s.sid, s.cid, s.prestige),
-			);
+			// Cash carries over, as a pro team's.
+			const prev =
+				(await idb.cache.schoolSeasons.get(
+					schoolSeasonRid(season - 1, s.sid),
+				)) ??
+				(await idb.league.get(
+					"schoolSeasons",
+					schoolSeasonRid(season - 1, s.sid),
+				));
+			await idb.cache.schoolSeasons.put({
+				...newSchoolSeason(season, s.sid, s.cid, s.prestige),
+				nilBudget: nilBudgetOf(s),
+				nilPayroll: payrolls.get(s.sid) ?? 0,
+				cash: prev?.cash ?? 0,
+			});
 		}
 	}
 	await pruneBoxScores();
@@ -326,9 +361,18 @@ export const collegePreseason = async () => {
 	await closePortal();
 	const season = g.get("season");
 	const schools = await idb.cache.schools.getAll();
-	const coachingLevels = new Map(
-		schools.map((s) => [s.sid, collegeCoachingLevel(s.facilities)]),
-	);
+	// Coaching levels (budget.ts): a program's size with the Budget setting
+	// off, its spending over the last three seasons played with it on.
+	const coachingLevels = new Map<number, number>();
+	const rowsOf = g.get("budget")
+		? await lastThreeRowsAll(season - 1)
+		: () => undefined;
+	for (const s of schools) {
+		coachingLevels.set(
+			s.sid,
+			await schoolLevelLastThree(s, "coaching", rowsOf(s.sid)),
+		);
+	}
 	for (const p of await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.COLLEGE,

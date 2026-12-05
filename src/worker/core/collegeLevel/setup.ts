@@ -1,7 +1,6 @@
 import { COLLEGE_CONFERENCES } from "../../../common/collegeSchools.ts";
 import { COLLEGE_SEASONS, schoolInfoCacheOf } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
-import { DEFAULT_LEVEL, MAX_LEVEL } from "../../../common/budgetLevels.ts";
 import type { CollegeConf, School } from "../../../common/collegeTypes.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 import { realGauss, shuffle } from "../../../common/random.ts";
@@ -173,19 +172,6 @@ export const calibrateClass = async (
 		p.value = player.value(p, { ovrMean: 47, ovrStd: 10 });
 	}
 };
-
-// A school's player development, as a pro team's coaching budget level
-// (common/budgetLevels.ts), from its facilities: the biggest programs
-// (about 72) at the default level, as pro teams develop players, smaller
-// ones a little less (a low-major about 7% less each season). A small part
-// of why big programs stay big, without making the pros who come out of
-// them any better than before.
-export const collegeCoachingLevel = (facilities: number) =>
-	helpers.bound(
-		Math.round(DEFAULT_LEVEL + 0.4 * Math.min(0, facilities - 72)),
-		1,
-		MAX_LEVEL,
-	);
 
 export const pickWeighted = <T>(items: T[], weight: (item: T) => number) => {
 	let total = 0;

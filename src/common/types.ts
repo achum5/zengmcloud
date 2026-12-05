@@ -1742,6 +1742,9 @@ export type MenuItemLink = {
 	college?: true;
 	// Hidden unless a pro league runs its college level (collegeLevel/).
 	collegeLevel?: true;
+	// A Team menu page with a school version: on the college side of a pro
+	// league running its college level, it opens the school's (LevelSwitch).
+	schoolTeam?: true;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;
@@ -1763,6 +1766,9 @@ export type MenuItemHeader = {
 	league?: true;
 	// Hidden unless a pro league runs its college level (collegeLevel/).
 	collegeLevel?: true;
+	// The Team menu: on the college side, only its schoolTeam pages, for the
+	// school.
+	teamMenu?: true;
 	nonLeague?: true;
 	commandPalette?: true;
 	commandPaletteOnly?: true;

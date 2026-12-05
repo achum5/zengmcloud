@@ -1,3 +1,9 @@
+import {
+	autoSchoolLevel,
+	schoolFacilitiesEffect,
+	schoolScoutingEffect,
+} from "../../../common/collegeBudget.ts";
+import { schoolLevelLastThree } from "./budget.ts";
 import { promiseTrust } from "./promises.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
 import {
@@ -372,7 +378,16 @@ export const loadSchoolCtxs = async (offseason = false) => {
 			sid: s.sid,
 			prestige: s.prestige,
 			state: s.state,
-			facilities: s.facilities,
+			// A coach's facilities spending, over or under a program its size
+			// (budget.ts).
+			facilities:
+				s.facilities +
+				(coachedSids.has(s.sid) && g.get("budget")
+					? schoolFacilitiesEffect(
+							await schoolLevelLastThree(s, "facilities"),
+							autoSchoolLevel(s.facilities),
+						)
+					: 0),
 			winPct: gp > 0 ? prev!.won / gp : 0.3 + (0.4 * s.prestige) / 100,
 			returningOvrs,
 			open: Math.max(0, ROSTER_SIZE - returningOvrs.length),
@@ -726,6 +741,17 @@ export const boardWeek = async (board: Board) => {
 	// The coaches' work: effort split by priority, which also scouts.
 	for (const s of coachedSchools) {
 		const targets = listOf(s)!.targets.filter((t) => byPid.has(t.pid));
+		// Its scouting level speeds it up or slows it down (budget.ts).
+		const scoutRate = g.get("budget")
+			? Math.max(
+					0.25,
+					1 +
+						schoolScoutingEffect(
+							await schoolLevelLastThree(s, "scouting"),
+							autoSchoolLevel(s.facilities),
+						),
+				)
+			: 1;
 		const shares = targets.reduce((a, t) => a + PRIORITY_SHARE[t.priority], 0);
 		for (const t of targets) {
 			const p = byPid.get(t.pid)!;
@@ -738,7 +764,10 @@ export const boardWeek = async (board: Board) => {
 					(EFFORT_PER_WEEK * PRIORITY_SHARE[t.priority]) / Math.max(1, shares),
 				);
 			c.effort = Math.round(c.effort * 100) / 100;
-			c.scout = Math.min(SCOUT_FULL, c.scout + t.priority * weeks);
+			c.scout = Math.min(
+				SCOUT_FULL,
+				Math.round((c.scout + t.priority * weeks * scoutRate) * 100) / 100,
+			);
 			rec.coached = { ...rec.coached, [s.sid]: c };
 			if (!rec.suitors.some((x) => x.sid === s.sid)) {
 				// (Added before the class's suitors were set; shouldn't happen.)
@@ -1002,6 +1031,27 @@ export const rosterCounts = async (
 export const cpuNil = (rec: Recruit, prestige: number) =>
 	Math.round((rec.ask * cpuNilShare(prestige)) / 5) * 5;
 
+// NIL a school has left in its yearly budget (thousands): the budget less
+// what its players are down for and the offers it has out.
+const nilLeft = async (sid: number) => {
+	const school = await idb.cache.schools.get(sid);
+	if (!school) {
+		return 0;
+	}
+	let used = 0;
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	)) {
+		if (p.recruit) {
+			used += p.recruit.coached?.[sid]?.offer ?? 0;
+		} else if (p.school?.sid === sid && p.school.exit === undefined) {
+			used += p.school.nil ?? 0;
+		}
+	}
+	return Math.max(0, Math.floor((nilBudgetOf(school) - used) / 5) * 5);
+};
+
 // He signs with a school for the season year0 (a high school senior) or
 // joins it from the portal (portal.ts), on its offer.
 export const signRecruit = async (
@@ -1012,10 +1062,13 @@ export const signRecruit = async (
 ) => {
 	const rec = p.recruit!;
 	const c = coachedEntryAny(rec, sid);
-	const nil =
-		ctx?.coached && c?.offer !== undefined
-			? c.offer
-			: cpuNil(rec, ctx?.prestige ?? 50);
+	const offered = !!ctx?.coached && c?.offer !== undefined;
+	let nil = offered ? c!.offer! : cpuNil(rec, ctx?.prestige ?? 50);
+	if (!offered && (g.get("collegeUserSids") ?? []).includes(sid)) {
+		// Someone's school (or one left to the computer) signs him without
+		// an offer: only what's left of its NIL budget, a walk-on if nothing.
+		nil = Math.min(nil, await nilLeft(sid));
+	}
 	if (rec.transfer) {
 		p.school = {
 			...p.school!,

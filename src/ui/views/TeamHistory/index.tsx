@@ -20,6 +20,7 @@ const TeamHistory = ({
 	players,
 	playoffAppearances,
 	retiredJerseyNumbers,
+	school,
 	stats,
 	tid,
 	totalLost,
@@ -108,6 +109,7 @@ const TeamHistory = ({
 								finalsAppearances={finalsAppearances}
 								numSeasons={history.length}
 								playoffAppearances={playoffAppearances}
+								school={school}
 								totalLost={totalLost}
 								totalOtl={totalOtl}
 								totalTied={totalTied}
@@ -127,19 +129,26 @@ const TeamHistory = ({
 					</HideableSection>
 				</div>
 				<div className="col-sm-7 col-md-9 mt-3 mt-sm-0">
-					<RetiredJerseyNumbers
+					{school ? null : (
+						<RetiredJerseyNumbers
+							banners={banners}
+							godMode={godMode}
+							players={players}
+							retiredJerseyNumbers={retiredJerseyNumbers}
+							season={season}
+							tid={tid}
+							userTid={userTid}
+						/>
+					)}
+					<Championships
 						banners={banners}
-						godMode={godMode}
-						players={players}
-						retiredJerseyNumbers={retiredJerseyNumbers}
-						season={season}
-						tid={tid}
-						userTid={userTid}
+						history={seasonsHistory}
+						school={!!school}
 					/>
-					<Championships banners={banners} history={seasonsHistory} />
 					<HideableSection title="Players">
 						<Players
-							godMode={godMode}
+							// (No retired jerseys at the college level.)
+							godMode={school ? false : godMode}
 							season={season}
 							players={userOnly && userPlayers ? userPlayers : players}
 							stats={stats}

@@ -8,6 +8,7 @@ const Overall = ({
 	finalsAppearances,
 	numSeasons,
 	playoffAppearances,
+	school,
 	totalLost,
 	totalOtl,
 	totalTied,
@@ -28,6 +29,8 @@ const Overall = ({
 	| "worstRecord"
 > & {
 	numSeasons: number;
+	// A school: the national tournament's wording, and its other titles.
+	school?: View<"teamHistory">["school"];
 }) => {
 	const record = helpers.formatRecord({
 		won: totalWon,
@@ -47,12 +50,20 @@ const Overall = ({
 				) : null}
 				Record: {record} ({helpers.roundWinp(totalWinp)})
 				<br />
-				Playoff Appearances: {playoffAppearances}
+				{school ? "Tournament" : "Playoff"} Appearances: {playoffAppearances}
 				<br />
-				Finals Appearances: {finalsAppearances}
+				{school ? "Title Game" : "Finals"} Appearances: {finalsAppearances}
 				<br />
-				Championships: {championships}
+				{school ? "National Titles" : "Championships"}: {championships}
 				<br />
+				{school ? (
+					<>
+						Conference Tournament Titles: {school.confTourneyTitles}
+						<br />
+						{school.secondName} Titles: {school.secondTitles}
+						<br />
+					</>
+				) : null}
 				Best Record:{" "}
 				{bestRecord ? (
 					<RecordAndPlayoffs

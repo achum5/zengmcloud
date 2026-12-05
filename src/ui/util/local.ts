@@ -149,6 +149,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		teamInfoCache: [],
 		schoolInfoCache: [],
 		schoolPolls: undefined,
+		userSid: undefined,
 		units: defaultUnits,
 		userTid: 0,
 		userTids: [],
@@ -262,6 +263,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 					teamInfoCache: [],
 					schoolInfoCache: [],
 					schoolPolls: undefined,
+					userSid: undefined,
 					userTid: 0,
 					userTids: [],
 				});

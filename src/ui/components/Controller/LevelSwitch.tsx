@@ -5,6 +5,7 @@ import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { useViewData } from "../../util/viewManager.tsx";
+import type { LocalStateUI } from "../../../common/types.ts";
 
 // A pro league running its college level: the same pages show either, and
 // this flips between them - a team page to the same page for a school, the
@@ -15,9 +16,59 @@ const TEAM_PAGES: Record<string, string> = {
 	roster: "roster",
 	schedule: "schedule",
 	gameLog: "game_log",
+	teamFinances: "team_finances",
+	teamHistory: "team_history",
 };
+// (Those with no season in their URL.)
+const NO_SEASON = new Set(["team_finances", "team_history"]);
 
 let lastSchoolTid: number | undefined;
+
+// The school the college side shows when a page doesn't name one: the one
+// this device's user coaches, the last one looked at, or the top-ranked one.
+const defaultSchoolTid = (
+	userSid: number | undefined,
+	schoolPolls: LocalStateUI["schoolPolls"],
+) =>
+	userSid !== undefined
+		? schoolTid(userSid)
+		: (lastSchoolTid ??
+			(schoolPolls?.weeks.at(-1)?.sids[0] !== undefined
+				? schoolTid(schoolPolls.weeks.at(-1)!.sids[0]!)
+				: schoolTid(0)));
+
+// The page shown is on the college side.
+const isCollegePage = (
+	idLoaded: string | undefined,
+	data: Record<string, unknown>,
+	tid: number | undefined,
+) =>
+	idLoaded === "top25" ||
+	data.type === "college" ||
+	data.college === true ||
+	(tid !== undefined && isSchoolTid(tid));
+
+// On the college side, the school the Team menu opens (its page's, or
+// defaultSchoolTid); undefined on the pro side.
+export const useCollegeTeamTid = () => {
+	const { collegeLevel, schoolInfoCache, schoolPolls, userSid } = useLocal([
+		"collegeLevel",
+		"schoolInfoCache",
+		"schoolPolls",
+		"userSid",
+	]);
+	const { idLoaded, data } = useViewData();
+	if (!collegeLevel || schoolInfoCache.length === 0) {
+		return undefined;
+	}
+	const tid = typeof data.tid === "number" ? data.tid : undefined;
+	if (!isCollegePage(idLoaded, data, tid)) {
+		return undefined;
+	}
+	return tid !== undefined && isSchoolTid(tid)
+		? tid
+		: defaultSchoolTid(userSid, schoolPolls);
+};
 
 // The stats pages, which show every team or every school.
 const statsPageUrl = (
@@ -50,14 +101,21 @@ const statsPageUrl = (
 };
 
 export const LevelSwitch = () => {
-	const { collegeLevel, schoolInfoCache, schoolPolls, season, userTid } =
-		useLocal([
-			"collegeLevel",
-			"schoolInfoCache",
-			"schoolPolls",
-			"season",
-			"userTid",
-		]);
+	const {
+		collegeLevel,
+		schoolInfoCache,
+		schoolPolls,
+		season,
+		userSid,
+		userTid,
+	} = useLocal([
+		"collegeLevel",
+		"schoolInfoCache",
+		"schoolPolls",
+		"season",
+		"userSid",
+		"userTid",
+	]);
 	const { idLoaded, data } = useViewData();
 
 	const tid = typeof data.tid === "number" ? data.tid : undefined;
@@ -72,11 +130,7 @@ export const LevelSwitch = () => {
 	}
 
 	const pageSeason = typeof data.season === "number" ? data.season : season;
-	const college =
-		idLoaded === "top25" ||
-		data.type === "college" ||
-		data.college === true ||
-		(tid !== undefined && isSchoolTid(tid));
+	const college = isCollegePage(idLoaded, data, tid);
 
 	const teamPage = idLoaded ? TEAM_PAGES[idLoaded] : undefined;
 
@@ -89,26 +143,30 @@ export const LevelSwitch = () => {
 		if (statsUrl) {
 			url = statsUrl;
 		} else if (toCollege) {
-			const school =
-				lastSchoolTid ??
-				(schoolPolls?.weeks.at(-1)?.sids[0] !== undefined
-					? schoolTid(schoolPolls.weeks.at(-1)!.sids[0]!)
-					: schoolTid(0));
+			const school = defaultSchoolTid(userSid, schoolPolls);
 			url = teamPage
-				? helpers.leagueUrl([
-						teamPage as "roster",
-						helpers.getTeamUrlPart(school),
-						pageSeason,
-					])
+				? helpers.leagueUrl(
+						NO_SEASON.has(teamPage)
+							? [teamPage as "team_history", helpers.getTeamUrlPart(school)]
+							: [
+									teamPage as "roster",
+									helpers.getTeamUrlPart(school),
+									pageSeason,
+								],
+					)
 				: helpers.leagueUrl(["standings", pageSeason, "college"]);
 		} else {
 			url =
 				teamPage && tid !== undefined
-					? helpers.leagueUrl([
-							teamPage as "roster",
-							helpers.getTeamUrlPart(userTid),
-							pageSeason,
-						])
+					? helpers.leagueUrl(
+							NO_SEASON.has(teamPage)
+								? [teamPage as "team_history", helpers.getTeamUrlPart(userTid)]
+								: [
+										teamPage as "roster",
+										helpers.getTeamUrlPart(userTid),
+										pageSeason,
+									],
+						)
 					: helpers.leagueUrl(["standings", pageSeason]);
 		}
 		realtimeUpdate([], url);

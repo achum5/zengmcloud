@@ -4,6 +4,8 @@ import type { MouseEvent, ReactNode } from "react";
 import { Dropdown, Nav } from "react-bootstrap";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
+import { useCollegeTeamTid } from "./Controller/LevelSwitch.tsx";
+import { forSchool } from "../util/menuItemLinks.ts";
 import { hiddenForLeagueType } from "../util/menuItems.tsx";
 import type {
 	MenuItemLink,
@@ -119,15 +121,18 @@ const makeAnchorProps = (menuItem: MenuItemLink) => {
 };
 
 const MenuItem = ({
+	collegeTeamTid,
 	godMode,
 	hideTitle,
 	inLeague,
 	lid,
-	menuItem,
+	menuItem: menuItemIn,
 	openID,
 	onToggle,
 	root,
 }: {
+	// The Team menu on the college side: the school it opens.
+	collegeTeamTid?: number;
 	godMode?: boolean;
 	hideTitle?: boolean;
 	inLeague: boolean | undefined;
@@ -146,6 +151,12 @@ const MenuItem = ({
 		"rotationPlans",
 		"socialFeed",
 	]);
+	const collegeSideTid = useCollegeTeamTid();
+	const menuItem = forSchool(menuItemIn, collegeTeamTid);
+
+	if (menuItem === null) {
+		return null;
+	}
 
 	if (menuItem.type === "text") {
 		return <Dropdown.Header>{menuItem.text}</Dropdown.Header>;
@@ -232,6 +243,7 @@ const MenuItem = ({
 		const children = menuItem.children
 			.map((child, i) => (
 				<MenuItem
+					collegeTeamTid={menuItem.teamMenu ? collegeSideTid : undefined}
 					godMode={godMode}
 					lid={lid}
 					inLeague={inLeague}

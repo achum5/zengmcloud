@@ -1,4 +1,5 @@
 import { helpers } from "../util/helpers.ts";
+import { isSchoolTid } from "../../common/college.ts";
 
 export const RecordAndPlayoffs = (
 	props: {
@@ -24,6 +25,9 @@ export const RecordAndPlayoffs = (
 ) => {
 	const { className, lost, noLinks, roundsWonText, season, tied, otl, won } =
 		props;
+
+	// A school's season: the college standings and tournament.
+	const college = props.option !== "noSeason" && isSchoolTid(props.tid);
 
 	const seasonText =
 		props.option !== "noSeason" ? (
@@ -55,7 +59,13 @@ export const RecordAndPlayoffs = (
 	const recordText = noLinks ? (
 		record
 	) : (
-		<a href={helpers.leagueUrl(["standings", season])}>{record}</a>
+		<a
+			href={helpers.leagueUrl(
+				college ? ["standings", season, "college"] : ["standings", season],
+			)}
+		>
+			{record}
+		</a>
 	);
 	const extraText =
 		roundsWonText !== undefined && roundsWonText !== "" ? (
@@ -64,7 +74,13 @@ export const RecordAndPlayoffs = (
 				{noLinks ? (
 					roundsWonText
 				) : (
-					<a href={helpers.leagueUrl(["playoffs", season])}>{roundsWonText}</a>
+					<a
+						href={helpers.leagueUrl(
+							college ? ["playoffs", season, "college"] : ["playoffs", season],
+						)}
+					>
+						{roundsWonText}
+					</a>
 				)}
 			</span>
 		) : null;

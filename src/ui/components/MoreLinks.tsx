@@ -98,7 +98,9 @@ const MoreLinksShown = (
 		const team = helpers.getTeamUrlPart(tid);
 		links = [
 			{ url: ["roster", team, season], name: "Roster" },
+			{ url: ["team_finances", team], name: "Finances" },
 			{ url: ["game_log", team, season], name: "Game Log" },
+			{ url: ["team_history", team], name: "History" },
 			{ url: ["schedule", team, season], name: "Schedule" },
 		];
 	} else if (props.type === "team") {

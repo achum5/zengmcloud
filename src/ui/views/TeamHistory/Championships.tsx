@@ -12,8 +12,11 @@ import {
 export const Championships = ({
 	banners,
 	history,
+	school,
 }: Pick<View<"teamHistory">, "history"> & {
 	banners?: TeamBanners | null;
+	// A school's national titles.
+	school?: boolean;
 }) => {
 	const championshipRows = history.filter(
 		(row) => row.playoffRoundsWon === row.numPlayoffRounds,
@@ -23,7 +26,10 @@ export const Championships = ({
 
 	return (
 		<HideableSection
-			title={helpers.plural(`${count} Championship`, count)}
+			title={helpers.plural(
+				`${count} ${school ? "National Title" : "Championship"}`,
+				count,
+			)}
 			titleKeyOverride="Championships"
 		>
 			{count === 0 ? (

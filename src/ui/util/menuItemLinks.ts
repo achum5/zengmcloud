@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
-import type { MenuItemLink } from "../../common/types.ts";
+import type {
+	MenuItemHeader,
+	MenuItemLink,
+	MenuItemText,
+} from "../../common/types.ts";
 import { helpers } from "./helpers.ts";
 
 export const getText = (
@@ -60,4 +64,24 @@ export const makeAnchorProps = (
 		rel,
 		target,
 	};
+};
+
+// A Team menu item on the college side (collegeTeamTid, LevelSwitch.tsx):
+// the school's version of its page, or nothing if there's none.
+export const forSchool = <
+	T extends MenuItemLink | MenuItemHeader | MenuItemText,
+>(
+	menuItem: T,
+	collegeTeamTid: number | undefined,
+): T | null => {
+	if (collegeTeamTid === undefined || menuItem.type !== "link") {
+		return menuItem;
+	}
+	if (!menuItem.schoolTeam || !Array.isArray(menuItem.path)) {
+		return null;
+	}
+	return {
+		...menuItem,
+		path: [menuItem.path[0], helpers.getTeamUrlPart(collegeTeamTid)],
+	} as T;
 };
