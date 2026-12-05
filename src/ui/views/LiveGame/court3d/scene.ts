@@ -854,6 +854,15 @@ export type Venue = {
 		W: number,
 		H: number,
 	) => void;
+	// What in a room the men are seen through, over them all once they are
+	// drawn: a cold tub's water (see teamDay/water.ts).
+	through?: (
+		gl: WebGL2RenderingContext,
+		cam: Camera,
+		W: number,
+		H: number,
+		t: number,
+	) => void;
 	// The light on the people in it, over the court's (each of its colors
 	// so much of it - on the graphics card): a cabin at night's, dim and
 	// warm.

@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1065,
+		date: "2026-12-05",
+		text: "Team day training room: the cold tubs now hold water you can see, blue and rippling, and the player sitting in one has his shirt off, the water up to his chest. Before, the tubs looked like empty gray boxes and he sat in his T-shirt.",
+	},
+	{
 		n: 1064,
 		date: "2026-12-05",
 		text: "3D court: a team's floor picture is now fetched once and kept, and tried again a few seconds later if it doesn't come through. Before, a recap or game could show a bare floor in the team's color with no court on it when the picture was slow to load.",

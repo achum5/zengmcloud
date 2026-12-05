@@ -147,6 +147,8 @@ export type Outfit = {
 	tie?: string;
 	// Trousers down to his shoes, hanging straight - not shorts over tights.
 	trousers?: boolean;
+	// No shirt at all: his chest and his arms bare (a man in a cold tub).
+	bare?: true;
 	// Fine stripes down a suit's jacket, in this.
 	pin?: string;
 	// A camera in his hands: a photographer's.

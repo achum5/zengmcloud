@@ -64,6 +64,8 @@ import {
 	type RoomLook,
 	type RoomStyle,
 } from "./room.ts";
+import type { Staged } from "./stageKit.ts";
+import { paintWaterOn, type PoolRoom } from "./water.ts";
 import {
 	PODIUM_STYLE,
 	podiumDress,
@@ -82,6 +84,8 @@ import {
 	stageTraining,
 	TRAINING_STYLE,
 	trainingLook,
+	TUB_ROOM,
+	tubDress,
 } from "./trainingScene.ts";
 import {
 	stageWarRoom,
@@ -100,10 +104,6 @@ import {
 // can't be.
 
 type Made = NonNullable<Awaited<ReturnType<typeof getTeamDayScene>>>;
-type Staged = Pick<
-	Authored,
-	"show" | "ms" | "moment" | "aim" | "crew" | "cast" | "castAt"
-> & { seated: number[] };
 
 // A SCENE: its room and what the room is made of, the light on the men in
 // it, the room in the team's colors - or no room: the arena's own floor, as
@@ -116,6 +116,8 @@ type RoomParts = {
 	// (Or the day's own.)
 	tintOf?: (day: TeamDayOf) => readonly [number, number, number] | undefined;
 	styleOf?: (day: TeamDayOf) => RoomStyle | undefined;
+	// What shows in the water of its tubs, if it has any (see water.ts).
+	water?: PoolRoom;
 	look: (a: {
 		room: Room;
 		made: Made;
@@ -382,6 +384,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 			style: TRAINING_STYLE,
 			// (Under fluorescent panels: flat, a little cool.)
 			tint: [0.97, 0.99, 1],
+			water: TUB_ROOM,
 			look: ({ room, made, logo }) =>
 				trainingLook({ room, team: made.team, logo }),
 		},
@@ -601,6 +604,7 @@ const TeamDayStage = ({
 			return undefined;
 		}
 		const style = its.styleOf?.(day) ?? its.style;
+		const water = its.water && staged?.water;
 		return {
 			floor: noop,
 			items: () => [],
@@ -620,9 +624,16 @@ const TeamDayStage = ({
 						room: (gl, cam, W, H) =>
 							paintRoomOn(gl, cam, room, style, look, W, H),
 					}),
+			...(water && its.water
+				? {
+						through: (gl, cam, W, H, t) => {
+							paintWaterOn(gl, cam, water, its.water!, t, W, H);
+						},
+					}
+				: {}),
 			tint: its.tintOf?.(day) ?? its.tint,
 		};
-	}, [parts, room, look, day]);
+	}, [parts, room, look, day, staged]);
 
 	const authored = useMemo((): Authored | undefined => {
 		if (!staged || !made || (parts.room && !venue)) {
@@ -634,15 +645,17 @@ const TeamDayStage = ({
 			...staged,
 			// (Nothing on their heads they play in, off the court - see
 			// offCourt.ts.)
-			dress: (pid: number, l: Look): Look =>
-				parts.dress({
+			dress: (pid: number, l: Look): Look => {
+				const worn = parts.dress({
 					pid,
 					seed: `${tid}|${seed}`,
 					made,
 					hurt: hurt.has(pid),
 					look: court ? l : bareLook(l),
 					day,
-				}),
+				});
+				return staged.bare?.includes(pid) ? tubDress(worn) : worn;
+			},
 			...(court
 				? {}
 				: {

@@ -1812,6 +1812,14 @@ export const prepGpu = (
 			}
 			lap("props");
 		}
+		// What in a room they are seen through: a cold tub's water.
+		if (roomed && f.venue?.through) {
+			f.venue.through(gl, cam, W, H, f.moment.t);
+			if (sc.men) {
+				menUnknown(sc.men, true);
+			}
+			lap("props");
+		}
 		if (fl) {
 			itemsDraw(gl, fl, m, cam, sheet, hoops);
 		}

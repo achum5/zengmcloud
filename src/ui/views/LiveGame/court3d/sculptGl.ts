@@ -197,7 +197,7 @@ const names = [
 	"FLAG0",
 	// sides, zip, short sleeves, a picture wrapped round him
 	"FLAG1",
-	// trim from the picture, lettering, turned at the waist, the trim's width
+	// no shirt, lettering, turned at the waist, the trim's width
 	// (times the cut's; below 0, a picture with a neck trim of its own)
 	"FLAG2",
 	// up in front of his face: right arm, left arm, the ball; -
@@ -1541,6 +1541,10 @@ void torsoAt(float U_, float S, float F) {
 		if (!staffTop) {
 			edge = byNeck ? dNeck : dArm;
 		}
+		// (No shirt on him: all of it him - see figure.ts Outfit.bare.)
+		if (uP[FLAG2].x > 0.5) {
+			edge = -1.0;
+		}
 		if (edge >= 0.0) {
 			float low = clamp((top - U_) / (top - waist), 0.0, 1.0);
 			float drape = sin(
@@ -2874,9 +2878,8 @@ export const paintParams = (
 	);
 	set(
 		U.FLAG2,
-		// (Free: a picture's own trim is drawn as the game's is - see
-		// kitArt.ts laidPixels.)
-		0,
+		// (No shirt on him - see figure.ts Outfit.bare.)
+		on(outfit?.bare),
 		on(sheet),
 		on(b.untwist),
 		(art?.fit?.trimWidth ?? 1) * (wraps && art?.fit?.neckTrim ? -1 : 1),

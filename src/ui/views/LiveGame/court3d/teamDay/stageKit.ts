@@ -14,6 +14,7 @@ import { withBody, type PlayerState } from "../evaluate.ts";
 import { lightness, shade, type Outfit } from "../figure.ts";
 import type { Pt3 } from "../geometry.ts";
 import { poseAt, skeleton, type AnimName, type Body } from "../poses.ts";
+import type { Pool } from "./water.ts";
 
 // WHAT EVERY SCENE OF THE TEAM'S DAY IS MADE OF (see planeScene.ts,
 // lockerScene.ts): its men round a loop of a minute - each one doing a few
@@ -30,7 +31,12 @@ export const DAY_MS = 6 * 60 * 60 * 1000;
 export type Staged = Pick<
 	Authored,
 	"show" | "ms" | "moment" | "aim" | "crew" | "cast" | "castAt"
-> & { seated: number[] };
+> & {
+	seated: number[];
+	// In a cold tub: no shirt on, and the water over him (see water.ts).
+	bare?: number[];
+	water?: Pool[];
+};
 
 // ---- the team's colors ----------------------------------------------------
 
