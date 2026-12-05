@@ -314,6 +314,7 @@ const Player2 = ({
 					awardsBySeason={NO_AWARDS}
 					disableSelection
 					name="College"
+					teamTitle="School"
 					stats={statTables[0]!.stats}
 					p={{
 						...player,

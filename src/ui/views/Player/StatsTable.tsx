@@ -63,6 +63,7 @@ export const StatsTable = ({
 	seasonNotes,
 	noteLinksBySeason,
 	disableSelection,
+	teamTitle,
 }: {
 	awardsBySeason: Map<number, PlayerAward[]>;
 	name: string;
@@ -79,6 +80,8 @@ export const StatsTable = ({
 	noteLinksBySeason?: (season: number | undefined) => RecapLink[];
 	// (No subtotals of picked seasons: they're worked out from his pro stats.)
 	disableSelection?: boolean;
+	// The Team column's title ("School" in his College table).
+	teamTitle?: string;
 }) => {
 	const hasRegularSeasonStats = hasStats(p.careerStats, onlyShowIf);
 	const hasPlayoffStats = hasStats(p.careerStatsPlayoffs, onlyShowIf);
@@ -111,17 +114,20 @@ export const StatsTable = ({
 				? p.careerStatsPlayoffs
 				: p.careerStats;
 
-	const cols = getCols([
-		"Year",
-		"Team",
-		"Age",
-		...stats.map((stat) =>
-			stat === "pos"
-				? "Pos"
-				: `stat:${stat.endsWith("Max") ? stat.replace("Max", "") : stat}`,
-		),
-		"Awards",
-	]);
+	const cols = getCols(
+		[
+			"Year",
+			"Team",
+			"Age",
+			...stats.map((stat) =>
+				stat === "pos"
+					? "Pos"
+					: `stat:${stat.endsWith("Max") ? stat.replace("Max", "") : stat}`,
+			),
+			"Awards",
+		],
+		teamTitle ? { Team: { title: teamTitle } } : undefined,
+	);
 
 	if (superCols) {
 		superCols = helpers.deepCopy(superCols);

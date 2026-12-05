@@ -1050,6 +1050,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["customize_player"],
+				collegePath: ["customize_player", "college"],
 				text: "Create A Player",
 			},
 			{

@@ -9,7 +9,7 @@ import { wrappedMovOrDiff } from "../components/MovOrDiff.tsx";
 import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { useLocal } from "../util/local.ts";
 import type { LeagueUrlParts } from "../router/types.ts";
-import { schoolTid } from "../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
 
 const HeadToHead = ({
 	college,
@@ -42,7 +42,8 @@ const HeadToHead = ({
 			view: "headToHead",
 		},
 	});
-	const { teamInfoCache, userSid, userTid } = useLocal([
+	const { schoolInfoCache, teamInfoCache, userSid, userTid } = useLocal([
+		"schoolInfoCache",
 		"teamInfoCache",
 		"userSid",
 		"userTid",
@@ -117,15 +118,15 @@ const HeadToHead = ({
 		];
 	};
 
-	// Each opponent goes to the two teams' page (a school: its roster).
+	// Each opponent goes to the two teams' page (two schools' too).
 	const rows = teams.map((t) => {
-		const urlParts: LeagueUrlParts = college
-			? ["roster", `${t.seasonAttrs.abbrev}_${t.tid}`]
-			: [
-					"rivalry",
-					`${teamInfoCache[tid]?.abbrev ?? ""}_${tid}`,
-					`${t.seasonAttrs.abbrev}_${t.tid}`,
-				];
+		const urlParts: LeagueUrlParts = [
+			"rivalry",
+			college
+				? `${schoolInfoCache[sidOfTid(tid)]?.abbrev ?? ""}_${tid}`
+				: `${teamInfoCache[tid]?.abbrev ?? ""}_${tid}`,
+			`${t.seasonAttrs.abbrev}_${t.tid}`,
+		];
 
 		return {
 			key: t.tid,

@@ -33,11 +33,13 @@ const record = (won: number, lost: number, tied: number) =>
 	`${won}-${lost}${tied > 0 ? `-${tied}` : ""}`;
 
 const HeroTeam = ({
+	college,
 	t,
 	side,
 	wins,
 	series,
 }: {
+	college: boolean;
 	t: RivalryTeam;
 	side: "away" | "home";
 	wins: number;
@@ -60,7 +62,13 @@ const HeroTeam = ({
 			)}
 		>
 			<div className="ps-team-seed">
-				{series === 1 ? "1 playoff series won" : `${series} playoff series won`}
+				{college
+					? series === 1
+						? "1 postseason win"
+						: `${series} postseason wins`
+					: series === 1
+						? "1 playoff series won"
+						: `${series} playoff series won`}
 			</div>
 			<div className="ps-team-region">{t.region}</div>
 			<div
@@ -99,12 +107,21 @@ const HeroTeam = ({
 };
 
 const Hero = ({
+	college,
 	teams,
 	totals,
 	since,
 }: {
+	college: boolean;
 	teams: Props["teams"];
-	totals: { won: number; lost: number; tied: number; series: [number, number] };
+	totals: {
+		won: number;
+		lost: number;
+		tied: number;
+		series: [number, number];
+		// Met in the playoffs (the postseason) at least once.
+		met: boolean;
+	};
 	since: number | undefined;
 }) => {
 	const [a, b] = teams;
@@ -113,7 +130,9 @@ const Hero = ({
 	const { won, lost, tied } = totals;
 	const status =
 		won + lost + tied === 0
-			? "Never met"
+			? totals.met
+				? "No regular season games"
+				: "Never met"
 			: won === lost
 				? `Tied ${record(won, lost, tied)}`
 				: won > lost
@@ -136,39 +155,74 @@ const Hero = ({
 			<div className="ps-hero-tag">
 				{since === undefined ? "All-time" : `All-time since ${since}`}
 			</div>
-			<HeroTeam t={a} side="away" wins={won} series={totals.series[0]} />
+			<HeroTeam
+				college={college}
+				t={a}
+				side="away"
+				wins={won}
+				series={totals.series[0]}
+			/>
 			<div className="ps-mid">
 				<div className="ps-status">{status}</div>
 				<div className="ps-bestof">Regular season</div>
 			</div>
-			<HeroTeam t={b} side="home" wins={lost} series={totals.series[1]} />
+			<HeroTeam
+				college={college}
+				t={b}
+				side="home"
+				wins={lost}
+				series={totals.series[1]}
+			/>
 		</div>
 	);
 };
 
-const Meetings = ({ meetings, teams }: Pick<Props, "meetings" | "teams">) => {
+// (Two schools: each postseason game they played, its box score.)
+const Meetings = ({
+	college,
+	meetings,
+	teams,
+}: Pick<Props, "college" | "meetings" | "teams">) => {
 	const [a, b] = teams;
 	return (
-		<RailCard title="Playoff meetings" className="lh-o2">
+		<RailCard
+			title={college ? "Postseason meetings" : "Playoff meetings"}
+			className="lh-o2"
+		>
 			{meetings.length === 0 ? (
-				<p className="rv-none">Never met in the playoffs.</p>
+				<p className="rv-none">
+					{college
+						? "Never met in the postseason."
+						: "Never met in the playoffs."}
+				</p>
 			) : (
 				<ul className="lh-list">
 					{meetings.map((m) => {
 						const winner = m.winnerTid;
 						const hi = winner === undefined ? undefined : m.imgURLs[winner];
-						const score =
-							winner === b.tid ? `${m.lost}-${m.won}` : `${m.won}-${m.lost}`;
+						const [x, y] = m.pts ?? [m.won, m.lost];
+						const score = winner === b.tid ? `${y}-${x}` : `${x}-${y}`;
 						return (
-							<li key={m.season}>
+							<li key={`${m.season}-${m.round}`}>
 								<a
 									className={clsx("rv-meeting", { "rv-finals": m.finals })}
-									href={helpers.leagueUrl([
-										"playoff_series",
-										m.season,
-										`${m.abbrevs[a.tid]}_${a.tid}`,
-										`${m.abbrevs[b.tid]}_${b.tid}`,
-									])}
+									href={
+										college
+											? m.gid !== undefined
+												? helpers.leagueUrl([
+														"game_log",
+														`${a.abbrev}_${a.tid}`,
+														m.season,
+														m.gid,
+													])
+												: helpers.leagueUrl(["playoffs", m.season, "college"])
+											: helpers.leagueUrl([
+													"playoff_series",
+													m.season,
+													`${m.abbrevs[a.tid]}_${a.tid}`,
+													`${m.abbrevs[b.tid]}_${b.tid}`,
+												])
+									}
 								>
 									<span className="rv-meeting-season">{m.season}</span>
 									<span className="rv-meeting-round">{m.label}</span>
@@ -179,7 +233,8 @@ const Meetings = ({ meetings, teams }: Pick<Props, "meetings" | "teams">) => {
 											<>
 												<Logo url={hi} size={22} />
 												<span>
-													{m.abbrevs[winner]} won {score}
+													{m.abbrevs[winner]} won
+													{college && !m.pts ? "" : ` ${score}`}
 												</span>
 											</>
 										)}
@@ -243,10 +298,11 @@ const Seasons = ({ seasons, teams }: Pick<Props, "seasons" | "teams">) => {
 };
 
 const Totals = ({
+	college,
 	teams,
 	seasons,
 	meetings,
-}: Pick<Props, "teams" | "seasons" | "meetings">) => {
+}: Pick<Props, "college" | "teams" | "seasons" | "meetings">) => {
 	const [a, b] = teams;
 	let won = 0;
 	let lost = 0;
@@ -271,19 +327,24 @@ const Totals = ({
 			gp > 0,
 		],
 		[
-			"Playoff games won",
+			college ? "Postseason games won" : "Playoff games won",
 			meetings.reduce((sum, m) => sum + m.won, 0),
 			meetings.reduce((sum, m) => sum + m.lost, 0),
 			true,
 		],
+		// (A college meeting is one game.)
+		...(college
+			? []
+			: [
+					[
+						"Playoff series won",
+						count((m) => m.winnerTid === a.tid),
+						count((m) => m.winnerTid === b.tid),
+						true,
+					] as [string, number, number, boolean],
+				]),
 		[
-			"Playoff series won",
-			count((m) => m.winnerTid === a.tid),
-			count((m) => m.winnerTid === b.tid),
-			true,
-		],
-		[
-			"Finals won",
+			college ? "Title games won" : "Finals won",
 			count((m) => m.finals && m.winnerTid === a.tid),
 			count((m) => m.finals && m.winnerTid === b.tid),
 			true,
@@ -329,7 +390,11 @@ const Totals = ({
 	);
 };
 
-const Recent = ({ recent, teams }: Pick<Props, "recent" | "teams">) => {
+const Recent = ({
+	college,
+	recent,
+	teams,
+}: Pick<Props, "college" | "recent" | "teams">) => {
 	if (recent.length === 0) {
 		return null;
 	}
@@ -377,7 +442,9 @@ const Recent = ({ recent, teams }: Pick<Props, "recent" | "teams">) => {
 										? formatGameDate(game.date, "withYear")
 										: `${game.season}, day ${game.day}`}
 									{game.playoffs ? (
-										<span className="rv-game-tag">Playoffs</span>
+										<span className="rv-game-tag">
+											{college ? "Postseason" : "Playoffs"}
+										</span>
 									) : null}
 								</span>
 								<span className="rv-game-score">
@@ -399,7 +466,7 @@ const Recent = ({ recent, teams }: Pick<Props, "recent" | "teams">) => {
 	);
 };
 
-const Rivalry = ({ meetings, recent, seasons, teams }: Props) => {
+const Rivalry = ({ college, meetings, recent, seasons, teams }: Props) => {
 	const [a, b] = teams;
 	useTitleBar({ title: `${a.abbrev} vs. ${b.abbrev}` });
 
@@ -417,26 +484,39 @@ const Rivalry = ({ meetings, recent, seasons, teams }: Props) => {
 	return (
 		<>
 			<Hero
+				college={college}
 				teams={teams}
 				totals={{
 					won,
 					lost,
 					tied,
-					series: [
-						meetings.filter((m) => m.winnerTid === a.tid).length,
-						meetings.filter((m) => m.winnerTid === b.tid).length,
-					],
+					met: meetings.length > 0,
+					// (Schools: postseason games won.)
+					series: college
+						? [
+								meetings.reduce((sum, m) => sum + m.won, 0),
+								meetings.reduce((sum, m) => sum + m.lost, 0),
+							]
+						: [
+								meetings.filter((m) => m.winnerTid === a.tid).length,
+								meetings.filter((m) => m.winnerTid === b.tid).length,
+							],
 				}}
 				since={since}
 			/>
 			<div className="lh-grid">
 				<div className="lh-main">
-					<Meetings meetings={meetings} teams={teams} />
+					<Meetings college={college} meetings={meetings} teams={teams} />
 					<Seasons seasons={seasons} teams={teams} />
 				</div>
 				<div className="lh-rail">
-					<Totals teams={teams} seasons={seasons} meetings={meetings} />
-					<Recent recent={recent} teams={teams} />
+					<Totals
+						college={college}
+						teams={teams}
+						seasons={seasons}
+						meetings={meetings}
+					/>
+					<Recent college={college} recent={recent} teams={teams} />
 				</div>
 			</div>
 		</>

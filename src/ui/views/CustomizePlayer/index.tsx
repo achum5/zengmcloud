@@ -758,7 +758,11 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 		});
 	};
 
-	const title = originalTid === undefined ? "Create Player" : "Edit Player";
+	// (A new player at a school starts in college, so has an originalTid.)
+	const creating =
+		originalTid === undefined ||
+		(props.college !== undefined && p.pid === undefined);
+	const title = creating ? "Create Player" : "Edit Player";
 
 	useTitleBar({ title });
 
@@ -853,9 +857,7 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 
 			<p>
 				Here, you can{" "}
-				{originalTid === undefined
-					? "create a custom player with"
-					: "edit a player to have"}{" "}
+				{creating ? "create a custom player with" : "edit a player to have"}{" "}
 				whatever attributes and ratings you want. If you want to make a whole
 				league of custom players, you should probably create a{" "}
 				<a href={`https://${WEBSITE_ROOT}/manual/customization/`}>

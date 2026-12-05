@@ -7,6 +7,8 @@ import { getLiveGate, unplaySeries } from "../util/liveGameGate.ts";
 import getWinner from "../../common/getWinner.ts";
 import type { Game } from "../../common/types.ts";
 import { branding, findSeries, roundLabel } from "./playoffSeries.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { collegeRivalry } from "./collegeRivalry.ts";
 
 // TWO TEAMS, ALL TIME (#/rivalry/<team>/<opp>): the regular season record
 // between them, season by season, every time they met in the playoffs, and
@@ -17,8 +19,9 @@ import { branding, findSeries, roundLabel } from "./playoffSeries.ts";
 // still being played live hasn't happened yet here (liveGameGate.ts).
 
 const processInputs = (params: RouteParams<"rivalry">) => {
-	const tid = validateTeam(params.team);
-	const opp = validateTeam(params.opp);
+	// (Two schools too: the college level's version, collegeRivalry.ts.)
+	const tid = validateTeam(params.team, [], true);
+	const opp = validateTeam(params.opp, [], true);
 	return { tid, opp };
 };
 
@@ -70,6 +73,14 @@ export default defineView({
 			return {
 				errorMessage: "Pick two different teams.",
 			};
+		}
+		if (isSchoolTid(tid) || isSchoolTid(opp)) {
+			if (!isSchoolTid(tid) || !isSchoolTid(opp) || !g.get("collegeLevel")) {
+				return {
+					errorMessage: "Pick two teams or two schools.",
+				};
+			}
+			return collegeRivalry(tid, opp);
 		}
 
 		const currentSeason = g.get("season");
@@ -234,9 +245,14 @@ export default defineView({
 		}
 
 		return {
+			college: false as const,
 			teams,
 			seasons,
-			meetings,
+			meetings: meetings as (RivalryMeeting & {
+				// (A college meeting: its box score, and the score.)
+				gid?: number;
+				pts?: [number, number];
+			})[],
 			recent: recent.slice(0, RECENT_GAMES).map((game) => ({
 				gid: game.gid,
 				season: game.season,

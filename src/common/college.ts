@@ -24,6 +24,22 @@ export const collegeClassLabel = (
 	return COLLEGE_CLASSES[Math.min(year, COLLEGE_SEASONS) - 1]!;
 };
 
+// A player made in Create A Player at a school: his class from his age (19
+// a freshman, 23 or older a fifth-year), counted from the college season
+// coming up once this one's games are over.
+export const createdPlayerYear0 = (
+	bornYear: number,
+	season: number,
+	offseason: boolean,
+) => {
+	const collegeSeason = offseason ? season + 1 : season;
+	const classIndex = Math.min(
+		COLLEGE_SEASONS - 1,
+		Math.max(0, collegeSeason - bornYear - 19),
+	);
+	return collegeSeason - classIndex;
+};
+
 // Last season he can play.
 export const collegeFinalSeason = (p: { collegeYear0?: number }) =>
 	p.collegeYear0 === undefined
