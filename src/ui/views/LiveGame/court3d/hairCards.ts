@@ -89,6 +89,21 @@ export const CARD_FILES: Record<
 		over?: boolean;
 		// Long: hanging down past his head (see faces.ts).
 		hang?: boolean;
+		// (His drawing's hair so thin there, or less, none of it; so thick,
+		// or more, all of it - a faux hawk's sides drawn lighter than its
+		// ridge are short hair all over, not hair thinned out.)
+		lift?: readonly [number, number];
+		// (His skin under its cards, so much, not his scalp dark with its
+		// roots - between his cornrows.)
+		bare?: number;
+		// (A part shaved in along the side of his head: out so far to his
+		// side (its sign, which side), so high, half as wide, back to -
+		// faces.js units, as his skull's; his skin - see tools/hair/
+		// groom_big.py parted.)
+		part?: readonly [number, number, number, number];
+		// (Each card as groomed, however thin his hair at its root: a loc
+		// is as thick at his hairline as anywhere, and as long.)
+		whole?: boolean;
 	}
 > = {
 	curly: { v: 1 },
@@ -110,9 +125,9 @@ export const CARD_FILES: Record<
 	// groom_big.py, coily_tiles.py.)
 	afro: { v: 1, atlas: "coily", mass: 1 },
 	afro2: { v: 1, atlas: "coily", mass: 1 },
-	high: { v: 1, atlas: "coily", mass: 1 },
-	juice: { v: 1, atlas: "coily", mass: 1 },
-	"tall-fade": { v: 1, atlas: "coily", mass: 1, fade: true },
+	high: { v: 2, atlas: "coily", mass: 1 },
+	juice: { v: 2, atlas: "coily", mass: 1, part: [-60, -96, 4, -40] },
+	"tall-fade": { v: 2, atlas: "coily", mass: 1, fade: true },
 	// (Spiky cuts: short hair under spikes, each a cone of hair - tools/hair/
 	// groom_big.py, spike_tiles.py.)
 	spike: { v: 1, atlas: "spiky", mass: 0.7 },
@@ -120,8 +135,6 @@ export const CARD_FILES: Record<
 	spike3: { v: 1, atlas: "spiky", mass: 0.7, over: true },
 	spike4: { v: 1, atlas: "spiky", mass: 0.7, over: true },
 	"messy-short": { v: 1, atlas: "spiky", mass: 0.7, over: true },
-	"faux-hawk": { v: 1, atlas: "spiky", mass: 0.7, fade: true },
-	"fauxhawk-fade": { v: 1, atlas: "spiky", mass: 0.7, fade: true },
 	parted: { v: 1, atlas: "lock" },
 	"middle-part": { v: 1, atlas: "lock" },
 	hair: { v: 1, atlas: "lock" },
@@ -130,6 +143,26 @@ export const CARD_FILES: Record<
 	shaggy2: { v: 1, atlas: "lock" },
 	messy: { v: 1, atlas: "lock" },
 	shortBangs: { v: 1, atlas: "lock" },
+	"faux-hawk": {
+		v: 2,
+		atlas: "spiky",
+		mass: 0.7,
+		fade: true,
+		lift: [0.12, 0.36],
+	},
+	// (Locs and braids - tools/hair/groom_knots.py, loc_tiles.py: each loc
+	// a rope of cards up to where they are tied on top of his head, out of
+	// it a fountain of their ends; cornrows straight back, his skin
+	// between them.)
+	dreads: { v: 1, atlas: "knots", over: true, whole: true },
+	cornrows: { v: 1, atlas: "knots", bare: 0.85, over: true, whole: true },
+	"fauxhawk-fade": {
+		v: 2,
+		atlas: "spiky",
+		mass: 0.7,
+		fade: true,
+		lift: [0.04, 0.5],
+	},
 };
 export const cardsUrl = (id: string, ext: string) =>
 	`/img/hair/cards/${id}.${ext}?v=${CARD_FILES[id]?.v ?? 0}`;
@@ -153,6 +186,7 @@ const ATLAS_V: Record<string, number> = {
 	spiky: 1,
 	curls: 1,
 	lock: 1,
+	knots: 1,
 };
 export const atlasUrl = (name: string, level: number) =>
 	`/img/hair/cards/${name}.${level}.png?v=${ATLAS_V[name] ?? CARD_FILES[name]?.v ?? 0}`;
@@ -303,7 +337,14 @@ export const cardsBuild = (
 	const thin = cardsThin(id);
 	const over = !!CARD_FILES[id]?.over;
 	const combed = cardsCombed(id);
-	const rootLeast = thin ? THIN.root : ROOT[0];
+	const lift = CARD_FILES[id]?.lift;
+	const whole = !!CARD_FILES[id]?.whole;
+	const at = (dx: number, dy: number, dz: number): [number, number] => {
+		const [r, d] = scalpAt(scalp, dx, dy, dz);
+		return [r, lift ? sm(lift[0], lift[1], d) : d];
+	};
+	// (A cut laid whole goes as far as it was groomed to.)
+	const rootLeast = thin || whole ? THIN.root : ROOT[0];
 	const edge = thin ? THIN.edge : combed ? -1 : EDGE;
 	let reach = 0;
 	const lods = kit.lods.map((L) => {
@@ -322,16 +363,11 @@ export const cardsBuild = (
 			// (Its root: the middle of its first row.)
 			const ro = (base + Math.floor(L.across / 2)) * PER;
 			const fx = flip ? -1 : 1;
-			const [, rootD] = scalpAt(
-				scalp,
-				L.pts[ro]! * fx,
-				L.pts[ro + 1]!,
-				L.pts[ro + 2]!,
-			);
+			const [, rootD] = at(L.pts[ro]! * fx, L.pts[ro + 1]!, L.pts[ro + 2]!);
 			if (rootD < rootLeast) {
 				continue;
 			}
-			const less = sm(ROOT[0], ROOT[1], rootD);
+			const less = whole ? 1 : sm(ROOT[0], ROOT[1], rootD);
 			const mid = new Float32Array(L.rows * 3);
 			const dens = new Float32Array(per);
 			// (No further than his hair grows: a row out over his skin where
@@ -340,12 +376,7 @@ export const cardsBuild = (
 			let rows = L.rows;
 			for (let row = 1; row < L.rows && !over; row++) {
 				const m = (base + row * L.across + Math.floor(L.across / 2)) * PER;
-				const [, d] = scalpAt(
-					scalp,
-					L.pts[m]! * fx,
-					L.pts[m + 1]!,
-					L.pts[m + 2]!,
-				);
+				const [, d] = at(L.pts[m]! * fx, L.pts[m + 1]!, L.pts[m + 2]!);
 				if (d < edge) {
 					rows = row;
 					break;
@@ -360,7 +391,7 @@ export const cardsBuild = (
 				const dx = L.pts[o]! * fx;
 				const dy = L.pts[o + 1]!;
 				const dz = L.pts[o + 2]!;
-				const [r, d] = scalpAt(scalp, dx, dy, dz);
+				const [r, d] = at(dx, dy, dz);
 				dens[k] = d;
 				const h =
 					L.pts[o + 3]! *

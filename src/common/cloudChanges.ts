@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1036,
+		date: "2026-12-05",
+		text: "3D games: dreads and cornrows now have real grown hair. Dreads are round twisted locs pulled up and tied on top of the head with their ends sprouting out, and cornrows are braids running straight back with skin showing between the rows. High tops are now even all over instead of blotchy, and the high top with a part has a clean shaved line on the side instead of a hole. Faux hawks have short hair on the sides and a real peaked ridge, and the spiky cuts look different from each other: tall spikes all over, short spikes, or just the front spiked up.",
+	},
+	{
 		n: 1035,
 		date: "2026-12-05",
 		text: "3D games: 43 more real jerseys (Cavaliers, Mavericks, Nuggets, Pistons and Warriors, old and new) now have the neck cut of the real one, measured from photos: shape, depth and trim width. The neck trim on every jersey is also smoother, and the little point where the trim met the shoulder strap is gone. Press Apply Team Info in League Settings to use the new necks.",

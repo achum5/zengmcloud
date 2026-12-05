@@ -17,7 +17,7 @@ import {
 	PART3D,
 } from "../headGeo.ts";
 import type { GrownEar } from "../hairGrown.ts";
-import { cardsThin } from "../hairCards.ts";
+import { CARD_FILES, cardsThin } from "../hairCards.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import {
 	beardDrop,
@@ -318,6 +318,12 @@ uniform int uReal;
 // under it his scalp, the roots of it, his skin showing through it where
 // it thins out; 0, his hair as painted.
 uniform vec4 uGrown;
+// (Under his cards his skin, so much - between his cornrows; a part
+// shaved in along the side of his head - out so far to his side (its
+// sign, which side), so high, half as wide, back to: see hairCards.ts
+// CARD_FILES.)
+uniform float uBare;
+uniform vec4 uPart;
 out vec4 oCol;
 ${REAL_LIT}${grownGlsl()}
 const vec3 IRIS_C = vec3(${IRIS.c.map(pic).join(", ")});
@@ -385,7 +391,15 @@ void main() {
 				cover = mix(cover, mix(speck, cover, fw) * mix(0.9, 1.0, cover), bare);
 				under = mix(under, uGrown.rgb * mix(0.7, 0.8, fair), bare);
 			}
+			under = mix(under, skin * 0.88, uBare);
 			c = mix(c, under, cover);
+			if (uPart.z > 0.0) {
+				float k = smoothstep(abs(uPart.x) - 6.0, abs(uPart.x) + 6.0, vQ.x * sign(uPart.x)) *
+					(1.0 - smoothstep(uPart.z * 0.5, uPart.z, abs(vQ.y - uPart.y))) *
+					smoothstep(uPart.w - 6.0, uPart.w + 6.0, vQ.z);
+				c = mix(c, skin, k);
+				grown *= 1.0 - k;
+			}
 		}
 	}
 	// HIS EYES: through the opening of each, his eyeball (see headGeo.ts
@@ -982,6 +996,16 @@ export const headsDeepDraw = (
 				grown.color[1] / 255,
 				grown.color[2] / 255,
 				lod.cards ? (cardsThin(grown.id) ? 3 : 2) : 1,
+			);
+			const kept = lod.cards ? CARD_FILES[grown.id] : undefined;
+			gl.uniform1f(u("uBare"), kept?.bare ?? 0);
+			const pt = kept?.part;
+			gl.uniform4f(
+				u("uPart"),
+				pt ? pt[0] * (grown.flip ? -1 : 1) : 0,
+				pt?.[1] ?? 0,
+				pt?.[2] ?? 0,
+				pt?.[3] ?? 0,
 			);
 			const [cu, ea, c2] = grownCut(grown, m.ear);
 			gl.uniform4f(u("uCut"), ...cu);

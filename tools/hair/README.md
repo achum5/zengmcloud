@@ -88,3 +88,22 @@ python lock_tiles.py tan.png && python merge.py lit.png tan.png tiles.png`,
 then `python pack.py <any>.cards.json tiles.png ../../public/img/hair/cards
 lock` once and per cut `python groom.py ref-scalp.json <cut> cards.json &&
 python pack.py cards.json - ../../public/img/hair/cards lock`.
+
+Knotted cuts (dreads, cornrows): `groom_knots.py`, laid with "knots"
+(`loc_tiles.py`: tiles 0-1 a loc's rope, seamless along it; 2-3 its end;
+4-5 a three-strand braid, seamless along it). A loc is card after card
+along a rope, each two half-round cards round it; locs run over the scalp
+up to a tie on top, out of it their ends sprout (CARD_FILES `whole`: not
+thinned at the hairline). Cornrows: rows of braid cards straight back,
+each card its picture's length; CARD_FILES `bare` paints skin between
+them. `MODE=lit SAMPLES=48 python loc_tiles.py lit.png && MODE=tan
+SAMPLES=4 python loc_tiles.py tan.png && python merge.py lit.png tan.png
+knots.png 6 0,1,2,3` (the last two: shade those tiles round, as ropes),
+then `python groom_knots.py ref-scalp.json <cut> cards.json && python
+pack.py cards.json knots.png ../../public/img/hair/cards knots`.
+
+High tops (crisp cuts in groom_big.py) are one shingled layer of big cards
+at their surface, each at its own depth, combed up - inner layers showed
+through as dark flakes. Juice's part is a shaved line along the side under
+the ledge (CARD_FILES `part`, skin in the head shader). Faux hawks' sides
+use CARD_FILES `lift` (drawn lighter there, not thinned).
