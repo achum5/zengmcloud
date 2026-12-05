@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1045,
+		date: "2026-12-05",
+		text: "3D games: the last 53 Nike jerseys (2017 on) that had no real photo to measure now use the real Nike neck too, taken from the other teams' measured Nike jerseys. Press Apply Team Info in League Settings to use them.",
+	},
+	{
 		n: 1044,
 		date: "2026-12-05",
 		text: "3D games: defenders no longer end up right on top of every shooter. The man guarding the shooter now stays as close as NBA defenders really did on that kind of shot, so more jumpers and threes go up with a little room, like real ones (about 40 in 100 shots have a defender within 3 feet, was 45; the NBA is 34).",
