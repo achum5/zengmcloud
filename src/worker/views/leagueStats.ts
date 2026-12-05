@@ -17,12 +17,12 @@ import {
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { isSchoolTid } from "../../common/college.ts";
-import { collegeLeagueStats } from "./collegeStats.ts";
+import { firstCollegeSeason } from "./collegeStats.ts";
 
 const processInputs = (params: RouteParams<"leagueStats">) => {
 	return {
 		// Every school ("college") or one too, on a league with the college
-		// level (collegeStats.ts collegeLeagueStats).
+		// level: schools read as teams.
 		team: g.get("collegeLevel")
 			? validateTeam(params.team, ["all", "college"], true)
 			: validateTeam(params.team, ["all"]),
@@ -31,7 +31,10 @@ const processInputs = (params: RouteParams<"leagueStats">) => {
 			dropdownKeys.teamAdvanced,
 			defaultTeamOpponent,
 		),
-		playoffs: validatePlayoffs(params.playoffs),
+		playoffs:
+			params.playoffs === "collegePlayoffs"
+				? ("playoffs" as const)
+				: validatePlayoffs(params.playoffs),
 	};
 };
 
@@ -46,25 +49,16 @@ export default defineView({
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.teamOpponent !== prevInputs?.teamOpponent
 		) {
-			if (
-				inputs.team === "college" ||
-				(typeof inputs.team === "number" && isSchoolTid(inputs.team))
-			) {
-				return collegeLeagueStats({
-					team: inputs.team,
-					teamOpponent:
-						inputs.teamOpponent === "opponent" ||
-						inputs.teamOpponent === "advanced"
-							? inputs.teamOpponent
-							: "team",
-				});
-			}
 			return proLeagueStats(inputs);
 		}
 	},
 });
 
 const proLeagueStats = async (inputs: ReturnType<typeof processInputs>) => {
+	const college =
+		inputs.team === "college" ||
+		(typeof inputs.team === "number" && isSchoolTid(inputs.team));
+
 	const statsTable = TEAM_STATS_TABLES[inputs.teamOpponent];
 
 	// TEMP DISABLE WITH ESLINT 9 UPGRADE eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
@@ -78,26 +72,31 @@ const proLeagueStats = async (inputs: ReturnType<typeof processInputs>) => {
 	let stats: string[] = [];
 
 	let maxSeason = g.get("season");
+	// (The college postseason is played during the pro regular season.)
 	if (
 		inputs.playoffs === "playoffs" &&
+		!college &&
 		g.get("phase") >= 0 &&
 		g.get("phase") < PHASE.PLAYOFFS
 	) {
 		maxSeason -= 1;
 	}
 	if (
-		inputs.playoffs !== "playoffs" &&
+		(inputs.playoffs !== "playoffs" || college) &&
 		g.get("phase") >= 0 &&
 		g.get("phase") < PHASE.REGULAR_SEASON
 	) {
 		maxSeason -= 1;
 	}
 
-	const pointsFormula = g.get("pointsFormula");
+	const pointsFormula = college ? "" : g.get("pointsFormula");
 	const usePts = pointsFormula !== "";
 
 	const seasons = [];
-	for (const season of range(g.get("startingSeason"), maxSeason + 1)) {
+	for (const season of range(
+		college ? firstCollegeSeason() : g.get("startingSeason"),
+		maxSeason + 1,
+	)) {
 		// Get all team stats for this season
 		// Would be nice to do all seasons in one call....
 		const output = await getStats({
@@ -107,6 +106,7 @@ const proLeagueStats = async (inputs: ReturnType<typeof processInputs>) => {
 			usePts,
 			tid: typeof inputs.team === "number" ? inputs.team : undefined,
 			noDynamicAvgAge: true,
+			college,
 		});
 		stats = output.stats;
 		const output2 = averageTeamStats(output, {
@@ -138,7 +138,7 @@ const proLeagueStats = async (inputs: ReturnType<typeof processInputs>) => {
 	}
 
 	return {
-		college: false as const,
+		college,
 		playoffs: inputs.playoffs,
 		seasons,
 		stats,

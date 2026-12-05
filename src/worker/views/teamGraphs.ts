@@ -1,4 +1,5 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { idb } from "../db/index.ts";
 import {
 	NOT_REAL_POSITIONS,
 	POSITIONS,
@@ -14,10 +15,8 @@ import { addPowerRankingsStuffToTeams } from "./powerRankings.ts";
 import { choice } from "../../common/random.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validatePlayoffs, validateSeason } from "../util/processInputs.ts";
-import { collegeTeamGraphTeams } from "./collegeTeamGraphs.ts";
-
-// An axis's season type: "college" plots the college level's schools
-// (collegeTeamGraphs.ts), on a league that has it.
+// An axis's season type: "college" plots the college level's schools (read
+// as teams, their regular season), on a league that has it.
 type AxisType = "playoffs" | "regularSeason" | "college";
 const validateAxisType = (value: string | undefined): AxisType =>
 	value === "college" && g.get("collegeLevel")
@@ -81,7 +80,25 @@ const getStatsTableByType = (statTypePlus: string) => {
 	return TEAM_STATS_TABLES[statTypePlus];
 };
 
-export const getStats = (statTypePlus: string, seasons: [number, number]) => {
+export const getStats = (
+	statTypePlus: string,
+	seasons: [number, number],
+	college = false,
+) => {
+	if (statTypePlus === "standings" && college) {
+		// (No ties, points or divisions in college.)
+		return [
+			"won",
+			"lost",
+			"winp",
+			"wonHome",
+			"lostHome",
+			"wonAway",
+			"lostAway",
+			"wonConf",
+			"lostConf",
+		];
+	}
 	if (statTypePlus === "standings") {
 		const stats = [
 			"won",
@@ -204,6 +221,7 @@ const getTeamStats = async (
 	season: number,
 	playoffs: "playoffs" | "regularSeason",
 	seasons: [number, number],
+	college = false,
 ) => {
 	// This is the value form the form/URL (or a random one), which confusingly is not the same as statType passed to player.formatAll
 	const statTypePlus =
@@ -224,7 +242,7 @@ const getTeamStats = async (
 		"imgURLSmall",
 	];
 
-	const stats = getStats(statTypePlus, seasons);
+	const stats = getStats(statTypePlus, seasons, college);
 
 	if (statTypePlus === "standings") {
 		seasonAttrs.push(...(stats as any[]));
@@ -243,7 +261,7 @@ const getTeamStats = async (
 		playoffs === "playoffs" && statTypePlus !== "powerRankings";
 
 	// (A game still being played live on somebody's screen isn't in these yet.)
-	const liveShown = await getLiveShown();
+	const liveShown = college ? undefined : await getLiveShown();
 	let teams = await team.getFormattedAll({
 		attrs: ["tid", "playThroughInjuries", "playThroughPlan", "abbrev"],
 		seasonAttrs,
@@ -252,7 +270,17 @@ const getTeamStats = async (
 		playoffs: teamsPlayoffs,
 		regularSeason: !teamsPlayoffs,
 		liveShown,
+		college,
 	});
+	if (college) {
+		// (Only the schools that played that season.)
+		const played = new Set(
+			(await idb.merged.teamSeasons.getAll({ collegeSeason: season }))
+				.filter((ts) => ts.won + ts.lost > 0)
+				.map((ts) => ts.tid),
+		);
+		teams = teams.filter((t) => played.has(t.tid));
+	}
 
 	if (statTypePlus === "powerRankings") {
 		teams = await addPowerRankingsStuffToTeams(
@@ -260,6 +288,7 @@ const getTeamStats = async (
 			season,
 			playoffs,
 			liveShown,
+			college,
 		);
 	}
 
@@ -312,17 +341,13 @@ const updateTeams = async (
 		inputs[playoffs] !== prevInputs?.[playoffs]
 	) {
 		const axisType = inputs[playoffs];
-		const statForAxis =
-			axisType === "college"
-				? // (Shaped as the pro teams, for the page.)
-					((await collegeTeamGraphTeams(
-						inputs[statType],
-						inputs[season],
-					)) as unknown as Awaited<ReturnType<typeof getTeamStats>>)
-				: await getTeamStats(inputs[statType], inputs[season], axisType, [
-						inputs.seasonX,
-						inputs.seasonY,
-					]);
+		const statForAxis = await getTeamStats(
+			inputs[statType],
+			inputs[season],
+			axisType === "college" ? "regularSeason" : axisType,
+			[inputs.seasonX, inputs.seasonY],
+			axisType === "college",
+		);
 
 		const statKey = `stat${axis}` as const;
 		const inputStat = inputs[statKey];

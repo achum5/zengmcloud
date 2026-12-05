@@ -9,7 +9,7 @@ import { player, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { collegeStatRows } from "./collegePlayers.ts";
-import { schoolPlayers } from "./collegePowerRankings.ts";
+import { schoolPlayersByTid } from "./powerRankings.ts";
 import { schoolRoundsWonText } from "./collegeHistory.ts";
 
 // SEASON PREVIEW for the college level: the pro page fed the schools. Top
@@ -53,7 +53,7 @@ const centered = (raw: Map<number, number>) => {
 // Each school's rating that season.
 const schoolOvrs = async (season: number) => {
 	const raw = new Map<number, number>();
-	for (const [tid, players] of await schoolPlayers(season)) {
+	for (const [tid, players] of await schoolPlayersByTid(season)) {
 		raw.set(tid, team.ovr(players));
 	}
 	return centered(raw);

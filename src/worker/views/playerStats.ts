@@ -104,10 +104,9 @@ const processInputs = (params: RouteParams<"playerStats">) => {
 						? ("watch" as const)
 						: ("all" as const)),
 				season,
-				statType: validateOption(
+				statType: validatePlayerStatType(
 					params.statType,
-					dropdownKeys.statTypesStrict,
-					"perGame",
+					dropdownKeys.statTypesAdv,
 				),
 				playoffs: validateSeasonType(params.playoffs),
 				seriesRound: undefined,

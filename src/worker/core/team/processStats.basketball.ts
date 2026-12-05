@@ -1,4 +1,5 @@
-import { helpers } from "../../util/index.ts";
+import helpers from "../../util/helpers.ts";
+import { COLLEGE_GAME_LENGTH, isSchoolTid } from "../../../common/college.ts";
 import type {
 	TeamStatAttr,
 	TeamStatType,
@@ -128,7 +129,12 @@ const processStats = (
 				scale = false;
 			} else if (stat === "pace") {
 				if (ts.min > 0) {
-					row.pace = (helpers.effectiveGameLength() * poss(ts)) / (ts.min / 5);
+					// (A school plays the college game's length.)
+					const gameLength =
+						ts.tid !== undefined && isSchoolTid(ts.tid)
+							? COLLEGE_GAME_LENGTH
+							: helpers.effectiveGameLength();
+					row.pace = (gameLength * poss(ts)) / (ts.min / 5);
 				} else {
 					row.pace = 0;
 				}

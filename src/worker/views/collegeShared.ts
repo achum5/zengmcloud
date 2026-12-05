@@ -183,8 +183,9 @@ const efficiency = (s: StatLine) =>
 	(s.fta - s.ft) -
 	s.tov;
 
-// PER for college stat lines, which have no play-by-play adjustments to go
-// on: efficiency per minute scaled so the college average is 15, as PER is.
+// PER of college stat lines: the pro PER kept on the line
+// (collegeLevel/advStats.ts), or for a line saved before it was kept,
+// efficiency per minute scaled so the college average is 15, as PER is.
 export const collegePerOf = async (season: number) =>
 	collegePerOfRows(await getCollegeSeasonLines(season));
 
@@ -198,5 +199,5 @@ export const collegePerOfRows = (rows: CollegeLine[]) => {
 	}
 	const avg = min > 0 ? eff / min : 1;
 	return (s: StatLine) =>
-		s.min > 0 && avg > 0 ? (15 * efficiency(s)) / s.min / avg : 0;
+		s.per ?? (s.min > 0 && avg > 0 ? (15 * efficiency(s)) / s.min / avg : 0);
 };

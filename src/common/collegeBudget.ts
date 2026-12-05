@@ -120,3 +120,28 @@ export const schoolScoutingEffect = (level: number, autoLevel: number) =>
 // recruits (school.facilities points, against the program's own level).
 export const schoolFacilitiesEffect = (level: number, autoLevel: number) =>
 	25 * (levelToEffect(level) - levelToEffect(autoLevel));
+
+// A school's budget as it stands: its coach's levels (a computer school's
+// follow its size), and the ticket price set automatically unless its coach
+// sets it himself.
+export const schoolBudgetFor = (
+	s: {
+		facilities: number;
+		prestige: number;
+		budget?: SchoolBudget;
+		autoTicketPrice?: boolean;
+	},
+	coached: boolean,
+): SchoolBudget => {
+	const budget = s.budget ?? {
+		coaching: autoSchoolLevel(s.facilities),
+		facilities: autoSchoolLevel(s.facilities),
+		health: autoSchoolLevel(s.facilities),
+		scouting: autoSchoolLevel(s.facilities),
+		ticketPrice: autoSchoolTicketPrice(s.prestige),
+	};
+	if (s.autoTicketPrice === false && coached) {
+		return budget;
+	}
+	return { ...budget, ticketPrice: autoSchoolTicketPrice(s.prestige) };
+};

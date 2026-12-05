@@ -38,8 +38,13 @@ import { pregameLineupSynergyFromPlayers } from "../core/GameSim.basketball/syne
 import { defineView, keepType, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason, validateTeam } from "../util/processInputs.ts";
-import { isSchoolTid } from "../../common/college.ts";
-import { schoolSchedule } from "./collegeSchedule.ts";
+import {
+	collegeDayDate,
+	isSchoolTid,
+	schoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
 	isAllStarGame,
 	isOffDay,
@@ -738,11 +743,103 @@ type UpcomingRow = Awaited<ReturnType<typeof getUpcoming>>[number] & {
 	live?: true;
 };
 
+// A school's games to come: the college schedule's (its own store until
+// it is the pro schedule's), each side with its record and Top 25 rank.
+const schoolUpcoming = async (tid: number) => {
+	const sid = sidOfTid(tid);
+	const season = g.get("season");
+	const ranks = new Map<number, number>();
+	const polls = g.get("schoolPolls");
+	if (polls?.season === season && polls.weeks.length > 0) {
+		for (const [i, sid2] of polls.weeks.at(-1)!.sids.entries()) {
+			ranks.set(schoolTid(sid2), i + 1);
+		}
+	}
+	const records = new Map(
+		(await idb.merged.teamSeasons.getAll({ collegeSeason: season })).map(
+			(ts) => [ts.tid, ts],
+		),
+	);
+	const brandings = await schoolBrandings(season);
+	const scheduled = (await idb.cache.collegeSchedule.getAll())
+		.filter((game) => game.homeSid === sid || game.awaySid === sid)
+		.sort((a, b) => a.day - b.day || a.gid - b.gid);
+	return scheduled.map((game) => ({
+		gid: game.gid,
+		day: game.day,
+		date: collegeDayDate(season, game.day),
+		season,
+		teams: [game.homeSid, game.awaySid].map((sid2) => {
+			const tid2 = schoolTid(sid2);
+			return {
+				tid: tid2,
+				won: records.get(tid2)?.won ?? 0,
+				lost: records.get(tid2)?.lost ?? 0,
+				rank: ranks.get(tid2),
+				branding: brandings.get(tid2),
+			};
+		}),
+	})) as unknown as UpcomingRow[];
+};
+
+// Each school's branding that season (its season row's, its letter mark if
+// it has no logo), for the score boxes: the page looks pro teams up by tid.
+const schoolBrandings = async (season: number) => {
+	const brandings = new Map<number, Game["teams"][number]["branding"]>();
+	for (const ts of await idb.merged.teamSeasons.getAll({
+		collegeSeason: season,
+	})) {
+		brandings.set(ts.tid, {
+			region: ts.region,
+			name: ts.name,
+			abbrev: ts.abbrev,
+			imgURL: schoolLogo({
+				sid: sidOfTid(ts.tid),
+				abbrev: ts.abbrev,
+				imgURL: ts.imgURL,
+			}),
+			imgURLSmall: ts.imgURLSmall,
+			colors: ts.colors,
+		});
+	}
+	return brandings;
+};
+
 const updateUpcoming = async ({
 	inputs,
 	updateEvents,
 	prevInputs,
 }: ViewArgs<typeof processInputs>) => {
+	// A school (the college level): no point spreads, calendar or top
+	// players; its games to come.
+	if (isSchoolTid(inputs.tid)) {
+		if (
+			updateEvents.has("firstRun") ||
+			updateEvents.has("gameSim") ||
+			inputs.tid !== prevInputs?.tid ||
+			inputs.season !== prevInputs?.season
+		) {
+			return {
+				calendar: undefined,
+				canLiveSimFirstGame: false,
+				elam: false,
+				elamASG: false,
+				season: inputs.season,
+				tid: inputs.tid,
+				ties: false,
+				topPlayers: {
+					type: "byTid" as const,
+					playersByTid: {} as Record<number, [any, any]>,
+				},
+				upcoming:
+					inputs.season === g.get("season")
+						? await schoolUpcoming(inputs.tid)
+						: ([] as UpcomingRow[]),
+			};
+		}
+		return;
+	}
+
 	// A past season: nothing to come, only its calendar.
 	if (inputs.season !== g.get("season")) {
 		if (
@@ -835,13 +932,19 @@ const updateCompleted = async ({
 	prevOutput,
 }: ViewArgs<typeof processInputs, typeof keepPrevOutput>) => {
 	// A past season's games, each team as it was branded that season (or
-	// ScoreBox shows today's names and logos).
-	if (inputs.season !== g.get("season")) {
+	// ScoreBox shows today's names and logos). A school's always (the page
+	// looks pro teams up by tid).
+	const school = isSchoolTid(inputs.tid);
+	if (inputs.season !== g.get("season") || school) {
 		if (
 			updateEvents.has("firstRun") ||
 			inputs.tid !== prevInputs?.tid ||
-			inputs.season !== prevInputs?.season
+			inputs.season !== prevInputs?.season ||
+			(school && updateEvents.has("gameSim"))
 		) {
+			const brandings = school
+				? await schoolBrandings(inputs.season)
+				: undefined;
 			const teamSeasons = new Map<
 				number,
 				Awaited<ReturnType<typeof idb.merged.teamSeasons.getByTidSeason>>
@@ -854,6 +957,10 @@ const updateCompleted = async ({
 			})) {
 				const teams = [];
 				for (const t of game.teams) {
+					if (brandings) {
+						teams.push({ ...t, branding: brandings.get(t.tid) });
+						continue;
+					}
 					if (!teamSeasons.has(t.tid)) {
 						teamSeasons.set(
 							t.tid,
@@ -935,25 +1042,6 @@ export default defineView({
 	processInputs,
 	keepPrevOutput,
 	load: async (args) => {
-		if (isSchoolTid(args.inputs.tid)) {
-			// Same page, a school's games (collegeSchedule.ts).
-			const { completed, upcoming } = await schoolSchedule(
-				args.inputs.tid,
-				args.inputs.season,
-			);
-			return {
-				calendar: undefined,
-				canLiveSimFirstGame: false,
-				completed,
-				elam: false,
-				elamASG: false,
-				season: args.inputs.season,
-				tid: args.inputs.tid,
-				ties: false,
-				topPlayers: { type: "byTid", playersByTid: {} },
-				upcoming,
-			} as never;
-		}
 		return Object.assign(
 			{},
 			await updateUpcoming(args),

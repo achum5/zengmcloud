@@ -4,11 +4,16 @@ import { defineView } from "../util/defineView.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { team } from "../core/index.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeLeagueFinances } from "./collegeFinances.ts";
+import { PLAYER } from "../../common/constants.ts";
+import { schoolTid } from "../../common/college.ts";
+import type { SchoolSeason } from "../../common/collegeTypes.ts";
+import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
+import { nilBudgetOf } from "../core/collegeLevel/athleticDirector.ts";
 
 const processInputs = (params: RouteParams<"leagueFinances">) => ({
 	season: validateSeason(params.season),
-	// The college level (collegeFinances.ts).
+	// The college level: schools read as teams, NIL where a team has its
+	// payroll, NIL budget room where it has cap space.
 	college: params.type === "college" && !!g.get("collegeLevel"),
 });
 
@@ -23,13 +28,21 @@ export default defineView({
 			prevInputs?.season !== inputs.season ||
 			prevInputs.college !== inputs.college
 		) {
-			if (inputs.college) {
-				return (await collegeLeagueFinances(inputs.season)) as never;
-			}
-			const players = await idb.cache.players.indexGetAll("playersByTid", [
-				0,
-				Infinity,
-			]);
+			const { college } = inputs;
+			const current = inputs.season === g.get("season");
+			const players = college
+				? (await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE))
+						.filter((p) => p.school && p.school.year0 <= inputs.season)
+						.map((p) => ({ tid: schoolTid(p.school!.sid) }))
+				: await idb.cache.players.indexGetAll("playersByTid", [0, Infinity]);
+			const schools = college
+				? new Map(
+						(await idb.cache.schools.getAll()).map((s) => [
+							schoolTid(s.sid),
+							s,
+						]),
+					)
+				: undefined;
 
 			const teams = (
 				await team.getFormattedAll({
@@ -50,19 +63,46 @@ export default defineView({
 						"expenseLevels",
 					],
 					season: inputs.season,
+					college,
 				})
 			).map((t) => {
 				const rosterSpots =
-					g.get("maxRosterSize") -
-					players.filter((p) => p.tid === t.tid).length;
+					(college ? (current ? ROSTER_MAX : 0) : g.get("maxRosterSize")) -
+					(college && !current
+						? 0
+						: players.filter((p) => p.tid === t.tid).length);
 
 				return {
 					...t,
 					rosterSpots,
 				};
 			});
+
+			// A school's NIL budget left (millions): this season's budget, or
+			// the one kept on a past season's row.
+			if (schools) {
+				for (const t of teams) {
+					const s = schools.get(t.tid);
+					const ts = current
+						? undefined
+						: ((await idb.merged.teamSeasons.getByTidSeason(
+								t.tid,
+								inputs.season,
+							)) as SchoolSeason | undefined);
+					const nilBudget = current
+						? s
+							? nilBudgetOf(s)
+							: undefined
+						: ts?.nilBudget;
+					(t as { nilSpace?: number }).nilSpace =
+						nilBudget === undefined
+							? undefined
+							: nilBudget / 1000 - t.seasonAttrs.payrollOrSalaryPaid;
+				}
+			}
+
 			return {
-				college: false,
+				college,
 				season: inputs.season,
 				teams,
 			};

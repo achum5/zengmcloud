@@ -2,10 +2,6 @@ import {
 	legacyRid,
 	putLegacySchoolSeason,
 } from "../../test/college/schoolSeasons.ts";
-import {
-	type LegacyCollegeGame,
-	proGameOfLegacy,
-} from "../../common/collegeBox.ts";
 import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
@@ -19,11 +15,8 @@ import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { getPlayers } from "./playerRatings.ts";
 import injuries from "./injuries.ts";
-import {
-	collegePowerRankings,
-	schoolLastTens,
-} from "./collegePowerRankings.ts";
-import { collegeLeagueFinances } from "./collegeFinances.ts";
+import powerRankings from "./powerRankings.ts";
+import leagueFinances from "./leagueFinances.ts";
 
 // The college level on the Player Ratings, Injuries, Power Rankings and
 // League Finances pages.
@@ -137,31 +130,6 @@ const addPlayer = async (
 	return p;
 };
 
-const gameLegacy = (
-	gid: number,
-	day: number,
-	winSid: number,
-	loseSid: number,
-): LegacyCollegeGame => ({
-	gid,
-	season: SEASON,
-	day,
-	kind: "reg",
-	overtimes: 0,
-	teams: [
-		{ sid: winSid, pts: 70, ptsQtrs: [], stats: [] },
-		{ sid: loseSid, pts: 60, ptsQtrs: [], stats: [] },
-	],
-	won: { sid: winSid, pts: 70 },
-	lost: { sid: loseSid, pts: 60 },
-});
-// The first argument is the game's number in the season (college gids are
-// season * 100000 + n).
-const game = (...args: Parameters<typeof gameLegacy>) => {
-	const [n, ...rest] = args;
-	return proGameOfLegacy(gameLegacy(SEASON * 100000 + n, ...rest));
-};
-
 beforeEach(async () => {
 	const tx = idb.league.transaction(STORES, "readwrite");
 	for (const store of STORES) {
@@ -237,28 +205,36 @@ test("injuries: hurt college players, and whether they play through it", async (
 	);
 });
 
-test("power rankings: results lead, last ten from the box score indexes in day order", async () => {
+test("power rankings: the pro view ranks schools, results leading", async () => {
 	await putLegacySchoolSeason(schoolSeason(0, 3, 1, 280, 240));
 	await putLegacySchoolSeason(schoolSeason(1, 1, 3, 240, 280));
 	await putLegacySchoolSeason(schoolSeason(2, 0, 0, 0, 0));
+	// Each school's last ten, kept on its season row as a pro team's.
+	for (const [sid, lastTen] of [
+		[0, [1, 1, 0, 1]],
+		[1, [0, 0, 1, 0]],
+	] as const) {
+		const ts: any = await idb.cache.teamSeasons.indexGet(
+			"teamSeasonsBySeasonTid",
+			[SEASON, schoolTid(sid)],
+		);
+		ts.lastTen = [...lastTen];
+		await idb.cache.teamSeasons.put(ts);
+	}
 	for (let pid = 1; pid <= 8; pid++) {
 		await addPlayer(pid, pid <= 4 ? 0 : 1, 4, 10);
 	}
-	// Played out of gid order: day decides.
-	await idb.league.put("games", game(5, 30, 1, 0));
-	await idb.league.put("games", game(6, 10, 0, 1));
-	await idb.league.put("games", game(7, 20, 0, 1));
-	// Not flushed yet.
-	await idb.cache.games.put(game(8, 40, 0, 1));
 
-	const lastTens = await schoolLastTens(SEASON);
-	assert.strictEqual(lastTens.get(0), "3-1");
-	assert.strictEqual(lastTens.get(1), "1-3");
-
-	const out = await collegePowerRankings(SEASON);
+	const out: any = await powerRankings.load({
+		inputs: { college: true, playoffs: "regularSeason", season: SEASON },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	} as any);
 	assert.strictEqual(out.college, true);
 	assert.deepStrictEqual(
-		out.teams.map((t) => t.tid),
+		out.teams.map((t: any) => t.tid),
 		[schoolTid(0), schoolTid(1), schoolTid(2)],
 	);
 	const top = out.teams[0]!;
@@ -267,7 +243,7 @@ test("power rankings: results lead, last ten from the box score indexes in day o
 	assert.strictEqual(top.stats.mov, 10);
 	assert.ok(Number.isFinite(top.powerRankings.ovr));
 	assert.deepStrictEqual(
-		out.confs.map((conf) => conf.name),
+		out.confs.map((conf: any) => conf.name),
 		["East Conference", "West Conference"],
 	);
 });
@@ -290,12 +266,19 @@ test("league finances: money in millions, NIL payroll and what's left of the bud
 	await addPlayer(1, 0, 0, 0);
 	await addPlayer(2, 0, 0, 0);
 
-	const out = await collegeLeagueFinances(SEASON);
+	const out: any = await leagueFinances.load({
+		inputs: { season: SEASON, college: true },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	} as any);
+	assert.strictEqual(out.college, true);
 	assert.strictEqual(out.teams.length, 1);
 	const t = out.teams[0]!;
 	assert.strictEqual(t.tid, schoolTid(0));
 	assert.strictEqual(t.seasonAttrs.revenue, 3.5);
-	assert.strictEqual(t.seasonAttrs.profit, 1.1);
+	assert.closeTo(t.seasonAttrs.profit, 1.1, 1e-9);
 	assert.strictEqual(t.seasonAttrs.cash, 4);
 	assert.strictEqual(t.seasonAttrs.att, 10000);
 	// 100 + 200 thousand.

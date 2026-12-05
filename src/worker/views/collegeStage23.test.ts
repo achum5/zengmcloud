@@ -24,12 +24,9 @@ import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { collegeFeatsOf, isCollegeFeat } from "../core/collegeLevel/feats.ts";
-import { collegeLeagueStats } from "./collegeStats.ts";
-import {
-	collegeRatingDists,
-	collegeStatDists,
-	collegeTeamStatDists,
-} from "./collegeDists.ts";
+import leagueStats from "./leagueStats.ts";
+import teamStatDists from "./teamStatDists.ts";
+import { collegeRatingDists, collegeStatDists } from "./collegeDists.ts";
 import { collegeGraphPlayers, collegeGraphStats } from "./collegeGraphs.ts";
 import playerFeats from "./playerFeats.ts";
 import playerBios from "./playerBios.ts";
@@ -328,12 +325,13 @@ test("League Stats: each season's average school, or one school's seasons", asyn
 	await putLegacySchoolSeasonInDb(schoolSeason(1, 10, 20, SEASON - 1));
 	await addSeason();
 
-	const all = await collegeLeagueStats({
+	const all: any = await load(leagueStats, {
 		team: "college",
 		teamOpponent: "team",
+		playoffs: "regularSeason",
 	});
 	assert.deepStrictEqual(
-		all.seasons.map((s) => [s.season, s.numTeams]),
+		all.seasons.map((s: any) => [s.season, s.numTeams]),
 		[
 			[SEASON - 1, 2],
 			[SEASON, 4],
@@ -346,12 +344,13 @@ test("League Stats: each season's average school, or one school's seasons", asyn
 	assert.isTrue(now.avgAge > 0);
 	assert.notInclude(all.stats, "mov");
 
-	const one = await collegeLeagueStats({
+	const one: any = await load(leagueStats, {
 		team: schoolTid(1),
 		teamOpponent: "team",
+		playoffs: "regularSeason",
 	});
 	assert.deepStrictEqual(
-		one.seasons.map((s) => [s.season, (s.stats as any).won]),
+		one.seasons.map((s: any) => [s.season, s.stats.won]),
 		[
 			[SEASON - 1, 10],
 			[SEASON, 15],
@@ -371,7 +370,10 @@ test("distributions: college players' ratings and stats, the schools' stats", as
 	assert.include(stats.statsAll.pts!, 29);
 	assert.strictEqual(stats.statsAll.per!.length, 14);
 
-	const teams = await collegeTeamStatDists(SEASON);
+	const teams: any = await load(teamStatDists, {
+		season: SEASON,
+		college: true,
+	});
 	assert.deepStrictEqual(teams.statsAll.won, [28, 15, 20, 5]);
 	assert.deepStrictEqual(teams.statsAll.pts, [70, 70, 70, 70]);
 	assert.deepStrictEqual(teams.statsAll.oppPts, [65, 65, 65, 65]);

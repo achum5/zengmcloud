@@ -72,11 +72,22 @@ const lineOf = (pid: number, rows: PlayerStats[]): CollegeLine => {
 	for (const key of COLLEGE_BOX_STATS) {
 		line[key] = 0;
 	}
+	let perMin = 0;
+	let perSum = 0;
 	for (const row of rows) {
 		line.gp! += (row as any).gp ?? 0;
 		for (const key of COLLEGE_BOX_STATS) {
 			line[key]! += (row as any)[key] ?? 0;
 		}
+		// (PER is kept once the advanced stats run: 0 on a row before.)
+		const min = row.min ?? 0;
+		if (typeof row.per === "number" && row.per !== 0 && min > 0) {
+			perSum += row.per * min;
+			perMin += min;
+		}
+	}
+	if (perMin > 0) {
+		line.per = perSum / perMin;
 	}
 	return line as CollegeLine;
 };

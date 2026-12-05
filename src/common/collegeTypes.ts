@@ -326,6 +326,10 @@ export type CollegeLine = Record<CollegeBoxStat, number> & {
 	sid: number;
 	tid: number;
 	gp: number;
+	// PER by the pro math (collegeLevel/advStats.ts), regular season and
+	// postseason weighted by minutes; none on lines saved before it was
+	// kept.
+	per?: number;
 };
 
 // College stat lines from before 12-05 (league database version 92): one

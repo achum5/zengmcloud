@@ -14,7 +14,8 @@ import {
 	validateSeason,
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
-import { collegeTeamStats } from "./collegeStats.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import type { SchoolSeason } from "../../common/collegeTypes.ts";
 
 export const defaultTeamOpponent = bySport({
 	baseball: "batting",
@@ -25,15 +26,22 @@ export const defaultTeamOpponent = bySport({
 
 const processInputs = (params: RouteParams<"teamStats">) => {
 	return {
-		// The college level (collegeStats.ts), in place of the season type.
-		college: params.playoffs === "college" && !!g.get("collegeLevel"),
+		// The college level, in place of the season type (regular season;
+		// the postseason as "collegePlayoffs").
+		college:
+			(params.playoffs === "college" ||
+				params.playoffs === "collegePlayoffs") &&
+			!!g.get("collegeLevel"),
 		season: validateSeason(params.season),
 		teamOpponent: validateOption(
 			params.teamOpponent,
 			dropdownKeys.teamOpponentAdvanced,
 			defaultTeamOpponent,
 		),
-		playoffs: validatePlayoffs(params.playoffs),
+		playoffs:
+			params.playoffs === "collegePlayoffs"
+				? ("playoffs" as const)
+				: validatePlayoffs(params.playoffs),
 	};
 };
 
@@ -44,6 +52,7 @@ export const getStats = async ({
 	usePts,
 	tid,
 	noDynamicAvgAge,
+	college = tid !== undefined && isSchoolTid(tid),
 }: {
 	season: number;
 	playoffs: boolean;
@@ -53,10 +62,12 @@ export const getStats = async ({
 	usePts: boolean;
 	tid?: number;
 	noDynamicAvgAge?: boolean;
+	// Every school instead of every team (schools are read as teams).
+	college?: boolean;
 }) => {
 	const stats = statsTable.stats;
 	// (A game still being played live on somebody's screen isn't in these yet.)
-	const liveShown = await getLiveShown();
+	const liveShown = college ? undefined : await getLiveShown();
 	const seasonAttrs: TeamSeasonAttr[] = [
 		"abbrev",
 		"region",
@@ -84,14 +95,34 @@ export const getStats = async ({
 			playoffs,
 			regularSeason: !playoffs,
 			liveShown,
+			college,
 		})
 	).filter((t) => {
-		// For playoffs, only show teams who actually made playoffs (gp > 0)
-		return !playoffs || t.stats.gp > 0;
+		// For playoffs, only show teams who actually made playoffs (gp > 0).
+		// (Schools: only those that played, as most of the 365 never meet a
+		// given school.)
+		return (!playoffs && !college) || t.stats.gp > 0;
 	});
 
 	// For playoffs, fix W/L to be playoff W/L not regular season
-	if (playoffs) {
+	if (playoffs && college) {
+		// A school's postseason record: its postseason meetings.
+		for (const t of teams) {
+			const ts = (await idb.merged.teamSeasons.getByTidSeason(
+				t.tid,
+				season,
+			)) as SchoolSeason | undefined;
+			let won = 0;
+			let lost = 0;
+			for (const row of Object.values(ts?.h2hPost ?? {})) {
+				won += row[0] ?? 0;
+				lost += row[1] ?? 0;
+			}
+			t.seasonAttrs.won = won;
+			t.seasonAttrs.lost = lost;
+			t.seasonAttrs.winp = helpers.calcWinp(t.seasonAttrs);
+		}
+	} else if (playoffs) {
 		const playoffSeries = await idb.merged.playoffSeries.get(season);
 
 		if (playoffSeries !== undefined) {
@@ -141,8 +172,10 @@ export const getStats = async ({
 				continue;
 			}
 
+			// (A school's players are at the college level, tid COLLEGE: those
+			// with a line there.)
 			const playersRaw = await idb.merged.players.getAll(
-				currentSeason
+				currentSeason && !college
 					? { tid: t.tid }
 					: { activeSeason: season, statsTid: t.tid },
 			);
@@ -151,10 +184,11 @@ export const getStats = async ({
 				attrs: ["age"],
 				stats: ["gp", "min"],
 				season,
-				showNoStats: g.get("season") === season,
+				showNoStats: g.get("season") === season && !college,
 				showRookies: g.get("season") === season,
 				tid: t.tid,
 				liveShown,
+				level: college ? "college" : "pro",
 			});
 
 			t.seasonAttrs.avgAge = team.avgAge(players);
@@ -279,17 +313,6 @@ export default defineView({
 			inputs.college !== prevInputs?.college ||
 			inputs.teamOpponent !== prevInputs?.teamOpponent
 		) {
-			if (inputs.college) {
-				return (await collegeTeamStats({
-					season: inputs.season,
-					teamOpponent:
-						inputs.teamOpponent === "opponent" ||
-						inputs.teamOpponent === "advanced"
-							? inputs.teamOpponent
-							: "team",
-				})) as never;
-			}
-
 			const statsTable = TEAM_STATS_TABLES[inputs.teamOpponent];
 
 			if (!statsTable) {
@@ -304,6 +327,7 @@ export default defineView({
 				playoffs: inputs.playoffs === "playoffs",
 				statsTable,
 				usePts,
+				college: inputs.college,
 			});
 
 			let ties = season.hasTies(inputs.season);
@@ -388,7 +412,7 @@ export default defineView({
 			return {
 				allStats,
 				averages,
-				college: false,
+				college: inputs.college,
 				playoffs: inputs.playoffs,
 				season: inputs.season,
 				stats,

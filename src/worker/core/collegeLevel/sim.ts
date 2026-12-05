@@ -38,6 +38,7 @@ import {
 	countDoubles,
 } from "../player/addGameToStatsRow.ts";
 import { collegeStatsRowFor } from "./stats.ts";
+import { collegeAdvStats } from "./advStats.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -467,6 +468,18 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			await logFeat(feat);
 		}
 	}
+
+	// Their advanced stats (PER and the rest), as a pro's after his games:
+	// worked out over everyone playing this season, written for them.
+	// (Tonight's players as changed here, everyone else as cached.)
+	const touchedByPid = new Map([...touched].map((p) => [p.pid, p]));
+	await collegeAdvStats(
+		season,
+		(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).map(
+			(p) => touchedByPid.get(p.pid) ?? p,
+		),
+		new Set(touchedByPid.keys()),
+	);
 
 	for (const p of touched) {
 		await idb.cache.players.put(p);

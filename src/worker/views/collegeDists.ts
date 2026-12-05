@@ -3,7 +3,7 @@ import { getNumericStat } from "../../common/statValue.ts";
 import type { PlayerStatType } from "../../common/types.ts";
 import { getCollegePlayers } from "./collegePlayers.ts";
 import { collegeSeasonPlayerStats } from "./playerStats.ts";
-import { collegeTeamStats, seasonStatRows, totalsOf } from "./collegeStats.ts";
+import { seasonStatRows, totalsOf } from "./collegeStats.ts";
 import { collegePerOfRows } from "./collegeShared.ts";
 
 // The college level on the pro Rating, Player Stat and Team Stat
@@ -62,48 +62,4 @@ export const collegeStatDists = async (season: number, statType: string) => {
 		pushTo(statsAll, "per", perByPid.get(p.pid));
 	}
 	return { college: true as const, season, statsAll, statType: type };
-};
-
-// The stats the pro page plots (teamStatDists.ts, basketball).
-const TEAM_DIST_STATS = [
-	"fg",
-	"fga",
-	"fgp",
-	"tp",
-	"tpa",
-	"tpp",
-	"ft",
-	"fta",
-	"ftp",
-	"orb",
-	"drb",
-	"trb",
-	"ast",
-	"tov",
-	"stl",
-	"blk",
-	"pf",
-	"pts",
-];
-
-export const collegeTeamStatDists = async (season: number) => {
-	const team = await collegeTeamStats({ season, teamOpponent: "team" });
-	const opponent = await collegeTeamStats({
-		season,
-		teamOpponent: "opponent",
-	});
-	const oppPtsByTid = new Map(
-		opponent.teams.map((t) => [t.tid, (t.stats as any).oppPts]),
-	);
-
-	const statsAll: Record<string, number[]> = {};
-	for (const t of team.teams) {
-		pushTo(statsAll, "won", t.seasonAttrs.won);
-		pushTo(statsAll, "lost", t.seasonAttrs.lost);
-		for (const stat of TEAM_DIST_STATS) {
-			pushTo(statsAll, stat, (t.stats as any)[stat]);
-		}
-		pushTo(statsAll, "oppPts", oppPtsByTid.get(t.tid));
-	}
-	return { college: true as const, season, statsAll };
 };

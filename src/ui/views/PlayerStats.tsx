@@ -68,9 +68,6 @@ export const formatStatGameHigh = (
 	return helpers.roundStat(ps[stat], stat, statType === "totals");
 };
 
-// The college level shows box score stats: no advanced tables yet (school
-// seasons have no team stats to work them out from).
-
 const PlayerStats = ({
 	college,
 	players,
@@ -112,9 +109,7 @@ const PlayerStats = ({
 				},
 				{
 					key: "statType",
-					options: college
-						? dropdownOptions.statTypesStrict
-						: dropdownOptions.statTypesAdv,
+					options: dropdownOptions.statTypesAdv,
 					value: statType,
 				},
 				{

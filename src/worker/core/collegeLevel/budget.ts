@@ -9,6 +9,7 @@ import {
 	autoSchoolTicketPrice,
 	schoolAttendance,
 	schoolDonations,
+	schoolBudgetFor,
 	schoolExpenseAmount,
 	type SchoolBudget,
 	type SchoolBudgetKey,
@@ -51,13 +52,8 @@ export const autoSchoolBudget = (
 	};
 };
 
-export const schoolBudgetOf = (s: School): SchoolBudget => {
-	const budget = s.budget ?? autoSchoolBudget(s);
-	if (s.autoTicketPrice === false && coachedSids().has(s.sid)) {
-		return budget;
-	}
-	return { ...budget, ticketPrice: autoSchoolTicketPrice(s.prestige) };
-};
+export const schoolBudgetOf = (s: School): SchoolBudget =>
+	schoolBudgetFor(s, coachedSids().has(s.sid));
 
 // Each season: computer schools' levels follow their size; a coached
 // school keeps its coach's.

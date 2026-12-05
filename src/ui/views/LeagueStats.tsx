@@ -8,15 +8,11 @@ import { MoreLinks } from "../components/MoreLinks.tsx";
 import type { View } from "../../common/types.ts";
 import { expandFieldingStats } from "../util/expandFieldingStats.baseball.ts";
 
-// The college level (collegeStats.ts collegeLeagueStats): box score tables
-// only, one season type.
-const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
-const COLLEGE_TABLES = dropdownOptions.teamAdvanced.filter(
-	(option) =>
-		option.key === "team" ||
-		option.key === "opponent" ||
-		option.key === "advanced",
-);
+// The college level: its regular season and postseason.
+const COLLEGE_PLAYOFFS = [
+	{ key: "college", label: "College" },
+	{ key: "collegePlayoffs", label: "College Postseason" },
+];
 
 export const formatMaybeInteger = (x: number) =>
 	Number.isInteger(x) ? String(x) : x.toFixed(1);
@@ -33,6 +29,8 @@ const LeagueStats = ({
 	otl,
 	usePts,
 }: View<"leagueStats">) => {
+	const collegePlayoffsKey =
+		playoffs === "playoffs" ? "collegePlayoffs" : "college";
 	useTitleBar({
 		title: "League Stats",
 		dropdown: {
@@ -44,13 +42,13 @@ const LeagueStats = ({
 				},
 				{
 					key: "teamOpponent",
-					options: college ? COLLEGE_TABLES : dropdownOptions.teamAdvanced,
+					options: dropdownOptions.teamAdvanced,
 					value: teamOpponent,
 				},
 				{
 					key: "playoffs",
 					options: college ? COLLEGE_PLAYOFFS : dropdownOptions.playoffs,
-					value: college ? "college" : playoffs,
+					value: college ? collegePlayoffsKey : playoffs,
 				},
 			],
 			view: "leagueStats",
@@ -155,7 +153,7 @@ const LeagueStats = ({
 						"team_stats",
 						s.season,
 						teamOpponent,
-						college ? "college" : playoffs,
+						college ? collegePlayoffsKey : playoffs,
 					])}
 				>
 					{s.season}

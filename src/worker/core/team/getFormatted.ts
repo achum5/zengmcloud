@@ -9,10 +9,13 @@ import type {
 	TeamSeasonAttr,
 	TeamStatAttr,
 	TeamStatType,
+	TeamSeasonWithoutKey,
 	TeamStats,
 } from "../../../common/types.ts";
 import { DEFAULT_POINTS_FORMULA } from "../../../common/constants.ts";
 import { orderBy } from "../../../common/utils.ts";
+import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
+import { schoolAsTeam } from "./schoolAsTeam.ts";
 
 const processAttrs = <
 	Attrs extends Readonly<TeamAttr[]>,
@@ -33,6 +36,9 @@ const processAttrs = <
 		}
 	}
 };
+
+const salaryPaidOf = (ts: TeamSeasonWithoutKey, school: boolean) =>
+	school ? ((ts.expenses as { nil?: number }).nil ?? 0) : ts.expenses.salary;
 
 const processSeasonAttrs = async <
 	Attrs extends Readonly<TeamAttr[]> | undefined,
@@ -84,6 +90,11 @@ const processSeasonAttrs = async <
 		"colors",
 	];
 
+	// A school's season (common/collegeTypes.ts SchoolSeason): NIL is its
+	// salaries, and its expense levels are summed over its own count of
+	// games.
+	const school = isSchoolTid(t.tid);
+
 	// @ts-expect-error
 	output.seasonAttrs = [];
 	for (const ts of seasons) {
@@ -109,7 +120,7 @@ const processSeasonAttrs = async <
 			} else if (attr === "profit") {
 				row.profit = (revenue - expense) / 1000; // [millions of dollars]
 			} else if (attr === "salaryPaid") {
-				row.salaryPaid = ts.expenses.salary / 1000; // [millions of dollars]
+				row.salaryPaid = salaryPaidOf(ts, school) / 1000; // [millions of dollars]
 			} else if (attr === "payroll") {
 				if (season === g.get("season")) {
 					row.payroll = (await team.getPayroll(t.tid)) / 1000;
@@ -120,7 +131,7 @@ const processSeasonAttrs = async <
 				if (season === g.get("season")) {
 					row.payrollOrSalaryPaid = (await team.getPayroll(t.tid)) / 1000;
 				} else {
-					row.payrollOrSalaryPaid = ts.expenses.salary / 1000; // [millions of dollars]
+					row.payrollOrSalaryPaid = salaryPaidOf(ts, school) / 1000; // [millions of dollars]
 				}
 			} else if (attr === "lastTen") {
 				let lastTenWon = 0;
@@ -181,7 +192,9 @@ const processSeasonAttrs = async <
 						scouting: t.budget.scouting,
 					};
 				} else {
-					const gp = helpers.getTeamSeasonGp(ts);
+					const gp = school
+						? ((ts.expenseLevels as { games?: number }).games ?? 0)
+						: helpers.getTeamSeasonGp(ts);
 					if (gp > 0) {
 						row.expenseLevels = {
 							coaching: Math.round(ts.expenseLevels.coaching / gp),
@@ -381,6 +394,7 @@ const processTeam = async <
  * @param {string=} options.statType What type of stats to return, 'perGame' or 'totals' (default is 'perGame).
  * @param {boolean=} options.addDummySeason If season is specified, should we return data for this team if it is missing a TeamStats or TeamSeasons entry?
  * @param {boolean=} options.showNoStats If season is specified, should we return data for this team if it is missing a TeamStats entry, but has a TeamSeason entry? Since TeamStats is now lazily created, this is needed to return anything in preseason or regular season before games are played.
+ * @param {boolean=} options.college Every school instead of every team (schools read as teams, schoolAsTeam.ts). A school's tid as tid reads that school either way.
  * @param {LiveShown=} options.liveShown Pages only: games still being played live on somebody's screen taken back out of the records and stats (worker/util/liveGameShown.ts). Never for anything that decides something.
  * @return {Promise.(Object|Array.<Object>)} Filtered team object or array of filtered team objects, depending on the inputs.
  */
@@ -402,6 +416,7 @@ export async function getFormattedAll<
 	active,
 	showNoStats = false,
 	liveShown,
+	college = false,
 }: {
 	tid?: number;
 	season?: Season;
@@ -415,6 +430,7 @@ export async function getFormattedAll<
 	active?: boolean;
 	showNoStats?: boolean;
 	liveShown?: LiveShown;
+	college?: boolean;
 } = {}): Promise<TeamFiltered<Attrs, SeasonAttrs, StatAttrs, Season>[]> {
 	const options = {
 		season,
@@ -430,7 +446,9 @@ export async function getFormattedAll<
 	};
 
 	if (tid === undefined) {
-		let teams = await idb.cache.teams.getAll();
+		let teams = college
+			? (await idb.cache.schools.getAll()).map(schoolAsTeam)
+			: await idb.cache.teams.getAll();
 		if (active) {
 			if (season !== undefined && season !== g.get("season")) {
 				throw new Error(
@@ -452,7 +470,13 @@ export async function getFormattedAll<
 		return output;
 	}
 
-	const t = await idb.cache.teams.get(tid);
+	let t: Team | undefined;
+	if (isSchoolTid(tid)) {
+		const s = await idb.cache.schools.get(sidOfTid(tid));
+		t = s ? schoolAsTeam(s) : undefined;
+	} else {
+		t = await idb.cache.teams.get(tid);
+	}
 	if (t) {
 		const val = await processTeam(t, options);
 		if (val) {

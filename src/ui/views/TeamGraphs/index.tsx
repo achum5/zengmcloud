@@ -367,20 +367,11 @@ const PickStat = ({
 		"collegeLevel",
 		"schoolInfoCache",
 	]);
-	// The college level's schools on this axis (collegeTeamGraphs.ts): no
-	// shot location tables.
+	// The college level's schools on this axis.
 	const college = state.playoffs === "college";
 	const statTypes = [
 		// Keep in sync with statTypes in teamGraphs.ts
-		...(college
-			? dropdownOptions.teamOpponentAdvanced.filter(
-					(option) =>
-						option.key === "team" ||
-						option.key === "opponent" ||
-						option.key === "advanced",
-				)
-			: dropdownOptions.teamOpponentAdvanced
-		).map(addStatsSuffix),
+		...dropdownOptions.teamOpponentAdvanced.map(addStatsSuffix),
 		{ key: "standings", label: "Standings" },
 		{ key: "powerRankings", label: "Power Rankings" },
 		{ key: "finances", label: "Finances" },

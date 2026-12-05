@@ -2,6 +2,9 @@ import { idb } from "../../db/index.ts";
 import type { ContractInfo } from "../../../common/types.ts";
 import { getCurrentContract } from "../../../common/contracts.ts";
 import { getOwedContracts, getPayrollAmount } from "../contract/index.ts";
+import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
+import { PLAYER } from "../../../common/constants.ts";
+import g from "../../util/g.ts";
 
 /**
  * Get the total current payroll for a team.
@@ -19,7 +22,20 @@ const getPayroll = async (
 ): Promise<number> => {
 	let payroll = 0;
 
-	if (typeof input === "number") {
+	if (typeof input === "number" && isSchoolTid(input)) {
+		// A school's payroll is its roster's NIL (common/collegeTypes.ts
+		// PlayerSchool.nil), its players at the college level.
+		const sid = sidOfTid(input);
+		const current = g.get("season");
+		for (const p of await idb.cache.players.indexGetAll(
+			"playersByTid",
+			PLAYER.COLLEGE,
+		)) {
+			if (p.school?.sid === sid && p.school.year0 <= current) {
+				payroll += p.school.nil ?? 0;
+			}
+		}
+	} else if (typeof input === "number") {
 		const tid = input;
 		for (const p of await idb.cache.players.indexGetAll("playersByTid", tid)) {
 			const contract = getCurrentContract(p);

@@ -27,7 +27,8 @@ import { PHASE } from "../../common/constants.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validatePlayoffs, validateSeason } from "../util/processInputs.ts";
 import { phaseShownNow } from "../util/liveGameGate.ts";
-import { collegePowerRankings } from "./collegePowerRankings.ts";
+import { schoolTid } from "../../common/college.ts";
+import { PLAYER } from "../../common/constants.ts";
 
 // How the ranking splits between what a team has DONE and what its roster
 // looks like. Performance reaches its full share after this many games, and
@@ -44,7 +45,7 @@ const PERF_RAMP_GAMES = 12;
 
 const processInputs = (params: RouteParams<"powerRankings">) => {
 	return {
-		// The college level (collegePowerRankings.ts), in place of the season
+		// The college level (schools read as teams), in place of the season
 		// type.
 		college: params.playoffs === "college" && !!g.get("collegeLevel"),
 		playoffs: validatePlayoffs(
@@ -95,26 +96,37 @@ export const addPowerRankingsStuffToTeams = async <
 	playoffs: "regularSeason" | "playoffs",
 	// Games still being played live left out (liveGameShown.ts).
 	liveShown?: LiveShown,
-	// Each team's players, formatted, when they're not the pro teams' (the
-	// college level: collegePowerRankings.ts), and their ratings put on a
-	// scale of their own: the middle team 50.
-	playersByTid?: Map<number, any[]>,
+	// Schools (the college level): their players at the college level, and
+	// their ratings put on a scale of their own, the middle team 50.
+	college = false,
 ) => {
-	const rowsByTid = playersByTid
-		? new Map(
-				[...playersByTid].map(([tid, players]) => [
-					tid,
-					players.map((p) => ({ tid, p })),
-				]),
-			)
-		: await loadRowsByTid(teams, season, liveShown);
-	return rankTeams(teams, rowsByTid, playoffs, playersByTid !== undefined);
+	const rowsByTid = await loadRowsByTid(teams, season, liveShown, college);
+	return rankTeams(teams, rowsByTid, playoffs, college);
+};
+
+// Each school's players that season, formatted for the team ratings (as
+// the power rankings read them).
+export const schoolPlayersByTid = async (season: number) => {
+	const schools = await idb.cache.schools.getAll();
+	const rowsByTid = await loadRowsByTid(
+		schools.map((s) => ({ tid: schoolTid(s.sid) })),
+		season,
+		undefined,
+		true,
+	);
+	return new Map(
+		[...rowsByTid].map(([tid, rows]) => [
+			tid,
+			rows.map((row) => row.p).sort((a, b) => a.pid - b.pid),
+		]),
+	);
 };
 
 const loadRowsByTid = async (
 	teams: { tid: number }[],
 	season: number,
 	liveShown?: LiveShown,
+	college = false,
 ) => {
 	const currentSeason = g.get("season") === season;
 
@@ -137,6 +149,7 @@ const loadRowsByTid = async (
 		// what it shows.
 		coarsenRatings: false,
 		liveShown,
+		level: college ? "college" : "pro",
 	} as const;
 	const abbrevs = await player.loadAbbrevs(formatOptions);
 	const formattersByTid = new Map(
@@ -149,11 +162,22 @@ const loadRowsByTid = async (
 	// Read each player once and format them for every team they were on, rather than reading players separately for each team. In the current season, that's their current team. In past seasons, it's every team they have stats for that season.
 	const rows = (
 		await idb.merged.players.getAll(
-			currentSeason ? { tid: [0, Infinity] } : { activeSeason: season },
+			college
+				? currentSeason
+					? { tid: PLAYER.COLLEGE }
+					: { collegeSeason: season }
+				: currentSeason
+					? { tid: [0, Infinity] }
+					: { activeSeason: season },
 			{
 				map: (pRaw) => {
+					// (A school's players now: those enrolled, not its recruits.)
 					const tids = currentSeason
-						? [pRaw.tid]
+						? college
+							? pRaw.school && pRaw.school.year0 <= season
+								? [schoolTid(pRaw.school.sid)]
+								: []
+							: [pRaw.tid]
 						: new Set(
 								pRaw.stats
 									.filter((row) => row.season === season)
@@ -336,13 +360,9 @@ export default defineView({
 			playoffs !== prevInputs?.playoffs ||
 			college !== prevInputs?.college
 		) {
-			if (college) {
-				return (await collegePowerRankings(season)) as never;
-			}
-
 			// A game still being played live on somebody's screen isn't in the
 			// records, margins or injuries yet.
-			const liveShown = await getLiveShown();
+			const liveShown = college ? undefined : await getLiveShown();
 
 			const teams = await team.getFormattedAll({
 				attrs: ["tid", "depth", "playThroughInjuries", "playThroughPlan"],
@@ -364,38 +384,50 @@ export default defineView({
 				season,
 				showNoStats: true,
 				liveShown,
+				college,
 			});
 
 			const teamsWithRankings = await addPowerRankingsStuffToTeams(
 				teams,
 				season,
-				playoffs,
+				// (A school's season: its regular season's games.)
+				college ? "regularSeason" : playoffs,
 				liveShown,
+				college,
 			);
 
-			const atsRecords = await getTeamAtsRecords(
-				season,
-				liveShown
-					? (await idb.merged.games.getAll({ season })).filter(
-							(game) => !liveShown.hides(game.gid),
-						)
-					: undefined,
-			);
+			// (No point spreads in college.)
+			const atsRecords = college
+				? new Map()
+				: await getTeamAtsRecords(
+						season,
+						liveShown
+							? (await idb.merged.games.getAll({ season })).filter(
+									(game) => !liveShown.hides(game.gid),
+								)
+							: undefined,
+					);
 
 			// "Team Ratings Delay": when this page may not show its own season's
 			// ratings, it shows the newest ones it is allowed to instead. The rankings
 			// themselves are untouched - they are still computed from the real current
 			// roster, because the delay is about what you can SEE, not about how good
 			// the teams actually are.
-			const { display: teamOvr, ovrs: delayedOvrs } =
+			const { display: teamOvrPro, ovrs: delayedOvrs } =
 				await getTeamOvrOverride(season);
+			// Hidden for schools as the pro teams' are; there are no old school
+			// ratings to show in their place.
+			const teamOvr =
+				college && teamOvrPro.type === "delayed"
+					? ({ type: "hidden" } as const)
+					: teamOvrPro;
 
 			const teamsWithAts = teamsWithRankings.map((t) => ({
 				...t,
 				ats: formatAtsRecord(atsRecords.get(t.tid)),
 				powerRankings: {
 					...t.powerRankings,
-					ovrDelayed: delayedOvrs.get(t.tid),
+					ovrDelayed: college ? undefined : delayedOvrs.get(t.tid),
 				},
 			}));
 
@@ -413,11 +445,24 @@ export default defineView({
 				}
 			}
 
+			// A school's conference where a team has its conference and
+			// division; a conference deleted since shows only in the seasons
+			// it was played.
+			const confs = college
+				? (g.get("collegeConfs") ?? [])
+						.filter(
+							(conf) =>
+								!conf.retired ||
+								teams.some((t) => t.seasonAttrs.cid === conf.cid),
+						)
+						.map((conf) => ({ cid: conf.cid, name: conf.name }))
+				: g.get("confs", season);
+
 			return {
-				college: false,
-				confs: g.get("confs", season),
-				divs: g.get("divs", season),
-				playoffs,
+				college,
+				confs,
+				divs: college ? [] : g.get("divs", season),
+				playoffs: college ? ("college" as never) : playoffs,
 				season,
 				teams: teamsWithAts,
 				teamOvr,

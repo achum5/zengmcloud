@@ -574,8 +574,9 @@ export class GamesPlayedCache {
 
 // THE COLLEGE LEVEL's leader boards (the same page on college lines).
 
-// The boards college lines have numbers for (no advanced stats yet: school
-// seasons have no team stats to work them out from).
+// The box score boards (the history pages still built on college lines).
+// The Leaders page shows every board: college lines have their advanced
+// stats now (collegeLevel/advStats.ts).
 export const COLLEGE_LEADER_STATS = new Set([
 	"pts",
 	"trb",
@@ -858,13 +859,9 @@ export default defineView({
 			inputs.statType !== prevInputs?.statType
 		) {
 			// The college level: the same leader boards on the players' college
-			// lines (the rows in their stats with a school's tid), the ones they
-			// have numbers for.
+			// lines (the rows in their stats with a school's tid).
 			const level = inputs.college ? ("college" as const) : ("pro" as const);
-			const { categories: allCategories, stats } = getCategoriesAndStats();
-			const categories = inputs.college
-				? allCategories.filter((cat) => COLLEGE_LEADER_STATS.has(cat.stat))
-				: allCategories;
+			const { categories, stats } = getCategoriesAndStats();
 
 			const outputCategories = categories.map((category) => ({
 				titleOverride: category.titleOverride,

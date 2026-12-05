@@ -14,14 +14,11 @@ import { prefixStatOpp } from "../util/prefixStatOpp.ts";
 import { PlusMinus } from "../components/PlusMinus.tsx";
 import { useLocal } from "../util/local.ts";
 
-// The college level: box score tables only, one season type.
-const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
-const COLLEGE_TABLES = dropdownOptions.teamOpponentAdvanced.filter(
-	(option) =>
-		option.key === "team" ||
-		option.key === "opponent" ||
-		option.key === "advanced",
-);
+// The college level: its regular season and postseason.
+const COLLEGE_PLAYOFFS = [
+	{ key: "college", label: "College" },
+	{ key: "collegePlayoffs", label: "College Postseason" },
+];
 
 const TeamStats = ({
 	allStats,
@@ -46,15 +43,17 @@ const TeamStats = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{
 					key: "teamOpponent",
-					options: college
-						? COLLEGE_TABLES
-						: dropdownOptions.teamOpponentAdvanced,
+					options: dropdownOptions.teamOpponentAdvanced,
 					value: teamOpponent,
 				},
 				{
 					key: "playoffs",
 					options: college ? COLLEGE_PLAYOFFS : dropdownOptions.playoffs,
-					value: college ? "college" : playoffs,
+					value: college
+						? playoffs === "playoffs"
+							? "collegePlayoffs"
+							: "college"
+						: playoffs,
 				},
 			],
 			view: "teamStats",

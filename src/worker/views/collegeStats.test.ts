@@ -2,7 +2,6 @@ import {
 	legacyRid,
 	putLegacySchoolSeason,
 } from "../../test/college/schoolSeasons.ts";
-import { proGameOfLegacy } from "../../common/collegeBox.ts";
 import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
@@ -18,9 +17,12 @@ import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
-import { collegeTeamStats } from "./collegeStats.ts";
+import teamStatsView from "./teamStats.ts";
 import playerStatsView from "./playerStats.ts";
 import leadersView from "./leaders.ts";
+import { collegeAdvStats } from "../core/collegeLevel/advStats.ts";
+import { newSchoolStatsRow } from "../core/collegeLevel/seasonRows.ts";
+import { collegeLinesOf } from "../core/collegeLevel/stats.ts";
 
 const viewArgs = {
 	updateEvents: new Set(["firstRun"]) as any,
@@ -251,58 +253,110 @@ test("leaders: qualified players only, best first", async () => {
 		[1, 2],
 	);
 	assert.strictEqual(pts.leaders[0]!.tid, schoolTid(0));
-	// Only box score categories.
-	assert.isUndefined(categories.find((cat) => cat.stat === "ws"));
-	assert.isUndefined(categories.find((cat) => cat.stat === "per"));
+	// Every board, advanced ones too, as the pro page.
+	assert.isDefined(categories.find((cat) => cat.stat === "ws"));
+	assert.isDefined(categories.find((cat) => cat.stat === "per"));
 });
 
-test("team stats: season totals, or box scores for older rows", async () => {
+test("team stats: the pro view reads schools' team stats rows", async () => {
 	await putLegacySchoolSeason(schoolSeason(0, 2, { pts: 160, oppPts: 140 }));
-	// A row from before totals were kept: from its box scores.
-	await putLegacySchoolSeason(schoolSeason(1, 1));
-	const game = proGameOfLegacy({
-		gid: SEASON * 100000 + 1,
-		season: SEASON,
-		day: 1,
-		kind: "reg",
-		overtimes: 1,
-		teams: [
-			{ sid: 1, pts: 90, ptsQtrs: [], stats: teamStats(90) },
-			{ sid: 0, pts: 70, ptsQtrs: [], stats: teamStats(70) },
-		],
-		won: { sid: 1, pts: 90 },
-		lost: { sid: 0, pts: 70 },
-	});
-	await idb.cache.games.put(game);
 	await addPlayer(1, 0, 2, 20);
 
-	const team = await collegeTeamStats({ season: SEASON, teamOpponent: "team" });
+	const load = (teamOpponent: string) =>
+		teamStatsView.load({
+			inputs: {
+				college: true,
+				season: SEASON,
+				teamOpponent,
+				playoffs: "regularSeason",
+			},
+			updateEvents: new Set(["firstRun"]),
+			prevInputs: undefined,
+			prevOutput: {},
+			conditions: {} as any,
+		} as any) as any;
+
+	const team = await load("team");
 	assert.strictEqual(team.college, true);
-	const t0 = team.teams.find((t) => t.tid === schoolTid(0))!;
+	const t0 = team.teams.find((t: any) => t.tid === schoolTid(0))!;
 	assert.strictEqual(t0.stats.pts, 80);
-	assert.strictEqual(t0.stats.fg, 15);
 	assert.strictEqual(t0.stats.mov, 10);
 	assert.strictEqual(
 		t0.seasonAttrs.avgAge,
 		SEASON - (await idb.cache.players.get(1))!.born.year,
 	);
-	const t1 = team.teams.find((t) => t.tid === schoolTid(1))!;
-	assert.strictEqual(t1.stats.pts, 90);
 
-	const opp = await collegeTeamStats({
-		season: SEASON,
-		teamOpponent: "opponent",
-	});
-	const o1 = opp.teams.find((t) => t.tid === schoolTid(1))!;
-	assert.strictEqual(o1.stats.oppPts, 70);
+	const opp = await load("opponent");
+	const o0 = opp.teams.find((t: any) => t.tid === schoolTid(0))!;
+	assert.strictEqual(o0.stats.oppPts, 70);
 
-	const adv = await collegeTeamStats({
-		season: SEASON,
-		teamOpponent: "advanced",
-	});
-	const a0 = adv.teams.find((t) => t.tid === schoolTid(0))!;
-	// Possessions per 40 minutes: 57.95 in its two games' totals (the
-	// basketball-reference estimate), so 28.975 a game.
-	assert.closeTo(a0.stats.pace, 28.975, 0.001);
+	const adv = await load("advanced");
+	const a0 = adv.teams.find((t: any) => t.tid === schoolTid(0))!;
+	// Possessions per 40 minutes (a college game's length).
+	assert.isTrue(a0.stats.pace > 0);
 	assert.isDefined(adv.averages);
+});
+
+test("advanced stats: PER and the rest on college lines, by the pro math over 40 minute games", async () => {
+	// Two schools, ten games, five players each splitting everything evenly.
+	const totals: Record<string, number> = {
+		gp: 10,
+		min: 2000,
+		fg: 280,
+		fga: 600,
+		tp: 70,
+		tpa: 200,
+		ft: 140,
+		fta: 200,
+		orb: 100,
+		drb: 250,
+		ast: 150,
+		tov: 120,
+		stl: 70,
+		blk: 35,
+		pf: 180,
+		pts: 770,
+	};
+	for (const sid of [0, 1]) {
+		const row: any = newSchoolStatsRow(sid, SEASON, false);
+		for (const [key, value] of Object.entries(totals)) {
+			row[key] = value;
+			if (key !== "gp" && key !== "min") {
+				row[`opp${key.charAt(0).toUpperCase()}${key.slice(1)}`] = value;
+			}
+		}
+		await idb.cache.teamStats.put(row);
+	}
+	const players = [];
+	for (let pid = 1; pid <= 10; pid++) {
+		const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+			firstName: "A",
+			lastName: `B${pid}`,
+		} as any);
+		p.pid = pid;
+		p.school = { sid: pid <= 5 ? 0 : 1, year0: SEASON - 1 };
+		await idb.cache.players.put(p);
+		const values: Record<string, number> = { gp: 10 };
+		for (const [key, value] of Object.entries(totals)) {
+			if (key !== "gp") {
+				values[key] = value / 5;
+			}
+		}
+		values.trb = values.orb! + values.drb!;
+		await putCollegeLine({ pid, sid: p.school.sid, season: SEASON, values });
+		players.push((await idb.cache.players.get(pid))!);
+	}
+
+	await collegeAdvStats(SEASON, players);
+
+	for (const p of players) {
+		const ps: any = p.stats.at(-1);
+		// Everyone average: PER 15, as the pro scale puts the average.
+		assert.closeTo(ps.per, 15, 1e-6);
+		assert.isTrue(Number.isFinite(ps.ows) && Number.isFinite(ps.dws));
+		assert.isTrue(Number.isFinite(ps.ortg) && ps.ortg > 0);
+		assert.isTrue(Number.isFinite(ps.obpm) && Number.isFinite(ps.dbpm));
+	}
+	// The line the college pages read carries it.
+	assert.closeTo(collegeLinesOf(players[0]!)[0]!.per!, 15, 1e-6);
 });

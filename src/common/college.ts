@@ -366,6 +366,10 @@ export const isSchoolTid = (tid: number) => tid >= SCHOOL_TID_OFFSET;
 export const schoolTid = (sid: number) => SCHOOL_TID_OFFSET + sid;
 export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
 
+// A college game: two 20 minute halves (the pro math that goes by game
+// length, such as pace and PER, uses this for schools).
+export const COLLEGE_GAME_LENGTH = 40;
+
 // The college level's moves in the league's event log
 // (collegeLevel/events.ts): only a school's pages list them.
 export const isCollegeEvent = (event: { type: string }) =>

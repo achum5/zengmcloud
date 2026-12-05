@@ -5,11 +5,10 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { team } from "../core/index.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeTeamStatDists } from "./collegeDists.ts";
 
 const processInputs = (params: RouteParams<"teamStatDists">) => ({
 	season: validateSeason(params.season),
-	// The schools (collegeDists.ts).
+	// The schools (read as teams).
 	college: params.type === "college" && !!g.get("collegeLevel"),
 });
 
@@ -24,9 +23,6 @@ export default defineView({
 			inputs.season !== prevInputs?.season ||
 			inputs.college !== prevInputs?.college
 		) {
-			if (inputs.college) {
-				return collegeTeamStatDists(inputs.season);
-			}
 			const stats = bySport<any[]>({
 				baseball: [
 					"pa",
@@ -213,12 +209,18 @@ export default defineView({
 					"oppRbs",
 				],
 			});
-			const teams = await team.getFormattedAll({
-				seasonAttrs: ["won", "lost"],
-				stats,
-				season: inputs.season,
-				liveShown: await getLiveShown(),
-			});
+			const teams = (
+				await team.getFormattedAll({
+					seasonAttrs: ["won", "lost"],
+					stats,
+					season: inputs.season,
+					liveShown: inputs.college ? undefined : await getLiveShown(),
+					college: inputs.college,
+				})
+			).filter(
+				// (Only the schools that played.)
+				(t) => !inputs.college || t.seasonAttrs.won + t.seasonAttrs.lost > 0,
+			);
 
 			type Keys =
 				| keyof (typeof teams)[number]["seasonAttrs"]
@@ -239,7 +241,7 @@ export default defineView({
 			}, {});
 
 			return {
-				college: false as const,
+				college: inputs.college,
 				season: inputs.season,
 				statsAll,
 			};

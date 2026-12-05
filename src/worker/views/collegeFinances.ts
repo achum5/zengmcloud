@@ -1,11 +1,8 @@
 import {
 	collegeClassLabel,
 	collegeYear,
-	schoolTid,
 	sidOfTid,
 } from "../../common/college.ts";
-import { schoolLogo } from "../../common/collegeLogo.ts";
-import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import { collegeNilBudget } from "../../common/college.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
@@ -17,11 +14,7 @@ import {
 	nilBudgetOf,
 	nilCommitted,
 } from "../core/collegeLevel/stay.ts";
-import {
-	getSchools,
-	getSchoolSeasons,
-	getSchoolSeasonsOf,
-} from "../core/collegeLevel/read.ts";
+import { getSchools, getSchoolSeasonsOf } from "../core/collegeLevel/read.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "./collegeHistory.ts";
 import {
 	schoolBudgetOf,
@@ -30,7 +23,6 @@ import {
 import {
 	autoSchoolLevel,
 	autoSchoolTicketPrice,
-	type SchoolBudgetKey,
 } from "../../common/collegeBudget.ts";
 
 // A school on the Team Finances page: NIL where a pro team has salaries -
@@ -189,87 +181,3 @@ export type SchoolFinancesData = Extract<
 	Awaited<ReturnType<typeof schoolFinances>>,
 	{ school: unknown }
 >["school"];
-
-// The college level on the pro League Finances page (type "college"): every
-// school's money as the page shows a team's - NIL where a team has its
-// payroll, NIL budget room where it has cap space.
-export const collegeLeagueFinances = async (season: number) => {
-	const current = season === g.get("season");
-	const schools = await getSchools();
-	const schoolSeasons = await getSchoolSeasons(season);
-	const rosters = new Map<number, { count: number; nil: number }>();
-	if (current) {
-		for (const p of await idb.cache.players.indexGetAll(
-			"playersByTid",
-			PLAYER.COLLEGE,
-		)) {
-			if (!p.school || p.school.year0 > season) {
-				continue;
-			}
-			const roster = rosters.get(p.school.sid) ?? { count: 0, nil: 0 };
-			roster.count += 1;
-			roster.nil += p.school.nil ?? 0;
-			rosters.set(p.school.sid, roster);
-		}
-	}
-	const sum = (x: Record<string, number> | undefined) =>
-		x ? Object.values(x).reduce((a, b) => a + b, 0) : 0;
-
-	const teams = schoolSeasons.flatMap((ss) => {
-		const s = schools.get(sidOfTid(ss.tid));
-		if (!s) {
-			return [];
-		}
-		const budget = schoolBudgetOf(s);
-		const games = ss.expenseLevels?.games ?? 0;
-		const level = (key: SchoolBudgetKey) =>
-			current
-				? budget[key]
-				: games > 0
-					? Math.round(ss.expenseLevels![key] / games)
-					: 0;
-		const revenue = sum(ss.revenues);
-		const roster = rosters.get(sidOfTid(ss.tid));
-		const payroll = current ? (roster?.nil ?? 0) : (ss.nilPayroll ?? 0);
-		const nilBudget = current ? nilBudgetOf(s) : ss.nilBudget;
-		const imgURL = schoolLogo(s);
-		const tid = schoolTid(sidOfTid(ss.tid));
-		return [
-			{
-				tid,
-				budget: { ticketPrice: budget.ticketPrice },
-				seasonAttrs: {
-					tid,
-					abbrev: s.abbrev,
-					region: s.region,
-					name: s.name,
-					imgURL,
-					imgURLSmall: s.imgURLSmall ?? imgURL,
-					pop: s.pop,
-					att: ss.gpHome ? (ss.att ?? 0) / ss.gpHome : 0,
-					// Millions, as a pro team's.
-					revenue: revenue / 1000,
-					profit: (revenue - sum(ss.expenses)) / 1000,
-					cash: (ss.cash ?? 0) / 1000,
-					payrollOrSalaryPaid: payroll / 1000,
-					expenseLevels: {
-						coaching: level("coaching"),
-						facilities: level("facilities"),
-						health: level("health"),
-						scouting: level("scouting"),
-					},
-				},
-				// NIL budget left (millions).
-				nilSpace:
-					nilBudget === undefined ? undefined : (nilBudget - payroll) / 1000,
-				rosterSpots: current ? ROSTER_MAX - (roster?.count ?? 0) : 0,
-			},
-		];
-	});
-
-	return {
-		college: true,
-		season,
-		teams,
-	};
-};
