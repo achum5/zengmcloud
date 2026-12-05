@@ -121,7 +121,8 @@ const Player2 = ({
 		title: player.name,
 		customMenu,
 		dropdown:
-			player.tid !== PLAYER.UNDRAFTED
+			// (A draft prospect fresh out of college has his college games.)
+			player.tid !== PLAYER.UNDRAFTED || (college?.rows.length ?? 0) > 0
 				? {
 						fields: [
 							{
@@ -133,6 +134,22 @@ const Player2 = ({
 						urlOverride: ({ profile }) => {
 							if (profile !== "gameLog") {
 								return ["player", player.pid];
+							}
+
+							// His college games, while he's in college or if college was
+							// his last basketball.
+							const lastCollegeSeason = college?.rows.at(-1)?.season;
+							if (
+								lastCollegeSeason !== undefined &&
+								(player.stats.length === 0 ||
+									player.stats.at(-1)!.season < lastCollegeSeason)
+							) {
+								return [
+									"player_game_log",
+									player.pid,
+									lastCollegeSeason,
+									"college",
+								];
 							}
 
 							let gameLogSeason;

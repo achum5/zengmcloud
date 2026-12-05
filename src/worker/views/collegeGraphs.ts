@@ -1,9 +1,4 @@
 import { schoolTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
-import {
-	COLLEGE_BOX_STATS,
-	type CollegeStatsRow,
-} from "../../common/collegeTypes.ts";
 import { PLAYER_STATS_TABLES, RATINGS } from "../../common/constants.ts";
 import type { PlayerStatType } from "../../common/types.ts";
 import { player } from "../core/index.ts";
@@ -11,7 +6,7 @@ import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
 import { getCollegePlayers } from "./collegePlayers.ts";
-import { collegePlayerStats, seasonStatRows } from "./collegeStats.ts";
+import { collegeCareerTotals, collegePlayerStats } from "./collegeStats.ts";
 
 // The college level on Player Graphs: an axis set to "College" plots a
 // season's college players (or college careers) as the pro axes plot a
@@ -52,40 +47,11 @@ type GraphRow = {
 	stats: Record<string, unknown>;
 };
 
-const firstCollegeSeason = () =>
-	Math.max(g.get("startingSeason"), g.get("collegeDraftFrom") ?? -Infinity);
-
-// Every college stat line, a season at a time, summed by player.
-const careerTotals = async () => {
-	const byPid = new Map<
-		number,
-		{ totals: Record<string, number>; rows: CollegeStatsRow[] }
-	>();
-	for (let season = firstCollegeSeason(); season <= g.get("season"); season++) {
-		for (const row of await seasonStatRows(season)) {
-			if (row.gp === 0) {
-				continue;
-			}
-			const entry = byPid.getOrInsertComputed(row.pid, () => ({
-				totals: { gp: 0, ba: 0 },
-				rows: [],
-			}));
-			entry.rows.push(row);
-			const line = decodeStatsRow(row);
-			entry.totals.gp! += line.gp;
-			for (const key of COLLEGE_BOX_STATS) {
-				entry.totals[key] = (entry.totals[key] ?? 0) + line[key];
-			}
-		}
-	}
-	return byPid;
-};
-
 const careerRows = async (
 	statType: string,
 	type: PlayerStatType,
 ): Promise<GraphRow[]> => {
-	const byPid = await careerTotals();
+	const byPid = await collegeCareerTotals();
 	const players = await idb.merged.players.getAll({ pids: [...byPid.keys()] });
 	const stats = PLAYER_STATS_TABLES.regular!.stats;
 

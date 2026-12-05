@@ -60,6 +60,7 @@ export { default as exportPlayers } from "./exportPlayers.ts";
 export { default as exportStats } from "./exportStats.ts";
 export { default as fantasyDraft } from "./fantasyDraft.ts";
 export { default as freeAgents } from "./freeAgents.ts";
+export { default as frivolities } from "./frivolities.ts";
 export { default as frivolitiesDraftClasses } from "./frivolitiesDraftClasses.ts";
 export { default as frivolitiesDraftPosition } from "./frivolitiesDraftPosition.ts";
 export { default as frivolitiesJerseyNumbers } from "./frivolitiesJerseyNumbers.ts";

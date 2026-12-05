@@ -9,10 +9,13 @@ import { orderBy, type OrderBySortParams } from "../../common/utils.ts";
 import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { teamOvrVisibleForSeason } from "../../common/teamRatings.ts";
+import { collegeTeamSeasons } from "./collegeFrivolities.ts";
 
 const processInputs = (params: RouteParams<"frivolitiesTeamSeasons">) => {
 	return {
 		type: params.type,
+		// School seasons (collegeFrivolities.ts).
+		college: params.level === "college" && !!g.get("collegeLevel"),
 	};
 };
 
@@ -221,9 +224,17 @@ const getRoundsFromChamipionship = (ts: TeamSeason) => {
 export default defineView({
 	id: "frivolitiesTeamSeasons",
 	processInputs,
-	load: async ({ inputs: { type }, updateEvents, prevInputs }) => {
+	load: async ({ inputs: { type, college }, updateEvents, prevInputs }) => {
 		// In theory should update more frequently, but the list is potentially expensive to update and rarely changes
-		if (updateEvents.has("firstRun") || type !== prevInputs?.type) {
+		if (
+			updateEvents.has("firstRun") ||
+			type !== prevInputs?.type ||
+			college !== prevInputs?.college
+		) {
+			if (college) {
+				return collegeTeamSeasons(type);
+			}
+
 			let filter: Parameters<typeof getMostXTeamSeasons>[0]["filter"];
 			let getValue: Parameters<typeof getMostXTeamSeasons>[0]["getValue"];
 			let after: Parameters<typeof getMostXTeamSeasons>[0]["after"];
@@ -434,6 +445,7 @@ export default defineView({
 			});
 
 			return {
+				college: false,
 				description,
 				extraCols,
 				teamSeasons,

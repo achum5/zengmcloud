@@ -12,8 +12,10 @@ import {
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import { useLocal } from "../util/local.ts";
 import { teamOvrDisplay } from "../../common/teamRatings.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const FrivolitiesTeamSeasons = ({
+	college,
 	description,
 	extraCols,
 	teamSeasons,
@@ -30,12 +32,14 @@ const FrivolitiesTeamSeasons = ({
 		hideTeamRatings,
 		season,
 		teamRatingsDelaySeasons,
+		userSid,
 		userTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"hideTeamRatings",
 		"season",
 		"teamRatingsDelaySeasons",
+		"userSid",
 		"userTid",
 	]);
 
@@ -46,7 +50,9 @@ const FrivolitiesTeamSeasons = ({
 	// With "Team Ratings Delay" on, the column stays: the worker fills it in for
 	// every season old enough to be knowable and leaves the recent rows blank,
 	// which is the point - you can see how good a team WAS.
+	// (Schools have no team ovr kept by season.)
 	const showOvr =
+		!college &&
 		teamOvrDisplay({
 			challengeNoRatings,
 			hideTeamRatings,
@@ -120,13 +126,27 @@ const FrivolitiesTeamSeasons = ({
 					}
 					return value;
 				}),
-				<>
-					<a href={helpers.leagueUrl(["standings", ts.season])}>Standings</a> |{" "}
-					<a href={helpers.leagueUrl(["playoffs", ts.season])}>Playoffs</a>
-				</>,
+				college ? (
+					<>
+						<a href={helpers.leagueUrl(["standings", ts.season, "college"])}>
+							Standings
+						</a>{" "}
+						|{" "}
+						<a href={helpers.leagueUrl(["playoffs", ts.season, "college"])}>
+							Tournament
+						</a>
+					</>
+				) : (
+					<>
+						<a href={helpers.leagueUrl(["standings", ts.season])}>Standings</a>{" "}
+						| <a href={helpers.leagueUrl(["playoffs", ts.season])}>Playoffs</a>
+					</>
+				),
 			],
 			classNames: {
-				"table-info": ts.tid === userTid,
+				"table-info": college
+					? userSid !== undefined && ts.tid === schoolTid(userSid)
+					: ts.tid === userTid,
 			},
 		};
 	});

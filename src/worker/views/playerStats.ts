@@ -99,7 +99,7 @@ const processInputs = (params: RouteParams<"playerStats">) => {
 			return {
 				college: true,
 				team: team ?? ("all" as const),
-				season: typeof season === "number" ? season : g.get("season"),
+				season,
 				statType: validateOption(
 					params.statType,
 					dropdownKeys.statTypesStrict,
@@ -144,7 +144,7 @@ export default defineView({
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.seriesRound !== prevInputs?.seriesRound
 		) {
-			if (inputs.college && typeof inputs.season === "number") {
+			if (inputs.college) {
 				return (await collegePlayerStats({
 					season: inputs.season,
 					statType: inputs.statType as PlayerStatType,

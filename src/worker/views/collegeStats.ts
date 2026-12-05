@@ -94,7 +94,110 @@ export const schoolGpOf = (schoolSeasons: SchoolSeason[]) => {
 	return gp;
 };
 
-export const collegePlayerStats = async ({
+// The first season the schools played (collegeDraftFrom: when they arrived).
+export const firstCollegeSeason = () =>
+	Math.max(g.get("startingSeason"), g.get("collegeDraftFrom") ?? -Infinity);
+
+// Every college stat line (at one school, if given), a season at a time,
+// summed by player.
+export const collegeCareerTotals = async (sid?: number) => {
+	const byPid = new Map<
+		number,
+		{ totals: Record<string, number>; rows: CollegeStatsRow[] }
+	>();
+	for (let season = firstCollegeSeason(); season <= g.get("season"); season++) {
+		for (const row of await seasonStatRows(season, sid)) {
+			if (row.gp === 0) {
+				continue;
+			}
+			const entry = byPid.getOrInsertComputed(row.pid, () => ({
+				totals: { gp: 0, ba: 0 },
+				rows: [],
+			}));
+			entry.rows.push(row);
+			const line = decodeStatsRow(row);
+			entry.totals.gp! += line.gp;
+			for (const key of COLLEGE_BOX_STATS) {
+				entry.totals[key] = (entry.totals[key] ?? 0) + line[key];
+			}
+		}
+	}
+	return byPid;
+};
+
+// Career Totals: each player's college lines summed (at the school, if one
+// is picked), his last school as his team, as the pros' career page.
+const collegeCareerStats = async ({
+	statType,
+	tid,
+}: {
+	statType: PlayerStatType;
+	tid: number | undefined;
+}) => {
+	const stats = PLAYER_STATS_TABLES.regular!.stats;
+	const byPid = await collegeCareerTotals(
+		tid === undefined ? undefined : sidOfTid(tid),
+	);
+	const schools = await getSchools();
+	const players = await idb.merged.players.getAll({ pids: [...byPid.keys()] });
+	const season = g.get("season");
+
+	const rows = [];
+	for (const p of players) {
+		const entry = byPid.get(p.pid);
+		if (!entry) {
+			continue;
+		}
+		const lastRow = entry.rows.at(-1)!;
+		const ratings = ratingsFor(p, lastRow.season);
+		const abbrev = schools.get(lastRow.sid)?.abbrev ?? "";
+		const diedYear = p.diedYear;
+		rows.push({
+			pid: p.pid,
+			firstName: p.firstName,
+			lastName: p.lastName,
+			age: season - p.born.year,
+			born: p.born,
+			ageAtDeath:
+				diedYear !== undefined && diedYear <= season
+					? diedYear - p.born.year
+					: null,
+			// Seasons he played in college.
+			experience: new Set(entry.rows.map((row) => row.season)).size,
+			injury: p.injury,
+			tid: schoolTid(lastRow.sid),
+			abbrev,
+			hof: p.hof === 1,
+			watch: p.watch,
+			awards: p.awards,
+			pos: ratings?.pos ?? "",
+			skills: ratings?.skills ?? [],
+			contractValue: undefined,
+			stats: {
+				...processPlayerStats(entry.totals as any, stats, statType),
+				gp: entry.totals.gp,
+				abbrev,
+				tid: schoolTid(lastRow.sid),
+				jerseyNumber: undefined,
+			},
+		});
+	}
+
+	return {
+		college: true,
+		players: addFirstNameShort(rows),
+		team: tid ?? "all",
+		season: "career" as const,
+		statType,
+		playoffs: "regularSeason" as const,
+		seriesOptions: [],
+		showContractValue: false,
+		stats,
+		superCols: undefined,
+	};
+};
+
+const collegeSeasonStats = async ({
 	season,
 	statType,
 	tid,
@@ -172,6 +275,42 @@ export const collegePlayerStats = async ({
 		stats,
 		superCols: undefined,
 	};
+};
+
+export const collegePlayerStats = async ({
+	season,
+	statType,
+	tid,
+}: {
+	// Or "career" (Career Totals), or "all" (every season's lines).
+	season: number | "career" | "all";
+	statType: PlayerStatType;
+	// A school, or all of them.
+	tid: number | undefined;
+}) => {
+	if (season === "career") {
+		return collegeCareerStats({ statType, tid });
+	}
+	if (season === "all") {
+		const players = [];
+		for (let s = firstCollegeSeason(); s <= g.get("season"); s++) {
+			const out = await collegeSeasonStats({ season: s, statType, tid });
+			players.push(...out.players);
+		}
+		return {
+			college: true,
+			players,
+			team: tid ?? ("all" as const),
+			season: "all" as const,
+			statType,
+			playoffs: "regularSeason" as const,
+			seriesOptions: [],
+			showContractValue: false,
+			stats: PLAYER_STATS_TABLES.regular!.stats,
+			superCols: undefined,
+		};
+	}
+	return collegeSeasonStats({ season, statType, tid });
 };
 
 // The pro leader boards that college stat lines have numbers for.

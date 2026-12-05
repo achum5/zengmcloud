@@ -86,12 +86,35 @@ const statsPageUrl = (
 	idLoaded: string | undefined,
 	toCollege: boolean,
 	season: number,
+	// The page's season as given, which may be "career" or "all".
+	seasonPart?: unknown,
 ) => {
 	if (idLoaded === "playerStats") {
+		// (Career Totals stays Career Totals.)
+		const team = toCollege ? "college" : "all";
+		if (seasonPart === "career") {
+			return helpers.leagueUrl(["player_stats", team, "career", "totals"]);
+		}
 		return helpers.leagueUrl([
 			"player_stats",
-			toCollege ? "college" : "all",
+			team,
+			seasonPart === "all" ? "all" : season,
+		]);
+	}
+	if (idLoaded === "playerGraphs") {
+		const type = toCollege ? "college" : "regularSeason";
+		return helpers.leagueUrl([
+			"player_graphs",
 			season,
+			"perGame",
+			type,
+			"pts",
+			season,
+			"perGame",
+			type,
+			"trb",
+			// (The page's default: a fifth of the season's games.)
+			"auto",
 		]);
 	}
 	if (idLoaded === "leaders") {
@@ -297,7 +320,53 @@ export const LevelSwitch = () => {
 			return;
 		}
 		let url;
-		const statsUrl = statsPageUrl(idLoaded, toCollege, pageSeason);
+		// A player's game log: his college games or his pro games, newest
+		// season of each.
+		if (idLoaded === "playerGameLog") {
+			const pid = (data.player as { pid?: number } | undefined)?.pid;
+			const seasons = (
+				toCollege ? data.collegeSeasons : data.seasonsWithStats
+			) as number[] | undefined;
+			const newest = seasons?.[0];
+			if (pid !== undefined && newest !== undefined) {
+				realtimeUpdate(
+					[],
+					helpers.leagueUrl(
+						toCollege
+							? ["player_game_log", pid, newest, "college"]
+							: ["player_game_log", pid, newest],
+					),
+				);
+				return;
+			}
+		}
+		// Frivolities: the college level's list and its Teams ones.
+		let frivolityUrl: string | undefined;
+		if (idLoaded === "frivolities") {
+			frivolityUrl = helpers.leagueUrl(
+				toCollege ? ["frivolities", "college"] : ["frivolities"],
+			);
+		} else if (idLoaded === "rosterContinuity") {
+			frivolityUrl = helpers.leagueUrl(
+				toCollege
+					? ["frivolities", "roster_continuity", "college"]
+					: ["frivolities", "roster_continuity"],
+			);
+		} else if (
+			idLoaded === "frivolitiesTeamSeasons" &&
+			typeof data.type === "string"
+		) {
+			frivolityUrl = helpers.leagueUrl(
+				toCollege
+					? ["frivolities", "teams", data.type, "college"]
+					: ["frivolities", "teams", data.type],
+			);
+		}
+		if (frivolityUrl) {
+			realtimeUpdate([], frivolityUrl);
+			return;
+		}
+		const statsUrl = statsPageUrl(idLoaded, toCollege, pageSeason, data.season);
 		if (statsUrl) {
 			url = statsUrl;
 		} else if (toCollege) {

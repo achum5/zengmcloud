@@ -17,12 +17,37 @@ const gradientStyle = bySport({
 
 const RosterContinuity = ({
 	abbrevs,
+	cid,
+	college,
+	confs,
 	seasons,
 	userAbbrev,
 }: View<"rosterContinuity">) => {
 	useTitleBar({
 		title: "Roster Continuity",
 		customMenu: frivolitiesMenu,
+		// The college level: one conference's schools at a time.
+		dropdown:
+			college && confs && cid !== undefined
+				? {
+						fields: [
+							{
+								key: "cid",
+								options: confs.map((conf) => ({
+									key: conf.cid,
+									label: conf.name,
+								})),
+								value: cid,
+							},
+						],
+						urlOverride: ({ cid }) => [
+							"frivolities",
+							"roster_continuity",
+							"college",
+							cid,
+						],
+					}
+				: undefined,
 	});
 	const { season } = useLocal(["season"]);
 	const cols = [

@@ -3,22 +3,25 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import {
 	type Category,
+	collegeFrivolities,
 	frivolities,
 	frivolitiesMenu,
 } from "../util/frivolities.ts";
+import type { View } from "../../common/types.ts";
 
 const style = { maxWidth: 1000 };
 
-const Frivolities = () => {
+const Frivolities = ({ college }: View<"frivolities">) => {
 	useTitleBar({
 		title: "Frivolities",
 		customMenu: frivolitiesMenu,
 	});
 
-	const columns: Category[][] = [
-		["Draft", "Player Bios", "Teams", "Trades"],
-		["Player Rankings"],
-	];
+	// (The college level has the Teams ones.)
+	const columns: Category[][] = college
+		? [["Teams"]]
+		: [["Draft", "Player Bios", "Teams", "Trades"], ["Player Rankings"]];
+	const lists = college ? collegeFrivolities : frivolities;
 
 	return (
 		<>
@@ -45,7 +48,7 @@ const Frivolities = () => {
 							<Fragment key={category}>
 								<h3 className={`ms-1${i > 0 ? " mt-3" : ""}`}>{category}</h3>
 								<div className="list-group">
-									{frivolities[category].map((frivolity) => (
+									{(lists[category] ?? []).map((frivolity) => (
 										<a
 											key={frivolity.name}
 											href={helpers.leagueUrl([

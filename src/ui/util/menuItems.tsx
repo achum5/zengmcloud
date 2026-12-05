@@ -728,6 +728,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 						hockey: "skater",
 					}),
 				],
+				collegePath: ["player_stats", "college", "career", "totals"],
 				text: "Career Totals",
 			},
 			{
@@ -745,6 +746,18 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["player_graphs"],
+				collegePath: [
+					"player_graphs",
+					"current",
+					"perGame",
+					"college",
+					"pts",
+					"current",
+					"perGame",
+					"college",
+					"trb",
+					"auto",
+				],
 				text: "Player Graphs",
 			},
 			{
@@ -1103,6 +1116,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["frivolities"],
+				collegePath: ["frivolities", "college"],
 				text: "Frivolities",
 			},
 			{

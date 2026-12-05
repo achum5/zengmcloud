@@ -2,6 +2,8 @@ import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { orderBy, range } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeRosterContinuity } from "./collegeFrivolities.ts";
 
 // Range includes both seasonStart and seasonEnd
 export async function* iterateActivePlayersSeasonRange(
@@ -46,21 +48,41 @@ export async function* iterateActivePlayersSeasonRange(
 
 export default defineView({
 	id: "rosterContinuity",
+	// The college level: frivolities/roster_continuity/college[/<cid>], one
+	// conference's schools (collegeFrivolities.ts).
+	processInputs: (params: RouteParams<"rosterContinuity">) => ({
+		college: params.level === "college" && !!g.get("collegeLevel"),
+		cid:
+			params.cid !== undefined && /^\d+$/.test(params.cid)
+				? Number.parseInt(params.cid)
+				: undefined,
+	}),
 	load: async ({
+		inputs,
+		prevInputs,
 		updateEvents,
 	}): Promise<
 		| {
+				college: boolean;
 				abbrevs: string[];
 				seasons: (number | undefined)[][];
 				userAbbrev: string;
+				cid?: number;
+				confs?: { cid: number; name: string }[];
 		  }
 		| undefined
 	> => {
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("gameSim") ||
-			updateEvents.has("playerMovement")
+			updateEvents.has("playerMovement") ||
+			inputs.college !== prevInputs?.college ||
+			inputs.cid !== prevInputs?.cid
 		) {
+			if (inputs.college) {
+				return collegeRosterContinuity(inputs.cid);
+			}
+
 			const seasons: (number | undefined)[][] = [];
 			let prevMinutesAll: Map<number, number>[] | undefined;
 
@@ -169,6 +191,7 @@ export default defineView({
 			seasonsSorted.reverse();
 
 			return {
+				college: false,
 				abbrevs: abbrevsSorted,
 				seasons: seasonsSorted,
 				userAbbrev: helpers.getAbbrev(g.get("userTid")),

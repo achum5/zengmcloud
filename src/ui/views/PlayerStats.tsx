@@ -68,8 +68,8 @@ export const formatStatGameHigh = (
 	return helpers.roundStat(ps[stat], stat, statType === "totals");
 };
 
-// The college level shows one season of box score stats: no advanced
-// tables, careers or season types.
+// The college level shows box score stats: no advanced tables or season
+// types.
 const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
 
 const PlayerStats = ({
@@ -102,9 +102,7 @@ const PlayerStats = ({
 				},
 				{
 					key: "season",
-					options: college
-						? { type: "seasons" }
-						: { type: "seasons", career: true, all: true },
+					options: { type: "seasons", career: true, all: true },
 					value: season,
 				},
 				{

@@ -28,6 +28,8 @@ import {
 	collegeGraphStats,
 } from "./collegeGraphs.ts";
 
+import { NUM_GAMES as COLLEGE_SEASON_GAMES } from "../core/collegeLevel/schedule.ts";
+
 // An axis's season type: "college" plots the college level's players
 // (collegeGraphs.ts), on a league that has it.
 type AxisType = "playoffs" | "regularSeason" | "combined" | "college";
@@ -46,9 +48,18 @@ const processInputs = (params: RouteParams<"playerGraphs">) => {
 		params.seasonY === "career" ? "career" : validateSeason(params.seasonY);
 
 	// String because we're storing the state of the form input field here
+	// ("auto": a fifth of the season's games - a college season's, when
+	// both axes are college players.)
 	const minGames =
-		params.minGames?.replace(/g$/, "") ??
-		String(Math.round(g.get("numGames") * 0.2));
+		params.minGames !== undefined && params.minGames !== "auto"
+			? params.minGames.replace(/g$/, "")
+			: String(
+					Math.round(
+						(playoffsX === "college" && playoffsY === "college"
+							? COLLEGE_SEASON_GAMES
+							: g.get("numGames")) * 0.2,
+					),
+				);
 
 	return {
 		seasonX,
@@ -417,6 +428,17 @@ export default defineView({
 		const x = await updatePlayers("X", args2);
 		const y = await updatePlayers("Y", args2);
 
-		return Object.assign({}, x, y, updateClientSide(args2, x, y));
+		return Object.assign(
+			// (Both axes on college players: the college side of the
+			// Pro/College switch.)
+			{
+				college:
+					args2.inputs.playoffsX === "college" &&
+					args2.inputs.playoffsY === "college",
+			},
+			x,
+			y,
+			updateClientSide(args2, x, y),
+		);
 	},
 });

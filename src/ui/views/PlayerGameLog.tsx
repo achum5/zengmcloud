@@ -157,6 +157,26 @@ const wrappedBaseballDecision = (p: DecisionPlayer, hideRecord: boolean) => {
 	};
 };
 
+const COLLEGE_SUFFIX = "-college";
+
+// Newest first; a season he played both in college and in the pros (rare)
+// lists the pro season first.
+const seasonOptions = (proSeasons: number[], collegeSeasons: number[]) =>
+	[
+		...proSeasons.map((season) => ({
+			key: season as number | string,
+			label: String(season),
+			order: season + 0.5,
+		})),
+		...collegeSeasons.map((season) => ({
+			key: `${season}${COLLEGE_SUFFIX}`,
+			label: `${season} college`,
+			order: season,
+		})),
+	]
+		.sort((a, b) => b.order - a.order)
+		.map(({ key, label }) => ({ key, label }));
+
 const PlayerGameLog = ({
 	amateurUniform,
 	appearanceTeams,
@@ -175,7 +195,10 @@ const PlayerGameLog = ({
 	teamName,
 	teamURL,
 	willingToSign,
+	college,
+	collegeSeasons,
 	gameLog,
+	inSchool,
 	season,
 	seasonsWithStats,
 	showDecisionColumn,
@@ -194,18 +217,26 @@ const PlayerGameLog = ({
 				},
 				{
 					key: "season",
-					options: seasonsWithStats.map((season) => ({
-						key: season,
-						label: String(season),
-					})),
-					value: season,
+					// His college seasons too, on a league with a college level.
+					options: seasonOptions(seasonsWithStats, collegeSeasons),
+					value: college ? `${season}${COLLEGE_SUFFIX}` : season,
 					buttons: "reverse",
 				},
 			],
-			urlOverride: ({ profile, season }) =>
-				profile === "gameLog"
-					? ["player_game_log", player.pid, season]
-					: ["player", player.pid],
+			urlOverride: ({ profile, season }) => {
+				if (profile !== "gameLog") {
+					return ["player", player.pid];
+				}
+				if (typeof season === "string" && season.endsWith(COLLEGE_SUFFIX)) {
+					return [
+						"player_game_log",
+						player.pid,
+						Number.parseInt(season),
+						"college",
+					];
+				}
+				return ["player_game_log", player.pid, season];
+			},
 		},
 	});
 
@@ -379,7 +410,10 @@ const PlayerGameLog = ({
 	let noGamesMessage;
 	if (gameLog.length === 0) {
 		noGamesMessage = (
-			<NoGamesMessage warnAboutDelete={season < currentSeason} />
+			<NoGamesMessage
+				college={college}
+				warnAboutDelete={season < currentSeason}
+			/>
 		);
 	}
 
@@ -396,6 +430,7 @@ const PlayerGameLog = ({
 				// label goes too: the dropdown at the top of the page already says it.
 				displayNote={seasonWriteup}
 				hideSeasonLabels
+				inSchool={inSchool}
 				jerseyNumberInfos={jerseyNumberInfos}
 				noteTeammates={noteTeammates}
 				player={player}
@@ -453,7 +488,7 @@ const PlayerGameLog = ({
 								}}
 								striped={striped}
 								superCols={superCols}
-								title={<h2>Playoffs</h2>}
+								title={<h2>{college ? "Postseason" : "Playoffs"}</h2>}
 							/>
 						</>
 					) : null}

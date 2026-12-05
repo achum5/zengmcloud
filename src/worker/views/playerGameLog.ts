@@ -5,6 +5,7 @@ import { defineView } from "../util/defineView.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { getCommon } from "./player.ts";
+import { playerCollege } from "./collegeShared.ts";
 import { filterPlayerStats } from "../../common/filterPlayerStats.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
@@ -12,22 +13,34 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { isAllStarTid } from "../../common/specialGames.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
+import {
+	COLLEGE_GAME_LOG_STATS,
+	collegeGameLogSeasons,
+	collegePlayerGameLog,
+} from "./collegeGameLog.ts";
 
 const processInputs = (params: RouteParams<"playerGameLog">) => {
 	return {
 		pid: params.pid !== undefined ? Number.parseInt(params.pid) : undefined,
 		season: validateSeason(params.season),
+		// His college games that season (collegeGameLog.ts).
+		college: params.page === "college" && !!g.get("collegeLevel"),
 	};
 };
 
 export default defineView({
 	id: "playerGameLog",
 	processInputs,
-	load: async ({ inputs: { pid, season }, updateEvents, prevInputs }) => {
+	load: async ({
+		inputs: { pid, season, college },
+		updateEvents,
+		prevInputs,
+	}) => {
 		if (
 			updateEvents.has("firstRun") ||
 			prevInputs?.pid !== pid ||
 			prevInputs?.season !== season ||
+			prevInputs?.college !== college ||
 			prevInputs?.season === g.get("season")
 		) {
 			const topStuff = await getCommon(pid, season, "player_game_log");
@@ -47,6 +60,32 @@ export default defineView({
 						.map((row) => row.season),
 				),
 			).reverse();
+
+			// The seasons he played college games in (the season dropdown lists
+			// them too), and that season's college games if those are asked for.
+			const collegeSeasons =
+				g.get("collegeLevel") && pid !== undefined
+					? await collegeGameLogSeasons(pid)
+					: [];
+			// In school now: the top of the page as his player page's.
+			const inSchool = g.get("collegeLevel")
+				? (await playerCollege(topStuff.pRaw))?.current
+				: undefined;
+			if (college && pid !== undefined) {
+				return {
+					...topStuff,
+					college: true,
+					collegeSeasons,
+					inSchool,
+					showDecisionColumn: false,
+					gameLog: await collegePlayerGameLog(pid, season),
+					numGamesPlayoffSeries: [1],
+					season,
+					seasonsWithStats,
+					stats: COLLEGE_GAME_LOG_STATS,
+					superCols: undefined,
+				};
+			}
 
 			const superCols = [
 				{
@@ -252,6 +291,9 @@ export default defineView({
 
 			return {
 				...topStuff,
+				college: false,
+				collegeSeasons,
+				inSchool,
 				showDecisionColumn,
 				gameLog,
 				numGamesPlayoffSeries: g.get("numGamesPlayoffSeries", season),

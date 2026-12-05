@@ -285,6 +285,30 @@ for (const [name, array] of Object.entries(frivolities)) {
 	}
 }
 
+// The college level's (frivolities/college): school seasons and Roster
+// Continuity, as the pros' Teams list.
+export const collegeFrivolities: Partial<Record<Category, FrivolityInfo[]>> = {
+	Teams: frivolities.Teams.map((info) => {
+		const [page, type] = info.urlParts as string[];
+		const college = (text: string) =>
+			text
+				.replace("Non-Playoff", "Non-Tournament")
+				.replace("missed the playoffs", "missed the national tournament")
+				.replace("made the playoffs", "made the national tournament")
+				.replace("Playoff Teams", "Tournament Teams")
+				.replace("Finals Teams", "Title Game Teams")
+				.replace("made the finals", "made the title game");
+		return {
+			...info,
+			urlParts: (page === "roster_continuity"
+				? ["roster_continuity", "college"]
+				: ["teams", type, "college"]) as FrivolityInfo["urlParts"],
+			name: college(info.name),
+			description: college(info.description),
+		};
+	}),
+};
+
 export const frivolitiesMenu: MenuItemHeader = {
 	type: "header",
 	long: "Frivolities",

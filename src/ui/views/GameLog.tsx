@@ -51,13 +51,26 @@ const findPrevNextGids = (games: Game[], currentGid: number) => {
 };
 
 export const NoGamesMessage = ({
+	college,
 	warnAboutDelete,
 }: {
+	// A college season's: its own setting.
+	college?: boolean;
 	warnAboutDelete: boolean;
 }) => (
 	<div className="alert alert-info d-inline-block" style={{ maxWidth: 600 }}>
 		No games found for this season.
-		{warnAboutDelete ? (
+		{warnAboutDelete && college ? (
+			<>
+				{" "}
+				By default, college box scores from old seasons are automatically
+				deleted after 3 seasons. You can edit this behavior with the{" "}
+				<a href={helpers.leagueUrl(["settings"])}>
+					College Box Score Seasons Kept setting on the League Settings page
+				</a>
+				.
+			</>
+		) : warnAboutDelete ? (
 			<>
 				{" "}
 				By default, box scores from old seasons are automatically deleted after
