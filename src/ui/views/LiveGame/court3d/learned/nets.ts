@@ -128,6 +128,9 @@ export type Settings = {
 	// (How hard the man on the shooter is kept to closing out as NBA ones
 	// did - closeouts.ts; CLOSE_W if unsaid, 0 off.)
 	closeW?: number;
+	// (How hard the man with it going in at the rim is kept to beating his
+	// man as NBA ones did - beat.ts; BEAT_W if unsaid, 0 off.)
+	beatW?: number;
 	closeBand?: number;
 	closeKeep?: number;
 	// (A jump shooter with the ball, on his way to his spot: no farther off
