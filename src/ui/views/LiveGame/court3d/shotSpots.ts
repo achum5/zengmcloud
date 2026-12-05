@@ -5,7 +5,7 @@
 // the baskets switched, turned round onto that end - see geometry.ts.)
 
 import type { CourtTimeline } from "./director.ts";
-import { evalPlayer } from "./evaluate.ts";
+import { evalPlayer, forgetTurns } from "./evaluate.ts";
 import { COURT_H, COURT_W, rimX, switchedAt, withBaskets } from "./geometry.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import type { Staged } from "./parts.ts";
@@ -75,5 +75,8 @@ export const shotSpots = (tl: CourtTimeline): ShotSpot[] => {
 export const withSpots = (tl: Staged): Staged => {
 	// (In the same sums as the staging: the same spots on every device.)
 	tl.spots = sameEverywhere(() => shotSpots(tl));
+	// (Not what those sums left kept on him - how his head turned at a
+	// moment of it, say: the page works him out in its own.)
+	forgetTurns(tl.tracks.values());
 	return tl;
 };

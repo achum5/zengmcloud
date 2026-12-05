@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1052,
+		date: "2026-12-05",
+		text: "3D games: more of every game is now played with the moves learned from NBA tracking. Possessions that end in a turnover, a blocked shot, a shooting foul or a foul on the man with the ball used to be acted out by the old scripted plays, which could leave a man wide open under the basket with nobody near him and then have him throw it away. They now play out like every other possession, with the man who blocks, fouls or strips him coming over in time.",
+	},
+	{
 		n: 1051,
 		date: "2026-12-05",
 		text: "3D games run smoother on phones with 3D Heads on. The finest version of each player's hair, only used in close-ups, is now made when he is first seen that close instead of being kept all game, which gives back about a third of the graphics memory the new hair added. The hair looks exactly the same.",

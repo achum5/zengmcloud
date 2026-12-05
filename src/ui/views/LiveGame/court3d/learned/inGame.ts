@@ -21,6 +21,9 @@ import { ratedInputs } from "../rated/inputs.ts";
 
 // Tries at it (another draw each) before the director keeps his.
 const TRIES = 3;
+// The man who blocks it, fouls him or pokes it loose this near him (feet)
+// as it ends, or the director keeps his.
+const ON_NEAR = 4;
 // Let go no farther than this from where the game has it (feet).
 const SPOT_OFF = 2;
 // The engine's frames are a tenth apart; the floor's half that.
@@ -230,6 +233,14 @@ const wordsOf = (
 	});
 };
 
+// THE TURNOVERS THE ENGINE PLAYS UP TO: the man who loses it with it there
+// as the game takes it, nobody else in on it - thrown away, a travel, the
+// shot clock - so the half court before it is the engine's, as a shot's is,
+// not the director's script (Alex 2026-12-05: a man wide open at the block,
+// the paint empty, throwing it away).
+export const learnedLoss = (win: ShotWindow): boolean =>
+	win.lose?.how === "keep";
+
 // The window's start put on the tenth before the shot, so the engine's
 // frames fall on it.
 export const learnedTa = (win: ShotWindow): number =>
@@ -296,14 +307,16 @@ export const learnedFrames = (
 	// jumper, gathered into his last strides - not flying in to his hands
 	// up at his set point, the shot already on its way up. Unless the
 	// director has it caught up there: a lob he goes up to meet.)
-	const shot = tl.tracks
-		.get(win.shooter)
-		?.acts.find(
-			(a) =>
-				a.t0 < win.release &&
-				a.t1 > win.release &&
-				win.release - a.t0 <= SHOT_LEAD,
-		);
+	const shot = win.lose
+		? undefined
+		: tl.tracks
+				.get(win.shooter)
+				?.acts.find(
+					(a) =>
+						a.t0 < win.release &&
+						a.t1 > win.release &&
+						win.release - a.t0 <= SHOT_LEAD,
+				);
 	const caughtUp =
 		!!shot &&
 		tl.ball.some(
@@ -314,8 +327,15 @@ export const learnedFrames = (
 				s.t1 > shot.t0 + 1 &&
 				s.t1 < win.release,
 		);
+	// (The man in on it - who blocks it, fouls him, pokes it loose.)
+	const onPid = win.cut?.on ?? win.lose?.on?.pid;
+	const on = onPid === undefined ? undefined : idx.get(onPid);
+	if (onPid !== undefined && (on === undefined || men[on]!.off)) {
+		return undefined;
+	}
 	const result: LearnedResult = {
 		shooter,
+		...(on !== undefined ? { on } : {}),
 		ast: ast >= 0 && men[ast]!.off ? ast : -1,
 		kind: win.kind,
 		t: n / 10,
@@ -325,13 +345,24 @@ export const learnedFrames = (
 			: {}),
 	};
 	let got: LearnedFrame[] | undefined;
+	const near = (g: { frames: LearnedFrame[] }) => {
+		const xy = g.frames.at(-1)!.xy;
+		return (
+			on === undefined ||
+			Math.hypot(
+				xy[2 * on]! - xy[2 * shooter]!,
+				xy[2 * on + 1]! - xy[2 * shooter + 1]!,
+			) <= ON_NEAR
+		);
+	};
 	for (let k = 0; k < TRIES && !got; k++) {
 		const g = playLearned(N, start, result, seed * 7 + k);
 		if (
 			g.endHolder === shooter &&
 			g.shotMiss <= SPOT_OFF &&
 			!g.caughtLate &&
-			g.frames.length === n + 1
+			g.frames.length === n + 1 &&
+			near(g)
 		) {
 			got = g.frames;
 		}

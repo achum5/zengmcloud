@@ -140,7 +140,20 @@ export type LearnedResult = {
 	// the ball is in his hands as he dips into it, not flying in to them up
 	// at his set point.
 	catchBy?: number;
+	// A defender who has to be on him as he lets it go - the man who blocks
+	// it, or fouls him (index into men): he closes out on him as the man on
+	// him does, at the near end of NBA men's (ON_U), whoever he was on.
+	on?: number;
 };
+
+// (The man who blocks or fouls the shot: on his way to him from this long
+// before it (tenths), no farther off him at each moment than a run at ON_RUN
+// ft/s gets him to ON_GOAL ft off him as it goes - and no nearer than ON_CLOSE
+// ft till then: help that comes late, as it does, not a man stood on him.)
+const ON_FROM = 30;
+const ON_RUN = 13;
+const ON_GOAL = 2.5;
+const ON_CLOSE = 1.5;
 
 export type LearnedFrame = {
 	t: number; // s from the start
@@ -716,6 +729,7 @@ export const playLearned = (
 	// closeouts.ts - from a stream of its own, the rest drawn as before.)
 	const hustleRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	const hustle = Array.from({ length: 10 }, () => hustleRng.normal());
+	const onShooter = r.on ?? -1;
 	const C4 = N.vocab; // nVocab x 4 x 2
 	const K = N.nVocab;
 	// (The farthest any move ends from where it starts - and is, a tenth at
@@ -2016,9 +2030,9 @@ export const playLearned = (
 			if (
 				closeW > 0 &&
 				!off[i] &&
-				i === S.MU[t * 10 + shooter] &&
 				toRel >= 1 &&
-				toRel <= CLOSE_TAB[0]!.length
+				((i === S.MU[t * 10 + shooter] && toRel <= CLOSE_TAB[0]!.length) ||
+					(i === onShooter && toRel <= ON_FROM))
 			) {
 				cH = Math.min(AHEAD, toRel);
 				const apart = (f: number) =>
@@ -2052,8 +2066,16 @@ export const playLearned = (
 						: 0;
 				const tab = g < 0 ? CLOSE_GONE_BY : cls;
 				const col = g < 0 ? g : vc;
-				cA = d0 + closeBy(toRel, d0, col, u - band, tab);
-				cB = d0 + closeBy(toRel, d0, col, u + band, tab);
+				if (i === onShooter) {
+					cA = ON_CLOSE;
+					cB = Math.max(
+						ON_CLOSE,
+						Math.min(d0 + 1, ON_GOAL + (ON_RUN * (toRel - cH)) / 10),
+					);
+				} else {
+					cA = d0 + closeBy(toRel, d0, col, u - band, tab);
+					cB = d0 + closeBy(toRel, d0, col, u + band, tab);
+				}
 				cX = wayAt(shooter, t + cH, 0);
 				cY = wayAt(shooter, t + cH, 1);
 			}

@@ -2801,6 +2801,7 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		bareSteps.delete(tr);
 		tuckSteps.delete(tr);
 		tuckCurves.delete(tr);
+		glances.delete(tr);
 	}
 };
 // (Worked out from two moments back over the first TURN_BLEND after the

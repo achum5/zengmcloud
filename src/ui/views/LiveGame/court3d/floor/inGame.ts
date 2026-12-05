@@ -73,7 +73,12 @@ import { levelOf, type RatingKey } from "../ratings.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
-import { catchedBy, learnedFrames, learnedTa } from "../learned/inGame.ts";
+import {
+	catchedBy,
+	learnedFrames,
+	learnedLoss,
+	learnedTa,
+} from "../learned/inGame.ts";
 import type { Nets } from "../learned/nets.ts";
 import { stagingBeat } from "../stagingTick.ts";
 import type { Start, TapeFrame } from "./floor.ts";
@@ -119,6 +124,10 @@ export type ShotWindow = {
 	scShot?: number;
 	// The line that says how it went (its index in the events).
 	res?: number;
+	// Cut off as it goes up (see shotWindows' `cut`): blocked, or fouled
+	// and missed - `on` the man who does it, on him as it goes up. What
+	// comes of it is the director's, the glass and the board too.
+	cut?: { on: number };
 	// A turnover, not a shot (see Result.lose): `shooter` the man with it
 	// as it is lost, `release` the moment it is - caught by the thief
 	// (`by`, the same), or the game's whistle or throw away; and a pass
@@ -214,6 +223,9 @@ export const shotWindows = (
 	tl: CourtTimeline,
 	events: readonly RawEvent[],
 	lead = LEAD,
+	// (Blocked shots and fouled misses too - the learned engine's: the man
+	// who blocks or fouls him on him as it goes up.)
+	cut = false,
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
@@ -228,15 +240,30 @@ export const shotWindows = (
 		// (The line that says how it went.)
 		let res: RawEvent | undefined;
 		let resAt = -1;
+		let on: number | undefined;
 		for (let k = b.i + 1; k < events.length && k < b.i + 40; k++) {
 			const r = events[k]!;
+			if (
+				cut &&
+				(r.type === "pfFG" || r.type === "pfTP") &&
+				r.pidShooting === shooter &&
+				typeof r.pid === "number"
+			) {
+				res = r;
+				resAt = k;
+				on = r.pid;
+				break;
+			}
 			if (typeof r.type === "string" && RESULT.test(r.type)) {
 				res = r;
 				resAt = k;
+				if (cut && r.type.startsWith("blk") && typeof r.pid === "number") {
+					on = r.pid;
+				}
 				break;
 			}
 		}
-		if (!res || res.pid !== shooter) {
+		if (!res || (res.pid !== shooter && on === undefined)) {
 			continue;
 		}
 		// (Let go as the director has it: the ball off his hands to the rim.)
@@ -250,11 +277,12 @@ export const shotWindows = (
 			if (s.t0 > b.actionStart + 800) {
 				break;
 			}
+			// (Blocked, off his hand into the blocker's.)
 			if (
 				s.kind === "fly" &&
 				"pid" in s.from &&
 				s.from.pid === shooter &&
-				!("pid" in s.to)
+				(!("pid" in s.to) || (on !== undefined && s.to.pid === on))
 			) {
 				release = s.t0;
 			}
@@ -298,6 +326,7 @@ export const shotWindows = (
 			...(typeof res.pidAst === "number" ? { ast: res.pidAst } : {}),
 			...(typeof e.shotClock === "number" ? { scShot: e.shotClock } : {}),
 			res: resAt,
+			...(on !== undefined ? { cut: { on } } : {}),
 			release,
 			at,
 			ta,
@@ -314,6 +343,7 @@ export const shotWindows = (
 export const lossWindows = (
 	tl: CourtTimeline,
 	events: readonly RawEvent[],
+	lead = LEAD,
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
@@ -413,7 +443,7 @@ export const lossWindows = (
 			}
 		}
 		const prev = beats[bi - 1];
-		let lo = Math.max(L - LEAD, prev ? prev.end : -Infinity);
+		let lo = Math.max(L - lead, prev ? prev.end : -Infinity);
 		for (const [t, sd] of tl.poss) {
 			if (t <= L && t > lo - 1 && sd === team) {
 				lo = Math.max(lo, t);
@@ -455,6 +485,78 @@ export const lossWindows = (
 	}
 	return out;
 };
+
+// THE FOULS ON THE MAN WITH IT the learned engine plays up to (a reach, a
+// hack - no shot up): kept, as a turnover is, by him till the whistle - and
+// the man who fouls him on him, where the director has him at it. A foul
+// away from the ball stays the director's.
+export const foulWindows = (
+	tl: CourtTimeline,
+	events: readonly RawEvent[],
+	lead = LEAD,
+): ShotWindow[] => {
+	const out: ShotWindow[] = [];
+	const beats = tl.beats;
+	for (let bi = 0; bi < beats.length; bi++) {
+		const b = beats[bi]!;
+		if (b.type !== "pfNonShooting" && b.type !== "pfBonus") {
+			continue;
+		}
+		const e = events[b.i];
+		const fouler = e?.pid;
+		const L = b.actionStart;
+		const ender = holderAt(tl, L - 1);
+		const team = ender === undefined ? undefined : tl.tracks.get(ender)?.team;
+		const fTr = typeof fouler === "number" ? tl.tracks.get(fouler) : undefined;
+		if (
+			ender === undefined ||
+			team === undefined ||
+			!fTr ||
+			fTr.team === team ||
+			sideAt(tl, L - 1) !== team
+		) {
+			continue;
+		}
+		const at = floorSpotOf(tl.tracks.get(ender)!, L);
+		const onAt = floorSpotOf(fTr, L);
+		if (!at || !onAt || Math.hypot(at.x - onAt.x, at.y - onAt.y) > FOUL_ON) {
+			continue;
+		}
+		const prev = beats[bi - 1];
+		let lo = Math.max(L - lead, prev ? prev.end : -Infinity);
+		for (const [t, sd] of tl.poss) {
+			if (t <= L && t > lo - 1 && sd === team) {
+				lo = Math.max(lo, t);
+			}
+		}
+		let ta: number | undefined;
+		for (let t = lo; t <= L - LEAST; t += START_STEP) {
+			if (canStart(tl, team, t)) {
+				ta = t;
+				break;
+			}
+		}
+		if (ta === undefined) {
+			continue;
+		}
+		const d = Math.hypot(at.x - rimX(team), at.y - COURT_H / 2);
+		out.push({
+			beat: bi,
+			team,
+			shooter: ender,
+			kind: d <= 9 ? "rim" : d < 21 ? "mid" : "three",
+			made: false,
+			release: L,
+			at,
+			ta,
+			lose: { how: "keep", by: L, on: { pid: fTr.pid, at: onAt } },
+		});
+	}
+	return out;
+};
+// (The man who fouls him this near him as the director has it, feet - or
+// it was away from the ball.)
+const FOUL_ON = 6;
 
 // The floor's word for where a man plays (see floor.ts setUp).
 const posOf = (pos: string | undefined): string => {
@@ -1470,8 +1572,9 @@ export const spliceFloor = (
 	// HIS FINISH AT THE RIM, as he comes in on the floor (see finishes.ts):
 	// the director picked it off its own way in - picked again off the
 	// floor's (his pace, where he picked it up, whether he stopped). (Not a
-	// reverse made or unmade: that is where the director takes him.)
-	if (!win.lose) {
+	// reverse made or unmade: that is where the director takes him. Nor a
+	// shot blocked or fouled: the director's, with the man on him.)
+	if (!win.lose && !win.cut) {
 		const k = pids.indexOf(win.shooter);
 		const shot = tl.tracks
 			.get(win.shooter)
@@ -1627,16 +1730,17 @@ export const spliceFloor = (
 	// man in on a turnover) where NBA men were from where he is, till it is
 	// had off the rim - and then eased back onto where the director has him.
 	const rim = { x: rimX(win.team), y: COURT_H / 2 };
-	const shot = win.lose
-		? undefined
-		: tl.ball.find(
-				(b) =>
-					b.kind === "fly" &&
-					b.t0 === R &&
-					"pid" in b.from &&
-					b.from.pid === win.shooter &&
-					!("pid" in b.to),
-			);
+	const shot =
+		win.lose || win.cut
+			? undefined
+			: tl.ball.find(
+					(b) =>
+						b.kind === "fly" &&
+						b.t0 === R &&
+						"pid" in b.from &&
+						b.from.pid === win.shooter &&
+						!("pid" in b.to),
+				);
 	let shotA = shot?.kind === "fly" ? shot.t1 : undefined;
 	// (Where a man is as the shot goes up, and how fast he is going: run
 	// spot, not eased aside.)
@@ -3038,7 +3142,11 @@ export const withFloor = (
 		key === "reb" ? levelOf(rated.get(pid), ["reb"]) : undefined;
 	const wins = (
 		nets
-			? shotWindows(tl, events, LEARNED_LEAD)
+			? [
+					...shotWindows(tl, events, LEARNED_LEAD, true),
+					...lossWindows(tl, events, LEARNED_LEAD).filter(learnedLoss),
+					...foulWindows(tl, events, LEARNED_LEAD),
+				]
 			: [...shotWindows(tl, events), ...lossWindows(tl, events)]
 	)
 		.filter((w) => w.ta >= (tl.from ?? -Infinity))
@@ -3066,7 +3174,7 @@ export const withFloor = (
 					{ ...first, ta },
 					frames,
 					(pid, key) => levelOf(rated.get(pid), [key]),
-					finishAt(first),
+					first.cut ? undefined : finishAt(first),
 				);
 				handsOnFloor(
 					tl,
