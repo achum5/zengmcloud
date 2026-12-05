@@ -12,6 +12,15 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import type { NoteInfo } from "../../ui/views/Player/Note.tsx";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { schoolTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
+import {
+	getCollegeGamesWithNotes,
+	getSchoolSeasonsWithNotes,
+} from "../core/collegeLevel/notes.ts";
+import { getSchools } from "../core/collegeLevel/read.ts";
+import { COLLEGE_POSTSEASON_KINDS } from "../../common/collegeTypes.ts";
+import { schoolRoundsWonText } from "./collegeHistory.ts";
 
 const processInputs = (params: RouteParams<"notes">) => {
 	const type: NoteInfo["type"] =
@@ -90,6 +99,31 @@ export default defineView({
 					});
 				}
 
+				// College games' notes (their box scores), after the pro ones.
+				if (g.get("collegeLevel")) {
+					const schools = await getSchools();
+					const side = (sid: number) => ({
+						tid: schoolTid(sid),
+						abbrev: schools.get(sid)?.abbrev ?? "???",
+					});
+					for (const game of await getCollegeGamesWithNotes()) {
+						const [home, away] = game.teams;
+						games.push({
+							gid: game.gid,
+							note: game.note,
+							playoffs: COLLEGE_POSTSEASON_KINDS.has(game.kind),
+							season: game.season,
+							score: formatScoreWithShootout(
+								{ pts: home.pts } as any,
+								{ pts: away.pts } as any,
+							),
+							winner: getWinner([{ pts: home.pts }, { pts: away.pts }] as any),
+							home: side(home.sid),
+							away: side(away.sid),
+						});
+					}
+				}
+
 				return {
 					type,
 					games,
@@ -166,6 +200,35 @@ export default defineView({
 							}),
 						),
 					});
+				}
+
+				// Schools' seasons (their roster pages), after the pro teams'.
+				if (g.get("collegeLevel")) {
+					const schools = await getSchools();
+					for (const ss of await getSchoolSeasonsWithNotes()) {
+						const school = schools.get(ss.sid);
+						teams.push({
+							tid: schoolTid(ss.sid),
+							abbrev: school?.abbrev ?? "???",
+							region: school?.region ?? "",
+							name: school?.name ?? "",
+							season: ss.season,
+							imgURL: school ? schoolLogo(school) : undefined,
+							imgURLSmall: undefined,
+							won: ss.won,
+							lost: ss.lost,
+							tied: 0,
+							otl: 0,
+							pts: 0,
+							ptsPct: 0,
+							winp: helpers.calcWinp({ won: ss.won, lost: ss.lost }),
+							note: ss.note,
+							playoffRoundsWon: ss.tourneyRoundsWon,
+							roundsWonText: helpers.upperCaseFirstLetter(
+								schoolRoundsWonText(ss),
+							),
+						});
+					}
 				}
 
 				return {

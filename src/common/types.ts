@@ -2084,6 +2084,9 @@ export type LocalStateUI = {
 	// above - that array is the user's own team's games, which is what made the
 	// first ticker a personal game log instead of a league one.
 	tickerItems: TickerItem[];
+	// A pro league running its college level: the college side's ticker, built
+	// as a college-only league's tickerItems are (collegeLevel/ticker.ts).
+	schoolTickerItems: TickerItem[];
 	// Whether the ticker is actually on screen right now, reported by the ticker
 	// itself. Anything else anchored to the bottom of the window reads this to
 	// know whether to lift - the same arrangement stickyFooterAd uses.

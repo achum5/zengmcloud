@@ -28,9 +28,18 @@ const ranksNow = () => {
 	return ranks;
 };
 
+// A pro league running its college level has a college ticker too, shown on
+// the college side (schoolTickerItems, LeagueTicker.tsx), as its scores bar
+// is the school's there (topBar.ts sideBarSid).
+export const collegeSideTickerOn = () =>
+	__SPORT === "basketball" &&
+	!!g.get("collegeLevel") &&
+	!g.get("spectator") &&
+	g.get("schoolInfoCache").length > 0;
+
 // Each school's logo, color and rank, by its tid.
 export const collegeTickerMarks = async () => {
-	if (collegeOnlySid() === undefined) {
+	if (collegeOnlySid() === undefined && !collegeSideTickerOn()) {
 		return undefined;
 	}
 	const ranks = ranksNow();
@@ -84,10 +93,22 @@ const asProGame = (game: CollegeGame) =>
 		})),
 	}) as unknown as Game;
 
-export const collegeTickerGames = async () => {
-	const userSid = collegeOnlySid();
-	if (userSid === undefined) {
-		return undefined;
+// (`side`: the college side's of a pro league, its user's school first if he
+// coaches one.)
+export const collegeTickerGames = async ({ side = false } = {}) => {
+	let userSid: number | undefined;
+	if (side) {
+		if (!collegeSideTickerOn()) {
+			return undefined;
+		}
+		const sid = g.get("userSid");
+		userSid =
+			sid !== undefined && g.get("schoolInfoCache")[sid] ? sid : undefined;
+	} else {
+		userSid = collegeOnlySid();
+		if (userSid === undefined) {
+			return undefined;
+		}
 	}
 	const season = g.get("season");
 	const ranks = ranksNow();

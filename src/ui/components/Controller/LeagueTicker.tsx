@@ -9,6 +9,7 @@ import {
 } from "react";
 import clsx from "clsx";
 import { localActions, useLocal } from "../../util/local.ts";
+import { useCollegeTeamTid } from "./LevelSwitch.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { SafeHtml } from "../SafeHtml.tsx";
@@ -288,12 +289,24 @@ const readOffset = (element: HTMLElement): number => {
 };
 
 const LeagueTickerBar = memo(() => {
-	const { lid, liveGameInProgress, mpLiveBroadcast, tickerItems } = useLocal([
+	const {
+		lid,
+		liveGameInProgress,
+		mpLiveBroadcast,
+		tickerItems: proItems,
+		schoolTickerItems,
+	} = useLocal([
 		"lid",
 		"liveGameInProgress",
 		"mpLiveBroadcast",
 		"tickerItems",
+		"schoolTickerItems",
 	]);
+	// On the college side of a pro league running its college level, the
+	// college's (as the scores bar above, LeagueTopBar.tsx).
+	const collegeSide =
+		useCollegeTeamTid() !== undefined && schoolTickerItems.length > 0;
+	const tickerItems = collegeSide ? schoolTickerItems : proItems;
 
 	const [show, setShow] = useState(
 		() => safeLocalStorage.getItem(STORAGE_KEY) !== "false",

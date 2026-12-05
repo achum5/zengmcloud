@@ -19,6 +19,7 @@ import {
 	collegeTickerGames,
 	collegeTickerMarks,
 } from "../core/collegeLevel/ticker.ts";
+import { collegeOnlySid } from "../core/collegeLevel/topBar.ts";
 import {
 	eventGivesAwayLiveGame,
 	getLiveGate,
@@ -51,14 +52,19 @@ let markByTid = new Map<
 const loadTeamMarks = async () => {
 	try {
 		// (A college-only league's are its schools - collegeLevel/ticker.ts.)
+		// (A pro league running its college level: both, the schools' for its
+		// college side's ticker.)
 		const schoolMarks = await collegeTickerMarks();
-		if (schoolMarks) {
+		if (schoolMarks && collegeOnlySid() !== undefined) {
 			markByTid = schoolMarks;
 			return;
 		}
 		const teams = await idb.cache.teams.getAll();
-		markByTid = new Map(
-			teams.map(
+		markByTid = new Map<
+			number,
+			{ logo?: string; color: string; rank?: number }
+		>([
+			...teams.map(
 				(t) =>
 					[
 						t.tid,
@@ -68,7 +74,8 @@ const loadTeamMarks = async () => {
 						},
 					] as const,
 			),
-		);
+			...(schoolMarks ?? []),
+		]);
 	} catch {
 		markByTid = new Map();
 	}
@@ -521,6 +528,7 @@ const upcomingAndRaces = async (fresh: boolean): Promise<TickerItem[]> => {
 // stood when the sim started.
 export const updateTickerItems = async ({ fresh = false } = {}) => {
 	let items: TickerItem[] = [];
+	let schoolItems: TickerItem[] = [];
 
 	try {
 		await loadTeamMarks();
@@ -536,7 +544,9 @@ export const updateTickerItems = async ({ fresh = false } = {}) => {
 				...college.upcoming,
 				...(await newsItems(gate, true)),
 			];
-			await toUI("updateLocal", [{ tickerItems: items }]);
+			await toUI("updateLocal", [
+				{ tickerItems: items, schoolTickerItems: [] },
+			]);
 			return;
 		}
 		const games = (await recentGames()).filter(
@@ -548,6 +558,17 @@ export const updateTickerItems = async ({ fresh = false } = {}) => {
 			...(await newsItems(gate)),
 			...(await upcomingAndRaces(fresh)),
 		];
+		// A pro league running its college level: the college side's ticker,
+		// as a college-only league's is.
+		const side = await collegeTickerGames({ side: true });
+		if (side) {
+			schoolItems = [
+				...scoreItems(side.played),
+				...performanceItems(side.played),
+				...side.upcoming,
+				...(await newsItems(gate, true)),
+			];
+		}
 	} catch (error) {
 		// A ticker is decoration. It must never be the reason a sim or a league
 		// load fails, so a bad read leaves it as it was.
@@ -555,7 +576,9 @@ export const updateTickerItems = async ({ fresh = false } = {}) => {
 		return;
 	}
 
-	await toUI("updateLocal", [{ tickerItems: items }]);
+	await toUI("updateLocal", [
+		{ tickerItems: items, schoolTickerItems: schoolItems },
+	]);
 };
 
 // A new league, or one being closed, must not inherit the last one's ticker.

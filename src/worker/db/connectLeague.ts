@@ -140,6 +140,7 @@ export interface LeagueDB extends DBSchema {
 		indexes: {
 			"season, sid": [number, number];
 			"sid, season": [number, number];
+			noteBool: 1;
 		};
 	};
 	collegeSchedule: {
@@ -154,6 +155,7 @@ export interface LeagueDB extends DBSchema {
 			"season, day": [number, number];
 			"won.sid, season": [number, number];
 			"lost.sid, season": [number, number];
+			noteBool: 1;
 		};
 	};
 	collegeStats: {
@@ -818,6 +820,21 @@ const createCollegeDayIndex = (
 	store.createIndex("season, day", ["season", "day"], { unique: false });
 };
 
+// Notes on a school's season and on a college game (the Notes page), as the
+// pro teamSeasons and games stores have.
+const createCollegeNoteIndexes = (
+	schoolSeasons: IDBPObjectStore<
+		LeagueDB,
+		any,
+		"schoolSeasons",
+		"versionchange"
+	>,
+	collegeGames: IDBPObjectStore<LeagueDB, any, "collegeGames", "versionchange">,
+) => {
+	schoolSeasons.createIndex("noteBool", "noteBool");
+	collegeGames.createIndex("noteBool", "noteBool");
+};
+
 // Each college season's awards.
 const createCollegeAwardsStore = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("collegeAwards", {
@@ -856,6 +873,7 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	collegeGamesStore.createIndex("season", "season", { unique: false });
 	createSchoolGamesIndexes(collegeGamesStore);
 	createCollegeDayIndex(collegeGamesStore);
+	createCollegeNoteIndexes(schoolSeasonsStore, collegeGamesStore);
 	const collegeStatsStore = db.createObjectStore("collegeStats", {
 		keyPath: "rid",
 	});
@@ -2056,6 +2074,13 @@ const migrate = async ({
 				await featsStore.add(feat as PlayerFeat);
 			}
 		}
+	}
+
+	if (oldVersion < 90 && oldVersion >= 83) {
+		createCollegeNoteIndexes(
+			transaction.objectStore("schoolSeasons"),
+			transaction.objectStore("collegeGames"),
+		);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

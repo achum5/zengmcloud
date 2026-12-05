@@ -479,6 +479,11 @@ import {
 } from "../core/collegeLevel/budget.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import {
+	clearCollegeNotes,
+	isCollegeNote,
+	setCollegeNote,
+} from "../core/collegeLevel/notes.ts";
+import {
 	collegeStayAction,
 	type CollegeStayAction,
 } from "../core/collegeLevel/stay.ts";
@@ -905,6 +910,10 @@ const clearNotes = async (type: NoteInfo["type"]) => {
 		} as const
 	)[storeName];
 	const toUndo = new Map<number, string>();
+	const undoCollege =
+		type === "game" || type === "teamSeason"
+			? await clearCollegeNotes(type)
+			: undefined;
 
 	for (const row of rows) {
 		toUndo.set((row as any)[primaryKeyField], row.note!);
@@ -934,6 +943,7 @@ const clearNotes = async (type: NoteInfo["type"]) => {
 				await idb.cache[storeName].put(row as any);
 			}
 		}
+		await undoCollege?.();
 
 		void toUI("realtimeUpdate", [noteUpdateEvents[type]]);
 
@@ -5337,6 +5347,13 @@ const setNote = async (info: NoteInfo & { editedNote: string }) => {
 		}
 		await idb.cache.games.put(anchor);
 		await toUI("realtimeUpdate", [noteUpdateEvents.day]);
+		return;
+	}
+
+	// (A school's season or a college game: the college level's stores.)
+	if (isCollegeNote(info)) {
+		await setCollegeNote(info as any, info.editedNote);
+		await toUI("realtimeUpdate", [noteUpdateEvents[info.type]]);
 		return;
 	}
 

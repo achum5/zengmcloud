@@ -482,7 +482,7 @@ const TopStuff = ({
 				/>
 			)}
 
-			{(compact || school) && !t.seasonAttrs.note ? null : (
+			{compact && !t.seasonAttrs.note ? null : (
 				<div className="mb-3">
 					<Note
 						key={JSON.stringify([tid, season])}

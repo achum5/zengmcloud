@@ -90,9 +90,7 @@ export const schoolRoster = async ({
 	const current = season === g.get("season");
 	// The school this device's user coaches: he sets its lineup.
 	const editable =
-		current &&
-		g.get("userSid") === sid &&
-		isCoachedSchool(school);
+		current && g.get("userSid") === sid && isCoachedSchool(school);
 
 	const statRows = await getSchoolStats(sid, season);
 	const statsByPid = new Map(
@@ -248,7 +246,7 @@ export const schoolRoster = async ({
 			region: school.region,
 			name: school.name,
 			avgAge,
-			note: undefined,
+			note: ss?.note,
 		},
 		// Per game, as the page takes them.
 		stats: {

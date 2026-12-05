@@ -1,0 +1,315 @@
+import * as fakeIndexedDB from "fake-indexeddb";
+import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
+import { schoolTid } from "../../common/college.ts";
+import {
+	type CollegeGame,
+	type SchoolSeason,
+} from "../../common/collegeTypes.ts";
+import { resetCache, resetG } from "../../test/helpers.ts";
+import { STORES } from "../db/Cache.ts";
+import { connectLeague, idb } from "../db/index.ts";
+import { g } from "../util/index.ts";
+import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
+import { makeSchools } from "../core/collegeLevel/setup.ts";
+import {
+	collegeSideTickerOn,
+	collegeTickerGames,
+} from "../core/collegeLevel/ticker.ts";
+import {
+	clearCollegeNotes,
+	getCollegeGamesWithNotes,
+	getSchoolSeasonsWithNotes,
+	isCollegeNote,
+	setCollegeNote,
+} from "../core/collegeLevel/notes.ts";
+import { collegeBoxScore } from "./collegeBoxScore.ts";
+import notes from "./notes.ts";
+
+// College stage 32: the college ticker on the college side of a pro league
+// running its college level, and notes on a school's season and on a college
+// game, as BBGM keeps them on a pro team's season and a pro game.
+
+const SEASON = 2026;
+
+const IDB_GLOBALS = [
+	"IDBCursor",
+	"IDBCursorWithValue",
+	"IDBDatabase",
+	"IDBIndex",
+	"IDBKeyRange",
+	"IDBObjectStore",
+	"IDBOpenDBRequest",
+	"IDBRequest",
+	"IDBTransaction",
+] as const;
+const previousGlobals = new Map<string, unknown>();
+
+beforeAll(async () => {
+	for (const name of [...IDB_GLOBALS, "indexedDB"]) {
+		previousGlobals.set(name, (globalThis as any)[name]);
+	}
+	for (const name of IDB_GLOBALS) {
+		(globalThis as any)[name] = fakeIndexedDB[name];
+	}
+	globalThis.indexedDB = new fakeIndexedDB.IDBFactory();
+	resetG();
+	idb.league = await connectLeague(1);
+});
+
+afterAll(() => {
+	idb.league.close();
+	// @ts-expect-error
+	idb.league = undefined;
+	for (const [name, value] of previousGlobals) {
+		if (value === undefined) {
+			delete (globalThis as any)[name];
+		} else {
+			(globalThis as any)[name] = value;
+		}
+	}
+});
+
+const { confs, schools } = makeSchools();
+
+beforeEach(async () => {
+	const tx = idb.league.transaction(STORES, "readwrite");
+	for (const store of STORES) {
+		await tx.objectStore(store).clear();
+	}
+	await tx.done;
+	resetG();
+	g.setWithoutSavingToDB("season", SEASON);
+	await resetCache({});
+	g.setWithoutSavingToDB("collegeLevel", true);
+	g.setWithoutSavingToDB("collegeConfs", confs);
+	g.setWithoutSavingToDB(
+		"schoolInfoCache",
+		schools.map((s) => ({
+			abbrev: s.abbrev,
+			region: s.region,
+			name: s.name,
+			cid: s.cid,
+		})),
+	);
+	for (const s of schools.slice(0, 12)) {
+		await idb.cache.schools.put(s);
+		await idb.cache.schoolSeasons.put(schoolSeason(s.sid, s.cid));
+	}
+});
+
+const schoolSeason = (sid: number, cid: number): SchoolSeason => ({
+	rid: schoolSeasonRid(SEASON, sid),
+	sid,
+	season: SEASON,
+	cid,
+	gp: 0,
+	won: sid,
+	lost: 1,
+	wonConf: sid % 3,
+	lostConf: 1,
+	wonHome: 0,
+	lostHome: 0,
+	wonAway: 0,
+	lostAway: 0,
+	pts: 0,
+	oppPts: 0,
+	streak: 0,
+	prestige: 50,
+	tourneyRoundsWon: -1,
+	confTourneyRoundsWon: 0,
+});
+
+const makeGame = (
+	gid: number,
+	day: number,
+	homeSid: number,
+	awaySid: number,
+	homePts: number,
+	awayPts: number,
+): CollegeGame => {
+	const home = {
+		sid: homeSid,
+		pts: homePts,
+		ptsQtrs: [],
+		stats: [],
+		players: [],
+		won: 5,
+		lost: 2,
+	};
+	const away = { sid: awaySid, pts: awayPts, ptsQtrs: [], stats: [] };
+	const homeWon = homePts > awayPts;
+	return {
+		gid,
+		season: SEASON,
+		day,
+		kind: "reg",
+		overtimes: 0,
+		teams: [home, away],
+		won: homeWon
+			? { sid: homeSid, pts: homePts }
+			: { sid: awaySid, pts: awayPts },
+		lost: homeWon
+			? { sid: awaySid, pts: awayPts }
+			: { sid: homeSid, pts: homePts },
+	};
+};
+
+const GID = 10_000_000;
+
+test("a pro league running its college level has a college ticker for its college side", async () => {
+	// A college-only league's ticker is the college's itself: no side one.
+	g.setWithoutSavingToDB("spectator", true);
+	g.setWithoutSavingToDB("userSid", 6);
+	assert.isFalse(collegeSideTickerOn());
+	assert.strictEqual(await collegeTickerGames({ side: true }), undefined);
+
+	// A pro league whose user coaches school 6.
+	g.setWithoutSavingToDB("spectator", false);
+	assert.isTrue(collegeSideTickerOn());
+	assert.strictEqual(await collegeTickerGames(), undefined);
+	await idb.league.put("collegeGames", makeGame(GID + 1, 12, 2, 3, 80, 61));
+	await idb.cache.collegeGames.put(makeGame(GID + 2, 12, 6, 4, 55, 71));
+	await idb.cache.collegeSchedule.put({
+		gid: GID + 10,
+		day: 15,
+		homeSid: 8,
+		awaySid: 9,
+		kind: "reg",
+	});
+	const side = (await collegeTickerGames({ side: true }))!;
+	// The coach's school's game first.
+	assert.deepStrictEqual(
+		side.played.map((game) => game.gid),
+		[GID + 2, GID + 1],
+	);
+	assert.strictEqual(side.played[0]!.teams[0].tid, schoolTid(6));
+	assert.deepStrictEqual(
+		side.upcoming.map((item) => item.key),
+		[`up-${GID + 10}`],
+	);
+
+	// One who coaches no school: the same nights, ranked schools first.
+	g.setWithoutSavingToDB("userSid", undefined);
+	assert.deepStrictEqual(
+		(await collegeTickerGames({ side: true }))!.played.map((game) => game.gid),
+		[GID + 1, GID + 2],
+	);
+
+	// No college level, no college ticker.
+	g.setWithoutSavingToDB("collegeLevel", false);
+	assert.strictEqual(await collegeTickerGames({ side: true }), undefined);
+});
+
+test("notes on a college game: its box score, the Notes page, Clear all and its undo", async () => {
+	assert.isTrue(isCollegeNote({ type: "game", gid: GID + 1 }));
+	assert.isFalse(isCollegeNote({ type: "game", gid: 5 }));
+	assert.isTrue(
+		isCollegeNote({ type: "teamSeason", tid: schoolTid(3), season: SEASON }),
+	);
+	assert.isFalse(isCollegeNote({ type: "teamSeason", tid: 3, season: SEASON }));
+
+	// One in the database only, one in the cache.
+	await idb.league.put("collegeGames", makeGame(GID + 1, 10, 0, 1, 70, 60));
+	await idb.cache.collegeGames.put(makeGame(GID + 2, 12, 2, 3, 61, 80));
+	await idb.cache.collegeGames.put(makeGame(GID + 3, 12, 4, 5, 61, 80));
+	await setCollegeNote({ type: "game", gid: GID + 1 }, "Upset of the year");
+	await setCollegeNote({ type: "game", gid: GID + 2 }, "Senior night");
+
+	assert.strictEqual(
+		(await collegeBoxScore(GID + 1))!.note,
+		"Upset of the year",
+	);
+	assert.deepStrictEqual(
+		(await getCollegeGamesWithNotes()).map((game) => game.gid),
+		[GID + 1, GID + 2],
+	);
+
+	// The Notes page lists them with the pro games' (S0 beat S1 at home).
+	const page: any = await notes.load({
+		inputs: { type: "game" },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+	} as any);
+	assert.deepStrictEqual(
+		page.games.map((game: any) => [game.gid, game.home.abbrev, game.winner]),
+		[
+			[GID + 1, schools[0]!.abbrev, 0],
+			[GID + 2, schools[2]!.abbrev, 1],
+		],
+	);
+	assert.strictEqual(page.games[0].home.tid, schoolTid(0));
+
+	// An empty note takes it off.
+	await setCollegeNote({ type: "game", gid: GID + 2 }, "");
+	assert.deepStrictEqual(
+		(await getCollegeGamesWithNotes()).map((game) => game.gid),
+		[GID + 1],
+	);
+
+	// Clear all, and undo.
+	const undo = await clearCollegeNotes("game");
+	assert.lengthOf(await getCollegeGamesWithNotes(), 0);
+	await undo();
+	assert.strictEqual(
+		(await getCollegeGamesWithNotes())[0]!.note,
+		"Upset of the year",
+	);
+});
+
+test("notes on a school's season: the Notes page lists them with the pro teams' seasons", async () => {
+	// Last season's, in the database only.
+	const old = {
+		...(await idb.cache.schoolSeasons.get(schoolSeasonRid(SEASON, 4)))!,
+		rid: schoolSeasonRid(SEASON - 1, 4),
+		season: SEASON - 1,
+		tourneyRoundsWon: 6,
+	};
+	await idb.league.put("schoolSeasons", old);
+	await setCollegeNote(
+		{ type: "teamSeason", tid: schoolTid(4), season: SEASON - 1 },
+		"Title team",
+	);
+	await setCollegeNote(
+		{ type: "teamSeason", tid: schoolTid(2), season: SEASON },
+		"Rebuild",
+	);
+	let threw = false;
+	try {
+		await setCollegeNote(
+			{ type: "teamSeason", tid: schoolTid(2), season: SEASON - 5 },
+			"No such season",
+		);
+	} catch {
+		threw = true;
+	}
+	assert.isTrue(threw);
+
+	assert.deepStrictEqual(
+		(await getSchoolSeasonsWithNotes()).map((ss) => [ss.sid, ss.season]),
+		[
+			[4, SEASON - 1],
+			[2, SEASON],
+		],
+	);
+
+	const page: any = await notes.load({
+		inputs: { type: "teamSeason" },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+	} as any);
+	const rows = page.teams.map((t: any) => [
+		t.tid,
+		t.season,
+		t.note,
+		t.roundsWonText,
+	]);
+	assert.deepStrictEqual(rows, [
+		[schoolTid(4), SEASON - 1, "Title team", "National champions"],
+		[schoolTid(2), SEASON, "Rebuild", ""],
+	]);
+
+	const undo = await clearCollegeNotes("teamSeason");
+	assert.lengthOf(await getSchoolSeasonsWithNotes(), 0);
+	await undo();
+	assert.lengthOf(await getSchoolSeasonsWithNotes(), 2);
+});

@@ -84,6 +84,9 @@ export type SchoolSeason = {
 	rid: string;
 	sid: number;
 	season: number;
+	// The coach's note on the season (school roster page, Notes page).
+	note?: string;
+	noteBool?: 1;
 	cid: number;
 	gp: number;
 	won: number;
@@ -306,6 +309,9 @@ export type CollegeGame = {
 	lost: { sid: number; pts: number };
 	// Only with full box scores (the players' lines kept).
 	flow?: CollegeGameFlow;
+	// A note on the game (box score, Notes page).
+	note?: string;
+	noteBool?: 1;
 };
 
 // When it all happened and who was on the floor, packed as a pro game keeps

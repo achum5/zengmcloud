@@ -170,6 +170,7 @@ export const collegeBoxScore = async (gid: number) => {
 		lost: side(lostInd),
 		hasReplay: false,
 		charts,
+		note: game.note,
 		college: true as const,
 	};
 };
