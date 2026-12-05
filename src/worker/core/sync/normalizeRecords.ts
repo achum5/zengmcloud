@@ -5,11 +5,16 @@ import type {
 	FlatContractInfo,
 	HeadToHead,
 	Phase,
+	PlayoffSeries,
 } from "../../../common/types.ts";
 import {
 	addLegacySchoolHeadToHeads,
 	hasLegacySchoolHeadToHead,
 } from "../../../common/collegeHeadToHead.ts";
+import {
+	isCollegePlayoffRow,
+	legacyCollegePlayoffRows,
+} from "../../../common/collegePlayoffSeries.ts";
 import { idb } from "../../db/index.ts";
 import {
 	addLegacyEvent,
@@ -29,6 +34,7 @@ import type { SyncChange } from "./changeset.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import { collegeScheduleOfLegacy } from "../../../common/collegeBox.ts";
 import {
+	isCollegeGid,
 	isSchoolTid,
 	schoolTid,
 	collegeAwardsKey,
@@ -389,6 +395,41 @@ export const upgradeLegacySnapshotStores = (
 				delete row.h2h;
 				delete row.h2hPost;
 			}
+		}
+	}
+
+	// The college level's tournaments kept on school rows and its live
+	// brackets by an older build: rows of playoffSeries
+	// (common/collegePlayoffSeries.ts), for seasons with none.
+	if (Array.isArray(stores.teamSeasons)) {
+		const schoolSeasons = (stores.teamSeasons as any[]).filter((row) =>
+			isSchoolTid(row.tid),
+		);
+		if (schoolSeasons.length > 0) {
+			const attrs = gameAttributesArrayToObject(
+				((stores.gameAttributes ?? []) as any[]).filter(
+					(row) => row && typeof row.key === "string",
+				),
+			) as Record<string, any>;
+			const playoffSeries = (stores.playoffSeries ??= []) as PlayoffSeries[];
+			const have = new Set(
+				playoffSeries
+					.filter((row) => isCollegePlayoffRow(row))
+					.map((row) => row.college?.season),
+			);
+			playoffSeries.push(
+				...legacyCollegePlayoffRows({
+					schoolSeasons,
+					games: ((stores.games ?? []) as any[]).filter(
+						(game) => isCollegeGid(game.gid) && game.kind === "confTourney",
+					),
+					confs: attrs.collegeConfs ?? [],
+					nationalName: attrs.collegeTourneyName || "National Tournament",
+					secondName: attrs.collegeSecondTourneyName || "Invitational",
+					postseason: attrs.collegePostseason,
+					hasRows: (season) => have.has(season),
+				}),
+			);
 		}
 	}
 

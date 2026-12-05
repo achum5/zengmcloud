@@ -12,6 +12,15 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { league } from "../index.ts";
+import {
+	bracketOrder,
+	REGION_NAMES,
+	REGION_ORDER,
+	REGIONS_DOWN,
+} from "../../../common/collegePlayoffSeries.ts";
+import { writeCollegePlayoffSeries } from "./playoffSeries.ts";
+
+export { bracketOrder, REGION_NAMES, REGION_ORDER, REGIONS_DOWN };
 import { EVENT_FIRST_DAY, EVENT_LAST_DAY } from "./schedule.ts";
 import { finalPoll } from "./polls.ts";
 import {
@@ -45,8 +54,10 @@ import {
 //   semifinals, which are at a neutral site with the final, two days apart
 //   in early April. An MVP.
 //
-// State for the season is g.collegePostseason; each school's seed, region
-// and rounds won go on its season row, and the MVPs get awards.
+// State for the season is g.collegePostseason; every bracket is kept as a
+// row of the pros' playoffSeries store (collegeLevel/playoffSeries.ts), each
+// school's seed, region and rounds won go on its season row, and the MVPs
+// get awards.
 
 const EVENT_NAMES = [
 	"Harbor Lights Classic",
@@ -93,7 +104,6 @@ const EVENT_CHANCE: Record<number, number> = {
 const MAX_EIGHT_TEAM_EVENTS = 8;
 
 export const CONF_FINAL_DAY = 146; // Mar 15, Selection Sunday
-export const REGION_NAMES = ["East", "West", "South", "Midwest"];
 export const TOURNEY_FIELDS = [76, 68, 65, 64];
 // The national tournament's rounds: opening round, 64, 32, 16, 8, 4, final.
 // Days per half of the bracket (the regions that meet in one semifinal).
@@ -110,25 +120,7 @@ const NATIONAL_DAYS: [number, number][] = [
 const SECOND_DAYS = [149, 153, 157, 163, 165];
 export const SECOND_FIELDS = [32, 16, 0];
 
-// A region's 16 seeds in bracket order: 1 v 16, 8 v 9, ...
-export const REGION_ORDER = [
-	1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15,
-];
-// Regions down the bracket: the 1 and 4 overall seeds' regions meet in one
-// semifinal, the 2 and 3 in the other.
-export const REGIONS_DOWN = [0, 3, 1, 2];
-
 const firstGidAfterSchedule = (season: number) => season * 100000 + 90000;
-
-// Seeds of a bracket of `size` (a power of two) in order: 1 v size, ...
-export const bracketOrder = (size: number) => {
-	let order = [1];
-	while (order.length < size) {
-		const m = order.length * 2;
-		order = order.flatMap((s) => [s, m + 1 - s]);
-	}
-	return order;
-};
 
 const fromGame = (
 	round: number,
@@ -385,8 +377,8 @@ const makeConfTourneys = async (
 		if (teams.length === 0) {
 			continue;
 		}
-		// Kept on the season rows, so a past season's bracket can be put
-		// back together (views/collegeTournament.ts).
+		// Kept on the season rows too (the bracket itself is a playoffSeries
+		// row: collegeLevel/playoffSeries.ts).
 		for (const [i, ss] of teams.entries()) {
 			ss.confSeed = i + 1;
 			await putSchoolSeason(ss);
@@ -996,6 +988,8 @@ export const advancePostseason = async () => {
 	const wasDone = saved?.brackets.find((b) => b.kind === "ncaa")?.champion;
 	if (changed) {
 		await league.setGameAttributes({ collegePostseason: state });
+		// Kept as the pros' playoffs are (common/collegePlayoffSeries.ts).
+		await writeCollegePlayoffSeries(state);
 	}
 	if (national?.champion !== undefined && wasDone === undefined) {
 		// The final poll, after the title game, as real voters do.

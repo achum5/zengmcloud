@@ -1,4 +1,5 @@
 import { moveLegacySchoolHeadToHeads } from "../collegeLevel/headToHead.ts";
+import { moveLegacyCollegeTournaments } from "../collegeLevel/playoffSeries.ts";
 import {
 	addLegacyCollegeRows,
 	isLegacyCollegeStatsRow,
@@ -2167,6 +2168,9 @@ const afterDBStream = async ({
 	// 97): rows of headToHeads.
 	if (g.get("collegeLevel")) {
 		await moveLegacySchoolHeadToHeads();
+		// Tournaments kept on school rows and the live brackets (files before
+		// version 98): rows of playoffSeries.
+		await moveLegacyCollegeTournaments();
 	}
 
 	await finalizeActivePlayers({

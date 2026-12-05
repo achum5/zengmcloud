@@ -9,7 +9,8 @@ import clsx from "clsx";
 import { range } from "../../common/utils.ts";
 import { PlayoffMatchup } from "../components/PlayoffMatchup.tsx";
 import { useLocal } from "../util/local.ts";
-import { CollegeTournament } from "./CollegeTournament.tsx";
+import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
+import { REGIONS_DOWN } from "../../common/collegePlayoffSeries.ts";
 
 type ProProps = Exclude<View<"playoffs">, { college: true }>;
 type TeamToEdit = ProProps["teamsToEdit"][number];
@@ -336,11 +337,362 @@ const ProPlayoffs = ({
 	);
 };
 
-// The college level's national tournament has a page of its own on the
-// same route (/playoffs/<season>/college).
+// THE COLLEGE LEVEL (/playoffs/<season>/college): its tournaments are kept
+// as the pros' playoffs (common/collegePlayoffSeries.ts) and drawn with the
+// same bracket. A bracket bigger than 16 teams is far too wide for a phone,
+// so the national tournament is drawn a region at a time, with its opening
+// round and its semifinals on tabs of their own; the conference tournaments
+// and the early-season events have a tab each too.
+
+type CollegeProps = Extract<View<"playoffs">, { college: true }>;
+type Tournament = CollegeProps["tournaments"][number];
+type Series = Tournament["series"][number][number];
+
+const Bracket = ({
+	rounds,
+	season,
+	userTid,
+}: {
+	rounds: (Series | undefined)[][];
+	season: number;
+	userTid: number;
+}) => {
+	const numRounds = rounds.length;
+	// The layout puts each round's second half of games on the left: swap
+	// the halves, so the top of the bracket (the 1 seed) is top left.
+	const series = rounds.map((games) =>
+		games.length > 1
+			? [...games.slice(games.length / 2), ...games.slice(0, games.length / 2)]
+			: games,
+	);
+	const tdStyle = { width: `${100 / (numRounds * 2 - 1)}%` };
+	return (
+		<div style={{ maxWidth: 210 * (2 * numRounds - 1) }}>
+			<ResponsiveTableWrapper className="mb-3">
+				<table className="table-sm w-100">
+					<tbody>
+						{playoffBracketCells(numRounds).map((row, i) => (
+							<tr key={i}>
+								{row.map((m, j) => (
+									<td key={j} rowSpan={m.rowspan} style={tdStyle}>
+										<PlayoffMatchup
+											numGamesToWinSeries={1}
+											season={season}
+											series={series[m.matchup[0]]?.[m.matchup[1]]}
+											userTid={userTid}
+										/>
+									</td>
+								))}
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</ResponsiveTableWrapper>
+		</div>
+	);
+};
+
+// (Not the NCAA's trademarked name for it.)
+const SEMIFINALS = "Semifinals";
+const OPENING_ROUND = "Opening Round";
+const CONFERENCES = "Conferences";
+const EARLY_SEASON = "Early Season";
+
+const ChampionLine = ({
+	tournament,
+	mvpLabel,
+	season,
+}: {
+	tournament: Tournament;
+	mvpLabel: string;
+	season: number;
+}) => {
+	const { champion, mvp } = tournament;
+	return champion ? (
+		<p>
+			Champion:{" "}
+			<a
+				href={helpers.leagueUrl([
+					"roster",
+					`${champion.abbrev}_${champion.tid}`,
+					season,
+				])}
+			>
+				{champion.name}
+			</a>
+			{mvp ? (
+				<>
+					<br />
+					{mvpLabel}:{" "}
+					<a href={helpers.leagueUrl(["player", mvp.pid])}>{mvp.name}</a>
+				</>
+			) : null}
+		</p>
+	) : null;
+};
+
+const ChampionsTable = ({
+	title,
+	rows,
+}: {
+	title?: string;
+	rows: Tournament[];
+}) => {
+	if (rows.length === 0) {
+		return null;
+	}
+	const showMvp = rows.some((row) => row.mvp);
+	return (
+		<div className="mb-3" style={{ maxWidth: 700 }}>
+			{title ? <h2>{title}</h2> : null}
+			<ResponsiveTableWrapper>
+				<table className="table table-striped table-borderless table-sm table-hover">
+					<thead>
+						<tr>
+							<th />
+							<th>Champion</th>
+							{showMvp ? <th>MVP</th> : null}
+						</tr>
+					</thead>
+					<tbody>
+						{rows.map((row) => (
+							<tr key={row.key}>
+								<td>{row.name}</td>
+								<td>
+									{row.champion ? (
+										<a
+											href={helpers.leagueUrl([
+												"roster",
+												`${row.champion.abbrev}_${row.champion.tid}`,
+											])}
+										>
+											{row.champion.name}
+										</a>
+									) : (
+										"-"
+									)}
+								</td>
+								{showMvp ? (
+									<td>
+										{row.mvp ? (
+											<a href={helpers.leagueUrl(["player", row.mvp.pid])}>
+												{row.mvp.name}
+											</a>
+										) : null}
+									</td>
+								) : null}
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</ResponsiveTableWrapper>
+		</div>
+	);
+};
+
+const CollegePlayoffs = ({
+	nationalName,
+	season,
+	tournaments,
+	userCid,
+	userTid,
+}: CollegeProps) => {
+	const national = tournaments.find((t) => t.kind === "ncaa");
+	const second = tournaments.find((t) => t.kind === "nit");
+	const confs = tournaments
+		.filter((t) => t.kind === "confTourney")
+		.sort((a, b) => a.name.localeCompare(b.name));
+	const events = tournaments
+		.filter((t) => t.kind === "event")
+		.sort((a, b) => a.name.localeCompare(b.name));
+	const name = national?.name ?? nationalName;
+
+	useTitleBar({
+		title: name,
+		jumpTo: true,
+		jumpToSeason: season,
+		dropdown: {
+			fields: [
+				{ key: "season", options: { type: "seasons" }, value: season },
+				{
+					key: "type",
+					options: [
+						{ key: "pro", label: "Pro" },
+						{ key: "college", label: "College" },
+					],
+					value: "college",
+				},
+			],
+			view: "playoffs",
+		},
+	});
+
+	const regionNames = national?.regions ?? [];
+	const rounds = national?.series ?? [];
+	// The opening round: round 0's places that are games.
+	const opening = (rounds[0] ?? []).flatMap((series, i) =>
+		series.away
+			? [{ region: regionNames[REGIONS_DOWN[Math.floor(i / 16)]!]!, series }]
+			: [],
+	);
+	// Each region: its 8 games of the round of 64, then 4, 2, 1.
+	const regions = regionNames.map((_, region) => {
+		const position = REGIONS_DOWN.indexOf(region);
+		return [1, 2, 3, 4].map((r) => {
+			const perRegion = 8 / 2 ** (r - 1);
+			const games = rounds[r] ?? [];
+			const out: (Series | undefined)[] = games.slice(
+				position * perRegion,
+				(position + 1) * perRegion,
+			);
+			out.length = perRegion;
+			return out;
+		});
+	});
+	const semifinals = [5, 6].map((r) => {
+		const out: (Series | undefined)[] = [...(rounds[r] ?? [])];
+		out.length = r === 5 ? 2 : 1;
+		return out;
+	});
+	// A bracket's rounds, each as many games as it will have.
+	const fullRounds = (t: Tournament) =>
+		t.series.map((games, r) => {
+			const out: (Series | undefined)[] = [...games];
+			out.length = (t.series[0]?.length ?? 1) / 2 ** r;
+			return out;
+		});
+
+	const tabs = [
+		...(national
+			? [
+					...(opening.length > 0 ? [OPENING_ROUND] : []),
+					...regionNames,
+					SEMIFINALS,
+					...(second ? [second.name] : []),
+				]
+			: []),
+		...(confs.length > 0 ? [CONFERENCES] : []),
+		...(events.length > 0 ? [EARLY_SEASON] : []),
+	];
+	const regionDone = regions.every((r) => r[3]?.[0]?.home.won);
+	const openingDone = opening.every(
+		({ series }) => series.home.won || series.away?.won,
+	);
+	const [tab, setTab] = useState(
+		!national
+			? confs.length > 0
+				? CONFERENCES
+				: EARLY_SEASON
+			: national.champion || regionDone
+				? SEMIFINALS
+				: !openingDone
+					? tabs[0]!
+					: regionNames[0]!,
+	);
+	const [cid, setCid] = useState(
+		confs.find((t) => t.cid === userCid)?.cid ?? confs[0]?.cid,
+	);
+	const conf = confs.find((t) => t.cid === cid) ?? confs[0];
+
+	return (
+		<>
+			{national && tab !== CONFERENCES && tab !== EARLY_SEASON ? (
+				<ChampionLine
+					tournament={national}
+					mvpLabel="Most Outstanding Player"
+					season={season}
+				/>
+			) : null}
+			{tabs.length > 0 ? (
+				<ul className="nav nav-tabs mb-3 flex-nowrap overflow-x-auto text-nowrap">
+					{tabs.map((t) => (
+						<li className="nav-item" key={t}>
+							<button
+								type="button"
+								className={clsx("nav-link", { active: tab === t })}
+								onClick={() => {
+									setTab(t);
+								}}
+							>
+								{t}
+							</button>
+						</li>
+					))}
+				</ul>
+			) : null}
+			{tabs.length === 0 ||
+			(!national && tab !== CONFERENCES && tab !== EARLY_SEASON) ? (
+				<p>The field is picked after the conference tournaments.</p>
+			) : tab === EARLY_SEASON ? (
+				<ChampionsTable rows={events} />
+			) : tab === CONFERENCES ? (
+				<>
+					{conf ? (
+						<>
+							<select
+								className="form-select mb-3"
+								style={{ maxWidth: 400 }}
+								value={conf.cid}
+								onChange={(event) => {
+									setCid(Number(event.target.value));
+								}}
+							>
+								{confs.map((t) => (
+									<option key={t.key} value={t.cid}>
+										{t.name}
+									</option>
+								))}
+							</select>
+							<ChampionLine tournament={conf} mvpLabel="MVP" season={season} />
+							<Bracket
+								rounds={fullRounds(conf)}
+								season={season}
+								userTid={userTid}
+							/>
+						</>
+					) : null}
+					<ChampionsTable title="Champions" rows={confs} />
+				</>
+			) : tab === OPENING_ROUND ? (
+				<div className="row g-3 mb-3" style={{ maxWidth: 900 }}>
+					{opening.map(({ region, series }, i) => (
+						<div className="col-12 col-sm-6 col-lg-3" key={i}>
+							<div className="text-body-secondary small">{region}</div>
+							<PlayoffMatchup
+								expandTeamNames
+								numGamesToWinSeries={1}
+								season={season}
+								series={series}
+								userTid={userTid}
+							/>
+						</div>
+					))}
+				</div>
+			) : tab === SEMIFINALS ? (
+				<Bracket rounds={semifinals} season={season} userTid={userTid} />
+			) : second && tab === second.name ? (
+				<>
+					<ChampionLine tournament={second} mvpLabel="MVP" season={season} />
+					<Bracket
+						rounds={fullRounds(second)}
+						season={season}
+						userTid={userTid}
+					/>
+				</>
+			) : (
+				<Bracket
+					rounds={regions[regionNames.indexOf(tab)] ?? []}
+					season={season}
+					userTid={userTid}
+				/>
+			)}
+		</>
+	);
+};
+
 const Playoffs = (props: View<"playoffs">) =>
 	"college" in props && props.college ? (
-		<CollegeTournament {...props} />
+		<CollegePlayoffs {...props} />
 	) : (
 		<ProPlayoffs {...(props as ProProps)} />
 	);

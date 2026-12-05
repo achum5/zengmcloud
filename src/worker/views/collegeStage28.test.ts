@@ -7,6 +7,7 @@ import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
+import { collegePlayoffKey } from "../../common/collegePlayoffSeries.ts";
 import { helpers } from "../util/index.ts";
 import {
 	COLLEGE_BOX_STATS,
@@ -283,33 +284,47 @@ test("Relatives: a college player's row shows his school", async () => {
 
 test("the school's latest tournament game, as a playoff series", async () => {
 	g.setWithoutSavingToDB("userSid", 2);
-	const game = (a: number, b: number, winner?: number) => ({
-		slots: [
-			{ sid: a, seed: 1 },
-			{ sid: b, seed: 2 },
-		] as [any, any],
-		day: 1,
-		winner,
-	});
+	// (Playing its postseason.)
 	g.setWithoutSavingToDB("collegePostseason", {
 		season: SEASON,
 		nextGid: 0,
-		brackets: [
-			{
-				id: "national",
-				kind: "ncaa",
-				name: "National Tournament",
-				rounds: [[], [], [], [], [], [game(2, 0, 2)], [game(2, 1)]],
-			},
-			{
-				id: "conf-1",
-				kind: "confTourney",
-				name: "West Conference Tournament",
-				cid: 1,
-				rounds: [[game(2, 3, 2)]],
-			},
-		],
+		brackets: [],
 	} as any);
+	// The tournaments as rows of the playoffSeries store: in the national
+	// semifinals it beat school 0, the final against school 1 is next; it
+	// won its conference's.
+	const team = (sid: number, seed: number, won = 0) => ({
+		tid: schoolTid(sid),
+		cid: 0,
+		seed,
+		won,
+	});
+	await idb.cache.playoffSeries.put({
+		season: collegePlayoffKey(SEASON, 0),
+		currentRound: 6,
+		series: [
+			[],
+			[],
+			[],
+			[],
+			[],
+			[{ home: team(2, 1, 1), away: team(0, 2) }],
+			[{ home: team(2, 1), away: team(1, 2) }],
+		],
+		college: { season: SEASON, kind: "ncaa", name: "National Tournament" },
+	});
+	await idb.cache.playoffSeries.put({
+		season: collegePlayoffKey(SEASON, 101),
+		currentRound: 0,
+		series: [[{ home: team(2, 1, 1), away: team(3, 2) }]],
+		college: {
+			season: SEASON,
+			kind: "confTourney",
+			name: "West Conference Tournament",
+			cid: 1,
+			champion: schoolTid(2),
+		},
+	});
 	const data: any = await load(leagueDashboard, { collegeSid: 2 });
 	assert.strictEqual(data.showPlayoffSeries, true);
 	assert.strictEqual(data.seriesTitle, "National championship");

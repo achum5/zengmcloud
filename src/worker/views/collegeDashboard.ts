@@ -14,7 +14,7 @@ import {
 import { processEvents, schoolTeams } from "./news.ts";
 import rosterView from "./roster.ts";
 import leadersView from "./leaders.ts";
-import { collegeTournament } from "./collegeTournament.ts";
+import { collegePlayoffs } from "./playoffs.ts";
 import { orderConference } from "./collegeShared.ts";
 import {
 	SCHOOL_TOURNEY_ROUNDS,
@@ -44,37 +44,43 @@ const latestTourneyGame = async (season: number, tid: number, cid: number) => {
 	if (live?.season !== season) {
 		return;
 	}
-	const t = await collegeTournament(season);
-	type Series = NonNullable<(typeof t.finalFour)[number][number]>;
+	const { tournaments } = await collegePlayoffs(season);
+	type Series = NonNullable<
+		(typeof tournaments)[number]["series"][number][number]
+	>;
 	const has = (series: Series | undefined): series is Series =>
-		!!series && (series.home.tid === tid || series.away?.tid === tid);
+		!!series &&
+		!!series.away &&
+		(series.home.tid === tid || series.away.tid === tid);
 
-	// National: the Final Four, then each region's rounds, newest first.
-	for (let r = 6; r >= 1; r--) {
-		const games =
-			r >= 5
-				? (t.finalFour[r - 5] ?? [])
-				: t.regions.flatMap((region) => region[r - 1] ?? []);
-		const series = games.find(has);
-		if (series) {
-			return {
-				series,
-				title: helpers.upperCaseFirstLetter(
-					COLLEGE_ROUNDS_FROM_END[SCHOOL_TOURNEY_ROUNDS - r]!,
-				),
-			};
+	// National: newest round first (round 0 is the opening round, its byes
+	// not games).
+	const national = tournaments.find((row) => row.kind === "ncaa");
+	if (national) {
+		for (let r = national.series.length - 1; r >= 0; r--) {
+			const series = (national.series[r] ?? []).find(has);
+			if (series) {
+				return {
+					series,
+					title:
+						r === 0
+							? `${national.name} opening round`
+							: helpers.upperCaseFirstLetter(
+									COLLEGE_ROUNDS_FROM_END[SCHOOL_TOURNEY_ROUNDS - r]!,
+								),
+				};
+			}
 		}
 	}
-	const opening = t.opening.find(({ series }) => has(series));
-	if (opening?.series) {
-		return { series: opening.series, title: `${t.name} opening round` };
-	}
-	for (const bracket of [t.second, t.confBrackets.find((b) => b.cid === cid)]) {
+	for (const bracket of [
+		tournaments.find((row) => row.kind === "nit"),
+		tournaments.find((row) => row.kind === "confTourney" && row.cid === cid),
+	]) {
 		if (!bracket) {
 			continue;
 		}
-		for (let r = bracket.rounds.length - 1; r >= 0; r--) {
-			const series = (bracket.rounds[r] ?? []).find(has);
+		for (let r = bracket.series.length - 1; r >= 0; r--) {
+			const series = (bracket.series[r] ?? []).find(has);
 			if (series) {
 				return { series, title: bracket.name };
 			}

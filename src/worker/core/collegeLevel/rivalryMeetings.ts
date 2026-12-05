@@ -1,36 +1,34 @@
-import { schoolTid, sidOfTid } from "../../../common/college.ts";
+import { sidOfTid } from "../../../common/college.ts";
+import type { CollegePlayoffSeries } from "../../../common/collegePlayoffSeries.ts";
 import {
 	COLLEGE_POSTSEASON_KINDS,
-	type CollegeBracket,
 	type CollegeGame,
-	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
+import type { CollegePlayoffInfo } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
-import { g } from "../../util/index.ts";
-import {
-	rebuildConf,
-	rebuildNational,
-	rebuildSecond,
-} from "../../views/collegeTournament.ts";
 import type { RivalryMeeting } from "../../views/rivalry.ts";
-import {
-	getSchoolGames,
-	getSchoolSeasons as getSchoolSeasonsOfSeason,
-	getSchoolSeasonsOf,
-} from "./read.ts";
+import { findSeries } from "../../views/playoffSeries.ts";
+import { getSchoolGames } from "./read.ts";
 
 // Two schools' POSTSEASON MEETINGS for the Rivalry page, where two pro teams
-// have their playoff series: each one game in a bracket (the national
-// tournament, the second one, or their conference's tournament), put back
-// together for past seasons as the Tournament page does, with the score
-// (from the bracket, or the box score while it's kept). A season's
-// postseason games in head-to-head that no bracket shows make one
-// "Postseason" line.
+// have their playoff series: each one game in a tournament's playoffSeries
+// row (common/collegePlayoffSeries.ts), with the score (from the row, or the
+// box score while it's kept). A season's postseason games in head-to-head
+// that no row shows make one "Postseason" line.
+
+export type CollegeMeeting = RivalryMeeting & {
+	gid?: number;
+	pts?: [number, number];
+};
 
 // A round's name from the number of schools still in it.
-const roundName = (bracket: CollegeBracket, round: number, games: number) => {
+const roundName = (
+	kind: CollegePlayoffInfo["kind"],
+	round: number,
+	games: number,
+) => {
 	const left = games * 2;
-	if (bracket.kind === "ncaa") {
+	if (kind === "ncaa") {
 		if (round === 0) {
 			return "Opening Round";
 		}
@@ -54,139 +52,88 @@ const roundName = (bracket: CollegeBracket, round: number, games: number) => {
 				: `Round of ${left}`;
 };
 
-// The brackets of a season two schools could have met in.
-const seasonBrackets = async (
-	season: number,
-	a: SchoolSeason,
-	b: SchoolSeason,
-) => {
-	const live = g.get("collegePostseason");
-	if (live?.season === season) {
-		return live.brackets.filter((bracket) => bracket.kind !== "event");
-	}
-	const out: CollegeBracket[] = [];
-	const rows = await getSchoolSeasonsOfSeason(season);
-	if (a.playoffRoundsWon >= 0 && b.playoffRoundsWon >= 0) {
-		const national = rebuildNational(rows);
-		if (national) {
-			out.push(national);
-		}
-	}
-	if (a.secondSeed !== undefined && b.secondSeed !== undefined) {
-		const second = rebuildSecond(rows);
-		if (second) {
-			out.push(second);
-		}
-	}
-	if (a.cid === b.cid && a.confSeed !== undefined && b.confSeed !== undefined) {
-		const conf = (g.get("collegeConfs") ?? []).find((c) => c.cid === a.cid);
-		const bracket = await rebuildConf(
-			rows,
-			a.cid,
-			`${conf?.name ?? "Conference"} Tournament`,
-		);
-		if (bracket) {
-			out.push(bracket);
-		}
-	}
-	return out;
-};
-
-export const collegeMeetings = async (
+// The schools' game in one tournament's row, if they met in it.
+export const collegeMeeting = async (
+	row: CollegePlayoffSeries,
 	tid: number,
 	opp: number,
 	abbrevs: Record<number, string>,
 	imgURLs: Record<number, string | undefined>,
+): Promise<CollegeMeeting | undefined> => {
+	const hit = findSeries(row.series, tid, opp);
+	if (!hit) {
+		return;
+	}
+	const { home, away } = hit.matchup;
+	const mine = home.tid === tid ? home : away!;
+	const theirs = mine === home ? away! : home;
+	if (mine.won + theirs.won === 0) {
+		// (Not played yet.)
+		return;
+	}
+	const { season, kind, name } = row.college;
+	let pts: [number, number] | undefined =
+		mine.pts !== undefined && theirs.pts !== undefined
+			? [mine.pts, theirs.pts]
+			: undefined;
+	let gid = hit.matchup.gids?.[0];
+	if (!pts || gid === undefined) {
+		// From the box score, while it's kept.
+		const box = (await getSchoolGames(sidOfTid(tid), season)).find(
+			(game: CollegeGame) =>
+				game.kind === kind &&
+				COLLEGE_POSTSEASON_KINDS.has(game.kind) &&
+				[game.won.tid, game.lost.tid].includes(opp),
+		);
+		if (box) {
+			gid ??= box.gid;
+			const us = box.teams.find((t) => t.tid === tid);
+			const them = box.teams.find((t) => t.tid === opp);
+			if (!pts && us && them) {
+				pts = [us.pts, them.pts];
+			}
+		}
+	}
+	return {
+		season,
+		round: hit.round,
+		finals: kind === "ncaa" && hit.round === row.series.length - 1,
+		label: `${name}, ${roundName(kind, hit.round, row.series[hit.round]!.length)}`,
+		winnerTid: mine.won ? tid : theirs.won ? opp : undefined,
+		won: mine.won,
+		lost: theirs.won,
+		abbrevs,
+		imgURLs,
+		gid,
+		pts,
+	};
+};
+
+// Postseason games in head-to-head that no tournament row shows (a season
+// whose brackets couldn't be put back together): one line a season.
+export const missingCollegeMeetings = async (
+	tid: number,
+	opp: number,
+	found: CollegeMeeting[],
+	abbrevs: Record<number, string>,
+	imgURLs: Record<number, string | undefined>,
 ) => {
-	const sid = sidOfTid(tid);
-	const oppSid = sidOfTid(opp);
 	const lo = Math.min(tid, opp);
 	const hi = Math.max(tid, opp);
-	const mySeasons = new Map(
-		(await getSchoolSeasonsOf(sid)).map((ss) => [ss.season, ss]),
-	);
-	const oppSeasons = new Map(
-		(await getSchoolSeasonsOf(oppSid)).map((ss) => [ss.season, ss]),
-	);
-
-	const meetings: (RivalryMeeting & {
-		gid?: number;
-		pts?: [number, number];
-	})[] = [];
+	const out: CollegeMeeting[] = [];
 	for (const headToHead of await idb.merged.headToHeads.getAll()) {
 		const record = headToHead.playoffs[lo]?.[hi];
 		if (!record || record.won + record.lost === 0) {
 			continue;
 		}
 		const season = headToHead.season;
-		const ss = mySeasons.get(season);
-		const oppSs = oppSeasons.get(season);
-		// Postseason games won and lost, from the first school's side.
 		const [won, lost] =
 			lo === tid ? [record.won, record.lost] : [record.lost, record.won];
-
-		const found: typeof meetings = [];
-		if (ss && oppSs) {
-			// Scores from the box scores still kept.
-			const boxes = new Map<string, CollegeGame>();
-			for (const game of await getSchoolGames(sid, season)) {
-				const sids = [sidOfTid(game.won.tid), sidOfTid(game.lost.tid)];
-				if (COLLEGE_POSTSEASON_KINDS.has(game.kind) && sids.includes(oppSid)) {
-					boxes.set(game.kind, game);
-				}
-			}
-			for (const bracket of await seasonBrackets(season, ss, oppSs)) {
-				for (const [round, games] of bracket.rounds.entries()) {
-					for (const game of games) {
-						const [x, y] = game.slots;
-						if (
-							game.winner === undefined ||
-							!(
-								(x.sid === sid && y.sid === oppSid) ||
-								(x.sid === oppSid && y.sid === sid)
-							)
-						) {
-							continue;
-						}
-						const box = boxes.get(bracket.kind);
-						let score: [number, number] | undefined;
-						if (game.pts) {
-							score =
-								x.sid === sid
-									? [game.pts[0], game.pts[1]]
-									: [game.pts[1], game.pts[0]];
-						} else if (box) {
-							const us = box.teams.find((t) => t.tid === schoolTid(sid));
-							const them = box.teams.find((t) => t.tid === schoolTid(oppSid));
-							if (us && them) {
-								score = [us.pts, them.pts];
-							}
-						}
-						const roundLabel = roundName(bracket, round, games.length);
-						found.push({
-							season,
-							round,
-							finals:
-								bracket.kind === "ncaa" && round === bracket.rounds.length - 1,
-							label: `${bracket.name}, ${roundLabel}`,
-							winnerTid: schoolTid(game.winner),
-							won: game.winner === sid ? 1 : 0,
-							lost: game.winner === oppSid ? 1 : 0,
-							abbrevs,
-							imgURLs,
-							gid: game.gid ?? box?.gid,
-							pts: score,
-						});
-					}
-				}
-			}
-		}
-		// Postseason games no bracket shows (a season whose brackets can't be
-		// put back together): one line for them.
-		const missingWon = won - found.filter((m) => m.won).length;
-		const missingLost = lost - found.filter((m) => m.lost).length;
+		const seasonFound = found.filter((m) => m.season === season);
+		const missingWon = won - seasonFound.filter((m) => m.won).length;
+		const missingLost = lost - seasonFound.filter((m) => m.lost).length;
 		if (missingWon + missingLost > 0) {
-			found.push({
+			out.push({
 				season,
 				round: -1,
 				finals: false,
@@ -203,9 +150,6 @@ export const collegeMeetings = async (
 				imgURLs,
 			});
 		}
-		meetings.push(...found);
 	}
-	// Latest first, round by round.
-	meetings.sort((x, y) => y.season - x.season || y.round - x.round);
-	return meetings;
+	return out;
 };

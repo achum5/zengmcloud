@@ -85,6 +85,7 @@ import {
 } from "../core/collegeLevel/seasonRows.ts";
 import { loadLog, loadLogCounter } from "../util/loadLog.ts";
 import {
+	COLLEGE_GID_MIN,
 	isSchoolTid,
 	rowOfCollegeAwards,
 	schoolTid,
@@ -93,6 +94,7 @@ import {
 	addLegacySchoolHeadToHeads,
 	hasLegacySchoolHeadToHead,
 } from "../../common/collegeHeadToHead.ts";
+import { legacyCollegePlayoffRows } from "../../common/collegePlayoffSeries.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -2245,6 +2247,52 @@ const migrate = async ({
 				delete row.h2h;
 				delete row.h2hPost;
 				await teamSeasonsStore.put(row);
+			}
+		}
+	}
+
+	// The college level's tournaments as rows of the pros' playoffSeries
+	// store (common/collegePlayoffSeries.ts): this season's from its live
+	// brackets, earlier ones put back together from the schools' rows.
+	if (
+		oldVersion < 98 &&
+		db.objectStoreNames.contains("teamSeasons") &&
+		db.objectStoreNames.contains("playoffSeries") &&
+		db.objectStoreNames.contains("gameAttributes")
+	) {
+		const attrs = transaction.objectStore("gameAttributes");
+		const attr = async (key: string) => (await attrs.get(key as any))?.value;
+		if (await attr("collegeLevel")) {
+			const schoolSeasons: any[] = [];
+			for await (const cursor of transaction
+				.objectStore("teamSeasons")
+				.iterate()) {
+				if (isSchoolTid(cursor.value.tid)) {
+					schoolSeasons.push(cursor.value);
+				}
+			}
+			const games: any[] = [];
+			if (db.objectStoreNames.contains("games")) {
+				for await (const cursor of transaction
+					.objectStore("games")
+					.iterate(IDBKeyRange.lowerBound(COLLEGE_GID_MIN))) {
+					if ((cursor.value as any).kind === "confTourney") {
+						games.push(cursor.value);
+					}
+				}
+			}
+			const playoffSeriesStore = transaction.objectStore("playoffSeries");
+			for (const row of legacyCollegePlayoffRows({
+				schoolSeasons,
+				games,
+				confs: (await attr("collegeConfs")) ?? [],
+				nationalName:
+					(await attr("collegeTourneyName")) || "National Tournament",
+				secondName: (await attr("collegeSecondTourneyName")) || "Invitational",
+				postseason: await attr("collegePostseason"),
+				hasRows: () => false,
+			})) {
+				await playoffSeriesStore.put(row);
 			}
 		}
 	}

@@ -19,10 +19,7 @@ export const headToHeads = new MergedStore("headToHeads", {
 export { default as messages } from "./messages.ts";
 export const playerFeats = new MergedStore("playerFeats");
 export { default as players } from "./players.ts";
-export const playoffSeries = new MergedStore("playoffSeries", {
-	currentSeasonInCache: true,
-	small: true,
-});
+export { default as playoffSeries } from "./playoffSeries.ts";
 export const scheduledEvents = new MergedStore("scheduledEvents", {
 	small: true,
 });

@@ -5,7 +5,7 @@ import { season, team } from "../core/index.ts";
 import { InvalidPlayoffSettingsError } from "../core/season/genPlayoffSeries.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import type { PlayoffSeries } from "../../common/types.ts";
+import type { PlayoffSeries, PlayoffSeriesTeam } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
@@ -13,13 +13,86 @@ import {
 	orderTeams,
 } from "../util/orderTeams.ts";
 import { validateSeasonOnly } from "../util/processInputs.ts";
-import { collegeTournament } from "./collegeTournament.ts";
+import { playoffBracketCells } from "../../common/playoffBracketCells.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
+import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
+import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import { schoolPostseasonRecords } from "../core/collegeLevel/headToHead.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	getLiveGate,
 	unplayPlayIns,
 	unplaySeries,
 } from "../util/liveGameGate.ts";
+
+// THE COLLEGE LEVEL (/playoffs/<season>/college): its tournaments are rows
+// of this store too (common/collegePlayoffSeries.ts), each drawn as the pros'
+// bracket is. Only the teams come from somewhere else: schools, their record
+// going in being the season's less its postseason games.
+export const collegePlayoffs = async (season: number) => {
+	const rows = await idb.merged.playoffSeries.getCollege(season);
+	const schools = await getSchools();
+	const seasonRows = new Map(
+		(await getSchoolSeasons(season)).map((ss) => [ss.tid, ss]),
+	);
+	const postseason = await schoolPostseasonRecords(season);
+	const augmentTeam = (team: PlayoffSeriesTeam) => {
+		const s = team.tid >= 0 ? schools.get(sidOfTid(team.tid)) : undefined;
+		const ss = seasonRows.get(team.tid);
+		const post = postseason.get(team.tid);
+		return {
+			...team,
+			abbrev: s?.abbrev ?? "",
+			region: s?.region ?? "",
+			colors:
+				s?.colors ??
+				(["#000000", "#cccccc", "#ffffff"] as [string, string, string]),
+			imgURL: s ? schoolLogo(s) : undefined,
+			regularSeason: {
+				won: (ss?.won ?? 0) - (post?.won ?? 0),
+				lost: (ss?.lost ?? 0) - (post?.lost ?? 0),
+			},
+		};
+	};
+	const schoolName = (tid: number | undefined) => {
+		const s = tid === undefined ? undefined : schools.get(sidOfTid(tid));
+		return s
+			? {
+					tid: schoolTid(s.sid),
+					abbrev: s.abbrev,
+					name: `${s.region} ${s.name}`,
+				}
+			: undefined;
+	};
+	const tournament = (row: CollegePlayoffSeries) => ({
+		key: row.season,
+		kind: row.college.kind,
+		name: row.college.name,
+		cid: row.college.cid,
+		regions: row.college.regions,
+		series: row.series.map((round) =>
+			round.map(({ home, away, ...matchup }) => ({
+				...matchup,
+				home: augmentTeam(home),
+				away: away ? augmentTeam(away) : undefined,
+			})),
+		),
+		champion: schoolName(row.college.champion),
+		mvp: row.college.mvp,
+	});
+	const userSid = g.get("userSid");
+	return {
+		college: true as const,
+		season,
+		nationalName: g.get("collegeTourneyName") || "National Tournament",
+		tournaments: rows
+			.sort((a, b) => a.season - b.season)
+			.map((row) => tournament(row)),
+		userCid: userSid !== undefined ? schools.get(userSid)?.cid : undefined,
+		userTid: userSid !== undefined ? schoolTid(userSid) : g.get("userTid"),
+	};
+};
 
 type TeamToEdit = {
 	tid: number;
@@ -36,7 +109,7 @@ export default defineView({
 	id: "playoffs",
 	processInputs: (params: RouteParams<"playoffs">) => ({
 		...validateSeasonOnly(params),
-		// The college level's national tournament (collegeTournament.ts).
+		// The college level's tournaments (collegePlayoffs).
 		college: params.type === "college" && g.get("collegeLevel"),
 	}),
 	load: async ({
@@ -44,7 +117,7 @@ export default defineView({
 		updateEvents,
 		prevInputs,
 	}): Promise<
-		| Awaited<ReturnType<typeof collegeTournament>>
+		| Awaited<ReturnType<typeof collegePlayoffs>>
 		| {
 				canEdit: boolean;
 				confNames: string[];
@@ -72,9 +145,10 @@ export default defineView({
 				inputs.season !== prevInputs?.season ||
 				!prevInputs?.college ||
 				updateEvents.has("gameSim") ||
+				updateEvents.has("playoffs") ||
 				updateEvents.has("gameAttributes")
 			) {
-				return collegeTournament(inputs.season);
+				return collegePlayoffs(inputs.season);
 			}
 			return;
 		}
@@ -136,39 +210,7 @@ export default defineView({
 				: undefined;
 
 			// Formatting for the table in playoffs.html
-			const matchups: {
-				rowspan: number;
-				matchup: [number, number];
-			}[][] = [];
-
-			for (let i = 0; i < 2 ** (series.length - 2); i++) {
-				matchups[i] = [];
-			}
-
-			// Fill in with each round. Good lord, this is confusing, due to having to assemble it for an HTML table with rowspans.
-			for (let i = 0; i < series.length; i++) {
-				let numGamesInSide = 2 ** (series.length - i - 2);
-
-				if (numGamesInSide < 1) {
-					numGamesInSide = 1;
-				}
-
-				const rowspan = 2 ** i;
-
-				for (let j = 0; j < numGamesInSide; j++) {
-					matchups[j * rowspan]!.splice(i, 0, {
-						rowspan,
-						matchup: [i, j],
-					});
-
-					if (series.length !== i + 1) {
-						matchups[j * rowspan]!.splice(i, 0, {
-							rowspan,
-							matchup: [i, numGamesInSide + j],
-						});
-					}
-				}
-			}
+			const matchups = playoffBracketCells(series.length);
 
 			const confNames = g.get("confs", inputs.season).map((conf) => conf.name); // Display the current or archived playoffs
 			// The same conferences with their logos, for the bracket headings.

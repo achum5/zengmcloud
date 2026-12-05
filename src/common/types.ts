@@ -3391,6 +3391,21 @@ export type PlayoffSeries = {
 
 	// undefined means no play-in tournament
 	playIns?: PlayInTournament[];
+
+	// A college level tournament (common/collegePlayoffSeries.ts): its row is
+	// keyed apart from the pros' seasons, and this says which one it is.
+	college?: CollegePlayoffInfo;
+};
+
+export type CollegePlayoffInfo = {
+	// The real season (the row's season is its key).
+	season: number;
+	kind: "event" | "confTourney" | "ncaa" | "nit";
+	name: string;
+	cid?: number;
+	regions?: string[];
+	champion?: number;
+	mvp?: { pid: number; name: string; tid: number };
 };
 
 export type ContractInfo = {

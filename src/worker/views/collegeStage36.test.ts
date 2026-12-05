@@ -21,6 +21,10 @@ import { g } from "../util/index.ts";
 import { createdPlayerYear0, schoolTid } from "../../common/college.ts";
 import rivalry from "./rivalry.ts";
 import { moveLegacySchoolHeadToHeads } from "../core/collegeLevel/headToHead.ts";
+import {
+	moveLegacyCollegeTournaments,
+	writeCollegePlayoffSeries,
+} from "../core/collegeLevel/playoffSeries.ts";
 
 // The pro Rivalry view, for two schools.
 const collegeRivalry = async (tid: number, opp: number): Promise<any> =>
@@ -205,12 +209,29 @@ test("two schools' page: seasons, a national tournament meeting, latest games", 
 	await putLegacySchoolSeasonInDb(last1);
 	await putLegacySchoolSeason(now0);
 	await putLegacySchoolSeason(now1);
+	// The rest of last season's field (64, no opening round), none of them
+	// past the first round.
+	let sid = 4;
+	for (let region = 0; region < 4; region++) {
+		for (let seed = 1; seed <= 16; seed++) {
+			if (region === 0 && (seed === 1 || seed === 16)) {
+				continue;
+			}
+			const ss = schoolSeason(sid, 15, 15, SEASON - 1, 0);
+			ss.seed = seed;
+			ss.tourneyRegion = region;
+			await putLegacySchoolSeasonInDb(ss);
+			sid += 1;
+		}
+	}
 	// School 2 never played school 0.
 	await putLegacySchoolSeason(schoolSeason(2, 20, 10));
 	await idb.cache.games.put(game(10_000_005, SEASON, 12, 1, 0, 75, 70));
 	await idb.cache.games.put(game(10_000_009, SEASON, 3, 0, 2, 80, 50));
-	// (Kept on the season rows by an older build: moved to headToHeads.)
+	// (Kept on the season rows by an older build: moved to headToHeads, and
+	// the bracket put back together as a playoffSeries row.)
 	await moveLegacySchoolHeadToHeads();
+	await moveLegacyCollegeTournaments();
 
 	const data = await collegeRivalry(schoolTid(0), schoolTid(1));
 	assert.strictEqual(data.college, true);
@@ -272,7 +293,7 @@ test("a meeting in this season's bracket has its score and box score", async () 
 		game(10_000_100, SEASON, 60, 0, 1, 66, 70, "confTourney"),
 	);
 	await moveLegacySchoolHeadToHeads();
-	g.setWithoutSavingToDB("collegePostseason", {
+	await writeCollegePlayoffSeries({
 		season: SEASON,
 		nextGid: 0,
 		brackets: [

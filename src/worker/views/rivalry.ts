@@ -9,7 +9,12 @@ import type { Game } from "../../common/types.ts";
 import { branding, findSeries, roundLabel } from "./playoffSeries.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { collegeMeetings } from "../core/collegeLevel/rivalryMeetings.ts";
+import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
+import {
+	collegeMeeting,
+	missingCollegeMeetings,
+	type CollegeMeeting,
+} from "../core/collegeLevel/rivalryMeetings.ts";
 import { getSchoolGames } from "../core/collegeLevel/read.ts";
 
 // TWO TEAMS, ALL TIME (#/rivalry/<team>/<opp>): the regular season record
@@ -126,20 +131,27 @@ export default defineView({
 		};
 		const teams = [await teamInfo(tid), await teamInfo(opp)] as const;
 
-		// Every time they met in the playoffs.
-		const meetings: (RivalryMeeting & {
-			// (A college meeting: its box score, and the score.)
-			gid?: number;
-			pts?: [number, number];
-		})[] = college
-			? await collegeMeetings(
+		// Every time they met in the playoffs. (Two schools: in their
+		// tournaments, rows of the same store - collegeLevel/rivalryMeetings.ts.)
+		const meetings: CollegeMeeting[] = [];
+		const abbrevs = { [tid]: teams[0].abbrev, [opp]: teams[1].abbrev };
+		const imgURLs = { [tid]: teams[0].imgURL, [opp]: teams[1].imgURL };
+		for (const row of college
+			? await idb.merged.playoffSeries.getAllCollege()
+			: await idb.merged.playoffSeries.getAll()) {
+			if (row.college) {
+				const meeting = await collegeMeeting(
+					row as CollegePlayoffSeries,
 					tid,
 					opp,
-					{ [tid]: teams[0].abbrev, [opp]: teams[1].abbrev },
-					{ [tid]: teams[0].imgURL, [opp]: teams[1].imgURL },
-				)
-			: [];
-		for (const row of college ? [] : await idb.merged.playoffSeries.getAll()) {
+					abbrevs,
+					imgURLs,
+				);
+				if (meeting) {
+					meetings.push(meeting);
+				}
+				continue;
+			}
 			const series =
 				row.season === currentSeason
 					? unplaySeries(row.series, gate.games.values())
@@ -182,7 +194,13 @@ export default defineView({
 				},
 			});
 		}
-		if (!college) {
+		if (college) {
+			meetings.push(
+				...(await missingCollegeMeetings(tid, opp, meetings, abbrevs, imgURLs)),
+			);
+			// Latest first, round by round.
+			meetings.sort((x, y) => y.season - x.season || y.round - x.round);
+		} else {
 			meetings.sort((x, y) => y.season - x.season);
 		}
 
