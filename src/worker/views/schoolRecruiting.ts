@@ -18,6 +18,7 @@ import {
 	WEEKS_PER_ROUND,
 } from "../core/collegeLevel/portal.ts";
 import { nilBudgetOf, nilCommitted } from "../core/collegeLevel/stay.ts";
+import { adMove } from "../core/collegeLevel/athleticDirector.ts";
 import {
 	classNilBudget,
 	getRecruits,
@@ -201,9 +202,8 @@ export const schoolRecruiting = async () => {
 					prestige: Math.round(school.prestige),
 					open: ctx.open,
 					commits: recruits.filter((r) => r.committedToYou).length,
-					nilBudget: portal
-						? nilBudgetOf(school.prestige)
-						: classNilBudget(school.prestige),
+					nilBudget: portal ? nilBudgetOf(school) : classNilBudget(school),
+					adMove: Math.round(adMove(school) * 100),
 					nilPledged: portal
 						? await nilCommitted(school.sid)
 						: nilPledged(recruitsRaw, school.sid),

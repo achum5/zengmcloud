@@ -1,6 +1,7 @@
+import { promiseTrust } from "./promises.ts";
+import { nilBudgetOf } from "./athleticDirector.ts";
 import {
 	COLLEGE_SEASONS,
-	collegeNilBudget,
 	homeState,
 	sameRegion,
 	schoolTid,
@@ -113,6 +114,8 @@ export type SchoolCtx = {
 	open: number;
 	// Someone coaches it, and isn't leaving recruiting to the computer.
 	coached: boolean;
+	// How much recruits believe its promises (promises.ts).
+	promiseTrust: number;
 	abbrev: string;
 	name: string;
 	region: string;
@@ -169,7 +172,10 @@ export const interestIn = (
 			x += 6 + (8 * (school?.facilities ?? 50)) / 100;
 		}
 		if (c.promise) {
-			x += rec.wants.playingTime * (c.promise === "starter" ? 30 : 18);
+			x +=
+				rec.wants.playingTime *
+				(c.promise === "starter" ? 30 : 18) *
+				(school?.promiseTrust ?? 1);
 		}
 	} else {
 		x += effortInterest(
@@ -268,6 +274,7 @@ export const loadSchoolCtxs = async (offseason = false) => {
 			returningOvrs,
 			open: Math.max(0, ROSTER_SIZE - returningOvrs.length),
 			coached: coachedSids.has(s.sid) && !s.recruiting?.auto,
+			promiseTrust: promiseTrust(s),
 			abbrev: s.abbrev,
 			name: s.name,
 			region: s.region,
@@ -912,6 +919,7 @@ export const signRecruit = async (
 			sid,
 			nil,
 			from: [...(p.school!.from ?? []), rec.transfer.fromSid],
+			joined: rec.season + 1,
 		};
 	} else {
 		p.school = {
@@ -1036,11 +1044,9 @@ export type SchoolRecruitAction =
 	| { type: "auto"; auto: boolean };
 
 // NIL for a recruiting class, thousands: a share of the school's yearly NIL
-// money (common/college.ts collegeNilBudget, about $0.9M to $12M).
-export const classNilBudget = (prestige: number) =>
-	Math.round(
-		(collegeNilBudget(prestige, g.get("collegeNilScale")) * 0.3) / 10,
-	) * 10;
+// money (athleticDirector.ts nilBudgetOf, about $0.9M to $12M).
+export const classNilBudget = (s: Pick<School, "prestige" | "adGrades">) =>
+	Math.round((nilBudgetOf(s) * 0.3) / 10) * 10;
 
 export const visitsUsed = (recruits: Player[], sid: number) =>
 	recruits.filter((p) => p.recruit?.coached?.[sid]?.visitWeek !== undefined)
@@ -1083,9 +1089,7 @@ const recruitingRules = (season: number): BoardRules => ({
 	week: g.get("collegeRecruitWeek"),
 	overText: "Recruiting is over for this class.",
 	nilRoom: async (s, current) =>
-		classNilBudget(s.prestige) -
-		nilPledged(await getRecruits(season), s.sid) +
-		current,
+		classNilBudget(s) - nilPledged(await getRecruits(season), s.sid) + current,
 	nilText: "That's more NIL than you have left for this class.",
 	visitWeek: (week) => week + 1,
 });

@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import type { View } from "../../../common/types.ts";
 import { toWorker } from "../../util/toWorker.ts";
 
-const handleAutoSort = async () => {
-	await toWorker("main", "autoSortRoster", undefined);
+// (tid is the user's team, or the school he coaches on the college level.)
+const handleAutoSort = async (tid: number) => {
+	await toWorker("main", "autoSortRoster", { tids: [tid] });
 };
 
-const handleResetPT = async () => {
-	await toWorker("main", "resetPlayingTime", undefined);
+const handleResetPT = async (tid: number) => {
+	await toWorker("main", "resetPlayingTime", [tid]);
 };
 
 const KeepSorted = ({
@@ -27,7 +28,7 @@ const KeepSorted = ({
 			id="ai-sort-user-roster"
 			onChange={async () => {
 				if (!keepRosterSorted) {
-					await handleAutoSort();
+					await handleAutoSort(tid);
 				}
 				await toWorker("main", "updateKeepRosterSorted", {
 					tid,
@@ -64,7 +65,7 @@ export const RosterTools = ({
 						<button
 							type="button"
 							className="btn btn-light-bordered btn-sm"
-							onClick={handleAutoSort}
+							onClick={() => handleAutoSort(tid)}
 							title="Auto sort roster"
 						>
 							Auto sort<span className="d-none d-md-inline"> roster</span>
@@ -72,7 +73,7 @@ export const RosterTools = ({
 						<button
 							type="button"
 							className="btn btn-light-bordered btn-sm"
-							onClick={handleResetPT}
+							onClick={() => handleResetPT(tid)}
 							title="Reset playing time"
 						>
 							Reset <span className="d-md-none">PT</span>
@@ -104,10 +105,16 @@ const InstructionsAndSortButtons = ({
 	return (
 		<div className="mb-3">
 			<div className="d-flex flex-wrap gap-2">
-				<button className="btn btn-secondary" onClick={handleAutoSort}>
+				<button
+					className="btn btn-secondary"
+					onClick={() => handleAutoSort(tid)}
+				>
 					Auto sort roster
 				</button>
-				<button className="btn btn-secondary" onClick={handleResetPT}>
+				<button
+					className="btn btn-secondary"
+					onClick={() => handleResetPT(tid)}
+				>
 					Reset playing time
 				</button>
 			</div>

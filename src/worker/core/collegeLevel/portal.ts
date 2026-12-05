@@ -398,7 +398,7 @@ export const portalRules = (): BoardRules => ({
 	week: portalOpen() ? portalWeek() : undefined,
 	overText: "The transfer portal is closed.",
 	nilRoom: async (s, current) =>
-		nilBudgetOf(s.prestige) - (await nilCommitted(s.sid)) + current,
+		nilBudgetOf(s) - (await nilCommitted(s.sid)) + current,
 	nilText: "That's more NIL than you have left.",
 	visitWeek: (week) => week + WEEKS_PER_ROUND,
 });

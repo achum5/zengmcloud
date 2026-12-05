@@ -411,7 +411,14 @@ const Roster = ({
 					searchValue: p.born.loc,
 				},
 				...stats.map((stat) => helpers.roundStat(p.stats[stat], stat)),
-				...(editable ? [<PlayingTime p={p} userTid={userTid} />] : []),
+				...(editable
+					? [
+							<PlayingTime
+								p={p}
+								userTid={collegeInfo?.lineup ? tid : userTid}
+							/>,
+						]
+					: []),
 				...(showMood
 					? [
 							wrappedMood({

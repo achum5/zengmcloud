@@ -7,7 +7,11 @@ import type {
 } from "../../common/collegeTypes.ts";
 import type { PlayoffSeriesTeamAugmented } from "../../common/types.ts";
 import { g } from "../util/index.ts";
-import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import {
+	getSchoolGames,
+	getSchools,
+	getSchoolSeasons,
+} from "../core/collegeLevel/read.ts";
 import {
 	bracketOrder,
 	REGION_NAMES,
@@ -154,6 +158,89 @@ const rebuildSecond = (rows: SchoolSeason[]): CollegeBracket | undefined => {
 		id: "second",
 		kind: "nit",
 		name: g.get("collegeSecondTourneyName") || "Invitational",
+		rounds,
+		champion: rounds.at(-1)![0]!.winner,
+	};
+};
+
+// A past season's conference tournament, from each school's seed and wins
+// (a bye counts as getting through its round), with the scores of games
+// whose box scores are still kept.
+const rebuildConf = async (
+	rows: SchoolSeason[],
+	cid: number,
+	name: string,
+): Promise<CollegeBracket | undefined> => {
+	const field = rows
+		.filter((ss) => ss.cid === cid && ss.confSeed !== undefined)
+		.sort((a, b) => a.confSeed! - b.confSeed!);
+	if (field.length < 2 || field.some((ss, i) => ss.confSeed !== i + 1)) {
+		return;
+	}
+	const size = 2 ** Math.ceil(Math.log2(field.length));
+	const order = bracketOrder(size);
+	const advanced = new Map(
+		field.map((ss) => [ss.sid, ss.confTourneyRoundsWon]),
+	);
+	const played = new Map<string, { gid: number; pts: Map<number, number> }>();
+	for (const ss of field) {
+		for (const game of await getSchoolGames(ss.sid, ss.season)) {
+			if (game.kind === "confTourney") {
+				played.set([game.won.sid, game.lost.sid].sort().join("-"), {
+					gid: game.gid,
+					pts: new Map(game.teams.map((t) => [t.sid, t.pts])),
+				});
+			}
+		}
+	}
+	let games: BracketGame[] = [];
+	for (let i = 0; i < size; i += 2) {
+		const slot = (seed: number): BracketSlot => {
+			const ss = field[seed - 1];
+			return ss ? { sid: ss.sid, seed } : {};
+		};
+		games.push({ slots: [slot(order[i]!), slot(order[i + 1]!)], day: 0 });
+	}
+	const rounds: BracketGame[][] = [];
+	for (let r = 1; games.length > 0; r++) {
+		for (const game of games) {
+			const [a, b] = game.slots;
+			if (a.sid === undefined || b.sid === undefined) {
+				// A bye: through without a game.
+				game.winner = a.sid ?? b.sid;
+				if (game.winner !== undefined) {
+					advanced.set(game.winner, advanced.get(game.winner)! + 1);
+				}
+				continue;
+			}
+			game.winner = game.slots.find(
+				(slot) => advanced.get(slot.sid!)! >= r,
+			)?.sid;
+			const box = played.get([a.sid, b.sid].sort().join("-"));
+			if (box) {
+				game.gid = box.gid;
+				game.pts = [box.pts.get(a.sid) ?? 0, box.pts.get(b.sid) ?? 0];
+			}
+		}
+		rounds.push(games);
+		if (games.length === 1) {
+			break;
+		}
+		const next: BracketGame[] = [];
+		for (let i = 0; i < games.length; i += 2) {
+			const pick = (game: BracketGame) =>
+				game.slots.find(
+					(slot) => slot.sid !== undefined && slot.sid === game.winner,
+				) ?? {};
+			next.push({ slots: [pick(games[i]!), pick(games[i + 1]!)], day: 0 });
+		}
+		games = next;
+	}
+	return {
+		id: `conf-${cid}`,
+		kind: "confTourney",
+		name,
+		cid,
 		rounds,
 		champion: rounds.at(-1)![0]!.winner,
 	};
@@ -313,9 +400,39 @@ export const collegeTournament = async (season: number) => {
 					}))
 					.sort((a, b) => a.name.localeCompare(b.name));
 
+	// Every conference's bracket: this season's live, a past one put back
+	// together (none for seasons before seeds were kept).
+	const userSid = g.get("userSid");
+	const userCid = userSid !== undefined ? schools.get(userSid)?.cid : undefined;
+	const confBrackets = [];
+	for (const conf of confs) {
+		const bracket = current
+			? current.brackets.find(
+					(b) => b.kind === "confTourney" && b.cid === conf.cid,
+				)
+			: await rebuildConf(rows, conf.cid, `${conf.name} Tournament`);
+		if (!bracket || bracket.rounds.length === 0) {
+			continue;
+		}
+		confBrackets.push({
+			cid: conf.cid,
+			name: bracket.name,
+			rounds: bracket.rounds.map((games) =>
+				games.map((game) => toSeries(game, false)),
+			),
+			champion: schoolName(bracket.champion),
+			mvp: bracket.mvp
+				? { pid: bracket.mvp.pid, name: bracket.mvp.name }
+				: undefined,
+		});
+	}
+	confBrackets.sort((a, b) => a.name.localeCompare(b.name));
+
 	return {
 		college: true as const,
 		season,
+		confBrackets,
+		userCid,
 		name:
 			national?.name ?? (g.get("collegeTourneyName") || "National Tournament"),
 		regionNames: REGION_NAMES,

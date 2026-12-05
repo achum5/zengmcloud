@@ -34,6 +34,7 @@ import { simCollegeGames } from "./sim.ts";
 import { forgetAhead, sendAhead } from "./helper.ts";
 import { noteCollege } from "./speedLog.ts";
 import { updatePrestige } from "./prestige.ts";
+import { gradeSeasons } from "./athleticDirector.ts";
 import { advancePostseason, makeEvents } from "./postseason.ts";
 import {
 	recruitingTick,
@@ -60,7 +61,7 @@ export const schoolSeasonRid = (season: number, sid: number) =>
 export const collegeLevelOn = () =>
 	g.get("collegeLevel") && __SPORT === "basketball";
 
-const newSchoolSeason = (
+export const newSchoolSeason = (
 	season: number,
 	sid: number,
 	cid: number,
@@ -236,6 +237,7 @@ export const finishCollegeRegularSeason = async () => {
 	await playThrough(Infinity);
 	await finalPoll(REGULAR_SEASON_LAST_DAY);
 	await recruitingTick(REGULAR_SEASON_LAST_DAY);
+	await gradeSeasons(g.get("season"));
 	await openStayOrLeave();
 };
 
@@ -261,6 +263,9 @@ export const collegeSeasonEnd = async () => {
 	}
 	const t0 = performance.now();
 	const season = g.get("season");
+	// (Graded when the national title game was played, unless the college
+	// level arrived since.)
+	await gradeSeasons(season);
 	await updatePrestige(season);
 	const schools = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s]),

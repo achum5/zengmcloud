@@ -6,6 +6,14 @@ import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
 import { player, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
+import { lineupOrder, playingTimeOf } from "../core/collegeLevel/lineup.ts";
+import {
+	promiseFor,
+	promiseLabel,
+	promiseLine,
+	promiseOnTrack,
+} from "../core/collegeLevel/promises.ts";
+import { isCoachedSchool } from "../core/collegeLevel/stay.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import {
 	getSchools,
@@ -62,6 +70,12 @@ export const schoolRoster = async ({
 		return { errorMessage: "Invalid team ID." };
 	}
 	const current = season === g.get("season");
+	// The school this device's user coaches: he sets its lineup.
+	const editable =
+		current &&
+		g.get("userSid") === sid &&
+		isCoachedSchool(school) &&
+		!g.get("spectator");
 
 	const statRows = await getSchoolStats(sid, season);
 	const statsByPid = new Map(
@@ -106,7 +120,7 @@ export const schoolRoster = async ({
 			tid: raw?.tid === PLAYER.COLLEGE && raw.school?.sid === sid ? tid : p.tid,
 			collegeYear0: raw?.school?.year0,
 			canRelease: false,
-			ptModifier: "1",
+			ptModifier: editable ? playingTimeOf(school, p.pid) : 1,
 			untradable: true,
 			latestTransaction: "",
 			stats: {
@@ -122,13 +136,48 @@ export const schoolRoster = async ({
 		};
 	});
 
-	// The season's regulars first, as a past pro roster lists them; before a
-	// game is played, the best players.
-	players.sort(
-		(a, b) =>
-			b.stats.gp * b.stats.min - a.stats.gp * a.stats.min ||
-			b.ratings.ovr - a.ratings.ovr,
-	);
+	if (editable) {
+		// The lineup as the sim takes it: the starters first.
+		const order = new Map(
+			lineupOrder(
+				playersAll.filter((p) => p.tid === PLAYER.COLLEGE),
+				school,
+			).map((p, i) => [p.pid, i]),
+		);
+		players.sort(
+			(a, b) => (order.get(a.pid) ?? 999) - (order.get(b.pid) ?? 999),
+		);
+	} else {
+		// The season's regulars first, as a past pro roster lists them;
+		// before a game is played, the best players.
+		players.sort(
+			(a, b) =>
+				b.stats.gp * b.stats.min - a.stats.gp * a.stats.min ||
+				b.ratings.ovr - a.ratings.ovr,
+		);
+	}
+
+	// Promises made for this season, and how they stand.
+	const promises = [];
+	if (editable) {
+		for (const p of playersAll) {
+			const promise = promiseFor(p, season);
+			if (!promise) {
+				continue;
+			}
+			const line = await promiseLine(p.pid, season);
+			promises.push({
+				pid: p.pid,
+				name: `${p.firstName} ${p.lastName}`,
+				label: promiseLabel(promise),
+				progress:
+					promise.type === "starter"
+						? `${line.gs} of ${line.gp} starts`
+						: `${line.mpg.toFixed(1)} mpg`,
+				onTrack: line.gp === 0 || promiseOnTrack(promise, line),
+			});
+		}
+	}
 
 	for (const p of players) {
 		p.awards = p.awards.filter(
@@ -165,7 +214,7 @@ export const schoolRoster = async ({
 		tid,
 		region: school.region,
 		name: school.name,
-		keepRosterSorted: true,
+		keepRosterSorted: !editable || !school.lineup,
 		playThroughInjuries: [0, 0] as [number, number],
 		seasonAttrs: {
 			cid: ss?.cid ?? school.cid,
@@ -196,11 +245,16 @@ export const schoolRoster = async ({
 	};
 
 	return {
-		collegeInfo: { prestige: Math.round(school.prestige), top25Rank: ss?.rank },
+		collegeInfo: {
+			prestige: Math.round(school.prestige),
+			top25Rank: ss?.rank,
+			lineup: editable,
+			promises,
+		},
 		conf: conf
 			? { cid: conf.cid, name: conf.name, abbrev: conf.abbrev }
 			: undefined,
-		editable: false,
+		editable,
 		moreInfo: undefined,
 		maxRosterSize: players.length,
 		numPlayersOnCourt: g.get("numPlayersOnCourt"),

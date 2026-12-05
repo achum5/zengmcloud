@@ -4,21 +4,27 @@ import { toWorker } from "../util/toWorker.ts";
 import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
-import type { Col, DataTableRow } from "../components/DataTable/index.tsx";
+import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import { Modal } from "../components/Modal.tsx";
-import { fmtNil } from "../components/CollegeNil.tsx";
+import { Mood, wrappedMood } from "../components/Mood.tsx";
+import { PlayerPicture } from "../components/PlayerPicture.tsx";
+import { HelpPopover } from "../components/HelpPopover.tsx";
+import { AdMove, fmtNil } from "../components/CollegeNil.tsx";
+import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
 import type { CollegeStayAction } from "../../worker/core/collegeLevel/stay.ts";
 
 // Stay or Leave on a pro league's college level (worker/core/collegeLevel/
-// stay.ts): BBGM's re-sign screen for your returning players. Each asks for
-// a one-year NIL deal and shows how likely he is to come back at it. Pay
-// him, let him go, or he refuses; anyone not paid when the portal opens
-// walks into it.
+// stay.ts): BBGM's Re-sign Players page (NegotiationList.tsx), same layout
+// and columns, for the school you coach's returning players. Each asks for a
+// one-year NIL deal; his mood is why he might leave and his odds of coming
+// back at his ask. Negotiate, sign him at his ask, or release him; anyone
+// not signed when the transfer portal opens walks into it.
 
 type Props = Extract<View<"retention">, { collegeLevel: true }>;
 type Row = Props["players"][number];
+type SchoolInfo = NonNullable<Props["school"]>;
 
 const act = async (action: CollegeStayAction) => {
 	const result = await toWorker("main", "collegeStayAction", action);
@@ -28,71 +34,122 @@ const act = async (action: CollegeStayAction) => {
 	return result;
 };
 
-const willingClass = (pct: number) =>
-	pct >= 70 ? "text-success" : pct >= 40 ? "text-warning" : "text-danger";
+const widthStyle = { maxWidth: 575 };
 
-const PayModal = ({
+// BBGM's negotiation modal (NegotiationModal.tsx): one-year deals only, each
+// with his odds of coming back at it.
+const NegotiationModal = ({
 	row,
+	school,
+	season,
 	room,
 	onHide,
 }: {
 	row: Row;
+	school: SchoolInfo;
+	season: number;
 	room: number;
 	onHide: () => void;
 }) => (
 	<Modal show onHide={onHide}>
-		<Modal.Header closeButton>
-			{row.firstName} {row.lastName}
-		</Modal.Header>
 		<Modal.Body>
-			<div className="d-grid gap-2">
-				{row.willingAt.map(({ nil, pct }) => (
-					<button
-						key={nil}
-						type="button"
-						className="btn btn-light-bordered d-flex justify-content-between"
-						disabled={
-							nil > room || (row.status === "no" && nil <= (row.offer ?? 0))
-						}
-						onClick={async () => {
-							const result = await act({ type: "pay", pid: row.pid, nil });
-							if (!result.error) {
-								onHide();
-							}
-						}}
-					>
-						<span>{fmtNil(nil)}/yr</span>
-						<span className={willingClass(pct)}>{pct}% willing</span>
-					</button>
-				))}
+			<button
+				type="button"
+				className="btn-close"
+				aria-label="Close"
+				onClick={onHide}
+				style={{ position: "absolute", top: 16, right: 16 }}
+			/>
+			<div className="d-flex gap-2 mb-3" style={widthStyle}>
+				<div
+					style={{ height: 90, width: 60, marginTop: row.imgURL ? 0 : -10 }}
+					className="flex-shrink-0 d-flex justify-content-center align-items-center"
+				>
+					<PlayerPicture
+						face={row.face}
+						imgURL={row.imgURL}
+						colors={school.colors}
+						lazy
+					/>
+				</div>
+				<div className="d-flex flex-column justify-content-end">
+					<div className="d-flex flex-wrap gap-2">
+						<h1 className="mb-0 text-nowrap">
+							<a href={helpers.leagueUrl(["player", row.pid])}>{row.name}</a>
+						</h1>
+						<div className="d-flex align-items-center">
+							<Mood
+								defaultType="user"
+								p={row}
+								school={{ abbrev: school.abbrev }}
+							/>
+						</div>
+					</div>
+					<div>
+						{row.age} years old; Overall: {row.ratings.ovr}; Potential:{" "}
+						{row.ratings.pot}
+					</div>
+					<div>
+						Re-signing
+						<HelpPopover className="ms-1">
+							<b>
+								If you don't come to an agreement here, {row.name} will enter
+								the transfer portal.
+							</b>{" "}
+							He'll then be free to sign with any school.
+						</HelpPopover>
+					</div>
+				</div>
+				<div className="ms-auto d-none d-sm-flex flex-column justify-content-end align-items-end text-nowrap">
+					<div>NIL Budget: {fmtNil(school.nilBudget)}</div>
+					<div>Committed: {fmtNil(school.nilCommitted)}</div>
+					<div>NIL Left: {fmtNil(room)}</div>
+				</div>
 			</div>
-			<div className="text-body-secondary small mt-2">
-				{fmtNil(room)} NIL left
+			<div className="list-group" style={widthStyle}>
+				{row.willingAt.map(({ nil, pct }) => {
+					const disabled =
+						nil > room || (row.status === "no" && nil <= (row.offer ?? 0));
+					return (
+						<div
+							key={nil}
+							className={clsx("d-flex align-items-center list-group-item", {
+								"list-group-item-success": nil === row.ask,
+							})}
+						>
+							<div className="flex-grow-1">
+								<b>{fmtNil(nil)}</b>/year for 1 year (through {season + 1}),{" "}
+								{pct}% odds he comes back
+							</div>
+							<button
+								type="button"
+								className={`btn ${disabled ? "btn-secondary" : "btn-success"}`}
+								disabled={disabled}
+								title={nil > room ? "Not enough NIL left" : undefined}
+								onClick={async () => {
+									const result = await act({
+										type: "pay",
+										pid: row.pid,
+										nil,
+									});
+									if (!result.error) {
+										onHide();
+									}
+								}}
+							>
+								Sign
+							</button>
+						</div>
+					);
+				})}
 			</div>
 		</Modal.Body>
 	</Modal>
 );
 
-const statusCell = (row: Row) => {
-	if (row.status === "yes") {
-		return (
-			<span className="text-success fw-bold text-nowrap">
-				Back ({fmtNil(row.offer ?? row.ask)})
-			</span>
-		);
-	}
-	if (row.status === "no") {
-		return <span className="text-danger fw-bold">Refused</span>;
-	}
-	if (row.status === "walk") {
-		return <span className="text-body-secondary">Leaving</span>;
-	}
-	return null;
-};
-
 const StayOrLeave = (props: Props) => {
-	const [payPid, setPayPid] = useState<number | undefined>();
-	const { school, players, open, portalOpen } = props;
+	const [negotiatePid, setNegotiatePid] = useState<number | undefined>();
+	const { school, players, open, portalOpen, season } = props;
 
 	if (!school) {
 		return (
@@ -114,168 +171,223 @@ const StayOrLeave = (props: Props) => {
 	}
 
 	const room = school.nilBudget - school.nilCommitted;
-	const payRow = players.find((row) => row.pid === payPid);
-	const undecided = players.filter((row) => row.status === undefined);
+	const negotiateRow = players.find((row) => row.pid === negotiatePid);
+	const unsigned = players.filter((row) => row.status === undefined);
+	const sumAsks = unsigned.reduce((sum, row) => sum + row.ask, 0);
+	const hasDeclared = players.some((row) => row.declared);
 
-	const cols: Col[] = [
-		{ title: "Name", sortType: "name" },
-		{ title: "Pos" },
-		{ title: "Yr", desc: "Class next season" },
-		{ title: "Ovr", sortSequence: ["desc", "asc"], sortType: "number" },
-		{ title: "Pot", sortSequence: ["desc", "asc"], sortType: "number" },
+	const cols = getCols(
+		[
+			"Name",
+			"Pos",
+			"Age",
+			"Ovr",
+			"Pot",
+			"stat:yearsWithTeam",
+			"stat:min",
+			"stat:pts",
+			"stat:trb",
+			"stat:ast",
+			"stat:per",
+			"Acquired",
+			"Mood",
+			"Old Salary",
+			"Asking For",
+			"Exp",
+			"Actions",
+		],
 		{
-			title: "Willing",
-			desc: "Chance he comes back if you pay his ask",
-			sortSequence: ["desc", "asc"],
-			sortType: "number",
+			"Old Salary": { title: "Old NIL", desc: "NIL this season" },
+			"Asking For": { desc: "NIL for next season" },
+			Exp: { title: "Yr", desc: "Class next season", sortType: undefined },
+			Actions: { width: "1px" },
 		},
-		{
-			title: "Asking For",
-			desc: "NIL a year for next season",
-			sortSequence: ["desc", "asc"],
-			sortType: "number",
-		},
-		{ title: "", noSearch: true, sortSequence: [] },
-		{ title: "MIN", sortSequence: ["desc", "asc"], sortType: "number" },
-		{ title: "PTS", sortSequence: ["desc", "asc"], sortType: "number" },
-		{ title: "TRB", sortSequence: ["desc", "asc"], sortType: "number" },
-		{ title: "AST", sortSequence: ["desc", "asc"], sortType: "number" },
-		{
-			title: "NIL",
-			desc: "NIL this season",
-			sortSequence: ["desc", "asc"],
-			sortType: "number",
-		},
-		{ title: "Why", noSearch: true },
-	];
+	);
 
-	// What a coach decides with first, for phones: the player, how good he
-	// is, whether he'd come back and for how much, and the buttons.
-	const ORDER = [0, 3, 5, 6, 7, 1, 2, 4, 8, 9, 10, 11, 12, 13];
-	const rows: DataTableRow<"player">[] = players.map((row) => ({
-		key: row.pid,
-		metadata: {
-			type: "player",
-			pid: row.pid,
-			season: props.season,
-			playoffs: "regularSeason",
-		},
-		classNames: {
-			"table-success": row.status === "yes",
-			"table-danger": row.status === "no",
-		},
-		data: ((cells) => ORDER.map((i) => cells[i]))([
-			wrappedPlayerNameLabels({
-				pid: row.pid,
-				injury: row.injury,
-				skills: row.skills,
-				firstName: row.firstName,
-				lastName: row.lastName,
-			}),
-			row.pos,
-			row.year,
-			row.ovr,
-			row.pot,
-			{
-				value: (
-					<span className={clsx("fw-bold", willingClass(row.willing))}>
-						{row.willing}%
-					</span>
-				),
-				sortValue: row.willing,
-			},
-			{ value: fmtNil(row.ask), sortValue: row.ask },
-			{
-				value:
-					row.status === "yes" ? (
-						statusCell(row)
-					) : (
-						<div className="d-flex align-items-center gap-2 text-nowrap">
-							{statusCell(row)}
+	const rows: DataTableRow<"player">[] = players.map((p) => {
+		let actions;
+		if (p.status === "yes") {
+			actions = (
+				<span className="text-success fw-bold text-nowrap">
+					Signed ({fmtNil(p.offer ?? p.ask)})
+				</span>
+			);
+		} else {
+			actions = (
+				<>
+					{p.status === "no" ? "Refuses!" : null}
+					{p.status === "walk" ? (
+						<span className="text-body-secondary">Released</span>
+					) : null}
+					<button
+						type="button"
+						className="btn btn-light-bordered btn-xs"
+						onClick={() => setNegotiatePid(p.pid)}
+					>
+						Negotiate
+					</button>
+					{p.status === undefined ? (
+						<>
 							<button
 								type="button"
-								className="btn btn-xs btn-primary"
-								onClick={() => setPayPid(row.pid)}
+								className="btn btn-light-bordered btn-xs"
+								disabled={p.ask > room}
+								onClick={() =>
+									void act({ type: "pay", pid: p.pid, nil: p.ask })
+								}
 							>
-								Pay
+								Sign
 							</button>
-							{row.status === undefined ? (
-								<button
-									type="button"
-									className="btn btn-xs btn-light-bordered"
-									onClick={() => void act({ type: "walk", pid: row.pid })}
-								>
-									Let go
-								</button>
-							) : null}
-						</div>
+							<button
+								type="button"
+								className="btn btn-light-bordered btn-xs"
+								onClick={() => void act({ type: "walk", pid: p.pid })}
+							>
+								Release
+							</button>
+						</>
+					) : null}
+				</>
+			);
+		}
+
+		return {
+			key: p.pid,
+			metadata: {
+				type: "player",
+				pid: p.pid,
+				season,
+				playoffs: "regularSeason",
+			},
+			data: [
+				wrappedPlayerNameLabels({
+					pid: p.pid,
+					injury: p.injury,
+					skills: p.ratings.skills,
+					defaultWatch: p.watch,
+					firstName: p.firstName,
+					lastName: p.lastName,
+				}),
+				p.ratings.pos,
+				p.age,
+				p.ratings.ovr,
+				p.ratings.pot,
+				p.stats.yearsWithTeam,
+				helpers.roundStat(p.stats.min, "min"),
+				helpers.roundStat(p.stats.pts, "pts"),
+				helpers.roundStat(p.stats.trb, "trb"),
+				helpers.roundStat(p.stats.ast, "ast"),
+				helpers.roundStat(p.stats.per, "per"),
+				{
+					value: p.acquired,
+					sortValue: p.acquiredSeason,
+				},
+				{
+					...wrappedMood({ defaultType: "user", maxWidth: true, p }),
+					value: (
+						<Mood
+							defaultType="user"
+							maxWidth
+							p={p}
+							school={{ abbrev: school.abbrev }}
+						/>
 					),
-				searchValue: row.status ?? "",
+				},
+				p.nil === undefined
+					? { value: null, classNames: "text-body-secondary" }
+					: {
+							value: fmtNil(p.nil),
+							sortValue: p.nil,
+							classNames: "text-body-secondary",
+						},
+				{ value: fmtNil(p.ask), sortValue: p.ask },
+				p.year,
+				{
+					value: actions,
+					classNames: "d-flex align-items-center gap-2",
+					searchValue: p.status ?? "Negotiate Sign Release",
+				},
+			],
+			classNames: {
+				"table-info": p.declared && p.status === undefined,
+				"table-success": p.status === "yes",
 			},
-			helpers.roundStat(row.min, "min"),
-			helpers.roundStat(row.pts, "pts"),
-			helpers.roundStat(row.trb, "trb"),
-			helpers.roundStat(row.ast, "ast"),
-			{
-				value: row.nil !== undefined ? fmtNil(row.nil) : "",
-				sortValue: row.nil ?? 0,
-			},
-			{
-				value: <span className="text-nowrap">{row.reasons.join(", ")}</span>,
-				sortValue: row.reasons.join(","),
-			},
-		]),
-	}));
+		};
+	});
 
 	return (
 		<>
-			{payRow ? (
-				<PayModal
-					key={payRow.pid}
-					row={payRow}
+			{negotiateRow ? (
+				<NegotiationModal
+					key={negotiateRow.pid}
+					row={negotiateRow}
+					school={school}
+					season={season}
 					room={room}
-					onHide={() => setPayPid(undefined)}
+					onHide={() => setNegotiatePid(undefined)}
 				/>
 			) : null}
-			<p className="mb-3 d-flex flex-wrap align-items-center column-gap-3 row-gap-2">
-				<a
-					href={helpers.leagueUrl(["roster", `${school.abbrev}_${school.tid}`])}
-				>
-					{school.region} {school.name}
-				</a>
-				<span className="text-nowrap">
-					NIL next season: {fmtNil(school.nilCommitted)} of{" "}
-					{fmtNil(school.nilBudget)}
-				</span>
-				<button
-					type="button"
-					className="btn btn-sm btn-primary"
-					disabled={undecided.length === 0}
-					title="Pay every undecided player his ask"
-					onClick={async () => {
-						const result = await act({ type: "payAll" });
-						if (!result.error) {
-							showNotification({
-								type: "success",
-								text: `${result.agreed ?? 0} coming back, ${result.refused ?? 0} refused.`,
-							});
-						}
-					}}
-				>
-					Pay all
-				</button>
+
+			<p>
+				You can pay your returning players before the transfer portal opens. If
+				you do not sign them before then, they will enter the portal and be free
+				to sign with any school.
 			</p>
+
+			<div className="mb-3">
+				You currently have <b>{school.openSpots}</b> open roster spots and{" "}
+				<b className={room > 0 ? "text-success" : undefined}>{fmtNil(room)}</b>{" "}
+				of NIL left. <AdMove pct={school.adMove} />{" "}
+				<HelpPopover title="NIL Budget">
+					Your athletic director's yearly NIL budget for returning players,
+					recruits and transfers: {fmtNil(school.nilBudget)}.
+				</HelpPopover>
+			</div>
+
+			<p>
+				Your unsigned players are asking for a total of <b>{fmtNil(sumAsks)}</b>
+				.
+				{hasDeclared ? (
+					<>
+						{" "}
+						Players who declared for the draft are{" "}
+						<span className="text-info">highlighted in blue</span>.
+					</>
+				) : null}
+			</p>
+
 			{players.length > 0 ? (
-				<DataTable
-					cols={ORDER.map((i) => cols[i]!)}
-					defaultSort={[1, "desc"]}
-					defaultStickyCols={1}
-					name="StayOrLeave"
-					rows={rows}
-				/>
-			) : (
-				<p>Nobody's coming back.</p>
-			)}
+				<div className="d-flex gap-2 mb-3">
+					<button
+						className="btn btn-secondary"
+						disabled={unsigned.length === 0}
+						onClick={async () => {
+							const result = await act({ type: "payAll" });
+							if (!result.error) {
+								showNotification({
+									type: "success",
+									text: `Re-signed ${result.agreed ?? 0} ${helpers.plural("player", result.agreed ?? 0)}${result.refused ? `, ${result.refused} refused` : ""}.`,
+								});
+							}
+						}}
+					>
+						Re-sign all
+					</button>
+				</div>
+			) : null}
+
+			{sumAsks > room ? (
+				<p className="text-danger">
+					You don't have enough NIL to sign all your players.
+				</p>
+			) : null}
+
+			<DataTable
+				cols={cols}
+				defaultSort={[10, "desc"]}
+				name="StayOrLeave"
+				rows={rows}
+			/>
 		</>
 	);
 };

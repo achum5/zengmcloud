@@ -155,3 +155,16 @@ export const NilNegotiation = ({
 		</>
 	);
 };
+
+// How far the athletic director moved the NIL budget for winning (+) or
+// losing (-), in percent.
+export const AdMove = ({ pct }: { pct: number }) =>
+	pct === 0 ? null : (
+		<span
+			className={pct > 0 ? "text-success" : "text-danger"}
+			title="Athletic director: your last seasons against what's expected of a program like yours"
+		>
+			({pct > 0 ? "+" : "-"}
+			{Math.abs(pct)}% for {pct > 0 ? "winning" : "losing"})
+		</span>
+	);

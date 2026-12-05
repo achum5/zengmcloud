@@ -8,7 +8,7 @@ import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
 import { Modal } from "../components/Modal.tsx";
 import { Height } from "../components/Height.tsx";
-import { fmtNil, fmtRange, Stars } from "../components/CollegeNil.tsx";
+import { AdMove, fmtNil, fmtRange, Stars } from "../components/CollegeNil.tsx";
 import type {
 	RecruitPriority,
 	RecruitPromise,
@@ -532,7 +532,8 @@ const RecruitingSchool = (props: Props) => {
 					{portal ? "Transfers" : "Commits"}: {commits.length}
 				</span>
 				<span className="text-nowrap">
-					NIL: {fmtNil(nilLeft)} left of {fmtNil(school.nilBudget)}
+					NIL: {fmtNil(nilLeft)} left of {fmtNil(school.nilBudget)}{" "}
+					<AdMove pct={school.adMove} />
 				</span>
 				<span className="text-nowrap">
 					Visits: {school.visitsUsed} of {school.visitsMax}

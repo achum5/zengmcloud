@@ -131,6 +131,8 @@ type Props = {
 		tid: number;
 	};
 	defaultType: "user" | "current";
+	// A college player's mood about coming back to the school you coach.
+	school?: { abbrev: string };
 };
 
 const MoodTextRow = ({ amount, text }: { amount: number; text: string }) => {
@@ -142,7 +144,13 @@ const MoodTextRow = ({ amount, text }: { amount: number; text: string }) => {
 	);
 };
 
-export const Mood = ({ className, defaultType, maxWidth, p }: Props) => {
+export const Mood = ({
+	className,
+	defaultType,
+	maxWidth,
+	p,
+	school,
+}: Props) => {
 	const { gender, teamInfoCache, userTid } = useLocal([
 		"gender",
 		"teamInfoCache",
@@ -177,7 +185,9 @@ export const Mood = ({ className, defaultType, maxWidth, p }: Props) => {
 	const id = `mood-popover-${p.pid}`;
 
 	let signText;
-	if (type === "user") {
+	if (school) {
+		signText = "come back";
+	} else if (type === "user") {
 		if (p.tid === userTid) {
 			signText = "re-sign with you";
 		} else {
@@ -217,7 +227,7 @@ export const Mood = ({ className, defaultType, maxWidth, p }: Props) => {
 								setType("user");
 							}}
 						>
-							{teamInfoCache[userTid]?.abbrev}
+							{school?.abbrev ?? teamInfoCache[userTid]?.abbrev}
 						</button>
 					</li>
 					{canShowCurrent ? (

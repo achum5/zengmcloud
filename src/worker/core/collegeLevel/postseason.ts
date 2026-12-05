@@ -374,6 +374,12 @@ const makeConfTourneys = async (
 		if (teams.length === 0) {
 			continue;
 		}
+		// Kept on the season rows, so a past season's bracket can be put
+		// back together (views/collegeTournament.ts).
+		for (const [i, ss] of teams.entries()) {
+			ss.confSeed = i + 1;
+			await idb.cache.schoolSeasons.put(ss);
+		}
 		const bracket: CollegeBracket = {
 			id: `conf-${conf.cid}`,
 			kind: "confTourney",
