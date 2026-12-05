@@ -20,9 +20,22 @@ import { isCurrentSeasonComplete } from "../../common/seasons.ts";
 import { player, team } from "../core/index.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import { PHASE } from "../../common/constants.ts";
+import {
+	collegeSeasonSummary,
+	lastCompleteCollegeSeason,
+} from "./collegeAwardsPages.ts";
 
 const processInputs = (params: RouteParams<"history">) => {
 	let season = validateSeason(params.season);
+
+	// The college level (collegeAwardsPages.ts): a season is over once its
+	// national title game has been played.
+	if (params.type === "college" && g.get("collegeLevel")) {
+		return {
+			college: true,
+			season,
+		};
+	}
 
 	// If playoffs aren't over, season awards haven't been set, so view last season by default
 	if (
@@ -33,6 +46,7 @@ const processInputs = (params: RouteParams<"history">) => {
 	}
 
 	return {
+		college: false,
 		season,
 	};
 };
@@ -46,6 +60,22 @@ export default defineView({
 	id: "history",
 	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
+		if (inputs.college) {
+			if (
+				updateEvents.has("firstRun") ||
+				updateEvents.has("newPhase") ||
+				updateEvents.has("gameSim") ||
+				prevInputs?.season !== inputs.season ||
+				prevInputs.college !== inputs.college
+			) {
+				const season = Math.min(
+					inputs.season,
+					await lastCompleteCollegeSeason(),
+				);
+				return (await collegeSeasonSummary(season)) as never;
+			}
+			return;
+		}
 		// (Not this season while the game whose tip-off ended it is still being
 		// played live: its awards wait for that game's final - see
 		// util/liveGameGate.ts.)
@@ -70,6 +100,7 @@ export default defineView({
 
 				// https://stackoverflow.com/a/59923262/786644
 				const returnValue = {
+					college: false,
 					invalidSeason: true as const,
 					season,
 				};
@@ -299,6 +330,7 @@ export default defineView({
 
 			return {
 				awards: awardsAugmented,
+				college: false,
 				champ,
 				confs: g.get("confs", season),
 				invalidSeason: false as const,

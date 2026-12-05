@@ -10,6 +10,10 @@ import { helpers } from "../util/helpers.ts";
 import React from "react";
 import { showStatsByType } from "../../common/awards.ts";
 import { getCol } from "../../common/getCol.ts";
+import { schoolTid } from "../../common/college.ts";
+
+// The college level (collegeAwardsPages.ts): the schools' season.
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 
 type ActualProps = Exclude<
 	View<"history">,
@@ -159,6 +163,7 @@ const splitTeamAwards = <T extends { numTeams: number }>(teamAwards: T[]) => {
 
 const History = (props: View<"history">) => {
 	const { invalidSeason, season } = props;
+	const collegeLevel = props.college;
 
 	useTitleBar({
 		title: "Season Summary",
@@ -168,14 +173,23 @@ const History = (props: View<"history">) => {
 			fields: [
 				{
 					key: "season",
-					options: { type: "seasons", completedOnly: true },
+					options: { type: "seasons", completedOnly: !collegeLevel },
 					value: season,
 				},
+				...(collegeLevel
+					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					: []),
 			],
 			view: "history",
 		},
 	});
-	const { college, userTid } = useLocal(["college", "userTid"]);
+	const local = useLocal(["college", "userSid", "userTid"]);
+	const college = local.college || collegeLevel;
+	const userTid = collegeLevel
+		? local.userSid === undefined
+			? -1
+			: schoolTid(local.userSid)
+		: local.userTid;
 
 	if (invalidSeason) {
 		return (
@@ -196,9 +210,66 @@ const History = (props: View<"history">) => {
 
 	const bestRecordConfs = Array.from(awards.bestRecordConfs.entries());
 
+	// (In college, the national awards come right under the champion, ahead
+	// of every conference's best record.)
+	const bestRecordBlock = (
+		<>
+			<h2>{collegeLevel ? "Best Conference Record" : "Best Record"}</h2>
+			{bestRecordConfs.map(([cid, t]) =>
+				t ? (
+					<div key={cid} className="mb-3">
+						{bestRecordConfs.length === 1 ? null : (
+							<div>{confs[cid]?.name}:</div>
+						)}
+						<span className={t.tid === userTid ? "table-info" : undefined}>
+							<a
+								href={helpers.leagueUrl([
+									"roster",
+									`${t.seasonAttrs.abbrev}_${t.tid}`,
+									season,
+								])}
+							>
+								{t.seasonAttrs.region} {t.seasonAttrs.name}
+							</a>{" "}
+							({helpers.formatRecord(t.seasonAttrs)})
+						</span>
+						<br />
+					</div>
+				) : null,
+			)}
+		</>
+	);
+	const individualAwardsBlock = (
+		<>
+			{awards.individualAwards.map((award, i) => {
+				return (
+					<React.Fragment key={i}>
+						<h2>{award.name}</h2>
+						<div className="mb-3">
+							{award.winner ? (
+								<Winner
+									award={award}
+									p={award.winner}
+									season={awards.season}
+									userTid={userTid}
+								/>
+							) : (
+								NO_WINNER
+							)}
+						</div>
+					</React.Fragment>
+				);
+			})}
+		</>
+	);
+
 	return (
 		<>
-			<MoreLinks type="awards" page="history" season={season} />
+			{collegeLevel ? (
+				<MoreLinks type="league" page="history" college />
+			) : (
+				<MoreLinks type="awards" page="history" season={season} />
+			)}
 
 			<div className="row">
 				<div className="col-md-3 col-sm-4 col-12">
@@ -226,7 +297,13 @@ const History = (props: View<"history">) => {
 											</b>
 										</span>
 										<br />
-										<a href={helpers.leagueUrl(["playoffs", season])}>
+										<a
+											href={helpers.leagueUrl(
+												collegeLevel
+													? ["playoffs", season, "college"]
+													: ["playoffs", season],
+											)}
+										>
 											{college ? "Tournament bracket" : "Playoff bracket"}
 										</a>
 									</div>
@@ -264,52 +341,10 @@ const History = (props: View<"history">) => {
 							) : (
 								<div className="mb-3">{NO_WINNER}</div>
 							)}
-							<h2>Best Record</h2>
-							{bestRecordConfs.map(([cid, t]) =>
-								t ? (
-									<div key={cid} className="mb-3">
-										{bestRecordConfs.length === 1 ? null : (
-											<div>{confs[cid]?.name}:</div>
-										)}
-										<span
-											className={t.tid === userTid ? "table-info" : undefined}
-										>
-											<a
-												href={helpers.leagueUrl([
-													"roster",
-													`${t.seasonAttrs.abbrev}_${t.tid}`,
-													season,
-												])}
-											>
-												{t.seasonAttrs.region} {t.seasonAttrs.name}
-											</a>{" "}
-											({helpers.formatRecord(t.seasonAttrs)})
-										</span>
-										<br />
-									</div>
-								) : null,
-							)}
+							{collegeLevel ? individualAwardsBlock : bestRecordBlock}
 						</div>
 						<div className="col-sm-12 col-6">
-							{awards.individualAwards.map((award, i) => {
-								return (
-									<React.Fragment key={i}>
-										<h2>{award.name}</h2>
-										<div className="mb-3">
-											{award.winner ? (
-												<Winner
-													award={award}
-													p={award.winner}
-													season={awards.season}
-													userTid={userTid}
-												/>
-											) : (
-												NO_WINNER
-											)}
-										</div>
-									</React.Fragment>
-								);
-							})}
+							{collegeLevel ? bestRecordBlock : individualAwardsBlock}
 						</div>
 					</div>
 				</div>
@@ -337,44 +372,50 @@ const History = (props: View<"history">) => {
 						);
 					})}
 				</div>
-				<div className="col-xl-5 col-md-3 col-sm-12">
-					<RetiredPlayers
-						retiredPlayers={retiredPlayers}
-						retiredStat={retiredStat}
-						season={season}
-						userTid={userTid}
-					/>
-				</div>
+				{collegeLevel ? null : (
+					<div className="col-xl-5 col-md-3 col-sm-12">
+						<RetiredPlayers
+							retiredPlayers={retiredPlayers}
+							retiredStat={retiredStat}
+							season={season}
+							userTid={userTid}
+						/>
+					</div>
+				)}
 			</div>
 
-			{/* Every recap pass takes itself off the page once the season is fully
+			{collegeLevel ? null : (
+				<>
+					{/* Every recap pass takes itself off the page once the season is fully
 			    written, so a year with nothing here is a year that's done. They
 			    share one flex row rather than a fixed two-column grid, since any
 			    of them can be absent and a grid would leave holes where they
 			    were. */}
-			<div className="d-flex flex-wrap gap-4 mt-1">
-				<SeasonRecap season={season} heading="Team Recaps (AI)" />
+					<div className="d-flex flex-wrap gap-4 mt-1">
+						<SeasonRecap season={season} heading="Team Recaps (AI)" />
 
-				<PlayerRecaps
-					season={season}
-					filter="players"
-					heading="Player Season Recaps (AI)"
-				/>
+						<PlayerRecaps
+							season={season}
+							filter="players"
+							heading="Player Season Recaps (AI)"
+						/>
 
-				{/* This season's own draft class is written up on the Draft History
+						{/* This season's own draft class is written up on the Draft History
 				    page instead, and only once the draft has been run. */}
 
-				{/* Next year's draft class, run separately: no stats, no season to
+						{/* Next year's draft class, run separately: no stats, no season to
 				    recap, and a scouting report is a different piece of writing from
 				    a season recap. Absent when there's no class to scout. */}
-				<PlayerRecaps
-					season={season}
-					filter="prospects"
-					heading="Draft Prospect Reports (AI)"
-				/>
-			</div>
+						<PlayerRecaps
+							season={season}
+							filter="prospects"
+							heading="Draft Prospect Reports (AI)"
+						/>
+					</div>
 
-			<SeasonReviewButton season={season} />
+					<SeasonReviewButton season={season} />
+				</>
+			)}
 		</>
 	);
 };

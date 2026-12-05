@@ -1,3 +1,4 @@
+import { addCollegeMop, doCollegeAwards } from "./awards.ts";
 import { decodeBoxPlayer } from "../../../common/collegeBox.ts";
 import type {
 	BracketGame,
@@ -683,9 +684,20 @@ const gameScore = (p: ReturnType<typeof decodeBoxPlayer>) =>
 	0.4 * p.pf -
 	p.tov;
 
-// The champion's best player over the bracket's games.
+// The champion's best player over the bracket's games, and his numbers a
+// game there.
 const pickMvp = async (bracket: CollegeBracket, champion: number) => {
-	const totals = new Map<number, { name: string; total: number }>();
+	const totals = new Map<
+		number,
+		{
+			name: string;
+			total: number;
+			gp: number;
+			pts: number;
+			trb: number;
+			ast: number;
+		}
+	>();
 	for (const round of bracket.rounds) {
 		for (const game of round) {
 			if (game.gid === undefined) {
@@ -695,16 +707,39 @@ const pickMvp = async (bracket: CollegeBracket, champion: number) => {
 			const team = played?.teams.find((t) => t.sid === champion);
 			for (const row of team?.players ?? []) {
 				const p = decodeBoxPlayer(row);
-				const entry = totals.get(p.pid) ?? { name: p.name, total: 0 };
+				const entry = totals.get(p.pid) ?? {
+					name: p.name,
+					total: 0,
+					gp: 0,
+					pts: 0,
+					trb: 0,
+					ast: 0,
+				};
 				entry.total += gameScore(p);
+				if (p.min > 0) {
+					entry.gp += 1;
+				}
+				entry.pts += p.pts;
+				entry.trb += p.orb + p.drb;
+				entry.ast += p.ast;
 				totals.set(p.pid, entry);
 			}
 		}
 	}
-	let best: { pid: number; name: string; total: number } | undefined;
-	for (const [pid, { name, total }] of totals) {
-		if (!best || total > best.total) {
-			best = { pid, name, total };
+	let best:
+		| {
+				pid: number;
+				name: string;
+				total: number;
+				gp: number;
+				pts: number;
+				trb: number;
+				ast: number;
+		  }
+		| undefined;
+	for (const [pid, entry] of totals) {
+		if (!best || entry.total > best.total) {
+			best = { pid, ...entry };
 		}
 	}
 	return best;
@@ -734,6 +769,17 @@ const finishBracket = async (bracket: CollegeBracket, season: number) => {
 	if (p) {
 		p.awards.push({ season, type: awardName(bracket) });
 		await idb.cache.players.put(p);
+	}
+	if (bracket.kind === "ncaa") {
+		const gp = Math.max(1, best.gp);
+		await addCollegeMop(season, {
+			pid: best.pid,
+			sid: bracket.champion!,
+			score: best.total,
+			pts: best.pts / gp,
+			trb: best.trb / gp,
+			ast: best.ast / gp,
+		});
 	}
 };
 
@@ -890,6 +936,9 @@ export const advancePostseason = async () => {
 
 	const confBrackets = state.brackets.filter((b) => b.kind === "confTourney");
 	if (confBrackets.length === 0 && (await regularSeasonOver(state))) {
+		// The season's awards, as the real ones come out before the
+		// tournaments (awards.ts).
+		await doCollegeAwards(season);
 		const scores = await selectionScores(season);
 		state.brackets.push(...(await makeConfTourneys(season, scores)));
 		changed = true;

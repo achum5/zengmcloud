@@ -8,6 +8,8 @@ import { PlayersCache } from "../db/PlayersCache.ts";
 import { defineView } from "../util/defineView.ts";
 import { team } from "../core/index.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeHistoryAll } from "./collegeAwardsPages.ts";
 
 const getAbbrev = (
 	tid: number,
@@ -37,12 +39,30 @@ const getAbbrev = (
 	return seasonAttrs.abbrev;
 };
 
+const processInputs = (params: RouteParams<"historyAll">) => ({
+	// The college level (collegeAwardsPages.ts).
+	college: params.type === "college" && !!g.get("collegeLevel"),
+});
+
 export default defineView({
 	id: "historyAll",
-	load: async ({ updateEvents }) => {
+	processInputs,
+	load: async ({ inputs, updateEvents, prevInputs }) => {
+		if (inputs.college) {
+			if (
+				updateEvents.has("firstRun") ||
+				updateEvents.has("newPhase") ||
+				updateEvents.has("gameSim") ||
+				prevInputs?.college !== inputs.college
+			) {
+				return (await collegeHistoryAll()) as never;
+			}
+			return;
+		}
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("liveGames") ||
+			prevInputs?.college !== inputs.college ||
 			(updateEvents.has("newPhase") && g.get("phase") === PHASE.DRAFT_LOTTERY)
 		) {
 			const teams = await team.getFormattedAll({
@@ -354,6 +374,7 @@ export default defineView({
 
 			return {
 				awards: awardTypes,
+				college: false,
 				seasons,
 			};
 		}

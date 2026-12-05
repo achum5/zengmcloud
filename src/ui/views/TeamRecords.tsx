@@ -8,6 +8,21 @@ import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
 import TeamLogoAndName from "../components/TeamLogoAndName.tsx";
 import { useLocal } from "../util/local.ts";
+import { schoolTid } from "../../common/college.ts";
+
+// The college level (collegeAwardsPages.ts): schools, by school or by
+// conference, the national tournament for the playoffs.
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+const COLLEGE_TITLES = {
+	Team: { title: "School" },
+	PlayoffAppearances: {
+		title: "Tourney",
+		desc: "National Tournament Appearances",
+	},
+	Finals: { title: "Title Games", desc: "National Title Game Appearances" },
+	Titles: { desc: "National Championships Won" },
+	BR: { desc: "Best Record in the Country" },
+};
 
 const teamLink = (t: View<"teamRecords">["teams"][number]) => {
 	return {
@@ -34,6 +49,7 @@ const blankIfZero = (x: number) => (x === 0 ? undefined : x);
 const TeamRecords = ({
 	awardTypes,
 	byType,
+	college,
 	filter,
 	teams,
 	ties,
@@ -48,7 +64,11 @@ const TeamRecords = ({
 			fields: [
 				{
 					key: "byType",
-					options: dropdownOptions.teamRecordType,
+					options: college
+						? dropdownOptions.teamRecordType.filter(
+								(option) => option.key !== "by_div",
+							)
+						: dropdownOptions.teamRecordType,
 					value: byType,
 				},
 				{
@@ -56,11 +76,19 @@ const TeamRecords = ({
 					options: dropdownOptions.teamRecordsFilter,
 					value: filter,
 				},
+				...(college
+					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					: []),
 			],
 			view: "teamRecords",
 		},
 	});
-	const { userTid } = useLocal(["userTid"]);
+	const local = useLocal(["userSid", "userTid"]);
+	const userTid = college
+		? local.userSid === undefined
+			? -1
+			: schoolTid(local.userSid)
+		: local.userTid;
 
 	let displayName: string;
 	if (byType === "by_conf") {
@@ -71,42 +99,48 @@ const TeamRecords = ({
 		displayName = "Team";
 	}
 
-	const cols = getCols([
-		...(displayName === "Division" ? ["Conference"] : []),
-		displayName,
-		"Start",
-		"End",
-		"# Seasons",
-		"W",
-		"L",
-		...(otl ? ["OTL"] : []),
-		...(ties ? ["T"] : []),
-		...(usePts ? ["PTS", "PTS%"] : ["%"]),
-		"PlayoffAppearances",
-		"Last",
-		"Finals",
-		"Last",
-		"Titles",
-		"Last",
-		"BR",
-		"BRC",
-		"BRD",
-		...awardTypes.map((award) => {
-			return {
-				desc: award.name,
-				title: award.shortName,
-				sortSequence: ["desc", "asc"] as const,
-				sortType: "number" as const,
-			};
-		}),
-		"AS",
-		"ASMVP",
-	]);
+	const cols = getCols(
+		[
+			...(displayName === "Division" ? ["Conference"] : []),
+			displayName,
+			"Start",
+			"End",
+			"# Seasons",
+			"W",
+			"L",
+			...(otl ? ["OTL"] : []),
+			...(ties ? ["T"] : []),
+			...(usePts ? ["PTS", "PTS%"] : ["%"]),
+			"PlayoffAppearances",
+			"Last",
+			"Finals",
+			"Last",
+			"Titles",
+			"Last",
+			"BR",
+			"BRC",
+			...(college ? [] : ["BRD"]),
+			...awardTypes.map((award) => {
+				return {
+					desc: award.name,
+					title: award.shortName,
+					sortSequence: ["desc", "asc"] as const,
+					sortType: "number" as const,
+				};
+			}),
+			...(college ? [] : ["AS", "ASMVP"]),
+		],
+		college ? COLLEGE_TITLES : {},
+	);
 
 	const lasts = cols.filter((col) => col.title === "Last");
-	lasts[0]!.desc = "Last Playoffs Appearance";
-	lasts[1]!.desc = "Last Finals Appearance";
-	lasts[2]!.desc = "Last Championship";
+	lasts[0]!.desc = college
+		? "Last National Tournament Appearance"
+		: "Last Playoffs Appearance";
+	lasts[1]!.desc = college
+		? "Last National Title Game"
+		: "Last Finals Appearance";
+	lasts[2]!.desc = college ? "Last National Championship" : "Last Championship";
 
 	const rows = teams
 		.filter((t) => showHistorical || !isHistorical(t))
@@ -134,12 +168,13 @@ const TeamRecords = ({
 					t.lastTitle,
 					blankIfZero(t.bestRecord),
 					blankIfZero(t.bestRecordConf),
-					blankIfZero(t.bestRecordDiv),
+					...(college ? [] : [blankIfZero(t.bestRecordDiv)]),
 					...awardTypes.map((award) => {
 						return t.custom[award.shortName];
 					}),
-					blankIfZero(t.allStar),
-					blankIfZero(t.allStarMVP),
+					...(college
+						? []
+						: [blankIfZero(t.allStar), blankIfZero(t.allStarMVP)]),
 				],
 				classNames: {
 					"text-body-secondary": !t.root,
@@ -152,7 +187,7 @@ const TeamRecords = ({
 
 	return (
 		<>
-			<MoreLinks type="league" page="team_records" />
+			<MoreLinks type="league" page="team_records" college={college} />
 
 			{hasHistoricalTeams ? (
 				<button

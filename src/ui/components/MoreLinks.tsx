@@ -50,6 +50,8 @@ const MoreLinksShown = (
 		  }
 		| {
 				type: "league";
+				// The college level's versions of the history pages.
+				college?: boolean;
 		  }
 		| {
 				type: "importExport";
@@ -381,6 +383,18 @@ const MoreLinksShown = (
 		links = [
 			{ url: ["recruiting"], name: "Recruiting" },
 			{ url: ["retention"], name: "Stay or Leave" },
+		];
+	} else if (props.type === "league" && props.college) {
+		links = [
+			{ url: ["history_all", "college"], name: "League History" },
+			{
+				url: ["team_records", "by_team", "all", "college"],
+				name: "Team Records",
+			},
+			{
+				url: ["awards_records", "champion", "college"],
+				name: "Awards Records",
+			},
 		];
 	} else if (props.type === "league") {
 		links = [

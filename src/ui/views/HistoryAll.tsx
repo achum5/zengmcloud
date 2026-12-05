@@ -10,7 +10,10 @@ import {
 } from "../components/PlayerNameLabels.tsx";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import { local, useLocal } from "../util/local.ts";
-import { displaySeed } from "../../common/college.ts";
+import { displaySeed, schoolTid } from "../../common/college.ts";
+
+// The college level (collegeAwardsPages.ts): national champions and awards.
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 
 const awardName = (
 	award: {
@@ -99,13 +102,28 @@ const formatTeam = (
 	};
 };
 
-const HistoryAll = ({ awards, seasons }: View<"historyAll">) => {
-	useTitleBar({ title: "League History" });
-	const { userTid } = useLocal(["userTid"]);
+const HistoryAll = ({ awards, college, seasons }: View<"historyAll">) => {
+	useTitleBar({
+		title: "League History",
+		dropdown: college
+			? {
+					fields: [{ key: "type", options: COLLEGE_TYPE, value: "college" }],
+					view: "historyAll",
+				}
+			: undefined,
+	});
+	const local = useLocal(["userSid", "userTid"]);
+	const userTid = college
+		? local.userSid === undefined
+			? -1
+			: schoolTid(local.userSid)
+		: local.userTid;
 
 	const cols = getCols([
 		"Season",
-		"League Champion",
+		college
+			? { ...getCols(["League Champion"])[0]!, title: "National Champion" }
+			: "League Champion",
 		"Runner Up",
 		...awards.map((award) => {
 			return {
@@ -120,7 +138,13 @@ const HistoryAll = ({ awards, seasons }: View<"historyAll">) => {
 		let seasonLink;
 		if (s.champ) {
 			seasonLink = (
-				<a href={helpers.leagueUrl(["history", s.season])}>{s.season}</a>
+				<a
+					href={helpers.leagueUrl(
+						college ? ["history", s.season, "college"] : ["history", s.season],
+					)}
+				>
+					{s.season}
+				</a>
 			);
 		} else {
 			// This happens if there is missing data, such as from Delete Old Data
@@ -156,7 +180,7 @@ const HistoryAll = ({ awards, seasons }: View<"historyAll">) => {
 
 	return (
 		<>
-			<MoreLinks type="league" page="history_all" />
+			<MoreLinks type="league" page="history_all" college={college} />
 
 			<DataTable
 				cols={cols}

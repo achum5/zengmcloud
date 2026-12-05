@@ -111,6 +111,30 @@ const statsPageUrl = (
 			? helpers.leagueUrl(["power_rankings", season, "college"])
 			: helpers.leagueUrl(["power_rankings", season]);
 	}
+	if (idLoaded === "history") {
+		return toCollege
+			? helpers.leagueUrl(["history", season, "college"])
+			: helpers.leagueUrl(["history", season]);
+	}
+	if (idLoaded === "historyAll") {
+		return helpers.leagueUrl(
+			toCollege ? ["history_all", "college"] : ["history_all"],
+		);
+	}
+	if (idLoaded === "teamRecords") {
+		return helpers.leagueUrl(
+			toCollege
+				? ["team_records", "by_team", "all", "college"]
+				: ["team_records"],
+		);
+	}
+	if (idLoaded === "awardsRecords") {
+		return helpers.leagueUrl(
+			toCollege
+				? ["awards_records", "champion", "college"]
+				: ["awards_records"],
+		);
+	}
 	if (idLoaded === "playoffs") {
 		return toCollege
 			? helpers.leagueUrl(["playoffs", season, "college"])

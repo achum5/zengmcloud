@@ -163,6 +163,12 @@ export interface LeagueDB extends DBSchema {
 			"season, sid": [number, number];
 		};
 	};
+	// Each college season's awards (collegeLevel/awards.ts), keyed by season,
+	// in the shape of the pro awards store's rows (school tids).
+	collegeAwards: {
+		key: number;
+		value: Awards;
+	};
 	// Transparent results of multiplayer free-agency board days (keyed by
 	// `${season}-${daysLeft}`). Synced like any other store.
 	faDayResults: {
@@ -805,6 +811,13 @@ const createCollegeDayIndex = (
 	store.createIndex("season, day", ["season", "day"], { unique: false });
 };
 
+// Each college season's awards.
+const createCollegeAwardsStore = (db: IDBPDatabase<LeagueDB>) => {
+	db.createObjectStore("collegeAwards", {
+		keyPath: "season",
+	});
+};
+
 // The college level's stores (collegeLevel/).
 const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("schools", {
@@ -835,6 +848,7 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	collegeStatsStore.createIndex("season, sid", ["season", "sid"], {
 		unique: false,
 	});
+	createCollegeAwardsStore(db);
 };
 
 // Only players who are still owed money by a team that released them have owedByTids, so this index is only those, which is what payroll needs
@@ -2009,6 +2023,10 @@ const migrate = async ({
 
 	if (oldVersion < 87 && oldVersion >= 83) {
 		createCollegeDayIndex(transaction.objectStore("collegeGames"));
+	}
+
+	if (oldVersion < 88 && oldVersion >= 83) {
+		createCollegeAwardsStore(db);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

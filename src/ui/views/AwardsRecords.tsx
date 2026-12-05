@@ -33,16 +33,23 @@ const formatYearString = (year: YearInfo) => {
 		.join("");
 };
 
+// The college level (collegeAwardsPages.ts).
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+
 const AwardsRecords = ({
 	awardType,
 	awardTypeOptions,
 	awardsRecords,
+	college,
 }: View<"awardsRecords">) => {
 	useTitleBar({
 		title: "Awards Records",
 		dropdown: {
 			fields: [
 				{ key: "awardType", options: awardTypeOptions, value: awardType },
+				...(college
+					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					: []),
 			],
 			view: "awardsRecords",
 		},
@@ -95,7 +102,7 @@ const AwardsRecords = ({
 
 	return (
 		<>
-			<MoreLinks type="league" page="awards_records" />
+			<MoreLinks type="league" page="awards_records" college={college} />
 
 			<DataTable
 				cols={cols}

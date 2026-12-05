@@ -1,3 +1,4 @@
+import { doCollegeAwards } from "./awards.ts";
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
 import { logDeclared } from "./events.ts";
 import { PLAYER } from "../../../common/constants.ts";
@@ -329,6 +330,9 @@ export const collegeSeasonEnd = async () => {
 	// level arrived since.)
 	await gradeSeasons(season);
 	await updatePrestige(season);
+	// (Given when the regular season ended, unless the college level arrived
+	// since - awards.ts.)
+	await doCollegeAwards(season);
 	const schools = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s]),
 	);

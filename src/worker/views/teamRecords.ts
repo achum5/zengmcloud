@@ -5,6 +5,7 @@ import { defineView } from "../util/defineView.ts";
 import { season, team } from "../core/index.ts";
 import { omit, orderBy } from "../../common/utils.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeTeamRecords } from "./collegeAwardsPages.ts";
 
 const processInputs = (params: RouteParams<"teamRecords">) => {
 	const filter: "all" | "your_teams" =
@@ -12,6 +13,8 @@ const processInputs = (params: RouteParams<"teamRecords">) => {
 	return {
 		byType: params.byType ?? "by_team",
 		filter,
+		// The college level (collegeAwardsPages.ts).
+		college: params.type === "college" && !!g.get("collegeLevel"),
 	};
 };
 
@@ -303,12 +306,21 @@ const sumRecordsFor = (
 export default defineView({
 	id: "teamRecords",
 	processInputs,
-	load: async ({ inputs: { byType, filter }, updateEvents, prevInputs }) => {
+	load: async ({
+		inputs: { byType, college, filter },
+		updateEvents,
+		prevInputs,
+	}) => {
 		if (
 			updateEvents.has("firstRun") ||
 			byType !== prevInputs?.byType ||
-			filter !== prevInputs?.filter
+			filter !== prevInputs?.filter ||
+			college !== prevInputs?.college
 		) {
+			if (college) {
+				return (await collegeTeamRecords(byType, filter)) as never;
+			}
+
 			const awards = await idb.merged.awards.getAll();
 			const allStars = await idb.merged.allStars.getAll();
 
@@ -503,6 +515,7 @@ export default defineView({
 			return {
 				awardTypes,
 				byType,
+				college: false,
 				filter,
 				teams,
 				ties: season.hasTies(Infinity) || ties,

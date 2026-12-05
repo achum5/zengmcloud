@@ -1,0 +1,540 @@
+import { schoolTid } from "../../../common/college.ts";
+import { decodeStatsRow } from "../../../common/collegeBox.ts";
+import type {
+	CollegeStatsRow,
+	SchoolSeason,
+} from "../../../common/collegeTypes.ts";
+import { PLAYER } from "../../../common/constants.ts";
+import type {
+	Award,
+	AwardInfoIndividual,
+	AwardInfoTeam,
+	AwardPlayer,
+	Awards,
+} from "../../../common/types.ts";
+import { idb } from "../../db/index.ts";
+import { g } from "../../util/index.ts";
+
+// THE COLLEGE SEASON'S AWARDS (Alex's stage 19 card: BBGM's set under college
+// names, plus each conference's player of the year and all-conference team).
+// Given when the regular season is over, as the real ones are announced
+// before the tournaments; the national tournament's Most Outstanding Player
+// joins them after the title game. Kept in collegeAwards, a row a season in
+// the pro awards store's shape (the winners' tids are their schools'), and on
+// the winners' own award lists under names no pro award has.
+
+type StatLine = ReturnType<typeof decodeStatsRow>;
+
+// College stat lines have no advanced stats to vote on, so: value is a
+// player's efficiency (PER, college average 15) above a replacement level
+// over the minutes he played, per game his school played; worth more in a
+// stronger conference. Winning counts, as it does for BBGM's MVP.
+const REPLACEMENT_PER = 11;
+const TIER_FACTOR: Record<number, number> = { 1: 1, 2: 0.92, 3: 0.82, 4: 0.72 };
+
+const efficiency = (s: StatLine) =>
+	s.pts +
+	s.orb +
+	s.drb +
+	s.ast +
+	s.stl +
+	s.blk -
+	(s.fga - s.fg) -
+	(s.fta - s.ft) -
+	s.tov;
+
+type Candidate = {
+	pid: number;
+	tid: number;
+	cid: number;
+	s: StatLine;
+	freshman: boolean;
+	bench: boolean;
+	// Share of his school's games he played.
+	gpFrac: number;
+	mpg: number;
+	per: number;
+	score: number;
+	defScore: number;
+	mipScore: number | undefined;
+	statOverrides: NonNullable<AwardPlayer["statOverrides"]>;
+};
+
+const perGame = (s: StatLine) => {
+	const gp = Math.max(1, s.gp);
+	return {
+		pts: s.pts / gp,
+		trb: (s.orb + s.drb) / gp,
+		ast: s.ast / gp,
+		blk: s.blk / gp,
+		stl: s.stl / gp,
+	};
+};
+
+export const NATIONAL_AWARDS = {
+	poy: {
+		shortName: "POY",
+		name: "Player of the Year",
+		playerAward: "College Player of the Year",
+	},
+	dpoy: {
+		shortName: "DPOY",
+		name: "Defensive Player of the Year",
+		playerAward: "College Defensive Player of the Year",
+	},
+	foy: {
+		shortName: "FOY",
+		name: "Freshman of the Year",
+		playerAward: "College Freshman of the Year",
+	},
+	smoy: {
+		shortName: "SMOY",
+		name: "Sixth Man of the Year",
+		playerAward: "College Sixth Man of the Year",
+	},
+	mip: {
+		shortName: "MIP",
+		name: "Most Improved Player",
+		playerAward: "College Most Improved Player",
+	},
+	mop: {
+		shortName: "MOP",
+		name: "Most Outstanding Player",
+	},
+	aa: {
+		shortName: "AA",
+		name: "All-America",
+		playerAward: "All-America",
+	},
+	def: {
+		shortName: "DEF",
+		name: "All-Defensive",
+		playerAward: "College All-Defensive",
+	},
+	af: {
+		shortName: "AF",
+		name: "All-Freshman",
+		playerAward: "All-Freshman",
+	},
+	cpoy: {
+		shortName: "CPOY",
+		name: "Player of the Year",
+	},
+	alc: {
+		shortName: "ALC",
+		name: "All-Conference",
+	},
+} as const;
+
+const TEAM_WORDS = ["First", "Second", "Third", "Fourth", "Fifth"];
+
+// The best `n`, best first.
+const top = (
+	candidates: Candidate[],
+	key: (c: Candidate) => number | undefined,
+	n: number,
+) =>
+	candidates
+		.filter((c) => key(c) !== undefined)
+		.sort((a, b) => key(b)! - key(a)! || a.pid - b.pid)
+		.slice(0, n);
+
+const winnerOf = (c: Candidate, score: number): AwardPlayer => ({
+	pid: c.pid,
+	tid: c.tid,
+	statOverrides: { ...c.statOverrides, score },
+});
+
+const individual = (
+	info: { shortName: string; name: string },
+	showStats: "offense" | "defense",
+	candidates: Candidate[],
+	key: (c: Candidate) => number | undefined,
+	extra: Partial<AwardInfoIndividual> = {},
+): AwardInfoIndividual => ({
+	shortName: info.shortName,
+	name: info.name,
+	formula: "",
+	showStats,
+	...extra,
+	winner: top(candidates, key, 5).map((c) => winnerOf(c, key(c)!)),
+});
+
+const teams = (
+	info: { shortName: string; name: string },
+	showStats: "offense" | "defense",
+	numTeams: number,
+	candidates: Candidate[],
+	key: (c: Candidate) => number | undefined,
+	extra: Partial<AwardInfoTeam> = {},
+): AwardInfoTeam => {
+	const best = top(candidates, key, 5 * numTeams);
+	const winner: AwardInfoTeam["winner"] = [];
+	for (let i = 0; i < numTeams; i++) {
+		winner.push(best.slice(5 * i, 5 * i + 5).map((c) => winnerOf(c, key(c)!)));
+	}
+	return {
+		shortName: info.shortName,
+		name: info.name,
+		formula: "",
+		showStats,
+		numTeams,
+		...extra,
+		winner,
+	};
+};
+
+const pct = (won: number, lost: number) =>
+	won + lost > 0 ? won / (won + lost) : 0;
+
+// Rows of a season's stat lines: the cache holds this season's, the
+// database the earlier ones.
+const statRows = async (season: number): Promise<CollegeStatsRow[]> =>
+	season === g.get("season")
+		? idb.cache.collegeStats.getAll()
+		: idb.league.getAllFromIndex(
+				"collegeStats",
+				"season, sid",
+				IDBKeyRange.bound([season], [season, Infinity]),
+			);
+
+// Everyone who played this season, scored for every award.
+export const collegeAwardCandidates = async (
+	season: number,
+	schoolSeasons: SchoolSeason[],
+) => {
+	const rows = await statRows(season);
+	const prevRows = new Map(
+		(await statRows(season - 1)).map((row) => [row.pid, decodeStatsRow(row)]),
+	);
+	const ssBySid = new Map(schoolSeasons.map((ss) => [ss.sid, ss]));
+	const tiers = new Map(
+		(g.get("collegeConfs") ?? []).map((conf) => [conf.cid, conf.tier]),
+	);
+	const year0s = new Map<number, number>();
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	)) {
+		if (p.school) {
+			year0s.set(p.pid, p.school.year0);
+		}
+	}
+
+	const lines = rows.map(decodeStatsRow);
+	let effSum = 0;
+	let minSum = 0;
+	for (const s of lines) {
+		effSum += efficiency(s);
+		minSum += s.min;
+	}
+	const avgEff = minSum > 0 && effSum > 0 ? effSum / minSum : 1;
+	const perOf = (s: StatLine) =>
+		s.min > 0 ? (15 * efficiency(s)) / s.min / avgEff : 0;
+
+	// Points allowed a game, the league's and each school's.
+	let oppPts = 0;
+	let gp = 0;
+	for (const ss of schoolSeasons) {
+		oppPts += ss.oppPts;
+		gp += ss.gp;
+	}
+	const avgOppPts = gp > 0 ? oppPts / gp : 0;
+
+	const candidates: Candidate[] = [];
+	for (const s of lines) {
+		const ss = ssBySid.get(s.sid);
+		if (!ss || ss.gp === 0 || s.gp === 0) {
+			continue;
+		}
+		const gpFrac = s.gp / ss.gp;
+		// Played at least half his school's games, as voters ask.
+		if (gpFrac < 0.5) {
+			continue;
+		}
+		const tier = TIER_FACTOR[tiers.get(ss.cid) ?? 4] ?? 0.72;
+		const per = perOf(s);
+		const mpg = s.min / s.gp;
+		const winp = pct(ss.won, ss.lost);
+		const value = (Math.max(0, per - REPLACEMENT_PER) * s.min) / (40 * ss.gp);
+		const score = (tier * value) / 10 + 0.5 * winp;
+
+		const teamDefense = ss.gp > 0 ? (avgOppPts - ss.oppPts / ss.gp) / 6 : 0;
+		const defScore =
+			mpg >= 15
+				? (tier * (s.blk + 1.3 * s.stl + 0.25 * s.drb)) / ss.gp +
+					teamDefense +
+					1.2 * winp
+				: Number.NEGATIVE_INFINITY;
+
+		const pg = perGame(s);
+		const prev = prevRows.get(s.pid);
+		let mipScore: number | undefined;
+		if (prev && prev.gp >= 10) {
+			const prevPg = perGame(prev);
+			mipScore =
+				pg.pts +
+				pg.trb +
+				pg.ast +
+				per -
+				(prevPg.pts + prevPg.trb + prevPg.ast + perOf(prev));
+		}
+
+		candidates.push({
+			pid: s.pid,
+			tid: schoolTid(s.sid),
+			cid: ss.cid,
+			s,
+			freshman: year0s.get(s.pid) === season,
+			bench: s.gs < s.gp / 2,
+			gpFrac,
+			mpg,
+			per,
+			score,
+			defScore,
+			mipScore,
+			statOverrides: { score, ...pg, per },
+		});
+	}
+	return candidates;
+};
+
+// The best conference record in each conference, and the best record in the
+// country.
+const bestRecords = (schoolSeasons: SchoolSeason[]) => {
+	const order = (rows: SchoolSeason[], conf: boolean) =>
+		rows.toSorted(
+			(a, b) =>
+				(conf ? pct(b.wonConf, b.lostConf) - pct(a.wonConf, a.lostConf) : 0) ||
+				pct(b.won, b.lost) - pct(a.won, a.lost) ||
+				b.won - a.won ||
+				a.sid - b.sid,
+		)[0];
+	const bestRecordConfs: Record<string, number> = {};
+	for (const cid of new Set(schoolSeasons.map((ss) => ss.cid))) {
+		const best = order(
+			schoolSeasons.filter((ss) => ss.cid === cid),
+			true,
+		);
+		if (best) {
+			bestRecordConfs[cid] = schoolTid(best.sid);
+		}
+	}
+	const best = order(schoolSeasons, false);
+	return {
+		bestRecord: best ? schoolTid(best.sid) : -1,
+		bestRecordConfs,
+	};
+};
+
+export const makeCollegeAwards = (
+	season: number,
+	candidates: Candidate[],
+	schoolSeasons: SchoolSeason[],
+): Awards => {
+	const A = NATIONAL_AWARDS;
+	const awards: Award[] = [
+		individual(A.poy, "offense", candidates, (c) => c.score, { actAs: "mvp" }),
+		individual(A.dpoy, "defense", candidates, (c) =>
+			Number.isFinite(c.defScore) ? c.defScore : undefined,
+		),
+		individual(
+			A.foy,
+			"offense",
+			candidates,
+			(c) => (c.freshman ? c.score : undefined),
+			{ rookie: true, actAs: "roy" },
+		),
+		individual(
+			A.smoy,
+			"offense",
+			candidates,
+			(c) => (c.bench ? c.score : undefined),
+			{ bench: true },
+		),
+		individual(A.mip, "offense", candidates, (c) => c.mipScore, { mip: true }),
+		teams(A.aa, "offense", 3, candidates, (c) => c.score),
+		teams(A.def, "defense", 2, candidates, (c) =>
+			Number.isFinite(c.defScore) ? c.defScore : undefined,
+		),
+		teams(
+			A.af,
+			"offense",
+			2,
+			candidates,
+			(c) => (c.freshman ? c.score : undefined),
+			{ rookie: true },
+		),
+	];
+	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
+	for (const conf of confs) {
+		const inConf = candidates.filter((c) => c.cid === conf.cid);
+		if (inConf.length === 0) {
+			continue;
+		}
+		const group = { type: "conf" as const, cid: conf.cid };
+		awards.push(
+			individual(A.cpoy, "offense", inConf, (c) => c.score, { group }),
+		);
+	}
+	for (const conf of confs) {
+		const inConf = candidates.filter((c) => c.cid === conf.cid);
+		if (inConf.length === 0) {
+			continue;
+		}
+		const group = { type: "conf" as const, cid: conf.cid };
+		awards.push(teams(A.alc, "offense", 1, inConf, (c) => c.score, { group }));
+	}
+	return {
+		season,
+		...bestRecords(schoolSeasons),
+		bestRecordDivs: {},
+		awards,
+	};
+};
+
+// What goes on a winner's own award list: names no pro award has.
+export const playerAwardTypes = (award: Award) => {
+	const out: { pid: number; type: string }[] = [];
+	const confAbbrev =
+		award.group?.type === "conf"
+			? (g.get("collegeConfs") ?? []).find(
+					(conf) =>
+						award.group?.type === "conf" && conf.cid === award.group.cid,
+				)?.abbrev
+			: undefined;
+	if (award.numTeams === undefined) {
+		const pid = award.winner[0]?.pid;
+		if (
+			pid === undefined ||
+			award.shortName === NATIONAL_AWARDS.mop.shortName
+		) {
+			return out;
+		}
+		const info = Object.values(NATIONAL_AWARDS).find(
+			(info) => info.shortName === award.shortName,
+		);
+		const type =
+			confAbbrev !== undefined
+				? `${confAbbrev} Player of the Year`
+				: info && "playerAward" in info
+					? info.playerAward
+					: award.name;
+		out.push({ pid, type });
+		return out;
+	}
+	for (const [i, team] of award.winner.entries()) {
+		for (const p of team) {
+			if (p.pid === undefined) {
+				continue;
+			}
+			const info = Object.values(NATIONAL_AWARDS).find(
+				(info) => info.shortName === award.shortName,
+			);
+			const type =
+				confAbbrev !== undefined
+					? `All-${confAbbrev} Team`
+					: `${TEAM_WORDS[i] ?? `${i + 1}th`} Team ${
+							info && "playerAward" in info ? info.playerAward : award.name
+						}`;
+			out.push({ pid: p.pid, type });
+		}
+	}
+	return out;
+};
+
+const getRow = async (season: number) =>
+	(await idb.cache.collegeAwards.get(season)) ??
+	(await idb.league.get("collegeAwards", season));
+
+// The regular season is over: the season's awards. Once a season (the
+// national tournament's MOP may already be there).
+export const doCollegeAwards = async (season: number) => {
+	const existing = await getRow(season);
+	if (
+		existing?.awards.some(
+			(award) => award.shortName !== NATIONAL_AWARDS.mop.shortName,
+		)
+	) {
+		return;
+	}
+	const schoolSeasons = await idb.cache.schoolSeasons.indexGetAll(
+		"schoolSeasonsBySeasonSid",
+		[[season], [season, "Z"]],
+	);
+	const candidates = await collegeAwardCandidates(season, schoolSeasons);
+	if (candidates.length === 0) {
+		return;
+	}
+	const row = makeCollegeAwards(season, candidates, schoolSeasons);
+	if (existing) {
+		row.awards.push(...existing.awards);
+	}
+	await idb.cache.collegeAwards.put(row);
+
+	const byPid = new Map<number, string[]>();
+	for (const award of row.awards) {
+		for (const { pid, type } of playerAwardTypes(award)) {
+			byPid.set(pid, [...(byPid.get(pid) ?? []), type]);
+		}
+	}
+	for (const [pid, types] of byPid) {
+		const p = await idb.cache.players.get(pid);
+		if (!p) {
+			continue;
+		}
+		for (const type of types) {
+			p.awards.push({ season, type });
+		}
+		await idb.cache.players.put(p);
+	}
+};
+
+// The national title game is played: its Most Outstanding Player.
+export const addCollegeMop = async (
+	season: number,
+	mop: {
+		pid: number;
+		sid: number;
+		score: number;
+		pts: number;
+		trb: number;
+		ast: number;
+	},
+) => {
+	const row: Awards = (await getRow(season)) ?? {
+		season,
+		bestRecord: -1,
+		bestRecordConfs: {},
+		bestRecordDivs: {},
+		awards: [],
+	};
+	const award: AwardInfoIndividual = {
+		shortName: NATIONAL_AWARDS.mop.shortName,
+		name: NATIONAL_AWARDS.mop.name,
+		formula: "",
+		showStats: "offense",
+		statRange: -1,
+		winner: [
+			{
+				pid: mop.pid,
+				tid: schoolTid(mop.sid),
+				statOverrides: {
+					score: mop.score,
+					pts: mop.pts,
+					trb: mop.trb,
+					ast: mop.ast,
+				},
+			},
+		],
+	};
+	await idb.cache.collegeAwards.put({
+		...row,
+		awards: [
+			...row.awards.filter(
+				(a) => a.shortName !== NATIONAL_AWARDS.mop.shortName,
+			),
+			award,
+		],
+	});
+};

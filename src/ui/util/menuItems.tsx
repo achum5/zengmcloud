@@ -206,6 +206,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["history_all"],
+				collegePath: ["history_all", "college"],
 				text: "History",
 			},
 			{
@@ -275,6 +276,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["team_records"],
+				collegePath: ["team_records", "by_team", "all", "college"],
 				text: "Team Records",
 			},
 			{
@@ -283,6 +285,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["awards_records"],
+				collegePath: ["awards_records", "champion", "college"],
 				text: "Awards Records",
 			},
 			{

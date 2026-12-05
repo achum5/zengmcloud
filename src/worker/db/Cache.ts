@@ -99,7 +99,8 @@ export type Store =
 	| "schoolSeasons"
 	| "collegeSchedule"
 	| "collegeGames"
-	| "collegeStats";
+	| "collegeStats"
+	| "collegeAwards";
 export type Index =
 	| "draftPicksBySeason"
 	| "draftPicksByTid"
@@ -148,6 +149,7 @@ export const STORES: Store[] = [
 	"collegeSchedule",
 	"collegeGames",
 	"collegeStats",
+	"collegeAwards",
 ];
 const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 
@@ -539,6 +541,12 @@ export const storeInfos: Record<Store, StoreInfo> = {
 			},
 		],
 	},
+	// Like awards: read through idb.merged.
+	collegeAwards: {
+		pk: "season",
+		pkType: "number",
+		autoIncrement: false,
+	},
 	teamStats: {
 		pk: "rid",
 		pkType: "number",
@@ -815,6 +823,8 @@ class Cache {
 		"collegeStatsByPid" | "collegeStatsBySeasonSid"
 	>;
 
+	collegeAwards: StoreAPI<Awards, Awards, number>;
+
 	constructor() {
 		this._status = "empty";
 		this._data = {} as Record<Store, any>;
@@ -861,6 +871,7 @@ class Cache {
 		this.collegeSchedule = new StoreAPI(this, "collegeSchedule");
 		this.collegeGames = new StoreAPI(this, "collegeGames");
 		this.collegeStats = new StoreAPI(this, "collegeStats");
+		this.collegeAwards = new StoreAPI(this, "collegeAwards");
 		this.teamSeasons = new StoreAPI(this, "teamSeasons");
 		this.teamStats = new StoreAPI(this, "teamStats");
 		this.teams = new StoreAPI(this, "teams");

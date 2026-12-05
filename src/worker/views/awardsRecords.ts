@@ -11,10 +11,14 @@ import {
 } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { player } from "../core/index.ts";
+import { g } from "../util/index.ts";
+import { collegeAwardsRecords } from "./collegeAwardsPages.ts";
 
 const processInputs = (params: RouteParams<"awardsRecords">) => {
 	return {
 		awardType: params.awardType ?? "champion",
+		// The college level (collegeAwardsPages.ts).
+		college: params.type === "college" && !!g.get("collegeLevel"),
 	};
 };
 
@@ -173,8 +177,18 @@ export default defineView({
 	processInputs,
 	keepPrevOutput,
 	load: async ({ inputs, updateEvents, prevInputs, prevOutput }) => {
+		if (inputs.college) {
+			if (
+				updateEvents.has("firstRun") ||
+				inputs.awardType !== prevInputs?.awardType ||
+				inputs.college !== prevInputs.college
+			) {
+				return (await collegeAwardsRecords(inputs.awardType)) as never;
+			}
+			return;
+		}
 		let awardTypes: AwardType[];
-		if (!prevOutput.awardTypes) {
+		if (!prevOutput.awardTypes || prevInputs?.college) {
 			const awards = await idb.merged.awards.getAll();
 			awards.reverse();
 			awardTypes = [];
@@ -210,7 +224,8 @@ export default defineView({
 
 		if (
 			updateEvents.has("firstRun") ||
-			inputs.awardType !== prevInputs?.awardType
+			inputs.awardType !== prevInputs?.awardType ||
+			inputs.college !== prevInputs.college
 		) {
 			const formatOptions = {
 				attrs: [
@@ -280,6 +295,7 @@ export default defineView({
 				awardsRecords,
 				awardType,
 				awardTypeOptions,
+				college: false,
 
 				// This is just for prevOutput.awardTypes so it doesn't need to be recomputed every time
 				awardTypes,
