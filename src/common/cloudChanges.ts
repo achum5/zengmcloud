@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1049,
+		date: "2026-12-05",
+		text: "3D games: players' heads are back to their old, bigger size, so their faces read from the broadcast camera again. Necks and long hair are back as they were too.",
+	},
+	{
 		n: 1048,
 		date: "2026-12-05",
 		text: "3D games: players' heads are a little bigger again, about a sixth and a half of their height (they were a seventh), with their hair, beards and faces growing along with them and a slightly fuller neck.",

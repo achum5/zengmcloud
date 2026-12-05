@@ -15029,9 +15029,9 @@ export const CARTOON: Proportions = {
 	foreR: 0.027,
 	hand: 0.036,
 };
-// A BASKETBALL PLAYER: nearer a real one's build. His head, crown to chin,
-// is about a sixth and a half of him - a real man's is an eighth: a little
-// bigger than life, so his face still reads from up in the stands. Every length of him below it is the cartoon's, to the inch:
+// A BASKETBALL PLAYER: nearer a real one's build. His head is a sixth of
+// him, not a fifth - still bigger than life, so his face reads from up in
+// the stands. Every length of him below it is the cartoon's, to the inch:
 // where two men's hands meet, how far he reaches for the rim, where his
 // hands come down on his knees are all set in feet on the floor, and go on
 // being right. Across and through he is as a man measures: about 27% of
@@ -15042,11 +15042,11 @@ export const CARTOON: Proportions = {
 // bigger than headR: crown to chin is 2.45 headR.)
 export const ATHLETE: Proportions = {
 	...CARTOON,
-	// (His neck a little longer under the smaller head - and he stands
-	// some inches under his listed height for it: nothing else of him is
-	// any longer.)
+	// (His neck a little longer under the smaller head - and he stands a
+	// couple of inches under his listed height for it: nothing else of him
+	// is any longer.)
 	neck: 0.056,
-	head: 0.057,
+	head: 0.084,
 	shoulderW: 0.101,
 	depth: 0.104,
 	thighR: 0.047,

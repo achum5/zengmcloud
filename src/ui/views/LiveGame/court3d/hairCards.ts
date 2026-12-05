@@ -31,15 +31,12 @@ const PER = 7;
 // side by side; each mesh, how many cards, rows, across, then its points
 // (seven 16-bit numbers each: the way out of him / 32767, how far off his
 // skull * 64, across the picture and down it / 32767, how far out of his
-// hair / 16384). ("HCD3": how far off his skull * 32 - long hair hanging
-// far down him.)
+// hair / 16384).
 export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
 	const v = new DataView(buf);
-	const magic = buf.byteLength < 8 ? 0 : v.getUint32(0, true);
-	if (magic !== 0x32444348 && magic !== 0x33444348) {
+	if (buf.byteLength < 8 || v.getUint32(0, true) !== 0x32444348) {
 		return;
 	}
-	const off = magic === 0x33444348 ? 32 : 64;
 	const n = v.getUint16(4, true);
 	const tiles = v.getUint16(6, true);
 	let o = 8;
@@ -56,7 +53,7 @@ export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
 			pts[i * PER] = v.getInt16(q, true) / 32767;
 			pts[i * PER + 1] = v.getInt16(q + 2, true) / 32767;
 			pts[i * PER + 2] = v.getInt16(q + 4, true) / 32767;
-			pts[i * PER + 3] = v.getInt16(q + 6, true) / off;
+			pts[i * PER + 3] = v.getInt16(q + 6, true) / 64;
 			pts[i * PER + 4] = v.getInt16(q + 8, true) / 32767;
 			pts[i * PER + 5] = v.getInt16(q + 10, true) / 32767;
 			pts[i * PER + 6] = v.getInt16(q + 12, true) / 16384;
@@ -170,17 +167,17 @@ export const CARD_FILES: Record<
 		lift: [0.04, 0.5],
 	},
 	// (Long: hanging down - tools/hair/groom_long.py.)
-	longHair: { v: 3, atlas: "lock", hang: true },
-	female1: { v: 3, atlas: "lock", hang: true },
-	female2: { v: 3, atlas: "lock", hang: true },
-	female3: { v: 3, atlas: "lock", hang: true, tied: true },
-	female4: { v: 3, atlas: "lock", hang: true },
-	female5: { v: 3, atlas: "lock", hang: true },
-	female6: { v: 3, atlas: "lock", hang: true },
-	female7: { v: 3, atlas: "lock", hang: true },
-	female9: { v: 3, atlas: "lock", hang: true },
-	female10: { v: 3, atlas: "lock", hang: true },
-	female12: { v: 3, atlas: "lock", hang: true },
+	longHair: { v: 4, atlas: "lock", hang: true },
+	female1: { v: 4, atlas: "lock", hang: true },
+	female2: { v: 4, atlas: "lock", hang: true },
+	female3: { v: 4, atlas: "lock", hang: true, tied: true },
+	female4: { v: 4, atlas: "lock", hang: true },
+	female5: { v: 4, atlas: "lock", hang: true },
+	female6: { v: 4, atlas: "lock", hang: true },
+	female7: { v: 4, atlas: "lock", hang: true },
+	female9: { v: 4, atlas: "lock", hang: true },
+	female10: { v: 4, atlas: "lock", hang: true },
+	female12: { v: 4, atlas: "lock", hang: true },
 	female11: { v: 1, atlas: "lock" },
 };
 export const cardsUrl = (id: string, ext: string) =>
