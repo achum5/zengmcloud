@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1053,
+		date: "2026-12-05",
+		text: "If a league sits loading after you tap Play, a Copy log button now shows up on the league list after a few seconds (and on the error page if it fails). Send what it copies to the league's owner so the problem can be found. A league that hits a passing Safari storage hiccup while opening now tries again once by itself.",
+	},
+	{
 		n: 1052,
 		date: "2026-12-05",
 		text: "3D games: more of every game is now played with the moves learned from NBA tracking. Possessions that end in a turnover, a blocked shot, a shooting foul or a foul on the man with the ball used to be acted out by the old scripted plays, which could leave a man wide open under the basket with nobody near him and then have him throw it away. They now play out like every other possession, with the man who blocks, fouls or strips him coming over in time.",

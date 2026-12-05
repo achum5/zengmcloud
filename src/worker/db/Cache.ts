@@ -11,6 +11,7 @@ import {
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
 import { changeTracker } from "./changeTracker.ts";
+import { loadLog } from "../util/loadLog.ts";
 import { g, local, lock, sim } from "../util/index.ts";
 import type {
 	AllStars,
@@ -1248,6 +1249,7 @@ class Cache {
 		}
 
 		for (const store of STORES) {
+			loadLog(`cache ${store}`);
 			if (local.autoSave) {
 				await this._loadStore(store, db.transaction([store]), season2, false);
 			} else if (storeInfos[store].getDataWithAutoSaveDisabled) {

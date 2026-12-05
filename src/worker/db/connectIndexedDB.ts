@@ -6,6 +6,7 @@ import type {
 } from "@dumbmatter/idb";
 import { WEBSITE_ROOT } from "../../common/constants.ts";
 import { logEvent, toUI } from "../util/index.ts";
+import { errorText, loadLog } from "../util/loadLog.ts";
 
 // A transient IndexedDB transaction hiccup: the transaction went INACTIVE
 // before one of its requests could run. WebKit does this under write pressure,
@@ -102,19 +103,31 @@ const connectIndexedDB = async <DBTypes>({
 }) => {
 	const db = await openDB<DBTypes>(name, version, {
 		async upgrade(db, oldVersion, newVersion, transaction) {
+			loadLog(`${name}: upgrade ${oldVersion} -> ${newVersion}`);
+			transaction.addEventListener("complete", () => {
+				loadLog(`${name}: upgrade saved`);
+			});
+			transaction.addEventListener("abort", () => {
+				loadLog(`${name}: upgrade aborted ${errorText(transaction.error)}`);
+			});
 			try {
 				if (oldVersion === 0) {
 					create(db);
 				} else {
 					await migrate({ db, lid, oldVersion, transaction });
 				}
+				loadLog(`${name}: upgrade steps run`);
 			} catch (error) {
+				loadLog(`${name}: upgrade failed ${errorText(error)}`);
 				void toUI("bugsnagNotify", [error]);
 				console.log(error);
 				transaction.abort();
 			}
 		},
-		blocked() {
+		blocked(currentVersion, blockedVersion) {
+			loadLog(
+				`${name}: open blocked by another open copy (version ${currentVersion} -> ${blockedVersion})`,
+			);
 			logEvent({
 				type: "error",
 				text: "Please close any other open tabs.",
@@ -125,6 +138,7 @@ const connectIndexedDB = async <DBTypes>({
 			db.close();
 		},
 		terminated() {
+			loadLog(`${name}: connection terminated by the browser`);
 			logEvent({
 				type: "error",
 				text: "Something bad happened. Please try restarting your browser.",
