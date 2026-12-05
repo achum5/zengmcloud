@@ -407,6 +407,10 @@ const HEAD_REST = (() => {
 // (His neck's piece stops so far short of where his head is, head radii:
 // see meshBody.ts NECK_UNDER.)
 const HEAD_UP = 0.2;
+// (And as big round as his head is drawn - crown to chin 2.45 head radii,
+// brow to back a little under that - not his head's radius alone: so his
+// jaw shades his neck under it as a man's does.)
+const HEAD_ROUND = 1.15;
 export const placeCapsules = (
 	c: Capsules,
 	bones: readonly Posed[],
@@ -423,7 +427,7 @@ export const placeCapsules = (
 		let r = c.r[i]! * (c.girth[k] ? rad : 1) * H;
 		if (k === HEAD_K) {
 			l0 = HEAD_REST * ax * H + headR * HEAD_UP;
-			r = headR;
+			r = headR * HEAD_ROUND;
 		}
 		const o = i * 4;
 		out[o] = fr.h.f + fr.a.f * l0 + fr.f.f * l1 + fr.s.f * l2;

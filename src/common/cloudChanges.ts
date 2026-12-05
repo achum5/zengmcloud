@@ -12,6 +12,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1039,
+		date: "2026-12-05",
+		text: "3D games: players' heads are smaller on their bodies, about a seventh of their height (a real player's is about an eighth), with their hair, beards and faces scaled along with them and a slimmer neck under them. Long hair still falls to the shoulders and down the back.",
+	},
+	{
+		n: 1038,
+		date: "2026-12-05",
+		text: "3D games: 80 more real jerseys (Rockets, Pacers, Clippers, Braves, Lakers and Grizzlies, old and new) now have the neck cut of the real one, measured from photos: shape, depth and trim width. Press Apply Team Info in League Settings to use the new necks.",
+	},
+	{
 		n: 1037,
 		date: "2026-12-05",
 		text: "3D games: long haircuts now have real grown hair that hangs down onto the shoulders and back instead of being painted on: long flowing hair parted in the middle, long curls with a fringe, long waves, a high ponytail, a bob to the jaw with a fringe, a long bob, shoulder-length waves, very long straight hair, hair tucked behind the ears, hair swept over one shoulder, an A-line with a lock over one eye, and a short swept-up cut.",
