@@ -17,7 +17,15 @@ import {
 	PART3D,
 } from "../headGeo.ts";
 import type { GrownEar } from "../hairGrown.ts";
-import { CARD_FILES, cardsThin } from "../hairCards.ts";
+import {
+	CARD_FILES,
+	type CardsLod,
+	cardsLod,
+	cardsThin,
+	forgetCards,
+	type HairCards,
+	loadCards,
+} from "../hairCards.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import {
 	beardDrop,
@@ -40,7 +48,7 @@ import {
 	type CardsGl,
 	cardsDraw,
 	cardsOnto,
-	cardsVaos,
+	cardsVao,
 } from "./hairCards.ts";
 import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
@@ -640,6 +648,8 @@ type Made = {
 	lods: Lod[];
 	// His ear, as his grown hair is cut round it (see hairGrown.ts).
 	ear?: GrownEar;
+	// His hair's finest cards, laid when first wanted (see fineCards).
+	fine?: Fine;
 	// His cap's peak, and his team's logo for its crown (see capGeo.ts).
 	peak?: Lod;
 	crest?: WebGLTexture;
@@ -663,6 +673,62 @@ export type HeadsGl = {
 // (A head not drawn for so many frames is let go - unless its page copy
 // already is: see onCardIn.)
 const KEPT = 600;
+
+// HIS HAIR'S FINEST CARDS ONLY WHILE HE IS SEEN THAT CLOSE. Drawn only
+// with his head some 40 px across or more (see FINER) - a close-up, a
+// replay - they are two thirds of all his hair's: some 0.7 MB a man, 35 MB
+// of a game's heads kept on a phone's card all game, never drawn there at
+// the size its picture is, and counting against what its page may have
+// (see letGoOfPage). So they are laid again, the same, from what they were
+// laid from (see hairCards.ts cardsBuild) the first time he is that close
+// - the next finest drawn in the meantime, while his cut's file comes in -
+// and let go of once he has not been, a while.
+type Fine = {
+	id: string;
+	src: NonNullable<HairCards["src"]>;
+	got?: { vao: WebGLVertexArrayObject; n: number; bufs: WebGLBuffer[] };
+	seen: number;
+};
+// (Let go of after so many draws without them - a minute or so.)
+const FINE_KEPT = 7200;
+// The finest mesh of each cut's file, while any man's are wanted: the
+// rest of the file let go of (see hairCards.ts forgetCards).
+const fineKits = new Map<string, { L?: CardsLod; seen: number }>();
+const fineCards = (gl: WebGL2RenderingContext, h: HeadsGl, f: Fine) => {
+	f.seen = h.frame;
+	if (f.got) {
+		return f.got;
+	}
+	let k = fineKits.get(f.id);
+	if (!k) {
+		const mine: { L?: CardsLod; seen: number } = { seen: h.frame };
+		k = mine;
+		fineKits.set(f.id, mine);
+		void loadCards(f.id).then(
+			(kit) => {
+				mine.L = kit?.lods[0];
+				forgetCards(f.id);
+			},
+			() => undefined,
+		);
+	}
+	k.seen = h.frame;
+	if (!k.L) {
+		return undefined;
+	}
+	const v = cardsVao(gl, cardsLod(f.src.scalp, k.L, f.id, f.src.flip));
+	f.got = v;
+	return v;
+};
+const fineDrop = (gl: WebGL2RenderingContext, f: Fine | undefined) => {
+	if (f?.got) {
+		gl.deleteVertexArray(f.got.vao);
+		for (const b of f.got.bufs) {
+			gl.deleteBuffer(b);
+		}
+		f.got = undefined;
+	}
+};
 
 // HIS HEAD'S PAGE COPY LET GO OF ONCE THE CARD HAS IT: its picture, the
 // fine of it, its meshes - some 50 MB of a game's heads, kept twice over all
@@ -719,6 +785,7 @@ export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 	return prog ? { prog, made: new Map(), frame: 0 } : undefined;
 };
 const drop = (gl: WebGL2RenderingContext, m: Made) => {
+	fineDrop(gl, m.fine);
 	gl.deleteTexture(m.tex);
 	gl.deleteTexture(m.bump);
 	for (const b of m.bufs) {
@@ -813,10 +880,22 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 	for (const mv of masses) {
 		bufs.push(...mv.bufs);
 	}
-	// (Or its cards - see hairCards.ts.)
-	const cardVaos = deep.grown && deep.cards ? cardsVaos(gl, deep.cards) : [];
+	// (Or its cards - see hairCards.ts: the finest of them when first
+	// wanted, if there is a next finest to draw till then - see fineCards.)
+	const fine =
+		deep.grown && deep.cards?.src && deep.cards.lods.length > 2
+			? { id: deep.cards.id, src: deep.cards.src, seen: h.frame }
+			: undefined;
+	const cardVaos =
+		deep.grown && deep.cards
+			? deep.cards.lods.map((l, li) =>
+					fine && li === 0 ? undefined : cardsVao(gl, l),
+				)
+			: [];
 	for (const cv of cardVaos) {
-		bufs.push(...cv.bufs);
+		if (cv) {
+			bufs.push(...cv.bufs);
+		}
 	}
 	const lods = deep.meshes.map((m, li) => {
 		const vao = gl.createVertexArray();
@@ -865,6 +944,7 @@ const make = (gl: WebGL2RenderingContext, h: HeadsGl, deep: HeadDeep): Made => {
 		lods,
 		seen: h.frame,
 		...(ear && { ear }),
+		...(fine && { fine }),
 	};
 	const cap = deep.cap;
 	if (cap) {
@@ -968,7 +1048,12 @@ export const headsDeepDraw = (
 		const li = headLod(head.r, m.lods.length);
 		const lod = m.lods[li]!;
 		const grown = head.deep.grown;
-		if (grown && (lod.hair || lod.cards) && m.ear) {
+		// (His finest cards, or the next finest till they are in.)
+		const lodCards =
+			li === 0 && m.fine
+				? (fineCards(gl, h, m.fine) ?? m.lods[1]?.cards)
+				: lod.cards;
+		if (grown && (lod.hair || lodCards) && m.ear) {
 			if (lod.hair) {
 				hairs.push({
 					head,
@@ -980,14 +1065,14 @@ export const headsDeepDraw = (
 					lod: li,
 				});
 			}
-			if (lod.cards) {
+			if (lodCards) {
 				cards.push({
 					head,
 					id: grown.id,
 					color: grown.color,
 					coil: grown.coil,
-					vao: lod.cards.vao,
-					n: lod.cards.n,
+					vao: lodCards.vao,
+					n: lodCards.n,
 				});
 			}
 			gl.uniform4f(
@@ -995,9 +1080,9 @@ export const headsDeepDraw = (
 				grown.color[0] / 255,
 				grown.color[1] / 255,
 				grown.color[2] / 255,
-				lod.cards ? (cardsThin(grown.id) ? 3 : 2) : 1,
+				lodCards ? (cardsThin(grown.id) ? 3 : 2) : 1,
 			);
-			const kept = lod.cards ? CARD_FILES[grown.id] : undefined;
+			const kept = lodCards ? CARD_FILES[grown.id] : undefined;
 			gl.uniform1f(u("uBare"), kept?.bare ?? 0);
 			const pt = kept?.part;
 			gl.uniform4f(
@@ -1131,6 +1216,16 @@ export const headsDeepDraw = (
 	}
 	gl.bindVertexArray(null);
 	if (h.frame % 120 === 0) {
+		for (const m of h.made.values()) {
+			if (m.fine?.got && h.frame - m.fine.seen > FINE_KEPT) {
+				fineDrop(gl, m.fine);
+			}
+		}
+		for (const [id, k] of fineKits) {
+			if (h.frame - k.seen > FINE_KEPT) {
+				fineKits.delete(id);
+			}
+		}
 		for (const [deep, m] of h.made) {
 			if (h.frame - m.seen > KEPT && onCardIn.get(deep) !== h) {
 				drop(gl, m);

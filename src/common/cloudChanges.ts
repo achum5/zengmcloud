@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1051,
+		date: "2026-12-05",
+		text: "3D games run smoother on phones with 3D Heads on. The finest version of each player's hair, only used in close-ups, is now made when he is first seen that close instead of being kept all game, which gives back about a third of the graphics memory the new hair added. The hair looks exactly the same.",
+	},
+	{
 		n: 1050,
 		date: "2026-12-05",
 		text: "3D games: cutters and big men now catch the ball in stride and go straight up with it, like NBA players on cuts and dump-offs. About one in five shots at the rim is now finished right off the catch (it was almost none), the hands come up for the pass as he goes in, and the defender gets beaten on the cut like he would in a real game.",

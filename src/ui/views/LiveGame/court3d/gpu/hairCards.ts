@@ -245,31 +245,35 @@ const texOf = (gl: WebGL2RenderingContext, c: CardsGl, id: string) => {
 // HIS HAIR'S CARDS, each of its meshes (see hairCards.ts): their points'
 // numbers where the shader takes them (CARD_LOCS, in order).
 export const cardsVaos = (gl: WebGL2RenderingContext, cards: HairCards) =>
-	cards.lods.map((l) => {
-		const vao = gl.createVertexArray();
-		gl.bindVertexArray(vao);
-		const pts = gl.createBuffer();
-		gl.bindBuffer(gl.ARRAY_BUFFER, pts);
-		gl.bufferData(gl.ARRAY_BUFFER, l.points, gl.STATIC_DRAW);
-		// (As hairCards.ts CARD_POINT packs them, in CARD_LOCS's order.)
-		(
-			[
-				[3, gl.FLOAT, false, 0],
-				[4, gl.INT_2_10_10_10_REV, true, 12],
-				[4, gl.INT_2_10_10_10_REV, true, 16],
-				[4, gl.INT_2_10_10_10_REV, true, 20],
-				[4, gl.SHORT, true, 24],
-			] as const
-		).forEach(([size, type, norm, at], loc) => {
-			gl.enableVertexAttribArray(loc);
-			gl.vertexAttribPointer(loc, size, type, norm, CARD_POINT, at);
-		});
-		const idx = gl.createBuffer();
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
-		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l.idx, gl.STATIC_DRAW);
-		gl.bindVertexArray(null);
-		return { vao, n: l.idx.length, bufs: [pts, idx] };
+	cards.lods.map((l) => cardsVao(gl, l));
+export const cardsVao = (
+	gl: WebGL2RenderingContext,
+	l: HairCards["lods"][number],
+) => {
+	const vao = gl.createVertexArray();
+	gl.bindVertexArray(vao);
+	const pts = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, pts);
+	gl.bufferData(gl.ARRAY_BUFFER, l.points, gl.STATIC_DRAW);
+	// (As hairCards.ts CARD_POINT packs them, in CARD_LOCS's order.)
+	(
+		[
+			[3, gl.FLOAT, false, 0],
+			[4, gl.INT_2_10_10_10_REV, true, 12],
+			[4, gl.INT_2_10_10_10_REV, true, 16],
+			[4, gl.INT_2_10_10_10_REV, true, 20],
+			[4, gl.SHORT, true, 24],
+		] as const
+	).forEach(([size, type, norm, at], loc) => {
+		gl.enableVertexAttribArray(loc);
+		gl.vertexAttribPointer(loc, size, type, norm, CARD_POINT, at);
 	});
+	const idx = gl.createBuffer();
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
+	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l.idx, gl.STATIC_DRAW);
+	gl.bindVertexArray(null);
+	return { vao, n: l.idx.length, bufs: [pts, idx] };
+};
 
 // A head's cards to draw: the head, its hair, the mesh of them for the size
 // he is.
