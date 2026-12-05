@@ -1,6 +1,12 @@
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import { PHASE } from "../../common/constants.ts";
+import { PHASE, PLAYER } from "../../common/constants.ts";
+import { isSchoolTid, schoolTid, sidOfTid } from "../../common/college.ts";
+import type { Player } from "../../common/types.ts";
+import { rosterOf } from "../util/rosterOf.ts";
+import { userSidOf } from "../core/collegeLevel/userSidHistory.ts";
+import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
+import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
 import { player, season, team } from "../core/index.ts";
 import { orderBy } from "../../common/utils.ts";
 import { getHistoryTeam } from "./teamHistory.ts";
@@ -8,7 +14,6 @@ import { getPlayoffsByConfBySeason } from "./frivolitiesTeamSeasons.ts";
 import { defineView } from "../util/defineView.ts";
 import { getTeamOvrOverride } from "../util/delayedTeamOvrs.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeNewTeam } from "./collegeNewTeam.ts";
 import { collegeLevelOn } from "../core/collegeLevel/season.ts";
 
 export const getTeamOvr = async (tid: number) => {
@@ -24,24 +29,61 @@ export const getTeamOvr = async (tid: number) => {
 	return team.ovr(players);
 };
 
+// The recruits each school has signed for next season (where a team shows
+// its draft picks), by tid.
+const signedRecruits = async () => {
+	const season = g.get("season");
+	const bySchool = new Map<number, Player[]>();
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.COLLEGE,
+	)) {
+		if (p.school && p.school.exit === undefined && p.school.year0 > season) {
+			const tid = schoolTid(p.school.sid);
+			bySchool.set(tid, [...(bySchool.get(tid) ?? []), p]);
+		}
+	}
+	return (tid: number) =>
+		orderBy(
+			(bySchool.get(tid) ?? []).map((p) => ({
+				pid: p.pid,
+				name: `${p.firstName} ${p.lastName}`,
+				pos: p.ratings.at(-1)?.pos ?? "",
+				stars: p.school?.stars ?? p.collegeStars ?? 0,
+				transfer: (p.school?.from?.length ?? 0) > 0,
+			})),
+			["stars", "name"],
+			["desc", "asc"],
+		);
+};
+
 const addHistoryAndPicksAndPlayers = async <T extends { tid: number }>(
 	teams: T[],
+	// The college level's school picker: schools' seasons are pro rows, the
+	// schools coached from this device the user's, signed recruits where
+	// draft picks go.
+	college = false,
 ) => {
 	const teamsAugmented = [];
 
 	const playoffsByConfBySeason = await getPlayoffsByConfBySeason();
+	const recruitsOf = college ? await signedRecruits() : undefined;
 	for (const t of teams) {
 		const teamSeasons = await idb.merged.teamSeasons.getAll({ tid: t.tid });
 
 		const historyTotal = getHistoryTeam(teamSeasons, playoffsByConfBySeason);
 		const historyUser = getHistoryTeam(
-			teamSeasons.filter(
-				(teamSeason) => g.get("userTid", teamSeason.season) === teamSeason.tid,
+			teamSeasons.filter((teamSeason) =>
+				isSchoolTid(teamSeason.tid)
+					? userSidOf(teamSeason.season) === sidOfTid(teamSeason.tid)
+					: g.get("userTid", teamSeason.season) === teamSeason.tid,
 			),
 			playoffsByConfBySeason,
 		);
 
-		const draftPicksRaw = await idb.merged.draftPicks.getAll({ tid: t.tid });
+		const draftPicksRaw = college
+			? []
+			: await idb.merged.draftPicks.getAll({ tid: t.tid });
 
 		const draftPicks = await Promise.all(
 			draftPicksRaw.map(async (dp) => {
@@ -52,10 +94,8 @@ const addHistoryAndPicksAndPlayers = async <T extends { tid: number }>(
 			}),
 		);
 
-		const playersRaw = await idb.cache.players.indexGetAll(
-			"playersByTid",
-			t.tid,
-		);
+		// (A school's: its players this season.)
+		const playersRaw = await rosterOf(t.tid);
 		const players = orderBy(
 			await player.formatAll(playersRaw, {
 				attrs: ["pid", "firstName", "lastName", "age", "watch", "value"],
@@ -90,11 +130,73 @@ const addHistoryAndPicksAndPlayers = async <T extends { tid: number }>(
 				lastChampionship: historyUser.lastChampionship,
 			},
 			draftPicks,
+			recruits: recruitsOf ? recruitsOf(t.tid) : [],
 			players,
 		});
 	}
 
 	return teamsAugmented;
+};
+
+// The college level's school picker: every school no one in the league
+// coaches, as the pro page shows teams - this season's record and
+// tournament run, its Top 25 rank, prestige (a school's standing, where a
+// team has its population), its history and top players, and the recruits
+// it has signed where a team's draft picks go. No team ratings (schools'
+// are on their own scale) and no rules on when a coach may switch.
+const newSchool = async <
+	T extends {
+		tid: number;
+		region: string;
+		name: string;
+		cid: number;
+		prestige?: number;
+		seasonAttrs: { playoffRoundsWon: number };
+	},
+>(
+	teamsAll: T[],
+	userTid: number | undefined,
+	coached: Set<number>,
+) => {
+	const schoolSeasons = new Map(
+		(await getSchoolSeasons(g.get("season"))).map((ss) => [ss.tid, ss]),
+	);
+	const prestigeRank = new Map(
+		orderBy(teamsAll, (t) => t.prestige ?? 0, "desc").map((t, i) => [
+			t.tid,
+			i + 1,
+		]),
+	);
+	const teams = orderBy(
+		teamsAll.filter((t) => t.tid !== userTid && !coached.has(t.tid)),
+		["region", "name", "tid"],
+	).map((t) => {
+		const ss = schoolSeasons.get(t.tid);
+		return {
+			...t,
+			ovr: 0,
+			ovrDelayed: undefined as number | undefined,
+			prestige: Math.round(t.prestige ?? 0),
+			prestigeRank: prestigeRank.get(t.tid)!,
+			rank: ss?.rank,
+			roundsWonText: ss ? schoolRoundsWonText(ss) : "",
+		};
+	});
+
+	return {
+		college: true as const,
+		confs: (g.get("collegeConfs") ?? []).map((conf) => ({
+			cid: conf.cid,
+			name: conf.name,
+		})),
+		disabled: false,
+		expansion: false,
+		numActiveTeams: teamsAll.length,
+		otherTeamsWantToHire: false,
+		schoolUserTid: userTid,
+		teamOvr: { type: "hidden" as const },
+		teams: await addHistoryAndPicksAndPlayers(teams, true),
+	};
 };
 
 export default defineView({
@@ -104,16 +206,29 @@ export default defineView({
 		college: params.type === "college",
 	}),
 	load: async ({ inputs, updateEvents }) => {
-		if (inputs.college && collegeLevelOn()) {
-			if (
-				updateEvents.has("firstRun") ||
-				updateEvents.has("gameAttributes") ||
-				updateEvents.has("newPhase")
-			) {
-				return { college: true as const, school: await collegeNewTeam() };
-			}
+		// A pro league's college level's school picker: the schools as the
+		// teams (schools read as teams). (365 of them: read again only when
+		// something changes the picture.)
+		const college = inputs.college && collegeLevelOn();
+		if (
+			college &&
+			!updateEvents.has("firstRun") &&
+			!updateEvents.has("gameAttributes") &&
+			!updateEvents.has("newPhase")
+		) {
 			return;
 		}
+		// The school this device's user coaches, and every school someone in
+		// the league coaches (none of them on offer).
+		const userSid = g.get("userSid");
+		const userTid = college
+			? userSid === undefined
+				? undefined
+				: schoolTid(userSid)
+			: g.get("userTid");
+		const coached = new Set(
+			(g.get("collegeUserSids") ?? []).map((sid) => schoolTid(sid)),
+		);
 
 		// When switching teams, the "leagues" update event is sent out, so we want to ignore that because otherwise the UI flickers before redirecting
 		if (!updateEvents.has("leagues")) {
@@ -127,6 +242,7 @@ export default defineView({
 					"imgURLSmall",
 					"cid",
 					"abbrev",
+					"prestige",
 				],
 				seasonAttrs: [
 					"winp",
@@ -141,9 +257,14 @@ export default defineView({
 				season: g.get("season"),
 				active: true,
 				addDummySeason: true,
+				college,
 			});
 
 			const teamsAll = helpers.addPopRank(rawTeams);
+
+			if (college) {
+				return newSchool(teamsAll, userTid, coached);
+			}
 
 			const numActiveTeams = teamsAll.length;
 
@@ -225,6 +346,9 @@ export default defineView({
 
 			const teamsWithOvr = orderedTeams.map((t) => ({
 				...t,
+				// (A school's Top 25 rank and prestige rank.)
+				rank: undefined as number | undefined,
+				prestigeRank: undefined as number | undefined,
 				ovr: 0,
 				roundsWonText: helpers.roundsWonText({
 					playoffRoundsWon: t.seasonAttrs.playoffRoundsWon,
@@ -248,8 +372,8 @@ export default defineView({
 			const finalTeams = await addHistoryAndPicksAndPlayers(teamsWithDelayed);
 
 			return {
-				college: undefined,
-				school: undefined,
+				college: false as const,
+				schoolUserTid: undefined,
 				confs: g.get("confs"),
 				disabled,
 				expansion,

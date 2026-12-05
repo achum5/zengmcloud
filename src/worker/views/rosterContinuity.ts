@@ -3,7 +3,9 @@ import { g, helpers } from "../util/index.ts";
 import { orderBy, range } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeRosterContinuity } from "./collegeFrivolities.ts";
+import { isSchoolTid, schoolTid } from "../../common/college.ts";
+import { getCollegeSeasonPlayers } from "../core/collegeLevel/read.ts";
+import { firstCollegeSeason } from "./collegeStats.ts";
 
 // Range includes both seasonStart and seasonEnd
 export async function* iterateActivePlayersSeasonRange(
@@ -46,10 +48,47 @@ export async function* iterateActivePlayersSeasonRange(
 	}
 }
 
+// The same, for the college level: everyone who played for a school each
+// season (their college rows).
+async function* iterateCollegePlayersSeasonRange(
+	seasonStart: number,
+	seasonEnd: number,
+) {
+	for (let season = seasonStart; season <= seasonEnd; season++) {
+		const players = [
+			...new Map(
+				(await getCollegeSeasonPlayers(season)).map(({ p }) => [p.pid, p]),
+			).values(),
+		];
+		yield { players, season };
+	}
+}
+
+// The college level's teams on the page: one conference's schools (365
+// columns wouldn't fit), the user's by default.
+const collegeTeams = async (cidInput: number | undefined) => {
+	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
+	const schools = await idb.cache.schools.getAll();
+	const userSid = g.get("userSid");
+	const userSchool = schools.find((s) => s.sid === userSid);
+	const cid =
+		cidInput !== undefined && confs.some((conf) => conf.cid === cidInput)
+			? cidInput
+			: (userSchool?.cid ?? confs[0]?.cid ?? 0);
+	const confSchools = schools.filter((s) => s.cid === cid);
+	return {
+		tids: confSchools.map((s) => schoolTid(s.sid)),
+		abbrevs: confSchools.map((s) => s.abbrev),
+		userAbbrev: userSchool?.abbrev ?? "",
+		cid,
+		confs: confs.map((conf) => ({ cid: conf.cid, name: conf.name })),
+	};
+};
+
 export default defineView({
 	id: "rosterContinuity",
 	// The college level: frivolities/roster_continuity/college[/<cid>], one
-	// conference's schools (collegeFrivolities.ts).
+	// conference's schools.
 	processInputs: (params: RouteParams<"rosterContinuity">) => ({
 		college: params.level === "college" && !!g.get("collegeLevel"),
 		cid:
@@ -79,29 +118,43 @@ export default defineView({
 			inputs.college !== prevInputs?.college ||
 			inputs.cid !== prevInputs?.cid
 		) {
-			if (inputs.college) {
-				return collegeRosterContinuity(inputs.cid);
-			}
+			// The teams on the page, by their place in this list (a team's tid,
+			// or a school's).
+			const college = inputs.college
+				? await collegeTeams(inputs.cid)
+				: undefined;
+			const tids = college ? college.tids : range(g.get("numTeams"));
+			const indexOfTid = new Map(tids.map((tid, i) => [tid, i]));
 
 			const seasons: (number | undefined)[][] = [];
 			let prevMinutesAll: Map<number, number>[] | undefined;
 
 			// Start with players who were drafted before startingSeason - would be faster to use draftYear index only
-			for await (const { players, season } of iterateActivePlayersSeasonRange(
-				g.get("startingSeason"),
-				g.get("season"),
-				"all",
-			)) {
+			for await (const { players, season } of college
+				? iterateCollegePlayersSeasonRange(
+						firstCollegeSeason(),
+						g.get("season"),
+					)
+				: iterateActivePlayersSeasonRange(
+						g.get("startingSeason"),
+						g.get("season"),
+						"all",
+					)) {
 				// Can't use idb.merged.players easily because it doesn't elegantly handle when a player plays for two teams in a season
-				const minutesAll = range(g.get("numTeams")).map(
-					() => new Map<number, number>(),
-				);
+				const minutesAll = tids.map(() => new Map<number, number>());
 
 				for (const p of players) {
 					for (const ps of p.stats) {
-						if (ps.season === season && !ps.playoffs && minutesAll[ps.tid]) {
-							const min = minutesAll[ps.tid]!.get(p.pid) ?? 0;
-							minutesAll[ps.tid]!.set(p.pid, min + (ps.min ?? 0));
+						const i = indexOfTid.get(ps.tid);
+						if (
+							ps.season === season &&
+							!ps.playoffs &&
+							i !== undefined &&
+							// (A school's tid only from its college rows.)
+							isSchoolTid(ps.tid) === !!college
+						) {
+							const min = minutesAll[i]!.get(p.pid) ?? 0;
+							minutesAll[i]!.set(p.pid, min + (ps.min ?? 0));
 						}
 					}
 				}
@@ -129,7 +182,7 @@ export default defineView({
 								if (sumMinutesContinuity === 0) {
 									// Is it really 0, or did team not exist for one of these seasons?
 									const teamSeasons = await idb.merged.teamSeasons.getAll({
-										tid: i,
+										tid: tids[i]!,
 										seasons: [season - 1, season],
 									});
 									if (teamSeasons.length < 2) {
@@ -150,7 +203,9 @@ export default defineView({
 				prevMinutesAll = minutesAll;
 			}
 
-			const abbrevs = g.get("teamInfoCache").map((t) => t.abbrev);
+			const abbrevs = college
+				? college.abbrevs
+				: g.get("teamInfoCache").map((t) => t.abbrev);
 
 			// Keep track of tids, sorted alphabetically by abbrev, adding any new ones (again sorted) to the end each year
 			const tidsSorted: number[] = [];
@@ -189,6 +244,17 @@ export default defineView({
 			);
 
 			seasonsSorted.reverse();
+
+			if (college) {
+				return {
+					college: true,
+					abbrevs: abbrevsSorted,
+					seasons: seasonsSorted,
+					userAbbrev: college.userAbbrev,
+					cid: college.cid,
+					confs: college.confs,
+				};
+			}
 
 			return {
 				college: false,

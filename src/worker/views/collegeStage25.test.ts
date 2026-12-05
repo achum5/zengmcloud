@@ -49,10 +49,23 @@ const collegePlayerStats = async ({
 		conditions: {} as any,
 	}))!;
 import playerGameLog, { collegeGameLogSeasons } from "./playerGameLog.ts";
-import {
-	collegeRosterContinuity,
-	collegeTeamSeasons,
-} from "./collegeFrivolities.ts";
+import frivolitiesTeamSeasons from "./frivolitiesTeamSeasons.ts";
+import { keepSchoolSeasonEnd } from "../core/collegeLevel/advStats.ts";
+import rosterContinuity from "./rosterContinuity.ts";
+
+// The pro views, on the college side.
+const runView = async (view: any, inputs: Record<string, unknown>) =>
+	view.load({
+		inputs,
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
+const collegeTeamSeasons = async (type: string): Promise<any> =>
+	runView(frivolitiesTeamSeasons, { type, college: true });
+const collegeRosterContinuity = async (cid: number): Promise<any> =>
+	runView(rosterContinuity, { college: true, cid });
 
 // College stage 25: Career Totals, a player's college Game Log, and the
 // Frivolities team lists + Roster Continuity for schools.
@@ -380,7 +393,7 @@ test("Frivolities: school seasons ranked as the pros' team lists", async () => {
 	g.setWithoutSavingToDB("phase", PHASE.DRAFT);
 	const best = await collegeTeamSeasons("best");
 	assert.deepEqual(
-		best.teamSeasons.map((ts) => ts.abbrev),
+		best.teamSeasons.map((ts: any) => ts.abbrev),
 		["S0", "S2", "S1", "S3"],
 	);
 	assert.strictEqual(
@@ -390,22 +403,24 @@ test("Frivolities: school seasons ranked as the pros' team lists", async () => {
 
 	const champ = await collegeTeamSeasons("worst_champ");
 	assert.deepEqual(
-		champ.teamSeasons.map((ts) => ts.abbrev),
+		champ.teamSeasons.map((ts: any) => ts.abbrev),
 		["S0"],
 	);
 	const finals = await collegeTeamSeasons("worst_finals");
 	assert.deepEqual(
-		finals.teamSeasons.map((ts) => ts.abbrev),
+		finals.teamSeasons.map((ts: any) => ts.abbrev),
 		["S1", "S0"],
 	);
 	const nonTourney = await collegeTeamSeasons("best_non_playoff");
 	assert.deepEqual(
-		nonTourney.teamSeasons.map((ts) => ts.abbrev),
+		nonTourney.teamSeasons.map((ts: any) => ts.abbrev),
 		["S2", "S3"],
 	);
 
-	// The champion's minutes-weighted age.
+	// The champion's minutes-weighted age, kept on its row when the season
+	// ends, as a pro team's.
 	await addSeason();
+	await keepSchoolSeasonEnd(SEASON);
 	const old = await collegeTeamSeasons("old_champ");
 	assert.strictEqual(old.teamSeasons.length, 1);
 	assert.isAbove(old.teamSeasons[0]!.most.avgAge!, 15);
@@ -426,6 +441,9 @@ test("Roster Continuity: a conference's schools, minutes kept from last season",
 	await addLine(2, 0, 30, { min: 10 });
 	await addLine(3, 1, 30, { min: 20 }, SEASON - 1);
 	await addLine(4, 1, 30, { min: 20 });
+	// (Both schools played last season too.)
+	await putLegacySchoolSeason(schoolSeason(0, 20, 10, SEASON - 1));
+	await putLegacySchoolSeason(schoolSeason(1, 20, 10, SEASON - 1));
 
 	const out = await collegeRosterContinuity(0);
 	assert.strictEqual(out.cid, 0);
@@ -433,7 +451,7 @@ test("Roster Continuity: a conference's schools, minutes kept from last season",
 	// Newest season first; seasons before SEASON - 1 had no schools.
 	assert.deepEqual(out.seasons[0], [0.75, 0]);
 	assert.deepEqual(
-		out.confs.map((conf) => conf.cid),
+		out.confs.map((conf: any) => conf.cid),
 		[0, 1],
 	);
 

@@ -14,8 +14,7 @@ import { useLocal } from "../util/local.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
 
-type ProProps = Extract<View<"newTeam">, { school: undefined }>;
-type SchoolProps = NonNullable<View<"newTeam">["school"]>;
+type Props = View<"newTeam">;
 
 const HistoryBlock = ({
 	won,
@@ -28,7 +27,7 @@ const HistoryBlock = ({
 	lastChampionship,
 	school,
 	userOrTotal,
-}: ProProps["teams"][number]["total"] & {
+}: Props["teams"][number]["total"] & {
 	// A school's: the national title game for the finals.
 	school?: boolean;
 	userOrTotal: "user" | "total";
@@ -63,7 +62,7 @@ const PlayerList = ({
 	season,
 }: {
 	challengeNoRatings: boolean;
-	players: ProProps["teams"][number]["players"];
+	players: Props["teams"][number]["players"];
 	season: number;
 }) => {
 	if (players.length === 0) {
@@ -103,151 +102,11 @@ const PlayerList = ({
 	);
 };
 
-// The college level's school picker (worker collegeNewTeam.ts): the same
-// page, the schools as its teams.
-const NewSchool = ({ numSchools, season, teams, userTid }: SchoolProps) => {
-	const { challengeNoRatings } = useLocal(["challengeNoRatings"]);
-	const [tid, setTid] = useState(teams[0]?.tid);
-	const [submitting, setSubmitting] = useState(false);
-
-	if ((tid === undefined || !teams.some((t) => t.tid === tid)) && teams[0]) {
-		setTid(teams[0].tid);
-	}
-
-	useTitleBar({
-		title: userTid === undefined ? "Pick a School" : "Switch School",
-		hideNewWindow: true,
-	});
-
-	const t = teams.find((t) => t.tid === tid);
-
-	const handleNewTeam = async (event: SubmitEvent) => {
-		event.preventDefault();
-		if (!t) {
-			return;
-		}
-		setSubmitting(true);
-		const result = await toWorker("main", "collegeSchoolRecruitAction", {
-			type: "coach",
-			sid: t.tid - SCHOOL_TID_OFFSET,
-		});
-		setSubmitting(false);
-		if (result.error) {
-			showNotification({ type: "error", text: result.error });
-			return;
-		}
-		realtimeUpdate([], helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`]));
-	};
-
-	return (
-		<>
-			{userTid === undefined ? <p>Pick the school you coach.</p> : null}
-
-			<form className="d-flex" onSubmit={handleNewTeam}>
-				<select
-					className="form-select me-2"
-					style={{
-						width: "inherit",
-					}}
-					onChange={(event) =>
-						setTid(Number.parseInt(event.currentTarget.value))
-					}
-					value={tid}
-				>
-					{teams.map((t) => (
-						<option key={t.tid} value={t.tid}>
-							{t.region} {t.name}
-						</option>
-					))}
-				</select>
-
-				<button
-					className="btn btn-primary"
-					disabled={tid === undefined || submitting}
-				>
-					{userTid === undefined ? "Coach This School" : "Switch School"}
-				</button>
-			</form>
-
-			{t ? (
-				<div className="d-flex flex-wrap mt-3 gap-3">
-					{t.imgURL ? (
-						<div className="d-flex flex-column align-items-center gap-4">
-							<div style={{ width: 128 }}>
-								<a href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`])}>
-									<img className="mw-100 mh-100" src={t.imgURL} alt="Logo" />
-								</a>
-							</div>
-						</div>
-					) : null}
-					<div>
-						<h3>School info</h3>
-						<RecordAndPlayoffs
-							abbrev={t.abbrev}
-							tid={t.tid}
-							lost={t.seasonAttrs.lost}
-							season={t.seasonAttrs.season}
-							won={t.seasonAttrs.won}
-							roundsWonText={t.roundsWonText}
-						/>
-						{t.rank !== undefined ? (
-							<>
-								<br />
-								Top 25: #{t.rank}
-							</>
-						) : null}
-						<br />
-						{t.conf}
-						<br />
-						Prestige: {t.prestige} ({helpers.ordinal(t.prestigeRank)} of{" "}
-						{numSchools})<h3 className="mt-4">Program history</h3>
-						<HistoryBlock {...t.total} school userOrTotal="total" />
-						<div className="mt-2">
-							<HistoryBlock {...t.user} school userOrTotal="user" />
-						</div>
-					</div>
-					<div className="d-flex flex-wrap gap-3">
-						<div>
-							<h3>Top players</h3>
-							<PlayerList
-								challengeNoRatings={challengeNoRatings}
-								players={t.players}
-								season={season}
-							/>
-						</div>
-						<div>
-							<h3>Signed recruits</h3>
-							{t.recruits.length === 0 ? (
-								<p>None</p>
-							) : (
-								<ul className="list-unstyled mb-0">
-									{t.recruits.map((p) => (
-										<li key={p.pid}>
-											<a href={helpers.leagueUrl(["player", p.pid])}>
-												{p.name}
-											</a>{" "}
-											{p.pos}
-											{p.transfer ? ", transfer" : `, ${p.stars}-star`}
-										</li>
-									))}
-								</ul>
-							)}
-						</div>
-					</div>
-				</div>
-			) : null}
-		</>
-	);
-};
-
-const NewTeam = (props: View<"newTeam">) =>
-	props.school ? (
-		<NewSchool {...props.school} />
-	) : (
-		<NewTeamPro {...(props as ProProps)} />
-	);
-
-const NewTeamPro = ({
+// The college level's school picker (/new_team/college) is this page too,
+// the schools as its teams.
+const NewTeam = ({
+	college: schools,
+	schoolUserTid,
 	confs,
 	disabled,
 	expansion,
@@ -255,7 +114,7 @@ const NewTeamPro = ({
 	otherTeamsWantToHire,
 	teamOvr,
 	teams,
-}: ProProps) => {
+}: Props) => {
 	const {
 		challengeNoRatings,
 		college,
@@ -288,6 +147,26 @@ const NewTeamPro = ({
 	const handleNewTeam = async (event: SubmitEvent) => {
 		event.preventDefault();
 
+		if (schools) {
+			// Coach the school.
+			const t = teams.find((t) => t.tid === tid);
+			if (!t) {
+				return;
+			}
+			setSubmitting(true);
+			const result = await toWorker("main", "collegeSchoolRecruitAction", {
+				type: "coach",
+				sid: t.tid - SCHOOL_TID_OFFSET,
+			});
+			setSubmitting(false);
+			if (result.error) {
+				showNotification({ type: "error", text: result.error });
+				return;
+			}
+			realtimeUpdate([], helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`]));
+			return;
+		}
+
 		if (tid !== undefined) {
 			setSubmitting(true);
 
@@ -307,7 +186,9 @@ const NewTeamPro = ({
 	};
 
 	let title;
-	if (expansion && disabled) {
+	if (schools) {
+		title = schoolUserTid === undefined ? "Pick a School" : "Switch School";
+	} else if (expansion && disabled) {
 		title = "Pick an Expansion Team";
 	} else if (expansion) {
 		title = "Switch To Expansion Team?";
@@ -319,7 +200,13 @@ const NewTeamPro = ({
 
 	useTitleBar({ title, hideNewWindow: true });
 
-	if (!expansion && !gameOver && !godMode && !otherTeamsWantToHire) {
+	if (
+		!schools &&
+		!expansion &&
+		!gameOver &&
+		!godMode &&
+		!otherTeamsWantToHire
+	) {
 		return (
 			<div>
 				<h2>Error</h2>
@@ -331,7 +218,7 @@ const NewTeamPro = ({
 		);
 	}
 
-	if (phase === PHASE.RESIGN_PLAYERS) {
+	if (!schools && phase === PHASE.RESIGN_PLAYERS) {
 		return (
 			<div>
 				<h2>Error</h2>
@@ -344,7 +231,10 @@ const NewTeamPro = ({
 	}
 
 	let message;
-	if (expansion) {
+	if (schools) {
+		message =
+			schoolUserTid === undefined ? <p>Pick the school you coach.</p> : null;
+	} else if (expansion) {
 		if (disabled) {
 			message = (
 				<p>
@@ -408,7 +298,10 @@ const NewTeamPro = ({
 	}
 
 	let submitText;
-	if (expansion) {
+	if (schools) {
+		submitText =
+			schoolUserTid === undefined ? "Coach This School" : "Switch School";
+	} else if (expansion) {
 		submitText = "Continue With Expansion Draft";
 	} else if (godMode) {
 		submitText = "Switch Team";
@@ -479,7 +372,7 @@ const NewTeamPro = ({
 						</div>
 					) : null}
 					<div>
-						<h3>Team info</h3>
+						<h3>{schools ? "School info" : "Team info"}</h3>
 						{expansion && t.tid !== userTid ? (
 							<>
 								New expansion team!
@@ -497,6 +390,12 @@ const NewTeamPro = ({
 									won={t.seasonAttrs.won}
 									roundsWonText={t.roundsWonText}
 								/>
+								{t.rank !== undefined ? (
+									<>
+										<br />
+										Top 25: #{t.rank}
+									</>
+								) : null}
 								{teamOvr.type === "current" ? (
 									<>
 										<br />
@@ -514,14 +413,27 @@ const NewTeamPro = ({
 							</>
 						)}
 						<br />
-						{confs[t.cid] ? confs[t.cid]!.name : null}
+						{confs.find((conf) => conf.cid === t.cid)?.name ?? null}
 						<br />
-						<PopText tid={tid} teams={teams} numActiveTeams={numActiveTeams} />
+						{schools ? (
+							<>
+								Prestige: {t.prestige} ({helpers.ordinal(t.prestigeRank!)} of{" "}
+								{numActiveTeams})
+							</>
+						) : (
+							<PopText
+								tid={tid}
+								teams={teams}
+								numActiveTeams={numActiveTeams}
+							/>
+						)}
 
-						<h3 className="mt-4">Franchise history</h3>
-						<HistoryBlock {...t.total} userOrTotal="total" />
+						<h3 className="mt-4">
+							{schools ? "Program history" : "Franchise history"}
+						</h3>
+						<HistoryBlock {...t.total} school={schools} userOrTotal="total" />
 						<div className="mt-2">
-							<HistoryBlock {...t.user} userOrTotal="user" />
+							<HistoryBlock {...t.user} school={schools} userOrTotal="user" />
 						</div>
 					</div>
 					<div className="d-flex flex-wrap gap-3">
@@ -533,18 +445,39 @@ const NewTeamPro = ({
 								season={season}
 							/>
 						</div>
-						<div>
-							<h3>Upcoming draft picks</h3>
-							<ul className="list-unstyled mb-0">
-								{t.draftPicks.map((dp, i) => {
-									return (
-										<li key={i}>
-											<SafeHtml dirty={dp.desc} />
-										</li>
-									);
-								})}
-							</ul>
-						</div>
+						{schools ? (
+							<div>
+								<h3>Signed recruits</h3>
+								{t.recruits.length === 0 ? (
+									<p>None</p>
+								) : (
+									<ul className="list-unstyled mb-0">
+										{t.recruits.map((p) => (
+											<li key={p.pid}>
+												<a href={helpers.leagueUrl(["player", p.pid])}>
+													{p.name}
+												</a>{" "}
+												{p.pos}
+												{p.transfer ? ", transfer" : `, ${p.stars}-star`}
+											</li>
+										))}
+									</ul>
+								)}
+							</div>
+						) : (
+							<div>
+								<h3>Upcoming draft picks</h3>
+								<ul className="list-unstyled mb-0">
+									{t.draftPicks.map((dp, i) => {
+										return (
+											<li key={i}>
+												<SafeHtml dirty={dp.desc} />
+											</li>
+										);
+									})}
+								</ul>
+							</div>
+						)}
 					</div>
 				</div>
 			) : null}

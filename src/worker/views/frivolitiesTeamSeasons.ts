@@ -1,4 +1,5 @@
-import { isSchoolTid } from "../../common/college.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { TeamSeason, ByConf } from "../../common/types.ts";
@@ -10,12 +11,16 @@ import { orderBy, type OrderBySortParams } from "../../common/utils.ts";
 import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { teamOvrVisibleForSeason } from "../../common/teamRatings.ts";
-import { collegeTeamSeasons } from "./collegeFrivolities.ts";
+import {
+	SCHOOL_TOURNEY_ROUNDS,
+	schoolRoundsWonText,
+} from "../util/schoolRoundsWon.ts";
 
 const processInputs = (params: RouteParams<"frivolitiesTeamSeasons">) => {
 	return {
 		type: params.type,
-		// School seasons (collegeFrivolities.ts).
+		// School seasons: their rows are pro team season rows (the school's
+		// tid), the national tournament the playoffs.
 		college: params.level === "college" && !!g.get("collegeLevel"),
 	};
 };
@@ -63,16 +68,65 @@ export const getPlayoffsByConfBySeason = async () => {
 	return playoffsByConfBySeason;
 };
 
+// Every team season row of the level: the pros' from the database, or every
+// school's (the season under way's from the cache too).
+async function* teamSeasonRows(college: boolean) {
+	if (college) {
+		yield* await idb.merged.teamSeasons.getAll({ allSchools: true });
+		return;
+	}
+	for await (const { value: ts } of idb.league.transaction("teamSeasons")
+		.store) {
+		// (Schools' seasons are the college side's lists.)
+		if (!isSchoolTid(ts.tid)) {
+			yield ts;
+		}
+	}
+}
+
+// A season's playoffs: the pros', or the national tournament (its round 0
+// holds every school's seed).
+const playoffSeriesOf = async (season: number, college: boolean) =>
+	college
+		? (await idb.merged.playoffSeries.getCollege(season)).find(
+				(row) => row.college.kind === "ncaa",
+			)
+		: await idb.merged.playoffSeries.get(season);
+
+// A team's name and logo the season of the row, or a school's.
+const infoOf = async (ts: TeamSeason) => {
+	if (isSchoolTid(ts.tid)) {
+		const s = await idb.cache.schools.get(sidOfTid(ts.tid));
+		return {
+			abbrev: s?.abbrev ?? "",
+			region: s?.region ?? "",
+			name: s?.name ?? "",
+			imgURL: s ? schoolLogo(s) : undefined,
+			imgURLSmall: s?.imgURLSmall,
+		};
+	}
+	const t = g.get("teamInfoCache")[ts.tid];
+	return {
+		abbrev: ts.abbrev ?? t?.abbrev,
+		region: ts.region ?? t?.region,
+		name: ts.name ?? t?.name,
+		imgURL: ts.imgURL ?? t?.imgURL,
+		imgURLSmall: ts.imgURLSmall ?? t?.imgURLSmall,
+	};
+};
+
 const getMostXTeamSeasons = async ({
 	filter,
 	getValue,
 	after,
 	sortParams,
+	college,
 }: {
 	filter?: (ts: TeamSeason) => boolean;
 	getValue: (ts: TeamSeason, playoffsByConf: ByConf) => Most | undefined;
 	after?: (most: Most) => Promise<Most> | Most;
 	sortParams: OrderBySortParams;
+	college: boolean;
 }) => {
 	const LIMIT = 100;
 	const teamSeasonsAll: (TeamSeason & {
@@ -82,10 +136,9 @@ const getMostXTeamSeasons = async ({
 
 	const playoffsByConfBySeason = await getPlayoffsByConfBySeason();
 
-	for await (const { value: ts } of idb.league.transaction("teamSeasons")
-		.store) {
-		// (Schools' seasons have their own lists, collegeFrivolities.ts.)
-		if (isSchoolTid(ts.tid)) {
+	for await (const ts of teamSeasonRows(college)) {
+		// (A school's row before it has played: not a season.)
+		if (college && ts.won + ts.lost === 0) {
 			continue;
 		}
 		if (filter !== undefined && !filter(ts)) {
@@ -131,12 +184,7 @@ const getMostXTeamSeasons = async ({
 		teamSeasons.push({
 			tid: ts.tid,
 			season: ts.season,
-			abbrev: ts.abbrev ?? g.get("teamInfoCache")[ts.tid]?.abbrev,
-			region: ts.region ?? g.get("teamInfoCache")[ts.tid]?.region,
-			name: ts.name ?? g.get("teamInfoCache")[ts.tid]?.name,
-			imgURL: ts.imgURL ?? g.get("teamInfoCache")[ts.tid]?.imgURL,
-			imgURLSmall:
-				ts.imgURLSmall ?? g.get("teamInfoCache")[ts.tid]?.imgURLSmall,
+			...(await infoOf(ts)),
 			won: ts.won,
 			lost: ts.lost,
 			tied: ts.tied,
@@ -154,9 +202,11 @@ const getMostXTeamSeasons = async ({
 			pts: 0,
 			oppPts: 0,
 			most: after ? await after(ts.most) : ts.most,
-			ovr: teamOvrVisibleForSeason(ratingsSettings, ts.season)
-				? ts.ovrEnd
-				: undefined,
+			// (Schools' ratings are on their own scale: none shown.)
+			ovr:
+				!college && teamOvrVisibleForSeason(ratingsSettings, ts.season)
+					? ts.ovrEnd
+					: undefined,
 		});
 	}
 
@@ -181,7 +231,7 @@ const getMostXTeamSeasons = async ({
 		}
 
 		if (ts.playoffRoundsWon >= 0) {
-			const playoffSeries = await idb.merged.playoffSeries.get(ts.season);
+			const playoffSeries = await playoffSeriesOf(ts.season, college);
 			if (playoffSeries?.series[0]) {
 				const matchups = playoffSeries.series[0];
 				for (const matchup of matchups) {
@@ -206,6 +256,9 @@ const getMostXTeamSeasons = async ({
 };
 
 export const getRoundsWonText = (ts: TeamSeason, playoffsByConf: ByConf) => {
+	if (isSchoolTid(ts.tid)) {
+		return schoolRoundsWonText(ts as any);
+	}
 	const numPlayoffRounds = g.get("numGamesPlayoffSeries", ts.season).length;
 
 	return helpers.roundsWonText({
@@ -221,6 +274,9 @@ const getRoundsWonTextUpper = (ts: TeamSeason, playoffsByConf: ByConf) => {
 
 // 0 = won championship, 1 = lost in finals, 2 = lost in semifinals, etc.
 const getRoundsFromChamipionship = (ts: TeamSeason) => {
+	if (isSchoolTid(ts.tid)) {
+		return SCHOOL_TOURNEY_ROUNDS - ts.playoffRoundsWon;
+	}
 	const numPlayoffRounds = g.get("numGamesPlayoffSeries", ts.season).length;
 
 	return numPlayoffRounds - ts.playoffRoundsWon;
@@ -236,10 +292,6 @@ export default defineView({
 			type !== prevInputs?.type ||
 			college !== prevInputs?.college
 		) {
-			if (college) {
-				return collegeTeamSeasons(type);
-			}
-
 			let filter: Parameters<typeof getMostXTeamSeasons>[0]["filter"];
 			let getValue: Parameters<typeof getMostXTeamSeasons>[0]["getValue"];
 			let after: Parameters<typeof getMostXTeamSeasons>[0]["after"];
@@ -255,15 +307,18 @@ export default defineView({
 			const phase = g.get("phase");
 			const season = g.get("season");
 
-			const pointsFormula = g.get("pointsFormula");
+			const pointsFormula = college ? "" : g.get("pointsFormula");
 			const usePts = pointsFormula !== "";
 
 			const mostValue = (x: any) => x.most.value;
 
 			if (type === "best_non_playoff") {
-				title = "Best Non-Playoff Teams";
-				description =
-					"These are the best seasons from teams that did not make the playoffs.";
+				title = college
+					? "Best Non-Tournament Teams"
+					: "Best Non-Playoff Teams";
+				description = college
+					? "These are the best seasons from schools that did not make the national tournament."
+					: "These are the best seasons from teams that did not make the playoffs.";
 
 				filter = (ts) =>
 					ts.playoffRoundsWon < 0 &&
@@ -276,9 +331,10 @@ export default defineView({
 					["desc", "desc"],
 				];
 			} else if (type === "worst_playoff") {
-				title = "Worst Playoff Teams";
-				description =
-					"These are the worst seasons from teams that somehow made the playoffs.";
+				title = college ? "Worst Tournament Teams" : "Worst Playoff Teams";
+				description = college
+					? "These are the worst seasons from schools that somehow made the national tournament."
+					: "These are the worst seasons from teams that somehow made the playoffs.";
 				extraCols.push(
 					{
 						key: "seed",
@@ -303,9 +359,10 @@ export default defineView({
 					["desc", "asc"],
 				];
 			} else if (type === "worst_finals") {
-				title = "Worst Finals Teams";
-				description =
-					"These are the worst seasons from teams that somehow made the finals.";
+				title = college ? "Worst Title Game Teams" : "Worst Finals Teams";
+				description = college
+					? "These are the worst seasons from schools that somehow made the title game."
+					: "These are the worst seasons from teams that somehow made the finals.";
 				extraCols.push(
 					{
 						key: "seed",
@@ -340,8 +397,7 @@ export default defineView({
 				];
 			} else if (type === "worst_champ") {
 				title = "Worst Championship Teams";
-				description =
-					"These are the worst seasons from teams that somehow won the title.";
+				description = `These are the worst seasons from ${college ? "schools" : "teams"} that somehow won the title.`;
 				extraCols.push({
 					key: "seed",
 					colName: "Seed",
@@ -404,7 +460,7 @@ export default defineView({
 				} Championship Teams`;
 				description = `These are ${
 					type === "old_champ" ? "oldest" : "youngest"
-				} teams that won the title.`;
+				} ${college ? "schools" : "teams"} that won the title.`;
 				extraCols.push(
 					{
 						key: ["most", "avgAge"],
@@ -447,15 +503,16 @@ export default defineView({
 				getValue,
 				after,
 				sortParams,
+				college,
 			});
 
 			return {
-				college: false,
+				college,
 				description,
 				extraCols,
 				teamSeasons,
-				ties: hasTies(Infinity),
-				otl: g.get("otl"),
+				ties: college ? false : hasTies(Infinity),
+				otl: college ? false : g.get("otl"),
 				title,
 				type,
 				usePts,

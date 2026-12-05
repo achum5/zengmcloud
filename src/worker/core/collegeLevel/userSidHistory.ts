@@ -42,3 +42,23 @@ export const userSidIn = (season: number) => {
 	}
 	return history.length > 0 ? sid : g.get("userSid");
 };
+
+// The same, strictly (like g.get("userTid", season) for a team): the school
+// coached at the end of the season, or none - except a league from before the
+// history was kept, whose school now is this season's.
+export const userSidOf = (season: number) => {
+	const history = getUserSidHistory();
+	let sid: number | undefined;
+	let found = false;
+	for (const row of history) {
+		if (row.start <= season) {
+			sid = row.sid;
+			found = true;
+		}
+	}
+	return found
+		? sid
+		: season === g.get("season")
+			? g.get("userSid")
+			: undefined;
+};

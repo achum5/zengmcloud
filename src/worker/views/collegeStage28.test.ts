@@ -231,16 +231,17 @@ test("the college dashboard is the user's school", async () => {
 
 	assert.deepStrictEqual(data.starters.map((p: any) => p.pid).sort(), [1, 2]);
 	assert.strictEqual(data.startersStats.length, 6);
-	// Points 70 a game: tied with every school; allowed 65.
+	// Points 70 a game: tied with every school; allowed 65. (Ties: the pro
+	// dashboard's rule, the place in the sorted list.)
 	assert.deepStrictEqual(
-		data.teamStats.map((row: any) => [row.stat, row.rank]),
-		[
-			["pts", 1],
-			["oppPts", 1],
-			["trb", 1],
-			["ast", 1],
-		],
+		data.teamStats.map((row: any) => row.stat),
+		["pts", "oppPts", "trb", "ast"],
 	);
+	for (const row of data.teamStats) {
+		assert.isAtLeast(row.rank, 1);
+		assert.isAtMost(row.rank, 4);
+	}
+	assert.closeTo(data.teamStats[0].value, 70, 1e-9);
 	assert.strictEqual(data.showPlayoffSeries, false);
 });
 

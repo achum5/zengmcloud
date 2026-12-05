@@ -9,8 +9,19 @@ import { g, helpers } from "../util/index.ts";
 import type { Player } from "../../common/types.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeDashboard } from "./collegeDashboard.ts";
-import { processEvents } from "./news.ts";
+import { processEvents, schoolTeams } from "./news.ts";
+import { schoolTid, schoolUrlPart } from "../../common/college.ts";
+import type { School } from "../../common/collegeTypes.ts";
+import { schoolAsTeam } from "../core/team/schoolAsTeam.ts";
+import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
+import { rosterOf } from "../util/rosterOf.ts";
+import { orderConference } from "./collegeShared.ts";
+import { collegePlayoffs } from "./playoffs.ts";
+import { COLLEGE_ROUNDS_FROM_END } from "../util/helpers.ts";
+import {
+	SCHOOL_TOURNEY_ROUNDS,
+	schoolRoundsWonText,
+} from "../util/schoolRoundsWon.ts";
 import { recapNights } from "../util/nightlyRecap.ts";
 import { updateHub } from "./leagueDashboardHub.ts";
 import { getMaxPlayoffSeed } from "./standings.ts";
@@ -41,42 +52,74 @@ const updateInbox = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
-const updateTeam = async ({ updateEvents }: ViewArgs) => {
+// Whose dashboard: the user's team, or (/dashboard/college) the school this
+// device's user coaches. A school's rows are pro rows (its tid the school
+// tid, schools read as teams), so the same code reads them; only what a
+// school doesn't have (playoff seeds, a payroll's contracts, the league
+// feed) is left out, and its conference standings go by conference record,
+// as college standings do.
+type Dash = { tid: number; school?: School };
+
+// The schools' conferences, as the pro confs.
+const collegeConfs = () => g.get("collegeConfs") ?? [];
+
+const updateTeam = async (
+	{ updateEvents }: ViewArgs,
+	{ tid, school }: Dash,
+) => {
 	if (
 		updateEvents.has("firstRun") ||
 		updateEvents.has("gameSim") ||
 		updateEvents.has("playerMovement") ||
 		updateEvents.has("newPhase")
 	) {
-		const t = await idb.cache.teams.get(g.get("userTid"));
+		const t = school ? schoolAsTeam(school) : await idb.cache.teams.get(tid);
 		const latestSeasonStored = await idb.cache.teamSeasons.indexGet(
 			"teamSeasonsBySeasonTid",
-			[g.get("season"), g.get("userTid")],
+			[g.get("season"), tid],
 		);
 		// (A game still being played live on somebody's screen isn't in the
 		// record yet - see liveGameShown.ts.)
-		const liveShown = await getLiveShown();
+		const liveShown = school ? undefined : await getLiveShown();
 		const latestSeason =
 			latestSeasonStored && liveShown
 				? liveShown.teamSeason(latestSeasonStored)
 				: latestSeasonStored;
 
-		const playoffRoundsWon = latestSeason?.playoffRoundsWon ?? -1;
+		let playoffRoundsWon = latestSeason?.playoffRoundsWon ?? -1;
+		if (
+			school &&
+			latestSeason &&
+			playoffRoundsWon < 0 &&
+			schoolRoundsWonText(latestSeason as any) !== ""
+		) {
+			// (A run in the second tournament shows as one too.)
+			playoffRoundsWon = 0;
+		}
 		const playoffsByConf = await season.getPlayoffsByConf(g.get("season"));
 		const numPlayoffRounds = g.get("numGamesPlayoffSeries", "current").length;
+		// (A school's: its national tournament run, or the second
+		// tournament's.)
 		const roundsWonText = helpers.upperCaseFirstLetter(
-			helpers.roundsWonText({
-				playoffRoundsWon,
-				numPlayoffRounds,
-				playoffsByConf,
-			}),
+			school
+				? latestSeason
+					? schoolRoundsWonText(latestSeason as any)
+					: ""
+				: helpers.roundsWonText({
+						playoffRoundsWon,
+						numPlayoffRounds,
+						playoffsByConf,
+					}),
 		);
 
 		return {
 			region: t?.region ?? "",
 			name: t?.name ?? "",
 			// The conference the team is in this season, by cid.
-			conf: confByCid(g.get("confs"), latestSeason?.cid ?? t?.cid),
+			conf: confByCid(
+				school ? collegeConfs() : g.get("confs"),
+				latestSeason?.cid ?? t?.cid,
+			),
 			won: latestSeason?.won ?? 0,
 			lost: latestSeason?.lost ?? 0,
 			tied: latestSeason?.tied ?? 0,
@@ -88,16 +131,20 @@ const updateTeam = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
-const updatePayroll = async ({ updateEvents }: ViewArgs) => {
+const updatePayroll = async (
+	{ updateEvents }: ViewArgs,
+	{ tid, school }: Dash,
+) => {
 	if (updateEvents.has("firstRun") || updateEvents.has("playerMovement")) {
-		const payroll = await team.getPayroll(g.get("userTid"));
+		// (A school's: its roster's NIL.)
+		const payroll = await team.getPayroll(tid);
 
 		// College: the NIL budget instead of finances.
 		let collegeNilBudget: number | undefined;
 		let collegePrestige: number | undefined;
 		let collegeCoachExp: number | undefined;
 		let collegeSeat: Awaited<ReturnType<typeof getCollegeSeat>> | undefined;
-		if (g.get("college")) {
+		if (g.get("college") && !school) {
 			const coach = g.get("collegeCoach");
 			if (coach?.tid === g.get("userTid")) {
 				collegeCoachExp = coach.exp;
@@ -121,7 +168,33 @@ const updatePayroll = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
-const updateTeams = async ({ updateEvents }: ViewArgs) => {
+// A conference's schools in standings order (conference record first, as
+// college standings go), each with its games back.
+const orderSchools = <
+	T extends {
+		tid: number;
+		region?: string;
+		seasonAttrs: {
+			won: number;
+			lost: number;
+			wonConf: number;
+			lostConf: number;
+		};
+	},
+>(
+	teams: T[],
+) => {
+	const regionOf = new Map(teams.map((t) => [t.tid, t.region ?? ""]));
+	return orderConference(
+		teams.map((t) => ({ ...t.seasonAttrs, tid: t.tid, t })),
+		(sid) => regionOf.get(schoolTid(sid)) ?? "",
+	).map(({ row, gb }) => ({ t: row.t, gb }));
+};
+
+const updateTeams = async (
+	{ updateEvents }: ViewArgs,
+	{ tid, school }: Dash,
+) => {
 	if (
 		updateEvents.has("firstRun") ||
 		updateEvents.has("gameSim") ||
@@ -145,16 +218,24 @@ const updateTeams = async ({ updateEvents }: ViewArgs) => {
 			football: ["Points", "Allowed", "PssYds", "RusYds"],
 			hockey: ["Goals", "Allowed"],
 		});
-		const liveShown = await getLiveShown();
+		const liveShown = school ? undefined : await getLiveShown();
 		const teams = await team.getFormattedAll({
-			attrs: ["tid"],
-			seasonAttrs: [...ORDER_TEAMS_SEASON_ATTRS, "att", "revenue", "profit"],
+			attrs: ["tid", "region"],
+			seasonAttrs: [
+				...ORDER_TEAMS_SEASON_ATTRS,
+				"wonConf",
+				"lostConf",
+				"att",
+				"revenue",
+				"profit",
+			],
 			stats: ["pts", "oppPts", "gp", ...stats] as const,
 			season: g.get("season"),
 			showNoStats: true,
 			liveShown,
+			college: !!school,
 		});
-		const t = teams.find((t2) => t2.tid === g.get("userTid"));
+		const t = teams.find((t2) => t2.tid === tid);
 		const cid = t !== undefined ? t.seasonAttrs.cid : undefined;
 		let att = 0;
 		let rank = 1;
@@ -167,18 +248,25 @@ const updateTeams = async ({ updateEvents }: ViewArgs) => {
 			value: number;
 		}[] = [];
 
-		const playoffsByConf = await season.getPlayoffsByConf(g.get("season"));
-		const teamsRank = await orderTeams(
-			teams.filter(
-				(t) => playoffsByConf === false || t.seasonAttrs.cid === cid,
-			),
-			teams,
-			{ liveShown },
-		);
+		// (Schools: always by conference.)
+		const playoffsByConf = school
+			? collegeConfs().length
+			: await season.getPlayoffsByConf(g.get("season"));
+		const teamsRank = school
+			? orderSchools(teams.filter((t) => t.seasonAttrs.cid === cid)).map(
+					(row) => row.t,
+				)
+			: await orderTeams(
+					teams.filter(
+						(t) => playoffsByConf === false || t.seasonAttrs.cid === cid,
+					),
+					teams,
+					{ liveShown },
+				);
 
 		for (const t2 of teamsRank) {
 			if (playoffsByConf === false || t2.seasonAttrs.cid === cid) {
-				if (t2.tid === g.get("userTid")) {
+				if (t2.tid === tid) {
 					teamStats = stats.map((stat, i) => {
 						return {
 							name: statNames[i]!,
@@ -201,7 +289,7 @@ const updateTeams = async ({ updateEvents }: ViewArgs) => {
 			teams.sort((a, b) => (b.stats as any)[stat] - (a.stats as any)[stat]);
 
 			for (const [j, t] of teams.entries()) {
-				if (t.tid === g.get("userTid")) {
+				if (t.tid === tid) {
 					const entry = teamStats.find((teamStat) => teamStat.stat === stat);
 
 					if (entry) {
@@ -230,7 +318,10 @@ const updateTeams = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
-const updatePlayers = async ({ updateEvents }: ViewArgs) => {
+const updatePlayers = async (
+	{ updateEvents }: ViewArgs,
+	{ tid, school }: Dash,
+) => {
 	if (
 		updateEvents.has("firstRun") ||
 		updateEvents.has("gameSim") ||
@@ -249,11 +340,16 @@ const updatePlayers = async ({ updateEvents }: ViewArgs) => {
 			football: ["pssYds", "rusYds", "recYds"],
 			hockey: ["g", "a", "pts"],
 		} as const);
-		const playersAll = await idb.cache.players.indexGetAll("playersByTid", [
-			PLAYER.FREE_AGENT,
-			Infinity,
-		]);
-		const liveShown = await getLiveShown();
+		// (A school's dashboard: the players at the college level, their
+		// college rows.)
+		const playersAll = school
+			? await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+			: await idb.cache.players.indexGetAll("playersByTid", [
+					PLAYER.FREE_AGENT,
+					Infinity,
+				]);
+		const liveShown = school ? undefined : await getLiveShown();
+		const level = school ? "college" : "pro";
 
 		// League leaders
 		const leaderPlayers = await player.formatAll(playersAll, {
@@ -264,7 +360,20 @@ const updatePlayers = async ({ updateEvents }: ViewArgs) => {
 			showRookies: true,
 			mergeStats: "totOnly",
 			liveShown,
+			level,
 		});
+		if (school) {
+			// A college player's team is his school.
+			const schoolInfo = g.get("schoolInfoCache");
+			const sidByPid = new Map(
+				playersAll.map((p) => [p.pid, p.school?.sid] as const),
+			);
+			for (const p of leaderPlayers) {
+				const sid = sidByPid.get(p.pid);
+				p.tid = sid === undefined ? p.tid : schoolTid(sid);
+				p.abbrev = sid === undefined ? "" : (schoolInfo[sid]?.abbrev ?? "");
+			}
+		}
 
 		const leagueLeaders: {
 			abbrev: string;
@@ -294,50 +403,60 @@ const updatePlayers = async ({ updateEvents }: ViewArgs) => {
 				});
 			} else {
 				leagueLeaders.push({
-					abbrev: g.get("teamInfoCache")[g.get("userTid")]!.abbrev,
+					abbrev: school ? school.abbrev : g.get("teamInfoCache")[tid]!.abbrev,
 					firstName: "",
 					lastName: "",
 					pid: 0,
 					stat,
-					tid: g.get("userTid"),
+					tid,
 					value: 0,
 				});
 			}
 		}
 
+		// (A school's: its players this season in its lineup's order.)
+		const rosterAll = school
+			? await rosterOf(tid)
+			: playersAll.filter((p) => p.tid === tid);
 		const userPlayers = addFirstNameShort(
-			await player.formatAll(
-				playersAll.filter((p) => p.tid === g.get("userTid")),
-				{
-					attrs: [
-						"pid",
-						"firstName",
-						"lastName",
-						"age",
-						"contract",
-						"draft",
-						"rosterOrder",
-						"injury",
-						"watch",
-						"jerseyNumber",
-						"collegeYear0",
-						"awards",
-					],
-					ratings: ["ovr", "pot", "dovr", "dpot", "skills", "pos"],
-					stats: [...startersStats, ...leaderStats, "yearsWithTeam"],
-					season: g.get("season"),
-					showNoStats: true,
-					showRookies: true,
-					fuzz: true,
-					tid: g.get("userTid"),
-					liveShown,
-				},
-			),
+			await player.formatAll(rosterAll, {
+				attrs: [
+					"pid",
+					"firstName",
+					"lastName",
+					"age",
+					"contract",
+					"draft",
+					"rosterOrder",
+					"injury",
+					"watch",
+					"jerseyNumber",
+					"collegeYear0",
+					"awards",
+				],
+				ratings: ["ovr", "pot", "dovr", "dpot", "skills", "pos"],
+				stats: [...startersStats, ...leaderStats, "yearsWithTeam"],
+				season: g.get("season"),
+				showNoStats: true,
+				showRookies: true,
+				fuzz: true,
+				tid,
+				liveShown,
+				level,
+			}),
 		);
+		const rawByPid = new Map(rosterAll.map((p) => [p.pid, p]));
 		for (const p of userPlayers) {
 			p.awards = p.awards.filter(
 				(award: Player["awards"][number]) => award.season === g.get("season"),
 			);
+			if (school) {
+				// His class and his NIL (thousands), where a pro's years with
+				// the team and contract go.
+				const raw = rawByPid.get(p.pid);
+				p.collegeYear0 = raw?.school?.year0;
+				(p as typeof p & { nil?: number }).nil = raw?.school?.nil;
+			}
 		}
 
 		// Team leaders
@@ -385,7 +504,7 @@ const updatePlayers = async ({ updateEvents }: ViewArgs) => {
 			userPlayers.sort((a, b) => a.rosterOrder - b.rosterOrder);
 			starters = userPlayers.slice(0, Math.max(5, numPlayersOnCourt));
 		} else if (__SPORT === "hockey") {
-			const t = await idb.cache.teams.get(g.get("userTid"));
+			const t = await idb.cache.teams.get(tid);
 			if (t) {
 				const depth = t.depth as any;
 				const pids = [
@@ -418,7 +537,80 @@ const updatePlayers = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
-const updatePlayoffs = async ({ updateEvents }: ViewArgs) => {
+// A school's latest game in this season's tournaments (they're rows of the
+// playoff series store too): the national one newest round first, then the
+// second one, then its conference's, as a team's latest playoff series.
+const schoolPlayoffs = async (tid: number, cid: number | undefined) => {
+	const { tournaments } = await collegePlayoffs(g.get("season"));
+	const brackets = [
+		tournaments.find((row) => row.kind === "ncaa"),
+		tournaments.find((row) => row.kind === "nit"),
+		tournaments.find((row) => row.kind === "confTourney" && row.cid === cid),
+	];
+	for (const bracket of brackets) {
+		if (!bracket) {
+			continue;
+		}
+		for (let rnd = bracket.series.length - 1; rnd >= 0; rnd--) {
+			const series = (bracket.series[rnd] ?? []).find(
+				(matchup) =>
+					!!matchup?.away &&
+					(matchup.home.tid === tid || matchup.away.tid === tid),
+			);
+			if (series) {
+				let seriesTitle = bracket.name;
+				if (bracket.kind === "ncaa") {
+					// (Round 0 is the opening round, its byes not games.)
+					seriesTitle =
+						rnd === 0
+							? `${bracket.name} opening round`
+							: helpers.upperCaseFirstLetter(
+									COLLEGE_ROUNDS_FROM_END[SCHOOL_TOURNEY_ROUNDS - rnd]!,
+								);
+				}
+				return {
+					numGamesToWinSeries: 1,
+					series,
+					seriesTitle,
+					showPlayoffSeries: true,
+				};
+			}
+		}
+	}
+	return {
+		numGamesToWinSeries: 1,
+		series: undefined,
+		seriesTitle: "",
+		showPlayoffSeries: false,
+	};
+};
+
+const updatePlayoffs = async (
+	{ updateEvents }: ViewArgs,
+	{ tid, school }: Dash,
+) => {
+	if (school) {
+		// (College tournaments run all through the pros' phases.)
+		if (
+			updateEvents.has("firstRun") ||
+			updateEvents.has("gameSim") ||
+			updateEvents.has("newPhase")
+		) {
+			const ss = await idb.cache.teamSeasons.indexGet(
+				"teamSeasonsBySeasonTid",
+				[g.get("season"), tid],
+			);
+			return (await schoolPlayoffs(tid, ss?.cid ?? school.cid)) as any as {
+				numGamesToWinSeries: number;
+				series: Awaited<
+					ReturnType<typeof helpers.augmentSeries>
+				>[number][number];
+				seriesTitle: string;
+				showPlayoffSeries: boolean;
+			};
+		}
+		return;
+	}
 	if (
 		updateEvents.has("firstRun") ||
 		(g.get("phase") >= PHASE.PLAYOFFS && updateEvents.has("gameSim")) ||
@@ -461,8 +653,8 @@ const updatePlayoffs = async ({ updateEvents }: ViewArgs) => {
 				if (roundSeries) {
 					for (const [i, { away, home }] of roundSeries.entries()) {
 						if (
-							home.tid === g.get("userTid") ||
-							(away && away.tid === g.get("userTid") && !away.pendingPlayIn)
+							home.tid === tid ||
+							(away && away.tid === tid && !away.pendingPlayIn)
 						) {
 							foundSeries = roundSeries[i];
 							found = true;
@@ -487,10 +679,7 @@ const updatePlayoffs = async ({ updateEvents }: ViewArgs) => {
 				for (const playIn of playIns) {
 					for (let i = playIn.length - 1; i >= 0; i--) {
 						const { away, home } = playIn[i]!;
-						if (
-							home.tid === g.get("userTid") ||
-							away.tid === g.get("userTid")
-						) {
+						if (home.tid === tid || away.tid === tid) {
 							foundSeries = playIn[i];
 							found = true;
 							showPlayoffSeries = true;
@@ -518,13 +707,18 @@ const updatePlayoffs = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
-const updateStandings = async ({ updateEvents }: ViewArgs) => {
+const updateStandings = async (
+	{ updateEvents }: ViewArgs,
+	{ tid, school }: Dash,
+) => {
 	if (updateEvents.has("firstRun") || updateEvents.has("gameSim")) {
-		const liveShown = await getLiveShown();
+		const liveShown = school ? undefined : await getLiveShown();
 		const teams = await team.getFormattedAll({
-			attrs: ["tid"],
+			attrs: ["tid", "region"],
 			seasonAttrs: [
 				...ORDER_TEAMS_SEASON_ATTRS,
+				"wonConf",
+				"lostConf",
 				"abbrev",
 				"region",
 				"clinchedPlayoffs",
@@ -535,13 +729,16 @@ const updateStandings = async ({ updateEvents }: ViewArgs) => {
 			season: g.get("season"),
 			showNoStats: true,
 			liveShown,
+			college: !!school,
 		});
 
 		// The clinch marks as they stood going in too.
-		const marks = await getClinchedPlayoffsBeforeLive(
-			teams,
-			(await getLiveGate()).games.values(),
-		);
+		const marks = school
+			? undefined
+			: await getClinchedPlayoffsBeforeLive(
+					teams,
+					(await getLiveGate()).games.values(),
+				);
 		if (marks) {
 			for (const [i, t] of teams.entries()) {
 				t.seasonAttrs.clinchedPlayoffs = marks[i];
@@ -549,40 +746,54 @@ const updateStandings = async ({ updateEvents }: ViewArgs) => {
 		}
 
 		// Find user's conference
-		const userTid = g.get("userTid");
+		const userTid = tid;
 		const cid = teams.find((t) => t.tid === userTid)?.seasonAttrs.cid;
 
-		const playoffsByConf = await season.getPlayoffsByConf(g.get("season"));
+		// (Schools: their conference, always.)
+		const playoffsByConf = school
+			? collegeConfs().length
+			: await season.getPlayoffsByConf(g.get("season"));
 
-		let confOrAllTeams = (
-			await orderTeams(
-				teams.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid),
-				teams,
-				{ liveShown },
-			)
-		).map((t) => ({
-			...t,
-			rank: 0,
-			gb: 0,
-		}));
-
-		const pointsFormula = g.get("pointsFormula", "current");
+		const pointsFormula = school ? "" : g.get("pointsFormula", "current");
 		const usePts = pointsFormula !== "";
 
-		const gb = helpers.gbFromBest(
-			confOrAllTeams
-				.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid)
-				.map((t) => t.seasonAttrs),
-		);
-		let rank = 1;
-		for (const t of confOrAllTeams) {
-			if (!playoffsByConf || t.seasonAttrs.cid === cid) {
-				t.rank = rank;
-				if (!usePts) {
-					t.gb = gb(t.seasonAttrs);
-				}
+		let confOrAllTeams: ((typeof teams)[number] & {
+			rank: number;
+			gb: number;
+		})[];
+		if (school) {
+			// Conference record first, as college standings go.
+			confOrAllTeams = orderSchools(
+				teams.filter((t) => t.seasonAttrs.cid === cid),
+			).map(({ t, gb }, i) => ({ ...t, rank: i + 1, gb }));
+		} else {
+			confOrAllTeams = (
+				await orderTeams(
+					teams.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid),
+					teams,
+					{ liveShown },
+				)
+			).map((t) => ({
+				...t,
+				rank: 0,
+				gb: 0,
+			}));
 
-				rank += 1;
+			const gb = helpers.gbFromBest(
+				confOrAllTeams
+					.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid)
+					.map((t) => t.seasonAttrs),
+			);
+			let rank = 1;
+			for (const t of confOrAllTeams) {
+				if (!playoffsByConf || t.seasonAttrs.cid === cid) {
+					t.rank = rank;
+					if (!usePts) {
+						t.gb = gb(t.seasonAttrs);
+					}
+
+					rank += 1;
+				}
 			}
 		}
 
@@ -602,10 +813,10 @@ const updateStandings = async ({ updateEvents }: ViewArgs) => {
 			}
 		});
 
-		const { maxPlayoffSeed, maxPlayoffSeedNoPlayIn } = await getMaxPlayoffSeed(
-			g.get("season"),
-			playoffsByConf,
-		);
+		// (No playoff seeds in a school's conference.)
+		const { maxPlayoffSeed, maxPlayoffSeedNoPlayIn } = school
+			? { maxPlayoffSeed: 0, maxPlayoffSeedNoPlayIn: 0 }
+			: await getMaxPlayoffSeed(g.get("season"), playoffsByConf);
 
 		return {
 			confOrAllTeams,
@@ -618,7 +829,7 @@ const updateStandings = async ({ updateEvents }: ViewArgs) => {
 	}
 };
 
-const updateNewsFeed = async ({ updateEvents }: ViewArgs) => {
+const updateNewsFeed = async ({ updateEvents }: ViewArgs, { school }: Dash) => {
 	if (
 		updateEvents.has("firstRun") ||
 		updateEvents.has("playerMovement") ||
@@ -629,7 +840,9 @@ const updateNewsFeed = async ({ updateEvents }: ViewArgs) => {
 
 		// Load all events from this season, and last season too if more are needed
 		// (none giving away a game still being played live).
-		const liveShown = await getLiveShown();
+		// (A school's: the college headlines.)
+		const college = !!school;
+		const liveShown = college ? undefined : await getLiveShown();
 		const eventsStored = await idb.merged.events.getAll({
 			season: g.get("season"),
 		});
@@ -637,6 +850,7 @@ const updateNewsFeed = async ({ updateEvents }: ViewArgs) => {
 		eventsAll.reverse();
 
 		const events = await processEvents(eventsAll, {
+			college,
 			limit: NUM_EVENTS,
 		});
 		if (events.length < NUM_EVENTS) {
@@ -645,30 +859,38 @@ const updateNewsFeed = async ({ updateEvents }: ViewArgs) => {
 			});
 			eventsAll2.reverse();
 			const events2 = await processEvents(eventsAll2, {
+				college,
 				limit: NUM_EVENTS - events.length,
 			});
 			events.push(...events2);
 		}
 
-		const teams = (
-			await team.getFormattedAll({
-				seasonAttrs: [
-					"abbrev",
-					"colors",
-					"jersey",
-					"imgURL",
-					"imgURLSmall",
-					"region",
-				],
-				season: g.get("season"),
-				addDummySeason: true,
-			})
-		).map((t) => t.seasonAttrs);
+		const proTeams = async () =>
+			(
+				await team.getFormattedAll({
+					seasonAttrs: [
+						"abbrev",
+						"colors",
+						"jersey",
+						"imgURL",
+						"imgURLSmall",
+						"region",
+					],
+					season: g.get("season"),
+					addDummySeason: true,
+				})
+			).map((t) => t.seasonAttrs);
+		// (The schools by tid, as the teams' array.)
+		const teams = college
+			? ((await schoolTeams()) as unknown as Awaited<
+					ReturnType<typeof proTeams>
+				>)
+			: await proTeams();
 
 		// The newest night this season with a Nightly Recap: it leads the
 		// headlines.
 		const recapNight =
-			__SPORT === "basketball"
+			__SPORT === "basketball" && !college
 				? (await recapNights()).find(
 						(night) => night.season === g.get("season"),
 					)
@@ -685,7 +907,10 @@ const updateNewsFeed = async ({ updateEvents }: ViewArgs) => {
 // The league feed, when the league has it on: the latest posts about the
 // user's team, so the dashboard reads like the morning after rather than a
 // spreadsheet. Best-effort - a feed that cannot be built is left off the page.
-const updateSocial = async ({ updateEvents }: ViewArgs) => {
+const updateSocial = async (
+	{ updateEvents }: ViewArgs,
+	{ tid, school }: Dash,
+) => {
 	if (
 		updateEvents.has("firstRun") ||
 		updateEvents.has("gameSim") ||
@@ -693,13 +918,13 @@ const updateSocial = async ({ updateEvents }: ViewArgs) => {
 		updateEvents.has("newPhase") ||
 		updateEvents.has("gameAttributes")
 	) {
-		if (!g.get("socialFeed")) {
+		if (!g.get("socialFeed") || school) {
 			return { social: undefined };
 		}
 		try {
 			const social = await feedAbout({
 				season: g.get("season"),
-				tid: g.get("userTid"),
+				tid,
 				limit: 5,
 				daysBack: 3,
 			});
@@ -737,51 +962,74 @@ const processInputs = (params: RouteParams<"leagueDashboard">) => {
 	return { collegeSid: undefined as number | undefined };
 };
 
-const loadPro = async (args: ViewArgs) => {
+const load = async (args: ViewArgs, dash: Dash) => {
 	// Woo TypeScript, gotta break this up into 3 parts or it just says fuck it and calls it any
 	const part1 = Object.assign(
 		{},
 		await updateInbox(args),
-		await updateTeam(args),
-		await updatePayroll(args),
+		await updateTeam(args, dash),
+		await updatePayroll(args, dash),
 	);
 	const part2 = Object.assign(
 		{},
-		await updateTeams(args),
-		await updateNewsFeed(args),
+		await updateTeams(args, dash),
+		await updateNewsFeed(args, dash),
 	);
 	const part3 = Object.assign(
 		{},
-		await updatePlayers(args),
-		await updatePlayoffs(args),
-		await updateStandings(args),
+		await updatePlayers(args, dash),
+		await updatePlayoffs(args, dash),
+		await updateStandings(args, dash),
 	);
 	// A fourth source is where Object.assign's typed overloads run out and
 	// the whole view becomes any, which is why it is its own part.
-	const part4 = Object.assign({}, await updateSocial(args));
-	// The new interface's home, on top of the dashboard.
-	const part5 = Object.assign({}, await updateHub(args));
+	const part4 = Object.assign({}, await updateSocial(args, dash));
+	// The new interface's home, on top of the dashboard (not a school's:
+	// the classic dashboard draws it).
+	const part5 = Object.assign(
+		{},
+		dash.school ? schoolHub(args) : await updateHub(args),
+	);
 
 	return Object.assign(
 		Object.assign({}, part1, part2, part3),
 		Object.assign({}, part4, part5),
-		// (Shown on the pro side, after the college one.)
-		{ college: false as boolean, collegeDash: undefined },
+		{
+			college: !!dash.school,
+			collegeDash: dash.school
+				? {
+						tid: dash.tid,
+						urlPart: schoolUrlPart(dash.school),
+						nilBudget: nilBudgetOf(dash.school),
+					}
+				: undefined,
+		},
 	);
 };
 
-type CollegeDash = Awaited<ReturnType<typeof collegeDashboard>>["collegeDash"];
+// The new interface's home's fields, which a school's dashboard doesn't
+// show.
+const schoolHub = ({ updateEvents }: ViewArgs) =>
+	updateEvents.has("firstRun")
+		? ({
+				numRoster: 0,
+				maxRosterSize: 0,
+				minRosterSize: 0,
+				hubMessages: [],
+				teamNews: [],
+				upcoming: [],
+				played: [],
+				keyDates: [],
+				nextDay: undefined,
+				nextDate: undefined,
+				latestScores: [],
+			} as unknown as NonNullable<Awaited<ReturnType<typeof updateHub>>>)
+		: undefined;
 
 export default defineView({
 	id: "leagueDashboard",
 	processInputs,
-	load: async (
-		args,
-	): Promise<
-		Omit<Awaited<ReturnType<typeof loadPro>>, "collegeDash"> & {
-			collegeDash: CollegeDash | undefined;
-		}
-	> => {
+	load: async (args) => {
 		const { inputs, prevInputs } = args;
 		// Pro and college share the page: switching between them is a first
 		// run of the other.
@@ -792,35 +1040,11 @@ export default defineView({
 			: args.updateEvents;
 		const viewArgs = { ...args, updateEvents } as unknown as ViewArgs;
 		if (inputs.collegeSid !== undefined) {
-			if (
-				updateEvents.has("firstRun") ||
-				updateEvents.has("gameSim") ||
-				updateEvents.has("playerMovement") ||
-				updateEvents.has("newPhase")
-			) {
-				const college = await collegeDashboard(inputs.collegeSid);
-				return {
-					...college,
-					// (Only what the dashboard's standings box shows of each.)
-					confOrAllTeams: college.confOrAllTeams as unknown as Awaited<
-						ReturnType<typeof loadPro>
-					>["confOrAllTeams"],
-					// The new interface's home's, which it doesn't show.
-					numRoster: 0,
-					maxRosterSize: 0,
-					minRosterSize: 0,
-					hubMessages: [],
-					teamNews: [],
-					upcoming: [],
-					played: [],
-					keyDates: [],
-					nextDay: undefined,
-					nextDate: undefined,
-					latestScores: [],
-				};
+			const school = await idb.cache.schools.get(inputs.collegeSid);
+			if (school) {
+				return load(viewArgs, { tid: schoolTid(school.sid), school });
 			}
-			return {} as any;
 		}
-		return loadPro(viewArgs);
+		return load(viewArgs, { tid: g.get("userTid") });
 	},
 });
