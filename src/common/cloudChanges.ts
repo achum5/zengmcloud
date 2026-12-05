@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1035,
+		date: "2026-12-05",
+		text: "3D games: 43 more real jerseys (Cavaliers, Mavericks, Nuggets, Pistons and Warriors, old and new) now have the neck cut of the real one, measured from photos: shape, depth and trim width. The neck trim on every jersey is also smoother, and the little point where the trim met the shoulder strap is gone. Press Apply Team Info in League Settings to use the new necks.",
+	},
+	{
 		n: 1034,
 		date: "2026-12-05",
 		text: "3D games: eight more haircuts now have real grown hair instead of hair painted on like a helmet: the side part, the middle part, hair combed back, the swept fringe, both shaggy cuts, the messy cut and the short fringe. The hair lies the way it is combed, with a real part line and soft ends where it meets the forehead.",

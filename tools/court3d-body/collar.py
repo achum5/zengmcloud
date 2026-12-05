@@ -43,6 +43,9 @@ META = OUT.replace(".data.ts", ".meta.ts")
 B = rest.Body(OUT)
 H = cut.H
 SW = cut.SW
+SIDE = cut.CUT["side"]
+# (See sculpt.ts NECK_SIDES.)
+NECK_SIDES = 0.15
 TOP = cut.CUT["top"]
 
 # The highest, narrowest neck a jersey can be cut at - a crew neck round the
@@ -65,6 +68,12 @@ MARGIN = 0.07
 SHOULDERS = 0.1
 MARGIN_UP = 0.12
 MIN_STRIP = 3
+# (How many times, at most, more faces are let go where its open edge goes
+# back round him.)
+BACK_TRIES = 12
+# (How far up the collar from the jersey where it was made is painted on
+# it as the jersey's is, less and less - feet.)
+PAINT_FADE = 0.3
 # (Nothing let go this far out across him: his straps.)
 STRAP_IN = 0.32
 HUG = 0.0018
@@ -122,7 +131,12 @@ def neck_dist(U, S, F, nk):
 	slope = 2 * BACK * wN / W
 	below = (TOP - BACK * (1 - wN * wN) - U) / np.sqrt(1 + slope * slope)
 	back = np.where(aS >= W, np.maximum(aS - W, below), np.where(below > 0, below, np.maximum(below, aS - W)))
-	return np.where(F >= 0, front, back)
+	# (Front and back met at the sides of his neck as the game meets them -
+	# sculpt.ts NECK_SIDES: a step there, F >= 0 or not, stood the collar's
+	# top up a spike at the tops of his straps, 2026-12-05.)
+	t = np.clip((F + NECK_SIDES * SIDE) / (2 * NECK_SIDES * SIDE), 0, 1)
+	t = t * t * (3 - 2 * t)
+	return back + (front - back) * t
 
 
 PEL = B.J["pelvis"]
@@ -156,39 +170,6 @@ gone = on_jersey & np.array([gone_pt[t].sum() >= 2 and np.abs(S_all[t]).max() < 
 kept = on_jersey & ~gone
 print(f"jersey: {on_jersey.sum()} faces, {gone.sum()} round his neck let go", file=sys.stderr)
 
-# The open edge they leave: the loop of kept faces' edges round his neck.
-count = {}
-for t in np.nonzero(kept)[0]:
-	a, b, c = (int(x) for x in B.tris[t])
-	for x, y in ((a, b), (b, c), (c, a)):
-		k = (min(x, y), max(x, y))
-		count[k] = count.get(k, 0) + 1
-nb = {}
-for (x, y), n in count.items():
-	if n == 1:
-		nb.setdefault(x, []).append(y)
-		nb.setdefault(y, []).append(x)
-loops = []
-seen = set()
-for v in nb:
-	if v in seen:
-		continue
-	loop = []
-	todo = [v]
-	seen.add(v)
-	while todo:
-		x = todo.pop()
-		loop.append(x)
-		for y in nb[x]:
-			if y not in seen:
-				seen.add(y)
-				todo.append(y)
-	loops.append(loop)
-# (His neck's: the one nearest the middle across him, highest up.)
-loops.sort(key=lambda L: abs(S_all[L].mean()) - U_all[L].mean())
-L0 = loops[0]
-print(f"open edges {len(loops)}: the neck's {len(L0)} points, from U {U_all[L0].min():.2f} to {U_all[L0].max():.2f}", file=sys.stderr)
-
 # ---- round his neck: where on him each way out from inside it is --------------------
 skin_faces = np.nonzero(np.array([k in ("torso", "neck") for k in B.kind_name]) & ((B.wear == 0) | (B.wear == 1) | (B.wear == 5)))[0]
 TREE = BVHTree.FromPolygons([tuple(p) for p in B.P], [tuple(int(x) for x in B.tris[f]) for f in skin_faces])
@@ -213,6 +194,76 @@ def angles(P):
 	ph = np.arctan2(-d[..., 2], np.hypot(d[..., 0], d[..., 1]))
 	return th, ph
 
+
+# The open edge they leave: the loop of kept faces' edges round his neck,
+# its points in order round it - the way round that goes as the angle does,
+# from the one nearest straight behind him.
+def open_edge(kept):
+	count = {}
+	for t in np.nonzero(kept)[0]:
+		a, b, c = (int(x) for x in B.tris[t])
+		for x, y in ((a, b), (b, c), (c, a)):
+			k = (min(x, y), max(x, y))
+			count[k] = count.get(k, 0) + 1
+	nb = {}
+	for (x, y), n in count.items():
+		if n == 1:
+			nb.setdefault(x, []).append(y)
+			nb.setdefault(y, []).append(x)
+	loops = []
+	seen = set()
+	for v in nb:
+		if v in seen:
+			continue
+		loop = []
+		todo = [v]
+		seen.add(v)
+		while todo:
+			x = todo.pop()
+			loop.append(x)
+			for y in nb[x]:
+				if y not in seen:
+					seen.add(y)
+					todo.append(y)
+		loops.append(loop)
+	# (His neck's: the one nearest the middle across him, highest up - of
+	# those round him, never a few faces' hole.)
+	loops.sort(key=lambda L: (len(L) < 20, abs(S_all[L].mean()) - U_all[L].mean()))
+	L0 = loops[0]
+	th_all, _ = angles(B.P[L0])
+	walk = [L0[int(np.argmin(th_all))]]
+	prev = -1
+	while len(walk) < len(L0):
+		nxt = [y for y in nb[walk[-1]] if y != prev and y not in walk[-2:]]
+		if not nxt:
+			raise SystemExit("his neck's edge is not one loop")
+		prev = walk[-1]
+		walk.append(nxt[0])
+	th_w, _ = angles(B.P[walk])
+	if np.unwrap(th_w)[len(walk) // 4] < th_w[0]:
+		walk = [walk[0]] + walk[1:][::-1]
+	return walk, len(loops)
+
+
+# (Where it goes back round his neck - a point of it behind the one before
+# it, round him - the collar's first ring, made round him as the angle goes,
+# would lie over the jersey there, folded: what is painted on the two drawn
+# in steps along the trim, and a spike up at his straps' tops, 2026-12-05.
+# So the jersey's faces at each such point are let go too, till it goes
+# round him as the angle does.)
+for _ in range(BACK_TRIES):
+	L0, n_loops = open_edge(kept)
+	th = np.unwrap(angles(B.P[L0])[0])
+	back = np.nonzero(th < np.maximum.accumulate(th) - 1e-9)[0]
+	if not len(back):
+		break
+	at = {L0[k] for k in back}
+	more = kept & np.array([any(int(v) in at for v in t) for t in B.tris])
+	gone |= more
+	kept &= ~more
+else:
+	raise SystemExit("his neck's edge still goes back round him")
+print(f"open edges {n_loops} ({_ + 1} tries): the neck's {len(L0)} points, from U {U_all[L0].min():.2f} to {U_all[L0].max():.2f}; {gone.sum()} faces let go", file=sys.stderr)
 
 PH_LO, PH_HI = np.radians(-60), np.radians(80)
 
@@ -242,21 +293,6 @@ def env_ph(th):
 	raise SystemExit(f"no edge round his neck at {np.degrees(th):.0f} deg")
 
 
-# (Its points in order round it, as its edges join them - the way round
-# that goes as the angle does - from the one nearest straight behind him.)
-th_all, _ = angles(B.P[L0])
-walk = [L0[int(np.argmin(th_all))]]
-prev = -1
-while len(walk) < len(L0):
-	nxt = [y for y in nb[walk[-1]] if y != prev and y not in walk[-2:]]
-	if not nxt:
-		raise SystemExit("his neck's edge is not one loop")
-	prev = walk[-1]
-	walk.append(nxt[0])
-th_w, _ = angles(B.P[walk])
-if np.unwrap(th_w)[len(walk) // 4] < th_w[0]:
-	walk = [walk[0]] + walk[1:][::-1]
-L0 = walk
 th0, ph0 = angles(B.P[L0])
 th0 = np.maximum.accumulate(np.unwrap(th0))
 THS = np.linspace(-np.pi, np.pi, ROUND, endpoint=False) + np.pi / ROUND
@@ -311,7 +347,10 @@ for k in range(1, K + 1):
 		new_P.append(loc + n * e)
 		new_face.append(f)
 		new_dist.append((1 - s) * gap.max() / H)
-		new_made.append(max(0.0, 1 - s * g / MARGIN) ** 2)
+		# (Over PAINT_FADE out from it, evenly: over a strip as narrow as
+		# MARGIN, the trim of a neck cut there came out jagged, 2026-12-05.)
+		fade = min(1.0, s * g / PAINT_FADE)
+		new_made.append(1 - fade * fade * (3 - 2 * fade))
 new_P = np.array(new_P)
 N0 = B.N
 nN = len(new_P)

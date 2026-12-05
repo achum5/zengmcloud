@@ -555,13 +555,20 @@ export const neckDist = (cut: Cut, aS: number, d: number, toFront: number) => {
 	const W = cut.neckIn;
 	if (aS >= W) {
 		// (Beside it: as far as across to it, or to its corner on his
-		// shoulder.)
+		// shoulder - and over the tops of his shoulders, as far as from
+		// the line up and out from that corner as steep as NECK_RISE.)
 		const wd =
 			d <= 0
 				? W
 				: backWidth(cut, d) +
 					(frontWidth(cut, d) - backWidth(cut, d)) * toFront;
-		return Math.min(aS - wd, Math.hypot(aS - W, Math.max(0, d)));
+		const rise = (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE);
+		const beside = Math.min(aS - wd, Math.hypot(aS - W, Math.max(0, d)));
+		return d < 0
+			? rise
+			: aS - W > NECK_RISE * d
+				? Math.min(beside, rise)
+				: beside;
 	}
 	const drop =
 		backDrop(cut, aS) + (frontDrop(cut, aS) - backDrop(cut, aS)) * toFront;
@@ -587,6 +594,12 @@ export const neckDist = (cut: Cut, aS: number, d: number, toFront: number) => {
 // back, cut a real jersey's round neck across his straps, 2026-12-04.)
 // (Mirrored in sculptGl.ts.)
 export const NECK_SIDES = 0.15;
+// Over the tops of his shoulders his jersey goes up as far as the line up
+// and out from its neck's corner there, this steep: as high as his
+// shoulders slope up to his neck, never up the side of his neck - there,
+// where it stood all but straight up, its trim was drawn up it in a spike
+// beside his neck, 2026-12-05.
+export const NECK_RISE = 2;
 const neckSides = (cut: Cut, F: number) => {
 	const t = Math.min(
 		1,
@@ -594,6 +607,18 @@ const neckSides = (cut: Cut, F: number) => {
 	);
 	return t * t * (3 - 2 * t);
 };
+// Whether a point of his jersey is in its neck's trim rather than its
+// armhole's: as far into the one, for its width, as into the other or
+// less. (By distance alone, where its neck's trim is wider than its
+// armholes', its outer edge went in and out where the two came near -
+// over his straps, and on the card, face by face down a deep neck,
+// 2026-12-05.) Mirrored in sculptGl.ts torsoAt.
+export const nearNeck = (
+	dNeck: number,
+	dArm: number,
+	trimNeck: number,
+	trimArm: number,
+) => dNeck * trimArm <= dArm * trimNeck;
 const TRIM = 0.0085;
 const UNDER_TRIM = 0.008;
 // The circle a real jersey's name is set round, over the number (see
@@ -4662,7 +4687,12 @@ export const sculpt = (
 					c = upper;
 					ink.cloth = true;
 				}
-			} else if (edge < (dNeck <= dArm ? trimNeck : trimW) && !outfit) {
+			} else if (
+				!outfit &&
+				(nearNeck(dNeck, dArm, trimNeck, trimW)
+					? dNeck < trimNeck
+					: dArm < trimW)
+			) {
 				c = pal.trim;
 				if (seen && wraps) {
 					artAt(wraps.jersey, U, S, F, false, artXY);
@@ -4892,11 +4922,18 @@ export const sculpt = (
 				if (ut) {
 					// Where it sat before he turned.
 					const up0 = (rf0 * spine.f + ru0 * spine.u) / body.torso;
-					const k =
-						Math.min(TURN_STEPS, Math.max(0, Math.round(up0 * TURN_STEPS))) * 9;
-					const nf = ut[k]! * rf0 + ut[k + 1]! * rs0 + ut[k + 2]! * ru0;
-					const ns = ut[k + 3]! * rf0 + ut[k + 4]! * rs0 + ut[k + 5]! * ru0;
-					const nu = ut[k + 6]! * rf0 + ut[k + 7]! * rs0 + ut[k + 8]! * ru0;
+					// (Between the two steps it is between, as near each as it
+					// is: the nearer one's alone stepped his kit's edges across
+					// him. Mirrored in sculptGl.ts paint.)
+					const st = Math.min(TURN_STEPS, Math.max(0, up0 * TURN_STEPS));
+					const s0 = Math.min(Math.floor(st), TURN_STEPS - 1);
+					const t = st - s0;
+					const k = s0 * 9;
+					const at = (i: number) =>
+						ut[k + i]! + (ut[k + 9 + i]! - ut[k + i]!) * t;
+					const nf = at(0) * rf0 + at(1) * rs0 + at(2) * ru0;
+					const ns = at(3) * rf0 + at(4) * rs0 + at(5) * ru0;
+					const nu = at(6) * rf0 + at(7) * rs0 + at(8) * ru0;
 					rf0 = nf;
 					rs0 = ns;
 					ru0 = nu;
