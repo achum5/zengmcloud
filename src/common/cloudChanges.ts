@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1026,
+		date: "2026-12-04",
+		text: "3D games: steals now look like real NBA steals. Most are a pass jumped in its lane by a defender who reads it and runs into it, sometimes tipping it ahead and running it down, instead of a short pass handed straight to a man standing next to the passer.",
+	},
+	{
 		n: 1019,
 		date: "2026-12-04",
 		text: "Every real jersey's neck is now cut like the real one: its shape (V, scoop or crew), how deep and wide it is, and its trim, in 3D games and on player faces. Faces wear their jersey higher up on the neck, as in real headshots. Press Apply Team Info in League Settings once to get the new necks.",
