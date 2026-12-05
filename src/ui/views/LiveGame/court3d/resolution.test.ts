@@ -469,7 +469,8 @@ describe("the pixels found too slow, kept", () => {
 			// Too slow with the page in sight after, the card faster for
 			// fewer pixels: held to, and kept.
 			const card = (px: number) => (30 * px) / (SIDE * 0.85 * 0.85);
-			t = runCard(res, t + 30_000, 7500, 32, 3, card, 500);
+			// (Once the phone has woken up: see the next test.)
+			t = runCard(res, t + 46_500, 6000, 32, 3, card, 500);
 			assert.strictEqual(res.level, 3);
 			runCard(res, t, 6000, 16.7, 3, card, 500);
 			assert.isFalse(cardAway(res, t + 6000, true));
@@ -609,6 +610,25 @@ describe("the pixels found too slow, kept", () => {
 		});
 	});
 
+	test("back in sight, the phone waking up for seconds: no step, nothing kept", () => {
+		storing(() => {
+			// (A league mate's game, 2026-12-05: back after 7 s, the card 124 ms
+			// on a frame at first, frames 17 to 21 ms apart for eight seconds.)
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			let t = runCard(res, 0, 3000, 16.7, 3, 9, 1000);
+			t += 7000;
+			assert.isFalse(cardAway(res, t, false));
+			t = runCard(res, t, 3000, 49, 3, 124, 1000);
+			t = runCard(res, t, 9000, 21, 3, 11, 1000);
+			assert.strictEqual(res.level, 1);
+			assert.isUndefined(res.step);
+			assert.isFalse(res.readings.some((r) => r.ms > 100));
+			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+		});
+	});
+
 	test("back in sight, the phone's card slow a moment: not judged on it", () => {
 		storing(() => {
 			const res = makeCardRes(0, "game");
@@ -621,6 +641,9 @@ describe("the pixels found too slow, kept", () => {
 			t = runCard(res, t, 2000, 44, 2);
 			assert.strictEqual(res.level, 1);
 			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+			// (And for as long as the phone wakes up: 15 s.)
+			t = runCard(res, t, 13_000, 44, 2);
+			assert.strictEqual(res.level, 1);
 			// Slow still after that: the card's doing - coarser.
 			runCard(res, t, 3000, 44, 2);
 			assert.isAbove(res.level, 1);

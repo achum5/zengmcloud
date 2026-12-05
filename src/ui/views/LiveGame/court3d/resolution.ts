@@ -358,7 +358,7 @@ const BEATS_S = 40;
 // a game can be drawn. (Alex's iPhone, 2026-12-01: the team's war room on
 // its roster stepped down to 0.23 million pixels, and his next game was
 // drawn at 0.21 million - not 0.61 - for days, with time to spare.)
-const CEIL_KEY = "court3dCardBetter";
+const CEIL_KEY = "court3dCardAwake";
 const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
 // (Kept before, for every place at once and then each place's own, a step
 // made as the page went out of sight kept with the rest - and then any step
@@ -368,7 +368,8 @@ const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
 // Alex's iPhone, 2026-12-03: drawn at 0.21 million pixels for days after,
 // "foggy", the card 7 ms a frame: let go of - and then one whose frames
 // were no closer for it, and then one whose frames were a frame or two
-// closer: see KEEP_JUDGE_MS.)
+// closer: see KEEP_JUDGE_MS - and then one made as the phone woke up after
+// the page was out of sight: see CARD_WAKE_MS.)
 const CEIL_KEYS_WAS = [
 	"court3dCardCeil",
 	"court3dCardCeiling",
@@ -377,6 +378,7 @@ const CEIL_KEYS_WAS = [
 	"court3dCardBusy",
 	"court3dCardKept",
 	"court3dCardHelped",
+	"court3dCardBetter",
 ];
 export const ceilKept = (place: string): number => {
 	try {
@@ -464,6 +466,9 @@ export type CardRes = {
 	trial?: { at: number; level: number; ceil: number; ms: number; px: number };
 	stay: boolean;
 	seen: boolean;
+	// Until when the phone is waking up after the page was out of sight
+	// (see CARD_WAKE_MS): its card's times then not taken.
+	wake: number;
 };
 
 export const makeCardRes = (
@@ -487,6 +492,7 @@ export const makeCardRes = (
 	slowFrom: -Infinity,
 	stay: false,
 	seen: false,
+	wake: -Infinity,
 });
 
 // Whether the card's time on a whole frame is wanted soon (see
@@ -561,7 +567,7 @@ export const adjustCard = (
 	now: number,
 	reading?: { ms: number; px: number },
 ): boolean => {
-	if (reading && reading.px > 0) {
+	if (reading && reading.px > 0 && now >= res.wake) {
 		res.seen = true;
 		res.readings.push({ ms: reading.ms, px: reading.px, at: now });
 		if (res.readings.length > CARD_READINGS) {
@@ -730,20 +736,26 @@ export const adjustCard = (
 };
 
 // THE PAGE OUT OF SIGHT since the frame before (another app, the phone
-// locked): its first few seconds back not judged - the phone's card coming
-// back up to speed, not how fast it draws (Alex's iPhone, 2026-12-01: back
-// after 41 s, frames 44 ms apart and the card 38 ms on one, a picture drawn
-// at 59 frames a second stepped two sizes coarser 0.1 s after). And a step
+// locked): its first CARD_WAKE_MS back not judged, and the card's times on
+// a frame then not taken - the phone coming back up to speed, not how fast
+// it draws (Alex's iPhone, 2026-12-01: back after 41 s, frames 44 ms apart
+// and the card 38 ms on one, a picture drawn at 59 frames a second stepped
+// two sizes coarser 0.1 s after; and 2026-12-05, a league mate's game: back
+// after 7 s, the whole page put together again in a second, the card 124 ms
+// on a frame and the phone's own speed a tenth of what it was - frames 17
+// to 21 ms apart for eight seconds after, a size coarser, and the whole
+// game drawn at 0.21 million pixels, the card no faster for it). And a step
 // coarser made just before it went (`stepWent`: within CARD_KEEP_MS of it)
 // undone and not kept: the slow frames before it were the page going, not
 // the card. True if one was.
-const CARD_BACK_MS = 3000;
+const CARD_WAKE_MS = 15_000;
 export const cardAway = (
 	res: CardRes,
 	now: number,
 	stepWent: boolean,
 ): boolean => {
-	res.since = Math.max(res.since, now + CARD_BACK_MS - CARD_SETTLE_MS);
+	res.wake = now + CARD_WAKE_MS;
+	res.since = Math.max(res.since, now + CARD_WAKE_MS - CARD_SETTLE_MS);
 	res.said = [];
 	res.window = { from: now, frame: [], work: [] };
 	const s = res.step;
