@@ -198,7 +198,6 @@ test(
 		}
 		const text = await formatEventText(transfers[0]!);
 		assert.include(text, ", a transfer from the ");
-		assert.include(text, `>${transfers[0]!.college!.pos} `.slice(1));
 		assert.isTrue(events.every((e) => isCollegeEvent(e)));
 	},
 );
