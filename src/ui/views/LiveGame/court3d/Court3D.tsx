@@ -429,6 +429,9 @@ const SPRITE_BUDGET_MS = 6;
 const SILHOUETTE = "#101012";
 // The home team's color, if it has none.
 const DEFAULT_PAD = "#8c1d40";
+// (How long till the floor's picture is made again, each time something of
+// it was not to be had - see courtTexture's missing.)
+const COURT_AGAIN_MS = [2000, 5000, 15_000];
 
 // A jump in the moment shown from one frame to the next this far on (game
 // ms) - or any back - is a cut (see fromCut), and the frames just after it
@@ -2014,20 +2017,42 @@ const Court3D = ({
 			return;
 		}
 		let alive = true;
-		void courtTexture(svg, 20).then((pic) => {
-			if (alive) {
-				courtPicture.current = pic;
-				aroundRef.current = pic
-					? floorAround(
-							FLOOR_EDGE,
-							home?.court?.apron || home?.colors?.[0] || DEFAULT_PAD,
-							home?.court?.floorImageURL ? pic : undefined,
-						)
-					: undefined;
-			}
-		});
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		// (Something of it not to be had - its floor picture, say, its host
+		// slow or saying no for a moment: the court bare, the apron's color
+		// edge to edge. Made again a little later, a few times.)
+		const make = (tries: number) => {
+			void courtTexture(svg, 20).then((pic) => {
+				if (!alive) {
+					return;
+				}
+				const short = !pic || pic.missing !== undefined;
+				// (One the graphics card can't have is no use to it.)
+				if (pic && pic.missing !== "unreadable") {
+					courtPicture.current = pic;
+					aroundRef.current = floorAround(
+						FLOOR_EDGE,
+						home?.court?.apron || home?.colors?.[0] || DEFAULT_PAD,
+						home?.court?.floorImageURL ? pic : undefined,
+					);
+				}
+				if (short) {
+					const wait = COURT_AGAIN_MS[tries];
+					logLine(
+						`floor picture: ${pic ? `missing ${pic.missing}` : "not made"}${wait === undefined ? ", given up" : `, made again in ${wait / 1000} s`}`,
+					);
+					if (wait !== undefined) {
+						timer = setTimeout(() => make(tries + 1), wait);
+					}
+				} else if (tries > 0) {
+					logLine(`floor picture: in, try ${tries + 1}`);
+				}
+			});
+		};
+		make(0);
 		return () => {
 			alive = false;
+			clearTimeout(timer);
 		};
 	}, [
 		gid,

@@ -43,19 +43,62 @@ const load = (
 // from showing it on the page without asking, which can't be read back, and
 // then the graphics card can't have the floor at all (see gpu/floor.ts). A
 // site that won't let it be fetched: loaded as before.
-const loadReadable = async (src: string): Promise<HTMLImageElement> => {
-	if (/^https?:\/\//.test(src) && typeof fetch === "function") {
+//
+// Each fetched once a visit and kept (the file, not the picture: a floor is
+// half a megabyte as a file, ten and more as a picture): a recap draws the
+// same home floor game after game, and each asked for it again - and a host
+// that turned one of those asks down, or was slow to answer, left that
+// game's court bare, the apron's color edge to edge. One that fails is asked
+// for again a moment later before it is given up.
+const FILES_KEPT = 8;
+const files = new Map<string, Promise<Blob | undefined>>();
+const fetchFile = async (src: string): Promise<Blob | undefined> => {
+	for (let tries = 0; tries < 2; tries++) {
+		if (tries > 0) {
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+		}
 		try {
 			const res = await fetch(src, { mode: "cors", credentials: "omit" });
 			if (res.ok) {
-				const url = URL.createObjectURL(await res.blob());
-				try {
-					return await load(url, false);
-				} finally {
-					URL.revokeObjectURL(url);
-				}
+				return await res.blob();
 			}
 		} catch {}
+	}
+	return undefined;
+};
+const fileOf = (src: string): Promise<Blob | undefined> => {
+	let had = files.get(src);
+	if (had) {
+		// (The most lately wanted kept last.)
+		files.delete(src);
+	} else {
+		had = fetchFile(src).then((blob) => {
+			// (Not to be had: asked for afresh next time.)
+			if (!blob && files.get(src) === had) {
+				files.delete(src);
+			}
+			return blob;
+		});
+	}
+	files.set(src, had);
+	while (files.size > FILES_KEPT) {
+		files.delete(files.keys().next().value!);
+	}
+	return had;
+};
+const loadReadable = async (src: string): Promise<HTMLImageElement> => {
+	if (/^https?:\/\//.test(src) && typeof fetch === "function") {
+		const blob = await fileOf(src);
+		if (blob) {
+			const url = URL.createObjectURL(blob);
+			try {
+				return await load(url, false);
+			} catch {
+				// (Loaded as before, below.)
+			} finally {
+				URL.revokeObjectURL(url);
+			}
+		}
 	}
 	return load(src);
 };
@@ -85,6 +128,11 @@ export type CourtPicture = {
 	y: number;
 	w: number;
 	h: number;
+	// What of it could not be had (for the log, and to try again): the floor
+	// picture, other pictures on it, or the whole of it unreadable by the
+	// graphics card (a picture drawn on it that its host would not let be
+	// read back).
+	missing?: string;
 };
 
 // (Never further out than a wide floor picture goes, however a team has
@@ -181,12 +229,20 @@ export const courtTexture = async (
 	const url = URL.createObjectURL(
 		new Blob([xml], { type: "image/svg+xml;charset=utf-8" }),
 	);
+	const missing: string[] = [];
+	// (The floor picture there to draw, but not where it goes.)
+	if (!root && svg.querySelector("image[data-floor]")) {
+		missing.push("floor picture (not laid out)");
+	}
 	// A picture of the whole floor goes down first, everything else over it.
 	const drawPic = async (pic: Pic) => {
 		let img: HTMLImageElement;
 		try {
 			img = await loadReadable(pic.href);
 		} catch {
+			missing.push(
+				`${pic.floor ? "floor picture" : "picture"} ${pic.href.slice(-40)}`,
+			);
 			return;
 		}
 		let { x, y, w, h } = pic;
@@ -247,5 +303,17 @@ export const courtTexture = async (
 			await drawPic(pic);
 		}
 	}
-	return { canvas, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+	try {
+		ctx.getImageData(0, 0, 1, 1);
+	} catch {
+		missing.push("unreadable");
+	}
+	return {
+		canvas,
+		x: x0,
+		y: y0,
+		w: x1 - x0,
+		h: y1 - y0,
+		...(missing.length > 0 ? { missing: missing.join(", ") } : {}),
+	};
 };
