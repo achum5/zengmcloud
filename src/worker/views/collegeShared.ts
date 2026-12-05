@@ -1,7 +1,7 @@
 import { collegeClassLabel, schoolTid } from "../../common/college.ts";
 import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
-import { PLAYER, PLAYER_STATS_TABLES } from "../../common/constants.ts";
+import { PHASE, PLAYER, PLAYER_STATS_TABLES } from "../../common/constants.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
 import type { Player } from "../../common/types.ts";
 import type { CollegeStatsRow } from "../../common/collegeTypes.ts";
@@ -46,7 +46,60 @@ export const playerCollege = async (p: Player) => {
 		};
 	});
 
+	// His NIL by season, as a pro's Salaries: what each season paid, this
+	// season's in bold and next season's (agreed, or signed out of high
+	// school) in italics.
+	const season = g.get("season");
+	const nil: {
+		season: number;
+		tid: number;
+		abbrev: string;
+		amount: number;
+		type: "past" | "current" | "future";
+	}[] = [];
+	const nilRow = (rowSeason: number, sid: number, amount: number) => {
+		nil.push({
+			season: rowSeason,
+			tid: schoolTid(sid),
+			abbrev: schools.get(sid)?.abbrev ?? "",
+			amount,
+			type:
+				rowSeason < season
+					? "past"
+					: rowSeason === season
+						? "current"
+						: "future",
+		});
+	};
+	for (const row of p.school.paid ?? []) {
+		nilRow(row.season, row.sid, row.nil);
+	}
+	if (
+		p.tid === PLAYER.COLLEGE &&
+		p.school.exit === undefined &&
+		!p.recruit?.transfer
+	) {
+		const last = nil.at(-1)?.season;
+		let next: number | undefined;
+		if (p.school.year0 > season) {
+			next = p.school.year0;
+		} else if (last === undefined || last < season) {
+			// (Before the season starts.)
+			next = season;
+		} else if (
+			g.get("phase") > PHASE.PLAYOFFS &&
+			g.get("collegeStayOpen") !== season
+		) {
+			// He's agreed to come back.
+			next = season + 1;
+		}
+		if (next !== undefined && (last === undefined || next > last)) {
+			nilRow(next, p.school.sid, p.school.nil ?? 0);
+		}
+	}
+
 	return {
+		nil,
 		current:
 			p.tid === PLAYER.COLLEGE && school
 				? {

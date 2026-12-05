@@ -361,6 +361,10 @@ export type PlayerSchool = {
 	// NIL a year (thousands) on his one-year deal: what he's paid this
 	// season, or next season's once he's agreed to come back (stay.ts).
 	nil?: number;
+	// What each of his college seasons paid (collegeLevel/season.ts, at the
+	// start of the season), oldest first: his player page's NIL box, as a
+	// pro's Salaries.
+	paid?: { season: number; sid: number; nil: number }[];
 	// Schools he left through the transfer portal, oldest first (portal.ts).
 	from?: number[];
 	// His first season at this school, if he transferred in.

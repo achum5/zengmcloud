@@ -477,6 +477,7 @@ import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
 import { updateCollegeAwards } from "../core/collegeLevel/awards.ts";
 import { schoolLineupAction } from "../core/collegeLevel/lineup.ts";
+import { forgetSchoolAhead } from "../core/collegeLevel/helper.ts";
 import {
 	schoolProjectedAttendance,
 	updateSchoolBudget,
@@ -7709,6 +7710,7 @@ const upsertCustomizedPlayer = async (
 		originalTid,
 		season,
 		recomputePosOvrPot,
+		nil,
 	}: {
 		p: PlayerWithoutKey & {
 			// The contract fields in the form
@@ -7721,10 +7723,14 @@ const upsertCustomizedPlayer = async (
 		originalTid: number | undefined;
 		season: number;
 		recomputePosOvrPot: boolean;
+		// A college player's: his NIL a year (thousands), at the school the
+		// form names (p.school).
+		nil?: number;
 	},
 	conditions: Conditions,
 ): Promise<number> => {
 	const { contract: contractInput, ...p } = pInput;
+	const inCollege = originalTid === PLAYER.COLLEGE && p.tid === PLAYER.COLLEGE;
 
 	if (p.tid >= 0) {
 		const t = await idb.cache.teams.get(p.tid);
@@ -7761,8 +7767,27 @@ const upsertCustomizedPlayer = async (
 	const prevPlayer =
 		p.pid !== undefined ? await idb.merged.players.get(p.pid) : undefined;
 	p.contracts = prevPlayer ? helpers.deepCopy(prevPlayer.contracts) : [];
-	applyCustomizedContract(p, originalTid, contractInput, contractSeasons);
-	updateOwedByTids(p);
+	if (inCollege) {
+		// No contract in college: his NIL, and his school (God Mode).
+		if (p.school) {
+			if (!(await idb.cache.schools.get(p.school.sid))) {
+				throw new Error("Invalid school");
+			}
+			const prevSid = prevPlayer?.school?.sid;
+			if (prevSid !== undefined && prevSid !== p.school.sid) {
+				p.school.joined = g.get("season");
+				forgetSchoolAhead(prevSid);
+			}
+			if (nil !== undefined && Number.isFinite(nil)) {
+				p.school.nil = Math.max(0, Math.round(nil));
+			}
+			// (Games played ahead with his old ratings are played again.)
+			forgetSchoolAhead(p.school.sid);
+		}
+	} else {
+		applyCustomizedContract(p, originalTid, contractInput, contractSeasons);
+		updateOwedByTids(p);
+	}
 
 	// Handle making player a FA
 	if (p.tid === PLAYER.FREE_AGENT && originalTid !== PLAYER.FREE_AGENT) {

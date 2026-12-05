@@ -9,6 +9,7 @@ import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { useViewData } from "../../util/viewManager.tsx";
+import { PLAYER } from "../../../common/constants.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 
@@ -58,6 +59,11 @@ const isCollegePage = (
 	tid: number | undefined,
 ) =>
 	idLoaded === "top25" ||
+	// A player still in school (or a recruit) is on the college side, his
+	// page and his Edit Player page.
+	(idLoaded === "player" &&
+		(data.player as { tid?: number } | undefined)?.tid === PLAYER.COLLEGE) ||
+	(idLoaded === "customizePlayer" && data.college !== undefined) ||
 	data.type === "college" ||
 	data.college === true ||
 	(tid !== undefined && isSchoolTid(tid));
@@ -79,8 +85,16 @@ export const useCollegeTeamTid = () => {
 	if (!isCollegePage(idLoaded, data, tid)) {
 		return undefined;
 	}
-	return tid !== undefined && isSchoolTid(tid)
-		? tid
+	if (tid !== undefined && isSchoolTid(tid)) {
+		return tid;
+	}
+	// A player's page or Edit Player: his school.
+	const playerCollege = data.college as
+		| { current?: { sid: number }; sid?: number }
+		| undefined;
+	const playerSid = playerCollege?.current?.sid ?? playerCollege?.sid;
+	return playerSid !== undefined
+		? schoolTid(playerSid)
 		: defaultSchoolTid(userSid, schoolPolls);
 };
 

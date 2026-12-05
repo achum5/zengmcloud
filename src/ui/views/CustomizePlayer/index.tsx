@@ -407,6 +407,10 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 			contractAmounts: props.contractSeasons.amounts.map((amount) =>
 				String(amount / 1000),
 			),
+
+			// A college player's school and NIL (millions of dollars).
+			schoolSid: props.college?.sid,
+			nil: String((props.college?.nil ?? 0) / 1000),
 		};
 	});
 
@@ -502,12 +506,24 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 				};
 			}
 
+			let nil;
+			if (props.college) {
+				if (p.school && state.schoolSid !== undefined) {
+					p.school = { ...p.school, sid: state.schoolSid };
+				}
+				const amount = helpers.localeParseFloat(state.nil);
+				if (!Number.isNaN(amount)) {
+					nil = amount * 1000;
+				}
+			}
+
 			const pid = await toWorker("main", "upsertCustomizedPlayer", {
 				p,
 				contractSeasons,
 				originalTid: props.originalTid,
 				season,
 				recomputePosOvrPot,
+				nil,
 			});
 
 			// His face and gear, wherever they are shown.
@@ -809,7 +825,8 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 		| "activeBeforeDraftClass"
 		| "statsBeforeDraftClass"
 		| undefined;
-	if (p.tid !== PLAYER.UNDRAFTED) {
+	// (A college player's draft class is still to come.)
+	if (p.tid !== PLAYER.UNDRAFTED && !props.college) {
 		const draftYear = Number.parseInt(p.draft.year as any);
 		if (!Number.isNaN(draftYear)) {
 			if (draftYear > season || (draftYear === season && phase < PHASE.DRAFT)) {
@@ -920,24 +937,50 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 								<label className="form-label" htmlFor="customize-player-team">
 									Team
 								</label>
-								<select
-									id="customize-player-team"
-									className="form-select"
-									onChange={handleChange.bind(null, "root", "tid")}
-									value={p.tid}
-									disabled={!godMode}
-								>
-									<option value={PLAYER.RETIRED}>Retired</option>
-									<option value={PLAYER.UNDRAFTED}>Draft Prospect</option>
-									<option value={PLAYER.FREE_AGENT}>Free Agent</option>
-									{orderBy(teams, ["text", "tid"]).map((t) => {
-										return (
-											<option key={t.tid} value={t.tid}>
-												{t.text}
+								{props.college ? (
+									// In college: his school.
+									<select
+										id="customize-player-team"
+										className="form-select"
+										onChange={(event) => {
+											const sid = Number.parseInt(event.target.value);
+											setState((prevState) => ({
+												...prevState,
+												schoolSid: sid,
+											}));
+										}}
+										value={state.schoolSid ?? ""}
+										disabled={!godMode || state.schoolSid === undefined}
+									>
+										{state.schoolSid === undefined ? (
+											<option value="">Recruit</option>
+										) : null}
+										{props.college.schools.map((school) => (
+											<option key={school.sid} value={school.sid}>
+												{school.text}
 											</option>
-										);
-									})}
-								</select>
+										))}
+									</select>
+								) : (
+									<select
+										id="customize-player-team"
+										className="form-select"
+										onChange={handleChange.bind(null, "root", "tid")}
+										value={p.tid}
+										disabled={!godMode}
+									>
+										<option value={PLAYER.RETIRED}>Retired</option>
+										<option value={PLAYER.UNDRAFTED}>Draft Prospect</option>
+										<option value={PLAYER.FREE_AGENT}>Free Agent</option>
+										{orderBy(teams, ["text", "tid"]).map((t) => {
+											return (
+												<option key={t.tid} value={t.tid}>
+													{t.text}
+												</option>
+											);
+										})}
+									</select>
+								)}
 							</div>
 							<div className="col-3 mb-3">
 								<label className="form-label" htmlFor="customize-player-height">
@@ -1382,146 +1425,180 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 							</div>
 						</div>
 						<div className="row">
-							<div
-								className="col-12 mb-3"
-								role="group"
-								aria-labelledby="customize-player-contract"
-							>
-								<div className="form-label" id="customize-player-contract">
-									Contract
-								</div>
-								<div className="form-check form-switch mb-2">
-									<input
-										className="form-check-input"
-										type="checkbox"
-										role="switch"
-										id="customize-player-contract-variable"
-										checked={contractVariable}
-										onChange={handleContractVariableChange}
-										disabled={!godMode || !canBeVariable}
-										aria-describedby={
-											canBeVariable
-												? undefined
-												: "customize-player-contract-variable-note"
-										}
-									/>
-									<label
-										className="form-check-label"
-										htmlFor="customize-player-contract-variable"
-									>
-										Different amounts in different seasons
+							{props.college ? (
+								// In college: his NIL a year, where a pro's contract is.
+								<div className="col-12 mb-3">
+									<label className="form-label" htmlFor="customize-player-nil">
+										NIL
 									</label>
-									{canBeVariable ? null : (
-										<div
-											className="form-text mt-0"
-											id="customize-player-contract-variable-note"
-										>
-											Currently only players signed to a team can have variable
-											contracts.
-										</div>
-									)}
-								</div>
-								{contractVariable ? (
-									<>
-										{state.contractAmounts.map((amount, i) => {
-											const contractSeason = props.contractSeasons.start + i;
-											const isLast = i === state.contractAmounts.length - 1;
-											return (
-												<div
-													className="d-flex align-items-center gap-2 mb-2"
-													key={i}
-												>
-													<span>{contractSeason}</span>
-													<CurrencyInputGroup
-														displayUnit="M"
-														style={{ width: "auto" }}
-													>
-														<input
-															type="text"
-															className="form-control"
-															aria-label={`Contract amount for ${contractSeason}`}
-															onChange={(event) => {
-																const value = event.target.value;
-																setState((prevState) => ({
-																	...prevState,
-																	contractAmounts:
-																		prevState.contractAmounts.map(
-																			(amount2, j) =>
-																				j === i ? value : amount2,
-																		),
-																}));
-															}}
-															value={amount}
-															disabled={!godMode}
-														/>
-													</CurrencyInputGroup>
-													{isLast && state.contractAmounts.length > 1 ? (
-														<button
-															type="button"
-															className="btn btn-link text-danger p-0"
-															onClick={() => {
-																setState((prevState) => ({
-																	...prevState,
-																	contractAmounts:
-																		prevState.contractAmounts.slice(0, -1),
-																}));
-															}}
-															disabled={!godMode}
-															title="Remove last season"
-														>
-															Remove
-														</button>
-													) : null}
-												</div>
-											);
-										})}
-										<button
-											type="button"
-											className="btn btn-secondary btn-sm"
-											onClick={() => {
-												setState((prevState) => ({
-													...prevState,
-													contractAmounts: [
-														...prevState.contractAmounts,
-														prevState.contractAmounts.at(-1)!,
-													],
-												}));
-											}}
-											disabled={!godMode}
-										>
-											Add season
-										</button>
-									</>
-								) : (
-									<div className="d-flex align-items-center gap-2">
+									<div className="d-flex">
 										<CurrencyInputGroup
 											displayUnit="M"
 											style={{ width: "auto" }}
 										>
 											<input
-												id="customize-player-contract-amount"
+												id="customize-player-nil"
 												type="text"
 												className="form-control"
-												aria-label="Contract amount"
-												onChange={handleChange.bind(null, "contract", "amount")}
-												value={p.contract.amount}
-												disabled={!godMode}
+												onChange={(event) => {
+													const value = event.target.value;
+													setState((prevState) => ({
+														...prevState,
+														nil: value,
+													}));
+												}}
+												value={state.nil}
+												disabled={!godMode || state.schoolSid === undefined}
 											/>
 										</CurrencyInputGroup>
-										<span>thru</span>
-										<input
-											id="customize-player-contract-exp"
-											type="text"
-											className="form-control"
-											style={{ width: "6rem" }}
-											aria-label="Contract expiration"
-											onChange={handleChange.bind(null, "contract", "exp")}
-											value={p.contract.exp}
-											disabled={!godMode}
-										/>
 									</div>
-								)}
-							</div>
+								</div>
+							) : (
+								<div
+									className="col-12 mb-3"
+									role="group"
+									aria-labelledby="customize-player-contract"
+								>
+									<div className="form-label" id="customize-player-contract">
+										Contract
+									</div>
+									<div className="form-check form-switch mb-2">
+										<input
+											className="form-check-input"
+											type="checkbox"
+											role="switch"
+											id="customize-player-contract-variable"
+											checked={contractVariable}
+											onChange={handleContractVariableChange}
+											disabled={!godMode || !canBeVariable}
+											aria-describedby={
+												canBeVariable
+													? undefined
+													: "customize-player-contract-variable-note"
+											}
+										/>
+										<label
+											className="form-check-label"
+											htmlFor="customize-player-contract-variable"
+										>
+											Different amounts in different seasons
+										</label>
+										{canBeVariable ? null : (
+											<div
+												className="form-text mt-0"
+												id="customize-player-contract-variable-note"
+											>
+												Currently only players signed to a team can have
+												variable contracts.
+											</div>
+										)}
+									</div>
+									{contractVariable ? (
+										<>
+											{state.contractAmounts.map((amount, i) => {
+												const contractSeason = props.contractSeasons.start + i;
+												const isLast = i === state.contractAmounts.length - 1;
+												return (
+													<div
+														className="d-flex align-items-center gap-2 mb-2"
+														key={i}
+													>
+														<span>{contractSeason}</span>
+														<CurrencyInputGroup
+															displayUnit="M"
+															style={{ width: "auto" }}
+														>
+															<input
+																type="text"
+																className="form-control"
+																aria-label={`Contract amount for ${contractSeason}`}
+																onChange={(event) => {
+																	const value = event.target.value;
+																	setState((prevState) => ({
+																		...prevState,
+																		contractAmounts:
+																			prevState.contractAmounts.map(
+																				(amount2, j) =>
+																					j === i ? value : amount2,
+																			),
+																	}));
+																}}
+																value={amount}
+																disabled={!godMode}
+															/>
+														</CurrencyInputGroup>
+														{isLast && state.contractAmounts.length > 1 ? (
+															<button
+																type="button"
+																className="btn btn-link text-danger p-0"
+																onClick={() => {
+																	setState((prevState) => ({
+																		...prevState,
+																		contractAmounts:
+																			prevState.contractAmounts.slice(0, -1),
+																	}));
+																}}
+																disabled={!godMode}
+																title="Remove last season"
+															>
+																Remove
+															</button>
+														) : null}
+													</div>
+												);
+											})}
+											<button
+												type="button"
+												className="btn btn-secondary btn-sm"
+												onClick={() => {
+													setState((prevState) => ({
+														...prevState,
+														contractAmounts: [
+															...prevState.contractAmounts,
+															prevState.contractAmounts.at(-1)!,
+														],
+													}));
+												}}
+												disabled={!godMode}
+											>
+												Add season
+											</button>
+										</>
+									) : (
+										<div className="d-flex align-items-center gap-2">
+											<CurrencyInputGroup
+												displayUnit="M"
+												style={{ width: "auto" }}
+											>
+												<input
+													id="customize-player-contract-amount"
+													type="text"
+													className="form-control"
+													aria-label="Contract amount"
+													onChange={handleChange.bind(
+														null,
+														"contract",
+														"amount",
+													)}
+													value={p.contract.amount}
+													disabled={!godMode}
+												/>
+											</CurrencyInputGroup>
+											<span>thru</span>
+											<input
+												id="customize-player-contract-exp"
+												type="text"
+												className="form-control"
+												style={{ width: "6rem" }}
+												aria-label="Contract expiration"
+												onChange={handleChange.bind(null, "contract", "exp")}
+												value={p.contract.exp}
+												disabled={!godMode}
+											/>
+										</div>
+									)}
+								</div>
+							)}
 							{playerMoodTraits ? (
 								<div
 									className="col-3 mb-3"

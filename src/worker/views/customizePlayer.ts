@@ -195,6 +195,38 @@ export default defineView({
 				}
 			}
 
+			// A college player (or recruit): his school where a pro's team is,
+			// his NIL where a pro's contract is. A copy of him starts as a free
+			// agent.
+			let college:
+				| {
+						sid: number | undefined;
+						nil: number;
+						schools: { sid: number; text: string }[];
+				  }
+				| undefined;
+			if (p.tid === PLAYER.COLLEGE) {
+				if (inputs.type === "clone") {
+					p.tid = PLAYER.FREE_AGENT;
+					originalTid = undefined;
+					delete p.school;
+					delete p.recruit;
+					delete p.stay;
+				} else {
+					college = {
+						sid: p.school?.sid,
+						nil: p.school?.nil ?? 0,
+						schools: orderBy(
+							(await idb.cache.schools.getAll()).map((s) => ({
+								sid: s.sid,
+								text: `${s.region} ${s.name}`,
+							})),
+							["text", "sid"],
+						),
+					};
+				}
+			}
+
 			const currentPlayers = await idb.cache.players.getAll();
 			const pids = new Set(currentPlayers.map((p) => p.pid));
 
@@ -327,6 +359,7 @@ export default defineView({
 
 			return {
 				appearanceOption,
+				college,
 				contract,
 				contractSeasons,
 				contractVariable: !isFlatContract(contractSeasons),
