@@ -12,6 +12,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1034,
+		date: "2026-12-05",
+		text: "3D games: eight more haircuts now have real grown hair instead of hair painted on like a helmet: the side part, the middle part, hair combed back, the swept fringe, both shaggy cuts, the messy cut and the short fringe. The hair lies the way it is combed, with a real part line and soft ends where it meets the forehead.",
+	},
+	{
+		n: 1033,
+		date: "2026-12-05",
+		text: "3D games: the five curly haircuts from yesterday's update no longer look alike. Loose curls are a longer, shaggier mop, tight curls are neat and round, the sponge twists stand up in little twists, and the blowout sits tall on top.",
+	},
+	{
+		n: 1032,
+		date: "2026-12-05",
+		text: "3D games: twelve more haircuts now have real grown hair. Afros are a round ball of soft coiled hair, high tops stand up flat on top with straight sides (one with a slanted top and a part shaved in, one with faded sides), and the spiky cuts are gelled into real spikes: spiked up, short spikes, splayed out wide, a spiky fringe, messy, and two faux hawks.",
+	},
+	{
+		n: 1031,
+		date: "2026-12-05",
+		text: "3D games: teammates out at the three-point line stop standing on top of each other. Two players no longer park in the same corner or stand a step apart up the sideline; they spread out as NBA players do, and if two end up close, one moves on within a second or so.",
+	},
+	{
+		n: 1030,
+		date: "2026-12-05",
+		text: "3D games: jersey necks are cut the way each real jersey's is, narrow and high ones included, with the trim all the way round. No more trim streaks running down the chest or skin showing through under the collar. Hawks, Celtics, Nets, Hornets and Bulls jerseys now have necks measured from real photos (press Apply Team Info in League Settings to get them).",
+	},
+	{
+		n: 1029,
+		date: "2026-12-05",
+		text: "3D games: five more haircuts now have real grown hair instead of hair painted on like a helmet: loose curls, tight curls, both curly tops with faded sides, and the blowout fade. Their faded sides thin out to skin the way a barber fades them.",
+	},
+	{
 		n: 1028,
 		date: "2026-12-05",
 		text: "Face pictures wear the jersey where they used to again, its neck down at the faces' own depth instead of right up under the chin.",

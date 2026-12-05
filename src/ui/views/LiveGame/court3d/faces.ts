@@ -849,9 +849,9 @@ export const headHair = {
 // beards grow in.
 const COILED =
 	/^(afro|afro2|cornrows|curly|curly2|curly3|curlyFade1|curlyFade2|dreads|high|juice|blowoutFade)$/;
-// (Long cuts grown too - see hairGrown.ts grownCurtain - or, till they read
-// as real long hair, drawn as ever.)
-const LONG_GROWN = false;
+// (Long cuts grown as hair cards hanging down - see hairCards.ts
+// CARD_FILES `hang` - or, till they are, drawn as ever.)
+const longGrown = (id: string | undefined) => !!id && !!CARD_FILES[id]?.hang;
 
 const grownBeard = (face: FaceConfig) => {
 	const id = face.facialHair?.id;
@@ -910,7 +910,10 @@ export const loadHeadDeep = async (
 	// (Long hair, grown, hangs down round the back of his head on its own -
 	// see hairGrown.ts grownCurtain: not what is drawn of it behind him.)
 	const grownLong =
-		LONG_GROWN && HEADS.drawn && !bare && hairCut(drawn.hair?.id) === "long"
+		longGrown(drawn.hair?.id) &&
+		HEADS.drawn &&
+		!bare &&
+		hairCut(drawn.hair?.id) === "long"
 			? !!cutOf(drawn.hair?.id)?.hang
 			: false;
 	const shaped: FaceConfig = grownLong
@@ -929,7 +932,7 @@ export const loadHeadDeep = async (
 		HEADS.drawn &&
 		!bare &&
 		!(capOn && CAPS.has(drawn.accessories?.id)) &&
-		(LONG_GROWN || tone.cut !== "long")
+		(longGrown(drawn.hair?.id) || tone.cut !== "long")
 			? grownOf(
 					drawn.hair?.id,
 					bytes(tone.hair, DEFAULT_HAIR),

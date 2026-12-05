@@ -1320,24 +1320,53 @@ void streetLimb(vec3 P, vec3 A, vec3 B, float t, bool thigh) {
 }
 
 // The jersey, shirt or jacket at a point on his torso.
-// How far below the tops of his shoulders the front of his jersey's neck is
-// cut, aS from the middle, and how steeply it falls there toward the middle
-// (see sculpt.ts neckFront, Cut).
-vec2 neckFront(float aS, float neckIn, float vAt) {
+// How far a point of his jersey is from its neck (feet; < 0 in it), aS out
+// from his middle, d below the tops of his shoulders, toFront how much of
+// its front's cut there (see sculpt.ts neckDist, neckSides).
+float neckDropAt(float aS, float neckIn, float vAt, float backAt, float toFront) {
 	if (aS >= neckIn) {
-		return vec2(0.0, vAt / neckIn);
+		return 0.0;
 	}
 	float w = aS / neckIn;
-	float p = uP[NECK].x;
-	float wp = pow(max(w, 1e-6), p);
-	float left = max(1e-4, 1.0 - wp);
-	float scoop = vAt * pow(left, 1.0 / p);
-	float point = uP[NECK].y * max(0.0, 1.0 - aS / uP[NECK].z);
-	if (point > scoop) {
-		return vec2(point, uP[NECK].y / uP[NECK].z);
+	float bk = backAt * (1.0 - w * w);
+	if (toFront <= 0.0) {
+		return bk;
 	}
-	float lean = w > 0.0 || p <= 1.0 ? pow(max(w, 1e-6), p - 1.0) : 0.0;
-	return vec2(scoop, min(60.0, (vAt / neckIn) * lean * pow(left, 1.0 / p - 1.0)));
+	float p = uP[NECK].x;
+	float scoop = vAt * pow(max(0.0, 1.0 - pow(max(w, 1e-6), p)), 1.0 / p);
+	float fr = max(scoop, uP[NECK].y * max(0.0, 1.0 - aS / uP[NECK].z));
+	return mix(bk, fr, toFront);
+}
+float neckWidthAt(float d, float neckIn, float vAt, float backAt, float toFront) {
+	if (d <= 0.0) {
+		return neckIn;
+	}
+	float bk = d < backAt ? neckIn * sqrt(1.0 - d / backAt) : 0.0;
+	if (toFront <= 0.0) {
+		return bk;
+	}
+	float p = uP[NECK].x;
+	float scoop = d < vAt ? neckIn * pow(max(0.0, 1.0 - pow(d / vAt, p)), 1.0 / p) : 0.0;
+	float point = d < uP[NECK].y ? uP[NECK].z * (1.0 - d / uP[NECK].y) : 0.0;
+	return mix(bk, max(scoop, point), toFront);
+}
+float apartFrom(float a, float b) {
+	return a <= 0.0 || b <= 0.0 ? 0.0 : a * b / sqrt(a * a + b * b);
+}
+float neckDist(float aS, float d, float neckIn, float vAt, float backAt, float toFront) {
+	float wd = neckWidthAt(d, neckIn, vAt, backAt, toFront);
+	if (aS >= neckIn) {
+		return min(aS - wd, length(vec2(aS - neckIn, max(0.0, d))));
+	}
+	float drop = neckDropAt(aS, neckIn, vAt, backAt, toFront);
+	if (d < drop) {
+		return -apartFrom(drop - d, max(0.0, wd - aS));
+	}
+	float deepest = mix(backAt, max(vAt, uP[NECK].y), toFront);
+	if (d >= deepest || wd <= 0.0) {
+		return min(d - drop, length(vec2(aS, max(0.0, d - deepest))));
+	}
+	return apartFrom(d - drop, max(0.0, aS - wd));
 }
 void torsoAt(float U_, float S, float F) {
 	cloth = true;
@@ -1452,18 +1481,19 @@ void torsoAt(float U_, float S, float F) {
 			${f1(NECK_SIDES)} * side,
 			F
 		);
-		vec2 fr = !outfit && toFront > 0.0 ? neckFront(aS, neckIn, vAt) : vec2(0.0);
-		vec2 bk = vec2(backAt * (1.0 - wN * wN), (2.0 * backAt * wN) / neckIn);
-		float neckDrop = outfit
-			? (front ? backAt * 1.2 : backAt * 0.6) * (1.0 - wN * wN)
-			: mix(bk.x, fr.x, toFront);
-		float slope = outfit ? bk.y : mix(bk.y, fr.y, toFront);
-		float below = (top - neckDrop - U_) / sqrt(1.0 + slope * slope);
-		float dNeck = aS >= neckIn
-			? max(aS - neckIn, below)
-			: below > 0.0
-				? below
-				: max(below, aS - neckIn);
+		float dNeck;
+		if (outfit) {
+			float neckDrop = (front ? backAt * 1.2 : backAt * 0.6) * (1.0 - wN * wN);
+			float slope = (2.0 * backAt * wN) / neckIn;
+			float below = (top - neckDrop - U_) / sqrt(1.0 + slope * slope);
+			dNeck = aS >= neckIn
+				? max(aS - neckIn, below)
+				: below > 0.0
+					? below
+					: max(below, aS - neckIn);
+		} else {
+			dNeck = neckDist(aS, top - U_, neckIn, vAt, backAt, toFront);
+		}
 		float dArm = 1e30;
 		if (!outfit) {
 			float sx = min(aS, side);
@@ -1483,7 +1513,7 @@ void torsoAt(float U_, float S, float F) {
 		if (jersey) {
 			// (Its armholes cut where they are cut, its trim along them -
 			// see meshBody.ts edgesApart; its neck as his team's is cut,
-			// what is past it on him his skin: see neckFront.)
+			// what is past it on him his skin: see neckDist.)
 			dArm = garbMark * uP[MISC].w;
 		}
 		float edge = min(dArm, dNeck);

@@ -50,3 +50,41 @@ lit ridges round the crown in the shader (CARD_FILES `waves`).
 python short_tiles.py tan.png && python merge.py lit.png tan.png tiles.png`,
 then per cut `python groom.py ref-scalp.json <cut> cards.json && python
 pack.py cards.json tiles.png ../../public/img/hair/cards short`.
+
+Big cuts (afro, afro2, high, juice, tall-fade) and spiky cuts (spike,
+spike2-4, messy-short, faux-hawk, fauxhawk-fade): `groom_big.py`, not
+groom.py. Each cut's shape is worked out for what its drawing stands for,
+not its outline taken literally (CUTS `shape`): an afro a ball of hair round
+his head, a high top a box flat on top and straight up its sides (juice: its
+top slanting, a part shaved in). A cut that thick is layers of cards, each
+rising out of the one under it, the outer ones its surface, a few standing
+out of it (its fuzz). Spiky cuts: short flat cards all over, and out of them
+spikes, each two cards round it (a cone of hair), leaning as each cut is
+combed (`lean`, `splay`, `fringe`, `ridge`, `mess`). Roots where each cut's
+drawing grows hair (`big-cuts.json`: scalpOf's `dens` per cut, and the old
+mass's `thick`). Pictures: `coily_tiles.py` (fine kinky coils, matte) ->
+"coily"; `spike_tiles.py` (4 spike clumps, 4 short piecey) -> "spiky".
+CARD_FILES `mass` lights them as the mass of hair; `over` lets a fringe or
+splayed spikes reach past the hairline. `MODE=lit SAMPLES=96 python
+coily_tiles.py lit.png && MODE=tan SAMPLES=8 python coily_tiles.py tan.png &&
+python merge.py lit.png tan.png coily.png` (same for spike_tiles.py), then
+per cut `python groom_big.py ref-scalp.json <cut> cards.json && python
+pack.py cards.json - ../../public/img/hair/cards` (the picture once:
+`pack.py cards.json coily.png ../../public/img/hair/cards coily`).
+Combed cuts (parted, middle-part, hair, emo, shaggy1, shaggy2, messy,
+shortBangs) share one picture, `lock`: `lock_tiles.py` renders 8 tiles of
+combed locks, 12 x 48 mm (4 straight, 4 wavy), each strand gathered into
+locks that end in points, fewer toward the tile's sides so no card shows a
+straight edge. Their CUTS (`lock(...)` in groom.py) lay long strips flat
+over the scalp: `reach` how far a card runs over it, the lengths how far out
+of the skull the hair stands; combed out from a `part` (a line) or a whorl,
+then `fall` and `back`; cards near the hairline or the part start at the
+scalp (no trench under them), the rest lie at the outside of the cut; each
+starts `pre` back of its root so roots leave no gaps. In game their cards
+go on past the hairline and fade out there (`cardsCombed`, per point dens,
+`uCombed`), and are lit as the mass of hair (`uFlat`).
+`MODE=lit SAMPLES=32 python lock_tiles.py lit.png && MODE=tan SAMPLES=4
+python lock_tiles.py tan.png && python merge.py lit.png tan.png tiles.png`,
+then `python pack.py <any>.cards.json tiles.png ../../public/img/hair/cards
+lock` once and per cut `python groom.py ref-scalp.json <cut> cards.json &&
+python pack.py cards.json - ../../public/img/hair/cards lock`.

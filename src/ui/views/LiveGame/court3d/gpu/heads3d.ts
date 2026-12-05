@@ -17,7 +17,7 @@ import {
 	PART3D,
 } from "../headGeo.ts";
 import type { GrownEar } from "../hairGrown.ts";
-import { cardsAtlas } from "../hairCards.ts";
+import { cardsThin } from "../hairCards.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import {
 	beardDrop,
@@ -981,7 +981,7 @@ export const headsDeepDraw = (
 				grown.color[0] / 255,
 				grown.color[1] / 255,
 				grown.color[2] / 255,
-				lod.cards ? (cardsAtlas(grown.id).both ? 3 : 2) : 1,
+				lod.cards ? (cardsThin(grown.id) ? 3 : 2) : 1,
 			);
 			const [cu, ea, c2] = grownCut(grown, m.ear);
 			gl.uniform4f(u("uCut"), ...cu);

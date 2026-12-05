@@ -3,7 +3,7 @@
 // (weights.py), his shoes put on by shoes.py (shoe.py), his uniform by
 // garments.py (clothes.py), its collar by collar.py. Do not edit: bake it again.
 export const BODY_META = {
-	points: 11076,
+	points: 11436,
 	bones: [
 		"pelvis",
 		"spine1",

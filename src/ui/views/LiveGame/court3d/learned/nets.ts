@@ -98,6 +98,18 @@ export type Settings = {
 		oo: number[];
 		dd: number[];
 	};
+	// (Out at the arc - one of two mates off the ball `rout` ft or more
+	// from the rim - the formation lays them apart every `step` ft out to
+	// `max`, in logits, and stood near each other a while they move on:
+	// see engine.ts FORM_OUT, LINGER_OUT.)
+	formOut?: { rout: number; step: number; max: number; oo: number[] };
+	lingerOut?: Partial<{
+		rout: number;
+		near: number;
+		after: number;
+		room: number;
+		w: number;
+	}>;
 	// (His way in to his shot, as NBA men with the ball went: how far from
 	// where he shoots an NBA shooter with the ball still was each tenth
 	// before it, out to 5 s - [kind: rim, post, mid, three][tenth][5%, 10%,
