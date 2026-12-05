@@ -2,6 +2,7 @@ import { formatPlayerAwardName } from "../../../common/awards.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import type { Player } from "../../../common/types.ts";
+import { proCollege } from "../../util/proCollege.ts";
 
 // The shared data layer for the three trivia games (Grids, Team Trivia,
 // Higher or Lower), ported from ZenGM Grids (github.com/achum5/ZenGMGrids).
@@ -233,7 +234,8 @@ const buildPlayer = (
 		draft: { round: p.draft.round, pick: p.draft.pick, year: p.draft.year },
 		firstName: p.firstName,
 		lastName: p.lastName,
-		college: p.college ?? "",
+		// The school by its full name when college is on.
+		college: (p.school ? proCollege(p)?.name : undefined) ?? p.college ?? "",
 		bornLoc: p.born.loc ?? "",
 		hgt: p.hgt,
 		draftTid: p.draft.tid,

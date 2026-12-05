@@ -18,6 +18,7 @@ import type { StatSumsExtra } from "../../../common/processPlayerStats.basketbal
 import { idb } from "../../db/index.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { actualPhase } from "../../util/actualPhase.ts";
+import { proCollege } from "../../util/proCollege.ts";
 import { getPayrollSeason } from "../../util/getPayrollSeason.ts";
 import { last } from "../../../common/utils.ts";
 import { relabelAwardsFromSettings } from "../../../common/awards.ts";
@@ -447,6 +448,10 @@ const processAttrs = (
 					exp: season,
 				};
 			}
+		} else if (attr === "college") {
+			// The school he left for the draft, by its full name (proCollege.ts).
+			output.college =
+				(p.school ? proCollege(p)?.name : undefined) ?? p.college;
 		} else if (attr === "abbrev") {
 			output.abbrev = helpers.getAbbrev(p.tid);
 		} else if (attr === "hof") {

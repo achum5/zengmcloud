@@ -266,6 +266,13 @@ const statsPageUrl = (
 			"mov",
 		]);
 	}
+	if (idLoaded === "watchList") {
+		return helpers.leagueUrl([
+			"watch_list",
+			"perGame",
+			toCollege ? "college" : "regularSeason",
+		]);
+	}
 	if (idLoaded === "teamStats") {
 		return toCollege
 			? helpers.leagueUrl(["team_stats", season, "team", "college"])

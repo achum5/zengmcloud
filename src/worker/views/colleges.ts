@@ -10,6 +10,7 @@ import {
 	processPlayersHallOfFame,
 } from "../util/processPlayersHallOfFame.ts";
 import { player } from "../core/index.ts";
+import { proCollege } from "../util/proCollege.ts";
 
 type InfoTemp = {
 	numPlayers: number;
@@ -40,7 +41,12 @@ const reducer = (
 ) => {
 	let name;
 	if (type === "college") {
-		name = p.college && p.college !== "" ? p.college : "None";
+		// With college on, the school he left for the draft; players still
+		// at the college level aren't counted.
+		name = proCollege(p)?.name;
+		if (name === undefined) {
+			return;
+		}
 	} else if (type === "jerseyNumbers") {
 		name = helpers.getJerseyNumber(p, "mostCommon");
 		if (name === undefined) {

@@ -422,5 +422,6 @@ test("Draft History: each pick's school", async () => {
 	const out: any = await load(draftHistory, { season: SEASON - 1 });
 	const row = out.players.find((p: any) => p.pid === 1);
 	assert.strictEqual(row.collegeTid, schoolTid(2));
-	assert.strictEqual(row.college, "Name2");
+	// (The college attr names the school in full since stage 27.)
+	assert.strictEqual(row.college, "Region2 Name2");
 });

@@ -598,6 +598,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["watch_list"],
+				collegePath: ["watch_list", "perGame", "college"],
 				text: "Watch List",
 			},
 			{

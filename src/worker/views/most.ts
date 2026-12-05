@@ -27,6 +27,8 @@ import {
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { COLLEGE_MOST_TYPES, collegeMost } from "./collegeMost.ts";
+import { proCollege } from "../util/proCollege.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"most">) => {
 	return {
@@ -1161,15 +1163,27 @@ export default defineView({
 					throw new Error("College must be specified in the URL");
 				}
 
-				title = `Best Players From ${arg}`;
-				description = `These are the best players from the college ${arg}. <a href="${helpers.leagueUrl(
-					["frivolities", "colleges"],
-				)}">Other colleges.</a>`;
+				// With college on, a school by its full name (proCollege).
+				const schools = g.get("collegeLevel") ? g.get("schoolInfoCache") : [];
+				const sid = schools.findIndex(
+					(s) => s !== undefined && `${s.region} ${s.name}` === arg,
+				);
+				const school = sid >= 0 ? schools[sid] : undefined;
 
-				filter = (p) => {
-					const college = p.college && p.college !== "" ? p.college : "None";
-					return college === arg;
-				};
+				title = `Best Players From ${arg}`;
+				description = `These are the best players from the college ${
+					school
+						? `<a href="${helpers.leagueUrl([
+								"team_history",
+								`${school.abbrev}_${schoolTid(sid)}`,
+							])}">${arg}</a>`
+						: arg
+				}. <a href="${helpers.leagueUrl([
+					"frivolities",
+					"colleges",
+				])}">Other colleges.</a>`;
+
+				filter = (p) => proCollege(p)?.name === arg;
 				getValue = playerValue;
 			} else if (type === "rookies") {
 				title = "Best Rookies";

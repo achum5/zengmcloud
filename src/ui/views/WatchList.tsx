@@ -22,6 +22,9 @@ import Note from "./Player/Note.tsx";
 import { ActionButton } from "../components/ActionButton.tsx";
 import { showUndoNotification } from "../components/UndoNotification.tsx";
 
+// The college level's season type (collegeWatchList.ts).
+const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
+
 const ClearButton = ({
 	onClick,
 	players,
@@ -92,6 +95,7 @@ const ClearButton = ({
 
 export const getWatchListColsAndRows = ({
 	challengeNoRatings,
+	college,
 	currentSeason,
 	editableNote,
 	phase,
@@ -101,6 +105,9 @@ export const getWatchListColsAndRows = ({
 	stats,
 }: Pick<View<"watchList">, "players" | "playoffs" | "statType" | "stats"> & {
 	challengeNoRatings: boolean;
+	// College stat lines (collegeWatchList.ts): School, NIL and Class where a
+	// pro's Team, Contract and Exp are.
+	college?: boolean;
 	currentSeason: number;
 	editableNote: boolean;
 	phase: Phase;
@@ -115,7 +122,7 @@ export const getWatchListColsAndRows = ({
 			"Ovr",
 			"Pot",
 			"Contract",
-			"Exp",
+			college ? "Class" : "Exp",
 			...stats.map((stat) => `stat:${stat}`),
 			"Note",
 		],
@@ -123,14 +130,46 @@ export const getWatchListColsAndRows = ({
 			Note: {
 				width: "100%",
 			},
+			...(college
+				? {
+						Team: { title: "School" },
+						Contract: { title: "NIL", desc: "NIL deal this season" },
+					}
+				: {}),
 		},
 	);
 
 	const rows: DataTableRow<"player">[] = players.map((p) => {
 		let contract;
 		let exp = null;
-		if (p.tid === PLAYER.RETIRED) {
+		let team = (
+			<a href={helpers.leagueUrl(["roster", `${p.abbrev}_${p.tid}`])}>
+				{p.abbrev}
+			</a>
+		);
+		if (college) {
+			const c = p.college;
+			team =
+				c?.tid === undefined ? (
+					<></>
+				) : (
+					<a href={helpers.leagueUrl(["roster", `${c.abbrev}_${c.tid}`])}>
+						{c.abbrev}
+					</a>
+				);
+			contract =
+				c?.nil === undefined
+					? null
+					: {
+							value: helpers.formatCurrency(c.nil / 1000, "M"),
+							sortValue: c.nil,
+						};
+			exp = c?.classLabel ?? null;
+		} else if (p.tid === PLAYER.RETIRED) {
 			contract = "Retired";
+		} else if (p.tid === PLAYER.COLLEGE) {
+			// (His NIL deal is on the College season type.)
+			contract = "College";
 		} else if (p.tid === PLAYER.UNDRAFTED && phase === PHASE.FANTASY_DRAFT) {
 			contract = "Fantasy Draft Prospect";
 		} else if (
@@ -151,7 +190,7 @@ export const getWatchListColsAndRows = ({
 				type: "player",
 				pid: p.pid,
 				season: currentSeason,
-				playoffs,
+				playoffs: playoffs === "college" ? "regularSeason" : playoffs,
 			},
 			data: [
 				{
@@ -171,9 +210,7 @@ export const getWatchListColsAndRows = ({
 				}),
 				p.ratings.pos,
 				wrappedAgeAtDeath(p.age, p.ageAtDeath),
-				<a href={helpers.leagueUrl(["roster", `${p.abbrev}_${p.tid}`])}>
-					{p.abbrev}
-				</a>,
+				team,
 				showRatings ? p.ratings.ovr : null,
 				showRatings ? p.ratings.pot : null,
 				contract,
@@ -215,12 +252,17 @@ export const getWatchListColsAndRows = ({
 };
 
 const WatchList = ({
+	college,
 	players,
 	playoffs,
 	statType,
 	stats,
 }: View<"watchList">) => {
 	const { busy: clearing, run } = useAction();
+	const { collegeLevel, schoolInfoCache } = useLocal([
+		"collegeLevel",
+		"schoolInfoCache",
+	]);
 
 	useTitleBar({
 		title: "Watch List",
@@ -233,7 +275,12 @@ const WatchList = ({
 				},
 				{
 					key: "playoffs",
-					options: dropdownOptions.playoffsCombined,
+					options: [
+						...dropdownOptions.playoffsCombined,
+						...(collegeLevel && schoolInfoCache.length > 0
+							? COLLEGE_PLAYOFFS
+							: []),
+					],
 					value: playoffs,
 				},
 			],
@@ -250,6 +297,7 @@ const WatchList = ({
 
 	const { cols, rows } = getWatchListColsAndRows({
 		challengeNoRatings,
+		college,
 		currentSeason,
 		editableNote: false,
 		phase,
