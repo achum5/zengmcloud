@@ -269,6 +269,8 @@ export const routeInfos = {
 	"/l/:lid/head2head_all": "headToHeadAll",
 	"/l/:lid/head2head_all/:season": "headToHeadAll",
 	"/l/:lid/head2head_all/:season/:type": "headToHeadAll",
+	"/l/:lid/head2head_all/:season/:type/:level": "headToHeadAll",
+	"/l/:lid/head2head_all/:season/:type/:level/:cid": "headToHeadAll",
 	"/l/:lid/injuries": "injuries",
 	"/l/:lid/injuries/:team": "injuries",
 	"/l/:lid/injuries/:team/:season": "injuries",

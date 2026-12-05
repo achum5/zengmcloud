@@ -362,6 +362,14 @@ export const LevelSwitch = () => {
 					: ["frivolities", "teams", data.type],
 			);
 		}
+		// Head-to-Head: the college level's is a conference's schools.
+		if (idLoaded === "headToHeadAll") {
+			frivolityUrl = helpers.leagueUrl(
+				toCollege
+					? ["head2head_all", "all", "combined", "college"]
+					: ["head2head_all"],
+			);
+		}
 		if (frivolityUrl) {
 			realtimeUpdate([], frivolityUrl);
 			return;

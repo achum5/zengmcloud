@@ -6,12 +6,13 @@ import type { View } from "../../../common/types.ts";
 import { frivolitiesMenu } from "../../util/frivolities.ts";
 import GOATFormula from "./GOATFormula.tsx";
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
-import type { DataTableRow } from "../../components/DataTable/index.tsx";
+import type { Col, DataTableRow } from "../../components/DataTable/index.tsx";
 import { wrappedCurrency } from "../../components/wrappedCurrency.ts";
 import { SafeHtml } from "../../components/SafeHtml.tsx";
 import { useLocal } from "../../util/local.ts";
 import { injuryDropCell } from "../../util/injuryDropCell.ts";
 import { GoatBreakdown, formatGoatValue } from "./GoatBreakdown.tsx";
+import { schoolTid } from "../../../common/college.ts";
 
 export const getValue = (
 	obj: any,
@@ -25,6 +26,7 @@ export const getValue = (
 };
 
 const Most = ({
+	college,
 	description,
 	extraCols,
 	extraProps,
@@ -35,10 +37,14 @@ const Most = ({
 }: View<"most">) => {
 	useTitleBar({ title, customMenu: frivolitiesMenu });
 
-	const { challengeNoRatings, userTid } = useLocal([
-		"challengeNoRatings",
-		"userTid",
-	]);
+	const local = useLocal(["challengeNoRatings", "userSid", "userTid"]);
+	const { challengeNoRatings } = local;
+	// (The college level: the coach's school.)
+	const userTid = college
+		? local.userSid === undefined
+			? undefined
+			: schoolTid(local.userSid)
+		: local.userTid;
 
 	const hasBestSeasonOverride = players.some(
 		(p) => p.most?.extra?.bestSeasonOverride !== undefined,
@@ -59,20 +65,44 @@ const Most = ({
 		},
 	];
 
-	const cols = getCols([
-		"#",
-		"Name",
-		...extraCols.map((x) => x.colName),
-		"Pos",
-		"Drafted",
-		"Retired",
-		"Pick",
-		"Peak Ovr",
-		"Year",
-		"Team",
-		...stats.map((stat) => `stat:${stat}`),
-		...stats.map((stat) => `stat:${stat}`),
-	]);
+	const cols = getCols(
+		[
+			"#",
+			"Name",
+			...extraCols.map((x): string | Col =>
+				// (A recruit's stars, on the college level's recruiting lists.)
+				x.colName === "Stars"
+					? {
+							title: "Stars",
+							desc: "Recruiting Stars",
+							sortSequence: ["desc", "asc"],
+							sortType: "number",
+						}
+					: x.colName,
+			),
+			"Pos",
+			"Drafted",
+			"Retired",
+			"Pick",
+			"Peak Ovr",
+			"Year",
+			"Team",
+			...stats.map((stat) => `stat:${stat}`),
+			...stats.map((stat) => `stat:${stat}`),
+		],
+		// The college level: college careers, as the College Hall of Fame.
+		college
+			? {
+					Retired: { title: "Left", desc: "Last College Season" },
+					Team: { title: "School" },
+					"# Teams": { title: "# Schools" },
+					"Rookie Ovr": {
+						title: "Freshman Ovr",
+						desc: "Freshman Overall Rating",
+					},
+				}
+			: undefined,
+	);
 
 	const rows: DataTableRow<"player">[] = players.map((p, i) => {
 		const showRatings = !challengeNoRatings || p.retiredYear !== Infinity;
@@ -150,7 +180,7 @@ const Most = ({
 					return value;
 				}),
 				p.bestPos,
-				p.draft.year,
+				college && p.draft.round === 0 ? null : p.draft.year,
 				p.retiredYear === Infinity ? null : p.retiredYear,
 				draftPick,
 				showRatings ? p.peakOvr : null,
@@ -176,7 +206,7 @@ const Most = ({
 			classNames: {
 				"table-danger": p.hof,
 				"table-success": p.retiredYear === Infinity,
-				"table-info": p.statsTids.includes(userTid),
+				"table-info": userTid !== undefined && p.statsTids.includes(userTid),
 			},
 		};
 	});
@@ -201,12 +231,23 @@ const Most = ({
 				/>
 			) : null}
 
-			<p>
-				Players who have played for your team are{" "}
-				<span className="text-info">highlighted in blue</span>. Active players
-				are <span className="text-success">highlighted in green</span>. Hall of
-				Famers are <span className="text-danger">highlighted in red</span>.
-			</p>
+			{college ? (
+				<p>
+					Players who have played for your school are{" "}
+					<span className="text-info">highlighted in blue</span>. Players still
+					in college are{" "}
+					<span className="text-success">highlighted in green</span>. College
+					Hall of Famers are{" "}
+					<span className="text-danger">highlighted in red</span>.
+				</p>
+			) : (
+				<p>
+					Players who have played for your team are{" "}
+					<span className="text-info">highlighted in blue</span>. Active players
+					are <span className="text-success">highlighted in green</span>. Hall
+					of Famers are <span className="text-danger">highlighted in red</span>.
+				</p>
+			)}
 
 			<DataTable
 				cols={cols}

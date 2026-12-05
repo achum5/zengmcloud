@@ -9,11 +9,7 @@ import type { LeagueUrlParts } from "../router/types.ts";
 type RemovePrefix<T, Prefix> = T extends [Prefix, ...infer Rest] ? Rest : never;
 
 export type Category =
-	| "Draft"
-	| "Player Bios"
-	| "Teams"
-	| "Trades"
-	| "Player Rankings";
+	"Draft" | "Player Bios" | "Teams" | "Trades" | "Player Rankings";
 
 type FrivolityInfo = {
 	urlParts: RemovePrefix<LeagueUrlParts, "frivolities">;
@@ -286,8 +282,91 @@ for (const [name, array] of Object.entries(frivolities)) {
 }
 
 // The college level's (frivolities/college): school seasons and Roster
-// Continuity, as the pros' Teams list.
-export const collegeFrivolities: Partial<Record<Category, FrivolityInfo[]>> = {
+// Continuity, as the pros' Teams list; BBGM's Player Rankings that mean
+// something in college (worker collegeMost.ts); recruiting's busts and
+// steals where the pros have the draft's.
+export type CollegeCategory = "Recruiting" | "Teams" | "Player Rankings";
+
+const collegeMost = (
+	type: string,
+	name: string,
+	description: string,
+): FrivolityInfo => ({
+	urlParts: ["most", type, "college"] as FrivolityInfo["urlParts"],
+	name,
+	description,
+});
+
+export const collegeFrivolities: Partial<
+	Record<CollegeCategory, FrivolityInfo[]>
+> = {
+	Recruiting: [
+		collegeMost(
+			"recruit_busts",
+			"Biggest Recruiting Busts",
+			"Five-star recruits with the worst college careers.",
+		),
+		collegeMost(
+			"recruit_steals",
+			"Biggest Recruiting Steals",
+			"One- and two-star recruits with the best college careers.",
+		),
+	],
+	"Player Rankings": [
+		collegeMost(
+			"no_ring",
+			"Best Players Without a Title",
+			"The best players who never won a national title.",
+		),
+		collegeMost(
+			"no_mvp",
+			"Best Players Without a Player of the Year",
+			"The best players who never won a Player of the Year award.",
+		),
+		collegeMost("rookies", "Best Freshmen", "The best freshman seasons."),
+		// (Best Progs and Career Progs wait for college players to keep a
+		// ratings row each college season: today they keep one, as prospects do.)
+		collegeMost(
+			"hall_of_good",
+			"Hall of Good",
+			"The best players who didn't make the College Hall of Fame.",
+		),
+		collegeMost(
+			"hall_of_shame",
+			"Hall of Shame",
+			"Worst players who actually got some playing time to show how bad they are.",
+		),
+		collegeMost(
+			"games_no_playoffs",
+			"Most Games, No Tournament",
+			"The most games played by players who never made the national tournament.",
+		),
+		collegeMost(
+			"teams",
+			"Most Schools",
+			"The players who played for the most schools.",
+		),
+		collegeMost(
+			"one_team",
+			"Most Years at One School",
+			"Players who stayed at one school the longest.",
+		),
+		collegeMost(
+			"oldest",
+			"Oldest to Play in a Game",
+			"The oldest players who actually played.",
+		),
+		collegeMost(
+			"oldest_mvp",
+			"Oldest Players of the Year",
+			"The oldest players who won a Player of the Year award.",
+		),
+		collegeMost(
+			"youngest_mvp",
+			"Youngest Players of the Year",
+			"The youngest players who won a Player of the Year award.",
+		),
+	],
 	Teams: frivolities.Teams.map((info) => {
 		const [page, type] = info.urlParts as string[];
 		const college = (text: string) =>

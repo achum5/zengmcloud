@@ -268,6 +268,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				commandPaletteOnly: true,
 				path: ["head2head_all"],
+				collegePath: ["head2head_all", "all", "combined", "college"],
 				text: "Head-to-Head",
 			},
 			{

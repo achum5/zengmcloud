@@ -225,6 +225,7 @@ const Player2 = ({
 				teamURL={teamURL}
 				willingToSign={willingToSign}
 				inSchool={college?.current}
+				lastSchool={college?.lastSchool}
 			/>
 
 			{statTables.map(({ key, name, onlyShowIf, stats, superCols }, i) => (

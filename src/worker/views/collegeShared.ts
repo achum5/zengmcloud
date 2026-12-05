@@ -61,6 +61,22 @@ export const playerCollege = async (p: Player) => {
 					}
 				: undefined,
 		rows,
+		// The school he played for last, once he's left (his College line).
+		lastSchool:
+			p.tid !== PLAYER.COLLEGE && statRows.length > 0
+				? (() => {
+						const sid = statRows.at(-1)!.sid;
+						const s = schools.get(sid);
+						return s
+							? {
+									tid: schoolTid(sid),
+									abbrev: s.abbrev,
+									region: s.region,
+									name: s.name,
+								}
+							: undefined;
+					})()
+				: undefined,
 		career:
 			rows.length > 0
 				? processPlayerStats(career as any, stats, "perGame")

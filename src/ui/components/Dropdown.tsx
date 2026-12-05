@@ -26,6 +26,10 @@ export type TitleBarDropdownField<Key extends string = string> = {
 
 	// Shown even with only one option (otherwise there is nothing to pick, so it's left out).
 	alwaysShow?: boolean;
+
+	// A field of a college page whose values don't say so (a conference):
+	// the page's seasons are the college's.
+	college?: boolean;
 };
 
 export type TitleBarDropdown = {

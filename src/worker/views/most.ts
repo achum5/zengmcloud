@@ -26,11 +26,18 @@ import {
 } from "../../common/coarsenRating.ts";
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { COLLEGE_MOST_TYPES, collegeMost } from "./collegeMost.ts";
 
 const processInputs = (params: RouteParams<"most">) => {
 	return {
 		arg: params.arg,
 		type: params.type,
+		// The college level's lists: frivolities/most/<type>/college
+		// (collegeMost.ts).
+		college:
+			params.arg === "college" &&
+			!!g.get("collegeLevel") &&
+			COLLEGE_MOST_TYPES.includes(params.type),
 	};
 };
 
@@ -337,14 +344,22 @@ const getOldAndCustomAwards = () => {
 export default defineView({
 	id: "most",
 	processInputs,
-	load: async ({ inputs: { arg, type }, updateEvents, prevInputs }) => {
+	load: async ({
+		inputs: { arg, type, college },
+		updateEvents,
+		prevInputs,
+	}) => {
 		// In theory should update more frequently, but the list is potentially expensive to update and rarely changes
 		if (
 			updateEvents.has("firstRun") ||
 			type !== prevInputs?.type ||
+			college !== prevInputs?.college ||
 			(type === "goat" && updateEvents.has("g.goatFormula")) ||
 			(type === "goat_season" && updateEvents.has("g.goatSeasonFormula"))
 		) {
+			if (college) {
+				return (await collegeMost(type)) as never;
+			}
 			let filter: Parameters<typeof getMostXPlayers>[0]["filter"];
 			let getValue: Parameters<typeof getMostXPlayers>[0]["getValue"];
 			let after: Parameters<typeof getMostXPlayers>[0]["after"];
@@ -1243,6 +1258,7 @@ export default defineView({
 			});
 
 			return {
+				college: false,
 				description,
 				extraCols,
 				extraProps,

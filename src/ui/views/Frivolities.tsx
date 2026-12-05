@@ -3,6 +3,7 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import {
 	type Category,
+	type CollegeCategory,
 	collegeFrivolities,
 	frivolities,
 	frivolitiesMenu,
@@ -17,11 +18,13 @@ const Frivolities = ({ college }: View<"frivolities">) => {
 		customMenu: frivolitiesMenu,
 	});
 
-	// (The college level has the Teams ones.)
-	const columns: Category[][] = college
-		? [["Teams"]]
+	// (The college level has its own.)
+	const columns: (Category | CollegeCategory)[][] = college
+		? [["Recruiting", "Teams"], ["Player Rankings"]]
 		: [["Draft", "Player Bios", "Teams", "Trades"], ["Player Rankings"]];
-	const lists = college ? collegeFrivolities : frivolities;
+	const lists: Partial<
+		Record<Category | CollegeCategory, (typeof frivolities)["Teams"]>
+	> = college ? collegeFrivolities : frivolities;
 
 	return (
 		<>

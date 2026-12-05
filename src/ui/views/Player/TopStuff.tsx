@@ -311,6 +311,7 @@ const TopStuff = ({
 	teamURL,
 	willingToSign,
 	inSchool,
+	lastSchool,
 }: Pick<
 	View<"player">,
 	| "amateurUniform"
@@ -349,6 +350,13 @@ const TopStuff = ({
 		abbrev: string;
 		region: string;
 		classLabel: string;
+	};
+	// Left school in a pro league's college level: his College line is it.
+	lastSchool?: {
+		tid: number;
+		abbrev: string;
+		region: string;
+		name: string;
 	};
 }) => {
 	const {
@@ -726,16 +734,27 @@ const TopStuff = ({
 							inSchool ? null : (
 								<>
 									College:{" "}
-									<a
-										href={helpers.leagueUrl([
-											"frivolities",
-											"most",
-											"college",
-											window.encodeURIComponent(college),
-										])}
-									>
-										{college}
-									</a>
+									{lastSchool ? (
+										<a
+											href={helpers.leagueUrl([
+												"team_history",
+												`${lastSchool.abbrev}_${lastSchool.tid}`,
+											])}
+										>
+											{lastSchool.region} {lastSchool.name}
+										</a>
+									) : (
+										<a
+											href={helpers.leagueUrl([
+												"frivolities",
+												"most",
+												"college",
+												window.encodeURIComponent(college),
+											])}
+										>
+											{college}
+										</a>
+									)}
 									<br />
 								</>
 							)}

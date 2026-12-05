@@ -438,6 +438,10 @@ const MoreLinksShown = (
 	} else if (props.type === "league" && props.college) {
 		links = [
 			{ url: ["league_stats", "college"], name: "League Stats" },
+			{
+				url: ["head2head_all", "all", "combined", "college"],
+				name: "Head-to-Head",
+			},
 			{ url: ["history_all", "college"], name: "League History" },
 			{
 				url: ["team_records", "by_team", "all", "college"],

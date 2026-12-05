@@ -59,9 +59,7 @@ type UpcomingSeasonsSource = {
 
 // Options that depend on the current league state, so they can't be a static list
 export type DynamicDropdownSource =
-	| TeamsSource
-	| SeasonsSource
-	| UpcomingSeasonsSource;
+	TeamsSource | SeasonsSource | UpcomingSeasonsSource;
 
 export type DropdownOptionsSource = DropdownOption[] | DynamicDropdownSource;
 
@@ -275,10 +273,12 @@ export const isCollegeDropdown = (
 	fields: readonly {
 		options: DropdownOptionsSource;
 		value: number | string;
+		college?: boolean;
 	}[],
 ) =>
 	fields.some(
 		(field) =>
+			field.college ||
 			field.value === "college" ||
 			(typeof field.value === "number" &&
 				!Array.isArray(field.options) &&

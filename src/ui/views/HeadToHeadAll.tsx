@@ -10,10 +10,14 @@ import clsx from "clsx";
 import { useState } from "react";
 import { gradientStyleFactory } from "../util/gradientStyleFactory.ts";
 import { useLocal } from "../util/local.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const gradientStyle = gradientStyleFactory(0.38, 0.49, 0.51, 0.62);
 
 const HeadToHeadAll = ({
+	cid,
+	college,
+	confs,
 	infoByTidByTid,
 	season,
 	teams,
@@ -21,19 +25,65 @@ const HeadToHeadAll = ({
 }: View<"headToHeadAll">) => {
 	useTitleBar({
 		title: "Head-to-Head",
-		dropdown: {
-			fields: [
-				{
-					key: "season",
-					options: { type: "seasons", all: true },
-					value: season,
-				},
-				{ key: "type", options: dropdownOptions.playoffsCombined, value: type },
-			],
-			view: "headToHeadAll",
-		},
+		// The college level: one conference's schools at a time.
+		dropdown:
+			college && confs && cid !== undefined
+				? {
+						fields: [
+							{
+								key: "cid",
+								options: confs.map((conf) => ({
+									key: conf.cid,
+									label: conf.name,
+								})),
+								value: cid,
+								college: true,
+							},
+							{
+								key: "season",
+								options: { type: "seasons", all: true },
+								value: season,
+							},
+							{
+								key: "type",
+								options: dropdownOptions.collegePlayoffsCombined,
+								value: type,
+							},
+						],
+						urlOverride: ({ cid, season, type }) => [
+							"head2head_all",
+							season,
+							type as "combined",
+							"college",
+							cid,
+						],
+					}
+				: {
+						fields: [
+							{
+								key: "season",
+								options: { type: "seasons", all: true },
+								value: season,
+							},
+							{
+								key: "type",
+								options: dropdownOptions.playoffsCombined,
+								value: type,
+							},
+						],
+						urlOverride: ({ season, type }) => [
+							"head2head_all",
+							season,
+							type as "combined",
+						],
+					},
 	});
-	const { userTid } = useLocal(["userTid"]);
+	const local = useLocal(["userTid", "userSid"]);
+	// (The college level: the coach's school.)
+	const userTid =
+		college && local.userSid !== undefined
+			? schoolTid(local.userSid)
+			: local.userTid;
 
 	const [showInactive, setShowInactive] = useState(true);
 
@@ -106,7 +156,7 @@ const HeadToHeadAll = ({
 
 	return (
 		<>
-			<MoreLinks type="league" page="head2head_all" />
+			<MoreLinks type="league" college={college} page="head2head_all" />
 
 			{rows.length === 0 ? (
 				<p>No data {season !== "all" ? "for this season yet" : "yet"}.</p>

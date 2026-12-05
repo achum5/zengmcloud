@@ -4,7 +4,8 @@ import {
 	COLLEGE_POSTSEASON_KINDS,
 	type SchoolSeason,
 } from "../../common/collegeTypes.ts";
-import { helpers } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
+import { orderBy } from "../../common/utils.ts";
 import {
 	getSchools,
 	getSchoolGames,
@@ -35,7 +36,7 @@ const add = (records: Records, sid: number, row: readonly number[]) => {
 };
 
 // One season's records, regular season and postseason.
-const seasonRecords = async (ss: SchoolSeason) => {
+export const seasonRecords = async (ss: SchoolSeason) => {
 	const regular: Records = new Map();
 	const post: Records = new Map();
 	if (ss.h2h && ss.h2hPost) {
@@ -190,6 +191,116 @@ export const collegeHeadToHead = async ({
 		ties: false,
 		otl: false,
 		totals,
+		type,
+	};
+};
+
+// HEAD-TO-HEAD for every school, one conference at a time (365 columns
+// wouldn't fit), as the pros' all-teams grid: each conference school's
+// record against the others. A season: the schools in the conference that
+// season; all seasons: its schools now.
+export const collegeHeadToHeadAll = async ({
+	cid: cidInput,
+	season,
+	type,
+}: {
+	cid: number | undefined;
+	season: number | "all";
+	type: SeasonType;
+}) => {
+	const confs = (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired);
+	const schools = await getSchools();
+	const userSid = g.get("userSid");
+	const cid =
+		cidInput !== undefined && confs.some((conf) => conf.cid === cidInput)
+			? cidInput
+			: ((userSid !== undefined ? schools.get(userSid)?.cid : undefined) ??
+				confs[0]?.cid ??
+				0);
+
+	let sids: number[];
+	if (season === "all") {
+		sids = [...schools.values()].filter((s) => s.cid === cid).map((s) => s.sid);
+	} else {
+		const seasonRows = await getSchoolSeasons(season);
+		sids = seasonRows.filter((ss) => ss.cid === cid).map((ss) => ss.sid);
+		if (sids.length === 0) {
+			// (A season not started: the conference as it is now.)
+			sids = [...schools.values()]
+				.filter((s) => s.cid === cid)
+				.map((s) => s.sid);
+		}
+	}
+	const inConf = new Set(sids);
+
+	type Info = {
+		won: number;
+		lost: number;
+		tied: number;
+		otl: number;
+		winp: number;
+	};
+	const infoByTidByTid = new Map<number, Map<number, Info>>();
+	for (const sid of sids) {
+		const rows =
+			season === "all"
+				? await getSchoolSeasonsOf(sid)
+				: [await getSchoolSeason(sid, season)].filter(
+						(row): row is SchoolSeason => row !== undefined,
+					);
+		const byOpp = new Map<number, Info>();
+		for (const ss of rows) {
+			const { regular, post } = await seasonRecords(ss);
+			const parts =
+				type === "regularSeason"
+					? [regular]
+					: type === "playoffs"
+						? [post]
+						: [regular, post];
+			for (const records of parts) {
+				for (const [oppSid, [won = 0, lost = 0]] of records) {
+					if (!inConf.has(oppSid)) {
+						continue;
+					}
+					const info = byOpp.getOrInsertComputed(schoolTid(oppSid), () => ({
+						won: 0,
+						lost: 0,
+						tied: 0,
+						otl: 0,
+						winp: 0,
+					}));
+					info.won += won;
+					info.lost += lost;
+				}
+			}
+		}
+		for (const info of byOpp.values()) {
+			info.winp = helpers.calcWinp(info);
+		}
+		infoByTidByTid.set(schoolTid(sid), byOpp);
+	}
+
+	const teams = orderBy(
+		sids.map((sid) => {
+			const s = schools.get(sid);
+			return {
+				tid: schoolTid(sid),
+				abbrev: s?.abbrev ?? "???",
+				name: s?.name ?? "",
+				region: s?.region ?? "",
+				disabled: false,
+			};
+		}),
+		"abbrev",
+	);
+
+	return {
+		college: true,
+		cid,
+		confs: confs.map((conf) => ({ cid: conf.cid, name: conf.name })),
+		infoByTidByTid,
+		season,
+		teams,
 		type,
 	};
 };

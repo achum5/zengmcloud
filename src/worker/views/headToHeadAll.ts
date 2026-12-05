@@ -7,6 +7,7 @@ import { orderBy } from "../../common/utils.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
+import { collegeHeadToHeadAll } from "./collegeHeadToHead.ts";
 
 export const processInputs = (params: RouteParams<"headToHeadAll">) => {
 	let season: number | "all";
@@ -17,22 +18,39 @@ export const processInputs = (params: RouteParams<"headToHeadAll">) => {
 		season = "all";
 	}
 
+	// The college level: head2head_all/<season>/<type>/college[/<cid>], one
+	// conference's schools (collegeHeadToHead.ts).
+	const college = params.level === "college" && !!g.get("collegeLevel");
 	return {
 		season,
 		type: validateSeasonType(params.type, "combined"),
+		college,
+		cid:
+			college && params.cid !== undefined && /^\d+$/.test(params.cid)
+				? Number.parseInt(params.cid)
+				: undefined,
 	};
 };
 
 export default defineView({
 	id: "headToHeadAll",
 	processInputs,
-	load: async ({ inputs: { season, type }, updateEvents, prevInputs }) => {
+	load: async ({
+		inputs: { season, type, college, cid },
+		updateEvents,
+		prevInputs,
+	}) => {
 		if (
 			((season === g.get("season") || season === "all") &&
 				updateEvents.has("gameSim")) ||
 			season !== prevInputs?.season ||
-			type !== prevInputs?.type
+			type !== prevInputs?.type ||
+			college !== prevInputs?.college ||
+			cid !== prevInputs?.cid
 		) {
+			if (college) {
+				return collegeHeadToHeadAll({ cid, season, type });
+			}
 			const simpleSums = ["won", "lost", "tied", "otl"] as const;
 			type TeamInfo = Record<(typeof simpleSums)[number], number> & {
 				winp: number;
@@ -108,6 +126,9 @@ export default defineView({
 			}
 
 			return {
+				college: false,
+				cid: undefined as number | undefined,
+				confs: undefined as { cid: number; name: string }[] | undefined,
 				infoByTidByTid,
 				season,
 				teams,
