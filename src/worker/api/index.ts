@@ -463,6 +463,7 @@ import {
 } from "../core/collegeLevel/manage.ts";
 import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
+import { updateCollegeAwards } from "../core/collegeLevel/awards.ts";
 import { schoolLineupAction } from "../core/collegeLevel/lineup.ts";
 import {
 	schoolProjectedAttendance,
@@ -7491,6 +7492,14 @@ const updateAwards = async (
 	});
 };
 
+// The college level's (Edit Award Winners, collegeLevel/awards.ts).
+const updateCollegeAwardsApi = async ({
+	awards,
+	season,
+}: Pick<Awards, "awards" | "season">) => {
+	await updateCollegeAwards(season, awards);
+};
+
 const upgrade65Estimate = async () => {
 	// cursor is null if there are no saved box scores. Using IDBObjectStore.count() is slower if there are a lot of games
 	const cursor = await idb.league.transaction("games").store.openKeyCursor();
@@ -9154,6 +9163,7 @@ const api = {
 		answerLiveOffer,
 		leaveLiveBroadcast,
 		updateAwards,
+		updateCollegeAwards: updateCollegeAwardsApi,
 		updateBudget,
 		updateConfsDivs,
 		updateDefaultSettingsOverrides,

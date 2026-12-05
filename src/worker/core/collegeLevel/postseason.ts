@@ -1,4 +1,5 @@
 import { addCollegeMop, doCollegeAwards } from "./awards.ts";
+import { logAward } from "./events.ts";
 import { decodeBoxPlayer } from "../../../common/collegeBox.ts";
 import type {
 	BracketGame,
@@ -769,17 +770,30 @@ const finishBracket = async (bracket: CollegeBracket, season: number) => {
 	if (p) {
 		p.awards.push({ season, type: awardName(bracket) });
 		await idb.cache.players.put(p);
-	}
-	if (bracket.kind === "ncaa") {
-		const gp = Math.max(1, best.gp);
-		await addCollegeMop(season, {
-			pid: best.pid,
-			sid: bracket.champion!,
-			score: best.total,
-			pts: best.pts / gp,
-			trb: best.trb / gp,
-			ast: best.ast / gp,
+		// (The news, as the pros' Finals MVP.)
+		await logAward(p, bracket.champion!, awardName(bracket), {
+			score: bracket.kind === "ncaa" ? 20 : bracket.kind === "event" ? 0 : 10,
 		});
+	}
+	// The national tournament's MOP and each conference tournament's MVP go
+	// on the season summary.
+	if (
+		bracket.kind === "ncaa" ||
+		(bracket.kind === "confTourney" && bracket.cid !== undefined)
+	) {
+		const gp = Math.max(1, best.gp);
+		await addCollegeMop(
+			season,
+			{
+				pid: best.pid,
+				sid: bracket.champion!,
+				score: best.total,
+				pts: best.pts / gp,
+				trb: best.trb / gp,
+				ast: best.ast / gp,
+			},
+			bracket.kind === "ncaa" ? undefined : bracket.cid,
+		);
 	}
 };
 

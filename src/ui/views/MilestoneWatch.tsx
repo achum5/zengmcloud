@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
@@ -32,8 +32,19 @@ const splitName = (name: string): [string, string] => {
 	return i < 0 ? ["", name] : [name.slice(0, i), name.slice(i + 1)];
 };
 
+// The college level's page (collegeMilestoneWatch.ts): its schools, by tid.
+const SchoolTags = createContext<Props["schoolTags"]>({});
+
 const useTeam = (tid: number, season: number) => {
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const school = useContext(SchoolTags)[tid];
+	if (school) {
+		return {
+			abbrev: school.abbrev,
+			logo: school.logo,
+			url: helpers.leagueUrl(["roster", `${school.abbrev}_${tid}`, season]),
+		};
+	}
 	const t = teamInfoCache[tid];
 	if (!t) {
 		return undefined;
@@ -83,22 +94,28 @@ const TeamTag = ({ tid, season }: { tid: number; season: number }) => {
 	);
 };
 
+// (The college level has no career leaders page to link to.)
+const NoMoreLinks = createContext(false);
+
 const Head = ({
 	title,
 	more,
 }: {
 	title: string;
 	more?: { href: string; text: string };
-}) => (
-	<div className="mw-head">
-		<h2 className="mw-title">{title}</h2>
-		{more ? (
-			<a className="mw-more" href={more.href}>
-				{more.text}
-			</a>
-		) : null}
-	</div>
-);
+}) => {
+	const noMoreLinks = useContext(NoMoreLinks);
+	return (
+		<div className="mw-head">
+			<h2 className="mw-title">{title}</h2>
+			{more && !noMoreLinks ? (
+				<a className="mw-more" href={more.href}>
+					{more.text}
+				</a>
+			) : null}
+		</div>
+	);
+};
 
 const eta = (games: number | undefined) =>
 	games === undefined ? "" : games <= 1 ? "Next game" : `~${games} games`;
@@ -372,8 +389,26 @@ const Ladders = ({
 	);
 };
 
-const MilestoneWatch = ({ chase, pace, round, season }: Props) => {
-	useTitleBar({ title: "Milestone Watch" });
+// The college level's page: a dropdown to it, as the other college pages.
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+
+const MilestoneWatch = ({
+	chase,
+	college,
+	pace,
+	round,
+	schoolTags,
+	season,
+}: Props) => {
+	useTitleBar({
+		title: "Milestone Watch",
+		dropdown: college
+			? {
+					fields: [{ key: "type", options: COLLEGE_TYPE, value: "college" }],
+					view: "milestoneWatch",
+				}
+			: undefined,
+	});
 
 	const lists = chase.filter((c) => c.rows.length > 0);
 	if (lists.length === 0 && pace.length === 0 && round.length === 0) {
@@ -381,11 +416,17 @@ const MilestoneWatch = ({ chase, pace, round, season }: Props) => {
 	}
 
 	return (
-		<div className="mw">
-			{round.length > 0 ? <RoundTable rows={round} season={season} /> : null}
-			{pace.length > 0 ? <PaceTable rows={pace} season={season} /> : null}
-			{lists.length > 0 ? <Ladders lists={lists} season={season} /> : null}
-		</div>
+		<SchoolTags value={schoolTags}>
+			<NoMoreLinks value={college}>
+				<div className="mw">
+					{round.length > 0 ? (
+						<RoundTable rows={round} season={season} />
+					) : null}
+					{pace.length > 0 ? <PaceTable rows={pace} season={season} /> : null}
+					{lists.length > 0 ? <Ladders lists={lists} season={season} /> : null}
+				</div>
+			</NoMoreLinks>
+		</SchoolTags>
 	);
 };
 

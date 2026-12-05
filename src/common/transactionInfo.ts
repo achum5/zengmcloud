@@ -88,6 +88,10 @@ export const types: Partial<
 		text: "Transfer",
 		category: "transaction",
 	},
+	collegeAward: {
+		text: "Award",
+		category: "award",
+	},
 	collegeDeclared: {
 		text: "Draft",
 		category: "draft",

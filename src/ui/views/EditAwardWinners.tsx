@@ -303,9 +303,13 @@ const Award = ({
 	);
 };
 
+// The college level's awards (collegeEditAwards.ts).
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+
 const EditAwardWinners = ({
 	abbrevsByTid,
 	awards,
+	college,
 	confs,
 	divs,
 	players,
@@ -317,9 +321,12 @@ const EditAwardWinners = ({
 			fields: [
 				{
 					key: "season",
-					options: { type: "seasons", completedOnly: true },
+					options: { type: "seasons", completedOnly: !college },
 					value: season,
 				},
+				...(college
+					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					: []),
 			],
 			view: "editAwardWinners",
 		},
@@ -509,7 +516,11 @@ const EditAwardWinners = ({
 
 	return (
 		<>
-			<MoreLinks type="awards" page="edit_award_winners" season={season} />
+			{college ? (
+				<MoreLinks type="league" page="edit_award_winners" college />
+			) : (
+				<MoreLinks type="awards" page="edit_award_winners" season={season} />
+			)}
 			<form
 				id={formId}
 				key={season}
@@ -517,12 +528,23 @@ const EditAwardWinners = ({
 					event.preventDefault();
 					await run(
 						async () => {
-							await toWorker("main", "updateAwards", {
-								season,
-								awards: pruneEmptyWinners(awardsState),
-							});
+							await toWorker(
+								"main",
+								college ? "updateCollegeAwards" : "updateAwards",
+								{
+									season,
+									awards: pruneEmptyWinners(awardsState),
+								},
+							);
 							setDirty(false);
-							realtimeUpdate([], helpers.leagueUrl(["history", season]));
+							realtimeUpdate(
+								[],
+								helpers.leagueUrl(
+									college
+										? ["history", season, "college"]
+										: ["history", season],
+								),
+							);
 						},
 						{ keepProcessingOnSuccess: true },
 					);

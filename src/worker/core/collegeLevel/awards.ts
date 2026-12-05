@@ -1,4 +1,4 @@
-import { schoolTid } from "../../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { decodeStatsRow } from "../../../common/collegeBox.ts";
 import type {
 	CollegeStatsRow,
@@ -14,6 +14,7 @@ import type {
 } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { logAward } from "./events.ts";
 
 // THE COLLEGE SEASON'S AWARDS (Alex's stage 19 card: BBGM's set under college
 // names, plus each conference's player of the year and all-conference team).
@@ -100,6 +101,12 @@ export const NATIONAL_AWARDS = {
 	mop: {
 		shortName: "MOP",
 		name: "Most Outstanding Player",
+	},
+	// Each conference tournament's MVP (grouped by conference), as BBGM's
+	// conference finals MVPs.
+	ctmvp: {
+		shortName: "CTMVP",
+		name: "Conference Tournament MVP",
 	},
 	aa: {
 		shortName: "AA",
@@ -393,6 +400,15 @@ export const makeCollegeAwards = (
 	};
 };
 
+// The postseason MVPs' names on a winner's award list, as postseason.ts
+// writes them from the bracket's name.
+export const nationalTourneyName = () =>
+	g.get("collegeTourneyName") || "National Tournament";
+export const mopAwardType = () =>
+	`${nationalTourneyName()} Most Outstanding Player`;
+export const confTourneyMvpType = (cid: number) =>
+	`${(g.get("collegeConfs") ?? []).find((conf) => conf.cid === cid)?.name ?? "Conference"} Tournament MVP`;
+
 // What goes on a winner's own award list: names no pro award has.
 export const playerAwardTypes = (award: Award) => {
 	const out: { pid: number; type: string }[] = [];
@@ -405,10 +421,18 @@ export const playerAwardTypes = (award: Award) => {
 			: undefined;
 	if (award.numTeams === undefined) {
 		const pid = award.winner[0]?.pid;
+		if (pid === undefined) {
+			return out;
+		}
+		if (award.shortName === NATIONAL_AWARDS.mop.shortName) {
+			out.push({ pid, type: mopAwardType() });
+			return out;
+		}
 		if (
-			pid === undefined ||
-			award.shortName === NATIONAL_AWARDS.mop.shortName
+			award.shortName === NATIONAL_AWARDS.ctmvp.shortName &&
+			award.group?.type === "conf"
 		) {
+			out.push({ pid, type: confTourneyMvpType(award.group.cid) });
 			return out;
 		}
 		const info = Object.values(NATIONAL_AWARDS).find(
@@ -451,11 +475,8 @@ const getRow = async (season: number) =>
 // national tournament's MOP may already be there).
 export const doCollegeAwards = async (season: number) => {
 	const existing = await getRow(season);
-	if (
-		existing?.awards.some(
-			(award) => award.shortName !== NATIONAL_AWARDS.mop.shortName,
-		)
-	) {
+	// (The postseason MVPs, statRange a number, may be there already.)
+	if (existing?.awards.some((award) => typeof award.statRange !== "number")) {
 		return;
 	}
 	const schoolSeasons = await idb.cache.schoolSeasons.indexGetAll(
@@ -467,15 +488,32 @@ export const doCollegeAwards = async (season: number) => {
 		return;
 	}
 	const row = makeCollegeAwards(season, candidates, schoolSeasons);
+	const made = [...row.awards];
 	if (existing) {
 		row.awards.push(...existing.awards);
 	}
 	await idb.cache.collegeAwards.put(row);
 
-	const byPid = new Map<number, string[]>();
-	for (const award of row.awards) {
+	await giveAwards(season, made);
+};
+
+// The news value of an award, as the pros': a national award is big news,
+// a team or a conference's award less, an all-conference team none.
+const awardScore = (award: Award) =>
+	award.group
+		? award.numTeams === undefined
+			? 10
+			: 0
+		: award.numTeams === undefined
+			? 20
+			: 10;
+
+// Onto the winners' award lists, with the news.
+const giveAwards = async (season: number, awards: Award[]) => {
+	const byPid = new Map<number, { type: string; award: Award }[]>();
+	for (const award of awards) {
 		for (const { pid, type } of playerAwardTypes(award)) {
-			byPid.set(pid, [...(byPid.get(pid) ?? []), type]);
+			byPid.set(pid, [...(byPid.get(pid) ?? []), { type, award }]);
 		}
 	}
 	for (const [pid, types] of byPid) {
@@ -483,14 +521,101 @@ export const doCollegeAwards = async (season: number) => {
 		if (!p) {
 			continue;
 		}
-		for (const type of types) {
+		for (const { type, award } of types) {
 			p.awards.push({ season, type });
+			const tid = winnerTid(award, pid);
+			if (tid !== undefined) {
+				await logAward(p, sidOfTid(tid), type, {
+					team: award.numTeams !== undefined,
+					score: awardScore(award),
+				});
+			}
 		}
 		await idb.cache.players.put(p);
 	}
 };
 
-// The national title game is played: its Most Outstanding Player.
+const winnerTid = (award: Award, pid: number) =>
+	award.numTeams === undefined
+		? award.winner.find((p) => p.pid === pid)?.tid
+		: award.winner.flat().find((p) => p.pid === pid)?.tid;
+
+// GOD MODE: a season's awards edited (Edit Award Winners). The winners
+// taken off lose the award from their lists, the new ones get it, with the
+// news, as the pros' updateAwards.
+export const updateCollegeAwards = async (season: number, awards: Award[]) => {
+	const old = await getRow(season);
+	if (!old) {
+		throw new Error("No college awards for this season");
+	}
+	const key = (pid: number, type: string) => `${pid}|${type}`;
+	const count = (list: Award[]) => {
+		const out = new Map<string, number>();
+		for (const award of list) {
+			for (const { pid, type } of playerAwardTypes(award)) {
+				out.set(key(pid, type), (out.get(key(pid, type)) ?? 0) + 1);
+			}
+		}
+		return out;
+	};
+	const before = count(old.awards);
+	const after = count(awards);
+
+	await idb.cache.collegeAwards.put({ ...old, awards });
+
+	// Taken off.
+	for (const [k, n] of before) {
+		let remove = n - (after.get(k) ?? 0);
+		if (remove <= 0) {
+			continue;
+		}
+		const [pidText, type] = k.split("|") as [string, string];
+		const p = await idb.cache.players.get(Number(pidText));
+		if (!p) {
+			continue;
+		}
+		p.awards = p.awards.filter((a) => {
+			if (remove > 0 && a.season === season && a.type === type) {
+				remove -= 1;
+				return false;
+			}
+			return true;
+		});
+		await idb.cache.players.put(p);
+	}
+
+	// Given: each award only for the winners new to it.
+	const added: Award[] = [];
+	for (const award of awards) {
+		const fresh = playerAwardTypes(award).filter(({ pid, type }) => {
+			const k = key(pid, type);
+			const n = before.get(k) ?? 0;
+			if (n > 0) {
+				before.set(k, n - 1);
+				return false;
+			}
+			return true;
+		});
+		if (fresh.length === 0) {
+			continue;
+		}
+		const pids = new Set(fresh.map((row) => row.pid));
+		added.push(
+			award.numTeams === undefined
+				? { ...award, winner: award.winner.filter((p) => pids.has(p.pid!)) }
+				: {
+						...award,
+						winner: award.winner.map((team) =>
+							team.filter((p) => p.pid !== undefined && pids.has(p.pid)),
+						),
+					},
+		);
+	}
+	await giveAwards(season, added);
+};
+
+// The national title game is played: its Most Outstanding Player; or a
+// conference tournament's final, its MVP (cid).
 export const addCollegeMop = async (
 	season: number,
 	mop: {
@@ -501,6 +626,7 @@ export const addCollegeMop = async (
 		trb: number;
 		ast: number;
 	},
+	cid?: number,
 ) => {
 	const row: Awards = (await getRow(season)) ?? {
 		season,
@@ -509,12 +635,14 @@ export const addCollegeMop = async (
 		bestRecordDivs: {},
 		awards: [],
 	};
+	const info = cid === undefined ? NATIONAL_AWARDS.mop : NATIONAL_AWARDS.ctmvp;
 	const award: AwardInfoIndividual = {
-		shortName: NATIONAL_AWARDS.mop.shortName,
-		name: NATIONAL_AWARDS.mop.name,
+		shortName: info.shortName,
+		name: info.name,
 		formula: "",
 		showStats: "offense",
 		statRange: -1,
+		...(cid === undefined ? {} : { group: { type: "conf" as const, cid } }),
 		winner: [
 			{
 				pid: mop.pid,
@@ -532,7 +660,9 @@ export const addCollegeMop = async (
 		...row,
 		awards: [
 			...row.awards.filter(
-				(a) => a.shortName !== NATIONAL_AWARDS.mop.shortName,
+				(a) =>
+					a.shortName !== award.shortName ||
+					(a.group?.type === "conf" ? a.group.cid : undefined) !== cid,
 			),
 			award,
 		],

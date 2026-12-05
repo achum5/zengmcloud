@@ -25,12 +25,22 @@ import {
 	comparisonEntryExact,
 } from "../../common/coarsenRating.ts";
 import { player } from "../core/index.ts";
+import { schoolTid } from "../../common/college.ts";
+import { decodeStatsRow } from "../../common/collegeBox.ts";
+import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
+import { getPlayerCollegeStats } from "../core/collegeLevel/read.ts";
+import { processPlayerStats } from "../util/processPlayerStats.ts";
+import { collegePerOf } from "./collegeShared.ts";
+
+// A player's college stat lines ("college", "k" in the URL) on a pro league
+// running its college level, beside the pro ones.
+export type CompareSeasonType = SeasonType | "college";
 
 const processInputs = (params: RouteParams<"comparePlayers">) => {
 	const players: {
 		pid: number;
 		season: number | "career";
-		playoffs: SeasonType;
+		playoffs: CompareSeasonType;
 	}[] = [];
 
 	const info = params.info;
@@ -46,7 +56,9 @@ const processInputs = (params: RouteParams<"comparePlayers">) => {
 							? "combined"
 							: parts[2] === "p"
 								? "playoffs"
-								: "regularSeason",
+								: parts[2] === "k" && g.get("collegeLevel")
+									? "college"
+									: "regularSeason",
 				} as const;
 			}),
 		);
@@ -348,13 +360,49 @@ const getStatsByPositions = (positions: string[]) => {
 	return Array.from(sportSpecific);
 };
 
+// His college line, one season's or his college career's, in the shape of a
+// pro stats row (per game, the school as its team).
+export const collegeLine = async (pid: number, season: number | "career") => {
+	const rows = (await getPlayerCollegeStats(pid)).filter(
+		(row) => season === "career" || row.season === season,
+	);
+	const totals: Record<string, number> = { gp: 0, ba: 0 };
+	let perMin = 0;
+	const perOfs = new Map<number, Awaited<ReturnType<typeof collegePerOf>>>();
+	for (const row of rows) {
+		const line = decodeStatsRow(row);
+		totals.gp! += line.gp;
+		for (const key of COLLEGE_BOX_STATS) {
+			totals[key] = (totals[key] ?? 0) + line[key];
+		}
+		let perOf = perOfs.get(row.season);
+		if (!perOf) {
+			perOf = await collegePerOf(row.season);
+			perOfs.set(row.season, perOf);
+		}
+		perMin += perOf(line) * line.min;
+	}
+	const last = rows.at(-1);
+	return {
+		...processPlayerStats(
+			totals as any,
+			getStatsByPositions(["G"]).filter((stat) => stat !== "per"),
+			"perGame",
+		),
+		per: totals.min ? perMin / totals.min : 0,
+		tid: last ? schoolTid(last.sid) : PLAYER.COLLEGE,
+	};
+};
+
 // Returns a single ratings row and a single stats row, for either one season or career totals (with peak ratings)
 const getPlayer = async (
 	pRaw: Player,
 	season: number | "career",
-	playoffs: SeasonType,
+	playoffsInput: CompareSeasonType,
 	allStats: PlayerStatAttr[],
 ) => {
+	const college = playoffsInput === "college";
+	const playoffs = college ? "regularSeason" : playoffsInput;
 	const formatOptions = {
 		attrs: [
 			"pid",
@@ -401,8 +449,9 @@ const getPlayer = async (
 			...rest
 		} = p;
 
-		const stats =
-			playoffs === "playoffs"
+		const stats = college
+			? await collegeLine(p.pid, "career")
+			: playoffs === "playoffs"
 				? careerStatsPlayoffs
 				: playoffs === "combined"
 					? careerStatsCombined
@@ -439,6 +488,7 @@ const getPlayer = async (
 
 	return {
 		...p,
+		...(college ? { stats: await collegeLine(p.pid, season) } : {}),
 		awards: p.awards.filter((award) => award.season === season),
 		colors: teamInfo?.colors,
 		jersey: teamInfo?.jersey,
@@ -480,7 +530,7 @@ export default defineView({
 					if (pidsToShow.has(p.pid)) {
 						continue;
 					}
-					if (p.tid === PLAYER.UNDRAFTED) {
+					if (p.tid === PLAYER.UNDRAFTED || p.tid === PLAYER.COLLEGE) {
 						continue;
 					}
 

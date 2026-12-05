@@ -12,10 +12,13 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { player } from "../core/index.ts";
 import { DRAFT_HISTORY_STATS } from "./draftHistory.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"draftTeamHistory">) => {
 	return {
-		team: validateTeam(params.team, ["your_teams"]),
+		// A school too: the pros it produced (players who left it for the
+		// draft).
+		team: validateTeam(params.team, ["your_teams"], !!g.get("collegeLevel")),
 	};
 };
 
@@ -25,8 +28,16 @@ export default defineView({
 	load: async ({ inputs }) => {
 		const { team } = inputs;
 
+		const school = typeof team === "number" && isSchoolTid(team);
+
 		let filter;
-		if (typeof team === "number") {
+		if (school) {
+			const sid = sidOfTid(team);
+			filter = (p: Player) =>
+				p.school?.sid === sid &&
+				p.school.exit === "draft" &&
+				p.tid !== PLAYER.UNDRAFTED;
+		} else if (typeof team === "number") {
 			filter = (p: Player) => p.draft.tid === team;
 		} else {
 			filter = (p: Player) =>
@@ -143,6 +154,9 @@ export default defineView({
 			players: addFirstNameShort(players),
 			stats,
 			team,
+			// (A school's page: the switch to the pro side goes back to a team.)
+			college: school,
+			tid: school ? team : undefined,
 		};
 	},
 });

@@ -7,12 +7,24 @@ import { getPlayers } from "../core/awards/getPlayers.ts";
 import { getSeasonState, validateSeasonOnly } from "../util/processInputs.ts";
 import { isCurrentSeasonComplete } from "../../common/seasons.ts";
 import { team } from "../core/index.ts";
+import type { RouteParams } from "../../ui/router/types.ts";
+import { collegeEditAwardWinners } from "./collegeEditAwards.ts";
+
+const processInputs = (params: RouteParams<"editAwardWinners">) => ({
+	...validateSeasonOnly(params),
+	// The college level's awards (collegeEditAwards.ts).
+	college: params.type === "college" && !!g.get("collegeLevel"),
+});
 
 export default defineView({
 	id: "editAwardWinners",
-	processInputs: validateSeasonOnly,
+	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
-		if (updateEvents.has("firstRun") || prevInputs?.season !== inputs.season) {
+		if (
+			updateEvents.has("firstRun") ||
+			prevInputs?.season !== inputs.season ||
+			prevInputs.college !== inputs.college
+		) {
 			if (!g.get("godMode")) {
 				// https://stackoverflow.com/a/59923262/786644
 				const returnValue = {
@@ -20,6 +32,10 @@ export default defineView({
 						"You can't edit award winners unless you enable God Mode.",
 				};
 				return returnValue;
+			}
+
+			if (inputs.college) {
+				return (await collegeEditAwardWinners(inputs.season)) as never;
 			}
 
 			let season = inputs.season;
@@ -93,6 +109,7 @@ export default defineView({
 				divs: g.get("divs", season),
 				players,
 				season,
+				college: false as boolean,
 			};
 		}
 	},

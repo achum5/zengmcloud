@@ -652,6 +652,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 							league: true,
 							commandPalette: true,
 							path: ["milestone_watch"],
+							collegePath: ["milestone_watch", "college"],
 							text: "Milestone Watch",
 						},
 					] as MenuItemLink[])
@@ -1010,6 +1011,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["edit_award_winners"],
+				collegePath: ["edit_award_winners", "current", "college"],
 				text: "Edit Award Winners",
 			},
 			{

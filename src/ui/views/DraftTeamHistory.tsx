@@ -14,6 +14,7 @@ import { SkillsBlock } from "../components/SkillsBlock.tsx";
 import { PlusMinus } from "../components/PlusMinus.tsx";
 
 const DraftTeamHistory = ({
+	college,
 	players,
 	stats,
 	team,
@@ -104,7 +105,7 @@ const DraftTeamHistory = ({
 				<a href={helpers.leagueUrl(["draft_history", p.draft.year])}>
 					{p.draft.year}
 				</a>,
-				`${p.draft.round}-${p.draft.pick}`,
+				p.draft.round === 0 ? "undrafted" : `${p.draft.round}-${p.draft.pick}`,
 				p.preLotteryRank,
 				p.lotteryChange !== undefined ? (
 					<PlusMinus decimalPlaces={0}>{p.lotteryChange}</PlusMinus>
@@ -170,12 +171,16 @@ const DraftTeamHistory = ({
 
 	return (
 		<>
-			<MoreLinks
-				type="draft"
-				page="draft_team_history"
-				draftType={draftType}
-				tid={typeof team === "number" ? team : undefined}
-			/>
+			{college && typeof team === "number" ? (
+				<MoreLinks type="team" page="draft_team_history" tid={team} />
+			) : (
+				<MoreLinks
+					type="draft"
+					page="draft_team_history"
+					draftType={draftType}
+					tid={typeof team === "number" ? team : undefined}
+				/>
+			)}
 
 			<p>
 				Players currently on your team are{" "}

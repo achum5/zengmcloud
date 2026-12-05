@@ -361,7 +361,9 @@ const ComparePlayers = ({
 									? "c"
 									: info.playoffs === "playoffs"
 										? "p"
-										: "r";
+										: info.playoffs === "college"
+											? "k"
+											: "r";
 							return `${info.p.pid}-${info.season}-${shortPlayoffs}`;
 						})
 						.join(","),
@@ -417,6 +419,7 @@ const ComparePlayers = ({
 
 		if (
 			p.tid === PLAYER.UNDRAFTED ||
+			p.tid === PLAYER.COLLEGE ||
 			(typeof season === "number" && season <= p.draft.year) ||
 			(season === "career" && p.salariesTotal === 0)
 		) {
@@ -454,10 +457,13 @@ const ComparePlayers = ({
 				<table className="table table-nonfluid table-sm border-top-0 text-center">
 					<thead ref={setStickyElement} className="bg-white position-relative">
 						<tr>
-							{playersAndLegend.map(({ p, season }, i) => {
+							{playersAndLegend.map((info, i) => {
+								const { p, season } = info;
 								if (p === "legend") {
 									return <td key="legend" />;
 								}
+								// (College stat lines.)
+								const collegeLine = info.playoffs === "college";
 
 								return (
 									<td key={i}>
@@ -491,7 +497,13 @@ const ComparePlayers = ({
 												lastName={p.lastName}
 												hideFace
 											/>
-											{season === "career" ? "Career totals" : season}
+											{season === "career"
+												? collegeLine
+													? "College career"
+													: "Career totals"
+												: collegeLine
+													? `${season} college`
+													: season}
 										</div>
 									</td>
 								);
@@ -529,7 +541,7 @@ const ComparePlayers = ({
 								<InfoRow
 									col={getCol("Draft")}
 									values={playersToValues(playersAndLegend, (p) =>
-										p.tid === PLAYER.UNDRAFTED
+										p.tid === PLAYER.UNDRAFTED || p.tid === PLAYER.COLLEGE
 											? "Draft prospect"
 											: p.draft.round === 0
 												? "Undrafted"

@@ -61,3 +61,26 @@ export const logDeclared = async (p: Player, sid: number) => {
 		score: scoreOf(p),
 	});
 };
+
+// An award won or a team made (awards.ts, postseason.ts, a god mode edit),
+// as the pros' award news.
+export const logAward = async (
+	p: Player,
+	sid: number,
+	award: string,
+	{ team = false, score }: { team?: boolean; score: number },
+) => {
+	await logEvent({
+		type: "collegeAward",
+		text: "",
+		college: {
+			pos: p.ratings.at(-1)?.pos ?? "",
+			award,
+			...(team ? { team: true as const } : {}),
+		},
+		showNotification: false,
+		pids: [p.pid],
+		tids: [schoolTid(sid)],
+		score,
+	});
+};

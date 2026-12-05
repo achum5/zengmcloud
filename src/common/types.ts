@@ -440,6 +440,10 @@ export type EventBBGMWithoutKey = (
 				stars?: number;
 				nil?: number;
 				confs?: [number, number];
+				// An award (collegeAward): its name on his award list, and
+				// whether it's a team he made rather than an award he won.
+				award?: string;
+				team?: true;
 			};
 
 			// Rumors only (smartCpu/rumors.ts): how far the talk got - someone
@@ -1680,6 +1684,7 @@ export type LogEventType =
 	| "ageFraud"
 	| "award"
 	| "changes"
+	| "collegeAward"
 	| "collegeDeclared"
 	| "collegeRealign"
 	| "collegeSigned"

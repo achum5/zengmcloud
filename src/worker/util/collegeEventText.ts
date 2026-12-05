@@ -50,6 +50,18 @@ export const collegeEventText = async (event: EventBBGM) => {
 			g.get("collegeConfs")?.find((c) => c.cid === cid)?.name ?? "???";
 		return `The ${school(0)} left the ${confName(info.confs?.[0])} for the ${confName(info.confs?.[1])}.`;
 	}
+	if (event.type === "collegeAward") {
+		// (The pros' award news: "Name (ABBREV) won the ... award.")
+		const tid = event.tids?.[0];
+		const s =
+			tid === undefined ? undefined : g.get("schoolInfoCache")[sidOfTid(tid)];
+		const abbrev = s
+			? `<a href="${helpers.leagueUrl(["roster", `${s.abbrev}_${tid}`, event.season])}">${s.abbrev}</a>`
+			: "???";
+		return info.team
+			? `${player} (${abbrev}) made the ${info.award}.`
+			: `${player} (${abbrev}) won the ${info.award} award.`;
+	}
 	if (event.type === "collegeDeclared") {
 		return `The ${school(0)} lost ${info.pos} ${player} to the draft.`;
 	}

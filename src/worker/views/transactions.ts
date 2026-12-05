@@ -84,7 +84,8 @@ export default defineView({
 
 				if (inputs.eventType === "all") {
 					if (college) {
-						return true;
+						// (Award news is for the News Feed.)
+						return event.type !== "collegeAward";
 					}
 					return (
 						event.type === "reSigned" ||

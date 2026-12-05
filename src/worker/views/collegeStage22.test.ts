@@ -1,0 +1,424 @@
+import * as fakeIndexedDB from "fake-indexeddb";
+import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
+import { PLAYER } from "../../common/constants.ts";
+import { schoolTid } from "../../common/college.ts";
+import {
+	COLLEGE_BOX_STATS,
+	type SchoolSeason,
+} from "../../common/collegeTypes.ts";
+import { resetCache, resetG } from "../../test/helpers.ts";
+import { STORES } from "../db/Cache.ts";
+import { connectLeague, idb } from "../db/index.ts";
+import { g } from "../util/index.ts";
+import { player } from "../core/index.ts";
+import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
+import { newCollegeStatsRow } from "../core/collegeLevel/sim.ts";
+import {
+	addCollegeMop,
+	doCollegeAwards,
+	updateCollegeAwards,
+} from "../core/collegeLevel/awards.ts";
+import { collegeEventText } from "../util/collegeEventText.ts";
+import { collegeSeasonSummary } from "./collegeAwardsPages.ts";
+import { collegeEditAwardWinners } from "./collegeEditAwards.ts";
+import { getCollegeMilestoneWatch } from "./collegeMilestoneWatch.ts";
+import { collegeLine } from "./comparePlayers.ts";
+import draftTeamHistory from "./draftTeamHistory.ts";
+
+// College stage 22: award news, conference tournament MVPs, Edit Award
+// Winners, a school's Draft Team History, college lines in Compare Players,
+// Milestone Watch for college careers.
+
+const SEASON = 2030;
+
+const IDB_GLOBALS = [
+	"IDBCursor",
+	"IDBCursorWithValue",
+	"IDBDatabase",
+	"IDBIndex",
+	"IDBKeyRange",
+	"IDBObjectStore",
+	"IDBOpenDBRequest",
+	"IDBRequest",
+	"IDBTransaction",
+] as const;
+const previousGlobals = new Map<string, unknown>();
+
+beforeAll(async () => {
+	for (const name of [...IDB_GLOBALS, "indexedDB"]) {
+		previousGlobals.set(name, (globalThis as any)[name]);
+	}
+	for (const name of IDB_GLOBALS) {
+		(globalThis as any)[name] = fakeIndexedDB[name];
+	}
+	globalThis.indexedDB = new fakeIndexedDB.IDBFactory();
+	resetG();
+	idb.league = await connectLeague(1);
+});
+
+afterAll(() => {
+	idb.league.close();
+	// @ts-expect-error
+	idb.league = undefined;
+	for (const [name, value] of previousGlobals) {
+		if (value === undefined) {
+			delete (globalThis as any)[name];
+		} else {
+			(globalThis as any)[name] = value;
+		}
+	}
+});
+
+const cidOf = (sid: number) => (sid < 2 ? 0 : 1);
+
+const school = (sid: number) => ({
+	sid,
+	cid: cidOf(sid),
+	region: `Region${sid}`,
+	name: `Name${sid}`,
+	abbrev: `S${sid}`,
+	colors: ["#000000", "#ffffff", "#000000"] as [string, string, string],
+	state: "NY",
+	prestige: 50,
+	facilities: 50,
+	pop: 1.5,
+	stadiumCapacity: 10000,
+});
+
+const schoolSeason = (
+	sid: number,
+	won: number,
+	lost: number,
+	season = SEASON,
+	tourneyRoundsWon = -1,
+): SchoolSeason => ({
+	rid: schoolSeasonRid(season, sid),
+	sid,
+	season,
+	cid: cidOf(sid),
+	gp: won + lost,
+	won,
+	lost,
+	wonConf: won,
+	lostConf: lost,
+	wonHome: 0,
+	lostHome: 0,
+	wonAway: 0,
+	lostAway: 0,
+	pts: 70 * (won + lost),
+	oppPts: 65 * (won + lost),
+	streak: 0,
+	prestige: 50,
+	tourneyRoundsWon,
+	confTourneyRoundsWon: 0,
+});
+
+type Line = Partial<Record<(typeof COLLEGE_BOX_STATS)[number], number>>;
+
+const addPlayer = async (pid: number, sid: number, year0 = SEASON - 1) => {
+	const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+		firstName: "A",
+		lastName: `B${pid}`,
+	} as any);
+	p.pid = pid;
+	p.ratings.at(-1).season = SEASON;
+	p.school = { sid, year0 };
+	p.awards = [];
+	await idb.cache.players.put(p);
+	return p;
+};
+
+// A season of gp games of `perGame`: this season's in the cache, earlier
+// ones in the database.
+const addLine = async (
+	pid: number,
+	sid: number,
+	gp: number,
+	perGame: Line,
+	season = SEASON,
+) => {
+	const row = newCollegeStatsRow(season, pid, sid);
+	row.gp = gp;
+	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
+	for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
+		row.stats[i] = (line[key] ?? 0) * gp;
+	}
+	if (season === SEASON) {
+		await idb.cache.collegeStats.put(row);
+	} else {
+		await idb.league.put("collegeStats", row);
+	}
+};
+
+beforeEach(async () => {
+	const tx = idb.league.transaction(STORES, "readwrite");
+	for (const store of STORES) {
+		await tx.objectStore(store).clear();
+	}
+	await tx.done;
+	resetG();
+	g.setWithoutSavingToDB("season", SEASON);
+	g.setWithoutSavingToDB("startingSeason", SEASON - 7);
+	g.setWithoutSavingToDB("collegeLevel", true);
+	g.setWithoutSavingToDB("schoolInfoCache", [0, 1, 2, 3].map(school) as any);
+	g.setWithoutSavingToDB("collegeConfs", [
+		{ cid: 0, name: "East Conference", abbrev: "E", tier: 1 },
+		{ cid: 1, name: "West Conference", abbrev: "W", tier: 1 },
+	] as any);
+	await resetCache({});
+	for (const sid of [0, 1, 2, 3]) {
+		await idb.cache.schools.put(school(sid));
+	}
+	await idb.cache.schoolSeasons.put(schoolSeason(0, 28, 2, SEASON, 6));
+	await idb.cache.schoolSeasons.put(schoolSeason(1, 15, 15, SEASON, 5));
+	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
+	await idb.cache.schoolSeasons.put(schoolSeason(3, 5, 25));
+});
+
+const addSeason = async () => {
+	for (let pid = 1; pid <= 14; pid++) {
+		await addPlayer(pid, pid % 4);
+		await addLine(pid, pid % 4, 30, {
+			pts: 30 - pid,
+			drb: 5,
+			ast: 3,
+			fg: 9,
+			fga: 16,
+		});
+	}
+};
+
+const awardOf = (row: any, shortName: string, cid?: number) =>
+	row.awards.find(
+		(a: any) =>
+			a.shortName === shortName &&
+			(cid === undefined ? !a.group : a.group?.cid === cid),
+	);
+
+test("awards are news, as the pros' are", async () => {
+	await addSeason();
+	await doCollegeAwards(SEASON);
+	const events = (await idb.cache.events.getAll()).filter(
+		(e) => e.type === "collegeAward",
+	);
+	const poy = events.find(
+		(e: any) => e.college.award === "College Player of the Year",
+	)!;
+	const winner = awardOf((await idb.cache.collegeAwards.get(SEASON))!, "POY")
+		.winner[0];
+	assert.ok(poy);
+	assert.deepStrictEqual(poy.pids, [winner.pid]);
+	assert.deepStrictEqual(poy.tids, [winner.tid]);
+	assert.strictEqual(poy.score, 20);
+	const text = (await collegeEventText(poy as any))!;
+	assert.include(
+		text,
+		`A B${winner.pid}</a> (<a href="/l/0/roster/S${winner.pid % 4}_${winner.tid}/${SEASON}">S${winner.pid % 4}</a>) won the College Player of the Year award.`,
+	);
+
+	const team = events.find(
+		(e: any) => e.college.award === "First Team All-America",
+	)!;
+	assert.match(
+		(await collegeEventText(team as any))!,
+		/made the First Team All-America\./,
+	);
+	// One for every award on the players' lists.
+	let numAwards = 0;
+	for (const p of await idb.cache.players.getAll()) {
+		numAwards += p.awards.length;
+	}
+	assert.strictEqual(events.length, numAwards);
+});
+
+test("conference tournament MVPs join the season summary after the MOP", async () => {
+	await addSeason();
+	await doCollegeAwards(SEASON);
+	const mvp = { score: 40, pts: 20, trb: 6, ast: 4 };
+	await addCollegeMop(SEASON, { ...mvp, pid: 7, sid: 3 }, 1);
+	await addCollegeMop(SEASON, { ...mvp, pid: 4, sid: 0 }, 0);
+	await addCollegeMop(SEASON, { ...mvp, pid: 1, sid: 1 });
+	// Played again: replaced, not added.
+	await addCollegeMop(SEASON, { ...mvp, pid: 8, sid: 0 }, 0);
+
+	const row = (await idb.cache.collegeAwards.get(SEASON))!;
+	assert.strictEqual(awardOf(row, "CTMVP", 0).winner[0].pid, 8);
+	assert.strictEqual(
+		row.awards.filter((a) => a.shortName === "CTMVP").length,
+		2,
+	);
+
+	const out: any = await collegeSeasonSummary(SEASON);
+	assert.deepStrictEqual(
+		out.awards.individualAwardsPlayoffs.map((a: any) => [a.name, a.winner.pid]),
+		[
+			["Most Outstanding Player", 1],
+			["Conference Tournament MVP", 8],
+			["Conference Tournament MVP", 7],
+		],
+	);
+	// (Still given once a season.)
+	await doCollegeAwards(SEASON);
+	assert.strictEqual(
+		(await idb.cache.collegeAwards.get(SEASON))!.awards.filter(
+			(a) => a.shortName === "POY",
+		).length,
+		1,
+	);
+});
+
+test("Edit Award Winners: players to pick from, and a new winner swapped in", async () => {
+	await addSeason();
+	await doCollegeAwards(SEASON);
+	await addCollegeMop(SEASON, {
+		pid: 2,
+		sid: 2,
+		score: 40,
+		pts: 20,
+		trb: 6,
+		ast: 4,
+	});
+
+	const page: any = await collegeEditAwardWinners(SEASON);
+	assert.strictEqual(page.college, true);
+	assert.strictEqual(page.players.length, 14);
+	const p5 = page.players.find((p: any) => p.pid === 5);
+	assert.strictEqual(p5.currentStats.regularSeason.pts, 25);
+	assert.strictEqual(p5.lastTid, schoolTid(1));
+	assert.strictEqual(page.abbrevsByTid[schoolTid(3)], "S3");
+	assert.strictEqual(page.confs[1].name, "West Conference");
+
+	const awards = structuredClone(page.awards);
+	const poy = awardOf({ awards }, "POY");
+	const oldPid = poy.winner[0].pid;
+	assert.notStrictEqual(oldPid, 5);
+	poy.winner[0] = { pid: 5, tid: schoolTid(1) };
+	const mop = awardOf({ awards }, "MOP");
+	mop.winner[0] = { pid: 6, tid: schoolTid(2) };
+	await updateCollegeAwards(SEASON, awards);
+
+	const types = async (pid: number) =>
+		(await idb.cache.players.get(pid))!.awards.map((a) => a.type);
+	assert.notInclude(await types(oldPid), "College Player of the Year");
+	assert.include(await types(oldPid), "First Team All-America");
+	assert.include(await types(5), "College Player of the Year");
+	assert.include(await types(6), "National Tournament Most Outstanding Player");
+	assert.notInclude(
+		await types(2),
+		"National Tournament Most Outstanding Player",
+	);
+	assert.strictEqual(
+		awardOf(await idb.cache.collegeAwards.get(SEASON), "POY").winner[0].pid,
+		5,
+	);
+	// News for the new winners only.
+	const news = (await idb.cache.events.getAll()).filter(
+		(e: any) =>
+			e.type === "collegeAward" &&
+			e.college.award === "College Player of the Year",
+	);
+	assert.deepStrictEqual(
+		news.map((e) => e.pids![0]),
+		[oldPid, 5],
+	);
+});
+
+test("Draft Team History: the pros a school produced", async () => {
+	const drafted = await addPlayer(1, 0);
+	drafted.tid = 0;
+	drafted.school.exit = "draft";
+	drafted.draft = { ...drafted.draft, year: SEASON, round: 1, pick: 3, tid: 0 };
+	await idb.cache.players.put(drafted);
+	const undrafted = await addPlayer(2, 0);
+	undrafted.tid = PLAYER.FREE_AGENT;
+	undrafted.school.exit = "draft";
+	undrafted.draft = { ...undrafted.draft, year: SEASON, round: 0, pick: 0 };
+	await idb.cache.players.put(undrafted);
+	// Graduated, another school, still in school.
+	const graduated = await addPlayer(3, 0);
+	graduated.tid = PLAYER.RETIRED;
+	graduated.school.exit = "graduated";
+	await idb.cache.players.put(graduated);
+	const other = await addPlayer(4, 1);
+	other.tid = 1;
+	other.school.exit = "draft";
+	await idb.cache.players.put(other);
+	await addPlayer(5, 0);
+
+	const out: any = await draftTeamHistory.load({
+		inputs: { team: schoolTid(0) },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	} as any);
+	assert.deepStrictEqual(out.players.map((p: any) => p.pid).sort(), [1, 2]);
+	assert.strictEqual(out.college, true);
+	assert.strictEqual(out.tid, schoolTid(0));
+});
+
+test("Compare Players: a season's college line and the college career", async () => {
+	await addPlayer(1, 0, SEASON - 1);
+	await addLine(
+		1,
+		0,
+		30,
+		{ pts: 10, drb: 4, ast: 2, fg: 4, fga: 9 },
+		SEASON - 1,
+	);
+	await addLine(1, 2, 10, { pts: 20, drb: 6, ast: 3, fg: 8, fga: 15 });
+
+	const season = await collegeLine(1, SEASON);
+	assert.strictEqual(season.gp, 10);
+	assert.strictEqual(season.pts, 20);
+	assert.strictEqual(season.trb, 6);
+	assert.strictEqual(season.tid, schoolTid(2));
+	assert.ok(season.per > 0);
+
+	const career = await collegeLine(1, "career");
+	assert.strictEqual(career.gp, 40);
+	assert.closeTo(career.pts, (10 * 30 + 20 * 10) / 40, 1e-9);
+	assert.closeTo(
+		career.fgp,
+		(100 * (4 * 30 + 8 * 10)) / (9 * 30 + 15 * 10),
+		1e-9,
+	);
+});
+
+test("Milestone Watch: college careers", async () => {
+	// Six seasons of history: a long-gone record holder, and a senior near
+	// 2,000 points still in school.
+	const old = await addPlayer(1, 0, SEASON - 7);
+	old.tid = PLAYER.RETIRED;
+	old.school.exit = "graduated";
+	await idb.cache.players.put(old);
+	for (let s = SEASON - 7; s <= SEASON - 4; s++) {
+		await addLine(1, 0, 30, { pts: 20, drb: 5, ast: 3 }, s);
+	}
+	for (let s = SEASON - 6; s <= SEASON - 2; s++) {
+		await addLine(9, 3, 30, { pts: 5 }, s);
+	}
+	await addPlayer(2, 1, SEASON - 3);
+	for (let s = SEASON - 3; s < SEASON; s++) {
+		await addLine(2, 1, 30, { pts: 20, drb: 4, ast: 2 }, s);
+	}
+	// 1,800 + 20 games of 9.5 = 1,990: one game from 2,000.
+	await addLine(2, 1, 20, { pts: 9.5, drb: 4, ast: 2 });
+	await idb.cache.schoolSeasons.put(schoolSeason(1, 12, 8));
+
+	const out = await getCollegeMilestoneWatch();
+	assert.strictEqual(out.college, true);
+	const pts = out.round.find((row) => row.pid === 2 && row.stat === "pts")!;
+	assert.strictEqual(pts.mark, 2000);
+	assert.strictEqual(pts.games, 2);
+	assert.strictEqual(pts.name, "A B2");
+	assert.strictEqual(pts.tid, schoolTid(1));
+	assert.strictEqual(out.schoolTags[schoolTid(1)]!.abbrev, "S1");
+	// Climbing the list: 2nd, behind the record holder.
+	const ladder = out.chase.find((c) => c.stat === "pts")!.rows[0]!;
+	assert.strictEqual(ladder.pid, 2);
+	assert.strictEqual(ladder.rank, 2);
+	assert.strictEqual(ladder.next!.pid, 1);
+	assert.strictEqual(ladder.next!.name, "A B1");
+	assert.strictEqual(ladder.next!.total, 2400);
+});

@@ -8,7 +8,8 @@ import {
 	formatName,
 	type PlayerInfoForName,
 } from "../CustomizePlayer/RelativesForm.tsx";
-import type { SeasonType } from "../../../worker/util/processInputs.ts";
+import type { CompareSeasonType as SeasonType } from "../../../worker/views/comparePlayers.ts";
+import { useLocal } from "../../util/local.ts";
 import {
 	dropdownOptions,
 	type DropdownOption,
@@ -80,7 +81,14 @@ const PlayersForm = ({
 		);
 	}, [players]);
 
-	const playoffsOptions = dropdownOptions.playoffsCombined;
+	// A pro league running its college level: college stat lines too.
+	const { collegeLevel } = useLocal(["collegeLevel"]);
+	const playoffsOptions: DropdownOption[] = collegeLevel
+		? [
+				...dropdownOptions.playoffsCombined,
+				{ key: "college", label: "College" },
+			]
+		: dropdownOptions.playoffsCombined;
 
 	return (
 		<form

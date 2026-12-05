@@ -99,6 +99,7 @@ export const MAIN_SIM_AUTHORITY_LOCKED = new Set([
 	"removePlayers",
 	"clearInjuries",
 	"updateAwards",
+	"updateCollegeAwards",
 	// (Every team's name, logo, jerseys and court put on as Real Team Info
 	// has them - see realTeamInfoNow.ts.)
 	"applyRealTeamInfoNow",

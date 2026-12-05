@@ -118,6 +118,7 @@ const MoreLinksShown = (
 			{ url: ["schedule", team, season], name: "Schedule" },
 			{ url: ["transactions", team, season], name: "Transactions" },
 			{ url: ["news", team, season], name: "News Feed" },
+			{ url: ["draft_team_history", team], name: "Draft History" },
 		];
 	} else if (props.type === "team") {
 		const { season, tid } = props;
@@ -409,6 +410,13 @@ const MoreLinksShown = (
 				name: "Season Previews",
 			},
 		];
+		if (godMode) {
+			links.push({
+				url: ["edit_award_winners", currentSeason, "college"],
+				name: "Edit Award Winners",
+				className: "god-mode",
+			});
+		}
 	} else if (props.type === "league") {
 		links = [
 			{ url: ["league_stats"], name: "League Stats" },

@@ -24,9 +24,14 @@ const TEAM_PAGES: Record<string, string> = {
 	teamFinances: "team_finances",
 	teamHistory: "team_history",
 	headToHead: "head2head",
+	draftTeamHistory: "draft_team_history",
 };
 // (Those with no season in their URL.)
-const NO_SEASON = new Set(["team_finances", "team_history"]);
+const NO_SEASON = new Set([
+	"team_finances",
+	"team_history",
+	"draft_team_history",
+]);
 
 let lastSchoolTid: number | undefined;
 
@@ -125,6 +130,18 @@ const statsPageUrl = (
 			toCollege
 				? [page, "pts", "perGame", "college"]
 				: [page, "pts", "perGame", "regularSeason"],
+		);
+	}
+	if (idLoaded === "milestoneWatch") {
+		return helpers.leagueUrl(
+			toCollege ? ["milestone_watch", "college"] : ["milestone_watch"],
+		);
+	}
+	if (idLoaded === "editAwardWinners") {
+		return helpers.leagueUrl(
+			toCollege
+				? ["edit_award_winners", season, "college"]
+				: ["edit_award_winners", season],
 		);
 	}
 	if (idLoaded === "history") {

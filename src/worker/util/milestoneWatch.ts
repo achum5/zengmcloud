@@ -76,7 +76,7 @@ const BOX_KEYS = [
 	"pf",
 ] as const;
 
-const zeroSums = () => {
+export const zeroSums = () => {
 	const out = {} as Sums;
 	for (const key of SUM_KEYS) {
 		out[key] = 0;
@@ -113,7 +113,7 @@ export type CareerRow = {
 	to: number;
 };
 
-const zero = (): Totals => ({
+export const zero = (): Totals => ({
 	pts: 0,
 	trb: 0,
 	ast: 0,
@@ -123,7 +123,12 @@ const zero = (): Totals => ({
 	gp: 0,
 });
 
-const add = (t: Totals, row: Record<string, any>, sign = 1, gp?: number) => {
+export const add = (
+	t: Totals,
+	row: Record<string, any>,
+	sign = 1,
+	gp?: number,
+) => {
 	t.pts += sign * (row.pts ?? 0);
 	// (Seasons before offensive and defensive rebounds were kept apart have
 	// only a total.)
@@ -278,7 +283,8 @@ export type PaceRow = WatchPlayer & {
 };
 
 // The steps a career mark comes in, and the first one worth telling.
-const ROUND: Record<WatchStat, { step: number; min: number }> = {
+export type RoundSteps = Record<WatchStat, { step: number; min: number }>;
+const ROUND: RoundSteps = {
 	pts: { step: 5000, min: 10000 },
 	trb: { step: 2500, min: 5000 },
 	ast: { step: 2500, min: 5000 },
@@ -291,9 +297,9 @@ const ROUND: Record<WatchStat, { step: number; min: number }> = {
 const ROUND_GAMES = 20;
 
 // How deep in the all-time list a man is worth watching.
-const CHASE_DEPTH = 50;
+export const CHASE_DEPTH = 50;
 
-const ranked = (rows: CareerRow[], stat: WatchStat) =>
+export const ranked = (rows: CareerRow[], stat: WatchStat) =>
 	rows
 		.filter((row) => row.career[stat] > 0)
 		.sort((a, b) => b.career[stat] - a.career[stat]);
@@ -309,7 +315,11 @@ const neighbor = (row: CareerRow | undefined, stat: WatchStat) =>
 		? { ...player(row), total: row.career[stat], active: row.active }
 		: undefined;
 
-const chaseRow = (list: CareerRow[], i: number, stat: WatchStat): ChaseRow => {
+export const chaseRow = (
+	list: CareerRow[],
+	i: number,
+	stat: WatchStat,
+): ChaseRow => {
 	const row = list[i]!;
 	// (Tied, he shares the place of the first man on that total.)
 	let rank = i + 1;
@@ -334,16 +344,18 @@ const perGame = (row: CareerRow, stat: WatchStat, season: number) => {
 	return row.career.gp > 0 ? row.career[stat] / row.career.gp : 0;
 };
 
-const roundRow = (
+export const roundRow = (
 	row: CareerRow,
 	stat: WatchStat,
 	season: number,
+	// (The college level's are smaller.)
+	steps: RoundSteps = ROUND,
 ): RoundRow | undefined => {
 	if (!row.active || !row.onFile) {
 		return undefined;
 	}
 	const total = row.career[stat];
-	const { step, min } = ROUND[stat];
+	const { step, min } = steps[stat];
 	const mark = Math.max(min, (Math.floor(total / step) + 1) * step);
 	const rate = perGame(row, stat, season);
 	if (rate <= 0) {
@@ -390,8 +402,24 @@ const paceRows = async (rows: CareerRow[], season: number) => {
 	if (g.get("phase") !== PHASE.REGULAR_SEASON) {
 		return [];
 	}
-	const numGames = g.get("numGames");
-	const played = await teamGamesPlayed(season);
+	return paceRowsFrom(
+		rows,
+		season,
+		await teamGamesPlayed(season),
+		g.get("numGames"),
+		PACE_FROM,
+	);
+};
+
+// The seasons on pace to place among the best, given each team's games
+// played (by tid) and a season's games.
+export const paceRowsFrom = (
+	rows: CareerRow[],
+	season: number,
+	played: Map<number, number>,
+	numGames: number,
+	paceFrom: number,
+) => {
 	const out: PaceRow[] = [];
 	for (const stat of WATCH_STATS) {
 		const past = pastSeasons(rows, stat, season).slice(0, PACE_PLACE);
@@ -407,7 +435,7 @@ const paceRows = async (rows: CareerRow[], season: number) => {
 				!now ||
 				now.gp < 10 ||
 				teamGp === undefined ||
-				teamGp < PACE_FROM
+				teamGp < paceFrom
 			) {
 				continue;
 			}
@@ -439,7 +467,7 @@ const paceRows = async (rows: CareerRow[], season: number) => {
 // The all-time lists and the record book mean little until the league has
 // some history: five seasons of it, its own or brought in with it.
 const HISTORY = 5;
-const hasHistory = (rows: CareerRow[], season: number) => {
+export const hasHistory = (rows: CareerRow[], season: number) => {
 	const seasons = new Set<number>();
 	for (const row of rows) {
 		for (const s of row.seasons.keys()) {

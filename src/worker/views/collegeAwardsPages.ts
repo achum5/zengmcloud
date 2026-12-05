@@ -139,7 +139,10 @@ export const collegeSeasonSummary = async (season: number) => {
 			const augmented = {
 				...award,
 				numTeams: undefined,
-				name: awardName(award),
+				// (The conference tournament MVPs are listed together, as the
+				// pros' conference finals MVPs.)
+				name:
+					typeof award.statRange === "number" ? award.name : awardName(award),
 				winner:
 					first?.pid === undefined ? undefined : await augmentPlayer(first),
 			};
@@ -174,6 +177,11 @@ export const collegeSeasonSummary = async (season: number) => {
 	for (const conf of confsList()) {
 		confs[conf.cid] = { cid: conf.cid, name: conf.name };
 	}
+
+	// The national tournament's MOP ahead of the conference tournaments'.
+	const confOrder = (award: { group?: Award["group"] }) =>
+		award.group?.type === "conf" ? award.group.cid + 1 : 0;
+	individualAwardsPlayoffs.sort((a, b) => confOrder(a) - confOrder(b));
 
 	const champSs = schoolSeasons.find(isNationalChampion);
 	return {
@@ -342,7 +350,9 @@ export const collegeAwardsRecords = async (awardType: string) => {
 					award.group?.type === "conf"
 						? award.shortName === NATIONAL_AWARDS.cpoy.shortName
 							? "Conference Player of the Year"
-							: "All-Conference"
+							: award.shortName === NATIONAL_AWARDS.alc.shortName
+								? "All-Conference"
+								: award.name
 						: award.name;
 				const newInfo: (typeof awardTypes)[number] = {
 					name,
