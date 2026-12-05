@@ -1,10 +1,12 @@
+import {
+	type LegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
-	type CollegeBoxPlayerRow,
-	type CollegeGame,
 	type SchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { PLAYER } from "../../common/constants.ts";
@@ -121,7 +123,7 @@ const boxRow = (
 	pid: number,
 	pts: number,
 	injury?: string,
-): CollegeBoxPlayerRow => {
+): (number | string)[] => {
 	const stats: Record<string, number> = {
 		gs: 1,
 		min: 30,
@@ -141,15 +143,15 @@ const boxRow = (
 	];
 };
 
-const makeGame = (
+const makeGameLegacy = (
 	gid: number,
 	day: number,
 	homeSid: number,
 	awaySid: number,
 	homePts: number,
 	awayPts: number,
-	homeLines: CollegeBoxPlayerRow[] = [],
-): CollegeGame => {
+	homeLines: (number | string)[][] = [],
+): LegacyCollegeGame => {
 	const home = {
 		sid: homeSid,
 		pts: homePts,
@@ -176,6 +178,8 @@ const makeGame = (
 			: { sid: homeSid, pts: homePts },
 	};
 };
+const makeGame = (...args: Parameters<typeof makeGameLegacy>) =>
+	proGameOfLegacy(makeGameLegacy(...args));
 
 test("a night's games and the season's nights come from the day index and the cache", async () => {
 	await idb.league.put("collegeGames", makeGame(1, 10, 0, 1, 70, 60));

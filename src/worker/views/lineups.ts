@@ -9,9 +9,7 @@ import {
 } from "../util/processInputs.ts";
 import { seasonLineups } from "../util/gameTimeline.ts";
 import { lineupPictures } from "../util/lineupPictures.ts";
-import { isSchoolTid, schoolTid, sidOfTid } from "../../common/college.ts";
-import { COLLEGE_POSTSEASON_KINDS } from "../../common/collegeTypes.ts";
-import { decodeBoxTeam } from "../../common/collegeBox.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { getSchoolGames } from "../core/collegeLevel/read.ts";
 
 // A team's fives over a season, from the lineups each of its games kept (see
@@ -31,47 +29,6 @@ const processInputs = (params: RouteParams<"lineups">) => {
 	};
 };
 
-// A school's fives, from its college games that kept who was on the floor
-// (full box scores, collegeLevel/sim.ts).
-const schoolLineups = async (
-	abbrev: string,
-	tid: number,
-	season: number,
-	playoffs: "playoffs" | "regularSeason" | "combined",
-) => {
-	const games = (await getSchoolGames(sidOfTid(tid), season))
-		.filter(
-			(game) =>
-				playoffs === "combined" ||
-				(playoffs === "playoffs") === COLLEGE_POSTSEASON_KINDS.has(game.kind),
-		)
-		.map((game) => ({
-			...game.flow,
-			teams: game.teams.map((t) => ({
-				tid: schoolTid(t.sid),
-				players: (decodeBoxTeam(t).players ?? []).map((p) => ({
-					pid: p.pid,
-					name: p.name,
-				})),
-			})),
-		}));
-	const { names, lineups } = seasonLineups(games as any, tid);
-	const pics = await lineupPictures(lineups.flatMap((line) => line.pids));
-	const school = await idb.cache.schools.get(sidOfTid(tid));
-	return {
-		abbrev,
-		tid,
-		season,
-		playoffs,
-		numGames: games.length,
-		names,
-		lineups,
-		pics,
-		colors: school?.colors,
-		jersey: undefined,
-	};
-};
-
 export default defineView({
 	id: "lineups",
 	processInputs,
@@ -87,24 +44,26 @@ export default defineView({
 			return;
 		}
 
-		if (isSchoolTid(tid)) {
-			return schoolLineups(abbrev, tid, season, playoffs);
-		}
-
-		const games = await idb.merged.games.getAll(
-			{ season },
-			{
-				filter: (game) =>
-					(game.teams[0].tid === tid || game.teams[1].tid === tid) &&
-					(playoffs === "combined" ||
-						(playoffs === "playoffs") === !!game.playoffs),
-			},
-		);
+		const inPlayoffs = (game: { playoffs?: boolean }) =>
+			playoffs === "combined" || (playoffs === "playoffs") === !!game.playoffs;
+		// (A school's are college games, saved as pro games.)
+		const games = isSchoolTid(tid)
+			? (await getSchoolGames(sidOfTid(tid), season)).filter(inPlayoffs)
+			: await idb.merged.games.getAll(
+					{ season },
+					{
+						filter: (game) =>
+							(game.teams[0].tid === tid || game.teams[1].tid === tid) &&
+							inPlayoffs(game),
+					},
+				);
 
 		const { names, lineups } = seasonLineups(games as any, tid);
 		const pics = await lineupPictures(lineups.flatMap((line) => line.pids));
-		// (In his team's uniform.)
-		const t = await idb.cache.teams.get(tid);
+		// (In his team's uniform. Schools have none.)
+		const t = isSchoolTid(tid)
+			? await idb.cache.schools.get(sidOfTid(tid))
+			: await idb.cache.teams.get(tid);
 
 		return {
 			abbrev,
@@ -116,7 +75,7 @@ export default defineView({
 			lineups,
 			pics,
 			colors: t?.colors,
-			jersey: t?.jersey,
+			jersey: t && "jersey" in t ? t.jersey : undefined,
 		};
 	},
 });

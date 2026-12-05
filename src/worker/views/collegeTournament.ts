@@ -1,4 +1,4 @@
-import { schoolTid } from "../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import type {
 	BracketGame,
@@ -191,10 +191,13 @@ export const rebuildConf = async (
 	for (const ss of field) {
 		for (const game of await getSchoolGames(ss.sid, ss.season)) {
 			if (game.kind === "confTourney") {
-				played.set([game.won.sid, game.lost.sid].sort().join("-"), {
-					gid: game.gid,
-					pts: new Map(game.teams.map((t) => [t.sid, t.pts])),
-				});
+				played.set(
+					[sidOfTid(game.won.tid), sidOfTid(game.lost.tid)].sort().join("-"),
+					{
+						gid: game.gid,
+						pts: new Map(game.teams.map((t) => [sidOfTid(t.tid), t.pts])),
+					},
+				);
 			}
 		}
 	}

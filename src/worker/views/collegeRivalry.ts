@@ -151,7 +151,7 @@ export const collegeRivalry = async (tid: number, opp: number) => {
 			// Scores from the box scores still kept.
 			const boxes = new Map<string, CollegeGame>();
 			for (const game of await getSchoolGames(sid, ss.season)) {
-				const sids = [game.won.sid, game.lost.sid];
+				const sids = [sidOfTid(game.won.tid), sidOfTid(game.lost.tid)];
 				if (COLLEGE_POSTSEASON_KINDS.has(game.kind) && sids.includes(oppSid)) {
 					boxes.set(game.kind, game);
 				}
@@ -177,8 +177,8 @@ export const collegeRivalry = async (tid: number, opp: number) => {
 									? [game.pts[0], game.pts[1]]
 									: [game.pts[1], game.pts[0]];
 						} else if (box) {
-							const us = box.teams.find((t) => t.sid === sid);
-							const them = box.teams.find((t) => t.sid === oppSid);
+							const us = box.teams.find((t) => t.tid === schoolTid(sid));
+							const them = box.teams.find((t) => t.tid === schoolTid(oppSid));
 							if (us && them) {
 								score = [us.pts, them.pts];
 							}
@@ -257,7 +257,9 @@ export const collegeRivalry = async (tid: number, opp: number) => {
 		season--
 	) {
 		const games = (await getSchoolGames(sid, season)).filter(
-			(game) => game.won.sid === oppSid || game.lost.sid === oppSid,
+			(game) =>
+				game.won.tid === schoolTid(oppSid) ||
+				game.lost.tid === schoolTid(oppSid),
 		);
 		games.sort((x, y) => y.day - x.day || y.gid - x.gid);
 		recent.push(...games);
@@ -277,8 +279,8 @@ export const collegeRivalry = async (tid: number, opp: number) => {
 			overtimes: game.overtimes,
 			numPeriods: NUM_PERIODS,
 			teams: [
-				{ tid: schoolTid(game.teams[0].sid), pts: game.teams[0].pts },
-				{ tid: schoolTid(game.teams[1].sid), pts: game.teams[1].pts },
+				{ tid: game.teams[0].tid, pts: game.teams[0].pts },
+				{ tid: game.teams[1].tid, pts: game.teams[1].pts },
 			] as [{ tid: number; pts: number }, { tid: number; pts: number }],
 		})),
 		userTids: g.get("userTids"),

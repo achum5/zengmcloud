@@ -1,10 +1,11 @@
+import {
+	type LegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { schoolTid } from "../../common/college.ts";
-import {
-	type CollegeGame,
-	type SchoolSeason,
-} from "../../common/collegeTypes.ts";
+import { type SchoolSeason } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
@@ -22,7 +23,7 @@ import {
 	isCollegeNote,
 	setCollegeNote,
 } from "../core/collegeLevel/notes.ts";
-import { collegeBoxScore } from "./collegeBoxScore.ts";
+import { boxScore } from "./gameLog.ts";
 import notes from "./notes.ts";
 
 // College stage 32: the college ticker on the college side of a pro league
@@ -119,14 +120,14 @@ const schoolSeason = (sid: number, cid: number): SchoolSeason => ({
 	confTourneyRoundsWon: 0,
 });
 
-const makeGame = (
+const makeGameLegacy = (
 	gid: number,
 	day: number,
 	homeSid: number,
 	awaySid: number,
 	homePts: number,
 	awayPts: number,
-): CollegeGame => {
+): LegacyCollegeGame => {
 	const home = {
 		sid: homeSid,
 		pts: homePts,
@@ -153,6 +154,8 @@ const makeGame = (
 			: { sid: homeSid, pts: homePts },
 	};
 };
+const makeGame = (...args: Parameters<typeof makeGameLegacy>) =>
+	proGameOfLegacy(makeGameLegacy(...args));
 
 const GID = 10_000_000;
 
@@ -216,7 +219,7 @@ test("notes on a college game: its box score, the Notes page, Clear all and its 
 	await setCollegeNote({ type: "game", gid: GID + 2 }, "Senior night");
 
 	assert.strictEqual(
-		(await collegeBoxScore(GID + 1))!.note,
+		((await boxScore(GID + 1)) as any).note,
 		"Upset of the year",
 	);
 	assert.deepStrictEqual(

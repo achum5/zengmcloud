@@ -1,6 +1,5 @@
 import { csvFormatRows } from "d3-dsv";
-import { collegeClassLabel } from "../../common/college.ts";
-import { decodeBoxTeam } from "../../common/collegeBox.ts";
+import { collegeClassLabel, sidOfTid } from "../../common/college.ts";
 import { COLLEGE_POSTSEASON_KINDS } from "../../common/collegeTypes.ts";
 import { PLAYER_STATS_TABLES, RATINGS } from "../../common/constants.ts";
 import { getCols } from "../../common/getCols.ts";
@@ -132,17 +131,13 @@ export const exportCollegeGamesCsv = async (season: number | "all") => {
 	const schools = await getSchools();
 	const rows: (string | number | boolean)[][] = [];
 	for (const s of collegeSeasons(season)) {
-		const games = await idb.league.getAllFromIndex(
-			"collegeGames",
-			"season",
-			s,
-		);
+		const games = await idb.league.getAllFromIndex("collegeGames", "season", s);
 		for (const game of games) {
-			const teams = game.teams.map(decodeBoxTeam);
+			const teams = game.teams;
 			for (const i of [0, 1] as const) {
-				const t = teams[i]!;
-				const t2 = teams[i === 0 ? 1 : 0]!;
-				const wl = t.sid === game.won.sid ? "W" : "L";
+				const t = teams[i];
+				const t2 = teams[i === 0 ? 1 : 0];
+				const wl = t.tid === game.won.tid ? "W" : "L";
 				for (const p of t.players ?? []) {
 					if (p.min <= 0) {
 						continue;
@@ -152,8 +147,8 @@ export const exportCollegeGamesCsv = async (season: number | "all") => {
 						p.pid,
 						p.name,
 						p.pos,
-						schools.get(t.sid)?.abbrev ?? "",
-						schools.get(t2.sid)?.abbrev ?? "",
+						schools.get(sidOfTid(t.tid))?.abbrev ?? "",
+						schools.get(sidOfTid(t2.tid))?.abbrev ?? "",
 						`${game.teams[i].pts}-${game.teams[i === 0 ? 1 : 0].pts}`,
 						wl,
 						s,

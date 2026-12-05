@@ -1553,8 +1553,10 @@ export const getDayGamesForRecap = async ({
 // always wins). Generated fresh on each view (deterministic, so stable) and never
 // written to the database. Career lines - which only the AI prompt uses - are
 // skipped to avoid the per-player lookups they'd cost.
-const createAutoRecapContext = async (season: number) => {
-	const allGames = await idb.merged.games.getAll({ season });
+// (`games`: the season's games to go by when not the pro league's - a
+// college game's, its two schools' games, saved as pro games.)
+const createAutoRecapContext = async (season: number, games?: Game[]) => {
+	const allGames = games ?? (await idb.merged.games.getAll({ season }));
 
 	const allStars = await idb.merged.allStars.get(season);
 	const isAllStarGame = (game: { teams: { tid: number }[] }): boolean =>
@@ -2452,14 +2454,16 @@ export const getAutoRecapsForDay = async ({
 export const getAutoRecapForGid = async ({
 	season,
 	gid,
+	games,
 }: {
 	season: number;
 	gid: number;
+	games?: Game[];
 }): Promise<string | undefined> => {
 	if (__SPORT !== "basketball") {
 		return undefined;
 	}
-	const ctx = await createAutoRecapContext(season);
+	const ctx = await createAutoRecapContext(season, games);
 	const game = ctx.allGames.find((g2) => g2.gid === gid && g2.won && g2.lost);
 	if (!game) {
 		return undefined;

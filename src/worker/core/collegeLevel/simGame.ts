@@ -1,17 +1,11 @@
-import {
-	COLLEGE_BOX_STATS,
-	COLLEGE_TEAM_STATS,
-	type CollegeGameFlow,
-} from "../../../common/collegeTypes.ts";
 import g from "../../util/g.ts";
-import { encodeOnFloor, encodeShifts } from "../../util/gameShifts.ts";
-import { encodeShiftSecs, encodeTimeline } from "../../util/gameTimeline.ts";
 
 // ONE COLLEGE GAME, PLAYED: the same code on the game's own worker and on
-// the college games' second worker (src/collegeSim, helper.ts), so a game
-// comes out the same wherever it is played. The college rules are already
-// in g wherever this runs (withCollegeRules, or the helper's copy of g).
-// What comes back is only what sim.ts saves.
+// the college games' second worker (src/collegeSim), so a game comes out the
+// same wherever it is played. The college rules are already in g wherever
+// this runs (withCollegeRules, or the helper's copy of g). What comes back
+// is the game sim's result as the pro writer takes it (writeGameStats.ts
+// gameSimToBoxScore), less what it never reads.
 
 export type CollegeGameToPlay = {
 	gid: number;
@@ -25,66 +19,39 @@ export type PlayedCollegePlayer = {
 	id: number;
 	name: string;
 	pos: string;
-	// COLLEGE_BOX_STATS order.
-	stats: number[];
-	gamesRemaining: number;
+	stat: Record<string, number>;
+	skills: string[];
+	injury: { type: string; gamesRemaining: number; newThisGame?: boolean };
+	injuryAtStart?: unknown;
+	jerseyNumber?: string;
 	newInjury: boolean;
 };
 
 export type PlayedCollegeTeam = {
 	id: number;
-	pts: number;
-	ptsQtrs: number[];
-	// COLLEGE_TEAM_STATS order.
-	stats: number[];
-	players: PlayedCollegePlayer[];
+	ovr: number;
+	won: number;
+	lost: number;
+	tied: number;
+	otl: number;
+	stat: Record<string, any>;
+	playerFeat?: boolean;
+	player: PlayedCollegePlayer[];
 };
 
 export type PlayedCollegeGame = {
 	gid: number;
+	day: number;
 	overtimes: number;
-	teams: [PlayedCollegeTeam, PlayedCollegeTeam];
-	flow: CollegeGameFlow;
-};
-
-const flowOf = (result: any): CollegeGameFlow => {
-	const flow: CollegeGameFlow = {
-		numPlayersOnCourt: result.numPlayersOnCourt,
-	};
-	const shifts = encodeShifts(result.shifts ?? [], result.numPlayersOnCourt);
-	if (shifts.length > 0) {
-		flow.shifts = shifts;
-		flow.shiftSecs = encodeShiftSecs(
-			result.shifts ?? [],
-			result.numPlayersOnCourt,
-		);
-		if (result.onFloor?.length > 0) {
-			flow.onFloor = encodeOnFloor(result.onFloor);
-		}
-	}
-	if (result.timeline) {
-		const { stints, scoring, scorers, periodEnds } = encodeTimeline(
-			result.timeline,
-		);
-		if (stints.length > 0) {
-			flow.stints = stints;
-			flow.scoring = scoring;
-			flow.periodEnds = periodEnds;
-			if (scorers.some((code) => code >= 0)) {
-				flow.scorers = scorers;
-			}
-		}
-	}
-	const pmBa: number[] = [];
-	for (const t of result.team) {
-		for (const p of t.player) {
-			if ((p.stat.min ?? 0) > 0) {
-				pmBa.push(p.id, p.stat.pm ?? 0, p.stat.ba ?? 0);
-			}
-		}
-	}
-	flow.pmBa = pmBa;
-	return flow;
+	numPlayersOnCourt: number;
+	neutralSite?: boolean;
+	team: [PlayedCollegeTeam, PlayedCollegeTeam];
+	clutchPlays: { text: string }[];
+	flow?: unknown;
+	shifts?: unknown[];
+	onFloor?: unknown[];
+	timeline?: unknown;
+	scoringSummary?: unknown;
 };
 
 // College players' three-point composites sit about 0.24 below pros' all
@@ -121,22 +88,40 @@ export const playCollegeGame = (
 	}).run();
 	return {
 		gid: game.gid,
+		day: game.day,
 		overtimes: result.overtimes,
-		teams: result.team.map((t: any) => ({
+		numPlayersOnCourt: result.numPlayersOnCourt,
+		...(game.neutralSite ? { neutralSite: true } : {}),
+		team: result.team.map((t: any) => ({
 			id: t.id,
-			pts: t.stat.pts,
-			ptsQtrs: t.stat.ptsQtrs,
-			stats: COLLEGE_TEAM_STATS.map((key) => t.stat[key] ?? 0),
-			players: t.player.map((p: any) => ({
+			ovr: t.ovr,
+			won: t.won,
+			lost: t.lost,
+			tied: t.tied,
+			otl: t.otl,
+			stat: t.stat,
+			...(t.playerFeat ? { playerFeat: true } : {}),
+			player: t.player.map((p: any) => ({
 				id: p.id,
 				name: p.name,
 				pos: p.pos,
-				stats: COLLEGE_BOX_STATS.map((key) => p.stat[key] ?? 0),
-				gamesRemaining: p.injury.gamesRemaining,
+				stat: p.stat,
+				skills: p.skills,
+				injury: {
+					type: p.injury.type,
+					gamesRemaining: p.injury.gamesRemaining,
+				},
+				...(p.injuryAtStart ? { injuryAtStart: p.injuryAtStart } : {}),
+				jerseyNumber: p.jerseyNumber,
 				newInjury: !!p.newInjury,
 			})),
 		})) as [PlayedCollegeTeam, PlayedCollegeTeam],
-		flow: flowOf(result),
+		clutchPlays: result.clutchPlays ?? [],
+		flow: result.flow,
+		shifts: result.shifts,
+		onFloor: result.onFloor,
+		timeline: result.timeline,
+		scoringSummary: result.scoringSummary,
 	};
 };
 

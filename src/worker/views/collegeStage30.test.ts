@@ -1,3 +1,4 @@
+import { proGameOfLegacy } from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { csvParseRows } from "d3-dsv";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
@@ -191,7 +192,6 @@ const load = (view: any, inputs: Record<string, unknown>) =>
 		conditions: {} as any,
 	});
 
-
 test("college export page lists the college seasons", async () => {
 	g.setWithoutSavingToDB("collegeDraftFrom", SEASON - 2);
 	const out = await load(exportStats, { college: true });
@@ -255,31 +255,34 @@ test("individual games from the box scores", async () => {
 			key === "pts" ? pts : key === "min" ? min : key === "fga" ? 10 : 0,
 		),
 	];
-	await idb.league.put("collegeGames", {
-		gid: 1e7 + 1,
-		season: SEASON,
-		day: 3,
-		kind: "ncaa",
-		overtimes: 0,
-		teams: [
-			{
-				sid: 1,
-				pts: 70,
-				ptsQtrs: [35, 35],
-				stats: COLLEGE_TEAM_STATS.map(() => 0),
-				players: [line(1, 30, 35), line(3, 0, 0)],
-			},
-			{
-				sid: 2,
-				pts: 60,
-				ptsQtrs: [30, 30],
-				stats: COLLEGE_TEAM_STATS.map(() => 0),
-				players: [line(2, 22, 30)],
-			},
-		],
-		won: { sid: 1, pts: 70 },
-		lost: { sid: 2, pts: 60 },
-	} as any);
+	await idb.league.put(
+		"collegeGames",
+		proGameOfLegacy({
+			gid: 1e7 + 1,
+			season: SEASON,
+			day: 3,
+			kind: "ncaa",
+			overtimes: 0,
+			teams: [
+				{
+					sid: 1,
+					pts: 70,
+					ptsQtrs: [35, 35],
+					stats: COLLEGE_TEAM_STATS.map(() => 0),
+					players: [line(1, 30, 35), line(3, 0, 0)],
+				},
+				{
+					sid: 2,
+					pts: 60,
+					ptsQtrs: [30, 30],
+					stats: COLLEGE_TEAM_STATS.map(() => 0),
+					players: [line(2, 22, 30)],
+				},
+			],
+			won: { sid: 1, pts: 70 },
+			lost: { sid: 2, pts: 60 },
+		} as any),
+	);
 	const rows = csvParseRows(await exportCollegeGamesCsv(SEASON));
 	const header = rows[0]!;
 	const col = (name: string) => header.indexOf(name);

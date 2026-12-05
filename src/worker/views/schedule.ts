@@ -39,7 +39,7 @@ import { defineView, keepType, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason, validateTeam } from "../util/processInputs.ts";
 import { isSchoolTid } from "../../common/college.ts";
-import { schoolSchedule } from "./collegeBoxScore.ts";
+import { schoolSchedule } from "./collegeSchedule.ts";
 import {
 	isAllStarGame,
 	isOffDay,
@@ -936,7 +936,7 @@ export default defineView({
 	keepPrevOutput,
 	load: async (args) => {
 		if (isSchoolTid(args.inputs.tid)) {
-			// Same page, a school's games (collegeBoxScore.ts).
+			// Same page, a school's games (collegeSchedule.ts).
 			const { completed, upcoming } = await schoolSchedule(
 				args.inputs.tid,
 				args.inputs.season,

@@ -5,15 +5,14 @@ import {
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_POSTSEASON_KINDS,
-	type CollegeBoxPlayerRow,
-	type CollegeBoxTeam,
+	COLLEGE_TEAM_STATS,
 	type CollegeGame,
 	type CollegeScheduleGame,
 	type CollegeStatsRow,
 	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
 import type { GameAttributesLeague, Player } from "../../../common/types.ts";
-import { SCHOOL_TID_OFFSET } from "../../../common/college.ts";
+import { SCHOOL_TID_OFFSET, collegeDayDate } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { GameSim, player } from "../index.ts";
@@ -26,6 +25,7 @@ import { schoolGameMoney, schoolLevelLastThree } from "./budget.ts";
 import { lineupOrder, playingTimeOf, rotationOf } from "./lineup.ts";
 import { collegeFeatsOf } from "./feats.ts";
 import { logFeat } from "./events.ts";
+import { gameSimToBoxScore } from "../game/writeGameStats.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -85,7 +85,6 @@ export const withCollegeRules = <T>(run: () => T): T => {
 };
 
 const BOX_STATS = COLLEGE_BOX_STATS;
-const MIN = BOX_STATS.indexOf("min");
 
 const loadSchool = async (
 	sid: number,
@@ -124,8 +123,6 @@ const loadSchool = async (
 	}
 	return t;
 };
-
-const round1 = (x: number) => Math.round(x * 10) / 10;
 
 const schoolsIn = (games: CollegeScheduleGame[]) => {
 	const sids = new Set<number>();
@@ -263,35 +260,12 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 	for (const game of schedule) {
 		const result = played.get(game.gid)!;
 		const detail = gameDetail(game);
-		const box: CollegeBoxTeam[] = [];
-		// Every line, slim box score or not (for the feats).
-		const lines: CollegeBoxPlayerRow[][] = [];
-		for (const t of result.teams) {
-			const sid = t.id - SCHOOL_ID_OFFSET;
-			const boxRows = new Map<number, CollegeBoxPlayerRow>();
-			for (const p of t.players) {
-				if ((p.stats[MIN] ?? 0) > 0 || p.gamesRemaining > 0) {
-					const row: CollegeBoxPlayerRow = [p.id, p.name, p.pos];
-					for (const [i, value] of p.stats.entries()) {
-						row.push(i === MIN ? round1(value) : value);
-					}
-					boxRows.set(p.id, row);
-				}
-			}
-			const team: CollegeBoxTeam = {
-				sid,
-				pts: t.pts,
-				ptsQtrs: t.ptsQtrs,
-				stats: t.stats,
-			};
-			lines.push([...boxRows.values()]);
-			if (detail !== "slim") {
-				team.players = lines.at(-1);
-			}
-			box.push(team);
+		const [home, away] = result.team;
 
-			// Stat lines and injuries.
-			for (const p of t.players) {
+		// Injuries and stat lines.
+		for (const t of result.team) {
+			const sid = t.id - SCHOOL_ID_OFFSET;
+			for (const p of t.player) {
 				const pp = playersByPid.get(p.id);
 				if (!pp) {
 					continue;
@@ -299,9 +273,14 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 				if (p.newInjury) {
 					// The sim only says he got hurt; how badly is drawn here, as
 					// for a pro (writePlayerStats), by his school's health level.
-					// A new injury on top of an old one keeps the longer.
+					// A new injury on top of an old one keeps the longer. The box
+					// score shows it as a pro's does.
 					const injury = player.injury(await healthLevelOf(sid));
-					boxRows.get(p.id)?.push(injury.type);
+					p.injury = {
+						type: injury.type,
+						gamesRemaining: injury.gamesRemaining,
+						newThisGame: true,
+					};
 					if (injury.gamesRemaining > pp.injury.gamesRemaining) {
 						pp.injury = injury;
 					}
@@ -313,59 +292,44 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 					}
 					touched.add(pp);
 				}
-				if ((p.stats[MIN] ?? 0) > 0) {
+				if ((p.stat.min ?? 0) > 0) {
 					const rid = collegeStatsRid(season, p.id);
 					const statsRow =
 						(await idb.cache.collegeStats.get(rid)) ??
 						newCollegeStatsRow(season, p.id, sid);
 					statsRow.gp += 1;
-					for (const [i, value] of p.stats.entries()) {
-						statsRow.stats[i] = (statsRow.stats[i] ?? 0) + value;
+					for (const [i, key] of BOX_STATS.entries()) {
+						statsRow.stats[i] = (statsRow.stats[i] ?? 0) + (p.stat[key] ?? 0);
 					}
 					await idb.cache.collegeStats.put(statsRow);
 				}
 			}
 		}
 
-		const [home, away] = box as [CollegeBoxTeam, CollegeBoxTeam];
-		const homeWon = home.pts > away.pts;
-		const winner = homeWon ? home : away;
-		const loser = homeWon ? away : home;
-		const collegeGame: CollegeGame = {
-			gid: game.gid,
-			season,
-			day: game.day,
-			kind: game.kind,
-			overtimes: result.overtimes,
-			teams: [home, away],
-			won: { sid: winner.sid, pts: winner.pts },
-			lost: { sid: loser.sid, pts: loser.pts },
-		};
-		if (game.neutralSite) {
-			collegeGame.neutralSite = true;
-		}
-		if (detail !== "slim" && result.flow) {
-			collegeGame.flow = result.flow;
-		}
 		// The two schools' records.
+		let att = 0;
+		const records: { won: number; lost: number }[] = [];
 		for (const [t, other, isHome] of [
 			[home, away, true],
 			[away, home, false],
 		] as const) {
-			const ss = schoolSeasons.get(t.sid);
+			const sid = t.id - SCHOOL_ID_OFFSET;
+			const otherSid = other.id - SCHOOL_ID_OFFSET;
+			const ss = schoolSeasons.get(sid);
 			if (!ss) {
+				records.push({ won: t.won, lost: t.lost });
 				continue;
 			}
-			const won = t.pts > other.pts;
+			const pts = t.stat.pts;
+			const oppPts = other.stat.pts;
+			const won = pts > oppPts;
 			ss.gp += 1;
-			ss.pts += t.pts;
-			ss.oppPts += other.pts;
+			ss.pts += pts;
+			ss.oppPts += oppPts;
 			if (ss.stats && ss.oppStats) {
-				for (const [i, value] of t.stats.entries()) {
-					ss.stats[i] = (ss.stats[i] ?? 0) + value;
-				}
-				for (const [i, value] of other.stats.entries()) {
-					ss.oppStats[i] = (ss.oppStats[i] ?? 0) + value;
+				for (const [i, key] of COLLEGE_TEAM_STATS.entries()) {
+					ss.stats[i] = (ss.stats[i] ?? 0) + (t.stat[key] ?? 0);
+					ss.oppStats[i] = (ss.oppStats[i] ?? 0) + (other.stat[key] ?? 0);
 				}
 				ss.overtimes = (ss.overtimes ?? 0) + result.overtimes;
 			}
@@ -379,10 +343,10 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			// Head-to-head (the Head-to-Head page).
 			const h2h = COLLEGE_POSTSEASON_KINDS.has(game.kind) ? ss.h2hPost : ss.h2h;
 			if (h2h) {
-				const row = (h2h[other.sid] ??= [0, 0, 0, 0]);
+				const row = (h2h[otherSid] ??= [0, 0, 0, 0]);
 				row[won ? 0 : 1] = (row[won ? 0 : 1] ?? 0) + 1;
-				row[2] = (row[2] ?? 0) + t.pts;
-				row[3] = (row[3] ?? 0) + other.pts;
+				row[2] = (row[2] ?? 0) + pts;
+				row[3] = (row[3] ?? 0) + oppPts;
 			}
 			if (game.kind === "conf") {
 				if (won) {
@@ -404,28 +368,67 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 					ss.lostAway += 1;
 				}
 			}
-			// (On the box score too, as a pro game keeps them.)
-			t.won = ss.won;
-			t.lost = ss.lost;
-			// The game's money (budget.ts).
-			const school = await idb.cache.schools.get(t.sid);
+			records.push({ won: ss.won, lost: ss.lost });
+			// The game's money (budget.ts), and the crowd at a home game.
+			const school = await idb.cache.schools.get(sid);
 			if (school) {
-				await schoolGameMoney(school, ss, game, isHome);
+				const gateAtt = await schoolGameMoney(school, ss, game, isHome);
+				if (gateAtt !== undefined) {
+					att = gateAtt;
+				}
 			}
 			await idb.cache.schoolSeasons.put(ss);
+		}
+
+		// The box score, written as a pro game's (writeGameStats.ts).
+		const { gameStats } = await gameSimToBoxScore(result as any, att);
+		const collegeGame = gameStats as CollegeGame;
+		collegeGame.kind = game.kind;
+		collegeGame.day = game.day;
+		collegeGame.numPeriods = COLLEGE_RULES.numPeriods;
+		const date = collegeDayDate(season, game.day);
+		if (date !== undefined) {
+			collegeGame.date = date;
+		}
+		// The pro writer goes by the pro phase: a college game is a playoff
+		// game by its own kind, and each side shows its record after it.
+		delete collegeGame.numGamesToWinSeries;
+		if (COLLEGE_POSTSEASON_KINDS.has(game.kind)) {
+			collegeGame.playoffs = true;
+		} else {
+			delete collegeGame.playoffs;
+		}
+		for (const [i, t] of collegeGame.teams.entries()) {
+			delete t.playoffs;
+			t.won = records[i]!.won;
+			t.lost = records[i]!.lost;
+		}
+		// Every line goes into the feats, slim box score or not.
+		const feats = collegeFeatsOf(collegeGame);
+		if (detail === "slim") {
+			for (const t of collegeGame.teams) {
+				t.players = [];
+			}
+			for (const key of [
+				"shifts",
+				"shiftSecs",
+				"onFloor",
+				"stints",
+				"scoring",
+				"scorers",
+				"periodEnds",
+				"flow",
+				"clutchPlays",
+			] as const) {
+				delete collegeGame[key];
+			}
 		}
 
 		await idb.cache.collegeGames.put(collegeGame);
 		await idb.cache.collegeSchedule.delete(game.gid);
 
 		// Statistical feats (feats.ts).
-		for (const feat of collegeFeatsOf({
-			...collegeGame,
-			teams: [
-				{ ...home, players: lines[0] },
-				{ ...away, players: lines[1] },
-			],
-		})) {
+		for (const feat of feats) {
 			await idb.cache.collegeFeats.add(feat);
 			await logFeat(feat);
 		}

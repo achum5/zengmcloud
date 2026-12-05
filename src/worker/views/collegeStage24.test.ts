@@ -1,3 +1,7 @@
+import {
+	type LegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
@@ -5,7 +9,6 @@ import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
-	type CollegeBoxPlayerRow,
 	type CollegeGame,
 	type SchoolSeason,
 } from "../../common/collegeTypes.ts";
@@ -214,14 +217,14 @@ const load = (view: any, inputs: Record<string, unknown>) =>
 const boxRow = (
 	pid: number,
 	line: Partial<Record<(typeof COLLEGE_BOX_STATS)[number], number>>,
-): CollegeBoxPlayerRow => [
+): (number | string)[] => [
 	pid,
 	`P${pid}`,
 	"G",
 	...COLLEGE_BOX_STATS.map((key) => line[key] ?? (key === "min" ? 30 : 0)),
 ];
 
-const game = (kind: CollegeGame["kind"]): CollegeGame => ({
+const gameLegacy = (kind: CollegeGame["kind"]): LegacyCollegeGame => ({
 	gid: 10_000_001,
 	season: SEASON,
 	day: 5,
@@ -253,6 +256,8 @@ const game = (kind: CollegeGame["kind"]): CollegeGame => ({
 	won: { sid: 0, pts: 80 },
 	lost: { sid: 1, pts: 75 },
 });
+const game = (...args: Parameters<typeof gameLegacy>) =>
+	proGameOfLegacy(gameLegacy(...args));
 
 test("feat news: the pros' feat story for a college feat", async () => {
 	assert.deepEqual(

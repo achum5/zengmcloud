@@ -71,6 +71,10 @@ import { migrate78 } from "./migrations/78/migrate.ts";
 import { migrate80 } from "./migrations/80/migrate.ts";
 import { migrate81 } from "./migrations/81/migrate.ts";
 import { collegeFeatsOf } from "../core/collegeLevel/feats.ts";
+import {
+	isLegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../common/collegeBox.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -153,8 +157,8 @@ export interface LeagueDB extends DBSchema {
 		indexes: {
 			season: number;
 			"season, day": [number, number];
-			"won.sid, season": [number, number];
-			"lost.sid, season": [number, number];
+			"won.tid, season": [number, number];
+			"lost.tid, season": [number, number];
 			noteBool: 1;
 		};
 	};
@@ -801,14 +805,15 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	createCollegeStores(db);
 };
 
-// A school's games (its schedule page): the ones it won and the ones it lost.
+// A school's games (its schedule page): the ones it won and the ones it
+// lost, by the school's tid (college games are saved as pro games).
 const createSchoolGamesIndexes = (
 	store: IDBPObjectStore<LeagueDB, any, "collegeGames", "versionchange">,
 ) => {
-	store.createIndex("won.sid, season", ["won.sid", "season"], {
+	store.createIndex("won.tid, season", ["won.tid", "season"], {
 		unique: false,
 	});
-	store.createIndex("lost.sid, season", ["lost.sid", "season"], {
+	store.createIndex("lost.tid, season", ["lost.tid", "season"], {
 		unique: false,
 	});
 };
@@ -2051,8 +2056,15 @@ const migrate = async ({
 			.createIndex("school.deathYear", "school.deathYear");
 	}
 
+	// (Version 91 makes them again, by tid.)
 	if (oldVersion < 86 && oldVersion >= 83) {
-		createSchoolGamesIndexes(transaction.objectStore("collegeGames"));
+		const store = transaction.objectStore("collegeGames") as any;
+		store.createIndex("won.sid, season", ["won.sid", "season"], {
+			unique: false,
+		});
+		store.createIndex("lost.sid, season", ["lost.sid", "season"], {
+			unique: false,
+		});
 	}
 
 	if (oldVersion < 87 && oldVersion >= 83) {
@@ -2070,7 +2082,9 @@ const migrate = async ({
 		for await (const { value: game } of transaction.objectStore(
 			"collegeGames",
 		)) {
-			for (const feat of collegeFeatsOf(game)) {
+			for (const feat of collegeFeatsOf(
+				isLegacyCollegeGame(game) ? proGameOfLegacy(game) : game,
+			)) {
 				await featsStore.add(feat as PlayerFeat);
 			}
 		}
@@ -2081,6 +2095,23 @@ const migrate = async ({
 			transaction.objectStore("schoolSeasons"),
 			transaction.objectStore("collegeGames"),
 		);
+	}
+
+	// College games saved as pro games (collegeTypes.ts CollegeGame).
+	if (oldVersion < 91 && oldVersion >= 83) {
+		const store = transaction.objectStore("collegeGames");
+		const names = store.indexNames as unknown as DOMStringList;
+		for (const name of ["won.sid, season", "lost.sid, season"]) {
+			if (names.contains(name)) {
+				store.deleteIndex(name as any);
+			}
+		}
+		createSchoolGamesIndexes(store);
+		for await (const cursor of store) {
+			if (isLegacyCollegeGame(cursor.value)) {
+				await cursor.update(proGameOfLegacy(cursor.value));
+			}
+		}
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

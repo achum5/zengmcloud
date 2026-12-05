@@ -25,12 +25,36 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { ALL_STAR_GAME_TIDS, isAllStarTid } from "../../common/specialGames.ts";
-import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
 import {
-	collegeBoxScore,
-	collegeGamesList,
-	schoolAbbrevs,
-} from "./collegeBoxScore.ts";
+	isCollegeGid,
+	isSchoolTid,
+	schoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
+import type { CollegeGame } from "../../common/collegeTypes.ts";
+import {
+	getCollegeGame,
+	getCollegeGamesOnDay,
+	getSchoolGames,
+} from "../core/collegeLevel/read.ts";
+import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
+
+// A COLLEGE GAME is saved as a pro game (collegeTypes.ts CollegeGame), in
+// its own store: everything below runs on it as on a pro game, only read
+// from there.
+const getGame = (gid: number): Promise<Game | CollegeGame | undefined> =>
+	isCollegeGid(gid) ? getCollegeGame(gid) : idb.merged.games.get(gid);
+
+// Its two schools' games that season (its recap's and its banner's season).
+const schoolsGames = async (game: Game) => {
+	const games = new Map<number, CollegeGame>();
+	for (const t of game.teams) {
+		for (const gm of await getSchoolGames(sidOfTid(t.tid), game.season)) {
+			games.set(gm.gid, gm);
+		}
+	}
+	return [...games.values()].sort((a, b) => a.gid - b.gid);
+};
 
 const processInputs = (params: RouteParams<"gameLog">) => {
 	const team = validateTeam(params.team, ["special"], g.get("collegeLevel"));
@@ -94,7 +118,16 @@ export const setTeamInfo = async (
 	teamSeasonOverride?: TeamSeasonOverride,
 ): Promise<TeamSeasonUsed | undefined> => {
 	let used: TeamSeasonUsed | undefined;
-	if (allStars) {
+	if (isSchoolTid(t.tid)) {
+		// A school (a college game).
+		const info = await getTeamInfoBySeason(t.tid, game.season);
+		t.region = info?.region ?? "";
+		t.name = info?.name ?? "";
+		t.abbrev = info?.abbrev ?? "";
+		t.imgURL = info?.imgURL ?? "";
+		t.imgURLSmall = info?.imgURLSmall;
+		t.colors = info?.colors;
+	} else if (allStars) {
 		const ind = t.tid === ALL_STAR_GAME_TIDS[0] ? 0 : 1;
 
 		if (allStars.type === "byConf" || allStars.type === "top") {
@@ -214,7 +247,8 @@ const proBoxScore = async (gid: number) => {
 		return { gid: -1, liveGid: gid };
 	}
 
-	const gameRaw = await idb.merged.games.get(gid);
+	const gameRaw = await getGame(gid);
+	const college = isCollegeGid(gid);
 
 	// If game doesn't exist (bad gid or deleted box scores), show nothing
 	if (!gameRaw) {
@@ -299,10 +333,12 @@ const proBoxScore = async (gid: number) => {
 	// Fill in the automatic recap as this game's note when none has been filed,
 	// so clicking into a box score shows a recap too (a real AI/manual note still
 	// wins). Not persisted - the Note editor only writes on an explicit save.
+	const collegeGames = college ? await schoolsGames(game) : undefined;
 	if (!game2.note && !game.exhibition) {
 		const autoNote = await getAutoRecapForGid({
 			season: game.season,
 			gid: game.gid,
+			games: collegeGames,
 		});
 		if (autoNote) {
 			game2.note = autoNote;
@@ -315,7 +351,7 @@ const proBoxScore = async (gid: number) => {
 	// clicked. Mirrors the worker's hasLiveGameReplay: cache first, then the
 	// persisted league store.
 	let hasReplay = false;
-	if (__SPORT === "basketball" && !game.exhibition) {
+	if (__SPORT === "basketball" && !game.exhibition && !college) {
 		if (await idb.cache.liveGamePlayByPlay.get(gid)) {
 			hasReplay = true;
 		} else {
@@ -344,14 +380,19 @@ const proBoxScore = async (gid: number) => {
 		// game recap (see LiveGame/gamecast/GameRecap) - cosmetic, never in the
 		// way of the box score.
 		try {
-			(game2 as any).gamecast = await gamecastInfo(game, true);
+			(game2 as any).gamecast = await gamecastInfo(
+				game,
+				true,
+				collegeGames ? { played: collegeGames } : undefined,
+			);
 		} catch {
 			// The cards just don't show.
 		}
 		// The national network it was on, if any, for the banner's final (the
-		// same pick as the live game's header - see nationalBroadcastOf).
+		// same pick as the live game's header - see nationalBroadcastOf). (No
+		// pro network has a college game.)
 		try {
-			const national = await nationalBroadcastOf(game);
+			const national = college ? undefined : await nationalBroadcastOf(game);
 			if (national) {
 				(game2 as any).national = await nationalTag(national);
 			}
@@ -361,12 +402,7 @@ const proBoxScore = async (gid: number) => {
 	return game2;
 };
 
-// A college game comes in the shape of a pro one, so the page draws it the
-// same way (collegeBoxScore.ts).
-const boxScore = (gid: number) =>
-	isCollegeGid(gid)
-		? (collegeBoxScore(gid) as unknown as ReturnType<typeof proBoxScore>)
-		: proBoxScore(gid);
+export const boxScore = proBoxScore;
 
 const updateTeamSeason = (inputs: ViewInput<typeof processInputs>) => {
 	return {
@@ -409,6 +445,9 @@ type DayGameSide = {
 	tied?: number;
 	otl?: number;
 	lead?: DayLeader;
+	// (A school's, which the UI's team cache doesn't hold.)
+	abbrev?: string;
+	imgURL?: string;
 };
 const num = (x: unknown) =>
 	typeof x === "number" && Number.isFinite(x) ? x : 0;
@@ -452,14 +491,18 @@ const dayGameOf = async (
 	row: SeasonGameRow,
 	have?: Game,
 ): Promise<DayGameRow> => {
-	const gm = have?.gid === row.gid ? have : await idb.merged.games.get(row.gid);
+	const gm = have?.gid === row.gid ? have : await getGame(row.gid);
 	if (!gm) {
 		return row;
 	}
-	const side = (i: 0 | 1): DayGameSide => {
+	const side = async (i: 0 | 1): Promise<DayGameSide> => {
 		const t = gm.teams[i];
+		const school = isSchoolTid(t.tid)
+			? await getTeamInfoBySeason(t.tid, gm.season)
+			: undefined;
 		return {
 			...row.teams[i],
+			...(school ? { abbrev: school.abbrev, imgURL: school.imgURL } : {}),
 			...(t.won !== undefined ? { won: t.won } : {}),
 			...(t.lost !== undefined ? { lost: t.lost } : {}),
 			...(t.tied !== undefined ? { tied: t.tied } : {}),
@@ -469,7 +512,7 @@ const dayGameOf = async (
 	};
 	return {
 		...row,
-		teams: [side(0), side(1)],
+		teams: [await side(0), await side(1)],
 		...(typeof gm.spread === "number" ? { spread: gm.spread } : {}),
 	};
 };
@@ -502,15 +545,36 @@ const seasonGames = async (season: number) => {
 	seasonGamesKept = { key, rows };
 	return rows;
 };
+// A college game's: its two schools' games and the rest of its night's.
+const collegeRows = async (game: Game) => {
+	const byGid = new Map<number, Game>();
+	for (const gm of await schoolsGames(game)) {
+		byGid.set(gm.gid, gm);
+	}
+	for (const gm of await getCollegeGamesOnDay(game.season, game.day ?? 0)) {
+		byGid.set(gm.gid, gm);
+	}
+	const rows: SeasonGameRow[] = [...byGid.values()].map((gm) => ({
+		gid: gm.gid,
+		day: gm.day,
+		teams: [
+			{ tid: gm.teams[0].tid, pts: gm.teams[0].pts },
+			{ tid: gm.teams[1].tid, pts: gm.teams[1].pts },
+		],
+		overtimes: gm.overtimes ?? 0,
+		playoffs: !!gm.playoffs,
+	}));
+	rows.sort((a, b) => a.gid - b.gid);
+	return { rows, byGid };
+};
+
 const teamNav = async (gid: number) => {
-	const game =
-		gid >= 0 && !isCollegeGid(gid)
-			? await idb.merged.games.get(gid)
-			: undefined;
+	const game = gid >= 0 ? await getGame(gid) : undefined;
 	if (!game) {
 		return undefined;
 	}
-	const rows = await seasonGames(game.season);
+	const college = isCollegeGid(gid) ? await collegeRows(game) : undefined;
+	const rows = college?.rows ?? (await seasonGames(game.season));
 	const nav: Record<number, { prev?: number; next?: number }> = {};
 	for (const { tid } of game.teams as { tid: number }[]) {
 		if (tid < 0) {
@@ -540,7 +604,7 @@ const teamNav = async (gid: number) => {
 			: await Promise.all(
 					rows
 						.filter((row) => row.day === game.day && !hidden.has(row.gid))
-						.map((row) => dayGameOf(row, game)),
+						.map((row) => dayGameOf(row, college?.byGid.get(row.gid) ?? game)),
 				);
 	return { teamNav: nav, dayGames: day };
 };
@@ -592,6 +656,17 @@ const updateBoxScore = async ({
 		const game = await boxScore(gid);
 		return { boxScore: game };
 	}
+};
+
+// Every school's, by its tid (a school's game list).
+const schoolAbbrevs = () => {
+	const abbrevs: Record<number, string> = {};
+	for (const [sid, s] of g.get("schoolInfoCache").entries()) {
+		if (s) {
+			abbrevs[schoolTid(sid)] = s.abbrev;
+		}
+	}
+	return abbrevs;
 };
 
 export const loadAbbrevs = async (season: number) => {
@@ -665,17 +740,6 @@ const updateGamesList = async ({
 		(updateEvents.has("gameSim") && season === g.get("season")) ||
 		reloadForLive
 	) {
-		if (isSchoolTid(tid)) {
-			return {
-				gamesList: {
-					abbrevs: schoolAbbrevs(),
-					games: await collegeGamesList(tid, season),
-					tid,
-					season,
-				},
-			};
-		}
-
 		let games: Game[];
 		let abbrevs: Record<number, string>;
 
@@ -689,9 +753,13 @@ const updateGamesList = async ({
 			games = gamesList ? gamesList.games : [];
 		}
 
-		if (!gamesList || season !== gamesList.season) {
+		if (
+			!gamesList ||
+			season !== gamesList.season ||
+			isSchoolTid(tid) !== isSchoolTid(gamesList.tid)
+		) {
 			// Load abbrevs for this season
-			abbrevs = await loadAbbrevs(season);
+			abbrevs = isSchoolTid(tid) ? schoolAbbrevs() : await loadAbbrevs(season);
 		} else {
 			abbrevs = gamesList.abbrevs;
 		}

@@ -12,6 +12,7 @@ import type {
 	SchoolRevenues,
 } from "./collegeBudget.ts";
 import type { TeamRotation } from "./rotation.ts";
+import type { Game } from "./types.ts";
 
 export type CollegeConf = {
 	cid: number;
@@ -242,9 +243,9 @@ export type CollegeScheduleGame = {
 	neutralSite?: boolean;
 };
 
-// Box scores are stored compact - about 6,000 games a season, kept a few
-// seasons and sent to every device in a shared league - as rows of numbers
-// in a fixed order. Read them with collegeBox.ts (decodeBoxTeam).
+// Player stat lines are kept compact - about 5,000 a season, kept forever
+// - as rows of numbers in a fixed order (CollegeStatsRow). Read them with
+// collegeBox.ts (decodeStatsRow).
 export const COLLEGE_BOX_STATS = [
 	"gs",
 	"min",
@@ -270,69 +271,17 @@ export const COLLEGE_TEAM_STATS = COLLEGE_BOX_STATS.filter(
 export type CollegeBoxStat = (typeof COLLEGE_BOX_STATS)[number];
 export type CollegeTeamStat = (typeof COLLEGE_TEAM_STATS)[number];
 
-// [pid, name, pos, ...COLLEGE_BOX_STATS], then the injury he got in this
-// game, if any.
-export type CollegeBoxPlayerRow = [
-	number,
-	string,
-	string,
-	...(number | string)[],
-];
-
-export type CollegeBoxTeam = {
-	sid: number;
-	pts: number;
-	ptsQtrs: number[];
-	// COLLEGE_TEAM_STATS in order.
-	stats: number[];
-	// Absent in slim box scores.
-	players?: CollegeBoxPlayerRow[];
-	// The school's record after the game (games from before 12-05 have none).
-	won?: number;
-	lost?: number;
-};
-
-// A box score line read back (decodeBoxPlayer).
-export type CollegeBoxPlayer = {
-	pid: number;
-	name: string;
-	pos: string;
-	injury?: string;
-} & Record<CollegeBoxStat, number>;
-
-export type CollegeGame = {
-	gid: number;
-	season: number;
-	day: number;
+// A COLLEGE GAME IS SAVED AS A PRO GAME (the pro writer's box score,
+// writeGameStats.ts gameSimToBoxScore), so the pro box score, recap, game
+// log and their arrows run on it unchanged. Schools are the teams, by their
+// tids (schoolTid), and college gids are >= 1e7. Kept in its own store
+// (collegeGames), not the pro games store: the pro code that reads a whole
+// season's games (standings, the ticker, sync checks, the live game) never
+// wades through about 6,000 college games a season. Slim box scores (League
+// Settings) keep no players and no lineup data.
+export type CollegeGame = Game & {
 	kind: CollegeGameKind;
-	neutralSite?: boolean;
-	overtimes: number;
-	// Home first.
-	teams: [CollegeBoxTeam, CollegeBoxTeam];
-	won: { sid: number; pts: number };
-	lost: { sid: number; pts: number };
-	// Only with full box scores (the players' lines kept).
-	flow?: CollegeGameFlow;
-	// A note on the game (box score, Notes page).
-	note?: string;
-	noteBool?: 1;
-};
-
-// When it all happened and who was on the floor, packed as a pro game keeps
-// it (writeGameStats.ts, gameShifts.ts, gameTimeline.ts): the box score's
-// lead chart, rotation, fives and on/off, and the school's Lineups page.
-export type CollegeGameFlow = {
-	numPlayersOnCourt: number;
-	shifts?: number[];
-	shiftSecs?: number[];
-	onFloor?: number[];
-	stints?: number[];
-	scoring?: number[];
-	scorers?: number[];
-	periodEnds?: number[];
-	// Per player who played, both teams: `pid, pm, ba` (the box score's +/-
-	// and blocks against, not in the compact lines).
-	pmBa?: number[];
+	day: number;
 };
 
 // One season of a player's college stats (regular season and postseason

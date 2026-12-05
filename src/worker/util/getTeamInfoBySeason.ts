@@ -1,6 +1,8 @@
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { ALL_STAR_GAME_TIDS, isAllStarTid } from "../../common/specialGames.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 
 export const getTeamInfoBySeason = async (tid: number, season: number) => {
 	// Belt and braces: the types say number, but callers feed this from loosely
@@ -17,6 +19,24 @@ export const getTeamInfoBySeason = async (tid: number, season: number) => {
 			jersey: DEFAULT_JERSEY,
 			name: tid === ALL_STAR_GAME_TIDS[0] ? "1" : "2",
 			region: "All-Stars",
+		};
+	}
+
+	// A school on the college level (its games are saved as pro games, with
+	// the school's tid): as it is now.
+	if (isSchoolTid(tid)) {
+		const s = await idb.cache.schools.get(sidOfTid(tid));
+		if (!s) {
+			return;
+		}
+		return {
+			abbrev: s.abbrev,
+			colors: s.colors ?? DEFAULT_TEAM_COLORS,
+			imgURL: schoolLogo(s),
+			imgURLSmall: s.imgURLSmall,
+			jersey: undefined as string | undefined,
+			name: s.name,
+			region: s.region,
 		};
 	}
 

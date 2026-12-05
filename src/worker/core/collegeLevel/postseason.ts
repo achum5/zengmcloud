@@ -1,6 +1,5 @@
 import { addCollegeMop, doCollegeAwards } from "./awards.ts";
 import { logAward } from "./events.ts";
-import { decodeBoxPlayer } from "../../../common/collegeBox.ts";
 import type {
 	BracketGame,
 	BracketSlot,
@@ -12,6 +11,7 @@ import type {
 } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { league } from "../index.ts";
 import { EVENT_FIRST_DAY, EVENT_LAST_DAY } from "./schedule.ts";
 import { finalPoll } from "./polls.ts";
@@ -290,26 +290,22 @@ export const powerRatings = (games: CollegeGame[]) => {
 	const HOME_EDGE = 3.3;
 	const rating = new Map<number, number>();
 	for (const game of games) {
-		rating.set(game.teams[0].sid, 0);
-		rating.set(game.teams[1].sid, 0);
+		rating.set(sidOfTid(game.teams[0].tid), 0);
+		rating.set(sidOfTid(game.teams[1].tid), 0);
 	}
 	for (let iter = 0; iter < 40; iter++) {
 		const sum = new Map<number, number>();
 		const count = new Map<number, number>();
 		for (const game of games) {
 			const [h, a] = game.teams;
+			const hSid = sidOfTid(h.tid);
+			const aSid = sidOfTid(a.tid);
 			const margin = Math.max(-20, Math.min(20, h.pts - a.pts));
 			const edge = game.neutralSite ? 0 : HOME_EDGE;
-			sum.set(
-				h.sid,
-				(sum.get(h.sid) ?? 0) + margin - edge + rating.get(a.sid)!,
-			);
-			sum.set(
-				a.sid,
-				(sum.get(a.sid) ?? 0) - margin + edge + rating.get(h.sid)!,
-			);
-			count.set(h.sid, (count.get(h.sid) ?? 0) + 1);
-			count.set(a.sid, (count.get(a.sid) ?? 0) + 1);
+			sum.set(hSid, (sum.get(hSid) ?? 0) + margin - edge + rating.get(aSid)!);
+			sum.set(aSid, (sum.get(aSid) ?? 0) - margin + edge + rating.get(hSid)!);
+			count.set(hSid, (count.get(hSid) ?? 0) + 1);
+			count.set(aSid, (count.get(aSid) ?? 0) + 1);
 		}
 		let mean = 0;
 		for (const [sid, total] of sum) {
@@ -672,7 +668,7 @@ const makeSecond = async (
 
 // RESULTS
 
-const gameScore = (p: ReturnType<typeof decodeBoxPlayer>) =>
+const gameScore = (p: Record<string, any>) =>
 	p.pts +
 	0.4 * p.fg -
 	0.7 * p.fga -
@@ -705,9 +701,8 @@ const pickMvp = async (bracket: CollegeBracket, champion: number) => {
 				continue;
 			}
 			const played = await idb.cache.collegeGames.get(game.gid);
-			const team = played?.teams.find((t) => t.sid === champion);
-			for (const row of team?.players ?? []) {
-				const p = decodeBoxPlayer(row);
+			const team = played?.teams.find((t) => t.tid === schoolTid(champion));
+			for (const p of team?.players ?? []) {
 				const entry = totals.get(p.pid) ?? {
 					name: p.name,
 					total: 0,
@@ -874,11 +869,14 @@ const advanceBracket = async (
 			if (game.gid !== undefined) {
 				const played = await idb.cache.collegeGames.get(game.gid);
 				if (played) {
-					game.winner = played.won.sid;
+					game.winner = sidOfTid(played.won.tid);
 					game.pts = game.slots.map(
-						(slot) => played.teams.find((t) => t.sid === slot.sid)?.pts ?? 0,
+						(slot) =>
+							played.teams.find(
+								(t) => slot.sid !== undefined && t.tid === schoolTid(slot.sid),
+							)?.pts ?? 0,
 					) as [number, number];
-					await recordWin(bracket, r, played.won.sid, season);
+					await recordWin(bracket, r, game.winner, season);
 					changed = true;
 				}
 				continue;

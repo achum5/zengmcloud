@@ -1,4 +1,4 @@
-import { schoolTid } from "../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
@@ -55,12 +55,12 @@ export const schoolLastTens = async (season: number) => {
 	const tx = idb.league.transaction("collegeGames");
 	await Promise.all(
 		schools.flatMap((s) =>
-			(["won.sid, season", "lost.sid, season"] as const).map(async (name) => {
+			(["won.tid, season", "lost.tid, season"] as const).map(async (name) => {
 				const gids = await tx.store
 					.index(name)
-					.getAllKeys(IDBKeyRange.only([s.sid, season]));
+					.getAllKeys(IDBKeyRange.only([schoolTid(s.sid), season]));
 				for (const gid of gids) {
-					add(s.sid, gid, name === "won.sid, season");
+					add(s.sid, gid, name === "won.tid, season");
 				}
 			}),
 		),
@@ -68,8 +68,8 @@ export const schoolLastTens = async (season: number) => {
 	for (const game of await idb.cache.collegeGames.getAll()) {
 		if (game.season === season) {
 			dayOfGid.set(game.gid, game.day);
-			add(game.won.sid, game.gid, true);
-			add(game.lost.sid, game.gid, false);
+			add(sidOfTid(game.won.tid), game.gid, true);
+			add(sidOfTid(game.lost.tid), game.gid, false);
 		}
 	}
 

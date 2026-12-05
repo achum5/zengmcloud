@@ -517,16 +517,14 @@ const totalsFromBoxScores = async (season: number) => {
 		seen.add(game.gid);
 		for (const [i, t] of game.teams.entries()) {
 			const other = game.teams[1 - i]!;
-			const row = out.getOrInsertComputed(t.sid, () => ({
+			const row = out.getOrInsertComputed(sidOfTid(t.tid), () => ({
 				stats: COLLEGE_TEAM_STATS.map(() => 0),
 				oppStats: COLLEGE_TEAM_STATS.map(() => 0),
 				overtimes: 0,
 			}));
-			for (const [j, value] of t.stats.entries()) {
-				row.stats[j]! += value;
-			}
-			for (const [j, value] of other.stats.entries()) {
-				row.oppStats[j]! += value;
+			for (const [j, key] of COLLEGE_TEAM_STATS.entries()) {
+				row.stats[j]! += t[key] ?? 0;
+				row.oppStats[j]! += other[key] ?? 0;
 			}
 			row.overtimes += game.overtimes;
 		}

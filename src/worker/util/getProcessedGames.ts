@@ -1,6 +1,8 @@
 import { idb } from "../db/index.ts";
 import type { Game } from "../../common/types.ts";
 import { isAllStarGame } from "../../common/specialGames.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { getSchoolGames } from "../core/collegeLevel/read.ts";
 
 /**
  * Generate a game log list.
@@ -29,6 +31,13 @@ export const getProcessedGames = async ({
 		maxGid = loadedGames[0].gid; // Load new games
 	} else {
 		maxGid = -1; // Load all games
+	}
+
+	// A school's (college games, saved as pro games).
+	if (isSchoolTid(tid)) {
+		return (await getSchoolGames(sidOfTid(tid), season))
+			.filter((gm) => gm.gid > maxGid)
+			.sort((a, b) => b.gid - a.gid) as Game[];
 	}
 
 	// Only keep new games involving this team, rather than every game this season

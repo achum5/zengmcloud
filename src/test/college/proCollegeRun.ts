@@ -14,6 +14,7 @@ import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
 import type { Conditions, Player } from "../../common/types.ts";
 import { decodeStatsRow } from "../../common/collegeBox.ts";
+import { sidOfTid } from "../../common/college.ts";
 
 // The pro + college probe's league and seasons, shared by the Node probe
 // (fake-indexeddb, proCollegeProbe.test.ts) and the browser one (real
@@ -206,8 +207,8 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		if (game.season !== seasonNum) {
 			continue;
 		}
-		const tw = tierOf.get(game.won.sid)!;
-		const tl = tierOf.get(game.lost.sid)!;
+		const tw = tierOf.get(sidOfTid(game.won.tid))!;
+		const tl = tierOf.get(sidOfTid(game.lost.tid))!;
 		if (Math.abs(tw - tl) >= 2) {
 			bigGames += 1;
 			if (tw < tl) {
@@ -224,8 +225,8 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	);
 	const rating = new Map<number, number>();
 	for (const game of seasonGames) {
-		rating.set(game.teams[0].sid, 0);
-		rating.set(game.teams[1].sid, 0);
+		rating.set(sidOfTid(game.teams[0].tid), 0);
+		rating.set(sidOfTid(game.teams[1].tid), 0);
 	}
 	let homeEdge = 0;
 	for (let iter = 0; iter < 60; iter++) {
@@ -234,7 +235,10 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		let hSum = 0;
 		let hCount = 0;
 		for (const game of seasonGames) {
-			const [h, a] = game.teams;
+			const [h, a] = game.teams.map((t) => ({
+				sid: sidOfTid(t.tid),
+				pts: t.pts,
+			})) as [{ sid: number; pts: number }, { sid: number; pts: number }];
 			const margin = h.pts - a.pts;
 			const edge = game.neutralSite ? 0 : homeEdge;
 			sum.set(
@@ -267,7 +271,10 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	let homeOfBig = 0;
 	const pairWins: Record<string, [number, number]> = {};
 	for (const game of seasonGames) {
-		const [h, a] = game.teams;
+		const [h, a] = game.teams.map((t) => ({
+			sid: sidOfTid(t.tid),
+			pts: t.pts,
+		})) as [{ sid: number; pts: number }, { sid: number; pts: number }];
 		const fit =
 			(game.neutralSite ? 0 : homeEdge) +
 			rating.get(h.sid)! -
