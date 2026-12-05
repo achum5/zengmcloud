@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1032,
+		date: "2026-12-05",
+		text: "3D games: twelve more haircuts now have real grown hair. Afros are a round ball of soft coiled hair, high tops stand up flat on top with straight sides (one with a slanted top and a part shaved in, one with faded sides), and the spiky cuts are gelled into real spikes: spiked up, short spikes, splayed out wide, a spiky fringe, messy, and two faux hawks.",
+	},
+	{
 		n: 1031,
 		date: "2026-12-05",
 		text: "3D games: teammates out at the three-point line stop standing on top of each other. Two players no longer park in the same corner or stand a step apart up the sideline; they spread out as NBA players do, and if two end up close, one moves on within a second or so.",

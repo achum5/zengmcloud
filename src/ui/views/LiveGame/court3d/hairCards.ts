@@ -79,6 +79,14 @@ export const CARD_FILES: Record<
 		// (Faded round the sides: its cards on down the fade thinner and
 		// shorter - see THIN. A short cut's always are.)
 		fade?: boolean;
+		// (A big cut - an afro, a high top: a mass of hair in layers of
+		// cards - see tools/hair/groom_big.py; lit as the mass of it, so
+		// much - 1 all of it, its sheen soft.)
+		mass?: number;
+		// (Its cards out over his skin past his hairline - a fringe pulled
+		// forward over his brow, spikes splayed out over his ears: not
+		// cut off at it.)
+		over?: boolean;
 	}
 > = {
 	curly: { v: 1 },
@@ -96,6 +104,22 @@ export const CARD_FILES: Record<
 	"short-fade": { v: 1, atlas: "short" },
 	"short-fade-2": { v: 1, atlas: "short" },
 	"short-bald": { v: 1, atlas: "short" },
+	// (Big coiled cuts: a mass of hair in layers of cards - tools/hair/
+	// groom_big.py, coily_tiles.py.)
+	afro: { v: 1, atlas: "coily", mass: 1 },
+	afro2: { v: 1, atlas: "coily", mass: 1 },
+	high: { v: 1, atlas: "coily", mass: 1 },
+	juice: { v: 1, atlas: "coily", mass: 1 },
+	"tall-fade": { v: 1, atlas: "coily", mass: 1, fade: true },
+	// (Spiky cuts: short hair under spikes, each a cone of hair - tools/hair/
+	// groom_big.py, spike_tiles.py.)
+	spike: { v: 1, atlas: "spiky", mass: 0.7 },
+	spike2: { v: 1, atlas: "spiky", mass: 0.7 },
+	spike3: { v: 1, atlas: "spiky", mass: 0.7, over: true },
+	spike4: { v: 1, atlas: "spiky", mass: 0.7, over: true },
+	"messy-short": { v: 1, atlas: "spiky", mass: 0.7, over: true },
+	"faux-hawk": { v: 1, atlas: "spiky", mass: 0.7, fade: true },
+	"fauxhawk-fade": { v: 1, atlas: "spiky", mass: 0.7, fade: true },
 };
 export const cardsUrl = (id: string, ext: string) =>
 	`/img/hair/cards/${id}.${ext}?v=${CARD_FILES[id]?.v ?? 0}`;
@@ -110,7 +134,7 @@ export const cardsAtlas = (id: string) => {
 // (Thinner and shorter down a fade - see THIN.)
 export const cardsThin = (id: string) =>
 	cardsAtlas(id).both || !!CARD_FILES[id]?.fade;
-const ATLAS_V: Record<string, number> = { short: 1 };
+const ATLAS_V: Record<string, number> = { short: 1, coily: 1, spiky: 1 };
 export const atlasUrl = (name: string, level: number) =>
 	`/img/hair/cards/${name}.${level}.png?v=${ATLAS_V[name] ?? CARD_FILES[name]?.v ?? 0}`;
 
@@ -255,6 +279,7 @@ export const cardsBuild = (
 ): HairCards => {
 	const { C } = scalp;
 	const thin = cardsThin(id);
+	const over = !!CARD_FILES[id]?.over;
 	const rootLeast = thin ? THIN.root : ROOT[0];
 	const edge = thin ? THIN.edge : EDGE;
 	let reach = 0;
@@ -290,7 +315,7 @@ export const cardsBuild = (
 			// none grows is where the one before it was - his hairline cut
 			// clean, as a barber lines it up.)
 			let rows = L.rows;
-			for (let row = 1; row < L.rows; row++) {
+			for (let row = 1; row < L.rows && !over; row++) {
 				const m = (base + row * L.across + Math.floor(L.across / 2)) * PER;
 				const [, d] = scalpAt(
 					scalp,

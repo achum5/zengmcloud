@@ -86,10 +86,10 @@ describe("hair cards", () => {
 					const o = i * 7;
 					const d = Math.hypot(L.pts[o]!, L.pts[o + 1]!, L.pts[o + 2]!);
 					expect(d).toBeCloseTo(1, 2);
-					// (Off his skull, never in it; the cut no taller than an
-					// afro.)
+					// (Off his skull, never in it; the cut no taller than a
+					// high top.)
 					expect(L.pts[o + 3]!).toBeGreaterThanOrEqual(0);
-					expect(L.pts[o + 3]!).toBeLessThan(80);
+					expect(L.pts[o + 3]!).toBeLessThan(120);
 					expect(L.pts[o + 4]!).toBeGreaterThanOrEqual(0);
 					expect(L.pts[o + 4]!).toBeLessThanOrEqual(1);
 					expect(L.pts[o + 5]!).toBeGreaterThanOrEqual(0);

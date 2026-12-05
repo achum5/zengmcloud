@@ -83,6 +83,9 @@ uniform float uFlat;
 // (Waves - see hairCards.ts CARD_FILES: the way to his crown, so many
 // ridges to the turn; none if 0.)
 uniform vec4 uWave;
+// (1: a big cut's mass of hair, in layers of cards - see hairCards.ts
+// CARD_FILES: lit as the mass of it, not each card; its sheen soft.)
+uniform float uMass;
 out vec4 oCol;
 ${REAL_LIT}
 void main() {
@@ -108,7 +111,7 @@ void main() {
 	}
 	// (Lit as the mass of it: between the card's face and out of him -
 	// short hair, lying close to him, as he is.)
-	n = normalize(mix(n, o, mix(0.35, 0.75, uFlat)));
+	n = normalize(mix(n, o, max(mix(0.35, 0.75, uFlat), 0.85 * uMass)));
 	vec3 v = uSee[2];
 	// The way its strands run there: across the card and along it.
 	vec2 tt = t.gb * 2.0 - 1.0;
@@ -152,7 +155,7 @@ void main() {
 			float s2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 30.0);
 			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
 			// (Coiled hair: its sheen in little glints, not one band.)
-			float glint = mix(1.0, 0.55, uCoil);
+			float glint = mix(1.0, 0.55, uCoil) * (1.0 - 0.5 * uMass);
 			// (On the near side of each curl, as lit in its picture.)
 			float on = smoothstep(0.32, 0.62, t.r) * (1.0 + 0.6 * ridge);
 			c += (vec3(s1) * 0.14 + sqrt(uHair) * s2 * 0.32) * lit * glint * on;
@@ -317,6 +320,7 @@ export const cardsDraw = (
 		gl.uniform1f(u("uShift"), atlas.both && d.coil > 0.5 ? 0.5 : 0);
 		gl.uniform1f(u("uThin"), cardsThin(d.id) ? 1 : 0);
 		gl.uniform1f(u("uFlat"), atlas.both ? 1 : 0);
+		gl.uniform1f(u("uMass"), CARD_FILES[d.id]?.mass ?? 0);
 		const w = CARD_FILES[d.id]?.waves;
 		gl.uniform4f(
 			u("uWave"),
