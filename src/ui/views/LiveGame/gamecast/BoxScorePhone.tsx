@@ -417,7 +417,7 @@ const BoxTable = ({
 			cols={cols}
 			defaultSort="disableSort"
 			defaultStickyCols={1}
-			hideAllControls
+			controls="menu"
 			name={`BoxScore:${view}`}
 			rows={rows}
 			syncSettings

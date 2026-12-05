@@ -514,10 +514,10 @@ export const StatsTable = ({
 			<DataTable
 				classNameWrapper="mb-3"
 				cols={cols}
+				controls="menu"
 				defaultSort={[0, "asc"]}
 				defaultStickyCols={2}
 				footer={footer}
-				hideAllControls
 				name={`Player:${name}`}
 				rows={rows}
 				rowSelect={rowSelect}

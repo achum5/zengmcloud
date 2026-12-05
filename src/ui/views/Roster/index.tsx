@@ -717,7 +717,6 @@ const Roster = ({
 				]}
 				name="Roster"
 				rows={rows}
-				hideAllControls={editable}
 				sortableRows={
 					editable
 						? {

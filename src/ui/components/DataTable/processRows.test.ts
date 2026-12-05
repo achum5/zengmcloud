@@ -38,7 +38,7 @@ const state = (sortBys: SortBy[]): State =>
 		currentPage: 1,
 		enableFilters: false,
 		filters: [],
-		hideAllControls: false,
+		controls: "full",
 		perPage: 100,
 		prevName: "test",
 		searchText: "",

@@ -95,10 +95,10 @@ const StartingLineup = ({
 			<DataTable
 				className="mb-0"
 				cols={cols}
+				controls="menu"
 				// Keep the lineup order
 				defaultSort="disableSort"
 				defaultStickyCols={1}
-				hideAllControls
 				name="LeagueDashboard:StartingLineup"
 				rows={rows}
 				title={

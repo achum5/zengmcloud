@@ -9,7 +9,7 @@ export const useDataTableState = ({
 	defaultSort,
 	defaultStickyCols,
 	disableSettingsCache,
-	hideAllControls,
+	controls,
 	name,
 	sortOverride,
 }: LoadStateFromCacheProps) => {
@@ -19,7 +19,7 @@ export const useDataTableState = ({
 			defaultSort,
 			defaultStickyCols,
 			disableSettingsCache,
-			hideAllControls,
+			controls,
 			name,
 			sortOverride,
 		}),

@@ -1,5 +1,5 @@
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
-import type { Props, SortBy, StickyCols } from "./index.tsx";
+import type { Controls, Props, SortBy, StickyCols } from "./index.tsx";
 import SettingsCache from "./SettingsCache.ts";
 
 export type State = {
@@ -10,7 +10,7 @@ export type State = {
 	currentPage: number;
 	enableFilters: boolean;
 	filters: string[];
-	hideAllControls: boolean;
+	controls: Controls;
 	prevName: string;
 	perPage: number;
 	searchText: string;
@@ -29,14 +29,14 @@ export type LoadStateFromCacheProps = Pick<
 	| "name"
 	| "sortOverride"
 > &
-	Pick<State, "hideAllControls">;
+	Pick<State, "controls">;
 
 const loadStateFromCache = ({
 	cols,
 	disableSettingsCache,
 	defaultSort,
 	defaultStickyCols,
-	hideAllControls,
+	controls,
 	name,
 	sortOverride,
 }: LoadStateFromCacheProps): State => {
@@ -118,9 +118,9 @@ const loadStateFromCache = ({
 	return {
 		colOrder,
 		currentPage: 1,
-		enableFilters: !hideAllControls && filters !== defaultFilters,
+		enableFilters: controls === "full" && filters !== defaultFilters,
 		filters,
-		hideAllControls, // So we can know if this changes and reset state
+		controls, // So we can know if this changes and reset state
 		perPage,
 		prevName: name,
 		searchText: "",

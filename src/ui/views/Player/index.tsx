@@ -74,7 +74,7 @@ const NilSection = ({
 					),
 				],
 			}}
-			hideAllControls
+			controls="menu"
 			name="Player:NIL"
 			rows={rows.map((row, i) => ({
 				key: i,
@@ -467,7 +467,7 @@ const Player2 = ({
 					)}
 					defaultSort={[0, "asc"]}
 					defaultStickyCols={2}
-					hideAllControls
+					controls="menu"
 					name="Player:Ratings"
 					rows={ratingsRows.map(({ r, i }) => {
 						return {
@@ -602,7 +602,7 @@ const Player2 = ({
 										...(showContractValue ? [null] : []),
 									],
 								}}
-								hideAllControls
+								controls="menu"
 								name="Player:Salaries"
 								rows={player.salaries.map((s, i) => {
 									return {
