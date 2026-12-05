@@ -387,6 +387,26 @@ export const collegeGidRange = (season: number): [number, number] => [
 	(season + 1) * 100000,
 ];
 
+// A college season's awards are a row of the pro awards store (pro Awards
+// shape, school tids), keyed by the season plus this, the way a school's tid
+// is its sid plus SCHOOL_TID_OFFSET: 2026's college awards are row 102026.
+// Pro reads never see them (db/merged/awards.ts); college reads get them
+// back with the real season.
+export const COLLEGE_AWARDS_OFFSET = 100000;
+export const collegeAwardsKey = (season: number) =>
+	COLLEGE_AWARDS_OFFSET + season;
+export const isCollegeAwardsRow = (row: { season: number }) =>
+	row.season >= COLLEGE_AWARDS_OFFSET;
+// A stored college row with its real season, and back.
+export const collegeAwardsOfRow = <T extends { season: number }>(row: T): T =>
+	isCollegeAwardsRow(row)
+		? { ...row, season: row.season - COLLEGE_AWARDS_OFFSET }
+		: row;
+export const rowOfCollegeAwards = <T extends { season: number }>(row: T): T =>
+	isCollegeAwardsRow(row)
+		? row
+		: { ...row, season: collegeAwardsKey(row.season) };
+
 // A school in a URL, as a pro team's pages use "ATL_0".
 export const schoolUrlPart = (s: { abbrev: string; sid: number }) =>
 	`${s.abbrev}_${schoolTid(s.sid)}`;

@@ -462,7 +462,8 @@ const checkMvp = async (limit: number, overallLimit: number) => {
 	}
 	for await (const { value: awards } of idb.league.transaction("awards")
 		.store) {
-		// Already checked current season in currentAwards
+		// Already checked current season in currentAwards (and the college
+		// level's rows are keyed past every season: common/college.ts)
 		if (awards.season >= season) {
 			continue;
 		}

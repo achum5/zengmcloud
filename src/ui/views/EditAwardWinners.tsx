@@ -303,7 +303,7 @@ const Award = ({
 	);
 };
 
-// The college level's awards (collegeEditAwards.ts).
+// The college level's awards (views/editAwardWinners.ts, college).
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 
 const EditAwardWinners = ({

@@ -19,7 +19,17 @@ import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { doCollegeAwards } from "../core/collegeLevel/awards.ts";
-import { collegeAwardRaces } from "./collegeAwardRaces.ts";
+import awardRaces from "./awardRaces.ts";
+
+// The pro Award Races view, on the college side.
+const collegeAwardRaces = (season: number) =>
+	(awardRaces as any).load({
+		inputs: { season, college: true },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
 import {
 	collegeLeadersProgressive,
 	collegeLeadersYears,

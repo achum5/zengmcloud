@@ -1,3 +1,4 @@
+import { isCollegeAwardsRow } from "../../../common/college.ts";
 // THE REST OF THE BALLOT, FOR SEASONS THAT ONLY EVER RECORDED THE WINNER.
 //
 // Awards now store a ranked ballot for every individual award, so a player page
@@ -158,6 +159,10 @@ const backfill = async (
 		const allAwards = await idb.league.getAll("awards");
 
 		for (const raw of allAwards) {
+			// (The college level's have no voting.)
+			if (isCollegeAwardsRow(raw)) {
+				continue;
+			}
 			// A season synced from an older build is still in the pre-upgrade
 			// shape.
 			const awards = normalizeAwardsRow(raw);

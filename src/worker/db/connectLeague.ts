@@ -84,6 +84,7 @@ import {
 	legacySchoolSeasonRows,
 } from "../core/collegeLevel/seasonRows.ts";
 import { loadLog, loadLogCounter } from "../util/loadLog.ts";
+import { rowOfCollegeAwards } from "../../common/college.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -152,12 +153,6 @@ export interface LeagueDB extends DBSchema {
 	schools: {
 		key: number;
 		value: School;
-	};
-	// Each college season's awards (collegeLevel/awards.ts), keyed by season,
-	// in the shape of the pro awards store's rows (school tids).
-	collegeAwards: {
-		key: number;
-		value: Awards;
 	};
 	// College statistical feats (collegeLevel/feats.ts), like playerFeats.
 	collegeFeats: {
@@ -829,13 +824,6 @@ const createCollegeNoteIndexes = (
 	collegeGames.createIndex("noteBool", "noteBool");
 };
 
-// Each college season's awards.
-const createCollegeAwardsStore = (db: IDBPDatabase<LeagueDB>) => {
-	db.createObjectStore("collegeAwards", {
-		keyPath: "season",
-	});
-};
-
 // College statistical feats.
 const createCollegeFeatsStore = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("collegeFeats", {
@@ -851,8 +839,8 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	});
 	// (College games are in the games store, version 93; schools' seasons in
 	// teamSeasons and teamStats, version 94; the college schedule in the
-	// schedule store, version 95.)
-	createCollegeAwardsStore(db);
+	// schedule store, version 95; college awards in the awards store,
+	// version 96.)
 	createCollegeFeatsStore(db);
 };
 
@@ -876,6 +864,8 @@ const createOwedByTidsIndex = (
 export const LEGACY_COLLEGE_GAMES = "collegeGames";
 // The college schedule's own store until version 95.
 export const LEGACY_COLLEGE_SCHEDULE = "collegeSchedule";
+// College awards' own store, versions 88-95.
+export const LEGACY_COLLEGE_AWARDS = "collegeAwards";
 
 // The schools' seasons store of versions 83-93 (now teamSeasons and
 // teamStats rows).
@@ -2061,9 +2051,8 @@ const migrate = async ({
 		createCollegeDayIndex(legacyCollegeGamesStore(transaction));
 	}
 
-	if (oldVersion < 88 && oldVersion >= 83) {
-		createCollegeAwardsStore(db);
-	}
+	// (Version 88 made the collegeAwards store: since version 96 college
+	// awards are in the awards store, so nothing to make.)
 
 	// College feats, from the box scores still kept.
 	if (oldVersion < 89 && oldVersion >= 83) {
@@ -2203,6 +2192,20 @@ const migrate = async ({
 			await scheduleStore.put(collegeScheduleOfLegacy(old));
 		}
 		db.deleteObjectStore(LEGACY_COLLEGE_SCHEDULE as any);
+	}
+
+	// College awards as rows of the pro awards store, keyed apart
+	// (common/college.ts collegeAwardsKey), not a store of their own.
+	if (
+		oldVersion < 96 &&
+		db.objectStoreNames.contains(LEGACY_COLLEGE_AWARDS as any)
+	) {
+		const awardsStore = transaction.objectStore("awards");
+		const oldStore = transaction.objectStore(LEGACY_COLLEGE_AWARDS as any);
+		for (const old of await oldStore.getAll()) {
+			await awardsStore.put(rowOfCollegeAwards(old as Awards));
+		}
+		db.deleteObjectStore(LEGACY_COLLEGE_AWARDS as any);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

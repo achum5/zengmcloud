@@ -24,16 +24,16 @@ import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 
 // The college level's history pages, each the pro page fed the schools: the
 // season summary (History), League History, Awards Records and Team
-// Records. Awards come from collegeAwards (collegeLevel/awards.ts), titles
-// and tournament runs from the schools' season rows.
+// Records. Awards come from the college rows of the awards store
+// (collegeLevel/awards.ts), titles and tournament runs from the schools'
+// season rows.
 
 const allSchoolSeasons = async () =>
 	(await getAllSchoolSeasons()).sort(
 		(a, b) => a.season - b.season || a.tid - b.tid,
 	);
 
-const allCollegeAwards = async () =>
-	(await idb.merged.collegeAwards.getAll()).sort((a, b) => a.season - b.season);
+const allCollegeAwards = async () => await idb.merged.awards.getAllCollege();
 
 const confsList = () => g.get("collegeConfs") ?? [];
 
@@ -72,7 +72,7 @@ const posOf = (
 
 // HISTORY (the season summary).
 export const collegeSeasonSummary = async (season: number) => {
-	const awards = await idb.merged.collegeAwards.get(season);
+	const awards = await idb.merged.awards.getCollege(season);
 	if (!awards) {
 		return { invalidSeason: true as const, season, college: true };
 	}

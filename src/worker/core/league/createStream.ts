@@ -15,7 +15,7 @@ import {
 	isLegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../../common/collegeBox.ts";
-import { isCollegeGid } from "../../../common/college.ts";
+import { isCollegeGid, rowOfCollegeAwards } from "../../../common/college.ts";
 import { applyFaceAgingToLeague } from "../player/applyFaceAgingToLeague.ts";
 import type { IDBPDatabase, IDBPTransaction } from "@dumbmatter/idb";
 import {
@@ -512,13 +512,19 @@ const LEGACY_COLLEGE_GAMES = "collegeGames" as LeagueDBStoreNames;
 // be in old league files
 const LEGACY_COLLEGE_SCHEDULE = "collegeSchedule" as LeagueDBStoreNames;
 
+// Not a store anymore (college awards are rows of awards, keyed apart:
+// common/college.ts), but can be in old league files
+const LEGACY_COLLEGE_AWARDS = "collegeAwards" as LeagueDBStoreNames;
+
 // Not a store anymore, but can be in old league files
 const LEGACY_RELEASED_PLAYERS = "releasedPlayers" as LeagueDBStoreNames;
 
 // College games from before they were in the games store (a league file's
 // collegeGames): rows of games, kept with the box scores; its college
 // schedule from before it was in the schedule store (collegeSchedule): rows
-// of schedule. Any other row as it is; undefined to skip it.
+// of schedule; its college awards from before they were in the awards store
+// (collegeAwards): rows of awards. Any other row as it is; undefined to skip
+// it.
 export const legacyCollegeGameRow = (
 	key: LeagueDBStoreNames,
 	value: any,
@@ -529,6 +535,12 @@ export const legacyCollegeGameRow = (
 			return undefined;
 		}
 		return { key: "schedule", value: collegeScheduleOfLegacy(value) };
+	}
+	if (key === LEGACY_COLLEGE_AWARDS) {
+		if (!keptKeys.has(key) || !keptKeys.has("awards")) {
+			return undefined;
+		}
+		return { key: "awards", value: rowOfCollegeAwards(value) };
 	}
 	if (key !== LEGACY_COLLEGE_GAMES) {
 		return { key, value };

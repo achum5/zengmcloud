@@ -194,7 +194,7 @@ const awardOf = (row: any, shortName: string, cid?: number) =>
 test("awards: BBGM's set under college names, each conference's, and on the winners' lists", async () => {
 	await addSeason();
 	await doCollegeAwards(SEASON);
-	const row = (await idb.cache.collegeAwards.get(SEASON))!;
+	const row = (await idb.merged.awards.getCollege(SEASON))!;
 
 	assert.strictEqual(awardOf(row, "POY").winner[0].pid, 1);
 	assert.strictEqual(awardOf(row, "POY").winner[0].tid, schoolTid(0));
@@ -240,7 +240,7 @@ test("awards: the title game's MOP joins the season's awards", async () => {
 		trb: 9,
 		ast: 2,
 	});
-	const row = (await idb.cache.collegeAwards.get(SEASON))!;
+	const row = (await idb.merged.awards.getCollege(SEASON))!;
 	const mop = awardOf(row, "MOP");
 	assert.strictEqual(mop.statRange, -1);
 	assert.strictEqual(mop.winner[0].pid, 2);

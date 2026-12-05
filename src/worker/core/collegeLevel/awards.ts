@@ -1,4 +1,8 @@
-import { schoolTid, sidOfTid } from "../../../common/college.ts";
+import {
+	rowOfCollegeAwards,
+	schoolTid,
+	sidOfTid,
+} from "../../../common/college.ts";
 import type {
 	CollegeLine,
 	SchoolSeason,
@@ -25,8 +29,8 @@ import { logAward } from "./events.ts";
 // names, plus each conference's player of the year and all-conference team).
 // Given when the regular season is over, as the real ones are announced
 // before the tournaments; the national tournament's Most Outstanding Player
-// joins them after the title game. Kept in collegeAwards, a row a season in
-// the pro awards store's shape (the winners' tids are their schools'), and on
+// joins them after the title game. Kept as rows of the pro awards store,
+// keyed apart from the pro seasons (the winners' tids are their schools'), and on
 // the winners' own award lists under names no pro award has.
 
 type StatLine = CollegeLine;
@@ -470,9 +474,11 @@ export const playerAwardTypes = (award: Award) => {
 	return out;
 };
 
-const getRow = async (season: number) =>
-	(await idb.cache.collegeAwards.get(season)) ??
-	(await idb.league.get("collegeAwards", season));
+// A college season's awards: a row of the pro awards store, keyed apart
+// (common/college.ts collegeAwardsKey), read and written with its real
+// season.
+const getRow = (season: number) => idb.merged.awards.getCollege(season);
+const putRow = (row: Awards) => idb.cache.awards.put(rowOfCollegeAwards(row));
 
 // The regular season is over: the season's awards. Once a season (the
 // national tournament's MOP may already be there).
@@ -492,7 +498,7 @@ export const doCollegeAwards = async (season: number) => {
 	if (existing) {
 		row.awards.push(...existing.awards);
 	}
-	await idb.cache.collegeAwards.put(row);
+	await putRow(row);
 
 	await giveAwards(season, made);
 };
@@ -561,7 +567,7 @@ export const updateCollegeAwards = async (season: number, awards: Award[]) => {
 	const before = count(old.awards);
 	const after = count(awards);
 
-	await idb.cache.collegeAwards.put({ ...old, awards });
+	await putRow({ ...old, awards });
 
 	// Taken off.
 	for (const [k, n] of before) {
@@ -656,7 +662,7 @@ export const addCollegeMop = async (
 			},
 		],
 	};
-	await idb.cache.collegeAwards.put({
+	await putRow({
 		...row,
 		awards: [
 			...row.awards.filter(

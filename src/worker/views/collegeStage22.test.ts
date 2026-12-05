@@ -23,7 +23,7 @@ import {
 } from "../core/collegeLevel/awards.ts";
 import { collegeEventText } from "../util/collegeEventText.ts";
 import { collegeSeasonSummary } from "./collegeAwardsPages.ts";
-import { collegeEditAwardWinners } from "./collegeEditAwards.ts";
+import editAwardWinners from "./editAwardWinners.ts";
 import { getCollegeMilestoneWatch } from "./collegeMilestoneWatch.ts";
 import { collegeLine } from "./comparePlayers.ts";
 import draftTeamHistory from "./draftTeamHistory.ts";
@@ -202,7 +202,7 @@ test("awards are news, as the pros' are", async () => {
 	const poy = events.find(
 		(e: any) => e.college.award === "College Player of the Year",
 	)!;
-	const winner = awardOf((await idb.cache.collegeAwards.get(SEASON))!, "POY")
+	const winner = awardOf((await idb.merged.awards.getCollege(SEASON))!, "POY")
 		.winner[0];
 	assert.ok(poy);
 	assert.deepStrictEqual(poy.pids, [winner.pid]);
@@ -239,7 +239,7 @@ test("conference tournament MVPs join the season summary after the MOP", async (
 	// Played again: replaced, not added.
 	await addCollegeMop(SEASON, { ...mvp, pid: 8, sid: 0 }, 0);
 
-	const row = (await idb.cache.collegeAwards.get(SEASON))!;
+	const row = (await idb.merged.awards.getCollege(SEASON))!;
 	assert.strictEqual(awardOf(row, "CTMVP", 0).winner[0].pid, 8);
 	assert.strictEqual(
 		row.awards.filter((a) => a.shortName === "CTMVP").length,
@@ -258,7 +258,7 @@ test("conference tournament MVPs join the season summary after the MOP", async (
 	// (Still given once a season.)
 	await doCollegeAwards(SEASON);
 	assert.strictEqual(
-		(await idb.cache.collegeAwards.get(SEASON))!.awards.filter(
+		(await idb.merged.awards.getCollege(SEASON))!.awards.filter(
 			(a) => a.shortName === "POY",
 		).length,
 		1,
@@ -277,7 +277,15 @@ test("Edit Award Winners: players to pick from, and a new winner swapped in", as
 		ast: 4,
 	});
 
-	const page: any = await collegeEditAwardWinners(SEASON);
+	g.setWithoutSavingToDB("godMode", true);
+	// The pro Edit Award Winners view, on the college side.
+	const page: any = await (editAwardWinners as any).load({
+		inputs: { season: SEASON, college: true },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
 	assert.strictEqual(page.college, true);
 	assert.strictEqual(page.players.length, 14);
 	const p5 = page.players.find((p: any) => p.pid === 5);
@@ -306,7 +314,7 @@ test("Edit Award Winners: players to pick from, and a new winner swapped in", as
 		"National Tournament Most Outstanding Player",
 	);
 	assert.strictEqual(
-		awardOf(await idb.cache.collegeAwards.get(SEASON), "POY").winner[0].pid,
+		awardOf(await idb.merged.awards.getCollege(SEASON), "POY").winner[0].pid,
 		5,
 	);
 	// News for the new winners only.

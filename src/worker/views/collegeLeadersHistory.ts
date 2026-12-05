@@ -149,11 +149,7 @@ const leaderInfo = async (pids: Iterable<number>) => {
 };
 
 const awardsSeasons = async () =>
-	new Set(
-		await idb.merged.collegeAwards.getAll(undefined, {
-			map: (row) => row.season,
-		}),
-	);
+	new Set((await idb.merged.awards.getAllCollege()).map((row) => row.season));
 
 export const collegeLeadersYears = async ({
 	stat,

@@ -17,10 +17,11 @@ import {
 } from "../core/league/leagueFileObjects.ts";
 
 // releasedPlayers is only in old league files, from before p.contracts;
-// collegeGames, collegeStats, schoolSeasons and collegeSchedule only in ones
-// from before college games, stat lines, schools' seasons and the college
-// schedule were saved in the games store, p.stats, teamSeasons/teamStats and
-// the schedule store.
+// collegeGames, collegeStats, schoolSeasons, collegeSchedule and
+// collegeAwards only in ones from before college games, stat lines, schools'
+// seasons, the college schedule and college awards were saved in the games
+// store, p.stats, teamSeasons/teamStats, the schedule store and the awards
+// store.
 type LeagueFileKey =
 	| LeagueDBStoreNames
 	| CumulativeObjects
@@ -28,7 +29,8 @@ type LeagueFileKey =
 	| "collegeGames"
 	| "collegeStats"
 	| "schoolSeasons"
-	| "collegeSchedule";
+	| "collegeSchedule"
+	| "collegeAwards";
 
 export const parseJSON = () => {
 	// This is an object rather than an array so we can easily confirm that all LeagueDBStoreNames are present

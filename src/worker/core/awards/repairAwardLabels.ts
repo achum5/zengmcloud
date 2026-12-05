@@ -1,3 +1,4 @@
+import { isCollegeAwardsRow } from "../../../common/college.ts";
 // A LEAGUE THAT WAS RENAMED BEFORE ANY OF THIS EXISTED.
 //
 // Renaming an award relabels the seasons already played (see renameAwards),
@@ -30,9 +31,10 @@ export const repairAwardLabels = async () => {
 
 	// Straight from the database, because this has to see every season and the
 	// cache only holds the current one.
-	const rows = (await idb.league.getAll("awards")).map((row) =>
-		normalizeAwardsRow(row),
-	);
+	// (Pro seasons: the college level's are named its own way.)
+	const rows = (await idb.league.getAll("awards"))
+		.filter((row) => !isCollegeAwardsRow(row))
+		.map((row) => normalizeAwardsRow(row));
 
 	// A player's own copy can be stale on its own, with every season already
 	// agreeing - an interrupted sweep, or a copy that a rename never reached.

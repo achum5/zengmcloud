@@ -21,6 +21,10 @@ import type { SyncChange } from "./changeset.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import { collegeScheduleOfLegacy } from "../../../common/collegeBox.ts";
 import {
+	collegeAwardsKey,
+	rowOfCollegeAwards,
+} from "../../../common/college.ts";
+import {
 	isLegacySchoolSeason,
 	legacySchoolSeasonRows,
 } from "../collegeLevel/seasonRows.ts";
@@ -157,28 +161,47 @@ const getCurrentRecord = async (pid: number) => {
 // games store - common/college.ts) go where this build keeps them. The same
 // array when there are none.
 // Its college schedule (its collegeSchedule store, by sids) the same way:
-// rows of schedule now.
+// rows of schedule now. And its college awards (its collegeAwards store, by
+// season): rows of awards, keyed apart (collegeAwardsKey).
 const LEGACY_COLLEGE_GAMES = "collegeGames";
 const LEGACY_COLLEGE_SCHEDULE = "collegeSchedule";
+const LEGACY_COLLEGE_AWARDS = "collegeAwards";
+const legacyCollegeChange = (change: SyncChange): SyncChange => {
+	const store = change.store as string;
+	if (store === LEGACY_COLLEGE_GAMES) {
+		return { ...change, store: "games" as const };
+	}
+	if (store === LEGACY_COLLEGE_SCHEDULE) {
+		return {
+			...change,
+			store: "schedule" as const,
+			...(change.type === "put" && change.value
+				? { value: collegeScheduleOfLegacy(change.value as any) }
+				: {}),
+		} as SyncChange;
+	}
+	if (store === LEGACY_COLLEGE_AWARDS) {
+		return {
+			...change,
+			store: "awards" as const,
+			...(typeof change.id === "number"
+				? { id: collegeAwardsKey(change.id) }
+				: {}),
+			...(change.type === "put" && change.value
+				? { value: rowOfCollegeAwards(change.value as any) }
+				: {}),
+		} as SyncChange;
+	}
+	return change;
+};
+const LEGACY_COLLEGE_STORES = new Set([
+	LEGACY_COLLEGE_GAMES,
+	LEGACY_COLLEGE_SCHEDULE,
+	LEGACY_COLLEGE_AWARDS,
+]);
 const renameLegacyCollegeGames = (changes: SyncChange[]) =>
-	changes.some(
-		(change) =>
-			(change.store as string) === LEGACY_COLLEGE_GAMES ||
-			(change.store as string) === LEGACY_COLLEGE_SCHEDULE,
-	)
-		? changes.map((change) =>
-				(change.store as string) === LEGACY_COLLEGE_GAMES
-					? { ...change, store: "games" as const }
-					: (change.store as string) === LEGACY_COLLEGE_SCHEDULE
-						? ({
-								...change,
-								store: "schedule" as const,
-								...(change.type === "put" && change.value
-									? { value: collegeScheduleOfLegacy(change.value as any) }
-									: {}),
-							} as SyncChange)
-						: change,
-			)
+	changes.some((change) => LEGACY_COLLEGE_STORES.has(change.store as string))
+		? changes.map(legacyCollegeChange)
 		: changes;
 
 // An older build's schools' seasons (its schoolSeasons store, now rows of
@@ -302,6 +325,14 @@ export const upgradeLegacySnapshotStores = (
 	if (Array.isArray(collegeSchedule)) {
 		(stores.schedule ??= []).push(
 			...collegeSchedule.map((row) => collegeScheduleOfLegacy(row as any)),
+		);
+	}
+
+	const collegeAwards = stores[LEGACY_COLLEGE_AWARDS];
+	delete stores[LEGACY_COLLEGE_AWARDS];
+	if (Array.isArray(collegeAwards)) {
+		(stores.awards ??= []).push(
+			...collegeAwards.map((row) => rowOfCollegeAwards(row as any)),
 		);
 	}
 

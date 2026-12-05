@@ -1,3 +1,4 @@
+import { isCollegeAwardsRow } from "../../../common/college.ts";
 // RENAMING AN AWARD RENAMES ITS HISTORY.
 //
 // Every season's awards row stores the name and the abbrev its awards were
@@ -268,6 +269,11 @@ const rename = async (
 	);
 
 	for (const raw of await idb.league.getAll("awards")) {
+		// (Pro seasons only: the college level's awards are its own, whatever
+		// a pro award is called.)
+		if (isCollegeAwardsRow(raw)) {
+			continue;
+		}
 		// A season synced from an older build is still in the pre-upgrade shape.
 		const awards = normalizeAwardsRow(raw);
 		let changed = false;
