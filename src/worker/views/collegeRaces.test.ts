@@ -1,3 +1,4 @@
+import { proGameOfLegacy } from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
@@ -288,16 +289,19 @@ test("head-to-head: kept records, older seasons from box scores, title games", a
 		[1, 0, "reg"],
 		[2, 1, "confTourney"],
 	] as const) {
-		await idb.league.put("collegeGames", {
-			gid,
-			season: SEASON - 1,
-			day: gid,
-			kind,
-			overtimes: 0,
-			teams: [] as any,
-			won: { sid: winner, pts: 70 },
-			lost: { sid: 1 - winner, pts: 60 },
-		});
+		await idb.league.put(
+			"collegeGames",
+			proGameOfLegacy({
+				gid,
+				season: SEASON - 1,
+				day: gid,
+				kind,
+				overtimes: 0,
+				teams: [] as any,
+				won: { sid: winner, pts: 70 },
+				lost: { sid: 1 - winner, pts: 60 },
+			}),
+		);
 	}
 
 	const now: any = await collegeHeadToHead({

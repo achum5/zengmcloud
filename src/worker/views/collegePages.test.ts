@@ -1,10 +1,13 @@
+import {
+	type LegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
-	type CollegeGame,
 	type SchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
@@ -134,12 +137,12 @@ const addPlayer = async (
 	return p;
 };
 
-const game = (
+const gameLegacy = (
 	gid: number,
 	day: number,
 	winSid: number,
 	loseSid: number,
-): CollegeGame => ({
+): LegacyCollegeGame => ({
 	gid,
 	season: SEASON,
 	day,
@@ -152,6 +155,8 @@ const game = (
 	won: { sid: winSid, pts: 70 },
 	lost: { sid: loseSid, pts: 60 },
 });
+const game = (...args: Parameters<typeof gameLegacy>) =>
+	proGameOfLegacy(gameLegacy(...args));
 
 beforeEach(async () => {
 	const tx = idb.league.transaction(STORES, "readwrite");

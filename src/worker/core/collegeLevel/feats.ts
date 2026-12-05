@@ -1,6 +1,5 @@
-import { schoolTid } from "../../../common/college.ts";
-import { decodeBoxPlayer } from "../../../common/collegeBox.ts";
 import {
+	COLLEGE_BOX_STATS,
 	COLLEGE_POSTSEASON_KINDS,
 	type CollegeGame,
 } from "../../../common/collegeTypes.ts";
@@ -98,25 +97,27 @@ export const collegeFeatParts = (s: Line) => {
 export const isCollegeFeat = (s: Line) =>
 	Object.keys(collegeFeatParts(s)).length > 0;
 
-// A played game's feats. The game's teams need their players' lines (a slim
-// box score is given them before they're dropped).
+// A played game's feats, from its players' lines (a slim box score's before
+// they're dropped).
 export const collegeFeatsOf = (game: CollegeGame): PlayerFeatWithoutKey[] => {
 	const feats: PlayerFeatWithoutKey[] = [];
 	for (const [i, t] of game.teams.entries()) {
 		const opp = game.teams[1 - i]!;
-		for (const row of t.players ?? []) {
-			const line = decodeBoxPlayer(row);
-			if (line.min <= 0 || !isCollegeFeat(line)) {
+		for (const line of t.players ?? []) {
+			if (!((line.min ?? 0) > 0) || !isCollegeFeat(line)) {
 				continue;
 			}
-			const { pid, name, pos, injury, ...stats } = line;
+			const stats: Record<string, number> = {};
+			for (const key of COLLEGE_BOX_STATS) {
+				stats[key] = line[key] ?? 0;
+			}
 			feats.push({
-				pid,
-				name,
-				pos,
+				pid: line.pid,
+				name: line.name,
+				pos: line.pos,
 				season: game.season,
-				tid: schoolTid(t.sid),
-				oppTid: schoolTid(opp.sid),
+				tid: t.tid,
+				oppTid: opp.tid,
 				playoffs: COLLEGE_POSTSEASON_KINDS.has(game.kind),
 				gid: game.gid,
 				stats,

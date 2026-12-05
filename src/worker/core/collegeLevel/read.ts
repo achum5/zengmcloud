@@ -7,6 +7,7 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { schoolSeasonRid } from "./season.ts";
+import { schoolTid } from "../../../common/college.ts";
 
 // Reading the college level for its pages. Box scores and past seasons'
 // stat lines aren't held in the cache (collegeGames has no getData), so
@@ -67,9 +68,10 @@ export const getCollegeGame = async (
 
 // A school's games in a season, in the order they were played.
 export const getSchoolGames = async (sid: number, season: number) => {
-	const range = IDBKeyRange.only([sid, season]);
+	const tid = schoolTid(sid);
+	const range = IDBKeyRange.only([tid, season]);
 	const games = new Map<number, CollegeGame>();
-	for (const index of ["won.sid, season", "lost.sid, season"] as const) {
+	for (const index of ["won.tid, season", "lost.tid, season"] as const) {
 		for (const game of await idb.league.getAllFromIndex(
 			"collegeGames",
 			index,
@@ -81,7 +83,7 @@ export const getSchoolGames = async (sid: number, season: number) => {
 	for (const game of await idb.cache.collegeGames.getAll()) {
 		if (
 			game.season === season &&
-			(game.won.sid === sid || game.lost.sid === sid)
+			(game.won.tid === tid || game.lost.tid === tid)
 		) {
 			games.set(game.gid, game);
 		}

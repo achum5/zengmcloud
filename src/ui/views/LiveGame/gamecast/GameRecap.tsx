@@ -568,6 +568,9 @@ type DaySide = {
 	otl?: number;
 	// His side's best game of it, by game score (see gameLog.ts).
 	lead?: { pid: number; name: string; pts: number; trb: number; ast: number };
+	// A school's own (the team cache holds pro teams only).
+	abbrev?: string;
+	imgURL?: string;
 };
 type DayGame = {
 	gid: number;
@@ -602,6 +605,10 @@ const DayGames = ({
 }) => {
 	const [open, setOpen] = useState(false);
 	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const infoOf = (side: DaySide) =>
+		side.abbrev !== undefined
+			? { abbrev: side.abbrev, imgURL: side.imgURL }
+			: teamInfoCache[side.tid];
 	const label =
 		date !== undefined
 			? formatGameDate(date, "shortWithYear")
@@ -652,7 +659,7 @@ const DayGames = ({
 								: sides[0]!.pts > sides[1]!.pts
 									? 0
 									: 1;
-						const first = teamInfoCache[sides[0]!.tid];
+						const first = infoOf(sides[0]!);
 						return (
 							<a
 								key={gm.gid}
@@ -668,7 +675,7 @@ const DayGames = ({
 								data-no-scroll-reset
 							>
 								{sides.map((side, i) => {
-									const t = teamInfoCache[side.tid];
+									const t = infoOf(side);
 									return (
 										<span
 											key={i}
@@ -700,7 +707,7 @@ const DayGames = ({
 										return null;
 									}
 									const line = roundHalf(gm.spread);
-									const fav = teamInfoCache[sides[line > 0 ? 1 : 0]!.tid];
+									const fav = infoOf(sides[line > 0 ? 1 : 0]!);
 									return (
 										<span className="recap-day-spread">
 											{line === 0

@@ -1,4 +1,4 @@
-import { schoolTid } from "../../../common/college.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -98,14 +98,14 @@ export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 			overtimes: game.overtimes,
 			teams: [
 				{
-					tid: schoolTid(game.teams[0].sid),
+					tid: game.teams[0].tid,
 					pts: game.teams[0].pts,
-					branding: brand(game.teams[0].sid),
+					branding: brand(sidOfTid(game.teams[0].tid)),
 				},
 				{
-					tid: schoolTid(game.teams[1].sid),
+					tid: game.teams[1].tid,
 					pts: game.teams[1].pts,
-					branding: brand(game.teams[1].sid),
+					branding: brand(sidOfTid(game.teams[1].tid)),
 				},
 			],
 		}),

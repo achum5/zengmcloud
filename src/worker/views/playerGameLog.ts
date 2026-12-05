@@ -14,16 +14,37 @@ import { validateSeason } from "../util/processInputs.ts";
 import { isAllStarTid } from "../../common/specialGames.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
 import {
-	COLLEGE_GAME_LOG_STATS,
-	collegeGameLogSeasons,
-	collegePlayerGameLog,
-} from "./collegeGameLog.ts";
+	getPlayerCollegeStats,
+	getSchoolGames,
+} from "../core/collegeLevel/read.ts";
+
+// The seasons he played college games in, newest first.
+export const collegeGameLogSeasons = async (pid: number) =>
+	(await getPlayerCollegeStats(pid))
+		.filter((row) => row.gp > 0)
+		.map((row) => row.season)
+		.reverse();
+
+// His college games in a season: his school's games he's in (college games
+// are saved as pro games), none for seasons past College Box Scores'
+// "seasons kept" or with team totals only.
+const collegeGamesOf = async (pid: number, season: number) => {
+	const line = (await getPlayerCollegeStats(pid)).find(
+		(row) => row.season === season,
+	);
+	if (!line) {
+		return [];
+	}
+	return (await getSchoolGames(line.sid, season)).filter((game) =>
+		game.teams.some((t) => t.players.some((p) => p.pid === pid)),
+	);
+};
 
 const processInputs = (params: RouteParams<"playerGameLog">) => {
 	return {
 		pid: params.pid !== undefined ? Number.parseInt(params.pid) : undefined,
 		season: validateSeason(params.season),
-		// His college games that season (collegeGameLog.ts).
+		// His college games that season.
 		college: params.page === "college" && !!g.get("collegeLevel"),
 	};
 };
@@ -71,22 +92,6 @@ export default defineView({
 			const inSchool = g.get("collegeLevel")
 				? (await playerCollege(topStuff.pRaw))?.current
 				: undefined;
-			if (college && pid !== undefined) {
-				return {
-					...topStuff,
-					college: true,
-					collegeSeasons,
-					inSchool,
-					showDecisionColumn: false,
-					gameLog: await collegePlayerGameLog(pid, season),
-					numGamesPlayoffSeries: [1],
-					season,
-					seasonsWithStats,
-					stats: COLLEGE_GAME_LOG_STATS,
-					superCols: undefined,
-				};
-			}
-
 			const superCols = [
 				{
 					title: "",
@@ -104,14 +109,17 @@ export default defineView({
 				season === g.get("season") ? (await getLiveGate()).hidden : undefined;
 
 			// Only keep games this player played in, rather than every game this season
-			const games = await idb.merged.games.getAll(
-				{ season },
-				{
-					filter: (game) =>
-						!hidden?.has(game.gid) &&
-						game.teams.some((t) => t.players.some((p) => p.pid === pid)),
-				},
-			);
+			const games =
+				college && pid !== undefined
+					? await collegeGamesOf(pid, season)
+					: await idb.merged.games.getAll(
+							{ season },
+							{
+								filter: (game) =>
+									!hidden?.has(game.gid) &&
+									game.teams.some((t) => t.players.some((p) => p.pid === pid)),
+							},
+						);
 
 			// Which of these games have a saved live play-by-play, so the game log can
 			// offer a per-game "Highlights" reel (basketball only - the reel filters
@@ -251,15 +259,16 @@ export default defineView({
 					seed: undefined as number | undefined,
 					oppSeed: undefined as number | undefined,
 				};
-				if (game.playoffs) {
-					const playoffsInfo = game.teams[t0].playoffs;
-					if (playoffsInfo) {
-						record.won = playoffsInfo.won;
-						record.lost = playoffsInfo.lost;
-						record.seed = playoffsInfo.seed;
-						record.oppSeed = game.teams[t1].playoffs?.seed;
-					}
-				} else {
+				const playoffsInfo = game.playoffs
+					? game.teams[t0].playoffs
+					: undefined;
+				if (playoffsInfo) {
+					record.won = playoffsInfo.won;
+					record.lost = playoffsInfo.lost;
+					record.seed = playoffsInfo.seed;
+					record.oppSeed = game.teams[t1].playoffs?.seed;
+				} else if (!game.playoffs || college) {
+					// (A college postseason game: the school's record after it.)
 					for (const key of ["won", "lost", "tied", "otl"] as const) {
 						const value = game.teams[t0][key];
 						if (value !== undefined) {
@@ -291,12 +300,14 @@ export default defineView({
 
 			return {
 				...topStuff,
-				college: false,
+				college,
 				collegeSeasons,
 				inSchool,
 				showDecisionColumn,
 				gameLog,
-				numGamesPlayoffSeries: g.get("numGamesPlayoffSeries", season),
+				numGamesPlayoffSeries: college
+					? [1]
+					: g.get("numGamesPlayoffSeries", season),
 				season,
 				seasonsWithStats,
 				stats,

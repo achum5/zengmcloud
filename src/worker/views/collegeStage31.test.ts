@@ -14,7 +14,7 @@ import { player } from "../core/index.ts";
 import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { simCollegeGames } from "../core/collegeLevel/sim.ts";
 import { sideBarSid } from "../core/collegeLevel/topBar.ts";
-import { collegeBoxScore } from "./collegeBoxScore.ts";
+import { boxScore } from "./gameLog.ts";
 import lineups from "./lineups.ts";
 
 // College stage 31: college games keep who was on the floor and when (as pro
@@ -176,11 +176,11 @@ const playTwo = async () => {
 test("a college game keeps its flow, and the box score shows it", async () => {
 	await playTwo();
 	const game = await idb.cache.collegeGames.get(10000001);
-	assert.isDefined(game?.flow);
-	assert.isAbove(game!.flow!.stints!.length, 0);
-	assert.isAbove(game!.flow!.shifts!.length, 0);
+	assert.isAbove(game!.stints!.length, 0);
+	assert.isAbove(game!.shifts!.length, 0);
 
-	const box: any = await collegeBoxScore(10000001);
+	// The pro box score, run on it.
+	const box: any = await boxScore(10000001);
 	assert.isDefined(box.charts);
 	assert.strictEqual(box.charts.periodEnds.length, 2 + box.overtimes);
 	assert.strictEqual(box.charts.lineups.length, 2);
@@ -212,7 +212,9 @@ test("slim box scores keep no flow", async () => {
 	// (A non-conference game; conference games... all regular season games
 	// are slim unless a user's school plays.)
 	const game = await idb.cache.collegeGames.get(10000002);
-	assert.isUndefined(game?.teams[0].players);
+	assert.deepEqual(game?.teams[0].players, []);
+	assert.isUndefined(game?.stints);
+	assert.isUndefined(game?.shifts);
 	assert.isUndefined(game?.flow);
 });
 

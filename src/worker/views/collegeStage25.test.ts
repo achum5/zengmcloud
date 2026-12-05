@@ -1,11 +1,14 @@
+import {
+	type LegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
-import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
+import { afterAll, assert, beforeAll, beforeEach, test, vi } from "vitest";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
-	type CollegeBoxPlayerRow,
 	type CollegeGame,
 	type SchoolSeason,
 } from "../../common/collegeTypes.ts";
@@ -17,10 +20,7 @@ import { player } from "../core/index.ts";
 import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import { newCollegeStatsRow } from "../core/collegeLevel/sim.ts";
 import { collegePlayerStats } from "./collegeStats.ts";
-import {
-	collegeGameLogSeasons,
-	collegePlayerGameLog,
-} from "./collegeGameLog.ts";
+import playerGameLog, { collegeGameLogSeasons } from "./playerGameLog.ts";
 import {
 	collegeRosterContinuity,
 	collegeTeamSeasons,
@@ -207,14 +207,14 @@ const load = (view: any, inputs: Record<string, unknown>) =>
 const boxRow = (
 	pid: number,
 	line: Partial<Record<(typeof COLLEGE_BOX_STATS)[number], number>>,
-): CollegeBoxPlayerRow => [
+): (number | string)[] => [
 	pid,
 	`P${pid}`,
 	"G",
 	...COLLEGE_BOX_STATS.map((key) => line[key] ?? (key === "min" ? 30 : 0)),
 ];
 
-const game = (kind: CollegeGame["kind"]): CollegeGame => ({
+const gameLegacy = (kind: CollegeGame["kind"]): LegacyCollegeGame => ({
 	gid: 10_000_001,
 	season: SEASON,
 	day: 5,
@@ -246,6 +246,8 @@ const game = (kind: CollegeGame["kind"]): CollegeGame => ({
 	won: { sid: 0, pts: 80 },
 	lost: { sid: 1, pts: 75 },
 });
+const game = (...args: Parameters<typeof gameLegacy>) =>
+	proGameOfLegacy(gameLegacy(...args));
 
 test("Career Totals: college lines summed, his last school as his team", async () => {
 	await addPlayer(1, 2);
@@ -295,38 +297,52 @@ test("Career Totals: college lines summed, his last school as his team", async (
 	);
 });
 
-test("Game Log: his college games, records, postseason apart", async () => {
+test("Game Log: the pro one, on his college games", async () => {
 	await addPlayer(2, 0);
 	await addLine(2, 0, 2, { pts: 30 });
-	await idb.cache.collegeGames.put(game("reg"));
-	await idb.cache.collegeGames.put({
-		...game("ncaa"),
-		gid: 10_000_002,
-		day: 9,
-		overtimes: 0,
-		won: { sid: 1, pts: 90 },
-		lost: { sid: 0, pts: 80 },
-		teams: [
-			{ ...game("ncaa").teams[0], pts: 80 },
-			{ ...game("ncaa").teams[1], pts: 90 },
-		],
-	});
+	// (Each side's record after the game, as a pro game keeps it.)
+	const reg = game("reg");
+	reg.teams[0].won = 1;
+	reg.teams[0].lost = 0;
+	await idb.cache.collegeGames.put(reg);
+	const ncaa = gameLegacy("ncaa");
+	await idb.cache.collegeGames.put(
+		proGameOfLegacy({
+			...ncaa,
+			gid: 10_000_002,
+			day: 9,
+			overtimes: 0,
+			won: { sid: 1, pts: 90 },
+			lost: { sid: 0, pts: 80 },
+			teams: [
+				{ ...ncaa.teams[0], pts: 80, won: 1, lost: 1 },
+				{ ...ncaa.teams[1], pts: 90 },
+			],
+		}),
+	);
 
+	// The pro Game Log, on his college games. (No pro teams here for his mood
+	// at the top of the page.)
+	vi.spyOn(player, "moodInfos").mockResolvedValue(undefined as any);
 	assert.deepEqual(await collegeGameLogSeasons(2), [SEASON]);
-	const log = await collegePlayerGameLog(2, SEASON);
+	const gameLog = async (season: number) =>
+		(await load(playerGameLog, { pid: 2, season, college: true })).gameLog;
+	const log = await gameLog(SEASON);
 	assert.strictEqual(log.length, 2);
 	assert.strictEqual(log[0]!.result, "W 80-75 (OT)");
 	assert.strictEqual(log[0]!.stats.pts, 46);
 	assert.strictEqual(log[0]!.oppTid, schoolTid(1));
 	assert.deepEqual(
-		[log[0]!.won, log[0]!.lost, log[0]!.playoffs],
+		[log[0]!.won, log[0]!.lost, !!log[0]!.playoffs],
 		[1, 0, false],
 	);
 	assert.strictEqual(log[1]!.result, "L 80-90");
-	assert.deepEqual([log[1]!.won, log[1]!.lost, log[1]!.playoffs], [0, 1, true]);
+	// (A college postseason game is one game, no series: the school's record
+	// after it.)
+	assert.deepEqual([log[1]!.won, log[1]!.lost, log[1]!.playoffs], [1, 1, true]);
 
 	// Not a season he played: nothing.
-	assert.deepEqual(await collegePlayerGameLog(2, SEASON - 1), []);
+	assert.deepEqual(await gameLog(SEASON - 1), []);
 });
 
 test("Frivolities: school seasons ranked as the pros' team lists", async () => {

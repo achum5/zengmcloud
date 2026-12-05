@@ -1,6 +1,5 @@
 import { afterEach, assert, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
-import { decodeBoxTeam } from "../../../common/collegeBox.ts";
 import type { SchoolSeason } from "../../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
@@ -98,11 +97,11 @@ test("games played on the second worker are saved like any other", async () => {
 	for (const gid of [1, 2]) {
 		const game = await idb.cache.collegeGames.get(gid);
 		assert.isDefined(game);
-		const [home, away] = game!.teams.map(decodeBoxTeam);
+		const [home, away] = game!.teams;
 		for (const t of [home!, away!]) {
 			assert.isAtLeast(t.players!.length, 5);
 			assert.strictEqual(
-				t.players!.reduce((sum, p) => sum + p.pts, 0),
+				t.players!.reduce((sum: number, p: any) => sum + p.pts, 0),
 				t.pts,
 			);
 		}

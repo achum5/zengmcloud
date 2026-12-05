@@ -49,15 +49,14 @@ export const seasonRecords = async (ss: SchoolSeason) => {
 		return { regular, post };
 	}
 	for (const game of await getSchoolGames(ss.sid, ss.season)) {
-		const won = game.won.sid === ss.sid;
+		const won = game.won.tid === schoolTid(ss.sid);
 		const us = won ? game.won : game.lost;
 		const them = won ? game.lost : game.won;
-		add(COLLEGE_POSTSEASON_KINDS.has(game.kind) ? post : regular, them.sid, [
-			won ? 1 : 0,
-			won ? 0 : 1,
-			us.pts,
-			them.pts,
-		]);
+		add(
+			COLLEGE_POSTSEASON_KINDS.has(game.kind) ? post : regular,
+			sidOfTid(them.tid),
+			[won ? 1 : 0, won ? 0 : 1, us.pts, them.pts],
+		);
 	}
 	return { regular, post };
 };

@@ -1,3 +1,7 @@
+import {
+	type LegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import {
@@ -130,7 +134,7 @@ beforeEach(async () => {
 	g.setWithoutSavingToDB("collegePostseason", undefined as any);
 });
 
-const game = (
+const gameLegacy = (
 	gid: number,
 	season: number,
 	day: number,
@@ -139,7 +143,7 @@ const game = (
 	homePts: number,
 	awayPts: number,
 	kind: CollegeGame["kind"] = "conf",
-): CollegeGame => {
+): LegacyCollegeGame => {
 	const team = (sid: number, pts: number) => ({
 		sid,
 		pts,
@@ -158,6 +162,8 @@ const game = (
 		lost: homeWon ? { sid: away, pts: awayPts } : { sid: home, pts: homePts },
 	};
 };
+const game = (...args: Parameters<typeof gameLegacy>) =>
+	proGameOfLegacy(gameLegacy(...args));
 
 test("two schools' page: seasons, a national tournament meeting, latest games", async () => {
 	// Last season: met twice (1-1) and in the national tournament's first

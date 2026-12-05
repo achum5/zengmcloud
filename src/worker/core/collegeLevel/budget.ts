@@ -176,6 +176,7 @@ export const schoolGate = async (s: School, ss: SchoolSeason) => {
 // One game's money for one school: its share of the season's media money
 // and donations, the gate at home, tournament money, and a game's worth of
 // its expenses and NIL (tournament games pay none, as BBGM's playoffs).
+// Returns the crowd at a home game (the box score's attendance).
 export const schoolGameMoney = async (
 	s: School,
 	ss: SchoolSeason,
@@ -204,9 +205,11 @@ export const schoolGameMoney = async (
 	});
 	let revenue = 0;
 	let spent = 0;
+	let att: number | undefined;
 
 	if (isHome && !game.neutralSite) {
 		const gate = await schoolGate(s, ss);
+		att = gate.att;
 		revenues.ticket += gate.ticket;
 		revenue += gate.ticket;
 		ss.att = (ss.att ?? 0) + gate.att;
@@ -239,6 +242,7 @@ export const schoolGameMoney = async (
 	}
 
 	ss.cash = (ss.cash ?? 0) + revenue - spent;
+	return att;
 };
 
 export const schoolRevenue = (ss: SchoolSeason) =>

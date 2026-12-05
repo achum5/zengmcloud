@@ -1,8 +1,8 @@
 import { collegeDayDate, schoolTid, sidOfTid } from "../../common/college.ts";
-import { decodeBoxPlayer, decodeStatsRow } from "../../common/collegeBox.ts";
+import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import type {
-	CollegeBoxPlayer,
+	CollegeBoxStat,
 	CollegeGame,
 	School,
 	SchoolSeason,
@@ -77,7 +77,7 @@ const ranksFor = (season: number, schoolSeasons: SchoolSeason[]) => {
 };
 
 // Hollinger's game score, as the pro hub picks its top performers.
-const gameScore = (p: CollegeBoxPlayer) =>
+const gameScore = (p: Record<CollegeBoxStat, number>) =>
 	p.pts +
 	0.4 * p.fg -
 	0.7 * p.fga -
@@ -162,9 +162,9 @@ export const collegeDailySchedule = async (
 	// The night's results.
 	const played: CollegeGame[] = order(
 		(await getCollegeGamesOnDay(season, day)).filter((game) =>
-			inConf([game.teams[0].sid, game.teams[1].sid]),
+			inConf([sidOfTid(game.teams[0].tid), sidOfTid(game.teams[1].tid)]),
 		),
-		(game) => [game.teams[0].sid, game.teams[1].sid],
+		(game) => [sidOfTid(game.teams[0].tid), sidOfTid(game.teams[1].tid)],
 	);
 	const completed = played.map((game) => ({
 		gid: game.gid,
@@ -174,14 +174,15 @@ export const collegeDailySchedule = async (
 		overtimes: game.overtimes,
 		neutralSite: game.neutralSite,
 		teams: game.teams.map((t) => {
-			usedSids.add(t.sid);
+			const sid = sidOfTid(t.tid);
+			usedSids.add(sid);
 			return {
-				tid: schoolTid(t.sid),
+				tid: t.tid,
 				pts: t.pts,
 				won: t.won,
 				lost: t.lost,
-				rank: ranks.get(t.sid),
-				players: (t.players ?? []).map(decodeBoxPlayer),
+				rank: ranks.get(sid),
+				players: t.players ?? [],
 			};
 		}) as [any, any],
 	}));
@@ -270,7 +271,7 @@ export const collegeDailySchedule = async (
 	for (const game of completed) {
 		for (const [i, t] of game.teams.entries()) {
 			const opp = game.teams[i === 0 ? 1 : 0];
-			for (const p of t.players as CollegeBoxPlayer[]) {
+			for (const p of t.players as any[]) {
 				if (p.min > 0) {
 					performers.push({
 						pid: p.pid,
@@ -291,12 +292,12 @@ export const collegeDailySchedule = async (
 						gmsc: gameScore(p),
 					});
 				}
-				if (p.injury) {
+				if (p.injury?.newThisGame) {
 					injuries.push({
 						pid: p.pid,
 						name: p.name,
 						tid: t.tid,
-						type: p.injury,
+						type: p.injury.type,
 						gamesRemaining: 0,
 					});
 				}
@@ -378,10 +379,10 @@ export const collegeDailySchedule = async (
 	const mineByDay = new Map<number, { home: boolean; opp: number }>();
 	if (userSid !== undefined) {
 		for (const game of await getSchoolGames(userSid, season)) {
-			const home = game.teams[0].sid === userSid;
+			const home = game.teams[0].tid === schoolTid(userSid);
 			mineByDay.set(game.day, {
 				home,
-				opp: schoolTid(game.teams[home ? 1 : 0].sid),
+				opp: game.teams[home ? 1 : 0].tid,
 			});
 		}
 		for (const game of scheduled) {

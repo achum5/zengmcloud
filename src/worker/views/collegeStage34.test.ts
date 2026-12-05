@@ -326,12 +326,11 @@ test("a college game follows its coach's plan when the league runs rotation plan
 		const played = withCollegeRules(() =>
 			playCollegeGame(GameSim as any, toPlay(game, loaded), 0),
 		);
-		const MIN = COLLEGE_BOX_STATS.indexOf("min");
 		const planned = new Set([pids[9]!, ...pids.slice(1, 5)]);
 		let sum = 0;
-		for (const p of played.teams[0].players) {
+		for (const p of played.team[0].player) {
 			if (planned.has(p.id)) {
-				sum += p.stats[MIN]!;
+				sum += p.stat.min!;
 			}
 		}
 		return sum;

@@ -1,10 +1,11 @@
+import {
+	type LegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
-import type {
-	CollegeGame,
-	SchoolSeason,
-} from "../../../common/collegeTypes.ts";
+import type { SchoolSeason } from "../../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { STORES } from "../../db/Cache.ts";
 import { connectLeague, idb } from "../../db/index.ts";
@@ -70,7 +71,7 @@ beforeEach(async () => {
 	await resetCache({});
 });
 
-const makeGame = (
+const makeGameLegacy = (
 	gid: number,
 	season: number,
 	day: number,
@@ -78,7 +79,7 @@ const makeGame = (
 	awaySid: number,
 	homePts: number,
 	awayPts: number,
-): CollegeGame => {
+): LegacyCollegeGame => {
 	const home = { sid: homeSid, pts: homePts, ptsQtrs: [], stats: [] };
 	const away = { sid: awaySid, pts: awayPts, ptsQtrs: [], stats: [] };
 	const homeWon = homePts > awayPts;
@@ -97,6 +98,8 @@ const makeGame = (
 			: { sid: homeSid, pts: homePts },
 	};
 };
+const makeGame = (...args: Parameters<typeof makeGameLegacy>) =>
+	proGameOfLegacy(makeGameLegacy(...args));
 
 test("a school's games come from disk and the cache, its season only, in order", async () => {
 	// On disk: a win and a loss for school 1, another season's game, and a

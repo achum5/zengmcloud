@@ -613,15 +613,21 @@ export const gamecastInfo = async (
 	// The box score's: the meetings with their scores, and the standings as
 	// they stood that night - not as they stood at the tip.
 	final = false,
+	// A college game's: its two schools' games (saved as pro games), none to
+	// come from the pro schedule.
+	college?: { played: Game[] },
 ): Promise<GamecastInfo | undefined> => {
 	const tids = [game.teams[0].tid, game.teams[1].tid] as const;
 	if (tids[0] < 0 || tids[1] < 0 || (game as any).exhibition) {
 		return undefined;
 	}
 	const season = game.season;
-	const played = (await idb.merged.games.getAll({ season })) as Played[];
+	const played = (college?.played ??
+		(await idb.merged.games.getAll({ season }))) as Played[];
 	const scheduled =
-		season === g.get("season") ? await idb.cache.schedule.getAll() : [];
+		season === g.get("season") && !college
+			? await idb.cache.schedule.getAll()
+			: [];
 	const series = seriesOf(game, played, scheduled, final);
 
 	const teams = await idb.cache.teams.getAll();

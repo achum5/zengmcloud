@@ -1,3 +1,4 @@
+import { proGameOfLegacy } from "../../common/collegeBox.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
@@ -5,7 +6,6 @@ import { schoolTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
-	type CollegeGame,
 	type SchoolSeason,
 } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
@@ -219,7 +219,7 @@ test("team stats: season totals, or box scores for older rows", async () => {
 	);
 	// A row from before totals were kept: from its box scores.
 	await idb.cache.schoolSeasons.put(schoolSeason(1, 1));
-	const game: CollegeGame = {
+	const game = proGameOfLegacy({
 		gid: SEASON * 100000 + 1,
 		season: SEASON,
 		day: 1,
@@ -231,7 +231,7 @@ test("team stats: season totals, or box scores for older rows", async () => {
 		],
 		won: { sid: 1, pts: 90 },
 		lost: { sid: 0, pts: 70 },
-	};
+	});
 	await idb.cache.collegeGames.put(game);
 	await addPlayer(1, 0, 2, 20);
 

@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
-import { decodeBoxTeam, decodeStatsRow } from "../../../common/collegeBox.ts";
+import { decodeStatsRow } from "../../../common/collegeBox.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { player } from "../index.ts";
@@ -40,16 +40,16 @@ test("college box scores read back to the game", async () => {
 	for (const gid of [1, 2]) {
 		const game = await idb.cache.collegeGames.get(gid);
 		assert.isDefined(game);
-		const [home, away] = game!.teams.map(decodeBoxTeam);
+		const [home, away] = game!.teams;
 		for (const t of [home!, away!]) {
 			const players = t.players!;
 			assert.isAtLeast(players.length, 5);
 			assert.strictEqual(
-				players.reduce((sum, p) => sum + p.pts, 0),
+				players.reduce((sum: number, p: any) => sum + p.pts, 0),
 				t.pts,
 			);
 			assert.strictEqual(
-				players.reduce((sum, p) => sum + p.fga, 0),
+				players.reduce((sum: number, p: any) => sum + p.fga, 0),
 				t.fga,
 			);
 			for (const p of players) {

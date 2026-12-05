@@ -1,9 +1,6 @@
-import { schoolTid } from "../../../common/college.ts";
-import { decodeBoxPlayer } from "../../../common/collegeBox.ts";
-import type { CollegeGame } from "../../../common/collegeTypes.ts";
+import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
 import { TICKER_LIMITS, type TickerItem } from "../../../common/ticker.ts";
-import type { Game } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import g from "../../util/g.ts";
 import {
@@ -77,22 +74,6 @@ export const orderCollegeGames = (
 			.map(({ game }) => game);
 };
 
-// A college game in a pro game's shape (what the pro ticker's score and
-// performance rows read): home first, players' lines as a pro box score has
-// them.
-const asProGame = (game: CollegeGame) =>
-	({
-		gid: game.gid,
-		season: game.season,
-		day: game.day,
-		overtimes: game.overtimes,
-		teams: game.teams.map((t) => ({
-			tid: schoolTid(t.sid),
-			pts: t.pts,
-			players: (t.players ?? []).map(decodeBoxPlayer),
-		})),
-	}) as unknown as Game;
-
 // (`side`: the college side's of a pro league, its user's school first if he
 // coaches one.)
 export const collegeTickerGames = async ({ side = false } = {}) => {
@@ -119,8 +100,8 @@ export const collegeTickerGames = async ({ side = false } = {}) => {
 		lastDay === undefined
 			? []
 			: order(await getCollegeGamesOnDay(season, lastDay), (game) => [
-					game.teams[0].sid,
-					game.teams[1].sid,
+					sidOfTid(game.teams[0].tid),
+					sidOfTid(game.teams[1].tid),
 				]);
 
 	// The next night's games.
@@ -158,7 +139,7 @@ export const collegeTickerGames = async ({ side = false } = {}) => {
 	return {
 		// (The stream keeps the first TICKER_LIMITS.score; every game's lines
 		// count for the night's best.)
-		played: played.map(asProGame),
+		played,
 		upcoming,
 	};
 };

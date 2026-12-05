@@ -1,3 +1,7 @@
+import {
+	isLegacyCollegeGame,
+	proGameOfLegacy,
+} from "../../../common/collegeBox.ts";
 import { applyFaceAgingToLeague } from "../player/applyFaceAgingToLeague.ts";
 import type { IDBPDatabase, IDBPTransaction } from "@dumbmatter/idb";
 import {
@@ -504,11 +508,12 @@ const getSaveToDB = ({
 
 	const write = async ({
 		key,
-		value,
+		value: valueIn,
 	}: {
 		key: LeagueDBStoreNames;
 		value: any;
 	}) => {
+		let value = valueIn;
 		if (CUMULATIVE_OBJECTS.has(key) || key === "teams") {
 			// Currently skipped:
 			// - meta because it doesn't get written to DB
@@ -553,6 +558,11 @@ const getSaveToDB = ({
 
 		if (key === "events" && keptKeys.has("events")) {
 			extraFromStream.hasEvents = true;
+		}
+
+		// College games from before they were saved as pro games (version 91).
+		if (key === "collegeGames" && isLegacyCollegeGame(value)) {
+			value = proGameOfLegacy(value);
 		}
 
 		if (key === LEGACY_RELEASED_PLAYERS) {

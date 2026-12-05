@@ -19,7 +19,6 @@ import {
 	getSchoolSeasonsWithNotes,
 } from "../core/collegeLevel/notes.ts";
 import { getSchools } from "../core/collegeLevel/read.ts";
-import { COLLEGE_POSTSEASON_KINDS } from "../../common/collegeTypes.ts";
 import { schoolRoundsWonText } from "./collegeHistory.ts";
 
 const processInputs = (params: RouteParams<"notes">) => {
@@ -59,7 +58,12 @@ export default defineView({
 					teamOvr,
 				};
 			} else if (type === "game") {
-				const gamesRaw = await idb.merged.games.getAll({ note: true });
+				// (College games' notes after the pro ones: their box scores,
+				// saved as pro games.)
+				const gamesRaw = [
+					...(await idb.merged.games.getAll({ note: true })),
+					...(g.get("collegeLevel") ? await getCollegeGamesWithNotes() : []),
+				];
 
 				const teamInfoCache: Record<string, { abbrev: string } | undefined> =
 					{};
@@ -97,31 +101,6 @@ export default defineView({
 							abbrev: away?.abbrev ?? "???",
 						},
 					});
-				}
-
-				// College games' notes (their box scores), after the pro ones.
-				if (g.get("collegeLevel")) {
-					const schools = await getSchools();
-					const side = (sid: number) => ({
-						tid: schoolTid(sid),
-						abbrev: schools.get(sid)?.abbrev ?? "???",
-					});
-					for (const game of await getCollegeGamesWithNotes()) {
-						const [home, away] = game.teams;
-						games.push({
-							gid: game.gid,
-							note: game.note,
-							playoffs: COLLEGE_POSTSEASON_KINDS.has(game.kind),
-							season: game.season,
-							score: formatScoreWithShootout(
-								{ pts: home.pts } as any,
-								{ pts: away.pts } as any,
-							),
-							winner: getWinner([{ pts: home.pts }, { pts: away.pts }] as any),
-							home: side(home.sid),
-							away: side(away.sid),
-						});
-					}
 				}
 
 				return {
