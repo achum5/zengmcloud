@@ -6,6 +6,7 @@ import { isAllStarGame } from "../../../common/specialGames.ts";
 import { addDays } from "../../../common/calendarDates.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { TopBarDay } from "./TopBarDay.tsx";
+import { useCollegeTeamTid } from "./LevelSwitch.tsx";
 
 // The strip of recent scores under the navbar. Shown or hidden from Global
 // Settings (Scores Bar) rather than by a chevron pinned to its own right edge -
@@ -106,10 +107,11 @@ export const LeagueTopBar = memo(() => {
 		calendarDate,
 		calendarOpeningNight,
 		collegeLevel,
-		games,
+		games: proGames,
 		lid,
 		liveGameInProgress,
 		mpLiveGames,
+		schoolGames,
 		showLeagueTopBar,
 		spectator,
 		userSid,
@@ -121,6 +123,7 @@ export const LeagueTopBar = memo(() => {
 		"lid",
 		"liveGameInProgress",
 		"mpLiveGames",
+		"schoolGames",
 		"showLeagueTopBar",
 		"spectator",
 		"userSid",
@@ -129,6 +132,11 @@ export const LeagueTopBar = memo(() => {
 	// A college-only league's bar is the school's games, and the day buttons
 	// open the college Daily Schedule.
 	const collegeOnly = collegeLevel && spectator && userSid !== undefined;
+	// A pro league whose user coaches a school too: on the college side, the
+	// school's games, as in a college-only league.
+	const collegeSide =
+		useCollegeTeamTid() !== undefined && schoolGames.length > 0;
+	const games = collegeSide ? schoolGames : proGames;
 
 	// (A league mate's game being played live: as it stands.)
 	const liveOf = (game: BarGame) =>
@@ -250,7 +258,7 @@ export const LeagueTopBar = memo(() => {
 						/>
 					))}
 					{games2.length > 0 ? (
-						<DayButtons college={!!collegeOnly} height={56} />
+						<DayButtons college={!!collegeOnly || collegeSide} height={56} />
 					) : null}
 				</div>
 			</div>

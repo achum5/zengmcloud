@@ -376,6 +376,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 							active: (pageID) => pageID === "lineups",
 							league: true,
 							commandPalette: true,
+							schoolTeam: true,
 							path: ["lineups"],
 							text: "Lineups",
 						},

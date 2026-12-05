@@ -2072,6 +2072,10 @@ export type LocalStateUI = {
 		spread?: number;
 		teams: [LocalStateUIGameTeam, LocalStateUIGameTeam];
 	}[];
+	// A pro league running its college level whose user coaches a school too:
+	// the school's games, for the scores bar on the college side (the
+	// college-only league's are `games` itself). See collegeLevel/topBar.ts.
+	schoolGames: LocalStateUI["games"];
 	fullNames: boolean;
 	tradingCards: boolean;
 	// Everything the bottom ticker shows, built league-wide in the worker: every

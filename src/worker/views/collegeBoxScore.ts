@@ -11,6 +11,8 @@ import { DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import getWinner from "../../common/getWinner.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
+import { getBoxScoreFlow } from "../util/gameTimeline.ts";
+import { lineupPictures } from "../util/lineupPictures.ts";
 import {
 	getCollegeGame,
 	getSchoolGames,
@@ -53,9 +55,20 @@ export const collegeBoxScore = async (gid: number) => {
 	const players = await idb.merged.players.getAll({ pids });
 	const playersByPid = new Map(players.map((p) => [p.pid, p]));
 
+	// +/- and blocks against (games played before they were kept: 0).
+	const pmBa = new Map<number, [number, number]>();
+	const flat = game.flow?.pmBa ?? [];
+	for (let i = 0; i + 2 < flat.length; i += 3) {
+		pmBa.set(flat[i]!, [flat[i + 1]!, flat[i + 2]!]);
+	}
+
 	const teams: any[] = [];
 	for (const t of game.teams) {
 		const decoded = decodeBoxTeam(t);
+		let teamBa = 0;
+		for (const row of decoded.players ?? []) {
+			teamBa += pmBa.get(row.pid)?.[1] ?? 0;
+		}
 		const s = schools.get(t.sid);
 		const record = recordsAfter(
 			await getSchoolGames(t.sid, game.season),
@@ -67,7 +80,7 @@ export const collegeBoxScore = async (gid: number) => {
 			pts: t.pts,
 			ptsQtrs: t.ptsQtrs,
 			min: 40 * 5 + 25 * Math.max(0, t.ptsQtrs.length - NUM_PERIODS),
-			ba: 0,
+			ba: teamBa,
 			pm: 0,
 			region: s?.region ?? "",
 			name: s?.name ?? "",
@@ -85,8 +98,8 @@ export const collegeBoxScore = async (gid: number) => {
 						p?.ratings.at(-1);
 					return {
 						...row,
-						ba: 0,
-						pm: 0,
+						ba: pmBa.get(row.pid)?.[1] ?? 0,
+						pm: pmBa.get(row.pid)?.[0] ?? 0,
 						skills: ratings?.skills ?? [],
 						jerseyNumber: undefined,
 						injury: {
@@ -125,6 +138,21 @@ export const collegeBoxScore = async (gid: number) => {
 
 	const overtimeText = helpers.overtimeText(game.overtimes, NUM_PERIODS);
 
+	// The lead over the game, who was on the floor when, and how each five
+	// did, as on a pro box score (gameLog.ts).
+	let charts;
+	if (game.flow) {
+		charts = getBoxScoreFlow({
+			...game.flow,
+			teams: teams.map((t) => ({ players: t.players })),
+		});
+		if (charts?.lineups) {
+			charts.pics = await lineupPictures(
+				charts.lineups.flatMap((lines) => lines.flatMap((line) => line.pids)),
+			);
+		}
+	}
+
 	return {
 		gid: game.gid,
 		season: game.season,
@@ -141,6 +169,7 @@ export const collegeBoxScore = async (gid: number) => {
 		won: side(wonInd),
 		lost: side(lostInd),
 		hasReplay: false,
+		charts,
 		college: true as const,
 	};
 };

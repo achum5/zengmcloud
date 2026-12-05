@@ -7,6 +7,7 @@ import { PlusMinus } from "../components/PlusMinus.tsx";
 import { getCols } from "../../common/getCols.ts";
 import { LineupFaces } from "../components/LineupFaces.tsx";
 import type { View } from "../../common/types.ts";
+import { isSchoolTid } from "../../common/college.ts";
 
 // A team's fives over a season: minutes, possessions, and how they scored and
 // defended per 100 possessions.
@@ -48,7 +49,9 @@ const Lineups = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{
 					key: "playoffs",
-					options: dropdownOptions.playoffs,
+					options: isSchoolTid(tid)
+						? dropdownOptions.collegePlayoffs
+						: dropdownOptions.playoffs,
 					value: playoffs,
 				},
 			],

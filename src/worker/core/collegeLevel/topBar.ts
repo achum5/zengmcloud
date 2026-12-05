@@ -117,11 +117,35 @@ export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 	return games;
 };
 
+// A pro league whose user also coaches a school: its scores bar on the
+// college side is the school's games (schoolGames, LeagueTopBar.tsx).
+export const sideBarSid = () => {
+	if (
+		!g.get("collegeLevel") ||
+		__SPORT !== "basketball" ||
+		g.get("spectator")
+	) {
+		return undefined;
+	}
+	const sid = g.get("userSid");
+	return sid !== undefined && g.get("schoolInfoCache")[sid] ? sid : undefined;
+};
+
+export const refreshSideBarGames = async () => {
+	const sid = sideBarSid();
+	await toUI("updateLocal", [
+		{ schoolGames: sid === undefined ? [] : await schoolBarGames(sid) },
+	]);
+};
+
 // After a night of college games (or the schedule being made): the bar as
 // it stands.
 export const refreshSchoolBar = async () => {
 	const sid = collegeOnlySid();
 	if (sid === undefined) {
+		if (sideBarSid() !== undefined) {
+			await refreshSideBarGames();
+		}
 		return;
 	}
 	await toUI("updateLocal", [{ games: await schoolBarGames(sid) }]);

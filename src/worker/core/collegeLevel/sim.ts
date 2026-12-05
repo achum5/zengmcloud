@@ -342,6 +342,9 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 		if (game.neutralSite) {
 			collegeGame.neutralSite = true;
 		}
+		if (detail !== "slim" && result.flow) {
+			collegeGame.flow = result.flow;
+		}
 		// The two schools' records.
 		for (const [t, other, isHome] of [
 			[home, away, true],

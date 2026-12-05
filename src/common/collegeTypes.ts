@@ -304,6 +304,25 @@ export type CollegeGame = {
 	teams: [CollegeBoxTeam, CollegeBoxTeam];
 	won: { sid: number; pts: number };
 	lost: { sid: number; pts: number };
+	// Only with full box scores (the players' lines kept).
+	flow?: CollegeGameFlow;
+};
+
+// When it all happened and who was on the floor, packed as a pro game keeps
+// it (writeGameStats.ts, gameShifts.ts, gameTimeline.ts): the box score's
+// lead chart, rotation, fives and on/off, and the school's Lineups page.
+export type CollegeGameFlow = {
+	numPlayersOnCourt: number;
+	shifts?: number[];
+	shiftSecs?: number[];
+	onFloor?: number[];
+	stints?: number[];
+	scoring?: number[];
+	scorers?: number[];
+	periodEnds?: number[];
+	// Per player who played, both teams: `pid, pm, ba` (the box score's +/-
+	// and blocks against, not in the compact lines).
+	pmBa?: number[];
 };
 
 // One season of a player's college stats (regular season and postseason

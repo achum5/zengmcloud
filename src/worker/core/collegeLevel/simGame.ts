@@ -1,8 +1,11 @@
 import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_TEAM_STATS,
+	type CollegeGameFlow,
 } from "../../../common/collegeTypes.ts";
 import g from "../../util/g.ts";
+import { encodeOnFloor, encodeShifts } from "../../util/gameShifts.ts";
+import { encodeShiftSecs, encodeTimeline } from "../../util/gameTimeline.ts";
 
 // ONE COLLEGE GAME, PLAYED: the same code on the game's own worker and on
 // the college games' second worker (src/collegeSim, helper.ts), so a game
@@ -41,6 +44,47 @@ export type PlayedCollegeGame = {
 	gid: number;
 	overtimes: number;
 	teams: [PlayedCollegeTeam, PlayedCollegeTeam];
+	flow: CollegeGameFlow;
+};
+
+const flowOf = (result: any): CollegeGameFlow => {
+	const flow: CollegeGameFlow = {
+		numPlayersOnCourt: result.numPlayersOnCourt,
+	};
+	const shifts = encodeShifts(result.shifts ?? [], result.numPlayersOnCourt);
+	if (shifts.length > 0) {
+		flow.shifts = shifts;
+		flow.shiftSecs = encodeShiftSecs(
+			result.shifts ?? [],
+			result.numPlayersOnCourt,
+		);
+		if (result.onFloor?.length > 0) {
+			flow.onFloor = encodeOnFloor(result.onFloor);
+		}
+	}
+	if (result.timeline) {
+		const { stints, scoring, scorers, periodEnds } = encodeTimeline(
+			result.timeline,
+		);
+		if (stints.length > 0) {
+			flow.stints = stints;
+			flow.scoring = scoring;
+			flow.periodEnds = periodEnds;
+			if (scorers.some((code) => code >= 0)) {
+				flow.scorers = scorers;
+			}
+		}
+	}
+	const pmBa: number[] = [];
+	for (const t of result.team) {
+		for (const p of t.player) {
+			if ((p.stat.min ?? 0) > 0) {
+				pmBa.push(p.id, p.stat.pm ?? 0, p.stat.ba ?? 0);
+			}
+		}
+	}
+	flow.pmBa = pmBa;
+	return flow;
 };
 
 // College players' three-point composites sit about 0.24 below pros' all
@@ -92,6 +136,7 @@ export const playCollegeGame = (
 				newInjury: !!p.newInjury,
 			})),
 		})) as [PlayedCollegeTeam, PlayedCollegeTeam],
+		flow: flowOf(result),
 	};
 };
 

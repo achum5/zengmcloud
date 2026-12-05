@@ -111,6 +111,7 @@ const MoreLinksShown = (
 			{ url: ["roster", team, season], name: "Roster" },
 			{ url: ["team_finances", team], name: "Finances" },
 			{ url: ["game_log", team, season], name: "Game Log" },
+			{ url: ["lineups", team, season], name: "Lineups" },
 			{ url: ["team_history", team], name: "History" },
 			{
 				url:

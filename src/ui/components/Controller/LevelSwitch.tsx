@@ -21,6 +21,7 @@ const TEAM_PAGES: Record<string, string> = {
 	roster: "roster",
 	schedule: "schedule",
 	gameLog: "game_log",
+	lineups: "lineups",
 	teamFinances: "team_finances",
 	teamHistory: "team_history",
 	headToHead: "head2head",
