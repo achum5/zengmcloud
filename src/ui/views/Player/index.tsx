@@ -333,17 +333,23 @@ const Player2 = ({
 			>
 				<DataTable
 					className="mb-3 datatable-negative-margin-top"
-					cols={getCols([
-						"Year",
-						"Team",
-						"Age",
-						"Pos",
-						"Ovr",
-						"Pot",
-						...ratings.map((rating) => `rating:${rating}`),
-						"Skills",
-						"Awards",
-					])}
+					cols={getCols(
+						[
+							"Year",
+							"Team",
+							"Age",
+							"Pos",
+							"Ovr",
+							"Pot",
+							...ratings.map((rating) => `rating:${rating}`),
+							"Skills",
+							"Awards",
+						],
+						// Still in school: his rows' teams are schools.
+						player.tid === PLAYER.COLLEGE
+							? { Team: { title: "School" } }
+							: undefined,
+					)}
 					defaultSort={[0, "asc"]}
 					defaultStickyCols={2}
 					hideAllControls
