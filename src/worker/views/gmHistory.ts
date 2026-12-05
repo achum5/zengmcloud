@@ -11,12 +11,14 @@ import {
 import { getPlayoffsByConfBySeason } from "./frivolitiesTeamSeasons.ts";
 import { defineView } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeCoachHistory } from "./collegeCoachHistory.ts";
+import { schoolTid } from "../../common/college.ts";
+import { userSidIn } from "./collegeAwardsPages.ts";
+import { firstCollegeSeason } from "./collegeStats.ts";
 
 export default defineView({
 	id: "gmHistory",
 	// gm_history/college: the schools this device's user coached
-	// (collegeCoachHistory.ts).
+	// (userSidHistory), as a GM's teams.
 	processInputs: (params: RouteParams<"gmHistory">) => ({
 		college: params.level === "college" && !!g.get("collegeLevel"),
 	}),
@@ -27,11 +29,7 @@ export default defineView({
 			updateEvents.has("gameAttributes") ||
 			inputs.college !== prevInputs?.college
 		) {
-			if (inputs.college) {
-				// (Its players in the shape the page takes, as a school's Team
-				// History is.)
-				return (await collegeCoachHistory()) as never;
-			}
+			const { college } = inputs;
 
 			// (A game still being played live on somebody's screen isn't in this
 			// season's line yet.)
@@ -40,11 +38,21 @@ export default defineView({
 			const teamSeasonsByTeam: TeamSeason[][] = [];
 			let prevTid: number | undefined;
 			for (
-				let season = g.get("startingSeason");
+				let season = college ? firstCollegeSeason() : g.get("startingSeason");
 				season <= g.get("season");
 				season++
 			) {
-				const tid = g.get("userTid", season);
+				let tid;
+				if (college) {
+					const sid = userSidIn(season);
+					if (sid === undefined) {
+						prevTid = undefined;
+						continue;
+					}
+					tid = schoolTid(sid);
+				} else {
+					tid = g.get("userTid", season);
+				}
 				if (tid !== prevTid) {
 					prevTid = tid;
 					teamSeasonsByTeam.push([]);
@@ -79,6 +87,9 @@ export default defineView({
 			teamHistories.reverse();
 
 			const allTeamSeasons = teamSeasonsByTeam.flat();
+			if (college && allTeamSeasons.length === 0) {
+				return { errorMessage: "You haven't coached a school." } as never;
+			}
 
 			const tids = new Set(allTeamSeasons.map((ts) => ts.tid));
 
@@ -91,6 +102,7 @@ export default defineView({
 				teamHistory.history,
 				true,
 				liveShown,
+				college ? "college" : "pro",
 			);
 
 			// Only keep stats from the user's seasons. This makes a new object, so the player in the cache is not changed.
@@ -138,8 +150,11 @@ export default defineView({
 				players: addFirstNameShort(players),
 				stats: historyStats,
 				teamHistories,
-				college: false,
-				tid: undefined as number | undefined,
+				college,
+				// (The school this device's user coaches now.)
+				tid: (college && g.get("userSid") !== undefined
+					? schoolTid(g.get("userSid")!)
+					: undefined) as number | undefined,
 			};
 		}
 	},

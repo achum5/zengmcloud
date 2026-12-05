@@ -35,8 +35,17 @@ import { getMoreTeamInfo } from "./rosterMoreInfo.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { LiveShown } from "../../common/types.ts";
-import { isSchoolTid } from "../../common/college.ts";
-import { schoolRoster } from "./collegeRoster.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import type { School } from "../../common/collegeTypes.ts";
+import {
+	getSchoolSeason,
+	getSchoolSeasons,
+} from "../core/collegeLevel/read.ts";
+import { promisesShown } from "../core/collegeLevel/promises.ts";
+import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
+import { rosterOf, userSchool } from "../util/rosterOf.ts";
+import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
+import { orderConference } from "./collegeShared.ts";
 
 const processInputs = (params: RouteParams<"roster">) => {
 	// Fix broken links
@@ -92,6 +101,47 @@ const addPosValues = (players: any[], playersAll: Player[], season: number) => {
 			ratings?.findLast((r) => r.season === season) ?? ratings?.at(-1);
 		p.posValue = row ? posValue(row as any) : 2;
 	}
+};
+
+// How a college player got to his school, the page's Acquired column (the
+// college level keeps no transactions).
+const schoolAcquiredText = (p: Player, schools: Map<number, School>) => {
+	const ps = p.school!;
+	const from = ps.from?.at(-1);
+	if (from !== undefined) {
+		const s = schools.get(from);
+		return `Transferred from ${s ? `${s.region} ${s.name}` : "another school"} in ${ps.joined ?? ps.year0}`;
+	}
+	if (ps.recruited) {
+		return `Signed out of high school in ${ps.year0}${ps.stars ? ` (${ps.stars}★)` : ""}`;
+	}
+	return `Joined in ${ps.year0}`;
+};
+
+// A school's place: in its conference by conference record, as college
+// standings go (standings.ts).
+const getSchoolStandingsInfo = async (
+	info: { season: number; tid: number },
+	schools: Map<number, School>,
+) => {
+	const ts = await getSchoolSeason(sidOfTid(info.tid), info.season);
+	let rank: number | undefined;
+	let gb = 0;
+	if (ts) {
+		const ordered = orderConference(
+			(await getSchoolSeasons(info.season)).filter((row) => row.cid === ts.cid),
+			(sid) => schools.get(sid)?.region ?? "",
+		);
+		const i = ordered.findIndex(({ row }) => row.tid === info.tid);
+		if (i >= 0) {
+			rank = i + 1;
+			gb = ordered[i]!.gb;
+			if (i === 0 && ordered[1]) {
+				gb = -ordered[1].gb;
+			}
+		}
+	}
+	return { gb, playoffsByConf: true, rank, usePts: false };
 };
 
 const getStandingsInfo = async (
@@ -191,10 +241,19 @@ export default defineView({
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.season !== prevInputs?.season
 		) {
-			if (isSchoolTid(inputs.tid)) {
-				// Same page, a school's data (collegeRoster.ts).
-				return (await schoolRoster(inputs)) as never;
+			// A school (the college level): the same page, its players those at
+			// the school, its payroll their NIL, its coach (when it's this
+			// user's school) setting the lineup. No trades, releases or moods.
+			const school = isSchoolTid(inputs.tid);
+			const schools = school
+				? new Map((await idb.cache.schools.getAll()).map((s) => [s.sid, s]))
+				: undefined;
+			const schoolRow = schools?.get(sidOfTid(inputs.tid));
+			if (school && !schoolRow) {
+				return { errorMessage: "Invalid team ID." } as never;
 			}
+			const current = inputs.season === g.get("season");
+			const coachedSchool = school ? await userSchool(inputs.tid) : undefined;
 
 			// A game still being played live on somebody's screen isn't in the
 			// record, stats or injuries shown yet.
@@ -209,13 +268,15 @@ export default defineView({
 				hockey: ["gp", "amin", "keyStats", "ops", "dps", "ps"],
 			} as const);
 
-			const editable =
-				inputs.season === g.get("season") &&
-				inputs.tid === g.get("userTid") &&
-				!g.get("spectator") &&
-				__SPORT === "basketball";
+			const editable = school
+				? current && coachedSchool !== undefined
+				: inputs.season === g.get("season") &&
+					inputs.tid === g.get("userTid") &&
+					!g.get("spectator") &&
+					__SPORT === "basketball";
 
 			const showRelease =
+				!school &&
 				inputs.season === g.get("season") &&
 				inputs.tid === g.get("userTid") &&
 				!g.get("spectator");
@@ -311,14 +372,11 @@ export default defineView({
 
 			if (inputs.season === g.get("season")) {
 				// Show players currently on the roster
-				let playersAll = await idb.cache.players.indexGetAll(
-					"playersByTid",
-					inputs.tid,
-				);
+				let playersAll = await rosterOf(inputs.tid);
 				// (And one who retired at the season's end, while the game whose
 				// tip-off ended it is still being played live: still here - see
 				// liveGameShown.ts.)
-				if (liveShown?.seasonEnd) {
+				if (liveShown?.seasonEnd && !school) {
 					const retired = (
 						await idb.merged.players.getAll({
 							activeSeason: inputs.season,
@@ -331,8 +389,10 @@ export default defineView({
 					playersAll = [...playersAll, ...retired];
 				}
 				payroll = await team.getPayroll(inputs.tid);
-				luxuryTaxAmount = finances.getLuxuryTaxAmount(payroll);
-				minPayrollAmount = finances.getMinPayrollAmount(payroll);
+				if (!school) {
+					luxuryTaxAmount = finances.getLuxuryTaxAmount(payroll);
+					minPayrollAmount = finances.getMinPayrollAmount(payroll);
+				}
 
 				players = await player.formatAll(playersAll, {
 					attrs,
@@ -348,15 +408,19 @@ export default defineView({
 					// real numbers. Coarsened for display on the way out.
 					coarsenRatings: false,
 					liveShown,
+					level: school ? "college" : "pro",
 				});
-				players = await addMood(players, playersAll);
+				if (!school) {
+					players = await addMood(players, playersAll);
 
-				// The hurt players who play their next game (back by then, or
-				// playing through under the team's setting): their badges in yellow.
-				const plays = await playsNextGame(t, playersAll);
-				for (const p of players) {
-					if (plays.has(p.pid) && p.injury.gamesRemaining > 0) {
-						p.injury = { ...p.injury, playsNextGame: true };
+					// The hurt players who play their next game (back by then, or
+					// playing through under the team's setting): their badges in
+					// yellow.
+					const plays = await playsNextGame(t, playersAll);
+					for (const p of players) {
+						if (plays.has(p.pid) && p.injury.gamesRemaining > 0) {
+							p.injury = { ...p.injury, playsNextGame: true };
+						}
 					}
 				}
 
@@ -368,6 +432,7 @@ export default defineView({
 				}
 
 				const canRelease =
+					!school &&
 					inputs.tid === g.get("userTid") &&
 					canReleasePlayers({
 						gameOver: g.get("gameOver"),
@@ -399,6 +464,7 @@ export default defineView({
 					fuzz: true,
 					coarsenRatings: false,
 					liveShown,
+					level: school ? "college" : "pro",
 				});
 
 				if (__SPORT === "basketball") {
@@ -431,44 +497,58 @@ export default defineView({
 				(phaseShown === PHASE.PLAYOFFS && g.get("season") === inputs.season) ||
 				inputs.playoffs === "playoffs";
 
-			const { gb, playoffsByConf, rank, usePts } = await getStandingsInfo(
-				inputs,
-				liveShown,
-			);
+			const { gb, playoffsByConf, rank, usePts } = schools
+				? await getSchoolStandingsInfo(inputs, schools)
+				: await getStandingsInfo(inputs, liveShown);
 
 			// The conference this team played the season in, looked up by cid in
 			// that season's conference list - which is the one place its name and
-			// logo live. See common/confs.ts.
-			const conf = confByCid(g.get("confs", inputs.season), t.seasonAttrs.cid);
+			// logo live. See common/confs.ts. (A school's: the college level's.)
+			const conf = school
+				? (g.get("collegeConfs") ?? [])
+						.filter((c) => c.cid === t.seasonAttrs.cid)
+						.map((c) => ({ cid: c.cid, name: c.name, abbrev: c.abbrev }))[0]
+				: confByCid(g.get("confs", inputs.season), t.seasonAttrs.cid);
 
 			// "Team Ratings Delay": which season's rating this page may show, and that
-			// season's rating for this team if it isn't the one being viewed.
-			const { display: teamOvr, ovrs: delayedOvrs } = await getTeamOvrOverride(
-				inputs.season,
-			);
+			// season's rating for this team if it isn't the one being viewed. (Pro
+			// team ratings mean nothing for schools.)
+			const { display: teamOvr, ovrs: delayedOvrs } = school
+				? { display: { type: "hidden" as const }, ovrs: new Map() }
+				: await getTeamOvrOverride(inputs.season);
+
+			const schoolSeason = school
+				? await getSchoolSeason(sidOfTid(inputs.tid), inputs.season)
+				: undefined;
 
 			const t2 = {
 				...t,
 				ovr: team.ovr(players, {
 					playoffs: playoffsOvr,
 				}),
-				ovrCurrent: team.ovr(players, {
-					accountForInjuredPlayers: {
-						numDaysInFuture: 0,
-						playThroughInjuries: getActualPlayThroughInjuries(t),
-						byDays: await playThroughDaysTonight(t, playoffsOvr),
-						limits: getPlayThroughLimits(t, playoffsOvr),
-					},
-					playoffs: playoffsOvr,
-				}),
+				ovrCurrent: school
+					? team.ovr(players)
+					: team.ovr(players, {
+							accountForInjuredPlayers: {
+								numDaysInFuture: 0,
+								playThroughInjuries: getActualPlayThroughInjuries(t),
+								byDays: await playThroughDaysTonight(t, playoffsOvr),
+								limits: getPlayThroughLimits(t, playoffsOvr),
+							},
+							playoffs: playoffsOvr,
+						}),
 				ovrDelayed: delayedOvrs.get(inputs.tid),
-				playThroughCalendar: await playThroughCalendar(t),
-				roundsWonText: helpers.roundsWonText({
-					playoffRoundsWon: t.seasonAttrs.playoffRoundsWon,
-					numPlayoffRounds: g.get("numGamesPlayoffSeries", inputs.season)
-						.length,
-					playoffsByConf: await season.getPlayoffsByConf(inputs.season),
-				}),
+				playThroughCalendar: school ? undefined : await playThroughCalendar(t),
+				roundsWonText: school
+					? schoolSeason
+						? schoolRoundsWonText(schoolSeason)
+						: ""
+					: helpers.roundsWonText({
+							playoffRoundsWon: t.seasonAttrs.playoffRoundsWon,
+							numPlayoffRounds: g.get("numGamesPlayoffSeries", inputs.season)
+								.length,
+							playoffsByConf: await season.getPlayoffsByConf(inputs.season),
+						}),
 				gb,
 				rank,
 			};
@@ -486,7 +566,7 @@ export default defineView({
 			// reason they are on a player page: the feed is a garnish, and a page
 			// that will not load because of one is worse than a page without it.
 			let social;
-			if (g.get("socialFeed") && inputs.season === g.get("season")) {
+			if (!school && g.get("socialFeed") && inputs.season === g.get("season")) {
 				try {
 					social = await feedAbout({
 						season: g.get("season"),
@@ -517,7 +597,36 @@ export default defineView({
 						}[];
 				  }
 				| undefined;
-			if (g.get("college")) {
+			if (schoolRow) {
+				// Each player's class, NIL and how he got here (the page's
+				// Contract and Acquired columns), still at the school marked as on
+				// the team.
+				const rawByPid = new Map(
+					(current
+						? await rosterOf(inputs.tid)
+						: await idb.merged.players.getAll({
+								pids: players.map((p) => p.pid),
+							})
+					).map((p) => [p.pid, p]),
+				);
+				for (const p of players) {
+					const raw = rawByPid.get(p.pid);
+					p.collegeYear0 = raw?.school?.year0;
+					p.nil = current ? raw?.school?.nil : undefined;
+					p.latestTransaction = raw?.school
+						? schoolAcquiredText(raw, schools!)
+						: "";
+					p.untradable = true;
+				}
+				collegeInfo = {
+					prestige: Math.round(schoolRow.prestige),
+					top25Rank: schoolSeason?.rank,
+					lineup: editable,
+					promises: editable
+						? await promisesShown([...rawByPid.values()], inputs.season)
+						: [],
+				};
+			} else if (g.get("college")) {
 				const coach = g.get("collegeCoach");
 				const teamRow = await idb.cache.teams.get(inputs.tid);
 				collegeInfo = {
@@ -526,18 +635,20 @@ export default defineView({
 				};
 			}
 
-			const moreInfo = await getMoreTeamInfo(
-				inputs.season,
-				inputs.tid,
-				liveShown,
-			);
+			const moreInfo = school
+				? undefined
+				: await getMoreTeamInfo(inputs.season, inputs.tid, liveShown);
 
 			return {
 				collegeInfo,
 				conf,
 				editable,
 				moreInfo,
-				maxRosterSize: g.get("maxRosterSize"),
+				maxRosterSize: school
+					? current
+						? ROSTER_MAX
+						: players.length
+					: g.get("maxRosterSize"),
 				numPlayersOnCourt: g.get("numPlayersOnCourt"),
 				luxuryTaxAmount,
 				minPayrollAmount,
@@ -557,16 +668,19 @@ export default defineView({
 				),
 				season: inputs.season,
 				showSpectatorWarning:
+					!school &&
 					inputs.season === g.get("season") &&
 					inputs.tid === g.get("userTid") &&
 					g.get("spectator"),
 				showRelease,
 				social,
 				showTradeFor:
+					!school &&
 					inputs.season === g.get("season") &&
 					inputs.tid !== g.get("userTid") &&
 					!g.get("spectator"),
 				showTradingBlock:
+					!school &&
 					inputs.season === g.get("season") &&
 					inputs.tid === g.get("userTid") &&
 					!g.get("spectator"),

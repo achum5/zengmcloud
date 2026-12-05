@@ -40,13 +40,14 @@ const proQuartiles: Record<string, [number, number, number, number, number]> =
 		: {};
 
 // The college level's (one kind: the URL's last part), and its stat types:
-// box score stats only.
+// box score stats and advanced.
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 const COLLEGE_STAT_TYPES = dropdownOptions.statTypesDists.filter(
 	(option) =>
 		option.key === "perGame" ||
 		option.key === "per36" ||
-		option.key === "totals",
+		option.key === "totals" ||
+		option.key === "advanced",
 );
 
 // A college season's most games (a regular season and a deep postseason).

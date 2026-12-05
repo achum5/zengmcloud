@@ -10,7 +10,7 @@ import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { collegeStatRows } from "./collegePlayers.ts";
 import { schoolPlayersByTid } from "./powerRankings.ts";
-import { schoolRoundsWonText } from "./collegeHistory.ts";
+import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
 
 // SEASON PREVIEW for the college level: the pro page fed the schools. Top
 // players, who got better or worse over the offseason, the top freshmen

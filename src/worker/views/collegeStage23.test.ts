@@ -26,7 +26,8 @@ import { player } from "../core/index.ts";
 import { collegeFeatsOf, isCollegeFeat } from "../core/collegeLevel/feats.ts";
 import leagueStats from "./leagueStats.ts";
 import teamStatDists from "./teamStatDists.ts";
-import { collegeRatingDists, collegeStatDists } from "./collegeDists.ts";
+import playerRatingDists from "./playerRatingDists.ts";
+import playerStatDists from "./playerStatDists.ts";
 import { collegeGraphPlayers, collegeGraphStats } from "./collegeGraphs.ts";
 import playerFeats from "./playerFeats.ts";
 import playerBios from "./playerBios.ts";
@@ -360,15 +361,29 @@ test("League Stats: each season's average school, or one school's seasons", asyn
 
 test("distributions: college players' ratings and stats, the schools' stats", async () => {
 	await addSeason();
-	const ratings = await collegeRatingDists(SEASON);
+	// (The pro views, their college players.)
+	const ratings: any = await load(playerRatingDists, {
+		season: SEASON,
+		college: true,
+	});
+	assert.isTrue(ratings.college);
 	assert.strictEqual(ratings.ratingsAll.ovr!.length, 14);
 	assert.strictEqual(ratings.ratingsAll.hgt!.length, 14);
 
-	const stats = await collegeStatDists(SEASON, "advanced");
-	assert.strictEqual(stats.statType, "perGame");
+	const stats: any = await load(playerStatDists, {
+		season: SEASON,
+		statType: "perGame",
+		college: true,
+	});
 	assert.strictEqual(stats.statsAll.pts!.length, 14);
 	assert.include(stats.statsAll.pts!, 29);
-	assert.strictEqual(stats.statsAll.per!.length, 14);
+
+	const advanced: any = await load(playerStatDists, {
+		season: SEASON,
+		statType: "advanced",
+		college: true,
+	});
+	assert.strictEqual(advanced.statsAll.per!.length, 14);
 
 	const teams: any = await load(teamStatDists, {
 		season: SEASON,

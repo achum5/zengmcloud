@@ -12,14 +12,14 @@ import {
 	sumSchoolStats,
 } from "../core/collegeLevel/read.ts";
 import { processEvents, schoolTeams } from "./news.ts";
-import { schoolRoster } from "./collegeRoster.ts";
+import rosterView from "./roster.ts";
 import leadersView from "./leaders.ts";
 import { collegeTournament } from "./collegeTournament.ts";
 import { orderConference } from "./collegeShared.ts";
 import {
 	SCHOOL_TOURNEY_ROUNDS,
 	schoolRoundsWonText,
-} from "./collegeHistory.ts";
+} from "../util/schoolRoundsWon.ts";
 
 // The college level's dashboard (/dashboard/college): BBGM's league
 // dashboard for the school this device's user coaches - its record and place
@@ -196,8 +196,14 @@ export const collegeDashboard = async (sid: number) => {
 
 	// Players: the school's roster (its lineup, starters first, for a school
 	// someone coaches) and the college leaders.
-	const roster = await schoolRoster({ season, tid });
-	const players = ("players" in roster ? roster.players : undefined) ?? [];
+	const roster: any = await rosterView.load({
+		inputs: { season, tid, playoffs: "regularSeason" },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
+	const players: any[] = roster?.players ?? [];
 	const payroll = players.reduce((total, p) => total + (p.nil ?? 0), 0);
 	const numPlayersOnCourt = g.get("numPlayersOnCourt");
 	const starters = players.slice(0, Math.max(5, numPlayersOnCourt));

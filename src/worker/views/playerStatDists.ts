@@ -1,7 +1,10 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { getPlayerStatsTableStats } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
-import { getActiveSeasonSelector } from "../db/merged/players.ts";
+import {
+	getActiveSeasonSelector,
+	getCollegeSeasonPlayers,
+} from "../db/merged/players.ts";
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 import { getNumericStat, hasNonZeroStat } from "../../common/statValue.ts";
@@ -10,7 +13,6 @@ import { validateSeason } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { getPlayerStatsTable, validatePlayerStatType } from "./playerStats.ts";
 import { player } from "../core/index.ts";
-import { collegeStatDists } from "./collegeDists.ts";
 
 const processInputs = (params: RouteParams<"playerStatDists">) => {
 	return {
@@ -19,7 +21,7 @@ const processInputs = (params: RouteParams<"playerStatDists">) => {
 			params.statType,
 			dropdownKeys.statTypesDists,
 		),
-		// The college level's players (collegeDists.ts).
+		// The college level's players.
 		college: params.type === "college" && !!g.get("collegeLevel"),
 	};
 };
@@ -36,12 +38,11 @@ export default defineView({
 			inputs.statType !== prevInputs?.statType ||
 			inputs.college !== prevInputs?.college
 		) {
-			if (inputs.college) {
-				return collegeStatDists(inputs.season, inputs.statType);
-			}
-			const playersRaw = await idb.merged.players.getAll(
-				getActiveSeasonSelector(inputs.season),
-			);
+			const playersRaw = inputs.college
+				? await getCollegeSeasonPlayers(inputs.season)
+				: await idb.merged.players.getAll(
+						getActiveSeasonSelector(inputs.season),
+					);
 
 			const { playerStatType, statsTable } = getPlayerStatsTable(
 				inputs.statType,
@@ -53,6 +54,7 @@ export default defineView({
 				season: inputs.season,
 				statType: playerStatType,
 				liveShown: await getLiveShown(),
+				level: inputs.college ? "college" : "pro",
 			});
 			const onlyShowIf = statsTable.onlyShowIf;
 			if (onlyShowIf) {
@@ -81,7 +83,7 @@ export default defineView({
 			}
 
 			return {
-				college: false as const,
+				college: inputs.college,
 				season: inputs.season,
 				statsAll,
 				statType: inputs.statType,

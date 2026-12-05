@@ -43,6 +43,24 @@ export const getActiveSeasonSelector = (season: number): PlayersSelector => {
 	return { activeSeason: season };
 };
 
+// The college level's players in a season, as getActiveSeasonSelector reads
+// the pros': those with a line for a school that season, and (this season)
+// those at a school now who haven't played yet - not next season's signees.
+export const getCollegeSeasonPlayers = async (season: number) => {
+	const withLines = await idb.merged.players.getAll({ collegeSeason: season });
+	if (season !== g.get("season")) {
+		return withLines;
+	}
+	const have = new Set(withLines.map((p) => p.pid));
+	const atSchools = (
+		await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+	).filter(
+		(p) =>
+			p.school !== undefined && p.school.year0 <= season && !have.has(p.pid),
+	);
+	return [...withLines, ...atSchools];
+};
+
 async function* activeSeasonFromDb(
 	league: IDBPDatabase<LeagueDB>,
 	season: number,
@@ -242,6 +260,23 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 
 		if (selector.activeSeason !== undefined) {
 			const { activeSeason, statsTid } = selector;
+
+			if (statsTid !== undefined && isSchoolTid(statsTid)) {
+				// A school's players that season: college players aren't drafted
+				// yet, so the activeSeason index doesn't have them. Those with a
+				// line for the school that season.
+				return {
+					fromDb: () =>
+						idb.league
+							.transaction("players")
+							.store.index("statsTids")
+							.iterate(statsTid),
+					matches: (p) =>
+						p.stats.some(
+							(row) => row.tid === statsTid && row.season === activeSeason,
+						),
+				};
+			}
 
 			if (shouldUseActiveSeasonIndex(statsTid)) {
 				return {

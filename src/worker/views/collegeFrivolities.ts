@@ -15,7 +15,7 @@ import { firstCollegeSeason, seasonStatRows } from "./collegeStats.ts";
 import {
 	SCHOOL_TOURNEY_ROUNDS,
 	schoolRoundsWonText,
-} from "./collegeHistory.ts";
+} from "../util/schoolRoundsWon.ts";
 
 // The college level on Frivolities' team season lists (Best Teams, Worst
 // Championship Teams, ...): school seasons in the shape of the pros' rows.

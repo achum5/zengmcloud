@@ -13,7 +13,7 @@ import {
 	getSchoolSeasons,
 	getSchoolSeasonsOf,
 } from "../core/collegeLevel/read.ts";
-import { SCHOOL_TOURNEY_ROUNDS } from "./collegeHistory.ts";
+import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 
 // HEAD-TO-HEAD for a school: its record against every school it has played,
 // the pro page's shape. Postseason games (conference tournaments and the

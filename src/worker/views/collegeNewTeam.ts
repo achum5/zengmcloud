@@ -9,10 +9,7 @@ import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { getAllSchoolSeasons, getSchools } from "../core/collegeLevel/read.ts";
 import { getHistoryTeam } from "./teamHistory.ts";
-import {
-	SCHOOL_TOURNEY_ROUNDS,
-	schoolRoundsWonText,
-} from "./collegeHistory.ts";
+import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
 
 // The college level's school picker: BBGM's Pick a New Team page with the
 // schools as its teams - this season's record and tournament run, the
@@ -57,22 +54,10 @@ const historyOf = (
 	schoolSeasons: SchoolSeason[],
 	t: { tid: number; region: string; name: string; abbrev: string },
 ) => {
+	// (School seasons are pro team season rows, the school's tid theirs.)
 	const h = getHistoryTeam(
-		schoolSeasons.map((ss) => ({
-			season: ss.season,
-			won: ss.won,
-			lost: ss.lost,
-			tied: 0,
-			otl: 0,
-			playoffRoundsWon: ss.playoffRoundsWon,
-			gp: ss.won + ss.lost,
-			...t,
-		})) as any,
+		schoolSeasons.map((ss) => ({ ...ss, ...t })) as any,
 		new Map(),
-		{
-			numPlayoffRounds: SCHOOL_TOURNEY_ROUNDS,
-			roundsWonText: () => "",
-		},
 	);
 	return {
 		won: h.totalWon,

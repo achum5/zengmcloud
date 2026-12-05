@@ -1,17 +1,19 @@
 import { RATINGS } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
-import { getActiveSeasonSelector } from "../db/merged/players.ts";
+import {
+	getActiveSeasonSelector,
+	getCollegeSeasonPlayers,
+} from "../db/merged/players.ts";
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { player } from "../core/index.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeRatingDists } from "./collegeDists.ts";
 
 const processInputs = (params: RouteParams<"playerRatingDists">) => ({
 	season: validateSeason(params.season),
-	// The college level's players (collegeDists.ts).
+	// The college level's players.
 	college: params.type === "college" && !!g.get("collegeLevel"),
 });
 
@@ -26,12 +28,11 @@ export default defineView({
 			inputs.season !== prevInputs?.season ||
 			inputs.college !== prevInputs?.college
 		) {
-			if (inputs.college) {
-				return collegeRatingDists(inputs.season);
-			}
-			const playersRaw = await idb.merged.players.getAll(
-				getActiveSeasonSelector(inputs.season),
-			);
+			const playersRaw = inputs.college
+				? await getCollegeSeasonPlayers(inputs.season)
+				: await idb.merged.players.getAll(
+						getActiveSeasonSelector(inputs.season),
+					);
 
 			const extraRatings = bySport({
 				baseball: ["ovrs", "pots"],
@@ -73,7 +74,7 @@ export default defineView({
 			}
 
 			return {
-				college: false as const,
+				college: inputs.college,
 				season: inputs.season,
 				ratingsAll,
 			};

@@ -121,3 +121,27 @@ export const checkPromises = async (season: number) => {
 		await idb.cache.schools.put(s);
 	}
 };
+
+// The promises made these players for this season, and how they stand, for
+// the coach's roster page.
+export const promisesShown = async (players: Player[], season: number) => {
+	const out = [];
+	for (const p of players) {
+		const promise = promiseFor(p, season);
+		if (!promise) {
+			continue;
+		}
+		const line = await promiseLine(p.pid, season);
+		out.push({
+			pid: p.pid,
+			name: `${p.firstName} ${p.lastName}`,
+			label: promiseLabel(promise),
+			progress:
+				promise.type === "starter"
+					? `${line.gs} of ${line.gp} starts`
+					: `${line.mpg.toFixed(1)} mpg`,
+			onTrack: line.gp === 0 || promiseOnTrack(promise, line),
+		});
+	}
+	return out;
+};

@@ -19,7 +19,7 @@ import {
 	getSchoolSeasonsWithNotes,
 } from "../core/collegeLevel/notes.ts";
 import { getSchools } from "../core/collegeLevel/read.ts";
-import { schoolRoundsWonText } from "./collegeHistory.ts";
+import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
 
 const processInputs = (params: RouteParams<"notes">) => {
 	const type: NoteInfo["type"] =

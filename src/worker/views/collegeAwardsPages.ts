@@ -20,7 +20,7 @@ import { idb } from "../db/index.ts";
 import { PlayersCache } from "../db/PlayersCache.ts";
 import { g, helpers } from "../util/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
-import { SCHOOL_TOURNEY_ROUNDS } from "./collegeHistory.ts";
+import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 
 // The college level's history pages, each the pro page fed the schools: the
 // season summary (History), League History, Awards Records and Team

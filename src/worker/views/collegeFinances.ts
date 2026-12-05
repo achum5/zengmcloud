@@ -15,7 +15,7 @@ import {
 	nilCommitted,
 } from "../core/collegeLevel/stay.ts";
 import { getSchools, getSchoolSeasonsOf } from "../core/collegeLevel/read.ts";
-import { SCHOOL_TOURNEY_ROUNDS } from "./collegeHistory.ts";
+import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 import {
 	schoolBudgetOf,
 	schoolLevelsLastThree,
