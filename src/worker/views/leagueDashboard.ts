@@ -39,6 +39,7 @@ import { getLiveShown } from "../util/liveGameShown.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
 import { getClinchedPlayoffsBeforeLive } from "../core/team/updateClinchedPlayoffs.ts";
 import { getNumericStat } from "../../common/statValue.ts";
+import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 
 const updateInbox = async ({ updateEvents }: ViewArgs) => {
 	if (updateEvents.has("firstRun") || updateEvents.has("newPhase")) {
@@ -346,7 +347,7 @@ const updatePlayers = async (
 		// (A school's dashboard: the players at the college level, their
 		// college rows.)
 		const playersAll = school
-			? await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+			? await collegeLevelPlayers()
 			: await idb.cache.players.indexGetAll("playersByTid", [
 					PLAYER.FREE_AGENT,
 					Infinity,

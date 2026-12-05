@@ -10,8 +10,12 @@ import { validateSeasonOnly } from "../util/processInputs.ts";
 import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
 import { hideTeamOvr } from "../../common/teamRatings.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { PLAYER } from "../../common/constants.ts";
-import { atLevel, schoolTid, sidOfTid } from "../../common/college.ts";
+import {
+	atLevel,
+	schoolTid,
+	sidOfTid,
+	isCollegeTid,
+} from "../../common/college.ts";
 import { centeredScale } from "./powerRankings.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
@@ -49,7 +53,7 @@ export default defineView({
 			const tidNow = (p: Player) =>
 				!levelCollege
 					? p.tid
-					: p.tid === PLAYER.COLLEGE && p.school && p.school.year0 <= season
+					: isCollegeTid(p.tid) && p.school && p.school.year0 <= season
 						? schoolTid(p.school.sid)
 						: undefined;
 

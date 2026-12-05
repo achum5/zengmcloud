@@ -4,6 +4,7 @@ import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // The pro draft class in a league with a college level: the college players
 // who leave school, plus about 1 in 5 from overseas or pro development
@@ -151,10 +152,7 @@ export const collegeProspectValues = async (
 			continue;
 		}
 		if (!collegeValues) {
-			const collegePlayers = await idb.cache.players.indexGetAll(
-				"playersByTid",
-				PLAYER.COLLEGE,
-			);
+			const collegePlayers = await collegeLevelPlayers();
 			collegeValues = collegePlayers
 				.filter((p) => p.school)
 				.map(valueOf)
@@ -238,7 +236,7 @@ export const projectCollegeProspects = async () => {
 		PLAYER.UNDRAFTED,
 	);
 	const pool = [
-		...(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)),
+		...(await collegeLevelPlayers()),
 		...prospects.filter(isCommitted),
 	];
 	const { baseNumPlayers } = getDraftClassSize();

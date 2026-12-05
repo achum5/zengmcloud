@@ -3,8 +3,8 @@ import type { ContractInfo } from "../../../common/types.ts";
 import { getCurrentContract } from "../../../common/contracts.ts";
 import { getOwedContracts, getPayrollAmount } from "../contract/index.ts";
 import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import g from "../../util/g.ts";
+import { collegeLevelPlayers } from "../collegeLevel/players.ts";
 
 /**
  * Get the total current payroll for a team.
@@ -27,10 +27,7 @@ const getPayroll = async (
 		// PlayerSchool.nil), its players at the college level.
 		const sid = sidOfTid(input);
 		const current = g.get("season");
-		for (const p of await idb.cache.players.indexGetAll(
-			"playersByTid",
-			PLAYER.COLLEGE,
-		)) {
+		for (const p of await collegeLevelPlayers()) {
 			if (p.school?.sid === sid && p.school.year0 <= current) {
 				payroll += p.school.nil ?? 0;
 			}

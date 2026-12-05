@@ -86,6 +86,7 @@ import {
 import { loadLog, loadLogCounter } from "../util/loadLog.ts";
 import {
 	COLLEGE_GID_MIN,
+	collegeTidOf,
 	isSchoolTid,
 	rowOfCollegeAwards,
 	schoolTid,
@@ -2313,8 +2314,9 @@ const migrate = async ({
 		db.objectStoreNames.contains("gameAttributes")
 	) {
 		const attrs = transaction.objectStore("gameAttributes");
-		const postseason = (await attrs.get("collegePostseason" as any))
-			?.value as CollegePostseason | undefined;
+		const postseason = (await attrs.get("collegePostseason" as any))?.value as
+			| CollegePostseason
+			| undefined;
 		if (postseason?.brackets) {
 			const cids = new Map<number, number>();
 			if (db.objectStoreNames.contains("schools")) {
@@ -2344,6 +2346,31 @@ const migrate = async ({
 			}
 		}
 		await attrs.delete("collegePostseason" as any);
+	}
+
+	// College players on a school's roster are saved under its tid since
+	// version 100 (common/college.ts collegeTidOf), as a pro under his
+	// team's; before, everyone at the college level was PLAYER.COLLEGE.
+	if (
+		oldVersion < 100 &&
+		db.objectStoreNames.contains("players") &&
+		db.objectStoreNames.contains("gameAttributes")
+	) {
+		const season = (
+			await transaction.objectStore("gameAttributes").get("season" as any)
+		)?.value as number | undefined;
+		if (season !== undefined) {
+			let moved = 0;
+			const playersStore = transaction.objectStore("players");
+			for (const p of await playersStore.index("tid").getAll(PLAYER.COLLEGE)) {
+				const tid = collegeTidOf(p, season);
+				if (tid !== p.tid) {
+					await playersStore.put({ ...p, tid });
+					moved += 1;
+				}
+			}
+			loadLog(`v100 college players onto school tids: ${moved}`);
+		}
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "./players.ts";
 import { schoolTid } from "../../../common/college.ts";
 import {
 	freshSchoolSeason,
@@ -33,6 +34,7 @@ test("college box scores read back to the game", async () => {
 			p.pid = pid;
 			pid += 1;
 			p.school = { sid, year0: season };
+			placeCollegePlayer(p, season);
 			players.push(p);
 		}
 	}
@@ -102,6 +104,7 @@ test("each school's head-to-head records: regular season and postseason apart", 
 			p.pid = pid;
 			pid += 1;
 			p.school = { sid, year0: season };
+			placeCollegePlayer(p, season);
 			players.push(p);
 		}
 	}

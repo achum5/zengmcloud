@@ -1,5 +1,4 @@
-import { collegeStatsRows } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
+import { collegeStatsRows, isCollegeTid } from "../../../common/college.ts";
 import type { Player, PlayerAward } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -61,9 +60,7 @@ export const collegeCareers = async () => {
 			// which takes leavers.)
 			retiredYear:
 				stats.length > 0 &&
-				(p.tid !== PLAYER.COLLEGE ||
-					p.school?.exit !== undefined ||
-					hof.has(p.pid))
+				(!isCollegeTid(p.tid) || p.school?.exit !== undefined || hof.has(p.pid))
 					? stats.at(-1)!.season
 					: Infinity,
 			statsTids: [...new Set(stats.map((row) => row.tid))],

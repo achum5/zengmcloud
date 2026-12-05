@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -175,6 +176,7 @@ const addPlayer = async (
 		p.ratings.sort((a: any, b: any) => a.season - b.season);
 	}
 	p.school = { sid, year0: Math.min(year0, existing?.school?.year0 ?? year0) };
+	placeCollegePlayer(p, SEASON);
 	p.awards = [];
 	await idb.cache.players.put(p);
 	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
@@ -391,6 +393,7 @@ test("season preview: top players, freshmen with stars, transfers, schools", asy
 	await addSeason();
 	const freshman = (await idb.cache.players.get(3))!;
 	freshman.school = { sid: 1, year0: SEASON, stars: 5 };
+	placeCollegePlayer(freshman, SEASON);
 	await idb.cache.players.put(freshman);
 	const best = (await idb.cache.players.get(1))!;
 	best.ratings.at(-1)!.ovr = 99;

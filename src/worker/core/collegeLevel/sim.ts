@@ -1,7 +1,4 @@
-import {
-	DEFAULT_PLAY_THROUGH_INJURIES,
-	PLAYER,
-} from "../../../common/constants.ts";
+import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../../common/constants.ts";
 import {
 	COLLEGE_POSTSEASON_KINDS,
 	type CollegeGame,
@@ -151,17 +148,13 @@ const schoolsIn = (games: CollegeScheduleGame[]) => {
 };
 
 const rostersOf = async (sids: Set<number>) => {
+	// Each school's roster: its players by its tid, as a pro team's.
 	const rosters = new Map<number, Player[]>();
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
-		const sid = p.school?.sid;
-		if (sid !== undefined && sids.has(sid)) {
-			const list = rosters.get(sid) ?? [];
-			list.push(p);
-			rosters.set(sid, list);
-		}
+	for (const sid of sids) {
+		rosters.set(
+			sid,
+			await idb.cache.players.indexGetAll("playersByTid", schoolTid(sid)),
+		);
 	}
 	return rosters;
 };
@@ -535,9 +528,12 @@ export const simCollegeGames = async (
 	const touchedByPid = new Map([...touched].map((p) => [p.pid, p]));
 	await collegeAdvStats(
 		season,
-		(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).map(
-			(p) => touchedByPid.get(p.pid) ?? p,
-		),
+		(
+			await idb.cache.players.indexGetAll("playersByTid", [
+				SCHOOL_TID_OFFSET,
+				Infinity,
+			])
+		).map((p) => touchedByPid.get(p.pid) ?? p),
 		new Set(touchedByPid.keys()),
 	);
 

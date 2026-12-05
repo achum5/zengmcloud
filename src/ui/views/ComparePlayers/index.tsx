@@ -1,3 +1,4 @@
+import { isCollegeTid } from "../../../common/college.ts";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import type { SortType, View } from "../../../common/types.ts";
 import { PlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
@@ -419,7 +420,7 @@ const ComparePlayers = ({
 
 		if (
 			p.tid === PLAYER.UNDRAFTED ||
-			p.tid === PLAYER.COLLEGE ||
+			isCollegeTid(p.tid) ||
 			(typeof season === "number" && season <= p.draft.year) ||
 			(season === "career" && p.salariesTotal === 0)
 		) {
@@ -541,7 +542,7 @@ const ComparePlayers = ({
 								<InfoRow
 									col={getCol("Draft")}
 									values={playersToValues(playersAndLegend, (p) =>
-										p.tid === PLAYER.UNDRAFTED || p.tid === PLAYER.COLLEGE
+										p.tid === PLAYER.UNDRAFTED || isCollegeTid(p.tid)
 											? "Draft prospect"
 											: p.draft.round === 0
 												? "Undrafted"

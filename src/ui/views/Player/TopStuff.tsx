@@ -39,7 +39,7 @@ import {
 	useNegotiationModal,
 } from "../../components/NegotiationModal.tsx";
 import { useLocal } from "../../util/local.ts";
-import { collegeClassLabel } from "../../../common/college.ts";
+import { collegeClassLabel, isSchoolTid } from "../../../common/college.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
 
 const Relatives = ({
@@ -397,7 +397,10 @@ const TopStuff = ({
 		player.tid !== PLAYER.UNDRAFTED_FANTASY_TEMP &&
 		player.tid !== PLAYER.RETIRED;
 	const showTradeFor =
-		!collegeLeague && player.tid !== userTid && player.tid >= 0;
+		!collegeLeague &&
+		player.tid !== userTid &&
+		player.tid >= 0 &&
+		!isSchoolTid(player.tid);
 	const showTradingBlock = !collegeLeague && player.tid === userTid;
 
 	// The writeup about how he was picked, hung off the line that says he was
@@ -537,6 +540,7 @@ const TopStuff = ({
 					defaultWatch={player.watch}
 				/>
 				{!collegeLeague &&
+				!isSchoolTid(player.tid) &&
 				(player.tid === PLAYER.FREE_AGENT ||
 					player.tid === PLAYER.UNDRAFTED ||
 					player.tid >= PLAYER.FREE_AGENT) ? (

@@ -1,4 +1,4 @@
-import { PLAYER } from "../../../common/constants.ts";
+import { schoolTid } from "../../../common/college.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
 import {
@@ -62,10 +62,8 @@ const ownSchool = async (sid: number) => {
 	return s;
 };
 
-const schoolPlayers = async (sid: number) =>
-	(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).filter(
-		(p) => p.school?.sid === sid && p.school.year0 <= g.get("season"),
-	);
+const schoolPlayers = (sid: number) =>
+	idb.cache.players.indexGetAll("playersByTid", schoolTid(sid));
 
 // The roster page's buttons, for a school.
 export type SchoolLineupAction =

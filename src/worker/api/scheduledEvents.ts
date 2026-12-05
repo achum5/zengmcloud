@@ -1,6 +1,7 @@
 import fastDeepEqual from "fast-deep-equal";
 import { PHASE_TEXT, PLAYER } from "../../common/constants.ts";
 import { groupByUnique, orderBy } from "../../common/utils.ts";
+import { isSchoolTid } from "../../common/college.ts";
 import {
 	getScheduledEventPhases,
 	getTeamsBeforeScheduledEvent,
@@ -523,6 +524,8 @@ export const getPlayersForScheduledEvents = async () => {
 				info = `retired ${p.retiredYear}`;
 			} else if (p.tid === PLAYER.FREE_AGENT) {
 				info = "free agent";
+			} else if (isSchoolTid(p.tid)) {
+				info = helpers.getAbbrev(p.tid);
 			} else if (p.tid >= 0) {
 				info = teamInfoCache[p.tid]?.abbrev ?? "???";
 			} else {

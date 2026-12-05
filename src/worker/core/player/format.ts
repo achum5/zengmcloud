@@ -38,6 +38,7 @@ import {
 	isSchoolTid,
 	schoolTid,
 	statsRowsAt,
+	isCollegeTid,
 } from "../../../common/college.ts";
 import {
 	getContractSummary,
@@ -1716,10 +1717,9 @@ const processPlayer = (
 			options.level === "college" && p.school
 				? {
 						...p,
-						tid:
-							p.tid === PLAYER.COLLEGE
-								? schoolTid(p.school.sid)
-								: (p.stats.at(-1)?.tid ?? p.tid),
+						tid: isCollegeTid(p.tid)
+							? schoolTid(p.school.sid)
+							: (p.stats.at(-1)?.tid ?? p.tid),
 					}
 				: p;
 		processAttrs(output, pAttrs, options, abbrevsCache);

@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { collegePlayoffKey } from "../../common/collegePlayoffSeries.ts";
 import {
 	legacyRid,
@@ -158,6 +159,7 @@ const addPlayer = async (
 	p.pid = pid;
 	p.ratings.at(-1).season = SEASON;
 	p.school = { sid, year0 };
+	placeCollegePlayer(p, SEASON);
 	p.awards = [];
 	await idb.cache.players.put(p);
 	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };

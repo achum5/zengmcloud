@@ -27,7 +27,7 @@ import {
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { proCollege, proRatingsOnly } from "../util/proCollege.ts";
-import { isSchoolTid, schoolTid } from "../../common/college.ts";
+import { isSchoolTid, schoolTid, isCollegeTid } from "../../common/college.ts";
 import { collegeCareers } from "../core/collegeLevel/career.ts";
 import { NUM_GAMES as COLLEGE_SEASON_GAMES } from "../core/collegeLevel/schedule.ts";
 
@@ -1360,7 +1360,7 @@ export default defineView({
 				);
 
 				filter = busts
-					? (p) => p.tid !== PLAYER.COLLEGE && p.school?.stars === 5
+					? (p) => !isCollegeTid(p.tid) && p.school?.stars === 5
 					: (p) => (p.school?.stars ?? 0) <= 2;
 				getValue = (p) => {
 					const value = playerValue(p).value;

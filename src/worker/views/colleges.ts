@@ -1,3 +1,4 @@
+import { isCollegeTid } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { Player } from "../../common/types.ts";
@@ -11,7 +12,6 @@ import {
 } from "../util/processPlayersHallOfFame.ts";
 import { player } from "../core/index.ts";
 import { proCollege, proRatingsOnly } from "../util/proCollege.ts";
-import { PLAYER } from "../../common/constants.ts";
 import { collegeCareers } from "../core/collegeLevel/career.ts";
 
 type InfoTemp = {
@@ -51,7 +51,7 @@ const reducer = (
 		!college &&
 		type !== "college" &&
 		g.get("collegeLevel") &&
-		(p.tid === PLAYER.COLLEGE || (p.school && p.school.exit !== "draft"))
+		(isCollegeTid(p.tid) || (p.school && p.school.exit !== "draft"))
 	) {
 		return;
 	}
@@ -95,7 +95,7 @@ const reducer = (
 	const info = infos[name] as InfoTemp;
 	info.numPlayers += 1;
 	// (College: still in school.)
-	if (college ? p.tid === PLAYER.COLLEGE : p.tid >= 0) {
+	if (college ? isCollegeTid(p.tid) : p.tid >= 0) {
 		info.numActivePlayers += 1;
 	}
 	if (p.hof) {

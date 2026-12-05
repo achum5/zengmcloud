@@ -1,5 +1,5 @@
+import { placeCollegePlayer } from "./players.ts";
 import { homeState } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import {
 	RECRUIT_WANTS,
 	type Recruit,
@@ -32,6 +32,7 @@ import {
 	type SchoolCtx,
 } from "./recruiting.ts";
 import { nilBudgetOf, nilCommitted } from "./stay.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // THE TRANSFER PORTAL (stage 10)
 //
@@ -60,7 +61,7 @@ export const portalWeek = (round = g.get("collegePortalRound") ?? 0) =>
 
 // This offseason's portal players.
 export const getPortal = async () =>
-	(await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)).filter(
+	(await collegeLevelPlayers()).filter(
 		(p) => p.recruit?.transfer !== undefined,
 	);
 
@@ -119,9 +120,9 @@ export const openPortal = async (entrants: Player[]) => {
 	// of program that goes with it.
 	const everyone = [
 		...entrants,
-		...(
-			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-		).filter((p) => onRosterNextSeason(p) && p.school!.year0 <= season),
+		...(await collegeLevelPlayers()).filter(
+			(p) => onRosterNextSeason(p) && p.school!.year0 <= season,
+		),
 	].sort((a, b) => b.value - a.value);
 	const pctByPid = new Map(
 		everyone.map((p, i) => [p.pid, i / everyone.length]),
@@ -196,6 +197,8 @@ export const openPortal = async (entrants: Player[]) => {
 			transfer: { fromSid },
 		};
 		p.recruit = rec;
+		// Off his school's roster, in the portal.
+		placeCollegePlayer(p);
 		await idb.cache.players.put(p);
 	}
 

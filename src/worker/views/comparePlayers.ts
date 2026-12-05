@@ -25,7 +25,7 @@ import {
 	comparisonEntryExact,
 } from "../../common/coarsenRating.ts";
 import { player } from "../core/index.ts";
-import { schoolTid } from "../../common/college.ts";
+import { schoolTid, isCollegeTid } from "../../common/college.ts";
 import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
 import { getPlayerCollegeStats } from "../core/collegeLevel/read.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
@@ -522,7 +522,7 @@ export default defineView({
 					if (pidsToShow.has(p.pid)) {
 						continue;
 					}
-					if (p.tid === PLAYER.UNDRAFTED || p.tid === PLAYER.COLLEGE) {
+					if (p.tid === PLAYER.UNDRAFTED || isCollegeTid(p.tid)) {
 						continue;
 					}
 

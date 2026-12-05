@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -167,6 +168,7 @@ const addPlayer = async (pid: number, sid: number, gp: number, pts: number) => {
 	p.pid = pid;
 	p.ratings.at(-1).season = SEASON;
 	p.school = { sid, year0: SEASON - 1 };
+	placeCollegePlayer(p, SEASON);
 	await idb.cache.players.put(p);
 	const values: Record<string, number> = { gp };
 	for (const key of COLLEGE_BOX_STATS) {
@@ -335,6 +337,7 @@ test("advanced stats: PER and the rest on college lines, by the pro math over 40
 		} as any);
 		p.pid = pid;
 		p.school = { sid: pid <= 5 ? 0 : 1, year0: SEASON - 1 };
+		placeCollegePlayer(p, SEASON);
 		await idb.cache.players.put(p);
 		const values: Record<string, number> = { gp: 10 };
 		for (const [key, value] of Object.entries(totals)) {

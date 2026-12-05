@@ -1,5 +1,6 @@
 import { moveLegacySchoolHeadToHeads } from "../collegeLevel/headToHead.ts";
 import { moveLegacyCollegeTournaments } from "../collegeLevel/playoffSeries.ts";
+import { placeCollegePlayers } from "../collegeLevel/players.ts";
 import {
 	addLegacyCollegeRows,
 	isLegacyCollegeStatsRow,
@@ -2171,6 +2172,9 @@ const afterDBStream = async ({
 		// Tournaments kept on school rows and the live brackets (files before
 		// version 98): rows of playoffSeries.
 		await moveLegacyCollegeTournaments();
+		// College players kept at PLAYER.COLLEGE (files before version 100):
+		// under their schools' tids.
+		await placeCollegePlayers();
 	}
 
 	await finalizeActivePlayers({

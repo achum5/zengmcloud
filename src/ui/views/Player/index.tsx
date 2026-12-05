@@ -1,3 +1,4 @@
+import { isCollegeTid } from "../../../common/college.ts";
 import { DataTable } from "../../components/DataTable/index.tsx";
 import { dropdownOptions } from "../../hooks/useDropdownOptions.tsx";
 import Injuries from "./Injuries.tsx";
@@ -346,7 +347,7 @@ const Player2 = ({
 							"Awards",
 						],
 						// Still in school: his rows' teams are schools.
-						player.tid === PLAYER.COLLEGE
+						isCollegeTid(player.tid)
 							? { Team: { title: "School" } }
 							: undefined,
 					)}
@@ -458,7 +459,7 @@ const Player2 = ({
 				</div>
 				<div className="col-6 col-md-3">
 					{/* In college: his NIL where a pro's Salaries are. */}
-					{player.tid === PLAYER.COLLEGE ? null : (
+					{isCollegeTid(player.tid) ? null : (
 						<HideableSection title="Salaries">
 							<DataTable
 								className="datatable-negative-margin-top mb-3"
@@ -516,8 +517,7 @@ const Player2 = ({
 							/>
 						</HideableSection>
 					)}
-					{player.tid === PLAYER.COLLEGE ||
-					nilRows.some((row) => row.amount > 0) ? (
+					{isCollegeTid(player.tid) || nilRows.some((row) => row.amount > 0) ? (
 						<NilSection
 							pid={player.pid}
 							awards={player.awards}

@@ -1,7 +1,11 @@
 import { assert, beforeEach, test } from "vitest";
 import { putCollegeLine } from "../../../test/college/collegeLines.ts";
 import { PLAYER } from "../../../common/constants.ts";
-import { isCollegeEvent, schoolTid } from "../../../common/college.ts";
+import {
+	isCollegeEvent,
+	isSchoolTid,
+	schoolTid,
+} from "../../../common/college.ts";
 import { COLLEGE_BOX_STATS } from "../../../common/collegeTypes.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
@@ -29,6 +33,7 @@ import {
 	portalTick,
 } from "./portal.ts";
 import { collegeBoardAction } from "./actions.ts";
+import { collegeLevelPlayers } from "./players.ts";
 
 // Stay or leave and the transfer portal: about a third of returning
 // players leave, the stars at small programs most of all; a coach pays,
@@ -67,9 +72,7 @@ const setUp = async () => {
 	}
 	// A season played: the best eight on each roster get the minutes.
 	const bySid = Map.groupBy(
-		(
-			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-		).filter((p) => p.school),
+		(await collegeLevelPlayers()).filter((p) => p.school),
 		(p) => p.school!.sid,
 	);
 	for (const [sid, roster] of bySid) {
@@ -107,10 +110,7 @@ const setUp = async () => {
 // The college season ending, as collegeSeasonEnd does it (without the draft
 // and the high school class).
 const seasonEnd = async () => {
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (p.school && SEASON - p.school.year0 + 1 >= 4) {
 			p.school.exit = "graduated";
 			p.tid = PLAYER.RETIRED;
@@ -132,9 +132,9 @@ test(
 	{ timeout: 120_000 },
 	async () => {
 		const schools = await setUp();
-		const returningBefore = (
-			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-		).filter((p) => isReturning(p, SEASON));
+		const returningBefore = (await collegeLevelPlayers()).filter((p) =>
+			isReturning(p, SEASON),
+		);
 
 		await openStayOrLeave();
 		assert.strictEqual(g.get("collegeStayOpen"), SEASON);
@@ -170,7 +170,8 @@ test(
 			let n = 0;
 			for (const x of list) {
 				const p = (await idb.cache.players.get(x.pid))!;
-				if (p.tid === PLAYER.COLLEGE) {
+				if (isSchoolTid(p.tid)) {
+					assert.strictEqual(p.tid, schoolTid(p.school!.sid));
 					assert.include(p.school!.from ?? [], fromSid.get(x.pid));
 					total += prestigeOf.get(p.school!.sid)! - fromPrestige.get(x.pid)!;
 					n += 1;
@@ -215,9 +216,9 @@ test(
 		await collegeBoardAction({ type: "coach", sid: small.sid });
 		await openStayOrLeave();
 
-		const mine = (
-			await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-		).filter((p) => p.school?.sid === small.sid && isReturning(p, SEASON));
+		const mine = (await collegeLevelPlayers()).filter(
+			(p) => p.school?.sid === small.sid && isReturning(p, SEASON),
+		);
 		assert.isAbove(mine.length, 3);
 		for (const p of mine) {
 			assert.isDefined(p.stay);

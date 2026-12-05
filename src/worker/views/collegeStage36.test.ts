@@ -294,31 +294,31 @@ test("a meeting in this season's bracket has its score and box score", async () 
 	// (A tournament as a row, as the college level plays it.)
 	const rows = collegePlayoffRows(
 		{
-		season: SEASON,
-		nextGid: 0,
-		brackets: [
-			{
-				id: "conf-0",
-				kind: "confTourney",
-				name: "East Conference Tournament",
-				cid: 0,
-				rounds: [
-					[
-						{
-							slots: [
-								{ sid: 0, seed: 1 },
-								{ sid: 1, seed: 2 },
-							],
-							day: 60,
-							gid: 10_000_100,
-							winner: 1,
-							pts: [66, 70],
-						},
+			season: SEASON,
+			nextGid: 0,
+			brackets: [
+				{
+					id: "conf-0",
+					kind: "confTourney",
+					name: "East Conference Tournament",
+					cid: 0,
+					rounds: [
+						[
+							{
+								slots: [
+									{ sid: 0, seed: 1 },
+									{ sid: 1, seed: 2 },
+								],
+								day: 60,
+								gid: 10_000_100,
+								winner: 1,
+								pts: [66, 70],
+							},
+						],
 					],
-				],
-				champion: 1,
-			},
-		],
+					champion: 1,
+				},
+			],
 		} as any,
 		() => 0,
 	);

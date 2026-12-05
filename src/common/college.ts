@@ -1,4 +1,5 @@
 import { addDays, makeDate } from "./calendarDates.ts";
+import { PLAYER } from "./constants.ts";
 
 // Class years for college leagues. Players get five seasons in five years
 // (the NCAA's rule from 2027): freshman through fifth-year senior, no
@@ -365,6 +366,31 @@ export const SCHOOL_TID_OFFSET = 100000;
 export const isSchoolTid = (tid: number) => tid >= SCHOOL_TID_OFFSET;
 export const schoolTid = (sid: number) => SCHOOL_TID_OFFSET + sid;
 export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
+
+// WHERE A COLLEGE PLAYER IS SAVED (conversion step 8, Alex 12-05: "exactly
+// like BBGM"). A player on a school's roster has its tid, as a pro has his
+// team's: playersByTid of a school tid is its roster. Everyone else at the
+// college level is PLAYER.COLLEGE, the college's free agents: a high school
+// senior being recruited, a signee who hasn't enrolled yet (his freshman
+// season is next season), a transfer in the portal. Pro reads of the
+// players store never see school tids (db/Cache.ts), as with schools'
+// teamSeasons rows.
+export const isCollegeTid = (tid: number) =>
+	tid === PLAYER.COLLEGE || isSchoolTid(tid);
+
+export const collegeTidOf = (
+	p: {
+		school?: { sid: number; year0: number; exit?: string };
+		recruit?: unknown;
+	},
+	season: number,
+) =>
+	p.school &&
+	p.school.exit === undefined &&
+	!p.recruit &&
+	p.school.year0 <= season
+		? schoolTid(p.school.sid)
+		: PLAYER.COLLEGE;
 
 // A conference's schools in standings order: conference record first, as
 // college standings go (the college rule where BBGM's orderTeams has its

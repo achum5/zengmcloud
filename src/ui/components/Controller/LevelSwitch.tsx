@@ -4,12 +4,12 @@ import {
 	COLLEGE_SEEN_KEY,
 	isSchoolTid,
 	schoolTid,
+	isCollegeTid,
 } from "../../../common/college.ts";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { useViewData } from "../../util/viewManager.tsx";
-import { PLAYER } from "../../../common/constants.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 
@@ -62,7 +62,7 @@ const isCollegePage = (
 	// A player still in school (or a recruit) is on the college side, his
 	// page and his Edit Player page.
 	(idLoaded === "player" &&
-		(data.player as { tid?: number } | undefined)?.tid === PLAYER.COLLEGE) ||
+		isCollegeTid((data.player as { tid?: number } | undefined)?.tid ?? 0)) ||
 	(idLoaded === "customizePlayer" && data.college !== undefined) ||
 	data.type === "college" ||
 	data.college === true ||

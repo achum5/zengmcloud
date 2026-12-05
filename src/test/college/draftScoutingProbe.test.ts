@@ -8,6 +8,7 @@ import { season as seasonCore } from "../../worker/core/index.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
 import draftScouting from "../../worker/views/draftScouting.ts";
 import { conditions, createLeague } from "./proCollegeRun.ts";
+import { collegeLevelPlayers } from "../../worker/core/collegeLevel/players.ts";
 
 // Draft Scouting with a college level, in a league whose made-up classes
 // are marked real and replaced by college (collegeReplaceRealClasses): the
@@ -87,10 +88,7 @@ test.skipIf(!env.DRAFT_SCOUTING_PROBE)(
 			"playersByTid",
 			PLAYER.UNDRAFTED,
 		);
-		const college = await idb.cache.players.indexGetAll(
-			"playersByTid",
-			PLAYER.COLLEGE,
-		);
+		const college = await collegeLevelPlayers();
 		console.log(
 			`after turn-on: ${prospects.length} prospects (${prospects.filter((p) => p.real && !p.school).length} real kept, ${prospects.filter((p) => p.school).length} committed), ${college.length} college players (${college.filter((p) => p.real).length} real)`,
 		);

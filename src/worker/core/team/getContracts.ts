@@ -7,9 +7,9 @@ import {
 } from "../../../common/contracts.ts";
 import { getOwedContracts, getPayrollAmount } from "../contract/index.ts";
 import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
-import { PLAYER } from "../../../common/constants.ts";
 import g from "../../util/g.ts";
 import { nextSeasonNil } from "../collegeLevel/nilNext.ts";
+import { collegeLevelPlayers } from "../collegeLevel/players.ts";
 
 const getPlayerInfo = (p: Player) => {
 	const { pos, skills } = last(p.ratings);
@@ -41,10 +41,7 @@ const getContracts = async (tid: number): Promise<ContractInfo[]> => {
 		// next season).
 		const sid = sidOfTid(tid);
 		const season = g.get("season");
-		for (const p of await idb.cache.players.indexGetAll(
-			"playersByTid",
-			PLAYER.COLLEGE,
-		)) {
+		for (const p of await collegeLevelPlayers()) {
 			if (p.school?.sid !== sid || p.school.exit !== undefined || p.recruit) {
 				continue;
 			}

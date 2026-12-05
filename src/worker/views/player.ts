@@ -37,6 +37,8 @@ import {
 	collegeStatsRows,
 	schoolTid,
 	sidOfTid,
+	isCollegeTid,
+	isSchoolTid,
 } from "../../common/college.ts";
 import { getSchools } from "../core/collegeLevel/read.ts";
 import { defineView, keepType } from "../util/defineView.ts";
@@ -306,7 +308,7 @@ export const getCommon = async (
 	const retired = p.tid === PLAYER.RETIRED;
 
 	let teamName = "";
-	if (p.tid >= 0) {
+	if (p.tid >= 0 && !isSchoolTid(p.tid)) {
 		teamName = `${g.get("teamInfoCache")[p.tid]?.region} ${
 			g.get("teamInfoCache")[p.tid]?.name
 		}`;
@@ -645,7 +647,7 @@ export const getCommon = async (
 	}
 
 	// Being recruited out of high school on the college level.
-	if (p.tid === PLAYER.COLLEGE && !pRaw.school && pRaw.recruit) {
+	if (isCollegeTid(p.tid) && !pRaw.school && pRaw.recruit) {
 		const committed =
 			pRaw.recruit.committed === undefined
 				? undefined
@@ -657,7 +659,7 @@ export const getCommon = async (
 	}
 
 	// In school on the college level: his school, as a pro's team.
-	if (p.tid === PLAYER.COLLEGE && pRaw.school) {
+	if (isCollegeTid(p.tid) && pRaw.school) {
 		const school = g.get("schoolInfoCache")[pRaw.school.sid];
 		if (school) {
 			teamName = `${school.region} ${school.name}`;
@@ -835,7 +837,7 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 		nilRow(row.season, row.sid, row.nil);
 	}
 	if (
-		p.tid === PLAYER.COLLEGE &&
+		isCollegeTid(p.tid) &&
 		p.school.exit === undefined &&
 		!p.recruit?.transfer
 	) {
@@ -861,7 +863,7 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 	return {
 		nil,
 		current:
-			p.tid === PLAYER.COLLEGE && school
+			isCollegeTid(p.tid) && school
 				? {
 						sid: school.sid,
 						abbrev: school.abbrev,
@@ -876,7 +878,7 @@ export const playerCollege = async (p: Player, stats?: string[]) => {
 		rows,
 		// The school he played for last, once he's left (his College line).
 		lastSchool:
-			p.tid !== PLAYER.COLLEGE && collegeRows.length > 0
+			!isCollegeTid(p.tid) && collegeRows.length > 0
 				? (() => {
 						const sid = sidOfTid(collegeRows.at(-1)!.tid);
 						const s = schools.get(sid);

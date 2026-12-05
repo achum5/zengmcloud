@@ -14,6 +14,7 @@ import { portalOpen } from "../core/collegeLevel/portal.ts";
 import { adMove } from "../core/collegeLevel/athleticDirector.ts";
 import { ROSTER_MAX } from "../core/collegeLevel/recruiting.ts";
 import type { MoodTrait } from "../../common/types.ts";
+import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 
 // The Stay or Leave page (the Retention route on a pro league's college
 // level): the school you coach's returning players after the season, each
@@ -40,9 +41,7 @@ export const stayOrLeave = async () => {
 	}
 
 	const players = open
-		? (
-				await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-			).filter(
+		? (await collegeLevelPlayers()).filter(
 				(p) => p.school?.sid === school.sid && isReturning(p, season) && p.stay,
 			)
 		: [];

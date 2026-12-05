@@ -7,6 +7,7 @@ import { idb } from "../index.ts";
 import { MergedStore, type Exclusive, type Query } from "./engine.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { collegeYear0Range } from "../../core/collegeLevel/stats.ts";
+import { collegeLevelPlayers } from "../../core/collegeLevel/players.ts";
 
 export type PlayersSelector = Exclusive<
 	| { pids: readonly number[] }
@@ -52,9 +53,7 @@ export const getCollegeSeasonPlayers = async (season: number) => {
 		return withLines;
 	}
 	const have = new Set(withLines.map((p) => p.pid));
-	const atSchools = (
-		await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
-	).filter(
+	const atSchools = (await collegeLevelPlayers()).filter(
 		(p) =>
 			p.school !== undefined && p.school.year0 <= season && !have.has(p.pid),
 	);
@@ -186,12 +185,21 @@ const shouldUseActiveSeasonIndex = (statsTid: number | undefined) => {
 	return 5 * numTeams <= numSeasons;
 };
 
+// The cache's players, schools' rosters too, for the selectors college
+// pages use (the cache's getAll is the pros': SCHOOL PLAYERS in Cache.ts).
+const everyoneInCache = () => idb.cache.players.getAllWithSchools();
+
 class PlayersStore extends MergedStore<"players", PlayersSelector> {
 	protected override toQuery(
 		selector: PlayersSelector | undefined,
 	): Query<Player> | undefined {
 		if (selector === undefined) {
-			return undefined;
+			// The whole store: everyone in the cache too, schools' rosters
+			// included.
+			return {
+				fromDb: () => idb.league.transaction("players").store.iterate(),
+				fromCache: everyoneInCache,
+			};
 		}
 
 		if (selector.pids !== undefined) {
@@ -246,7 +254,9 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 						.transaction("players")
 						.store.index("tid")
 						.iterate(PLAYER.RETIRED),
-				matches: (p) => p.tid === PLAYER.RETIRED || p.tid >= PLAYER.FREE_AGENT,
+				matches: (p) =>
+					p.tid === PLAYER.RETIRED ||
+					(p.tid >= PLAYER.FREE_AGENT && !isSchoolTid(p.tid)),
 			};
 		}
 
@@ -271,6 +281,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 							.transaction("players")
 							.store.index("statsTids")
 							.iterate(statsTid),
+					fromCache: everyoneInCache,
 					matches: (p) =>
 						p.stats.some(
 							(row) => row.tid === statsTid && row.season === activeSeason,
@@ -298,6 +309,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 						.transaction("players")
 						.store.index("school.year0")
 						.iterate(IDBKeyRange.bound(min, max)),
+				fromCache: everyoneInCache,
 				matches: (p) =>
 					p.school !== undefined &&
 					p.stats.some((row) => row.season === season && isSchoolTid(row.tid)),
@@ -311,6 +323,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 						.transaction("players")
 						.store.index("school.year0")
 						.iterate(),
+				fromCache: everyoneInCache,
 				matches: (p) => p.school !== undefined,
 			};
 		}
@@ -323,6 +336,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 						.transaction("players")
 						.store.index("statsTids")
 						.iterate(statsTid),
+				fromCache: isSchoolTid(statsTid) ? everyoneInCache : undefined,
 				matches: (p) => p.statsTids.includes(statsTid),
 			};
 		}
@@ -354,6 +368,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 				// undefined for key returns all of the players with noteBool, since the ones without noteBool are not included in this index
 				fromDb: () =>
 					idb.league.transaction("players").store.index("noteBool").iterate(),
+				fromCache: everyoneInCache,
 				matches: (p) => p.noteBool === 1,
 			};
 		}
@@ -363,6 +378,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 				// undefined for key returns all of the players with watch, since the ones without watch are not included in this index
 				fromDb: () =>
 					idb.league.transaction("players").store.index("watch").iterate(),
+				fromCache: everyoneInCache,
 				matches: (p) => p.watch !== undefined,
 			};
 		}

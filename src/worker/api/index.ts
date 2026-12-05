@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { playThroughCalendar } from "../core/game/classicDays.ts";
 import { getTeamDay, getTeamDayScene } from "../util/teamDay.ts";
 import {
@@ -4996,7 +4997,7 @@ const reorderDraftDrag = async (sortedDpids: number[]) => {
 
 const reorderRosterDrag = async (sortedPids: number[]) => {
 	const first = await idb.cache.players.get(sortedPids[0]!);
-	if (first?.tid === PLAYER.COLLEGE) {
+	if (first && isSchoolTid(first.tid)) {
 		await schoolLineupAction({ type: "order", pids: sortedPids });
 		await toUI("realtimeUpdate", [["playerMovement"]]);
 		return;
@@ -6895,7 +6896,7 @@ const updatePlayingTime = async ({
 	if (!p) {
 		throw new Error("Invalid pid");
 	}
-	if (p.tid === PLAYER.COLLEGE) {
+	if (isSchoolTid(p.tid)) {
 		await schoolLineupAction({ type: "playingTime", pid, ptModifier });
 		await toUI("realtimeUpdate", [["playerMovement"]]);
 		return;
@@ -8096,6 +8097,12 @@ const upsertCustomizedPlayer = async (
 				await idb.cache.players.put(conflict);
 			}
 		}
+	}
+
+	// A college player is saved under his school's tid when he's on its
+	// roster (the form names the college level PLAYER.COLLEGE).
+	if (inCollege) {
+		placeCollegePlayer(p as Player);
 	}
 
 	// Save to database, adding pid if it doesn't already exist

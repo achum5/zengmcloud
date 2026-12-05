@@ -1,6 +1,6 @@
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import { PHASE, PLAYER } from "../../common/constants.ts";
+import { PHASE } from "../../common/constants.ts";
 import { isSchoolTid, schoolTid, sidOfTid } from "../../common/college.ts";
 import type { Player } from "../../common/types.ts";
 import { rosterOf } from "../util/rosterOf.ts";
@@ -15,6 +15,7 @@ import { defineView } from "../util/defineView.ts";
 import { getTeamOvrOverride } from "../util/delayedTeamOvrs.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { collegeLevelOn } from "../core/collegeLevel/season.ts";
+import { collegeLevelPlayers } from "../core/collegeLevel/players.ts";
 
 export const getTeamOvr = async (tid: number) => {
 	const playersAll = await idb.cache.players.indexGetAll("playersByTid", tid);
@@ -34,10 +35,7 @@ export const getTeamOvr = async (tid: number) => {
 const signedRecruits = async () => {
 	const season = g.get("season");
 	const bySchool = new Map<number, Player[]>();
-	for (const p of await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.COLLEGE,
-	)) {
+	for (const p of await collegeLevelPlayers()) {
 		if (p.school && p.school.exit === undefined && p.school.year0 > season) {
 			const tid = schoolTid(p.school.sid);
 			bySchool.set(tid, [...(bySchool.get(tid) ?? []), p]);

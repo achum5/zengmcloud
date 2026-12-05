@@ -7,6 +7,7 @@ import {
 	COLLEGE_GID_MIN,
 	isCollegeGid,
 	isSchoolTid,
+	SCHOOL_TID_OFFSET,
 } from "../../common/college.ts";
 import { collegePlayoffKeyRange } from "../../common/collegePlayoffSeries.ts";
 import { idb } from "./index.ts";
@@ -184,6 +185,16 @@ const keyNamesSchool = (index: Index, key: unknown) => {
 	const tid = key[pos];
 	return typeof tid === "number" && isSchoolTid(tid);
 };
+
+// SCHOOL PLAYERS (the college level): a player on a school's roster has its
+// school tid (common/college.ts collegeTidOf), as a pro has his team's. The
+// cache keeps them with the other players (get, put, getAllByKey and
+// merged reads by pid reach them), but pro reads that don't name a school
+// leave them out, as pro code expects only teams' players: getAll, and a
+// playersByTid range that doesn't start at a school tid ([0, Infinity] is
+// the pro teams' players). playersByTid of a school tid is its roster;
+// [SCHOOL_TID_OFFSET, Infinity] every school's. getAllSchools reads them,
+// getAllWithSchools everyone.
 
 export const NUM_PRIOR_SEASONS_TEAM_SEASONS = 2;
 
@@ -413,14 +424,14 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		getData: async (tx) => {
 			const store = tx.objectStore("players");
 
-			// Non-retired players
+			// Non-retired players, schools' rosters too (SCHOOL PLAYERS)
 			const players1 = await store
 				.index("tid")
 				.getAll(IDBKeyRange.lowerBound(PLAYER.UNDRAFTED));
 			const players2 = await store
 				.index("tid")
 				.getAll(PLAYER.UNDRAFTED_FANTASY_TEMP);
-			// The college level's players (collegeLevel/).
+			// The college level's players between schools (collegeLevel/).
 			const players3 = await store.index("tid").getAll(PLAYER.COLLEGE);
 			const players = players1.concat(players2, players3);
 
@@ -626,11 +637,23 @@ export class StoreAPI<
 
 	// teamSeasons and teamStats: the schools' rows, which getAll and
 	// getAllByKey leave out (see SCHOOL in Cache.ts).
+	// players: those on schools' rosters (see SCHOOL PLAYERS in Cache.ts).
 	getAllSchools(): Promise<Output[]> {
+		if (this.store === "players") {
+			return this.cache._getPlayers("schools");
+		}
 		if (!isSchoolRowStore(this.store)) {
 			throw new Error(`No school rows in "${this.store}"`);
 		}
 		return this.cache._getAllSchools(this.store);
+	}
+
+	// players: everyone, pros and those on schools' rosters.
+	getAllWithSchools(): Promise<Output[]> {
+		if (this.store !== "players") {
+			throw new Error(`Only players have getAllWithSchools`);
+		}
+		return this.cache._getPlayers("everyone");
 	}
 
 	schoolsByKey(): Promise<Record<ID, Output>> {
@@ -1406,7 +1429,22 @@ class Cache {
 	async _getAll(store: Store): Promise<any[]> {
 		await this._waitForStatus("full");
 		this._noteReads(store, this._data[store]);
+		if (store === "players") {
+			return Object.values(this._data.players).filter(
+				(p: any) => !isSchoolTid(p.tid),
+			);
+		}
 		return Object.values(this._data[store]);
+	}
+
+	// Players on schools' rosters (SCHOOL PLAYERS above), or everyone.
+	async _getPlayers(which: "schools" | "everyone"): Promise<any[]> {
+		await this._waitForStatus("full");
+		this._noteReads("players", this._data.players);
+		const players = Object.values(this._data.players);
+		return which === "everyone"
+			? players
+			: players.filter((p: any) => isSchoolTid(p.tid));
 	}
 
 	async _getAllByKey(store: Store): Promise<Record<number | string, any>> {
@@ -1489,7 +1527,17 @@ class Cache {
 			return [];
 		}
 
-		const [min, max] = key;
+		const [min, maxAsked] = key;
+		// A pro range of tids (one that doesn't start at a school) stops
+		// short of the schools' players (see SCHOOL PLAYERS).
+		const max =
+			index === "playersByTid" &&
+			typeof min === "number" &&
+			!isSchoolTid(min) &&
+			typeof maxAsked === "number" &&
+			isSchoolTid(maxAsked)
+				? SCHOOL_TID_OFFSET - 1
+				: maxAsked;
 		const matches: { keyParsed: unknown; keyString: string }[] = [];
 
 		for (const keyString of Object.keys(this._indexes[indexName])) {

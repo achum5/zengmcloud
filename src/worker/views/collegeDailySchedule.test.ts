@@ -1,3 +1,4 @@
+import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import type { CollegeScheduleGame } from "../../common/collegeTypes.ts";
 import {
 	legacyRid,
@@ -273,6 +274,7 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 		p.ratings.at(-1).season = SEASON;
 		p.pid = pid;
 		p.school = { sid, year0: SEASON };
+		placeCollegePlayer(p, SEASON);
 		await idb.cache.players.put(p);
 	}
 	// Still out with what he got hurt with.
@@ -282,6 +284,7 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 	} as any);
 	hurt.pid = 102;
 	hurt.school = { sid: 2, year0: SEASON };
+	placeCollegePlayer(hurt, SEASON);
 	hurt.injury = { type: "Sprained Ankle", gamesRemaining: 4 };
 	await idb.cache.players.put(hurt);
 
