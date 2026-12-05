@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1023,
+		date: "2026-12-04",
+		text: "3D games: the player who ends up with an offensive rebound now drifts in toward the basket as the shot goes up, the way real crashers do, instead of waiting out by the three-point line. Fewer rebounds get tipped all the way out to the perimeter, and long offensive rebounds are about as common as in the NBA.",
+	},
+	{
 		n: 1022,
 		date: "2026-12-04",
 		text: "3D games: the crowd no longer moves as one block. Each fan gets up, waves and claps at his own moment and his own pace, so a big home basket ripples through the seats instead of everyone flipping at once. Fans in the visitors' colors now stand and cheer for their own team's big plays and stay seated for the home team's.",
