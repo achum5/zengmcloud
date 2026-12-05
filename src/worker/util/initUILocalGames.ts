@@ -7,6 +7,7 @@ import { updateTickerItems } from "./updateTickerItems.ts";
 import { hideLiveResults } from "./liveSpoilers.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import { nationalTagsPlayed } from "../views/nationalBroadcast.ts";
+import { collegeOnlySid, schoolBarGames } from "../core/collegeLevel/topBar.ts";
 
 export const initUILocalGames = async ({
 	freshTicker = false,
@@ -16,6 +17,14 @@ export const initUILocalGames = async ({
 	freshTicker?: boolean;
 } = {}) => {
 	const userTid = g.get("userTid");
+
+	// A college-only league: the coach's school's games (see topBar.ts).
+	const sid = collegeOnlySid();
+	if (sid !== undefined) {
+		await toUI("updateLocal", [{ games: await schoolBarGames(sid) }]);
+		await updateTickerItems({ fresh: freshTicker });
+		return;
+	}
 
 	// Start with completed games
 	const games: LocalStateUI["games"] = (

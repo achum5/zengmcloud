@@ -90,20 +90,30 @@ export const LeagueTopBar = memo(() => {
 	const {
 		calendarDate,
 		calendarOpeningNight,
+		collegeLevel,
 		games,
 		lid,
 		liveGameInProgress,
 		mpLiveGames,
 		showLeagueTopBar,
+		spectator,
+		userSid,
 	} = useLocal([
 		"calendarDate",
 		"calendarOpeningNight",
+		"collegeLevel",
 		"games",
 		"lid",
 		"liveGameInProgress",
 		"mpLiveGames",
 		"showLeagueTopBar",
+		"spectator",
+		"userSid",
 	]);
+
+	// A college-only league's bar is the school's games, and the day buttons
+	// open the pro league's days, so they stay off.
+	const collegeOnly = collegeLevel && spectator && userSid !== undefined;
 
 	// (A league mate's game being played live: as it stands.)
 	const liveOf = (game: BarGame) =>
@@ -224,7 +234,9 @@ export const LeagueTopBar = memo(() => {
 							small
 						/>
 					))}
-					{games2.length > 0 ? <DayButtons height={56} /> : null}
+					{games2.length > 0 && !collegeOnly ? (
+						<DayButtons height={56} />
+					) : null}
 				</div>
 			</div>
 		);

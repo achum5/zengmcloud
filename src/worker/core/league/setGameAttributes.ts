@@ -186,7 +186,12 @@ const setGameAttributes = async (
 		await updateMetaDifficulty(g.get("difficulty"));
 	}
 
-	if (toUpdate.has("userTid")) {
+	if (
+		toUpdate.has("userTid") ||
+		// (A college-only league's bar is the coach's school's games.)
+		toUpdate.has("userSid") ||
+		toUpdate.has("spectator")
+	) {
 		await initUILocalGames();
 	}
 

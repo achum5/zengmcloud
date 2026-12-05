@@ -7,6 +7,10 @@ import { nationalTags } from "../views/nationalBroadcast.ts";
 import g from "./g.ts";
 import { toUI } from "./toUI.ts";
 import { getLiveGate } from "./liveGameGate.ts";
+import {
+	collegeOnlySid,
+	schoolNextBarGame,
+} from "../core/collegeLevel/topBar.ts";
 
 // How many nights past today the top bar shows on the NBA calendar.
 const TOP_BAR_NIGHTS_AHEAD = 5;
@@ -53,6 +57,12 @@ export const getOneUpcomingGame = async (): Promise<
 export const getUpcomingGamesForUI = async (): Promise<
 	LocalStateUI["games"]
 > => {
+	// (A college-only league's bar is the coach's school's - topBar.ts.)
+	const sid = collegeOnlySid();
+	if (sid !== undefined) {
+		const next = await schoolNextBarGame(sid);
+		return next ? [next] : [];
+	}
 	const next = await getOneUpcomingGame();
 	const userTid = g.get("userTid");
 	const schedule = await idb.cache.schedule.getAll();

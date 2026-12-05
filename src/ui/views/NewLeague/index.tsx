@@ -771,7 +771,6 @@ const NewLeague = (props: View<"newLeague">) => {
 
 	const importing = props.lid !== undefined;
 
-
 	const [state, dispatch] = useReducer(
 		reducer,
 		props,
@@ -876,9 +875,14 @@ const NewLeague = (props: View<"newLeague">) => {
 		const prev = Number(safeLocalStorage.getItem("prevSchoolSid"));
 		return schools.some((s) => s.sid === prev)
 			? prev
-			: (schools.length > 0 ? choice(schools).sid : 0);
+			: schools.length > 0
+				? choice(schools).sid
+				: 0;
 	});
 	const [proTeam, setProTeam] = useState(false);
+	// (Real players with college start in the preseason, when the schools
+	// arrive.)
+	const realPhase = college ? PHASE.PRESEASON : state.phase;
 
 	let title: string;
 	if (importing) {
@@ -948,7 +952,7 @@ const NewLeague = (props: View<"newLeague">) => {
 				getLeagueOptions = {
 					type: "real",
 					season: state.season,
-					phase: state.phase,
+					phase: realPhase,
 					randomDebuts:
 						settings.randomization === "debuts" ||
 						settings.randomization === "debutsKeepCurrent" ||
@@ -972,7 +976,9 @@ const NewLeague = (props: View<"newLeague">) => {
 			safeLocalStorage.setItem("prevTeamRegionName", teamRegionName);
 			if (state.customize === "real") {
 				safeLocalStorage.setItem("prevSeason", String(state.season));
-				safeLocalStorage.setItem("prevPhase", String(state.phase));
+				if (!college) {
+					safeLocalStorage.setItem("prevPhase", String(state.phase));
+				}
 			}
 
 			// If undefined, it's random players, so make this true to not trigger this logic downstream
@@ -1343,7 +1349,7 @@ const NewLeague = (props: View<"newLeague">) => {
 	];
 	let invalidSeasonPhaseMessage: string | undefined;
 	if (
-		state.phase > PHASE.PLAYOFFS &&
+		realPhase > PHASE.PLAYOFFS &&
 		bannedExpansionSeasons.includes(state.season)
 	) {
 		invalidSeasonPhaseMessage =
@@ -1352,7 +1358,7 @@ const NewLeague = (props: View<"newLeague">) => {
 	if (
 		REAL_PLAYERS_INFO &&
 		state.season === REAL_PLAYERS_INFO.MAX_SEASON &&
-		state.phase > REAL_PLAYERS_INFO.MAX_PHASE
+		realPhase > REAL_PLAYERS_INFO.MAX_PHASE
 	) {
 		invalidSeasonPhaseMessage = `Sorry, I'm not allowed to share the results of the ${REAL_PLAYERS_INFO.MAX_SEASON} ${
 			REAL_PLAYERS_INFO.MAX_PHASE === PHASE.PRESEASON
@@ -1547,7 +1553,7 @@ const NewLeague = (props: View<"newLeague">) => {
 													{
 														type: "real",
 														season: Number.parseInt(value),
-														phase: value2,
+														phase: college ? PHASE.PRESEASON : value2,
 														randomDebuts:
 															effectiveSettings.randomization === "debuts" ||
 															effectiveSettings.randomization ===
@@ -1585,14 +1591,18 @@ const NewLeague = (props: View<"newLeague">) => {
 												"2003",
 												`${REAL_PLAYERS_INFO!.MAX_SEASON}`,
 											]}
-											value2={state.phase}
+											value2={realPhase}
 											values2={phases}
-											onNewValue2={(phase) => {
-												dispatch({
-													type: "setPhase",
-													phase,
-												});
-											}}
+											onNewValue2={
+												college
+													? undefined
+													: (phase) => {
+															dispatch({
+																type: "setPhase",
+																phase,
+															});
+														}
+											}
 										/>
 										{invalidSeasonPhaseMessage ? (
 											<div className="text-danger mt-1">
@@ -1768,7 +1778,8 @@ const NewLeague = (props: View<"newLeague">) => {
 										Random
 									</button>
 								</div>
-								{college && !proTeam ? null : !effectiveSettings.equalizeRegions ? (
+								{college &&
+								!proTeam ? null : !effectiveSettings.equalizeRegions ? (
 									<PopText
 										className="text-body-secondary"
 										tid={state.tid}
@@ -1925,7 +1936,8 @@ const NewLeague = (props: View<"newLeague">) => {
 						{props.type === "custom" ||
 						props.type === "real" ||
 						props.type === "legends" ||
-						props.type === "crossEra" ? (
+						props.type === "crossEra" ||
+						(college && REAL_PLAYERS_INFO) ? (
 							<div
 								className={clsx(
 									"col-sm-6 order-first order-sm-last mb-3 mb-sm-0",
@@ -2025,6 +2037,41 @@ const NewLeague = (props: View<"newLeague">) => {
 												</li>
 											</ul>
 										</>
+									) : null}
+									{college ? (
+										<div
+											className="card-body"
+											style={{ marginBottom: "-1rem" }}
+										>
+											<h2 className="card-title">Customize</h2>
+											<div className="mb-3">
+												<select
+													className="form-select"
+													onChange={(event) => {
+														const newCustomize = event.target.value as any;
+														dispatch({
+															type: "setCustomize",
+															customize: newCustomize,
+														});
+														if (newCustomize === "default") {
+															dispatch({
+																type: "clearLeagueFile",
+																defaultSettings: props.defaultSettings,
+															});
+														}
+													}}
+													value={state.customize}
+												>
+													<option value="default">
+														Random players and teams
+													</option>
+													<option value="real">Real players and teams</option>
+													{REAL_PLAYERS_INFO?.legends ? (
+														<option value="legends">Legends</option>
+													) : null}
+												</select>
+											</div>
+										</div>
 									) : null}
 									{props.type === "custom" ? (
 										<div

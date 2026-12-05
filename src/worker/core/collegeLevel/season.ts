@@ -54,6 +54,7 @@ import {
 	splitLeavers,
 } from "./draftClass.ts";
 import { openStayOrLeave, resolveStayOrLeave } from "./stay.ts";
+import { refreshSchoolBar } from "./topBar.ts";
 import { closePortal, leaveCollege, openPortal, portalTick } from "./portal.ts";
 
 // The college season, driven by the pro one: schools' rows and the schedule
@@ -182,6 +183,7 @@ export const startCollegeSeason = async () => {
 	await league.setGameAttributes({ collegeProDays: Math.max(1, proDays) });
 	await preseasonPoll();
 	await startRecruitingClass();
+	await refreshSchoolBar();
 };
 
 // Plays every college game on or before this calendar day, a college day at
@@ -251,6 +253,7 @@ export const collegeDayTick = async (conditions?: Conditions) => {
 	const later = await playThrough(lastDay);
 	await pollTick(lastDay);
 	await recruitingTick(lastDay);
+	await refreshSchoolBar();
 	if (conditions?.hostID !== undefined && daysLeft > 0 && later.length > 0) {
 		const t0 = performance.now();
 		let nextDay = Infinity;
@@ -276,6 +279,7 @@ export const finishCollegeRegularSeason = async () => {
 	await recruitingTick(REGULAR_SEASON_LAST_DAY);
 	await gradeSeasons(g.get("season"));
 	await openStayOrLeave();
+	await refreshSchoolBar();
 };
 
 // Each pro offseason phase (the draft, after it, re-signing, free agency):

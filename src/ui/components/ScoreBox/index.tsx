@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { PHASE } from "../../../common/constants.ts";
 import { helpers } from "../../util/helpers.ts";
 import { local, useLocal } from "../../util/local.ts";
-import { displaySeed, pollRank } from "../../../common/college.ts";
+import { displaySeed, pollRank, schoolTid } from "../../../common/college.ts";
 import React, { memo, type ReactNode } from "react";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { getGameSpread } from "../../../common/getGameSpread.ts";
@@ -141,6 +141,7 @@ export const ScoreBox = memo(
 			quarterLength,
 			season,
 			teamInfoCache,
+			userSid,
 			userTid,
 		} = useLocal([
 			"challengeNoRatings",
@@ -153,8 +154,13 @@ export const ScoreBox = memo(
 			"quarterLength",
 			"season",
 			"teamInfoCache",
+			"userSid",
 			"userTid",
 		]);
+
+		// The user's team, or on the college level the school they coach.
+		const isUser = (tid: number) =>
+			tid === userTid || (userSid !== undefined && tid === schoolTid(userSid));
 
 		const winner = getWinner(game.teams);
 
@@ -198,8 +204,7 @@ export const ScoreBox = memo(
 			game.teams[0].ovr !== undefined &&
 			game.teams[1].ovr !== undefined;
 
-		const userInGame =
-			userTid === game.teams[0].tid || userTid === game.teams[1].tid;
+		const userInGame = isUser(game.teams[0].tid) || isUser(game.teams[1].tid);
 
 		let spreads: [string | undefined, string | undefined] | undefined;
 		if (
@@ -343,7 +348,7 @@ export const ScoreBox = memo(
 							if (winner !== undefined) {
 								if (winner === i) {
 									if (userInGame) {
-										if (t.tid === userTid) {
+										if (isUser(t.tid)) {
 											scoreClass = "alert-success";
 										} else {
 											scoreClass = "alert-danger";
@@ -353,7 +358,7 @@ export const ScoreBox = memo(
 									if (game.forceWin !== undefined) {
 										scoreClassForceWin = "alert-god-mode";
 									}
-								} else if (winner === -1 && userInGame && t.tid === userTid) {
+								} else if (winner === -1 && userInGame && isUser(t.tid)) {
 									// Tie
 									scoreClass = "alert-warning";
 
@@ -393,7 +398,7 @@ export const ScoreBox = memo(
 
 							// For @MikeHoudini on Discord
 							const userTeamClass =
-								t.tid === userTid && final ? "user-team" : undefined;
+								isUser(t.tid) && final ? "user-team" : undefined;
 
 							const rowPlayer = rowPlayers[i];
 							const p = rowPlayer?.p;
@@ -561,7 +566,7 @@ export const ScoreBox = memo(
 															"game_log",
 															allStarGame
 																? "special"
-																: `${teamInfoCache[t.tid]?.abbrev}_${t.tid}`,
+																: `${t.branding?.abbrev ?? teamInfoCache[t.tid]?.abbrev}_${t.tid}`,
 															gameSeason,
 															game.gid,
 														])}

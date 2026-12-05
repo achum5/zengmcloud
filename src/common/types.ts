@@ -1862,6 +1862,15 @@ export type Options = {
 type LocalStateUIGameTeam = {
 	ovr?: number;
 	tid: number;
+	// A school on a college-only league's bar (collegeLevel/topBar.ts): its
+	// name and logo, and its Top 25 rank.
+	branding?: {
+		region: string;
+		name: string;
+		abbrev: string;
+		imgURL?: string;
+	};
+	rank?: number;
 	playoffs?: {
 		seed: number;
 		won: number;

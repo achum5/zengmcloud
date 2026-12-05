@@ -17,6 +17,7 @@ import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts"
 import { encodeOnFloor, encodeShifts } from "../../util/gameShifts.ts";
 import { encodeShiftSecs, encodeTimeline } from "../../util/gameTimeline.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
+import { collegeOnlySid } from "../collegeLevel/topBar.ts";
 
 const allStarMVP = async (
 	game: Game,
@@ -606,9 +607,11 @@ const writeGameStats = async (
 
 	let gameToUi: LocalStateUI["games"][number] | undefined;
 	if (
-		results.team[0].id === g.get("userTid") ||
-		results.team[1].id === g.get("userTid") ||
-		allStarGame
+		(results.team[0].id === g.get("userTid") ||
+			results.team[1].id === g.get("userTid") ||
+			allStarGame) &&
+		// (A college-only league's bar is the coach's school's - topBar.ts.)
+		collegeOnlySid() === undefined
 	) {
 		gameToUi = {
 			date: results.date,
