@@ -1,9 +1,9 @@
 import { schoolTid } from "../../common/college.ts";
+import { getCollegeLine } from "../core/collegeLevel/read.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { last } from "../../common/utils.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import {
 	isReturning,
 	nilBudgetOf,
@@ -76,8 +76,8 @@ export const stayOrLeave = async () => {
 	for (const p of players.sort((a, b) => b.value - a.value)) {
 		const stay = p.stay!;
 		const ratings = last(p.ratings);
-		const statsRow = await idb.cache.collegeStats.get(`${season}-${p.pid}`);
-		const stats = statsRow ? decodeStatsRow(statsRow) : undefined;
+		const statsRow = await getCollegeLine(p.pid, season);
+		const stats = statsRow ? statsRow : undefined;
 		const gp = stats?.gp ?? 0;
 		const per = (x: number) => (gp > 0 ? x / gp : 0);
 		const from = p.school!.from?.at(-1);

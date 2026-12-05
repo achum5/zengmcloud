@@ -320,8 +320,8 @@ const Player2 = ({
 						...player,
 						stats: college.rows as any,
 						careerStats: college.career as any,
-						careerStatsPlayoffs: { gp: 0 } as any,
-						careerStatsCombined: college.career as any,
+						careerStatsPlayoffs: college.careerPlayoffs as any,
+						careerStatsCombined: college.careerCombined as any,
 					}}
 					leaders={{}}
 				/>

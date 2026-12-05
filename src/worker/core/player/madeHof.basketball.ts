@@ -1,4 +1,5 @@
 import { g, helpers } from "../../util/index.ts";
+import { proStatsRows } from "../../../common/college.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 
 /**
@@ -14,7 +15,7 @@ const madeHof = (p: PlayerWithoutKey): boolean => {
 	let earliestSeason = Infinity;
 
 	// Average together WS and EWA
-	const winShares = p.stats.map((ps) => {
+	const winShares = proStatsRows(p.stats).map((ps) => {
 		let sum = 0;
 
 		if (typeof ps.dws === "number") {

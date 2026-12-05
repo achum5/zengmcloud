@@ -901,7 +901,10 @@ export default defineView({
 			}
 
 			// His college seasons' ratings rows: his school, as a pro's team.
-			const college = await playerCollege(topStuff.pRaw);
+			const college = await playerCollege(
+				topStuff.pRaw,
+				getPlayerProfileStats() as string[],
+			);
 			if (college) {
 				const bySeason = new Map(college.rows.map((row) => [row.season, row]));
 				// (This season before his first game: the school he's at now.)

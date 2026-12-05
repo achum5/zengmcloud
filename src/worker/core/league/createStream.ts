@@ -1,4 +1,9 @@
 import {
+	addLegacyCollegeRows,
+	isLegacyCollegeStatsRow,
+} from "../collegeLevel/stats.ts";
+import type { LegacyCollegeStatsRow } from "../../../common/collegeTypes.ts";
+import {
 	isLegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../../common/collegeBox.ts";
@@ -473,7 +478,14 @@ type ExtraFromStream = {
 	legacyReleasedPlayers: LegacyReleasedPlayer[];
 
 	teamHasRosterOrder: Set<number>;
+
+	// From league files before college stat lines went into the players' own
+	// stats (version 92): the old college stats store's rows.
+	legacyCollegeStats: LegacyCollegeStatsRow[];
 };
+
+// Not a store anymore, but can be in old league files
+const LEGACY_COLLEGE_STATS = "collegeStats" as LeagueDBStoreNames;
 
 // Not a store anymore, but can be in old league files
 const LEGACY_RELEASED_PLAYERS = "releasedPlayers" as LeagueDBStoreNames;
@@ -498,6 +510,7 @@ const getSaveToDB = ({
 		hasEvents: false,
 		legacyReleasedPlayers: [],
 		teamHasRosterOrder: new Set(),
+		legacyCollegeStats: [],
 	};
 
 	let currentScheduleGid = maxGid ?? -1;
@@ -563,6 +576,13 @@ const getSaveToDB = ({
 		// College games from before they were saved as pro games (version 91).
 		if (key === "collegeGames" && isLegacyCollegeGame(value)) {
 			value = proGameOfLegacy(value);
+		}
+
+		if (key === LEGACY_COLLEGE_STATS) {
+			if (keptKeys.has("players") && isLegacyCollegeStatsRow(value)) {
+				extraFromStream.legacyCollegeStats.push(value);
+			}
+			return;
 		}
 
 		if (key === LEGACY_RELEASED_PLAYERS) {
@@ -1312,6 +1332,24 @@ const applyLegacyReleasedPlayersToPlayers = async (
 	}
 };
 
+// Old league files' college stat lines (their own store before version 92)
+// into the players' own stats, as rows with their schools' tids.
+const applyLegacyCollegeStats = async (rows: LegacyCollegeStatsRow[]) => {
+	for (const [pid, olds] of Map.groupBy(rows, (row) => row.pid)) {
+		const cached = await idb.cache.players.get(pid);
+		if (cached) {
+			addLegacyCollegeRows(cached, olds);
+			await idb.cache.players.put(cached);
+			continue;
+		}
+		const p = await idb.league.get("players", pid);
+		if (p) {
+			addLegacyCollegeRows(p, olds);
+			await idb.league.put("players", p);
+		}
+	}
+};
+
 // Players on a team who don't have a contract yet, like random players, sign their contract demand. Except unsigned draft picks, who will sign during the re-signing phase.
 const finalizeContract = (p: PlayerWithoutKey, phase: Phase) => {
 	const rookieContract = !!(p as any).rookieContract;
@@ -2031,6 +2069,10 @@ const afterDBStream = async ({
 		await applyRealBalls(await getMetaAttribute("realBall"), (x) =>
 			league.setGameAttributes(x),
 		);
+	}
+
+	if (extraFromStream.legacyCollegeStats.length > 0) {
+		await applyLegacyCollegeStats(extraFromStream.legacyCollegeStats);
 	}
 
 	await finalizeActivePlayers({

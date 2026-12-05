@@ -2,12 +2,8 @@ import { RATINGS } from "../../common/constants.ts";
 import { getNumericStat } from "../../common/statValue.ts";
 import type { PlayerStatType } from "../../common/types.ts";
 import { getCollegePlayers } from "./collegePlayers.ts";
-import {
-	collegePlayerStats,
-	collegeTeamStats,
-	seasonStatRows,
-	totalsOf,
-} from "./collegeStats.ts";
+import { collegeSeasonPlayerStats } from "./playerStats.ts";
+import { collegeTeamStats, seasonStatRows, totalsOf } from "./collegeStats.ts";
 import { collegePerOfRows } from "./collegeShared.ts";
 
 // The college level on the pro Rating, Player Stat and Team Stat
@@ -47,11 +43,7 @@ export const collegeStatType = (statType: string): PlayerStatType =>
 
 export const collegeStatDists = async (season: number, statType: string) => {
 	const type = collegeStatType(statType);
-	const { players } = await collegePlayerStats({
-		season,
-		statType: type,
-		tid: undefined,
-	});
+	const players = await collegeSeasonPlayerStats(season, type);
 	const statRows = await seasonStatRows(season);
 	const perOf = collegePerOfRows(statRows);
 	const perByPid = new Map<number, number>();

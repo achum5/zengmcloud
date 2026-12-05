@@ -1,9 +1,9 @@
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
-import { decodeStatsRow } from "../../../common/collegeBox.ts";
 import type {
-	CollegeStatsRow,
+	CollegeLine,
 	SchoolSeason,
 } from "../../../common/collegeTypes.ts";
+import { getCollegeSeasonLines } from "./read.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type {
 	Award,
@@ -24,7 +24,7 @@ import { logAward } from "./events.ts";
 // the pro awards store's shape (the winners' tids are their schools'), and on
 // the winners' own award lists under names no pro award has.
 
-type StatLine = ReturnType<typeof decodeStatsRow>;
+type StatLine = CollegeLine;
 
 // College stat lines have no advanced stats to vote on, so: value is a
 // player's efficiency (PER, college average 15) above a replacement level
@@ -194,16 +194,8 @@ const teams = (
 const pct = (won: number, lost: number) =>
 	won + lost > 0 ? won / (won + lost) : 0;
 
-// Rows of a season's stat lines: the cache holds this season's, the
-// database the earlier ones.
-const statRows = async (season: number): Promise<CollegeStatsRow[]> =>
-	season === g.get("season")
-		? idb.cache.collegeStats.getAll()
-		: idb.league.getAllFromIndex(
-				"collegeStats",
-				"season, sid",
-				IDBKeyRange.bound([season], [season, Infinity]),
-			);
+// A season's college lines (collegeLevel/stats.ts).
+const statRows = (season: number) => getCollegeSeasonLines(season);
 
 // Everyone who played this season, scored for every award.
 export const collegeAwardCandidates = async (
@@ -212,7 +204,7 @@ export const collegeAwardCandidates = async (
 ) => {
 	const rows = await statRows(season);
 	const prevRows = new Map(
-		(await statRows(season - 1)).map((row) => [row.pid, decodeStatsRow(row)]),
+		(await statRows(season - 1)).map((row) => [row.pid, row]),
 	);
 	const ssBySid = new Map(schoolSeasons.map((ss) => [ss.sid, ss]));
 	const tiers = new Map(
@@ -228,7 +220,7 @@ export const collegeAwardCandidates = async (
 		}
 	}
 
-	const lines = rows.map(decodeStatsRow);
+	const lines = rows;
 	let effSum = 0;
 	let minSum = 0;
 	for (const s of lines) {

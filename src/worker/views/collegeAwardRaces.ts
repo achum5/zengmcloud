@@ -1,5 +1,5 @@
 import { schoolTid, sidOfTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
+import { getCollegeLine } from "../core/collegeLevel/read.ts";
 import type {
 	Award,
 	AwardInfoIndividual,
@@ -52,13 +52,11 @@ const prevSeasonLines = async (season: number, pids: number[]) => {
 	const out = new Map<number, Record<string, number>>();
 	const perOf = await collegePerOf(season - 1);
 	for (const pid of pids) {
-		const row =
-			(await idb.cache.collegeStats.get(`${season - 1}-${pid}`)) ??
-			(await idb.league.get("collegeStats", `${season - 1}-${pid}`));
+		const row = await getCollegeLine(pid, season - 1);
 		if (!row) {
 			continue;
 		}
-		const s = decodeStatsRow(row);
+		const s = row;
 		const gp = Math.max(1, s.gp);
 		out.set(pid, {
 			pts: s.pts / gp,

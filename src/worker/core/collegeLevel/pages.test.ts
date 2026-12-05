@@ -14,7 +14,7 @@ import { player } from "../index.ts";
 import { getPlayerCollegeStats, getSchoolGames } from "./read.ts";
 import { finalPoll, pollTick, preseasonPoll } from "./polls.ts";
 import { schoolSeasonRid } from "./season.ts";
-import { newCollegeStatsRow } from "./sim.ts";
+import { putCollegeLine } from "../../../test/college/collegeLines.ts";
 import { makeSchools } from "./setup.ts";
 
 // What the college pages read: a school's games and a player's stat lines,
@@ -126,9 +126,20 @@ test("a school's games come from disk and the cache, its season only, in order",
 });
 
 test("a player's college stat lines come from disk and the cache", async () => {
-	await idb.league.put("collegeStats", newCollegeStatsRow(SEASON - 1, 7, 2));
-	await idb.cache.collegeStats.put(newCollegeStatsRow(SEASON, 7, 2));
-	await idb.cache.collegeStats.put(newCollegeStatsRow(SEASON, 8, 2));
+	for (const pid of [7, 8]) {
+		const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0);
+		p.pid = pid;
+		p.school = { sid: 2, year0: SEASON - 1 };
+		await idb.cache.players.put(p);
+	}
+	await putCollegeLine({
+		pid: 7,
+		sid: 2,
+		season: SEASON - 1,
+		values: { gp: 1 },
+	});
+	await putCollegeLine({ pid: 7, sid: 2, season: SEASON, values: { gp: 1 } });
+	await putCollegeLine({ pid: 8, sid: 2, season: SEASON, values: { gp: 1 } });
 
 	const rows = await getPlayerCollegeStats(7);
 	assert.deepStrictEqual(

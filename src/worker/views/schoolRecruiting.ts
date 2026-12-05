@@ -1,6 +1,6 @@
 import { homeState, schoolTid } from "../../common/college.ts";
+import { getCollegeLine } from "../core/collegeLevel/read.ts";
 
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import {
 	RECRUIT_WANTS,
 	type RecruitPriority,
@@ -222,8 +222,8 @@ export const schoolRecruiting = async () => {
 
 		let stats;
 		if (portal) {
-			const row = await idb.cache.collegeStats.get(`${season}-${p.pid}`);
-			const line = row ? decodeStatsRow(row) : undefined;
+			const row = await getCollegeLine(p.pid, season);
+			const line = row ? row : undefined;
 			const gp = line?.gp ?? 0;
 			const per = (x: number) => (gp > 0 ? x / gp : 0);
 			stats = {

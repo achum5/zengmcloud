@@ -55,7 +55,7 @@ import type {
 import type {
 	CollegeGame,
 	CollegeScheduleGame,
-	CollegeStatsRow,
+	LegacyCollegeStatsRow,
 	School,
 	SchoolSeason,
 } from "../../common/collegeTypes.ts";
@@ -75,6 +75,10 @@ import {
 	isLegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
+import {
+	addLegacyCollegeRows,
+	isLegacyCollegeStatsRow,
+} from "../core/collegeLevel/stats.ts";
 
 export interface LeagueDB extends DBSchema {
 	allStars: {
@@ -162,14 +166,6 @@ export interface LeagueDB extends DBSchema {
 			noteBool: 1;
 		};
 	};
-	collegeStats: {
-		key: string;
-		value: CollegeStatsRow;
-		indexes: {
-			pid: number;
-			"season, sid": [number, number];
-		};
-	};
 	// Each college season's awards (collegeLevel/awards.ts), keyed by season,
 	// in the shape of the pro awards store's rows (school tids).
 	collegeAwards: {
@@ -241,6 +237,7 @@ export interface LeagueDB extends DBSchema {
 			// College players who retired without reaching the pros: the
 			// season each dies (collegeLevel/deaths.ts). Only they have it.
 			"school.deathYear": number;
+			"school.year0": number;
 			noteBool: 1;
 			owedByTids: number;
 			srID: string;
@@ -750,6 +747,7 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	playerStore.createIndex("watch", "watch");
 	createOwedByTidsIndex(playerStore);
 	playerStore.createIndex("school.deathYear", "school.deathYear");
+	createSchoolYear0Index(playerStore);
 	teamSeasonsStore.createIndex("season, tid", ["season", "tid"], {
 		unique: true,
 	});
@@ -879,15 +877,15 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	createSchoolGamesIndexes(collegeGamesStore);
 	createCollegeDayIndex(collegeGamesStore);
 	createCollegeNoteIndexes(schoolSeasonsStore, collegeGamesStore);
-	const collegeStatsStore = db.createObjectStore("collegeStats", {
-		keyPath: "rid",
-	});
-	collegeStatsStore.createIndex("pid", "pid", { unique: false });
-	collegeStatsStore.createIndex("season, sid", ["season", "sid"], {
-		unique: false,
-	});
 	createCollegeAwardsStore(db);
 	createCollegeFeatsStore(db);
+};
+
+// Players who played (or will play) college ball, by freshman season.
+const createSchoolYear0Index = (
+	playerStore: IDBPObjectStore<LeagueDB, any, "players", "versionchange">,
+) => {
+	playerStore.createIndex("school.year0", "school.year0");
 };
 
 // Only players who are still owed money by a team that released them have owedByTids, so this index is only those, which is what payroll needs
@@ -2111,6 +2109,26 @@ const migrate = async ({
 			if (isLegacyCollegeGame(cursor.value)) {
 				await cursor.update(proGameOfLegacy(cursor.value));
 			}
+		}
+	}
+
+	// College stat lines saved as pro stats rows in the players' own stats
+	// (collegeLevel/stats.ts), not a store of their own; who played college
+	// ball in a season found by his freshman season.
+	if (oldVersion < 92) {
+		const playersStore = transaction.objectStore("players");
+		createSchoolYear0Index(playersStore);
+		if (oldVersion >= 83) {
+			const oldStore = transaction.objectStore("collegeStats" as any);
+			const rows = (await oldStore.getAll()) as LegacyCollegeStatsRow[];
+			for (const [pid, olds] of Map.groupBy(rows, (row) => row.pid)) {
+				const p = await playersStore.get(pid);
+				if (p) {
+					addLegacyCollegeRows(p, olds.filter(isLegacyCollegeStatsRow));
+					await playersStore.put(p);
+				}
+			}
+			db.deleteObjectStore("collegeStats" as any);
 		}
 	}
 

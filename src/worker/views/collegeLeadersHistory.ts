@@ -1,7 +1,7 @@
 import { schoolTid, sidOfTid } from "../../common/college.ts";
 import {
 	COLLEGE_BOX_STATS,
-	type CollegeStatsRow,
+	type CollegeLine,
 } from "../../common/collegeTypes.ts";
 import type { Player, PlayerStatType } from "../../common/types.ts";
 import { range } from "../../common/utils.ts";
@@ -11,14 +11,10 @@ import { g } from "../util/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
 import { collegePerOfRows } from "./collegeShared.ts";
+import { schoolGpOf, seasonStatRows, totalsOf } from "./collegeStats.ts";
 import {
+	COLLEGE_LEADER_STATS,
 	collegeRequirementFactors,
-	LEADER_STATS,
-	schoolGpOf,
-	seasonStatRows,
-	totalsOf,
-} from "./collegeStats.ts";
-import {
 	getCategoriesAndStats,
 	leadersAddFirstNameShort,
 	playerMeetsCategoryRequirements,
@@ -32,7 +28,9 @@ import {
 
 const NUM_LEADERS = 10;
 
-// The stats the college has leader boards for, in the pro order.
+// The stats the college has leader boards for, in the pro order (PER worked
+// out from the lines here).
+const LEADER_STATS = new Set([...COLLEGE_LEADER_STATS, "per"]);
 export const collegeLeaderStats = () =>
 	getCategoriesAndStats()
 		.categories.map((cat) => cat.stat)
@@ -42,7 +40,7 @@ type Entry = { pid: number; stat: number };
 
 type SeasonData = {
 	season: number;
-	rows: CollegeStatsRow[];
+	rows: CollegeLine[];
 	schoolGp: Map<number, number>;
 	maxGp: number;
 	perOf: ReturnType<typeof collegePerOfRows>;
@@ -273,7 +271,7 @@ export const collegeLeadersProgressive = async ({
 
 			// His career through this season.
 			const career = careers.get(row.pid) ?? {
-				totals: { gp: 0, ba: 0 },
+				totals: { gp: 0, ba: 0 } as Record<string, number>,
 				perMin: 0,
 				sid: row.sid,
 			};

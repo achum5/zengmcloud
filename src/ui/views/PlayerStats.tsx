@@ -68,9 +68,8 @@ export const formatStatGameHigh = (
 	return helpers.roundStat(ps[stat], stat, statType === "totals");
 };
 
-// The college level shows box score stats: no advanced tables or season
-// types.
-const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
+// The college level shows box score stats: no advanced tables yet (school
+// seasons have no team stats to work them out from).
 
 const PlayerStats = ({
 	college,
@@ -122,9 +121,9 @@ const PlayerStats = ({
 					key: "playoffs",
 					// And each playoff series the team played, on its own.
 					options: college
-						? COLLEGE_PLAYOFFS
+						? dropdownOptions.playoffsCombined
 						: [...dropdownOptions.playoffsCombined, ...seriesOptions],
-					value: college ? "college" : playoffs,
+					value: playoffs,
 				},
 			],
 			view: "playerStats",

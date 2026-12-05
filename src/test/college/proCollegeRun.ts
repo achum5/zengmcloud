@@ -1,4 +1,5 @@
 import { PHASE, PLAYER } from "../../common/constants.ts";
+import { getCollegeSeasonLines } from "../../worker/core/collegeLevel/read.ts";
 import {
 	league,
 	phase,
@@ -13,7 +14,6 @@ import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
 import type { Conditions, Player } from "../../common/types.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { sidOfTid } from "../../common/college.ts";
 
 // The pro + college probe's league and seasons, shared by the Node probe
@@ -395,11 +395,9 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		Math.round((10 * xs.reduce((a, b) => a + b, 0)) / Math.max(1, xs.length)) /
 		10;
 	const ovrs = players.map((p) => p.ratings.at(-1)!.ovr).sort((a, b) => b - a);
-	const statsRows = (await idb.cache.collegeStats.getAll()).filter(
-		(row) => row.season === seasonNum,
-	);
+	const statsRows = await getCollegeSeasonLines(seasonNum);
 	const tot = { fg: 0, fga: 0, tp: 0, tpa: 0, ft: 0, fta: 0, pts: 0 };
-	const rows = statsRows.map(decodeStatsRow);
+	const rows = statsRows;
 	for (const row of rows) {
 		for (const key of Object.keys(tot) as (keyof typeof tot)[]) {
 			tot[key] += row[key];

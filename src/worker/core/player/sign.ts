@@ -12,7 +12,7 @@ import fuzzRating from "./fuzzRating.ts";
 import genJerseyNumber from "./genJerseyNumber.ts";
 import setJerseyNumber from "./setJerseyNumber.ts";
 import { coarsenRating } from "../../../common/coarsenRating.ts";
-import { collegeFinalSeason } from "../../../common/college.ts";
+import { collegeFinalSeason, proStatsRows } from "../../../common/college.ts";
 import { revertBefore } from "./revertSnapshot.ts";
 import { addContract, createContract } from "../contract/index.ts";
 import {
@@ -89,7 +89,8 @@ const sign = async (
 		revert.negotiationTid = negotiation.tid;
 	}
 	const isRookie =
-		p.stats.length === 0 &&
+		// (College lines aren't pro seasons.)
+		proStatsRows(p.stats).length === 0 &&
 		p.draft.year === g.get("season") &&
 		p.draft.tid === tid;
 

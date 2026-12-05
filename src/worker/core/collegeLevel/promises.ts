@@ -1,6 +1,6 @@
 import { schoolTid } from "../../../common/college.ts";
+import { getCollegeLine } from "./read.ts";
 import type { CollegePromise } from "../../../common/college.ts";
-import { decodeStatsRow } from "../../../common/collegeBox.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
@@ -29,11 +29,11 @@ export const promiseTrust = (s: Pick<School, "promiseTrust"> | undefined) =>
 	s?.promiseTrust ?? 1;
 
 export const promiseLine = async (pid: number, season: number) => {
-	const row = await idb.cache.collegeStats.get(`${season}-${pid}`);
+	const row = await getCollegeLine(pid, season);
 	if (!row) {
 		return { gp: 0, gs: 0, mpg: 0 };
 	}
-	const s = decodeStatsRow(row);
+	const s = row;
 	return { gp: s.gp, gs: s.gs, mpg: s.gp > 0 ? s.min / s.gp : 0 };
 };
 

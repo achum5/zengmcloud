@@ -1,6 +1,6 @@
 import { schoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
+import type { CollegeLine } from "../../common/collegeTypes.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
@@ -58,7 +58,7 @@ export const schoolSeasonPlayers = async (
 	titleSeasons: Set<number>,
 	markSid: number | undefined,
 ) => {
-	type Line = ReturnType<typeof decodeStatsRow> & { per: number };
+	type Line = CollegeLine & { per: number };
 	const linesByPid = new Map<number, Line[]>();
 	for (const { sid, season } of schoolSeasons) {
 		const rows = await getSchoolStats(sid, season);
@@ -67,7 +67,7 @@ export const schoolSeasonPlayers = async (
 		}
 		const perOf = await collegePerOf(season);
 		for (const row of rows) {
-			const line = decodeStatsRow(row);
+			const line = row;
 			if (line.gp <= 0) {
 				continue;
 			}

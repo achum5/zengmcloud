@@ -403,3 +403,32 @@ export const schoolInfoCacheOf = (
 // Device-local (localStorage): this device has had a league with the college
 // level, so Global Settings shows School Info (LevelSwitch.tsx).
 export const COLLEGE_SEEN_KEY = "collegeLevelSeen";
+
+// A college stat line is a row in the player's own stats (p.stats, as BBGM
+// saves a pro's), its tid his school's. Pro code that adds up a career or
+// reads "his latest row" reads the pro rows; the college pages read the
+// school rows. (Same array back when he has no school rows.)
+export type StatsLevel = "pro" | "college";
+export const statsRowsAt = <T extends { tid: number }>(
+	rows: T[],
+	level: StatsLevel = "pro",
+): T[] => {
+	if (level === "pro" && !rows.some((row) => isSchoolTid(row.tid))) {
+		return rows;
+	}
+	return rows.filter((row) => isSchoolTid(row.tid) === (level === "college"));
+};
+export const proStatsRows = <T extends { tid: number }>(rows: T[]) =>
+	statsRowsAt(rows, "pro");
+export const collegeStatsRows = <T extends { tid: number }>(rows: T[]) =>
+	statsRowsAt(rows, "college");
+
+// The player with only one level's rows in p.stats (the same player back
+// when nothing is taken out).
+export const atLevel = <P extends { stats: { tid: number }[] }>(
+	p: P,
+	level: StatsLevel = "pro",
+): P => {
+	const stats = statsRowsAt(p.stats, level);
+	return stats === p.stats ? p : { ...p, stats };
+};

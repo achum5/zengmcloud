@@ -24,7 +24,8 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { validateStatType } from "../util/processInputs.ts";
-import { collegeLeaders } from "./collegeStats.ts";
+import { atLevel, schoolTid, type StatsLevel } from "../../common/college.ts";
+import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
 
 const processInputs = (params: RouteParams<"leaders">) => {
 	let season: "career" | "all" | number;
@@ -566,14 +567,105 @@ export class GamesPlayedCache {
 	}
 }
 
+// THE COLLEGE LEVEL's leader boards (the same page on college lines).
+
+// The boards college lines have numbers for (no advanced stats yet: school
+// seasons have no team stats to work them out from).
+export const COLLEGE_LEADER_STATS = new Set([
+	"pts",
+	"trb",
+	"ast",
+	"fg",
+	"fga",
+	"fgp",
+	"tp",
+	"tpa",
+	"tpp",
+	"ft",
+	"fta",
+	"ftp",
+	"blk",
+	"stl",
+	"min",
+]);
+
+// A college game is two 20 minute halves; a regular season about 31 games.
+const COLLEGE_GAME_LENGTH = 40;
+const COLLEGE_SEASON_GAMES = 31;
+
+// Qualifying as the pros do, scaled to 40 minute games and the schools'
+// games played.
+export const collegeRequirementFactors = () => ({
+	factor: Math.sqrt(
+		COLLEGE_GAME_LENGTH /
+			(defaultGameAttributes.numPeriods * defaultGameAttributes.quarterLength),
+	),
+	minFactor: 1,
+	numGames: defaultGameAttributes.numGames[0]!.value,
+});
+
+// Each school's games played, from its school seasons: postseason games are
+// the ones in its postseason head-to-head.
+class CollegeGamesPlayedCache extends GamesPlayedCache {
+	override async loadSeasons(seasons: number[], playoffs: boolean) {
+		for (const season of seasons) {
+			const cache: Record<number, number> = {};
+			for (const ss of await getSchoolSeasons(season)) {
+				let post = 0;
+				for (const row of Object.values(ss.h2hPost ?? {})) {
+					post += (row[0] ?? 0) + (row[1] ?? 0);
+				}
+				cache[schoolTid(ss.sid)] = playoffs ? post : ss.gp - post;
+			}
+			if (playoffs) {
+				this.playoffsCache[season] = cache;
+			} else {
+				this.regularSeasonCache[season] = cache;
+			}
+		}
+	}
+
+	override get(
+		season: number,
+		type: "regularSeason" | "playoffs" | "combined",
+		tid: number,
+		career: boolean,
+	): number {
+		if (type === "combined") {
+			return (
+				this.get(season, "regularSeason", tid, career) +
+				this.get(season, "playoffs", tid, career)
+			);
+		}
+		if (career) {
+			// Four college seasons' worth (two postseason runs of six).
+			return type === "playoffs" ? 12 : COLLEGE_SEASON_GAMES * 4;
+		}
+		const cache =
+			type === "playoffs"
+				? this.playoffsCache[season]
+				: this.regularSeasonCache[season];
+		return cache?.[tid] ?? (type === "playoffs" ? 1 : COLLEGE_SEASON_GAMES);
+	}
+}
+
 // cb runs inside an IndexedDB transaction, so it must be synchronous
 export const iterateAllPlayersWithStats = async (
 	season: number | "all" | "career",
 	cb: (p: Player, season: number | "career") => void,
+	// College lines (school rows) rather than pro rows.
+	level: StatsLevel = "pro",
 ) => {
 	await idb.merged.players.forEach(
-		typeof season === "number" ? getActiveSeasonSelector(season) : undefined,
-		(p) => {
+		level === "college"
+			? typeof season === "number"
+				? { collegeSeason: season }
+				: { collegePlayers: true }
+			: typeof season === "number"
+				? getActiveSeasonSelector(season)
+				: undefined,
+		(pRaw) => {
+			const p = atLevel(pRaw, level);
 			if (season === "all") {
 				const seasons = new Set(p.stats.map((row) => row.season));
 				for (const season of seasons) {
@@ -758,15 +850,14 @@ export default defineView({
 			inputs.college !== prevInputs?.college ||
 			inputs.statType !== prevInputs?.statType
 		) {
-			if (inputs.college) {
-				return (await collegeLeaders({
-					season:
-						typeof inputs.season === "number" ? inputs.season : g.get("season"),
-					statType: inputs.statType,
-				})) as never;
-			}
-
-			const { categories, stats } = getCategoriesAndStats();
+			// The college level: the same leader boards on the players' college
+			// lines (the rows in their stats with a school's tid), the ones they
+			// have numbers for.
+			const level = inputs.college ? ("college" as const) : ("pro" as const);
+			const { categories: allCategories, stats } = getCategoriesAndStats();
+			const categories = inputs.college
+				? allCategories.filter((cat) => COLLEGE_LEADER_STATS.has(cat.stat))
+				: allCategories;
 
 			const outputCategories = categories.map((category) => ({
 				titleOverride: category.titleOverride,
@@ -775,8 +866,12 @@ export default defineView({
 			}));
 
 			// Load all gameslayedCache seasons ahead of time, so we don't make IndexedDB transaction auto commit if doing this dynamically in iterateAllPlayers
-			const gamesPlayedCache = new GamesPlayedCache();
-			const requirementFactors = getCategoryRequirementFactors();
+			const gamesPlayedCache = inputs.college
+				? new CollegeGamesPlayedCache()
+				: new GamesPlayedCache();
+			const requirementFactors = inputs.college
+				? collegeRequirementFactors()
+				: getCategoryRequirementFactors();
 			let seasons: number[];
 			if (inputs.season === "career") {
 				// Nothing to cache
@@ -821,6 +916,7 @@ export default defineView({
 				mergeStats: "totOnly",
 				statType: inputs.statType,
 				liveShown,
+				level,
 			} as const;
 
 			// Load abbrevs ahead of time, so there is no database access while iterating over players, which would make the IndexedDB transaction auto commit. For a single season, only load abbrevs for that season. Otherwise, the career options (with no season) load abbrevs for every season, which are shared by the career formatter and all the single season formatters.
@@ -843,6 +939,7 @@ export default defineView({
 						mergeStats: "totOnly",
 						statType: inputs.statType,
 						liveShown,
+						level,
 					},
 					abbrevs,
 				);
@@ -913,86 +1010,94 @@ export default defineView({
 				};
 			};
 
-			await iterateAllPlayersWithStats(inputs.season, (pRaw, season) => {
-				const info = getPlayerInfo(pRaw, season);
-				if (!info) {
-					return;
-				}
-				const { p, playerStats, skills, getTeamAndPos } = info;
-
-				for (const [cat, outputCat] of Iterator.zip(
-					[categories, outputCategories],
-					{ mode: "strict" },
-				)) {
-					const value = playerStats[cat.stat];
-					if (typeof value !== "number") {
-						// value should only be undefined in historical data before certain stats were tracked. Leader categories are all numeric stats
-						continue;
+			await iterateAllPlayersWithStats(
+				inputs.season,
+				(pRaw, season) => {
+					const info = getPlayerInfo(pRaw, season);
+					if (!info) {
+						return;
 					}
-					const lastValue = outputCat.leaders.at(-1)?.stat;
-					if (
-						lastValue !== undefined &&
-						outputCat.leaders.length >= NUM_LEADERS &&
-						((cat.sortAscending && value > lastValue) ||
-							(!cat.sortAscending && value < lastValue))
-					) {
-						// Value is not good enough for the top 10
-						continue;
-					}
+					const { p, playerStats, skills, getTeamAndPos } = info;
 
-					const pass = playerMeetsCategoryRequirements({
-						career: season === "career",
-						cat,
-						gamesPlayedCache,
-						requirementFactors,
-						p,
-						playerStats,
-						seasonType: inputs.playoffs,
-						season: season === "career" ? g.get("season") : season,
-						statType: inputs.statType,
-					});
+					for (const [cat, outputCat] of Iterator.zip(
+						[categories, outputCategories],
+						{ mode: "strict" },
+					)) {
+						const value = playerStats[cat.stat];
+						if (typeof value !== "number") {
+							// value should only be undefined in historical data before certain stats were tracked. Leader categories are all numeric stats
+							continue;
+						}
+						const lastValue = outputCat.leaders.at(-1)?.stat;
+						if (
+							lastValue !== undefined &&
+							outputCat.leaders.length >= NUM_LEADERS &&
+							((cat.sortAscending && value > lastValue) ||
+								(!cat.sortAscending && value < lastValue))
+						) {
+							// Value is not good enough for the top 10
+							continue;
+						}
 
-					if (pass) {
-						// Players can appear multiple times if looking at all seasons
-						const key = inputs.season === "all" ? `${p.pid}|${season}` : p.pid;
+						const pass = playerMeetsCategoryRequirements({
+							career: season === "career",
+							cat,
+							gamesPlayedCache,
+							requirementFactors,
+							p,
+							playerStats,
+							seasonType: inputs.playoffs,
+							season: season === "career" ? g.get("season") : season,
+							statType: inputs.statType,
+						});
 
-						const { abbrev, pos, tid } = getTeamAndPos();
+						if (pass) {
+							// Players can appear multiple times if looking at all seasons
+							const key =
+								inputs.season === "all" ? `${p.pid}|${season}` : p.pid;
 
-						const userTid =
-							season !== "career" ? g.get("userTid", season) : g.get("userTid");
+							const { abbrev, pos, tid } = getTeamAndPos();
 
-						const leader = {
-							abbrev,
-							hof: p.hof,
-							injury: p.injury,
-							jerseyNumber: p.jerseyNumber,
-							key,
-							firstName: p.firstName,
-							lastName: p.lastName,
-							pid: p.pid,
-							pos,
-							retiredYear: p.retiredYear,
-							season:
-								inputs.season === "all" && season !== "career"
-									? season
-									: undefined,
-							stat: value,
-							skills,
-							tid,
-							userTeam: userTid === tid,
-							watch: p.watch,
-						};
+							const userTid = inputs.college
+								? schoolTid(g.get("userSid") ?? -1)
+								: season !== "career"
+									? g.get("userTid", season)
+									: g.get("userTid");
 
-						outputCat.leaders = outputCat.leaders.slice(0, NUM_LEADERS - 1);
-						outputCat.leaders.push(leader);
-						if (cat.sortAscending) {
-							outputCat.leaders.sort((a, b) => a.stat - b.stat);
-						} else {
-							outputCat.leaders.sort((a, b) => b.stat - a.stat);
+							const leader = {
+								abbrev,
+								hof: p.hof,
+								injury: p.injury,
+								jerseyNumber: p.jerseyNumber,
+								key,
+								firstName: p.firstName,
+								lastName: p.lastName,
+								pid: p.pid,
+								pos,
+								retiredYear: p.retiredYear,
+								season:
+									inputs.season === "all" && season !== "career"
+										? season
+										: undefined,
+								stat: value,
+								skills,
+								tid,
+								userTeam: userTid === tid,
+								watch: p.watch,
+							};
+
+							outputCat.leaders = outputCat.leaders.slice(0, NUM_LEADERS - 1);
+							outputCat.leaders.push(leader);
+							if (cat.sortAscending) {
+								outputCat.leaders.sort((a, b) => a.stat - b.stat);
+							} else {
+								outputCat.leaders.sort((a, b) => b.stat - a.stat);
+							}
 						}
 					}
-				}
-			});
+				},
+				level,
+			);
 
 			const highlightActiveAndHOF =
 				inputs.season === "career" ||
@@ -1001,8 +1106,8 @@ export default defineView({
 
 			return {
 				categories: leadersAddFirstNameShort(outputCategories),
-				college: false,
-				highlightActiveAndHOF,
+				college: inputs.college,
+				highlightActiveAndHOF: highlightActiveAndHOF && !inputs.college,
 				playoffs: inputs.playoffs,
 				season: inputs.season,
 				statType: inputs.statType,

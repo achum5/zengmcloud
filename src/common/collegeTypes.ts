@@ -243,9 +243,9 @@ export type CollegeScheduleGame = {
 	neutralSite?: boolean;
 };
 
-// Player stat lines are kept compact - about 5,000 a season, kept forever
-// - as rows of numbers in a fixed order (CollegeStatsRow). Read them with
-// collegeBox.ts (decodeStatsRow).
+// The box score stats a college line (CollegeLine) shows; old saves kept
+// player lines as rows of these numbers in this order
+// (LegacyCollegeStatsRow).
 export const COLLEGE_BOX_STATS = [
 	"gs",
 	"min",
@@ -284,19 +284,27 @@ export type CollegeGame = Game & {
 	day: number;
 };
 
-// One season of a player's college stats (regular season and postseason
-// together, like a college stat line). A store of its own rather than on the
-// player, so a night of college games rewrites small rows, not whole players.
-// Keyed by `${season}-${pid}` (see SchoolSeason).
-export type CollegeStatsRow = {
+// A college stat line IS A PRO STATS ROW on the player (p.stats, tid = his
+// school's), written with the pro writer's math (collegeLevel/stats.ts).
+// The college-only pages read a season's line in this shape: regular season
+// and postseason added up, box score stats only (collegeLevel/stats.ts
+// collegeLinesOf).
+export type CollegeLine = Record<CollegeBoxStat, number> & {
+	pid: number;
+	season: number;
+	sid: number;
+	tid: number;
+	gp: number;
+};
+
+// College stat lines from before 12-05 (league database version 92): one
+// compact row of COLLEGE_BOX_STATS a season, postseason included.
+export type LegacyCollegeStatsRow = {
 	rid: string;
 	pid: number;
 	season: number;
 	sid: number;
 	gp: number;
-	// COLLEGE_BOX_STATS totals, in order (compact, like box scores: about
-	// 5,000 rows a season, kept forever). Read with collegeBox.ts
-	// (decodeStatsRow).
 	stats: number[];
 };
 

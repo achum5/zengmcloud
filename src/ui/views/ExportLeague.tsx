@@ -296,7 +296,7 @@ const loadGzip = (): boolean => {
 const storesByKey = {
 	// (College players' stat lines, schools and school seasons ride along
 	// with the pro ones.)
-	players: ["players", "awards", "collegeStats", "collegeAwards"],
+	players: ["players", "awards", "collegeAwards"],
 	teamsBasic: ["teams", "gameAttributes", "jerseySkins", "schools"],
 	teams: ["teamSeasons", "teamStats", "schoolSeasons"],
 	headToHead: ["headToHeads"],

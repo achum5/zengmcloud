@@ -1,6 +1,5 @@
 import { schoolTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { PHASE } from "../../common/constants.ts";
 import { orderBy } from "../../common/utils.ts";
@@ -48,7 +47,7 @@ const avgAgeOf = async (ss: SchoolSeason) => {
 	let min = 0;
 	for (const row of lines) {
 		const born = bornByPid.get(row.pid);
-		const rowMin = decodeStatsRow(row).min;
+		const rowMin = row.min;
 		if (born !== undefined && rowMin > 0) {
 			sum += (ss.season - born) * rowMin;
 			min += rowMin;
@@ -248,7 +247,7 @@ export const collegeRosterContinuity = async (cidInput: number | undefined) => {
 		for (const row of await seasonStatRows(season)) {
 			const bySid = out.get(row.sid);
 			if (bySid) {
-				bySid.set(row.pid, decodeStatsRow(row).min);
+				bySid.set(row.pid, row.min);
 			}
 		}
 		return out;

@@ -9,7 +9,7 @@ import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
 import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import { processEvents, schoolTeams } from "./news.ts";
 import { schoolRoster } from "./collegeRoster.ts";
-import { collegeLeaders } from "./collegeStats.ts";
+import leadersView from "./leaders.ts";
 import { collegeTournament } from "./collegeTournament.ts";
 import { orderConference } from "./collegeShared.ts";
 import {
@@ -214,7 +214,19 @@ export const collegeDashboard = async (sid: number) => {
 
 	// League leaders as the college League Leaders page has them (the same
 	// minimums to qualify), the top one of each.
-	const { categories } = await collegeLeaders({ season, statType: "perGame" });
+	const leadersData = await leadersView.load({
+		inputs: {
+			college: true,
+			season,
+			playoffs: "regularSeason",
+			statType: "perGame",
+		},
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
+	const categories = leadersData ? leadersData.categories : [];
 	const leagueLeaders = addFirstNameShort(
 		LEADER_STATS.map((stat) => {
 			const leader = categories.find((cat) => cat.stat === stat)?.leaders[0];

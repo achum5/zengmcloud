@@ -2,21 +2,18 @@ import {
 	type LegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
+import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
-import {
-	COLLEGE_BOX_STATS,
-	type SchoolSeason,
-} from "../../common/collegeTypes.ts";
+import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
-import { newCollegeStatsRow } from "../core/collegeLevel/sim.ts";
 import { getPlayers } from "./playerRatings.ts";
 import injuries from "./injuries.ts";
 import {
@@ -127,12 +124,12 @@ const addPlayer = async (
 	p.school = { sid, year0, nil: 100 * pid };
 	await idb.cache.players.put(p);
 	if (gp > 0) {
-		const row = newCollegeStatsRow(SEASON, pid, sid);
-		row.gp = gp;
-		for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
-			row.stats[i] = key === "pts" ? pts * gp : key === "min" ? 30 * gp : 0;
-		}
-		await idb.cache.collegeStats.put(row);
+		await putCollegeLine({
+			pid,
+			sid,
+			season: SEASON,
+			values: { gp, pts: pts * gp, min: 30 * gp },
+		});
 	}
 	return p;
 };

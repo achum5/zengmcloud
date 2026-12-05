@@ -11,7 +11,6 @@ import { getSchools, getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { collegeStatRows } from "./collegePlayers.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { addPowerRankingsStuffToTeams } from "./powerRankings.ts";
 import { getTeamOvrOverride } from "../util/delayedTeamOvrs.ts";
 import type { TeamOvrDisplay } from "../../common/teamRatings.ts";
@@ -97,7 +96,7 @@ export const schoolPlayers = async (season: number) => {
 	const playingTime = new Map<number, { gp: number; min: number }>();
 	const statRows = await collegeStatRows(season);
 	for (const row of statRows) {
-		const line = decodeStatsRow(row);
+		const line = row;
 		playingTime.set(row.pid, {
 			gp: line.gp,
 			min: line.gp > 0 ? line.min / line.gp : 0,

@@ -1,13 +1,15 @@
 import type {
 	CollegeGame,
-	CollegeStatsRow,
+	CollegeLine,
 	School,
 	SchoolSeason,
 } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { schoolSeasonRid } from "./season.ts";
-import { schoolTid } from "../../../common/college.ts";
+import { isSchoolTid, schoolTid } from "../../../common/college.ts";
+import type { Player } from "../../../common/types.ts";
+import { collegeLineOf, collegeLinesOf } from "./stats.ts";
 
 // Reading the college level for its pages. Box scores and past seasons'
 // stat lines aren't held in the cache (collegeGames has no getData), so
@@ -91,39 +93,70 @@ export const getSchoolGames = async (sid: number, season: number) => {
 	return [...games.values()].sort((a, b) => a.day - b.day || a.gid - b.gid);
 };
 
-// A player's college stat lines, one a season, oldest first.
+// A player's college stat lines, one a season, oldest first (his own
+// stats' school rows, collegeLevel/stats.ts).
 export const getPlayerCollegeStats = async (pid: number) => {
-	const rows = new Map<string, CollegeStatsRow>();
-	for (const row of await idb.league.getAllFromIndex(
-		"collegeStats",
-		"pid",
-		pid,
-	)) {
-		rows.set(row.rid, row);
+	const p =
+		(await idb.cache.players.get(pid)) ??
+		(await idb.league.get("players", pid));
+	return p ? collegeLinesOf(p) : [];
+};
+
+// His college line for a season (regular season and postseason together),
+// if he played then.
+export const getCollegeLine = async (pid: number, season: number) => {
+	const p =
+		(await idb.cache.players.get(pid)) ??
+		(await idb.league.get("players", pid));
+	return p ? collegeLineOf(p, season) : undefined;
+};
+
+// Everyone who played college ball in a season (at one school, if given):
+// their players and lines.
+export const getCollegeSeasonPlayers = async (season: number, sid?: number) => {
+	const tid = sid === undefined ? undefined : schoolTid(sid);
+	const players = await idb.merged.players.getAll(
+		tid === undefined ? { collegeSeason: season } : { statsTid: tid },
+		{
+			filter: (p) =>
+				p.stats.some(
+					(row) =>
+						row.season === season &&
+						(tid === undefined ? isSchoolTid(row.tid) : row.tid === tid),
+				),
+		},
+	);
+	const out: { p: Player; line: CollegeLine }[] = [];
+	for (const p of players) {
+		for (const line of collegeLinesOf(p)) {
+			if (line.season === season && (tid === undefined || line.tid === tid)) {
+				out.push({ p, line });
+			}
+		}
 	}
-	for (const row of await idb.cache.collegeStats.indexGetAll(
-		"collegeStatsByPid",
-		pid,
-	)) {
-		rows.set(row.rid, row);
-	}
-	return [...rows.values()].sort((a, b) => a.season - b.season);
+	return out;
+};
+
+// A season's college lines (at one school, if given).
+// (Only the lines kept in memory, not the players.)
+export const getCollegeSeasonLines = async (season: number, sid?: number) => {
+	const tid = sid === undefined ? undefined : schoolTid(sid);
+	const lists = await idb.merged.players.getAll(
+		tid === undefined ? { collegeSeason: season } : { statsTid: tid },
+		{
+			map: (p) =>
+				collegeLinesOf(p).filter(
+					(line) =>
+						line.season === season && (tid === undefined || line.tid === tid),
+				),
+		},
+	);
+	return lists.flat();
 };
 
 // A school's players' stat lines in a season.
-export const getSchoolStats = async (sid: number, season: number) => {
-	if (season === g.get("season")) {
-		return idb.cache.collegeStats.indexGetAll("collegeStatsBySeasonSid", [
-			[season, sid],
-			[season, sid],
-		]);
-	}
-	return idb.league.getAllFromIndex(
-		"collegeStats",
-		"season, sid",
-		IDBKeyRange.only([season, sid]),
-	);
-};
+export const getSchoolStats = async (sid: number, season: number) =>
+	getCollegeSeasonLines(season, sid);
 
 // A night's games league-wide, in schedule order (gid): the ones on disk and
 // the ones the cache holds that aren't flushed yet.

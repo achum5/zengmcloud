@@ -7,26 +7,18 @@ import { finances, player } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, local, logEvent, sim } from "../../util/index.ts";
 import type { Conditions, GameResults, Player } from "../../../common/types.ts";
-import stats from "../player/stats.ts";
 import { statsRowIsCurrent } from "../player/statsRowIsCurrent.ts";
 import { last, maxBy, assertDefined } from "../../../common/utils.ts";
 import getWinner from "../../../common/getWinner.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { randInt } from "../../../common/random.ts";
-import { processPlayerStats } from "../../util/processPlayerStats.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
+import {
+	addGameToStatsRow,
+	countDoubles,
+} from "../player/addGameToStatsRow.ts";
 
 export const P_FATIGUE_DAILY_REDUCTION = 20;
-
-const MAX_STATS = stats.max.map(
-	(key) => [key, key.replace("Max", "")] as const,
-);
-const DERIVED_MAX_STATS = bySport({
-	baseball: ["ab", "ip", "tb", "gmsc"],
-	basketball: ["2p", "2pa", "trb", "gmsc"],
-	hockey: ["g", "a", "pts"],
-	football: undefined,
-});
 
 const gameOrWeek = bySport({ default: "game", football: "week" });
 
@@ -413,38 +405,7 @@ const writePlayerStats = async (
 				}
 
 				// In theory this could be used by checkStatisticalFeat, but wouldn't really make sense because that scales the cutoff by game length
-				if (__SPORT === "basketball") {
-					let numDoubles = 0;
-					let numFives = 0;
-					const doubleStats = ["pts", "ast", "stl", "blk", "trb"];
-					for (const stat of doubleStats) {
-						const value =
-							stat === "trb" ? p.stat.orb + p.stat.drb : p.stat[stat];
-						if (value >= 5) {
-							numFives += 1;
-							if (value >= 10) {
-								numDoubles += 1;
-							}
-						}
-					}
-
-					if (numDoubles >= 2) {
-						p.stat.dd = 1;
-						t.stat.dd += 1;
-						if (numDoubles >= 3) {
-							p.stat.td = 1;
-							t.stat.td += 1;
-							if (numDoubles >= 4) {
-								p.stat.qd = 1;
-								t.stat.qd += 1;
-							}
-						}
-					}
-					if (numFives >= 5) {
-						p.stat.fxf = 1;
-						t.stat.fxf += 1;
-					}
-				}
+				countDoubles(p, t);
 
 				const hasFeat = await player.checkStatisticalFeat(
 					p.id,
@@ -484,74 +445,7 @@ const writePlayerStats = async (
 						}
 					}
 
-					// Update stats
-					const playedInGame = p.stat.gp > 0;
-					if (playedInGame) {
-						// Too many other parts of the codebase use "min", so put a dummy value there
-						if (__SPORT === "baseball") {
-							p.stat.min = 1;
-						}
-
-						for (const key of Object.keys(p.stat)) {
-							if (ps[key] === undefined) {
-								ps[key] = 0;
-							}
-
-							if (__SPORT === "football" && key.endsWith("Lng")) {
-								if (p.stat[key] > ps[key]) {
-									ps[key] = p.stat[key];
-								}
-							} else if (stats.byPos && stats.byPos.includes(key)) {
-								for (let i = 0; i < p.stat[key].length; i++) {
-									const value = p.stat[key][i];
-									if (value !== undefined) {
-										if (ps[key][i] === undefined) {
-											ps[key][i] = 0;
-										}
-										ps[key][i] += value;
-									}
-								}
-							} else {
-								ps[key] += p.stat[key];
-							}
-						}
-
-						if (__SPORT === "football" || __SPORT === "hockey") {
-							const result = qbgResults.get(p.id);
-							if (result) {
-								const key =
-									__SPORT === "football" ? `qb${result}` : `g${result}`;
-								if (ps[key] === undefined) {
-									ps[key] = 0;
-								}
-								ps[key] += 1;
-							}
-						}
-
-						const derivedMaxValues: Record<string, number> | undefined =
-							DERIVED_MAX_STATS
-								? processPlayerStats(p.stat, DERIVED_MAX_STATS)
-								: undefined;
-
-						for (const [key, stat] of MAX_STATS) {
-							const value = p.stat[stat] ?? derivedMaxValues?.[stat];
-
-							if (value !== undefined) {
-								// !ps[key] is for upgraded leagues
-								if (!ps[key] || value > ps[key][0]) {
-									ps[key] = [value, result.gid];
-								}
-							}
-						}
-					}
-
-					if (
-						ps.minAvailable !== undefined &&
-						!p.injured &&
-						p.injury.gamesRemaining === 0
-					) {
-						ps.minAvailable += t.stat.min / 5;
-					}
+					addGameToStatsRow(ps, p, t, result.gid, qbgResults.get(p.id));
 				}
 
 				const injuredThisGame = p.newInjury;

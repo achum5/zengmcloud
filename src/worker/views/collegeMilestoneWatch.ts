@@ -1,6 +1,5 @@
 import { isSchoolTid, schoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { range } from "../../common/utils.ts";
 import { NUM_GAMES } from "../core/collegeLevel/schedule.ts";
@@ -66,7 +65,7 @@ export const getCollegeMilestoneWatch = async () => {
 				continue;
 			}
 			firstSeason ??= s;
-			const line = decodeStatsRow(statRow);
+			const line = statRow;
 			let row = rows.get(line.pid);
 			if (!row) {
 				const now = inSchool.get(line.pid);

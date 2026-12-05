@@ -1,4 +1,5 @@
 import { finances } from "../index.ts";
+import { isSchoolTid } from "../../../common/college.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { facilitiesEffectMood } from "../../../common/budgetLevels.ts";
 import type { MoodComponents, Player } from "../../../common/types.ts";
@@ -46,6 +47,10 @@ const getMinFractionDiff = async (pid: number, tid: number) => {
 			let stats;
 			for (let i = p.stats.length - 1; i >= 0; i--) {
 				const row = p.stats[i]!;
+				if (isSchoolTid(row.tid)) {
+					// A college line, not a pro's.
+					break;
+				}
 				if (row.season === season && !row.playoffs) {
 					stats = row;
 				} else if (row.season < season) {

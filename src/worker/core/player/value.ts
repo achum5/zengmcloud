@@ -1,4 +1,5 @@
 import fuzzRating from "./fuzzRating.ts";
+import { proStatsRows } from "../../../common/college.ts";
 import { g } from "../../util/index.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 import valueCombineOvrPot from "./valueCombineOvrPot.ts";
@@ -84,7 +85,10 @@ const value = (
 	const intercept = 31.693;
 
 	// 1. Account for stats (and current ratings if not enough stats)
-	const ps = p.stats.filter((playerStats) => !playerStats.playoffs);
+	// (Pro rows: college lines don't count toward a pro's value.)
+	const ps = proStatsRows(p.stats).filter(
+		(playerStats) => !playerStats.playoffs,
+	);
 	let current = ovr;
 
 	// No stats at all? Just look at ratings more, then.

@@ -3,6 +3,7 @@ import {
 	getCurrentContract,
 	getNearestContractAmount,
 } from "../../../common/contracts.ts";
+import { isSchoolTid } from "../../../common/college.ts";
 import type { Player } from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
 
@@ -25,7 +26,16 @@ export const wantsPlayer = (want: PlayerWanted | undefined): boolean =>
 // he had. Undefined if he has none (or the game has no PER).
 export const perOf = (p: Pick<Player, "stats">): number | undefined => {
 	for (let i = p.stats.length - 1; i >= 0; i--) {
-		const s = p.stats[i] as { playoffs?: boolean; gp?: number; per?: number };
+		const s = p.stats[i] as {
+			playoffs?: boolean;
+			gp?: number;
+			per?: number;
+			tid: number;
+		};
+		if (isSchoolTid(s.tid)) {
+			// His college lines come before his pro ones.
+			break;
+		}
 		if (!s.playoffs && (s.gp ?? 0) > 0 && typeof s.per === "number") {
 			return s.per;
 		}

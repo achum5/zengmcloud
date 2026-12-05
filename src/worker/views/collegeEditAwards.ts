@@ -1,5 +1,4 @@
 import { schoolTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { orderBy } from "../../common/utils.ts";
 import { getSchools } from "../core/collegeLevel/read.ts";
@@ -37,7 +36,7 @@ export const collegeEditAwardWinners = async (inputSeason: number) => {
 		{ tid: number; stats: Record<string, number> }
 	>();
 	for (const row of rows) {
-		const s = decodeStatsRow(row);
+		const s = row;
 		const gp = Math.max(1, s.gp);
 		// (A transfer mid-season: his line with the most games.)
 		const prev = byPid.get(row.pid);

@@ -1,4 +1,5 @@
 import * as fakeIndexedDB from "fake-indexeddb";
+import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
 import {
@@ -14,7 +15,6 @@ import { player } from "../core/index.ts";
 import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
 import {
 	loadSchools,
-	newCollegeStatsRow,
 	toPlay,
 	withCollegeRules,
 } from "../core/collegeLevel/sim.ts";
@@ -151,17 +151,12 @@ const addLine = async (
 	perGame: Line,
 	season = SEASON,
 ) => {
-	const row = newCollegeStatsRow(season, pid, sid);
-	row.gp = gp;
 	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
-	for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
-		row.stats[i] = (line[key] ?? 0) * gp;
+	const values: Record<string, number> = { gp };
+	for (const key of COLLEGE_BOX_STATS) {
+		values[key] = (line[key] ?? 0) * gp;
 	}
-	if (season === SEASON) {
-		await idb.cache.collegeStats.put(row);
-	} else {
-		await idb.league.put("collegeStats", row);
-	}
+	await putCollegeLine({ pid, sid, season, values });
 };
 
 beforeEach(async () => {

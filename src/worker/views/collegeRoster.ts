@@ -1,6 +1,5 @@
 import { sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { PLAYER } from "../../common/constants.ts";
 import type { Player } from "../../common/types.ts";
 import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
@@ -93,9 +92,7 @@ export const schoolRoster = async ({
 		current && g.get("userSid") === sid && isCoachedSchool(school);
 
 	const statRows = await getSchoolStats(sid, season);
-	const statsByPid = new Map(
-		statRows.map((row) => [row.pid, decodeStatsRow(row)]),
-	);
+	const statsByPid = new Map(statRows.map((row) => [row.pid, row]));
 
 	let playersAll: Player[];
 	if (current) {

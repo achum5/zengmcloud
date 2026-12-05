@@ -1,5 +1,4 @@
 import { schoolTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
 import { maxBy } from "../../common/utils.ts";
 import { player } from "../core/index.ts";
@@ -61,7 +60,7 @@ export const collegeHallOfFame = async () => {
 		const valueBySid = new Map<number, number>();
 		const seasons = [];
 		for (const row of rows) {
-			const line = decodeStatsRow(row);
+			const line = row;
 			const totals: Record<string, number> = { gp: line.gp, ba: 0 };
 			for (const key of COLLEGE_BOX_STATS) {
 				totals[key] = line[key];

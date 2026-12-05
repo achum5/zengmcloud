@@ -34,6 +34,12 @@ import {
 } from "../../../common/coarsenRating.ts";
 import { getCurrentContract } from "../../../common/contracts.ts";
 import {
+	atLevel,
+	isSchoolTid,
+	schoolTid,
+	statsRowsAt,
+} from "../../../common/college.ts";
+import {
 	getContractSummary,
 	getRemainingContractSeasons,
 	isFlatContract,
@@ -109,6 +115,9 @@ class AbbrevsCache {
 	}
 
 	private getFallbackAbbrev(tid: number) {
+		if (isSchoolTid(tid)) {
+			return helpers.getAbbrev(tid);
+		}
 		return g.get("teamInfoCache")[tid]?.abbrev ?? "???";
 	}
 
@@ -1613,7 +1622,11 @@ const processPlayer = (
 ) => {
 	// (A copy, with any game still being played live taken back out - see
 	// liveGameShown.ts.)
-	const p = options.liveShown ? options.liveShown.player(pStored) : pStored;
+	// Only the level asked for: pro rows, or college lines (school tids).
+	const p = atLevel(
+		options.liveShown ? options.liveShown.player(pStored) : pStored,
+		options.level,
+	);
 	const {
 		attrs,
 		ratings,
@@ -1697,7 +1710,19 @@ const processPlayer = (
 	}
 
 	if (attrs.length > 0) {
-		processAttrs(output, p, options, abbrevsCache);
+		// On the college level his team is his school: the one he's at, or
+		// the last he played for.
+		const pAttrs =
+			options.level === "college" && p.school
+				? {
+						...p,
+						tid:
+							p.tid === PLAYER.COLLEGE
+								? schoolTid(p.school.sid)
+								: (p.stats.at(-1)?.tid ?? p.tid),
+					}
+				: p;
+		processAttrs(output, pAttrs, options, abbrevsCache);
 	}
 
 	return output;
@@ -1729,6 +1754,7 @@ const normalizeOptions = (
 		careerStatsByTeam = false,
 		careerStatsScaled,
 		liveShown,
+		level = "pro",
 	} = optionsInput;
 
 	if (mergeStats === "totAndTeams" && season !== undefined) {
@@ -1765,6 +1791,7 @@ const normalizeOptions = (
 		careerStatsByTeam,
 		careerStatsScaled,
 		liveShown,
+		level,
 	};
 };
 
@@ -1858,7 +1885,7 @@ export const formatAll = async <Options extends PlayerFormatOptions>(
 			}
 
 			if (abbrevsNeeded.stats) {
-				for (const row of p.stats) {
+				for (const row of statsRowsAt(p.stats, options.level)) {
 					if (
 						(season === undefined || season === row.season) &&
 						(seasonRange === undefined ||

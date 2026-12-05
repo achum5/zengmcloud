@@ -3,11 +3,7 @@ import {
 	schoolTid,
 	sidOfTid,
 } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
-import {
-	COLLEGE_BOX_STATS,
-	type CollegeStatsRow,
-} from "../../common/collegeTypes.ts";
+import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
 import { PLAYER, PLAYER_STATS_TABLES } from "../../common/constants.ts";
 import type {
 	Player,
@@ -16,7 +12,10 @@ import type {
 	PlayerStatType,
 } from "../../common/types.ts";
 import { player } from "../core/index.ts";
-import { getSchools } from "../core/collegeLevel/read.ts";
+import {
+	getCollegeSeasonLines,
+	getSchools,
+} from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
@@ -26,27 +25,9 @@ import { processPlayerStats } from "../util/processPlayerStats.ts";
 // or one's, formatted as those pages take a team's, with the school as the
 // team and their college stat line (per game) as the season's stats.
 
-// The season's stat lines, all schools or one.
-export const collegeStatRows = async (
-	season: number,
-	sid?: number,
-): Promise<CollegeStatsRow[]> => {
-	if (season === g.get("season")) {
-		return sid === undefined
-			? idb.cache.collegeStats.getAll()
-			: idb.cache.collegeStats.indexGetAll("collegeStatsBySeasonSid", [
-					[season, sid],
-					[season, sid],
-				]);
-	}
-	return idb.league.getAllFromIndex(
-		"collegeStats",
-		"season, sid",
-		sid === undefined
-			? IDBKeyRange.bound([season], [season, Infinity])
-			: IDBKeyRange.only([season, sid]),
-	);
-};
+// The season's college lines, all schools or one.
+export const collegeStatRows = (season: number, sid?: number) =>
+	getCollegeSeasonLines(season, sid);
 
 // A college player's school this season: where he is now, if he's still in
 // college, or where his stat line was (a past season).
@@ -138,7 +119,7 @@ export const getCollegePlayers = async <
 		const school = schools.get(playerSid);
 		const totals: Record<string, number> = { gp: 0, ba: 0 };
 		if (row) {
-			const line = decodeStatsRow(row);
+			const line = row;
 			totals.gp = line.gp;
 			for (const key of COLLEGE_BOX_STATS) {
 				totals[key] = line[key];

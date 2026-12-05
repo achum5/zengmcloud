@@ -6,7 +6,8 @@ import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
 import { getCollegePlayers } from "./collegePlayers.ts";
-import { collegeCareerTotals, collegePlayerStats } from "./collegeStats.ts";
+import { collegeSeasonPlayerStats } from "./playerStats.ts";
+import { collegeCareerTotals } from "./collegeStats.ts";
 
 // The college level on Player Graphs: an axis set to "College" plots a
 // season's college players (or college careers) as the pro axes plot a
@@ -125,11 +126,7 @@ export const collegeGraphPlayers = async (
 		}));
 	}
 
-	const { players } = await collegePlayerStats({
-		season,
-		statType: type,
-		tid: undefined,
-	});
+	const players = await collegeSeasonPlayerStats(season, type);
 	return players.map((p) => ({
 		pid: p.pid,
 		name: `${p.firstName} ${p.lastName}`,

@@ -26,7 +26,6 @@ import {
 } from "../../common/coarsenRating.ts";
 import { player } from "../core/index.ts";
 import { schoolTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
 import { getPlayerCollegeStats } from "../core/collegeLevel/read.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
@@ -370,7 +369,7 @@ export const collegeLine = async (pid: number, season: number | "career") => {
 	let perMin = 0;
 	const perOfs = new Map<number, Awaited<ReturnType<typeof collegePerOf>>>();
 	for (const row of rows) {
-		const line = decodeStatsRow(row);
+		const line = row;
 		totals.gp! += line.gp;
 		for (const key of COLLEGE_BOX_STATS) {
 			totals[key] = (totals[key] ?? 0) + line[key];

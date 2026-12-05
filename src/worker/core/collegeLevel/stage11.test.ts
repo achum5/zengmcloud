@@ -1,4 +1,5 @@
 import { assert, beforeEach, test } from "vitest";
+import { putCollegeLine } from "../../../test/college/collegeLines.ts";
 import { schoolTid } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import {
@@ -131,15 +132,21 @@ test("promises: checked against starts and minutes; broken ones cost trust", asy
 		];
 		await idb.cache.players.put(p);
 		const gp = 30;
-		await idb.cache.collegeStats.put({
-			rid: `${SEASON}-${p.pid}`,
+		await putCollegeLine({
 			pid: p.pid,
-			season: SEASON,
 			sid,
-			gp,
-			stats: COLLEGE_BOX_STATS.map((key) =>
-				key === "gs" ? (i === 0 ? gp : 3) : key === "min" ? gp * 10 : 0,
-			),
+			season: SEASON,
+			values: {
+				gp,
+				...Object.fromEntries(
+					COLLEGE_BOX_STATS.map((key, j) => [
+						key,
+						COLLEGE_BOX_STATS.map((key) =>
+							key === "gs" ? (i === 0 ? gp : 3) : key === "min" ? gp * 10 : 0,
+						)[j] ?? 0,
+					]),
+				),
+			},
 		});
 	}
 	await checkPromises(SEASON);

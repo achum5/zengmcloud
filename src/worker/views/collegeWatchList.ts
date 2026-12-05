@@ -1,5 +1,4 @@
 import { collegeClassLabel, schoolTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
 import { PLAYER, PLAYER_STATS_TABLES } from "../../common/constants.ts";
 import type { Player, PlayerStatType } from "../../common/types.ts";
@@ -101,7 +100,7 @@ export const collegeWatchList = async <
 
 		let statsOut: Record<string, unknown> = {};
 		if (row) {
-			const line = decodeStatsRow(row);
+			const line = row;
 			const totals: Record<string, number> = { gp: line.gp, ba: 0 };
 			for (const key of COLLEGE_BOX_STATS) {
 				totals[key] = line[key];

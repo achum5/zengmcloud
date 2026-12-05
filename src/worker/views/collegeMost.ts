@@ -1,5 +1,4 @@
 import { schoolTid, sidOfTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import {
 	COLLEGE_BOX_STATS,
 	type SchoolSeason,
@@ -403,7 +402,7 @@ const collegeCareers = async () => {
 			if (row.gp === 0) {
 				continue;
 			}
-			const line = decodeStatsRow(row);
+			const line = row;
 			const totals: Record<string, number> = { gp: line.gp, ba: 0 };
 			for (const key of COLLEGE_BOX_STATS) {
 				totals[key] = line[key];

@@ -1,5 +1,5 @@
 import { collegeDayDate, schoolTid, sidOfTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
+import { getCollegeLine } from "../core/collegeLevel/read.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import type {
 	CollegeBoxStat,
@@ -249,8 +249,8 @@ export const collegeDailySchedule = async (
 			if (sid === undefined) {
 				continue;
 			}
-			const row = await idb.cache.collegeStats.get(`${season}-${p.pid}`);
-			const line = row ? decodeStatsRow(row) : undefined;
+			const row = await getCollegeLine(p.pid, season);
+			const line = row ? row : undefined;
 			const per = (x: number) => (line && line.gp > 0 ? x / line.gp : 0);
 			playersByTid[schoolTid(sid)] = [
 				{

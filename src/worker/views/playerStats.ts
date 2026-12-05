@@ -27,8 +27,7 @@ import {
 } from "../util/processInputs.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { player } from "../core/index.ts";
-import { isSchoolTid } from "../../common/college.ts";
-import { collegePlayerStats } from "./collegeStats.ts";
+import { isSchoolTid, statsRowsAt } from "../../common/college.ts";
 import {
 	roundFromSeriesKey,
 	seriesDropdownOptions,
@@ -110,7 +109,7 @@ const processInputs = (params: RouteParams<"playerStats">) => {
 					dropdownKeys.statTypesStrict,
 					"perGame",
 				),
-				playoffs: "regularSeason" as const,
+				playoffs: validateSeasonType(params.playoffs),
 				seriesRound: undefined,
 			};
 		}
@@ -134,7 +133,7 @@ const processInputs = (params: RouteParams<"playerStats">) => {
 	};
 };
 
-export default defineView({
+const playerStatsView = defineView({
 	id: "playerStats",
 	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
@@ -149,14 +148,9 @@ export default defineView({
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.seriesRound !== prevInputs?.seriesRound
 		) {
-			if (inputs.college) {
-				return (await collegePlayerStats({
-					season: inputs.season,
-					statType: inputs.statType as PlayerStatType,
-					tid: typeof inputs.team === "number" ? inputs.team : undefined,
-					watch: inputs.team === "watch",
-				})) as never;
-			}
+			// The college level: the same page on the players' college lines
+			// (the rows in their stats with a school's tid).
+			const level = inputs.college ? ("college" as const) : ("pro" as const);
 
 			const { playerStatType, statsTable } = getPlayerStatsTable(
 				inputs.statType,
@@ -168,7 +162,9 @@ export default defineView({
 			// against this season's salary. "career" and "all" have no one salary to
 			// price against, so the column is left off there entirely.
 			const showContractValue =
-				__SPORT === "basketball" && typeof inputs.season === "number";
+				__SPORT === "basketball" &&
+				typeof inputs.season === "number" &&
+				!inputs.college;
 
 			let actualStats;
 			if (inputs.season === "career") {
@@ -192,6 +188,7 @@ export default defineView({
 			// The team's playoff series, for the menu - and the one asked for.
 			const teamSeries =
 				__SPORT === "basketball" &&
+				!inputs.college &&
 				tid !== undefined &&
 				typeof inputs.season === "number"
 					? await teamPlayoffSeries(tid, inputs.season)
@@ -227,6 +224,15 @@ export default defineView({
 					);
 			} else if (inputs.team === "watch") {
 				filter = (p) => p.watch !== undefined;
+			} else if (inputs.college) {
+				// Anyone with a college line (that season).
+				const season = inputs.season;
+				filter = (p) =>
+					p.stats.some(
+						(ps) =>
+							isSchoolTid(ps.tid) &&
+							(typeof season !== "number" || ps.season === season),
+					);
 			} else if (inputs.team === "playoffs") {
 				const playoffTids = await getActivePlayoffTids();
 				filter = (p) => playoffTids.has(p.tid);
@@ -240,7 +246,7 @@ export default defineView({
 			const playedSeasonsByPid = new Map<number, number[]>();
 			const recordPlayedSeasons = (p: Player) => {
 				const seasons = new Set<number>();
-				for (const row of (p.stats ?? []) as any[]) {
+				for (const row of statsRowsAt(p.stats ?? [], level) as any[]) {
 					if (row.min > 0) {
 						seasons.add(row.season);
 					}
@@ -283,12 +289,23 @@ export default defineView({
 				seasonType: seriesRows ? "playoffs" : inputs.playoffs,
 				mergeStats: "totOnly",
 				liveShown,
+				level,
 			} as const;
 
 			// Reads players and turns each one into rows, using getRows to format the player. This runs while reading players, so the full player objects are not all held in memory at once.
 			const readRows = async <Row>(getRows: (p: Player) => Row[]) => {
 				let selector: PlayersSelector | undefined;
-				if (typeof inputs.season === "number") {
+				if (inputs.college) {
+					// College players, by school or by freshman season.
+					selector =
+						inputs.team === "watch"
+							? { watch: true }
+							: tid !== undefined
+								? { statsTid: tid }
+								: typeof inputs.season === "number"
+									? { collegeSeason: inputs.season }
+									: { collegePlayers: true };
+				} else if (typeof inputs.season === "number") {
 					selector = getActiveSeasonSelector(inputs.season);
 				} else if (inputs.team === "watch") {
 					// Only read players on the watch list, rather than all players
@@ -478,10 +495,35 @@ export default defineView({
 				playoffs: series ? series.key : inputs.playoffs,
 				seriesOptions,
 				showContractValue,
-				college: false,
+				college: inputs.college,
 				stats,
 				superCols,
 			};
 		}
 	},
 });
+
+export default playerStatsView;
+
+// A season's college lines on this page (every school, regular season), for
+// other college pages that plot them (Player Graphs, Distributions).
+export const collegeSeasonPlayerStats = async (
+	season: number,
+	statType: PlayerStatType,
+) => {
+	const data = await playerStatsView.load({
+		inputs: {
+			college: true,
+			team: "all",
+			season,
+			statType,
+			playoffs: "regularSeason",
+			seriesRound: undefined,
+		},
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
+	return data ? data.players : [];
+};

@@ -71,9 +71,7 @@ const Leaders = ({
 			fields: [
 				{
 					key: "season",
-					options: college
-						? { type: "seasons" }
-						: { type: "seasons", career: true, all: true },
+					options: { type: "seasons", career: true, all: true },
 					value: season,
 				},
 				{

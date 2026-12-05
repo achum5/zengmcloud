@@ -2795,6 +2795,10 @@ export type PlayerFormatOptions = {
 	// Pages only: games still being played live on somebody's screen taken
 	// back out of the stats shown (worker/util/liveGameShown.ts).
 	liveShown?: LiveShown;
+
+	// Which of his stats rows: his pro rows (the default) or his college
+	// lines, the rows with a school's tid (common/college.ts statsRowsAt).
+	level?: "pro" | "college";
 };
 
 // What a page shows of a row while a game it counts is still being played

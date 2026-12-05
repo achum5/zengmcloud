@@ -1,50 +1,45 @@
-import { collegeClassLabel, schoolTid } from "../../common/college.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
-import { COLLEGE_BOX_STATS } from "../../common/collegeTypes.ts";
-import { PHASE, PLAYER, PLAYER_STATS_TABLES } from "../../common/constants.ts";
-import { processPlayerStats } from "../util/processPlayerStats.ts";
-import type { Player } from "../../common/types.ts";
-import type { CollegeStatsRow } from "../../common/collegeTypes.ts";
-import { g } from "../util/index.ts";
-import { idb } from "../db/index.ts";
 import {
-	getPlayerCollegeStats,
+	collegeClassLabel,
+	collegeStatsRows,
+	schoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
+import type { CollegeLine } from "../../common/collegeTypes.ts";
+import { PHASE, PLAYER } from "../../common/constants.ts";
+import type { Player } from "../../common/types.ts";
+import { g } from "../util/index.ts";
+import { player } from "../core/index.ts";
+import {
+	getCollegeSeasonLines,
 	getSchools,
 } from "../core/collegeLevel/read.ts";
 
-// A player's college career for his page: each season's stat line in the
-// shape of a pro stats row (per game, the school as its team), the career
-// line, and the school he's at now if he's still in college. Undefined if he
-// never played at the college level.
-export const playerCollege = async (p: Player) => {
+// A player's college career for his page: his college lines (the rows in
+// his stats with a school's tid) formatted by the pro formatter exactly as
+// his pro rows are (regular season, postseason as playoffs, careers), the
+// school he's at now if he's still in college. Undefined if he never went to
+// a school. stats: the player page's stat columns.
+export const playerCollege = async (p: Player, stats?: string[]) => {
 	if (!p.school) {
 		return undefined;
 	}
 	const schools = await getSchools();
-	const statRows = await getPlayerCollegeStats(p.pid);
 	const school = schools.get(p.school.sid);
-	const stats = PLAYER_STATS_TABLES.regular?.stats ?? [];
-
-	const career: Record<string, number> = {};
-	const rows = statRows.map((row) => {
-		const line = decodeStatsRow(row);
-		const totals: Record<string, number> = { gp: line.gp, ba: 0 };
-		for (const key of COLLEGE_BOX_STATS) {
-			totals[key] = line[key];
-		}
-		for (const [key, value] of Object.entries(totals)) {
-			career[key] = (career[key] ?? 0) + value;
-		}
-		const s = schools.get(row.sid);
-		return {
-			...processPlayerStats(totals as any, stats, "perGame"),
-			season: row.season,
-			tid: schoolTid(row.sid),
-			abbrev: s?.abbrev ?? "",
-			age: row.season - p.born.year,
-			playoffs: false as const,
-		};
-	});
+	const collegeRows = collegeStatsRows(p.stats);
+	const formatted: any =
+		stats && collegeRows.length > 0
+			? await player.format(p, {
+					attrs: [],
+					ratings: [],
+					stats: ["season", "tid", "abbrev", "age", ...stats] as any,
+					seasonType: ["regularSeason", "playoffs", "combined"],
+					mergeStats: "totAndTeams",
+					level: "college",
+				})
+			: undefined;
+	const rows: any[] = (formatted?.stats ?? []).filter(
+		(row: any) => (row.gp ?? 0) > 0,
+	);
 
 	// His NIL by season, as a pro's Salaries: what each season paid, this
 	// season's in bold and next season's (agreed, or signed out of high
@@ -116,9 +111,9 @@ export const playerCollege = async (p: Player) => {
 		rows,
 		// The school he played for last, once he's left (his College line).
 		lastSchool:
-			p.tid !== PLAYER.COLLEGE && statRows.length > 0
+			p.tid !== PLAYER.COLLEGE && collegeRows.length > 0
 				? (() => {
-						const sid = statRows.at(-1)!.sid;
+						const sid = sidOfTid(collegeRows.at(-1)!.tid);
 						const s = schools.get(sid);
 						return s
 							? {
@@ -130,10 +125,15 @@ export const playerCollege = async (p: Player) => {
 							: undefined;
 					})()
 				: undefined,
-		career:
-			rows.length > 0
-				? processPlayerStats(career as any, stats, "perGame")
-				: { gp: 0 },
+		career: (formatted?.careerStats ?? { gp: 0 }) as Record<string, any>,
+		careerPlayoffs: (formatted?.careerStatsPlayoffs ?? { gp: 0 }) as Record<
+			string,
+			any
+		>,
+		careerCombined: (formatted?.careerStatsCombined ?? { gp: 0 }) as Record<
+			string,
+			any
+		>,
 	};
 };
 
@@ -170,7 +170,7 @@ export const orderConference = <
 	}));
 };
 
-type StatLine = ReturnType<typeof decodeStatsRow>;
+type StatLine = CollegeLine;
 
 const efficiency = (s: StatLine) =>
 	s.pts +
@@ -186,23 +186,13 @@ const efficiency = (s: StatLine) =>
 // PER for college stat lines, which have no play-by-play adjustments to go
 // on: efficiency per minute scaled so the college average is 15, as PER is.
 export const collegePerOf = async (season: number) =>
-	collegePerOfRows(
-		season === g.get("season")
-			? // (The cache holds this season's only.)
-				await idb.cache.collegeStats.getAll()
-			: await idb.league.getAllFromIndex(
-					"collegeStats",
-					"season, sid",
-					IDBKeyRange.bound([season], [season, Infinity]),
-				),
-	);
+	collegePerOfRows(await getCollegeSeasonLines(season));
 
-// The same, from a season's rows already read.
-export const collegePerOfRows = (rows: CollegeStatsRow[]) => {
+// The same, from a season's lines already read.
+export const collegePerOfRows = (rows: CollegeLine[]) => {
 	let eff = 0;
 	let min = 0;
-	for (const row of rows) {
-		const s = decodeStatsRow(row);
+	for (const s of rows) {
 		eff += efficiency(s);
 		min += s.min;
 	}

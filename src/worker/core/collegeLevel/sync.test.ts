@@ -6,8 +6,6 @@ import { applyChangeset, captureChangeset } from "../sync/changeset.ts";
 import { makeCollegeSchedule } from "./schedule.ts";
 import { makeSchools } from "./setup.ts";
 import { schoolSeasonRid } from "./season.ts";
-import { newCollegeStatsRow } from "./sim.ts";
-import { decodeStatsRow } from "../../../common/collegeBox.ts";
 
 // The college level's stores ride a shared league's sync like any other:
 // what one device writes, the room gets, and it lands the same on another.
@@ -28,8 +26,6 @@ test("college rows written on one device arrive on another", async () => {
 	const { schools } = makeSchools();
 	const school = schools[0]!;
 	const schedule = makeCollegeSchedule(schools, 2025 * 100000);
-	const stats = newCollegeStatsRow(2025, 17, school.sid);
-	stats.stats[2] = 21;
 
 	await changeTracker.runCaptured(async () => {
 		await idb.cache.schools.put(school);
@@ -55,17 +51,11 @@ test("college rows written on one device arrive on another", async () => {
 			confTourneyRoundsWon: 0,
 		});
 		await idb.cache.collegeSchedule.put(schedule[0]!);
-		await idb.cache.collegeStats.put(stats);
 	});
 
 	const changeset = overTheWire(await captureChangeset());
 	const stores = new Set(changeset.changes.map((c: any) => c.store));
-	for (const store of [
-		"schools",
-		"schoolSeasons",
-		"collegeSchedule",
-		"collegeStats",
-	]) {
+	for (const store of ["schools", "schoolSeasons", "collegeSchedule"]) {
 		assert.isTrue(stores.has(store), store);
 	}
 
@@ -88,8 +78,6 @@ test("college rows written on one device arrive on another", async () => {
 		(await idb.cache.collegeSchedule.get(schedule[0]!.gid))?.homeSid,
 		schedule[0]!.homeSid,
 	);
-	const arrived = await idb.cache.collegeStats.get(stats.rid);
-	assert.strictEqual(decodeStatsRow(arrived!).pts, 21);
 });
 
 test("a full schedule: 31 games each, nobody twice on a day", () => {

@@ -1,4 +1,5 @@
 import { assert, beforeEach, test } from "vitest";
+import { putCollegeLine } from "../../../test/college/collegeLines.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import { isCollegeEvent, schoolTid } from "../../../common/college.ts";
 import { COLLEGE_BOX_STATS } from "../../../common/collegeTypes.ts";
@@ -87,13 +88,16 @@ const setUp = async () => {
 							? Math.round(min * 0.45 * gp)
 							: 0,
 			);
-			await idb.cache.collegeStats.put({
-				rid: `${SEASON}-${p.pid}`,
+			await putCollegeLine({
 				pid: p.pid,
-				season: SEASON,
 				sid,
-				gp,
-				stats,
+				season: SEASON,
+				values: {
+					gp,
+					...Object.fromEntries(
+						COLLEGE_BOX_STATS.map((key, j) => [key, stats[j] ?? 0]),
+					),
+				},
 			});
 		}
 	}

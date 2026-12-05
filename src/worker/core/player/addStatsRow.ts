@@ -1,4 +1,4 @@
-import stats from "./stats.ts";
+import { newStatsRow } from "./newStatsRow.ts";
 import { helpers } from "../../util/index.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 import { statsRowIsCurrent } from "./statsRowIsCurrent.ts";
@@ -26,35 +26,7 @@ const addStatsRow = (
 		return;
 	}
 
-	const statsRow: any = {
-		playoffs,
-		season,
-		tid: p.tid,
-		yearsWithTeam: 1,
-	};
-
-	for (const key of stats.derived) {
-		statsRow[key] = 0;
-	}
-
-	for (const key of stats.raw) {
-		statsRow[key] = 0;
-	}
-
-	for (const key of stats.max) {
-		// Will be set to [max, gid] later. Needs to be null rather than undefined so it persists in JSON, otherwise player.formatAll career totals will not know about these fields.
-		statsRow[key] = null;
-	}
-
-	if (stats.byPos) {
-		for (const key of stats.byPos) {
-			// Will get one entry per position
-			statsRow[key] = [];
-		}
-	}
-	if (__SPORT === "baseball") {
-		statsRow.rfld = [];
-	}
+	const statsRow = newStatsRow(season, p.tid, playoffs);
 
 	p.statsTids.push(p.tid);
 	p.statsTids = Array.from(new Set(p.statsTids));

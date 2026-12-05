@@ -5,6 +5,8 @@ import { g } from "../../util/index.ts";
 import type { LeagueDB } from "../connectLeague.ts";
 import { idb } from "../index.ts";
 import { MergedStore, type Exclusive, type Query } from "./engine.ts";
+import { isSchoolTid } from "../../../common/college.ts";
+import { collegeYear0Range } from "../../core/collegeLevel/stats.ts";
 
 export type PlayersSelector = Exclusive<
 	| { pids: readonly number[] }
@@ -23,6 +25,11 @@ export type PlayersSelector = Exclusive<
 	| { statsTid: number }
 	| { draftYear: number }
 	| { hof: true }
+	// Who played college ball in a season (rows with a school's tid then in
+	// p.stats), found by his freshman season (collegeLevel/stats.ts).
+	| { collegeSeason: number }
+	// Everyone who ever went to a school.
+	| { collegePlayers: true }
 	| { note: true }
 	| { watch: true }
 >;
@@ -245,6 +252,32 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 						(statsTid === undefined || p.statsTids.includes(statsTid)),
 				};
 			}
+		}
+
+		if (selector.collegeSeason !== undefined) {
+			const season = selector.collegeSeason;
+			const [min, max] = collegeYear0Range(season);
+			return {
+				fromDb: () =>
+					idb.league
+						.transaction("players")
+						.store.index("school.year0")
+						.iterate(IDBKeyRange.bound(min, max)),
+				matches: (p) =>
+					p.school !== undefined &&
+					p.stats.some((row) => row.season === season && isSchoolTid(row.tid)),
+			};
+		}
+
+		if (selector.collegePlayers) {
+			return {
+				fromDb: () =>
+					idb.league
+						.transaction("players")
+						.store.index("school.year0")
+						.iterate(),
+				matches: (p) => p.school !== undefined,
+			};
 		}
 
 		if (selector.statsTid !== undefined) {

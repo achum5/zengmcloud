@@ -1,6 +1,5 @@
 import { schoolTid } from "../../../common/college.ts";
-import { decodeStatsRow } from "../../../common/collegeBox.ts";
-import type { CollegeStatsRow } from "../../../common/collegeTypes.ts";
+import type { CollegeLine } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
 import { g, logEvent } from "../../util/index.ts";
 import { league } from "../index.ts";
@@ -36,7 +35,7 @@ export const COLLEGE_HOF_THRESHOLD = 4;
 
 export const collegeHofScore = async (
 	p: Pick<Player, "awards">,
-	rows: CollegeStatsRow[],
+	rows: CollegeLine[],
 ) => {
 	let score = 0;
 	for (const { type } of p.awards) {
@@ -52,7 +51,7 @@ export const collegeHofScore = async (
 
 	let pts = 0;
 	for (const row of rows) {
-		const line = decodeStatsRow(row);
+		const line = row;
 		pts += line.pts;
 		if (line.gp > 0 && line.min / line.gp >= TITLE_MPG) {
 			const ss = await getSchoolSeason(row.sid, row.season);

@@ -1,4 +1,5 @@
 import * as fakeIndexedDB from "fake-indexeddb";
+import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
 import { schoolTid } from "../../common/college.ts";
@@ -12,7 +13,6 @@ import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
-import { newCollegeStatsRow } from "../core/collegeLevel/sim.ts";
 import {
 	addCollegeMop,
 	doCollegeAwards,
@@ -137,17 +137,12 @@ const addLine = async (
 	perGame: Line,
 	season = SEASON,
 ) => {
-	const row = newCollegeStatsRow(season, pid, sid);
-	row.gp = gp;
 	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
-	for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
-		row.stats[i] = (line[key] ?? 0) * gp;
+	const values: Record<string, number> = { gp };
+	for (const key of COLLEGE_BOX_STATS) {
+		values[key] = (line[key] ?? 0) * gp;
 	}
-	if (season === SEASON) {
-		await idb.cache.collegeStats.put(row);
-	} else {
-		await idb.league.put("collegeStats", row);
-	}
+	await putCollegeLine({ pid, sid, season, values });
 };
 
 beforeEach(async () => {
@@ -395,6 +390,7 @@ test("Milestone Watch: college careers", async () => {
 	for (let s = SEASON - 7; s <= SEASON - 4; s++) {
 		await addLine(1, 0, 30, { pts: 20, drb: 5, ast: 3 }, s);
 	}
+	await addPlayer(9, 3, SEASON - 6);
 	for (let s = SEASON - 6; s <= SEASON - 2; s++) {
 		await addLine(9, 3, 30, { pts: 5 }, s);
 	}

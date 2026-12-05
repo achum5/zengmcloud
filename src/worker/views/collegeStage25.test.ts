@@ -2,6 +2,7 @@ import {
 	type LegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
+import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test, vi } from "vitest";
 import { PHASE, PLAYER } from "../../common/constants.ts";
@@ -18,8 +19,32 @@ import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
-import { newCollegeStatsRow } from "../core/collegeLevel/sim.ts";
-import { collegePlayerStats } from "./collegeStats.ts";
+import playerStatsView from "./playerStats.ts";
+
+// The pro Player Stats page on the college level.
+const collegePlayerStats = async ({
+	season,
+	statType,
+	tid,
+}: {
+	season: number | "career" | "all";
+	statType: string;
+	tid: number | undefined;
+}) =>
+	(await playerStatsView.load({
+		inputs: {
+			college: true,
+			team: tid ?? "all",
+			season,
+			statType: statType as any,
+			playoffs: "regularSeason",
+			seriesRound: undefined,
+		},
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	}))!;
 import playerGameLog, { collegeGameLogSeasons } from "./playerGameLog.ts";
 import {
 	collegeRosterContinuity,
@@ -129,6 +154,10 @@ const addPlayer = async (pid: number, sid: number, year0 = SEASON - 1) => {
 	} as any);
 	p.pid = pid;
 	p.ratings.at(-1).season = SEASON;
+	// A ratings row a college season, as college players have.
+	for (let season = SEASON - 1; season >= year0; season--) {
+		p.ratings.unshift({ ...p.ratings[0], season });
+	}
 	p.school = { sid, year0 };
 	p.awards = [];
 	await idb.cache.players.put(p);
@@ -144,17 +173,12 @@ const addLine = async (
 	perGame: Line,
 	season = SEASON,
 ) => {
-	const row = newCollegeStatsRow(season, pid, sid);
-	row.gp = gp;
 	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
-	for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
-		row.stats[i] = (line[key] ?? 0) * gp;
+	const values: Record<string, number> = { gp };
+	for (const key of COLLEGE_BOX_STATS) {
+		values[key] = (line[key] ?? 0) * gp;
 	}
-	if (season === SEASON) {
-		await idb.cache.collegeStats.put(row);
-	} else {
-		await idb.league.put("collegeStats", row);
-	}
+	await putCollegeLine({ pid, sid, season, values });
 };
 
 beforeEach(async () => {
@@ -386,6 +410,14 @@ test("Frivolities: school seasons ranked as the pros' team lists", async () => {
 
 test("Roster Continuity: a conference's schools, minutes kept from last season", async () => {
 	// S0: one man back (30 min a game) and one new (10); S1: no one back.
+	for (const [pid, sid] of [
+		[1, 0],
+		[2, 0],
+		[3, 1],
+		[4, 1],
+	] as const) {
+		await addPlayer(pid, sid, SEASON - 1);
+	}
 	await addLine(1, 0, 30, { min: 30 }, SEASON - 1);
 	await addLine(1, 0, 30, { min: 30 });
 	await addLine(2, 0, 30, { min: 10 });

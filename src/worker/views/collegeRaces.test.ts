@@ -1,4 +1,5 @@
 import { proGameOfLegacy } from "../../common/collegeBox.ts";
+import { putCollegeLine } from "../../test/college/collegeLines.ts";
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { PLAYER } from "../../common/constants.ts";
@@ -13,7 +14,6 @@ import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
-import { newCollegeStatsRow } from "../core/collegeLevel/sim.ts";
 import { doCollegeAwards } from "../core/collegeLevel/awards.ts";
 import { collegeAwardRaces } from "./collegeAwardRaces.ts";
 import {
@@ -122,26 +122,25 @@ const addPlayer = async (
 	year0 = SEASON - 1,
 	season = SEASON,
 ) => {
-	const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
-		firstName: "A",
-		lastName: `B${pid}`,
-	} as any);
+	// (A player seen in an earlier season keeps his lines: they're his.)
+	const existing: any = await idb.cache.players.get(pid);
+	const p: any =
+		existing ??
+		player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+			firstName: "A",
+			lastName: `B${pid}`,
+		} as any);
 	p.pid = pid;
 	p.ratings.at(-1).season = SEASON;
-	p.school = { sid, year0 };
+	p.school = { sid, year0: Math.min(year0, existing?.school?.year0 ?? year0) };
 	p.awards = [];
 	await idb.cache.players.put(p);
-	const row = newCollegeStatsRow(season, pid, sid);
-	row.gp = gp;
 	const line: Line = { min: 30, gs: 1, fg: 4, fga: 9, ...perGame };
-	for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
-		row.stats[i] = (line[key] ?? 0) * gp;
+	const values: Record<string, number> = { gp };
+	for (const key of COLLEGE_BOX_STATS) {
+		values[key] = (line[key] ?? 0) * gp;
 	}
-	if (season === SEASON) {
-		await idb.cache.collegeStats.put(row);
-	} else {
-		await idb.league.put("collegeStats", row);
-	}
+	await putCollegeLine({ pid, sid, season, values });
 	return p;
 };
 

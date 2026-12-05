@@ -2,28 +2,10 @@ import {
 	COLLEGE_BOX_STATS,
 	COLLEGE_POSTSEASON_KINDS,
 	COLLEGE_TEAM_STATS,
-	type CollegeBoxStat,
 	type CollegeGame,
 	type CollegeGameKind,
-	type CollegeStatsRow,
 } from "./collegeTypes.ts";
 import { collegeDayDate, schoolTid } from "./college.ts";
-
-// Reading the college level's compact stat lines (CollegeStatsRow).
-
-export const decodeStatsRow = (row: CollegeStatsRow) => {
-	const stats = {} as Record<CollegeBoxStat, number>;
-	for (const [i, key] of COLLEGE_BOX_STATS.entries()) {
-		stats[key] = row.stats[i] ?? 0;
-	}
-	return {
-		...stats,
-		pid: row.pid,
-		season: row.season,
-		sid: row.sid,
-		gp: row.gp,
-	};
-};
 
 // COLLEGE GAMES SAVED BEFORE 12-05 (league database version 91), compact
 // rows of numbers, turned into the pro game every college game is now

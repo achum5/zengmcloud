@@ -1,5 +1,5 @@
 import { COLLEGE_SEASONS } from "../../../common/college.ts";
-import { decodeStatsRow } from "../../../common/collegeBox.ts";
+import { getCollegeLine } from "./read.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { CollegeStay, School } from "../../../common/collegeTypes.ts";
 import type { Player } from "../../../common/types.ts";
@@ -90,11 +90,11 @@ const loadContext = async (players: Player[]): Promise<Context> => {
 };
 
 export const seasonLineOf = async (pid: number, season: number) => {
-	const row = await idb.cache.collegeStats.get(`${season}-${pid}`);
+	const row = await getCollegeLine(pid, season);
 	if (!row) {
 		return { gp: 0, gs: 0, mpg: 0, ppg: 0 };
 	}
-	const s = decodeStatsRow(row);
+	const s = row;
 	return {
 		gp: s.gp,
 		gs: s.gs,

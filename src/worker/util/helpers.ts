@@ -16,6 +16,7 @@ import type {
 	PlayoffSeriesTeamAugmented,
 } from "../../common/types.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import hasTies from "../core/season/hasTies.ts";
 import { roundContract as roundContractRaw } from "../../common/roundContract.ts";
 import { timeBetweenGames } from "../../common/timeBetweenGames.ts";
@@ -217,6 +218,11 @@ const getAbbrev = (tid: number | string): string => {
 	if (tid < 0 || Number.isNaN(tid)) {
 		// Weird or retired
 		return "";
+	}
+
+	// A school, on the college level (its stats rows' tid).
+	if (isSchoolTid(tid)) {
+		return g.get("schoolInfoCache")?.[sidOfTid(tid)]?.abbrev ?? "";
 	}
 
 	if (tid >= g.get("teamInfoCache").length) {

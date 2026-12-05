@@ -50,7 +50,6 @@ import type {
 import type {
 	CollegeGame,
 	CollegeScheduleGame,
-	CollegeStatsRow,
 	School,
 	SchoolSeason,
 } from "../../common/collegeTypes.ts";
@@ -99,7 +98,6 @@ export type Store =
 	| "schoolSeasons"
 	| "collegeSchedule"
 	| "collegeGames"
-	| "collegeStats"
 	| "collegeAwards"
 	| "collegeFeats";
 export type Index =
@@ -111,9 +109,7 @@ export type Index =
 	| "teamSeasonsBySeasonTid"
 	| "teamSeasonsByTidSeason"
 	| "teamStatsByPlayoffsTid"
-	| "schoolSeasonsBySeasonSid"
-	| "collegeStatsByPid"
-	| "collegeStatsBySeasonSid";
+	| "schoolSeasonsBySeasonSid";
 
 export const STORES: Store[] = [
 	"allStars",
@@ -149,7 +145,6 @@ export const STORES: Store[] = [
 	"schoolSeasons",
 	"collegeSchedule",
 	"collegeGames",
-	"collegeStats",
 	"collegeAwards",
 	"collegeFeats",
 ];
@@ -522,27 +517,6 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		// No getData on purpose: about 6,000 box scores a season, read on
 		// demand (a box score, a school's schedule) straight from disk.
 	},
-	collegeStats: {
-		pk: "rid",
-		pkType: "string",
-		autoIncrement: false,
-		// Current season.
-		getData: (tx, season) =>
-			tx
-				.objectStore("collegeStats")
-				.index("season, sid")
-				.getAll(IDBKeyRange.bound([season], [season, ""])),
-		indexes: [
-			{
-				name: "collegeStatsByPid",
-				key: ["pid"],
-			},
-			{
-				name: "collegeStatsBySeasonSid",
-				key: ["season", "sid"],
-			},
-		],
-	},
 	// Like awards: read through idb.merged.
 	collegeAwards: {
 		pk: "season",
@@ -824,12 +798,6 @@ class Cache {
 	>;
 	collegeSchedule: StoreAPI<CollegeScheduleGame, CollegeScheduleGame, number>;
 	collegeGames: StoreAPI<CollegeGame, CollegeGame, number>;
-	collegeStats: StoreAPI<
-		CollegeStatsRow,
-		CollegeStatsRow,
-		string,
-		"collegeStatsByPid" | "collegeStatsBySeasonSid"
-	>;
 
 	collegeAwards: StoreAPI<Awards, Awards, number>;
 	collegeFeats: StoreAPI<PlayerFeatWithoutKey, PlayerFeat, number>;
@@ -879,7 +847,6 @@ class Cache {
 		this.schoolSeasons = new StoreAPI(this, "schoolSeasons");
 		this.collegeSchedule = new StoreAPI(this, "collegeSchedule");
 		this.collegeGames = new StoreAPI(this, "collegeGames");
-		this.collegeStats = new StoreAPI(this, "collegeStats");
 		this.collegeAwards = new StoreAPI(this, "collegeAwards");
 		this.collegeFeats = new StoreAPI(this, "collegeFeats");
 		this.teamSeasons = new StoreAPI(this, "teamSeasons");

@@ -7,7 +7,6 @@ import type {
 	PlayerStatType,
 } from "../../common/types.ts";
 import { maxBy } from "../../common/utils.ts";
-import { decodeStatsRow } from "../../common/collegeBox.ts";
 import { player } from "../core/index.ts";
 import { getSchools } from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
@@ -100,7 +99,7 @@ export const collegeSearchPlayers = async ({
 			}));
 			entry.seasons.push(season);
 			entry.lastSid = row.sid;
-			const line = decodeStatsRow(row);
+			const line = row;
 			entry.totals.gp! += line.gp;
 			for (const key of COLLEGE_BOX_STATS) {
 				entry.totals[key] = (entry.totals[key] ?? 0) + line[key];

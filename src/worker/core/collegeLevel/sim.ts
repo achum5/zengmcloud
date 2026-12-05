@@ -3,12 +3,10 @@ import {
 	PLAYER,
 } from "../../../common/constants.ts";
 import {
-	COLLEGE_BOX_STATS,
 	COLLEGE_POSTSEASON_KINDS,
 	COLLEGE_TEAM_STATS,
 	type CollegeGame,
 	type CollegeScheduleGame,
-	type CollegeStatsRow,
 	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
 import type { GameAttributesLeague, Player } from "../../../common/types.ts";
@@ -26,6 +24,11 @@ import { lineupOrder, playingTimeOf, rotationOf } from "./lineup.ts";
 import { collegeFeatsOf } from "./feats.ts";
 import { logFeat } from "./events.ts";
 import { gameSimToBoxScore } from "../game/writeGameStats.ts";
+import {
+	addGameToStatsRow,
+	countDoubles,
+} from "../player/addGameToStatsRow.ts";
+import { collegeStatsRowFor } from "./stats.ts";
 
 // College games run on the pro game engine. The college rules are swapped in
 // around each batch of sims and swapped back before anything else can run
@@ -83,8 +86,6 @@ export const withCollegeRules = <T>(run: () => T): T => {
 		}
 	}
 };
-
-const BOX_STATS = COLLEGE_BOX_STATS;
 
 const loadSchool = async (
 	sid: number,
@@ -292,17 +293,21 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 					}
 					touched.add(pp);
 				}
-				if ((p.stat.min ?? 0) > 0) {
-					const rid = collegeStatsRid(season, p.id);
-					const statsRow =
-						(await idb.cache.collegeStats.get(rid)) ??
-						newCollegeStatsRow(season, p.id, sid);
-					statsRow.gp += 1;
-					for (const [i, key] of BOX_STATS.entries()) {
-						statsRow.stats[i] = (statsRow.stats[i] ?? 0) + (p.stat[key] ?? 0);
-					}
-					await idb.cache.collegeStats.put(statsRow);
-				}
+				// His line, into his own stats as a pro's goes (the pro
+				// writer's math): his school's row, the postseason's apart.
+				countDoubles(p, t);
+				addGameToStatsRow(
+					collegeStatsRowFor(
+						pp,
+						season,
+						t.id,
+						COLLEGE_POSTSEASON_KINDS.has(game.kind),
+					),
+					p,
+					t,
+					game.gid,
+				);
+				touched.add(pp);
 			}
 		}
 
@@ -438,19 +443,3 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 		await idb.cache.players.put(p);
 	}
 };
-
-export const collegeStatsRid = (season: number, pid: number) =>
-	`${season}-${pid}`;
-
-export const newCollegeStatsRow = (
-	season: number,
-	pid: number,
-	sid: number,
-): CollegeStatsRow => ({
-	rid: collegeStatsRid(season, pid),
-	pid,
-	season,
-	sid,
-	gp: 0,
-	stats: BOX_STATS.map(() => 0),
-});

@@ -1,12 +1,12 @@
 import { assert, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
-import { decodeStatsRow } from "../../../common/collegeBox.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { player } from "../index.ts";
 import { g } from "../../util/index.ts";
 import { newSchoolSeason, schoolSeasonRid } from "./season.ts";
-import { collegeStatsRid, simCollegeGames } from "./sim.ts";
+import { simCollegeGames } from "./sim.ts";
+import { collegeLineOf } from "./stats.ts";
 
 // A college game's compact box score reads back to the same game: the
 // players' points add up to the team's, and each line matches his season
@@ -54,10 +54,11 @@ test("college box scores read back to the game", async () => {
 			);
 			for (const p of players) {
 				if (p.min > 0) {
-					const row = await idb.cache.collegeStats.get(
-						collegeStatsRid(season, p.pid),
+					const row = collegeLineOf(
+						(await idb.cache.players.get(p.pid))!,
+						season,
 					);
-					assert.strictEqual(decodeStatsRow(row!).pts, p.pts);
+					assert.strictEqual(row!.pts, p.pts);
 					assert.strictEqual(row?.gp, 1);
 				}
 			}
