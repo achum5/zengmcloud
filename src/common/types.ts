@@ -1,6 +1,7 @@
 import type {
 	CollegeConf,
 	CollegePostseason,
+	CollegeRivalry,
 	CollegeStay,
 	PlayerSchool,
 	Recruit,
@@ -1339,6 +1340,9 @@ export type GameAttributesLeague = {
 	// This season's early-season events, conference tournaments and national
 	// tournament (collegeLevel/postseason.ts).
 	collegePostseason?: CollegePostseason;
+	// Rivalries from a School Info file (collegeLevel/rivalries.ts); unset,
+	// the built-in ones.
+	collegeRivalries?: CollegeRivalry[];
 	// The national tournament: its name and field (76 = the 2027 format
 	// with a 12-game opening round, Alex 12-04; 68, 65, 64 the older ones).
 	collegeTourneyName: string;
@@ -3412,6 +3416,12 @@ export type CollegePlayoffInfo = {
 	// series round decides, best places first.
 	firstDay?: number;
 	placing?: PlayoffSeries["series"];
+	// Each round's nights: the first half of the bracket's games, the
+	// second half's (made on the real calendar, collegeLevel/calendar.ts;
+	// rows from before have none).
+	nights?: [number, number][];
+	// Rounds played at the better seed's home.
+	campusRounds?: number;
 };
 
 export type ContractInfo = {
@@ -4719,6 +4729,18 @@ export const realSchoolInfoSchema = z.object({
 			z.object({
 				name: z.string().exactOptional(),
 				abbrev: z.string().exactOptional(),
+			}),
+		)
+		.exactOptional(),
+	// Rivalries (collegeLevel/rivalries.ts), schools by built-in
+	// abbreviation; listed, they replace the built-in ones.
+	rivalries: z
+		.array(
+			z.object({
+				schools: z.tuple([z.string(), z.string()]),
+				name: z.string().exactOptional(),
+				when: z.enum(["nov", "dec", "holiday"]).exactOptional(),
+				neutral: z.boolean().exactOptional(),
 			}),
 		)
 		.exactOptional(),

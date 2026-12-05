@@ -360,11 +360,24 @@ const Bracket = ({
 	const numRounds = rounds.length;
 	// The layout puts each round's second half of games on the left: swap
 	// the halves, so the top of the bracket (the 1 seed) is top left.
-	const series = rounds.map((games) =>
-		games.length > 1
+	// (A place kept for nobody, a ladder's earlier bye, is drawn empty, and
+	// so is a bye whose team has a bye in the next round too: a ladder's top
+	// seeds show up in the round before their first game.)
+	const bye = (s: Series | undefined) => s !== undefined && !s.away;
+	const series = rounds.map((round, r) => {
+		const games = round.map((s, i) =>
+			s &&
+			bye(s) &&
+			(s.home.tid < 0 ||
+				(bye(rounds[r + 1]?.[Math.floor(i / 2)]) &&
+					rounds[r + 1]![Math.floor(i / 2)]!.home.tid === s.home.tid))
+				? undefined
+				: s,
+		);
+		return games.length > 1
 			? [...games.slice(games.length / 2), ...games.slice(0, games.length / 2)]
-			: games,
-	);
+			: games;
+	});
 	const tdStyle = { width: `${100 / (numRounds * 2 - 1)}%` };
 	return (
 		<div style={{ maxWidth: 210 * (2 * numRounds - 1) }}>

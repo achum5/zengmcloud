@@ -20,6 +20,7 @@ import { last } from "../../common/utils.ts";
 import { enableCollegeLevel } from "../../worker/core/collegeLevel/index.ts";
 import type { Conditions, Player } from "../../common/types.ts";
 import { sidOfTid } from "../../common/college.ts";
+import { collegeRivalries } from "../../worker/core/collegeLevel/rivalries.ts";
 import { collegeLevelPlayers } from "../../worker/core/collegeLevel/players.ts";
 
 // The pro + college probe's league and seasons, shared by the Node probe
@@ -533,6 +534,50 @@ export type RunOptions = {
 	sizes: () => Promise<Record<string, unknown>>;
 	// Called at each preseason (to start a profile of the last season).
 	atPreseason?: (season: number, target: number) => Promise<void>;
+	// Each season's college games, schools and brackets (calendar audit).
+	dumpSchedule?: (season: number, dump: object) => Promise<void> | void;
+};
+
+// Every college game of a season with its day, for the calendar audit
+// (tools in /mnt/project-files/college/calendar/).
+const scheduleDump = async (season: number) => {
+	const games = await idb.merged.games.getAll(
+		{ collegeSeason: season },
+		{
+			map: (game: any) => ({
+				gid: game.gid,
+				day: game.day,
+				home: game.teams[0].tid,
+				away: game.teams[1].tid,
+				neutral: game.neutralSite ? 1 : 0,
+			}),
+		},
+	);
+	const schools = (await idb.cache.schools.getAll()).map((s) => ({
+		sid: s.sid,
+		cid: s.cid,
+		abbrev: s.abbrev,
+		state: s.state,
+		prestige: s.prestige,
+	}));
+	const brackets = (await getCollegeSeasonTournaments(season)).map((row) => ({
+		id: `${row.college.kind}-${row.college.cid ?? row.season}`,
+		kind: row.college.kind,
+		cid: row.college.cid,
+		rounds: row.series.map((round, r) =>
+			[...round, ...(row.college.placing?.[r] ?? [])].flatMap((m) =>
+				(m.gids ?? []).map((gid) => ({ gid })),
+			),
+		),
+	}));
+	return {
+		season,
+		games,
+		schools,
+		confs: g.get("collegeConfs"),
+		brackets,
+		rivalries: collegeRivalries(),
+	};
 };
 
 export const runSeasons = async ({
@@ -542,6 +587,7 @@ export const runSeasons = async ({
 	heapMB,
 	sizes,
 	atPreseason,
+	dumpSchedule,
 }: RunOptions) => {
 	const target = g.get("season") + SEASONS;
 	let started = performance.now();
@@ -585,6 +631,9 @@ export const runSeasons = async ({
 			await idb.cache.flush();
 			snap.sizes = await sizes();
 			await write(snap);
+			if (dumpSchedule && COLLEGE) {
+				await dumpSchedule(s, await scheduleDump(s));
+			}
 			console.log(`season ${s} ${snap.secs}s`);
 			started = performance.now();
 			for (const key of Object.keys(phaseSecs)) {

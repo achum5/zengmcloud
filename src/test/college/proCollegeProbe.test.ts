@@ -65,6 +65,16 @@ test.skipIf(!OUT)(
 		await runSeasons({
 			seasons: SEASONS,
 			college: COLLEGE,
+			// PRO_COLLEGE_SCHEDULE_OUT=dir: each season's college games as
+			// dir/season-<season>.json (calendar audit).
+			dumpSchedule: env.PRO_COLLEGE_SCHEDULE_OUT
+				? (season, dump) => {
+						fs.writeFileSync(
+							`${env.PRO_COLLEGE_SCHEDULE_OUT}/season-${season}.json`,
+							JSON.stringify(dump),
+						);
+					}
+				: undefined,
 			write: (line) => {
 				fs.appendFileSync(OUT, JSON.stringify(line) + "\n");
 			},

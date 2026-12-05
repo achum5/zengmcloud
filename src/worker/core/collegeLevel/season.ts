@@ -147,12 +147,10 @@ export const startCollegeSeason = async () => {
 	await pruneBoxScores();
 	await idb.cache.clearCollegeSchedule();
 	forgetAhead();
-	const { brackets, eventGames } = makeEvents(schools, season);
-	for (const game of makeCollegeSchedule(
-		schools,
-		season * 100000,
-		eventGames,
-	)) {
+	const { brackets, eventDays } = makeEvents(schools, season);
+	for (const game of makeCollegeSchedule(schools, season * 100000, eventDays, {
+		season,
+	})) {
 		await idb.cache.schedule.put(game);
 	}
 	await startCollegeTournaments(brackets, season);
@@ -190,7 +188,7 @@ const playThrough = async (lastDay: number) => {
 		const night = all.filter((game) => game.day === day);
 		numGames += night.length;
 		await playNight(night);
-		await advancePostseason();
+		await advancePostseason(day);
 	}
 };
 
@@ -258,7 +256,7 @@ export const playCollegeGameNight = async (gid: number, live: boolean) => {
 	}
 	const t0 = performance.now();
 	const playByPlay = await playNight(night, live ? gid : undefined);
-	await advancePostseason();
+	await advancePostseason(day);
 	await refreshSchoolBar();
 	noteCollege(performance.now() - t0, night.length, 1);
 	return { playByPlay };

@@ -4,7 +4,7 @@ import type { SchoolPolls } from "../../../common/collegeTypes.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { league, team } from "../index.ts";
-import { COLLEGE_OPENER_DAY } from "./schedule.ts";
+import { collegeCalendar } from "./calendar.ts";
 import { collegeLevelPlayers } from "./players.ts";
 
 // THE TOP 25
@@ -163,6 +163,8 @@ export const pollTick = async (collegeDay: number) => {
 		return;
 	}
 	const lastDay = polls.weeks.at(-1)?.day ?? 0;
+	// Weeks Monday to Sunday from opening night, a poll each Sunday night.
+	const COLLEGE_OPENER_DAY = collegeCalendar(g.get("season")).opener;
 	const nextDay = Math.max(lastDay, COLLEGE_OPENER_DAY - 1) + DAYS_PER_WEEK;
 	if (collegeDay < nextDay) {
 		return;
