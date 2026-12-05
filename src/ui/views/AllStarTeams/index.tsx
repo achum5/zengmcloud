@@ -8,12 +8,8 @@ import type { View } from "../../../common/types.ts";
 import EditAllStars from "./EditAllStars.tsx";
 import { wait } from "../../../common/wait.ts";
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
-import type {
-	DataTableCell,
-	DataTableRow,
-} from "../../components/DataTable/index.tsx";
+import type { DataTableRow } from "../../components/DataTable/index.tsx";
 import { wrappedTeamAbbrevLink } from "../../components/TeamAbbrevLink.tsx";
-import { wrappedActionCell } from "../../components/wrappedActionCell.ts";
 import { useLocal } from "../../util/local.ts";
 
 const PlayersTable = ({
@@ -82,7 +78,7 @@ const PlayersTable = ({
 			return !pidsRemove.includes(p.pid);
 		})
 		.map((p, i) => {
-			const data: DataTableCell[] = [
+			const data: DataTableRow["data"] = [
 				wrappedPlayerNameLabels({
 					pid: p.pid,
 					injury: p.injury,
@@ -107,18 +103,16 @@ const PlayersTable = ({
 			}
 			if (showDraftCol && onDraft) {
 				data.unshift(
-					wrappedActionCell(
-						<button
-							className="btn btn-xs btn-primary"
-							disabled={!usersTurn || p.injury.gamesRemaining > 0}
-							onClick={() => {
-								onDraft(p.pid);
-							}}
-							title="Draft player"
-						>
-							Draft
-						</button>,
-					),
+					<button
+						className="btn btn-xs btn-primary"
+						disabled={!usersTurn || p.injury.gamesRemaining > 0}
+						onClick={() => {
+							onDraft(p.pid);
+						}}
+						title="Draft player"
+					>
+						Draft
+					</button>,
 				);
 			}
 
