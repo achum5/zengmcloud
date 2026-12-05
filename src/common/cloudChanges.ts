@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1028,
+		date: "2026-12-05",
+		text: "Face pictures wear the jersey where they used to again, its neck down at the faces' own depth instead of right up under the chin.",
+	},
+	{
 		n: 1027,
 		date: "2026-12-05",
 		text: "3D games run smoother on phones. Working out where every player is and which way he faces takes about a third less time each frame and leaves less memory to clear, so a phone that is warm or short on memory drops fewer frames. Every player is in exactly the same place as before.",

@@ -6,7 +6,6 @@ import {
 	ART_W,
 	artColor,
 	type KitArt,
-	type KitNeck,
 	laidPixels,
 	madeInOf,
 	templateSeen,
@@ -213,75 +212,6 @@ const armSvg = [runOn(ARM), ...every(ARM)];
 const PORTRAIT_ARMS = `${svgLine(armSvg)}${svgLine(mirror(armSvg).reverse())}`;
 const neckSvg = [runOn(NECK), ...every(NECK)];
 const PORTRAIT_NECK = svgLine([...neckSvg, ...mirror(neckSvg).slice(1)]);
-
-// --- A real jersey's own neck (kitArt.ts KitNeck), as worn ---
-//
-// A picture that says how its neck is cut is cut so on the portrait too, in
-// place of faces.js's: as wide and as deep against the top of his armhole
-// as it is on a player in a real team headshot (on a 3D player it is
-// 0.67 and 0.6 of that across his strap at the game's V, so: the game's
-// width and depth, in feet, these many face units a foot). Its corner on
-// the top of his strap run on in to it, as faces.js's strap is drawn.
-const PORTRAIT_SW_FT = 0.6623;
-const PORTRAIT_H_FT = 6.5;
-const NECK_ACROSS = 232;
-const NECK_DOWN = 160;
-const NECK_WIDEST = 92;
-const NECK_NARROWEST = 52;
-export type PortraitCut = {
-	// The whole jersey's edge, its neck's (for the trim) and his right half
-	// of his neck's, from the top of his strap to his middle.
-	jersey: string;
-	neck: string;
-	neckPts: Pt[];
-};
-const PLAIN_CUT: PortraitCut = {
-	jersey: PORTRAIT_JERSEY,
-	neck: PORTRAIT_NECK,
-	neckPts: NECK,
-};
-const cuts = new Map<string, PortraitCut>();
-export const portraitCutOf = (neck: KitNeck | undefined): PortraitCut => {
-	if (!neck) {
-		return PLAIN_CUT;
-	}
-	const key = JSON.stringify(neck);
-	const known = cuts.get(key);
-	if (known) {
-		return known;
-	}
-	const half = Math.max(
-		NECK_NARROWEST,
-		Math.min(NECK_WIDEST, neck.width * PORTRAIT_SW_FT * NECK_ACROSS),
-	);
-	const depth = neck.depth * PORTRAIT_H_FT * NECK_DOWN;
-	const point = neck.point * PORTRAIT_H_FT * NECK_DOWN;
-	const pointIn = Math.max(0.01, neck.pointIn) * half;
-	const p = Math.max(0.5, neck.round);
-	const x0 = MIDDLE - half;
-	const y0 =
-		STRAP_TOP[0]![1] + ((x0 - STRAP_TOP[0]![0]) * STRAP_DIR[1]) / STRAP_DIR[0];
-	const pts: Pt[] = [];
-	const N = 96;
-	for (let i = 0; i <= N; i++) {
-		// (Closer together near his middle, where a point turns.)
-		const u = half * (1 - i / N) ** 1.3;
-		const w = u / half;
-		const scoop = depth * Math.max(0, 1 - w ** p) ** (1 / p);
-		const vee = point * Math.max(0, 1 - u / pointIn);
-		pts.push([MIDDLE - u, y0 + Math.max(scoop, vee)]);
-	}
-	const strap: Pt[] = [STRAP_CORNERS[0]!, STRAP_ARM];
-	const halfShape = [...every(ARM).reverse(), ...strap, ...every(pts, 4)];
-	const run = [runOn(pts), ...every(pts, 4)];
-	const cut: PortraitCut = {
-		jersey: svgLine([...halfShape, ...mirror(halfShape).slice(1)], true),
-		neck: svgLine([...run, ...mirror(run).slice(1)]),
-		neckPts: pts,
-	};
-	cuts.set(key, cut);
-	return cut;
-};
 
 // --- The same on the picture: where its armholes are ---
 
@@ -932,17 +862,13 @@ export const portraitJerseySvg = ({
 	madeIn,
 	trim,
 	idBase,
-	cut = PLAIN_CUT,
 }: {
 	href: string;
 	madeIn: string;
 	trim: PortraitTrim;
 	idBase: string;
-	cut?: PortraitCut;
 }): string => {
 	const box = PORTRAIT_BOX;
-	const PORTRAIT_JERSEY = cut.jersey;
-	const PORTRAIT_NECK = cut.neck;
 	// The picture stops short of his skin, under the trim: where the trim
 	// meets his skin, only the trim is there to blend into it (no line of
 	// the picture's color along the edge).
@@ -1639,7 +1565,6 @@ const apartFrom = (
 export const placeMark = (
 	decal: Pick<Decal, "w" | "h" | "scale" | "x" | "y">,
 	clear: { arm: number; neck: number },
-	NECK: Pt[] = PLAIN_CUT.neckPts,
 ): { x: number; y: number; w: number; h: number } | undefined => {
 	const cut = pictureCut();
 	const k0 = (FACE_BOTTOM - FACE_TOP) / (PICTURE_BOTTOM - cut.top);
@@ -1698,7 +1623,6 @@ export const portraitOf = (
 	team: { jersey: string; trim: string },
 ) => {
 	const madeIn = madeInOf(art, ART_JERSEY);
-	const cut = portraitCutOf(art.fit?.neck);
 	const laid = { data: laidPixels(art), scale: art.scale };
 	const trim = portraitTrimOf(art, laid, art.trim ?? team.trim);
 	// (The neck's own trim painted over first, the marks by his neck are
@@ -1745,7 +1669,7 @@ export const portraitOf = (
 	const marks: PlacedMark[] = [];
 	const widest = [...decals].sort((a, b) => b.w / b.scale - a.w / a.scale);
 	for (const decal of widest) {
-		const box = placeMark(decal, clear, cut.neckPts);
+		const box = placeMark(decal, clear);
 		if (
 			box &&
 			!marks.some(
@@ -1767,6 +1691,5 @@ export const portraitOf = (
 		),
 		madeIn: body,
 		trim: shown,
-		cut,
 	};
 };
