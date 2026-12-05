@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1044,
+		date: "2026-12-05",
+		text: "3D games: defenders no longer end up right on top of every shooter. The man guarding the shooter now stays as close as NBA defenders really did on that kind of shot, so more jumpers and threes go up with a little room, like real ones (about 40 in 100 shots have a defender within 3 feet, was 45; the NBA is 34).",
+	},
+	{
 		n: 1043,
 		date: "2026-12-05",
 		text: "3D games: passers wait for the passing lane to open, like NBA players do. If a defender is sitting in the way, the ball handler holds it a beat, and if the lane stays shut he looks for someone else instead of throwing it into the defender.",

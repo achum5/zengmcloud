@@ -16,6 +16,7 @@ import {
 	CLOSE_TAB,
 	CLOSE_W,
 	closeBy,
+	closeClass,
 	normalCdf,
 } from "./closeouts.ts";
 import {
@@ -1948,7 +1949,7 @@ export const playLearned = (
 				!off[i] &&
 				i === S.MU[t * 10 + shooter] &&
 				toRel >= 1 &&
-				toRel <= CLOSE_TAB.length
+				toRel <= CLOSE_TAB[0]!.length
 			) {
 				cH = Math.min(AHEAD, toRel);
 				const apart = (f: number) =>
@@ -1966,8 +1967,11 @@ export const playLearned = (
 					keepU * hustle[i]! +
 					Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
 				const u = normalCdf(hustle[i]!);
-				cA = d0 + closeBy(toRel, d0, vc, u - band);
-				cB = d0 + closeBy(toRel, d0, vc, u + band);
+				const cls = closeClass(
+					Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y),
+				);
+				cA = d0 + closeBy(toRel, d0, vc, u - band, cls);
+				cB = d0 + closeBy(toRel, d0, vc, u + band, cls);
 				cX = wayAt(shooter, t + cH, 0);
 				cY = wayAt(shooter, t + cH, 1);
 			}
