@@ -56,6 +56,7 @@ import type {
 	V2StateDoc,
 	DraftReadyEntry,
 	FaBoardEntry,
+	LiveWatchEntry,
 	TriviaScoreEntry,
 	LiveBroadcastMeta,
 	LiveBroadcastUpdate,
@@ -93,6 +94,8 @@ const DRAFT_READY_DOC_ID = "draftReady";
 const FA_BOARD_DOC_ID = "faBoard";
 // Live game chat, one doc per room, message-keyed (see publishLiveChatMessage).
 const LIVE_CHAT_DOC_ID = "liveChat";
+// Who is watching which live sim, keyed by device (see liveWatchers.ts).
+const LIVE_WATCHERS_DOC_ID = "liveWatchers";
 const TRIVIA_SCORES_DOC_ID = "triviaScores";
 const DRAFT_ADVANCE_DOC_ID = "draftAdvance";
 
@@ -662,6 +665,43 @@ export class FirebaseTransport implements SyncTransport {
 			},
 		);
 		this.markContact();
+	}
+
+	// ---- Who is watching a live sim -----------------------------------------
+	// Same per-uid merge as the FA board: each device writes only its own key.
+	async publishLiveWatch(entry: LiveWatchEntry | null): Promise<void> {
+		await setDoc(
+			doc(this.db, "leagues", this.code, "control", LIVE_WATCHERS_DOC_ID),
+			{
+				holderId: this.clientId,
+				watchers: { [this.clientId]: entry },
+				updatedAt: serverTimestamp(),
+			},
+			{ merge: true },
+		);
+		this.markContact();
+	}
+
+	subscribeLiveWatchers(
+		onChange: (entries: Record<string, LiveWatchEntry | null>) => void,
+	): () => void {
+		return this.tracked(() =>
+			onSnapshot(
+				doc(this.db, "leagues", this.code, "control", LIVE_WATCHERS_DOC_ID),
+				(snap) => {
+					this.markContact();
+					const raw = snap.data()?.watchers;
+					onChange(
+						raw && typeof raw === "object"
+							? (raw as Record<string, LiveWatchEntry | null>)
+							: {},
+					);
+				},
+				() => {
+					// Only decoration: never treated as a sync failure.
+				},
+			),
+		);
 	}
 
 	// Merge THIS device's free-agency board entry onto the shared board doc

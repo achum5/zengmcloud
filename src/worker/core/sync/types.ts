@@ -614,6 +614,14 @@ export interface SyncTransport {
 	// bleed into this one. Broadcaster only.
 	clearLiveChat?(): Promise<void>;
 
+	// Who is watching a live sim (see liveWatchers.ts). Each watching device
+	// merges its own entry, keyed by its uid, onto one control doc (null
+	// clears it); the device simming watches the doc.
+	publishLiveWatch?(entry: LiveWatchEntry | null): Promise<void>;
+	subscribeLiveWatchers?(
+		onChange: (entries: Record<string, LiveWatchEntry | null>) => void,
+	): () => void;
+
 	publishLiveBroadcast?(update: LiveBroadcastUpdate): Promise<void>;
 	publishLiveBroadcastData?(gid: number, serialized: string): Promise<number>;
 	subscribeLiveBroadcast?(
@@ -651,3 +659,13 @@ export interface SyncTransport {
 		onChange: (meta: LotteryRevealMeta | undefined) => void,
 	): () => void;
 }
+
+// One device watching a live sim: which broadcast (gid + startedAt, since a
+// room plays game after game), the team it manages, and its own clock at the
+// last beat (see liveWatchers.ts).
+export type LiveWatchEntry = {
+	gid: number;
+	startedAt: number;
+	tid: number;
+	at: number;
+};

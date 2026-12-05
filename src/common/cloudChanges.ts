@@ -12,6 +12,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1059,
+		date: "2026-12-05",
+		text: "Nightly Recap: starting a recap over, or the page reloading it, no longer throws away the game it was getting ready. Before, the GAME RECAP card could sit for a minute or more on a phone while the game was set up again from scratch. Now it picks up where it left off.",
+	},
+	{
+		n: 1058,
+		date: "2026-12-05",
+		text: "Live games: while league mates are watching a game you're playing live, their teams' small logos show in the corner of the score by quarter, so you can see who's watching.",
+	},
+	{
 		n: 1057,
 		date: "2026-12-05",
 		text: "3D games on phones: coming back to the app in the middle of a game no longer makes the picture blurrier for the rest of the game and the next few days. The phone takes a few seconds to wake back up after you leave, and the game used to take that slow start as a sign it had to draw fewer pixels.",

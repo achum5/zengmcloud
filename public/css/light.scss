@@ -1635,6 +1635,15 @@ tr.table-warning:hover > td {
 		font-size: 1.15rem;
 	}
 }
+// Who is watching your live sim, in the linescore's corner.
+.gamecast-watchers {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	font-size: 0.75rem;
+	font-weight: 400;
+	line-height: 1;
+}
 .gamecast-oncourt {
 	// Short rows, so beside the court it ends about where the latest play
 	// under the court does - and narrow ones, to fit beside it.
