@@ -482,7 +482,12 @@ import {
 	schoolProjectedAttendance,
 	updateSchoolBudget,
 } from "../core/collegeLevel/budget.ts";
-import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import {
+	COLLEGE_SEASONS,
+	createdPlayerYear0,
+	isSchoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
 import {
 	clearCollegeNotes,
 	isCollegeNote,
@@ -7780,6 +7785,17 @@ const upsertCustomizedPlayer = async (
 			}
 			if (nil !== undefined && Number.isFinite(nil)) {
 				p.school.nil = Math.max(0, Math.round(nil));
+			}
+			if (!prevPlayer) {
+				// Made in Create A Player: his class from his age.
+				p.school.year0 = createdPlayerYear0(
+					p.born.year,
+					g.get("season"),
+					g.get("phase") > PHASE.PLAYOFFS,
+				);
+				delete p.school.joined;
+				p.draft.year = p.school.year0 + COLLEGE_SEASONS - 1;
+				p.college = "";
 			}
 			// (Games played ahead with his old ratings are played again.)
 			forgetSchoolAhead(p.school.sid);

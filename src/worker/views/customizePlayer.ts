@@ -1,4 +1,5 @@
 import { PLAYER, PHASE } from "../../common/constants.ts";
+import { COLLEGE_SEASONS, createdPlayerYear0 } from "../../common/college.ts";
 import { finances, player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -31,7 +32,20 @@ import {
 	type PlayerGear,
 } from "../../common/playerGear.ts";
 
+const newCollegeYear0 = (bornYear: number) =>
+	createdPlayerYear0(
+		bornYear,
+		g.get("season"),
+		g.get("phase") > PHASE.PLAYOFFS,
+	);
+
 const processInputs = (params: RouteParams<"customizePlayer">) => {
+	// Create A Player on the college side (customize_player/college): a new
+	// player at a school.
+	if (params.pid === "college" && g.get("collegeLevel")) {
+		return { pid: null, type: "college" as const };
+	}
+
 	let pid: number | null = null;
 	if (params.pid !== undefined) {
 		pid = Number.parseInt(params.pid);
@@ -40,7 +54,7 @@ const processInputs = (params: RouteParams<"customizePlayer">) => {
 		}
 	}
 
-	let type: "clone" | undefined;
+	let type: "clone" | "college" | undefined;
 	if (params.type === "clone" && pid !== null) {
 		type = "clone";
 	}
@@ -130,6 +144,30 @@ export default defineView({
 				appearanceOption = "Cartoon Face";
 				p.imgURL = "http://";
 				contract = p.contractDemand;
+				if (inputs.type === "college") {
+					// A freshman at the coach's school (any school, in the form).
+					const schools = await idb.cache.schools.getAll();
+					const userSid = g.get("userSid");
+					const sid =
+						userSid !== undefined && schools.some((s) => s.sid === userSid)
+							? userSid
+							: schools[0]?.sid;
+					if (sid !== undefined) {
+						const year0 = newCollegeYear0(p.born.year);
+						p = player.generate(
+							PLAYER.FREE_AGENT,
+							19,
+							year0 + COLLEGE_SEASONS - 1,
+							false,
+							scoutingLevel,
+							name,
+						);
+						p.imgURL = "http://";
+						p.tid = PLAYER.COLLEGE;
+						p.school = { sid, year0: newCollegeYear0(p.born.year), nil: 0 };
+						originalTid = PLAYER.COLLEGE;
+					}
+				}
 			} else {
 				// Load a player to edit
 				const p2 = await idb.merged.players.get(inputs.pid);

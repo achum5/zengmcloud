@@ -34,7 +34,9 @@ export type CollegeSeries = {
 };
 
 // A past season's national bracket from the schools' season rows.
-const rebuildNational = (rows: SchoolSeason[]): CollegeBracket | undefined => {
+export const rebuildNational = (
+	rows: SchoolSeason[],
+): CollegeBracket | undefined => {
 	const field = rows.filter(
 		(ss) =>
 			ss.tourneyRoundsWon >= 0 &&
@@ -116,7 +118,9 @@ const rebuildNational = (rows: SchoolSeason[]): CollegeBracket | undefined => {
 };
 
 // A past season's second tournament, from seeds and rounds won.
-const rebuildSecond = (rows: SchoolSeason[]): CollegeBracket | undefined => {
+export const rebuildSecond = (
+	rows: SchoolSeason[],
+): CollegeBracket | undefined => {
 	const field = rows
 		.filter((ss) => ss.secondSeed !== undefined)
 		.sort((a, b) => a.secondSeed! - b.secondSeed!);
@@ -167,7 +171,7 @@ const rebuildSecond = (rows: SchoolSeason[]): CollegeBracket | undefined => {
 // A past season's conference tournament, from each school's seed and wins
 // (a bye counts as getting through its round), with the scores of games
 // whose box scores are still kept.
-const rebuildConf = async (
+export const rebuildConf = async (
 	rows: SchoolSeason[],
 	cid: number,
 	name: string,

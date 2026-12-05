@@ -380,6 +380,19 @@ export const LevelSwitch = () => {
 			return;
 		}
 		let url;
+		// Create A Player: a new pro, or a new player at a school.
+		if (
+			idLoaded === "customizePlayer" &&
+			(data.p as { pid?: number } | undefined)?.pid === undefined
+		) {
+			realtimeUpdate(
+				[],
+				helpers.leagueUrl(
+					toCollege ? ["customize_player", "college"] : ["customize_player"],
+				),
+			);
+			return;
+		}
 		// A player's game log: his college games or his pro games, newest
 		// season of each.
 		if (idLoaded === "playerGameLog") {
