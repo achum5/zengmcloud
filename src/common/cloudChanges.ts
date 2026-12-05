@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1057,
+		date: "2026-12-05",
+		text: "3D games on phones: coming back to the app in the middle of a game no longer makes the picture blurrier for the rest of the game and the next few days. The phone takes a few seconds to wake back up after you leave, and the game used to take that slow start as a sign it had to draw fewer pixels.",
+	},
+	{
 		n: 1056,
 		date: "2026-12-05",
 		text: "Live games: the team bar above the 3D court is gone, along with the \"Watching ...'s live sim\" line, so the game sits right under the scores. Watching a league mate's game, Leave is now on the court with its other buttons (tap the picture to bring them up).",
