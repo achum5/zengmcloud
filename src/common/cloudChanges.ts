@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1037,
+		date: "2026-12-05",
+		text: "3D games: long haircuts now have real grown hair that hangs down onto the shoulders and back instead of being painted on: long flowing hair parted in the middle, long curls with a fringe, long waves, a high ponytail, a bob to the jaw with a fringe, a long bob, shoulder-length waves, very long straight hair, hair tucked behind the ears, hair swept over one shoulder, an A-line with a lock over one eye, and a short swept-up cut.",
+	},
+	{
 		n: 1036,
 		date: "2026-12-05",
 		text: "3D games: dreads and cornrows now have real grown hair. Dreads are round twisted locs pulled up and tied on top of the head with their ends sprouting out, and cornrows are braids running straight back with skin showing between the rows. High tops are now even all over instead of blotchy, and the high top with a part has a clean shaved line on the side instead of a hole. Faux hawks have short hair on the sides and a real peaked ridge, and the spiky cuts look different from each other: tall spikes all over, short spikes, or just the front spiked up.",

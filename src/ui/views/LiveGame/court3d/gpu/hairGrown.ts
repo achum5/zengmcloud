@@ -60,7 +60,8 @@ float grownOf(vec4 t, vec3 skin, vec3 hair) {
 // behind: in front of his ear and behind it, the same of it). Faded:
 // thinner and thinner down to his skin; bald on top; a strip down the
 // middle, the sides faded; long, all of it down behind his ears.
-// uCut: faded, bald on top, a strip, long (0 or 1); uEar: the top of his
+// uCut: faded, bald on top, a strip, long (0 or 1; long but tied back,
+// 0.5); uEar: the top of his
 // ear (down), its front and its back (forward), how far down over his ear
 // the cut comes.
 float grownSide(vec3 q) {
@@ -73,9 +74,9 @@ float grownSide(vec3 q) {
 		low = mix(low, ${f(SIDE.brow.y)}, smoothstep(uEar.y - ${f(SIDE.brow.from)}, uEar.y - ${f(SIDE.brow.to)}, a));
 	} else if (a > uEar.z) {
 		low = mix(top, ${f(SIDE.nape.y)}, smoothstep(uEar.z, uEar.z + ${f(SIDE.nape.back)}, a));
-		low = mix(low, 1000.0, uCut.w);
+		low = mix(low, 1000.0, step(0.75, uCut.w));
 	} else {
-		low = mix(top, 1000.0, uCut.w * smoothstep(uEar.y, uEar.z, a));
+		low = mix(top, 1000.0, step(0.75, uCut.w) * smoothstep(uEar.y, uEar.z, a));
 	}
 	float d = 1.0 - smoothstep(low - ${f(SIDE.soft[0])}, low + ${f(SIDE.soft[1])}, q.y);
 	d *= mix(1.0, mix(1.0, ${f(SIDE.fade.least)}, smoothstep(${f(SIDE.fade.top)}, min(max(low, ${f(SIDE.fade.edgeMost)}), ${f(SIDE.fade.nape)}), q.y)), uCut.x);
@@ -97,8 +98,13 @@ vec4 grownPic(sampler2D p, vec4 uv, float back, float face, float bias) {
 	return mix(mix(side, ${T}(p, uv.xy, bias), front), ${T}(p, uv.zw, bias), b);
 }
 float grownAt(sampler2D p, vec4 uv, float back, float face, vec3 q, float bias, vec3 hair) {
-	if (uCut.w > 0.5) {
-		return max(grownOf(grownPic(p, uv, back, face, bias), grownSkin(p), hair), grownSide(q));
+	if (uCut.w > 0.25) {
+		// (Long hair grown as cards hanging down round his face - see
+		// hairCards.ts: none painted on his face below his hairline, where
+		// the drawing has locks of it down over his cheeks.)
+		float a = degrees(atan(abs(q.x), q.z + 1e-4));
+		float cheek = back < 0.5 ? smoothstep(${f(LONG_FACE.y[0])}, ${f(LONG_FACE.y[1])}, q.y + ${f(LONG_FACE.temple)} * smoothstep(${f(LONG_FACE.az[0])}, ${f(LONG_FACE.az[1])}, a)) * (1.0 - smoothstep(${f(LONG_FACE.az[1])}, ${f(LONG_FACE.az[2])}, a)) : 0.0;
+		return max(grownOf(grownPic(p, uv, back, face, bias), grownSkin(p), hair) * (1.0 - cheek), grownSide(q));
 	}
 	float front = back < 0.5 && uCut2.x < 0.5 ? smoothstep(${f(FACE_FRONT[0])}, ${f(FACE_FRONT[1])}, face) : 0.0;
 	float side = grownSide(q);
@@ -114,11 +120,20 @@ float grownAt(sampler2D p, vec4 uv, float back, float face, vec3 q, float bias, 
 // HOW HE IS CUT, for grownGlsl's uCut and uEar.
 export const grownCut = (g: HeadGrown, ear: GrownEar) =>
 	[
-		[g.fade ? 1 : 0, g.crown ? 1 : 0, g.strip ? 1 : 0, g.long ? 1 : 0],
+		[
+			g.fade ? 1 : 0,
+			g.crown ? 1 : 0,
+			g.strip ? 1 : 0,
+			g.long ? (g.tied ? 0.5 : 1) : 0,
+		],
 		[ear.top, ear.front, ear.back, ear.over],
 		[g.thin ? 1 : 0, 0, 0, 0],
 	] as const;
 
+// (Long hair: his face clear of the drawing's hair below his brow, from
+// so far down to so far, lower to the side of his face by so much - from
+// so far round to so far, none past so far round: his ear.)
+const LONG_FACE = { y: [-75, -55], temple: -60, az: [20, 60, 80] } as const;
 // (So many layers, near to far - see heads3d.ts headLod.)
 const LAYERS = [8, 5, 3] as const;
 // (The noise its hairs are cut from: so many to a side.)

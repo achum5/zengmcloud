@@ -123,7 +123,9 @@ void main() {
 	// Down among it, in the shade of the rest: its roots dark, its ends in
 	// the light; among its own strands as the picture has it.
 	float fair = smoothstep(0.25, 0.7, dot(uHair, vec3(0.3, 0.59, 0.11)));
-	float deep = mix(mix(0.7, 0.85, fair), 1.0, smoothstep(0.1, 1.0, vUv.z));
+	float deep = vUv.z > 1.15
+		? mix(mix(0.55, 0.75, fair), 1.0, smoothstep(1.2, 1.9, vUv.z))
+		: mix(mix(0.7, 0.85, fair), 1.0, smoothstep(0.1, 1.0, vUv.z));
 	// (Its own light and shade among its strands, as rendered: 0.5 as lit
 	// as it is.)
 	float own = clamp(t.r * 2.5, 0.0, 1.6);
@@ -138,6 +140,10 @@ void main() {
 		own *= 1.0 + 0.2 * ridge;
 	}
 	float ao = deep * mix(0.45, 1.0, min(own, 1.0));
+	if (vUv.z > 1.15) {
+		// (Long hair hanging: its inside, seen past his neck, in its shade.)
+		ao *= mix(0.65, 1.0, smoothstep(-0.35, 0.25, dot(o, v)));
+	}
 	vec3 alb = uHair * mix(0.4, 0.8, min(own, 1.0)) * (1.0 + max(own - 1.0, 0.0) * 0.6);
 	vec3 c = alb;
 	if (uReal == 1) {

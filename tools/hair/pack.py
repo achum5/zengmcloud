@@ -24,7 +24,7 @@ for l in cards['lods']:
     q[:, 3] = np.round(np.clip(v[:, 3] * 64, -32767, 32767))
     q[:, 4] = np.round(np.clip(v[:, 4] / cards['tiles'], 0, 1) * 32767)
     q[:, 5] = np.round(np.clip(v[:, 5], 0, 1) * 32767)
-    q[:, 6] = np.round(np.clip(v[:, 6], 0, 1.2) * 16384)
+    q[:, 6] = np.round(np.clip(v[:, 6], 0, 1.95) * 16384)
     b += q.tobytes()
 open(f'{out}/{cut}.bin', 'wb').write(bytes(b))
 if sys.argv[2] == '-':

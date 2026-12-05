@@ -307,6 +307,9 @@ export type HeadGrown = {
 	crown: boolean;
 	strip: boolean;
 	long: boolean;
+	// Long, pulled back tight (a ponytail): round his nape as a short cut
+	// is, not hair all down the back of his head.
+	tied?: boolean;
 	// Cut so short he is all but shaved (a buzz): grown as SIDE has it
 	// all over, not as drawn (thin, all but see-through).
 	thin: boolean;
@@ -359,11 +362,11 @@ export const grownSide = (
 	x: number,
 	y: number,
 	z: number,
-	g: Pick<HeadGrown, "fade" | "crown" | "strip" | "long">,
+	g: Pick<HeadGrown, "fade" | "crown" | "strip" | "long" | "tied">,
 	ear: GrownEar,
 ) => {
 	const top = ear.top - SIDE.overEar + ear.over;
-	const long = g.long ? 1 : 0;
+	const long = g.long && !g.tied ? 1 : 0;
 	const a = (Math.atan2(Math.abs(x), z) * 180) / Math.PI;
 	let low: number;
 	if (a < ear.front) {
@@ -513,6 +516,7 @@ export const grownOf = (
 		crown?: boolean;
 		strip?: boolean;
 		long?: boolean;
+		tied?: boolean;
 		thin?: boolean;
 		flip?: boolean;
 	},
@@ -530,6 +534,7 @@ export const grownOf = (
 		crown: !!style.crown,
 		strip: !!style.strip,
 		long: !!style.long,
+		...(style.long && style.tied && { tied: true }),
 		thin: !!style.thin,
 		flip: !!style.flip,
 	};
