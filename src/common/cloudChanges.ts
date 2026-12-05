@@ -12,6 +12,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1067,
+		date: "2026-12-05",
+		text: "3D games: after an offensive rebound, the play now goes on with the moves learned from NBA tracking as soon as the rebounder lands with the ball, instead of everyone standing still while he holds it for most of a second. And when a team that's ahead dribbles out the end of a game, that possession is played the learned way too, until the last few seconds when the defense stops guarding.",
+	},
+	{
 		n: 1066,
 		date: "2026-12-05",
 		text: "Export Stats: in the individual games file, the second team's players now get the right W or L. Before, every player on the second team listed in a game had the result flipped.",
