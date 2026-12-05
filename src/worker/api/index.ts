@@ -485,6 +485,7 @@ import {
 import {
 	COLLEGE_SEASONS,
 	createdPlayerYear0,
+	isCollegeGid,
 	isSchoolTid,
 	sidOfTid,
 } from "../../common/college.ts";
@@ -1340,7 +1341,6 @@ const deleteOldData = async (options: {
 			"headToHeads",
 			"liveGamePlayByPlay",
 			"recapReels",
-			"collegeGames",
 			"teams",
 			"teamSeasons",
 			"teamStats",
@@ -1355,7 +1355,6 @@ const deleteOldData = async (options: {
 		// belong to.
 		tx.objectStore("liveGamePlayByPlay").clear();
 		tx.objectStore("recapReels").clear();
-		tx.objectStore("collegeGames").clear();
 	}
 
 	if (options.teamHistory) {
@@ -2180,6 +2179,11 @@ const exportPlayerGamesCsv = async (season: number | "all") => {
 
 	for await (const cursor of storeOrIndex.iterate(keyRange)) {
 		const { gid, playoffs, season, teams } = cursor.value;
+
+		// Pro games (college games have College Export Stats)
+		if (isCollegeGid(gid)) {
+			continue;
+		}
 
 		for (const i of [0, 1] as const) {
 			const j = i === 0 ? 1 : 0;

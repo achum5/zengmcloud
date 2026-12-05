@@ -289,9 +289,9 @@ test("head-to-head: kept records, older seasons from box scores, title games", a
 		[2, 1, "confTourney"],
 	] as const) {
 		await idb.league.put(
-			"collegeGames",
+			"games",
 			proGameOfLegacy({
-				gid,
+				gid: (SEASON - 1) * 100000 + gid,
 				season: SEASON - 1,
 				day: gid,
 				kind,

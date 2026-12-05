@@ -7,14 +7,18 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { schoolSeasonRid } from "./season.ts";
-import { isSchoolTid, schoolTid } from "../../../common/college.ts";
+import {
+	collegeGidRange,
+	isSchoolTid,
+	schoolTid,
+} from "../../../common/college.ts";
 import type { Player } from "../../../common/types.ts";
 import { collegeLineOf, collegeLinesOf } from "./stats.ts";
 
-// Reading the college level for its pages. Box scores and past seasons'
-// stat lines aren't held in the cache (collegeGames has no getData), so
-// these read the database and lay what the cache has that isn't flushed yet
-// over it.
+// Reading the college level for its pages. College box scores are in the
+// games store and the cache holds only the ones not long written (Cache.ts
+// getData for games), so these read the database and lay what the cache has
+// over it (idb.merged).
 
 export const getSchools = async () => {
 	const schools = await idb.cache.schools.getAll();
@@ -65,33 +69,20 @@ export const getSchoolSeasonsOf = async (sid: number) => {
 export const getCollegeGame = async (
 	gid: number,
 ): Promise<CollegeGame | undefined> =>
-	(await idb.cache.collegeGames.get(gid)) ??
-	(await idb.league.get("collegeGames", gid));
+	(await idb.merged.games.get(gid)) as CollegeGame | undefined;
 
 // A school's games in a season, in the order they were played.
 export const getSchoolGames = async (sid: number, season: number) => {
-	const tid = schoolTid(sid);
-	const range = IDBKeyRange.only([tid, season]);
-	const games = new Map<number, CollegeGame>();
-	for (const index of ["won.tid, season", "lost.tid, season"] as const) {
-		for (const game of await idb.league.getAllFromIndex(
-			"collegeGames",
-			index,
-			range,
-		)) {
-			games.set(game.gid, game);
-		}
-	}
-	for (const game of await idb.cache.collegeGames.getAll()) {
-		if (
-			game.season === season &&
-			(game.won.tid === tid || game.lost.tid === tid)
-		) {
-			games.set(game.gid, game);
-		}
-	}
-	return [...games.values()].sort((a, b) => a.day - b.day || a.gid - b.gid);
+	const games = (await idb.merged.games.getAll({
+		schoolTid: schoolTid(sid),
+		season,
+	})) as CollegeGame[];
+	return games.sort((a, b) => a.day - b.day || a.gid - b.gid);
 };
+
+// A season's college games.
+export const getCollegeSeasonGames = async (season: number) =>
+	(await idb.merged.games.getAll({ collegeSeason: season })) as CollegeGame[];
 
 // A player's college stat lines, one a season, oldest first (his own
 // stats' school rows, collegeLevel/stats.ts).
@@ -158,65 +149,61 @@ export const getCollegeSeasonLines = async (season: number, sid?: number) => {
 export const getSchoolStats = async (sid: number, season: number) =>
 	getCollegeSeasonLines(season, sid);
 
-// A night's games league-wide, in schedule order (gid): the ones on disk and
-// the ones the cache holds that aren't flushed yet.
+// A night's games league-wide, in schedule order (gid).
 export const getCollegeGamesOnDay = async (season: number, day: number) => {
-	const games = new Map<number, CollegeGame>();
-	for (const game of await idb.league.getAllFromIndex(
-		"collegeGames",
-		"season, day",
-		IDBKeyRange.only([season, day]),
-	)) {
-		games.set(game.gid, game);
-	}
-	for (const game of await idb.cache.collegeGames.getAll()) {
-		if (game.season === season && game.day === day) {
-			games.set(game.gid, game);
+	const games = (await idb.merged.games.getAll({
+		collegeDay: day,
+		season,
+	})) as CollegeGame[];
+	return games.sort((a, b) => a.gid - b.gid);
+};
+
+// A season's college game keys on disk by the day index, [season, day] ->
+// gid, keys only (no box scores read). Pro games share the index; their gids
+// are left out.
+const collegeDayKeysOnDisk = async (
+	season: number,
+	direction: "next" | "prev",
+	callback: (day: number, gid: number) => boolean | void,
+) => {
+	const [min, max] = collegeGidRange(season);
+	let cursor = await idb.league
+		.transaction("games")
+		.store.index("season, day")
+		.openKeyCursor(IDBKeyRange.bound([season], [season, Infinity]), direction);
+	while (cursor) {
+		const gid = cursor.primaryKey;
+		if (gid >= min && gid < max) {
+			if (callback((cursor.key as [number, number])[1], gid)) {
+				return;
+			}
 		}
+		cursor = await cursor.continue();
 	}
-	return [...games.values()].sort((a, b) => a.gid - b.gid);
+};
+
+const unflushedCollegeGames = async (season: number) => {
+	const [min, max] = collegeGidRange(season);
+	return Object.values(await idb.cache.collegeGamesByKey()).filter(
+		(game) => game.gid >= min && game.gid < max,
+	) as CollegeGame[];
 };
 
 // Each day of a season that has played games, and how many: on disk by the
-// day index (keys only, no box scores read), and the cache's unflushed ones.
+// day index (keys only), and the cache's unflushed ones.
 export const getCollegeGameDays = async (season: number) => {
 	const gidsByDay = new Map<number, Set<number>>();
-	const add = (day: number, gids: Iterable<number>) => {
+	const add = (day: number, gid: number) => {
 		let set = gidsByDay.get(day);
 		if (!set) {
 			set = new Set();
 			gidsByDay.set(day, set);
 		}
-		for (const gid of gids) {
-			set.add(gid);
-		}
+		set.add(gid);
 	};
-	const index = idb.league
-		.transaction("collegeGames")
-		.store.index("season, day");
-	const days: number[] = [];
-	let cursor = await index.openKeyCursor(
-		IDBKeyRange.bound([season], [season, Infinity]),
-		"nextunique",
-	);
-	while (cursor) {
-		days.push((cursor.key as [number, number])[1]);
-		cursor = await cursor.continue();
-	}
-	for (const day of days) {
-		add(
-			day,
-			await idb.league.getAllKeysFromIndex(
-				"collegeGames",
-				"season, day",
-				IDBKeyRange.only([season, day]),
-			),
-		);
-	}
-	for (const game of await idb.cache.collegeGames.getAll()) {
-		if (game.season === season) {
-			add(game.day, [game.gid]);
-		}
+	await collegeDayKeysOnDisk(season, "next", add);
+	for (const game of await unflushedCollegeGames(season)) {
+		add(game.day, game.gid);
 	}
 	return new Map([...gidsByDay].map(([day, gids]) => [day, gids.size]));
 };
@@ -224,15 +211,12 @@ export const getCollegeGameDays = async (season: number) => {
 // The last day of a season with played games.
 export const lastCollegeGameDay = async (season: number) => {
 	let last: number | undefined;
-	const cursor = await idb.league
-		.transaction("collegeGames")
-		.store.index("season, day")
-		.openKeyCursor(IDBKeyRange.bound([season], [season, Infinity]), "prev");
-	if (cursor) {
-		last = (cursor.key as [number, number])[1];
-	}
-	for (const game of await idb.cache.collegeGames.getAll()) {
-		if (game.season === season && (last === undefined || game.day > last)) {
+	await collegeDayKeysOnDisk(season, "prev", (day) => {
+		last = day;
+		return true;
+	});
+	for (const game of await unflushedCollegeGames(season)) {
+		if (last === undefined || game.day > last) {
 			last = game.day;
 		}
 	}

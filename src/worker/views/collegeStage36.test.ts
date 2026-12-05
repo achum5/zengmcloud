@@ -192,8 +192,8 @@ test("two schools' page: seasons, a national tournament meeting, latest games", 
 	await idb.cache.schoolSeasons.put(now1);
 	// School 2 never played school 0.
 	await idb.cache.schoolSeasons.put(schoolSeason(2, 20, 10));
-	await idb.cache.collegeGames.put(game(10_000_005, SEASON, 12, 1, 0, 75, 70));
-	await idb.cache.collegeGames.put(game(10_000_009, SEASON, 3, 0, 2, 80, 50));
+	await idb.cache.games.put(game(10_000_005, SEASON, 12, 1, 0, 75, 70));
+	await idb.cache.games.put(game(10_000_009, SEASON, 3, 0, 2, 80, 50));
 
 	const data = await collegeRivalry(schoolTid(0), schoolTid(1));
 	assert.strictEqual(data.college, true);
@@ -251,7 +251,7 @@ test("a meeting in this season's bracket has its score and box score", async () 
 	ss1.h2hPost = { 0: [1, 0, 70, 66] };
 	await idb.cache.schoolSeasons.put(ss0);
 	await idb.cache.schoolSeasons.put(ss1);
-	await idb.cache.collegeGames.put(
+	await idb.cache.games.put(
 		game(10_000_100, SEASON, 60, 0, 1, 66, 70, "confTourney"),
 	);
 	g.setWithoutSavingToDB("collegePostseason", {

@@ -1,5 +1,9 @@
 import { doCollegeAwards } from "./awards.ts";
-import { COLLEGE_SEASONS } from "../../../common/college.ts";
+import {
+	COLLEGE_GID_MIN,
+	COLLEGE_SEASONS,
+	collegeGidRange,
+} from "../../../common/college.ts";
 import { logDeclared } from "./events.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import {
@@ -109,13 +113,18 @@ const pruneBoxScores = async () => {
 	if (!(keep > 0)) {
 		return;
 	}
-	const gids = await idb.league.getAllKeysFromIndex(
-		"collegeGames",
-		"season",
-		IDBKeyRange.upperBound(g.get("season") - keep),
+	// College gids before the first one of the first season kept
+	const gids = await idb.league.getAllKeys(
+		"games",
+		IDBKeyRange.bound(
+			COLLEGE_GID_MIN,
+			collegeGidRange(g.get("season") - keep + 1)[0],
+			false,
+			true,
+		),
 	);
 	for (const gid of gids) {
-		await idb.cache.collegeGames.delete(gid);
+		await idb.cache.games.delete(gid);
 	}
 };
 

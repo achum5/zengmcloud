@@ -95,7 +95,7 @@ test("games played on the second worker are saved like any other", async () => {
 	assert.strictEqual(served, 2);
 
 	for (const gid of [1, 2]) {
-		const game = await idb.cache.collegeGames.get(gid);
+		const game = await idb.cache.games.get(gid);
 		assert.isDefined(game);
 		const [home, away] = game!.teams;
 		for (const t of [home!, away!]) {
@@ -158,5 +158,5 @@ test("each school goes off once a send; a page that can't start one plays here",
 	];
 	await sendAhead(games, 0);
 	await simCollegeGames(games);
-	assert.isDefined(await idb.cache.collegeGames.get(7));
+	assert.isDefined(await idb.cache.games.get(7));
 });

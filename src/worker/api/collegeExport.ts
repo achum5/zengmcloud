@@ -4,7 +4,10 @@ import { COLLEGE_POSTSEASON_KINDS } from "../../common/collegeTypes.ts";
 import { PLAYER_STATS_TABLES, RATINGS } from "../../common/constants.ts";
 import { getCols } from "../../common/getCols.ts";
 import type { Player } from "../../common/types.ts";
-import { getSchools } from "../core/collegeLevel/read.ts";
+import {
+	getCollegeSeasonGames,
+	getSchools,
+} from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { processPlayerStats } from "../util/processPlayerStats.ts";
@@ -131,7 +134,7 @@ export const exportCollegeGamesCsv = async (season: number | "all") => {
 	const schools = await getSchools();
 	const rows: (string | number | boolean)[][] = [];
 	for (const s of collegeSeasons(season)) {
-		const games = await idb.league.getAllFromIndex("collegeGames", "season", s);
+		const games = await getCollegeSeasonGames(s);
 		for (const game of games) {
 			const teams = game.teams;
 			for (const i of [0, 1] as const) {

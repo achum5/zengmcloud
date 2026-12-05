@@ -38,7 +38,7 @@ test("college box scores read back to the game", async () => {
 	]);
 
 	for (const gid of [1, 2]) {
-		const game = await idb.cache.collegeGames.get(gid);
+		const game = await idb.cache.games.get(gid);
 		assert.isDefined(game);
 		const [home, away] = game!.teams;
 		for (const t of [home!, away!]) {

@@ -10,6 +10,7 @@ import { PHASE, TEAM_STATS_TABLES } from "../../common/constants.ts";
 import type { TeamStatAttr, TeamStats } from "../../common/types.ts";
 import { team } from "../core/index.ts";
 import {
+	getCollegeSeasonGames,
 	getCollegeSeasonLines,
 	getSchools,
 	getSchoolSeasons,
@@ -85,17 +86,7 @@ export const collegeCareerTotals = async (sid?: number) => {
 // Team and opponent totals for seasons that started before school seasons
 // kept them, from the box scores still kept.
 const totalsFromBoxScores = async (season: number) => {
-	const games =
-		season === g.get("season")
-			? [
-					...(await idb.league.getAllFromIndex(
-						"collegeGames",
-						"season",
-						season,
-					)),
-					...(await idb.cache.collegeGames.getAll()),
-				]
-			: await idb.league.getAllFromIndex("collegeGames", "season", season);
+	const games = await getCollegeSeasonGames(season);
 	const seen = new Set<number>();
 	const out = new Map<
 		number,

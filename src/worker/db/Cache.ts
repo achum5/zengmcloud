@@ -3,6 +3,7 @@ import {
 	PLAYER,
 } from "../../common/constants.ts";
 import { helpers } from "../../common/helpers.ts";
+import { COLLEGE_GID_MIN, isCollegeGid } from "../../common/college.ts";
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
 import { changeTracker } from "./changeTracker.ts";
@@ -97,7 +98,6 @@ export type Store =
 	| "schools"
 	| "schoolSeasons"
 	| "collegeSchedule"
-	| "collegeGames"
 	| "collegeAwards"
 	| "collegeFeats";
 export type Index =
@@ -144,7 +144,6 @@ export const STORES: Store[] = [
 	"schools",
 	"schoolSeasons",
 	"collegeSchedule",
-	"collegeGames",
 	"collegeAwards",
 	"collegeFeats",
 ];
@@ -275,9 +274,23 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		pk: "gid",
 		pkType: "number",
 		autoIncrement: false,
-		// Current season
-		getData: (tx, season) =>
-			getAll(tx.objectStore("games").index("season"), season),
+		// Current season's pro games. College games (gids from COLLEGE_GID_MIN,
+		// about 6,000 box scores a season) are in the same store and never
+		// loaded: the cache only holds the ones written since it was filled,
+		// apart from the pro ones (see _gamesOf), and pages read them from disk.
+		getData: async (tx, season) => {
+			const store = tx.objectStore("games");
+			// A season's index entries are in gid order, pro before college
+			const first = await store.index("season").openKeyCursor(season);
+			if (!first || isCollegeGid(first.primaryKey)) {
+				return [];
+			}
+			const games = await getAll(
+				store,
+				IDBKeyRange.bound(first.primaryKey, COLLEGE_GID_MIN, false, true),
+			);
+			return games.filter((game) => game.season === season);
+		},
 	},
 	headToHeads: {
 		pk: "season",
@@ -510,13 +523,6 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		autoIncrement: false,
 		getData: (tx) => tx.objectStore("collegeSchedule").getAll(),
 	},
-	collegeGames: {
-		pk: "gid",
-		pkType: "number",
-		autoIncrement: false,
-		// No getData on purpose: about 6,000 box scores a season, read on
-		// demand (a box score, a school's schedule) straight from disk.
-	},
 	// Like awards: read through idb.merged.
 	collegeAwards: {
 		pk: "season",
@@ -688,6 +694,27 @@ class Cache {
 
 	_dirtyIndexes: Set<Store>;
 
+	// College games written since the cache was filled (see getData for games).
+	// They're rows of the games store, kept apart from its pro rows so that
+	// getAll, getAllByKey and every other read of the whole store stay pro
+	// games only, the way pro code expects; get, put and delete by gid reach
+	// both.
+	_collegeGames: Record<number, CollegeGame>;
+
+	// The rows of a store that hold this primary key.
+	_rowsOf(store: Store, id: number | string): Record<number | string, any> {
+		if (store === "games" && isCollegeGid(Number(id))) {
+			return this._collegeGames;
+		}
+		return this._data[store];
+	}
+
+	// College games in memory (written since the cache was filled), by gid.
+	async collegeGamesByKey(): Promise<Record<number, CollegeGame>> {
+		await this._waitForStatus("full");
+		return this._collegeGames;
+	}
+
 	_dirtyRecords: Record<Store, Set<number | string>>;
 
 	_indexes: Record<Index, any>;
@@ -797,7 +824,6 @@ class Cache {
 		"schoolSeasonsBySeasonSid"
 	>;
 	collegeSchedule: StoreAPI<CollegeScheduleGame, CollegeScheduleGame, number>;
-	collegeGames: StoreAPI<CollegeGame, CollegeGame, number>;
 
 	collegeAwards: StoreAPI<Awards, Awards, number>;
 	collegeFeats: StoreAPI<PlayerFeatWithoutKey, PlayerFeat, number>;
@@ -805,6 +831,7 @@ class Cache {
 	constructor() {
 		this._status = "empty";
 		this._data = {} as Record<Store, any>;
+		this._collegeGames = {};
 		this._db = undefined;
 		this._deletes = {} as Record<Store, Set<number | string>>;
 		this._dirty = false;
@@ -846,7 +873,6 @@ class Cache {
 		this.schools = new StoreAPI(this, "schools");
 		this.schoolSeasons = new StoreAPI(this, "schoolSeasons");
 		this.collegeSchedule = new StoreAPI(this, "collegeSchedule");
-		this.collegeGames = new StoreAPI(this, "collegeGames");
 		this.collegeAwards = new StoreAPI(this, "collegeAwards");
 		this.collegeFeats = new StoreAPI(this, "collegeFeats");
 		this.teamSeasons = new StoreAPI(this, "teamSeasons");
@@ -1018,6 +1044,9 @@ class Cache {
 				: [];
 			if (!append) {
 				this._data[store] = {};
+				if (store === "games") {
+					this._collegeGames = {};
+				}
 			}
 
 			for (const row of data) {
@@ -1033,9 +1062,13 @@ class Cache {
 			if (storeInfo.autoIncrement || store === "games") {
 				this._maxIds[store] = -1;
 
-				const cursor = await transaction
-					.objectStore(store)
-					.openCursor(undefined, "prev");
+				const cursor = await transaction.objectStore(store).openCursor(
+					// Pro gids: college games are numbered on their own
+					store === "games"
+						? IDBKeyRange.upperBound(COLLEGE_GID_MIN, true)
+						: undefined,
+					"prev",
+				);
 				if (cursor) {
 					this._maxIds[store] = cursor.value[storeInfo.pk];
 				}
@@ -1058,6 +1091,7 @@ class Cache {
 			this._deletes[store] = new Set();
 			this._dirtyRecords[store] = new Set();
 		}
+		this._collegeGames = {};
 		this._dirtyIndexes = new Set();
 		this._dirty = false;
 		this._setStatus("empty");
@@ -1168,7 +1202,7 @@ class Cache {
 				}
 
 				for (const id of dirtyRecords) {
-					const record = this._data[store][id];
+					const record = this._rowsOf(store, id)[id];
 
 					// If record was deleted after being marked as dirty, it will be undefined here
 					if (record !== undefined) {
@@ -1246,7 +1280,7 @@ class Cache {
 
 	async _get(store: Store, id: number | string): Promise<any> {
 		await this._waitForStatus("full");
-		const value = this._data[store][id];
+		const value = this._rowsOf(store, id)[id];
 		changeTracker.noteRead(store, id, value);
 		return value;
 	}
@@ -1413,13 +1447,17 @@ class Cache {
 
 		if (Object.hasOwn(obj, pk)) {
 			// This only checks primary key against the cache. Checking against IndexedDB would be slow. Alternatively, we could just not allow objects including the primary key with add, but I'm worried that could break something in the current code
-			if (type === "add" && this._data[store][obj[pk]]) {
+			if (type === "add" && this._rowsOf(store, obj[pk])[obj[pk]]) {
 				throw new Error(
 					`Primary key "${obj[pk]}" already exists in "${store}"`,
 				);
 			}
 
-			if (Object.hasOwn(this._maxIds, store) && obj[pk] > this._maxIds[store]) {
+			if (
+				Object.hasOwn(this._maxIds, store) &&
+				obj[pk] > this._maxIds[store] &&
+				!(store === "games" && isCollegeGid(obj[pk]))
+			) {
 				this._maxIds[store] = obj[pk];
 			}
 		} else {
@@ -1440,9 +1478,10 @@ class Cache {
 
 		this._checkUniqueInDatabase(store, obj);
 
-		const prevObj = this._data[store][obj[pk]];
+		const rows = this._rowsOf(store, obj[pk]);
+		const prevObj = rows[obj[pk]];
 		changeTracker.notePut(store, obj[pk], prevObj, obj);
-		this._data[store][obj[pk]] = obj;
+		rows[obj[pk]] = obj;
 
 		// Need to have the correct type here for IndexedDB
 		const idParsed =
@@ -1491,10 +1530,11 @@ class Cache {
 		// Snapshot the row BEFORE removing it, so the sync layer can ship an
 		// identity-based delete for logically-keyed stores (teamSeasons/teamStats)
 		// instead of a raw `rid` that means a different row on another device.
-		const deletedRow = this._data[store][id];
+		const rows = this._rowsOf(store, id);
+		const deletedRow = rows[id];
 
-		if (Object.hasOwn(this._data[store], id)) {
-			delete this._data[store][id];
+		if (Object.hasOwn(rows, id)) {
+			delete rows[id];
 		}
 
 		// Need to have the correct type here for IndexedDB
@@ -1515,12 +1555,17 @@ class Cache {
 	async _clear(store: Store) {
 		await this._waitForStatus("full");
 
-		for (const id of Object.keys(this._data[store])) {
+		const ids = Object.keys(this._data[store]);
+		if (store === "games") {
+			ids.push(...Object.keys(this._collegeGames));
+		}
+		for (const id of ids) {
 			// Snapshot before removal (see _delete) so an identity-keyed row still
 			// syncs a safe, identity-based delete.
-			const deletedRow = this._data[store][id];
+			const rows = this._rowsOf(store, id);
+			const deletedRow = rows[id];
 
-			delete this._data[store][id];
+			delete rows[id];
 
 			// Need to have the correct type here for IndexedDB
 			const idParsed =

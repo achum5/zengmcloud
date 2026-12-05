@@ -157,7 +157,8 @@ const makeGameLegacy = (
 const makeGame = (...args: Parameters<typeof makeGameLegacy>) =>
 	proGameOfLegacy(makeGameLegacy(...args));
 
-const GID = 10_000_000;
+// College gids are season * 100000 + n.
+const GID = SEASON * 100000;
 
 test("a pro league running its college level has a college ticker for its college side", async () => {
 	// A college-only league's ticker is the college's itself: no side one.
@@ -170,8 +171,8 @@ test("a pro league running its college level has a college ticker for its colleg
 	g.setWithoutSavingToDB("spectator", false);
 	assert.isTrue(collegeSideTickerOn());
 	assert.strictEqual(await collegeTickerGames(), undefined);
-	await idb.league.put("collegeGames", makeGame(GID + 1, 12, 2, 3, 80, 61));
-	await idb.cache.collegeGames.put(makeGame(GID + 2, 12, 6, 4, 55, 71));
+	await idb.league.put("games", makeGame(GID + 1, 12, 2, 3, 80, 61));
+	await idb.cache.games.put(makeGame(GID + 2, 12, 6, 4, 55, 71));
 	await idb.cache.collegeSchedule.put({
 		gid: GID + 10,
 		day: 15,
@@ -212,9 +213,9 @@ test("notes on a college game: its box score, the Notes page, Clear all and its 
 	assert.isFalse(isCollegeNote({ type: "teamSeason", tid: 3, season: SEASON }));
 
 	// One in the database only, one in the cache.
-	await idb.league.put("collegeGames", makeGame(GID + 1, 10, 0, 1, 70, 60));
-	await idb.cache.collegeGames.put(makeGame(GID + 2, 12, 2, 3, 61, 80));
-	await idb.cache.collegeGames.put(makeGame(GID + 3, 12, 4, 5, 61, 80));
+	await idb.league.put("games", makeGame(GID + 1, 10, 0, 1, 70, 60));
+	await idb.cache.games.put(makeGame(GID + 2, 12, 2, 3, 61, 80));
+	await idb.cache.games.put(makeGame(GID + 3, 12, 4, 5, 61, 80));
 	await setCollegeNote({ type: "game", gid: GID + 1 }, "Upset of the year");
 	await setCollegeNote({ type: "game", gid: GID + 2 }, "Senior night");
 

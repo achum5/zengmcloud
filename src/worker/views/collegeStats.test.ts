@@ -272,7 +272,7 @@ test("team stats: season totals, or box scores for older rows", async () => {
 		won: { sid: 1, pts: 90 },
 		lost: { sid: 0, pts: 70 },
 	});
-	await idb.cache.collegeGames.put(game);
+	await idb.cache.games.put(game);
 	await addPlayer(1, 0, 2, 20);
 
 	const team = await collegeTeamStats({ season: SEASON, teamOpponent: "team" });

@@ -1,7 +1,6 @@
-// The college level inside a pro league: its schools, seasons, schedule and
-// box scores live in stores of their own (schools, schoolSeasons,
-// collegeSchedule, collegeGames), so no pro screen or pro code path ever
-// sees them. College players live in the normal players store with
+// The college level inside a pro league: its schools, seasons and schedule
+// live in stores of their own (schools, schoolSeasons, collegeSchedule); its
+// box scores are pro games in the games store (CollegeGame below). College players live in the normal players store with
 // tid PLAYER.COLLEGE and their school in p.school (p.college stays the
 // school name BBGM shows, set when he leaves for the pros).
 
@@ -274,11 +273,13 @@ export type CollegeTeamStat = (typeof COLLEGE_TEAM_STATS)[number];
 // A COLLEGE GAME IS SAVED AS A PRO GAME (the pro writer's box score,
 // writeGameStats.ts gameSimToBoxScore), so the pro box score, recap, game
 // log and their arrows run on it unchanged. Schools are the teams, by their
-// tids (schoolTid), and college gids are >= 1e7. Kept in its own store
-// (collegeGames), not the pro games store: the pro code that reads a whole
-// season's games (standings, the ticker, sync checks, the live game) never
-// wades through about 6,000 college games a season. Slim box scores (League
-// Settings) keep no players and no lineup data.
+// tids (schoolTid), and college gids are season * 100000 + n (>= 1e7). Saved
+// in the games store with the pro games (Alex 12-05: saved exactly the way
+// BBGM saves). Pro code that reads a whole season's games (standings, the
+// ticker, sync checks, the live game) reads the pro ones only, by gid
+// (db/merged/games.ts, the cache's games); college pages read theirs with the
+// college selectors. Slim box scores (League Settings) keep no players and no
+// lineup data.
 export type CollegeGame = Game & {
 	kind: CollegeGameKind;
 	day: number;

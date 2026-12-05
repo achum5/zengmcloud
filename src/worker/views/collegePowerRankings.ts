@@ -1,4 +1,4 @@
-import { schoolTid, sidOfTid } from "../../common/college.ts";
+import { collegeGidRange, schoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
@@ -24,17 +24,17 @@ import type { TeamOvrDisplay } from "../../common/teamRatings.ts";
 // box scores' indexes (no box scores read), in the order they were played.
 export const schoolLastTens = async (season: number) => {
 	const dayOfGid = new Map<number, number>();
-	const index = idb.league
-		.transaction("collegeGames")
-		.store.index("season, day");
+	const [minGid, maxGid] = collegeGidRange(season);
+	const index = idb.league.transaction("games").store.index("season, day");
 	let cursor = await index.openKeyCursor(
 		IDBKeyRange.bound([season], [season, Infinity]),
 	);
 	while (cursor) {
-		dayOfGid.set(
-			cursor.primaryKey as number,
-			(cursor.key as [number, number])[1],
-		);
+		// (Pro games share the index.)
+		const gid = cursor.primaryKey;
+		if (gid >= minGid && gid < maxGid) {
+			dayOfGid.set(gid, (cursor.key as [number, number])[1]);
+		}
 		cursor = await cursor.continue();
 	}
 
@@ -51,7 +51,7 @@ export const schoolLastTens = async (season: number) => {
 	};
 
 	const schools = await idb.cache.schools.getAll();
-	const tx = idb.league.transaction("collegeGames");
+	const tx = idb.league.transaction("games");
 	await Promise.all(
 		schools.flatMap((s) =>
 			(["won.tid, season", "lost.tid, season"] as const).map(async (name) => {
@@ -64,7 +64,7 @@ export const schoolLastTens = async (season: number) => {
 			}),
 		),
 	);
-	for (const game of await idb.cache.collegeGames.getAll()) {
+	for (const game of Object.values(await idb.cache.collegeGamesByKey())) {
 		if (game.season === season) {
 			dayOfGid.set(game.gid, game.day);
 			add(sidOfTid(game.won.tid), game.gid, true);

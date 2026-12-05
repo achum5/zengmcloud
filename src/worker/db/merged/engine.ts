@@ -2,6 +2,7 @@ import { g } from "../../util/index.ts";
 import { storeInfos, type Store, type StoreAPI } from "../Cache.ts";
 import type { LeagueDB } from "../connectLeague.ts";
 import { idb } from "../index.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 
 type Row<MyStore extends Store> = LeagueDB[MyStore]["value"];
 
@@ -41,6 +42,9 @@ export type Query<MyRow> =
 
 			// Must return every row in the cache that matches the query, default is the whole store
 			fromCache?: () => Promise<MyRow[]>;
+
+			// The cache's rows by primary key that a row from IndexedDB is looked up in, default is the whole store (getAllByKey). For rows the cache keeps apart, like college games.
+			cacheByKey?: () => Promise<Record<Key, MyRow>>;
 
 			// Applied to rows after merging the cache and IndexedDB, so if a row no longer matches because it changed in the cache, it's not returned
 			matches?: (row: MyRow) => boolean;
@@ -117,7 +121,12 @@ const getAllByKeys = async <MyStore extends Store>(
 	const cacheByKey = await store.getAllByKey();
 	const keysForDb = [];
 	for (const key of new Set(keys)) {
-		const row = cacheByKey[key];
+		// (College games are in the cache apart from the store's other rows.)
+		const row =
+			cacheByKey[key] ??
+			(storeName === "games" && isCollegeGid(key)
+				? await store.get(key)
+				: undefined);
 		if (row !== undefined) {
 			rows.set(key, row);
 		} else if (!store.hasPendingDelete(key)) {
@@ -189,7 +198,9 @@ const forEach = async <MyStore extends Store>(
 	const store = cacheStore(storeName);
 
 	// This is the cache's own object, not a copy, so it stays up to date if the cache changes while waiting on IndexedDB
-	const cacheByKey = await store.getAllByKey();
+	const cacheByKey = query.cacheByKey
+		? await query.cacheByKey()
+		: await store.getAllByKey();
 
 	const addFromDb = (row: any) => {
 		const key: Key = row[pk];

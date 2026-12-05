@@ -4,13 +4,17 @@ import { idb } from "../../db/index.ts";
 import { clearFiledRecaps } from "./clearFiledRecaps.ts";
 
 // A stand-in for the league database's games store that supports what the sweep
-// uses: an async cursor with update(). The shared mockIDBLeague is a stub that
-// returns empty arrays and has no cursor, so it cannot exercise this at all.
+// uses: an async cursor (over a key range) with update(). The shared
+// mockIDBLeague is a stub that returns empty arrays and has no cursor, so it
+// cannot exercise this at all.
 const mockGamesDB = (rows: any[]) => {
 	let done = false;
 	const store = {
-		async *[Symbol.asyncIterator]() {
+		async *iterate(range?: IDBKeyRange) {
 			for (const [i, value] of rows.entries()) {
+				if (range && !range.includes(value.gid)) {
+					continue;
+				}
 				yield {
 					value,
 					async update(updated: any) {
@@ -131,6 +135,17 @@ describe("clearFiledRecaps", () => {
 
 		assert.deepEqual(await clearFiledRecaps(), { games: 1, days: 1 });
 		assert.deepEqual(await clearFiledRecaps(), { games: 0, days: 0 });
+	});
+
+	test("leaves college games' notes alone (the college Notes page's)", async () => {
+		const db = mockGamesDB([
+			{ gid: 0, season: 2026, note: "filed", noteBool: 1 },
+			{ gid: 2026_00001, season: 2026, note: "mine", noteBool: 1 },
+		]);
+		idb.league = db.league as any;
+
+		assert.deepEqual(await clearFiledRecaps(), { games: 1, days: 0 });
+		assert.strictEqual(db.rows[1].note, "mine");
 	});
 
 	test("reports nothing when no recap was ever filed", async () => {

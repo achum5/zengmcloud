@@ -328,9 +328,9 @@ test("Game Log: the pro one, on his college games", async () => {
 	const reg = game("reg");
 	reg.teams[0].won = 1;
 	reg.teams[0].lost = 0;
-	await idb.cache.collegeGames.put(reg);
+	await idb.cache.games.put(reg);
 	const ncaa = gameLegacy("ncaa");
-	await idb.cache.collegeGames.put(
+	await idb.cache.games.put(
 		proGameOfLegacy({
 			...ncaa,
 			gid: 10_000_002,

@@ -203,7 +203,7 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	}
 	let bigGames = 0;
 	let bigWins = 0;
-	for (const game of await idb.cache.collegeGames.getAll()) {
+	for (const game of Object.values(await idb.cache.collegeGamesByKey())) {
 		if (game.season !== seasonNum) {
 			continue;
 		}
@@ -220,7 +220,7 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 	// opponent's rating, fitted to every game of the season. Real D1 (68-70
 	// possessions): ratings spread SD ~8 points, games miss the fit by SD
 	// ~11, home edge ~3.
-	const seasonGames = (await idb.cache.collegeGames.getAll()).filter(
+	const seasonGames = Object.values(await idb.cache.collegeGamesByKey()).filter(
 		(game) => game.season === seasonNum,
 	);
 	const rating = new Map<number, number>();

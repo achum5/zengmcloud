@@ -147,12 +147,26 @@ const getCurrentRecord = async (pid: number) => {
 	}
 };
 
+// An older build's college games (its collegeGames store, now rows of the
+// games store - common/college.ts) go where this build keeps them. The same
+// array when there are none.
+const LEGACY_COLLEGE_GAMES = "collegeGames";
+const renameLegacyCollegeGames = (changes: SyncChange[]) =>
+	changes.some((change) => (change.store as string) === LEGACY_COLLEGE_GAMES)
+		? changes.map((change) =>
+				(change.store as string) === LEGACY_COLLEGE_GAMES
+					? { ...change, store: "games" as const }
+					: change,
+			)
+		: changes;
+
 // Convert the old-shape player records and releasedPlayers rows in a list of
 // synced changes to what this build stores. Returns the same array when there
 // is nothing to convert, so the common case costs one scan.
 export const upgradeLegacyChanges = async (
-	changes: SyncChange[],
+	changesIn: SyncChange[],
 ): Promise<SyncChange[]> => {
+	const changes = renameLegacyCollegeGames(changesIn);
 	if (!hasLegacyContractRecords(changes)) {
 		return changes;
 	}
@@ -242,6 +256,12 @@ export const upgradeLegacyChanges = async (
 export const upgradeLegacySnapshotStores = (
 	stores: Record<string, unknown[]>,
 ) => {
+	const collegeGames = stores[LEGACY_COLLEGE_GAMES];
+	delete stores[LEGACY_COLLEGE_GAMES];
+	if (Array.isArray(collegeGames) && Array.isArray(stores.games)) {
+		stores.games.push(...collegeGames);
+	}
+
 	const players = stores.players;
 	const releasedPlayers = stores[LEGACY_RELEASED_PLAYERS];
 	delete stores[LEGACY_RELEASED_PLAYERS];

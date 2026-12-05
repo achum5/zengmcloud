@@ -1,5 +1,10 @@
 import { idb } from "../db/index.ts";
-import { isCollegeEvent, isSchoolTid, sidOfTid } from "../../common/college.ts";
+import {
+	COLLEGE_GID_MIN,
+	isCollegeEvent,
+	isSchoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
 import g from "./g.ts";
 import { toUI } from "./toUI.ts";
 import { formatEventText } from "./formatEventText.ts";
@@ -125,9 +130,10 @@ const recentGames = async (): Promise<Game[]> => {
 		}
 	}
 
+	// (Pro gids: college games are numbered after every pro one.)
 	let cursor = await idb.league
 		.transaction("games")
-		.store.openCursor(null, "prev");
+		.store.openCursor(IDBKeyRange.upperBound(COLLEGE_GID_MIN, true), "prev");
 	while (cursor && scanned < 120) {
 		scanned += 1;
 		if (!consider(cursor.value as Game)) {

@@ -10,6 +10,7 @@ import { isSingleGameSimLabel } from "./actionLabels.ts";
 import { decideSimDayClaim } from "./simDayClaimPolicy.ts";
 import { advanceLeaseMs } from "./advanceLease.ts";
 import type { ChangesetEntry, SyncTransport } from "./types.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 
 // Generous relative to a day sim (seconds), but short enough that a crashed
 // simmer doesn't wedge the room for long. Matches the draft-advance lease.
@@ -289,7 +290,12 @@ export const fencedGamesIn = (
 			continue;
 		}
 		const value = change.value as { gid?: unknown; day?: unknown };
-		if (typeof value?.gid === "number" && typeof value.day === "number") {
+		if (
+			typeof value?.gid === "number" &&
+			typeof value.day === "number" &&
+			// (College games are on their own calendar.)
+			!isCollegeGid(value.gid)
+		) {
 			gids.push(value.gid);
 			day ??= value.day;
 		}

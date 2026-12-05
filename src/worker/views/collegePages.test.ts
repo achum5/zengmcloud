@@ -152,8 +152,12 @@ const gameLegacy = (
 	won: { sid: winSid, pts: 70 },
 	lost: { sid: loseSid, pts: 60 },
 });
-const game = (...args: Parameters<typeof gameLegacy>) =>
-	proGameOfLegacy(gameLegacy(...args));
+// The first argument is the game's number in the season (college gids are
+// season * 100000 + n).
+const game = (...args: Parameters<typeof gameLegacy>) => {
+	const [n, ...rest] = args;
+	return proGameOfLegacy(gameLegacy(SEASON * 100000 + n, ...rest));
+};
 
 beforeEach(async () => {
 	const tx = idb.league.transaction(STORES, "readwrite");
@@ -238,11 +242,11 @@ test("power rankings: results lead, last ten from the box score indexes in day o
 		await addPlayer(pid, pid <= 4 ? 0 : 1, 4, 10);
 	}
 	// Played out of gid order: day decides.
-	await idb.league.put("collegeGames", game(5, 30, 1, 0));
-	await idb.league.put("collegeGames", game(6, 10, 0, 1));
-	await idb.league.put("collegeGames", game(7, 20, 0, 1));
+	await idb.league.put("games", game(5, 30, 1, 0));
+	await idb.league.put("games", game(6, 10, 0, 1));
+	await idb.league.put("games", game(7, 20, 0, 1));
 	// Not flushed yet.
-	await idb.cache.collegeGames.put(game(8, 40, 0, 1));
+	await idb.cache.games.put(game(8, 40, 0, 1));
 
 	const lastTens = await schoolLastTens(SEASON);
 	assert.strictEqual(lastTens.get(0), "3-1");

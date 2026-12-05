@@ -1,6 +1,7 @@
 import { PHASE, PHASE_TEXT } from "../../../common/constants.ts";
 import type { Phase } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
+import { COLLEGE_GID_MIN } from "../../../common/college.ts";
 import { g } from "../../util/index.ts";
 
 // THE COLLEGE SPEED LOG (the College Test page): how long each sim and phase
@@ -195,9 +196,9 @@ export const noteCollege = (ms: number, games: number, days: number) => {
 	season.collegeGames += games;
 };
 
-const count = async (store: string) => {
+const count = async (store: string, range?: IDBKeyRange) => {
 	try {
-		return await (idb.league as any).count(store);
+		return await (idb.league as any).count(store, range);
 	} catch {
 		return 0;
 	}
@@ -232,11 +233,14 @@ const seasonSummary = async () => {
 		sizes.push(`heap ${(memory.usedJSHeapSize / 1e6).toFixed(0)} MB`);
 	}
 	const players = await count("players");
-	const games = await count("games");
-	const collegeGames = await count("collegeGames");
-	const collegeStats = await count("collegeStats");
+	// (College games are the games store's gids from COLLEGE_GID_MIN.)
+	const collegeGames = await count(
+		"games",
+		IDBKeyRange.lowerBound(COLLEGE_GID_MIN),
+	);
+	const games = (await count("games")) - collegeGames;
 	sizes.push(
-		`rows: players ${players}, games ${games}, college games ${collegeGames}, college stat lines ${collegeStats}`,
+		`rows: players ${players}, games ${games}, college games ${collegeGames}`,
 	);
 	line(`  ${sizes.join(", ")}`);
 };

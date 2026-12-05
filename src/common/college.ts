@@ -371,8 +371,17 @@ export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
 export const isCollegeEvent = (event: { type: string }) =>
 	event.type.startsWith("college");
 
-// College game ids are season * 100000 + n; pro ids never get near.
-export const isCollegeGid = (gid: number) => gid >= 10_000_000;
+// College game ids are season * 100000 + n; pro ids never get near. Both
+// live in the games store; a season's college games come after its pro ones
+// by gid, which is how pro code reads only its own (db/merged/games.ts).
+export const COLLEGE_GID_MIN = 10_000_000;
+export const isCollegeGid = (gid: number) => gid >= COLLEGE_GID_MIN;
+// A season's college gids: from the first up to (not including) the next
+// season's first.
+export const collegeGidRange = (season: number): [number, number] => [
+	season * 100000,
+	(season + 1) * 100000,
+];
 
 // A school in a URL, as a pro team's pages use "ATL_0".
 export const schoolUrlPart = (s: { abbrev: string; sid: number }) =>

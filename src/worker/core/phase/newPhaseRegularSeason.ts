@@ -28,6 +28,7 @@ import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { calendarOn } from "../season/newCalendarSchedule.ts";
 import { marqueeDraw } from "../season/marqueeDraw.ts";
 import { saveRivals } from "../season/rivalries.ts";
+import { proGamesBySeason } from "../../db/merged/games.ts";
 
 class GameHasYourTeamCache {
 	cache: Record<number, boolean> = {};
@@ -102,7 +103,9 @@ const deleteOldBoxScores = async () => {
 			);
 		};
 
-		for await (const { value: game } of gameIndex.iterate(range)) {
+		// (Pro games: college ones are kept for College Box Scores' seasons -
+		// collegeLevel/season.ts.)
+		for await (const { value: game } of proGamesBySeason(gameIndex, range)) {
 			if (saveIfMeetsConditions("pastSeasonsType", game)) {
 				if (
 					saveOldBoxScores.pastSeasons === "all" ||

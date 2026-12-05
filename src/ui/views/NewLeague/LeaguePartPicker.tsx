@@ -6,6 +6,7 @@ const leaguePartDescriptions: Record<string, string> = {
 	allStars: "All-Star Game history",
 	awards: "Awards history",
 	games: "Box scores",
+	collegeGames: "College box scores",
 	releasedPlayers: "Contracts owed to released players",
 	draftLotteryResults: "Draft lottery history",
 	events: "News feed",

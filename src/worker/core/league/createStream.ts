@@ -487,8 +487,32 @@ type ExtraFromStream = {
 // Not a store anymore, but can be in old league files
 const LEGACY_COLLEGE_STATS = "collegeStats" as LeagueDBStoreNames;
 
+// Not a store anymore (college games are in games), but can be in old league
+// files
+const LEGACY_COLLEGE_GAMES = "collegeGames" as LeagueDBStoreNames;
+
 // Not a store anymore, but can be in old league files
 const LEGACY_RELEASED_PLAYERS = "releasedPlayers" as LeagueDBStoreNames;
+
+// College games from before they were in the games store (a league file's
+// collegeGames): rows of games, kept with the box scores. Any other row as it
+// is; undefined to skip it.
+export const legacyCollegeGameRow = (
+	key: LeagueDBStoreNames,
+	value: any,
+	keptKeys: Set<string>,
+): { key: LeagueDBStoreNames; value: any } | undefined => {
+	if (key !== LEGACY_COLLEGE_GAMES) {
+		return { key, value };
+	}
+	if (!keptKeys.has(key) || !keptKeys.has("games")) {
+		return undefined;
+	}
+	return {
+		key: "games",
+		value: isLegacyCollegeGame(value) ? proGameOfLegacy(value) : value,
+	};
+};
 
 const getSaveToDB = ({
 	db,
@@ -520,13 +544,19 @@ const getSaveToDB = ({
 	let currentPid = -1;
 
 	const write = async ({
-		key,
+		key: keyIn,
 		value: valueIn,
 	}: {
 		key: LeagueDBStoreNames;
 		value: any;
 	}) => {
-		let value = valueIn;
+		const row = legacyCollegeGameRow(keyIn, valueIn, keptKeys);
+		if (!row) {
+			return;
+		}
+		const key = row.key;
+		const value = row.value;
+
 		if (CUMULATIVE_OBJECTS.has(key) || key === "teams") {
 			// Currently skipped:
 			// - meta because it doesn't get written to DB
@@ -571,11 +601,6 @@ const getSaveToDB = ({
 
 		if (key === "events" && keptKeys.has("events")) {
 			extraFromStream.hasEvents = true;
-		}
-
-		// College games from before they were saved as pro games (version 91).
-		if (key === "collegeGames" && isLegacyCollegeGame(value)) {
-			value = proGameOfLegacy(value);
 		}
 
 		if (key === LEGACY_COLLEGE_STATS) {

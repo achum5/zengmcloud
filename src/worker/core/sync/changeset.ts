@@ -35,6 +35,12 @@ import {
 	rebuildSeasonAggregates,
 } from "./rebuildSeasonAggregates.ts";
 import type { Phase, UpdateEvents } from "../../../common/types.ts";
+import { isCollegeGid } from "../../../common/college.ts";
+
+// A college game's row in the games store (common/college.ts): the pro
+// schedule and calendar don't follow it.
+const isCollegeGameChange = (change: { id?: unknown }) =>
+	isCollegeGid(Number(change.id));
 
 // The landing page each phase redirects to, mirroring the redirect returned by
 // each core/phase/newPhase* function (the ONLY phases those functions redirect
@@ -669,6 +675,8 @@ export const guardDayContiguity = async (
 		if (
 			game &&
 			typeof game.gid === "number" &&
+			// (College games are on their own calendar.)
+			!isCollegeGid(game.gid) &&
 			typeof game.day === "number" &&
 			game.season === season
 		) {
@@ -1285,7 +1293,10 @@ export const summarizeChangesetForRefresh = (
 			if (change.id === "daysLeft") {
 				summary.touchedStatus = true;
 			}
-		} else if (change.store === "games" || change.store === "schedule") {
+		} else if (
+			(change.store === "games" && !isCollegeGameChange(change)) ||
+			change.store === "schedule"
+		) {
 			summary.touchedGames = true;
 		}
 	}
@@ -1662,7 +1673,10 @@ export const applyChangeset = async (
 				if (change.id === "daysLeft") {
 					touchedStatus = true;
 				}
-			} else if (change.store === "games" || change.store === "schedule") {
+			} else if (
+				(change.store === "games" && !isCollegeGameChange(change)) ||
+				change.store === "schedule"
+			) {
 				touchedGames = true;
 			}
 		}

@@ -112,12 +112,18 @@ export interface LeagueDB extends DBSchema {
 		key: string;
 		value: GameAttribute<any>;
 	};
+	// Pro games and, from version 93, college games (school tids, gids from
+	// COLLEGE_GID_MIN - common/college.ts).
 	games: {
 		key: number;
 		value: Game;
 		indexes: {
 			noteBool: 1;
 			season: number;
+			// A school's games (its schedule page) and a night's college games.
+			"won.tid, season": [number, number];
+			"lost.tid, season": [number, number];
+			"season, day": [number, number];
 		};
 	};
 	headToHeads: {
@@ -154,17 +160,6 @@ export interface LeagueDB extends DBSchema {
 	collegeSchedule: {
 		key: number;
 		value: CollegeScheduleGame;
-	};
-	collegeGames: {
-		key: number;
-		value: CollegeGame;
-		indexes: {
-			season: number;
-			"season, day": [number, number];
-			"won.tid, season": [number, number];
-			"lost.tid, season": [number, number];
-			noteBool: 1;
-		};
 	};
 	// Each college season's awards (collegeLevel/awards.ts), keyed by season,
 	// in the shape of the pro awards store's rows (school tids).
@@ -676,6 +671,7 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	const gameStore = db.createObjectStore("games", {
 		keyPath: "gid",
 	});
+	createCollegeGamesIndexes(gameStore);
 	db.createObjectStore("headToHeads", {
 		keyPath: "season",
 	});
@@ -806,7 +802,7 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 // A school's games (its schedule page): the ones it won and the ones it
 // lost, by the school's tid (college games are saved as pro games).
 const createSchoolGamesIndexes = (
-	store: IDBPObjectStore<LeagueDB, any, "collegeGames", "versionchange">,
+	store: IDBPObjectStore<LeagueDB, any, "games", "versionchange">,
 ) => {
 	store.createIndex("won.tid, season", ["won.tid", "season"], {
 		unique: false,
@@ -818,9 +814,17 @@ const createSchoolGamesIndexes = (
 
 // A night's games league-wide (the college Daily Schedule and the ticker).
 const createCollegeDayIndex = (
-	store: IDBPObjectStore<LeagueDB, any, "collegeGames", "versionchange">,
+	store: IDBPObjectStore<LeagueDB, any, "games", "versionchange">,
 ) => {
 	store.createIndex("season, day", ["season", "day"], { unique: false });
+};
+
+// The games store's indexes for college games (version 93).
+const createCollegeGamesIndexes = (
+	store: IDBPObjectStore<LeagueDB, any, "games", "versionchange">,
+) => {
+	createSchoolGamesIndexes(store);
+	createCollegeDayIndex(store);
 };
 
 // Notes on a school's season and on a college game (the Notes page), as the
@@ -832,7 +836,7 @@ const createCollegeNoteIndexes = (
 		"schoolSeasons",
 		"versionchange"
 	>,
-	collegeGames: IDBPObjectStore<LeagueDB, any, "collegeGames", "versionchange">,
+	collegeGames: IDBPObjectStore<LeagueDB, any, "games", "versionchange">,
 ) => {
 	schoolSeasons.createIndex("noteBool", "noteBool");
 	collegeGames.createIndex("noteBool", "noteBool");
@@ -870,13 +874,8 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("collegeSchedule", {
 		keyPath: "gid",
 	});
-	const collegeGamesStore = db.createObjectStore("collegeGames", {
-		keyPath: "gid",
-	});
-	collegeGamesStore.createIndex("season", "season", { unique: false });
-	createSchoolGamesIndexes(collegeGamesStore);
-	createCollegeDayIndex(collegeGamesStore);
-	createCollegeNoteIndexes(schoolSeasonsStore, collegeGamesStore);
+	// (College games are in the games store, version 93.)
+	schoolSeasonsStore.createIndex("noteBool", "noteBool");
 	createCollegeAwardsStore(db);
 	createCollegeFeatsStore(db);
 };
@@ -896,6 +895,16 @@ const createOwedByTidsIndex = (
 		multiEntry: true,
 	});
 };
+
+// The college games store of versions 83-92 (now the games store).
+export const LEGACY_COLLEGE_GAMES = "collegeGames";
+const legacyCollegeGamesStore = (transaction: any) =>
+	transaction.objectStore(LEGACY_COLLEGE_GAMES) as IDBPObjectStore<
+		LeagueDB,
+		any,
+		"games",
+		"versionchange"
+	>;
 
 const migrate = async ({
 	db,
@@ -2056,7 +2065,7 @@ const migrate = async ({
 
 	// (Version 91 makes them again, by tid.)
 	if (oldVersion < 86 && oldVersion >= 83) {
-		const store = transaction.objectStore("collegeGames") as any;
+		const store = legacyCollegeGamesStore(transaction) as any;
 		store.createIndex("won.sid, season", ["won.sid", "season"], {
 			unique: false,
 		});
@@ -2066,7 +2075,7 @@ const migrate = async ({
 	}
 
 	if (oldVersion < 87 && oldVersion >= 83) {
-		createCollegeDayIndex(transaction.objectStore("collegeGames"));
+		createCollegeDayIndex(legacyCollegeGamesStore(transaction));
 	}
 
 	if (oldVersion < 88 && oldVersion >= 83) {
@@ -2077,11 +2086,11 @@ const migrate = async ({
 	if (oldVersion < 89 && oldVersion >= 83) {
 		createCollegeFeatsStore(db);
 		const featsStore = transaction.objectStore("collegeFeats");
-		for await (const { value: game } of transaction.objectStore(
-			"collegeGames",
-		)) {
+		for await (const { value: game } of legacyCollegeGamesStore(transaction)) {
 			for (const feat of collegeFeatsOf(
-				isLegacyCollegeGame(game) ? proGameOfLegacy(game) : game,
+				isLegacyCollegeGame(game)
+					? proGameOfLegacy(game)
+					: (game as CollegeGame),
 			)) {
 				await featsStore.add(feat as PlayerFeat);
 			}
@@ -2091,13 +2100,13 @@ const migrate = async ({
 	if (oldVersion < 90 && oldVersion >= 83) {
 		createCollegeNoteIndexes(
 			transaction.objectStore("schoolSeasons"),
-			transaction.objectStore("collegeGames"),
+			legacyCollegeGamesStore(transaction),
 		);
 	}
 
 	// College games saved as pro games (collegeTypes.ts CollegeGame).
 	if (oldVersion < 91 && oldVersion >= 83) {
-		const store = transaction.objectStore("collegeGames");
+		const store = legacyCollegeGamesStore(transaction);
 		const names = store.indexNames as unknown as DOMStringList;
 		for (const name of ["won.sid, season", "lost.sid, season"]) {
 			if (names.contains(name)) {
@@ -2129,6 +2138,24 @@ const migrate = async ({
 				}
 			}
 			db.deleteObjectStore("collegeStats" as any);
+		}
+	}
+
+	// College games in the games store, by their own gids and school tids
+	// (Alex 12-05: college saved exactly the way BBGM saves).
+	// (A real league always has both stores; some upgrade tests build only
+	// the stores they look at.)
+	if (oldVersion < 93 && db.objectStoreNames.contains("games")) {
+		const gamesStore = transaction.objectStore("games");
+		createCollegeGamesIndexes(gamesStore);
+		if (db.objectStoreNames.contains(LEGACY_COLLEGE_GAMES as any)) {
+			for await (const cursor of legacyCollegeGamesStore(transaction)) {
+				const game = cursor.value;
+				await gamesStore.put(
+					isLegacyCollegeGame(game) ? proGameOfLegacy(game) : game,
+				);
+			}
+			db.deleteObjectStore(LEGACY_COLLEGE_GAMES as any);
 		}
 	}
 

@@ -98,31 +98,28 @@ const makeGameLegacy = (
 			: { sid: homeSid, pts: homePts },
 	};
 };
-const makeGame = (...args: Parameters<typeof makeGameLegacy>) =>
-	proGameOfLegacy(makeGameLegacy(...args));
+// n: the game's number in its season (college gids are season * 100000 + n).
+const makeGame = (
+	n: number,
+	...args: Parameters<typeof makeGameLegacy> extends [any, ...infer Rest]
+		? Rest
+		: never
+) => proGameOfLegacy(makeGameLegacy(args[0] * 100000 + n, ...args));
+const nOf = (game: { gid: number }) => game.gid % 100000;
 
 test("a school's games come from disk and the cache, its season only, in order", async () => {
 	// On disk: a win and a loss for school 1, another season's game, and a
 	// game it isn't in.
-	await idb.league.put("collegeGames", makeGame(1, SEASON, 20, 1, 2, 70, 60));
-	await idb.league.put("collegeGames", makeGame(2, SEASON, 10, 3, 1, 80, 75));
-	await idb.league.put(
-		"collegeGames",
-		makeGame(3, SEASON - 1, 5, 1, 2, 70, 60),
-	);
-	await idb.league.put("collegeGames", makeGame(4, SEASON, 12, 2, 3, 70, 60));
+	await idb.league.put("games", makeGame(1, SEASON, 20, 1, 2, 70, 60));
+	await idb.league.put("games", makeGame(2, SEASON, 10, 3, 1, 80, 75));
+	await idb.league.put("games", makeGame(3, SEASON - 1, 5, 1, 2, 70, 60));
+	await idb.league.put("games", makeGame(4, SEASON, 12, 2, 3, 70, 60));
 	// Not flushed yet.
-	await idb.cache.collegeGames.put(makeGame(5, SEASON, 30, 4, 1, 50, 66));
+	await idb.cache.games.put(makeGame(5, SEASON, 30, 4, 1, 50, 66));
 
 	const games = await getSchoolGames(1, SEASON);
-	assert.deepStrictEqual(
-		games.map((game) => game.gid),
-		[2, 1, 5],
-	);
-	assert.deepStrictEqual(
-		(await getSchoolGames(1, SEASON - 1)).map((game) => game.gid),
-		[3],
-	);
+	assert.deepStrictEqual(games.map(nOf), [2, 1, 5]);
+	assert.deepStrictEqual((await getSchoolGames(1, SEASON - 1)).map(nOf), [3]);
 });
 
 test("a player's college stat lines come from disk and the cache", async () => {

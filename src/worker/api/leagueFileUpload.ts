@@ -4,6 +4,7 @@ import { JSONParseStream, type JSONPath } from "json-web-streams";
 import schema from "../../../build/files/league-schema.json";
 import { helpers, toUIWithoutWaiting } from "../util/index.ts";
 import type { Conditions } from "../../common/types.ts";
+import { isCollegeGid } from "../../common/college.ts";
 import { fetchUserURL } from "../../common/fetchUserURL.ts";
 import {
 	DEFAULT_TEAM_COLORS,
@@ -15,8 +16,15 @@ import {
 	type CumulativeObjects,
 } from "../core/league/leagueFileObjects.ts";
 
-// releasedPlayers is only in old league files, from before p.contracts
-type LeagueFileKey = LeagueDBStoreNames | CumulativeObjects | "releasedPlayers";
+// releasedPlayers is only in old league files, from before p.contracts;
+// collegeGames and collegeStats only in ones from before college games and
+// stat lines were saved in the games store and p.stats.
+type LeagueFileKey =
+	| LeagueDBStoreNames
+	| CumulativeObjects
+	| "releasedPlayers"
+	| "collegeGames"
+	| "collegeStats";
 
 export const parseJSON = () => {
 	// This is an object rather than an array so we can easily confirm that all LeagueDBStoreNames are present
@@ -42,6 +50,7 @@ export const parseJSON = () => {
 		schoolSeasons: undefined,
 		collegeSchedule: undefined,
 		collegeGames: undefined,
+		collegeStats: undefined,
 		collegeAwards: undefined,
 		collegeFeats: undefined,
 		messages: undefined,
@@ -221,7 +230,12 @@ const getBasicInfo = async ({
 		}
 
 		// Need to store max gid from games, so generated schedule does not overwrite it
-		if (key === "games" && value.gid > basicInfo.maxGid) {
+		// (Pro gids: college games are numbered on their own.)
+		if (
+			key === "games" &&
+			value.gid > basicInfo.maxGid &&
+			!isCollegeGid(value.gid)
+		) {
 			basicInfo.maxGid = value.gid;
 		}
 

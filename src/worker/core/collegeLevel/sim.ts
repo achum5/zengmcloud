@@ -429,7 +429,7 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			}
 		}
 
-		await idb.cache.collegeGames.put(collegeGame);
+		await idb.cache.games.put(collegeGame);
 		await idb.cache.collegeSchedule.delete(game.gid);
 
 		// Statistical feats (feats.ts).

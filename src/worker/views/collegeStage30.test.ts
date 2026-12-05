@@ -251,9 +251,9 @@ test("individual games from the box scores", async () => {
 		),
 	];
 	await idb.league.put(
-		"collegeGames",
+		"games",
 		proGameOfLegacy({
-			gid: 1e7 + 1,
+			gid: SEASON * 100000 + 1,
 			season: SEASON,
 			day: 3,
 			kind: "ncaa",

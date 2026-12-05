@@ -175,7 +175,7 @@ const playTwo = async () => {
 
 test("a college game keeps its flow, and the box score shows it", async () => {
 	await playTwo();
-	const game = await idb.cache.collegeGames.get(10000001);
+	const game = await idb.cache.games.get(10000001);
 	assert.isAbove(game!.stints!.length, 0);
 	assert.isAbove(game!.shifts!.length, 0);
 
@@ -211,7 +211,7 @@ test("slim box scores keep no flow", async () => {
 	await playTwo();
 	// (A non-conference game; conference games... all regular season games
 	// are slim unless a user's school plays.)
-	const game = await idb.cache.collegeGames.get(10000002);
+	const game = await idb.cache.games.get(10000002);
 	assert.deepEqual(game?.teams[0].players, []);
 	assert.isUndefined(game?.stints);
 	assert.isUndefined(game?.shifts);

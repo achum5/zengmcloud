@@ -4,7 +4,6 @@ import type {
 	BracketGame,
 	BracketSlot,
 	CollegeBracket,
-	CollegeGame,
 	CollegePostseason,
 	CollegeScheduleGame,
 	School,
@@ -15,6 +14,7 @@ import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import { league } from "../index.ts";
 import { EVENT_FIRST_DAY, EVENT_LAST_DAY } from "./schedule.ts";
 import { finalPoll } from "./polls.ts";
+import { getCollegeGame } from "./read.ts";
 
 // THE POSTSEASON, and the early-season events: single-game brackets whose
 // later games are made once the teams in them are known.
@@ -286,7 +286,11 @@ export const makeEvents = (
 // POWER RATING: points better than an average team on a neutral floor,
 // from this season's margins (capped at 20, so running up a score doesn't
 // count), each game adjusted for the opponent and home floor.
-export const powerRatings = (games: CollegeGame[]) => {
+type PowerRatingGame = {
+	neutralSite?: boolean;
+	teams: readonly [{ tid: number; pts: number }, { tid: number; pts: number }];
+};
+export const powerRatings = (games: readonly PowerRatingGame[]) => {
 	const HOME_EDGE = 3.3;
 	const rating = new Map<number, number>();
 	for (const game of games) {
@@ -320,9 +324,19 @@ export const powerRatings = (games: CollegeGame[]) => {
 	return rating;
 };
 
+// A season's results (just the scores, not the box scores).
 const seasonGames = async (season: number) =>
-	(await idb.cache.collegeGames.getAll()).filter(
-		(game) => game.season === season,
+	idb.merged.games.getAll(
+		{ collegeSeason: season },
+		{
+			map: (game): PowerRatingGame => ({
+				neutralSite: game.neutralSite,
+				teams: [
+					{ tid: game.teams[0].tid, pts: game.teams[0].pts },
+					{ tid: game.teams[1].tid, pts: game.teams[1].pts },
+				],
+			}),
+		},
 	);
 
 const schoolSeasonsNow = async (season: number) =>
@@ -700,7 +714,7 @@ const pickMvp = async (bracket: CollegeBracket, champion: number) => {
 			if (game.gid === undefined) {
 				continue;
 			}
-			const played = await idb.cache.collegeGames.get(game.gid);
+			const played = await getCollegeGame(game.gid);
 			const team = played?.teams.find((t) => t.tid === schoolTid(champion));
 			for (const p of team?.players ?? []) {
 				const entry = totals.get(p.pid) ?? {
@@ -867,7 +881,7 @@ const advanceBracket = async (
 				continue;
 			}
 			if (game.gid !== undefined) {
-				const played = await idb.cache.collegeGames.get(game.gid);
+				const played = await getCollegeGame(game.gid);
 				if (played) {
 					game.winner = sidOfTid(played.won.tid);
 					game.pts = game.slots.map(

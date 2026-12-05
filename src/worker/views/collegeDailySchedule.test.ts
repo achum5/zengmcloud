@@ -178,21 +178,27 @@ const makeGameLegacy = (
 			: { sid: homeSid, pts: homePts },
 	};
 };
-const makeGame = (...args: Parameters<typeof makeGameLegacy>) =>
-	proGameOfLegacy(makeGameLegacy(...args));
+// The first argument is the game's number in the season (college gids are
+// season * 100000 + n).
+const makeGame = (...args: Parameters<typeof makeGameLegacy>) => {
+	const [n, ...rest] = args;
+	return proGameOfLegacy(makeGameLegacy(SEASON * 100000 + n, ...rest));
+};
+const nOf = (game: { gid: number }) => game.gid % 100000;
 
 test("a night's games and the season's nights come from the day index and the cache", async () => {
-	await idb.league.put("collegeGames", makeGame(1, 10, 0, 1, 70, 60));
-	await idb.league.put("collegeGames", makeGame(2, 10, 2, 3, 70, 60));
-	await idb.league.put("collegeGames", makeGame(3, 12, 4, 5, 70, 60));
+	await idb.league.put("games", makeGame(1, 10, 0, 1, 70, 60));
+	await idb.league.put("games", makeGame(2, 10, 2, 3, 70, 60));
+	await idb.league.put("games", makeGame(3, 12, 4, 5, 70, 60));
 	// Another season's.
-	await idb.league.put("collegeGames", {
+	await idb.league.put("games", {
 		...makeGame(4, 40, 4, 5, 70, 60),
+		gid: (SEASON - 1) * 100000 + 4,
 		season: SEASON - 1,
 	});
 	// Flushed and still in the cache, and not flushed yet.
-	await idb.cache.collegeGames.put(makeGame(3, 12, 4, 5, 70, 60));
-	await idb.cache.collegeGames.put(makeGame(5, 13, 6, 7, 70, 60));
+	await idb.cache.games.put(makeGame(3, 12, 4, 5, 70, 60));
+	await idb.cache.games.put(makeGame(5, 13, 6, 7, 70, 60));
 
 	assert.deepStrictEqual(
 		[...(await getCollegeGameDays(SEASON))].sort((a, b) => a[0] - b[0]),
@@ -203,7 +209,7 @@ test("a night's games and the season's nights come from the day index and the ca
 		],
 	);
 	assert.deepStrictEqual(
-		(await getCollegeGamesOnDay(SEASON, 10)).map((game) => game.gid),
+		(await getCollegeGamesOnDay(SEASON, 10)).map(nOf),
 		[1, 2],
 	);
 	assert.strictEqual(await lastCollegeGameDay(SEASON), 13);
@@ -214,14 +220,14 @@ test("a night's games and the season's nights come from the day index and the ca
 test("the college Daily Schedule: tonight's games, the coach's school first, last night's results", async () => {
 	g.setWithoutSavingToDB("userSid", 6);
 	await idb.league.put(
-		"collegeGames",
+		"games",
 		makeGame(1, 10, 0, 1, 70, 60, [boxRow(100, 12), boxRow(101, 31)]),
 	);
 	await idb.league.put(
-		"collegeGames",
+		"games",
 		makeGame(2, 12, 2, 3, 80, 61, [boxRow(102, 20, "Sprained Ankle")]),
 	);
-	await idb.league.put("collegeGames", makeGame(3, 12, 6, 4, 55, 71));
+	await idb.league.put("games", makeGame(3, 12, 6, 4, 55, 71));
 	for (const [gid, homeSid, awaySid] of [
 		[10, 8, 9],
 		[11, 10, 6],
@@ -298,10 +304,7 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 	});
 	assert.strictEqual(yesterday.day, 12);
 	assert.isFalse(yesterday.isToday);
-	assert.deepStrictEqual(
-		yesterday.completed.map((game) => game.gid),
-		[3, 2],
-	);
+	assert.deepStrictEqual(yesterday.completed.map(nOf), [3, 2]);
 	assert.strictEqual(yesterday.completed[1]!.teams[0].won, 5);
 	assert.strictEqual(yesterday.hub.performers[0]?.pid, 102);
 	assert.deepStrictEqual(
@@ -338,9 +341,9 @@ test("a college-only league's ticker: last night's games and the next night's, t
 	assert.strictEqual(await collegeTickerGames(), undefined);
 
 	g.setWithoutSavingToDB("spectator", true);
-	await idb.league.put("collegeGames", makeGame(1, 10, 0, 1, 70, 60));
-	await idb.league.put("collegeGames", makeGame(2, 12, 2, 3, 80, 61));
-	await idb.cache.collegeGames.put(makeGame(3, 12, 6, 4, 55, 71));
+	await idb.league.put("games", makeGame(1, 10, 0, 1, 70, 60));
+	await idb.league.put("games", makeGame(2, 12, 2, 3, 80, 61));
+	await idb.cache.games.put(makeGame(3, 12, 6, 4, 55, 71));
 	await idb.cache.collegeSchedule.put({
 		gid: 10,
 		day: 15,
@@ -357,10 +360,7 @@ test("a college-only league's ticker: last night's games and the next night's, t
 	});
 
 	const ticker = (await collegeTickerGames())!;
-	assert.deepStrictEqual(
-		ticker.played.map((game) => game.gid),
-		[3, 2],
-	);
+	assert.deepStrictEqual(ticker.played.map(nOf), [3, 2]);
 	assert.strictEqual(ticker.played[0]!.teams[0].tid, schoolTid(6));
 	assert.deepStrictEqual(
 		ticker.upcoming.map((item) => item.key),

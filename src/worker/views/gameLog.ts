@@ -33,17 +33,15 @@ import {
 } from "../../common/college.ts";
 import type { CollegeGame } from "../../common/collegeTypes.ts";
 import {
-	getCollegeGame,
 	getCollegeGamesOnDay,
 	getSchoolGames,
 } from "../core/collegeLevel/read.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 
-// A COLLEGE GAME is saved as a pro game (collegeTypes.ts CollegeGame), in
-// its own store: everything below runs on it as on a pro game, only read
-// from there.
+// A COLLEGE GAME is a pro game in the games store (collegeTypes.ts
+// CollegeGame, school tids): everything below runs on it as on a pro game.
 const getGame = (gid: number): Promise<Game | CollegeGame | undefined> =>
-	isCollegeGid(gid) ? getCollegeGame(gid) : idb.merged.games.get(gid);
+	idb.merged.games.get(gid);
 
 // Its two schools' games that season (its recap's and its banner's season).
 const schoolsGames = async (game: Game) => {

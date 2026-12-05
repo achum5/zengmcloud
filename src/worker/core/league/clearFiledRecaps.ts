@@ -13,6 +13,7 @@
 // anywhere, which is why this lives in the Danger Zone behind a confirmation.
 
 import { idb } from "../../db/index.ts";
+import { COLLEGE_GID_MIN } from "../../../common/college.ts";
 
 export type ClearedRecapCounts = {
 	games: number;
@@ -34,7 +35,10 @@ export const clearFiledRecaps = async (): Promise<ClearedRecapCounts> => {
 	const counts: ClearedRecapCounts = { games: 0, days: 0 };
 
 	const transaction = idb.league.transaction("games", "readwrite");
-	for await (const cursor of transaction.store) {
+	// (Pro games: college game notes are the college Notes page's.)
+	for await (const cursor of transaction.store.iterate(
+		IDBKeyRange.upperBound(COLLEGE_GID_MIN, true),
+	)) {
 		const game = cursor.value;
 		let changed = false;
 

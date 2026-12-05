@@ -39,7 +39,7 @@ export const setCollegeNote = async (info: Info, note: string) => {
 			throw new Error("Invalid object");
 		}
 		setOn(game, note);
-		await idb.cache.collegeGames.put(game);
+		await idb.cache.games.put(game);
 	} else {
 		const ss = await getSchoolSeason(sidOfTid(info.tid), info.season);
 		if (!ss) {
@@ -72,11 +72,7 @@ const withNotes = async <
 
 export const getCollegeGamesWithNotes = async (): Promise<CollegeGame[]> =>
 	(
-		await withNotes(
-			await idb.league.getAllFromIndex("collegeGames", "noteBool"),
-			await idb.cache.collegeGames.getAll(),
-			(game) => game.gid,
-		)
+		(await idb.merged.games.getAll({ collegeNote: true })) as CollegeGame[]
 	).sort((a, b) => a.gid - b.gid);
 
 export const getSchoolSeasonsWithNotes = async (): Promise<SchoolSeason[]> =>
@@ -96,14 +92,14 @@ export const clearCollegeNotes = async (type: "game" | "teamSeason") => {
 		const notes = games.map((game) => [game.gid, game.note!] as const);
 		for (const game of games) {
 			setOn(game, "");
-			await idb.cache.collegeGames.put(game);
+			await idb.cache.games.put(game);
 		}
 		return async () => {
 			for (const [gid, note] of notes) {
 				const game = await getCollegeGame(gid);
 				if (game) {
 					setOn(game, note);
-					await idb.cache.collegeGames.put(game);
+					await idb.cache.games.put(game);
 				}
 			}
 		};
