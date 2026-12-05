@@ -208,6 +208,10 @@ export const atlasUrl = (name: string, level: number) =>
 	`/img/hair/cards/${name}.${level}.png?v=${ATLAS_V[name] ?? CARD_FILES[name]?.v ?? 0}`;
 
 const loading = new Map<string, Promise<CardsKit | undefined>>();
+// (A cut's file no longer kept here: see gpu/heads3d.ts fineCards.)
+export const forgetCards = (id: string) => {
+	loading.delete(id);
+};
 export const loadCards = (
 	id: string | undefined,
 ): Promise<CardsKit | undefined> => {
@@ -321,6 +325,9 @@ export type HairCards = {
 	reach: number;
 	// His ear, as his cut goes round it (see hairGrown.ts SIDE).
 	ear: GrownEar;
+	// What they were laid from: the finest laid again from it when wanted,
+	// not kept all game (see gpu/heads3d.ts).
+	src?: { scalp: ScalpCards; flip: boolean };
 };
 // (A card whose root has less hair than so much is left off - his
 // hairline his own; till so much, it is smaller.)
@@ -354,6 +361,34 @@ export const cardsBuild = (
 	id: string,
 	flip: boolean,
 ): HairCards => {
+	let reach = 0;
+	const lods = kit.lods.map((L) => {
+		const l = cardsLod(scalp, L, id, flip);
+		reach = Math.max(reach, l.reach);
+		return { points: l.points, idx: l.idx };
+	});
+	const { C, N, grid, rs, dens, ear } = scalp;
+	return {
+		id,
+		lods,
+		reach,
+		ear,
+		src: { scalp: { C, N, grid, rs, dens, ear }, flip },
+	};
+};
+// What of his skull his cards are laid from (see cardsBuild): kept, so the
+// finest of them can be laid again when wanted (see gpu/heads3d.ts).
+export type ScalpCards = Pick<
+	Scalp,
+	"C" | "N" | "grid" | "rs" | "dens" | "ear"
+>;
+// One of his cards' meshes, off one of its kit's (see cardsBuild).
+export const cardsLod = (
+	scalp: ScalpCards,
+	L: CardsLod,
+	id: string,
+	flip: boolean,
+): { points: Uint8Array; idx: Uint16Array; reach: number } => {
 	const { C } = scalp;
 	const thin = cardsThin(id);
 	const over = !!CARD_FILES[id]?.over;
@@ -368,7 +403,7 @@ export const cardsBuild = (
 	const rootLeast = thin || whole ? THIN.root : ROOT[0];
 	const edge = thin ? THIN.edge : combed ? -1 : EDGE;
 	let reach = 0;
-	const lods = kit.lods.map((L) => {
+	{
 		const per = L.rows * L.across;
 		// (Room for every card's points, cut to those laid.)
 		const bytes = new ArrayBuffer(L.cards * per * CARD_POINT);
@@ -551,7 +586,7 @@ export const cardsBuild = (
 		return {
 			points: new Uint8Array(bytes.slice(0, nPts * CARD_POINT)),
 			idx: idx.slice(0, nIdx),
+			reach,
 		};
-	});
-	return { id, lods, reach, ear: scalp.ear };
+	}
 };
