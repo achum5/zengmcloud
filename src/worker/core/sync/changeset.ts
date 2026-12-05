@@ -661,7 +661,9 @@ export const guardDayContiguity = async (
 		if (
 			change.store === "schedule" &&
 			change.type === "delete" &&
-			typeof change.id === "number"
+			typeof change.id === "number" &&
+			// (College games are on their own calendar.)
+			!isCollegeGid(change.id)
 		) {
 			incomingGids.add(change.id);
 			continue;
@@ -1294,8 +1296,8 @@ export const summarizeChangesetForRefresh = (
 				summary.touchedStatus = true;
 			}
 		} else if (
-			(change.store === "games" && !isCollegeGameChange(change)) ||
-			change.store === "schedule"
+			(change.store === "games" || change.store === "schedule") &&
+			!isCollegeGameChange(change)
 		) {
 			summary.touchedGames = true;
 		}
@@ -1674,8 +1676,8 @@ export const applyChangeset = async (
 					touchedStatus = true;
 				}
 			} else if (
-				(change.store === "games" && !isCollegeGameChange(change)) ||
-				change.store === "schedule"
+				(change.store === "games" || change.store === "schedule") &&
+				!isCollegeGameChange(change)
 			) {
 				touchedGames = true;
 			}

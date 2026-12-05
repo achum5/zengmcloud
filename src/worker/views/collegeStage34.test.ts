@@ -314,8 +314,8 @@ test("a college game follows its coach's plan when the league runs rotation plan
 	const game = {
 		gid: 1e7 + 1,
 		day: 1,
-		homeSid: 1,
-		awaySid: 2,
+		homeTid: schoolTid(1),
+		awayTid: schoolTid(2),
 	} as any;
 
 	const minutesOf = async (plans: boolean) => {

@@ -1,3 +1,4 @@
+import { schoolTid } from "../../../common/college.ts";
 import {
 	freshSchoolSeason,
 	putSchoolSeason,
@@ -38,8 +39,20 @@ test("college box scores read back to the game", async () => {
 	await resetCache({ players });
 
 	await simCollegeGames([
-		{ gid: 1, day: 1, homeSid: 0, awaySid: 1, kind: "reg" },
-		{ gid: 2, day: 1, homeSid: 2, awaySid: 3, kind: "conf" },
+		{
+			gid: 1,
+			day: 1,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "reg",
+		},
+		{
+			gid: 2,
+			day: 1,
+			homeTid: schoolTid(2),
+			awayTid: schoolTid(3),
+			kind: "conf",
+		},
 	]);
 
 	for (const gid of [1, 2]) {
@@ -69,7 +82,7 @@ test("college box scores read back to the game", async () => {
 			}
 		}
 		assert.strictEqual(game!.won.pts, Math.max(home!.pts, away!.pts));
-		assert.isUndefined(await idb.cache.collegeSchedule.get(gid));
+		assert.isUndefined(await idb.cache.schedule.get(gid));
 	}
 });
 
@@ -99,9 +112,27 @@ test("each school's head-to-head records: regular season and postseason apart", 
 
 	// (A night at a time, as the season plays them.)
 	for (const game of [
-		{ gid: 1, day: 1, homeSid: 0, awaySid: 1, kind: "conf" as const },
-		{ gid: 2, day: 2, homeSid: 1, awaySid: 0, kind: "reg" as const },
-		{ gid: 3, day: 3, homeSid: 0, awaySid: 1, kind: "ncaa" as const },
+		{
+			gid: 1,
+			day: 1,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "conf" as const,
+		},
+		{
+			gid: 2,
+			day: 2,
+			homeTid: schoolTid(1),
+			awayTid: schoolTid(0),
+			kind: "reg" as const,
+		},
+		{
+			gid: 3,
+			day: 3,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "ncaa" as const,
+		},
 	]) {
 		await simCollegeGames([game]);
 	}

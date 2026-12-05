@@ -42,7 +42,6 @@ import { CurrencyInputGroup } from "../../components/CurrencyInputGroup.tsx";
 import { useBlocker } from "../../hooks/useBlocker.ts";
 import { gradientStyleFactory } from "../../util/gradientStyleFactory.ts";
 import { BarGraph } from "./BarGraph.tsx";
-import { SchoolFinances } from "./SchoolFinances.tsx";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { SalaryCapInfo } from "../../components/SalaryCapInfo.tsx";
 import { getAdjustedTicketPrice } from "../../../common/getAdjustedTicketPrice.ts";
@@ -212,7 +211,7 @@ export const FinancesForm = ({
 		| "expenseLevelsLastThree"
 	>;
 	gameSimInProgress: boolean;
-	// A school's budget (SchoolFinances.tsx): its own costs and wording, and
+	// A school's budget (worker views/teamFinances.ts): its own costs and wording, and
 	// only its coach can change it.
 	school?: { prestige: number; autoLevel: number; editable: boolean };
 }) => {
@@ -808,6 +807,92 @@ const highlightZeroNegative = (amount: number) => {
 	return formattedValue;
 };
 
+const signed = (x: number, digits: number, suffix = "") =>
+	`${x > 0 ? "+" : ""}${x.toFixed(digits)}${suffix}`;
+
+// A school's NIL budget is set by its athletic director, who grades each
+// season (worker collegeLevel/athleticDirector.ts).
+const AthleticDirector = ({
+	school,
+}: {
+	school: NonNullable<View<"teamFinances">["school"]>;
+}) => {
+	const { budget } = useLocal(["budget"]);
+	const { adGrades, adMove, baseBudget, nilBudget } = school;
+	return (
+		<>
+			<h2 className="mt-3">Athletic Director</h2>
+			<p>
+				NIL budget: <b>{helpers.formatCurrency(nilBudget, "M")}</b> (
+				{helpers.formatCurrency(baseBudget, "M")} for a program of its prestige,{" "}
+				<span
+					className={
+						adMove > 0.005
+							? "text-success"
+							: adMove < -0.005
+								? "text-danger"
+								: undefined
+					}
+				>
+					{signed(adMove * 100, 0, "%")}
+				</span>{" "}
+				from his grades)
+			</p>
+			{adGrades.length === 0 ? (
+				<p>No seasons graded yet.</p>
+			) : (
+				<table className="table table-sm table-nocolor w-auto">
+					<thead>
+						<tr>
+							<th>Season</th>
+							<th title="Win% over or under a program of its prestige">Wins</th>
+							<th title="Tournament rounds over or under a program of its prestige">
+								Postseason
+							</th>
+							{budget ? (
+								<th title="Profit over or under a program of its prestige">
+									Money
+								</th>
+							) : null}
+							<th>Grade</th>
+						</tr>
+					</thead>
+					<tbody>
+						{adGrades.toReversed().map((row) => (
+							<tr key={row.season}>
+								<td>{row.season}</td>
+								<td>{signed(row.wins * 100, 1, "%")}</td>
+								<td>{signed(row.postseason, 1)}</td>
+								{budget ? (
+									<td>
+										{row.money === undefined
+											? null
+											: `${row.money > 0 ? "+" : ""}${helpers.formatCurrency(
+													row.money / 1000,
+													"M",
+												)}`}
+									</td>
+								) : null}
+								<td
+									className={
+										row.grade > 0
+											? "text-success"
+											: row.grade < 0
+												? "text-danger"
+												: undefined
+									}
+								>
+									{signed(row.grade, 2)}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			)}
+		</>
+	);
+};
+
 const TeamFinances = ({
 	autoTicketPrice,
 	barData,
@@ -822,6 +907,7 @@ const TeamFinances = ({
 	plan,
 	salariesSeasons,
 	capsBySeason,
+	school,
 	show,
 	t,
 	tid,
@@ -869,7 +955,11 @@ const TeamFinances = ({
 	// anything looser would hand you a league-mate's team complete with
 	// checkboxes. Every other team, human or not, is a CPU team here: no
 	// columns, and the totals are the plain committed money.
-	const canPlan = tid === userTid && !spectator;
+	//
+	// A school (worker views/teamFinances.ts): its players' NIL deals, no
+	// plan, and its offers out to recruits count in next season's totals,
+	// since they come out of the same NIL budget.
+	const canPlan = !school && tid === userTid && !spectator;
 
 	// Draft picks share the players' key space, sitting after them, so one set
 	// of checkboxes and one totals calculation covers both.
@@ -908,6 +998,13 @@ const TeamFinances = ({
 		for (const [j, dp] of draftPicks.entries()) {
 			if (keptDpids.has(dp.dpid)) {
 				projected.add(pickKey(j));
+			}
+		}
+		if (school) {
+			for (const [i, p] of contracts.entries()) {
+				if ((p.amountsProjected ?? []).some((x) => x !== undefined)) {
+					projected.add(i);
+				}
 			}
 		}
 		return { excludedSigned, projected };
@@ -1067,12 +1164,18 @@ const TeamFinances = ({
 				/>
 			),
 		},
-		...getCols(["Pos", "Name", "Cap%", "Contract Value"]),
-		...salariesSeasons.map((season): Col => ({
-			title: String(season),
-			sortSequence: ["desc", "asc"],
-			sortType: "number",
-		})),
+		...(school
+			? getCols(["Pos", "Name", "Cap%"], {
+					"Cap%": { title: "NIL%", desc: "Percentage of NIL Budget" },
+				})
+			: getCols(["Pos", "Name", "Cap%", "Contract Value"])),
+		...salariesSeasons.map(
+			(season): Col => ({
+				title: String(season),
+				sortSequence: ["desc", "asc"],
+				sortType: "number",
+			}),
+		),
 	]);
 
 	const playerRows = contracts.map((p, i) => {
@@ -1124,7 +1227,7 @@ const TeamFinances = ({
 				lastName: p.lastName,
 			}),
 			p.capPct.toFixed(1),
-			contractValueCell(p.contractValue),
+			...(school ? [] : [contractValueCell(p.contractValue)]),
 		];
 
 		// Loop through the salaries for the next five years for this player.
@@ -1334,47 +1437,66 @@ const TeamFinances = ({
 	// table. The trailing blanks cover Cap% and Contract Value - without one per
 	// column the season totals slide left out of their headers.
 	const footerLead = (label: string) =>
-		dropPlanCols(["", "", "", label, "", ""]);
+		dropPlanCols(["", "", "", label, "", ...(school ? [] : [""])]);
 
-	const footer = [
-		{
-			data: footerLead(`Totals${star}`).concat(
-				// @ts-expect-error
-				totals.map((amount) => highlightZeroNegative(amount)),
-			),
-		},
-		...(anyHardCap
-			? [
-					{
-						data: footerLead(`Hard Cap Space${star}`).concat(
-							// @ts-expect-error
-							totals.map((amount, i) => {
-								const hardCap = hardCapFor(i);
-								return Number.isFinite(hardCap)
-									? highlightZeroNegative(hardCap / 1000 - amount)
-									: null;
-							}),
+	const footer = school
+		? [
+				{
+					data: footerLead(`Totals${star}`).concat(
+						// @ts-expect-error
+						totals.map((amount) => highlightZeroNegative(amount)),
+					),
+				},
+				{
+					data: footerLead(`Under Budget${star}`).concat(
+						// @ts-expect-error
+						totals.map((amount) =>
+							highlightZeroNegative(school.nilBudget - amount),
 						),
-					},
-				]
-			: []),
-		{
-			data:
-				salaryCapType === "none"
-					? footerLead(`Under Luxury Tax${star}`).concat(
-							// @ts-expect-error
-							totals.map((amount, i) =>
-								highlightZeroNegative(capsFor(i).luxuryPayroll / 1000 - amount),
-							),
-						)
-					: footerLead(`Free Cap Space${star}`).concat(
-							// @ts-expect-error
-							totals.map((amount, i) =>
-								highlightZeroNegative(capsFor(i).salaryCap / 1000 - amount),
-							),
-						),
-		},
-	];
+					),
+				},
+			]
+		: [
+				{
+					data: footerLead(`Totals${star}`).concat(
+						// @ts-expect-error
+						totals.map((amount) => highlightZeroNegative(amount)),
+					),
+				},
+				...(anyHardCap
+					? [
+							{
+								data: footerLead(`Hard Cap Space${star}`).concat(
+									// @ts-expect-error
+									totals.map((amount, i) => {
+										const hardCap = hardCapFor(i);
+										return Number.isFinite(hardCap)
+											? highlightZeroNegative(hardCap / 1000 - amount)
+											: null;
+									}),
+								),
+							},
+						]
+					: []),
+				{
+					data:
+						salaryCapType === "none"
+							? footerLead(`Under Luxury Tax${star}`).concat(
+									// @ts-expect-error
+									totals.map((amount, i) =>
+										highlightZeroNegative(
+											capsFor(i).luxuryPayroll / 1000 - amount,
+										),
+									),
+								)
+							: footerLead(`Free Cap Space${star}`).concat(
+									// @ts-expect-error
+									totals.map((amount, i) =>
+										highlightZeroNegative(capsFor(i).salaryCap / 1000 - amount),
+									),
+								),
+				},
+			];
 
 	// This happens for expansion teams before they have a TeamSeason
 	const noSeasonData = barData.length === 0;
@@ -1382,38 +1504,67 @@ const TeamFinances = ({
 	type Row = (typeof barData)[number];
 	const classNameOverride = (row: Row) =>
 		row.champ ? "bar-graph-4" : undefined;
-	const champSuffix = (row: Row) => (row.champ ? ", won championship" : "");
+	const champSuffix = (row: Row) =>
+		row.champ ? (school ? ", won national title" : ", won championship") : "";
 
 	return (
 		<>
 			<MoreLinks type="team" page="team_finances" tid={tid} />
 
-			<PayrollInfo
-				luxuryTaxAmount={luxuryTaxAmount}
-				minPayrollAmount={minPayrollAmount}
-				payroll={payroll}
-				tid={tid}
-			/>
+			{school ? (
+				<p>
+					This season's NIL payroll is{" "}
+					<b>{helpers.formatCurrency(payroll, "M")}</b>. Next season's NIL so
+					far (<b>{helpers.formatCurrency(school.committed, "M")}</b>) is{" "}
+					{school.committed > school.nilBudget ? "above" : "below"} the NIL
+					budget (<b>{helpers.formatCurrency(school.nilBudget, "M")}</b>).
+				</p>
+			) : (
+				<>
+					<PayrollInfo
+						luxuryTaxAmount={luxuryTaxAmount}
+						minPayrollAmount={minPayrollAmount}
+						payroll={payroll}
+						tid={tid}
+					/>
 
-			<SalaryCapInfo className="mb-3" tid={tid} />
+					<SalaryCapInfo className="mb-3" tid={tid} />
+				</>
+			)}
 
-			<h2>Player Salaries</h2>
+			<h2>{school ? "Player NIL" : "Player Salaries"}</h2>
 
-			<p>
-				You can release players from{" "}
-				<a href={helpers.leagueUrl(["roster"])}>your roster</a>. Released
-				players who are still owed money are <i>shown in italics</i>. Salaries
-				marked <span className="text-body-secondary">*</span> are projected, not
-				signed: a player's next contract, or what a draft pick's slot pays.
-				{canPlan
-					? " The first column counts signed salary in the totals, the second counts projected."
-					: null}
-			</p>
+			{school ? (
+				<p>
+					You can let players go on the{" "}
+					<a href={helpers.leagueUrl(["retention"])}>Stay or Leave</a> page. NIL
+					marked <span className="text-body-secondary">*</span> is offered, not
+					signed.
+				</p>
+			) : (
+				<p>
+					You can release players from{" "}
+					<a href={helpers.leagueUrl(["roster"])}>your roster</a>. Released
+					players who are still owed money are <i>shown in italics</i>. Salaries
+					marked <span className="text-body-secondary">*</span> are projected,
+					not signed: a player's next contract, or what a draft pick's slot
+					pays.
+					{canPlan
+						? " The first column counts signed salary in the totals, the second counts projected."
+						: null}
+				</p>
+			)}
 
 			<DataTable
 				cols={cols}
 				defaultSort={[canPlan ? 5 : 3, "desc"]}
-				name={canPlan ? "TeamFinances" : "TeamFinancesOtherTeam"}
+				name={
+					school
+						? "TeamFinancesSchool"
+						: canPlan
+							? "TeamFinances"
+							: "TeamFinancesOtherTeam"
+				}
 				nonfluid
 				footer={footer}
 				rows={rows}
@@ -1427,28 +1578,36 @@ const TeamFinances = ({
 							data={barData}
 							y={["won"]}
 							tooltip={(row) => `${row.season}: ${row.won}${champSuffix(row)}`}
-							ylim={[0, numGames]}
+							ylim={[0, school ? school.numGames : numGames]}
 							classNameOverride={classNameOverride}
 						/>
 					</div>
 					<br />
 					<br />
 					<h3>
-						Hype{" "}
-						<HelpPopover title="Hype">
-							"Hype" refers to fans' interest in your team. If your team is
-							winning or improving, then hype increases; if your team is losing
-							or stagnating, then hype decreases. Hype influences attendance,
-							various revenue sources such as merchandising, and the attitude
-							players have towards your organization.
-						</HelpPopover>
+						{school ? (
+							"Prestige"
+						) : (
+							<>
+								Hype{" "}
+								<HelpPopover title="Hype">
+									"Hype" refers to fans' interest in your team. If your team is
+									winning or improving, then hype increases; if your team is
+									losing or stagnating, then hype decreases. Hype influences
+									attendance, various revenue sources such as merchandising, and
+									the attitude players have towards your organization.
+								</HelpPopover>
+							</>
+						)}
 					</h3>
 					<div id="bar-graph-hype" className="bar-graph-small">
 						<BarGraph
 							data={barData}
 							y={["hype"]}
 							tooltip={(row) =>
-								`${row.season}: ${row.hype.toFixed(2)}${champSuffix(row)}`
+								`${row.season}: ${
+									school ? Math.round(row.hype * 100) : row.hype.toFixed(2)
+								}${champSuffix(row)}`
 							}
 							ylim={[0, 1]}
 							classNameOverride={classNameOverride}
@@ -1464,7 +1623,7 @@ const TeamFinances = ({
 							tooltip={(row) =>
 								`${row.season}: ${row.pop.toFixed(1)}M${champSuffix(row)}`
 							}
-							ylim={[0, 20]}
+							ylim={[0, school ? 5 : 20]}
 							classNameOverride={classNameOverride}
 						/>
 					</div>
@@ -1491,16 +1650,28 @@ const TeamFinances = ({
 						<div id="bar-graph-revenue" className="bar-graph-large">
 							<BarGraph
 								data={barData}
-								y={[
-									"revenuesNationalTv",
-									"revenuesLocalTv",
-									"revenuesTicket",
-									"revenuesSponsor",
-									"revenuesMerch",
-									"revenuesLuxuryTaxShare",
-								]}
+								y={
+									school
+										? [
+												"revenuesMedia",
+												"revenuesDonations",
+												"revenuesTicket",
+												"revenuesTourney",
+											]
+										: [
+												"revenuesNationalTv",
+												"revenuesLocalTv",
+												"revenuesTicket",
+												"revenuesSponsor",
+												"revenuesMerch",
+												"revenuesLuxuryTaxShare",
+											]
+								}
 								tooltip={(row, y) => {
-									const text = {
+									const text: Record<string, string> = {
+										revenuesMedia: "conference media revenue",
+										revenuesDonations: "booster and sponsor revenue",
+										revenuesTourney: "tournament revenue",
 										revenuesNationalTv: "national TV revenue",
 										revenuesLocalTv: "local TV revenue",
 										revenuesTicket: "ticket revenue",
@@ -1524,16 +1695,18 @@ const TeamFinances = ({
 							<BarGraph
 								data={barData}
 								y={[
-									"expensesSalary",
+									school ? "expensesNil" : "expensesSalary",
 									"expensesScouting",
 									"expensesCoaching",
 									"expensesHealth",
 									"expensesFacilities",
-									"expensesMinTax",
-									"expensesLuxuryTax",
+									...(school
+										? []
+										: (["expensesMinTax", "expensesLuxuryTax"] as const)),
 								]}
 								tooltip={(row, y) => {
-									const text = {
+									const text: Record<string, string> = {
+										expensesNil: "NIL",
 										expensesSalary: "player salaries",
 										expensesScouting: "scouting",
 										expensesCoaching: "coaching",
@@ -1577,12 +1750,15 @@ const TeamFinances = ({
 							autoTicketPrice={autoTicketPrice}
 							gameSimInProgress={gameSimInProgress}
 							otherTeamTicketPrices={otherTeamTicketPrices}
+							school={school}
 							t={t}
 							tid={tid}
 						/>
 					</div>
 				) : null}
 			</div>
+
+			{school ? <AthleticDirector school={school} /> : null}
 
 			{/* Last, not first. It explains the gaps further up the page, and read
 			    before them it was just a red paragraph in the way of the salaries. */}
@@ -1597,40 +1773,4 @@ const TeamFinances = ({
 	);
 };
 
-// (A school: SchoolFinances.tsx, with the expense levels form.)
-const TeamFinancesPage = (props: View<"teamFinances">) => {
-	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
-	const school = props.school;
-	if (!school) {
-		return <TeamFinances {...props} />;
-	}
-	return (
-		<SchoolFinances
-			school={school}
-			show={props.show}
-			tid={props.tid}
-			form={
-				<FinancesForm
-					key={props.tid}
-					autoTicketPrice={school.autoTicketPrice}
-					gameSimInProgress={gameSimInProgress}
-					otherTeamTicketPrices={school.otherTicketPrices}
-					school={{
-						prestige: school.prestige,
-						autoLevel: school.autoLevel,
-						editable: school.editable,
-					}}
-					t={{
-						budget: school.budget,
-						adjustForInflation: false,
-						autoTicketPrice: school.autoTicketPriceOn,
-						expenseLevelsLastThree: school.expenseLevelsLastThree,
-					}}
-					tid={props.tid}
-				/>
-			}
-		/>
-	);
-};
-
-export default TeamFinancesPage;
+export default TeamFinances;

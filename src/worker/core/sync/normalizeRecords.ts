@@ -19,6 +19,7 @@ import { g } from "../../util/index.ts";
 import { getContractSummary } from "../contract/index.ts";
 import type { SyncChange } from "./changeset.ts";
 import type { School } from "../../../common/collegeTypes.ts";
+import { collegeScheduleOfLegacy } from "../../../common/collegeBox.ts";
 import {
 	isLegacySchoolSeason,
 	legacySchoolSeasonRows,
@@ -155,13 +156,28 @@ const getCurrentRecord = async (pid: number) => {
 // An older build's college games (its collegeGames store, now rows of the
 // games store - common/college.ts) go where this build keeps them. The same
 // array when there are none.
+// Its college schedule (its collegeSchedule store, by sids) the same way:
+// rows of schedule now.
 const LEGACY_COLLEGE_GAMES = "collegeGames";
+const LEGACY_COLLEGE_SCHEDULE = "collegeSchedule";
 const renameLegacyCollegeGames = (changes: SyncChange[]) =>
-	changes.some((change) => (change.store as string) === LEGACY_COLLEGE_GAMES)
+	changes.some(
+		(change) =>
+			(change.store as string) === LEGACY_COLLEGE_GAMES ||
+			(change.store as string) === LEGACY_COLLEGE_SCHEDULE,
+	)
 		? changes.map((change) =>
 				(change.store as string) === LEGACY_COLLEGE_GAMES
 					? { ...change, store: "games" as const }
-					: change,
+					: (change.store as string) === LEGACY_COLLEGE_SCHEDULE
+						? ({
+								...change,
+								store: "schedule" as const,
+								...(change.type === "put" && change.value
+									? { value: collegeScheduleOfLegacy(change.value as any) }
+									: {}),
+							} as SyncChange)
+						: change,
 			)
 		: changes;
 
@@ -279,6 +295,14 @@ export const upgradeLegacySnapshotStores = (
 	delete stores[LEGACY_COLLEGE_GAMES];
 	if (Array.isArray(collegeGames) && Array.isArray(stores.games)) {
 		stores.games.push(...collegeGames);
+	}
+
+	const collegeSchedule = stores[LEGACY_COLLEGE_SCHEDULE];
+	delete stores[LEGACY_COLLEGE_SCHEDULE];
+	if (Array.isArray(collegeSchedule)) {
+		(stores.schedule ??= []).push(
+			...collegeSchedule.map((row) => collegeScheduleOfLegacy(row as any)),
+		);
 	}
 
 	const schoolSeasons = stores[LEGACY_SCHOOL_SEASONS];

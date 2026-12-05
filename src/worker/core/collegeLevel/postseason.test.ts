@@ -1,3 +1,4 @@
+import { sidOfTid } from "../../../common/college.ts";
 import { assert, test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
@@ -56,7 +57,7 @@ test("early-season events: 4 or 8 teams, nobody in two, no conference mates", ()
 	const schedule = makeCollegeSchedule(schools, 0, eventGames);
 	const games = new Map<number, number>();
 	for (const game of schedule) {
-		for (const sid of [game.homeSid, game.awaySid]) {
+		for (const sid of [game.homeTid, game.awayTid].map(sidOfTid)) {
 			games.set(sid, (games.get(sid) ?? 0) + 1);
 		}
 		assert.isFalse(game.day >= EVENT_FIRST_DAY && game.day <= EVENT_LAST_DAY);

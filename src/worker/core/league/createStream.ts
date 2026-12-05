@@ -11,9 +11,11 @@ import {
 	legacySchoolSeasonRows,
 } from "../collegeLevel/seasonRows.ts";
 import {
+	collegeScheduleOfLegacy,
 	isLegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../../common/collegeBox.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 import { applyFaceAgingToLeague } from "../player/applyFaceAgingToLeague.ts";
 import type { IDBPDatabase, IDBPTransaction } from "@dumbmatter/idb";
 import {
@@ -506,17 +508,28 @@ const LEGACY_SCHOOL_SEASONS = "schoolSeasons" as LeagueDBStoreNames;
 // files
 const LEGACY_COLLEGE_GAMES = "collegeGames" as LeagueDBStoreNames;
 
+// Not a store anymore (the college schedule is rows of schedule), but can
+// be in old league files
+const LEGACY_COLLEGE_SCHEDULE = "collegeSchedule" as LeagueDBStoreNames;
+
 // Not a store anymore, but can be in old league files
 const LEGACY_RELEASED_PLAYERS = "releasedPlayers" as LeagueDBStoreNames;
 
 // College games from before they were in the games store (a league file's
-// collegeGames): rows of games, kept with the box scores. Any other row as it
-// is; undefined to skip it.
+// collegeGames): rows of games, kept with the box scores; its college
+// schedule from before it was in the schedule store (collegeSchedule): rows
+// of schedule. Any other row as it is; undefined to skip it.
 export const legacyCollegeGameRow = (
 	key: LeagueDBStoreNames,
 	value: any,
 	keptKeys: Set<string>,
 ): { key: LeagueDBStoreNames; value: any } | undefined => {
+	if (key === LEGACY_COLLEGE_SCHEDULE) {
+		if (!keptKeys.has(key) || !keptKeys.has("schedule")) {
+			return undefined;
+		}
+		return { key: "schedule", value: collegeScheduleOfLegacy(value) };
+	}
 	if (key !== LEGACY_COLLEGE_GAMES) {
 		return { key, value };
 	}
@@ -606,10 +619,12 @@ const getSaveToDB = ({
 		// subsequent synced schedule delete hit the wrong row on this device.
 		// A machine-generated export can't have the games/schedule gid
 		// conflict this guards against anyway.
+		// (College games keep theirs: numbered on their own, common/college.ts.)
 		if (
 			key === "schedule" &&
 			keptKeys.has("schedule") &&
-			!preProcessParams.preserveAutoIncrementKeys
+			!preProcessParams.preserveAutoIncrementKeys &&
+			!isCollegeGid(value.gid)
 		) {
 			currentScheduleGid += 1;
 			value.gid = currentScheduleGid;

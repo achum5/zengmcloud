@@ -15,8 +15,25 @@ import { getAutoTicketPriceByTid } from "../core/game/attendance.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateOption, validateTeam } from "../util/processInputs.ts";
-import { isSchoolTid } from "../../common/college.ts";
-import { schoolFinances, type SchoolFinancesData } from "./collegeFinances.ts";
+import {
+	collegeNilBudget,
+	isSchoolTid,
+	sidOfTid,
+} from "../../common/college.ts";
+import {
+	autoSchoolLevel,
+	autoSchoolTicketPrice,
+	type SchoolExpenses,
+	type SchoolRevenues,
+} from "../../common/collegeBudget.ts";
+import { PLAYER } from "../../common/constants.ts";
+import {
+	schoolBudgetOf,
+	schoolLevelsLastThree,
+} from "../core/collegeLevel/budget.ts";
+import { adMove, nilBudgetOf } from "../core/collegeLevel/athleticDirector.ts";
+import { nilCommitted } from "../core/collegeLevel/stay.ts";
+import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import {
 	getProjectedContractAmounts,
@@ -47,10 +64,25 @@ const updateTeamFinances = async ({
 		inputs.tid !== prevInputs?.tid ||
 		inputs.show !== prevInputs?.show
 	) {
+		// A school (tid from common/college.ts): its players' NIL deals are its
+		// contracts (team/getContracts.ts), measured against the NIL budget its
+		// athletic director sets, with no cap, tax or draft picks.
+		const school = isSchoolTid(inputs.tid)
+			? await idb.cache.schools.get(sidOfTid(inputs.tid))
+			: undefined;
+		if (isSchoolTid(inputs.tid) && !school) {
+			return { errorMessage: "Invalid team ID." };
+		}
+		const nilBudget = school ? nilBudgetOf(school) : 0;
+
 		const contractsRaw = await team.getContracts(inputs.tid);
 		let payroll = await team.getPayroll(contractsRaw);
-		const luxuryTaxAmount = finances.getLuxuryTaxAmount(payroll) / 1000;
-		const minPayrollAmount = finances.getMinPayrollAmount(payroll) / 1000;
+		const luxuryTaxAmount = school
+			? 0
+			: finances.getLuxuryTaxAmount(payroll) / 1000;
+		const minPayrollAmount = school
+			? 0
+			: finances.getMinPayrollAmount(payroll) / 1000;
 		payroll /= 1000;
 
 		let showInt;
@@ -62,7 +94,7 @@ const updateTeamFinances = async ({
 		}
 
 		// Same season as payroll, so seasons that are already paid are not shown
-		const season = getPayrollSeason();
+		const season = school ? g.get("season") : getPayrollSeason();
 
 		// How many seasons into the future are contracts?
 		let maxContractExp = -Infinity;
@@ -71,10 +103,10 @@ const updateTeamFinances = async ({
 				maxContractExp = contract.exp;
 			}
 		}
-		const numSeasons = Math.max(
-			g.get("maxContractLength"),
-			maxContractExp - season + 1,
-		);
+		// (A school's deals are one year: this season and next.)
+		const numSeasons = school
+			? 2
+			: Math.max(g.get("maxContractLength"), maxContractExp - season + 1);
 
 		const salariesSeasons = [];
 		for (let i = 0; i < numSeasons; i++) {
@@ -116,7 +148,9 @@ const updateTeamFinances = async ({
 		// projections, not commitments, so they are marked with an asterisk in the
 		// UI and deliberately left OUT of the totals and cap space rows below -
 		// those stay strictly what the team has actually committed.
-		const projectedAmounts = await getProjectedContractAmounts();
+		const projectedAmounts = school
+			? undefined
+			: await getProjectedContractAmounts();
 		const rosterByPid = new Map(
 			(await idb.cache.players.indexGetAll("playersByTid", inputs.tid)).map(
 				(p) => [p.pid, p],
@@ -128,9 +162,9 @@ const updateTeamFinances = async ({
 		// priced against the rest of the league (see util/contractValues.ts). This
 		// page only has one team loaded, so unlike the player tables it has to go
 		// and read the league to calibrate.
-		const contractValueContext = await loadContractValueContext(
-			g.get("season"),
-		);
+		const contractValueContext = school
+			? undefined
+			: await loadContractValueContext(g.get("season"));
 		const currentSeasonStats = (pid: number) => {
 			const p = rosterByPid.get(pid);
 			return p?.stats.findLast(
@@ -142,9 +176,14 @@ const updateTeamFinances = async ({
 		const contractTotals = Array(numSeasons).fill(0);
 		const contracts = addFirstNameShort(
 			contractsRaw.map((contract) => {
-				const amounts: number[] = [];
+				const amounts: (number | undefined)[] = [];
 
 				for (let i = season; i <= contract.exp; i++) {
+					// (Nothing before a deal starts, like a school's signee's.)
+					if (i < contract.start) {
+						amounts.push(undefined);
+						continue;
+					}
 					const amount = (getContractAmount(contract, i) ?? 0) / 1000;
 					amounts.push(amount);
 					if (contractTotals[i - season] !== undefined) {
@@ -157,7 +196,12 @@ const updateTeamFinances = async ({
 				const projected: (number | undefined)[] =
 					Array(numSeasons).fill(undefined);
 				const p = rosterByPid.get(contract.pid);
-				if (p && !contract.released && contract.exp < lastSeasonShown) {
+				if (
+					p &&
+					projectedAmounts &&
+					!contract.released &&
+					contract.exp < lastSeasonShown
+				) {
 					const next = projectNextContract(p, projectedAmounts);
 					const start = Math.max(season, contract.exp + 1);
 					// (Priced against today's cap, so paid in the money of the season
@@ -188,23 +232,60 @@ const updateTeamFinances = async ({
 					released: contract.released,
 					amounts,
 					amountsProjected: projected,
-					capPct: (100 * contract.amount) / g.get("salaryCap"),
+					// (A school's: of its NIL budget.)
+					capPct:
+						(100 *
+							(school ? (contract.amounts.at(-1) ?? 0) : contract.amount)) /
+						(school ? Math.max(nilBudget, 1) : g.get("salaryCap")),
 					// Released players are excluded on purpose: dead money bought no
 					// production at all, so "was it good value" is not a question
 					// with an answer, and a big negative would just be noise.
-					contractValue: contract.released
-						? undefined
-						: valueForPlayer(
-								{
-									pid: contract.pid,
-									salary: contract.amount / 1000,
-									stats: currentSeasonStats(contract.pid),
-								},
-								contractValueContext,
-							),
+					contractValue:
+						contract.released || !contractValueContext
+							? undefined
+							: valueForPlayer(
+									{
+										pid: contract.pid,
+										salary: contract.amount / 1000,
+										stats: currentSeasonStats(contract.pid),
+									},
+									contractValueContext,
+								),
 				};
 			}),
 		);
+
+		// A school's offers out to recruits and transfers: not signed, so shown
+		// like a projected salary, for next season.
+		if (school) {
+			const offered = (
+				await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE)
+			).filter((p) => p.recruit?.coached?.[school.sid]?.offer !== undefined);
+			for (const p of addFirstNameShort(
+				offered.map((p) => ({
+					...p,
+					...p.ratings.at(-1)!,
+				})),
+			)) {
+				const offer = p.recruit!.coached![school.sid]!.offer! / 1000;
+				contracts.push({
+					pid: p.pid,
+					firstName: p.firstName,
+					firstNameShort: p.firstNameShort,
+					lastName: p.lastName,
+					skills: p.skills,
+					pos: p.pos,
+					injury: p.injury,
+					jerseyNumber: undefined,
+					watch: p.watch ?? 0,
+					released: false,
+					amounts: [],
+					amountsProjected: [undefined, offer],
+					capPct: (100 * offer * 1000) / Math.max(nilBudget, 1),
+					contractValue: undefined,
+				});
+			}
+		}
 
 		// The picks this team owns, priced at the rookie scale.
 		//
@@ -293,9 +374,12 @@ const updateTeamFinances = async ({
 			});
 
 		const formatRevenueExpenses = (teamSeason: TeamSeason) => {
+			// (A school's money types are its own: SchoolRevenues/SchoolExpenses.)
 			const output = {} as Record<
 				| `expenses${Capitalize<keyof TeamSeason["expenses"]>}`
-				| `revenues${Capitalize<keyof TeamSeason["revenues"]>}`,
+				| `revenues${Capitalize<keyof TeamSeason["revenues"]>}`
+				| `expenses${Capitalize<keyof SchoolExpenses>}`
+				| `revenues${Capitalize<keyof SchoolRevenues>}`,
 				number
 			>;
 			for (const [key, value] of helpers.entries(teamSeason.revenues)) {
@@ -316,12 +400,11 @@ const updateTeamFinances = async ({
 		const barData = teamSeasons.slice(0, showInt).map((teamSeason) => {
 			const att = teamSeason.att / teamSeason.gpHome;
 
-			const numPlayoffRounds = g.get(
-				"numGamesPlayoffSeries",
-				teamSeason.season,
-			).length;
+			const numPlayoffRounds = school
+				? SCHOOL_TOURNEY_ROUNDS
+				: g.get("numGamesPlayoffSeries", teamSeason.season).length;
 
-			const champ = teamSeason.playoffRoundsWon === numPlayoffRounds;
+			const champ = teamSeason.playoffRoundsWon >= numPlayoffRounds;
 
 			const row = {
 				season: teamSeason.season,
@@ -329,7 +412,10 @@ const updateTeamFinances = async ({
 				att,
 				cash: teamSeason.cash / 1000, // convert to millions
 				won: teamSeason.won,
-				hype: teamSeason.hype,
+				// (A school's prestige as the season started, 0-1 like hype.)
+				hype: school
+					? ((teamSeason as { prestige?: number }).prestige ?? 0) / 100
+					: teamSeason.hype,
 				pop: teamSeason.pop,
 				...formatRevenueExpenses(teamSeason),
 			};
@@ -367,30 +453,37 @@ const updateTeamFinances = async ({
 			expenseLevelsLastThree: TeamSeason["expenseLevels"];
 		};
 
+		// Only a school's own coach sets its budget.
+		const editable = school
+			? g.get("userSid") === school.sid &&
+				(g.get("collegeUserSids") ?? []).includes(school.sid)
+			: g.get("userTids").includes(inputs.tid);
+
 		// undefined is true (for upgrades), and AI teams are always true
-		t.autoTicketPrice =
-			t.autoTicketPrice !== false || !g.get("userTids").includes(inputs.tid);
+		t.autoTicketPrice = t.autoTicketPrice !== false || !editable;
 
 		// Undo reverse from above
 		const teamSeasonsLastThree = teamSeasons.slice(0, 3).reverse();
-		t.expenseLevelsLastThree = {
-			coaching: await finances.getLevelLastThree("coaching", {
-				tid: inputs.tid,
-				teamSeasons: teamSeasonsLastThree,
-			}),
-			facilities: await finances.getLevelLastThree("facilities", {
-				tid: inputs.tid,
-				teamSeasons: teamSeasonsLastThree,
-			}),
-			health: await finances.getLevelLastThree("health", {
-				tid: inputs.tid,
-				teamSeasons: teamSeasonsLastThree,
-			}),
-			scouting: await finances.getLevelLastThree("scouting", {
-				tid: inputs.tid,
-				teamSeasons: teamSeasonsLastThree,
-			}),
-		};
+		t.expenseLevelsLastThree = school
+			? await schoolLevelsLastThree(school)
+			: {
+					coaching: await finances.getLevelLastThree("coaching", {
+						tid: inputs.tid,
+						teamSeasons: teamSeasonsLastThree,
+					}),
+					facilities: await finances.getLevelLastThree("facilities", {
+						tid: inputs.tid,
+						teamSeasons: teamSeasonsLastThree,
+					}),
+					health: await finances.getLevelLastThree("health", {
+						tid: inputs.tid,
+						teamSeasons: teamSeasonsLastThree,
+					}),
+					scouting: await finances.getLevelLastThree("scouting", {
+						tid: inputs.tid,
+						teamSeasons: teamSeasonsLastThree,
+					}),
+				};
 
 		const maxStadiumCapacity = teamSeasons.reduce((max, teamSeason) => {
 			if (teamSeason.stadiumCapacity > max) {
@@ -400,10 +493,19 @@ const updateTeamFinances = async ({
 			return max;
 		}, 0);
 
-		const autoTicketPrice = await getAutoTicketPriceByTid(inputs.tid);
+		const autoTicketPrice = school
+			? autoSchoolTicketPrice(school.prestige)
+			: await getAutoTicketPriceByTid(inputs.tid);
 
 		const otherTeamTicketPrices = [];
-		const teams = await idb.cache.teams.getAll();
+		if (school) {
+			for (const s of await idb.cache.schools.getAll()) {
+				if (s.sid !== school.sid) {
+					otherTeamTicketPrices.push(schoolBudgetOf(s).ticketPrice);
+				}
+			}
+		}
+		const teams = school ? [] : await idb.cache.teams.getAll();
 		for (const t of teams) {
 			if (!t.disabled && t.tid !== inputs.tid) {
 				if (t.autoTicketPrice) {
@@ -431,8 +533,22 @@ const updateTeamFinances = async ({
 			salariesSeasons,
 			capsBySeason,
 			otherTeamTicketPrices,
-			// (A school's NIL instead: collegeFinances.ts.)
-			school: undefined as SchoolFinancesData | undefined,
+			// A school's NIL budget and the athletic director who sets it.
+			school: school
+				? {
+						nilBudget: nilBudget / 1000,
+						committed: (await nilCommitted(school.sid)) / 1000,
+						baseBudget:
+							collegeNilBudget(school.prestige, g.get("collegeNilScale")) /
+							1000,
+						adMove: adMove(school),
+						adGrades: school.adGrades ?? [],
+						prestige: school.prestige,
+						autoLevel: autoSchoolLevel(school.facilities),
+						editable,
+						numGames: Math.max(35, ...barData.map((row) => row.won)),
+					}
+				: undefined,
 		};
 	}
 };
@@ -457,10 +573,6 @@ export default defineView({
 	id: "teamFinances",
 	processInputs,
 	load: async (args) => {
-		if (isSchoolTid(args.inputs.tid)) {
-			// Same page, a school's NIL (collegeFinances.ts).
-			return (await schoolFinances(args.inputs.tid, args.inputs.show)) as never;
-		}
 		return Object.assign(
 			{},
 			await updateTeamFinances(args),

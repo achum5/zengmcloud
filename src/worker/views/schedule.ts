@@ -761,15 +761,18 @@ const schoolUpcoming = async (tid: number) => {
 		),
 	);
 	const brandings = await schoolBrandings(season);
-	const scheduled = (await idb.cache.collegeSchedule.getAll())
-		.filter((game) => game.homeSid === sid || game.awaySid === sid)
+	const scheduled = (await idb.cache.collegeSchedule())
+		.filter(
+			(game) =>
+				sidOfTid(game.homeTid) === sid || sidOfTid(game.awayTid) === sid,
+		)
 		.sort((a, b) => a.day - b.day || a.gid - b.gid);
 	return scheduled.map((game) => ({
 		gid: game.gid,
 		day: game.day,
 		date: collegeDayDate(season, game.day),
 		season,
-		teams: [game.homeSid, game.awaySid].map((sid2) => {
+		teams: [sidOfTid(game.homeTid), sidOfTid(game.awayTid)].map((sid2) => {
 			const tid2 = schoolTid(sid2);
 			return {
 				tid: tid2,

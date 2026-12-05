@@ -54,7 +54,6 @@ import type {
 } from "../../common/types.ts";
 import type {
 	CollegeGame,
-	CollegeScheduleGame,
 	LegacyCollegeStatsRow,
 	LegacySchoolSeason,
 	School,
@@ -72,6 +71,7 @@ import { migrate80 } from "./migrations/80/migrate.ts";
 import { migrate81 } from "./migrations/81/migrate.ts";
 import { collegeFeatsOf } from "../core/collegeLevel/feats.ts";
 import {
+	collegeScheduleOfLegacy,
 	isLegacyCollegeGame,
 	proGameOfLegacy,
 } from "../../common/collegeBox.ts";
@@ -151,10 +151,6 @@ export interface LeagueDB extends DBSchema {
 	schools: {
 		key: number;
 		value: School;
-	};
-	collegeSchedule: {
-		key: number;
-		value: CollegeScheduleGame;
 	};
 	// Each college season's awards (collegeLevel/awards.ts), keyed by season,
 	// in the shape of the pro awards store's rows (school tids).
@@ -852,11 +848,9 @@ const createCollegeStores = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("schools", {
 		keyPath: "sid",
 	});
-	db.createObjectStore("collegeSchedule", {
-		keyPath: "gid",
-	});
 	// (College games are in the games store, version 93; schools' seasons in
-	// teamSeasons and teamStats, version 94.)
+	// teamSeasons and teamStats, version 94; the college schedule in the
+	// schedule store, version 95.)
 	createCollegeAwardsStore(db);
 	createCollegeFeatsStore(db);
 };
@@ -879,6 +873,8 @@ const createOwedByTidsIndex = (
 
 // The college games store of versions 83-92 (now the games store).
 export const LEGACY_COLLEGE_GAMES = "collegeGames";
+// The college schedule's own store until version 95.
+export const LEGACY_COLLEGE_SCHEDULE = "collegeSchedule";
 
 // The schools' seasons store of versions 83-93 (now teamSeasons and
 // teamStats rows).
@@ -2173,6 +2169,21 @@ const migrate = async ({
 			}
 		}
 		db.deleteObjectStore(LEGACY_SCHOOL_SEASONS as any);
+	}
+
+	// The college schedule as rows of the pro schedule store (college gids,
+	// school tids: collegeTypes.ts CollegeScheduleGame), not a store of its
+	// own.
+	if (
+		oldVersion < 95 &&
+		db.objectStoreNames.contains(LEGACY_COLLEGE_SCHEDULE as any)
+	) {
+		const scheduleStore = transaction.objectStore("schedule");
+		const oldStore = transaction.objectStore(LEGACY_COLLEGE_SCHEDULE as any);
+		for (const old of await oldStore.getAll()) {
+			await scheduleStore.put(collegeScheduleOfLegacy(old));
+		}
+		db.deleteObjectStore(LEGACY_COLLEGE_SCHEDULE as any);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

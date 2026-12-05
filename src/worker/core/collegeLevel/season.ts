@@ -135,7 +135,7 @@ export const startCollegeSeason = async () => {
 		}
 	}
 	await pruneBoxScores();
-	await idb.cache.collegeSchedule.clear();
+	await idb.cache.clearCollegeSchedule();
 	forgetAhead();
 	const { state, eventGames } = makeEvents(schools, season);
 	for (const game of makeCollegeSchedule(
@@ -143,7 +143,7 @@ export const startCollegeSeason = async () => {
 		season * 100000,
 		eventGames,
 	)) {
-		await idb.cache.collegeSchedule.put(game);
+		await idb.cache.schedule.put(game);
 	}
 	await league.setGameAttributes({ collegePostseason: state });
 	// The events' first games.
@@ -164,7 +164,7 @@ const playThrough = async (lastDay: number) => {
 	let numGames = 0;
 	let numDays = 0;
 	while (true) {
-		const all = await idb.cache.collegeSchedule.getAll();
+		const all = await idb.cache.collegeSchedule();
 		let day = Infinity;
 		for (const game of all) {
 			day = Math.min(day, game.day);
@@ -185,11 +185,11 @@ const playThrough = async (lastDay: number) => {
 			const batch = [];
 			const later = [];
 			for (const game of left) {
-				if (seen.has(game.homeSid) || seen.has(game.awaySid)) {
+				if (seen.has(game.homeTid) || seen.has(game.awayTid)) {
 					later.push(game);
 				} else {
-					seen.add(game.homeSid);
-					seen.add(game.awaySid);
+					seen.add(game.homeTid);
+					seen.add(game.awayTid);
 					batch.push(game);
 				}
 			}

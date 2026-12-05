@@ -4,6 +4,8 @@ import {
 	COLLEGE_TEAM_STATS,
 	type CollegeGame,
 	type CollegeGameKind,
+	type CollegeScheduleGame,
+	type LegacyCollegeScheduleGame,
 } from "./collegeTypes.ts";
 import { collegeDayDate, schoolTid } from "./college.ts";
 
@@ -137,4 +139,26 @@ export const proGameOfLegacy = (old: LegacyCollegeGame): CollegeGame => {
 		game.noteBool = 1;
 	}
 	return game;
+};
+
+// A college game to be played as saved before 12-05 (league database
+// version 95: the collegeSchedule store, by sids), as the pro schedule row
+// it is now. Any other row as it is.
+export const isLegacyCollegeScheduleGame = (
+	game: any,
+): game is LegacyCollegeScheduleGame =>
+	!!game && typeof game.homeSid === "number";
+
+export const collegeScheduleOfLegacy = (
+	old: LegacyCollegeScheduleGame | CollegeScheduleGame,
+): CollegeScheduleGame => {
+	if (!isLegacyCollegeScheduleGame(old)) {
+		return old;
+	}
+	const { homeSid, awaySid, ...rest } = old;
+	return {
+		...rest,
+		homeTid: schoolTid(homeSid),
+		awayTid: schoolTid(awaySid),
+	};
 };

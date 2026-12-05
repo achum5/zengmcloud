@@ -61,9 +61,9 @@ export const schoolNextBarGame = async (
 	branding?: Awaited<ReturnType<typeof brandingOf>>,
 ): Promise<BarGame | undefined> => {
 	let next;
-	for (const game of await idb.cache.collegeSchedule.getAll()) {
+	for (const game of await idb.cache.collegeSchedule()) {
 		if (
-			(game.homeSid === sid || game.awaySid === sid) &&
+			(sidOfTid(game.homeTid) === sid || sidOfTid(game.awayTid) === sid) &&
 			(next === undefined ||
 				game.day < next.day ||
 				(game.day === next.day && game.gid < next.gid))
@@ -84,7 +84,7 @@ export const schoolNextBarGame = async (
 	return {
 		gid: next.gid,
 		numPeriods: NUM_PERIODS,
-		teams: [team(next.homeSid), team(next.awaySid)],
+		teams: [team(sidOfTid(next.homeTid)), team(sidOfTid(next.awayTid))],
 	};
 };
 

@@ -11,6 +11,7 @@ import { pickDeclarers } from "./draftClass.ts";
 import { PROS_PER_CLASS } from "./setup.ts";
 import { checkPromises, promiseFor } from "./promises.ts";
 import { nilBudgetOf } from "./athleticDirector.ts";
+import { nextSeasonNil } from "./nilNext.ts";
 
 // STAY OR LEAVE (Alex, 2026-12-04: BBGM's re-sign screen for college)
 //
@@ -276,7 +277,6 @@ export const openStayFor = async (sid: number) => {
 // and the offers it has out to recruits and transfers.
 export const nilCommitted = async (sid: number) => {
 	const season = g.get("season");
-	const open = collegeStayOpen();
 	let total = 0;
 	for (const p of await idb.cache.players.indexGetAll(
 		"playersByTid",
@@ -292,17 +292,7 @@ export const nilCommitted = async (sid: number) => {
 		if (p.school?.sid !== sid || p.school.exit !== undefined) {
 			continue;
 		}
-		if (p.school.year0 > season) {
-			// Signed out of high school for next season.
-			total += p.school.nil ?? 0;
-		} else if (open) {
-			if (p.stay?.answer === "yes") {
-				total += p.stay.offer ?? p.stay.ask;
-			}
-		} else if (g.get("collegePortalRound") !== undefined) {
-			// The screen has closed and this is his deal for next season.
-			total += p.school.nil ?? 0;
-		}
+		total += nextSeasonNil(p, season) ?? 0;
 	}
 	return total;
 };

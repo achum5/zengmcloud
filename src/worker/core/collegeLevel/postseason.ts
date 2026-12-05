@@ -910,13 +910,13 @@ const advanceBracket = async (
 				const scheduleGame: CollegeScheduleGame = {
 					gid: state.nextGid++,
 					day: game.day,
-					homeSid: aHome ? a.sid : b.sid,
-					awaySid: aHome ? b.sid : a.sid,
+					homeTid: schoolTid(aHome ? a.sid : b.sid),
+					awayTid: schoolTid(aHome ? b.sid : a.sid),
 					kind: bracket.kind,
 					neutralSite: atHome ? undefined : true,
 				};
 				game.gid = scheduleGame.gid;
-				await idb.cache.collegeSchedule.put(scheduleGame);
+				await idb.cache.schedule.put(scheduleGame);
 				scheduled = true;
 				changed = true;
 			}
@@ -937,7 +937,7 @@ const regularSeasonOver = async (state: CollegePostseason) => {
 	) {
 		return false;
 	}
-	for (const game of await idb.cache.collegeSchedule.getAll()) {
+	for (const game of await idb.cache.collegeSchedule()) {
 		if (game.kind === "reg" || game.kind === "conf" || game.kind === "event") {
 			return false;
 		}

@@ -99,7 +99,6 @@ export type Store =
 	| "teams"
 	| "trade"
 	| "schools"
-	| "collegeSchedule"
 	| "collegeAwards"
 	| "collegeFeats";
 export type Index =
@@ -143,7 +142,6 @@ export const STORES: Store[] = [
 	"teams",
 	"trade",
 	"schools",
-	"collegeSchedule",
 	"collegeAwards",
 	"collegeFeats",
 ];
@@ -535,12 +533,6 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		autoIncrement: false,
 		getData: (tx) => tx.objectStore("schools").getAll(),
 	},
-	collegeSchedule: {
-		pk: "gid",
-		pkType: "number",
-		autoIncrement: false,
-		getData: (tx) => tx.objectStore("collegeSchedule").getAll(),
-	},
 	// Like awards: read through idb.merged.
 	collegeAwards: {
 		pk: "season",
@@ -735,6 +727,12 @@ class Cache {
 	// both.
 	_collegeGames: Record<number, CollegeGame>;
 
+	// College games to be played: rows of the schedule store (college gids),
+	// kept apart from its pro rows the same way, so getAll and clear stay the
+	// pro schedule, the way pro code expects. The whole college schedule is
+	// loaded with the pro one.
+	_collegeSchedule: Record<number, CollegeScheduleGame>;
+
 	// Schools' teamSeasons and teamStats rows (see SCHOOL above), by rid.
 	_schoolRows: Record<SchoolRowStore, Record<number, any>>;
 
@@ -747,6 +745,9 @@ class Cache {
 	): Record<number | string, any> {
 		if (store === "games" && isCollegeGid(Number(id))) {
 			return this._collegeGames;
+		}
+		if (store === "schedule" && isCollegeGid(Number(id))) {
+			return this._collegeSchedule;
 		}
 		if (isSchoolRowStore(store)) {
 			const schoolRows = this._schoolRows[store];
@@ -779,6 +780,21 @@ class Cache {
 	async collegeGamesByKey(): Promise<Record<number, CollegeGame>> {
 		await this._waitForStatus("full");
 		return this._collegeGames;
+	}
+
+	// The college games still to be played (schedule rows, see
+	// _collegeSchedule).
+	async collegeSchedule(): Promise<CollegeScheduleGame[]> {
+		await this._waitForStatus("full");
+		return Object.values(this._collegeSchedule);
+	}
+
+	// Deletes every college game still to be played (a new college season).
+	async clearCollegeSchedule() {
+		await this._waitForStatus("full");
+		for (const gid of Object.keys(this._collegeSchedule)) {
+			await this._delete("schedule", Number(gid));
+		}
 	}
 
 	_dirtyRecords: Record<Store, Set<number | string>>;
@@ -883,7 +899,6 @@ class Cache {
 	trade: StoreAPI<Trade, Trade, number>;
 
 	schools: StoreAPI<School, School, number>;
-	collegeSchedule: StoreAPI<CollegeScheduleGame, CollegeScheduleGame, number>;
 
 	collegeAwards: StoreAPI<Awards, Awards, number>;
 	collegeFeats: StoreAPI<PlayerFeatWithoutKey, PlayerFeat, number>;
@@ -892,6 +907,7 @@ class Cache {
 		this._status = "empty";
 		this._data = {} as Record<Store, any>;
 		this._collegeGames = {};
+		this._collegeSchedule = {};
 		this._schoolRows = { teamSeasons: {}, teamStats: {} };
 		this._db = undefined;
 		this._deletes = {} as Record<Store, Set<number | string>>;
@@ -932,7 +948,6 @@ class Cache {
 		this.scheduledEvents = new StoreAPI(this, "scheduledEvents");
 		this.seasonLeaders = new StoreAPI(this, "seasonLeaders");
 		this.schools = new StoreAPI(this, "schools");
-		this.collegeSchedule = new StoreAPI(this, "collegeSchedule");
 		this.collegeAwards = new StoreAPI(this, "collegeAwards");
 		this.collegeFeats = new StoreAPI(this, "collegeFeats");
 		this.teamSeasons = new StoreAPI(this, "teamSeasons");
@@ -1139,6 +1154,9 @@ class Cache {
 				if (store === "games") {
 					this._collegeGames = {};
 				}
+				if (store === "schedule") {
+					this._collegeSchedule = {};
+				}
 			}
 
 			if (isSchoolRowStore(store) && !append) {
@@ -1161,7 +1179,7 @@ class Cache {
 
 				const cursor = await transaction.objectStore(store).openCursor(
 					// Pro gids: college games are numbered on their own
-					store === "games"
+					store === "games" || store === "schedule"
 						? IDBKeyRange.upperBound(COLLEGE_GID_MIN, true)
 						: undefined,
 					"prev",
@@ -1189,6 +1207,7 @@ class Cache {
 			this._dirtyRecords[store] = new Set();
 		}
 		this._collegeGames = {};
+		this._collegeSchedule = {};
 		this._schoolRows = { teamSeasons: {}, teamStats: {} };
 		this._dirtyIndexes = new Set();
 		this._dirty = false;
@@ -1570,7 +1589,7 @@ class Cache {
 			if (
 				Object.hasOwn(this._maxIds, store) &&
 				obj[pk] > this._maxIds[store] &&
-				!(store === "games" && isCollegeGid(obj[pk]))
+				!((store === "games" || store === "schedule") && isCollegeGid(obj[pk]))
 			) {
 				this._maxIds[store] = obj[pk];
 			}

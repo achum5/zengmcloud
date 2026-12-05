@@ -1,3 +1,4 @@
+import type { CollegeScheduleGame } from "../../common/collegeTypes.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -235,13 +236,13 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 		[10, 8, 9],
 		[11, 10, 6],
 	] as const) {
-		await idb.cache.collegeSchedule.put({
-			gid,
+		await idb.cache.schedule.put({
+			gid: SEASON * 100000 + gid,
 			day: 15,
-			homeSid,
-			awaySid,
+			homeTid: schoolTid(homeSid),
+			awayTid: schoolTid(awaySid),
 			kind: "reg",
-		});
+		} as CollegeScheduleGame);
 	}
 	// Each school's best player, for the cards of games to come.
 	for (const [pid, sid, ovr] of [
@@ -280,7 +281,7 @@ test("the college Daily Schedule: tonight's games, the coach's school first, las
 	assert.isTrue(today.isToday);
 	assert.deepStrictEqual(
 		today.upcoming.map((game) => game.gid),
-		[11, 10],
+		[SEASON * 100000 + 11, SEASON * 100000 + 10],
 	);
 	assert.strictEqual(today.upcoming[0]!.teams[1].tid, schoolTid(6));
 	assert.strictEqual(
@@ -347,26 +348,26 @@ test("a college-only league's ticker: last night's games and the next night's, t
 	await idb.league.put("games", makeGame(1, 10, 0, 1, 70, 60));
 	await idb.league.put("games", makeGame(2, 12, 2, 3, 80, 61));
 	await idb.cache.games.put(makeGame(3, 12, 6, 4, 55, 71));
-	await idb.cache.collegeSchedule.put({
-		gid: 10,
+	await idb.cache.schedule.put({
+		gid: SEASON * 100000 + 10,
 		day: 15,
-		homeSid: 8,
-		awaySid: 9,
+		homeTid: schoolTid(8),
+		awayTid: schoolTid(9),
 		kind: "reg",
-	});
-	await idb.cache.collegeSchedule.put({
-		gid: 11,
+	} as CollegeScheduleGame);
+	await idb.cache.schedule.put({
+		gid: SEASON * 100000 + 11,
 		day: 16,
-		homeSid: 6,
-		awaySid: 9,
+		homeTid: schoolTid(6),
+		awayTid: schoolTid(9),
 		kind: "reg",
-	});
+	} as CollegeScheduleGame);
 
 	const ticker = (await collegeTickerGames())!;
 	assert.deepStrictEqual(ticker.played.map(nOf), [3, 2]);
 	assert.strictEqual(ticker.played[0]!.teams[0].tid, schoolTid(6));
 	assert.deepStrictEqual(
 		ticker.upcoming.map((item) => item.key),
-		["up-10"],
+		[`up-${SEASON * 100000 + 10}`],
 	);
 });

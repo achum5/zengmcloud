@@ -107,7 +107,7 @@ export const collegeDailySchedule = async (
 	// Every night of the season with games: played (on disk or in the cache),
 	// then this season's still to come.
 	const numGamesByDay = await getCollegeGameDays(season);
-	const scheduled = current ? await idb.cache.collegeSchedule.getAll() : [];
+	const scheduled = current ? await idb.cache.collegeSchedule() : [];
 	const scheduledByDay = new Map<number, typeof scheduled>();
 	for (const game of scheduled) {
 		const list = scheduledByDay.get(game.day);
@@ -190,14 +190,14 @@ export const collegeDailySchedule = async (
 	// The night's games still to come, each school's record now.
 	const upcoming = order(
 		(scheduledByDay.get(day) ?? []).filter((game) =>
-			inConf([game.homeSid, game.awaySid]),
+			inConf([sidOfTid(game.homeTid), sidOfTid(game.awayTid)]),
 		),
-		(game) => [game.homeSid, game.awaySid],
+		(game) => [sidOfTid(game.homeTid), sidOfTid(game.awayTid)],
 	).map((game) => ({
 		gid: game.gid,
 		season,
 		day: game.day,
-		teams: [game.homeSid, game.awaySid].map((sid) => {
+		teams: [sidOfTid(game.homeTid), sidOfTid(game.awayTid)].map((sid) => {
 			usedSids.add(sid);
 			return {
 				tid: schoolTid(sid),
@@ -387,11 +387,16 @@ export const collegeDailySchedule = async (
 			});
 		}
 		for (const game of scheduled) {
-			if (game.homeSid === userSid || game.awaySid === userSid) {
-				const home = game.homeSid === userSid;
+			if (
+				sidOfTid(game.homeTid) === userSid ||
+				sidOfTid(game.awayTid) === userSid
+			) {
+				const home = sidOfTid(game.homeTid) === userSid;
 				mineByDay.set(game.day, {
 					home,
-					opp: schoolTid(home ? game.awaySid : game.homeSid),
+					opp: schoolTid(
+						home ? sidOfTid(game.awayTid) : sidOfTid(game.homeTid),
+					),
 				});
 			}
 		}

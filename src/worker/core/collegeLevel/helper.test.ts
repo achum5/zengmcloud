@@ -4,7 +4,7 @@ import {
 	putSchoolSeason,
 	schoolSeasonOf,
 } from "../../../test/college/schoolSeasons.ts";
-import { sidOfTid } from "../../../common/college.ts";
+import { sidOfTid, schoolTid } from "../../../common/college.ts";
 import { afterEach, assert, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
 import type {
@@ -101,8 +101,20 @@ test("games played on the second worker are saved like any other", async () => {
 	await setUp();
 	startHere();
 	const games = [
-		{ gid: 1, day: 1, homeSid: 0, awaySid: 1, kind: "reg" as const },
-		{ gid: 2, day: 1, homeSid: 2, awaySid: 3, kind: "conf" as const },
+		{
+			gid: 1,
+			day: 1,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "reg" as const,
+		},
+		{
+			gid: 2,
+			day: 1,
+			homeTid: schoolTid(2),
+			awayTid: schoolTid(3),
+			kind: "conf" as const,
+		},
 	];
 	await sendAhead(games, 0);
 	await simCollegeGames(games);
@@ -130,8 +142,20 @@ test("a game sent before its school played again is played here", async () => {
 	await setUp();
 	startHere();
 	const later = [
-		{ gid: 3, day: 2, homeSid: 0, awaySid: 2, kind: "reg" as const },
-		{ gid: 4, day: 2, homeSid: 1, awaySid: 3, kind: "reg" as const },
+		{
+			gid: 3,
+			day: 2,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(2),
+			kind: "reg" as const,
+		},
+		{
+			gid: 4,
+			day: 2,
+			homeTid: schoolTid(1),
+			awayTid: schoolTid(3),
+			kind: "reg" as const,
+		},
 	];
 	await sendAhead(later, 0);
 	// School 0 plays a game that was never sent first.
@@ -148,15 +172,39 @@ test("each school goes off once a send; a page that can't start one plays here",
 	startHere();
 	await sendAhead(
 		[
-			{ gid: 5, day: 3, homeSid: 0, awaySid: 1, kind: "reg" as const },
-			{ gid: 6, day: 4, homeSid: 1, awaySid: 2, kind: "reg" as const },
+			{
+				gid: 5,
+				day: 3,
+				homeTid: schoolTid(0),
+				awayTid: schoolTid(1),
+				kind: "reg" as const,
+			},
+			{
+				gid: 6,
+				day: 4,
+				homeTid: schoolTid(1),
+				awayTid: schoolTid(2),
+				kind: "reg" as const,
+			},
 		],
 		0,
 	);
 	const ahead = await playedAhead(
 		[
-			{ gid: 5, day: 3, homeSid: 0, awaySid: 1, kind: "reg" as const },
-			{ gid: 6, day: 4, homeSid: 1, awaySid: 2, kind: "reg" as const },
+			{
+				gid: 5,
+				day: 3,
+				homeTid: schoolTid(0),
+				awayTid: schoolTid(1),
+				kind: "reg" as const,
+			},
+			{
+				gid: 6,
+				day: 4,
+				homeTid: schoolTid(1),
+				awayTid: schoolTid(2),
+				kind: "reg" as const,
+			},
 		],
 		await schoolSeasons(),
 	);
@@ -166,7 +214,13 @@ test("each school goes off once a send; a page that can't start one plays here",
 		throw new Error("no Worker here");
 	});
 	const games = [
-		{ gid: 7, day: 5, homeSid: 2, awaySid: 3, kind: "reg" as const },
+		{
+			gid: 7,
+			day: 5,
+			homeTid: schoolTid(2),
+			awayTid: schoolTid(3),
+			kind: "reg" as const,
+		},
 	];
 	await sendAhead(games, 0);
 	await simCollegeGames(games);

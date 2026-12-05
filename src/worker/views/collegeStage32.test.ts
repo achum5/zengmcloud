@@ -1,3 +1,4 @@
+import type { CollegeScheduleGame } from "../../common/collegeTypes.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -180,13 +181,13 @@ test("a pro league running its college level has a college ticker for its colleg
 	assert.strictEqual(await collegeTickerGames(), undefined);
 	await idb.league.put("games", makeGame(GID + 1, 12, 2, 3, 80, 61));
 	await idb.cache.games.put(makeGame(GID + 2, 12, 6, 4, 55, 71));
-	await idb.cache.collegeSchedule.put({
+	await idb.cache.schedule.put({
 		gid: GID + 10,
 		day: 15,
-		homeSid: 8,
-		awaySid: 9,
+		homeTid: schoolTid(8),
+		awayTid: schoolTid(9),
 		kind: "reg",
-	});
+	} as CollegeScheduleGame);
 	const side = (await collegeTickerGames({ side: true }))!;
 	// The coach's school's game first.
 	assert.deepStrictEqual(

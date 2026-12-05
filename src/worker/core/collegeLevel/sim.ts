@@ -17,6 +17,7 @@ import {
 	SCHOOL_TID_OFFSET,
 	collegeDayDate,
 	schoolTid,
+	sidOfTid,
 } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -138,8 +139,8 @@ const loadSchool = async (
 const schoolsIn = (games: CollegeScheduleGame[]) => {
 	const sids = new Set<number>();
 	for (const game of games) {
-		sids.add(game.homeSid);
-		sids.add(game.awaySid);
+		sids.add(sidOfTid(game.homeTid));
+		sids.add(sidOfTid(game.awayTid));
 	}
 	return sids;
 };
@@ -215,20 +216,26 @@ export const toPlay = (
 	gid: game.gid,
 	day: game.day,
 	neutralSite: game.neutralSite,
-	teams: [loaded.get(game.homeSid), loaded.get(game.awaySid)],
+	teams: [
+		loaded.get(sidOfTid(game.homeTid)),
+		loaded.get(sidOfTid(game.awayTid)),
+	],
 });
 
 // How much of a game is kept (League Settings, collegeGameDetail): full
 // detail for the postseason and any game a human's school plays in.
 export const gameDetail = (
-	game: Pick<CollegeScheduleGame, "kind" | "homeSid" | "awaySid">,
+	game: Pick<CollegeScheduleGame, "kind" | "homeTid" | "awayTid">,
 ) => {
 	const detail = g.get("collegeGameDetail") ?? "full";
 	if (detail === "full" || (game.kind !== "reg" && game.kind !== "conf")) {
 		return "full";
 	}
 	const userSids = g.get("collegeUserSids") ?? [];
-	if (userSids.includes(game.homeSid) || userSids.includes(game.awaySid)) {
+	if (
+		userSids.includes(sidOfTid(game.homeTid)) ||
+		userSids.includes(sidOfTid(game.awayTid))
+	) {
 		return "full";
 	}
 	return detail;
@@ -460,7 +467,7 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 		}
 
 		await idb.cache.games.put(collegeGame);
-		await idb.cache.collegeSchedule.delete(game.gid);
+		await idb.cache.schedule.delete(game.gid);
 
 		// Statistical feats (feats.ts).
 		for (const feat of feats) {

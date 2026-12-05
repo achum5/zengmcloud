@@ -475,7 +475,7 @@ export const snapshot = async (seasonNum: number, COLLEGE: boolean) => {
 		postseason,
 		portal: await portalStats(players),
 		injured,
-		scheduleLeft: (await idb.cache.collegeSchedule.getAll()).length,
+		scheduleLeft: (await idb.cache.collegeSchedule()).length,
 	};
 	return out;
 };

@@ -1,6 +1,6 @@
-// The college level inside a pro league: its schools and schedule live in
-// stores of their own (schools, collegeSchedule); its seasons are pro team
-// seasons (SchoolSeason below) and its box scores pro games in the games
+// The college level inside a pro league: its schools live in a store of
+// their own (schools); its schedule is rows of the pro schedule store
+// (CollegeScheduleGame below), its seasons pro team seasons (SchoolSeason below) and its box scores pro games in the games
 // store (CollegeGame below). College players live in the normal players store with
 // tid PLAYER.COLLEGE and their school in p.school (p.college stays the
 // school name BBGM shows, set when he leaves for the pros).
@@ -12,7 +12,7 @@ import type {
 	SchoolRevenues,
 } from "./collegeBudget.ts";
 import type { TeamRotation } from "./rotation.ts";
-import type { Game, TeamSeason } from "./types.ts";
+import type { Game, ScheduleGame, TeamSeason } from "./types.ts";
 
 export type CollegeConf = {
 	cid: number;
@@ -262,9 +262,21 @@ export type CollegePostseason = {
 	nextGid: number;
 };
 
-export type CollegeScheduleGame = {
+// A college game to be played: a row of the pro schedule store (since
+// 12-05, league database version 95), with a college gid (common/college.ts)
+// and school tids. day is the college day of the season, 1-based; several
+// can fall on one pro day.
+export type CollegeScheduleGame = ScheduleGame & {
+	kind: CollegeGameKind;
+	neutralSite?: boolean;
+};
+
+// One as saved before, in a store of its own (collegeSchedule, by sids).
+// Turned into a schedule row by common/collegeBox.ts
+// collegeScheduleOfLegacy (database upgrade, league files, an old build's
+// sync changes).
+export type LegacyCollegeScheduleGame = {
 	gid: number;
-	// College day of the season, 1-based. Several can fall on one pro day.
 	day: number;
 	homeSid: number;
 	awaySid: number;

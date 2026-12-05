@@ -1,4 +1,5 @@
 import { shuffle } from "../../../common/random.ts";
+import { schoolTid } from "../../../common/college.ts";
 import type {
 	CollegeScheduleGame,
 	School,
@@ -241,8 +242,8 @@ export const makeCollegeSchedule = (
 		games.push({
 			gid: gid++,
 			day,
-			homeSid,
-			awaySid,
+			homeTid: schoolTid(homeSid),
+			awayTid: schoolTid(awaySid),
 			kind: cidBySid.get(homeSid) === cidBySid.get(awaySid) ? "conf" : "reg",
 		});
 	}
@@ -265,8 +266,8 @@ export const makeCollegeSchedule = (
 				games.push({
 					gid: gid++,
 					day,
-					homeSid,
-					awaySid,
+					homeTid: schoolTid(homeSid),
+					awayTid: schoolTid(awaySid),
 					kind:
 						cidBySid.get(homeSid) === cidBySid.get(awaySid) ? "conf" : "reg",
 				});

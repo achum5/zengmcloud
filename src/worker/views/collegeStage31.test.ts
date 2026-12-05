@@ -171,8 +171,20 @@ const playTwo = async () => {
 		await addRoster(sid);
 	}
 	await simCollegeGames([
-		{ gid: 10000001, day: 1, homeSid: 0, awaySid: 1, kind: "conf" },
-		{ gid: 10000002, day: 1, homeSid: 2, awaySid: 3, kind: "reg" },
+		{
+			gid: 10000001,
+			day: 1,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "conf",
+		},
+		{
+			gid: 10000002,
+			day: 1,
+			homeTid: schoolTid(2),
+			awayTid: schoolTid(3),
+			kind: "reg",
+		},
 	]);
 };
 

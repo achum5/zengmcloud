@@ -300,7 +300,7 @@ const storesByKey = {
 	teamsBasic: ["teams", "gameAttributes", "jerseySkins", "schools"],
 	teams: ["teamSeasons", "teamStats"],
 	headToHead: ["headToHeads"],
-	schedule: ["schedule", "playoffSeries", "collegeSchedule"],
+	schedule: ["schedule", "playoffSeries"],
 	draftPicks: ["draftPicks"],
 	leagueSettings: ["gameAttributes"],
 	gameState: [

@@ -2,6 +2,7 @@ import type {
 	CollegeScheduleGame,
 	SchoolSeason,
 } from "../../../common/collegeTypes.ts";
+import { sidOfTid } from "../../../common/college.ts";
 import { g } from "../../util/index.ts";
 import { promiseWorker } from "../../util/promiseWorker.ts";
 import {
@@ -199,11 +200,11 @@ export const sendAhead = async (
 	const seen = new Set<number>();
 	const toSend: CollegeScheduleGame[] = [];
 	for (const game of [...games].sort((a, b) => a.day - b.day)) {
-		if (seen.has(game.homeSid) || seen.has(game.awaySid)) {
+		if (seen.has(sidOfTid(game.homeTid)) || seen.has(sidOfTid(game.awayTid))) {
 			continue;
 		}
-		seen.add(game.homeSid);
-		seen.add(game.awaySid);
+		seen.add(sidOfTid(game.homeTid));
+		seen.add(sidOfTid(game.awayTid));
 		if (!ahead.has(game.gid)) {
 			toSend.push(game);
 		}
@@ -218,8 +219,8 @@ export const sendAhead = async (
 
 	const sids = new Set<number>();
 	for (const game of toSend) {
-		sids.add(game.homeSid);
-		sids.add(game.awaySid);
+		sids.add(sidOfTid(game.homeTid));
+		sids.add(sidOfTid(game.awayTid));
 	}
 	const schoolSeasons = await schoolSeasonsOf(sids);
 	const loaded = await loadSchools(toSend, undefined, schoolSeasons);
@@ -251,10 +252,10 @@ export const sendAhead = async (
 	for (const game of toSend) {
 		ahead.set(game.gid, {
 			gp: [
-				gpOf(schoolSeasons.get(game.homeSid)),
-				gpOf(schoolSeasons.get(game.awaySid)),
+				gpOf(schoolSeasons.get(sidOfTid(game.homeTid))),
+				gpOf(schoolSeasons.get(sidOfTid(game.awayTid))),
 			],
-			sids: [game.homeSid, game.awaySid],
+			sids: [sidOfTid(game.homeTid), sidOfTid(game.awayTid)],
 			reply,
 		});
 	}
@@ -297,8 +298,8 @@ export const playedAhead = async (
 		}
 		ahead.delete(game.gid);
 		if (
-			sent.gp[0] !== gpOf(schoolSeasons.get(game.homeSid)) ||
-			sent.gp[1] !== gpOf(schoolSeasons.get(game.awaySid))
+			sent.gp[0] !== gpOf(schoolSeasons.get(sidOfTid(game.homeTid))) ||
+			sent.gp[1] !== gpOf(schoolSeasons.get(sidOfTid(game.awayTid)))
 		) {
 			continue;
 		}

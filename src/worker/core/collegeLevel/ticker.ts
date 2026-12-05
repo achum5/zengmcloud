@@ -105,7 +105,7 @@ export const collegeTickerGames = async ({ side = false } = {}) => {
 				]);
 
 	// The next night's games.
-	const schedule = await idb.cache.collegeSchedule.getAll();
+	const schedule = await idb.cache.collegeSchedule();
 	let nextDay = Infinity;
 	for (const game of schedule) {
 		nextDay = Math.min(nextDay, game.day);
@@ -125,14 +125,14 @@ export const collegeTickerGames = async ({ side = false } = {}) => {
 	};
 	const upcoming: TickerItem[] = order(
 		schedule.filter((game) => game.day === nextDay),
-		(game) => [game.homeSid, game.awaySid],
+		(game) => [sidOfTid(game.homeTid), sidOfTid(game.awayTid)],
 	)
 		.slice(0, TICKER_LIMITS.upcoming)
 		.map((game) => ({
 			type: "upcoming" as const,
 			key: `up-${game.gid}`,
-			away: team(game.awaySid),
-			home: team(game.homeSid),
+			away: team(sidOfTid(game.awayTid)),
+			home: team(sidOfTid(game.homeTid)),
 			college: true as const,
 		}));
 

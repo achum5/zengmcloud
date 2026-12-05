@@ -1,3 +1,4 @@
+import { sidOfTid } from "../../../common/college.ts";
 import {
 	legacyRid,
 	putLegacySchoolSeason,
@@ -54,17 +55,12 @@ test("college rows written on one device arrive on another", async () => {
 			tourneyRoundsWon: -1,
 			confTourneyRoundsWon: 0,
 		});
-		await idb.cache.collegeSchedule.put(schedule[0]!);
+		await idb.cache.schedule.put(schedule[0]!);
 	});
 
 	const changeset = overTheWire(await captureChangeset());
 	const stores = new Set(changeset.changes.map((c: any) => c.store));
-	for (const store of [
-		"schools",
-		"teamSeasons",
-		"teamStats",
-		"collegeSchedule",
-	]) {
+	for (const store of ["schools", "teamSeasons", "teamStats", "schedule"]) {
 		assert.isTrue(stores.has(store), store);
 	}
 
@@ -81,8 +77,8 @@ test("college rows written on one device arrive on another", async () => {
 	);
 	assert.strictEqual((await schoolSeasonOf(school.sid, 2025))?.won, 1);
 	assert.strictEqual(
-		(await idb.cache.collegeSchedule.get(schedule[0]!.gid))?.homeSid,
-		schedule[0]!.homeSid,
+		(await idb.cache.schedule.get(schedule[0]!.gid))?.homeTid,
+		schedule[0]!.homeTid,
 	);
 });
 
@@ -92,7 +88,7 @@ test("a full schedule: 31 games each, nobody twice on a day", () => {
 	const games = new Map<number, number>();
 	const busy = new Set<string>();
 	for (const game of schedule) {
-		for (const sid of [game.homeSid, game.awaySid]) {
+		for (const sid of [game.homeTid, game.awayTid].map(sidOfTid)) {
 			games.set(sid, (games.get(sid) ?? 0) + 1);
 			const key = `${sid}-${game.day}`;
 			assert.isFalse(busy.has(key), key);

@@ -11,7 +11,7 @@ import { useLocal } from "../util/local.ts";
 import { SalaryCapInfo } from "../components/SalaryCapInfo.tsx";
 import { schoolTid } from "../../common/college.ts";
 
-// The college level (collegeFinances.ts): schools, with NIL where a team has
+// The college level (views/leagueFinances.ts): schools, with NIL where a team has
 // its payroll and the NIL budget left where it has cap space.
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 

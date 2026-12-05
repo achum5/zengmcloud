@@ -22,6 +22,7 @@ import { schoolTid } from "../../common/college.ts";
 import roster from "./roster.ts";
 import teamHistory from "./teamHistory.ts";
 import rotation from "./rotation.ts";
+import teamFinances from "./teamFinances.ts";
 
 // College -> pro conversion step 6: a school's Roster, Rotation and Team
 // History are the pro views themselves (no college copies), reading the
@@ -308,4 +309,43 @@ test("team history: a school's seasons, titles and players", async () => {
 	assert.strictEqual(p.numRings, 1);
 	assert.strictEqual(p.tid, schoolTid(0));
 	assert.strictEqual(data.school.secondName, "Invitational");
+});
+
+test("team finances: a school's NIL deals as contracts, offers as projected", async () => {
+	g.setWithoutSavingToDB("userSid", 0);
+	g.setWithoutSavingToDB("collegeUserSids", [0]);
+	g.setWithoutSavingToDB("budget", true);
+	await addPlayer(1, 0, SEASON - 1, { nil: 300 });
+	// Signed out of high school for next season.
+	await addPlayer(2, 0, SEASON + 1, { nil: 150 });
+	// Another school's player.
+	await addPlayer(3, 1, SEASON - 1, { nil: 500 });
+	// A recruit with an offer out from this school.
+	const recruit = await addPlayer(4, 0);
+	delete recruit.school;
+	recruit.recruit = { coached: { 0: { offer: 80 } } };
+	await idb.cache.players.put(recruit);
+
+	const data = await load(teamFinances, { tid: schoolTid(0), show: "10" });
+	assert.strictEqual(data.payroll, 0.3);
+	assert.deepEqual(data.salariesSeasons, [SEASON, SEASON + 1]);
+	assert.deepEqual(data.draftPicks, []);
+	const byPid = new Map(data.contracts.map((c: any) => [c.pid, c]));
+	assert.deepEqual([...byPid.keys()].sort(), [1, 2, 4]);
+	assert.deepEqual((byPid.get(1) as any).amounts, [0.3]);
+	assert.deepEqual((byPid.get(2) as any).amounts, [undefined, 0.15]);
+	assert.deepEqual((byPid.get(4) as any).amountsProjected, [undefined, 0.08]);
+	assert.deepEqual(data.contractTotals, [0.3, 0.15]);
+	assert.isTrue(data.barData[0].champ);
+	assert.closeTo(data.barData[0].hype, 0.5, 1e-9);
+	assert.strictEqual(data.school.editable, true);
+	assert.closeTo(data.school.committed, 0.23, 1e-9);
+	assert.isAbove(data.school.nilBudget, 0);
+	assert.strictEqual(data.t.budget.ticketPrice > 0, true);
+	assert.strictEqual(data.otherTeamTicketPrices.length, 3);
+	assert.isUndefined(data.plan);
+
+	const pro = await load(teamFinances, { tid: schoolTid(1), show: "10" });
+	assert.isFalse(pro.school.editable);
+	assert.deepEqual(pro.contractTotals, [0.5, 0]);
 });
