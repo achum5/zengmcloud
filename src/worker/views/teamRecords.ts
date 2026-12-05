@@ -5,7 +5,10 @@ import { defineView } from "../util/defineView.ts";
 import { season, team } from "../core/index.ts";
 import { omit, orderBy } from "../../common/utils.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeTeamRecords } from "./collegeAwardsPages.ts";
+import { schoolTid } from "../../common/college.ts";
+import { collegeAwardTypeName } from "../core/collegeLevel/awards.ts";
+import { userSidIn } from "../core/collegeLevel/userSidHistory.ts";
+import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 
 const processInputs = (params: RouteParams<"teamRecords">) => {
 	const filter: "all" | "your_teams" =
@@ -13,7 +16,7 @@ const processInputs = (params: RouteParams<"teamRecords">) => {
 	return {
 		byType: params.byType ?? "by_team",
 		filter,
-		// The college level (collegeAwardsPages.ts).
+		// The college level: the schools.
 		college: params.type === "college" && !!g.get("collegeLevel"),
 	};
 };
@@ -160,6 +163,7 @@ const getRowInfo = (
 	}[],
 	awards: Awards[],
 	allStars: AllStars[],
+	college: boolean,
 ) => {
 	let playoffs = 0;
 	let finals = 0;
@@ -168,7 +172,9 @@ const getRowInfo = (
 	let lastFinals: number | undefined;
 	let lastTitle: number | undefined;
 	for (const record of seasonAttrs) {
-		const numRounds = g.get("numGamesPlayoffSeries", record.season).length;
+		const numRounds = college
+			? SCHOOL_TOURNEY_ROUNDS
+			: g.get("numGamesPlayoffSeries", record.season).length;
 		if (record.playoffRoundsWon >= 0) {
 			if (record.playoffRoundsWon === numRounds) {
 				titles += 1;
@@ -317,12 +323,12 @@ export default defineView({
 			filter !== prevInputs?.filter ||
 			college !== prevInputs?.college
 		) {
-			if (college) {
-				return (await collegeTeamRecords(byType, filter)) as never;
-			}
-
-			const awards = await idb.merged.awards.getAll();
-			const allStars = await idb.merged.allStars.getAll();
+			// The college level: its awards are the college rows of the awards
+			// store, and it has no All-Star Game.
+			const awards = college
+				? await idb.merged.awards.getAllCollege()
+				: await idb.merged.awards.getAll();
+			const allStars = college ? [] : await idb.merged.allStars.getAll();
 
 			// Show newest awards in leftmost columns if we scan in order from most recent
 			awards.reverse();
@@ -341,7 +347,7 @@ export default defineView({
 					if (!seenAwardTypes.has(award.shortName)) {
 						seenAwardTypes.add(award.shortName);
 						awardTypes.push({
-							name: award.name,
+							name: college ? collegeAwardTypeName(award) : award.name,
 							shortName: award.shortName,
 						});
 					}
@@ -374,18 +380,26 @@ export default defineView({
 						"ptsMax",
 						"playoffRoundsWon",
 					],
+					college,
 				}),
 				["region", "name", "tid"],
 			);
+
+			// Who this device's user coached in a season.
+			const userTidIn = (season: number) => {
+				if (college) {
+					const sid = userSidIn(season);
+					return sid === undefined ? undefined : schoolTid(sid);
+				}
+				return g.get("userTid", season);
+			};
 
 			let teams: Team[] = [];
 
 			for (const t of teamsAll) {
 				const seasonAttrsFiltered =
 					filter === "your_teams"
-						? t.seasonAttrs.filter(
-								(ts) => t.tid === g.get("userTid", ts.season),
-							)
+						? t.seasonAttrs.filter((ts) => t.tid === userTidIn(ts.season))
 						: t.seasonAttrs;
 
 				// Root object
@@ -398,7 +412,7 @@ export default defineView({
 					name: t.name,
 					imgURL: t.imgURL,
 					imgURLSmall: t.imgURLSmall,
-					...getRowInfo(t.tid, seasonAttrsFiltered, awards, allStars),
+					...getRowInfo(t.tid, seasonAttrsFiltered, awards, allStars, college),
 					sortValue: teams.length,
 				};
 
@@ -421,7 +435,7 @@ export default defineView({
 							abbrev: seasonAttrs[0]!.abbrev,
 							region: seasonAttrs[0]!.region,
 							name: seasonAttrs[0]!.name,
-							...getRowInfo(tid, seasonAttrs, awards, allStars),
+							...getRowInfo(tid, seasonAttrs, awards, allStars, college),
 							sortValue: teams.length + partials.length,
 						});
 					};
@@ -456,8 +470,11 @@ export default defineView({
 				}
 			}
 
+			const confs: { cid: number; name: string }[] = college
+				? (g.get("collegeConfs") ?? []).filter((conf) => !conf.retired)
+				: g.get("confs");
 			if (byType === "by_conf") {
-				teams = g.get("confs").map((conf) =>
+				teams = confs.map((conf) =>
 					sumRecordsFor(
 						conf.name,
 						teams.filter((t) => {
@@ -470,7 +487,7 @@ export default defineView({
 						seenAwardTypes,
 					),
 				);
-			} else if (byType === "by_div") {
+			} else if (byType === "by_div" && !college) {
 				teams = g.get("divs").map((div) => {
 					let confName;
 					const conf = g.get("confs").find((conf) => conf.cid === div.cid);
@@ -514,13 +531,14 @@ export default defineView({
 
 			return {
 				awardTypes,
-				byType,
-				college: false,
+				// (College: no divisions.)
+				byType: college && byType === "by_div" ? "by_team" : byType,
+				college,
 				filter,
 				teams,
-				ties: season.hasTies(Infinity) || ties,
-				otl: g.get("otl") || otl,
-				usePts,
+				ties: (!college && season.hasTies(Infinity)) || ties,
+				otl: (!college && g.get("otl")) || otl,
+				usePts: !college && usePts,
 			};
 		}
 	},

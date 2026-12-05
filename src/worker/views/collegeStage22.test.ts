@@ -22,7 +22,7 @@ import {
 	updateCollegeAwards,
 } from "../core/collegeLevel/awards.ts";
 import { collegeEventText } from "../util/collegeEventText.ts";
-import { collegeSeasonSummary } from "./collegeAwardsPages.ts";
+import history from "./history.ts";
 import editAwardWinners from "./editAwardWinners.ts";
 import { getCollegeMilestoneWatch } from "./collegeMilestoneWatch.ts";
 import { collegeLine } from "./comparePlayers.ts";
@@ -246,7 +246,20 @@ test("conference tournament MVPs join the season summary after the MOP", async (
 		2,
 	);
 
-	const out: any = await collegeSeasonSummary(SEASON);
+	// (The pro Season Summary on the college side, once the national title
+	// game is played.)
+	g.setWithoutSavingToDB("collegePostseason", {
+		season: SEASON,
+		brackets: [{ kind: "ncaa", champion: 1 }],
+		nextGid: 0,
+	} as any);
+	const out: any = await (history as any).load({
+		inputs: { season: SEASON, college: true },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
 	assert.deepStrictEqual(
 		out.awards.individualAwardsPlayoffs.map((a: any) => [a.name, a.winner.pid]),
 		[

@@ -9,7 +9,9 @@ import { defineView } from "../util/defineView.ts";
 import { team } from "../core/index.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeHistoryAll } from "./collegeAwardsPages.ts";
+import { lastCompleteCollegeSeason } from "../core/collegeLevel/read.ts";
+import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
+import type { SchoolSeason } from "../../common/collegeTypes.ts";
 
 const getAbbrev = (
 	tid: number,
@@ -40,7 +42,7 @@ const getAbbrev = (
 };
 
 const processInputs = (params: RouteParams<"historyAll">) => ({
-	// The college level (collegeAwardsPages.ts).
+	// The college level: the schools, their national titles and awards.
 	college: params.type === "college" && !!g.get("collegeLevel"),
 });
 
@@ -48,22 +50,14 @@ export default defineView({
 	id: "historyAll",
 	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
-		if (inputs.college) {
-			if (
-				updateEvents.has("firstRun") ||
-				updateEvents.has("newPhase") ||
-				updateEvents.has("gameSim") ||
-				prevInputs?.college !== inputs.college
-			) {
-				return (await collegeHistoryAll()) as never;
-			}
-			return;
-		}
+		const college = inputs.college;
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("liveGames") ||
-			prevInputs?.college !== inputs.college ||
-			(updateEvents.has("newPhase") && g.get("phase") === PHASE.DRAFT_LOTTERY)
+			prevInputs?.college !== college ||
+			(updateEvents.has("newPhase") &&
+				g.get("phase") === PHASE.DRAFT_LOTTERY) ||
+			(college && (updateEvents.has("newPhase") || updateEvents.has("gameSim")))
 		) {
 			const teams = await team.getFormattedAll({
 				attrs: ["tid", "abbrev", "imgURL", "imgURLSmall"],
@@ -80,6 +74,7 @@ export default defineView({
 					"imgURL",
 					"imgURLSmall",
 				],
+				college,
 			});
 			const teamsByTid = groupByUnique(teams, "tid");
 
@@ -142,14 +137,18 @@ export default defineView({
 			};
 			type FormattedTeam = ReturnType<typeof formatTeamWrapper>;
 
-			const awards = await idb.merged.awards.getAll();
+			const awards = college
+				? await idb.merged.awards.getAllCollege()
+				: await idb.merged.awards.getAll();
 			const awardsBySeason = groupByUnique(awards, "season");
 
 			// Start with the oldest season we have team or awards history for
 			// (Not this season while the game whose tip-off ended it is still
 			// being played live - see util/liveGameGate.ts.)
-			const maxSeason =
-				(await getPhaseShown()) > PHASE.PLAYOFFS
+			// (College: once its national title game has been played.)
+			const maxSeason = college
+				? lastCompleteCollegeSeason()
+				: (await getPhaseShown()) > PHASE.PLAYOFFS
 					? g.get("season")
 					: g.get("season") - 1;
 			let minSeason = Infinity;
@@ -201,6 +200,12 @@ export default defineView({
 							continue;
 						}
 
+						// College: national awards only (each of 30-some conferences'
+						// would be a column of its own)
+						if (college && award.group) {
+							continue;
+						}
+
 						const winner = award.winner[0];
 						if (winner?.pid === undefined) {
 							continue;
@@ -219,8 +224,18 @@ export default defineView({
 
 						const abbrev = getAbbrev(tid, teamsByTid, season);
 
-						const awardName = formatAwardNamePrefix(award, season);
-						const awardShortName = formatAwardNamePrefix(award, season, true);
+						const awardName = formatAwardNamePrefix(
+							award,
+							season,
+							false,
+							college,
+						);
+						const awardShortName = formatAwardNamePrefix(
+							award,
+							season,
+							true,
+							college,
+						);
 
 						if (!seenAwardTypes.has(awardShortName)) {
 							seenAwardTypes.add(awardShortName);
@@ -256,7 +271,10 @@ export default defineView({
 				});
 			}
 
-			const playoffSeries = await idb.merged.playoffSeries.getAll();
+			// (College: its brackets aren't kept, only each school's rounds won.)
+			const playoffSeries = college
+				? []
+				: await idb.merged.playoffSeries.getAll();
 			const playoffSeriesBySeason = groupByUnique(playoffSeries, "season");
 
 			for (const row of seasons) {
@@ -301,24 +319,29 @@ export default defineView({
 					}
 				} else {
 					// This is for people with some missing playoffSeries data, either because it was deleted or because it never existed (like adding teamSeasons manually for past years)
-					const teamSeasons = await idb.merged.teamSeasons.getAll({ season });
+					const teamSeasons = college
+						? await idb.merged.teamSeasons.getAll({ collegeSeason: season })
+						: await idb.merged.teamSeasons.getAll({ season });
 
-					const numPlayoffRounds = g.get(
-						"numGamesPlayoffSeries",
-						season,
-					).length;
+					const numPlayoffRounds = college
+						? SCHOOL_TOURNEY_ROUNDS
+						: g.get("numGamesPlayoffSeries", season).length;
 
 					let champ;
 					let runnerUp;
 					for (const row of teamSeasons) {
+						// (College: the national tournament's seeds.)
+						const seed = college
+							? (row as unknown as SchoolSeason).seed
+							: undefined;
 						if (row.playoffRoundsWon === numPlayoffRounds) {
 							champ = {
-								seed: undefined,
+								seed,
 								tid: row.tid,
 							};
 						} else if (row.playoffRoundsWon === numPlayoffRounds - 1) {
 							runnerUp = {
-								seed: undefined,
+								seed,
 								tid: row.tid,
 							};
 						}
@@ -374,7 +397,7 @@ export default defineView({
 
 			return {
 				awards: awardTypes,
-				college: false,
+				college,
 				seasons,
 			};
 		}

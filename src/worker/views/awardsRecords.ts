@@ -1,5 +1,5 @@
 import { idb } from "../db/index.ts";
-import type { PlayerAward } from "../../common/types.ts"; // Keep in sync with Dropdown.js
+import type { Player, PlayerAward } from "../../common/types.ts"; // Keep in sync with Dropdown.js
 import { defineView, keepType } from "../util/defineView.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
@@ -12,12 +12,19 @@ import {
 import type { RouteParams } from "../../ui/router/types.ts";
 import { player } from "../core/index.ts";
 import { g } from "../util/index.ts";
-import { collegeAwardsRecords } from "./collegeAwardsPages.ts";
+import {
+	collegeAwardTypeName,
+	collegeAwardsByPid,
+} from "../core/collegeLevel/awards.ts";
+import { getAllSchoolSeasons } from "../core/collegeLevel/read.ts";
+import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
+import { isSchoolTid } from "../../common/college.ts";
 
 const processInputs = (params: RouteParams<"awardsRecords">) => {
 	return {
 		awardType: params.awardType ?? "champion",
-		// The college level (collegeAwardsPages.ts).
+		// The college level: its awards are the college rows of the awards
+		// store.
 		college: params.type === "college" && !!g.get("collegeLevel"),
 	};
 };
@@ -50,6 +57,14 @@ const nonCustomAwardsList = [
 		football: [],
 		hockey: [],
 	}),
+];
+
+// The college level has no All-Star Game, contests or league leaders.
+const nonCustomAwardsListCollege = [
+	{
+		label: "Won National Championship",
+		key: "champion",
+	},
 ];
 
 nonCustomAwardsList.push(
@@ -177,19 +192,12 @@ export default defineView({
 	processInputs,
 	keepPrevOutput,
 	load: async ({ inputs, updateEvents, prevInputs, prevOutput }) => {
-		if (inputs.college) {
-			if (
-				updateEvents.has("firstRun") ||
-				inputs.awardType !== prevInputs?.awardType ||
-				inputs.college !== prevInputs.college
-			) {
-				return (await collegeAwardsRecords(inputs.awardType)) as never;
-			}
-			return;
-		}
+		const college = inputs.college;
 		let awardTypes: AwardType[];
-		if (!prevOutput.awardTypes || prevInputs?.college) {
-			const awards = await idb.merged.awards.getAll();
+		if (!prevOutput.awardTypes || prevInputs?.college !== college) {
+			const awards = college
+				? await idb.merged.awards.getAllCollege()
+				: await idb.merged.awards.getAll();
 			awards.reverse();
 			awardTypes = [];
 
@@ -201,7 +209,7 @@ export default defineView({
 					const info = seenAwardTypes.get(award.shortName);
 					if (!info) {
 						const newInfo: AwardType = {
-							name: award.name,
+							name: college ? collegeAwardTypeName(award) : award.name,
 							shortName: award.shortName,
 						};
 						if (award.numTeams !== undefined) {
@@ -239,17 +247,59 @@ export default defineView({
 				],
 				ratings: ["pos", "season"],
 				stats: ["abbrev", "season"],
+				level: college ? "college" : "pro",
 			} as const;
-			const abbrevs = await player.loadAbbrevs(formatOptions);
-			const formatPlayer = player.createFormatter(formatOptions, abbrevs);
 			const awardType = inputs.awardType;
+
+			// The college level: who won what from the awards store's college
+			// rows, and the national champions' players from their schools'
+			// seasons, as BBGM's players carry them on their award lists.
+			let abbrevs;
+			let collegeAwards: ((p: Player) => PlayerAward[]) | undefined;
+			if (college) {
+				const schoolSeasons = await getAllSchoolSeasons();
+				abbrevs = player.abbrevsFromTeamSeasons(schoolSeasons);
+				const byPid = collegeAwardsByPid(
+					await idb.merged.awards.getAllCollege(),
+				);
+				const titles = new Set(
+					schoolSeasons
+						.filter((ss) => ss.playoffRoundsWon >= SCHOOL_TOURNEY_ROUNDS)
+						.map((ss) => `${ss.season}:${ss.tid}`),
+				);
+				collegeAwards = (p) => {
+					const out: PlayerAward[] = [...(byPid.get(p.pid) ?? [])];
+					const seasons = new Set<number>();
+					for (const row of p.stats) {
+						if (
+							isSchoolTid(row.tid) &&
+							titles.has(`${row.season}:${row.tid}`) &&
+							!seasons.has(row.season)
+						) {
+							seasons.add(row.season);
+							out.push({ season: row.season, type: "Won Championship" });
+						}
+					}
+					return out;
+				};
+			} else {
+				abbrevs = await player.loadAbbrevs(formatOptions);
+			}
+			const formatPlayer = player.createFormatter(formatOptions, abbrevs);
 
 			const playersAwards = (
 				await idb.merged.players.getAll(
-					{ activeAndRetired: true },
+					college ? { collegePlayers: true } : { activeAndRetired: true },
 					{
-						filter: (p) => p.awards.length > 0,
+						filter: (p) => collegeAwards !== undefined || p.awards.length > 0,
 						map: (pRaw) => {
+							if (collegeAwards) {
+								const awards = collegeAwards(pRaw);
+								if (awards.length === 0) {
+									return;
+								}
+								pRaw = { ...pRaw, awards };
+							}
 							const p: LocalPlayer | undefined = formatPlayer(pRaw);
 							if (!p) {
 								return;
@@ -288,14 +338,14 @@ export default defineView({
 						label: row.name,
 					};
 				}),
-				...nonCustomAwardsList,
+				...(college ? nonCustomAwardsListCollege : nonCustomAwardsList),
 			];
 
 			return {
 				awardsRecords,
 				awardType,
 				awardTypeOptions,
-				college: false,
+				college,
 
 				// This is just for prevOutput.awardTypes so it doesn't need to be recomputed every time
 				awardTypes,

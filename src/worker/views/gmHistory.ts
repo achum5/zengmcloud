@@ -12,7 +12,7 @@ import { getPlayoffsByConfBySeason } from "./frivolitiesTeamSeasons.ts";
 import { defineView } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { schoolTid } from "../../common/college.ts";
-import { userSidIn } from "./collegeAwardsPages.ts";
+import { userSidIn } from "../core/collegeLevel/userSidHistory.ts";
 import { firstCollegeSeason } from "./collegeStats.ts";
 
 export default defineView({

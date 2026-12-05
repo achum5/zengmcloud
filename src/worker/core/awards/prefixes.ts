@@ -13,11 +13,15 @@ const getInitials = (string: string) => {
 export const getGroupPrefix = (
 	award: Pick<Award, "group"> | Pick<PlayerAwardBuiltIn, "group">,
 	season: number,
+	// The college level's awards: its conferences (collegeConfs).
+	college?: boolean,
 ) => {
 	const group = award.group;
 	if (group) {
 		if (group.type === "conf") {
-			const confs = g.get("confs", season);
+			const confs = college
+				? (g.get("collegeConfs") ?? [])
+				: g.get("confs", season);
 			const conf = confs.find((conf) => conf.cid === group.cid);
 			if (conf) {
 				return conf.abbrev ?? getInitials(conf.name);
@@ -36,8 +40,9 @@ export const formatAwardNamePrefix = (
 	award: Pick<Award, "group" | "name" | "shortName">,
 	season: number,
 	short?: boolean,
+	college?: boolean,
 ) => {
-	const prefix = getGroupPrefix(award, season) ?? "";
+	const prefix = getGroupPrefix(award, season, college) ?? "";
 
 	if (short) {
 		return `${prefix}${award.shortName}`;

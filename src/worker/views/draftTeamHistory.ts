@@ -13,7 +13,7 @@ import { validateTeam } from "../util/processInputs.ts";
 import { player } from "../core/index.ts";
 import { DRAFT_HISTORY_STATS } from "./draftHistory.ts";
 import { isSchoolTid, schoolTid, sidOfTid } from "../../common/college.ts";
-import { userSidIn } from "./collegeAwardsPages.ts";
+import { userSidIn } from "../core/collegeLevel/userSidHistory.ts";
 
 const processInputs = (params: RouteParams<"draftTeamHistory">) => {
 	return {

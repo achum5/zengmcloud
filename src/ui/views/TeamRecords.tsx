@@ -10,7 +10,7 @@ import TeamLogoAndName from "../components/TeamLogoAndName.tsx";
 import { useLocal } from "../util/local.ts";
 import { schoolTid } from "../../common/college.ts";
 
-// The college level (collegeAwardsPages.ts): schools, by school or by
+// The college level: schools, by school or by
 // conference, the national tournament for the playoffs.
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 const COLLEGE_TITLES = {

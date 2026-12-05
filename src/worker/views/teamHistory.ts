@@ -20,7 +20,7 @@ import {
 	SCHOOL_TOURNEY_ROUNDS,
 	schoolRoundsWonText,
 } from "../util/schoolRoundsWon.ts";
-import { userSidIn } from "./collegeAwardsPages.ts";
+import { userSidIn } from "../core/collegeLevel/userSidHistory.ts";
 
 const processInputs = (params: RouteParams<"teamHistory">) => {
 	const tid = validateTeam(params.team, [], g.get("collegeLevel"));

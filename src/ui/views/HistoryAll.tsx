@@ -12,7 +12,7 @@ import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import { local, useLocal } from "../util/local.ts";
 import { displaySeed, schoolTid } from "../../common/college.ts";
 
-// The college level (collegeAwardsPages.ts): national champions and awards.
+// The college level: national champions and awards.
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 
 const awardName = (

@@ -33,7 +33,7 @@ const formatYearString = (year: YearInfo) => {
 		.join("");
 };
 
-// The college level (collegeAwardsPages.ts).
+// The college level.
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 
 const AwardsRecords = ({

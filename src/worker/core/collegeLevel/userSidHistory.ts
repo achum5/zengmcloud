@@ -30,3 +30,15 @@ export const getUserSidHistory = (): Row[] => {
 	add(g.getRaw("userSidHistory"));
 	return [...bySeason.values()].sort((a, b) => a.start - b.start);
 };
+
+// The school this device's user coached in a season.
+export const userSidIn = (season: number) => {
+	const history = getUserSidHistory();
+	let sid: number | undefined;
+	for (const entry of history) {
+		if (entry.start <= season) {
+			sid = entry.sid;
+		}
+	}
+	return history.length > 0 ? sid : g.get("userSid");
+};

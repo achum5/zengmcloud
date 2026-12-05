@@ -17,15 +17,37 @@ import { connectLeague, idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { player } from "../core/index.ts";
 import { addCollegeMop, doCollegeAwards } from "../core/collegeLevel/awards.ts";
-import {
-	collegeAwardsRecords,
-	collegeHistoryAll,
-	collegeSeasonSummary,
-	collegeTeamRecords,
-} from "./collegeAwardsPages.ts";
+import history from "./history.ts";
+import historyAll from "./historyAll.ts";
+import awardsRecords from "./awardsRecords.ts";
+import teamRecords from "./teamRecords.ts";
 
-// The college season's awards (collegeLevel/awards.ts) and the history pages
-// fed them (collegeAwardsPages.ts).
+// The college season's awards (collegeLevel/awards.ts) and the pro history
+// pages on the college side: Season Summary, League History, Awards Records,
+// Team Records.
+
+const loadView = async (view: any, params: Record<string, unknown>) =>
+	await view.load({
+		inputs: view.processInputs({ ...params, type: "college" }),
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	});
+const collegeSeasonSummary = (season: number) => loadView(history, { season });
+const collegeHistoryAll = () => loadView(historyAll, {});
+const collegeAwardsRecords = (awardType: string) =>
+	loadView(awardsRecords, { awardType });
+const collegeTeamRecords = (byType: string, filter: string) =>
+	loadView(teamRecords, { byType, filter });
+
+// The national title game is played.
+const seasonOver = () =>
+	g.setWithoutSavingToDB("collegePostseason", {
+		season: SEASON,
+		brackets: [{ kind: "ncaa", champion: 0 }],
+		nextGid: 0,
+	} as any);
 
 const SEASON = 2026;
 
@@ -259,12 +281,13 @@ test("season summary: champion, national awards, conferences' awards named for t
 		ast: 5,
 	});
 
+	seasonOver();
 	const out: any = await collegeSeasonSummary(SEASON);
 	assert.strictEqual(out.college, true);
 	assert.strictEqual(out.invalidSeason, false);
 	assert.strictEqual(out.champ.tid, schoolTid(0));
 	assert.strictEqual(out.champ.seasonAttrs.abbrev, "S0");
-	const names = out.awards.individualAwards.map((a: any) => a.name);
+	const names = out.awards.individualAwards.map((a: any) => a.name.trim());
 	assert.deepStrictEqual(names.slice(0, 5), [
 		"Player of the Year",
 		"Defensive Player of the Year",
@@ -296,11 +319,7 @@ test("season summary: champion, national awards, conferences' awards named for t
 test("league history, awards records, team records", async () => {
 	await addSeason();
 	await doCollegeAwards(SEASON);
-	g.setWithoutSavingToDB("collegePostseason", {
-		season: SEASON,
-		brackets: [{ kind: "ncaa", champion: 0 }],
-		nextGid: 0,
-	} as any);
+	seasonOver();
 
 	const history: any = await collegeHistoryAll();
 	assert.strictEqual(history.seasons[0].season, SEASON);
@@ -313,19 +332,26 @@ test("league history, awards records, team records", async () => {
 
 	const champs = await collegeAwardsRecords("champion");
 	assert.deepStrictEqual(
-		champs.awardsRecords.map((p) => p.pid).sort((a, b) => a - b),
+		champs.awardsRecords
+			.map((p: any) => p.pid)
+			.sort((a: number, b: number) => a - b),
 		[1, 2, 8, 12],
 	);
 	const firstTeam = await collegeAwardsRecords("AA~1");
 	assert.strictEqual(firstTeam.awardsRecords.length, 5);
 	assert.ok(
-		firstTeam.awardTypeOptions.some((o) => o.label === "1st Team All-America"),
+		firstTeam.awardTypeOptions.some(
+			(o: any) => o.label === "1st Team All-America",
+		),
 	);
 	const cpoy = await collegeAwardsRecords("CPOY");
-	assert.deepStrictEqual(cpoy.awardsRecords.map((p) => p.pid).sort(), [1, 5]);
+	assert.deepStrictEqual(
+		cpoy.awardsRecords.map((p: any) => p.pid).sort(),
+		[1, 5],
+	);
 
 	const byTeam = await collegeTeamRecords("by_team", "all");
-	const s0 = byTeam.teams.find((t) => t.tid === schoolTid(0))!;
+	const s0 = byTeam.teams.find((t: any) => t.tid === schoolTid(0))!;
 	assert.strictEqual(s0.titles, 1);
 	assert.strictEqual(s0.finals, 1);
 	assert.strictEqual(s0.playoffs, 1);
@@ -333,7 +359,7 @@ test("league history, awards records, team records", async () => {
 	assert.strictEqual(s0.bestRecord, 1);
 	const byConf = await collegeTeamRecords("by_conf", "all");
 	assert.deepStrictEqual(
-		byConf.teams.map((t) => [t.name, t.titles, t.finals]),
+		byConf.teams.map((t: any) => [t.name, t.titles, t.finals]),
 		[
 			["East Conference", 1, 2],
 			["West Conference", 0, 0],

@@ -14,11 +14,22 @@ import {
 } from "../../../common/college.ts";
 import type { Player, TeamSeason, TeamStats } from "../../../common/types.ts";
 import { collegeLineOf, collegeLinesOf } from "./stats.ts";
+import { g } from "../../util/index.ts";
 
 // Reading the college level for its pages. College box scores are in the
 // games store and the cache holds only the ones not long written (Cache.ts
 // getData for games), so these read the database and lay what the cache has
 // over it (idb.merged).
+
+// The last college season whose national title game has been played.
+export const lastCompleteCollegeSeason = () => {
+	const season = g.get("season");
+	const postseason = g.get("collegePostseason");
+	const national = postseason?.brackets.find((b) => b.kind === "ncaa");
+	return postseason?.season === season && national?.champion !== undefined
+		? season
+		: season - 1;
+};
 
 export const getSchools = async () => {
 	const schools = await idb.cache.schools.getAll();

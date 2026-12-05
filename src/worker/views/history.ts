@@ -20,16 +20,14 @@ import { isCurrentSeasonComplete } from "../../common/seasons.ts";
 import { player, team } from "../core/index.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import { PHASE } from "../../common/constants.ts";
-import {
-	collegeSeasonSummary,
-	lastCompleteCollegeSeason,
-} from "./collegeAwardsPages.ts";
+import { lastCompleteCollegeSeason } from "../core/collegeLevel/read.ts";
+import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 
 const processInputs = (params: RouteParams<"history">) => {
 	let season = validateSeason(params.season);
 
-	// The college level (collegeAwardsPages.ts): a season is over once its
-	// national title game has been played.
+	// The college level: a season is over once its national title game has
+	// been played.
 	if (params.type === "college" && g.get("collegeLevel")) {
 		return {
 			college: true,
@@ -51,6 +49,15 @@ const processInputs = (params: RouteParams<"history">) => {
 	};
 };
 
+// The college conferences, indexed by cid as the page reads them.
+const collegeConfsByCid = () => {
+	const confs: { cid: number; name: string }[] = [];
+	for (const conf of g.get("collegeConfs") ?? []) {
+		confs[conf.cid] = { cid: conf.cid, name: conf.name };
+	}
+	return confs;
+};
+
 const viewedSeasonSummary = async () => {
 	local.unviewedSeasonSummary = false;
 	await updatePlayMenu();
@@ -60,47 +67,47 @@ export default defineView({
 	id: "history",
 	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
-		if (inputs.college) {
-			if (
-				updateEvents.has("firstRun") ||
-				updateEvents.has("newPhase") ||
-				updateEvents.has("gameSim") ||
-				prevInputs?.season !== inputs.season ||
-				prevInputs.college !== inputs.college
-			) {
-				const season = Math.min(
-					inputs.season,
-					await lastCompleteCollegeSeason(),
-				);
-				return (await collegeSeasonSummary(season)) as never;
-			}
-			return;
-		}
+		// The college level: the schools' season, its awards the college rows
+		// of the awards store.
+		const college = inputs.college;
+
 		// (Not this season while the game whose tip-off ended it is still being
 		// played live: its awards wait for that game's final - see
 		// util/liveGameGate.ts.)
 		const held =
+			!college &&
 			inputs.season === g.get("season") &&
 			(await getPhaseShown()) <= PHASE.PLAYOFFS;
-		const season = held ? inputs.season - 1 : inputs.season;
+		const season = college
+			? Math.min(inputs.season, lastCompleteCollegeSeason())
+			: held
+				? inputs.season - 1
+				: inputs.season;
 
-		if (local.unviewedSeasonSummary && !held) {
+		if (local.unviewedSeasonSummary && !held && !college) {
 			viewedSeasonSummary();
 		}
 
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("liveGames") ||
-			prevInputs?.season !== inputs.season
+			(college &&
+				(updateEvents.has("newPhase") || updateEvents.has("gameSim"))) ||
+			prevInputs?.season !== inputs.season ||
+			prevInputs.college !== college
 		) {
-			const awards = await idb.merged.awards.get(season);
+			const awards = college
+				? await idb.merged.awards.getCollege(season)
+				: await idb.merged.awards.get(season);
 
 			if (!awards) {
-				viewedSeasonSummary(); // Should never happen, but just in case
+				if (!college) {
+					viewedSeasonSummary(); // Should never happen, but just in case
+				}
 
 				// https://stackoverflow.com/a/59923262/786644
 				const returnValue = {
-					college: false,
+					college,
 					invalidSeason: true as const,
 					season,
 				};
@@ -120,6 +127,7 @@ export default defineView({
 					"otl",
 				],
 				season,
+				college,
 			});
 			const teamsByTid = groupByUnique(teams, "tid");
 
@@ -181,6 +189,7 @@ export default defineView({
 								: "playoffs",
 					mergeStats: "totOnly",
 					showNoStats: true,
+					level: college ? "college" : "pro",
 				});
 				if (!p2) {
 					return;
@@ -234,7 +243,12 @@ export default defineView({
 					const augmented = {
 						...award,
 						numTeams,
-						name: formatAwardNamePrefix(award, awards.season),
+						// (College: each conference tournament's MVP is listed
+						// with the others under one name.)
+						name:
+							college && typeof award.statRange === "number"
+								? award.name
+								: formatAwardNamePrefix(award, awards.season, false, college),
 						winner,
 					};
 
@@ -268,13 +282,18 @@ export default defineView({
 					const augmented = {
 						...award,
 						numTeams,
-						name: formatAwardNamePrefix(award, awards.season),
+						name: formatAwardNamePrefix(award, awards.season, false, college),
 						winner,
 					};
 
 					teamAwards.push(augmented);
 				}
 			}
+
+			// League-wide postseason awards ahead of each conference's.
+			const groupOrder = (award: { group?: Award["group"] }) =>
+				award.group?.type === "conf" ? award.group.cid + 1 : 0;
+			individualAwardsPlayoffs.sort((a, b) => groupOrder(a) - groupOrder(b));
 
 			const awardsAugmented = {
 				season: awards.season,
@@ -284,9 +303,12 @@ export default defineView({
 				teamAwards,
 			};
 
-			const retiredPlayersAll = await idb.merged.players.getAll({
-				retiredYear: season,
-			});
+			// (Nobody retires from the college level.)
+			const retiredPlayersAll = college
+				? []
+				: await idb.merged.players.getAll({
+						retiredYear: season,
+					});
 			const retiredStat = bySport({
 				baseball: "war",
 				basketball: "ws",
@@ -322,17 +344,18 @@ export default defineView({
 			retiredPlayers.sort((a, b) => (b.stat ?? 0) - (a.stat ?? 0));
 
 			// Get champs
+			const numPlayoffRounds = college
+				? SCHOOL_TOURNEY_ROUNDS
+				: g.get("numGamesPlayoffSeries", season).length;
 			const champ = teams.find(
-				(t) =>
-					t.seasonAttrs.playoffRoundsWon ===
-					g.get("numGamesPlayoffSeries", season).length,
+				(t) => t.seasonAttrs.playoffRoundsWon === numPlayoffRounds,
 			);
 
 			return {
 				awards: awardsAugmented,
-				college: false,
+				college,
 				champ,
-				confs: g.get("confs", season),
+				confs: college ? collegeConfsByCid() : g.get("confs", season),
 				invalidSeason: false as const,
 				retiredPlayers,
 				retiredStat,

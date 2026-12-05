@@ -20,6 +20,7 @@ import type {
 	AwardInfoTeam,
 	AwardPlayer,
 	Awards,
+	PlayerAwardBuiltIn,
 } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -143,6 +144,55 @@ export const NATIONAL_AWARDS = {
 } as const;
 
 const TEAM_WORDS = ["First", "Second", "Third", "Fourth", "Fifth"];
+
+// An award as a column or a choice of the records pages: every
+// conference's Player of the Year under one name.
+export const collegeAwardTypeName = (
+	award: Pick<Award, "group" | "name" | "shortName">,
+) =>
+	award.group?.type === "conf" &&
+	award.shortName === NATIONAL_AWARDS.cpoy.shortName
+		? "Conference Player of the Year"
+		: award.name;
+
+// The winners of a list of college awards rows, by pid, as BBGM's players
+// carry the awards of the awards store (their own lists hold the college
+// names instead, playerAwardTypes): rank 1 the winner of an individual
+// award, the team's number in a team award.
+export const collegeAwardsByPid = (rows: Awards[]) => {
+	const out = new Map<number, PlayerAwardBuiltIn[]>();
+	for (const row of rows) {
+		for (const [index, award] of row.awards.entries()) {
+			const add = (pid: number | undefined, rank: number) => {
+				if (pid === undefined) {
+					return;
+				}
+				const list = out.getOrInsert(pid, []);
+				list.push({
+					season: row.season,
+					name: award.name,
+					shortName: award.shortName,
+					index,
+					rank,
+					group: award.group,
+					...(award.numTeams === undefined ? {} : { numTeams: award.numTeams }),
+				} as PlayerAwardBuiltIn);
+			};
+			if (award.numTeams === undefined) {
+				for (const [i, p] of award.winner.entries()) {
+					add(p.pid, i + 1);
+				}
+			} else {
+				for (const [i, team] of award.winner.entries()) {
+					for (const p of team) {
+						add(p.pid, i + 1);
+					}
+				}
+			}
+		}
+	}
+	return out;
+};
 
 // The best `n`, best first.
 const top = (

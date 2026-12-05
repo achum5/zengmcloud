@@ -12,7 +12,7 @@ import { showStatsByType } from "../../common/awards.ts";
 import { getCol } from "../../common/getCol.ts";
 import { schoolTid } from "../../common/college.ts";
 
-// The college level (collegeAwardsPages.ts): the schools' season.
+// The college level: the schools' season.
 const COLLEGE_TYPE = [{ key: "college", label: "College" }];
 
 type ActualProps = Exclude<
