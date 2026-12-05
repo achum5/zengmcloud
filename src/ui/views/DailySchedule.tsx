@@ -22,7 +22,7 @@ import {
 	getDailyScheduleScroll,
 	setDailyScheduleScroll,
 } from "../util/dailyScheduleUiState.ts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
@@ -43,6 +43,12 @@ import {
 	TopPerformers,
 } from "../components/LeagueHub/HubRail.tsx";
 import { LiveGameStatus, watchLiveGame } from "../components/LiveGames.tsx";
+import {
+	HubTeamsContext,
+	type HubTeams,
+} from "../components/LeagueHub/hubTeams.ts";
+import { helpers } from "../util/helpers.ts";
+import type { CollegeDailyScheduleView } from "../../worker/views/collegeDailySchedule.ts";
 
 // Each hub pane's place on a phone. (Whole class names: the build keeps only
 // styles whose names it finds written out in the code.)
@@ -70,7 +76,15 @@ const DailySchedule = ({
 	ties,
 	topPlayers,
 	upcoming,
+	...rest
 }: View<"dailySchedule">) => {
+	// The college level's nights (worker views/collegeDailySchedule.ts): the
+	// same page, its schools' games.
+	const collegeView = (rest as Partial<CollegeDailyScheduleView>).college
+		? (rest as CollegeDailyScheduleView)
+		: undefined;
+	const college = collegeView !== undefined;
+
 	useTitleBar({
 		title: DAILY_SCHEDULE,
 		dropdown: {
@@ -78,10 +92,49 @@ const DailySchedule = ({
 				{ key: "season", options: { type: "seasons" }, value: season },
 				{ key: "day", options: days, value: day, buttons: "forward" },
 				{ key: "cid", options: cids, value: cid ?? "all" },
+				// (Pro or college, on the college one.)
+				...(college
+					? [
+							{
+								key: "type" as const,
+								options: [
+									{ key: "pro", label: "Pro" },
+									{ key: "college", label: "College" },
+								],
+								value: "college",
+							},
+						]
+					: []),
 			],
-			view: "dailySchedule",
+			urlOverride: ({ season, day, cid, type }) =>
+				type === "college"
+					? ["daily_schedule", season, day, cid, "college"]
+					: ["daily_schedule", season, day, cid],
 		},
 	});
+
+	// The hub's teams on a college night: its schools, the coach's school as
+	// the user's team, its own nights' and standings' pages.
+	const hubTeams = useMemo<HubTeams | undefined>(
+		() =>
+			collegeView
+				? {
+						teams: collegeView.schools,
+						userTid: collegeView.userSchoolTid,
+						dayUrl: (season2, day2) =>
+							helpers.leagueUrl([
+								"daily_schedule",
+								season2,
+								day2,
+								"all",
+								"college",
+							]),
+						standingsUrl: (season2) =>
+							helpers.leagueUrl(["standings", season2, "college"]),
+					}
+				: undefined,
+		[collegeView],
+	);
 
 	const {
 		gameSimInProgress,
@@ -143,7 +196,8 @@ const DailySchedule = ({
 
 	let simToDay = null;
 	// (At the deadline, the step is passing it, from the Play menu.)
-	if (playable.length > 0 && !isToday && !deadline?.today) {
+	// (College nights come as the pro days are played.)
+	if (playable.length > 0 && !isToday && !deadline?.today && !college) {
 		const minGid = Math.min(...playable.map((game) => game.gid));
 		simToDay = (
 			<div className="mb-3">
@@ -173,6 +227,7 @@ const DailySchedule = ({
 		userTids.includes(game.teams[0].tid) ||
 		userTids.includes(game.teams[1].tid);
 	const showSimCpu =
+		!college &&
 		simsHere &&
 		isToday &&
 		playable.some((game) => !isUserGame(game)) &&
@@ -294,7 +349,7 @@ const DailySchedule = ({
 									const liveGame = liveGameByGid.get(game.gid);
 									const actions = live
 										? [liveAction(game.gid)]
-										: isToday && !tradeDeadline
+										: isToday && !tradeDeadline && !college
 											? (() => {
 													// Your own game stays available even when someone
 													// else is in charge of simming: one gid is a
@@ -349,7 +404,7 @@ const DailySchedule = ({
 									// On the card: watch it or sim it - only where this
 									// device can sim it.
 									const cardActions =
-										isToday && !tradeDeadline
+										isToday && !tradeDeadline && !college
 											? todayCardActions(game)
 											: undefined;
 
@@ -424,7 +479,7 @@ const DailySchedule = ({
 											)}
 											{live ? (
 												<LiveGameStatus className="mt-1" gid={game.gid} />
-											) : (
+											) : college ? null : (
 												<ForceWin allowTie={allowTie} game={game} />
 											)}
 										</div>
@@ -573,7 +628,7 @@ const DailySchedule = ({
 	}
 
 	return (
-		<>
+		<HubTeamsContext.Provider value={hubTeams}>
 			<div
 				className={clsx(
 					"flex-wrap align-items-center gap-3",
@@ -581,7 +636,11 @@ const DailySchedule = ({
 					hubOn ? "d-none d-sm-flex" : "d-flex",
 				)}
 			>
-				<MoreLinks type="schedule" page="daily_schedule" />
+				<MoreLinks
+					type="schedule"
+					page="daily_schedule"
+					schoolTid={college ? (collegeView.userSchoolTid ?? -1) : undefined}
+				/>
 			</div>
 
 			{hubOn ? (
@@ -592,6 +651,7 @@ const DailySchedule = ({
 						day={day}
 						nights={nights}
 						season={season}
+						todayDate={collegeView?.todayDate}
 						todayDay={todayDay}
 					/>
 					<HubTabs
@@ -630,7 +690,7 @@ const DailySchedule = ({
 							    width, over the day's leaders - first of all on a
 							    phone. (Fetched again when a game played live goes
 							    final.) */}
-							{completed.length > 0 ? (
+							{completed.length > 0 && !college ? (
 								<div className={pane("recap", 0, "lh-video")}>
 									<NightlyRecap
 										key={completed.length}
@@ -644,7 +704,7 @@ const DailySchedule = ({
 									<TopPerformers performers={hub.performers} season={season} />
 								</div>
 							) : null}
-							{completed.length > 0 ? (
+							{completed.length > 0 && !college ? (
 								<div className={pane("recap", 4, "lh-wide-only")}>
 									<Headlines games={completed} season={season} />
 								</div>
@@ -655,14 +715,20 @@ const DailySchedule = ({
 										playedTids={playedTids}
 										season={season}
 										standings={hub.standings}
-										userTid={userTid}
+										userTid={
+											collegeView ? (collegeView.userSchoolTid ?? -1) : userTid
+										}
 										wonTids={wonTids}
 									/>
 								</div>
 							) : null}
 							{hub.injuries.length > 0 ? (
 								<div className={pane("recap", 6)}>
-									<InjuryReport injuries={hub.injuries} season={season} />
+									<InjuryReport
+										college={college}
+										injuries={hub.injuries}
+										season={season}
+									/>
 								</div>
 							) : null}
 						</div>
@@ -693,7 +759,7 @@ const DailySchedule = ({
 			    simming, Sim here on the rest.) */}
 			{simCpuButton}
 			<SimHereButton className="btn btn-primary btn-sm mt-3" />
-		</>
+		</HubTeamsContext.Provider>
 	);
 };
 

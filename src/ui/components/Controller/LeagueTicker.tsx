@@ -79,6 +79,12 @@ const Flash = ({ color, logo }: { color?: string; logo?: string }) =>
 		<span className="league-ticker-flash" style={{ backgroundColor: color }} />
 	) : null;
 
+// A school's Top 25 rank, ahead of its mark (a college-only league's).
+const Rank = ({ team }: { team: { rank?: number } }) =>
+	team.rank !== undefined ? (
+		<span className="league-ticker-rank">{team.rank}</span>
+	) : null;
+
 const Pane = ({ header }: { header: TickerHeader }) => {
 	if (header.kind === "label") {
 		return <span className="league-ticker-pane-label">{header.text}</span>;
@@ -87,6 +93,7 @@ const Pane = ({ header }: { header: TickerHeader }) => {
 	const { away, home } = header;
 	const side = (team: typeof away, lost: boolean) => (
 		<span className={clsx("league-ticker-pane-row", { dim: lost })}>
+			<Rank team={team} />
 			<Flash color={team.color} logo={team.logo} />
 			<span className="league-ticker-pane-abbrev">{team.abbrev}</span>
 			<span className="league-ticker-pane-pts">{team.pts ?? 0}</span>
@@ -118,6 +125,7 @@ const Score = ({ item }: { item: Extract<TickerItem, { type: "score" }> }) => {
 	// the numbers at all.
 	const side = (team: typeof away, pts: number, lost: boolean) => (
 		<>
+			<Rank team={team} />
 			<Flash color={team.color} logo={team.logo} />
 			<span className={clsx("league-ticker-abbrev", { dim: lost })}>
 				{team.abbrev}
@@ -149,14 +157,20 @@ const Upcoming = ({
 }) => (
 	<a
 		className="league-ticker-item"
-		href={helpers.leagueUrl(["daily_schedule"])}
+		href={helpers.leagueUrl(
+			item.college
+				? ["daily_schedule", "today", 0, "all", "college"]
+				: ["daily_schedule"],
+		)}
 	>
+		<Rank team={item.away} />
 		<Flash color={item.away.color} logo={item.away.logo} />
 		<span className="league-ticker-abbrev">{item.away.abbrev}</span>
 		{item.awayLine ? (
 			<span className="league-ticker-line">{item.awayLine}</span>
 		) : null}
 		<span className="league-ticker-at">@</span>
+		<Rank team={item.home} />
 		<Flash color={item.home.color} logo={item.home.logo} />
 		<span className="league-ticker-abbrev">{item.home.abbrev}</span>
 		{item.homeLine ? (

@@ -24,6 +24,8 @@ export type TickerTeam = {
 	// The primary colour, as the fallback flash for a team with no logo (custom
 	// leagues, the All-Star sides).
 	color?: string;
+	// A school's place in the Top 25 (a college-only league's ticker).
+	rank?: number;
 };
 
 export type TickerRaceEntry = {
@@ -66,6 +68,8 @@ export type TickerItem =
 			homeLine?: string;
 			// A pick'em belongs to neither side, so it still goes after the matchup.
 			line?: string;
+			// A college game: its night is on the college Daily Schedule.
+			college?: true;
 	  }
 	// A standout stat line from the day. Split rather than pre-joined, because
 	// the three parts are typeset differently: the name carries the item, the
@@ -230,7 +234,13 @@ export const buildTickerSegments = (items: TickerItem[]): TickerSegment[] => {
 	if (upcoming.length > 0) {
 		segments.push({
 			key: "odds",
-			header: { kind: "label", text: "Odds" },
+			// (College games have no lines: just who's up next.)
+			header: {
+				kind: "label",
+				text: upcoming.some((item) => item.type === "upcoming" && item.college)
+					? "Up Next"
+					: "Odds",
+			},
 			items: upcoming,
 		});
 	}

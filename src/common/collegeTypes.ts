@@ -266,6 +266,9 @@ export type CollegeBoxTeam = {
 	stats: number[];
 	// Absent in slim box scores.
 	players?: CollegeBoxPlayerRow[];
+	// The school's record after the game (games from before 12-05 have none).
+	won?: number;
+	lost?: number;
 };
 
 // A box score line read back (decodeBoxPlayer).

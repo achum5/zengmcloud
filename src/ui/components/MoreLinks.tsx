@@ -60,6 +60,9 @@ const MoreLinksShown = (
 		  }
 		| {
 				type: "schedule";
+				// The college Daily Schedule: the coach's school's schedule (-1:
+				// none, no links).
+				schoolTid?: number;
 		  }
 		| {
 				type: "globalSettings";
@@ -408,7 +411,17 @@ const MoreLinksShown = (
 			{ url: ["export_league"], name: "Export League" },
 		];
 	} else if (props.type === "schedule") {
-		links = [{ url: ["schedule"], name: "Team Schedule" }];
+		links =
+			props.schoolTid === undefined
+				? [{ url: ["schedule"], name: "Team Schedule" }]
+				: props.schoolTid < 0
+					? []
+					: [
+							{
+								url: ["schedule", helpers.getTeamUrlPart(props.schoolTid)],
+								name: "School Schedule",
+							},
+						];
 	} else if (props.type === "globalSettings") {
 		links = [
 			{ url: "/settings", name: "Global Settings" },

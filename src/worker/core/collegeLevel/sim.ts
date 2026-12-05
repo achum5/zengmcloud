@@ -336,8 +336,6 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 		if (game.neutralSite) {
 			collegeGame.neutralSite = true;
 		}
-		await idb.cache.collegeGames.put(collegeGame);
-
 		// The two schools' records.
 		for (const [t, other, isHome] of [
 			[home, away, true],
@@ -387,6 +385,9 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 					ss.lostAway += 1;
 				}
 			}
+			// (On the box score too, as a pro game keeps them.)
+			t.won = ss.won;
+			t.lost = ss.lost;
 			// The game's money (budget.ts).
 			const school = await idb.cache.schools.get(t.sid);
 			if (school) {
@@ -395,6 +396,7 @@ export const simCollegeGames = async (schedule: CollegeScheduleGame[]) => {
 			await idb.cache.schoolSeasons.put(ss);
 		}
 
+		await idb.cache.collegeGames.put(collegeGame);
 		await idb.cache.collegeSchedule.delete(game.gid);
 	}
 

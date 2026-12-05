@@ -187,6 +187,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["daily_schedule"],
+				collegePath: ["daily_schedule", "today", 0, "all", "college"],
 				text: DAILY_SCHEDULE,
 			},
 			{
@@ -820,6 +821,15 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				collegeLevel: true,
 				path: ["standings", "current", "college"],
 				text: "Standings",
+			},
+			{
+				type: "link",
+				active: () => false,
+				league: true,
+				commandPalette: true,
+				collegeLevel: true,
+				path: ["daily_schedule", "today", 0, "all", "college"],
+				text: DAILY_SCHEDULE,
 			},
 			{
 				type: "link",

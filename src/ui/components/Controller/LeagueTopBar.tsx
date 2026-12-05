@@ -65,12 +65,23 @@ const nightsOf = (
 };
 
 // The buttons at the bar's right end: yesterday's and today's games.
-const DayButtons = ({ height }: { height: number }) => (
+// (In a college-only league, the college Daily Schedule's nights.)
+const DayButtons = ({
+	college,
+	height,
+}: {
+	college: boolean;
+	height: number;
+}) => (
 	<>
 		<a
 			className="btn btn-light-bordered d-flex align-items-center me-2 px-1"
 			style={{ height }}
-			href={helpers.leagueUrl(["daily_schedule", "yesterday"])}
+			href={helpers.leagueUrl(
+				college
+					? ["daily_schedule", "yesterday", 0, "all", "college"]
+					: ["daily_schedule", "yesterday"],
+			)}
 			title="Yesterday's games"
 		>
 			<span className="glyphicon glyphicon-menu-left" />
@@ -78,7 +89,11 @@ const DayButtons = ({ height }: { height: number }) => (
 		<a
 			className="btn btn-light-bordered d-flex align-items-center me-2 px-1"
 			style={{ height }}
-			href={helpers.leagueUrl(["daily_schedule", "today"])}
+			href={helpers.leagueUrl(
+				college
+					? ["daily_schedule", "today", 0, "all", "college"]
+					: ["daily_schedule", "today"],
+			)}
 			title="Today's games"
 		>
 			<span className="glyphicon glyphicon-menu-right" />
@@ -112,7 +127,7 @@ export const LeagueTopBar = memo(() => {
 	]);
 
 	// A college-only league's bar is the school's games, and the day buttons
-	// open the pro league's days, so they stay off.
+	// open the college Daily Schedule.
 	const collegeOnly = collegeLevel && spectator && userSid !== undefined;
 
 	// (A league mate's game being played live: as it stands.)
@@ -234,8 +249,8 @@ export const LeagueTopBar = memo(() => {
 							small
 						/>
 					))}
-					{games2.length > 0 && !collegeOnly ? (
-						<DayButtons height={56} />
+					{games2.length > 0 ? (
+						<DayButtons college={!!collegeOnly} height={56} />
 					) : null}
 				</div>
 			</div>
@@ -267,7 +282,7 @@ export const LeagueTopBar = memo(() => {
 				</div>
 			</div>
 			<div className="tbd-buttons d-flex align-items-center ps-2">
-				<DayButtons height={64} />
+				<DayButtons college={false} height={64} />
 			</div>
 		</div>
 	);

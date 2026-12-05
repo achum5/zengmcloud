@@ -12,6 +12,7 @@ import { PlayerPicture } from "../PlayerPicture.tsx";
 import { bannerColors, useAllTeamColors } from "../TeamBanner.tsx";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
+import { useHubContext, useHubTeam } from "./hubTeams.ts";
 
 // A NIGHT'S GAME IN THE HUB, as NBA.com's scoreboard shows one: a card with
 // each team's colors at its end, its city, name and score, "Final" (under
@@ -31,6 +32,8 @@ export type GameCardTeam = {
 	otl?: number;
 	players?: any[];
 	playoffs?: { seed: number; won: number; lost: number };
+	// A school's place in the Top 25 (the college Daily Schedule).
+	rank?: number;
 	branding?: Branding & {
 		imgURL?: string;
 		imgURLSmall?: string;
@@ -57,8 +60,7 @@ export const useBrand = (t: {
 	tid: number;
 	branding?: GameCardTeam["branding"];
 }) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
-	const info = teamInfoCache[t.tid];
+	const info = useHubTeam()(t.tid);
 	return {
 		region: t.branding?.region ?? info?.region ?? "",
 		name: t.branding?.name ?? info?.name ?? "",
@@ -92,6 +94,10 @@ export const Logo = ({
 			style={{ objectFit: "contain" }}
 		/>
 	) : null;
+
+// A school's Top 25 rank, before its name.
+export const RankTag = ({ rank }: { rank?: number }) =>
+	rank !== undefined ? <span className="lh-gc-rank">{rank}</span> : null;
 
 // "Game 5", "SAS leads 3-2": the series after the game.
 const seriesAfter = (game: GameCardGame, abbrevs: [string, string]) => {
@@ -366,7 +372,10 @@ const TeamWords = ({
 				{ lost },
 			)}
 		>
-			<div className="lh-gc-region">{brand.region}</div>
+			<div className="lh-gc-region">
+				<RankTag rank={t.rank} />
+				{brand.region}
+			</div>
 			<div
 				className={clsx("lh-gc-name", {
 					"lh-gc-name-long": brand.name.length >= 8,
@@ -437,8 +446,11 @@ export const GameCard = ({
 
 	// Each half in its team's colors (that season's), the two meeting on a
 	// slant.
-	const awayColors = away.branding?.colors ?? colors?.[away.tid];
-	const homeColors = home.branding?.colors ?? colors?.[home.tid];
+	const hub = useHubContext();
+	const awayColors =
+		away.branding?.colors ?? hub?.teams[away.tid]?.colors ?? colors?.[away.tid];
+	const homeColors =
+		home.branding?.colors ?? hub?.teams[home.tid]?.colors ?? colors?.[home.tid];
 	const a = bannerColors(awayColors);
 	const h = bannerColors(homeColors);
 	const halves = {

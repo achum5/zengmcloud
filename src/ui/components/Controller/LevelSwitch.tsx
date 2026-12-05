@@ -105,6 +105,12 @@ const statsPageUrl = (
 	if (idLoaded === "transactions" || idLoaded === "news") {
 		return helpers.leagueUrl([idLoaded, toCollege ? "college" : "all", season]);
 	}
+	if (idLoaded === "dailySchedule") {
+		// (Each level's next night.)
+		return toCollege
+			? helpers.leagueUrl(["daily_schedule", "today", 0, "all", "college"])
+			: helpers.leagueUrl(["daily_schedule"]);
+	}
 	if (idLoaded === "teamStats") {
 		return toCollege
 			? helpers.leagueUrl(["team_stats", season, "team", "college"])

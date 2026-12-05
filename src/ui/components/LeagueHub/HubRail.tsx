@@ -10,14 +10,14 @@ import { daysAndGamesText } from "../../../common/gamesOut.ts";
 import { useLocal } from "../../util/local.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
 import { PlayerPicture } from "../PlayerPicture.tsx";
+import { useHubContext, useHubTeam } from "./hubTeams.ts";
 
 // THE HUB'S SIDE PANELS, ESPN's right rail: the night's top performers, the
 // night's headlines, the standings and who got hurt. Each is a small card
 // of the game's own numbers, linked through to the full pages.
 
 const Logo = ({ tid, size = 20 }: { tid: number; size?: number }) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
-	const t = teamInfoCache[tid];
+	const t = useHubTeam()(tid);
 	const url = t?.imgURLSmall ?? t?.imgURL;
 	return url ? (
 		<img
@@ -31,10 +31,7 @@ const Logo = ({ tid, size = 20 }: { tid: number; size?: number }) => {
 	) : null;
 };
 
-const useTeam = (tid: number) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
-	return teamInfoCache[tid];
-};
+const useTeam = (tid: number) => useHubTeam()(tid);
 
 const rosterUrl = (abbrev: string | undefined, tid: number, season: number) =>
 	helpers.leagueUrl(["roster", `${abbrev ?? tid}_${tid}`, season]);
@@ -184,7 +181,7 @@ export const Headlines = ({
 	games: { gid: number; note?: string; teams: [{ tid: number }, any] }[];
 	season: number;
 }) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const teamOf = useHubTeam();
 	const items = games
 		.map((game) => {
 			const first = (game.note ?? "")
@@ -201,7 +198,7 @@ export const Headlines = ({
 			return {
 				gid: game.gid,
 				text,
-				href: boxScoreUrl(teamInfoCache[home]?.abbrev, home, season, game.gid),
+				href: boxScoreUrl(teamOf(home)?.abbrev, home, season, game.gid),
 			};
 		})
 		.filter((x) => x !== undefined);
@@ -234,7 +231,8 @@ export const HubStandings = ({
 	userTid: number;
 	wonTids: Set<number>;
 }) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const teamOf = useHubTeam();
+	const hub = useHubContext();
 	const userConf = standings.confs.findIndex((conf) =>
 		conf.teams.some((t) => t.tid === userTid),
 	);
@@ -251,7 +249,9 @@ export const HubStandings = ({
 		<RailCard
 			title="Standings"
 			more={{
-				href: helpers.leagueUrl(["standings", season]),
+				href: hub
+					? hub.standingsUrl(season)
+					: helpers.leagueUrl(["standings", season]),
 				text: "Full standings",
 			}}
 		>
@@ -284,7 +284,7 @@ export const HubStandings = ({
 				<tbody>
 					{conf.teams.map((t) => {
 						const tid = t.tid ?? -1;
-						const info = teamInfoCache[tid];
+						const info = teamOf(tid);
 						const played = playedTids.has(tid);
 						return (
 							<tr
@@ -352,17 +352,24 @@ const InjuryRow = ({ injury }: { injury: HubInjury }) => {
 export const InjuryReport = ({
 	injuries,
 	season,
+	college,
 }: {
 	injuries: HubInjury[];
 	season: number;
+	// (No page of the college level's injuries.)
+	college?: boolean;
 }) =>
 	injuries.length > 0 ? (
 		<RailCard
 			title="Injuries"
-			more={{
-				href: helpers.leagueUrl(["injuries", season]),
-				text: "All injuries",
-			}}
+			more={
+				college
+					? undefined
+					: {
+							href: helpers.leagueUrl(["injuries", season]),
+							text: "All injuries",
+						}
+			}
 		>
 			<ul className="lh-list">
 				{injuries.map((injury) => (

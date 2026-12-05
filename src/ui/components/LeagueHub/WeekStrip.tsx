@@ -15,10 +15,14 @@ import type {
 	CalendarGame,
 	CalendarKeyDate,
 } from "../../../worker/views/calendar.ts";
-import { helpers } from "../../util/helpers.ts";
-import { useLocal } from "../../util/local.ts";
 import { useSimTimes } from "../../util/simTimes.ts";
 import { MonthCalendar } from "../MonthCalendar.tsx";
+import {
+	proDayUrl,
+	useHubContext,
+	useHubTeam,
+	useHubUserTid,
+} from "./hubTeams.ts";
 
 // THE NIGHTS ACROSS THE TOP, as NBA.com and ESPN have them: the month and a
 // calendar to jump anywhere on the left, then a week of nights, the one shown
@@ -40,8 +44,8 @@ export type Night = {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SPAN = 7;
 
-const dayUrl = (season: number, day: number) =>
-	helpers.leagueUrl(["daily_schedule", season, day]);
+// A night's page (on the college Daily Schedule, a college night's).
+const useDayUrl = () => useHubContext()?.dayUrl ?? proDayUrl;
 
 // Under the date: how many games.
 const Games = ({ night }: { night: Night | undefined }) => (
@@ -54,17 +58,18 @@ const Games = ({ night }: { night: Night | undefined }) => (
 
 // The nights the user's team plays: its little logo in the corner.
 const Mine = ({ night }: { night: Night | undefined }) => {
-	const { teamInfoCache, userTid } = useLocal(["teamInfoCache", "userTid"]);
-	if (!night?.mine) {
+	const teamOf = useHubTeam();
+	const userTid = useHubUserTid();
+	if (!night?.mine || userTid === undefined) {
 		return null;
 	}
-	const info = teamInfoCache[userTid];
+	const info = teamOf(userTid);
 	const logo = info?.imgURLSmall ?? info?.imgURL;
 	return logo ? <img className="lh-week-logo" src={logo} alt="" /> : null;
 };
 
 const useNightTitle = () => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const teamOf = useHubTeam();
 	return (night: Night) => {
 		const games = `${night.numGames} ${night.numGames === 1 ? "game" : "games"}${
 			night.maybe ? `, ${night.maybe} if necessary` : ""
@@ -72,7 +77,7 @@ const useNightTitle = () => {
 		if (!night.mine) {
 			return games;
 		}
-		const opp = teamInfoCache[night.mine.opp];
+		const opp = teamOf(night.mine.opp);
 		return `${games}, yours ${night.mine.home ? "vs" : "@"} ${opp?.region ?? ""} ${opp?.name ?? ""}`;
 	};
 };
@@ -261,13 +266,18 @@ const DatedStrip = ({
 	day,
 	nights,
 	season,
+	todayDate,
 }: {
-	calendar: {
-		games: CalendarGame[];
-		keyDates: CalendarKeyDate[];
-		nightDays?: Record<string, number>;
-		today: string | undefined;
-	};
+	// (None on the college Daily Schedule: the month without its grid.)
+	calendar:
+		| {
+				games: CalendarGame[];
+				keyDates: CalendarKeyDate[];
+				nightDays?: Record<string, number>;
+				today: string | undefined;
+		  }
+		| undefined;
+	todayDate?: string;
 	date: string;
 	day: number;
 	nights: Night[];
@@ -298,7 +308,9 @@ const DatedStrip = ({
 	}
 	const pager = usePager(weeks.length, weeks.indexOf(weekOf(date)), day);
 	const nightTitle = useNightTitle();
+	const dayUrl = useDayUrl();
 	const simTimes = useSimTimes();
+	const hub = useHubContext();
 
 	// The month of the week in view: the shown night's, if it's in it.
 	const inView = weeks[pager.shown] ?? weekOf(date);
@@ -307,12 +319,20 @@ const DatedStrip = ({
 
 	return (
 		<div className="lh-week">
-			<MonthDropdown
-				calendar={calendar}
-				date={date}
-				label={formatMonth(monthDate)}
-				season={season}
-			/>
+			{calendar ? (
+				<MonthDropdown
+					calendar={calendar}
+					date={date}
+					label={formatMonth(monthDate)}
+					season={season}
+				/>
+			) : (
+				<div className="lh-month-wrap">
+					<span className="lh-month-button lh-month-static">
+						<span className="lh-month-label">{formatMonth(monthDate)}</span>
+					</span>
+				</div>
+			)}
 			<Track count={weeks.length} pager={pager}>
 				{weeks.map((week) => (
 					<div key={week} className="lh-week-page">
@@ -320,7 +340,7 @@ const DatedStrip = ({
 							const d = addDays(week, i);
 							const night = byDate.get(d);
 							const selected = night?.day === day;
-							const today = calendar.today === d;
+							const today = (calendar ? calendar.today : todayDate) === d;
 							const inner = (
 								<>
 									<span className="lh-week-top">{WEEKDAYS[weekdayOf(d)]}</span>
@@ -330,7 +350,10 @@ const DatedStrip = ({
 								</>
 							);
 							const simTime =
-								night && night.numGames > 0 ? simTimes.date(d) : undefined;
+								// (Not a college night's: the pro league's dates.)
+								night && night.numGames > 0 && !hub
+									? simTimes.date(d)
+									: undefined;
 							return night && night.numGames > 0 ? (
 								<a
 									key={d}
@@ -392,6 +415,7 @@ const DayNumberStrip = ({
 	);
 	const playoffs = (pages[pager.shown] ?? pages[0])?.[0]?.playoffs;
 	const nightTitle = useNightTitle();
+	const dayUrl = useDayUrl();
 	const simTimes = useSimTimes();
 
 	return (
@@ -442,8 +466,11 @@ export const WeekStrip = ({
 	day,
 	nights,
 	season,
+	todayDate,
 	todayDay,
 }: {
+	// Dated nights with no calendar (the college Daily Schedule): today's.
+	todayDate?: string;
 	calendar:
 		| {
 				games: CalendarGame[];
@@ -460,7 +487,7 @@ export const WeekStrip = ({
 	if (nights.length === 0) {
 		return null;
 	}
-	if (calendar && date !== undefined) {
+	if ((calendar || todayDate !== undefined) && date !== undefined) {
 		return (
 			<DatedStrip
 				calendar={calendar}
@@ -468,6 +495,7 @@ export const WeekStrip = ({
 				day={day}
 				nights={nights}
 				season={season}
+				todayDate={todayDate}
 			/>
 		);
 	}

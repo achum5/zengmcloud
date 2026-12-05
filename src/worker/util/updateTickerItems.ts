@@ -1,5 +1,5 @@
 import { idb } from "../db/index.ts";
-import { isCollegeEvent } from "../../common/college.ts";
+import { isCollegeEvent, isSchoolTid, sidOfTid } from "../../common/college.ts";
 import g from "./g.ts";
 import { toUI } from "./toUI.ts";
 import { formatEventText } from "./formatEventText.ts";
@@ -16,6 +16,10 @@ import { getUpcoming } from "../views/schedule.ts";
 import getAwardRaceOdds from "../core/season/getAwardRaceOdds.ts";
 import type { EventBBGM, Game } from "../../common/types.ts";
 import {
+	collegeTickerGames,
+	collegeTickerMarks,
+} from "../core/collegeLevel/ticker.ts";
+import {
 	eventGivesAwayLiveGame,
 	getLiveGate,
 	liveEventCutoffs,
@@ -31,16 +35,27 @@ import {
 // would recompute the entire award model eighty times over.
 
 const abbrevOf = (tid: number): string =>
-	g.get("teamInfoCache")[tid]?.abbrev ?? "???";
+	(isSchoolTid(tid)
+		? g.get("schoolInfoCache")[sidOfTid(tid)]?.abbrev
+		: g.get("teamInfoCache")[tid]?.abbrev) ?? "???";
 
 // Franchise marks are not in teamInfoCache, so they are read once per refresh
 // and passed down. Cheap - the teams store is small and already in the cache.
 // The logo is what gets drawn beside the abbreviation; the colour is the flash
 // a team with no logo falls back to.
-let markByTid = new Map<number, { logo?: string; color: string }>();
+let markByTid = new Map<
+	number,
+	{ logo?: string; color: string; rank?: number }
+>();
 
 const loadTeamMarks = async () => {
 	try {
+		// (A college-only league's are its schools - collegeLevel/ticker.ts.)
+		const schoolMarks = await collegeTickerMarks();
+		if (schoolMarks) {
+			markByTid = schoolMarks;
+			return;
+		}
 		const teams = await idb.cache.teams.getAll();
 		markByTid = new Map(
 			teams.map(
@@ -65,6 +80,7 @@ const teamRef = (tid: number, pts?: number) => ({
 	pts,
 	logo: markByTid.get(tid)?.logo,
 	color: markByTid.get(tid)?.color,
+	rank: markByTid.get(tid)?.rank,
 });
 
 // ---------------------------------------------------------------- most recent
@@ -116,7 +132,7 @@ const recentGames = async (): Promise<Game[]> => {
 	return collected;
 };
 
-const scoreItems = (games: Game[]): TickerItem[] =>
+export const scoreItems = (games: Game[]): TickerItem[] =>
 	games.map((game) => {
 		// A game record's teams are [home, away].
 		const [home, away] = game.teams;
@@ -145,7 +161,7 @@ const scoreItems = (games: Game[]): TickerItem[] =>
 const LINES_PER_GAME = 5;
 const GAMES_WITH_LINES = 6;
 
-const performanceItems = (games: Game[]): TickerItem[] => {
+export const performanceItems = (games: Game[]): TickerItem[] => {
 	type Row = { score: number; gid: number; item: TickerItem };
 	const rows: Row[] = [];
 
@@ -327,13 +343,18 @@ export const tightenNews = (text: string, type: string): string => {
 		.replace(" has recovered from his injury.", " is back");
 };
 
-const newsItems = async (gate: LiveGate): Promise<TickerItem[]> => {
+// (`college`: a college-only league's, which are the college level's moves
+// and nothing else.)
+const newsItems = async (
+	gate: LiveGate,
+	college = false,
+): Promise<TickerItem[]> => {
 	// (Nor what its tip-off worked out: a clinch, the season's end.)
 	const cutoffs = await liveEventCutoffs(gate);
 	const qualifies = (event: EventBBGM) =>
 		!IGNORE_TYPES.has(event.type) &&
 		// (Nor the college level's moves.)
-		!isCollegeEvent(event) &&
+		isCollegeEvent(event) === college &&
 		event.score !== undefined &&
 		event.score >= MIN_NEWS_SCORE &&
 		// (A story about a game still playing out live gives it away.)
@@ -505,6 +526,19 @@ export const updateTickerItems = async ({ fresh = false } = {}) => {
 		await loadTeamMarks();
 		// (Nothing from a game still playing out live - see liveSpoilers.ts.)
 		const gate = await getLiveGate();
+		// A college-only league's ticker is the college level's: the last
+		// night's scores and best lines, the next night's games, its news.
+		const college = await collegeTickerGames();
+		if (college) {
+			items = [
+				...scoreItems(college.played),
+				...performanceItems(college.played),
+				...college.upcoming,
+				...(await newsItems(gate, true)),
+			];
+			await toUI("updateLocal", [{ tickerItems: items }]);
+			return;
+		}
 		const games = (await recentGames()).filter(
 			(game) => !gate.hidden.has(game.gid),
 		);

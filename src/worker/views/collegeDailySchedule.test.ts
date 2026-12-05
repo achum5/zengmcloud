@@ -1,0 +1,365 @@
+import * as fakeIndexedDB from "fake-indexeddb";
+import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
+import { schoolTid } from "../../common/college.ts";
+import {
+	COLLEGE_BOX_STATS,
+	type CollegeBoxPlayerRow,
+	type CollegeGame,
+	type SchoolSeason,
+} from "../../common/collegeTypes.ts";
+import { PLAYER } from "../../common/constants.ts";
+import { resetCache, resetG } from "../../test/helpers.ts";
+import { STORES } from "../db/Cache.ts";
+import { connectLeague, idb } from "../db/index.ts";
+import { g } from "../util/index.ts";
+import { player } from "../core/index.ts";
+import {
+	getCollegeGameDays,
+	getCollegeGamesOnDay,
+	lastCollegeGameDay,
+} from "../core/collegeLevel/read.ts";
+import { schoolSeasonRid } from "../core/collegeLevel/season.ts";
+import { makeSchools } from "../core/collegeLevel/setup.ts";
+import { collegeTickerGames } from "../core/collegeLevel/ticker.ts";
+import { collegeDailySchedule } from "./collegeDailySchedule.ts";
+
+// The college Daily Schedule and a college-only league's ticker: a night's
+// games league-wide, read off the day index and the cache together.
+
+const SEASON = 2026;
+
+const IDB_GLOBALS = [
+	"IDBCursor",
+	"IDBCursorWithValue",
+	"IDBDatabase",
+	"IDBIndex",
+	"IDBKeyRange",
+	"IDBObjectStore",
+	"IDBOpenDBRequest",
+	"IDBRequest",
+	"IDBTransaction",
+] as const;
+const previousGlobals = new Map<string, unknown>();
+
+beforeAll(async () => {
+	for (const name of [...IDB_GLOBALS, "indexedDB"]) {
+		previousGlobals.set(name, (globalThis as any)[name]);
+	}
+	for (const name of IDB_GLOBALS) {
+		(globalThis as any)[name] = fakeIndexedDB[name];
+	}
+	globalThis.indexedDB = new fakeIndexedDB.IDBFactory();
+	resetG();
+	idb.league = await connectLeague(1);
+});
+
+afterAll(() => {
+	idb.league.close();
+	// @ts-expect-error
+	idb.league = undefined;
+	for (const [name, value] of previousGlobals) {
+		if (value === undefined) {
+			delete (globalThis as any)[name];
+		} else {
+			(globalThis as any)[name] = value;
+		}
+	}
+});
+
+const { confs, schools } = makeSchools();
+
+beforeEach(async () => {
+	const tx = idb.league.transaction(STORES, "readwrite");
+	for (const store of STORES) {
+		await tx.objectStore(store).clear();
+	}
+	await tx.done;
+	resetG();
+	g.setWithoutSavingToDB("season", SEASON);
+	await resetCache({});
+	g.setWithoutSavingToDB("collegeLevel", true);
+	g.setWithoutSavingToDB("collegeConfs", confs);
+	g.setWithoutSavingToDB(
+		"schoolInfoCache",
+		schools.map((s) => ({
+			abbrev: s.abbrev,
+			region: s.region,
+			name: s.name,
+			cid: s.cid,
+		})),
+	);
+	for (const s of schools.slice(0, 12)) {
+		await idb.cache.schools.put(s);
+		await idb.cache.schoolSeasons.put(schoolSeason(s.sid, s.cid));
+	}
+});
+
+const schoolSeason = (sid: number, cid: number): SchoolSeason => ({
+	rid: schoolSeasonRid(SEASON, sid),
+	sid,
+	season: SEASON,
+	cid,
+	gp: 0,
+	won: sid,
+	lost: 1,
+	wonConf: sid % 3,
+	lostConf: 1,
+	wonHome: 0,
+	lostHome: 0,
+	wonAway: 0,
+	lostAway: 0,
+	pts: 0,
+	oppPts: 0,
+	streak: 0,
+	prestige: 50,
+	tourneyRoundsWon: -1,
+	confTourneyRoundsWon: 0,
+});
+
+// A box score line: points, rebounds and the rest at `pts` scale.
+const boxRow = (
+	pid: number,
+	pts: number,
+	injury?: string,
+): CollegeBoxPlayerRow => {
+	const stats: Record<string, number> = {
+		gs: 1,
+		min: 30,
+		pts,
+		fg: Math.round(pts / 2),
+		fga: pts,
+		orb: 2,
+		drb: 5,
+		ast: 3,
+	};
+	return [
+		pid,
+		`Player ${pid}`,
+		"G",
+		...COLLEGE_BOX_STATS.map((key) => stats[key] ?? 0),
+		...(injury ? [injury] : []),
+	];
+};
+
+const makeGame = (
+	gid: number,
+	day: number,
+	homeSid: number,
+	awaySid: number,
+	homePts: number,
+	awayPts: number,
+	homeLines: CollegeBoxPlayerRow[] = [],
+): CollegeGame => {
+	const home = {
+		sid: homeSid,
+		pts: homePts,
+		ptsQtrs: [],
+		stats: [],
+		players: homeLines,
+		won: 5,
+		lost: 2,
+	};
+	const away = { sid: awaySid, pts: awayPts, ptsQtrs: [], stats: [] };
+	const homeWon = homePts > awayPts;
+	return {
+		gid,
+		season: SEASON,
+		day,
+		kind: "reg",
+		overtimes: 0,
+		teams: [home, away],
+		won: homeWon
+			? { sid: homeSid, pts: homePts }
+			: { sid: awaySid, pts: awayPts },
+		lost: homeWon
+			? { sid: awaySid, pts: awayPts }
+			: { sid: homeSid, pts: homePts },
+	};
+};
+
+test("a night's games and the season's nights come from the day index and the cache", async () => {
+	await idb.league.put("collegeGames", makeGame(1, 10, 0, 1, 70, 60));
+	await idb.league.put("collegeGames", makeGame(2, 10, 2, 3, 70, 60));
+	await idb.league.put("collegeGames", makeGame(3, 12, 4, 5, 70, 60));
+	// Another season's.
+	await idb.league.put("collegeGames", {
+		...makeGame(4, 40, 4, 5, 70, 60),
+		season: SEASON - 1,
+	});
+	// Flushed and still in the cache, and not flushed yet.
+	await idb.cache.collegeGames.put(makeGame(3, 12, 4, 5, 70, 60));
+	await idb.cache.collegeGames.put(makeGame(5, 13, 6, 7, 70, 60));
+
+	assert.deepStrictEqual(
+		[...(await getCollegeGameDays(SEASON))].sort((a, b) => a[0] - b[0]),
+		[
+			[10, 2],
+			[12, 1],
+			[13, 1],
+		],
+	);
+	assert.deepStrictEqual(
+		(await getCollegeGamesOnDay(SEASON, 10)).map((game) => game.gid),
+		[1, 2],
+	);
+	assert.strictEqual(await lastCollegeGameDay(SEASON), 13);
+	assert.strictEqual(await lastCollegeGameDay(SEASON - 1), 40);
+	assert.strictEqual(await lastCollegeGameDay(SEASON - 2), undefined);
+});
+
+test("the college Daily Schedule: tonight's games, the coach's school first, last night's results", async () => {
+	g.setWithoutSavingToDB("userSid", 6);
+	await idb.league.put(
+		"collegeGames",
+		makeGame(1, 10, 0, 1, 70, 60, [boxRow(100, 12), boxRow(101, 31)]),
+	);
+	await idb.league.put(
+		"collegeGames",
+		makeGame(2, 12, 2, 3, 80, 61, [boxRow(102, 20, "Sprained Ankle")]),
+	);
+	await idb.league.put("collegeGames", makeGame(3, 12, 6, 4, 55, 71));
+	for (const [gid, homeSid, awaySid] of [
+		[10, 8, 9],
+		[11, 10, 6],
+	] as const) {
+		await idb.cache.collegeSchedule.put({
+			gid,
+			day: 15,
+			homeSid,
+			awaySid,
+			kind: "reg",
+		});
+	}
+	// Each school's best player, for the cards of games to come.
+	for (const [pid, sid, ovr] of [
+		[200, 6, 50],
+		[201, 6, 60],
+		[202, 10, 45],
+	] as const) {
+		const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+			firstName: "A",
+			lastName: `B${pid}`,
+		} as any);
+		p.ratings.at(-1).ovr = ovr;
+		p.ratings.at(-1).season = SEASON;
+		p.pid = pid;
+		p.school = { sid, year0: SEASON };
+		await idb.cache.players.put(p);
+	}
+	// Still out with what he got hurt with.
+	const hurt: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+		firstName: "C",
+		lastName: "D",
+	} as any);
+	hurt.pid = 102;
+	hurt.school = { sid: 2, year0: SEASON };
+	hurt.injury = { type: "Sprained Ankle", gamesRemaining: 4 };
+	await idb.cache.players.put(hurt);
+
+	// Tonight: the next night on the schedule.
+	const today = await collegeDailySchedule({
+		season: SEASON,
+		day: undefined,
+		cid: undefined,
+		today: true,
+	});
+	assert.strictEqual(today.day, 15);
+	assert.isTrue(today.isToday);
+	assert.deepStrictEqual(
+		today.upcoming.map((game) => game.gid),
+		[11, 10],
+	);
+	assert.strictEqual(today.upcoming[0]!.teams[1].tid, schoolTid(6));
+	assert.strictEqual(
+		today.topPlayers.playersByTid[schoolTid(6)]?.[0]?.pid,
+		201,
+	);
+	assert.deepStrictEqual(
+		today.nights.map((night) => [night.day, night.numGames, !!night.mine]),
+		[
+			[10, 1, false],
+			[12, 2, true],
+			[15, 2, true],
+		],
+	);
+	assert.strictEqual(today.userSchoolTid, schoolTid(6));
+	assert.isDefined(today.schools[schoolTid(10)]);
+
+	// Last night: its results, records off the box score, its leaders.
+	const yesterday = await collegeDailySchedule({
+		season: SEASON,
+		day: undefined,
+		cid: undefined,
+		yesterday: true,
+	});
+	assert.strictEqual(yesterday.day, 12);
+	assert.isFalse(yesterday.isToday);
+	assert.deepStrictEqual(
+		yesterday.completed.map((game) => game.gid),
+		[3, 2],
+	);
+	assert.strictEqual(yesterday.completed[1]!.teams[0].won, 5);
+	assert.strictEqual(yesterday.hub.performers[0]?.pid, 102);
+	assert.deepStrictEqual(
+		yesterday.hub.injuries.map((injury) => [injury.pid, injury.gamesRemaining]),
+		[[102, 4]],
+	);
+	// The coach's school's conference.
+	const standings = yesterday.hub.standings!;
+	assert.strictEqual(standings.confs.length, 1);
+	assert.isTrue(standings.confs[0]!.teams.some((t) => t.tid === schoolTid(6)));
+
+	// A night with no games goes to the next with some.
+	const empty = await collegeDailySchedule({
+		season: SEASON,
+		day: 11,
+		cid: undefined,
+	});
+	assert.strictEqual(empty.day, 12);
+
+	// One conference's games.
+	const cid = schools[2]!.cid;
+	const conf = await collegeDailySchedule({ season: SEASON, day: 12, cid });
+	assert.strictEqual(conf.cid, cid);
+	assert.isTrue(
+		conf.completed.every((game) =>
+			game.teams.some((t) => schools[t.tid - schoolTid(0)]!.cid === cid),
+		),
+	);
+});
+
+test("a college-only league's ticker: last night's games and the next night's, the coach's school first", async () => {
+	// A pro league with college on: the pro ticker.
+	g.setWithoutSavingToDB("userSid", 6);
+	assert.strictEqual(await collegeTickerGames(), undefined);
+
+	g.setWithoutSavingToDB("spectator", true);
+	await idb.league.put("collegeGames", makeGame(1, 10, 0, 1, 70, 60));
+	await idb.league.put("collegeGames", makeGame(2, 12, 2, 3, 80, 61));
+	await idb.cache.collegeGames.put(makeGame(3, 12, 6, 4, 55, 71));
+	await idb.cache.collegeSchedule.put({
+		gid: 10,
+		day: 15,
+		homeSid: 8,
+		awaySid: 9,
+		kind: "reg",
+	});
+	await idb.cache.collegeSchedule.put({
+		gid: 11,
+		day: 16,
+		homeSid: 6,
+		awaySid: 9,
+		kind: "reg",
+	});
+
+	const ticker = (await collegeTickerGames())!;
+	assert.deepStrictEqual(
+		ticker.played.map((game) => game.gid),
+		[3, 2],
+	);
+	assert.strictEqual(ticker.played[0]!.teams[0].tid, schoolTid(6));
+	assert.deepStrictEqual(
+		ticker.upcoming.map((item) => item.key),
+		["up-10"],
+	);
+});

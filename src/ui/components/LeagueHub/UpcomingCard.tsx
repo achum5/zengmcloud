@@ -10,6 +10,7 @@ import {
 	Face,
 	Logo,
 	PhonePlayers,
+	RankTag,
 	SeriesTag,
 	seriesUrl,
 	Side,
@@ -18,6 +19,7 @@ import {
 } from "./GameCard.tsx";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
+import { useHubContext } from "./hubTeams.ts";
 
 // A GAME STILL TO BE PLAYED, on the played game's card (GameCard): each
 // team's colors at its end, its city and name - and where a played game has
@@ -36,6 +38,8 @@ export type UpcomingCardTeam = {
 	otl?: number;
 	// (Its wins in the series, going in.)
 	playoffs?: { seed: number; won?: number };
+	// A school's place in the Top 25 (the college Daily Schedule).
+	rank?: number;
 };
 
 export type UpcomingCardGame = {
@@ -98,7 +102,10 @@ const UpcomingWords = ({
 			)}
 			href={teamUrl(t, brand.abbrev, season)}
 		>
-			<div className="lh-gc-region">{brand.region}</div>
+			<div className="lh-gc-region">
+				<RankTag rank={t.rank} />
+				{brand.region}
+			</div>
 			<div
 				className={clsx("lh-gc-name", {
 					"lh-gc-name-long": brand.name.length >= 8,
@@ -253,8 +260,11 @@ export const UpcomingCard = ({
 		when
 	);
 
-	const a = bannerColors(colors?.[away.tid]);
-	const h = bannerColors(colors?.[home.tid]);
+	const hub = useHubContext();
+	const awayColors = hub?.teams[away.tid]?.colors ?? colors?.[away.tid];
+	const homeColors = hub?.teams[home.tid]?.colors ?? colors?.[home.tid];
+	const a = bannerColors(awayColors);
+	const h = bannerColors(homeColors);
 	const halves = {
 		"--gc-a-bg": a.bg,
 		"--gc-a-fg": a.fg,
@@ -277,7 +287,7 @@ export const UpcomingCard = ({
 						<Side
 							t={away}
 							side="away"
-							colors={colors?.[away.tid]}
+							colors={awayColors}
 							logo={awayBrand.logo}
 							href={teamUrl(away, awayBrand.abbrev, season)}
 							label={`${awayBrand.region} ${awayBrand.name}`}
@@ -331,7 +341,7 @@ export const UpcomingCard = ({
 						<Side
 							t={home}
 							side="home"
-							colors={colors?.[home.tid]}
+							colors={homeColors}
 							logo={homeBrand.logo}
 							href={teamUrl(home, homeBrand.abbrev, season)}
 							label={`${homeBrand.region} ${homeBrand.name}`}

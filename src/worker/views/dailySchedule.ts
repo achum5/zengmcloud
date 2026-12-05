@@ -12,6 +12,7 @@ import {
 	type RecapGame,
 } from "../util/getDayGamesForRecap.ts";
 import { buildHub } from "./dailyScheduleHub.ts";
+import { collegeDailySchedule } from "./collegeDailySchedule.ts";
 import { PHASE } from "../../common/constants.ts";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
 import { env } from "../util/env.ts";
@@ -35,6 +36,15 @@ import { nationalTagsPlayed } from "./nationalBroadcast.ts";
 import type { Game, NationalTag } from "../../common/types.ts";
 
 const processInputs = (params: RouteParams<"dailySchedule">) => {
+	// The college level's (collegeDailySchedule.ts): .../college, or just
+	// daily_schedule/college for its night.
+	const college =
+		g.get("collegeLevel") &&
+		(params.type === "college" || params.season === "college");
+	if (college && params.season === "college") {
+		return { cid: undefined, day: undefined, season: g.get("season"), college };
+	}
+
 	let cid;
 	if (params.cid !== undefined && params.cid !== "all") {
 		cid = Number.parseInt(params.cid);
@@ -49,6 +59,7 @@ const processInputs = (params: RouteParams<"dailySchedule">) => {
 			day: undefined,
 			season: g.get("season"),
 			today: true,
+			college,
 		};
 	}
 
@@ -59,6 +70,7 @@ const processInputs = (params: RouteParams<"dailySchedule">) => {
 			day: undefined,
 			season: g.get("season"),
 			yesterday: true,
+			college,
 		};
 	}
 
@@ -73,6 +85,7 @@ const processInputs = (params: RouteParams<"dailySchedule">) => {
 		cid,
 		day,
 		season,
+		college,
 	};
 };
 
@@ -101,8 +114,21 @@ export default defineView({
 			// each game changed.
 			inputs.season !== prevInputs?.season ||
 			inputs.day !== prevOutput.day ||
-			inputs.cid !== prevInputs?.cid
+			inputs.cid !== prevInputs?.cid ||
+			inputs.college !== prevInputs?.college
 		) {
+			if (inputs.college) {
+				// (A college night's games, from either day button or the
+				// dropdowns.)
+				return collegeDailySchedule({
+					season: inputs.season,
+					day: inputs.day,
+					cid: inputs.cid,
+					today: "today" in inputs ? inputs.today : undefined,
+					yesterday: "yesterday" in inputs ? inputs.yesterday : undefined,
+				}) as never;
+			}
+
 			const process = async (inputsDayOverride?: number) => {
 				let isToday = false;
 

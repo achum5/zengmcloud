@@ -763,6 +763,11 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+// A school's Top 25 rank before its name (the college Daily Schedule).
+.lh-gc-rank {
+	margin-right: 0.3em;
+	font-variant-numeric: tabular-nums;
+}
 // The score, and the record beside it on the inner side - or, on a card
 // too narrow for a three-digit score and a record side by side, under it.
 // The card decides, not the side, so the two sides always match.
