@@ -1445,7 +1445,10 @@ const keptOff = (list: Sep[], s: Spot, t: number): Spot => {
 	catmullRom(dx, i, u);
 	const x = crAt;
 	catmullRom(dy, i, u);
-	return { ...s, x: s.x + x, y: s.y + crAt };
+	// (Its own: nudgedAt's, new for this - moved over, not copied.)
+	s.x = s.x + x;
+	s.y = s.y + crAt;
+	return s;
 };
 
 const NUDGE_RAMP = 450;
@@ -1472,7 +1475,12 @@ const nudgedAt = (tr: Track, t: number, heading = true): Spot => {
 		dx += n.dx * w;
 		dy += n.dy * w;
 	}
-	return dx === 0 && dy === 0 ? s : { ...s, x: s.x + dx, y: s.y + dy };
+	// (rawSpotAt's, new for this: moved over, not copied.)
+	if (dx !== 0 || dy !== 0) {
+		s.x = s.x + dx;
+		s.y = s.y + dy;
+	}
+	return s;
 };
 const NUDGE_LONGEST = 15000;
 
@@ -2773,6 +2781,7 @@ const beatYaws = new WeakMap<Track, Map<number, Turning>>();
 export const forgetTurns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
 		beatYaws.delete(tr);
+		easedYaws.delete(tr);
 		sideKept.delete(tr);
 		endSteps.delete(tr);
 		steppings.delete(tr);
@@ -2784,8 +2793,10 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		acrossGrids.delete(tr);
 		tips.delete(tr);
 		roomSteps.delete(tr);
+		roomCurves.delete(tr);
 		bareSteps.delete(tr);
 		tuckSteps.delete(tr);
+		tuckCurves.delete(tr);
 	}
 };
 // (Worked out from two moments back over the first TURN_BLEND after the
@@ -3017,11 +3028,33 @@ const yawEased = (tl: CourtTimeline, tr: Track, g: number): number => {
 	}
 	return c + off / TURN_EASE_SUM;
 };
+// (Each beat's kept: asked of every man many times a frame - his room,
+// the arms of the men near him, his lean - and five beats round it each
+// time, each of those back through its anchors.)
+const easedYaws = new WeakMap<
+	Track,
+	{ tl: CourtTimeline; at: Map<number, number> }
+>();
+const yawEasedKept = (tl: CourtTimeline, tr: Track, g: number): number => {
+	let kept = easedYaws.get(tr);
+	if (kept?.tl !== tl) {
+		kept = { tl, at: new Map() };
+		easedYaws.set(tr, kept);
+	}
+	let y = kept.at.get(g);
+	if (y === undefined) {
+		y = yawEased(tl, tr, g);
+		keepIn(kept.at, g, y, 24);
+	}
+	return y;
+};
 const yawAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 	const g = Math.max(freshAt(tl, t), Math.floor(t / TURN_STEP) * TURN_STEP);
-	const a = yawEased(tl, tr, g);
+	const a = yawEasedKept(tl, tr, g);
 	const u = (t - g) / TURN_STEP;
-	return u <= 0 ? a : a + wrapAngle(yawEased(tl, tr, g + TURN_STEP) - a) * u;
+	return u <= 0
+		? a
+		: a + wrapAngle(yawEasedKept(tl, tr, g + TURN_STEP) - a) * u;
 };
 // Round in a spin move: from the way he faces as he plants to the way he
 // faces coming out of it - the long way, right round, the way his right
@@ -4825,14 +4858,14 @@ const doingNow = (
 				? guardHands(tl, seg.pid, t)
 				: loopPhase(t, fps / a.n, pid);
 		const life:
-			{ anim: AnimName; phase: number; mirror?: boolean } | undefined =
-			jumpBallAt(tl, t)
-				? undefined
-				: anim === "ready" || anim === "stance" || anim === "help"
-					? offBall(tl, tr, t, anim)
-					: anim === "guard" && seg?.kind === "hold"
-						? swipeAt(tl, tr, t, seg.pid)
-						: undefined;
+			| { anim: AnimName; phase: number; mirror?: boolean }
+			| undefined = jumpBallAt(tl, t)
+			? undefined
+			: anim === "ready" || anim === "stance" || anim === "help"
+				? offBall(tl, tr, t, anim)
+				: anim === "guard" && seg?.kind === "hold"
+					? swipeAt(tl, tr, t, seg.pid)
+					: undefined;
 		if (
 			(anim === "ready" ||
 				anim === "stance" ||
@@ -5051,8 +5084,9 @@ const DRIVE_MS = 200;
 // second, not in a frame.)
 const DRIVE_LAGS = [0, 60, 120];
 const DRIVES = new Set<AnimName>(["run", "sprint", "jog", "dribble"]);
+// (Not which way he heads round a corner: where he is is all it takes.)
 const paceAt = (tr: Track, t: number): number => {
-	const s = spotAt(tr, t);
+	const s = spotAt(tr, t, false);
 	return s.moving && s.run ? paceOn(s.run, t) : 0;
 };
 // (Any sport's man, going at `pace` (feet a second) at t: over `ms`, its
@@ -5147,7 +5181,7 @@ const bankBy = <C>(
 	);
 };
 const spotBy = (spot: (t: number) => Pt, t: number) => spot(t);
-const spotOn = (tr: Track, t: number): Pt => spotAt(tr, t);
+const spotOn = (tr: Track, t: number): Pt => spotAt(tr, t, false);
 const bankOf = (tr: Track, anim: AnimName, t: number): number =>
 	DRIVES.has(anim) ? bankBy(spotOn, tr, t, BANK_MS, BANK_LAGS) : 0;
 // How far off the floor his stride takes him (short steps: see shortLift).
@@ -7832,6 +7866,18 @@ const liftedOut = (from: Blend | undefined): number =>
 	from && from.w > 0 && isGait(from.anim)
 		? liftOf(from.anim, from.phase, from.stepLen) * from.w
 		: 0;
+// (Whether a move's arms draw in off a man: see playerAt.)
+const tucks = (anim: AnimName, dribbleHand?: Hand, holding?: boolean) =>
+	TUCKS.has(anim) || (dribbleHand !== undefined && holding !== true) ? 1 : 0;
+// (Back through each move he is easing out of, too: out of a side step
+// into a walk for a frame, then stood ready - the walk's arms are still
+// mostly the side step's, not drawn in all at once as the walk is.)
+const tucksIn = (x: Blend, depth: number): number => {
+	const a = tucks(x.anim, x.dribbleHand, x.held === true);
+	const f = x.from;
+	const fa = f ? (f.arms ?? f.w) : 0;
+	return f && fa > 0 && depth < 3 ? a + (tucksIn(f, depth + 1) - a) * fa : a;
+};
 const playerAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -7882,28 +7928,14 @@ const playerAt = (
 	// do not - out of a fight for the ball into his stance, say - drawn in as
 	// much as his arms are of the one that does: not all at once, nor let go
 	// in a frame, on top of arms still mostly the other move's.)
-	const tucks = (x: {
-		anim: AnimName;
-		dribbleHand?: Hand;
-		holding?: boolean;
-	}) =>
-		TUCKS.has(x.anim) || (x.dribbleHand !== undefined && x.holding !== true)
-			? 1
-			: 0;
-	// (Back through each move he is easing out of, too: out of a side step
-	// into a walk for a frame, then stood ready - the walk's arms are still
-	// mostly the side step's, not drawn in all at once as the walk is.)
-	const tucksIn = (x: Blend, depth: number): number => {
-		const a = tucks({ ...x, holding: x.held === true });
-		const f = x.from;
-		const fa = f ? (f.arms ?? f.w) : 0;
-		return f && fa > 0 && depth < 3 ? a + (tucksIn(f, depth + 1) - a) * fa : a;
-	};
+	// (Back through each move he is easing out of, too: see tucksIn.)
 	const fArms = from ? (from.arms ?? from.w) : 0;
 	const tuckW =
 		fArms > 0
-			? tucks(now) + (tucksIn(from!, 1) - tucks(now)) * fArms
-			: tucks(now);
+			? tucks(now.anim, now.dribbleHand, now.holding) +
+				(tucksIn(from!, 1) - tucks(now.anim, now.dribbleHand, now.holding)) *
+					fArms
+			: tucks(now.anim, now.dribbleHand, now.holding);
 	const tucked = shown && !bare && tuckW > 0 ? tuckAt(tl, tr, t) : undefined;
 	const armsIn =
 		tucked && tuckW < 1
@@ -8080,50 +8112,79 @@ const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	return [ahead, left, right];
 };
 const roomSteps = new WeakMap<Track, Map<number, Rooms>>();
+const roomStep = (
+	tl: CourtTimeline,
+	tr: Track,
+	steps: Map<number, Rooms>,
+	g: number,
+): Rooms => {
+	let r = steps.get(g);
+	if (r === undefined) {
+		r = roomNow(tl, tr, g);
+		steps.set(g, r);
+		if (steps.size > 8) {
+			steps.delete(steps.keys().next().value!);
+		}
+	}
+	return r;
+};
+// (Each step's means - the four the curve through it is eased along, for
+// each of in front, left and right - worked out once a step, not every
+// frame: see stepMeans.)
+const roomCurves = new WeakMap<Track, Map<number, Float64Array>>();
 const roomAt = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
 ): readonly [number?, number?, number?] | undefined => {
-	let steps = roomSteps.get(tr);
-	if (!steps) {
-		steps = new Map();
-		roomSteps.set(tr, steps);
-	}
-	const at = (g: number) => {
-		let r = steps.get(g);
-		if (r === undefined) {
-			r = roomNow(tl, tr, g);
-			steps.set(g, r);
-			if (steps.size > 8) {
-				steps.delete(steps.keys().next().value!);
-			}
-		}
-		return r;
-	};
 	const g = Math.floor(t / ROOM_STEP) * ROOM_STEP;
+	let curves = roomCurves.get(tr);
+	if (!curves) {
+		curves = new Map();
+		roomCurves.set(tr, curves);
+	}
+	let m = curves.get(g);
+	if (!m) {
+		let steps = roomSteps.get(tr);
+		if (!steps) {
+			steps = new Map();
+			roomSteps.set(tr, steps);
+		}
+		m = stepMeans(3, g, (h) => roomStep(tl, tr, steps, h));
+		keepIn(curves, g, m, 8);
+	}
 	const u = (t - g) / ROOM_STEP;
-	const way = (i: 0 | 1 | 2): number | undefined => {
-		const mean = (h: number) =>
-			(at(h - ROOM_STEP)[i] + at(h)[i] + at(h + ROOM_STEP)[i]) / 3;
-		const room = Math.max(
-			0,
-			curveThrough(
-				mean(g - ROOM_STEP),
-				mean(g),
-				mean(g + ROOM_STEP),
-				mean(g + 2 * ROOM_STEP),
-				u,
-			),
-		);
-		return room < ROOM_FAR ? room : undefined;
-	};
-	const ahead = way(0);
-	const left = way(1);
-	const right = way(2);
+	const ahead = roomWay(m, 0, u);
+	const left = roomWay(m, 1, u);
+	const right = roomWay(m, 2, u);
 	return ahead === undefined && left === undefined && right === undefined
 		? undefined
 		: [ahead, left, right];
+};
+const roomWay = (m: Float64Array, i: number, u: number): number | undefined => {
+	const room = Math.max(
+		0,
+		curveThrough(m[i * 4]!, m[i * 4 + 1]!, m[i * 4 + 2]!, m[i * 4 + 3]!, u),
+	);
+	return room < ROOM_FAR ? room : undefined;
+};
+// A step's means: for each of `n` things worked out every ROOM_STEP (`at`),
+// the mean of it and those either side at the step before `g`, at `g`, and
+// the two after - each thing's four in a row.
+const stepMeans = (
+	n: number,
+	g: number,
+	at: (h: number) => readonly number[],
+): Float64Array => {
+	const m = new Float64Array(n * 4);
+	for (let i = 0; i < n; i++) {
+		for (let k = 0; k < 4; k++) {
+			const h = g + (k - 1) * ROOM_STEP;
+			m[i * 4 + k] =
+				(at(h - ROOM_STEP)[i]! + at(h)[i]! + at(h + ROOM_STEP)[i]!) / 3;
+		}
+	}
+	return m;
 };
 
 // Between samples b and c (one step apart), with a before and d after: on a
@@ -8464,43 +8525,62 @@ const tuckNow = (
 	];
 };
 const tuckSteps = new WeakMap<Track, Map<number, readonly [number, number]>>();
+const tuckStep = (
+	tl: CourtTimeline,
+	tr: Track,
+	steps: Map<number, readonly [number, number]>,
+	g: number,
+): readonly [number, number] => {
+	let r = steps.get(g);
+	if (r === undefined) {
+		r = tuckNow(tl, tr, g);
+		steps.set(g, r);
+		if (steps.size > 8) {
+			steps.delete(steps.keys().next().value!);
+		}
+	}
+	return r;
+};
+// (Each step's means, as roomAt's: worked out once a step.)
+const tuckCurves = new WeakMap<Track, Map<number, Float64Array>>();
 const tuckAt = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
 ): [number, number] | undefined => {
-	let steps = tuckSteps.get(tr);
-	if (!steps) {
-		steps = new Map();
-		tuckSteps.set(tr, steps);
-	}
-	const at = (g: number) => {
-		let r = steps.get(g);
-		if (r === undefined) {
-			r = tuckNow(tl, tr, g);
-			steps.set(g, r);
-			if (steps.size > 8) {
-				steps.delete(steps.keys().next().value!);
-			}
-		}
-		return r;
-	};
-	const mean = (g: number, i: 0 | 1) =>
-		(at(g - ROOM_STEP)[i] + at(g)[i] + at(g + ROOM_STEP)[i]) / 3;
 	const g = Math.floor(t / ROOM_STEP) * ROOM_STEP;
+	let curves = tuckCurves.get(tr);
+	if (!curves) {
+		curves = new Map();
+		tuckCurves.set(tr, curves);
+	}
+	let m = curves.get(g);
+	if (!m) {
+		let steps = tuckSteps.get(tr);
+		if (!steps) {
+			steps = new Map();
+			tuckSteps.set(tr, steps);
+		}
+		m = stepMeans(2, g, (h) => tuckStep(tl, tr, steps, h));
+		keepIn(curves, g, m, 8);
+	}
+	// (Nobody near him over all of it: none.)
+	if (
+		m[0] === 0 &&
+		m[1] === 0 &&
+		m[2] === 0 &&
+		m[3] === 0 &&
+		m[4] === 0 &&
+		m[5] === 0 &&
+		m[6] === 0 &&
+		m[7] === 0
+	) {
+		return undefined;
+	}
 	const u = (t - g) / ROOM_STEP;
-	const w = ([0, 1] as const).map((i) =>
-		clamp01(
-			curveThrough(
-				mean(g - ROOM_STEP, i),
-				mean(g, i),
-				mean(g + ROOM_STEP, i),
-				mean(g + 2 * ROOM_STEP, i),
-				u,
-			),
-		),
-	) as [number, number];
-	return w[0] > 0.01 || w[1] > 0.01 ? w : undefined;
+	const w0 = clamp01(curveThrough(m[0]!, m[1]!, m[2]!, m[3]!, u));
+	const w1 = clamp01(curveThrough(m[4]!, m[5]!, m[6]!, m[7]!, u));
+	return w0 > 0.01 || w1 > 0.01 ? [w0, w1] : undefined;
 };
 
 // WATCHING THE BALL. Off it - running, down in his stance, stood waiting
