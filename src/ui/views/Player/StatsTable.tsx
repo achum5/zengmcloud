@@ -14,7 +14,10 @@ import {
 } from "./common.tsx";
 import { expandFieldingStats } from "../../util/expandFieldingStats.baseball.ts";
 import { wrappedStatGameHigh } from "../PlayerStats.tsx";
-import { SeasonIcons } from "../../components/SeasonIcons.tsx";
+import {
+	SeasonIcons,
+	seasonWithIconsCol,
+} from "../../components/SeasonIcons.tsx";
 import HideableSection from "../../components/HideableSection.tsx";
 import { DataTable } from "../../components/DataTable/index.tsx";
 import clsx from "clsx";
@@ -162,7 +165,10 @@ export const StatsTable = ({
 			),
 			"Awards",
 		],
-		teamTitle ? { Team: { title: teamTitle } } : undefined,
+		{
+			Year: seasonWithIconsCol,
+			...(teamTitle ? { Team: { title: teamTitle } } : {}),
+		},
 	);
 
 	if (superCols) {

@@ -12,7 +12,10 @@ import { helpers } from "../../util/helpers.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { getCols } from "../../../common/getCols.ts";
 import type { View } from "../../../common/types.ts";
-import { SeasonIcons } from "../../components/SeasonIcons.tsx";
+import {
+	SeasonIcons,
+	seasonWithIconsCol,
+} from "../../components/SeasonIcons.tsx";
 import TopStuff from "./TopStuff.tsx";
 import { wrappedSalaryPayers } from "./SalaryPayers.tsx";
 import { PLAYER } from "../../../common/constants.ts";
@@ -62,6 +65,7 @@ const NilSection = ({
 			className="datatable-negative-margin-top mb-3"
 			cols={getCols(["Year", "Team", "Amount"], {
 				Team: { title: "School" },
+				Year: seasonWithIconsCol,
 			})}
 			defaultSort={[0, "asc"]}
 			footer={{
@@ -462,8 +466,11 @@ const Player2 = ({
 							"Skills",
 							"Awards",
 						],
-						// The college side: his rows' teams are schools.
-						collegeSide ? { Team: { title: "School" } } : undefined,
+						{
+							Year: seasonWithIconsCol,
+							// The college side: his rows' teams are schools.
+							...(collegeSide ? { Team: { title: "School" } } : {}),
+						},
 					)}
 					defaultSort={[0, "asc"]}
 					defaultStickyCols={2}
@@ -592,6 +599,7 @@ const Player2 = ({
 									showContractValue
 										? ["Year", "Team", "Amount", "Contract Value"]
 										: ["Year", "Team", "Amount"],
+									{ Year: seasonWithIconsCol },
 								)}
 								defaultSort={[0, "asc"]}
 								footer={{
