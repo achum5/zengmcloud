@@ -32,7 +32,7 @@ const splitName = (name: string): [string, string] => {
 	return i < 0 ? ["", name] : [name.slice(0, i), name.slice(i + 1)];
 };
 
-// The college level's page (collegeMilestoneWatch.ts): its schools, by tid.
+// The college level: its schools, by tid (the view's schoolTags).
 const SchoolTags = createContext<Props["schoolTags"]>({});
 
 const useTeam = (tid: number, season: number) => {

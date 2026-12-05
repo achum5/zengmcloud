@@ -24,7 +24,7 @@ import {
 import { collegeEventText } from "../util/collegeEventText.ts";
 import history from "./history.ts";
 import editAwardWinners from "./editAwardWinners.ts";
-import { getCollegeMilestoneWatch } from "./collegeMilestoneWatch.ts";
+import milestoneWatch from "./milestoneWatch.ts";
 import { collegeLine } from "./comparePlayers.ts";
 import draftTeamHistory from "./draftTeamHistory.ts";
 
@@ -426,16 +426,24 @@ test("Milestone Watch: college careers", async () => {
 	await addLine(2, 1, 20, { pts: 9.5, drb: 4, ast: 2 });
 	await putLegacySchoolSeason(schoolSeason(1, 12, 8));
 
-	const out = await getCollegeMilestoneWatch();
+	const out: any = await milestoneWatch.load({
+		inputs: { college: true },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions: {} as any,
+	} as any);
 	assert.strictEqual(out.college, true);
-	const pts = out.round.find((row) => row.pid === 2 && row.stat === "pts")!;
+	const pts = out.round.find(
+		(row: any) => row.pid === 2 && row.stat === "pts",
+	)!;
 	assert.strictEqual(pts.mark, 2000);
 	assert.strictEqual(pts.games, 2);
 	assert.strictEqual(pts.name, "A B2");
 	assert.strictEqual(pts.tid, schoolTid(1));
 	assert.strictEqual(out.schoolTags[schoolTid(1)]!.abbrev, "S1");
 	// Climbing the list: 2nd, behind the record holder.
-	const ladder = out.chase.find((c) => c.stat === "pts")!.rows[0]!;
+	const ladder = out.chase.find((c: any) => c.stat === "pts")!.rows[0]!;
 	assert.strictEqual(ladder.pid, 2);
 	assert.strictEqual(ladder.rank, 2);
 	assert.strictEqual(ladder.next!.pid, 1);

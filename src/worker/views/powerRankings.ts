@@ -104,24 +104,6 @@ export const addPowerRankingsStuffToTeams = async <
 	return rankTeams(teams, rowsByTid, playoffs, college);
 };
 
-// Each school's players that season, formatted for the team ratings (as
-// the power rankings read them).
-export const schoolPlayersByTid = async (season: number) => {
-	const schools = await idb.cache.schools.getAll();
-	const rowsByTid = await loadRowsByTid(
-		schools.map((s) => ({ tid: schoolTid(s.sid) })),
-		season,
-		undefined,
-		true,
-	);
-	return new Map(
-		[...rowsByTid].map(([tid, rows]) => [
-			tid,
-			rows.map((row) => row.p).sort((a, b) => a.pid - b.pid),
-		]),
-	);
-};
-
 const loadRowsByTid = async (
 	teams: { tid: number }[],
 	season: number,
@@ -199,6 +181,20 @@ const loadRowsByTid = async (
 	return Map.groupBy(rows, (row) => row.tid);
 };
 
+// The college level's team ratings scale: the middle team 50, a standard
+// deviation 10 (the best programs in the 80s). Same order.
+export const centeredScale = (ovrsInput: number[]) => {
+	if (ovrsInput.length < 2) {
+		return (ovr: number) => ovr;
+	}
+	const ovrs = ovrsInput.toSorted((a, b) => a - b);
+	const median = ovrs[Math.floor(ovrs.length / 2)]!;
+	const mean = ovrs.reduce((a, b) => a + b, 0) / ovrs.length;
+	const sd =
+		Math.sqrt(ovrs.reduce((a, b) => a + (b - mean) ** 2, 0) / ovrs.length) || 1;
+	return (ovr: number) => Math.round(50 + (10 * (ovr - median)) / sd);
+};
+
 const rankTeams = <
 	T extends TeamFiltered<
 		["playThroughInjuries", "tid"],
@@ -220,18 +216,13 @@ const rankTeams = <
 	// The college level's players are far below the pros' and far apart, so
 	// its team ratings go on a scale of their own: the middle team 50, a
 	// standard deviation 10 (the best programs in the 80s). Same order.
-	let scale = (ovr: number) => ovr;
-	if (centered && teams.length > 1) {
-		const ovrs = teams
-			.map((t) => team.ovr(playersOf(t), { playoffs: playoffs === "playoffs" }))
-			.sort((a, b) => a - b);
-		const median = ovrs[Math.floor(ovrs.length / 2)]!;
-		const mean = ovrs.reduce((a, b) => a + b, 0) / ovrs.length;
-		const sd =
-			Math.sqrt(ovrs.reduce((a, b) => a + (b - mean) ** 2, 0) / ovrs.length) ||
-			1;
-		scale = (ovr) => Math.round(50 + (10 * (ovr - median)) / sd);
-	}
+	const scale = centered
+		? centeredScale(
+				teams.map((t) =>
+					team.ovr(playersOf(t), { playoffs: playoffs === "playoffs" }),
+				),
+			)
+		: (ovr: number) => ovr;
 
 	// Calculate team ovr ratings
 	const teamsWithRankings = teams.map((t) => {

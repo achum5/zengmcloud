@@ -10,11 +10,16 @@ import { validateSeasonOnly } from "../util/processInputs.ts";
 import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
 import { hideTeamOvr } from "../../common/teamRatings.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { collegeSeasonPreview } from "./collegeSeasonPreview.ts";
+import { PLAYER } from "../../common/constants.ts";
+import { atLevel, schoolTid, sidOfTid } from "../../common/college.ts";
+import { centeredScale } from "./powerRankings.ts";
+import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
+import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
+import type { Player } from "../../common/types.ts";
 
 const processInputs = (params: RouteParams<"seasonPreview">) => ({
 	...validateSeasonOnly(params),
-	// The college level (collegeSeasonPreview.ts).
+	// The college level: schools as teams.
 	college: params.type === "college" && !!g.get("collegeLevel"),
 });
 
@@ -28,35 +33,55 @@ export default defineView({
 			prevInputs?.season !== season ||
 			prevInputs.college !== inputs.college
 		) {
-			if (inputs.college) {
-				return (await collegeSeasonPreview(season)) as never;
-			}
 			const NUM_PLAYERS_TO_SHOW = 10;
 			const NUM_TEAMS_TO_SHOW = 5;
 
-			const playersRaw = await idb.merged.players.getAll({
-				activeSeason: season,
-			});
+			// The college level: that season's college players, their school
+			// lines (school tids) as their teams.
+			const levelCollege = inputs.college;
+			const level = levelCollege ? "college" : "pro";
+			const playersRaw = levelCollege
+				? await getCollegeSeasonPlayers(season)
+				: await idb.merged.players.getAll({
+						activeSeason: season,
+					});
+			// His team now: a college player's is the school he's enrolled at.
+			const tidNow = (p: Player) =>
+				!levelCollege
+					? p.tid
+					: p.tid === PLAYER.COLLEGE && p.school && p.school.year0 <= season
+						? schoolTid(p.school.sid)
+						: undefined;
 
 			const prevTeamTidsByPid = new Map<number, number>();
+			// College: each player's school that season.
+			const seasonTidByPid = new Map<number, number>();
 
-			for (const p of playersRaw) {
-				const prevTid = p.stats.findLast(
-					(row) => row.season === season - 1,
-				)?.tid;
-				if (prevTid === undefined) {
-					continue;
-				}
-
+			for (const pRaw of playersRaw) {
+				const p = atLevel(pRaw, level);
 				let currentTid;
 				if (
 					g.get("season") === season &&
 					(g.get("phase") === PHASE.PRESEASON ||
 						!p.stats.some((row) => row.season === season))
 				) {
-					currentTid = p.tid;
+					currentTid = tidNow(p);
 				} else {
 					currentTid = p.stats.find((row) => row.season === season)?.tid;
+				}
+				if (levelCollege) {
+					const tid =
+						p.stats.findLast((row) => row.season === season)?.tid ?? currentTid;
+					if (tid !== undefined) {
+						seasonTidByPid.set(p.pid, tid);
+					}
+				}
+
+				const prevTid = p.stats.findLast(
+					(row) => row.season === season - 1,
+				)?.tid;
+				if (prevTid === undefined) {
+					continue;
 				}
 
 				if (currentTid === undefined || currentTid < 0) {
@@ -78,7 +103,7 @@ export default defineView({
 				"ovrs",
 			] as const;
 
-			const players = await player.formatAll(playersRaw, {
+			const formatted = await player.formatAll(playersRaw, {
 				attrs: [
 					"pid",
 					"tid",
@@ -102,10 +127,47 @@ export default defineView({
 				// leave "Improving Players" blind to anyone who didn't happen to cross a
 				// boundary. Coarsened for display on the way out instead.
 				coarsenRatings: false,
+				level,
 			});
+			const teamSeasonsCurrent = await idb.merged.teamSeasons.getAll(
+				levelCollege ? { collegeSeason: season } : { season },
+			);
+			const teamSeasonsPrev = await idb.merged.teamSeasons.getAll(
+				levelCollege ? { collegeSeason: season - 1 } : { season: season - 1 },
+			);
+			// (A school's abbrev that season.)
+			const schoolAbbrevs = (rows: typeof teamSeasonsCurrent) =>
+				new Map(
+					rows.map((ts) => [ts.tid, ts.abbrev ?? helpers.getAbbrev(ts.tid)]),
+				);
+			const abbrevsCurrent = schoolAbbrevs(teamSeasonsCurrent);
+			// College level: his team is that season's school, his freshman
+			// season and recruiting stars his school's.
+			const schoolOf = new Map(
+				levelCollege ? playersRaw.map((p) => [p.pid, p.school]) : [],
+			);
+			const players = levelCollege
+				? formatted.flatMap((p) => {
+						const tid = seasonTidByPid.get(p.pid);
+						if (tid === undefined) {
+							return [];
+						}
+						const school = schoolOf.get(p.pid);
+						return [
+							{
+								...p,
+								tid,
+								abbrev: abbrevsCurrent.get(tid) ?? helpers.getAbbrev(tid),
+								collegeYear0: school?.year0,
+								collegeStars:
+									school?.year0 === season ? (school.stars ?? 0) : undefined,
+							},
+						];
+					})
+				: formatted;
 
 			// College: unsigned walk-ons aren't part of any team's season.
-			const college = g.get("college");
+			const college = g.get("college") || levelCollege;
 			const playersTopAll = orderBy(
 				college ? players.filter((p) => p.tid >= 0) : players,
 				(p) => p.ratings.ovr,
@@ -134,7 +196,9 @@ export default defineView({
 
 			const playersNewTeam = [];
 			if (prevTeamTidsByPid.size > 0) {
-				const prevAbbrevs = await loadAbbrevs(season - 1);
+				const prevAbbrevs = levelCollege
+					? Object.fromEntries(schoolAbbrevs(teamSeasonsPrev))
+					: await loadAbbrevs(season - 1);
 				for (const p of playersTopAll) {
 					const prevTid = prevTeamTidsByPid.get(p.pid);
 					if (prevTid !== undefined) {
@@ -150,13 +214,6 @@ export default defineView({
 				}
 			}
 
-			const teamSeasonsCurrent = await idb.merged.teamSeasons.getAll({
-				season,
-			});
-			const teamSeasonsPrev = await idb.merged.teamSeasons.getAll({
-				season: season - 1,
-			});
-
 			const playersByTid = Map.groupBy(players, (t) => t.tid);
 
 			// These are used when displaying last year's playoff results, so they are for last season
@@ -166,21 +223,35 @@ export default defineView({
 			).length;
 			const playoffsByConf = await getPlayoffsByConf(season - 1);
 
+			const ovrStartOf = (teamSeason: (typeof teamSeasonsCurrent)[number]) =>
+				// Hasn't played first game yet, or old season where ovrStart didn't exist
+				teamSeason.ovrStart ?? team.ovr(playersByTid.get(teamSeason.tid) ?? []);
+			// The college level's team ratings on their own scale, as on Power
+			// Rankings (the middle school 50).
+			const scale = levelCollege
+				? centeredScale(teamSeasonsCurrent.map(ovrStartOf))
+				: (ovr: number) => ovr;
+			const scalePrev = levelCollege
+				? centeredScale(teamSeasonsPrev.flatMap((ts) => ts.ovrEnd ?? []))
+				: (ovr: number) => ovr;
+
 			const teamSeasons = teamSeasonsCurrent.map((teamSeason) => {
 				const teamPlayers = playersByTid.get(teamSeason.tid) ?? [];
 
-				let ovrStart = teamSeason.ovrStart;
-
-				// Hasn't played first game yet, or old season where ovrStart didn't exist
-				ovrStart ??= team.ovr(teamPlayers);
+				const ovrStart = scale(ovrStartOf(teamSeason));
 
 				const teamSeasonPrev = teamSeasonsPrev.find(
 					(ts) => ts.tid === teamSeason.tid,
 				);
-				const ovrPrev = teamSeasonPrev?.ovrEnd ?? ovrStart;
+				const ovrPrev =
+					teamSeasonPrev?.ovrEnd !== undefined
+						? scalePrev(teamSeasonPrev.ovrEnd)
+						: ovrStart;
 				const dovr = ovrStart - ovrPrev;
 
-				const teamInfoCache = g.get("teamInfoCache")[teamSeason.tid]!;
+				const teamInfoCache = levelCollege
+					? g.get("schoolInfoCache")[sidOfTid(teamSeason.tid)]!
+					: g.get("teamInfoCache")[teamSeason.tid]!;
 
 				const lastSeason = teamSeasonPrev
 					? {
@@ -188,11 +259,13 @@ export default defineView({
 							lost: teamSeasonPrev.lost,
 							tied: teamSeasonPrev.tied,
 							otl: teamSeasonPrev.otl,
-							roundsWonText: helpers.roundsWonText({
-								playoffRoundsWon: teamSeasonPrev.playoffRoundsWon,
-								numPlayoffRounds,
-								playoffsByConf,
-							}),
+							roundsWonText: levelCollege
+								? schoolRoundsWonText(teamSeasonPrev)
+								: helpers.roundsWonText({
+										playoffRoundsWon: teamSeasonPrev.playoffRoundsWon,
+										numPlayoffRounds,
+										playoffsByConf,
+									}),
 						}
 					: undefined;
 
@@ -256,7 +329,7 @@ export default defineView({
 					: list;
 
 			return {
-				college: false,
+				college: levelCollege,
 				playersDeclining: forDisplay(playersDeclining),
 				playersImproving: forDisplay(playersImproving),
 				playersNewTeam: forDisplay(playersNewTeam),

@@ -17,6 +17,8 @@ import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import { careerOnFile } from "./recapCareer.ts";
+import { atLevel, schoolTid, type StatsLevel } from "../../common/college.ts";
+import { NUM_GAMES as COLLEGE_NUM_GAMES } from "../core/collegeLevel/schedule.ts";
 
 export const WATCH_STATS = ["pts", "trb", "ast", "stl", "blk", "tp"] as const;
 export type WatchStat = (typeof WATCH_STATS)[number];
@@ -140,7 +142,13 @@ export const add = (
 	t.gp += sign * (gp ?? row.gp ?? 0);
 };
 
-const careerRow = (p: Player, season: number): CareerRow => {
+// (The college level counts a career's postseason games in it, as college
+// record books do.)
+const careerRow = (
+	p: Player,
+	season: number,
+	withPostseason = false,
+): CareerRow => {
 	const career = zero();
 	const seasons = new Map<number, Totals>();
 	const reg = zeroSums();
@@ -153,9 +161,12 @@ const careerRow = (p: Player, season: number): CareerRow => {
 		}
 		if (row.playoffs) {
 			addSums(po, row);
-			continue;
+			if (!withPostseason) {
+				continue;
+			}
+		} else {
+			addSums(reg, row);
 		}
-		addSums(reg, row);
 		from = Math.min(from, row.season);
 		to = Math.max(to, row.season);
 		add(career, row);
@@ -246,6 +257,35 @@ export const loadRows = async () => {
 	}
 
 	return [...(await retiredRows()), ...active];
+};
+
+// The college level: every college career (school lines only), a player
+// still in school active at his school now.
+const collegeRows = async () => {
+	const season = g.get("season");
+	// (The first season the schools played.)
+	const firstSeason = Math.max(
+		g.get("startingSeason"),
+		g.get("collegeDraftFrom") ?? -Infinity,
+	);
+	const rows: CareerRow[] = [];
+	await idb.merged.players.forEach({ collegePlayers: true }, (pRaw) => {
+		const p = atLevel(pRaw, "college");
+		if (!p.stats.some((row) => (row.gp ?? 0) > 0)) {
+			return;
+		}
+		const row = careerRow(p, season, true);
+		const now =
+			pRaw.tid === PLAYER.COLLEGE && pRaw.school && !pRaw.school.exit
+				? pRaw.school
+				: undefined;
+		row.active = now !== undefined;
+		row.tid = now ? schoolTid(now.sid) : p.stats.at(-1)!.tid;
+		// Round numbers only for a career the files hold all of.
+		row.onFile = now !== undefined && now.year0 >= firstSeason;
+		rows.push(row);
+	});
+	return rows;
 };
 
 // ------------------------------------------------------------------ THE LISTS
@@ -482,9 +522,24 @@ export const hasHistory = (rows: CareerRow[], season: number) => {
 	return false;
 };
 
-export const getMilestoneWatch = async () => {
+// A college career's round numbers: four seasons, not fifteen.
+const COLLEGE_ROUND: RoundSteps = {
+	pts: { step: 500, min: 1000 },
+	trb: { step: 250, min: 500 },
+	ast: { step: 250, min: 500 },
+	stl: { step: 50, min: 100 },
+	blk: { step: 50, min: 100 },
+	tp: { step: 50, min: 100 },
+};
+
+// Into the season far enough for its pace to mean something, in school
+// games.
+const COLLEGE_PACE_FROM = 10;
+
+export const getMilestoneWatch = async (level: StatsLevel = "pro") => {
 	const season = g.get("season");
-	const rows = await loadRows();
+	const college = level === "college";
+	const rows = college ? await collegeRows() : await loadRows();
 	const history = hasHistory(rows, season);
 
 	const chase = (history ? WATCH_STATS : []).map((stat) => {
@@ -501,7 +556,12 @@ export const getMilestoneWatch = async () => {
 	const round: RoundRow[] = [];
 	for (const row of rows) {
 		for (const stat of WATCH_STATS) {
-			const r = roundRow(row, stat, season);
+			const r = roundRow(
+				row,
+				stat,
+				season,
+				college ? COLLEGE_ROUND : undefined,
+			);
 			if (r) {
 				round.push(r);
 			}
@@ -511,11 +571,26 @@ export const getMilestoneWatch = async () => {
 		(a, b) => (a.games ?? Infinity) - (b.games ?? Infinity) || b.mark - a.mark,
 	);
 
+	// The college pace: while the schools' regular season is on.
+	const pace = !history
+		? []
+		: college
+			? g.get("collegePostseason")?.season === season
+				? []
+				: paceRowsFrom(
+						rows,
+						season,
+						await teamGamesPlayed(season),
+						COLLEGE_NUM_GAMES,
+						COLLEGE_PACE_FROM,
+					)
+			: await paceRows(rows, season);
+
 	return {
 		season,
 		chase,
 		round: round.slice(0, 12),
-		pace: history ? (await paceRows(rows, season)).slice(0, 8) : [],
+		pace: pace.slice(0, 8),
 	};
 };
 

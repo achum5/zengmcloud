@@ -57,7 +57,8 @@ const load = (view: any, inputs: Record<string, unknown>) =>
 		prevOutput: {},
 		conditions: {} as any,
 	});
-import { collegeSeasonPreview } from "./collegeSeasonPreview.ts";
+import seasonPreview from "./seasonPreview.ts";
+import { schoolInfoCacheOf } from "../../common/college.ts";
 
 // Stage 21's college pages: Award Races, Yearly and Progressive Leaders,
 // Head-to-Head and Season Previews.
@@ -202,6 +203,10 @@ beforeEach(async () => {
 	for (const sid of [0, 1, 2, 3]) {
 		await idb.cache.schools.put(school(sid));
 	}
+	g.setWithoutSavingToDB(
+		"schoolInfoCache",
+		schoolInfoCacheOf([0, 1, 2, 3].map((sid) => school(sid))),
+	);
 	await putLegacySchoolSeason(schoolSeason(0, 28, 2, SEASON, 6));
 	await putLegacySchoolSeason(schoolSeason(1, 15, 15, SEASON, 5));
 	await putLegacySchoolSeason(schoolSeason(2, 20, 10));
@@ -391,7 +396,7 @@ test("season preview: top players, freshmen with stars, transfers, schools", asy
 	best.ratings.at(-1)!.ovr = 99;
 	await idb.cache.players.put(best);
 
-	const out: any = await collegeSeasonPreview(SEASON);
+	const out: any = await load(seasonPreview, { season: SEASON, college: true });
 	assert.strictEqual(out.college, true);
 	assert.strictEqual(out.playersTop[0].pid, 1);
 	assert.strictEqual(out.playersTop[0].abbrev, "S0");
