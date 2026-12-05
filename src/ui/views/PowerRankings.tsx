@@ -15,6 +15,11 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { useLocal } from "../util/local.ts";
 import { gradeFromRank } from "../../common/teamRatingGrade.ts";
 import { powerRankingIsJustTeamOvr } from "../../common/teamRatings.ts";
+import { schoolTid } from "../../common/college.ts";
+
+// The college level (collegePowerRankings.ts): the schools, as the season
+// type, with their conferences and no divisions or betting lines.
+const COLLEGE_PLAYOFFS = [{ key: "college", label: "College" }];
 
 const Other = ({
 	actualShowHealthy,
@@ -43,6 +48,7 @@ const Other = ({
 };
 
 const PowerRankings = ({
+	college,
 	confs,
 	divs,
 	playoffs,
@@ -62,7 +68,7 @@ const PowerRankings = ({
 					? [
 							{
 								key: "playoffs",
-								options: dropdownOptions.playoffs,
+								options: college ? COLLEGE_PLAYOFFS : dropdownOptions.playoffs,
 								value: playoffs,
 							} as const,
 						]
@@ -75,13 +81,20 @@ const PowerRankings = ({
 		hideRatingsOnesDigit,
 		hideTeamRatings,
 		season: currentSeason,
-		userTid,
+		userSid,
+		userTid: proUserTid,
 	} = useLocal([
 		"hideRatingsOnesDigit",
 		"hideTeamRatings",
 		"season",
+		"userSid",
 		"userTid",
 	]);
+	const userTid = college
+		? userSid === undefined
+			? undefined
+			: schoolTid(userSid)
+		: proUserTid;
 
 	// Coarse ratings: floor team ratings to the tens digit for display.
 	const coarseOvr = (value: number) =>
@@ -126,7 +139,7 @@ const PowerRankings = ({
 	const superCols = [
 		{
 			title: "",
-			colspan: 4,
+			colspan: college ? 3 : 4,
 		},
 		{
 			title:
@@ -135,7 +148,7 @@ const PowerRankings = ({
 		},
 		{
 			title: "",
-			colspan: 6 + (ties ? 1 : 0) + (otl ? 1 : 0),
+			colspan: (college ? 5 : 6) + (ties ? 1 : 0) + (otl ? 1 : 0),
 		},
 		{
 			title: (
@@ -162,7 +175,7 @@ const PowerRankings = ({
 		"#",
 		"Team",
 		"Conference",
-		"Division",
+		...(college ? [] : ["Division"]),
 		// Delayed, there is one number and it is neither "current" nor
 		// injury-adjusted, so it gets a single column titled with its year.
 		...(showTeamRatings
@@ -175,19 +188,19 @@ const PowerRankings = ({
 		...(otl ? ["OTL"] : []),
 		...(ties ? ["T"] : []),
 		"L10",
-		"ATS",
+		...(college ? [] : ["ATS"]),
 		`stat:${teamMovOrDiffStat}`,
 		"AvgAge",
 		...otherKeys.map((key) => `${otherKeysPrefix}:${key}`),
 	];
 
-	const cols = getCols(colNames);
+	const cols = getCols(colNames, college ? { Team: { title: "School" } } : {});
 
 	// The delayed column sits right after #, Team, Conference, Division. Retitle
 	// it with the season it comes from - an unlabelled old rating reads as the
 	// current one, which is worse than showing nothing.
 	if (delayedSeason !== undefined) {
-		const col = cols[4];
+		const col = cols[college ? 3 : 4];
 		if (col) {
 			col.title = String(delayedSeason);
 			col.desc = `Team rating as of ${delayedSeason}`;
@@ -221,7 +234,7 @@ const PowerRankings = ({
 					]),
 				),
 				conf ? conf.name.replace(" Conference", "") : null,
-				div ? div.name : null,
+				...(college ? [] : [div ? div.name : null]),
 				...(showTeamRatings
 					? [
 							t.powerRankings.ovr !== t.powerRankings.ovrCurrent ? (
@@ -245,7 +258,7 @@ const PowerRankings = ({
 				...(otl ? [t.seasonAttrs.otl] : []),
 				...(ties ? [t.seasonAttrs.tied] : []),
 				t.seasonAttrs.lastTen,
-				t.ats,
+				...(college ? [] : [t.ats]),
 				wrappedTeamMovOrDiff(t.stats),
 				t.powerRankings.avgAge?.toFixed(1),
 				...otherKeys.map((key) => {

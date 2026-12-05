@@ -15,8 +15,10 @@ import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { bySport } from "../../common/sportFunctions.ts";
 import { useLocal } from "../util/local.ts";
 import { exemptFromCoarseRatings } from "../../common/coarsenRating.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const PlayerRatings = ({
+	college,
 	page,
 	players,
 	ratings,
@@ -53,13 +55,21 @@ const PlayerRatings = ({
 		challengeNoRatings,
 		hideRatingsOnesDigitExceptProspects,
 		season: currentSeason,
-		userTid,
+		userSid,
+		userTid: proUserTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"hideRatingsOnesDigitExceptProspects",
 		"season",
+		"userSid",
 		"userTid",
 	]);
+	// The college level (collegePlayers.ts): the school this user coaches.
+	const userTid = college
+		? userSid === undefined
+			? undefined
+			: schoolTid(userSid)
+		: proUserTid;
 
 	const ovrsPotsColNames: string[] = [];
 	if (
@@ -77,19 +87,29 @@ const PlayerRatings = ({
 		}
 	}
 
-	const cols = getCols([
-		"Name",
-		"Pos",
-		"Team",
-		"Age",
-		"Contract",
-		"Exp",
-		"Contract Value",
-		"Ovr",
-		"Pot",
-		...ratings.map((rating) => `rating:${rating}`),
-		...ovrsPotsColNames,
-	]);
+	// A college player has a class and an NIL deal where a pro has a
+	// contract.
+	const cols = getCols(
+		[
+			"Name",
+			"Pos",
+			"Team",
+			"Age",
+			...(college
+				? ["Class", "Contract"]
+				: ["Contract", "Exp", "Contract Value"]),
+			"Ovr",
+			"Pot",
+			...ratings.map((rating) => `rating:${rating}`),
+			...ovrsPotsColNames,
+		],
+		college
+			? {
+					Contract: { title: "NIL", desc: "NIL deal this season" },
+					Team: { title: "School" },
+				}
+			: {},
+	);
 
 	const rows: DataTableRow<"player">[] = players.map((p) => {
 		const showRatings = !challengeNoRatings || p.tid === PLAYER.RETIRED;
@@ -153,11 +173,24 @@ const PlayerRatings = ({
 					{p.stats.abbrev}
 				</a>,
 				p.age,
-				p.contract.amount > 0 ? wrappedContractAmount(p) : null,
-				p.contract.amount > 0 && season === currentSeason
-					? wrappedContractExp(p)
-					: null,
-				contractValueCell(p.contractValue),
+				...(college
+					? [
+							(p as any).classLabel,
+							{
+								value:
+									(p as any).nil === undefined
+										? null
+										: helpers.formatCurrency((p as any).nil / 1000, "M"),
+								sortValue: (p as any).nil ?? 0,
+							},
+						]
+					: [
+							p.contract.amount > 0 ? wrappedContractAmount(p) : null,
+							p.contract.amount > 0 && season === currentSeason
+								? wrappedContractExp(p)
+								: null,
+							contractValueCell(p.contractValue),
+						]),
 				showRatings ? p.ratings.ovr : null,
 				showRatings ? p.ratings.pot : null,
 				...ratings.map((rating) => (showRatings ? p.ratings[rating] : null)),
@@ -182,7 +215,7 @@ const PlayerRatings = ({
 			) : null}
 
 			<p>
-				Players on your team are{" "}
+				Players {college ? "at your school" : "on your team"} are{" "}
 				<span className="text-info">highlighted in blue</span>. Players in the
 				Hall of Fame are <span className="text-danger">highlighted in red</span>
 				.

@@ -236,6 +236,27 @@ const collegeDayAt = (daysLeft: number, proDays: number) => {
 	return Math.floor(done * PRO_SEASON_CALENDAR_DAYS);
 };
 
+// Pro days to play for the college calendar to reach this college night: its
+// previous nights played, the night itself next (Sim to day on the college
+// Daily Schedule). Several college nights can fall on one pro day, so it can
+// come played already. 0 if it's no later than tonight.
+export const proDaysToCollegeDay = async (day: number) => {
+	const proDays = g.get("collegeProDays");
+	if (proDays === undefined || !collegeLevelOn()) {
+		return 0;
+	}
+	const daysLeft = await seasonCore.getDaysLeftSchedule();
+	if (collegeDayAt(daysLeft, proDays) >= day - 1) {
+		return 0;
+	}
+	for (let n = 1; n < daysLeft; n++) {
+		if (collegeDayAt(daysLeft - n, proDays) >= day - 1) {
+			return n;
+		}
+	}
+	return daysLeft;
+};
+
 // After each pro regular season day: the college calendar catches up to the
 // same share of the season. Then the college games the next pro day will
 // bring (at least the next college day's) go off to the second worker, to

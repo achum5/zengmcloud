@@ -9,14 +9,24 @@ import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedCurrency } from "../components/wrappedCurrency.ts";
 import { useLocal } from "../util/local.ts";
 import { SalaryCapInfo } from "../components/SalaryCapInfo.tsx";
+import { schoolTid } from "../../common/college.ts";
 
-const LeagueFinances = ({ season, teams }: View<"leagueFinances">) => {
+// The college level (collegeFinances.ts): schools, with NIL where a team has
+// its payroll and the NIL budget left where it has cap space.
+const COLLEGE_TYPE = [{ key: "college", label: "College" }];
+
+const LeagueFinances = ({ college, season, teams }: View<"leagueFinances">) => {
 	useTitleBar({
 		title: "League Finances",
 		jumpTo: true,
 		jumpToSeason: season,
 		dropdown: {
-			fields: [{ key: "season", options: { type: "seasons" }, value: season }],
+			fields: [
+				{ key: "season", options: { type: "seasons" }, value: season },
+				...(college
+					? [{ key: "type", options: COLLEGE_TYPE, value: "college" } as const]
+					: []),
+			],
 			view: "leagueFinances",
 		},
 	});
@@ -26,10 +36,23 @@ const LeagueFinances = ({ season, teams }: View<"leagueFinances">) => {
 		salaryCap,
 		salaryCapType,
 		season: currentSeason,
-		userTid,
-	} = useLocal(["budget", "salaryCap", "salaryCapType", "season", "userTid"]);
+		userSid,
+		userTid: proUserTid,
+	} = useLocal([
+		"budget",
+		"salaryCap",
+		"salaryCapType",
+		"season",
+		"userSid",
+		"userTid",
+	]);
+	const userTid = college
+		? userSid === undefined
+			? undefined
+			: schoolTid(userSid)
+		: proUserTid;
 
-	const showCapSpaceForReal = salaryCapType !== "none";
+	const showCapSpaceForReal = college || salaryCapType !== "none";
 
 	let capSpaceColNames: string[] = [];
 	if (showCapSpaceForReal) {
@@ -37,37 +60,51 @@ const LeagueFinances = ({ season, teams }: View<"leagueFinances">) => {
 	} else {
 		capSpaceColNames = [];
 	}
+	const collegeTitles: Record<string, { title: string; desc?: string }> =
+		college
+			? {
+					Team: { title: "School" },
+					Payroll: { title: "NIL", desc: "NIL deals this season" },
+					"Cap Space": { title: "NIL Left", desc: "NIL budget left" },
+				}
+			: {};
 
 	// Same for ticket price
 	const showTicketPrice = season === currentSeason && budget;
 
 	const cols = budget
-		? getCols([
-				"Team",
-				"Pop",
-				"Avg Attendance",
-				"Ticket Price",
-				"Revenue",
-				"Profit",
-				"Cash",
-				"Payroll",
-				...capSpaceColNames,
-				"Roster Spots",
-				"Trade",
-				"Scouting",
-				"Coaching",
-				"Health",
-				"Facilities",
-			])
-		: getCols([
-				"Team",
-				"Pop",
-				"Avg Attendance",
-				"Payroll",
-				...capSpaceColNames,
-				"Roster Spots",
-				"Trade",
-			]);
+		? getCols(
+				[
+					"Team",
+					"Pop",
+					"Avg Attendance",
+					"Ticket Price",
+					"Revenue",
+					"Profit",
+					"Cash",
+					"Payroll",
+					...capSpaceColNames,
+					"Roster Spots",
+					...(college ? [] : ["Trade"]),
+					"Scouting",
+					"Coaching",
+					"Health",
+					"Facilities",
+				],
+				collegeTitles,
+			)
+		: getCols(
+				[
+					"Team",
+					"Pop",
+					"Avg Attendance",
+					"Payroll",
+					...capSpaceColNames,
+					"Roster Spots",
+					...(college ? [] : ["Trade"]),
+				],
+				collegeTitles,
+			);
 
 	const rows = teams.map((t) => {
 		// Display the current actual payroll for this season, or the salary actually paid out for prior seasons
@@ -95,7 +132,13 @@ const LeagueFinances = ({ season, teams }: View<"leagueFinances">) => {
 		];
 
 		// Since we don't store historical salary cap data, only show cap space for current season
-		if (season === currentSeason) {
+		if (college) {
+			const nilSpace = (t as { nilSpace?: number }).nilSpace;
+			data.push(
+				nilSpace === undefined ? null : wrappedCurrency(nilSpace, "M"),
+				season === currentSeason ? t.rosterSpots : null,
+			);
+		} else if (season === currentSeason) {
 			if (showCapSpaceForReal) {
 				data.push(wrappedCurrency(salaryCap / 1000 - payroll, "M"));
 			}
@@ -107,15 +150,19 @@ const LeagueFinances = ({ season, teams }: View<"leagueFinances">) => {
 			data.push(null);
 		}
 
+		if (!college) {
+			data.push(
+				<button
+					className="btn btn-light-bordered btn-xs"
+					onClick={async () => {
+						await toWorker("actions", "tradeFor", { tid: t.seasonAttrs.tid });
+					}}
+				>
+					Trade With
+				</button>,
+			);
+		}
 		data.push(
-			<button
-				className="btn btn-light-bordered btn-xs"
-				onClick={async () => {
-					await toWorker("actions", "tradeFor", { tid: t.seasonAttrs.tid });
-				}}
-			>
-				Trade With
-			</button>,
 			t.seasonAttrs.expenseLevels.scouting,
 			t.seasonAttrs.expenseLevels.coaching,
 			t.seasonAttrs.expenseLevels.health,
@@ -133,7 +180,7 @@ const LeagueFinances = ({ season, teams }: View<"leagueFinances">) => {
 
 	return (
 		<>
-			<SalaryCapInfo className="mb-3" />
+			{college ? null : <SalaryCapInfo className="mb-3" />}
 
 			<DataTable
 				cols={cols}

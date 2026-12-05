@@ -38,6 +38,7 @@ export const routeInfos = {
 	"/l/:lid/rivalry/:team/:opp": "rivalry",
 	"/l/:lid/league_finances": "leagueFinances",
 	"/l/:lid/league_finances/:season": "leagueFinances",
+	"/l/:lid/league_finances/:season/:type": "leagueFinances",
 	"/l/:lid/history": "history",
 	"/l/:lid/history/:season": "history",
 	"/l/:lid/hall_of_fame": "hallOfFame",

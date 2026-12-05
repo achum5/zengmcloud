@@ -10,8 +10,10 @@ import { wrappedCheckmarkOrCross } from "../components/CheckmarkOrCross.tsx";
 import { useLocal } from "../util/local.ts";
 import { injuryDropCell } from "../util/injuryDropCell.ts";
 import { gamesOutCellData } from "../util/gamesOutCellData.ts";
+import { schoolTid } from "../../common/college.ts";
 
 const Injuries = ({
+	college,
 	inDays,
 	injuries,
 	season,
@@ -45,8 +47,21 @@ const Injuries = ({
 	const {
 		challengeNoRatings,
 		season: currentSeason,
-		userTid,
-	} = useLocal(["challengeNoRatings", "godMode", "season", "userTid"]);
+		userSid,
+		userTid: proUserTid,
+	} = useLocal([
+		"challengeNoRatings",
+		"godMode",
+		"season",
+		"userSid",
+		"userTid",
+	]);
+	// The college level (collegePlayers.ts): the school this user coaches.
+	const userTid = college
+		? userSid === undefined
+			? undefined
+			: schoolTid(userSid)
+		: proUserTid;
 
 	const cols = getCols(
 		[
@@ -65,7 +80,10 @@ const Injuries = ({
 			"Ovr Drop",
 			"Pot Drop",
 		],
-		inDays ? { Games: { title: "Days", desc: "Days Out" } } : {},
+		{
+			...(inDays ? { Games: { title: "Days", desc: "Days Out" } } : {}),
+			...(college ? { Team: { title: "School" } } : {}),
+		},
 	);
 
 	const numericSeason = typeof season === "number" ? season : currentSeason;
@@ -124,7 +142,7 @@ const Injuries = ({
 	return (
 		<>
 			<p>
-				Players on your team are{" "}
+				Players {college ? "at your school" : "on your team"} are{" "}
 				<span className="text-info">highlighted in blue</span>. Players in the
 				Hall of Fame are <span className="text-danger">highlighted in red</span>
 				.

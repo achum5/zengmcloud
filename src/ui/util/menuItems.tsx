@@ -197,6 +197,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				commandPalette: true,
 				pro: true,
 				path: ["league_finances"],
+				collegePath: ["league_finances", "current", "college"],
 				text: "Finances",
 			},
 			{
@@ -231,6 +232,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["power_rankings"],
+				collegePath: ["power_rankings", "current", "college"],
 				text: "Power Rankings",
 			},
 			{
@@ -670,6 +672,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["player_ratings"],
+				collegePath: ["player_ratings", "college"],
 				text: "Player Ratings",
 			},
 			{
@@ -776,6 +779,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				league: true,
 				commandPalette: true,
 				path: ["injuries"],
+				collegePath: ["injuries", "college"],
 				text: "Injuries",
 			},
 			{

@@ -3,7 +3,7 @@ import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
-import { DAILY_SCHEDULE } from "../../common/constants.ts";
+import { DAILY_SCHEDULE, PHASE } from "../../common/constants.ts";
 import { NoGamesMessage } from "./GameLog.tsx";
 import allowForceTie from "../../common/allowForceTie.ts";
 import { ForceWin } from "../components/ForceWin.tsx";
@@ -196,8 +196,29 @@ const DailySchedule = ({
 
 	let simToDay = null;
 	// (At the deadline, the step is passing it, from the Play menu.)
-	// (College nights come as the pro days are played.)
-	if (playable.length > 0 && !isToday && !deadline?.today && !college) {
+	if (
+		college &&
+		playable.length > 0 &&
+		!isToday &&
+		season === currentSeason &&
+		phase === PHASE.REGULAR_SEASON
+	) {
+		// College nights come as the pro days are played: as many as it takes
+		// (collegeLevel/season.ts proDaysToCollegeDay).
+		simToDay = (
+			<div className="mb-3">
+				<button
+					className="btn btn-secondary"
+					disabled={gameSimInProgress || simAuthorityLocked}
+					onClick={() => {
+						toWorker("actions", "simToCollegeDay", day);
+					}}
+				>
+					Sim to day
+				</button>
+			</div>
+		);
+	} else if (playable.length > 0 && !isToday && !deadline?.today && !college) {
 		const minGid = Math.min(...playable.map((game) => game.gid));
 		simToDay = (
 			<div className="mb-3">

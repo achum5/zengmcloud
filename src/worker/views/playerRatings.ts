@@ -28,6 +28,18 @@ import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { getCollegePlayers } from "./collegePlayers.ts";
+
+// The teams a page of players can show: on a league with the college level,
+// every school ("college") or one too (collegePlayers.ts).
+export const validatePlayersTeam = (team: string | undefined) =>
+	g.get("collegeLevel")
+		? validateTeam(team, ["all", "playoffs", "watch", "college"], true)
+		: validateTeam(team, ["all", "playoffs", "watch"]);
+
+export const isCollegeTeam = (team: number | string) =>
+	team === "college" || (typeof team === "number" && isSchoolTid(team));
 
 export const processInputs = (
 	params: RouteParams<"playerBios"> | RouteParams<"playerRatings">,
@@ -45,7 +57,7 @@ export const processInputs = (
 	return {
 		page,
 		season: validateSeason(params.season),
-		team: validateTeam(params.team, ["all", "playoffs", "watch"]),
+		team: validatePlayersTeam(params.team),
 	};
 };
 
@@ -153,7 +165,7 @@ export const getActivePlayoffTids = async () => {
 	return tids;
 };
 
-export const getPlayers = async (
+const getProPlayers = async (
 	season: number,
 	team: number | "all" | "playoffs" | "watch",
 	attrs: Readonly<PlayerAttr[]>,
@@ -234,6 +246,31 @@ export const getPlayers = async (
 	}
 
 	return players;
+};
+
+export const getPlayers = async (
+	season: number,
+	team: number | "all" | "playoffs" | "watch" | "college",
+	attrs: Readonly<PlayerAttr[]>,
+	ratings: Readonly<PlayerRatingAttr[]>,
+	stats: Readonly<PlayerStatAttr[]>,
+) => {
+	if (isCollegeTeam(team)) {
+		return (await getCollegePlayers(
+			season,
+			team === "college" ? undefined : (team as number),
+			attrs,
+			ratings,
+			stats,
+		)) as unknown as Awaited<ReturnType<typeof getProPlayers>>;
+	}
+	return getProPlayers(
+		season,
+		team as number | "all" | "playoffs" | "watch",
+		attrs,
+		ratings,
+		stats,
+	);
 };
 
 const updatePlayers = async ({
@@ -323,13 +360,19 @@ const updatePlayers = async ({
 		// than reusing the rows above: those have already been filtered to a team
 		// or the playoff field, and calibrating off a subset would re-price wins
 		// against that subset's own payroll.
-		const contractValueContext = await loadContractValueContext(inputs.season);
+		const college = isCollegeTeam(inputs.team);
+		const contractValueContext = college
+			? undefined
+			: await loadContractValueContext(inputs.season);
 		const players = playersRaw.map((p) => ({
 			...p,
-			contractValue: valueForPlayer(p, contractValueContext),
+			contractValue: contractValueContext
+				? valueForPlayer(p, contractValueContext)
+				: undefined,
 		}));
 
 		return {
+			college,
 			team: inputs.team,
 			season: inputs.season,
 			players,

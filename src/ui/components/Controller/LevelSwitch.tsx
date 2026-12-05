@@ -93,6 +93,24 @@ const statsPageUrl = (
 			? helpers.leagueUrl(["leaders", season, "perGame", "college"])
 			: helpers.leagueUrl(["leaders", season]);
 	}
+	if (idLoaded === "playerRatings" || idLoaded === "injuries") {
+		const page = idLoaded === "playerRatings" ? "player_ratings" : "injuries";
+		return helpers.leagueUrl([
+			page,
+			toCollege ? "college" : "all",
+			idLoaded === "injuries" ? "current" : season,
+		]);
+	}
+	if (idLoaded === "leagueFinances") {
+		return toCollege
+			? helpers.leagueUrl(["league_finances", season, "college"])
+			: helpers.leagueUrl(["league_finances", season]);
+	}
+	if (idLoaded === "powerRankings") {
+		return toCollege
+			? helpers.leagueUrl(["power_rankings", season, "college"])
+			: helpers.leagueUrl(["power_rankings", season]);
+	}
 	if (idLoaded === "playoffs") {
 		return toCollege
 			? helpers.leagueUrl(["playoffs", season, "college"])

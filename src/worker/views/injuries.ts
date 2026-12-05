@@ -1,7 +1,12 @@
 import { PHASE } from "../../common/constants.ts";
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
-import { getPlayers } from "./playerRatings.ts";
+import {
+	getPlayers,
+	isCollegeTeam,
+	validatePlayersTeam,
+} from "./playerRatings.ts";
+import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../common/constants.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { idb } from "../db/index.ts";
 import {
@@ -22,7 +27,6 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { exemptFromCoarseRatings } from "../../common/coarsenRating.ts";
 import coarsenInjuryDrops from "../core/player/coarsenInjuryDrops.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
 
 const processInputs = (params: RouteParams<"injuries">) => {
@@ -36,7 +40,7 @@ const processInputs = (params: RouteParams<"injuries">) => {
 
 	return {
 		season,
-		team: validateTeam(params.team, ["all", "playoffs", "watch"]),
+		team: validatePlayersTeam(params.team),
 	};
 };
 
@@ -123,7 +127,18 @@ export default defineView({
 				}
 			}
 
-			if (inputs.season === "current") {
+			const college = isCollegeTeam(inputs.team);
+			if (inputs.season === "current" && college) {
+				// Schools play through what the college games let them
+				// (collegeLevel/sim.ts).
+				for (const injury of injuries) {
+					injury.playingThrough = playingThroughInjury(
+						{ gamesRemaining: injury.games, daysRemaining: injury.days },
+						DEFAULT_PLAY_THROUGH_INJURIES[0],
+						undefined,
+					).playingThrough;
+				}
+			} else if (inputs.season === "current") {
 				const teams = await idb.cache.teams.getAll();
 				const playoffs = actualPhase() === PHASE.PLAYOFFS;
 				const index = playoffs ? 1 : 0;
@@ -169,6 +184,7 @@ export default defineView({
 			}
 
 			return {
+				college,
 				team: inputs.team,
 				injuries: addFirstNameShort(injuries),
 				// A season on the NBA calendar: lengths in calendar days.

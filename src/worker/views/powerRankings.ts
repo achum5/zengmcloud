@@ -27,6 +27,7 @@ import { PHASE } from "../../common/constants.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validatePlayoffs, validateSeason } from "../util/processInputs.ts";
 import { phaseShownNow } from "../util/liveGameGate.ts";
+import { collegePowerRankings } from "./collegePowerRankings.ts";
 
 // How the ranking splits between what a team has DONE and what its roster
 // looks like. Performance reaches its full share after this many games, and
@@ -43,6 +44,9 @@ const PERF_RAMP_GAMES = 12;
 
 const processInputs = (params: RouteParams<"powerRankings">) => {
 	return {
+		// The college level (collegePowerRankings.ts), in place of the season
+		// type.
+		college: params.playoffs === "college" && !!g.get("collegeLevel"),
 		playoffs: validatePlayoffs(
 			params.playoffs,
 			// (The phase as shown - see util/liveGameGate.ts.)
@@ -90,6 +94,26 @@ export const addPowerRankingsStuffToTeams = async <
 	season: number,
 	playoffs: "regularSeason" | "playoffs",
 	// Games still being played live left out (liveGameShown.ts).
+	liveShown?: LiveShown,
+	// Each team's players, formatted, when they're not the pro teams' (the
+	// college level: collegePowerRankings.ts), and their ratings put on a
+	// scale of their own: the middle team 50.
+	playersByTid?: Map<number, any[]>,
+) => {
+	const rowsByTid = playersByTid
+		? new Map(
+				[...playersByTid].map(([tid, players]) => [
+					tid,
+					players.map((p) => ({ tid, p })),
+				]),
+			)
+		: await loadRowsByTid(teams, season, liveShown);
+	return rankTeams(teams, rowsByTid, playoffs, playersByTid !== undefined);
+};
+
+const loadRowsByTid = async (
+	teams: { tid: number }[],
+	season: number,
 	liveShown?: LiveShown,
 ) => {
 	const currentSeason = g.get("season") === season;
@@ -148,29 +172,66 @@ export const addPowerRankingsStuffToTeams = async <
 			},
 		)
 	).flat();
-	const rowsByTid = Map.groupBy(rows, (row) => row.tid);
+	return Map.groupBy(rows, (row) => row.tid);
+};
+
+const rankTeams = <
+	T extends TeamFiltered<
+		["playThroughInjuries", "tid"],
+		["lastTen"],
+		["gp", "mov"],
+		number
+	> & { playThroughPlan?: PlayThroughPlan },
+>(
+	teams: T[],
+	rowsByTid: Map<number, { tid: number; p: any }[]>,
+	playoffs: "regularSeason" | "playoffs",
+	centered: boolean,
+) => {
+	const playersOf = (t: T) =>
+		(rowsByTid.get(t.tid) ?? [])
+			.map((row) => row.p)
+			.sort((a, b) => a.pid - b.pid);
+
+	// The college level's players are far below the pros' and far apart, so
+	// its team ratings go on a scale of their own: the middle team 50, a
+	// standard deviation 10 (the best programs in the 80s). Same order.
+	let scale = (ovr: number) => ovr;
+	if (centered && teams.length > 1) {
+		const ovrs = teams
+			.map((t) => team.ovr(playersOf(t), { playoffs: playoffs === "playoffs" }))
+			.sort((a, b) => a - b);
+		const median = ovrs[Math.floor(ovrs.length / 2)]!;
+		const mean = ovrs.reduce((a, b) => a + b, 0) / ovrs.length;
+		const sd =
+			Math.sqrt(ovrs.reduce((a, b) => a + (b - mean) ** 2, 0) / ovrs.length) ||
+			1;
+		scale = (ovr) => Math.round(50 + (10 * (ovr - median)) / sd);
+	}
 
 	// Calculate team ovr ratings
 	const teamsWithRankings = teams.map((t) => {
 		// Sorted by pid so ties in team.ovr are broken the same way regardless of which index the players were read from
-		const teamPlayers = (rowsByTid.get(t.tid) ?? [])
-			.map((row) => row.p)
-			.sort((a, b) => a.pid - b.pid);
+		const teamPlayers = playersOf(t);
 
 		const playThroughInjuries = getActualPlayThroughInjuries(t);
 		const limits = getPlayThroughLimits(t, playoffs === "playoffs");
 
-		const ovr = team.ovr(teamPlayers, {
-			playoffs: playoffs === "playoffs",
-		});
-		const ovrCurrent = team.ovr(teamPlayers, {
-			accountForInjuredPlayers: {
-				numDaysInFuture: 0,
-				playThroughInjuries,
-				limits,
-			},
-			playoffs: playoffs === "playoffs",
-		});
+		const ovr = scale(
+			team.ovr(teamPlayers, {
+				playoffs: playoffs === "playoffs",
+			}),
+		);
+		const ovrCurrent = scale(
+			team.ovr(teamPlayers, {
+				accountForInjuredPlayers: {
+					numDaysInFuture: 0,
+					playThroughInjuries,
+					limits,
+				},
+				playoffs: playoffs === "playoffs",
+			}),
+		);
 
 		// Calculate score
 
@@ -264,12 +325,21 @@ export const addPowerRankingsStuffToTeams = async <
 export default defineView({
 	id: "powerRankings",
 	processInputs,
-	load: async ({ inputs: { playoffs, season }, updateEvents, prevInputs }) => {
+	load: async ({
+		inputs: { college, playoffs, season },
+		updateEvents,
+		prevInputs,
+	}) => {
 		if (
 			(season === g.get("season") && updateEvents.has("gameSim")) ||
 			season !== prevInputs?.season ||
-			playoffs !== prevInputs?.playoffs
+			playoffs !== prevInputs?.playoffs ||
+			college !== prevInputs?.college
 		) {
+			if (college) {
+				return (await collegePowerRankings(season)) as never;
+			}
+
 			// A game still being played live on somebody's screen isn't in the
 			// records, margins or injuries yet.
 			const liveShown = await getLiveShown();
@@ -344,6 +414,7 @@ export default defineView({
 			}
 
 			return {
+				college: false,
 				confs: g.get("confs", season),
 				divs: g.get("divs", season),
 				playoffs,

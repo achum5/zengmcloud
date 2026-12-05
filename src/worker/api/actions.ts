@@ -9,6 +9,7 @@ import {
 	updateStatus,
 } from "../util/index.ts";
 import type { Conditions, TradeTeams } from "../../common/types.ts";
+import { proDaysToCollegeDay } from "../core/collegeLevel/season.ts";
 
 type TradeForOptions = {
 	dpid?: number;
@@ -242,11 +243,25 @@ const simToGame = async (gid: number, conditions: Conditions) => {
 	await game.play(numDays, conditions);
 };
 
+// The college Daily Schedule's Sim to day: pro days until that college night
+// is next (college nights come as the pro days are played).
+const simToCollegeDay = async (day: number, conditions: Conditions) => {
+	if (g.get("phase") !== PHASE.REGULAR_SEASON) {
+		return;
+	}
+	const numDays = await proDaysToCollegeDay(day);
+	if (numDays > 0) {
+		await updateStatus("Playing...");
+		await game.play(numDays, conditions);
+	}
+};
+
 export default {
 	addToTradingBlock,
 	liveGame,
 	simCpuGames,
 	simGame,
+	simToCollegeDay,
 	simToGame,
 	tradeFor,
 	untilPick,
